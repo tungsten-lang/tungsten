@@ -20,17 +20,17 @@ import modular.tame_block_vacuum
 
 -> ResidueRepresentatives.square_matrix (R : ResidueRepresentatives) (r t i j : ℕ) : ℂ := R.rep (frect.decode R.count r r t i j)
 
-+ ResidueRepresentatives.det_character_mean (R : ResidueRepresentatives) (E : ℂ → Prop) (p r : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
-    (field : csubfield E) (cover : R.covers E w) (sep : R.separated w) (psi : ℂ → ℂ) (char : cres_char E w psi) (nontrivial : ¬cres_triv E w psi) (positive : 0<r) :
-    csum (R.square_radix r) (fun t => cres_char.residue_value w psi (cmat.det r (R.square_matrix r t)))=complex.zero
++ ResidueRepresentatives.det_character_row_mean (R : ResidueRepresentatives) (E : ℂ → Prop) (p r : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (field : csubfield E) (cover : R.covers E w) (sep : R.separated w) (psi : ℂ → ℂ) (char : cres_char E w psi) (nontrivial : ¬cres_triv E w psi) (k : ℕ) (kk : k<r)
+    (weight : ℕ → ℂ) (off : ∀ t<R.square_radix r, ∀ v<R.square_radix r, (∀ i<r, i≠k → ∀ j<r, frect.decode R.count r r t i j=frect.decode R.count r r v i j) → weight t=weight v) :
+    csum (R.square_radix r) (fun t => complex.mul (cres_char.residue_value w psi (cmat.det r (R.square_matrix r t))) (weight t))=complex.zero
   have witness : ∃ u : ℂ, E u ∧ w u=1 ∧ psi u≠complex.one
     by_contra no; apply nontrivial; intro u eu unit; by_contra ne; exact no ⟨u,eu,unit,ne⟩
   obtain ⟨u,eu,unit,ne⟩ := witness
-  set k := r-1 with hk; have size : r=k+1 := by omega
   set c := fun i => if i=k then u else complex.one with hc
   have cu : ∀ i : ℕ, E (c i) ∧ w (c i)=1
     intro i; rw [hc]; by_cases eq : i=k; (rw [if_pos eq]; exact ⟨eu,unit⟩); (rw [if_neg eq]; exact ⟨field.1.2.1,cpadic_place.one p w pw⟩)
-  have prod : cprod_c r c=u := by rw [size,cprod_c.succ_eq,cprod_c.ones k c (by intro i ii; rw [hc,if_neg (by omega)]),hc,if_pos (by rfl),complex.one_mul]
+  have prod : cprod_c r c=u := by rw [hc]; exact heuler.cprod_single r k kk u
   set n := R.square_radix r with hn; set X := R.square_matrix r with hX; set Y := fun t i j => complex.mul (c i) (X t i j) with hY
   have entries : ∀ t i j : ℕ, i<r → j<r → E (X t i j) ∧ w (X t i j)≤1
     intro t i j ii jj; have digit := frect.decode_valid R.count r r t cover.pos i ii j jj; have rep := cover.integral _ digit
@@ -66,7 +66,19 @@ import modular.tame_block_vacuum
     have ea : E a := by rw [ha]; apply csubring.det_bounded E field.1 r (X t); intro i ii j jj; exact (entries t i j ii jj).1
     rw [hv,←det,scale,←ha]; unfold cres_char.residue_value; rw [cpadic_place.mul p w pw,unit,one_mul.real]
     by_cases hit : w a=1; (simp only [if_pos hit]; exact char.2.1 u a eu ea unit hit); (simp only [if_neg hit,complex.mul_zero])
-  exact csum.zero_of_eigen_permutation n perm value (psi u) (by intro i ii; exact (cell i).1) inj ne change
+  have preserved : ∀ t<n, weight t=weight (perm t)
+    intro t tt; apply off t tt (perm t) (cell t).1
+    intro i ii diff j jj; have at0 := (cell t).2 i ii j jj; rw [hY,hc,if_neg diff,complex.one_mul,hX] at at0
+    exact sep _ (frect.decode_valid R.count r r t cover.pos i ii j jj) _ (frect.decode_valid R.count r r (perm t) cover.pos i ii j jj) at0
+  have val : ∀ t : ℕ, cres_char.residue_value w psi (cmat.det r (X t))=value t := by intro t; rw [hv]
+  rw [val]; apply csum.zero_of_eigen_permutation n perm (fun t => complex.mul (value t) (weight t)) (psi u) (by intro i ii; exact (cell i).1) inj ne
+  intro t tt; rw [change t tt,←preserved t tt]; ring
+
++ ResidueRepresentatives.det_character_mean (R : ResidueRepresentatives) (E : ℂ → Prop) (p r : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (field : csubfield E) (cover : R.covers E w) (sep : R.separated w) (psi : ℂ → ℂ) (char : cres_char E w psi) (nontrivial : ¬cres_triv E w psi) (positive : 0<r) :
+    csum (R.square_radix r) (fun t => cres_char.residue_value w psi (cmat.det r (R.square_matrix r t)))=complex.zero
+  have mean := ResidueRepresentatives.det_character_row_mean R E p r w pw field cover sep psi char nontrivial 0 positive (fun _ => complex.one) (by intro t tt v vv eq; rfl)
+  simp only [complex.mul_one] at mean; exact mean
 
 #axioms ResidueRepresentatives.det_character_mean
 

@@ -1,0 +1,123 @@
+-- Factor the determinant Fourier transform into local matrix sums.
+import modular.determinant_character_mean
+
+-> TameFourierChart.frequency_digit (A : TameFourierChart) (Q : TamePlaceList) (r h k u : ℕ) : ℕ :=
+  nfmk.digit (A.entry_radix r) (Q.count*(r*r)) h (k*(r*r)+u)
+
+-> ResidueRepresentatives.square_inverse_weight (R : ResidueRepresentatives) (d N r : ℕ) (w : ℂ → ℝ) (c : ℂ) (freq : ℕ → ℕ) (t : ℕ) : ℂ :=
+  cprod_c (r*r) (fun u => R.trace_inverse d N w c (freq u) (frect.decode R.count r r t (u/r) (u%r)))
+
+-> ResidueRepresentatives.det_fourier_coefficient (R : ResidueRepresentatives) (d N r : ℕ) (w : ℂ → ℝ) (c : ℂ) (psi : ℂ → ℂ) (freq : ℕ → ℕ) : ℂ :=
+  csum (R.square_radix r) (fun t => complex.mul (cres_char.residue_value w psi (cmat.det r (R.square_matrix r t))) (R.square_inverse_weight d N r w c freq t))
+
++ TameFourierChart.cell_coefficient_places (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t h : ℕ)
+    (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    let r := B.columns in (A.cell_tensor Q d N B t).coefficient h=cprod_c Q.count (fun k =>
+      (A.residues k).square_inverse_weight d N r (Q.place k) (A.scale k) (A.frequency_digit Q r h k) (Q.cell_index A.residues r t k))
+  set r := B.columns with hr; set m := r*r with hm; set n := Q.count*m with hn; set R := A.entry_radix r with hR
+  have inv := TameFourierChart.cell_inverse_column A Q d N B t h pos; rw [←hr] at inv
+  have digits := (TameFourierChart.cell_code_spec A Q r pos).2.1 t; rw [←hm,←hn,←hR] at digits
+  set entry := fun k u => (A.residues k).trace_inverse d N (Q.place k) (A.scale k) (A.frequency_digit Q r h k u) (frect.decode (A.residues k).count r r (Q.cell_index A.residues r t k) (u/r) (u%r)) with he
+  have prod : cprod_c (Q.count*m) (fun u => entry (u/m) (u%m))=cprod_c Q.count (fun k => cprod_c m (entry k)) := cprod_c.rectangular Q.count m entry
+  have rows : ∀ k : ℕ, cprod_c m (entry k)=(A.residues k).square_inverse_weight d N r (Q.place k) (A.scale k) (A.frequency_digit Q r h k) (Q.cell_index A.residues r t k) := by intro k; rw [he,hm]; unfold ResidueRepresentatives.square_inverse_weight; trivial
+  rw [inv,←rows,←prod]; unfold TameFourierChart.minor_inverse nfmk.matrix_tensor; rw [←hm,←hn,←hR]
+  apply cprod_c.congr; intro u uu; rw [digits u uu,he]; unfold TameFourierChart.cell_digit TameFourierChart.frequency_digit
+  have back : u/m*m+u%m=u := by have eq := div_add_mod.nat u m; nlinarith
+  simp only [←hm,←hn,←hR,back]
+
++ TameFourierChart.determinant_fourier_product (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (h : ℕ)
+    (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    let r := B.columns in (A.determinant_packet Q d N B psi).coefficient h=cprod_c Q.count (fun k =>
+      (A.residues k).det_fourier_coefficient d N r (Q.place k) (A.scale k) (psi (Q.place k)) (A.frequency_digit Q r h k))
+  set r := B.columns with hr; set R := fun k => (A.residues k).square_radix r with hR
+  set V := fun k j => cres_char.residue_value (Q.place k) (psi (Q.place k)) (cmat.det r ((A.residues k).square_matrix r j)) with hV
+  set W := fun k j => (A.residues k).square_inverse_weight d N r (Q.place k) (A.scale k) (A.frequency_digit Q r h k) j with hW
+  set f := fun k j => complex.mul (V k j) (W k j) with hf; set I := Q.cell_index A.residues r with hI
+  have index : ∀ t k : ℕ, I t k=nfmk.digit R Q.count t k := by intro t k; rw [hI,hR]; unfold TamePlaceList.cell_index; trivial
+  have size : Q.cell_count A.residues r=prod_below Q.count R := by rw [hR]; unfold TamePlaceList.cell_count; trivial
+  have positive : ∀ k<Q.count, 0<R k := by intro k kk; rw [hR]; unfold ResidueRepresentatives.square_radix; exact pow_pos.nat _ _ (pos k kk)
+  have values : ∀ t : ℕ, Q.cell_value A.residues r psi t=cprod_c Q.count (fun k => V k (I t k))
+    intro t; unfold TamePlaceList.cell_value; apply cprod_c.congr; intro k kk
+    have eq : Q.cell_matrix A.residues r t k=(A.residues k).square_matrix r (I t k) := by funext i; funext j; rw [hI]; unfold TamePlaceList.cell_matrix ResidueRepresentatives.square_matrix; trivial
+    rw [hV,eq]
+  have factors : ∀ t : ℕ, (A.cell_tensor Q d N B t).coefficient h=cprod_c Q.count (fun k => W k (I t k))
+    intro t; rw [hW,hI,hr]; exact TameFourierChart.cell_coefficient_places A Q d N B t h pos
+  have eq := TameFourierChart.determinant_coefficient A Q d N B psi h; rw [←hr,size] at eq
+  have tensor := nfmk.sum_tensor Q.count R f positive
+  have one : ∀ t : ℕ, complex.mul (Q.cell_value A.residues r psi t) ((A.cell_tensor Q d N B t).coefficient h)=cprod_c Q.count (fun k => f k (nfmk.digit R Q.count t k))
+    intro t; rw [values,factors,←cprod_c.mul,hf,index]
+  rw [eq,one,tensor]; apply cprod_c.congr; intro k kk; rw [hf,hV,hW,hR]; unfold ResidueRepresentatives.det_fourier_coefficient; trivial
+
++ ResidueRepresentatives.det_fourier_zero_row (R : ResidueRepresentatives) (d N p r : ℕ) (w : ℂ → ℝ) (c : ℂ) (pw : cpadic_place p w) (field : csubfield (cm_field d N))
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (scale : cm_finite_phase.is_residue_scale d N w c) (psi : ℂ → ℂ)
+    (char : cres_char (cm_field d N) w psi) (ne : ¬cres_triv (cm_field d N) w psi) (freq : ℕ → ℕ) (k : ℕ) (kk : k<r) (zero : ∀ j<r, freq (k*r+j)=R.zero_frequency w) :
+    R.det_fourier_coefficient d N r w c psi freq=complex.zero
+  have tab := ResidueRepresentatives.zero_frequency_table R d N p w c pw field cover scale
+  unfold ResidueRepresentatives.det_fourier_coefficient; apply ResidueRepresentatives.det_character_row_mean R _ p r w pw field cover sep psi char ne k kk
+  intro t tt v vv agree; unfold ResidueRepresentatives.square_inverse_weight; apply cprod_c.congr; intro u uu
+  have rp : 0<r := by omega
+  have ii := (div_lt_iff_lt_mul.nat u r r rp).mpr uu; have jj := mod_lt.nat u r rp
+  by_cases row : u/r=k
+  · have ix : k*r+u%r=u := by have eq := div_add_mod.nat u r; rw [row] at eq; nlinarith
+    have at0 := zero (u%r) jj; rw [ix] at at0
+    rw [at0,(tab.2 _ (frect.decode_valid R.count r r t cover.pos _ ii _ jj)).2,(tab.2 _ (frect.decode_valid R.count r r v cover.pos _ ii _ jj)).2]
+  · rw [agree _ ii row _ jj]
+
+#axioms TameFourierChart.determinant_fourier_product
+#axioms ResidueRepresentatives.det_fourier_zero_row
+
+-- Every row of a surviving dual matrix has a nonzero residue at every tame place.
+-> TameFourierChart.row_support (A : TameFourierChart) (Q : TamePlaceList) (r h : ℕ) : Prop :=
+  ∀ k<Q.count, ∀ i<r, ∃ j<r, A.frequency_digit Q r h k (i*r+j)≠(A.residues k).zero_frequency (Q.place k)
+
++ TameFourierChart.determinant_row_support (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (field : csubfield (cm_field d N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ∀ k<Q.count, ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    ∀ h : ℕ, ¬A.row_support Q B.columns h → (A.determinant_packet Q d N B psi).coefficient h=complex.zero
+  intro h bad; by_contra nz; apply bad; intro k kk i ii; by_contra no
+  have zero : ∀ j<B.columns, A.frequency_digit Q B.columns h k (i*B.columns+j)=(A.residues k).zero_frequency (Q.place k)
+    intro j jj; by_contra ne; exact no ⟨j,jj,ne⟩
+  have prod := TameFourierChart.determinant_fourier_product A Q d N B psi h (by intro a aa; exact (chart.covers a aa).pos)
+  apply nz; rw [prod]; apply cprod_c.zero_factor Q.count _ k kk; obtain ⟨p,pw⟩ := places k kk
+  exact ResidueRepresentatives.det_fourier_zero_row (A.residues k) d N p B.columns (Q.place k) (A.scale k) pw field (chart.covers k kk) (chart.separated k kk) (chart.conductor k kk) (psi (Q.place k)) (chars k kk) (nontrivial k kk) (A.frequency_digit Q B.columns h k) i ii zero
+
+-> FiniteVacuumPacket.sum_on (F : FiniteVacuumPacket) (S : ℕ → Prop) (eval : ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => if S h then complex.mul (F.coefficient h) (eval h) else complex.zero)
+
++ FiniteVacuumPacket.sum_on_support (F : FiniteVacuumPacket) (S : ℕ → Prop) (support : ∀ h<F.terms, ¬S h → F.coefficient h=complex.zero) (eval : ℕ → ℂ) :
+    csum F.terms (fun h => complex.mul (F.coefficient h) (eval h))=F.sum_on S eval
+  unfold FiniteVacuumPacket.sum_on; apply csum.congr; intro h hh; by_cases inside : S h
+  · rw [if_pos inside]
+  · rw [if_neg inside,support h hh inside,complex.zero_mul]
+
++ FiniteVacuumPacket.actions_on_support (F : FiniteVacuumPacket) (d N : ℕ) (S : ℕ → Prop) (support : ∀ h<F.terms, ¬S h → F.coefficient h=complex.zero) :
+    (∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ), F.act d N f x=F.sum_on S (fun i => cm_adelic.heisenberg d N F.coordinates (F.center i) f x)) ∧
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.schrodinger_modes d N z=F.sum_on S (fun i => cm_adelic.schrodinger_phase d N F.coordinates (F.center i) z)
+  constructor
+  · intro f x; unfold FiniteVacuumPacket.act; exact FiniteVacuumPacket.sum_on_support F S support _
+  · intro z; unfold FiniteVacuumPacket.schrodinger_modes; exact FiniteVacuumPacket.sum_on_support F S support _
+
+#axioms TameFourierChart.determinant_row_support
+#axioms FiniteVacuumPacket.actions_on_support
+
+-- The last digit of the joint physical tensor indexes its tame determinant.
++ FiniteVacuumPacket.tensor_two_coefficient (d N m : ℕ) (H T : FiniteVacuumPacket) (h : ℕ) :
+    let P := fun i => if i=0 then H else T in let F := FiniteVacuumPacket.tensor d N m 2 P in
+    F.coefficient h=complex.mul (H.coefficient ((h/T.terms)%H.terms)) (T.coefficient (h%T.terms))
+  set P := fun i => if i=0 then H else T with hP; set R := fun i => (P i).terms with hR
+  have p0 : P 0=H := by rw [hP,if_pos (by rfl)]
+  have p1 : P 1=T := by rw [hP,if_neg (by decide)]
+  have r0 : R 0=H.terms := by rw [hR,p0]; have r1 : R 1=T.terms := by rw [hR,p1]
+  have two : 1+1=2 := by decide; have one : 0+1=1 := by decide
+  have left : nfmk.digit R 2 h 0=(h/T.terms)%H.terms
+    have a := nfmk.digit_succ R 1 h 0; have b := nfmk.digit_succ R 0 (h/(R 1)) 0; rw [two,if_neg (by decide)] at a; rw [one,if_pos (by rfl)] at b; rw [a,b,r0,r1]
+  have right : nfmk.digit R 2 h 1=h%T.terms := by have a := nfmk.digit_succ R 1 h 1; rw [two,if_pos (by rfl),r1] at a; exact a
+  have expand : (FiniteVacuumPacket.tensor d N m 2 P).coefficient h=cprod_c 2 (fun i => (P i).coefficient (nfmk.digit R 2 h i)) := by rw [hR]; simp [FiniteVacuumPacket.tensor]
+  rw [expand,cprod_c.pair,p0,p1,left,right]
+
++ SplitPrincipalPlaces.joint_tame_coefficient (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (h : ℕ) :
+    let r := B.columns in let m := (B.large+B.small)*r in let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in
+    let T := A.determinant_packet Q d N B psi in (V.joint_packet Q A d N B piG psi).coefficient h=complex.mul (H.coefficient ((h/T.terms)%H.terms)) (T.coefficient (h%T.terms))
+  unfold SplitPrincipalPlaces.joint_packet; apply FiniteVacuumPacket.tensor_two_coefficient
+
+#axioms SplitPrincipalPlaces.joint_tame_coefficient

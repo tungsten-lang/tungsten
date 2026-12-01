@@ -1,0 +1,41 @@
+-- Test a packet on two independent finite blocks and sum its modes after pairing.
+import modular.reference_source_conductor
+import modular.determinant_frequency_rows
+import modular.theta_test_expansion
+
++ ResidueRepresentatives.block_pair_field (R : ResidueRepresentatives) (E : ℂ → Prop) (field : csubfield E) (den period a b r h k : ℕ) (dp : 1≤den)
+    (classes : R.source_classes E den period) : ∀ i<a+b, ∀ j<r, E (R.block_pair a b r h k i j)
+  have inv := field.2 (ccm_box.den den) (csubfield.of_nat_mem E field den) (ccm_box.den_ne_zero den dp)
+  have sample : ∀ n t i : ℕ, i<n → ∀ j<r, E (R.block_sample n r t i j)
+    intro n t i ii j jj
+    set z := R.rep (frect.decode R.count n r t i j) with hz
+    have integer := classes.integral (frect.decode R.count n r t i j) (frect.decode_valid R.count n r t classes.positive i ii j jj); rw [←hz] at integer
+    have scaled := field.1.2.2.2.2 _ _ inv integer.1
+    change E (complex.mul (ccm_box.fraction den) (complex.mul (ccm_box.den den) z)) at scaled
+    rw [(ccm_box.scale_cancel den dp z).2] at scaled
+    unfold ResidueRepresentatives.block_sample cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩,←hz]; exact scaled
+  intro i ii j jj; unfold ResidueRepresentatives.block_pair cmat.from_rows; by_cases left : i<a
+  · rw [if_pos left]; exact sample a h i left j jj
+  · rw [if_neg left]; exact sample b k (i-a) (by omega) j jj
+
++ FiniteVacuumPacket.sum_on_rectangle (F : FiniteVacuumPacket) (S : ℕ → Prop) (beta : ℂ) (A B : ℕ) (p q : ℕ → ℂ)
+    (T : Mat A B) (g : ℕ → Mat A B) (entries : ∀ i<A, ∀ j<B, T i j=complex.mul beta (F.sum_on S (fun h => g h i j))) :
+    theta_block.eval A B T (fun i j => complex.mul (p i) (q j))=complex.mul beta (F.sum_on S (fun h => theta_block.eval A B (g h) (fun i j => complex.mul (p i) (q j))))
+  set weights := fun i j => complex.mul (p i) (q j) with hw
+  set c := fun h => if S h then complex.mul beta (F.coefficient h) else complex.zero with hc
+  have mask : ∀ v : ℕ → ℂ, complex.mul beta (F.sum_on S v)=csum F.terms (fun h => complex.mul (c h) (v h))
+    intro v; unfold FiniteVacuumPacket.sum_on; rw [←csum.scale_left]; apply csum.congr; intro h hh; rw [hc]; by_cases hit : S h
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit]; ring
+  set L := fun M => csum A (fun i => csum B (fun j => complex.mul (weights i j) (M i j))) with hL
+  have linear : theta_block.linear L
+    have row : ∀ i : ℕ, theta_block.linear (fun M => csum B (fun j => complex.mul (weights i j) (M i j))) := by intro i; exact theta_block.linear_weighted_sum B (weights i) (fun j M => M i j) (by intro j jj; exact theta_block.linear_at i j)
+    rw [hL]; exact theta_block.linear_csum A (fun i M => csum B (fun j => complex.mul (weights i j) (M i j))) (by intro i ii; exact row i)
+  have value : ∀ M : Mat A B, theta_block.eval A B M weights=L M
+    intro M; unfold theta_block.eval; rw [hL]; apply csum.congr; intro i ii; apply csum.congr; intro j jj; ring
+  have table : L T=L (theta_block.combine F.terms c g)
+    rw [hL]; apply csum.congr; intro i ii; apply csum.congr; intro j jj; rw [entries i ii j jj,mask]; rfl
+  rw [value T,table,linear F.terms c g,mask]; apply csum.congr; intro h hh; rw [value (g h)]
+
+#axioms ResidueRepresentatives.block_pair_field
+#axioms FiniteVacuumPacket.sum_on_rectangle

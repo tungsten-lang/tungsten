@@ -1,0 +1,1312 @@
+import algebra.weyl_character_alternants
+
+-- ====================================================================================
+-- GL_n(ℂ)-MODULES, CASIMIR / PARTHASARATHY RIGIDITY, FOCK DUAL-PAIR OSCILLATOR
+-- REPRESENTATIONS, FISCHER DECOMPOSITION, JOINT HARMONICS, & HOWE GENERATION
+--
+-- Ports `Lib/DiscreteSeries/Rigidity/{CasimirBound,HighestVectors}.lean`,
+-- `Lib/DiscreteSeries/Theta/{OscillatorDefs,FischerDecomposition,JointHarmonicUnique,
+-- JointHarmonicExists,HoweArgument}.lean`, and the Casimir matching identity from
+-- `Lib/DiscreteSeries/Theta/LocalThetaCorrespondence.lean:62-67`
+-- directly on Satori's untouched HOL kernel (0 custom axioms).
+-- ====================================================================================
+
+-- ============================================================================
+-- SECTION 1: Abstract `gl_n(ℂ)`-Modules, Casimir Operators, Parthasarathy
+--   Inequality, & Existence of Compact Highest-Weight Vectors
+--   (`CasimirBound.lean`, `HighestVectors.lean`, `RepresentationDefs.lean`)
+-- ============================================================================
+
+-- A complex vector space (`CMod`) with a `gl_n(ℂ)`-module structure via the
+-- elementary matrix generators `E a b` (`a, b < n`).
+prop_structure GlMod (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (E : ℕ → ℕ → α → α) :=
+  cmod : CMod vzero vadd vsmul
+  E_add : ∀ a < n, ∀ b < n, ∀ x y : α, E a b (vadd x y) = vadd (E a b x) (E a b y)
+  E_smul : ∀ a < n, ∀ b < n, ∀ c : ℂ, ∀ x : α, E a b (vsmul c x) = vsmul c (E a b x)
+  E_bracket : ∀ a < n, ∀ b < n, ∀ c < n, ∀ d < n, ∀ x : α,
+    E a b (E c d x) =
+      vadd (E c d (E a b x))
+           (vadd (if b = c then E a d x else vzero)
+                 (if d = a then vsmul (complex.neg complex.one) (E c b x) else vzero))
+
+prop_structure GlInner (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ) :=
+  ip_add_right : ∀ x y z : α, ip x (vadd y z) = complex.add (ip x y) (ip x z)
+  ip_smul_right : ∀ c : ℂ, ∀ x y : α, ip x (vsmul c y) = complex.mul c (ip x y)
+  ip_conj_symm : ∀ x y : α, complex.conj (ip x y) = ip y x
+  ip_self_im_zero : ∀ x : α, (ip x x).im = 0
+  ip_self_nonneg : ∀ x : α, 0 ≤ (ip x x).re
+  ip_self_pos : ∀ x : α, x ≠ vzero → 0 < (ip x x).re
+
+-- Basic `GlMod` vector-space helpers (built on `CMod` and `val_mod.vsum`):
+-> glmod.neg (vsmul : ℂ → α → α) (x : α) : α := vsmul (complex.neg complex.one) x
+
+-> glmod.sub (vadd : α → α → α) (vsmul : ℂ → α → α) (x y : α) : α := vadd x (glmod.neg vsmul y)
+
++ glmod.add_neg_self (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (x : α) : vadd x (glmod.neg vsmul x) = vzero
+  unfold glmod.neg
+  have h1 := hC.add_smul complex.one (complex.neg complex.one) x
+  rw [hC.smul_one] at h1
+  have h3 : complex.add complex.one (complex.neg complex.one) = complex.zero := by ring
+  rw [← h1, h3, hC.smul_zero_c]
+
++ glmod.E_zero (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (E : ℕ → ℕ → α → α)
+    (hρ : GlMod n vzero vadd vsmul E) (a b : ℕ) (ha : a < n) (hb : b < n) : E a b vzero = vzero
+  have h1 := hρ.E_smul a ha b hb complex.zero vzero
+  rw [hρ.cmod.smul_zero_c, hρ.cmod.smul_zero_c] at h1; exact h1
+
++ glmod.E_vsum (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (E : ℕ → ℕ → α → α)
+    (hρ : GlMod n vzero vadd vsmul E) (a b m : ℕ) (ha : a < n) (hb : b < n) (f : ℕ → α) :
+    E a b (val_mod.vsum vzero vadd m f) = val_mod.vsum vzero vadd m (fun k => E a b (f k))
+  apply nat.induct (fun t => E a b (val_mod.vsum vzero vadd t f) = val_mod.vsum vzero vadd t (fun k => E a b (f k)))
+  · rw [val_mod.vsum_zero, val_mod.vsum_zero, glmod.E_zero n vzero vadd vsmul E hρ a b ha hb]
+  · intro t iht; rw [val_mod.vsum_succ, val_mod.vsum_succ, hρ.E_add a ha b hb, iht]
+
++ glmod.ip_zero_right (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip) (x : α) : ip x vzero = complex.zero
+  have h := hB.ip_smul_right complex.zero x vzero
+  rw [hC.smul_zero_c, complex.mul_zero_l] at h; exact h
+
++ glmod.ip_vsum_right (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip) (x : α) (m : ℕ) (f : ℕ → α) :
+    ip x (val_mod.vsum vzero vadd m f) = csum m (fun k => ip x (f k))
+  apply nat.induct (fun t => ip x (val_mod.vsum vzero vadd t f) = csum t (fun k => ip x (f k)))
+  · rw [val_mod.vsum_zero, csum.zero, glmod.ip_zero_right vzero vadd vsmul ip hC hB]
+  · intro t iht; rw [val_mod.vsum_succ, csum.succ, hB.ip_add_right, iht]
+
+-- Compact primitivity, K-highest vectors, Casimir operators, & Casimir values:
+-> glmod.is_compact_primitive (n : ℕ) (vzero : α) (E : ℕ → ℕ → α → α) (ε l : ℕ → ℤ) (x : α) : Prop :=
+  ∀ a < n, ∀ b < n, ε a = ε b → l b < l a → E a b x = vzero
+
+-> glmod.is_k_highest (n : ℕ) (vzero : α) (vsmul : ℂ → α → α) (E : ℕ → ℕ → α → α) (ε l ν : ℕ → ℤ) (x : α) : Prop :=
+  (∀ a < n, E a a x = vsmul (complex.of_real ((ν a : ℤ) : ℝ)) x) ∧
+  glmod.is_compact_primitive n vzero E ε l x
+
+-> glmod.casimir (n : ℕ) (vzero : α) (vadd : α → α → α) (E : ℕ → ℕ → α → α) (r : ℕ → ℕ → Prop) (x : α) : α :=
+  val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b then E a b (E b a x) else vzero))
+
+-> glmod.casimir_k (n : ℕ) (vzero : α) (vadd : α → α → α) (E : ℕ → ℕ → α → α) (ε : ℕ → ℤ) (x : α) : α :=
+  glmod.casimir n vzero vadd E (fun a b => ε a = ε b) x
+
+-> glmod.casimir_all (n : ℕ) (vzero : α) (vadd : α → α → α) (E : ℕ → ℕ → α → α) (x : α) : α :=
+  glmod.casimir n vzero vadd E (fun _ _ => True) x
+
+-> glmod.casimir_k_value (n : ℕ) (ε l ν : ℕ → ℤ) : ℤ :=
+  ∑ a < n, ν a * (ν a + orb.two_rho n l (fun i j => ε i = ε j) a)
+
+-> glmod.casimir_value (n : ℕ) (l : ℕ → ℤ) : ℝ :=
+  ∑ i < n, ((((l i : ℤ) : ℝ) * ((l i : ℤ) : ℝ)) - (((orb.two_rho n l (fun _ _ => True) i : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) i : ℤ) : ℝ))) / 4
+
+-- Helper: nonnegative integer equals cast of a natural number:
+private + fh_int_exists_nat (z : ℤ) (hz : (0 : ℤ) ≤ z) : ∃ k : ℕ, (k : ℤ) = z
+  obtain ⟨k, hk⟩ := int_nonnegative_nat z hz
+  exact ⟨k, hk.symm⟩
+
+private + fh_int_cast_neg (z : ℤ) : ((-z : ℤ) : ℝ) = -((z : ℤ) : ℝ)
+  have h1 : ((z + -z : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by congr 1; omega
+  rw [int_cast_add.real, int_cast_zero.real] at h1; linarith
+
+-- `CasimirBound.lean:110-141`: arithmetic of `two_rho` & `lowest_k_type`:
++ orb.two_rho_neg (n : ℕ) (l : ℕ → ℤ) (r : ℕ → ℕ → Prop) (i : ℕ) :
+    orb.two_rho n (fun j => -l j) r i = -orb.two_rho n l r i
+  unfold orb.two_rho
+  have h1 : (∑ j < n, if r i j ∧ -l j < -l i then (1 : ℤ) else 0) = ∑ j < n, if r i j ∧ l i < l j then (1 : ℤ) else 0
+    apply orb.int_sum_congr; intro j _
+    by_cases hlt : r i j ∧ l i < l j
+    · have ha : r i j ∧ -l j < -l i := ⟨hlt.1, by omega⟩; rw [if_pos ha, if_pos hlt]
+    · rw [if_neg (by intro ha; exact hlt ⟨ha.1, by omega⟩), if_neg hlt]
+  have h2 : (∑ j < n, if r i j ∧ -l i < -l j then (1 : ℤ) else 0) = ∑ j < n, if r i j ∧ l j < l i then (1 : ℤ) else 0
+    apply orb.int_sum_congr; intro j _
+    by_cases hlt : r i j ∧ l j < l i
+    · have ha : r i j ∧ -l i < -l j := ⟨hlt.1, by omega⟩; rw [if_pos ha, if_pos hlt]
+    · rw [if_neg (by intro ha; exact hlt ⟨ha.1, by omega⟩), if_neg hlt]
+  rw [h1, h2]; omega
+
++ orb.abs_two_rho_le (n : ℕ) (l : ℕ → ℤ) (r : ℕ → ℕ → Prop) (i : ℕ) :
+    |orb.two_rho n l r i| ≤ (n : ℤ)
+  unfold orb.two_rho
+  have hbd : ∀ P : ℕ → Prop, (0 : ℤ) ≤ (∑ j < n, if P j then (1 : ℤ) else 0) ∧ (∑ j < n, if P j then (1 : ℤ) else 0) ≤ (n : ℤ)
+    intro P
+    apply nat.induct (fun m => (0 : ℤ) ≤ (∑ j < m, if P j then (1 : ℤ) else 0) ∧ (∑ j < m, if P j then (1 : ℤ) else 0) ≤ (m : ℤ))
+    · rw [sum_below_zero, cast_zero.int]; omega
+    · intro m ihm; rw [sum_below_succ, cast_add.int, cast_one.int]
+      by_cases hp : P m; (rw [if_pos hp]; omega); (rw [if_neg hp]; omega)
+  have h1 := hbd (fun j => r i j ∧ l j < l i)
+  have h2 := hbd (fun j => r i j ∧ l i < l j)
+  by_cases hnn : 0 ≤ (∑ j < n, if r i j ∧ l j < l i then (1 : ℤ) else 0) - (∑ j < n, if r i j ∧ l i < l j then (1 : ℤ) else 0)
+  · rw [abs_of_nonneg.int _ hnn]; omega
+  · rw [abs_of_nonpos.int _ (by omega)]; omega
+
++ orb.two_mul_lowest_k_type (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (hg : orb.has_gap n ε l h) (i : ℕ) (hi : i < n) :
+    2 * orb.lowest_k_type n ε l i =
+      l i + orb.two_rho n l (fun a b => ε a ≠ ε b) i - orb.two_rho n l (fun a b => ε a = ε b) i
+  unfold orb.lowest_k_type
+  have h2p := orb.two_mul_param_add_rho n ε l h hg i hi
+  have hsplit : orb.two_rho n l (fun _ _ => True) i =
+      orb.two_rho n l (fun a b => ε a = ε b) i + orb.two_rho n l (fun a b => ε a ≠ ε b) i
+    unfold orb.two_rho
+    have hlt : (∑ j < n, if l j < l i then (1 : ℤ) else 0) =
+        (∑ j < n, if ε i = ε j ∧ l j < l i then (1 : ℤ) else 0) + (∑ j < n, if ε i ≠ ε j ∧ l j < l i then (1 : ℤ) else 0)
+      rw [← orb.int_sum_add]; apply orb.int_sum_congr; intro j _
+      by_cases hlj : l j < l i
+      · rw [if_pos hlj]
+        by_cases he : ε i = ε j
+        · have h1 : ε i = ε j ∧ l j < l i := ⟨he, hlj⟩; rw [if_pos h1, if_neg (by intro h2; exact h2.1 he)]; omega
+        · have h1 : ε i ≠ ε j ∧ l j < l i := ⟨he, hlj⟩; rw [if_neg (by intro h2; exact he h2.1), if_pos h1]; omega
+      · rw [if_neg hlj, if_neg (by intro h1; exact hlj h1.2), if_neg (by intro h1; exact hlj h1.2)]; omega
+    have hgt : (∑ j < n, if l i < l j then (1 : ℤ) else 0) =
+        (∑ j < n, if ε i = ε j ∧ l i < l j then (1 : ℤ) else 0) + (∑ j < n, if ε i ≠ ε j ∧ l i < l j then (1 : ℤ) else 0)
+      rw [← orb.int_sum_add]; apply orb.int_sum_congr; intro j _
+      by_cases hlj : l i < l j
+      · rw [if_pos hlj]
+        by_cases he : ε i = ε j
+        · have h1 : ε i = ε j ∧ l i < l j := ⟨he, hlj⟩; rw [if_pos h1, if_neg (by intro h2; exact h2.1 he)]; omega
+        · have h1 : ε i ≠ ε j ∧ l i < l j := ⟨he, hlj⟩; rw [if_neg (by intro h2; exact he h2.1), if_pos h1]; omega
+      · rw [if_neg hlj, if_neg (by intro h1; exact hlj h1.2), if_neg (by intro h1; exact hlj h1.2)]; omega
+    omega
+  omega
+
++ orb.has_gap_mono (n : ℕ) (ε l : ℕ → ℤ) (h1 h2 : ℕ) (hle : h1 ≤ h2) (hg : orb.has_gap n ε l h2) :
+    orb.has_gap n ε l h1
+  refine ⟨hg.1, hg.2.1, ?_⟩
+  intro i hi j hj hne; have h := hg.2.2 i hi j hj hne; omega
+
++ orb.has_gap_neg (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (hg : orb.has_gap n ε l h) :
+    orb.has_gap n ε (fun i => -l i) h
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha b hb heq; exact hg.1 a ha b hb (by omega)
+  · intro i hi; obtain ⟨k, hk⟩ := hg.2.1 i hi; refine ⟨(n : ℤ) - 1 - k, by omega⟩
+  · intro i hi j hj hne; have h1 := hg.2.2 i hi j hj hne
+    have habs : |-l i - -l j| = |l i - l j|
+      by_cases hnn : 0 ≤ l i - l j
+      · rw [abs_of_nonneg.int (l i - l j) hnn, abs_of_nonpos.int (-l i - -l j) (by omega)]; omega
+      · rw [abs_of_nonpos.int (l i - l j) (by omega), abs_of_nonneg.int (-l i - -l j) (by omega)]; omega
+    rw [habs]; exact h1
+
+-- `orb.lowest_k_type` is K-dominant for `-l` (i.e., `ε i = ε j → l j < l i → Λ j ≤ Λ i`)!
++ orb.is_k_dominant_lowest_k_type (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (hg : orb.has_gap n ε l h) :
+    orb.is_k_dominant n ε (fun i => -l i) (orb.lowest_k_type n ε l)
+  intro i hi j hj hε hlt_neg
+  have hlt : l j < l i := by omega
+  have hi2 := orb.two_mul_lowest_k_type n ε l h hg i hi
+  have hj2 := orb.two_mul_lowest_k_type n ε l h hg j hj
+  have hpar_even : ∀ r < n, ∀ s < n, ∃ k : ℤ, l r - l s = 2 * k
+    intro r hr s hs; obtain ⟨kr, hkr⟩ := hg.2.1 r hr; obtain ⟨ks, hks⟩ := hg.2.1 s hs
+    refine ⟨kr - ks, by omega⟩
+  have hne_ge0 : (0 : ℤ) ≤ orb.two_rho n l (fun a b => ε a ≠ ε b) i - orb.two_rho n l (fun a b => ε a ≠ ε b) j
+    unfold orb.two_rho
+    have hrec : ∀ m ≤ n, (0 : ℤ) ≤ ((∑ r < m, if ε i ≠ ε r ∧ l r < l i then (1 : ℤ) else 0) - (∑ r < m, if ε i ≠ ε r ∧ l i < l r then (1 : ℤ) else 0)) -
+        ((∑ r < m, if ε j ≠ ε r ∧ l r < l j then (1 : ℤ) else 0) - (∑ r < m, if ε j ≠ ε r ∧ l j < l r then (1 : ℤ) else 0))
+      apply nat.induct (fun m => m ≤ n → (0 : ℤ) ≤ ((∑ r < m, if ε i ≠ ε r ∧ l r < l i then (1 : ℤ) else 0) - (∑ r < m, if ε i ≠ ε r ∧ l i < l r then (1 : ℤ) else 0)) - ((∑ r < m, if ε j ≠ ε r ∧ l r < l j then (1 : ℤ) else 0) - (∑ r < m, if ε j ≠ ε r ∧ l j < l r then (1 : ℤ) else 0)))
+      · intro _; rw [sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero]; omega
+      · intro m ihm hm; rw [sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ]
+        have ih := ihm (by omega)
+        by_cases her : ε i = ε m
+        · have hejr : ε j = ε m := by rw [← hε, her]
+          rw [if_neg (by intro h0; exact h0.1 her), if_neg (by intro h0; exact h0.1 her), if_neg (by intro h0; exact h0.1 hejr), if_neg (by intro h0; exact h0.1 hejr)]; omega
+        · have hejr : ε j ≠ ε m := by rw [← hε]; exact her
+          by_cases h1 : l m < l j
+          · have c1 : ε i ≠ ε m ∧ l m < l i := ⟨her, by omega⟩
+            have c2 : ε j ≠ ε m ∧ l m < l j := ⟨hejr, h1⟩
+            rw [if_pos c1, if_neg (by intro h0; omega), if_pos c2, if_neg (by intro h0; omega)]; omega
+          · by_cases h2 : l i < l m
+            · have c1 : ε i ≠ ε m ∧ l i < l m := ⟨her, h2⟩
+              have c2 : ε j ≠ ε m ∧ l j < l m := ⟨hejr, by omega⟩
+              rw [if_neg (by intro h0; omega), if_pos c1, if_neg (by intro h0; omega), if_pos c2]; omega
+            · have hgt_i : ¬(ε i ≠ ε m ∧ l i < l m) := by intro h0; omega
+              have hlt_j : ¬(ε j ≠ ε m ∧ l m < l j) := by intro h0; omega
+              rw [if_neg hgt_i, if_neg hlt_j]
+              by_cases p1 : ε i ≠ ε m ∧ l m < l i; (rw [if_pos p1]; by_cases p2 : ε j ≠ ε m ∧ l j < l m; (rw [if_pos p2]; omega); (rw [if_neg p2]; omega))
+              (rw [if_neg p1]; by_cases p2 : ε j ≠ ε m ∧ l j < l m; (rw [if_pos p2]; omega); (rw [if_neg p2]; omega))
+    exact hrec n (by omega)
+  have heq_exact : orb.two_rho n l (fun a b => ε a = ε b) i - orb.two_rho n l (fun a b => ε a = ε b) j =
+      2 + 2 * (∑ r < n, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0)
+    unfold orb.two_rho
+    have hterm : ∀ r < n,
+        ((if ε i = ε r ∧ l r < l i then (1 : ℤ) else 0) - (if ε i = ε r ∧ l i < l r then (1 : ℤ) else 0)) -
+        ((if ε j = ε r ∧ l r < l j then (1 : ℤ) else 0) - (if ε j = ε r ∧ l j < l r then (1 : ℤ) else 0)) =
+        (if r = i then (1 : ℤ) else 0) + (if r = j then (1 : ℤ) else 0) +
+        2 * (if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0)
+      intro r hr
+      by_cases hri : r = i
+      · have hne_ij : i ≠ j := by intro e; rw [e] at hlt; omega
+        have hii : i = i := rfl
+        rw [hri, if_pos hii, if_neg hne_ij]
+        have h1 : ε j = ε i ∧ l j < l i := ⟨hε.symm, hlt⟩
+        rw [if_neg (by intro h0; omega), if_neg (by intro h0; omega), if_pos h1, if_neg (by intro h0; omega)]; omega
+      · by_cases hrj : r = j
+        · have hjj : j = j := rfl
+          have hne_ji : j ≠ i := by intro e; exact hri (by rw [hrj, e])
+          rw [hrj, if_neg hne_ji, if_pos hjj]
+          have h1 : ε i = ε j ∧ l j < l i := ⟨hε, hlt⟩
+          rw [if_pos h1, if_neg (by intro h0; omega), if_neg (by intro h0; omega), if_neg (by intro h0; omega)]; omega
+        · rw [if_neg hri, if_neg hrj]
+          have hli_ne : l r ≠ l i := by intro e; exact hri (hg.1 r hr i hi e)
+          have hlj_ne : l r ≠ l j := by intro e; exact hrj (hg.1 r hr j hj e)
+          by_cases her : ε i = ε r
+          · have hejr : ε j = ε r := by rw [← hε, her]
+            by_cases h1 : l r < l j
+            · have c1 : ε i = ε r ∧ l r < l i := ⟨her, by omega⟩
+              have c2 : ε j = ε r ∧ l r < l j := ⟨hejr, h1⟩
+              rw [if_pos c1, if_neg (by intro h0; omega), if_pos c2, if_neg (by intro h0; omega), if_neg (by intro h0; omega)]; omega
+            · by_cases h2 : l i < l r
+              · have c1 : ε i = ε r ∧ l i < l r := ⟨her, h2⟩
+                have c2 : ε j = ε r ∧ l j < l r := ⟨hejr, by omega⟩
+                rw [if_neg (by intro h0; omega), if_pos c1, if_neg (by intro h0; omega), if_pos c2, if_neg (by intro h0; omega)]; omega
+              · have c1 : ε i = ε r ∧ l r < l i := ⟨her, by omega⟩
+                have c2 : ε j = ε r ∧ l j < l r := ⟨hejr, by omega⟩
+                have hmid : ε i = ε r ∧ l j < l r ∧ l r < l i := ⟨her, by omega, by omega⟩
+                rw [if_pos c1, if_neg (by intro h0; omega), if_neg (by intro h0; omega), if_pos c2, if_pos hmid]; omega
+          · have hejr : ε j ≠ ε r := by rw [← hε]; exact her
+            rw [if_neg (by intro h0; exact her h0.1), if_neg (by intro h0; exact her h0.1), if_neg (by intro h0; exact hejr h0.1), if_neg (by intro h0; exact hejr h0.1), if_neg (by intro h0; exact her h0.1)]; omega
+    have hsum_all : ((∑ r < n, if ε i = ε r ∧ l r < l i then (1 : ℤ) else 0) - (∑ r < n, if ε i = ε r ∧ l i < l r then (1 : ℤ) else 0)) -
+        ((∑ r < n, if ε j = ε r ∧ l r < l j then (1 : ℤ) else 0) - (∑ r < n, if ε j = ε r ∧ l j < l r then (1 : ℤ) else 0)) =
+        (∑ r < n, if r = i then (1 : ℤ) else 0) + (∑ r < n, if r = j then (1 : ℤ) else 0) +
+        2 * (∑ r < n, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0)
+      have hrec : ∀ m ≤ n, ((∑ r < m, if ε i = ε r ∧ l r < l i then (1 : ℤ) else 0) - (∑ r < m, if ε i = ε r ∧ l i < l r then (1 : ℤ) else 0)) -
+          ((∑ r < m, if ε j = ε r ∧ l r < l j then (1 : ℤ) else 0) - (∑ r < m, if ε j = ε r ∧ l j < l r then (1 : ℤ) else 0)) =
+          (∑ r < m, if r = i then (1 : ℤ) else 0) + (∑ r < m, if r = j then (1 : ℤ) else 0) +
+          2 * (∑ r < m, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0)
+        apply nat.induct (fun m => m ≤ n → ((∑ r < m, if ε i = ε r ∧ l r < l i then (1 : ℤ) else 0) - (∑ r < m, if ε i = ε r ∧ l i < l r then (1 : ℤ) else 0)) - ((∑ r < m, if ε j = ε r ∧ l r < l j then (1 : ℤ) else 0) - (∑ r < m, if ε j = ε r ∧ l j < l r then (1 : ℤ) else 0)) = (∑ r < m, if r = i then (1 : ℤ) else 0) + (∑ r < m, if r = j then (1 : ℤ) else 0) + 2 * (∑ r < m, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0))
+        · intro _; rw [sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero]; omega
+        · intro m ihm hm; rw [sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ]
+          have ih := ihm (by omega); have ht := hterm m (by omega); omega
+      exact hrec n (by omega)
+    have hsi := orb.int_sum_single n i 1 hi
+    have hsj := orb.int_sum_single n j 1 hj
+    omega
+  obtain ⟨D, hD⟩ := hpar_even i hi j hj
+  have hcnt_le : (∑ r < n, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0) ≤ D - 1
+    obtain ⟨K, hK_eq⟩ := fh_int_exists_nat (D - 1) (by omega)
+    have hterm_le : ∀ r < n, (if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0) ≤
+        ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0
+      intro r hr
+      by_cases hc : ε i = ε r ∧ l j < l r ∧ l r < l i
+      · rw [if_pos hc]
+        obtain ⟨kr, hkr⟩ := hpar_even r hr j hj
+        obtain ⟨t0, ht0⟩ := fh_int_exists_nat (kr - 1) (by omega)
+        have ht0_lt : t0 < K := by omega
+        have hge1 : ∀ m ≤ K, (if t0 < m then (1 : ℤ) else 0) ≤ ∑ t < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0
+          apply nat.induct (fun m => m ≤ K → (if t0 < m then (1 : ℤ) else 0) ≤ ∑ t < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0)
+          · intro _; rw [sum_below_zero, if_neg (by omega)]; omega
+          · intro m ihm hm; rw [sum_below_succ]; have ih := ihm (by omega)
+            by_cases htm : t0 = m
+            · have hlt1 : t0 < m + 1 := by omega
+              have hle1 : ¬(t0 < m) := by omega
+              have hlr_eq : l r = l j + 2 * ((m : ℤ) + 1) := by rw [← htm]; omega
+              rw [if_pos hlt1, if_pos hlr_eq]; rw [if_neg hle1] at ih; omega
+            · by_cases hltm : t0 < m
+              · have hlt1 : t0 < m + 1 := by omega
+                rw [if_pos hltm] at ih; rw [if_pos hlt1]
+                by_cases he : l r = l j + 2 * ((m : ℤ) + 1); (rw [if_pos he]; omega); (rw [if_neg he]; omega)
+              · have hlt1 : ¬(t0 < m + 1) := by omega
+                rw [if_neg hltm] at ih; rw [if_neg hlt1]
+                by_cases he : l r = l j + 2 * ((m : ℤ) + 1); (rw [if_pos he]; omega); (rw [if_neg he]; omega)
+        have hfin := hge1 K (by omega); rw [if_pos ht0_lt] at hfin; exact hfin
+      · rw [if_neg hc]
+        apply nat.induct (fun m => (0 : ℤ) ≤ ∑ t < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0)
+        · rw [sum_below_zero]; omega
+        · intro m ihm; rw [sum_below_succ]; by_cases he : l r = l j + 2 * ((m : ℤ) + 1); (rw [if_pos he]; omega); (rw [if_neg he]; omega)
+    have hsum_le : (∑ r < n, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0) ≤
+        ∑ r < n, ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0
+      have hrec : ∀ m ≤ n, (∑ r < m, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0) ≤
+          ∑ r < m, ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0
+        apply nat.induct (fun m => m ≤ n → (∑ r < m, if ε i = ε r ∧ l j < l r ∧ l r < l i then (1 : ℤ) else 0) ≤ ∑ r < m, ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0)
+        · intro _; rw [sum_below_zero, sum_below_zero]; omega
+        · intro m ihm hm; rw [sum_below_succ, sum_below_succ]; have ih := ihm (by omega); have ht := hterm_le m (by omega); omega
+      exact hrec n (by omega)
+    have hswap : (∑ r < n, ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) =
+        ∑ t < K, ∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0
+      apply nat.induct (fun m => (∑ r < m, ∑ t < K, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = ∑ t < K, ∑ r < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0)
+      · rw [sum_below_zero]; symm
+        apply nat.induct (fun u => (∑ t < u, ∑ r < 0, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = 0)
+        · rw [sum_below_zero]
+        · intro u ihu; rw [sum_below_succ, sum_below_zero, ihu]; omega
+      · intro m ihm; rw [sum_below_succ, ihm, ← orb.int_sum_add]
+        apply orb.int_sum_congr; intro t _; rw [sum_below_succ]
+    have hcol_le1 : ∀ t < K, (∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) ≤ 1
+      intro t _
+      by_cases hex : ∃ r0 < n, l r0 = l j + 2 * ((t : ℤ) + 1)
+      · obtain ⟨r0, hr0, hlr0⟩ := hex
+        have hc : (∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = ∑ r < n, if r = r0 then (1 : ℤ) else 0
+          apply orb.int_sum_congr; intro r hr
+          by_cases hrr : r = r0
+          · have hr0eq : r0 = r0 := rfl; rw [hrr, if_pos hlr0, if_pos hr0eq]
+          · rw [if_neg (by intro e; exact hrr (hg.1 r hr r0 hr0 (by rw [e, hlr0]))), if_neg hrr]
+        rw [hc, orb.int_sum_single n r0 1 hr0]; omega
+      · have hc : (∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = 0
+          have hrec : ∀ m ≤ n, (∑ r < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = 0
+            apply nat.induct (fun m => m ≤ n → (∑ r < m, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) = 0)
+            · intro _; rw [sum_below_zero]
+            · intro m ihm hm; rw [sum_below_succ, ihm (by omega), if_neg (by intro e; exact hex ⟨m, by omega, e⟩)]; omega
+          exact hrec n (by omega)
+        omega
+    have htot_le : (∑ t < K, ∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) ≤ (K : ℤ)
+      have hrec : ∀ u ≤ K, (∑ t < u, ∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) ≤ (u : ℤ)
+        apply nat.induct (fun u => u ≤ K → (∑ t < u, ∑ r < n, if l r = l j + 2 * ((t : ℤ) + 1) then (1 : ℤ) else 0) ≤ (u : ℤ))
+        · intro _; rw [sum_below_zero, cast_zero.int]; omega
+        · intro u ihu hu; rw [sum_below_succ, cast_add.int, cast_one.int]
+          have ih := ihu (by omega); have hc := hcol_le1 u (by omega); omega
+      exact hrec K (by omega)
+    omega
+  omega
+
+-- `CasimirBound.lean:153`: Casimir decomposition `Ω_r = 2 Ω_{r ∧ l<l} + Ω_{Eq ∧ r} + ∑ (2ρ_r)_a E_aa`!
++ glmod.casimir_eq_diag_add_two_rho_add (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (hρ : GlMod n vzero vadd vsmul E) (l : ℕ → ℤ) (r : ℕ → ℕ → Prop)
+    (hl : ∀ a < n, ∀ b < n, l a = l b → a = b)
+    (hsym : ∀ a < n, ∀ b < n, r a b → r b a) (x : α) :
+    glmod.casimir n vzero vadd E r x =
+      vadd (vadd (vsmul (complex.of_real 2) (glmod.casimir n vzero vadd E (fun a b => r a b ∧ l a < l b) x))
+                 (glmod.casimir n vzero vadd E (fun a b => a = b ∧ r a b) x))
+           (val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n l r a : ℤ) : ℝ)) (E a a x)))
+  have hC := hρ.cmod
+  unfold glmod.casimir
+  have hpart : ∀ a < n, ∀ b < n,
+      (if r a b then E a b (E b a x) else vzero) =
+      vadd (if a = b ∧ r a b then E a b (E b a x) else vzero)
+           (vadd (if r a b ∧ l a < l b then E a b (E b a x) else vzero)
+                 (if r a b ∧ l b < l a then E a b (E b a x) else vzero))
+    intro a ha b hb
+    by_cases hr : r a b
+    · rw [if_pos hr]
+      by_cases hab : a = b
+      · have c1 : a = b ∧ r a b := ⟨hab, hr⟩
+        rw [if_pos c1, if_neg (by intro h; rw [hab] at h; omega), if_neg (by intro h; rw [hab] at h; omega), hC.zero_add, CMod.add_zero vzero vadd vsmul hC]
+      · have hne : l a ≠ l b := by intro e; exact hab (hl a ha b hb e)
+        rw [if_neg (by intro h; exact hab h.1), hC.zero_add]
+        by_cases hlt : l a < l b
+        · have c1 : r a b ∧ l a < l b := ⟨hr, hlt⟩
+          rw [if_pos c1, if_neg (by intro h; omega), CMod.add_zero vzero vadd vsmul hC]
+        · have c2 : r a b ∧ l b < l a := ⟨hr, by omega⟩
+          rw [if_neg (by intro h; omega), if_pos c2, hC.zero_add]
+    · rw [if_neg hr, if_neg (by intro h; exact hr h.2), if_neg (by intro h; exact hr h.1), if_neg (by intro h; exact hr h.1), hC.zero_add, hC.zero_add]
+  have h1 : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b then E a b (E b a x) else vzero)) =
+      vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if a = b ∧ r a b then E a b (E b a x) else vzero)))
+           (vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then E a b (E b a x) else vzero)))
+                 (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a b (E b a x) else vzero))))
+    have hc : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b then E a b (E b a x) else vzero)) =
+        val_mod.vsum vzero vadd n (fun a => vadd (val_mod.vsum vzero vadd n (fun b => if a = b ∧ r a b then E a b (E b a x) else vzero))
+          (vadd (val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then E a b (E b a x) else vzero))
+                (val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a b (E b a x) else vzero))))
+      apply val_mod.vsum_congr; intro a ha
+      rw [← val_mod.vsum_add vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro b hb; exact hpart a ha b hb
+    rw [hc, val_mod.vsum_add vzero vadd vsmul hC, val_mod.vsum_add vzero vadd vsmul hC]
+  have hgt_term : ∀ a < n, ∀ b < n,
+      (if r a b ∧ l b < l a then E a b (E b a x) else vzero) =
+      vadd (if r a b ∧ l b < l a then E b a (E a b x) else vzero)
+           (vadd (if r a b ∧ l b < l a then E a a x else vzero)
+                 (if r a b ∧ l b < l a then glmod.neg vsmul (E b b x) else vzero))
+    intro a ha b hb
+    by_cases hc : r a b ∧ l b < l a
+    · rw [if_pos hc, if_pos hc, if_pos hc, if_pos hc]
+      have hbr := hρ.E_bracket a ha b hb b hb a ha x
+      have hbb : b = b := rfl; have haa : a = a := rfl
+      rw [if_pos hbb, if_pos haa] at hbr
+      exact hbr
+    · rw [if_neg hc, if_neg hc, if_neg hc, if_neg hc, hC.zero_add, hC.zero_add]
+  have hgt_split : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a b (E b a x) else vzero)) =
+      vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then E a b (E b a x) else vzero)))
+           (val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n l r a : ℤ) : ℝ)) (E a a x)))
+    have hsp1 : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a b (E b a x) else vzero)) =
+        vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E b a (E a b x) else vzero)))
+             (vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a a x else vzero)))
+                   (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then glmod.neg vsmul (E b b x) else vzero))))
+      have hc : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a b (E b a x) else vzero)) =
+          val_mod.vsum vzero vadd n (fun a => vadd (val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E b a (E a b x) else vzero))
+            (vadd (val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a a x else vzero))
+                  (val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then glmod.neg vsmul (E b b x) else vzero))))
+        apply val_mod.vsum_congr; intro a ha; rw [← val_mod.vsum_add vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC]
+        apply val_mod.vsum_congr; intro b hb; exact hgt_term a ha b hb
+      rw [hc, val_mod.vsum_add vzero vadd vsmul hC, val_mod.vsum_add vzero vadd vsmul hC]
+    have hswap1 : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E b a (E a b x) else vzero)) =
+        val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then E a b (E b a x) else vzero))
+      rw [val_mod.vsum_swap vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro b hb; apply val_mod.vsum_congr; intro a ha
+      by_cases hba : r b a ∧ l b < l a
+      · have hab : r a b ∧ l b < l a := ⟨hsym b hb a ha hba.1, hba.2⟩; rw [if_pos hab, if_pos hba]
+      · rw [if_neg (by intro hab; exact hba ⟨hsym a ha b hb hab.1, hab.2⟩), if_neg hba]
+    have hswap2 : val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then glmod.neg vsmul (E b b x) else vzero)) =
+        val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then glmod.neg vsmul (E a a x) else vzero))
+      rw [val_mod.vsum_swap vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro b hb; apply val_mod.vsum_congr; intro a ha
+      by_cases hba : r b a ∧ l b < l a
+      · have hab : r a b ∧ l b < l a := ⟨hsym b hb a ha hba.1, hba.2⟩; rw [if_pos hab, if_pos hba]
+      · rw [if_neg (by intro hab; exact hba ⟨hsym a ha b hb hab.1, hab.2⟩), if_neg hba]
+    have hrho_sum : vadd (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a a x else vzero)))
+                         (val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then glmod.neg vsmul (E a a x) else vzero))) =
+        val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n l r a : ℤ) : ℝ)) (E a a x))
+      rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro a _
+      have ha1 : val_mod.vsum vzero vadd n (fun b => if r a b ∧ l b < l a then E a a x else vzero) =
+          vsmul (csum n (fun b => if r a b ∧ l b < l a then complex.one else complex.zero)) (E a a x)
+        rw [val_mod.vsum_csum_smul vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro b _
+        by_cases hc : r a b ∧ l b < l a; (rw [if_pos hc, if_pos hc, hC.smul_one]); (rw [if_neg hc, if_neg hc, hC.smul_zero_c])
+      have ha2 : val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then glmod.neg vsmul (E a a x) else vzero) =
+          vsmul (csum n (fun b => if r a b ∧ l a < l b then complex.neg complex.one else complex.zero)) (E a a x)
+        rw [val_mod.vsum_csum_smul vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro b _
+        by_cases hc : r a b ∧ l a < l b; (rw [if_pos hc, if_pos hc]; rfl); (rw [if_neg hc, if_neg hc, hC.smul_zero_c])
+      rw [ha1, ha2, ← hC.add_smul]; congr 1
+      have hcz : ∀ (P : ℕ → Prop) (s : ℤ),
+          csum n (fun b => if P b then complex.of_real ((s : ℤ) : ℝ) else complex.zero) =
+          complex.of_real (((∑ b < n, if P b then s else (0 : ℤ)) : ℤ) : ℝ)
+        intro P s
+        apply nat.induct (fun m => csum m (fun b => if P b then complex.of_real ((s : ℤ) : ℝ) else complex.zero) = complex.of_real (((∑ b < m, if P b then s else (0 : ℤ)) : ℤ) : ℝ))
+        · rw [csum.zero, sum_below_zero]; apply complex.ext <;> simp
+        · intro m ihm; rw [csum.succ, sum_below_succ, ihm, int_cast_add.real, complex.of_real_add]
+          by_cases hp : P m
+          · rw [if_pos hp, if_pos hp]
+          · rw [if_neg hp, if_neg hp]; apply complex.ext <;> simp
+      have hc1 := hcz (fun b => r a b ∧ l b < l a) 1
+      have hc2 := hcz (fun b => r a b ∧ l a < l b) (-1)
+      have hcon1 : csum n (fun b => if r a b ∧ l b < l a then complex.one else complex.zero) =
+          csum n (fun b => if r a b ∧ l b < l a then complex.of_real (((1 : ℤ) : ℤ) : ℝ) else complex.zero)
+        apply csum.congr; intro b _; by_cases hp : r a b ∧ l b < l a; (rw [if_pos hp, if_pos hp]; apply complex.ext <;> simp); (rw [if_neg hp, if_neg hp])
+      have hcon2 : csum n (fun b => if r a b ∧ l a < l b then complex.neg complex.one else complex.zero) =
+          csum n (fun b => if r a b ∧ l a < l b then complex.of_real (((-1 : ℤ) : ℤ) : ℝ) else complex.zero)
+        apply csum.congr; intro b _; by_cases hp : r a b ∧ l a < l b; (rw [if_pos hp, if_pos hp]; apply complex.ext <;> simp); (rw [if_neg hp, if_neg hp])
+      have hneg_sum : (∑ b < n, if r a b ∧ l a < l b then (-1 : ℤ) else 0) = -(∑ b < n, if r a b ∧ l a < l b then (1 : ℤ) else 0)
+        apply nat.induct (fun m => (∑ b < m, if r a b ∧ l a < l b then (-1 : ℤ) else 0) = -(∑ b < m, if r a b ∧ l a < l b then (1 : ℤ) else 0))
+        · rw [sum_below_zero, sum_below_zero]; omega
+        · intro m ihm; rw [sum_below_succ, sum_below_succ, ihm]
+          by_cases hp : r a m ∧ l a < l m; (rw [if_pos hp, if_pos hp]; omega); (rw [if_neg hp, if_neg hp]; omega)
+      rw [hcon1, hc1, hcon2, hc2, hneg_sum, ← complex.of_real_add]; unfold orb.two_rho
+      congr 1; rw [int_cast_sub.real, fh_int_cast_neg]; ring
+    rw [hsp1, hswap1, hswap2, hrho_sum]
+  rw [h1, hgt_split]
+  set S_eq := val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if a = b ∧ r a b then E a b (E b a x) else vzero))
+  set S_lt := val_mod.vsum vzero vadd n (fun a => val_mod.vsum vzero vadd n (fun b => if r a b ∧ l a < l b then E a b (E b a x) else vzero))
+  set S_rh := val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n l r a : ℤ) : ℝ)) (E a a x))
+  have h2_smul : vsmul (complex.of_real 2) S_lt = vadd S_lt S_lt
+    have h2eq : complex.of_real 2 = complex.add complex.one complex.one := by apply complex.ext <;> simp <;> ring
+    rw [h2eq, hC.add_smul, hC.smul_one]
+  rw [h2_smul]
+  rw [← hC.add_assoc S_lt S_lt S_rh, hC.add_comm S_eq (vadd (vadd S_lt S_lt) S_rh)]
+  rw [hC.add_assoc (vadd S_lt S_lt) S_rh S_eq, hC.add_comm S_rh S_eq, ← hC.add_assoc (vadd S_lt S_lt) S_eq S_rh]
+
+-- `CasimirBound.lean:163`: `casimir_k ε x = (casimir_k_value ε l ν) • x` on K-highest `x`!
++ glmod.casimir_k_eq_smul (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (hρ : GlMod n vzero vadd vsmul E) (ε l ν : ℕ → ℤ)
+    (hl : ∀ a < n, ∀ b < n, l a = l b → a = b) (x : α)
+    (hx : glmod.is_k_highest n vzero vsmul E ε l ν x) :
+    glmod.casimir_k n vzero vadd E ε x = vsmul (complex.of_real ((glmod.casimir_k_value n ε l ν : ℤ) : ℝ)) x
+  have hC := hρ.cmod
+  unfold glmod.casimir_k
+  have hsym : ∀ a < n, ∀ b < n, ε a = ε b → ε b = ε a := fun _ _ _ _ h => h.symm
+  rw [glmod.casimir_eq_diag_add_two_rho_add n vzero vadd vsmul E hρ l (fun a b => ε a = ε b) hl hsym x]
+  have hlt0 : glmod.casimir n vzero vadd E (fun a b => ε a = ε b ∧ l a < l b) x = vzero
+    unfold glmod.casimir; apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro a ha
+    apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro b hb
+    by_cases hc : ε a = ε b ∧ l a < l b
+    · rw [if_pos hc, hx.2 b hb a ha hc.1.symm hc.2, glmod.E_zero n vzero vadd vsmul E hρ a b ha hb]
+    · rw [if_neg hc]
+  have hdiag : glmod.casimir n vzero vadd E (fun a b => a = b ∧ ε a = ε b) x =
+      val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real (((ν a * ν a : ℤ) : ℝ))) x)
+    unfold glmod.casimir; apply val_mod.vsum_congr; intro a ha
+    have hc : val_mod.vsum vzero vadd n (fun b => if a = b ∧ ε a = ε b then E a b (E b a x) else vzero) =
+        val_mod.vsum vzero vadd n (fun b => if b = a then E a a (E a a x) else vzero)
+      apply val_mod.vsum_congr; intro b _
+      by_cases hba : b = a
+      · have c1 : a = b ∧ ε a = ε b := ⟨hba.symm, by rw [hba]⟩
+        rw [if_pos c1, if_pos hba, hba]
+      · rw [if_neg (by intro h; exact hba h.1.symm), if_neg hba]
+    rw [hc, val_mod.vsum_single vzero vadd vsmul hC n a ha (E a a (E a a x))]
+    rw [hx.1 a ha, hρ.E_smul a ha a ha, hx.1 a ha, ← hC.mul_smul, ← complex.of_real_mul, int_cast_mul.real]
+  have hrho : val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n l (fun i j => ε i = ε j) a : ℤ) : ℝ)) (E a a x)) =
+      val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real (((ν a * orb.two_rho n l (fun i j => ε i = ε j) a : ℤ) : ℝ))) x)
+    apply val_mod.vsum_congr; intro a ha
+    rw [hx.1 a ha, ← hC.mul_smul, ← complex.of_real_mul, int_cast_mul.real, mul_comm.real]
+  rw [hlt0, CMod.smul_vzero vzero vadd vsmul hC, hC.zero_add, hdiag, hrho, ← val_mod.vsum_add vzero vadd vsmul hC]
+  have hcomb : val_mod.vsum vzero vadd n (fun a => vadd (vsmul (complex.of_real ((ν a * ν a : ℤ) : ℝ)) x)
+      (vsmul (complex.of_real ((ν a * orb.two_rho n l (fun i j => ε i = ε j) a : ℤ) : ℝ)) x)) =
+      val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real (((ν a * (ν a + orb.two_rho n l (fun i j => ε i = ε j) a) : ℤ) : ℝ))) x)
+    apply val_mod.vsum_congr; intro a _
+    rw [← hC.add_smul, ← complex.of_real_add]; congr 1; congr 1
+    rw [int_cast_mul.real, int_cast_mul.real, int_cast_mul.real, int_cast_add.real]; ring
+  rw [hcomb, ← val_mod.vsum_csum_smul vzero vadd vsmul hC]; congr 1; unfold glmod.casimir_k_value
+  apply nat.induct (fun m => csum m (fun a => complex.of_real ((ν a * (ν a + orb.two_rho n l (fun i j => ε i = ε j) a) : ℤ) : ℝ)) = complex.of_real (((∑ a < m, ν a * (ν a + orb.two_rho n l (fun i j => ε i = ε j) a)) : ℤ) : ℝ))
+  · rw [csum.zero, sum_below_zero]; apply complex.ext <;> simp
+  · intro m ihm; rw [csum.succ, sum_below_succ, ihm, int_cast_add.real, complex.of_real_add]
+
+-- `CasimirBound.lean:65`: `[E_{ab}, casimir_k ε] = 0` for `ε a = ε b`!
++ glmod.commute_E_casimir_k (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (hρ : GlMod n vzero vadd vsmul E) (ε : ℕ → ℤ) (a b : ℕ)
+    (ha : a < n) (hb : b < n) (hε : ε a = ε b) (x : α) :
+    E a b (glmod.casimir_k n vzero vadd E ε x) = glmod.casimir_k n vzero vadd E ε (E a b x)
+  have hC := hρ.cmod
+  unfold glmod.casimir_k glmod.casimir
+  rw [glmod.E_vsum n vzero vadd vsmul E hρ a b n ha hb]
+  have hterm : ∀ c < n, ∀ d < n,
+      E a b (if ε c = ε d then E c d (E d c x) else vzero) =
+      vadd (if ε c = ε d then E c d (E d c (E a b x)) else vzero)
+           (vadd (vadd (if ε c = ε d ∧ b = c then E a d (E d c x) else vzero)
+                       (if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero))
+                 (vadd (if ε c = ε d ∧ b = d then E c d (E a c x) else vzero)
+                       (if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero)))
+    intro c hc d hd
+    by_cases hcd : ε c = ε d
+    · rw [if_pos hcd, if_pos hcd]
+      have hbr1 := hρ.E_bracket a ha b hb c hc d hd (E d c x)
+      have hbr2 := hρ.E_bracket a ha b hb d hd c hc x
+      rw [hbr1, hbr2, hρ.E_add c hc d hd, hρ.E_add c hc d hd]
+      have h1 : (if b = c then E a d (E d c x) else vzero) = if ε c = ε d ∧ b = c then E a d (E d c x) else vzero := by
+        by_cases hbc : b = c; (have hc1 : ε c = ε d ∧ b = c := ⟨hcd, hbc⟩; rw [if_pos hbc, if_pos hc1]); (rw [if_neg hbc, if_neg (by intro h; exact hbc h.2)])
+      have h2 : (if d = a then vsmul (complex.neg complex.one) (E c b (E d c x)) else vzero) = if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero := by
+        by_cases hda : d = a; (have hc2 : ε c = ε d ∧ d = a := ⟨hcd, hda⟩; rw [if_pos hda, if_pos hc2]; rfl); (rw [if_neg hda, if_neg (by intro h; exact hda h.2)])
+      have h3 : E c d (if b = d then E a c x else vzero) = if ε c = ε d ∧ b = d then E c d (E a c x) else vzero := by
+        by_cases hbd : b = d; (have hc3 : ε c = ε d ∧ b = d := ⟨hcd, hbd⟩; rw [if_pos hbd, if_pos hc3]); (rw [if_neg hbd, if_neg (by intro h; exact hbd h.2), glmod.E_zero n vzero vadd vsmul E hρ c d hc hd])
+      have h4 : E c d (if c = a then vsmul (complex.neg complex.one) (E d b x) else vzero) = if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero := by
+        by_cases hca : c = a; (have hc4 : ε c = ε d ∧ c = a := ⟨hcd, hca⟩; rw [if_pos hca, if_pos hc4, hρ.E_smul c hc d hd]; rfl); (rw [if_neg hca, if_neg (by intro h; exact hca h.2), glmod.E_zero n vzero vadd vsmul E hρ c d hc hd])
+      rw [h1, h2, h3, h4]
+      set X0 := E c d (E d c (E a b x))
+      set A1 := if ε c = ε d ∧ b = c then E a d (E d c x) else vzero
+      set A2 := if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero
+      set B1 := if ε c = ε d ∧ b = d then E c d (E a c x) else vzero
+      set B2 := if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero
+      rw [hC.add_assoc X0 (vadd B1 B2) (vadd A1 A2), hC.add_comm (vadd B1 B2) (vadd A1 A2)]
+    · rw [if_neg hcd, if_neg hcd, glmod.E_zero n vzero vadd vsmul E hρ a b ha hb]
+      rw [if_neg (by intro h; exact hcd h.1), if_neg (by intro h; exact hcd h.1), if_neg (by intro h; exact hcd h.1), if_neg (by intro h; exact hcd h.1)]
+      rw [hC.zero_add, hC.zero_add, hC.zero_add]
+  have hsum : val_mod.vsum vzero vadd n (fun c => E a b (val_mod.vsum vzero vadd n (fun d => if ε c = ε d then E c d (E d c x) else vzero))) =
+      vadd (val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d then E c d (E d c (E a b x)) else vzero)))
+           (vadd (vadd (val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = c then E a d (E d c x) else vzero)))
+                       (val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero))))
+                 (vadd (val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = d then E c d (E a c x) else vzero)))
+                       (val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero)))))
+    have hc : val_mod.vsum vzero vadd n (fun c => E a b (val_mod.vsum vzero vadd n (fun d => if ε c = ε d then E c d (E d c x) else vzero))) =
+        val_mod.vsum vzero vadd n (fun c => vadd (val_mod.vsum vzero vadd n (fun d => if ε c = ε d then E c d (E d c (E a b x)) else vzero))
+          (vadd (vadd (val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = c then E a d (E d c x) else vzero))
+                      (val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero)))
+                (vadd (val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = d then E c d (E a c x) else vzero))
+                      (val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero)))))
+      apply val_mod.vsum_congr; intro c hc; rw [glmod.E_vsum n vzero vadd vsmul E hρ a b n ha hb, ← val_mod.vsum_add vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro d hd; exact hterm c hc d hd
+    rw [hc, val_mod.vsum_add vzero vadd vsmul hC, val_mod.vsum_add vzero vadd vsmul hC, val_mod.vsum_add vzero vadd vsmul hC, val_mod.vsum_add vzero vadd vsmul hC]
+  rw [hsum]
+  have hS1 : val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = c then E a d (E d c x) else vzero)) =
+      val_mod.vsum vzero vadd n (fun d => if ε a = ε d then E a d (E d b x) else vzero)
+    rw [val_mod.vsum_swap vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro d _
+    have hc : val_mod.vsum vzero vadd n (fun c => if ε c = ε d ∧ b = c then E a d (E d c x) else vzero) =
+        val_mod.vsum vzero vadd n (fun c => if c = b then (if ε a = ε d then E a d (E d b x) else vzero) else vzero)
+      apply val_mod.vsum_congr; intro c _
+      by_cases hcb : c = b
+      · rw [if_pos hcb, hcb]
+        by_cases had : ε a = ε d
+        · have h1 : ε b = ε d ∧ b = b := ⟨by rw [← hε, had], rfl⟩; rw [if_pos h1, if_pos had]
+        · have hneg : ¬(ε b = ε d ∧ b = b) := by intro h; exact had (by rw [hε, h.1])
+          rw [if_neg hneg, if_neg had]
+      · rw [if_neg hcb, if_neg (by intro h; exact hcb h.2.symm)]
+    rw [hc, val_mod.vsum_single vzero vadd vsmul hC n b hb (if ε a = ε d then E a d (E d b x) else vzero)]
+  have hS4 : val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero)) =
+      val_mod.vsum vzero vadd n (fun d => if ε a = ε d then glmod.neg vsmul (E a d (E d b x)) else vzero)
+    rw [val_mod.vsum_swap vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro d _
+    have hc : val_mod.vsum vzero vadd n (fun c => if ε c = ε d ∧ c = a then glmod.neg vsmul (E c d (E d b x)) else vzero) =
+        val_mod.vsum vzero vadd n (fun c => if c = a then (if ε a = ε d then glmod.neg vsmul (E a d (E d b x)) else vzero) else vzero)
+      apply val_mod.vsum_congr; intro c _
+      by_cases hca : c = a
+      · rw [if_pos hca, hca]
+        by_cases had : ε a = ε d
+        · have h1 : ε a = ε d ∧ a = a := ⟨had, rfl⟩; rw [if_pos h1, if_pos had]
+        · rw [if_neg (by intro h; exact had h.1), if_neg had]
+      · rw [if_neg hca, if_neg (by intro h; exact hca h.2)]
+    rw [hc, val_mod.vsum_single vzero vadd vsmul hC n a ha (if ε a = ε d then glmod.neg vsmul (E a d (E d b x)) else vzero)]
+  have hS3 : val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = d then E c d (E a c x) else vzero)) =
+      val_mod.vsum vzero vadd n (fun c => if ε c = ε a then E c b (E a c x) else vzero)
+    apply val_mod.vsum_congr; intro c _
+    have hc : val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ b = d then E c d (E a c x) else vzero) =
+        val_mod.vsum vzero vadd n (fun d => if d = b then (if ε c = ε a then E c b (E a c x) else vzero) else vzero)
+      apply val_mod.vsum_congr; intro d _
+      by_cases hdb : d = b
+      · rw [if_pos hdb, hdb]
+        by_cases hca : ε c = ε a
+        · have h1 : ε c = ε b ∧ b = b := ⟨by rw [hca, hε], rfl⟩; rw [if_pos h1, if_pos hca]
+        · have hneg : ¬(ε c = ε b ∧ b = b) := by intro h; exact hca (by rw [h.1, ← hε])
+          rw [if_neg hneg, if_neg hca]
+      · rw [if_neg hdb, if_neg (by intro h; exact hdb h.2.symm)]
+    rw [hc, val_mod.vsum_single vzero vadd vsmul hC n b hb (if ε c = ε a then E c b (E a c x) else vzero)]
+  have hS2 : val_mod.vsum vzero vadd n (fun c => val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero)) =
+      val_mod.vsum vzero vadd n (fun c => if ε c = ε a then glmod.neg vsmul (E c b (E a c x)) else vzero)
+    apply val_mod.vsum_congr; intro c _
+    have hc : val_mod.vsum vzero vadd n (fun d => if ε c = ε d ∧ d = a then glmod.neg vsmul (E c b (E d c x)) else vzero) =
+        val_mod.vsum vzero vadd n (fun d => if d = a then (if ε c = ε a then glmod.neg vsmul (E c b (E a c x)) else vzero) else vzero)
+      apply val_mod.vsum_congr; intro d _
+      by_cases hda : d = a
+      · rw [if_pos hda, hda]
+        by_cases hca : ε c = ε a
+        · have h1 : ε c = ε a ∧ a = a := ⟨hca, rfl⟩; rw [if_pos h1, if_pos hca]
+        · rw [if_neg (by intro h; exact hca h.1), if_neg hca]
+      · rw [if_neg hda, if_neg (by intro h; exact hda h.2)]
+    rw [hc, val_mod.vsum_single vzero vadd vsmul hC n a ha (if ε c = ε a then glmod.neg vsmul (E c b (E a c x)) else vzero)]
+  have hcancel14 : vadd (val_mod.vsum vzero vadd n (fun d => if ε a = ε d then E a d (E d b x) else vzero))
+                        (val_mod.vsum vzero vadd n (fun d => if ε a = ε d then glmod.neg vsmul (E a d (E d b x)) else vzero)) = vzero
+    rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro d _
+    by_cases had : ε a = ε d; (rw [if_pos had, if_pos had, glmod.add_neg_self vzero vadd vsmul hC]); (rw [if_neg had, if_neg had, hC.zero_add])
+  have hcancel32 : vadd (val_mod.vsum vzero vadd n (fun c => if ε c = ε a then E c b (E a c x) else vzero))
+                        (val_mod.vsum vzero vadd n (fun c => if ε c = ε a then glmod.neg vsmul (E c b (E a c x)) else vzero)) = vzero
+    rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro c _
+    by_cases hca : ε c = ε a; (rw [if_pos hca, if_pos hca, glmod.add_neg_self vzero vadd vsmul hC]); (rw [if_neg hca, if_neg hca, hC.zero_add])
+  rw [hS1, hS2, hS3, hS4]
+  set T1 := val_mod.vsum vzero vadd n (fun d => if ε a = ε d then E a d (E d b x) else vzero)
+  set T4 := val_mod.vsum vzero vadd n (fun d => if ε a = ε d then glmod.neg vsmul (E a d (E d b x)) else vzero)
+  set T3 := val_mod.vsum vzero vadd n (fun c => if ε c = ε a then E c b (E a c x) else vzero)
+  set T2 := val_mod.vsum vzero vadd n (fun c => if ε c = ε a then glmod.neg vsmul (E c b (E a c x)) else vzero)
+  have hcomb0 : vadd (vadd T1 T2) (vadd T3 T4) = vzero
+    rw [hC.add_assoc T1 T2 (vadd T3 T4), ← hC.add_assoc T2 T3 T4, hC.add_comm T2 T3, hcancel32, hC.zero_add, hcancel14]
+  rw [hcomb0, CMod.add_zero vzero vadd vsmul hC]
+
+-> glmod.is_unitary_casimir_ge (n : ℕ) (vzero : α) (vadd : α → α → α) (E : ℕ → ℕ → α → α) (ip : α → α → ℂ) (ε l : ℕ → ℤ) : Prop :=
+  (∀ a < n, ∀ b < n, ∀ v w : α, ip (E a b v) w = complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip v (E b a w))) ∧
+  (∀ y : α, glmod.casimir_value n l * (ip y y).re ≤ (ip y (glmod.casimir_all n vzero vadd E y)).re)
+
++ glmod.inner_casimir (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (ip : α → α → ℂ) (hρ : GlMod n vzero vadd vsmul E) (hB : GlInner vzero vadd vsmul ip)
+    (ε l : ℕ → ℤ) (hU : glmod.is_unitary_casimir_ge n vzero vadd E ip ε l)
+    (r : ℕ → ℕ → Prop) (x : α) :
+    ip x (glmod.casimir n vzero vadd E r x) =
+      csum n (fun a => csum n (fun b => if r a b then complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip (E b a x) (E b a x)) else complex.zero))
+  unfold glmod.casimir
+  rw [glmod.ip_vsum_right vzero vadd vsmul ip hρ.cmod hB]; apply csum.congr; intro a ha
+  rw [glmod.ip_vsum_right vzero vadd vsmul ip hρ.cmod hB]; apply csum.congr; intro b hb
+  by_cases hr : r a b
+  · rw [if_pos hr, if_pos hr]
+    have h2 : ip x (E a b (E b a x)) = complex.conj (ip (E a b (E b a x)) x) := (hB.ip_conj_symm _ _).symm
+    have h3 := hU.1 a ha b hb (E b a x) x
+    rw [h2, h3, complex.conj_mul, hB.ip_conj_symm]
+    have hcr : complex.conj (complex.of_real (((ε a * ε b : ℤ) : ℝ))) = complex.of_real (((ε a * ε b : ℤ) : ℝ)) := by apply complex.ext <;> simp
+    rw [hcr]
+  · rw [if_neg hr, if_neg hr, glmod.ip_zero_right vzero vadd vsmul ip hρ.cmod hB]
+
+-- FLAGSHIP 1.1: Parthasarathy-type Casimir Bound (`CasimirBound.lean:174`)!
++ glmod.casimir_bound (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (ip : α → α → ℂ) (hρ : GlMod n vzero vadd vsmul E) (hB : GlInner vzero vadd vsmul ip)
+    (ε l ν : ℕ → ℤ) (h_gap : ℕ)
+    (hε : orb.is_signs n ε) (hg : orb.has_gap n ε l h_gap)
+    (hU : glmod.is_unitary_casimir_ge n vzero vadd E ip ε l) (x : α) (hx_ne : x ≠ vzero)
+    (hw : glmod.is_k_highest n vzero vsmul E ε l (fun a => orb.lowest_k_type n ε l a + ν a) x) :
+    (0 : ℤ) ≤ ∑ a < n, (((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a))
+  have hC := hρ.cmod
+  have hx_pos : 0 < (ip x x).re := hB.ip_self_pos x hx_ne
+  have hsplit : glmod.casimir_all n vzero vadd E x =
+      vadd (glmod.casimir_k n vzero vadd E ε x) (glmod.casimir n vzero vadd E (fun a b => ε a ≠ ε b) x)
+    unfold glmod.casimir_all glmod.casimir_k glmod.casimir
+    rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro a _
+    rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro b _
+    by_cases he : ε a = ε b
+    · rw [if_pos he, if_neg (by intro h; exact h he), CMod.add_zero vzero vadd vsmul hC]
+    · rw [if_neg he, if_pos he, hC.zero_add]
+  have hneg_inj : ∀ a < n, ∀ b < n, -l a = -l b → a = b := fun a ha b hb e => hg.1 a ha b hb (by omega)
+  have hsym_ne : ∀ a < n, ∀ b < n, ε a ≠ ε b → ε b ≠ ε a := by intro a _ b _ h e; exact h e.symm
+  have hnc := glmod.casimir_eq_diag_add_two_rho_add n vzero vadd vsmul E hρ (fun i => -l i) (fun a b => ε a ≠ ε b) hneg_inj hsym_ne x
+  have hdiag0 : glmod.casimir n vzero vadd E (fun a b => a = b ∧ ε a ≠ ε b) x = vzero
+    unfold glmod.casimir; apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro a _
+    apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro b _
+    rw [if_neg (by intro h; exact h.2 (by rw [h.1]))]
+  rw [hdiag0, CMod.add_zero vzero vadd vsmul hC] at hnc
+  have hnc_lt_le0 : (ip x (glmod.casimir n vzero vadd E (fun a b => ε a ≠ ε b ∧ -l a < -l b) x)).re ≤ 0
+    rw [glmod.inner_casimir n vzero vadd vsmul E ip hρ hB ε l hU (fun a b => ε a ≠ ε b ∧ -l a < -l b) x]
+    have hre_sum : ∀ (m : ℕ) (f : ℕ → ℂ), (csum m f).re = ∑ i < m, (f i).re
+      intro m f; apply nat.induct (fun t => (csum t f).re = ∑ i < t, (f i).re)
+      · rw [csum.zero, sum_below_zero]; simp
+      · intro t iht; rw [csum.succ, sum_below_succ, ← iht]; simp
+    rw [hre_sum]
+    have hle : ∀ m ≤ n, (∑ a < m, (csum n (fun b => if ε a ≠ ε b ∧ -l a < -l b then complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip (E b a x) (E b a x)) else complex.zero)).re) ≤ 0
+      apply nat.induct (fun m => m ≤ n → (∑ a < m, (csum n (fun b => if ε a ≠ ε b ∧ -l a < -l b then complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip (E b a x) (E b a x)) else complex.zero)).re) ≤ 0)
+      · intro _; rw [sum_below_zero]; linarith
+      · intro m ihm hm; rw [sum_below_succ, hre_sum]
+        have hrow : ∀ k ≤ n, (∑ b < k, (if ε m ≠ ε b ∧ -l m < -l b then complex.mul (complex.of_real (((ε m * ε b : ℤ) : ℝ))) (ip (E b m x) (E b m x)) else complex.zero).re) ≤ 0
+          apply nat.induct (fun k => k ≤ n → (∑ b < k, (if ε m ≠ ε b ∧ -l m < -l b then complex.mul (complex.of_real (((ε m * ε b : ℤ) : ℝ))) (ip (E b m x) (E b m x)) else complex.zero).re) ≤ 0)
+          · intro _; rw [sum_below_zero]; linarith
+          · intro k ihk hk; rw [sum_below_succ]; have i1 := ihk (by omega)
+            by_cases hc : ε m ≠ ε k ∧ -l m < -l k
+            · rw [if_pos hc]
+              have hprod : ε m * ε k = -1
+                have h1 := hε m (by omega); have h2 := hε k (by omega)
+                cases h1 with hm1 hm2
+                · cases h2 with hk1 hk2; (exfalso; exact hc.1 (by rw [hm1, hk1])); (rw [hm1, hk2]; omega)
+                · cases h2 with hk1 hk2; (rw [hm2, hk1]; omega); (exfalso; exact hc.1 (by rw [hm2, hk2]))
+              have hnn := hB.ip_self_nonneg (E k m x)
+              rw [hprod]; simp; linarith
+            · rw [if_neg hc]; simp; linarith
+        linarith [ihm (by omega), hrow n (by omega)]
+    exact hle n (by omega)
+  have hck := glmod.casimir_k_eq_smul n vzero vadd vsmul E hρ ε l (fun a => orb.lowest_k_type n ε l a + ν a) hg.1 x hw
+  have hrho_ip : ip x (val_mod.vsum vzero vadd n (fun a => vsmul (complex.of_real ((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ)) (E a a x))) =
+      complex.mul (complex.of_real (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))) (ip x x)
+    rw [glmod.ip_vsum_right vzero vadd vsmul ip hC hB]
+    have hrec : ∀ m ≤ n, csum m (fun a => ip x (vsmul (complex.of_real ((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ)) (E a a x))) =
+        complex.mul (complex.of_real (∑ a < m, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))) (ip x x)
+      apply nat.induct (fun m => m ≤ n → csum m (fun a => ip x (vsmul (complex.of_real ((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ)) (E a a x))) = complex.mul (complex.of_real (∑ a < m, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))) (ip x x))
+      · intro _; rw [csum.zero, sum_below_zero]; apply complex.ext <;> simp
+      · intro m ihm hm; rw [csum.succ, sum_below_succ, ihm (by omega), hB.ip_smul_right, hw.1 m (by omega), hB.ip_smul_right, complex.of_real_add]; ring
+    exact hrec n (by omega)
+  have hge := hU.2 x
+  rw [hsplit, hck, hnc, hB.ip_add_right, hB.ip_add_right, hB.ip_smul_right, hB.ip_smul_right, hrho_ip] at hge
+  have hre_all : glmod.casimir_value n l * (ip x x).re ≤
+      (((glmod.casimir_k_value n ε l (fun a => orb.lowest_k_type n ε l a + ν a) : ℤ) : ℝ) +
+       (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))) * (ip x x).re
+    have hre1 : (complex.add (complex.mul (complex.of_real ((glmod.casimir_k_value n ε l (fun a => orb.lowest_k_type n ε l a + ν a) : ℤ) : ℝ)) (ip x x))
+                  (complex.add (complex.mul (complex.of_real 2) (ip x (glmod.casimir n vzero vadd E (fun a b => ε a ≠ ε b ∧ -l a < -l b) x)))
+                               (complex.mul (complex.of_real (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))) (ip x x)))).re =
+        ((glmod.casimir_k_value n ε l (fun a => orb.lowest_k_type n ε l a + ν a) : ℤ) : ℝ) * (ip x x).re +
+        2 * (ip x (glmod.casimir n vzero vadd E (fun a b => ε a ≠ ε b ∧ -l a < -l b) x)).re +
+        (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ)))) * (ip x x).re := by simp; ring
+    linarith
+  have hscalar : glmod.casimir_value n l ≤
+      ((glmod.casimir_k_value n ε l (fun a => orb.lowest_k_type n ε l a + ν a) : ℤ) : ℝ) +
+      (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ))))
+    by_contra hlt; nlinarith
+  have hreal_bound : (0 : ℝ) ≤ ∑ a < n, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ))
+    have hdiff_le : ((glmod.casimir_k_value n ε l (fun a => orb.lowest_k_type n ε l a + ν a) : ℤ) : ℝ) +
+        (∑ a < n, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ)))) -
+        glmod.casimir_value n l ≤
+        ∑ a < n, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ))
+      unfold glmod.casimir_k_value glmod.casimir_value
+      have hcast_sum : ∀ (m : ℕ) (f : ℕ → ℤ), ((∑ a < m, f a : ℤ) : ℝ) = ∑ a < m, ((f a : ℤ) : ℝ)
+        intro m f; apply nat.induct (fun t => ((∑ a < t, f a : ℤ) : ℝ) = ∑ a < t, ((f a : ℤ) : ℝ))
+        · rw [sum_below_zero, sum_below_zero]; simp
+        · intro t iht; rw [sum_below_succ, sum_below_succ, int_cast_add.real, iht]
+      rw [hcast_sum]
+      have hrec : ∀ m ≤ n,
+          (∑ a < m, (((orb.lowest_k_type n ε l a + ν a) * ((orb.lowest_k_type n ε l a + ν a) + orb.two_rho n l (fun i j => ε i = ε j) a) : ℤ) : ℝ)) +
+          (∑ a < m, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ)))) -
+          (∑ a < m, ((((l a : ℤ) : ℝ) * ((l a : ℤ) : ℝ)) - (((orb.two_rho n l (fun _ _ => True) a : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) a : ℤ) : ℝ))) / 4) ≤
+          ∑ a < m, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ))
+        apply nat.induct (fun m => m ≤ n → (∑ a < m, (((orb.lowest_k_type n ε l a + ν a) * ((orb.lowest_k_type n ε l a + ν a) + orb.two_rho n l (fun i j => ε i = ε j) a) : ℤ) : ℝ)) + (∑ a < m, (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) a : ℤ) : ℝ) * (((orb.lowest_k_type n ε l a + ν a : ℤ) : ℝ)))) - (∑ a < m, ((((l a : ℤ) : ℝ) * ((l a : ℤ) : ℝ)) - (((orb.two_rho n l (fun _ _ => True) a : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) a : ℤ) : ℝ))) / 4) ≤ ∑ a < m, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ)))
+        · intro _; rw [sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero]; linarith
+        · intro m ihm hm; rw [sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ]
+          have ih := ihm (by omega)
+          have h2L := orb.two_mul_lowest_k_type n ε l h_gap hg m (by omega)
+          have hneg_r := orb.two_rho_neg n l (fun i j => ε i ≠ ε j) m
+          have htr_bd := orb.abs_two_rho_le n l (fun _ _ => True) m
+          have htr_sq : (((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ)) ≤ (((n : ℤ) : ℝ) * ((n : ℤ) : ℝ))
+            have hle1 : -((n : ℤ) : ℝ) ≤ ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ) ∧ ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ) ≤ ((n : ℤ) : ℝ)
+              by_cases hnn : 0 ≤ orb.two_rho n l (fun _ _ => True) m
+              · rw [abs_of_nonneg.int _ hnn] at htr_bd
+                have h1 := (int_cast_le.real 0 _).mpr hnn
+                have h2 := (int_cast_le.real _ _).mpr htr_bd
+                have h3 : (0 : ℝ) ≤ ((n : ℤ) : ℝ) := (int_cast_le.real 0 (n : ℤ)).mpr (by omega)
+                simp at h1 h3; constructor <;> linarith
+              · rw [abs_of_nonpos.int _ (by omega)] at htr_bd
+                have h1 := (int_cast_le.real (orb.two_rho n l (fun _ _ => True) m) 0).mpr (by omega)
+                have h2 := (int_cast_le.real (0 - orb.two_rho n l (fun _ _ => True) m) (n : ℤ)).mpr htr_bd
+                rw [int_cast_sub.real] at h2
+                have h3 : (0 : ℝ) ≤ ((n : ℤ) : ℝ) := (int_cast_le.real 0 (n : ℤ)).mpr (by omega)
+                simp at h1 h2 h3; constructor <;> linarith
+            have hnn_f : 0 ≤ (((n : ℤ) : ℝ) - ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ)) * (((n : ℤ) : ℝ) + ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ)) :=
+              mul_nonneg.real (by linarith) (by linarith)
+            linarith
+          have h2L_r : 2 * ((orb.lowest_k_type n ε l m : ℤ) : ℝ) = ((l m : ℤ) : ℝ) + ((orb.two_rho n l (fun a b => ε a ≠ ε b) m : ℤ) : ℝ) - ((orb.two_rho n l (fun a b => ε a = ε b) m : ℤ) : ℝ)
+            have hc : ((2 * orb.lowest_k_type n ε l m : ℤ) : ℝ) = ((l m + orb.two_rho n l (fun a b => ε a ≠ ε b) m - orb.two_rho n l (fun a b => ε a = ε b) m : ℤ) : ℝ) := by rw [h2L]
+            rw [int_cast_mul.real, int_cast_sub.real, int_cast_add.real] at hc; simp at hc; exact hc
+          have hsq_nn : 0 ≤ (((l m : ℤ) : ℝ) - 2 * ((orb.lowest_k_type n ε l m : ℤ) : ℝ)) * (((l m : ℤ) : ℝ) - 2 * ((orb.lowest_k_type n ε l m : ℤ) : ℝ)) := by nlinarith
+          have hterm_id : (((orb.lowest_k_type n ε l m + ν m) * ((orb.lowest_k_type n ε l m + ν m) + orb.two_rho n l (fun i j => ε i = ε j) m) : ℤ) : ℝ) +
+              (((orb.two_rho n (fun i => -l i) (fun i j => ε i ≠ ε j) m : ℤ) : ℝ) * (((orb.lowest_k_type n ε l m + ν m : ℤ) : ℝ))) -
+              ((((l m : ℤ) : ℝ) * ((l m : ℤ) : ℝ)) - (((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ))) / 4 =
+              ((((ν m * (ν m + l m) : ℤ) : ℝ)) +
+               ((((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ) * ((orb.two_rho n l (fun _ _ => True) m : ℤ) : ℝ)) -
+                (((l m : ℤ) : ℝ) - 2 * ((orb.lowest_k_type n ε l m : ℤ) : ℝ)) * (((l m : ℤ) : ℝ) - 2 * ((orb.lowest_k_type n ε l m : ℤ) : ℝ))) / 4)
+            rw [hneg_r, fh_int_cast_neg, int_cast_mul.real, int_cast_add.real, int_cast_add.real, int_cast_add.real, int_cast_mul.real, int_cast_add.real]
+            set Lm := ((orb.lowest_k_type n ε l m : ℤ) : ℝ)
+            set vm := ((ν m : ℤ) : ℝ)
+            set lm := ((l m : ℤ) : ℝ)
+            set rc := ((orb.two_rho n l (fun i j => ε i = ε j) m : ℤ) : ℝ)
+            set rnc := ((orb.two_rho n l (fun i j => ε i ≠ ε j) m : ℤ) : ℝ)
+            have hrc_eq : rc - rnc = lm - 2 * Lm := by linarith
+            have hid : (Lm + vm) * (Lm + vm + rc) + (-rnc) * (Lm + vm) = (Lm + vm) * (Lm + vm + (rc - rnc)) := by ring
+            rw [hid, hrc_eq]; ring
+          have hrhs_cast : (((((n : ℤ) * (n : ℤ)) + ν m * (ν m + l m) : ℤ) : ℝ)) =
+              (((n : ℤ) : ℝ) * ((n : ℤ) : ℝ)) + (((ν m * (ν m + l m) : ℤ) : ℝ))
+            rw [int_cast_add.real, int_cast_mul.real]
+          have hnn_nsq : 0 ≤ (((n : ℤ) : ℝ) * ((n : ℤ) : ℝ)) := by nlinarith
+          linarith
+      exact hrec n (by omega)
+    linarith
+  have hcast_final : ((∑ a < n, (((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a)) : ℤ) : ℝ) =
+      ∑ a < n, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ))
+    apply nat.induct (fun t => ((∑ a < t, (((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a)) : ℤ) : ℝ) = ∑ a < t, (((((n : ℤ) * (n : ℤ)) + ν a * (ν a + l a) : ℤ) : ℝ)))
+    · rw [sum_below_zero, sum_below_zero]; simp
+    · intro t iht; rw [sum_below_succ, sum_below_succ, int_cast_add.real, iht]
+  rw [← hcast_final] at hreal_bound
+  exact (int_cast_le.real 0 _).mp (by simp; linarith)
+
+-- Helper: finite-dimensional orthogonal basis of any subspace `W ⊆ ℂ^N`:
++ glmod.subspace_orth_basis (N : ℕ) (W : (ℕ → ℂ) → Prop)
+    (hW_zero : W (fun _ => complex.zero))
+    (hW_add : ∀ u v, W u → W v → W (fun i => complex.add (u i) (v i)))
+    (hW_smul : ∀ c u, W u → W (fun i => complex.mul c (u i)))
+    (hW_congr : ∀ u v, (∀ i < N, u i = v i) → W u → W v)
+    (hW_ne : ∃ u, W u ∧ ∃ i < N, u i ≠ complex.zero) :
+    ∃ (m : ℕ) (Q : ℕ → ℕ → ℂ), 1 ≤ m ∧ m ≤ N ∧
+      (∀ k < m, W (fun i => Q i k)) ∧
+      (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero) ∧
+      (∀ u, W u → ∀ i < N, u i = csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k)))
+  have horth_le : ∀ (m : ℕ) (Q : ℕ → ℕ → ℂ),
+      (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero) → m ≤ N
+    intro m Q horth
+    by_contra hgt
+    set A : ℕ → ℕ → ℂ := fun i j => if i < N then Q i j else complex.zero with hA_def
+    have hdet0 : cmat.det (N + 1) A = complex.zero
+      rw [orb.cmat_det_leibniz]
+      apply csum.zero_of_all_zero; intro code _
+      have hprod0 : cprod_c (N + 1) (fun i => A i (rperm.of_code (N + 1) code i)) = complex.zero
+        rw [cprod_c.succ_eq, hA_def, if_neg (by omega), complex.mul_zero_r]
+      rw [hprod0, complex.mul_zero_r]
+    have hGram : ∀ k < N + 1, ∀ j < N + 1, cmat.mul (N + 1) (cmat.adj A) A k j = cmat.id k j
+      intro k hk j hj; unfold cmat.mul cmat.adj cmat.id
+      rw [csum.succ, hA_def, if_neg (by omega)]
+      have hcz : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+      rw [hcz, complex.mul_zero_l, complex.add_zero_r]
+      have heq : csum N (fun r => complex.mul (complex.conj (if r < N then Q r k else complex.zero)) (if r < N then Q r j else complex.zero)) =
+          cdot N (fun r => Q r k) (fun r => Q r j)
+        unfold cdot; apply csum.congr; intro r hr; rw [if_pos hr, if_pos hr]
+      rw [heq, horth k (by omega) j (by omega)]
+    have hdet1 : cmat.det (N + 1) (cmat.mul (N + 1) (cmat.adj A) A) = complex.one
+      rw [cmat.det_congr (N + 1) _ cmat.id hGram, cmat.det_id]
+    rw [cmat.det_mul, hdet0, complex.mul_zero_r] at hdet1
+    exact complex.one_ne_zero hdet1.symm
+  have hex_max : ∃ m ≤ N, (∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)) ∧
+      ∀ m' : ℕ, m < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero))
+    have hstep : ∀ B : ℕ, (∀ m' : ℕ, B < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero))) →
+        (∃ m ≤ B, ∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)) →
+        ∃ m ≤ B, (∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)) ∧
+          ∀ m' : ℕ, m < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero))
+      apply nat.induct (fun B => (∀ m' : ℕ, B < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero))) → (∃ m ≤ B, ∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)) → ∃ m ≤ B, (∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)) ∧ ∀ m' : ℕ, m < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)))
+      · intro hno ⟨m, hm, hQ⟩; refine ⟨0, by omega, ?_, hno⟩
+        have hm0 : m = 0 := by omega
+        rw [hm0] at hQ; exact hQ
+      · intro B ihB hno hex
+        by_cases hB1 : ∃ Q : ℕ → ℕ → ℂ, (∀ k < B + 1, W (fun i => Q i k)) ∧ (∀ k < B + 1, ∀ j < B + 1, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)
+        · exact ⟨B + 1, by omega, hB1, hno⟩
+        · have hnoB : ∀ m' : ℕ, B < m' → ¬(∃ Q : ℕ → ℕ → ℂ, (∀ k < m', W (fun i => Q i k)) ∧ (∀ k < m', ∀ j < m', cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero))
+            intro m' hm'
+            by_cases he : m' = B + 1; (rw [he]; exact hB1); (exact hno m' (by omega))
+          have hexB : ∃ m ≤ B, ∃ Q : ℕ → ℕ → ℂ, (∀ k < m, W (fun i => Q i k)) ∧ (∀ k < m, ∀ j < m, cdot N (fun i => Q i k) (fun i => Q i j) = if k = j then complex.one else complex.zero)
+            obtain ⟨m, hm, hQ⟩ := hex
+            by_cases he : m = B + 1; (exfalso; rw [he] at hQ; exact hB1 hQ); (exact ⟨m, by omega, hQ⟩)
+          obtain ⟨m, hm, hQ, hmax⟩ := ihB hnoB hexB
+          exact ⟨m, by omega, hQ, hmax⟩
+    apply hstep N
+    · intro m' hm' ⟨Q, _, horth⟩; have := horth_le m' Q horth; omega
+    · refine ⟨0, by omega, fun _ _ => complex.zero, ?_, ?_⟩
+      · intro k hk; omega
+      · intro k hk; omega
+  obtain ⟨m, hm_le, ⟨Q, hQ_W, hQ_orth⟩, hmax⟩ := hex_max
+  have hspan : ∀ u, W u → ∀ i < N, u i = csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k))
+    intro u hu
+    set v : ℕ → ℂ := fun i => complex.sub (u i) (csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k))) with hv_def
+    have hv_W : W v
+      have hproj_W : ∀ t ≤ m, W (fun i => csum t (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k)))
+        apply nat.induct (fun t => t ≤ m → W (fun i => csum t (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k))))
+        · intro _; apply hW_congr (fun _ => complex.zero); (intro _ _; rw [csum.zero]); exact hW_zero
+        · intro t iht ht
+          have h1 := iht (by omega)
+          have h2 := hW_smul (cdot N (fun r => Q r t) u) (fun i => Q i t) (hQ_W t (by omega))
+          apply hW_congr (fun i => complex.add (csum t (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k))) (complex.mul (cdot N (fun r => Q r t) u) (Q i t)))
+          · intro _ _; rw [csum.succ]
+          · exact hW_add _ _ h1 h2
+      have hneg := hW_smul (complex.neg complex.one) _ (hproj_W m (by omega))
+      apply hW_congr (fun i => complex.add (u i) (complex.mul (complex.neg complex.one) (csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k)))))
+      · intro _ _; rw [hv_def]; ring
+      · exact hW_add _ _ hu hneg
+    have hv_orth : ∀ k < m, cdot N (fun r => Q r k) v = complex.zero
+      intro k hk; unfold cdot
+      have hlin : csum N (fun r => complex.mul (complex.conj (Q r k)) (v r)) =
+          complex.sub (cdot N (fun r => Q r k) u)
+                      (csum m (fun j => complex.mul (cdot N (fun r => Q r j) u) (cdot N (fun r => Q r k) (fun r => Q r j))))
+        have h1 : csum N (fun r => complex.mul (complex.conj (Q r k)) (v r)) =
+            complex.sub (csum N (fun r => complex.mul (complex.conj (Q r k)) (u r)))
+                        (csum N (fun r => complex.mul (complex.conj (Q r k)) (csum m (fun j => complex.mul (cdot N (fun s => Q s j) u) (Q r j)))))
+          have hsub : ∀ t : ℕ, ∀ f g : ℕ → ℂ, csum t (fun r => complex.sub (f r) (g r)) = complex.sub (csum t f) (csum t g)
+            intro t f g; apply nat.induct (fun s => csum s (fun r => complex.sub (f r) (g r)) = complex.sub (csum s f) (csum s g))
+            · rw [csum.zero, csum.zero, csum.zero]; ring
+            · intro s ihs; rw [csum.succ, csum.succ, csum.succ, ihs]; ring
+          rw [← hsub]; apply csum.congr; intro r _; rw [hv_def]; ring
+        have hA : csum N (fun r => complex.mul (complex.conj (Q r k)) (u r)) = cdot N (fun r => Q r k) u := by unfold cdot; trivial
+        have hB : csum N (fun r => complex.mul (complex.conj (Q r k)) (csum m (fun j => complex.mul (cdot N (fun s => Q s j) u) (Q r j)))) =
+            csum m (fun j => complex.mul (cdot N (fun r => Q r j) u) (cdot N (fun r => Q r k) (fun r => Q r j)))
+          have h2 : csum N (fun r => complex.mul (complex.conj (Q r k)) (csum m (fun j => complex.mul (cdot N (fun s => Q s j) u) (Q r j)))) =
+              csum N (fun r => csum m (fun j => complex.mul (cdot N (fun s => Q s j) u) (complex.mul (complex.conj (Q r k)) (Q r j))))
+            apply csum.congr; intro r _; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+          rw [h2, csum.swap]; apply csum.congr; intro j _
+          rw [csum.scale_left]; unfold cdot; trivial
+        rw [h1, hA, hB]
+      rw [hlin]
+      have hcs : csum m (fun j => complex.mul (cdot N (fun r => Q r j) u) (cdot N (fun r => Q r k) (fun r => Q r j))) =
+          cdot N (fun r => Q r k) u
+        have hc : csum m (fun j => complex.mul (cdot N (fun r => Q r j) u) (cdot N (fun r => Q r k) (fun r => Q r j))) =
+            csum m (fun j => if j = k then cdot N (fun r => Q r k) u else complex.zero)
+          apply csum.congr; intro j hj; rw [hQ_orth k hk j hj]
+          by_cases hjk : j = k; (rw [if_pos hjk.symm, if_pos hjk, hjk, complex.mul_one]); (rw [if_neg (by intro e; exact hjk e.symm), if_neg hjk, complex.mul_zero_r])
+        rw [hc, csum.single m k (fun _ => cdot N (fun r => Q r k) u) hk]
+      rw [hcs]; ring
+    intro i hi
+    by_contra hne
+    have hvi_ne : v i ≠ complex.zero := by intro h0; apply hne; rw [hv_def] at h0; have h1 : u i = complex.add (complex.sub (u i) (csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k)))) (csum m (fun k => complex.mul (cdot N (fun r => Q r k) u) (Q i k))) := by ring; rw [h1, h0, complex.add_zero_l]
+    have hns_pos : 0 < (cdot N v v).re
+      have hre : (cdot N v v).re = ∑ r < N, complex.norm_sq (v r)
+        unfold cdot; apply nat.induct (fun t => (csum t (fun r => complex.mul (complex.conj (v r)) (v r))).re = ∑ r < t, complex.norm_sq (v r))
+        · rw [csum.zero, sum_below_zero]; simp
+        · intro t iht; rw [csum.succ, sum_below_succ, ← iht]; unfold complex.norm_sq complex.conj complex.mul; simp; ring
+      rw [hre]
+      have hvi_pos : 0 < complex.norm_sq (v i) := complex.norm_sq_pos (v i) hvi_ne
+      have hge : complex.norm_sq (v i) ≤ ∑ r < N, complex.norm_sq (v r)
+        have hrec : ∀ t ≤ N, (if i < t then complex.norm_sq (v i) else 0) ≤ ∑ r < t, complex.norm_sq (v r)
+          apply nat.induct (fun t => t ≤ N → (if i < t then complex.norm_sq (v i) else 0) ≤ ∑ r < t, complex.norm_sq (v r))
+          · intro _; rw [sum_below_zero, if_neg (by omega)]; linarith
+          · intro t iht ht; rw [sum_below_succ]; have ih := iht (by omega); have hnn := complex.norm_sq_nonneg (v t)
+            by_cases hit : i = t; (have h1 : i < t + 1 := by omega; have h2 : ¬(i < t) := by omega; rw [if_pos h1, hit]; rw [if_neg h2] at ih; linarith)
+            by_cases hlt : i < t; (have h1 : i < t + 1 := by omega; rw [if_pos h1]; rw [if_pos hlt] at ih; linarith)
+            (have h1 : ¬(i < t + 1) := by omega; rw [if_neg h1]; rw [if_neg hlt] at ih; linarith)
+        have hfin := hrec N (by omega); rw [if_pos hi] at hfin; exact hfin
+      linarith
+    have hvv_im : (cdot N v v).im = 0
+      unfold cdot; apply nat.induct (fun t => (csum t (fun r => complex.mul (complex.conj (v r)) (v r))).im = 0)
+      · rw [csum.zero]; simp
+      · intro t iht; rw [csum.succ]
+        have hadd : (complex.add (csum t (fun r => complex.mul (complex.conj (v r)) (v r))) (complex.mul (complex.conj (v t)) (v t))).im =
+            (csum t (fun r => complex.mul (complex.conj (v r)) (v r))).im + (complex.mul (complex.conj (v t)) (v t)).im := by unfold complex.add; simp
+        rw [hadd, iht]; unfold complex.conj complex.mul; simp; ring
+    set nrm := sqrt (cdot N v v).re with hnrm_def
+    have hnrm_pos : 0 < nrm := by rw [hnrm_def]; exact sqrt_pos (cdot N v v).re hns_pos
+    have hnrm_ne : nrm ≠ 0 := by linarith
+    have hnrm_sq : nrm * nrm = (cdot N v v).re := by have hs := sq_sqrt (cdot N v v).re (by linarith); rw [hnrm_def]; nlinarith
+    set Q' : ℕ → ℕ → ℂ := fun r k => if k < m then Q r k else complex.mul (complex.of_real (1 / nrm)) (v r) with hQ'_def
+    apply hmax (m + 1) (by omega)
+    refine ⟨Q', ?_, ?_⟩
+    · intro k hk
+      by_cases hkm : k < m
+      · exact hW_congr (fun r => Q r k) (fun r => Q' r k) (fun r _ => by rw [hQ'_def, if_pos hkm]) (hQ_W k hkm)
+      · exact hW_congr (fun r => complex.mul (complex.of_real (1 / nrm)) (v r)) (fun r => Q' r k) (fun r _ => by rw [hQ'_def, if_neg hkm]) (hW_smul _ v hv_W)
+    · intro k hk j hj
+      by_cases hkm : k < m
+      · by_cases hjm : j < m
+        · have hc : cdot N (fun r => Q' r k) (fun r => Q' r j) = cdot N (fun r => Q r k) (fun r => Q r j)
+            unfold cdot; apply csum.congr; intro r _; rw [hQ'_def, if_pos hkm, if_pos hjm]
+          rw [hc, hQ_orth k hkm j hjm]
+        · have hne_kj : k ≠ j := by omega
+          rw [if_neg hne_kj]
+          have hc : cdot N (fun r => Q' r k) (fun r => Q' r j) = complex.mul (complex.of_real (1 / nrm)) (cdot N (fun r => Q r k) v)
+            unfold cdot; rw [← csum.scale_left]; apply csum.congr; intro r _; rw [hQ'_def, if_pos hkm, if_neg hjm]; ring
+          rw [hc, hv_orth k hkm, complex.mul_zero_r]
+      · by_cases hjm : j < m
+        · have hne_kj : k ≠ j := by omega
+          rw [if_neg hne_kj]
+          have hc : cdot N (fun r => Q' r k) (fun r => Q' r j) = complex.conj (complex.mul (complex.of_real (1 / nrm)) (cdot N (fun r => Q r j) v))
+            unfold cdot; rw [complex.conj_mul, csum.conj, ← csum.scale_left]; apply csum.congr; intro r _
+            rw [hQ'_def, if_neg hkm, if_pos hjm, complex.conj_mul, complex.conj_mul, complex.conj_conj]; ring
+          rw [hc, hv_orth j hjm, complex.mul_zero_r]; apply complex.ext <;> simp
+        · have heq_kj : k = j := by omega
+          rw [if_pos heq_kj]
+          have hc : cdot N (fun r => Q' r k) (fun r => Q' r j) = complex.mul (complex.of_real ((1 / nrm) * (1 / nrm))) (cdot N v v)
+            unfold cdot; rw [← csum.scale_left]; apply csum.congr; intro r _
+            rw [hQ'_def, if_neg hkm, if_neg hjm, complex.conj_mul]
+            have hcr : complex.conj (complex.of_real (1 / nrm)) = complex.of_real (1 / nrm) := by apply complex.ext <;> simp
+            rw [hcr, complex.of_real_mul]; ring
+          rw [hc]; apply complex.ext
+          · simp [hvv_im]; rw [← hnrm_sq]; field_simp [hnrm_ne]
+          · simp [hvv_im]
+  have hm_pos : 1 ≤ m
+    by_contra hm0; have he0 : m = 0 := by omega
+    obtain ⟨u, huW, i0, hi0, hui0⟩ := hW_ne
+    have hsp := hspan u huW i0 hi0
+    rw [he0, csum.zero] at hsp
+    exact hui0 hsp
+  exact ⟨m, Q, hm_pos, hm_le, hQ_W, hQ_orth, hspan⟩
+
+-- FLAGSHIP 1.2: Existence of Compact Highest-Weight Vector in any Finite-Dimensional
+--   K-Invariant Subspace `W ⊆ ℂ^N` (`HighestVectors.lean:26`)!
++ glmod.exists_highest_vector_vec (n N : ℕ) (E : ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ))
+    (ε l : ℕ → ℤ)
+    (hE_add : ∀ a < n, ∀ b < n, ∀ u v, ∀ i < N, E a b (fun r => complex.add (u r) (v r)) i = complex.add (E a b u i) (E a b v i))
+    (hE_smul : ∀ a < n, ∀ b < n, ∀ c u, ∀ i < N, E a b (fun r => complex.mul c (u r)) i = complex.mul c (E a b u i))
+    (hE_congr : ∀ a < n, ∀ b < n, ∀ u v, (∀ r < N, u r = v r) → ∀ i < N, E a b u i = E a b v i)
+    (hE_bracket : ∀ a < n, ∀ b < n, ∀ c < n, ∀ d < n, ε a = ε b → ε c = ε d → ∀ u, ∀ i < N,
+      E a b (E c d u) i =
+        complex.add (E c d (E a b u) i)
+          (complex.add (if b = c then E a d u i else complex.zero)
+                       (if d = a then complex.neg (E c b u i) else complex.zero)))
+    (W : (ℕ → ℂ) → Prop)
+    (hW_zero : W (fun _ => complex.zero))
+    (hW_add : ∀ u v, W u → W v → W (fun i => complex.add (u i) (v i)))
+    (hW_smul : ∀ c u, W u → W (fun i => complex.mul c (u i)))
+    (hW_congr : ∀ u v, (∀ i < N, u i = v i) → W u → W v)
+    (hW_ne : ∃ u, W u ∧ ∃ i < N, u i ≠ complex.zero)
+    (hW_inv : ∀ a < n, ∀ b < n, ε a = ε b → ∀ u, W u → W (E a b u)) :
+    ∃ (μ : ℕ → ℂ) (v : ℕ → ℂ), W v ∧ (∃ i < N, v i ≠ complex.zero) ∧
+      (∀ a < n, ∀ i < N, E a a v i = complex.mul (μ a) (v i)) ∧
+      (∀ a < n, ∀ b < n, ε a = ε b → l b < l a → ∀ i < N, E a b v i = complex.zero)
+  obtain ⟨m, Q, hm_pos, _, hQ_W, hQ_orth, hQ_span⟩ := glmod.subspace_orth_basis N W hW_zero hW_add hW_smul hW_congr hW_ne
+  set M_op : ℕ → ℕ → ℕ → ℂ := fun a p q => if a < n then cdot N (fun r => Q r p) (E a a (fun r => Q r q)) else complex.zero with hM_def
+  have hE_sum : ∀ a < n, ∀ b < n, ∀ c : ℕ → ℂ, ∀ f : ℕ → ℕ → ℂ, ∀ t : ℕ, ∀ i < N,
+      E a b (fun r => csum t (fun k => complex.mul (c k) (f k r))) i =
+      csum t (fun k => complex.mul (c k) (E a b (f k) i))
+    intro a ha b hb c f t i hi
+    apply nat.induct (fun s => E a b (fun r => csum s (fun k => complex.mul (c k) (f k r))) i = csum s (fun k => complex.mul (c k) (E a b (f k) i)))
+    · rw [csum.zero]
+      have h0 : E a b (fun _ => complex.zero) i = complex.zero
+        have hs := hE_smul a ha b hb complex.zero (fun _ => complex.zero) i hi
+        have hc : (fun (_ : ℕ) => complex.mul complex.zero complex.zero) = (fun (_ : ℕ) => complex.zero) := by funext _; ring
+        rw [hc, complex.mul_zero_l] at hs; exact hs
+      have hc0 := hE_congr a ha b hb (fun r => csum 0 (fun k => complex.mul (c k) (f k r))) (fun _ => complex.zero) (by intro _ _; rw [csum.zero]) i hi
+      rw [hc0, h0]
+    · intro s ihs; rw [csum.succ]
+      have hc1 : E a b (fun r => csum (s + 1) (fun k => complex.mul (c k) (f k r))) i =
+          E a b (fun r => complex.add (csum s (fun k => complex.mul (c k) (f k r))) (complex.mul (c s) (f s r))) i :=
+        hE_congr a ha b hb _ _ (by intro _ _; rw [csum.succ]) i hi
+      rw [hc1, hE_add a ha b hb _ _ i hi, ihs, hE_smul a ha b hb (c s) (f s) i hi]
+  have hM_comm : ∀ a b : ℕ, ∀ p < m, ∀ q < m, cmat.mul m (M_op a) (M_op b) p q = cmat.mul m (M_op b) (M_op a) p q
+    intro a b p hp q hq
+    by_cases ha : a < n
+    · by_cases hb : b < n
+      · have hcomp : ∀ x < n, ∀ y < n, cmat.mul m (M_op x) (M_op y) p q =
+            cdot N (fun r => Q r p) (E x x (E y y (fun r => Q r q)))
+          intro x hx y hy; unfold cmat.mul
+          have h2 : cdot N (fun r => Q r p) (E x x (E y y (fun r => Q r q))) =
+              cdot N (fun r => Q r p) (fun i => csum m (fun k => complex.mul (cdot N (fun r => Q r k) (E y y (fun r => Q r q))) (E x x (fun r => Q r k) i)))
+            unfold cdot; apply csum.congr; intro i hi; congr 1
+            have hexp := hQ_span (E y y (fun r => Q r q)) (hW_inv y hy y hy rfl _ (hQ_W q hq))
+            rw [hE_congr x hx x hx _ _ hexp i hi]
+            exact hE_sum x hx x hx (fun k => cdot N (fun r => Q r k) (E y y (fun r => Q r q))) (fun k r => Q r k) m i hi
+          have hdot_eq : cdot N (fun r => Q r p) (fun i => csum m (fun k => complex.mul (cdot N (fun r => Q r k) (E y y (fun r => Q r q))) (E x x (fun r => Q r k) i))) =
+              csum N (fun r => complex.mul (complex.conj (Q r p)) (csum m (fun k => complex.mul (cdot N (fun s => Q s k) (E y y (fun s => Q s q))) (E x x (fun s => Q s k) r))))
+            unfold cdot; trivial
+          have h3 : csum N (fun r => complex.mul (complex.conj (Q r p)) (csum m (fun k => complex.mul (cdot N (fun s => Q s k) (E y y (fun s => Q s q))) (E x x (fun s => Q s k) r)))) =
+              csum N (fun r => csum m (fun k => complex.mul (cdot N (fun s => Q s k) (E y y (fun s => Q s q))) (complex.mul (complex.conj (Q r p)) (E x x (fun s => Q s k) r))))
+            apply csum.congr; intro r _; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+          rw [h2, hdot_eq, h3, csum.swap]; apply csum.congr; intro k _
+          rw [hM_def, if_pos hx, if_pos hy, csum.scale_left]; unfold cdot; ring
+        rw [hcomp a ha b hb, hcomp b hb a ha]
+        unfold cdot; apply csum.congr; intro i hi; congr 1
+        have hbr := hE_bracket a ha a ha b hb b hb rfl rfl (fun r => Q r q) i hi
+        by_cases hab : a = b
+        · rw [hab]
+        · rw [if_neg hab, if_neg (by intro e; exact hab e.symm)] at hbr; rw [hbr]; ring
+      · unfold cmat.mul; apply csum.congr; intro k _; rw [hM_def, if_neg hb, if_neg hb]; ring
+    · unfold cmat.mul; apply csum.congr; intro k _; rw [hM_def, if_neg ha, if_neg ha]; ring
+  obtain ⟨μ0, c0, ⟨k0, hk0, hck0⟩, heig0⟩ := cmat.exists_common_eigenvector_of_commute m hm_pos M_op hM_comm
+  set v0 : ℕ → ℂ := fun i => csum m (fun k => complex.mul (c0 k) (Q i k)) with hv0_def
+  have hv0_W : W v0
+    have hrec : ∀ t ≤ m, W (fun i => csum t (fun k => complex.mul (c0 k) (Q i k)))
+      apply nat.induct (fun t => t ≤ m → W (fun i => csum t (fun k => complex.mul (c0 k) (Q i k))))
+      · intro _; exact hW_congr (fun _ => complex.zero) _ (by intro _ _; rw [csum.zero]) hW_zero
+      · intro t iht ht
+        exact hW_congr _ _ (by intro _ _; rw [csum.succ]) (hW_add _ _ (iht (by omega)) (hW_smul (c0 t) _ (hQ_W t (by omega))))
+    rw [hv0_def]; exact hrec m (by omega)
+  have hv0_nz : ∃ i < N, v0 i ≠ complex.zero
+    by_contra hno
+    have hv0_z : ∀ i < N, v0 i = complex.zero := by intro i hi; by_contra hne; exact hno ⟨i, hi, hne⟩
+    have hdot0 : cdot N (fun r => Q r k0) v0 = complex.zero
+      unfold cdot; apply csum.zero_of_all_zero; intro r hr; rw [hv0_z r hr, complex.mul_zero_r]
+    have hdot_ck0 : cdot N (fun r => Q r k0) v0 = c0 k0
+      unfold cdot
+      have h1 : csum N (fun r => complex.mul (complex.conj (Q r k0)) (v0 r)) =
+          csum m (fun k => complex.mul (c0 k) (cdot N (fun r => Q r k0) (fun r => Q r k)))
+        have h2 : csum N (fun r => complex.mul (complex.conj (Q r k0)) (v0 r)) =
+            csum N (fun r => csum m (fun k => complex.mul (c0 k) (complex.mul (complex.conj (Q r k0)) (Q r k))))
+          apply csum.congr; intro r _; rw [hv0_def, ← csum.scale_left]; apply csum.congr; intro k _; ring
+        rw [h2, csum.swap]; apply csum.congr; intro k _; rw [csum.scale_left]; unfold cdot; trivial
+      rw [h1]
+      have h3 : csum m (fun k => complex.mul (c0 k) (cdot N (fun r => Q r k0) (fun r => Q r k))) =
+          csum m (fun k => if k = k0 then c0 k0 else complex.zero)
+        apply csum.congr; intro k hk; rw [hQ_orth k0 hk0 k hk]
+        by_cases hkk : k = k0; (rw [if_pos hkk.symm, if_pos hkk, hkk, complex.mul_one]); (rw [if_neg (by intro e; exact hkk e.symm), if_neg hkk, complex.mul_zero_r])
+      rw [h3, csum.single m k0 (fun _ => c0 k0) hk0]
+    rw [hdot_ck0] at hdot0; exact hck0 hdot0
+  have hv0_eig : ∀ a < n, ∀ i < N, E a a v0 i = complex.mul (μ0 a) (v0 i)
+    intro a ha i hi
+    rw [hv0_def, hE_sum a ha a ha c0 (fun k r => Q r k) m i hi]
+    have hstep1 : csum m (fun k => complex.mul (c0 k) (E a a (fun r => Q r k) i)) =
+        csum m (fun k => csum m (fun p => complex.mul (c0 k) (complex.mul (M_op a p k) (Q i p))))
+      apply csum.congr; intro k hk
+      have hexp := hQ_span (E a a (fun r => Q r k)) (hW_inv a ha a ha rfl _ (hQ_W k hk)) i hi
+      rw [hexp, ← csum.scale_left]; apply csum.congr; intro p _
+      rw [hM_def, if_pos ha]
+    rw [hstep1, csum.swap]
+    have hstep2 : csum m (fun p => csum m (fun k => complex.mul (c0 k) (complex.mul (M_op a p k) (Q i p)))) =
+        csum m (fun p => complex.mul (cmat.apply m (M_op a) c0 p) (Q i p))
+      apply csum.congr; intro p _; unfold cmat.apply
+      rw [← csum.scale_right]; apply csum.congr; intro k _; ring
+    rw [hstep2, ← csum.scale_left]; apply csum.congr; intro p hp
+    rw [heig0 a p hp]; ring
+  have hindep : ∀ (k : ℕ) (vecs : ℕ → ℕ → ℂ) (eigs : ℕ → ℕ → ℂ),
+      (∀ s < k, W (vecs s)) →
+      (∀ s < k, ∃ i < N, vecs s i ≠ complex.zero) →
+      (∀ s < k, ∀ a < n, ∀ i < N, E a a (vecs s) i = complex.mul (eigs s a) (vecs s i)) →
+      (∀ s1 < k, ∀ s2 < k, s1 < s2 → (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s1 a).re) < (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s2 a).re)) →
+      ∀ c : ℕ → ℂ, (∀ i < N, csum k (fun s => complex.mul (c s) (vecs s i)) = complex.zero) →
+      ∀ s < k, c s = complex.zero
+    intro k; induction k with vecs eigs _ _ _ _ c _ s hs r ihr vecs eigs hW_v hnz_v heig_v hinc c hsum0 s hs
+    · omega
+    · rw [succ_eq_add_one.nat] at hW_v hnz_v heig_v hinc hsum0 hs
+      set lam : ℕ → ℂ := fun t => csum n (fun a => complex.mul (complex.of_real ((l a : ℤ) : ℝ)) (eigs t a)) with hlam_def
+      have hlam_re : ∀ t : ℕ, (lam t).re = ∑ a < n, ((l a : ℤ) : ℝ) * (eigs t a).re
+        intro t; rw [hlam_def]
+        apply nat.induct (fun u => (csum u (fun a => complex.mul (complex.of_real ((l a : ℤ) : ℝ)) (eigs t a))).re = ∑ a < u, ((l a : ℤ) : ℝ) * (eigs t a).re)
+        · rw [csum.zero, sum_below_zero]; simp
+        · intro u ihu; rw [csum.succ, sum_below_succ, ← ihu]; simp; ring
+      have hHl : ∀ i < N, csum (r + 1) (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i)) = complex.zero
+        intro i hi
+        have hstep : ∀ a < n, csum (r + 1) (fun t => complex.mul (c t) (complex.mul (eigs t a) (vecs t i))) = complex.zero
+          intro a ha
+          have h1 := hE_sum a ha a ha c vecs (r + 1) i hi
+          have h0 : E a a (fun j => csum (r + 1) (fun t => complex.mul (c t) (vecs t j))) i = complex.zero
+            have hz := hE_congr a ha a ha _ (fun _ => complex.zero) hsum0 i hi
+            have hs0 := hE_smul a ha a ha complex.zero (fun _ => complex.zero) i hi
+            have hc : (fun (_ : ℕ) => complex.mul complex.zero complex.zero) = (fun (_ : ℕ) => complex.zero) := by funext _; ring
+            rw [hc, complex.mul_zero_l] at hs0; rw [hz, hs0]
+          rw [h0] at h1
+          have h2 : csum (r + 1) (fun t => complex.mul (c t) (E a a (vecs t) i)) =
+              csum (r + 1) (fun t => complex.mul (c t) (complex.mul (eigs t a) (vecs t i)))
+            apply csum.congr; intro t ht; rw [heig_v t ht a ha i hi]
+          rw [← h2, ← h1]
+        have h3 : csum (r + 1) (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i)) =
+            csum n (fun a => complex.mul (complex.of_real ((l a : ℤ) : ℝ)) (csum (r + 1) (fun t => complex.mul (c t) (complex.mul (eigs t a) (vecs t i)))))
+          have h4 : csum (r + 1) (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i)) =
+              csum (r + 1) (fun t => csum n (fun a => complex.mul (complex.of_real ((l a : ℤ) : ℝ)) (complex.mul (c t) (complex.mul (eigs t a) (vecs t i)))))
+            apply csum.congr; intro t _; rw [hlam_def]
+            have hsc : ∀ u : ℕ, ∀ f : ℕ → ℂ, complex.mul (complex.mul (c t) (csum u f)) (vecs t i) = csum u (fun a => complex.mul (complex.mul (c t) (f a)) (vecs t i))
+              intro u f; apply nat.induct (fun w => complex.mul (complex.mul (c t) (csum w f)) (vecs t i) = csum w (fun a => complex.mul (complex.mul (c t) (f a)) (vecs t i)))
+              · rw [csum.zero, csum.zero]; ring
+              · intro w ihw; rw [csum.succ, csum.succ, ← ihw]; ring
+            rw [hsc]; apply csum.congr; intro a _; ring
+          rw [h4, csum.swap]; apply csum.congr; intro a _; rw [csum.scale_left]
+        rw [h3]; apply csum.zero_of_all_zero; intro a ha; rw [hstep a ha, complex.mul_zero_r]
+      have hcomb_r : ∀ i < N, csum r (fun t => complex.mul (complex.mul (c t) (complex.sub (lam t) (lam r))) (vecs t i)) = complex.zero
+        intro i hi
+        have h1 := hHl i hi; have h2 := hsum0 i hi
+        have h3 : complex.sub (csum (r + 1) (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i)))
+                              (complex.mul (lam r) (csum (r + 1) (fun t => complex.mul (c t) (vecs t i)))) = complex.zero
+          rw [h1, h2]; ring
+        have h4 : complex.sub (csum (r + 1) (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i)))
+                              (complex.mul (lam r) (csum (r + 1) (fun t => complex.mul (c t) (vecs t i)))) =
+            csum (r + 1) (fun t => complex.mul (complex.mul (c t) (complex.sub (lam t) (lam r))) (vecs t i))
+          rw [← csum.scale_left]
+          apply nat.induct (fun w => complex.sub (csum w (fun t => complex.mul (complex.mul (c t) (lam t)) (vecs t i))) (csum w (fun t => complex.mul (lam r) (complex.mul (c t) (vecs t i)))) = csum w (fun t => complex.mul (complex.mul (c t) (complex.sub (lam t) (lam r))) (vecs t i)))
+          · rw [csum.zero, csum.zero, csum.zero]; ring
+          · intro w ihw; rw [csum.succ, csum.succ, csum.succ, ← ihw]; ring
+        rw [h4, csum.succ] at h3
+        have hr0 : complex.mul (complex.mul (c r) (complex.sub (lam r) (lam r))) (vecs r i) = complex.zero := by ring
+        rw [hr0, complex.add_zero_r] at h3; exact h3
+      have hlt_r : ∀ t < r, c t = complex.zero
+        intro t ht
+        have hprod0 := ihr vecs eigs (fun u hu => hW_v u (by omega)) (fun u hu => hnz_v u (by omega)) (fun u hu => heig_v u (by omega)) (fun s1 h1 s2 h2 hlt => hinc s1 (by omega) s2 (by omega) hlt) (fun u => complex.mul (c u) (complex.sub (lam u) (lam r))) hcomb_r t ht
+        have hne_lam : complex.sub (lam t) (lam r) ≠ complex.zero
+          intro hz
+          have hlt_re := hinc t (by omega) r (by omega) ht
+          rw [← hlam_re t, ← hlam_re r] at hlt_re
+          have hre0 : (complex.sub (lam t) (lam r)).re = 0 := by rw [hz]; simp
+          simp at hre0; linarith
+        by_contra hct
+        exact complex.mul_ne_zero (c t) (complex.sub (lam t) (lam r)) hct hne_lam hprod0
+      by_cases hsr : s < r
+      · exact hlt_r s hsr
+      · have hse : s = r := by omega
+        obtain ⟨i0, hi0, hvri0⟩ := hnz_v r (by omega)
+        have hsum_i0 := hsum0 i0 hi0
+        rw [csum.succ] at hsum_i0
+        have hpre0 : csum r (fun t => complex.mul (c t) (vecs t i0)) = complex.zero
+          apply csum.zero_of_all_zero; intro t ht; rw [hlt_r t ht, complex.mul_zero_l]
+        rw [hpre0, complex.add_zero_l] at hsum_i0
+        by_contra hcr; rw [hse] at hcr
+        exact complex.mul_ne_zero (c r) (vecs r i0) hcr hvri0 hsum_i0
+  have hchain_le : ∀ (k : ℕ) (vecs : ℕ → ℕ → ℂ) (eigs : ℕ → ℕ → ℂ),
+      (∀ s < k, W (vecs s)) →
+      (∀ s < k, ∃ i < N, vecs s i ≠ complex.zero) →
+      (∀ s < k, ∀ a < n, ∀ i < N, E a a (vecs s) i = complex.mul (eigs s a) (vecs s i)) →
+      (∀ s1 < k, ∀ s2 < k, s1 < s2 → (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s1 a).re) < (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s2 a).re)) →
+      k ≤ m
+    intro k vecs eigs hW_v hnz_v heig_v hinc
+    by_contra hgt
+    set C : ℕ → ℕ → ℂ := fun p s => if p < m then cdot N (fun r => Q r p) (vecs s) else complex.zero with hC_def
+    have hdet0 : cmat.det (m + 1) C = complex.zero
+      rw [orb.cmat_det_leibniz]; apply csum.zero_of_all_zero; intro code _
+      have hp0 : cprod_c (m + 1) (fun p => C p (rperm.of_code (m + 1) code p)) = complex.zero
+        rw [cprod_c.succ_eq, hC_def, if_neg (by omega), complex.mul_zero_r]
+      rw [hp0, complex.mul_zero_r]
+    obtain ⟨c, ⟨s0, hs0, hcs0⟩, hCc0⟩ := cmat.exists_nonzero_ker_of_det_zero (m + 1) C hdet0
+    have hsum_v0 : ∀ i < N, csum (m + 1) (fun s => complex.mul (c s) (vecs s i)) = complex.zero
+      intro i hi
+      have h1 : csum (m + 1) (fun s => complex.mul (c s) (vecs s i)) =
+          csum (m + 1) (fun s => csum m (fun p => complex.mul (complex.mul (C p s) (c s)) (Q i p)))
+        apply csum.congr; intro s hs
+        rw [hQ_span (vecs s) (hW_v s (by omega)) i hi, ← csum.scale_left]
+        apply csum.congr; intro p hp; rw [hC_def, if_pos hp]; ring
+      rw [h1, csum.swap]; apply csum.zero_of_all_zero; intro p hp
+      rw [csum.scale_right]
+      have hp0 := hCc0 p (by omega); unfold cmat.apply at hp0; rw [hp0, complex.mul_zero_l]
+    exact hcs0 (hindep (m + 1) vecs eigs (fun s hs => hW_v s (by omega)) (fun s hs => hnz_v s (by omega)) (fun s hs => heig_v s (by omega)) (fun s1 h1 s2 h2 hlt => hinc s1 (by omega) s2 (by omega) hlt) c hsum_v0 s0 hs0)
+  have hclimb : ∀ (rem : ℕ) (k : ℕ) (vecs : ℕ → ℕ → ℂ) (eigs : ℕ → ℕ → ℂ),
+      k + rem = m + 1 → 1 ≤ k →
+      (∀ s < k, W (vecs s)) →
+      (∀ s < k, ∃ i < N, vecs s i ≠ complex.zero) →
+      (∀ s < k, ∀ a < n, ∀ i < N, E a a (vecs s) i = complex.mul (eigs s a) (vecs s i)) →
+      (∀ s1 < k, ∀ s2 < k, s1 < s2 → (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s1 a).re) < (∑ a < n, ((l a : ℤ) : ℝ) * (eigs s2 a).re)) →
+      ∃ (μ : ℕ → ℂ) (v : ℕ → ℂ), W v ∧ (∃ i < N, v i ≠ complex.zero) ∧
+        (∀ a < n, ∀ i < N, E a a v i = complex.mul (μ a) (v i)) ∧
+        (∀ a < n, ∀ b < n, ε a = ε b → l b < l a → ∀ i < N, E a b v i = complex.zero)
+    intro rem; induction rem with k vecs eigs hkr hk1 hW_v hnz_v heig_v hinc r ihr k vecs eigs hkr hk1 hW_v hnz_v heig_v hinc
+    · exfalso; have := hchain_le k vecs eigs hW_v hnz_v heig_v hinc; omega
+    · by_cases hprim : ∀ a < n, ∀ b < n, ε a = ε b → l b < l a → ∀ i < N, E a b (vecs (k - 1)) i = complex.zero
+      · exact ⟨eigs (k - 1), vecs (k - 1), hW_v (k - 1) (by omega), hnz_v (k - 1) (by omega), heig_v (k - 1) (by omega), hprim⟩
+      · have hex_ab : ∃ a < n, ∃ b < n, ε a = ε b ∧ l b < l a ∧ ∃ i < N, E a b (vecs (k - 1)) i ≠ complex.zero
+          by_contra hno; apply hprim; intro a ha b hb hε hlt i hi; by_contra hne; exact hno ⟨a, ha, b, hb, hε, hlt, i, hi, hne⟩
+        obtain ⟨a0, ha0, b0, hb0, hε0, hlt0, i0, hi0, hnz0⟩ := hex_ab
+        set v_new := E a0 b0 (vecs (k - 1)) with hv_new_def
+        set μ_new : ℕ → ℂ := fun a => complex.add (eigs (k - 1) a) (complex.sub (if a = a0 then complex.one else complex.zero) (if a = b0 then complex.one else complex.zero)) with hμ_new_def
+        have hμ_eig : ∀ a < n, ∀ i < N, E a a v_new i = complex.mul (μ_new a) (v_new i)
+          intro a ha i hi
+          rw [hv_new_def, hE_bracket a ha a ha a0 ha0 b0 hb0 rfl hε0 (vecs (k - 1)) i hi]
+          have h1 : E a0 b0 (E a a (vecs (k - 1))) i = complex.mul (eigs (k - 1) a) (E a0 b0 (vecs (k - 1)) i)
+            rw [hE_congr a0 ha0 b0 hb0 _ _ (heig_v (k - 1) (by omega) a ha) i hi, hE_smul a0 ha0 b0 hb0 _ _ i hi]
+          rw [h1, hμ_new_def]
+          by_cases haa : a = a0
+          · have hab : a ≠ b0 := by intro e; rw [← haa, e] at hlt0; omega
+            rw [if_pos haa, if_neg (by intro e; exact hab e.symm), if_pos haa, if_neg hab, ← haa]; ring
+          · by_cases hab : a = b0
+            · rw [if_neg haa, if_pos hab.symm, if_neg haa, if_pos hab, ← hab]; ring
+            · rw [if_neg haa, if_neg (by intro e; exact hab e.symm), if_neg haa, if_neg hab]; ring
+        have hre_inc : (∑ a < n, ((l a : ℤ) : ℝ) * (eigs (k - 1) a).re) < (∑ a < n, ((l a : ℤ) : ℝ) * (μ_new a).re)
+          have hdiff : (∑ a < n, ((l a : ℤ) : ℝ) * (μ_new a).re) =
+              (∑ a < n, ((l a : ℤ) : ℝ) * (eigs (k - 1) a).re) + (((l a0 : ℤ) : ℝ) - ((l b0 : ℤ) : ℝ))
+            have hrec : ∀ t ≤ n, (∑ a < t, ((l a : ℤ) : ℝ) * (μ_new a).re) =
+                (∑ a < t, ((l a : ℤ) : ℝ) * (eigs (k - 1) a).re) +
+                (if a0 < t then ((l a0 : ℤ) : ℝ) else 0) - (if b0 < t then ((l b0 : ℤ) : ℝ) else 0)
+              apply nat.induct (fun t => t ≤ n → (∑ a < t, ((l a : ℤ) : ℝ) * (μ_new a).re) = (∑ a < t, ((l a : ℤ) : ℝ) * (eigs (k - 1) a).re) + (if a0 < t then ((l a0 : ℤ) : ℝ) else 0) - (if b0 < t then ((l b0 : ℤ) : ℝ) else 0))
+              · intro _; rw [sum_below_zero, sum_below_zero, if_neg (by omega), if_neg (by omega)]; linarith
+              · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hμ_new_def]
+                have hta0 : (if a0 < t + 1 then ((l a0 : ℤ) : ℝ) else 0) = (if a0 < t then ((l a0 : ℤ) : ℝ) else 0) + (if t = a0 then ((l t : ℤ) : ℝ) else 0)
+                  by_cases he : t = a0; (have h1 : a0 < t + 1 := by omega; have h2 : ¬(a0 < t) := by omega; rw [if_pos h1, if_neg h2, if_pos he, he]; linarith)
+                  by_cases hl : a0 < t; (have h1 : a0 < t + 1 := by omega; rw [if_pos h1, if_pos hl, if_neg he]; linarith)
+                  (have h1 : ¬(a0 < t + 1) := by omega; rw [if_neg h1, if_neg hl, if_neg he]; linarith)
+                have htb0 : (if b0 < t + 1 then ((l b0 : ℤ) : ℝ) else 0) = (if b0 < t then ((l b0 : ℤ) : ℝ) else 0) + (if t = b0 then ((l t : ℤ) : ℝ) else 0)
+                  by_cases he : t = b0; (have h1 : b0 < t + 1 := by omega; have h2 : ¬(b0 < t) := by omega; rw [if_pos h1, if_neg h2, if_pos he, he]; linarith)
+                  by_cases hl : b0 < t; (have h1 : b0 < t + 1 := by omega; rw [if_pos h1, if_pos hl, if_neg he]; linarith)
+                  (have h1 : ¬(b0 < t + 1) := by omega; rw [if_neg h1, if_neg hl, if_neg he]; linarith)
+                rw [hta0, htb0]
+                by_cases he1 : t = a0
+                · have he2 : t ≠ b0 := by intro e; rw [← he1, e] at hlt0; omega
+                  rw [if_pos he1, if_pos he1, if_neg he2, if_neg he2]; simp; linarith
+                · by_cases he2 : t = b0
+                  · rw [if_neg he1, if_neg he1, if_pos he2, if_pos he2]; simp; linarith
+                  · rw [if_neg he1, if_neg he1, if_neg he2, if_neg he2]; simp; linarith
+            have hfin := hrec n (by omega); rw [if_pos ha0, if_pos hb0] at hfin; linarith
+          have hlt_r : ((l b0 : ℤ) : ℝ) < ((l a0 : ℤ) : ℝ)
+            have h1 := (int_cast_le.real (l b0 + 1) (l a0)).mpr (by omega)
+            rw [int_cast_add.real, int_cast_one.real] at h1; linarith
+          linarith
+        set vecs' : ℕ → ℕ → ℂ := fun s => if s < k then vecs s else v_new with hvecs'_def
+        set eigs' : ℕ → ℕ → ℂ := fun s => if s < k then eigs s else μ_new with heigs'_def
+        apply ihr (k + 1) vecs' eigs' (by omega) (by omega)
+        · intro s hs; by_cases hsk : s < k; (rw [hvecs'_def, if_pos hsk]; exact hW_v s hsk); (rw [hvecs'_def, if_neg hsk, hv_new_def]; exact hW_inv a0 ha0 b0 hb0 hε0 _ (hW_v (k - 1) (by omega)))
+        · intro s hs; by_cases hsk : s < k; (rw [hvecs'_def, if_pos hsk]; exact hnz_v s hsk); (rw [hvecs'_def, if_neg hsk]; exact ⟨i0, hi0, hnz0⟩)
+        · intro s hs a ha i hi; by_cases hsk : s < k; (rw [hvecs'_def, heigs'_def, if_pos hsk, if_pos hsk]; exact heig_v s hsk a ha i hi); (rw [hvecs'_def, heigs'_def, if_neg hsk, if_neg hsk]; exact hμ_eig a ha i hi)
+        · intro s1 h1 s2 h2 hlt
+          by_cases hs2 : s2 < k
+          · have hs1 : s1 < k := by omega
+            rw [heigs'_def, if_pos hs1, if_pos hs2]; exact hinc s1 hs1 s2 hs2 hlt
+          · have hs1 : s1 < k := by omega
+            rw [heigs'_def, if_pos hs1, if_neg hs2]
+            by_cases hlast : s1 = k - 1
+            · rw [hlast]; exact hre_inc
+            · have hpre := hinc s1 hs1 (k - 1) (by omega) (by omega); linarith
+  exact hclimb m 1 (fun _ => v0) (fun _ => μ0) (by omega) (by omega) (by intro _ _; exact hv0_W) (by intro _ _; exact hv0_nz) (by intro _ _; exact hv0_eig) (by intro s1 h1 s2 h2 hlt; omega)

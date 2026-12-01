@@ -1,0 +1,1339 @@
+import algebra.gl_casimir_highest
+
+-- ====================================================================================
+-- SECTION 2: FOCK DUAL-PAIR OSCILLATOR ACTIONS & CANONICAL COMMUTATION
+-- (`OscillatorDefs.lean`, `HuaIntegral.lean:45-61`, `FischerDecomposition.lean:21-43`)
+-- ====================================================================================
+
+-- Helper: function application congruence and integer negation cast
+private + fh_cfun (f g : α → β) (h : f = g) (x : α) : f x = g x := by rw [h]
+private + fh_int_cast_neg (z : ℤ) : ((-z : ℤ) : ℝ) = -((z : ℤ) : ℝ)
+  have h1 : ((z + -z : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by congr 1; omega
+  rw [int_cast_add.real, int_cast_zero.real] at h1; linarith
+
+-- `CMod` instance on multivariate power series / polynomials `(ℕ → ℕ) → ℂ`:
++ fock_howe.mvps_cmod : CMod sernau.mvps_zero sernau.mvps_add sernau.mvps_smul
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x y z; funext d; unfold sernau.mvps_add; ring
+  · intro x y; funext d; unfold sernau.mvps_add; ring
+  · intro x; funext d; unfold sernau.mvps_add sernau.mvps_zero; ring
+  · intro x; funext d; unfold sernau.mvps_smul sernau.mvps_zero; ring
+  · intro x; funext d; unfold sernau.mvps_smul; ring
+  · intro c x y; funext d; unfold sernau.mvps_add sernau.mvps_smul; ring
+  · intro a b x; funext d; unfold sernau.mvps_add sernau.mvps_smul; ring
+  · intro a b x; funext d; unfold sernau.mvps_smul; ring
+
+-- Canonical support (vanishing off `sernau.is_midx X_card`):
+-> fock_howe.is_canon (X_card : ℕ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ d : ℕ → ℕ, ¬sernau.is_midx X_card d → P d = complex.zero
+
+-> fock_howe.restrict (X_card : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  if sernau.is_midx X_card d then P d else complex.zero
+
++ fock_howe.is_canon_restrict (X_card : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.is_canon X_card (fock_howe.restrict X_card P)
+  intro d hd; unfold fock_howe.restrict; rw [if_neg hd]
+
++ fock_howe.eq_of_is_canon (X_card : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : fock_howe.is_canon X_card P) (hQ : fock_howe.is_canon X_card Q)
+    (heq : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P d = Q d) : P = Q
+  funext d
+  by_cases hd : sernau.is_midx X_card d
+  · exact heq d hd
+  · rw [hP d hd, hQ d hd]
+
++ fock_howe.is_canon_zero (X_card : ℕ) : fock_howe.is_canon X_card sernau.mvps_zero
+  intro _ _; rfl
+
++ fock_howe.is_canon_add (X_card : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : fock_howe.is_canon X_card P) (hQ : fock_howe.is_canon X_card Q) :
+    fock_howe.is_canon X_card (sernau.mvps_add P Q)
+  intro d hd; unfold sernau.mvps_add; rw [hP d hd, hQ d hd]; ring
+
++ fock_howe.is_canon_smul (X_card : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ)
+    (hP : fock_howe.is_canon X_card P) :
+    fock_howe.is_canon X_card (sernau.mvps_smul c P)
+  intro d hd; unfold sernau.mvps_smul; rw [hP d hd]; ring
+
+-- Pointwise multiplication by `X_v` and partial derivative `∂_v`:
+-> fock_howe.mul_X (v : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  if d v = 0 then complex.zero else P (fun x => if x = v then d x - 1 else d x)
+
+-> fock_howe.pderiv (v : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  sernau.mvps_pderiv v P d
+
+-- `mul_X v P` agrees with `sernau.mvps_mul X_card (mvpoly.X X_card v) P` on `is_midx X_card`:
++ fock_howe.mul_X_eq_mvps_mul (X_card v : ℕ) (hv : v < X_card) (P : (ℕ → ℕ) → ℂ)
+    (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    fock_howe.mul_X v P d = sernau.mvps_mul X_card (mvpoly.X X_card v) P d
+  have hzs := sernau.csum_zero_and_single
+  set ev := sernau.midx_single v 1 with hev_def
+  have hev_m : sernau.is_midx X_card ev := by
+    intro x hx; rw [hev_def]; unfold sernau.midx_single; rw [if_neg (by omega)]
+  unfold fock_howe.mul_X sernau.mvps_mul mvpoly.X sernau.mvps_monomial
+  rw [← hev_def]
+  have hbox := sernau.box_at_spec X_card d
+  by_cases hdv : d v = 0
+  · rw [if_pos hdv]
+    symm; apply csum.zero_of_all_zero; intro idx hidx
+    have hnot : ¬(∀ x < X_card, sernau.box_at X_card d idx x = ev x)
+      intro hall
+      have h1 := hall v hv
+      have h2 := (hbox.2.1 idx hidx).2.1 v hv
+      rw [hev_def] at h1; unfold sernau.midx_single at h1
+      omega
+    rw [if_neg hnot, complex.mul_zero_l]
+  · rw [if_neg hdv]
+    have hev_le : ∀ x < X_card, ev x ≤ d x
+      intro x _; rw [hev_def]; unfold sernau.midx_single
+      by_cases hxv : x = v; (rw [if_pos hxv, hxv]; omega); (rw [if_neg hxv]; omega)
+    have hi0 := hbox.2.2 ev hev_m hev_le
+    set i0 := sernau.box_idx X_card d ev with hi0_def
+    have hz : ∀ idx < sernau.box_card X_card d, idx ≠ i0 →
+        complex.mul (if (∀ x < X_card, sernau.box_at X_card d idx x = ev x) then complex.one else complex.zero)
+                    (P (sernau.midx_sub d (sernau.box_at X_card d idx))) = complex.zero
+      intro idx hidx hne
+      have hnot : ¬(∀ x < X_card, sernau.box_at X_card d idx x = ev x)
+        intro hall
+        have ha_eq : sernau.box_at X_card d idx = ev
+          funext x; by_cases hx : x < X_card; exact hall x hx
+          rw [(hbox.2.1 idx hidx).1 x (by omega), hev_m x (by omega)]
+        have hi_eq : idx = i0 := by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def]
+        exact hne hi_eq
+      rw [if_neg hnot, complex.mul_zero_l]
+    rw [hzs.2 (sernau.box_card X_card d) i0 _ hi0.1 hz, hi0.2]
+    have hrefl : ∀ x < X_card, ev x = ev x := by intro _ _; rfl
+    rw [if_pos hrefl, complex.mul_one_l]
+    congr 1; funext x; unfold sernau.midx_sub; rw [hev_def]; unfold sernau.midx_single
+    by_cases hxv : x = v; (rw [if_pos hxv, if_pos hxv]); (rw [if_neg hxv, if_neg hxv]; omega)
+
++ fock_howe.mul_X_zero (v : ℕ) : fock_howe.mul_X v sernau.mvps_zero = sernau.mvps_zero
+  funext d; unfold fock_howe.mul_X sernau.mvps_zero; by_cases h : d v = 0; (rw [if_pos h]); (rw [if_neg h])
+
++ fock_howe.mul_X_add (v : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    fock_howe.mul_X v (sernau.mvps_add P Q) = sernau.mvps_add (fock_howe.mul_X v P) (fock_howe.mul_X v Q)
+  funext d; unfold fock_howe.mul_X sernau.mvps_add
+  by_cases h : d v = 0; (rw [if_pos h, if_pos h, if_pos h]; ring); (rw [if_neg h, if_neg h, if_neg h])
+
++ fock_howe.mul_X_smul (v : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.mul_X v (sernau.mvps_smul c P) = sernau.mvps_smul c (fock_howe.mul_X v P)
+  funext d; unfold fock_howe.mul_X sernau.mvps_smul
+  by_cases h : d v = 0; (rw [if_pos h, if_pos h]; ring); (rw [if_neg h, if_neg h])
+
++ fock_howe.pderiv_zero (v : ℕ) : fock_howe.pderiv v sernau.mvps_zero = sernau.mvps_zero
+  funext d; unfold fock_howe.pderiv sernau.mvps_pderiv sernau.mvps_zero; ring
+
++ fock_howe.pderiv_add (v : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    fock_howe.pderiv v (sernau.mvps_add P Q) = sernau.mvps_add (fock_howe.pderiv v P) (fock_howe.pderiv v Q)
+  funext d; unfold fock_howe.pderiv sernau.mvps_pderiv sernau.mvps_add; ring
+
++ fock_howe.pderiv_smul (v : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.pderiv v (sernau.mvps_smul c P) = sernau.mvps_smul c (fock_howe.pderiv v P)
+  funext d; unfold fock_howe.pderiv sernau.mvps_pderiv sernau.mvps_smul; ring
+
++ fock_howe.is_canon_mul_X (X_card v : ℕ) (hv : v < X_card) (P : (ℕ → ℕ) → ℂ)
+    (hP : fock_howe.is_canon X_card P) :
+    fock_howe.is_canon X_card (fock_howe.mul_X v P)
+  intro d hd; unfold fock_howe.mul_X
+  by_cases hdv : d v = 0
+  · rw [if_pos hdv]
+  · rw [if_neg hdv]; apply hP; intro hm; apply hd; intro x hx
+    have h1 := hm x hx; rw [if_neg (by omega)] at h1; exact h1
+
++ fock_howe.is_canon_pderiv (X_card v : ℕ) (hv : v < X_card) (P : (ℕ → ℕ) → ℂ)
+    (hP : fock_howe.is_canon X_card P) :
+    fock_howe.is_canon X_card (fock_howe.pderiv v P)
+  intro d hd; unfold fock_howe.pderiv sernau.mvps_pderiv
+  have hnot : ¬sernau.is_midx X_card (sernau.midx_add d (sernau.midx_single v 1))
+    intro hm; apply hd; intro x hx
+    have h1 := hm x hx; unfold sernau.midx_add sernau.midx_single at h1; rw [if_neg (by omega)] at h1; omega
+  rw [hP _ hnot, complex.mul_zero_r]
+
++ fock_howe.deg_le_mul_X (X_card D v : ℕ) (hv : v < X_card) (P : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card D P) :
+    mvpoly.deg_le X_card (D + 1) (fock_howe.mul_X v P)
+  intro d hd hgt
+  rw [fock_howe.mul_X_eq_mvps_mul X_card v hv P d hd]
+  have hm := mvpoly.deg_le_mul X_card 1 D (mvpoly.X X_card v) P (mvpoly.deg_le_X X_card v hv) hP
+  have h1D : 1 + D = D + 1 := by omega
+  rw [h1D] at hm; exact hm d hd hgt
+
++ fock_howe.deg_le_pderiv (X_card D v : ℕ) (hv : v < X_card) (P : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card D P) :
+    mvpoly.deg_le X_card (D - 1) (fock_howe.pderiv v P)
+  intro d hd hgt; unfold fock_howe.pderiv sernau.mvps_pderiv
+  set d' := sernau.midx_add d (sernau.midx_single v 1) with hd'_def
+  have hd'_m : sernau.is_midx X_card d'
+    intro x hx; rw [hd'_def]; unfold sernau.midx_add sernau.midx_single; rw [if_neg (by omega), hd x hx]; omega
+  have hd'_deg : sernau.midx_deg X_card d' = sernau.midx_deg X_card d + 1
+    unfold sernau.midx_deg
+    have hrec : ∀ t ≤ X_card, (∑ x < t, d' x) = (∑ x < t, d x) + (if v < t then 1 else 0)
+      apply nat.induct (fun t => t ≤ X_card → (∑ x < t, d' x) = (∑ x < t, d x) + (if v < t then 1 else 0))
+      · intro _; rw [sum_below_zero, sum_below_zero, if_neg (by omega)]; omega
+      · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hd'_def]; unfold sernau.midx_add sernau.midx_single
+        by_cases htv : t = v
+        · have h1 : v < t + 1 := by omega; have h2 : ¬(v < t) := by omega; rw [if_pos htv, if_pos h1, if_neg h2]; omega
+        · by_cases hlt : v < t
+          · have h1 : v < t + 1 := by omega; rw [if_neg htv, if_pos h1, if_pos hlt]; omega
+          · have h1 : ¬(v < t + 1) := by omega; rw [if_neg htv, if_neg h1, if_neg hlt]; omega
+    have hfin := hrec X_card (by omega); rw [if_pos hv] at hfin; exact hfin
+  by_cases hD0 : D = 0
+  · rw [hD0] at hP; rw [hP d' hd'_m (by omega), complex.mul_zero_r]
+  · rw [hP d' hd'_m (by omega), complex.mul_zero_r]
+
+-- Base Weyl algebra relations `[X_a, X_b] = 0`, `[∂_a, ∂_b] = 0`, `[∂_a, X_b] = δ_{ab}`:
++ fock_howe.mul_X_comm (a b : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.mul_X a (fock_howe.mul_X b P) = fock_howe.mul_X b (fock_howe.mul_X a P)
+  funext d; unfold fock_howe.mul_X
+  by_cases hab : a = b
+  · rw [hab]
+  · by_cases hda : d a = 0
+    · rw [if_pos hda]
+      by_cases hdb : d b = 0
+      · rw [if_pos hdb]
+      · rw [if_neg hdb, if_neg hab, if_pos hda]
+    · rw [if_neg hda, if_neg (by intro e; exact hab e.symm)]
+      by_cases hdb : d b = 0
+      · rw [if_pos hdb, if_pos hdb]
+      · rw [if_neg hdb, if_neg hdb, if_neg hab, if_neg hda]
+        congr 1; funext x
+        by_cases hxb : x = b
+        · have hxa : x ≠ a := by intro e; exact hab (by rw [← e, hxb])
+          rw [if_pos hxb, if_neg hxa, if_neg hxa, if_pos hxb]
+        · rw [if_neg hxb, if_neg hxb]
+
++ fock_howe.pderiv_comm (a b : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.pderiv a (fock_howe.pderiv b P) = fock_howe.pderiv b (fock_howe.pderiv a P)
+  funext d; unfold fock_howe.pderiv sernau.mvps_pderiv
+  have harg : sernau.midx_add (sernau.midx_add d (sernau.midx_single a 1)) (sernau.midx_single b 1) =
+      sernau.midx_add (sernau.midx_add d (sernau.midx_single b 1)) (sernau.midx_single a 1)
+    funext x; unfold sernau.midx_add sernau.midx_single; omega
+  rw [harg]; unfold sernau.midx_add sernau.midx_single
+  by_cases hab : a = b
+  · rw [hab]
+  · rw [if_neg (by intro e; exact hab e.symm), if_neg hab]; simp; ring
+
++ fock_howe.pderiv_mul_X (a b : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    fock_howe.pderiv a (fock_howe.mul_X b P) d =
+    complex.add (fock_howe.mul_X b (fock_howe.pderiv a P) d) (if a = b then P d else complex.zero)
+  unfold fock_howe.pderiv fock_howe.mul_X sernau.mvps_pderiv
+  by_cases hab : a = b
+  · have hbb : b = b := rfl
+    rw [hab, if_pos hbb]
+    have hadd_b : sernau.midx_add d (sernau.midx_single b 1) b = d b + 1 := by unfold sernau.midx_add sernau.midx_single; trivial
+    have hnz : sernau.midx_add d (sernau.midx_single b 1) b ≠ 0 := by rw [hadd_b]; omega
+    rw [if_neg hnz]
+    have harg1 : (fun x => if x = b then sernau.midx_add d (sernau.midx_single b 1) x - 1 else sernau.midx_add d (sernau.midx_single b 1) x) = d
+      funext x; unfold sernau.midx_add sernau.midx_single
+      by_cases hxb : x = b; (rw [if_pos hxb, if_pos hxb]; omega); (rw [if_neg hxb, if_neg hxb]; omega)
+    rw [harg1]
+    by_cases hdb : d b = 0
+    · rw [if_pos hdb, hdb]; simp; ring
+    · rw [if_neg hdb, if_pos hbb]
+      have harg2 : sernau.midx_add (fun x => if x = b then d x - 1 else d x) (sernau.midx_single b 1) = d
+        funext x; unfold sernau.midx_add sernau.midx_single
+        by_cases hxb : x = b; (rw [if_pos hxb, if_pos hxb, hxb]; omega); (rw [if_neg hxb, if_neg hxb]; omega)
+      rw [harg2]
+      have hsub1 : d b - 1 + 1 = d b := by omega
+      have h1c : complex.of_real 1 = complex.one := by apply complex.ext <;> simp
+      rw [hsub1, cast_add.real, cast_one.real, complex.of_real_add, h1c]; ring
+  · have hba : b ≠ a := by intro e; exact hab e.symm
+    rw [if_neg hab, if_neg hab, complex.add_zero_r]
+    have hadd_b : sernau.midx_add d (sernau.midx_single a 1) b = d b := by unfold sernau.midx_add sernau.midx_single; rw [if_neg hba]; omega
+    rw [hadd_b]
+    by_cases hdb : d b = 0
+    · rw [if_pos hdb, if_pos hdb]; ring
+    · rw [if_neg hdb, if_neg hdb]
+      have harg : (fun x => if x = b then sernau.midx_add d (sernau.midx_single a 1) x - 1 else sernau.midx_add d (sernau.midx_single a 1) x) =
+          sernau.midx_add (fun x => if x = b then d x - 1 else d x) (sernau.midx_single a 1)
+        funext x; unfold sernau.midx_add sernau.midx_single
+        by_cases hxb : x = b
+        · have hxa : x ≠ a := by intro e; exact hab (by rw [← e, hxb])
+          rw [if_pos hxb, if_pos hxb, if_neg hxa]; omega
+        · rw [if_neg hxb, if_neg hxb]
+      rw [harg]
+
+-- Signed raising / lowering / `gl` oscillator operators (`HuaIntegral.lean:45-53`):
+-> fock_howe.raise_op (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  if η a = 1 then fock_howe.mul_X a P d else complex.neg (fock_howe.pderiv a P d)
+
+-> fock_howe.lower_op (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  if η a = 1 then fock_howe.pderiv a P d else fock_howe.mul_X a P d
+
+-> fock_howe.gl_op (η : ℕ → ℤ) (a b : ℕ) (P : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  fock_howe.raise_op η a (fock_howe.lower_op η b P)
+
++ fock_howe.raise_op_pos (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (h : η a = 1) :
+    fock_howe.raise_op η a P = fock_howe.mul_X a P
+  funext d; unfold fock_howe.raise_op; rw [if_pos h]
+
++ fock_howe.raise_op_neg (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (h : η a ≠ 1) :
+    fock_howe.raise_op η a P = sernau.mvps_smul (complex.neg complex.one) (fock_howe.pderiv a P)
+  funext d; unfold fock_howe.raise_op sernau.mvps_smul; rw [if_neg h]; ring
+
++ fock_howe.lower_op_pos (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (h : η a = 1) :
+    fock_howe.lower_op η a P = fock_howe.pderiv a P
+  funext d; unfold fock_howe.lower_op; rw [if_pos h]
+
++ fock_howe.lower_op_neg (η : ℕ → ℤ) (a : ℕ) (P : (ℕ → ℕ) → ℂ) (h : η a ≠ 1) :
+    fock_howe.lower_op η a P = fock_howe.mul_X a P
+  funext d; unfold fock_howe.lower_op; rw [if_neg h]
+
++ fock_howe.raise_op_add (η : ℕ → ℤ) (a : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    fock_howe.raise_op η a (sernau.mvps_add P Q) = sernau.mvps_add (fock_howe.raise_op η a P) (fock_howe.raise_op η a Q)
+  by_cases h : η a = 1
+  · rw [fock_howe.raise_op_pos η a _ h, fock_howe.raise_op_pos η a P h, fock_howe.raise_op_pos η a Q h, fock_howe.mul_X_add]
+  · rw [fock_howe.raise_op_neg η a _ h, fock_howe.raise_op_neg η a P h, fock_howe.raise_op_neg η a Q h, fock_howe.pderiv_add]
+    funext d; unfold sernau.mvps_add sernau.mvps_smul; ring
+
++ fock_howe.raise_op_smul (η : ℕ → ℤ) (a : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.raise_op η a (sernau.mvps_smul c P) = sernau.mvps_smul c (fock_howe.raise_op η a P)
+  by_cases h : η a = 1
+  · rw [fock_howe.raise_op_pos η a _ h, fock_howe.raise_op_pos η a P h, fock_howe.mul_X_smul]
+  · rw [fock_howe.raise_op_neg η a _ h, fock_howe.raise_op_neg η a P h, fock_howe.pderiv_smul]
+    funext d; unfold sernau.mvps_smul; ring
+
++ fock_howe.lower_op_add (η : ℕ → ℤ) (a : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    fock_howe.lower_op η a (sernau.mvps_add P Q) = sernau.mvps_add (fock_howe.lower_op η a P) (fock_howe.lower_op η a Q)
+  by_cases h : η a = 1
+  · rw [fock_howe.lower_op_pos η a _ h, fock_howe.lower_op_pos η a P h, fock_howe.lower_op_pos η a Q h, fock_howe.pderiv_add]
+  · rw [fock_howe.lower_op_neg η a _ h, fock_howe.lower_op_neg η a P h, fock_howe.lower_op_neg η a Q h, fock_howe.mul_X_add]
+
++ fock_howe.lower_op_smul (η : ℕ → ℤ) (a : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.lower_op η a (sernau.mvps_smul c P) = sernau.mvps_smul c (fock_howe.lower_op η a P)
+  by_cases h : η a = 1
+  · rw [fock_howe.lower_op_pos η a _ h, fock_howe.lower_op_pos η a P h, fock_howe.pderiv_smul]
+  · rw [fock_howe.lower_op_neg η a _ h, fock_howe.lower_op_neg η a P h, fock_howe.mul_X_smul]
+
++ fock_howe.gl_op_add (η : ℕ → ℤ) (a b : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    fock_howe.gl_op η a b (sernau.mvps_add P Q) = sernau.mvps_add (fock_howe.gl_op η a b P) (fock_howe.gl_op η a b Q)
+  unfold fock_howe.gl_op; rw [fock_howe.lower_op_add, fock_howe.raise_op_add]
+
++ fock_howe.gl_op_smul (η : ℕ → ℤ) (a b : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.gl_op η a b (sernau.mvps_smul c P) = sernau.mvps_smul c (fock_howe.gl_op η a b P)
+  unfold fock_howe.gl_op; rw [fock_howe.lower_op_smul, fock_howe.raise_op_smul]
+
+-- Canonical Commutation Relations (`OscillatorDefs.lean:15`):
++ fock_howe.canonical_commutation (η : ℕ → ℤ) (a b : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.raise_op η a (fock_howe.raise_op η b P) = fock_howe.raise_op η b (fock_howe.raise_op η a P) ∧
+    fock_howe.lower_op η a (fock_howe.lower_op η b P) = fock_howe.lower_op η b (fock_howe.lower_op η a P) ∧
+    (∀ d : ℕ → ℕ, fock_howe.lower_op η a (fock_howe.raise_op η b P) d =
+      complex.add (fock_howe.raise_op η b (fock_howe.lower_op η a P) d) (if a = b then P d else complex.zero))
+  refine ⟨?_, ?_, ?_⟩
+  · by_cases ha : η a = 1 <;> by_cases hb : η b = 1
+    · rw [fock_howe.raise_op_pos η b P hb, fock_howe.raise_op_pos η a _ ha, fock_howe.raise_op_pos η a P ha, fock_howe.raise_op_pos η b _ hb, fock_howe.mul_X_comm]
+    · have hab : b ≠ a := by intro e; rw [e] at hb; exact hb ha
+      rw [fock_howe.raise_op_neg η b P hb, fock_howe.raise_op_pos η a _ ha, fock_howe.raise_op_pos η a P ha, fock_howe.raise_op_neg η b _ hb, fock_howe.mul_X_smul]
+      funext d; unfold sernau.mvps_smul; rw [fock_howe.pderiv_mul_X, if_neg hab]; ring
+    · have hab : a ≠ b := by intro e; rw [e] at ha; exact ha hb
+      rw [fock_howe.raise_op_pos η b P hb, fock_howe.raise_op_neg η a _ ha, fock_howe.raise_op_neg η a P ha, fock_howe.raise_op_pos η b _ hb, fock_howe.mul_X_smul]
+      funext d; unfold sernau.mvps_smul; rw [fock_howe.pderiv_mul_X, if_neg hab]; ring
+    · rw [fock_howe.raise_op_neg η b P hb, fock_howe.raise_op_neg η a _ ha, fock_howe.raise_op_neg η a P ha, fock_howe.raise_op_neg η b _ hb, fock_howe.pderiv_smul, fock_howe.pderiv_smul, fock_howe.pderiv_comm]
+  · by_cases ha : η a = 1 <;> by_cases hb : η b = 1
+    · rw [fock_howe.lower_op_pos η b P hb, fock_howe.lower_op_pos η a _ ha, fock_howe.lower_op_pos η a P ha, fock_howe.lower_op_pos η b _ hb, fock_howe.pderiv_comm]
+    · have hab : a ≠ b := by intro e; rw [e] at ha; exact hb ha
+      rw [fock_howe.lower_op_neg η b P hb, fock_howe.lower_op_pos η a _ ha, fock_howe.lower_op_pos η a P ha, fock_howe.lower_op_neg η b _ hb]
+      funext d; rw [fock_howe.pderiv_mul_X, if_neg hab]; ring
+    · have hab : b ≠ a := by intro e; rw [e] at hb; exact ha hb
+      rw [fock_howe.lower_op_pos η b P hb, fock_howe.lower_op_neg η a _ ha, fock_howe.lower_op_neg η a P ha, fock_howe.lower_op_pos η b _ hb]
+      funext d; rw [fock_howe.pderiv_mul_X, if_neg hab]; ring
+    · rw [fock_howe.lower_op_neg η b P hb, fock_howe.lower_op_neg η a _ ha, fock_howe.lower_op_neg η a P ha, fock_howe.lower_op_neg η b _ hb, fock_howe.mul_X_comm]
+  · intro d
+    by_cases ha : η a = 1 <;> by_cases hb : η b = 1
+    · rw [fock_howe.raise_op_pos η b P hb, fock_howe.lower_op_pos η a _ ha, fock_howe.lower_op_pos η a P ha, fock_howe.raise_op_pos η b _ hb, fock_howe.pderiv_mul_X]
+    · have hab : a ≠ b := by intro e; rw [e] at ha; exact hb ha
+      rw [fock_howe.raise_op_neg η b P hb, fock_howe.lower_op_pos η a _ ha, fock_howe.lower_op_pos η a P ha, fock_howe.raise_op_neg η b _ hb, fock_howe.pderiv_smul, fock_howe.pderiv_comm, if_neg hab]; ring
+    · have hab : a ≠ b := by intro e; rw [e] at ha; exact ha hb
+      rw [fock_howe.raise_op_pos η b P hb, fock_howe.lower_op_neg η a _ ha, fock_howe.lower_op_neg η a P ha, fock_howe.raise_op_pos η b _ hb, fock_howe.mul_X_comm, if_neg hab]; ring
+    · rw [fock_howe.raise_op_neg η b P hb, fock_howe.lower_op_neg η a _ ha, fock_howe.lower_op_neg η a P ha, fock_howe.raise_op_neg η b _ hb, fock_howe.mul_X_smul]
+      unfold sernau.mvps_smul; rw [fock_howe.pderiv_mul_X]
+      by_cases hab : a = b
+      · rw [if_pos hab, if_pos hab.symm]; ring
+      · rw [if_neg hab, if_neg (by intro e; exact hab e.symm)]; ring
+
+-- `gl_op` commutator bracket `[gl_op a b, gl_op c d] = δ_{bc} gl_op a d - δ_{da} gl_op c b`:
++ fock_howe.gl_op_bracket (η : ℕ → ℤ) (a b c d : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.gl_op η a b (fock_howe.gl_op η c d P) =
+    sernau.mvps_add (fock_howe.gl_op η c d (fock_howe.gl_op η a b P))
+      (sernau.mvps_add (if b = c then fock_howe.gl_op η a d P else sernau.mvps_zero)
+        (if d = a then sernau.mvps_smul (complex.neg complex.one) (fock_howe.gl_op η c b P) else sernau.mvps_zero))
+  unfold fock_howe.gl_op
+  have hcc1 : fock_howe.lower_op η b (fock_howe.raise_op η c (fock_howe.lower_op η d P)) =
+      sernau.mvps_add (fock_howe.raise_op η c (fock_howe.lower_op η b (fock_howe.lower_op η d P)))
+                      (if b = c then fock_howe.lower_op η d P else sernau.mvps_zero)
+    funext α; rw [(fock_howe.canonical_commutation η b c (fock_howe.lower_op η d P)).2.2 α]
+    unfold sernau.mvps_add sernau.mvps_zero
+    by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc]); (rw [if_neg hbc, if_neg hbc])
+  have hcc2 : fock_howe.lower_op η d (fock_howe.raise_op η a (fock_howe.lower_op η b P)) =
+      sernau.mvps_add (fock_howe.raise_op η a (fock_howe.lower_op η d (fock_howe.lower_op η b P)))
+                      (if d = a then fock_howe.lower_op η b P else sernau.mvps_zero)
+    funext α; rw [(fock_howe.canonical_commutation η d a (fock_howe.lower_op η b P)).2.2 α]
+    unfold sernau.mvps_add sernau.mvps_zero
+    by_cases hda : d = a; (rw [if_pos hda, if_pos hda]); (rw [if_neg hda, if_neg hda])
+  have hrz : ∀ v : ℕ, fock_howe.raise_op η v sernau.mvps_zero = sernau.mvps_zero
+    intro v; funext α; unfold fock_howe.raise_op
+    by_cases h : η v = 1
+    · rw [if_pos h, fock_howe.mul_X_zero]
+    · rw [if_neg h, fock_howe.pderiv_zero]; unfold sernau.mvps_zero; ring
+  have h1 : fock_howe.raise_op η a (fock_howe.lower_op η b (fock_howe.raise_op η c (fock_howe.lower_op η d P))) =
+      sernau.mvps_add (fock_howe.raise_op η c (fock_howe.raise_op η a (fock_howe.lower_op η d (fock_howe.lower_op η b P))))
+                      (if b = c then fock_howe.raise_op η a (fock_howe.lower_op η d P) else sernau.mvps_zero)
+    rw [hcc1, fock_howe.raise_op_add, (fock_howe.canonical_commutation η a c _).1, (fock_howe.canonical_commutation η b d P).2.1]
+    by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc]); (rw [if_neg hbc, if_neg hbc, hrz a])
+  have h2 : fock_howe.raise_op η c (fock_howe.lower_op η d (fock_howe.raise_op η a (fock_howe.lower_op η b P))) =
+      sernau.mvps_add (fock_howe.raise_op η c (fock_howe.raise_op η a (fock_howe.lower_op η d (fock_howe.lower_op η b P))))
+                      (if d = a then fock_howe.raise_op η c (fock_howe.lower_op η b P) else sernau.mvps_zero)
+    rw [hcc2, fock_howe.raise_op_add]
+    by_cases hda : d = a; (rw [if_pos hda, if_pos hda]); (rw [if_neg hda, if_neg hda, hrz c])
+  rw [h1, h2]; funext α; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+  by_cases hda : d = a
+  · rw [if_pos hda, if_pos hda]; unfold sernau.mvps_smul; ring
+  · rw [if_neg hda, if_neg hda]; ring
+
+-- Degree shift of `gl_op` (`FischerDecomposition.lean:62`):
++ fock_howe.gl_op_deg_le (X_card : ℕ) (η : ℕ → ℤ) (hη : ∀ v < X_card, η v = 1 ∨ η v = -1)
+    (a b : ℕ) (ha : a < X_card) (hb : b < X_card) (j i : ℕ) (P : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card j P) (hdeg : (j : ℤ) + η a ≤ (i : ℤ) + η b) :
+    mvpoly.deg_le X_card i (fock_howe.gl_op η a b P)
+  unfold fock_howe.gl_op
+  have hηa := hη a ha; have hηb := hη b hb
+  cases hηa with ha1 ha2
+  · cases hηb with hb1 hb2
+    · rw [fock_howe.lower_op_pos η b P hb1, fock_howe.raise_op_pos η a _ ha1]
+      by_cases hj0 : j = 0
+      · intro d hd _
+        have hpd0 : ∀ e, sernau.is_midx X_card e → fock_howe.pderiv b P e = complex.zero
+          intro e he; unfold fock_howe.pderiv sernau.mvps_pderiv
+          have he' : sernau.is_midx X_card (sernau.midx_add e (sernau.midx_single b 1))
+            intro x hx; unfold sernau.midx_add sernau.midx_single; rw [if_neg (by omega), he x hx]; omega
+          have hdeg' : 0 < sernau.midx_deg X_card (sernau.midx_add e (sernau.midx_single b 1))
+            unfold sernau.midx_deg
+            have hrec : ∀ t ≤ X_card, (if b < t then 1 else 0) ≤ ∑ x < t, sernau.midx_add e (sernau.midx_single b 1) x
+              apply nat.induct (fun t => t ≤ X_card → (if b < t then 1 else 0) ≤ ∑ x < t, sernau.midx_add e (sernau.midx_single b 1) x)
+              · intro _; rw [sum_below_zero, if_neg (by omega)]; omega
+              · intro t iht ht; rw [sum_below_succ]; have ih := iht (by omega); unfold sernau.midx_add sernau.midx_single at ih ⊢
+                by_cases htb : t = b; (rw [if_pos htb, if_pos (by omega)]; omega)
+                by_cases hlt : b < t; (rw [if_pos hlt] at ih; rw [if_neg htb, if_pos (by omega)]; omega)
+                (rw [if_neg hlt] at ih; rw [if_neg htb, if_neg (by omega)]; omega)
+            have hfin := hrec X_card (by omega); rw [if_pos hb] at hfin; omega
+          rw [hj0] at hP; rw [hP _ he' hdeg', complex.mul_zero_r]
+        unfold fock_howe.mul_X
+        by_cases hda : d a = 0
+        · rw [if_pos hda]
+        · rw [if_neg hda]; apply hpd0; intro x hx; rw [if_neg (by omega)]; exact hd x hx
+      · have hpd := fock_howe.deg_le_pderiv X_card j b hb P hP
+        have hm := fock_howe.deg_le_mul_X X_card (j - 1) a ha _ hpd
+        have hle : j ≤ i := (cast_le.int j i).mp (by rw [ha1, hb1] at hdeg; omega)
+        exact mvpoly.deg_le_mono X_card (j - 1 + 1) i _ (by omega) hm
+    · rw [fock_howe.lower_op_neg η b P (by omega), fock_howe.raise_op_pos η a _ ha1]
+      have hm := fock_howe.deg_le_mul_X X_card (j + 1) a ha _ (fock_howe.deg_le_mul_X X_card j b hb P hP)
+      have hle : j + 2 ≤ i := (cast_le.int (j + 2) i).mp (by rw [cast_add.int]; rw [ha1, hb2] at hdeg; omega)
+      exact mvpoly.deg_le_mono X_card (j + 1 + 1) i _ (by omega) hm
+  · cases hηb with hb1 hb2
+    · rw [fock_howe.lower_op_pos η b P hb1, fock_howe.raise_op_neg η a _ (by omega)]
+      apply mvpoly.deg_le_smul
+      by_cases hj2 : j < 2
+      · intro d hd _
+        unfold fock_howe.pderiv sernau.mvps_pderiv
+        set d1 := sernau.midx_add d (sernau.midx_single a 1) with hd1_def
+        set d2 := sernau.midx_add d1 (sernau.midx_single b 1) with hd2_def
+        have hd2_m : sernau.is_midx X_card d2
+          intro x hx; rw [hd2_def, hd1_def]; unfold sernau.midx_add sernau.midx_single; rw [if_neg (by omega), if_neg (by omega), hd x hx]; omega
+        have hstep : ∀ (u : ℕ → ℕ) (v : ℕ), v < X_card → sernau.midx_deg X_card (sernau.midx_add u (sernau.midx_single v 1)) = sernau.midx_deg X_card u + 1
+          intro u v hv; unfold sernau.midx_deg
+          have hrec : ∀ t ≤ X_card, (∑ x < t, sernau.midx_add u (sernau.midx_single v 1) x) = (∑ x < t, u x) + (if v < t then 1 else 0)
+            apply nat.induct (fun t => t ≤ X_card → (∑ x < t, sernau.midx_add u (sernau.midx_single v 1) x) = (∑ x < t, u x) + (if v < t then 1 else 0))
+            · intro _; rw [sum_below_zero, sum_below_zero, if_neg (by omega)]; omega
+            · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega)]; unfold sernau.midx_add sernau.midx_single
+              by_cases htv : t = v
+              · have h1 : v < t + 1 := by omega; have h2 : ¬(v < t) := by omega; rw [if_pos htv, if_pos h1, if_neg h2]; omega
+              · by_cases hlt : v < t
+                · have h1 : v < t + 1 := by omega; rw [if_neg htv, if_pos h1, if_pos hlt]; omega
+                · have h1 : ¬(v < t + 1) := by omega; rw [if_neg htv, if_neg h1, if_neg hlt]; omega
+          have hfin := hrec X_card (by omega); rw [if_pos hv] at hfin; exact hfin
+        have hd2_deg : sernau.midx_deg X_card d2 = sernau.midx_deg X_card d + 2 := by
+          rw [hd2_def, hstep d1 b hb, hd1_def, hstep d a ha]; omega
+        rw [hP d2 hd2_m (by omega), complex.mul_zero_r, complex.mul_zero_r]
+      · have hpd := fock_howe.deg_le_pderiv X_card (j - 1) a ha _ (fock_howe.deg_le_pderiv X_card j b hb P hP)
+        have hle : j ≤ i + 2 := (cast_le.int j (i + 2)).mp (by rw [cast_add.int]; rw [ha2, hb1] at hdeg; omega)
+        exact mvpoly.deg_le_mono X_card (j - 1 - 1) i _ (by omega) hpd
+    · rw [fock_howe.lower_op_neg η b P (by omega), fock_howe.raise_op_neg η a _ (by omega)]
+      apply mvpoly.deg_le_smul
+      have hm := fock_howe.deg_le_pderiv X_card (j + 1) a ha _ (fock_howe.deg_le_mul_X X_card j b hb P hP)
+      have hle : j ≤ i := (cast_le.int j i).mp (by rw [ha2, hb2] at hdeg; omega)
+      exact mvpoly.deg_le_mono X_card (j + 1 - 1) i _ (by omega) hm
+
+-- Dual-pair data & variable-indexing equivalence (`OscillatorDefs.lean:21-59`):
+-> fock_howe.is_dual_pair (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) : Prop :=
+  (σ = 1 ∨ σ = -1) ∧ orb.is_signs R ε ∧ orb.is_signs C ε'
+
++ fock_howe.is_dual_pair_swap (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ)
+    (h : fock_howe.is_dual_pair R C σ ε ε') :
+    fock_howe.is_dual_pair C R (-σ) ε' ε
+  refine ⟨?_, h.2.2, h.2.1⟩
+  have hσ := h.1
+  cases hσ with h1 h2; (right; omega); (left; omega)
+
+-> fock_howe.is_var_equiv (R C X_card : ℕ) (var : ℕ → ℕ → ℕ) : Prop :=
+  (∀ r < R, ∀ c < C, var r c < X_card) ∧
+  (∀ r1 < R, ∀ c1 < C, ∀ r2 < R, ∀ c2 < C, var r1 c1 = var r2 c2 → r1 = r2 ∧ c1 = c2) ∧
+  (∀ v < X_card, ∃ r < R, ∃ c < C, var r c = v)
+
++ fock_howe.is_var_equiv_swap (R C X_card : ℕ) (var : ℕ → ℕ → ℕ)
+    (h : fock_howe.is_var_equiv R C X_card var) :
+    fock_howe.is_var_equiv C R X_card (fun c r => var r c)
+  refine ⟨fun c hc r hr => h.1 r hr c hc, ?_, ?_⟩
+  · intro c1 hc1 r1 hr1 c2 hc2 r2 hr2 e
+    have p := h.2.1 r1 hr1 c1 hc1 r2 hr2 c2 hc2 e
+    exact ⟨p.2, p.1⟩
+  · intro v hv; obtain ⟨r, hr, c, hc, e⟩ := h.2.2 v hv; exact ⟨c, hc, r, hr, e⟩
+
+-> fock_howe.var_std (C r c : ℕ) : ℕ := r * C + c
+
++ fock_howe.is_var_equiv_std (R C : ℕ) :
+    fock_howe.is_var_equiv R C (R * C) (fock_howe.var_std C)
+  unfold fock_howe.is_var_equiv fock_howe.var_std
+  refine ⟨?_, ?_, ?_⟩
+  · intro r hr c hc; have h1 : (r + 1) * C ≤ R * C := by nlinarith; nlinarith
+  · intro r1 hr1 c1 hc1 r2 hr2 c2 hc2 e
+    have hr : r1 = r2
+      by_contra hne
+      by_cases hlt : r1 < r2
+      · have h1 : (r1 + 1) * C ≤ r2 * C := by nlinarith
+        nlinarith
+      · have h1 : (r2 + 1) * C ≤ r1 * C := by nlinarith
+        nlinarith
+    rw [hr] at e; exact ⟨hr, by omega⟩
+  · have hsurj : ∀ (M v : ℕ), v < M * C → ∃ r < M, ∃ c < C, r * C + c = v
+      intro M; induction M with v hv m ihm v hv
+      · simp at hv; omega
+      · rw [succ_eq_add_one.nat] at hv ⊢
+        by_cases hlt : v < m * C
+        · obtain ⟨r, hr, c, hc, e⟩ := ihm v hlt
+          exact ⟨r, by omega, c, hc, e⟩
+        · have h1 : (m + 1) * C = m * C + C := by ring
+          exact ⟨m, by omega, v - m * C, by omega, by omega⟩
+    exact hsurj R
+
+-> fock_howe.pair_sign (σ : ℤ) (ε ε' : ℕ → ℤ) (r c : ℕ) : ℤ := σ * ε r * ε' c
+
+-> fock_howe.is_var_signs (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) : Prop :=
+  ∀ r < R, ∀ c < C, η (var r c) = fock_howe.pair_sign σ ε ε' r c
+
++ fock_howe.is_var_signs_swap (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (h : fock_howe.is_var_signs R C σ ε ε' var η) :
+    fock_howe.is_var_signs C R (-σ) ε' ε (fun c r => var r c) (fun v => -η v)
+  intro c hc r hr; rw [h r hr c hc]; unfold fock_howe.pair_sign; ring
+
++ fock_howe.pair_sign_eq_one_or_neg_one (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ)
+    (hdp : fock_howe.is_dual_pair R C σ ε ε') (r c : ℕ) (hr : r < R) (hc : c < C) :
+    fock_howe.pair_sign σ ε ε' r c = 1 ∨ fock_howe.pair_sign σ ε ε' r c = -1
+  unfold fock_howe.pair_sign
+  have hσ := hdp.1; have hε := hdp.2.1 r hr; have hε' := hdp.2.2 c hc
+  cases hσ with hs1 hs2
+  · cases hε with he1 he2
+    · cases hε' with hf1 hf2; (left; rw [hs1, he1, hf1]; omega); (right; rw [hs1, he1, hf2]; omega)
+    · cases hε' with hf1 hf2; (right; rw [hs1, he2, hf1]; omega); (left; rw [hs1, he2, hf2]; omega)
+  · cases hε with he1 he2
+    · cases hε' with hf1 hf2; (right; rw [hs2, he1, hf1]; omega); (left; rw [hs2, he1, hf2]; omega)
+    · cases hε' with hf1 hf2; (left; rw [hs2, he2, hf1]; omega); (right; rw [hs2, he2, hf2]; omega)
+
+-> fock_howe.vacuum_weight (C : ℕ) (σ : ℤ) (ε' : ℕ → ℤ) (γ s : ℤ) : ℤ :=
+  γ - ∑ c < C, if σ * s * ε' c ≠ 1 then (1 : ℤ) else 0
+
+-> fock_howe.rel_weight (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ : ℤ) (l : ℕ → ℤ) (r : ℕ) : ℤ :=
+  orb.lowest_k_type R ε l r - fock_howe.vacuum_weight C σ ε' γ (ε r)
+
+-> fock_howe.centred_param (C : ℕ) (γ : ℤ) (l : ℕ → ℤ) (r : ℕ) : ℤ :=
+  l r - 2 * γ + (C : ℤ)
+
+-- Row oscillator action `E_{ab}` on polynomials (`OscillatorDefs.lean:64`):
+-> fock_howe.osc_rows (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (a b : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  complex.add
+    (complex.mul (complex.of_real (((if ε a = ε b then (1 : ℤ) else σ) : ℤ) : ℝ))
+                 (csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d)))
+    (if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d) else complex.zero)
+
+-- Fock Laplacian & Polarisation (`OscillatorDefs.lean:75,80`):
+-> fock_howe.fock_laplacian (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (a b : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum C (fun c => if fock_howe.pair_sign σ ε ε' a c = -1 then fock_howe.gl_op η (var a c) (var b c) P d else complex.zero)
+
+-> fock_howe.polarisation (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ)
+    (var : ℕ → ℕ → ℕ) (a b : ℕ) (s : ℤ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum C (fun c => if fock_howe.pair_sign σ ε ε' b c = s then fock_howe.mul_X (var a c) (fock_howe.pderiv (var b c) P) d else complex.zero)
+
+-- Matched pairs, harmonics, pre-joint & joint harmonics (`OscillatorDefs.lean:85-133`):
+-> fock_howe.is_matched_pair (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ) (l l' : ℕ → ℤ) (r c : ℕ) : Prop :=
+  fock_howe.centred_param C γ l r = -fock_howe.centred_param R γ' l' c ∧
+  abs ((R : ℤ) - (C : ℤ)) < fock_howe.pair_sign σ ε ε' r c * fock_howe.centred_param C γ l r
+
+-> fock_howe.is_harmonic (R C : ℕ) (ε : ℕ → ℤ) (var : ℕ → ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ a < R, ∀ b < R, ∀ c < C, ε a ≠ ε b →
+    fock_howe.pderiv (var a c) (fock_howe.pderiv (var b c) P) = sernau.mvps_zero
+
+-> fock_howe.is_row_harmonic (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (P : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ a < R, ∀ b < R, ε a ≠ ε b → fock_howe.fock_laplacian R C σ ε ε' var η a b P = sernau.mvps_zero
+
+-> fock_howe.is_pre_joint_harmonic (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (l l' : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  P ≠ sernau.mvps_zero ∧
+  glmod.is_compact_primitive C sernau.mvps_zero
+    (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v)) ε' l' P ∧
+  fock_howe.is_row_harmonic R C σ ε ε' var η P ∧
+  glmod.is_k_highest R sernau.mvps_zero sernau.mvps_smul
+    (fock_howe.osc_rows R C σ ε ε' γ var η) ε l (orb.lowest_k_type R ε l) P ∧
+  fock_howe.is_row_harmonic C R (-σ) ε' ε (fun c r => var r c) (fun v => -η v) P
+
+-> fock_howe.is_joint_highest (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (l l' ν ν' : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  P ≠ sernau.mvps_zero ∧
+  glmod.is_k_highest C sernau.mvps_zero sernau.mvps_smul
+    (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v)) ε' l' ν' P ∧
+  fock_howe.is_harmonic R C ε var P ∧
+  glmod.is_k_highest R sernau.mvps_zero sernau.mvps_smul
+    (fock_howe.osc_rows R C σ ε ε' γ var η) ε l ν P ∧
+  fock_howe.is_harmonic C R ε' (fun c r => var r c) P
+
+-> fock_howe.is_match (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ) (l l' : ℕ → ℤ) : Prop :=
+  orb.has_gap R ε l (500 * (R + C) * (R + C) * (R + C)) ∧
+  orb.has_gap C ε' l' (500 * (C + R) * (C + R) * (C + R)) ∧
+  (∀ r < R, (∃ c < C, fock_howe.is_matched_pair R C σ ε ε' γ γ' l l' r c) ∨
+            abs (fock_howe.centred_param C γ l r) < (R : ℤ) - (C : ℤ)) ∧
+  (∀ c < C, (∃ r < R, fock_howe.is_matched_pair R C σ ε ε' γ γ' l l' r c) ∨
+            abs (fock_howe.centred_param R γ' l' c) < (C : ℤ) - (R : ℤ))
+
+-> fock_howe.is_joint_harmonic (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (l l' : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  fock_howe.is_match R C σ ε ε' γ γ' l l' ∧
+  fock_howe.is_joint_highest R C σ ε ε' γ γ' var η l l' (orb.lowest_k_type R ε l) (orb.lowest_k_type C ε' l') P
+
+-- Swap symmetry (`FischerDecomposition.lean:23,28`):
++ fock_howe.is_matched_pair_swap (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ) (l l' : ℕ → ℤ) (r c : ℕ)
+    (h : fock_howe.is_matched_pair R C σ ε ε' γ γ' l l' r c) :
+    fock_howe.is_matched_pair C R (-σ) ε' ε γ' γ l' l c r
+  unfold fock_howe.is_matched_pair fock_howe.pair_sign at h ⊢
+  have habs : abs ((C : ℤ) - (R : ℤ)) = abs ((R : ℤ) - (C : ℤ))
+    by_cases hle : (R : ℤ) ≤ (C : ℤ)
+    · rw [abs_of_nonneg.int _ (by omega), abs_of_nonpos.int _ (by omega)]; omega
+    · rw [abs_of_nonpos.int _ (by omega), abs_of_nonneg.int _ (by omega)]; omega
+  have h1 : fock_howe.centred_param R γ' l' c = -fock_howe.centred_param C γ l r := by omega
+  have h2 : (-σ) * ε' c * ε r * fock_howe.centred_param R γ' l' c = σ * ε r * ε' c * fock_howe.centred_param C γ l r := by
+    rw [h1]; ring
+  rw [habs, h2]; exact ⟨h1, h.2⟩
+
++ fock_howe.is_match_swap (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ) (l l' : ℕ → ℤ)
+    (h : fock_howe.is_match R C σ ε ε' γ γ' l l') :
+    fock_howe.is_match C R (-σ) ε' ε γ' γ l' l
+  refine ⟨h.2.1, h.1, ?_, ?_⟩
+  · intro c hc
+    have hcr := h.2.2.2 c hc
+    cases hcr with hm hlt
+    · left; obtain ⟨r, hr, hmp⟩ := hm; exact ⟨r, hr, fock_howe.is_matched_pair_swap R C σ ε ε' γ γ' l l' r c hmp⟩
+    · right; exact hlt
+  · intro r hr
+    have hrc := h.2.2.1 r hr
+    cases hrc with hm hlt
+    · left; obtain ⟨c, hc, hmp⟩ := hm; exact ⟨c, hc, fock_howe.is_matched_pair_swap R C σ ε ε' γ γ' l l' r c hmp⟩
+    · right; exact hlt
+
++ fock_howe.is_joint_harmonic_swap (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ) (l l' : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ)
+    (h : fock_howe.is_joint_harmonic R C σ ε ε' γ γ' var η l l' P) :
+    fock_howe.is_joint_harmonic C R (-σ) ε' ε γ' γ (fun c r => var r c) (fun v => -η v) l' l P
+  have hnn : - -σ = σ := by omega
+  have hnn_eta : (fun v => - -η v) = η := by funext v; omega
+  refine ⟨fock_howe.is_match_swap R C σ ε ε' γ γ' l l' h.1, h.2.1, ?_, h.2.2.2.2.2, h.2.2.1, h.2.2.2.1⟩
+  rw [hnn, hnn_eta]; exact h.2.2.2.2.1
+
+-- Helper: `osc_rows` is a `GlMod R` (`OscillatorDefs.lean:64-71`)!
++ fock_howe.osc_rows_glmod (R C X_card : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (hdp : fock_howe.is_dual_pair R C σ ε ε') (hvar : fock_howe.is_var_equiv R C X_card var) :
+    GlMod R sernau.mvps_zero sernau.mvps_add sernau.mvps_smul (fock_howe.osc_rows R C σ ε ε' γ var η)
+  refine ⟨fock_howe.mvps_cmod, ?_, ?_, ?_⟩
+  · intro a _ b _ P Q; funext d; unfold fock_howe.osc_rows sernau.mvps_add
+    have hsum : csum C (fun c => fock_howe.gl_op η (var a c) (var b c) (sernau.mvps_add P Q) d) =
+        complex.add (csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d))
+                    (csum C (fun c => fock_howe.gl_op η (var a c) (var b c) Q d))
+      rw [← csum.add]; apply csum.congr; intro c _
+      have h1 := fock_howe.gl_op_add η (var a c) (var b c) P Q
+      exact fh_cfun _ _ h1 d
+    rw [hsum]; by_cases hab : a = b; (rw [if_pos hab, if_pos hab, if_pos hab]; ring); (rw [if_neg hab, if_neg hab, if_neg hab]; ring)
+  · intro a _ b _ k P; funext d; unfold fock_howe.osc_rows sernau.mvps_smul
+    have hsum : csum C (fun c => fock_howe.gl_op η (var a c) (var b c) (sernau.mvps_smul k P) d) =
+        complex.mul k (csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d))
+      rw [← csum.scale_left]; apply csum.congr; intro c _
+      have h1 := fock_howe.gl_op_smul η (var a c) (var b c) k P
+      exact fh_cfun _ _ h1 d
+    rw [hsum]; by_cases hab : a = b; (rw [if_pos hab, if_pos hab]; ring); (rw [if_neg hab, if_neg hab]; ring)
+  · intro a ha b hb c hc d_i hd_i P
+    -- First compute `s_ab * s_cd` sign identity:
+    set sab : ℤ := if ε a = ε b then 1 else σ with hsab_def
+    set scd : ℤ := if ε c = ε d_i then 1 else σ with hscd_def
+    set sad : ℤ := if ε a = ε d_i then 1 else σ with hsad_def
+    set scb : ℤ := if ε c = ε b then 1 else σ with hscb_def
+    have hsign_bc : b = c → sab * scd = sad
+      intro hbc; rw [hsab_def, hscd_def, hsad_def, hbc]
+      have hσ := hdp.1; have hea := hdp.2.1 a ha; have hec := hdp.2.1 c hc; have hed := hdp.2.1 d_i hd_i
+      cases hσ with hs1 hs2
+      · by_cases h1 : ε a = ε c; (by_cases h2 : ε c = ε d_i; (rw [if_pos h1, if_pos h2, if_pos (by rw [h1, h2])]; omega); (rw [if_pos h1, if_neg h2, if_neg (by intro e; exact h2 (by rw [← h1, e]))]; omega))
+        · by_cases h2 : ε c = ε d_i; (rw [if_neg h1, if_pos h2, if_neg (by intro e; exact h1 (by rw [e, ← h2]))]; omega)
+          · have h3 : ε a = ε d_i
+              cases hea with ea1 ea2 <;> cases hec with ec1 ec2 <;> cases hed with ed1 ed2 <;> omega
+            rw [if_neg h1, if_neg h2, if_pos h3, hs1]; omega
+      · by_cases h1 : ε a = ε c; (by_cases h2 : ε c = ε d_i; (rw [if_pos h1, if_pos h2, if_pos (by rw [h1, h2])]; omega); (rw [if_pos h1, if_neg h2, if_neg (by intro e; exact h2 (by rw [← h1, e]))]; omega))
+        · by_cases h2 : ε c = ε d_i; (rw [if_neg h1, if_pos h2, if_neg (by intro e; exact h1 (by rw [e, ← h2]))]; omega)
+          · have h3 : ε a = ε d_i
+              cases hea with ea1 ea2 <;> cases hec with ec1 ec2 <;> cases hed with ed1 ed2 <;> omega
+            rw [if_neg h1, if_neg h2, if_pos h3, hs2]; omega
+    have hsign_da : d_i = a → sab * scd = scb
+      intro hda; rw [hsab_def, hscd_def, hscb_def, hda]
+      have hσ := hdp.1; have hea := hdp.2.1 a ha; have heb := hdp.2.1 b hb; have hec := hdp.2.1 c hc
+      cases hσ with hs1 hs2
+      · by_cases h1 : ε a = ε b; (by_cases h2 : ε c = ε a; (rw [if_pos h1, if_pos h2, if_pos (by rw [h2, h1])]; omega); (rw [if_pos h1, if_neg h2, if_neg (by intro e; exact h2 (by rw [e, ← h1]))]; omega))
+        · by_cases h2 : ε c = ε a; (rw [if_neg h1, if_pos h2, if_neg (by intro e; exact h1 (by rw [← h2, e]))]; omega)
+          · have h3 : ε c = ε b
+              cases hea with ea1 ea2 <;> cases heb with eb1 eb2 <;> cases hec with ec1 ec2 <;> omega
+            rw [if_neg h1, if_neg h2, if_pos h3, hs1]; omega
+      · by_cases h1 : ε a = ε b; (by_cases h2 : ε c = ε a; (rw [if_pos h1, if_pos h2, if_pos (by rw [h2, h1])]; omega); (rw [if_pos h1, if_neg h2, if_neg (by intro e; exact h2 (by rw [e, ← h1]))]; omega))
+        · by_cases h2 : ε c = ε a; (rw [if_neg h1, if_pos h2, if_neg (by intro e; exact h1 (by rw [← h2, e]))]; omega)
+          · have h3 : ε c = ε b
+              cases hea with ea1 ea2 <;> cases heb with eb1 eb2 <;> cases hec with ec1 ec2 <;> omega
+            rw [if_neg h1, if_neg h2, if_pos h3, hs2]; omega
+    -- Linearity of `gl_op` on finite `csum`:
+    have hgl_csum : ∀ (u v m : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) (α : ℕ → ℕ),
+        fock_howe.gl_op η u v (fun e => csum m (fun k => F k e)) α = csum m (fun k => fock_howe.gl_op η u v (F k) α)
+      intro u v m F α
+      have hrec : ∀ t : ℕ, fock_howe.gl_op η u v (fun e => csum t (fun k => F k e)) α = csum t (fun k => fock_howe.gl_op η u v (F k) α)
+        apply nat.induct (fun t => fock_howe.gl_op η u v (fun e => csum t (fun k => F k e)) α = csum t (fun k => fock_howe.gl_op η u v (F k) α))
+        · have hz0 : (fun e => csum 0 (fun k => F k e)) = sernau.mvps_zero := by funext e; rw [csum.zero]; rfl
+          rw [hz0, csum.zero]
+          have hgz : fock_howe.gl_op η u v sernau.mvps_zero = sernau.mvps_zero := by
+            have h1 := fock_howe.gl_op_smul η u v complex.zero sernau.mvps_zero
+            have h2 : sernau.mvps_smul complex.zero sernau.mvps_zero = sernau.mvps_zero := by funext _; unfold sernau.mvps_smul sernau.mvps_zero; ring
+            rw [h2] at h1; rw [h1]; funext _; unfold sernau.mvps_smul; ring
+          rw [hgz]; rfl
+        · intro t iht
+          have hs : (fun e => csum (t + 1) (fun k => F k e)) = sernau.mvps_add (fun e => csum t (fun k => F k e)) (F t) := by
+            funext e; rw [csum.succ]; rfl
+          rw [hs, fock_howe.gl_op_add, csum.succ]; unfold sernau.mvps_add; rw [iht]
+      exact hrec m
+    -- Now expand both sides at any multi-index `α`:
+    set Uab : (ℕ → ℕ) → ℂ := fun e => csum C (fun k => fock_howe.gl_op η (var a k) (var b k) P e) with hUab_def
+    set Ucd : (ℕ → ℕ) → ℂ := fun e => csum C (fun k => fock_howe.gl_op η (var c k) (var d_i k) P e) with hUcd_def
+    have hcomp_eq : ∀ α : ℕ → ℕ,
+        csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) Ucd α) =
+        complex.add (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α))
+          (complex.add (if b = c then csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α) else complex.zero)
+                       (if d_i = a then complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) else complex.zero))
+      intro α
+      have hL : csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) Ucd α) =
+          csum C (fun k1 => csum C (fun k2 => fock_howe.gl_op η (var a k1) (var b k1) (fock_howe.gl_op η (var c k2) (var d_i k2) P) α))
+        apply csum.congr; intro k1 _; rw [hUcd_def, hgl_csum]
+      have hR : csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α) =
+          csum C (fun k1 => csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) (fock_howe.gl_op η (var a k1) (var b k1) P) α))
+        rw [csum.swap]; apply csum.congr; intro k2 _; rw [hUab_def, hgl_csum]
+      rw [hL, hR]
+      have hbr_sum : csum C (fun k1 => csum C (fun k2 => fock_howe.gl_op η (var a k1) (var b k1) (fock_howe.gl_op η (var c k2) (var d_i k2) P) α)) =
+          complex.add (csum C (fun k1 => csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) (fock_howe.gl_op η (var a k1) (var b k1) P) α)))
+            (complex.add (csum C (fun k1 => csum C (fun k2 => if var b k1 = var c k2 then fock_howe.gl_op η (var a k1) (var d_i k2) P α else complex.zero)))
+                         (csum C (fun k1 => csum C (fun k2 => if var d_i k2 = var a k1 then complex.neg (fock_howe.gl_op η (var c k2) (var b k1) P α) else complex.zero))))
+        rw [← csum.add, ← csum.add]; apply csum.congr; intro k1 _
+        rw [← csum.add, ← csum.add]; apply csum.congr; intro k2 _
+        have hbr := fh_cfun _ _ (fock_howe.gl_op_bracket η (var a k1) (var b k1) (var c k2) (var d_i k2) P) α
+        rw [hbr]; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+        by_cases h1 : var b k1 = var c k2 <;> by_cases h2 : var d_i k2 = var a k1
+        · rw [if_pos h1, if_pos h1, if_pos h2, if_pos h2]; unfold sernau.mvps_smul; ring
+        · rw [if_pos h1, if_pos h1, if_neg h2, if_neg h2]
+        · rw [if_neg h1, if_neg h1, if_pos h2, if_pos h2]; unfold sernau.mvps_smul; ring
+        · rw [if_neg h1, if_neg h1, if_neg h2, if_neg h2]
+      rw [hbr_sum]
+      have hS1 : csum C (fun k1 => csum C (fun k2 => if var b k1 = var c k2 then fock_howe.gl_op η (var a k1) (var d_i k2) P α else complex.zero)) =
+          if b = c then csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α) else complex.zero
+        by_cases hbc : b = c
+        · rw [if_pos hbc]; apply csum.congr; intro k1 hk1
+          have hrow : csum C (fun k2 => if var b k1 = var c k2 then fock_howe.gl_op η (var a k1) (var d_i k2) P α else complex.zero) =
+              csum C (fun k2 => if k2 = k1 then fock_howe.gl_op η (var a k1) (var d_i k1) P α else complex.zero)
+            apply csum.congr; intro k2 hk2
+            by_cases hk : k2 = k1
+            · rw [if_pos hk, if_pos (by rw [hbc, hk]), hk]
+            · rw [if_neg hk, if_neg (by intro e; exact hk (hvar.2.1 b hb k1 hk1 c hc k2 hk2 e).2.symm)]
+          rw [hrow, csum.single C k1 (fun _ => fock_howe.gl_op η (var a k1) (var d_i k1) P α) hk1]
+        · rw [if_neg hbc]; apply csum.zero_of_all_zero; intro k1 hk1
+          apply csum.zero_of_all_zero; intro k2 hk2
+          rw [if_neg (by intro e; exact hbc (hvar.2.1 b hb k1 hk1 c hc k2 hk2 e).1)]
+      have hS2 : csum C (fun k1 => csum C (fun k2 => if var d_i k2 = var a k1 then complex.neg (fock_howe.gl_op η (var c k2) (var b k1) P α) else complex.zero)) =
+          if d_i = a then complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) else complex.zero
+        by_cases hda : d_i = a
+        · rw [if_pos hda]
+          have hneg_sum : complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) =
+              csum C (fun k => complex.neg (fock_howe.gl_op η (var c k) (var b k) P α))
+            have h1 : complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) =
+                complex.mul (complex.neg complex.one) (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) := by ring
+            rw [h1, ← csum.scale_left]; apply csum.congr; intro k _; ring
+          rw [hneg_sum]; apply csum.congr; intro k1 hk1
+          have hrow : csum C (fun k2 => if var d_i k2 = var a k1 then complex.neg (fock_howe.gl_op η (var c k2) (var b k1) P α) else complex.zero) =
+              csum C (fun k2 => if k2 = k1 then complex.neg (fock_howe.gl_op η (var c k1) (var b k1) P α) else complex.zero)
+            apply csum.congr; intro k2 hk2
+            by_cases hk : k2 = k1
+            · rw [if_pos hk, if_pos (by rw [hda, hk]), hk]
+            · rw [if_neg hk, if_neg (by intro e; exact hk (hvar.2.1 d_i hd_i k2 hk2 a ha k1 hk1 e).2)]
+          rw [hrow, csum.single C k1 (fun _ => complex.neg (fock_howe.gl_op η (var c k1) (var b k1) P α)) hk1]
+        · rw [if_neg hda]; apply csum.zero_of_all_zero; intro k1 hk1
+          apply csum.zero_of_all_zero; intro k2 hk2
+          rw [if_neg (by intro e; exact hda (hvar.2.1 d_i hd_i k2 hk2 a ha k1 hk1 e).1)]
+      rw [hS1, hS2]
+    funext α
+    have hL_exp : fock_howe.osc_rows R C σ ε ε' γ var η a b (fock_howe.osc_rows R C σ ε ε' γ var η c d_i P) α =
+        complex.add
+          (complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) Ucd α)))
+          (complex.add
+            (if c = d_i then complex.mul (complex.of_real ((sab * γ : ℤ) : ℝ)) (Uab α) else complex.zero)
+            (complex.add
+              (if a = b then complex.mul (complex.of_real ((scd * γ : ℤ) : ℝ)) (Ucd α) else complex.zero)
+              (if a = b ∧ c = d_i then complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P α) else complex.zero)))
+      unfold fock_howe.osc_rows; rw [← hsab_def, ← hscd_def]
+      have h1 : fock_howe.osc_rows R C σ ε ε' γ var η c d_i P =
+          sernau.mvps_add (sernau.mvps_smul (complex.of_real ((scd : ℤ) : ℝ)) Ucd)
+                          (if c = d_i then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero)
+        funext e; unfold fock_howe.osc_rows sernau.mvps_add sernau.mvps_smul sernau.mvps_zero; rw [hUcd_def, ← hscd_def]
+        by_cases hcd : c = d_i
+        · rw [if_pos hcd, if_pos hcd]; unfold sernau.mvps_smul; trivial
+        · rw [if_neg hcd, if_neg hcd]
+      have hsum_split : csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) (fock_howe.osc_rows R C σ ε ε' γ var η c d_i P) α) =
+          complex.add (complex.mul (complex.of_real ((scd : ℤ) : ℝ)) (csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) Ucd α)))
+                      (if c = d_i then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (Uab α) else complex.zero)
+        rw [h1]
+        have hadd : csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1)
+              (sernau.mvps_add (sernau.mvps_smul (complex.of_real ((scd : ℤ) : ℝ)) Ucd)
+                               (if c = d_i then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero)) α) =
+            complex.add (csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) (sernau.mvps_smul (complex.of_real ((scd : ℤ) : ℝ)) Ucd) α))
+                        (csum C (fun k1 => fock_howe.gl_op η (var a k1) (var b k1) (if c = d_i then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero) α))
+          rw [← csum.add]; apply csum.congr; intro k1 _; rw [fock_howe.gl_op_add]; rfl
+        rw [hadd]; congr 1
+        · rw [← csum.scale_left]; apply csum.congr; intro k1 _; rw [fock_howe.gl_op_smul]; rfl
+        · by_cases hcd : c = d_i
+          · rw [if_pos hcd, if_pos hcd, hUab_def, ← csum.scale_left]; apply csum.congr; intro k1 _
+            rw [fock_howe.gl_op_smul]; rfl
+          · rw [if_neg hcd, if_neg hcd]; apply csum.zero_of_all_zero; intro k1 _
+            have hgz := fock_howe.gl_op_smul η (var a k1) (var b k1) complex.zero sernau.mvps_zero
+            have hz : sernau.mvps_smul complex.zero sernau.mvps_zero = sernau.mvps_zero := by funext _; unfold sernau.mvps_smul sernau.mvps_zero; ring
+            rw [hz] at hgz; rw [fh_cfun _ _ hgz α]; unfold sernau.mvps_smul; ring
+      rw [hsum_split, hUcd_def]
+      rw [int_cast_mul.real, int_cast_mul.real, int_cast_mul.real, int_cast_mul.real]
+      rw [complex.of_real_mul, complex.of_real_mul, complex.of_real_mul, complex.of_real_mul]
+      by_cases hab : a = b <;> by_cases hcd : c = d_i
+      · rw [if_pos hab, if_pos hab, if_pos hcd, if_pos hcd, if_pos hcd, if_pos ⟨hab, hcd⟩]; ring
+      · rw [if_pos hab, if_pos hab, if_neg hcd, if_neg hcd, if_neg hcd, if_neg (by intro h; exact hcd h.2)]; ring
+      · rw [if_neg hab, if_neg hab, if_pos hcd, if_pos hcd, if_neg (by intro h; exact hab h.1)]; ring
+      · rw [if_neg hab, if_neg hab, if_neg hcd, if_neg hcd, if_neg (by intro h; exact hab h.1)]; ring
+    have hR_exp : fock_howe.osc_rows R C σ ε ε' γ var η c d_i (fock_howe.osc_rows R C σ ε ε' γ var η a b P) α =
+        complex.add
+          (complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α)))
+          (complex.add
+            (if a = b then complex.mul (complex.of_real ((scd * γ : ℤ) : ℝ)) (Ucd α) else complex.zero)
+            (complex.add
+              (if c = d_i then complex.mul (complex.of_real ((sab * γ : ℤ) : ℝ)) (Uab α) else complex.zero)
+              (if a = b ∧ c = d_i then complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P α) else complex.zero)))
+      unfold fock_howe.osc_rows; rw [← hsab_def, ← hscd_def]
+      have h1 : fock_howe.osc_rows R C σ ε ε' γ var η a b P =
+          sernau.mvps_add (sernau.mvps_smul (complex.of_real ((sab : ℤ) : ℝ)) Uab)
+                          (if a = b then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero)
+        funext e; unfold fock_howe.osc_rows sernau.mvps_add sernau.mvps_smul sernau.mvps_zero; rw [hUab_def, ← hsab_def]
+        by_cases hab : a = b
+        · rw [if_pos hab, if_pos hab]; unfold sernau.mvps_smul; trivial
+        · rw [if_neg hab, if_neg hab]
+      have hsum_split : csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) (fock_howe.osc_rows R C σ ε ε' γ var η a b P) α) =
+          complex.add (complex.mul (complex.of_real ((sab : ℤ) : ℝ)) (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α)))
+                      (if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (Ucd α) else complex.zero)
+        rw [h1]
+        have hadd : csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2)
+              (sernau.mvps_add (sernau.mvps_smul (complex.of_real ((sab : ℤ) : ℝ)) Uab)
+                               (if a = b then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero)) α) =
+            complex.add (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) (sernau.mvps_smul (complex.of_real ((sab : ℤ) : ℝ)) Uab) α))
+                        (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) (if a = b then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero) α))
+          rw [← csum.add]; apply csum.congr; intro k2 _; rw [fock_howe.gl_op_add]; rfl
+        rw [hadd]; congr 1
+        · rw [← csum.scale_left]; apply csum.congr; intro k2 _; rw [fock_howe.gl_op_smul]; rfl
+        · by_cases hab : a = b
+          · rw [if_pos hab, if_pos hab, hUcd_def, ← csum.scale_left]; apply csum.congr; intro k2 _
+            rw [fock_howe.gl_op_smul]; rfl
+          · rw [if_neg hab, if_neg hab]; apply csum.zero_of_all_zero; intro k2 _
+            have hgz := fock_howe.gl_op_smul η (var c k2) (var d_i k2) complex.zero sernau.mvps_zero
+            have hz : sernau.mvps_smul complex.zero sernau.mvps_zero = sernau.mvps_zero := by funext _; unfold sernau.mvps_smul sernau.mvps_zero; ring
+            rw [hz] at hgz; rw [fh_cfun _ _ hgz α]; unfold sernau.mvps_smul; ring
+      rw [hsum_split, hUab_def]
+      rw [int_cast_mul.real, int_cast_mul.real, int_cast_mul.real, int_cast_mul.real]
+      rw [complex.of_real_mul, complex.of_real_mul, complex.of_real_mul, complex.of_real_mul]
+      by_cases hab : a = b <;> by_cases hcd : c = d_i
+      · rw [if_pos hcd, if_pos hcd, if_pos hab, if_pos hab, if_pos hab, if_pos ⟨hab, hcd⟩]; ring
+      · rw [if_neg hcd, if_neg hcd, if_pos hab, if_pos hab, if_neg (by intro h; exact hcd h.2)]; ring
+      · rw [if_pos hcd, if_pos hcd, if_neg hab, if_neg hab, if_neg hab, if_neg (by intro h; exact hab h.1)]; ring
+      · rw [if_neg hcd, if_neg hcd, if_neg hab, if_neg hab, if_neg (by intro h; exact hab h.1)]; ring
+    unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+    rw [hL_exp, hR_exp, hcomp_eq α]
+    have hdiag_cancel :
+        (if b = c then (if a = d_i then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P α) else complex.zero) else complex.zero) =
+        (if d_i = a then (if c = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P α) else complex.zero) else complex.zero)
+      by_cases hbc : b = c <;> by_cases had : a = d_i
+      · rw [if_pos hbc, if_pos had, if_pos had.symm, if_pos hbc.symm]
+      · rw [if_pos hbc, if_neg had, if_neg (by intro e; exact had e.symm)]
+      · rw [if_neg hbc, if_pos had.symm, if_neg (by intro e; exact hbc e.symm)]
+      · rw [if_neg hbc, if_neg (by intro e; exact had e.symm)]
+    have hterm1 : (if b = c then complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α)) else complex.zero) =
+        (if b = c then complex.mul (complex.of_real ((sad : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α)) else complex.zero)
+      by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc, hsign_bc hbc]); (rw [if_neg hbc, if_neg hbc])
+    have hterm2 : (if d_i = a then complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α))) else complex.zero) =
+        (if d_i = a then complex.neg (complex.mul (complex.of_real ((scb : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α))) else complex.zero)
+      by_cases hda : d_i = a; (rw [if_pos hda, if_pos hda, hsign_da hda]; ring); (rw [if_neg hda, if_neg hda])
+    have hmul_if1 : complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (if b = c then csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α) else complex.zero) =
+        if b = c then complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α)) else complex.zero
+      by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc]); (rw [if_neg hbc, if_neg hbc]; ring)
+    have hmul_if2 : complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (if d_i = a then complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) else complex.zero) =
+        if d_i = a then complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α))) else complex.zero
+      by_cases hda : d_i = a; (rw [if_pos hda, if_pos hda]); (rw [if_neg hda, if_neg hda]; ring)
+    have hrhs_bc : (if b = c then fock_howe.osc_rows R C σ ε ε' γ var η a d_i P α else complex.zero) =
+        complex.add (if b = c then complex.mul (complex.of_real ((sad : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α)) else complex.zero)
+                    (if b = c then (if a = d_i then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P α) else complex.zero) else complex.zero)
+      unfold fock_howe.osc_rows; rw [← hsad_def]
+      by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc, if_pos hbc]); (rw [if_neg hbc, if_neg hbc, if_neg hbc]; ring)
+    have hrhs_da : (if d_i = a then complex.mul (complex.neg complex.one) (fock_howe.osc_rows R C σ ε ε' γ var η c b P α) else complex.zero) =
+        complex.add (if d_i = a then complex.neg (complex.mul (complex.of_real ((scb : ℤ) : ℝ)) (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α))) else complex.zero)
+                    (complex.neg (if d_i = a then (if c = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P α) else complex.zero) else complex.zero))
+      unfold fock_howe.osc_rows; rw [← hscb_def]
+      by_cases hda : d_i = a; (rw [if_pos hda, if_pos hda, if_pos hda]; ring); (rw [if_neg hda, if_neg hda, if_neg hda]; ring)
+    have hdist : complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ))
+        (complex.add (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α))
+          (complex.add (if b = c then csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α) else complex.zero)
+                       (if d_i = a then complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) else complex.zero))) =
+      complex.add (complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (csum C (fun k2 => fock_howe.gl_op η (var c k2) (var d_i k2) Uab α)))
+        (complex.add (complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (if b = c then csum C (fun k => fock_howe.gl_op η (var a k) (var d_i k) P α) else complex.zero))
+                     (complex.mul (complex.of_real ((sab * scd : ℤ) : ℝ)) (if d_i = a then complex.neg (csum C (fun k => fock_howe.gl_op η (var c k) (var b k) P α)) else complex.zero))) := by ring
+    have hite1 : (if b = c then fock_howe.osc_rows R C σ ε ε' γ var η a d_i P else (fun _ => complex.zero)) α =
+        if b = c then fock_howe.osc_rows R C σ ε ε' γ var η a d_i P α else complex.zero
+      by_cases hbc : b = c; (rw [if_pos hbc, if_pos hbc]); (rw [if_neg hbc, if_neg hbc])
+    have hite2 : (if d_i = a then sernau.mvps_smul (complex.neg complex.one) (fock_howe.osc_rows R C σ ε ε' γ var η c b P) else (fun _ => complex.zero)) α =
+        if d_i = a then complex.mul (complex.neg complex.one) (fock_howe.osc_rows R C σ ε ε' γ var η c b P α) else complex.zero
+      by_cases hda : d_i = a
+      · rw [if_pos hda, if_pos hda]; unfold sernau.mvps_smul; trivial
+      · rw [if_neg hda, if_neg hda]
+    rw [hdist, hmul_if1, hmul_if2, hterm1, hterm2, hite1, hite2, hrhs_bc, hrhs_da, hdiag_cancel]; ring
+
+-- `OscillatorDefs.lean:111`: Column action `swap.osc_rows` in terms of `lower_op` and `raise_op`!
++ fock_howe.swap_osc_rows_E (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (hdp : fock_howe.is_dual_pair R C σ ε ε') (hsigns : fock_howe.is_var_signs R C σ ε ε' var η)
+    (a b : ℕ) (ha : a < C) (hb : b < C) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v) a b P d =
+    complex.add
+      (complex.mul (complex.of_real (((if ε' a = ε' b then (1 : ℤ) else σ) : ℤ) : ℝ))
+                   (complex.neg (csum R (fun r => fock_howe.lower_op η (var r a) (fock_howe.raise_op η (var r b) P) d))))
+      (if a = b then complex.mul (complex.of_real ((γ' : ℤ) : ℝ)) (P d) else complex.zero)
+  unfold fock_howe.osc_rows; congr 1
+  have hneg_sum : complex.neg (csum R (fun r => fock_howe.lower_op η (var r a) (fock_howe.raise_op η (var r b) P) d)) =
+      csum R (fun r => complex.neg (fock_howe.lower_op η (var r a) (fock_howe.raise_op η (var r b) P) d))
+    have h1 : complex.neg (csum R (fun r => fock_howe.lower_op η (var r a) (fock_howe.raise_op η (var r b) P) d)) =
+        complex.mul (complex.neg complex.one) (csum R (fun r => fock_howe.lower_op η (var r a) (fock_howe.raise_op η (var r b) P) d)) := by ring
+    rw [h1, ← csum.scale_left]; apply csum.congr; intro r _; ring
+  rw [hneg_sum, ← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro r hr
+  have hsa := hsigns r hr a ha; have hsb := hsigns r hr b hb
+  have hpa := fock_howe.pair_sign_eq_one_or_neg_one R C σ ε ε' hdp r a hr ha
+  unfold fock_howe.gl_op
+  by_cases heq : ε' a = ε' b
+  · rw [if_pos heq, if_pos heq]
+    have hsign_eq : η (var r a) = η (var r b) := by rw [hsa, hsb]; unfold fock_howe.pair_sign; rw [heq]
+    cases hpa with h1 h2
+    · have ha1 : η (var r a) = 1 := by rw [hsa, h1]
+      have hb1 : η (var r b) = 1 := by rw [← hsign_eq, ha1]
+      have hna : -η (var r a) ≠ 1 := by omega
+      have hnb : -η (var r b) ≠ 1 := by omega
+      rw [fock_howe.lower_op_neg (fun v => -η v) (var r b) P hnb,
+          fock_howe.raise_op_neg (fun v => -η v) (var r a) _ hna,
+          fock_howe.raise_op_pos η (var r b) P hb1,
+          fock_howe.lower_op_pos η (var r a) _ ha1]
+      unfold sernau.mvps_smul; ring
+    · have ha2 : η (var r a) = -1 := by rw [hsa, h2]
+      have hb2 : η (var r b) = -1 := by rw [← hsign_eq, ha2]
+      have ha_ne : η (var r a) ≠ 1 := by omega
+      have hb_ne : η (var r b) ≠ 1 := by omega
+      have hna : -η (var r a) = 1 := by omega
+      have hnb : -η (var r b) = 1 := by omega
+      rw [fock_howe.lower_op_pos (fun v => -η v) (var r b) P hnb,
+          fock_howe.raise_op_pos (fun v => -η v) (var r a) _ hna,
+          fock_howe.raise_op_neg η (var r b) P hb_ne,
+          fock_howe.lower_op_neg η (var r a) _ ha_ne,
+          fock_howe.mul_X_smul]
+      unfold sernau.mvps_smul; ring
+  · rw [if_neg heq, if_neg heq, fh_int_cast_neg]
+    have hneg_r : complex.of_real (-((σ : ℤ) : ℝ)) = complex.neg (complex.of_real ((σ : ℤ) : ℝ)) := by apply complex.ext <;> simp <;> ring
+    have hsign_ne : η (var r a) = -η (var r b)
+      rw [hsa, hsb]; unfold fock_howe.pair_sign
+      have hea := hdp.2.2 a ha; have heb := hdp.2.2 b hb
+      cases hea with ea1 ea2 <;> cases heb with eb1 eb2
+      · exfalso; exact heq (by rw [ea1, eb1])
+      · rw [ea1, eb2]; ring
+      · rw [ea2, eb1]; ring
+      · exfalso; exact heq (by rw [ea2, eb2])
+    cases hpa with h1 h2
+    · have ha1 : η (var r a) = 1 := by rw [hsa, h1]
+      have hb2 : η (var r b) = -1 := by omega
+      have hb_ne : η (var r b) ≠ 1 := by omega
+      have hna : -η (var r a) ≠ 1 := by omega
+      have hnb : -η (var r b) = 1 := by omega
+      rw [fock_howe.lower_op_pos (fun v => -η v) (var r b) P hnb,
+          fock_howe.raise_op_neg (fun v => -η v) (var r a) _ hna,
+          fock_howe.raise_op_neg η (var r b) P hb_ne,
+          fock_howe.lower_op_pos η (var r a) _ ha1,
+          fock_howe.pderiv_smul, hneg_r]
+      unfold sernau.mvps_smul; ring
+    · have ha2 : η (var r a) = -1 := by rw [hsa, h2]
+      have hb1 : η (var r b) = 1 := by omega
+      have ha_ne : η (var r a) ≠ 1 := by omega
+      have hna : -η (var r a) = 1 := by omega
+      have hnb : -η (var r b) ≠ 1 := by omega
+      rw [fock_howe.lower_op_neg (fun v => -η v) (var r b) P hnb,
+          fock_howe.raise_op_pos (fun v => -η v) (var r a) _ hna,
+          fock_howe.raise_op_pos η (var r b) P hb1,
+          fock_howe.lower_op_neg η (var r a) _ ha_ne, hneg_r]
+      ring
+
+-- Howe Dual Pair Commutativity: `[E^R_{ab}, E^C_{cd}] = 0`!
++ fock_howe.osc_rows_commute_swap (R C X_card : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ γ' : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (hdp : fock_howe.is_dual_pair R C σ ε ε') (hvar : fock_howe.is_var_equiv R C X_card var)
+    (hsigns : fock_howe.is_var_signs R C σ ε ε' var η)
+    (a b : ℕ) (ha : a < R) (hb : b < R) (c d_i : ℕ) (hc : c < C) (hd_i : d_i < C)
+    (P : (ℕ → ℕ) → ℂ) :
+    fock_howe.osc_rows R C σ ε ε' γ var η a b
+      (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i P) =
+    fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i
+      (fock_howe.osc_rows R C σ ε ε' γ var η a b P)
+  -- Commutator of `R_{au} L_{bu}` with `L_{vc} R_{vd}` cancels after summing over `u < C, v < R`!
+  have hrl_comm : ∀ (u v : ℕ) (Q : (ℕ → ℕ) → ℂ) (α : ℕ → ℕ),
+      u < C → v < R →
+      fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) Q))) α =
+      complex.add
+        (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) Q))) α)
+        (complex.add
+          (if b = v ∧ u = d_i then fock_howe.raise_op η (var a d_i) (fock_howe.lower_op η (var b c) Q) α else complex.zero)
+          (if a = v ∧ u = c then complex.neg (fock_howe.raise_op η (var a d_i) (fock_howe.lower_op η (var b c) Q) α) else complex.zero))
+    intro u v Q α hu hv
+    have h1 : fock_howe.lower_op η (var b u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) Q)) =
+        fock_howe.lower_op η (var v c) (fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var v d_i) Q)) :=
+      (fock_howe.canonical_commutation η (var b u) (var v c) _).2.1
+    have h2 : fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var v d_i) Q) =
+        sernau.mvps_add (fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q))
+                        (if var b u = var v d_i then Q else sernau.mvps_zero)
+      funext e; rw [(fock_howe.canonical_commutation η (var b u) (var v d_i) Q).2.2 e]
+      unfold sernau.mvps_add sernau.mvps_zero
+      by_cases h : var b u = var v d_i; (rw [if_pos h, if_pos h]); (rw [if_neg h, if_neg h])
+    have h3 : fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var a u) (fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q))) =
+        sernau.mvps_add (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q))))
+                        (if var v c = var a u then fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q) else sernau.mvps_zero)
+      funext e; rw [(fock_howe.canonical_commutation η (var v c) (var a u) _).2.2 e]
+      unfold sernau.mvps_add sernau.mvps_zero
+      by_cases h : var v c = var a u; (rw [if_pos h, if_pos h]); (rw [if_neg h, if_neg h])
+    have hrz : ∀ w : ℕ, fock_howe.raise_op η w sernau.mvps_zero = sernau.mvps_zero
+      intro w; funext e; unfold fock_howe.raise_op
+      by_cases h : η w = 1; (rw [if_pos h, fock_howe.mul_X_zero]); (rw [if_neg h, fock_howe.pderiv_zero]; unfold sernau.mvps_zero; ring)
+    have hlz : ∀ w : ℕ, fock_howe.lower_op η w sernau.mvps_zero = sernau.mvps_zero
+      intro w; funext e; unfold fock_howe.lower_op
+      by_cases h : η w = 1; (rw [if_pos h, fock_howe.pderiv_zero]); (rw [if_neg h, fock_howe.mul_X_zero])
+    have hL : fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) Q))) =
+        sernau.mvps_add
+          (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q))))
+          (if var b u = var v d_i then fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var v c) Q) else sernau.mvps_zero)
+      rw [h1, h2, fock_howe.lower_op_add, fock_howe.raise_op_add]
+      by_cases h : var b u = var v d_i; (rw [if_pos h, if_pos h]); (rw [if_neg h, if_neg h, hlz, hrz])
+    have hR_comm : fock_howe.raise_op η (var v d_i) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) Q)) =
+        fock_howe.raise_op η (var a u) (fock_howe.raise_op η (var v d_i) (fock_howe.lower_op η (var b u) Q)) :=
+      (fock_howe.canonical_commutation η (var v d_i) (var a u) _).1
+    rw [hL, hR_comm, h3]; unfold sernau.mvps_add sernau.mvps_zero
+    have heq1 : (var b u = var v d_i) ↔ (b = v ∧ u = d_i)
+      constructor
+      · intro e; exact hvar.2.1 b hb u hu v hv d_i hd_i e
+      · intro p; rw [p.1, p.2]
+    have heq2 : (var v c = var a u) ↔ (a = v ∧ u = c)
+      constructor
+      · intro e; have p := hvar.2.1 v hv c hc a ha u hu e; exact ⟨p.1.symm, p.2.symm⟩
+      · intro p; rw [p.1, p.2]
+    by_cases h1c : b = v ∧ u = d_i <;> by_cases h2c : a = v ∧ u = c
+    · rw [if_pos (heq1.mpr h1c), if_pos (heq2.mpr h2c), if_pos h1c, if_pos h2c, h1c.1, h1c.2, ← h2c.1, ← h2c.2, ← h1c.2]; ring
+    · rw [if_pos (heq1.mpr h1c), if_neg (by intro e; exact h2c (heq2.mp e)), if_pos h1c, if_neg h2c, h1c.1, h1c.2]; ring
+    · rw [if_neg (by intro e; exact h1c (heq1.mp e)), if_pos (heq2.mpr h2c), if_neg h1c, if_pos h2c, ← h2c.1, h2c.2]; ring
+    · rw [if_neg (by intro e; exact h1c (heq1.mp e)), if_neg (by intro e; exact h2c (heq2.mp e)), if_neg h1c, if_neg h2c]; ring
+  -- Now sum `hrl_comm` over `u < C` and `v < R`, and combine with scalar diagonal shifts:
+  have hrl_sum : ∀ α : ℕ → ℕ,
+      csum C (fun u => fock_howe.gl_op η (var a u) (var b u) (fun e => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) P) e)) α) =
+      csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fun e => csum C (fun u => fock_howe.gl_op η (var a u) (var b u) P e))) α)
+    intro α
+    have hL_csum : ∀ (w1 w2 m : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) (e : ℕ → ℕ),
+        fock_howe.gl_op η w1 w2 (fun β => csum m (fun k => F k β)) e = csum m (fun k => fock_howe.gl_op η w1 w2 (F k) e)
+      intro w1 w2 m F e
+      apply nat.induct (fun t => fock_howe.gl_op η w1 w2 (fun β => csum t (fun k => F k β)) e = csum t (fun k => fock_howe.gl_op η w1 w2 (F k) e))
+      · have hz0 : (fun β => csum 0 (fun k => F k β)) = sernau.mvps_zero := by funext β; rw [csum.zero]; rfl
+        rw [hz0, csum.zero]
+        have hgz := fock_howe.gl_op_smul η w1 w2 complex.zero sernau.mvps_zero
+        have hz : sernau.mvps_smul complex.zero sernau.mvps_zero = sernau.mvps_zero := by funext _; unfold sernau.mvps_smul sernau.mvps_zero; ring
+        rw [hz] at hgz; rw [fh_cfun _ _ hgz e]; unfold sernau.mvps_smul; ring
+      · intro t iht
+        have hs : (fun β => csum (t + 1) (fun k => F k β)) = sernau.mvps_add (fun β => csum t (fun k => F k β)) (F t) := by funext β; rw [csum.succ]; rfl
+        rw [hs, fock_howe.gl_op_add, csum.succ]; unfold sernau.mvps_add; rw [iht]
+    have hR_csum : ∀ (w1 w2 m : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) (e : ℕ → ℕ),
+        fock_howe.lower_op η w1 (fock_howe.raise_op η w2 (fun β => csum m (fun k => F k β))) e =
+        csum m (fun k => fock_howe.lower_op η w1 (fock_howe.raise_op η w2 (F k)) e)
+      intro w1 w2 m F e
+      apply nat.induct (fun t => fock_howe.lower_op η w1 (fock_howe.raise_op η w2 (fun β => csum t (fun k => F k β))) e = csum t (fun k => fock_howe.lower_op η w1 (fock_howe.raise_op η w2 (F k)) e))
+      · have hz0 : (fun β => csum 0 (fun k => F k β)) = sernau.mvps_zero := by funext β; rw [csum.zero]; rfl
+        rw [hz0, csum.zero]
+        have h1 := fock_howe.raise_op_smul η w2 complex.zero sernau.mvps_zero
+        have h2 := fock_howe.lower_op_smul η w1 complex.zero sernau.mvps_zero
+        have hz : sernau.mvps_smul complex.zero sernau.mvps_zero = sernau.mvps_zero := by funext _; unfold sernau.mvps_smul sernau.mvps_zero; ring
+        rw [hz] at h1 h2
+        have hrz : fock_howe.raise_op η w2 sernau.mvps_zero = sernau.mvps_zero := by rw [h1]; funext _; unfold sernau.mvps_smul; ring
+        have hlz : fock_howe.lower_op η w1 sernau.mvps_zero = sernau.mvps_zero := by rw [h2]; funext _; unfold sernau.mvps_smul; ring
+        rw [hrz, hlz]; rfl
+      · intro t iht
+        have hs : (fun β => csum (t + 1) (fun k => F k β)) = sernau.mvps_add (fun β => csum t (fun k => F k β)) (F t) := by funext β; rw [csum.succ]; rfl
+        rw [hs, fock_howe.raise_op_add, fock_howe.lower_op_add, csum.succ]; unfold sernau.mvps_add; rw [iht]
+    have hL1 : csum C (fun u => fock_howe.gl_op η (var a u) (var b u) (fun e => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) P) e)) α) =
+        csum C (fun u => csum R (fun v => fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) P))) α))
+      apply csum.congr; intro u _; rw [hL_csum]; unfold fock_howe.gl_op; trivial
+    have hR1 : csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fun e => csum C (fun u => fock_howe.gl_op η (var a u) (var b u) P e))) α) =
+        csum C (fun u => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) P))) α))
+      rw [csum.swap]; apply csum.congr; intro v _; rw [hR_csum]; unfold fock_howe.gl_op; trivial
+    rw [hL1, hR1]
+    have hsplit : csum C (fun u => csum R (fun v => fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) P))) α)) =
+        complex.add
+          (csum C (fun u => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) P))) α)))
+          (complex.add
+            (csum C (fun u => csum R (fun v => if b = v ∧ u = d_i then fock_howe.raise_op η (var a d_i) (fock_howe.lower_op η (var b c) P) α else complex.zero)))
+            (csum C (fun u => csum R (fun v => if a = v ∧ u = c then complex.neg (fock_howe.raise_op η (var a d_i) (fock_howe.lower_op η (var b c) P) α) else complex.zero))))
+      rw [← csum.add, ← csum.add]; apply csum.congr; intro u hu
+      rw [← csum.add, ← csum.add]; apply csum.congr; intro v hv
+      exact hrl_comm u v P α hu hv
+    rw [hsplit]
+    set X := fock_howe.raise_op η (var a d_i) (fock_howe.lower_op η (var b c) P) α
+    have hD1 : csum C (fun u => csum R (fun v => if b = v ∧ u = d_i then X else complex.zero)) = X
+      have hu : csum C (fun u => csum R (fun v => if b = v ∧ u = d_i then X else complex.zero)) =
+          csum C (fun u => if u = d_i then X else complex.zero)
+        apply csum.congr; intro u _
+        by_cases hud : u = d_i
+        · rw [if_pos hud]
+          have hv : csum R (fun v => if b = v ∧ u = d_i then X else complex.zero) =
+              csum R (fun v => if v = b then X else complex.zero)
+            apply csum.congr; intro v _
+            by_cases hvb : v = b; (rw [if_pos hvb, if_pos ⟨hvb.symm, hud⟩]); (rw [if_neg hvb, if_neg (by intro h; exact hvb h.1.symm)])
+          rw [hv, csum.single R b (fun _ => X) hb]
+        · rw [if_neg hud]; apply csum.zero_of_all_zero; intro v _; rw [if_neg (by intro h; exact hud h.2)]
+      rw [hu, csum.single C d_i (fun _ => X) hd_i]
+    have hD2 : csum C (fun u => csum R (fun v => if a = v ∧ u = c then complex.neg X else complex.zero)) = complex.neg X
+      have hu : csum C (fun u => csum R (fun v => if a = v ∧ u = c then complex.neg X else complex.zero)) =
+          csum C (fun u => if u = c then complex.neg X else complex.zero)
+        apply csum.congr; intro u _
+        by_cases huc : u = c
+        · rw [if_pos huc]
+          have hv : csum R (fun v => if a = v ∧ u = c then complex.neg X else complex.zero) =
+              csum R (fun v => if v = a then complex.neg X else complex.zero)
+            apply csum.congr; intro v _
+            by_cases hva : v = a; (rw [if_pos hva, if_pos ⟨hva.symm, huc⟩]); (rw [if_neg hva, if_neg (by intro h; exact hva h.1.symm)])
+          rw [hv, csum.single R a (fun _ => complex.neg X) ha]
+        · rw [if_neg huc]; apply csum.zero_of_all_zero; intro v _; rw [if_neg (by intro h; exact huc h.2)]
+      rw [hu, csum.single C c (fun _ => complex.neg X) hc]
+    rw [hD1, hD2]; ring
+  -- Combine `hrl_sum` with `swap_osc_rows_E` and `osc_rows`:
+  have hEc_fn : fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i =
+      fun Q => sernau.mvps_add
+        (sernau.mvps_smul (complex.neg (complex.of_real (((if ε' c = ε' d_i then (1 : ℤ) else σ) : ℤ) : ℝ)))
+                          (fun e => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) Q) e)))
+        (if c = d_i then sernau.mvps_smul (complex.of_real ((γ' : ℤ) : ℝ)) Q else sernau.mvps_zero)
+    funext Q; funext e
+    rw [fock_howe.swap_osc_rows_E R C σ ε ε' γ' var η hdp hsigns c d_i hc hd_i Q e]
+    unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+    by_cases hcd : c = d_i
+    · rw [if_pos hcd, if_pos hcd]; unfold sernau.mvps_smul; ring
+    · rw [if_neg hcd, if_neg hcd]; unfold sernau.mvps_zero; ring
+  set sR : ℂ := complex.of_real (((if ε a = ε b then (1 : ℤ) else σ) : ℤ) : ℝ)
+  set sC : ℂ := complex.neg (complex.of_real (((if ε' c = ε' d_i then (1 : ℤ) else σ) : ℤ) : ℝ))
+  have hEr_fn : ∀ Q, fock_howe.osc_rows R C σ ε ε' γ var η a b Q =
+      sernau.mvps_add
+        (sernau.mvps_smul sR (fun e => csum C (fun u => fock_howe.gl_op η (var a u) (var b u) Q e)))
+        (if a = b then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) Q else sernau.mvps_zero)
+    intro Q; funext e; unfold fock_howe.osc_rows sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+    by_cases hab : a = b
+    · rw [if_pos hab, if_pos hab, sR_def]; unfold sernau.mvps_smul; trivial
+    · rw [if_neg hab, if_neg hab, sR_def]
+  have hgl_mod := fock_howe.osc_rows_glmod R C X_card σ ε ε' γ var η hdp hvar
+  have hgl_mod_sw := fock_howe.osc_rows_glmod C R X_card (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) (fock_howe.is_dual_pair_swap R C σ ε ε' hdp) (fock_howe.is_var_equiv_swap R C X_card var hvar)
+  set Ec_core : (ℕ → ℕ) → ℂ := fun e => csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) P) e) with hEc_core_def
+  set Er_core : (ℕ → ℕ) → ℂ := fun e => csum C (fun u => fock_howe.gl_op η (var a u) (var b u) P e) with hEr_core_def
+  have hLHS : ∀ α : ℕ → ℕ,
+      fock_howe.osc_rows R C σ ε ε' γ var η a b
+        (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i P) α =
+      complex.add
+        (complex.mul sC (complex.add (complex.mul sR (csum C (fun u => fock_howe.gl_op η (var a u) (var b u) Ec_core α)))
+                                     (if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (Ec_core α) else complex.zero)))
+        (if c = d_i then complex.mul (complex.of_real ((γ' : ℤ) : ℝ))
+          (complex.add (complex.mul sR (Er_core α)) (if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P α) else complex.zero))
+         else complex.zero)
+    intro α
+    rw [hEc_fn, ← hEc_core_def, hgl_mod.E_add a ha b hb, hgl_mod.E_smul a ha b hb]
+    have h1 : fock_howe.osc_rows R C σ ε ε' γ var η a b (if c = d_i then sernau.mvps_smul (complex.of_real ((γ' : ℤ) : ℝ)) P else sernau.mvps_zero) α =
+        if c = d_i then complex.mul (complex.of_real ((γ' : ℤ) : ℝ)) (fock_howe.osc_rows R C σ ε ε' γ var η a b P α) else complex.zero
+      by_cases hcd : c = d_i
+      · rw [if_pos hcd, if_pos hcd, hgl_mod.E_smul a ha b hb]; rfl
+      · rw [if_neg hcd, if_neg hcd, glmod.E_zero R _ _ _ _ hgl_mod a b ha hb]; rfl
+    unfold sernau.mvps_add sernau.mvps_smul
+    rw [h1, hEr_fn Ec_core, hEr_fn P]; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+    rw [hEr_core_def]
+    by_cases hab : a = b <;> by_cases hcd : c = d_i
+    · rw [if_pos hcd, if_pos hcd, if_pos hab, if_pos hab, if_pos hab, if_pos hab]; unfold sernau.mvps_smul; trivial
+    · rw [if_neg hcd, if_neg hcd, if_pos hab, if_pos hab]; unfold sernau.mvps_smul; trivial
+    · rw [if_pos hcd, if_pos hcd, if_neg hab, if_neg hab, if_neg hab, if_neg hab]
+    · rw [if_neg hcd, if_neg hcd, if_neg hab, if_neg hab]
+  have hRHS : ∀ α : ℕ → ℕ,
+      fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i
+        (fock_howe.osc_rows R C σ ε ε' γ var η a b P) α =
+      complex.add
+        (complex.mul sR (complex.add (complex.mul sC (csum R (fun v => fock_howe.lower_op η (var v c) (fock_howe.raise_op η (var v d_i) Er_core) α)))
+                                     (if c = d_i then complex.mul (complex.of_real ((γ' : ℤ) : ℝ)) (Er_core α) else complex.zero)))
+        (if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ))
+          (complex.add (complex.mul sC (Ec_core α)) (if c = d_i then complex.mul (complex.of_real ((γ' : ℤ) : ℝ)) (P α) else complex.zero))
+         else complex.zero)
+    intro α
+    rw [hEr_fn P, ← hEr_core_def, hgl_mod_sw.E_add c hc d_i hd_i, hgl_mod_sw.E_smul c hc d_i hd_i]
+    have h2 : fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i (if a = b then sernau.mvps_smul (complex.of_real ((γ : ℤ) : ℝ)) P else sernau.mvps_zero) α =
+        if a = b then complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun u r => var r u) (fun v => -η v) c d_i P α) else complex.zero
+      by_cases hab : a = b
+      · rw [if_pos hab, if_pos hab, hgl_mod_sw.E_smul c hc d_i hd_i]; rfl
+      · rw [if_neg hab, if_neg hab, glmod.E_zero C _ _ _ _ hgl_mod_sw c d_i hc hd_i]; rfl
+    unfold sernau.mvps_add sernau.mvps_smul
+    rw [h2, hEc_fn]; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
+    rw [hEc_core_def]
+    by_cases hab : a = b <;> by_cases hcd : c = d_i
+    · rw [if_pos hab, if_pos hab, if_pos hcd, if_pos hcd, if_pos hcd, if_pos hcd]; unfold sernau.mvps_smul; trivial
+    · rw [if_pos hab, if_pos hab, if_neg hcd, if_neg hcd, if_neg hcd, if_neg hcd]
+    · rw [if_neg hab, if_neg hab, if_pos hcd, if_pos hcd]; unfold sernau.mvps_smul; trivial
+    · rw [if_neg hab, if_neg hab, if_neg hcd, if_neg hcd]
+  funext α; rw [hLHS α, hRHS α, hrl_sum α]
+  by_cases hab : a = b <;> by_cases hcd : c = d_i
+  · rw [if_pos hcd, if_pos hcd, if_pos hcd, if_pos hab, if_pos hab, if_pos hab]; ring
+  · rw [if_neg hcd, if_neg hcd, if_neg hcd, if_pos hab, if_pos hab]; ring
+  · rw [if_pos hcd, if_pos hcd, if_pos hcd, if_neg hab, if_neg hab, if_neg hab]; ring
+  · rw [if_neg hcd, if_neg hcd, if_neg hcd, if_neg hab, if_neg hab]; ring
+
+-- `FischerDecomposition.lean:39`: Compact `osc_rows` as difference of polarisations + vacuum weight!
++ fock_howe.osc_rows_E_eq_polarisation_sub (R C X_card : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ : ℤ)
+    (var : ℕ → ℕ → ℕ) (η : ℕ → ℤ)
+    (hdp : fock_howe.is_dual_pair R C σ ε ε') (hvar : fock_howe.is_var_equiv R C X_card var)
+    (hsigns : fock_howe.is_var_signs R C σ ε ε' var η)
+    (a b : ℕ) (ha : a < R) (hb : b < R) (hε : ε a = ε b) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    fock_howe.osc_rows R C σ ε ε' γ var η a b P d =
+    complex.add
+      (complex.sub (fock_howe.polarisation R C σ ε ε' var a b 1 P d)
+                   (fock_howe.polarisation R C σ ε ε' var b a (-1) P d))
+      (if a = b then complex.mul (complex.of_real ((fock_howe.vacuum_weight C σ ε' γ (ε a) : ℤ) : ℝ)) (P d) else complex.zero)
+  unfold fock_howe.osc_rows fock_howe.polarisation
+  rw [if_pos hε]
+  have h1 : complex.mul (complex.of_real ((1 : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d)) =
+      csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d) := by rw [int_cast_one.real]; apply complex.ext <;> simp <;> ring
+  rw [h1]
+  have hterm : ∀ c < C,
+      fock_howe.gl_op η (var a c) (var b c) P d =
+      complex.add
+        (complex.sub (if fock_howe.pair_sign σ ε ε' b c = 1 then fock_howe.mul_X (var a c) (fock_howe.pderiv (var b c) P) d else complex.zero)
+                     (if fock_howe.pair_sign σ ε ε' a c = -1 then fock_howe.mul_X (var b c) (fock_howe.pderiv (var a c) P) d else complex.zero))
+        (if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero)
+    intro c hc
+    have hsa := hsigns a ha c hc; have hsb := hsigns b hb c hc
+    have hps_eq : fock_howe.pair_sign σ ε ε' a c = fock_howe.pair_sign σ ε ε' b c := by
+      unfold fock_howe.pair_sign; rw [hε]
+    have hpa := fock_howe.pair_sign_eq_one_or_neg_one R C σ ε ε' hdp a c ha hc
+    unfold fock_howe.gl_op
+    cases hpa with hp1 hp2
+    · have ha1 : η (var a c) = 1 := by rw [hsa, hp1]
+      have hb1 : η (var b c) = 1 := by rw [hsb, ← hps_eq, hp1]
+      rw [fock_howe.lower_op_pos η (var b c) P hb1, fock_howe.raise_op_pos η (var a c) _ ha1]
+      rw [← hps_eq, if_pos hp1, if_neg (by omega), if_neg (by omega)]
+      by_cases hab : a = b; (rw [if_pos hab]; ring); (rw [if_neg hab]; ring)
+    · have ha2 : η (var a c) = -1 := by rw [hsa, hp2]
+      have hb2 : η (var b c) = -1 := by rw [hsb, ← hps_eq, hp2]
+      rw [fock_howe.lower_op_neg η (var b c) P (by omega), fock_howe.raise_op_neg η (var a c) _ (by omega)]
+      unfold sernau.mvps_smul
+      rw [fock_howe.pderiv_mul_X, ← hps_eq, hp2]
+      have hne1 : (-1 : ℤ) ≠ 1 := by omega
+      rw [if_neg hne1]
+      set Z := fock_howe.mul_X (var b c) (fock_howe.pderiv (var a c) P) d
+      by_cases hab : a = b
+      · have hbb : b = b := rfl; have hvb : var b c = var b c := rfl
+        rw [hab, if_pos hvb, if_pos hbb]
+        set Pd := P d; cases Pd with pr pi; cases Z with zr zi
+        apply complex.ext <;> simp <;> ring
+      · have hne_v : var a c ≠ var b c := by intro e; exact hab (hvar.2.1 a ha c hc b hb c hc e).1
+        rw [if_neg hne_v, if_neg hab]
+        cases Z with zr zi
+        apply complex.ext <;> simp <;> ring
+  have hsum : csum C (fun c => fock_howe.gl_op η (var a c) (var b c) P d) =
+      complex.add
+        (complex.sub
+          (csum C (fun c => if fock_howe.pair_sign σ ε ε' b c = 1 then fock_howe.mul_X (var a c) (fock_howe.pderiv (var b c) P) d else complex.zero))
+          (csum C (fun c => if fock_howe.pair_sign σ ε ε' a c = -1 then fock_howe.mul_X (var b c) (fock_howe.pderiv (var a c) P) d else complex.zero)))
+        (csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero))
+    have hsub : ∀ (m : ℕ) (f g : ℕ → ℂ), csum m (fun k => complex.sub (f k) (g k)) = complex.sub (csum m f) (csum m g)
+      intro m f g; apply nat.induct (fun t => csum t (fun k => complex.sub (f k) (g k)) = complex.sub (csum t f) (csum t g))
+      · rw [csum.zero, csum.zero, csum.zero]; ring
+      · intro t iht; rw [csum.succ, csum.succ, csum.succ, iht]; ring
+    rw [← hsub, ← csum.add]; apply csum.congr; intro c hc; exact hterm c hc
+  rw [hsum]
+  by_cases hab : a = b
+  · rw [if_pos hab, if_pos hab]
+    have hvac : complex.add (csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero))
+                            (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d)) =
+        complex.mul (complex.of_real ((fock_howe.vacuum_weight C σ ε' γ (ε a) : ℤ) : ℝ)) (P d)
+      unfold fock_howe.vacuum_weight
+      have hcnt : csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero) =
+          complex.neg (complex.mul (complex.of_real (((∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) (P d))
+        have hrec : ∀ t ≤ C, csum t (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero) =
+            complex.neg (complex.mul (complex.of_real (((∑ c < t, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) (P d))
+          apply nat.induct (fun t => t ≤ C → csum t (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero) = complex.neg (complex.mul (complex.of_real (((∑ c < t, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) (P d)))
+          · intro _; rw [csum.zero, sum_below_zero]; simp; ring
+          · intro t iht ht; rw [csum.succ, sum_below_succ, iht (by omega), if_pos hab, int_cast_add.real, complex.of_real_add]
+            unfold fock_howe.pair_sign
+            have hpt := fock_howe.pair_sign_eq_one_or_neg_one R C σ ε ε' hdp a t ha (by omega)
+            cases hpt with hp1 hp2
+            · unfold fock_howe.pair_sign at hp1; rw [if_neg (by omega), if_neg (by intro h; exact h hp1)]; simp; ring
+            · unfold fock_howe.pair_sign at hp2; rw [if_pos hp2, if_pos (by omega)]; simp; ring
+        exact hrec C (by omega)
+      have hstep : complex.add (csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero))
+                               (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d)) =
+          complex.add (complex.neg (complex.mul (complex.of_real (((∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) (P d)))
+                      (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d))
+        congr 1; exact hcnt
+      have hstep2 : complex.add (complex.neg (complex.mul (complex.of_real (((∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) (P d)))
+                                (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d)) =
+          complex.mul (complex.of_real ((γ - ∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0 : ℤ) : ℝ)) (P d)
+        rw [int_cast_sub.real]
+        have hsub_of : complex.of_real ((γ : ℝ) - (((∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) =
+            complex.sub (complex.of_real (γ : ℝ)) (complex.of_real (((∑ c < C, if σ * ε a * ε' c ≠ 1 then (1 : ℤ) else 0) : ℤ) : ℝ)) := by apply complex.ext <;> simp <;> ring
+        rw [hsub_of]; ring
+      rw [← hstep2]; exact hstep
+    set A := complex.sub (csum C (fun c => if fock_howe.pair_sign σ ε ε' b c = 1 then fock_howe.mul_X (var a c) (fock_howe.pderiv (var b c) P) d else complex.zero))
+                         (csum C (fun c => if fock_howe.pair_sign σ ε ε' a c = -1 then fock_howe.mul_X (var b c) (fock_howe.pderiv (var a c) P) d else complex.zero))
+    have hassoc : complex.add (complex.add A (csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero))) (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d)) =
+        complex.add A (complex.add (csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero)) (complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (P d))) := by ring
+    rw [hassoc, hvac, A_def]; congr 1; congr 1; apply csum.congr; intro c hc
+    have hpa := fock_howe.pair_sign_eq_one_or_neg_one R C σ ε ε' hdp a c ha hc
+    cases hpa with hp1 hp2
+    · rw [hp1, if_neg (by omega), if_neg (by omega)]
+    · rw [hp2, if_pos (by omega), if_pos (by omega)]
+  · rw [if_neg hab, if_neg hab]
+    have hz : csum C (fun c => if a = b then (if fock_howe.pair_sign σ ε ε' a c = -1 then complex.neg (P d) else complex.zero) else complex.zero) = complex.zero
+      apply csum.zero_of_all_zero; intro c _; rw [if_neg hab]
+    rw [hz, complex.add_zero_r, complex.add_zero_r, complex.add_zero_r]; congr 1; apply csum.congr; intro c hc
+    have hpa := fock_howe.pair_sign_eq_one_or_neg_one R C σ ε ε' hdp a c ha hc
+    cases hpa with hp1 hp2
+    · rw [hp1, if_neg (by omega), if_neg (by omega)]
+    · rw [hp2, if_pos (by omega), if_pos (by omega)]

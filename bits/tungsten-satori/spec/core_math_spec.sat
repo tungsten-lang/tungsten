@@ -123,6 +123,7 @@ import modular.determinant_frequency_rows
 import modular.determinant_frequency_gauss
 import modular.polarized_level_trace
 import modular.tame_source_box
+import modular.tame_source_character
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1140,6 +1141,13 @@ import tested_denominators
 #axioms TameFourierChart.raw_minor_norm
 #axioms TameFourierChart.raw_scale_lt_one
 #axioms TameFourierChart.raw_unit_minors.requires_denominator
+#axioms TameFourierChart.remaining_character.of_contracting
+#axioms TameFourierChart.inverse_det_character.on_source
+#axioms SplitPrincipalPlaces.determinant_trace.on_source
+#axioms SplitPrincipalPlaces.vacuum_source_trace
+#axioms TamePlaceList.test_on_scaled_source
+#axioms TameFourierChart.excluded_source.boxes
+#axioms TameFourierChart.excluded_source.of_singular
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

@@ -157,6 +157,7 @@ import modular.half_inclusion_cell
 import modular.doubled_marked_period
 import modular.doubled_cartan_test
 import modular.doubled_local_weights
+import modular.doubled_source_minors
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3447,6 +3448,14 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.doubled_input_character
 #axioms SplitPrincipalPlaces.doubled_input_off_ordinary
 #axioms SplitPrincipalPlaces.doubled_test_weights.restrict
+#axioms csubfield.half_power_mem
+#axioms cpadic_place.odd_half_power
+#axioms TamePlaceList.odd_half_character_abs
+#axioms cres_char.half_factor
+#axioms TamePlaceList.doubled_source_minors
+#axioms SplitPrincipalPlaces.doubled_source_input
+#axioms SplitDividedLattice.pair_argument_at_identity
+#axioms SplitPrincipalPlaces.doubled_marked_period.unscale
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

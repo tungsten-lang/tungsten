@@ -1,0 +1,157 @@
+-- The fixed-row minor of the source matrix controls the doubled tame test.
+import modular.doubled_local_weights
+import modular.target_stabilizer_pull
+
+-> DividedBlock.source_minor (B : DividedBlock) (Y : ℕ → ℕ → ℂ) : ℂ := cmat.det B.columns (fun i j => Y (B.fixed i) j)
+
+-> TamePlaceList.doubled_source_box (Q : TamePlaceList) (B : DividedBlock) (c : (ℂ → ℝ) → ℂ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  (∀ k<Q.count, ∀ i<B.large+B.small, ∀ j<B.columns, let w := Q.place k in w (c w)*w (Y i j)≤w (cmat.nat_entry 2)) ∧
+  (∀ k<Q.count, let w := Q.place k in (w (c w))^B.columns*w (B.source_minor Y)=(w (cmat.nat_entry 2))^B.columns)
+
+-> TamePlaceList.odd_half_character (Q : TamePlaceList) (r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in if w (cmat.nat_entry 2)=1 then psi w (complex.of_real ((1/2 : ℝ)^r)) else complex.one)
+
+-> TamePlaceList.normalized_minor (Q : TamePlaceList) (r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (c : (ℂ → ℝ) → ℂ) (D : ℂ) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in let v := complex.mul (cpow_nat (c w) r) D in
+    psi w (if w (cmat.nat_entry 2)=1 then v else complex.mul (complex.of_real ((1/2 : ℝ)^r)) v))
+
++ csubfield.half_power_mem (E : ℂ → Prop) (field : csubfield E) (r : ℕ) : E (complex.of_real ((1/2 : ℝ)^r))
+  have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  rw [←cpow_nat.of_real]; exact csubring.cpow_mem E field.1 _ (csubfield.contains_crat E field _ rat) r
+
++ cpadic_place.odd_half_power (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ) (odd : w (cmat.nat_entry 2)=1) :
+    w (complex.of_real ((1/2 : ℝ)^r))=1
+  have test := cpadic_place.half_power_unit p w pw r complex.one; rw [complex.mul_one,cpadic_place.one p w pw,odd,one_pow.real] at test; exact test.mpr rfl
+
++ TamePlaceList.odd_half_character_abs (Q : TamePlaceList) (E : ℂ → Prop) (m r : ℕ) (nf : cnf E m) (field : csubfield E)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (psi : (ℂ → ℝ) → ℂ → ℂ) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) :
+    complex.abs (Q.odd_half_character r psi)=1
+  unfold TamePlaceList.odd_half_character; apply cprod_c.abs_unit; intro k kk; obtain ⟨p,pw⟩ := fin k kk
+  by_cases odd : Q.place k (cmat.nat_entry 2)=1
+  · rw [if_pos odd]; apply hsu.abs_one; exact hexist.res_unit E m nf p (Q.place k) pw _ (chars k kk) _ (csubfield.half_power_mem E field r) (cpadic_place.odd_half_power p (Q.place k) pw r odd)
+  · rw [if_neg odd,complex.abs_one_eq]
+
+-- The split by w(2) is local. No restriction on the tame level at 2 is needed.
++ cres_char.half_factor (E : ℂ → Prop) (field : csubfield E) (m p r : ℕ) (nf : cnf E m) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (psi : ℂ → ℂ) (char : cres_char E w psi) (v : ℂ) (mem : E v) (radius : w v=(w (cmat.nat_entry 2))^r) :
+    let u := complex.of_real ((1/2 : ℝ)^r) in let odd := w (cmat.nat_entry 2)=1 in let t := if odd then v else complex.mul u v in
+    psi (complex.mul u v)=complex.mul (if odd then psi u else complex.one) (psi t) ∧ complex.abs (psi t)=1
+  have eu := csubfield.half_power_mem E field r
+  by_cases odd : w (cmat.nat_entry 2)=1
+  · rw [if_pos odd,if_pos odd]; rw [odd,one_pow.real] at radius
+    exact ⟨char.2.1 _ v eu mem (cpadic_place.odd_half_power p w pw r odd) radius,hsu.abs_one _ (hexist.res_unit E m nf p w pw psi char v mem radius)⟩
+  · rw [if_neg odd,if_neg odd,complex.one_mul]; refine ⟨rfl,?_⟩; apply hsu.abs_one
+    exact hexist.res_unit E m nf p w pw psi char _ (field.1.2.2.2.2 _ _ eu mem) ((cpadic_place.half_power_unit p w pw r v).mpr radius)
+
++ TamePlaceList.doubled_source_minors (Q : TamePlaceList) (B : DividedBlock) (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (field : csubfield E)
+    (c : (ℂ → ℝ) → ℂ) (Y : ℕ → ℕ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (cm : ∀ k<Q.count, E (c (Q.place k))) (em : E (B.source_minor Y)) (fixed : ∀ i<B.columns, B.fixed i<B.large+B.small)
+    (rows : ∀ k<Q.count, ∀ i<B.large+B.small, ∀ j<B.columns, Z (Q.place k) i j=complex.mul (c (Q.place k)) (Y i j)) :
+    let box := Q.doubled_source_box B c Y in let v := Q.normalized_minor B.columns psi c (B.source_minor Y) in
+    (if Q.twice_integral (B.large+B.small) B.columns Z then Q.doubled_minors B psi Z else complex.zero)=complex.mul (Q.odd_half_character B.columns psi) (if box then v else complex.zero) ∧
+      (box → complex.abs v=1)
+  set r := B.columns with hr; set D := B.source_minor Y with hD
+  set v := fun k => complex.mul (cpow_nat (c (Q.place k)) r) D with hv
+  set units := ∀ k<Q.count, Q.place k (v k)=(Q.place k (cmat.nat_entry 2))^r with hu
+  have det : ∀ k<Q.count, cmat.det r (fun i j => Z (Q.place k) (B.fixed i) j)=v k
+    intro k kk; rw [hv,hD]; unfold DividedBlock.source_minor; rw [←hr]
+    have eq := cmat.det_congr r (fun i j => Z (Q.place k) (B.fixed i) j) (fun i j => complex.mul (c (Q.place k)) (Y (B.fixed i) j)) (by intro i ii j jj; exact rows k kk (B.fixed i) (fixed i ii) j jj)
+    rw [eq,cmat.det_const_scale,cprod_c.const_eq_cpow_nat]
+  have box : Q.doubled_source_box B c Y ↔ Q.twice_integral (B.large+B.small) r Z ∧ units
+    have val : ∀ k<Q.count, Q.place k (v k)=(Q.place k (c (Q.place k)))^r*Q.place k D := by intro k kk; obtain ⟨p,pw⟩ := fin k kk; rw [hv,cpadic_place.mul p _ pw,cpadic_place.pow p _ pw]
+    unfold TamePlaceList.doubled_source_box; rw [←hr,←hD,hu]; constructor
+    · intro b; constructor
+      · intro k kk i ii j jj; obtain ⟨p,pw⟩ := fin k kk; rw [rows k kk i ii j jj,cpadic_place.mul p _ pw]; exact b.1 k kk i ii j jj
+      · intro k kk; rw [val k kk]; exact b.2 k kk
+    · intro b; constructor
+      · intro k kk i ii j jj; obtain ⟨p,pw⟩ := fin k kk; have en := b.1 k kk i ii j jj; rw [rows k kk i ii j jj,cpadic_place.mul p _ pw] at en; exact en
+      · intro k kk; rw [←val k kk]; exact b.2 k kk
+  have local : ∀ k<Q.count, Q.place k (v k)=(Q.place k (cmat.nat_entry 2))^r →
+      let w := Q.place k in let odd := w (cmat.nat_entry 2)=1 in let t := if odd then v k else complex.mul (complex.of_real ((1/2 : ℝ)^r)) (v k) in
+      psi w (complex.mul (complex.of_real ((1/2 : ℝ)^r)) (v k))=complex.mul (if odd then psi w (complex.of_real ((1/2 : ℝ)^r)) else complex.one) (psi w t) ∧ complex.abs (psi w t)=1
+    intro k kk ok; obtain ⟨p,pw⟩ := fin k kk
+    have ev : E (v k) := by rw [hv]; exact field.1.2.2.2.2 _ _ (csubring.cpow_mem E field.1 _ (cm k kk) r) em
+    exact cres_char.half_factor E field m p r nf (Q.place k) pw _ (chars k kk) (v k) ev ok
+  constructor
+  · by_cases yes : Q.doubled_source_box B c Y
+    · have on := box.mp yes; rw [if_pos on.1,if_pos yes]; unfold TamePlaceList.odd_half_character TamePlaceList.normalized_minor TamePlaceList.doubled_minors; rw [←hr,←cprod_c.mul]; apply cprod_c.congr; intro k kk
+      have uk := on.2; rw [hu] at uk; rw [det k kk,if_pos (uk k kk)]; have law := (local k kk (uk k kk)).1; rw [hv] at law ⊢; exact law
+    · rw [if_neg yes,complex.mul_zero]; by_cases int : Q.twice_integral (B.large+B.small) r Z
+      · rw [if_pos int]; have bad : ∃ k<Q.count, Q.place k (v k)≠(Q.place k (cmat.nat_entry 2))^r := by by_contra none; apply yes; apply box.mpr; refine ⟨int,?_⟩; rw [hu]; intro k kk; by_contra err; exact none ⟨k,kk,err⟩
+        obtain ⟨k,kk,no⟩ := bad; unfold TamePlaceList.doubled_minors; rw [←hr]; apply cprod_c.zero_factor Q.count _ k kk; rw [det k kk,if_neg no]
+      · rw [if_neg int]
+  · intro yes; have on := (box.mp yes).2; rw [hu] at on; unfold TamePlaceList.normalized_minor; apply cprod_c.abs_unit; intro k kk
+    have law := (local k kk (on k kk)).2; rw [hv] at law; exact law
+
+-> SplitPrincipalPlaces.doubled_source_support (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : (ℂ → ℝ) → ℂ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  cmat.twice_integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z ∧
+    (∀ k<V.count, B.twice_prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) ∧ Q.doubled_source_box B c Y
+
+-> SplitPrincipalPlaces.normalized_source_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : (ℂ → ℝ) → ℂ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  if V.doubled_source_support Q B d N piG Z c Y then Q.normalized_minor B.columns psi c (B.source_minor Y) else complex.zero
+
++ SplitPrincipalPlaces.doubled_source_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (field : csubfield E)
+    (c : (ℂ → ℝ) → ℂ) (Y : ℕ → ℕ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (cm : ∀ k<Q.count, E (c (Q.place k))) (em : E (B.source_minor Y))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large+B.small) (rows : ∀ k<Q.count, ∀ i<B.large+B.small, ∀ j<B.columns, Z (Q.place k) i j=complex.mul (c (Q.place k)) (Y i j)) :
+    let ok := V.doubled_source_support Q B d N piG Z c Y in let u := V.normalized_source_input Q B d N piG psi Z c Y in let f := V.doubled_vacuum_input Q d N B piG psi Z in
+    f=complex.mul (Q.odd_half_character B.columns psi) u ∧ complex.abs u=(if ok then 1 else 0) ∧ complex.abs f=(if ok then 1 else 0)
+  set ord := cmat.twice_integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z with ho
+  set chosen := ∀ k<V.count, B.twice_prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)) with hc
+  set box := Q.doubled_source_box B c Y with hb; set ok := V.doubled_source_support Q B d N piG Z c Y with hok
+  have support : ok ↔ ord ∧ chosen ∧ box := by rw [hok,ho,hc,hb]; unfold SplitPrincipalPlaces.doubled_source_support; trivial
+  have tame := TamePlaceList.doubled_source_minors Q B E m nf field c Y Z psi fin chars cm em fixed rows; rw [←hb] at tame
+  set u := V.normalized_source_input Q B d N piG psi Z c Y with hu; set f := V.doubled_vacuum_input Q d N B piG psi Z with hf
+  set kappa := Q.odd_half_character B.columns psi with hk; set v := Q.normalized_minor B.columns psi c (B.source_minor Y) with hv
+  have uval : u=(if ok then v else complex.zero) := by rw [hu,hv,hok]; rfl
+  have fval : f=(if ord then (if chosen then complex.mul kappa (if box then v else complex.zero) else complex.zero) else complex.zero)
+    rw [hf]; unfold SplitPrincipalPlaces.doubled_vacuum_input; simp only [←ho,←hc,tame.1]
+  have factor : f=complex.mul kappa u
+    rw [fval,uval]; by_cases o : ord
+    · rw [if_pos o]; by_cases a : chosen
+      · rw [if_pos a]; by_cases b : box
+        · rw [if_pos b,if_pos (support.mpr ⟨o,a,b⟩)]
+        · rw [if_neg b,if_neg (by intro h; exact b (support.mp h).2.2)]
+      · rw [if_neg a,if_neg (by intro h; exact a (support.mp h).2.1),complex.mul_zero]
+    · rw [if_neg o,if_neg (by intro h; exact o (support.mp h).1),complex.mul_zero]
+  have modulus : complex.abs u=(if ok then 1 else 0) := by rw [uval]; by_cases h : ok; (rw [if_pos h,if_pos h]; exact tame.2 (support.mp h).2.2); (rw [if_neg h,if_neg h,complex.abs_zero])
+  have phase : complex.abs kappa=1 := by rw [hk]; exact TamePlaceList.odd_half_character_abs Q E m B.columns nf field fin psi chars
+  refine ⟨factor,modulus,?_⟩; rw [factor,complex.abs_mul,phase,one_mul.real,modulus]
+
++ SplitDividedLattice.pair_argument_at_identity (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (left : L.inverse w=cmat.id) (right : g w=cmat.id) (i j : ℕ) (ii : i<L.rank) (jj : j<r) : L.pair_argument r g X w i j=X w i j
+  unfold SplitDividedLattice.pair_argument cmat.place_product; rw [right,cmat.mul_id_right r (L.inverse_action X w) i j jj]
+  unfold SplitDividedLattice.inverse_action; rw [left,cmat.mul_id_left L.rank (X w) i j ii]
+
+-- Remove a fixed nonzero scalar and sum on the arithmetic support alone.
++ SplitPrincipalPlaces.doubled_marked_period.unscale (V : SplitPrincipalPlaces) (B : DividedBlock) (P support : (ℕ → ℕ → ℂ) → Prop)
+    (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (q f : (ℕ → ℕ → ℂ) → ℂ) (b : ℝ) (z c : ℂ) (nz : c≠complex.zero) (ref : V.doubled_marked_period B P M q b z)
+    (terms : ∀ Y, P (cmat.half_input Y) → q (cmat.half_input Y)=complex.mul c (f Y)) (off : ∀ Y, P (cmat.half_input Y) → ¬support Y → f Y=complex.zero) :
+    let domain := fun Y => P (cmat.half_input Y) ∧ support Y in let u := complex.mul (complex.inv c) z in
+    cfam_abs domain f (complex.abs (complex.inv c)*b) ∧ cfam_sum domain f u ∧ complex.mul c u=z
+  set grid := fun Y => P (cmat.half_input Y) with hg; set cell := fun Y => grid Y ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B with hc
+  set g := fun Y => q (cmat.half_input Y) with hq
+  have sub : ∀ Y, cell Y → grid Y := by intro Y y; rw [hc] at y; exact y.1
+  have zero : ∀ Y, grid Y → ¬cell Y → g Y=complex.zero
+    intro Y y miss; rw [hq]; apply ref.off_column Y (by rw [hg] at y; exact y); intro eq; apply miss; rw [hc]; exact ⟨y,eq⟩
+  have bc := ref.absolute; have sc := ref.sum
+  have cell_def : cell=(fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B) := by rw [hc,hg]
+  rw [←cell_def,←hq] at bc sc
+  have whole := (cfam_sum.support_iff grid cell g b z sub zero).mpr ⟨bc,sc⟩
+  have eq : ∀ Y, grid Y → complex.mul (complex.inv c) (g Y)=f Y := by intro Y y; rw [hg] at y; rw [hq,terms Y y,←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
+  have id : ∀ Y, grid Y ↔ grid Y := by intro Y; rfl
+  have bound := cfam_abs.congr grid grid _ f _ id eq (cfam_abs.const_mul grid g b (complex.inv c) whole.1)
+  have sum := cfam_sum.congr grid grid _ f _ id eq (cfam_sum.const_mul grid g z (complex.inv c) whole.2)
+  have limited := cfam_abs.subset grid (fun Y => grid Y ∧ support Y) f (complex.abs (complex.inv c)*b) (by intro Y h; exact h.1) bound
+  have total := (cfam_sum.restrict_zero_terms grid support f (complex.mul (complex.inv c) z) (by intro Y h miss; rw [hg] at h; exact off Y h miss)).mp sum
+  rw [hg] at limited total; refine ⟨limited,total,?_⟩; rw [←complex.mul_assoc,complex.mul_inv_cancel c nz,complex.one_mul]
+
+#axioms csubfield.half_power_mem
+#axioms cpadic_place.odd_half_power
+#axioms TamePlaceList.odd_half_character_abs
+#axioms cres_char.half_factor
+#axioms TamePlaceList.doubled_source_minors
+#axioms SplitPrincipalPlaces.doubled_source_input
+#axioms SplitDividedLattice.pair_argument_at_identity
+#axioms SplitPrincipalPlaces.doubled_marked_period.unscale

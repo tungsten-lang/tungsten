@@ -1,0 +1,174 @@
+-- Fourier evaluation on two independently sampled CM blocks.
+import modular.named_gluing_modes
+
++ cpadic_place.square_digit_unique (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (a b : ℕ) (aa : a<p*p) (bb : b<p*p)
+    (xa : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))^2) (xb : w (complex.sub x (cmat.nat_entry b))≤(1/(p : ℝ))^2) : a=b
+  apply cpadic_place.square_separates p w ok a b aa bb
+  have eq : complex.sub (complex.sub x (cmat.nat_entry b)) (complex.sub x (cmat.nat_entry a))=complex.sub (cmat.nat_entry a) (cmat.nat_entry b) := by ring
+  rw [←eq]; exact nfres.sub_le p w ok _ _ _ xb xa
+
+-> SplitPrincipalPlaces.point_digits (V : SplitPrincipalPlaces) (n r : ℕ) (X : ℕ → Mat n r) : ℕ → ℕ → ℕ → ℕ :=
+  V.square_digit n r (V.square_point n r X)
+
+-> SplitPrincipalPlaces.block_character (V : SplitPrincipalPlaces) (n r : ℕ) (X : ℕ → Mat n r) (v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  if (∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X k i j)≤1) then frect.table_character V.count n r (fun k => zeta_q (V.prime k*V.prime k)) (V.point_digits n r X) v else complex.zero
+
++ SplitPrincipalPlaces.stacked_basis_row (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xm : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, cm_field d N (X (V.place k) i j)) (ym : ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, cm_field d N (Y (V.place k) i j)) (h : ℕ) :
+    let u := fun k => X (V.place k) in let v := fun k => Y (V.place k) in let f := V.refined_digit B h in
+    V.chosen_basis_row B (V.stacked_chosen B X Y) h=complex.mul (V.block_character B.large B.columns u f) (V.block_character B.small B.columns v (fun k i => f k (B.large+i)))
+  set n := B.large+B.small with hn; set r := B.columns with hr; set u := fun k => X (V.place k) with hu; set v := fun k => Y (V.place k) with hv; set f := V.refined_digit B h with hf
+  set Z := V.stacked_chosen B X Y with hZ
+  have top : ∀ k i : ℕ, i<B.large → ∀ j : ℕ, Z k i j=u k i j := by intro k i ii j; rw [hZ,hu]; unfold SplitPrincipalPlaces.stacked_chosen cmat.from_rows; rw [if_pos ii]
+  have bot : ∀ k i j : ℕ, Z k (B.large+i) j=v k i j := by intro k i j; rw [hZ,hv]; unfold SplitPrincipalPlaces.stacked_chosen cmat.from_rows; rw [if_neg (by omega)]; have q : B.large+i-B.large=i := by omega; rw [q]
+  have blocks : ∀ P : ℕ → ℂ → Prop, (∀ k<V.count, ∀ i<n, ∀ j<r, P k (Z k i j)) ↔ (∀ k<V.count, ∀ i<B.large, ∀ j<r, P k (u k i j)) ∧ (∀ k<V.count, ∀ i<B.small, ∀ j<r, P k (v k i j))
+    intro P; constructor
+    · intro all; constructor
+      · intro k kk i ii j jj; rw [←top k i ii j]; exact all k kk i (by rw [hn]; omega) j jj
+      · intro k kk i ii j jj; rw [←bot k i j]; exact all k kk _ (by rw [hn]; omega) j jj
+    · intro both k kk i ii j jj; by_cases upper : i<B.large
+      · rw [top k i upper]; exact both.1 k kk i upper j jj
+      · have ix : B.large+(i-B.large)=i := by omega; have entry := bot k (i-B.large) j; rw [ix] at entry; rw [entry]; exact both.2 k kk _ (by rw [hn] at ii; omega) j jj
+  have xu : ∀ k<V.count, ∀ i<B.large, ∀ j<r, cm_field d N (u k i j) := by intro k kk i ii j jj; rw [hu]; exact xm k kk i ii j jj
+  have yv : ∀ k<V.count, ∀ i<B.small, ∀ j<r, cm_field d N (v k i j) := by intro k kk i ii j jj; rw [hv]; exact ym k kk i ii j jj
+  have mem := (blocks (fun _ x => cm_field d N x)).mpr ⟨xu,yv⟩
+  set I := ∀ k<V.count, ∀ i<B.large, ∀ j<r, V.place k (u k i j)≤1 with hI
+  set J := ∀ k<V.count, ∀ i<B.small, ∀ j<r, V.place k (v k i j)≤1 with hJ
+  have ints := blocks (fun k x => V.place k x≤1); rw [←hI,←hJ] at ints
+  unfold SplitPrincipalPlaces.chosen_basis_row SplitPrincipalPlaces.block_character; rw [←hn,←hr,ints,←hI,←hJ]
+  by_cases left : I
+  · rw [if_pos left]; by_cases right : J
+    · rw [if_pos right,if_pos ⟨left,right⟩]; have both := ints.mpr ⟨left,right⟩
+      rw [hI] at left; rw [hJ] at right
+      have setup := SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split Z mem both
+      have first := SplitPrincipalPlaces.square_point_spec V d N B.large r piG dp d4 np nd split u xu left
+      have second := SplitPrincipalPlaces.square_point_spec V d N B.small r piG dp d4 np nd split v yv right
+      set b := V.square_point n r Z with hb
+      have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have g:=(split.valid k kk).1.1; omega
+      have digits : ∀ n0 : ℕ, ∀ T : ℕ → Mat n0 r, ∀ k<V.count, ∀ i<n0, ∀ j<r, V.point_digits n0 r T k i j<V.prime k*V.prime k
+        intro n0 T k kk i ii j jj; exact (SplitPrincipalPlaces.square_digit_spec V n0 r (V.square_point n0 r T) (fun _ _ _ => 0) pos k kk i ii j jj).1
+      have src : ∀ k i j : ℕ, V.refined_digit B b k i j=V.point_digits n r Z k i j := by intro k i j; rw [hb]; unfold SplitPrincipalPlaces.point_digits; rw [hn,hr]; rfl
+      have ld : ∀ k<V.count, ∀ i<B.large, ∀ j<r, V.refined_digit B b k i j=V.point_digits B.large r u k i j
+        intro k kk i ii j jj; have ni : i<n := by rw [hn]; omega
+        have whole := setup.2 k kk i ni j jj; rw [top k i ii] at whole; rw [src]
+        apply cpadic_place.square_digit_unique (V.prime k) (V.place k) (split.valid k kk) (u k i j) _ _ (digits n Z k kk i ni j jj) (digits B.large u k kk i ii j jj) _ (first.2 k kk i ii j jj)
+        rw [hb] at whole; exact whole
+      have rd : ∀ k<V.count, ∀ i<B.small, ∀ j<r, V.refined_digit B b k (B.large+i) j=V.point_digits B.small r v k i j
+        intro k kk i ii j jj; have ni : B.large+i<n := by rw [hn]; omega
+        have whole := setup.2 k kk (B.large+i) ni j jj; rw [bot] at whole; rw [src]
+        apply cpadic_place.square_digit_unique (V.prime k) (V.place k) (split.valid k kk) (v k i j) _ _ (digits n Z k kk _ ni j jj) (digits B.small v k kk i ii j jj) _ (second.2 k kk i ii j jj)
+        rw [hb] at whole; exact whole
+      unfold frect.table_character; rw [SplitPrincipalPlaces.sample_frame_basis,←hr,←hf,←cprod_c.mul]; apply cprod_c.congr; intro k kk; rw [cmh.cprod_split]; congr 1
+      · apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj; rw [ld k kk i ii j jj]
+      · apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj; rw [rd k kk i ii j jj]
+    · rw [if_neg right,if_neg (by intro h; exact right h.2),complex.mul_zero]
+  · rw [if_neg left,if_neg (by intro h; exact left h.1),complex.zero_mul]
+
+#axioms SplitPrincipalPlaces.stacked_basis_row
+
+-> SplitPrincipalPlaces.large_mode_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : ℕ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) B.large B.columns X then complex.mul (Q.test B B.large psi X) (V.block_character B.large B.columns (fun k => X (V.place k)) (V.refined_digit B h)) else complex.zero
+
+-> SplitPrincipalPlaces.small_mode_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : ℕ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y then V.block_character B.small B.columns (fun k => Y (V.place k)) (fun k i => V.refined_digit B h k (B.large+i)) else complex.zero
+
++ SplitPrincipalPlaces.named_section_factors (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (split : V.at_split d N piG) (psi : (ℂ → ℝ) → ℂ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xm : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, cm_field d N (X (V.place k) i j)) (ym : ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, cm_field d N (Y (V.place k) i j)) (h : ℕ) :
+    V.named_section_row Q B d N psi X Y h=complex.mul (V.large_mode_weight Q B d N psi X h) (V.small_mode_weight Q B d N Y h)
+  set O := V.ordinary Q d N with hO
+  set L := cmat.integral_box O B.large B.columns X with hL; set R := cmat.integral_box O B.small B.columns Y with hR; set T := Q.integral B.small B.columns Y with hT
+  unfold SplitPrincipalPlaces.named_section_row SplitPrincipalPlaces.large_mode_weight SplitPrincipalPlaces.small_mode_weight; rw [←hO,←hL,←hR,←hT]
+  by_cases l : L
+  · rw [if_pos l]; by_cases r : R
+    · rw [if_pos ⟨l,r⟩]; unfold SplitPrincipalPlaces.named_block_row; rw [←hT,SplitPrincipalPlaces.stacked_basis_row V B d N piG dp d4 np nd split X Y xm ym h]
+      by_cases t : T
+      · rw [if_pos t,if_pos ⟨r,t⟩,complex.mul_one]; ring
+      · rw [if_neg t,if_neg (by intro b; exact t b.2),complex.mul_zero,complex.zero_mul,complex.mul_zero]
+    · rw [if_neg (by intro b; exact r b.2),if_neg (by intro b; exact r b.1),complex.mul_zero]
+  · rw [if_neg (by intro b; exact l b.1),if_neg l,complex.zero_mul]
+
++ frect.square_character_abs (c n r : ℕ) (p : ℕ → ℕ) (X v : ℕ → ℕ → ℕ → ℕ) :
+    complex.abs (frect.table_character c n r (fun k => zeta_q (p k*p k)) X v)=1
+  unfold frect.table_character; apply cprod_c.abs_unit; intro k kk; apply cprod_c.abs_unit; intro i ii; apply cprod_c.abs_unit; intro j jj
+  have unit : complex.abs (zeta_q (p k*p k))=1 := by unfold zeta_q; rw [complex.abs_exp]; exact exp_zero
+  rw [cpow_nat.abs_eq,unit]; have pow : ∀ a : ℕ, (1 : ℝ)^a=1 := by intro a; induction a with b ih; (rw [pow_zero.real]); (rw [succ_eq_add_one.nat,pow_succ.real,ih]; ring)
+  exact pow _
+
++ SplitPrincipalPlaces.block_character_bound (V : SplitPrincipalPlaces) (n r : ℕ) (X : ℕ → Mat n r) (v : ℕ → ℕ → ℕ → ℕ) :
+    complex.abs (V.block_character n r X v)≤1
+  unfold SplitPrincipalPlaces.block_character; by_cases integ : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X k i j)≤1
+  · rw [if_pos integ,frect.square_character_abs]; linarith
+  · rw [if_neg integ,complex.abs_zero]; linarith
+
++ TamePlaceList.test_abs_le (Q : TamePlaceList) (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (qp : ∀ k<Q.count, cfin_place (Q.place k)) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (entries : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    complex.abs (Q.test B B.large psi X)≤1
+  obtain ⟨n,nn,roots⟩ := TamePlaceList.character_exponent Q E degree nf qp
+  unfold TamePlaceList.test; by_cases integ : Q.integral B.large B.columns X
+  · rw [if_pos integ]; obtain zero | unit := roots B psi X char entries
+    · rw [zero,complex.abs_zero]; linarith
+    · have pow := cpow_nat.abs_eq (Q.minors B psi X) n; rw [unit,cfs.abs_one] at pow
+      apply pow_le_pow_cancel.real _ 1 n (by omega) (by linarith)
+      have one : ∀ a : ℕ, (1 : ℝ)^a=1 := by intro a; induction a with b ih; (rw [pow_zero.real]); (rw [succ_eq_add_one.nat,pow_succ.real,ih]; ring)
+      rw [one]; linarith
+  · rw [if_neg integ,complex.abs_zero]; linarith
+
++ SplitPrincipalPlaces.mode_weight_bounds (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : ℕ)
+    (test : complex.abs (Q.test B B.large psi X)≤1) : complex.abs (V.large_mode_weight Q B d N psi X h)≤1 ∧ complex.abs (V.small_mode_weight Q B d N Y h)≤1
+  unfold SplitPrincipalPlaces.large_mode_weight SplitPrincipalPlaces.small_mode_weight; constructor
+  · by_cases box : cmat.integral_box (V.ordinary Q d N) B.large B.columns X
+    · rw [if_pos box,complex.abs_mul]; have bd := SplitPrincipalPlaces.block_character_bound V B.large B.columns (fun k => X (V.place k)) (V.refined_digit B h)
+      have le := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (Q.test B B.large psi X)) bd (complex.abs_nonneg _); linarith
+    · rw [if_neg box,complex.abs_zero]; linarith
+  · by_cases box : cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y
+    · rw [if_pos box]; exact SplitPrincipalPlaces.block_character_bound V B.small B.columns _ _
+    · rw [if_neg box,complex.abs_zero]; linarith
+
+#axioms SplitPrincipalPlaces.named_section_factors
+#axioms SplitPrincipalPlaces.mode_weight_bounds
+
++ SplitPrincipalPlaces.annihilator_limit (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (K : ℕ → ℕ → ℂ) (lim : ℕ → ℂ)
+    (conv : ∀ h<(V.sample_frame B).dim, V.column_annihilator B e s (V.refined_digit B h) → ctends_to (fun t => K t h) (lim h)) :
+    ctends_to (fun t => V.annihilator_mode_sum B e s (K t)) (V.annihilator_mode_sum B e s lim)
+  set F := V.sample_frame B with hF; set weight := complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (complex.inv (cmat.nat_entry F.dim)) with hw
+  set keep := fun h => V.column_annihilator B e s (V.refined_digit B h) with hx; set ph := fun h => complex.conj (complex.mul (V.fixed_character B (V.refined_digit B h)) (V.marked_character B h)) with hp
+  set fn := fun h t => if keep h then complex.mul (K t h) (ph h) else complex.zero with hf; set lp := fun h => if keep h then complex.mul (lim h) (ph h) else complex.zero with hl
+  have all : ∀ h<F.dim, ctends_to (fn h) (lp h)
+    intro h hh; by_cases yes : keep h
+    · have seq : fn h=(fun t => complex.mul (ph h) (K t h)) := by funext t; rw [hf,if_pos yes,complex.mul_comm]
+      rw [seq,hl,if_pos yes,complex.mul_comm]; rw [hx] at yes; exact ctends_to.const_mul (ph h) _ _ (conv h hh yes)
+    · have seq : fn h=(fun _ => complex.zero) := by funext t; rw [hf,if_neg yes]
+      rw [seq,hl,if_neg yes]; exact ctends_to.const complex.zero
+  have sum := theta_block.tends_csum F.dim fn lp all
+  have result := ctends_to.const_mul weight _ _ sum; rw [hw,hf,hl,hx,hp] at result
+  unfold SplitPrincipalPlaces.annihilator_mode_sum; rw [←hF]; exact result
+
+#axioms SplitPrincipalPlaces.annihilator_limit
+
+-- Each factor has its own lattice rank, so the box cutoffs follow from the two marginal series.
+structure FourierBlockSeries :=
+  (left_rank right_rank : ℕ)
+  (left right : ℕ → ℕ → ℂ)
+
+-> FourierBlockSeries.box (H : FourierBlockSeries) (h t : ℕ) : ℂ :=
+  complex.mul (csum (gaussian.box_cut H.left_rank t) (H.left h)) (csum (gaussian.box_cut H.right_rank t) (H.right h))
+
+-> FourierBlockSeries.period (H : FourierBlockSeries) (h : ℕ) : ℂ :=
+  complex.mul (clim (fun t => csum (gaussian.box_cut H.left_rank t) (H.left h))) (clim (fun t => csum (gaussian.box_cut H.right_rank t) (H.right h)))
+
+-> FourierBlockSeries.absolute (H : FourierBlockSeries) (h : ℕ) : Prop :=
+  gaussian.absolute_box_sum H.left_rank (H.left h) ∧ gaussian.absolute_box_sum H.right_rank (H.right h)
+
++ FourierBlockSeries.box_tends (H : FourierBlockSeries) (h : ℕ) (abs : H.absolute h) : ctends_to (H.box h) (H.period h)
+  obtain ⟨a,al⟩ := abs.1.1; obtain ⟨b,br⟩ := abs.2.1
+  unfold FourierBlockSeries.period; rw [clim.eq_of_tends_to _ a al,clim.eq_of_tends_to _ b br]
+  exact ctends_to.mul _ _ a b al br
+
++ FourierBlockSeries.annihilator_period (H : FourierBlockSeries) (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (abs : ∀ h<(V.sample_frame B).dim, V.column_annihilator B e s (V.refined_digit B h) → H.absolute h) :
+    ctends_to (fun t => V.annihilator_mode_sum B e s (fun h => H.box h t)) (V.annihilator_mode_sum B e s H.period)
+  apply SplitPrincipalPlaces.annihilator_limit V B e s (fun t h => H.box h t) H.period
+  intro h hh keep; exact FourierBlockSeries.box_tends H h (abs h hh keep)
+
+#axioms FourierBlockSeries.annihilator_period

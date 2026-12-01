@@ -1,0 +1,156 @@
+-- Halving the global matrix transports the complete period and aligns its prime column.
+import modular.half_inclusion_cell
+import modular.prime_packet_character
+
+-> cmat.half_input (X : ℕ → ℕ → ℂ) := cmat.scalar_multiple (complex.of_real (1/2)) X
+-> cmat.double_input (X : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (X i j) (X i j)
+
++ cmat.half_double_input (X : ℕ → ℕ → ℂ) : cmat.half_input (cmat.double_input X)=X
+  funext i; funext j; unfold cmat.half_input cmat.double_input cmat.scalar_multiple; apply complex.ext <;> simp <;> ring
+
++ cmat.double_half_input (X : ℕ → ℕ → ℂ) : cmat.double_input (cmat.half_input X)=X
+  funext i; funext j; unfold cmat.half_input cmat.double_input cmat.scalar_multiple; apply complex.ext <;> simp <;> ring
+
++ SplitDividedLattice.pair_argument_add (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (g X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    L.pair_argument r g (split_osc.add X Y)=split_osc.add (L.pair_argument r g X) (L.pair_argument r g Y)
+  unfold SplitDividedLattice.pair_argument; rw [SplitDividedLattice.inverse_action_add,cmat.place_product_add]
+
++ SplitPrincipalPlaces.half_sample_double (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.prime_half_sample B (split_osc.add X X)=V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun k => X (V.place k)))
+  have eq : (fun k i j => complex.mul (complex.of_real (1/2)) (split_osc.add X X (V.place k) i j))=(fun k => X (V.place k))
+    funext k; exact cmat.half_double_input (X (V.place k))
+  unfold SplitPrincipalPlaces.prime_half_sample SplitPrincipalPlaces.prime_residue; rw [eq]
+
++ SplitPrincipalPlaces.vacuum_input_doubled_column (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → V.prime_inclusion B E piG →
+    (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (X (V.place k) i j)) →
+    V.prime_half_sample B (split_osc.add X X)≠V.prime_inclusion_point B → V.vacuum_input Q d N B piG psi X=complex.zero
+  intro split prime distinct mem miss
+  have law := SplitPrincipalPlaces.prime_inclusion.cell V B d (cm_N1 N0 s) piG X par.d_prime (cm_params.d_mod4 N0 d par) (cm_params.N1_pos N0 d s par) (cm_params.not_dvd_N1_d N0 d s par) split prime distinct mem
+  have no : ¬(∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k)))
+    intro full; apply miss; rw [SplitPrincipalPlaces.half_sample_double]; exact (law.mp full).2
+  unfold SplitPrincipalPlaces.vacuum_input; by_cases ordinary : cmat.integral_box (V.ordinary Q d (cm_N1 N0 s)) (B.large+B.small) B.columns X
+  · rw [if_pos ordinary]; unfold SplitPrincipalPlaces.input_datum; rw [if_neg no]
+  · rw [if_neg ordinary]
+
+prop_structure SplitPrincipalPlaces.doubled_marked_period (V : SplitPrincipalPlaces) (B : DividedBlock) (P : (ℕ → ℕ → ℂ) → Prop) (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (q : (ℕ → ℕ → ℂ) → ℂ) (b : ℝ) (z : ℂ) :=
+  off_column : ∀ Y, P (cmat.half_input Y) → V.prime_half_sample B (M Y)≠V.prime_inclusion_point B → q (cmat.half_input Y)=complex.zero
+  absolute : cfam_abs (fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B) (fun Y => q (cmat.half_input Y)) b
+  sum : cfam_sum (fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B) (fun Y => q (cmat.half_input Y)) z
+
++ SplitPrincipalPlaces.doubled_marked_period.of_support (V : SplitPrincipalPlaces) (B : DividedBlock) (P : (ℕ → ℕ → ℂ) → Prop)
+    (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (q : (ℕ → ℕ → ℂ) → ℂ) (b : ℝ) (z : ℂ)
+    (off : ∀ X, P X → V.prime_half_sample B (M (cmat.double_input X))≠V.prime_inclusion_point B → q X=complex.zero)
+    (ab : cfam_abs P q b) (total : cfam_sum P q z) : V.doubled_marked_period B P M q b z
+  set D := fun Y => P (cmat.half_input Y) with hD
+  set f := fun Y => q (cmat.half_input Y) with hf
+  set cell := fun Y => D Y ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B with hc
+  have into : ∀ Y, D Y → P (cmat.half_input Y) := by intro Y y; rw [hD] at y; exact y
+  have inj : ∀ Y Z, D Y → D Z → cmat.half_input Y=cmat.half_input Z → Y=Z
+    intro Y Z y z eq; rw [←cmat.double_half_input Y,eq,cmat.double_half_input Z]
+  have onto : ∀ X, P X → ∃ Y, D Y ∧ cmat.half_input Y=X := by intro X x; use cmat.double_input X; rw [hD,cmat.half_double_input]; exact ⟨x,rfl⟩
+  have bound := cfam_abs.reindex D P cmat.half_input into inj onto q b ab
+  have sum := cfam_sum.reindex D P cmat.half_input into inj onto q z total
+  rw [←hf] at bound sum
+  have zero : ∀ Y, D Y → V.prime_half_sample B (M Y)≠V.prime_inclusion_point B → f Y=complex.zero
+    intro Y y miss; rw [hf]; apply off (cmat.half_input Y) (into Y y); rw [cmat.double_half_input]; exact miss
+  have restrict := (cfam_sum.support_iff D cell f b z (by intro Y y; rw [hc] at y; exact y.1)
+    (by intro Y y out; apply zero Y y; intro hit; apply out; rw [hc]; exact ⟨y,hit⟩)).mp ⟨bound,sum⟩
+  rw [hc,hD,hf] at restrict; rw [hD,hf] at zero; exact ⟨zero,restrict.1,restrict.2⟩
+
+-- Clear the original denominator before testing divisibility by two in the order.
++ cmat.half_grid_iff (R : ℂ → Prop) (a : ℂ) (n r : ℕ) (Y : Mat n r) :
+    cmat.bounded_matrix (fun z => R (complex.mul a z)) n r (cmat.half_input Y) ↔
+      cmat.bounded_matrix (fun z => ∃ c : ℂ, R c ∧ complex.mul a z=complex.add c c) n r Y
+  set v := complex.of_real (1/2) with hv
+  have half : ∀ z : ℂ, complex.mul v (complex.add z z)=z := by intro z; rw [hv]; apply complex.ext <;> simp <;> ring
+  have twice : ∀ z : ℂ, complex.add (complex.mul v z) (complex.mul v z)=z := by intro z; rw [hv]; apply complex.ext <;> simp <;> ring
+  have entry : ∀ i j, cmat.half_input Y i j=complex.mul v (Y i j) := by intro i j; rw [hv]; rfl
+  constructor
+  · intro mem; constructor
+    · intro i ii j jj; set c := complex.mul a (cmat.half_input Y i j) with hc
+      use c; constructor
+      · rw [hc]; exact mem.1 i ii j jj
+      · have distrib : complex.add c c=complex.mul a (complex.add (complex.mul v (Y i j)) (complex.mul v (Y i j))) := by rw [hc,entry]; ring
+        rw [distrib,twice]
+    · intro i j out; have z := mem.2 i j out; rw [entry] at z; rw [←twice (Y i j),z,complex.add_zero]
+  · intro mem; constructor
+    · intro i ii j jj; obtain ⟨c,ok,eq⟩ := mem.1 i ii j jj
+      have comm : complex.mul a (complex.mul v (Y i j))=complex.mul v (complex.mul a (Y i j)) := by ring
+      rw [entry,comm,eq,half]; exact ok
+    · intro i j out; rw [entry,mem.2 i j out,complex.mul_zero]
+
+-- At the marked sample every selected conjugate frequency has phase one.
++ SplitPrincipalPlaces.prime_character_at_mark (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mark : V.prime_half_sample B X=V.prime_inclusion_point B) : V.prime_character B d N X=complex.one
+  set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set J := V.count*m with hJ
+  set R := V.frequency_radix m with hR; set F := V.frequency_frame m with hF; set p := V.prime_inclusion_point B with hp
+  set h := nfmk.deflate_frequency J R (V.pair_frequency B d N X) with hh
+  set Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) with hY
+  set b := nfmk.reduce_sample J R (V.square_point n r Y) with hb
+  unfold SplitPrincipalPlaces.prime_half_sample at mark; simp only [←hn,←hr,←hm,←hJ,←hR,←hY,←hb,←hp] at mark
+  have norm : complex.abs (F.basis p h)=1 := by rw [hF]; exact nfmk.fourier_basis_abs (V.count*m) (V.frequency_radix m) p h
+  unfold SplitPrincipalPlaces.prime_character; simp only [←hn,←hr,←hm,←hJ,←hR,←hY,←hh,←hb,←hF,←hp,mark]
+  rw [complex.mul_conj,←complex.abs_sq,norm]; norm_num
+
+-> SplitPrincipalPlaces.marked_packet_value (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in if V.prime_pair_domain B X then
+    complex.mul (complex.inv (cmat.nat_entry (V.frequency_count m))) (V.complement_value T d N m (cm_adelic.flatten B.columns X)) else complex.zero
+
++ SplitPrincipalPlaces.prime_packet_at_mark (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    1≤D → (∀ k<V.count, (V.prime k)∣D) → ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, V.prime_half_sample B X=V.prime_inclusion_point B →
+      V.prime_packet_value T B d N X=V.marked_packet_value T B d N X
+  intro split ep distinct dp mult X mark
+  set m := (B.large+B.small)*B.columns with hm; set N := cm_N1 N0 s with hN; set C := cmat.nat_entry (V.frequency_count m) with hC
+  have packet := SplitPrincipalPlaces.prime_packet_character V T B N0 d s D piG par; rw [←hN] at packet
+  have formula := packet split ep distinct dp mult X
+  simp only [←hN,←hm,←hC,SplitPrincipalPlaces.prime_character_at_mark V B d N X mark,complex.one_mul] at formula
+  have positive : 0<V.frequency_count m := by unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive; apply SplitPrincipalPlaces.radix_positive; intro k kk; have pp := (split.valid k kk).1.1; omega
+  have nz : C≠complex.zero := by rw [hC]; exact complex.of_real_nat_ne_zero _ positive
+  have undo : ∀ v : ℂ, complex.mul (complex.inv C) (complex.mul C v)=v := by intro v; rw [←complex.mul_assoc,complex.inv_mul_cancel C nz,complex.one_mul]
+  unfold SplitPrincipalPlaces.marked_packet_value; simp only [←hm,←hC]; rw [←undo (V.prime_packet_value T B d N X),formula]
+  by_cases yes : V.prime_pair_domain B X
+  · simp only [if_pos yes]
+  · simp only [if_neg yes,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.prime_character_at_mark
+#axioms SplitPrincipalPlaces.prime_packet_at_mark
+
+-- The exterior physical period exactly measures the remaining marked-cell comparison.
+prop_structure SplitPrincipalPlaces.doubled_point_comparison (V : SplitPrincipalPlaces) (B : DividedBlock) (S P : (ℕ → ℕ → ℂ) → Prop) (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f local q : (ℕ → ℕ → ℂ) → ℂ) (a : ℝ) (x z line product : ℂ) :=
+  balance : let cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B in let outside := fun Y => S Y ∧ ¬cell Y in
+    ∃ inside tail : ℂ, cfam_sum cell (fun Y => complex.sub (q (cmat.half_input Y)) (local Y)) inside ∧ cfam_abs outside f a ∧ cfam_sum outside f tail ∧
+      complex.sub z x=complex.sub inside tail ∧ (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ inside=tail)
+
++ SplitPrincipalPlaces.doubled_marked_period.compare (V : SplitPrincipalPlaces) (B : DividedBlock) (S P : (ℕ → ℕ → ℂ) → Prop)
+    (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f local q : (ℕ → ℕ → ℂ) → ℂ) (a b : ℝ) (x z line product : ℂ)
+    (reference : V.doubled_marked_period B P M q b z) (sub : ∀ Y, P (cmat.half_input Y) → S Y)
+    (value : ∀ Y, P (cmat.half_input Y) → V.prime_half_sample B (M Y)=V.prime_inclusion_point B → f Y=local Y)
+    (ab : cfam_abs S f a) (total : cfam_sum S f x) (eq : complex.conj (complex.mul line z)=product) :
+    V.doubled_point_comparison B S P M f local q a x z line product
+  set cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B with hc
+  set g := fun Y => q (cmat.half_input Y) with hg
+  have ba := reference.absolute; have su := reference.sum; rw [←hc,←hg] at ba su
+  have law := cfam_sum.localized_comparison cell S cell g f b a z x (by intro Y h; exact h) (by intro Y h; rw [hc] at h; exact sub Y h.1)
+    (by intro Y h miss; exfalso; exact miss h) ⟨ba,su⟩ ⟨ab,total⟩
+  obtain ⟨ba',su',i,t,si,bt,st,diff,iff⟩ := law
+  have point := complex.conj_point_eq line x z product eq
+  have crit : complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ i=t
+    constructor
+    · intro hit; obtain zero | same := point.mp hit; (left; exact zero); (right; exact iff.mp same.symm)
+    · intro hit; apply point.mpr; obtain zero | same := hit; (left; exact zero); (right; exact (iff.mpr same).symm)
+  have cmp := cfam_sum.congr cell cell (fun Y => complex.sub (g Y) (f Y)) (fun Y => complex.sub (g Y) (local Y)) i
+    (by intro Y; rfl) (by intro Y mem; rw [hc] at mem; rw [value Y mem.1 mem.2]) si
+  rw [hc,hg] at cmp; rw [hc] at bt st; use i,t; exact ⟨cmp,bt,st,diff,crit⟩
+
+#axioms cmat.half_double_input
+#axioms cmat.double_half_input
+#axioms SplitDividedLattice.pair_argument_add
+#axioms SplitPrincipalPlaces.half_sample_double
+#axioms SplitPrincipalPlaces.vacuum_input_doubled_column
+#axioms SplitPrincipalPlaces.doubled_marked_period.of_support
+#axioms cmat.half_grid_iff
+#axioms SplitPrincipalPlaces.doubled_marked_period.compare

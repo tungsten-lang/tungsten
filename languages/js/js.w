@@ -37,6 +37,7 @@ use t/compiler
 # A function a loaded unit, JS->Tungsten kernel (BLADE_JS_TUNGSTEN=1), or the in-process
 # ARM64 JIT compiled runs natively; the rest run in tier 0.
 -> js_dispatch_in_realm(c, f, this, argc, a0, a1, a2, a3, more)
+  c = c ## JS:Code
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
     js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
   tail_ok = !c.node.is_a?(JaFunc) || !c.node.has_tail || JS_CALL_DEPTH[0] < 64
@@ -68,7 +69,7 @@ use t/compiler
   wk_call(f, this, argc, a0, a1, a2, a3, more)
 
 -> js_dispatch(i, f, this, argc, a0, a1, a2, a3, more)
-  c = f.code
+  c = f.code ## JS:Code
   fr = c.realm
   if fr != nil && fr != JS_REALM[0]
     prev = JS_REALM[0]

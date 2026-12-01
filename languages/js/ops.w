@@ -118,6 +118,7 @@ JS_BIG_OP_NAMES = {1 => "addition", 2 => "subtraction", 3 => "multiplication", 4
 
 # x + 1 or x - 1 for ++ and -- (x already ToNumeric).
 -> js_inc(x, up)
+  return up ? js_add(x, ~1.0) : js_sub(x, ~1.0) if js_number?(x)
   return JS:BigIntValue.new(x.v + (up ? 1 : -1)) if x.is_a?(JS:BigIntValue)
   up ? js_add(x, ~1.0) : js_sub(x, ~1.0)
 

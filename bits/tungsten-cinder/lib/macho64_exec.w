@@ -276,6 +276,121 @@ MACHO_SHA256_FN_PTR = i64[3]
     i += 1
   ""
 
+# ---- Symbols for profilers (`CINDER_SYMBOL_MAP=<path>`, `CINDER_LOCAL_SYMBOLS=1`) ----
+# The executable's `LC_SYMTAB` holds no local symbols (`nlocalsym = 0`), so `sample`/`atos` name every
+# address after the nearest exported symbol. With either knob set, the input objects keep their local
+# text-symbol names. `CINDER_SYMBOL_MAP` makes the linker write `<hex vmaddr> <hex size> <name>` for
+# every live text symbol, sorted by address (vmaddr is unslid: `MACHO_TEXT_VMADDR`-based);
+# `CINDER_LOCAL_SYMBOLS=1` also lists them as local symbols in the executable's `LC_SYMTAB`, so
+# `sample`, `atos` and debuggers see them directly (`sample` merges leaf frames it names alike, so
+# without them its self-time attribution is lost even with the map).
+
+-> macho_symbol_map_path
+  p = env("CINDER_SYMBOL_MAP")
+  return nil if p == nil || p == ""
+  p
+
+-> macho_local_symbols_wanted?
+  env("CINDER_LOCAL_SYMBOLS") == "1"
+
+-> macho_assembler_temp_name?(nm)
+  nm == "" || nm.starts_with?("ltmp") || nm.starts_with?("l_") || nm.starts_with?("L")
+
+-> macho_hex(v)
+  digits = "0123456789abcdef"
+  return "0" if v == 0
+  sb = StringBuffer(16)
+  sh = 60
+  started = false
+  while sh >= 0
+    d = (v >> sh) & 15
+    started = true if d != 0
+    sb << digits.slice(d, 1) if started
+    sh -= 4
+  sb.to_s()
+
+# Every live text symbol in `[text_lo, text_end)` as `[addrs, names, ord]`, `ord` ascending by address.
+-> macho_collect_text_symbols(active_objs, text_lo, text_end)
+  addrs = i64[0]
+  names = []
+  oi = 0
+  while oi < active_objs.size()
+    obj = active_objs[oi]
+    lnames = obj.sym_lnames
+    nsym_s = obj.sym_names.size()
+    nsec_s = obj.sections.size()
+    sy = 0
+    while sy < nsym_s
+      nt = (obj.sym_ntype[sy] ## i64) & 0xFF
+      ns = (obj.sym_nsect[sy] ## i64) & 0xFF
+      if (nt & 0xE0) == 0 && (nt & 0x0E) == 0x0E && ns >= 1 && ns < nsec_s
+        s_obj = obj.sections[ns]
+        live = s_obj.out_kind == MEXEC_TEXT
+        if live && s_obj.ds_enabled
+          s_aid = s_obj.sym_to_atom[sy] ## i64
+          live = s_aid >= 0 && s_obj.atom_live[s_aid] != 0
+        nm = (nt & 0x01) != 0 ? obj.sym_names[sy] : (lnames != nil ? lnames[sy] : "")
+        va = obj.sym_vaddr[sy]
+        if live && nm != "" && va >= text_lo && va < text_end
+          addrs.push(va)
+          names.push(nm)
+      sy += 1
+    oi += 1
+
+  # Heapsort an index permutation ascending by `(addr, index)`
+  n = addrs.size()
+  ord = i64[n]
+  i = 0
+  while i < n
+    ord[i] = i
+    i += 1
+  k_h = (n >> 1) - 1
+  end_h = n
+  while true
+    if k_h >= 0
+      cur_h = k_h
+      k_h -= 1
+    else
+      break if end_h <= 1
+      end_h -= 1
+      t = ord[0]; ord[0] = ord[end_h]; ord[end_h] = t
+      cur_h = 0
+    while true
+      l_h = (cur_h << 1) + 1
+      break if l_h >= end_h
+      mx_h = l_h
+      r_h = l_h + 1
+      if r_h < end_h && (addrs[ord[r_h]] > addrs[ord[l_h]] || (addrs[ord[r_h]] == addrs[ord[l_h]] && ord[r_h] > ord[l_h]))
+        mx_h = r_h
+      break if addrs[ord[cur_h]] > addrs[ord[mx_h]] || (addrs[ord[cur_h]] == addrs[ord[mx_h]] && ord[cur_h] >= ord[mx_h])
+      t = ord[cur_h]; ord[cur_h] = ord[mx_h]; ord[mx_h] = t
+      cur_h = mx_h
+  [addrs, names, ord]
+
+-> macho_write_symbol_map(path, text_syms, text_end)
+  addrs = text_syms[0]
+  names = text_syms[1]
+  ord = text_syms[2]
+  n = addrs.size()
+  sb = StringBuffer(n * 40 + 64)
+  i = 0
+  while i < n
+    a = addrs[ord[i]]
+    # Size runs to the next distinct address (aliases share the following symbol's start)
+    j = i + 1
+    while j < n && addrs[ord[j]] == a
+      j += 1
+    nxt = j < n ? addrs[ord[j]] : text_end
+    sb << macho_hex(a)
+    sb << " "
+    sb << macho_hex(nxt - a)
+    sb << " "
+    sb << names[ord[i]]
+    sb << "\n"
+    i += 1
+  write_file(path, sb.to_s())
+  nil
+
 # ---- 2. Mach-O 64 `MH_OBJECT` & BSD `.a` Static Archive Parser ----
 
 + MachOObjSec
@@ -301,6 +416,7 @@ MACHO_SHA256_FN_PTR = i64[3]
   rw :name, :bb, :base_off, :obj_len, :valid, :has_exotic_reloc, :hdr_flags, :has_text_sec_reloc
   rw :sections                  # 1-based (`sections[0] = nil`, `sections[1..nsects]`)
   rw :sym_names, :sym_ntype, :sym_nsect, :sym_ndesc, :sym_nval, :sym_vaddr
+  rw :sym_lnames                # local text-symbol names, read only when `CINDER_SYMBOL_MAP` is set (else nil)
   rw :ext_defs                  # Array of `[sym_name, sym_idx, is_weak_def]`
   rw :common_defs               # Array of `[sym_name, size, align_pow2]`
   rw :needed_undefs             # Array of `[sym_name, is_weak_ref]` referenced by kept relocs
@@ -318,6 +434,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     @sym_ndesc = u16[0]
     @sym_nval = i64[0]
     @sym_vaddr = i64[0]
+    @sym_lnames = nil
     @ext_defs = []
     @common_defs = []
     @needed_undefs = []
@@ -402,6 +519,8 @@ MACHO_SHA256_FN_PTR = i64[3]
       @sym_ndesc = u16[nsyms]
       @sym_nval  = i64[nsyms]
       @sym_vaddr = i64[nsyms]
+      want_lnames = macho_symbol_map_path() != nil || macho_local_symbols_wanted?()
+      @sym_lnames = Array.new(nsyms, "") if want_lnames
 
       si = 0
       while si < nsyms
@@ -432,6 +551,11 @@ MACHO_SHA256_FN_PTR = i64[3]
               @common_defs.push([nm, nval, al_p2])
             elsif tf == 0x00 && nval == 0 && nm.starts_with?("_objc_msgSend$")
               @has_exotic_reloc = true
+        elsif want_lnames && (ntype & 0xE0) == 0 && (ntype & 0x0E) == 0x0E && strx < strsize && nsect >= 1 && nsect < @sections.size()
+          # Local text symbol (static function): its name is kept apart from `@sym_names` so linking is unchanged
+          if @sections[nsect].out_kind == MEXEC_TEXT
+            lnm = macho_read_cstr_z(@bb, str_base + strx, str_lim)
+            @sym_lnames[si] = lnm if !macho_assembler_temp_name?(lnm)
         si += 1
 
     # Collect actually-referenced undefined external symbols & validate relocation types on kept sections
@@ -1981,6 +2105,12 @@ MACHO_SHA256_FN_PTR = i64[3]
         sy += 1
       oi += 1
 
+    symmap_path = macho_symbol_map_path()
+    text_syms = nil
+    if symmap_path != nil || macho_local_symbols_wanted?()
+      text_syms = macho_collect_text_symbols(active_objs, text_sec_vaddr, text_sec_vaddr + text_buf.len)
+      macho_write_symbol_map(symmap_path, text_syms, text_sec_vaddr + text_buf.len) if symmap_path != nil
+
     global_vaddr = {"__mh_execute_header" => MACHO_TEXT_VMADDR, "___dso_handle" => MACHO_TEXT_VMADDR}
     global_fsec = {"__mh_execute_header" => fsec_text, "___dso_handle" => fsec_text}
     global_is_tls = {}
@@ -2309,7 +2439,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     fstarts_buf.align_to(8, 0)
 
     # 7d. `LC_SYMTAB` & `LC_DYSYMTAB` indirect symbol table
-    # Emit `[extdefs..., undefs...]` (clean minimal symbol table: exported symbols + imported symbols)
+    # Emit `[locals..., extdefs..., undefs...]` (clean minimal symbol table: exported symbols + imported symbols;
+    # the locals only with `CINDER_LOCAL_SYMBOLS=1`)
     ext_syms = [["__mh_execute_header", 0x1F, fsec_text, 0x0010, MACHO_TEXT_VMADDR], ["_main", 0x0F, fsec_text, 0, main_vaddr]]
     if @export_dynamic
       eki = 0
@@ -2322,9 +2453,13 @@ MACHO_SHA256_FN_PTR = i64[3]
             ext_syms.push([enm, 0x0F, global_fsec[enm], 0, global_vaddr[enm]])
         eki += 1
 
+    # `CINDER_LOCAL_SYMBOLS=1`: every live text symbol as a local (`N_SECT`) entry ahead of the extdefs
+    n_loc = 0
+    n_loc = text_syms[0].size() if text_syms != nil && macho_local_symbols_wanted?()
+
     undef_syms = []
     undef_sym_idx_map = {}
-    base_undef_idx = ext_syms.size()
+    base_undef_idx = n_loc + ext_syms.size()
     iki = 0
     while iki < import_keys.size()
       unm = import_keys[iki][0]
@@ -2336,9 +2471,20 @@ MACHO_SHA256_FN_PTR = i64[3]
         undef_syms.push([unm, ndesc])
       iki += 1
 
-    strtab_buf = ByteBuf.new((ext_syms.size() + undef_syms.size()) * 20 + 16)
+    strtab_buf = ByteBuf.new((n_loc + ext_syms.size() + undef_syms.size()) * 20 + 16)
     strtab_buf.put_u8(0)
-    symtab_buf = ByteBuf.new((ext_syms.size() + undef_syms.size()) * 16 + 16)
+    symtab_buf = ByteBuf.new((n_loc + ext_syms.size() + undef_syms.size()) * 16 + 16)
+
+    li = 0
+    while li < n_loc
+      l_ord = text_syms[2][li]
+      sx = strtab_buf.put_cstr(text_syms[1][l_ord])
+      symtab_buf.put_u32_le(sx)
+      symtab_buf.put_u8(0x0E)       # N_SECT, local
+      symtab_buf.put_u8(fsec_text)
+      symtab_buf.put_u16_le(0)
+      symtab_buf.put_u64_le(text_syms[0][l_ord])
+      li += 1
 
     si = 0
     while si < ext_syms.size()
@@ -2531,7 +2677,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     out.put_u32_le(0x02)
     out.put_u32_le(24)
     out.put_u32_le(symoff)
-    out.put_u32_le(ext_syms.size() + undef_syms.size())
+    out.put_u32_le(n_loc + ext_syms.size() + undef_syms.size())
     out.put_u32_le(stroff)
     out.put_u32_le(strtab_buf.len)
 
@@ -2539,10 +2685,10 @@ MACHO_SHA256_FN_PTR = i64[3]
     out.put_u32_le(0x0B)
     out.put_u32_le(80)
     out.put_u32_le(0)                      # ilocalsym
-    out.put_u32_le(0)                      # nlocalsym
-    out.put_u32_le(0)                      # iextdefsym
+    out.put_u32_le(n_loc)                  # nlocalsym
+    out.put_u32_le(n_loc)                  # iextdefsym
     out.put_u32_le(ext_syms.size())        # nextdefsym
-    out.put_u32_le(ext_syms.size())        # iundefsym
+    out.put_u32_le(n_loc + ext_syms.size()) # iundefsym
     out.put_u32_le(undef_syms.size())      # nundefsym
     out.put_u32_le(0); out.put_u32_le(0)   # toc
     out.put_u32_le(0); out.put_u32_le(0)   # modtab

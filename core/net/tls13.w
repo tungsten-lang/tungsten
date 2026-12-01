@@ -1103,6 +1103,16 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
         post_handshake(r[1])
     nil
 
+  # Is there something to read (bytes, or the end of the stream) within ms? read waits at
+  # most 20 s for a record and reports that expiry as the end of the stream; waiting here
+  # first lets an owner wait as long as it decides (a slow response, an idle HTTP/2
+  # connection) and keeps the record deadline for a record that stops half-way.
+  -> wait_readable(ms)
+    return true if @closed || @fd < 0 || @rend - @rpos > 0
+    dl = ccall_nobox("__w_deadline_ticks_after_ms", ms ## i64) ## i64
+    r = ccall_nobox("w_socket_park_until", @fd ## i64, 1 ## i64, dl) ## i64
+    r != 0
+
   -> close
     @write_lock.lock
     begin

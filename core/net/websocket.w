@@ -369,10 +369,13 @@ WS_STATE_CLOSED     = 3
     sock = nil
     tconn = nil
     begin
-      sock = Socket.connect_timeout(u[:host], u[:port], 10000)
       if u[:tls]
-        tconn = TlsConn.new(sock, u[:host], ["http/1.1"])
-        tconn.handshake()
+        dl = ccall_nobox("__w_deadline_ticks_after_ms", 10000 ## i64) ## i64
+        fd = ccall_nobox("w_socket_connect_fd_until", u[:host], u[:port] ## i64, dl) ## i64
+        raise "socket: connect failed" if fd < 0
+        tconn = TlsConn.new(u[:host], u[:port], ["http/1.1"], true, nil, nil, fd)
+      else
+        sock = Socket.connect_timeout(u[:host], u[:port], 10000)
     rescue e
       @error = "Connection failed: " + e.to_s
       @state = WS_STATE_CLOSED
@@ -413,7 +416,6 @@ WS_STATE_CLOSED     = 3
       @transport.close()
       return false
 
-    # Read HTTP 101 response header bytes until \r\n\r\n
     raw = ByteArray.new(0)
     he = -1
     while he < 0
@@ -428,37 +430,46 @@ WS_STATE_CLOSED     = 3
       n = raw.size
       if n >= 4 && raw[n - 4] == 13 && raw[n - 3] == 10 && raw[n - 2] == 13 && raw[n - 1] == 10
         he = n - 4
-      if n > 32768
-        @error = "WebSocket handshake header too large"
+      if n > 16384
+        @error = "WebSocket response headers too large"
         @state = WS_STATE_CLOSED
         @close_code = 1006
         @transport.close()
         return false
 
-    head_s = str_of(bslice(raw, 0, he))
-    lines = head_s.split("\r\n")
-    if lines.size == 0 || lines[0].index(" 101") == nil
-      @error = "WebSocket upgrade rejected: " + (lines.size > 0 ? lines[0] : "")
+    head_str = str_of(bslice(raw, 0, he))
+    lines = head_str.split("\r\n")
+    if lines.size == 0 || !lines[0].starts_with?("HTTP/1.1 101")
+      @error = "WebSocket upgrade rejected: " + (lines.size > 0 ? lines[0] : "empty")
       @state = WS_STATE_CLOSED
       @close_code = 1006
       @transport.close()
       return false
-    rh = {}
-    i = 1
-    while i < lines.size
-      cpos = lines[i].index(":")
-      if cpos != nil
-        rh[lines[i].slice(0, cpos).strip.downcase] = lines[i].slice(cpos + 1, lines[i].size - cpos - 1).strip
-      i += 1
-    if rh["sec-websocket-accept"] != want_accept
+
+    resp_hdrs = {}
+    li = 1
+    while li < lines.size
+      ln = lines[li]
+      ci = ln.index(":")
+      if ci != nil
+        hk = ln.slice(0, ci).strip.downcase
+        hv = ln.slice(ci + 1, ln.size - ci - 1).strip
+        resp_hdrs[hk] = hv
+      li += 1
+
+    if resp_hdrs["sec-websocket-accept"] != want_accept
       @error = "Invalid Sec-WebSocket-Accept header"
       @state = WS_STATE_CLOSED
-      @close_code = 1006
+      @close_code = 1002
       @transport.close()
       return false
-    @protocol = rh["sec-websocket-protocol"] != nil ? rh["sec-websocket-protocol"] : ""
-    @extensions = rh["sec-websocket-extensions"] != nil ? rh["sec-websocket-extensions"] : ""
-    @deflate_enabled = want_deflate && @extensions.downcase.index("permessage-deflate") != nil
+
+    @protocol = resp_hdrs["sec-websocket-protocol"] == nil ? "" : resp_hdrs["sec-websocket-protocol"]
+    ext_h = resp_hdrs["sec-websocket-extensions"]
+    @extensions = ext_h == nil ? "" : ext_h
+    if ext_h != nil && ext_h.downcase.index("permessage-deflate") != nil
+      @deflate_enabled = true
+
     @last_rx_ms = ws_now_ms()
     @last_pong_ms = @last_rx_ms
     @state = WS_STATE_OPEN

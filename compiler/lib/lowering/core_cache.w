@@ -159,13 +159,17 @@ incremental_core_cache_state = {
     value = ""
   core_abi_field(name) + core_abi_field(value)
 
--> auto_closed_world_node_safe?(node, top_level)
+# Is `node` (a top-level program expression when top_level) free of the dynamic
+# features that rule out closed-world lowering? `self_eval` is true inside a
+# class whose own `eval` method an implicit-self `eval(...)` call reaches.
+# `why` (an Array, or nil) receives the first offending node.
+-> auto_closed_world_node_safe?(node, top_level, self_eval = false, why = nil)
   if node == nil
     return true
   if type(node) == "Array"
     i = 0
     while i < node.size()
-      if !auto_closed_world_node_safe?(node[i], false)
+      if !auto_closed_world_node_safe?(node[i], false, self_eval, why)
         return false
       i += 1
     return true
@@ -174,12 +178,14 @@ incremental_core_cache_state = {
   kind = ast_kind(node)
   if kind in (:class_def :module_def :trait_def)
     if !top_level
+      why.push(node) if why != nil
       return false
     body = ast_get(node, :body)
     if body != nil
+      own_eval = self_eval || auto_closed_world_defines_eval?(body)
       i = 0
       while i < body.size()
-        if !auto_closed_world_node_safe?(body[i], true)
+        if !auto_closed_world_node_safe?(body[i], true, own_eval, why)
           return false
         i += 1
     return true
@@ -188,38 +194,77 @@ incremental_core_cache_state = {
     if body != nil
       i = 0
       while i < body.size()
-        if !auto_closed_world_node_safe?(body[i], true)
+        if !auto_closed_world_node_safe?(body[i], true, self_eval, why)
           return false
         i += 1
     return true
   if kind in (:fn_def :method_def :gpu_kernel_def)
     if !top_level
+      why.push(node) if why != nil
       return false
-    return auto_closed_world_node_safe?(ast_get(node, :body), false)
+    return auto_closed_world_node_safe?(ast_get(node, :body), false, self_eval, why)
   if kind == :call
     cname = ast_get(node, :name)
-    if cname in ("eval" "define_method" "class_eval" "module_eval" "instance_eval")
+    if cname in ("define_method" "class_eval" "module_eval" "instance_eval")
+      why.push(node) if why != nil
+      return false
+    # Core's dynamic `eval` is a global function: a call with an explicit
+    # receiver, or an implicit-self call in a class that defines its own
+    # `eval`, is an ordinary method call.
+    if cname == "eval" && !auto_closed_world_user_eval_call?(node, self_eval)
+      why.push(node) if why != nil
       return false
     if ast_get(node, :receiver) == nil && cname in ("ccall" "ccall_nobox" "ccall_rawargs")
       cargs = ast_get(node, :args)
       if cargs != nil && cargs.size() > 0 && is_ast_node?(cargs[0]) && ast_kind(cargs[0]) == :string
         target = ast_get(cargs[0], :value)
         if target != nil && (target.starts_with?("w_class_add_") || target.starts_with?("w_define_") || target.starts_with?("w_eval"))
+          why.push(node) if why != nil
           return false
   children = ast_children_nested(node)
   i = 0
   while i < children.size()
-    if !auto_closed_world_node_safe?(children[i], false)
+    if !auto_closed_world_node_safe?(children[i], false, self_eval, why)
       return false
     i += 1
   true
+
+# Does a class body define an instance method named `eval`?
+-> auto_closed_world_defines_eval?(body)
+  i = 0
+  while i < body.size()
+    d = body[i]
+    if is_ast_node?(d) && ast_kind(d) == :method_def && ast_get(d, :name) == "eval"
+      return true
+    i += 1
+  false
+
+-> auto_closed_world_user_eval_call?(node, self_eval)
+  recv = ast_get(node, :receiver)
+  if recv == nil || (is_ast_node?(recv) && ast_kind(recv) == :self_ref)
+    return self_eval
+  true
+
+# TUNGSTEN_EXPLAIN_CLOSED_WORLD=1: say on stderr why a program is not lowered
+# closed-world (its untyped calls then keep dynamic dispatch).
+-> auto_closed_world_explain(why_text)
+  if env("TUNGSTEN_EXPLAIN_CLOSED_WORLD") == "1"
+    ccall("w_eputs", "closed-world lowering off: " + why_text)
+  false
+
+-> auto_closed_world_node_where(top, node)
+  where = ast_get(top, :source_path)
+  where = "?" if where == nil
+  line = is_ast_node?(node) ? node.line : nil
+  where = where + ":" + line.to_s() if line != nil
+  where + " (" + ast_kind(node).to_s() + (is_ast_node?(node) && ast_get(node, :name) != nil ? " " + ast_get(node, :name).to_s() : "") + ")"
 
 -> auto_closed_world_enabled?(ast)
   if env("TUNGSTEN_AUTO_CLOSED_WORLD") == "0" || ast == nil || ast.expressions == nil
     return false
   c_inc = env("TUNGSTEN_C_INCLUDES")
   if c_inc != nil && c_inc != ""
-    return false
+    return auto_closed_world_explain("TUNGSTEN_C_INCLUDES is set")
   expressions = ast.expressions
   contracts = incremental_core_cache_contracts(expressions)
   if contracts[:protect] || contracts[:types] || contracts[:methods]
@@ -236,16 +281,22 @@ incremental_core_cache_state = {
     i += 1
   if !has_core
     return false
+  # Explaining lists every offending top-level expression, not just the first.
+  explain = env("TUNGSTEN_EXPLAIN_CLOSED_WORLD") == "1"
+  safe = true
   i = 0
   while i < expressions.size()
     node = expressions[i]
     key = lowering_definition_key(node)
     if key != nil && !definition_from_core?(node) && core_keys[key] == true
-      return false
-    if !definition_from_core?(node) && !auto_closed_world_node_safe?(node, true)
-      return false
+      return false if !explain
+      safe = auto_closed_world_explain("the program redefines core's " + key + " at " + auto_closed_world_node_where(node, node))
+    why = explain ? [] : nil
+    if !definition_from_core?(node) && !auto_closed_world_node_safe?(node, true, false, why)
+      return false if !explain
+      safe = auto_closed_world_explain(why.size() > 0 ? auto_closed_world_node_where(node, why[0]) : auto_closed_world_node_where(node, node))
     i += 1
-  true
+  safe
 
 -> incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, auto_closed_world = false)
   retain_mark = incremental_core_cache_state[:retain_mark]

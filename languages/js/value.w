@@ -169,12 +169,12 @@ JS_HTMLDDA_FLAG[0] = 0
     nil
 
 -> js_nullish?(v)
-  v == nil || v == JS_NULL
+  v == nil || (wvalue_bits(v) ## i64) == (wvalue_bits(JS_NULL) ## i64)
 
 # ToBoolean (§7.1.2).
 -> js_truthy(v)
   return v if v == true || v == false
-  return false if v == nil || v == JS_NULL
+  return false if v == nil || (wvalue_bits(v) ## i64) == (wvalue_bits(JS_NULL) ## i64)
   if js_number?(v)
     return v != ~0.0 && v == v
   return v.size > 0 if js_string?(v)

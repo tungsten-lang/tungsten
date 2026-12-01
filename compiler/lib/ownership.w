@@ -468,6 +468,9 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
   # Dominators are built lazily, only when a scope holds a producer from a
   # block other than the block of its scope_pop.
   idom = nil
+  # Producers a scope_pop will release, from that pop on: an instruction after
+  # the pop that still reads one makes it escape (see below).
+  popped_live = {}
   # temp → class name for :load_class results; construct_producer_class
   # needs to know that a construct's receiver IS the guarded class.
   class_temps = {}
@@ -519,6 +522,29 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
       if op in (:string_i64 :symbol_i64) && wire_get(inst, :temp) != nil && texts != nil
         names[wire_get(inst, :temp)] = texts[wire_get(inst, :string_id)]
 
+      # A value read after the pop of the scope it was made in would be
+      # released there while still in use. A `begin` body is such a scope, and
+      # `r = f()` inside it used after the begin/rescue reaches its use with no
+      # phi when the rescue path leaves (raises or returns), so nothing else
+      # marks it: it escapes here instead.
+      if popped_live.size() > 0 && op != :scope_push && op != :scope_pop
+        opnds = loop_release_operands(inst)
+        if opnds != nil
+          oi = 0
+          while oi < opnds.size()
+            if popped_live[opnds[oi]] == true
+              escaped[opnds[oi]] = true
+              popped_live.delete(opnds[oi])
+            oi += 1
+        else
+          # Operands this scan cannot read: keep every pending value alive.
+          pk = popped_live.keys()
+          oi = 0
+          while oi < pk.size()
+            escaped[pk[oi]] = true
+            oi += 1
+          popped_live = {}
+
       # Scope tracking
       if op == :scope_push
         scope_stack.push({id: wire_get(inst, :id), temps: []})
@@ -559,6 +585,10 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
                 kept.push(temp)
             ti += 1
           scope_locals[scope[:id]] = kept
+          ki = 0
+          while ki < kept.size()
+            popped_live[kept[ki]] = true if escaped[kept[ki]] != true
+            ki += 1
       elsif op == :phi_ssa
         # Treat the phi and every incoming value as one escaping group.  An
         # incoming producer may only dominate one branch, so freeing it at a

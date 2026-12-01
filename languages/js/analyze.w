@@ -26,10 +26,13 @@ JA_EMPTY_ARR = []
 + JaBinding
   rw :name, :kind, :scope, :slot, :local, :captured, :writes, :reads, :value_uses, :callee_uses, :fnode, :tdz, :decl_pos, :early_read, :init_before_fns, :id, :lidx, :cell, :decl_const
 
+  rw :lex_m, :lex_n   # tier 0 (walk.w wk_cell): the lexical map that lacked this global name at size lex_n
   -> new(@name, @kind, @scope)
     @slot = -1
     @lidx = -1
     @cell = nil
+    @lex_m = nil
+    @lex_n = 0
     @decl_const = false
     @local = nil
     @captured = false
@@ -53,8 +56,13 @@ JA_EMPTY_ARR = []
 # A resolved identifier occurrence: the binding and the scope it is written in.
 + JaRef
   rw :binding, :scope, :hops
+  rw :fast_f, :rfast, :wfast, :wtdz   # tier 0's cached access path in fast_f's code (walk.w wk_ref_fill)
   -> new(@binding, @scope)
     @hops = nil
+    @fast_f = nil
+    @rfast = nil
+    @wfast = nil
+    @wtdz = false
 
 + JaScope
   rw :kind, :parent, :func, :names, :env_count, :id, :node, :per_iter, :order, :is_with, :has_dyn, :tdz_bindings, :has_dispose

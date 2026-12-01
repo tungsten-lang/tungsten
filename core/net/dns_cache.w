@@ -29,6 +29,9 @@ DNS_STATE = [nil]
 DNS_TTL_FLOOR = 30
 DNS_TTL_CEIL = 3600
 DNS_NEG_TTL = 10
+# The system resolver (getaddrinfo) reports no record TTL; its answers are kept this long
+# (as Chrome and Safari do) instead of DNS_TTL_FLOOR.
+DNS_SYSTEM_TTL = 300
 
 -> dns_cache
   DNS_STATE[0] = DnsCache.new(DnsResolver.new) if DNS_STATE[0] == nil
@@ -209,6 +212,15 @@ DNS_NEG_TTL = 10
     @map = {}
     @m.unlock
 
+  # get, after dropping a cached failure (one retry when a lost UDP packet left a negative entry).
+  -> retry_get(host, part = "")
+    k = part.size == 0 ? host : host + "|" + part
+    @m.lock
+    cur = @map[k]
+    @map.delete(k) if cur != nil && !cur.ok?
+    @m.unlock
+    get(host, part)
+
 
 # ---- the resolver ----
 
@@ -226,8 +238,11 @@ DNS_NEG_TTL = 10
 
   # → DnsAnswer (A and AAAA).
   -> lookup(host)
-    return dns_system_lookup(host) if @backend == "system"
-    @up.lookup(host)
+    return @up.lookup(host) if @backend != "system"
+    ans = dns_system_lookup(host)
+    if ans != nil && ans.ok? && ans.ttl < DNS_SYSTEM_TTL
+      return DnsAnswer.new(ans.host, ans.v4, ans.v6, DNS_SYSTEM_TTL, ans.backend)
+    ans
 
   -> close
     @up.close if @up != nil

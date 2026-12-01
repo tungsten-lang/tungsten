@@ -79,10 +79,14 @@ WK_RETURN = 3
 WK_POOL = []
 
 -> wk_act(f, fobj, fe, this, n)
-  return WK_POOL.pop.reset(f, fobj, fe, this, n) if WK_POOL.size > 0
+  f = f ## JaFunc
+  if WK_POOL.size > 0
+    a = WK_POOL.pop ## WkAct
+    return a.reset(f, fobj, fe, this, n)
   WkAct.new(f, fobj, fe, this, n)
 
 -> wk_release(act)
+  act = act ## WkAct
   if WK_POOL.size < 256
     act.reset(nil, nil, nil, nil, 0)
     WK_POOL.push(act)
@@ -396,7 +400,7 @@ WK_JIT_FN_THRESH = 32
 WK_JIT_OSR_THRESH = 16
 
 -> wk_call(f, this, argc, a0, a1, a2, a3, more)
-  c = f.code
+  c = f.code ## JS:Code
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
     js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
   if JS_DEADLINE_SEC[0] > ~0.0
@@ -404,7 +408,8 @@ WK_JIT_OSR_THRESH = 16
     return wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
   if c.jit_fp != 0 && (!c.node.has_tail || JS_CALL_DEPTH[0] < 64)
     return jit_enter_fn(c, f, this, argc, a0, a1, a2, a3, more)
-  if c.jit_state == 0
+  # (warm-up profiling for the JIT; with the JIT off it would only allocate)
+  if c.jit_state == 0 && JIT_ENABLED[0]
     if JS_ARENA_STATE[2] == 0
       if this.is_a?(JS:Object) && !this.shape.dict && this.shape.count == 0 && this.shape.inline == OBJ_INLINE && this.shape.ibase == OBJ_IBASE
         prev_rsh = c.ctor_rsh
@@ -533,7 +538,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   js_throw_range("Maximum call stack size exceeded.") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
   JS_CALL_DEPTH[0] = d
   while true
-    jf = f.code.node
+    jf = f.code.node ## JaFunc
     if jf.unsupported0 != nil
       JS_CALL_DEPTH[0] = d - 1
       JS_REALM[0] = saved_realm
@@ -542,7 +547,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       JS_CALL_DEPTH[0] = d - 1
       JS_REALM[0] = saved_realm
       js_throw_type("Cannot call a class constructor " + jf.name + " without |new|")
-    n = jf.node
+    n = jf.node ## JsNode
     if n.has?(F_GENERATOR) || n.has?(F_ASYNC)
       JS_CALL_DEPTH[0] = d - 1
       r = nil
@@ -553,7 +558,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         raise ex
       JS_REALM[0] = saved_realm
       return r
-    act = wk_act(jf, f, js_fenv(f), this, jf.nlocals)
+    act = wk_act(jf, f, js_fenv(f), this, jf.nlocals) ## WkAct
     act.argc = argc
     act.args = more
     act.a0 = a0
@@ -577,7 +582,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       raise ex
     JS_CUR_ACT[0] = act.caller
     wk_release(act)
-    if r != WK_TAIL
+    if !wk_same?(r, WK_TAIL)
       if JS_GC_ON[0] && jf.one_shot
         jf.one_shot = false
         jf.node = nil
@@ -717,6 +722,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   wk_body(jf, act)
 
 -> wk_body(jf, act)
+  jf = jf ## JaFunc
+  act = act ## WkAct
   n = jf.node
   if jf.arrow && n.has?(F_EXPR_BODY)
     return wk_ev(n.b, act)
@@ -733,11 +740,15 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     act.disp = prev_disp
     js_dispose_resources_sync(my_cap, false, nil)
     return act.sig == WK_RETURN ? act.rv : nil
-  wk_hoist_functions(n.b, act)
+  # (n.d false: the body declares no functions, as wk_block notes for blocks)
+  if n.d != false
+    n.d = false if !wk_hoist_functions(n.b, act)
   wk_stmts(n.b, act)
   act.sig == WK_RETURN ? act.rv : nil
 
 -> wk_prologue(jf, act, argc, a0, a1, a2, a3, more)
+  jf = jf ## JaFunc
+  act = act ## WkAct
   if (jf.uses_this || jf.dynamic) && !jf.strict && !jf.arrow
     act.this = js_sloppy_this(act.this)
   # a named function expression sees itself under its name in its own outer scope
@@ -962,6 +973,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 # Entering a scope with an environment record (or TDZ lexical bindings).
 -> wk_scope_enter(sc, act)
+  sc = sc ## JaScope
+  act = act ## WkAct
   if sc.has_env?
     if sc.env_count > 7 || sc.has_dyn
       e = JS:EnvN.new(act.env, sc.env_count)
@@ -1025,6 +1038,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 # ---- bindings ----
 
 -> wk_env_at(act, hops)
+  act = act ## WkAct
   e = act.env
   while hops > 0
     js_throw_type("tier 0: no environment " + hops.to_s + " above, in " + act.f.name.to_s + " (" + (act.f.analysis.url == nil ? "" : act.f.analysis.url) + ":" + act.f.node.pos.to_s + ")") if e == nil
@@ -1034,6 +1048,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   e
 
 -> wk_hops(ref)
+  ref = ref ## JaRef
   h = ref.hops
   if h == nil
     h = ref.scope.func.analysis.env_hops(ref.scope, ref.binding.scope)
@@ -1044,11 +1059,17 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   b.decl_const == true
 
 -> wk_cell(b)
+  b = b ## JaBinding
   if b.kind != :lexical
     lm = js_lexical_map()
-    if lm.size > 0
+    n = lm.size
+    # script-level lexical names are only ever added: a name the map lacked at size n is
+    # still missing while the size is n
+    if n > 0 && !(b.lex_n == n && wk_same?(b.lex_m, lm))
       lc = lm[b.name]
       return lc if lc != nil
+      b.lex_m = lm
+      b.lex_n = n
   c = b.cell
   if c == nil
     c = b.kind == :lexical ? js_lcell(b.name) : js_gcell(b.name)
@@ -1056,7 +1077,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   c
 
 -> wk_check_tdz(b, v)
-  if v == JS_TDZ
+  if (wvalue_bits(v) ## i64) == (wvalue_bits(JS_TDZ) ## i64)
     if b.kind == :this
       js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.")
     js_throw_reference("Cannot access '" + b.name + "' before initialization.")
@@ -1069,14 +1090,108 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     f = f.parent
   nil
 
+# ---- cached access paths ----
+# A JaRef run in its function's own code (act.f is ref.fast_f) keeps where its binding's value
+# lives once resolved, so a read or write skips the binding's kind tests: rfast (reads) and
+# wfast (writes) are lidx >= 0 for act.locals[lidx], -1 - (hops << 24 | slot) for an
+# environment slot hops above act.env, WK_REF_FE for the function's single captured value
+# (act.fe), or WK_NOFAST when only the general path is right (globals, imports, `with` and
+# sloppy-eval scopes, this, constants, a named function expression's own name). wtdz: a write
+# that is not an initialization checks the dead zone first. Every read still checks it.
+WK_NOFAST = 1 << 46
+WK_REF_FE = 0 - (1 << 45)
+
+-> wk_same?(a, b)
+  (wvalue_bits(a) ## i64) == (wvalue_bits(b) ## i64)
+
+-> wk_tdz?(v)
+  (wvalue_bits(v) ## i64) == (wvalue_bits(JS_TDZ) ## i64)
+
+-> wk_ref_fill(ref, act)
+  ref = ref ## JaRef
+  act = act ## WkAct
+  f = act.f ## JaFunc
+  r = WK_NOFAST
+  w = WK_NOFAST
+  wt = false
+  b = ref.binding ## JaBinding
+  if b != nil
+    k = b.kind
+    wt = k == :let || k == :const || k == :class || k == :class_inner || k == :param
+    if k != :import && k != :dyn_eval && !f.dynamic && !b.global?
+      env_at = WK_NOFAST
+      if b.slot >= 0 && b.slot < 16777216
+        h = wk_hops(ref)
+        env_at = -1 - ((h << 24) | b.slot) if h >= 0
+      if !wk_same?(b.scope.func, f)
+        r = wk_same?(f.single, b) ? WK_REF_FE : env_at
+      elsif b.slot >= 0
+        r = env_at
+      elsif k != :this && b.lidx >= 0
+        r = b.lidx
+      if k != :self && k != :const && k != :class_inner && k != :this
+        w = b.slot >= 0 ? env_at : (b.lidx >= 0 ? b.lidx : WK_NOFAST)
+  ref.rfast = r
+  ref.wfast = w
+  ref.wtdz = wt
+  ref.fast_f = f
+  nil
+
+-> wk_ref_load(m, act)
+  act = act ## WkAct
+  return act.locals[m] if m >= 0
+  return act.fe if m == WK_REF_FE
+  h = -1 - m
+  js_env_get(wk_env_at(act, h >> 24), h & 16777215)
+
+-> wk_ref_store(m, act, v)
+  act = act ## WkAct
+  if m >= 0
+    act.locals[m] = v
+    return v
+  h = -1 - m
+  js_env_set(wk_env_at(act, h >> 24), h & 16777215, v)
+  v
+
+# The value of ref through its cached path, or JS_TDZ when it has none here (or the binding
+# is in its dead zone): the caller then takes the general path, which also throws.
+-> wk_ref_fast_get(ref, act)
+  ref = ref ## JaRef
+  act = act ## WkAct
+  if !wk_same?(ref.fast_f, act.f)
+    wk_ref_fill(ref, act)
+  m = ref.rfast
+  return JS_TDZ if m == WK_NOFAST
+  wk_ref_load(m, act)
+
+# Writes v through ref's cached path; false when it has none (the caller takes the general path).
+-> wk_ref_fast_set(ref, v, act, init)
+  ref = ref ## JaRef
+  act = act ## WkAct
+  if !wk_same?(ref.fast_f, act.f)
+    wk_ref_fill(ref, act)
+  m = ref.wfast
+  return false if m == WK_NOFAST
+  return false if !init && ref.wtdz && wk_tdz?(wk_ref_load(m, act))
+  wk_ref_store(m, act, v)
+  true
+
 -> wk_read_ref_static(ref, act)
-  b = ref.binding
+  ref = ref ## JaRef
+  act = act ## WkAct
+  v = wk_ref_fast_get(ref, act)
+  return v if !wk_tdz?(v)
+  b = ref.binding ## JaBinding
   return js_mod_read_import(b.scope.func.mod_rec, b.name) if b.kind == :import
   return js_gget(js_gcell(b.name)) if b.kind == :dyn_eval
   if b.global?
-    c = wk_cell(b)
-    if c.value == JS_HOLE && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
+    c = wk_cell(b) ## JS:GlobalCell
+    v = c.value
+    if wk_same?(v, JS_HOLE) && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
       js_throw_reference("Cannot access '" + b.name + "' before initialization.")
+    # a script-level let/const/class: its cell is the lexical map's own entry, the one
+    # js_gget's slow path (every const) would look up by name, so its value is the answer
+    return v if b.kind == :lexical
     return js_gget(c)
   if b.scope.func != act.f
     v = act.f.single == b ? act.fe : js_env_get(wk_env_at(act, wk_hops(ref)), b.slot)
@@ -1086,7 +1201,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   wk_check_tdz(b, act.locals[b.lidx])
 
 -> wk_write_ref_static(ref, v, act, init = false)
-  b = ref.binding
+  ref = ref ## JaRef
+  act = act ## WkAct
+  return v if wk_ref_fast_set(ref, v, act, init)
+  b = ref.binding ## JaBinding
   js_throw_type("Attempted to assign to readonly property.") if b.kind == :import
   return js_gset(js_gcell(b.name), v, act.f.strict) if b.kind == :dyn_eval
   if b.global?
@@ -1111,7 +1229,11 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   v
 
 -> wk_read_ref(ref, act)
-  b = ref.binding
+  ref = ref ## JaRef
+  act = act ## WkAct
+  v = wk_ref_fast_get(ref, act)
+  return v if !wk_tdz?(v)
+  b = ref.binding ## JaBinding
   return js_mod_read_import(b.scope.func.mod_rec, b.name) if b.kind == :import
   if act.f.dynamic || b.kind == :dyn_eval
     dyn = wk_dyn_find(b.name, ref, act)
@@ -1119,9 +1241,13 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       return dyn[0] == :with ? wk_with_get(dyn[1], b.name, act.f.strict) : dyn[1][b.name]
   return js_gget(js_gcell(b.name)) if b.kind == :dyn_eval
   if b.global?
-    c = wk_cell(b)
-    if c.value == JS_HOLE && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
+    c = wk_cell(b) ## JS:GlobalCell
+    v = c.value
+    if wk_same?(v, JS_HOLE) && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
       js_throw_reference("Cannot access '" + b.name + "' before initialization.")
+    # a script-level let/const/class: its cell is the lexical map's own entry, the one
+    # js_gget's slow path (every const) would look up by name, so its value is the answer
+    return v if b.kind == :lexical
     return js_gget(c)
   if b.scope.func != act.f
     v = act.f.single == b ? act.fe : js_env_get(wk_env_at(act, wk_hops(ref)), b.slot)
@@ -1131,7 +1257,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   wk_check_tdz(b, act.locals[b.lidx])
 
 -> wk_write_ref(ref, v, act, init = false)
-  b = ref.binding
+  ref = ref ## JaRef
+  act = act ## WkAct
+  return v if wk_ref_fast_set(ref, v, act, init)
+  b = ref.binding ## JaBinding
   if !init && (act.f.dynamic || b.kind == :dyn_eval)
     dyn = wk_dyn_find(b.name, ref, act)
     if dyn != nil
@@ -1166,6 +1295,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 # A write to a binding declared in the current function at the current point (params,
 # hoisted functions): its scope's environment is the innermost one.
 -> wk_write(b, v, act)
+  b = b ## JaBinding
+  act = act ## WkAct
   return js_gset(wk_cell(b), v, act.f.strict) if b.global?
   if b.slot >= 0
     js_env_set(act.env, b.slot, v)
@@ -1200,6 +1331,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_hoist_functions(stmts, act)
+  act = act ## WkAct
   any = false
   i = 0
   while i < stmts.size
@@ -1257,6 +1389,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 # ---- statements ----
 
 -> wk_stmts(list, act)
+  act = act ## WkAct
   i = 0
   n = list.size
   while i < n
@@ -1266,38 +1399,14 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_ex(s, act)
+  s = s ## JsNode
+  act = act ## WkAct
   k = s.kind
   if k == :expr_stmt
     # the completion value (eval); a function's return value replaces it on return
     act.rv = wk_ev(s.a, act)
   elsif k == :var_decl
-    is_using = s.str == "using"
-    i = 0
-    while i < s.list.size
-      d = s.list[i]
-      if is_using
-        v = wk_ev(d.b, act)
-        js_add_disposable_resource(act.disp, v, :sync, false, nil)
-        wk_write_ref(d.a.x, v, act, true)
-      elsif d.a.kind != :ident
-        wk_bind(d.a, wk_ev(d.b, act), act, s.str != "var")
-      elsif d.b != nil
-        if s.str == "var" && (act.f.dynamic || d.a.x.binding.kind == :dyn_eval)
-          # ResolveBinding BEFORE evaluating Initializer (§14.3.2.1)
-          dyn = wk_dyn_find(d.a.str, d.a.x, act)
-          v = wk_ev(d.b, act)
-          if dyn != nil
-            if dyn[0] == :with
-              wk_with_set(dyn[1], d.a.str, v, act.f.strict)
-            else
-              dyn[1][d.a.str] = v
-          else
-            wk_write_ref_static(d.a.x, v, act, false)
-        else
-          wk_write_ref(d.a.x, wk_ev(d.b, act), act, s.str != "var")
-      elsif s.str != "var"
-        wk_write_ref(d.a.x, nil, act, true)
-      i += 1
+    wk_var_decl(s, act)
   elsif k == :if
     # if, loops, try and switch complete with undefined when nothing inside produced a
     # value (UpdateEmpty: the completion value eval and scripts report)
@@ -1317,7 +1426,47 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   elsif k == :while
     act.rv = nil
     wk_while(s, act, nil)
-  elsif k == :do_while
+  else
+    wk_ex_more(s, act, k)
+  nil
+
+-> wk_var_decl(s, act)
+  s = s ## JsNode
+  act = act ## WkAct
+  is_using = s.str == "using"
+  i = 0
+  while i < s.list.size
+    d = s.list[i] ## JsNode
+    if is_using
+      v = wk_ev(d.b, act)
+      js_add_disposable_resource(act.disp, v, :sync, false, nil)
+      wk_write_ref(d.a.x, v, act, true)
+    elsif d.a.kind != :ident
+      wk_bind(d.a, wk_ev(d.b, act), act, s.str != "var")
+    elsif d.b != nil
+      if s.str == "var" && (act.f.dynamic || d.a.x.binding.kind == :dyn_eval)
+        # ResolveBinding BEFORE evaluating Initializer (§14.3.2.1)
+        dyn = wk_dyn_find(d.a.str, d.a.x, act)
+        v = wk_ev(d.b, act)
+        if dyn != nil
+          if dyn[0] == :with
+            wk_with_set(dyn[1], d.a.str, v, act.f.strict)
+          else
+            dyn[1][d.a.str] = v
+        else
+          wk_write_ref_static(d.a.x, v, act, false)
+      else
+        wk_write_ref(d.a.x, wk_ev(d.b, act), act, s.str != "var")
+    elsif s.str != "var"
+      wk_write_ref(d.a.x, nil, act, true)
+    i += 1
+  nil
+
+# The statements wk_ex does not handle itself (kept apart so the common ones run in a small frame).
+-> wk_ex_more(s, act, k)
+  s = s ## JsNode
+  act = act ## WkAct
+  if k == :do_while
     act.rv = nil
     wk_do_while(s, act, nil)
   elsif k == :break
@@ -1394,9 +1543,11 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_block(node, list, act)
+  node = node ## JsNode
+  act = act ## WkAct
   sc = node.x
   saved = act.env
-  if sc.is_a?(JaScope) && sc.has_dispose
+  if sc != nil && sc.is_a?(JaScope) && sc.has_dispose
     prev_disp = act.disp
     my_cap = JS:DisposeCap.new
     act.disp = my_cap
@@ -1412,7 +1563,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     act.env = saved
     js_dispose_resources_sync(my_cap, false, nil)
     return nil
-  if sc.is_a?(JaScope)
+  if sc != nil && sc.is_a?(JaScope)
     wk_scope_enter(sc, act)
   if node.d != false
     node.d = false if !wk_hoist_functions(list, act)
@@ -1422,6 +1573,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 # Did a break/continue (act.sig) end at this loop? Clears it when so.
 -> wk_loop_signal(act, labels)
+  act = act ## WkAct
   sg = act.sig
   return 0 if sg == 0
   if sg == WK_BREAK || sg == WK_CONTINUE
@@ -1446,6 +1598,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   false
 
 -> wk_while(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   ofp = s.osr_fp
   if ofp > 0 && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
     rc = jit_run_osr_fp(ofp, act)
@@ -1470,6 +1624,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_do_while(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   while true
     js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
@@ -1482,6 +1638,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_for(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   fs = s.x
   saved = act.env
   has_disp = fs.is_a?(JaScope) && fs.has_dispose
@@ -1548,6 +1706,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_for_in(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   fs = s.x
   saved = act.env
   per = fs.is_a?(JaScope) && fs.has_env?
@@ -1587,6 +1747,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   js_throw(js_make_error("SyntaxError", "for await outside async function"))
 
 -> wk_for_of(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   return wk_for_await(s, act, labels) if s.has?(F_AWAIT)
   fs = s.x
   saved = act.env
@@ -1676,6 +1838,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_try(s, act)
+  s = s ## JsNode
+  act = act ## WkAct
   return wk_try_catch(s, act) if s.d == nil
   # try/finally: the finally block runs after the try (and catch) completes however it
   # completes; its own abrupt completion replaces the pending one
@@ -1706,6 +1870,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_try_catch(s, act)
+  s = s ## JsNode
+  act = act ## WkAct
   saved = act.env
   begin
     wk_ex(s.a, act)
@@ -1770,6 +1936,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   m
 
 -> wk_switch(s, act, labels)
+  s = s ## JsNode
+  act = act ## WkAct
   saved = act.env
   bs = s.x
   d = wk_ev(s.a, act)
@@ -1820,6 +1988,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 # ---- expressions ----
 
 -> wk_ev(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   lim = JIT_RT_TBL[156]
   if lim > 0
     sp = jit_cur_sp()
@@ -1832,22 +2002,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if k == :string
     return e.str
   if k == :member
-    return act.argc.to_f if e.has?(F_ARGS_LEN)
-    return wk_super_get(e, act) if e.a.kind == :super
-    o = wk_ev(e.a, act)
-    if e.has?(F_COMPUTED)
-      idx = wk_ev(e.b, act)
-      if js_array?(o) && (js_array_flags(o) & 15) == JS_AF_ARRAY && js_number?(idx)
-        ii = jsr_i32(wvalue_bits(idx) ## i64)
-        if ii >= 0 && ii < o.size && ii.to_f == idx
-          return o[ii]
-      wk_throw_nullish(o, act, e) if js_nullish?(o)
-      return js_getv(o, idx)
-    wk_throw_nullish(o, act, e) if js_nullish?(o)
-    if e.b.kind == :private_name
-      act.pos = e
-      return js_priv_get(o, wk_read_ref(e.b.x, act))
-    return js_getp_ic(o, e.b.str, wk_ic(e))
+    return wk_member(e, act)
   if k == :call
     act.pos = e
     return wk_call_expr(e, act)
@@ -1855,6 +2010,35 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     return wk_binary(e, act)
   if k == :assign
     return wk_assign(e, act)
+  wk_ev_more(e, act, k)
+
+# o.p / o[k] (not a call's callee).
+-> wk_member(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
+  return act.argc.to_f if e.has?(F_ARGS_LEN)
+  ea = e.a ## JsNode
+  return wk_super_get(e, act) if ea.kind == :super
+  o = wk_ev(ea, act)
+  if e.has?(F_COMPUTED)
+    idx = wk_ev(e.b, act)
+    if js_array?(o) && (js_array_flags(o) & 15) == JS_AF_ARRAY && js_number?(idx)
+      ii = jsr_i32(wvalue_bits(idx) ## i64)
+      if ii >= 0 && ii < o.size && ii.to_f == idx
+        return o[ii]
+    wk_throw_nullish(o, act, e) if js_nullish?(o)
+    return js_getv(o, idx)
+  wk_throw_nullish(o, act, e) if js_nullish?(o)
+  eb = e.b ## JsNode
+  if eb.kind == :private_name
+    act.pos = e
+    return js_priv_get(o, wk_read_ref(eb.x, act))
+  js_getp_ic(o, eb.str, wk_ic(e))
+
+# The kinds wk_ev does not handle itself (kept apart so the common kinds run in a small frame).
+-> wk_ev_more(e, act, k)
+  e = e ## JsNode
+  act = act ## WkAct
   if k == :logical
     if e.a.kind == :logical
       stack = []
@@ -1999,6 +2183,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 WK_SHORT = WkShort.new
 
 -> wk_chain(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   k = e.kind
   if k == :member
     return act.argc.to_f if e.has?(F_ARGS_LEN)
@@ -2042,8 +2228,12 @@ WK_SHORT = WkShort.new
   wk_ev(e, act)
 
 -> wk_read_ident(e, act)
-  ref = e.x
-  b = ref.binding
+  e = e ## JsNode
+  act = act ## WkAct
+  ref = e.x ## JaRef
+  v = wk_ref_fast_get(ref, act)
+  return v if !wk_tdz?(v)
+  b = ref.binding ## JaBinding
   if b.kind == :global && b.writes == 0 && !act.f.dynamic
     nm = e.str
     return nil if nm == "undefined"
@@ -2058,6 +2248,8 @@ WK_SHORT = WkShort.new
   wk_read_ref(ref, act)
 
 -> wk_this(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   f = act.f
   if !f.arrow || f.script || f.mod_rec != nil
     v = (!f.script && f.mod_rec == nil && f.this_binding != nil && f.this_binding.slot >= 0) ? js_env_get(act.env_at_entry, f.this_binding.slot) : act.this
@@ -2102,6 +2294,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   wk_binop_code(WK_OPS[op], a, b, op)
 
 -> wk_assign_op(e, cur, rhs)
+  e = e ## JsNode
   c = e.d
   if c == nil
     c = WK_AOPS[e.str]
@@ -2109,11 +2302,14 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   wk_binop_code(c, cur, rhs, e.str)
 
 -> wk_binary(e, act)
-  if e.a.kind == :private_name
+  e = e ## JsNode
+  act = act ## WkAct
+  ea = e.a ## JsNode
+  if ea.kind == :private_name
     o = wk_ev(e.b, act)
     js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
     return o.is_a?(JS:Base) && o.priv_has?(wk_read_ref(e.a.x, act))
-  if e.a.kind == :binary
+  if ea.kind == :binary
     stack = []
     cur = e
     while cur.kind == :binary && cur.a.kind != :private_name
@@ -2175,6 +2371,8 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   wk_binop_code(c, a, b, e.str)
 
 -> wk_unary(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   op = e.str
   if op == "typeof"
     a = e.a
@@ -2236,7 +2434,9 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   js_throw(js_make_error("SyntaxError", "tier 0: unary " + op))
 
 -> wk_update(e, act)
-  t = e.a
+  e = e ## JsNode
+  act = act ## WkAct
+  t = e.a ## JsNode
   inc = e.str == "++"
   if t.kind == :call
     wk_ev(t, act)
@@ -2293,13 +2493,15 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   e.has?(F_PREFIX) ? nv : old
 
 -> wk_assign(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   op = e.str
-  t = e.a
+  t = e.a ## JsNode
   if t.kind == :call
     wk_ev(t, act)
     js_throw_reference("Invalid left-hand side in assignment")
   if t.kind == :ident
-    ref = t.x
+    ref = t.x ## JaRef
     if act.f.dynamic || ref.binding.kind == :dyn_eval
       dyn = wk_dyn_find(t.str, ref, act)
       if dyn != nil
@@ -2319,7 +2521,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         else
           dyn[1][t.str] = v
         return v
-    strict_unres = act.f.strict && op == "=" && ref.binding.kind == :global && wk_cell(ref.binding).value == JS_HOLE && !js_lexical_map().has_key?(ref.binding.name)
+    strict_unres = act.f.strict && op == "=" && ref.binding.kind == :global && wk_same?(wk_cell(ref.binding).value, JS_HOLE) && !js_lexical_map().has_key?(ref.binding.name)
     if op == "="
       v = wk_ev(e.b, act)
       js_throw_reference("Can't find variable: " + ref.binding.name) if strict_unres
@@ -2507,6 +2709,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
 
 # The inline cache of a property node (made on first use; kept in the node's x).
 -> wk_ic(e)
+  e = e ## JsNode
   ic = e.x
   if ic == nil
     ic = i64[4]
@@ -2514,6 +2717,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   ic
 
 -> wk_args(list, act)
+  act = act ## WkAct
   out = []
   i = 0
   while i < list.size
@@ -2611,7 +2815,9 @@ WK_POLY_JIT_CNTS = {}
   out
 
 -> wk_call_expr(e, act)
-  c = e.a
+  e = e ## JsNode
+  act = act ## WkAct
+  c = e.a ## JsNode
   tail = e.has?(F_TAIL)
   return wk_super_call(e, act) if c.kind == :super
   if c.kind == :chain && c.a.kind == :member
@@ -2755,6 +2961,7 @@ WK_POLY_JIT_CNTS = {}
 
 # Call node e's arguments, then the call (a non-callable f throws once they are evaluated).
 -> wk_call_args(f, this, e, act, tail = false)
+  act = act ## WkAct
   list = e.list
   n = list.size
   if wk_has_spread?(list)
@@ -2776,6 +2983,8 @@ WK_POLY_JIT_CNTS = {}
   tail ? wk_tail_set(f, this, n, args[0], args[1], args[2], args[3], args) : js_call(f, this, n, args[0], args[1], args[2], args[3], args)
 
 -> wk_new(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   f = wk_ev(e.a, act)
   list = e.list
   n = list.size
@@ -2795,6 +3004,8 @@ WK_POLY_JIT_CNTS = {}
   js_new(f, JS_IC_SCRATCH, n, args[0], args[1], args[2], args[3], args)
 
 -> wk_array(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   out = []
   holes = false
   i = 0
@@ -2811,6 +3022,8 @@ WK_POLY_JIT_CNTS = {}
   holes ? js_mark_holey(out) : js_mark_array(out)
 
 -> wk_object(e, act)
+  e = e ## JsNode
+  act = act ## WkAct
   o = js_new_object(js_realm().object_proto)
   i = 0
   while i < e.list.size

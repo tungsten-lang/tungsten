@@ -92,6 +92,7 @@ import modular.named_mode_factors
 import modular.gluing_mode_balance
 import modular.named_mode_action
 import modular.principal_orbit_fourier
+import modular.paired_row_projection
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1014,6 +1015,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.principal_character_sum
 #axioms SplitPrincipalPlaces.orbit_basis_sum
 #axioms SplitPrincipalPlaces.orbit_error_orthogonal
+#axioms SplitPrincipalPlaces.dual_translate_sum
+#axioms SplitPrincipalPlaces.inclusion_pairing
+#axioms SplitPrincipalPlaces.orbit_error_paired
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

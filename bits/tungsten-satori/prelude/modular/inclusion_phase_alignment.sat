@@ -1,0 +1,90 @@
+-- Termwise phase cancellation on a residue accepted by the chosen inclusion.
+import modular.conjugate_block_slices
+import algebra.frame_peak
+
++ SplitPrincipalPlaces.inclusion_phase (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let F := V.frequency_frame m in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    1≤D → (∀ k<V.count, (V.prime k)∣D) → ∀ b<F.ambient, V.inclusion_samples E B piG b=complex.one → ∀ h<F.dim,
+      complex.mul (cmat.nat_entry (V.frequency_count m)) (complex.mul (F.basis b h) (V.frequency_coefficient m B.flat_inclusion h))=complex.one
+  intro split ep distinct dp mult b bb hit
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm; set F := V.frequency_frame m with hF
+  set x := V.inclusion_samples E B piG with hx
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have reg := SplitPrincipalPlaces.frame_regular V m pos; rw [←hF] at reg
+  have high : F.ambient=F.dim := by rw [hF]; rfl
+  have peak := ((MetricFrame.mem_iff_project_eq F reg x).mp (MetricFrame.square_contains F high reg x)) b bb; rw [hit] at peak
+  have pack := SplitPrincipalPlaces.inclusion_packet V N0 d s piG par; rw [←hN,←hE] at pack
+  have coef := (pack split ep distinct D dp mult B).1; rw [←hm,←hF,←hx] at coef
+  have count : F.dim=V.frequency_count m := by rw [hF]; rfl
+  have size : (V.adelic_packet d N m B.flat_inclusion).terms=F.dim := by rw [hF]; rfl
+  have get : ∀ h<F.dim, F.coordinates x h=V.frequency_coefficient m B.flat_inclusion h := by intro h hh; exact coef h (by rw [size]; exact hh)
+  have norm : ∀ h<F.dim, complex.abs (complex.mul (complex.of_real ((F.dim):ℝ)) (complex.mul (F.basis b h) (F.coordinates x h)))≤1
+    intro h hh; have basis := nfmk.fourier_basis_abs (V.count*m) (V.frequency_radix m) b h
+    have eq : F=nfmk.fourier_frame (V.count*m) (V.frequency_radix m) := by rw [hF]; rfl
+    rw [←eq] at basis; rw [complex.abs_mul,complex.abs_mul,get h hh,basis,complex.abs_of_real_nonneg _ (cast_nonneg.real F.dim),count]
+    have val := SplitPrincipalPlaces.frequency_coefficient_norm V m B.flat_inclusion h pos; nlinarith
+  intro h hh; have term := MetricFrame.peak_contribution F x b peak norm h hh; rw [get h hh,count] at term; exact term
+
+#axioms SplitPrincipalPlaces.inclusion_phase
+
++ SplitPrincipalPlaces.prime_packet_on_inclusion (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → V.prime_pair_domain B X →
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (fun i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j))) →
+    complex.mul (cmat.nat_entry (V.frequency_count m)) (V.prime_packet_value T B d N X)=V.complement_value T d N m x
+  intro split ep distinct dp mult fx domain test
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := cm_adelic.flatten r X with hx; set U := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) with hU
+  set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set F := V.frequency_frame m with hF
+  set b := nfmk.reduce_sample J R (V.square_point n r U) with hb; set h := nfmk.deflate_frequency J R (V.pair_frequency B d N X) with hh
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+  have size : F.ambient=prod_below J R ∧ F.dim=prod_below J R := by rw [hF,hJ,hR]; exact ⟨rfl,rfl⟩
+  have bb : b<F.ambient := by rw [size.1,hb]; unfold nfmk.reduce_sample; apply nfmk.enc_lt; intro i ii; exact mod_lt.nat _ _ (rad i ii)
+  have bh := (nfmk.frequency_division J R rad (V.pair_frequency B d N X)).1; rw [←hh,←size.2] at bh
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have frac : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d s piG par; rw [←hN] at half
+  have mem : ∀ k<V.count, ∀ i<n, ∀ j<r, E (U k i j)
+    intro k kk i ii j jj; rw [hU]; apply field.1.2.2.2.2 _ _ (csubfield.contains_crat E field _ frac)
+    exact cm_adelic.flatten_entry_mem E n r X (by rw [←hm,←hx]; exact fx) (V.place k) ⟨V.prime k,split.valid k kk⟩ i ii j jj
+  have integer : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (U k i j)≤1
+    intro k kk i ii j jj; rw [hU]; exact nfres.mul_le_one (V.prime k) (V.place k) (split.valid k kk) _ _ (half split k kk) (domain k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1
+  have hit := SplitPrincipalPlaces.inclusion_at_square_point V B d N piG par.d_prime d4 np nd split (by rw [←hE]; exact distinct) U
+  rw [←hn,←hr,←hm,←hJ,←hR,←hb,←hE] at hit
+  have accepted : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (U k) := by rw [hU]; exact test
+  have ok := hit mem integer; rw [if_pos accepted] at ok
+  have peak := SplitPrincipalPlaces.inclusion_phase V B N0 d s D piG par; rw [←hN,←hE,←hn,←hr,←hm,←hF] at peak
+  have val := peak split ep distinct dp mult b bb ok h bh
+  unfold SplitPrincipalPlaces.prime_packet_value; rw [←hn,←hr,←hm,←hJ,←hR,←hF,←hU,←hb,←hh,if_pos domain]
+  have group : ∀ c u v w : ℂ, complex.mul c (complex.mul (complex.mul u v) w)=complex.mul (complex.mul c (complex.mul u w)) v := by intro c u v w; ring
+  rw [group,val,complex.one_mul,hx]
+
+#axioms SplitPrincipalPlaces.prime_packet_on_inclusion
+
+-> SplitPrincipalPlaces.half_block_at (V : SplitPrincipalPlaces) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : ℕ) : Prop :=
+  V.big_slice B e piG s (V.translate_matrix d N B.columns z Y) ∧ V.small_slice B (V.translate_matrix d N B.columns z (fun w i => Y w (B.large+i)))
+
++ SplitPrincipalPlaces.chosen_block_nonzero (V : SplitPrincipalPlaces) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : ℕ) :
+    z<V.size B.columns → V.half_block_at B e d N piG s Y z → V.chosen_block_sum B e d N piG s Y≠complex.zero
+  intro zz hit zero; set k := V.size B.columns with hk; set p := fun h => V.half_block_at B e d N piG s Y h with hp
+  set f := fun h => if p h then complex.one else complex.zero with hf
+  have val : V.chosen_block_sum B e d N piG s Y=csum k f
+    unfold SplitPrincipalPlaces.chosen_block_sum; rw [←hk]; apply csum.congr; intro h hh; rw [hf,hp]; unfold SplitPrincipalPlaces.half_block_at
+    by_cases big : V.big_slice B e piG s (V.translate_matrix d N B.columns h Y)
+    · rw [if_pos big,complex.one_mul]; by_cases small : V.small_slice B (V.translate_matrix d N B.columns h (fun w i => Y w (B.large+i)))
+      · rw [if_pos small,if_pos ⟨big,small⟩]
+      · rw [if_neg small,if_neg (by intro both; exact small both.2)]
+    · rw [if_neg big,if_neg (by intro both; exact big both.1),complex.zero_mul]
+  have re : complex.re (csum k f)=0 := by rw [←val,zero]; rfl
+  rw [csum.re] at re
+  have nn : ∀ h<k, 0≤complex.re (f h) := by intro h hh; rw [hf]; by_cases ok : p h; (rw [if_pos ok]; norm_num); (rw [if_neg ok]; norm_num)
+  have term := single_le_sum.real (fun h => complex.re (f h)) k z nn zz
+  have yes : p z := by rw [hp]; exact hit
+  rw [re,hf,if_pos yes] at term; norm_num at term
+
+#axioms SplitPrincipalPlaces.chosen_block_nonzero

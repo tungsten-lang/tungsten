@@ -1,0 +1,24 @@
+-- Equality at the unit value forces alignment of all normalized reconstruction terms.
+import algebra.metric_frame
+
++ csum.unit_mean_eq_one (n : ℕ) (f : Vec n) (unit : ∀ i<n, complex.abs (f i)≤1) (total : csum n f=complex.of_real (n : ℝ)) :
+    ∀ i<n, f i=complex.one
+  have sq : ∀ i<n, complex.re (f i)*complex.re (f i)+complex.im (f i)*complex.im (f i)≤1
+    intro i ii; have le := unit i ii; have nn := complex.abs_nonneg (f i); have law := complex.abs_sq (f i); unfold complex.norm_sq at law; nlinarith
+  have good : ∀ i<n, 0≤1-complex.re (f i) := by intro i ii; have bd := sq i ii; nlinarith [sq_nonneg.real (complex.im (f i)),sq_nonneg.real (complex.re (f i)-1)]
+  have coord : complex.re (csum n f)=(n : ℝ) := by rw [total]; rfl
+  rw [csum.re] at coord
+  have zero : (∑ i<n, (1-complex.re (f i)))=0 := by rw [sum_sub.real,sum_const.real,coord]; ring
+  intro i ii; have flat := single_le_sum.real (fun j => 1-complex.re (f j)) n i good ii; rw [zero] at flat
+  have re : complex.re (f i)=1 := by linarith [good i ii]
+  have norm := sq i ii; rw [re] at norm
+  have im : complex.im (f i)=0 := by nlinarith [sq_nonneg.real (complex.im (f i))]
+  apply complex.ext <;> simp [re,im]
+
++ MetricFrame.peak_contribution (F : MetricFrame) (x : Vec (F.ambient)) (b : ℕ) (hit : F.project x b=complex.one)
+    (unit : ∀ h<F.dim, complex.abs (complex.mul (complex.of_real ((F.dim):ℝ)) (complex.mul (F.basis b h) (F.coordinates x h)))≤1) :
+    ∀ h<F.dim, complex.mul (complex.of_real ((F.dim):ℝ)) (complex.mul (F.basis b h) (F.coordinates x h))=complex.one
+  apply csum.unit_mean_eq_one; exact unit
+  unfold MetricFrame.project MetricFrame.synthesize cmat.apply at hit; rw [csum.scale_left,hit,complex.mul_one]
+
+#axioms MetricFrame.peak_contribution

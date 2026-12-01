@@ -1,0 +1,160 @@
+-- Weak approximation in a compact right translate of the diagonal CM matrix lattice.
+import modular.divided_input_approximation
+import modular.small_section_comparison
+
++ cmat.cancel_right_entries (r : ℕ) (X J R : ℕ → ℕ → ℂ) (inv : cmat.eq_on r (cmat.mul r J R) cmat.id) (i j : ℕ) (jj : j<r) :
+    cmat.mul r (cmat.mul r X J) R i j=X i j
+  rw [cmat.mul_assoc,cmat.mul_congr_right r X (cmat.mul r J R) cmat.id i j (by intro k kk; exact inv k kk j jj),cmat.mul_id_right r X i j jj]
+
++ cmat.reverse_inverse_product (r : ℕ) (A B J K : Mat r r) (left : cmat.eq_on r (J * A) cmat.id) (right : cmat.eq_on r (K * B) cmat.id) :
+    cmat.eq_on r ((K * J) * (A * B)) cmat.id
+  intro i ii j jj; rw [←cmat.mul_assoc]
+  have fix : ∀ t<r, cmat.mul r (cmat.mul r K J) A i t=K i t := by intro t tt; exact cmat.cancel_right_entries r K J A left i t tt
+  rw [cmat.mul_congr_left r (cmat.mul r (cmat.mul r K J) A) K B i j fix]; exact right i ii j jj
+
++ cmat.right_error_bound (r p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (A B R : ℕ → ℕ → ℂ) (i j : ℕ) (s : ℝ)
+    (nn : 0≤s) (err : ∀ k<r, w (complex.sub (A i k) (B i k))≤s) (integer : ∀ k<r, w (R k j)≤1) :
+    w (complex.sub (cmat.mul r A R i j) (cmat.mul r B R i j))≤s
+  set T := fun u v => complex.sub (A u v) (B u v) with hT
+  have sub : complex.sub (cmat.mul r A R i j) (cmat.mul r B R i j)=cmat.mul r T R i j
+    unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k kk; rw [hT]; ring
+  have le := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) r T R i j s 1 nn (by decide) (by rw [hT]; exact err) integer
+  rw [mul_one.real] at le; rw [sub]; exact le
+
++ cm_adelic.approximate_right (d N D n r : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D)
+    (R J : (ℂ → ℝ) → Mat r r) (Z : (ℂ → ℝ) → Mat n r)
+    (inverse : ∀ w : ℂ → ℝ, cmat.eq_on r (cmat.mul r (J w) (R w)) cmat.id)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w))
+    (fj : ∀ i<r, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => J w i j))
+    (fz : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Z w i j)) :
+    ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧
+      ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r,
+        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (R w) i j) (Z w i j))≤(w (ccm_box.den D))^2
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  set U := cmat.place_product r Z J with hU
+  have fu : ∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => U w i j)
+    intro i ii j jj; rw [hU]; exact cmat.place_product_represented E _ nf r Z J i j (fz i ii) (fun k kk => fj k kk j jj)
+  obtain ⟨Y,mem,T,inside,near⟩ := cm_adelic.approximate_matrix d N D n r dp d4 np nd pos U (by rw [←hE]; exact fu)
+  use Y; refine ⟨by rw [hE]; exact mem,?_⟩
+  intro p w pw i ii j jj; set b := w (ccm_box.den D) with hb
+  have nn := cpadic_place.nonneg p w pw (ccm_box.den D); rw [←hb] at nn
+  have inv : cmat.mul r (U w) (R w) i j=Z w i j := by rw [hU]; unfold cmat.place_product; exact cmat.cancel_right_entries r (Z w) (J w) (R w) (inverse w) i j jj
+  rw [←inv]; apply cmat.right_error_bound r p w pw _ (U w) (R w) i j (b^2) (by nlinarith)
+  · intro k kk; unfold cmat.scalar_multiple; rw [near w ⟨p,pw⟩ i ii k kk,cpadic_place.mul p w pw,cpadic_place.mul p w pw,←hb]; have it := inside w ⟨p,pw⟩ i ii k kk; nlinarith
+  · intro k kk; exact compact w ⟨p,pw⟩ k kk j jj
+
+#axioms cm_adelic.approximate_right
+
++ SplitPrincipalPlaces.approximate_compact_shift (V : SplitPrincipalPlaces) (d N D n r y z : ℕ) (piG : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D) (split : V.at_split d N piG) (ip : cm_int d N (complex.conj piG))
+    (distinct : ∀ i<V.count, ∀ k<V.count, cm_same_place d N (V.place i) (V.place k) → i=k)
+    (Z : (ℂ → ℝ) → Mat n r) (fz : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Z w i j)) :
+    let g := V.right_shift d N r z (V.compact_lift d N r y) in ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧
+      ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r,
+        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (g w) i j) (Z w i j))≤(w (ccm_box.den D))^2
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; have closed := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at nf closed
+  set R := V.compact_lift d N r with hR; set I := V.compact_inv d N r with hI
+  have unit := fun (t : ℕ) => SplitPrincipalPlaces.lift_unitary V d N r t piG d4 np split ip; rw [←hR,←hI] at unit
+  have integral : ∀ (t p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w r (R t w)
+    intro t p w pw; rw [hR]; exact (SplitPrincipalPlaces.lift_integral V d N r t p w d4 np split.valid pw).1
+  have rep : ∀ t : ℕ, ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => R t w i j)
+    intro t i ii j jj; apply cm_finite_phase.represented_of_finite
+    · intro w fw; rw [hR]; exact (SplitPrincipalPlaces.lift_field V d N r t w E nf.1 closed).1 i j
+    · intro v w fv fw same; rw [hR,SplitPrincipalPlaces.lift_same_place V d N r t v w d4 np distinct (cnf_same.cm_same_place d N v w (by rw [←hE]; exact same))]
+    · use 0; intro p w pw big; exact integral t p w pw i ii j jj
+  have inv : ∀ t : ℕ, ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => I t w i j)
+    intro t; apply cmat.adjoint_represented E closed r (R t) (I t) (rep t); intro w; exact (unit t w).2.2
+  set g := V.right_shift d N r z (R y) with hg; set J := cmat.place_product r (I z) (I y) with hJ
+  have form : g=cmat.place_product r (R y) (R z) := by rw [hg,hR]; rfl
+  rw [hE]; apply cm_adelic.approximate_right d N D n r dp d4 np nd pos g J Z
+  · intro w; rw [form,hJ]; unfold cmat.place_product; exact cmat.reverse_inverse_product r (R y w) (R z w) (I y w) (I z w) (unit y w).2.1 (unit z w).2.1
+  · intro w fw; obtain ⟨p,pw⟩ := fw; rw [form]; exact cmat.is_val_int_mul w (cpadic_place.ultrametric p w pw) r (R y w) (R z w) (integral y p w pw) (integral z p w pw)
+  · intro i ii j jj; rw [hJ,←hE]; exact cmat.place_product_represented E _ nf r (I z) (I y) i j (inv z i ii) (fun k kk => inv y k kk j jj)
+  · rw [←hE]; exact fz
+
++ cpadic_place.square_den_of_dvd (p D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (mult : p∣D) :
+    (w (ccm_box.den D))^2≤(1/(p : ℝ))^2
+  obtain ⟨k,eq⟩ := (dvd.iff_exists p D (by have prime := pw.1.1; omega)).mp mult
+  have product : ccm_box.den D=complex.mul (ccm_box.den p) (ccm_box.den k) := by rw [eq]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  have a := cpadic_place.nonneg p w pw (ccm_box.den p); have b := cpadic_place.nonneg p w pw (ccm_box.den k); have h : w (ccm_box.den k)≤1 := cpadic_place.nat_le_one p w pw k
+  have vp : w (ccm_box.den p)=1/(p : ℝ) := cm_prime_ideal.val_p_eq p w pw
+  have bound : w (ccm_box.den D)≤w (ccm_box.den p) := by rw [product,cpadic_place.mul p w pw]; nlinarith
+  have nd := cpadic_place.nonneg p w pw (ccm_box.den D); rw [←vp]; nlinarith
+
++ cpadic_place.integral_ball_iff (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) (near : w (complex.sub a b)≤1) :
+    w a≤1 ↔ w b≤1
+  constructor
+  · intro ia; have v := nfres.sub_le p w pw a (complex.sub a b) 1 ia near; have eq : complex.sub a (complex.sub a b)=b := by ring; rw [eq] at v; exact v
+  · intro ib; have v := nfres.add_le p w pw (complex.sub a b) b 1 near ib; have eq : complex.add (complex.sub a b) b=a := by ring; rw [eq] at v; exact v
+
+#axioms SplitPrincipalPlaces.approximate_compact_shift
+
+-- Prescribe the residue inclusion and a separate value at a conjugate tame place.
++ SplitPrincipalPlaces.prescribe_small_section (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N D y z k : ℕ) (piG a : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D) (split : V.at_split d N piG) (ip : cm_int d N (complex.conj piG))
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j)
+    (multiple : ∀ j<V.count, (V.prime j)∣D) (finite : ∀ j<Q.count, cfin_place (Q.place j)) (kk : k<Q.count) (off : ¬V.split_pairs d N (Q.place k))
+    (apart : ∀ j<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place j)) (ea : cm_field d N a) (nr : 0<B.small) (nc : 0<B.columns) :
+    let r := B.columns in let g := V.right_shift d N r z (V.compact_lift d N r y) in let v := cm_conj_place (Q.place k) in
+    ∃ Y : Mat B.small r, cmat.bounded_matrix (cm_field d N) B.small r Y ∧ let U := fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y in
+      V.small_slice B (cmat.place_product r U g) ∧ V.section_weight Q d N B.small r (fun _ => U) (V.small_datum Q B) g 0=complex.one ∧
+      (cm_adelic.integral_at cfin_place (B.small*r) (cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r U)) ↔ v a≤1)
+  set E := cm_field d N with hE; set r := B.columns with hr; set n := B.small with hn; set v := cm_conj_place (Q.place k) with hv
+  set g := V.right_shift d N r z (V.compact_lift d N r y) with hg; set O := V.split_pairs d N with hO
+  set inc := cmat.inclusion B.marked with hi; set S := fun w => cnf_same E v w with hS
+  set A := fun (w : ℂ → ℝ) (i j : ℕ) => if S w then a else inc i j with hA
+  have nf := cm_field.cnf d N dp d4 np nd; have closed := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at nf closed
+  have coherent : ∀ w u : ℂ → ℝ, cnf_same E w u → (S w ↔ S u)
+    intro w u same; rw [hS]; constructor; (intro sw; exact cnf_same.trans E v w u sw same); (intro su; exact cnf_same.trans E v u w su (cnf_same.symm E w u same))
+  have fA : ∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => A w i j)
+    intro i ii j jj; use (fun w => A w i j); refine ⟨?_,by intro w fw; rfl⟩; rw [hA]
+    apply cm_finite_phase.family.select E S (fun _ => a) (fun _ => inc i j) coherent (cm_finite_phase.family.constant E _ nf a ea)
+    rw [hi]; unfold cmat.inclusion; exact cm_finite_phase.family.constant E _ nf _ (csubring.identity_entry E nf.1.1 i (B.marked j))
+  obtain ⟨Y,mem,close⟩ := SplitPrincipalPlaces.approximate_compact_shift V d N D n r y z piG dp d4 np nd pos split ip distinct A (by rw [←hE]; exact fA)
+  set U := fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hU; set Z := cmat.place_product r U g with hZ
+  have atZ : ∀ w : ℂ → ℝ, ∀ i j : ℕ, cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (V.right_shift d N r z (V.compact_lift d N r y) w) i j=Z w i j := by intro w i j; rw [hZ,hU,hg]; rfl
+  rw [atZ] at close
+  obtain ⟨p,pw⟩ := finite k kk; have fv : cfin_place v := by rw [hv]; exact ⟨p,cm_conj_place.is_place p _ pw⟩
+  have voff : ¬O v := by rw [hO,hv]; intro on; apply off; rw [hO]; exact (SplitPrincipalPlaces.split_pairs_star V d N (Q.place k)).mp on
+  have svo : ∀ w : ℂ → ℝ, O w → ¬S w := by intro w ow sw; apply voff; rw [hS] at sw; rw [hO] at ow ⊢; exact (SplitPrincipalPlaces.pairs_congr V d N d4 np v w (by rw [←hE]; exact sw)).mpr ow
+  have qoff : ∀ j<Q.count, ¬S (Q.place j) := by intro j jj; rw [hS]; exact apart j jj
+  have ooff : ∀ w : ℂ → ℝ, V.ordinary Q d N w → ¬S w
+    intro w ow sw; apply ow.2.2.2; use k; refine ⟨kk,?_⟩; rw [hS,hv] at sw
+    have star := cnf_same.conjugate E closed (cm_conj_place (Q.place k)) w sw
+    have back : cm_conj_place (cm_conj_place (Q.place k))=Q.place k := by funext t; unfold cm_conj_place; rw [complex.conj_conj]
+    rw [back] at star; rw [←hE]; exact star
+  have integral : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, w (Z w i j)≤1 ↔ w (A w i j)≤1
+    intro w fw i ii j jj; obtain ⟨q,ok⟩ := fw; apply cpadic_place.integral_ball_iff q w ok
+    have bd := close q w ok i ii j jj; have lo := cpadic_place.nonneg q w ok (ccm_box.den D); have hi : w (ccm_box.den D)≤1 := cpadic_place.nat_le_one q w ok D; nlinarith
+  have incint : ∀ (w : ℂ → ℝ), cfin_place w → ∀ i j : ℕ, w (inc i j)≤1
+    intro w fw i j; obtain ⟨q,ok⟩ := fw; rw [hi]; unfold cmat.inclusion cmat.id; by_cases eq : i=B.marked j; (rw [if_pos eq,cpadic_place.one q w ok]; linarith); (rw [if_neg eq,cpadic_place.zero q w ok]; linarith)
+  have keep : ∀ w : ℂ → ℝ, cfin_place w → ¬S w → ∀ i<n, ∀ j<r, w (Z w i j)≤1
+    intro w fw outside i ii j jj; have b : w (A w i j)≤1 := by rw [hA,if_neg outside]; exact incint w fw i j
+    exact (integral w fw i ii j jj).mpr b
+  have hit : V.small_slice B Z
+    intro h hh i ii j jj; rw [←hn] at ii; rw [←hr] at jj
+    have ow : O (V.place h) := by rw [hO]; unfold SplitPrincipalPlaces.split_pairs; left; exact ⟨h,hh,cm_same_place.refl d N (V.place h)⟩
+    have bd := close (V.prime h) (V.place h) (split.valid h hh) i ii j jj; rw [hA,if_neg (svo _ ow),hi] at bd
+    exact le_trans.real _ _ _ bd (cpadic_place.square_den_of_dvd (V.prime h) D (V.place h) (split.valid h hh) (multiple h hh))
+  have ord : cmat.integral_box (V.ordinary Q d N) n r Z := by intro w ow; exact keep w ow.1 (ooff w ow)
+  have tame : Q.integral n r Z := by intro h hh; exact keep (Q.place h) (finite h hh) (qoff h hh)
+  have value : V.section_weight Q d N n r (fun _ => U) (V.small_datum Q B) g 0=complex.one
+    unfold SplitPrincipalPlaces.section_weight SplitPrincipalPlaces.small_datum; rw [←hr,←hn,←hZ,if_pos ord,if_pos ⟨hit,tame⟩]
+  have away : ∀ w : ℂ → ℝ, ¬O w → ∀ (i j : ℕ), j<r → Z w i j=U w i j
+    intro w ow i j jj; rw [hZ,hg]; exact SplitPrincipalPlaces.right_shift_away_entries V d N r y z U w (by rw [←hO]; exact ow) i j jj
+  have iff : cmat.integral_box (fun w => cfin_place w ∧ ¬O w) n r U ↔ v a≤1
+    constructor
+    · intro inside
+      have yes : S v := by rw [hS]; exact cnf_same.refl E v
+      have z := inside v ⟨fv,voff⟩ 0 nr 0 nc; rw [←away v voff 0 0 nc] at z
+      have b := (integral v fv 0 nr 0 nc).mp z; rw [hA,if_pos yes] at b; exact b
+    · intro va w fw i ii j jj; rw [←away w fw.2 i j jj]; by_cases sw : S w
+      · have b : w (A w i j)≤1 := by rw [hA,if_pos sw]; rw [hS] at sw; rw [←sw a ea]; exact va
+        exact (integral w fw.1 i ii j jj).mpr b
+      · exact keep w fw.1 sw i ii j jj
+  use Y; refine ⟨by rw [hE]; exact mem,?_,?_,?_⟩
+  · rw [←hU,←hZ]; exact hit
+  · rw [←hU]; exact value
+  · rw [←hU,cm_adelic.outside_matrix_box]; exact iff
+
+#axioms SplitPrincipalPlaces.prescribe_small_section

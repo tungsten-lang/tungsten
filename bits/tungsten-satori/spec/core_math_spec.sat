@@ -107,6 +107,7 @@ import modular.fractional_matrix_translations
 import modular.inclusion_phase_alignment
 import modular.tame_block_vacuum
 import modular.small_section_comparison
+import modular.compact_matrix_approximation
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1074,6 +1075,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.complement_blocks
 #axioms SplitPrincipalPlaces.small_oscillator_weight
 #axioms SplitPrincipalPlaces.small_weight_by_vacuum
+#axioms cm_adelic.approximate_right
+#axioms SplitPrincipalPlaces.approximate_compact_shift
+#axioms SplitPrincipalPlaces.prescribe_small_section
 #axioms SplitPrincipalPlaces.outside_divided_coordinates
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period

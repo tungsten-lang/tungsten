@@ -505,6 +505,32 @@ check("2,000 create/draw/close cycles: every canvas freed", Canvas.stats[:canvas
 check("2,000 create/draw/close cycles: RSS growth under 40 MB (each canvas is 225 KB)", grow_mb < 40)
 leak_img.release
 
+# ---- PDF canvases (pdf: path): vector pages from the same drawing calls, no pixels ----
+pdfp = TMP + "_doc.pdf"
+pd = Canvas.new(200, 100, pdf: pdfp, title: "spec title", creator: "canvas_spec")
+check("a PDF canvas says so", pd.pdf?)
+bm = Canvas.new(8, 8)
+check("a bitmap canvas is not a PDF", !bm.pdf?)
+bm.close
+pd.begin_page
+pd.rect(10, 10, 50, 30, {fill: "#ff8a5b"})
+pd.text(20, 60, "Hello PDF", {size: 14})
+pd.begin_page
+pd.circle(50, 50, 20, {fill: "#1c2533"})
+no_px = false
+begin
+  pd.data_pointer
+rescue e
+  no_px = true
+check("a PDF canvas has no pixels", no_px)
+pd.end_page
+pd.close
+pdf_text = File.read(pdfp)
+check("PDF file written", pdf_text.starts_with?("%PDF-"))
+check("two pages", pdf_text.index("/Count 2") != nil)
+check("title in the metadata", pdf_text.index("spec title") != nil)
+File.delete(pdfp)
+
 ["_src.png", "_rt.png", "_rt.jpg", "_display_p3.png", "_rec709.png", "_linear_srgb.png", "_rec2020.png"].each -> (sfx)
   File.delete(TMP + sfx)
 

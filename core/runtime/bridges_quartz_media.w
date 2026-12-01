@@ -991,6 +991,8 @@ fn w_cg_canvas_buffer(handle_raw, out_ptr) (i64, i64) i64
   c = __cg_canvas_peek(handle_raw)
   if c == 0
     return 0
+  if raw_load_u32(c, 216) != 0
+    return 0
   raw_store_u64(out_ptr, 0, raw_load_u64(c, 32))
   raw_store_u64(out_ptr, 8, raw_load_u64(c, 56))
   raw_store_u64(out_ptr, 16, raw_load_u64(c, 64))
@@ -1460,12 +1462,18 @@ fn w_cg_canvas_close(hv) (i64) i64
   raw_store_u64(st, 200, raw_load_u64(st, 200) - 1)
   raw_store_u64(st, 208, raw_load_u64(st, 208) - raw_load_u64(c, 40))
   pthread_mutex_unlock(mtx)
+  # a PDF canvas: end the open page and finish the file before the context goes
+  if raw_load_u32(c, 216) != 0
+    if raw_load_u32(c, 220) != 0
+      __cg_pdf_end(c)
+    ffi_call_1(__qm_sym(__qm_cg(), wvalue_bits("CGPDFContextClose")), raw_load_u64(c, 8) ## i64)
   __qm_cfrelease(raw_load_u64(c, 168) ## i64)
   __qm_cfrelease(raw_load_u64(c, 160) ## i64)
   __qm_cfrelease(raw_load_u64(c, 8) ## i64)
   __qm_cfrelease(raw_load_u64(c, 16) ## i64)
   __qm_cfrelease(raw_load_u64(c, 24) ## i64)
-  munmap(raw_load_u64(c, 32) ## i64, raw_load_u64(c, 40) ## i64)
+  if raw_load_u64(c, 32) != 0
+    munmap(raw_load_u64(c, 32) ## i64, raw_load_u64(c, 40) ## i64)
   raw_free(raw_load_u64(c, 208) ## i64)
   raw_free(c)
   0
@@ -1489,6 +1497,152 @@ fn w_cg_canvas_info(hv, keyv) (i64, i64) i64
     if fl != 0
       return bpc == 16 ? wvalue_bits("half") : wvalue_bits("float")
     return bpc == 16 ? wvalue_bits("16") : wvalue_bits("8")
+  if __qm_cstr_eq_wv_ci(kb, wvalue_bits("pdf")) != 0
+    return __wv_box_int(raw_load_u32(c, 216) ## i64)
+  0
+
+# ---- PDF canvases (2026-11-30) ----
+# Canvas.new(w, h, pdf: path) draws into a vector PDF (CGPDFContextCreateWithURL) instead of a bitmap. It is the same handle
+# block as a bitmap canvas, with the PDF context at 8 and no pixels (32/40/48 = 0), so every drawing call works unchanged and
+# text stays text (CoreText embeds the fonts). 216 = 1 marks a PDF canvas, 220 = 1 while a page is open. CGPDFContextBeginPage
+# resets the graphics state, so begin_page sets the y-down, top-left base CTM (as Canvas.new does) for each page. The pixel
+# calls (data_ptr, pixel, bytes, to_raster, clear without a colour, write/encode) raise on a PDF canvas.
+fn __cg_need_bitmap(c, fn_wv) (i64, i64) i64
+  if raw_load_u32(c, 216) != 0
+    w_raise(w_str_concat(wvalue_bits("Canvas."), w_str_concat(fn_wv, wvalue_bits(": a PDF canvas has no pixels"))))
+  0
+
+fn __cg_pdf_meta(cf, d, key_wv, val_wv) (i64, i64, i64, i64) i64
+  if val_wv == 0
+    return 0
+  buf = stack_alloc(1024)
+  if __qm_str_copy(val_wv, buf, 1024) <= 0
+    return 0
+  kp = __qm_sym(__qm_cg(), key_wv)
+  if kp == 0
+    return 0
+  v = __qm_cfstr_cstr(buf)
+  ffi_call_3(__qm_sym(cf, wvalue_bits("CFDictionarySetValue")), d, raw_load_u64(kp, 0) ## i64, v)
+  __qm_cfrelease(v)
+  0
+
+fn __cg_register_canvas(c, bytes, fn_wv) (i64, i64, i64) i64
+  st = __qm_init()
+  mtx = raw_load_u64(st, 176) ## i64
+  pthread_mutex_lock(mtx)
+  arr = raw_load_u64(st, 184) ## i64
+  gens = raw_load_u64(st, 192) ## i64
+  slot = -1
+  i = 0 ## i64
+  while i < 4096
+    if raw_load_u64(arr, i * 8) == 0
+      slot = i
+      break
+    i += 1
+  if slot < 0
+    pthread_mutex_unlock(mtx)
+    w_raise(w_str_concat(fn_wv, wvalue_bits(": too many open canvases (4096)")))
+  gen = (raw_load_u32(gens, slot * 4) + 1) & 0x7FFF_FFFF
+  if gen == 0
+    gen = 1
+  raw_store_u32(gens, slot * 4, gen)
+  raw_store_u32(c, 0, gen)
+  __qm_atomic_store_i64(arr + slot * 8, c)
+  raw_store_u64(st, 200, raw_load_u64(st, 200) + 1)
+  raw_store_u64(st, 208, raw_load_u64(st, 208) + (bytes ## u64))
+  pthread_mutex_unlock(mtx)
+  __wv_box_int(((gen ## i64) << 16) | (slot + 1))
+
+fn w_cg_pdf_new(pathv, wv, hv, titlev, authorv, creatorv) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_cg_pdf_new")
+  __cg_require_macos()
+  uw = __qm_num(wv, wvalue_bits("width"))
+  uh = __qm_num(hv, wvalue_bits("height"))
+  if !(uw > ~0.0) || !(uh > ~0.0)
+    w_raise(wvalue_bits("Canvas.new (pdf:): width and height must be positive"))
+  pb = stack_alloc(4096)
+  if __qm_str_copy(pathv, pb, 4096) <= 0
+    w_raise(wvalue_bits("Canvas.new (pdf:): the path must be a non-empty String"))
+  cf = __qm_cf()
+  cg = __qm_cg()
+  url = ffi_call_4(__qm_sym(cf, wvalue_bits("CFURLCreateFromFileSystemRepresentation")), 0, pb, strlen(pb), 0)
+  if url == 0
+    w_raise(w_str_concat(wvalue_bits("Canvas.new (pdf:): bad path "), w_string(pb)))
+  box = stack_alloc(32)
+  raw_store_f64(box, 0, ~0.0)
+  raw_store_f64(box, 8, ~0.0)
+  raw_store_f64(box, 16, uw)
+  raw_store_f64(box, 24, uh)
+  aux = ffi_call_4(__qm_sym(cf, wvalue_bits("CFDictionaryCreateMutable")), 0, 0, __qm_sym(cf, wvalue_bits("kCFTypeDictionaryKeyCallBacks")), __qm_sym(cf, wvalue_bits("kCFTypeDictionaryValueCallBacks")))
+  __cg_pdf_meta(cf, aux, wvalue_bits("kCGPDFContextTitle"), titlev)
+  __cg_pdf_meta(cf, aux, wvalue_bits("kCGPDFContextAuthor"), authorv)
+  __cg_pdf_meta(cf, aux, wvalue_bits("kCGPDFContextCreator"), creatorv)
+  ctx = ffi_call_3(__qm_sym(cg, wvalue_bits("CGPDFContextCreateWithURL")), url, box, aux)
+  __qm_cfrelease(aux)
+  __qm_cfrelease(url)
+  if ctx == 0
+    w_raise(w_str_concat(wvalue_bits("Canvas.new (pdf:): cannot create "), w_string(pb)))
+  cs = __cg_create_colorspace(0)
+  c = raw_calloc(1, 512)
+  raw_store_u32(c, 4, 0)
+  raw_store_u64(c, 8, ctx ## u64)
+  raw_store_u64(c, 16, cs ## u64)
+  raw_store_u64(c, 24, __qm_cfretain(cs) ## u64)
+  raw_store_u64(c, 56, ((uw + ~0.5) ## i64) ## u64)
+  raw_store_u64(c, 64, ((uh + ~0.5) ## i64) ## u64)
+  raw_store_u32(c, 72, 8)
+  raw_store_f64(c, 88, ~1.0)
+  raw_store_f64(c, 96, uw)
+  raw_store_f64(c, 104, uh)
+  raw_store_u64(c, 208, raw_calloc(256, 16) ## u64)
+  raw_store_u32(c, 216, 1)
+  raw_store_u64(c, 160, ffi_call_0(__qm_sym(cg, wvalue_bits("CGPathCreateMutable"))) ## u64)
+  ct = __qm_ct()
+  fnm = __qm_cfstr_wv(wvalue_bits("Helvetica"))
+  raw_store_u64(c, 168, __qm_ct_font(__qm_sym(ct, wvalue_bits("CTFontCreateWithName")), fnm, ~16.0, 0) ## u64)
+  __qm_cfrelease(fnm)
+  raw_store_f64(c, 176, ~16.0)
+  raw_store_f64(c, 184, ~0.0)
+  __cg_register_canvas(c, 0, wvalue_bits("Canvas.new (pdf:)"))
+
+fn __cg_pdf_end(c) (i64) i64
+  cg = __qm_cg()
+  ctx = raw_load_u64(c, 8) ## i64
+  fp_rest = __qm_sym(cg, wvalue_bits("CGContextRestoreGState"))
+  d = raw_load_i32(c, 84) ## i64
+  while d > 0
+    ffi_call_1(fp_rest, ctx)
+    d -= 1
+  raw_store_u32(c, 84, 0)
+  ffi_call_1(fp_rest, ctx)
+  ffi_call_1(__qm_sym(cg, wvalue_bits("CGPDFContextEndPage")), ctx)
+  raw_store_u32(c, 220, 0)
+  0
+
+fn w_cg_pdf_begin_page(hv) (i64) i64
+  Tungsten.export!("w_cg_pdf_begin_page")
+  c = __cg_canvas_get(hv, wvalue_bits("begin_page"))
+  if raw_load_u32(c, 216) == 0
+    w_raise(wvalue_bits("Canvas.begin_page: not a PDF canvas"))
+  if raw_load_u32(c, 220) != 0
+    __cg_pdf_end(c)
+  cg = __qm_cg()
+  ctx = raw_load_u64(c, 8) ## i64
+  ffi_call_2(__qm_sym(cg, wvalue_bits("CGPDFContextBeginPage")), ctx, 0)
+  __qm_cg_2d(__qm_sym(cg, wvalue_bits("CGContextTranslateCTM")), ctx, ~0.0, raw_load_f64(c, 104))
+  __qm_cg_2d(__qm_sym(cg, wvalue_bits("CGContextScaleCTM")), ctx, ~1.0, ~-1.0)
+  __qm_cg_get_ctm(__qm_sym(cg, wvalue_bits("CGContextGetCTM")), ctx, c + 112)
+  ffi_call_1(__qm_sym(cg, wvalue_bits("CGContextSaveGState")), ctx)
+  raw_store_u32(c, 84, 0)
+  __cg_apply_defaults(c)
+  raw_store_u32(c, 220, 1)
+  0
+
+fn w_cg_pdf_end_page(hv) (i64) i64
+  Tungsten.export!("w_cg_pdf_end_page")
+  c = __cg_canvas_get(hv, wvalue_bits("end_page"))
+  if raw_load_u32(c, 216) != 0 && raw_load_u32(c, 220) != 0
+    __cg_pdf_end(c)
   0
 
 fn w_cg_stats() () i64
@@ -3798,6 +3952,7 @@ fn __cg_read_px_f64(c, px, py, out4d) (i64, i64, i64, i64) i64
 fn w_cg_clear(hv, colorv) (i64, i64) i64
   Tungsten.export!("w_cg_clear")
   c = __cg_canvas_get(hv, wvalue_bits("clear"))
+  __cg_need_bitmap(c, wvalue_bits("clear"))
   rgba = stack_alloc(32)
   if colorv == 0 || __cg_color(colorv, rgba, wvalue_bits("clear")) == 0 || raw_load_f64(rgba, 24) <= ~0.0
     raw_memset(raw_load_u64(c, 32) ## i64, 0, (raw_load_u64(c, 48) ## i64) * (raw_load_u64(c, 64) ## i64))
@@ -3821,6 +3976,7 @@ fn w_cg_clear(hv, colorv) (i64, i64) i64
 fn w_cg_pixel(hv, xv, yv) (i64, i64, i64) i64
   Tungsten.export!("w_cg_pixel")
   c = __cg_canvas_get(hv, wvalue_bits("pixel"))
+  __cg_need_bitmap(c, wvalue_bits("pixel"))
   fx = __qm_num(xv, wvalue_bits("x"))
   fy = __qm_num(yv, wvalue_bits("y"))
   pw = raw_load_u64(c, 56) ## i64
@@ -3865,6 +4021,7 @@ fn w_cg_pixel(hv, xv, yv) (i64, i64, i64) i64
 fn w_cg_bytes(hv, pmv) (i64, i64) i64
   Tungsten.export!("w_cg_bytes")
   c = __cg_canvas_get(hv, wvalue_bits("bytes"))
+  __cg_need_bitmap(c, wvalue_bits("bytes"))
   pw = raw_load_u64(c, 56) ## i64
   ph = raw_load_u64(c, 64) ## i64
   pm = __qm_truthy(pmv)
@@ -3909,6 +4066,7 @@ fn w_cg_bytes(hv, pmv) (i64, i64) i64
 fn w_cg_to_raster(hv, arrv, bgv) (i64, i64, i64) i64
   Tungsten.export!("w_cg_to_raster")
   c = __cg_canvas_get(hv, wvalue_bits("to_raster"))
+  __cg_need_bitmap(c, wvalue_bits("to_raster"))
   if !__wv_is_array?(arrv)
     w_raise(wvalue_bits("Canvas.to_raster: pixels must be an i64\[] array"))
   am = WArrayMetaView.at(__wv_arr_ptr(arrv))
@@ -3971,6 +4129,7 @@ fn w_cg_to_raster(hv, arrv, bgv) (i64, i64, i64) i64
 fn w_cg_data_ptr(hv) (i64) i64
   Tungsten.export!("w_cg_data_ptr")
   c = __cg_canvas_get(hv, wvalue_bits("data_pointer"))
+  __cg_need_bitmap(c, wvalue_bits("data_pointer"))
   w_int(raw_load_u64(c, 32) ## i64)
 
 fn __cg_uti_cfstr(type_cstr) (i64) i64
@@ -4029,6 +4188,7 @@ fn __cg_snapshot_for_export(c, alphav) (i64, i64) i64
 fn w_cg_write(hv, pathv, typev, qualv, alphav) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_cg_write")
   c = __cg_canvas_get(hv, wvalue_bits("write"))
+  __cg_need_bitmap(c, wvalue_bits("write"))
   pb = stack_alloc(4096)
   if __qm_str_copy(pathv, pb, 4096) <= 0
     w_raise(wvalue_bits("Canvas.write: path must be a non-empty String"))
@@ -4058,6 +4218,7 @@ fn w_cg_write(hv, pathv, typev, qualv, alphav) (i64, i64, i64, i64, i64) i64
 fn w_cg_encode(hv, typev, qualv, alphav) (i64, i64, i64, i64) i64
   Tungsten.export!("w_cg_encode")
   c = __cg_canvas_get(hv, wvalue_bits("encode"))
+  __cg_need_bitmap(c, wvalue_bits("encode"))
   tb = stack_alloc(32)
   if typev == 0 || __qm_str_copy(typev, tb, 32) <= 0
     raw_memcpy(tb, __qm_cstr(wvalue_bits("png")), 4)

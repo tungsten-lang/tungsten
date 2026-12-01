@@ -53,15 +53,26 @@
 
   # Canvas.new(width, height, scale: 1, space: "srgb", depth: 8, manage: false,
   # background: nil). Pixels start transparent unless a background is given.
+  #
+  # Canvas.new(width, height, pdf: path, title:, author:, creator:) draws into a
+  # vector PDF instead: pages of width x height points, the same drawing calls
+  # (text stays text, with its fonts embedded). Bracket each page with
+  # begin_page / end_page; close finishes the file. A PDF canvas has no pixels:
+  # data_pointer, pixel, bytes, write and the other pixel calls raise.
   -> new(@width, @height, opts = {})
     @scale = opts[:scale]
     @scale = 1 if @scale == nil
     @closed = false
-    @handle = ccall("w_cg_canvas_new", @width, @height, @scale, opts[:space], opts[:depth], opts[:manage])
-    @space = ccall("w_cg_canvas_info", @handle, "space")
-    bg = opts[:background]
-    if bg != nil
-      ccall("w_cg_clear", @handle, bg)
+    if opts[:pdf] != nil
+      @scale = 1
+      @handle = ccall("w_cg_pdf_new", opts[:pdf], @width, @height, opts[:title], opts[:author], opts[:creator])
+      @space = "srgb"
+    else
+      @handle = ccall("w_cg_canvas_new", @width, @height, @scale, opts[:space], opts[:depth], opts[:manage])
+      @space = ccall("w_cg_canvas_info", @handle, "space")
+      bg = opts[:background]
+      if bg != nil
+        ccall("w_cg_clear", @handle, bg)
 
   # True when this build has the native bridge (macOS); elsewhere every Canvas
   # call raises "Canvas needs macOS CoreGraphics/CoreText".
@@ -171,6 +182,20 @@
 
   -> closed?
     @closed
+
+  # A PDF canvas (Canvas.new(w, h, pdf: path)): start a page (ending an open
+  # one), with the top-left origin and y down as on a bitmap canvas.
+  -> begin_page
+    ccall("w_cg_pdf_begin_page", @handle)
+    self
+
+  # A PDF canvas: end the open page (close also ends it).
+  -> end_page
+    ccall("w_cg_pdf_end_page", @handle)
+    self
+
+  -> pdf?
+    ccall("w_cg_canvas_info", @handle, "pdf") == 1
 
   # ---- state ----
 

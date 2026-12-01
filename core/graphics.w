@@ -349,6 +349,11 @@ GFX_MENU_HELP     = -3   # Help > <App> Help
 -> gfx_save_panel(window, title, name, types, dir)
   ccall("w_gfx_save_panel", window, title, name, types, dir)
 
+# The standard print dialog for a PDF file, then the print job: true when it was sent, false when cancelled or when the file is
+# not a readable PDF (a hidden window prints nothing; gfx_panel_answer scripts the next one: a path answers true, nil false)
+-> gfx_print_pdf(window, path, title = "")
+  ccall("w_gfx_print_pdf", window, path, title)
+
 # The next panel returns `path` (nil: cancelled) without showing: specs and
 # scripted runs.
 -> gfx_panel_answer(window, path)

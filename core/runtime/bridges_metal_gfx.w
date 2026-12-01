@@ -5117,6 +5117,52 @@ fn w_gfx_save_panel(window_v, title_v, name_v, types_v, dir_v) (i64, i64, i64, i
   __mg_pool_pop(pool)
   res
 
+# gfx_print_pdf (2026-11-30; the gfx/print-panel branch's graphics.m version, ported to the pure-Tungsten runtime): the standard
+# print dialog for a PDF file, then the print job. true when the job was sent, false when cancelled or when the file is not a
+# readable PDF; a hidden window prints nothing (false); a scripted panel answer (gfx_panel_answer) is consumed instead of
+# showing anything: a path answers true, nil false. PDFKit's printOperationForPrintInfo:scalingMode:autoRotate: pages the
+# document (each page scaled to fit the paper, turned to match it), so no NSView subclass is needed. PDFKit loads on first use
+# (objc state slot 424).
+fn w_gfx_print_pdf(window_v, path_v, title_v) (i64, i64, i64) i64
+  Tungsten.export!("w_gfx_print_pdf")
+  gw = __gfx_win_arg(window_v, wvalue_bits("gfx.print_pdf: not a window"))
+  __gfx_require_main(wvalue_bits("gfx.print_pdf"))
+  sc = stack_alloc(8)
+  if __gfx_consume_panel_scripted(gw, sc) != 0
+    return w_bool((raw_load_u64(sc, 0) ## i64) != 0 ? 1 : 0)
+  if (raw_load_i32(gw, 16) & 2) != 0
+    return w_bool(0)
+  if __mg_fw(424, wvalue_bits("/System/Library/Frameworks/PDFKit.framework/PDFKit")) == 0
+    return w_bool(0)
+  pool = __mg_pool_push()
+  res = 0 ## i64
+  p = __mg_nsstr_or(path_v, wvalue_bits(""))
+  if __mg_msg0(p, wvalue_bits("length")) > 0
+    u = __mg_msg1(__mg_cls(wvalue_bits("NSURL")), wvalue_bits("fileURLWithPath:"), p)
+    doc = __mg_msg1(__mg_msg0(__mg_cls(wvalue_bits("PDFDocument")), wvalue_bits("alloc")), wvalue_bits("initWithURL:"), u)
+    if doc != 0
+      __mg_msg0(doc, wvalue_bits("autorelease"))
+      if __mg_msg0(doc, wvalue_bits("pageCount")) > 0
+        info = __mg_msg0(__mg_msg0(__mg_msg0(__mg_cls(wvalue_bits("NSPrintInfo")), wvalue_bits("sharedPrintInfo")), wvalue_bits("copy")), wvalue_bits("autorelease"))
+        # kPDFPrintPageScaleToFit = 1, autoRotate YES
+        op = __mg_msg3(doc, wvalue_bits("printOperationForPrintInfo:scalingMode:autoRotate:"), info, 1, 1)
+        if op != 0
+          t = __mg_nsstr_or(title_v, wvalue_bits(""))
+          if __mg_msg0(t, wvalue_bits("length")) > 0
+            __mg_msg1(op, wvalue_bits("setJobTitle:"), t)
+          __mg_msg1(op, wvalue_bits("setShowsPrintPanel:"), 1)
+          __mg_msg1(op, wvalue_bits("setShowsProgressPanel:"), 1)
+          pp = __mg_msg0(op, wvalue_bits("printPanel"))
+          # NSPrintPanelShowsPaperSize 4 | ShowsOrientation 8 | ShowsScaling 16 | ShowsPreview 131072
+          __mg_msg1(pp, wvalue_bits("setOptions:"), __mg_msg0(pp, wvalue_bits("options")) | 4 | 8 | 16 | 131072)
+          __mg_msg1(__mg_msg0(__mg_cls(wvalue_bits("NSApplication")), wvalue_bits("sharedApplication")), wvalue_bits("activateIgnoringOtherApps:"), 1)
+          # runOperation returns a BOOL: only its low byte is defined
+          if (__mg_msg0(op, wvalue_bits("runOperation")) & 255) != 0
+            res = 1
+  __mg_msg1(raw_load_u64(gw, 32) ## i64, wvalue_bits("makeKeyAndOrderFront:"), 0)
+  __mg_pool_pop(pool)
+  w_bool(res)
+
 fn w_gfx_alert_answer(window_v, index_v) (i64, i64) i64
   Tungsten.export!("w_gfx_alert_answer")
   gw = __gfx_win_arg(window_v, wvalue_bits("gfx.alert_answer: not a window"))

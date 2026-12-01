@@ -212,6 +212,12 @@ check("scripted open panel", gfx_open_panel(win, "Open", "arr,txt", "") == "/tmp
 gfx_panel_answer(win, nil)
 check("scripted cancel", gfx_save_panel(win, "Save", "piece.arr", "arr", "") == nil)
 check("a hidden window never shows a panel", gfx_open_panel(win, "Open", "", "") == nil)
+# the print dialog (gfx_print_pdf): scripted like the panels; a hidden window prints nothing
+gfx_panel_answer(win, "/tmp/print.pdf")
+check("scripted print sent", gfx_print_pdf(win, "/nonexistent.pdf", "spec") == true)
+gfx_panel_answer(win, nil)
+check("scripted print cancelled", gfx_print_pdf(win, "/nonexistent.pdf", "spec") == false)
+check("a hidden window never prints", gfx_print_pdf(win, "/nonexistent.pdf", "spec") == false)
 
 # ---- alerts (scripted) ----
 gfx_alert_answer(win, 1)

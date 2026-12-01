@@ -81,6 +81,7 @@ import modular.divided_place_coordinates
 import modular.gluing_residue_labels
 import modular.inclusion_residue_column
 import modular.refined_source_action
+import modular.refined_source_fourier
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -959,6 +960,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.inclusion_columns_injective
 #axioms SplitPrincipalPlaces.refined_translate_labels
 #axioms SplitPrincipalPlaces.refined_shift_permutes
+#axioms SplitPrincipalPlaces.source_fourier_basis
+#axioms SplitPrincipalPlaces.gluing_vacuum_dual_modes
+#axioms SplitPrincipalPlaces.refined_inverse_center_integral
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

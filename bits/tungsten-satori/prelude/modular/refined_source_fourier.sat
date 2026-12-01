@@ -1,0 +1,250 @@
+-- A right matrix action on squared residue samples acts by the transpose on Fourier frequencies.
+import modular.refined_source_action
+
++ cpow_nat.finite_sum (z : ℂ) (n : ℕ) (a : ℕ → ℕ) :
+    cprod_c n (fun i => cpow_nat z (a i))=cpow_nat z (∑ i<n, a i)
+  induction n with k ih
+  · rw [cprod_c.zero_eq,sum_below_zero]; rfl
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,sum_below_succ,ih,cpow_nat.add]
+
++ nfmk.row_character_transpose (q r : ℕ) (root : ℂ) (period : cpow_nat root q=complex.one) (x h : ℕ → ℕ) (A : ℕ → ℕ → ℕ) :
+    cprod_c r (fun j => cpow_nat root (((∑ l<r, x l*A l j)%q)*h j))=cprod_c r (fun l => cpow_nat root (x l*((∑ j<r, h j*A l j)%q)))
+  have pow : ∀ a b : ℕ, cpow_nat root ((a%q)*b)=cpow_nat root (a*b) := by intro a b; rw [cpow_nat.mul,cpow_nat.pow_mod root q a period,←cpow_nat.mul]
+  have left : cprod_c r (fun j => cpow_nat root (((∑ l<r, x l*A l j)%q)*h j))=cpow_nat root (∑ j<r, (∑ l<r, (x l*A l j)*h j))
+    rw [←cpow_nat.finite_sum]; apply cprod_c.congr; intro j jj; rw [sum_mul_const.nat,pow]
+  have right : cprod_c r (fun l => cpow_nat root (x l*((∑ j<r, h j*A l j)%q)))=cpow_nat root (∑ l<r, (∑ j<r, (x l*A l j)*h j))
+    rw [←cpow_nat.finite_sum]; apply cprod_c.congr; intro l ll; rw [mul_comm.nat (x l),pow,mul_comm.nat _ (x l),←sum_const_mul.nat]; congr 1
+    apply sum_below.congr; intro j jj; ring
+  rw [left,right,sum_below.swap.nat]
+
+-> SplitPrincipalPlaces.sample_frame (V : SplitPrincipalPlaces) (B : DividedBlock) : MetricFrame :=
+  let m := (B.large+B.small)*B.columns in nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m))
+
++ SplitPrincipalPlaces.sample_frame_basis (V : SplitPrincipalPlaces) (B : DividedBlock) (b h : ℕ) :
+    let n := B.large+B.small in let r := B.columns in (V.sample_frame B).basis b h=cprod_c V.count (fun k => cprod_c n (fun i => cprod_c r (fun j =>
+      cpow_nat (zeta_q (V.prime k*V.prime k)) (V.refined_digit B b k i j*V.refined_digit B h k i j))))
+  set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set raw := fun k i j => cpow_nat (zeta_q (V.prime k*V.prime k)) (V.refined_digit B b k i j*V.refined_digit B h k i j) with hu
+  set R := nfmk.square_radix (V.frequency_radix m) with hR
+  have outer := cprod_c.rectangular V.count m (fun k v => raw k (v/r) (v%r))
+  have inner : ∀ k : ℕ, cprod_c m (fun v => raw k (v/r) (v%r))=cprod_c n (fun i => cprod_c r (raw k i)) := by intro k; rw [hm,cprod_c.rectangular]
+  have rhs : cprod_c (V.count*m) (fun t => raw (t/m) ((t%m)/r) ((t%m)%r))=cprod_c V.count (fun k => cprod_c n (fun i => cprod_c r (raw k i)))
+    rw [outer]; apply cprod_c.congr; intro k kk; exact inner k
+  rw [hu] at rhs; rw [←rhs]; unfold SplitPrincipalPlaces.sample_frame nfmk.fourier_frame; rw [←hr,←hn,←hm,←hR]; apply cprod_c.congr; intro t tt
+  have index : t/m*m+((t%m)/r*r+(t%m)%r)=t := by have e:=div_add_mod.nat t m; have f:=div_add_mod.nat (t%m) r; nlinarith
+  unfold SplitPrincipalPlaces.refined_digit; rw [←hr,←hn,←hm,←hR,index,hR]; rfl
+
+#axioms nfmk.row_character_transpose
+#axioms SplitPrincipalPlaces.sample_frame_basis
+
++ SplitPrincipalPlaces.sample_frame_transpose (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (b h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let F := V.sample_frame B in F.basis (V.refined_linear B A b) h=F.basis b (V.refined_linear B (fun k l j => A k j l) h)
+  set n := B.large+B.small with hn; set r := B.columns with hr
+  have left := (SplitPrincipalPlaces.refined_linear_spec V B A b pos).2
+  have right := (SplitPrincipalPlaces.refined_linear_spec V B (fun k l j => A k j l) h pos).2
+  rw [←hr,←hn] at left right
+  rw [SplitPrincipalPlaces.sample_frame_basis,SplitPrincipalPlaces.sample_frame_basis,←hn,←hr]; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii
+  set q := V.prime k*V.prime k with hq; set z := zeta_q q with hz; set x := V.refined_digit B b k i with hx; set v := V.refined_digit B h k i with hv
+  have hp := mul_pos.nat _ _ (pos k kk) (pos k kk); rw [←hq] at hp
+  have law := nfmk.row_character_transpose q r z (by rw [hz]; exact zeta_q.pow_eq_one q (by omega)) x v (A k)
+  have lhs : cprod_c r (fun j => cpow_nat z (V.refined_digit B (V.refined_linear B A b) k i j*v j))=cprod_c r (fun j => cpow_nat z (((∑ l<r, x l*A k l j)%q)*v j))
+    apply cprod_c.congr; intro j jj; rw [left k kk i ii j jj,hx,hq]
+  rw [lhs,law]; apply cprod_c.congr; intro j jj; rw [right k kk i ii j jj,hv,hq]
+
+-> SplitPrincipalPlaces.refined_dual_translate (V : SplitPrincipalPlaces) (B : DividedBlock) (y : ℕ) : ℕ → ℕ :=
+  V.refined_linear B (fun k l j => frect.principal_entry (V.prime k) B.columns (V.label B.columns y k) j l)
+
++ SplitPrincipalPlaces.source_fourier_basis (V : SplitPrincipalPlaces) (B : DividedBlock) (y b h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let F := V.sample_frame B in F.basis (V.refined_translate B y b) h=F.basis b (V.refined_dual_translate B y h)
+  set A := fun k i j => frect.principal_entry (V.prime k) B.columns (V.label B.columns y k) i j with hA
+  have eq : V.refined_translate B y b=V.refined_linear B A b := by rw [hA]; rfl
+  have dual : V.refined_dual_translate B y h=V.refined_linear B (fun k l j => A k j l) h := by rw [hA]; rfl
+  rw [eq,dual]; exact SplitPrincipalPlaces.sample_frame_transpose V B A b h pos
+
+-- A sample change moves a modal functional to the transposed frequency, for any sample spanned by the frame.
++ MetricFrame.sample_value_modes (F : MetricFrame) (move dual : ℕ → ℕ) (sample : Vec (F.ambient)) (K : Vec (F.dim)) (regular : F.regular) (inside : F.contains sample)
+    (mb : ∀ i<F.ambient, move i<F.ambient) (db : ∀ h<F.dim, dual h<F.dim)
+    (mode : ∀ i<F.ambient, ∀ h<F.dim, F.basis (move i) h=F.basis i (dual h)) :
+    F.sample_value K (fun i => sample (move i))=F.sample_value (fun h => K (dual h)) sample
+  set c := F.coordinates sample with hc; set A := fun k h => cmat.id k (dual h) with hA; set out := cmat.apply F.dim A c with hout
+  have project := (MetricFrame.mem_iff_project_eq F regular sample).mp inside
+  have expand : ∀ i<F.ambient, F.synthesize out i=sample (move i)
+    intro i ii; rw [←project (move i) (mb i ii)]; unfold MetricFrame.project MetricFrame.synthesize; rw [←hc,hout,←cmat.apply_mul_rect]
+    unfold cmat.apply; apply csum.congr; intro h hh
+    have col : cmat.mul F.dim F.basis A i h=F.basis i (dual h) := by rw [hA]; exact cmat.mul_id_right F.dim F.basis i (dual h) (db h hh)
+    rw [col,mode i ii h hh]
+  have eq := MetricFrame.coordinates_congr F (fun i => sample (move i)) (F.synthesize out) (by intro i ii; exact (expand i ii).symm)
+  have ev : F.sample_value K (fun i => sample (move i))=cmat.apply F.dim (fun (_ : ℕ) h => K h) out 0
+    unfold MetricFrame.sample_value; rw [eq]; unfold cmat.apply; apply csum.congr; intro h hh; rw [MetricFrame.coordinates_synthesize F regular out h hh]
+  rw [ev,hout,←cmat.apply_mul_rect]; unfold MetricFrame.sample_value; rw [←hc]; unfold cmat.apply; apply csum.congr; intro h hh
+  have col : cmat.mul F.dim (fun (_ : ℕ) l => K l) A 0 h=K (dual h) := by rw [hA]; exact cmat.mul_id_right F.dim (fun (_ : ℕ) l => K l) 0 (dual h) (db h hh)
+  rw [col]
+
+#axioms SplitPrincipalPlaces.source_fourier_basis
+#axioms MetricFrame.sample_value_modes
+
++ SplitPrincipalPlaces.source_fourier_value (V : SplitPrincipalPlaces) (B : DividedBlock) (y : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (sample K : ℕ → ℂ) : let F := V.sample_frame B in
+    F.sample_value K (fun b => sample (V.refined_translate B y b))=F.sample_value (fun h => K (V.refined_dual_translate B y h)) sample
+  set m := (B.large+B.small)*B.columns with hm; set F := V.sample_frame B with hF
+  set R := nfmk.square_radix (V.frequency_radix m) with hR
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have h := (valid k kk).1.1; omega
+  have dims : F.ambient=prod_below (V.count*m) R ∧ F.dim=prod_below (V.count*m) R := by rw [hF,hR,hm]; exact ⟨rfl,rfl⟩
+  have pr := SplitPrincipalPlaces.radix_positive V m pos
+  have reg : F.regular := by rw [hF]; unfold SplitPrincipalPlaces.sample_frame; rw [←hm]; apply nfmk.fourier_regular; intro t tt; exact mul_pos.nat _ _ (pr t tt) (pr t tt)
+  apply MetricFrame.sample_value_modes F (V.refined_translate B y) (V.refined_dual_translate B y) sample K reg (MetricFrame.square_contains F (by rw [dims.1,dims.2]) reg sample)
+  · intro b bb; rw [dims.1,hR,hm]; exact (SplitPrincipalPlaces.refined_translate_spec V B y b valid).1
+  · intro h hh; rw [dims.2,hR,hm]; unfold SplitPrincipalPlaces.refined_dual_translate; exact (SplitPrincipalPlaces.refined_linear_spec V B _ h pos).1
+  · intro i ii h hh; rw [hF]; exact SplitPrincipalPlaces.source_fourier_basis V B y i h pos
+
++ SplitPrincipalPlaces.gluing_vacuum_dual_modes (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (z : ℕ) (zz : z<V.size B.columns) :
+    let m := (B.large+B.small)*B.columns in let F := V.sample_frame B in let base := V.base_gluing_sample B e piG s in
+    V.refined_vacuum_value T d N m (V.gluing_sample B e piG s z) x=F.sample_value (fun h => T.chosen_kernel d N m (V.refined_center d N m (V.refined_dual_translate B z h)) x) base
+  set m := (B.large+B.small)*B.columns with hm; set base := V.base_gluing_sample B e piG s with hb
+  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK
+  have eq : V.gluing_sample B e piG s z=(fun b => base (V.refined_translate B z b)) := by funext b; rw [hb]; exact SplitPrincipalPlaces.gluing_sample_translate V B d N e piG s dp d4 np nd split ep distinct entries integer z b zz
+  have value := SplitPrincipalPlaces.source_fourier_value V B z split.valid base K; rw [hK] at value
+  have frame : V.sample_frame B=nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) := by rw [hm]; rfl
+  rw [eq]; unfold SplitPrincipalPlaces.refined_vacuum_value; rw [←frame]; exact value
+
+#axioms SplitPrincipalPlaces.source_fourier_value
+#axioms SplitPrincipalPlaces.gluing_vacuum_dual_modes
+
+-- Reducing a frequency modulo q changes its conjugate-place center by this explicit carry.
++ cm_split.dual_frequency_carry (u : ℂ) (q a : ℕ) (pos : 0<q) :
+    complex.sub (cm_split.dual_frequency u q a) (cm_split.dual_frequency u q (a%q))=complex.conj (complex.mul (complex.inv u) (cmat.nat_entry (a/q)))
+  have nat : a=q*(a/q)+a%q := by have e:=div_add_mod.nat a q; nlinarith
+  have num : cmat.nat_entry a=complex.add (complex.mul (cmat.nat_entry q) (cmat.nat_entry (a/q))) (cmat.nat_entry (a%q))
+    have e : cmat.nat_entry a=cmat.nat_entry (q*(a/q)+a%q) := by rw [←nat]
+    rw [e]; unfold cmat.nat_entry; rw [cast_add.real,cast_mul.real,complex.of_real_add,complex.of_real_mul]
+  set Q := cmat.nat_entry q with hQ; set A := cmat.nat_entry (a/q) with hA; set S := cmat.nat_entry (a%q) with hS
+  have inv := complex.inv_mul_cancel Q (by rw [hQ]; exact complex.of_real_nat_ne_zero q pos)
+  have law : complex.sub (complex.mul (complex.inv Q) (complex.add (complex.mul Q A) S)) (complex.mul (complex.inv Q) S)=A
+    have e : complex.sub (complex.mul (complex.inv Q) (complex.add (complex.mul Q A) S)) (complex.mul (complex.inv Q) S)=complex.mul (complex.mul (complex.inv Q) Q) A := by ring
+    rw [e,inv,complex.one_mul]
+  unfold cm_split.dual_frequency; unfold cmat.nat_entry at num hQ hS
+  have dist : ∀ x z : ℂ, complex.sub (complex.mul (complex.inv u) x) (complex.mul (complex.inv u) z)=complex.mul (complex.inv u) (complex.sub x z) := by intro x z; ring
+  rw [←complex.conj_sub,num,←hQ,←hS,dist,law]
+
++ cm_split.dual_frequency_row (u : ℂ) (q r : ℕ) (v a : ℕ → ℕ) :
+    csum r (fun l => complex.mul (cm_split.dual_frequency u q (v l)) (cmat.nat_entry (a l)))=cm_split.dual_frequency u q (∑ l<r, v l*a l)
+  set c := complex.conj (complex.mul (complex.inv u) (complex.inv (cmat.nat_entry q))) with hc
+  have scale : ∀ h : ℕ, cm_split.dual_frequency u q h=complex.mul c (cmat.nat_entry h)
+    intro h; rw [hc]; unfold cm_split.dual_frequency cmat.nat_entry; rw [←complex.mul_assoc,complex.conj_mul _ (complex.of_real (h : ℝ)),complex.conj_of_real]
+  rw [scale, frect.cast_sum,←csum.scale_left]; apply csum.congr; intro l ll; rw [scale]; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul]; ring
+
++ SplitPrincipalPlaces.refined_center_at_star (V : SplitPrincipalPlaces) (B : DividedBlock) (d N k b i j : ℕ) (kk : k<V.count)
+    (distinct : ∀ k<V.count, ∀ t<V.count, cnf_same (cm_field d N) (V.place k) (V.place t) → k=t) :
+    let m := (B.large+B.small)*B.columns in V.refined_center d N m b (cm_conj_place (V.place k)) (i*B.columns+j)=
+      cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k*V.prime k) (V.refined_digit B b k i j)
+  set E := cm_field d N with hE; set A := V.dual_index E (cm_conj_place (V.place k)) with hA
+  have star : cm_conj_place (cm_conj_place (V.place k))=V.place k := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have here : A k := by rw [hA]; unfold SplitPrincipalPlaces.dual_index; rw [star]; exact ⟨kk,cnf_same.refl E (V.place k)⟩
+  have has : ∃ i : ℕ, A i := ⟨k,here⟩; have spec := choice.spec A has; rw [hA] at spec; unfold SplitPrincipalPlaces.dual_index at spec; rw [star] at spec
+  have sel := distinct (choice (V.dual_index E (cm_conj_place (V.place k)))) spec.1 k kk spec.2
+  unfold SplitPrincipalPlaces.refined_center SplitPrincipalPlaces.refined_digit; rw [←hE,←hA,if_pos has,sel]
+
++ SplitPrincipalPlaces.refined_dual_center_carry (V : SplitPrincipalPlaces) (B : DividedBlock) (d N y h : ℕ)
+    (pos : ∀ k<V.count, 0<V.prime k) (distinct : ∀ k<V.count, ∀ t<V.count, cnf_same (cm_field d N) (V.place k) (V.place t) → k=t) :
+    let n := B.large+B.small in let r := B.columns in let m := n*r in let center := fun h k i j => V.refined_center d N m h (cm_conj_place (V.place k)) (i*r+j) in
+    ∀ k<V.count, ∀ i<n, ∀ j<r, let p := V.prime k in let D := cmat.digit_matrix p r (V.label r y k) in
+    let u := cm_split.weil_scale d N (V.place k) in let raw := ∑ l<r, V.refined_digit B h k i l*frect.principal_entry p r (V.label r y k) j l in
+    complex.sub (cmat.mul r (center h k) (cmat.adj D) i j) (center (V.refined_dual_translate B y h) k i j)=complex.conj (complex.mul (complex.inv u) (cmat.nat_entry (raw/(p*p))))
+  intro k kk i ii j jj; set r := B.columns with hr; set n := B.large+B.small with hn; set m := n*r with hm
+  set p := V.prime k with hp; set q := p*p with hq; set v := V.refined_digit B h k i with hv
+  set u := cm_split.weil_scale d N (V.place k) with hu; set a := fun l => frect.principal_entry p r (V.label r y k) j l with ha
+  set raw := ∑ l<r, v l*a l with hraw; set D := cmat.digit_matrix p r (V.label r y k) with hD
+  set center := fun h k i j => V.refined_center d N m h (cm_conj_place (V.place k)) (i*r+j) with hc
+  have chart : ∀ t l : ℕ, center t k i l=cm_split.dual_frequency u q (V.refined_digit B t k i l)
+    intro t l; rw [hc,hu,hq,hp,hm,hn,hr]; exact SplitPrincipalPlaces.refined_center_at_star V B d N k t i l kk distinct
+  have trans : cmat.mul r (center h k) (cmat.adj D) i j=cm_split.dual_frequency u q raw
+    rw [hraw,←cm_split.dual_frequency_row]; unfold cmat.mul; apply csum.congr; intro l ll
+    rw [chart,hv,hD,ha]; unfold cmat.adj; rw [←frect.principal_lift]; unfold cmat.nat_entry; rw [complex.conj_of_real]
+  set h' := V.refined_dual_translate B y h with hh
+  have dig : V.refined_digit B h' k i j=raw%q
+    rw [hh]; unfold SplitPrincipalPlaces.refined_dual_translate; rw [hraw,hv,ha,hq,hp,hr]
+    exact (SplitPrincipalPlaces.refined_linear_spec V B _ h pos).2 k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)
+  have carry := cm_split.dual_frequency_carry u q raw (by rw [hq,hp]; exact mul_pos.nat _ _ (pos k kk) (pos k kk))
+  rw [hc] at trans chart; rw [trans,chart h' j,dig,carry,hraw,ha]
+
+#axioms SplitPrincipalPlaces.refined_dual_center_carry
+
++ SplitPrincipalPlaces.refined_center_at_dual (V : SplitPrincipalPlaces) (B : DividedBlock) (d N k h i j : ℕ) (w : ℂ → ℝ)
+    (here : V.dual_index (cm_field d N) w k) (distinct : ∀ k<V.count, ∀ t<V.count, cnf_same (cm_field d N) (V.place k) (V.place t) → k=t) :
+    let m := (B.large+B.small)*B.columns in V.refined_center d N m h w (i*B.columns+j)=V.refined_center d N m h (cm_conj_place (V.place k)) (i*B.columns+j)
+  set E := cm_field d N with hE; set A := V.dual_index E w with hA; have has : ∃ t : ℕ, A t := ⟨k,here⟩
+  have sel := choice.spec A has; rw [hA] at sel here; unfold SplitPrincipalPlaces.dual_index at here sel
+  have eq := distinct (choice (V.dual_index E w)) sel.1 k here.1 (cnf_same.trans E _ _ _ sel.2 (cnf_same.symm E _ _ here.2))
+  rw [SplitPrincipalPlaces.refined_center_at_star V B d N k h i j here.1 (by rw [←hE]; exact distinct)]
+  unfold SplitPrincipalPlaces.refined_center SplitPrincipalPlaces.refined_digit; rw [←hE,←hA,if_pos has,eq]
+
+-> SplitPrincipalPlaces.refined_inverse_center (V : SplitPrincipalPlaces) (B : DividedBlock) (d N y h : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in cmat.place_product r (cm_adelic.unflatten r (V.refined_center d N m h)) (V.compact_inv d N r y)
+
++ SplitPrincipalPlaces.refined_inverse_center_integral (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (y h : ℕ) :
+    let N := cm_N1 N0 s in V.at_split d N piG → cm_int d N (complex.conj piG) →
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    let n := B.large+B.small in let r := B.columns in let m := n*r in let h' := V.refined_dual_translate B y h in
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, w (complex.sub (V.refined_inverse_center B d N y h w i j) (V.refined_center d N m h' w (i*r+j)))≤1
+  intro split pi_int distinct w fin i ii j jj; obtain ⟨p,pw⟩ := fin; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set h' := V.refined_dual_translate B y h with hh
+  set A := V.dual_index E w with hA; set C := cm_adelic.unflatten r (V.refined_center d N m h) with hC
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have dis : ∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l := by intro k kk l ll eq; exact distinct k kk l ll (cnf_same.cm_same_place d N _ _ (by rw [←hE]; exact eq))
+  have prod : V.refined_inverse_center B d N y h w i j=cmat.mul r (C w) (V.compact_inv d N r y w) i j := by rw [hC,hm,hn,hr]; rfl
+  by_cases has : ∃ k : ℕ, A k
+  · obtain ⟨k,hit⟩ := has; rw [hA] at hit; set v := V.place k with hv; set P := V.prime k with hp
+    have kk : k<V.count := hit.1; have same : cnf_same E v (cm_conj_place w) := by rw [hv]; exact hit.2
+    have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have z := (split.valid l ll).1.1; omega
+    have local := SplitPrincipalPlaces.lift_at V d N r y distinct k kk
+    have moved :=  SplitPrincipalPlaces.lift_same_place V d N r y v (cm_conj_place w) d4 np distinct (cnf_same.cm_same_place d N _ _ (by rw [←hE]; exact same))
+    rw [←hv,←hp] at local
+    have unit := (SplitPrincipalPlaces.lift_unitary V d N r y piG d4 np split pi_int w).2.2; rw [←moved,local] at unit
+    set D := cmat.digit_matrix P r (V.label r y k) with hD
+    have coord : ∀ t l : ℕ, V.refined_center d N m t w (i*r+l)=V.refined_center d N m t (cm_conj_place v) (i*r+l)
+      intro t l; rw [hm,hn,hr,hv]; exact SplitPrincipalPlaces.refined_center_at_dual V B d N k t i l w (by rw [←hE]; exact hit) (by rw [←hE]; exact dis)
+    have action : cmat.mul r (C w) (V.compact_inv d N r y w) i j=cmat.mul r (C (cm_conj_place v)) (cmat.adj D) i j
+      unfold cmat.mul; apply csum.congr; intro l ll; rw [hC]; unfold cm_adelic.unflatten; rw [coord h l,unit l ll j jj]
+    set u := cm_split.weil_scale d N v with hu
+    have cu := cm_split.weil_scale_unit N0 d s P v par (by rw [hp,hv]; exact split.valid k kk) (by rw [←hN,hp]; exact split.split k kk); rw [←hN,←hu] at cu
+    have pv := split.valid k kk; rw [←hp,←hv] at pv
+    have nz : u≠complex.zero := by intro eq; rw [eq,cpadic_place.zero P v pv] at cu; linarith
+    have imem := cm_split.weil_scale_mem d N v dp d4 np nd; rw [←hu,←hE] at imem
+    have fs := cm_field.subfield d N dp d4 np nd; rw [←hE] at fs
+    have small : ∀ a : ℕ, w (complex.conj (complex.mul (complex.inv u) (cmat.nat_entry a)))≤1
+      intro a; have mem := fs.1.2.2.2.2 _ _ (fs.2 u imem nz) (csubfield.of_nat_mem E fs a)
+      have val := same (complex.mul (complex.inv u) (cmat.nat_entry a)) mem; unfold cm_conj_place at val
+      rw [←val,cpadic_place.mul P v pv,cpadic_place.inv P v pv u nz,cu]; unfold cmat.nat_entry; have norm := cpadic_place.nat_le_one P v pv a; linarith
+    have carry := SplitPrincipalPlaces.refined_dual_center_carry V B d N y h pos (by rw [←hE]; exact dis) k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)
+    rw [←hn,←hr,←hm,←hv,←hp,←hu,←hD,←hh] at carry
+    have matrix : C (cm_conj_place v)=(fun i j => V.refined_center d N m h (cm_conj_place v) (i*r+j)) := by funext a; funext b; rw [hC]; rfl
+    rw [prod,action,coord h' j,matrix,carry]; exact small _
+  · have zero : ∀ t l : ℕ, V.refined_center d N m t w l=complex.zero := by intro t l; unfold SplitPrincipalPlaces.refined_center; rw [←hE,←hA,if_neg has]
+    rw [prod,hC]; unfold cmat.mul cm_adelic.unflatten; rw [csum.zero_of_all_zero r _ (by intro l ll; rw [zero,complex.zero_mul]),zero,complex.sub_self,cpadic_place.zero p w pw]; decide
+
+#axioms SplitPrincipalPlaces.refined_inverse_center_integral
+
++ MetricFrame.sample_value_basis (F : MetricFrame) (K : Vec (F.dim)) (regular : F.regular) (h : ℕ) (hh : h<F.dim) :
+    F.sample_value K (fun b => F.basis b h)=K h
+  unfold MetricFrame.sample_value cmat.apply; rw [←MetricFrame.extend_row_eval,MetricFrame.extend_row_on_basis F regular K h hh]
+
++ SplitPrincipalPlaces.sample_frame_regular (V : SplitPrincipalPlaces) (B : DividedBlock) (pos : ∀ k<V.count, 0<V.prime k) : (V.sample_frame B).regular
+  unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_regular; intro t tt
+  have p := SplitPrincipalPlaces.radix_positive V ((B.large+B.small)*B.columns) pos t tt; exact mul_pos.nat _ _ p p
+
+#axioms MetricFrame.sample_value_basis
+
++ MetricFrame.mode_period (F : MetricFrame) (A : α → Prop) (mode : ℕ → α → ℂ) (M : Vec (F.dim)) (base : Vec (F.ambient)) (dual : ℕ → ℕ)
+    (phi part : α → ℂ) (inside : ∀ h<F.dim, dual h<F.dim) (modes : ∀ h<F.dim, cfam_sum A (fun X => complex.mul (mode h X) (phi X)) (M h))
+    (action : ∀ X : α, part X=csum F.dim (fun h => complex.mul (mode (dual h) X) (F.coordinates base h))) :
+    cfam_sum A (fun X => complex.mul (part X) (phi X)) (F.sample_value (fun h => M (dual h)) base)
+  set c := F.coordinates base with hc
+  have sums := cfam_sum.row_combination A F.dim (fun X h => complex.mul (mode (dual h) X) (phi X)) (fun h => M (dual h)) c (by intro h hh; exact modes (dual h) (inside h hh))
+  unfold MetricFrame.sample_value cmat.apply; rw [←hc]; apply cfam_sum.congr A A _ _ _ (by intro X; rfl) _ sums
+  intro X xx; rw [action X,←csum.scale_right]; apply csum.congr; intro h hh; ring
+
+#axioms MetricFrame.mode_period

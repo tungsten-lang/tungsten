@@ -1,0 +1,61 @@
+-- Transposing residue matrices preserves their determinant Fourier coefficients.
+import modular.determinant_frequency_rows
+import modular.refined_target_fourier
+
++ ResidueRepresentatives.det_fourier_transpose (R : ResidueRepresentatives) (d N r : ℕ) (w : ℂ → ℝ) (c : ℂ) (psi : ℂ → ℂ)
+    (f g : ℕ → ℕ) (pos : 0<R.count) (swap : ∀ i<r, ∀ j<r, g (i*r+j)=f (j*r+i)) :
+    R.det_fourier_coefficient d N r w c psi f=R.det_fourier_coefficient d N r w c psi g
+  set q := R.count with hq; set n := R.square_radix r with hn
+  set M := frect.decode q r r with hM; set Y := fun t i j => M t j i with hY; set tr := fun t => frect.encode q r r (Y t) with htr
+  have valid : ∀ t : ℕ, frect.valid q r r (Y t) := by intro t i ii j jj; rw [hY,hM]; exact frect.decode_valid q r r t pos j jj i ii
+  have bounded : ∀ t<n, tr t<n := by intro t tt; rw [htr,hn]; unfold ResidueRepresentatives.square_radix; rw [←hq]; exact frect.encode_lt q r r pos (Y t) (valid t)
+  have cell : ∀ t : ℕ, ∀ i<r, ∀ j<r, M (tr t) i j=M t j i
+    intro t i ii j jj; rw [htr,hM,frect.decode_encode q r r pos (Y t) (valid t) i ii j jj,hY,hM]
+  have inv : ∀ t<n, tr (tr t)=t
+    intro t tt; have same : frect.eq_on r r (Y (tr t)) (M t) := by intro i ii j jj; rw [hY,cell t j jj i ii]
+    have e := frect.encode_congr q r r _ _ same
+    rw [hM,frect.encode_decode q r r t pos (by rw [hn] at tt; unfold ResidueRepresentatives.square_radix at tt; rw [←hq] at tt; exact tt)] at e; rw [htr] at e ⊢; exact e
+  set det := fun t => cmat.det r (R.square_matrix r t) with hd
+  have fixed : ∀ t : ℕ, det (tr t)=det t
+    intro t; rw [hd,←cmat.det_transpose r (R.square_matrix r t)]; apply cmat.det_congr; intro i ii j jj
+    unfold cmat.transpose ResidueRepresentatives.square_matrix; rw [←hq,←hM,cell t i ii j jj]
+  set e := fun a t i j => R.trace_inverse d N w c (a (i*r+j)) (M t i j) with he
+  have product : ∀ (a : ℕ → ℕ) (t : ℕ), R.square_inverse_weight d N r w c a t=cprod_c r (fun i => cprod_c r (e a t i))
+    intro a t; rw [←cprod_c.rectangular r r (e a t)]; unfold ResidueRepresentatives.square_inverse_weight; apply cprod_c.congr; intro i ii
+    have back : i/r*r+i%r=i := by have k := div_add_mod.nat i r; nlinarith
+    rw [he,hM,hq,back]
+  have weight : ∀ t : ℕ, R.square_inverse_weight d N r w c f (tr t)=R.square_inverse_weight d N r w c g t
+    intro t; rw [product,product,cprod_c.transpose r r (e f (tr t))]; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj
+    rw [he,cell t j jj i ii,swap i ii j jj]
+  set term := fun a t => complex.mul (cres_char.residue_value w psi (det t)) (R.square_inverse_weight d N r w c a t) with ht
+  have change : ∀ t<n, term f (tr t)=term g t := by intro t tt; rw [ht,fixed,weight]
+  have bij := csum.bij n tr tr (term f) bounded bounded inv inv
+  have equal := csum.congr n (fun t => term f (tr t)) (term g) change
+  rw [bij,ht,hd,hn] at equal; exact equal
+
++ ResidueRepresentatives.det_fourier_zero_column (R : ResidueRepresentatives) (d N p r : ℕ) (w : ℂ → ℝ) (c : ℂ) (pw : cpadic_place p w) (field : csubfield (cm_field d N))
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (scale : cm_finite_phase.is_residue_scale d N w c) (psi : ℂ → ℂ)
+    (ch : cres_char (cm_field d N) w psi) (ne : ¬cres_triv (cm_field d N) w psi) (f : ℕ → ℕ) (k : ℕ) (kk : k<r) (zero : ∀ i<r, f (i*r+k)=R.zero_frequency w) :
+    R.det_fourier_coefficient d N r w c psi f=complex.zero
+  set g := fun h => f ((h%r)*r+h/r) with hg
+  have swap : ∀ i<r, ∀ j<r, g (i*r+j)=f (j*r+i)
+    intro i ii j jj; have code := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [hg,←code.1,←code.2]
+  rw [ResidueRepresentatives.det_fourier_transpose R d N r w c psi f g cover.pos swap]
+  exact ResidueRepresentatives.det_fourier_zero_row R d N p r w c pw field cover sep scale psi ch ne g k kk (by intro j jj; rw [swap k kk j jj,zero j jj])
+
+-> TameFourierChart.column_support (A : TameFourierChart) (Q : TamePlaceList) (r h : ℕ) : Prop :=
+  ∀ k<Q.count, ∀ j<r, ∃ i<r, A.frequency_digit Q r h k (i*r+j)≠(A.residues k).zero_frequency (Q.place k)
+
++ TameFourierChart.determinant_column_support (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (field : csubfield (cm_field d N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ∀ k<Q.count, ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    ∀ h : ℕ, ¬A.column_support Q B.columns h → (A.determinant_packet Q d N B psi).coefficient h=complex.zero
+  intro h bad; by_contra nz; apply bad; intro k kk j jj; by_contra no
+  have zero : ∀ i<B.columns, A.frequency_digit Q B.columns h k (i*B.columns+j)=(A.residues k).zero_frequency (Q.place k)
+    intro i ii; by_contra ne; exact no ⟨i,ii,ne⟩
+  have prod := TameFourierChart.determinant_fourier_product A Q d N B psi h (by intro a aa; exact (chart.covers a aa).pos)
+  apply nz; rw [prod]; apply cprod_c.zero_factor Q.count _ k kk; obtain ⟨p,pw⟩ := places k kk
+  exact ResidueRepresentatives.det_fourier_zero_column (A.residues k) d N p B.columns (Q.place k) (A.scale k) pw field (chart.covers k kk) (chart.separated k kk) (chart.conductor k kk) (psi (Q.place k)) (chars k kk) (nontrivial k kk) (A.frequency_digit Q B.columns h k) j jj zero
+
+#axioms ResidueRepresentatives.det_fourier_transpose
+#axioms TameFourierChart.determinant_column_support

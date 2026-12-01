@@ -166,6 +166,7 @@ import modular.cm_hermitian_grade
 import modular.finite_energy_shell
 import modular.cartan_zero_grade
 import modular.cm_trace_minimum
+import modular.signed_cartan_flag_vanishing
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3532,6 +3533,17 @@ import tested_denominators
 #axioms cm_trace.norm_grade_gap
 #axioms cm_trace.matrix_grade_support
 #axioms cm_trace.matrix_grade_gap
+#axioms schur.column_occurs
+#axioms schur.weyl_eval_of_zero_flag
+#axioms SchurLetters.covector_of_zero_flag
+#axioms cmat.det_missing_column
+#axioms cmat.selected_block_product
+#axioms SchurLetters.compact_missing_column
+#axioms CartanBlock.compact_zero_of_covector
+#axioms cmat.missing_column_of_sparse
+#axioms schur.negative_column_lower
+#axioms CartanBlock.compact_missing_source_column
+#axioms cmat.one_per_column_of_count
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

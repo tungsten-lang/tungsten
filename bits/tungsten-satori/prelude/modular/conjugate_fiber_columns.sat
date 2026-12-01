@@ -1,0 +1,172 @@
+-- The physical name on each conjugate fiber has a common complementary vacuum.
+import modular.conjugate_fiber_pairing
+import modular.translated_fiber_sums
+import modular.weyl_shell_row
+
+-> SplitPrincipalPlaces.fiber_character (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) : Vec ((V.sample_frame B).dim) :=
+  let U := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in (V.sample_frame B).basis (V.square_point (B.large+B.small) B.columns U)
+
++ SplitPrincipalPlaces.fiber_character_unit (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) (h : ℕ) :
+    complex.abs (V.fiber_character B X h)=1
+  unfold SplitPrincipalPlaces.fiber_character SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_abs
+
+-> SplitPrincipalPlaces.fiber_carrier (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (beta : ℂ) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) : ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in
+  if V.pair_domain B d N X then complex.mul beta (V.complement_value T d N m (cm_adelic.flatten r X)) else complex.zero
+
++ SplitPrincipalPlaces.named_fiber_column (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in let F := V.sample_frame B in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) →
+    ∀ (cut : Vec ((V.frequency_frame m).ambient)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
+    let b := V.pair_frequency B d N X in let pts := fun h => cm_adelic.flatten r (V.conjugate_fiber B d N b h X) in
+    let datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) in
+    ∀ h<F.dim, complex.mul beta (J.act d N (cm_adelic.vacuum d N m) (pts h))=
+      complex.mul (F.coordinates datum h) (complex.mul (V.fiber_character B X h) (V.fiber_carrier T B d N beta X))
+  intro split ep distinct fx dim family off cut beta h hh
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set F := V.sample_frame B with hF
+  set x := cm_adelic.flatten r X with hx; set b := V.pair_frequency B d N X with hb; set Y := V.conjugate_fiber B d N b h X with hY; set y := cm_adelic.flatten r Y with hy
+  set datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) with hdata
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have actual := SplitPrincipalPlaces.refined_vacuum V T d N m pos cut y; rw [←hdata] at actual
+  rw [actual]; unfold SplitPrincipalPlaces.fiber_carrier
+  by_cases yes : V.pair_domain B d N X
+  · have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N X pos; rw [←hb,←hF] at bound
+    have select := SplitPrincipalPlaces.pair_box_frequency V B N0 d s b piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hF,←hb] at select
+    have box := (select split ep distinct fx bound).mpr yes
+    have pair := SplitPrincipalPlaces.fiber_sample V T B N0 d s b h piG par datum X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hF,←hY,←hy] at pair
+    have val := pair split ep distinct fx dim family off box hh
+    have phase : V.fiber_character B X h=F.basis (V.square_point n r (fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j))) h := by rw [hF,hn,hr]; rfl
+    rw [if_pos yes,val,phase]; simp only [←hr,←hn,←hm,←hx]
+    have perm : ∀ a b c e : ℂ, complex.mul a (complex.mul (complex.mul b c) e)=complex.mul e (complex.mul b (complex.mul a c)) := by intro a b c e; ring
+    exact perm _ _ _ _
+  · have transport := SplitPrincipalPlaces.conjugate_fiber_domain V B N0 d s b h piG par X; rw [←hN,←hE,←hY] at transport
+    have miss : ¬V.pair_domain B d N Y := by intro ok; exact yes ((transport split ep distinct).mp ok)
+    have repr := SplitPrincipalPlaces.conjugate_fiber_represented V B N0 d s b h piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hY,←hy] at repr
+    have sel := SplitPrincipalPlaces.refined_vacuum_selected V T B N0 d s piG par datum Y; simp only [←hN,←hE,←hn,←hr,←hm,←hy] at sel
+    have value := sel split ep distinct (repr split fx) dim family off; unfold SplitPrincipalPlaces.selected_value at value; rw [if_neg miss] at value
+    rw [if_neg yes,value,complex.mul_zero,complex.mul_zero,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.named_fiber_column
+
++ SplitPrincipalPlaces.fiber_carrier_bound (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (beta : ℂ) :
+    ∃ K : ℝ, 0≤K ∧ ∀ X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns), complex.abs (V.fiber_carrier T B d N beta X)≤K
+  set m := (B.large+B.small)*B.columns with hm; set L := ∑ h<T.terms, complex.abs (T.coefficient h)*1 with hL
+  have vac : ∀ x : (ℂ → ℝ) → Vec m, complex.abs (cm_adelic.vacuum d N m x)≤1
+    intro x; unfold cm_adelic.vacuum; by_cases hit : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (x w i)≤1
+    · rw [if_pos hit,cm_finite_phase.unit]; linarith
+    · rw [if_neg hit,complex.abs_zero]; linarith
+  have bound := FiniteVacuumPacket.act_abs_bound T d N (cm_adelic.vacuum d N m) 1 vac; rw [←hL] at bound
+  have nn : 0≤L := le_trans.real _ _ _ (complex.abs_nonneg (T.act d N (cm_adelic.vacuum d N m) (fun _ _ => complex.zero))) (bound (fun _ _ => complex.zero))
+  have kn := mul_nonneg.real _ _ (complex.abs_nonneg beta) nn
+  use complex.abs beta*L; refine ⟨kn,?_⟩; intro X; unfold SplitPrincipalPlaces.fiber_carrier
+  by_cases hit : V.pair_domain B d N X
+  · rw [if_pos hit,complex.abs_mul]; unfold SplitPrincipalPlaces.complement_value; rw [←hm]; exact mul_le_mul_of_nonneg_left.real _ _ _ (bound (cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns X))) (complex.abs_nonneg beta)
+  · rw [if_neg hit,complex.abs_zero]; exact kn
+
++ cfam_abs.bounded_multiple (P : α → Prop) (w f : α → ℂ) (K H : ℝ) (nn : 0≤K) (bound : ∀ x, P x → complex.abs (w x)≤K) (major : cfam_abs P f H) :
+    cfam_abs P (fun x => complex.mul (w x) (f x)) (K*H)
+  intro n x xs; have est := sum_le.real (fun i => complex.abs (complex.mul (w (x i)) (f (x i)))) (fun i => K*complex.abs (f (x i))) n
+    (by intro i ii; rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (bound _ (xs.1 i ii)) (complex.abs_nonneg (f (x i))))
+  rw [sum_const_mul.real] at est; exact le_trans.real _ _ _ est (mul_le_mul_of_nonneg_left.real _ _ _ (major n x xs) nn)
+
+-- Removing the character from each translated period leaves an outer product.
+-> cfam_sum.fiber_column_values (P : (Mat n r) → Prop) (k : ℕ) (pick : Mat n r → ℕ) (t : ℕ → ℕ → Mat n r)
+    (w c f : Mat n r → ℂ) (ch : Mat n r → ℕ → ℂ) (coeff : Vec k) (bound : ℝ) (x : ℂ) (z diag : Vec k) : Prop :=
+  let row := fun a Y => P Y ∧ pick Y=a in
+    (∀ a<k, cfam_abs (row a) (fun Y => complex.mul (c Y) (f Y)) bound ∧ cfam_sum (row a) (fun Y => complex.mul (c Y) (f Y)) (z a) ∧
+       cfam_abs (row a) (fun Y => complex.mul (complex.mul (ch Y a) (c Y)) (f Y)) bound ∧ cfam_sum (row a) (fun Y => complex.mul (complex.mul (ch Y a) (c Y)) (f Y)) (diag a)) ∧
+    (∀ a<k, ∀ h<k, let back := fun Y => cmat.subtract Y (t a h) in let dom := fun Y => row a (back Y) in
+      let term := fun Y => complex.mul (w Y) (complex.mul (complex.conj (ch (back Y) h)) (f (back Y))) in
+      cfam_abs dom term (complex.abs (coeff h)*bound) ∧ cfam_sum dom term (complex.mul (coeff h) (z a))) ∧
+    x=csum k (fun a => complex.mul (coeff a) (diag a))
+
+-> cfam_sum.fiber_column_table (P : (Mat n r) → Prop) (k : ℕ) (pick : Mat n r → ℕ) (t : ℕ → ℕ → Mat n r)
+    (w c f : Mat n r → ℂ) (ch : Mat n r → ℕ → ℂ) (coeff : Vec k) (bound : ℝ) (x : ℂ) : Prop :=
+  ∃ z diag : Vec k, cfam_sum.fiber_column_values P k pick t w c f ch coeff bound x z diag
+
++ cfam_sum.fiber_column_periods (P : (Mat n r) → Prop) (k : ℕ) (pick : Mat n r → ℕ) (t : ℕ → ℕ → Mat n r)
+    (w c f : Mat n r → ℂ) (ch : Mat n r → ℕ → ℂ) (coeff : Vec k) (K H : ℝ) (x : ℂ)
+    (nn : 0≤K) (bound : ∀ Y, P Y → complex.abs (c Y)≤K) (arch : cfam_abs P f H) (period : cfam_sum P (fun Y => complex.mul (w Y) (f Y)) x)
+    (idx : ∀ Y, P Y → pick Y<k) (unit : ∀ Y, P Y → ∀ h<k, complex.abs (ch Y h)=1)
+    (moved : ∀ Y, P Y → ∀ h<k, w (cmat.translate Y (t (pick Y) h))=complex.mul (coeff h) (complex.mul (ch Y h) (c Y)))
+    (base : ∀ Y, P Y → w Y=complex.mul (coeff (pick Y)) (complex.mul (ch Y (pick Y)) (c Y))) :
+    cfam_sum.fiber_column_table P k pick t w c f ch coeff (K*H) x
+  set row := fun a Y => P Y ∧ pick Y=a with hr; set g := fun Y => complex.mul (c Y) (f Y) with hg
+  set q := fun a Y => complex.mul (complex.mul (ch Y a) (c Y)) (f Y) with hq
+  set z := fun a => choice (fun v => cfam_sum (row a) g v) with hz; set diag := fun a => choice (fun v => cfam_sum (row a) (q a) v) with hd
+  have each : ∀ a<k, cfam_abs (row a) g (K*H) ∧ cfam_sum (row a) g (z a) ∧ cfam_abs (row a) (q a) (K*H) ∧ cfam_sum (row a) (q a) (diag a)
+    intro a aa; have sub : ∀ Y, row a Y → P Y := by intro Y mem; rw [hr] at mem; exact mem.1
+    have maj := cfam_abs.subset P (row a) f H sub arch
+    have orig := cfam_abs.bounded_multiple (row a) c f K H nn (by intro Y mem; exact bound Y (sub Y mem)) maj; rw [←hg] at orig
+    have osc := cfam_abs.bounded_multiple (row a) (fun Y => complex.mul (ch Y a) (c Y)) f K H nn (by intro Y mem; rw [complex.abs_mul,unit Y (sub Y mem) a aa,one_mul.real]; exact bound Y (sub Y mem)) maj
+    have ab : cfam_abs (row a) (q a) (K*H) := by rw [hq]; exact osc
+    refine ⟨orig,?_,ab,?_⟩
+    · rw [hz]; exact choice.spec _ (cfam_abs.exists_sum _ _ _ orig)
+    · rw [hd]; exact choice.spec _ (cfam_abs.exists_sum _ _ _ ab)
+  unfold cfam_sum.fiber_column_table; use z,diag; unfold cfam_sum.fiber_column_values; refine ⟨?_,?_,?_⟩
+  · rw [hg,hq,hr] at each; exact each
+  · intro a aa h hh; set phase := fun Y => complex.mul (complex.conj (ch Y h)) (f Y) with hp
+    set v := fun Y => complex.mul (w (cmat.translate Y (t a h))) (phase Y) with hv
+    have eq : ∀ Y, row a Y → complex.mul (coeff h) (g Y)=v Y
+      intro Y mem; rw [hr] at mem; have val := moved Y mem.1 h hh; rw [mem.2] at val
+      have norm := complex.abs_sq (ch Y h); rw [unit Y mem.1 h hh] at norm
+      have cancel := complex.conj_mul_self_of_unit (ch Y h) (by linarith)
+      have law : ∀ a b c d e : ℂ, complex.mul (complex.mul a (complex.mul b c)) (complex.mul d e)=complex.mul (complex.mul d b) (complex.mul a (complex.mul c e)) := by intro a b c d e; ring
+      rw [hv,hp,val,law,cancel,complex.one_mul,hg]
+    have refl : ∀ Y, row a Y ↔ row a Y := by intro Y; rfl
+    have abs := cfam_abs.congr _ _ _ v _ refl eq (cfam_abs.const_mul _ _ _ (coeff h) (each a aa).1)
+    have sum := cfam_sum.congr _ _ _ v _ refl eq (cfam_sum.const_mul _ _ _ (coeff h) (each a aa).2.1)
+    have transport := cfam_sum.translate_test (row a) (t a h) w phase (complex.abs (coeff h)*(K*H)) (complex.mul (coeff h) (z a)); rw [hv] at abs sum; have tr := transport abs sum
+    rw [hp,hr] at tr; exact tr
+  ·
+    have sums : ∀ a<k, cfam_sum (row a) (fun Y => complex.mul (w Y) (f Y)) (complex.mul (coeff a) (diag a))
+      intro a aa; have raw := cfam_sum.const_mul (row a) (q a) (diag a) (coeff a) (each a aa).2.2.2
+      apply cfam_sum.congr (row a) (row a) _ _ _ (by intro Y; rfl) _ raw; intro Y mem; rw [hr] at mem
+      have val := base Y mem.1; rw [mem.2] at val; rw [val,hq]; exact (complex.mul_assoc _ _ _).symm
+    rw [hr] at sums
+    have total := cfam_sum.residue_partition P k pick idx (fun Y => complex.mul (w Y) (f Y)) (fun a => complex.mul (coeff a) (diag a)) sums
+    exact cfam_sum.unique _ _ _ _ period total
+
+#axioms SplitPrincipalPlaces.fiber_carrier_bound
+#axioms cfam_sum.fiber_column_periods
+
+-> SplitPrincipalPlaces.inclusion_coordinates (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (piG : ℂ) : Vec ((V.sample_frame B).dim) :=
+  let m := (B.large+B.small)*B.columns in let sample := V.inclusion_samples E B piG in
+  (V.sample_frame B).coordinates (fun i => sample (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i))
+
++ SplitPrincipalPlaces.prime_fiber_columns (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s D : ℕ) (par : cm_params N0 d) (piG : ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let F := V.sample_frame B in let J := V.count*m in let R := V.frequency_radix m in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    let coeff := V.inclusion_coordinates B E piG in let prime := V.frequency_coefficient m B.flat_inclusion in
+    (∀ h<F.dim, coeff h=(if nfmk.divisible_frequency J R h then prime (nfmk.deflate_frequency J R h) else complex.zero)) ∧
+    ∀ diag : Vec (F.dim), csum F.dim (fun a => complex.mul (coeff a) (diag a))=csum (V.frequency_count m) (fun b => complex.mul (prime b) (diag (nfmk.inflate_frequency J R b)))
+  intro split ep distinct dp mult; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set F := V.sample_frame B with hF; set U := V.frequency_frame m with hU
+  set sample := V.inclusion_samples E B piG with hs; set datum := fun i => sample (nfmk.reduce_sample J R i) with hD
+  set coeff := V.inclusion_coordinates B E piG with hc; set prime := V.frequency_coefficient m B.flat_inclusion with hp
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hR,←hJ] at rad
+  have low : U=nfmk.fourier_frame J R := by rw [hU,hJ,hR]; rfl
+  have high : F=nfmk.fourier_frame J (nfmk.square_radix R) := by rw [hF,hJ,hR,hm]; rfl
+  have ud : U.dim=prod_below J R := by rw [low]; rfl
+  have count : V.frequency_count m=U.dim := by rw [hU]; rfl
+  have orig := SplitPrincipalPlaces.inclusion_packet V N0 d s piG par; rw [←hN,←hE] at orig
+  have co := (orig split ep distinct D dp mult B).1; rw [←hm,←hU,←hs] at co
+  have term : (V.adelic_packet d N m B.flat_inclusion).terms=U.dim := by rw [hU]; rfl
+  have orig_coeff : ∀ h<U.dim, U.coordinates sample h=prime h
+    intro h hh; have eq := co h (by rw [term]; exact hh)
+    have value : (V.adelic_packet d N m B.flat_inclusion).coefficient h=prime h := by rw [hp]; rfl
+    rw [value] at eq; exact eq
+  have coord : coeff=F.coordinates datum := by rw [hc,hF,hD,hs,hJ,hR,hm]; rfl
+  constructor
+  · intro h hh; have reduced := nfmk.inflated_coordinate J R rad sample; rw [←low,←high,←hD] at reduced
+    have bound := (nfmk.frequency_division J R rad h).1; rw [←ud] at bound
+    rw [coord,reduced h hh,orig_coeff _ bound]
+  · intro diag; have law := nfmk.refine_sample_value J R rad sample diag; rw [←low,←high,←hD] at law
+    unfold MetricFrame.sample_value cmat.apply at law
+    rw [count]; have left : csum F.dim (fun a => complex.mul (coeff a) (diag a))=csum F.dim (fun a => complex.mul (diag a) (F.coordinates datum a)) := by apply csum.congr; intro a aa; rw [coord,complex.mul_comm]
+    rw [left,law]; apply csum.congr; intro b bb; rw [orig_coeff b bb,complex.mul_comm]
+
+#axioms SplitPrincipalPlaces.prime_fiber_columns

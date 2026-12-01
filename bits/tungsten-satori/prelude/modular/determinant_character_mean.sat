@@ -1,0 +1,203 @@
+-- The determinant of a positive-rank square matrix has zero character mean
+-- for a nontrivial residue character extended by zero on singular matrices.
+import modular.tame_character_frame
+import modular.tame_block_vacuum
+
++ csum.zero_of_eigen_permutation (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℂ) (c : ℂ)
+    (bounded : ∀ i<n, p i<n) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) (ne : c≠complex.one)
+    (scaled : ∀ i<n, f (p i)=complex.mul c (f i)) : csum n f=complex.zero
+  set pre := fun j i => i<n ∧ p i=j with hp; set g := fun j => choice (pre j) with hg
+  have inv : ∀ j<n, g j<n ∧ p (g j)=j
+    intro j jj; have ex : ∃ i : ℕ, pre j i := by rw [hp]; exact nat.surjective_of_injective n p bounded inj j jj
+    have h := choice.spec (pre j) ex; rw [hg,hp]; rw [hp] at h; exact h
+  have same := csum.bij n p g f bounded (by intro j jj; exact (inv j jj).1)
+    (by intro i ii; have law := inv (p i) (bounded i ii); exact inj _ law.1 i ii law.2) (by intro j jj; exact (inv j jj).2)
+  have sum := csum.congr n (fun i => f (p i)) (fun i => complex.mul c (f i)) scaled
+  rw [same,csum.scale_left] at sum
+  by_contra nz; have left : complex.sub c complex.one≠complex.zero := by intro z; apply ne; exact cfs.eq_of_sub_eq_zero c complex.one z
+  apply complex.mul_ne_zero _ _ left nz; calc complex.mul (complex.sub c complex.one) (csum n f)=complex.sub (complex.mul c (csum n f)) (csum n f) := by ring
+    _=complex.zero := by rw [←sum,complex.sub_self]
+
+-> ResidueRepresentatives.square_matrix (R : ResidueRepresentatives) (r t i j : ℕ) : ℂ := R.rep (frect.decode R.count r r t i j)
+
++ ResidueRepresentatives.det_character_mean (R : ResidueRepresentatives) (E : ℂ → Prop) (p r : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (field : csubfield E) (cover : R.covers E w) (sep : R.separated w) (psi : ℂ → ℂ) (char : cres_char E w psi) (nontrivial : ¬cres_triv E w psi) (positive : 0<r) :
+    csum (R.square_radix r) (fun t => cres_char.residue_value w psi (cmat.det r (R.square_matrix r t)))=complex.zero
+  have witness : ∃ u : ℂ, E u ∧ w u=1 ∧ psi u≠complex.one
+    by_contra no; apply nontrivial; intro u eu unit; by_contra ne; exact no ⟨u,eu,unit,ne⟩
+  obtain ⟨u,eu,unit,ne⟩ := witness
+  set k := r-1 with hk; have size : r=k+1 := by omega
+  set c := fun i => if i=k then u else complex.one with hc
+  have cu : ∀ i : ℕ, E (c i) ∧ w (c i)=1
+    intro i; rw [hc]; by_cases eq : i=k; (rw [if_pos eq]; exact ⟨eu,unit⟩); (rw [if_neg eq]; exact ⟨field.1.2.1,cpadic_place.one p w pw⟩)
+  have prod : cprod_c r c=u := by rw [size,cprod_c.succ_eq,cprod_c.ones k c (by intro i ii; rw [hc,if_neg (by omega)]),hc,if_pos (by rfl),complex.one_mul]
+  set n := R.square_radix r with hn; set X := R.square_matrix r with hX; set Y := fun t i j => complex.mul (c i) (X t i j) with hY
+  have entries : ∀ t i j : ℕ, i<r → j<r → E (X t i j) ∧ w (X t i j)≤1
+    intro t i j ii jj; have digit := frect.decode_valid R.count r r t cover.pos i ii j jj; have rep := cover.integral _ digit
+    rw [hX]; unfold ResidueRepresentatives.square_matrix; exact ⟨rep.1,rep.2 p w pw⟩
+  have rows : ∀ t i j : ℕ, i<r → j<r → E (Y t i j) ∧ w (Y t i j)≤1
+    intro t i j ii jj; have h := entries t i j ii jj; rw [hY]; refine ⟨field.1.2.2.2.2 _ _ (cu i).1 h.1,?_⟩
+    rw [cpadic_place.mul p w pw,(cu i).2,one_mul.real]; exact h.2
+  set good := fun t v => v<n ∧ R.matrix_cell w r r (Y t) v with hgood; set perm := fun t => choice (good t) with hperm
+  have cell : ∀ t : ℕ, perm t<n ∧ (∀ i<r, ∀ j<r, nfres.cong w (Y t i j) (X (perm t) i j))
+    intro t; obtain ⟨v,vv,atv,unq⟩ := ResidueRepresentatives.matrix_partition R E w cover r r (Y t) (by intro i ii j jj; exact (rows t i j ii jj).1) (by intro i ii j jj; exact (rows t i j ii jj).2)
+    have ex : ∃ v : ℕ, good t v := by use v; rw [hgood,hn]; exact ⟨vv,atv⟩
+    have h : good t (perm t) := by rw [hperm]; exact choice.spec (good t) ex
+    rw [hgood] at h; refine ⟨h.1,?_⟩
+    intro i ii j jj; rw [hX]; exact (h.2 i ii j jj).1
+  have inj : ∀ t<n, ∀ v<n, perm t=perm v → t=v
+    intro t tt v vv eq
+    have digits : frect.eq_on r r (frect.decode R.count r r t) (frect.decode R.count r r v)
+      intro i ii j jj; have a := (cell t).2 i ii j jj; have b := (cell v).2 i ii j jj; rw [eq] at a
+      have close := nfres.cong.trans p w pw _ _ _ a (nfres.cong.symm p w pw _ _ b)
+      have scale : complex.sub (Y t i j) (Y v i j)=complex.mul (c i) (complex.sub (X t i j) (X v i j)) := by rw [hY]; ring
+      unfold nfres.cong at close; rw [scale,cpadic_place.mul p w pw,(cu i).2,one_mul.real] at close
+      apply sep _ (frect.decode_valid R.count r r t cover.pos i ii j jj) _ (frect.decode_valid R.count r r v cover.pos i ii j jj); rw [hX] at close; exact close
+    have codes := frect.encode_congr R.count r r _ _ digits
+    rw [hn] at tt vv; unfold ResidueRepresentatives.square_radix at tt vv
+    rw [frect.encode_decode R.count r r t cover.pos tt,frect.encode_decode R.count r r v cover.pos vv] at codes; exact codes
+  set value := fun t => cres_char.residue_value w psi (cmat.det r (X t)) with hv
+  have change : ∀ t<n, value (perm t)=complex.mul (psi u) (value t)
+    intro t tt; have det := cres_char.det_residue E field.1 r p w pw psi char (Y t) (X (perm t))
+      (by intro i ii j jj; exact (rows t i j ii jj).1) (by intro i ii j jj; exact (entries _ i j ii jj).1)
+      (by intro i ii j jj; exact (rows t i j ii jj).2) (by intro i ii j jj; exact (entries _ i j ii jj).2) (cell t).2
+    have scale : cmat.det r (Y t)=complex.mul u (cmat.det r (X t)) := by rw [hY,cmat.det_row_scale,prod]
+    set a := cmat.det r (X t) with ha
+    have ea : E a := by rw [ha]; apply csubring.det_bounded E field.1 r (X t); intro i ii j jj; exact (entries t i j ii jj).1
+    rw [hv,←det,scale,←ha]; unfold cres_char.residue_value; rw [cpadic_place.mul p w pw,unit,one_mul.real]
+    by_cases hit : w a=1; (simp only [if_pos hit]; exact char.2.1 u a eu ea unit hit); (simp only [if_neg hit,complex.mul_zero])
+  exact csum.zero_of_eigen_permutation n perm value (psi u) (by intro i ii; exact (cell i).1) inj ne change
+
+#axioms ResidueRepresentatives.det_character_mean
+
++ cprod_c.zero_factor (n : ℕ) (f : ℕ → ℂ) : ∀ k<n, f k=complex.zero → cprod_c n f=complex.zero
+  apply nat.induct (fun m => ∀ k<m, f k=complex.zero → cprod_c m f=complex.zero)
+  · intro k kk; omega
+  · intro n ih k kk z; rw [cprod_c.succ_eq]; by_cases eq : k=n
+    · rw [←eq,z,complex.mul_zero]
+    · rw [ih k (by omega) z,complex.zero_mul]
+
++ TameFourierChart.determinant_sample_mean (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (field : csubfield (cm_field d N)) (chart : A.valid Q d N) (k : ℕ) (kk : k<Q.count) (place : cfin_place (Q.place k))
+    (char : cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) (positive : 0<r) :
+    csum (Q.cell_count A.residues r) (Q.cell_value A.residues r psi)=complex.zero
+  set R := fun j => (A.residues j).square_radix r with hR
+  set f := fun j t => cres_char.residue_value (Q.place j) (psi (Q.place j)) (cmat.det r ((A.residues j).square_matrix r t)) with hf
+  have pos : ∀ j<Q.count, 0<R j := by intro j jj; rw [hR]; unfold ResidueRepresentatives.square_radix; exact pow_pos.nat _ _ (chart.covers j jj).pos
+  have tensor := nfmk.sum_tensor Q.count R f pos
+  have values : Q.cell_value A.residues r psi=(fun t => cprod_c Q.count (fun j => f j (nfmk.digit R Q.count t j))) := by
+    funext t; unfold TamePlaceList.cell_value; apply cprod_c.congr; intro j jj
+    have id : Q.cell_matrix A.residues r t j=(A.residues j).square_matrix r (nfmk.digit R Q.count t j) := by funext i; funext l; rw [hR]; unfold TamePlaceList.cell_matrix ResidueRepresentatives.square_matrix TamePlaceList.cell_index; trivial
+    rw [hf,id]
+  have size : Q.cell_count A.residues r=prod_below Q.count R := by rw [hR]; unfold TamePlaceList.cell_count; trivial
+  obtain ⟨p,pw⟩ := place; rw [size,values,tensor]; apply cprod_c.zero_factor Q.count _ k kk; rw [hR,hf]
+  exact ResidueRepresentatives.det_character_mean (A.residues k) (cm_field d N) p r (Q.place k) pw field (chart.covers k kk) (chart.separated k kk) _ char nontrivial positive
+
+-> ResidueRepresentatives.zero_frequency (R : ResidueRepresentatives) (w : ℂ → ℝ) : ℕ :=
+  choice (fun h => h<R.count ∧ w (R.rep h)<1)
+
++ ResidueRepresentatives.zero_frequency_table (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (c : ℂ) (pw : cpadic_place p w)
+    (field : csubfield (cm_field d N)) (cover : R.covers (cm_field d N) w) (scale : cm_finite_phase.is_residue_scale d N w c) :
+    let h := R.zero_frequency w in h<R.count ∧ ∀ b<R.count, (R.trace_frame d N w c).basis b h=complex.one ∧ R.trace_inverse d N w c h b=complex.inv (complex.of_real ((R.count):ℝ))
+  set h := R.zero_frequency w with hh
+  have ex : ∃ j : ℕ, j<R.count ∧ w (R.rep j)<1
+    obtain ⟨j,jj,near⟩ := cover.residue complex.zero field.1.1 (by rw [cpadic_place.zero p w pw]; linarith)
+    have eq : complex.sub complex.zero (R.rep j)=complex.neg (R.rep j) := by ring
+    unfold nfres.cong at near; rw [eq,cpadic_place.neg p w pw] at near; exact ⟨j,jj,near⟩
+  have spec : h<R.count ∧ w (R.rep h)<1 := by rw [hh]; unfold ResidueRepresentatives.zero_frequency; exact choice.spec _ ex
+  have vanish : ∀ x : ℂ, cm_field d N x → w x≤1 → cm_finite_phase.residue_char d N w c (complex.mul x (R.rep h))=complex.one
+    intro x mem bound; apply scale.conductor; exact field.1.2.2.2.2 _ _ mem (cover.integral h spec.1).1
+    rw [cpadic_place.mul p w pw]; have mono := mul_le_mul_of_nonneg_right.real (w x) 1 (w (R.rep h)) bound (cpadic_place.nonneg p w pw (R.rep h))
+    have small := spec.2; nlinarith
+  refine ⟨spec.1,?_⟩; intro b bb; have mem := cover.integral b bb; have bound := mem.2 p w pw
+  refine ⟨vanish _ mem.1 bound,?_⟩; unfold ResidueRepresentatives.trace_inverse
+  rw [vanish _ (field.1.2.2.2.1 _ mem.1) (by rw [cpadic_place.neg p w pw]; exact bound),complex.mul_one]
+
+#axioms TameFourierChart.determinant_sample_mean
+#axioms ResidueRepresentatives.zero_frequency_table
+
+-- Encode the zero residue at each entry. Its position depends on the chart.
+-> TameFourierChart.constant_mode (A : TameFourierChart) (Q : TamePlaceList) (r : ℕ) : ℕ :=
+  nfmk.enc (A.entry_radix r) (fun u => let k := u/(r*r) in (A.residues k).zero_frequency (Q.place k)) (Q.count*(r*r))
+
++ TameFourierChart.constant_mode_table (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ)
+    (field : csubfield (cm_field d N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let F := A.minor_frame Q d N r in let h := A.constant_mode Q r in
+    h<F.dim ∧ (∀ b : ℕ, F.basis b h=complex.one) ∧ ∀ b : ℕ, A.minor_inverse Q d N r h b=A.minor_inverse Q d N r h 0
+  set n := Q.count*(r*r) with hn; set R := A.entry_radix r with hR; set F := A.minor_frame Q d N r with hF
+  set Z := fun u => let k := u/(r*r) in (A.residues k).zero_frequency (Q.place k) with hZ; set h := A.constant_mode Q r with hh
+  have slot : ∀ u<n, u/(r*r)<Q.count
+    intro u uu; have pp : 0<r*r := by by_contra no; have z : r*r=0 := by omega; rw [hn,z,mul_zero.nat] at uu; omega
+    exact (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr (by rw [←hn]; exact uu)
+  have pos : ∀ u<n, 0<R u := by intro u uu; rw [hR]; exact (chart.covers _ (slot u uu)).pos
+  have tables : ∀ u<n, let k := u/(r*r) in Z u<R u ∧ ∀ b<R u, ((A.residues k).trace_frame d N (Q.place k) (A.scale k)).basis b (Z u)=complex.one ∧
+      (A.residues k).trace_inverse d N (Q.place k) (A.scale k) (Z u) b=complex.inv (complex.of_real ((R u):ℝ))
+    intro u uu; have kk := slot u uu; obtain ⟨p,pw⟩ := places _ kk
+    rw [hZ,hR]; unfold TameFourierChart.entry_radix
+    exact ResidueRepresentatives.zero_frequency_table (A.residues (u/(r*r))) d N p _ _ pw field (chart.covers _ kk) (chart.conductor _ kk)
+  have bounds : ∀ u<n, Z u<R u := by intro u uu; exact (tables u uu).1
+  have enc : h=nfmk.enc R Z n := by rw [hh,hR,hZ,hn]; rfl
+  have digits : ∀ u<n, nfmk.digit R n h u=Z u := by rw [enc]; exact nfmk.digit_enc R Z n bounds
+  have dim : F.dim=prod_below n R := by rw [hF,hn,hR]; rfl
+  have basis : F.basis=nfmk.matrix_tensor n R (fun u => let k := u/(r*r) in ((A.residues k).trace_frame d N (Q.place k) (A.scale k)).basis) := by rw [hF,hn,hR]; rfl
+  refine ⟨by rw [dim,enc]; exact nfmk.enc_lt R Z n bounds,?_,?_⟩
+  · intro b; rw [basis]; unfold nfmk.matrix_tensor; apply cprod_c.ones; intro u uu; rw [digits u uu]
+    exact ((tables u uu).2 _ (nfmk.digit_bound R n pos b u uu)).1
+  · intro b; unfold TameFourierChart.minor_inverse nfmk.matrix_tensor; rw [←hn,←hR]; apply cprod_c.congr; intro u uu
+    rw [digits u uu,((tables u uu).2 _ (nfmk.digit_bound R n pos b u uu)).2,((tables u uu).2 _ (nfmk.digit_bound R n pos 0 u uu)).2]
+
++ TameFourierChart.determinant_constant_mode (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (k : ℕ) (kk : k<Q.count) (char : cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) (positive : 0<B.columns) :
+    let r := B.columns in let h := A.constant_mode Q r in let F := A.minor_frame Q d N r in let T := A.determinant_packet Q d N B psi in
+    h<T.terms ∧ (∀ b : ℕ, F.basis b h=complex.one) ∧ T.coefficient h=complex.zero ∧ F.coordinates (A.determinant_samples Q r psi) h=complex.zero
+  set r := B.columns with hr; set h := A.constant_mode Q r with hh; set F := A.minor_frame Q d N r with hF
+  set T := A.determinant_packet Q d N B psi with hT; set J := A.minor_inverse Q d N r with hJ; set C := Q.cell_count A.residues r with hC
+  set v := Q.cell_value A.residues r psi with hv
+  have field := cm_field.subfield d N dp d4 hn nd
+  have mean := TameFourierChart.determinant_sample_mean A Q d N r psi field chart k kk (places k kk) char nontrivial positive; rw [←hC,←hv] at mean
+  have table := TameFourierChart.constant_mode_table A Q d N r field places chart; rw [←hh,←hF,←hJ] at table
+  have frame := TameFourierChart.determinant_coordinates A Q d N B psi dp d4 hn nd places chart; simp only [←hr,←hF,←hT] at frame
+  have pos : ∀ j<Q.count, 0<(A.residues j).count := by intro j jj; exact (chart.covers j jj).pos
+  have coef := TameFourierChart.determinant_coefficient A Q d N B psi h; simp only [←hT,←hr,←hC,←hv] at coef
+  have weight : ∀ t : ℕ, (A.cell_tensor Q d N B t).coefficient h=J h 0
+    intro t; have cell := TameFourierChart.cell_inverse_column A Q d N B t h pos; rw [←hr,←hJ] at cell; rw [cell,table.2.2]
+  have zero : T.coefficient h=complex.zero := by rw [coef,weight,csum.scale_right,mean,complex.zero_mul]
+  exact ⟨by rw [frame.2.1]; exact table.1,table.2.1,zero,by rw [←frame.2.2.2 h table.1,zero]⟩
+
+#axioms TameFourierChart.determinant_constant_mode
+
++ TameFourierChart.empty_constant_mode (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (empty : Q.count=0) :
+    let T := A.determinant_packet Q d N B psi in let h := A.constant_mode Q B.columns in T.terms=1 ∧ h=0 ∧ T.coefficient h=complex.one
+  set r := B.columns with hr; set h := A.constant_mode Q r with hh
+  have pos : ∀ j<Q.count, 0<(A.residues j).count := by intro j jj; omega
+  have z : Q.count*(r*r)=0 := by rw [empty,zero_mul.nat]
+  have off : h=0 := by rw [hh]; unfold TameFourierChart.constant_mode; rw [z]; rfl
+  have count : Q.cell_count A.residues r=1 := by unfold TamePlaceList.cell_count; rw [empty,prod_below_zero]
+  have term : (A.determinant_packet Q d N B psi).terms=prod_below (Q.count*(r*r)) (fun u => (A.cell_factors Q d N B 0 u).terms) := by rw [hr]; simp [TameFourierChart.determinant_packet,TameFourierChart.cell_tensor,FiniteVacuumPacket.tensor]
+  have v : Q.cell_value A.residues r psi 0=complex.one := by unfold TamePlaceList.cell_value; rw [empty,cprod_c.zero_eq]
+  have inv := TameFourierChart.cell_inverse_column A Q d N B 0 h pos; rw [←hr] at inv
+  have unit : A.minor_inverse Q d N r h (A.cell_code Q r 0)=complex.one := by unfold TameFourierChart.minor_inverse nfmk.matrix_tensor; rw [z,cprod_c.zero_eq]
+  have coef := TameFourierChart.determinant_coefficient A Q d N B psi h; rw [←hr,count,cpoly_eval.csum_one,v,inv,unit,complex.one_mul] at coef
+  exact ⟨by rw [term,z,prod_below_zero],off,coef⟩
+
+-- Both finite realizations can omit the same zero Fourier coefficient while
+-- retaining their own actions at every other frequency.
+-> FiniteVacuumPacket.nonconstant_sum (F : FiniteVacuumPacket) (h : ℕ) (eval : ℕ → ℂ) : ℂ :=
+  csum F.terms (fun i => if i=h then complex.zero else complex.mul (F.coefficient i) (eval i))
+
++ FiniteVacuumPacket.omit_mode (F : FiniteVacuumPacket) (h : ℕ) (vanish : F.coefficient h=complex.zero) (eval : ℕ → ℂ) :
+    csum F.terms (fun i => complex.mul (F.coefficient i) (eval i))=F.nonconstant_sum h eval
+  unfold FiniteVacuumPacket.nonconstant_sum; apply csum.congr; intro i ii; by_cases same : i=h
+  · rw [if_pos same,same,vanish,complex.zero_mul]
+  · rw [if_neg same]
+
++ FiniteVacuumPacket.omit_mode_actions (F : FiniteVacuumPacket) (d N h : ℕ) (vanish : F.coefficient h=complex.zero) :
+    (∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ), F.act d N f x=F.nonconstant_sum h (fun i => cm_adelic.heisenberg d N F.coordinates (F.center i) f x)) ∧
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.schrodinger_modes d N z=F.nonconstant_sum h (fun i => cm_adelic.schrodinger_phase d N F.coordinates (F.center i) z)
+  constructor
+  · intro f x; unfold FiniteVacuumPacket.act; exact FiniteVacuumPacket.omit_mode F h vanish _
+  · intro z; unfold FiniteVacuumPacket.schrodinger_modes; exact FiniteVacuumPacket.omit_mode F h vanish _
+
+#axioms TameFourierChart.empty_constant_mode
+#axioms FiniteVacuumPacket.omit_mode_actions

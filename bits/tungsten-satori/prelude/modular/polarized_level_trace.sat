@@ -1,0 +1,158 @@
+-- Polarization of the conductor-level oscillator on one-sided CM translations.
+import modular.cm_level_vacuum_trace
+
+-> cm_adelic.level_pair (d N m : ℕ) (x y : (ℂ → ℝ) → Vec m) (w : ℂ → ℝ) : ℂ :=
+  if cm_adelic.level_unit N w then complex.zero else cm_adelic.phase_argument d N m (quad_c0 d) x y w
+
+-> cm_adelic.level_cross (d N m : ℕ) (x y : (ℂ → ℝ) → Vec m) (w : ℂ → ℝ) : ℂ :=
+  complex.add (cm_adelic.level_pair d N m x y w) (cm_adelic.level_pair d N m y x w)
+
+-> cm_adelic.level_character (d N m : ℕ) (x y : (ℂ → ℝ) → Vec m) : ℂ :=
+  cm_finite_phase.char d N (cm_adelic.level_cross d N m x y)
+
++ cm_adelic.level_pair.family (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (x y : (ℂ → ℝ) → Vec m)
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) (fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) :
+    cm_finite_phase.family (cm_field d N) (cm_adelic.level_pair d N m x y)
+  have nf := cm_field.cnf d N dp d4 np nd
+  have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+  unfold cm_adelic.level_pair
+  exact cm_finite_phase.family.select (cm_field d N) (cm_adelic.level_unit N) _ _ (cm_adelic.level_unit.stable (cm_field d N) nf.1 N) (cm_finite_phase.family.constant _ _ nf _ nf.1.1.1) (cm_adelic.argument_family d N m dp d4 np nd _ ec x y fx fy)
+
++ cm_adelic.level_cross.family (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (x y : (ℂ → ℝ) → Vec m)
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) (fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) :
+    cm_finite_phase.family (cm_field d N) (cm_adelic.level_cross d N m x y)
+  unfold cm_adelic.level_cross; exact cm_finite_phase.family.add _ (cm_field.subfield d N dp d4 np nd) _ _ (cm_adelic.level_pair.family d N m dp d4 np nd x y fx fy) (cm_adelic.level_pair.family d N m dp d4 np nd y x fy fx)
+
++ cm_adelic.level_quadratic.diagonal (d N m : ℕ) (x : (ℂ → ℝ) → Vec m) :
+    cm_adelic.level_quadratic d N m x=cm_finite_phase.char d N (cm_adelic.level_pair d N m x x)
+  unfold cm_adelic.level_quadratic cm_adelic.quadratic_phase; congr 1; funext w; unfold cm_adelic.level_pair
+  exact cm_adelic.phase_argument.outside d N m (quad_c0 d) (cm_adelic.level_unit N) (cm_adelic.level_unit.star N) x w
+
++ cm_adelic.level_quadratic.polarized (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (x y : (ℂ → ℝ) → Vec m)
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) (fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i))
+    (apart : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, y (cm_conj_place w) i=complex.zero ∨ y w i=complex.zero) :
+    cm_adelic.level_quadratic d N m (cm_adelic.shift x y)=complex.mul (cm_adelic.level_quadratic d N m x) (cm_adelic.level_character d N m x y)
+  set a := cm_adelic.level_pair d N m x x with ha; set b := cm_adelic.level_cross d N m x y with hb; set z := cm_adelic.shift x y with hz
+  have eq : ∀ w : ℂ → ℝ, cfin_place w → cm_adelic.level_pair d N m z z w=complex.add (a w) (b w)
+    intro w fw; rw [ha,hb]; unfold cm_adelic.level_cross cm_adelic.level_pair
+    by_cases unit : cm_adelic.level_unit N w
+    · simp only [if_pos unit,complex.zero_add]
+    · simp only [if_neg unit]; simp only [cm_adelic.phase_terms]; rw [←csum.add,←csum.add]; apply csum.congr; intro i ii
+      rw [hz]; unfold cm_adelic.shift; rw [complex.conj_add]
+      obtain left | right := apart w fw i ii
+      · have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+        rw [left,cz]; ring
+      · rw [right]; ring
+  have char := cm_finite_phase.char_congr_integral d N (cm_adelic.level_pair d N m z z) (fun w => complex.add (a w) (b w)) (by intro p w pw; rw [eq w ⟨p,pw⟩,complex.sub_self,cpadic_place.zero p w pw]; linarith)
+  obtain ⟨u,ru⟩ := cm_finite_phase.family.rep d N dp d4 np nd a (by rw [ha]; exact cm_adelic.level_pair.family d N m dp d4 np nd x x fx fx)
+  obtain ⟨v,rv⟩ := cm_finite_phase.family.rep d N dp d4 np nd b (by rw [hb]; exact cm_adelic.level_cross.family d N m dp d4 np nd x y fx fy)
+  have prod := cm_finite_phase.add d N dp d4 np nd a b u v ru rv
+  rw [cm_adelic.level_quadratic.diagonal,cm_adelic.level_quadratic.diagonal,char,prod,ha,hb]; rfl
+
++ cm_adelic.argument_sum_right (d N m n : ℕ) (c : ℂ) (z : (ℂ → ℝ) → Vec m) (y : ℕ → (ℂ → ℝ) → Vec m) :
+    cm_adelic.phase_argument d N m c z (cm_adelic.center_sum n y)=(fun w => csum n (fun a => cm_adelic.phase_argument d N m c z (y a) w))
+  funext w; set L := fun i a => complex.mul (complex.conj (z (cm_conj_place w) i)) (y a w i) with hL
+  have rows : ∀ i : ℕ, complex.mul (complex.conj (z (cm_conj_place w) i)) (cm_adelic.center_sum n y w i)=csum n (L i)
+    intro i; rw [hL]; unfold cm_adelic.center_sum; rw [csum.scale_left]
+  have sum := csum.congr m (fun i => complex.mul (complex.conj (z (cm_conj_place w) i)) (cm_adelic.center_sum n y w i)) (fun i => csum n (L i)) (by intro i ii; exact rows i)
+  unfold cm_adelic.phase_argument; rw [sum,csum.swap m n L,←csum.scale_left,←csum.scale_left,hL]
+
++ cm_adelic.level_character.sum (d N m n : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (x : (ℂ → ℝ) → Vec m) (y : ℕ → (ℂ → ℝ) → Vec m)
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) (fy : ∀ a<n, ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y a w i)) :
+    cm_adelic.level_character d N m x (cm_adelic.center_sum n y)=cprod_c n (fun a => cm_adelic.level_character d N m x (y a))
+  have eq : cm_adelic.level_cross d N m x (cm_adelic.center_sum n y)=(fun w => csum n (fun a => cm_adelic.level_cross d N m x (y a) w))
+    funext w; unfold cm_adelic.level_cross cm_adelic.level_pair; by_cases unit : cm_adelic.level_unit N w
+    · simp only [if_pos unit,complex.zero_add]; symm; apply csum.zero_of_all_zero; intro a aa; rfl
+    · simp only [if_neg unit]; rw [csum.add,cm_adelic.argument_sum_right,cm_adelic.argument_sum]
+  have sum := cm_finite_phase.sum d N dp d4 np nd n (fun a => cm_adelic.level_cross d N m x (y a)) (by intro a aa; exact cm_adelic.level_cross.family d N m dp d4 np nd x (y a) fx (fy a aa))
+  unfold cm_adelic.level_character; rw [eq]; exact sum
+
+#axioms cm_adelic.level_quadratic.polarized
+#axioms cm_adelic.level_character.sum
+
++ cm_adelic.level_character.off_level (d N m l : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (v : ℂ → ℝ) (b : ℂ)
+    (unit : cm_adelic.level_unit N v) (x : (ℂ → ℝ) → Vec m) : cm_adelic.level_character d N m x (cm_adelic.entry_center d N v l b)=complex.one
+  set E := cm_field d N with hE; set y := cm_adelic.entry_center d N v l b with hy
+  have nf := cm_field.subfield d N dp d4 np nd; rw [←hE] at nf
+  have off : ∀ w : ℂ → ℝ, ¬cm_adelic.level_unit N w → ∀ i : ℕ, y w i=complex.zero
+    intro w bad i; rw [hy]; apply cm_adelic.entry_center_off; intro same
+    rw [←hE] at same; apply bad; apply (cm_adelic.level_unit.star N w).mp
+    exact (cm_adelic.level_unit.stable E nf N (cm_conj_place w) v same).mpr unit
+  unfold cm_adelic.level_character; apply cm_finite_phase.integral d N dp d4 np nd
+  intro p w pw; have zero : cm_adelic.level_cross d N m x y w=complex.zero
+    unfold cm_adelic.level_cross cm_adelic.level_pair; by_cases hit : cm_adelic.level_unit N w
+    · simp only [if_pos hit,complex.zero_add]
+    · simp only [if_neg hit,cm_adelic.phase_terms]; rw [←csum.add]; apply csum.zero_of_all_zero; intro i ii
+      have bad : ¬cm_adelic.level_unit N (cm_conj_place w) := by intro yes; exact hit ((cm_adelic.level_unit.star N w).mp yes)
+      have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [off w hit i,off (cm_conj_place w) bad i,cz]; ring
+  rw [zero,cpadic_place.zero p w pw]; linarith
+
++ FiniteVacuumPacket.localized.isotropic_at_finite (F : FiniteVacuumPacket) (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop)
+    (loc : F.localized E S) (apart : ∀ w : ℂ → ℝ, cfin_place w → S w → ¬S (cm_conj_place w)) (h : ℕ) (hh : h<F.terms) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i<F.coordinates, F.center h (cm_conj_place w) i=complex.zero ∨ F.center h w i=complex.zero
+  intro w fw i ii; by_cases on : S w
+  · right; exact loc.off h hh i ii w (apart w fw on)
+  · left; apply loc.off h hh i ii; have star : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+    rw [star]; exact on
+
+-- Each digit contributes a linear character only when its own place divides the level.
+-> TameFourierChart.level_multiplier (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (h : ℕ) : ℂ :=
+  let r := B.columns in let n := Q.count*(r*r) in let m := (B.large+B.small)*r in let factors := A.cell_factors Q d N B 0 in
+  cprod_c n (fun u => if cm_adelic.level_unit N (Q.place (u/(r*r))) then complex.one else cm_adelic.level_character d N m x ((factors u).center (nfmk.digit (fun a => (factors a).terms) n h u)))
+
++ TameFourierChart.polarized_oscillator (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (apart : ∀ w : ℂ → ℝ, cfin_place w → Q.supported (cm_field d N) w → ¬Q.supported (cm_field d N) (cm_conj_place w))
+    (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (fx : ∀ i<(B.large+B.small)*B.columns, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    let m := (B.large+B.small)*B.columns in let T := A.determinant_packet Q d N B psi in ∀ h<T.terms,
+      cm_adelic.level_quadratic d N m (cm_adelic.shift x (T.center h))=complex.mul (cm_adelic.level_quadratic d N m x) (A.level_multiplier Q d N B x h)
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set n := Q.count*(r*r) with hn; set E := cm_field d N with hE
+  set T := A.determinant_packet Q d N B psi with hT; set F := A.cell_factors Q d N B 0 with hF
+  set R := fun u => (F u).terms with hR; set slots := nfmk.digit R n with hs
+  have loc := TameFourierChart.determinant_localized A Q d N B psi dp d4 np nd chart; rw [←hT,←hE] at loc
+  have size : T.coordinates=m := by rw [hT,hm,hr]; rfl
+  have kbound : ∀ u<n, u/(r*r)<Q.count
+    intro u uu; have pp : 0<r*r := by by_contra no; have zero : r*r=0 := by omega; rw [hn,zero,mul_zero.nat] at uu; omega
+    exact (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr (by rw [←hn]; exact uu)
+  have count : ∀ u : ℕ, R u=(A.residues (u/(r*r))).count := by intro u; rw [hR,hF,hr]; rfl
+  have pos : ∀ u<n, 0<R u := by intro u uu; rw [count]; exact (chart.covers _ (kbound u uu)).pos
+  intro h hh
+  set Y := fun u => (F u).center (slots h u) with hY
+  have center : T.center h=cm_adelic.center_sum n Y := by rw [hT,hY,hF,hs,hR,hF,hn,hr]; unfold TameFourierChart.determinant_packet TameFourierChart.cell_tensor FiniteVacuumPacket.tensor; rfl
+  have entry : ∀ u : ℕ, Y u=cm_adelic.entry_center d N (Q.place (u/(r*r))) (B.fixed ((u%(r*r))/r)*r+(u%(r*r))%r) (complex.mul (A.scale (u/(r*r))) ((A.residues (u/(r*r))).rep (slots h u)))
+    intro u; rw [hY,hF,hr]; rfl
+  have family : ∀ u<n, ∀ i<m, cm_finite_phase.family E (fun w => Y u w i)
+    intro u uu i ii; rw [entry,hE]; apply cm_adelic.entry_family d N _ _ _ dp d4 np nd
+    have dig := nfmk.digit_bound R n pos h u uu; rw [count] at dig
+    rw [hs]; exact (cm_field.subfield d N dp d4 np nd).1.2.2.2.2 _ _ (chart.conductor _ (kbound u uu)).mem ((chart.covers _ (kbound u uu)).integral _ dig).1
+  have iso := FiniteVacuumPacket.localized.isotropic_at_finite T E (Q.supported E) h (loc := loc) (apart := apart) (hh := hh)
+  rw [size] at iso
+  have polar := cm_adelic.level_quadratic.polarized d N m x (T.center h) (dp := dp) (d4 := d4) (np := np) (nd := nd) (fx := by rw [←hE]; exact fx) (fy := by intro i ii; rw [←hE]; exact loc.family h hh i (by rw [size]; exact ii)) (apart := iso)
+  have factors := cm_adelic.level_character.sum d N m n x Y (dp := dp) (d4 := d4) (np := np) (nd := nd) (fx := by rw [←hE]; exact fx) (fy := by rw [←hE]; exact family)
+  rw [←center] at factors; rw [polar,factors]; congr 1
+  unfold TameFourierChart.level_multiplier; simp only [←hr,←hm,←hn,←hF,←hR,←hs]
+  apply cprod_c.congr; intro u uu; by_cases outside : cm_adelic.level_unit N (Q.place (u/(r*r)))
+  · rw [if_pos outside,entry]; exact cm_adelic.level_character.off_level d N m _ dp d4 np nd _ _ outside x
+  · rw [if_neg outside,hY]
+
+#axioms cm_adelic.level_character.off_level
+#axioms TameFourierChart.polarized_oscillator
+
++ TameFourierChart.level_multiplier.congr (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (h k : ℕ) :
+    let r := B.columns in let n := Q.count*(r*r) in let digits := nfmk.digit (A.entry_radix r) n in
+    (∀ u<n, ¬cm_adelic.level_unit N (Q.place (u/(r*r))) → digits h u=digits k u) → A.level_multiplier Q d N B x h=A.level_multiplier Q d N B x k
+  intro eq; unfold TameFourierChart.level_multiplier; apply cprod_c.congr; intro u uu
+  by_cases unit : cm_adelic.level_unit N (Q.place (u/(B.columns*B.columns)))
+  · rw [if_pos unit,if_pos unit]
+  · rw [if_neg unit,if_neg unit]; have rad : (fun a => (A.cell_factors Q d N B 0 a).terms)=A.entry_radix B.columns := by funext a; rfl
+    rw [rad,eq u uu unit]
+
++ TameFourierChart.level_multiplier.unramified (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (h : ℕ)
+    (away : ∀ k<Q.count, cm_adelic.level_unit N (Q.place k)) : A.level_multiplier Q d N B x h=complex.one
+  unfold TameFourierChart.level_multiplier; apply cprod_c.ones; intro u uu; set m := B.columns*B.columns with hm
+  have pos : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at uu; omega
+  rw [if_pos (away (u/m) ((div_lt_iff_lt_mul.nat u Q.count m pos).mpr uu))]
+
+#axioms TameFourierChart.level_multiplier.congr
+#axioms TameFourierChart.level_multiplier.unramified

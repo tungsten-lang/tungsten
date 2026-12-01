@@ -2,14 +2,14 @@
 -- contributes, on the ball p^-1 O. The phase may vary within each box.
 import modular.cm_split_frequency_packet
 
-+ cm_split.dual_box_iff (p r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) :
-    let P := complex.of_real (p : ℝ) in let R := complex.of_real (r : ℝ) in
++ cm_split.dual_box_at_level (p q r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (qpos : 0<q) (u z : ℂ) (unit : w u=1) :
+    let P := complex.of_real (q : ℝ) in let R := complex.of_real (r : ℝ) in
     let x := complex.neg (complex.mul u (complex.mul P (complex.conj z))) in
-    cm_conj_place w (complex.add z (cm_split.dual_frequency u p r))≤1 ↔ w (complex.sub x R)≤w P
-  set P := complex.of_real (p : ℝ) with hP; set R := complex.of_real (r : ℝ) with hR
-  set y := cm_split.dual_frequency u p r with hy
+    cm_conj_place w (complex.add z (cm_split.dual_frequency u q r))≤1 ↔ w (complex.sub x R)≤w P
+  set P := complex.of_real (q : ℝ) with hP; set R := complex.of_real (r : ℝ) with hR
+  set y := cm_split.dual_frequency u q r with hy
   have nz : u≠complex.zero := by intro zero; rw [zero,cpadic_place.zero p w ok] at unit; linarith
-  have pn : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p (by have h:=ok.1.1; omega)
+  have pn : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero q qpos
   have wp := ok.2.2 P pn
   have center : complex.mul (complex.mul u P) (complex.conj y)=R
     rw [hy]; unfold cm_split.dual_frequency; rw [complex.conj_conj,←hP,←hR]
@@ -20,6 +20,12 @@ import modular.cm_split_frequency_packet
     rw [dist,center]; ring
   unfold cm_conj_place; rw [eq,cpadic_place.neg p w ok,cpadic_place.mul p w ok,cpadic_place.mul p w ok,unit,one_mul.real]
   constructor <;> intro h <;> nlinarith
+
++ cm_split.dual_box_iff (p r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) :
+    let P := complex.of_real (p : ℝ) in let R := complex.of_real (r : ℝ) in
+    let x := complex.neg (complex.mul u (complex.mul P (complex.conj z))) in
+    cm_conj_place w (complex.add z (cm_split.dual_frequency u p r))≤1 ↔ w (complex.sub x R)≤w P
+  exact cm_split.dual_box_at_level p p r w ok (by have h:=ok.1.1; omega) u z unit
 
 + cm_split.dual_box_partition (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
     (sp : p%(N*d)=1) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) (eu : cm_field d N u) (ez : cm_field d N z) :

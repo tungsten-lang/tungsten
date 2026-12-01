@@ -95,6 +95,7 @@ import modular.principal_orbit_fourier
 import modular.paired_row_projection
 import modular.squared_schrodinger_name
 import modular.split_vacuum_complement
+import modular.split_frequency_selector
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1028,6 +1029,11 @@ import tested_denominators
 #axioms FiniteVacuumPacket.shifted_vacuum_outside
 #axioms SplitPrincipalPlaces.chosen_kernel_name
 #axioms SplitPrincipalPlaces.chosen_kernel_basis
+#axioms cm_split.dual_box_at_level
+#axioms SplitPrincipalPlaces.pair_box_digits
+#axioms SplitPrincipalPlaces.pair_box_frequency
+#axioms MetricFrame.sample_value_single
+#axioms SplitPrincipalPlaces.refined_vacuum_selected
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

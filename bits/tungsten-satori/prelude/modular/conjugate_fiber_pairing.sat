@@ -1,0 +1,116 @@
+-- Inner products of finite Heisenberg names on a chosen-place conjugate fiber.
+import modular.conjugate_fiber_synthesis
+import algebra.frame_transport
+
++ MetricFrame.parseval_scalar_gram (F : MetricFrame) (mass : ℂ) (square : F.ambient=F.dim) (regular : F.regular) (metric : F.metric=cmat.id)
+    (gram : ∀ a<F.dim, ∀ b<F.dim, F.gram a b=complex.mul mass (cmat.id a b)) (u v : Vec (F.ambient)) :
+    complex.mul mass (cdot F.dim (F.coordinates u) (F.coordinates v))=cdot F.ambient u v
+  set x := F.coordinates u with hx; set y := F.coordinates v with hy
+  have project : ∀ f : Vec (F.ambient), ∀ i<F.ambient, F.project f i=f i := by intro f; exact (MetricFrame.mem_iff_project_eq F regular f).mp (MetricFrame.square_contains F square regular f)
+  have rows : ∀ a<F.dim, ∀ b<F.dim, cmat.gram_cols F.ambient F.basis a b=complex.mul mass (cmat.id a b)
+    intro a aa b bb; rw [←gram a aa b bb]; unfold MetricFrame.gram; rw [metric,cmat.cross_gram_identity_metric]; rfl
+  have form := cmat.pairing_congr F.dim (cmat.gram_cols F.ambient F.basis) (fun a b => complex.mul mass (cmat.id a b)) x y rows
+  rw [cmat.gram_pairing,cmat.pairing_scalar_id] at form; rw [←form]; unfold cdot; apply csum.congr; intro i ii
+  have left : cmat.apply F.dim F.basis x i=u i := by rw [hx]; exact project u i ii
+  have right : cmat.apply F.dim F.basis y i=v i := by rw [hy]; exact project v i ii
+  rw [left,right]
+
++ nfmk.fourier_frame.parseval (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) :
+    let F := nfmk.fourier_frame n R in ∀ u v : Vec (F.ambient),
+    complex.mul (complex.of_real ((F.dim):ℝ)) (cdot F.dim (F.coordinates u) (F.coordinates v))=cdot F.ambient u v
+  set F := nfmk.fourier_frame n R with hF; intro u v
+  apply MetricFrame.parseval_scalar_gram F _ (by rw [hF]; rfl) (by rw [hF]; exact nfmk.fourier_regular n R pos) (by rw [hF]; rfl)
+  intro a aa b bb; rw [hF] at aa bb ⊢; rw [nfmk.fourier_gram n R pos a b aa bb]; unfold cmat.id; by_cases same : a=b
+  · rw [if_pos same,if_pos same,complex.mul_one_r]
+  · rw [if_neg same,if_neg same,complex.mul_zero]
+
+#axioms MetricFrame.parseval_scalar_gram
+#axioms nfmk.fourier_frame.parseval
+
++ SplitPrincipalPlaces.fiber_pairing (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s base : ℕ) (piG : ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in let F := V.sample_frame B in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) → V.pair_box d N m base x →
+    let fiber := fun a h => V.refined_vacuum_value T d N m a (cm_adelic.flatten r (V.conjugate_fiber B d N base h X)) in
+    let c := V.complement_value T d N m x in ∀ a b : Vec (F.ambient),
+    complex.mul (complex.of_real ((F.dim):ℝ)) (cdot F.dim (fiber a) (fiber b))=complex.mul (complex.mul (complex.conj c) c) (cdot F.ambient a b)
+  intro split ep distinct represented size family off box
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := cm_adelic.flatten r X with hx; set F := V.sample_frame B with hF; set c := V.complement_value T d N m x with hc
+  set t := V.square_point n r (fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j)) with ht
+  set fiber := fun (a : Vec (F.ambient)) h => V.refined_vacuum_value T d N m a (cm_adelic.flatten r (V.conjugate_fiber B d N base h X)) with hf
+  have values : ∀ (a : Vec (F.ambient)) (h : ℕ), h<F.dim → fiber a h=complex.mul (complex.mul (F.basis t h) c) (F.coordinates a h)
+    intro a h hh; have law := SplitPrincipalPlaces.fiber_sample V T B N0 d s base h piG par a X
+    simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hF,←hc,←ht] at law
+    rw [hf]; exact law split ep distinct represented size family off box hh
+  set K := V.count*m with hK; set R := nfmk.square_radix (V.frequency_radix m) with hR
+  have frame : F=nfmk.fourier_frame K R := by rw [hF,hK,hR,hm,hn,hr]; rfl
+  have positive : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have pos : ∀ i<K, 0<R i := by intro i ii; rw [hK] at ii; have p := SplitPrincipalPlaces.radix_positive V m positive i ii; rw [hR]; exact mul_pos.nat _ _ p p
+  intro a b
+  have sum : cdot F.dim (fiber a) (fiber b)=complex.mul (complex.mul (complex.conj c) c) (cdot F.dim (F.coordinates a) (F.coordinates b))
+    unfold cdot; rw [←csum.scale_left]; apply csum.congr; intro h hh; rw [values a h hh,values b h hh,complex.conj_mul,complex.conj_mul]
+    have unit : complex.abs (F.basis t h)=1 := by rw [frame]; exact nfmk.fourier_basis_abs K R t h
+    have norm := complex.abs_sq (F.basis t h); rw [unit] at norm
+    have cancel := complex.conj_mul_self_of_unit (F.basis t h) (by linarith)
+    have rearrange : ∀ p q z w u v : ℂ, complex.mul (complex.mul (complex.mul p z) u) (complex.mul (complex.mul q w) v)=complex.mul (complex.mul p q) (complex.mul (complex.mul z w) (complex.mul u v)) := by intro p q z w u v; ring
+    rw [rearrange,cancel,complex.one_mul]
+  have gram := nfmk.fourier_frame.parseval K R pos; rw [←frame] at gram
+  rw [hf] at sum; rw [sum,←gram a b]
+  have commute : ∀ a b c : ℂ, complex.mul a (complex.mul b c)=complex.mul b (complex.mul a c) := by intro a b c; ring
+  exact commute _ _ _
+
+#axioms SplitPrincipalPlaces.fiber_pairing
+
+-> SplitPrincipalPlaces.fiber_probe (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns))
+    (sample : Vec ((V.sample_frame B).ambient)) : Vec ((V.sample_frame B).dim) :=
+  let r := B.columns in let m := (B.large+B.small)*r in let base := V.pair_frequency B d N X in
+  fun h => V.refined_vacuum_value T d N m sample (cm_adelic.flatten r (V.conjugate_fiber B d N base h X))
+
++ SplitPrincipalPlaces.named_fiber_pairing (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in let F := V.sample_frame B in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) →
+    ∀ (cut : Vec ((V.frequency_frame m).ambient)) (probe : Vec (F.ambient)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
+    let b := V.pair_frequency B d N X in let pts := fun h => cm_adelic.flatten r (V.conjugate_fiber B d N b h X) in let c := V.complement_value T d N m x in
+    let datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) in
+    complex.mul (complex.of_real ((F.dim):ℝ)) (cdot F.dim (fun h => complex.mul beta (J.act d N (cm_adelic.vacuum d N m) (pts h))) (V.fiber_probe T B d N X probe))=
+      (if V.pair_domain B d N X then complex.mul (complex.mul (complex.conj beta) (complex.mul (complex.conj c) c)) (cdot F.ambient datum probe) else complex.zero)
+  intro split ep distinct fx dim family off cut probe beta
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set F := V.sample_frame B with hF
+  set x := cm_adelic.flatten r X with hx; set b := V.pair_frequency B d N X with hb; set pts := fun h => cm_adelic.flatten r (V.conjugate_fiber B d N b h X) with hpts
+  set J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) with hJ
+  set datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) with hdata; set c := V.complement_value T d N m x with hc
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have actual : ∀ h : ℕ, J.act d N (cm_adelic.vacuum d N m) (pts h)=V.refined_vacuum_value T d N m datum (pts h)
+    intro h; rw [hJ,hdata]; exact SplitPrincipalPlaces.refined_vacuum V T d N m pos cut (pts h)
+  have select := SplitPrincipalPlaces.pair_box_frequency V B N0 d s b piG par X
+  simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hF,←hb] at select
+  by_cases yes : V.pair_domain B d N X
+  · have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N X pos; rw [←hb,←hF] at bound
+    have box := (select split ep distinct fx bound).mpr yes
+    have pair := SplitPrincipalPlaces.fiber_pairing V T B N0 d s b piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hF,←hc,←hpts] at pair
+    have eq := pair split ep distinct fx dim family off box datum probe
+    have align : (fun h => J.act d N (cm_adelic.vacuum d N m) (pts h))=(fun h => V.refined_vacuum_value T d N m datum (pts h)) := by funext h; exact actual h
+    have test : V.fiber_probe T B d N X probe=(fun h => V.refined_vacuum_value T d N m probe (pts h)) := by funext h; rw [hpts,hb,hm,hn,hr]; rfl
+    rw [hpts] at align test; rw [if_pos yes,cdot.scale_left,align,test]
+    have commute : ∀ a b c : ℂ, complex.mul a (complex.mul b c)=complex.mul b (complex.mul a c) := by intro a b c; ring
+    rw [commute (complex.of_real ((F.dim):ℝ)),eq]; exact (complex.mul_assoc _ _ _).symm
+  ·
+    rw [if_neg yes]
+    have vanish : ∀ h<F.dim, J.act d N (cm_adelic.vacuum d N m) (pts h)=complex.zero
+      intro h hh; set Y := V.conjugate_fiber B d N b h X with hY; set y := cm_adelic.flatten r Y with hy
+      have transport := SplitPrincipalPlaces.conjugate_fiber_domain V B N0 d s b h piG par X; rw [←hN,←hE,←hY] at transport
+      have miss : ¬V.pair_domain B d N Y := by intro ok; exact yes ((transport split ep distinct).mp ok)
+      have repr := SplitPrincipalPlaces.conjugate_fiber_represented V B N0 d s b h piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hY,←hy] at repr
+      have sel := SplitPrincipalPlaces.refined_vacuum_selected V T B N0 d s piG par datum Y; simp only [←hN,←hE,←hn,←hr,←hm,←hy] at sel
+      have value := sel split ep distinct (repr split fx) dim family off; unfold SplitPrincipalPlaces.selected_value at value; rw [if_neg miss] at value
+      rw [actual h,hpts,←hY,←hy]; exact value
+    have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    have val : cdot F.dim (fun h => complex.mul beta (J.act d N (cm_adelic.vacuum d N m) (pts h))) (V.fiber_probe T B d N X probe)=complex.zero
+      unfold cdot; apply csum.zero_of_all_zero; intro h hh; rw [vanish h hh,complex.mul_zero,z,complex.zero_mul]
+    rw [hpts] at val; rw [val,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.named_fiber_pairing

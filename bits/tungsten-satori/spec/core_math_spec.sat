@@ -97,7 +97,7 @@ import modular.squared_schrodinger_name
 import modular.split_vacuum_complement
 import modular.split_frequency_selector
 import modular.inflated_frequency_support
-import modular.conjugate_fiber_synthesis
+import modular.conjugate_fiber_pairing
 import modular.conjugate_block_slices
 import modular.conjugate_fiber_diagonal
 import modular.packet_input_conductor
@@ -1092,6 +1092,10 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.fiber_sample
 #axioms SplitPrincipalPlaces.fiber_synthesis
 #axioms SplitPrincipalPlaces.inclusion_fiber
+#axioms MetricFrame.parseval_scalar_gram
+#axioms nfmk.fourier_frame.parseval
+#axioms SplitPrincipalPlaces.fiber_pairing
+#axioms SplitPrincipalPlaces.named_fiber_pairing
 #axioms DividedBlock.half_pair_rows
 #axioms SplitPrincipalPlaces.half_pair_blocks
 #axioms cmat.scaled_change_injective

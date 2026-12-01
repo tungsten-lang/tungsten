@@ -127,6 +127,7 @@ import modular.target_stabilizer_pull
 import modular.target_class_lattice
 import modular.divided_class_support
 import modular.conjugate_class_support
+import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
 import modular.nested_mode_boxes
@@ -1156,6 +1157,10 @@ import tested_denominators
 #axioms DividedBlock.right_class_representative
 #axioms SplitPrincipalPlaces.divided_class_datum
 #axioms cfam_sum.localized_comparison
+#axioms cfam_sum.remove_scalar
+#axioms FiniteVacuumPacket.mode_balance.of_periods
+#axioms complex.conj_point_eq
+#axioms FiniteVacuumPacket.mode_balance.point_formula
 #axioms DividedBlock.right_class_at_primes
 #axioms cpadic_place.above_prime_pair
 #axioms SplitPrincipalPlaces.vacuum_input_integral

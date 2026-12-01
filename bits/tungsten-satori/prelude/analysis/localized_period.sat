@@ -30,3 +30,14 @@ import analysis.family_sum_support
     · intro eq; rw [←eq]; ring
 
 #axioms cfam_sum.localized_comparison
+
++ cfam_sum.remove_scalar (dom : α → Prop) (f g : α → ℂ) (c value : ℂ) (b : ℝ) (nz : c≠complex.zero)
+    (scale : ∀ x : α, dom x → f x=complex.mul c (g x)) (ab : cfam_abs dom f b) (sum : cfam_sum dom f value) :
+    cfam_abs dom g (complex.abs (complex.inv c)*b) ∧ cfam_sum dom g (complex.mul (complex.inv c) value)
+  have id : ∀ x : α, dom x ↔ dom x := by intro x; rfl
+  have undo : ∀ x : α, dom x → complex.mul (complex.inv c) (f x)=g x
+    intro x mem; rw [scale x mem,←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
+  exact ⟨cfam_abs.congr dom dom _ g _ id undo (cfam_abs.const_mul dom f b (complex.inv c) ab),
+    cfam_sum.congr dom dom _ g _ id undo (cfam_sum.const_mul dom f value (complex.inv c) sum)⟩
+
+#axioms cfam_sum.remove_scalar

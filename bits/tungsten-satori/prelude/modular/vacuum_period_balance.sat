@@ -1,0 +1,65 @@
+-- Scaled interior Fourier modes and the unscaled residue period on the omitted domain.
+import analysis.localized_period
+import modular.determinant_frequency_rows
+
+-> FiniteVacuumPacket.mode_balance (F : FiniteVacuumPacket) (active : ℕ → Prop) (beta : ℂ) (cell tail : α → Prop)
+    (gap : ℕ → α → ℂ) (phi raw : α → ℂ) (interior exterior : ℂ) : Prop :=
+  let f := fun h x => complex.mul (gap h x) (phi x) in let g := fun x => complex.mul (raw x) (phi x) in
+  ∃ (v : ℕ → ℂ) (s : ℂ) (a b : ℝ), (∀ h : ℕ, cfam_abs cell (f h) a ∧ cfam_sum cell (f h) (v h)) ∧
+    cfam_abs tail g b ∧ cfam_sum tail g s ∧ interior=complex.mul beta (F.sum_on active v) ∧ exterior=complex.mul beta s ∧
+    (interior=exterior ↔ F.sum_on active v=s)
+
++ FiniteVacuumPacket.mode_balance.of_periods (F : FiniteVacuumPacket) (active : ℕ → Prop) (beta : ℂ) (cell tail : α → Prop)
+    (gap : ℕ → α → ℂ) (phi raw scaled : α → ℂ) (interior exterior : ℂ) (a b : ℝ) (v : ℕ → ℂ)
+    (nz : beta≠complex.zero) (modes : ∀ h : ℕ, let f := fun x => complex.mul (gap h x) (phi x) in cfam_abs cell f a ∧ cfam_sum cell f (v h))
+    (inside : interior=complex.mul beta (F.sum_on active v)) (outside : cfam_abs tail scaled b ∧ cfam_sum tail scaled exterior)
+    (coeff : ∀ x : α, tail x → scaled x=complex.mul beta (complex.mul (raw x) (phi x))) :
+    F.mode_balance active beta cell tail gap phi raw interior exterior
+  set s := complex.mul (complex.inv beta) exterior with hs
+  have period := cfam_sum.remove_scalar tail scaled (fun x => complex.mul (raw x) (phi x)) beta exterior b nz coeff outside.1 outside.2
+  rw [←hs] at period; have back : exterior=complex.mul beta s := by rw [hs,←complex.mul_assoc,complex.mul_inv_cancel beta nz,complex.one_mul]
+  unfold FiniteVacuumPacket.mode_balance; use v,s,a,complex.abs (complex.inv beta)*b
+  refine ⟨modes,period.1,period.2,inside,back,?_⟩; constructor
+  · intro eq; rw [hs,←eq,inside,←complex.mul_assoc,complex.inv_mul_cancel beta nz,complex.one_mul]
+  · intro eq; rw [inside,eq,←back]
+
+#axioms FiniteVacuumPacket.mode_balance.of_periods
+
++ complex.conj_point_eq (line x z product : ℂ) (reference : complex.conj (complex.mul line z)=product) :
+    (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ x=z)
+  rw [←reference]; constructor
+  · intro eq; by_cases zero : line=complex.zero
+    · left; exact zero
+    · right; have mul : complex.mul line x=complex.mul line z := by rw [←complex.conj_conj (complex.mul line x),eq,complex.conj_conj]
+      have undo : complex.mul (complex.inv line) (complex.mul line x)=complex.mul (complex.inv line) (complex.mul line z) := by rw [mul]
+      rw [←complex.mul_assoc,complex.inv_mul_cancel line zero,complex.one_mul,←complex.mul_assoc,complex.inv_mul_cancel line zero,complex.one_mul] at undo; exact undo
+  · intro either; obtain zero | same := either; (rw [zero,complex.zero_mul,complex.zero_mul]); (rw [same])
+
+-> FiniteVacuumPacket.point_mode_periods (F : FiniteVacuumPacket) (active : ℕ → Prop) (beta : ℂ) (cell tail : α → Prop)
+    (gap : ℕ → α → ℂ) (phi raw : α → ℂ) (interior exterior x z line product : ℂ) : Prop :=
+    let f := fun h X => complex.mul (gap h X) (phi X) in let g := fun X => complex.mul (raw X) (phi X) in
+    ∃ (v : ℕ → ℂ) (s : ℂ) (a b : ℝ), (∀ h : ℕ, cfam_abs cell (f h) a ∧ cfam_sum cell (f h) (v h)) ∧ cfam_abs tail g b ∧ cfam_sum tail g s ∧
+      interior=complex.mul beta (F.sum_on active v) ∧ exterior=complex.mul beta s ∧
+      complex.sub x z=complex.mul beta (complex.sub (F.sum_on active v) s) ∧
+      (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ F.sum_on active v=s)
+
++ FiniteVacuumPacket.mode_balance.point_formula (F : FiniteVacuumPacket) (active : ℕ → Prop) (beta : ℂ) (cell tail : α → Prop)
+    (gap : ℕ → α → ℂ) (phi raw : α → ℂ) (interior exterior x z line product : ℂ)
+    (balance : F.mode_balance active beta cell tail gap phi raw interior exterior)
+    (difference : complex.sub x z=complex.sub interior exterior) (reference : complex.conj (complex.mul line z)=product) :
+    F.point_mode_periods active beta cell tail gap phi raw interior exterior x z line product
+  unfold FiniteVacuumPacket.point_mode_periods
+  unfold FiniteVacuumPacket.mode_balance at balance
+  obtain ⟨v,s,a,b,modes,abs,period,inside,outside,iff⟩ := balance
+  use v,s,a,b; refine ⟨modes,abs,period,inside,outside,?_,?_⟩
+  · rw [difference,inside,outside]; ring
+  · have law := complex.conj_point_eq line x z product reference; constructor
+    · intro yes; obtain zero | same := law.mp yes
+      · left; exact zero
+      · right; apply iff.mp; apply cfs.eq_of_sub_eq_zero; rw [←difference,same,complex.sub_self]
+    · intro either; apply law.mpr; obtain zero | same := either
+      · left; exact zero
+      · right; apply cfs.eq_of_sub_eq_zero; rw [difference,iff.mpr same,complex.sub_self]
+
+#axioms complex.conj_point_eq
+#axioms FiniteVacuumPacket.mode_balance.point_formula

@@ -126,6 +126,7 @@ import modular.target_compact_pull
 import modular.target_stabilizer_pull
 import modular.target_class_lattice
 import modular.divided_class_support
+import analysis.localized_period
 import modular.vacuum_comparison_modes
 import modular.nested_mode_boxes
 import modular.cm_reference_datum
@@ -1153,6 +1154,9 @@ import tested_denominators
 #axioms SplitDividedLattice.right_class_lattice
 #axioms DividedBlock.right_class_representative
 #axioms SplitPrincipalPlaces.divided_class_datum
+#axioms cfam_sum.localized_comparison
+#axioms DividedBlock.right_class_at_primes
+#axioms cpadic_place.above_prime_pair
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

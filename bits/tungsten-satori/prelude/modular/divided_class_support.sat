@@ -86,3 +86,51 @@ import modular.cm_polarized_test_action
   intro i ii j jj; have le := prod i ii j jj; rw [cmat.scalar_multiple_mul] at le; exact le
 
 #axioms DividedBlock.right_class_representative
+
+-- On the (d·q)-grid only finite places above q can exclude a matrix from the d-class.
++ DividedBlock.right_class_at_primes (B : DividedBlock) (e r d q : ℕ) (piG : ℂ) (s K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (E : ℂ → Prop) (X : Mat (B.large+B.small) r) (norm : complex.mul piG (complex.conj piG)=ccm_box.den q) (qp : 0<q) :
+    let n := B.large+B.small in let L := B.lattice e piG s in let h := cmat.place_product n L.gamma K in
+    let bad := fun w => ∃ p : ℕ, cpadic_place p w ∧ p∣q in let Z := fun w => cmat.mul n (L.inverse w) (cmat.scalar_multiple (ccm_box.den d) X) in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) → cmat.bounded_matrix E n r X →
+    cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den (d*q)) z)) n r X →
+    (cmat.class_lattice E n r d h X ↔ cmat.integral_box bad n r Z)
+  set n := B.large+B.small with hn; set L := B.lattice e piG s with hL; set h := cmat.place_product n L.gamma K with hh
+  set bad := fun w => ∃ p : ℕ, cpadic_place p w ∧ p∣q with hbad
+  set Y := cmat.scalar_multiple (ccm_box.den d) X with hY; set Z := fun w => cmat.mul n (L.inverse w) Y with hZ
+  intro compact mem grid; have rank : L.rank=n := by rw [hL,hn]; rfl
+  have equiv := SplitDividedLattice.right_class_lattice L K E r d X (factor := by rw [hL]; exact DividedBlock.factors B e piG s) (compact := by rw [rank]; exact compact)
+  rw [rank,←hh,←hY,←hZ] at equiv; constructor
+  · intro hit w bw; rw [hbad] at bw; obtain ⟨p,pw,pq⟩ := bw; exact (equiv.mp hit).2 w ⟨p,pw⟩
+  · intro local; apply equiv.mpr; refine ⟨mem,?_⟩; intro w fw i ii j jj
+    by_cases on : bad w
+    · exact local w on i ii j jj
+    · obtain ⟨p,pw⟩ := fw
+      have nd : ¬(p∣q) := by intro divides; apply on; rw [hbad]; exact ⟨p,pw,divides⟩
+      have unit : w (ccm_box.den q)=1 := cpadic_place.nat_unit p w pw q qp nd
+      have off : ¬cm_split.divided_support piG w
+        intro yes; obtain ⟨l,v,hpos,small,one⟩ := yes
+        have prod := cpadic_place.mul p w pw piG (complex.conj piG); rw [norm,unit,one,one_mul.real] at prod; linarith
+      have star : ¬cm_split.divided_support piG (cm_conj_place w)
+        intro yes; obtain ⟨l,v,hpos,small,one⟩ := yes; unfold cm_conj_place at small one; rw [complex.conj_conj] at small
+        have prod := cpadic_place.mul p w pw piG (complex.conj piG); rw [norm,unit,one,mul_one.real] at prod; linarith
+      have id := (SplitDividedLattice.support (B.lattice e piG s) w off star).2; rw [←hL] at id
+      have le := (grid.1 i ii j jj).2 p w pw
+      have den : ccm_box.den (d*q)=complex.mul (ccm_box.den q) (ccm_box.den d) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+      rw [den,complex.mul_assoc,cpadic_place.mul p w pw,unit,one_mul.real] at le
+      rw [hZ,id,cmat.mul_id_left n Y i j ii,hY]; exact le
+
+#axioms DividedBlock.right_class_at_primes
+
++ cpadic_place.above_prime_pair (a b : ℕ) (pa : is_prime_nat a) (pb : is_prime_nat b) (w : ℂ → ℝ) :
+    (∃ p : ℕ, cpadic_place p w ∧ p∣(a*b)) ↔ cpadic_place a w ∨ cpadic_place b w
+  constructor
+  · intro hit; obtain ⟨p,pw,div⟩ := hit; have prime := pw.1; have size := prime.1
+    obtain l | r := prime.2 a b div
+    · obtain one | eq := is_prime_nat.dvd_cases a p pa (by omega) l; (exfalso; omega); left; rw [←eq]; exact pw
+    · obtain one | eq := is_prime_nat.dvd_cases b p pb (by omega) r; (exfalso; omega); right; rw [←eq]; exact pw
+  · intro hit; obtain l | r := hit
+    · exact ⟨a,l,(dvd.iff_exists a (a*b) (by have big := pa.1; omega)).mpr ⟨b,rfl⟩⟩
+    · exact ⟨b,r,(dvd.iff_exists b (a*b) (by have big := pb.1; omega)).mpr ⟨a,by ring⟩⟩
+
+#axioms cpadic_place.above_prime_pair

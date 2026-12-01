@@ -1,0 +1,32 @@
+-- Compare a supported whole-field period with a second period on a larger grid.
+import analysis.family_sum_support
+
++ cfam_sum.localized_comparison (field grid cell : α → Prop) (f g : α → ℂ) (a b : ℝ) (p q : ℂ)
+    (inside : ∀ x, cell x → field x) (sub : ∀ x, cell x → grid x)
+    (support : ∀ x, field x → ¬cell x → f x=complex.zero)
+    (physical : cfam_abs field f a ∧ cfam_sum field f p) (reference : cfam_abs grid g b ∧ cfam_sum grid g q) :
+    let tail := fun x => grid x ∧ ¬cell x in
+    cfam_abs cell f a ∧ cfam_sum cell f p ∧ ∃ (interior exterior : ℂ),
+      cfam_sum cell (fun x => complex.sub (f x) (g x)) interior ∧ cfam_abs tail g b ∧ cfam_sum tail g exterior ∧
+      complex.sub p q=complex.sub interior exterior ∧ (p=q ↔ interior=exterior)
+  set tail := fun x => grid x ∧ ¬cell x with ht
+  have on := (cfam_sum.support_iff field cell f a p inside support).mp physical
+  have ext : ∀ x, tail x → grid x := by intro x mem; rw [ht] at mem; exact mem.1
+  have ac := cfam_abs.subset grid cell g b sub reference.1
+  have atail := cfam_abs.subset grid tail g b ext reference.1
+  obtain ⟨c,sc⟩ := cfam_abs.exists_sum cell g b ac; obtain ⟨t,st⟩ := cfam_abs.exists_sum tail g b atail
+  have apart : ∀ x, ¬(cell x ∧ tail x) := by intro x both; rw [ht] at both; exact both.2.2 both.1
+  have cover : ∀ x, (cell x ∨ tail x) ↔ grid x
+    intro x; constructor
+    · intro h; obtain l | r := h; exact sub x l; exact ext x r
+    · intro h; by_cases hit : cell x; (left; exact hit); (right; rw [ht]; exact ⟨h,hit⟩)
+  have all := cfam_sum.union cell tail g c t apart sc st
+  have total := cfam_sum.congr (fun x => cell x ∨ tail x) grid g g (complex.add c t) cover (by intro x hx; rfl) all
+  have split := cfam_sum.unique grid g q (complex.add c t) reference.2 total
+  refine ⟨on.1,on.2,complex.sub p c,t,cfam_sum.sub cell f g p c on.2 sc,atail,st,?_,?_⟩
+  · rw [split]; ring
+  · rw [split]; constructor
+    · intro eq; rw [eq]; ring
+    · intro eq; rw [←eq]; ring
+
+#axioms cfam_sum.localized_comparison

@@ -1,0 +1,63 @@
+-- Common fractional order lattices for a finite family of CM matrix translations.
+import modular.fractional_matrix_sum
+import modular.translated_fiber_sums
+
+-> ccm_box.matrix_lattice (E : ℂ → Prop) (n r den : ℕ) (X : Mat n r) : Prop :=
+  cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r X
+
++ ccm_box.matrix_lattice.dilate (E : ℂ → Prop) (field : csubfield E) (n r den c : ℕ) (X : Mat n r) (mem : ccm_box.matrix_lattice E n r den X) :
+    ccm_box.matrix_lattice E n r (den*c) X
+  refine ⟨?_,mem.2⟩; intro i ii j jj; have entry := mem.1 i ii j jj; unfold ccm_box.den at entry ⊢
+  rw [cast_mul.real,complex.of_real_mul]; have assoc : ∀ x y z : ℂ, complex.mul (complex.mul x y) z=complex.mul y (complex.mul x z) := by intro x y z; ring
+  rw [assoc]; exact (cnf_int.subring E field).2.2.2.2 _ _ (cnf_int.of_nat E field c) entry
+
++ ccm_box.matrix_lattice.translate (E : ℂ → Prop) (field : csubfield E) (n r den : ℕ) (X T : Mat n r)
+    (mx : ccm_box.matrix_lattice E n r den X) (mt : ccm_box.matrix_lattice E n r den T) :
+    ccm_box.matrix_lattice E n r den (cmat.translate X T) ∧ ccm_box.matrix_lattice E n r den (cmat.subtract X T)
+  have ring := cnf_int.subring E field
+  have add : ∀ a x y : ℂ, complex.mul a (complex.add x y)=complex.add (complex.mul a x) (complex.mul a y) := by intro a x y; ring
+  have sub : ∀ a x y : ℂ, complex.mul a (complex.sub x y)=complex.sub (complex.mul a x) (complex.mul a y) := by intro a x y; ring
+  constructor
+  · constructor; (intro i ii j jj; unfold cmat.translate; rw [add]; exact ring.2.2.1 _ _ (mx.1 i ii j jj) (mt.1 i ii j jj)); (intro i j outside; unfold cmat.translate; rw [mx.2 i j outside,mt.2 i j outside]; ring)
+  · constructor; (intro i ii j jj; unfold cmat.subtract; rw [sub]; exact csubring.sub_mem _ ring _ _ (mx.1 i ii j jj) (mt.1 i ii j jj)); (intro i j outside; unfold cmat.subtract; rw [mx.2 i j outside,mt.2 i j outside]; ring)
+
++ ccm_box.matrix_lattice.subtract_iff (E : ℂ → Prop) (field : csubfield E) (n r den : ℕ) (Y T : Mat n r) (mt : ccm_box.matrix_lattice E n r den T) :
+    ccm_box.matrix_lattice E n r den (cmat.subtract Y T) ↔ ccm_box.matrix_lattice E n r den Y
+  constructor
+  · intro sub; have back := (ccm_box.matrix_lattice.translate E field n r den (cmat.subtract Y T) T sub mt).1; rw [cmat.translate_subtract] at back; exact back
+  · intro mem; exact (ccm_box.matrix_lattice.translate E field n r den Y T mem mt).2
+
++ cnf.matrix_table_denominator (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (k n r : ℕ) (T : ℕ → ℕ → Mat n r)
+    (mem : ∀ a<k, ∀ h<k, cmat.bounded_matrix E n r (T a h)) :
+    ∃ c : ℕ, 1≤c ∧ ∀ a<k, ∀ h<k, ccm_box.matrix_lattice E n r c (T a h)
+  set row := fun q => T (((q/r)/n)/k) (((q/r)/n)%k) ((q/r)%n) (q%r) with hrow
+  have split : ∀ (a b q : ℕ), q<a*b → q/b<a ∧ q%b<b
+    intro a b q less; have pos : 0<b := by by_contra no; have z : b=0 := by omega; rw [z,mul_zero.nat] at less; omega
+    exact ⟨(div_lt_iff_lt_mul.nat q a b pos).mpr less,mod_lt.nat q b pos⟩
+  have bounded : ∀ q<((k*k)*n)*r, E (row q)
+    intro q qq; have l := split _ _ q qq; have i := split _ _ _ l.1; have h := split _ _ _ i.1
+    rw [hrow]; exact (mem _ h.1 _ h.2).1 _ i.2 _ l.2
+  obtain ⟨c,pos,common⟩ := cnf.common_denominator E degree nf _ row bounded
+  have pack : ∀ (a b i j : ℕ), i<a → j<b → i*b+j<a*b := by intro a b i j ii jj; have bd := mul_le_mul_right.nat b (i+1) a (by omega); nlinarith
+  use c; refine ⟨pos,?_⟩; intro a aa h hh; refine ⟨?_,(mem a aa h hh).2⟩; intro i ii j jj
+  set x := a*k+h with hx; set y := x*n+i with hy; set z := y*r+j with hz
+  have xy : a=x/k ∧ h=x%k := by rw [hx]; exact div_mod_unique.nat _ k a h (by ring) hh
+  have yi : x=y/n ∧ i=y%n := by rw [hy]; exact div_mod_unique.nat _ n x i (by ring) ii
+  have zj : y=z/r ∧ j=z%r := by rw [hz]; exact div_mod_unique.nat _ r y j (by ring) jj
+  have inx : x<k*k := by rw [hx]; exact pack k k a h aa hh
+  have iny : y<(k*k)*n := by rw [hy]; exact pack _ n x i inx ii
+  have got := common z (by rw [hz]; exact pack _ r y j iny jj); rw [hrow,←zj.1,←zj.2,←yi.1,←yi.2,←xy.1,←xy.2] at got; exact got
+
+#axioms ccm_box.matrix_lattice.subtract_iff
+#axioms cnf.matrix_table_denominator
+
+-- Any further multiple of the common denominator preserves all translated row domains.
++ ccm_box.matrix_lattice.row_domain (E : ℂ → Prop) (field : csubfield E) (n r c den : ℕ) (T : Mat n r)
+    (mem : ccm_box.matrix_lattice E n r c T) (b : Mat n r → ℕ) (a : ℕ) :
+    let L := ccm_box.matrix_lattice E n r (den*c) in
+    ∀ Y : Mat n r, (L (cmat.subtract Y T) ∧ b (cmat.subtract Y T)=a) ↔ (L Y ∧ b (cmat.subtract Y T)=a)
+  have dil := ccm_box.matrix_lattice.dilate E n r c den T (field := field) (mem := mem); rw [mul_comm.nat c den] at dil
+  intro Y; have iff := ccm_box.matrix_lattice.subtract_iff E n r (den*c) Y T (field := field) (mt := dil)
+  constructor; (intro hit; exact ⟨iff.mp hit.1,hit.2⟩); (intro hit; exact ⟨iff.mpr hit.1,hit.2⟩)
+
+#axioms ccm_box.matrix_lattice.row_domain

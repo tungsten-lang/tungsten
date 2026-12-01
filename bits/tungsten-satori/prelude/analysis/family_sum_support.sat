@@ -60,3 +60,14 @@ import analysis.family_sum
   rw [complex.abs_mul] at value; exact value
 
 #axioms cfam_sum.weighted_abs_le
+
++ cfam_sum.support_iff (P Q : α → Prop) (f : α → ℂ) (b : ℝ) (z : ℂ) (sub : ∀ x : α, Q x → P x)
+    (zero : ∀ x : α, P x → ¬Q x → f x=complex.zero) :
+    (cfam_abs P f b ∧ cfam_sum P f z) ↔ (cfam_abs Q f b ∧ cfam_sum Q f z)
+  constructor
+  · intro whole; have ab := cfam_abs.subset P Q f b sub whole.1; obtain ⟨w,part⟩ := cfam_abs.exists_sum Q f b ab
+    have same := cfam_sum.unique P f w z (cfam_sum.extend_by_zero P Q f b w sub zero ab part).2 whole.2
+    rw [same] at part; exact ⟨ab,part⟩
+  · intro part; exact cfam_sum.extend_by_zero P Q f b z sub zero part.1 part.2
+
+#axioms cfam_sum.support_iff

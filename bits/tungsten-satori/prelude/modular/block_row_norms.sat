@@ -1,0 +1,171 @@
+-- Compare the two normalizations in the actual chosen-place point rows.
+import modular.matched_block_spectrum
+
++ nfmk.product_run (f : ℕ → ℕ) (p a b : ℕ) (same : ∀ j<b, f (a+j)=p) :
+    prod_below (a+b) f=prod_below a f*p^b
+  induction b with b ih
+  · simp
+  · have prev := ih (by intro j jj; exact same j (by omega))
+    have idx : a+(b+1)=(a+b)+1 := by ring
+    rw [succ_eq_add_one.nat,idx,prod_below_succ,prev,same b (by omega),pow_succ.nat]; ring
+
++ nfmk.product_repeated_radix (P : ℕ → ℕ) (c m : ℕ) :
+    prod_below (c*m) (fun t => P (t/m))=(prod_below c P)^m
+  induction c with c ih
+  · simp; have a := one_le_pow.nat 1 m (by decide); have b := pow_le_one.nat 1 m (by decide) (by decide); omega
+  · rw [succ_eq_add_one.nat]; have index : (c+1)*m=c*m+m := by ring
+    have run := nfmk.product_run (fun t => P (t/m)) (P c) (c*m) m (by intro j jj; have q := div_mod_unique.nat (c*m+j) m c j (by ring) jj; rw [←q.1])
+    rw [index,run,ih,prod_below_succ,mul_pow.nat]
+
++ nfmk.product_powers (c m : ℕ) (P : ℕ → ℕ) : prod_below c (fun k => (P k)^m)=(prod_below c P)^m
+  induction c with c ih
+  · simp; have a := one_le_pow.nat 1 m (by decide); have b := pow_le_one.nat 1 m (by decide) (by decide); omega
+  · rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ,ih,mul_pow.nat]
+
++ nfmk.product_gt_one (c : ℕ) (P : ℕ → ℕ) (nonempty : 0<c) (prime : ∀ k<c, 1<P k) : 1<prod_below c P
+  induction c with c ih
+  · omega
+  · have positive := nfmk.prod_positive c P (by intro k kk; have gt := prime k (by omega); omega)
+    have gt := prime c (by omega); rw [succ_eq_add_one.nat,prod_below_succ]; nlinarith
+
++ ccm_count.le_length (n : ℕ) (test : ℕ → Prop) : ccm_count n test≤n
+  unfold ccm_count; induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ]; by_cases yes : test n; (rw [if_pos yes]; omega); (rw [if_neg yes]; omega)
+
++ SplitPrincipalPlaces.frame_sizes (V : SplitPrincipalPlaces) (B : DividedBlock) :
+    let r := B.columns in let m := (B.large+B.small)*r in let p := prod_below V.count V.prime in
+    (∀ j : ℕ, V.frequency_count j=p^j) ∧ V.size r=p^(r*r) ∧ (V.sample_frame B).dim=V.frequency_count m*V.frequency_count m
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set p := prod_below V.count V.prime with hp
+  have dims : ∀ j : ℕ, V.frequency_count j=p^j := by intro j; rw [hp]; unfold SplitPrincipalPlaces.frequency_count SplitPrincipalPlaces.frequency_radix; exact nfmk.product_repeated_radix V.prime V.count j
+  have count : V.size r=p^(r*r) := by rw [hp]; unfold SplitPrincipalPlaces.size SplitPrincipalPlaces.radix; exact nfmk.product_powers V.count (r*r) V.prime
+  refine ⟨dims,count,?_⟩
+  have sq := nfmk.product_powers (V.count*m) 2 (V.frequency_radix m)
+  unfold SplitPrincipalPlaces.sample_frame; rw [←hr,←hm]; change prod_below (V.count*m) (nfmk.square_radix (V.frequency_radix m))=V.frequency_count m*V.frequency_count m
+  unfold nfmk.square_radix SplitPrincipalPlaces.frequency_count; simp only [pow_two.nat] at sq; exact sq
+
++ SplitPrincipalPlaces.gluing_mass_lt_prime_count (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (nonempty : 0<V.count) (prime : ∀ k<V.count, 1<V.prime k) (rp : 0<B.columns) (room : B.columns<B.small) :
+    complex.abs (V.gluing_mass B e s)<(V.frequency_count ((B.large+B.small)*B.columns) : ℝ)
+  set r := B.columns with hr; set c := V.column_kernel_count B e s with hc; set q := V.size r with hq; set p := prod_below V.count V.prime with hp
+  have two := nfmk.product_gt_one V.count V.prime nonempty prime; rw [←hp] at two
+  have sizes := SplitPrincipalPlaces.frame_sizes V B; simp only [←hr,←hp,←hq] at sizes
+  have limit : c≤V.frequency_count (B.large*r) := by rw [hc,hr]; unfold SplitPrincipalPlaces.column_kernel_count; apply ccm_count.le_length
+  have cols : B.large*r+r*r<(B.large+B.small)*r := by nlinarith
+  have strict := pow_lt_pow_right.nat p _ _ two cols; rw [pow_add.nat,←sizes.1,←sizes.2.1,←sizes.1] at strict
+  have bound : c*q<V.frequency_count ((B.large+B.small)*r) := by have le := mul_le_mul_of_nonneg_right.nat c (V.frequency_count (B.large*r)) q limit (by omega); omega
+  unfold SplitPrincipalPlaces.gluing_mass; rw [←hr,←hc,←hq,complex.abs_mul]; unfold cmat.nat_entry; rw [complex.abs_of_real_nonneg _ (cast_nonneg.real c),complex.abs_of_real_nonneg _ (cast_nonneg.real q),←cast_mul.real]; exact (cast_lt.real _ _).mpr bound
+
+#axioms nfmk.product_run
+#axioms nfmk.product_repeated_radix
+#axioms nfmk.product_powers
+#axioms nfmk.product_gt_one
+#axioms ccm_count.le_length
+#axioms SplitPrincipalPlaces.frame_sizes
+#axioms SplitPrincipalPlaces.gluing_mass_lt_prime_count
+
++ SplitPrincipalPlaces.divided_prime_row_norm (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d) (M : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let v := V.divided_prime_row B d N M in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ k<V.count, ∀ i<n, ∀ j<r, E (M (V.place k) i j)) →
+    ((V.frequency_count m) : ℝ)*complex.abs v=(if V.prime_pair_domain B M then 1 else 0) ∧ (v≠complex.zero ↔ V.prime_pair_domain B M)
+  intro split ep distinct mem; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set h := V.pair_frequency B d N M with hh; set a := nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) h with ha
+  set Z := cm_adelic.half_matrix M with hZ; set Y := fun k => Z (V.place k) with hY; set F := V.square_frame n r with hF
+  set ok := V.prime_pair_domain B M with ho; set fc := V.frequency_coefficient m B.flat_inclusion a with hf
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have coeff := SplitPrincipalPlaces.frequency_coefficient_norm V m B.flat_inclusion a pos; rw [←hf] at coeff
+  unfold SplitPrincipalPlaces.divided_prime_row; simp only [←hn,←hr,←hm,←hh,←ha,←hf,←ho]
+  by_cases on : ok
+  · rw [if_pos on,if_pos on]; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+    have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+    have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+    have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par; rw [←hN] at half
+    have vals : ∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j) ∧ V.place k (Z (V.place k) i j)≤1
+      intro k kk i ii j jj; rw [hZ]; unfold cm_adelic.half_matrix cmat.scalar_multiple; rw [ho] at on
+      exact ⟨field.1.2.2.2.2 _ _ (csubfield.contains_crat E field _ rat) (mem k kk i ii j jj),nfres.mul_le_one _ _ (split.valid k kk) _ _ (half split k kk) (on k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1⟩
+    have name := SplitPrincipalPlaces.square_phase_basis V N0 d t n r piG par Z h; simp only [←hN,←hE,←hY,←hF,←hm] at name
+    have phase := name split ep distinct (by intro k kk i ii j jj; exact (vals k kk i ii j jj).1) (by intro k kk i ii j jj; exact (vals k kk i ii j jj).2)
+    have flat := cm_adelic.flatten_half_matrix r M; rw [←hZ] at flat; rw [←flat,phase]
+    set c := F.basis (V.square_point n r Y) h with hc
+    have unit : complex.abs c=1 := by rw [hc,hF]; unfold SplitPrincipalPlaces.square_frame; apply nfmk.fourier_basis_abs
+    have norm : (V.frequency_count m : ℝ)*complex.abs (complex.mul c fc)=1 := by rw [complex.abs_mul,unit,one_mul.real]; exact coeff
+    refine ⟨norm,?_⟩; constructor; (intro ne; exact on); (intro yes z; rw [z,complex.abs_zero,mul_zero.real] at norm; linarith)
+  · rw [if_neg on,if_neg on,complex.abs_zero]; refine ⟨(by ring),?_⟩; constructor; (intro ne; exfalso; exact ne rfl); (intro yes; exfalso; exact on yes)
+
++ complex.unequal_row_norms (p m b : ℝ) (x z : ℂ) (P Q : Prop) (pp : 0<p) (scale : m=p*p) (small : b<p)
+    (prime : p*complex.abs x=(if P then 1 else 0)) (block : m*complex.abs z=(if Q then b else 0)) (nz : z≠complex.zero ↔ Q) :
+    (P → complex.abs z<complex.abs x) ∧ (complex.sub x z≠complex.zero ↔ P ∨ Q)
+  have lt : P → complex.abs z<complex.abs x
+    intro hit; rw [if_pos hit] at prime; have scaled : p*p*complex.abs x=p := by linear_combination p*prime
+    rw [scale] at block; have upper : p*p*complex.abs z<p := by by_cases yes : Q; (rw [block,if_pos yes]; exact small); (rw [block,if_neg yes]; exact pp)
+    by_contra no; have ge : complex.abs x≤complex.abs z := by linarith
+    have le := mul_le_mul_of_nonneg_left.real (complex.abs x) (complex.abs z) (p*p) ge (by nlinarith); rw [scaled] at le; linarith
+  refine ⟨lt,?_⟩; constructor
+  · intro gap; by_contra off
+    have outside : ¬P := by intro h; apply off; left; exact h
+    have other : ¬Q := by intro h; apply off; right; exact h
+    have zz : z=complex.zero := by by_contra ne; exact other (nz.mp ne)
+    rw [if_neg outside] at prime; have xx : x=complex.zero := (complex.abs_eq_zero x).mp (by have nn := complex.abs_nonneg x; nlinarith)
+    rw [xx,zz,complex.sub_self] at gap; exact gap rfl
+  · intro active zero; have eq := cfs.eq_of_sub_eq_zero x z zero
+    cases active with present present
+    · have strict := lt present; rw [eq] at strict; linarith
+    · by_cases covered : P
+      · have strict := lt covered; rw [eq] at strict; linarith
+      · rw [if_neg covered,eq] at prime; apply (nz.mpr present); apply (complex.abs_eq_zero z).mp; have nn := complex.abs_nonneg z; nlinarith
+
+#axioms SplitPrincipalPlaces.divided_prime_row_norm
+#axioms complex.unequal_row_norms
+
+-- The supports may overlap. The larger prime coefficient still prevents equality there.
+-> SplitPrincipalPlaces.spectral_row_separation (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (M Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) : Prop :=
+  let x := V.divided_prime_row B d N M in let z := V.block_character_value B d N e s Z in let active := V.prime_pair_domain B M ∨ V.block_character_domain B d N e s Z in
+  (V.prime_pair_domain B M → complex.abs z<complex.abs x) ∧ (complex.sub x z≠complex.zero ↔ active)
+
++ SplitPrincipalPlaces.separate_spectral_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (par : cm_params N0 d) (M Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    0<V.count → 0<r → r<B.small → (∀ k<V.count, ∀ i<n, ∀ j<r, E (M (V.place k) i j)) → V.spectral_row_separation B d N e s M Z
+  intro split ep distinct nonempty rp room mem
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set p := V.frequency_count m with hp; set J := V.sample_frame B with hJ; set x := V.divided_prime_row B d N M with hx; set z := V.block_character_value B d N e s Z with hz
+  set P := V.prime_pair_domain B M with hP; set Q := V.block_character_domain B d N e s Z with hQ; set b := complex.abs (V.gluing_mass B e s) with hb
+  have primes : ∀ k<V.count, 1<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have smaller := SplitPrincipalPlaces.gluing_mass_lt_prime_count V B e s nonempty primes (by rw [←hr]; exact rp) (by rw [←hr]; exact room); simp only [←hn,←hr,←hm,←hp,←hb] at smaller
+  have positive : 0<p := by rw [hp]; unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive; apply SplitPrincipalPlaces.radix_positive; intro k kk; have pp := primes k kk; omega
+  have pr := (cast_lt.real 0 p).mpr positive; simp only [cast_zero.real] at pr
+  have frame := (SplitPrincipalPlaces.frame_sizes V B).2.2; simp only [←hJ,←hn,←hr,←hm,←hp] at frame
+  have dims : (J.dim : ℝ)=(p : ℝ)*(p : ℝ) := by rw [frame,cast_mul.real]
+  have physical := SplitPrincipalPlaces.divided_prime_row_norm V B N0 d t piG par M; simp only [←hN,←hE,←hn,←hr,←hm,←hp,←hx,←hP] at physical
+  have w := physical split ep distinct mem
+  have block := SplitPrincipalPlaces.block_character_support V B d N e s split.valid Z; simp only [←hJ,←hz,←hQ,←hb] at block
+  unfold SplitPrincipalPlaces.spectral_row_separation; simp only [←hx,←hz,←hP,←hQ]
+  exact complex.unequal_row_norms (p : ℝ) (J.dim : ℝ) b x z P Q pr dims smaller w.1 block.1 block.2
+
++ SplitPrincipalPlaces.spectral_row_separation.test (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (T : FiniteVacuumPacket)
+    (M Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (phi : ℂ) (sep : V.spectral_row_separation B d N e s M Z) :
+    let r := B.columns in let m := (B.large+B.small)*r in let vacuum := V.complement_value T d N m (cm_adelic.flatten r Z) in
+    V.spectral_row_term B d N e s T M Z phi≠complex.zero ↔ (V.prime_pair_domain B M ∨ V.block_character_domain B d N e s Z) ∧ vacuum≠complex.zero ∧ phi≠complex.zero
+  set c := V.complement_value T d N ((B.large+B.small)*B.columns) (cm_adelic.flatten B.columns Z) with hc
+  set gap := complex.sub (V.divided_prime_row B d N M) (V.block_character_value B d N e s Z) with hg
+  unfold SplitPrincipalPlaces.spectral_row_separation at sep; rw [←hg] at sep
+  unfold SplitPrincipalPlaces.spectral_row_term; rw [←hc,←hg]; constructor
+  · intro ne
+    have a : gap≠complex.zero := by intro eq; rw [eq,complex.zero_mul] at ne; exact ne rfl
+    have b : c≠complex.zero := by intro eq; rw [eq,complex.zero_mul,complex.mul_zero] at ne; exact ne rfl
+    have v : phi≠complex.zero := by intro eq; rw [eq,complex.mul_zero,complex.mul_zero] at ne; exact ne rfl
+    exact ⟨sep.2.mp a,b,v⟩
+  · intro hit; exact complex.mul_ne_zero _ _ (sep.2.mpr hit.1) (complex.mul_ne_zero _ _ hit.2.1 hit.2.2)
+
+#axioms SplitPrincipalPlaces.separate_spectral_rows
+#axioms SplitPrincipalPlaces.spectral_row_separation.test
+
++ SplitPrincipalPlaces.prime_domain_at_origin (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (L : SplitDividedLattice (ℂ → ℝ)) (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (zero : ∀ w i j, U w i j=complex.zero) :
+    V.prime_pair_domain B (L.pair_argument B.columns g U)
+  have left : ∀ w i j, L.inverse_action U w i j=complex.zero
+    intro w i j; unfold SplitDividedLattice.inverse_action cmat.mul; apply csum.zero_of_all_zero; intro l ll; rw [zero,complex.mul_zero]
+  have move : ∀ w i j, L.pair_argument B.columns g U w i j=complex.zero
+    intro w i j; unfold SplitDividedLattice.pair_argument cmat.place_product cmat.mul; apply csum.zero_of_all_zero; intro l ll; rw [left,complex.zero_mul]
+  intro k kk i ii j jj; rw [move,move,complex.mul_zero,cpadic_place.zero _ _ (valid k kk),cpadic_place.zero _ _ (cm_conj_place.is_place _ _ (valid k kk))]; exact ⟨by decide,by decide⟩
+
+#axioms SplitPrincipalPlaces.prime_domain_at_origin

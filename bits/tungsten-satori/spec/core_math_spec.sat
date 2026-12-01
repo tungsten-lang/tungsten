@@ -138,6 +138,7 @@ import modular.divided_frequency_transport
 import modular.block_phase_transport
 import modular.divided_fiber_mass
 import modular.matched_block_spectrum
+import modular.block_row_norms
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1314,6 +1315,18 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.matched_block_character
 #axioms SplitPrincipalPlaces.block_character_support
 #axioms SplitPrincipalPlaces.spectral_row_sum
+#axioms nfmk.product_run
+#axioms nfmk.product_repeated_radix
+#axioms nfmk.product_powers
+#axioms nfmk.product_gt_one
+#axioms ccm_count.le_length
+#axioms SplitPrincipalPlaces.frame_sizes
+#axioms SplitPrincipalPlaces.gluing_mass_lt_prime_count
+#axioms SplitPrincipalPlaces.divided_prime_row_norm
+#axioms complex.unequal_row_norms
+#axioms SplitPrincipalPlaces.separate_spectral_rows
+#axioms SplitPrincipalPlaces.spectral_row_separation.test
+#axioms SplitPrincipalPlaces.prime_domain_at_origin
 #axioms theta_block.eval_difference
 #axioms SplitPrincipalPlaces.exceptional_mode_moments.period
 #axioms SplitPrincipalPlaces.reference_level_spec

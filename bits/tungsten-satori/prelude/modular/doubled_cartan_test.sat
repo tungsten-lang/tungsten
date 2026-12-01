@@ -1,0 +1,126 @@
+-- Real dilations of the compact Cartan/Weyl test, with the Gaussian retained.
+import modular.compact_weyl_covector
+import modular.doubled_marked_period
+import algebra.auerbach_ostrowski
+
++ schur.weyl_eval_real_dilate (n : ℕ) (k : ℕ → ℕ) (c : ℝ) (A : Mat n n) (i : ℕ) (ii : i<schur.dim n k) :
+    schur.weyl_eval n k (fun b j => complex.mul (complex.of_real c) (A b j)) i=complex.mul (complex.of_real (c^(schur.deg n k))) (schur.weyl_eval n k A i)
+  set J := schur.col_count n k with hJ; set H := schur.col_height n k with hH; set T := schur.basis_T n k i with hT
+  have eval : ∀ Y : Mat n n, schur.weyl_eval n k Y i=cprod_c J (fun j => cmat.det (H j) (fun a b => Y (T j a) b))
+    intro Y; rw [hJ,hH,hT]; unfold schur.weyl_eval schur.basis; rw [←schur.col_deg_eq_deg]
+    exact mvpoly.minor_prod_eval n n _ _ _ Y (schur.col_height_le n k) ((schur.basis_spec n k).1 i ii)
+  have pow : ∀ t : ℕ, (∏ j<t,c^(H j))=c^(∑ j<t,H j)
+    intro t; induction t with t ih
+    · rw [prod_below_zero,sum_below_zero,pow_zero.real]
+    · rw [succ_eq_add_one.nat,prod_below_succ,sum_below_succ,pow_add.real,ih]
+  have degree := schur.col_deg_eq_deg n k; unfold mvpoly.col_deg at degree; rw [←hJ,←hH] at degree
+  set minor := fun j => cmat.det (H j) (fun a b => A (T j a) b) with hm
+  have scaled := cprod_c.congr J (fun j => cmat.det (H j) (fun a b => complex.mul (complex.of_real c) (A (T j a) b))) (fun j => complex.mul (complex.of_real (c^(H j))) (minor j))
+    (by intro j jj; rw [hm]; exact cmat.det_real_smul_eq (H j) c (fun a b => A (T j a) b))
+  rw [eval,eval,scaled,cprod_c.mul,cprod_c.of_real,pow,degree,hm]
+
++ schur.letter_covector_real_dilate (n X : ℕ) (k : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (c : ℝ) (x y : Vec X)
+    (scale : ∀ i<X, y i=complex.mul (complex.of_real c) (x i)) (a : ℕ) :
+    schur.letter_covector n X k take y a=complex.mul (complex.of_real (c^(schur.deg n k))) (schur.letter_covector n X k take x a)
+  set A := schur.letter_values X take x with hA
+  have mat : schur.letter_values X take y=(fun b j => complex.mul (complex.of_real c) (A b j))
+    funext b; funext j; rw [hA]; unfold schur.letter_values; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [scale i ii]; ring
+  unfold schur.letter_covector; rw [mat,←hA,←csum.scale_left]; apply csum.congr; intro i ii; rw [schur.weyl_eval_real_dilate n k c A i ii]; ring
+
++ SchurLetters.covector_real_dilate (S : SchurLetters) (f : ℕ) (c : ℝ) (x y : Vec S.variables)
+    (scale : ∀ i<S.variables, y i=complex.mul (complex.of_real c) (x i)) :
+    ∀ j : ℕ, S.covector f y j=complex.mul (complex.of_real (c^(S.degree f))) (S.covector f x j)
+  apply nat.induct (fun f => ∀ j : ℕ, S.covector f y j=complex.mul (complex.of_real (c^(S.degree f))) (S.covector f x j))
+  · intro j; unfold SchurLetters.covector SchurLetters.degree; simp only [nat_rec_zero,sum_below_zero,pow_zero.real,complex.of_real_one,complex.one_mul]
+  · intro t ih j
+    have step : ∀ z : ℕ → ℂ, S.covector (t+1) z j=complex.mul (S.covector t z (j/S.local_dim t)) (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) z (j%S.local_dim t)) := by intro z; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat t,nat_rec_succ]
+    have degree : S.degree (t+1)=S.degree t+schur.deg (S.rank t) (S.weight t) := by unfold SchurLetters.degree; rw [sum_below_succ]
+    rw [step,step,degree,pow_add.real,complex.of_real_mul,ih,schur.letter_covector_real_dilate (S.rank t) S.variables (S.weight t) (S.take t) c x y scale]; ring
+
++ CartanBlock.evaluate_scales (C : CartanBlock) (p q u w v : ℕ → ℂ) (s t : ℂ) (hp : ∀ i, u i=complex.mul s (p i)) (hq : ∀ i, w i=complex.mul t (q i)) :
+    C.evaluate u w v=complex.mul (complex.mul s t) (C.evaluate p q v)
+  unfold CartanBlock.evaluate; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [hp,hq]; ring
+
+-> fock.dilation_weight (n D : ℕ) (c : ℝ) (x : Vec n) : ℂ :=
+  complex.of_real (c^D * exp ((1-c*c)*complex.re (cdot n x x)/2))
+
++ fock.vacuum_real_dilate (n : ℕ) (c : ℝ) (x y : Vec n) (scale : ∀ i<n, y i=complex.mul (complex.of_real c) (x i)) :
+    fock.vacuum n y=complex.mul (complex.of_real (exp ((1-c*c)*complex.re (cdot n x x)/2))) (fock.vacuum n x)
+  have energy : complex.re (cdot n y y)=c*c*complex.re (cdot n x x)
+    rw [cdot.self_re,cdot.self_re,←sum_const_mul.real]; apply sum_below.congr; intro i ii; rw [scale i ii]; unfold complex.norm_sq; simp; ring
+  set e := complex.re (cdot n x x) with he
+  have arg : -(c*c*e)/2=(1-c*c)*e/2+(-e/2) := by ring
+  unfold fock.vacuum; rw [energy,←he,arg,exp_add,complex.of_real_mul]
+
++ fock.compact_argument_real_dilate (n : ℕ) (neg : ℕ → Prop) (A : Mat n n) (c : ℝ) (x y : Vec n)
+    (scale : ∀ i<n, y i=complex.mul (complex.of_real c) (x i)) :
+    ∀ j, cmat.apply n A (fock.hol_coord neg y) j=complex.mul (complex.of_real c) (cmat.apply n A (fock.hol_coord neg x) j)
+  have hol : ∀ i<n, fock.hol_coord neg y i=complex.mul (complex.of_real c) (fock.hol_coord neg x i)
+    intro i ii; unfold fock.hol_coord; by_cases hn : neg i
+    · simp only [if_pos hn,scale i ii]
+    · simp only [if_neg hn,scale i ii,complex.conj_mul,complex.conj_of_real]
+  intro j; unfold cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [hol i ii]; ring
+
++ CartanBlock.compact_weyl_dilate (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) (c : ℝ) (x y : ℕ → ℂ) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    let f := L.places in let n := L.rows in let r := L.columns in let N := f*(n*r) in
+    (∀ t<f, cmat.is_unitary n cmat.id (H t)) → (∀ t<f, cmat.is_unitary r cmat.id (Z t)) → (∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+    (∀ i<N, y i=complex.mul (complex.of_real c) (x i)) →
+    C.compact_weyl_test L S T a et es H Z v y=complex.mul (fock.dilation_weight N (S.degree f+T.degree f) c x) (C.compact_weyl_test L S T a et es H Z v x)
+  intro hu zu sign scale
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb; set N := f*b with hN
+  set neg := fun i => a≤(i%b)%r with hg; set U := fock.pair_places n r H Z with hU; set A := fock.compact_substitution neg (cmat.inv N U) with hA
+  set phase := complex.mul (fock.pair_character f n r et es H Z) (complex.conj (cmat.principal_minor N neg U)) with hp
+  set z := fun u => cmat.apply N A (fock.hol_coord neg u) with hz
+  have eval : ∀ u : ℕ → ℂ, C.compact_weyl_test L S T a et es H Z v u=complex.mul phase (complex.mul (C.evaluate (S.covector f (z u)) (T.covector f (z u)) v) (fock.vacuum N u))
+    intro u; have eq := CartanBlock.compact_weyl_value C L S T a et es H Z v u
+    simp only [←hf,←hn,←hr,←hb,←hN,←hg,←hU,←hA,←hp] at eq; rw [hz]; exact eq shape same hu zu sign
+  have coord : ∀ i, z y i=complex.mul (complex.of_real c) (z x i) := by rw [hz]; exact fock.compact_argument_real_dilate N neg A c x y scale
+  have covS := SchurLetters.covector_real_dilate S f c (z x) (z y) (by intro i ii; exact coord i)
+  have covT := SchurLetters.covector_real_dilate T f c (z x) (z y) (by intro i ii; exact coord i)
+  have poly := CartanBlock.evaluate_scales C (S.covector f (z x)) (T.covector f (z x)) (S.covector f (z y)) (T.covector f (z y)) v _ _ covS covT
+  have gauss := fock.vacuum_real_dilate N c x y scale
+  rw [eval y,eval x,poly,gauss]; unfold fock.dilation_weight; rw [pow_add.real,complex.of_real_mul,complex.of_real_mul]; ring
+
+-- Both terms of the interior comparison now use the same test on the same matrix.
+prop_structure SplitPrincipalPlaces.doubled_test_weights (V : SplitPrincipalPlaces) (B : DividedBlock) (S P : (ℕ → ℕ → ℂ) → Prop) (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (reference inside test outside : (ℕ → ℕ → ℂ) → ℂ) (a b : ℝ) (x z line product : ℂ) :=
+  reference_period : let cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B in let q := fun Y => complex.mul (reference Y) (test Y) in
+    cfam_abs cell q b ∧ cfam_sum cell q z
+  balance : let cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B in let rest := fun Y => S Y ∧ ¬cell Y in
+    ∃ i t : ℂ, cfam_sum cell (fun Y => complex.mul (complex.sub (reference Y) (inside Y)) (test Y)) i ∧ cfam_abs rest outside a ∧ cfam_sum rest outside t ∧
+      complex.sub z x=complex.sub i t ∧ (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ i=t)
+
++ SplitPrincipalPlaces.doubled_point_comparison.same_test (V : SplitPrincipalPlaces) (B : DividedBlock) (S P : (ℕ → ℕ → ℂ) → Prop)
+    (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f g q reference inside test : (ℕ → ℕ → ℂ) → ℂ) (a b : ℝ) (x z line product : ℂ)
+    (ref : V.doubled_marked_period B P M q b z) (cmp : V.doubled_point_comparison B S P M f g q a x z line product)
+    (r : ∀ Y, P (cmat.half_input Y) → q (cmat.half_input Y)=complex.mul (reference Y) (test Y)) (v : ∀ Y, g Y=complex.mul (inside Y) (test Y)) :
+    V.doubled_test_weights B S P M reference inside test f a b x z line product
+  set cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B with hc
+  set term := fun Y => complex.mul (reference Y) (test Y) with ht
+  have eq : ∀ Y, cell Y → q (cmat.half_input Y)=term Y := by intro Y h; rw [hc] at h; rw [ht]; exact r Y h.1
+  have id : ∀ Y, cell Y ↔ cell Y := by intro Y; rfl
+  have ab := ref.absolute; have sum := ref.sum; rw [←hc] at ab sum
+  have bound := cfam_abs.congr cell cell _ term b id eq ab; have total := cfam_sum.congr cell cell _ term z id eq sum
+  obtain ⟨i,t,si,bt,st,df,pt⟩ := cmp.balance; simp only [←hc] at si bt st
+  have diff := cfam_sum.congr cell cell (fun Y => complex.sub (q (cmat.half_input Y)) (g Y)) (fun Y => complex.mul (complex.sub (reference Y) (inside Y)) (test Y)) i id
+    (by intro Y h; rw [eq Y h,ht,v Y]; ring) si
+  rw [hc,ht] at bound total; simp only [hc] at diff bt st; exact ⟨⟨bound,total⟩,⟨i,t,diff,bt,st,df,pt⟩⟩
+
+-> fock.half_weight (n D : ℕ) (x : Vec n) : ℝ := (1/2 : ℝ)^D * exp (3*complex.re (cdot n x x)/8)
+
++ fock.half_weight_pos (n D : ℕ) (x : Vec n) : 0<fock.half_weight n D x
+  set e := 3*complex.re (cdot n x x)/8 with he; unfold fock.half_weight; rw [←he]; exact mul_pos.real ((1/2 : ℝ)^D) (exp e) (pow_pos.real (1/2) D (by decide)) (exp_pos e)
+
++ fock.half_dilation (n D : ℕ) (x : Vec n) : fock.dilation_weight n D (1/2) x=complex.of_real (fock.half_weight n D x)
+  unfold fock.dilation_weight fock.half_weight; congr; congr; congr; ring
+
+#axioms schur.weyl_eval_real_dilate
+#axioms schur.letter_covector_real_dilate
+#axioms SchurLetters.covector_real_dilate
+#axioms CartanBlock.evaluate_scales
+#axioms fock.vacuum_real_dilate
+#axioms fock.compact_argument_real_dilate
+#axioms CartanBlock.compact_weyl_dilate
+#axioms SplitPrincipalPlaces.doubled_point_comparison.same_test
+#axioms fock.half_weight_pos
+#axioms fock.half_dilation

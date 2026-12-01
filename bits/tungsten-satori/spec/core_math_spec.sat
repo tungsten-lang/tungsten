@@ -155,6 +155,7 @@ import modular.prime_packet_character
 import modular.marked_character_table
 import modular.half_inclusion_cell
 import modular.doubled_marked_period
+import modular.doubled_cartan_test
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3421,6 +3422,16 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.prime_character_at_mark
 #axioms SplitPrincipalPlaces.prime_packet_at_mark
 #axioms SplitPrincipalPlaces.doubled_marked_period.compare
+#axioms schur.weyl_eval_real_dilate
+#axioms schur.letter_covector_real_dilate
+#axioms SchurLetters.covector_real_dilate
+#axioms CartanBlock.evaluate_scales
+#axioms fock.vacuum_real_dilate
+#axioms fock.compact_argument_real_dilate
+#axioms CartanBlock.compact_weyl_dilate
+#axioms SplitPrincipalPlaces.doubled_point_comparison.same_test
+#axioms fock.half_weight_pos
+#axioms fock.half_dilation
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

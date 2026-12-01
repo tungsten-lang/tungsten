@@ -87,6 +87,24 @@ import modular.divided_input_approximation
 -> SplitPrincipalPlaces.gamma_frequency (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (h : ℕ) : ℕ :=
   V.refined_left B (fun k i l => V.gamma_digits B e piG s k l i) h
 
++ SplitPrincipalPlaces.gamma_square_entries (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (entries : ∀ k<V.count, ∀ u<e, ∀ l<B.large, cm_field d N (s (V.place k) u l)) (integer : ∀ k<V.count, ∀ u<e, ∀ l<B.large, V.place k (s (V.place k) u l)≤1) :
+    let n := B.large+B.small in let A := V.gamma_digits B e piG s in let G := fun k => (B.lattice e piG s).gamma (V.place k) in
+    ∀ k<V.count, ∀ i<n, ∀ l<n, cm_field d N (G k i l) ∧ V.place k (G k i l)≤1 ∧ V.place k (complex.sub (G k i l) (cmat.nat_entry (A k i l)))≤(1/(V.prime k : ℝ))^2
+  set n := B.large+B.small with hn; set G := fun k => (B.lattice e piG s).gamma (V.place k) with hG; set A := V.gamma_digits B e piG s with hA
+  have field := cm_field.subfield d N dp d4 np nd
+  have mem : ∀ k<V.count, ∀ i<n, ∀ l<n, cm_field d N (G k i l) := by intro k kk; rw [hG,hn]; exact DividedBlock.chosen_gamma_mem B _ field e piG ep s (V.place k) (split.chosen k kk) (entries k kk)
+  have val : ∀ k<V.count, ∀ i<n, ∀ l<n, V.place k (G k i l)≤1
+    intro k kk; have z := DividedBlock.gamma_integral B e piG s (V.place k) (split.chosen k kk) (integer k kk)
+    unfold cmat.is_val_int at z; rw [hG,hn]; exact z
+  have near := (SplitPrincipalPlaces.matrix_code_spec V d N n n piG dp d4 np nd split G mem val).2
+  intro k kk i ii l ll; have m := mem k kk i ii l ll; have v := val k kk i ii l ll; rw [hG] at m v; refine ⟨m,v,?_⟩
+  have code : A k i l=frect.decode (V.prime k*V.prime k) n n (V.matrix_label n n (V.matrix_code n n G) k) i l := by rw [hA,hG,hn]; rfl
+  have close := near k kk i ii l ll; unfold frect.square_lift at close; rw [←code,hG] at close; exact close
+
+#axioms SplitPrincipalPlaces.gamma_square_entries
+
 + SplitPrincipalPlaces.divided_pair_frequency (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (par : cm_params N0 d)
     (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
     let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let L := B.lattice e piG s in let Z := cmat.place_product r U g in let M := L.pair_argument r g U in
@@ -96,15 +114,12 @@ import modular.divided_input_approximation
   intro split ep entries integer fz source
   set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
   set L := B.lattice e piG s with hL; set Z := cmat.place_product r U g with hZ; set M := L.pair_argument r g U with hM
-  set G := fun k => L.gamma (V.place k) with hG; set A := V.gamma_digits B e piG s with hA; set b := V.matrix_code n n G with hb
+  set G := fun k => L.gamma (V.place k) with hG; set A := V.gamma_digits B e piG s with hA
   set X := V.conjugate_matrix d N Z with hX; set Y := V.conjugate_matrix d N M with hY
   have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
   have field := cm_field.subfield d N dp d4 np nd; have cv := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at field cv
-  have gm : ∀ k<V.count, ∀ i<n, ∀ l<n, E (G k i l) := by intro k kk; rw [hG,hL,hn]; exact DividedBlock.chosen_gamma_mem B E field e piG ep s (V.place k) (split.chosen k kk) (entries k kk)
-  have gi : ∀ k<V.count, ∀ i<n, ∀ l<n, V.place k (G k i l)≤1
-    intro k kk; have val := DividedBlock.gamma_integral B e piG s (V.place k) (split.chosen k kk) (integer k kk)
-    unfold cmat.is_val_int at val; rw [hG,hL,hn]; exact val
-  have near := (SplitPrincipalPlaces.matrix_code_spec V d N n n piG dp d4 np nd split G (by rw [←hE]; exact gm) gi).2; rw [←hb] at near
+  have coeff := SplitPrincipalPlaces.gamma_square_entries V B d N e piG s dp d4 np nd split (by rw [←hE]; exact ep) (by rw [←hE]; exact entries) integer
+  simp only [←hn,←hL,←hA,←hE] at coeff
   have input : ∀ k<V.count, ∀ i<n, ∀ j<r, E (X k i j) ∧ V.place k (X k i j)≤1
     intro k kk i ii j jj; have ok := cm_conj_place.is_place _ _ (split.valid k kk)
     have val := cm_adelic.flatten_entry_mem E n r Z fz (cm_conj_place (V.place k)) ⟨V.prime k,ok⟩ i ii j jj
@@ -116,9 +131,7 @@ import modular.divided_input_approximation
   have law := SplitPrincipalPlaces.refined_left_residue V B d N piG dp d4 np nd split (fun k i l => G k l i) X Y (fun k i l => A k l i)
   simp only [←hn,←hr,←hE] at law
   have gamma : ∀ k<V.count, ∀ i<n, ∀ l<n, E (G k l i) ∧ V.place k (G k l i)≤1 ∧ V.place k (complex.sub (G k l i) (cmat.nat_entry (A k l i)))≤(1/(V.prime k : ℝ))^2
-    intro k kk i ii l ll; refine ⟨gm k kk l ll i ii,gi k kk l ll i ii,?_⟩
-    have code : A k l i=frect.decode (V.prime k*V.prime k) n n (V.matrix_label n n b k) l i := by rw [hA,hb,hG,hL,hn]; rfl
-    rw [code]; exact near k kk l ll i ii
+    intro k kk i ii l ll; rw [hG]; exact coeff k kk l ll i ii
   have out := law gamma input (by intro k kk i ii j jj; rw [hG]; exact matrix k i ii j)
   constructor
   · intro k kk i ii j jj; rw [←hY]; exact (out.1 k kk i (by rw [hn]; exact ii) j (by rw [hr]; exact jj)).2

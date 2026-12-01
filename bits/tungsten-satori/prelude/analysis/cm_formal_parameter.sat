@@ -1,0 +1,1395 @@
+-- The formal parameter of the CM formal group at a prime p (Lean: Lib/CM/FormalGroup/FormalParameter.lean, with the
+-- Teichmüller part of Lib/General/NumberTheory/PadicLimitsValuation.lean that it uses).
+--
+-- Notation as in analysis.cm_insep_degree / analysis.series_functional_eq: full CM data `cm_lat d w1 w2 t a1` with d a
+-- prime, d % 8 = 7; a place `cpadic_place p v` above the prime p (Lean ‖ιₚ x‖ ↦ v x, 𝔬 = {v ≤ 1}); Y = ctaylor φ
+-- (φ = `cm_phi w1 w2 t a1`, Lean `taylorVia ιₚ C.translatedY`); 𝔬_v[[Y]] = {f | `cv_ring v Y f`} (Lean
+-- `C.integralSeriesRing`); f(a z) = `sernau.fps_rescale a f`; g(T) = `sernau.fps_subst T g`; q = q_p = `prime_norm d p`;
+-- π_p = `pi_prime d p`; ρ_p = `varpi_val d p`; ω = `quad_c0 d` = (1 + √−d)/2; 𝒪_K = `quad_int d`.  "seriesToCp Y" (Y over
+-- the valuation ring) is the integral series Y itself (`cv_int v Y`), and "C π ∣ F" is `cv_dvd v π F`.
+--
+-- This module proves:
+--
+--   1. `cnp_close.of_pow_eq_one` (Lean `mem_normPairClosure_of_pow_eq_one`, via `mem_normPairClosure_of_pow_eq`):
+--      ζ^(q_p − 1) = 1 ⇒ (ζ, ζ^(p+1)) lies in the v-adic closure `cnp_close d v` of the pairs (α, α ᾱ), α ∈ 𝒪_K;
+--   2. `cm_fparam.pi_not_unit` (`not_isUnit_piPrimeInt`), `cm_fparam.varpi_val`
+--      (`norm_eq_rpow_neg_varpiValuation_of_pow_eq`: ϖ^(q−1) = π_p u, v(u) = 1 ⇒ v(ϖ) = p^(−ρ_p));
+--   3. `cm_fparam.rescale_root_mem` (`rescale_translatedY_mem_of_pow_eq_one`: Y(ζ z) ∈ 𝔬_v[[Y]]) and
+--      `cm_fparam.exp_rescale_mem` (`expSubst_rescale_sub_mem_of_pow_eq_one`: exp(ζ^(−(p+1)) g(ζ z) − g) ∈ 𝔬_v[[Y]],
+--      g = −log Θ = `clt.g`), for ζ^(q_p − 1) = 1;
+--   4. the formal parameter `cm_fparam d p w1 w2 t a1` = T, the part of Y in the degrees ≡ 1 (mod q − 1) (Lean
+--      `formalParam`); `cm_fparam.gen0` (T = z + ⋯: `constantCoeff_formalParam`, `coeff_one_formalParam`),
+--      `cm_fparam.gen` (`isSeriesGenerator_formalParam`: T ∈ 𝔬_v[[Y]] and 𝔬_v[[T]] = 𝔬_v[[Y]]), `cm_fparam.mem_iff`
+--      (`mem_integralSeriesRing_iff_exists_subst_formalParam`), `cm_fparam.cong_part_subst`
+--      (`congruencePart_subst_formalParam`);
+--   5. `cm_fparam.unit_coeff` (`isUnit_coeff_primeNorm_of_rescale_formalParam_eq`), `cm_fparam.rescale_pi`
+--      (`exists_rescale_piPrime_formalParam_eq`: T(π_p z) = g(T), g = π_p z + b₁ z^q + ⋯ integral, b₁ a unit);
+--   6. MAIN `cm_fparam.scaled` (`exists_scaled_formalParam`): there is ϖ with v(ϖ) = p^(−ρ_p) such that
+--      Y′ = T(ϖ z)/ϖ is integral, Y′ − Y′^q ≡ z (mod π_p) and Y′_n ≡ [n is a power of q] (mod π_p);
+--   7. `cm_fparam.rescale_int` (`rescale_mem_range_seriesToCp`: v(ϖ) ≤ p^(−ρ_p), f ∈ 𝔬_v[[Y]] ⇒ f(ϖ z) integral) and
+--      `cm_fparam.coeff_int_lt` (`norm_coeff_le_one_of_lt`: f ∈ 𝔬_v[[Y]] is integral in the degrees below q_p).
+--
+-- Method for 1 (Teichmüller limits, Serre, Local Fields II).  Write x ≡ y for v(x − y) < 1.  (a) Residue lift
+-- (`cfp2.lift`, Lean `exists_map_eq_and_map_star_eq_pow`): there is α ∈ 𝒪_K with ζ ≡ α and ζ^p ≡ ᾱ.  Counting
+-- (`cfp2.count`): N integral numbers R_i, pairwise incongruent with R_i^N ≡ 1, meet every class x with x^N ≡ 1, because
+-- x^N − 1 = ∏_k (x − ζ_N^k) (`cpow_sub_one_eq_prod_roots`) attaches to each R_i a root ζ_N^(κ i), κ is injective, hence
+-- onto (`nat.surjective_of_injective`).  If p splits or ramifies (q = p) the R_i are the naturals 1, …, p − 1 (Fermat),
+-- α is a natural and ᾱ = α.  If p is inert (q = p², ¬ `cm_ksplit d p`) the R_i are x + y ω (x, y < p): Frobenius
+-- (`cfp2.frob`, from `scr.prime_dvd_add_pow_prime_pow`) gives (ω^p − ω)(ω^p − ω̄) ≡ 0; ω^p ≡ ω would make ω ≡ s for a
+-- natural s (`cfp2.near_nat`) and p ∣ (2s − 1)² + d, so ω^p ≡ ω̄, α^p ≡ ᾱ and α^(p²) ≡ α for α ∈ 𝒪_K
+-- (`cfp2.inert_conj`, `cfp2.inert_q`); incongruence uses α − ᾱ = b √−d with √−d a unit (`cfp2.inert_sep`).
+-- (b) Iteration (`cfp2.iter`): x^q − y^q = (x − y) S with S ≡ q y^(q−1) (`cfp2.pow_sub_factor`), so
+-- v(ζ − α^(q^n)) ≤ r^(n+1) with r = max(v(ζ − α), v(q)) < 1; the pairs (α^(q^n), (α ᾱ)^(q^n)) tend to (ζ, ζ^(p+1)).
+-- Method for 4–7 as in the Lean: T is the mean of the ζ^(−i) Y(ζ^i z) (`fps_cong_part.eq_sum`); the order of g modulo
+-- the maximal ideal is o(π_p) ≤ q (`cm_insep.pi_prime_le_is`, `cid_red.subst`, `cid_red.rescale`); the scaling uses
+-- `cml.exists_pow_root`, `cv_int.rescale_normal_form`, `cv_int.exists_of_rescale_eq` and `cv_dvd.coeff_sub`.
+--
+-- Deviations from the Lean statements: the generator statement is `cfps_gen T ∧ cv_ring v Y T ∧ (∀ h, cv_ring v T h ↔
+-- cv_ring v Y h)` (the encoding of `IsSeriesGenerator` in analysis.integral_series); the valuation-ring subtype is
+-- replaced by explicit integrality hypotheses/conclusions (`cv_int v g`, `v u = 1` for a unit u); the closure lemma is
+-- stated for a place v above p with d prime, d % 8 = 7.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.series_functional_eq
+import analysis.cm_insep_degree
+import analysis.cm_log_theta
+
+-- ====================================================================================
+-- SECTION 1: ULTRAMETRIC ESTIMATES
+-- ====================================================================================
+
++ cfp2.sub_zero (x : ℂ) : complex.sub x complex.zero = x := by ring
+
++ cfp2.zero_sub (x : ℂ) : complex.sub complex.zero x = complex.neg x := by ring
+
++ cfp2.v_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : ℂ) (B : ℝ) (ha : v a ≤ B) (hb : v b ≤ B) :
+    v (complex.add a b) ≤ B
+  have hm := cpadic_place.add_le_max p v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b
+  · rw [if_pos hc] at hm
+    linarith
+  · rw [if_neg hc] at hm
+    linarith
+
++ cfp2.v_mul_le_r (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : ℂ) (ha : v a ≤ 1) : v (complex.mul a b) ≤ v b
+  rw [cpadic_place.mul p v hv]
+  have h0 := cpadic_place.nonneg p v hv b
+  have h1 := cpadic_place.nonneg p v hv a
+  nlinarith
+
++ cfp2.v_sub_lt (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y z : ℂ) (e : ℝ) (h1 : v (complex.sub x y) < e)
+    (h2 : v (complex.sub y z) < e) : v (complex.sub x z) < e
+  have e0 : complex.sub x z = complex.add (complex.sub x y) (complex.sub y z) := by ring
+  rw [e0]
+  exact clt.v_add_lt p v hv (complex.sub x y) (complex.sub y z) e h1 h2
+
++ cfp2.v_sub_comm (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℂ) : v (complex.sub x y) = v (complex.sub y x)
+  have e0 : complex.sub x y = complex.neg (complex.sub y x) := by ring
+  rw [e0, cpadic_place.neg_val p v hv]
+
+-- v(x^k − y^k) ≤ v(x − y) for integral x, y.
++ cfp2.pow_sub_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) (k : ℕ) :
+    v (complex.sub (cpow_nat x k) (cpow_nat y k)) ≤ v (complex.sub x y)
+  induction k with m ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def, complex.sub_self, cpadic_place.zero p v hv]
+    exact cpadic_place.nonneg p v hv (complex.sub x y)
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    have e : complex.sub (complex.mul (cpow_nat x m) x) (complex.mul (cpow_nat y m) y)
+        = complex.add (complex.mul (cpow_nat x m) (complex.sub x y)) (complex.mul y (complex.sub (cpow_nat x m) (cpow_nat y m))) := by ring
+    rw [e]
+    have hxm : v (cpow_nat x m) ≤ 1 := sfe.v_pow_le p v hv x hx m
+    have h1 := cfp2.v_mul_le_r p v hv (cpow_nat x m) (complex.sub x y) hxm
+    have h2 := cfp2.v_mul_le_r p v hv y (complex.sub (cpow_nat x m) (cpow_nat y m)) hy
+    exact cfp2.v_add_le p v hv (complex.mul (cpow_nat x m) (complex.sub x y)) (complex.mul y (complex.sub (cpow_nat x m) (cpow_nat y m))) (v (complex.sub x y)) h1 (by linarith)
+
+-- x^(n+1) − y^(n+1) = (x − y) S with S ≡ (n + 1) y^n modulo (x − y), for integral x, y.
++ cfp2.pow_sub_factor (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) (n : ℕ) :
+    ∃ S : ℂ, complex.sub (cpow_nat x (n + 1)) (cpow_nat y (n + 1)) = complex.mul (complex.sub x y) S ∧
+      v (complex.sub S (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n))) ≤ v (complex.sub x y)
+  induction n with m ih
+  · refine ⟨complex.one, ?_, ?_⟩
+    · rw [cpow_nat.succ_def x 0, cpow_nat.succ_def y 0, cpow_nat.zero_def, cpow_nat.zero_def]
+      ring
+    · have e1 : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+      rw [e1, complex.of_real_one, cpow_nat.zero_def, complex.one_mul, complex.sub_self, cpadic_place.zero p v hv]
+      exact cpadic_place.nonneg p v hv (complex.sub x y)
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨S, hS, hSv⟩ := ih
+    refine ⟨complex.add (cpow_nat x (m + 1)) (complex.mul y S), ?_, ?_⟩
+    · rw [cpow_nat.succ_def x (m + 1), cpow_nat.succ_def y (m + 1)]
+      have e : complex.mul (complex.sub x y) (complex.add (cpow_nat x (m + 1)) (complex.mul y S))
+          = complex.add (complex.mul (complex.sub x y) (cpow_nat x (m + 1))) (complex.mul y (complex.mul (complex.sub x y) S)) := by ring
+      rw [e, ← hS, cpow_nat.succ_def x m, cpow_nat.succ_def y m]
+      ring
+    · have ec : complex.of_real ((m + 1 + 1 : ℕ) : ℝ) = complex.add (complex.of_real ((m + 1 : ℕ) : ℝ)) complex.one
+        rw [isr.cast_split (m + 1) 1, cast_one.real, complex.of_real_one]
+      have hy1 : cpow_nat y (m + 1) = complex.mul (cpow_nat y m) y := cpow_nat.succ_def y m
+      have e2 : complex.sub (complex.add (cpow_nat x (m + 1)) (complex.mul y S)) (complex.mul (complex.of_real ((m + 1 + 1 : ℕ) : ℝ)) (cpow_nat y (m + 1)))
+          = complex.add (complex.sub (cpow_nat x (m + 1)) (cpow_nat y (m + 1)))
+              (complex.mul y (complex.sub S (complex.mul (complex.of_real ((m + 1 : ℕ) : ℝ)) (cpow_nat y m))))
+        rw [ec, hy1]
+        ring
+      rw [e2]
+      have h1 := cfp2.pow_sub_le p v hv x y hx hy (m + 1)
+      have h2 := cfp2.v_mul_le_r p v hv y (complex.sub S (complex.mul (complex.of_real ((m + 1 : ℕ) : ℝ)) (cpow_nat y m))) hy
+      exact cfp2.v_add_le p v hv (complex.sub (cpow_nat x (m + 1)) (cpow_nat y (m + 1)))
+          (complex.mul y (complex.sub S (complex.mul (complex.of_real ((m + 1 : ℕ) : ℝ)) (cpow_nat y m)))) (v (complex.sub x y)) h1 (by linarith)
+
+-- v(x^(n+1) − y^(n+1)) ≤ v(x − y) r when v(n + 1) ≤ r and v(x − y) ≤ r.
++ cfp2.pow_sub_mul (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) (n : ℕ) (r : ℝ)
+    (hn : v (complex.of_real ((n + 1 : ℕ) : ℝ)) ≤ r) (hr : v (complex.sub x y) ≤ r) :
+    v (complex.sub (cpow_nat x (n + 1)) (cpow_nat y (n + 1))) ≤ v (complex.sub x y) * r
+  obtain ⟨S, hS, hSv⟩ := cfp2.pow_sub_factor p v hv x y hx hy n
+  have hSr : v S ≤ r
+    have e : S = complex.add (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n))
+        (complex.sub S (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n))) := by ring
+    rw [e]
+    have h1 : v (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n)) ≤ r
+      rw [complex.mul_comm]
+      have h2 := cfp2.v_mul_le_r p v hv (cpow_nat y n) (complex.of_real ((n + 1 : ℕ) : ℝ)) (sfe.v_pow_le p v hv y hy n)
+      linarith
+    exact cfp2.v_add_le p v hv (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n))
+        (complex.sub S (complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (cpow_nat y n))) r h1 (by linarith)
+  rw [hS, cpadic_place.mul p v hv]
+  have h0 := cpadic_place.nonneg p v hv (complex.sub x y)
+  nlinarith
+
+-- Teichmüller iteration: if z^q = z, v(q) < 1 and a ≡ z, then a^(q^n) → z.
++ cfp2.iter (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (q : ℕ) (hq1 : 1 ≤ q) (hq : v (complex.of_real (q : ℝ)) < 1)
+    (a z : ℂ) (ha : v a ≤ 1) (hz : v z ≤ 1) (hzq : cpow_nat z q = z) (hc : v (complex.sub z a) < 1) (eps : ℝ)
+    (heps : 0 < eps) : ∃ R : ℕ, ∀ n : ℕ, R ≤ n → v (complex.sub z (cpow_nat a (q ^ n))) < eps
+  have hra : v (complex.sub z a) ≤ max (v (complex.sub z a)) (v (complex.of_real (q : ℝ))) := le_max_left.real _ _
+  have hrq : v (complex.of_real (q : ℝ)) ≤ max (v (complex.sub z a)) (v (complex.of_real (q : ℝ))) := le_max_right.real _ _
+  have hr1 : max (v (complex.sub z a)) (v (complex.of_real (q : ℝ))) < 1 := max_lt.real _ _ 1 hc hq
+  have hc0 := cpadic_place.nonneg p v hv (complex.sub z a)
+  have hr0 : 0 ≤ max (v (complex.sub z a)) (v (complex.of_real (q : ℝ))) := by linarith
+  have hq' : q - 1 + 1 = q := by omega
+  have hbound : ∀ n : ℕ, v (complex.sub z (cpow_nat a (q ^ n))) ≤ (max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))) ^ (n + 1)
+    intro n
+    induction n with m ih
+    · rw [pow_zero.nat, sfe.cpow_one, zero_add.nat, pow_one.real]
+      exact hra
+    · rw [succ_eq_add_one.nat]
+      have hpow : cpow_nat a (q ^ (m + 1)) = cpow_nat (cpow_nat a (q ^ m)) q := by rw [pow_succ.nat, cpow_nat.mul]
+      have hy : v (cpow_nat a (q ^ m)) ≤ 1 := sfe.v_pow_le p v hv a ha (q ^ m)
+      have hm1 : (max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))) ^ (m + 1) ≤ max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))
+        rw [pow_succ.real]
+        have h3 := pow_le_one.real (max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))) m hr0 (by linarith)
+        nlinarith
+      have hn : v (complex.of_real ((q - 1 + 1 : ℕ) : ℝ)) ≤ max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))
+        rw [hq']
+        exact hrq
+      have hk := cfp2.pow_sub_mul p v hv z (cpow_nat a (q ^ m)) hz hy (q - 1) (max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))) hn (by linarith)
+      rw [hq', hzq] at hk
+      rw [hpow, pow_succ.real]
+      have hm0 := cpadic_place.nonneg p v hv (complex.sub z (cpow_nat a (q ^ m)))
+      nlinarith
+  obtain ⟨R, hR⟩ := cfs.pow_small (max (v (complex.sub z a)) (v (complex.of_real (q : ℝ)))) eps hr0 hr1 heps
+  refine ⟨R, ?_⟩
+  intro n hn
+  have h1 := hbound n
+  have h2 := hR (n + 1) (by omega)
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: REDUCTION MODULO THE MAXIMAL IDEAL OF A PLACE ABOVE p
+-- ====================================================================================
+
+-- The integral complex numbers {v ≤ 1} form a subring.
++ cfp2.ring (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    SubCommRing (fun c => v c ≤ 1) complex.zero complex.one complex.add complex.neg complex.mul
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [cpadic_place.zero p v hv]
+    linarith
+  · rw [cpadic_place.one p v hv]
+    linarith
+  · intro a b ha hb
+    exact isr.v_add_le p v hv a b ha hb
+  · intro a ha
+    rw [cpadic_place.neg_val p v hv]
+    exact ha
+  · intro a b ha hb
+    exact isr.v_mul_le p v hv a b ha hb
+  · intro a b c ha hb hc
+    ring
+  · intro a b ha hb
+    ring
+  · intro a ha
+    ring
+  · intro a ha
+    ring
+  · intro a b c ha hb hc
+    ring
+  · intro a b ha hb
+    ring
+  · intro a ha
+    ring
+  · intro a b c ha hb hc
+    ring
+
++ cfp2.scr_pow (a : ℂ) (n : ℕ) : scr.pow complex.one complex.mul a n = cpow_nat a n
+  induction n with m ih
+  · rw [scr.pow_zero, cpow_nat.zero_def]
+  · rw [succ_eq_add_one.nat, scr.pow_succ, ih, cpow_nat.succ_def]
+
++ cfp2.scr_nat (n : ℕ) : scr.nat complex.zero complex.one complex.add n = complex.of_real (n : ℝ)
+  induction n with m ih
+  · rw [scr.nat_zero, isr.cast_zero]
+  · rw [succ_eq_add_one.nat, scr.nat_succ, ih, isr.cast_split m 1, cast_one.real, complex.of_real_one]
+
+-- Frobenius modulo the place: (a + b)^p ≡ a^p + b^p for integral a, b.
++ cfp2.frob (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.sub (cpow_nat (complex.add a b) p) (complex.add (cpow_nat a p) (cpow_nat b p))) < 1
+  have hR := cfp2.ring p v hv
+  have hd := scr.prime_dvd_add_pow_prime_pow (fun c => v c ≤ 1) complex.zero complex.one complex.add complex.neg complex.mul hR p hv.1 a b ha hb 1
+  have e1 : p ^ 1 = p := by ring
+  rw [e1, cfp2.scr_nat, cfp2.scr_pow, cfp2.scr_pow, cfp2.scr_pow] at hd
+  obtain ⟨c, hc, hce⟩ := hd
+  have hs : scr.sub complex.add complex.neg (cpow_nat (complex.add a b) p) (complex.add (cpow_nat a p) (cpow_nat b p))
+      = complex.sub (cpow_nat (complex.add a b) p) (complex.add (cpow_nat a p) (cpow_nat b p))
+    unfold scr.sub
+    ring
+  rw [hs] at hce
+  rw [hce, cpadic_place.mul p v hv]
+  have hp := nfres.val_l_lt_one p v hv
+  have hc1 : v c ≤ 1 := hc
+  have h0 := cpadic_place.nonneg p v hv c
+  have h1 := cpadic_place.nonneg p v hv (complex.of_real (p : ℝ))
+  nlinarith
+
+-- Fermat modulo the place: z^p ≡ z for integers z.
++ cfp2.int_fermat (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (z : ℤ) :
+    v (complex.sub (cpow_nat (c_of_int z) p) (c_of_int z)) < 1
+  obtain ⟨k, hk⟩ := fermat.int_dvd p z hv.1
+  have e : complex.sub (cpow_nat (c_of_int z) p) (c_of_int z) = complex.mul (complex.of_real (p : ℝ)) (c_of_int k)
+    rw [← c_of_int.pow_nat, ← czint.c_of_int_sub, hk, c_of_int.mul, c_of_int.of_nat]
+  rw [e, cpadic_place.mul p v hv]
+  have hp := nfres.val_l_lt_one p v hv
+  have hk1 := cpadic_place.of_int_le_one p v hv k
+  have h0 := cpadic_place.nonneg p v hv (c_of_int k)
+  have h1 := cpadic_place.nonneg p v hv (complex.of_real (p : ℝ))
+  nlinarith
+
+-- Naturals below p are distinct modulo the place.
++ cfp2.nat_sep (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : ℕ) (ha : a < p) (hb : b < p)
+    (h : v (complex.sub (c_of_int (a : ℤ)) (c_of_int (b : ℤ))) < 1) : a = b
+  by_contra hne
+  by_cases hab : b < a
+  · have e : complex.sub (c_of_int (a : ℤ)) (c_of_int (b : ℤ)) = c_of_int ((a - b : ℕ) : ℤ)
+      rw [cast_sub.int a b (by omega), czint.c_of_int_sub]
+    rw [e, c_of_int.of_nat, cpadic_place.nat_unit p v hv (a - b) (by omega) (not_dvd_of_pos_lt p (a - b) (by omega) (by omega))] at h
+    linarith
+  · have e : complex.sub (c_of_int (a : ℤ)) (c_of_int (b : ℤ)) = complex.neg (c_of_int ((b - a : ℕ) : ℤ))
+      rw [cast_sub.int b a (by omega), czint.c_of_int_sub]
+      ring
+    rw [e, cpadic_place.neg_val p v hv, c_of_int.of_nat, cpadic_place.nat_unit p v hv (b - a) (by omega) (not_dvd_of_pos_lt p (b - a) (by omega) (by omega))] at h
+    linarith
+
+-- A nonzero natural below p is a unit at the place.
++ cfp2.nat_unit (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a : ℕ) (ha0 : 0 < a) (ha : a < p) : v (c_of_int (a : ℤ)) = 1
+  rw [c_of_int.of_nat]
+  exact cpadic_place.nat_unit p v hv a ha0 (not_dvd_of_pos_lt p a ha0 ha)
+
+-- For a unit x: x^(M+1) ≡ x ⇒ x^M ≡ 1.
++ cfp2.unit_root (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx1 : v x = 1) (M : ℕ)
+    (h : v (complex.sub (cpow_nat x (M + 1)) x) < 1) : v (complex.sub (cpow_nat x M) complex.one) < 1
+  have e : complex.sub (cpow_nat x (M + 1)) x = complex.mul x (complex.sub (cpow_nat x M) complex.one)
+    rw [cpow_nat.succ_def]
+    ring
+  rw [e, cpadic_place.mul p v hv, hx1, one_mul.real] at h
+  exact h
+
++ cfp2.prod_one (n : ℕ) (f : ℕ → ℝ) (h : ∀ i : ℕ, i < n → f i = 1) : ∏ i < n, f i = 1
+  have hrec : ∀ m : ℕ, m ≤ n → ∏ i < m, f i = 1
+    intro m
+    induction m with hk0 k ih hk
+    · rw [prod_below_zero]
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [prod_below_succ, ih (by omega), h k (by omega)]
+      ring
+  exact hrec n (by omega)
+
+-- ====================================================================================
+-- SECTION 3: (N)-TH ROOTS OF UNITY MODULO THE PLACE
+-- ====================================================================================
+
+-- x^N ≡ 1 forces x ≡ ζ_N^k for some k < N: x^N − 1 = ∏_(k<N) (x − ζ_N^k).
++ cfp2.near_root (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N : ℕ) (hN : 1 ≤ N) (x : ℂ) (hx : v x ≤ 1)
+    (h : v (complex.sub (cpow_nat x N) complex.one) < 1) :
+    ∃ k : ℕ, k < N ∧ v (complex.sub x (cpow_nat (zeta_q N) k)) < 1
+  by_contra hno
+  have hu : is_unitary_prim_root N (zeta_q N) := uproot.cexp_is_unitary_prim N (by omega)
+  have hz : cpow_nat (zeta_q N) N = complex.one := hu.2.2.1
+  have hall : ∀ k : ℕ, k < N → v (complex.sub x (cpow_nat (zeta_q N) k)) = 1
+    intro k hk
+    have hzk : cpow_nat (cpow_nat (zeta_q N) k) N = complex.one
+      rw [sfe.pow_pow_comm, hz, cpow_nat.one]
+    have hv1 : v (cpow_nat (zeta_q N) k) = 1 := ctv.root_v p v hv (cpow_nat (zeta_q N) k) N (by omega) hzk
+    have hle : v (complex.sub x (cpow_nat (zeta_q N) k)) ≤ 1 := isr.v_sub_le p v hv x (cpow_nat (zeta_q N) k) hx (by linarith)
+    by_contra hne
+    have hlt := lt_of_le_of_ne.real (v (complex.sub x (cpow_nat (zeta_q N) k))) 1 hle hne
+    exact hno ⟨k, hk, hlt⟩
+  have hp1 : ∏ i < N, v (complex.sub x (cpow_nat (zeta_q N) i)) = 1 :=
+    cfp2.prod_one N (fun i => v (complex.sub x (cpow_nat (zeta_q N) i))) hall
+  rw [cpow_sub_one_eq_prod_roots N hN x, cpadic_place.cprod_c p v hv, hp1] at h
+  linarith
+
+-- k < N with R_i ≡ ζ_N^k.
+-> cfp2.near (v : ℂ → ℝ) (R : ℕ → ℂ) (N i k : ℕ) : Prop := k < N ∧ v (complex.sub (R i) (cpow_nat (zeta_q N) k)) < 1
+
+-> cfp2.kappa (v : ℂ → ℝ) (R : ℕ → ℂ) (N i : ℕ) : ℕ := choice (cfp2.near v R N i)
+
+-- Counting: N integral elements R_0, …, R_(N−1), pairwise distinct modulo the place and each with R_i^N ≡ 1, meet
+-- every residue class x with x^N ≡ 1 (they correspond injectively, hence bijectively, to the N roots ζ_N^k).
++ cfp2.count (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N : ℕ) (hN : 1 ≤ N) (R : ℕ → ℂ)
+    (hR : ∀ i : ℕ, i < N → v (R i) ≤ 1 ∧ v (complex.sub (cpow_nat (R i) N) complex.one) < 1)
+    (hsep : ∀ i j : ℕ, i < N → j < N → v (complex.sub (R i) (R j)) < 1 → i = j)
+    (x : ℂ) (hx : v x ≤ 1) (hxN : v (complex.sub (cpow_nat x N) complex.one) < 1) :
+    ∃ i : ℕ, i < N ∧ v (complex.sub x (R i)) < 1
+  have hk : ∀ i : ℕ, i < N → cfp2.near v R N i (cfp2.kappa v R N i)
+    intro i hi
+    obtain ⟨k, hkN, hkv⟩ := cfp2.near_root p v hv N hN (R i) (hR i hi).1 (hR i hi).2
+    have hnk : cfp2.near v R N i k := ⟨hkN, hkv⟩
+    have hs := choice.spec (cfp2.near v R N i) ⟨k, hnk⟩
+    have e : cfp2.kappa v R N i = choice (cfp2.near v R N i) := by rfl
+    rw [e]
+    exact hs
+  have hbound : ∀ i : ℕ, i < N → cfp2.kappa v R N i < N
+    intro i hi
+    exact (hk i hi).1
+  have hinj : ∀ i : ℕ, i < N → ∀ j : ℕ, j < N → cfp2.kappa v R N i = cfp2.kappa v R N j → i = j
+    intro i hi j hj he
+    have h1 : v (complex.sub (R i) (cpow_nat (zeta_q N) (cfp2.kappa v R N i))) < 1 := (hk i hi).2
+    have h2 : v (complex.sub (R j) (cpow_nat (zeta_q N) (cfp2.kappa v R N j))) < 1 := (hk j hj).2
+    rw [he] at h1
+    apply hsep i j hi hj
+    have h3 : v (complex.sub (cpow_nat (zeta_q N) (cfp2.kappa v R N j)) (R j)) < 1
+      rw [cfp2.v_sub_comm p v hv]
+      exact h2
+    exact cfp2.v_sub_lt p v hv (R i) (cpow_nat (zeta_q N) (cfp2.kappa v R N j)) (R j) 1 h1 h3
+  obtain ⟨k, hkN, hkv⟩ := cfp2.near_root p v hv N hN x hx hxN
+  obtain ⟨i, hi, hik⟩ := nat.surjective_of_injective N (cfp2.kappa v R N) hbound hinj k hkN
+  refine ⟨i, hi, ?_⟩
+  have h1 : v (complex.sub (R i) (cpow_nat (zeta_q N) (cfp2.kappa v R N i))) < 1 := (hk i hi).2
+  rw [hik] at h1
+  have h3 : v (complex.sub (cpow_nat (zeta_q N) k) (R i)) < 1
+    rw [cfp2.v_sub_comm p v hv]
+    exact h1
+  exact cfp2.v_sub_lt p v hv x (cpow_nat (zeta_q N) k) (R i) 1 hkv h3
+
+-- The naturals 1, …, p − 1 as representatives of the nonzero residues of 𝔽_p.
+-> cfp2.nrep (i : ℕ) : ℂ := c_of_int ((i + 1 : ℕ) : ℤ)
+
++ cfp2.nrep_def (i : ℕ) : cfp2.nrep i = c_of_int ((i + 1 : ℕ) : ℤ) := by rfl
+
+-- x^(p−1) ≡ 1 forces x ≡ n for a natural 1 ≤ n < p.
++ cfp2.lift_nat (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : v x ≤ 1)
+    (h : v (complex.sub (cpow_nat x (p - 1)) complex.one) < 1) :
+    ∃ i : ℕ, i < p - 1 ∧ v (complex.sub x (c_of_int ((i + 1 : ℕ) : ℤ))) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hR : ∀ i : ℕ, i < p - 1 → v (cfp2.nrep i) ≤ 1 ∧ v (complex.sub (cpow_nat (cfp2.nrep i) (p - 1)) complex.one) < 1
+    intro i hi
+    have hu : v (cfp2.nrep i) = 1
+      rw [cfp2.nrep_def]
+      exact cfp2.nat_unit p v hv (i + 1) (by omega) (by omega)
+    refine ⟨by linarith, ?_⟩
+    apply cfp2.unit_root p v hv (cfp2.nrep i) hu (p - 1)
+    have e : p - 1 + 1 = p := by omega
+    rw [e, cfp2.nrep_def]
+    exact cfp2.int_fermat p v hv ((i + 1 : ℕ) : ℤ)
+  have hsep : ∀ i j : ℕ, i < p - 1 → j < p - 1 → v (complex.sub (cfp2.nrep i) (cfp2.nrep j)) < 1 → i = j
+    intro i j hi hj hij
+    rw [cfp2.nrep_def, cfp2.nrep_def] at hij
+    have k := cfp2.nat_sep p v hv (i + 1) (j + 1) (by omega) (by omega) hij
+    omega
+  obtain ⟨i, hi, hxi⟩ := cfp2.count p v hv (p - 1) (by omega) cfp2.nrep hR hsep x hx h
+  rw [cfp2.nrep_def] at hxi
+  exact ⟨i, hi, hxi⟩
+
+-- x^p ≡ x forces x ≡ s for a natural s.
++ cfp2.near_nat (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : v x ≤ 1)
+    (h : v (complex.sub (cpow_nat x p) x) < 1) : ∃ s : ℕ, v (complex.sub x (c_of_int (s : ℤ))) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  by_cases hx1 : v x < 1
+  · refine ⟨0, ?_⟩
+    have e : c_of_int ((0 : ℕ) : ℤ) = complex.zero
+      rw [c_of_int.of_nat, isr.cast_zero]
+    rw [e]
+    have e2 : complex.sub x complex.zero = x := by ring
+    rw [e2]
+    exact hx1
+  · have hu : v x = 1 := by linarith
+    have e : p - 1 + 1 = p := by omega
+    have h2 : v (complex.sub (cpow_nat x (p - 1 + 1)) x) < 1
+      rw [e]
+      exact h
+    obtain ⟨i, hi, hxi⟩ := cfp2.lift_nat p v hv x hx (cfp2.unit_root p v hv x hu (p - 1) h2)
+    exact ⟨i + 1, hxi⟩
+
+-- ====================================================================================
+-- SECTION 4: THE RESIDUE FIELD AT AN INERT PRIME (ω = (1 + √−d)/2, ω̄ = 1 − ω)
+-- ====================================================================================
+
++ cfp2.one_of_two (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1)
+    (h : v (complex.mul a b) < 1) : v a < 1 ∨ v b < 1
+  by_contra hno
+  have h1 : v a = 1
+    by_contra hne
+    apply hno
+    left
+    exact lt_of_le_of_ne.real (v a) 1 ha hne
+  have h2 : v b = 1
+    by_contra hne
+    apply hno
+    right
+    exact lt_of_le_of_ne.real (v b) 1 hb hne
+  rw [cpadic_place.mul p v hv, h1, h2] at h
+  linarith
+
+-- A natural with v < 1 is divisible by p.
++ cfp2.nat_dvd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (n : ℕ) (h : v (complex.of_real (n : ℝ)) < 1) : p ∣ n
+  have hp2 : 2 ≤ p := hv.1.1
+  by_contra hnd
+  by_cases hn0 : n = 0
+  · apply hnd
+    rw [hn0]
+    exact (dvd.iff_exists p 0 (by omega)).mpr ⟨0, by ring⟩
+  · rw [cpadic_place.nat_unit p v hv n (by omega) hnd] at h
+    linarith
+
+-- (x + y z)^p ≡ x + y z^p for integers x, y and integral z.
++ cfp2.frob_lin (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℤ) (z : ℂ) (hz : v z ≤ 1) :
+    v (complex.sub (cpow_nat (complex.add (c_of_int x) (complex.mul (c_of_int y) z)) p)
+      (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat z p)))) < 1
+  have hx := cpadic_place.of_int_le_one p v hv x
+  have hy := cpadic_place.of_int_le_one p v hv y
+  have hyz : v (complex.mul (c_of_int y) z) ≤ 1 := isr.v_mul_le p v hv (c_of_int y) z hy hz
+  have h1 := cfp2.frob p v hv (c_of_int x) (complex.mul (c_of_int y) z) hx hyz
+  have h2 := cfp2.int_fermat p v hv x
+  have h3 : v (complex.mul (complex.sub (cpow_nat (c_of_int y) p) (c_of_int y)) (cpow_nat z p)) < 1
+    rw [complex.mul_comm]
+    have h4 := cfp2.v_mul_le_r p v hv (cpow_nat z p) (complex.sub (cpow_nat (c_of_int y) p) (c_of_int y)) (sfe.v_pow_le p v hv z hz p)
+    have h5 := cfp2.int_fermat p v hv y
+    linarith
+  have e : complex.sub (complex.add (cpow_nat (c_of_int x) p) (cpow_nat (complex.mul (c_of_int y) z) p))
+      (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat z p)))
+      = complex.add (complex.sub (cpow_nat (c_of_int x) p) (c_of_int x)) (complex.mul (complex.sub (cpow_nat (c_of_int y) p) (c_of_int y)) (cpow_nat z p))
+    rw [cpow_nat.mul_dist]
+    ring
+  have h6 : v (complex.sub (complex.add (cpow_nat (c_of_int x) p) (cpow_nat (complex.mul (c_of_int y) z) p))
+      (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat z p)))) < 1
+    rw [e]
+    exact clt.v_add_lt p v hv _ _ 1 h2 h3
+  exact cfp2.v_sub_lt p v hv _ _ _ 1 h1 h6
+
++ cfp2.c0_le (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (quad_c0 d) ≤ 1 :=
+  cpn.quad_int_le_one d hd4 p v hv (quad_c0 d) (quad_int.c0_mem d)
+
++ cfp2.c0b_le (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.sub complex.one (quad_c0 d)) ≤ 1
+  have h1 : v complex.one ≤ 1
+    rw [cpadic_place.one p v hv]
+    linarith
+  exact isr.v_sub_le p v hv complex.one (quad_c0 d) h1 (cfp2.c0_le d hd4 p v hv)
+
+-- (ω^p − ω)(ω^p − ω̄) ≡ 0: ω^p is a root of X² − X + c modulo the place (c = (d + 1)/4, ω² = ω − c).
++ cfp2.omega_quad (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.mul (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d))
+      (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d)))) < 1
+  have hw := cfp2.c0_le d hd4 p v hv
+  have hsq := quad_c0.sq d hd4
+  have hsq2 : complex.mul (quad_c0 d) (quad_c0 d) = complex.add (quad_c0 d) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ)))
+    rw [hsq, c_of_int.neg]
+    ring
+  have hc := cpadic_place.of_int_le_one p v hv (-(((d + 1) / 4 : ℕ) : ℤ))
+  have h1 := cfp2.frob p v hv (quad_c0 d) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))) hw hc
+  have h2 := cfp2.int_fermat p v hv (-(((d + 1) / 4 : ℕ) : ℤ))
+  have hE : v (complex.sub (complex.mul (cpow_nat (quad_c0 d) p) (cpow_nat (quad_c0 d) p))
+      (complex.add (cpow_nat (quad_c0 d) p) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))))) < 1
+    rw [← cpow_nat.mul_dist, hsq2]
+    have e : complex.sub (cpow_nat (complex.add (quad_c0 d) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ)))) p)
+        (complex.add (cpow_nat (quad_c0 d) p) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))))
+        = complex.add (complex.sub (cpow_nat (complex.add (quad_c0 d) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ)))) p)
+            (complex.add (cpow_nat (quad_c0 d) p) (cpow_nat (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))) p)))
+          (complex.sub (cpow_nat (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))) p) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ)))) := by ring
+    rw [e]
+    exact clt.v_add_lt p v hv _ _ 1 h1 h2
+  have e2 : complex.mul (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d)) (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d)))
+      = complex.sub (complex.mul (cpow_nat (quad_c0 d) p) (cpow_nat (quad_c0 d) p))
+          (complex.add (cpow_nat (quad_c0 d) p) (c_of_int (-(((d + 1) / 4 : ℕ) : ℤ))))
+    have e3 : complex.mul (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d)) (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d)))
+        = complex.add (complex.sub (complex.mul (cpow_nat (quad_c0 d) p) (cpow_nat (quad_c0 d) p)) (cpow_nat (quad_c0 d) p))
+            (complex.sub (quad_c0 d) (complex.mul (quad_c0 d) (quad_c0 d))) := by ring
+    rw [e3, hsq, c_of_int.neg]
+    ring
+  rw [e2]
+  exact hE
+
+-- At a prime p that does not split, ω^p ≢ ω: otherwise ω ≡ s for a natural s and p ∣ (2s − 1)² + d.
++ cfp2.inert_not_fix (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hns : ¬ cm_ksplit d p) :
+    ¬ (v (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d)) < 1)
+  intro hfix
+  have hp2 : 2 ≤ p := hv.1.1
+  have hw := cfp2.c0_le d hd4 p v hv
+  obtain ⟨s, hs⟩ := cfp2.near_nat p v hv (quad_c0 d) hw hfix
+  have hc4 : 4 * ((d + 1) / 4) = d + 1 := by omega
+  have hmc := quad_c0.mul_conj d hd4
+  rw [quad_c0.conj d] at hmc
+  have hwb : v (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ))) ≤ 1 :=
+    isr.v_sub_le p v hv (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ)) (cfp2.c0b_le d hd4 p v hv) (cpadic_place.of_int_le_one p v hv (s : ℤ))
+  have hprod : v (complex.mul (complex.sub (quad_c0 d) (c_of_int (s : ℤ))) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ)))) < 1
+    rw [cpadic_place.mul p v hv]
+    have h0 := cpadic_place.nonneg p v hv (complex.sub (quad_c0 d) (c_of_int (s : ℤ)))
+    have h1 := cpadic_place.nonneg p v hv (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ)))
+    nlinarith
+  apply hns
+  by_cases hs0 : s = 0
+  · have e : complex.mul (complex.sub (quad_c0 d) (c_of_int (s : ℤ))) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ)))
+        = complex.of_real ((((d + 1) / 4) : ℕ) : ℝ)
+      have e0 : c_of_int (s : ℤ) = complex.zero
+        rw [hs0, c_of_int.of_nat, isr.cast_zero]
+      have e1 : complex.mul (complex.sub (quad_c0 d) complex.zero) (complex.sub (complex.sub complex.one (quad_c0 d)) complex.zero)
+          = complex.mul (quad_c0 d) (complex.sub complex.one (quad_c0 d)) := by ring
+      rw [e0, e1, hmc, c_of_int.of_nat]
+    rw [e] at hprod
+    have hdv := cfp2.nat_dvd p v hv ((d + 1) / 4) hprod
+    obtain ⟨k, hk⟩ := (dvd.iff_exists p ((d + 1) / 4) (by omega)).mp hdv
+    refine ⟨1, ?_⟩
+    apply (dvd.iff_exists p (1 * 1 + d) (by omega)).mpr
+    refine ⟨4 * k, ?_⟩
+    nlinarith
+  · have hex : ∃ t : ℕ, s = t + 1 := ⟨s - 1, by omega⟩
+    obtain ⟨t, ht⟩ := hex
+    have e : complex.mul (complex.sub (quad_c0 d) (c_of_int (s : ℤ))) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int (s : ℤ)))
+        = complex.of_real ((t * t + t + (d + 1) / 4 : ℕ) : ℝ)
+      have e1 : c_of_int (s : ℤ) = complex.add (complex.of_real (t : ℝ)) complex.one
+        rw [ht, c_of_int.of_nat, isr.cast_split t 1, cast_one.real, complex.of_real_one]
+      have e2 : complex.of_real ((t * t + t + (d + 1) / 4 : ℕ) : ℝ)
+          = complex.add (complex.add (complex.mul (complex.of_real (t : ℝ)) (complex.of_real (t : ℝ))) (complex.of_real (t : ℝ)))
+            (c_of_int (((d + 1) / 4 : ℕ) : ℤ))
+        rw [c_of_int.of_nat, cast_add.real, cast_add.real, cast_mul.real, complex.of_real_add, complex.of_real_add, complex.of_real_mul]
+      have e3 : complex.mul (complex.sub (quad_c0 d) (complex.add (complex.of_real (t : ℝ)) complex.one))
+          (complex.sub (complex.sub complex.one (quad_c0 d)) (complex.add (complex.of_real (t : ℝ)) complex.one))
+          = complex.add (complex.mul (quad_c0 d) (complex.sub complex.one (quad_c0 d)))
+            (complex.add (complex.mul (complex.of_real (t : ℝ)) (complex.of_real (t : ℝ))) (complex.of_real (t : ℝ))) := by ring
+      rw [e1, e3, hmc, e2]
+      ring
+    rw [e] at hprod
+    have hdv := cfp2.nat_dvd p v hv (t * t + t + (d + 1) / 4) hprod
+    obtain ⟨k, hk⟩ := (dvd.iff_exists p (t * t + t + (d + 1) / 4) (by omega)).mp hdv
+    refine ⟨2 * t + 1, ?_⟩
+    apply (dvd.iff_exists p ((2 * t + 1) * (2 * t + 1) + d) (by omega)).mpr
+    refine ⟨4 * k, ?_⟩
+    nlinarith
+
+-- At a prime that does not split, ω^p ≡ ω̄ = 1 − ω (Frobenius is complex conjugation).
++ cfp2.inert_frob (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hns : ¬ cm_ksplit d p) :
+    v (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d))) < 1
+  have hw := cfp2.c0_le d hd4 p v hv
+  have hwp : v (cpow_nat (quad_c0 d) p) ≤ 1 := sfe.v_pow_le p v hv (quad_c0 d) hw p
+  have ha : v (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d)) ≤ 1 := isr.v_sub_le p v hv (cpow_nat (quad_c0 d) p) (quad_c0 d) hwp hw
+  have hb : v (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d))) ≤ 1 :=
+    isr.v_sub_le p v hv (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d)) hwp (cfp2.c0b_le d hd4 p v hv)
+  have h := cfp2.one_of_two p v hv (complex.sub (cpow_nat (quad_c0 d) p) (quad_c0 d))
+    (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d))) ha hb (cfp2.omega_quad d hd4 p v hv)
+  obtain h1 | h2 := h
+  · exfalso
+    exact cfp2.inert_not_fix d hd4 p v hv hns h1
+  · exact h2
+
+-- At a prime that does not split, α^p ≡ ᾱ for α ∈ 𝒪_K.
++ cfp2.inert_conj (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hns : ¬ cm_ksplit d p)
+    (al : ℂ) (hal : quad_int d al) : v (complex.sub (cpow_nat al p) (complex.conj al)) < 1
+  obtain ⟨x, y, hxy⟩ := hal
+  have hw := cfp2.c0_le d hd4 p v hv
+  have h1 := cfp2.frob_lin p v hv x y (quad_c0 d) hw
+  rw [← hxy] at h1
+  have hconj : complex.conj al = complex.add (c_of_int x) (complex.mul (c_of_int y) (complex.sub complex.one (quad_c0 d)))
+    rw [hxy, complex.conj_add, complex.conj_mul, crat.conj_eq (c_of_int x) (crat.of_int x), crat.conj_eq (c_of_int y) (crat.of_int y), quad_c0.conj d]
+  have h2 : v (complex.sub (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat (quad_c0 d) p))) (complex.conj al)) < 1
+    rw [hconj]
+    have e : complex.sub (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat (quad_c0 d) p)))
+        (complex.add (c_of_int x) (complex.mul (c_of_int y) (complex.sub complex.one (quad_c0 d))))
+        = complex.mul (c_of_int y) (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d))) := by ring
+    rw [e]
+    have h3 := cfp2.v_mul_le_r p v hv (c_of_int y) (complex.sub (cpow_nat (quad_c0 d) p) (complex.sub complex.one (quad_c0 d)))
+      (cpadic_place.of_int_le_one p v hv y)
+    have h4 := cfp2.inert_frob d hd4 p v hv hns
+    linarith
+  exact cfp2.v_sub_lt p v hv (cpow_nat al p) (complex.add (c_of_int x) (complex.mul (c_of_int y) (cpow_nat (quad_c0 d) p))) (complex.conj al) 1 h1 h2
+
+-- At a prime that does not split, α^(p²) ≡ α for α ∈ 𝒪_K.
++ cfp2.inert_q (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hns : ¬ cm_ksplit d p)
+    (al : ℂ) (hal : quad_int d al) : v (complex.sub (cpow_nat al (p ^ 2)) al) < 1
+  have hcal := quad_int.conj_closed d al hal
+  have h1 := cfp2.inert_conj d hd4 p v hv hns al hal
+  have h2 := cfp2.inert_conj d hd4 p v hv hns (complex.conj al) hcal
+  rw [complex.conj_conj] at h2
+  have hv0 : v al ≤ 1 := cpn.quad_int_le_one d hd4 p v hv al hal
+  have hv1 : v (cpow_nat al p) ≤ 1 := sfe.v_pow_le p v hv al hv0 p
+  have hv2 : v (complex.conj al) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (complex.conj al) hcal
+  have h3 := cfp2.pow_sub_le p v hv (cpow_nat al p) (complex.conj al) hv1 hv2 p
+  have e : cpow_nat al (p ^ 2) = cpow_nat (cpow_nat al p) p := by rw [pow_two.nat, cpow_nat.mul]
+  rw [e]
+  exact cfp2.v_sub_lt p v hv (cpow_nat (cpow_nat al p) p) (cpow_nat (complex.conj al) p) al 1 (by linarith) h2
+
+-- At a prime p ≠ d, √−d is a unit.
++ cfp2.sqrt_unit (d : ℕ) (hdp : is_prime_nat d) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hpd : p ≠ d) :
+    v (quad_sqrt_neg d) = 1
+  have hd2 : 2 ≤ d := hdp.1
+  have hsq := quad_sqrt_neg.sq d
+  have hnd : ¬ (p ∣ d) := distinct_primes_not_dvd p d hv.1 hdp hpd
+  have hu : v (complex.of_real (d : ℝ)) = 1 := cpadic_place.nat_unit p v hv d (by omega) hnd
+  have h1 : v (quad_sqrt_neg d) * v (quad_sqrt_neg d) = 1
+    rw [← cpadic_place.mul p v hv, hsq, cpadic_place.neg_val p v hv, hu]
+  have h0 := cpadic_place.nonneg p v hv (quad_sqrt_neg d)
+  nlinarith
+
++ cfp2.sqrt_eq (d : ℕ) : quad_sqrt_neg d = complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one
+  unfold quad_c0 quad_sqrt_neg
+  apply complex.ext <;> simp <;> ring
+
+-- At a prime that does not split (p ≠ d), x1 + y1 ω ≡ x2 + y2 ω with naturals below p forces equality.
++ cfp2.inert_sep (d : ℕ) (hdp : is_prime_nat d) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hns : ¬ cm_ksplit d p) (hpd : p ≠ d) (x1 y1 x2 y2 : ℕ) (hx1 : x1 < p) (hy1 : y1 < p) (hx2 : x2 < p) (hy2 : y2 < p)
+    (h : v (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d)))) < 1) :
+    x1 = x2 ∧ y1 = y2
+  have hbe : quad_int d (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d))))
+    refine ⟨(x1 : ℤ) - (x2 : ℤ), (y1 : ℤ) - (y2 : ℤ), ?_⟩
+    rw [czint.c_of_int_sub, czint.c_of_int_sub]
+    ring
+  have hc := cfp2.inert_conj d hd4 p v hv hns _ hbe
+  have hbp : v (cpow_nat (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d)))) p) < 1
+    have hp1 : 1 ≤ p := by have hp2 := hv.1.1; omega
+    have e : p = (p - 1) + 1 := by omega
+    rw [e, cpow_nat.succ_def, complex.mul_comm]
+    have h2 := cfp2.v_mul_le_r p v hv _ (cpow_nat (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d)))) (p - 1)) (le_of_lt.real _ _ h)
+    rw [cpadic_place.mul p v hv]
+    have h3 := sfe.v_pow_le p v hv _ (le_of_lt.real _ _ h) (p - 1)
+    have h4 := cpadic_place.nonneg p v hv (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d))))
+    nlinarith
+  have hcb : v (complex.conj (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d))))) < 1
+    rw [cfp2.v_sub_comm p v hv] at hc
+    have hk := cfp2.v_sub_lt p v hv _ _ complex.zero 1 hc (by rw [cfp2.sub_zero]; exact hbp)
+    rw [cfp2.sub_zero] at hk
+    exact hk
+  have hconj : complex.conj (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d))))
+      = complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (complex.sub complex.one (quad_c0 d))))
+        (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (complex.sub complex.one (quad_c0 d))))
+    rw [complex.conj_sub, complex.conj_add, complex.conj_add, complex.conj_mul, complex.conj_mul, quad_c0.conj d,
+      crat.conj_eq (c_of_int (x1 : ℤ)) (crat.of_int (x1 : ℤ)), crat.conj_eq (c_of_int (y1 : ℤ)) (crat.of_int (y1 : ℤ)),
+      crat.conj_eq (c_of_int (x2 : ℤ)) (crat.of_int (x2 : ℤ)), crat.conj_eq (c_of_int (y2 : ℤ)) (crat.of_int (y2 : ℤ))]
+  rw [hconj] at hcb
+  have hdiff : v (complex.mul (complex.sub (c_of_int (y1 : ℤ)) (c_of_int (y2 : ℤ))) (quad_sqrt_neg d)) < 1
+    have e : complex.mul (complex.sub (c_of_int (y1 : ℤ)) (c_of_int (y2 : ℤ))) (quad_sqrt_neg d)
+        = complex.sub (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (quad_c0 d)))
+            (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d))))
+          (complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y1 : ℤ)) (complex.sub complex.one (quad_c0 d))))
+            (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (complex.sub complex.one (quad_c0 d)))))
+      rw [cfp2.sqrt_eq d]
+      ring
+    rw [e]
+    exact cfp2.v_sub_lt p v hv _ complex.zero _ 1 (by rw [cfp2.sub_zero]; exact h) (by rw [cfp2.zero_sub, cpadic_place.neg_val p v hv]; exact hcb)
+  rw [cpadic_place.mul p v hv, cfp2.sqrt_unit d hdp p v hv hpd, mul_one.real] at hdiff
+  have hy := cfp2.nat_sep p v hv y1 y2 hy1 hy2 hdiff
+  refine ⟨?_, hy⟩
+  rw [hy] at h
+  have e2 : complex.sub (complex.add (c_of_int (x1 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int (x2 : ℤ)) (complex.mul (c_of_int (y2 : ℤ)) (quad_c0 d)))
+      = complex.sub (c_of_int (x1 : ℤ)) (c_of_int (x2 : ℤ)) := by ring
+  rw [e2] at h
+  exact cfp2.nat_sep p v hv x1 x2 hx1 hx2 h
+
+-- Representatives x + y ω (x, y < p not both 0, i + 1 = x + p y) of the nonzero residues at a prime that does not split.
+-> cfp2.irep (d p i : ℕ) : ℂ :=
+  complex.add (c_of_int (((i + 1) % p : ℕ) : ℤ)) (complex.mul (c_of_int (((i + 1) / p : ℕ) : ℤ)) (quad_c0 d))
+
++ cfp2.irep_def (d p i : ℕ) : cfp2.irep d p i
+    = complex.add (c_of_int (((i + 1) % p : ℕ) : ℤ)) (complex.mul (c_of_int (((i + 1) / p : ℕ) : ℤ)) (quad_c0 d)) := by rfl
+
++ cfp2.irep_coords (p i : ℕ) (hp : 2 ≤ p) (hi : i + 1 < p * p) : (i + 1) % p < p ∧ (i + 1) / p < p
+  have hm := mod_lt.nat (i + 1) p (by omega)
+  have hdm := div_add_mod.nat (i + 1) p
+  refine ⟨hm, ?_⟩
+  by_contra hge
+  have h1 : p * p ≤ p * ((i + 1) / p) := mul_le_mul_of_nonneg_left.nat p ((i + 1) / p) p (by omega) (by omega)
+  linarith
+
++ cfp2.irep_quad (d p i : ℕ) : quad_int d (cfp2.irep d p i)
+  rw [cfp2.irep_def]
+  exact ⟨(((i + 1) % p : ℕ) : ℤ), (((i + 1) / p : ℕ) : ℤ), by rfl⟩
+
++ cfp2.irep_unit (d : ℕ) (hdp : is_prime_nat d) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hns : ¬ cm_ksplit d p) (hpd : p ≠ d) (i : ℕ) (hi : i + 1 < p * p) : v (cfp2.irep d p i) = 1
+  have hp2 : 2 ≤ p := hv.1.1
+  obtain ⟨hx, hy⟩ := cfp2.irep_coords p i hp2 hi
+  have hle : v (cfp2.irep d p i) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (cfp2.irep d p i) (cfp2.irep_quad d p i)
+  by_contra hne
+  have hlt := lt_of_le_of_ne.real (v (cfp2.irep d p i)) 1 hle hne
+  have e : cfp2.irep d p i = complex.sub (complex.add (c_of_int (((i + 1) % p : ℕ) : ℤ)) (complex.mul (c_of_int (((i + 1) / p : ℕ) : ℤ)) (quad_c0 d)))
+      (complex.add (c_of_int ((0 : ℕ) : ℤ)) (complex.mul (c_of_int ((0 : ℕ) : ℤ)) (quad_c0 d)))
+    rw [cfp2.irep_def, c_of_int.of_nat 0, isr.cast_zero]
+    ring
+  rw [e] at hlt
+  obtain ⟨h1, h2⟩ := cfp2.inert_sep d hdp hd4 p v hv hns hpd ((i + 1) % p) ((i + 1) / p) 0 0 hx hy (by omega) (by omega) hlt
+  have hdm := div_add_mod.nat (i + 1) p
+  rw [h1, h2] at hdm
+  omega
+
++ cfp2.irep_pow (d : ℕ) (hdp : is_prime_nat d) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hns : ¬ cm_ksplit d p) (hpd : p ≠ d) (i : ℕ) (hi : i + 1 < p * p) :
+    v (cfp2.irep d p i) ≤ 1 ∧ v (complex.sub (cpow_nat (cfp2.irep d p i) (p * p - 1)) complex.one) < 1
+  have hu := cfp2.irep_unit d hdp hd4 p v hv hns hpd i hi
+  refine ⟨by linarith, ?_⟩
+  apply cfp2.unit_root p v hv (cfp2.irep d p i) hu (p * p - 1)
+  have e : p * p - 1 + 1 = p ^ 2
+    rw [pow_two.nat]
+    omega
+  rw [e]
+  exact cfp2.inert_q d hd4 p v hv hns (cfp2.irep d p i) (cfp2.irep_quad d p i)
+
++ cfp2.irep_sep (d : ℕ) (hdp : is_prime_nat d) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hns : ¬ cm_ksplit d p) (hpd : p ≠ d) (i j : ℕ) (hi : i + 1 < p * p) (hj : j + 1 < p * p)
+    (h : v (complex.sub (cfp2.irep d p i) (cfp2.irep d p j)) < 1) : i = j
+  have hp2 : 2 ≤ p := hv.1.1
+  obtain ⟨hxi, hyi⟩ := cfp2.irep_coords p i hp2 hi
+  obtain ⟨hxj, hyj⟩ := cfp2.irep_coords p j hp2 hj
+  rw [cfp2.irep_def, cfp2.irep_def] at h
+  obtain ⟨h1, h2⟩ := cfp2.inert_sep d hdp hd4 p v hv hns hpd ((i + 1) % p) ((i + 1) / p) ((j + 1) % p) ((j + 1) / p) hxi hyi hxj hyj h
+  have hdi := div_add_mod.nat (i + 1) p
+  have hdj := div_add_mod.nat (j + 1) p
+  rw [h1, h2] at hdi
+  have e : i + 1 = j + 1
+    rw [← hdi, hdj]
+  omega
+
+-- At a prime that does not split: ζ^(p²−1) = 1 ⇒ ζ ≡ α with α ∈ 𝒪_K, and then ζ^p ≡ ᾱ.
++ cfp2.lift_inert (d : ℕ) (hdp : is_prime_nat d) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hns : ¬ cm_ksplit d p) (hpd : p ≠ d) (z : ℂ) (hz : cpow_nat z (p * p - 1) = complex.one) :
+    ∃ a : ℂ, quad_int d a ∧ v (complex.sub z a) < 1 ∧ v (complex.sub (cpow_nat z p) (complex.conj a)) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hpp : 4 ≤ p * p := by nlinarith
+  have hN : 1 ≤ p * p - 1 := by omega
+  have hzv : v z = 1 := ctv.root_v p v hv z (p * p - 1) (by omega) hz
+  have hzN : v (complex.sub (cpow_nat z (p * p - 1)) complex.one) < 1
+    rw [hz, complex.sub_self, cpadic_place.zero p v hv]
+    norm_num
+  have hR : ∀ i : ℕ, i < p * p - 1 → v (cfp2.irep d p i) ≤ 1 ∧ v (complex.sub (cpow_nat (cfp2.irep d p i) (p * p - 1)) complex.one) < 1
+    intro i hi
+    exact cfp2.irep_pow d hdp hd4 p v hv hns hpd i (by omega)
+  have hsep : ∀ i j : ℕ, i < p * p - 1 → j < p * p - 1 → v (complex.sub (cfp2.irep d p i) (cfp2.irep d p j)) < 1 → i = j
+    intro i j hi hj h
+    exact cfp2.irep_sep d hdp hd4 p v hv hns hpd i j (by omega) (by omega) h
+  obtain ⟨i, hi, hzi⟩ := cfp2.count p v hv (p * p - 1) hN (cfp2.irep d p) hR hsep z (by linarith) hzN
+  refine ⟨cfp2.irep d p i, cfp2.irep_quad d p i, hzi, ?_⟩
+  have hc := cfp2.inert_conj d hd4 p v hv hns (cfp2.irep d p i) (cfp2.irep_quad d p i)
+  have hav : v (cfp2.irep d p i) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (cfp2.irep d p i) (cfp2.irep_quad d p i)
+  have h1 := cfp2.pow_sub_le p v hv z (cfp2.irep d p i) (by linarith) hav p
+  exact cfp2.v_sub_lt p v hv (cpow_nat z p) (cpow_nat (cfp2.irep d p i) p) (complex.conj (cfp2.irep d p i)) 1 (by linarith) hc
+
+-- Lean `exists_map_eq_and_map_star_eq_pow` at the place v: for ζ^(q_p − 1) = 1 there is α ∈ 𝒪_K with ζ ≡ α and
+-- ζ^p ≡ ᾱ modulo the maximal ideal (α a natural when p splits or ramifies).
++ cfp2.lift (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (z : ℂ)
+    (hz : cpow_nat z (prime_norm d p - 1) = complex.one) :
+    ∃ a : ℂ, quad_int d a ∧ v (complex.sub z a) < 1 ∧ v (complex.sub (cpow_nat z p) (complex.conj a)) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hd4 : d % 4 = 3 := by omega
+  by_cases hin : chi_k d p = -1
+  · have hpd : p ≠ d
+      intro he
+      rw [he, chi_k.self d hdp] at hin
+      omega
+    have hns : ¬ cm_ksplit d p
+      intro hs
+      have hc := chi_k.eq_split d p hdp hd hv.1 hpd
+      rw [if_pos hs] at hc
+      rw [hc] at hin
+      omega
+    rw [prime_norm.of_inert d p hin, pow_two.nat] at hz
+    exact cfp2.lift_inert d hdp hd4 p v hv hns hpd z hz
+  · rw [prime_norm.of_not_inert d p hin] at hz
+    have hzv : v z = 1 := ctv.root_v p v hv z (p - 1) (by omega) hz
+    have hzN : v (complex.sub (cpow_nat z (p - 1)) complex.one) < 1
+      rw [hz, complex.sub_self, cpadic_place.zero p v hv]
+      norm_num
+    obtain ⟨i, hi, hzi⟩ := cfp2.lift_nat p v hv z (by linarith) hzN
+    refine ⟨c_of_int ((i + 1 : ℕ) : ℤ), quad_int.of_int d ((i + 1 : ℕ) : ℤ), hzi, ?_⟩
+    have hzp : cpow_nat z p = z
+      have e : p = (p - 1) + 1 := by omega
+      rw [e, cpow_nat.succ_def, hz, complex.one_mul]
+    rw [hzp, crat.conj_eq (c_of_int ((i + 1 : ℕ) : ℤ)) (crat.of_int ((i + 1 : ℕ) : ℤ))]
+    exact hzi
+
+-- v(q_p) < 1.
++ cfp2.v_q (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (complex.of_real ((prime_norm d p : ℕ) : ℝ)) < 1
+  obtain ⟨e, he, hq⟩ := prime_norm.eq_pow d p
+  rw [hq, ← cid.cpow_of_nat p e, cpadic_place.pow p v hv]
+  have hp := nfres.val_l_lt_one p v hv
+  have h0 := cpadic_place.nonneg p v hv (complex.of_real (p : ℝ))
+  have e1 : e = (e - 1) + 1 := by omega
+  rw [e1, pow_succ.real]
+  have h2 := pow_le_one.real (v (complex.of_real (p : ℝ))) (e - 1) h0 (by linarith)
+  have h3 := pow_nonneg.real (v (complex.of_real (p : ℝ))) (e - 1) h0
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 5: ROOTS OF UNITY OF ORDER DIVIDING q_p − 1 ARE TEICHMÜLLER LIMITS
+-- ====================================================================================
+
+-- Lean `mem_normPairClosure_of_pow_eq_one` (via `mem_normPairClosure_of_pow_eq`): if ζ^(q_p − 1) = 1 then
+-- (ζ, ζ^(p+1)) lies in the v-adic closure of the pairs (α, α ᾱ), α ∈ 𝒪_K.  With ζ ≡ α, ζ^p ≡ ᾱ
+-- (`cfp2.lift`), the integers α^(q^n) tend to ζ and their conjugates ᾱ^(q^n) to ζ^p (`cfp2.iter`).
++ cnp_close.of_pow_eq_one (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (z : ℂ) (hz : cpow_nat z (prime_norm d p - 1) = complex.one) : cnp_close d v z (cpow_nat z (p + 1))
+  have hp2 : 2 ≤ p := hv.1.1
+  have hd4 : d % 4 = 3 := by omega
+  have hq1 : 1 < prime_norm d p := prime_norm.one_lt d p hv.1
+  obtain ⟨a, ha, hza, hzpa⟩ := cfp2.lift d hdp hd p v hv z hz
+  have hzv : v z = 1 := ctv.root_v p v hv z (prime_norm d p - 1) (by omega) hz
+  have hzq : cpow_nat z (prime_norm d p) = z
+    have e : prime_norm d p = (prime_norm d p - 1) + 1 := by omega
+    rw [e, cpow_nat.succ_def, hz, complex.one_mul]
+  have hzpq : cpow_nat (cpow_nat z p) (prime_norm d p) = cpow_nat z p
+    rw [sfe.pow_pow_comm, hzq]
+  have hqv := cfp2.v_q d p v hv
+  have hav : v a ≤ 1 := cpn.quad_int_le_one d hd4 p v hv a ha
+  have hca : quad_int d (complex.conj a) := quad_int.conj_closed d a ha
+  have hcav : v (complex.conj a) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (complex.conj a) hca
+  have hzpv : v (cpow_nat z p) ≤ 1 := sfe.v_pow_le p v hv z (by linarith) p
+  intro eps heps
+  obtain ⟨R1, hR1⟩ := cfp2.iter p v hv (prime_norm d p) (by omega) hqv a z hav (by linarith) hzq hza eps heps
+  obtain ⟨R2, hR2⟩ := cfp2.iter p v hv (prime_norm d p) (by omega) hqv (complex.conj a) (cpow_nat z p) hcav hzpv hzpq hzpa eps heps
+  have hA : quad_int d (cpow_nat a (prime_norm d p ^ (R1 + R2))) :=
+    csubring.cpow_mem (quad_int d) (quad_int.subring d hd4) a ha (prime_norm d p ^ (R1 + R2))
+  have h1 := hR1 (R1 + R2) (by omega)
+  have h2 := hR2 (R1 + R2) (by omega)
+  rw [← cpow_nat.conj] at h2
+  refine ⟨cpow_nat a (prime_norm d p ^ (R1 + R2)), hA, h1, ?_⟩
+  have hcA : v (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2)))) ≤ 1 :=
+    cpn.quad_int_le_one d hd4 p v hv _ (quad_int.conj_closed d (cpow_nat a (prime_norm d p ^ (R1 + R2))) hA)
+  have e : complex.sub (cpow_nat z (p + 1)) (complex.mul (cpow_nat a (prime_norm d p ^ (R1 + R2))) (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2)))))
+      = complex.add (complex.mul z (complex.sub (cpow_nat z p) (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2))))))
+          (complex.mul (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2)))) (complex.sub z (cpow_nat a (prime_norm d p ^ (R1 + R2)))))
+    rw [cpow_nat.succ_def]
+    ring
+  rw [e]
+  have k1 : v (complex.mul z (complex.sub (cpow_nat z p) (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2)))))) < eps
+    rw [cpadic_place.mul p v hv, hzv, one_mul.real]
+    exact h2
+  have k2 := cfp2.v_mul_le_r p v hv (complex.conj (cpow_nat a (prime_norm d p ^ (R1 + R2)))) (complex.sub z (cpow_nat a (prime_norm d p ^ (R1 + R2)))) hcA
+  exact clt.v_add_lt p v hv _ _ eps k1 (by linarith)
+
+-- ====================================================================================
+-- SECTION 6: THE FORMAL PARAMETER T (Lean `formalParam`)
+-- ====================================================================================
+
+-- Finite 𝔬_v-combinations of elements of 𝔬_v[[T]] lie in 𝔬_v[[T]].
++ cfp2.ring_csum (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (T : ℕ → ℂ) (hT : cfps_gen T) (c : ℕ → ℂ)
+    (F : ℕ → ℕ → ℂ) (n : ℕ) (hc : ∀ i : ℕ, i < n → v (c i) ≤ 1) (hF : ∀ i : ℕ, i < n → cv_ring v T (F i)) :
+    cv_ring v T (fun k => csum n (fun i => complex.mul (c i) (F i k)))
+  have hrec : ∀ m : ℕ, m ≤ n → cv_ring v T (fun k => csum m (fun i => complex.mul (c i) (F i k)))
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun k => csum 0 (fun i => complex.mul (c i) (F i k))) = sernau.fps_smul complex.zero sernau.fps_one
+        funext k
+        rw [csum.zero, isr.smul_def, complex.zero_mul]
+      rw [e]
+      apply cv_ring.const p v hv T hT complex.zero
+      rw [cpadic_place.zero p v hv]
+      linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : (fun k => csum (r + 1) (fun i => complex.mul (c i) (F i k)))
+          = sernau.fps_add (fun k => csum r (fun i => complex.mul (c i) (F i k))) (sernau.fps_smul (c r) (F r))
+        funext k
+        rw [csum.succ, isr.add_def, isr.smul_def]
+      rw [e]
+      apply cv_ring.add p v hv T hT
+      · exact ih (by omega)
+      · exact cv_ring.smul p v hv T hT (c r) (F r) (hc r (by omega)) (hF r (by omega))
+  exact hrec n (by omega)
+
+-- Lean `not_isUnit_piPrimeInt`: π_p is not a unit at a place above p.
++ cm_fparam.pi_not_unit (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (pi_prime d p) < 1 :=
+  pi_prime.val_lt_one d p v hv
+
+-- Lean `norm_eq_rpow_neg_varpiValuation_of_pow_eq`: ϖ^(q_p − 1) = π_p u with u a unit ⇒ v(ϖ) = p^(−ρ_p).
++ cm_fparam.varpi_val (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (vp u : ℂ) (hu : v u = 1)
+    (h : cpow_nat vp (prime_norm d p - 1) = complex.mul (pi_prime d p) u) : v vp = rpow (p : ℝ) (-varpi_val d p)
+  have hq := prime_norm.one_lt d p hv.1
+  have h1 : (v vp) ^ (prime_norm d p - 1) = (rpow (p : ℝ) (-varpi_val d p)) ^ (prime_norm d p - 1)
+    rw [← cpadic_place.pow p v hv, h, cpadic_place.mul p v hv, hu, mul_one.real, pi_prime.val_eq_rpow_pow d p v hv]
+  have h0 := cpadic_place.nonneg p v hv vp
+  have hr := rpow.pos (p : ℝ) (-varpi_val d p)
+  by_contra hne
+  by_cases hlt : v vp < rpow (p : ℝ) (-varpi_val d p)
+  · have k := pow_lt_pow_left.real (v vp) (rpow (p : ℝ) (-varpi_val d p)) (prime_norm d p - 1) h0 hlt (by omega)
+    linarith
+  · have hge : rpow (p : ℝ) (-varpi_val d p) ≤ v vp := not_lt.real (v vp) (rpow (p : ℝ) (-varpi_val d p)) hlt
+    have hne2 : ¬ (rpow (p : ℝ) (-varpi_val d p) = v vp)
+      intro e
+      exact hne e.symm
+    have hgt := lt_of_le_of_ne.real (rpow (p : ℝ) (-varpi_val d p)) (v vp) hge hne2
+    have k := pow_lt_pow_left.real (rpow (p : ℝ) (-varpi_val d p)) (v vp) (prime_norm d p - 1) (le_of_lt.real _ _ hr) hgt (by omega)
+    linarith
+
+-- Lean `rescale_translatedY_mem_of_pow_eq_one`: Y(ζ z) ∈ 𝔬_v[[Y]] for ζ^(q_p − 1) = 1.
++ cm_fparam.rescale_root_mem (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (z : ℂ) (hz : cpow_nat z (prime_norm d p - 1) = complex.one) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale z (ctaylor (cm_phi w1 w2 t a1))) :=
+  clt.rescale_phi_close d hd w1 w2 t a1 hC p v hv z (cpow_nat z (p + 1)) (cnp_close.of_pow_eq_one d hdp hd p v hv z hz)
+
+-- Lean `expSubst_rescale_sub_mem_of_pow_eq_one`: exp(ζ^(−(p+1)) g(ζ z) − g(z)) ∈ 𝔬_v[[Y]] for ζ^(q_p − 1) = 1,
+-- g = −log Θ (`clt.g`).
++ cm_fparam.exp_rescale_mem (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (z : ℂ) (hz : cpow_nat z (prime_norm d p - 1) = complex.one) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (clt.exps (sernau.fps_sub
+      (sernau.fps_smul (cpow_nat (complex.inv z) (p + 1)) (sernau.fps_rescale z (clt.g w1 w2 t))) (clt.g w1 w2 t)))
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hz0 : z ≠ complex.zero := sfe.root_ne_zero (prime_norm d p - 1) (by omega) z hz
+  have hiz : cpow_nat (complex.inv z) (prime_norm d p - 1) = complex.one
+    have h := sfe.pow_inv_mul z hz0 (prime_norm d p - 1)
+    rw [hz, complex.mul_one] at h
+    exact h
+  have hcl := cnp_close.of_pow_eq_one d hdp hd p v hv (complex.inv z) hiz
+  have h_inv := clt.exp_sub_rescale_close d hd w1 w2 t a1 hC p v hv (complex.inv z) (cpow_nat (complex.inv z) (p + 1)) hcl
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have h_res := cv_ring.rescale_mem p v hv (ctaylor (cm_phi w1 w2 t a1)) hY z
+    (clt.exps (sernau.fps_sub (sernau.fps_smul (cpow_nat (complex.inv z) (p + 1)) (clt.g w1 w2 t)) (sernau.fps_rescale (complex.inv z) (clt.g w1 w2 t))))
+    (cm_fparam.rescale_root_mem d hdp hd w1 w2 t a1 hC p v hv z hz) h_inv
+  rw [clt.exps_def, isr.subst_rescale] at h_res
+  have hF : sernau.fps_rescale z (sernau.fps_sub (sernau.fps_smul (cpow_nat (complex.inv z) (p + 1)) (clt.g w1 w2 t))
+      (sernau.fps_rescale (complex.inv z) (clt.g w1 w2 t)))
+      = sernau.fps_sub (sernau.fps_smul (cpow_nat (complex.inv z) (p + 1)) (sernau.fps_rescale z (clt.g w1 w2 t))) (clt.g w1 w2 t)
+    funext k
+    rw [isr.resc_def, sfe.sub_def, sfe.sub_def, isr.smul_def, isr.smul_def, isr.resc_def, isr.resc_def]
+    have hk := sfe.pow_inv_mul z hz0 k
+    have e : complex.mul (cpow_nat z k) (complex.sub (complex.mul (cpow_nat (complex.inv z) (p + 1)) (clt.g w1 w2 t k))
+        (complex.mul (cpow_nat (complex.inv z) k) (clt.g w1 w2 t k)))
+        = complex.sub (complex.mul (cpow_nat (complex.inv z) (p + 1)) (complex.mul (cpow_nat z k) (clt.g w1 w2 t k)))
+          (complex.mul (complex.mul (cpow_nat (complex.inv z) k) (cpow_nat z k)) (clt.g w1 w2 t k)) := by ring
+    rw [e, hk, complex.one_mul]
+  rw [hF] at h_res
+  rw [clt.exps_def]
+  exact h_res
+
+-- The formal parameter T: the part of Y = ctaylor φ in the degrees ≡ 1 (mod q_p − 1) (Lean `formalParam`).
+-> cm_fparam (d p : ℕ) (w1 w2 t a1 : ℂ) : ℕ → ℂ :=
+  sernau.fps_cong_part (prime_norm d p - 1) 1 (ctaylor (cm_phi w1 w2 t a1))
+
++ cm_fparam.def (d p : ℕ) (w1 w2 t a1 : ℂ) :
+    cm_fparam d p w1 w2 t a1 = sernau.fps_cong_part (prime_norm d p - 1) 1 (ctaylor (cm_phi w1 w2 t a1)) := by rfl
+
++ cm_fparam.coeff (d p : ℕ) (w1 w2 t a1 : ℂ) (k : ℕ) :
+    cm_fparam d p w1 w2 t a1 k
+      = (if k % (prime_norm d p - 1) = 1 % (prime_norm d p - 1) then ctaylor (cm_phi w1 w2 t a1) k else complex.zero)
+  rw [cm_fparam.def, fps_cong_part.coeff]
+
+-- T = z + ⋯ (Lean `constantCoeff_formalParam`, `coeff_one_formalParam`).
++ cm_fparam.gen0 (d p : ℕ) (w1 w2 t a1 : ℂ) (hC0 : cm_lat0 w1 w2 t a1) : cfps_gen (cm_fparam d p w1 w2 t a1)
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  constructor
+  · rw [cm_fparam.coeff]
+    by_cases h0 : 0 % (prime_norm d p - 1) = 1 % (prime_norm d p - 1)
+    · rw [if_pos h0]
+      exact hY.1
+    · rw [if_neg h0]
+  · rw [cm_fparam.coeff]
+    have h1 : 1 % (prime_norm d p - 1) = 1 % (prime_norm d p - 1) := by rfl
+    rw [if_pos h1]
+    exact hY.2
+
+-- Lean `isSeriesGenerator_formalParam`: T = z + ⋯ lies in 𝔬_v[[Y]] and generates it: 𝔬_v[[T]] = 𝔬_v[[Y]].  T is the
+-- mean (q_p − 1)^(−1) ∑_i ζ^(−i) Y(ζ^i z) over a primitive (q_p − 1)-th root of unity ζ, each Y(ζ^i z) ∈ 𝔬_v[[Y]]
+-- (`cm_fparam.rescale_root_mem`) and q_p − 1 is a unit.
++ cm_fparam.gen (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    cfps_gen (cm_fparam d p w1 w2 t a1) ∧ cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (cm_fparam d p w1 w2 t a1) ∧
+      ∀ h : ℕ → ℂ, cv_ring v (cm_fparam d p w1 w2 t a1) h ↔ cv_ring v (ctaylor (cm_phi w1 w2 t a1)) h
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hT := cm_fparam.gen0 d p w1 w2 t a1 hC0
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hQ : 0 < prime_norm d p - 1 := by omega
+  have hu : is_unitary_prim_root (prime_norm d p - 1) (zeta_q (prime_norm d p - 1)) :=
+    uproot.cexp_is_unitary_prim (prime_norm d p - 1) hQ
+  have hz : cpow_nat (zeta_q (prime_norm d p - 1)) (prime_norm d p - 1) = complex.one := hu.2.2.1
+  have hprim : ∀ s : ℕ, 0 < s → s < prime_norm d p - 1 → cpow_nat (zeta_q (prime_norm d p - 1)) s ≠ complex.one := hu.2.2.2
+  have hz0 : zeta_q (prime_norm d p - 1) ≠ complex.zero := sfe.root_ne_zero (prime_norm d p - 1) hQ (zeta_q (prime_norm d p - 1)) hz
+  have hsum := fps_cong_part.eq_sum (prime_norm d p - 1) hQ (zeta_q (prime_norm d p - 1)) hz hprim 1 (ctaylor (cm_phi w1 w2 t a1))
+  have hroot : ∀ i : ℕ, cpow_nat (cpow_nat (zeta_q (prime_norm d p - 1)) i) (prime_norm d p - 1) = complex.one
+    intro i
+    rw [sfe.pow_pow_comm, hz, cpow_nat.one]
+  have hc : ∀ i : ℕ, i < prime_norm d p - 1 → v (cpow_nat (complex.inv (cpow_nat (zeta_q (prime_norm d p - 1)) i)) 1) ≤ 1
+    intro i hi
+    have hv1 : v (cpow_nat (zeta_q (prime_norm d p - 1)) i) = 1 :=
+      ctv.root_v p v hv (cpow_nat (zeta_q (prime_norm d p - 1)) i) (prime_norm d p - 1) (by omega) (hroot i)
+    rw [sfe.cpow_one, cpadic_place.inv p v hv (cpow_nat (zeta_q (prime_norm d p - 1)) i) (sfe.pow_ne_zero (zeta_q (prime_norm d p - 1)) hz0 i), hv1]
+    norm_num
+  have hF : ∀ i : ℕ, i < prime_norm d p - 1 →
+      cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale (cpow_nat (zeta_q (prime_norm d p - 1)) i) (ctaylor (cm_phi w1 w2 t a1)))
+    intro i hi
+    exact cm_fparam.rescale_root_mem d hdp hd w1 w2 t a1 hC p v hv (cpow_nat (zeta_q (prime_norm d p - 1)) i) (hroot i)
+  have hS := cfp2.ring_csum p v hv (ctaylor (cm_phi w1 w2 t a1)) hY
+    (fun i => cpow_nat (complex.inv (cpow_nat (zeta_q (prime_norm d p - 1)) i)) 1)
+    (fun i => sernau.fps_rescale (cpow_nat (zeta_q (prime_norm d p - 1)) i) (ctaylor (cm_phi w1 w2 t a1))) (prime_norm d p - 1) hc hF
+  have hinv : v (complex.inv (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ))) ≤ 1
+    rw [cpadic_place.inv p v hv (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ)) (complex.of_real_nat_ne_zero (prime_norm d p - 1) hQ),
+      prime_norm.val_sub_one d p v hv]
+    norm_num
+  have hmem : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (cm_fparam d p w1 w2 t a1)
+    rw [cm_fparam.def, hsum]
+    exact cv_ring.smul p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (complex.inv (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ))) _ hinv hS
+  refine ⟨hT, hmem, ?_⟩
+  exact cv_ring.of_mem p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (cm_fparam d p w1 w2 t a1) hmem hT.1 hT.2
+
+-- Lean `mem_integralSeriesRing_iff_exists_subst_formalParam`: f ∈ 𝔬_v[[Y]] iff f = g(T) with g integral.
++ cm_fparam.mem_iff (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (f : ℕ → ℂ) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f ↔ ∃ g : ℕ → ℂ, cv_int v g ∧ f = sernau.fps_subst (cm_fparam d p w1 w2 t a1) g
+  have hg := (cm_fparam.gen d hdp hd w1 w2 t a1 hC p v hv).2.2 f
+  constructor
+  · intro hf
+    exact hg.mpr hf
+  · intro hf
+    exact hg.mp hf
+
+-- Lean `congruencePart_subst_formalParam`: taking the part in the degrees ≡ r (mod q_p − 1) commutes with g ↦ g(T).
++ cm_fparam.cong_part_subst (d p : ℕ) (hp : is_prime_nat p) (w1 w2 t a1 : ℂ) (r : ℕ) (f : ℕ → ℂ) :
+    sernau.fps_cong_part (prime_norm d p - 1) r (sernau.fps_subst (cm_fparam d p w1 w2 t a1) f)
+      = sernau.fps_subst (cm_fparam d p w1 w2 t a1) (sernau.fps_cong_part (prime_norm d p - 1) r f)
+  have hq1 := prime_norm.one_lt d p hp
+  have hT : sernau.fps_cong_part (prime_norm d p - 1) 1 (cm_fparam d p w1 w2 t a1) = cm_fparam d p w1 w2 t a1
+    rw [cm_fparam.def, fps_cong_part.idem]
+  exact fps_cong_part.subst (prime_norm d p - 1) (by omega) (cm_fparam d p w1 w2 t a1) hT r f
+
+-- n ≡ 1 (mod Q) and n ≥ 1 ⇒ n = 1 + i Q.
++ cfp2.mod_one (Q n : ℕ) (hQ : 1 ≤ Q) (hn : 1 ≤ n) (h : n % Q = 1 % Q) : ∃ i : ℕ, n = 1 + i * Q
+  by_cases hQ1 : Q = 1
+  · refine ⟨n - 1, ?_⟩
+    rw [hQ1]
+    omega
+  · have hdm1 := div_add_mod.nat 1 Q
+    have hm1 := mod_lt.nat 1 Q (by omega)
+    have h11 : 1 % Q = 1
+      by_cases h0 : 1 / Q = 0
+      · rw [h0] at hdm1
+        omega
+      · exfalso
+        have hle : Q * 1 ≤ Q * (1 / Q) := mul_le_mul_of_nonneg_left.nat 1 (1 / Q) Q (by omega) (by omega)
+        linarith
+    rw [h11] at h
+    have hdm := div_add_mod.nat n Q
+    rw [h] at hdm
+    refine ⟨n / Q, ?_⟩
+    rw [mul_comm.nat (n / Q) Q]
+    linarith
+
+-- Lean `isUnit_coeff_primeNorm_of_rescale_formalParam_eq`: if T(π_p z) = g(T) with g integral, supported in the degrees
+-- 1 + i(q_p − 1), and g_1 = π_p, then g_q is a unit.  The order of g modulo the maximal ideal is the reduced order of
+-- T(π_p z), that is o(π_p) ≤ q_p (`cm_insep.pi_prime_le_is`), and g_1 = π_p is not a unit.
++ cm_fparam.unit_coeff (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (g : ℕ → ℂ) (hgi : cv_int v g)
+    (hg : sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1) = sernau.fps_subst (cm_fparam d p w1 w2 t a1) g)
+    (hdeg : ∀ n : ℕ, g n ≠ complex.zero → ∃ i : ℕ, n = 1 + i * (prime_norm d p - 1))
+    (hg1 : g 1 = pi_prime d p) : v (g (prime_norm d p)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  obtain ⟨hT, hTmem, hTiff⟩ := cm_fparam.gen d hdp hd w1 w2 t a1 hC p v hv
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hT1 : v (cm_fparam d p w1 w2 t a1 1) = 1
+    rw [hT.2, cpadic_place.one p v hv]
+  have hTred : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (cm_fparam d p w1 w2 t a1) 1 :=
+    cid_red.eq_one p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (cm_fparam d p w1 w2 t a1) hT.1 hT1
+  obtain ⟨n, hn, hnle⟩ := cm_insep.pi_prime_le_is d hdp hd w1 w2 t a1 hC p v hv
+  have hres := cid_red.rescale d hd w1 w2 t a1 hC (pi_prime d p) (pi_prime.quad_int d p) p v hv (cm_fparam d p w1 w2 t a1) hTmem 1 n hTred hn
+  rw [hg] at hres
+  obtain htop | hex := cid_ord.cases v g hgi
+  · exfalso
+    have ht := cid_red.subst_top_l p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (cm_fparam d p w1 w2 t a1) hTmem hT.1 g htop
+    exact cid_red.not_top v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_subst (cm_fparam d p w1 w2 t a1) g) (1 * n) hres ht
+  · obtain ⟨a, ha⟩ := hex
+    have hsub := cid_red.subst p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (cm_fparam d p w1 w2 t a1) hTmem hT.1 g hgi a 1 ha hTred
+    have heq := cid_red.unique v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_subst (cm_fparam d p w1 w2 t a1) g) (a * 1) (1 * n) hsub hres
+    have han : a = n := by omega
+    have hga : v (g a) = 1 := ha.1
+    have hgne : g a ≠ complex.zero
+      intro h0
+      rw [h0, cpadic_place.zero p v hv] at hga
+      linarith
+    obtain ⟨i, hi⟩ := hdeg a hgne
+    by_cases hi0 : i = 0
+    · exfalso
+      have ha1 : a = 1
+        rw [hi, hi0]
+        ring
+      rw [ha1, hg1] at hga
+      have hlt := pi_prime.val_lt_one d p v hv
+      linarith
+    · by_cases hi1 : i = 1
+      · have haq : a = prime_norm d p
+          rw [hi, hi1]
+          omega
+        rw [← haq]
+        exact hga
+      · exfalso
+        have hi2 : 2 ≤ i := by omega
+        have hQ1 : 1 ≤ prime_norm d p - 1 := by omega
+        have eQ : prime_norm d p - 1 + 1 = prime_norm d p := by omega
+        have hmul : 2 * (prime_norm d p - 1) ≤ i * (prime_norm d p - 1) :=
+          mul_le_mul_of_nonneg_right.nat 2 i (prime_norm d p - 1) hi2 (by omega)
+        linarith
+
+-- Lean `exists_rescale_piPrime_formalParam_eq`: T(π_p z) = g(T) for an integral g = π_p z + b₁ z^q + ∑_(i≥2) b_i z^(1+i(q−1))
+-- (q = q_p) with b₁ = g_q a unit.
++ cm_fparam.rescale_pi (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ∃ g : ℕ → ℂ, cv_int v g ∧
+      sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1) = sernau.fps_subst (cm_fparam d p w1 w2 t a1) g ∧
+      (∀ n : ℕ, g n ≠ complex.zero → ∃ i : ℕ, n = 1 + i * (prime_norm d p - 1)) ∧
+      g 1 = pi_prime d p ∧ v (g (prime_norm d p)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  obtain ⟨hT, hTmem, hTiff⟩ := cm_fparam.gen d hdp hd w1 w2 t a1 hC p v hv
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hmem : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1)) :=
+    cv_ring.rescale_mem p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (pi_prime d p) (cm_fparam d p w1 w2 t a1)
+      (cm_insep.rescale_mem d hd w1 w2 t a1 hC (pi_prime d p) (pi_prime.quad_int d p) p v hv) hTmem
+  have hmT := (hTiff (sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1))).mpr hmem
+  obtain ⟨g, hgi, hg⟩ := hmT
+  have hpart : sernau.fps_cong_part (prime_norm d p - 1) 1 g = g
+    apply cfps_gen.subst_injective (cm_fparam d p w1 w2 t a1) hT
+    rw [← cm_fparam.cong_part_subst d p hv.1 w1 w2 t a1 1 g, ← hg, fps_cong_part.rescale, cm_fparam.def, fps_cong_part.idem]
+  have hg0 : g 0 = complex.zero
+    have hz : sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1) 0 = sernau.fps_subst (cm_fparam d p w1 w2 t a1) g 0 := by rw [hg]
+    rw [isr.subst_coeff0, cid.resc_zero0, hT.1] at hz
+    exact hz.symm
+  have hg1 : g 1 = pi_prime d p
+    have hz : sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1) 1 = sernau.fps_subst (cm_fparam d p w1 w2 t a1) g 1 := by rw [hg]
+    rw [isr.subst_coeff1, cid.resc_coeff1, hT.2, complex.mul_one, complex.mul_one] at hz
+    exact hz.symm
+  have hdeg : ∀ n : ℕ, g n ≠ complex.zero → ∃ i : ℕ, n = 1 + i * (prime_norm d p - 1)
+    intro n hn
+    have hmod : n % (prime_norm d p - 1) = 1 % (prime_norm d p - 1)
+      by_contra hne
+      apply hn
+      have hc : sernau.fps_cong_part (prime_norm d p - 1) 1 g n = g n := by rw [hpart]
+      rw [fps_cong_part.coeff, if_neg hne] at hc
+      exact hc.symm
+    have hn1 : 1 ≤ n
+      by_contra hlt
+      have e : n = 0 := by omega
+      rw [e] at hn
+      exact hn hg0
+    exact cfp2.mod_one (prime_norm d p - 1) n (by omega) hn1 hmod
+  exact ⟨g, hgi, hg, hdeg, hg1, cm_fparam.unit_coeff d hdp hd w1 w2 t a1 hC p v hv g hgi hg hdeg hg1⟩
+
+-- Y′ = ϖ⁻¹ T(ϖ z).
+-> cfp2.ysc (vp : ℂ) (T : ℕ → ℂ) : ℕ → ℂ := sernau.fps_smul (complex.inv vp) (sernau.fps_rescale vp T)
+
++ cfp2.ysc_def (vp : ℂ) (T : ℕ → ℂ) : cfp2.ysc vp T = sernau.fps_smul (complex.inv vp) (sernau.fps_rescale vp T) := by rfl
+
+-- p^(−ρ_p) ≤ 1.
++ cfp2.rho_le_one (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : rpow (p : ℝ) (-varpi_val d p) ≤ 1
+  have hq1 := prime_norm.one_lt d p hv.1
+  by_contra hgt
+  have hlt := not_le.real (rpow (p : ℝ) (-varpi_val d p)) 1 hgt
+  have k := pow_le_pow_left.real 1 (rpow (p : ℝ) (-varpi_val d p)) (prime_norm d p - 1) (by norm_num) (le_of_lt.real _ _ hlt)
+  rw [one_pow.real, ← pi_prime.val_eq_rpow_pow d p v hv] at k
+  have k2 := pi_prime.val_lt_one d p v hv
+  linarith
+
+-- Lean `exists_scaled_formalParam`: there is ϖ with v(ϖ) = p^(−ρ_p) such that Y′ = T(ϖ z)/ϖ is integral,
+-- Y′ − Y′^q ≡ z and Y′ ≡ ∑_j z^(q^j) modulo π_p (q = q_p).  With T(π_p z) = g(T), g = π_p z + b₁ z^q + ⋯
+-- (`cm_fparam.rescale_pi`), take ϖ^(q−1) = −π_p/b₁; then g(ϖ z) = ϖ π_p (z − z^q + π_p E) (`cv_int.rescale_normal_form`),
+-- so Y′(π_p z) = π_p (Y′ − Y′^q + π_p E(Y′)) and `cv_int.exists_of_rescale_eq`, `cv_dvd.coeff_sub` apply.
++ cm_fparam.scaled (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ∃ vp : ℂ, ∃ Yp : ℕ → ℂ, v vp = rpow (p : ℝ) (-varpi_val d p) ∧ cv_int v Yp ∧
+      sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub (sernau.fps_sub Yp (sernau.fps_pow Yp (prime_norm d p))) sernau.fps_X) ∧
+      ∀ n : ℕ, ∃ u : ℂ, v u ≤ 1 ∧
+        complex.sub (Yp n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero) = complex.mul (pi_prime d p) u
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hT := cm_fparam.gen0 d p w1 w2 t a1 hC0
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨g, hgi, hg, hdeg, hg1, hb1⟩ := cm_fparam.rescale_pi d hdp hd w1 w2 t a1 hC p v hv
+  have hpi0 : pi_prime d p ≠ complex.zero := pi_prime.ne_zero d p hv.1
+  have hpilt := pi_prime.val_lt_one d p v hv
+  have hb0 : g (prime_norm d p) ≠ complex.zero
+    intro h0
+    rw [h0, cpadic_place.zero p v hv] at hb1
+    linarith
+  obtain ⟨vp, hvp0⟩ := cml.exists_pow_root (prime_norm d p - 2) (complex.mul (pi_prime d p) (complex.neg (complex.inv (g (prime_norm d p)))))
+  have e2 : prime_norm d p - 2 + 1 = prime_norm d p - 1 := by omega
+  rw [e2] at hvp0
+  have hu : v (complex.neg (complex.inv (g (prime_norm d p)))) = 1
+    rw [cpadic_place.neg_val p v hv, cpadic_place.inv p v hv (g (prime_norm d p)) hb0, hb1]
+    norm_num
+  have hvp := cm_fparam.varpi_val d p v hv vp (complex.neg (complex.inv (g (prime_norm d p)))) hu hvp0
+  have hvp_pos : 0 < v vp
+    rw [hvp]
+    exact rpow.pos (p : ℝ) (-varpi_val d p)
+  have hvpne : vp ≠ complex.zero
+    intro h0
+    rw [h0, cpadic_place.zero p v hv] at hvp_pos
+    linarith
+  have hgb : g (1 + (prime_norm d p - 1)) = g (prime_norm d p)
+    have e : 1 + (prime_norm d p - 1) = prime_norm d p := by omega
+    rw [e]
+  obtain ⟨E, hEi, hE0, hE1, hscaled⟩ := cv_int.rescale_normal_form p v hv (prime_norm d p - 1) (by omega) (pi_prime d p) hpi0
+    (le_of_lt.real _ _ hpilt) g hgi hdeg hg1 (g (prime_norm d p)) hb1 hgb vp hvp0
+  have eq1 : 1 + (prime_norm d p - 1) = prime_norm d p := by omega
+  rw [eq1] at hscaled
+  have hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+    rw [cfp2.ysc_def, sfe.smul_smul, complex.mul_inv_cancel vp hvpne]
+    funext k
+    rw [isr.smul_def, complex.one_mul]
+  have hYg : cfps_gen (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+    constructor
+    · rw [cfp2.ysc_def, isr.smul_def, cid.resc_zero0, hT.1, complex.mul_zero]
+    · rw [cfp2.ysc_def, isr.smul_def, cid.resc_coeff1, hT.2, complex.mul_one, complex.inv_mul_cancel vp hvpne]
+  have s1 : sernau.fps_rescale (pi_prime d p) (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+      = sernau.fps_smul (complex.inv vp) (sernau.fps_rescale vp (sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1)))
+    rw [cfp2.ysc_def]
+    funext k
+    rw [isr.resc_def, isr.smul_def, isr.smul_def, isr.resc_def, isr.resc_def, isr.resc_def]
+    ring
+  have s2 : sernau.fps_rescale vp (sernau.fps_rescale (pi_prime d p) (cm_fparam d p w1 w2 t a1))
+      = sernau.fps_subst (cfp2.ysc vp (cm_fparam d p w1 w2 t a1)) (sernau.fps_rescale vp g)
+    rw [hg, isr.subst_rescale, hTY, sfe.subst_smul_left]
+  have heq : sernau.fps_rescale (pi_prime d p) (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+      = sernau.fps_smul (pi_prime d p) (sernau.fps_subst (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+        (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X (prime_norm d p))) (sernau.fps_smul (pi_prime d p) E)))
+    have ec : complex.mul (complex.inv vp) (complex.mul vp (pi_prime d p)) = pi_prime d p
+      rw [← complex.mul_assoc, complex.inv_mul_cancel vp hvpne, complex.one_mul]
+    rw [s1, s2, hscaled, isr.subst_smul, sfe.smul_smul, ec]
+  obtain ⟨hYi, hdvd⟩ := cv_int.exists_of_rescale_eq p v hv (pi_prime d p) hpi0 hpilt (prime_norm d p) hq1 E hEi hE0 hE1
+    (cfp2.ysc vp (cm_fparam d p w1 w2 t a1)) hYg heq
+  refine ⟨vp, cfp2.ysc vp (cm_fparam d p w1 w2 t a1), hvp, hYi, hTY, hdvd, ?_⟩
+  intro n
+  obtain ⟨e, he, hqe⟩ := prime_norm.eq_pow d p
+  obtain ⟨w, hwq, hw, hpw⟩ := pi_prime.dvd_p d p hd4
+  have hdvd2 : cv_dvd v (pi_prime d p) (sernau.fps_sub (sernau.fps_sub (cfp2.ysc vp (cm_fparam d p w1 w2 t a1))
+      (sernau.fps_pow (cfp2.ysc vp (cm_fparam d p w1 w2 t a1)) (p ^ e))) sernau.fps_X)
+    rw [← hqe]
+    exact hdvd
+  obtain ⟨u, hu1, hu2⟩ := cv_dvd.coeff_sub p v hv p hv.1 (pi_prime d p) w (hw p v hv) hpw e (by omega)
+    (cfp2.ysc vp (cm_fparam d p w1 w2 t a1)) hYi hYg.1 hdvd2 n
+  refine ⟨u, hu1, ?_⟩
+  by_cases hex : ∃ j : ℕ, n = (prime_norm d p) ^ j
+  · have hex2 : ∃ j : ℕ, n = (p ^ e) ^ j
+      obtain ⟨j, hj⟩ := hex
+      refine ⟨j, ?_⟩
+      rw [← hqe]
+      exact hj
+    rw [if_pos hex2] at hu2
+    rw [if_pos hex]
+    exact hu2
+  · have hex2 : ¬ (∃ j : ℕ, n = (p ^ e) ^ j)
+      intro hj2
+      obtain ⟨j, hj⟩ := hj2
+      apply hex
+      refine ⟨j, ?_⟩
+      rw [hqe]
+      exact hj
+    rw [if_neg hex2] at hu2
+    rw [if_neg hex]
+    exact hu2
+
+-- Lean `rescale_mem_range_seriesToCp`: for v(ϖ) ≤ p^(−ρ_p) and f ∈ 𝔬_v[[Y]], f(ϖ z) is integral.  With f = F(T)
+-- (F integral) and ϖ₀, Y′ from `cm_fparam.scaled`: f(ϖ₀ z) = F(ϖ₀ Y′) is integral, and |ϖ^n f_n| ≤ |ϖ₀^n f_n|.
++ cm_fparam.rescale_int (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (vp : ℂ) (hvp : v vp ≤ rpow (p : ℝ) (-varpi_val d p)) (f : ℕ → ℂ)
+    (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) : cv_int v (sernau.fps_rescale vp f)
+  obtain ⟨w0, Y0, hw0, hY0i, hY0, hY0d, hY0c⟩ := cm_fparam.scaled d hdp hd w1 w2 t a1 hC p v hv
+  have hle1 := cfp2.rho_le_one d p v hv
+  obtain ⟨F, hFi, hFe⟩ := (cm_fparam.mem_iff d hdp hd w1 w2 t a1 hC p v hv f).mp hf
+  have hw0le : v w0 ≤ 1 := by linarith
+  have hsc : cv_int v (sernau.fps_rescale w0 f)
+    rw [hFe, isr.subst_rescale, hY0]
+    exact cv_int.subst p v hv (sernau.fps_smul w0 Y0) F (cv_int.smul p v hv w0 Y0 hw0le hY0i) hFi
+  intro n
+  have hn := hsc n
+  rw [isr.resc_def, cpadic_place.mul p v hv, cpadic_place.pow p v hv] at hn
+  rw [isr.resc_def, cpadic_place.mul p v hv, cpadic_place.pow p v hv]
+  have hpow := pow_le_pow_left.real (v vp) (v w0) n (cpadic_place.nonneg p v hv vp) (by linarith)
+  have hf0 := cpadic_place.nonneg p v hv (f n)
+  nlinarith
+
+-- Lean `norm_coeff_le_one_of_lt`: an element of 𝔬_v[[Y]] has integral coefficients in the degrees below q_p
+-- (T = z + O(z^q), so F(T) agrees with F below degree q).
++ cm_fparam.coeff_int_lt (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) (n : ℕ)
+    (hn : n < prime_norm d p) : v (f n) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hq1 := prime_norm.one_lt d p hv.1
+  obtain ⟨F, hFi, hFe⟩ := (cm_fparam.mem_iff d hdp hd w1 w2 t a1 hC p v hv f).mp hf
+  have hbelow : cv_below v (prime_norm d p) (cm_fparam d p w1 w2 t a1)
+    intro k hk
+    rw [cm_fparam.coeff]
+    by_cases hc : k % (prime_norm d p - 1) = 1 % (prime_norm d p - 1)
+    · rw [if_pos hc]
+      by_cases hk0 : k = 0
+      · rw [hk0, hY.1, cpadic_place.zero p v hv]
+        linarith
+      · by_cases hk1 : k = 1
+        · rw [hk1, hY.2, cpadic_place.one p v hv]
+          linarith
+        · exfalso
+          obtain ⟨i, hi⟩ := cfp2.mod_one (prime_norm d p - 1) k (by omega) (by omega) hc
+          have hi0 : i ≠ 0
+            intro h0
+            rw [h0] at hi
+            omega
+          have hmul : 1 * (prime_norm d p - 1) ≤ i * (prime_norm d p - 1) :=
+            mul_le_mul_of_nonneg_right.nat 1 i (prime_norm d p - 1) (by omega) (by omega)
+          have eQ : prime_norm d p - 1 + 1 = prime_norm d p := by omega
+          linarith
+    · rw [if_neg hc, cpadic_place.zero p v hv]
+      linarith
+  have hb := cv_below.subst p v hv (prime_norm d p) (cm_fparam d p w1 w2 t a1) F hbelow hFi
+  rw [hFe]
+  exact hb n hn
+
+-- Lean `constantCoeff_formalParam`, `coeff_one_formalParam`.
++ cm_fparam.coeff0 (d p : ℕ) (w1 w2 t a1 : ℂ) (hC0 : cm_lat0 w1 w2 t a1) : cm_fparam d p w1 w2 t a1 0 = complex.zero :=
+  (cm_fparam.gen0 d p w1 w2 t a1 hC0).1
+
++ cm_fparam.coeff1 (d p : ℕ) (w1 w2 t a1 : ℂ) (hC0 : cm_lat0 w1 w2 t a1) : cm_fparam d p w1 w2 t a1 1 = complex.one :=
+  (cm_fparam.gen0 d p w1 w2 t a1 hC0).2
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cfp2.frob
+#axioms cfp2.count
+#axioms cfp2.iter
+#axioms cfp2.lift
+#axioms cnp_close.of_pow_eq_one
+#axioms cm_fparam.pi_not_unit
+#axioms cm_fparam.varpi_val
+#axioms cm_fparam.rescale_root_mem
+#axioms cm_fparam.exp_rescale_mem
+#axioms cm_fparam.gen0
+#axioms cm_fparam.coeff0
+#axioms cm_fparam.coeff1
+#axioms cm_fparam.gen
+#axioms cm_fparam.mem_iff
+#axioms cm_fparam.cong_part_subst
+#axioms cm_fparam.unit_coeff
+#axioms cm_fparam.rescale_pi
+#axioms cm_fparam.scaled
+#axioms cm_fparam.rescale_int
+#axioms cm_fparam.coeff_int_lt

@@ -146,6 +146,7 @@ import algebra.spectral_det
 import algebra.steinitz_aut
 import algebra.trace_charpoly
 import algebra.twisted_hecke_volume
+import algebra.twisted_hecke_divisors
 import algebra.ultrametric_fourier
 import algebra.valuation_torsion
 import algebra.valuation_finite
@@ -2286,6 +2287,26 @@ import tested_denominators
 #axioms upoly.stepanov_count
 #axioms mpoly.aeval_sub_mem_of_gauss_filt
 #axioms tw.root_lemma
+
+-- Twisted Hecke Elementary Divisors (ClassMeans, FrobeniusFactors, Counting, ElementaryDivisors, & val_mod bridge)
+#axioms svd.res_is_field
+#axioms svd.of_ultrametric
+#axioms vmat.smith_normal_form
+#axioms vmat.hermite
+#axioms cm.exists_invariant_diagonal_form
+#axioms cm.exists_mean
+#axioms tw.pow_dvd_coeff_conj_frob_operator
+#axioms tw.degree_le_of_coeff_frob_operator
+#axioms tw.exists_parahoric_coset_reps
+#axioms tw.finrank_excess_cond_le_volume
+#axioms tw.index_mul_finrank_excess_cond_le
+#axioms tw.sum_finrank_deep_forms_le
+#axioms tw.of_pairing
+#axioms tw.exists_depth_factorization
+#axioms tw.exists_projector
+#axioms tw.has_type_twisted_hecke
+#axioms val_mod_ring.index_dvd_to_val_mod
+#axioms tw.has_type_twisted_hecke_val_mod
 #axioms cm_sections.eq_const_mul_simple
 #axioms cm_sections.eq_const_mul
 #axioms cm_theta_quot.rescale

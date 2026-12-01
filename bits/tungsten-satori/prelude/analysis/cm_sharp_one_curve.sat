@@ -1,0 +1,730 @@
+-- Sharpness of Katz's divisibility on one CM curve: the largest coefficient of an integral substitution, the greatest
+-- norm of g⁽ⁿ⁾(0) on 𝔬_v[[y]], its submultiplicativity, and Katz's limit
+-- (Lean: New/Derivatives/Sharpness/OneCurve.lean, every declaration).
+--
+-- Encoding, as in analysis.cm_formal_parameter, analysis.cm_multi_series and analysis.cm_theta_products.  ℂ_p is (ℂ, v)
+-- for a place `cpadic_place p v` (Lean ‖ιₚ x‖ ↦ v x); full CM data are `cm_lat d w1 w2 t a1` with d prime, d % 8 = 7
+-- (Lean `PrimeSevenModEight d`); y = Y = `ctaylor (cm_phi w1 w2 t a1)` (Lean `taylorVia ιₚ C.translatedY`) and
+-- 𝔬_v[[Y]] = {f | `cv_ring v Y f`} (Lean `C.integralSeriesRing`).  One-variable series are ℕ → ℂ, and
+-- g⁽ⁿ⁾(0) = n!·g_n is `complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)`.  Series in several variables are
+-- (ℕ → ℕ) → ℂ on multi-indices (`sernau.is_midx`): G(f) = `sernau.mvps_subst`, ∏ f_i^(m_i) = `sernau.mvps_prod_pow`,
+-- g(c·z) = `sernau.mvps_subst_linear`, 𝔬_v[[y(μ_i z)]] = `cms2_ring` (Lean `C.multiSeriesRing μ`); z0, z1, z0 + z1 are
+-- `cms2.mu2 0`, `cms2.mu2 1`, `cms2.one2`, and z0^m z1^n is `cm_sharp.midx2 m n` (Lean `.single 0 m + .single 1 n`).
+-- q_p = `prime_norm d p`, ρ_p = `varpi_val d p`, γ_p = `gamma_prime d p`, π_p = `pi_prime d p`, the formal parameter
+-- T = `cm_fparam d p w1 w2 t a1` (Lean `C.formalParam`), and "π_p ∣ x" for a number x is `cv_edvd v (pi_prime d p) x`.
+--
+-- This module proves (Lean names in parentheses):
+--   `cm_sharp.exists_monomial_max_norm_coeff` (`exists_monomial_max_norm_coeff`), `cm_sharp.pow_le_of_submultiplicative`
+--   (`pow_le_of_submultiplicative`, a form of Fekete's lemma), `cm_sharp.rpow_pow_le_norm_factorial_succ`
+--   (`rpow_pow_le_norm_factorial_succ`, Legendre: v((n + 1)!) ≥ (p^(−1/(p−1)))^n), `cm_sharp.factorial_mul_coeff_subst_add`,
+--   `cm_sharp.coeff_subst_mul_subst`; the greatest norm `max_deriv_norm v Y n` (`CMLattice.maxDerivNorm`) with
+--   `cm_lat.exists_is_greatest_norm_deriv`, `cm_lat.exists_norm_deriv_eq_max_deriv_norm`,
+--   `cm_lat.norm_deriv_le_max_deriv_norm`, `cm_lat.max_deriv_norm_nonneg`, `cm_lat.norm_deriv_le_one`,
+--   `cm_lat.max_deriv_norm_le_one`, `cm_lat.max_deriv_norm_zero`, `cm_lat.exists_norm_coeff_le_norm_coeff_prod_pow`,
+--   `cm_lat.exists_norm_coeff_subst_add_le` and `cm_lat.max_deriv_norm_add_le` (submultiplicativity, from the integral
+--   group law `cms2.y_add_mem`); `cm_sharp.norm_eq_one_of_pi_dvd_sub_one` (`norm_eq_one_of_piPrimeInt_dvd_sub_one`),
+--   `cm_lat.norm_coeff_formal_param_of_eq_prime_norm_pow`, `cm_lat.pow_le_max_deriv_norm_of_eq_prime_norm_pow`, and the
+--   HEADLINE `cm_lat.katz_divisibility_limit`: for every n some f ∈ 𝔬_v[[Y]] has v(n!·f_n) ≥ (p^(−γ_p))^n.
+--
+-- Deviations from the Lean statements.  (a) Satori's prelude has no supremum on ℝ: `max_deriv_norm v Y n` is the largest
+-- v(n!·(Y^j)_n) over j ≤ n (index chosen by `sernau.arg_max_fin`), and `cm_lat.exists_is_greatest_norm_deriv` proves that
+-- it is the greatest element of {v(n!·g_n) | g ∈ 𝔬_v[[Y]]}, so it equals the Lean sSup.  IsGreatest is written out as
+-- "Y^i ∈ 𝔬_v[[Y]] and v(n!·g_n) ≤ v(n!·(Y^i)_n) for every g ∈ 𝔬_v[[Y]]".  (b) The definition, and the lemmas that need
+-- nothing about the curve (`exists_is_greatest_norm_deriv`, `exists_norm_deriv_eq_…`, `norm_deriv_le_max_…`, `…_nonneg`,
+-- `…_zero`, `exists_norm_coeff_le_norm_coeff_prod_pow`), are stated for any series Y (with `cfps_gen Y`, or Y_0 = 0, where
+-- they use it) and any place.  (c) Finite index types I, X are index bounds I_card, X_card; multi-indices satisfy
+-- `sernau.is_midx`; the monomial of `exists_monomial_max_norm_coeff` is a multi-index m in I_card variables; G over the
+-- valuation ring is a series G with `cms2.int v G`; HasSubst f is f_i(0) = 0 for i < I_card.  (d)
+-- `norm_eq_one_of_pi_dvd_sub_one` holds for every x ∈ ℂ (no integrality hypothesis) and every d.  (e) The curve
+-- hypotheses are those of the prelude results used: d % 8 = 7 and `cm_lat d …` for stability under d/dz
+-- (`cm_lat.ring_deriv_mem`) and the group law (`cms2.y_add_mem`), and d prime as well for the formal parameter
+-- (`cm_fparam.scaled`, `cm_fparam.gen`).  (f) `∃ q ≥ M` is `∃ q, M ≤ q ∧ …`.
+--
+-- Method as in the Lean.  The largest-coefficient lemma is the prelude's `sernau.exists_monomial_max_norm_coeff`; the
+-- two-variable coefficients come from `sernau.coeff_subst_linear_series` (g(z0) agrees with `sernau.mvps_var 2 0 g` on
+-- multi-indices, `cso.sl_var0`, `cso.sl_var1`); Legendre's bound from `cfc.vp_fact`; the formal parameter from
+-- `cm_fparam.scaled` (T(ϖ z)/ϖ ≡ ∑_j z^(q^j) mod π_p with v(ϖ) = p^(−ρ_p)).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_theta_products
+
+-- ====================================================================================
+-- SECTION 1: THE LARGEST COEFFICIENT (Lean section `LargestCoefficient`)
+-- ====================================================================================
+
+-- Lean `exists_monomial_max_norm_coeff`.
++ cm_sharp.exists_monomial_max_norm_coeff (p I_card X_card : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (f : ℕ → (ℕ → ℕ) → ℂ) (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (s : (ℕ → ℕ) → ℂ)
+    (alpha : ℕ → ℕ) (halpha : sernau.is_midx X_card alpha) :
+    ∃ m : ℕ → ℕ, sernau.is_midx I_card m ∧ sernau.midx_deg I_card m ≤ sernau.midx_deg X_card alpha ∧
+      ∀ G : (ℕ → ℕ) → ℂ, cms2.int v G →
+        v (sernau.mvps_mul X_card (sernau.mvps_subst I_card X_card f G) s alpha) ≤
+          v (sernau.mvps_mul X_card (sernau.mvps_prod_pow I_card X_card f m) s alpha)
+  have hmx := sernau.exists_monomial_max_norm_coeff p I_card X_card v f s alpha hv.1 hv.2.1 hf0 halpha
+  obtain ⟨e, he, hdeg, hmax⟩ := hmx
+  refine ⟨e, he, hdeg, ?_⟩
+  intro G hG
+  exact hmax G hG
+
+-- ====================================================================================
+-- SECTION 2: FEKETE'S LEMMA (Lean `pow_le_of_submultiplicative`)
+-- ====================================================================================
+
+-- Let 0 < b ≤ 1 and let c be submultiplicative with values in [0, 1] and c 0 = 1.  If b^q ≤ c q for arbitrarily large q,
+-- then b^n ≤ c n for every n: with q = n⌊q/n⌋ + q % n, b^n (b^n)^⌊q/n⌋ ≤ c(n)^⌊q/n⌋, which fails for large q if c n < b^n.
++ cm_sharp.pow_le_of_submultiplicative (c : ℕ → ℝ) (b : ℝ) (hb_pos : 0 < b) (hb_le : b ≤ 1) (hc_zero : c 0 = 1)
+    (hc_nonneg : ∀ n : ℕ, 0 ≤ c n) (hc_le : ∀ n : ℕ, c n ≤ 1) (hc_add : ∀ m n : ℕ, c (m + n) ≤ c m * c n)
+    (h_large : ∀ M : ℕ, ∃ q : ℕ, M ≤ q ∧ b ^ q ≤ c q) (n : ℕ) : b ^ n ≤ c n
+  by_cases hn0 : n = 0
+  · rw [hn0, pow_zero.real, hc_zero]
+    linarith
+  have hn : 0 < n := by omega
+  have hc_mul : ∀ k : ℕ, c (n * k) ≤ (c n) ^ k
+    intro k
+    induction k with r ih
+    · rw [mul_zero.nat, pow_zero.real, hc_zero]
+      linarith
+    · rw [succ_eq_add_one.nat, pow_succ.real]
+      have e : n * (r + 1) = n * r + n := by ring
+      rw [e]
+      have h1 := hc_add (n * r) n
+      have h2 := mul_le_mul_of_nonneg_right.real (c (n * r)) ((c n) ^ r) (c n) ih (hc_nonneg n)
+      linarith
+  have h_div : ∀ q : ℕ, b ^ q ≤ c q → b ^ n * (b ^ n) ^ (q / n) ≤ (c n) ^ (q / n)
+    intro q hq
+    have e1 : b ^ n * (b ^ n) ^ (q / n) = b ^ (n * (q / n + 1))
+      have e2 : n * (q / n + 1) = n + n * (q / n) := by ring
+      rw [e2, pow_add.real, pow_mul.real]
+    have hlt := lt_mul_div_succ.nat q n hn
+    have h2 := pow_le_pow_of_le_one.real b q (n * (q / n + 1)) (by linarith) hb_le (by omega)
+    have hdm := div_add_mod.nat q n
+    have h4 := hc_add (n * (q / n)) (q % n)
+    rw [hdm] at h4
+    have h5 := mul_le_mul_of_nonneg_left.real (c (q % n)) 1 (c (n * (q / n))) (hc_le (q % n)) (hc_nonneg (n * (q / n)))
+    have h6 := hc_mul (q / n)
+    rw [e1]
+    linarith
+  by_contra hlt
+  have hlt2 : c n < b ^ n := by linarith
+  have ha : 0 < b ^ n := pow_pos.real b n hb_pos
+  have hr0 : 0 ≤ c n / b ^ n := div_nonneg.real (c n) (b ^ n) (hc_nonneg n) (by linarith)
+  have hr1 : c n / b ^ n < 1 := (div_lt_iff.real (c n) 1 (b ^ n) ha).mpr (by linarith)
+  have hcr : c n = (c n / b ^ n) * b ^ n
+    rw [div_def.real]
+    have hi := mul_inv_cancel.real (b ^ n) (by linarith)
+    linear_combination (-(c n)) * hi
+  obtain ⟨k, hk⟩ := nfu.exists_pow_lt (c n / b ^ n) (b ^ n) hr0 hr1 ha
+  obtain ⟨q, hqM, hq⟩ := h_large (k * n)
+  have hQ : k ≤ q / n := (le_div_iff_mul_le.nat k q n hn).mpr hqM
+  have hd := h_div q hq
+  have hpow : (c n) ^ (q / n) = (c n / b ^ n) ^ (q / n) * (b ^ n) ^ (q / n)
+    rw [← mul_pow.real, ← hcr]
+  rw [hpow] at hd
+  have hBQ : 0 < (b ^ n) ^ (q / n) := pow_pos.real (b ^ n) (q / n) ha
+  have h7 : b ^ n ≤ (c n / b ^ n) ^ (q / n)
+    by_contra h8
+    have h9 : (c n / b ^ n) ^ (q / n) < b ^ n := by linarith
+    have h10 := mul_lt_mul_of_pos_right.real ((c n / b ^ n) ^ (q / n)) (b ^ n) ((b ^ n) ^ (q / n)) h9 hBQ
+    linarith
+  have h11 := pow_le_pow_of_le_one.real (c n / b ^ n) k (q / n) hr0 (by linarith) hQ
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: LEGENDRE'S BOUND (Lean `rpow_pow_le_norm_factorial_succ`)
+-- ====================================================================================
+
+-- v((n + 1)!) ≥ p^(−n/(p − 1)), i.e. the valuation of (n + 1)! is at most n/(p − 1).
++ cm_sharp.rpow_pow_le_norm_factorial_succ (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (n : ℕ) :
+    (rpow (p : ℝ) (-(1 / ((p : ℝ) - 1)))) ^ n ≤ v (complex.of_real ((fact (n + 1) : ℕ) : ℝ))
+  have hp := hv.1
+  have hp2 : 2 ≤ p := hp.1
+  have hc2p := (cast_le.real 2 p).mpr hp2
+  have hfne : fact (n + 1) ≠ 0
+    have h := fact_pos (n + 1)
+    omega
+  have hleg := cfc.vp_fact p (n + 1) hp (by omega)
+  have hleg2 : (p - 1) * vp p (fact (n + 1)) ≤ n := by omega
+  have hR := (cast_le.real ((p - 1) * vp p (fact (n + 1))) n).mpr hleg2
+  rw [cast_mul.real, cast_sub.real p 1 (by omega), cast_one.real] at hR
+  rw [cpadic_place.of_nat_eq p v hv (fact (n + 1)), padic.abs_pos_val p (fact (n + 1)) hfne]
+  rw [rpow.pow_nat_m44 (p : ℝ) (-(1 / ((p : ℝ) - 1))) (by linarith) n]
+  apply rpow.mono_exp (p : ℝ)
+  · linarith
+  have hD : 0 < (p : ℝ) - 1 := by linarith
+  have hm := mul_le_mul_of_nonneg_right.real (((p : ℝ) - 1) * ((vp p (fact (n + 1)) : ℕ) : ℝ)) (n : ℝ) (1 / ((p : ℝ) - 1)) hR (by linarith [one_div_pos.real ((p : ℝ) - 1) hD])
+  have hi := mul_inv_cancel.real ((p : ℝ) - 1) (by linarith)
+  have e : (((p : ℝ) - 1) * ((vp p (fact (n + 1)) : ℕ) : ℝ)) * (1 / ((p : ℝ) - 1)) = ((vp p (fact (n + 1)) : ℕ) : ℝ)
+    linear_combination ((vp p (fact (n + 1)) : ℕ) : ℝ) * hi
+  rw [e] at hm
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: SERIES IN TWO VARIABLES (Lean `factorial_mul_coeff_subst_add`, `coeff_subst_mul_subst`)
+-- ====================================================================================
+
+-- The multi-index of z0^m z1^n (Lean `.single 0 m + .single 1 n`).
+-> cm_sharp.midx2 (m n : ℕ) : ℕ → ℕ := sernau.midx_add (sernau.midx_single 0 m) (sernau.midx_single 1 n)
+
++ cso.midx2_0 (m n : ℕ) : cm_sharp.midx2 m n 0 = m
+  have e : cm_sharp.midx2 m n 0 = (if (0 : ℕ) = 0 then m else 0) + (if (0 : ℕ) = 1 then n else 0) := by rfl
+  rw [e]
+  have h00 : (0 : ℕ) = 0 := by rfl
+  have h01 : (0 : ℕ) ≠ 1 := by decide
+  rw [if_pos h00, if_neg h01]
+  omega
+
++ cso.midx2_1 (m n : ℕ) : cm_sharp.midx2 m n 1 = n
+  have e : cm_sharp.midx2 m n 1 = (if (1 : ℕ) = 0 then m else 0) + (if (1 : ℕ) = 1 then n else 0) := by rfl
+  rw [e]
+  have h11 : (1 : ℕ) = 1 := by rfl
+  have h10 : (1 : ℕ) ≠ 0 := by decide
+  rw [if_pos h11, if_neg h10]
+  omega
+
++ cso.midx2_midx (m n : ℕ) : sernau.is_midx 2 (cm_sharp.midx2 m n)
+  intro x hx
+  have e : cm_sharp.midx2 m n x = (if x = 0 then m else 0) + (if x = 1 then n else 0) := by rfl
+  rw [e]
+  have h0 : x ≠ 0 := by omega
+  have h1 : x ≠ 1 := by omega
+  rw [if_neg h0, if_neg h1]
+  omega
+
++ cso.deg2 (u : ℕ → ℕ) : sernau.midx_deg 2 u = u 0 + u 1
+  have e : sernau.midx_deg 2 u = ∑ x < 2, u x := by rfl
+  rw [e]
+  have h2 : (2 : ℕ) = (0 + 1) + 1 := by rfl
+  rw [h2, sum_below_succ, sum_below_succ, sum_below_zero]
+  have h01 : (0 + 1 : ℕ) = 1 := by rfl
+  rw [h01]
+  omega
+
++ cso.prod2_fact (u : ℕ → ℕ) : nat_prod 2 (fun x => fact (u x)) = fact (u 0) * fact (u 1)
+  have h2 : (2 : ℕ) = (0 + 1) + 1 := by rfl
+  rw [h2, nat_prod.succ, nat_prod.succ, nat_prod.zero]
+  have h01 : (0 + 1 : ℕ) = 1 := by rfl
+  rw [h01]
+  ring
+
++ cso.cprod2_pow (c : ℕ → ℂ) (u : ℕ → ℕ) :
+    cprod_c 2 (fun x => cpow_nat (c x) (u x)) = complex.mul (cpow_nat (c 0) (u 0)) (cpow_nat (c 1) (u 1))
+  have h2 : (2 : ℕ) = (0 + 1) + 1 := by rfl
+  rw [h2, cprod_c.succ_eq, cprod_c.succ_eq, cprod_c.zero_eq, complex.one_mul]
+  have h01 : (0 + 1 : ℕ) = 1 := by rfl
+  rw [h01]
+
++ cso.cancel (F A : ℂ) (hF : F ≠ complex.zero) :
+    complex.mul (complex.mul complex.one (complex.mul F A)) (complex.inv F) = A
+  have e : complex.mul (complex.mul complex.one (complex.mul F A)) (complex.inv F) = complex.mul A (complex.mul F (complex.inv F)) := by ring
+  rw [e, complex.mul_inv_cancel F hF, complex.mul_one]
+
+-- g(z0) is the series g in the variable z0 (in the encoding of padic.mvps).
++ cso.sl_var0 (g : ℕ → ℂ) (u : ℕ → ℕ) (hu : sernau.is_midx 2 u) :
+    sernau.mvps_subst_linear 2 (cms2.mu2 0) g u = sernau.mvps_var 2 0 g u
+  rw [sernau.coeff_subst_linear_series 2 (cms2.mu2 0) g u hu, cso.deg2 u, cso.prod2_fact u, cso.cprod2_pow (cms2.mu2 0) u]
+  have e00 : cms2.mu2 0 0 = complex.one := by rfl
+  have e01 : cms2.mu2 0 1 = complex.zero := by rfl
+  rw [e00, e01, cpow_nat.one]
+  have ev : sernau.mvps_var 2 0 g u = (if (∀ x < 2, x ≠ 0 → u x = 0) then g (u 0) else complex.zero) := by rfl
+  rw [ev]
+  by_cases hb : u 1 = 0
+  · have hc : ∀ x < 2, x ≠ 0 → u x = 0
+      intro x hx hx0
+      have ex : x = 1 := by omega
+      rw [ex]
+      exact hb
+    rw [if_pos hc, hb, cpow_nat.zero_eq, add_zero.nat, fact_zero, mul_one.nat, complex.mul_one]
+    exact cso.cancel (complex.of_real ((fact (u 0) : ℕ) : ℝ)) (g (u 0)) (complex.of_real_nat_ne_zero (fact (u 0)) (fact_pos (u 0)))
+  · have hc : ¬ (∀ x < 2, x ≠ 0 → u x = 0)
+      intro hall
+      exact hb (hall 1 (by omega) (by omega))
+    rw [if_neg hc, cpow_nat.zero_base (u 1) (by omega), complex.mul_zero, complex.zero_mul, complex.zero_mul]
+
+-- g(z1) is the series g in the variable z1.
++ cso.sl_var1 (g : ℕ → ℂ) (u : ℕ → ℕ) (hu : sernau.is_midx 2 u) :
+    sernau.mvps_subst_linear 2 (cms2.mu2 1) g u = sernau.mvps_var 2 1 g u
+  rw [sernau.coeff_subst_linear_series 2 (cms2.mu2 1) g u hu, cso.deg2 u, cso.prod2_fact u, cso.cprod2_pow (cms2.mu2 1) u]
+  have e10 : cms2.mu2 1 0 = complex.zero := by rfl
+  have e11 : cms2.mu2 1 1 = complex.one := by rfl
+  rw [e10, e11, cpow_nat.one]
+  have ev : sernau.mvps_var 2 1 g u = (if (∀ x < 2, x ≠ 1 → u x = 0) then g (u 1) else complex.zero) := by rfl
+  rw [ev]
+  by_cases hb : u 0 = 0
+  · have hc : ∀ x < 2, x ≠ 1 → u x = 0
+      intro x hx hx1
+      have ex : x = 0 := by omega
+      rw [ex]
+      exact hb
+    rw [if_pos hc, hb, cpow_nat.zero_eq, zero_add.nat, fact_zero, one_mul.nat, complex.mul_one]
+    exact cso.cancel (complex.of_real ((fact (u 1) : ℕ) : ℝ)) (g (u 1)) (complex.of_real_nat_ne_zero (fact (u 1)) (fact_pos (u 1)))
+  · have hc : ¬ (∀ x < 2, x ≠ 1 → u x = 0)
+      intro hall
+      exact hb (hall 0 (by omega) (by omega))
+    rw [if_neg hc, cpow_nat.zero_base (u 0) (by omega), complex.zero_mul, complex.zero_mul, complex.zero_mul]
+
+-- The coefficient of z0^m z1^n in A(z0) B(z1) is A_m B_n.
++ cso.mul_var01 (A B : ℕ → ℂ) (m n : ℕ) :
+    sernau.mvps_mul 2 (sernau.mvps_var 2 0 A) (sernau.mvps_var 2 1 B) (cm_sharp.midx2 m n) = complex.mul (A m) (B n)
+  have hzs := sernau.csum_zero_and_single
+  have h0n1 : (0 : ℕ) ≠ 1 := by decide
+  have h1n0 : (1 : ℕ) ≠ 0 := by decide
+  have hbox := sernau.box_at_spec 2 (cm_sharp.midx2 m n)
+  have ha0_m : ∀ x : ℕ, 2 ≤ x → sernau.midx_single 0 m x = 0
+    intro x hx
+    have hne : x ≠ 0 := by omega
+    have e : sernau.midx_single 0 m x = (if x = 0 then m else 0) := by rfl
+    rw [e, if_neg hne]
+  have ha0_le : ∀ x < 2, sernau.midx_single 0 m x ≤ cm_sharp.midx2 m n x
+    intro x hx
+    have e : sernau.midx_single 0 m x = (if x = 0 then m else 0) := by rfl
+    have e2 : cm_sharp.midx2 m n x = (if x = 0 then m else 0) + (if x = 1 then n else 0) := by rfl
+    rw [e, e2]
+    by_cases hx0 : x = 0
+    · have hx1 : x ≠ 1 := by omega
+      rw [if_pos hx0, if_neg hx1]
+      omega
+    · rw [if_neg hx0]
+      by_cases hx1 : x = 1
+      · rw [if_pos hx1]
+        omega
+      · rw [if_neg hx1]
+        omega
+  have ha0_sp := hbox.2.2 (sernau.midx_single 0 m) ha0_m ha0_le
+  unfold sernau.mvps_mul sernau.mvps_var
+  have hz_oth : ∀ idx < sernau.box_card 2 (cm_sharp.midx2 m n), idx ≠ sernau.box_idx 2 (cm_sharp.midx2 m n) (sernau.midx_single 0 m) →
+      complex.mul (if (∀ x < 2, x ≠ 0 → sernau.box_at 2 (cm_sharp.midx2 m n) idx x = 0) then A (sernau.box_at 2 (cm_sharp.midx2 m n) idx 0) else complex.zero)
+        (if (∀ x < 2, x ≠ 1 → sernau.midx_sub (cm_sharp.midx2 m n) (sernau.box_at 2 (cm_sharp.midx2 m n) idx) x = 0) then B (sernau.midx_sub (cm_sharp.midx2 m n) (sernau.box_at 2 (cm_sharp.midx2 m n) idx) 1) else complex.zero) = complex.zero
+    intro idx hidx hne
+    have hi := hbox.2.1 idx hidx
+    by_cases hc1 : ∀ x < 2, x ≠ 0 → sernau.box_at 2 (cm_sharp.midx2 m n) idx x = 0
+    · have hc2 : ¬ (∀ x < 2, x ≠ 1 → sernau.midx_sub (cm_sharp.midx2 m n) (sernau.box_at 2 (cm_sharp.midx2 m n) idx) x = 0)
+        intro hall2
+        apply hne
+        have hb0 := hall2 0 (by omega) h0n1
+        have hb1 := hc1 1 (by omega) h1n0
+        have hsub0 : sernau.midx_sub (cm_sharp.midx2 m n) (sernau.box_at 2 (cm_sharp.midx2 m n) idx) 0 = cm_sharp.midx2 m n 0 - sernau.box_at 2 (cm_sharp.midx2 m n) idx 0 := by rfl
+        rw [hsub0, cso.midx2_0] at hb0
+        have hle0 := hi.2.1 0 (by omega)
+        rw [cso.midx2_0] at hle0
+        have hat0 : sernau.box_at 2 (cm_sharp.midx2 m n) idx 0 = m := by omega
+        have heq : sernau.box_at 2 (cm_sharp.midx2 m n) idx = sernau.midx_single 0 m
+          funext x
+          have e : sernau.midx_single 0 m x = (if x = 0 then m else 0) := by rfl
+          rw [e]
+          by_cases hx0 : x = 0
+          · rw [if_pos hx0, hx0]
+            exact hat0
+          rw [if_neg hx0]
+          by_cases hx1 : x = 1
+          · rw [hx1]
+            exact hb1
+          have hx2 : 2 ≤ x := by omega
+          exact hi.1 x hx2
+        rw [← hi.2.2, heq]
+      rw [if_neg hc2, complex.mul_zero]
+    · rw [if_neg hc1, complex.zero_mul]
+  rw [hzs.2 (sernau.box_card 2 (cm_sharp.midx2 m n)) (sernau.box_idx 2 (cm_sharp.midx2 m n) (sernau.midx_single 0 m)) _ ha0_sp.1 hz_oth, ha0_sp.2]
+  have hs0 : ∀ x < 2, x ≠ 0 → sernau.midx_single 0 m x = 0
+    intro x hx hne
+    have e : sernau.midx_single 0 m x = (if x = 0 then m else 0) := by rfl
+    rw [e, if_neg hne]
+  have hs1 : ∀ x < 2, x ≠ 1 → sernau.midx_sub (cm_sharp.midx2 m n) (sernau.midx_single 0 m) x = 0
+    intro x hx hne
+    have hx0 : x = 0 := by omega
+    rw [hx0]
+    have e : sernau.midx_sub (cm_sharp.midx2 m n) (sernau.midx_single 0 m) 0 = cm_sharp.midx2 m n 0 - sernau.midx_single 0 m 0 := by rfl
+    have e2 : sernau.midx_single 0 m 0 = m := by rfl
+    rw [e, e2, cso.midx2_0]
+    omega
+  have hv0 : sernau.midx_single 0 m 0 = m := by rfl
+  have hv1 : sernau.midx_sub (cm_sharp.midx2 m n) (sernau.midx_single 0 m) 1 = n
+    have e : sernau.midx_sub (cm_sharp.midx2 m n) (sernau.midx_single 0 m) 1 = cm_sharp.midx2 m n 1 - sernau.midx_single 0 m 1 := by rfl
+    have e2 : sernau.midx_single 0 m 1 = 0 := by rfl
+    rw [e, e2, cso.midx2_1]
+    omega
+  rw [if_pos hs0, if_pos hs1, hv0, hv1]
+
+-- Lean `coeff_subst_mul_subst`: the coefficient of z0^m z1^n in g(z0) h(z1) is g_m h_n.
++ cm_sharp.coeff_subst_mul_subst (g h : ℕ → ℂ) (m n : ℕ) :
+    sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) g) (sernau.mvps_subst_linear 2 (cms2.mu2 1) h) (cm_sharp.midx2 m n)
+      = complex.mul (g m) (h n)
+  have hrh2 := sernau.mvps_ring_and_deg_helpers 2 2
+  have hA : ∀ u : ℕ → ℕ, sernau.is_midx 2 u → sernau.mvps_subst_linear 2 (cms2.mu2 0) g u = sernau.mvps_var 2 0 g u
+    intro u hu
+    exact cso.sl_var0 g u hu
+  have hB : ∀ u : ℕ → ℕ, sernau.is_midx 2 u → sernau.mvps_subst_linear 2 (cms2.mu2 1) h u = sernau.mvps_var 2 1 h u
+    intro u hu
+    exact cso.sl_var1 h u hu
+  rw [hrh2.2.2.2.2.2.2 _ _ _ _ (cm_sharp.midx2 m n) hA hB (cso.midx2_midx m n)]
+  exact cso.mul_var01 g h m n
+
+-- Lean `factorial_mul_coeff_subst_add`: m! n! times the coefficient of z0^m z1^n in g(z0 + z1) is (m + n)! g_(m+n).
++ cm_sharp.factorial_mul_coeff_subst_add (g : ℕ → ℂ) (m n : ℕ) :
+    complex.mul (complex.of_real ((fact m * fact n : ℕ) : ℝ)) (sernau.mvps_subst_linear 2 cms2.one2 g (cm_sharp.midx2 m n))
+      = complex.mul (complex.of_real ((fact (m + n) : ℕ) : ℝ)) (g (m + n))
+  rw [sernau.coeff_subst_linear_series 2 cms2.one2 g (cm_sharp.midx2 m n) (cso.midx2_midx m n), cso.deg2 (cm_sharp.midx2 m n),
+      cso.prod2_fact (cm_sharp.midx2 m n), cso.cprod2_pow cms2.one2 (cm_sharp.midx2 m n), cso.midx2_0, cso.midx2_1]
+  have e0 : cms2.one2 0 = complex.one := by rfl
+  have e1 : cms2.one2 1 = complex.one := by rfl
+  rw [e0, e1, cpow_nat.one, cpow_nat.one]
+  have hF : complex.of_real ((fact m * fact n : ℕ) : ℝ) ≠ complex.zero :=
+      complex.of_real_nat_ne_zero (fact m * fact n) (mul_pos.nat (fact m) (fact n) (fact_pos m) (fact_pos n))
+  have e : complex.mul (complex.of_real ((fact m * fact n : ℕ) : ℝ)) (complex.mul (complex.mul (complex.mul complex.one complex.one)
+      (complex.mul (complex.of_real ((fact (m + n) : ℕ) : ℝ)) (g (m + n)))) (complex.inv (complex.of_real ((fact m * fact n : ℕ) : ℝ))))
+      = complex.mul (complex.mul (complex.of_real ((fact (m + n) : ℕ) : ℝ)) (g (m + n)))
+        (complex.mul (complex.of_real ((fact m * fact n : ℕ) : ℝ)) (complex.inv (complex.of_real ((fact m * fact n : ℕ) : ℝ)))) := by ring
+  rw [e, complex.mul_inv_cancel (complex.of_real ((fact m * fact n : ℕ) : ℝ)) hF, complex.mul_one]
+
+-- ====================================================================================
+-- SECTION 5: THE GREATEST NORM OF g⁽ⁿ⁾(0) ON 𝔬_v[[Y]] (Lean `CMLattice.maxDerivNorm`)
+-- ====================================================================================
+
+-- The greatest norm of n!·(Y^j)_n over j ≤ n.  It is the greatest norm of g⁽ⁿ⁾(0) = n!·g_n over g ∈ 𝔬_v[[Y]]
+-- (`cm_lat.exists_is_greatest_norm_deriv`), i.e. the Lean supremum, which Satori's prelude does not have on ℝ.
+-> max_deriv_norm (v : ℂ → ℝ) (Y : ℕ → ℂ) (n : ℕ) : ℝ :=
+  v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n))
+
++ cso.arg_max_spec (F : ℕ → ℝ) (K : ℕ) : sernau.arg_max_fin F K < K + 1 ∧ ∀ j < K + 1, F j ≤ F (sernau.arg_max_fin F K)
+  induction K with r ihr
+  · have hs0 : sernau.arg_max_fin F 0 = 0 := by rfl
+    rw [hs0]
+    refine ⟨by omega, ?_⟩
+    intro j hj
+    have hj0 : j = 0 := by omega
+    rw [hj0]
+    linarith
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨hj0, hbd0⟩ := ihr
+    have hss : sernau.arg_max_fin F (r + 1) = (if F (sernau.arg_max_fin F r) ≤ F (r + 1) then r + 1 else sernau.arg_max_fin F r) := by rfl
+    rw [hss]
+    by_cases hcmp : F (sernau.arg_max_fin F r) ≤ F (r + 1)
+    · rw [if_pos hcmp]
+      refine ⟨by omega, ?_⟩
+      intro j hj
+      by_cases hjr : j < r + 1
+      · have h1 := hbd0 j hjr
+        linarith
+      · have he : j = r + 1 := by omega
+        rw [he]
+        linarith
+    · rw [if_neg hcmp]
+      refine ⟨by omega, ?_⟩
+      intro j hj
+      by_cases hjr : j < r + 1
+      · exact hbd0 j hjr
+      · have he : j = r + 1 := by omega
+        rw [he]
+        linarith
+
+-- Every g ∈ 𝔬_v[[Y]] has v(n!·g_n) at most the greatest norm (ultrametric inequality on g_n = ∑_(j ≤ n) G_j (Y^j)_n).
++ cso.le_mdn (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (g : ℕ → ℂ) (hg : cv_ring v Y g) (n : ℕ) :
+    v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)) ≤ max_deriv_norm v Y n
+  have hsp := cso.arg_max_spec (fun j => v (sernau.fps_pow Y j n)) n
+  have hmax : ∀ j < n + 1, v (sernau.fps_pow Y j n) ≤ v (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n) := hsp.2
+  obtain ⟨G, hG, e⟩ := hg
+  have hterms : ∀ j < n + 1, v (complex.mul (G j) (sernau.fps_pow Y j n)) ≤ v (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n)
+    intro j hj
+    rw [cpadic_place.mul p v hv]
+    have h1 := hmax j hj
+    have h2 : v (G j) ≤ 1 := hG j
+    have h3 := cpadic_place.nonneg p v hv (sernau.fps_pow Y j n)
+    have h4 := mul_le_mul_of_nonneg_right.real (v (G j)) 1 (v (sernau.fps_pow Y j n)) h2 h3
+    linarith
+  have hs := cpadic_place.csum_le p v hv (n + 1) (fun j => complex.mul (G j) (sernau.fps_pow Y j n))
+      (v (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n)) (cpadic_place.nonneg p v hv _) hterms
+  have ed : max_deriv_norm v Y n = v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n)) := by rfl
+  rw [ed, e, isr.subst_def, cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+  exact mul_le_mul_of_nonneg_left.real _ _ (v (complex.of_real ((fact n : ℕ) : ℝ))) hs (cpadic_place.nonneg p v hv _)
+
+-- The greatest norm is attained by a power of Y (by construction).
++ cm_lat.max_deriv_norm_eq_pow (v : ℂ → ℝ) (Y : ℕ → ℂ) (n : ℕ) :
+    ∃ i : ℕ, i < n + 1 ∧ max_deriv_norm v Y n = v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow Y i n))
+  have hsp := cso.arg_max_spec (fun j => v (sernau.fps_pow Y j n)) n
+  exact ⟨sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n, hsp.1, by rfl⟩
+
+-- Lean `exists_isGreatest_norm_deriv`: among the g ∈ 𝔬_v[[Y]], the greatest norm of g⁽ⁿ⁾(0) = n!·g_n is attained by a
+-- power of Y.
++ cm_lat.exists_is_greatest_norm_deriv (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (n : ℕ) :
+    ∃ i : ℕ, cv_ring v Y (sernau.fps_pow Y i) ∧ ∀ g : ℕ → ℂ, cv_ring v Y g →
+      v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)) ≤ v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow Y i n))
+  refine ⟨sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n, ?_, ?_⟩
+  · exact cv_ring.pow p v hv Y hY Y (cv_ring.gen_mem p v hv Y hY) (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n)
+  · intro g hg
+    exact cso.le_mdn p v hv Y g hg n
+
+-- Lean `exists_norm_deriv_eq_maxDerivNorm`.
++ cm_lat.exists_norm_deriv_eq_max_deriv_norm (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (n : ℕ) :
+    ∃ g : ℕ → ℂ, cv_ring v Y g ∧ v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)) = max_deriv_norm v Y n
+  refine ⟨sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n), ?_, by rfl⟩
+  exact cv_ring.pow p v hv Y hY Y (cv_ring.gen_mem p v hv Y hY) (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n)
+
+-- Lean `norm_deriv_le_maxDerivNorm`.
++ cm_lat.norm_deriv_le_max_deriv_norm (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (g : ℕ → ℂ) (hg : cv_ring v Y g)
+    (n : ℕ) : v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)) ≤ max_deriv_norm v Y n :=
+  cso.le_mdn p v hv Y g hg n
+
+-- Lean `maxDerivNorm_nonneg`.
++ cm_lat.max_deriv_norm_nonneg (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (n : ℕ) : 0 ≤ max_deriv_norm v Y n
+  have ed : max_deriv_norm v Y n = v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow Y (sernau.arg_max_fin (fun j => v (sernau.fps_pow Y j n)) n) n)) := by rfl
+  rw [ed]
+  exact cpadic_place.nonneg p v hv _
+
+-- Lean `maxDerivNorm_zero`: the greatest norm of g(0) is 1, attained by g = 1.
++ cm_lat.max_deriv_norm_zero (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) : max_deriv_norm v Y 0 = 1
+  have ed : max_deriv_norm v Y 0 = v (complex.mul (complex.of_real ((fact 0 : ℕ) : ℝ)) (sernau.fps_pow Y 0 0)) := by rfl
+  have e2 : sernau.fps_pow Y 0 0 = complex.one := by rfl
+  rw [ed, e2, fact_zero, cast_one.real, complex.of_real_one, complex.mul_one, cpadic_place.one p v hv]
+
+-- Lean `norm_deriv_le_one`: 𝔬_v[[Y]] is stable under d/dz (full CM data, d ≡ 7 mod 8), so v(n!·g_n) ≤ 1.
++ cm_lat.norm_deriv_le_one (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (g : ℕ → ℂ) (hg : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) g) (n : ℕ) :
+    v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (g n)) ≤ 1
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hrec : ∀ k : ℕ, ∀ f : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f →
+      v (complex.mul (complex.of_real ((fact k : ℕ) : ℝ)) (f k)) ≤ 1
+    intro k
+    induction k with f0 hf0 r ih f hf
+    · rw [fact_zero, cast_one.real, complex.of_real_one, complex.one_mul]
+      exact (cv_ring.coeff01 p v hv (ctaylor (cm_phi w1 w2 t a1)) hY f0 hf0).1
+    · rw [succ_eq_add_one.nat]
+      have hdm := cm_lat.ring_deriv_mem d hd w1 w2 t a1 hC p v hv f hf
+      have h1 := ih (sernau.fps_deriv f) hdm
+      rw [isr.deriv_def] at h1
+      have e : complex.mul (complex.of_real ((fact (r + 1) : ℕ) : ℝ)) (f (r + 1))
+          = complex.mul (complex.of_real ((fact r : ℕ) : ℝ)) (complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (f (r + 1)))
+        rw [fact_succ, cast_mul.real, complex.of_real_mul]
+        ring
+      rw [e]
+      exact h1
+  exact hrec n g hg
+
+-- Lean `maxDerivNorm_le_one`.
++ cm_lat.max_deriv_norm_le_one (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (n : ℕ) : max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) n ≤ 1
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  obtain ⟨g, hg, heq⟩ := cm_lat.exists_norm_deriv_eq_max_deriv_norm p v hv (ctaylor (cm_phi w1 w2 t a1)) hY n
+  rw [← heq]
+  exact cm_lat.norm_deriv_le_one d hd w1 w2 t a1 hC p v hv g hg n
+
+-- ====================================================================================
+-- SECTION 6: SUBMULTIPLICATIVITY FROM THE INTEGRAL GROUP LAW (Lean `maxDerivNorm_add_le`)
+-- ====================================================================================
+
+-- Lean `exists_norm_coeff_le_norm_coeff_prod_pow`: for some monomial ∏ y(μ_i z)^(e i), the norm of its coefficient at α
+-- bounds that of every element of 𝔬_v[[y(μ_i z)]] (`cms2_ring`, Lean `C.multiSeriesRing μ`).
++ cm_lat.exists_norm_coeff_le_norm_coeff_prod_pow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (alpha : ℕ → ℕ) (halpha : sernau.is_midx X_card alpha) :
+    ∃ e : ℕ → ℕ, ∀ H : (ℕ → ℕ) → ℂ, cms2_ring v I_card X_card mu Y H →
+      v (H alpha) ≤ v (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) e alpha)
+  have hf0 := cms2.ys_zero X_card mu Y hY0 I_card
+  have hmx := cm_sharp.exists_monomial_max_norm_coeff p I_card X_card v hv (fun i => sernau.mvps_subst_linear X_card (mu i) Y) hf0
+      (sernau.mvps_one X_card) alpha halpha
+  obtain ⟨e, he, hdeg, hmax⟩ := hmx
+  refine ⟨e, ?_⟩
+  intro H hH
+  obtain ⟨G, hG, hE⟩ := hH
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  have h1 := hmax G hG
+  rw [(hrh.2.2.2.1 (sernau.mvps_subst I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) G) alpha halpha).2,
+      (hrh.2.2.2.1 (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) e) alpha halpha).2] at h1
+  rw [hE alpha halpha]
+  exact h1
+
+-- The coefficient at z0^m z1^n of y(z0)^a y(z1)^b is (Y^a)_m (Y^b)_n.
++ cso.prod_pow2 (Y : ℕ → ℂ) (e : ℕ → ℕ) (m n : ℕ) :
+    sernau.mvps_prod_pow 2 2 (fun i => sernau.mvps_subst_linear 2 (cms2.mu2 i) Y) e (cm_sharp.midx2 m n)
+      = complex.mul (sernau.fps_pow Y (e 0) m) (sernau.fps_pow Y (e 1) n)
+  have hrh2 := sernau.mvps_ring_and_deg_helpers 2 2
+  have hs_pp : sernau.mvps_prod_pow 2 2 (fun i => sernau.mvps_subst_linear 2 (cms2.mu2 i) Y) e (cm_sharp.midx2 m n)
+      = sernau.mvps_mul 2 (sernau.mvps_mul 2 (sernau.mvps_one 2) (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) Y) (e 0)))
+          (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 (cms2.mu2 1) Y) (e 1)) (cm_sharp.midx2 m n)
+    unfold sernau.mvps_prod_pow
+    rfl
+  have hA : ∀ u : ℕ → ℕ, sernau.is_midx 2 u →
+      sernau.mvps_mul 2 (sernau.mvps_one 2) (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) Y) (e 0)) u
+        = sernau.mvps_subst_linear 2 (cms2.mu2 0) (sernau.fps_pow Y (e 0)) u
+    intro u hu
+    rw [(hrh2.2.2.2.1 (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) Y) (e 0)) u hu).1]
+    exact (cms2.sl_pow 2 (cms2.mu2 0) Y (e 0) u hu).symm
+  have hB : ∀ u : ℕ → ℕ, sernau.is_midx 2 u →
+      sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 (cms2.mu2 1) Y) (e 1) u = sernau.mvps_subst_linear 2 (cms2.mu2 1) (sernau.fps_pow Y (e 1)) u
+    intro u hu
+    exact (cms2.sl_pow 2 (cms2.mu2 1) Y (e 1) u hu).symm
+  rw [hs_pp, hrh2.2.2.2.2.2.2 _ _ _ _ (cm_sharp.midx2 m n) hA hB (cso.midx2_midx m n)]
+  exact cm_sharp.coeff_subst_mul_subst (sernau.fps_pow Y (e 0)) (sernau.fps_pow Y (e 1)) m n
+
+-- Lean `exists_norm_coeff_subst_add_le`: the coefficient of z0^m z1^n in y(z0 + z1)^j has norm at most that of
+-- (Y^a)_m (Y^b)_n for some a, b (y(z0 + z1) ∈ 𝔬_v[[y(z0), y(z1)]], `cms2.y_add_mem`).
++ cm_lat.exists_norm_coeff_subst_add_le (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (j m n : ℕ) :
+    ∃ a b : ℕ, v (sernau.mvps_subst_linear 2 cms2.one2 (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) j) (cm_sharp.midx2 m n)) ≤
+      v (complex.mul (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) a m) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) b n))
+  have hY0 := cms2.Y0 w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hadd := cms2.y_add_mem d hd w1 w2 t a1 hC p v hv
+  have hpow := cms2.pow_mem p v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0
+      (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1))) hadd j
+  have hsl := cms2.sl_pow 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)) j
+  have hmem := cms2.congr_mem v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1))
+      (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1))) j)
+      (sernau.mvps_subst_linear 2 cms2.one2 (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) j))
+      (cms2.eqm_symm 2 (sernau.mvps_subst_linear 2 cms2.one2 (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) j))
+        (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1))) j) hsl) hpow
+  have hex := cm_lat.exists_norm_coeff_le_norm_coeff_prod_pow p v hv (ctaylor (cm_phi w1 w2 t a1)) hY0 2 2 cms2.mu2
+      (cm_sharp.midx2 m n) (cso.midx2_midx m n)
+  obtain ⟨e, he⟩ := hex
+  refine ⟨e 0, e 1, ?_⟩
+  have h1 := he (sernau.mvps_subst_linear 2 cms2.one2 (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) j)) hmem
+  rw [cso.prod_pow2 (ctaylor (cm_phi w1 w2 t a1)) e m n] at h1
+  exact h1
+
+-- Lean `maxDerivNorm_add_le`: the greatest norm is submultiplicative (the least valuation of g⁽ⁿ⁾(0) is superadditive).
++ cm_lat.max_deriv_norm_add_le (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (m n : ℕ) :
+    max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) (m + n)
+      ≤ max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) m * max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) n
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hgen := cv_ring.gen_mem p v hv (ctaylor (cm_phi w1 w2 t a1)) hY
+  obtain ⟨j, hj, hjeq⟩ := cm_lat.max_deriv_norm_eq_pow v (ctaylor (cm_phi w1 w2 t a1)) (m + n)
+  obtain ⟨a, b, hab⟩ := cm_lat.exists_norm_coeff_subst_add_le d hd w1 w2 t a1 hC p v hv j m n
+  have hf := cm_sharp.factorial_mul_coeff_subst_add (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) j) m n
+  rw [hjeq, ← hf, cpadic_place.mul p v hv]
+  have h1 := mul_le_mul_of_nonneg_left.real _ _ (v (complex.of_real ((fact m * fact n : ℕ) : ℝ))) hab (cpadic_place.nonneg p v hv _)
+  have e : v (complex.of_real ((fact m * fact n : ℕ) : ℝ)) *
+      v (complex.mul (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) a m) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) b n))
+      = v (complex.mul (complex.of_real ((fact m : ℕ) : ℝ)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) a m)) *
+        v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) b n))
+    rw [cast_mul.real, complex.of_real_mul]
+    simp only [cpadic_place.mul p v hv]
+    ring
+  have h2 := cm_lat.norm_deriv_le_max_deriv_norm p v hv (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) a)
+      (cv_ring.pow p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (ctaylor (cm_phi w1 w2 t a1)) hgen a) m
+  have h3 := cm_lat.norm_deriv_le_max_deriv_norm p v hv (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) b)
+      (cv_ring.pow p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (ctaylor (cm_phi w1 w2 t a1)) hgen b) n
+  have h4 := mul_le_mul_of_nonneg_right.real _ _ (v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) b n)))
+      h2 (cpadic_place.nonneg p v hv _)
+  have h5 := mul_le_mul_of_nonneg_left.real _ _ (max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) m) h3
+      (cm_lat.max_deriv_norm_nonneg p v hv (ctaylor (cm_phi w1 w2 t a1)) m)
+  linarith
+
+-- ====================================================================================
+-- SECTION 7: THE FORMAL PARAMETER AT POWERS OF q_p AND KATZ'S LIMIT
+-- ====================================================================================
+
+-- Lean `norm_eq_one_of_piPrimeInt_dvd_sub_one`: a number ≡ 1 modulo π_p is a unit at v.
++ cm_sharp.norm_eq_one_of_pi_dvd_sub_one (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ)
+    (hx : cv_edvd v (pi_prime d p) (complex.sub x complex.one)) : v x = 1
+  obtain ⟨c, hc, he⟩ := hx
+  have hpi := pi_prime.val_lt_one d p v hv
+  have hpi0 := cpadic_place.nonneg p v hv (pi_prime d p)
+  have hsmall : v (complex.mul (pi_prime d p) c) < v complex.one
+    rw [cpadic_place.mul p v hv, cpadic_place.one p v hv]
+    have h1 := mul_le_mul_of_nonneg_left.real (v c) 1 (v (pi_prime d p)) hc hpi0
+    linarith
+  have ex : x = complex.add complex.one (complex.mul (pi_prime d p) c)
+    rw [← he]
+    ring
+  rw [ex, cpadic_place.strict_add p v hv complex.one (complex.mul (pi_prime d p) c) hsmall, cpadic_place.one p v hv]
+
++ cso.rpow_zero (x : ℝ) : rpow x 0 = 1
+  unfold rpow
+  rw [zero_mul.real, exp_zero]
+
+-- Lean `norm_coeff_formalParam_of_eq_primeNorm_pow`: if n + 1 is a power of q_p, the coefficient of z^(n+1) in the formal
+-- parameter T = `cm_fparam` has v = (p^ρ_p)^n, i.e. valuation −n ρ_p.
++ cm_lat.norm_coeff_formal_param_of_eq_prime_norm_pow (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (n j : ℕ) (hn : n + 1 = prime_norm d p ^ j) :
+    v (cm_fparam d p w1 w2 t a1 (n + 1)) = (rpow (p : ℝ) (varpi_val d p)) ^ n
+  have hsc := cm_fparam.scaled d hdp hd w1 w2 t a1 hC p v hv
+  obtain ⟨vp, Yp, hvp, hYpi, hscale, hdvd, hcoeff⟩ := hsc
+  obtain ⟨u, hu, hYu⟩ := hcoeff (n + 1)
+  have hex : ∃ i : ℕ, n + 1 = (prime_norm d p) ^ i := ⟨j, hn⟩
+  rw [if_pos hex] at hYu
+  have hY1 : v (Yp (n + 1)) = 1 := cm_sharp.norm_eq_one_of_pi_dvd_sub_one d p v hv (Yp (n + 1)) ⟨u, hu, hYu⟩
+  have hk : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) (n + 1) = sernau.fps_smul vp Yp (n + 1) := by rw [hscale]
+  rw [isr.resc_def, isr.smul_def] at hk
+  have hv2 : v (complex.mul (cpow_nat vp (n + 1)) (cm_fparam d p w1 w2 t a1 (n + 1))) = v (complex.mul vp (Yp (n + 1))) := by rw [hk]
+  rw [cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.pow p v hv, hY1, hvp, pow_succ.real] at hv2
+  have hw := rpow.pos (p : ℝ) (-varpi_val d p)
+  have hi := mul_inv_cancel.real (rpow (p : ℝ) (-varpi_val d p)) (by linarith)
+  have h1 : (rpow (p : ℝ) (-varpi_val d p)) ^ n * v (cm_fparam d p w1 w2 t a1 (n + 1)) = 1
+    linear_combination (1 / rpow (p : ℝ) (-varpi_val d p)) * hv2 - ((rpow (p : ℝ) (-varpi_val d p)) ^ n * v (cm_fparam d p w1 w2 t a1 (n + 1)) - 1) * hi
+  have h2 : (rpow (p : ℝ) (varpi_val d p)) ^ n * (rpow (p : ℝ) (-varpi_val d p)) ^ n = 1
+    rw [← mul_pow.real, ← rpow.add]
+    have e0 : varpi_val d p + -varpi_val d p = 0 := by ring
+    rw [e0, cso.rpow_zero, one_pow.real]
+  linear_combination (-(v (cm_fparam d p w1 w2 t a1 (n + 1)))) * h2 + ((rpow (p : ℝ) (varpi_val d p)) ^ n) * h1
+
+-- Lean `pow_le_maxDerivNorm_of_eq_primeNorm_pow`: if n + 1 is a power of q_p, the greatest norm of g⁽ⁿ⁺¹⁾(0) on
+-- 𝔬_v[[Y]] is at least p^(−n γ_p), attained up to this bound by the formal parameter.
++ cm_lat.pow_le_max_deriv_norm_of_eq_prime_norm_pow (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (n j : ℕ) (hn : n + 1 = prime_norm d p ^ j) :
+    (rpow (p : ℝ) (-gamma_prime d p)) ^ n ≤ max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) (n + 1)
+  have hT := (cm_fparam.gen d hdp hd w1 w2 t a1 hC p v hv).2.1
+  have hle := cm_lat.norm_deriv_le_max_deriv_norm p v hv (ctaylor (cm_phi w1 w2 t a1)) (cm_fparam d p w1 w2 t a1) hT (n + 1)
+  rw [cpadic_place.mul p v hv, cm_lat.norm_coeff_formal_param_of_eq_prime_norm_pow d hdp hd w1 w2 t a1 hC p v hv n j hn] at hle
+  have hleg := cm_sharp.rpow_pow_le_norm_factorial_succ p v hv n
+  have e : rpow (p : ℝ) (-gamma_prime d p) = rpow (p : ℝ) (-(1 / ((p : ℝ) - 1))) * rpow (p : ℝ) (varpi_val d p)
+    rw [← rpow.add, gamma_prime.def]
+    have e2 : -(1 / ((p : ℝ) - 1) - varpi_val d p) = -(1 / ((p : ℝ) - 1)) + varpi_val d p := by ring
+    rw [e2]
+  rw [e, mul_pow.real]
+  have hR := pow_nonneg.real (rpow (p : ℝ) (varpi_val d p)) n (le_of_lt.real _ _ (rpow.pos (p : ℝ) (varpi_val d p)))
+  have h1 := mul_le_mul_of_nonneg_right.real _ _ ((rpow (p : ℝ) (varpi_val d p)) ^ n) hleg hR
+  linarith
+
+-- Lean `katz_divisibility_limit` (the headline): for every n some f ∈ 𝔬_v[[Y]] has v(f⁽ⁿ⁾(0)) = v(n!·f_n) ≥ p^(−n γ_p),
+-- i.e. valuation at most n γ_p: no divisibility of derivatives better than the rate γ_p = 1/(p − 1) − ρ_p holds.
++ cm_lat.katz_divisibility_limit (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (n : ℕ) :
+    ∃ f : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f ∧
+      (rpow (p : ℝ) (-gamma_prime d p)) ^ n ≤ v (complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (f n))
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hp2 : 2 ≤ p := hv.1.1
+  have hc2p := (cast_le.real 2 p).mpr hp2
+  have hb_pos := rpow.pos (p : ℝ) (-gamma_prime d p)
+  have hg0 := gamma_prime.nonneg d p hv.1
+  have hb_le : rpow (p : ℝ) (-gamma_prime d p) ≤ 1 := rpow.neg_le_one (p : ℝ) (-gamma_prime d p) (by linarith) (by linarith)
+  have hq := prime_norm.one_lt d p hv.1
+  have hsplit : ∀ Q : ℕ, 0 < Q → ∃ m : ℕ, m + 1 = Q := by intro Q hQ; exact ⟨Q - 1, by omega⟩
+  have h_large : ∀ M : ℕ, ∃ q : ℕ, M ≤ q ∧ (rpow (p : ℝ) (-gamma_prime d p)) ^ q ≤ max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1)) q
+    intro M
+    have hM : M < prime_norm d p ^ M := lt_pow_self.nat (prime_norm d p) M (by omega)
+    have hm := hsplit (prime_norm d p ^ M) (by omega)
+    obtain ⟨m, hm1⟩ := hm
+    refine ⟨m + 1, by omega, ?_⟩
+    have h1 := cm_lat.pow_le_max_deriv_norm_of_eq_prime_norm_pow d hdp hd w1 w2 t a1 hC p v hv m M hm1
+    have h2 := pow_le_pow_of_le_one.real (rpow (p : ℝ) (-gamma_prime d p)) m (m + 1) (by linarith) hb_le (by omega)
+    linarith
+  have h_le := cm_sharp.pow_le_of_submultiplicative (max_deriv_norm v (ctaylor (cm_phi w1 w2 t a1))) (rpow (p : ℝ) (-gamma_prime d p))
+      hb_pos hb_le (cm_lat.max_deriv_norm_zero p v hv (ctaylor (cm_phi w1 w2 t a1)))
+      (cm_lat.max_deriv_norm_nonneg p v hv (ctaylor (cm_phi w1 w2 t a1))) (cm_lat.max_deriv_norm_le_one d hd w1 w2 t a1 hC p v hv)
+      (cm_lat.max_deriv_norm_add_le d hd w1 w2 t a1 hC p v hv) h_large n
+  obtain ⟨f, hf, heq⟩ := cm_lat.exists_norm_deriv_eq_max_deriv_norm p v hv (ctaylor (cm_phi w1 w2 t a1)) hY n
+  refine ⟨f, hf, ?_⟩
+  rw [heq]
+  exact h_le
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_sharp.exists_monomial_max_norm_coeff
+#axioms cm_sharp.pow_le_of_submultiplicative
+#axioms cm_sharp.rpow_pow_le_norm_factorial_succ
+#axioms cm_sharp.factorial_mul_coeff_subst_add
+#axioms cm_sharp.coeff_subst_mul_subst
+#axioms cm_lat.exists_is_greatest_norm_deriv
+#axioms cm_lat.exists_norm_deriv_eq_max_deriv_norm
+#axioms cm_lat.norm_deriv_le_max_deriv_norm
+#axioms cm_lat.max_deriv_norm_nonneg
+#axioms cm_lat.norm_deriv_le_one
+#axioms cm_lat.max_deriv_norm_le_one
+#axioms cm_lat.max_deriv_norm_zero
+#axioms cm_lat.exists_norm_coeff_le_norm_coeff_prod_pow
+#axioms cm_lat.exists_norm_coeff_subst_add_le
+#axioms cm_lat.max_deriv_norm_add_le
+#axioms cm_sharp.norm_eq_one_of_pi_dvd_sub_one
+#axioms cm_lat.norm_coeff_formal_param_of_eq_prime_norm_pow
+#axioms cm_lat.pow_le_max_deriv_norm_of_eq_prime_norm_pow
+#axioms cm_lat.katz_divisibility_limit

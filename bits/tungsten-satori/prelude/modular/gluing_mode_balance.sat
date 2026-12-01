@@ -1,0 +1,48 @@
+-- Cancellation on the surviving frequencies of a family of translated periods.
+import modular.named_mode_factors
+
++ SplitPrincipalPlaces.annihilator_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (p q : ℕ → ℂ)
+    (eq : ∀ h<(V.sample_frame B).dim, V.column_annihilator B e s (V.refined_digit B h) → p h=q h) :
+    V.annihilator_mode_sum B e s p=V.annihilator_mode_sum B e s q
+  unfold SplitPrincipalPlaces.annihilator_mode_sum; congr 1; apply csum.congr; intro h hh
+  by_cases yes : V.column_annihilator B e s (V.refined_digit B h); (rw [if_pos yes,if_pos yes,eq h hh yes]); (rw [if_neg yes,if_neg yes])
+
++ SplitPrincipalPlaces.annihilator_sub (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (p q : ℕ → ℂ) :
+    V.annihilator_mode_sum B e s (fun h => complex.sub (p h) (q h))=complex.sub (V.annihilator_mode_sum B e s p) (V.annihilator_mode_sum B e s q)
+  set F := V.sample_frame B with hF; set keep := fun h => V.column_annihilator B e s (V.refined_digit B h) with hk
+  set ph := fun h => complex.conj (complex.mul (V.fixed_character B (V.refined_digit B h)) (V.marked_character B h)) with hp
+  set entry := fun (f : ℕ → ℂ) h => if keep h then complex.mul (f h) (ph h) else complex.zero with he
+  have eq : ∀ h<F.dim, entry (fun k => complex.sub (p k) (q k)) h=complex.sub (entry p h) (entry q h)
+    intro h hh; rw [he]; by_cases yes : keep h; (rw [if_pos yes,if_pos yes,if_pos yes]; ring); (rw [if_neg yes,if_neg yes,if_neg yes,complex.sub_self])
+  have law := csum.congr F.dim _ _ eq; rw [csum.sub,he,hk,hp] at law
+  unfold SplitPrincipalPlaces.annihilator_mode_sum; rw [←hF,law]; ring
+
+-> SplitPrincipalPlaces.mode_balance (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (n : ℕ) (beta : ℂ) (actual named : ℕ → ℕ → ℂ) : ℂ :=
+  V.annihilator_mode_sum B e s (fun h => complex.sub (csum n (fun z => actual z h)) (complex.mul beta (csum n (fun z => named z h))))
+
++ SplitPrincipalPlaces.mode_balance_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (n : ℕ) (beta : ℂ) (actual named : ℕ → ℕ → ℂ) :
+    csum n (fun z => complex.sub (V.annihilator_mode_sum B e s (actual z)) (complex.mul beta (V.annihilator_mode_sum B e s (named z))))=V.mode_balance B e s n beta actual named
+  unfold SplitPrincipalPlaces.mode_balance; rw [csum.sub,SplitPrincipalPlaces.annihilator_sub,SplitPrincipalPlaces.annihilator_scale,SplitPrincipalPlaces.annihilator_csum,SplitPrincipalPlaces.annihilator_csum,csum.scale_left]
+
++ SplitPrincipalPlaces.mode_balance_zero (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (n : ℕ) (beta : ℂ) (actual named : ℕ → ℕ → ℂ)
+    (eq : ∀ h<(V.sample_frame B).dim, V.column_annihilator B e s (V.refined_digit B h) → csum n (fun z => actual z h)=complex.mul beta (csum n (fun z => named z h))) :
+    V.mode_balance B e s n beta actual named=complex.zero
+  unfold SplitPrincipalPlaces.mode_balance; rw [←SplitPrincipalPlaces.annihilator_zero V B e s]; apply SplitPrincipalPlaces.annihilator_congr
+  intro h hh yes; rw [eq h hh yes,complex.sub_self]
+
++ complex.conj_line_balance (x y line b : ℂ) (error : complex.sub x y=complex.conj (complex.mul line b)) :
+    (x=y ↔ line=complex.zero ∨ b=complex.zero)
+  constructor
+  · intro same; rw [same,complex.sub_self] at error
+    by_cases zero : line=complex.zero
+    · left; exact zero
+    · right; have prod : complex.mul line b=complex.zero := by rw [←complex.conj_conj (complex.mul line b),←error]; rfl
+      by_cases z : b=complex.zero
+      · exact z
+      · exfalso; exact complex.mul_ne_zero line b zero z prod
+  · intro either; apply cfs.eq_of_sub_eq_zero x y; rw [error]
+    obtain l | r := either; (rw [l,complex.zero_mul]; rfl); (rw [r,complex.mul_zero]; rfl)
+
+#axioms SplitPrincipalPlaces.mode_balance_sum
+#axioms SplitPrincipalPlaces.mode_balance_zero
+#axioms complex.conj_line_balance

@@ -89,6 +89,7 @@ import modular.column_residue_kernel
 import modular.column_fourier_annihilator
 import modular.named_gluing_modes
 import modular.named_mode_factors
+import modular.gluing_mode_balance
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -999,6 +1000,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.mode_weight_bounds
 #axioms SplitPrincipalPlaces.annihilator_limit
 #axioms FourierBlockSeries.annihilator_period
+#axioms SplitPrincipalPlaces.mode_balance_sum
+#axioms SplitPrincipalPlaces.mode_balance_zero
+#axioms complex.conj_line_balance
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

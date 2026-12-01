@@ -1,0 +1,238 @@
+-- Plancherel normalization of the determinant character on its exact support.
+import modular.tame_point_amplitude
+import sum_support
+
++ ResidueRepresentatives.trace_columns (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (c : ℂ) (hF : ctp.field_ok d N) (pw : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (sc : cm_finite_phase.is_residue_scale d N w c) :
+    let F := R.trace_frame d N w c in ∀ a<R.count, ∀ b<R.count, cdot R.count (fun i => F.basis i a) (fun i => F.basis i b)=complex.mul (cmat.nat_entry R.count) (cmat.id a b)
+  intro a aa b bb; set F := R.trace_frame d N w c with hF0; set u := R.rep a with hu; set v := R.rep b with hv; set z := complex.sub v u with hz
+  set ch := cm_finite_phase.residue_char d N w c with hc
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have iu := cover.integral a aa; have iv := cover.integral b bb; rw [←hu] at iu; rw [←hv] at iv
+  have ez := csubring.sub_mem _ field.1 v u iv.1 iu.1; rw [←hz] at ez
+  have iz := nfres.sub_le p w pw v u 1 (iv.2 p w pw) (iu.2 p w pw); rw [←hz] at iz
+  have row : ∀ i<R.count, complex.mul (complex.conj (F.basis i a)) (F.basis i b)=ch (complex.mul z (R.rep i))
+    intro i ii; set t := R.rep i with ht
+    have it := (cover.integral i ii).1; rw [←ht] at it
+    have first : F.basis i a=ch (complex.mul t u) := by rw [hF0,hc,ht,hu]; rfl
+    have second : F.basis i b=ch (complex.mul t v) := by rw [hF0,hc,ht,hv]; rfl
+    have add := cm_finite_phase.residue_add d N w hF.prime hF.d4 hF.N1_pos hF.not_dvd c sc (complex.mul z t) (complex.mul t u) (field.1.2.2.2.2 _ _ ez it) (field.1.2.2.2.2 _ _ it iu.1)
+    have alg : complex.add (complex.mul z t) (complex.mul t u)=complex.mul t v := by rw [hz]; ring
+    rw [alg] at add; simp only [←hc] at add
+    have unit : complex.abs (ch (complex.mul t u))=1 := by rw [hc]; unfold cm_finite_phase.residue_char cm_finite_phase.local; apply cm_finite_phase.unit
+    have one : complex.mul (ch (complex.mul t u)) (complex.conj (ch (complex.mul t u)))=complex.one := by rw [complex.mul_conj,←complex.abs_sq,unit]; norm_num
+    rw [first,second,add]; calc complex.mul (complex.conj (ch (complex.mul t u))) (complex.mul (ch (complex.mul z t)) (ch (complex.mul t u)))=complex.mul (ch (complex.mul z t)) (complex.mul (ch (complex.mul t u)) (complex.conj (ch (complex.mul t u)))) := by ring
+      _ =ch (complex.mul z t) := by rw [one,complex.mul_one]
+  have sum := ResidueRepresentatives.character_sum R d N p w hF.prime hF.d4 hF.N1_pos hF.not_dvd pw cover sep c sc z ez iz; rw [←hc] at sum
+  have same : w z<1 ↔ a=b
+    constructor
+    · intro small; have near : nfres.cong w (R.rep b) (R.rep a) := by unfold nfres.cong; rw [←hu,←hv,←hz]; exact small
+      exact (sep b bb a aa near).symm
+    · intro eq; rw [hz,hv,hu,eq,complex.sub_self,cpadic_place.zero p w pw]; decide
+  unfold cdot; rw [csum.congr R.count _ _ row,sum,same]; unfold cmat.id cmat.nat_entry
+  by_cases eq : a=b; (rw [if_pos eq,if_pos eq,complex.mul_one]); (rw [if_neg eq,if_neg eq,complex.mul_zero])
+
++ nfmk.matrix_tensor_gram (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (B : ℕ → ℕ → ℕ → ℂ)
+    (cols : ∀ t<n, ∀ a<R t, ∀ b<R t, cdot (R t) (fun i => B t i a) (fun i => B t i b)=complex.mul (cmat.nat_entry (R t)) (cmat.id a b)) :
+    let q := prod_below n R in let F := MetricFrame.mk q q cmat.id (nfmk.matrix_tensor n R B) in ∀ a<q, ∀ b<q, F.gram a b=complex.mul (cmat.nat_entry q) (cmat.id a b)
+  intro a aa b bb; set q := prod_below n R with hq; set U := nfmk.matrix_tensor n R B with hU; set F := MetricFrame.mk q q cmat.id U with hF; set digit := nfmk.digit R n with hd
+  have shape : F.ambient=q ∧ F.metric=cmat.id ∧ F.basis=U := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have gram : F.gram a b=csum q (fun i => complex.mul (complex.conj (U i a)) (U i b))
+    unfold MetricFrame.gram; rw [shape.1,shape.2.1,shape.2.2,cmat.cross_gram_entry]; unfold cmat.pairing cdot
+    apply csum.congr; intro i ii; rw [cmat.apply_id_m50 q (fun j => U j b) i ii]
+  set f := fun t i => complex.mul (complex.conj (B t i (digit a t))) (B t i (digit b t)) with hf
+  have row : ∀ i<q, complex.mul (complex.conj (U i a)) (U i b)=cprod_c n (fun t => f t (digit i t))
+    intro i ii; rw [hU]; unfold nfmk.matrix_tensor; rw [cmh.cprod_conj,←cprod_c.mul,hf,hd]
+  have all := nfmk.sum_tensor n R f pos; rw [←hq,←hd] at all
+  have factor : ∀ t<n, csum (R t) (f t)=complex.mul (cmat.nat_entry (R t)) (if digit a t=digit b t then complex.one else complex.zero)
+    intro t tt; have da := nfmk.digit_bound R n pos a t tt; have db := nfmk.digit_bound R n pos b t tt; rw [←hd] at da db
+    have col := cols t tt _ da _ db; unfold cdot cmat.id at col; rw [hf]; exact col
+  have flag : (∀ t<n, digit a t=digit b t) ↔ a=b
+    constructor; (intro eq; rw [hd] at eq; rw [hq] at aa bb; exact nfmk.digit_ext n R pos a b aa bb eq); (intro eq t tt; rw [eq])
+  rw [gram,csum.congr q _ _ row,all,cprod_c.congr n _ _ factor,cprod_c.mul,cprod_c.indicators,flag]; unfold cmat.nat_entry cmat.id; rw [nfmk.cprod_nat,←hq]
+
++ TameFourierChart.minor_parseval (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (hF : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let F := A.minor_frame Q d N r in ∀ u v : Vec (F.ambient), complex.mul (cmat.nat_entry F.dim) (cdot F.dim (F.coordinates u) (F.coordinates v))=cdot F.ambient u v
+  intro u v; set F := A.minor_frame Q d N r with hF0; set m := r*r with hm; set n := Q.count*m with hn; set R := A.entry_radix r with hR
+  set K := fun t => let k := t/m in ((A.residues k).trace_frame d N (Q.place k) (A.scale k)).basis with hK
+  have form : F=MetricFrame.mk (prod_below n R) (prod_below n R) cmat.id (nfmk.matrix_tensor n R K) := by rw [hF0,hK,hR,hn,hm]; rfl
+  have slot : ∀ t<n, t/m<Q.count
+    intro t tt; have mp : 0<m := by by_contra no; have z : m=0 := by omega; rw [hn,z,mul_zero.nat] at tt; omega
+    exact (div_lt_iff_lt_mul.nat _ _ _ mp).mpr (by rw [←hn]; exact tt)
+  have count : ∀ t : ℕ, R t=(A.residues (t/m)).count := by intro t; rw [hR,hm]; rfl
+  have pos : ∀ t<n, 0<R t := by intro t tt; rw [count]; exact (chart.covers _ (slot t tt)).pos
+  have gram := nfmk.matrix_tensor_gram n R pos K (by intro t tt; have kk:=slot t tt; obtain ⟨p,pw⟩:=places _ kk; rw [count,hK]; exact ResidueRepresentatives.trace_columns (A.residues (t/m)) d N p (Q.place (t/m)) (A.scale (t/m)) hF pw (chart.covers _ kk) (chart.separated _ kk) (chart.conductor _ kk))
+  rw [←form] at gram; have shape : F.dim=prod_below n R := by rw [form]; rfl
+  have ready := (TameFourierChart.minor_coordinates A Q d N r hF.prime hF.d4 hF.N1_pos hF.not_dvd places chart).1; rw [←hF0] at ready
+  apply MetricFrame.parseval_scalar_gram F _ (by rw [form]; rfl) ready (by rw [form]; rfl)
+  intro a aa b bb; rw [shape] at aa bb; rw [shape]; exact gram a aa b bb
+
++ TameFourierChart.cell_count_eq_dim (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) : Q.cell_count A.residues r=(A.minor_frame Q d N r).dim
+  set P := fun k => (A.residues k).count with hP; set m := r*r with hm
+  have left : Q.cell_count A.residues r=prod_below Q.count (fun k => (P k)^m) := by rw [hP,hm]; unfold TamePlaceList.cell_count ResidueRepresentatives.square_radix; trivial
+  have right : (A.minor_frame Q d N r).dim=prod_below (Q.count*m) (fun t => P (t/m)) := by rw [hP,hm]; rfl
+  rw [left,right,nfmk.product_repeated_radix,nfmk.product_powers]
+
++ TameFourierChart.cell_frequency_matrix (A : TameFourierChart) (Q : TamePlaceList) (r t k : ℕ) (pos : ∀ k<Q.count, 0<(A.residues k).count) (kk : k<Q.count) :
+    let h := A.cell_code Q r t in ∀ i<r, ∀ j<r, (A.residues k).rep (A.frequency_digit Q r h k (i*r+j))=Q.cell_matrix A.residues r t k i j
+  intro i ii j jj; set m := r*r with hm; set s := i*r+j with hs; set u := k*m+s with hu
+  have a := mul_le_mul_right.nat r (i+1) r (by omega); have ss : s<m := by rw [hs,hm]; nlinarith
+  have bound := mul_le_mul_right.nat m (k+1) Q.count (by omega); have uu : u<Q.count*m := by rw [hu]; nlinarith
+  have row := div_mod_unique.nat s r i j (by rw [hs]; ring) jj; have place := div_mod_unique.nat u m k s (by rw [hu]; ring) ss
+  have digit := (TameFourierChart.cell_code_spec A Q r pos).2.1 t u (by rw [←hm]; exact uu)
+  unfold TameFourierChart.cell_digit at digit; rw [←hm,←place.1,←place.2,←row.1,←row.2] at digit
+  unfold TameFourierChart.frequency_digit TamePlaceList.cell_matrix; rw [←hm,←hu,digit]
+
++ TameFourierChart.determinant_samples.abs (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hF : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let F := A.minor_frame Q d N r in ∀ h<F.dim, complex.abs (A.determinant_samples Q r psi h)=(if A.unit_frequency Q r h then 1 else 0)
+  intro h hh; set F := A.minor_frame Q d N r with hF0; set L := Q.cell_count A.residues r with hL; set code := A.cell_code Q r with hc
+  have pos : ∀ k<Q.count, 0<(A.residues k).count := by intro k kk; exact (chart.covers k kk).pos
+  have dim := TameFourierChart.cell_count_eq_dim A Q d N r; rw [←hL,←hF0] at dim
+  have spec := TameFourierChart.cell_code_spec A Q r pos; simp only [←hL,←hc] at spec
+  have size : prod_below (Q.count*(r*r)) (A.entry_radix r)=F.dim := by rw [hF0]; rfl
+  have bound : ∀ t<L, code t<L := by intro t tt; rw [dim,←size]; exact spec.1 t
+  obtain ⟨t,tt,eq⟩ := fin_inj.surj L code bound spec.2.2 h (by rw [dim]; exact hh)
+  have sample := cmat.index_values_at L code (Q.cell_value A.residues r psi) t tt spec.2.2
+  rw [eq,hL,hc] at sample; unfold TameFourierChart.determinant_samples; rw [sample]
+  set v := fun k => cmat.det r (Q.cell_matrix A.residues r t k) with hv
+  set term := fun k => cres_char.residue_value (Q.place k) (psi (Q.place k)) (v k) with ht
+  have val : Q.cell_value A.residues r psi t=cprod_c Q.count term := by unfold TamePlaceList.cell_value; rw [ht,hv]
+  have wh : A.unit_frequency Q r h ↔ ∀ k<Q.count, (Q.place k) (v k)=1
+    have det : ∀ k<Q.count, cmat.det r (fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j)))=v k
+      intro k kk; rw [hv]; apply cmat.det_congr; have e := TameFourierChart.cell_frequency_matrix A Q r t k pos kk; rw [←hc,eq] at e; exact e
+    constructor; (intro unit k kk; rw [←det k kk]; exact unit k kk); (intro all k kk; rw [det k kk]; exact all k kk)
+  rw [val]; by_cases good : A.unit_frequency Q r h
+  · rw [if_pos good]; apply cprod_c.abs_unit; intro k kk; have radius := wh.mp good k kk
+    obtain ⟨p,pw⟩ := places k kk; have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+    have mem : cm_field d N (v k)
+      rw [hv]; apply csubring.det_bounded (cm_field d N) field.1; intro i ii j jj; unfold TamePlaceList.cell_matrix
+      exact ((chart.covers k kk).integral _ (frect.decode_valid (A.residues k).count r r (Q.cell_index A.residues r t k) (pos k kk) i ii j jj)).1
+    rw [ht]; unfold cres_char.residue_value; rw [if_pos radius]; apply hsu.abs_one
+    exact hexist.res_unit _ _ (cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd) p _ pw _ (chars k kk) _ mem radius
+  · have zero : cprod_c Q.count term=complex.zero
+      by_contra ne; apply good; apply wh.mpr; intro k kk; by_contra miss; apply ne; apply cprod_c.zero_factor Q.count term k kk
+      rw [ht]; unfold cres_char.residue_value; rw [if_neg miss]
+    rw [if_neg good,zero,complex.abs_zero]
+
++ cdot.parseval_modulus (n : ℕ) (u v : Vec n) (a : ℝ) (table : complex.mul (cmat.nat_entry n) (cdot n u u)=cdot n v v)
+    (scale : ∀ i<n, complex.abs (u i)=a*complex.abs (v i)) (nonempty : ∃ i<n, v i≠complex.zero) : (n:ℝ)*(a*a)=1
+  set b := fun j => complex.norm_sq (v j) with hb; set E := (∑ j<n, b j) with hE
+  have positive : 0<E
+    rw [hE]; have criterion := sum_below.pos_iff.real b n (by intro i ii; rw [hb]; exact complex.norm_sq_nonneg _); apply criterion.mpr
+    obtain ⟨i,ii,nz⟩ := nonempty; use i; refine ⟨ii,?_⟩; rw [hb,←complex.abs_sq]; have p := complex.abs_pos_of_ne_zero _ nz; exact mul_pos.real _ _ p p
+  have norm : ∀ i<n, complex.norm_sq (u i)=(a*a)*b i := by intro i ii; rw [hb,←complex.abs_sq,←complex.abs_sq,scale i ii]; ring
+  have energy : complex.re (cdot n u u)=(a*a)*E
+    rw [cdot.self_re,hE,←sum_const_mul.real]; apply sum_below.congr; exact norm
+  have val : complex.re (cdot n v v)=E := by rw [cdot.self_re,hE,hb]
+  have real : ∀ z : ℂ, complex.re (complex.mul (cmat.nat_entry n) z)=(n:ℝ)*complex.re z := by intro z; unfold cmat.nat_entry; simp; ring
+  have mass : E=E*((n:ℝ)*(a*a))
+    calc E=complex.re (cdot n v v) := val.symm
+      _ =(n:ℝ)*((a*a)*E) := by rw [←table,real,energy]
+      _ =E*((n:ℝ)*(a*a)) := by ring
+  have nz : E≠0 := by linarith
+  calc (n:ℝ)*(a*a)=E*((n:ℝ)*(a*a))/E := (mul_div_cancel_left.real E _ nz).symm
+    _ =1 := by rw [←mass,div_self.real E nz]
+
++ TameFourierChart.gauss_factor.norm (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hF : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let r := B.columns in let F := A.minor_frame Q d N r in let T := A.determinant_packet Q d N B psi in let G := A.gauss_factor Q d N r psi in
+    (∀ h : ℕ, T.coefficient h≠complex.zero → A.unit_frequency Q r h) → ((F.dim):ℝ)*(complex.abs G*complex.abs G)=1
+  intro supp; set r := B.columns with hr; set F := A.minor_frame Q d N r with hF0; set T := A.determinant_packet Q d N B psi with hT
+  set G := A.gauss_factor Q d N r psi with hG; set v := A.determinant_samples Q r psi with hv
+  have coord := TameFourierChart.determinant_coordinates A Q d N B psi hF.prime hF.d4 hF.N1_pos hF.not_dvd places chart; simp only [←hr,←hF0,←hT,←hv] at coord
+  have parse := TameFourierChart.minor_parseval A Q d N r hF places chart; rw [←hF0] at parse; have eq := parse v v
+  have square : F.ambient=F.dim := by rw [hF0]; rfl
+  rw [square] at eq
+  have amp := TameFourierChart.determinant_samples.abs A Q d N r psi hF places chart chars; rw [←hF0,←hv] at amp
+  apply cdot.parseval_modulus F.dim (F.coordinates v) v (complex.abs G) eq
+  · intro h hh; rw [←coord.2.2.2 h hh,amp h hh]; by_cases unit : A.unit_frequency Q r h
+    · have g := TameFourierChart.determinant_gauss_coefficient A Q d N B psi h hF.prime hF.d4 hF.N1_pos hF.not_dvd places chart chars (by rw [←hr]; exact unit)
+      simp only [←hr,←hG,←hT] at g; rw [g,complex.abs_mul,TameFourierChart.inverse_det_character.abs A Q d N r psi h hF places chart chars unit,if_pos unit]
+    · have zero : T.coefficient h=complex.zero := by by_contra nz; exact unit (supp h nz)
+      rw [zero,complex.abs_zero,if_neg unit,mul_zero.real]
+  · obtain ⟨t,tt,one⟩ := TameFourierChart.identity_cell A Q d N r psi (cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd) places chart chars
+    use A.cell_code Q r t; refine ⟨(by rw [hF0]; exact (TameFourierChart.cell_code_spec A Q r (by intro k kk; exact (chart.covers k kk).pos)).1 t),?_⟩
+    rw [coord.2.2.1 t tt,one]; exact complex.one_ne_zero
+
+-> SplitPrincipalPlaces.physical_mass (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) : ℕ :=
+  let K := V.frequency_count ((B.large+B.small)*B.columns) in (K*K)*(A.minor_frame Q d N B.columns).dim
+
++ SplitPrincipalPlaces.physical_scale.norm (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hF : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k)))
+    (prime : ∀ k<V.count, 0<V.prime k) :
+    let T := A.determinant_packet Q d N B psi in let C := V.physical_scale A Q B d N psi in let M := V.physical_mass A Q B d N in
+    (∀ h : ℕ, T.coefficient h≠complex.zero → A.unit_frequency Q B.columns h) → 0<M ∧ (M:ℝ)*(complex.abs C*complex.abs C)=1
+  intro support; set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set K := V.frequency_count m with hK; set q := (A.minor_frame Q d N r).dim with hq
+  set G := A.gauss_factor Q d N r psi with hG; set C := V.physical_scale A Q B d N psi with hC; set M := V.physical_mass A Q B d N with hM
+  have gauss := TameFourierChart.gauss_factor.norm A Q d N B psi hF places chart chars; simp only [←hr,←hq,←hG] at gauss; have norm := gauss support
+  have kp : 0<K := by rw [hK]; exact nfmk.prod_positive _ _ (SplitPrincipalPlaces.radix_positive V m prime)
+  have qp : 0<q := by by_contra bad; have z : q=0 := by omega; rw [z,cast_zero.real,zero_mul.real] at norm; linarith
+  have shape : M=(K*K)*q := by rw [hM,hK,hq,hm,hr]; rfl
+  have cn : cmat.nat_entry K≠complex.zero := by unfold cmat.nat_entry; exact complex.of_real_nat_ne_zero K kp
+  have kr := (cast_pos.real K).mpr kp
+  have mag : complex.abs (cmat.nat_entry K)=(K:ℝ) := by unfold cmat.nat_entry; exact complex.abs_of_real_nonneg _ (by linarith)
+  have val : complex.abs C=(1/(K:ℝ))*complex.abs G
+    rw [hC]; unfold SplitPrincipalPlaces.physical_scale; simp only [←hr,←hm,←hK,←hG]; rw [complex.abs_mul,complex.abs_inv_eq _ cn,mag]
+  have inv : (K:ℝ)*(1/(K:ℝ))=1 := by field_simp
+  have undo : (K:ℝ)*complex.abs C=complex.abs G := by rw [val,←mul_assoc.real,inv,one_mul.real]
+  rw [shape]; refine ⟨mul_pos.nat _ _ (mul_pos.nat _ _ kp kp) qp,?_⟩; rw [cast_mul.real,cast_mul.real]
+  calc (((K:ℝ)*(K:ℝ))*(q:ℝ))*(complex.abs C*complex.abs C)=(q:ℝ)*(((K:ℝ)*complex.abs C)*((K:ℝ)*complex.abs C)) := by ring
+    _ =1 := by rw [undo,norm]
+
++ fock.half_weight.energy (n D : ℕ) (x : Vec n) :
+    let w := fock.half_weight n D x in (4:ℝ)^D*(w*w)=exp (3*complex.re (cdot n x x)/4)
+  have power : (4:ℝ)^D*((1/2:ℝ)^D*(1/2:ℝ)^D)=1
+    induction D with j ih
+    · rw [pow_zero.real,pow_zero.real]; ring
+    · rw [succ_eq_add_one.nat,pow_succ.real,pow_succ.real]; nlinarith
+  set t := 3*complex.re (cdot n x x)/8 with ht; have exp2 : exp t*exp t=exp (3*complex.re (cdot n x x)/4) := by rw [←exp_add]; congr 1; rw [ht]; ring
+  unfold fock.half_weight; rw [←ht]; calc (4:ℝ)^D*(((1/2:ℝ)^D*exp t)*((1/2:ℝ)^D*exp t))=((4:ℝ)^D*((1/2:ℝ)^D*(1/2:ℝ)^D))*(exp t*exp t) := by ring
+    _ =exp (3*complex.re (cdot n x x)/4) := by rw [power,one_mul.real,exp2]
+
++ fock.half_weight.shell (n D M : ℕ) (x : Vec n) (a : ℝ) (mp : 0<M) (nn : 0≤a) (norm : (M:ℝ)*(a*a)=1) :
+    let energy := complex.re (cdot n x x) in (fock.half_weight n D x=a ↔ energy=(4/3)*log ((4:ℝ)^D/(M:ℝ))) ∧ (fock.half_weight n D x=a → (M:ℝ)≤(4:ℝ)^D)
+  set E := complex.re (cdot n x x) with hE; set w := fock.half_weight n D x with hw; set p := (4:ℝ)^D with hp
+  have eq := fock.half_weight.energy n D x; rw [←hE,←hw,←hp] at eq
+  have pos := fock.half_weight_pos n D x; rw [←hw] at pos
+  have real := (cast_pos.real M).mpr mp; have pp : 0<p := by rw [hp]; exact pow_pos.real _ _ (by decide)
+  have divpos := div_pos.real p (M:ℝ) pp real
+  have factor : (M:ℝ)*exp (3*E/4)=p*( (M:ℝ)*(w*w)) := by rw [←eq]; ring
+  have test : w=a ↔ exp (3*E/4)=p/(M:ℝ)
+    constructor
+    · intro equal; rw [equal,norm,mul_one.real] at factor
+      calc exp (3*E/4)=(M:ℝ)*exp (3*E/4)/(M:ℝ) := (mul_div_cancel_left.real _ _ (by linarith)).symm
+        _ =p/(M:ℝ) := by rw [factor]
+    · intro equal; rw [equal] at factor
+      have cancel : (M:ℝ)*(p/(M:ℝ))=p := by field_simp
+      rw [cancel] at factor
+      have mass : (M:ℝ)*(w*w)=1
+        calc (M:ℝ)*(w*w)=p*((M:ℝ)*(w*w))/p := (mul_div_cancel_left.real _ _ (by linarith)).symm
+          _ =1 := by rw [←factor,div_self.real p (by linarith)]
+      have sq : w*w=a*a
+        calc w*w=(M:ℝ)*(w*w)/(M:ℝ) := (mul_div_cancel_left.real _ _ (by linarith)).symm
+          _ =a*a := by rw [mass,←norm,mul_div_cancel_left.real _ _ (by linarith)]
+      nlinarith
+  refine ⟨?_,?_⟩
+  · rw [test]; constructor
+    · intro e; have val : log (exp (3*E/4))=log (p/(M:ℝ)) := by rw [e]
+      rw [log_exp] at val; linarith
+    · intro e; have val : 3*E/4=log (p/(M:ℝ)) := by linarith
+      rw [val,exp_log _ divpos]
+  · intro equal; have e := test.mp equal; have E0 := cdot.self_re_nonneg n x; rw [←hE] at E0
+    have le := (exp_le_exp 0 (3*E/4)).mpr (by linarith); rw [exp_zero,e] at le
+    have b := mul_le_mul_of_nonneg_right.real 1 (p/(M:ℝ)) (M:ℝ) le (by linarith)
+    have undo : (p/(M:ℝ))*(M:ℝ)=p := by field_simp
+    rw [one_mul.real,undo] at b; exact b
+
+#axioms ResidueRepresentatives.trace_columns
+#axioms nfmk.matrix_tensor_gram
+#axioms TameFourierChart.minor_parseval
+#axioms TameFourierChart.cell_count_eq_dim
+#axioms TameFourierChart.cell_frequency_matrix
+#axioms TameFourierChart.determinant_samples.abs
+#axioms cdot.parseval_modulus
+#axioms TameFourierChart.gauss_factor.norm
+#axioms SplitPrincipalPlaces.physical_scale.norm
+#axioms fock.half_weight.energy
+#axioms fock.half_weight.shell

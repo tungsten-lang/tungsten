@@ -161,6 +161,7 @@ import modular.doubled_source_minors
 import modular.paired_minor_norm
 import modular.tame_trace_conductor
 import modular.tame_point_amplitude
+import modular.determinant_plancherel
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3489,6 +3490,17 @@ import tested_denominators
 #axioms TameFourierChart.determinant_point
 #axioms SplitPrincipalPlaces.prime_character.abs
 #axioms SplitPrincipalPlaces.prime_packet_point
+#axioms ResidueRepresentatives.trace_columns
+#axioms nfmk.matrix_tensor_gram
+#axioms TameFourierChart.minor_parseval
+#axioms TameFourierChart.cell_count_eq_dim
+#axioms TameFourierChart.cell_frequency_matrix
+#axioms TameFourierChart.determinant_samples.abs
+#axioms cdot.parseval_modulus
+#axioms TameFourierChart.gauss_factor.norm
+#axioms SplitPrincipalPlaces.physical_scale.norm
+#axioms fock.half_weight.energy
+#axioms fock.half_weight.shell
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

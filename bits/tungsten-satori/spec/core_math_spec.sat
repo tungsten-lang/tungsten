@@ -178,6 +178,7 @@ import algebra.valuation_gauss
 import algebra.valued_matrix_and_sylvester
 import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
+import algebra.weyl_character_alternants
 import algebra.weyl_cartan_branching
 import algebra.weyl_cartan_products
 import algebra.zeros_cost_and_twisting
@@ -2780,3 +2781,19 @@ import tested_denominators
 #axioms hmat.cayley_map_eq_self_of_unitary
 #axioms hmat.borel_unitary_eq_of_mul_eq
 #axioms hmat.le_norm_weight_minors_two_pow_diag_conj
+#axioms orb.trace_weyl_rep
+#axioms orb.trace_weyl_rep_fam
+#axioms orb.cmat_det_leibniz
+#axioms orb.dot_product_add_gain_le_comp_perm
+#axioms laur.eq_of_torus_eval_eq
+#axioms laur.torus_eval_alternant
+#axioms laur.is_weyl_antisymm_alternant
+#axioms laur.root_prod_mem_leading_monomials
+#axioms laur.alternant_coeff_of_is_k_dominant
+#axioms laur.exists_sign_is_k_dominant
+#axioms orb.weyl_denominator
+#axioms orb.weyl_character_block_torus
+#axioms orb.exists_conj_diag_torus_k
+#axioms orb.apply_comp_perm_of_conj_invariant
+#axioms orb.cone_series_level_bound
+#axioms orb.harish_chandra_laurent_uniqueness

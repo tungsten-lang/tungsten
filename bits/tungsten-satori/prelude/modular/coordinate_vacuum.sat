@@ -1,0 +1,121 @@
+-- A packet supported on a coordinate subspace leaves the complementary vacuum as a factor.
+import modular.divided_vacuum_support
+
+-> cm_adelic.keep (J : ℕ → Prop) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if J i then x w i else complex.zero
+
++ cm_adelic.vacuum_coordinates_product (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (J : ℕ → Prop) (x : (ℂ → ℝ) → Vec m) (fam : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_adelic.vacuum d N m x=complex.mul (cm_adelic.vacuum d N m (cm_adelic.keep J x)) (cm_adelic.vacuum d N m (cm_adelic.keep (fun i => ¬J i) x))
+  set a := cm_adelic.keep J x with ha; set b := cm_adelic.keep (fun i => ¬J i) x with hb
+  have box : cm_adelic.integral_at cfin_place m x ↔ cm_adelic.integral_at cfin_place m a ∧ cm_adelic.integral_at cfin_place m b
+    constructor
+    · intro all; constructor
+      · intro w fw i ii; obtain ⟨p,pw⟩ := fw; rw [ha]; unfold cm_adelic.keep
+        by_cases inJ : J i; (rw [if_pos inJ]; exact all w ⟨p,pw⟩ i ii); (rw [if_neg inJ,cpadic_place.zero p w pw]; linarith)
+      · intro w fw i ii; obtain ⟨p,pw⟩ := fw; rw [hb]; unfold cm_adelic.keep
+        by_cases inB : ¬J i; (rw [if_pos inB]; exact all w ⟨p,pw⟩ i ii); (rw [if_neg inB,cpadic_place.zero p w pw]; linarith)
+    · intro both w fw i ii; by_cases inJ : J i
+      · have z := both.1 w fw i ii; rw [ha] at z; unfold cm_adelic.keep at z; rw [if_pos inJ] at z; exact z
+      · have z := both.2 w fw i ii; rw [hb] at z; unfold cm_adelic.keep at z; rw [if_pos inJ] at z; exact z
+  set phase := fun z => cm_adelic.phase_argument d N m (quad_c0 d) z z with hp
+  have eq : phase x=(fun w => complex.add (phase a w) (phase b w))
+    funext w; rw [hp,cm_adelic.phase_terms,cm_adelic.phase_terms,cm_adelic.phase_terms,←csum.add]; apply csum.congr; intro i ii
+    rw [ha,hb]; unfold cm_adelic.keep; by_cases inJ : J i
+    · simp only [if_pos inJ,if_neg (by intro no; exact no inJ),complex.mul_zero,complex.add_zero]
+    · simp only [if_neg inJ,if_pos inJ,complex.mul_zero,complex.zero_add]
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+  have family : ∀ K : ℕ → Prop, cm_finite_phase.family E (phase (cm_adelic.keep K x))
+    intro K; have each : ∀ i<m, cm_finite_phase.family E (fun w => cm_adelic.keep K x w i)
+      intro i ii; unfold cm_adelic.keep; by_cases hit : K i
+      · simp only [if_pos hit]; exact fam i ii
+      · simp only [if_neg hit]; exact cm_finite_phase.family.constant E _ nf _ nf.1.1.1
+    rw [hp,hE]; apply cm_adelic.argument_family d N m dp d4 np nd (quad_c0 d) ec; (rw [←hE]; exact each); (rw [←hE]; exact each)
+  obtain ⟨ra,ar⟩ := cm_finite_phase.family.rep d N dp d4 np nd (phase a) (by rw [←hE,ha]; exact family J)
+  obtain ⟨rb,br⟩ := cm_finite_phase.family.rep d N dp d4 np nd (phase b) (by rw [←hE,hb]; exact family (fun i => ¬J i))
+  have add := cm_finite_phase.add d N dp d4 np nd (phase a) (phase b) ra rb ar br
+  rw [cm_adelic.vacuum_eq d N m x,cm_adelic.vacuum_eq d N m a,cm_adelic.vacuum_eq d N m b,box]
+  by_cases l : cm_adelic.integral_at cfin_place m a
+  · rw [if_pos l]; by_cases r : cm_adelic.integral_at cfin_place m b
+    · rw [if_pos r,if_pos ⟨l,r⟩]; rw [hp] at eq add; rw [eq]; exact add
+    · rw [if_neg r,if_neg (by intro hit; exact r hit.2),complex.mul_zero]
+  · rw [if_neg l,if_neg (by intro hit; exact l hit.1),complex.zero_mul]
+
+#axioms cm_adelic.vacuum_coordinates_product
+
++ FiniteVacuumPacket.vacuum_on_coordinates (F : FiniteVacuumPacket) (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (J : ℕ → Prop) (x : (ℂ → ℝ) → Vec m) (dim : F.coordinates=m)
+    (family : ∀ h<F.terms, ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => F.center h w i))
+    (off : ∀ h<F.terms, ∀ i : ℕ, ¬J i → ∀ w : ℂ → ℝ, F.center h w i=complex.zero)
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    let a := cm_adelic.keep J x in let b := cm_adelic.keep (fun i => ¬J i) x in
+    F.act d N (cm_adelic.vacuum d N m) x=complex.mul (F.act d N (cm_adelic.vacuum d N m) a) (cm_adelic.vacuum d N m b)
+  set a := cm_adelic.keep J x with ha; set b := cm_adelic.keep (fun i => ¬J i) x with hb
+  unfold FiniteVacuumPacket.act; rw [dim,←csum.scale_right]; apply csum.congr; intro h hh
+  set y := F.center h with hy; set z := cm_adelic.shift x y with hz
+  have left : cm_adelic.keep J z=cm_adelic.shift a y
+    funext w; funext i; rw [ha,hz]; unfold cm_adelic.keep cm_adelic.shift; by_cases hit : J i
+    · rw [if_pos hit,if_pos hit]
+    · rw [if_neg hit,if_neg hit,hy,off h hh i hit w,complex.add_zero]
+  have right : cm_adelic.keep (fun i => ¬J i) z=b
+    funext w; funext i; rw [hb,hz]; unfold cm_adelic.keep cm_adelic.shift; by_cases away : ¬J i
+    · rw [if_pos away,if_pos away,hy,off h hh i away w,complex.add_zero]
+    · rw [if_neg away,if_neg away]
+  have fam : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => z w i)
+    intro i ii; rw [hz,hy]; unfold cm_adelic.shift; exact cm_finite_phase.family.add _ (cm_field.subfield d N dp d4 np nd) _ _ (fx i ii) (family h hh i ii)
+  have product := cm_adelic.vacuum_coordinates_product d N m dp d4 np nd J z fam; rw [left,right] at product
+  have arg : cm_adelic.phase_argument d N m complex.one y x=cm_adelic.phase_argument d N m complex.one y a
+    funext w; rw [cm_adelic.phase_terms,cm_adelic.phase_terms]; apply csum.congr; intro i ii; rw [ha]; unfold cm_adelic.keep
+    by_cases hit : J i
+    · rw [if_pos hit]
+    · rw [if_neg hit,hy,off h hh i hit (cm_conj_place w)]; have conj : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [conj,complex.zero_mul,complex.zero_mul]
+  unfold cm_adelic.heisenberg cm_adelic.bicharacter; simp only [←hy,←hz,arg,product]; ring
+
+-> DividedBlock.fixed_slot (B : DividedBlock) (i : ℕ) : Prop := ∃ a<B.columns, ∃ b<B.columns, i=B.fixed a*B.columns+b
+
++ TameFourierChart.determinant_center_off_rows (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (h i : ℕ) (off : ¬B.fixed_slot i) (w : ℂ → ℝ) : (A.determinant_packet Q d N B psi).center h w i=complex.zero
+  set r := B.columns with hr; set p := r*r with hp; set n := Q.count*p with hn; set F := A.cell_factors Q d N B 0 with hF
+  have centers : (A.determinant_packet Q d N B psi).center h=cm_adelic.center_sum n (fun u => (F u).center (nfmk.digit (fun t => (F t).terms) n h u)) := by rw [hF,hn,hp,hr]; unfold TameFourierChart.determinant_packet TameFourierChart.cell_tensor FiniteVacuumPacket.tensor; rfl
+  rw [centers]; unfold cm_adelic.center_sum; apply csum.zero_of_all_zero; intro u uu
+  have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [hn,hp,z,mul_zero.nat,mul_zero.nat] at uu; omega
+  have pp := mul_pos.nat r r rp rp; rw [←hp] at pp
+  have a := (div_lt_iff_lt_mul.nat (u%p) r r rp).mpr (by rw [←hp]; exact mod_lt.nat u p pp); have b := mod_lt.nat (u%p) r rp
+  have neq : i≠B.fixed ((u%p)/r)*r+(u%p)%r := by intro eq; apply off; unfold DividedBlock.fixed_slot; rw [←hr]; exact ⟨(u%p)/r,a,(u%p)%r,b,eq⟩
+  have center : ∀ k : ℕ, (F u).center k=cm_adelic.entry_center d N (Q.place (u/p)) (B.fixed ((u%p)/r)*r+(u%p)%r) (complex.mul (A.scale (u/p)) ((A.residues (u/p)).rep k)) := by intro k; rw [hF,hp,hr]; rfl
+  rw [center]; unfold cm_adelic.entry_center; rw [if_neg neq]
+
+#axioms FiniteVacuumPacket.vacuum_on_coordinates
+#axioms TameFourierChart.determinant_center_off_rows
+
++ cm_adelic.integral_kept_outside (S : (ℂ → ℝ) → Prop) (J : ℕ → Prop) (m : ℕ) (x : (ℂ → ℝ) → Vec m) :
+    cm_adelic.integral_at cfin_place m (cm_adelic.keep J (cm_adelic.outside S x)) ↔
+      ∀ w : ℂ → ℝ, cfin_place w → ¬S w → ∀ i<m, J i → w (x w i)≤1
+  constructor
+  · intro box w fw out i ii inJ; have e := box w fw i ii; unfold cm_adelic.keep cm_adelic.outside at e; rw [if_pos inJ,if_neg out] at e; exact e
+  · intro all w fw i ii; obtain ⟨p,pw⟩ := fw; unfold cm_adelic.keep cm_adelic.outside
+    by_cases hit : J i
+    · rw [if_pos hit]; by_cases on : S w; (rw [if_pos on,cpadic_place.zero p w pw]; linarith); (rw [if_neg on]; exact all w ⟨p,pw⟩ on i ii hit)
+    · rw [if_neg hit,cpadic_place.zero p w pw]; linarith
+
++ SplitPrincipalPlaces.determinant_complement_rows (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let m := (B.large+B.small)*B.columns in let T := A.determinant_packet Q d N B psi in let O := V.split_pairs d N in let z := cm_adelic.outside O x in
+    (∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) →
+    V.complement_value T d N m x=complex.mul (T.act d N (cm_adelic.vacuum d N m) (cm_adelic.keep B.fixed_slot z)) (cm_adelic.vacuum d N m (cm_adelic.keep (fun i => ¬B.fixed_slot i) z))
+  intro fx; set m := (B.large+B.small)*B.columns with hm; set T := A.determinant_packet Q d N B psi with hT
+  set O := V.split_pairs d N with hO; set z := cm_adelic.outside O x with hz; set E := cm_field d N with hE
+  have dim : T.coordinates=m := by rw [hT,hm]; rfl
+  have loc := TameFourierChart.determinant_localized A Q d N B psi dp d4 np nd chart; rw [←hT] at loc
+  have family := loc.family; rw [dim] at family; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have coherent := SplitPrincipalPlaces.pairs_congr V d N d4 np; rw [←hO,←hE] at coherent
+  have fz : ∀ i<m, cm_finite_phase.family E (fun w => z w i)
+    intro i ii; rw [hz]; unfold cm_adelic.outside; apply cm_finite_phase.family.select E O (fun _ => complex.zero) (fun w => x w i) coherent (cm_finite_phase.family.constant E _ nf _ nf.1.1.1) (fx i ii)
+  have product := FiniteVacuumPacket.vacuum_on_coordinates T d N m dp d4 np nd B.fixed_slot z dim family
+    (by intro h hh i no w; rw [hT]; exact TameFourierChart.determinant_center_off_rows A Q d N B psi h i no w) (by rw [←hE]; exact fz)
+  unfold SplitPrincipalPlaces.complement_value; rw [←hO,←hz]; exact product
+
+#axioms SplitPrincipalPlaces.determinant_complement_rows

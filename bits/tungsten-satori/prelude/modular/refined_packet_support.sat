@@ -1,4 +1,5 @@
 -- Each squared-grid Fourier slice has finite adelic support with a common denominator.
+import modular.finite_place_representatives
 import modular.refined_vacuum_slices
 import modular.cm_packet_conductor
 
@@ -103,10 +104,10 @@ import modular.cm_packet_conductor
 #axioms SplitPrincipalPlaces.refined_tensor_denominator
 
 -- A single gluing class has an explicit expansion in products of two physical block vacua.
-+ SplitPrincipalPlaces.refined_vacuum_blocks (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s a b : ℕ) (piG : ℂ) (par : cm_params N0 d)
++ SplitPrincipalPlaces.refined_vacuum_blocks_represented (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s a b : ℕ) (piG : ℂ) (par : cm_params N0 d)
     (split : V.at_split d (cm_N1 N0 s) piG) (dim : T.coordinates=a+b)
     (family : ∀ h<T.terms, ∀ i<T.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => T.center h w i))
-    (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<a+b, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => x w i)) :
+    (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<a+b, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i)) :
     let N := cm_N1 N0 s in let m := a+b in let U := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) in
     let Y := fun h k => cm_adelic.shift (V.refined_center d N m h) (T.center k) in
     V.refined_vacuum_value T d N m sample x=U.sample_value (fun h => csum T.terms (fun k => complex.mul (T.coefficient k)
@@ -122,7 +123,20 @@ import modular.cm_packet_conductor
   unfold SplitPrincipalPlaces.refined_vacuum_value MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh; congr 1
   unfold FiniteVacuumPacket.chosen_kernel; apply csum.congr; intro k kk; congr 1
   have both := fm h k kk; rw [hm,hE] at both
-  have law := cm_adelic.vacuum_translate.blocks d N a b par.d_prime d4 np nd (Y h k) x both (by rw [←hm,←hE]; exact fx)
+  have law := cm_adelic.vacuum_translate.blocks_represented d N a b par.d_prime d4 np nd (Y h k) x both (by rw [←hm,←hE]; exact fx)
   rw [←hm,hY] at law; exact law
+
+#axioms SplitPrincipalPlaces.refined_vacuum_blocks_represented
+
++ SplitPrincipalPlaces.refined_vacuum_blocks (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s a b : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (dim : T.coordinates=a+b)
+    (family : ∀ h<T.terms, ∀ i<T.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => T.center h w i))
+    (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<a+b, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => x w i)) :
+    let N := cm_N1 N0 s in let m := a+b in let U := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) in
+    let Y := fun h k => cm_adelic.shift (V.refined_center d N m h) (T.center k) in
+    V.refined_vacuum_value T d N m sample x=U.sample_value (fun h => csum T.terms (fun k => complex.mul (T.coefficient k)
+      (complex.mul (cm_adelic.vacuum_translate d N a (Y h k) x) (cm_adelic.vacuum_translate d N b (cm_adelic.tail a (Y h k)) (cm_adelic.tail a x))))) sample
+  apply SplitPrincipalPlaces.refined_vacuum_blocks_represented V T N0 d s a b piG par split dim family sample x
+  intro i ii; exact ⟨(fun w => x w i),fx i ii,by intro w fw; rfl⟩
 
 #axioms SplitPrincipalPlaces.refined_vacuum_blocks

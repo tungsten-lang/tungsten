@@ -1,0 +1,97 @@
+-- The coordinates of a basis selected from [s; πI] are in the coefficient field.
+import modular.refined_packet_support
+import modular.translated_principal_level
+
++ ValuationRowBasis.stack_coordinates_mem (F : ValuationRowBasis) (E : ℂ → Prop) (field : csubfield E) (a n : ℕ)
+    (s : Mat a n) (pi : ℂ) (w : ℂ → ℝ) (ep : E pi) (nz : pi≠complex.zero) (entries : ∀ i<a, ∀ j<n, E (s i j))
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) : ∀ i<a+n, ∀ l<n, E (F.coordinates i l)
+  set A := cmat.stack_uniformizer a s pi with hA; set D := F.rows A with hD
+  have ea : ∀ i<a+n, ∀ j<n, E (A i j)
+    intro i ii j jj; rw [hA]; unfold cmat.stack_uniformizer; by_cases top : i<a
+    · rw [if_pos top]; exact entries i top j jj
+    · rw [if_neg top]; unfold cmat.diag; by_cases diag : i-a=j; (rw [if_pos diag]; exact ep); (rw [if_neg diag]; exact field.1.1)
+  have ed : ∀ i<n, ∀ j<n, E (D i j) := by intro i ii j jj; rw [hD]; exact ea (F.pick i) (span.inside i ii) j jj
+  have fac := ValuationRowBasis.factor F a n s pi w (by rw [←hA]; exact span); rw [←hA,←hD] at fac
+  have regular : cmat.det n D≠complex.zero
+    have invd : cmat.eq_on n (cmat.mul n (cmat.scalar_multiple (complex.inv pi) (F.bottom a)) D) cmat.id
+      intro i ii j jj; rw [cmat.scalar_multiple_mul,fac i ii j jj]; unfold cmat.scalar_multiple; rw [←complex.mul_assoc,complex.inv_mul_cancel pi nz,complex.one_mul]
+    have nzdet := cmat.det_congr n (cmat.mul n (cmat.scalar_multiple (complex.inv pi) (F.bottom a)) D) cmat.id invd; rw [cmat.det_mul,cmat.det_id] at nzdet
+    intro zero; rw [zero,complex.mul_zero] at nzdet; exact complex.one_ne_zero nzdet.symm
+  have inv := cmat.field_inverse.of_det E field n D ed regular
+  intro i ii j jj
+  have row : ∀ l<n, cmat.mul n F.coordinates D i l=A i l := by intro l ll; rw [hD]; exact span.expand i ii l ll
+  have eq := cmat.mul_assoc n F.coordinates D (cmat.inv n D) i j
+  rw [cmat.mul_congr_left n (cmat.mul n F.coordinates D) A _ i j row,cmat.mul_congr_right n F.coordinates _ cmat.id i j (by intro k kk; exact inv.right k kk j jj),cmat.mul_id_right n F.coordinates i j jj] at eq
+  rw [←eq]; unfold cmat.mul; apply csubring.csum_mem E field.1; intro l ll; exact field.1.2.2.2.2 _ _ (ea i ii l ll) (inv.inverse_entries l ll j jj)
+
++ cm_split.stack_basis_congr (E : ℂ → Prop) (field : csubfield E) (a n : ℕ) (piG : ℂ) (ep : E (complex.conj piG)) (nz : complex.conj piG≠complex.zero)
+    (s : (ℂ → ℝ) → Mat a n) (v w : ℂ → ℝ) (same : cnf_same E v w) (rows : s v=s w) (entries : ∀ i<a, ∀ j<n, E (s w i j)) :
+    cm_split.stack_basis a n piG s v=cm_split.stack_basis a n piG s w
+  set pi := complex.conj piG with hp; set A := cmat.stack_uniformizer a (s w) pi with hA
+  have transport : ∀ (F : ValuationRowBasis) (u z : ℂ → ℝ), cnf_same E u z → F.spans u (a+n) n A → F.spans z (a+n) n A
+    intro F u z eq span; refine ⟨span.inside,?_,span.expand⟩
+    have mem := ValuationRowBasis.stack_coordinates_mem F E field a n (s w) pi u ep nz entries (by rw [←hA]; exact span)
+    intro i ii k kk; rw [←eq _ (mem i ii k kk)]; exact span.integral i ii k kk
+  have cond : (fun F : ValuationRowBasis => F.spans v (a+n) n A)=(fun F : ValuationRowBasis => F.spans w (a+n) n A)
+    funext F; constructor
+    · exact transport F v w same
+    · exact transport F w v (cnf_same.symm E v w same)
+  unfold cm_split.stack_basis; rw [rows,←hp,←hA,cond]
+
++ cm_split.divided_support_transport (E : ℂ → Prop) (piG : ℂ) (ep : E piG) (ec : E (complex.conj piG)) (v w : ℂ → ℝ)
+    (fw : cfin_place w) (same : cnf_same E v w) (on : cm_split.divided_support piG v) : cm_split.divided_support piG w
+  obtain ⟨p,pw⟩ := fw; obtain ⟨q,qv,pos,small,unit⟩ := on
+  use p; rw [←same _ ec,←same _ ep]; exact ⟨pw,pos,small,unit⟩
+
++ DividedBlock.inverse_place_congr (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (e : ℕ) (piG : ℂ) (ep : E piG) (s : (ℂ → ℝ) → Mat e B.large)
+    (rows : ∀ v w : ℂ → ℝ, cnf_same E v w → s v=s w) (entries : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, E (s w i j))
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w) : (B.lattice e piG s).inverse v=(B.lattice e piG s).inverse w
+  set L := B.lattice e piG s with hL
+  have selected : ∀ u z : ℂ → ℝ, cfin_place z → cnf_same E u z → L.chosen u → L.chosen z
+    intro u z finite eq on; rw [hL] at on ⊢; exact cm_split.divided_support_transport E piG ep (closed piG ep) u z finite eq on
+  have bases : ∀ u z : ℂ → ℝ, cnf_same E u z → L.chosen z → cm_split.stack_basis e B.large piG s u=cm_split.stack_basis e B.large piG s z
+    intro u z eq on; have fac := DividedBlock.factors B e piG s; rw [←hL] at fac
+    have nz0 := fac.nonzero z on; rw [hL] at on nz0
+    exact cm_split.stack_basis_congr E field e B.large piG (closed piG ep) nz0 s u z eq (rows u z eq) (entries z on)
+  unfold SplitDividedLattice.inverse split_place.matrix; by_cases on : L.chosen v
+  · have hit := selected v w fw same on; have eq := bases v w same hit
+    rw [if_pos on,if_pos hit]; unfold SplitDividedLattice.local_inv; rw [hL]
+    change cmat.scalar_multiple (complex.inv (complex.conj piG)) (B.numerator (complex.conj piG) ((cm_split.stack_basis e B.large piG s v).rows (cmat.stack_uniformizer e (s v) (complex.conj piG))))=cmat.scalar_multiple (complex.inv (complex.conj piG)) (B.numerator (complex.conj piG) ((cm_split.stack_basis e B.large piG s w).rows (cmat.stack_uniformizer e (s w) (complex.conj piG))))
+    rw [eq,rows v w same]
+  · have off : ¬L.chosen w := by intro h; exact on (selected w v fv (cnf_same.symm E v w same) h)
+    rw [if_neg on,if_neg off]
+    have star : L.star=cm_conj_place := by rw [hL]; rfl
+    have vs : cfin_place (L.star v) := by obtain ⟨p,pv⟩ := fv; rw [star]; exact ⟨p,cm_conj_place.is_place p v pv⟩
+    have ws : cfin_place (L.star w) := by obtain ⟨p,pw⟩ := fw; rw [star]; exact ⟨p,cm_conj_place.is_place p w pw⟩
+    have both : cnf_same E (L.star v) (L.star w) := by rw [star]; exact cnf_same.conjugate E closed v w same
+    by_cases atstar : L.chosen (L.star v)
+    · have hit := selected (L.star v) (L.star w) ws both atstar; have eq := bases (L.star v) (L.star w) both hit
+      rw [if_pos atstar,if_pos hit]
+      rw [star] at eq ⊢; rw [hL]; change cmat.adj (B.forward (complex.conj piG) ((cm_split.stack_basis e B.large piG s (cm_conj_place v)).bottom e))=cmat.adj (B.forward (complex.conj piG) ((cm_split.stack_basis e B.large piG s (cm_conj_place w)).bottom e)); rw [eq]
+    · have absent : ¬L.chosen (L.star w) := by intro h; exact atstar (selected _ _ vs (cnf_same.symm E _ _ both) h)
+      rw [if_neg atstar,if_neg absent]
+
++ DividedBlock.inverse_represented (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (e q : ℕ) (piG : ℂ) (ep : E piG) (pos : 0<q) (norm : complex.mul piG (complex.conj piG)=ccm_box.den q) (s : (ℂ → ℝ) → Mat e B.large)
+    (rows : ∀ v w : ℂ → ℝ, cnf_same E v w → s v=s w) (entries : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, E (s w i j))
+    (integral : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1)
+    (i j : ℕ) (ii : i<B.large+B.small) (jj : j<B.large+B.small) : cm_finite_phase.represented E (fun w => (B.lattice e piG s).inverse w i j)
+  set L := B.lattice e piG s with hL; have rank : L.rank=B.large+B.small := by rw [hL]; rfl
+  have fac := DividedBlock.factors B e piG s; rw [←hL] at fac
+  apply cm_finite_phase.represented_of_finite E (fun w => L.inverse w i j)
+  · intro w fw; by_cases on : L.chosen w
+    · rw [hL] at on ⊢; exact DividedBlock.chosen_inverse_mem B E field e piG (closed piG ep) s w on (entries w on) i ii j jj
+    · by_cases hit : L.chosen (L.star w)
+      · have eq := (SplitDividedLattice.unitary L fac w).2.2; rw [rank] at eq
+        rw [←eq i ii j jj]; unfold cmat.adj; apply closed
+        rw [hL] at hit ⊢; exact DividedBlock.chosen_gamma_mem B E field e piG (closed piG ep) s _ hit (entries _ hit) j jj i ii
+      · unfold SplitDividedLattice.inverse split_place.matrix; rw [if_neg on,if_neg hit]; exact csubring.identity_entry E field.1 i j
+  · intro v w fv fw same; rw [hL,DividedBlock.inverse_place_congr B E field closed e piG ep s rows entries v w fv fw same]
+  · use q; intro p w pw gt
+    have gamma := DividedBlock.gamma_denominator B e q piG s norm integral; rw [←hL,←rank] at gamma
+    have all := SplitDividedLattice.inverse_denominator L q fac (by rw [hL]; rfl) gamma w ⟨p,pw⟩
+    rw [rank] at all; have val := all i ii j jj; unfold cmat.scalar_multiple ccm_box.den at val
+    rw [cpadic_place.mul p w pw,cpadic_place.nat_unit p w pw q pos (not_dvd_of_pos_lt p q pos gt),one_mul.real] at val; exact val
+
+#axioms DividedBlock.inverse_represented

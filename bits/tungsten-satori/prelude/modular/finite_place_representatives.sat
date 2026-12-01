@@ -1,0 +1,76 @@
+-- Finite oscillators depend only on their active coordinates at finite places.
+import modular.cm_vacuum_block_product
+import modular.cm_packet_conductor
+import modular.cm_theta_right_action
+
+-- A place-family representative suffices because the finite oscillator uses only finite places.
+-> cm_finite_phase.represented (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) : Prop :=
+  ∃ Y : (ℂ → ℝ) → ℂ, cm_finite_phase.family E Y ∧ ∀ w : ℂ → ℝ, cfin_place w → X w=Y w
+
++ cm_finite_phase.represented_of_finite (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ)
+    (mem : ∀ w : ℂ → ℝ, cfin_place w → E (X w)) (coherent : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → X v=X w)
+    (restricted : ∃ b : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → b<p → w (X w)≤1) : cm_finite_phase.represented E X
+  set A := fun w v => cfin_place v ∧ cnf_same E v w with hA
+  set value := fun (C : (ℂ → ℝ) → Prop) => if ∃ v : ℂ → ℝ, C v then X (choice C) else complex.zero with hv
+  set Y := fun w => value (A w) with hY
+  have eq : ∀ w : ℂ → ℝ, cfin_place w → X w=Y w
+    intro w fw; have yes : ∃ v : ℂ → ℝ, A w v := ⟨w,by rw [hA]; exact ⟨fw,cnf_same.refl E w⟩⟩
+    have pick := choice.spec (A w) yes; have hp : cfin_place (choice (A w)) ∧ cnf_same E (choice (A w)) w := by have sel : A w (choice (A w)) := pick; rw [hA] at sel ⊢; exact sel
+    rw [hY,hv,if_pos yes]; exact (coherent _ w hp.1 fw hp.2).symm
+  use Y; refine ⟨?_,eq⟩; refine ⟨by intro w fw; rw [←eq w fw]; exact mem w fw,?_,?_⟩
+  · intro v w same
+    have ids : A v=A w
+      funext u; rw [hA]; constructor
+      · intro h; exact ⟨h.1,cnf_same.trans E u v w h.2 same⟩
+      · intro h; exact ⟨h.1,cnf_same.trans E u w v h.2 (cnf_same.symm E v w same)⟩
+    rw [hY,ids]
+  · obtain ⟨b,bd⟩ := restricted; use b; intro p w pw gt; rw [←eq w ⟨p,pw⟩]; exact bd p w pw gt
+
+-> cm_finite_phase.representative (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) : (ℂ → ℝ) → ℂ :=
+  choice (fun Y : (ℂ → ℝ) → ℂ => cm_finite_phase.family E Y ∧ ∀ w : ℂ → ℝ, cfin_place w → X w=Y w)
+
++ cm_finite_phase.representative_spec (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) (valid : cm_finite_phase.represented E X) :
+    let Y := cm_finite_phase.representative E X in cm_finite_phase.family E Y ∧ ∀ w : ℂ → ℝ, cfin_place w → X w=Y w
+  unfold cm_finite_phase.representative; exact choice.spec _ valid
+
++ cmat.place_product_represented (E : ℂ → Prop) (deg : ℕ) (nf : cnf E deg) (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ)
+    (row : ∀ k<n, cm_finite_phase.represented E (fun w => A w i k)) (col : ∀ k<n, cm_finite_phase.represented E (fun w => B w k j)) :
+    cm_finite_phase.represented E (fun w => cmat.place_product n A B w i j)
+  set R := fun k => cm_finite_phase.representative E (fun w => A w i k) with hR
+  set C := fun k => cm_finite_phase.representative E (fun w => B w k j) with hC
+  use (fun w => csum n (fun k => complex.mul (R k w) (C k w))); constructor
+  · apply cm_finite_phase.family.sum E deg nf n (fun k w => complex.mul (R k w) (C k w))
+    intro k kk; rw [hR,hC]; exact cm_finite_phase.family.mul E nf.1 _ _ (cm_finite_phase.representative_spec E _ (row k kk)).1 (cm_finite_phase.representative_spec E _ (col k kk)).1
+  · intro w fw; unfold cmat.place_product cmat.mul; apply csum.congr; intro k kk; rw [hR,hC,(cm_finite_phase.representative_spec E _ (row k kk)).2 w fw,(cm_finite_phase.representative_spec E _ (col k kk)).2 w fw]
+
++ cm_adelic.phase_congr_finite (d N n : ℕ) (c : ℂ) (u v x z : (ℂ → ℝ) → ℕ → ℂ)
+    (a : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, u w i=v w i) (b : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, x w i=z w i) :
+    cm_finite_phase.char d N (cm_adelic.phase_argument d N n c u x)=cm_finite_phase.char d N (cm_adelic.phase_argument d N n c v z)
+  apply cm_finite_phase.char_congr_integral; intro p w pw
+  have eq : cm_adelic.phase_argument d N n c u x w=cm_adelic.phase_argument d N n c v z w
+    unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii
+    rw [a (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ i ii,b w ⟨p,pw⟩ i ii]
+  rw [eq,complex.sub_self,cpadic_place.zero p w pw]; linarith
+
++ cm_adelic.vacuum_translate.congr_finite (d N n : ℕ) (y x z : (ℂ → ℝ) → ℕ → ℂ)
+    (eq : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, x w i=z w i) : cm_adelic.vacuum_translate d N n y x=cm_adelic.vacuum_translate d N n y z
+  set u := cm_adelic.shift x y with hu; set v := cm_adelic.shift z y with hv
+  have shifted : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, u w i=v w i := by intro w fw i ii; rw [hu,hv]; unfold cm_adelic.shift; rw [eq w fw i ii]
+  have cut : cm_adelic.integral_at cfin_place n u ↔ cm_adelic.integral_at cfin_place n v
+    constructor
+    · intro hit w ww i ii; rw [←shifted w ww i ii]; exact hit w ww i ii
+    · intro hit w ww i ii; rw [shifted w ww i ii]; exact hit w ww i ii
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter; rw [←hu,←hv,cm_adelic.phase_congr_finite d N n complex.one y y x z (by intro w fw i ii; rfl) eq,cm_adelic.vacuum_eq d N n u,cm_adelic.vacuum_eq d N n v,cut,cm_adelic.phase_congr_finite d N n (quad_c0 d) u v u v shifted shifted]
+
++ cm_adelic.vacuum_translate.blocks_represented (d N a b : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (y x : (ℂ → ℝ) → ℕ → ℂ) (fy : ∀ i<a+b, cm_finite_phase.family (cm_field d N) (fun w => y w i))
+    (fx : ∀ i<a+b, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) :
+    cm_adelic.vacuum_translate d N (a+b) y x=complex.mul (cm_adelic.vacuum_translate d N a y x) (cm_adelic.vacuum_translate d N b (cm_adelic.tail a y) (cm_adelic.tail a x))
+  set z := fun w i => cm_finite_phase.representative (cm_field d N) (fun u => x u i) w with hz
+  have coords : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<a+b, x w i=z w i := by intro w fw i ii; rw [hz]; exact (cm_finite_phase.representative_spec _ _ (fx i ii)).2 w fw
+  have fam : ∀ i<a+b, cm_finite_phase.family (cm_field d N) (fun w => z w i) := by intro i ii; rw [hz]; exact (cm_finite_phase.representative_spec _ _ (fx i ii)).1
+  rw [cm_adelic.vacuum_translate.congr_finite d N (a+b) y x z coords,cm_adelic.vacuum_translate.blocks d N a b dp d4 np nd y z fy fam]
+  rw [cm_adelic.vacuum_translate.congr_finite d N a y x z (by intro w fw i ii; exact coords w fw i (by omega)),cm_adelic.vacuum_translate.congr_finite d N b (cm_adelic.tail a y) (cm_adelic.tail a x) (cm_adelic.tail a z) (by intro w fw i ii; unfold cm_adelic.tail; exact coords w fw _ (by omega))]
+
+#axioms cmat.place_product_represented
+#axioms cm_adelic.vacuum_translate.blocks_represented

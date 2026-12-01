@@ -1,0 +1,145 @@
+-- Two finite Schrödinger frames determine the coefficients of a physical operator.
+import algebra.product_frame
+import modular.tame_character_frame
+import modular.determinant_frequency_rows
+
+-- Apply the physical translates with coefficients recovered from both sample coordinates.
+-> FiniteVacuumPacket.act_from_table (J : FiniteVacuumPacket) (F G : MetricFrame) (d N : ℕ) (u : Mat F.ambient G.ambient)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum J.terms (fun h => complex.mul (F.product_coordinates G u ((h/G.dim)%F.dim) (h%G.dim)) (cm_adelic.heisenberg d N J.coordinates (J.center h) f x))
+
++ FiniteVacuumPacket.act_from_table.congr (J : FiniteVacuumPacket) (F G : MetricFrame) (d N : ℕ) (u v : Mat F.ambient G.ambient)
+    (same : ∀ a<F.ambient, ∀ b<G.ambient, u a b=v a b) : J.act_from_table F G d N u=J.act_from_table F G d N v
+  funext f; funext x; unfold FiniteVacuumPacket.act_from_table; rw [MetricFrame.product_coordinates_congr F G u v same]
+
++ FiniteVacuumPacket.act_from_table.synthesis (J : FiniteVacuumPacket) (F G : MetricFrame) (d N : ℕ) (c : Mat F.dim G.dim)
+    (rf : F.regular) (rg : G.regular) (pf : 0<F.dim) (pg : 0<G.dim) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    J.act_from_table F G d N (F.product_synthesis G c) f x=csum J.terms (fun h => complex.mul (c ((h/G.dim)%F.dim) (h%G.dim)) (cm_adelic.heisenberg d N J.coordinates (J.center h) f x))
+  unfold FiniteVacuumPacket.act_from_table; apply csum.congr; intro h hh; rw [MetricFrame.product_coordinates_synthesis F G rf rg c ((h/G.dim)%F.dim) (mod_lt.nat (h/G.dim) F.dim pf) (h%G.dim) (mod_lt.nat h G.dim pg)]
+
++ FiniteVacuumPacket.act_from_table.sum (J : FiniteVacuumPacket) (F G : MetricFrame) (d N t : ℕ) (u : ℕ → Mat F.ambient G.ambient)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    J.act_from_table F G d N (fun a b => csum t (fun k => u k a b)) f x=csum t (fun k => J.act_from_table F G d N (u k) f x)
+  unfold FiniteVacuumPacket.act_from_table; simp only [MetricFrame.product_coordinates_sum,←csum.scale_right]; rw [csum.swap]
+
+-> SplitPrincipalPlaces.joint_samples (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) : ℕ → ℕ → ℂ :=
+  fun a b => complex.mul (V.inclusion_samples (cm_field d N) B piG a) (A.determinant_samples Q B.columns psi b)
+
++ SplitPrincipalPlaces.joint_act_from_table (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let m := (B.large+B.small)*B.columns in let F := V.frequency_frame m in let G := A.minor_frame Q d N B.columns in let J := V.joint_packet Q A d N B piG psi in
+    J.act d N=J.act_from_table F G d N (V.joint_samples A Q d N B piG psi)
+  funext f; funext x
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set F := V.frequency_frame m with hF; set G := A.minor_frame Q d N r with hG
+  set H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) with hH; set T := A.determinant_packet Q d N B psi with hT; set J := V.joint_packet Q A d N B piG psi with hJ
+  have size : H.terms=F.dim := by rw [hH,hF]; rfl
+  have eq := TameFourierChart.determinant_coordinates A Q d N B psi dp d4 np nd places chart; simp only [←hr,←hG,←hT] at eq
+  have sz := eq.2.1; have pos := (TameFourierChart.determinant_localized A Q d N B psi dp d4 np nd chart).positive; rw [←hT,sz] at pos
+  have vals : V.joint_samples A Q d N B piG psi=(fun a b => complex.mul (V.inclusion_samples (cm_field d N) B piG a) (A.determinant_samples Q r psi b)) := by rw [hr]; rfl
+  unfold FiniteVacuumPacket.act FiniteVacuumPacket.act_from_table; rw [vals]; apply csum.congr; intro h hh
+  have coeff := SplitPrincipalPlaces.joint_tame_coefficient V A Q d N B piG psi h; simp only [←hr,←hm,←hH,←hT,←hJ,size,sz] at coeff
+  rw [coeff,MetricFrame.product_coordinates_pure,eq.2.2.2 _ (mod_lt.nat h G.dim pos),hH,hF]; rfl
+
+#axioms FiniteVacuumPacket.act_from_table.synthesis
+#axioms FiniteVacuumPacket.act_from_table.sum
+#axioms SplitPrincipalPlaces.joint_act_from_table
+
++ FiniteVacuumPacket.act_from_table.scaled (J : FiniteVacuumPacket) (F G : MetricFrame) (d N : ℕ) (c : ℂ) (u : Mat F.ambient G.ambient)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    J.act_from_table F G d N (fun a b => complex.mul c (u a b)) f x=complex.mul c (J.act_from_table F G d N u f x)
+  unfold FiniteVacuumPacket.act_from_table MetricFrame.product_coordinates; rw [←csum.scale_left]; apply csum.congr; intro h hh
+  simp only [MetricFrame.coordinates_scaled]; ring
+
++ SplitPrincipalPlaces.joint_act_of_cell_sum (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let r := B.columns in let m := (B.large+B.small)*r in let F := V.frequency_frame m in let G := A.minor_frame Q d N r in let J := V.joint_packet Q A d N B piG psi in
+    ∀ (n : ℕ) (u : ℕ → Mat F.ambient G.ambient), (∀ a<F.ambient, ∀ t<Q.cell_count A.residues r,
+      csum n (fun y => u y a (A.cell_code Q r t))=complex.mul (V.inclusion_samples (cm_field d N) B piG a) (Q.cell_value A.residues r psi t)) →
+    ∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ), J.act d N f x=csum n (fun y => J.act_from_table F G d N (u y) f x)
+  intro n u test f x
+  set r := B.columns with hr; set F := V.frequency_frame ((B.large+B.small)*r) with hF; set G := A.minor_frame Q d N r with hG; set J := V.joint_packet Q A d N B piG psi with hJ
+  have law := SplitPrincipalPlaces.joint_act_from_table V A Q d N B piG psi dp d4 np nd places chart; simp only [←hr,←hF,←hG,←hJ] at law
+  have num := (TameFourierChart.cell_numbering A Q d N r (by intro k kk; exact (chart.covers k kk).pos)).2.2; rw [←hG] at num
+  have cell := (TameFourierChart.determinant_coordinates A Q d N B psi dp d4 np nd places chart).2.2.1; rw [←hr] at cell
+  have eq : ∀ a<F.ambient, ∀ b<G.ambient, V.joint_samples A Q d N B piG psi a b=csum n (fun y => u y a b)
+    intro a aa b bb; obtain ⟨t,tt,atb⟩ := num b bb
+    rw [←atb,test a aa t tt]; unfold SplitPrincipalPlaces.joint_samples; rw [←hr,cell t tt]
+  have transfer := FiniteVacuumPacket.act_from_table.congr J F G d N (V.joint_samples A Q d N B piG psi) (fun a b => csum n (fun y => u y a b)) eq
+  rw [law,transfer,FiniteVacuumPacket.act_from_table.sum]
+
+-- A single tame residue matrix, together with the original chosen-place inclusion.
+-> SplitPrincipalPlaces.cell_samples (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (t a b : ℕ) : ℂ :=
+  if A.cell_code Q B.columns t=b then V.inclusion_samples (cm_field d N) B piG a else complex.zero
+
++ SplitPrincipalPlaces.joint_act_by_cells (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let r := B.columns in let m := (B.large+B.small)*r in let F := V.frequency_frame m in let G := A.minor_frame Q d N r in let J := V.joint_packet Q A d N B piG psi in
+    ∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ), J.act d N f x=csum (Q.cell_count A.residues r) (fun t => complex.mul (Q.cell_value A.residues r psi t) (J.act_from_table F G d N (V.cell_samples A Q d N B piG t) f x))
+  intro f x; set r := B.columns with hr; set n := Q.cell_count A.residues r with hn
+  set val := Q.cell_value A.residues r psi with hv; set K := V.cell_samples A Q d N B piG with hK; set Y := V.inclusion_samples (cm_field d N) B piG with hY
+  set u := fun t a b => complex.mul (val t) (K t a b) with hu
+  have inject := (TameFourierChart.cell_code_spec A Q r (by intro k kk; exact (chart.covers k kk).pos)).2.2; rw [←hn] at inject
+  have data : ∀ a : ℕ, ∀ t<n, csum n (fun y => u y a (A.cell_code Q r t))=complex.mul (Y a) (val t)
+    intro a t tt; have same : ∀ y<n, u y a (A.cell_code Q r t)=(if y=t then complex.mul (val y) (Y a) else complex.zero)
+      intro y yy; rw [hu,hK]; unfold SplitPrincipalPlaces.cell_samples; rw [←hr,←hY]
+      by_cases yes : y=t
+      · rw [yes,if_pos (by rfl),if_pos (by rfl)]
+      · have ne : A.cell_code Q r y≠A.cell_code Q r t := by intro eq; exact yes (inject y yy t tt eq)
+        rw [if_neg ne,if_neg yes,complex.mul_zero]
+    rw [csum.congr n _ _ same,csum.single n t _ tt]; ring
+  have run := SplitPrincipalPlaces.joint_act_of_cell_sum V A Q d N B piG psi dp d4 np nd places chart n u
+  simp only [←hr,←hn,←hY,←hv] at run
+  have eq := run (by intro a aa t tt; exact data a t tt) f x
+  rw [eq]; apply csum.congr; intro t tt; rw [hu,FiniteVacuumPacket.act_from_table.scaled]
+
+#axioms SplitPrincipalPlaces.joint_act_of_cell_sum
+#axioms SplitPrincipalPlaces.joint_act_by_cells
+
+-- A cell operator uses only the two grids and their translation centers.
+-> SplitPrincipalPlaces.cell_operator (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (t : ℕ) :
+    (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in
+  let J := FiniteVacuumPacket.tensor d N m 2 (fun k => if k=0 then H else A.cell_tensor Q d N B 0) in
+  J.act_from_table (V.frequency_frame m) (A.minor_frame Q d N r) d N (V.cell_samples A Q d N B piG t)
+
++ SplitPrincipalPlaces.cell_operator_eq (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (t : ℕ) :
+    let r := B.columns in let m := (B.large+B.small)*r in let J := V.joint_packet Q A d N B piG psi in
+    J.act_from_table (V.frequency_frame m) (A.minor_frame Q d N r) d N (V.cell_samples A Q d N B piG t)=V.cell_operator A Q d N B piG t
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) with hH
+  set T := A.determinant_packet Q d N B psi with hT; set C := A.cell_tensor Q d N B 0 with hC
+  set P := fun k : ℕ => if k=0 then H else T with hP; set U := fun k : ℕ => if k=0 then H else C with hU
+  have terms : (fun k => (P k).terms)=(fun k => (U k).terms)
+    funext k; rw [hP,hU]; by_cases zero : k=0
+    · rw [if_pos zero,if_pos zero]
+    · rw [if_neg zero,if_neg zero,hT,hC]; rfl
+  have centers : ∀ k : ℕ, (P k).center=(U k).center
+    intro k; rw [hP,hU]; by_cases zero : k=0
+    · rw [if_pos zero,if_pos zero]
+    · rw [if_neg zero,if_neg zero,hT,hC]; rfl
+  funext f; funext x; unfold SplitPrincipalPlaces.cell_operator SplitPrincipalPlaces.joint_packet; simp only [←hr,←hm,←hH,←hC,←hT,←hP,←hU]
+  unfold FiniteVacuumPacket.act_from_table FiniteVacuumPacket.tensor; rw [terms]; simp [centers]
+
++ SplitPrincipalPlaces.joint_act_cell_operators (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    ∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ),
+    (V.joint_packet Q A d N B piG psi).act d N f x=csum (Q.cell_count A.residues B.columns) (fun t => complex.mul (Q.cell_value A.residues B.columns psi t) (V.cell_operator A Q d N B piG t f x))
+  intro f x; rw [SplitPrincipalPlaces.joint_act_by_cells V A Q d N B piG psi dp d4 np nd places chart f x]
+  apply csum.congr; intro t tt; rw [SplitPrincipalPlaces.cell_operator_eq V A Q d N B piG psi t]
+
+#axioms SplitPrincipalPlaces.joint_act_cell_operators
+
+-> TamePlaceList.unit_cell (Q : TamePlaceList) (R : ℕ → ResidueRepresentatives) (r t : ℕ) : Prop :=
+  ∀ k<Q.count, (Q.place k) (cmat.det r (Q.cell_matrix R r t k))=1
+
++ TamePlaceList.cell_value_ne_zero (Q : TamePlaceList) (R : ℕ → ResidueRepresentatives) (r t : ℕ) (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (field : csubfield E) (places : ∀ k<Q.count, cfin_place (Q.place k)) (covers : ∀ k<Q.count, (R k).covers E (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) : Q.cell_value R r psi t≠complex.zero ↔ Q.unit_cell R r t
+  unfold TamePlaceList.cell_value; constructor
+  · intro nz k kk; by_contra bad; apply nz; apply cprod_c.zero_factor Q.count _ k kk; unfold cres_char.residue_value; rw [if_neg bad]
+  · intro units; apply cprod_c.ne_zero; intro k kk; have unit := units k kk; unfold cres_char.residue_value; rw [if_pos unit]
+    obtain ⟨p,pw⟩ := places k kk; apply cres_char.ne_zero E field p (Q.place k) pw (psi (Q.place k)) (chars k kk) _ _ unit
+    apply csubring.det_bounded E field.1; intro i ii j jj; unfold TamePlaceList.cell_matrix
+    have bound := frect.decode_valid (R k).count r r (Q.cell_index R r t k) (covers k kk).pos
+    exact ((covers k kk).integral _ (bound i ii j jj)).1
+
+#axioms TamePlaceList.cell_value_ne_zero

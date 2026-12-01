@@ -1,0 +1,45 @@
+-- Recover matrix coefficients from two finite metric frames, including rectangular subspaces.
+import algebra.metric_covectors
+
++ MetricFrame.coordinates_scaled (F : MetricFrame) (c : ℂ) (x : Vec F.ambient) (i : ℕ) :
+    F.coordinates (fun a => complex.mul c (x a)) i=complex.mul c (F.coordinates x i)
+  rw [←MetricFrame.coordinate_matrix_apply,←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro a aa; ring
+
++ MetricFrame.coordinates_sum (F : MetricFrame) (n : ℕ) (x : ℕ → Vec F.ambient) (i : ℕ) :
+    F.coordinates (fun a => csum n (fun k => x k a)) i=csum n (fun k => F.coordinates (x k) i)
+  simp only [←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply; simp only [←csum.scale_left]; rw [csum.swap]
+
+-> MetricFrame.product_coordinates (F G : MetricFrame) (sample : Mat F.ambient G.ambient) : Mat F.dim G.dim :=
+  fun i j => F.coordinates (fun a => G.coordinates (sample a) j) i
+
+-> MetricFrame.product_synthesis (F G : MetricFrame) (c : Mat F.dim G.dim) : Mat F.ambient G.ambient :=
+  fun a b => G.synthesize (fun j => F.synthesize (fun i => c i j) a) b
+
++ MetricFrame.product_coordinates_synthesis (F G : MetricFrame) (rf : F.regular) (rg : G.regular) (c : Mat F.dim G.dim) :
+    ∀ i<F.dim, ∀ j<G.dim, F.product_coordinates G (F.product_synthesis G c) i j=c i j
+  intro i ii j jj; unfold MetricFrame.product_coordinates MetricFrame.product_synthesis
+  have same : (fun a => G.coordinates (fun b => G.synthesize (fun l => F.synthesize (fun k => c k l) a) b) j)=(fun a => F.synthesize (fun k => c k j) a)
+    funext a; exact MetricFrame.coordinates_synthesize G rg _ j jj
+  change F.coordinates (fun a => G.coordinates (fun b => G.synthesize (fun l => F.synthesize (fun k => c k l) a) b) j) i=c i j
+  rw [same,MetricFrame.coordinates_synthesize F rf _ i ii]
+
++ MetricFrame.product_coordinates_congr (F G : MetricFrame) (x y : Mat F.ambient G.ambient)
+    (same : ∀ a<F.ambient, ∀ b<G.ambient, x a b=y a b) : F.product_coordinates G x=F.product_coordinates G y
+  funext i; funext j; unfold MetricFrame.product_coordinates; simp only [←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply
+  apply csum.congr; intro a aa; congr 1; apply csum.congr; intro b bb; rw [same a aa b bb]
+
++ MetricFrame.product_coordinates_pure (F G : MetricFrame) (x : Vec F.ambient) (y : Vec G.ambient) (i j : ℕ) :
+    F.product_coordinates G (fun a b => complex.mul (x a) (y b)) i j=complex.mul (F.coordinates x i) (G.coordinates y j)
+  unfold MetricFrame.product_coordinates; simp only [MetricFrame.coordinates_scaled]
+  have flip : (fun a => complex.mul (x a) (G.coordinates y j))=(fun a => complex.mul (G.coordinates y j) (x a)) := by funext a; ring
+  rw [flip,MetricFrame.coordinates_scaled]; ring
+
++ MetricFrame.product_coordinates_sum (F G : MetricFrame) (n : ℕ) (u : ℕ → Mat F.ambient G.ambient) (i j : ℕ) :
+    F.product_coordinates G (fun a b => csum n (fun y => u y a b)) i j=csum n (fun y => F.product_coordinates G (u y) i j)
+  unfold MetricFrame.product_coordinates; simp only [MetricFrame.coordinates_sum]
+  exact MetricFrame.coordinates_sum F n (fun k a => G.coordinates (u k a) j) i
+
+#axioms MetricFrame.product_coordinates_synthesis
+#axioms MetricFrame.product_coordinates_congr
+#axioms MetricFrame.product_coordinates_pure
+#axioms MetricFrame.product_coordinates_sum

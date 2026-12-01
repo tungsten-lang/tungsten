@@ -1,0 +1,221 @@
+-- A chosen Fourier digit is determined by any one translated integral box.
+import modular.cm_heisenberg_action
+
++ cm_split.dual_box_unique (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N)
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) (a b : ℕ) (aa : a<p) (bb : b<p)
+    (ha : cm_conj_place w (complex.add z (cm_split.dual_frequency u p a))≤1)
+    (hb : cm_conj_place w (complex.add z (cm_split.dual_frequency u p b))≤1) : a=b
+  have x := (cm_split.dual_box_iff p a w ok u z unit).mp ha
+  have y := (cm_split.dual_box_iff p b w ok u z unit).mp hb
+  set P := complex.of_real (p : ℝ) with hP; set v := complex.neg (complex.mul u (complex.mul P (complex.conj z))) with hv
+  have le := nfres.sub_le p w ok (complex.sub v (complex.of_real (b : ℝ))) (complex.sub v (complex.of_real (a : ℝ))) (w P) y x
+  have sub : complex.sub (complex.sub v (complex.of_real (b : ℝ))) (complex.sub v (complex.of_real (a : ℝ)))=complex.sub (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)) := by ring
+  rw [sub,hP] at le; have small := nfres.val_l_lt_one p w ok
+  exact cm_split.digit_separates d N p w dp d4 np split ok a b aa bb (by linarith)
+
++ SplitPrincipalPlaces.residue_box_determined (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (sample : Vec (MetricFrame.ambient (V.frequency_frame m))) (z y : (ℂ → ℝ) → ℕ → ℂ)
+    (same_at : ∀ k<V.count, ∀ i<m, z (cm_conj_place (V.place k)) i=y (cm_conj_place (V.place k)) i) :
+    let H := V.residue_packet d (cm_N1 N0 s) m sample in ∀ a<H.terms, ∀ b<H.terms, H.box a z → H.box b y → a=b
+  set N := cm_N1 N0 s with hN; set H := V.residue_packet d N m sample with hH
+  set K := V.count*m with hK; set R := V.frequency_radix m with hR
+  have size : H.terms=prod_below K R := by rw [hH,hK,hR]; rfl
+  have dim : H.coordinates=m := by rw [hH]; rfl
+  have unpack : ∀ t<K, t/m<V.count ∧ t%m<m ∧ (t/m)*m+t%m=t
+    intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    exact ⟨(div_lt_iff_lt_mul.nat t V.count m mp).mpr (by rw [←hK]; exact tt),mod_lt.nat t m mp,by have eq:=div_add_mod.nat t m; nlinarith⟩
+  have pos : ∀ t<K, 0<R t := by intro t tt; rw [hR]; unfold SplitPrincipalPlaces.frequency_radix; have pr := (split.valid (t/m) (unpack t tt).1).1.1; omega
+  have rep : ∀ (h k : ℕ), k<V.count → ∀ i : ℕ, H.center h (cm_conj_place (V.place k)) i=cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (V.frequency_digit m h i k)
+    intro h k kk i
+    have center : H.center h (cm_conj_place (V.place k)) i=V.dual_vector d N (V.frequency_digit m h i) (cm_conj_place (V.place k)) := by rw [hH]; rfl
+    rw [center,SplitPrincipalPlaces.dual_at_star V d N (V.frequency_digit m h i) k kk distinct]
+  have at_rep : ∀ (z : (ℂ → ℝ) → ℕ → ℂ) (h : ℕ), H.box h z → ∀ t<K, let k := t/m in let i := t%m in let w := V.place k in let v := cm_conj_place w in
+      v (complex.add (z v i) (cm_split.dual_frequency (cm_split.weil_scale d N w) (V.prime k) (nfmk.digit R K h t)))≤1
+    intro z h box t tt; have u:=unpack t tt; have w:=split.valid (t/m) u.1
+    have le:=box (cm_conj_place (V.place (t/m))) ⟨V.prime (t/m),cm_conj_place.is_place _ _ w⟩ (t%m) (by rw [dim]; exact u.2.1)
+    rw [rep h (t/m) u.1] at le; unfold SplitPrincipalPlaces.frequency_digit at le; rw [←hR,←hK,u.2.2] at le; exact le
+  intro a aa b bb hit same; rw [size] at aa bb
+  have digits : ∀ t<K, nfmk.digit R K a t=nfmk.digit R K b t
+    intro t tt; have u := unpack t tt; have valid := split.valid (t/m) u.1; have spl := split.split (t/m) u.1
+    have unit := cm_split.weil_scale_unit N0 d s (V.prime (t/m)) (V.place (t/m)) par valid (by rw [←hN]; exact spl); rw [←hN] at unit
+    have ra := nfmk.digit_bound R K pos a t tt; have rb := nfmk.digit_bound R K pos b t tt
+    have radix : R t=V.prime (t/m) := by rw [hR]; rfl
+    rw [radix] at ra rb
+    have np : 1≤N := by rw [hN]; exact cm_params.N1_pos N0 d s par
+    have right := at_rep y b same t tt; rw [←same_at (t/m) u.1 (t%m) u.2.1] at right
+    exact cm_split.dual_box_unique d N (V.prime (t/m)) (V.place (t/m)) par.d_prime (cm_params.d_mod4 N0 d par) np spl valid (cm_split.weil_scale d N (V.place (t/m))) (z (cm_conj_place (V.place (t/m))) (t%m)) unit (nfmk.digit R K a t) (nfmk.digit R K b t) ra rb (at_rep z a hit t tt) right
+  have code := nfmk.enc_congr R _ _ K digits; rw [nfmk.enc_digit R K pos a aa,nfmk.enc_digit R K pos b bb] at code; exact code
+
++ SplitPrincipalPlaces.residue_box_unique (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (sample : Vec (MetricFrame.ambient (V.frequency_frame m))) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let H := V.residue_packet d (cm_N1 N0 s) m sample in ∀ a<H.terms, ∀ b<H.terms, H.box a z → H.box b z → a=b
+  exact SplitPrincipalPlaces.residue_box_determined V N0 d s m piG sample z z (par := par) (split := split) (distinct := distinct) (same_at := by intro k kk i ii; rfl)
+
+#axioms SplitPrincipalPlaces.residue_box_unique
+
+-- Select the unique integral chosen translate at a fixed mode of the second packet.
+-> FiniteVacuumPacket.selected_pair_mode (H G : FiniteVacuumPacket) (d N m : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) : ℂ :=
+  let hit := fun h => h<H.terms ∧ H.box h (cm_adelic.shift z (G.center k)) in
+  if ∃ h : ℕ, hit h then let h := choice hit in complex.mul (complex.mul (H.coefficient h) (G.coefficient k))
+    (cm_adelic.translate_phase d N m (cm_adelic.shift (H.center h) (G.center k)) z) else complex.zero
+
++ FiniteVacuumPacket.pair_vacuum_mode (H G : FiniteVacuumPacket) (d N m : ℕ) (dim : H.coordinates=m)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (h k : ℕ) :
+    let y := cm_adelic.shift (H.center h) (G.center k) in
+    cm_adelic.heisenberg d N m y (cm_adelic.vacuum d N m) z=(if H.box h (cm_adelic.shift z (G.center k)) then cm_adelic.translate_phase d N m y z else complex.zero)
+  set y := cm_adelic.shift (H.center h) (G.center k) with hy; set x := cm_adelic.shift z y with hx
+  have coord : ∀ (w : ℂ → ℝ) (i : ℕ), x w i=complex.add ((cm_adelic.shift z (G.center k)) w i) (H.center h w i) := by
+    intro w i; rw [hx,hy]; unfold cm_adelic.shift; ring
+  have box : (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (x w i)≤1) ↔ H.box h (cm_adelic.shift z (G.center k))
+    unfold FiniteVacuumPacket.box; rw [dim]; constructor
+    · intro all w ok i ii; rw [←coord w i]; exact all w ok i ii
+    · intro all w ok i ii; rw [coord]; exact all w ok i ii
+  unfold cm_adelic.heisenberg cm_adelic.vacuum; rw [←hx,box]
+  by_cases hit : H.box h (cm_adelic.shift z (G.center k))
+  · simp only [if_pos hit]; unfold cm_adelic.translate_phase cm_adelic.bicharacter; rw [hx]; rfl
+  · simp only [if_neg hit,complex.mul_zero]
+
++ FiniteVacuumPacket.separated_pair_action (H G : FiniteVacuumPacket) (d N m : ℕ) (dim : H.coordinates=m)
+    (unique : ∀ (x : (ℂ → ℝ) → ℕ → ℂ), ∀ a<H.terms, ∀ b<H.terms, H.box a x → H.box b x → a=b)
+    (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let P := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else G) in
+    P.act d N (cm_adelic.vacuum d N m) z=csum G.terms (H.selected_pair_mode G d N m z)
+  rw [FiniteVacuumPacket.tensor_act_sum,csum.swap]; apply csum.congr; intro k kk
+  set x := cm_adelic.shift z (G.center k) with hx; set hit := fun h => h<H.terms ∧ H.box h x with hh
+  set term := fun h => complex.mul (complex.mul (H.coefficient h) (G.coefficient k)) (cm_adelic.translate_phase d N m (cm_adelic.shift (H.center h) (G.center k)) z) with ht
+  have row : ∀ h<H.terms, complex.mul (complex.mul (H.coefficient h) (G.coefficient k)) (cm_adelic.heisenberg d N m (cm_adelic.shift (H.center h) (G.center k)) (cm_adelic.vacuum d N m) z)=(if H.box h x then term h else complex.zero)
+    intro h bound; rw [FiniteVacuumPacket.pair_vacuum_mode H G d N m dim z h k,←hx]; by_cases box : H.box h x
+    · simp only [if_pos box]; rw [ht]
+    · simp only [if_neg box,complex.mul_zero]
+  have selection : H.selected_pair_mode G d N m z k=(if ∃ h : ℕ, hit h then term (choice hit) else complex.zero) := by unfold FiniteVacuumPacket.selected_pair_mode; rw [←hx,←hh,ht]
+  rw [selection]
+  have change := csum.congr H.terms _ _ row; rw [change]
+  by_cases yes : ∃ h : ℕ, hit h
+  · rw [if_pos yes]; set h := choice hit with hsel; have ok : hit h := by rw [hsel]; exact choice.spec hit yes
+    rw [hh] at ok; rw [←csum.single H.terms h term ok.1]; apply csum.congr; intro a aa; by_cases same : a=h
+    · rw [same,if_pos ok.2,if_pos (by rfl)]
+    · rw [if_neg (by intro box; exact same (unique x a aa h ok.1 box ok.2)),if_neg same]
+  · rw [if_neg yes]; apply csum.zero_of_all_zero; intro h bound; rw [if_neg (by intro box; apply yes; use h; rw [hh]; exact ⟨bound,box⟩)]
+
+#axioms FiniteVacuumPacket.separated_pair_action
+
++ SplitPrincipalPlaces.joint_selected_action (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j) :
+    let N := cm_N1 N0 s in let m := (B.large+B.small)*B.columns in let F := V.joint_packet Q A d N B piG psi in
+    let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in let T := A.determinant_packet Q d N B psi in
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.act d N (cm_adelic.vacuum d N m) z=csum T.terms (H.selected_pair_mode T d N m z)
+  set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  set sample := V.inclusion_samples (cm_field d N) B piG with hs
+  set H := V.residue_packet d N m sample with hH; set T := A.determinant_packet Q d N B psi with hT
+  have dim : H.coordinates=m := by rw [hH]; rfl
+  have sep : ∀ z : (ℂ → ℝ) → ℕ → ℂ, ∀ a<H.terms, ∀ b<H.terms, H.box a z → H.box b z → a=b
+    intro z; rw [hH,hN]; exact SplitPrincipalPlaces.residue_box_unique V N0 d s m piG par (by rw [←hN]; exact split) (by rw [←hN]; exact distinct) sample z
+  intro z; have eq := FiniteVacuumPacket.separated_pair_action H T d N m dim sep z
+  unfold SplitPrincipalPlaces.joint_packet; rw [←hm,←hs,←hH,←hT]; exact eq
+
+#axioms SplitPrincipalPlaces.joint_selected_action
+
+-> FiniteVacuumPacket.common_pair_value (H G : FiniteVacuumPacket) (d N m : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let live := fun h => h<H.terms ∧ ∃ k<G.terms, H.box h (cm_adelic.shift z (G.center k)) in
+  if ∃ h : ℕ, live h then let h := choice live in complex.mul (H.coefficient h) (csum G.terms (fun k =>
+    if H.box h (cm_adelic.shift z (G.center k)) then complex.mul (G.coefficient k)
+      (cm_adelic.translate_phase d N m (cm_adelic.shift (H.center h) (G.center k)) z) else complex.zero)) else complex.zero
+
++ FiniteVacuumPacket.common_mode_action (H G : FiniteVacuumPacket) (d N m : ℕ) (dim : H.coordinates=m) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (unique : ∀ a<H.terms, ∀ b<H.terms, ∀ k<G.terms, ∀ l<G.terms, H.box a (cm_adelic.shift z (G.center k)) → H.box b (cm_adelic.shift z (G.center l)) → a=b) :
+    let F := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else G) in F.act d N (cm_adelic.vacuum d N m) z=H.common_pair_value G d N m z
+  set hit := fun h k => H.box h (cm_adelic.shift z (G.center k)) with he
+  set live := fun h => h<H.terms ∧ ∃ k<G.terms, hit h k with hl
+  set term := fun h k => complex.mul (G.coefficient k) (cm_adelic.translate_phase d N m (cm_adelic.shift (H.center h) (G.center k)) z) with ht
+  set row := fun h => complex.mul (H.coefficient h) (csum G.terms (fun k => if hit h k then term h k else complex.zero)) with hr
+  have line : ∀ h<H.terms, csum G.terms (fun k => complex.mul (complex.mul (H.coefficient h) (G.coefficient k))
+    (cm_adelic.heisenberg d N m (cm_adelic.shift (H.center h) (G.center k)) (cm_adelic.vacuum d N m) z))=row h
+    intro h bound; rw [hr,←csum.scale_left]; apply csum.congr; intro k kk; rw [FiniteVacuumPacket.pair_vacuum_mode H G d N m dim z h k]; have test : H.box h (cm_adelic.shift z (G.center k)) ↔ hit h k := by rw [he]
+    rw [test]; by_cases yes : hit h k; (simp only [if_pos yes]; rw [ht]; ring); (simp only [if_neg yes,complex.mul_zero])
+  have off : ∀ h<H.terms, ¬live h → row h=complex.zero
+    intro h hh no; rw [hr]; have zero : csum G.terms (fun k => if hit h k then term h k else complex.zero)=complex.zero
+      apply csum.zero_of_all_zero; intro k kk; rw [if_neg (by intro ok; apply no; rw [hl]; exact ⟨hh,k,kk,ok⟩)]
+    rw [zero,complex.mul_zero]
+  have form : H.common_pair_value G d N m z=(if ∃ h : ℕ, live h then row (choice live) else complex.zero) := by
+    unfold FiniteVacuumPacket.common_pair_value; simp only [hr,ht,hl,he]
+  rw [FiniteVacuumPacket.tensor_act_sum,csum.congr H.terms _ _ line,form]; by_cases yes : ∃ h : ℕ, live h
+  · rw [if_pos yes]; set h := choice live with hh; have good : live h := by rw [hh]; exact choice.spec live yes
+    rw [hl] at good; obtain ⟨lo,k,kk,ok⟩ := good; rw [←csum.single H.terms h row lo]; apply csum.congr; intro b bb
+    by_cases same : b=h
+    · rw [same,if_pos (by rfl)]
+    · rw [if_neg same]; apply off b bb; intro hb; rw [hl] at hb; obtain ⟨_,l,ll,other⟩ := hb
+      rw [he] at ok other; exact same (unique b bb h lo l ll k kk other ok)
+  · rw [if_neg yes]; apply csum.zero_of_all_zero; intro h hh; exact off h hh (by intro ok; apply yes; use h; exact ok)
+
+#axioms FiniteVacuumPacket.common_mode_action
+
++ SplitPrincipalPlaces.joint_common_mode (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (chart : A.valid Q d (cm_N1 N0 s)) (apart : ∀ i<V.count, ¬Q.supported (cm_field d (cm_N1 N0 s)) (V.place i)) :
+    let N := cm_N1 N0 s in let m := (B.large+B.small)*B.columns in let F := V.joint_packet Q A d N B piG psi in
+    let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in let T := A.determinant_packet Q d N B psi in
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.act d N (cm_adelic.vacuum d N m) z=H.common_pair_value T d N m z
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par
+  set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  set sample := V.inclusion_samples (cm_field d N) B piG with hs
+  set H := V.residue_packet d N m sample with hH; set T := A.determinant_packet Q d N B psi with hT
+  have hd : H.coordinates=m := by rw [hH]; rfl
+  have td : T.coordinates=m := by rw [hT,hm]; rfl
+  have loc := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 np nd chart; rw [←hT] at loc
+  have clear : ∀ k<T.terms, ∀ i<V.count, ∀ j<m, T.center k (cm_conj_place (V.place i)) j=complex.zero
+    intro k kk i ii j jj; apply loc.off k kk j (by rw [td]; exact jj)
+    have inv : cm_conj_place (cm_conj_place (V.place i))=V.place i := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+    rw [inv]; exact apart i ii
+  intro z
+  have compatible : ∀ a<H.terms, ∀ b<H.terms, ∀ k<T.terms, ∀ l<T.terms,
+      H.box a (cm_adelic.shift z (T.center k)) → H.box b (cm_adelic.shift z (T.center l)) → a=b
+    intro a aa b bb k kk l ll u v
+    have same : ∀ i<V.count, ∀ j<m, cm_adelic.shift z (T.center k) (cm_conj_place (V.place i)) j=cm_adelic.shift z (T.center l) (cm_conj_place (V.place i)) j := by
+      intro i ii j jj; unfold cm_adelic.shift; rw [clear k kk i ii j jj,clear l ll i ii j jj]
+    have determined := SplitPrincipalPlaces.residue_box_determined V N0 d s m piG sample (cm_adelic.shift z (T.center k)) (cm_adelic.shift z (T.center l))
+      (par := par) (split := by rw [←hN]; exact split) (distinct := by rw [←hN]; exact distinct) (same_at := same)
+    rw [←hN,←hH] at determined; exact determined a aa b bb u v
+  have value := FiniteVacuumPacket.common_mode_action H T d N m hd z compatible
+  unfold SplitPrincipalPlaces.joint_packet; rw [←hm,←hs,←hH,←hT]; exact value
+
+#axioms SplitPrincipalPlaces.joint_common_mode
+
++ FiniteVacuumPacket.common_pair_bound (H T : FiniteVacuumPacket) (d N m : ℕ) (q : ℝ)
+    (weight : ∀ h<H.terms, q*complex.abs (H.coefficient h)=1) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    q*complex.abs (H.common_pair_value T d N m z)≤∑ k<T.terms, complex.abs (T.coefficient k)
+  set live := fun h => h<H.terms ∧ ∃ k<T.terms, H.box h (cm_adelic.shift z (T.center k)) with hl
+  unfold FiniteVacuumPacket.common_pair_value; rw [←hl]
+  by_cases yes : ∃ h : ℕ, live h
+  · rw [if_pos yes]; set h := choice live with hh; have ok : live h := by rw [hh]; exact choice.spec live yes
+    rw [hl] at ok
+    set term := fun k => if H.box h (cm_adelic.shift z (T.center k)) then complex.mul (T.coefficient k) (cm_adelic.translate_phase d N m (cm_adelic.shift (H.center h) (T.center k)) z) else complex.zero with ht
+    have each : ∀ k<T.terms, complex.abs (term k)≤complex.abs (T.coefficient k)
+      intro k kk; rw [ht]; by_cases hit : H.box h (cm_adelic.shift z (T.center k))
+      · rw [if_pos hit,complex.abs_mul,cm_adelic.translate_phase_unit,mul_one.real]; linarith
+      · rw [if_neg hit,complex.abs_zero]; exact complex.abs_nonneg _
+    have bound := le_trans.real _ _ _ (cfs.csum_abs_le T.terms term) (sum_le.real _ _ T.terms each)
+    rw [complex.abs_mul,←mul_assoc.real,weight h ok.1,one_mul.real]; exact bound
+  · rw [if_neg yes,complex.abs_zero,mul_zero.real]; apply sum_nonneg.real; intro k kk; exact complex.abs_nonneg _
+
++ SplitPrincipalPlaces.inclusion_coefficient_norm (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (member : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (B : DividedBlock) :
+    let N := cm_N1 N0 s in let m := (B.large+B.small)*B.columns in let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in
+    ∀ h<H.terms, ((V.frequency_count m):ℝ)*complex.abs (H.coefficient h)=1
+  have co := (SplitPrincipalPlaces.inclusion_packet V N0 d s piG par split member distinct D positive multiple B).1
+  set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  set sample := V.inclusion_samples (cm_field d N) B piG with hs
+  set H := V.residue_packet d N m sample with hH; set F := V.adelic_packet d N m B.flat_inclusion with hF
+  have size : H.terms=F.terms := by rw [hH,hF]; rfl
+  intro h hh; rw [size] at hh; have eq := co h hh
+  have old : H.coefficient h=(V.frequency_frame m).coordinates sample h := by rw [hH]; rfl
+  have fc : F.coefficient h=V.frequency_coefficient m B.flat_inclusion h := by rw [hF]; rfl
+  rw [old,eq,fc]; exact SplitPrincipalPlaces.frequency_coefficient_norm V m B.flat_inclusion h (by intro k kk; have pr:=(split.valid k kk).1.1; omega)
+
+#axioms FiniteVacuumPacket.common_pair_bound
+#axioms SplitPrincipalPlaces.inclusion_coefficient_norm

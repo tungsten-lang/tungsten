@@ -1,0 +1,323 @@
+-- The Fourier coefficient of the two independent blocks after the principal congruence average.
+import modular.divided_fiber_mass
+import modular.block_packet_translate
+import modular.paired_row_projection
+import modular.gluing_fourier_periods
+
++ SplitPrincipalPlaces.matrix_move_square_entry (V : SplitPrincipalPlaces) (n r y b : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let u := V.matrix_move n r y (V.label_of_square n r b) in ∀ k<V.count, ∀ i<n, ∀ j<r, let p := V.prime k in
+    V.matrix_lift n r u k i j=cmat.nat_entry ((∑ l<r, V.square_digit n r b k i l*frect.principal_entry p r (V.label r y k) l j)%(p*p))
+  set t := V.label_of_square n r b with ht; set u := V.matrix_move n r y t with hu
+  have valid : ∀ k<V.count, V.move_label n r y t k<V.matrix_radix n r k := by intro k kk; exact frect.square_move_bound (V.prime k) n r (V.label r y k) (V.matrix_label n r t k) (pos k kk)
+  have code : ∀ k<V.count, V.matrix_label n r u k=V.move_label n r y t k := by intro k kk; rw [hu]; exact nfmk.digit_enc (V.matrix_radix n r) _ V.count valid k kk
+  have digits := (SplitPrincipalPlaces.label_of_square_entries V n r b pos).2; rw [←ht] at digits
+  intro k kk i ii j jj; set p := V.prime k with hp; set v := V.label r y k with hv; set x := V.matrix_label n r t k with hx
+  have pp : 0<p*p := by rw [hp]; exact mul_pos.nat _ _ (pos k kk) (pos k kk)
+  set D := fun i j => frect.raw_entry p n r v x i j%(p*p) with hD
+  have bd : frect.valid (p*p) n r D := by intro l ll a aa; rw [hD]; exact mod_lt.nat _ _ pp
+  have dec := frect.decode_encode (p*p) n r pp D bd i ii j jj
+  have val : V.matrix_lift n r u k i j=cmat.nat_entry (D i j)
+    unfold SplitPrincipalPlaces.matrix_lift frect.square_lift; rw [code k kk]; unfold SplitPrincipalPlaces.move_label frect.square_move; rw [←hp,←hv,←hx,←hD,dec]
+  rw [val,hD]; congr 1; unfold frect.raw_entry; congr 1; apply sum_below.congr; intro l ll; rw [hp,hx,digits k kk i ii l ll]
+
++ SplitPrincipalPlaces.translated_subrows (V : SplitPrincipalPlaces) (B : DividedBlock) (y b a z : ℕ) (row : ℕ → ℕ) (bound : ∀ i<a, row i<B.large+B.small)
+    (pos : ∀ k<V.count, 0<V.prime k) (cut : ∀ k<V.count, ∀ i<a, ∀ j<B.columns, V.square_digit a B.columns z k i j=V.refined_digit B b k (row i) j) :
+    let r := B.columns in let u := V.matrix_move a r y (V.label_of_square a r z) in
+    ∀ k<V.count, ∀ i<a, ∀ j<r, V.matrix_lift a r u k i j=V.refined_matrix B (V.refined_translate B y b) k (row i) j
+  set r := B.columns with hr; set n := B.large+B.small with hn; set u := V.matrix_move a r y (V.label_of_square a r z) with hu
+  set A := fun k l j => frect.principal_entry (V.prime k) r (V.label r y k) l j with hA
+  have move : V.refined_linear B A b=V.refined_translate B y b := by rw [hA,hr]; rfl
+  have digits := (SplitPrincipalPlaces.refined_linear_spec V B A b pos).2; rw [move,←hn,←hr] at digits
+  have entries := SplitPrincipalPlaces.matrix_move_square_entry V a r y z pos; rw [←hu] at entries
+  intro k kk i ii j jj
+  have right : V.refined_matrix B (V.refined_translate B y b) k (row i) j=cmat.nat_entry (V.refined_digit B (V.refined_translate B y b) k (row i) j) := rfl
+  rw [entries k kk i ii j jj,right,digits k kk _ (bound i ii) j jj]; congr 1; congr 1; apply sum_below.congr; intro l ll; rw [cut k kk i ii l ll,hA]
+
+#axioms SplitPrincipalPlaces.matrix_move_square_entry
+#axioms SplitPrincipalPlaces.translated_subrows
+
++ SplitPrincipalPlaces.translated_block_samples (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (y b : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    V.block_gluing_sample B e piG s (V.refined_translate B y b)=complex.mul (V.column_sample B e piG s y (V.top_sample B b)) (V.small_inclusion_sample B y (V.bottom_sample B b))
+  set r := B.columns with hr
+  set u := V.matrix_move B.large r y (V.label_of_square B.large r (V.top_sample B b)) with hu
+  set v := V.matrix_move B.small r y (V.label_of_square B.small r (V.bottom_sample B b)) with hv
+  set Z := V.refined_matrix B (V.refined_translate B y b) with hZ
+  set X := V.matrix_lift B.large r u with hX; set Y := V.matrix_lift B.small r v with hY
+  have upper := SplitPrincipalPlaces.translated_subrows V B y b B.large (V.top_sample B b) (fun i => i) (by intro i ii; omega) pos (SplitPrincipalPlaces.top_sample_digit V B b pos)
+  have lower := SplitPrincipalPlaces.translated_subrows V B y b B.small (V.bottom_sample B b) (fun i => B.large+i) (by intro i ii; omega) pos (SplitPrincipalPlaces.bottom_sample_digit V B b pos)
+  simp only [←hr,←hu,←hv,←hX,←hY,←hZ] at upper lower
+  have big : V.column_rows B e piG s X ↔ V.column_rows B e piG s Z
+    have vals : ∀ k<V.count, ∀ j<B.columns, ∀ i : ℕ, let A := cmat.stack_uniformizer e (s (V.place k)) (complex.conj piG) in cmat.mul B.large A (X k) i j=cmat.mul B.large A (Z k) i j
+      intro k kk j jj i; apply cmat.mul_congr_right; intro l ll; exact upper k kk l ll j (by rw [hr]; exact jj)
+    constructor
+    · intro all k kk j jj i ii; rw [←vals k kk j jj i]; exact all k kk j jj i ii
+    · intro all k kk j jj i ii; rw [vals k kk j jj i]; exact all k kk j jj i ii
+  rw [hr] at lower
+  have small : V.inclusion_rows B Y ↔ V.inclusion_rows B (fun k i => Z k (B.large+i))
+    constructor
+    · intro all k kk i ii j jj; rw [←lower k kk i ii j jj]; exact all k kk i ii j jj
+    · intro all k kk i ii j jj; rw [lower k kk i ii j jj]; exact all k kk i ii j jj
+  unfold SplitPrincipalPlaces.column_sample SplitPrincipalPlaces.small_inclusion_sample SplitPrincipalPlaces.column_label SplitPrincipalPlaces.inclusion_label SplitPrincipalPlaces.block_gluing_sample
+  simp only [←hr,←hu,←hv,←hX,←hY,←hZ,big,small]
+
+-- Pulling the basis back by the two row projections joins the two frequency indices.
++ SplitPrincipalPlaces.block_pair_mode (V : SplitPrincipalPlaces) (B : DividedBlock) (pos : ∀ k<V.count, 0<V.prime k) :
+    let J := V.sample_frame B in let F := V.square_frame B.large B.columns in let G := V.square_frame B.small B.columns in
+    ∀ (K : Vec J.dim) (i j : ℕ), J.pair_response F G K (V.top_sample B) (V.bottom_sample B) i j=K (V.join_frequency B i j)
+  intro K i j; set J := V.sample_frame B with hJ; set F := V.square_frame B.large B.columns with hF; set G := V.square_frame B.small B.columns with hG; set h := V.join_frequency B i j with hh
+  have eq : (fun b => complex.mul (F.basis (V.top_sample B b) i) (G.basis (V.bottom_sample B b) j))=(fun b => J.basis b h)
+    funext b; have law := SplitPrincipalPlaces.join_frequency_basis V B b (V.top_sample B b) (V.bottom_sample B b) i j pos
+    rw [←hF,←hG,←hJ,←hh] at law
+    exact (law (by intro k kk l ll t tt; exact (SplitPrincipalPlaces.top_sample_digit V B b pos k kk l ll t tt).symm) (by intro k kk l ll t tt; exact (SplitPrincipalPlaces.bottom_sample_digit V B b pos k kk l ll t tt).symm)).symm
+  have bound : h<J.dim := by rw [hh,hJ]; change V.join_frequency B i j<(V.square_frame (B.large+B.small) B.columns).ambient; unfold SplitPrincipalPlaces.join_frequency; apply SplitPrincipalPlaces.square_encode_lt; exact pos
+  unfold MetricFrame.pair_response; rw [eq]; exact MetricFrame.sample_value_basis J K (by rw [hJ]; exact SplitPrincipalPlaces.sample_frame_regular V B pos) h bound
+
++ SplitPrincipalPlaces.translated_block_response (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (y : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let r := B.columns in let J := V.sample_frame B in let F := V.square_frame B.large r in let G := V.square_frame B.small r in ∀ K : Vec J.dim,
+    J.sample_value K (fun b => V.block_gluing_sample B e piG s (V.refined_translate B y b))=theta_block.eval F.dim G.dim (fun i j => K (V.join_frequency B i j)) (V.block_name_coordinates B e piG s y)
+  intro K; set r := B.columns with hr; set J := V.sample_frame B with hJ; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG
+  set u := V.top_sample B with hu; set v := V.bottom_sample B with hv; set f := V.column_sample B e piG s y with hf; set g := V.small_inclusion_sample B y with hg
+  set sample := fun b => V.block_gluing_sample B e piG s (V.refined_translate B y b) with hs
+  have reg : ∀ n : ℕ, (V.square_frame n r).regular := by intro n; unfold SplitPrincipalPlaces.square_frame; apply nfmk.fourier_regular; exact SplitPrincipalPlaces.square_radices V (n*r) pos
+  have law := MetricFrame.sample_value_pair J F G K u v f g sample
+    (by intro b bb; apply MetricFrame.sample_value_at F (by rw [hF]; exact reg B.large) (by rw [hF]; rfl); rw [hF,hu,hr]; unfold SplitPrincipalPlaces.top_sample; apply SplitPrincipalPlaces.square_encode_lt; exact pos)
+    (by intro b bb; apply MetricFrame.sample_value_at G (by rw [hG]; exact reg B.small) (by rw [hG]; rfl); rw [hG,hv,hr]; unfold SplitPrincipalPlaces.bottom_sample; apply SplitPrincipalPlaces.square_encode_lt; exact pos)
+    (by intro b bb; rw [hs,hf,hg,hu,hv]; exact SplitPrincipalPlaces.translated_block_samples V B e piG s y b pos)
+  have mode : J.pair_response F G K u v=(fun i j => K (V.join_frequency B i j)) := by funext i; funext j; rw [hJ,hF,hG,hu,hv,hr]; exact SplitPrincipalPlaces.block_pair_mode V B pos K i j
+  rw [mode] at law; unfold SplitPrincipalPlaces.block_name_coordinates; rw [←hr,←hF,←hG,←hf,←hg]; exact law
+
+#axioms SplitPrincipalPlaces.translated_block_samples
+#axioms SplitPrincipalPlaces.block_pair_mode
+#axioms SplitPrincipalPlaces.translated_block_response
+
++ MetricFrame.sample_value_test_sum (F : MetricFrame) (q : ℕ) (K : ℕ → Vec F.dim) (x : Vec F.ambient) :
+    (csum q (fun y => F.sample_value (K y) x))=F.sample_value (fun h => csum q (fun y => K y h)) x
+  unfold MetricFrame.sample_value cmat.apply; rw [csum.swap q F.dim]; apply csum.congr; intro h hh; exact csum.scale_right q (F.coordinates x h) (fun y => K y h)
+
++ SplitPrincipalPlaces.glued_test_orbit (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (marked : ∀ j<B.columns, B.marked j<B.small) (integer : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) :
+    let r := B.columns in let F := V.square_frame B.large r in let G := V.square_frame B.small r in ∀ K : ℕ → ℂ,
+    theta_block.eval F.dim G.dim (fun i j => K (V.join_frequency B i j)) (V.glued_coordinates B e piG s)=V.orbit_error B e s K
+  intro K; set r := B.columns with hr; set q := V.size r with hq; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG
+  set J := V.sample_frame B with hJ; set base := V.block_gluing_sample B e piG s with hb; set test := fun i j => K (V.join_frequency B i j) with ht
+  set D := V.block_name_coordinates B e piG s with hD; set f := fun y h => K (V.refined_dual_translate B y h) with hf
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have term : ∀ y : ℕ, theta_block.eval F.dim G.dim test (D y)=J.sample_value (f y) base
+    intro y; have eq := SplitPrincipalPlaces.translated_block_response V B e piG s y pos K; simp only [←hr,←hF,←hG,←hJ,←hb,←ht,←hD] at eq
+    rw [←eq,hJ,hf]; exact SplitPrincipalPlaces.source_fourier_value V B y split.valid base K
+  have total := theta_block.eval_sum F.dim G.dim q test D
+  have sum : csum q (fun y => theta_block.eval F.dim G.dim test (D y))=csum q (fun y => J.sample_value (f y) base) := by apply csum.congr; intro y yy; exact term y
+  have target := MetricFrame.sample_value_test_sum J q f base; rw [sum,target] at total
+  set row := fun h => csum q (fun y => f y h) with hrow
+  have transform : J.sample_value row base=V.annihilator_mode_sum B e s row := by rw [hr] at marked; rw [hJ,hb,SplitPrincipalPlaces.marked_mode_sum_eq V B e piG s split.valid marked,SplitPrincipalPlaces.residue_mode_sum_eq V B d N e piG s split,SplitPrincipalPlaces.annihilator_mode_sum_eq V B e s split.valid integer]
+  rw [transform] at total
+  unfold SplitPrincipalPlaces.glued_coordinates SplitPrincipalPlaces.orbit_error; simp only [←hr,←hq,←hF,←hG,←ht,←hD]; rw [hrow,hf] at total
+  have coords : V.glued_coordinates B e piG s=(fun i j => csum q (fun y => D y i j)) := by funext i; funext j; unfold SplitPrincipalPlaces.glued_coordinates; rw [hD,hq,hr]
+  rw [coords]; exact total
+
+#axioms MetricFrame.sample_value_test_sum
+#axioms SplitPrincipalPlaces.glued_test_orbit
+
++ theta_block.eval_unique_frequency (n m a b h : ℕ) (f : ℕ → ℕ → ℕ) (C : Mat n m) (aa : a<n) (bb : b<m)
+    (fiber : ∀ i<n, ∀ j<m, f i j=h ↔ i=a ∧ j=b) :
+    theta_block.eval n m (fun i j => cmat.id h (f i j)) C=C a b
+  unfold theta_block.eval; rw [←csum.single n a (fun i => C i b) aa]; apply csum.congr; intro i ii
+  by_cases row : i=a
+  · rw [if_pos row,←csum.single m b (C i) bb]; apply csum.congr; intro j jj; unfold cmat.id; by_cases col : j=b
+    · rw [if_pos ((fiber i ii j jj).mpr ⟨row,col⟩).symm,if_pos col,complex.one_mul]
+    · rw [if_neg (by intro hit; exact col ((fiber i ii j jj).mp hit.symm).2),if_neg col,complex.zero_mul]
+  · rw [if_neg row]; apply csum.zero_of_all_zero; intro j jj; unfold cmat.id; rw [if_neg (by intro hit; exact row ((fiber i ii j jj).mp hit.symm).1),complex.zero_mul]
+
++ csum.masked_id_weight (n h : ℕ) (hh : h<n) (P : ℕ → Prop) (w : ℕ → ℂ) :
+    csum n (fun i => complex.mul (if P i then cmat.id h i else complex.zero) (w i))=(if P h then w h else complex.zero)
+  rw [←csum.single n h (fun i => if P i then w i else complex.zero) hh]; apply csum.congr; intro i ii; unfold cmat.id; by_cases same : i=h
+  · rw [same,if_pos (by rfl),if_pos (by rfl)]; by_cases yes : P h; (rw [if_pos yes,if_pos yes,complex.one_mul]); (rw [if_neg yes,if_neg yes,complex.zero_mul])
+  · rw [if_neg same,if_neg (by intro hit; exact same hit.symm)]; by_cases yes : P i; (rw [if_pos yes,complex.zero_mul]); (rw [if_neg yes,complex.zero_mul])
+
+-> SplitPrincipalPlaces.block_spectral_weight (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (h : ℕ) : ℂ :=
+  if V.paired_annihilator B h then complex.mul (complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry (V.sample_frame B).dim))) (V.inclusion_weight B e s h) else complex.zero
+
+-> SplitPrincipalPlaces.matched_block_spectrum (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
+  ∀ h<(V.sample_frame B).dim, V.glued_coordinates B e piG s (V.top_sample B h) (V.bottom_sample B h)=V.block_spectral_weight B e s h
+
++ SplitPrincipalPlaces.glued_matched_spectrum (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (emb : B.row_embeddings) (integer : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) :
+    V.matched_block_spectrum B e piG s
+  intro h bound; set r := B.columns with hr; set J := V.sample_frame B with hJ; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG
+  set C := V.glued_coordinates B e piG s with hC; set f := V.join_frequency B with hf; set i := V.top_sample B h with hi; set j := V.bottom_sample B h with hj
+  set w := V.inclusion_weight B e s with hw; set P := V.paired_annihilator B with hP; set q := V.size r with hq; set c := cmat.nat_entry (V.column_kernel_count B e s) with hc
+  set v := complex.inv (cmat.nat_entry J.dim) with hv; set K := cmat.id h with hK
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have unique := SplitPrincipalPlaces.join_frequency_section V B h pos (by rw [←hJ]; exact bound); simp only [←hr,←hF,←hG,←hf,←hi,←hj] at unique
+  have select := theta_block.eval_unique_frequency F.dim G.dim i j h f C unique.1 unique.2.1 unique.2.2; rw [←hK] at select
+  have orbit := SplitPrincipalPlaces.glued_test_orbit V B d N e piG s split emb.marked_bound integer K
+  simp only [←hr,←hF,←hG,←hf,←hC,select] at orbit
+  have paired := SplitPrincipalPlaces.orbit_error_paired V B split.valid emb.fixed_bound emb.marked_bound e s K; simp only [←hr,←hq,←hP] at paired
+  rw [paired,SplitPrincipalPlaces.annihilator_weighted_sum] at orbit; simp only [←hJ,←hc,←hv,←hw] at orbit
+  have mask := csum.masked_id_weight J.dim h bound P w; rw [←hK] at mask; rw [mask] at orbit
+  unfold SplitPrincipalPlaces.block_spectral_weight SplitPrincipalPlaces.gluing_mass; simp only [←hr,←hq,←hP,←hc,←hJ,←hv,←hw]; rw [orbit]
+  by_cases yes : P h; (rw [if_pos yes,if_pos yes]; ring); (rw [if_neg yes,if_neg yes,complex.mul_zero,complex.mul_zero])
+
+#axioms theta_block.eval_unique_frequency
+#axioms csum.masked_id_weight
+#axioms SplitPrincipalPlaces.glued_matched_spectrum
+
+
++ complex.masked_unit_mass (n : ℕ) (mass phase : ℂ) (D : Prop) (nn : 0<n) (mn : mass≠complex.zero) (unit : complex.abs phase=1) :
+    let a := (if D then complex.mul (complex.mul mass (complex.inv (cmat.nat_entry n))) phase else complex.zero) in
+    (n : ℝ)*complex.abs a=(if D then complex.abs mass else 0) ∧ (a≠complex.zero ↔ D)
+  set u := cmat.nat_entry n with hu
+  have nz : u≠complex.zero := by rw [hu]; exact complex.of_real_nat_ne_zero n nn
+  have nu : complex.abs u=(n : ℝ) := by rw [hu]; unfold cmat.nat_entry; exact complex.abs_of_real_nonneg _ (cast_nonneg.real n)
+  have norm : complex.abs (complex.inv u)*(n : ℝ)=1 := by rw [←nu,←complex.abs_mul,complex.inv_mul_cancel u nz,cfs.abs_one]
+  by_cases yes : D
+  · rw [if_pos yes,if_pos yes]; set a := complex.mul (complex.mul mass (complex.inv u)) phase with ha
+    have mag : (n : ℝ)*complex.abs a=complex.abs mass := by rw [ha,complex.abs_mul,complex.abs_mul,unit]; linear_combination (complex.abs mass)*norm
+    refine ⟨mag,?_⟩; constructor; (intro ne; exact yes); (intro ok zero; rw [zero,complex.abs_zero,mul_zero.real] at mag; exact mn ((complex.abs_eq_zero mass).mp mag.symm))
+  · rw [if_neg yes,if_neg yes,complex.abs_zero]; refine ⟨(by ring),?_⟩; constructor; (intro ne; exfalso; exact ne rfl); (intro ok; exfalso; exact yes ok)
+
++ SplitPrincipalPlaces.sample_frame_dim_pos (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) : 0<(V.sample_frame B).dim
+  unfold SplitPrincipalPlaces.sample_frame; apply nfmk.prod_positive; apply SplitPrincipalPlaces.square_radices; intro k kk; have p := (valid k kk).1.1; omega
+
+#axioms complex.masked_unit_mass
+#axioms SplitPrincipalPlaces.sample_frame_dim_pos
+
+-- The surviving coefficients have the same magnitude, including when the list of chosen places is empty.
++ SplitPrincipalPlaces.block_weight_support (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (marked : ∀ j<B.columns, B.marked j<B.small) (h : ℕ) :
+    let n := (V.sample_frame B).dim in let w := V.block_spectral_weight B e s h in let hit := V.paired_annihilator B h ∧ V.column_annihilator B e s (V.refined_digit B h) in
+    (n : ℝ)*complex.abs w=(if hit then complex.abs (V.gluing_mass B e s) else 0) ∧ (w≠complex.zero ↔ hit)
+  set J := V.sample_frame B with hJ; set c := J.basis (V.inclusion_sample B) h with hc; set mass := V.gluing_mass B e s with hm
+  set col := V.column_annihilator B e s (V.refined_digit B h) with hcol; set pair := V.paired_annihilator B h with hp
+  have basis := SplitPrincipalPlaces.inclusion_basis V B valid marked h; rw [←hJ,←hc] at basis
+  have unit : complex.abs (complex.conj c)=1 := by rw [complex.abs_conj,hc,hJ]; unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_abs
+  have nn := SplitPrincipalPlaces.sample_frame_dim_pos V B valid; rw [←hJ] at nn
+  have norm := complex.masked_unit_mass J.dim mass (complex.conj c) (pair ∧ col) nn (by rw [hm]; exact SplitPrincipalPlaces.gluing_mass_ne V B e s valid) unit
+  set w := complex.mul mass (complex.inv (cmat.nat_entry J.dim)) with hw
+  have mask : V.block_spectral_weight B e s h=(if pair ∧ col then complex.mul w (complex.conj c) else complex.zero)
+    unfold SplitPrincipalPlaces.block_spectral_weight SplitPrincipalPlaces.inclusion_weight; simp only [←hJ,←hm,←hp,←hcol,←basis,←hw]
+    by_cases a : pair
+    · rw [if_pos a]; by_cases b : col; (rw [if_pos b,if_pos ⟨a,b⟩]); (rw [if_neg b,if_neg (by intro hit; exact b hit.2),complex.mul_zero])
+    · rw [if_neg a,if_neg (by intro hit; exact a hit.1)]
+  rw [mask]; exact norm
+
+-> SplitPrincipalPlaces.block_spectral_row (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) : ℂ :=
+  let h := V.pair_frequency B d N Z in complex.mul (V.box_mode_value B d N Z (V.top_sample B h) (V.bottom_sample B h)) (V.block_spectral_weight B e s h)
+
++ SplitPrincipalPlaces.matched_block_spectrum.row (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (pos : ∀ k<V.count, 0<V.prime k)
+    (spec : V.matched_block_spectrum B e piG s) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    V.matched_block_row B d N e piG s Z=V.block_spectral_row B d N e s Z
+  set h := V.pair_frequency B d N Z with hh; have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hh] at bound
+  unfold SplitPrincipalPlaces.matched_block_row SplitPrincipalPlaces.block_spectral_row; rw [←hh,spec h bound]
+
+#axioms SplitPrincipalPlaces.block_weight_support
+#axioms SplitPrincipalPlaces.matched_block_spectrum.row
+
+-- The undivided box on its local domain is one full-frame character of the half-input.
++ SplitPrincipalPlaces.box_matched_character (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let h := V.pair_frequency B d N Z in let Y := fun k => cm_adelic.half_matrix Z (V.place k) in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 0<r → (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) →
+    V.box_mode_value B d N Z (V.top_sample B h) (V.bottom_sample B h)=(if V.pair_domain B d N Z then (V.sample_frame B).basis (V.square_point n r Y) h else complex.zero)
+  intro split ep distinct rp mem; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set h := V.pair_frequency B d N Z with hh; set i := V.top_sample B h with hi; set j := V.bottom_sample B h with hj
+  set X := cm_adelic.half_matrix Z with hX; set Y := fun k => X (V.place k) with hY; set L := fun w l => X w (B.large+l) with hL
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hh] at bound
+  have sec := SplitPrincipalPlaces.join_frequency_section V B h pos bound; rw [←hi,←hj] at sec
+  have hit := (sec.2.2 i sec.1 j sec.2.1).mpr ⟨rfl,rfl⟩
+  unfold SplitPrincipalPlaces.box_mode_value; simp only [←hr,←hh]
+  by_cases yes : V.pair_domain B d N Z
+  · rw [if_pos ⟨yes,hit⟩,if_pos yes]
+    have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+    have field := cm_field.subfield d N dp d4 np nd; rw [←hE] at field
+    have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+    have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par; rw [←hN] at half
+    have vals : ∀ k<V.count, ∀ u<n, ∀ l<r, E (Y k u l) ∧ V.place k (Y k u l)≤1
+      intro k kk u uu l ll; rw [hY,hX]; unfold cm_adelic.half_matrix cmat.scalar_multiple
+      exact ⟨field.1.2.2.2.2 _ _ (csubfield.contains_crat E field _ rat) (mem k kk u uu l ll),nfres.mul_le_one _ _ (split.valid k kk) _ _ (half split k kk) (yes k kk u (by rw [←hn]; exact uu) l (by rw [←hr]; exact ll)).1⟩
+    have up := SplitPrincipalPlaces.square_phase_basis V N0 d t B.large r piG par X i; simp only [←hN,←hE,←hY] at up
+    have dn := SplitPrincipalPlaces.square_phase_basis V N0 d t B.small r piG par L j; simp only [←hN,←hE] at dn
+    have raw := vals; rw [hY] at raw
+    have u := up split ep distinct (by intro k kk v vv l ll; exact (raw k kk v (by rw [hn]; omega) l ll).1) (by intro k kk v vv l ll; exact (raw k kk v (by rw [hn]; omega) l ll).2)
+    have bot_point : (fun k => L (V.place k))=(fun k v => Y k (B.large+v)) := by rw [hY,hL]
+    have lower := dn split ep distinct (by intro k kk v vv l ll; rw [hL]; exact (raw k kk (B.large+v) (by rw [hn]; omega) l ll).1) (by intro k kk v vv l ll; rw [hL]; exact (raw k kk (B.large+v) (by rw [hn]; omega) l ll).2)
+    rw [bot_point] at lower
+    have both := SplitPrincipalPlaces.join_matrix_phase V B d N piG dp d4 np nd split Y; simp only [←hn,←hr,←hE] at both
+    have together := both (by intro k kk v vv l ll; exact (vals k kk v vv l ll).1) (by intro k kk v vv l ll; exact (vals k kk v vv l ll).2) i j; rw [hit] at together
+    have top := cm_adelic.flatten_half_matrix r Z; rw [←hX] at top
+    have tail : cm_adelic.flatten r L=cm_adelic.half_input (cm_adelic.tail (B.large*r) (cm_adelic.flatten r Z))
+      rw [cm_adelic.flatten_after_rows B.large r rp Z,←cm_adelic.flatten_half_matrix]; rw [hL,hX]; funext w; funext v; unfold cm_adelic.flatten cm_adelic.half_matrix cmat.scalar_multiple; trivial
+    rw [←top,←tail,u,lower]; exact together.symm
+  · rw [if_neg (by intro both; exact yes both.1),if_neg yes]
+
+#axioms SplitPrincipalPlaces.box_matched_character
+
+-> SplitPrincipalPlaces.block_character_domain (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) : Prop :=
+  let h := V.pair_frequency B d N Z in V.pair_domain B d N Z ∧ V.paired_annihilator B h ∧ V.column_annihilator B e s (V.refined_digit B h)
+
+-> SplitPrincipalPlaces.block_character_value (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) : ℂ :=
+  let J := V.sample_frame B in let h := V.pair_frequency B d N Z in let b := V.square_point (B.large+B.small) B.columns (fun k => cm_adelic.half_matrix Z (V.place k)) in
+  if V.block_character_domain B d N e s Z then complex.mul (complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry J.dim))) (complex.mul (J.basis b h) (complex.conj (J.basis (V.inclusion_sample B) h))) else complex.zero
+
++ SplitPrincipalPlaces.matched_block_character (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (par : cm_params N0 d) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 0<r →
+    (∀ j<r, B.marked j<B.small) → V.matched_block_spectrum B e piG s → (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) →
+    V.matched_block_row B d N e piG s Z=V.block_character_value B d N e s Z
+  intro split ep distinct rp marked spec mem; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set h := V.pair_frequency B d N Z with hh; set J := V.sample_frame B with hJ; set i := V.top_sample B h with hi; set j := V.bottom_sample B h with hj
+  set b := V.square_point n r (fun k => cm_adelic.half_matrix Z (V.place k)) with hb; set x := J.basis b h with hx; set c := J.basis (V.inclusion_sample B) h with hc
+  set W := complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry J.dim)) with hW
+  set ok := V.pair_domain B d N Z with ho; set col := V.column_annihilator B e s (V.refined_digit B h) with hcol; set pair := V.paired_annihilator B h with hp
+  have box := SplitPrincipalPlaces.box_matched_character V B N0 d t piG par Z; simp only [←hN,←hE,←hn,←hr,←hh,←hi,←hj,←hJ,←hb,←hx,←ho] at box
+  have val := box split ep distinct rp mem
+  have basis := SplitPrincipalPlaces.inclusion_basis V B split.valid (by rw [←hr]; exact marked) h; rw [←hJ,←hc] at basis
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  rw [SplitPrincipalPlaces.matched_block_spectrum.row V B d N e piG s pos spec Z]
+  unfold SplitPrincipalPlaces.block_spectral_row SplitPrincipalPlaces.block_character_value SplitPrincipalPlaces.block_character_domain
+  simp only [←hr,←hn,←hJ,←hh,←hi,←hj,←hb,←hx,←hc,←ho,←hp,←hcol,←hW,val]; unfold SplitPrincipalPlaces.block_spectral_weight SplitPrincipalPlaces.inclusion_weight
+  simp only [←hp,←hcol,←hJ,←hW,←basis]
+  by_cases yes : ok
+  · rw [if_pos yes]; by_cases yesP : pair
+    · rw [if_pos yesP]; by_cases yesC : col
+      · rw [if_pos yesC,if_pos ⟨yes,yesP,yesC⟩]; ring
+      · rw [if_neg yesC,if_neg (by intro hit; exact yesC hit.2.2),complex.mul_zero,complex.mul_zero]
+    · rw [if_neg yesP,if_neg (by intro hit; exact yesP hit.2.1),complex.mul_zero]
+  · rw [if_neg yes,if_neg (by intro hit; exact yes hit.1),complex.zero_mul]
+
++ SplitPrincipalPlaces.block_character_support (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let J := V.sample_frame B in let v := V.block_character_value B d N e s Z in let dom := V.block_character_domain B d N e s Z in
+    (J.dim : ℝ)*complex.abs v=(if dom then complex.abs (V.gluing_mass B e s) else 0) ∧ (v≠complex.zero ↔ dom)
+  set J := V.sample_frame B with hJ; set h := V.pair_frequency B d N Z with hh; set b := V.square_point (B.large+B.small) B.columns (fun k => cm_adelic.half_matrix Z (V.place k)) with hb
+  set v := complex.mul (J.basis b h) (complex.conj (J.basis (V.inclusion_sample B) h)) with hv
+  have unit : ∀ a : ℕ, complex.abs (J.basis a h)=1 := by intro a; rw [hJ]; unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_abs
+  have norm : complex.abs v=1 := by rw [hv,complex.abs_mul,complex.abs_conj,unit,unit]; ring
+  have nn := SplitPrincipalPlaces.sample_frame_dim_pos V B valid; rw [←hJ] at nn
+  have size := complex.masked_unit_mass J.dim (V.gluing_mass B e s) v (V.block_character_domain B d N e s Z) nn (SplitPrincipalPlaces.gluing_mass_ne V B e s valid) norm
+  unfold SplitPrincipalPlaces.block_character_value; simp only [←hJ,←hh,←hb,←hv]; exact size
+
+#axioms SplitPrincipalPlaces.matched_block_character
+#axioms SplitPrincipalPlaces.block_character_support
+
+-> SplitPrincipalPlaces.spectral_row_term (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (T : FiniteVacuumPacket)
+    (M Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (phi : ℂ) : ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let test := complex.mul (V.complement_value T d N m (cm_adelic.flatten r Z)) phi in
+  complex.mul (complex.sub (V.divided_prime_row B d N M) (V.block_character_value B d N e s Z)) test
+
++ SplitPrincipalPlaces.spectral_row_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (T : FiniteVacuumPacket)
+    (grid : α → Prop) (M Z : α → (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (phi : α → ℂ) (value : ℂ)
+    (rows : ∀ X : α, grid X → V.matched_block_row B d N e piG s (Z X)=V.block_character_value B d N e s (Z X))
+    (total : cfam_sum grid (fun X => V.compressed_row_term B d N e piG s T (M X) (Z X) (phi X)) value) :
+    let keep := fun X => V.prime_pair_domain B (M X) ∨ V.block_character_domain B d N e s (Z X) in
+    cfam_sum (fun X => grid X ∧ keep X) (fun X => V.spectral_row_term B d N e s T (M X) (Z X) (phi X)) value
+  set f := fun X => V.spectral_row_term B d N e s T (M X) (Z X) (phi X) with hf
+  set keep := fun X => V.prime_pair_domain B (M X) ∨ V.block_character_domain B d N e s (Z X) with hk
+  have term : ∀ X : α, grid X → V.compressed_row_term B d N e piG s T (M X) (Z X) (phi X)=f X := by intro X gx; rw [hf]; unfold SplitPrincipalPlaces.compressed_row_term SplitPrincipalPlaces.spectral_row_term; rw [rows X gx]
+  have full := cfam_sum.congr grid grid _ f value (by intro X; rfl) term total
+  have vanish : ∀ X : α, grid X → ¬keep X → f X=complex.zero
+    intro X gx off; rw [hk] at off
+    have p : ¬V.prime_pair_domain B (M X) := by intro hit; apply off; left; exact hit
+    have q : ¬V.block_character_domain B d N e s (Z X) := by intro hit; apply off; right; exact hit
+    rw [hf]; unfold SplitPrincipalPlaces.spectral_row_term SplitPrincipalPlaces.divided_prime_row SplitPrincipalPlaces.block_character_value
+    rw [if_neg p,if_neg q,complex.sub_self,complex.zero_mul]
+  have cut := (cfam_sum.restrict_zero_terms grid keep f value vanish).mp full; rw [hk] at cut; exact cut
+
+#axioms SplitPrincipalPlaces.spectral_row_sum

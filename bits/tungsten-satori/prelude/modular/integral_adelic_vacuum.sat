@@ -1,0 +1,122 @@
+-- The vacuum on integral adelic coordinates after inverse-different normalization.
+import modular.cm_integral_quadratic_trace
+import modular.tame_denominator_vacuum
+import modular.cm_rational_packet_centers
+
++ cm_adelic.approximate_integral_row (d N m D : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D)
+    (x : (ℂ → ℝ) → Vec m) (family : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) (integer : cm_adelic.integral_at cfin_place m x) :
+    ∃ (t : Vec m) (u : (ℂ → ℝ) → Vec m), (∀ i<m, cnf_int (cm_field d N) (t i)) ∧ cm_adelic.integral_at cfin_place m u ∧
+      ∀ (w : ℂ → ℝ) (i : ℕ), i<m → x w i=complex.add (t i) (complex.mul (ccm_box.den D) (u w i))
+  set E := cm_field d N with hE; set a := ccm_box.den D with ha; set b := complex.inv a with hb
+  have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have ea : E a := by rw [ha]; exact csubfield.of_nat_mem E nf.1 D
+  have nz : a≠complex.zero := by rw [ha]; exact ccm_box.den_ne_zero D pos
+  have inv : complex.mul a b=complex.one := by rw [hb]; exact complex.mul_inv_cancel a nz
+  set f := fun i w => complex.mul b (x w i) with hf; set s := fun i => choice (cm_finite_phase.rep d N (f i)) with hs
+  have rep : ∀ i<m, cm_finite_phase.rep d N (f i) (s i)
+    intro i ii; rw [hs]; apply choice.spec (cm_finite_phase.rep d N (f i)); apply cm_finite_phase.family.rep d N dp d4 np nd; rw [hf,←hE]
+    exact cm_finite_phase.family.mul E nf.1 (fun _ => b) (fun w => x w i) (cm_finite_phase.family.constant E _ nf b (by rw [hb]; exact nf.1.2 _ ea nz)) (family i ii)
+  set t := fun i => complex.mul a (s i) with ht; set u := fun w i => complex.sub (f i w) (s i) with hu
+  have eq : ∀ (w : ℂ → ℝ) (i : ℕ), x w i=complex.add (t i) (complex.mul a (u w i))
+    intro w i; rw [ht,hu,hf]; calc x w i=complex.mul (complex.mul a b) (x w i) := by rw [inv,complex.one_mul]
+      _=complex.add (complex.mul a (s i)) (complex.mul a (complex.sub (complex.mul b (x w i)) (s i))) := by ring
+  have small : cm_adelic.integral_at cfin_place m u := by intro w fw i ii; obtain ⟨p,pw⟩ := fw; rw [hu]; exact (rep i ii).2 p w pw
+  use t,u; refine ⟨?_,small,by intro w i ii; exact eq w i⟩; intro i ii
+  refine ⟨by rw [ht]; exact nf.1.1.2.2.2.2 _ _ ea (by rw [hE]; exact (rep i ii).1),?_⟩; intro p w pw
+  have val : complex.sub (x w i) (complex.mul a (u w i))=t i := by rw [eq w i]; ring
+  rw [←val]; apply nfres.sub_le p w pw _ _ 1 (integer w ⟨p,pw⟩ i ii)
+  apply nfres.mul_le_one p w pw; (rw [ha]; exact cpadic_place.nat_le_one p w pw D); exact small w ⟨p,pw⟩ i ii
+
+-> cm_adelic.normalize (d N : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := cm_adelic.diagonal d N (x w) w i
+
++ cm_adelic.normalize.pairing (d N m : ℕ) (np : 1≤N) (c : ℂ) (y x : (ℂ → ℝ) → Vec m) (w : ℂ → ℝ) :
+    cm_adelic.phase_argument d N m c (cm_adelic.normalize d N y) (cm_adelic.normalize d N x) w=cm_adelic.rational_pairing d m c (y (cm_conj_place w)) (x w)
+  rw [←cm_adelic.diagonal.phase_argument d N m np c (y (cm_conj_place w)) (x w) w]; unfold cm_adelic.phase_argument cm_adelic.normalize; trivial
+
++ cm_adelic.normalized_integral_vacuum (N0 d s m : ℕ) (par : cm_params N0 d) (x : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in (4∣N) → (∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) → cm_adelic.integral_at cfin_place m x →
+    cm_adelic.vacuum d N m (cm_adelic.normalize d N x)=complex.one
+  intro four fam integer; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  set c := quad_c0 d with hc; have ec : E c := by rw [hE,hc]; exact cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+  set k := complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.mul c (complex.of_real (1/2))) with hk
+  have dot : ∀ (y z : Vec m), cm_adelic.rational_pairing d m c y z=complex.mul k (cdot m y z) := by intro y z; rw [hk]; unfold cm_adelic.rational_pairing; ring
+  have ek : E k
+    have root := cm_field.of_quad d N par.d_prime d4 np nd _ (quad_field.sqrt_neg_mem d); rw [←hE] at root
+    have nz := quad_sqrt_neg.ne_zero d (by have big := par.d_prime.1; omega); have half : crat (complex.of_real (1/2)) := ⟨1,2,by decide,by left; norm_num⟩
+    rw [hk]; exact nf.1.1.2.2.2.2 _ _ (nf.1.1.2.2.2.1 _ (nf.1.2 _ root nz)) (nf.1.1.2.2.2.2 _ _ ec (csubfield.contains_crat E nf.1 _ half))
+  obtain ⟨D,pos,clear⟩ := cnf.exists_int_mult E _ nf k ek
+  obtain ⟨t,u,it,iu,eq⟩ := cm_adelic.approximate_integral_row d N m D par.d_prime d4 np nd pos x (by rw [←hE]; exact fam) integer
+  set a := ccm_box.den D with ha; have real : complex.conj a=a := by rw [ha]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have inner : cm_adelic.integral_at cfin_place m (cm_adelic.normalize d N x)
+    intro w fw i ii; obtain ⟨p,pw⟩ := fw; unfold cm_adelic.normalize cm_adelic.diagonal; apply nfres.mul_le_one p w pw
+    · rw [hN]; exact (cm_weil_alpha_at.spec N0 d s p w par pw).1
+    · exact integer w ⟨p,pw⟩ i ii
+  set Z := cm_adelic.normalize d N x with hZ; set q := cm_adelic.rational_pairing d m c t t with hq
+  have rq : cm_finite_phase.rep d N (cm_adelic.phase_argument d N m c Z Z) q
+    constructor
+    · rw [hq]; apply cm_adelic.rational_pairing.mem d N m par.d_prime d4 np nd c (by rw [←hE]; exact ec) t t <;> (intro i ii; exact (it i ii).1)
+    · intro p w pw; set v := cm_conj_place w with hv; have pv : cpadic_place p v := by rw [hv]; exact cm_conj_place.is_place p w pw
+      have ck : w (complex.mul a k)≤1 := by rw [ha]; exact clear p w pw
+      have expand : ∀ i<m, complex.sub (complex.mul (complex.conj (x v i)) (x w i)) (complex.mul (complex.conj (t i)) (t i))=
+          complex.mul a (complex.add (complex.mul (complex.conj (u v i)) (x w i)) (complex.mul (complex.conj (t i)) (u w i)))
+        intro i ii; rw [eq v i ii,eq w i ii,complex.conj_add,complex.conj_mul,real]; ring
+      rw [hZ,cm_adelic.normalize.pairing d N m np,hq,dot,dot,←hv]; unfold cdot
+      have sum : ∀ f g : ℕ → ℂ, complex.sub (complex.mul k (csum m f)) (complex.mul k (csum m g))=csum m (fun i => complex.mul k (complex.sub (f i) (g i))) := by intro f g; rw [csum.scale_left,csum.sub]; ring
+      rw [sum]; apply cpadic_place.csum_le p w pw m _ 1 (by decide); intro i ii
+      rw [expand i ii]; have assoc : ∀ z : ℂ, complex.mul k (complex.mul a z)=complex.mul (complex.mul a k) z := by intro z; ring
+      rw [assoc]; apply nfres.mul_le_one p w pw _ _ ck; apply nfres.add_le p w pw _ _ 1
+      · exact nfres.mul_le_one p w pw _ _ (by change cm_conj_place w (u v i)≤1; rw [←hv]; exact iu v ⟨p,pv⟩ i ii) (integer w ⟨p,pw⟩ i ii)
+      · exact nfres.mul_le_one p w pw _ _ (by change cm_conj_place w (t i)≤1; rw [←hv]; exact (it i ii).2 p v pv) (iu w ⟨p,pw⟩ i ii)
+  have value := cm_finite_phase.of_rep d N par.d_prime d4 np nd _ q rq
+  obtain ⟨j,tj⟩ := cm_adelic.integral_quadratic_trace d N m par.d_prime d4 np nd four t (by intro i ii; exact (cm_int.iff_cnf_int d N par.d_prime d4 np nd _).mpr (it i ii))
+  rw [←hc,←hq] at tj; rw [cm_adelic.vacuum_eq,if_pos inner,←hc,value,tj,pfr.e_int]
+
+#axioms cm_adelic.approximate_integral_row
+#axioms cm_adelic.normalized_integral_vacuum
+
++ SplitPrincipalPlaces.outside_diagonal_vacuum (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (par : cm_params N0 d) (y : Vec m) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let S := V.split_pairs d N in
+    (4∣N) → (∀ i<m, E (y i)) → (∀ (w : ℂ → ℝ), cfin_place w → ¬S w → ∀ i<m, w (y i)≤1) →
+    cm_adelic.vacuum d N m (cm_adelic.outside S (cm_adelic.diagonal d N y))=complex.one
+  intro four mem small; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set S := V.split_pairs d N with hS
+  set x := cm_adelic.outside S (fun _ => y) with hx
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  have family : ∀ i<m, cm_finite_phase.family E (fun w => x w i)
+    intro i ii; rw [hx]; unfold cm_adelic.outside; apply cm_finite_phase.family.select E S (fun _ => complex.zero) (fun _ => y i)
+    · intro v w same; rw [hS]; exact SplitPrincipalPlaces.pairs_congr V d N d4 np v w (by rw [←hE]; exact same)
+    · exact cm_finite_phase.family.constant E _ nf _ nf.1.1.1
+    · exact cm_finite_phase.family.constant E _ nf _ (mem i ii)
+  have integer : cm_adelic.integral_at cfin_place m x
+    intro w fw i ii; rw [hx]; unfold cm_adelic.outside; by_cases on : S w
+    · obtain ⟨p,pw⟩ := fw; rw [if_pos on,cpadic_place.zero p w pw]; linarith
+    · rw [if_neg on]; exact small w fw on i ii
+  have val := cm_adelic.normalized_integral_vacuum N0 d s m par x (by rw [←hN]; exact four) (by rw [←hN,←hE]; exact family) integer
+  have eq : cm_adelic.normalize d N x=cm_adelic.outside S (cm_adelic.diagonal d N y)
+    funext w; funext i; rw [hx]; unfold cm_adelic.normalize cm_adelic.diagonal cm_adelic.outside; by_cases on : S w; (rw [if_pos on,if_pos on,complex.mul_zero]); (rw [if_neg on,if_neg on])
+  rw [←hN,eq] at val; exact val
+
++ SplitPrincipalPlaces.fractional_diagonal_vacuum (V : SplitPrincipalPlaces) (N0 d s m den : ℕ) (par : cm_params N0 d) (pos : 1≤den) (y : Vec m) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let S := V.split_pairs d N in let x := cm_adelic.outside S (cm_adelic.diagonal d N y) in
+    (4∣N) → zmod.is_unit N den → (∀ i<m, E (y i)) → (∀ i<m, cnf_int E (complex.mul (ccm_box.den den) (y i))) →
+    cm_adelic.vacuum d N m x=(if ∀ (w : ℂ → ℝ), cfin_place w → ¬S w → ∀ i<m, w (y i)≤1 then complex.one else complex.zero)
+  intro four unit mem clear; set N := cm_N1 N0 s with hN; set S := V.split_pairs d N with hS; set x := cm_adelic.outside S (cm_adelic.diagonal d N y) with hx
+  have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  by_cases good : ∀ (w : ℂ → ℝ), cfin_place w → ¬S w → ∀ i<m, w (y i)≤1
+  · rw [if_pos good,hx,hS,hN]; exact SplitPrincipalPlaces.outside_diagonal_vacuum (V := V) (N0 := N0) (d := d) (s := s) (m := m) (par := par) (y := y) (by rw [←hN]; exact four) (by rw [←hN]; exact mem) (by rw [←hN,←hS]; exact good)
+  · have outside : ¬cm_adelic.integral_at cfin_place m x
+      intro box; apply good; intro w fw off i ii; obtain ⟨p,pw⟩ := fw
+      have eliminate : ∀ a : ℕ, 1≤a → ¬(p∣a) → w (complex.mul (ccm_box.den a) (y i))≤1 → w (y i)≤1
+        intro a ap no bound; unfold ccm_box.den at bound; rw [cpadic_place.mul p w pw,cpadic_place.nat_unit p w pw a (by omega) no,one_mul.real] at bound; exact bound
+      by_cases div : p∣den
+      · have no : ¬(p∣N) := by intro dn; exact (zmod.is_unit_iff_no_common_prime N den (by omega)).mp unit p (is_prime_nat.to_prime_ci p pw.1) dn div
+        have atw := box w ⟨p,pw⟩ i ii; rw [hx] at atw; unfold cm_adelic.outside at atw; rw [if_neg off] at atw
+        have one : ccm_box.den 1=complex.one := by rfl
+        have bd := cm_adelic.diagonal.cleared_entry N0 d s 1 par y i p w pw (by rw [one,complex.one_mul,←hN]; exact atw); rw [←hN,mul_one.nat] at bd
+        exact eliminate N np no bd
+      · exact eliminate den pos div ((clear i ii).2 p w pw)
+    rw [if_neg good,cm_adelic.vacuum_eq,if_neg outside]
+
+#axioms SplitPrincipalPlaces.fractional_diagonal_vacuum

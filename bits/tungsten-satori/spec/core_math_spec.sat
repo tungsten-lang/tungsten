@@ -131,6 +131,7 @@ import modular.gluing_kernel_transform
 import modular.gluing_fourier_periods
 import modular.gluing_block_characters
 import modular.weighted_theta_rectangle
+import modular.cm_vacuum_conductor_places
 import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
@@ -1202,6 +1203,10 @@ import tested_denominators
 #axioms cfam_sum.gaussian_boxes
 #axioms cmat.pad_from_row_blocks
 #axioms gaussian.twisted_rectangle
+#axioms cm_adelic.phase_scale_away
+#axioms cm_adelic.conductor_quadratic.on_box
+#axioms SplitPrincipalPlaces.joint_center_at_vacuum_place
+#axioms SplitPrincipalPlaces.divided_conductor_translate
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

@@ -1,0 +1,158 @@
+-- Only the primes dividing 2, d or N can contribute to the quadratic phase on the integral vacuum box.
+import modular.small_section_comparison
+import modular.vacuum_comparison_modes
+
+-> cm_adelic.vacuum_prime (d N p : ℕ) : Prop := p∣2 ∨ p∣d ∨ p∣N
+
+-> cm_adelic.vacuum_place (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  ∃ p : ℕ, cpadic_place p w ∧ cm_adelic.vacuum_prime d N p
+
++ cm_adelic.vacuum_place.at_prime (d N p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cm_adelic.vacuum_place d N w ↔ cm_adelic.vacuum_prime d N p
+  constructor
+  · intro yes; obtain ⟨q,qw,bad⟩ := yes; rw [cpadic_place.prime_unique q p w qw pw] at bad; exact bad
+  · intro bad; exact ⟨p,pw,bad⟩
+
++ cm_adelic.vacuum_place.star (d N p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cm_adelic.vacuum_place d N (cm_conj_place w) ↔ cm_adelic.vacuum_place d N w
+  rw [cm_adelic.vacuum_place.at_prime d N p w pw,cm_adelic.vacuum_place.at_prime d N p (cm_conj_place w) (cm_conj_place.is_place p w pw)]
+
++ cm_adelic.phase_scale_away (N0 d s p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (away : ¬cm_adelic.vacuum_prime d (cm_N1 N0 s) p) (c : ℂ) (ci : w c≤1) :
+    w (cm_adelic.phase_scale d (cm_N1 N0 s) c w)≤1
+  set N := cm_N1 N0 s with hN; have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  have du : ¬(p∣d) := by intro h; apply away; right; left; exact h
+  have nu : ¬(p∣N) := by intro h; apply away; right; right; exact h
+  have tu : ¬(p∣2) := by intro h; apply away; left; exact h
+  have alpha : ∀ v : ℂ → ℝ, cpadic_place p v → v (cm_weil_alpha_at d N v)≤1
+    intro v pv; have val := (cm_weil_alpha_at.spec N0 d s p v par pv).2.1
+    rw [←hN,cpadic_place.mul p v pv,cpadic_place.nat_unit p v pv N (by omega) nu,one_mul.real] at val; exact val
+  have dp := par.d_prime.1; have root := cmfr.val_sqrt d p (by omega) w pw du
+  have coef : w (complex.neg (complex.inv (quad_sqrt_neg d)))≤1 := by rw [cpadic_place.neg p w pw,cpadic_place.inv p w pw _ (quad_sqrt_neg.ne_zero d (by omega)),root]; norm_num
+  have weil : w (cm_split.weil_scale d N w)≤1
+    unfold cm_split.weil_scale; apply nfres.mul_le_one p w pw _ _ coef
+    exact nfres.mul_le_one p w pw _ _ (alpha w pw) (alpha (cm_conj_place w) (cm_conj_place.is_place p w pw))
+  have two := cpadic_place.nat_unit p w pw 2 (by decide) tu
+  have eq : complex.mul (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2))=complex.one := by apply complex.ext <;> simp <;> norm_num
+  have half := cpadic_place.mul p w pw (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2)); rw [eq,cpadic_place.one p w pw,two] at half
+  unfold cm_adelic.phase_scale; apply nfres.mul_le_one p w pw _ _ weil; apply nfres.mul_le_one p w pw _ _ ci; linarith
+
+-> cm_adelic.conductor_quadratic (d N m : ℕ) (x : (ℂ → ℝ) → Vec m) : ℂ :=
+  cm_finite_phase.char d N (fun w => if cm_adelic.vacuum_place d N w then cm_adelic.phase_argument d N m (quad_c0 d) x x w else complex.zero)
+
++ cm_adelic.conductor_quadratic.on_box (N0 d s m : ℕ) (par : cm_params N0 d) (x : (ℂ → ℝ) → Vec m)
+    (box : cm_adelic.integral_at cfin_place m x) :
+    cm_adelic.quadratic_phase d (cm_N1 N0 s) m x=cm_adelic.conductor_quadratic d (cm_N1 N0 s) m x
+  set N := cm_N1 N0 s with hN; have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  have c0 := cm_int.of_quad_int d N (cm_params.d_mod4 N0 d par) np _ (quad_int.c0_mem d)
+  unfold cm_adelic.quadratic_phase cm_adelic.conductor_quadratic; apply cm_finite_phase.char_congr_integral; intro p w pw
+  by_cases on : cm_adelic.vacuum_place d N w
+  · rw [if_pos on,complex.sub_self,cpadic_place.zero p w pw]; norm_num
+  · have away : ¬cm_adelic.vacuum_prime d N p := by intro h; exact on ⟨p,pw,h⟩
+    have b := cm_adelic.phase_scale_away N0 d s p par w pw (by rw [←hN]; exact away) (quad_c0 d) (cm_int.padic_le_one d N p w (cm_params.d_mod4 N0 d par) np pw _ c0)
+    have neg : ∀ a : ℂ, complex.sub complex.zero a=complex.neg a := by intro a; ring
+    rw [←hN] at b; rw [if_neg on,neg,cpadic_place.neg p w pw,cm_adelic.phase_terms]
+    apply cpadic_place.csum_le p w pw m _ 1 (by decide); intro i ii
+    apply nfres.mul_le_one p w pw _ _ b
+    exact nfres.mul_le_one p w pw _ _ (box (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ i ii) (box w ⟨p,pw⟩ i ii)
+
++ cm_adelic.conductor_quadratic.congr (d N m : ℕ) (x z : (ℂ → ℝ) → Vec m)
+    (same : ∀ w : ℂ → ℝ, cm_adelic.vacuum_place d N w → ∀ i<m, x w i=z w i) :
+    cm_adelic.conductor_quadratic d N m x=cm_adelic.conductor_quadratic d N m z
+  unfold cm_adelic.conductor_quadratic; congr 1; funext w; by_cases on : cm_adelic.vacuum_place d N w
+  · rw [if_pos on,if_pos on]; have other : cm_adelic.vacuum_place d N (cm_conj_place w) := by obtain ⟨p,pw,bad⟩ := on; exact ⟨p,cm_conj_place.is_place p w pw,bad⟩
+    unfold cm_adelic.phase_argument
+    congr 1; congr 1; apply csum.congr; intro i ii
+    rw [same w on i ii,same (cm_conj_place w) other i ii]
+  · rw [if_neg on,if_neg on]
+
+#axioms cm_adelic.phase_scale_away
+#axioms cm_adelic.conductor_quadratic.on_box
+#axioms cm_adelic.conductor_quadratic.congr
+
+-- The two gluing places lie above primes splitting modulo N*d, hence outside the quadratic conductor bound.
++ SplitPrincipalPlaces.vacuum_place_off_pairs (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (w : ℂ → ℝ) (bad : cm_adelic.vacuum_place d (cm_N1 N0 s) w) :
+    ¬V.split_pairs d (cm_N1 N0 s) w
+  set N := cm_N1 N0 s with hN; have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  have d4 := cm_params.d_mod4 N0 d par; have dp := par.d_prime.1; obtain ⟨p,pw,ram⟩ := bad
+  intro hit; have sp : p%(N*d)=1
+    obtain a | b := hit
+    · exact SplitPrincipalPlaces.support_prime_split V d N piG d4 np split p w pw a
+    · exact SplitPrincipalPlaces.support_prime_split V d N piG d4 np split p (cm_conj_place w) (cm_conj_place.is_place p w pw) b
+  have pp := pw.1.1
+  have lt : N*d≤p := by by_contra no; have eq := (div_mod_of_lt.nat p (N*d) (by omega)).2; omega
+  have neq : p≠N*d := by intro eq; have z := (div_mod_unique.nat p (N*d) 1 0 (by nlinarith) (by nlinarith)).2; omega
+  have nl : N<p := by nlinarith; have dl : d<p := by nlinarith
+  unfold cm_adelic.vacuum_prime at ram; obtain two | rest := ram
+  · have le := le_of_dvd.nat 2 p (by decide) two; omega
+  · obtain dd | nn := rest
+    · have le := le_of_dvd.nat d p (by omega) dd; omega
+    · have le := le_of_dvd.nat N p (by omega) nn; omega
+
+-- At a place where all first-factor centers vanish, the tensor center is just its last digit.
++ FiniteVacuumPacket.tensor_center_right (d N m : ℕ) (H T : FiniteVacuumPacket) (h i : ℕ) (w : ℂ → ℝ)
+    (zero : ∀ k : ℕ, H.center k w i=complex.zero) :
+    let P := fun t => if t=0 then H else T in (FiniteVacuumPacket.tensor d N m 2 P).center h w i=T.center (h%T.terms) w i
+  set P := fun t => if t=0 then H else T with hP; set R := fun t => (P t).terms with hR
+  have p0 : P 0=H := by rw [hP,if_pos (by rfl)]
+  have p1 : P 1=T := by rw [hP,if_neg (by decide)]
+  have right := nfmk.digit_succ R 1 h 1; have two : 1+1=2 := by decide; rw [two,if_pos (by rfl)] at right
+  have last : R 1=T.terms := by rw [hR,p1]
+  have expand : (FiniteVacuumPacket.tensor d N m 2 P).center h w i=csum 2 (fun t => (P t).center (nfmk.digit R 2 h t) w i) := by rw [hR]; rfl
+  rw [expand,csum.pair,p0,p1,zero,right,last,complex.zero_add]
+
++ SplitPrincipalPlaces.joint_center_at_vacuum_place (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart)
+    (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (h i : ℕ) (w : ℂ → ℝ) :
+    let N := cm_N1 N0 s in let F := V.joint_packet Q A d N B piG psi in let T := A.determinant_packet Q d N B psi in
+    V.at_split d N piG → cm_adelic.vacuum_place d N w → F.center h w i=T.center (h%T.terms) w i
+  intro split bad; set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  have off := SplitPrincipalPlaces.vacuum_place_off_pairs V N0 d s piG par (by rw [←hN]; exact split) w (by rw [←hN]; exact bad); rw [←hN] at off
+  set H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) with hH
+  set T := A.determinant_packet Q d N B psi with hT
+  have center : H.center=V.frequency_center d N m := by rw [hH]; funext k; funext v; funext a; rfl
+  have zero : ∀ k : ℕ, H.center k w i=complex.zero
+    intro k; rw [center]; unfold SplitPrincipalPlaces.frequency_center; apply SplitPrincipalPlaces.dual_off V d N _ w; intro hit
+    obtain ⟨l,ll,same⟩ := hit; apply off; right; exact ⟨l,ll,cnf_same.cm_same_place d N _ _ same⟩
+  have eq := FiniteVacuumPacket.tensor_center_right d N m H T h i w zero
+  unfold SplitPrincipalPlaces.joint_packet; simp only [←hm,←hH,←hT]; exact eq
+
+-> cm_adelic.conductor_translate (d N m : ℕ) (y x tame base : (ℂ → ℝ) → Vec m) : ℂ :=
+  if cm_adelic.integral_at cfin_place m (cm_adelic.shift x y) then
+    complex.mul (cm_adelic.bicharacter d N m y x) (cm_adelic.conductor_quadratic d N m (cm_adelic.shift base tame)) else complex.zero
+
++ cm_adelic.vacuum_translate.conductor (N0 d s m : ℕ) (par : cm_params N0 d) (y x tame base : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in (∀ w : ℂ → ℝ, cm_adelic.vacuum_place d N w → ∀ i<m, x w i=base w i ∧ y w i=tame w i) →
+    cm_adelic.vacuum_translate d N m y x=cm_adelic.conductor_translate d N m y x tame base
+  intro agree; set N := cm_N1 N0 s with hN; set z := cm_adelic.shift x y with hz
+  have eq := cm_adelic.conductor_quadratic.congr d N m z (cm_adelic.shift base tame) (by intro w on i ii; have a := agree w on i ii; rw [hz]; unfold cm_adelic.shift; rw [a.1,a.2])
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.conductor_translate; rw [cm_adelic.vacuum_eq,←hz]
+  by_cases hit : cm_adelic.integral_at cfin_place m z
+  · rw [if_pos hit,if_pos hit]; have q := cm_adelic.conductor_quadratic.on_box N0 d s m par z hit; rw [←hN] at q; unfold cm_adelic.quadratic_phase at q; rw [q,eq]
+  · rw [if_neg hit,if_neg hit,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.vacuum_place_off_pairs
+#axioms SplitPrincipalPlaces.joint_center_at_vacuum_place
+#axioms cm_adelic.vacuum_translate.conductor
+
+-- The quadratic factor uses the original matrix before either gluing action and only the tame frequency digit.
++ SplitPrincipalPlaces.divided_conductor_translate (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart)
+    (N0 d s : ℕ) (B : DividedBlock) (e y h : ℕ) (piG : ℂ) (rows : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let r := B.columns in let m := (B.large+B.small)*r in
+    let F := V.joint_packet Q A d N B piG psi in let T := A.determinant_packet Q d N B psi in let L := B.lattice e piG rows in
+    let z := cm_adelic.flatten r (L.pair_argument r (V.compact_lift d N r y) X) in
+    V.at_split d N piG → (∀ v : ℂ → ℝ, cm_split.divided_support piG v → V.supported d N v) →
+    cm_adelic.vacuum_translate d N m (F.center h) z=cm_adelic.conductor_translate d N m (F.center h) z (T.center (h%T.terms)) (cm_adelic.flatten r X)
+  intro split cover; set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  set F := V.joint_packet Q A d N B piG psi with hF; set T := A.determinant_packet Q d N B psi with hT
+  set z := cm_adelic.flatten B.columns ((B.lattice e piG rows).pair_argument B.columns (V.compact_lift d N B.columns y) X) with hz
+  have coord := SplitPrincipalPlaces.outside_divided_coordinates V d N B e piG rows y X cover; rw [←hz,←hm] at coord
+  have known := cm_adelic.vacuum_translate.conductor N0 d s m par (F.center h) z (T.center (h%T.terms)) (cm_adelic.flatten B.columns X)
+  rw [←hN] at known; apply known; intro w bad i ii
+  have off := SplitPrincipalPlaces.vacuum_place_off_pairs V N0 d s piG par (by rw [←hN]; exact split) w (by rw [←hN]; exact bad); rw [←hN] at off
+  have a := coord w i ii; unfold cm_adelic.outside at a; rw [if_neg off,if_neg off] at a
+  have b := SplitPrincipalPlaces.joint_center_at_vacuum_place V Q A N0 d s B piG psi par h i w (by rw [←hN]; exact split) (by rw [←hN]; exact bad)
+  rw [←hN,←hF,←hT] at b; exact ⟨a,b⟩
+
+#axioms SplitPrincipalPlaces.divided_conductor_translate

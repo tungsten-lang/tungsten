@@ -61,6 +61,37 @@ import analysis.family_sum
 
 #axioms cfam_sum.weighted_abs_le
 
+-- Removing zero terms preserves the finite-subset limit without a supplied absolute bound.
++ cfam_sum.restrict_zero_terms (P A : α → Prop) (f : α → ℂ) (z : ℂ) (zero : ∀ x : α, P x → ¬A x → f x=complex.zero) :
+    cfam_sum P f z ↔ cfam_sum (fun x => P x ∧ A x) f z
+  have sum0 : ∀ (R : ℕ) (r : ℕ → α), cfam_list (fun x => P x ∧ ¬A x) R r → csum R (fun k => f (r k))=complex.zero
+    intro R r rs; have e : csum R (fun k => f (r k))=csum R (fun _ => complex.zero) := by apply csum.congr; intro k kk; exact zero (r k) (rs.1 k kk).1 (rs.1 k kk).2
+    rw [e,csum.const]; apply complex.ext <;> simp <;> ring
+  constructor
+  · intro whole eps ep; obtain ⟨K,x,xs,near⟩ := whole eps ep
+    obtain ⟨L,l,R,r,ls,rs,sl,sr,cl,cr,eq⟩ := cfs.partition P A K x xs
+    use L,l; refine ⟨ls,?_⟩; intro H h hs covers
+    have ext := cfs.cat_list P H R h r (cfs.list_mono _ P H h (by intro a p; exact p.1) hs) (cfs.list_mono _ P R r (by intro a p; exact p.1) rs)
+      (by intro i ii j jj e; have hit := (hs.1 i ii).2; rw [e] at hit; exact (rs.1 j jj).2 hit)
+    have cover : ∀ i<K, ∃ j<H+R, cfs.cat H h r j=x i
+      intro i ii; by_cases a : A (x i)
+      · obtain ⟨j,jj,e⟩ := cl i ii a; obtain ⟨k,kk,v⟩ := covers j jj
+        use k; refine ⟨by omega,?_⟩; rw [cfs.cat_lt H h r k kk,v,e]
+      · obtain ⟨k,kk,e⟩ := cr i ii a; use H+k; refine ⟨by omega,?_⟩; rw [cfs.cat_add H h r k,e]
+    have bound := near (H+R) (cfs.cat H h r) ext cover
+    have empty := sum0 R r rs
+    rw [cfs.cat_csum H R h r f,empty,complex.add_zero] at bound; exact bound
+  · intro part eps ep; obtain ⟨L,l,ls,near⟩ := part eps ep
+    use L,l; refine ⟨cfs.list_mono _ P L l (by intro x pp; exact pp.1) ls,?_⟩; intro K x xs covers
+    obtain ⟨H,h,R,r,hs,rs,sh,sr,ch,cr,eq⟩ := cfs.partition P A K x xs
+    have cover : ∀ i<L, ∃ j<H, h j=l i
+      intro i ii; obtain ⟨j,jj,e⟩ := covers i ii; obtain ⟨k,kk,v⟩ := ch j jj (by rw [e]; exact (ls.1 i ii).2)
+      use k; refine ⟨kk,?_⟩; rw [v,e]
+    have empty := sum0 R r rs
+    rw [eq f,empty,complex.add_zero]; exact near H h hs cover
+
+#axioms cfam_sum.restrict_zero_terms
+
 + cfam_sum.support_iff (P Q : α → Prop) (f : α → ℂ) (b : ℝ) (z : ℂ) (sub : ∀ x : α, Q x → P x)
     (zero : ∀ x : α, P x → ¬Q x → f x=complex.zero) :
     (cfam_abs P f b ∧ cfam_sum P f z) ↔ (cfam_abs Q f b ∧ cfam_sum Q f z)

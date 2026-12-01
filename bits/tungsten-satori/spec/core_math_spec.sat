@@ -114,6 +114,7 @@ import modular.cm_integral_quadratic_trace
 import modular.integral_adelic_vacuum
 import modular.vacuum_phase_order
 import modular.large_section_modes
+import modular.divided_vacuum_support
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1096,6 +1097,9 @@ import tested_denominators
 #axioms cm_adelic.clipped_diagonal_vacuum_power
 #axioms SplitPrincipalPlaces.named_integral_box
 #axioms SplitPrincipalPlaces.large_section_modes
+#axioms FiniteVacuumPacket.vacuum_zero_off_box
+#axioms SplitPrincipalPlaces.divided_vacua_zero
+#axioms cfam_sum.restrict_zero_terms
 #axioms SplitPrincipalPlaces.fractional_diagonal_vacuum
 #axioms SplitPrincipalPlaces.outside_divided_coordinates
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row

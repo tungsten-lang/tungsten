@@ -1,0 +1,72 @@
+-- The physical and residue vacua both require integrality at the tested places.
+import modular.tame_block_vacuum
+
++ FiniteVacuumPacket.vacuum_zero_off_box (F : FiniteVacuumPacket) (d N m : ℕ) (S U : (ℂ → ℝ) → Prop)
+    (dim : F.coordinates=m) (loc : F.localized (cm_field d N) S) (finite : ∀ w : ℂ → ℝ, U w → cfin_place w)
+    (away : ∀ w : ℂ → ℝ, U w → ¬S (cm_conj_place w)) (x : (ℂ → ℝ) → Vec m) (bad : ¬cm_adelic.integral_at U m x) :
+    F.act d N (cm_adelic.vacuum d N m) x=complex.zero
+  unfold FiniteVacuumPacket.act; apply csum.zero_of_all_zero; intro h hh
+  have no : ¬cm_adelic.integral_at cfin_place m (cm_adelic.shift x (F.center h))
+    intro box; apply bad; intro w uw i ii
+    have b := box w (finite w uw) i ii
+    unfold cm_adelic.shift at b; rw [loc.off h hh i (by rw [dim]; exact ii) w (away w uw),complex.add_zero] at b; exact b
+  unfold cm_adelic.heisenberg; rw [cm_adelic.vacuum_eq,if_neg no,complex.mul_zero,complex.mul_zero]
+
++ SplitPrincipalPlaces.divided_entries_away (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock) (e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (y : ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns)
+    (cover : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → V.supported d N v) :
+    let n := B.large+B.small in let r := B.columns in let g := V.compact_lift d N r y in let Z := (B.lattice e piG s).pair_argument r g X in
+    ∀ w : ℂ → ℝ, ¬V.split_pairs d N w → ∀ i<n, ∀ j<r, Z w i j=X w i j
+  intro w off i ii j jj; set n := B.large+B.small with hn; set r := B.columns with hr
+  set g := V.compact_lift d N r y with hg; set Z := (B.lattice e piG s).pair_argument r g X with hZ
+  have k := mul_le_mul_right.nat r (i+1) n (by omega); have b : i*r+j<n*r := by nlinarith
+  have args := SplitPrincipalPlaces.outside_divided_coordinates V d N B e piG s y X cover w (i*r+j) (by rw [←hn,←hr]; exact b)
+  simp only [←hr,←hg,←hZ] at args; have qr := div_mod_unique.nat (i*r+j) r i j (by ring) jj
+  unfold cm_adelic.outside cm_adelic.flatten at args; rw [if_neg off,if_neg off,←qr.1,←qr.2] at args; exact args
+
+-> SplitPrincipalPlaces.tested_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (X : (ℂ → ℝ) → Mat n r) : Prop :=
+  cmat.integral_box (V.ordinary Q d N) n r X ∧ Q.integral n r X
+
++ SplitPrincipalPlaces.divided_vacua_zero (V : SplitPrincipalPlaces) (Q : TamePlaceList) (F : FiniteVacuumPacket) (d N : ℕ) (B : DividedBlock)
+    (e y : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (chi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns)
+    (dim : F.coordinates=(B.large+B.small)*B.columns) (loc : F.localized (cm_field d N) (V.named Q d N))
+    (apart : ∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w))
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (cover : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → V.supported d N v) :
+    let n := B.large+B.small in let r := B.columns in let Z := (B.lattice e piG s).pair_argument r (V.compact_lift d N r y) X in
+    ¬V.tested_box Q d N n r X → F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r Z)=complex.zero ∧ V.vacuum_input Q d N B piG chi Z=complex.zero
+  intro bad
+  set n := B.large+B.small with hn; set r := B.columns with hr; set Z := (B.lattice e piG s).pair_argument r (V.compact_lift d N r y) X with hZ
+  set T := fun w => V.ordinary Q d N w ∨ ∃ k<Q.count, w=Q.place k with hT
+  have fin : ∀ w : ℂ → ℝ, T w → cfin_place w
+    intro w tw; rw [hT] at tw; obtain ord | q := tw; (exact ord.1); obtain ⟨k,kk,eq⟩ := q; rw [eq]; exact finite k kk
+  have avoid : ∀ w : ℂ → ℝ, T w → ¬V.named Q d N (cm_conj_place w)
+    intro w tw; rw [hT] at tw; obtain ord | q := tw
+    · exact ((SplitPrincipalPlaces.ordinary_iff V Q d N w).mp ord).2.2
+    · obtain ⟨k,kk,eq⟩ := q; rw [eq]; apply apart (Q.place k) (finite k kk); right; exact ⟨k,kk,cnf_same.refl _ _⟩
+  have outside : ∀ w : ℂ → ℝ, T w → ¬V.split_pairs d N w
+    intro w tw; rw [hT] at tw; obtain ord | q := tw
+    · intro hit; obtain a | b := hit; (exact ord.2.1.1 a); (exact ord.2.1.2 b)
+    · obtain ⟨k,kk,eq⟩ := q; rw [eq]; exact off k kk
+  have agree := SplitPrincipalPlaces.divided_entries_away V d N B e piG s y X cover
+  simp only [←hn,←hr,←hZ] at agree
+  have no : ¬cmat.integral_box T n r Z
+    intro box; apply bad; constructor
+    · intro w ow i ii j jj; have tw : T w := by rw [hT]; left; exact ow
+      rw [←agree w (outside w tw) i ii j jj]; exact box w tw i ii j jj
+    · intro k kk i ii j jj; have tw : T (Q.place k) := by rw [hT]; right; exact ⟨k,kk,rfl⟩
+      rw [←agree (Q.place k) (outside _ tw) i ii j jj]; exact box _ tw i ii j jj
+  have fail : ¬cm_adelic.integral_at T (n*r) (cm_adelic.flatten r Z)
+    intro integral; exact no ((cm_adelic.integral_at_flat T n r Z).mp integral)
+  refine ⟨FiniteVacuumPacket.vacuum_zero_off_box F d N (n*r) (V.named Q d N) T dim loc fin avoid _ fail,?_⟩
+  unfold SplitPrincipalPlaces.vacuum_input; rw [←hn,←hr]
+  by_cases ord : cmat.integral_box (V.ordinary Q d N) n r Z
+  · have notq : ¬Q.integral n r Z
+      intro q; apply no; intro w tw; rw [hT] at tw; obtain ow | listed := tw
+      · exact ord w ow
+      · obtain ⟨k,kk,eq⟩ := listed; rw [eq]; exact q k kk
+    rw [if_pos ord]; unfold SplitPrincipalPlaces.input_datum TamePlaceList.test; rw [←hn,←hr,if_neg notq]; by_cases hit : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)); (rw [if_pos hit]); (rw [if_neg hit])
+  · rw [if_neg ord]
+
+#axioms FiniteVacuumPacket.vacuum_zero_off_box
+#axioms SplitPrincipalPlaces.divided_vacua_zero

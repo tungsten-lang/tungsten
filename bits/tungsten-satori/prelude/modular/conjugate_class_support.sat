@@ -1,0 +1,55 @@
+-- A represented named vacuum coefficient is integral everywhere except possibly
+-- at conjugate places for which the original side has no named test.
+import modular.divided_class_support
+import modular.small_section_comparison
+
++ SplitPrincipalPlaces.vacuum_input_integral (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (split : V.at_split d N piG) (qfin : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let n := B.large+B.small in let r := B.columns in let E := cm_field d N in let named := V.named Q d N in
+    (∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => Y w i j)) →
+    V.vacuum_input Q d N B piG psi Y≠complex.zero →
+    cmat.integral_box (fun w => cfin_place w ∧ (named w ∨ ¬named (cm_conj_place w))) n r Y
+  set n := B.large+B.small with hn; set r := B.columns with hr; set E := cm_field d N with hE
+  intro rep nz; unfold SplitPrincipalPlaces.vacuum_input at nz; rw [←hn,←hr] at nz
+  by_cases ordinary : cmat.integral_box (V.ordinary Q d N) n r Y
+  · rw [if_pos ordinary] at nz; unfold SplitPrincipalPlaces.input_datum at nz; rw [←hn] at nz
+    by_cases hit : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Y (V.place k))
+    · rw [if_pos hit] at nz; unfold TamePlaceList.test at nz; rw [←hr] at nz
+      by_cases tame : Q.integral n r Y
+      · intro w good i ii j jj; obtain ⟨fw,side⟩ := good
+        have transport := cm_finite_phase.represented.valuation E (fun v => Y v i j) (rep i ii j jj)
+        by_cases ch : V.supported d N w
+        · obtain ⟨k,kk,same⟩ := ch; obtain ⟨p,pw⟩ := fw; have pk := split.valid k kk
+          have id := cm_same_place.prime_eq d N (V.prime k) p (V.place k) w d4 np pk pw same
+          rw [←id] at pw; have both := cm_same_place.cnf_same d N prime d4 np nd (V.prime k) (V.place k) w pk pw same
+          have eq := transport (V.place k) w ⟨V.prime k,pk⟩ ⟨V.prime k,pw⟩ (by rw [hE]; exact both)
+          obtain ⟨l,vl,pos,small,one⟩ := split.chosen k kk
+          rw [←eq]; exact DividedBlock.prime_test_integral B (V.prime k) (V.place k) pk _ small (Y (V.place k)) (hit k kk) i j (by rw [←hn]; exact ii) (by rw [←hr]; exact jj)
+        · by_cases q : Q.supported E w
+          · obtain ⟨k,kk,same⟩ := q; have eq := transport (Q.place k) w (qfin k kk) fw same
+            rw [←eq]; exact tame k kk i ii j jj
+          · have no : ¬V.named Q d N w := by intro yes; obtain v | t := yes; exact ch v; rw [←hE] at t; exact q t
+            have star : ¬V.named Q d N (cm_conj_place w) := by obtain yes | h := side; (exfalso; exact no yes); exact h
+            have ow : V.ordinary Q d N w
+              refine ⟨fw,⟨ch,?_⟩,⟨by rw [←hE]; exact q,?_⟩⟩
+              · intro yes; apply star; left; exact yes
+              · intro yes; apply star; right; exact yes
+            exact ordinary w ow i ii j jj
+      · rw [if_neg tame] at nz; exfalso; exact nz rfl
+    · rw [if_neg hit] at nz; exfalso; exact nz rfl
+  · rw [if_neg ordinary] at nz; exfalso; exact nz rfl
+
+#axioms SplitPrincipalPlaces.vacuum_input_integral
+
++ TamePlaceList.off_prime_pair (Q : TamePlaceList) (E : ℂ → Prop) (field : csubfield E) (a b : ℕ)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k))
+    (away : ∀ k<Q.count, ∀ p : ℕ, cpadic_place p (Q.place k) → p≠a ∧ p≠b) :
+    ∀ w : ℂ → ℝ, cpadic_place a w ∨ cpadic_place b w → ¬Q.supported E w
+  intro w prime hit; obtain ⟨k,kk,same⟩ := hit; obtain ⟨p,pw⟩ := finite k kk; have off := away k kk p pw
+  obtain v | v := prime
+  · exact off.1 (heuler.same_prime E field p a (Q.place k) w pw v same)
+  · exact off.2 (heuler.same_prime E field p b (Q.place k) w pw v same)
+
+#axioms TamePlaceList.off_prime_pair

@@ -98,6 +98,8 @@ import modular.split_vacuum_complement
 import modular.split_frequency_selector
 import modular.inflated_frequency_support
 import modular.conjugate_fiber_columns
+import modular.cm_source_residue_blocks
+import modular.residue_theta_rectangle
 import modular.conjugate_block_slices
 import modular.conjugate_fiber_diagonal
 import modular.packet_input_conductor
@@ -1099,6 +1101,10 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.named_fiber_pairing
 #axioms SplitPrincipalPlaces.named_fiber_column
 #axioms cfam_sum.fiber_column_periods
+#axioms FiniteVacuumPacket.source_period
+#axioms ccm_quot_fin.source_classes
+#axioms ResidueRepresentatives.block_pair_spec
+#axioms gaussian.residue_rectangle
 #axioms SplitPrincipalPlaces.prime_fiber_columns
 #axioms DividedBlock.half_pair_rows
 #axioms SplitPrincipalPlaces.half_pair_blocks

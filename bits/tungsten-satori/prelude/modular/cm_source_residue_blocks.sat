@@ -1,0 +1,107 @@
+-- Pull a packet conductor through both matrix actions on the original CM source.
+import modular.divided_input_approximation
+
++ cmat.change_conductor (n r : ℕ) (A : Mat n n) (R : Mat r r) (X Y T : Mat n r) (q c : ℂ)
+    (err : ∀ i<n, ∀ j<r, complex.sub (Y i j) (X i j)=complex.mul q (complex.mul c (complex.mul c (T i j)))) :
+    ∀ i<n, ∀ j<r, complex.sub (((A * Y) * R) i j) (((A * X) * R) i j)=
+      complex.mul c (complex.mul c (((cmat.mul n (cmat.scalar_multiple q A) T) * R) i j))
+  set U := cmat.mul n (cmat.scalar_multiple q A) T with hU
+  set L := cmat.mul n A Y with hL; set K := cmat.mul n A X with hK
+  have row : ∀ i<n, ∀ j<r, complex.sub (L i j) (K i j)=complex.mul c (complex.mul c (U i j))
+    intro i ii j jj; rw [hL,hK,hU,cmat.scalar_multiple_mul,←cmat.mul_difference]; unfold cmat.mul; rw [←csum.scale_left,←csum.scale_left,←csum.scale_left]
+    apply csum.congr; intro t tt; rw [err t tt j jj]; ring
+  intro i ii j jj; change complex.sub (cmat.mul r L R i j) (cmat.mul r K R i j)=complex.mul c (complex.mul c (cmat.mul r U R i j))
+  unfold cmat.mul; rw [←csum.sub,←csum.scale_left,←csum.scale_left]; apply csum.congr; intro l ll
+  have sub : ∀ a b v : ℂ, complex.sub (complex.mul a v) (complex.mul b v)=complex.mul (complex.sub a b) v := by intro a b v; ring
+  rw [sub,row i ii l ll]; ring
+
++ FiniteVacuumPacket.source_period (F : FiniteVacuumPacket) (d N prec q n r : ℕ) (E : ℂ → Prop)
+    (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r) (scale : (ℂ → ℝ) → ℂ)
+    (dim : F.coordinates=n*r) (clear : F.cleared_phases d N prec)
+    (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (A w)))
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w)) (unit : ∀ w : ℂ → ℝ, cfin_place w → w (scale w)≤1) :
+    let push := fun X w => cmat.mul r (cmat.mul n (A w) (cmat.scalar_multiple (scale w) X)) (R w) in
+    let value := fun X => F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r (push X)) in
+    ∀ X Y : Mat n r, (∀ i<n, ∀ j<r, ccm_cong E (ccm_box.den (q*(prec*prec))) (Y i j) (X i j)) → value X=value Y
+  intro X Y equiv
+  set a := ccm_box.den q with ha; set c := ccm_box.den prec with hc
+  set T := fun i j => choice (fun t => cnf_int E t ∧ Y i j=complex.add (X i j) (complex.mul (ccm_box.den (q*(prec*prec))) t)) with hT
+  have spec : ∀ i<n, ∀ j<r, cnf_int E (T i j) ∧ Y i j=complex.add (X i j) (complex.mul (ccm_box.den (q*(prec*prec))) (T i j))
+    intro i ii j jj; rw [hT]; exact choice.spec _ (equiv i ii j jj)
+  have den : ccm_box.den (q*(prec*prec))=complex.mul a (complex.mul c c) := by rw [ha,hc]; unfold ccm_box.den; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul]
+  set U := fun w => cmat.mul r (cmat.mul n (cmat.scalar_multiple a (A w)) (cmat.scalar_multiple (scale w) T)) (R w) with hU
+  set push := fun X w => cmat.mul r (cmat.mul n (A w) (cmat.scalar_multiple (scale w) X)) (R w) with hp
+  have slot : ∀ t<n*r, t/r<n ∧ t%r<r
+    intro t tt; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    exact ⟨(div_lt_iff_lt_mul.nat t n r rp).mpr tt,mod_lt.nat t r rp⟩
+  have ok := FiniteVacuumPacket.input_mod_square F d N prec clear (cm_adelic.flatten r (push X)) (cm_adelic.flatten r (push Y)) (cm_adelic.flatten r U)
+  rw [dim] at ok
+  have integral : cm_adelic.integral_input (n*r) (cm_adelic.flatten r U)
+    intro w fw t tt; obtain ⟨p,pw⟩ := fw; have sm : ∀ i<n, ∀ j<r, w (cmat.scalar_multiple (scale w) T i j)≤1
+      intro i ii j jj; apply nfres.mul_le_one p w pw; exact unit w ⟨p,pw⟩; exact (spec i ii j jj).1.2 p w pw
+    have bd := cmat.change_integral w (cpadic_place.ultrametric p w pw) n r (cmat.scalar_multiple a (A w)) (cmat.scalar_multiple (scale w) T) (R w) (left w ⟨p,pw⟩) sm (right w ⟨p,pw⟩)
+    rw [hU]; unfold cm_adelic.flatten; exact bd _ (slot t tt).1 _ (slot t tt).2
+  have near : ∀ w : ℂ → ℝ, cfin_place w → ∀ t<n*r, complex.sub (cm_adelic.flatten r (push Y) w t) (cm_adelic.flatten r (push X) w t)=complex.mul c (complex.mul c (cm_adelic.flatten r U w t))
+    intro w fw t tt; have err : ∀ i<n, ∀ j<r, complex.sub (cmat.scalar_multiple (scale w) Y i j) (cmat.scalar_multiple (scale w) X i j)=complex.mul a (complex.mul c (complex.mul c (cmat.scalar_multiple (scale w) T i j)))
+      intro i ii j jj; have eq := (spec i ii j jj).2; rw [den] at eq; unfold cmat.scalar_multiple
+      rw [eq]; ring
+    rw [hp,hU]; unfold cm_adelic.flatten; exact cmat.change_conductor n r (A w) (R w) (cmat.scalar_multiple (scale w) X) (cmat.scalar_multiple (scale w) Y) (cmat.scalar_multiple (scale w) T) a c err _ (slot t tt).1 _ (slot t tt).2
+  have eq := ok integral (by rw [←hc]; exact near); rw [hp] at eq; exact eq
+
+#axioms FiniteVacuumPacket.source_period
+
+-- On den⁻¹ O_E the residues are taken modulo den·period before division by den.
+prop_structure ResidueRepresentatives.source_classes (R : ResidueRepresentatives) (E : ℂ → Prop) (den period : ℕ) :=
+  positive : 0<R.count
+  integral : ∀ i<R.count, cnf_int E (complex.mul (ccm_box.den den) (R.rep i))
+  covers : ∀ x : ℂ, cnf_int E (complex.mul (ccm_box.den den) x) → ∃ i<R.count, ccm_cong E (ccm_box.den period) x (R.rep i)
+
++ ccm_quot_fin.source_classes (E : ℂ → Prop) (field : csubfield E) (finite : ccm_quot_fin E) (den period : ℕ) (dp : 1≤den) (pp : 1≤period) :
+    ∃ R : ResidueRepresentatives, R.source_classes E den period
+  obtain ⟨k,c,integer,cover⟩ := finite (den*period) (by nlinarith)
+  set rep := fun i => complex.mul (ccm_box.fraction den) (c i) with hr
+  obtain ⟨i,ii,_⟩ := cover complex.zero (cnf_int.subring E field).1
+  have kp : 0<k := by omega
+  use ResidueRepresentatives.mk k rep; refine ⟨kp,?_,?_⟩
+  · intro h hh; change cnf_int E (complex.mul (ccm_box.den den) (rep h)); rw [hr,(ccm_box.scale_cancel den dp (c h)).1]; exact integer h hh
+  · intro x int; obtain ⟨h,hh,z,iz,eq⟩ := cover _ int; use h; refine ⟨hh,z,iz,?_⟩
+    change x=complex.add (rep h) (complex.mul (ccm_box.den period) z)
+    have mult : complex.of_real ((den*period : ℕ) : ℝ)=complex.mul (ccm_box.den den) (ccm_box.den period) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+    have dist : ∀ a b c : ℂ, complex.mul a (complex.add b c)=complex.add (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+    rw [mult,complex.mul_assoc] at eq; rw [←(ccm_box.scale_cancel den dp x).2,eq,dist,(ccm_box.scale_cancel den dp (complex.mul (ccm_box.den period) z)).2,hr]
+
+-> ResidueRepresentatives.source_digit (R : ResidueRepresentatives) (E : ℂ → Prop) (period : ℕ) (x : ℂ) : ℕ :=
+  choice (fun i => i<R.count ∧ ccm_cong E (ccm_box.den period) x (R.rep i))
+
+-> ResidueRepresentatives.block_code (R : ResidueRepresentatives) (E : ℂ → Prop) (period n r : ℕ) (X : Mat n r) : ℕ :=
+  frect.encode R.count n r (fun i j => R.source_digit E period (X i j))
+
+-> ResidueRepresentatives.block_sample (R : ResidueRepresentatives) (n r h : ℕ) : Mat n r :=
+  cmat.pad_matrix n r (fun i j => R.rep (frect.decode R.count n r h i j))
+
++ ResidueRepresentatives.block_code_spec (R : ResidueRepresentatives) (E : ℂ → Prop) (den period n r : ℕ) (classes : R.source_classes E den period)
+    (X : Mat n r) (integer : ∀ i<n, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (X i j))) :
+    let h := R.block_code E period n r X in h<R.count^(n*r) ∧ ∀ i<n, ∀ j<r, ccm_cong E (ccm_box.den period) (X i j) (R.block_sample n r h i j)
+  set digit := fun i j => R.source_digit E period (X i j) with hd
+  have law : ∀ i<n, ∀ j<r, digit i j<R.count ∧ ccm_cong E (ccm_box.den period) (X i j) (R.rep (digit i j))
+    intro i ii j jj; rw [hd]; unfold ResidueRepresentatives.source_digit; exact choice.spec _ (classes.covers _ (integer i ii j jj))
+  have valid : frect.valid R.count n r digit := by intro i ii j jj; exact (law i ii j jj).1
+  unfold ResidueRepresentatives.block_code; rw [←hd]; refine ⟨frect.encode_lt R.count n r classes.positive digit valid,?_⟩
+  intro i ii j jj; unfold ResidueRepresentatives.block_sample cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩,frect.decode_encode R.count n r classes.positive digit valid i ii j jj]; exact (law i ii j jj).2
+
+-> ResidueRepresentatives.block_pair (R : ResidueRepresentatives) (a b r h k : ℕ) : Mat (a+b) r :=
+  cmat.from_rows a (R.block_sample a r h) (R.block_sample b r k)
+
++ ResidueRepresentatives.block_pair_spec (R : ResidueRepresentatives) (E : ℂ → Prop) (den period a b r : ℕ) (classes : R.source_classes E den period)
+    (X : Mat (a+b) r) (integral : ∀ i<a+b, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (X i j))) :
+    let h := R.block_code E period a r X in let k := R.block_code E period b r (fun i => X (a+i)) in
+    h<R.count^(a*r) ∧ k<R.count^(b*r) ∧ ∀ i<a+b, ∀ j<r, ccm_cong E (ccm_box.den period) (X i j) (R.block_pair a b r h k i j)
+  have top := ResidueRepresentatives.block_code_spec R E den period a r X classes (by intro i ii; exact integral i (by omega))
+  have bot := ResidueRepresentatives.block_code_spec R E den period b r (fun i => X (a+i)) classes (by intro i ii; exact integral (a+i) (by omega))
+  refine ⟨top.1,bot.1,?_⟩; intro i ii j jj; unfold ResidueRepresentatives.block_pair cmat.from_rows
+  by_cases first : i<a
+  · rw [if_pos first]; exact top.2 i first j jj
+  · rw [if_neg first]; have v := bot.2 (i-a) (by omega) j jj; have eq : a+(i-a)=i := by omega; rw [eq] at v; exact v
+
+#axioms ccm_quot_fin.source_classes
+#axioms ResidueRepresentatives.block_pair_spec

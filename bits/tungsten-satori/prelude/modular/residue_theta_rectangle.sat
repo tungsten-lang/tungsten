@@ -1,0 +1,39 @@
+-- Sum two independent residue-class sections against a finite coefficient table.
+import modular.fock_packet_rectangle
+import modular.schur_theta_coefficients
+
+-> theta_block.class_indicator (pick : ℕ → ℕ) (a i : ℕ) : ℂ := if a=pick i then complex.one else complex.zero
+
++ theta_block.class_indicator_bound (pick : ℕ → ℕ) (a i : ℕ) : complex.abs (theta_block.class_indicator pick a i)≤1
+  unfold theta_block.class_indicator; by_cases hit : a=pick i; (rw [if_pos hit,cfs.abs_one]; linarith); (rw [if_neg hit,complex.abs_zero]; linarith)
+
++ gaussian.residue_rectangle (n m A B : ℕ) (p q : ℕ → ℂ) (top bot : ℕ → ℕ) (table : ℕ → ℕ → ℂ)
+    (ta : ∀ i : ℕ, top i<A) (tb : ∀ j : ℕ, bot j<B)
+    (al : ∀ h<A, gaussian.absolute_box_sum n (fun i => complex.mul (theta_block.class_indicator top h i) (p i)))
+    (ar : ∀ k<B, gaussian.absolute_box_sum m (fun j => complex.mul (theta_block.class_indicator bot k j) (q j))) :
+    let left := fun h => clim (gaussian.weighted_sum n (theta_block.class_indicator top h) p) in
+    let right := fun k => clim (gaussian.weighted_sum m (theta_block.class_indicator bot k) q) in
+    ctends_to (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) (fun i j => table (top i) (bot j)) (theta_block.tensor p q))
+      (csum A (fun h => csum B (fun k => complex.mul (table h k) (complex.mul (left h) (right k)))))
+  set coef := fun z => table (z/B) (z%B) with hc
+  set l := fun z => theta_block.class_indicator top (z/B) with hl; set r := fun z => theta_block.class_indicator bot (z%B) with hr
+  have bp : 0<B := by have h := tb 0; omega
+  have slots : ∀ h : ℕ, ∀ k<B, (h*B+k)/B=h ∧ (h*B+k)%B=k
+    intro h k kk; have e := div_mod_unique.nat (h*B+k) B h k (by ring) kk; exact ⟨e.1.symm,e.2.symm⟩
+  have expand : ∀ i j : ℕ, table (top i) (bot j)=csum (A*B) (fun z => complex.mul (coef z) (complex.mul (l z i) (r z j)))
+    intro i j; rw [csum.rectangular_table]; symm
+    have row : ∀ h<A, csum B (fun k => complex.mul (coef (h*B+k)) (complex.mul (l (h*B+k) i) (r (h*B+k) j)))=(if h=top i then table h (bot j) else complex.zero)
+      intro h hh; have each : ∀ k<B, complex.mul (coef (h*B+k)) (complex.mul (l (h*B+k) i) (r (h*B+k) j))=(if k=bot j then (if h=top i then table h k else complex.zero) else complex.zero)
+        intro k kk; rw [hc,hl,hr,(slots h k kk).1,(slots h k kk).2]; unfold theta_block.class_indicator; by_cases u : h=top i <;> by_cases v : k=bot j <;> simp [u,v] <;> ring
+      rw [csum.congr B _ _ each,csum.single B (bot j) (fun k => if h=top i then table h k else complex.zero) (tb j)]
+    rw [csum.congr A _ _ row,csum.single A (top i) (fun h => table h (bot j)) (ta i)]
+  have limit := gaussian.packet_rectangle n m (A*B) coef p q (fun i j => table (top i) (bot j)) l r expand
+    (by intro z zz; rw [hl]; exact al (z/B) ((div_lt_iff_lt_mul.nat z A B bp).mpr zz))
+    (by intro z zz; rw [hr]; exact ar (z%B) (mod_lt.nat z B bp))
+  rw [csum.rectangular_table] at limit
+  have form : ∀ h<A, csum B (fun k => complex.mul (coef (h*B+k)) (complex.mul (clim (gaussian.weighted_sum n (l (h*B+k)) p)) (clim (gaussian.weighted_sum m (r (h*B+k)) q))))=
+      csum B (fun k => complex.mul (table h k) (complex.mul (clim (gaussian.weighted_sum n (theta_block.class_indicator top h) p)) (clim (gaussian.weighted_sum m (theta_block.class_indicator bot k) q))))
+    intro h hh; apply csum.congr; intro k kk; rw [hc,hl,hr,(slots h k kk).1,(slots h k kk).2]
+  rw [csum.congr A _ _ form] at limit; exact limit
+
+#axioms gaussian.residue_rectangle

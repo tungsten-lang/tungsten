@@ -744,6 +744,24 @@ fn w_gc_thread_leave() i64
   ptr_store_u64(tls_slot, 0 ## u64)
   0
 
+# ---- Foreign-Thread Callbacks ----
+# An OS thread that runs a runtime callback (Core Audio's render thread, a VideoToolbox output
+# queue, a dispatch_apply worker) becomes a GC mutator the first time the callback allocates, e.g.
+# on the first use of a string literal. Between callbacks it sits in OS code and never reaches a
+# safepoint, so left registered as running it makes every stop-the-world wait time out: no
+# collection completes again, memory grows without bound, and each attempt holds every Tungsten
+# thread for 250 ms. (YouTube froze Blade within a minute of playing a video.) Callbacks bracket
+# themselves with these two: a thread the callback registered leaves again (status 3, nursery
+# flushed) before it returns to the OS, and a thread that was already a mutator is left alone.
+fn w_gc_foreign_enter(dummy) (i64) i64
+  Tungsten.alwaysinline!
+  (ptr_load_u64(__ll_gc_tls_slot()) ## i64) >= 16 ? 1 : 0
+
+fn w_gc_foreign_leave(was_registered) (i64) i64
+  if was_registered == 0 && (ptr_load_u64(__ll_gc_tls_slot()) ## i64) >= 16
+    w_gc_thread_leave()
+  0
+
 # ---- Safepoint & Blocking Syscall Protocol ----
 
 fn w_gc_safepoint_slow() i64

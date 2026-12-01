@@ -599,6 +599,23 @@ fn __qm_init() () i64
   pthread_mutex_init(mtx2, 0)
   raw_store_u64(st, 264, mtx2)
   raw_store_u64(st, 272, raw_calloc(8192, 16))
+  # Resolve the host-tick timebase here (what __p3_tb_init does) on the thread that opens media, so a
+  # real-time callback (Core Audio render, VideoToolbox output) never runs that dlopen/dlsym path.
+  if raw_load_u32(st, 12292) == 0
+    tb_sys = dlopen(__qm_cstr(wvalue_bits("/usr/lib/libSystem.B.dylib")), 1)
+    tb_fp = tb_sys != 0 ? dlsym(tb_sys, __qm_cstr(wvalue_bits("mach_timebase_info"))) : 0
+    tb = stack_alloc(8)
+    raw_store_u32(tb, 0, 1)
+    raw_store_u32(tb, 4, 1)
+    if tb_fp != 0
+      ffi_call_1(tb_fp, tb)
+    tb_n = raw_load_u32(tb, 0)
+    tb_d = raw_load_u32(tb, 4)
+    if tb_d == 0
+      tb_n = 1
+      tb_d = 1
+    raw_store_u32(st, 12288, tb_n)
+    raw_store_u32(st, 12292, tb_d)
   raw_store_u64(st, 0, 1)
   st
 
@@ -4528,19 +4545,24 @@ fn __qm_free_disk_bytes(dir_cstr) (i64) i64
   bav = (raw_load_u32(sv, 24) ## u64) ## i64
   fr * bav
 
+# CLOCK_UPTIME_RAW is 8 on Darwin: the clock of mach_absolute_time, which Core Audio's buffer timestamps and CoreMIDI's
+# packet times use. (Before 2026-12-01 this read 6, CLOCK_MONOTONIC, which also counts the time the Mac has slept: every
+# live_note and midi_send_at time ran ahead of the audio clock by all the sleep since boot, a day on a laptop, so LIVE
+# notes never sounded.)
+# Core Audio's render thread and VideoToolbox's output queues call this, so it is a direct clock_gettime: no dlopen or
+# dlsym (which take loader locks) and no string allocation on a real-time thread.
 fn __qm_now_ns() () i64
-  lsys = dlopen(__qm_cstr(wvalue_bits("/usr/lib/libSystem.B.dylib")), 1)
-  fp = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("clock_gettime_nsec_np"))) : 0
-  # CLOCK_UPTIME_RAW is 8 on Darwin: the clock of mach_absolute_time, which Core Audio's buffer timestamps and CoreMIDI's
-  # packet times use. (Before 2026-12-01 this read 6, CLOCK_MONOTONIC, which also counts the time the Mac has slept: every
-  # live_note and midi_send_at time ran ahead of the audio clock by all the sleep since boot, a day on a laptop, so LIVE
-  # notes never sounded.)
-  if fp != 0
-    return ffi_call_1(fp, 8)
-  fp2 = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("mach_absolute_time"))) : 0
-  if fp2 != 0
-    return (__p3_host_ticks_to_s(ffi_call_0(fp2) ## u64) * ~1.0e9) ## i64
-  0
+  ll <<~IR
+    entry:
+      %ts = alloca [2 x i64], align 8
+      %r = call i32 @clock_gettime(i32 8, ptr %ts)
+      %s = load i64, ptr %ts, align 8
+      %np = getelementptr inbounds [2 x i64], ptr %ts, i64 0, i64 1
+      %ns = load i64, ptr %np, align 8
+      %m = mul i64 %s, 1000000000
+      %t = add i64 %m, %ns
+      ret i64 %t
+  IR
 
 fn __qm_realtime_until(ms, out_ts16) (i64, i64) i64
   lsys = dlopen(__qm_cstr(wvalue_bits("/usr/lib/libSystem.B.dylib")), 1)
@@ -5318,6 +5340,12 @@ fn __media_codec_find(cstr) (i64) i64
 
 fn __media_probe_vt_cb(a, b, st, fl, sb) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_media_probe_vt_cb", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __media_probe_vt_cb__cb_body(a, b, st, fl, sb)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __media_probe_vt_cb__cb_body(a, b, st, fl, sb) (i64, i64, i64, i64, i64) i64
   0
 
 fn __media_fp_probe_vt_cb() () i64
@@ -5548,6 +5576,12 @@ fn __media_chroma_exact(mc, ht, vt, ci, cj, out_cbcr16) (i64, i64, i64, i64, i64
 
 fn __media_conv_band(mc, band) (i64, i64) i64
   Tungsten.export!("__w_media_conv_band", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __media_conv_band__cb_body(mc, band)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __media_conv_band__cb_body(mc, band) (i64, i64) i64
   w = raw_load_i32(mc, 32) ## i64
   h = raw_load_i32(mc, 36) ## i64
   hsub = raw_load_i32(mc, 76) ## i64
@@ -6694,6 +6728,12 @@ fn __media_u8_clamp(v) (f64) i64
 
 fn __media_scale_band(job, band) (i64, i64) i64
   Tungsten.export!("__w_media_scale_band", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __media_scale_band__cb_body(job, band)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __media_scale_band__cb_body(job, band) (i64, i64) i64
   # job (40B): [0] s, [8] src, [16] ss, [24] dst, [32] ds
   s = raw_load_i64(job, 0)
   src = raw_load_i64(job, 8)
@@ -7367,6 +7407,12 @@ fn __media_frame_of_cmtime(t24, num, den) (i64, i64, i64) i64
 
 fn __media_vt_enc_cb(outref, frameref, st_raw, flags_raw, sb) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_media_vt_enc_cb", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __media_vt_enc_cb__cb_body(outref, frameref, st_raw, flags_raw, sb)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __media_vt_enc_cb__cb_body(outref, frameref, st_raw, flags_raw, sb) (i64, i64, i64, i64, i64) i64
   e = outref
   s = frameref
   mu = raw_load_i64(s, 112)
@@ -10055,6 +10101,12 @@ fn __mux_append_seg(m, s) (i64, i64) i64
 
 fn __mux_finish_cb_invoke(blk) (i64) i64
   Tungsten.export!("__w_mux_finish_cb_invoke", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __mux_finish_cb_invoke__cb_body(blk)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mux_finish_cb_invoke__cb_body(blk) (i64) i64
   sem = raw_load_i64(blk, 32)
   lsys = dlopen(__qm_cstr(wvalue_bits("/usr/lib/libSystem.B.dylib")), 1)
   sig = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("dispatch_semaphore_signal"))) : 0
@@ -10297,6 +10349,12 @@ fn __dec_bits(d) (i64) i64
 
 fn __dec_vt_cb(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_media_dec_vt_cb", keep: true)
+  gcw = w_gc_foreign_enter(0)
+  r = __dec_vt_cb__cb_body(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __dec_vt_cb__cb_body(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr) (i64, i64, i64, i64, i64, i64, i64) i64
   d = ref
   mu = raw_load_i64(d, 216)
   pthread_mutex_lock(mu)
@@ -15039,6 +15097,12 @@ fn __maud_wav_f32_hdr(hdr, rf64, frames, sr, ch) (i64, i64, i64, i64, i64) i64
 # ref layout (32B): [0] pcm_ptr, [8] frames, [16] pos, [24] ch
 fn __maud_conv_proc(conv, io_pkts, io_data, out_pd, ref) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_p3_maud_conv_proc")
+  gcw = w_gc_foreign_enter(0)
+  r = __maud_conv_proc__cb_body(conv, io_pkts, io_data, out_pd, ref)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __maud_conv_proc__cb_body(conv, io_pkts, io_data, out_pd, ref) (i64, i64, i64, i64, i64) i64
   if out_pd != 0
     raw_store_u64(out_pd, 0, 0)
   frames = raw_load_i64(ref, 8)
@@ -16188,6 +16252,12 @@ fn w_media_midi_flush(hv) (i64) i64
 # AMidiIn (96B): [0] port(u32), [4] vdst(u32), [8] n(i32), [12] cap(i32), [16] q_ptr(16B/item), [24..88] mutex
 fn __mmidi_read_cb(pl, refcon, src) (i64, i64, i64) i64
   Tungsten.export!("__w_p3_mmidi_read_cb")
+  gcw = w_gc_foreign_enter(0)
+  r = __mmidi_read_cb__cb_body(pl, refcon, src)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mmidi_read_cb__cb_body(pl, refcon, src) (i64, i64, i64) i64
   inp = refcon
   now = __p3_now_s()
   np = (raw_load_u32(pl, 0) ## u64) ## i64
@@ -16670,6 +16740,12 @@ fn __mlv_render_core(lvs, ol, orr, n, hs) (i64, i64, i64, i64, f64) i64
 
 fn __mlv_render_block(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_p3_mlv_render_block")
+  gcw = w_gc_foreign_enter(0)
+  r = __mlv_render_block__cb_body(blk, silence_p, ts_p, n_u32, abl_p)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mlv_render_block__cb_body(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, i64) i64
   lvs = raw_load_i64(blk, 32)
   n = (n_u32 ## u64) & 0xFFFF_FFFF
   nb = (raw_load_u32(abl_p, 0) ## u64) ## i64
@@ -16681,6 +16757,12 @@ fn __mlv_render_block(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, i
 
 fn __mlv_null_sink(arg) (i64) i64
   Tungsten.export!("__w_p3_mlv_null_sink")
+  gcw = w_gc_foreign_enter(0)
+  r = __mlv_null_sink__cb_body(arg)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mlv_null_sink__cb_body(arg) (i64) i64
   lvs = arg
   rate = raw_load_f64(lvs, 16)
   t = __p3_now_s()
@@ -16696,6 +16778,12 @@ fn __mlv_null_sink(arg) (i64) i64
 
 fn __mlv_reader_thread(arg) (i64) i64
   Tungsten.export!("__w_p3_mlv_reader_thread")
+  gcw = w_gc_foreign_enter(0)
+  r = __mlv_reader_thread__cb_body(arg)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mlv_reader_thread__cb_body(arg) (i64) i64
   lvs = raw_load_i64(arg, 0)
   tid = raw_load_i64(arg, 8)
   tmp = malloc(4096 * 8)
@@ -17124,6 +17212,12 @@ fn w_media_live_zone_file(hv, pathv, headv) (i64, i64, i64) i64
 
 fn __mlv_batch_worker(ctx, idx) (i64, i64) i64
   Tungsten.export!("__w_p3_mlv_batch_worker")
+  gcw = w_gc_foreign_enter(0)
+  r = __mlv_batch_worker__cb_body(ctx, idx)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mlv_batch_worker__cb_body(ctx, idx) (i64, i64) i64
   paths = raw_load_i64(ctx, 0)
   hn = raw_load_i64(ctx, 8)
   zs = raw_load_i64(ctx, 16)
@@ -17613,6 +17707,12 @@ fn __mpcm_render(pcm_s, outs, nout, n, host) (i64, i64, i64, i64, f64) i64
 
 fn __mpcm_render_block(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_p3_mpcm_render_block")
+  gcw = w_gc_foreign_enter(0)
+  r = __mpcm_render_block__cb_body(blk, silence_p, ts_p, n_u32, abl_p)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mpcm_render_block__cb_body(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, i64) i64
   pcm_s = raw_load_i64(blk, 32)
   n = ((n_u32 ## u64) & 0xFFFF_FFFF) ## i64
   no = (raw_load_u32(abl_p, 0) ## u64) ## i64
@@ -17629,6 +17729,12 @@ fn __mpcm_render_block(blk, silence_p, ts_p, n_u32, abl_p) (i64, i64, i64, i64, 
 
 fn __mpcm_null_sink(arg) (i64) i64
   Tungsten.export!("__w_p3_mpcm_null_sink")
+  gcw = w_gc_foreign_enter(0)
+  r = __mpcm_null_sink__cb_body(arg)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __mpcm_null_sink__cb_body(arg) (i64) i64
   pcm_s = arg
   rate = raw_load_f64(pcm_s, 24)
   t = __p3_now_s()
@@ -17961,6 +18067,12 @@ fn w_media_sys_rusage() () i64
 # On arm64 AAPCS64, CMTime (24B > 16B) args 5 and 6 are passed as indirect pointers in x5 and x6.
 fn __msys_vt_cb(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_p3_msys_vt_cb")
+  gcw = w_gc_foreign_enter(0)
+  r = __msys_vt_cb__cb_body(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __msys_vt_cb__cb_body(ref, frameref, st_raw, flags_raw, img, pts_ptr, dur_ptr) (i64, i64, i64, i64, i64, i64, i64) i64
   d = ref
   st = __qm_sext32(st_raw)
   pthread_mutex_lock(d + 96)
@@ -18411,6 +18523,12 @@ fn w_media_vtdec_close(hv) (i64) i64
 #   [96] pkt_len(u32), [100] fed(i32), [104..120] AudioStreamPacketDescription(16B: mStartOffset i64 @104, mVariableFramesInPacket u32 @112, mDataByteSize u32 @116)
 fn __msys_aud_cb(conv, np_p, bl_p, pd_pp, ref) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__w_p3_msys_aud_cb")
+  gcw = w_gc_foreign_enter(0)
+  r = __msys_aud_cb__cb_body(conv, np_p, bl_p, pd_pp, ref)
+  w_gc_foreign_leave(gcw)
+  r
+
+fn __msys_aud_cb__cb_body(conv, np_p, bl_p, pd_pp, ref) (i64, i64, i64, i64, i64) i64
   a = ref
   if raw_load_i32(a, 100) != 0 || raw_load_i64(a, 88) == 0
     raw_store_u32(np_p, 0, 0)

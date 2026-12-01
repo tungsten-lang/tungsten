@@ -158,6 +158,7 @@ import modular.doubled_marked_period
 import modular.doubled_cartan_test
 import modular.doubled_local_weights
 import modular.doubled_source_minors
+import modular.paired_minor_norm
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3456,6 +3457,17 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.doubled_source_input
 #axioms SplitDividedLattice.pair_argument_at_identity
 #axioms SplitPrincipalPlaces.doubled_marked_period.unscale
+#axioms TameFourierChart.raw_minor_det
+#axioms TameFourierChart.half_minor_pair
+#axioms TameFourierChart.norm_scale_inverse
+#axioms TameFourierChart.norm_radius
+#axioms cres_char.paired_unit
+#axioms TameFourierChart.paired_minor_character_of_contracting
+#axioms TameFourierChart.raw_minor_field
+#axioms TamePlaceList.half_minor_product
+#axioms TameFourierChart.paired_source_minors
+#axioms TameFourierChart.raw_unit_iff_norm_shell
+#axioms TameFourierChart.reference_on_source_box
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

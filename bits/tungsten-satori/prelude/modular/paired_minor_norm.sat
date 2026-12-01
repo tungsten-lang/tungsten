@@ -1,0 +1,187 @@
+-- Compare the physical and reference tame characters on their common support.
+import modular.doubled_source_minors
+import modular.tame_source_character
+import modular.cm_tight_frames
+
+-> TameFourierChart.norm_scale (A : TameFourierChart) (d k : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/2)) (complex.mul (complex.inv (A.scale k)) (complex.inv (quad_sqrt_neg d)))
+
+-> TameFourierChart.norm_argument (A : TameFourierChart) (d r k : ℕ) (D : ℂ) : ℂ :=
+  complex.mul (cpow_nat (A.norm_scale d k) r) (complex.mul D (complex.conj D))
+
+-> cm_adelic.half_minor (d N r : ℕ) (w : ℂ → ℝ) (D : ℂ) : ℂ :=
+  complex.mul (complex.of_real ((1/2 : ℝ)^r)) (complex.mul (cpow_nat (complex.inv (cm_weil_alpha_at d N w)) r) D)
+
++ TameFourierChart.raw_minor_det (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (Y : ℕ → ℕ → ℂ) (k : ℕ) :
+    cmat.det B.columns (A.raw_minor Q d N B Y k)=complex.mul (cpow_nat (A.raw_scale Q d N k) B.columns) (complex.conj (B.source_minor Y))
+  set M := fun i j => Y (B.fixed i) j with hM
+  have eq : A.raw_minor Q d N B Y k=(fun i j => complex.mul (A.raw_scale Q d N k) (cmat.entry_conj M i j)) := by funext i; funext j; rw [hM]; unfold TameFourierChart.raw_minor cmat.entry_conj; trivial
+  rw [eq,cmat.det_const_scale,cprod_c.const_eq_cpow_nat,cmat.det_conj,hM]; unfold DividedBlock.source_minor; trivial
+
++ TameFourierChart.half_minor_pair (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N k : ℕ) (np : 1≤N) (Y : ℕ → ℕ → ℂ) :
+    let D := B.source_minor Y in let w := Q.place k in
+    complex.mul (cm_adelic.half_minor d N B.columns w D) (cmat.det B.columns (A.raw_minor Q d N B Y k))=A.norm_argument d B.columns k D
+  set w := Q.place k with hw; set r := B.columns with hr; set D := B.source_minor Y with hD; set a := cm_weil_alpha_at d N w with ha
+  set c := complex.mul (complex.inv (A.scale k)) (complex.inv (quad_sqrt_neg d)) with hc
+  have an := ctf.alpha_ne_zero d N np w; rw [←ha] at an
+  have raw : A.raw_scale Q d N k=complex.mul c a := by rw [hc,ha,hw]; unfold TameFourierChart.raw_scale; ring
+  have coefficient : complex.mul (complex.inv a) (A.raw_scale Q d N k)=c := by rw [raw,complex.mul_comm c a,←complex.mul_assoc,complex.inv_mul_cancel a an,complex.one_mul]
+  have det := TameFourierChart.raw_minor_det A Q d N B Y k; rw [←hr,←hD] at det
+  have eq : complex.mul (cpow_nat (complex.inv a) r) (cpow_nat (A.raw_scale Q d N k) r)=cpow_nat c r := by rw [←cpow_nat.mul_dist,coefficient]
+  have shift : A.norm_scale d k=complex.mul (complex.of_real (1/2)) c := by rw [hc]; rfl
+  rw [det]; unfold cm_adelic.half_minor TameFourierChart.norm_argument; rw [←ha,shift,cpow_nat.mul_dist,cpow_nat.of_real,←eq]; ring
+
++ TameFourierChart.norm_scale_inverse (A : TameFourierChart) (d k : ℕ) (root : quad_sqrt_neg d≠complex.zero) (sn : A.scale k≠complex.zero) :
+    let den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) in complex.mul den (A.norm_scale d k)=complex.one
+  have inv : complex.mul (cmat.nat_entry 2) (complex.of_real (1/2))=complex.one := by unfold cmat.nat_entry; apply complex.ext <;> simp <;> norm_num
+  unfold TameFourierChart.norm_scale
+  have reorder : ∀ x y z a b c : ℂ, complex.mul (complex.mul x (complex.mul y z)) (complex.mul a (complex.mul b c))=complex.mul (complex.mul x a) (complex.mul (complex.mul y b) (complex.mul z c)) := by intro x y z a b c; ring
+  rw [reorder,inv,complex.mul_inv_cancel _ sn,complex.mul_inv_cancel _ root,complex.one_mul,complex.one_mul]
+
++ TameFourierChart.norm_radius (A : TameFourierChart) (d r k p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (D : ℂ) (root : quad_sqrt_neg d≠complex.zero) (sn : A.scale k≠complex.zero) :
+    let den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) in
+    w (A.norm_argument d r k D)=1 → w (complex.mul D (complex.conj D))=(w den)^r
+  intro unit; set den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) with hd
+  have inv := TameFourierChart.norm_scale_inverse A d k root sn; rw [←hd] at inv
+  have prod : complex.mul (cpow_nat den r) (cpow_nat (A.norm_scale d k) r)=complex.one := by rw [←cpow_nat.mul_dist,inv,cpow_nat.one]
+  have undo : complex.mul (cpow_nat den r) (A.norm_argument d r k D)=complex.mul D (complex.conj D) := by unfold TameFourierChart.norm_argument; rw [←complex.mul_assoc,prod,complex.one_mul]
+  rw [←undo,cpadic_place.mul p w pw,unit,mul_one.real,cpadic_place.pow p w pw]
+
++ cres_char.paired_unit (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
+    (u v n : ℂ) (eu : E u) (ev : E v) (uu : w u=1) (uv : w v=1) (pair : complex.mul u v=n) :
+    w n=1 ∧ psi u=complex.mul (complex.inv (cres_char.reduced E w psi v)) (psi n)
+  have uvv := cpadic_place.mul p w pw u v; rw [pair,uu,uv,one_mul.real] at uvv
+  have kg := char.2.1 u v eu ev uu uv; rw [pair] at kg
+  have nz := cres_char.ne_zero E field p w pw psi char v ev uv
+  refine ⟨uvv,?_⟩; rw [cres_char.reduced_of_unit E p w pw psi char v ev uv,kg,complex.mul_comm (psi u) (psi v),←complex.mul_assoc,complex.inv_mul_cancel (psi v) nz,complex.one_mul]
+
+-> TameFourierChart.paired_minor_character (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (D : ℂ) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in psi w (if w (A.box_scale Q d N k)<1 then A.norm_argument d r k D else cm_adelic.half_minor d N r w D))
+
++ TameFourierChart.paired_minor_character_of_contracting (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (D : ℂ)
+    (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1) :
+    A.paired_minor_character Q d N r psi D=cprod_c Q.count (fun k => psi (Q.place k) (A.norm_argument d r k D))
+  unfold TameFourierChart.paired_minor_character; apply cprod_c.congr; intro k kk; rw [if_pos (small k kk)]
+
+
++ TameFourierChart.raw_minor_field (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N k : ℕ) (Y : ℕ → ℕ → ℂ) (hF : ctp.field_ok d N)
+    (chart : A.valid Q d N) (kk : k<Q.count) (fin : cfin_place (Q.place k)) (ed : cm_field d N (B.source_minor Y)) :
+    A.scale k≠complex.zero ∧ cm_field d N (cmat.det B.columns (A.raw_minor Q d N B Y k))
+  set E := cm_field d N with hE; set w := Q.place k with hw; obtain ⟨p,pw⟩ := fin
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd; rw [←hE] at field
+  have sc := chart.conductor k kk; rw [←hw] at sc
+  have sn : A.scale k≠complex.zero := by intro eq; apply sc.nontrivial; apply cm_finite_phase.local_integral d N p w hF.prime hF.d4 hF.N1_pos hF.not_dvd pw _ sc.mem; rw [eq,cpadic_place.zero p w pw]; linarith
+  have rn := quad_sqrt_neg.ne_zero d (by have v:=hF.prime.1; omega)
+  have er : E (quad_sqrt_neg d) := by rw [hE]; exact cm_field.of_quad d N hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (quad_field.sqrt_neg_mem d)
+  have family := cm_weil_alpha_at.family_map d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (fun a => a) (by intro a ea nz; exact ea)
+  have ea : E (cm_weil_alpha_at d N w) := by rw [hE]; exact family.1 w ⟨p,pw⟩
+  have esk := sc.mem; rw [←hE] at esk
+  have es : E (A.raw_scale Q d N k) := by unfold TameFourierChart.raw_scale; rw [←hw]; exact field.1.2.2.2.2 _ _ (field.2 _ esk sn) (field.1.2.2.2.2 _ _ (field.2 _ er rn) ea)
+  have ec := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (B.source_minor Y) (by rw [←hE]; exact ed); rw [←hE] at ec
+  refine ⟨sn,?_⟩; rw [TameFourierChart.raw_minor_det]; exact field.1.2.2.2.2 _ _ (csubring.cpow_mem E field.1 _ es B.columns) ec
+
++ TamePlaceList.half_minor_product (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) (hF : ctp.field_ok d N)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k)))
+    (ed : cm_field d N (B.source_minor Y)) (box : Q.doubled_source_box B (fun w => complex.inv (cm_weil_alpha_at d N w)) Y) :
+    let D := B.source_minor Y in let r := B.columns in let u := fun k => cm_adelic.half_minor d N r (Q.place k) D in
+    complex.mul (Q.odd_half_character r psi) (Q.normalized_minor r psi (fun w => complex.inv (cm_weil_alpha_at d N w)) D)=cprod_c Q.count (fun k => psi (Q.place k) (u k)) ∧
+      ∀ k<Q.count, cm_field d N (u k) ∧ Q.place k (u k)=1
+  set E := cm_field d N with hE; set r := B.columns with hr; set D := B.source_minor Y with hD
+  set c := fun w => complex.inv (cm_weil_alpha_at d N w) with hc; set base := fun k => complex.mul (cpow_nat (c (Q.place k)) r) D with hb
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd; have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd; rw [←hE] at field nf
+  have family := cm_weil_alpha_at.family_map d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (fun a => a) (by intro a ea nz; exact ea)
+  have em : ∀ k<Q.count, E (base k)
+    intro k kk; have ea := family.1 (Q.place k) (fin k kk); rw [←hE] at ea; rw [hb,hc]; exact field.1.2.2.2.2 _ _ (csubring.cpow_mem E field.1 _ (field.2 _ ea (ctf.alpha_ne_zero d N hF.N1_pos (Q.place k))) r) ed
+  have radius : ∀ k<Q.count, Q.place k (base k)=(Q.place k (cmat.nat_entry 2))^r
+    intro k kk; obtain ⟨p,pw⟩ := fin k kk; rw [hb,cpadic_place.mul p _ pw,cpadic_place.pow p _ pw,hr,hD]; exact box.2 k kk
+  constructor
+  · unfold TamePlaceList.odd_half_character TamePlaceList.normalized_minor; rw [←cprod_c.mul]; apply cprod_c.congr; intro k kk; obtain ⟨p,pw⟩ := fin k kk
+    have law := (cres_char.half_factor E field (2*euler_totient N) p r nf (Q.place k) pw _ (chars k kk) (base k) (em k kk) (radius k kk)).1
+    unfold cm_adelic.half_minor; rw [hb,hc] at law; rw [hc]; exact law.symm
+  · intro k kk; obtain ⟨p,pw⟩ := fin k kk; unfold cm_adelic.half_minor; have unit := (cpadic_place.half_power_unit p (Q.place k) pw r (base k)).mpr (radius k kk)
+    have member := field.1.2.2.2.2 _ _ (csubfield.half_power_mem E field r) (em k kk); rw [hb,hc] at member unit; exact ⟨member,unit⟩
+
+prop_structure TameFourierChart.paired_minor_data (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) (reference : ℂ) :=
+  places : let D := B.source_minor Y in let r := B.columns in ∀ k<Q.count, let w := Q.place k in w (A.box_scale Q d N k)<1 →
+    let den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) in
+    w (complex.mul D (complex.conj D))=(w den)^r ∧
+      psi w (cm_adelic.half_minor d N r w D)=complex.mul (complex.inv (cres_char.reduced (cm_field d N) w (psi w) (cmat.det r (A.raw_minor Q d N B Y k)))) (psi w (A.norm_argument d r k D))
+  character : reference=complex.mul (A.source_character Q d N B.columns psi (A.raw_minor Q d N B Y)) (A.paired_minor_character Q d N B.columns psi (B.source_minor Y))
+
++ TameFourierChart.paired_source_minors (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) (hF : ctp.field_ok d N)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k)))
+    (ed : cm_field d N (B.source_minor Y)) (box : Q.doubled_source_box B (fun w => complex.inv (cm_weil_alpha_at d N w)) Y) (physical : A.raw_unit_minors Q d N B Y) :
+    A.paired_minor_data Q B d N psi Y (complex.mul (Q.odd_half_character B.columns psi) (Q.normalized_minor B.columns psi (fun w => complex.inv (cm_weil_alpha_at d N w)) (B.source_minor Y)))
+  have ref := TamePlaceList.half_minor_product Q B d N psi Y hF fin chars ed box
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  set r := B.columns with hr; set D := B.source_minor Y with hD
+  have local : ∀ k<Q.count, let w := Q.place k in w (A.box_scale Q d N k)<1 →
+      let den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) in
+      w (complex.mul D (complex.conj D))=(w den)^r ∧ psi w (cm_adelic.half_minor d N r w D)=complex.mul (complex.inv (cres_char.reduced (cm_field d N) w (psi w) (cmat.det r (A.raw_minor Q d N B Y k)))) (psi w (A.norm_argument d r k D))
+    intro k kk small; obtain ⟨p,pw⟩ := fin k kk
+    have raw := TameFourierChart.raw_minor_field A Q B d N k Y hF chart kk (fin k kk) (by rw [←hD]; exact ed); have pair := TameFourierChart.half_minor_pair A Q B d N k hF.N1_pos Y
+    rw [←hr] at raw; rw [←hr,←hD] at pair
+    have law := cres_char.paired_unit (cm_field d N) field p (Q.place k) pw _ (chars k kk) _ _ _ (ref.2 k kk).1 raw.2 (ref.2 k kk).2 (by rw [hr]; exact physical k kk small) pair
+    exact ⟨TameFourierChart.norm_radius A d r k p (Q.place k) pw D (quad_sqrt_neg.ne_zero d (by have v:=hF.prime.1; omega)) raw.1 law.1,law.2⟩
+  have combined : complex.mul (Q.odd_half_character r psi) (Q.normalized_minor r psi (fun w => complex.inv (cm_weil_alpha_at d N w)) D)=complex.mul (A.source_character Q d N r psi (A.raw_minor Q d N B Y)) (A.paired_minor_character Q d N r psi D)
+    rw [ref.1]; unfold TameFourierChart.source_character TameFourierChart.paired_minor_character; rw [←cprod_c.mul]; apply cprod_c.congr; intro k kk
+    by_cases small : Q.place k (A.box_scale Q d N k)<1
+    · rw [if_pos small,if_pos small]; exact (local k kk small).2
+    · rw [if_neg small,if_neg small,complex.one_mul]
+  rw [hr,hD] at local combined ⊢; exact ⟨local,combined⟩
+
+-> TameFourierChart.minor_norm_shell (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  let D := B.source_minor Y in ∀ k<Q.count, let w := Q.place k in w (A.box_scale Q d N k)<1 →
+    w (complex.mul D (complex.conj D))=(w (complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d))))^B.columns
+
++ TameFourierChart.raw_unit_iff_norm_shell (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : ℕ → ℕ → ℂ) (np : 1≤N)
+    (root : quad_sqrt_neg d≠complex.zero) (fin : ∀ k<Q.count, cfin_place (Q.place k)) (scale : ∀ k<Q.count, A.scale k≠complex.zero)
+    (unit : ∀ k<Q.count, Q.place k (cm_adelic.half_minor d N B.columns (Q.place k) (B.source_minor Y))=1) :
+    A.raw_unit_minors Q d N B Y ↔ A.minor_norm_shell Q B d N Y
+  set r := B.columns with hr; set D := B.source_minor Y with hD
+  have local : ∀ k<Q.count, let w := Q.place k in let den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) in
+      w (cmat.det r (A.raw_minor Q d N B Y k))=1 ↔ w (complex.mul D (complex.conj D))=(w den)^r
+    intro k kk; set w := Q.place k with hw; obtain ⟨p,pw⟩ := fin k kk; rw [←hw] at pw
+    set den := complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d)) with hd
+    have pair := TameFourierChart.half_minor_pair A Q B d N k np Y; rw [←hr,←hD,←hw] at pair
+    have u := unit k kk; rw [←hw] at u
+    have val := cpadic_place.mul p w pw (cm_adelic.half_minor d N r w D) (cmat.det r (A.raw_minor Q d N B Y k)); rw [pair,u,one_mul.real] at val
+    have inv := TameFourierChart.norm_scale_inverse A d k root (scale k kk); rw [←hd] at inv
+    have vinv := cpadic_place.mul p w pw den (A.norm_scale d k); rw [inv,cpadic_place.one p w pw] at vinv
+    rw [←val]; constructor
+    · intro yes; rw [hd]; exact TameFourierChart.norm_radius A d r k p w pw D root (scale k kk) yes
+    · intro yes; unfold TameFourierChart.norm_argument; rw [cpadic_place.mul p w pw,cpadic_place.pow p w pw,yes,←mul_pow.real,mul_comm.real (w (A.norm_scale d k)) (w den),←vinv,one_pow.real]
+  rw [hr,hD] at local; constructor
+  · intro good k kk small; exact (local k kk).mp (good k kk small)
+  · intro shell k kk small; exact (local k kk).mpr (shell k kk small)
+
+-> TameFourierChart.shell_reference (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  let r := B.columns in let D := B.source_minor Y in
+  if A.minor_norm_shell Q B d N Y then complex.mul (A.source_character Q d N r psi (A.raw_minor Q d N B Y)) (A.paired_minor_character Q d N r psi D)
+  else complex.mul (Q.odd_half_character r psi) (Q.normalized_minor r psi (fun w => complex.inv (cm_weil_alpha_at d N w)) D)
+
++ TameFourierChart.reference_on_source_box (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) (hF : ctp.field_ok d N)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k)))
+    (ed : cm_field d N (B.source_minor Y)) (box : Q.doubled_source_box B (fun w => complex.inv (cm_weil_alpha_at d N w)) Y) :
+    let value := complex.mul (Q.odd_half_character B.columns psi) (Q.normalized_minor B.columns psi (fun w => complex.inv (cm_weil_alpha_at d N w)) (B.source_minor Y)) in
+    (A.raw_unit_minors Q d N B Y ↔ A.minor_norm_shell Q B d N Y) ∧ value=A.shell_reference Q B d N psi Y ∧ (A.minor_norm_shell Q B d N Y → A.paired_minor_data Q B d N psi Y value)
+  have units := TamePlaceList.half_minor_product Q B d N psi Y hF fin chars ed box
+  have criterion := TameFourierChart.raw_unit_iff_norm_shell A Q B d N Y hF.N1_pos (quad_sqrt_neg.ne_zero d (by have v:=hF.prime.1; omega)) fin
+    (by intro k kk; exact (TameFourierChart.raw_minor_field A Q B d N k Y hF chart kk (fin k kk) ed).1) (by intro k kk; exact (units.2 k kk).2)
+  have on := TameFourierChart.paired_source_minors A Q B d N psi Y hF fin chart chars ed box
+  refine ⟨criterion,?_,(by intro yes; exact on (criterion.mpr yes))⟩; unfold TameFourierChart.shell_reference
+  by_cases yes : A.minor_norm_shell Q B d N Y
+  · rw [if_pos yes]; exact (on (criterion.mpr yes)).character
+  · rw [if_neg yes]
+
+#axioms TameFourierChart.raw_minor_det
+#axioms TameFourierChart.half_minor_pair
+#axioms TameFourierChart.norm_scale_inverse
+#axioms TameFourierChart.norm_radius
+#axioms cres_char.paired_unit
+#axioms TameFourierChart.paired_minor_character_of_contracting
+#axioms TameFourierChart.raw_minor_field
+#axioms TamePlaceList.half_minor_product
+#axioms TameFourierChart.paired_source_minors
+#axioms TameFourierChart.raw_unit_iff_norm_shell
+#axioms TameFourierChart.reference_on_source_box

@@ -128,6 +128,7 @@ import modular.target_class_lattice
 import modular.divided_class_support
 import modular.dual_gluing_kernel
 import modular.gluing_kernel_transform
+import modular.gluing_fourier_periods
 import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
@@ -1188,6 +1189,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.column_annihilator_digits
 #axioms SplitPrincipalPlaces.kernel_spectrum_nonzero
 #axioms SplitPrincipalPlaces.gluing_kernel_fourier
+#axioms cfam_sum.character_sieve
+#axioms SplitPrincipalPlaces.gluing_character_sum
+#axioms SplitPrincipalPlaces.gluing_periods
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

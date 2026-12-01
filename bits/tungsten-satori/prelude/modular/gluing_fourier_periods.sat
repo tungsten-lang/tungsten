@@ -1,0 +1,120 @@
+-- Full-grid character moments for the exterior of a split gluing condition.
+import modular.gluing_kernel_transform
+import modular.paired_row_projection
+import modular.cm_stabilizer_period
+import analysis.family_sum_support
+import algebra.ultrametric_fourier
+
++ cfam_sum.character_sieve (P keep : α → Prop) (n : ℕ) (chi : ℕ → α → ℂ) (f : α → ℂ) (b : ℝ) (z outside mass : ℂ)
+    (bounded : ∀ h<n, ∀ x : α, P x → complex.abs (chi h x)≤1)
+    (orthogonal : ∀ x : α, P x → csum n (fun h => chi h x)=(if keep x then mass else complex.zero))
+    (abs : cfam_abs P f b) (total : cfam_sum P f z) (tail : cfam_sum (fun x => P x ∧ ¬keep x) f outside) :
+    ∃ v : Vec n, (∀ h<n, let g := fun x => complex.mul (chi h x) (f x) in cfam_abs P g b ∧ cfam_sum P g (v h)) ∧
+      complex.mul mass outside=complex.sub (complex.mul mass z) (csum n v)
+  set g := fun h x => complex.mul (chi h x) (f x) with hg
+  set v := fun h => choice (fun a => cfam_sum P (g h) a) with hv
+  have modes : ∀ h<n, cfam_abs P (g h) b ∧ cfam_sum P (g h) (v h)
+    intro h hh; have ab : cfam_abs P (g h) b
+      intro K x list; have term : ∀ j<K, complex.abs (g h (x j))≤complex.abs (f (x j))
+        intro j jj; rw [hg,complex.abs_mul]; have le := mul_le_mul_of_nonneg_right.real _ _ _ (bounded h hh (x j) (list.1 j jj)) (complex.abs_nonneg (f (x j))); rw [one_mul.real] at le; exact le
+      exact le_trans.real _ _ _ (sum_le.real _ _ K term) (abs K x list)
+    refine ⟨ab,?_⟩; rw [hv]; exact choice.spec _ (cfam_abs.exists_sum P (g h) b ab)
+  set T := fun x => complex.sub (complex.mul mass (f x)) (csum n (fun h => g h x)) with hT
+  have whole := cfam_sum.sub P (fun x => complex.mul mass (f x)) (fun x => csum n (fun h => g h x)) _ _ (cfam_sum.const_mul P f z mass total) (cfam_sum.csum P n g v (by intro h hh; exact (modes h hh).2))
+  have point : ∀ x : α, P x → T x=complex.sub (complex.mul mass (f x)) (complex.mul (if keep x then mass else complex.zero) (f x)) := by intro x xx; rw [hT,hg,csum.scale_right,orthogonal x xx]
+  have sumT : cfam_sum P T (complex.sub (complex.mul mass z) (csum n v)) := by rw [hT]; exact whole
+  have cut := (cfam_sum.restrict_zero_terms P (fun x => ¬keep x) T (complex.sub (complex.mul mass z) (csum n v)) (by intro x xx h; have yes : keep x := by by_contra no; exact h no; rw [point x xx,if_pos yes,complex.sub_self])).mp sumT
+  set Q := fun x => P x ∧ ¬keep x with hQ
+  have ext := cfam_sum.const_mul Q f outside mass tail
+  have eq := cfam_sum.congr Q Q (fun x => complex.mul mass (f x)) T _ (by intro x; rfl) (by intro x xx; rw [hQ] at xx; rw [point x xx.1,if_neg xx.2,complex.zero_mul]; ring) ext
+  use v; refine ⟨?_,cfam_sum.unique Q T _ _ eq (by rw [hQ]; exact cut)⟩; intro h hh; have mode := modes h hh; rw [hg] at mode; exact mode
+
+-> SplitPrincipalPlaces.gluing_modes (V : SplitPrincipalPlaces) (B : DividedBlock) : ℕ :=
+  (V.frequency_frame (B.large*B.columns)).ambient*V.size B.columns
+
+-> SplitPrincipalPlaces.gluing_mass (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) : ℂ :=
+  complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (cmat.nat_entry (V.size B.columns))
+
+-> DividedBlock.paired_digits (B : DividedBlock) (D : ℕ → ℕ → ℕ → ℕ) (k t j : ℕ) : ℕ :=
+  D k (B.fixed t) j+D k (B.large+B.marked t) j
+
+-> SplitPrincipalPlaces.gluing_character (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (h : ℕ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  let q := V.size B.columns in let u := h/q in let D := V.prime_digits Y in
+  complex.mul (if V.column_kernel B e s (V.column_residue B u) then complex.conj (V.kernel_character B u D) else complex.zero)
+    (V.principal_character B.columns (h%q) (B.paired_digits D))
+
++ SplitPrincipalPlaces.principal_size_pos (V : SplitPrincipalPlaces) (r : ℕ) (pos : ∀ k<V.count, 0<V.prime k) : 0<V.size r
+  apply nfmk.prod_positive V.count (V.radix r); intro k kk; unfold SplitPrincipalPlaces.radix; exact pow_pos.nat _ _ (pos k kk)
+
++ SplitPrincipalPlaces.gluing_mass_ne (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) : V.gluing_mass B e s≠complex.zero
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  apply complex.mul_ne_zero; (exact complex.of_real_nat_ne_zero _ (SplitPrincipalPlaces.column_kernel_count_pos V B e s valid)); (exact complex.of_real_nat_ne_zero _ (SplitPrincipalPlaces.principal_size_pos V B.columns pos))
+
+#axioms cfam_sum.character_sieve
+#axioms SplitPrincipalPlaces.gluing_mass_ne
+
++ SplitPrincipalPlaces.gluing_character_bound (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (pos : ∀ k<V.count, 0<V.prime k) (h : ℕ) (Y : ℕ → ℕ → ℂ) : complex.abs (V.gluing_character B e s h Y)≤1
+  set q := V.size B.columns with hq; set D := V.prime_digits Y with hD
+  have unit : hexist.unit (V.kernel_character B (h/q) D)
+    unfold SplitPrincipalPlaces.kernel_character frect.table_character; apply hexist.unit.cprod; intro k kk; apply hexist.unit.cprod; intro i ii; apply hexist.unit.cprod; intro j jj
+    apply hexist.unit.cpow_nat; apply hexist.unit.of_pow_one _ (V.prime k) (by have pp := pos k kk; omega); exact zeta_q.pow_eq_one _ (by have pp := pos k kk; omega)
+  have pc := SplitPrincipalPlaces.principal_character_unit V B.columns (h%q) pos (B.paired_digits D)
+  unfold SplitPrincipalPlaces.gluing_character; rw [←hq,←hD]; by_cases yes : V.column_kernel B e s (V.column_residue B (h/q))
+  · rw [if_pos yes,complex.abs_mul,complex.abs_conj,complex.abs_of_unit (V.kernel_character B (h/q) D) unit,complex.abs_of_unit (V.principal_character B.columns (h%q) (B.paired_digits D)) pc]; linarith
+  · rw [if_neg yes,complex.zero_mul,complex.abs_zero]; linarith
+
++ SplitPrincipalPlaces.gluing_character_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (integral : ∀ k<V.count, ∀ t<e, ∀ i<B.large, V.place k (s (V.place k) t i)≤1) (Y : ℕ → ℕ → ℂ) :
+    csum (V.gluing_modes B) (fun h => V.gluing_character B e s h Y)=(if V.kernel_spectrum_rows B e s Y then V.gluing_mass B e s else complex.zero)
+  set D := V.prime_digits Y with hD; set q := V.size B.columns with hq; set n := (V.frequency_frame (B.large*B.columns)).ambient with hn
+  set A := fun u => if V.column_kernel B e s (V.column_residue B u) then complex.conj (V.kernel_character B u D) else complex.zero with hA
+  set C := fun j => V.principal_character B.columns j (B.paired_digits D) with hC
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  have tensor := csum.tensor_product n q A C (by rw [hq]; exact SplitPrincipalPlaces.principal_size_pos V B.columns pos)
+  have ker : csum n A=V.kernel_fourier_sum B e s D := by rw [hn,hA]; rfl
+  set marked := ∀ k<V.count, ∀ t<B.columns, ∀ j<B.columns, B.paired_digits D k t j%V.prime k=0 with hm
+  have mark := SplitPrincipalPlaces.principal_character_sum V B.columns pos (B.paired_digits D); rw [←hq,←hm] at mark
+  have marksum : csum q C=(if marked then cmat.nat_entry q else complex.zero) := by rw [hC]; exact mark
+  rw [ker,marksum] at tensor; rw [hA,hC] at tensor
+  have spec := SplitPrincipalPlaces.kernel_spectrum_nonzero V B e s valid integral D
+  have exact_mass := SplitPrincipalPlaces.kernel_fourier_annihilator V B e s valid integral D
+  unfold SplitPrincipalPlaces.gluing_modes SplitPrincipalPlaces.gluing_character SplitPrincipalPlaces.kernel_spectrum_rows SplitPrincipalPlaces.gluing_mass; rw [←hn,←hq,←hD,tensor]
+  set ok := V.kernel_fourier_sum B e s D≠complex.zero with hok
+  have same : (∀ k<V.count, ∀ t<B.columns, ∀ j<B.columns, (D k (B.fixed t) j+D k (B.large+B.marked t) j)%V.prime k=0) ↔ marked := by rw [hm]; unfold DividedBlock.paired_digits; constructor <;> intro good <;> exact good
+  rw [same]; by_cases upper : ok
+  · have value := spec.mp upper; rw [if_pos value] at exact_mass; rw [exact_mass]; by_cases pairs : marked
+    · rw [if_pos pairs,if_pos (by exact ⟨upper,pairs⟩)]
+    · rw [if_neg pairs,if_neg (by intro both; exact pairs both.2),complex.mul_zero]
+  · have outside : ¬V.column_annihilator B e s D := by intro yes; apply upper; exact spec.mpr yes
+    rw [if_neg outside] at exact_mass; rw [exact_mass,complex.zero_mul,if_neg (by intro both; exact upper both.1)]
+
+-> SplitPrincipalPlaces.gluing_point_moments (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (grid : α → Prop) (Y : α → ℕ → ℕ → ℂ) (f : α → ℂ) (b : ℝ) (z exterior x interior : ℂ) : Prop :=
+  let n := V.gluing_modes B in let mass := V.gluing_mass B e s in
+  ∃ v : Vec n, (∀ h<n, let g := fun X => complex.mul (V.gluing_character B e s h (Y X)) (f X) in cfam_abs grid g b ∧ cfam_sum grid g (v h)) ∧
+    mass≠complex.zero ∧
+    (let avg := complex.mul (complex.inv mass) (csum n v) in exterior=complex.sub z avg ∧ x=complex.add interior avg)
+
++ SplitPrincipalPlaces.gluing_periods (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (integral : ∀ k<V.count, ∀ t<e, ∀ i<B.large, V.place k (s (V.place k) t i)≤1)
+    (grid : α → Prop) (Y : α → ℕ → ℕ → ℂ) (f : α → ℂ) (b : ℝ) (z exterior x interior : ℂ)
+    (abs : cfam_abs grid f b) (total : cfam_sum grid f z) (tail : cfam_sum (fun X => grid X ∧ ¬V.kernel_spectrum_rows B e s (Y X)) f exterior)
+    (balance : complex.sub x z=complex.sub interior exterior) :
+    V.gluing_point_moments B e s grid Y f b z exterior x interior
+  set mass := V.gluing_mass B e s with hm; set n := V.gluing_modes B with hn
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  have nz := SplitPrincipalPlaces.gluing_mass_ne V B e s valid; rw [←hm] at nz
+  obtain ⟨v,modes,eq⟩ := cfam_sum.character_sieve grid (fun X => V.kernel_spectrum_rows B e s (Y X)) n (fun h X => V.gluing_character B e s h (Y X)) f b z exterior mass
+    (bounded := by intro h hh X xx; exact SplitPrincipalPlaces.gluing_character_bound V B e s pos h (Y X))
+    (orthogonal := by intro X xx; rw [hn,hm]; exact SplitPrincipalPlaces.gluing_character_sum V B e s valid integral (Y X)) abs total tail
+  have undo : complex.mul (complex.inv mass) (complex.mul mass exterior)=complex.mul (complex.inv mass) (complex.sub (complex.mul mass z) (csum n v)) := by rw [eq]
+  have dist : ∀ a b c : ℂ, complex.mul a (complex.sub b c)=complex.sub (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  rw [dist,←complex.mul_assoc,complex.inv_mul_cancel mass nz,complex.one_mul,←complex.mul_assoc,complex.inv_mul_cancel mass nz,complex.one_mul] at undo
+  unfold SplitPrincipalPlaces.gluing_point_moments; rw [←hn,←hm]; use v; refine ⟨modes,nz,undo,?_⟩
+  have sum : x=complex.add (complex.sub x z) z := by ring
+  rw [sum,balance,undo]; ring
+
+#axioms SplitPrincipalPlaces.gluing_character_sum
+#axioms SplitPrincipalPlaces.gluing_periods

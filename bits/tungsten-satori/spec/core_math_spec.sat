@@ -84,6 +84,7 @@ import modular.refined_source_action
 import modular.refined_source_fourier
 import modular.refined_source_vacuum
 import modular.refined_target_fourier
+import modular.marked_fourier_phase
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -972,6 +973,10 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.sample_frame_left_transpose
 #axioms SplitPrincipalPlaces.refined_left_image
 #axioms SplitPrincipalPlaces.base_vacuum_target_modes
+#axioms nfmk.fourier_coordinates
+#axioms SplitPrincipalPlaces.marked_stack_section
+#axioms SplitPrincipalPlaces.marked_fourier_coefficient
+#axioms SplitPrincipalPlaces.marked_mode_sum_eq
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

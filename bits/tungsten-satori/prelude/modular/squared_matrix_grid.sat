@@ -1,0 +1,58 @@
+-- The squared matrix sampling grid at a family of split places. Coordinates use place, row and column order.
+import modular.refined_vacuum_slices
+
+-> SplitPrincipalPlaces.square_frame (V : SplitPrincipalPlaces) (n r : ℕ) : MetricFrame :=
+  nfmk.fourier_frame (V.count*(n*r)) (nfmk.square_radix (V.frequency_radix (n*r)))
+
+-> SplitPrincipalPlaces.square_digit (V : SplitPrincipalPlaces) (n r b k i j : ℕ) : ℕ :=
+  let m := n*r in nfmk.digit (nfmk.square_radix (V.frequency_radix m)) (V.count*m) b (k*m+(i*r+j))
+
+-> SplitPrincipalPlaces.square_encode (V : SplitPrincipalPlaces) (n r : ℕ) (A : ℕ → ℕ → ℕ → ℕ) : ℕ :=
+  let m := n*r in let R := nfmk.square_radix (V.frequency_radix m) in nfmk.enc R (fun t => A (t/m) ((t%m)/r) ((t%m)%r)%R t) (V.count*m)
+
++ SplitPrincipalPlaces.square_radices (V : SplitPrincipalPlaces) (m : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    ∀ t<V.count*m, 0<nfmk.square_radix (V.frequency_radix m) t
+  intro t tt; have p := SplitPrincipalPlaces.radix_positive V m pos t tt; exact mul_pos.nat _ _ p p
+
++ SplitPrincipalPlaces.square_encode_lt (V : SplitPrincipalPlaces) (n r : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    V.square_encode n r A<(V.square_frame n r).ambient
+  unfold SplitPrincipalPlaces.square_frame SplitPrincipalPlaces.square_encode nfmk.fourier_frame
+  apply nfmk.enc_lt; intro t tt; apply mod_lt.nat; exact SplitPrincipalPlaces.square_radices V (n*r) pos t tt
+
++ SplitPrincipalPlaces.square_digit_spec (V : SplitPrincipalPlaces) (n r b : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    ∀ k<V.count, ∀ i<n, ∀ j<r, let q := V.prime k*V.prime k in V.square_digit n r b k i j<q ∧ V.square_digit n r (V.square_encode n r A) k i j=A k i j%q
+  intro k kk i ii j jj; set m := n*r with hm; set u := i*r+j with hu; set t := k*m+u with ht
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set q := V.prime k*V.prime k with hq
+  have um : u<m := by rw [hu,hm]; have h := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have tt : t<V.count*m := by rw [ht]; have h := mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+  have place := div_mod_unique.nat t m k u (by rw [ht]; ring) um; have slot := div_mod_unique.nat u r i j (by rw [hu]; ring) jj
+  have rad : R t=q := by rw [hR,hq]; unfold nfmk.square_radix SplitPrincipalPlaces.frequency_radix; rw [←place.1]
+  have rp := SplitPrincipalPlaces.square_radices V m pos; rw [←hR] at rp
+  have bound := nfmk.digit_bound R (V.count*m) rp b t tt; rw [rad] at bound
+  unfold SplitPrincipalPlaces.square_digit SplitPrincipalPlaces.square_encode; rw [←hm,←hR,←hu,←ht]
+  refine ⟨bound,?_⟩; rw [nfmk.digit_enc R (fun t => A (t/m) ((t%m)/r) ((t%m)%r)%R t) (V.count*m) (by intro z zz; apply mod_lt.nat; exact rp z zz) t tt,←place.1,←place.2,←slot.1,←slot.2,rad]
+
++ SplitPrincipalPlaces.square_encode_digit (V : SplitPrincipalPlaces) (n r b : ℕ) (pos : ∀ k<V.count, 0<V.prime k) (bb : b<(V.square_frame n r).ambient) :
+    V.square_encode n r (V.square_digit n r b)=b
+  set m := n*r with hm; set R := nfmk.square_radix (V.frequency_radix m) with hR; set K := V.count*m with hK
+  have rp := SplitPrincipalPlaces.square_radices V m pos; rw [←hR,←hK] at rp
+  have dim : (V.square_frame n r).ambient=prod_below K R := by rw [hR,hK,hm]; rfl
+  have entry : ∀ t<K, (V.square_digit n r b (t/m) ((t%m)/r) ((t%m)%r))%R t=nfmk.digit R K b t
+    intro t tt; have pack : t/m*m+((t%m)/r*r+(t%m)%r)=t := by have a:=div_add_mod.nat t m; have c:=div_add_mod.nat (t%m) r; nlinarith
+    unfold SplitPrincipalPlaces.square_digit; rw [←hm,←hK,←hR,pack,(div_mod_of_lt.nat _ _ (nfmk.digit_bound R K rp b t tt)).2]
+  unfold SplitPrincipalPlaces.square_encode; rw [←hm,←hR,←hK,nfmk.enc_congr R _ _ K entry,nfmk.enc_digit R K rp b (by rw [←dim]; exact bb)]
+
++ SplitPrincipalPlaces.square_digits_ext (V : SplitPrincipalPlaces) (n r a b : ℕ) (pos : ∀ k<V.count, 0<V.prime k)
+    (aa : a<(V.square_frame n r).ambient) (bb : b<(V.square_frame n r).ambient)
+    (digits : ∀ k<V.count, ∀ i<n, ∀ j<r, V.square_digit n r a k i j=V.square_digit n r b k i j) : a=b
+  set m := n*r with hm; set R := nfmk.square_radix (V.frequency_radix m) with hR; set K := V.count*m with hK
+  have en : V.square_encode n r (V.square_digit n r a)=V.square_encode n r (V.square_digit n r b)
+    unfold SplitPrincipalPlaces.square_encode; rw [←hm,←hR,←hK]; apply nfmk.enc_congr; intro t tt
+    have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    have rr : 0<r := by by_contra no; have zero : r=0 := by omega; rw [hm,zero,mul_zero.nat] at mp; omega
+    have kk : t/m<V.count := by apply (div_lt_iff_lt_mul.nat _ _ _ mp).mpr; rw [←hK]; exact tt
+    have ii : (t%m)/r<n := by apply (div_lt_iff_lt_mul.nat _ _ _ rr).mpr; rw [←hm]; exact mod_lt.nat _ _ mp
+    rw [digits (t/m) kk ((t%m)/r) ii ((t%m)%r) (mod_lt.nat _ _ rr)]
+  rw [SplitPrincipalPlaces.square_encode_digit V n r a pos aa,SplitPrincipalPlaces.square_encode_digit V n r b pos bb] at en; exact en
+
+#axioms SplitPrincipalPlaces.square_digits_ext

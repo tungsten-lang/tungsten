@@ -503,7 +503,7 @@ if array_contains?(args, "--help") || array_contains?(args, "-h")
   << "              Implied when CI is set and by --install, --pgo, --target, and --portable."
   << "  --no-bits   Skip compiling bit entry points on --release builds"
   << "  --release   -O3, full LTO, no dev checks, reduced runtime metadata, and build bits"
-  << "  --install   Build (--release + bits), tick VERSION, and install to TUNGSTEN_HOME"
+  << "  --install   Build (--release + bits), tick VERSION.local, and install to TUNGSTEN_HOME"
   << "  --debug     Include debug symbols, safety checks, and runtime metadata"
   << "  --no-debug  Omit debug symbols and development checks (release default)"
   << "  --cpu CPU   Target CPU (v1/v2/v3/v4/native aliases accepted; default: \[build] cpu or native)"
@@ -1057,6 +1057,9 @@ TUNING_KEY = TUNING_ENV == "" ? "" : "\ntuning-environment\n" + TUNING_ENV
 # commits, with or without their bits.
 BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
 
+# Local installs are numbered in VERSION.local (gitignored): <today> for the first
+# install of the day, then <today>.1, <today>.2, … VERSION itself names a managed
+# release (set by hand and tagged with `tungsten release`) and is never written here.
 -> version_day_revision(ver_raw, today)
   if ver_raw == nil
     return -1
@@ -1132,12 +1135,16 @@ BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
   if tungsten_bin == ""
     tungsten_bin = home_dir + "/.local/bin"
 
+  # VERSION (the managed release) is left alone; the local install number goes to
+  # VERSION.local (gitignored), continuing from the checkout's and the home's.
   today = capture("date +%Y.%m.%d").strip
-  root_ver = read_file(ROOT + "/VERSION")
-  home_ver = read_file(tungsten_home + "/VERSION")
-  new_version = next_release_version(root_ver, home_ver, today)
-  if !atomic_write(new_version + "\n", ROOT + "/VERSION")
-    die("tungsten install: failed to update " + ROOT + "/VERSION")
+  release_ver = read_file(ROOT + "/VERSION")
+  release_ver = release_ver == nil ? "dev" : release_ver.strip
+  home_local = read_file(tungsten_home + "/VERSION.local")
+  home_local = read_file(tungsten_home + "/VERSION") if home_local == nil
+  new_version = next_release_version(read_file(ROOT + "/VERSION.local"), home_local, today)
+  if !atomic_write(new_version + "\n", ROOT + "/VERSION.local")
+    die("tungsten install: failed to update " + ROOT + "/VERSION.local")
 
   wc_src = ROOT + "/bin/tungsten.w"
   wc_out = ROOT + "/bin/tungsten.wc"
@@ -1153,6 +1160,7 @@ BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
     make_dirs(tungsten_home + "/build")
     make_dirs(tungsten_home + "/bits")
     atomic_copy(ROOT + "/VERSION", tungsten_home + "/VERSION")
+    atomic_copy(ROOT + "/VERSION.local", tungsten_home + "/VERSION.local")
     if regular_file?(ROOT + "/Bitfile")
       atomic_copy(ROOT + "/Bitfile", tungsten_home + "/Bitfile")
     sync_dirs = ["bin", "compiler", "core", "data", "doc", "languages", "runtime"]
@@ -1187,7 +1195,7 @@ BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
   sh_ok("ln -sf " + shq(tungsten_home + "/bin/tungsten") + " " + shq(tungsten_bin + "/tungsten"))
   if regular_file?(tungsten_home + "/bin/wit")
     sh_ok("ln -sf " + shq(tungsten_home + "/bin/wit") + " " + shq(tungsten_bin + "/wit"))
-  << "    " + GREEN + "version" + RESET + "   " + new_version
+  << "    " + GREEN + "version" + RESET + "   " + release_ver + " (local " + new_version + ")"
   << "    " + GREEN + "home" + RESET + "      " + tungsten_home
   << "    " + GREEN + "linked" + RESET + "    " + tungsten_bin + "/tungsten -> " + tungsten_home + "/bin/tungsten"
   if regular_file?(tungsten_home + "/bin/wit")

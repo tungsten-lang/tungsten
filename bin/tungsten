@@ -87,8 +87,12 @@ export BIT_HOME="${BIT_HOME:-$TUNGSTEN_HOME/bits}"
 
 # Single-source the version from the repo-root VERSION file, so children (the
 # compiled CLI, the REPL banner) read it from the environment instead of
-# re-hardcoding it.
-if [ -r "$ROOT/VERSION" ]; then
+# re-hardcoding it. VERSION names the managed release; a local install
+# (`tungsten install`) numbers itself in VERSION.local (gitignored), which
+# takes precedence when present.
+if [ -r "$ROOT/VERSION.local" ]; then
+  IFS= read -r TUNGSTEN_VERSION < "$ROOT/VERSION.local" || TUNGSTEN_VERSION="dev"
+elif [ -r "$ROOT/VERSION" ]; then
   IFS= read -r TUNGSTEN_VERSION < "$ROOT/VERSION" || TUNGSTEN_VERSION="dev"
 else
   TUNGSTEN_VERSION="dev"
@@ -680,7 +684,11 @@ case "$1" in
     : # fall through to the compiled-CLI block (renders doc/TUNGSTEN.md via Argon)
     ;;
   --version)
-    echo "tungsten $TUNGSTEN_VERSION"
+    if [ -r "$ROOT/VERSION.local" ]; then
+      echo "tungsten $(cat "$ROOT/VERSION" 2>/dev/null || echo dev) (local $TUNGSTEN_VERSION)"
+    else
+      echo "tungsten $TUNGSTEN_VERSION"
+    fi
     exit 0
     ;;
   --copyright)
@@ -817,7 +825,11 @@ else
       exit 0
       ;;
     --version|-v)
-      echo "tungsten $(cat "$ROOT/VERSION" 2>/dev/null || echo dev)"
+      if [ -r "$ROOT/VERSION.local" ]; then
+        echo "tungsten $(cat "$ROOT/VERSION" 2>/dev/null || echo dev) (local $(cat "$ROOT/VERSION.local"))"
+      else
+        echo "tungsten $(cat "$ROOT/VERSION" 2>/dev/null || echo dev)"
+      fi
       exit 0
       ;;
   esac

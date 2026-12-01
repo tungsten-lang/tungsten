@@ -48,15 +48,17 @@ COMMANDS
                          those artifacts to the full build pipeline.
     build                Full self-host: stage 1 + stage 2 (byte-identical IR).
                          On --release, also builds bit entry points; --install
-                         ticks VERSION and installs to TUNGSTEN_HOME. A stage
+                         ticks VERSION.local and installs to TUNGSTEN_HOME. A stage
                          1 / stage 2 IR mismatch is a warning on a local build
                          and a failure (exit 1, nothing installed) with
                          --strict, --install, --pgo, --target, --portable, or
                          when CI is set. --target and --portable also build
                          each artifact's repl and metal compiler images.
     install              Build a verified --release compiler and bits
-                         (bootstrapping first if needed), tick VERSION, and
-                         install to TUNGSTEN_HOME (same as `build --install`).
+                         (bootstrapping first if needed), tick VERSION.local
+                         (gitignored; VERSION names the managed release and is
+                         only changed by hand), and install to TUNGSTEN_HOME
+                         (same as `build --install`).
     release [VERSION]    Run the root gate, tag, and push a native GitHub
                          release matrix.
     gpu-bench            Emit, compile, dispatch, verify, and time the baseline

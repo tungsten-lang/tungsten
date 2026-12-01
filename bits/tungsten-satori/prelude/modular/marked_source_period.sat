@@ -43,18 +43,23 @@ import modular.vacuum_period_balance
     else complex.zero
   else complex.zero
 
++ SplitPrincipalPlaces.source_datum.by_prime_tests (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : V.source_datum Q B d N piG E psi Z=
+    (if ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)) then V.away_chosen_datum Q B d N E psi Z else complex.zero)
+  unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.standard_input SplitPrincipalPlaces.away_chosen_datum
+  by_cases hit : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+  · simp only [if_pos hit]
+  · simp only [if_neg hit]; by_cases ord : cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z; (rw [if_pos ord]); (rw [if_neg ord])
+
 + SplitPrincipalPlaces.prime_inclusion.source_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (prime : V.prime_inclusion B (cm_field d N) piG)
     (distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l)
     (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)) :
     V.source_datum Q B d N piG (cm_field d N) psi Z=(if V.marked_source_cell B Z then V.away_chosen_datum Q B d N (cm_field d N) psi Z else complex.zero)
-  set ok := cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z with ho
   have cell := SplitPrincipalPlaces.prime_inclusion.cell V B d N piG Z dp d4 np nd split prime distinct mem
-  unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.standard_input SplitPrincipalPlaces.away_chosen_datum; simp only [←ho]
-  by_cases hit : V.marked_source_cell B Z
-  · rw [if_pos hit,if_pos (cell.mpr hit)]
-  · rw [if_neg hit,if_neg (by intro yes; exact hit (cell.mp yes))]; by_cases ord : ok; (rw [if_pos ord]); (rw [if_neg ord])
+  rw [SplitPrincipalPlaces.source_datum.by_prime_tests V Q B d N piG (cm_field d N) psi Z,cell]
 
+#axioms SplitPrincipalPlaces.source_datum.by_prime_tests
 #axioms SplitPrincipalPlaces.prime_inclusion.cell
 #axioms SplitPrincipalPlaces.prime_inclusion.source_datum
 

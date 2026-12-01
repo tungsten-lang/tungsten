@@ -149,6 +149,7 @@ import modular.divided_prime_moments
 import modular.divided_prime_argument
 import modular.prime_inclusion_point
 import modular.marked_source_period
+import modular.compact_marked_translates
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3313,6 +3314,12 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.prime_inclusion.periods
 #axioms SplitPrincipalPlaces.prime_inclusion.cell
 #axioms SplitPrincipalPlaces.prime_inclusion.source_datum
+#axioms SplitPrincipalPlaces.compact_lift.source_level
+#axioms SplitPrincipalPlaces.source_level.prime_tests
+#axioms SplitPrincipalPlaces.away_chosen_datum.right
+#axioms SplitPrincipalPlaces.source_datum.by_prime_tests
+#axioms SplitPrincipalPlaces.source_datum.level_translate
+#axioms SplitPrincipalPlaces.prime_inclusion.compact_cell
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

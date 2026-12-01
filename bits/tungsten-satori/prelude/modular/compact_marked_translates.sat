@@ -1,0 +1,74 @@
+-- The marked all-place datum is fixed by every actual principal compact translate.
+import modular.marked_source_period
+import modular.cm_theta_local_constancy
+
++ SplitPrincipalPlaces.compact_lift.source_level (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (np : 1≤N)
+    (split : V.at_split d N piG) (int : cm_int d N (complex.conj piG)) (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) :
+    V.source_level r piG (V.compact_lift d N r y)
+  constructor
+  · intro w fw; obtain ⟨p,pw⟩ := fw; have ii := SplitPrincipalPlaces.lift_integral V d N r y p w d4 np split.valid pw
+    have uu := SplitPrincipalPlaces.lift_unitary V d N r y piG d4 np split int w
+    exact ⟨ii.1,V.compact_inv d N r y w,ii.2,uu.1,uu.2.1⟩
+  · intro k kk; rw [SplitPrincipalPlaces.lift_at V d N r y distinct k kk,split.uniformizer k kk]
+    exact cmat.digit_matrix_principal (V.prime k) r (V.label r y k) (V.place k) (split.valid k kk)
+
++ SplitPrincipalPlaces.source_level.prime_tests (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (Z R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (split : V.at_split d N piG) (lev : V.source_level B.columns piG R) :
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.place_product B.columns Z R (V.place k))) ↔
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)))
+  have each : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.place_product B.columns Z R (V.place k)) ↔ B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+    intro k kk; obtain ⟨p,pw,pos,small,one⟩ := split.chosen k kk
+    exact DividedBlock.prime_test_right B (V.prime k) (V.place k) (split.valid k kk) (V.place k (complex.conj piG)) (cpadic_place.nonneg (V.prime k) (V.place k) (split.valid k kk) (complex.conj piG)) small (Z (V.place k)) (R (V.place k)) (lev.chosen k kk)
+  exact ⟨fun hit k kk => (each k kk).mp (hit k kk),fun hit k kk => (each k kk).mpr (hit k kk)⟩
+
++ SplitPrincipalPlaces.away_chosen_datum.right (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (E : ℂ → Prop)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w B.columns (R w))
+    (off : ∀ k<Q.count, R (Q.place k)=cmat.id) : V.away_chosen_datum Q B d N E psi (cmat.place_product B.columns Z R)=V.away_chosen_datum Q B d N E psi Z
+  set W := cmat.place_product B.columns Z R with hW; set n := B.large+B.small with hn
+  have ord := cmat.integral_box_right (V.ordinary Q d N) n B.columns Z R (by intro w fw; exact fw.1) (by intro w fw; exact compact w fw.1); rw [←hW] at ord
+  have entries : ∀ k<Q.count, ∀ i : ℕ, ∀ j<B.columns, W (Q.place k) i j=Z (Q.place k) i j
+    intro k kk i j jj; rw [hW]; unfold cmat.place_product; rw [off k kk]; exact cmat.mul_id_right B.columns _ i j jj
+  have tame : Q.integral n B.columns W ↔ Q.integral n B.columns Z
+    constructor
+    · intro hit k kk i ii j jj; rw [←entries k kk i j jj]; exact hit k kk i ii j jj
+    · intro hit k kk i ii j jj; rw [entries k kk i j jj]; exact hit k kk i ii j jj
+  unfold SplitPrincipalPlaces.away_chosen_datum; simp only [←hn,ord,tame]
+  by_cases o : cmat.integral_box (V.ordinary Q d N) n B.columns Z
+  · simp only [if_pos o]; by_cases t : Q.integral n B.columns Z
+    · simp only [if_pos t]; apply cprod_c.congr; intro k kk
+      have det := cmat.det_congr B.columns (fun i j => W (Q.place k) (B.lower_row i) j) (fun i j => Z (Q.place k) (B.lower_row i) j) (by intro i ii j jj; exact entries k kk _ j jj)
+      rw [det]
+    · simp only [if_neg t]
+  · simp only [if_neg o]
+
++ SplitPrincipalPlaces.source_datum.level_translate (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (split : V.at_split d N piG) (lev : V.source_level B.columns piG R) (off : ∀ k<Q.count, R (Q.place k)=cmat.id) :
+    V.source_datum Q B d N piG E psi (cmat.place_product B.columns Z R)=V.source_datum Q B d N piG E psi Z
+  have tests := SplitPrincipalPlaces.source_level.prime_tests V B d N piG Z R split lev
+  rw [SplitPrincipalPlaces.source_datum.by_prime_tests V Q B d N piG E psi (cmat.place_product B.columns Z R),SplitPrincipalPlaces.source_datum.by_prime_tests V Q B d N piG E psi Z,tests,SplitPrincipalPlaces.away_chosen_datum.right V Q B d N E psi Z R lev.compact off]
+
+#axioms SplitPrincipalPlaces.compact_lift.source_level
+#axioms SplitPrincipalPlaces.source_level.prime_tests
+#axioms SplitPrincipalPlaces.away_chosen_datum.right
+#axioms SplitPrincipalPlaces.source_datum.by_prime_tests
+#axioms SplitPrincipalPlaces.source_datum.level_translate
+
++ SplitPrincipalPlaces.prime_inclusion.compact_cell (V : SplitPrincipalPlaces) (B : DividedBlock) (d N y : ℕ) (piG : ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (int : cm_int d N (complex.conj piG)) (prime : V.prime_inclusion B (cm_field d N) piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l)
+    (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)) :
+    V.marked_source_cell B (cmat.place_product B.columns Z (V.compact_lift d N B.columns y)) ↔ V.marked_source_cell B Z
+  set E := cm_field d N with hE; set R := V.compact_lift d N B.columns y with hR; set W := cmat.place_product B.columns Z R with hW
+  have field : csubfield E := by rw [hE]; exact cm_field.subfield d N dp d4 np nd
+  have sep : ∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l := by intro k kk l ll eq; apply distinct k kk l ll; rw [hE] at eq; exact cnf_same.cm_same_place d N _ _ eq
+  have wm : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (W (V.place k) i j)
+    intro k kk i ii j jj; rw [hW]; unfold cmat.place_product; apply csubring.rect_mul_entry E field.1
+    · intro t tt; exact mem k kk i ii t tt
+    · intro t tt; rw [hR]; exact (SplitPrincipalPlaces.lift_field V d N B.columns y (V.place k) E field (by rw [hE]; exact cm_field.conj_closed d N dp d4 np nd)).1 t j
+  have law := SplitPrincipalPlaces.prime_inclusion.cell V B d N piG Z dp d4 np nd split (by rw [←hE]; exact prime) (by rw [←hE]; exact sep) (by rw [←hE]; exact mem)
+  have moved := SplitPrincipalPlaces.prime_inclusion.cell V B d N piG W dp d4 np nd split (by rw [←hE]; exact prime) (by rw [←hE]; exact sep) (by rw [←hE]; exact wm)
+  have lev := SplitPrincipalPlaces.compact_lift.source_level V d N B.columns y piG d4 np split int distinct; rw [←hR] at lev
+  have fix := SplitPrincipalPlaces.source_level.prime_tests V B d N piG Z R split lev; rw [←hW] at fix
+  exact ⟨fun hit => law.mp (fix.mp (moved.mpr hit)),fun hit => moved.mp (fix.mpr (law.mpr hit))⟩
+
+#axioms SplitPrincipalPlaces.prime_inclusion.compact_cell

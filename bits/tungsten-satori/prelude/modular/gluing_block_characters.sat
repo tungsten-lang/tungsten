@@ -1,0 +1,63 @@
+-- Separate the gluing Fourier multiplier into its two matrix-row blocks.
+import modular.gluing_fourier_periods
+import modular.fractional_matrix_sum
+
++ SplitPrincipalPlaces.principal_character_add (V : SplitPrincipalPlaces) (r h : ℕ) (D E : ℕ → ℕ → ℕ → ℕ) :
+    V.principal_character r h (fun k i j => D k i j+E k i j)=complex.mul (V.principal_character r h D) (V.principal_character r h E)
+  unfold SplitPrincipalPlaces.principal_character; rw [←cprod_c.mul]; apply cprod_c.congr; intro k kk; rw [←cprod_c.mul]; apply cprod_c.congr; intro i ii; rw [←cprod_c.mul]; apply cprod_c.congr; intro j jj
+  have dist : ∀ a b c : ℕ, a*(b+c)=a*b+a*c := by intro a b c; ring
+  rw [dist,cpow_nat.add]
+
+-> SplitPrincipalPlaces.large_gluing_character (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (h : ℕ) (X : ℕ → ℕ → ℂ) : ℂ :=
+  let q := V.size B.columns in let u := h/q in let D := V.prime_digits X in
+  complex.mul (if V.column_kernel B e s (V.column_residue B u) then complex.conj (V.kernel_character B u D) else complex.zero)
+    (V.principal_character B.columns (h%q) (fun k t j => D k (B.fixed t) j))
+
+-> SplitPrincipalPlaces.small_gluing_character (V : SplitPrincipalPlaces) (B : DividedBlock) (h : ℕ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  V.principal_character B.columns (h%(V.size B.columns)) (fun k t j => V.prime_digits Y k (B.marked t) j)
+
++ SplitPrincipalPlaces.gluing_character_blocks (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (h : ℕ)
+    (M X Y : ℕ → ℕ → ℂ) (fixed : ∀ i<B.columns, B.fixed i<B.large) (marked : ∀ i<B.columns, B.marked i<B.small)
+    (top : ∀ i<B.large, ∀ j<B.columns, M i j=X i j) (bot : ∀ i<B.small, ∀ j<B.columns, M (B.large+i) j=Y i j) :
+    V.gluing_character B e s h M=complex.mul (V.large_gluing_character B e s h X) (V.small_gluing_character B h Y)
+  set D := V.prime_digits M with hD; set A := V.prime_digits X with hA; set C := V.prime_digits Y with hC; set q := V.size B.columns with hq
+  have hi : ∀ (k : ℕ), ∀ i<B.large, ∀ j<B.columns, D k i j=A k i j := by intro k i ii j jj; rw [hD,hA]; unfold SplitPrincipalPlaces.prime_digits; rw [top i ii j jj]
+  have lo : ∀ (k : ℕ), ∀ i<B.small, ∀ j<B.columns, D k (B.large+i) j=C k i j := by intro k i ii j jj; rw [hD,hC]; unfold SplitPrincipalPlaces.prime_digits; rw [bot i ii j jj]
+  have kernel : V.kernel_character B (h/q) D=V.kernel_character B (h/q) A
+    unfold SplitPrincipalPlaces.kernel_character frect.table_character; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj; rw [hi k i ii j jj]
+  set U := fun k i j => A k (B.fixed i) j with hU; set W := fun k i j => C k (B.marked i) j with hW
+  have pair : V.principal_character B.columns (h%q) (B.paired_digits D)=V.principal_character B.columns (h%q) (fun k i j => U k i j+W k i j)
+    unfold SplitPrincipalPlaces.principal_character; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj
+    unfold DividedBlock.paired_digits; rw [hi k (B.fixed i) (fixed i ii) j jj,lo k (B.marked i) (marked i ii) j jj,hU,hW]
+  rw [SplitPrincipalPlaces.principal_character_add] at pair
+  unfold SplitPrincipalPlaces.gluing_character SplitPrincipalPlaces.large_gluing_character SplitPrincipalPlaces.small_gluing_character
+  rw [←hq,←hD,←hA,←hC,kernel,pair,hU,hW]; ring
+
++ SplitPrincipalPlaces.block_character_bounds (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (pos : ∀ k<V.count, 0<V.prime k) (h : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    complex.abs (V.large_gluing_character B e s h X)≤1 ∧ complex.abs (V.small_gluing_character B h Y)=1
+  have unit := SplitPrincipalPlaces.kernel_character_unit V B pos
+  have pc : ∀ (z : ℕ) (D : ℕ → ℕ → ℕ → ℕ), complex.abs (V.principal_character B.columns z D)=1 := by intro z D; exact complex.abs_of_unit _ (SplitPrincipalPlaces.principal_character_unit V B.columns z pos D)
+  constructor
+  · unfold SplitPrincipalPlaces.large_gluing_character; set u := h/(V.size B.columns) with hu
+    by_cases yes : V.column_kernel B e s (V.column_residue B u)
+    · rw [if_pos yes,complex.abs_mul,complex.abs_conj,complex.abs_of_unit (V.kernel_character B u (V.prime_digits X)) (unit u (V.prime_digits X)),pc]; linarith
+    · rw [if_neg yes,complex.zero_mul,complex.abs_zero]; linarith
+  · unfold SplitPrincipalPlaces.small_gluing_character; apply pc
+
+#axioms SplitPrincipalPlaces.gluing_character_blocks
+#axioms SplitPrincipalPlaces.block_character_bounds
+
++ cmat.pad_from_row_blocks (a b r : ℕ) (M X Y : ℕ → ℕ → ℂ)
+    (top : ∀ i<a, ∀ j<r, M i j=X i j) (bot : ∀ i<b, ∀ j<r, M (a+i) j=Y i j) :
+    cmat.pad_matrix (a+b) r M=cmat.from_rows a (cmat.pad_matrix a r X) (cmat.pad_matrix b r Y)
+  funext i; funext j; unfold cmat.from_rows cmat.pad_matrix; by_cases hi : i<a
+  · rw [if_pos hi]; by_cases jj : j<r
+    · rw [if_pos (by exact ⟨by omega,jj⟩),if_pos ⟨hi,jj⟩,top i hi j jj]
+    · rw [if_neg (by intro pair; exact jj pair.2),if_neg (by intro pair; exact jj pair.2)]
+  · rw [if_neg hi]; by_cases inside : i<a+b ∧ j<r
+    · have eq := bot (i-a) (by omega) j inside.2; have idx : a+(i-a)=i := by omega
+      rw [idx] at eq; rw [if_pos inside,if_pos (by exact ⟨by omega,inside.2⟩),eq]
+    · rw [if_neg inside,if_neg (by intro hit; apply inside; exact ⟨by omega,hit.2⟩)]
+
+#axioms cmat.pad_from_row_blocks

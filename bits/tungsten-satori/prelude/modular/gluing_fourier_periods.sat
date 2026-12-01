@@ -54,12 +54,15 @@ import algebra.ultrametric_fourier
 #axioms cfam_sum.character_sieve
 #axioms SplitPrincipalPlaces.gluing_mass_ne
 
++ SplitPrincipalPlaces.kernel_character_unit (V : SplitPrincipalPlaces) (B : DividedBlock) (pos : ∀ k<V.count, 0<V.prime k) (u : ℕ) (D : ℕ → ℕ → ℕ → ℕ) :
+    hexist.unit (V.kernel_character B u D)
+  unfold SplitPrincipalPlaces.kernel_character frect.table_character; apply hexist.unit.cprod; intro k kk; apply hexist.unit.cprod; intro i ii; apply hexist.unit.cprod; intro j jj
+  apply hexist.unit.cpow_nat; apply hexist.unit.of_pow_one _ (V.prime k) (by have pp := pos k kk; omega); exact zeta_q.pow_eq_one _ (by have pp := pos k kk; omega)
+
 + SplitPrincipalPlaces.gluing_character_bound (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
     (pos : ∀ k<V.count, 0<V.prime k) (h : ℕ) (Y : ℕ → ℕ → ℂ) : complex.abs (V.gluing_character B e s h Y)≤1
   set q := V.size B.columns with hq; set D := V.prime_digits Y with hD
-  have unit : hexist.unit (V.kernel_character B (h/q) D)
-    unfold SplitPrincipalPlaces.kernel_character frect.table_character; apply hexist.unit.cprod; intro k kk; apply hexist.unit.cprod; intro i ii; apply hexist.unit.cprod; intro j jj
-    apply hexist.unit.cpow_nat; apply hexist.unit.of_pow_one _ (V.prime k) (by have pp := pos k kk; omega); exact zeta_q.pow_eq_one _ (by have pp := pos k kk; omega)
+  have unit := SplitPrincipalPlaces.kernel_character_unit V B pos (h/q) D
   have pc := SplitPrincipalPlaces.principal_character_unit V B.columns (h%q) pos (B.paired_digits D)
   unfold SplitPrincipalPlaces.gluing_character; rw [←hq,←hD]; by_cases yes : V.column_kernel B e s (V.column_residue B (h/q))
   · rw [if_pos yes,complex.abs_mul,complex.abs_conj,complex.abs_of_unit (V.kernel_character B (h/q) D) unit,complex.abs_of_unit (V.principal_character B.columns (h%q) (B.paired_digits D)) pc]; linarith

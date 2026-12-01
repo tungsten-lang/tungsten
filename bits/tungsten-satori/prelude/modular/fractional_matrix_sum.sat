@@ -2,14 +2,12 @@
 import modular.cm_integer_boxes
 import modular.cm_unordered_period
 
-+ ccm_box.enumerates.matrix_sum (E : ℂ → Prop) (n r d den : ℕ) (A : ℕ → ℕ → ℂ)
++ ccm_box.enumerates.matrix_exhaustion (E : ℂ → Prop) (n r d den : ℕ) (A : ℕ → ℕ → ℂ)
     (rows : ccm_box.enumerates E (n*r) d A) (dp : 1≤den) :
     let Y := fun k i j => complex.mul (ccm_box.fraction den) (A k (i*r+j)) in
     let P := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r in
-    ∀ f : Mat n r → ℂ, (∀ X : Mat n r, f (cmat.pad_matrix n r X)=f X) →
-      gaussian.absolute_box_sum d (fun k => f (Y k)) →
-      (∃ B : ℝ, cfam_abs P f B) ∧ cfam_sum P f (clim (fun t => csum (gaussian.box_cut d t) (fun k => f (Y k))))
-  intro f local abs
+    let Z := fun k => cmat.pad_matrix n r (Y k) in
+    (∀ t : ℕ, cfam_list P (gaussian.box_cut d t) Z) ∧ (∀ X : Mat n r, P X → ∃ t : ℕ, ∃ k<gaussian.box_cut d t, Z k=X)
   set I := fun z => cnf_int E (complex.mul (ccm_box.den den) z) with hI
   set P := cmat.bounded_matrix I n r with hP; set u := fun k q => complex.mul (ccm_box.fraction den) (A k q) with hu
   set Y := fun k i j => u k (i*r+j) with hY; set Z := fun k => cmat.pad_matrix n r (Y k) with hZ
@@ -36,9 +34,32 @@ import modular.cm_unordered_period
       have val := same (i*r+j) q; rw [hrow,←idx.1,←idx.2] at val
       rw [on k i j ij.1 ij.2,hu]; exact val
     · rw [hZ,mem.2 i j ij]; unfold cmat.pad_matrix; rw [if_neg ij]
+  rw [hZ,hY,hu] at ls cover; exact ⟨ls,cover⟩
+
++ cfam_sum.gaussian_boxes (P : α → Prop) (d : ℕ) (a : ℕ → α) (f : α → ℂ) (z : ℂ)
+    (list : ∀ t : ℕ, cfam_list P (gaussian.box_cut d t) a) (cover : ∀ x : α, P x → ∃ t : ℕ, ∃ k<gaussian.box_cut d t, a k=x) (period : cfam_sum P f z) :
+    ctends_to (fun t => csum (gaussian.box_cut d t) (fun k => f (a k))) z
+  intro eps ep; obtain ⟨K,x,ls,near⟩ := period eps ep
+  obtain ⟨t,big⟩ := gaussian.finite_box_cover P d a cover K x ls
+  use t; intro u le; exact near _ a (list u) (big u le)
+
++ ccm_box.enumerates.matrix_sum (E : ℂ → Prop) (n r d den : ℕ) (A : ℕ → ℕ → ℂ)
+    (rows : ccm_box.enumerates E (n*r) d A) (dp : 1≤den) :
+    let Y := fun k i j => complex.mul (ccm_box.fraction den) (A k (i*r+j)) in
+    let P := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r in
+    ∀ f : Mat n r → ℂ, (∀ X : Mat n r, f (cmat.pad_matrix n r X)=f X) →
+      gaussian.absolute_box_sum d (fun k => f (Y k)) →
+      (∃ B : ℝ, cfam_abs P f B) ∧ cfam_sum P f (clim (fun t => csum (gaussian.box_cut d t) (fun k => f (Y k))))
+  intro f local abs
+  set Y := fun k i j => complex.mul (ccm_box.fraction den) (A k (i*r+j)) with hY
+  set P := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r with hP
+  set Z := fun k => cmat.pad_matrix n r (Y k) with hZ
+  have chart := ccm_box.enumerates.matrix_exhaustion E n r d den A rows dp; rw [←hP] at chart
+  have listed : ∀ t : ℕ, cfam_list P (gaussian.box_cut d t) Z := by rw [hZ,hY]; exact chart.1
+  have covers : ∀ X : Mat n r, P X → ∃ t : ℕ, ∃ k<gaussian.box_cut d t, Z k=X := by rw [hZ,hY]; exact chart.2
   have eq : (fun k => f (Z k))=(fun k => f (Y k)) := by funext k; rw [hZ,local]
-  have val := gaussian.unordered_box_sum P d Z ls cover f (by rw [eq,hY,hu]; exact abs)
-  rw [eq,hY,hu] at val; exact val
+  have val := gaussian.unordered_box_sum P d Z listed covers f (by rw [eq,hY]; exact abs)
+  rw [eq,hY] at val; exact val
 
 #axioms ccm_box.enumerates.matrix_sum
 

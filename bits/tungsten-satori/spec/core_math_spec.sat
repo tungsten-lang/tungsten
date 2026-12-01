@@ -129,6 +129,7 @@ import modular.divided_class_support
 import modular.dual_gluing_kernel
 import modular.gluing_kernel_transform
 import modular.gluing_fourier_periods
+import modular.gluing_block_characters
 import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
@@ -1192,6 +1193,11 @@ import tested_denominators
 #axioms cfam_sum.character_sieve
 #axioms SplitPrincipalPlaces.gluing_character_sum
 #axioms SplitPrincipalPlaces.gluing_periods
+#axioms SplitPrincipalPlaces.gluing_character_blocks
+#axioms SplitPrincipalPlaces.block_character_bounds
+#axioms ccm_box.enumerates.matrix_exhaustion
+#axioms cfam_sum.gaussian_boxes
+#axioms cmat.pad_from_row_blocks
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

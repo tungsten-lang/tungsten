@@ -1,0 +1,93 @@
+-- Finite order of the quadratic phase on the integral vacuum support.
+import modular.integral_adelic_vacuum
+
++ cm_finite_phase.char_nat_mul (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (X : (ℂ → ℝ) → ℂ)
+    (fam : cm_finite_phase.family (cm_field d N) X) (k : ℕ) :
+    cpow_nat (cm_finite_phase.char d N X) k=cm_finite_phase.char d N (fun w => complex.mul (ccm_box.den k) (X w))
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  obtain ⟨a,ar⟩ := cm_finite_phase.family.rep d N dp d4 np nd X (by rw [←hE]; exact fam)
+  induction k with j ih
+  · rw [cpow_nat.zero_eq]; symm; apply cm_finite_phase.integral d N dp d4 np nd; intro p w pw
+    have z : ccm_box.den 0=complex.zero := by rfl
+    rw [z,complex.zero_mul,cpadic_place.zero p w pw]; linarith
+  · set Y := fun w => complex.mul (ccm_box.den j) (X w) with hY
+    have family : cm_finite_phase.family E Y := by rw [hY]; exact cm_finite_phase.family.mul E nf.1 (fun _ => ccm_box.den j) X (cm_finite_phase.family.constant E _ nf _ (csubfield.of_nat_mem E nf.1 j)) fam
+    obtain ⟨b,br⟩ := cm_finite_phase.family.rep d N dp d4 np nd Y (by rw [←hE]; exact family)
+    have step : (fun w => complex.mul (ccm_box.den (j+1)) (X w))=(fun w => complex.add (Y w) (X w)) := by funext w; rw [hY]; unfold ccm_box.den; rw [cast_add.real,cast_one.real,complex.of_real_add,complex.of_real_one]; ring
+    rw [succ_eq_add_one.nat,cpow_nat.succ_eq,ih,step,cm_finite_phase.add d N dp d4 np nd Y X b a br ar]; ring
+
++ cm_adelic.quadratic_phase_dilate (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (x : (ℂ → ℝ) → Vec m) (fam : cm_finite_phase.family (cm_field d N) (cm_adelic.phase_argument d N m (quad_c0 d) x x)) (k : ℕ) :
+    cpow_nat (cm_adelic.quadratic_phase d N m x) (k*k)=cm_adelic.quadratic_phase d N m (fun w i => complex.mul (ccm_box.den k) (x w i))
+  unfold cm_adelic.quadratic_phase; rw [cm_finite_phase.char_nat_mul d N dp d4 np nd _ fam]
+  congr 1; funext w; rw [cm_adelic.phase_terms,cm_adelic.phase_terms,←csum.scale_left]; apply csum.congr; intro i ii
+  unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul,complex.conj_mul,complex.conj_of_real]; ring
+
+
++ cm_adelic.normalized_vacuum_power (N0 d s m : ℕ) (par : cm_params N0 d) (y : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in let x := cm_adelic.normalize d N y in (4∣N) → (∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) →
+    cpow_nat (cm_adelic.vacuum d N m x) (N*N)=(if cm_adelic.integral_at cfin_place m x then complex.one else complex.zero)
+  intro four fam; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set x := cm_adelic.normalize d N y with hx
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; have close := cm_field.conj_closed d N par.d_prime d4 np nd; rw [←hE] at nf close
+  by_cases hit : cm_adelic.integral_at cfin_place m x
+  · set a := ccm_box.den N with ha; have ea : E a := by rw [ha]; exact csubfield.of_nat_mem E nf.1 N
+    set t := fun w i => complex.mul a (y w i) with ht; set u := cm_adelic.normalize d N t with hu
+    have integer : cm_adelic.integral_at cfin_place m t
+      intro w fw i ii; obtain ⟨p,pw⟩ := fw; have atw := hit w ⟨p,pw⟩ i ii; rw [hx] at atw; unfold cm_adelic.normalize at atw; have one : ccm_box.den 1=complex.one := by rfl
+      have bound := cm_adelic.diagonal.cleared_entry N0 d s 1 par (y w) i p w pw (by rw [one,complex.one_mul,←hN]; exact atw)
+      rw [←hN,mul_one.nat,←ha] at bound; rw [ht]; exact bound
+    have family : ∀ i<m, cm_finite_phase.family E (fun w => t w i) := by intro i ii; rw [ht]; exact cm_finite_phase.family.mul E nf.1 (fun _ => a) (fun w => y w i) (cm_finite_phase.family.constant E _ nf a ea) (fam i ii)
+    have vau := cm_adelic.normalized_integral_vacuum N0 d s m par t (by rw [←hN]; exact four) (by rw [←hN,←hE]; exact family) integer; rw [←hN,←hu] at vau
+    have phase : cm_adelic.quadratic_phase d N m u=complex.one
+      rw [cm_adelic.vacuum_eq] at vau; by_cases on : cm_adelic.integral_at cfin_place m u
+      · rw [if_pos on] at vau; exact vau
+      · rw [if_neg on] at vau; exfalso; exact complex.one_ne_zero vau.symm
+    have scale : (fun w i => complex.mul (ccm_box.den N) (x w i))=u := by funext w; funext i; rw [hu,hx,ht,←ha]; unfold cm_adelic.normalize cm_adelic.diagonal; ring
+    set c := quad_c0 d with hc; set k := complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.mul c (complex.of_real (1/2))) with hk
+    have ec : E c := by rw [hE,hc]; exact cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+    have root := cm_field.of_quad d N par.d_prime d4 np nd _ (quad_field.sqrt_neg_mem d); rw [←hE] at root
+    have nz := quad_sqrt_neg.ne_zero d (by have big := par.d_prime.1; omega); have half : crat (complex.of_real (1/2)) := ⟨1,2,by decide,by left; norm_num⟩
+    have ek : E k := by rw [hk]; exact nf.1.1.2.2.2.2 _ _ (nf.1.1.2.2.2.1 _ (nf.1.2 _ root nz)) (nf.1.1.2.2.2.2 _ _ ec (csubfield.contains_crat E nf.1 _ half))
+    have arg : cm_adelic.phase_argument d N m c x x=(fun w => complex.mul k (cdot m (y (cm_conj_place w)) (y w)))
+      funext w; rw [hx,cm_adelic.normalize.pairing d N m np,hk]; unfold cm_adelic.rational_pairing; ring
+    have fq : cm_finite_phase.family E (cm_adelic.phase_argument d N m c x x)
+      rw [arg]; apply cm_finite_phase.family.mul E nf.1 (fun _ => k) (fun w => cdot m (y (cm_conj_place w)) (y w)) (cm_finite_phase.family.constant E _ nf k ek)
+      unfold cdot; apply cm_finite_phase.family.sum E _ nf m (fun i w => complex.mul (complex.conj (y (cm_conj_place w) i)) (y w i)); intro i ii
+      exact cm_finite_phase.family.mul E nf.1 _ _ (cm_finite_phase.family.star E close (fun w => y w i) (fam i ii)) (fam i ii)
+    have dil := cm_adelic.quadratic_phase_dilate (d := d) (N := N) (m := m) (dp := par.d_prime) (d4 := d4) (np := np) (nd := nd) (x := x) (fam := by rw [←hc,←hE]; exact fq) (k := N); rw [scale,phase] at dil
+    rw [if_pos hit,cm_adelic.vacuum_eq,if_pos hit]; exact dil
+  · rw [if_neg hit,cm_adelic.vacuum_eq,if_neg hit,cpow_nat.zero_base (N*N) (by nlinarith)]
+
++ cm_adelic.clipped_diagonal_vacuum_power (N0 d s m : ℕ) (par : cm_params N0 d) (S : (ℂ → ℝ) → Prop) (y : Vec m) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let x := cm_adelic.outside S (cm_adelic.diagonal d N y) in
+    (4∣N) → (∀ v w : ℂ → ℝ, cnf_same E v w → (S v ↔ S w)) → (∀ i<m, E (y i)) →
+    cpow_nat (cm_adelic.vacuum d N m x) (N*N)=complex.of_real (complex.abs (cm_adelic.vacuum d N m x))
+  intro four coherent mem; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set t := cm_adelic.outside S (fun _ => y) with ht
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  have fam : ∀ i<m, cm_finite_phase.family E (fun w => t w i)
+    intro i ii; rw [ht]; unfold cm_adelic.outside; exact cm_finite_phase.family.select E S (fun _ => complex.zero) (fun _ => y i) coherent (cm_finite_phase.family.constant E _ nf _ nf.1.1.1) (cm_finite_phase.family.constant E _ nf _ (mem i ii))
+  set x := cm_adelic.outside S (cm_adelic.diagonal d N y) with hx
+  have eq : cm_adelic.normalize d N t=x
+    funext w; funext i; rw [hx,ht]; unfold cm_adelic.normalize cm_adelic.diagonal cm_adelic.outside; by_cases on : S w; (rw [if_pos on,if_pos on,complex.mul_zero]); (rw [if_neg on,if_neg on])
+  have val := cm_adelic.normalized_vacuum_power N0 d s m par t (by rw [←hN]; exact four) (by rw [←hN,←hE]; exact fam); rw [←hN,eq] at val
+  rw [val,cm_adelic.vacuum_eq]; by_cases on : cm_adelic.integral_at cfin_place m x
+  · rw [if_pos on,if_pos on,cm_finite_phase.unit]; rfl
+  · rw [if_neg on,if_neg on,complex.abs_zero]; rfl
+
+#axioms cm_finite_phase.char_nat_mul
+#axioms cm_adelic.quadratic_phase_dilate
+#axioms cm_adelic.normalized_vacuum_power
+#axioms cm_adelic.clipped_diagonal_vacuum_power
+
++ SplitPrincipalPlaces.small_omitted_congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (d4 : d%4=3) (np : 1≤N)
+    (closed : ∀ x : ℂ, cm_field d N x → cm_field d N (complex.conj x)) (v w : ℂ → ℝ) (same : cnf_same (cm_field d N) v w) :
+    V.small_omitted_places Q d N v ↔ V.small_omitted_places Q d N w
+  set E := cm_field d N with hE
+  have move : ∀ a b : ℂ → ℝ, cnf_same E a b → Q.supported E a → Q.supported E b := by intro a b eq on; obtain ⟨k,kk,src⟩ := on; exact ⟨k,kk,cnf_same.trans E (Q.place k) a b src eq⟩
+  have iff : ∀ a b : ℂ → ℝ, cnf_same E a b → (Q.supported E a ↔ Q.supported E b) := by intro a b eq; exact ⟨move a b eq,move b a (cnf_same.symm E a b eq)⟩
+  have pairs := SplitPrincipalPlaces.pairs_congr V d N d4 np v w (by rw [←hE]; exact same)
+  unfold SplitPrincipalPlaces.small_omitted_places; rw [←hE,pairs,iff v w same,iff (cm_conj_place v) (cm_conj_place w) (cnf_same.conjugate E closed v w same)]; trivial
+
+#axioms SplitPrincipalPlaces.small_omitted_congr

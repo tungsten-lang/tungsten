@@ -682,6 +682,13 @@ use_spinel_bootstrap = spinel_requested
 use_c_bootstrap = !ruby_bootstrap_requested && !spinel_requested
 
 sh_ok("bash " + shq(ROOT + "/bin/commands/cache_gc.sh") + " " + shq(BUILD_STORE_DIR))
+# Checkouts from before the store moved to TUNGSTEN_HOME/cache still write their
+# compile cache to TUNGSTEN_HOME/build/compile, which the store sweep never
+# reached; sweep it too (same age rule, its own size cap). Nothing else under
+# TUNGSTEN_HOME/build is touched: compiler-images and the build profile live there.
+LEGACY_COMPILE_DIR = File.expand_path((env_or_empty("TUNGSTEN_HOME").strip == "" ? env_or_empty("HOME").strip + "/.tungsten" : env_or_empty("TUNGSTEN_HOME").strip) + "/build/compile")
+if file_directory?(LEGACY_COMPILE_DIR) && LEGACY_COMPILE_DIR != File.expand_path(BUILD_STORE_DIR + "/compile")
+  sh_ok("TUNGSTEN_CACHE_MAX_SIZE_MB=" + shq(env_or_empty("TUNGSTEN_LEGACY_CACHE_MAX_SIZE_MB").strip == "" ? "5000" : env_or_empty("TUNGSTEN_LEGACY_CACHE_MAX_SIZE_MB").strip) + " bash " + shq(ROOT + "/bin/commands/cache_gc.sh") + " " + shq(LEGACY_COMPILE_DIR))
 make_dirs(STAGE_STORE_DIR)
 make_dirs(COMPILER_STORE_DIR)
 make_dirs(BIT_STORE_DIR)

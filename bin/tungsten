@@ -178,6 +178,12 @@ case "$1" in
     if [ "${1:-}" = "--all" ]; then
       exec bash "$ROOT/bin/commands/store.sh" wipe "$ROOT"
     fi
+    # Also the compile cache older checkouts still write to TUNGSTEN_HOME/build/compile
+    # (before the store moved to TUNGSTEN_HOME/cache), with its own size cap.
+    if [ "$#" -eq 0 ] && [ -d "$TUNGSTEN_HOME/build/compile" ] && [ ! -L "$TUNGSTEN_HOME/build/compile" ]; then
+      env TUNGSTEN_CACHE_GC_FORCE=1 TUNGSTEN_CACHE_MAX_SIZE_MB="${TUNGSTEN_LEGACY_CACHE_MAX_SIZE_MB:-5000}" \
+        bash "$ROOT/bin/commands/cache_gc.sh" "$TUNGSTEN_HOME/build/compile" || true
+    fi
     exec env TUNGSTEN_CACHE_GC_FORCE=1 bash "$ROOT/bin/commands/cache_gc.sh" "$@"
     ;;
   wasm)

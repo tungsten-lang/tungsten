@@ -1607,7 +1607,7 @@ WK_REF_FE = 0 - (1 << 45)
   it = 0
   thr = ofp > 0 ? 0 : (wk_loop_heavy?(s.b) ? 2 : WK_JIT_OSR_THRESH)
   while true
-    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
+    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
     if ofp >= 0 && it == thr && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
@@ -1627,7 +1627,7 @@ WK_REF_FE = 0 - (1 << 45)
   s = s ## JsNode
   act = act ## WkAct
   while true
-    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
+    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
     wk_ex(s.a, act)
@@ -1664,7 +1664,7 @@ WK_REF_FE = 0 - (1 << 45)
     it = 0
     thr = ofp > 0 ? 0 : (wk_loop_heavy?(s.d) ? 2 : WK_JIT_OSR_THRESH)
     while true
-      js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
+      js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
       js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
       if ofp >= 0 && !has_disp && it == thr && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)

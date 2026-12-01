@@ -1697,6 +1697,7 @@ JIT_NO_PARAM_SPEC = {}
 
 + JitAnalyzer
   rw :info, :jf, :writes, :non_member_reads, :non_call_reads, :member_keys, :sra_field_writes, :depth, :cond_depth, :nonneg_slots
+  rw :no_ta, :ta_bad
 
   -> new(@jf, is_osr, loop_node)
     @info = JS:JitInfo.new(@jf, is_osr, loop_node)
@@ -1709,6 +1710,8 @@ JIT_NO_PARAM_SPEC = {}
     @cond_depth = 0
     @try_depth = 0
     @nonneg_slots = nil
+    @no_ta = nil     # locals (slot) / globals (binding) that must not be treated as hoisted TypedArrays
+    @ta_bad = nil    # set by ta_validate_keys: hoisted TypedArrays indexed with a key not proven numeric
     i = 0
     while i < @jf.nlocals
       @writes[i] = []
@@ -1959,7 +1962,7 @@ JIT_NO_PARAM_SPEC = {}
       while pi < @jf.params.size && pi < warm_args.size
         pli = binding_slot(@jf.params[pi])
         wv = warm_args[pi]
-        if pli >= 0 && @writes[pli].size == 1 && @writes[pli][0][0] == :param && wv.is_a?(JS:TypedArray) && !wv.buffer.immutable
+        if pli >= 0 && @writes[pli].size == 1 && @writes[pli][0][0] == :param && wv.is_a?(JS:TypedArray) && !wv.buffer.immutable && !ta_blocked?(pli)
           if js_ta_length(wv) >= 0 && (wv.kind <= 8 || wv.kind == 11)
             @info.param_tas[pli] = wv.kind
             @info.ta_invariants[pli] = wv.kind
@@ -1974,6 +1977,10 @@ JIT_NO_PARAM_SPEC = {}
     detect_proven_bounded_i32() if !@info.is_osr
     # 3. Fixed-point type inference (i32 / u32 / f64 / any)
     infer_types(act)
+    # 3b. `ta[key]` is an element access only for a numeric key: `ta["length"]`, `ta[k()]`, `ta[name]` are
+    # property reads. The hoisted paths index with ToInt32(key), so a TypedArray whose key is not proven
+    # numeric must not be hoisted (the caller re-analyzes with it in @no_ta).
+    ta_validate_keys()
     if @nonneg_slots != nil
       ni = 0
       while ni < @nonneg_slots.size
@@ -2208,7 +2215,7 @@ JIT_NO_PARAM_SPEC = {}
         # Check read-only global TypedArray access `K[i]` / `GRID[nb]`!
         if !@info.is_osr && e.a.kind == :ident && e.a.x != nil && e.a.x.binding != nil && e.a.x.binding.global?
           gb = e.a.x.binding
-          if gb.writes <= 1 && @info.global_tas[gb] == nil
+          if gb.writes <= 1 && @info.global_tas[gb] == nil && !ta_blocked?(gb)
             gc = wk_cell(gb)
             gv = gc.value
             if gv.is_a?(JS:TypedArray) && !gv.buffer.immutable && js_ta_length(gv) >= 0 && (gv.kind <= 8 || gv.kind == 11)
@@ -2428,7 +2435,7 @@ JIT_NO_PARAM_SPEC = {}
           rhs_ta = ws[0][1]
           if rhs_ta != nil && rhs_ta.kind == :new && rhs_ta.a != nil && rhs_ta.a.kind == :ident && rhs_ta.a.x != nil && rhs_ta.a.x.binding != nil && rhs_ta.a.x.binding.global?
             tk = jit_ta_ctor_kind(rhs_ta.a.str)
-            if tk >= 0
+            if tk >= 0 && !ta_blocked?(i)
               @info.local_tas[i] = tk
               @info.ta_invariants[i] = tk
               if rhs_ta.list.size == 1
@@ -3972,6 +3979,39 @@ JIT_NO_PARAM_SPEC = {}
         i += 1
     false
 
+  -> ta_blocked?(x)
+    @no_ta != nil && @no_ta.include?(x)
+
+  -> ta_validate_keys
+    @ta_bad = nil
+    return nil if @info.ta_invariants.size == 0 && @info.global_tas.size == 0
+    ta_scan_keys(@info.is_osr ? @info.loop_node : @jf.node)
+    nil
+
+  -> ta_scan_keys(n)
+    return nil if n == nil
+    if n.is_a?(Array)
+      i = 0
+      while i < n.size
+        ta_scan_keys(n[i])
+        i += 1
+      return nil
+    return nil if !n.is_a?(JsNode)
+    if n.kind == :member && n.has?(F_COMPUTED) && n.a.is_a?(JsNode) && n.a.kind == :ident
+      bli = local_idx(n.a)
+      gb = bli < 0 && n.a.x != nil ? n.a.x.binding : nil
+      if (bli >= 0 && @info.ta_invariants[bli] != nil) || (gb != nil && @info.global_tas[gb] != nil)
+        kt = expr_type(n.b)
+        if kt != JT_I32 && kt != JT_U32 && kt != JT_F64
+          @ta_bad = [] if @ta_bad == nil
+          @ta_bad.push(bli >= 0 ? bli : gb)
+    ta_scan_keys(n.a)
+    ta_scan_keys(n.b)
+    ta_scan_keys(n.c)
+    ta_scan_keys(n.d)
+    ta_scan_keys(n.list)
+    nil
+
   # ---- 3. Detect loop-invariant TypedArrays, Arrays, and Objects ----
   -> detect_invariants(act)
     i = 0
@@ -3980,7 +4020,7 @@ JIT_NO_PARAM_SPEC = {}
         v = act.locals[i]
         if v.is_a?(JS:TypedArray)
           n = js_ta_length(v)
-          if n >= 0 && (v.kind <= 8 || v.kind == 11)
+          if n >= 0 && (v.kind <= 8 || v.kind == 11) && !ta_blocked?(i)
             @info.ta_invariants[i] = v.kind
         elsif js_array?(v) && (js_array_flags(v) & 15) == JS_AF_ARRAY && !node_mutates_arr?(@info.loop_node, i)
           @info.arr_invariants[i] = true

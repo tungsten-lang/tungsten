@@ -175,6 +175,8 @@ RT_SM_FAST2         = 153 # (sc, fn, a0) -> Promise (direct zero-dispatch 2-awai
 RT_K_HTMLDDA_PTR    = 154 # Raw ptr to JS_HTMLDDA_FLAG i64[1] (0 until any IsHTMLDDA created!)
 RT_K_SP_BASE        = 155 # Entry native sp base for Tier-0 + JIT stack-overflow guard
 RT_K_SP_FLOOR       = 156 # Native sp floor guard (4 MB below entry sp) for Tier-0 walker
+RT_K_INTR_PTR       = 158 # Raw ptr to JS_INTERRUPT i64[1] (nonzero: stop running script; 157 is the stack size limit)
+RT_INTERRUPT        = 159 # () -> never (raises JS:TimeoutError)
 RT_FOROF_OPEN       = 180 # (iterable, sfx) -> undefined (plain array, built-in iteration) or its IterRecord
 RT_FOROF_STEP       = 181 # (rec) -> next value or JS_ITER_DONE
 RT_FOROF_CLOSE      = 182 # (rec) -> undefined (IteratorClose for break / return)
@@ -2222,6 +2224,7 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_ENV_GET,    ->(e, i) js_env_get(e, i))
   jit_reg(RT_ENV_SET,    ->(e, i, v) js_env_set(e, i, v))
   jit_reg(RT_THROW,      ->(v) js_throw(v))
+  jit_reg(RT_INTERRUPT,  ->() js_interrupt_raise())
   jit_reg(RT_TO_INT32,   ->(v) js_to_int32(v) + ~0.0)
   jit_reg(RT_TO_NUMBER,  ->(v) js_to_number(v))
   jit_reg(RT_TO_STRING,  ->(v) js_to_string(v))
@@ -2303,6 +2306,7 @@ JS_RX_CAPS_P = i64[1]
   # Constants & class IDs (discovered dynamically at runtime — zero hardcoded ABI guesses!)
   JIT_RT_TBL[RT_K_EPOCH_PTR]    = jit_i64_ptr(JS_EPOCH)
   JIT_RT_TBL[RT_K_HTMLDDA_PTR]  = jit_i64_ptr(JS_HTMLDDA_FLAG)
+  JIT_RT_TBL[RT_K_INTR_PTR]     = jit_i64_ptr(JS_INTERRUPT)
   JIT_RT_TBL[RT_K_AB_EPOCH_PTR] = jit_i64_ptr(JS_AB_EPOCH)
   JIT_RT_TBL[RT_K_NULL_BITS]    = wvalue_bits(JS_NULL) ## i64
   JIT_RT_TBL[RT_K_HOLE_BITS]    = wvalue_bits(JS_HOLE) ## i64

@@ -344,6 +344,21 @@ OSR_RETURN = 2
     emit_blr_x16()
     nil
 
+  # Loop head: stop when the host set JS_INTERRUPT (compiled loops never reach js_check_deadline).
+  # Three instructions on the hot path; X9 is scratch at statement boundaries; the cold call never returns.
+  -> emit_intr_poll
+    l_intr = @a.new_label
+    @a.ldr_x(R_X9, R_X19, RT_K_INTR_PTR * 8)
+    @a.ldr_x(R_X9, R_X9, 0)
+    @a.cbnz_x(R_X9, l_intr)
+    cb_intr = ->()
+      @a.bind(l_intr)
+      @a.movz_x(R_X0, 0)
+      @a.ldr_x(R_X16, R_X19, RT_INTERRUPT * 8)
+      @a.blr(R_X16)
+    add_cold_stub(cb_intr)
+    nil
+
   # ---- Prologue & Epilogue ----
 
   -> emit_prologue
@@ -4556,6 +4571,7 @@ OSR_RETURN = 2
     @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
     @in_loop_depth += 1
     @a.bind(l_head)
+    emit_intr_poll()
     if s.b != nil
       gen_cond_branch(s.b, l_brk, false)
     gen_loop_body_stmt(s.d)
@@ -8683,6 +8699,7 @@ OSR_RETURN = 2
     @loops.push(JS:JitLoopCtx.new(l_brk, l_head, nil))
     @in_loop_depth += 1
     @a.bind(l_head)
+    emit_intr_poll()
     pure_ep_wl = false
     if !@in_cold_stub && @this_mono_sh != 0 && @inline_env == nil && !@is_osr && while_uses_this_count(s) >= 3
       # Hoist `this.@shape == @this_mono_sh` AND `JS_EPOCH[0] == ep_now` ONCE per iteration (e.g. Scheduler.schedule!)
@@ -9176,6 +9193,7 @@ OSR_RETURN = 2
     @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
     @in_loop_depth += 1
     @a.bind(l_head)
+    emit_intr_poll()
     gen_stmt(s.a)
     @a.bind(l_cont)
     gen_cond_branch(s.b, l_head, true)
@@ -27366,6 +27384,17 @@ OSR_RETURN = 2
 -> jit_compile_fn_parts(jf, warm_args)
   an = JS:JitAnalyzer.new(jf, false, nil)
   info = an.analyze(nil, warm_args)
+  ta_rounds = 0
+  while an.ta_bad != nil
+    # a TypedArray indexed with a key not proven numeric: analyze again without hoisting it
+    ta_no = an.no_ta == nil ? an.ta_bad : an.no_ta + an.ta_bad
+    an.release
+    info.release
+    ta_rounds += 1
+    return false if ta_rounds > 8
+    an = JS:JitAnalyzer.new(jf, false, nil)
+    an.no_ta = ta_no
+    info = an.analyze(nil, warm_args)
   an.release
   comp = JS:JitCompiler.new(info)
   fp = comp.compile_fn()
@@ -27495,6 +27524,17 @@ JIT_BAIL_RECOMPS = {}
 -> jit_compile_osr_loop(s, act)
   an = JS:JitAnalyzer.new(act.f, true, s)
   info = an.analyze(act)
+  ta_rounds = 0
+  while an.ta_bad != nil
+    # a TypedArray indexed with a key not proven numeric: analyze again without hoisting it
+    ta_no = an.no_ta == nil ? an.ta_bad : an.no_ta + an.ta_bad
+    an.release
+    info.release
+    ta_rounds += 1
+    return 0 if ta_rounds > 8
+    an = JS:JitAnalyzer.new(act.f, true, s)
+    an.no_ta = ta_no
+    info = an.analyze(act)
   an.release
   comp = JS:JitCompiler.new(info)
   fp = comp.compile_osr(act)

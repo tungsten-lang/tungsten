@@ -43,15 +43,53 @@ in JS
 
 JS_DEADLINE_SEC = [~0.0]
 JS_DEADLINE_TICKS = i64[1]
+# Nonzero: running script must stop now. JIT code never reaches js_check_deadline, so its loops
+# poll this flag (jit.w emit_intr_poll); a host that wants script stopped sets both (js_interrupt_request).
+JS_INTERRUPT = i64[1]
+JS_INTERRUPT[0] = 0
+JS_INTERRUPT_PTR = i64[1]
+
+# A volatile read: the optimizer keeps a plain global load out of a loop that never stores it,
+# so a flag set by another thread would never be seen.
+fn js_load_i64_volatile(p) (i64) i64
+  ll <<~IR
+    %q = inttoptr i64 %p to ptr
+    %v = load volatile i64, ptr %q, align 8
+    ret i64 %v
+  IR
+
+-> js_interrupt_pending?
+  JS_INTERRUPT_PTR[0] = jit_i64_ptr(JS_INTERRUPT) if JS_INTERRUPT_PTR[0] == 0
+  js_load_i64_volatile(JS_INTERRUPT_PTR[0]) != 0
 
 -> js_check_deadline
+  js_interrupt_raise() if js_interrupt_pending?()
   dl = JS_DEADLINE_SEC[0]
   return nil if dl <= ~0.0
   t = JS_DEADLINE_TICKS[0] + 1
   JS_DEADLINE_TICKS[0] = t
   return nil if (t & 255) != 0
-  raise JS:TimeoutError.new("Script execution timed out") if clock() > dl
+  if clock() > dl
+    ccall("w_eputs", "\[js deadline] stack:\n" + js_stack_lines()) if JS_THROW_LOG[0]
+    raise JS:TimeoutError.new("Script execution timed out")
   nil
+
+# Stop all running script, interpreted or compiled, from any thread: every later deadline check
+# and every JIT loop back-edge raises TimeoutError until js_interrupt_clear.
+-> js_interrupt_request
+  JS_DEADLINE_SEC[0] = ~0.0001
+  JS_INTERRUPT[0] = 1
+  nil
+
+-> js_interrupt_clear
+  JS_INTERRUPT[0] = 0
+  JS_DEADLINE_SEC[0] = ~0.0
+  nil
+
+# A JIT loop back-edge saw JS_INTERRUPT (jit_rt RT_INTERRUPT); never returns.
+-> js_interrupt_raise
+  ccall("w_eputs", "\[js interrupt] stack:\n" + js_stack_lines()) if JS_THROW_LOG[0]
+  raise JS:TimeoutError.new("Script execution timed out")
 
 # Cooperative host UI event-pump hook (invoked at most every ~15ms on GUI main thread so AppKit never beachballs).
 JS_UI_PUMP_HOOK = [nil]

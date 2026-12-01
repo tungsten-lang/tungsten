@@ -193,16 +193,17 @@ import modular.refined_packet_support
   (V.sample_frame B).pair_response (V.square_frame B.large r) (V.square_frame B.small r) (fun h => T.chosen_kernel d N m (V.refined_center d N m h) x)
     (fun b => V.square_point B.large r (Z b)) (fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)))
 
-+ SplitPrincipalPlaces.gluing_vacuum_block_names (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
++ SplitPrincipalPlaces.gluing_sample_response (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
     (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
-    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (x : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ) :
-    let r := B.columns in let m := (B.large+B.small)*r in let F := V.square_frame B.large r in let G := V.square_frame B.small r in
-    V.refined_vacuum_value T d N m (V.gluing_sample B e piG s y) x=theta_block.eval F.dim G.dim (V.image_frequencies T B d N e piG s x)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (K : ℕ → ℂ) (y : ℕ) :
+    let r := B.columns in let F := V.square_frame B.large r in let G := V.square_frame B.small r in
+    let Z := V.refined_image B e piG s in let u := fun b => V.square_point B.large r (Z b) in let v := fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)) in
+    (V.sample_frame B).sample_value K (V.gluing_sample B e piG s y)=theta_block.eval F.dim G.dim ((V.sample_frame B).pair_response F G K u v)
       (theta_block.tensor (F.coordinates (V.column_sample B e piG s y)) (G.coordinates (V.small_inclusion_sample B y)))
-  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG; set J := V.sample_frame B with hJ
+  set r := B.columns with hr; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG; set J := V.sample_frame B with hJ
   set Z := V.refined_image B e piG s with hZ; set u := fun b => V.square_point B.large r (Z b) with hu; set v := fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)) with hv
-  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK; set f := V.column_sample B e piG s y with hf; set g := V.small_inclusion_sample B y with hg
+  set f := V.column_sample B e piG s y with hf; set g := V.small_inclusion_sample B y with hg
   have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (split.valid k kk).1.1; omega
   have regular : ∀ n : ℕ, (V.square_frame n r).regular := by intro n; unfold SplitPrincipalPlaces.square_frame; apply nfmk.fourier_regular; exact SplitPrincipalPlaces.square_radices V (n*r) pos
   have bound : ∀ (n : ℕ) (M : ℕ → Mat n r), V.square_point n r M<(V.square_frame n r).ambient := by intro n M; unfold SplitPrincipalPlaces.square_point; apply SplitPrincipalPlaces.square_encode_lt; exact pos
@@ -212,6 +213,21 @@ import modular.refined_packet_support
     (by intro b bb; apply MetricFrame.sample_value_at F (by rw [hF]; exact regular B.large) sr; rw [hu,hF]; exact bound _ _)
     (by intro b bb; apply MetricFrame.sample_value_at G (by rw [hG]; exact regular B.small) ss; rw [hv,hG]; exact bound _ _)
     (by intro b bb; rw [hu,hv,hZ,hf,hg,hr]; exact SplitPrincipalPlaces.gluing_sample_block_names V B d N e piG s dp d4 np nd split ep distinct entries integer y b)
+  exact test
+
++ SplitPrincipalPlaces.gluing_vacuum_block_names (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (x : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ) :
+    let r := B.columns in let m := (B.large+B.small)*r in let F := V.square_frame B.large r in let G := V.square_frame B.small r in
+    V.refined_vacuum_value T d N m (V.gluing_sample B e piG s y) x=theta_block.eval F.dim G.dim (V.image_frequencies T B d N e piG s x)
+      (theta_block.tensor (F.coordinates (V.column_sample B e piG s y)) (G.coordinates (V.small_inclusion_sample B y)))
+
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG; set J := V.sample_frame B with hJ
+  set Z := V.refined_image B e piG s with hZ; set u := fun b => V.square_point B.large r (Z b) with hu; set v := fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)) with hv
+  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK; set f := V.column_sample B e piG s y with hf; set g := V.small_inclusion_sample B y with hg
+  have test := SplitPrincipalPlaces.gluing_sample_response V B d N e piG s dp d4 np nd split ep distinct entries integer K y
+  simp only [←hr,←hF,←hG,←hJ,←hZ,←hu,←hv,←hf,←hg] at test
   have frame : nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m))=J := by rw [hJ,hm,hr]; rfl
   have response : V.image_frequencies T B d N e piG s x=J.pair_response F G K u v := by rw [hJ,hF,hG,hK,hu,hv,hZ,hm,hr]; rfl
   unfold SplitPrincipalPlaces.refined_vacuum_value; rw [frame,←hK,response]; exact test

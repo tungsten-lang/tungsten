@@ -1,0 +1,1636 @@
+import algebra.discrete_series_casimir_growth
+import algebra.minors_polar_and_exp
+import gronwall
+
+-- ====================================================================================
+-- MODULE 6.3: DISCRETE SERIES RIGIDITY — ANALYTIC VECTORS, DERIVED ACTION ADJOINTNESS,
+--   & DISCRETE-SERIES MATRIX-COEFFICIENT RIGIDITY
+--
+-- Ports `Lib/DiscreteSeries/Rigidity/AnalyticVectors.lean` (lines 17-65) and
+-- `Lib/DiscreteSeries/Rigidity/KernelFixes.lean` (lines 150-176) directly on Satori's
+-- untouched HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+-- ====================================================================================
+
+-- ============================================================================
+-- SECTION 1: Complex Derivatives on Intervals & 1D ODE Comparison
+-- ============================================================================
+
+def dsrig.eps_real (ε : ℕ → ℤ) (i : ℕ) : ℝ := ((ε i : ℤ) : ℝ)
+
+def dsrig.cmat_scale (t : ℝ) (Y : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real t) (Y i j)
+
+-> dsrig.has_cderiv_within (f : ℝ → ℂ) (S : set ℝ) (t : ℝ) (v : ℂ) : Prop :=
+  has_deriv_within (fun u => (f u).re) S t v.re ∧
+  has_deriv_within (fun u => (f u).im) S t v.im
+
+-- Private complex modulus & real-derivative helpers:
+private + dr_abs_zero : complex.abs complex.zero = 0
+  unfold complex.abs complex.norm_sq complex.zero; simp; exact sqrt_zero
+
+private + dr_abs_mul (z w : ℂ) : complex.abs (complex.mul z w) = complex.abs z * complex.abs w
+  unfold complex.abs
+  rw [complex.norm_sq_mul, sqrt_mul (complex.norm_sq z) (complex.norm_sq w) (complex.norm_sq_nonneg z) (complex.norm_sq_nonneg w)]
+
+private + dr_abs_of_real_nonneg (r : ℝ) (hr : 0 ≤ r) : complex.abs (complex.of_real r) = r
+  have hsq : complex.abs (complex.of_real r) * complex.abs (complex.of_real r) = r * r
+    rw [complex.abs_sq]; unfold complex.norm_sq complex.of_real; simp; ring
+  have hnn := complex.abs_nonneg (complex.of_real r)
+  nlinarith [hsq, hnn, hr]
+
+private + dr_abs_add_le (z w : ℂ) : complex.abs (complex.add z w) ≤ complex.abs z + complex.abs w
+  have ha := complex.abs_nonneg (complex.add z w)
+  have hz := complex.abs_nonneg z
+  have hw := complex.abs_nonneg w
+  have hsq_l := complex.abs_sq (complex.add z w)
+  have hsq_z := complex.abs_sq z
+  have hsq_w := complex.abs_sq w
+  have hcs : (z.re * w.re + z.im * w.im) * (z.re * w.re + z.im * w.im) ≤ complex.norm_sq z * complex.norm_sq w
+    unfold complex.norm_sq
+    have hdiff : (z.re * z.re + z.im * z.im) * (w.re * w.re + w.im * w.im) -
+        (z.re * w.re + z.im * w.im) * (z.re * w.re + z.im * w.im) =
+        (z.re * w.im - z.im * w.re) * (z.re * w.im - z.im * w.re) := by ring
+    nlinarith [hdiff]
+  have hdot_le : z.re * w.re + z.im * w.im ≤ complex.abs z * complex.abs w
+    have hmul_sq : (complex.abs z * complex.abs w) * (complex.abs z * complex.abs w) = complex.norm_sq z * complex.norm_sq w
+      rw [← hsq_z, ← hsq_w]; ring
+    have hprod_nn : 0 ≤ complex.abs z * complex.abs w := mul_nonneg.real (complex.abs z) (complex.abs w) hz hw
+    nlinarith [hcs, hmul_sq, hprod_nn]
+  have hexp : complex.norm_sq (complex.add z w) = complex.norm_sq z + 2 * (z.re * w.re + z.im * w.im) + complex.norm_sq w
+    unfold complex.norm_sq complex.add; simp; ring
+  nlinarith [hsq_l, hsq_z, hsq_w, hexp, hdot_le, ha, hz, hw]
+
+private + dr_abs_neg (z : ℂ) : complex.abs (complex.neg z) = complex.abs z
+  unfold complex.abs complex.norm_sq complex.neg; congr 1; simp; ring
+
+private + dr_abs_sub_le (z w : ℂ) : complex.abs (complex.sub z w) ≤ complex.abs z + complex.abs w
+  have heq : complex.sub z w = complex.add z (complex.neg w) := by ring
+  rw [heq]
+  have h := dr_abs_add_le z (complex.neg w)
+  rw [dr_abs_neg] at h; exact h
+
+private + dr_abs_sub_abs_le (z w : ℂ) : |complex.abs z - complex.abs w| ≤ complex.abs (complex.sub z w)
+  have h1 : complex.abs z ≤ complex.abs (complex.sub z w) + complex.abs w
+    have heq : z = complex.add (complex.sub z w) w := by ring
+    have h := dr_abs_add_le (complex.sub z w) w
+    rw [← heq] at h; exact h
+  have h2 : complex.abs w ≤ complex.abs (complex.sub w z) + complex.abs z
+    have heq : w = complex.add (complex.sub w z) z := by ring
+    have h := dr_abs_add_le (complex.sub w z) z
+    rw [← heq] at h; exact h
+  have hsym : complex.abs (complex.sub w z) = complex.abs (complex.sub z w)
+    have heq : complex.sub w z = complex.neg (complex.sub z w) := by ring
+    rw [heq, dr_abs_neg]
+  rw [hsym] at h2
+  by_cases hnn : 0 ≤ complex.abs z - complex.abs w
+  · rw [abs_of_nonneg.real _ hnn]; linarith
+  · rw [abs_of_neg.real _ (by linarith)]; linarith
+
+private + dr_abs_le_re_im (z : ℂ) : complex.abs z ≤ |z.re| + |z.im|
+  have ha := complex.abs_nonneg z
+  have hre_nn := abs_nonneg.real z.re
+  have him_nn := abs_nonneg.real z.im
+  have hsq_z := complex.abs_sq z
+  have hre_sq : |z.re| * |z.re| = z.re * z.re := by
+    by_cases h : 0 ≤ z.re
+    · rw [abs_of_nonneg.real _ h]
+    · rw [abs_of_neg.real _ (by linarith)]; ring
+  have him_sq : |z.im| * |z.im| = z.im * z.im := by
+    by_cases h : 0 ≤ z.im
+    · rw [abs_of_nonneg.real _ h]
+    · rw [abs_of_neg.real _ (by linarith)]; ring
+  unfold complex.norm_sq at hsq_z
+  nlinarith [hsq_z, hre_sq, him_sq, ha, hre_nn, him_nn]
+
+private + dr_abs_pos_of_ne_zero (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.abs z
+  have hpos := complex.norm_sq_pos z hz
+  have hsq := complex.abs_sq z
+  have hnn := complex.abs_nonneg z
+  by_contra hle; nlinarith
+
+private + dr_has_deriv_within_congr (f1 f2 : ℝ → ℝ) (S : set ℝ) (t v : ℝ) (ht : S t)
+    (heq : ∀ u, S u → f1 u = f2 u) (hf : has_deriv_within f1 S t v) :
+    has_deriv_within f2 S t v
+  unfold has_deriv_within at hf ⊢
+  intro e he
+  obtain ⟨d, hd, near⟩ := hf e he
+  refine ⟨d, hd, ?_⟩
+  intro y hy hdist
+  rw [← heq y hy, ← heq t ht]
+  exact near y hy hdist
+
+private + dr_has_deriv_unique_univ (f : ℝ → ℝ) (t v1 v2 : ℝ)
+    (h1 : has_deriv_within f (fun _ => True) t v1)
+    (h2 : has_deriv_within f (fun _ => True) t v2) : v1 = v2
+  by_contra hne
+  have hpos : 0 < |v1 - v2| := abs_pos.real (v1 - v2) (by intro h; exact hne (by linarith))
+  unfold has_deriv_within at h1 h2
+  obtain ⟨d1, hd1, n1⟩ := h1 (|v1 - v2| / 3) (by linarith)
+  obtain ⟨d2, hd2, n2⟩ := h2 (|v1 - v2| / 3) (by linarith)
+  set h := min (d1 / 2) (d2 / 2) with hh_def
+  have hh_pos : 0 < h := by rw [hh_def]; exact lt_min.real (d1 / 2) (d2 / 2) 0 (by linarith) (by linarith)
+  have hh_d1 : h ≤ d1 / 2 := by rw [hh_def]; exact min_le_left.real (d1 / 2) (d2 / 2)
+  have hh_d2 : h ≤ d2 / 2 := by rw [hh_def]; exact min_le_right.real (d1 / 2) (d2 / 2)
+  have hsub_eq : (t + h) - t = h := by ring
+  have habs_h : |h| = h := abs_of_nonneg.real h (by linarith)
+  have he1 := n1 (t + h) (by rw [hsub_eq, habs_h]; linarith)
+  have he2 := n2 (t + h) (by rw [hsub_eq, habs_h]; linarith)
+  rw [hsub_eq, habs_h] at he1 he2
+  have h1b := (abs_le.real _ _).mp he1
+  have h2b := (abs_le.real _ _).mp he2
+  have hdiff : |(v2 - v1) * h| ≤ (2 * |v1 - v2| / 3) * h
+    have hre : (v2 - v1) * h = (f (t + h) - f t - v1 * h) - (f (t + h) - f t - v2 * h) := by ring
+    rw [hre]
+    exact (abs_le.real ((f (t + h) - f t - v1 * h) - (f (t + h) - f t - v2 * h)) ((2 * |v1 - v2| / 3) * h)).mpr ⟨by linarith, by linarith⟩
+  have hmul : |(v2 - v1) * h| = |v1 - v2| * h
+    rw [abs_mul.real, habs_h]
+    have hsym : |v2 - v1| = |v1 - v2|
+      by_cases hp : 0 ≤ v1 - v2
+      · rw [abs_of_nonneg.real _ hp, abs_of_nonpos.real _ (by linarith)]; ring
+      · rw [abs_of_neg.real _ (by linarith), abs_of_nonneg.real _ (by linarith)]; ring
+    rw [hsym]
+  rw [hmul] at hdiff
+  nlinarith [hdiff, hpos, hh_pos]
+
++ dsrig.has_cderiv_within_congr (f1 f2 : ℝ → ℂ) (S : set ℝ) (t : ℝ) (v : ℂ) (ht : S t)
+    (heq : ∀ u, S u → f1 u = f2 u) (hf : dsrig.has_cderiv_within f1 S t v) :
+    dsrig.has_cderiv_within f2 S t v
+  refine ⟨dr_has_deriv_within_congr (fun u => (f1 u).re) (fun u => (f2 u).re) S t v.re ht (fun u hu => by rw [heq u hu]) hf.1,
+          dr_has_deriv_within_congr (fun u => (f1 u).im) (fun u => (f2 u).im) S t v.im ht (fun u hu => by rw [heq u hu]) hf.2⟩
+
++ dsrig.has_cderiv_within_unique_univ (f : ℝ → ℂ) (t : ℝ) (v1 v2 : ℂ)
+    (h1 : dsrig.has_cderiv_within f (fun _ => True) t v1)
+    (h2 : dsrig.has_cderiv_within f (fun _ => True) t v2) : v1 = v2
+  apply complex.ext
+  · exact dr_has_deriv_unique_univ (fun u => (f u).re) t v1.re v2.re h1.1 h2.1
+  · exact dr_has_deriv_unique_univ (fun u => (f u).im) t v1.im v2.im h1.2 h2.2
+
++ dsrig.has_cderiv_within_sub (f g : ℝ → ℂ) (S : set ℝ) (t : ℝ) (vf vg : ℂ)
+    (hf : dsrig.has_cderiv_within f S t vf) (hg : dsrig.has_cderiv_within g S t vg) :
+    dsrig.has_cderiv_within (fun u => complex.sub (f u) (g u)) S t (complex.sub vf vg)
+  refine ⟨?_, ?_⟩
+  · have h := has_deriv_within.sub (fun u => (f u).re) (fun u => (g u).re) S t vf.re vg.re hf.1 hg.1
+    have heq : (fun u => (f u).re - (g u).re) = (fun u => (complex.sub (f u) (g u)).re) := by funext u; unfold complex.sub; simp
+    have hveq : vf.re - vg.re = (complex.sub vf vg).re := by unfold complex.sub; simp
+    rw [heq, hveq] at h; exact h
+  · have h := has_deriv_within.sub (fun u => (f u).im) (fun u => (g u).im) S t vf.im vg.im hf.2 hg.2
+    have heq : (fun u => (f u).im - (g u).im) = (fun u => (complex.sub (f u) (g u)).im) := by funext u; unfold complex.sub; simp
+    have hveq : vf.im - vg.im = (complex.sub vf vg).im := by unfold complex.sub; simp
+    rw [heq, hveq] at h; exact h
+
++ dsrig.has_cderiv_within_mul_const (c : ℂ) (f : ℝ → ℂ) (S : set ℝ) (t : ℝ) (v : ℂ)
+    (hf : dsrig.has_cderiv_within f S t v) :
+    dsrig.has_cderiv_within (fun u => complex.mul c (f u)) S t (complex.mul c v)
+  refine ⟨?_, ?_⟩
+  · have h1 := has_deriv_within.scale c.re (fun u => (f u).re) S t v.re hf.1
+    have h2 := has_deriv_within.scale c.im (fun u => (f u).im) S t v.im hf.2
+    have h := has_deriv_within.sub _ _ S t _ _ h1 h2
+    have heq : (fun u => c.re * (f u).re - c.im * (f u).im) = (fun u => (complex.mul c (f u)).re) := by funext u; unfold complex.mul; simp
+    have hveq : c.re * v.re - c.im * v.im = (complex.mul c v).re := by unfold complex.mul; simp
+    rw [heq, hveq] at h; exact h
+  · have h1 := has_deriv_within.scale c.re (fun u => (f u).im) S t v.im hf.2
+    have h2 := has_deriv_within.scale c.im (fun u => (f u).re) S t v.re hf.1
+    have h := has_deriv_within.add _ _ S t _ _ h1 h2
+    have heq : (fun u => c.re * (f u).im + c.im * (f u).re) = (fun u => (complex.mul c (f u)).im) := by funext u; unfold complex.mul; simp
+    have hveq : c.re * v.im + c.im * v.re = (complex.mul c v).im := by unfold complex.mul; simp
+    rw [heq, hveq] at h; exact h
+
++ dsrig.has_cderiv_within_conj (f : ℝ → ℂ) (S : set ℝ) (t : ℝ) (v : ℂ)
+    (hf : dsrig.has_cderiv_within f S t v) :
+    dsrig.has_cderiv_within (fun u => complex.conj (f u)) S t (complex.conj v)
+  refine ⟨?_, ?_⟩
+  · have heq : (fun u => (f u).re) = (fun u => (complex.conj (f u)).re) := by funext u; unfold complex.conj; simp
+    have hveq : v.re = (complex.conj v).re := by unfold complex.conj; simp
+    rw [← heq, ← hveq]; exact hf.1
+  · have h := has_deriv_within.neg (fun u => (f u).im) S t v.im hf.2
+    have heq : (fun u => -(f u).im) = (fun u => (complex.conj (f u)).im) := by funext u; unfold complex.conj; simp; ring
+    have hveq : -v.im = (complex.conj v).im := by unfold complex.conj; simp; ring
+    rw [heq, hveq] at h; exact h
+
++ dsrig.has_cderiv_within_shift (f : ℝ → ℂ) (S : set ℝ) (t : ℝ) (v : ℂ)
+    (hf : dsrig.has_cderiv_within f (fun _ => True) 0 v) :
+    dsrig.has_cderiv_within (fun u => f (u - t)) S t v
+  have hlin : has_deriv_within (fun u => u - t) S t 1
+    have h := has_deriv_within.add_const (fun u => u) S t 1 (-t) (has_deriv_within.id S t)
+    have heq : (fun u => u + -t) = (fun u => u - t) := by funext u; ring
+    rw [heq] at h; exact h
+  have ht0 : t - t = 0 := by ring
+  refine ⟨?_, ?_⟩
+  · have h1 : has_deriv_within (fun u => (f u).re) (fun _ => True) (t - t) v.re := by rw [ht0]; exact hf.1
+    have hc := has_deriv_within.comp (fun u => (f u).re) (fun u => u - t) S (fun _ => True) t v.re 1 h1 hlin (fun _ _ => by trivial)
+    have hv1 : v.re * 1 = v.re := by ring
+    rw [hv1] at hc; exact hc
+  · have h2 : has_deriv_within (fun u => (f u).im) (fun _ => True) (t - t) v.im := by rw [ht0]; exact hf.2
+    have hc := has_deriv_within.comp (fun u => (f u).im) (fun u => u - t) S (fun _ => True) t v.im 1 h2 hlin (fun _ _ => by trivial)
+    have hv1 : v.im * 1 = v.im := by ring
+    rw [hv1] at hc; exact hc
+
+-- 1D ODE comparison lemma (`image_norm_le_of_norm_deriv_right_lt_deriv_boundary` via `interval.last_level`):
+-- No `sqrt` differentiation needed — works cleanly even when `f s = 0`!
++ dsrig.ode_norm_le_of_deriv (f f' : ℝ → ℂ) (g g' : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b)
+    (hf : ∀ t, a ≤ t → t ≤ b → dsrig.has_cderiv_within f (fun z => a ≤ z ∧ z ≤ b) t (f' t))
+    (hg : ∀ t, a ≤ t → t ≤ b → has_deriv_within g (fun z => a ≤ z ∧ z ≤ b) t (g' t))
+    (hstart : complex.abs (f a) ≤ g a)
+    (hstep : ∀ t, a ≤ t → t < b → g t ≤ complex.abs (f t) → complex.abs (f' t) < g' t) :
+    ∀ t, a ≤ t → t ≤ b → complex.abs (f t) ≤ g t
+  intro t0 hat0 ht0b
+  by_contra hbad
+  set F : ℝ → ℝ := fun u => complex.abs (f u) - g u with hF_def
+  have hFa : F a ≤ 0 := by rw [hF_def]; linarith
+  have hFt0 : 0 < F t0 := by rw [hF_def]; linarith
+  have hF_cont : ∀ t, a ≤ t → t ≤ t0 → continuous_within_at F (fun z => a ≤ z ∧ z ≤ t0) t
+    intro t hat htt0
+    have hre := has_deriv_within.continuous_within (fun u => (f u).re) (fun z => a ≤ z ∧ z ≤ b) t (f' t).re (hf t hat (by linarith)).1
+    have him := has_deriv_within.continuous_within (fun u => (f u).im) (fun z => a ≤ z ∧ z ≤ b) t (f' t).im (hf t hat (by linarith)).2
+    have hgc := has_deriv_within.continuous_within g (fun z => a ≤ z ∧ z ≤ b) t (g' t) (hg t hat (by linarith))
+    unfold continuous_within_at at hre him hgc ⊢
+    intro eps heps
+    obtain ⟨d1, hd1, c1⟩ := hre (eps / 3) (by linarith)
+    obtain ⟨d2, hd2, c2⟩ := him (eps / 3) (by linarith)
+    obtain ⟨d3, hd3, c3⟩ := hgc (eps / 3) (by linarith)
+    set d := min (min d1 d2) d3 with hd_def
+    have hd_pos : 0 < d
+      rw [hd_def]
+      exact lt_min.real (min d1 d2) d3 0 (lt_min.real d1 d2 0 hd1 hd2) hd3
+    have hd_le1 : d ≤ d1 := by
+      have h1 : d ≤ min d1 d2 := by rw [hd_def]; exact min_le_left.real (min d1 d2) d3
+      have h2 : min d1 d2 ≤ d1 := min_le_left.real d1 d2
+      linarith
+    have hd_le2 : d ≤ d2 := by
+      have h1 : d ≤ min d1 d2 := by rw [hd_def]; exact min_le_left.real (min d1 d2) d3
+      have h2 : min d1 d2 ≤ d2 := min_le_right.real d1 d2
+      linarith
+    have hd_le3 : d ≤ d3 := by rw [hd_def]; exact min_le_right.real (min d1 d2) d3
+    refine ⟨d, hd_pos, ?_⟩
+    intro y hy hdist
+    have hyb : a ≤ y ∧ y ≤ b := ⟨hy.1, by linarith [hy.2]⟩
+    have e1 := c1 y hyb (by linarith)
+    have e2 := c2 y hyb (by linarith)
+    have e3 := c3 y hyb (by linarith)
+    have habs_f : |complex.abs (f y) - complex.abs (f t)| ≤ |(f y).re - (f t).re| + |(f y).im - (f t).im|
+      have h1 := dr_abs_sub_abs_le (f y) (f t)
+      have h2 := dr_abs_le_re_im (complex.sub (f y) (f t))
+      have hre_s : (complex.sub (f y) (f t)).re = (f y).re - (f t).re := by unfold complex.sub; simp
+      have him_s : (complex.sub (f y) (f t)).im = (f y).im - (f t).im := by unfold complex.sub; simp
+      rw [hre_s, him_s] at h2
+      linarith
+    have h1b := (abs_le.real (complex.abs (f y) - complex.abs (f t)) (|(f y).re - (f t).re| + |(f y).im - (f t).im|)).mp habs_f
+    have h3b := (abs_lt.real (g y - g t) (eps / 3)).mp e3
+    rw [hF_def]
+    exact (abs_lt.real ((complex.abs (f y) - g y) - (complex.abs (f t) - g t)) eps).mpr ⟨by linarith, by linarith⟩
+  obtain ⟨s, has, hst0, hFs, hafter⟩ := interval.last_level F a t0 0 hat0 hFa hFt0 hF_cont
+  have hgs : g s = complex.abs (f s) := by rw [hF_def] at hFs; linarith
+  have hstrict := hstep s has (by linarith) (by linarith)
+  set η := (g' s - complex.abs (f' s)) / 3 with hη_def
+  have hη_pos : 0 < η := by rw [hη_def]; linarith
+  have hf_re := (hf s has (by linarith)).1
+  have hf_im := (hf s has (by linarith)).2
+  have hg_s := hg s has (by linarith)
+  unfold has_deriv_within at hf_re hf_im hg_s
+  obtain ⟨d1, hd1, n1⟩ := hf_re (η / 2) (by linarith)
+  obtain ⟨d2, hd2, n2⟩ := hf_im (η / 2) (by linarith)
+  obtain ⟨d3, hd3, n3⟩ := hg_s η hη_pos
+  set h := min (min (d1 / 2) (d2 / 2)) (min (d3 / 2) ((t0 - s) / 2)) with hh_def
+  have hh_pos : 0 < h
+    rw [hh_def]
+    have h12 : 0 < min (d1 / 2) (d2 / 2) := lt_min.real (d1 / 2) (d2 / 2) 0 (by linarith) (by linarith)
+    have h34 : 0 < min (d3 / 2) ((t0 - s) / 2) := lt_min.real (d3 / 2) ((t0 - s) / 2) 0 (by linarith) (by linarith)
+    exact lt_min.real (min (d1 / 2) (d2 / 2)) (min (d3 / 2) ((t0 - s) / 2)) 0 h12 h34
+  have hh_12 : h ≤ min (d1 / 2) (d2 / 2) := by rw [hh_def]; exact min_le_left.real _ _
+  have hh_34 : h ≤ min (d3 / 2) ((t0 - s) / 2) := by rw [hh_def]; exact min_le_right.real _ _
+  have hh_d1 : h ≤ d1 / 2 := by have := min_le_left.real (d1 / 2) (d2 / 2); linarith
+  have hh_d2 : h ≤ d2 / 2 := by have := min_le_right.real (d1 / 2) (d2 / 2); linarith
+  have hh_d3 : h ≤ d3 / 2 := by have := min_le_left.real (d3 / 2) ((t0 - s) / 2); linarith
+  have hh_t0 : h ≤ (t0 - s) / 2 := by have := min_le_right.real (d3 / 2) ((t0 - s) / 2); linarith
+  set u := s + h with hu_def
+  have hub : a ≤ u ∧ u ≤ b := ⟨by rw [hu_def]; linarith, by rw [hu_def]; linarith⟩
+  have hus : u - s = h := by rw [hu_def]; ring
+  have habs_h : |h| = h := abs_of_nonneg.real h (by linarith)
+  have e1 := n1 u hub (by rw [hus, habs_h]; linarith)
+  have e2 := n2 u hub (by rw [hus, habs_h]; linarith)
+  have e3 := n3 u hub (by rw [hus, habs_h]; linarith)
+  rw [hus, habs_h] at e1 e2 e3
+  set rem := complex.sub (complex.sub (f u) (f s)) (complex.mul (complex.of_real h) (f' s)) with hrem_def
+  have hrem_bd : complex.abs rem ≤ η * h
+    have hre_rem : rem.re = (f u).re - (f s).re - (f' s).re * h
+      rw [hrem_def]; unfold complex.sub complex.mul complex.of_real; simp; ring
+    have him_rem : rem.im = (f u).im - (f s).im - (f' s).im * h
+      rw [hrem_def]; unfold complex.sub complex.mul complex.of_real; simp; ring
+    have hle := dr_abs_le_re_im rem
+    rw [hre_rem, him_rem] at hle
+    linarith
+  have hfu_le : complex.abs (f u) ≤ complex.abs (f s) + h * complex.abs (f' s) + η * h
+    have hde : f u = complex.add (complex.add (f s) (complex.mul (complex.of_real h) (f' s))) rem
+      rw [hrem_def]; ring
+    have h1 := dr_abs_add_le (complex.add (f s) (complex.mul (complex.of_real h) (f' s))) rem
+    have h2 := dr_abs_add_le (f s) (complex.mul (complex.of_real h) (f' s))
+    rw [dr_abs_mul, dr_abs_of_real_nonneg h (by linarith)] at h2
+    rw [← hde] at h1; linarith
+  have hgu_ge : g s + g' s * h - η * h ≤ g u
+    have h3b := (abs_le.real _ _).mp e3
+    linarith
+  have hFu_pos : 0 < F u := hafter u (by rw [hu_def]; linarith) (by rw [hu_def]; linarith)
+  rw [hF_def] at hFu_pos
+  have hdiff_lt : (complex.abs (f' s) - g' s + 2 * η) * h < 0
+    have hneg : complex.abs (f' s) - g' s + 2 * η < 0 := by rw [hη_def]; linarith
+    nlinarith [hneg, hh_pos]
+  linarith
+
+
+-- ============================================================================
+-- SECTION 2: Indefinite Unitary Exponential Maps, Coefficient Maps, &
+--   Nelson's Analytic-Vector Uniqueness (`AnalyticVectors.lean:17-36`)
+-- ============================================================================
+
+-> dsrig.is_exp_map (n : ℕ) (ε : ℕ → ℤ) (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) : Prop :=
+  (∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+    cmat.has_exp n Y (expU Y)) ∧
+  (∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+    cmat.is_indef_unitary n (dsrig.eps_real ε) (expU Y)) ∧
+  (∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+    ∀ t1 t2 : ℝ, ∀ i < n, ∀ j < n,
+      cmat.mul n (expU (dsrig.cmat_scale t1 Y)) (expU (dsrig.cmat_scale t2 Y)) i j =
+        expU (dsrig.cmat_scale (t1 + t2) Y) i j)
+
+-> dsrig.is_coeff_map (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (ε : ℕ → ℤ)
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (c : (ℕ → ℕ → ℂ) → α → ℂ) : Prop :=
+  (∀ g1 g2 : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, g1 i j = g2 i j) → ∀ v : α, c g1 v = c g2 v) ∧
+  (∀ g : ℕ → ℕ → ℂ, cmat.is_indef_unitary n (dsrig.eps_real ε) g →
+    ∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+    ∀ v : α, ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      dsrig.has_cderiv_within
+        (fun u => c (cmat.mul n g (expU (dsrig.cmat_scale u Y))) v)
+        (fun z => 0 ≤ z ∧ z ≤ 1) t
+        (c (cmat.mul n g (expU (dsrig.cmat_scale t Y))) (dsrig.mat_act n vzero vadd vsmul E Y v)))
+
+-- Basic matrix helpers for `U(diag ε)` and `𝔲(diag ε)`:
+private + dr_is_sign_vec_eps_real (n : ℕ) (ε : ℕ → ℤ) (hε : orb.is_signs n ε) :
+    cmat.is_sign_vec n (dsrig.eps_real ε)
+  intro i hi; unfold dsrig.eps_real
+  have h := hε i hi
+  cases h with hp hm
+  · left; rw [hp]; simp
+  · right; rw [hm]; simp
+
+private + dr_indef_unitary_id (n : ℕ) (s : ℕ → ℝ) : cmat.is_indef_unitary n s cmat.id
+  intro i hi j hj
+  have h1 : ∀ k < n, cmat.mul n (cmat.adj cmat.id) (cmat.diag_real s) i k = cmat.diag_real s i k
+    intro k hk
+    have hadj : ∀ r < n, cmat.adj cmat.id i r = cmat.id i r
+      intro r _; unfold cmat.adj cmat.id
+      by_cases hri : r = i
+      · rw [if_pos hri, if_pos hri.symm]; apply complex.ext <;> simp
+      · rw [if_neg hri, if_neg (by intro h; exact hri h.symm)]; apply complex.ext <;> simp
+    rw [cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id (cmat.diag_real s) i k hadj]
+    exact cmat.mul_id_left n (cmat.diag_real s) i k hi
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj cmat.id) (cmat.diag_real s)) (cmat.diag_real s) cmat.id i j h1]
+  exact cmat.mul_id_right n (cmat.diag_real s) i j hj
+
+private + dr_indef_unitary_mul (n : ℕ) (s : ℕ → ℝ) (g1 g2 : ℕ → ℕ → ℂ)
+    (h1 : cmat.is_indef_unitary n s g1) (h2 : cmat.is_indef_unitary n s g2) :
+    cmat.is_indef_unitary n s (cmat.mul n g1 g2)
+  intro i hi j hj
+  have hadj_mul : ∀ p < n, ∀ q < n, cmat.adj (cmat.mul n g1 g2) p q = cmat.mul n (cmat.adj g2) (cmat.adj g1) p q
+    intro p _ q _; unfold cmat.adj cmat.mul
+    rw [csum.conj]; apply csum.congr; intro k _; rw [complex.conj_mul, complex.mul_comm]
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj (cmat.mul n g1 g2)) (cmat.diag_real s))
+        (cmat.mul n (cmat.mul n (cmat.adj g2) (cmat.adj g1)) (cmat.diag_real s)) (cmat.mul n g1 g2) i j
+        (fun k hk => cmat.mul_congr_left n (cmat.adj (cmat.mul n g1 g2)) (cmat.mul n (cmat.adj g2) (cmat.adj g1)) (cmat.diag_real s) i k (fun r hr => hadj_mul i hi r hr))]
+  rw [cmat.mul_assoc n (cmat.mul n (cmat.adj g2) (cmat.adj g1)) (cmat.diag_real s) (cmat.mul n g1 g2) i j]
+  rw [cmat.mul_assoc n (cmat.adj g2) (cmat.adj g1) (cmat.mul n (cmat.diag_real s) (cmat.mul n g1 g2)) i j]
+  have hmid : ∀ k < n, cmat.mul n (cmat.adj g1) (cmat.mul n (cmat.diag_real s) (cmat.mul n g1 g2)) k j =
+      cmat.mul n (cmat.diag_real s) g2 k j
+    intro k hk
+    have hstep1 : ∀ r < n, cmat.mul n (cmat.diag_real s) (cmat.mul n g1 g2) r j =
+        cmat.mul n (cmat.mul n (cmat.diag_real s) g1) g2 r j
+      intro r _; exact (cmat.mul_assoc n (cmat.diag_real s) g1 g2 r j).symm
+    rw [cmat.mul_congr_right n (cmat.adj g1) _ _ k j hstep1,
+        ← cmat.mul_assoc n (cmat.adj g1) (cmat.mul n (cmat.diag_real s) g1) g2 k j]
+    apply cmat.mul_congr_left; intro r hr
+    rw [← cmat.mul_assoc n (cmat.adj g1) (cmat.diag_real s) g1 k r]
+    exact h1 k hk r hr
+  rw [cmat.mul_congr_right n (cmat.adj g2) _ _ i j hmid, ← cmat.mul_assoc n (cmat.adj g2) (cmat.diag_real s) g2 i j]
+  exact h2 i hi j hj
+
+private + dr_indef_unitary_lie_scale (n : ℕ) (s : ℕ → ℝ) (t : ℝ) (Y : ℕ → ℕ → ℂ)
+    (hY : cmat.is_indef_unitary_lie n s Y) :
+    cmat.is_indef_unitary_lie n s (dsrig.cmat_scale t Y)
+  intro i hi j hj
+  have hcr : complex.conj (complex.of_real t) = complex.of_real t := by apply complex.ext <;> simp
+  have h1 : cmat.mul n (cmat.adj (dsrig.cmat_scale t Y)) (cmat.diag_real s) i j =
+      complex.mul (complex.of_real t) (cmat.mul n (cmat.adj Y) (cmat.diag_real s) i j)
+    unfold cmat.mul cmat.adj dsrig.cmat_scale
+    rw [← csum.scale_left]; apply csum.congr; intro k _
+    rw [complex.conj_mul, hcr]; ring
+  have h2 : cmat.mul n (cmat.diag_real s) (dsrig.cmat_scale t Y) i j =
+      complex.mul (complex.of_real t) (cmat.mul n (cmat.diag_real s) Y i j)
+    unfold cmat.mul dsrig.cmat_scale
+    rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+  have hdist : complex.add (complex.mul (complex.of_real t) (cmat.mul n (cmat.adj Y) (cmat.diag_real s) i j))
+        (complex.mul (complex.of_real t) (cmat.mul n (cmat.diag_real s) Y i j)) =
+      complex.mul (complex.of_real t) (complex.add (cmat.mul n (cmat.adj Y) (cmat.diag_real s) i j) (cmat.mul n (cmat.diag_real s) Y i j)) := by ring
+  rw [h1, h2, hdist, hY i hi j hj, complex.mul_zero_r]
+
+private + dr_exp_zero_eq_id (n : ℕ) (ε : ℕ → ℤ) (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hexpU : dsrig.is_exp_map n ε expU) (Y : ℕ → ℕ → ℂ)
+    (hY : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y) :
+    ∀ i < n, ∀ j < n, expU (dsrig.cmat_scale 0 Y) i j = cmat.id i j
+  have h0_lie : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) (dsrig.cmat_scale 0 Y) :=
+    dr_indef_unitary_lie_scale n (dsrig.eps_real ε) 0 Y hY
+  have h1 := hexpU.1 (dsrig.cmat_scale 0 Y) h0_lie
+  have hdiag := cmat.has_exp_diag_complex n (fun _ => complex.zero)
+  have h2 : cmat.has_exp n (dsrig.cmat_scale 0 Y) cmat.id
+    have hA : ∀ i < n, ∀ j < n, cmat.diag_complex (fun _ => complex.zero) i j = dsrig.cmat_scale 0 Y i j
+      intro i _ j _; unfold cmat.diag_complex dsrig.cmat_scale
+      have hz0 : complex.of_real 0 = complex.zero := by apply complex.ext <;> simp
+      rw [hz0, complex.mul_zero_l]
+      by_cases hij : i = j
+      · rw [if_pos hij]
+      · rw [if_neg hij]
+    have hE : ∀ i < n, ∀ j < n, cmat.diag_complex (fun _ => complex.exp complex.zero) i j = cmat.id i j
+      intro i _ j _; unfold cmat.diag_complex cmat.id; rw [complex.exp_zero]
+    exact cmat.has_exp_congr n (cmat.diag_complex (fun _ => complex.zero)) (dsrig.cmat_scale 0 Y) (cmat.diag_complex (fun _ => complex.exp complex.zero)) cmat.id hA hE hdiag
+  exact cmat.has_exp_unique n (dsrig.cmat_scale 0 Y) (expU (dsrig.cmat_scale 0 Y)) cmat.id h1 h2
+
+private + dr_exp_one_eq (n : ℕ) (ε : ℕ → ℤ) (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hexpU : dsrig.is_exp_map n ε expU) (Y : ℕ → ℕ → ℂ)
+    (hY : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y) :
+    ∀ i < n, ∀ j < n, expU (dsrig.cmat_scale 1 Y) i j = expU Y i j
+  have h1_lie := dr_indef_unitary_lie_scale n (dsrig.eps_real ε) 1 Y hY
+  have he1 := hexpU.1 (dsrig.cmat_scale 1 Y) h1_lie
+  have he2 : cmat.has_exp n (dsrig.cmat_scale 1 Y) (expU Y)
+    apply cmat.has_exp_congr n Y (dsrig.cmat_scale 1 Y) (expU Y) (expU Y) _ (fun _ _ _ _ => rfl) (hexpU.1 Y hY)
+    intro i _ j _; unfold dsrig.cmat_scale; rw [complex.of_real_one, complex.mul_one_l]
+  exact cmat.has_exp_unique n (dsrig.cmat_scale 1 Y) (expU (dsrig.cmat_scale 1 Y)) (expU Y) he1 he2
+
+private + dr_nat_cast_nn (k : ℕ) : (0 : ℝ) ≤ ((k : ℕ) : ℝ)
+  apply nat.induct (fun t => (0 : ℝ) ≤ ((t : ℕ) : ℝ))
+  · simp
+  · intro t iht; have hc : ((t + 1 : ℕ) : ℝ) = ((t : ℕ) : ℝ) + 1 := by simp; rw [hc]; linarith
+
+private + dr_exists_weight_bound (n : ℕ) (ν : ℕ → ℤ) :
+    ∃ L : ℕ, ∀ a < n, -(L : ℤ) ≤ ν a ∧ ν a ≤ (L : ℤ)
+  apply nat.induct (fun t => ∃ L : ℕ, ∀ a < t, -(L : ℤ) ≤ ν a ∧ ν a ≤ (L : ℤ))
+  · refine ⟨0, ?_⟩; intro a ha; omega
+  · intro t iht
+    obtain ⟨L0, hL0⟩ := iht
+    have hex_t : ∃ Lt : ℕ, -(Lt : ℤ) ≤ ν t ∧ ν t ≤ (Lt : ℤ)
+      by_cases hnn : (0 : ℤ) ≤ ν t
+      · obtain ⟨k, hk⟩ := int_nonnegative_nat (ν t) hnn
+        exact ⟨k, by omega, by omega⟩
+      · obtain ⟨k, hk⟩ := int_nonnegative_nat (-(ν t)) (by omega)
+        exact ⟨k, by omega, by omega⟩
+    obtain ⟨Lt, hLt⟩ := hex_t
+    refine ⟨L0 + Lt, ?_⟩
+    intro a ha
+    by_cases hat : a < t
+    · have h0 := hL0 a hat; omega
+    · have heq : a = t := by omega
+      rw [heq]; omega
+
+-- FLAGSHIP 6.3A (`AnalyticVectors.lean:17-36`): Nelson's Analytic-Vector Uniqueness!
++ dsrig.coeff_map_eq_zero (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (ip : α → α → ℂ)
+    (hρ : GlMod n vzero vadd vsmul E) (hB : GlSemiInner vzero vadd vsmul ip)
+    (ε l ν : ℕ → ℤ) (hε : orb.is_signs n ε)
+    (hl_inj : ∀ i < n, ∀ j < n, l i = l j → i = j)
+    (x : α) (hx : glmod.is_k_highest n vzero vsmul E ε l ν x)
+    (hU : dsrig.is_unitary_casimir_ge_on n vzero vadd E ip ε l (dsrig.generated_by n vzero vadd vsmul E x))
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (hexpU : dsrig.is_exp_map n ε expU)
+    (c : (ℕ → ℕ → ℂ) → α → ℂ) (hc : dsrig.is_coeff_map n vzero vadd vsmul E ε expU c)
+    (D : ℝ) (hD_nn : 0 ≤ D)
+    (hb : ∀ g : ℕ → ℕ → ℂ, cmat.is_indef_unitary n (dsrig.eps_real ε) g →
+      ∀ v : α, dsrig.generated_by n vzero vadd vsmul E x v →
+        complex.abs (c g v) ≤ D * sqrt (ip v v).re)
+    (hy : ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v → c cmat.id v = complex.zero)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n (dsrig.eps_real ε) g) :
+    c g x = complex.zero
+  obtain ⟨L, hL⟩ := dr_exists_weight_bound n ν
+  -- Core one-exponential step: if `c g` kills every `M_s`, then `c (g * expU Y)` kills every `M_s`!
+  have hstep_exp : ∀ (Y g0 : ℕ → ℕ → ℂ),
+      cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+      cmat.is_indef_unitary n (dsrig.eps_real ε) g0 →
+      (∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v → c g0 v = complex.zero) →
+      ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v → c (cmat.mul n g0 (expU Y)) v = complex.zero
+    intro Y g0 hY_lie hg0_iu hkill
+    set M_Y : ℝ := ∑ a < n, ∑ b < n, complex.abs (Y a b) with hMY_def
+    have hMY_nn : 0 ≤ M_Y
+      rw [hMY_def]
+      apply nat.induct (fun ta => 0 ≤ ∑ a < ta, ∑ b < n, complex.abs (Y a b))
+      · rw [sum_below_zero]; linarith
+      · intro ta ihta; rw [sum_below_succ]
+        have hrow : 0 ≤ ∑ b < n, complex.abs (Y ta b)
+          apply nat.induct (fun tb => 0 ≤ ∑ b < tb, complex.abs (Y ta b))
+          · rw [sum_below_zero]; linarith
+          · intro tb ihtb; rw [sum_below_succ]; have := complex.abs_nonneg (Y ta tb); linarith
+        linarith
+    have hY_bd : ∀ a < n, ∀ b < n, complex.abs (Y a b) ≤ M_Y
+      intro a ha b hb
+      have hpick_b : ∀ tb ≤ n, (if b < tb then complex.abs (Y a b) else 0) ≤ ∑ j < tb, complex.abs (Y a j)
+        apply nat.induct (fun tb => tb ≤ n → (if b < tb then complex.abs (Y a b) else 0) ≤ ∑ j < tb, complex.abs (Y a j))
+        · intro _; rw [sum_below_zero, if_neg (by omega)]; linarith
+        · intro tb ihtb htb; rw [sum_below_succ]
+          have ih := ihtb (by omega); have hnn := complex.abs_nonneg (Y a tb)
+          by_cases hbt : b = tb
+          · rw [if_pos (by omega), hbt]; rw [if_neg (by omega)] at ih; linarith
+          · by_cases hblt : b < tb
+            · rw [if_pos (by omega)]; rw [if_pos hblt] at ih; linarith
+            · rw [if_neg (by omega)]; rw [if_neg hblt] at ih; linarith
+      have hb_le := hpick_b n (by omega); rw [if_pos hb] at hb_le
+      have hpick_a : ∀ ta ≤ n, (if a < ta then (∑ j < n, complex.abs (Y a j)) else 0) ≤ ∑ i < ta, ∑ j < n, complex.abs (Y i j)
+        apply nat.induct (fun ta => ta ≤ n → (if a < ta then (∑ j < n, complex.abs (Y a j)) else 0) ≤ ∑ i < ta, ∑ j < n, complex.abs (Y i j))
+        · intro _; rw [sum_below_zero, if_neg (by omega)]; linarith
+        · intro ta ihta hta; rw [sum_below_succ]
+          have ih := ihta (by omega)
+          have hrow_nn : 0 ≤ ∑ j < n, complex.abs (Y ta j)
+            apply nat.induct (fun tb => 0 ≤ ∑ j < tb, complex.abs (Y ta j))
+            · rw [sum_below_zero]; linarith
+            · intro tb ihtb; rw [sum_below_succ]; have := complex.abs_nonneg (Y ta tb); linarith
+          by_cases hat : a = ta
+          · rw [if_pos (by omega), hat]; rw [if_neg (by omega)] at ih; linarith
+          · by_cases halt : a < ta
+            · rw [if_pos (by omega)]; rw [if_pos halt] at ih; linarith
+            · rw [if_neg (by omega)]; rw [if_neg halt] at ih; linarith
+      have ha_le := hpick_a n (by omega); rw [if_pos ha, ← hMY_def] at ha_le
+      linarith
+    set C_n : ℝ := (((n + 1 : ℕ) : ℝ) * ((n + 1 : ℕ) : ℝ)) * (((n + 1 : ℕ) : ℝ) * ((n + 1 : ℕ) : ℝ)) with hCn_def
+    have hCn_ge1 : 1 ≤ C_n
+      have hn1 : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ)
+        have hc : ((n + 1 : ℕ) : ℝ) = ((n : ℕ) : ℝ) + 1 := by simp
+        have hnn := dr_nat_cast_nn n; linarith
+      have hsq : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) * ((n + 1 : ℕ) : ℝ) := by nlinarith
+      rw [hCn_def]; nlinarith
+    set A : ℝ := exp 1 * (C_n * M_Y + 1) with hA_def
+    have hA_pos : 0 < A
+      rw [hA_def]
+      have he1 : 0 < exp 1 := exp_pos 1
+      have hfac : 0 < C_n * M_Y + 1 := by nlinarith [hCn_ge1, hMY_nn]
+      exact mul_pos.real (exp 1) (C_n * M_Y + 1) he1 hfac
+    -- Barrier function `G m s v t`:
+    set G : ℕ → ℕ → α → ℝ → ℝ := fun m s v t =>
+        exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * (exp (((L + 1 + s : ℕ) : ℝ)) * (D * sqrt (ip v v).re + 1)) with hG_def
+    -- Inductive barrier bound on `d = m - s`:
+    have hbar : ∀ d : ℕ, ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v →
+        ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+          complex.abs (c (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) v) ≤ G (s + d) s v t
+      apply nat.induct (fun d => ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v →
+          ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+            complex.abs (c (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) v) ≤ G (s + d) s v t)
+      · -- Base `d = 0`: `G s s v t ≥ D * ‖v‖ + 1 > |c (g0 * expU (t • Y)) v|` directly!
+        intro s v hv t ht0 _
+        have hs0 : s + 0 = s := by omega
+        rw [hs0, hG_def]
+        have hgt_iu : cmat.is_indef_unitary n (dsrig.eps_real ε) (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) :=
+          dr_indef_unitary_mul n (dsrig.eps_real ε) g0 _ hg0_iu (hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) t Y hY_lie))
+        have hv_gen := dsrig.filtration_subset_generated n vzero vadd vsmul E hρ ε x s v hv
+        have hbd := hb _ hgt_iu v hv_gen
+        have hexp_At_le1 : exp (-A * t) ≤ 1
+          have hle0 : -A * t ≤ 0 := by nlinarith [hA_pos, ht0]
+          have h1 := exp_ge_one_add (A * t)
+          have hmul : exp (-A * t) * exp (A * t) = 1
+            rw [← exp_add]; have hz : -A * t + A * t = 0 := by ring; rw [hz, exp_zero]
+          have hep := exp_pos (-A * t)
+          nlinarith [h1, hmul, hep, hA_pos, ht0]
+        have harg_nn : 0 ≤ ((s : ℕ) : ℝ) * (-exp (-A * t)) + ((L + 1 + s : ℕ) : ℝ)
+          have hcast : ((L + 1 + s : ℕ) : ℝ) = ((L : ℕ) : ℝ) + 1 + ((s : ℕ) : ℝ)
+            have hrec : ∀ k : ℕ, ((L + 1 + k : ℕ) : ℝ) = ((L : ℕ) : ℝ) + 1 + ((k : ℕ) : ℝ)
+              apply nat.induct (fun k => ((L + 1 + k : ℕ) : ℝ) = ((L : ℕ) : ℝ) + 1 + ((k : ℕ) : ℝ))
+              · simp
+              · intro k ihk; have h1 : L + 1 + (k + 1) = (L + 1 + k) + 1 := by omega; rw [h1]; simp [ihk]; ring
+            exact hrec s
+          have hL_nn := dr_nat_cast_nn L
+          have hs_nn := dr_nat_cast_nn s
+          rw [hcast]; nlinarith [hexp_At_le1, hL_nn, hs_nn]
+        have hexp_ge1 : 1 ≤ exp (((s : ℕ) : ℝ) * (-exp (-A * t))) * exp (((L + 1 + s : ℕ) : ℝ))
+          rw [← exp_add]
+          have h1 := exp_ge_one_add (((s : ℕ) : ℝ) * (-exp (-A * t)) + ((L + 1 + s : ℕ) : ℝ))
+          linarith
+        have hfac_nn : 0 ≤ D * sqrt (ip v v).re + 1
+          have := mul_nonneg.real D (sqrt (ip v v).re) hD_nn (sqrt_nonneg (ip v v).re)
+          linarith
+        have hprod : D * sqrt (ip v v).re + 1 ≤
+            (exp (((s : ℕ) : ℝ) * (-exp (-A * t))) * exp (((L + 1 + s : ℕ) : ℝ))) * (D * sqrt (ip v v).re + 1) := by
+          nlinarith [hexp_ge1, hfac_nn]
+        have hassoc : (exp (((s : ℕ) : ℝ) * (-exp (-A * t))) * exp (((L + 1 + s : ℕ) : ℝ))) * (D * sqrt (ip v v).re + 1) =
+            exp (((s : ℕ) : ℝ) * (-exp (-A * t))) * (exp (((L + 1 + s : ℕ) : ℝ)) * (D * sqrt (ip v v).re + 1)) := by ring
+        linarith
+      · -- Inductive step `d → d + 1` via `dsrig.ode_norm_le_of_deriv`:
+        intro d ihd s v hv
+        set m := s + (d + 1) with hm_def
+        set K_v : ℝ := exp (((L + 1 + s : ℕ) : ℝ)) * (D * sqrt (ip v v).re + 1) with hKv_def
+        have hKv_pos : 0 < K_v
+          rw [hKv_def]
+          have he := exp_pos (((L + 1 + s : ℕ) : ℝ))
+          have hd_sq := mul_nonneg.real D (sqrt (ip v v).re) hD_nn (sqrt_nonneg (ip v v).re)
+          exact mul_pos.real _ _ he (by linarith)
+        set f : ℝ → ℂ := fun t => c (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) v with hf_def
+        set f' : ℝ → ℂ := fun t => c (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) (dsrig.mat_act n vzero vadd vsmul E Y v) with hf'_def
+        set g_bar : ℝ → ℝ := fun t => G m s v t with hgb_def
+        set g_bar' : ℝ → ℝ := fun t => (((m : ℕ) : ℝ) * A * exp (-A * t)) * G m s v t with hgb'_def
+        have h01 : (0 : ℝ) ≤ 1 := by linarith
+        have hf_deriv : ∀ t, 0 ≤ t → t ≤ 1 → dsrig.has_cderiv_within f (fun z => 0 ≤ z ∧ z ≤ 1) t (f' t)
+          intro t ht0 ht1; rw [hf_def, hf'_def]; exact hc.2 g0 hg0_iu Y hY_lie v t ht0 ht1
+        have hg_deriv : ∀ t, 0 ≤ t → t ≤ 1 → has_deriv_within g_bar (fun z => 0 ≤ z ∧ z ≤ 1) t (g_bar' t)
+          intro t _ _
+          have h1 := has_deriv_within.scale_id (-A) (fun z => 0 ≤ z ∧ z ≤ 1) t
+          have h2 := has_deriv_within.exp_comp (fun z => -A * z) (fun z => 0 ≤ z ∧ z ≤ 1) t (-A) h1
+          have h3 := has_deriv_within.neg (fun z => exp (-A * z)) (fun z => 0 ≤ z ∧ z ≤ 1) t (exp (-A * t) * (-A)) h2
+          have h4 := has_deriv_within.scale (((m : ℕ) : ℝ)) (fun z => -exp (-A * z)) (fun z => 0 ≤ z ∧ z ≤ 1) t (-(exp (-A * t) * (-A))) h3
+          have h5 := has_deriv_within.exp_comp (fun z => ((m : ℕ) : ℝ) * (-exp (-A * z))) (fun z => 0 ≤ z ∧ z ≤ 1) t (((m : ℕ) : ℝ) * -(exp (-A * t) * (-A))) h4
+          have h6 := has_deriv_within.scale K_v (fun z => exp (((m : ℕ) : ℝ) * (-exp (-A * z)))) (fun z => 0 ≤ z ∧ z ≤ 1) t _ h5
+          have hfn : (fun z => K_v * exp (((m : ℕ) : ℝ) * (-exp (-A * z)))) = g_bar
+            funext z; rw [hgb_def, hG_def, hKv_def]; ring
+          have hval : K_v * (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * (((m : ℕ) : ℝ) * -(exp (-A * t) * (-A)))) = g_bar' t
+            rw [hgb'_def, hG_def, hKv_def]; ring
+          rw [hfn, hval] at h6; exact h6
+        have hstart : complex.abs (f 0) ≤ g_bar 0
+          have hf0 : f 0 = complex.zero
+            rw [hf_def]
+            have heq : ∀ i < n, ∀ j < n, cmat.mul n g0 (expU (dsrig.cmat_scale 0 Y)) i j = g0 i j
+              intro i hi j hj
+              rw [cmat.mul_congr_right n g0 (expU (dsrig.cmat_scale 0 Y)) cmat.id i j
+                    (fun k hk => dr_exp_zero_eq_id n ε expU hexpU Y hY_lie k hk j hj)]
+              exact cmat.mul_id_right n g0 i j hj
+            rw [hc.1 _ g0 heq v]; exact hkill s v hv
+          rw [hf0, dr_abs_zero, hgb_def, hG_def, ← hKv_def]
+          have hpos := mul_pos.real _ _ (exp_pos (((m : ℕ) : ℝ) * (-exp (-A * 0)))) hKv_pos
+          linarith
+        have hstep_ode : ∀ t, 0 ≤ t → t < 1 → g_bar t ≤ complex.abs (f t) → complex.abs (f' t) < g_bar' t
+          intro t ht0 ht1 hge
+          have hgt_iu : cmat.is_indef_unitary n (dsrig.eps_real ε) (cmat.mul n g0 (expU (dsrig.cmat_scale t Y))) :=
+            dr_indef_unitary_mul n (dsrig.eps_real ε) g0 _ hg0_iu (hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) t Y hY_lie))
+          have hv_gen := dsrig.filtration_subset_generated n vzero vadd vsmul E hρ ε x s v hv
+          have hft_bd := hb _ hgt_iu v hv_gen
+          have hgb_lt : g_bar t < D * sqrt (ip v v).re + 1
+            rw [hf_def] at hge; linarith
+          -- Deduce `L + 1 + s < m * exp (-A * t)` from `exp (m * (-exp (-A * t)) + (L + 1 + s)) < 1`:
+          have harg_lt0 : ((m : ℕ) : ℝ) * (-exp (-A * t)) + ((L + 1 + s : ℕ) : ℝ) < 0
+            rw [hgb_def, hG_def] at hgb_lt
+            have hfac_pos : 0 < D * sqrt (ip v v).re + 1
+              have := mul_nonneg.real D (sqrt (ip v v).re) hD_nn (sqrt_nonneg (ip v v).re); linarith
+            have hexp_lt1 : exp (((m : ℕ) : ℝ) * (-exp (-A * t)) + ((L + 1 + s : ℕ) : ℝ)) < 1
+              rw [exp_add]
+              by_contra hge1
+              have hprod_ge : D * sqrt (ip v v).re + 1 ≤
+                  (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp (((L + 1 + s : ℕ) : ℝ))) * (D * sqrt (ip v v).re + 1) := by
+                nlinarith [hge1, hfac_pos]
+              have hr : (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp (((L + 1 + s : ℕ) : ℝ))) * (D * sqrt (ip v v).re + 1) =
+                  exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * (exp (((L + 1 + s : ℕ) : ℝ)) * (D * sqrt (ip v v).re + 1)) := by ring
+              linarith
+            by_contra hge0
+            have h1 := exp_ge_one_add (((m : ℕ) : ℝ) * (-exp (-A * t)) + ((L + 1 + s : ℕ) : ℝ))
+            linarith
+          -- Apply `dsrig.norm_apply_le_of_mem_filtration` and `ihd` at `(s + 1, mat_act Y v)`!
+          set w := dsrig.mat_act n vzero vadd vsmul E Y v with hw_def
+          have hlin := dsrig.norm_apply_le_of_mem_filtration n vzero vadd vsmul E ip hρ hB ε l ν hε hl_inj L x hx hU hL s v hv Y M_Y hMY_nn hY_bd
+          rw [← hw_def] at hlin
+          have hih := ihd (s + 1) w hlin.1 t ht0 (by linarith)
+          have hidx_eq : (s + 1) + d = m := by rw [hm_def]; omega
+          rw [hidx_eq, hG_def] at hih
+          have hf'_le : complex.abs (f' t) ≤ G m (s + 1) w t
+            rw [hf'_def, hG_def]; exact hih
+          -- Compare `G m (s + 1) w t` with `A * (L + 1 + s) * G m s v t < g_bar' t`!
+          have hexp_succ : exp (((L + 1 + (s + 1) : ℕ) : ℝ)) = exp 1 * exp (((L + 1 + s : ℕ) : ℝ))
+            have hnat : L + 1 + (s + 1) = (L + 1 + s) + 1 := by omega
+            have hcast : (((L + 1 + s) + 1 : ℕ) : ℝ) = ((L + 1 + s : ℕ) : ℝ) + 1 := by simp
+            rw [hnat, hcast, exp_add]; ring
+          have hnorm_fac : D * sqrt (ip w w).re + 1 ≤
+              (C_n * M_Y + 1) * ((L + 1 + s : ℕ) : ℝ) * (D * sqrt (ip v v).re + 1)
+            have hDw : D * sqrt (ip w w).re ≤ D * (C_n * ((L + 1 + s : ℕ) : ℝ) * M_Y * sqrt (ip v v).re)
+              have hstep := hlin.2.2
+              rw [← hCn_def] at hstep
+              exact mul_le_mul_of_nonneg_left.real _ _ D hstep hD_nn
+            have hLs_ge1 : (1 : ℝ) ≤ ((L + 1 + s : ℕ) : ℝ)
+              have hnat : L + 1 + s = (L + s) + 1 := by omega
+              have hcast : (((L + s) + 1 : ℕ) : ℝ) = ((L + s : ℕ) : ℝ) + 1 := by simp
+              have hnn := dr_nat_cast_nn (L + s)
+              rw [hnat, hcast]; linarith
+            have hCM_nn : 0 ≤ C_n * M_Y := mul_nonneg.real C_n M_Y (by linarith) hMY_nn
+            have hDv_nn : 0 ≤ D * sqrt (ip v v).re := mul_nonneg.real D (sqrt (ip v v).re) hD_nn (sqrt_nonneg (ip v v).re)
+            nlinarith [hDw, hLs_ge1, hCM_nn, hDv_nn]
+          have hG_step : G m (s + 1) w t ≤ A * ((L + 1 + s : ℕ) : ℝ) * g_bar t
+            have he1 : 0 < exp (((m : ℕ) : ℝ) * (-exp (-A * t))) := exp_pos (((m : ℕ) : ℝ) * (-exp (-A * t)))
+            have he2 : 0 < exp 1 := exp_pos 1
+            have he3 : 0 < exp (((L + 1 + s : ℕ) : ℝ)) := exp_pos (((L + 1 + s : ℕ) : ℝ))
+            have hpos1 : 0 < exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp 1 * exp (((L + 1 + s : ℕ) : ℝ)) :=
+              mul_pos.real _ _ (mul_pos.real _ _ he1 he2) he3
+            have hpos1_nn : 0 ≤ exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp 1 * exp (((L + 1 + s : ℕ) : ℝ)) := by linarith [hpos1]
+            have hm := mul_le_mul_of_nonneg_left.real (D * sqrt (ip w w).re + 1) ((C_n * M_Y + 1) * ((L + 1 + s : ℕ) : ℝ) * (D * sqrt (ip v v).re + 1)) (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp 1 * exp (((L + 1 + s : ℕ) : ℝ))) hnorm_fac hpos1_nn
+            have hL : G m (s + 1) w t = (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp 1 * exp (((L + 1 + s : ℕ) : ℝ))) * (D * sqrt (ip w w).re + 1)
+              rw [hG_def, hexp_succ]; ring
+            have hR : A * ((L + 1 + s : ℕ) : ℝ) * g_bar t = (exp (((m : ℕ) : ℝ) * (-exp (-A * t))) * exp 1 * exp (((L + 1 + s : ℕ) : ℝ))) * ((C_n * M_Y + 1) * ((L + 1 + s : ℕ) : ℝ) * (D * sqrt (ip v v).re + 1))
+              rw [hgb_def, hG_def]
+              have hA_un : A = exp 1 * (C_n * M_Y + 1) := hA_def
+              set E_at := exp (((m : ℕ) : ℝ) * (-exp (-A * t)))
+              rw [hA_un]; ring
+            rw [hL, hR]; exact hm
+          have hgb_pos : 0 < g_bar t
+            rw [hgb_def, hG_def, ← hKv_def]
+            exact mul_pos.real _ _ (exp_pos (((m : ℕ) : ℝ) * (-exp (-A * t)))) hKv_pos
+          have hAG_pos : 0 < A * g_bar t := mul_pos.real A (g_bar t) hA_pos hgb_pos
+          have hfinal_lt : A * ((L + 1 + s : ℕ) : ℝ) * g_bar t < g_bar' t
+            have hlt_exp : ((L + 1 + s : ℕ) : ℝ) < ((m : ℕ) : ℝ) * exp (-A * t) := by linarith [harg_lt0]
+            have hm := mul_lt_mul_of_pos_left.real ((L + 1 + s : ℕ) : ℝ) (((m : ℕ) : ℝ) * exp (-A * t)) (A * g_bar t) hlt_exp hAG_pos
+            have hL : A * ((L + 1 + s : ℕ) : ℝ) * g_bar t = (A * g_bar t) * ((L + 1 + s : ℕ) : ℝ) := by ring
+            have hR : g_bar' t = (A * g_bar t) * (((m : ℕ) : ℝ) * exp (-A * t)) := by rw [hgb'_def, ← hgb_def]; ring
+            rw [hL, hR]; exact hm
+          linarith
+        have hode := dsrig.ode_norm_le_of_deriv f f' g_bar g_bar' 0 1 h01 hf_deriv hg_deriv hstart hstep_ode
+        intro t ht0 ht1
+        have h := hode t ht0 ht1
+        rw [hf_def, hgb_def] at h; exact h
+    -- Send `d → ∞` at `t = 1` via `exp_ge_one_add` and `exists_nat_gt.real`:
+    intro s v hv
+    set z := c (cmat.mul n g0 (expU Y)) v with hz_def
+    have hz_eq1 : z = c (cmat.mul n g0 (expU (dsrig.cmat_scale 1 Y))) v
+      rw [hz_def]; apply hc.1
+      intro i hi j hj
+      apply cmat.mul_congr_right; intro k hk
+      exact (dr_exp_one_eq n ε expU hexpU Y hY_lie k hk j hj).symm
+    by_contra hnz
+    have hr_pos : 0 < complex.abs z := dr_abs_pos_of_ne_zero z hnz
+    set α : ℝ := exp (-A * 1) with hα_def
+    have hα_pos : 0 < α := by rw [hα_def]; exact exp_pos (-A * 1)
+    set K_v : ℝ := exp (((L + 1 + s : ℕ) : ℝ)) * (D * sqrt (ip v v).re + 1) with hKv_def
+    have hKv_pos : 0 < K_v
+      rw [hKv_def]
+      have hd_sq := mul_nonneg.real D (sqrt (ip v v).re) hD_nn (sqrt_nonneg (ip v v).re)
+      exact mul_pos.real _ _ (exp_pos (((L + 1 + s : ℕ) : ℝ))) (by linarith)
+    have hrα_pos : 0 < complex.abs z * α := mul_pos.real _ _ hr_pos hα_pos
+    obtain ⟨d, hd⟩ := exists_nat_gt.real (K_v / (complex.abs z * α))
+    have hb_d := hbar d s v hv 1 (by linarith) (by linarith)
+    rw [← hz_eq1, hG_def, ← hα_def, ← hKv_def] at hb_d
+    have hmul_pos : 0 < exp (((s + d : ℕ) : ℝ) * α) := exp_pos (((s + d : ℕ) : ℝ) * α)
+    have hinv_exp : exp (((s + d : ℕ) : ℝ) * (-α)) * exp (((s + d : ℕ) : ℝ) * α) = 1
+      rw [← exp_add]; have hz0 : ((s + d : ℕ) : ℝ) * (-α) + ((s + d : ℕ) : ℝ) * α = 0 := by ring; rw [hz0, exp_zero]
+    have hprod_le : complex.abs z * exp (((s + d : ℕ) : ℝ) * α) ≤ K_v
+      have h1 := mul_le_mul_of_nonneg_right.real _ _ (exp (((s + d : ℕ) : ℝ) * α)) hb_d (by linarith)
+      have h2 : (exp (((s + d : ℕ) : ℝ) * (-α)) * K_v) * exp (((s + d : ℕ) : ℝ) * α) = K_v
+        have hr : (exp (((s + d : ℕ) : ℝ) * (-α)) * K_v) * exp (((s + d : ℕ) : ℝ) * α) =
+            (exp (((s + d : ℕ) : ℝ) * (-α)) * exp (((s + d : ℕ) : ℝ) * α)) * K_v := by ring
+        rw [hr, hinv_exp]; ring
+      linarith
+    have hlin_ge : 1 + ((d : ℕ) : ℝ) * α ≤ exp (((s + d : ℕ) : ℝ) * α)
+      have h1 := exp_ge_one_add (((s + d : ℕ) : ℝ) * α)
+      have hcast : ((s + d : ℕ) : ℝ) = ((s : ℕ) : ℝ) + ((d : ℕ) : ℝ)
+        apply nat.induct (fun k => ((s + k : ℕ) : ℝ) = ((s : ℕ) : ℝ) + ((k : ℕ) : ℝ))
+        · simp
+        · intro k ihk; have h2 : s + (k + 1) = (s + k) + 1 := by omega; rw [h2]; simp [ihk]; ring
+      have hs_nn := dr_nat_cast_nn s
+      rw [hcast] at h1 ⊢; nlinarith [h1, hs_nn, hα_pos]
+    have hlt_K : K_v < complex.abs z * (1 + ((d : ℕ) : ℝ) * α)
+      have hmul_gt : K_v < ((d : ℕ) : ℝ) * (complex.abs z * α)
+        have h1 := mul_lt_mul_of_pos_right.real (K_v / (complex.abs z * α)) ((d : ℕ) : ℝ) (complex.abs z * α) hd hrα_pos
+        have hne : complex.abs z * α ≠ 0 := by linarith
+        have hcanc : K_v / (complex.abs z * α) * (complex.abs z * α) = K_v := by field_simp [hne]
+        linarith
+      nlinarith [hmul_gt, hr_pos]
+    nlinarith [hprod_le, hlin_ge, hlt_K, hr_pos]
+  -- Double-exponential factorization `g = E1 * E2 = expU X * expU Y`:
+  have hε_real := dr_is_sign_vec_eps_real n ε hε
+  obtain ⟨X, Y, E1, E2, hX_lie, hY_lie, hXE1, hYE2, hg_eq⟩ :=
+    cmat.exists_eq_exp_mul_exp_indef_unitary n (dsrig.eps_real ε) hε_real g hg
+  have hE1_eq : ∀ i < n, ∀ j < n, E1 i j = expU X i j :=
+    cmat.has_exp_unique n X E1 (expU X) hXE1 (hexpU.1 X hX_lie)
+  have hE2_eq : ∀ i < n, ∀ j < n, E2 i j = expU Y i j :=
+    cmat.has_exp_unique n Y E2 (expU Y) hYE2 (hexpU.1 Y hY_lie)
+  have hkill_X : ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v → c (expU X) v = complex.zero
+    intro s v hv
+    have h1 := hstep_exp X cmat.id hX_lie (dr_indef_unitary_id n (dsrig.eps_real ε)) hy s v hv
+    have hcon : ∀ i < n, ∀ j < n, cmat.mul n cmat.id (expU X) i j = expU X i j
+      intro i hi j hj; exact cmat.mul_id_left n (expU X) i j hi
+    rw [← hc.1 _ _ hcon v]; exact h1
+  have hkill_XY : ∀ s : ℕ, ∀ v : α, dsrig.filtration n vzero vadd vsmul E ε x s v → c (cmat.mul n (expU X) (expU Y)) v = complex.zero :=
+    hstep_exp Y (expU X) hY_lie (hexpU.2.1 X hX_lie) hkill_X
+  have hg_XY : ∀ i < n, ∀ j < n, g i j = cmat.mul n (expU X) (expU Y) i j
+    intro i hi j hj
+    rw [hg_eq i hi j hj,
+        cmat.mul_congr_left n E1 (expU X) E2 i j (fun k hk => hE1_eq i hi k hk),
+        cmat.mul_congr_right n (expU X) E2 (expU Y) i j (fun k hk => hE2_eq k hk j hj)]
+  rw [hc.1 g _ hg_XY x]
+  exact hkill_XY 0 x (dsrig.self_mem_filtration n vzero vadd vsmul E hρ ε x 0)
+
+
+-- ============================================================================
+-- SECTION 3: Unitary Representations & Derived Action Adjointness
+--   (`AnalyticVectors.lean:38-65`)
+-- ============================================================================
+
+-> dsrig.is_linear_map (vadd_a : α → α → α) (vsmul_a : ℂ → α → α)
+    (vadd_b : β → β → β) (vsmul_b : ℂ → β → β) (f : α → β) : Prop :=
+  (∀ u v : α, f (vadd_a u v) = vadd_b (f u) (f v)) ∧
+  (∀ c : ℂ, ∀ u : α, f (vsmul_a c u) = vsmul_b c (f u))
+
+-> dsrig.is_unitary_rep (n : ℕ) (vzero_x : β) (vadd_x : β → β → β) (vsmul_x : ℂ → β → β)
+    (B : β → β → ℂ) (ε : ℕ → ℤ) (π : (ℕ → ℕ → ℂ) → β → β) : Prop :=
+  GlSemiInner vzero_x vadd_x vsmul_x B ∧
+  (∀ g1 g2 : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, g1 i j = g2 i j) → ∀ x : β, π g1 x = π g2 x) ∧
+  (∀ x : β, π cmat.id x = x) ∧
+  (∀ g1 g2 : ℕ → ℕ → ℂ,
+    cmat.is_indef_unitary n (dsrig.eps_real ε) g1 →
+    cmat.is_indef_unitary n (dsrig.eps_real ε) g2 →
+    ∀ x : β, π (cmat.mul n g1 g2) x = π g1 (π g2 x)) ∧
+  (∀ g : ℕ → ℕ → ℂ, cmat.is_indef_unitary n (dsrig.eps_real ε) g →
+    ∀ x y : β, B (π g x) (π g y) = B x y)
+
+-> dsrig.is_derived_action (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (ε : ℕ → ℤ)
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (π : (ℕ → ℕ → ℂ) → β → β) (ι : α → β) (B : β → β → ℂ) : Prop :=
+  ∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+  ∀ (v : α) (w : β),
+    dsrig.has_cderiv_within
+      (fun t => B w (π (expU (dsrig.cmat_scale t Y)) (ι v)))
+      (fun _ => True) 0
+      (B w (ι (dsrig.mat_act n vzero vadd vsmul E Y v)))
+
+-- Private helpers for Sections 3 & 4:
+private + dr_linear_map_zero (vzero_a : α) (vadd_a : α → α → α) (vsmul_a : ℂ → α → α)
+    (vzero_b : β) (vadd_b : β → β → β) (vsmul_b : ℂ → β → β)
+    (hCa : CMod vzero_a vadd_a vsmul_a) (hCb : CMod vzero_b vadd_b vsmul_b)
+    (f : α → β) (hf : dsrig.is_linear_map vadd_a vsmul_a vadd_b vsmul_b f) :
+    f vzero_a = vzero_b
+  have h := hf.2 complex.zero vzero_a
+  rw [hCa.smul_zero_c, hCb.smul_zero_c] at h; exact h
+
+private + dr_indef_unitary_inv (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g) :
+    cmat.is_indef_unitary n s (cmat.inv n g) ∧
+    (∀ i < n, ∀ j < n, cmat.mul n g (cmat.inv n g) i j = cmat.id i j) ∧
+    (∀ i < n, ∀ j < n, cmat.mul n (cmat.inv n g) g i j = cmat.id i j)
+  obtain ⟨hdet, hinv_eq⟩ := cmat.indef_unitary_inv_eq n s hs g hg
+  have hmul_r : ∀ i < n, ∀ j < n, cmat.mul n g (cmat.inv n g) i j = cmat.id i j :=
+    fun i hi j hj => cmat.mul_inv_eq_id n g hdet i hi j hj
+  have hmul_l : ∀ i < n, ∀ j < n, cmat.mul n (cmat.inv n g) g i j = cmat.id i j :=
+    fun i hi j hj => cmat.inv_mul_eq_id n g hdet i hi j hj
+  refine ⟨?_, hmul_r, hmul_l⟩
+  have hdiag_sq : ∀ i < n, ∀ j < n, cmat.mul n (cmat.diag_real s) (cmat.diag_real s) i j = cmat.id i j
+    intro i hi j hj; unfold cmat.mul cmat.diag_real cmat.id
+    have hcon : ∀ k < n, complex.mul (if i = k then complex.of_real (s i) else complex.zero)
+          (if k = j then complex.of_real (s k) else complex.zero) =
+        if k = i then (if i = j then complex.one else complex.zero) else complex.zero
+      intro k _
+      by_cases hki : k = i
+      · rw [if_pos hki, hki, if_pos (by rfl)]
+        by_cases hij : i = j
+        · rw [if_pos hij, if_pos hij, ← complex.of_real_mul]
+          have h1 := hs i hi; cases h1 with hp hm
+          · rw [hp]; simp [complex.of_real_one]
+          · rw [hm]; have hr : (-1 : ℝ) * (-1 : ℝ) = 1 := by ring; rw [hr, complex.of_real_one]
+        · rw [if_neg hij, if_neg hij, complex.mul_zero_r]
+      · have hik : i ≠ k := by intro h; exact hki h.symm
+        rw [if_neg hik, if_neg hki, complex.mul_zero_l]
+    rw [csum.congr n _ _ hcon, csum.single n i _ hi]
+  have hdiag_adj : ∀ i < n, ∀ j < n, cmat.adj (cmat.diag_real s) i j = cmat.diag_real s i j
+    intro i _ j _; unfold cmat.adj cmat.diag_real
+    by_cases hji : j = i
+    · rw [if_pos hji, if_pos hji.symm, hji]; apply complex.ext <;> simp
+    · rw [if_neg hji, if_neg (by intro h; exact hji h.symm)]; apply complex.ext <;> simp
+  have hadj_mul : ∀ (A B : ℕ → ℕ → ℂ), ∀ i < n, ∀ j < n,
+      cmat.adj (cmat.mul n A B) i j = cmat.mul n (cmat.adj B) (cmat.adj A) i j
+    intro A B i _ j _; unfold cmat.adj cmat.mul
+    rw [csum.conj]; apply csum.congr; intro k _; rw [complex.conj_mul, complex.mul_comm]
+  have hadj_inv : ∀ i < n, ∀ j < n,
+      cmat.adj (cmat.inv n g) i j = cmat.mul n (cmat.mul n (cmat.diag_real s) g) (cmat.diag_real s) i j
+    intro i hi j hj
+    have h1 : cmat.adj (cmat.inv n g) i j = cmat.adj (cmat.mul n (cmat.mul n (cmat.diag_real s) (cmat.adj g)) (cmat.diag_real s)) i j
+      unfold cmat.adj; rw [hinv_eq j hj i hi]
+    have h2 : cmat.mul n (cmat.adj (cmat.diag_real s)) (cmat.adj (cmat.mul n (cmat.diag_real s) (cmat.adj g))) i j =
+        cmat.mul n (cmat.diag_real s) (cmat.adj (cmat.mul n (cmat.diag_real s) (cmat.adj g))) i j
+      apply cmat.mul_congr_left; intro k hk; exact hdiag_adj i hi k hk
+    have h3 : cmat.mul n (cmat.diag_real s) (cmat.adj (cmat.mul n (cmat.diag_real s) (cmat.adj g))) i j =
+        cmat.mul n (cmat.diag_real s) (cmat.mul n (cmat.adj (cmat.adj g)) (cmat.adj (cmat.diag_real s))) i j
+      apply cmat.mul_congr_right; intro k hk; exact hadj_mul (cmat.diag_real s) (cmat.adj g) k hk j hj
+    have hgg : ∀ p < n, ∀ q < n, cmat.adj (cmat.adj g) p q = g p q
+      intro p _ q _; unfold cmat.adj; exact complex.conj_conj (g p q)
+    have h4 : cmat.mul n (cmat.mul n (cmat.diag_real s) (cmat.adj (cmat.adj g))) (cmat.adj (cmat.diag_real s)) i j =
+        cmat.mul n (cmat.mul n (cmat.diag_real s) (cmat.adj (cmat.adj g))) (cmat.diag_real s) i j
+      apply cmat.mul_congr_right; intro k hk; exact hdiag_adj k hk j hj
+    have h5 : cmat.mul n (cmat.mul n (cmat.diag_real s) (cmat.adj (cmat.adj g))) (cmat.diag_real s) i j =
+        cmat.mul n (cmat.mul n (cmat.diag_real s) g) (cmat.diag_real s) i j
+      apply cmat.mul_congr_left; intro k hk
+      apply cmat.mul_congr_right; intro r hr; exact hgg r hr k hk
+    rw [h1, hadj_mul _ _ i hi j hj, h2, h3, ← cmat.mul_assoc, h4, h5]
+  intro i hi j hj
+  have hL1 : ∀ k < n, cmat.mul n (cmat.adj (cmat.inv n g)) (cmat.diag_real s) i k = cmat.mul n (cmat.diag_real s) g i k
+    intro k hk
+    have ha1 : cmat.mul n (cmat.adj (cmat.inv n g)) (cmat.diag_real s) i k =
+        cmat.mul n (cmat.mul n (cmat.mul n (cmat.diag_real s) g) (cmat.diag_real s)) (cmat.diag_real s) i k
+      apply cmat.mul_congr_left; intro r hr; exact hadj_inv i hi r hr
+    have ha2 : cmat.mul n (cmat.mul n (cmat.diag_real s) g) (cmat.mul n (cmat.diag_real s) (cmat.diag_real s)) i k =
+        cmat.mul n (cmat.mul n (cmat.diag_real s) g) cmat.id i k
+      apply cmat.mul_congr_right; intro r hr; exact hdiag_sq r hr k hk
+    rw [ha1, cmat.mul_assoc, ha2, cmat.mul_id_right n (cmat.mul n (cmat.diag_real s) g) i k hk]
+  have hf1 : cmat.mul n (cmat.mul n (cmat.adj (cmat.inv n g)) (cmat.diag_real s)) (cmat.inv n g) i j =
+      cmat.mul n (cmat.mul n (cmat.diag_real s) g) (cmat.inv n g) i j
+    apply cmat.mul_congr_left; intro k hk; exact hL1 k hk
+  have hf2 : cmat.mul n (cmat.diag_real s) (cmat.mul n g (cmat.inv n g)) i j =
+      cmat.mul n (cmat.diag_real s) cmat.id i j
+    apply cmat.mul_congr_right; intro k hk; exact hmul_r k hk j hj
+  rw [hf1, cmat.mul_assoc, hf2, cmat.mul_id_right n (cmat.diag_real s) i j hj]
+
+private + dr_exp_congr (n : ℕ) (ε : ℕ → ℤ) (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hexpU : dsrig.is_exp_map n ε expU) (Y1 Y2 : ℕ → ℕ → ℂ)
+    (h1 : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y1)
+    (h2 : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y2)
+    (heq : ∀ i < n, ∀ j < n, Y1 i j = Y2 i j) :
+    ∀ i < n, ∀ j < n, expU Y1 i j = expU Y2 i j
+  have h1' : cmat.has_exp n Y2 (expU Y1) :=
+    cmat.has_exp_congr n Y1 Y2 (expU Y1) (expU Y1) heq (fun _ _ _ _ => rfl) (hexpU.1 Y1 h1)
+  exact cmat.has_exp_unique n Y2 (expU Y1) (expU Y2) h1' (hexpU.1 Y2 h2)
+
+-- `AnalyticVectors.lean:38`: Every derived action produces a `dsrig.is_coeff_map` for `g, v ↦ B w (π g (ι v))`!
++ dsrig.derived_action_is_coeff_map (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (vzero_x : β) (vadd_x : β → β → β) (vsmul_x : ℂ → β → β)
+    (B : β → β → ℂ) (ε : ℕ → ℤ) (hε : orb.is_signs n ε)
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (hexpU : dsrig.is_exp_map n ε expU)
+    (π : (ℕ → ℕ → ℂ) → β → β) (ι : α → β)
+    (hunit : dsrig.is_unitary_rep n vzero_x vadd_x vsmul_x B ε π)
+    (hd : dsrig.is_derived_action n vzero vadd vsmul E ε expU π ι B)
+    (w : β) :
+    dsrig.is_coeff_map n vzero vadd vsmul E ε expU (fun g v => B w (π g (ι v)))
+  obtain ⟨_, hπ_congr, hπ_id, hπ_mul, hπ_inv⟩ := hunit
+  refine ⟨?_, ?_⟩
+  · intro g1 g2 h12 v; rw [hπ_congr g1 g2 h12 (ι v)]
+  · intro g hg Y hY v t ht0 ht1
+    set g1 := cmat.mul n g (expU (dsrig.cmat_scale t Y)) with hg1_def
+    have hg1_iu : cmat.is_indef_unitary n (dsrig.eps_real ε) g1
+      rw [hg1_def]
+      exact dr_indef_unitary_mul n (dsrig.eps_real ε) g _ hg (hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) t Y hY))
+    obtain ⟨hg1_inv_iu, hg1_mul_r, _⟩ := dr_indef_unitary_inv n (dsrig.eps_real ε) (dr_is_sign_vec_eps_real n ε hε) g1 hg1_iu
+    set w1 := π (cmat.inv n g1) w with hw1_def
+    have hπ_w1 : π g1 w1 = w
+      rw [hw1_def, ← hπ_mul g1 (cmat.inv n g1) hg1_iu hg1_inv_iu w, hπ_congr _ cmat.id hg1_mul_r w, hπ_id w]
+    have hshift := dsrig.has_cderiv_within_shift
+      (fun r => B w1 (π (expU (dsrig.cmat_scale r Y)) (ι v)))
+      (fun z => 0 ≤ z ∧ z ≤ 1) t (B w1 (ι (dsrig.mat_act n vzero vadd vsmul E Y v))) (hd Y hY v w1)
+    have hval_eq : B w1 (ι (dsrig.mat_act n vzero vadd vsmul E Y v)) =
+        B w (π g1 (ι (dsrig.mat_act n vzero vadd vsmul E Y v)))
+      rw [← hπ_inv g1 hg1_iu w1 (ι (dsrig.mat_act n vzero vadd vsmul E Y v)), hπ_w1]
+    rw [hval_eq] at hshift
+    have hcon_fn : ∀ u : ℝ, (fun z => 0 ≤ z ∧ z ≤ 1) u →
+        B w1 (π (expU (dsrig.cmat_scale (u - t) Y)) (ι v)) =
+        B w (π (cmat.mul n g (expU (dsrig.cmat_scale u Y))) (ι v))
+      intro u _
+      have hsplit : ∀ i < n, ∀ j < n,
+          cmat.mul n g1 (expU (dsrig.cmat_scale (u - t) Y)) i j =
+          cmat.mul n g (expU (dsrig.cmat_scale u Y)) i j
+        intro i hi j hj
+        rw [hg1_def, cmat.mul_assoc n g (expU (dsrig.cmat_scale t Y)) (expU (dsrig.cmat_scale (u - t) Y)) i j]
+        apply cmat.mul_congr_right; intro k hk
+        rw [hexpU.2.2 Y hY t (u - t) k hk j hj]
+        have htu : t + (u - t) = u := by ring
+        rw [htu]
+      have hex_u_iu := hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) (u - t) Y hY)
+      rw [← hπ_inv g1 hg1_iu w1 (π (expU (dsrig.cmat_scale (u - t) Y)) (ι v)), hπ_w1,
+          ← hπ_mul g1 (expU (dsrig.cmat_scale (u - t) Y)) hg1_iu hex_u_iu (ι v),
+          hπ_congr _ _ hsplit (ι v)]
+    exact dsrig.has_cderiv_within_congr (fun u => B w1 (π (expU (dsrig.cmat_scale (u - t) Y)) (ι v))) (fun u => B w (π (cmat.mul n g (expU (dsrig.cmat_scale u Y))) (ι v))) (fun z => 0 ≤ z ∧ z ≤ 1) t (B w (π g1 (ι (dsrig.mat_act n vzero vadd vsmul E Y v)))) ⟨ht0, ht1⟩ hcon_fn hshift
+
+-- `AnalyticVectors.lean:59`: Infinitesimal adjointness `B (ι (E a b v)) (ι w) = (ε a * ε b) * B (ι v) (ι (E b a w))`!
++ dsrig.derived_action_form_E_eq_sign_mul (n : ℕ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (E : ℕ → ℕ → α → α) (hρ : GlMod n vzero vadd vsmul E)
+    (vzero_x : β) (vadd_x : β → β → β) (vsmul_x : ℂ → β → β) (hCx : CMod vzero_x vadd_x vsmul_x)
+    (B : β → β → ℂ) (ε : ℕ → ℤ) (hε : orb.is_signs n ε)
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (hexpU : dsrig.is_exp_map n ε expU)
+    (π : (ℕ → ℕ → ℂ) → β → β) (ι : α → β)
+    (hι : dsrig.is_linear_map vadd vsmul vadd_x vsmul_x ι)
+    (hunit : dsrig.is_unitary_rep n vzero_x vadd_x vsmul_x B ε π)
+    (hd : dsrig.is_derived_action n vzero vadd vsmul E ε expU π ι B)
+    (a b : ℕ) (ha : a < n) (hb : b < n) (v w : α) :
+    B (ι (E a b v)) (ι w) = complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))
+  have hC := hρ.cmod
+  obtain ⟨hB, hπ_congr, hπ_id, hπ_mul, hπ_inv⟩ := hunit
+  -- Step 1: Skew-adjointness for every `Y ∈ 𝔲(diag ε)`: `B (ι (mat_act Y v)) (ι w) = -B (ι v) (ι (mat_act Y w))`!
+  have hskew : ∀ Y : ℕ → ℕ → ℂ, cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Y →
+      B (ι (dsrig.mat_act n vzero vadd vsmul E Y v)) (ι w) =
+      complex.neg (B (ι v) (ι (dsrig.mat_act n vzero vadd vsmul E Y w)))
+    intro Y hY
+    have hd1 := dsrig.has_cderiv_within_conj
+      (fun t => B (ι w) (π (expU (dsrig.cmat_scale t Y)) (ι v)))
+      (fun _ => True) 0 (B (ι w) (ι (dsrig.mat_act n vzero vadd vsmul E Y v))) (hd Y hY v (ι w))
+    set negY := dsrig.cmat_scale (-1) Y with hnegY_def
+    have hnegY_lie : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) negY := by
+      rw [hnegY_def]; exact dr_indef_unitary_lie_scale n (dsrig.eps_real ε) (-1) Y hY
+    have hd2 := hd negY hnegY_lie w (ι v)
+    have hfn_eq : ∀ t : ℝ, (fun _ => True) t →
+        complex.conj (B (ι w) (π (expU (dsrig.cmat_scale t Y)) (ι v))) =
+        B (ι v) (π (expU (dsrig.cmat_scale t negY)) (ι w))
+      intro t _
+      have ht_iu := hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) t Y hY)
+      have hmt_iu := hexpU.2.1 _ (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) (-t) Y hY)
+      have hmul_id : ∀ i < n, ∀ j < n,
+          cmat.mul n (expU (dsrig.cmat_scale (-t) Y)) (expU (dsrig.cmat_scale t Y)) i j = cmat.id i j
+        intro i hi j hj
+        rw [hexpU.2.2 Y hY (-t) t i hi j hj]
+        have h0 : -t + t = 0 := by ring
+        rw [h0]; exact dr_exp_zero_eq_id n ε expU hexpU Y hY i hi j hj
+      have hneg_eq : ∀ i < n, ∀ j < n, expU (dsrig.cmat_scale (-t) Y) i j = expU (dsrig.cmat_scale t negY) i j
+        have hY_eq : ∀ i < n, ∀ j < n, dsrig.cmat_scale (-t) Y i j = dsrig.cmat_scale t negY i j
+          intro i _ j _; rw [hnegY_def]; unfold dsrig.cmat_scale
+          rw [← complex.mul_assoc, ← complex.of_real_mul]; congr 1; congr 1; ring
+        exact dr_exp_congr n ε expU hexpU (dsrig.cmat_scale (-t) Y) (dsrig.cmat_scale t negY) (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) (-t) Y hY) (dr_indef_unitary_lie_scale n (dsrig.eps_real ε) t negY hnegY_lie) hY_eq
+      rw [hB.ip_conj_symm, ← hπ_inv _ hmt_iu (π (expU (dsrig.cmat_scale t Y)) (ι v)) (ι w),
+          ← hπ_mul _ _ hmt_iu ht_iu (ι v), hπ_congr _ cmat.id hmul_id (ι v), hπ_id (ι v),
+          hπ_congr _ _ hneg_eq (ι w)]
+    have hd1' := dsrig.has_cderiv_within_congr _ _ (fun _ => True) 0 _ (by trivial) hfn_eq hd1
+    have huniq := dsrig.has_cderiv_within_unique_univ _ 0 _ _ hd1' hd2
+    rw [hB.ip_conj_symm] at huniq
+    have hmat_neg : dsrig.mat_act n vzero vadd vsmul E negY w =
+        vsmul (complex.neg complex.one) (dsrig.mat_act n vzero vadd vsmul E Y w)
+      unfold dsrig.mat_act; rw [val_mod.vsum_smul vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro p _
+      rw [val_mod.vsum_smul vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro q _
+      rw [hnegY_def]; unfold dsrig.cmat_scale; rw [← hC.mul_smul]
+      congr 1
+      apply complex.ext <;> (unfold complex.mul complex.of_real complex.neg complex.one; simp; ring)
+    rw [hmat_neg, hι.2, hB.ip_smul_right] at huniq
+    rw [huniq]; ring
+  -- Step 2: Test `Y_z := (z * ε b) • single a b - (conj z * ε a) • single b a` at `z = 1` and `z = I`!
+  have htest : ∀ z : ℂ,
+      complex.add
+        (complex.mul (complex.conj z)
+          (complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι (E a b v)) (ι w)))
+                       (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι v) (ι (E b a w))))))
+        (complex.mul z
+          (complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι v) (ι (E a b w))))
+                       (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι (E b a v)) (ι w))))) = complex.zero
+    intro z
+    set Yz : ℕ → ℕ → ℂ := fun i j =>
+        complex.sub (complex.mul (complex.mul z (complex.of_real ((ε b : ℤ) : ℝ))) (dsrig.single_mat a b i j))
+                    (complex.mul (complex.mul (complex.conj z) (complex.of_real ((ε a : ℤ) : ℝ))) (dsrig.single_mat b a i j)) with hYz_def
+    have hYz_lie : cmat.is_indef_unitary_lie n (dsrig.eps_real ε) Yz
+      intro i hi j hj
+      have hmul_r : cmat.mul n (cmat.adj Yz) (cmat.diag_real (dsrig.eps_real ε)) i j =
+          complex.mul (complex.conj (Yz j i)) (complex.of_real (dsrig.eps_real ε j))
+        unfold cmat.mul cmat.adj cmat.diag_real
+        have hcon : ∀ k < n, complex.mul (complex.conj (Yz k i)) (if k = j then complex.of_real (dsrig.eps_real ε k) else complex.zero) =
+            if k = j then complex.mul (complex.conj (Yz j i)) (complex.of_real (dsrig.eps_real ε j)) else complex.zero
+          intro k _
+          by_cases hkj : k = j
+          · rw [if_pos hkj, if_pos hkj, hkj]
+          · rw [if_neg hkj, if_neg hkj, complex.mul_zero_r]
+        rw [csum.congr n _ _ hcon, csum.single n j _ hj]
+      have hmul_l : cmat.mul n (cmat.diag_real (dsrig.eps_real ε)) Yz i j =
+          complex.mul (complex.of_real (dsrig.eps_real ε i)) (Yz i j)
+        unfold cmat.mul cmat.diag_real
+        have hcon : ∀ k < n, complex.mul (if i = k then complex.of_real (dsrig.eps_real ε i) else complex.zero) (Yz k j) =
+            if k = i then complex.mul (complex.of_real (dsrig.eps_real ε i)) (Yz i j) else complex.zero
+          intro k _
+          by_cases hki : k = i
+          · rw [if_pos hki, hki, if_pos (by rfl)]
+          · rw [if_neg (by intro h; exact hki h.symm), if_neg hki, complex.mul_zero_l]
+        rw [csum.congr n _ _ hcon, csum.single n i _ hi]
+      rw [hmul_r, hmul_l, hYz_def]; unfold dsrig.eps_real dsrig.single_mat
+      have hconj_s : ∀ p q : ℕ, complex.conj (if p = a ∧ q = b then complex.one else complex.zero) =
+          if p = a ∧ q = b then complex.one else complex.zero
+        intro p q; by_cases h1 : p = a ∧ q = b
+        · rw [if_pos h1]; apply complex.ext <;> simp
+        · rw [if_neg h1]; apply complex.ext <;> simp
+      have hconj_s2 : ∀ p q : ℕ, complex.conj (if p = b ∧ q = a then complex.one else complex.zero) =
+          if p = b ∧ q = a then complex.one else complex.zero
+        intro p q; by_cases h1 : p = b ∧ q = a
+        · rw [if_pos h1]; apply complex.ext <;> simp
+        · rw [if_neg h1]; apply complex.ext <;> simp
+      have hcr_a : complex.conj (complex.of_real ((ε a : ℤ) : ℝ)) = complex.of_real ((ε a : ℤ) : ℝ) := by apply complex.ext <;> simp
+      have hcr_b : complex.conj (complex.of_real ((ε b : ℤ) : ℝ)) = complex.of_real ((ε b : ℤ) : ℝ) := by apply complex.ext <;> simp
+      rw [complex.conj_sub, complex.conj_mul, complex.conj_mul, complex.conj_mul, complex.conj_mul,
+          complex.conj_conj, hcr_a, hcr_b, hconj_s, hconj_s2]
+      by_cases h1 : i = a ∧ j = b
+      · have hji_ba : j = b ∧ i = a := ⟨h1.2, h1.1⟩
+        rw [if_pos h1, if_pos hji_ba, h1.1, h1.2]
+        by_cases h2 : a = b ∧ b = a
+        · rw [if_pos h2, if_pos ⟨h2.2, h2.1⟩, h2.1]; ring
+        · have h2' : ¬(b = a ∧ a = b) := by intro h; exact h2 ⟨h.2, h.1⟩
+          rw [if_neg h2, if_neg h2']; ring
+      · have hji_ba : ¬(j = b ∧ i = a) := by intro h; exact h1 ⟨h.2, h.1⟩
+        rw [if_neg h1, if_neg hji_ba]
+        by_cases h2 : i = b ∧ j = a
+        · have hji_ab : j = a ∧ i = b := ⟨h2.2, h2.1⟩
+          rw [if_pos h2, if_pos hji_ab, h2.1, h2.2]; ring
+        · have hji_ab : ¬(j = a ∧ i = b) := by intro h; exact h2 ⟨h.2, h.1⟩
+          rw [if_neg h2, if_neg hji_ab]; ring
+    have hact_Yz : ∀ u : α, dsrig.mat_act n vzero vadd vsmul E Yz u =
+        glmod.sub vadd vsmul
+          (vsmul (complex.mul z (complex.of_real ((ε b : ℤ) : ℝ))) (E a b u))
+          (vsmul (complex.mul (complex.conj z) (complex.of_real ((ε a : ℤ) : ℝ))) (E b a u))
+      intro u
+      have h1 := dsrig.mat_act_single n vzero vadd vsmul E hC a b ha hb u
+      have h2 := dsrig.mat_act_single n vzero vadd vsmul E hC b a hb ha u
+      rw [← h1, ← h2]
+      unfold dsrig.mat_act glmod.sub glmod.neg
+      rw [val_mod.vsum_smul vzero vadd vsmul hC, val_mod.vsum_smul vzero vadd vsmul hC,
+          val_mod.vsum_smul vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro p _
+      rw [val_mod.vsum_smul vzero vadd vsmul hC, val_mod.vsum_smul vzero vadd vsmul hC,
+          val_mod.vsum_smul vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC]
+      apply val_mod.vsum_congr; intro q _
+      rw [← hC.mul_smul, ← hC.mul_smul, ← hC.mul_smul, ← hC.add_smul, hYz_def]
+      congr 1; ring
+    have hsk := hskew Yz hYz_lie
+    rw [hact_Yz v, hact_Yz w] at hsk
+    unfold glmod.sub glmod.neg at hsk
+    rw [hι.1, hι.1, hι.2, hι.2, hι.2, hι.2, hι.2, hι.2,
+        dsrig.semi_ip_add_left vzero_x vadd_x vsmul_x B hB,
+        dsrig.semi_ip_smul_left vzero_x vadd_x vsmul_x B hB,
+        dsrig.semi_ip_smul_left vzero_x vadd_x vsmul_x B hB,
+        dsrig.semi_ip_smul_left vzero_x vadd_x vsmul_x B hB,
+        hB.ip_add_right, hB.ip_smul_right, hB.ip_smul_right, hB.ip_smul_right] at hsk
+    have hcr_a : complex.conj (complex.of_real ((ε a : ℤ) : ℝ)) = complex.of_real ((ε a : ℤ) : ℝ) := by apply complex.ext <;> simp
+    have hcr_b : complex.conj (complex.of_real ((ε b : ℤ) : ℝ)) = complex.of_real ((ε b : ℤ) : ℝ) := by apply complex.ext <;> simp
+    have hcn1 : complex.conj (complex.neg complex.one) = complex.neg complex.one := by apply complex.ext <;> simp
+    rw [complex.conj_mul, complex.conj_mul, complex.conj_conj, hcr_a, hcr_b, hcn1] at hsk
+    have hmove : complex.add (complex.add (complex.mul (complex.mul (complex.conj z) (complex.of_real ((ε b : ℤ) : ℝ))) (B (ι (E a b v)) (ι w)))
+          (complex.mul (complex.neg complex.one) (complex.mul (complex.mul z (complex.of_real ((ε a : ℤ) : ℝ))) (B (ι (E b a v)) (ι w)))))
+        (complex.add (complex.mul (complex.mul z (complex.of_real ((ε b : ℤ) : ℝ))) (B (ι v) (ι (E a b w))))
+          (complex.mul (complex.neg complex.one) (complex.mul (complex.mul (complex.conj z) (complex.of_real ((ε a : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))))) = complex.zero
+      rw [hsk]; ring
+    have hrearr : complex.add
+          (complex.mul (complex.conj z)
+            (complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι (E a b v)) (ι w)))
+                         (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι v) (ι (E b a w))))))
+          (complex.mul z
+            (complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι v) (ι (E a b w))))
+                         (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι (E b a v)) (ι w))))) =
+        complex.add (complex.add (complex.mul (complex.mul (complex.conj z) (complex.of_real ((ε b : ℤ) : ℝ))) (B (ι (E a b v)) (ι w)))
+            (complex.mul (complex.neg complex.one) (complex.mul (complex.mul z (complex.of_real ((ε a : ℤ) : ℝ))) (B (ι (E b a v)) (ι w)))))
+          (complex.add (complex.mul (complex.mul z (complex.of_real ((ε b : ℤ) : ℝ))) (B (ι v) (ι (E a b w))))
+            (complex.mul (complex.neg complex.one) (complex.mul (complex.mul (complex.conj z) (complex.of_real ((ε a : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))))) := by ring
+    rw [hrearr]; exact hmove
+  set P := complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι (E a b v)) (ι w)))
+                       (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι v) (ι (E b a w)))) with hP_def
+  set Q := complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι v) (ι (E a b w))))
+                       (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι (E b a v)) (ι w))) with hQ_def
+  have h1 := htest complex.one
+  have hI := htest (complex.mk 0 1)
+  have hc1 : complex.conj complex.one = complex.one := by apply complex.ext <;> simp
+  have hcI : complex.conj (complex.mk 0 1) = complex.neg (complex.mk 0 1) := by apply complex.ext <;> simp
+  have hI2 : complex.mul (complex.mk 0 1) (complex.mk 0 1) = complex.neg complex.one := by apply complex.ext <;> simp
+  rw [hc1, complex.mul_one_l, complex.mul_one_l] at h1
+  rw [hcI] at hI
+  have hP0 : P = complex.zero
+    have h2 : complex.mul (complex.mk 0 1) (complex.add (complex.mul (complex.neg (complex.mk 0 1)) P) (complex.mul (complex.mk 0 1) Q)) = complex.zero
+      rw [hI, complex.mul_zero_r]
+    have hPQ_sub : complex.sub P Q = complex.zero
+      have hre : complex.sub P Q =
+          complex.mul (complex.mk 0 1) (complex.add (complex.mul (complex.neg (complex.mk 0 1)) P) (complex.mul (complex.mk 0 1) Q))
+        have hstep : complex.mul (complex.mk 0 1) (complex.add (complex.mul (complex.neg (complex.mk 0 1)) P) (complex.mul (complex.mk 0 1) Q)) =
+            complex.add (complex.mul (complex.neg (complex.mul (complex.mk 0 1) (complex.mk 0 1))) P)
+                        (complex.mul (complex.mul (complex.mk 0 1) (complex.mk 0 1)) Q) := by ring
+        rw [hstep, hI2]; ring
+      rw [hre]; exact h2
+    have h2P : complex.add P P = complex.zero
+      have hre : complex.add P P = complex.add (complex.add P Q) (complex.sub P Q) := by ring
+      rw [hre, h1, hPQ_sub, complex.add_zero_r]
+    apply complex.ext
+    · have hre : (complex.add P P).re = complex.zero.re := by rw [h2P]
+      unfold complex.add complex.zero at hre ⊢; simp at hre ⊢; linarith
+    · have him : (complex.add P P).im = complex.zero.im := by rw [h2P]
+      unfold complex.add complex.zero at him ⊢; simp at him ⊢; linarith
+  have hmul_eb : complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) P = complex.zero := by rw [hP0, complex.mul_zero_r]
+  have heb2 : ε b * ε b = (1 : ℤ)
+    have h := hε b hb; cases h with hp hm
+    · rw [hp]; ring
+    · rw [hm]; ring
+  have hstep : complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) P =
+      complex.sub (B (ι (E a b v)) (ι w)) (complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (B (ι v) (ι (E b a w))))
+    rw [hP_def]
+    have h1r : complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (complex.of_real ((ε b : ℤ) : ℝ)) = complex.one
+      rw [← complex.of_real_mul, ← int_cast_mul.real, heb2]; simp [complex.of_real_one]
+    have h2r : complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (complex.of_real ((ε a : ℤ) : ℝ)) =
+        complex.of_real (((ε a * ε b : ℤ) : ℝ))
+      rw [← complex.of_real_mul, ← int_cast_mul.real]; congr 1; congr 1; ring
+    have hexp : complex.mul (complex.of_real ((ε b : ℤ) : ℝ))
+          (complex.sub (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (B (ι (E a b v)) (ι w)))
+                       (complex.mul (complex.of_real ((ε a : ℤ) : ℝ)) (B (ι v) (ι (E b a w))))) =
+        complex.sub (complex.mul (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (complex.of_real ((ε b : ℤ) : ℝ))) (B (ι (E a b v)) (ι w)))
+                    (complex.mul (complex.mul (complex.of_real ((ε b : ℤ) : ℝ)) (complex.of_real ((ε a : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))) := by ring
+    rw [hexp, h1r, h2r]; ring
+  rw [hstep] at hmul_eb
+  have hfin : B (ι (E a b v)) (ι w) = complex.add
+      (complex.sub (B (ι (E a b v)) (ι w)) (complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))))
+      (complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (B (ι v) (ι (E b a w)))) := by ring
+  rw [hfin, hmul_eb, complex.add_zero_l]
+
+
+-- ============================================================================
+-- SECTION 4: Discrete-Series Matrix-Coefficient Rigidity
+--   (`KernelFixes.lean:150-176`)
+-- ============================================================================
+
+private + dr_prod_ext (p q : α × γ) (h1 : fst p = fst q) (h2 : snd p = snd q) : p = q
+  cases p with a1 b1
+  cases q with a2 b2
+  simp [fst, snd] at h1 h2
+  rw [h1, h2]
+
+private + dr_prod_vsum_fst (vzero : α) (vadd : α → α → α) (dzero : γ) (dadd : γ → γ → γ)
+    (m : ℕ) (f : ℕ → α × γ) :
+    fst (val_mod.vsum (vzero, dzero) (fun p q => (vadd (fst p) (fst q), dadd (snd p) (snd q))) m f) =
+      val_mod.vsum vzero vadd m (fun k => fst (f k))
+  apply nat.induct (fun t =>
+      fst (val_mod.vsum (vzero, dzero) (fun p q => (vadd (fst p) (fst q), dadd (snd p) (snd q))) t f) =
+        val_mod.vsum vzero vadd t (fun k => fst (f k)))
+  · rw [val_mod.vsum_zero, val_mod.vsum_zero]; rfl
+  · intro t iht; rw [val_mod.vsum_succ, val_mod.vsum_succ, ← iht]; rfl
+
+private + dr_prod_vsum_snd (vzero : α) (vadd : α → α → α) (dzero : γ) (dadd : γ → γ → γ)
+    (m : ℕ) (f : ℕ → α × γ) :
+    snd (val_mod.vsum (vzero, dzero) (fun p q => (vadd (fst p) (fst q), dadd (snd p) (snd q))) m f) =
+      val_mod.vsum dzero dadd m (fun k => snd (f k))
+  apply nat.induct (fun t =>
+      snd (val_mod.vsum (vzero, dzero) (fun p q => (vadd (fst p) (fst q), dadd (snd p) (snd q))) t f) =
+        val_mod.vsum dzero dadd t (fun k => snd (f k)))
+  · rw [val_mod.vsum_zero, val_mod.vsum_zero]; rfl
+  · intro t iht; rw [val_mod.vsum_succ, val_mod.vsum_succ, ← iht]; rfl
+
+-- FLAGSHIP 6.3B (`KernelFixes.lean:150-176`): Discrete-Series Matrix-Coefficient Rigidity!
+-- Works directly on `M × D` with `GlSemiInner` — ZERO subtypes, ZERO injectivity assumption on `ι`!
+-- If `l` has gap `h_gap ≥ 500 n^3`, `π` is unitary wrt `B` with derived action `E` along `ι`,
+-- `v` is K-highest of lowest K-type `Λ` with `ι (Ω v) = c_cas • ι v` (`c_cas ≥ casimir_value l`),
+-- and `(D, E_ds, ip_ds, x_ds, ds_eval)` is any unitary discrete-series model of parameter `l`,
+-- then for EVERY `g ∈ U(diag ε)`:
+--   `B (ι v) (π g (ι v)) = B (ι v) (ι v) * ds_eval g x_ds`!
++ dsrig.coeff_eq_ds_coeff_of_is_k_highest (n : ℕ)
+    (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (E : ℕ → ℕ → α → α)
+    (hρ : GlMod n vzero vadd vsmul E)
+    (vzero_x : β) (vadd_x : β → β → β) (vsmul_x : ℂ → β → β) (hCx : CMod vzero_x vadd_x vsmul_x)
+    (B : β → β → ℂ) (ε l : ℕ → ℤ) (h_gap : ℕ)
+    (hε : orb.is_signs n ε) (hgap_ge : 500 * n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
+    (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (hexpU : dsrig.is_exp_map n ε expU)
+    (π : (ℕ → ℕ → ℂ) → β → β) (ι : α → β)
+    (hι : dsrig.is_linear_map vadd vsmul vadd_x vsmul_x ι)
+    (hunit : dsrig.is_unitary_rep n vzero_x vadd_x vsmul_x B ε π)
+    (hd : dsrig.is_derived_action n vzero vadd vsmul E ε expU π ι B)
+    (v : α) (hv : glmod.is_k_highest n vzero vsmul E ε l (orb.lowest_k_type n ε l) v)
+    (c_cas : ℝ) (hc_ge : glmod.casimir_value n l ≤ c_cas)
+    (hc_cas : ι (glmod.casimir_all n vzero vadd E v) = vsmul_x (complex.of_real c_cas) (ι v))
+    (dzero : γ) (dadd : γ → γ → γ) (dsmul : ℂ → γ → γ) (E_ds : ℕ → ℕ → γ → γ) (ip_ds : γ → γ → ℂ)
+    (hρ_ds : GlMod n dzero dadd dsmul E_ds) (hB_ds : GlSemiInner dzero dadd dsmul ip_ds)
+    (x_ds : γ) (hx_ds : glmod.is_k_highest n dzero dsmul E_ds ε l (orb.lowest_k_type n ε l) x_ds)
+    (hU_ds : dsrig.is_unitary_casimir_ge_on n dzero dadd E_ds ip_ds ε l (dsrig.generated_by n dzero dadd dsmul E_ds x_ds))
+    (hnorm_xds : ip_ds x_ds x_ds = complex.one)
+    (ds_eval : (ℕ → ℕ → ℂ) → γ → ℂ)
+    (hds_coeff : dsrig.is_coeff_map n dzero dadd dsmul E_ds ε expU ds_eval)
+    (C_ds : ℝ) (hCds_nn : 0 ≤ C_ds)
+    (hds_bd : ∀ g : ℕ → ℕ → ℂ, cmat.is_indef_unitary n (dsrig.eps_real ε) g →
+      ∀ d : γ, dsrig.generated_by n dzero dadd dsmul E_ds x_ds d →
+        complex.abs (ds_eval g d) ≤ C_ds * sqrt (ip_ds d d).re)
+    (hds_id : ∀ d : γ, dsrig.generated_by n dzero dadd dsmul E_ds x_ds d → ds_eval cmat.id d = ip_ds x_ds d)
+    (g : ℕ → ℕ → ℂ) (hg_iu : cmat.is_indef_unitary n (dsrig.eps_real ε) g) :
+    B (ι v) (π g (ι v)) = complex.mul (B (ι v) (ι v)) (ds_eval g x_ds)
+  have hC := hρ.cmod
+  have hCd := hρ_ds.cmod
+  have hB := hunit.1
+  set Λ := orb.lowest_k_type n ε l with hΛ_def
+  -- Step 1: Build the direct-sum `GlMod` & `GlSemiInner` on `M × D`:
+  set zero_P : α × γ := (vzero, dzero) with hzeroP_def
+  set add_P : (α × γ) → (α × γ) → (α × γ) := fun p q => (vadd (fst p) (fst q), dadd (snd p) (snd q)) with haddP_def
+  set smul_P : ℂ → (α × γ) → (α × γ) := fun c p => (vsmul c (fst p), dsmul c (snd p)) with hsmulP_def
+  set E_P : ℕ → ℕ → (α × γ) → (α × γ) := fun a b p => (E a b (fst p), E_ds a b (snd p)) with hEP_def
+  set ip_P : (α × γ) → (α × γ) → ℂ := fun p q => complex.add (B (ι (fst p)) (ι (fst q))) (ip_ds (snd p) (snd q)) with hipP_def
+  have hCP : CMod zero_P add_P smul_P
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro p q r; apply dr_prod_ext <;> (rw [haddP_def]; simp [fst, snd])
+      · exact hC.add_assoc (fst p) (fst q) (fst r)
+      · exact hCd.add_assoc (snd p) (snd q) (snd r)
+    · intro p q; apply dr_prod_ext <;> (rw [haddP_def]; simp [fst, snd])
+      · exact hC.add_comm (fst p) (fst q)
+      · exact hCd.add_comm (snd p) (snd q)
+    · intro p; apply dr_prod_ext <;> (rw [haddP_def, hzeroP_def]; simp [fst, snd])
+      · exact hC.zero_add (fst p)
+      · exact hCd.zero_add (snd p)
+    · intro p; apply dr_prod_ext <;> (rw [hsmulP_def, hzeroP_def]; simp [fst, snd])
+      · exact hC.smul_zero_c (fst p)
+      · exact hCd.smul_zero_c (snd p)
+    · intro p; apply dr_prod_ext <;> (rw [hsmulP_def]; simp [fst, snd])
+      · exact hC.smul_one (fst p)
+      · exact hCd.smul_one (snd p)
+    · intro c p q; apply dr_prod_ext <;> (rw [haddP_def, hsmulP_def]; simp [fst, snd])
+      · exact hC.smul_add c (fst p) (fst q)
+      · exact hCd.smul_add c (snd p) (snd q)
+    · intro c1 c2 p; apply dr_prod_ext <;> (rw [haddP_def, hsmulP_def]; simp [fst, snd])
+      · exact hC.add_smul c1 c2 (fst p)
+      · exact hCd.add_smul c1 c2 (snd p)
+    · intro c1 c2 p; apply dr_prod_ext <;> (rw [hsmulP_def]; simp [fst, snd])
+      · exact hC.mul_smul c1 c2 (fst p)
+      · exact hCd.mul_smul c1 c2 (snd p)
+  have hρ_P : GlMod n zero_P add_P smul_P E_P
+    refine ⟨hCP, ?_, ?_, ?_⟩
+    · intro a ha b hb p q; apply dr_prod_ext <;> (rw [hEP_def, haddP_def]; simp [fst, snd])
+      · exact hρ.E_add a ha b hb (fst p) (fst q)
+      · exact hρ_ds.E_add a ha b hb (snd p) (snd q)
+    · intro a ha b hb c p; apply dr_prod_ext <;> (rw [hEP_def, hsmulP_def]; simp [fst, snd])
+      · exact hρ.E_smul a ha b hb c (fst p)
+      · exact hρ_ds.E_smul a ha b hb c (snd p)
+    · intro a ha b hb c hc d hd p
+      have h1 : fst (if b = c then E_P a d p else zero_P) = if b = c then E a d (fst p) else vzero
+        by_cases hbc : b = c
+        · rw [if_pos hbc, if_pos hbc, hEP_def]; rfl
+        · rw [if_neg hbc, if_neg hbc, hzeroP_def]; rfl
+      have h2 : snd (if b = c then E_P a d p else zero_P) = if b = c then E_ds a d (snd p) else dzero
+        by_cases hbc : b = c
+        · rw [if_pos hbc, if_pos hbc, hEP_def]; rfl
+        · rw [if_neg hbc, if_neg hbc, hzeroP_def]; rfl
+      have h3 : fst (if d = a then smul_P (complex.neg complex.one) (E_P c b p) else zero_P) =
+          if d = a then vsmul (complex.neg complex.one) (E c b (fst p)) else vzero
+        by_cases hda : d = a
+        · rw [if_pos hda, if_pos hda, hsmulP_def, hEP_def]; rfl
+        · rw [if_neg hda, if_neg hda, hzeroP_def]; rfl
+      have h4 : snd (if d = a then smul_P (complex.neg complex.one) (E_P c b p) else zero_P) =
+          if d = a then dsmul (complex.neg complex.one) (E_ds c b (snd p)) else dzero
+        by_cases hda : d = a
+        · rw [if_pos hda, if_pos hda, hsmulP_def, hEP_def]; rfl
+        · rw [if_neg hda, if_neg hda, hzeroP_def]; rfl
+      apply dr_prod_ext
+      · rw [haddP_def]; simp [fst, h1, h3]; rw [hEP_def]; simp [fst]
+        exact hρ.E_bracket a ha b hb c hc d hd (fst p)
+      · rw [haddP_def]; simp [snd, h2, h4]; rw [hEP_def]; simp [snd]
+        exact hρ_ds.E_bracket a ha b hb c hc d hd (snd p)
+  have hB_P : GlSemiInner zero_P add_P smul_P ip_P
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro p q r; rw [hipP_def, haddP_def]; simp [fst, snd]
+      rw [hι.1, hB.ip_add_right, hB_ds.ip_add_right]; ring
+    · intro c p q; rw [hipP_def, hsmulP_def]; simp [fst, snd]
+      rw [hι.2, hB.ip_smul_right, hB_ds.ip_smul_right]; ring
+    · intro p q; rw [hipP_def, complex.conj_add, hB.ip_conj_symm, hB_ds.ip_conj_symm]
+    · intro p; rw [hipP_def]; unfold complex.add; simp [hB.ip_self_im_zero, hB_ds.ip_self_im_zero]
+    · intro p; rw [hipP_def]; unfold complex.add; simp
+      have h1 := hB.ip_self_nonneg (ι (fst p))
+      have h2 := hB_ds.ip_self_nonneg (snd p)
+      linarith
+  -- Step 2: Infinitesimal adjointness `hadj_M` on `M` and `hadj_P` on `M × D`:
+  have hadj_M : ∀ a < n, ∀ b < n, ∀ u1 u2 : α,
+      B (ι (E a b u1)) (ι u2) = complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (B (ι u1) (ι (E b a u2)))
+    intro a ha b hb u1 u2
+    exact dsrig.derived_action_form_E_eq_sign_mul n vzero vadd vsmul E hρ vzero_x vadd_x vsmul_x hCx B ε hε expU hexpU π ι hι hunit hd a b ha hb u1 u2
+  have hadj_P : ∀ a < n, ∀ b < n, ∀ p q : α × γ,
+      ip_P (E_P a b p) q = complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip_P p (E_P b a q))
+    intro a ha b hb p q
+    rw [hipP_def, hEP_def]; simp [fst, snd]
+    rw [hadj_M a ha b hb (fst p) (fst q), hU_ds.1 a ha b hb (snd p) (snd q)]; ring
+  -- Step 3: Prove `(v, t • x_ds)` is K-highest of weight `Λ` in `M × D` for every `t : ℂ`:
+  have hkh_P : ∀ t : ℂ, glmod.is_k_highest n zero_P smul_P E_P ε l Λ (v, dsmul t x_ds)
+    intro t; refine ⟨?_, ?_⟩
+    · intro a ha; apply dr_prod_ext
+      · rw [hEP_def, hsmulP_def]; simp [fst]; exact hv.1 a ha
+      · rw [hEP_def, hsmulP_def]; simp [snd]
+        rw [hρ_ds.E_smul a ha a ha, hx_ds.1 a ha, ← hCd.mul_smul, ← hCd.mul_smul, complex.mul_comm]
+    · intro a ha b hb heab hba; apply dr_prod_ext
+      · rw [hEP_def, hzeroP_def]; simp [fst]; exact hv.2 a ha b hb heab hba
+      · rw [hEP_def, hzeroP_def]; simp [snd]
+        rw [hρ_ds.E_smul a ha b hb, hx_ds.2 a ha b hb heab hba, CMod.smul_vzero dzero dadd dsmul hCd]
+  set x_P : α × γ := (v, x_ds) with hxP_def
+  have hxP_eq : x_P = (v, dsmul complex.one x_ds)
+    rw [hxP_def, hCd.smul_one]
+  have hxP_kh : glmod.is_k_highest n zero_P smul_P E_P ε l Λ x_P := by rw [hxP_eq]; exact hkh_P complex.one
+  -- Step 4: Verify `dsrig.is_unitary_casimir_ge_on` on `dsrig.generated_by ... x_P`:
+  have hcas_P_fst : ∀ p : α × γ, fst (glmod.casimir_all n zero_P add_P E_P p) = glmod.casimir_all n vzero vadd E (fst p)
+    intro p; unfold glmod.casimir_all glmod.casimir
+    rw [hzeroP_def, haddP_def, dr_prod_vsum_fst]
+    apply val_mod.vsum_congr; intro a _
+    rw [dr_prod_vsum_fst]; apply val_mod.vsum_congr; intro b _
+    rw [hEP_def]; rfl
+  have hcas_P_snd : ∀ p : α × γ, snd (glmod.casimir_all n zero_P add_P E_P p) = glmod.casimir_all n dzero dadd E_ds (snd p)
+    intro p; unfold glmod.casimir_all glmod.casimir
+    rw [hzeroP_def, haddP_def, dr_prod_vsum_snd]
+    apply val_mod.vsum_congr; intro a _
+    rw [dr_prod_vsum_snd]; apply val_mod.vsum_congr; intro b _
+    rw [hEP_def]; rfl
+  have hgen_snd : ∀ p : α × γ, dsrig.generated_by n zero_P add_P smul_P E_P x_P p →
+      dsrig.generated_by n dzero dadd dsmul E_ds x_ds (snd p)
+    intro p hp
+    have hS_sub : dsrig.is_subspace zero_P add_P smul_P (fun q : α × γ => dsrig.generated_by n dzero dadd dsmul E_ds x_ds (snd q))
+      have hgd_sub := dsrig.filtration_is_subspace n dzero dadd dsmul E_ds hρ_ds (fun _ => (1 : ℤ)) x_ds 0
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hzeroP_def]; simp [snd]; unfold dsrig.generated_by; exact hgd_sub.1
+      · intro q1 q2 h1 h2; rw [haddP_def]; simp [snd]; unfold dsrig.generated_by at h1 h2 ⊢
+        exact hgd_sub.2.1 (snd q1) (snd q2) h1 h2
+      · intro c q1 h1; rw [hsmulP_def]; simp [snd]; unfold dsrig.generated_by at h1 ⊢
+        exact hgd_sub.2.2 c (snd q1) h1
+    have hS_E : dsrig.is_k_inv n E_P (fun _ => (1 : ℤ)) (fun q : α × γ => dsrig.generated_by n dzero dadd dsmul E_ds x_ds (snd q))
+      intro a ha b hb h11 q hq; rw [hEP_def]; simp [snd]; unfold dsrig.generated_by at hq ⊢
+      exact dsrig.E_mem_filtration n dzero dadd dsmul E_ds hρ_ds (fun _ => (1 : ℤ)) x_ds 0 a ha b hb h11 (snd q) hq
+    have hS_x : dsrig.generated_by n dzero dadd dsmul E_ds x_ds (snd x_P)
+      rw [hxP_def]; simp [snd]; unfold dsrig.generated_by
+      exact dsrig.self_mem_filtration n dzero dadd dsmul E_ds hρ_ds (fun _ => (1 : ℤ)) x_ds 0
+    unfold dsrig.generated_by dsrig.filtration at hp
+    exact hp (fun q : α × γ => dsrig.generated_by n dzero dadd dsmul E_ds x_ds (snd q)) hS_sub hS_E hS_x
+  -- Show `Ω_M (fst p) - c_cas • (fst p) ∈ ker (B ∘ ι)` for all `p ∈ generated_by x_P`!
+  have hcas_M_comm : ∀ a < n, ∀ b < n, ∀ u : α,
+      E a b (glmod.casimir_all n vzero vadd E u) = glmod.casimir_all n vzero vadd E (E a b u)
+    intro a ha b hb u
+    have h1 := glmod.commute_E_casimir_k n vzero vadd vsmul E hρ (fun _ => (1 : ℤ)) a b ha hb rfl u
+    have heq : ∀ z : α, glmod.casimir_k n vzero vadd E (fun _ => (1 : ℤ)) z = glmod.casimir_all n vzero vadd E z
+      intro z; unfold glmod.casimir_k glmod.casimir_all glmod.casimir; trivial
+    rw [heq u, heq (E a b u)] at h1; exact h1
+  have hB_M : GlSemiInner vzero vadd vsmul (fun u1 u2 => B (ι u1) (ι u2))
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro u1 u2 u3; rw [hι.1, hB.ip_add_right]
+    · intro c u1 u2; rw [hι.2, hB.ip_smul_right]
+    · intro u1 u2; exact hB.ip_conj_symm (ι u1) (ι u2)
+    · intro u1; exact hB.ip_self_im_zero (ι u1)
+    · intro u1; exact hB.ip_self_nonneg (ι u1)
+  have hker_M := dsrig.semi_ker_is_subspace vzero vadd vsmul (fun u1 u2 => B (ι u1) (ι u2)) hC hB_M
+  have hcas_M_lin : dsrig.is_linear vadd vsmul (glmod.casimir_all n vzero vadd E)
+    refine ⟨?_, ?_⟩
+    · intro u1 u2; unfold glmod.casimir_all glmod.casimir
+      rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro a ha
+      rw [← val_mod.vsum_add vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro b hb
+      rw [hρ.E_add b hb a ha, hρ.E_add a ha b hb]
+    · intro c u1; unfold glmod.casimir_all glmod.casimir
+      rw [val_mod.vsum_smul vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro a ha
+      rw [val_mod.vsum_smul vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro b hb
+      rw [hρ.E_smul b hb a ha, hρ.E_smul a ha b hb]
+  have hgen_cas_M : ∀ p : α × γ, dsrig.generated_by n zero_P add_P smul_P E_P x_P p →
+      (B (ι (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst p)) (vsmul (complex.of_real c_cas) (fst p))))
+         (ι (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst p)) (vsmul (complex.of_real c_cas) (fst p))))).re = 0
+    intro p hp
+    set S_cas : (α × γ) → Prop := fun q =>
+        (B (ι (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q)) (vsmul (complex.of_real c_cas) (fst q))))
+           (ι (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q)) (vsmul (complex.of_real c_cas) (fst q))))).re = 0 with hSc_def
+    have hSc_sub : dsrig.is_subspace zero_P add_P smul_P S_cas
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hSc_def, hzeroP_def]; simp [fst]
+        have hz : glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E vzero) (vsmul (complex.of_real c_cas) vzero) = vzero
+          have hcz : glmod.casimir_all n vzero vadd E vzero = vzero
+            have h := hcas_M_lin.2 complex.zero vzero
+            rw [hC.smul_zero_c, hC.smul_zero_c] at h; exact h
+          rw [hcz, CMod.smul_vzero vzero vadd vsmul hC]
+          unfold glmod.sub; exact glmod.add_neg_self vzero vadd vsmul hC vzero
+        rw [hz]; exact hker_M.1
+      · intro q1 q2 h1 h2; rw [hSc_def] at h1 h2 ⊢; rw [haddP_def]; simp [fst]
+        have hsp : glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (vadd (fst q1) (fst q2))) (vsmul (complex.of_real c_cas) (vadd (fst q1) (fst q2))) =
+            vadd (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q1)) (vsmul (complex.of_real c_cas) (fst q1)))
+                 (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q2)) (vsmul (complex.of_real c_cas) (fst q2)))
+          rw [hcas_M_lin.1, hC.smul_add]
+          unfold glmod.sub glmod.neg
+          rw [hC.smul_add, hC.add_assoc, hC.add_assoc,
+              ← hC.add_assoc (glmod.casimir_all n vzero vadd E (fst q2)) _ _,
+              hC.add_comm (glmod.casimir_all n vzero vadd E (fst q2)) (vsmul (complex.neg complex.one) (vsmul (complex.of_real c_cas) (fst q1))),
+              hC.add_assoc _ (glmod.casimir_all n vzero vadd E (fst q2)) _,
+              ← hC.add_assoc (glmod.casimir_all n vzero vadd E (fst q1)) _ _]
+        rw [hsp]; exact hker_M.2.1 _ _ h1 h2
+      · intro c q1 h1; rw [hSc_def] at h1 ⊢; rw [hsmulP_def]; simp [fst]
+        have hsp : glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (vsmul c (fst q1))) (vsmul (complex.of_real c_cas) (vsmul c (fst q1))) =
+            vsmul c (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q1)) (vsmul (complex.of_real c_cas) (fst q1)))
+          rw [hcas_M_lin.2]; unfold glmod.sub glmod.neg
+          rw [hC.smul_add, ← hC.mul_smul, ← hC.mul_smul, ← hC.mul_smul, ← hC.mul_smul]
+          congr 1; congr 1; ring
+        rw [hsp]; exact hker_M.2.2 c _ h1
+    have hSc_E : dsrig.is_k_inv n E_P (fun _ => (1 : ℤ)) S_cas
+      intro a ha b hb _ q hq; rw [hSc_def] at hq ⊢; rw [hEP_def]; simp [fst]
+      have hcomm : glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (E a b (fst q))) (vsmul (complex.of_real c_cas) (E a b (fst q))) =
+          E a b (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E (fst q)) (vsmul (complex.of_real c_cas) (fst q)))
+        rw [← hcas_M_comm a ha b hb (fst q)]; unfold glmod.sub glmod.neg
+        rw [hρ.E_add a ha b hb, hρ.E_smul a ha b hb, hρ.E_smul a ha b hb]
+      rw [hcomm]
+      exact dsrig.semi_ker_E_inv n vzero vadd vsmul E (fun u1 u2 => B (ι u1) (ι u2)) hB_M ε hadj_M a b ha hb _ hq
+    have hSc_x : S_cas x_P
+      rw [hSc_def, hxP_def]; simp [fst]
+      have h0 : ι (glmod.sub vadd vsmul (glmod.casimir_all n vzero vadd E v) (vsmul (complex.of_real c_cas) v)) = vzero_x
+        unfold glmod.sub glmod.neg
+        rw [hι.1, hι.2, hι.2, hc_cas]
+        exact glmod.add_neg_self vzero_x vadd_x vsmul_x hCx (vsmul_x (complex.of_real c_cas) (ι v))
+      rw [h0, dsrig.semi_ip_zero_right vzero_x vadd_x vsmul_x B hCx hB]; unfold complex.zero; simp
+    unfold dsrig.generated_by dsrig.filtration at hp
+    have hres := hp S_cas hSc_sub hSc_E hSc_x
+    rw [hSc_def] at hres; exact hres
+  have hU_P : dsrig.is_unitary_casimir_ge_on n zero_P add_P E_P ip_P ε l (dsrig.generated_by n zero_P add_P smul_P E_P x_P)
+    refine ⟨hadj_P, ?_⟩
+    intro p hp
+    have hM_ker := hgen_cas_M p hp
+    have hM_ip : B (ι (fst p)) (ι (glmod.casimir_all n vzero vadd E (fst p))) =
+        complex.mul (complex.of_real c_cas) (B (ι (fst p)) (ι (fst p)))
+      have h1 := (dsrig.semi_ip_eq_of_sub_zero vzero vadd vsmul (fun u1 u2 => B (ι u1) (ι u2)) hB_M _ _ hM_ker).2 (fst p)
+      rw [h1, hι.2, hB.ip_smul_right]
+    have hM_re : glmod.casimir_value n l * (B (ι (fst p)) (ι (fst p))).re ≤
+        (B (ι (fst p)) (ι (glmod.casimir_all n vzero vadd E (fst p)))).re
+      rw [hM_ip]
+      have him := hB.ip_self_im_zero (ι (fst p))
+      have hre : (complex.mul (complex.of_real c_cas) (B (ι (fst p)) (ι (fst p)))).re = c_cas * (B (ι (fst p)) (ι (fst p))).re
+        unfold complex.mul complex.of_real; simp [him]; ring
+      rw [hre]
+      have hnn := hB.ip_self_nonneg (ι (fst p))
+      exact mul_le_mul_of_nonneg_right.real (glmod.casimir_value n l) c_cas (B (ι (fst p)) (ι (fst p))).re hc_ge hnn
+    have hD_re := hU_ds.2 (snd p) (hgen_snd p hp)
+    rw [hipP_def, hcas_P_fst p, hcas_P_snd p]
+    unfold complex.add; simp; linarith
+  -- Step 5: Define `c_P g p := B (ι v) (π g (ι (fst p))) - B (ι v) (ι v) * ds_eval g (snd p)` and check all 3 hypotheses!
+  set c_P : (ℕ → ℕ → ℂ) → (α × γ) → ℂ := fun g0 p =>
+      complex.sub (B (ι v) (π g0 (ι (fst p)))) (complex.mul (B (ι v) (ι v)) (ds_eval g0 (snd p))) with hcP_def
+  have hmat_P_fst : ∀ (Y : ℕ → ℕ → ℂ) (p : α × γ),
+      fst (dsrig.mat_act n zero_P add_P smul_P E_P Y p) = dsrig.mat_act n vzero vadd vsmul E Y (fst p)
+    intro Y p; unfold dsrig.mat_act
+    rw [hzeroP_def, haddP_def, dr_prod_vsum_fst]; apply val_mod.vsum_congr; intro a _
+    rw [dr_prod_vsum_fst]; apply val_mod.vsum_congr; intro b _
+    rw [hsmulP_def, hEP_def]; rfl
+  have hmat_P_snd : ∀ (Y : ℕ → ℕ → ℂ) (p : α × γ),
+      snd (dsrig.mat_act n zero_P add_P smul_P E_P Y p) = dsrig.mat_act n dzero dadd dsmul E_ds Y (snd p)
+    intro Y p; unfold dsrig.mat_act
+    rw [hzeroP_def, haddP_def, dr_prod_vsum_snd]; apply val_mod.vsum_congr; intro a _
+    rw [dr_prod_vsum_snd]; apply val_mod.vsum_congr; intro b _
+    rw [hsmulP_def, hEP_def]; rfl
+  have hc_P : dsrig.is_coeff_map n zero_P add_P smul_P E_P ε expU c_P
+    have hcm_M := dsrig.derived_action_is_coeff_map n vzero vadd vsmul E vzero_x vadd_x vsmul_x B ε hε expU hexpU π ι hunit hd (ι v)
+    refine ⟨?_, ?_⟩
+    · intro g1 g2 h12 p; rw [hcP_def, hcm_M.1 g1 g2 h12 (fst p), hds_coeff.1 g1 g2 h12 (snd p)]
+    · intro g0 hg0 Y hY p t ht0 ht1
+      have hd_M := hcm_M.2 g0 hg0 Y hY (fst p) t ht0 ht1
+      have hd_D := dsrig.has_cderiv_within_mul_const (B (ι v) (ι v)) _ _ t _ (hds_coeff.2 g0 hg0 Y hY (snd p) t ht0 ht1)
+      have hsub := dsrig.has_cderiv_within_sub _ _ _ t _ _ hd_M hd_D
+      rw [hcP_def, hmat_P_fst Y p, hmat_P_snd Y p]
+      exact hsub
+  set D_bd : ℝ := sqrt (B (ι v) (ι v)).re + complex.abs (B (ι v) (ι v)) * C_ds with hDbd_def
+  have hDbd_nn : 0 ≤ D_bd
+    rw [hDbd_def]
+    have h1 := sqrt_nonneg (B (ι v) (ι v)).re
+    have h2 := mul_nonneg.real (complex.abs (B (ι v) (ι v))) C_ds (complex.abs_nonneg _) hCds_nn
+    linarith
+  have hb_P : ∀ g0 : ℕ → ℕ → ℂ, cmat.is_indef_unitary n (dsrig.eps_real ε) g0 →
+      ∀ p : α × γ, dsrig.generated_by n zero_P add_P smul_P E_P x_P p →
+        complex.abs (c_P g0 p) ≤ D_bd * sqrt (ip_P p p).re
+    intro g0 hg0 p hp
+    have hre_P : (ip_P p p).re = (B (ι (fst p)) (ι (fst p))).re + (ip_ds (snd p) (snd p)).re
+      rw [hipP_def]; unfold complex.add; simp
+    have hM_nn := hB.ip_self_nonneg (ι (fst p))
+    have hD_nn := hB_ds.ip_self_nonneg (snd p)
+    have hsq_M : sqrt (B (ι (fst p)) (ι (fst p))).re ≤ sqrt (ip_P p p).re :=
+      sqrt_le_sqrt _ _ hM_nn (by rw [hre_P]; linarith)
+    have hsq_D : sqrt (ip_ds (snd p) (snd p)).re ≤ sqrt (ip_P p p).re :=
+      sqrt_le_sqrt _ _ hD_nn (by rw [hre_P]; linarith)
+    have h1 : complex.abs (B (ι v) (π g0 (ι (fst p)))) ≤ sqrt (B (ι v) (ι v)).re * sqrt (ip_P p p).re
+      have hcs := dsrig.semi_cauchy_schwarz vzero_x vadd_x vsmul_x B hB (ι v) (π g0 (ι (fst p)))
+      rw [hunit.2.2.2.2 g0 hg0 (ι (fst p)) (ι (fst p))] at hcs
+      have hsq_cs : complex.abs (B (ι v) (π g0 (ι (fst p)))) ≤ sqrt (B (ι v) (ι v)).re * sqrt (B (ι (fst p)) (ι (fst p))).re
+        unfold complex.abs
+        rw [← sqrt_mul (B (ι v) (ι v)).re (B (ι (fst p)) (ι (fst p))).re (hB.ip_self_nonneg (ι v)) hM_nn]
+        exact sqrt_le_sqrt _ _ (complex.norm_sq_nonneg (B (ι v) (π g0 (ι (fst p))))) hcs
+      have hm := mul_le_mul_of_nonneg_left.real _ _ (sqrt (B (ι v) (ι v)).re) hsq_M (sqrt_nonneg (B (ι v) (ι v)).re)
+      linarith
+    have h2 : complex.abs (complex.mul (B (ι v) (ι v)) (ds_eval g0 (snd p))) ≤
+        (complex.abs (B (ι v) (ι v)) * C_ds) * sqrt (ip_P p p).re
+      rw [dr_abs_mul]
+      have hds := hds_bd g0 hg0 (snd p) (hgen_snd p hp)
+      have hB_abs_nn := complex.abs_nonneg (B (ι v) (ι v))
+      have hm1 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (B (ι v) (ι v))) hds hB_abs_nn
+      have hprod_nn := mul_nonneg.real (complex.abs (B (ι v) (ι v))) C_ds hB_abs_nn hCds_nn
+      have hm2 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (B (ι v) (ι v)) * C_ds) hsq_D hprod_nn
+      have hr : complex.abs (B (ι v) (ι v)) * (C_ds * sqrt (ip_ds (snd p) (snd p)).re) =
+          (complex.abs (B (ι v) (ι v)) * C_ds) * sqrt (ip_ds (snd p) (snd p)).re := by ring
+      linarith
+    have htri := dr_abs_sub_le (B (ι v) (π g0 (ι (fst p)))) (complex.mul (B (ι v) (ι v)) (ds_eval g0 (snd p)))
+    rw [hcP_def, hDbd_def]; linarith
+  -- Step 6: Show `c_P cmat.id p = 0` for all `p ∈ M_t(x_P)` via `dsrig.mem_orthogonal_filtration_of_casimir_k`!
+  set a_P : α × γ := (v, dsmul (complex.neg (B (ι v) (ι v))) x_ds) with haP_def
+  have haP_kh : glmod.is_k_highest n zero_P smul_P E_P ε l Λ a_P := by rw [haP_def]; exact hkh_P (complex.neg (B (ι v) (ι v)))
+  have haP_cas : glmod.casimir_k n zero_P add_P E_P ε a_P =
+      smul_P (complex.of_real ((glmod.casimir_k_value n ε l Λ : ℤ) : ℝ)) a_P :=
+    glmod.casimir_k_eq_smul n zero_P add_P smul_P E_P hρ_P ε l Λ hg.1 a_P haP_kh
+  have haP_orth0 : ∀ p : α × γ, dsrig.filtration n zero_P add_P smul_P E_P ε x_P 0 p → ip_P p a_P = complex.zero
+    set T0 : (α × γ) → Prop := fun p => ip_P p a_P = complex.zero with hT0_def
+    have hT0_sub : dsrig.is_subspace zero_P add_P smul_P T0
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hT0_def]; exact dsrig.semi_ip_zero_left zero_P add_P smul_P ip_P hCP hB_P a_P
+      · intro p1 p2 h1 h2; rw [hT0_def] at h1 h2 ⊢
+        rw [dsrig.semi_ip_add_left zero_P add_P smul_P ip_P hB_P, h1, h2, complex.add_zero_r]
+      · intro c p1 h1; rw [hT0_def] at h1 ⊢
+        rw [dsrig.semi_ip_smul_left zero_P add_P smul_P ip_P hB_P, h1, complex.mul_zero_r]
+    have hT0_low : ∀ a < n, ∀ b < n, ε a = ε b → l a < l b → ∀ p : α × γ, T0 p → T0 (E_P a b p)
+      intro a ha b hb heab hlab p _
+      rw [hT0_def, hadj_P a ha b hb p a_P, haP_kh.2 b hb a ha heab.symm hlab,
+          dsrig.semi_ip_zero_right zero_P add_P smul_P ip_P hCP hB_P, complex.mul_zero_r]
+    have hT0_words : ∀ len ≤ 0, ∀ wa wb : ℕ → ℕ, dsrig.word_valid n wa wb len → T0 (dsrig.word E_P wa wb x_P len)
+      intro len hlen wa wb _
+      have hl0 : len = 0 := by omega
+      rw [hl0]; have hw0 : dsrig.word E_P wa wb x_P 0 = x_P := rfl
+      rw [hw0, hT0_def, hipP_def, hxP_def, haP_def]; simp [fst, snd]
+      rw [hB_ds.ip_smul_right, hnorm_xds]; ring
+    intro p hp
+    have hres := dsrig.filtration_le_of_word_mem n zero_P add_P smul_P E_P hρ_P ε l Λ hg.1 x_P hxP_kh 0 T0 hT0_sub hT0_low hT0_words p hp
+    rw [hT0_def] at hres; exact hres
+  have hkill_P : ∀ s : ℕ, ∀ p : α × γ, dsrig.filtration n zero_P add_P smul_P E_P ε x_P s p → c_P cmat.id p = complex.zero
+    intro s p hp
+    have horth := dsrig.mem_orthogonal_filtration_of_casimir_k n zero_P add_P smul_P E_P ip_P hρ_P hB_P ε l h_gap hε hgap_ge hg x_P (by rw [← hΛ_def]; exact hxP_kh) hU_P 0 ((glmod.casimir_k_value n ε l Λ : ℤ) : ℝ) a_P haP_cas (by rw [← hΛ_def]; simp; linarith) haP_orth0 s p hp
+    have hip_ap : ip_P a_P p = complex.zero
+      rw [← hB_P.ip_conj_symm p a_P, horth]; apply complex.ext <;> simp
+    have hconj_B : complex.conj (complex.neg (B (ι v) (ι v))) = complex.neg (B (ι v) (ι v))
+      have him := hB.ip_self_im_zero (ι v)
+      apply complex.ext <;> (unfold complex.conj complex.neg; simp [him])
+    have hp_gen := dsrig.filtration_subset_generated n zero_P add_P smul_P E_P hρ_P ε x_P s p hp
+    rw [hcP_def, hunit.2.2.1 (ι (fst p)), hds_id (snd p) (hgen_snd p hp_gen)]
+    rw [hipP_def, haP_def] at hip_ap; simp [fst, snd] at hip_ap
+    rw [dsrig.semi_ip_smul_left dzero dadd dsmul ip_ds hB_ds, hconj_B] at hip_ap
+    have heq : complex.sub (B (ι v) (ι (fst p))) (complex.mul (B (ι v) (ι v)) (ip_ds x_ds (snd p))) =
+        complex.add (B (ι v) (ι (fst p))) (complex.mul (complex.neg (B (ι v) (ι v))) (ip_ds x_ds (snd p))) := by ring
+    rw [heq]; exact hip_ap
+  -- Step 7: Apply Nelson's analytic-vector uniqueness (`dsrig.coeff_map_eq_zero`) at `x_P = (v, x_ds)`!
+  have hfin := dsrig.coeff_map_eq_zero n zero_P add_P smul_P E_P ip_P hρ_P hB_P ε l Λ hε hg.1 x_P hxP_kh hU_P expU hexpU c_P hc_P D_bd hDbd_nn hb_P hkill_P g hg_iu
+  rw [hcP_def, hxP_def] at hfin; simp [fst, snd] at hfin
+  have hre : B (ι v) (π g (ι v)) = complex.add
+      (complex.sub (B (ι v) (π g (ι v))) (complex.mul (B (ι v) (ι v)) (ds_eval g x_ds)))
+      (complex.mul (B (ι v) (ι v)) (ds_eval g x_ds)) := by ring
+  rw [hre, hfin, complex.add_zero_l]

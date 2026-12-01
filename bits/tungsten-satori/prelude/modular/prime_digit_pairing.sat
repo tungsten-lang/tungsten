@@ -1,0 +1,118 @@
+-- A prime digit pairing carries the same zero test in the valuation ring and in its additive character.
+import modular.column_fourier_annihilator
+import modular.dual_gluing_kernel
+import modular.divided_place_coordinates
+
++ cpadic_place.digit_character_one (p a : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (cmat.nat_entry a)≤1/(p : ℝ) ↔ cpow_nat (zeta_q p) a=complex.one
+  have hp := pw.1.1; have pos : 1≤p := by omega
+  have digit := cpadic_place.first_digit p a 0 w pw (by omega)
+  have diff : complex.sub (cmat.nat_entry a) (cmat.nat_entry 0)=cmat.nat_entry a := by unfold cmat.nat_entry; simp only [cast_zero.real,complex.of_real_zero]; ring
+  rw [diff] at digit
+  have period := cpow_nat.pow_mod (zeta_q p) p a (zeta_q.pow_eq_one p pos)
+  constructor
+  · intro small; rw [←period,digit.mp small]; rfl
+  · intro one; apply digit.mpr; apply zeta_q.pow_inj p pos (a%p) 0 (mod_lt.nat a p (by omega)) (by omega)
+    rw [period,one]; rfl
+
++ cmat.digit_column_pair (n : ℕ) (A B : ℕ → ℕ) :
+    csum n (fun i => complex.mul (cmat.nat_entry (A i)) (cmat.nat_entry (B i)))=cmat.nat_entry (∑ i<n, A i*B i)
+  rw [frect.cast_sum]; apply csum.congr; intro i ii; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul]
+
++ cpadic_place.column_character (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (Y : ℕ → ℂ) (D Z : ℕ → ℕ)
+    (digits : ∀ i<n, w (complex.sub (Y i) (cmat.nat_entry (D i)))≤1/(p : ℝ)) :
+    w (csum n (fun i => complex.mul (Y i) (cmat.nat_entry (Z i))))≤1/(p : ℝ) ↔
+      cpow_nat (zeta_q p) (∑ i<n, Z i*D i)=complex.one
+  set q := 1/(p : ℝ) with hq
+  have nn : 0≤q := by rw [hq,←cm_prime_ideal.val_p_eq p w pw]; exact cpadic_place.nonneg p w pw _
+  set x := csum n (fun i => complex.mul (Y i) (cmat.nat_entry (Z i))) with hx
+  set b := cmat.nat_entry (∑ i<n, Z i*D i) with hb
+  have error : complex.sub x b=csum n (fun i => complex.mul (complex.sub (Y i) (cmat.nat_entry (D i))) (cmat.nat_entry (Z i)))
+    rw [hx,hb,←cmat.digit_column_pair,←csum.sub]; apply csum.congr; intro i ii; ring
+  have near : w (complex.sub x b)≤q
+    rw [error]; apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ q nn; intro i ii
+    rw [cpadic_place.mul p w pw]; have le := digits i ii
+    have h := mul_le_mul_of_nonneg_right.real _ _ _ le (cpadic_place.nonneg p w pw (cmat.nat_entry (Z i)))
+    have z : w (cmat.nat_entry (Z i))≤1 := cpadic_place.nat_le_one p w pw (Z i); nlinarith
+  have ball := is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w pw) q x b complex.zero near
+  have id : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  rw [id,id] at ball; rw [ball,hb,hq]; exact cpadic_place.digit_character_one p _ w pw
+
+#axioms cpadic_place.digit_character_one
+#axioms cpadic_place.column_character
+
++ cpadic_place.integral_pair_congr (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (A Z U : ℕ → ℂ) (q : ℝ) (nn : 0≤q)
+    (integral : ∀ i<n, w (A i)≤1) (near : ∀ i<n, w (complex.sub (Z i) (U i))≤q) :
+    w (csum n (fun i => complex.mul (A i) (Z i)))≤q ↔ w (csum n (fun i => complex.mul (A i) (U i)))≤q
+  set x := csum n (fun i => complex.mul (A i) (Z i)) with hx; set y := csum n (fun i => complex.mul (A i) (U i)) with hy
+  have sub : complex.sub x y=csum n (fun i => complex.mul (A i) (complex.sub (Z i) (U i)))
+    rw [hx,hy,←csum.sub]; apply csum.congr; intro i ii; ring
+  have close : w (complex.sub x y)≤q
+    rw [sub]; apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ q nn; intro i ii; rw [cpadic_place.mul p w pw]
+    have product := mul_le_mul_of_nonneg_right.real _ _ _ (integral i ii) (cpadic_place.nonneg p w pw (complex.sub (Z i) (U i))); rw [one_mul.real] at product; exact le_trans.real _ _ _ product (near i ii)
+  have eq := is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w pw) q x y complex.zero close
+  have id : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  rw [id,id] at eq; exact eq
+
+-> cmat.kernel_digit_test (a n p : ℕ) (s : ℕ → ℕ → ℂ) (D : ℕ → ℕ) (w : ℂ → ℝ) : Prop :=
+  ∀ Z : ℕ → ℕ, (∀ i<n, Z i<p) → (∀ t<a, w (csum n (fun i => complex.mul (s t i) (cmat.nat_entry (Z i))))≤1/(p : ℝ)) →
+    cpow_nat (zeta_q p) (∑ i<n, Z i*D i)=complex.one
+
++ ValuationRowBasis.bottom_kernel (F : ValuationRowBasis) (a n p : ℕ) (s : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ)
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) (pw : cpadic_place p w) (pos : 0<w pi) :
+    ∀ t<a, ∀ l<n, w (cmat.mul n s (F.bottom a) t l)≤w pi
+  intro t tt l ll
+  have law := ValuationRowBasis.dual_kernel F a n p s (cmat.transpose s) w pi t span pw pos
+  have small := law.mpr (by intro Z int eq; exact eq t tt) l ll
+  have transpose : cmat.mul n (cmat.transpose (F.bottom a)) (cmat.transpose s) l t=cmat.mul n s (F.bottom a) t l := by unfold cmat.mul cmat.transpose; apply csum.congr; intro i ii; ring
+  rw [transpose] at small; exact small
+
++ ValuationRowBasis.kernel_digit_iff (F : ValuationRowBasis) (a n p : ℕ) (s Y : ℕ → ℕ → ℂ) (D : ℕ → ℕ) (w : ℂ → ℝ) (pi : ℂ) (j : ℕ)
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) (pw : cpadic_place p w) (rad : w pi=1/(p : ℝ))
+    (rows : ∀ t<a, ∀ i<n, w (s t i)≤1) (int : ∀ i<n, w (Y i j)≤1) (digits : ∀ i<n, w (complex.sub (Y i j) (cmat.nat_entry (D i)))≤1/(p : ℝ))
+    (basis : ∀ l<n, ∃ Z : ℕ → ℕ, ∀ i<n, Z i<p ∧ w (complex.sub (F.bottom a i l) (cmat.nat_entry (Z i)))≤1/(p : ℝ)) :
+    cmat.annihilates_gluing_kernel a n s Y w pi j ↔ cmat.kernel_digit_test a n p s D w
+  have pos : 0<w pi := by rw [rad]; apply one_div_pos.real; exact (cast_pos.real _).mpr (by have ge := pw.1.1; omega)
+  have nonneg : 0≤1/(p : ℝ) := by rw [←rad]; linarith
+  have character := cpadic_place.column_character p n w pw (fun i => Y i j) D
+  constructor
+  · intro ann Z bounded ker
+    have pair := ann (fun i (_ : ℕ) => cmat.nat_entry (Z i)) (by intro i ii; exact cpadic_place.nat_le_one p w pw _) (by intro t tt; rw [rad]; exact ker t tt)
+    rw [rad] at pair; apply (character Z digits).mp; exact pair
+  · intro test; apply (ValuationRowBasis.dual_kernel F a n p s Y w pi j span pw pos).mp; intro l ll
+    obtain ⟨Z,chosen⟩ := basis l ll
+    have small := ValuationRowBasis.bottom_kernel F a n p s w pi span pw pos
+    have ker : ∀ t<a, w (csum n (fun i => complex.mul (s t i) (cmat.nat_entry (Z i))))≤1/(p : ℝ)
+      intro t tt; have row := cpadic_place.integral_pair_congr p n w pw (s t) (fun i => F.bottom a i l) (fun i => cmat.nat_entry (Z i)) _ nonneg (rows t tt) (by intro i ii; exact (chosen i ii).2)
+      apply row.mp; rw [←rad]; exact small t tt l ll
+    have one := test Z (by intro i ii; exact (chosen i ii).1) ker
+    have values := cpadic_place.integral_pair_congr p n w pw (fun i => Y i j) (fun i => F.bottom a i l) (fun i => cmat.nat_entry (Z i)) _ nonneg int (by intro i ii; exact (chosen i ii).2)
+    have bound := values.mpr ((character Z digits).mpr one)
+    have same : cmat.mul n (cmat.transpose (F.bottom a)) Y l j=csum n (fun i => complex.mul (Y i j) (F.bottom a i l)) := by unfold cmat.mul cmat.transpose; apply csum.congr; intro i ii; ring
+    rw [same,rad]; exact bound
+
+#axioms ValuationRowBasis.kernel_digit_iff
+
+-> cm_split.prime_digit (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : ℕ :=
+  choice (fun k => k<p ∧ w (complex.sub x (cmat.nat_entry k))≤1/(p : ℝ))
+
++ cm_split.prime_digit_spec (d N p : ℕ) (w : ℂ → ℝ) (prime : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (split : p%(N*d)=1) (pw : cpadic_place p w) (x : ℂ) (field : cm_field d N x) (int : w x≤1) :
+    let k := cm_split.prime_digit p w x in k<p ∧ w (complex.sub x (cmat.nat_entry k))≤1/(p : ℝ)
+  unfold cm_split.prime_digit; apply choice.spec (fun k => k<p ∧ w (complex.sub x (cmat.nat_entry k))≤1/(p : ℝ)); exact cm_split.local_digit d N p w prime d4 hn nd split pw x field int
+
++ cm_split.gluing_kernel_digits (d N a n p : ℕ) (s Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ) (j : ℕ) (D : ℕ → ℕ)
+    (prime : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (split : p%(N*d)=1) (pw : cpadic_place p w) (rad : w pi=1/(p : ℝ)) (epi : cm_field d N pi)
+    (entries : ∀ t<a, ∀ i<n, cm_field d N (s t i)) (rows : ∀ t<a, ∀ i<n, w (s t i)≤1)
+    (int : ∀ i<n, w (Y i j)≤1) (digits : ∀ i<n, w (complex.sub (Y i j) (cmat.nat_entry (D i)))≤1/(p : ℝ)) :
+    cmat.annihilates_gluing_kernel a n s Y w pi j ↔ cmat.kernel_digit_test a n p s D w
+  have pos : 0<w pi := by rw [rad]; apply one_div_pos.real; exact (cast_pos.real _).mpr (by have ge := pw.1.1; omega)
+  have nz : pi≠complex.zero := by intro eq; rw [eq,cpadic_place.zero p w pw] at pos; linarith
+  obtain ⟨F,span⟩ := cmat.exists_stack_basis a n s pi w (cpadic_place.ultrametric p w pw) nz
+  have mem := ValuationRowBasis.stack_coordinates_mem F (cm_field d N) (cm_field.subfield d N prime d4 hn nd) a n s pi w epi nz entries span
+  apply ValuationRowBasis.kernel_digit_iff F a n p s Y D w pi j span pw rad rows int digits
+  intro l ll; use (fun i => cm_split.prime_digit p w (F.bottom a i l)); intro i ii
+  exact cm_split.prime_digit_spec d N p w prime d4 hn nd split pw _ (mem (a+i) (by omega) l ll) (span.integral (a+i) (by omega) l ll)
+
+#axioms cm_split.prime_digit_spec
+#axioms cm_split.gluing_kernel_digits

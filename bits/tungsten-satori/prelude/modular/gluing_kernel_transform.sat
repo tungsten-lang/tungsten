@@ -1,0 +1,155 @@
+-- Separate columns of the Fourier character on the finite gluing kernel.
+import modular.prime_digit_pairing
+
++ frect.character_columns (n r : ℕ) (z : ℂ) (A D : ℕ → ℕ → ℕ) :
+    cprod_c n (fun i => cprod_c r (fun j => cpow_nat z (A i j*D i j)))=
+    cprod_c r (fun j => cpow_nat z (∑ i<n, A i j*D i j))
+  have change : ∀ i<n, cprod_c r (fun j => cpow_nat z (A i j*D i j))=cpow_nat z (∑ j<r, A i j*D i j) := by intro i ii; exact cpow_nat.finite_sum z r _
+  rw [cprod_c.congr n _ _ change,cpow_nat.finite_sum,cpow_nat.finite_sum,sum_below.swap.nat]
+
++ SplitPrincipalPlaces.column_residue_bounds (V : SplitPrincipalPlaces) (B : DividedBlock) (pos : ∀ k<V.count, 0<V.prime k) (z : ℕ) :
+    ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, V.column_residue B z k i j<V.prime k
+  set m := B.large*B.columns with hm; set R := V.frequency_radix m with hR
+  have rp := SplitPrincipalPlaces.radix_positive V m pos; rw [←hR] at rp
+  have slots := nfmk.matrix_slots V.count B.large B.columns (fun k i j t => nfmk.digit R (V.count*m) z t<V.prime k); rw [←hm] at slots
+  have valid := slots.mp (by intro t tt; have bd := nfmk.digit_bound R (V.count*m) rp z t tt; have rad : R t=V.prime (t/m) := by rw [hR]; rfl; rw [rad] at bd; exact bd)
+  intro k kk i ii j jj; have v := valid k kk i ii j jj; rw [hR,hm] at v; exact v
+
++ SplitPrincipalPlaces.exists_column_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ)
+    (bd : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, A k i j<V.prime k) :
+    ∃ z<V.frequency_count (B.large*B.columns), ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, V.column_residue B z k i j=A k i j
+  set r := B.columns with hr; set m := B.large*r with hm; set R := V.frequency_radix m with hR
+  set l := fun t => A (t/m) ((t%m)/r) ((t%m)%r) with hl
+  have slots := nfmk.matrix_slots V.count B.large r (fun k i j t => A k i j<V.prime k); rw [←hm] at slots
+  have valid : ∀ t<V.count*m, l t<R t := by intro t tt; rw [hl,hR]; exact (slots.mpr bd) t tt
+  set z := nfmk.enc R l (V.count*m) with hz
+  have positions := nfmk.matrix_slots V.count B.large r (fun k i j t => nfmk.digit R (V.count*m) z t=A k i j); rw [←hm] at positions
+  use z; constructor
+  · rw [hz,hR]; exact nfmk.enc_lt (V.frequency_radix m) l (V.count*m) (by rw [←hR]; exact valid)
+  · have all := positions.mp (by intro t tt; rw [hz,nfmk.digit_enc R l (V.count*m) valid t tt,hl])
+    intro k kk i ii j jj; have v := all k kk i ii j jj; rw [hR,hm,hr] at v; exact v
+
++ SplitPrincipalPlaces.kernel_character_columns (V : SplitPrincipalPlaces) (B : DividedBlock) (z : ℕ) (D : ℕ → ℕ → ℕ → ℕ)
+    (bd : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, D k i j<V.prime k) :
+    V.kernel_character B z D=cprod_c V.count (fun k => cprod_c B.columns (fun j => cpow_nat (zeta_q (V.prime k)) (∑ i<B.large, V.column_residue B z k i j*D k i j)))
+  unfold SplitPrincipalPlaces.kernel_character frect.table_character; apply cprod_c.congr; intro k kk
+  rw [←frect.character_columns B.large B.columns (zeta_q (V.prime k)) (V.column_residue B z k) (D k)]
+  apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj; rw [(div_mod_of_lt.nat _ _ (bd k kk i ii j jj)).2]
+
+#axioms SplitPrincipalPlaces.exists_column_sample
+#axioms SplitPrincipalPlaces.kernel_character_columns
+
++ SplitPrincipalPlaces.column_annihilator_digits (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (D : ℕ → ℕ → ℕ → ℕ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (bd : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, D k i j<V.prime k) :
+    V.column_annihilator B e s D ↔ ∀ k<V.count, ∀ j<B.columns, cmat.kernel_digit_test e B.large (V.prime k) (s (V.place k)) (fun i => D k i j) (V.place k)
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  constructor
+  · intro trivial k kk j jj Z bounded kernel
+    set A := fun l i t => if l=k ∧ t=j then Z i else 0 with hA
+    have bound : ∀ l<V.count, ∀ i<B.large, ∀ t<B.columns, A l i t<V.prime l
+      intro l ll i ii t tt; rw [hA]; by_cases atcol : l=k ∧ t=j
+      · rw [if_pos atcol,atcol.1]; exact bounded i ii
+      · rw [if_neg atcol]; exact pos l ll
+    obtain ⟨z,zz,raw⟩ := SplitPrincipalPlaces.exists_column_sample V B A bound
+    have inside : V.column_kernel B e s A
+      intro l ll a aa t tt; unfold cmat.mul; by_cases atcol : l=k ∧ t=j
+      · rw [atcol.1,atcol.2]; have eq : ∀ i<B.large, A k i j=Z i := by intro i ii; rw [hA,if_pos (by exact ⟨rfl,rfl⟩)]
+        have change := csum.congr B.large (fun i => complex.mul (s (V.place k) a i) (cmat.nat_entry (A k i j))) (fun i => complex.mul (s (V.place k) a i) (cmat.nat_entry (Z i))) (by intro i ii; rw [eq i ii])
+        rw [change]; exact kernel a aa
+      · have zero : cmat.nat_entry 0=complex.zero := by rfl
+        have all := csum.zero_of_all_zero B.large (fun i => complex.mul (s (V.place l) a i) (cmat.nat_entry (A l i t))) (by intro i ii; rw [hA,if_neg atcol,zero,complex.mul_zero])
+        rw [all,cpadic_place.zero _ _ (valid l ll)]; have rad := cpadic_place.nonneg _ _ (valid l ll) (ccm_box.den (V.prime l)); unfold ccm_box.den at rad; rw [cm_prime_ideal.val_p_eq _ _ (valid l ll)] at rad; exact rad
+    have one := trivial z zz ((SplitPrincipalPlaces.column_kernel_congr V B e s _ A raw).mpr inside)
+    set c := cpow_nat (zeta_q (V.prime k)) (∑ i<B.large, Z i*D k i j) with hc
+    set col := fun l t => cpow_nat (zeta_q (V.prime l)) (∑ i<B.large, V.column_residue B z l i t*D l i t) with hcol
+    have single : ∀ l<V.count, ∀ t<B.columns, col l t=(if l=k ∧ t=j then c else complex.one)
+      intro l ll t tt; rw [hcol]; by_cases atcol : l=k ∧ t=j
+      · rw [if_pos atcol,atcol.1,atcol.2,hc]; have eq := sum_below.congr (fun i => V.column_residue B z k i j*D k i j) (fun i => Z i*D k i j) B.large (by intro i ii; rw [raw k kk i ii j jj,hA,if_pos (by exact ⟨rfl,rfl⟩)])
+        rw [eq]
+      · rw [if_neg atcol]; have eq := sum_below.congr (fun i => V.column_residue B z l i t*D l i t) (fun _ => (0 : ℕ)) B.large (by intro i ii; rw [raw l ll i ii t tt,hA,if_neg atcol,zero_mul.nat])
+        rw [eq,sum_below.zero.nat]; rfl
+    have cols : ∀ l<V.count, cprod_c B.columns (col l)=(if l=k then c else complex.one)
+      intro l ll; by_cases site : l=k
+      · rw [if_pos site,site,←heuler.cprod_single B.columns j jj c]; apply cprod_c.congr; intro t tt; rw [single k kk t tt]; by_cases target : t=j
+        · rw [if_pos target,if_pos (by exact ⟨rfl,target⟩)]
+        · rw [if_neg target,if_neg (by intro pair; exact target pair.2)]
+      · rw [if_neg site]; apply cprod_c.ones; intro t tt; rw [single l ll t tt,if_neg (by intro pair; exact site pair.1)]
+    have total := SplitPrincipalPlaces.kernel_character_columns V B z D bd; have all := cprod_c.congr V.count _ _ cols; rw [heuler.cprod_single V.count k kk c,hcol] at all
+    rw [all] at total; rw [total] at one; exact one
+  · intro tests z zz inside; rw [SplitPrincipalPlaces.kernel_character_columns V B z D bd]; apply cprod_c.ones; intro k kk; apply cprod_c.ones; intro j jj
+    apply tests k kk j jj (fun i => V.column_residue B z k i j) (by intro i ii; exact SplitPrincipalPlaces.column_residue_bounds V B pos z k kk i ii j jj)
+    intro a aa; exact inside k kk a aa j jj
+
+#axioms SplitPrincipalPlaces.column_annihilator_digits
+
++ SplitPrincipalPlaces.column_kernel_count_pos (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) : 0<V.column_kernel_count B e s
+  set A := fun (_ _ _ : ℕ) => (0 : ℕ) with hA
+  obtain ⟨u,uu,eq⟩ := SplitPrincipalPlaces.exists_column_sample V B A (by intro k kk i ii j jj; rw [hA]; have ge := (valid k kk).1.1; omega)
+  have inK : V.column_kernel B e s A
+    intro k kk a aa j jj; unfold cmat.mul; have zero : cmat.nat_entry 0=complex.zero := by rfl
+    have empty := csum.zero_of_all_zero B.large (fun i => complex.mul (s (V.place k) a i) (cmat.nat_entry (A k i j))) (by intro i ii; rw [hA,zero,complex.mul_zero])
+    rw [empty,cpadic_place.zero _ _ (valid k kk),←cm_prime_ideal.val_p_eq _ _ (valid k kk)]; exact cpadic_place.nonneg _ _ (valid k kk) _
+  have ok := (SplitPrincipalPlaces.column_kernel_congr V B e s _ A eq).mpr inK
+  set H := fun z => V.column_kernel B e s (V.column_residue B z) with hH
+  have term := single_le_sum.nat (fun z => if H z then 1 else 0) (V.frequency_count (B.large*B.columns)) u (by intro i ii; omega) uu
+  rw [if_pos (by rw [hH]; exact ok), hH] at term; unfold SplitPrincipalPlaces.column_kernel_count ccm_count; omega
+
++ SplitPrincipalPlaces.kernel_spectrum_nonzero (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (int : ∀ k<V.count, ∀ t<e, ∀ i<B.large, V.place k (s (V.place k) t i)≤1) (D : ℕ → ℕ → ℕ → ℕ) :
+    V.kernel_fourier_sum B e s D≠complex.zero ↔ V.column_annihilator B e s D
+  rw [SplitPrincipalPlaces.kernel_fourier_annihilator V B e s valid int D]; by_cases yes : V.column_annihilator B e s D
+  · rw [if_pos yes]; exact ⟨fun _ => yes,fun _ => complex.of_real_nat_ne_zero _ (SplitPrincipalPlaces.column_kernel_count_pos V B e s valid)⟩
+  · rw [if_neg yes]; constructor; (intro nz; exfalso; exact nz rfl); (intro h; exfalso; exact yes h)
+
++ cpadic_place.residue_add_zero (p a b : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℂ)
+    (dx : w (complex.sub x (cmat.nat_entry a))≤1/(p : ℝ)) (dy : w (complex.sub y (cmat.nat_entry b))≤1/(p : ℝ)) :
+    w (complex.add x y)≤1/(p : ℝ) ↔ (a+b)%p=0
+  set z := cmat.nat_entry (a+b) with hz
+  have sub : complex.sub (complex.add x y) z=complex.add (complex.sub x (cmat.nat_entry a)) (complex.sub y (cmat.nat_entry b)) := by rw [hz]; unfold cmat.nat_entry; rw [cast_add.real,complex.of_real_add]; ring
+  have near : w (complex.sub (complex.add x y) z)≤1/(p : ℝ) := by rw [sub]; exact le_trans.real _ _ _ (cpadic_place.add_le_max p w pw (complex.sub x (cmat.nat_entry a)) (complex.sub y (cmat.nat_entry b))) (max_le.real _ _ _ dx dy)
+  have ball := is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w pw) _ (complex.add x y) z complex.zero near
+  have id : ∀ t : ℂ, complex.sub t complex.zero=t := by intro t; ring
+  have digit := cpadic_place.first_digit p (a+b) 0 w pw (by have ge := pw.1.1; omega)
+  have zero : cmat.nat_entry 0=complex.zero := by rfl
+  rw [zero,id,←hz] at digit; rw [id,id] at ball; rw [ball,digit]
+
+-> SplitPrincipalPlaces.prime_digits (V : SplitPrincipalPlaces) (Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℕ :=
+  fun k i j => cm_split.prime_digit (V.prime k) (V.place k) (Y i j)
+
+-> SplitPrincipalPlaces.kernel_spectrum_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (Y : ℕ → ℕ → ℂ) : Prop :=
+  let D := V.prime_digits Y in V.kernel_fourier_sum B e s D≠complex.zero ∧
+    ∀ k<V.count, ∀ t<B.columns, ∀ j<B.columns, (D k (B.fixed t) j+D k (B.large+B.marked t) j)%V.prime k=0
+
+#axioms SplitPrincipalPlaces.kernel_spectrum_nonzero
+#axioms cpadic_place.residue_add_zero
+
++ SplitPrincipalPlaces.gluing_kernel_fourier (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (u : ℕ → Mat e B.large) (Y : Mat (B.large+B.small) B.columns)
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (epi : cm_field d N (complex.conj piG)) (emb : B.row_embeddings)
+    (rows : ∀ k<V.count, s (V.place k)=u k) (sint : ∀ k<V.count, ∀ t<e, ∀ i<B.large, cm_int d N (u k t i))
+    (field : ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Y i j)) (integral : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Y i j)≤1) :
+    V.gluing_kernel_rows B e B.columns piG u Y ↔ V.kernel_spectrum_rows B e s Y
+  set D := V.prime_digits Y with hD
+  have digits : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, D k i j<V.prime k ∧ V.place k (complex.sub (Y i j) (cmat.nat_entry (D k i j)))≤1/(V.prime k : ℝ)
+    intro k kk i ii j jj; rw [hD]; exact cm_split.prime_digit_spec d N (V.prime k) (V.place k) prime d4 np nd (split.split k kk) (split.valid k kk) (Y i j) (field i ii j jj) (integral k kk i ii j jj)
+  have rowint : ∀ k<V.count, ∀ t<e, ∀ i<B.large, V.place k (s (V.place k) t i)≤1
+    intro k kk t tt i ii; rw [rows k kk]; exact cm_int.padic_le_one d N (V.prime k) (V.place k) d4 np (split.valid k kk) _ (sint k kk t tt i ii)
+  have support := SplitPrincipalPlaces.kernel_spectrum_nonzero V B e s split.valid rowint D
+  rw [SplitPrincipalPlaces.column_annihilator_digits V B e s D split.valid (by intro k kk i ii j jj; exact (digits k kk i (by omega) j jj).1)] at support
+  have upper : ∀ k<V.count, ∀ j<B.columns, cmat.annihilates_gluing_kernel e B.large (u k) Y (V.place k) (complex.conj piG) j ↔
+      cmat.kernel_digit_test e B.large (V.prime k) (s (V.place k)) (fun i => D k i j) (V.place k)
+    intro k kk j jj; rw [rows k kk]; apply cm_split.gluing_kernel_digits d N e B.large (V.prime k) (u k) Y (V.place k) (complex.conj piG) j (fun i => D k i j) prime d4 np nd (split.split k kk) (split.valid k kk) (split.uniformizer k kk) epi
+    · intro t tt i ii; exact cm_int.to_cm_field d N _ (sint k kk t tt i ii)
+    · intro t tt i ii; rw [←rows k kk]; exact rowint k kk t tt i ii
+    · intro i ii; exact integral k kk i (by omega) j jj
+    · intro i ii; exact (digits k kk i (by omega) j jj).2
+  have marked : ∀ k<V.count, ∀ t<B.columns, ∀ j<B.columns,
+      V.place k (complex.add (Y (B.fixed t) j) (Y (B.large+B.marked t) j))≤V.place k (complex.conj piG) ↔ (D k (B.fixed t) j+D k (B.large+B.marked t) j)%V.prime k=0
+    intro k kk t tt j jj; rw [split.uniformizer k kk]; have hi := emb.fixed_bound t tt; have lo := emb.marked_bound t tt
+    exact cpadic_place.residue_add_zero (V.prime k) _ _ (V.place k) (split.valid k kk) _ _ (digits k kk (B.fixed t) (by omega) j jj).2 (digits k kk (B.large+B.marked t) (by omega) j jj).2
+  unfold SplitPrincipalPlaces.kernel_spectrum_rows; rw [←hD,support]; constructor
+  · intro all; exact ⟨by intro k kk j jj; exact (upper k kk j jj).mp ((all k kk).1 j jj),by intro k kk t tt j jj; exact (marked k kk t tt j jj).mp ((all k kk).2 t tt j jj)⟩
+  · intro both k kk; exact ⟨by intro j jj; exact (upper k kk j jj).mpr (both.1 k kk j jj),by intro t tt j jj; exact (marked k kk t tt j jj).mpr (both.2 k kk t tt j jj)⟩
+
+#axioms SplitPrincipalPlaces.gluing_kernel_fourier

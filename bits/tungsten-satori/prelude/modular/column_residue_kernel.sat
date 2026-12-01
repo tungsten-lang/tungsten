@@ -1,0 +1,297 @@
+-- The uniformizer rows fix the first digit of every admissible large column.
+import modular.marked_fourier_phase
+
++ cmat.nat_entry_division (p a : ℕ) :
+    cmat.nat_entry a=complex.add (cmat.nat_entry (a%p)) (complex.mul (cmat.nat_entry p) (cmat.nat_entry (a/p)))
+  have div := div_add_mod.nat a p; have eq : ((p*(a/p)+a%p : ℕ) : ℝ)=(a : ℝ) := by rw [div]
+  rw [cast_add.real,cast_mul.real] at eq; unfold cmat.nat_entry; rw [←eq,complex.of_real_add,complex.of_real_mul]; ring
+
++ cpadic_place.first_digit (p a l : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (lt : l<p) :
+    w (complex.sub (cmat.nat_entry a) (cmat.nat_entry l))≤1/(p : ℝ) ↔ a%p=l
+  set q := 1/(p : ℝ) with hq; set u := a%p with hu; set P := cmat.nat_entry p with hP
+  have ge := ok.1.1; have ubd : u<p := by rw [hu]; exact mod_lt.nat _ _ (by omega)
+  have wp : w P=q := by rw [hP,hq]; exact cm_prime_ideal.val_p_eq p w ok
+  have qpos : 0<q := by rw [hq]; exact one_div_pos.real _ ((cast_pos.real p).mpr (by omega))
+  have diff : complex.sub (cmat.nat_entry a) (cmat.nat_entry u)=complex.mul P (cmat.nat_entry (a/p)) := by have e:=cmat.nat_entry_division p a; rw [←hu,←hP] at e; rw [e]; ring
+  have near : w (complex.sub (cmat.nat_entry a) (cmat.nat_entry u))≤q := by rw [diff,cpadic_place.mul p w ok,wp]; have le:=cpadic_place.nat_le_one p w ok (a/p); change w (cmat.nat_entry (a/p))≤1 at le; nlinarith
+  rw [is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w ok) q _ _ _ near]
+  constructor
+  · intro bd; have eu : p*u<p*p := mul_lt_mul_of_pos_left.nat _ _ _ ubd (by omega)
+    have el : p*l<p*p := mul_lt_mul_of_pos_left.nat _ _ _ lt (by omega)
+    have eq : complex.sub (cmat.nat_entry (p*u)) (cmat.nat_entry (p*l))=complex.mul P (complex.sub (cmat.nat_entry u) (cmat.nat_entry l)) := by rw [hP]; unfold cmat.nat_entry; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul]; ring
+    have same := cpadic_place.square_separates p w ok (p*u) (p*l) eu el (by rw [eq,cpadic_place.mul p w ok,wp,←hq]; nlinarith)
+    nlinarith
+  · intro eq; rw [eq,complex.sub_self,cpadic_place.zero p w ok]; linarith
+
+-> cmat.inclusion_digit (fixed : ℕ → ℕ) (i j : ℕ) : ℕ := if i=fixed j then 1 else 0
+
++ cmat.inclusion_digit_cast (fixed : ℕ → ℕ) (i j : ℕ) :
+    cmat.nat_entry (cmat.inclusion_digit fixed i j)=cmat.inclusion fixed i j
+  unfold cmat.inclusion_digit cmat.nat_entry cmat.inclusion cmat.id; by_cases eq : i=fixed j
+  · rw [if_pos eq,if_pos eq,cast_one.real,complex.of_real_one]
+  · rw [if_neg eq,if_neg eq,cast_zero.real,complex.of_real_zero]
+
++ cmat.stack_uniformizer_test (e n p : ℕ) (s X I : ℕ → ℕ → ℂ) (pi : ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w) (wp : w pi=1/(p : ℝ)) (j : ℕ) :
+    let q := 1/(p : ℝ) in cmat.congruent_products (e+n) n w (q^2) (cmat.stack_uniformizer e s pi) X I j ↔
+    (∀ i<e, w (complex.sub (cmat.mul n s X i j) (cmat.mul n s I i j))≤q^2) ∧ (∀ i<n, w (complex.sub (X i j) (I i j))≤q)
+  set A := cmat.stack_uniformizer e s pi with hA; set q := 1/(p : ℝ) with hq
+  have ge := ok.1.1; have qp : 0<q := by rw [hq]; exact one_div_pos.real _ ((cast_pos.real p).mpr (by omega))
+  have top : ∀ i<e, ∀ M : ℕ → ℕ → ℂ, cmat.mul n A M i j=cmat.mul n s M i j := by intro i ii M; apply cmat.mul_congr_left; intro l ll; rw [hA]; unfold cmat.stack_uniformizer; rw [if_pos ii]
+  have bottom : ∀ i<n, ∀ M : ℕ → ℕ → ℂ, cmat.mul n A M (e+i) j=complex.mul pi (M i j)
+    intro i ii M; have row := cmat.mul_congr_left n A (fun k l => cmat.scalar_multiple pi cmat.id (k-e) l) M (e+i) j (by intro l ll; rw [hA,cmat.stack_bottom]; have eq : e+i-e=i := by omega; rw [eq])
+    have eq : e+i-e=i := by omega
+    rw [row]; unfold cmat.mul cmat.scalar_multiple; rw [eq]
+    have mul : ∀ l<n, complex.mul (complex.mul pi (cmat.id i l)) (M l j)=complex.mul pi (complex.mul (cmat.id i l) (M l j)) := by intro l ll; ring
+    rw [csum.congr n _ _ mul,csum.scale_left]; congr 1; exact cmat.mul_id_left n M i j ii
+  have lower : ∀ i<n, w (complex.sub (cmat.mul n A X (e+i) j) (cmat.mul n A I (e+i) j))≤q^2 ↔ w (complex.sub (X i j) (I i j))≤q
+    intro i ii; rw [bottom i ii X,bottom i ii I]; have eq : complex.sub (complex.mul pi (X i j)) (complex.mul pi (I i j))=complex.mul pi (complex.sub (X i j) (I i j)) := by ring
+    rw [eq,cpadic_place.mul p w ok,wp]; constructor <;> intro h <;> nlinarith
+  constructor
+  · intro test; constructor
+    · intro i ii; rw [←top i ii X,←top i ii I]; exact test i (by omega)
+    · intro i ii; exact (lower i ii).mp (test (e+i) (by omega))
+  · intro both i ii; by_cases upper : i<e
+    · rw [top i upper X,top i upper I]; exact both.1 i upper
+    · have index : e+(i-e)=i := by omega
+      have val := (lower (i-e) (by omega)).mpr (both.2 (i-e) (by omega)); rw [index] at val; exact val
+
+#axioms cmat.stack_uniformizer_test
+
+-- The high digit lies in the kernel of the reduction of the original row matrix s.
+-> SplitPrincipalPlaces.column_kernel (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (D : ℕ → ℕ → ℕ → ℕ) : Prop :=
+  ∀ k<V.count, ∀ i<e, ∀ j<B.columns, V.place k (cmat.mul B.large (s (V.place k)) (fun l j => cmat.nat_entry (D k l j)) i j)≤1/(V.prime k : ℝ)
+
++ SplitPrincipalPlaces.column_rows_digits (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (A : ℕ → ℕ → ℕ → ℕ) :
+    let X := fun k i j => cmat.nat_entry (A k i j) in let low := fun k i j => A k i j%(V.prime k) in let high := fun k i j => A k i j/(V.prime k) in
+    V.column_rows B e piG s X ↔ (∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, low k i j=cmat.inclusion_digit B.fixed i j) ∧ V.column_kernel B e s high
+  set X := fun k i j => cmat.nat_entry (A k i j) with hX; set I := cmat.inclusion B.fixed with hI
+  set D := fun k i j => cmat.nat_entry (A k i j/(V.prime k)) with hD
+  set Low := fun k i j => A k i j%(V.prime k) with hlow
+  set Fit := ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, Low k i j=cmat.inclusion_digit B.fixed i j with hfit
+  have bottom : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, V.place k (complex.sub (X k i j) (I i j))≤1/(V.prime k : ℝ) ↔ Low k i j=cmat.inclusion_digit B.fixed i j
+    intro k kk i ii j jj; have ge := (split.valid k kk).1.1
+    have lt : cmat.inclusion_digit B.fixed i j<V.prime k := by unfold cmat.inclusion_digit; by_cases hit : i=B.fixed j; (rw [if_pos hit]; omega); (rw [if_neg hit]; omega)
+    rw [hX,hI,←cmat.inclusion_digit_cast,hlow]; exact cpadic_place.first_digit (V.prime k) (A k i j) (cmat.inclusion_digit B.fixed i j) (V.place k) (split.valid k kk) lt
+  have upper : Fit → ∀ k<V.count, ∀ i<e, ∀ j<B.columns, let w := V.place k in let q := 1/(V.prime k : ℝ) in
+      w (complex.sub (cmat.mul B.large (s w) (X k) i j) (cmat.mul B.large (s w) I i j))≤q^2 ↔ w (cmat.mul B.large (s w) (D k) i j)≤q
+    intro fit k kk i ii j jj; rw [hfit] at fit; set p := V.prime k with hp; set w := V.place k with hw; set P := cmat.nat_entry p with hP; set q := 1/(p : ℝ) with hq
+    have ok := split.valid k kk; rw [←hw,←hp] at ok
+    have ge := ok.1.1; have qp : 0<q := by rw [hq]; exact one_div_pos.real _ ((cast_pos.real p).mpr (by omega))
+    have cols : ∀ l<B.large, complex.sub (X k l j) (I l j)=complex.mul P (D k l j)
+      intro l ll; have digit := cmat.nat_entry_division p (A k l j); have low := fit k kk l ll j jj; rw [hlow,←hp] at low
+      rw [low,cmat.inclusion_digit_cast,←hI,←hP] at digit; rw [hX,hD,←hp,digit]; ring
+    have eq : complex.sub (cmat.mul B.large (s w) (X k) i j) (cmat.mul B.large (s w) I i j)=complex.mul P (cmat.mul B.large (s w) (D k) i j)
+      rw [←cmat.mul_difference]; unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l ll; rw [cols l ll]; ring
+    have wp : w P=q := by rw [hP,hq]; exact cm_prime_ideal.val_p_eq p w ok
+    rw [eq,cpadic_place.mul p w ok,wp]; constructor <;> intro h <;> nlinarith
+  have test : ∀ k<V.count, ∀ j<B.columns, cmat.congruent_products (e+B.large) B.large (V.place k) ((1/(V.prime k : ℝ))^2) (cmat.stack_uniformizer e (s (V.place k)) (complex.conj piG)) (X k) I j ↔
+      (∀ i<e, V.place k (complex.sub (cmat.mul B.large (s (V.place k)) (X k) i j) (cmat.mul B.large (s (V.place k)) I i j))≤(1/(V.prime k : ℝ))^2) ∧
+      (∀ i<B.large, V.place k (complex.sub (X k i j) (I i j))≤1/(V.prime k : ℝ))
+    intro k kk j jj; exact cmat.stack_uniformizer_test e B.large (V.prime k) (s (V.place k)) (X k) I (complex.conj piG) (V.place k) (split.valid k kk) (split.uniformizer k kk) j
+  unfold SplitPrincipalPlaces.column_rows; rw [←hI]; constructor
+  · intro yes; have fit : Fit := by rw [hfit]; intro k kk i ii j jj; exact (bottom k kk i ii j jj).mp (((test k kk j jj).mp (yes k kk j jj)).2 i ii)
+    refine ⟨by rw [hfit,hlow] at fit; exact fit,?_⟩; intro k kk i ii j jj; have ke := (upper fit k kk i ii j jj).mp (((test k kk j jj).mp (yes k kk j jj)).1 i ii)
+    rw [hD] at ke; exact ke
+  · intro input k kk j jj; have fit : Fit := by rw [hfit,hlow]; exact input.1
+    rw [test k kk j jj]; constructor
+    · intro i ii; exact (upper fit k kk i ii j jj).mpr (by rw [hD]; exact input.2 k kk i ii j jj)
+    · intro i ii; exact (bottom k kk i ii j jj).mpr (by rw [hlow]; exact input.1 k kk i ii j jj)
+
+#axioms SplitPrincipalPlaces.column_rows_digits
+
+-- A squared radix digit is low + radix * high. Fixing all low digits leaves one ordinary grid.
+-> nfmk.high_sample (n : ℕ) (R : ℕ → ℕ) (a : ℕ) : ℕ :=
+  nfmk.enc R (fun t => nfmk.digit (nfmk.square_radix R) n a t/R t) n
+
+-> nfmk.with_low (n : ℕ) (R l : ℕ → ℕ) (u : ℕ) : ℕ :=
+  nfmk.enc (nfmk.square_radix R) (fun t => R t*nfmk.digit R n u t+l t) n
+
++ nfmk.digit_ext (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (a b : ℕ) (aa : a<prod_below n R) (bb : b<prod_below n R)
+    (eq : ∀ t<n, nfmk.digit R n a t=nfmk.digit R n b t) : a=b
+  have e := nfmk.enc_congr R (nfmk.digit R n a) (nfmk.digit R n b) n eq
+  rw [nfmk.enc_digit R n pos a aa,nfmk.enc_digit R n pos b bb] at e; exact e
+
++ nfmk.high_sample_spec (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (a : ℕ) :
+    let S := nfmk.square_radix R in let u := nfmk.high_sample n R a in
+    u<prod_below n R ∧ ∀ t<n, nfmk.digit R n u t=nfmk.digit S n a t/R t
+  set S := nfmk.square_radix R with hS; set v := fun t => nfmk.digit S n a t/R t with hv
+  have sp : ∀ t<n, 0<S t := by intro t tt; rw [hS]; exact mul_pos.nat _ _ (pos t tt) (pos t tt)
+  have vb : ∀ t<n, v t<R t
+    intro t tt; rw [hv]; apply (div_lt_iff_lt_mul.nat _ _ _ (pos t tt)).mpr
+    have bd := nfmk.digit_bound S n sp a t tt; have rad : S t=R t*R t := by rw [hS]; rfl
+    rw [rad] at bd; exact bd
+  unfold nfmk.high_sample; rw [←hS,←hv]; refine ⟨nfmk.enc_lt R v n vb,?_⟩; intro t tt; rw [nfmk.digit_enc R v n vb t tt,hv]
+
++ nfmk.with_low_spec (n : ℕ) (R l : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (lt : ∀ t<n, l t<R t) (u : ℕ) :
+    let S := nfmk.square_radix R in let a := nfmk.with_low n R l u in
+    a<prod_below n S ∧ ∀ t<n, let x := nfmk.digit S n a t in x=R t*nfmk.digit R n u t+l t ∧ x/R t=nfmk.digit R n u t ∧ x%R t=l t
+  set S := nfmk.square_radix R with hS; set v := fun t => R t*nfmk.digit R n u t+l t with hv
+  have vb : ∀ t<n, v t<S t
+    intro t tt; rw [hv,hS]; unfold nfmk.square_radix; have bd := nfmk.digit_bound R n pos u t tt; have lo := lt t tt
+    have le := mul_le_mul_left.nat (R t) (nfmk.digit R n u t+1) (R t) (by omega); nlinarith
+  unfold nfmk.with_low; rw [←hS,←hv]; refine ⟨nfmk.enc_lt S v n vb,?_⟩
+  intro t tt; rw [nfmk.digit_enc S v n vb t tt,hv]; refine ⟨rfl,?_⟩
+  have ids := div_mod_unique.nat (R t*nfmk.digit R n u t+l t) (R t) (nfmk.digit R n u t) (l t) (by ring) (lt t tt); exact ⟨ids.1.symm,ids.2.symm⟩
+
++ nfmk.fixed_low_section (n : ℕ) (R l : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (lt : ∀ t<n, l t<R t) :
+    let S := nfmk.square_radix R in let H := nfmk.high_sample n R in let T := nfmk.with_low n R l in
+    (∀ u<prod_below n R, T u<prod_below n S ∧ H (T u)=u) ∧
+    (∀ a<prod_below n S, H a<prod_below n R ∧ ((∀ t<n, nfmk.digit S n a t%R t=l t) → T (H a)=a))
+  set S := nfmk.square_radix R with hS; set H := nfmk.high_sample n R with hH; set T := nfmk.with_low n R l with hT
+  have low := nfmk.with_low_spec n R l pos lt; have high := nfmk.high_sample_spec n R pos
+  rw [←hS,←hT] at low; rw [←hS,←hH] at high
+  constructor
+  · intro u uu; refine ⟨(low u).1,?_⟩; apply nfmk.digit_ext n R pos (H (T u)) u (high (T u)).1 uu
+    intro t tt; rw [(high (T u)).2 t tt,((low u).2 t tt).2.1]
+  · intro a aa; refine ⟨(high a).1,?_⟩; intro bits
+    have sp : ∀ t<n, 0<S t := by intro t tt; rw [hS]; exact mul_pos.nat _ _ (pos t tt) (pos t tt)
+    apply nfmk.digit_ext n S sp (T (H a)) a (low (H a)).1 aa; intro t tt
+    rw [((low (H a)).2 t tt).1,(high a).2 t tt,←bits t tt]; exact div_add_mod.nat _ _
+
+#axioms nfmk.fixed_low_section
+
++ nfmk.matrix_slots (c n r : ℕ) (P : ℕ → ℕ → ℕ → ℕ → Prop) :
+    let m := n*r in (∀ t<c*m, P (t/m) ((t%m)/r) ((t%m)%r) t) ↔ (∀ k<c, ∀ i<n, ∀ j<r, P k i j (k*m+(i*r+j)))
+  set m := n*r with hm; constructor
+  · intro flat k kk i ii j jj; set u := i*r+j with hu; set t := k*m+u with ht
+    have um : u<m := by rw [hu,hm]; have h:=mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+    have tt : t<c*m := by rw [ht]; have h:=mul_le_mul_right.nat m (k+1) c (by omega); nlinarith
+    have place := div_mod_unique.nat t m k u (by rw [ht]; ring) um; have slot := div_mod_unique.nat u r i j (by rw [hu]; ring) jj
+    have v := flat t tt; rw [←place.1,←place.2,←slot.1,←slot.2] at v; exact v
+  · intro cells t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+    have rp : 0<r := by by_contra no; have zero : r=0 := by omega; rw [hm,zero,mul_zero.nat] at mp; omega
+    have kk := (div_lt_iff_lt_mul.nat t c m mp).mpr tt; have vm := mod_lt.nat t m mp
+    have ii : (t%m)/r<n := by apply (div_lt_iff_lt_mul.nat _ _ _ rp).mpr; rw [←hm]; exact vm
+    have res := cells (t/m) kk ((t%m)/r) ii ((t%m)%r) (mod_lt.nat _ _ rp)
+    have pack : t/m*m+((t%m)/r*r+(t%m)%r)=t := by have a:=div_add_mod.nat t m; have d:=div_add_mod.nat (t%m) r; nlinarith
+    rw [pack] at res; exact res
+
+-> SplitPrincipalPlaces.column_low (V : SplitPrincipalPlaces) (B : DividedBlock) (t : ℕ) : ℕ :=
+  let r := B.columns in let m := B.large*r in cmat.inclusion_digit B.fixed ((t%m)/r) ((t%m)%r)
+
+-> SplitPrincipalPlaces.column_lift (V : SplitPrincipalPlaces) (B : DividedBlock) (u : ℕ) : ℕ :=
+  let m := B.large*B.columns in nfmk.with_low (V.count*m) (V.frequency_radix m) (V.column_low B) u
+
+-> SplitPrincipalPlaces.column_high (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) : ℕ :=
+  let m := B.large*B.columns in nfmk.high_sample (V.count*m) (V.frequency_radix m) a
+
+-> SplitPrincipalPlaces.column_residue (V : SplitPrincipalPlaces) (B : DividedBlock) (u k i j : ℕ) : ℕ :=
+  V.frequency_digit (B.large*B.columns) u (i*B.columns+j) k
+
++ SplitPrincipalPlaces.column_lift_section (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let m := B.large*B.columns in let U := V.frequency_frame m in let W := V.square_frame B.large B.columns in let T := V.column_lift B in let H := V.column_high B in
+    (∀ u<U.ambient, T u<W.ambient ∧ H (T u)=u) ∧
+    (∀ a<W.ambient, H a<U.ambient ∧ ((∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, V.square_digit B.large B.columns a k i j%V.prime k=cmat.inclusion_digit B.fixed i j) → T (H a)=a)) ∧
+    ∀ u : ℕ, ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, let x := V.square_digit B.large B.columns (T u) k i j in let d := V.column_residue B u k i j in
+      x=V.prime k*d+cmat.inclusion_digit B.fixed i j ∧ x/V.prime k=d ∧ x%V.prime k=cmat.inclusion_digit B.fixed i j
+  set n := B.large with hn; set r := B.columns with hr; set m := n*r with hm; set K := V.count*m with hK; set R := V.frequency_radix m with hR
+  set S := nfmk.square_radix R with hS; set l := V.column_low B with hl; set H := V.column_high B with hH; set T := V.column_lift B with hT
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  have rp := SplitPrincipalPlaces.radix_positive V m pos; rw [←hK,←hR] at rp
+  have lt : ∀ t<K, l t<R t
+    intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    have kk : t/m<V.count := by apply (div_lt_iff_lt_mul.nat _ _ _ mp).mpr; rw [←hK]; exact tt
+    have ge := (valid (t/m) kk).1.1
+    rw [hl,hR]; unfold SplitPrincipalPlaces.column_low SplitPrincipalPlaces.frequency_radix cmat.inclusion_digit; rw [←hr,←hn,←hm]
+    by_cases eq : (t%m)/r=B.fixed ((t%m)%r); (rw [if_pos eq]; omega); (rw [if_neg eq]; omega)
+  have le : l=(fun t => cmat.inclusion_digit B.fixed ((t%m)/r) ((t%m)%r)) := by rw [hl,hm,hn,hr]; rfl
+  have he : H=nfmk.high_sample K R := by funext a; rw [hH,hR,hK,hm,hn,hr]; rfl
+  have te : T=nfmk.with_low K R l := by funext u; rw [hT,hR,hK,hl,hm,hn,hr]; rfl
+  have rad : ∀ t : ℕ, R t=V.prime (t/m) := by intro t; rw [hR]; rfl
+  have dx : ∀ a k i j : ℕ, nfmk.digit S K a (k*m+(i*r+j))=V.square_digit n r a k i j := by intro a k i j; rw [hS,hK,hR,hm]; rfl
+  have du : ∀ u k i j : ℕ, nfmk.digit R K u (k*m+(i*r+j))=V.column_residue B u k i j := by intro u k i j; rw [hK,hR,hm,hn,hr]; rfl
+  have coarse : (V.frequency_frame m).ambient=prod_below K R := by rw [hK,hR]; rfl
+  have fine : (V.square_frame n r).ambient=prod_below K S := by rw [hK,hS,hR,hm]; rfl
+  have sec := nfmk.fixed_low_section K R l rp lt; rw [←hS,←he,←te,←coarse,←fine] at sec
+  refine ⟨sec.1,?_,?_⟩
+  · intro a aa; refine ⟨(sec.2 a aa).1,?_⟩; intro low
+    have eq := nfmk.matrix_slots V.count n r (fun k i j t => nfmk.digit S K a t%V.prime k=cmat.inclusion_digit B.fixed i j); rw [←hm,←hK] at eq
+    have bits := eq.mpr (by intro k kk i ii j jj; rw [dx]; exact low k kk i ii j jj)
+    have back := (sec.2 a aa).2; rw [le] at back; exact back (by intro t tt; rw [rad t]; exact bits t tt)
+  · intro u; have bits := (nfmk.with_low_spec K R l rp lt u).2; rw [←te,←hS,le] at bits
+    have eq := nfmk.matrix_slots V.count n r (fun k i j t => let x := nfmk.digit S K (T u) t in let y := nfmk.digit R K u t in x=V.prime k*y+cmat.inclusion_digit B.fixed i j ∧ x/V.prime k=y ∧ x%V.prime k=cmat.inclusion_digit B.fixed i j)
+    rw [←hm,←hK] at eq; have out := eq.mp (by intro t tt; rw [←rad t]; exact bits t tt)
+    intro k kk i ii j jj; have v := out k kk i ii j jj; rw [dx,du] at v; exact v
+
+#axioms SplitPrincipalPlaces.column_lift_section
+
++ SplitPrincipalPlaces.column_kernel_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (A D : ℕ → ℕ → ℕ → ℕ)
+    (same : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, A k i j=D k i j) :
+    V.column_kernel B e s A ↔ V.column_kernel B e s D
+  have eq : ∀ k<V.count, ∀ i<e, ∀ j<B.columns, cmat.mul B.large (s (V.place k)) (fun l j => cmat.nat_entry (A k l j)) i j=cmat.mul B.large (s (V.place k)) (fun l j => cmat.nat_entry (D k l j)) i j :=
+    by intro k kk i ii j jj; apply cmat.mul_congr_right; intro l ll; rw [same k kk l ll j jj]
+  constructor
+  · intro a k kk i ii j jj; rw [←eq k kk i ii j jj]; exact a k kk i ii j jj
+  · intro b k kk i ii j jj; rw [eq k kk i ii j jj]; exact b k kk i ii j jj
+
++ SplitPrincipalPlaces.column_lift_test (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (split : V.at_split d N piG) (u : ℕ) :
+    let a := V.column_lift B u in let X := V.square_digit B.large B.columns a in
+    V.column_rows B e piG s (fun k i j => cmat.nat_entry (X k i j)) ↔ V.column_kernel B e s (V.column_residue B u)
+  set X := V.square_digit B.large B.columns (V.column_lift B u) with hX
+  have bits := (SplitPrincipalPlaces.column_lift_section V B split.valid).2.2 u
+  have eq := SplitPrincipalPlaces.column_rows_digits V B d N e piG s split X
+  have same : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, X k i j/V.prime k=V.column_residue B u k i j := by intro k kk i ii j jj; rw [hX]; exact (bits k kk i ii j jj).2.1
+  have first : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, X k i j%V.prime k=cmat.inclusion_digit B.fixed i j := by intro k kk i ii j jj; rw [hX]; exact (bits k kk i ii j jj).2.2
+  rw [eq,SplitPrincipalPlaces.column_kernel_congr V B e s (fun k i j => X k i j/V.prime k) (V.column_residue B u) same]
+  constructor; (intro both; exact both.2); (intro h; exact ⟨first,h⟩)
+
+-> frect.table_character (c n r : ℕ) (z : ℕ → ℂ) (X v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  cprod_c c (fun k => cprod_c n (fun i => cprod_c r (fun j => cpow_nat (z k) (X k i j*v k i j))))
+
+-> SplitPrincipalPlaces.fixed_character (V : SplitPrincipalPlaces) (B : DividedBlock) (v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  frect.table_character V.count B.large B.columns (fun k => zeta_q (V.prime k*V.prime k)) (fun _ => cmat.inclusion_digit B.fixed) v
+
+-> SplitPrincipalPlaces.kernel_character (V : SplitPrincipalPlaces) (B : DividedBlock) (u : ℕ) (v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  frect.table_character V.count B.large B.columns (fun k => zeta_q (V.prime k)) (V.column_residue B u) (fun k i j => v k i j%V.prime k)
+
++ nfmk.affine_square_character (p d l v : ℕ) (pos : 0<p) :
+    cpow_nat (zeta_q (p*p)) ((p*d+l)*v)=complex.mul (cpow_nat (zeta_q (p*p)) (l*v)) (cpow_nat (zeta_q p) (d*(v%p)))
+  have eq : (p*d+l)*v=l*v+v*(p*d) := by ring
+  rw [eq,cpow_nat.add,nfmk.refine_character p v d pos,mul_comm.nat (v%p) d]
+
++ SplitPrincipalPlaces.column_lift_character (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (u : ℕ) (v : ℕ → ℕ → ℕ → ℕ) :
+    frect.table_character V.count B.large B.columns (fun k => zeta_q (V.prime k*V.prime k)) (V.square_digit B.large B.columns (V.column_lift B u)) v=
+      complex.mul (V.fixed_character B v) (V.kernel_character B u v)
+  have bits := (SplitPrincipalPlaces.column_lift_section V B valid).2.2 u
+  unfold SplitPrincipalPlaces.fixed_character SplitPrincipalPlaces.kernel_character frect.table_character
+  rw [←cprod_c.mul]; apply cprod_c.congr; intro k kk; rw [←cprod_c.mul]; apply cprod_c.congr; intro i ii; rw [←cprod_c.mul]; apply cprod_c.congr; intro j jj
+  rw [(bits k kk i ii j jj).1]; apply nfmk.affine_square_character; have ge := (valid k kk).1.1; omega
+
+-> SplitPrincipalPlaces.kernel_fourier_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  let m := B.large*B.columns in csum (V.frequency_frame m).ambient (fun u => if V.column_kernel B e s (V.column_residue B u) then complex.conj (V.kernel_character B u v) else complex.zero)
+
++ SplitPrincipalPlaces.column_fourier_on_kernel (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (split : V.at_split d N piG) (v : ℕ → ℕ → ℕ → ℕ) :
+    V.column_fourier_sum B e piG s v=complex.mul (complex.conj (V.fixed_character B v)) (V.kernel_fourier_sum B e s v)
+  set n := B.large with hn; set r := B.columns with hr; set W := V.square_frame n r with hW; set U := V.frequency_frame (n*r) with hU
+  set T := V.column_lift B with hT; set H := V.column_high B with hH; set raw := V.square_digit n r with hraw
+  set low := fun a => ∀ k<V.count, ∀ i<n, ∀ j<r, raw a k i j%(V.prime k)=cmat.inclusion_digit B.fixed i j with hlow
+  set keep := fun a => V.column_rows B e piG s (fun k i j => cmat.nat_entry (raw a k i j)) with hkeep
+  set chi := fun a => frect.table_character V.count n r (fun k => zeta_q (V.prime k*V.prime k)) (raw a) v with hchi; set term := fun a => if keep a then complex.conj (chi a) else complex.zero with ht
+  have sec := SplitPrincipalPlaces.column_lift_section V B split.valid; rw [←hn,←hr,←hW,←hU,←hT,←hH,←hraw] at sec
+  have reduced : csum W.ambient term=csum U.ambient (fun u => term (T u))
+    apply csum.supported_section W.ambient U.ambient H T low term sec.1
+    · intro a aa; rw [hlow]; exact sec.2.1 a aa
+    · intro a aa off; rw [ht]; have fail : ¬keep a := by intro yes; rw [hkeep] at yes; have first := (SplitPrincipalPlaces.column_rows_digits V B d N e piG s split (raw a)).mp yes; apply off; rw [hlow,hn,hr]; exact first.1
+      rw [if_neg fail]
+  have old : V.column_fourier_sum B e piG s v=csum W.ambient term := by rw [hW,ht,hkeep,hchi,hraw,hn,hr]; unfold SplitPrincipalPlaces.column_fourier_sum frect.table_character; trivial
+  rw [old,reduced]; unfold SplitPrincipalPlaces.kernel_fourier_sum; rw [←hn,←hr,←hU,←csum.scale_left]
+  apply csum.congr; intro u uu; have eq := SplitPrincipalPlaces.column_lift_test V B d N e piG s split u
+  have ph := SplitPrincipalPlaces.column_lift_character V B split.valid u v
+  rw [ht,hkeep,hchi,hraw,hT,hn,hr,eq,ph,complex.conj_mul]
+  by_cases yes : V.column_kernel B e s (V.column_residue B u); (rw [if_pos yes,if_pos yes]); (rw [if_neg yes,if_neg yes,complex.mul_zero])
+
+#axioms SplitPrincipalPlaces.column_lift_test
+#axioms SplitPrincipalPlaces.column_fourier_on_kernel
+
+-> SplitPrincipalPlaces.residue_mode_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (K : ℕ → ℂ) : ℂ :=
+  let F := V.sample_frame B in complex.mul (complex.inv (cmat.nat_entry F.dim)) (csum F.dim (fun h =>
+    let v := V.refined_digit B h in complex.mul (K h) (complex.mul (V.kernel_fourier_sum B e s v)
+      (complex.conj (complex.mul (V.fixed_character B v) (V.marked_character B h))))))
+
++ SplitPrincipalPlaces.residue_mode_sum_eq (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (split : V.at_split d N piG) (K : ℕ → ℂ) :
+    V.marked_mode_sum B e piG s K=V.residue_mode_sum B e s K
+  unfold SplitPrincipalPlaces.marked_mode_sum SplitPrincipalPlaces.residue_mode_sum; congr 1; apply csum.congr; intro h hh
+  rw [SplitPrincipalPlaces.column_fourier_on_kernel V B d N e piG s split,complex.conj_mul]; ring
+
+#axioms SplitPrincipalPlaces.residue_mode_sum_eq

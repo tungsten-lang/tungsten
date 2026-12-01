@@ -1,0 +1,85 @@
+-- The all-place section restricted to the marked residue, with the ordinary and tame factors retained.
+import modular.prime_inclusion_point
+import modular.principal_source_datum
+import analysis.family_sum_support
+import modular.vacuum_period_balance
+
+-> SplitPrincipalPlaces.marked_source_cell (V : SplitPrincipalPlaces) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Z (V.place k) i j)≤1) ∧
+  V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun k => Z (V.place k)))=V.prime_inclusion_point B
+
++ SplitPrincipalPlaces.prime_inclusion.cell (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (prime : V.prime_inclusion B (cm_field d N) piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l)
+    (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)) :
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) ↔ V.marked_source_cell B Z
+  set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm; set n := V.count*m with hn; set R := V.frequency_radix m with hR
+  set X := fun k => Z (V.place k) with hX; set a := V.prime_residue B (V.square_point (B.large+B.small) B.columns X) with ha; set p := V.prime_inclusion_point B with hp
+  set good := ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X k) with hg
+  set box := ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (X k i j)≤1 with hb
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hn,←hR] at rad
+  have red : a=nfmk.reduce_sample n R (V.square_point (B.large+B.small) B.columns X) := by rw [ha,hn,hR,hm]; rfl
+  have frame : V.frequency_frame m=nfmk.fourier_frame n R := by rw [hn,hR]; rfl
+  have aa : a<(V.frequency_frame m).ambient := by rw [frame,red]; unfold nfmk.reduce_sample; change nfmk.enc R (fun t => nfmk.digit (nfmk.square_radix R) n (V.square_point (B.large+B.small) B.columns X) t%R t) n<prod_below n R; exact nfmk.enc_lt _ _ _ (by intro i ii; exact mod_lt.nat _ _ (rad i ii))
+  have rows := prime.table; simp only [←hE,←hm,←hp] at rows
+  have bit : box → cmat.id a p=(if good then complex.one else complex.zero)
+    intro ok; rw [hb] at ok; have val := SplitPrincipalPlaces.inclusion_at_square_point V B d N piG dp d4 np nd split (by rw [←hE]; exact distinct) X (by rw [←hE,hX]; exact mem) (by intro k kk i ii j jj; exact ok k kk i ii j jj)
+    simp only [←hE,←hm,←hn,←hR,←red,←hg] at val; rw [rows a aa] at val; exact val
+  have integral : good → box
+    intro yes; rw [hg] at yes; rw [hb]; intro k kk i ii j jj; obtain ⟨q,cp,pos,low,one⟩ := split.chosen k kk
+    exact DividedBlock.prime_test_integral B (V.prime k) (V.place k) (split.valid k kk) _ low (X k) (yes k kk) i j ii jj
+  rw [hX] at hg hb; unfold SplitPrincipalPlaces.marked_source_cell; simp only [←hg,←hb,←hX,←ha,←hp]
+  constructor
+  · intro yes; have ok := integral yes; refine ⟨ok,?_⟩; have eq := bit ok; rw [if_pos yes] at eq
+    by_contra miss; unfold cmat.id at eq; rw [if_neg miss] at eq; exact complex.one_ne_zero eq.symm
+  · intro pair; have eq := bit pair.1; have diag : cmat.id a p=complex.one := by rw [pair.2]; rfl
+    by_contra no; rw [diag,if_neg no] at eq; exact complex.one_ne_zero eq
+
+-> SplitPrincipalPlaces.away_chosen_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z then
+    if Q.integral (B.large+B.small) B.columns Z then
+      cprod_c Q.count (fun k => cres_char.residue_value (Q.place k) (cres_char.reduced E (Q.place k) (psi (Q.place k))) (cmat.det B.columns (fun i j => Z (Q.place k) (B.lower_row i) j)))
+    else complex.zero
+  else complex.zero
+
++ SplitPrincipalPlaces.prime_inclusion.source_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (prime : V.prime_inclusion B (cm_field d N) piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l)
+    (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)) :
+    V.source_datum Q B d N piG (cm_field d N) psi Z=(if V.marked_source_cell B Z then V.away_chosen_datum Q B d N (cm_field d N) psi Z else complex.zero)
+  set ok := cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z with ho
+  have cell := SplitPrincipalPlaces.prime_inclusion.cell V B d N piG Z dp d4 np nd split prime distinct mem
+  unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.standard_input SplitPrincipalPlaces.away_chosen_datum; simp only [←ho]
+  by_cases hit : V.marked_source_cell B Z
+  · rw [if_pos hit,if_pos (cell.mpr hit)]
+  · rw [if_neg hit,if_neg (by intro yes; exact hit (cell.mp yes))]; by_cases ord : ok; (rw [if_pos ord]); (rw [if_neg ord])
+
+#axioms SplitPrincipalPlaces.prime_inclusion.cell
+#axioms SplitPrincipalPlaces.prime_inclusion.source_datum
+
+-- A single supported residue suffices for the original, signed family comparison.
++ cfam_sum.marked_period (P A : α → Prop) (f g : α → ℂ) (b : ℝ) (x z line product : ℂ)
+    (inside : ∀ t : α, P t → A t → f t=g t) (outside : ∀ t : α, P t → ¬A t → f t=complex.zero)
+    (ab : cfam_abs P f b) (sum : cfam_sum P f z) (reference : complex.conj (complex.mul line z)=product) :
+    let Q := fun t => P t ∧ A t in cfam_abs Q g b ∧ cfam_sum Q g z ∧
+      (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ cfam_sum Q g x)
+  set Q := fun t => P t ∧ A t with hQ
+  have sub : ∀ t : α, Q t → P t := by intro t qt; rw [hQ] at qt; exact qt.1
+  have same : ∀ t : α, Q t → f t=g t := by intro t qt; rw [hQ] at qt; exact inside t qt.1 qt.2
+  have id : ∀ t : α, Q t ↔ Q t := by intro t; constructor <;> intro qt <;> exact qt
+  have restricted := (cfam_sum.restrict_zero_terms P A f z outside).mp sum; rw [←hQ] at restricted
+  have total := cfam_sum.congr Q Q f g z id same restricted
+  have bound := cfam_abs.congr Q Q f g b id same (cfam_abs.subset P Q f b sub ab)
+  have law := complex.conj_point_eq line x z product reference
+  refine ⟨bound,total,?_⟩; constructor
+  · intro yes; obtain zero | eq := law.mp yes; (left; exact zero); (right; rw [eq]; exact total)
+  · intro yes; apply law.mpr; obtain zero | value := yes; (left; exact zero); (right; exact cfam_sum.unique Q g x z value total)
+
+#axioms cfam_sum.marked_period
+
++ csubring.rect_mul_entry (E : ℂ → Prop) (ring : csubring E) (n : ℕ) (U W : ℕ → ℕ → ℂ) (i j : ℕ)
+    (row : ∀ k<n, E (U i k)) (col : ∀ k<n, E (W k j)) : E (cmat.mul n U W i j)
+  unfold cmat.mul; apply csubring.csum_mem E ring; intro k kk; exact ring.2.2.2.2 _ _ (row k kk) (col k kk)
+
+#axioms csubring.rect_mul_entry

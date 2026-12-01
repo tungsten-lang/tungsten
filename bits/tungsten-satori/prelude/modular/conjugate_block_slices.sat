@@ -1,0 +1,49 @@
+-- The two chosen block tests in the synthesis of a divided finite packet.
+import modular.conjugate_fiber_synthesis
+import modular.tame_residue_cells
+
+-> cmat.half_right (r : ℕ) (X g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/2)) (cmat.place_product r X g w i j)
+
++ DividedBlock.half_pair_rows (B : DividedBlock) (e : ℕ) (piG : ℂ) (s g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    let L := B.lattice e piG s in let r := B.columns in let Y := cmat.half_right r X g in
+    cmat.mul (B.large+B.small) (L.inverse w) (cmat.from_rows B.large (Y w) (fun i => Y w (B.large+i)))=
+      (fun i j => complex.mul (complex.of_real (1/2)) (L.pair_argument r g X w i j))
+  set L := B.lattice e piG s with hL; set r := B.columns with hr; set Y := cmat.half_right r X g with hY
+  have rank : L.rank=B.large+B.small := by rw [hL]; rfl
+  have join : cmat.from_rows B.large (Y w) (fun i => Y w (B.large+i))=Y w
+    funext i; funext j; unfold cmat.from_rows; by_cases hi : i<B.large
+    · rw [if_pos hi]
+    · have idx : B.large+(i-B.large)=i := by omega; rw [if_neg hi,idx]
+  rw [join]; funext i; funext j; rw [hY]; unfold cmat.half_right SplitDividedLattice.pair_argument SplitDividedLattice.inverse_action cmat.place_product
+  have half : cmat.half_right r X g w=(fun t b => complex.mul (complex.of_real (1/2)) (cmat.mul r (X w) (g w) t b)) := by funext t; funext b; rfl
+  rw [rank,half,cmat.mul_scale_right,cmat.mul_rect_assoc]
+
+-> SplitPrincipalPlaces.chosen_block_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let Z := fun w i => Y w (B.large+i) in csum (V.size B.columns) (fun z => complex.mul
+    (if V.big_slice B e piG s (V.translate_matrix d N B.columns z Y) then complex.one else complex.zero)
+    (if V.small_slice B (V.translate_matrix d N B.columns z Z) then complex.one else complex.zero))
+
++ SplitPrincipalPlaces.half_pair_blocks (V : SplitPrincipalPlaces) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l)
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) :
+    let r := B.columns in let M := (B.lattice e piG s).pair_argument r g X in let Y := cmat.half_right r X g in
+    (∀ k<V.count, ∀ i<r, ∀ j<r, cm_field d N (Y (V.place k) (B.large+B.marked i) j)) →
+    (if ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (fun i j => complex.mul (complex.of_real (1/2)) (M (V.place k) i j)) then complex.one else complex.zero)=
+      V.chosen_block_sum B e d N piG s Y
+  intro field; set r := B.columns with hr; set M := (B.lattice e piG s).pair_argument r g X with hM; set Y := cmat.half_right r X g with hY; set Z := fun w i => Y w (B.large+i) with hZ
+  have chosen := SplitPrincipalPlaces.chosen_coset_iff V B e piG s Y Z split.chosen
+  rw [hr] at bound inj field
+  have slices := SplitPrincipalPlaces.coset_slices V B e d N piG s Y Z dp d4 np nd split (distinct := distinct) (bound := bound) (inj := inj) (integer := integer) (field := by rw [hZ]; exact field) True True
+  have unit : ∀ P : Prop, (P ∧ True) ↔ P := by intro P; exact ⟨fun a => a.1,fun a => ⟨a,by trivial⟩⟩
+  have plain : (V.chosen_coset B e piG s Y Z ∧ True ∧ True) ↔ V.chosen_coset B e piG s Y Z := by exact ⟨fun a => a.1,fun a => ⟨a,by trivial,by trivial⟩⟩
+  rw [plain,←chosen] at slices
+  have rows : ∀ k : ℕ, cmat.mul (B.large+B.small) ((B.lattice e piG s).inverse (V.place k)) (cmat.from_rows B.large (Y (V.place k)) (Z (V.place k)))=(fun i j => complex.mul (complex.of_real (1/2)) (M (V.place k) i j))
+    intro k; rw [hZ,hY,hM,hr]; exact DividedBlock.half_pair_rows B e piG s g X (V.place k)
+  unfold SplitPrincipalPlaces.pulled_test at slices; simp only [rows,unit] at slices
+  unfold SplitPrincipalPlaces.chosen_block_sum; rw [←hZ]; exact slices
+
+#axioms DividedBlock.half_pair_rows
+#axioms SplitPrincipalPlaces.half_pair_blocks

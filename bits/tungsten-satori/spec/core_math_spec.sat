@@ -162,6 +162,8 @@ import modular.paired_minor_norm
 import modular.tame_trace_conductor
 import modular.tame_point_amplitude
 import modular.determinant_plancherel
+import modular.cm_hermitian_grade
+import modular.finite_energy_shell
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3511,6 +3513,15 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.physical_scale.norm
 #axioms fock.half_weight.energy
 #axioms fock.half_weight.shell
+#axioms cm_trace.norm_labels
+#axioms cm_trace.even_norm
+#axioms FockLetterLayout.pack_energy
+#axioms cm_trace.packed_grade
+#axioms cfam_sum.grade_rows
+#axioms cfam_sum.weighted_grade_rows
+#axioms CartanBlock.compact_test_polynomial
+#axioms fock.lattice_shells.sublevel
+#axioms cfam_sum.masked_box
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

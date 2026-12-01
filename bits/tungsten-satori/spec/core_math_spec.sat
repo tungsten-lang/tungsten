@@ -105,6 +105,7 @@ import modular.divided_input_approximation
 import modular.translated_fiber_sums
 import modular.fractional_matrix_translations
 import modular.inclusion_phase_alignment
+import modular.tame_block_vacuum
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1068,6 +1069,9 @@ import tested_denominators
 #axioms cfam_sum.support_iff
 #axioms MetricFrame.peak_contribution
 #axioms SplitPrincipalPlaces.prime_packet_on_inclusion
+#axioms TameFourierChart.determinant_block_vacuum
+#axioms SplitPrincipalPlaces.complement_blocks
+#axioms SplitPrincipalPlaces.outside_divided_coordinates
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

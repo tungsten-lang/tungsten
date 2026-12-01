@@ -1,0 +1,1191 @@
+-- The inseparable degree o(α) of the CM formal group (Lean: Lib/CM/FormalGroup/InseparableDegree.lean).
+--
+-- Notation as in analysis.cm_isogeny_integrality: full CM data `cm_lat d w1 w2 t a1` with d % 8 = 7, a place
+-- `cpadic_place l v` (the Lean ‖ιₚ x‖ is v x, 𝔬 = {v ≤ 1}), Y = ctaylor φ (φ = `cm_phi w1 w2 t a1`, Lean
+-- `translatedY`), X = ctaylor ξ (ξ = `cm_xi w1 w2 t`, Lean `translatedX`), Θ = ctaylor θ, σ̃ = `cwsg_n w1 w2`
+-- (Lean `σ`), 𝔬_v[[Y]] = {f | `cv_ring v Y f`}, f(αz) = `sernau.fps_rescale α f`, g ∘ T = `sernau.fps_subst T g`.
+--
+-- ℕ∞-valued orders are encoded relationally.  For an integral series g (`cv_int v g`):
+--   `cid_ord_is v g n`   the reduction of g mod the maximal ideal has order n (v(g_n) = 1, v(g_k) < 1 for k < n);
+--   `cid_ord_top v g`    the reduction of g is 0 (order ⊤: v(g_k) < 1 for all k);
+--   `cid_ord v g`        the order as a natural number (choice; the value when it is ⊤ has no meaning).
+-- `cid_ord.cases`: exactly one of the two holds.  For f ∈ 𝔬_v[[Y]] write f = g ∘ Y with the expansion
+-- g = `cid_expand Y f` = f ∘ Y⁻¹ (Lean `invFun`); the reduced order (Lean `reducedOrder`) is
+-- `cid_red_is v Y f n` / `cid_red_top v Y f` / `cid_red_order v Y f` (the same notions for g), and the
+-- inseparable degree o(α) (Lean `insepDegree`) is `cid_insep_is v Y α n` / `cid_insep_top v Y α` /
+-- `cid_insep_degree v Y α`, the reduced order of y(α z) = fps_rescale α Y.  An ℕ∞ identity of the Lean becomes one
+-- statement per case (finite, ⊤).
+--
+-- This module proves:
+--
+--   1. `cid_ord.mul` / `.mul_top_l` / `.mul_top_r` (orders add on products), `cid_ord.pow`, and the Lean
+--      `order_subst` as `cid_ord.subst` (ord(g ∘ u) = ord g · ord u for u_0 = 0) with `.subst_top_l`, `.subst_top_r`,
+--      `.subst_zero` (the ℕ∞ cases ⊤ · a = ⊤ for a ≥ 1, 0 · ⊤ = 0);
+--   2. the reduced-order API: `cm_insep.Y_gen` (Y_0 = 0, Y_1 = 1), `cid_expand.eq` (Lean
+--      `exists_eq_subst_of_mem_integralSeriesRing`), `cid_red.subst_gen` (`reducedOrder_subst_translatedY`),
+--      `cid_red.mul` (`reducedOrder_mul`), `cid_red.subst` (`reducedOrder_subst`), `cid_red.eq_zero`,
+--      `cid_red.eq_one`, `cid_red.translated_x` (`reducedOrder_translatedX`: red(X) = 2), with ⊤ variants;
+--   3. `cm_insep.rescale_mem` (`rescale_translatedY_mem_of_mem_quadInt`), `cid_red.rescale` (`reducedOrder_rescale`:
+--      red(f(αz)) = red(f) · o(α)), `cm_insep.mul` / `.mul_top` (`insepDegree_mul`), `cm_insep.eq_one`
+--      (`insepDegree_eq_one`), `cm_insep.pow` (`insepDegree_pow`), `cm_insep.zero` (o(0) = ⊤);
+--   4. `cm_insep.sigma_sq_t` (`norm_torsionValue_sigma_sq_t`), `cm_insep.t_div_torsion` (`isTorsion_t_div`),
+--      `cm_insep.rescale_sigma_sq` (`exists_rescale_sigma_sq_eq`), `cm_insep.taylor_sigma_sq` (`taylorVia_sigma_sq`),
+--      `cm_insep.rescale_theta` (`exists_rescale_theta_eq_pow_mul_of_mem_quadInt`), `cid_red.poly_x_le`
+--      (`reducedOrder_aeval_translatedX_le`);
+--   5. the headline bounds `cm_insep.le` / `.le_is` (Lean `insepDegree_le`: o(α) is finite and o(α) ≤ α ᾱ = ν for
+--      α ≠ 0 in `quad_int d`) and `cm_insep.pi_prime_le` / `.pi_prime_le_is` (Lean `insepDegree_piPrime_le`:
+--      o(π_p) ≤ q_p for d prime, at every place above p);
+--   6. on nonzero integers o(α) is a natural number: `cm_insep.fin`, `cm_insep.degree_mul`, `.degree_eq_one`,
+--      `.degree_pow`, `cm_insep.top_iff` (o(α) = ⊤ ⇔ α = 0).
+--
+-- Method.  (1) Ultrametric estimates of the coefficient sums (`cpadic_place.csum_dominant`, `.csum_lt`): in
+-- (g h)_(a+b) only the term g_a h_b is a unit; (g ∘ u)_(ab) = ∑_j g_j (u^j)_(ab) has the single unit term
+-- g_a (u^a)_(ab) because ord(u^j) = j b.  (2) (g ∘ Y) ∘ Y⁻¹ = g (`cfps_cinv.spec`, `isr.subst_assoc`), and
+-- (g ∘ T) ∘ Y⁻¹ = g ∘ (T ∘ Y⁻¹); X = R ∘ Y with the formal root R of R³ + R = T² + a1 T R (`cm_xi.taylor_subst`),
+-- whose coefficients R_0 = R_1 = 0, R_2 = 1 come from the cubic.  (3) f(αz) = g ∘ y(αz) and
+-- y(αβ z) = (y(α z))(β z).  (5) As in the Lean: z ↦ σ̃(αz)² is an even section of degree 2ν with integral torsion
+-- values (`cm_sections.comp_mul`, `cm_int_values.comp_isogeny`), so σ̃(αz)² = θ^(2ν) R(x) (`cis.even_poly`); its
+-- torsion value at t/α is σ̃²[t], a unit, so some c_i (i ≤ ν) is a unit; with θ(αz) = θ^ν V (`cii.rescale_theta`)
+-- and σ̃² = x θ², cancelling θ^(2ν) gives x(αz) V² = R(x), whence 2 o(α) = red(R(x)) ≤ 2 i ≤ 2ν.  For split p,
+-- p^h = α ᾱ with ᾱ a v-unit (`cm_split.mul_conj_eq_pow`), so o(p)^h = o(α) ≤ p^h.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_isogeny_integrality
+import number_theory.cm_prime_notation
+
+-- ====================================================================================
+-- SECTION 1: THE ORDER OF THE REDUCTION OF AN INTEGRAL SERIES
+-- ====================================================================================
+
+-- The reduction of g modulo the maximal ideal of v has order n: v(g_n) = 1 and v(g_k) < 1 below n.
+-> cid_ord_is (v : ℂ → ℝ) (g : ℕ → ℂ) (n : ℕ) : Prop := v (g n) = 1 ∧ ∀ k : ℕ, k < n → v (g k) < 1
+
+-- The reduction of g vanishes (order ⊤).
+-> cid_ord_top (v : ℂ → ℝ) (g : ℕ → ℂ) : Prop := ∀ k : ℕ, v (g k) < 1
+
+-- The order as a natural number (meaningful when the reduction is not zero).
+-> cid_ord (v : ℂ → ℝ) (g : ℕ → ℂ) : ℕ := choice (cid_ord_is v g)
+
+-> cid.unit_pt (v : ℂ → ℝ) (g : ℕ → ℂ) (k : ℕ) : Prop := v (g k) = 1
+
++ cid_ord.unique (v : ℂ → ℝ) (g : ℕ → ℂ) (a b : ℕ) (ha : cid_ord_is v g a) (hb : cid_ord_is v g b) : a = b
+  by_contra hne
+  by_cases hab : a < b
+  · have h1 := hb.2 a hab
+    have h2 := ha.1
+    linarith
+  · have hba : b < a := by omega
+    have h1 := ha.2 b hba
+    have h2 := hb.1
+    linarith
+
++ cid_ord.eq (v : ℂ → ℝ) (g : ℕ → ℂ) (n : ℕ) (h : cid_ord_is v g n) : cid_ord v g = n
+  have hs := choice.spec (cid_ord_is v g) ⟨n, h⟩
+  have e : cid_ord v g = choice (cid_ord_is v g) := by rfl
+  rw [e]
+  exact cid_ord.unique v g (choice (cid_ord_is v g)) n hs h
+
++ cid_ord.not_top (v : ℂ → ℝ) (g : ℕ → ℂ) (n : ℕ) (h : cid_ord_is v g n) : ¬ cid_ord_top v g
+  intro ht
+  have h1 := ht n
+  have h2 := h.1
+  linarith
+
+-- An integral series has a reduction of some order n, or its reduction vanishes.
++ cid_ord.cases (v : ℂ → ℝ) (g : ℕ → ℂ) (hg : cv_int v g) : cid_ord_top v g ∨ ∃ n : ℕ, cid_ord_is v g n
+  by_cases hex : ∃ n : ℕ, cid.unit_pt v g n
+  · right
+    obtain ⟨n, hn, hmin⟩ := nat.exists_least (cid.unit_pt v g) hex
+    refine ⟨n, hn, ?_⟩
+    intro k hk
+    have hne : ¬ (v (g k) = 1) := hmin k hk
+    have hle := hg k
+    exact lt_of_le_of_ne.real (v (g k)) 1 hle hne
+  · left
+    intro k
+    have hne : ¬ (v (g k) = 1)
+      intro h1
+      exact hex ⟨k, h1⟩
+    have hle := hg k
+    exact lt_of_le_of_ne.real (v (g k)) 1 hle hne
+
+-- v(a b) < 1 when v(a) < 1 and v(b) ≤ 1 (and symmetrically); v(a b) = 1 for units.
++ cid.v_mul_lt_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a < 1) (hb : v b ≤ 1) :
+    v (complex.mul a b) < 1
+  have h1 := cpadic_place.nonneg l v hv a
+  have h2 := cpadic_place.nonneg l v hv b
+  rw [cpadic_place.mul l v hv a b]
+  nlinarith
+
++ cid.v_mul_lt_r (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b < 1) :
+    v (complex.mul a b) < 1
+  have h1 := cpadic_place.nonneg l v hv a
+  have h2 := cpadic_place.nonneg l v hv b
+  rw [cpadic_place.mul l v hv a b]
+  nlinarith
+
++ cid.v_mul_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a = 1) (hb : v b = 1) :
+    v (complex.mul a b) = 1
+  rw [cpadic_place.mul l v hv a b, ha, hb]
+  norm_num
+
+-- A finite sum of terms with v < 1 has v < 1; with exactly one unit term it is a unit.
++ cid.csum_lt1 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ)
+    (hlt : ∀ j : ℕ, j < n → v (f j) < 1) : v (csum n f) < 1
+  have h01 : (0 : ℝ) < 1 := by norm_num
+  exact cpadic_place.csum_lt l v hv n f 1 h01 hlt
+
++ cid.csum_unit (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ) (a : ℕ) (ha : a < n)
+    (h1 : v (f a) = 1) (hlt : ∀ j : ℕ, j < n → j ≠ a → v (f j) < 1) : v (csum n f) = 1
+  have hpos : 0 < v (f a) := by linarith
+  have hdom : ∀ j : ℕ, j < n → j ≠ a → v (f j) < v (f a)
+    intro j hj hja
+    rw [h1]
+    exact hlt j hj hja
+  rw [cpadic_place.csum_dominant l v hv n f a ha hpos hdom, h1]
+
+-- ITEM 1a: orders add under products (Lean `order_mul`, modulo the maximal ideal); ⊤ cases below.
++ cid_ord.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g h : ℕ → ℂ) (hg : cv_int v g) (hh : cv_int v h)
+    (a b : ℕ) (ha : cid_ord_is v g a) (hb : cid_ord_is v h b) : cid_ord_is v (sernau.fps_mul g h) (a + b)
+  constructor
+  · rw [isr.mul_def]
+    apply cid.csum_unit l v hv (a + b + 1) (fun i => complex.mul (g i) (h (a + b - i))) a (by omega)
+    · have e : a + b - a = b := by omega
+      show v (complex.mul (g a) (h (a + b - a))) = 1
+      rw [e]
+      exact cid.v_mul_one l v hv (g a) (h b) ha.1 hb.1
+    · intro j hj hja
+      show v (complex.mul (g j) (h (a + b - j))) < 1
+      by_cases hjl : j < a
+      · exact cid.v_mul_lt_l l v hv (g j) (h (a + b - j)) (ha.2 j hjl) (hh (a + b - j))
+      · exact cid.v_mul_lt_r l v hv (g j) (h (a + b - j)) (hg j) (hb.2 (a + b - j) (by omega))
+  · intro k hk
+    rw [isr.mul_def]
+    apply cid.csum_lt1 l v hv (k + 1) (fun i => complex.mul (g i) (h (k - i)))
+    intro j hj
+    show v (complex.mul (g j) (h (k - j))) < 1
+    by_cases hjl : j < a
+    · exact cid.v_mul_lt_l l v hv (g j) (h (k - j)) (ha.2 j hjl) (hh (k - j))
+    · exact cid.v_mul_lt_r l v hv (g j) (h (k - j)) (hg j) (hb.2 (k - j) (by omega))
+
++ cid_ord.mul_top_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g h : ℕ → ℂ) (hh : cv_int v h)
+    (hg : cid_ord_top v g) : cid_ord_top v (sernau.fps_mul g h)
+  intro k
+  rw [isr.mul_def]
+  apply cid.csum_lt1 l v hv (k + 1) (fun i => complex.mul (g i) (h (k - i)))
+  intro j hj
+  show v (complex.mul (g j) (h (k - j))) < 1
+  exact cid.v_mul_lt_l l v hv (g j) (h (k - j)) (hg j) (hh (k - j))
+
++ cid_ord.mul_top_r (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g h : ℕ → ℂ) (hg : cv_int v g)
+    (hh : cid_ord_top v h) : cid_ord_top v (sernau.fps_mul g h)
+  intro k
+  rw [isr.mul_def]
+  apply cid.csum_lt1 l v hv (k + 1) (fun i => complex.mul (g i) (h (k - i)))
+  intro j hj
+  show v (complex.mul (g j) (h (k - j))) < 1
+  exact cid.v_mul_lt_r l v hv (g j) (h (k - j)) (hg j) (hh (k - j))
+
++ cid_ord.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : cid_ord_is v sernau.fps_one 0
+  constructor
+  · have e : sernau.fps_one 0 = complex.one := by rfl
+    rw [e]
+    exact cpadic_place.one l v hv
+  · intro k hk
+    exfalso
+    omega
+
+-- Orders multiply under powers.
++ cid_ord.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℂ) (hg : cv_int v g) (b : ℕ)
+    (hb : cid_ord_is v g b) (j : ℕ) : cid_ord_is v (sernau.fps_pow g j) (j * b)
+  induction j with m ih
+  · have e1 : sernau.fps_pow g 0 = sernau.fps_one := by rfl
+    have e2 : 0 * b = 0 := by ring
+    rw [e1, e2]
+    exact cid_ord.one l v hv
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow g (m + 1) = sernau.fps_mul (sernau.fps_pow g m) g := by rfl
+    have e2 : (m + 1) * b = m * b + b := by ring
+    rw [e1, e2]
+    exact cid_ord.mul l v hv (sernau.fps_pow g m) g (cv_int.pow l v hv g hg m) hg (m * b) b ih hb
+
++ cid_ord.pow_top (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℂ) (hg : cv_int v g)
+    (ht : cid_ord_top v g) (j : ℕ) : cid_ord_top v (sernau.fps_pow g (j + 1))
+  have e1 : sernau.fps_pow g (j + 1) = sernau.fps_mul (sernau.fps_pow g j) g := by rfl
+  rw [e1]
+  exact cid_ord.mul_top_r l v hv (sernau.fps_pow g j) g (cv_int.pow l v hv g hg j) ht
+
+-- ITEM 1b (Lean `order_subst`, modulo the maximal ideal): for integral g and u with u_0 = 0 the orders
+-- multiply under composition g ∘ u; the ℕ∞ cases ⊤ · a = ⊤ (a ≥ 1) and 0 · ⊤ = 0 follow.
++ cid_ord.subst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g u : ℕ → ℂ) (hg : cv_int v g) (hu : cv_int v u)
+    (hu0 : u 0 = complex.zero) (a b : ℕ) (ha : cid_ord_is v g a) (hb : cid_ord_is v u b) :
+    cid_ord_is v (sernau.fps_subst u g) (a * b)
+  have hb1 : 1 ≤ b
+    by_contra h0
+    have e : b = 0 := by omega
+    have k := hb.1
+    rw [e, hu0, cpadic_place.zero l v hv] at k
+    linarith
+  have hpow : ∀ j : ℕ, cid_ord_is v (sernau.fps_pow u j) (j * b)
+    intro j
+    exact cid_ord.pow l v hv u hu b hb j
+  have hab : a ≤ a * b := by nlinarith
+  constructor
+  · rw [isr.subst_def]
+    apply cid.csum_unit l v hv (a * b + 1) (fun j => complex.mul (g j) (sernau.fps_pow u j (a * b))) a (by omega)
+    · show v (complex.mul (g a) (sernau.fps_pow u a (a * b))) = 1
+      exact cid.v_mul_one l v hv (g a) (sernau.fps_pow u a (a * b)) ha.1 (hpow a).1
+    · intro j hj hja
+      show v (complex.mul (g j) (sernau.fps_pow u j (a * b))) < 1
+      by_cases hjl : j < a
+      · exact cid.v_mul_lt_l l v hv (g j) (sernau.fps_pow u j (a * b)) (ha.2 j hjl) (cv_int.pow l v hv u hu j (a * b))
+      · have haj : a + 1 ≤ j := by omega
+        have hlt : a * b < j * b := by nlinarith
+        exact cid.v_mul_lt_r l v hv (g j) (sernau.fps_pow u j (a * b)) (hg j) ((hpow j).2 (a * b) hlt)
+  · intro k hk
+    rw [isr.subst_def]
+    apply cid.csum_lt1 l v hv (k + 1) (fun j => complex.mul (g j) (sernau.fps_pow u j k))
+    intro j hj
+    show v (complex.mul (g j) (sernau.fps_pow u j k)) < 1
+    by_cases hjl : j < a
+    · exact cid.v_mul_lt_l l v hv (g j) (sernau.fps_pow u j k) (ha.2 j hjl) (cv_int.pow l v hv u hu j k)
+    · have haj : a ≤ j := by omega
+      have hlt : k < j * b := by nlinarith
+      exact cid.v_mul_lt_r l v hv (g j) (sernau.fps_pow u j k) (hg j) ((hpow j).2 k hlt)
+
++ cid_ord.subst_top_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g u : ℕ → ℂ) (hu : cv_int v u)
+    (hg : cid_ord_top v g) : cid_ord_top v (sernau.fps_subst u g)
+  intro k
+  rw [isr.subst_def]
+  apply cid.csum_lt1 l v hv (k + 1) (fun j => complex.mul (g j) (sernau.fps_pow u j k))
+  intro j hj
+  show v (complex.mul (g j) (sernau.fps_pow u j k)) < 1
+  exact cid.v_mul_lt_l l v hv (g j) (sernau.fps_pow u j k) (hg j) (cv_int.pow l v hv u hu j k)
+
++ cid_ord.subst_top_r (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g u : ℕ → ℂ) (hg : cv_int v g) (hu : cv_int v u)
+    (hg0 : v (g 0) < 1) (ht : cid_ord_top v u) : cid_ord_top v (sernau.fps_subst u g)
+  intro k
+  rw [isr.subst_def]
+  apply cid.csum_lt1 l v hv (k + 1) (fun j => complex.mul (g j) (sernau.fps_pow u j k))
+  intro j hj
+  show v (complex.mul (g j) (sernau.fps_pow u j k)) < 1
+  by_cases hj0 : j = 0
+  · rw [hj0]
+    exact cid.v_mul_lt_l l v hv (g 0) (sernau.fps_pow u 0 k) hg0 (cv_int.pow l v hv u hu 0 k)
+  · have hex : ∃ i : ℕ, j = i + 1 := ⟨j - 1, by omega⟩
+    obtain ⟨i, hi⟩ := hex
+    rw [hi]
+    exact cid.v_mul_lt_r l v hv (g (i + 1)) (sernau.fps_pow u (i + 1) k) (hg (i + 1)) (cid_ord.pow_top l v hv u hu ht i k)
+
++ cid_ord.subst_zero (v : ℂ → ℝ) (g u : ℕ → ℂ) (ha : cid_ord_is v g 0) : cid_ord_is v (sernau.fps_subst u g) 0
+  constructor
+  · rw [isr.subst_coeff0]
+    exact ha.1
+  · intro k hk
+    exfalso
+    omega
+
+-- ====================================================================================
+-- SECTION 2: THE REDUCED ORDER ON 𝔬_v[[Y]] (Lean `reducedOrder`)
+-- ====================================================================================
+
+-- The expansion g of f in Y: f = g ∘ Y for f ∈ 𝔬_v[[Y]] (Lean `Function.invFun`, here g = f ∘ Y⁻¹).
+-> cid_expand (Y f : ℕ → ℂ) : ℕ → ℂ := sernau.fps_subst (cfps_cinv Y) f
+
+-- The reduced order of f (order in Y modulo the maximal ideal) is n / is ⊤ / as a natural number.
+-> cid_red_is (v : ℂ → ℝ) (Y f : ℕ → ℂ) (n : ℕ) : Prop := cid_ord_is v (cid_expand Y f) n
+
+-> cid_red_top (v : ℂ → ℝ) (Y f : ℕ → ℂ) : Prop := cid_ord_top v (cid_expand Y f)
+
+-> cid_red_order (v : ℂ → ℝ) (Y f : ℕ → ℂ) : ℕ := cid_ord v (cid_expand Y f)
+
++ cid_expand.def (Y f : ℕ → ℂ) : cid_expand Y f = sernau.fps_subst (cfps_cinv Y) f := by rfl
+
+-- (g ∘ Y) ∘ Y⁻¹ = g.
++ cid_expand.subst (Y g : ℕ → ℂ) (hY : cfps_gen Y) : cid_expand Y (sernau.fps_subst Y g) = g
+  have hspec := cfps_cinv.spec Y hY
+  obtain ⟨hU, hUY, hYU⟩ := hspec
+  rw [cid_expand.def, isr.subst_assoc g Y (cfps_cinv Y) hY.1 hU.1, hUY, isr.subst_at_X]
+
++ cid_expand.int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f : ℕ → ℂ)
+    (hf : cv_ring v Y f) : cv_int v (cid_expand Y f)
+  rw [cid_expand.def]
+  exact (cv_ring.iff_inverse l v hv Y hY f).mp hf
+
+-- Lean `exists_eq_subst_of_mem_integralSeriesRing`: f = g ∘ Y with g = cid_expand Y f integral.
++ cid_expand.eq (Y : ℕ → ℂ) (hY : cfps_gen Y) (f : ℕ → ℂ) (v : ℂ → ℝ) (hf : cv_ring v Y f) :
+    f = sernau.fps_subst Y (cid_expand Y f)
+  obtain ⟨g, hg, e⟩ := hf
+  rw [e, cid_expand.subst Y g hY]
+
++ cid_expand.mul (Y : ℕ → ℂ) (hY : cfps_gen Y) (f1 f2 : ℕ → ℂ) :
+    cid_expand Y (sernau.fps_mul f1 f2) = sernau.fps_mul (cid_expand Y f1) (cid_expand Y f2)
+  have hU := (cfps_cinv.spec Y hY).1
+  rw [cid_expand.def, cid_expand.def, cid_expand.def, isr.subst_mul (cfps_cinv Y) f1 f2 hU.1]
+
+-- (g ∘ T) ∘ Y⁻¹ = g ∘ (T ∘ Y⁻¹) when T_0 = 0.
++ cid_expand.subst_comp (Y : ℕ → ℂ) (hY : cfps_gen Y) (T g : ℕ → ℂ) (hT0 : T 0 = complex.zero) :
+    cid_expand Y (sernau.fps_subst T g) = sernau.fps_subst (cid_expand Y T) g
+  have hU := (cfps_cinv.spec Y hY).1
+  rw [cid_expand.def, cid_expand.def, isr.subst_assoc g T (cfps_cinv Y) hT0 hU.1]
+
++ cid_expand.coeff0 (Y f : ℕ → ℂ) : cid_expand Y f 0 = f 0
+  rw [cid_expand.def, isr.subst_coeff0]
+
++ cid_expand.coeff1 (Y : ℕ → ℂ) (hY : cfps_gen Y) (f : ℕ → ℂ) : cid_expand Y f 1 = f 1
+  have hU := (cfps_cinv.spec Y hY).1
+  rw [cid_expand.def, isr.subst_coeff1, hU.2, complex.mul_one]
+
+-- Lean `constantCoeff_/coeff_one_taylorVia_translatedY`: Y_0 = 0 and Y_1 = 1.
++ cm_insep.Y_gen (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ctaylor (cm_phi w1 w2 t a1) 0 = complex.zero ∧ ctaylor (cm_phi w1 w2 t a1) 1 = complex.one :=
+  cm_phi.taylor_gen w1 w2 t a1 hC
+
++ cid_red.order_eq (v : ℂ → ℝ) (Y f : ℕ → ℂ) (n : ℕ) (h : cid_red_is v Y f n) : cid_red_order v Y f = n :=
+  cid_ord.eq v (cid_expand Y f) n h
+
++ cid_red.unique (v : ℂ → ℝ) (Y f : ℕ → ℂ) (a b : ℕ) (ha : cid_red_is v Y f a) (hb : cid_red_is v Y f b) : a = b :=
+  cid_ord.unique v (cid_expand Y f) a b ha hb
+
++ cid_red.not_top (v : ℂ → ℝ) (Y f : ℕ → ℂ) (n : ℕ) (h : cid_red_is v Y f n) : ¬ cid_red_top v Y f :=
+  cid_ord.not_top v (cid_expand Y f) n h
+
++ cid_red.cases (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f : ℕ → ℂ)
+    (hf : cv_ring v Y f) : cid_red_top v Y f ∨ ∃ n : ℕ, cid_red_is v Y f n :=
+  cid_ord.cases v (cid_expand Y f) (cid_expand.int l v hv Y hY f hf)
+
+-- Lean `reducedOrder_subst_translatedY`: the reduced order of g ∘ Y is the order of the reduction of g.
++ cid_red.subst_gen (v : ℂ → ℝ) (Y : ℕ → ℂ) (hY : cfps_gen Y) (g : ℕ → ℂ) (n : ℕ) :
+    (cid_red_is v Y (sernau.fps_subst Y g) n ↔ cid_ord_is v g n) ∧
+      (cid_red_top v Y (sernau.fps_subst Y g) ↔ cid_ord_top v g) ∧
+      cid_red_order v Y (sernau.fps_subst Y g) = cid_ord v g
+  have e : cid_expand Y (sernau.fps_subst Y g) = g := cid_expand.subst Y g hY
+  have e1 : cid_red_is v Y (sernau.fps_subst Y g) n = cid_ord_is v (cid_expand Y (sernau.fps_subst Y g)) n := by rfl
+  have e2 : cid_red_top v Y (sernau.fps_subst Y g) = cid_ord_top v (cid_expand Y (sernau.fps_subst Y g)) := by rfl
+  have e3 : cid_red_order v Y (sernau.fps_subst Y g) = cid_ord v (cid_expand Y (sernau.fps_subst Y g)) := by rfl
+  rw [e1, e2, e3, e]
+  refine ⟨?_, ?_, ?_⟩
+  · constructor
+    · intro h
+      exact h
+    · intro h
+      exact h
+  · constructor
+    · intro h
+      exact h
+    · intro h
+      exact h
+  · rfl
+
+-- Lean `reducedOrder_mul`: reduced orders add on products in 𝔬_v[[Y]].
++ cid_red.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f1 f2 : ℕ → ℂ)
+    (h1 : cv_ring v Y f1) (h2 : cv_ring v Y f2) (a b : ℕ) (ha : cid_red_is v Y f1 a) (hb : cid_red_is v Y f2 b) :
+    cid_red_is v Y (sernau.fps_mul f1 f2) (a + b)
+  have e : cid_red_is v Y (sernau.fps_mul f1 f2) (a + b) = cid_ord_is v (cid_expand Y (sernau.fps_mul f1 f2)) (a + b) := by rfl
+  rw [e, cid_expand.mul Y hY f1 f2]
+  exact cid_ord.mul l v hv (cid_expand Y f1) (cid_expand Y f2) (cid_expand.int l v hv Y hY f1 h1)
+      (cid_expand.int l v hv Y hY f2 h2) a b ha hb
+
++ cid_red.mul_top_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f1 f2 : ℕ → ℂ)
+    (h2 : cv_ring v Y f2) (ht : cid_red_top v Y f1) : cid_red_top v Y (sernau.fps_mul f1 f2)
+  have e : cid_red_top v Y (sernau.fps_mul f1 f2) = cid_ord_top v (cid_expand Y (sernau.fps_mul f1 f2)) := by rfl
+  rw [e, cid_expand.mul Y hY f1 f2]
+  exact cid_ord.mul_top_l l v hv (cid_expand Y f1) (cid_expand Y f2) (cid_expand.int l v hv Y hY f2 h2) ht
+
++ cid_red.mul_top_r (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f1 f2 : ℕ → ℂ)
+    (h1 : cv_ring v Y f1) (ht : cid_red_top v Y f2) : cid_red_top v Y (sernau.fps_mul f1 f2)
+  have e : cid_red_top v Y (sernau.fps_mul f1 f2) = cid_ord_top v (cid_expand Y (sernau.fps_mul f1 f2)) := by rfl
+  rw [e, cid_expand.mul Y hY f1 f2]
+  exact cid_ord.mul_top_r l v hv (cid_expand Y f1) (cid_expand Y f2) (cid_expand.int l v hv Y hY f1 h1) ht
+
+-- Lean `reducedOrder_subst`: for T ∈ 𝔬_v[[Y]] with T_0 = 0 and integral g, red(g ∘ T) = ord(g) · red(T).
++ cid_red.subst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (T : ℕ → ℂ)
+    (hT : cv_ring v Y T) (hT0 : T 0 = complex.zero) (g : ℕ → ℂ) (hg : cv_int v g) (a b : ℕ)
+    (ha : cid_ord_is v g a) (hb : cid_red_is v Y T b) : cid_red_is v Y (sernau.fps_subst T g) (a * b)
+  have e : cid_red_is v Y (sernau.fps_subst T g) (a * b) = cid_ord_is v (cid_expand Y (sernau.fps_subst T g)) (a * b) := by rfl
+  have hu0 : cid_expand Y T 0 = complex.zero
+    rw [cid_expand.coeff0, hT0]
+  rw [e, cid_expand.subst_comp Y hY T g hT0]
+  exact cid_ord.subst l v hv g (cid_expand Y T) hg (cid_expand.int l v hv Y hY T hT) hu0 a b ha hb
+
++ cid_red.subst_top_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (T : ℕ → ℂ)
+    (hT : cv_ring v Y T) (hT0 : T 0 = complex.zero) (g : ℕ → ℂ) (ht : cid_ord_top v g) :
+    cid_red_top v Y (sernau.fps_subst T g)
+  have e : cid_red_top v Y (sernau.fps_subst T g) = cid_ord_top v (cid_expand Y (sernau.fps_subst T g)) := by rfl
+  rw [e, cid_expand.subst_comp Y hY T g hT0]
+  exact cid_ord.subst_top_l l v hv g (cid_expand Y T) (cid_expand.int l v hv Y hY T hT) ht
+
++ cid_red.subst_top_r (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (T : ℕ → ℂ)
+    (hT : cv_ring v Y T) (hT0 : T 0 = complex.zero) (g : ℕ → ℂ) (hg : cv_int v g) (hg0 : v (g 0) < 1)
+    (ht : cid_red_top v Y T) : cid_red_top v Y (sernau.fps_subst T g)
+  have e : cid_red_top v Y (sernau.fps_subst T g) = cid_ord_top v (cid_expand Y (sernau.fps_subst T g)) := by rfl
+  rw [e, cid_expand.subst_comp Y hY T g hT0]
+  exact cid_ord.subst_top_r l v hv g (cid_expand Y T) hg (cid_expand.int l v hv Y hY T hT) hg0 ht
+
++ cid_red.subst_zero (v : ℂ → ℝ) (Y : ℕ → ℂ) (hY : cfps_gen Y) (T : ℕ → ℂ) (hT0 : T 0 = complex.zero) (g : ℕ → ℂ)
+    (ha : cid_ord_is v g 0) : cid_red_is v Y (sernau.fps_subst T g) 0
+  have e : cid_red_is v Y (sernau.fps_subst T g) 0 = cid_ord_is v (cid_expand Y (sernau.fps_subst T g)) 0 := by rfl
+  rw [e, cid_expand.subst_comp Y hY T g hT0]
+  exact cid_ord.subst_zero v g (cid_expand Y T) ha
+
+-- Lean `reducedOrder_eq_zero`: a unit constant coefficient gives reduced order 0.
++ cid_red.eq_zero (v : ℂ → ℝ) (Y f : ℕ → ℂ) (hf0 : v (f 0) = 1) : cid_red_is v Y f 0
+  have e : cid_red_is v Y f 0 = cid_ord_is v (cid_expand Y f) 0 := by rfl
+  rw [e]
+  constructor
+  · rw [cid_expand.coeff0]
+    exact hf0
+  · intro k hk
+    exfalso
+    omega
+
+-- Lean `reducedOrder_eq_one`: no constant term and a unit linear coefficient give reduced order 1.
++ cid_red.eq_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY : cfps_gen Y) (f : ℕ → ℂ)
+    (hf0 : f 0 = complex.zero) (hf1 : v (f 1) = 1) : cid_red_is v Y f 1
+  have e : cid_red_is v Y f 1 = cid_ord_is v (cid_expand Y f) 1 := by rfl
+  rw [e]
+  constructor
+  · rw [cid_expand.coeff1 Y hY f]
+    exact hf1
+  · intro k hk
+    have ek : k = 0 := by omega
+    rw [ek, cid_expand.coeff0, hf0, cpadic_place.zero l v hv]
+    norm_num
+
+-- The formal root R of R³ + R = T² + a T R (cir.root a) has R_1 = 0 and R_2 = 1.
++ cid.root_coeff (a : ℂ) : cir.root a 1 = complex.zero ∧ cir.root a 2 = complex.one
+  have hc := (cir.cubic_iff_fix a (cir.root a)).mpr (cir.root_fix a)
+  have hR0 := cir.root_zero0 a
+  have hA : ∀ i : ℕ, i < 1 → sernau.fps_X i = complex.zero
+    intro i hi
+    have e : i = 0 := by omega
+    rw [e]
+    exact cir.X0
+  have hB0 : ∀ i : ℕ, i < 0 → cir.root a i = complex.zero
+    intro i hi
+    exfalso
+    omega
+  have hB1 : ∀ i : ℕ, i < 1 → cir.root a i = complex.zero
+    intro i hi
+    have e : i = 0 := by omega
+    rw [e]
+    exact hR0
+  have hX1 : sernau.fps_X 1 = complex.one := by rfl
+  have m1 : sernau.fps_mul sernau.fps_X (cir.root a) 1 = complex.mul (sernau.fps_X 1) (cir.root a 0) :=
+    isr.mul_low sernau.fps_X (cir.root a) 1 0 hA hB0
+  have m2 : sernau.fps_mul sernau.fps_X (cir.root a) 2 = complex.mul (sernau.fps_X 1) (cir.root a 1) :=
+    isr.mul_low sernau.fps_X (cir.root a) 1 1 hA hB1
+  have p1 : sernau.fps_pow (cir.root a) 3 1 = complex.zero := tay.pow_vanish (cir.root a) hR0 3 1 (by omega)
+  have p2 : sernau.fps_pow (cir.root a) 3 2 = complex.zero := tay.pow_vanish (cir.root a) hR0 3 2 (by omega)
+  have q1 : sernau.fps_pow sernau.fps_X 2 1 = complex.zero
+    rw [isr.pow_X 2 1]
+    have hne : ¬ ((1 : ℕ) = 2) := by omega
+    rw [if_neg hne]
+  have q2 : sernau.fps_pow sernau.fps_X 2 2 = complex.one
+    rw [isr.pow_X 2 2]
+    have heq : (2 : ℕ) = 2 := by rfl
+    rw [if_pos heq]
+  have k1 : sernau.fps_add (sernau.fps_pow (cir.root a) 3) (cir.root a) 1
+      = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X (cir.root a))) 1 := by rw [hc]
+  have k2 : sernau.fps_add (sernau.fps_pow (cir.root a) 3) (cir.root a) 2
+      = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X (cir.root a))) 2 := by rw [hc]
+  rw [isr.add_def, isr.add_def, isr.smul_def, m1, p1, q1, hX1, hR0] at k1
+  rw [isr.add_def, isr.add_def, isr.smul_def, m2, p2, q2, hX1] at k2
+  have r1 : cir.root a 1 = complex.zero
+    have e : cir.root a 1 = complex.add complex.zero (cir.root a 1) := by ring
+    rw [e, k1]
+    ring
+  refine ⟨r1, ?_⟩
+  rw [r1] at k2
+  have e : cir.root a 2 = complex.add complex.zero (cir.root a 2) := by ring
+  rw [e, k2]
+  ring
+
++ cid_ord.root (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) : cid_ord_is v (cir.root a) 2
+  obtain ⟨h1, h2⟩ := cid.root_coeff a
+  constructor
+  · rw [h2]
+    exact cpadic_place.one l v hv
+  · intro k hk
+    by_cases hk0 : k = 0
+    · rw [hk0, cir.root_zero0, cpadic_place.zero l v hv]
+      norm_num
+    · have e : k = 1 := by omega
+      rw [e, h1, cpadic_place.zero l v hv]
+      norm_num
+
+-- Lean `reducedOrder_translatedX`: x = y² + ⋯ has reduced order 2 (only the weak datum is needed).
++ cid_red.translated_x (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_xi w1 w2 t)) 2
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC
+  have e : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_xi w1 w2 t)) 2
+      = cid_ord_is v (cid_expand (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_xi w1 w2 t))) 2 := by rfl
+  rw [e, cm_xi.taylor_subst w1 w2 t a1 hC, cid_expand.subst (ctaylor (cm_phi w1 w2 t a1)) (cir.root a1) hY]
+  exact cid_ord.root l v hv a1
+
+-- ====================================================================================
+-- SECTION 3: THE INSEPARABLE DEGREE o(α) (Lean `insepDegree`)
+-- ====================================================================================
+
+-- o(α): the reduced order of y(α z) = fps_rescale α Y (is n / is ⊤ / as a natural number).
+-> cid_insep_is (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) (n : ℕ) : Prop := cid_red_is v Y (sernau.fps_rescale al Y) n
+
+-> cid_insep_top (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) : Prop := cid_red_top v Y (sernau.fps_rescale al Y)
+
+-> cid_insep_degree (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) : ℕ := cid_red_order v Y (sernau.fps_rescale al Y)
+
++ cid.resc_zero0 (a : ℂ) (T : ℕ → ℂ) : sernau.fps_rescale a T 0 = T 0
+  rw [isr.resc_def, cpow_nat.zero_def, complex.one_mul]
+
++ cid.resc_coeff1 (a : ℂ) (T : ℕ → ℂ) : sernau.fps_rescale a T 1 = complex.mul a (T 1)
+  rw [isr.resc_def, cpow_nat.pow_one]
+
+-- f(a b X) = (f(a X))(b X) (Lean `rescale_rescale`).
++ cid.resc_resc (a b : ℂ) (f : ℕ → ℂ) :
+    sernau.fps_rescale (complex.mul a b) f = sernau.fps_rescale b (sernau.fps_rescale a f)
+  funext k
+  rw [isr.resc_def, isr.resc_def, isr.resc_def, cpow_nat.mul_dist]
+  ring
+
++ cid_insep.degree_eq (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) (n : ℕ) (h : cid_insep_is v Y al n) :
+    cid_insep_degree v Y al = n :=
+  cid_red.order_eq v Y (sernau.fps_rescale al Y) n h
+
++ cid_insep.unique (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) (a b : ℕ) (ha : cid_insep_is v Y al a)
+    (hb : cid_insep_is v Y al b) : a = b :=
+  cid_red.unique v Y (sernau.fps_rescale al Y) a b ha hb
+
++ cid_insep.not_top (v : ℂ → ℝ) (Y : ℕ → ℂ) (al : ℂ) (n : ℕ) (h : cid_insep_is v Y al n) : ¬ cid_insep_top v Y al :=
+  cid_red.not_top v Y (sernau.fps_rescale al Y) n h
+
+-- o(α) ≥ 1: y(α z) has no constant term.
++ cid_insep.pos (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY0 : Y 0 = complex.zero) (al : ℂ) (n : ℕ)
+    (h : cid_insep_is v Y al n) : 1 ≤ n
+  by_contra h0
+  have e : n = 0 := by omega
+  have k : v (cid_expand Y (sernau.fps_rescale al Y) n) = 1 := h.1
+  rw [e, cid_expand.coeff0, cid.resc_zero0, hY0, cpadic_place.zero l v hv] at k
+  linarith
+
+-- Lean `rescale_translatedY_mem_of_mem_quadInt`: y(α z) ∈ 𝔬_v[[y]] for α in the integers of ℚ(√−d).
++ cm_insep.rescale_mem (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ)
+    (hal : quad_int d al) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)))
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul al x)
+    intro x hx
+    exact cm_lat.int_stable d w1 w2 t a1 hC al hal x hx
+  obtain ⟨N, hN⟩ := cii.isog_deg w1 w2 w1 w2 hC.pos hC.pos al hsub
+  exact cii.rescale_phi_mem d hd w1 w2 t a1 w1 w2 t a1 hC hC al N hsub hN l v hv
+
+-- f(α z) = g ∘ y(α z) for f = g ∘ y.
++ cid.rescale_eq (Y : ℕ → ℂ) (hY : cfps_gen Y) (al : ℂ) (v : ℂ → ℝ) (f : ℕ → ℂ) (hf : cv_ring v Y f) :
+    sernau.fps_rescale al f = sernau.fps_subst (sernau.fps_rescale al Y) (cid_expand Y f)
+  have e1 := cid_expand.eq Y hY f v hf
+  rw [← isr.subst_rescale al Y (cid_expand Y f), ← e1]
+
+-- Lean `reducedOrder_rescale`: red(f(α z)) = red(f) · o(α) for f ∈ 𝔬_v[[y]] (the ⊤ cases follow).
++ cid_red.rescale (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) (a b : ℕ)
+    (ha : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) f a) (hb : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al b) :
+    cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al f) (a * b)
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  have hT0 : sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)) 0 = complex.zero
+    rw [cid.resc_zero0, hY.1]
+  rw [cid.rescale_eq (ctaylor (cm_phi w1 w2 t a1)) hY al v f hf]
+  exact cid_red.subst l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT hT0
+      (cid_expand (ctaylor (cm_phi w1 w2 t a1)) f) (cid_expand.int l v hv (ctaylor (cm_phi w1 w2 t a1)) hY f hf) a b ha hb
+
++ cid_red.rescale_top_l (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f)
+    (ht : cid_red_top v (ctaylor (cm_phi w1 w2 t a1)) f) :
+    cid_red_top v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al f)
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  have hT0 : sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)) 0 = complex.zero
+    rw [cid.resc_zero0, hY.1]
+  rw [cid.rescale_eq (ctaylor (cm_phi w1 w2 t a1)) hY al v f hf]
+  exact cid_red.subst_top_l l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT hT0
+      (cid_expand (ctaylor (cm_phi w1 w2 t a1)) f) ht
+
++ cid_red.rescale_top_r (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) (a : ℕ)
+    (ha : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) f a) (ha1 : 1 ≤ a) (ht : cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) al) :
+    cid_red_top v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al f)
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  have hT0 : sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)) 0 = complex.zero
+    rw [cid.resc_zero0, hY.1]
+  have hg0 : v (cid_expand (ctaylor (cm_phi w1 w2 t a1)) f 0) < 1 := ha.2 0 (by omega)
+  rw [cid.rescale_eq (ctaylor (cm_phi w1 w2 t a1)) hY al v f hf]
+  exact cid_red.subst_top_r l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT hT0
+      (cid_expand (ctaylor (cm_phi w1 w2 t a1)) f) (cid_expand.int l v hv (ctaylor (cm_phi w1 w2 t a1)) hY f hf) hg0 ht
+
++ cid_red.rescale_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (al : ℂ) (v : ℂ → ℝ) (f : ℕ → ℂ)
+    (ha : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) f 0) : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al f) 0
+  have hf0 : v (cid_expand (ctaylor (cm_phi w1 w2 t a1)) f 0) = 1 := ha.1
+  rw [cid_expand.coeff0] at hf0
+  apply cid_red.eq_zero v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al f)
+  rw [cid.resc_zero0]
+  exact hf0
+
+-- Lean `insepDegree_mul`: o(α β) = o(α) o(β) on the integers of ℚ(√−d) (finite case).
++ cm_insep.mul (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al be : ℂ) (hal : quad_int d al)
+    (hbe : quad_int d be) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℕ)
+    (ha : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al a) (hb : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) be b) :
+    cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be) (a * b)
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  have e : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be) (a * b)
+      = cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale (complex.mul al be) (ctaylor (cm_phi w1 w2 t a1))) (a * b) := by rfl
+  rw [e, cid.resc_resc al be (ctaylor (cm_phi w1 w2 t a1))]
+  exact cid_red.rescale d hd w1 w2 t a1 hC be hbe l v hv (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT a b ha hb
+
+-- Lean `insepDegree_mul` (case ⊤): o(α β) = ⊤ when o(α) = ⊤ or o(β) = ⊤.
++ cm_insep.mul_top (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al be : ℂ) (hal : quad_int d al)
+    (hbe : quad_int d be) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (h : cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) al ∨ cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) be) :
+    cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be)
+  have hY := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  have e : cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be)
+      = cid_red_top v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale (complex.mul al be) (ctaylor (cm_phi w1 w2 t a1))) := by rfl
+  rw [e, cid.resc_resc al be (ctaylor (cm_phi w1 w2 t a1))]
+  obtain h1 | h2 := h
+  · exact cid_red.rescale_top_l d hd w1 w2 t a1 hC be hbe l v hv (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT h1
+  · have hc := cid_red.cases l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT
+    obtain hc1 | hc2 := hc
+    · exact cid_red.rescale_top_l d hd w1 w2 t a1 hC be hbe l v hv (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT hc1
+    · obtain ⟨a, ha⟩ := hc2
+      have ha1 := cid_insep.pos l v hv (ctaylor (cm_phi w1 w2 t a1)) hY.1 al a ha
+      exact cid_red.rescale_top_r d hd w1 w2 t a1 hC be hbe l v hv (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT a ha ha1 h2
+
+-- Lean `insepDegree_eq_one`: a unit α at the place has o(α) = 1 (no integrality of α is needed).
++ cm_insep.eq_one (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (al : ℂ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hu : v al = 1) : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al 1
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC
+  have e : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al 1
+      = cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) 1 := by rfl
+  rw [e]
+  apply cid_red.eq_one l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)))
+  · rw [cid.resc_zero0, hY.1]
+  · rw [cid.resc_coeff1, hY.2, complex.mul_one]
+    exact hu
+
+-- Lean `insepDegree_pow`: o(α^n) = o(α)^n (finite case).
++ cm_insep.pow (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (b : ℕ) (hb : cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al b) (n : ℕ) :
+    cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (cpow_nat al n) (b ^ n)
+  have hR := quad_int.subring d (by omega)
+  induction n with m ih
+  · have e2 : b ^ 0 = 1 := by ring
+    rw [cpow_nat.zero_def, e2]
+    exact cm_insep.eq_one w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) complex.one l v hv (cpadic_place.one l v hv)
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, pow_succ.nat]
+    have hm : quad_int d (cpow_nat al m) := csubring.cpow_mem (quad_int d) hR al hal m
+    exact cm_insep.mul d hd w1 w2 t a1 hC (cpow_nat al m) al hm hal l v hv (b ^ m) b ih hb
+
+-- o(0) = ⊤: y(0 · z) = 0.
++ cm_insep.zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) complex.zero
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC
+  have hz : sernau.fps_rescale complex.zero (ctaylor (cm_phi w1 w2 t a1)) = sernau.fps_zero
+    funext k
+    rw [isr.resc_def]
+    have e0 : sernau.fps_zero k = complex.zero := by rfl
+    rw [e0]
+    by_cases hk : k = 0
+    · rw [hk, cpow_nat.zero_def, hY.1, complex.mul_zero]
+    · have hex : ∃ i : ℕ, k = i + 1 := ⟨k - 1, by omega⟩
+      obtain ⟨i, hi⟩ := hex
+      rw [hi, cpow_nat.succ_def, complex.mul_zero, complex.zero_mul]
+  have e : cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) complex.zero
+      = cid_ord_top v (cid_expand (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale complex.zero (ctaylor (cm_phi w1 w2 t a1)))) := by rfl
+  rw [e, hz]
+  intro k
+  rw [cid_expand.def, isr.subst_def]
+  have hs : csum (k + 1) (fun j => complex.mul (sernau.fps_zero j) (sernau.fps_pow (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) j k)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro i hi
+    have e0 : sernau.fps_zero i = complex.zero := by rfl
+    rw [e0, complex.zero_mul]
+  rw [hs, cpadic_place.zero l v hv]
+  norm_num
+
+-- ====================================================================================
+-- SECTION 4: σ̃², θ AND TORSION VALUES
+-- ====================================================================================
+
+-- σ̃(z)² (the Lean `σ ^ 2`).
+-> cid.sig2 (w1 w2 : ℂ) (z : ℂ) : ℂ := cpow_nat (cwsg_n w1 w2 z) 2
+
++ cid.sig2_def (w1 w2 : ℂ) : cid.sig2 w1 w2 = (fun z => cpow_nat (cwsg_n w1 w2 z) 2)
+  funext z
+  rfl
+
++ cid.sq_neg (x : ℂ) : cpow_nat (complex.neg x) 2 = cpow_nat x 2
+  have e1 : cpow_nat (complex.neg x) 2 = complex.mul (complex.mul complex.one (complex.neg x)) (complex.neg x) := by rfl
+  have e2 : cpow_nat x 2 = complex.mul (complex.mul complex.one x) x := by rfl
+  rw [e1, e2]
+  ring
+
++ cid.sig2_neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) : cid.sig2 w1 w2 (complex.neg z) = cid.sig2 w1 w2 z
+  have e1 : cid.sig2 w1 w2 (complex.neg z) = cpow_nat (cwsg_n w1 w2 (complex.neg z)) 2 := by rfl
+  have e2 : cid.sig2 w1 w2 z = cpow_nat (cwsg_n w1 w2 z) 2 := by rfl
+  rw [e1, e2, cms.sn_odd w1 w2 (cm_lat0.ok w1 w2 t a1 hC) z, cid.sq_neg]
+
++ cid.sig2_mono (w1 w2 t a1 : ℂ) : cm_mono w1 w2 t a1 0 1 0 = cid.sig2 w1 w2
+  funext z
+  rw [cms.mono_def]
+  have e2 : cid.sig2 w1 w2 z = cpow_nat (cwsg_n w1 w2 z) 2 := by rfl
+  have p0 : cpow_nat (cm_theta w1 w2 t z) 0 = complex.one := by rfl
+  have q0 : cpow_nat (cm_G w1 w2 t a1 z) 0 = complex.one := by rfl
+  rw [e2, p0, q0, cpow_nat.pow_one]
+  ring
+
+-- σ̃² is a section of degree 2 (the monomial (0, 1, 0)), entire, with integral torsion values.
++ cid.sig2_sec (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_sections w1 w2 t 2 (cid.sig2 w1 w2)
+  have h := cm_mono.mem w1 w2 t a1 hC 0 1 0
+  have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+  rw [e, cid.sig2_mono] at h
+  exact h
+
++ cid.sig2_an (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cid.sig2 w1 w2) z
+  have h := cms.mono_an w1 w2 t a1 hC 0 1 0
+  rw [cid.sig2_mono] at h
+  exact h
+
++ cid.sig2_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_int_values w1 w2 2 (cid.sig2 w1 w2)
+  have h := ctv.int_mono d hd w1 w2 t a1 hC 0 1 0
+  have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+  rw [e, cid.sig2_mono] at h
+  exact h
+
+-- Lean `taylorVia_sigma_sq`: the Taylor series of σ̃² is x θ² (X = ctaylor ξ, Θ = ctaylor θ).
++ cm_insep.taylor_sigma_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ctaylor (cid.sig2 w1 w2) = sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2)
+  have h := cis.mono_taylor w1 w2 t a1 hC 0 1 0
+  have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+  have e0 : sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) 0 = sernau.fps_one := by rfl
+  rw [e, e0, cgc.pow_one, ccs.mul_one, cid.sig2_mono] at h
+  rw [h, ccs.mul_comm_f]
+
+-- Lean `norm_torsionValue_sigma_sq_t`: σ̃²[t] (degree 2) is a unit, because θ[t] = 0.
++ cm_insep.sigma_sq_t (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) : v (cm_tval w1 w2 2 (cid.sig2 w1 w2) t) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hth : cm_theta w1 w2 t t = complex.zero := (cm_theta.zero_iff w1 w2 t a1 hC0 t).mpr hC.two_t
+  have hthv : cm_tval w1 w2 1 (cm_theta w1 w2 t) t = complex.zero := (ctv.tval1_zero w1 w2 (cm_theta w1 w2 t) t).mpr hth
+  have hm := ctv.max_norm d hd w1 w2 t a1 hC l v hv t (cis.t_torsion w1 w2 t a1 hC0)
+  rw [hthv, cpadic_place.zero l v hv] at hm
+  have hs : v (cm_tval w1 w2 1 (cwsg_n w1 w2) t) = 1
+    unfold max at hm
+    by_cases hc : v (cm_tval w1 w2 1 (cwsg_n w1 w2) t) ≤ 0
+    · rw [if_pos hc] at hm
+      linarith
+    · rw [if_neg hc] at hm
+      exact hm
+  have hp := cm_tval.pow w1 w2 2 1 (cwsg_n w1 w2) t
+  have e21 : 2 * 1 = 2 := by norm_num
+  rw [e21, ← cid.sig2_def] at hp
+  rw [hp, cpadic_place.pow l v hv, hs]
+  norm_num
+
+-- α ᾱ = ν gives |α|² = ν.
++ cid.norm_sq_eq (al : ℂ) (nu : ℕ) (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) :
+    complex.norm_sq al = (nu : ℝ)
+  rw [complex.mul_conj] at hnu
+  exact complex.of_real_inj (complex.norm_sq al) (nu : ℝ) hnu
+
+-- Lean `isTorsion_t_div`: t / α is a torsion point, since 2 ν (t / α) = ᾱ (2 t) ∈ Λ.
++ cm_insep.t_div_torsion (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (hal0 : al ≠ complex.zero) (nu : ℕ) (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) :
+    cm_torsion w1 w2 (complex.mul (complex.inv al) t)
+  have hnu0 : nu ≠ 0
+    intro h0
+    have hn := cid.norm_sq_eq al nu hnu
+    rw [h0, cast_zero.real] at hn
+    exact hal0 ((complex.norm_sq_eq_zero al).mp hn)
+  refine ⟨2 * nu, by omega, ?_⟩
+  have e2 : ((2 * nu : ℕ) : ℝ) = 2 * (nu : ℝ)
+    rw [cast_mul.real]
+    norm_num
+  have hinv := complex.mul_inv_cancel al hal0
+  have e : complex.mul (complex.of_real ((2 * nu : ℕ) : ℝ)) (complex.mul (complex.inv al) t)
+      = complex.mul (complex.conj al) (complex.add t t)
+    rw [e2, complex.of_real_mul, ← hnu]
+    have k : complex.mul (complex.mul (complex.of_real 2) (complex.mul al (complex.conj al))) (complex.mul (complex.inv al) t)
+        = complex.mul (complex.mul al (complex.inv al)) (complex.mul (complex.of_real 2) (complex.mul (complex.conj al) t)) := by ring
+    rw [k, hinv, complex.one_mul, wz.two_mul]
+    ring
+  rw [e]
+  exact cm_lat.int_stable d w1 w2 t a1 hC (complex.conj al) (quad_int.conj_closed d al hal) (complex.add t t) hC.two_t
+
+-- Lean `exists_rescale_theta_eq_pow_mul_of_mem_quadInt`: θ(α z) = θ^ν v with v ∈ 𝔬_v[[y]], v_0 = 1.
++ cm_insep.rescale_theta (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ)
+    (hal : quad_int d al) (nu : ℕ) (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) (l : ℕ)
+    (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ V : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) V ∧ V 0 = complex.one ∧
+      sernau.fps_rescale al (ctaylor (cm_theta w1 w2 t)) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) nu) V
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul al x)
+    intro x hx
+    exact cm_lat.int_stable d w1 w2 t a1 hC al hal x hx
+  have hN : complex.norm_sq al * complex.im (complex.mul w2 (complex.conj w1)) = (nu : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [cid.norm_sq_eq al nu hnu]
+  obtain ⟨V, hV, hth⟩ := cii.rescale_theta d hd w1 w2 t a1 w1 w2 t a1 hC hC al nu hsub hN l v hv
+  refine ⟨V, hV, ?_, hth⟩
+  have k : sernau.fps_rescale al (ctaylor (cm_theta w1 w2 t)) 0 = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) nu) V 0
+    rw [hth]
+  rw [isr.resc_def, cgc.fps_mul_zero, cii.thpow0 w1 w2 t a1 hC0 nu, cii.theta0 w1 w2 t a1 hC0, cpow_nat.zero_def,
+    complex.one_mul, complex.one_mul] at k
+  exact k.symm
+
+-- Lean `exists_rescale_sigma_sq_eq`: for α ≠ 0 integral of norm ν, σ̃(α z)² = θ^(2ν) R(x) as Taylor series,
+-- R = ∑_(j ≤ ν) c_j X^j with integral coefficients (at every place) and a unit coefficient at v in a degree ≤ ν.
++ cm_insep.rescale_sigma_sq (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ)
+    (hal : quad_int d al) (hal0 : al ≠ complex.zero) (nu : ℕ)
+    (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ c : ℕ → ℂ, (∀ (l' : ℕ) (w : ℂ → ℝ), cpadic_place l' w → ∀ i : ℕ, i < nu + 1 → w (c i) ≤ 1) ∧
+      (∃ i : ℕ, i < nu + 1 ∧ v (c i) = 1) ∧
+      sernau.fps_rescale al (ctaylor (cid.sig2 w1 w2)) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (2 * nu))
+        (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hA := cii.A_ne d w1 w2 t a1 hC
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul al x)
+    intro x hx
+    exact cm_lat.int_stable d w1 w2 t a1 hC al hal x hx
+  have hN : complex.norm_sq al * complex.im (complex.mul w2 (complex.conj w1)) = (nu : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [cid.norm_sq_eq al nu hnu]
+  have hsec := cm_sections.comp_mul d hd w1 w2 t a1 w1 w2 t a1 hC hC al nu hsub hN 2 (cid.sig2 w1 w2) (cid.sig2_sec w1 w2 t a1 hC0)
+  have hint := cm_int_values.comp_isogeny w1 w2 w1 w2 al nu 2 hA hA hsub hN (cid.sig2 w1 w2) (cid.sig2_int d hd w1 w2 t a1 hC)
+  have heven : ∀ z : ℂ, cid.sig2 w1 w2 (complex.mul al (complex.neg z)) = cid.sig2 w1 w2 (complex.mul al z)
+    intro z
+    have e : complex.mul al (complex.neg z) = complex.neg (complex.mul al z) := by ring
+    rw [e, cid.sig2_neg w1 w2 t a1 hC0]
+  obtain ⟨c, hcint, hfeq, hftay⟩ := cis.even_poly d hd w1 w2 t a1 hC (2 * nu) (fun z => cid.sig2 w1 w2 (complex.mul al z)) hsec hint heven
+  have e2 : (2 * nu) / 2 = nu := by omega
+  rw [e2] at hcint hfeq hftay
+  refine ⟨c, hcint, ?_, ?_⟩
+  · by_contra hno
+    have htor := cm_insep.t_div_torsion d w1 w2 t a1 hC al hal hal0 nu hnu
+    have hlt : ∀ i : ℕ, i < nu + 1 → v (complex.mul (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0)
+        (complex.mul (complex.inv al) t))) < 1
+      intro i hi
+      have hci : v (c i) ≤ 1 := hcint l v hv i hi
+      have hne : ¬ (v (c i) = 1)
+        intro h1
+        exact hno ⟨i, hi, h1⟩
+      have hci2 : v (c i) < 1 := lt_of_le_of_ne.real (v (c i)) 1 hci hne
+      have hmi := ctv.int_mono d hd w1 w2 t a1 hC (2 * nu - 2 * i) i 0
+      have edeg : 2 * nu - 2 * i + 2 * i + 3 * 0 = 2 * nu := by omega
+      rw [edeg] at hmi
+      exact cid.v_mul_lt_l l v hv (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t))
+          hci2 (hmi l v (complex.mul (complex.inv al) t) hv htor)
+    have hsum := cid.csum_lt1 l v hv (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
+        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t))) hlt
+    have hau : complex.mul al (complex.mul (complex.inv al) t) = t
+      rw [← complex.mul_assoc, complex.mul_inv_cancel al hal0, complex.one_mul]
+    have k1 := cm_tval.comp_isogeny w1 w2 w1 w2 al nu hA hA hN 2 (cid.sig2 w1 w2) (complex.mul (complex.inv al) t)
+    rw [hau] at k1
+    have k2 : cid.sig2 w1 w2 (complex.mul al (complex.mul (complex.inv al) t)) = csum (nu + 1) (fun i => complex.mul (c i)
+        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0 (complex.mul (complex.inv al) t))) := hfeq (complex.mul (complex.inv al) t)
+    have hval : cm_tval w1 w2 2 (cid.sig2 w1 w2) t = csum (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
+        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t)))
+      rw [← k1, cm_tval.eq]
+      show complex.mul (cid.sig2 w1 w2 (complex.mul al (complex.mul (complex.inv al) t)))
+          (cpow_nat (ctv.ef w1 w2 (complex.mul (complex.inv al) t)) (2 * nu))
+        = csum (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
+          (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t)))
+      rw [k2, ← csum.scale_right]
+      apply csum.congr
+      intro i hi
+      rw [cm_tval.eq]
+      ring
+    rw [← hval, cm_insep.sigma_sq_t d hd w1 w2 t a1 hC l v hv] at hsum
+    linarith
+  · rw [← ctaylor.rescale (cid.sig2 w1 w2) al (cid.sig2_an w1 w2 t a1 hC0 complex.zero)]
+    exact hftay
+
+-- ====================================================================================
+-- SECTION 5: THE BOUNDS o(α) ≤ α ᾱ AND o(π_p) ≤ q_p
+-- ====================================================================================
+
+-- The coefficient sequence c_0, …, c_(n−1), 0, 0, … of the polynomial ∑_(j<n) c_j X^j.
+-> cid.trunc (c : ℕ → ℂ) (n : ℕ) (j : ℕ) : ℂ := if j < n then c j else complex.zero
+
++ cid.trunc_lt (c : ℕ → ℂ) (n j : ℕ) (h : j < n) : cid.trunc c n j = c j
+  unfold cid.trunc
+  rw [if_pos h]
+
++ cid.trunc_ge (c : ℕ → ℂ) (n j : ℕ) (h : ¬ (j < n)) : cid.trunc c n j = complex.zero
+  unfold cid.trunc
+  rw [if_neg h]
+
+-- Lean `reducedOrder_aeval_translatedX_le`: R(x) with integral coefficients and a unit coefficient in degree i
+-- has reduced order at most 2 i (here R(x) = ∑_(j<n) c_j X^j, X = ctaylor ξ).
++ cid_red.poly_x_le (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (ha1 : v a1 ≤ 1) (n : ℕ) (c : ℕ → ℂ) (hc : ∀ j : ℕ, j < n → v (c j) ≤ 1) (i : ℕ) (hi : i < n) (hu : v (c i) = 1) :
+    ∃ m : ℕ, cid_red_is v (ctaylor (cm_phi w1 w2 t a1))
+      (fun k => csum n (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) m ∧ m ≤ 2 * i
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC
+  have hX := cm_xi.taylor_mem w1 w2 t a1 hC l v hv ha1
+  have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero
+    rw [ctaylor.at_zero (cm_xi w1 w2 t) (cm_xi.analytic0 w1 w2 t a1 hC), cm_xi.zero]
+  have hSint : cv_int v (cid.trunc c n)
+    intro j
+    by_cases hj : j < n
+    · rw [cid.trunc_lt c n j hj]
+      exact hc j hj
+    · rw [cid.trunc_ge c n j hj, cpadic_place.zero l v hv]
+      norm_num
+  have hSi : v (cid.trunc c n i) = 1
+    rw [cid.trunc_lt c n i hi]
+    exact hu
+  have hcases := cid_ord.cases v (cid.trunc c n) hSint
+  obtain htop | hfin := hcases
+  · exfalso
+    have k := htop i
+    linarith
+  · obtain ⟨s, hs⟩ := hfin
+    have hsi : s ≤ i
+      by_contra hlt
+      have k := hs.2 i (by omega)
+      linarith
+    have hP : (fun k => csum n (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)))
+        = sernau.fps_subst (ctaylor (cm_xi w1 w2 t)) (cid.trunc c n)
+      funext k
+      rw [← isr.subst_ext (ctaylor (cm_xi w1 w2 t)) (cid.trunc c n) hX0 k (k + n) (by omega)]
+      have hz : ∀ j : ℕ, n ≤ j → j < k + n + 1 →
+          complex.mul (cid.trunc c n j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k) = complex.zero
+        intro j hj1 hj2
+        rw [cid.trunc_ge c n j (by omega), complex.zero_mul]
+      rw [isr.csum_ext (fun j => complex.mul (cid.trunc c n j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)) n (k + n + 1) (by omega) hz]
+      apply csum.congr
+      intro j hj
+      rw [cid.trunc_lt c n j hj]
+    refine ⟨s * 2, ?_, by omega⟩
+    rw [hP]
+    exact cid_red.subst l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (ctaylor (cm_xi w1 w2 t)) hX hX0 (cid.trunc c n) hSint s 2 hs
+        (cid_red.translated_x w1 w2 t a1 hC l v hv)
+
+-- Lean `insepDegree_le` (relational form): for α ≠ 0 in the integers of ℚ(√−d) with α ᾱ = ν, o(α) is finite and
+-- at most ν.  Proof: x(α z) v² = R(x) with the unit v = θ(α z)/θ^ν; compare reduced orders.
++ cm_insep.le_is (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ)
+    (hal : quad_int d al) (hal0 : al ≠ complex.zero) (nu : ℕ)
+    (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ n : ℕ, cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al n ∧ n ≤ nu
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hX := cm_lat.xi_taylor_mem d hd w1 w2 t a1 hC l v hv
+  have hXr := cid_red.translated_x w1 w2 t a1 hC0 l v hv
+  have hT := cm_insep.rescale_mem d hd w1 w2 t a1 hC al hal l v hv
+  obtain ⟨c, hcint, hunit, hR⟩ := cm_insep.rescale_sigma_sq d hd w1 w2 t a1 hC al hal hal0 nu hnu l v hv
+  obtain ⟨i, hi, hui⟩ := hunit
+  obtain ⟨V, hV, hV0, hth⟩ := cm_insep.rescale_theta d hd w1 w2 t a1 hC al hal nu hnu l v hv
+  have h1 : sernau.fps_rescale al (ctaylor (cid.sig2 w1 w2))
+      = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (2 * nu))
+        (sernau.fps_mul (sernau.fps_pow V 2) (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))))
+    rw [cm_insep.taylor_sigma_sq w1 w2 t a1 hC0, cgc.resc_mul, cgc.resc_pow, hth, ccs.pow_mul,
+      ← cii.pow_mul (ctaylor (cm_theta w1 w2 t)) nu 2]
+    have e : nu * 2 = 2 * nu := by ring
+    rw [e, ccs.mul_comm_f (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t)))
+      (sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (2 * nu)) (sernau.fps_pow V 2)), ccs.mul_assoc_f]
+  rw [h1] at hR
+  have hP0 : sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (2 * nu) 0 ≠ complex.zero
+    rw [cii.thpow0 w1 w2 t a1 hC0 (2 * nu)]
+    exact complex.one_ne_zero
+  have hkey := cii.cancel (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (2 * nu))
+      (sernau.fps_mul (sernau.fps_pow V 2) (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))))
+      (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) hP0 hR
+  have hV2 := cv_ring.pow l v hv (ctaylor (cm_phi w1 w2 t a1)) hY V hV 2
+  have hV2r : cid_red_is v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_pow V 2) 0
+    apply cid_red.eq_zero v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_pow V 2)
+    rw [cgc.fps_pow_zero, hV0, cpow_nat.one]
+    exact cpadic_place.one l v hv
+  have hrX := cv_ring.rescale_mem l v hv (ctaylor (cm_phi w1 w2 t a1)) hY al (ctaylor (cm_xi w1 w2 t)) hT hX
+  obtain ⟨m, hm, hmi⟩ := cid_red.poly_x_le w1 w2 t a1 hC0 l v hv (cm_lat.a1_integral d hd w1 w2 t a1 hC l v hv) (nu + 1) c
+      (hcint l v hv) i hi hui
+  have hcases := cid_red.cases l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1))) hT
+  obtain htop | hfin := hcases
+  · exfalso
+    have k1 := cid_red.rescale_top_r d hd w1 w2 t a1 hC al hal l v hv (ctaylor (cm_xi w1 w2 t)) hX 2 hXr (by omega) htop
+    have k2 := cid_red.mul_top_r l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_pow V 2)
+        (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))) hV2 k1
+    rw [hkey] at k2
+    exact cid_red.not_top v (ctaylor (cm_phi w1 w2 t a1))
+        (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) m hm k2
+  · obtain ⟨b, hb⟩ := hfin
+    refine ⟨b, hb, ?_⟩
+    have k1 := cid_red.rescale d hd w1 w2 t a1 hC al hal l v hv (ctaylor (cm_xi w1 w2 t)) hX 2 b hXr hb
+    have k2 := cid_red.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_pow V 2)
+        (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))) hV2 hrX 0 (2 * b) hV2r k1
+    rw [hkey] at k2
+    have k3 := cid_red.unique v (ctaylor (cm_phi w1 w2 t a1))
+        (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) (0 + 2 * b) m k2 hm
+    omega
+
+-- Lean `insepDegree_le`: o(α) ≤ α ᾱ = ν for α ≠ 0 integral (o(α) is finite: the first conjunct).
++ cm_insep.le (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ)
+    (hal : quad_int d al) (hal0 : al ≠ complex.zero) (nu : ℕ)
+    (hnu : complex.mul al (complex.conj al) = complex.of_real (nu : ℝ)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al) ∧
+      cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al ≤ nu
+  obtain ⟨n, hn, hle⟩ := cm_insep.le_is d hd w1 w2 t a1 hC al hal hal0 nu hnu l v hv
+  rw [cid_insep.degree_eq v (ctaylor (cm_phi w1 w2 t a1)) al n hn]
+  exact ⟨hn, hle⟩
+
++ cid.cpow_of_nat (p h : ℕ) : cpow_nat (complex.of_real (p : ℝ)) h = complex.of_real ((p ^ h : ℕ) : ℝ)
+  induction h with m ih
+  · rw [cpow_nat.zero_def, pow_zero.nat, cast_one.real, complex.of_real_one]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, ih, pow_succ.nat, cast_mul.real, complex.of_real_mul]
+
+-- Lean `insepDegree_piPrime_le` (relational form): o(π_p) is finite and at most q_p, for every prime p and every
+-- place v above p.  Non-split p: π_p π̄_p = q_p.  Split p: p^h = α ᾱ with ᾱ a v-unit, so o(p)^h = o(α) o(ᾱ) = o(α) ≤ p^h.
++ cm_insep.pi_prime_le_is (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ∃ n : ℕ, cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (pi_prime d p) n ∧ n ≤ prime_norm d p
+  have hp : is_prime_nat p := hv.1
+  have hp2 : 2 ≤ p := hp.1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  by_cases hchi : chi_k d p = 1
+  · rw [pi_prime.of_split d p hdp hchi, prime_norm.of_split d p hchi]
+    obtain ⟨h, a, hh, ha, hn, hc⟩ := cm_split.mul_conj_eq_pow d p hdp hd hp hchi v hv
+    have hca : quad_int d (complex.conj a) := quad_int.conj_closed d a ha
+    have hph : 0 < p ^ h := pow_pos.nat p h (by omega)
+    have ha0 : a ≠ complex.zero
+      intro h0
+      rw [h0, complex.zero_mul] at hn
+      exact complex.of_real_nat_ne_zero (p ^ h) hph hn.symm
+    obtain ⟨m, hm, hmle⟩ := cm_insep.le_is d hd w1 w2 t a1 hC a ha ha0 (p ^ h) hn p v hv
+    have hc1 := cm_insep.eq_one w1 w2 t a1 hC0 (complex.conj a) p v hv hc
+    have hprod := cm_insep.mul d hd w1 w2 t a1 hC a (complex.conj a) ha hca p v hv m 1 hm hc1
+    rw [hn] at hprod
+    have hpq : quad_int d (complex.of_real (p : ℝ))
+      rw [← c_of_int.of_nat p]
+      exact quad_int.of_int d (p : ℤ)
+    have hp0 : complex.of_real (p : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero p (by omega)
+    have hpc : complex.mul (complex.of_real (p : ℝ)) (complex.conj (complex.of_real (p : ℝ))) = complex.of_real ((p ^ 2 : ℕ) : ℝ)
+      have hcc : complex.conj (complex.of_real (p : ℝ)) = complex.of_real (p : ℝ) := by apply complex.ext <;> simp
+      rw [hcc, cast_pow.real, pow_two.real, complex.of_real_mul]
+    obtain ⟨n, hn1, hnle⟩ := cm_insep.le_is d hd w1 w2 t a1 hC (complex.of_real (p : ℝ)) hpq hp0 (p ^ 2) hpc p v hv
+    have hpow := cm_insep.pow d hd w1 w2 t a1 hC (complex.of_real (p : ℝ)) hpq p v hv n hn1 h
+    rw [cid.cpow_of_nat p h] at hpow
+    have heq := cid_insep.unique v (ctaylor (cm_phi w1 w2 t a1)) (complex.of_real ((p ^ h : ℕ) : ℝ)) (n ^ h) (m * 1) hpow hprod
+    refine ⟨n, hn1, ?_⟩
+    by_contra hgt
+    have hlt : p < n := by omega
+    have k := pow_lt_pow_left.nat p n h (by omega) hlt hh
+    have e1 : m * 1 = m := by ring
+    rw [e1] at heq
+    omega
+  · exact cm_insep.le_is d hd w1 w2 t a1 hC (pi_prime d p) (pi_prime.quad_int d p) (pi_prime.ne_zero d p hp) (prime_norm d p)
+        (pi_prime.mul_conj d p hdp hp hchi) p v hv
+
+-- Lean `insepDegree_piPrime_le`: o(π_p) ≤ q_p (and o(π_p) is finite: the first conjunct).
++ cm_insep.pi_prime_le (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (pi_prime d p) (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) (pi_prime d p)) ∧
+      cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) (pi_prime d p) ≤ prime_norm d p
+  obtain ⟨n, hn, hle⟩ := cm_insep.pi_prime_le_is d hdp hd w1 w2 t a1 hC p v hv
+  rw [cid_insep.degree_eq v (ctaylor (cm_phi w1 w2 t a1)) (pi_prime d p) n hn]
+  exact ⟨hn, hle⟩
+
+-- ====================================================================================
+-- SECTION 6: o(α) AS A NATURAL NUMBER ON THE NONZERO INTEGERS
+-- ====================================================================================
+
+-- Every nonzero integer α of ℚ(√−d) has finite o(α).
++ cm_insep.fin (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (hal0 : al ≠ complex.zero) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) al (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al)
+  obtain ⟨M, hM⟩ := cpn.norm_nat d (by omega) al hal
+  exact (cm_insep.le d hd w1 w2 t a1 hC al hal hal0 M hM l v hv).1
+
+-- Lean `insepDegree_mul` for nonzero integers: o(α β) = o(α) o(β).
++ cm_insep.degree_mul (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al be : ℂ)
+    (hal : quad_int d al) (hbe : quad_int d be) (hal0 : al ≠ complex.zero) (hbe0 : be ≠ complex.zero)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be)
+      = cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al * cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) be
+  have ha := cm_insep.fin d hd w1 w2 t a1 hC al hal hal0 l v hv
+  have hb := cm_insep.fin d hd w1 w2 t a1 hC be hbe hbe0 l v hv
+  have hab := cm_insep.mul d hd w1 w2 t a1 hC al be hal hbe l v hv (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al)
+      (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) be) ha hb
+  exact cid_insep.degree_eq v (ctaylor (cm_phi w1 w2 t a1)) (complex.mul al be)
+      (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al * cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) be) hab
+
+-- Lean `insepDegree_eq_one`: o(α) = 1 for a v-unit α.
++ cm_insep.degree_eq_one (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (al : ℂ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hu : v al = 1) : cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al = 1 :=
+  cid_insep.degree_eq v (ctaylor (cm_phi w1 w2 t a1)) al 1 (cm_insep.eq_one w1 w2 t a1 hC al l v hv hu)
+
+-- Lean `insepDegree_pow` for nonzero integers: o(α^n) = o(α)^n.
++ cm_insep.degree_pow (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (hal0 : al ≠ complex.zero) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) :
+    cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) (cpow_nat al n) = (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al) ^ n
+  have ha := cm_insep.fin d hd w1 w2 t a1 hC al hal hal0 l v hv
+  have hp := cm_insep.pow d hd w1 w2 t a1 hC al hal l v hv (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al) ha n
+  exact cid_insep.degree_eq v (ctaylor (cm_phi w1 w2 t a1)) (cpow_nat al n)
+      ((cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al) ^ n) hp
+
+-- On the integers of ℚ(√−d), o(α) = ⊤ exactly for α = 0.
++ cm_insep.top_iff (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (al : ℂ) (hal : quad_int d al)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cid_insep_top v (ctaylor (cm_phi w1 w2 t a1)) al ↔ al = complex.zero
+  constructor
+  · intro ht
+    by_contra h0
+    exact cid_insep.not_top v (ctaylor (cm_phi w1 w2 t a1)) al (cid_insep_degree v (ctaylor (cm_phi w1 w2 t a1)) al)
+        (cm_insep.fin d hd w1 w2 t a1 hC al hal h0 l v hv) ht
+  · intro h0
+    rw [h0]
+    exact cm_insep.zero w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) l v hv
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cid_ord.mul
+#axioms cid_ord.pow
+#axioms cid_ord.subst
+#axioms cid_ord.subst_top_l
+#axioms cid_ord.subst_top_r
+#axioms cid_ord.subst_zero
+#axioms cid_expand.eq
+#axioms cm_insep.Y_gen
+#axioms cid_red.subst_gen
+#axioms cid_red.mul
+#axioms cid_red.mul_top_l
+#axioms cid_red.mul_top_r
+#axioms cid_red.subst
+#axioms cid_red.subst_top_l
+#axioms cid_red.subst_top_r
+#axioms cid_red.eq_zero
+#axioms cid_red.eq_one
+#axioms cid_red.translated_x
+#axioms cm_insep.rescale_mem
+#axioms cid_red.rescale
+#axioms cid_red.rescale_top_l
+#axioms cid_red.rescale_top_r
+#axioms cid_red.rescale_zero
+#axioms cm_insep.mul
+#axioms cm_insep.mul_top
+#axioms cm_insep.eq_one
+#axioms cm_insep.pow
+#axioms cm_insep.zero
+#axioms cm_insep.taylor_sigma_sq
+#axioms cm_insep.sigma_sq_t
+#axioms cm_insep.t_div_torsion
+#axioms cm_insep.rescale_theta
+#axioms cm_insep.rescale_sigma_sq
+#axioms cid_red.poly_x_le
+#axioms cm_insep.le_is
+#axioms cm_insep.le
+#axioms cm_insep.pi_prime_le_is
+#axioms cm_insep.pi_prime_le
+#axioms cm_insep.fin
+#axioms cm_insep.degree_mul
+#axioms cm_insep.degree_eq_one
+#axioms cm_insep.degree_pow
+#axioms cm_insep.top_iff

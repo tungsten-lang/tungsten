@@ -1,0 +1,20 @@
+-- Separate a bounded product of two multipliers through a rectangle of theta kernels.
+import modular.fock_rectangular_product
+
++ gaussian.twisted_rectangle (n m terms : ℕ) (beta : ℂ) (p q l r : ℕ → ℂ) (f left right : ℕ → ℕ → ℂ)
+    (factor : ∀ i j : ℕ, f i j=complex.mul (complex.mul beta (csum terms (fun y => complex.mul (left y i) (right y j)))) (complex.mul (p i) (q j)))
+    (top : ∀ y<terms, gaussian.absolute_box_sum n (fun i => complex.mul (complex.mul (l i) (left y i)) (p i)))
+    (bot : ∀ y<terms, gaussian.absolute_box_sum m (fun j => complex.mul (complex.mul (r j) (right y j)) (q j))) :
+    ctends_to (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) (theta_block.tensor l r) f)
+      (complex.mul beta (csum terms (fun y => complex.mul (clim (gaussian.weighted_sum n (fun i => complex.mul (l i) (left y i)) p))
+        (clim (gaussian.weighted_sum m (fun j => complex.mul (r j) (right y j)) q)))))
+  set L := fun y i => complex.mul (l i) (left y i) with hL; set R := fun y j => complex.mul (r j) (right y j) with hR
+  set raw := fun i j => complex.mul beta (csum terms (fun y => complex.mul (L y i) (R y j))) with hw
+  have limit := gaussian.rectangle_product n m terms beta p q raw L R (by intro i j; rw [hw]) (by rw [hL]; exact top) (by rw [hR]; exact bot)
+  have eq : (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw (theta_block.tensor p q))=(fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) (theta_block.tensor l r) f)
+    funext t; unfold theta_block.eval theta_block.tensor; apply csum.congr; intro i ii; apply csum.congr; intro j jj
+    have each : ∀ y<terms, complex.mul (L y i) (R y j)=complex.mul (complex.mul (l i) (r j)) (complex.mul (left y i) (right y j)) := by intro y yy; rw [hL,hR]; ring
+    rw [hw,csum.congr terms _ _ each,csum.scale_left,factor i j]; ring
+  rw [eq,hL,hR] at limit; exact limit
+
+#axioms gaussian.twisted_rectangle

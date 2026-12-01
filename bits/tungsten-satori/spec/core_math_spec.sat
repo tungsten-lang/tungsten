@@ -130,6 +130,7 @@ import modular.dual_gluing_kernel
 import modular.gluing_kernel_transform
 import modular.gluing_fourier_periods
 import modular.gluing_block_characters
+import modular.weighted_theta_rectangle
 import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
@@ -1198,6 +1199,7 @@ import tested_denominators
 #axioms ccm_box.enumerates.matrix_exhaustion
 #axioms cfam_sum.gaussian_boxes
 #axioms cmat.pad_from_row_blocks
+#axioms gaussian.twisted_rectangle
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

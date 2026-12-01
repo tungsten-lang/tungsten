@@ -1,0 +1,2138 @@
+-- The count: divisibility of the jets of a series with the normal form along products of minors
+-- (Lean: New/Derivatives/Divisibility/Count.lean; the Schur notions it uses from Lib/GLn/SchurModule/Basic.lean,
+-- `boxes` and `schurJet` from Lib/Weil/Construction/ThetaJets.lean).
+--
+-- Encoding.  Series and polynomials in X variables are coefficient functions (ℕ → ℕ) → ℂ on the multi-indices, ℂ_p is
+-- (ℂ, v) for a place `cpadic_place p v`, "integral" is v ≤ 1.  Lean `jet R P F` (Basic.lean:88, the number
+-- (P(∂) F)(0) = ∑_d d! P_d F_d) is `mv_jet X D P F`, the Fock pairing `mvpoly.fock_pairing` of Satori's prelude with a
+-- degree bound D ≥ deg P (its value does not depend on D, `mvpoly.fock_pairing_of_deg_le`).  The places are τ < nP
+-- (for the field of level s: nP = φ(N1), N1 = cm_N1 N0 s, partner rule `ctp.pr N1 p`, as in analysis.cm_theta_products);
+-- z_τ is an N × n matrix (Lean n' with N = card n', and n), and its entry (b, a) is the variable
+-- x = (τ N + b) n + a = τ (N n) + (b n + a) of F, i.e. nc = N n in analysis.series_normal_form.  A diagram is
+-- κ τ h, the number of columns of height h at τ.  Lean `WeylIndex n' κ` is used by the count only through its rows:
+-- a filling T τ h j r < N (`is_row_filling`), the row in box r of column j of height h at τ.  The Lean
+-- `DirectionVar` (⟨h, k⟩, τ, b) is the index ((τ N + b) N + h) N + k of K = nP N³ variables (k < N; those with k ≥ h
+-- are never used, and K is the bound of Lean `card_directionVar_le`).
+--
+-- Schur notions (the mapping asked for).  Satori's prelude has a single-place polynomial Schur layer
+-- (algebra/schur_weyl_module.sat, algebra/weyl_cartan_products.sat): `mvpoly.minor` (Lean `minor`), `mvpoly.minor_prod`
+-- (`tableauPoly`), `schur.basis_T N κ i` / `schur.basis` / `schur.dim` (the chosen standard fillings `BasisTableau`
+-- and `nablaBasis`, columns flattened by increasing height `schur.col_height`), `schur.det_exp` (`schurDetExp`),
+-- `schur.fits_ranks` (`FitsRanks`), `schur.det_pow` (`detPow`), `mvpoly.row_subst` / `mvpoly.lin_subst` (`rowSubst`,
+-- `linSubst`), and the numeric Schur matrix `schur.rect_mat n n' κ Z` (Lean `schur κ z` evaluated at a complex
+-- matrix Z, one place; `schur.rect_mat_fam` is the Kronecker product over places).  A standard filling i' gives the
+-- filling T τ h j r = schur.basis_T N (κ τ) (i' τ) ((∑_(h' < h) κ τ h') + j) r.  The count is proved for every filling.
+-- `rankAt` is N or n.  Lean `boxes κ N` is `boxes nP N κ`.  Lean `schurJet` (the jets along the entries of the Schur
+-- matrix of the generic matrices, as polynomials) is not defined here: see "Not proved" below.
+--
+-- This module proves (Lean names in parentheses):
+--   1. `norm_jet_le_of_is_homogeneous` (`norm_jet_le_of_isHomogeneous`, Legendre's bound) with `cjc.v_mfact_le`
+--      (`norm_prod_factorial_le`); `mvpoly.is_homogeneous` (`IsHomogeneous`).
+--   2. `column_det_prod` (`columnDetProd`), `column_det_prod.is_homogeneous` (`isHomogeneous_det_directionVar`,
+--      `isHomogeneous_columnDetProd`, via `cjc.minor_order`), `direction_subst` (`directionSubst`), `cjc.dsub_apply`
+--      (`linSubst_directionSubst_X`), `minor_prod` (`minorProd`) with `minor_prod.eval`, `mv_jet.lin_subst`
+--      (`jet_subst_linearSeries`), `jet_column_det_prod_subst` (`jet_columnDetProd_subst`), `cjc.v_factor`
+--      (`norm_jet_columnDetProd_subst`, the factor in norms).
+--   3. `dvd_subst_coupling_direction_subst` (`dvd_subst_coupling`, `dvd_subst_coupling_directionSubst`), `cjc.pair_bound`
+--      (`dvd_subst_coupling_directionSubst_of_charges`), `is_charge_exponent` (`IsChargeExponent`), `filling_charge`
+--      (`fillingCharge`) with `.zero`, `.congr`.
+--   4. `height_one_columns`, `low_column_count`, `low_box_count`, `erase_height_one` (with `.empty`),
+--      `predicted_divisibility`, `deduction_at` (Lean names in camel case), `deduction_term.empty`,
+--      `deduction_term.erase_height_one`, `boxes.eq_sum`, `deduction_at.nonneg`, `deduction_at.summable`,
+--      `deduction_at.mul_tsum` (`mul_tsum_deductionAt`), `deduction_term.mul_sum_le` (`mul_sum_deductionTerm_le`).
+--   5. HEADLINES: `norm_jet_minor_prod_le_of_is_charge_exponent`, `norm_jet_minor_prod_le_of_charges`,
+--      `norm_jet_minor_prod_le_of_has_normal_form` over nP places with any partner rule, and their instances for
+--      the field of level s, `cm_params.norm_jet_minor_prod_le_of_is_charge_exponent`,
+--      `cm_params.norm_jet_minor_prod_le_of_charges` and `cm_params.norm_jet_minor_prod_le_of_has_normal_form`
+--      (Lean `Parameters.*`; the last one is THE COUNT).
+--
+-- Method (as in Lean).  New directions β = g y (`exists_new_direction_dvd`) and row factors ϖ p^w define a linear
+-- substitution z(s); the couplings of z(s) are divisible by π_p for e ∈ I_p° with p^e ≤ B (Frobenius congruence
+-- `ctp.mfrob_sum`), so F(ϖ z(s)) is integral in degree B (`nf_normal_form.norm_coeff_subst_le_one_rpow`); Legendre's
+-- bound applies to its jet along `column_det_prod`, which by the chain rule is ϖ^B p^m ∏ det(g τ h) times the jet of F
+-- along `minor_prod` (a polynomial identity proved by evaluation: `mvpoly.eval_eq_zero_imp_coeff_zero`,
+-- `cmat.det_mul`), and v(π)^D ≤ ∏ v(det g)^κ bounds the factor.
+--
+-- Deviations from the Lean statements.  (a) In the version with `is_charge_exponent` the cut ⌊log_p B⌋ is any L with
+-- B < p^(L+1) (Lean: L = Nat.log p B, which satisfies this); there are no natural logarithms in Satori's prelude.  The
+-- error term f N³ (log_p B + 1) is then (nP : ℝ) N³ (L + 1).  In the other two headlines Real.logb p (max B 1) is
+-- log (max B 1) / log p.  (b) Lean `tsum` is `rlim` of the partial sums (0 if they diverge, as Lean's tsum); the series
+-- in `predicted_divisibility` converges (proved in `deduction_at.mul_tsum`).  (c) Integrality that Lean has from types
+-- is a hypothesis: λ = l (hl), the matrices y (hy), the filling rows (hT); `marked` is a predicate (Lean Finset) and
+-- `is_charge_exponent` and the charge hypothesis of `norm_jet_minor_prod_le_of_charges` quantify over places τ < nP and
+-- rows b < N (Lean: τ : Φ, b : n').  (d) `minor_prod` is defined as the image of `column_det_prod` under
+-- s_(τ h k b) ↦ ∑_a y τ a k z_(τ b a) (Lean `linSubst (directionSubst 1 y)`, an identity in the Lean proof), and
+-- `minor_prod.eval` shows that it is the product over the columns of det (∑_a y τ a k z_(τ, T τ h j r, a))_(r, k < h),
+-- Lean's definition.  (e) Lean `map_columnDetProd` (change of coefficient ring) has no counterpart: all polynomials are
+-- over ℂ; "divisible by π_p" is v ≤ v(π_p) for each coefficient.  (f) HasNormalForm is `nf_normal_form` with N n
+-- variables per place, and ‖ϖ‖ = p^(−ρ_p) is v(ϖ) = p^(−varpi_val d p).
+--
+-- Not proved here: Lean `exists_norm_le_norm_sum_mul_eval`, `minorProd_eq_sum`, `schurJet` and
+-- `exists_norm_schurJet_le_norm_jet_minorProd`.  They need (1) the Schur matrix of the generic matrices with
+-- polynomial entries (the prelude's `schur.rect_mat` is defined pointwise for complex Z by `choice`), (2) the linear
+-- independence of the basis products `nablaBasis · detPow` modulo the maximal ideal of 𝔬 (the prelude proves
+-- ℂ-linear independence and integrality of coordinates, `schur.basis_spec`), and (3) an integral point at which an
+-- integral polynomial with a unit coefficient is a unit (the residue field is infinite).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_theta_products
+import algebra.schur_weyl_module
+
+-- ====================================================================================
+-- SECTION 1: JETS AND LEGENDRE'S BOUND (Lean `jet`, `norm_prod_factorial_le`, `norm_jet_le_of_isHomogeneous`)
+-- ====================================================================================
+
+-- Lean `jet R P F`: the number (P(∂) F)(0) = ∑_d d! P_d F_d, for a polynomial P of degree ≤ D in X variables
+-- and a series F.  It is the Fock pairing of Satori's prelude, which reads F only in the degrees ≤ D.
+-> mv_jet (X D : ℕ) (P F : (ℕ → ℕ) → ℂ) : ℂ := mvpoly.fock_pairing X D P F
+
+-- Lean `MvPolynomial.IsHomogeneous P D`: P vanishes on the multi-indices of degree other than D.
+-> mvpoly.is_homogeneous (X D : ℕ) (P : (ℕ → ℕ) → ℂ) : Prop := mvpoly.deg_le X D P ∧ mv_order_ge X D P
+
++ cjc.div_eq_mul (x q : ℝ) : x / q = x * (1 / q)
+  have h := mul_div_assoc.real x 1 q
+  rw [mul_one.real] at h
+  exact h
+
+-- ∏_(i<K) x^(a − f_i c) = x^(K a − (∑ f_i) c).
++ cjc.rprod_rpow (x a c : ℝ) (f : ℕ → ℕ) (K : ℕ) :
+    real_prod K (fun i => rpow x (a - ((f i : ℕ) : ℝ) * c)) = rpow x ((K : ℝ) * a - ((∑ i < K, f i : ℕ) : ℝ) * c)
+  induction K with r ih
+  · rw [real_prod.zero, sum_below_zero, cast_zero.real]
+    have e : (0 : ℝ) * a - (0 : ℝ) * c = 0 := by ring
+    rw [e, nfr.rpow_zero]
+  · rw [succ_eq_add_one.nat, real_prod.succ, ih, ← rpow.add, sum_below_succ, cast_add.real, cast_add.real, cast_one.real]
+    have e : (r : ℝ) * a - ((∑ i < r, f i : ℕ) : ℝ) * c + (a - ((f r : ℕ) : ℝ) * c) =
+        ((r : ℝ) + 1) * a - (((∑ i < r, f i : ℕ) : ℝ) + ((f r : ℕ) : ℝ)) * c := by ring
+    rw [e]
+
+-- Lean `norm_prod_factorial_le`: v(d!) ≤ p^(K (L + 1) − deg d / (p − 1)) for a multi-index d in K variables
+-- with deg d < p^(L+1) (Lean: L = ⌊log_p deg d⌋).
++ cjc.v_mfact_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (K L : ℕ) (α : ℕ → ℕ)
+    (hα : sernau.midx_deg K α < p ^ (L + 1)) :
+    v (complex.of_real ((mvpoly.mfact K α : ℕ) : ℝ)) ≤
+      rpow (p : ℝ) ((K : ℝ) * ((L + 1 : ℕ) : ℝ) - ((sernau.midx_deg K α : ℕ) : ℝ) * (1 / ((p : ℝ) - 1)))
+  have hp : is_prime_nat p := hv.1
+  rw [cpadic_place.of_nat_eq p v hv]
+  have e1 : mvpoly.mfact K α = nat_prod K (fun i => fact (α i)) := by rfl
+  rw [e1, padic.abs_nat_prod p K (fun i => fact (α i)) hp]
+  have hle : real_prod K (fun i => padic.abs p (fact (α i))) ≤
+      real_prod K (fun i => rpow (p : ℝ) (((L + 1 : ℕ) : ℝ) - ((α i : ℕ) : ℝ) * (1 / ((p : ℝ) - 1))))
+    apply real_prod.le_of_le K
+    · intro i hi
+      exact padic.abs_nonneg p (fact (α i))
+    · intro i hi
+      have hai : α i < p ^ (L + 1)
+        have k := cms2.le_deg K α i hi
+        omega
+      have hb := sernau.vp_fact_legendre_bounds p (L + 1) (α i) hp
+      have hb2 := (hb.2.2 hai).2.2.2
+      rw [cjc.div_eq_mul] at hb2
+      exact hb2
+  rw [cjc.rprod_rpow] at hle
+  have e2 : sernau.midx_deg K α = ∑ i < K, α i := by rfl
+  rw [e2]
+  exact hle
+
+-- Lean `norm_jet_le_of_isHomogeneous`: if G is integral in the degree B and Q is an integral homogeneous polynomial
+-- of degree B in K variables, then v((Q(∂) G)(0)) ≤ p^(K (L + 1) − B / (p − 1)) for every L with B < p^(L+1)
+-- (Lean: L = ⌊log_p B⌋).
++ norm_jet_le_of_is_homogeneous (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (K B L : ℕ) (hL : B < p ^ (L + 1))
+    (G : (ℕ → ℕ) → ℂ) (hG : ∀ d : ℕ → ℕ, sernau.is_midx K d → sernau.midx_deg K d = B → v (G d) ≤ 1)
+    (Q : (ℕ → ℕ) → ℂ) (hQi : ∀ d : ℕ → ℕ, v (Q d) ≤ 1) (hQ : mvpoly.is_homogeneous K B Q) :
+    v (mv_jet K B Q G) ≤ rpow (p : ℝ) ((K : ℝ) * ((L + 1 : ℕ) : ℝ) - (B : ℝ) / ((p : ℝ) - 1))
+  have hpos := rpow.pos (p : ℝ) ((K : ℝ) * ((L + 1 : ℕ) : ℝ) - (B : ℝ) / ((p : ℝ) - 1))
+  have e0 : mv_jet K B Q G = csum (sernau.box_card K (fun _ => B)) (fun idx =>
+      complex.mul (complex.of_real ((mvpoly.mfact K (sernau.box_at K (fun _ => B) idx) : ℕ) : ℝ))
+        (complex.mul (Q (sernau.box_at K (fun _ => B) idx)) (G (sernau.box_at K (fun _ => B) idx)))) := by rfl
+  rw [e0]
+  apply cpadic_place.csum_le p v hv _ _ _ (by linarith)
+  intro idx hidx
+  have hbox := (sernau.box_at_spec K (fun _ => B)).2.1 idx hidx
+  set α := sernau.box_at K (fun _ => B) idx with hα_def
+  have hαm : sernau.is_midx K α := hbox.1
+  by_cases hdeg : sernau.midx_deg K α = B
+  · rw [cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+    have h1 := cjc.v_mfact_le p v hv K L α (by omega)
+    rw [hdeg, ← cjc.div_eq_mul] at h1
+    have h2 := hQi α
+    have h3 := hG α hαm hdeg
+    have h4 := cpadic_place.nonneg p v hv (Q α)
+    have h5 := cpadic_place.nonneg p v hv (G α)
+    have h6 := cpadic_place.nonneg p v hv (complex.of_real ((mvpoly.mfact K α : ℕ) : ℝ))
+    have h7 : v (Q α) * v (G α) ≤ 1 := by nlinarith
+    have h8 : 0 ≤ v (Q α) * v (G α) := by nlinarith
+    nlinarith
+  · have hQ0 : Q α = complex.zero
+      by_cases hlt : sernau.midx_deg K α < B
+      · exact hQ.2 α hαm hlt
+      · exact hQ.1 α hαm (by omega)
+    rw [hQ0, complex.mul_zero_l, complex.mul_zero_r, cpadic_place.zero p v hv]
+    linarith
+
+-- ====================================================================================
+-- SECTION 2: PRODUCTS OF POLYNOMIALS; MINORS ARE HOMOGENEOUS
+-- ====================================================================================
+
++ cjc.prod_zero (X : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) : sernau.mvps_prod X 0 Fs = sernau.mvps_one X := by rfl
+
++ cjc.prod_succ (X m : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) :
+    sernau.mvps_prod X (m + 1) Fs = sernau.mvps_mul X (sernau.mvps_prod X m Fs) (Fs m) := by rfl
+
++ cjc.prod_deg_le (X m : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (D : ℕ → ℕ) (h : ∀ i < m, mvpoly.deg_le X (D i) (Fs i)) :
+    mvpoly.deg_le X (∑ i < m, D i) (sernau.mvps_prod X m Fs)
+  have hrec : ∀ t ≤ m, mvpoly.deg_le X (∑ i < t, D i) (sernau.mvps_prod X t Fs)
+    intro t
+    induction t with _ r ihr hr
+    · rw [sum_below_zero, cjc.prod_zero]
+      exact mvpoly.deg_le_one X 0
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [sum_below_succ, cjc.prod_succ]
+      exact mvpoly.deg_le_mul X (∑ i < r, D i) (D r) _ _ (ihr (by omega)) (h r (by omega))
+  exact hrec m (by omega)
+
++ cjc.prod_order (X m : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (D : ℕ → ℕ) (h : ∀ i < m, mv_order_ge X (D i) (Fs i)) :
+    mv_order_ge X (∑ i < m, D i) (sernau.mvps_prod X m Fs)
+  have hrec : ∀ t ≤ m, mv_order_ge X (∑ i < t, D i) (sernau.mvps_prod X t Fs)
+    intro t
+    induction t with _ r ihr hr
+    · rw [sum_below_zero, cjc.prod_zero]
+      exact snf.van_zero X (sernau.mvps_one X)
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [sum_below_succ, cjc.prod_succ]
+      exact snf.mul_van X (∑ i < r, D i) (D r) _ _ (ihr (by omega)) (h r (by omega))
+  exact hrec m (by omega)
+
++ cjc.prod_eval (X m : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (D : ℕ → ℕ) (h : ∀ i < m, mvpoly.deg_le X (D i) (Fs i))
+    (x : ℕ → ℂ) :
+    mvpoly.eval X (∑ i < m, D i) (sernau.mvps_prod X m Fs) x = cprod_c m (fun i => mvpoly.eval X (D i) (Fs i) x)
+  have hrec : ∀ t ≤ m, mvpoly.eval X (∑ i < t, D i) (sernau.mvps_prod X t Fs) x =
+      cprod_c t (fun i => mvpoly.eval X (D i) (Fs i) x)
+    intro t
+    induction t with _ r ihr hr
+    · rw [sum_below_zero, cjc.prod_zero, cprod_c.zero_eq]
+      exact mvpoly.eval_one X 0 x
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have hd := cjc.prod_deg_le X r Fs D (fun i hi => h i (by omega))
+      rw [sum_below_succ, cjc.prod_succ, cprod_c.succ_eq]
+      rw [mvpoly.eval_mul X (∑ i < r, D i) (D r) _ _ x hd (h r (by omega)), ihr (by omega)]
+  exact hrec m (by omega)
+
++ cjc.monomial_order (X D : ℕ) (m : ℕ → ℕ) (c : ℂ) (hm : D ≤ sernau.midx_deg X m) :
+    mv_order_ge X D (sernau.mvps_monomial X m c)
+  intro d _ hlt
+  unfold sernau.mvps_monomial
+  have hne : ¬ (∀ x < X, d x = m x)
+    intro hall
+    have heq : sernau.midx_deg X d = sernau.midx_deg X m
+      unfold sernau.midx_deg
+      exact sum_below.congr d m X hall
+    omega
+  rw [if_neg hne]
+
++ cjc.X_order (X v : ℕ) (hv : v < X) : mv_order_ge X 1 (mvpoly.X X v)
+  unfold mvpoly.X
+  have hdeg : 1 ≤ sernau.midx_deg X (sernau.midx_single v 1)
+    rw [snf.deg_single X v 1 hv]
+    omega
+  exact cjc.monomial_order X 1 (sernau.midx_single v 1) complex.one hdeg
+
++ cjc.subminor_succ (n k h : ℕ) (rows cols : ℕ → ℕ) (d : ℕ → ℕ) :
+    mvpoly.subminor n k (h + 1) rows cols d =
+    csum (h + 1) (fun j =>
+      complex.mul (csign (h + j))
+        (sernau.mvps_mul (n * k)
+          (mvpoly.X (n * k) (rows h * k + cols j))
+          (mvpoly.subminor n k h rows (fun c => if c < j then cols c else cols (c + 1))) d))
+  have h0 : mvpoly.subminor n k (succ h) rows cols d =
+      csum (h + 1) (fun j =>
+        complex.mul (csign (h + j))
+          (sernau.mvps_mul (n * k)
+            (mvpoly.X (n * k) (rows h * k + cols j))
+            (mvpoly.subminor n k h rows (fun c => if c < j then cols c else cols (c + 1))) d)) := by
+    unfold mvpoly.subminor; rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at h0
+  exact h0
+
+-- Minors are homogeneous: the h × h subminor vanishes in the degrees below h.
++ cjc.subminor_order (n k h : ℕ) :
+    ∀ (rows cols : ℕ → ℕ), (∀ r < h, rows r < n) → (∀ c < h, cols c < k) →
+      mv_order_ge (n * k) h (mvpoly.subminor n k h rows cols)
+  induction h with rows cols _ _ m ihm rows cols hrows hcols
+  · exact snf.van_zero (n * k) _
+  · rw [succ_eq_add_one.nat] at hrows hcols ⊢
+    intro d hd hlt
+    rw [cjc.subminor_succ]
+    apply csum.zero_of_all_zero
+    intro j hj
+    have hv_lt : rows m * k + cols j < n * k
+      have hr := hrows m (by omega)
+      have hc := hcols j hj
+      exact snf.flat_lt n k (rows m) (cols j) hr hc
+    have hX := cjc.X_order (n * k) (rows m * k + cols j) hv_lt
+    have hcols' : ∀ c < m, (if c < j then cols c else cols (c + 1)) < k
+      intro c hc
+      by_cases hcj : c < j
+      · rw [if_pos hcj]
+        exact hcols c (by omega)
+      · rw [if_neg hcj]
+        exact hcols (c + 1) (by omega)
+    have hsub := ihm rows (fun c => if c < j then cols c else cols (c + 1)) (fun r hr => hrows r (by omega)) hcols'
+    have hmul := snf.mul_van (n * k) 1 m _ _ hX hsub
+    have h1m : 1 + m = m + 1 := by omega
+    rw [h1m] at hmul
+    rw [hmul d hd hlt, complex.mul_zero]
+
++ cjc.minor_order (n k h : ℕ) (rows : ℕ → ℕ) (hh : h ≤ k) (hrows : ∀ r < h, rows r < n) :
+    mv_order_ge (n * k) h (mvpoly.minor n k h rows)
+  have e : mvpoly.minor n k h rows = mvpoly.subminor n k h rows (fun c => c) := by rfl
+  rw [e]
+  exact cjc.subminor_order n k h rows (fun c => c) hrows (fun c hc => by omega)
+
++ cjc.sum_const (h m : ℕ) : (∑ j < m, h) = h * m
+  induction m with r ih
+  · rw [sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    ring
+
+-- ====================================================================================
+-- SECTION 3: THE PRODUCT OF THE COLUMN DETERMINANTS (Lean `DirectionVar`, `columnDetProd`, `boxes`)
+-- ====================================================================================
+
+-- Encoding.  The places are τ < nP, the rows of z_τ are b < N (Lean n', N = card n'), its columns a < n (Lean n), and
+-- F is a series in the nP (N n) variables z_(τ b a) = x with x = (τ N + b) n + a = τ (N n) + (b n + a) (as in
+-- analysis.series_normal_form with nc = N n).  A diagram is κ τ h, the number of columns of height h at the place τ, and a filling (Lean
+-- `WeylIndex n' κ`, of which only the rows are used) is T τ h j r < N, the row in box r of column j of height h at τ.
+-- The new variable s_(τ h k b) (Lean `DirectionVar`: (⟨h, k⟩, τ, b)) is the index ((τ N + b) N + h) N + k of
+-- K = nP N³ variables (k < N; the variables with k ≥ h are not used, so K bounds card DirectionVar as in Lean
+-- `card_directionVar_le`).  For fixed τ, h these are the entries (row (τ N + b) N + h, column k) of a matrix with
+-- nP N² rows and N columns, so that a column determinant is a minor `mvpoly.minor` of Satori's prelude.
+
+-- Lean `boxes κ N`: the number of boxes in the columns of height below N.
+-> boxes (nP N : ℕ) (κ : ℕ → ℕ → ℕ) : ℕ := ∑ τ < nP, ∑ h < N, h * κ τ h
+
+-- The rows of the minor of column j of height h at τ.
+-> cjc.col_rows (N : ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (τ h j r : ℕ) : ℕ := (τ * N + T τ h j r) * N + h
+
+-- Lean `columnDetProd R i'`: ∏_(τ < nP) ∏_(h < N) ∏_(j < κ τ h) det (s_(τ h k (T τ h j r)))_(r, k < h).
+-> column_det_prod (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_prod (nP * N * N * N) nP (fun τ => sernau.mvps_prod (nP * N * N * N) N (fun h =>
+    sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))))
+
+-- A filling of κ by rows below N.
+-> is_row_filling (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) : Prop :=
+  ∀ τ < nP, ∀ h < N, ∀ j < κ τ h, ∀ r < h, T τ h j r < N
+
++ cjc.col_rows_lt (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (τ h j : ℕ) (hτ : τ < nP) (hh : h < N) (hj : j < κ τ h) : ∀ r < h, cjc.col_rows N T τ h j r < nP * N * N
+  intro r hr
+  have k1 := snf.flat_lt nP N τ (T τ h j r) hτ (hT τ hτ h hh j hj r hr)
+  exact snf.flat_lt (nP * N) N (τ * N + T τ h j r) h k1 hh
+
++ cjc.boxes_eq (nP N : ℕ) (κ : ℕ → ℕ → ℕ) :
+    (∑ τ < nP, ∑ h < N, ∑ j < κ τ h, h) = boxes nP N κ
+  unfold boxes
+  apply sum_below.congr
+  intro τ hτ
+  apply sum_below.congr
+  intro h hh
+  exact cjc.sum_const h (κ τ h)
+
++ cjc.cdp_deg1 (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T) :
+    ∀ τ < nP, ∀ h < N, ∀ j < κ τ h, mvpoly.deg_le (nP * N * N * N) h (mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))
+  intro τ hτ h hh j hj
+  exact mvpoly.minor_deg_le (nP * N * N) N h (cjc.col_rows N T τ h j) (by omega) (cjc.col_rows_lt nP N κ T hT τ h j hτ hh hj)
+
++ cjc.cdp_deg2 (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T) :
+    ∀ τ < nP, ∀ h < N, mvpoly.deg_le (nP * N * N * N) (∑ j < κ τ h, h)
+      (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))
+  intro τ hτ h hh
+  exact cjc.prod_deg_le (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)) (fun _ => h)
+      (cjc.cdp_deg1 nP N κ T hT τ hτ h hh)
+
++ cjc.cdp_deg3 (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T) :
+    ∀ τ < nP, mvpoly.deg_le (nP * N * N * N) (∑ h < N, ∑ j < κ τ h, h)
+      (sernau.mvps_prod (nP * N * N * N) N (fun h => sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))))
+  intro τ hτ
+  exact cjc.prod_deg_le (nP * N * N * N) N _ (fun h => ∑ j < κ τ h, h) (cjc.cdp_deg2 nP N κ T hT τ hτ)
+
++ cjc.cdp_deg (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T) :
+    mvpoly.deg_le (nP * N * N * N) (∑ τ < nP, ∑ h < N, ∑ j < κ τ h, h) (column_det_prod nP N κ T)
+  exact cjc.prod_deg_le (nP * N * N * N) nP _ (fun τ => ∑ h < N, ∑ j < κ τ h, h) (cjc.cdp_deg3 nP N κ T hT)
+
+-- Lean `isHomogeneous_columnDetProd`: the product of the column determinants is homogeneous of degree `boxes`.
++ column_det_prod.is_homogeneous (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T) :
+    mvpoly.is_homogeneous (nP * N * N * N) (boxes nP N κ) (column_det_prod nP N κ T)
+  rw [← cjc.boxes_eq]
+  have ho1 : ∀ τ < nP, ∀ h < N, ∀ j < κ τ h, mv_order_ge (nP * N * N * N) h (mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))
+    intro τ hτ h hh j hj
+    exact cjc.minor_order (nP * N * N) N h (cjc.col_rows N T τ h j) (by omega) (cjc.col_rows_lt nP N κ T hT τ h j hτ hh hj)
+  have ho2 : ∀ τ < nP, ∀ h < N, mv_order_ge (nP * N * N * N) (∑ j < κ τ h, h)
+      (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))
+    intro τ hτ h hh
+    exact cjc.prod_order (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)) (fun _ => h) (ho1 τ hτ h hh)
+  have ho3 : ∀ τ < nP, mv_order_ge (nP * N * N * N) (∑ h < N, ∑ j < κ τ h, h)
+      (sernau.mvps_prod (nP * N * N * N) N (fun h => sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))))
+    intro τ hτ
+    exact cjc.prod_order (nP * N * N * N) N _ (fun h => ∑ j < κ τ h, h) (ho2 τ hτ)
+  constructor
+  · exact cjc.cdp_deg nP N κ T hT
+  · exact cjc.prod_order (nP * N * N * N) nP _ (fun τ => ∑ h < N, ∑ j < κ τ h, h) ho3
+
+-- The column determinants have integer coefficients.
++ cjc.column_det_prod_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N : ℕ) (κ : ℕ → ℕ → ℕ)
+    (T : ℕ → ℕ → ℕ → ℕ → ℕ) : cms2.int v (column_det_prod nP N κ T)
+  have h1 : ∀ τ h j : ℕ, cms2.int v (mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))
+    intro τ h j d
+    exact cpadic_place.czint_le_one p v hv _ (mvpoly.minor_czint (nP * N * N) N h (cjc.col_rows N T τ h j) d)
+  have h2 : ∀ τ h : ℕ, cms2.int v (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))
+    intro τ h
+    have hj : ∀ j < κ τ h, cms2.int v (mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))
+      intro j hj
+      exact h1 τ h j
+    exact snf.prod_int p v hv (nP * N * N * N) (κ τ h) _ hj
+  have h3 : ∀ τ : ℕ, cms2.int v (sernau.mvps_prod (nP * N * N * N) N (fun h => sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))))
+    intro τ
+    have hh : ∀ h < N, cms2.int v (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))
+      intro h hh
+      exact h2 τ h
+    exact snf.prod_int p v hv (nP * N * N * N) N _ hh
+  have h4 : ∀ τ < nP, cms2.int v (sernau.mvps_prod (nP * N * N * N) N (fun h => sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))))
+    intro τ hτ
+    exact h3 τ
+  exact snf.prod_int p v hv (nP * N * N * N) nP _ h4
+
+-- ====================================================================================
+-- SECTION 4: THE SUBSTITUTION z(s) AND THE PRODUCT OF MINORS (Lean `directionSubst`, `minorProd`,
+-- `linSubst_directionSubst_X`, `jet_columnDetProd_subst`)
+-- ====================================================================================
+
+-- Lean `directionSubst c β`: the entry at the variable x = (τ N + b) n + a of F and the new variable
+-- o = ((τ' N + b') N + h) N + k is c τ h b · β τ h k a if (τ', b') = (τ, b) and k < h, and zero otherwise.
+-> direction_subst (N n : ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (x o : ℕ) : ℂ :=
+  if x / n = o / N / N ∧ o % N < o / N % N then
+    complex.mul (c (x / n / N) (o / N % N) (x / n % N)) (β (x / n / N) (o / N % N) (o % N) (x % n))
+  else complex.zero
+
+-- Lean `minorProd i' y`: the product over the columns of the minors of z_τ y_τ on the rows of the column and the
+-- first h columns, ∏_τ ∏_(h<N) ∏_(j<κ τ h) det (∑_(a<n) y τ a k z_((τ N + T τ h j r) n + a))_(r, k < h).  It is the
+-- image of `column_det_prod` under s_(τ h k b) ↦ ∑_a y τ a k z_(τ b a) (Lean `linSubst (directionSubst 1 y)`, as in
+-- the proof of `jet_columnDetProd_subst`); `minor_prod.eval` evaluates it.
+-> minor_prod (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (y : ℕ → ℕ → ℕ → ℂ) : (ℕ → ℕ) → ℂ :=
+  mvpoly.lin_subst (nP * N * N * N) (nP * (N * n))
+    (fun o x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o) (column_det_prod nP N κ T)
+
+-- Lean `linSubst_directionSubst_X`: the image of s_(τ h k b) is c τ h b ∑_a β τ h k a z_((τ N + b) n + a).
++ cjc.dsub_apply (nP N n : ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) (τ b h k : ℕ)
+    (hτ : τ < nP) (hb : b < N) (hh : h < N) (hk : k < h) :
+    csum (nP * (N * n)) (fun x => complex.mul (direction_subst N n c β x (((τ * N + b) * N + h) * N + k)) (pt x)) =
+      complex.mul (c τ h b) (csum n (fun a => complex.mul (β τ h k a) (pt ((τ * N + b) * n + a))))
+  have hkN : k < N := by omega
+  have ho1 := ctp.flat_div N ((τ * N + b) * N + h) k hkN
+  have ho2 := ctp.flat_div N (τ * N + b) h hh
+  have ho3 := ctp.flat_div N τ b hb
+  have hR : τ * N + b < nP * N := snf.flat_lt nP N τ b hτ hb
+  have eI : nP * (N * n) = nP * N * n := by ring
+  rw [eI, ctp.csum_flat (nP * N) n]
+  have hterm : ∀ R < nP * N, csum n (fun a => complex.mul (direction_subst N n c β (R * n + a) (((τ * N + b) * N + h) * N + k)) (pt (R * n + a))) =
+      (if R = τ * N + b then complex.mul (c τ h b) (csum n (fun a => complex.mul (β τ h k a) (pt ((τ * N + b) * n + a)))) else complex.zero)
+    intro R hR'
+    by_cases hRe : R = τ * N + b
+    · rw [if_pos hRe, ← csum.scale_left]
+      apply csum.congr
+      intro a ha
+      have hx := ctp.flat_div n R a ha
+      unfold direction_subst
+      rw [hx.1, hx.2, ho1.1, ho1.2, ho2.1, ho2.2, hRe, ho3.1, ho3.2]
+      have hc : τ * N + b = τ * N + b ∧ k < h := ⟨by rfl, hk⟩
+      rw [if_pos hc]
+      ring
+    · rw [if_neg hRe]
+      apply csum.zero_of_all_zero
+      intro a ha
+      have hx := ctp.flat_div n R a ha
+      unfold direction_subst
+      rw [hx.1, ho1.1, ho2.1]
+      have hc : ¬ (R = τ * N + b ∧ (((τ * N + b) * N + h) * N + k) % N < ((τ * N + b) * N + h) % N)
+        intro hc2
+        exact hRe hc2.1
+      rw [if_neg hc, complex.mul_zero_l]
+  rw [csum.congr (nP * N) _ _ hterm, csum.single (nP * N) (τ * N + b) _ hR]
+
+-- A point is the vector of the entries of the matrix of its consecutive N-blocks.
++ cjc.mat_vec_eq (N : ℕ) (u : ℕ → ℂ) : mvpoly.mat_vec N (fun R k => u (R * N + k)) = u
+  funext i
+  unfold mvpoly.mat_vec
+  have e := div_add_mod.nat i N
+  have e2 : i / N * N + i % N = i := by rw [mul_comm.nat]; exact e
+  rw [e2]
+
+-- The value of the substituted product of column determinants: one determinant
+-- det (c τ h (T τ h j r) ∑_a β τ h k a z_((τ N + T τ h j r) n + a))_(r, k < h) for each column.
++ cjc.eval_subst (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ)
+        (mvpoly.lin_subst (nP * N * N * N) (nP * (N * n)) (fun o x => direction_subst N n c β x o) (column_det_prod nP N κ T)) pt =
+      cprod_c nP (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j =>
+        cmat.det h (fun r k => complex.mul (c τ h (T τ h j r))
+          (csum n (fun a => complex.mul (β τ h k a) (pt ((τ * N + T τ h j r) * n + a))))))))
+  have hdeg := (column_det_prod.is_homogeneous nP N κ T hT).1
+  rw [mvpoly.eval_lin_subst (nP * N * N * N) (nP * (N * n)) (boxes nP N κ) _ _ pt hdeg]
+  set u : ℕ → ℂ := fun i => csum (nP * (N * n)) (fun x => complex.mul (direction_subst N n c β x i) (pt x)) with hu
+  have e0 : column_det_prod nP N κ T = sernau.mvps_prod (nP * N * N * N) nP (fun τ => sernau.mvps_prod (nP * N * N * N) N (fun h =>
+      sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))) := by rfl
+  have hp1 : mvpoly.eval (nP * N * N * N) (∑ τ < nP, ∑ h < N, ∑ j < κ τ h, h) (column_det_prod nP N κ T) u =
+      cprod_c nP (fun τ => mvpoly.eval (nP * N * N * N) (∑ h < N, ∑ j < κ τ h, h) (sernau.mvps_prod (nP * N * N * N) N (fun h =>
+        sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))) u)
+    rw [e0]
+    exact cjc.prod_eval (nP * N * N * N) nP _ (fun τ => ∑ h < N, ∑ j < κ τ h, h) (cjc.cdp_deg3 nP N κ T hT) u
+  rw [← cjc.boxes_eq, hp1]
+  apply cprod_c.congr
+  intro τ hτ
+  have hp2 : mvpoly.eval (nP * N * N * N) (∑ h < N, ∑ j < κ τ h, h) (sernau.mvps_prod (nP * N * N * N) N (fun h =>
+        sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)))) u =
+      cprod_c N (fun h => mvpoly.eval (nP * N * N * N) (∑ j < κ τ h, h)
+        (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))) u)
+    exact cjc.prod_eval (nP * N * N * N) N _ (fun h => ∑ j < κ τ h, h) (cjc.cdp_deg2 nP N κ T hT τ hτ) u
+  rw [hp2]
+  apply cprod_c.congr
+  intro h hh
+  have hp3 : mvpoly.eval (nP * N * N * N) (∑ j < κ τ h, h)
+        (sernau.mvps_prod (nP * N * N * N) (κ τ h) (fun j => mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j))) u =
+      cprod_c (κ τ h) (fun j => mvpoly.eval (nP * N * N * N) h (mvpoly.minor (nP * N * N) N h (cjc.col_rows N T τ h j)) u)
+    exact cjc.prod_eval (nP * N * N * N) (κ τ h) _ (fun _ => h) (cjc.cdp_deg1 nP N κ T hT τ hτ h hh) u
+  rw [hp3]
+  apply cprod_c.congr
+  intro j hj
+  rw [← cjc.mat_vec_eq N u]
+  rw [mvpoly.minor_eval (nP * N * N) N h (cjc.col_rows N T τ h j) (fun R k => u (R * N + k)) (by omega)
+      (cjc.col_rows_lt nP N κ T hT τ h j hτ hh hj)]
+  apply cmat.det_congr
+  intro r hr k hk
+  have e : cjc.col_rows N T τ h j r = (τ * N + T τ h j r) * N + h := by rfl
+  rw [e, hu]
+  exact cjc.dsub_apply nP N n c β pt τ (T τ h j r) h k hτ (hT τ hτ h hh j hj r hr) hh hk
+
+-- `minor_prod` is the product of the minors of z_τ y_τ: its value at a point z is the product over the columns of
+-- det (∑_(a<n) y τ a k z_((τ N + T τ h j r) n + a))_(r, k < h).
++ minor_prod.eval (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) pt =
+      cprod_c nP (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j =>
+        cmat.det h (fun r k => csum n (fun a => complex.mul (y τ a k) (pt ((τ * N + T τ h j r) * n + a)))))))
+  unfold minor_prod
+  rw [cjc.eval_subst nP N n κ T hT (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) pt]
+  apply cprod_c.congr
+  intro τ hτ
+  apply cprod_c.congr
+  intro h hh
+  apply cprod_c.congr
+  intro j hj
+  apply cmat.det_congr
+  intro r hr k hk
+  rw [complex.mul_one_l]
+
++ minor_prod.deg_le (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) : mvpoly.deg_le (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y)
+  unfold minor_prod
+  exact mvpoly.lin_subst_deg_le (nP * N * N * N) (nP * (N * n)) (boxes nP N κ) _ _ (column_det_prod.is_homogeneous nP N κ T hT).1
+
++ cjc.swap_dir (h n : ℕ) (G : ℕ → ℂ) (Y : ℕ → ℕ → ℂ) (P : ℕ → ℂ) :
+    csum n (fun a => complex.mul (csum h (fun k' => complex.mul (G k') (Y a k'))) (P a)) =
+      csum h (fun k' => complex.mul (csum n (fun a => complex.mul (Y a k') (P a))) (G k'))
+  have e1 : ∀ a < n, complex.mul (csum h (fun k' => complex.mul (G k') (Y a k'))) (P a) =
+      csum h (fun k' => complex.mul (complex.mul (G k') (Y a k')) (P a))
+    intro a ha
+    rw [csum.scale_right]
+  rw [csum.congr n _ _ e1, csum.swap n h]
+  apply csum.congr
+  intro k' hk'
+  rw [← csum.scale_right]
+  apply csum.congr
+  intro a ha
+  ring
+
+-- One column of Lean `jet_columnDetProd_subst`: with the new directions ∑_k' g k k' y a k' and the row factors c_r,
+-- the determinant is ∏_r c_r · det (∑_a y a k z_(r a)) · det g.
++ cjc.col_det_factor (h n : ℕ) (cr : ℕ → ℂ) (Gm : ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) :
+    cmat.det h (fun r k => complex.mul (cr r) (csum n (fun a => complex.mul (csum h (fun k' => complex.mul (Gm k k') (Y a k'))) (P r a)))) =
+      complex.mul (cprod_c h cr) (complex.mul (cmat.det h (fun r k => csum n (fun a => complex.mul (Y a k) (P r a)))) (cmat.det h Gm))
+  set L : ℕ → ℕ → ℂ := fun r k => csum n (fun a => complex.mul (Y a k) (P r a)) with hL
+  have e : cmat.det h (fun r k => complex.mul (cr r) (csum n (fun a => complex.mul (csum h (fun k' => complex.mul (Gm k k') (Y a k'))) (P r a)))) =
+      cmat.det h (fun r k => complex.mul (cr r) (cmat.mul h L (cmat.transpose Gm) r k))
+    apply cmat.det_congr
+    intro r hr k hk
+    rw [cjc.swap_dir h n (fun k' => Gm k k') Y (fun a => P r a)]
+    have e2a : cmat.mul h L (cmat.transpose Gm) r k = csum h (fun k' => complex.mul (L r k') (cmat.transpose Gm k' k))
+      unfold cmat.mul
+      trivial
+    have e2b : ∀ k' < h, complex.mul (L r k') (cmat.transpose Gm k' k) = complex.mul (L r k') (Gm k k')
+      intro k' hk'
+      have e3 : cmat.transpose Gm k' k = Gm k k' := by rfl
+      rw [e3]
+    rw [e2a, csum.congr h _ _ e2b, hL]
+  rw [e, cmat.det_row_scale h cr (cmat.mul h L (cmat.transpose Gm)), cmat.det_mul, cmat.det_transpose]
+
++ cjc.cprod3_mul (A B : ℕ) (C : ℕ → ℕ → ℕ) (f g : ℕ → ℕ → ℕ → ℂ) :
+    cprod_c A (fun τ => cprod_c B (fun h => cprod_c (C τ h) (fun j => complex.mul (f τ h j) (g τ h j)))) =
+      complex.mul (cprod_c A (fun τ => cprod_c B (fun h => cprod_c (C τ h) (fun j => f τ h j))))
+        (cprod_c A (fun τ => cprod_c B (fun h => cprod_c (C τ h) (fun j => g τ h j))))
+  have e1 : ∀ τ < A, cprod_c B (fun h => cprod_c (C τ h) (fun j => complex.mul (f τ h j) (g τ h j))) =
+      complex.mul (cprod_c B (fun h => cprod_c (C τ h) (fun j => f τ h j))) (cprod_c B (fun h => cprod_c (C τ h) (fun j => g τ h j)))
+    intro τ hτ
+    have e2 : ∀ h < B, cprod_c (C τ h) (fun j => complex.mul (f τ h j) (g τ h j)) =
+        complex.mul (cprod_c (C τ h) (fun j => f τ h j)) (cprod_c (C τ h) (fun j => g τ h j))
+      intro h hh
+      exact cprod_c.mul (C τ h) (fun j => f τ h j) (fun j => g τ h j)
+    rw [cprod_c.congr B _ _ e2]
+    exact cprod_c.mul B _ _
+  rw [cprod_c.congr A _ _ e1]
+  exact cprod_c.mul A _ _
+
++ cjc.cprod3_congr (A B : ℕ) (C : ℕ → ℕ → ℕ) (f g : ℕ → ℕ → ℕ → ℂ)
+    (hfg : ∀ τ < A, ∀ h < B, ∀ j < C τ h, f τ h j = g τ h j) :
+    cprod_c A (fun τ => cprod_c B (fun h => cprod_c (C τ h) (fun j => f τ h j))) =
+      cprod_c A (fun τ => cprod_c B (fun h => cprod_c (C τ h) (fun j => g τ h j)))
+  apply cprod_c.congr
+  intro τ hτ
+  apply cprod_c.congr
+  intro h hh
+  apply cprod_c.congr
+  intro j hj
+  exact hfg τ hτ h hh j hj
+
+-- The factor of Lean `jet_columnDetProd_subst`: the product over the columns of det (g τ h) · ∏_r c τ h (T τ h j r).
+-> cjc.factor (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℕ → ℂ) (g : ℕ → ℕ → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c nP (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j =>
+    complex.mul (cprod_c h (fun r => c τ h (T τ h j r))) (cmat.det h (g τ h)))))
+
+-- Lean `jet_columnDetProd_subst`, the polynomial identity `h_poly`: under z(s) with the row factors c and the new
+-- directions β = new_direction g y, `column_det_prod` becomes the factor times `minor_prod` (proved by evaluation:
+-- a polynomial of degree ≤ B that vanishes everywhere is zero).
++ cjc.subst_eq_smul (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (c : ℕ → ℕ → ℕ → ℂ) (g : ℕ → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (d : ℕ → ℕ) (hd : sernau.is_midx (nP * (N * n)) d) :
+    mvpoly.lin_subst (nP * N * N * N) (nP * (N * n)) (fun o x => direction_subst N n c (new_direction g y) x o) (column_det_prod nP N κ T) d =
+      complex.mul (cjc.factor nP N κ T c g) (minor_prod nP N n κ T y d)
+  set P1 := mvpoly.lin_subst (nP * N * N * N) (nP * (N * n)) (fun o x => direction_subst N n c (new_direction g y) x o) (column_det_prod nP N κ T) with hP1
+  have hd1 : mvpoly.deg_le (nP * (N * n)) (boxes nP N κ) P1
+    rw [hP1]
+    exact mvpoly.lin_subst_deg_le (nP * N * N * N) (nP * (N * n)) (boxes nP N κ) _ _ (column_det_prod.is_homogeneous nP N κ T hT).1
+  have hd2 := minor_prod.deg_le nP N n κ T hT y
+  have hdD : mvpoly.deg_le (nP * (N * n)) (boxes nP N κ)
+      (sernau.mvps_add P1 (sernau.mvps_smul (complex.neg (cjc.factor nP N κ T c g)) (minor_prod nP N n κ T y))) :=
+    mvpoly.deg_le_add (nP * (N * n)) (boxes nP N κ) _ _ hd1 (mvpoly.deg_le_smul (nP * (N * n)) (boxes nP N κ) (complex.neg (cjc.factor nP N κ T c g)) _ hd2)
+  have hev : ∀ x : ℕ → ℂ, mvpoly.eval (nP * (N * n)) (boxes nP N κ)
+      (sernau.mvps_add P1 (sernau.mvps_smul (complex.neg (cjc.factor nP N κ T c g)) (minor_prod nP N n κ T y))) x = complex.zero
+    intro x
+    rw [mvpoly.eval_add, mvpoly.eval_smul, minor_prod.eval nP N n κ T hT y x, hP1, cjc.eval_subst nP N n κ T hT c (new_direction g y) x]
+    have hcol : ∀ τ < nP, ∀ h < N, ∀ j < κ τ h,
+        cmat.det h (fun r k => complex.mul (c τ h (T τ h j r)) (csum n (fun a => complex.mul (new_direction g y τ h k a) (x ((τ * N + T τ h j r) * n + a))))) =
+        complex.mul (complex.mul (cprod_c h (fun r => c τ h (T τ h j r))) (cmat.det h (g τ h)))
+          (cmat.det h (fun r k => csum n (fun a => complex.mul (y τ a k) (x ((τ * N + T τ h j r) * n + a)))))
+      intro τ hτ h hh j hj
+      unfold new_direction
+      rw [cjc.col_det_factor h n (fun r => c τ h (T τ h j r)) (g τ h) (fun a k => y τ a k) (fun r a => x ((τ * N + T τ h j r) * n + a))]
+      ring
+    rw [cjc.cprod3_congr nP N κ
+        (fun τ h j => cmat.det h (fun r k => complex.mul (c τ h (T τ h j r)) (csum n (fun a => complex.mul (new_direction g y τ h k a) (x ((τ * N + T τ h j r) * n + a))))))
+        (fun τ h j => complex.mul (complex.mul (cprod_c h (fun r => c τ h (T τ h j r))) (cmat.det h (g τ h)))
+          (cmat.det h (fun r k => csum n (fun a => complex.mul (y τ a k) (x ((τ * N + T τ h j r) * n + a)))))) hcol]
+    rw [cjc.cprod3_mul nP N κ (fun τ h j => complex.mul (cprod_c h (fun r => c τ h (T τ h j r))) (cmat.det h (g τ h)))
+        (fun τ h j => cmat.det h (fun r k => csum n (fun a => complex.mul (y τ a k) (x ((τ * N + T τ h j r) * n + a)))))]
+    have ef : cjc.factor nP N κ T c g = cprod_c nP (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j =>
+        complex.mul (cprod_c h (fun r => c τ h (T τ h j r))) (cmat.det h (g τ h))))) := by rfl
+    rw [ef]
+    ring
+  have hz := mvpoly.eval_eq_zero_imp_coeff_zero (nP * (N * n)) (boxes nP N κ) _ hdD hev d hd
+  rw [cms2.add_def, cms2.smul_def] at hz
+  have e : P1 d = complex.add (complex.add (P1 d) (complex.mul (complex.neg (cjc.factor nP N κ T c g)) (minor_prod nP N n κ T y d)))
+      (complex.mul (cjc.factor nP N κ T c g) (minor_prod nP N n κ T y d)) := by ring
+  rw [e, hz]
+  ring
+
+-- ====================================================================================
+-- SECTION 5: JETS OF SUBSTITUTED SERIES (Lean `jet_subst_linearSeries`)
+-- ====================================================================================
+
+-- The truncation of F to the degrees ≤ D.
+-> cjc.trunc (I D : ℕ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ := if sernau.midx_deg I d ≤ D then F d else complex.zero
+
+-> cjc.tail (I D : ℕ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ := if sernau.midx_deg I d ≤ D then complex.zero else F d
+
++ cjc.trunc_deg_le (I D : ℕ) (F : (ℕ → ℕ) → ℂ) : mvpoly.deg_le I D (cjc.trunc I D F)
+  intro d hd hgt
+  unfold cjc.trunc
+  have hn : ¬ (sernau.midx_deg I d ≤ D) := by omega
+  rw [if_neg hn]
+
++ cjc.tail_order (I D : ℕ) (F : (ℕ → ℕ) → ℂ) : mv_order_ge I (D + 1) (cjc.tail I D F)
+  intro d hd hlt
+  unfold cjc.tail
+  have hn : sernau.midx_deg I d ≤ D := by omega
+  rw [if_pos hn]
+
++ cjc.trunc_add_tail (I D : ℕ) (F : (ℕ → ℕ) → ℂ) : F = sernau.mvps_add (cjc.trunc I D F) (cjc.tail I D F)
+  funext d
+  rw [cms2.add_def]
+  unfold cjc.trunc cjc.tail
+  by_cases h : sernau.midx_deg I d ≤ D
+  · rw [if_pos h, if_pos h, complex.add_zero_r]
+  · rw [if_neg h, if_neg h, complex.add_zero_l]
+
+-- A linear substitution does not see the tail in the degrees ≤ D.
++ cjc.lin_subst_trunc (I X D : ℕ) (A : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (b : ℕ → ℕ) (hb : sernau.is_midx X b)
+    (hbD : sernau.midx_deg X b ≤ D) :
+    mvpoly.lin_subst I X A F b = mvpoly.lin_subst I X A (cjc.trunc I D F) b
+  have hf0 : ∀ i < I, sernau.mvps_linear X (fun v => A i v) sernau.midx_zero = complex.zero
+    intro i hi
+    exact cms2.linear_zero X (fun v => A i v)
+  have hvan := snf.subst_van I X (D + 1) (fun i => sernau.mvps_linear X (fun v => A i v)) hf0 (cjc.tail I D F) (cjc.tail_order I D F)
+  have e1 : mvpoly.lin_subst I X A F b = sernau.mvps_subst I X (fun i => sernau.mvps_linear X (fun v => A i v)) F b := by rfl
+  have e2 : mvpoly.lin_subst I X A (cjc.trunc I D F) b = sernau.mvps_subst I X (fun i => sernau.mvps_linear X (fun v => A i v)) (cjc.trunc I D F) b := by rfl
+  rw [e1, e2]
+  have e3 : sernau.mvps_subst I X (fun i => sernau.mvps_linear X (fun v => A i v)) F b =
+      sernau.mvps_subst I X (fun i => sernau.mvps_linear X (fun v => A i v)) (sernau.mvps_add (cjc.trunc I D F) (cjc.tail I D F)) b
+    rw [← cjc.trunc_add_tail I D F]
+  rw [e3, cms2.subst_add, cms2.add_def, hvan b hb (by omega), complex.add_zero_r]
+
+-- Lean `jet_subst_linearSeries`: the jet along P of F(z(s)) is the jet of F along the substituted polynomial,
+-- (P(∂_s) F(A s))(0) = ((P ∘ Aᵀ)(∂_z) F)(0).
++ mv_jet.lin_subst (I X D : ℕ) (A : ℕ → ℕ → ℂ) (P F : (ℕ → ℕ) → ℂ) (hP : mvpoly.deg_le X D P) :
+    mv_jet X D P (mvpoly.lin_subst I X A F) = mv_jet I D (mvpoly.lin_subst X I (cmat.transpose A) P) F
+  have hP' := mvpoly.lin_subst_deg_le X I D (cmat.transpose A) P hP
+  have h1 : mv_jet X D P (mvpoly.lin_subst I X A F) = mv_jet X D P (mvpoly.lin_subst I X A (cjc.trunc I D F))
+    unfold mv_jet mvpoly.fock_pairing
+    apply csum.congr
+    intro idx hidx
+    have hbox := (sernau.box_at_spec X (fun _ => D)).2.1 idx hidx
+    by_cases hdeg : sernau.midx_deg X (sernau.box_at X (fun _ => D) idx) ≤ D
+    · rw [cjc.lin_subst_trunc I X D A F (sernau.box_at X (fun _ => D) idx) hbox.1 hdeg]
+    · rw [hP (sernau.box_at X (fun _ => D) idx) hbox.1 (by omega), complex.mul_zero_l, complex.mul_zero_l]
+  have h2 : mv_jet I D (mvpoly.lin_subst X I (cmat.transpose A) P) (cjc.trunc I D F) = mv_jet I D (mvpoly.lin_subst X I (cmat.transpose A) P) F
+    unfold mv_jet mvpoly.fock_pairing
+    apply csum.congr
+    intro idx hidx
+    have hbox := (sernau.box_at_spec I (fun _ => D)).2.1 idx hidx
+    by_cases hdeg : sernau.midx_deg I (sernau.box_at I (fun _ => D) idx) ≤ D
+    · unfold cjc.trunc
+      rw [if_pos hdeg]
+    · rw [hP' (sernau.box_at I (fun _ => D) idx) hbox.1 (by omega), complex.mul_zero_l, complex.mul_zero_l]
+  rw [h1, ← h2]
+  exact mvpoly.fock_pairing_lin_subst I X D A P (cjc.trunc I D F) hP (cjc.trunc_deg_le I D F)
+
+-- Lean `jet_columnDetProd_subst`: the jet along `column_det_prod` of F(z(s)) is the factor times the jet of F along
+-- `minor_prod`, for z(s) with the row factors c and the new directions β = new_direction g y.
++ jet_column_det_prod_subst (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (c : ℕ → ℕ → ℕ → ℂ) (g : ℕ → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) :
+    mv_jet (nP * N * N * N) (boxes nP N κ) (column_det_prod nP N κ T)
+        (mvpoly.lin_subst (nP * (N * n)) (nP * N * N * N) (fun x o => direction_subst N n c (new_direction g y) x o) F) =
+      complex.mul (cjc.factor nP N κ T c g) (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F)
+  rw [mv_jet.lin_subst (nP * (N * n)) (nP * N * N * N) (boxes nP N κ) _ _ F (column_det_prod.is_homogeneous nP N κ T hT).1]
+  have et : cmat.transpose (fun x o => direction_subst N n c (new_direction g y) x o) = (fun o x => direction_subst N n c (new_direction g y) x o)
+    funext o
+    funext x
+    unfold cmat.transpose
+    trivial
+  rw [et]
+  have hc : ∀ d : ℕ → ℕ, sernau.is_midx (nP * (N * n)) d →
+      mvpoly.lin_subst (nP * N * N * N) (nP * (N * n)) (fun o x => direction_subst N n c (new_direction g y) x o) (column_det_prod nP N κ T) d =
+      sernau.mvps_smul (cjc.factor nP N κ T c g) (minor_prod nP N n κ T y) d
+    intro d hd
+    rw [cms2.smul_def]
+    exact cjc.subst_eq_smul nP N n κ T hT c g y d hd
+  have hF : ∀ d : ℕ → ℕ, sernau.is_midx (nP * (N * n)) d → F d = F d
+    intro d hd
+    rfl
+  unfold mv_jet
+  rw [mvpoly.fock_pairing_congr (nP * (N * n)) (boxes nP N κ) _ _ F F hc hF, mvpoly.fock_pairing_smul_left]
+
+-- ====================================================================================
+-- SECTION 6: THE COUPLINGS AFTER THE SUBSTITUTION (Lean `dvd_subst_coupling`, `dvd_subst_coupling_directionSubst`)
+-- ====================================================================================
+
++ cjc.dsub_at (N n : ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (τ b a o : ℕ) (hb : b < N) (ha : a < n) :
+    direction_subst N n c β ((τ * N + b) * n + a) o =
+      (if τ * N + b = o / N / N ∧ o % N < o / N % N then complex.mul (c τ (o / N % N) b) (β τ (o / N % N) (o % N) a) else complex.zero)
+  have hx := ctp.flat_div n (τ * N + b) a ha
+  have hy := ctp.flat_div N τ b hb
+  unfold direction_subst
+  rw [hx.1, hx.2, hy.1, hy.2]
+
++ cjc.dec (N τ b h k : ℕ) (hh : h < N) (hk : k < N) :
+    (((τ * N + b) * N + h) * N + k) / N / N = τ * N + b ∧ (((τ * N + b) * N + h) * N + k) / N % N = h ∧
+      (((τ * N + b) * N + h) * N + k) % N = k
+  have h1 := ctp.flat_div N ((τ * N + b) * N + h) k hk
+  have h2 := ctp.flat_div N (τ * N + b) h hh
+  rw [h1.1, h2.1, h2.2, h1.2]
+  exact ⟨by rfl, by rfl, by rfl⟩
+
++ cjc.enc_surj (nP N o : ℕ) (ho : o < nP * N * N * N) :
+    ∃ τ b h k : ℕ, τ < nP ∧ b < N ∧ h < N ∧ k < N ∧ o = ((τ * N + b) * N + h) * N + k
+  have h1 := ctp.div_lt N (nP * N * N) o ho
+  have h2 := ctp.div_lt N (nP * N) (o / N) h1.1
+  have h3 := ctp.div_lt N nP (o / N / N) h2.1
+  refine ⟨o / N / N / N, o / N / N % N, o / N % N, o % N, h3.1, h3.2, h2.2, h1.2, ?_⟩
+  have e1 := div_add_mod.nat o N
+  have e2 := div_add_mod.nat (o / N) N
+  have e3 := div_add_mod.nat (o / N / N) N
+  have e4 : o / N / N = o / N / N / N * N + o / N / N % N := by rw [mul_comm.nat]; exact e3.symm
+  have e5 : o / N = o / N / N * N + o / N % N := by rw [mul_comm.nat]; exact e2.symm
+  have e6 : o = o / N * N + o % N := by rw [mul_comm.nat]; exact e1.symm
+  rw [← e4, ← e5, ← e6]
+
++ cjc.dsub_dead (N n : ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (x o : ℕ) (h : ¬ (o % N < o / N % N)) :
+    direction_subst N n c β x o = complex.zero
+  unfold direction_subst
+  have hn : ¬ (x / n = o / N / N ∧ o % N < o / N % N)
+    intro h2
+    exact h h2.2
+  rw [if_neg hn]
+
+-- The entries of z(s) are integral.
++ cjc.dsub_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hc : ∀ τ h b : ℕ, v (c τ h b) ≤ 1) (hβ : ∀ τ < nP, ∀ h < N, ∀ k < h, ∀ a < n, v (β τ h k a) ≤ 1)
+    (x o : ℕ) (hx : x < nP * (N * n)) : v (direction_subst N n c β x o) ≤ 1
+  unfold direction_subst
+  by_cases hcnd : x / n = o / N / N ∧ o % N < o / N % N
+  · rw [if_pos hcnd, cpadic_place.mul p v hv]
+    have eI : nP * (N * n) = nP * N * n := by ring
+    rw [eI] at hx
+    have h1 := ctp.div_lt n (nP * N) x hx
+    have h2 := ctp.div_lt N nP (x / n) h1.1
+    have hN : 0 < N := by omega
+    have hhN : o / N % N < N := mod_lt.nat (o / N) N hN
+    have k1 := hc (x / n / N) (o / N % N) (x / n % N)
+    have k2 := hβ (x / n / N) h2.1 (o / N % N) hhN (o % N) hcnd.2 (x % n) h1.2
+    have k3 := cpadic_place.nonneg p v hv (c (x / n / N) (o / N % N) (x / n % N))
+    have k4 := cpadic_place.nonneg p v hv (β (x / n / N) (o / N % N) (o % N) (x % n))
+    nlinarith
+  · rw [if_neg hcnd, cpadic_place.zero p v hv]
+    linarith
+
++ cjc.csum2_single (A B s0 b0 : ℕ) (hs : s0 < A) (hb : b0 < B) (G : ℕ → ℕ → ℂ)
+    (hG : ∀ s < A, ∀ b < B, ¬ (s = s0 ∧ b = b0) → G s b = complex.zero) :
+    csum A (fun s => csum B (fun b => G s b)) = G s0 b0
+  have e1 : ∀ s < A, csum B (fun b => G s b) = (if s = s0 then G s0 b0 else complex.zero)
+    intro s hs2
+    by_cases hss : s = s0
+    · rw [if_pos hss]
+      have e2 : ∀ b < B, G s b = (if b = b0 then G s0 b else complex.zero)
+        intro b hb2
+        by_cases hbb : b = b0
+        · rw [if_pos hbb, hss]
+        · rw [if_neg hbb]
+          have hn : ¬ (s = s0 ∧ b = b0)
+            intro h2
+            exact hbb h2.2
+          exact hG s hs2 b hb2 hn
+      rw [csum.congr B _ _ e2, csum.single B b0 (fun b => G s0 b) hb]
+    · rw [if_neg hss]
+      apply csum.zero_of_all_zero
+      intro b hb2
+      have hn : ¬ (s = s0 ∧ b = b0)
+        intro h2
+        exact hss h2.1
+      exact hG s hs2 b hb2 hn
+  rw [csum.congr A _ _ e1, csum.single A s0 (fun s => G s0 b0) hs]
+
++ cjc.swap4 (A B C D : ℕ) (f : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    csum A (fun s => csum B (fun i => csum C (fun o => csum D (fun q => f s i o q)))) =
+      csum C (fun o => csum D (fun q => csum A (fun s => csum B (fun i => f s i o q))))
+  have e1 : ∀ s < A, csum B (fun i => csum C (fun o => csum D (fun q => f s i o q))) =
+      csum C (fun o => csum D (fun q => csum B (fun i => f s i o q)))
+    intro s hs
+    rw [csum.swap B C]
+    apply csum.congr
+    intro o ho
+    rw [csum.swap B D]
+  rw [csum.congr A _ _ e1, csum.swap A C]
+  apply csum.congr
+  intro o ho
+  rw [csum.swap A D]
+
+-- The coefficient of s_o^(p^e) s_q in Γ_e(z(s)) modulo p: C_(o q) = ∑_x M_(x o)^(p^e) M_(x' q), x' = the variable
+-- partnered with x (Lean `dvd_subst_coupling`, the coefficients `∑_x z x o ^ p ^ e * z (pr e x.1, x.2) q`).
+-> cjc.cterm (N n p e : ℕ) (pr : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (o q s i : ℕ) : ℂ :=
+  complex.mul (cpow_nat (direction_subst N n c β (s * (N * n) + i) o) (p ^ e)) (direction_subst N n c β (pr e s * (N * n) + i) q)
+
+-> cjc.coef (nP N n p e : ℕ) (pr : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (o q : ℕ) : ℂ :=
+  csum nP (fun s => csum (N * n) (fun i => cjc.cterm N n p e pr c β o q s i))
+
++ cjc.cpow_zero (k : ℕ) (hk : 1 ≤ k) : cpow_nat complex.zero k = complex.zero
+  have e : k = (k - 1) + 1 := by omega
+  rw [e, cpow_nat.zero_succ]
+
+-- Lean `dvd_subst_coupling_directionSubst`, the coefficient: C_(o q) vanishes unless the place of q is the partner
+-- of that of o and the rows agree; then it is c^(p^e) c' times the pairing ∑_a β_a^(p^e) β'_a.
++ cjc.coef_eq (nP N n p e : ℕ) (pr : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (τ b h k τ' b' h' k' : ℕ)
+    (hτ : τ < nP) (hb : b < N) (hh : h < N) (hk : k < h) (hb' : b' < N) (hh' : h' < N) (hk' : k' < h') (hp : 1 ≤ p ^ e) :
+    cjc.coef nP N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') =
+      (if τ' = pr e τ ∧ b' = b then complex.mul (complex.mul (cpow_nat (c τ h b) (p ^ e)) (c τ' h' b))
+        (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β τ' h' k' a))) else complex.zero)
+  have hdo := cjc.dec N τ b h k hh (by omega)
+  have hdq := cjc.dec N τ' b' h' k' hh' (by omega)
+  unfold cjc.coef
+  have e1 : ∀ s < nP, csum (N * n) (fun i => cjc.cterm N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') s i) =
+      csum N (fun b2 => csum n (fun a => cjc.cterm N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') s (b2 * n + a)))
+    intro s hs
+    exact ctp.csum_flat N n _
+  rw [csum.congr nP _ _ e1]
+  have hG : ∀ s < nP, ∀ b2 < N, ¬ (s = τ ∧ b2 = b) →
+      csum n (fun a => cjc.cterm N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') s (b2 * n + a)) = complex.zero
+    intro s hs b2 hb2 hne
+    apply csum.zero_of_all_zero
+    intro a ha
+    unfold cjc.cterm
+    have ex : s * (N * n) + (b2 * n + a) = (s * N + b2) * n + a := by ring
+    rw [ex, cjc.dsub_at N n c β s b2 a _ hb2 ha, hdo.1, hdo.2.1, hdo.2.2]
+    have hcnd : ¬ (s * N + b2 = τ * N + b ∧ k < h)
+      intro hc2
+      have hi := snf.flat_inj N s τ b2 b hb2 hb hc2.1
+      exact hne hi
+    rw [if_neg hcnd, cjc.cpow_zero (p ^ e) hp, complex.mul_zero_l]
+  rw [cjc.csum2_single nP N τ b hτ hb (fun s b2 => csum n (fun a => cjc.cterm N n p e pr c β (((τ * N + b) * N + h) * N + k)
+      (((τ' * N + b') * N + h') * N + k') s (b2 * n + a))) hG]
+  have hterm : ∀ a < n, cjc.cterm N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') τ (b * n + a) =
+      complex.mul (cpow_nat (complex.mul (c τ h b) (β τ h k a)) (p ^ e))
+        (if pr e τ * N + b = τ' * N + b' ∧ k' < h' then complex.mul (c (pr e τ) h' b) (β (pr e τ) h' k' a) else complex.zero)
+    intro a ha
+    unfold cjc.cterm
+    have ex : τ * (N * n) + (b * n + a) = (τ * N + b) * n + a := by ring
+    have ex2 : pr e τ * (N * n) + (b * n + a) = (pr e τ * N + b) * n + a := by ring
+    rw [ex, ex2, cjc.dsub_at N n c β τ b a _ hb ha, cjc.dsub_at N n c β (pr e τ) b a _ hb ha, hdo.1, hdo.2.1, hdo.2.2, hdq.1, hdq.2.1, hdq.2.2]
+    have hcnd : τ * N + b = τ * N + b ∧ k < h := ⟨by rfl, hk⟩
+    rw [if_pos hcnd]
+  rw [csum.congr n _ _ hterm]
+  by_cases hq : τ' = pr e τ ∧ b' = b
+  · rw [if_pos hq]
+    have hcnd : pr e τ * N + b = τ' * N + b' ∧ k' < h'
+      rw [hq.1, hq.2]
+      exact ⟨by rfl, hk'⟩
+    have e2 : ∀ a < n, complex.mul (cpow_nat (complex.mul (c τ h b) (β τ h k a)) (p ^ e))
+        (if pr e τ * N + b = τ' * N + b' ∧ k' < h' then complex.mul (c (pr e τ) h' b) (β (pr e τ) h' k' a) else complex.zero) =
+        complex.mul (complex.mul (cpow_nat (c τ h b) (p ^ e)) (c τ' h' b)) (complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β τ' h' k' a))
+      intro a ha
+      rw [if_pos hcnd, cpow_nat.mul_dist, hq.1]
+      ring
+    rw [csum.congr n _ _ e2, csum.scale_left]
+  · rw [if_neg hq]
+    apply csum.zero_of_all_zero
+    intro a ha
+    have hcnd : ¬ (pr e τ * N + b = τ' * N + b' ∧ k' < h')
+      intro hc2
+      have hi := snf.flat_inj N (pr e τ) τ' b b' hb hb' hc2.1
+      apply hq
+      exact ⟨hi.1.symm, hi.2.symm⟩
+    rw [if_neg hcnd, complex.mul_zero_r]
+
++ cjc.coef_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (pr : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → ℕ → ℕ → ℂ) (pw : ℂ) (e : ℕ) (hpw0 : 0 ≤ v pw)
+    (hpair : ∀ τ < nP, ∀ b < N, ∀ h < N, ∀ k < h, ∀ h' < N, ∀ k' < h',
+      v (complex.mul (complex.mul (cpow_nat (c τ h b) (p ^ e)) (c (pr e τ) h' b))
+        (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a)))) ≤ v pw)
+    (o q : ℕ) (ho : o < nP * N * N * N) (hq : q < nP * N * N * N) :
+    v (cjc.coef nP N n p e pr c β o q) ≤ v pw
+  have hp1 : 1 ≤ p ^ e
+    have h2 := hv.1.1
+    exact one_le_pow.nat p e (by omega)
+  have hs1 := cjc.enc_surj nP N o ho
+  obtain ⟨τ, b, h, k, hτ, hb, hh, hkN, eo⟩ := hs1
+  have hs2 := cjc.enc_surj nP N q hq
+  obtain ⟨τ', b', h', k', hτ', hb', hh', hkN', eq⟩ := hs2
+  rw [eo, eq]
+  have hdo := cjc.dec N τ b h k hh hkN
+  have hdq := cjc.dec N τ' b' h' k' hh' hkN'
+  by_cases hk : k < h
+  · by_cases hk' : k' < h'
+    · rw [cjc.coef_eq nP N n p e pr c β τ b h k τ' b' h' k' hτ hb hh hk hb' hh' hk' hp1]
+      by_cases hqq : τ' = pr e τ ∧ b' = b
+      · rw [if_pos hqq, hqq.1]
+        exact hpair τ hτ b hb h hh k hk h' hh' k' hk'
+      · rw [if_neg hqq, cpadic_place.zero p v hv]
+        exact hpw0
+    · have hz : cjc.coef nP N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') = complex.zero
+        unfold cjc.coef
+        apply csum.zero_of_all_zero
+        intro s hs
+        apply csum.zero_of_all_zero
+        intro i hi
+        unfold cjc.cterm
+        have hd0 : ¬ ((((τ' * N + b') * N + h') * N + k') % N < (((τ' * N + b') * N + h') * N + k') / N % N)
+          rw [hdq.2.1, hdq.2.2]
+          exact hk'
+        rw [cjc.dsub_dead N n c β _ _ hd0, complex.mul_zero_r]
+      rw [hz, cpadic_place.zero p v hv]
+      exact hpw0
+  · have hz : cjc.coef nP N n p e pr c β (((τ * N + b) * N + h) * N + k) (((τ' * N + b') * N + h') * N + k') = complex.zero
+      unfold cjc.coef
+      apply csum.zero_of_all_zero
+      intro s hs
+      apply csum.zero_of_all_zero
+      intro i hi
+      unfold cjc.cterm
+      have hd0 : ¬ ((((τ * N + b) * N + h) * N + k) % N < (((τ * N + b) * N + h) * N + k) / N % N)
+        rw [hdo.2.1, hdo.2.2]
+        exact hk
+      rw [cjc.dsub_dead N n c β _ _ hd0, cjc.cpow_zero (p ^ e) hp1, complex.mul_zero_l]
+    rw [hz, cpadic_place.zero p v hv]
+    exact hpw0
+
+-- The sum ∑_x (∑_o M_(x o)^(p^e) s_o^(p^e)) (∑_q M_(x' q) s_q) regrouped by the monomials s_o^(p^e) s_q.
++ cjc.q_expand (K nP nc p e : ℕ) (pr : ℕ → ℕ → ℕ) (M : ℕ → ℕ → ℂ) (d : ℕ → ℕ) :
+    csum nP (fun s => csum nc (fun i => sernau.mvps_mul K
+        (ctp.csumf K (fun o => cpow_nat (M (s * nc + i) o) (p ^ e)) (fun o => sernau.mvps_pow K (cms2.var K o) (p ^ e)))
+        (sernau.mvps_linear K (fun q => M (pr e s * nc + i) q)) d)) =
+      csum K (fun o => csum K (fun q => complex.mul
+        (csum nP (fun s => csum nc (fun i => complex.mul (cpow_nat (M (s * nc + i) o) (p ^ e)) (M (pr e s * nc + i) q))))
+        (sernau.mvps_mul K (sernau.mvps_pow K (cms2.var K o) (p ^ e)) (cms2.var K q) d)))
+  have e1 : ∀ s < nP, csum nc (fun i => sernau.mvps_mul K
+        (ctp.csumf K (fun o => cpow_nat (M (s * nc + i) o) (p ^ e)) (fun o => sernau.mvps_pow K (cms2.var K o) (p ^ e)))
+        (sernau.mvps_linear K (fun q => M (pr e s * nc + i) q)) d) =
+      csum nc (fun i => csum K (fun o => csum K (fun q => complex.mul (complex.mul (cpow_nat (M (s * nc + i) o) (p ^ e)) (M (pr e s * nc + i) q))
+        (sernau.mvps_mul K (sernau.mvps_pow K (cms2.var K o) (p ^ e)) (cms2.var K q) d))))
+    intro s hs
+    apply csum.congr
+    intro i hi
+    rw [ctp.linear_eq_csumf, ctp.mul_csumf_left]
+    apply csum.congr
+    intro o ho
+    rw [ctp.mul_csumf_right, ← csum.scale_left]
+    apply csum.congr
+    intro q hq
+    ring
+  rw [csum.congr nP _ _ e1]
+  rw [cjc.swap4 nP nc K K (fun s i o q => complex.mul (complex.mul (cpow_nat (M (s * nc + i) o) (p ^ e)) (M (pr e s * nc + i) q))
+      (sernau.mvps_mul K (sernau.mvps_pow K (cms2.var K o) (p ^ e)) (cms2.var K q) d))]
+  apply csum.congr
+  intro o ho
+  apply csum.congr
+  intro q hq
+  rw [← csum.scale_right]
+  apply csum.congr
+  intro s hs
+  rw [← csum.scale_right]
+
+-- Lean `dvd_subst_coupling_directionSubst`: if v(c^(p^e) c' ∑_a β_a^(p^e) β'_a) ≤ v(π) for every place τ, row b and
+-- pair of directions (k < h at τ, k' < h' at the partner pr e τ), and v(p) ≤ v(π), then π divides every coefficient
+-- of Γ_e(z(s)) (Γ_e = `nf_coupling`, z_x(s) = ∑_o M_(x o) s_o).
++ dvd_subst_coupling_direction_subst (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (pw : ℂ) (e : ℕ)
+    (hc : ∀ τ h b : ℕ, v (c τ h b) ≤ 1) (hβ : ∀ τ < nP, ∀ h < N, ∀ k < h, ∀ a < n, v (β τ h k a) ≤ 1)
+    (hppw : v (complex.of_real (p : ℝ)) ≤ v pw)
+    (hpair : ∀ τ < nP, ∀ b < N, ∀ h < N, ∀ k < h, ∀ h' < N, ∀ k' < h',
+      v (complex.mul (complex.mul (cpow_nat (c τ h b) (p ^ e)) (c (pr e τ) h' b))
+        (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a)))) ≤ v pw)
+    (d : ℕ → ℕ) (hd : sernau.is_midx (nP * N * N * N) d) :
+    v (sernau.mvps_subst (nP * (N * n)) (nP * N * N * N)
+      (fun x => sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β x o)) (nf_coupling p nP (N * n) pr e) d) ≤ v pw
+  have hp : is_prime_nat p := hv.1
+  have hp0 : 0 ≤ v (complex.of_real (p : ℝ)) := cpadic_place.nonneg p v hv _
+  have hpw0 : 0 ≤ v pw := by linarith
+  have hZ0 : ∀ x < nP * (N * n), sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β x o) sernau.midx_zero = complex.zero
+    intro x hx
+    exact cms2.linear_zero (nP * N * N * N) (fun o => direction_subst N n c β x o)
+  have hZi : ∀ x < nP * (N * n), cms2.int v (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β x o))
+    intro x hx
+    have hco : ∀ o < nP * N * N * N, v (direction_subst N n c β x o) ≤ 1
+      intro o ho
+      exact cjc.dsub_int p v hv nP N n c β hc hβ x o hx
+    exact ctp.linear_int p v hv (nP * N * N * N) (fun o => direction_subst N n c β x o) hco
+  rw [nf_coupling.subst p nP (N * n) pr hpr e (nP * N * N * N) _ hZ0 d hd, nf_coupling_at.def]
+  -- The Frobenius congruence term by term, modulo p.
+  have hcong : ∀ s < nP, ∀ i < N * n, v (complex.sub
+      (sernau.mvps_mul (nP * N * N * N) (sernau.mvps_pow (nP * N * N * N) (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (s * (N * n) + i) o)) (p ^ e))
+        (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (pr e s * (N * n) + i) o)) d)
+      (sernau.mvps_mul (nP * N * N * N) (ctp.csumf (nP * N * N * N) (fun o => cpow_nat (direction_subst N n c β (s * (N * n) + i) o) (p ^ e))
+          (fun o => sernau.mvps_pow (nP * N * N * N) (cms2.var (nP * N * N * N) o) (p ^ e)))
+        (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (pr e s * (N * n) + i) o)) d)) ≤ v (complex.of_real (p : ℝ))
+    intro s hs i hi
+    have hx : s * (N * n) + i < nP * (N * n) := snf.flat_lt nP (N * n) s i hs hi
+    have hx' : pr e s * (N * n) + i < nP * (N * n) := snf.flat_lt nP (N * n) (pr e s) i (hpr e s hs) hi
+    have hco : ∀ o < nP * N * N * N, v (direction_subst N n c β (s * (N * n) + i) o) ≤ 1
+      intro o ho
+      exact cjc.dsub_int p v hv nP N n c β hc hβ (s * (N * n) + i) o hx
+    have hA : ∀ o < nP * N * N * N, cms2.int v (cms2.var (nP * N * N * N) o)
+      intro o ho
+      exact cms2.int_var p v hv (nP * N * N * N) o
+    have hfr := ctp.mfrob_sum p v hv p hp (nP * N * N * N) (nP * N * N * N) (fun o => direction_subst N n c β (s * (N * n) + i) o)
+        (cms2.var (nP * N * N * N)) hco hA e
+    rw [← ctp.linear_eq_csumf] at hfr
+    have hm := ctp.mcong.mul_right p v hv (nP * N * N * N) (v (complex.of_real (p : ℝ))) hp0 _ _ _ (hZi (pr e s * (N * n) + i) hx') hfr
+    exact hm d hd
+  -- The regrouped sum is divisible by π.
+  have hQ : v (csum nP (fun s => csum (N * n) (fun i =>
+      sernau.mvps_mul (nP * N * N * N) (ctp.csumf (nP * N * N * N) (fun o => cpow_nat (direction_subst N n c β (s * (N * n) + i) o) (p ^ e))
+          (fun o => sernau.mvps_pow (nP * N * N * N) (cms2.var (nP * N * N * N) o) (p ^ e)))
+        (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (pr e s * (N * n) + i) o)) d))) ≤ v pw
+    rw [cjc.q_expand (nP * N * N * N) nP (N * n) p e pr (fun x o => direction_subst N n c β x o) d]
+    apply cpadic_place.csum_le p v hv _ _ (v pw) hpw0
+    intro o ho
+    apply cpadic_place.csum_le p v hv _ _ (v pw) hpw0
+    intro q hq
+    rw [cpadic_place.mul p v hv]
+    have hW : cms2.int v (sernau.mvps_mul (nP * N * N * N) (sernau.mvps_pow (nP * N * N * N) (cms2.var (nP * N * N * N) o) (p ^ e)) (cms2.var (nP * N * N * N) q)) :=
+      cms2.int_mul p v hv (nP * N * N * N) _ _ (cms2.int_pow p v hv (nP * N * N * N) _ (cms2.int_var p v hv (nP * N * N * N) o) (p ^ e))
+        (cms2.int_var p v hv (nP * N * N * N) q)
+    have k1 := hW d
+    have k2 := cjc.coef_le p v hv nP N n pr c β pw e hpw0 hpair o q ho hq
+    have e3 : cjc.coef nP N n p e pr c β o q = csum nP (fun s => csum (N * n) (fun i =>
+        complex.mul (cpow_nat (direction_subst N n c β (s * (N * n) + i) o) (p ^ e)) (direction_subst N n c β (pr e s * (N * n) + i) q)))
+      unfold cjc.coef cjc.cterm
+      trivial
+    rw [e3] at k2
+    have k3 := cpadic_place.nonneg p v hv (sernau.mvps_mul (nP * N * N * N) (sernau.mvps_pow (nP * N * N * N) (cms2.var (nP * N * N * N) o) (p ^ e)) (cms2.var (nP * N * N * N) q) d)
+    nlinarith
+  -- Γ_e(z) = (Γ_e(z) − Q) + Q.
+  have hsplit := csum.sub nP
+  set Γd := csum nP (fun s => csum (N * n) (fun i =>
+      sernau.mvps_mul (nP * N * N * N) (sernau.mvps_pow (nP * N * N * N) (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (s * (N * n) + i) o)) (p ^ e))
+        (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (pr e s * (N * n) + i) o)) d)) with hΓd
+  set Qd := csum nP (fun s => csum (N * n) (fun i =>
+      sernau.mvps_mul (nP * N * N * N) (ctp.csumf (nP * N * N * N) (fun o => cpow_nat (direction_subst N n c β (s * (N * n) + i) o) (p ^ e))
+          (fun o => sernau.mvps_pow (nP * N * N * N) (cms2.var (nP * N * N * N) o) (p ^ e)))
+        (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n c β (pr e s * (N * n) + i) o)) d)) with hQd
+  have hdiff : v (complex.sub Γd Qd) ≤ v (complex.of_real (p : ℝ))
+    rw [hΓd, hQd, ← csum.sub]
+    apply cpadic_place.csum_le p v hv _ _ _ hp0
+    intro s hs
+    rw [← csum.sub]
+    apply cpadic_place.csum_le p v hv _ _ _ hp0
+    intro i hi
+    exact hcong s hs i hi
+  have e4 : Γd = complex.add (complex.sub Γd Qd) Qd := by ring
+  rw [e4]
+  have k5 := cpadic_place.add_le_max p v hv (complex.sub Γd Qd) Qd
+  have k6 : max (v (complex.sub Γd Qd)) (v Qd) ≤ v pw := max_le.real _ _ _ (by linarith) hQ
+  linarith
+
+-- ====================================================================================
+-- SECTION 7: CHARGES AND THE FACTOR OF THE CHAIN RULE (Lean `IsChargeExponent`, `fillingCharge`,
+-- `norm_jet_columnDetProd_subst`)
+-- ====================================================================================
+
+-- Lean `IsChargeExponent partner ev w`: for a place τ < nP and a row b < N, whenever τ is marked, or h = 1 and the
+-- partner of τ is marked, one of the exponents w τ 1 b and w (partner τ) h b is not zero.
+-> is_charge_exponent (nP N : ℕ) (partner : ℕ → ℕ) (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ) : Prop :=
+  ∀ τ < nP, ∀ h b : ℕ, b < N → marked τ ∨ (h = 1 ∧ marked (partner τ)) → w τ 1 b ≠ 0 ∨ w (partner τ) h b ≠ 0
+
+-- Lean `fillingCharge w i'`: the sum of the exponents w τ h r over the boxes, r the row of the box.
+-> filling_charge (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) : ℕ :=
+  ∑ τ < nP, ∑ h < N, ∑ j < κ τ h, ∑ b < h, w τ h (T τ h j b)
+
+-- Lean `fillingCharge_zero`.
++ filling_charge.zero (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) :
+    filling_charge nP N κ (fun _ _ _ => 0) T = 0
+  unfold filling_charge
+  have h1 : ∀ m : ℕ, (∑ i < m, 0) = 0
+    intro m
+    induction m with r ih
+    · rw [sum_below_zero]
+    · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+      omega
+  have h2 : ∀ τ < nP, (∑ h < N, ∑ j < κ τ h, ∑ b < h, (0 : ℕ)) = 0
+    intro τ hτ
+    have h3 : ∀ h < N, (∑ j < κ τ h, ∑ b < h, (0 : ℕ)) = 0
+      intro h hh
+      have h4 : ∀ j < κ τ h, (∑ b < h, (0 : ℕ)) = 0
+        intro j hj
+        exact h1 h
+      rw [sum_below.congr _ _ (κ τ h) h4]
+      exact h1 (κ τ h)
+    rw [sum_below.congr _ _ N h3]
+    exact h1 N
+  rw [sum_below.congr _ _ nP h2]
+  exact h1 nP
+
+-- Lean `fillingCharge_congr`: only the exponents at the heights that occur count.
++ filling_charge.congr (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (w w' : ℕ → ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ)
+    (hT : is_row_filling nP N κ T) (h_eq : ∀ τ < nP, ∀ h < N, ∀ b < N, κ τ h ≠ 0 → w τ h b = w' τ h b) :
+    filling_charge nP N κ w T = filling_charge nP N κ w' T
+  unfold filling_charge
+  apply sum_below.congr
+  intro τ hτ
+  apply sum_below.congr
+  intro h hh
+  apply sum_below.congr
+  intro j hj
+  apply sum_below.congr
+  intro b hb
+  exact h_eq τ hτ h hh (T τ h j b) (hT τ hτ h hh j hj b hb) (by omega)
+
++ cjc.cprod_col (h : ℕ) (vp z : ℂ) (w : ℕ → ℕ) :
+    cprod_c h (fun r => complex.mul vp (cpow_nat z (w r))) = complex.mul (cpow_nat vp h) (cpow_nat z (∑ r < h, w r))
+  induction h with r ih
+  · rw [cprod_c.zero_eq, sum_below_zero, cpow_nat.zero_def, cpow_nat.zero_def]
+    ring
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ih, sum_below_succ, cpow_nat.add, cpow_nat.add, cpow_nat.pow_one]
+    ring
+
++ cjc.cprod_split (n : ℕ) (a b : ℂ) (A S : ℕ → ℕ) (E : ℕ → ℂ) :
+    cprod_c n (fun i => complex.mul (complex.mul (cpow_nat a (A i)) (cpow_nat b (S i))) (E i)) =
+      complex.mul (complex.mul (cpow_nat a (∑ i < n, A i)) (cpow_nat b (∑ i < n, S i))) (cprod_c n E)
+  induction n with r ih
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq, sum_below_zero, sum_below_zero, cpow_nat.zero_def, cpow_nat.zero_def]
+    ring
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, ih, sum_below_succ, sum_below_succ, cpow_nat.add, cpow_nat.add]
+    ring
+
+-- The factor of the chain rule for the row factors ϖ p^(w τ h b): ϖ^B p^m ∏ det(g τ h) over the columns.
++ cjc.factor_eq (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (vp z : ℂ) (w : ℕ → ℕ → ℕ → ℕ) (g : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    cjc.factor nP N κ T (fun τ h b => complex.mul vp (cpow_nat z (w τ h b))) g =
+      complex.mul (complex.mul (cpow_nat vp (boxes nP N κ)) (cpow_nat z (filling_charge nP N κ w T)))
+        (cprod_c nP (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j => cmat.det h (g τ h)))))
+  unfold cjc.factor
+  have e1 : ∀ τ < nP, ∀ h < N, ∀ j < κ τ h,
+      complex.mul (cprod_c h (fun r => complex.mul vp (cpow_nat z (w τ h (T τ h j r))))) (cmat.det h (g τ h)) =
+      complex.mul (complex.mul (cpow_nat vp h) (cpow_nat z (∑ r < h, w τ h (T τ h j r)))) (cmat.det h (g τ h))
+    intro τ hτ h hh j hj
+    rw [cjc.cprod_col h vp z (fun r => w τ h (T τ h j r))]
+  rw [cjc.cprod3_congr nP N κ (fun τ h j => complex.mul (cprod_c h (fun r => complex.mul vp (cpow_nat z (w τ h (T τ h j r))))) (cmat.det h (g τ h)))
+      (fun τ h j => complex.mul (complex.mul (cpow_nat vp h) (cpow_nat z (∑ r < h, w τ h (T τ h j r)))) (cmat.det h (g τ h))) e1]
+  have e2 : ∀ τ < nP, ∀ h < N,
+      cprod_c (κ τ h) (fun j => complex.mul (complex.mul (cpow_nat vp h) (cpow_nat z (∑ r < h, w τ h (T τ h j r)))) (cmat.det h (g τ h))) =
+      complex.mul (complex.mul (cpow_nat vp (∑ j < κ τ h, h)) (cpow_nat z (∑ j < κ τ h, ∑ r < h, w τ h (T τ h j r))))
+        (cprod_c (κ τ h) (fun j => cmat.det h (g τ h)))
+    intro τ hτ h hh
+    exact cjc.cprod_split (κ τ h) vp z (fun _ => h) (fun j => ∑ r < h, w τ h (T τ h j r)) (fun j => cmat.det h (g τ h))
+  have e3 : ∀ τ < nP,
+      cprod_c N (fun h => cprod_c (κ τ h) (fun j => complex.mul (complex.mul (cpow_nat vp h) (cpow_nat z (∑ r < h, w τ h (T τ h j r)))) (cmat.det h (g τ h)))) =
+      complex.mul (complex.mul (cpow_nat vp (∑ h < N, ∑ j < κ τ h, h)) (cpow_nat z (∑ h < N, ∑ j < κ τ h, ∑ r < h, w τ h (T τ h j r))))
+        (cprod_c N (fun h => cprod_c (κ τ h) (fun j => cmat.det h (g τ h))))
+    intro τ hτ
+    rw [cprod_c.congr N _ _ (e2 τ hτ)]
+    exact cjc.cprod_split N vp z (fun h => ∑ j < κ τ h, h) (fun h => ∑ j < κ τ h, ∑ r < h, w τ h (T τ h j r))
+        (fun h => cprod_c (κ τ h) (fun j => cmat.det h (g τ h)))
+  rw [cprod_c.congr nP _ _ e3]
+  rw [cjc.cprod_split nP vp z (fun τ => ∑ h < N, ∑ j < κ τ h, h) (fun τ => ∑ h < N, ∑ j < κ τ h, ∑ r < h, w τ h (T τ h j r))
+      (fun τ => cprod_c N (fun h => cprod_c (κ τ h) (fun j => cmat.det h (g τ h))))]
+  rw [cjc.boxes_eq]
+  have ef : (∑ τ < nP, ∑ h < N, ∑ j < κ τ h, ∑ r < h, w τ h (T τ h j r)) = filling_charge nP N κ w T := by rfl
+  rw [ef]
+
++ cjc.prod_const (n : ℕ) (a : ℝ) : (∏ i < n, a) = a ^ n
+  induction n with r ih
+  · rw [prod_below_zero, pow_zero.real]
+  · rw [succ_eq_add_one.nat, prod_below_succ, ih, pow_succ.real]
+
+-- Lean `norm_jet_columnDetProd_subst`, the factor in norms: v(ϖ^B p^m ∏ det g) = p^(−ρ B − m) ∏ v(det g τ h)^(κ τ h).
++ cjc.v_factor (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ)
+    (vp : ℂ) (ρ : ℝ) (hvp : v vp = rpow (p : ℝ) (-ρ)) (w : ℕ → ℕ → ℕ → ℕ) (g : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    v (cjc.factor nP N κ T (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) g) =
+      rpow (p : ℝ) (-ρ * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ)) *
+        ∏ τ < nP, ∏ h < N, (v (cmat.det h (g τ h))) ^ (κ τ h)
+  rw [cjc.factor_eq, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.pow p v hv, cpadic_place.pow p v hv,
+    hvp, cpn.val_p p v hv, nfr.rpow_pow, nfr.rpow_pow, cpadic_place.cprod_c p v hv]
+  have e1 : ∀ τ < nP, v (cprod_c N (fun h => cprod_c (κ τ h) (fun j => cmat.det h (g τ h)))) = ∏ h < N, (v (cmat.det h (g τ h))) ^ (κ τ h)
+    intro τ hτ
+    rw [cpadic_place.cprod_c p v hv]
+    apply prod_below.congr_real
+    intro h hh
+    rw [cpadic_place.cprod_c p v hv]
+    exact cjc.prod_const (κ τ h) (v (cmat.det h (g τ h)))
+  rw [prod_below.congr_real nP _ _ e1, ← rpow.add]
+  have e2 : ((boxes nP N κ : ℕ) : ℝ) * -ρ + ((filling_charge nP N κ w T : ℕ) : ℝ) * -1 =
+      -ρ * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) := by ring
+  rw [e2]
+
++ cjc.rpow_rpow (x a b : ℝ) : rpow (rpow x a) b = rpow x (a * b)
+  unfold rpow
+  rw [log_exp]
+  have e : b * (a * log x) = a * b * log x := by ring
+  rw [e]
+
++ cjc.smul_linear (K : ℕ) (vp : ℂ) (f : ℕ → ℂ) :
+    cms2.eqm K (sernau.mvps_smul vp (sernau.mvps_linear K f)) (sernau.mvps_linear K (fun o => complex.mul vp (f o)))
+  intro d hd
+  rw [cms2.smul_def, cms2.linear_def, cms2.linear_def, ← csum.scale_left]
+  apply csum.congr
+  intro x hx
+  by_cases h : (∀ y < K, d y = (if y = x then 1 else 0))
+  · rw [if_pos h, if_pos h]
+  · rw [if_neg h, if_neg h, complex.mul_zero_r]
+
++ cjc.dsub_smul (N n : ℕ) (vp : ℂ) (c : ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → ℂ) (x o : ℕ) :
+    complex.mul vp (direction_subst N n c β x o) = direction_subst N n (fun τ h b => complex.mul vp (c τ h b)) β x o
+  unfold direction_subst
+  by_cases hc : x / n = o / N / N ∧ o % N < o / N % N
+  · rw [if_pos hc, if_pos hc]
+    ring
+  · rw [if_neg hc, if_neg hc, complex.mul_zero_r]
+
+-- Lean `dvd_subst_coupling_directionSubst_of_charges`, the pairs: with the row factors p^w and the new directions,
+-- every coefficient c^(p^e) c' ∑_a β_a^(p^e) β'_a is divisible by π: by the charges at the exempt pairs, by the
+-- choice of the directions (`exists_new_direction_dvd`) at the others.
++ cjc.pair_bound (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (pw : ℂ) (hppw : v (complex.of_real (p : ℝ)) ≤ v pw) (e : ℕ)
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ) (hw : is_charge_exponent nP N (pr e) marked w)
+    (β : ℕ → ℕ → ℕ → ℕ → ℂ) (hβ : ∀ τ < nP, ∀ h < N, ∀ k < h, ∀ a < n, v (β τ h k a) ≤ 1)
+    (hdv : ∀ τ < nP, ∀ h k h' k' : ℕ, k < h → k' < h' → ¬ is_exempt_pair marked τ (pr e τ) h h' →
+      cv_edvd v pw (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a)))) :
+    ∀ τ < nP, ∀ b < N, ∀ h < N, ∀ k < h, ∀ h' < N, ∀ k' < h',
+      v (complex.mul (complex.mul (cpow_nat (cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (p ^ e)) (cpow_nat (complex.of_real (p : ℝ)) (w (pr e τ) h' b)))
+        (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a)))) ≤ v pw
+  intro τ hτ b hb h hh k hk h' hh' k' hk'
+  have hp2 : 2 ≤ p := hv.1.1
+  have hpe : 1 ≤ p ^ e := one_le_pow.nat p e (by omega)
+  have hX0 := cpadic_place.nonneg p v hv (complex.of_real (p : ℝ))
+  have hX1 := cpadic_place.nat_le_one p v hv p
+  have hS : v (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a))) ≤ 1
+    apply cpadic_place.csum_le p v hv _ _ 1 (by norm_num)
+    intro a ha
+    rw [cpadic_place.mul p v hv, cpadic_place.pow p v hv]
+    have k1 := hβ τ hτ h hh k hk a ha
+    have k2 := hβ (pr e τ) (hpr e τ hτ) h' hh' k' hk' a ha
+    have k3 := cpadic_place.nonneg p v hv (β τ h k a)
+    have k4 := cpadic_place.nonneg p v hv (β (pr e τ) h' k' a)
+    have k5 := pow_le_one.real (v (β τ h k a)) (p ^ e) k3 k1
+    have k6 := pow_nonneg.real (v (β τ h k a)) (p ^ e) k3
+    nlinarith
+  have hS0 := cpadic_place.nonneg p v hv (csum n (fun a => complex.mul (cpow_nat (β τ h k a) (p ^ e)) (β (pr e τ) h' k' a)))
+  rw [cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.pow p v hv, cpadic_place.pow p v hv, cpadic_place.pow p v hv]
+  have hA0 := pow_nonneg.real (v (complex.of_real (p : ℝ))) (w τ h b) hX0
+  have hA1 := pow_le_one.real (v (complex.of_real (p : ℝ))) (w τ h b) hX0 hX1
+  have hAA0 := pow_nonneg.real ((v (complex.of_real (p : ℝ))) ^ (w τ h b)) (p ^ e) hA0
+  have hAA1 := pow_le_one.real ((v (complex.of_real (p : ℝ))) ^ (w τ h b)) (p ^ e) hA0 hA1
+  have hB0 := pow_nonneg.real (v (complex.of_real (p : ℝ))) (w (pr e τ) h' b) hX0
+  have hB1 := pow_le_one.real (v (complex.of_real (p : ℝ))) (w (pr e τ) h' b) hX0 hX1
+  by_cases hex : is_exempt_pair marked τ (pr e τ) h h'
+  · have hh1 : h = 1 := hex.1
+    have hwc := hw τ hτ h' b hb hex.2
+    rw [hh1] at hA0 hA1 hAA0 hAA1 hS hS0 ⊢
+    have hAB : (v (complex.of_real (p : ℝ)) ^ w τ 1 b) ^ p ^ e * v (complex.of_real (p : ℝ)) ^ w (pr e τ) h' b ≤ v (complex.of_real (p : ℝ))
+      obtain hw1 | hw2 := hwc
+      · have k1 := pow_le_pow_of_le_one.real (v (complex.of_real (p : ℝ))) 1 (w τ 1 b) hX0 hX1 (by omega)
+        rw [pow_one.real] at k1
+        have k2 := pow_le_pow_of_le_one.real ((v (complex.of_real (p : ℝ))) ^ (w τ 1 b)) 1 (p ^ e) hA0 hA1 hpe
+        rw [pow_one.real] at k2
+        nlinarith
+      · have k1 := pow_le_pow_of_le_one.real (v (complex.of_real (p : ℝ))) 1 (w (pr e τ) h' b) hX0 hX1 (by omega)
+        rw [pow_one.real] at k1
+        nlinarith
+    have hAB0 := mul_nonneg.real _ _ hAA0 hB0
+    have k3 := mul_le_mul_of_nonneg_left.real _ _ _ hS hAB0
+    nlinarith
+  · have hd := hdv τ hτ h k h' k' hk hk' hex
+    rw [cv_edvd.iff_le p v hv] at hd
+    have hAB1 : (v (complex.of_real (p : ℝ)) ^ w τ h b) ^ p ^ e * v (complex.of_real (p : ℝ)) ^ w (pr e τ) h' b ≤ 1 := by nlinarith
+    have hAB0 := mul_nonneg.real _ _ hAA0 hB0
+    have k3 := mul_le_mul_of_nonneg_left.real _ _ _ hd hAB0
+    nlinarith
+
+-- ====================================================================================
+-- SECTION 8: THE COUNT WITH CHARGES (Lean `Parameters.norm_jet_minorProd_le_of_isChargeExponent`)
+-- ====================================================================================
+
+-- The count with charges over nP places with a partner rule pr (Lean: the places of the field of level s, see
+-- `cm_params.norm_jet_minor_prod_le_of_is_charge_exponent`), with the deduction cut at any L with B < p^(L+1).
++ norm_jet_minor_prod_le_of_is_charge_exponent (d p : ℕ) (hd : is_prime_nat d) (hd4 : d % 4 = 3) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1)
+    (nP : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP (N * n) (partner_exps d p) pr vp l F)
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ) (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent nP N (pr e) marked w)
+    (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) (L : ℕ) (hL : boxes nP N κ < p ^ (L + 1)) :
+    v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
+      rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) -
+        pi_prime_val d p * (∑ e < L + 1, (if partner_exps d p e then (∑ τ < nP, deduction_term p κ N marked τ (pr e τ) e) else 0)) -
+        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+  have hp2 : 2 ≤ p := hv.1.1
+  have hpP : is_prime_nat p := hv.1
+  have hp0r : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hπv := pi_prime.val d p v hv
+  have hπlt := pi_prime.val_lt_one d p v hv
+  have hπ1 : v (pi_prime d p) ≤ 1 := by linarith
+  have hπ0 := pi_prime.ne_zero d p hpP
+  have hpπ := ctp.v_p_le_pi d p hd4 v hv
+  have hπdvd : cv_edvd v (pi_prime d p) (complex.of_real (p : ℝ)) := (cv_edvd.iff_le p v hv _ _).mpr hpπ
+  -- Step 1: new directions (Lean `exists_newDirection_dvd`).
+  have hnd := exists_new_direction_dvd p v hv p hpP (pi_prime d p) hπdvd hπ1 hπ0 pr nP hpr (partner_exps d p) (L + 1) N κ marked n y hy
+  obtain ⟨g, hg1, hg2, hg3⟩ := hnd
+  have hβ : ∀ τ < nP, ∀ h < N, ∀ k < h, ∀ a < n, v (new_direction g y τ h k a) ≤ 1
+    intro τ hτ h hh k hk a ha
+    have hgk : ∀ k2 < h, v (g τ h k k2) ≤ 1
+      intro k2 hk2
+      exact hg1 τ hτ h k k2 hk hk2
+    exact nfr.new_direction_int p v hv g y τ h k n hgk (hy τ hτ) a ha
+  have hc : ∀ τ h b : ℕ, v (cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) ≤ 1
+    intro τ h b
+    rw [cpadic_place.pow p v hv]
+    exact pow_le_one.real _ _ (cpadic_place.nonneg p v hv (complex.of_real (p : ℝ))) (cpadic_place.nat_le_one p v hv p)
+  -- Step 2: F(ϖ z(s)) is integral in the degree B (Lean `HasNormalForm.norm_coeff_subst_le_one`).
+  have hcb : v (complex.mul (cm_exp_scale p vp) (pi_prime d p)) ≤ rpow (p : ℝ) (-(1 / ((p : ℝ) - 1)))
+    rw [ctp.norm_exp_scale_mul_pi d p hd v hv hp vp hvp]
+    linarith
+  have hZ0 : ∀ x < nP * (N * n), sernau.mvps_linear (nP * N * N * N)
+      (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o) sernau.midx_zero = complex.zero
+    intro x hx
+    exact cms2.linear_zero (nP * N * N * N) _
+  have hZi : ∀ x < nP * (N * n), cms2.int v (sernau.mvps_linear (nP * N * N * N)
+      (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o))
+    intro x hx
+    have hco : ∀ o < nP * N * N * N, v (direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o) ≤ 1
+      intro o ho
+      exact cjc.dsub_int p v hv nP N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) hc hβ x o hx
+    exact ctp.linear_int p v hv (nP * N * N * N) _ hco
+  have hcoup : ∀ e : ℕ, partner_exps d p e → p ^ e ≤ boxes nP N κ → ∀ dd : ℕ → ℕ, sernau.is_midx (nP * N * N * N) dd →
+      cv_edvd v (pi_prime d p) (sernau.mvps_subst (nP * (N * n)) (nP * N * N * N)
+        (fun x => sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o))
+        (nf_coupling p nP (N * n) pr e) dd)
+    intro e he hpe dd hdd
+    have heL : e < L + 1
+      by_contra hge
+      have k1 := pow_le_pow_right.nat p (L + 1) e (by omega) (by omega)
+      omega
+    have hdv : ∀ τ < nP, ∀ h k h' k' : ℕ, k < h → k' < h' → ¬ is_exempt_pair marked τ (pr e τ) h h' →
+        cv_edvd v (pi_prime d p) (csum n (fun a => complex.mul (cpow_nat (new_direction g y τ h k a) (p ^ e)) (new_direction g y (pr e τ) h' k' a)))
+      intro τ hτ h k h' k' hk hk' hne
+      exact hg2 e heL he τ hτ h k h' k' hk hk' hne
+    have hpair := cjc.pair_bound p v hv nP N n pr hpr (pi_prime d p) hpπ e marked w (hw e he) (new_direction g y) hβ hdv
+    apply (cv_edvd.iff_le p v hv _ _).mpr
+    exact dvd_subst_coupling_direction_subst p v hv nP N n pr hpr (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y)
+        (pi_prime d p) e hc hβ hpπ hpair dd hdd
+  have hGint : ∀ m : ℕ → ℕ, sernau.is_midx (nP * N * N * N) m → sernau.midx_deg (nP * N * N * N) m ≤ boxes nP N κ →
+      v (sernau.mvps_subst (nP * (N * n)) (nP * N * N * N) (fun x => sernau.mvps_smul vp (sernau.mvps_linear (nP * N * N * N)
+        (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o))) F m) ≤ 1
+    intro m hm hmB
+    exact nf_normal_form.norm_coeff_subst_le_one_rpow p v hv nP (N * n) (partner_exps d p) pr vp l hl F hF (pi_prime d p) hπ1 hcb
+        (nP * N * N * N) _ hZi hZ0 (boxes nP N κ) hcoup m hm hmB
+  -- F(ϖ z(s)) is the linear substitution with the row factors ϖ p^w.
+  have hfam : ∀ x < nP * (N * n), cms2.eqm (nP * N * N * N)
+      (sernau.mvps_smul vp (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o)))
+      (sernau.mvps_linear (nP * N * N * N) (fun o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o))
+    intro x hx
+    have k1 := cjc.smul_linear (nP * N * N * N) vp (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o)
+    have e1 : (fun o => complex.mul vp (direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o)) =
+        (fun o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o)
+      funext o
+      exact cjc.dsub_smul N n vp (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o
+    rw [e1] at k1
+    exact k1
+  have hGeq : ∀ m : ℕ → ℕ, sernau.is_midx (nP * N * N * N) m →
+      mvpoly.lin_subst (nP * (N * n)) (nP * N * N * N)
+        (fun x o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o) F m =
+      sernau.mvps_subst (nP * (N * n)) (nP * N * N * N) (fun x => sernau.mvps_smul vp (sernau.mvps_linear (nP * N * N * N)
+        (fun o => direction_subst N n (fun τ h b => cpow_nat (complex.of_real (p : ℝ)) (w τ h b)) (new_direction g y) x o))) F m
+    intro m hm
+    have k2 := ctp.subst_congr_fam (nP * (N * n)) (nP * N * N * N) _ _ hfam F m hm
+    have e2 : mvpoly.lin_subst (nP * (N * n)) (nP * N * N * N)
+          (fun x o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o) F m =
+        sernau.mvps_subst (nP * (N * n)) (nP * N * N * N) (fun x => sernau.mvps_linear (nP * N * N * N)
+          (fun o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o)) F m
+      unfold mvpoly.lin_subst
+      trivial
+    rw [e2, k2]
+  -- Step 3: Legendre's bound for F(ϖ z(s)) along `column_det_prod`, and the chain rule.
+  have hGB : ∀ dd : ℕ → ℕ, sernau.is_midx (nP * N * N * N) dd → sernau.midx_deg (nP * N * N * N) dd = boxes nP N κ →
+      v (mvpoly.lin_subst (nP * (N * n)) (nP * N * N * N)
+        (fun x o => direction_subst N n (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) (new_direction g y) x o) F dd) ≤ 1
+    intro dd hdd hdeg
+    rw [hGeq dd hdd]
+    exact hGint dd hdd (by omega)
+  have hLeg := norm_jet_le_of_is_homogeneous p v hv (nP * N * N * N) (boxes nP N κ) L hL _ hGB (column_det_prod nP N κ T)
+      (cjc.column_det_prod_int p v hv nP N κ T) (column_det_prod.is_homogeneous nP N κ T hT)
+  rw [jet_column_det_prod_subst nP N n κ T hT (fun τ h b => complex.mul vp (cpow_nat (complex.of_real (p : ℝ)) (w τ h b))) g y F,
+    cpadic_place.mul p v hv, cjc.v_factor p v hv nP N κ T vp (varpi_val d p) hvp w g] at hLeg
+  -- Step 4: the determinants of the changes of directions, and the arithmetic of the exponents.
+  rw [hπv, cjc.rpow_rpow] at hg3
+  have hJ0 := cpadic_place.nonneg p v hv (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F)
+  set J := v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) with hJ
+  set Pd := ∏ τ < nP, ∏ h < N, (v (cmat.det h (g τ h))) ^ (κ τ h) with hPd
+  set D := ∑ e < L + 1, (if partner_exps d p e then (∑ τ < nP, deduction_term p κ N marked τ (pr e τ) e) else 0) with hD
+  have hR1 := rpow.pos (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ))
+  have hR1' : 0 ≤ rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ)) := by linarith
+  have k1 := mul_le_mul_of_nonneg_left.real _ _ _ hg3 hR1'
+  have k2 := mul_le_mul_of_nonneg_right.real _ _ J k1 hJ0
+  have k3 : rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ)) * rpow (p : ℝ) (-pi_prime_val d p * D) =
+      rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) := by rw [rpow.add]
+  rw [k3] at k2
+  have hK : ((nP * N * N * N : ℕ) : ℝ) = (nP : ℝ) * (N : ℝ) ^ 3
+    rw [cast_mul.real, cast_mul.real, cast_mul.real]
+    ring
+  have hL1 : ((L + 1 : ℕ) : ℝ) = (L : ℝ) + 1 := by rw [cast_add.real, cast_one.real]
+  have ediv := cjc.div_eq_mul ((boxes nP N κ : ℕ) : ℝ) ((p : ℝ) - 1)
+  have k4 : rpow (p : ℝ) (((nP * N * N * N : ℕ) : ℝ) * ((L + 1 : ℕ) : ℝ) - ((boxes nP N κ : ℕ) : ℝ) / ((p : ℝ) - 1)) =
+      rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
+        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1))) *
+      rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D)
+    rw [← rpow.add, hK, hL1, ediv, gamma_prime.def]
+    have e5 : (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1) - ((boxes nP N κ : ℕ) : ℝ) * (1 / ((p : ℝ) - 1)) =
+        (filling_charge nP N κ w T : ℝ) - ((1 / ((p : ℝ) - 1) - varpi_val d p) * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
+          (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)) + (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) := by ring
+    rw [e5]
+  rw [k4] at hLeg
+  have hLow := rpow.pos (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D)
+  have k5 : rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) * J ≤
+      rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) *
+      rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
+        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+    nlinarith
+  by_contra hne
+  have hlt : rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
+      (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1))) < J := by linarith
+  have k6 := mul_lt_mul_of_pos_left.real _ _ _ hlt hLow
+  linarith
+
+-- ====================================================================================
+-- SECTION 9: THE PREDICTED DIVISIBILITY (Lean `heightOneColumns`, `lowColumnCount`, `lowBoxCount`, `eraseHeightOne`,
+-- `predictedDivisibility`, `deductionAt`, `deductionTerm_empty`, `deductionTerm_eraseHeightOne`, `boxes_eq_sum`,
+-- `deductionAt_nonneg`, `summable_deductionAt`, `mul_tsum_deductionAt`, `mul_sum_deductionTerm_le`)
+-- ====================================================================================
+
+-- Lean `heightOneColumns κ N τ`: the number of columns of height one at τ (heights below N).
+-> height_one_columns (κ : ℕ → ℕ → ℕ) (N τ : ℕ) : ℕ := ∑ h < N, (if h = 1 then κ τ h else 0)
+
+-- Lean `lowColumnCount κ N τ`: the number of the other columns of height below N.
+-> low_column_count (κ : ℕ → ℕ → ℕ) (N τ : ℕ) : ℕ := ∑ h < N, (if h = 1 then 0 else κ τ h)
+
+-- Lean `lowBoxCount κ N τ`: the number of boxes in these.
+-> low_box_count (κ : ℕ → ℕ → ℕ) (N τ : ℕ) : ℕ := ∑ h < N, h * (if h = 1 then 0 else κ τ h)
+
+-- Lean `eraseHeightOne κ ev`: κ without its columns of height one at the marked places.
+-> erase_height_one (κ : ℕ → ℕ → ℕ) (marked : ℕ → Prop) (τ h : ℕ) : ℕ := if h = 1 ∧ marked τ then 0 else κ τ h
+
+-- Lean `predictedDivisibility d p pr κ N`: with a, a', l the numbers of columns of height one, of low columns and of
+-- boxes in the low columns, v(π_p) ∑'_(e ∈ I_p) ∑_τ ((a_τ/p^e − a_τ' − a'_τ')₊ + (l_τ/p^e − l_τ')₊ − a'_τ/p^e),
+-- τ' = pr e τ, less half of ∑_τ (min (a_τ, a_τ' + a'_τ') + a'_τ + min (l_τ, l_τ')), τ' = pr 0 τ, if p = d.  The sum over
+-- e is `rlim` of the partial sums (Lean `tsum`; it converges, `cjc.tsum_pred_term`).
+-> predicted_divisibility (d p nP : ℕ) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) : ℝ :=
+  pi_prime_val d p * rlim (partial_sum (fun e => if pos_partner_exps d p e then (∑ τ < nP,
+      (max ((height_one_columns κ N τ : ℝ) / (p : ℝ) ^ e - (height_one_columns κ N (pr e τ) : ℝ) - (low_column_count κ N (pr e τ) : ℝ)) 0 +
+       max ((low_box_count κ N τ : ℝ) / (p : ℝ) ^ e - (low_box_count κ N (pr e τ) : ℝ)) 0 -
+       (low_column_count κ N τ : ℝ) / (p : ℝ) ^ e)) else 0)) -
+  (if p = d then 1 / 2 * (∑ τ < nP, (min (height_one_columns κ N τ : ℝ) ((height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ)) +
+      (low_column_count κ N τ : ℝ) + min (low_box_count κ N τ : ℝ) (low_box_count κ N (pr 0 τ) : ℝ))) else 0)
+
+-- Lean `deductionAt`: the sum of the deduction terms without marked places at the exponent e (zero off I_p°).
+-> deduction_at (d p nP : ℕ) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N e : ℕ) : ℝ :=
+  if partner_exps d p e then (∑ τ < nP, deduction_term p κ N (fun _ => False) τ (pr e τ) e) else 0
+
++ cjc.one_cols_false (κ : ℕ → ℕ → ℕ) (N s : ℕ) : deduction_term.one_cols κ N (fun _ => False) s = height_one_columns κ N s
+  unfold deduction_term.one_cols height_one_columns
+  trivial
+
+-- Lean `deductionTerm_empty`.
++ deduction_term.empty (p : ℕ) (κ : ℕ → ℕ → ℕ) (N τ τ' e : ℕ) :
+    deduction_term p κ N (fun _ => False) τ τ' e =
+      min ((height_one_columns κ N τ : ℝ) / (p : ℝ) ^ e) ((low_column_count κ N τ' : ℝ) + (height_one_columns κ N τ' : ℝ)) +
+        (low_column_count κ N τ : ℝ) / (p : ℝ) ^ e + min ((low_box_count κ N τ : ℝ) / (p : ℝ) ^ e) (low_box_count κ N τ' : ℝ)
+  have e1 : deduction_term p κ N (fun _ => False) τ τ' e =
+      min ((deduction_term.one_cols κ N (fun _ => False) τ : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols κ N τ' : ℝ) + (deduction_term.one_cols κ N (fun _ => False) τ' : ℝ)) +
+        (deduction_term.ne_one_cols κ N τ : ℝ) / (p : ℝ) ^ e + min ((deduction_term.ne_one_boxes κ N τ : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes κ N τ' : ℝ) := by rfl
+  have e2 : ∀ s : ℕ, deduction_term.ne_one_cols κ N s = low_column_count κ N s := fun s => by rfl
+  have e3 : ∀ s : ℕ, deduction_term.ne_one_boxes κ N s = low_box_count κ N s := fun s => by rfl
+  rw [e1, cjc.one_cols_false, cjc.one_cols_false, e2, e2, e3, e3]
+
+-- Lean `eraseHeightOne_empty`.
++ erase_height_one.empty (κ : ℕ → ℕ → ℕ) : erase_height_one κ (fun _ => False) = κ
+  funext τ
+  funext h
+  unfold erase_height_one
+  trivial
+
+-- Lean `deductionTerm_eraseHeightOne`: marking places is removing their columns of height one.
++ deduction_term.erase_height_one (p : ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (τ τ' e : ℕ) :
+    deduction_term p (erase_height_one κ marked) N (fun _ => False) τ τ' e = deduction_term p κ N marked τ τ' e
+  have h1 : ∀ s : ℕ, deduction_term.one_cols (erase_height_one κ marked) N (fun _ => False) s = deduction_term.one_cols κ N marked s
+    intro s
+    rw [cjc.one_cols_false]
+    unfold height_one_columns deduction_term.one_cols erase_height_one
+    apply sum_below.congr
+    intro h hh
+    by_cases hh1 : h = 1
+    · by_cases hm : marked s
+      · have hc1 : h = 1 ∧ marked s := ⟨hh1, hm⟩
+        have hc2 : ¬ (h = 1 ∧ ¬ marked s)
+          intro hc3
+          exact hc3.2 hm
+        rw [if_pos hh1, if_pos hc1, if_neg hc2]
+      · have hc1 : ¬ (h = 1 ∧ marked s)
+          intro hc3
+          exact hm hc3.2
+        have hc2 : h = 1 ∧ ¬ marked s := ⟨hh1, hm⟩
+        rw [if_pos hh1, if_neg hc1, if_pos hc2]
+    · have hc2 : ¬ (h = 1 ∧ ¬ marked s)
+        intro hc3
+        exact hh1 hc3.1
+      rw [if_neg hh1, if_neg hc2]
+  have h2 : ∀ s : ℕ, deduction_term.ne_one_cols (erase_height_one κ marked) N s = deduction_term.ne_one_cols κ N s
+    intro s
+    unfold deduction_term.ne_one_cols erase_height_one
+    apply sum_below.congr
+    intro h hh
+    by_cases hh1 : h = 1
+    · rw [if_pos hh1, if_pos hh1]
+    · have hc1 : ¬ (h = 1 ∧ marked s)
+        intro hc3
+        exact hh1 hc3.1
+      rw [if_neg hh1, if_neg hh1, if_neg hc1]
+  have h3 : ∀ s : ℕ, deduction_term.ne_one_boxes (erase_height_one κ marked) N s = deduction_term.ne_one_boxes κ N s
+    intro s
+    unfold deduction_term.ne_one_boxes erase_height_one
+    apply sum_below.congr
+    intro h hh
+    by_cases hh1 : h = 1
+    · rw [if_pos hh1, if_pos hh1]
+    · have hc1 : ¬ (h = 1 ∧ marked s)
+        intro hc3
+        exact hh1 hc3.1
+      rw [if_neg hh1, if_neg hh1, if_neg hc1]
+  have e1 : ∀ (κ0 : ℕ → ℕ → ℕ) (ev : ℕ → Prop), deduction_term p κ0 N ev τ τ' e =
+      min ((deduction_term.one_cols κ0 N ev τ : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols κ0 N τ' : ℝ) + (deduction_term.one_cols κ0 N ev τ' : ℝ)) +
+        (deduction_term.ne_one_cols κ0 N τ : ℝ) / (p : ℝ) ^ e + min ((deduction_term.ne_one_boxes κ0 N τ : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes κ0 N τ' : ℝ)
+    intro κ0 ev
+    rfl
+  rw [e1, e1, h1, h1, h2, h2, h3, h3]
+
+-- Lean `boxes_eq_sum`.
++ boxes.eq_sum (nP N : ℕ) (κ : ℕ → ℕ → ℕ) :
+    ((boxes nP N κ : ℕ) : ℝ) = ∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_box_count κ N τ : ℝ))
+  have hn : ∀ τ : ℕ, (∑ h < N, h * κ τ h) = height_one_columns κ N τ + low_box_count κ N τ
+    intro τ
+    unfold height_one_columns low_box_count
+    have hrec : ∀ m : ℕ, (∑ h < m, h * κ τ h) = (∑ h < m, (if h = 1 then κ τ h else 0)) + (∑ h < m, h * (if h = 1 then 0 else κ τ h))
+      intro m
+      induction m with r ih
+      · rw [sum_below_zero, sum_below_zero, sum_below_zero]
+        omega
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+        by_cases hr : r = 1
+        · rw [if_pos hr, if_pos hr, hr]
+          ring
+        · rw [if_neg hr, if_neg hr]
+          ring
+    exact hrec N
+  unfold boxes
+  rw [cast_sum.real]
+  apply sum_below.congr
+  intro τ hτ
+  rw [hn τ, cast_add.real]
+
++ cjc.rsum_le (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i ≤ g i) : (∑ i < n, f i) ≤ ∑ i < n, g i
+  have hrec : ∀ m ≤ n, (∑ i < m, f i) ≤ ∑ i < m, g i
+    intro m
+    induction m with _ r ih hr
+    · rw [sum_below_zero, sum_below_zero]
+      linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [sum_below_succ, sum_below_succ]
+      have k1 := ih (by omega)
+      have k2 := h r (by omega)
+      linarith
+  exact hrec n (by omega)
+
++ cjc.deduction_term_nonneg (p : ℕ) (hp : 2 ≤ p) (κ : ℕ → ℕ → ℕ) (N : ℕ) (ev : ℕ → Prop) (s s' e : ℕ) :
+    0 ≤ deduction_term p κ N ev s s' e
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hpe := pow_pos.real (p : ℝ) e hp0
+  have k1 := cast_nonneg.real (deduction_term.one_cols κ N ev s)
+  have k2 := cast_nonneg.real (deduction_term.ne_one_cols κ N s')
+  have k3 := cast_nonneg.real (deduction_term.one_cols κ N ev s')
+  have k4 := cast_nonneg.real (deduction_term.ne_one_cols κ N s)
+  have k5 := cast_nonneg.real (deduction_term.ne_one_boxes κ N s)
+  have k6 := cast_nonneg.real (deduction_term.ne_one_boxes κ N s')
+  have hpe0 : 0 ≤ (p : ℝ) ^ e := by linarith
+  have hs23 : 0 ≤ (deduction_term.ne_one_cols κ N s' : ℝ) + (deduction_term.one_cols κ N ev s' : ℝ) := by linarith
+  have m1 : 0 ≤ min ((deduction_term.one_cols κ N ev s : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols κ N s' : ℝ) + (deduction_term.one_cols κ N ev s' : ℝ)) :=
+    le_min.real _ _ 0 (div_nonneg.real _ _ k1 hpe0) hs23
+  have m2 : 0 ≤ (deduction_term.ne_one_cols κ N s : ℝ) / (p : ℝ) ^ e := div_nonneg.real _ _ k4 hpe0
+  have m3 : 0 ≤ min ((deduction_term.ne_one_boxes κ N s : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes κ N s' : ℝ) :=
+    le_min.real _ _ 0 (div_nonneg.real _ _ k5 hpe0) k6
+  have e1 : deduction_term p κ N ev s s' e =
+      min ((deduction_term.one_cols κ N ev s : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols κ N s' : ℝ) + (deduction_term.one_cols κ N ev s' : ℝ)) +
+        (deduction_term.ne_one_cols κ N s : ℝ) / (p : ℝ) ^ e + min ((deduction_term.ne_one_boxes κ N s : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes κ N s' : ℝ) := by rfl
+  rw [e1]
+  linarith
+
+-- Lean `deductionAt_nonneg`.
++ deduction_at.nonneg (d p nP : ℕ) (hp : 2 ≤ p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N e : ℕ) : 0 ≤ deduction_at d p nP pr κ N e
+  unfold deduction_at
+  by_cases he : partner_exps d p e
+  · rw [if_pos he]
+    apply sum_nonneg.real
+    intro τ hτ
+    exact cjc.deduction_term_nonneg p hp κ N (fun _ => False) τ (pr e τ) e
+  · rw [if_neg he]
+    linarith
+
+-- The terms are bounded by C p^(−e), C = ∑_τ (a_τ + a'_τ + l_τ).
++ cjc.deduction_at_le (d p nP : ℕ) (hp : 2 ≤ p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N e : ℕ) :
+    deduction_at d p nP pr κ N e ≤
+      (∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ))) * (1 / (p : ℝ)) ^ e
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hpe := pow_pos.real (p : ℝ) e hp0
+  have hq : (1 / (p : ℝ)) ^ e = 1 / (p : ℝ) ^ e := by rw [div_pow.real, one_pow.real]
+  have hC0 : 0 ≤ (∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ))) * (1 / (p : ℝ)) ^ e
+    apply mul_nonneg.real
+    · apply sum_nonneg.real
+      intro τ hτ
+      have k1 := cast_nonneg.real (height_one_columns κ N τ)
+      have k2 := cast_nonneg.real (low_column_count κ N τ)
+      have k3 := cast_nonneg.real (low_box_count κ N τ)
+      linarith
+    · rw [hq]
+      have h10 : (0 : ℝ) ≤ 1 := by norm_num
+      have hpe0 : 0 ≤ (p : ℝ) ^ e := by linarith
+      exact div_nonneg.real 1 _ h10 hpe0
+  unfold deduction_at
+  by_cases he : partner_exps d p e
+  · rw [if_pos he, ← sum_mul_const.real]
+    apply cjc.rsum_le
+    intro τ hτ
+    rw [deduction_term.empty, hq]
+    have k1 := cast_nonneg.real (height_one_columns κ N τ)
+    have k2 := cast_nonneg.real (low_column_count κ N τ)
+    have k3 := cast_nonneg.real (low_box_count κ N τ)
+    have m1 := min_le_left.real ((height_one_columns κ N τ : ℝ) / (p : ℝ) ^ e) ((low_column_count κ N (pr e τ) : ℝ) + (height_one_columns κ N (pr e τ) : ℝ))
+    have m2 := min_le_left.real ((low_box_count κ N τ : ℝ) / (p : ℝ) ^ e) (low_box_count κ N (pr e τ) : ℝ)
+    have e1 : ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ)) * (1 / (p : ℝ) ^ e) =
+        (height_one_columns κ N τ : ℝ) / (p : ℝ) ^ e + (low_column_count κ N τ : ℝ) / (p : ℝ) ^ e + (low_box_count κ N τ : ℝ) / (p : ℝ) ^ e
+      rw [cjc.div_eq_mul (height_one_columns κ N τ : ℝ), cjc.div_eq_mul (low_column_count κ N τ : ℝ), cjc.div_eq_mul (low_box_count κ N τ : ℝ)]
+      ring
+    rw [e1]
+    linarith
+  · rw [if_neg he]
+    exact hC0
+
+-- The partial sums of the deduction terms converge (Lean `summable_deductionAt`).
++ cjc.deduction_at_tends (d p nP : ℕ) (hp : 2 ≤ p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) :
+    tends_to (partial_sum (deduction_at d p nP pr κ N)) (rlim (partial_sum (deduction_at d p nP pr κ N)))
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hp2r : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp
+  have hq0 : 0 ≤ 1 / (p : ℝ) := div_nonneg.real 1 (p : ℝ) (by norm_num) (by linarith)
+  have hq1 : 1 / (p : ℝ) < 1 := (div_lt_iff.real 1 1 (p : ℝ) hp0).mpr (by linarith)
+  have hC0 : 0 ≤ ∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ))
+    apply sum_nonneg.real
+    intro τ hτ
+    have k1 := cast_nonneg.real (height_one_columns κ N τ)
+    have k2 := cast_nonneg.real (low_column_count κ N τ)
+    have k3 := cast_nonneg.real (low_box_count κ N τ)
+    linarith
+  have hmono := partial_sum.monotone (deduction_at d p nP pr κ N) (deduction_at.nonneg d p nP hp pr κ N)
+  have hbd : ∀ k : ℕ, partial_sum (deduction_at d p nP pr κ N) k ≤
+      (∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ))) * (1 / (1 - 1 / (p : ℝ)))
+    intro k
+    unfold partial_sum
+    have k1 := cjc.rsum_le k (deduction_at d p nP pr κ N)
+        (fun e => (∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_column_count κ N τ : ℝ) + (low_box_count κ N τ : ℝ))) * (1 / (p : ℝ)) ^ e)
+        (fun e he => cjc.deduction_at_le d p nP hp pr κ N e)
+    rw [sum_const_mul.real] at k1
+    have k2 := geom_sum_le_inv (1 / (p : ℝ)) hq0 hq1 k
+    have k3 := mul_le_mul_of_nonneg_left.real _ _ _ k2 hC0
+    linarith
+  have hconv := monotone_seq.converges_of_upper_bound _ _ hmono hbd
+  obtain ⟨L0, hL0⟩ := hconv
+  rw [rlim.eq_of_tends_to _ L0 hL0]
+  exact hL0
+
+-- Lean `summable_deductionAt`.
++ deduction_at.summable (d p nP : ℕ) (hp : 2 ≤ p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) :
+    summable (deduction_at d p nP pr κ N)
+  unfold summable converges
+  exact ⟨rlim (partial_sum (deduction_at d p nP pr κ N)), cjc.deduction_at_tends d p nP hp pr κ N⟩
+
++ cjc.div_one (x : ℝ) : x / 1 = x
+  have h1 : (1 : ℝ) ≠ 0 := by norm_num
+  have h := mul_div_cancel_right.real x 1 h1
+  rw [mul_one.real] at h
+  exact h
+
++ cjc.max_sub2 (u A B : ℝ) : max (u - A - B) 0 = u - min u (B + A)
+  unfold max min
+  by_cases h : u ≤ B + A
+  · have h2 : u - A - B ≤ 0 := by linarith
+    rw [if_pos h2, if_pos h]
+    ring
+  · have h2 : ¬ (u - A - B ≤ 0)
+      intro h3
+      apply h
+      linarith
+    rw [if_neg h2, if_neg h]
+    ring
+
++ cjc.max_sub1 (u C : ℝ) : max (u - C) 0 = u - min u C
+  unfold max min
+  by_cases h : u ≤ C
+  · have h2 : u - C ≤ 0 := by linarith
+    rw [if_pos h2, if_pos h]
+    ring
+  · have h2 : ¬ (u - C ≤ 0)
+      intro h3
+      apply h
+      linarith
+    rw [if_neg h2, if_neg h]
+
+-- The summand of `predicted_divisibility` and the term at e = 0.
+-> cjc.pred_term (d p nP : ℕ) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N e : ℕ) : ℝ :=
+  if pos_partner_exps d p e then (∑ τ < nP,
+      (max ((height_one_columns κ N τ : ℝ) / (p : ℝ) ^ e - (height_one_columns κ N (pr e τ) : ℝ) - (low_column_count κ N (pr e τ) : ℝ)) 0 +
+       max ((low_box_count κ N τ : ℝ) / (p : ℝ) ^ e - (low_box_count κ N (pr e τ) : ℝ)) 0 -
+       (low_column_count κ N τ : ℝ) / (p : ℝ) ^ e)) else 0
+
+-> cjc.zeroth (d p nP : ℕ) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) : ℝ :=
+  if p = d then (∑ τ < nP, (min (height_one_columns κ N τ : ℝ) ((height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ)) +
+      (low_column_count κ N τ : ℝ) + min (low_box_count κ N τ : ℝ) (low_box_count κ N (pr 0 τ) : ℝ))) else 0
+
+-- Lean `mul_tsum_deductionAt`, the term identity `h_term`: (u − u')₊ = u − min (u, u').
++ cjc.pred_term_eq (d p nP : ℕ) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N e : ℕ) :
+    cjc.pred_term d p nP pr κ N e = (if pos_partner_exps d p e then ((boxes nP N κ : ℕ) : ℝ) / (p : ℝ) ^ e else 0) +
+      (if e = 0 then cjc.zeroth d p nP pr κ N else 0) - deduction_at d p nP pr κ N e
+  unfold cjc.pred_term deduction_at
+  by_cases he0 : e = 0
+  · have hpos : ¬ pos_partner_exps d p e
+      intro h
+      have k := h.1
+      omega
+    rw [if_neg hpos, if_neg hpos, if_pos he0]
+    unfold cjc.zeroth
+    by_cases hpd : p = d
+    · have hpart : partner_exps d p e
+        left
+        exact hpd
+      rw [if_pos hpart, if_pos hpd, he0]
+      have hτ : ∀ τ < nP, deduction_term p κ N (fun _ => False) τ (pr 0 τ) 0 =
+          min (height_one_columns κ N τ : ℝ) ((height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ)) +
+            (low_column_count κ N τ : ℝ) + min (low_box_count κ N τ : ℝ) (low_box_count κ N (pr 0 τ) : ℝ)
+        intro τ hτ
+        rw [deduction_term.empty, pow_zero.real, cjc.div_one, cjc.div_one, cjc.div_one]
+        have e1 : (low_column_count κ N (pr 0 τ) : ℝ) + (height_one_columns κ N (pr 0 τ) : ℝ) =
+            (height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ) := by ring
+        rw [e1]
+      rw [sum_below.congr _ _ nP hτ]
+      ring
+    · have hpart : ¬ partner_exps d p e
+        intro h
+        obtain h1 | h2 := h
+        · exact hpd h1
+        · rw [he0] at h2
+          have k := h2.2
+          omega
+      rw [if_neg hpart, if_neg hpd]
+      ring
+  · have hepos : 0 < e := by omega
+    rw [if_neg he0]
+    by_cases hpart : partner_exps d p e
+    · have hpos : pos_partner_exps d p e := ⟨hepos, hpart⟩
+      rw [if_pos hpos, if_pos hpos, if_pos hpart, boxes.eq_sum, ← nfr.sum_div]
+      have e2 : (∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_box_count κ N τ : ℝ)) / (p : ℝ) ^ e) + 0 =
+          ∑ τ < nP, ((height_one_columns κ N τ : ℝ) + (low_box_count κ N τ : ℝ)) / (p : ℝ) ^ e := by ring
+      rw [e2, ← sum_sub.real]
+      apply sum_below.congr
+      intro τ hτ
+      rw [deduction_term.empty, cjc.max_sub2, cjc.max_sub1, add_div.real]
+      ring
+    · have hpos : ¬ pos_partner_exps d p e
+        intro h
+        exact hpart h.2
+      rw [if_neg hpos, if_neg hpos, if_neg hpart]
+      ring
+
++ cjc.delta_tends (Z : ℝ) : tends_to (partial_sum (fun e => if e = 0 then Z else 0)) Z
+  have hk : ∀ k : ℕ, 1 ≤ k → partial_sum (fun e => if e = 0 then Z else 0) k = Z
+    intro k
+    induction k with _ r ih hr
+    · omega
+    · unfold partial_sum
+      rw [succ_eq_add_one.nat, sum_below_succ]
+      by_cases hr0 : r = 0
+      · rw [hr0, sum_below_zero]
+        have e0 : (0 : ℕ) = 0 := by rfl
+        rw [if_pos e0]
+        ring
+      · have hr1 : 1 ≤ r := by omega
+        have k1 := ih hr1
+        unfold partial_sum at k1
+        rw [k1, if_neg hr0]
+        ring
+  unfold tends_to
+  intro ε hε
+  refine ⟨1, ?_⟩
+  intro k hk2
+  rw [hk k hk2]
+  have e1 : Z - Z = 0 := by ring
+  rw [e1, abs_zero.real]
+  exact hε
+
+-- Lean `mul_tsum_deductionAt`: v(π_p) ∑'_e deductionAt e = γ_p B − predicted divisibility.
++ deduction_at.mul_tsum (d p nP : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ) :
+    pi_prime_val d p * rlim (partial_sum (deduction_at d p nP pr κ N)) =
+      gamma_prime d p * ((boxes nP N κ : ℕ) : ℝ) - predicted_divisibility d p nP pr κ N
+  have hD := cjc.deduction_at_tends d p nP hp.1 pr κ N
+  have hG := gamma_prime.has_sum_div_pow d p hd hp ((boxes nP N κ : ℕ) : ℝ)
+  have hZ := cjc.delta_tends (cjc.zeroth d p nP pr κ N)
+  have hsum := tends_to.sub _ _ _ _ (tends_to.add _ _ _ _ hG hZ) hD
+  have hcongr : ∀ k : ℕ, partial_sum (cjc.pred_term d p nP pr κ N) k =
+      (partial_sum (fun e => if pos_partner_exps d p e then ((boxes nP N κ : ℕ) : ℝ) / (p : ℝ) ^ e else 0) k +
+        partial_sum (fun e => if e = 0 then cjc.zeroth d p nP pr κ N else 0) k) - partial_sum (deduction_at d p nP pr κ N) k
+    intro k
+    unfold partial_sum
+    have he : ∀ e < k, cjc.pred_term d p nP pr κ N e =
+        (if pos_partner_exps d p e then ((boxes nP N κ : ℕ) : ℝ) / (p : ℝ) ^ e else 0) +
+          (if e = 0 then cjc.zeroth d p nP pr κ N else 0) - deduction_at d p nP pr κ N e
+      intro e hek
+      exact cjc.pred_term_eq d p nP pr κ N e
+    rw [sum_below.congr _ _ k he, sum_sub.real, sum_add.real]
+  have hpred := tends_to.congr _ _ _ hsum hcongr
+  have hr := rlim.eq_of_tends_to _ _ hpred
+  have ep : predicted_divisibility d p nP pr κ N = pi_prime_val d p * rlim (partial_sum (cjc.pred_term d p nP pr κ N)) -
+      (if p = d then 1 / 2 * (∑ τ < nP, (min (height_one_columns κ N τ : ℝ) ((height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ)) +
+        (low_column_count κ N τ : ℝ) + min (low_box_count κ N τ : ℝ) (low_box_count κ N (pr 0 τ) : ℝ))) else 0) := by rfl
+  rw [ep, hr]
+  have hvπ := pi_prime_val.pos d p
+  have hne : pi_prime_val d p ≠ 0 := by linarith
+  have hZ' : pi_prime_val d p * cjc.zeroth d p nP pr κ N =
+      (if p = d then 1 / 2 * (∑ τ < nP, (min (height_one_columns κ N τ : ℝ) ((height_one_columns κ N (pr 0 τ) : ℝ) + (low_column_count κ N (pr 0 τ) : ℝ)) +
+        (low_column_count κ N τ : ℝ) + min (low_box_count κ N τ : ℝ) (low_box_count κ N (pr 0 τ) : ℝ))) else 0)
+    unfold cjc.zeroth
+    by_cases hpd : p = d
+    · rw [if_pos hpd, if_pos hpd, pi_prime_val.def, if_pos hpd]
+      ring
+    · rw [if_neg hpd, if_neg hpd]
+      ring
+  rw [← hZ']
+  have hdiv : pi_prime_val d p * (((boxes nP N κ : ℕ) : ℝ) * gamma_prime d p / pi_prime_val d p) = ((boxes nP N κ : ℕ) : ℝ) * gamma_prime d p
+    rw [← mul_div_assoc.real, mul_div_cancel_left.real _ _ hne]
+  have e3 : pi_prime_val d p * (((boxes nP N κ : ℕ) : ℝ) * gamma_prime d p / pi_prime_val d p + cjc.zeroth d p nP pr κ N -
+        rlim (partial_sum (deduction_at d p nP pr κ N))) =
+      pi_prime_val d p * (((boxes nP N κ : ℕ) : ℝ) * gamma_prime d p / pi_prime_val d p) + pi_prime_val d p * cjc.zeroth d p nP pr κ N -
+        pi_prime_val d p * rlim (partial_sum (deduction_at d p nP pr κ N)) := by ring
+  rw [e3, hdiv]
+  ring
+
+-- Lean `mul_sum_deductionTerm_le`: the deduction with the marked places, cut at e ≤ L, is at most γ_p B° less the
+-- predicted divisibility of κ° = κ without the columns of height one at the marked places.
++ deduction_term.mul_sum_le (d p nP : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (pr : ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (N : ℕ)
+    (marked : ℕ → Prop) (L : ℕ) :
+    pi_prime_val d p * (∑ e < L + 1, (if partner_exps d p e then (∑ τ < nP, deduction_term p κ N marked τ (pr e τ) e) else 0)) ≤
+      gamma_prime d p * ((boxes nP N (erase_height_one κ marked) : ℕ) : ℝ) - predicted_divisibility d p nP pr (erase_height_one κ marked) N
+  rw [← deduction_at.mul_tsum d p nP hd hp pr (erase_height_one κ marked) N]
+  have e1 : (∑ e < L + 1, (if partner_exps d p e then (∑ τ < nP, deduction_term p κ N marked τ (pr e τ) e) else 0)) =
+      partial_sum (deduction_at d p nP pr (erase_height_one κ marked) N) (L + 1)
+    unfold partial_sum deduction_at
+    apply sum_below.congr
+    intro e he
+    by_cases hpe : partner_exps d p e
+    · rw [if_pos hpe, if_pos hpe]
+      apply sum_below.congr
+      intro τ hτ
+      rw [deduction_term.erase_height_one]
+    · rw [if_neg hpe, if_neg hpe]
+  rw [e1]
+  have hle := monotone_seq.le_limit _ _ (cjc.deduction_at_tends d p nP hp.1 pr (erase_height_one κ marked) N)
+      (partial_sum.monotone _ (deduction_at.nonneg d p nP hp.1 pr (erase_height_one κ marked) N)) (L + 1)
+  have hvπ := pi_prime_val.pos d p
+  have hvπ0 : 0 ≤ pi_prime_val d p := by linarith
+  exact mul_le_mul_of_nonneg_left.real _ _ _ hle hvπ0
+
+-- ====================================================================================
+-- SECTION 10: THE COUNT (Lean `Parameters.norm_jet_minorProd_le_of_charges`, `norm_jet_minorProd_le_of_hasNormalForm`)
+-- ====================================================================================
+
+-- ⌊log_p M⌋ for M ≥ 1: there is L with p^L ≤ M < p^(L+1).
++ cjc.exists_log (p : ℕ) (hp : 2 ≤ p) : ∀ M : ℕ, 1 ≤ M → ∃ L : ℕ, p ^ L ≤ M ∧ M < p ^ (L + 1)
+  intro M
+  induction M with h0 r ih hr
+  · exfalso
+    omega
+  · by_cases hr0 : r = 0
+    · refine ⟨0, ?_, ?_⟩
+      · rw [hr0, pow_zero.nat]
+        omega
+      · have e : p ^ (0 + 1) = p := by ring
+        rw [hr0, e]
+        omega
+    · have h1 : 1 ≤ r := by omega
+      obtain ⟨L, hL1, hL2⟩ := ih h1
+      by_cases hlt : r + 1 < p ^ (L + 1)
+      · exact ⟨L, by omega, hlt⟩
+      · have he : r + 1 = p ^ (L + 1) := by omega
+        refine ⟨L + 1, by omega, ?_⟩
+        have e2 : p ^ (L + 1 + 1) = p ^ (L + 1) * p := pow_succ.nat p (L + 1)
+        have k1 : 1 ≤ p ^ (L + 1) := one_le_pow.nat p (L + 1) (by omega)
+        have k2 := mul_le_mul_left.nat (p ^ (L + 1)) 2 p hp
+        rw [e2]
+        omega
+
+-- The minimal cut: L = ⌊log_p max(B, 1)⌋ has B < p^(L+1) and L ≤ log max(B, 1) / log p (Lean `Real.natLog_le_logb`).
++ cjc.log_cut (p B : ℕ) (hp : 2 ≤ p) :
+    ∃ L : ℕ, B < p ^ (L + 1) ∧ (L : ℝ) ≤ log ((max B 1 : ℕ) : ℝ) / log (p : ℝ)
+  have hM : 1 ≤ max B 1
+    unfold max
+    by_cases h : B ≤ 1
+    · rw [if_pos h]
+      omega
+    · rw [if_neg h]
+      omega
+  have hBM : B ≤ max B 1
+    unfold max
+    by_cases h : B ≤ 1
+    · rw [if_pos h]
+      exact h
+    · rw [if_neg h]
+      omega
+  obtain ⟨L, hL1, hL2⟩ := cjc.exists_log p hp (max B 1) hM
+  refine ⟨L, by omega, ?_⟩
+  have hp1 : (1 : ℝ) < (p : ℝ) := (cast_lt.real 1 p).mpr (by omega)
+  have hlogp := log_pos (p : ℝ) hp1
+  have hpL1 : 1 ≤ p ^ L := one_le_pow.nat p L (by omega)
+  have hpL0 : 0 < p ^ L := by omega
+  have hpL : (0 : ℝ) < ((p ^ L : ℕ) : ℝ) := (cast_pos.real (p ^ L)).mpr hpL0
+  have hMr : (0 : ℝ) < ((max B 1 : ℕ) : ℝ) := (cast_pos.real (max B 1)).mpr (by omega)
+  have hle : ((p ^ L : ℕ) : ℝ) ≤ ((max B 1 : ℕ) : ℝ) := (cast_le.real (p ^ L) (max B 1)).mpr hL1
+  have hlog := (log_le_log _ _ hpL hMr).mpr hle
+  rw [log_pow.nat p L (by omega)] at hlog
+  rw [le_div_iff.real _ _ _ hlogp]
+  exact hlog
+
+-- Lean `norm_jet_minorProd_le_of_charges` over nP places with a partner rule pr.
++ norm_jet_minor_prod_le_of_charges (d p : ℕ) (hd : is_prime_nat d) (hd4 : d % 4 = 3) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1)
+    (nP : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP (N * n) (partner_exps d p) pr vp l F) (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ)
+    (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (hw : ∀ e : ℕ, partner_exps d p e → ∀ τ < nP, ∀ h b : ℕ, b < N → κ τ 1 ≠ 0 → κ (pr e τ) h ≠ 0 →
+      marked τ ∨ (h = 1 ∧ marked (pr e τ)) → w τ 1 b ≠ 0 ∨ w (pr e τ) h b ≠ 0)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
+      rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (predicted_divisibility d p nP pr (erase_height_one κ marked) N +
+        gamma_prime d p * ((boxes nP N κ : ℝ) - (boxes nP N (erase_height_one κ marked) : ℝ)) -
+        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hp2 : 2 ≤ p := hv.1.1
+  have hp1r : (1 : ℝ) ≤ (p : ℝ)
+    have k := (cast_le.real 1 p).mpr (by omega)
+    rw [cast_one.real] at k
+    exact k
+  obtain ⟨L, hL, hLlog⟩ := cjc.log_cut p (boxes nP N κ) hp2
+  -- Heights that do not occur may carry any charge.
+  have hw' : ∀ e : ℕ, partner_exps d p e → is_charge_exponent nP N (pr e) marked (fun τ h b => if κ τ h = 0 then 1 else w τ h b)
+    intro e he τ hτ h b hb hm
+    by_cases h1 : κ τ 1 = 0
+    · left
+      rw [if_pos h1]
+      omega
+    · by_cases h2 : κ (pr e τ) h = 0
+      · right
+        rw [if_pos h2]
+        omega
+      · have k := hw e he τ hτ h b hb h1 h2 hm
+        rw [if_neg h1, if_neg h2]
+        exact k
+  have hmain := norm_jet_minor_prod_le_of_is_charge_exponent d p hd hd4 v hv hp vp hvp l hl nP pr hpr N n F hF marked
+      (fun τ h b => if κ τ h = 0 then 1 else w τ h b) hw' κ T hT y hy L hL
+  have hcg : ∀ τ < nP, ∀ h < N, ∀ b < N, κ τ h ≠ 0 → (if κ τ h = 0 then 1 else w τ h b) = w τ h b
+    intro τ hτ h hh b hb hk
+    rw [if_neg hk]
+  have hfc := filling_charge.congr nP N κ (fun τ h b => if κ τ h = 0 then 1 else w τ h b) w T hT hcg
+  rw [hfc] at hmain
+  have hded := deduction_term.mul_sum_le d p nP hd hv.1 pr κ N marked L
+  apply le_trans.real _ _ _ hmain
+  apply rpow.mono_exp (p : ℝ) _ _ hp1r
+  have hfN : 0 ≤ (nP : ℝ) * (N : ℝ) ^ 3 := mul_nonneg.real _ _ (cast_nonneg.real nP) (pow_nonneg.real (N : ℝ) 3 (cast_nonneg.real N))
+  have hL1 : (L : ℝ) + 1 ≤ 1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ) := by linarith
+  have k := mul_le_mul_of_nonneg_left.real _ _ _ hL1 hfN
+  linarith
+
+-- Lean `norm_jet_minorProd_le_of_hasNormalForm` over nP places with a partner rule pr.
++ norm_jet_minor_prod_le_of_has_normal_form (d p : ℕ) (hd : is_prime_nat d) (hd4 : d % 4 = 3) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1)
+    (nP : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP (N * n) (partner_exps d p) pr vp l F)
+    (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p nP pr κ N -
+        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hw0 : ∀ e : ℕ, partner_exps d p e → ∀ τ < nP, ∀ h b : ℕ, b < N → κ τ 1 ≠ 0 → κ (pr e τ) h ≠ 0 →
+      (fun _ => False) τ ∨ (h = 1 ∧ (fun _ => False) (pr e τ)) → (fun _ _ _ => 0) τ 1 b ≠ 0 ∨ (fun _ _ _ => 0) (pr e τ) h b ≠ 0
+    intro e he τ hτ h b hb h1 h2 hm
+    exfalso
+    obtain hm1 | hm2 := hm
+    · exact hm1
+    · exact hm2.2
+  have hmain := norm_jet_minor_prod_le_of_charges d p hd hd4 v hv hp vp hvp l hl nP pr hpr N n F hF (fun _ => False) (fun _ _ _ => 0) κ T hT hw0 y hy
+  rw [erase_height_one.empty, filling_charge.zero, cast_zero.real] at hmain
+  have e : (0 : ℝ) - (predicted_divisibility d p nP pr κ N + gamma_prime d p * ((boxes nP N κ : ℝ) - (boxes nP N κ : ℝ)) -
+      (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) =
+      -(predicted_divisibility d p nP pr κ N - (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) := by ring
+  rw [e] at hmain
+  exact hmain
+
+-- ====================================================================================
+-- SECTION 11: THE HEADLINES FOR THE FIELD OF LEVEL s (Lean `Parameters.*`)
+-- ====================================================================================
+
+-- Lean `Parameters.norm_jet_minorProd_le_of_isChargeExponent`: E = cm_field d N1, N1 = cm_N1 N0 s, its φ(N1) infinite
+-- places with the partner rule τ ↦ −p^e τ (`ctp.pr`), p not split, v(ϖ) = p^(−ρ_p), F with the normal form for the
+-- exponents e ∈ I_p° (integral λ = l), marked places and charges p^w with `is_charge_exponent`, a filling T of κ and
+-- integral matrices y_τ.  Then v(P_y(∂)F(0)) ≤ p^(m − (γ_p B − v(π_p) ∑_(e ≤ L, e ∈ I_p°) ∑_τ deduction_term − f N³ (L+1)))
+-- for every L with B < p^(L+1) (Lean: L = ⌊log_p B⌋), m = filling_charge, f = φ(N1).
++ cm_params.norm_jet_minor_prod_le_of_is_charge_exponent (N0 d s : ℕ) (hP : cm_params N0 d) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p))
+    (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p (euler_totient (cm_N1 N0 s)) (N * n) (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) vp l F)
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked w)
+    (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1)
+    (L : ℕ) (hL : boxes (euler_totient (cm_N1 N0 s)) N κ < p ^ (L + 1)) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) F) ≤
+      rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w T : ℝ) -
+        (gamma_prime d p * (boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) -
+          pi_prime_val d p * (∑ e < L + 1, (if partner_exps d p e then (∑ τ < euler_totient (cm_N1 N0 s),
+            deduction_term p κ N marked τ (ctp.pr (cm_N1 N0 s) p e τ) e) else 0)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+  exact norm_jet_minor_prod_le_of_is_charge_exponent d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
+      (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF marked w hw κ T hT y hy L hL
+
+-- Lean `Parameters.norm_jet_minorProd_le_of_charges` (the count with charges): with κ° = κ without the columns of
+-- height one at the marked places, v(P_y(∂)F(0)) ≤ p^(m − (pred(κ°) + γ_p (B − B°) − f N³ (1 + log_p max(B, 1)))).
++ cm_params.norm_jet_minor_prod_le_of_charges (N0 d s : ℕ) (hP : cm_params N0 d) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p))
+    (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p (euler_totient (cm_N1 N0 s)) (N * n) (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) vp l F)
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ)
+    (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (hw : ∀ e : ℕ, partner_exps d p e → ∀ τ < euler_totient (cm_N1 N0 s), ∀ h b : ℕ, b < N → κ τ 1 ≠ 0 →
+      κ (ctp.pr (cm_N1 N0 s) p e τ) h ≠ 0 → marked τ ∨ (h = 1 ∧ marked (ctp.pr (cm_N1 N0 s) p e τ)) →
+      w τ 1 b ≠ 0 ∨ w (ctp.pr (cm_N1 N0 s) p e τ) h b ≠ 0)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) F) ≤
+      rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w T : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  exact norm_jet_minor_prod_le_of_charges d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
+      (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF marked w κ T hT hw y hy
+
+-- Lean `Parameters.norm_jet_minorProd_le_of_hasNormalForm` (THE COUNT): the valuation of the jet P_y(∂)F(0) of F along
+-- the product of minors is at least the predicted divisibility of κ less f N³ (1 + log_p max(B, 1)):
+-- v(P_y(∂)F(0)) ≤ p^(−(pred(κ) − f N³ (1 + log max(B, 1) / log p))).
++ cm_params.norm_jet_minor_prod_le_of_has_normal_form (N0 d s : ℕ) (hP : cm_params N0 d) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p))
+    (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p (euler_totient (cm_N1 N0 s)) (N * n) (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) vp l F)
+    (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) F) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  exact norm_jet_minor_prod_le_of_has_normal_form d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
+      (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF κ T hT y hy
+
+#axioms norm_jet_le_of_is_homogeneous
+#axioms column_det_prod.is_homogeneous
+#axioms minor_prod.eval
+#axioms jet_column_det_prod_subst
+#axioms dvd_subst_coupling_direction_subst
+#axioms deduction_at.mul_tsum
+#axioms deduction_term.mul_sum_le
+#axioms norm_jet_minor_prod_le_of_is_charge_exponent
+#axioms norm_jet_minor_prod_le_of_charges
+#axioms norm_jet_minor_prod_le_of_has_normal_form
+#axioms cm_params.norm_jet_minor_prod_le_of_is_charge_exponent
+#axioms cm_params.norm_jet_minor_prod_le_of_charges
+#axioms cm_params.norm_jet_minor_prod_le_of_has_normal_form

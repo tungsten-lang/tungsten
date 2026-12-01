@@ -76,7 +76,7 @@ import modular.localized_vacuum_box
 import modular.separated_vacuum_modes
 import modular.translated_principal_level
 import modular.class_delta_period
-import modular.refined_vacuum_slices
+import modular.refined_packet_support
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -940,6 +940,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.glued_vacuum_slices
 #axioms SplitPrincipalPlaces.refined_vacuum_bound
 #axioms cfam_abs.bounded_slice_sums
+#axioms SplitPrincipalPlaces.refined_center_family
+#axioms SplitPrincipalPlaces.refined_tensor_denominator
+#axioms SplitPrincipalPlaces.refined_vacuum_blocks
 #axioms CartanBlock.weighted_period_basis
 #axioms schur.realizes_theta_cartan.compact_conjugate_row
 #axioms FiniteVacuumPacket.value_of_fixes_at_level

@@ -1,0 +1,128 @@
+-- Each squared-grid Fourier slice has finite adelic support with a common denominator.
+import modular.refined_vacuum_slices
+import modular.cm_packet_conductor
+
++ cm_finite_phase.family.of_finite_values (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (k : ℕ) (v : Vec k) (X : (ℂ → ℝ) → ℂ)
+    (field : ∀ i<k, E (v i)) (range : ∀ w : ℂ → ℝ, cfin_place w → X w=complex.zero ∨ ∃ i<k, X w=v i)
+    (coherent : ∀ a b : ℂ → ℝ, cnf_same E a b → X a=X b) : cm_finite_phase.family E X
+  refine ⟨?_,coherent,?_⟩
+  · intro w fw; obtain zero | member := range w fw
+    · rw [zero]; exact nf.1.1.1
+    · obtain ⟨i,ii,eq⟩ := member; rw [eq]; exact field i ii
+  · set ok := fun i B => ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → w (v i)≤1 with ho
+    set lim := fun i => choice (ok i) with hl
+    have bound : ∀ i<k, ok i (lim i)
+      intro i ii; rw [hl]; apply choice.spec; rw [ho]; exact (cm_finite_phase.family.constant E n nf (v i) (field i ii)).restricted
+    use (∑ i<k, lim i); intro p w pw large; obtain zero | member := range w ⟨p,pw⟩
+    · rw [zero,cpadic_place.zero p w pw]; linarith
+    · obtain ⟨i,ii,eq⟩ := member; rw [eq]; have le:=single_le_sum.nat lim k i (by intro u uu; omega) ii
+      have bd:=bound i ii; rw [ho] at bd; exact bd p w pw (by omega)
+
++ SplitPrincipalPlaces.refined_center_family (V : SplitPrincipalPlaces) (N0 d s m h i : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) :
+    let N := cm_N1 N0 s in cm_finite_phase.family (cm_field d N) (fun w => V.refined_center d N m h w i)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set R := V.frequency_radix m with hR
+  set v := fun k => cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k*V.prime k) (nfmk.digit (nfmk.square_radix R) (V.count*m) h (k*m+i)) with hv
+  set X := fun w => V.refined_center d N m h w i with hx
+  set sel := fun (A : ℕ → Prop) => if ∃ k : ℕ, A k then v (choice A) else complex.zero with hs
+  have val : ∀ w : ℂ → ℝ, X w=sel (V.dual_index E w) := by intro w; rw [hx,hs,hv,hR,hE]; unfold SplitPrincipalPlaces.refined_center; trivial
+  have d4:=cm_params.d_mod4 N0 d par; have np:=cm_params.N1_pos N0 d s par; have nd:=cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf:=cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  have star:=cm_field.conj_closed d N par.d_prime d4 np nd; rw [←hE] at star
+  apply cm_finite_phase.family.of_finite_values E _ nf V.count v X
+  · intro k kk; set p := V.prime k with hp; set w := V.place k with hw; have ok:=split.valid k kk; have sp:=split.split k kk; rw [←hp,←hw] at ok; rw [←hp,hN] at sp
+    have scale:=cm_split.weil_scale_unit N0 d s p w par ok sp; rw [←hN] at scale
+    have nz : cm_split.weil_scale d N w≠complex.zero := by intro zero; rw [zero,cpadic_place.zero p w ok] at scale; linarith
+    have positive : 0<p*p := by have pr:=ok.1.1; nlinarith
+    rw [hv,←hp,←hw]; unfold cm_split.dual_frequency; apply star
+    have mem:=cm_split.weil_scale_mem d N w par.d_prime d4 np nd; rw [←hE] at mem
+    exact nf.1.1.2.2.2.2 _ _ (nf.1.2 _ mem nz) (nf.1.1.2.2.2.2 _ _ (nf.1.2 _ (csubfield.of_nat_mem E nf.1 (p*p)) (complex.of_real_nat_ne_zero (p*p) positive)) (csubfield.of_nat_mem E nf.1 (nfmk.digit (nfmk.square_radix R) (V.count*m) h (k*m+i))))
+  · intro w fw; rw [val,hs]; set A := V.dual_index E w with hA; by_cases yes : ∃ k : ℕ, A k
+    · rw [if_pos yes]; right; have sel0:=choice.spec A yes; rw [hA] at sel0; exact ⟨choice A,by rw [hA]; exact sel0.1,rfl⟩
+    · rw [if_neg yes]; left; rfl
+  · intro a b same; have cs:=cnf_same.conjugate E star a b same
+    have eq : V.dual_index E a=V.dual_index E b
+      funext k; constructor
+      · intro hit; exact ⟨hit.1,cnf_same.trans E _ _ _ hit.2 cs⟩
+      · intro hit; exact ⟨hit.1,cnf_same.trans E _ _ _ hit.2 (cnf_same.symm E _ _ cs)⟩
+    rw [val a,val b,eq]
+
+-> SplitPrincipalPlaces.refined_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (sample : ℕ → ℂ) : FiniteVacuumPacket :=
+  let F := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) in let Y := V.refined_center d N m in
+  FiniteVacuumPacket.mk m F.dim Y (F.coordinates sample) (fun h => cm_adelic.translate_phase d N m (Y h))
+
+-> SplitPrincipalPlaces.refined_tensor (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (d N m : ℕ) (sample : ℕ → ℂ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.tensor d N m 2 (fun k => if k=0 then V.refined_packet d N m sample else T)
+
++ SplitPrincipalPlaces.refined_tensor_value (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (d N m : ℕ) (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let F := V.refined_tensor T d N m sample in F.act d N (cm_adelic.vacuum d N m) x=V.refined_vacuum_value T d N m sample x
+  set U := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) with hU
+  set H := V.refined_packet d N m sample with hH
+  have size : H.terms=U.dim := by rw [hH,hU]; rfl
+  have coeff : H.coefficient=U.coordinates sample := by rw [hH,hU]; rfl
+  have center : H.center=V.refined_center d N m := by rw [hH]; rfl
+  unfold SplitPrincipalPlaces.refined_tensor SplitPrincipalPlaces.refined_vacuum_value; rw [←hH,←hU,FiniteVacuumPacket.tensor_act_sum,size,coeff,center]
+  unfold MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh; unfold FiniteVacuumPacket.chosen_kernel; rw [←csum.scale_right]; apply csum.congr; intro j jj; ring
+
++ SplitPrincipalPlaces.refined_tensor_denominator (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (size : T.coordinates=m) (pos : 0<T.terms)
+    (family : ∀ h<T.terms, ∀ i<T.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => T.center h w i)) :
+    let N := cm_N1 N0 s in ∃ D : ℕ, 1≤D ∧ ∀ sample : ℕ → ℂ, (V.refined_tensor T d N m sample).centers_cleared D
+  set N := cm_N1 N0 s with hN; set z := fun (_ : ℕ) => complex.zero with hz; set H := V.refined_packet d N m z with hH
+  set J := fun (k : ℕ) => if k=0 then H else T with hJ
+  have dp:=par.d_prime; have d4:=cm_params.d_mod4 N0 d par; have np:=cm_params.N1_pos N0 d s par; have nd:=cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have shape : H.coordinates=m := by rw [hH]; rfl
+  have hpos : 0<H.terms
+    rw [hH]; change 0<prod_below (V.count*m) (nfmk.square_radix (V.frequency_radix m)); apply nfmk.prod_positive
+    have pr:=SplitPrincipalPlaces.radix_positive V m (by intro k kk; have positive:=(split.valid k kk).1.1; omega)
+    intro t tt; exact mul_pos.nat _ _ (pr t tt) (pr t tt)
+  have ch : ∃ D : ℕ, 1≤D ∧ H.centers_cleared D
+    apply FiniteVacuumPacket.family_denominator H d N dp d4 np nd; intro b bb i ii
+    have center : H.center b=V.refined_center d N m b := by rw [hH]; rfl
+    rw [center,hN]; have sp := split; rw [hN] at sp; exact SplitPrincipalPlaces.refined_center_family V N0 d s m b i piG par sp
+  have tame:=FiniteVacuumPacket.family_denominator T d N dp d4 np nd family
+  obtain ⟨D,positive,clear⟩ := FiniteVacuumPacket.tensor_clear d N m 2 J
+    (by intro k kk; rw [hJ]; by_cases yes : k=0; (rw [if_pos yes]; exact hpos); (rw [if_neg yes]; exact pos))
+    (by intro k kk; rw [hJ]; by_cases yes : k=0; (rw [if_pos yes]; exact shape); (rw [if_neg yes]; exact size))
+    (by intro k kk; rw [hJ]; by_cases yes : k=0; (rw [if_pos yes]; exact ch); (rw [if_neg yes]; exact tame))
+  use D; refine ⟨positive,?_⟩; intro sample
+  set K := fun (k : ℕ) => if k=0 then V.refined_packet d N m sample else T with hK
+  have counts : (fun k => (K k).terms)=(fun k => (J k).terms)
+    funext k; rw [hK,hJ,hH]; by_cases yes : k=0; (rw [if_pos yes,if_pos yes]; rfl); (rw [if_neg yes,if_neg yes])
+  have modes : ∀ k b, (K k).center b=(J k).center b
+    intro k b; rw [hK,hJ,hH]; by_cases yes : k=0; (rw [if_pos yes,if_pos yes]; rfl); (rw [if_neg yes,if_neg yes])
+  have form : V.refined_tensor T d N m sample=FiniteVacuumPacket.tensor d N m 2 K := by rw [hK]; unfold SplitPrincipalPlaces.refined_tensor; trivial
+  rw [form]; intro h hh i ii p w pw
+  change h<prod_below 2 (fun k => (K k).terms) at hh; rw [counts] at hh
+  change w (complex.mul (ccm_box.den D) (cm_adelic.center_sum 2 (fun k => (K k).center (nfmk.digit (fun u => (K u).terms) 2 h k)) w i))≤1; rw [counts]
+  set b := nfmk.digit (fun k => (J k).terms) 2 h with hb
+  have eq : (fun k => (K k).center (b k))=(fun k => (J k).center (b k)) := by funext k; exact modes k (b k)
+  rw [eq]; have bd := clear h hh i ii p w pw
+  change w (complex.mul (ccm_box.den D) (cm_adelic.center_sum 2 (fun k => (J k).center (nfmk.digit (fun u => (J u).terms) 2 h k)) w i))≤1 at bd
+  rw [←hb] at bd; exact bd
+
+#axioms SplitPrincipalPlaces.refined_tensor_denominator
+
+-- A single gluing class has an explicit expansion in products of two physical block vacua.
++ SplitPrincipalPlaces.refined_vacuum_blocks (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s a b : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (dim : T.coordinates=a+b)
+    (family : ∀ h<T.terms, ∀ i<T.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => T.center h w i))
+    (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<a+b, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => x w i)) :
+    let N := cm_N1 N0 s in let m := a+b in let U := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) in
+    let Y := fun h k => cm_adelic.shift (V.refined_center d N m h) (T.center k) in
+    V.refined_vacuum_value T d N m sample x=U.sample_value (fun h => csum T.terms (fun k => complex.mul (T.coefficient k)
+      (complex.mul (cm_adelic.vacuum_translate d N a (Y h k) x) (cm_adelic.vacuum_translate d N b (cm_adelic.tail a (Y h k)) (cm_adelic.tail a x))))) sample
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := a+b with hm
+  set Y := fun h k => cm_adelic.shift (V.refined_center d N m h) (T.center k) with hY
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have fm : ∀ (h k : ℕ), k<T.terms → ∀ i<m, cm_finite_phase.family E (fun w => Y h k w i)
+    intro h k kk i ii; have sp := split; rw [hN] at sp; have left := SplitPrincipalPlaces.refined_center_family V N0 d s m h i piG par sp; rw [←hN,←hE] at left
+    have right := family k kk i (by rw [dim]; exact ii)
+    rw [hY]; unfold cm_adelic.shift; exact cm_finite_phase.family.add E field _ _ left right
+  unfold SplitPrincipalPlaces.refined_vacuum_value MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh; congr 1
+  unfold FiniteVacuumPacket.chosen_kernel; apply csum.congr; intro k kk; congr 1
+  have both := fm h k kk; rw [hm,hE] at both
+  have law := cm_adelic.vacuum_translate.blocks d N a b par.d_prime d4 np nd (Y h k) x both (by rw [←hm,←hE]; exact fx)
+  rw [←hm,hY] at law; exact law
+
+#axioms SplitPrincipalPlaces.refined_vacuum_blocks

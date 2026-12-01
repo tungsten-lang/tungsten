@@ -1,0 +1,834 @@
+-- The theta functional on finite test functions, and jet series
+-- (Lean: Lib/Weil/Construction/ThetaJets.lean `Space.jetSeries`, `Space.jet_jetSeries_eq_theta`, and
+-- New/Derivatives/FormalGroup/Resolution.lean `Space.jetSeries_mul_eq_rescale`).
+--
+-- Encoding (on Codex's finite function model).  A finite test is f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, a function of finite-adelic
+-- place families; the model tests are the packet tests `cthj.packet_test F d N` = F.act d N (cm_adelic.vacuum d N m)
+-- (finite sums of Heisenberg translates of the finite vacuum).  A rational vector γ ∈ Eⁿ is g : ℕ → ℂ with g i ∈ E for
+-- i < n and g i = 0 for i ≥ n (`cthj.rat_vec d N1 n`, E = cm_field d N1).  An archimedean vector is phi : (ℕ → ℂ) → ℂ on
+-- ℂ^X; the Fock vector of a polynomial P is `fock.poly_vector X D cthj.std_signs P` (x ↦ P(conj x)·exp(−|x|²/2), all
+-- signs +1 as in the standard space), and v_e = `cthj.mono_vec X e` is the one of the monomial z^e.
+--
+-- The theta functional of the pure tensor phi ⊗ f is the unordered sum over rational vectors (`cfam_sum`)
+--     θ(phi ⊗ f) = ∑_{γ ∈ Eⁿ} phi(A γ) · f(Fn γ),
+-- with an archimedean image A and a finite image Fn: `cthj.has_theta R A Fn phi f S` (the sum converges to S) and the
+-- value `cthj.theta R A Fn phi f` (0 when not summable, as Lean's tsum).  Everything is a function of the values of the
+-- test, never of a packet presentation.  The brief's encoding is `cthj.std_theta d N1 n` / `cthj.std_jet_series`:
+-- A = ctp.coord d N1 n (x_(s n + i) = τ_s(γ_i), whose conjugate is ctp.dagger) and Fn = cthj.fin (γ at every place), with
+-- X = φ(N1) n variables.  θ is defined only where the series converges; it is not extended to the whole standard space.
+--
+-- Normalization against Lean's V.θ.  Lean's V.θ (AdelicRepresentation.lean `rawTheta`, `θ`) is a chosen invariant bounded
+-- functional on the Heisenberg model, normalized by mean |θ(ϱ(x)vac)|² = 1, its phase fixed by a `choose` (`lineTheta`).
+-- By `hasSum_modelInner` with f' = vac and `modelInner_heisenbergOp_vacElem`, V.θ(F)·conj V.θ(vac) = ∑_γ F(vecAtPoint γ)
+-- for every datum F; for F = v ⊗ f with f in the finite part the Fock reproducing property gives F(realVec y + z) =
+-- v(y)·f_fin(z), and `vecAtPoint_eq_adelicSum` (standard V) puts γ at (realImage γ, finiteImage γ).  Hence
+--     V.θ(v ⊗ f) = c_V · ∑_γ v(realImage γ) · f_fin(finiteImage γ),   c_V = (conj V.θ(vac))⁻¹,
+-- realImage γ = √(2π Im τ(ȷ))·τ(γ_i), finiteImage γ = α⁻¹γ.  That is `cthj.theta` with A = `cthj.scaled_coord d N1 n kap`,
+-- kap s = √(2π Im τ_s(ȷ)), and Fn = `cthj.scaled_fin u`, u w = α_w⁻¹ (in Codex's coordinates complex.inv (cm_weil_alpha_at
+-- d N1 w)), times the constant c_V, which Lean does not compute.  The brief's `cthj.std_theta` takes kap = 1, u = 1 and
+-- no constant.  This comparison is a derivation from the Lean definitions, not a Satori theorem.
+--
+-- This module proves:
+--   1. Presentation independence and linearity in the test: `cthj.theta_congr`, `cthj.has_theta_congr`,
+--      `cthj.has_theta_add_test`, `cthj.has_theta_smul_test`, `cthj.theta_add_test`, `cthj.theta_smul_test` (no hypothesis),
+--      `cthj.jet_series_congr`, `cthj.jet_series_add_test`, `cthj.jet_series_smul_test`, `cthj.packet_presentation`;
+--      finite linearity in the archimedean vector `cthj.has_theta_csum`.
+--   2. `cthj.jet_jet_series_eq_theta` (Lean `Space.jet_jetSeries_eq_theta`): mv_jet X D P (jet series at a) =
+--      θ(poly_vector (P(a z)) ⊗ f), for every box bound D, assuming each monomial vector is summable
+--      (`cthj.jet_summable`); `cthj.std_jet_jet_series_eq_theta`; and `cthj.packet_jet_jet_series_eq_theta`, where that
+--      hypothesis is proved for packet tests on a lattice chart (`cthj.jet_summable_of_chart`).
+--   3. `cthj.jet_series_mul_eq_rescale` (Lean `Space.jetSeries_mul_eq_rescale`), `cthj.std_jet_series_mul_eq_rescale`.
+--   4. The specialization.  `cthj.sum_of_enum`: an injective enumeration of the support with bounded absolute partial sums
+--      computes θ and its ordinary partial sums converge to it.  `cthj.schur_specialization`, `cthj.theta_eq_schur_series`:
+--      for a SchurThetaFamily T with T.lattice_chart and 1 ≤ T.frame.dim, an injective enumeration gam of rational vectors
+--      covering the support of a bounded test f, with T.frame.synthesize (T.point k) = conj (A (gam k)) on the letter
+--      variables and frame energy |A (gam k)|²/2, θ(poly_vector (T.letters.poly T.places v) ⊗ f) converges absolutely to
+--      T.series v (k ↦ f (Fn (gam k))), and T.partial converges to it.  `cthj.packet_specialization` (packet tests,
+--      support covered by the packet boxes, bound ∑|coefficients| proved) and `cthj.std_packet_specialization` (the brief's
+--      encoding, coordinates given by ctp.dagger).  `cthj.frame_specialization`: on a lattice chart
+--      (`cthj.lattice_enum`) every polynomial vector of degree ≤ D is absolutely summable against a bounded test.
+--
+-- Deviations from the Lean statements.  (a) Lean's V.θ is a continuous linear functional on all of 𝒮 V; here θ is an
+-- unordered sum, so additivity in the test and in the archimedean vector, and `jet_jetSeries_eq_theta`, carry
+-- summability hypotheses (discharged on lattice charts).  (b) Lean's jet of a polynomial needs no degree bound; Satori's
+-- `mv_jet X D P` truncates P to the box [0, D]^X, and the theorem holds for every D with the same truncation on the right.
+-- (c) Rescaling is the uniform `sernau.mvps_rescale X a`.  (d) Not proved: Lean `taylor_line_eq_subst_jetSeries`
+-- (TightFrames.lean; the jet series as the Taylor series of the entire theta function along lines).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import limit_order
+import analysis.family_sum_support
+import analysis.gaussian_shells
+import analysis.cm_jet_count
+import analysis.power_series
+import algebra.polynomial_line
+import modular.fock_compact_weil
+import modular.cm_theta_series
+import modular.cm_heisenberg_action
+import modular.cm_vacuum_block_product
+
+-- ====================================================================================
+-- SECTION 1: THE THETA FUNCTIONAL AS AN UNORDERED SUM OVER RATIONAL VECTORS
+-- ====================================================================================
+
+-- The value of an unordered sum: the sum when the family is summable, 0 otherwise (as Lean's tsum).
+-> cthj.usum (P : α → Prop) (g : α → ℂ) : ℂ := if (∃ S : ℂ, cfam_sum P g S) then choice (cfam_sum P g) else complex.zero
+
++ cthj.usum_eq (P : α → Prop) (g : α → ℂ) (S : ℂ) (hS : cfam_sum P g S) : cthj.usum P g = S
+  have ex : ∃ T : ℂ, cfam_sum P g T := ⟨S, hS⟩
+  unfold cthj.usum; rw [if_pos ex]
+  have sp := choice.spec (cfam_sum P g) ex
+  exact cfam_sum.unique P g (choice (cfam_sum P g)) S sp hS
+
++ cthj.usum_not (P : α → Prop) (g : α → ℂ) (hn : ¬ (∃ S : ℂ, cfam_sum P g S)) : cthj.usum P g = complex.zero
+  unfold cthj.usum; rw [if_neg hn]
+
++ cthj.usum_congr (P : α → Prop) (g g' : α → ℂ) (same : ∀ x : α, P x → g x = g' x) : cthj.usum P g = cthj.usum P g'
+  by_cases ex : ∃ S : ℂ, cfam_sum P g S
+  · obtain ⟨S, hS⟩ := ex
+    have hS' : cfam_sum P g' S := cfam_sum.congr P P g g' S (by intro a; constructor <;> intro u <;> exact u) same hS
+    rw [cthj.usum_eq P g S hS, cthj.usum_eq P g' S hS']
+  · have ex' : ¬ (∃ S : ℂ, cfam_sum P g' S)
+      intro e; obtain ⟨S, hS⟩ := e; apply ex; use S
+      exact cfam_sum.congr P P g' g S (by intro a; constructor <;> intro u <;> exact u) (by intro x hx; rw [same x hx]) hS
+    rw [cthj.usum_not P g ex, cthj.usum_not P g' ex']
+
+-- The term at a rational vector g of the theta series of the pure tensor phi ⊗ f: phi at the archimedean
+-- image A g times the finite test f at the finite image Fn g.
+-> cthj.term (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) : ℂ := complex.mul (phi (A g)) (f (Fn g))
+
+-- θ(phi ⊗ f) = S: the unordered sum over the rational vectors (predicate R) converges to S.
+-> cthj.has_theta (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : ℂ) : Prop := cfam_sum R (cthj.term A Fn phi f) S
+
+-- The value θ(phi ⊗ f) (0 when the series is not summable).
+-> cthj.theta (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ℂ := cthj.usum R (cthj.term A Fn phi f)
+
++ cthj.theta_eq (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : ℂ) (hS : cthj.has_theta R A Fn phi f S) : cthj.theta R A Fn phi f = S
+  unfold cthj.theta; exact cthj.usum_eq R (cthj.term A Fn phi f) S hS
+
+-- Presentation independence: θ reads the finite test only through its values at the finite images of
+-- rational vectors, and the archimedean vector only at their archimedean images.
++ cthj.theta_congr (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi phi' : (ℕ → ℂ) → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (arch : ∀ g : ℕ → ℂ, R g → phi (A g) = phi' (A g)) (fin : ∀ g : ℕ → ℂ, R g → f (Fn g) = f' (Fn g)) :
+    cthj.theta R A Fn phi f = cthj.theta R A Fn phi' f'
+  unfold cthj.theta; apply cthj.usum_congr; intro g hg; unfold cthj.term; rw [arch g hg, fin g hg]
+
++ cthj.has_theta_congr (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi phi' : (ℕ → ℂ) → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : ℂ)
+    (arch : ∀ g : ℕ → ℂ, R g → phi (A g) = phi' (A g)) (fin : ∀ g : ℕ → ℂ, R g → f (Fn g) = f' (Fn g))
+    (hS : cthj.has_theta R A Fn phi f S) : cthj.has_theta R A Fn phi' f' S
+  unfold cthj.has_theta at hS ⊢
+  apply cfam_sum.congr R R (cthj.term A Fn phi f) (cthj.term A Fn phi' f') S (by intro a; constructor <;> intro u <;> exact u) _ hS
+  intro g hg; unfold cthj.term; rw [arch g hg, fin g hg]
+
+-- Linearity in the finite test.
++ cthj.has_theta_add_test (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi : (ℕ → ℂ) → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S S' : ℂ)
+    (hS : cthj.has_theta R A Fn phi f S) (hS' : cthj.has_theta R A Fn phi f' S') :
+    cthj.has_theta R A Fn phi (fun z => complex.add (f z) (f' z)) (complex.add S S')
+  unfold cthj.has_theta at hS hS' ⊢
+  have sum := cfam_sum.add R (cthj.term A Fn phi f) (cthj.term A Fn phi f') S S' hS hS'
+  apply cfam_sum.congr R R _ _ _ (by intro a; constructor <;> intro u <;> exact u) _ sum
+  intro g hg; unfold cthj.term; ring
+
++ cthj.has_theta_smul_test (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c S : ℂ) (hS : cthj.has_theta R A Fn phi f S) :
+    cthj.has_theta R A Fn phi (fun z => complex.mul c (f z)) (complex.mul c S)
+  unfold cthj.has_theta at hS ⊢
+  have sum := cfam_sum.const_mul R (cthj.term A Fn phi f) S c hS
+  apply cfam_sum.congr R R _ _ _ (by intro a; constructor <;> intro u <;> exact u) _ sum
+  intro g hg; unfold cthj.term; ring
+
++ cthj.theta_add_test (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi : (ℕ → ℂ) → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (sf : ∃ S : ℂ, cthj.has_theta R A Fn phi f S) (sf' : ∃ S : ℂ, cthj.has_theta R A Fn phi f' S) :
+    cthj.theta R A Fn phi (fun z => complex.add (f z) (f' z)) = complex.add (cthj.theta R A Fn phi f) (cthj.theta R A Fn phi f')
+  obtain ⟨S, hS⟩ := sf; obtain ⟨S', hS'⟩ := sf'
+  rw [cthj.theta_eq R A Fn phi f S hS, cthj.theta_eq R A Fn phi f' S' hS']
+  exact cthj.theta_eq R A Fn phi _ _ (cthj.has_theta_add_test R A Fn phi f f' S S' hS hS')
+
+-- Scalars come out of θ with no summability hypothesis: a nonzero multiple of a non-summable test
+-- is not summable.
++ cthj.theta_smul_test (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ) :
+    cthj.theta R A Fn phi (fun z => complex.mul c (f z)) = complex.mul c (cthj.theta R A Fn phi f)
+  by_cases ex : ∃ S : ℂ, cthj.has_theta R A Fn phi f S
+  · obtain ⟨S, hS⟩ := ex
+    rw [cthj.theta_eq R A Fn phi f S hS]
+    exact cthj.theta_eq R A Fn phi _ _ (cthj.has_theta_smul_test R A Fn phi f c S hS)
+  · have zero : cthj.theta R A Fn phi f = complex.zero
+      unfold cthj.theta; apply cthj.usum_not; intro e; apply ex; obtain ⟨S, hS⟩ := e; use S; exact hS
+    rw [zero, complex.mul_zero]
+    by_cases c0 : c = complex.zero
+    · have z : cthj.has_theta R A Fn phi (fun z => complex.mul c (f z)) complex.zero
+        have triv : cfam_sum R (fun g => complex.zero) complex.zero
+          intro eps heps; use 0, (fun _ => fun _ => complex.zero); refine ⟨cfam_list.empty R _, ?_⟩
+          intro K x hx hc
+          have e : csum K (fun j => complex.zero) = complex.zero := by apply csum.zero_of_all_zero; intro i hi; rfl
+          rw [e, complex.sub_self, complex.abs_zero]; exact heps
+        unfold cthj.has_theta; apply cfam_sum.congr R R (fun g => complex.zero) _ complex.zero (by intro a; constructor <;> intro u <;> exact u) _ triv
+        intro g hg; unfold cthj.term; rw [c0]; ring
+      exact cthj.theta_eq R A Fn phi _ _ z
+    · unfold cthj.theta; apply cthj.usum_not; intro e; apply ex; obtain ⟨S, hS⟩ := e
+      use complex.mul (complex.inv c) S
+      have back := cthj.has_theta_smul_test R A Fn phi (fun z => complex.mul c (f z)) (complex.inv c) S hS
+      apply cthj.has_theta_congr R A Fn phi phi _ f _ (by intro g hg; rfl) _ back
+      intro g hg
+      have inv := complex.inv_mul_cancel c c0
+      calc complex.mul (complex.inv c) (complex.mul c (f (Fn g))) = complex.mul (complex.mul (complex.inv c) c) (f (Fn g)) := by ring
+           _ = f (Fn g) := by rw [inv, complex.one_mul]
+
+-- The zero family sums to zero.
++ cthj.cfam_zero (P : α → Prop) : cfam_sum P (fun x => complex.zero) complex.zero
+  intro eps heps
+  refine ⟨0, (fun (j : ℕ) => ε (fun a : α => True)), cfam_list.empty P (fun (j : ℕ) => ε (fun a : α => True)), ?_⟩
+  intro K x hx hc
+  have e : csum K (fun j => complex.zero) = complex.zero := by apply csum.zero_of_all_zero; intro i hi; rfl
+  rw [e, complex.sub_self, complex.abs_zero]; exact heps
+
+-- Linearity in the archimedean vector, for finite linear combinations of summable vectors.
++ cthj.has_theta_csum (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (m : ℕ) (c : ℕ → ℂ) (phis : ℕ → (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (Ss : ℕ → ℂ)
+    (each : ∀ j < m, cthj.has_theta R A Fn (phis j) f (Ss j)) :
+    cthj.has_theta R A Fn (fun x => csum m (fun j => complex.mul (c j) (phis j x))) f (csum m (fun j => complex.mul (c j) (Ss j)))
+  have hrec : ∀ k : ℕ, k ≤ m → cthj.has_theta R A Fn (fun x => csum k (fun j => complex.mul (c j) (phis j x))) f (csum k (fun j => complex.mul (c j) (Ss j)))
+    intro k
+    induction k with h0 r ih hr
+    · rw [csum.zero]; unfold cthj.has_theta
+      apply cfam_sum.congr R R (fun x => complex.zero) _ complex.zero (by intro a; constructor <;> intro u <;> exact u) _ (cthj.cfam_zero R)
+      intro g hg; unfold cthj.term; rw [csum.zero, complex.zero_mul]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have ihr := ih (by omega); unfold cthj.has_theta at ihr
+      have er := each r (by omega); unfold cthj.has_theta at er
+      have step := cfam_sum.add R _ _ _ _ ihr (cfam_sum.const_mul R (cthj.term A Fn (phis r) f) (Ss r) (c r) er)
+      rw [csum.succ r (fun j => complex.mul (c j) (Ss j))]; unfold cthj.has_theta
+      apply cfam_sum.congr R R _ _ _ (by intro a; constructor <;> intro u <;> exact u) _ step
+      intro g hg; unfold cthj.term; rw [csum.succ r (fun j => complex.mul (c j) (phis j (A g)))]; ring
+  exact hrec m (by omega)
+
+-- ====================================================================================
+-- SECTION 2: FOCK VECTORS OF MONOMIALS AND THE JET SERIES
+-- ====================================================================================
+
+-- All signs +1 (the standard space): the holomorphic coordinates are the complex conjugates.
+-> cthj.std_signs (i : ℕ) : Prop := False
+
++ cthj.hol_std (x : ℕ → ℂ) : fock.hol_coord cthj.std_signs x = (fun i => complex.conj (x i))
+  funext i; have no : ¬ cthj.std_signs i := by unfold cthj.std_signs; trivial
+  unfold fock.hol_coord; rw [if_neg no]
+
+-- The Fock vector v_e of the monomial z^e in X variables (Lean `polyVector (realSigns E s) (monomial e 1)`):
+-- x ↦ conj(x)^e · exp(−|x|²/2).
+-> cthj.mono_vec (X : ℕ) (e : ℕ → ℕ) : (ℕ → ℂ) → ℂ :=
+  fock.poly_vector X (sernau.midx_deg X e) cthj.std_signs (sernau.mvps_monomial X e complex.one)
+
++ cthj.mono_vec_eq (X : ℕ) (e : ℕ → ℕ) (he : sernau.is_midx X e) (x : ℕ → ℂ) :
+    cthj.mono_vec X e x = complex.mul (mvpoly.monom_eval X e (fock.hol_coord cthj.std_signs x)) (fock.vacuum X x)
+  have bound : ∀ v < X, e v ≤ sernau.midx_deg X e := by intro v hv; exact cms2.le_deg X e v hv
+  unfold cthj.mono_vec fock.poly_vector
+  rw [mvpoly.eval_monomial X (sernau.midx_deg X e) e complex.one (fock.hol_coord cthj.std_signs x) he bound, complex.one_mul]
+
+-- A polynomial vector is the finite combination of the monomial vectors with its coefficients.
++ cthj.poly_vector_expand (X D : ℕ) (Q : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    fock.poly_vector X D cthj.std_signs Q x =
+      csum (sernau.box_card X (fun _ => D)) (fun idx => complex.mul (Q (sernau.box_at X (fun _ => D) idx)) (cthj.mono_vec X (sernau.box_at X (fun _ => D) idx) x))
+  unfold fock.poly_vector mvpoly.eval
+  rw [← csum.scale_right]
+  apply csum.congr; intro idx hidx
+  have mid : sernau.is_midx X (sernau.box_at X (fun _ => D) idx) := ((sernau.box_at_spec X (fun _ => D)).2.1 idx hidx).1
+  rw [cthj.mono_vec_eq X (sernau.box_at X (fun _ => D) idx) mid x]; ring
+
+-- a^|e| / e!, the scale of the coefficient of z^e.
+-> cthj.jet_coeff (X : ℕ) (a : ℂ) (e : ℕ → ℕ) : ℂ :=
+  complex.mul (cpow_nat a (sernau.midx_deg X e)) (complex.inv (complex.of_real ((mvpoly.mfact X e : ℕ) : ℝ)))
+
+-- Lean `Space.jetSeries a f`: the series in X variables whose coefficient of z^e is a^|e|/e! · θ(v_e ⊗ f).
+-> cthj.jet_series (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (a : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (e : ℕ → ℕ) : ℂ :=
+  complex.mul (cthj.jet_coeff X a e) (cthj.theta R A Fn (cthj.mono_vec X e) f)
+
+-- Lean `Space.jetSeries_mul_eq_rescale`: scaling a by b' rescales the variables of the series at scale b by a.
++ cthj.jet_series_mul_eq_rescale (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (a b : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthj.jet_series X R A Fn (complex.mul a b) f = sernau.mvps_rescale X a (cthj.jet_series X R A Fn b f)
+  funext e; unfold cthj.jet_series cthj.jet_coeff sernau.mvps_rescale; rw [cpow_nat.mul_dist]; ring
+
+private + cthj_of_real_nat_ne (m : ℕ) (hm : 1 ≤ m) : complex.of_real ((m : ℕ) : ℝ) ≠ complex.zero
+  intro h0; rw [← complex.of_real_zero] at h0
+  have e := complex.of_real_inj ((m : ℕ) : ℝ) 0 h0
+  have pos := (cast_pos.real m).mpr (by omega)
+  linarith
+
+-- The monomial vectors are summable against f (each coefficient of the jet series is a convergent sum).
+-> cthj.jet_summable (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ e : ℕ → ℕ, sernau.is_midx X e → ∃ S : ℂ, cthj.has_theta R A Fn (cthj.mono_vec X e) f S
+
+-- Lean `Space.jet_jetSeries_eq_theta`: the jet P(∂) at 0 of the jet series at scale a is θ of the Fock vector of
+-- z ↦ P(a z) tensored with f.  Here D bounds the multi-degree box of P and P(a z) is `sernau.mvps_rescale X a P`.
++ cthj.jet_jet_series_eq_theta (X D : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (P : (ℕ → ℕ) → ℂ) (a : ℂ) (summable : cthj.jet_summable X R A Fn f) :
+    mv_jet X D P (cthj.jet_series X R A Fn a f) =
+      cthj.theta R A Fn (fock.poly_vector X D cthj.std_signs (sernau.mvps_rescale X a P)) f
+  have each : ∀ j < sernau.box_card X (fun _ => D), cthj.has_theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => D) j)) f
+      (cthj.theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => D) j)) f)
+    intro j hj
+    have mid : sernau.is_midx X (sernau.box_at X (fun _ => D) j) := ((sernau.box_at_spec X (fun _ => D)).2.1 j hj).1
+    have ex := summable (sernau.box_at X (fun _ => D) j) mid; obtain ⟨S, hS⟩ := ex
+    rw [cthj.theta_eq R A Fn _ f S hS]; exact hS
+  have lin := cthj.has_theta_csum R A Fn (sernau.box_card X (fun _ => D)) (fun j => sernau.mvps_rescale X a P (sernau.box_at X (fun _ => D) j))
+      (fun j => cthj.mono_vec X (sernau.box_at X (fun _ => D) j)) f (fun j => cthj.theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => D) j)) f) each
+  have fun_eq : fock.poly_vector X D cthj.std_signs (sernau.mvps_rescale X a P) =
+      (fun x => csum (sernau.box_card X (fun _ => D)) (fun j => complex.mul (sernau.mvps_rescale X a P (sernau.box_at X (fun _ => D) j)) (cthj.mono_vec X (sernau.box_at X (fun _ => D) j) x)))
+    funext x; exact cthj.poly_vector_expand X D (sernau.mvps_rescale X a P) x
+  rw [fun_eq, cthj.theta_eq R A Fn _ f _ lin]
+  unfold mv_jet mvpoly.fock_pairing
+  apply csum.congr; intro j hj
+  have nz := cthj_of_real_nat_ne (mvpoly.mfact X (sernau.box_at X (fun _ => D) j)) (mvpoly.mfact_pos X (sernau.box_at X (fun _ => D) j))
+  have inv := complex.mul_inv_cancel _ nz
+  unfold cthj.jet_series cthj.jet_coeff sernau.mvps_rescale
+  set m := complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) j) : ℕ) : ℝ) with hm
+  set t := cthj.theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => D) j)) f with ht
+  set p := P (sernau.box_at X (fun _ => D) j) with hp
+  set q := cpow_nat a (sernau.midx_deg X (sernau.box_at X (fun _ => D) j)) with hq
+  calc complex.mul m (complex.mul p (complex.mul (complex.mul q (complex.inv m)) t)) = complex.mul (complex.mul m (complex.inv m)) (complex.mul (complex.mul q p) t) := by ring
+       _ = complex.mul (complex.mul q p) t := by rw [inv, complex.one_mul]
+
+-- The jet series depends only on the values of the finite test at the finite images of rational vectors
+-- (two packet presentations of one test give the same series), and it is linear in the test.
++ cthj.jet_series_congr (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (a : ℂ)
+    (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (fin : ∀ g : ℕ → ℂ, R g → f (Fn g) = f' (Fn g)) :
+    cthj.jet_series X R A Fn a f = cthj.jet_series X R A Fn a f'
+  funext e; unfold cthj.jet_series
+  rw [cthj.theta_congr R A Fn (cthj.mono_vec X e) (cthj.mono_vec X e) f f' (by intro g hg; rfl) fin]
+
++ cthj.jet_series_add_test (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (a : ℂ)
+    (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (sf : cthj.jet_summable X R A Fn f) (sf' : cthj.jet_summable X R A Fn f') :
+    ∀ e : ℕ → ℕ, sernau.is_midx X e → cthj.jet_series X R A Fn a (fun z => complex.add (f z) (f' z)) e =
+      sernau.mvps_add (cthj.jet_series X R A Fn a f) (cthj.jet_series X R A Fn a f') e
+  intro e he; unfold cthj.jet_series sernau.mvps_add
+  rw [cthj.theta_add_test R A Fn (cthj.mono_vec X e) f f' (sf e he) (sf' e he)]; ring
+
++ cthj.jet_series_smul_test (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (a c : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthj.jet_series X R A Fn a (fun z => complex.mul c (f z)) = sernau.mvps_smul c (cthj.jet_series X R A Fn a f)
+  funext e; unfold cthj.jet_series sernau.mvps_smul; rw [cthj.theta_smul_test R A Fn (cthj.mono_vec X e) f c]; ring
+
+-- ====================================================================================
+-- SECTION 3: THE RATIONAL VECTORS OF E = cm_field d N1 AND THEIR IMAGES
+-- ====================================================================================
+
+-- γ ∈ Eⁿ, as a function ℕ → ℂ that vanishes from n on (one representative per vector).
+-> cthj.rat_vec (d N1 n : ℕ) (g : ℕ → ℂ) : Prop := (∀ i < n, cm_field d N1 (g i)) ∧ ∀ i : ℕ, n ≤ i → g i = complex.zero
+
+-- The finite image of γ: the place family w ↦ γ (the same rational coordinates at every finite place).
+-> cthj.fin (g : ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := g i
+
+-- The theta functional and the jet series of the brief's encoding: archimedean image x_(s n + i) = τ_s(γ_i)
+-- (`ctp.coord`, the flattening of `ctp.dagger`), finite image `cthj.fin`, X = φ(N1) n variables.
+-> cthj.std_theta (d N1 n : ℕ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ℂ :=
+  cthj.theta (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin phi f
+
+-> cthj.std_jet_series (d N1 n : ℕ) (a : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin a f
+
+-- Lean's coordinates (ThetaJets.lean `realImage`, `finiteImage`): the archimedean image is scaled at the place
+-- s by kap s (Lean: √(2π Im τ_s(ȷ))) and the finite image by u w (Lean: α_w⁻¹, the inverse Weil idele, which is
+-- `complex.inv (cm_weil_alpha_at d N1 w)` in Codex's finite coordinates).  All results above are stated for any
+-- images and apply to these as well.
+-> cthj.scaled_coord (d N1 n : ℕ) (kap : ℕ → ℂ) (g : ℕ → ℂ) (x : ℕ) : ℂ := complex.mul (kap (x / n)) (ctp.coord d N1 n g x)
+
+-> cthj.scaled_fin (u : (ℂ → ℝ) → ℂ) (g : ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.mul (u w) (g i)
+
+-- The conjugate of the archimedean image is Lean's dagger (the holomorphic coordinates of the standard space).
++ cthj.hol_coord_std (d N1 n : ℕ) (g : ℕ → ℂ) : fock.hol_coord cthj.std_signs (ctp.coord d N1 n g) = ctp.dagger d N1 n g
+  rw [cthj.hol_std]; funext x; unfold ctp.dagger; trivial
+
+-- ====================================================================================
+-- SECTION 4: θ AS A CONVERGENT LATTICE SUM (THE SPECIALIZATION)
+-- ====================================================================================
+
+-- An enumeration of the support whose absolute partial sums are bounded computes the unordered sum, and the
+-- ordinary partial sums along the enumeration converge to it.
++ cthj.sum_of_enum (P : α → Prop) (g : α → ℂ) (gam : ℕ → α) (B : ℝ)
+    (inside : ∀ k : ℕ, P (gam k)) (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ x : α, P x → g x ≠ complex.zero → ∃ k : ℕ, gam k = x)
+    (bound : ∀ t : ℕ, (∑ k < t, complex.abs (g (gam k))) ≤ B) :
+    ∃ S : ℂ, cfam_sum P g S ∧ ctends_to (fun t => csum t (fun k => g (gam k))) S
+  have ab := cfam_abs.of_nat_partial (fun k => g (gam k)) B bound
+  have ex := cfam_abs.exists_sum (fun k : ℕ => True) (fun k => g (gam k)) B ab
+  obtain ⟨S, hS⟩ := ex
+  use S; constructor
+  · have hin : ∀ a : ℕ, True → P (gam a) ∧ (∃ k : ℕ, gam k = gam a)
+      intro a ha; exact ⟨inside a, ⟨a, by rfl⟩⟩
+    have hinj : ∀ a a' : ℕ, True → True → gam a = gam a' → a = a'
+      intro a a' ha ha' e; exact inj a a' e
+    have hsurj : ∀ b : α, (P b ∧ (∃ k : ℕ, gam k = b)) → ∃ a : ℕ, True ∧ gam a = b
+      intro b hb; obtain ⟨k, hk⟩ := hb.2; exact ⟨k, by trivial, hk⟩
+    have hQ := cfam_sum.reindex_rev (fun k : ℕ => True) (fun x => P x ∧ (∃ k : ℕ, gam k = x)) gam hin hinj hsurj g S hS
+    have zero : ∀ x : α, P x → ¬ (∃ k : ℕ, gam k = x) → g x = complex.zero
+      intro x hx no; by_contra nz; exact no (cover x hx nz)
+    exact (cfam_sum.restrict_zero_terms P (fun x => ∃ k : ℕ, gam k = x) g S zero).mpr hQ
+  · intro eps heps; exact cfam_sum.nat_limit (fun k => g (gam k)) S hS eps heps
+
+-- Partial sums along a cut with cut t ≥ t converge to the same limit.
++ cthj.tends_along (h : ℕ → ℂ) (S : ℂ) (cut : ℕ → ℕ) (big : ∀ t : ℕ, t ≤ cut t) (lim : ctends_to (fun t => csum t h) S) :
+    ctends_to (fun t => csum (cut t) h) S
+  intro eps heps; obtain ⟨N, hN⟩ := lim eps heps; use N; intro t ht
+  have b := big t
+  exact hN (cut t) (by omega)
+
+-- Splitting the box prefixes into shells, for real sequences.
++ cthj.shell_partial_real (r : ℕ → ℝ) (cut : ℕ → ℕ) (mono : ∀ s : ℕ, cut s ≤ cut (s+1)) (n : ℕ) :
+    (∑ k < cut n, r k) = (∑ k < cut 0, r k) + ∑ s < n, (∑ j < cut (s+1) - cut s, r (cut s + j))
+  induction n with k ih
+  · rw [sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ]
+    have e : cut k + (cut (k+1) - cut k) = cut (k+1) := by have h := mono k; omega
+    have join := sum_below.split.real r (cut k) (cut (k+1) - cut k)
+    rw [e] at join; rw [join, ih]; ring
+
+-- Absolute partial sums over Gaussian shells of polynomial size are bounded.
++ cthj.shell_abs_bound (r : ℕ → ℝ) (cut : ℕ → ℕ) (mono : ∀ s : ℕ, cut s ≤ cut (s+1)) (big : ∀ t : ℕ, t ≤ cut t)
+    (nonneg : ∀ k : ℕ, 0 ≤ r k) (D d : ℕ) (A B a : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B) (ha : 0 < a)
+    (count : ∀ s : ℕ, ((cut (s+1)-cut s : ℕ) : ℝ) ≤ A*(1+(s : ℝ))^D)
+    (weight : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, r (cut s+j) ≤ B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ))) :
+    ∃ M : ℝ, ∀ n : ℕ, (∑ k < n, r k) ≤ M
+  have summ : summable (fun (s : ℕ) => (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ))))
+    exact summable.scale_real (A*B) _ (gaussian.polynomial_summable (D+d) a ha)
+  obtain ⟨L, hL⟩ := summ
+  have gnn : ∀ s : ℕ, 0 ≤ (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ)))
+    intro s
+    have base : 0 ≤ 1+(s : ℝ) := by linarith [cast_nonneg.real s]
+    have p := pow_nonneg.real (1+(s : ℝ)) (D+d) base
+    have q : 0 ≤ exp (-a*(s : ℝ)*(s : ℝ)) := by linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))]
+    have ab := mul_nonneg.real A B hA hB
+    have pq := mul_nonneg.real _ _ p q
+    exact mul_nonneg.real _ _ ab pq
+  have mono_ps := partial_sum.monotone (fun (s : ℕ) => (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ)))) gnn
+  have shell : ∀ s : ℕ, (∑ j < cut (s+1)-cut s, r (cut s + j)) ≤ (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ)))
+    intro s
+    have total := sum_below.le_const.real (fun j => r (cut s + j)) _ (cut (s+1)-cut s) (weight s)
+    have base : 0 ≤ 1+(s : ℝ) := by linarith [cast_nonneg.real s]
+    have pos : 0 ≤ B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ))
+      have p := pow_nonneg.real (1+(s : ℝ)) d base
+      have q : 0 ≤ exp (-a*(s : ℝ)*(s : ℝ)) := by linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))]
+      have bp := mul_nonneg.real B _ hB p
+      exact mul_nonneg.real _ _ bp q
+    have grouped := mul_le_mul_of_nonneg_right.real _ _ _ (count s) pos
+    have eq : (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ))) = A*(1+(s : ℝ))^D * (B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ)))
+      rw [pow_add.real]; ring
+    rw [eq]; linarith
+  use (∑ k < cut 0, r k) + L
+  intro n
+  have le1 : (∑ k < n, r k) ≤ ∑ k < cut n, r k := sum_below.mono.real r n (cut n) (big n) (by intro i _ _; exact nonneg i)
+  have dec := cthj.shell_partial_real r cut mono n
+  have le2 : (∑ s < n, (∑ j < cut (s+1)-cut s, r (cut s + j))) ≤ ∑ s < n, (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ)))
+    apply sum_le.real; intro s _; exact shell s
+  have le3 := monotone_seq.le_limit _ L hL mono_ps n
+  unfold partial_sum at le3
+  linarith
+
+-- The archimedean section of a Schur theta family at a lattice point is the Gaussian times the letter polynomial.
++ cthj.section_eq (T : SchurThetaFamily) (v : Vec (T.dim)) (k : ℕ) :
+    T.section_at v k = complex.smul (exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k))))
+      (mvpoly.eval T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) (T.frame.synthesize (T.point k)))
+  have scale : ∀ r : ℝ, ∀ z : ℂ, complex.smul r z = complex.mul (complex.of_real r) z := by intro r z; apply complex.ext <;> simp <;> ring
+  rw [SchurLetters.eval_poly, scale, ← csum.scale_left]
+  unfold SchurThetaFamily.section_at SchurThetaFamily.dim SchurThetaFamily.covector SchurLetters.gaussian_covector
+  apply csum.congr; intro i _; rw [scale]; ring
+
+-- At a rational vector g whose conjugate archimedean image is the synthesized lattice point k, and whose Gaussian
+-- energy is the frame energy, the theta term of the letter polynomial vector is the weighted section.
++ cthj.term_schur (T : SchurThetaFamily) (v : Vec (T.dim)) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) (k : ℕ)
+    (coords : ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = complex.conj (A g i))
+    (energy : complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) = complex.re (cdot T.letters.variables (A g) (A g)) / 2) :
+    cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f g =
+      complex.mul (f (Fn g)) (T.section_at v k)
+  rw [cthj.section_eq T v k]
+  unfold cthj.term fock.poly_vector fock.vacuum
+  have pt : ∀ i < T.letters.variables, fock.hol_coord cthj.std_signs (A g) i = T.frame.synthesize (T.point k) i
+    intro i hi; rw [cthj.hol_std, coords i hi]
+  rw [mvpoly.eval_congr_point T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) (fock.hol_coord cthj.std_signs (A g)) (T.frame.synthesize (T.point k)) pt]
+  have ex : -(complex.re (cdot T.letters.variables (A g) (A g)))/2 = -complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) := by rw [energy]; ring
+  rw [ex]
+  have scale : ∀ r : ℝ, ∀ z : ℂ, complex.smul r z = complex.mul (complex.of_real r) z := by intro r z; apply complex.ext <;> simp <;> ring
+  rw [scale]; ring
+
+-- On the shell s of the chart, a bounded weight times the section is at most B (1+s)^deg exp(−a s²).
++ cthj.schur_shell_weight (T : SchurThetaFamily) (chart : T.lattice_chart) (v : Vec (T.dim)) (w : ℕ → ℂ) (M : ℝ)
+    (bounded : ∀ k : ℕ, complex.abs (w k) ≤ M) :
+    ∃ a B : ℝ, 0 < a ∧ 0 ≤ B ∧ ∀ s : ℕ, ∀ j < T.cut (s+1) - T.cut s,
+      complex.abs (complex.mul (w (T.cut s + j)) (T.section_at v (T.cut s + j))) ≤ B*(1+(s : ℝ))^(T.letters.degree T.places) * exp (-a*(s : ℝ)*(s : ℝ))
+  obtain ⟨a, ha, lo⟩ := MetricFrame.shell_energy T.frame chart.positive
+  have one := (MetricFrame.synthesize_abs_bound T.frame 0 (fun _ => complex.zero) (by decide)
+      (by intro j _; rw [complex.abs_zero]; linarith)).1
+  have M0 : 0 ≤ M := by have b := bounded 0; have n0 := complex.abs_nonneg (w 0); linarith
+  have mass0 : 0 ≤ mvpoly.coeff_mass T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v)
+    unfold mvpoly.coeff_mass; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  have C0 : 0 ≤ T.frame.coordinate_bound := by linarith
+  have CD := pow_nonneg.real T.frame.coordinate_bound (T.letters.degree T.places) C0
+  have B0 := mul_nonneg.real _ _ mass0 CD
+  use a, M * (mvpoly.coeff_mass T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) * T.frame.coordinate_bound ^ (T.letters.degree T.places))
+  refine ⟨ha, mul_nonneg.real _ _ M0 B0, ?_⟩
+  intro s j hj
+  have shell := chart.shells
+  have s0 := cast_nonneg.real s
+  have inside := shell.inside s j hj
+  have coordb := (MetricFrame.synthesize_abs_bound T.frame (1+(s : ℝ)) (T.point (T.cut s + j)) (by linarith) inside).2
+  have bnd : ∀ i < T.letters.variables, complex.abs (T.frame.synthesize (T.point (T.cut s + j)) i) ≤ T.frame.coordinate_bound*(1+(s : ℝ))
+    intro i hi; rw [chart.variables] at hi; exact coordb i hi
+  have R1 : 1 ≤ T.frame.coordinate_bound*(1+(s : ℝ)) := by nlinarith
+  have ev := mvpoly.eval_abs_bound T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v)
+      (SchurLetters.poly_degree T.letters T.places v) (T.frame.synthesize (T.point (T.cut s + j))) (T.frame.coordinate_bound*(1+(s : ℝ))) R1 bnd
+  rw [mul_pow.real] at ev
+  obtain ⟨i, hi, hx⟩ := shell.outside s j hj
+  have en := lo (T.point (T.cut s + j)) i hi (s : ℝ) s0 (by linarith)
+  have gauss := (exp_le_exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point (T.cut s + j)) (T.point (T.cut s + j)))) (-a*(s : ℝ)*(s : ℝ))).mpr (by linarith)
+  have Epos := exp_pos (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point (T.cut s + j)) (T.point (T.cut s + j))))
+  rw [complex.abs_mul, cthj.section_eq T v (T.cut s + j), complex.abs_smul]
+  rw [abs_of_pos.real (exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point (T.cut s + j)) (T.point (T.cut s + j))))) Epos]
+  have W0 := complex.abs_nonneg (w (T.cut s + j))
+  have V0 := complex.abs_nonneg (mvpoly.eval T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) (T.frame.synthesize (T.point (T.cut s + j))))
+  have E0 : 0 ≤ exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point (T.cut s + j)) (T.point (T.cut s + j)))) := by linarith
+  have G0 : 0 ≤ exp (-a*(s : ℝ)*(s : ℝ)) := by linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))]
+  have bW := bounded (T.cut s + j)
+  have p1 := mul_le_mul.real _ _ _ _ gauss ev V0 G0
+  have EV0 := mul_nonneg.real _ _ E0 V0
+  have p2 := mul_le_mul.real _ _ _ _ bW p1 EV0 M0
+  set E := exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point (T.cut s + j)) (T.point (T.cut s + j)))) with hE
+  set V := complex.abs (mvpoly.eval T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) (T.frame.synthesize (T.point (T.cut s + j)))) with hV
+  set W := complex.abs (w (T.cut s + j)) with hW
+  set m := mvpoly.coeff_mass T.letters.variables (T.letters.degree T.places) (T.letters.poly T.places v) with hm
+  set c := T.frame.coordinate_bound ^ (T.letters.degree T.places) with hc
+  set q := (1+(s : ℝ)) ^ (T.letters.degree T.places) with hq
+  set G := exp (-a*(s : ℝ)*(s : ℝ)) with hG
+  have eq : M * (m * c) * q * G = M * (G * (m * (c * q))) := by ring
+  rw [eq]; exact p2
+
++ cthj.box_cut_big (rank t : ℕ) (h : 1 ≤ rank) : t ≤ gaussian.box_cut rank t
+  unfold gaussian.box_cut
+  have p := pow_le_pow_right.nat (2*t+1) 1 rank (by omega) h
+  rw [pow_one.nat] at p; omega
+
+-- THE SPECIALIZATION.  Let T be a Schur theta family on a lattice chart (T.point k ∈ ℤ^dim in box order, T.frame
+-- synthesizing the letter variables), and let gam enumerate rational vectors (injectively) so that every rational
+-- vector at which the finite test f is nonzero is some gam k.  If the synthesized point k is the conjugate archimedean
+-- image of gam k (`coords`; for the brief's encoding conj ∘ ctp.coord = ctp.dagger, `cthj.hol_coord_std`) and the frame
+-- energy is half its squared length (`energy`), and f is bounded on the enumeration, then the theta series of the
+-- letter polynomial vector converges absolutely to the Schur theta series with weights k ↦ f(Fn (gam k)), and the box
+-- partial sums converge to it.
++ cthj.schur_specialization (T : SchurThetaFamily) (chart : T.lattice_chart) (dim1 : 1 ≤ T.frame.dim) (v : Vec (T.dim))
+    (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (gam : ℕ → ℕ → ℂ) (M : ℝ) (rat : ∀ k : ℕ, R (gam k)) (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ g : ℕ → ℂ, R g → f (Fn g) ≠ complex.zero → ∃ k : ℕ, gam k = g)
+    (coords : ∀ k : ℕ, ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = complex.conj (A (gam k) i))
+    (energy : ∀ k : ℕ, complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) = complex.re (cdot T.letters.variables (A (gam k)) (A (gam k))) / 2)
+    (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) :
+    cthj.has_theta R A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f
+        (T.series v (fun k => f (Fn (gam k)))) ∧
+      ctends_to (T.partial v (fun k => f (Fn (gam k)))) (T.series v (fun k => f (Fn (gam k))))
+  have tm : ∀ k : ℕ, cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam k) =
+      complex.mul (f (Fn (gam k))) (T.section_at v k)
+    intro k; exact cthj.term_schur T v A Fn f (gam k) k (coords k) (energy k)
+  obtain ⟨a, B, ha, hB, wt⟩ := cthj.schur_shell_weight T chart v (fun k => f (Fn (gam k))) M bounded
+  have cutdef : T.cut = gaussian.box_cut T.frame.dim := by rfl
+  have mono : ∀ s : ℕ, T.cut s ≤ T.cut (s+1) := by intro s; rw [cutdef]; exact (gaussian.box_count T.frame.dim s).1
+  have big : ∀ t : ℕ, t ≤ T.cut t := by intro t; rw [cutdef]; exact cthj.box_cut_big T.frame.dim t dim1
+  have count : ∀ s : ℕ, ((T.cut (s+1)-T.cut s : ℕ) : ℝ) ≤ (3 : ℝ)^T.frame.dim * (1+(s : ℝ))^T.frame.dim
+    intro s; rw [cutdef]; exact (gaussian.box_count T.frame.dim s).2
+  have weight : ∀ s : ℕ, ∀ j < T.cut (s+1)-T.cut s, complex.abs (cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam (T.cut s+j)))
+      ≤ B*(1+(s : ℝ))^(T.letters.degree T.places) * exp (-a*(s : ℝ)*(s : ℝ))
+    intro s j hj; rw [tm (T.cut s + j)]; exact wt s j hj
+  have nn : ∀ k : ℕ, 0 ≤ complex.abs (cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam k))
+    intro k; exact complex.abs_nonneg _
+  obtain ⟨Mb, hMb⟩ := cthj.shell_abs_bound (fun k => complex.abs (cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam k)))
+      T.cut mono big nn T.frame.dim (T.letters.degree T.places) ((3 : ℝ)^T.frame.dim) B a (pow_nonneg.real 3 T.frame.dim (by decide)) hB ha count weight
+  have cov : ∀ x : ℕ → ℂ, R x → cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f x ≠ complex.zero → ∃ k : ℕ, gam k = x
+    intro x hx nz; apply cover x hx; intro z; apply nz; unfold cthj.term; rw [z, complex.mul_zero]
+  obtain ⟨S, hS, lim⟩ := cthj.sum_of_enum R (cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f) gam Mb rat inj cov hMb
+  have along := cthj.tends_along (fun k => cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam k)) S T.cut big lim
+  have part : T.partial v (fun k => f (Fn (gam k))) = (fun t => csum (T.cut t) (fun k => cthj.term A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f (gam k)))
+    funext t; unfold SchurThetaFamily.partial; apply csum.congr; intro k _; rw [tm k]
+  rw [← part] at along
+  have ser : T.series v (fun k => f (Fn (gam k))) = S
+    unfold SchurThetaFamily.series; exact clim.eq_of_tends_to _ S along
+  rw [ser]; exact ⟨hS, along⟩
+
+-- The value form: θ(v_Q ⊗ f) is the Schur theta series, Q the letter polynomial of v.
++ cthj.theta_eq_schur_series (T : SchurThetaFamily) (chart : T.lattice_chart) (dim1 : 1 ≤ T.frame.dim) (v : Vec (T.dim))
+    (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (gam : ℕ → ℕ → ℂ) (M : ℝ) (rat : ∀ k : ℕ, R (gam k)) (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ g : ℕ → ℂ, R g → f (Fn g) ≠ complex.zero → ∃ k : ℕ, gam k = g)
+    (coords : ∀ k : ℕ, ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = complex.conj (A (gam k) i))
+    (energy : ∀ k : ℕ, complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) = complex.re (cdot T.letters.variables (A (gam k)) (A (gam k))) / 2)
+    (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) :
+    cthj.theta R A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) f =
+      T.series v (fun k => f (Fn (gam k)))
+  have h := cthj.schur_specialization T chart dim1 v R A Fn f gam M rat inj cover coords energy bounded
+  exact cthj.theta_eq R A Fn _ f _ h.1
+
+-- ====================================================================================
+-- SECTION 5: THE MODEL FINITE TESTS (PACKET TRANSLATES OF THE FINITE VACUUM)
+-- ====================================================================================
+
+-- The finite test of a packet: the finite sum of Heisenberg translates of the finite vacuum (Codex's model case).
+-> cthj.packet_test (F : FiniteVacuumPacket) (d N : ℕ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ := F.act d N (cm_adelic.vacuum d N F.coordinates)
+
+-- It is bounded by the total mass of its coefficients ...
++ cthj.packet_test_bound (F : FiniteVacuumPacket) (d N : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (cthj.packet_test F d N z) ≤ ∑ h < F.terms, complex.abs (F.coefficient h)
+  unfold cthj.packet_test FiniteVacuumPacket.act
+  have tri := cfs.csum_abs_le F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.heisenberg d N F.coordinates (F.center h) (cm_adelic.vacuum d N F.coordinates) z))
+  have each : ∀ h < F.terms, complex.abs (complex.mul (F.coefficient h) (cm_adelic.heisenberg d N F.coordinates (F.center h) (cm_adelic.vacuum d N F.coordinates) z)) ≤ complex.abs (F.coefficient h)
+    intro h hh; rw [complex.abs_mul]
+    have v := cm_adelic.vacuum_translate.abs_le_one d N F.coordinates (F.center h) z
+    have e : cm_adelic.vacuum_translate d N F.coordinates (F.center h) z = cm_adelic.heisenberg d N F.coordinates (F.center h) (cm_adelic.vacuum d N F.coordinates) z := by rfl
+    rw [e] at v
+    have c0 := complex.abs_nonneg (F.coefficient h)
+    have v0 := complex.abs_nonneg (cm_adelic.heisenberg d N F.coordinates (F.center h) (cm_adelic.vacuum d N F.coordinates) z)
+    nlinarith
+  have s := sum_le.real _ _ F.terms each
+  linarith
+
+-- ... and supported on the union of its boxes (lattice translates).
++ cthj.packet_test_support (F : FiniteVacuumPacket) (d N : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) (nz : cthj.packet_test F d N z ≠ complex.zero) :
+    ∃ h < F.terms, F.box h z
+  by_contra no; apply nz; unfold cthj.packet_test FiniteVacuumPacket.act; apply csum.zero_of_all_zero; intro h hh
+  have nb : ¬ F.box h z := by intro b; exact no ⟨h, hh, b⟩
+  have ni : ¬ cm_adelic.integral_at cfin_place F.coordinates (cm_adelic.shift z (F.center h))
+    intro b; apply nb; intro w hw i hi; exact b w hw i hi
+  unfold cm_adelic.heisenberg; rw [cm_adelic.vacuum_eq d N F.coordinates (cm_adelic.shift z (F.center h)), if_neg ni, complex.mul_zero, complex.mul_zero]
+
+-- Presentation independence for packets: two packets whose tests agree at the finite images of the rational vectors
+-- (in particular two presentations of one test function) have the same θ and the same jet series.
++ cthj.packet_presentation (F F' : FiniteVacuumPacket) (d N : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (X : ℕ) (a : ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (same : ∀ g : ℕ → ℂ, R g → cthj.packet_test F d N (Fn g) = cthj.packet_test F' d N (Fn g)) :
+    cthj.theta R A Fn phi (cthj.packet_test F d N) = cthj.theta R A Fn phi (cthj.packet_test F' d N) ∧
+      cthj.jet_series X R A Fn a (cthj.packet_test F d N) = cthj.jet_series X R A Fn a (cthj.packet_test F' d N)
+  constructor
+  · exact cthj.theta_congr R A Fn phi phi _ _ (by intro g hg; rfl) same
+  · exact cthj.jet_series_congr X R A Fn a _ _ same
+
+-- THE SPECIALIZATION FOR THE MODEL TESTS: if the chart enumerates (injectively) the rational vectors whose finite
+-- image lies in one of the packet boxes, with the coordinate and energy matching, then θ(v_Q ⊗ f) for the packet test f
+-- converges absolutely and equals the Schur theta series with the lattice weights f(Fn (gam k)).
++ cthj.packet_specialization (T : SchurThetaFamily) (chart : T.lattice_chart) (dim1 : 1 ≤ T.frame.dim) (v : Vec (T.dim))
+    (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (F : FiniteVacuumPacket) (d N : ℕ)
+    (gam : ℕ → ℕ → ℂ) (rat : ∀ k : ℕ, R (gam k)) (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ g : ℕ → ℂ, R g → (∃ h < F.terms, F.box h (Fn g)) → ∃ k : ℕ, gam k = g)
+    (coords : ∀ k : ℕ, ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = complex.conj (A (gam k) i))
+    (energy : ∀ k : ℕ, complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) = complex.re (cdot T.letters.variables (A (gam k)) (A (gam k))) / 2) :
+    cthj.has_theta R A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) (cthj.packet_test F d N)
+        (T.series v (fun k => cthj.packet_test F d N (Fn (gam k)))) ∧
+      cthj.theta R A Fn (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) (cthj.packet_test F d N) =
+        T.series v (fun k => cthj.packet_test F d N (Fn (gam k)))
+  have cov : ∀ g : ℕ → ℂ, R g → cthj.packet_test F d N (Fn g) ≠ complex.zero → ∃ k : ℕ, gam k = g
+    intro g hg nz; exact cover g hg (cthj.packet_test_support F d N (Fn g) nz)
+  have bd : ∀ k : ℕ, complex.abs (cthj.packet_test F d N (Fn (gam k))) ≤ ∑ h < F.terms, complex.abs (F.coefficient h)
+    intro k; exact cthj.packet_test_bound F d N (Fn (gam k))
+  have h := cthj.schur_specialization T chart dim1 v R A Fn (cthj.packet_test F d N) gam (∑ h < F.terms, complex.abs (F.coefficient h)) rat inj cov coords energy bd
+  exact ⟨h.1, cthj.theta_eq R A Fn _ _ _ h.1⟩
+
+-- The brief's encoding: E = cm_field d N1, archimedean image ctp.coord (conjugate ctp.dagger), finite image cthj.fin.
++ cthj.std_packet_specialization (T : SchurThetaFamily) (chart : T.lattice_chart) (dim1 : 1 ≤ T.frame.dim) (v : Vec (T.dim))
+    (d N1 n : ℕ) (F : FiniteVacuumPacket) (gam : ℕ → ℕ → ℂ) (rat : ∀ k : ℕ, cthj.rat_vec d N1 n (gam k))
+    (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → (∃ h < F.terms, F.box h (cthj.fin g)) → ∃ k : ℕ, gam k = g)
+    (coords : ∀ k : ℕ, ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = ctp.dagger d N1 n (gam k) i)
+    (energy : ∀ k : ℕ, complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k)) = complex.re (cdot T.letters.variables (ctp.coord d N1 n (gam k)) (ctp.coord d N1 n (gam k))) / 2) :
+    cthj.std_theta d N1 n (fock.poly_vector T.letters.variables (T.letters.degree T.places) cthj.std_signs (T.letters.poly T.places v)) (cthj.packet_test F d N1) =
+      T.series v (fun k => cthj.packet_test F d N1 (cthj.fin (gam k)))
+  have co : ∀ k : ℕ, ∀ i < T.letters.variables, T.frame.synthesize (T.point k) i = complex.conj (ctp.coord d N1 n (gam k) i)
+    intro k i hi; rw [coords k i hi]; unfold ctp.dagger; trivial
+  unfold cthj.std_theta
+  exact (cthj.packet_specialization T chart dim1 v (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin F d N1 gam rat inj cover co energy).2
+
+-- ====================================================================================
+-- SECTION 6: SUMMABILITY OF ALL POLYNOMIAL VECTORS ON A LATTICE CHART (THE JET HYPOTHESIS FOR THE MODEL TESTS)
+-- ====================================================================================
+
+-- A lattice chart of the rational vectors: a metric frame with box-ordered integer points u k (positive Gram matrix),
+-- an injective enumeration gam of rational vectors covering the support of f, whose conjugate archimedean images are the
+-- synthesized points and whose Gaussian energies are the frame energies.
+prop_structure cthj.lattice_enum (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) :=
+  dim : 1 ≤ Fr.dim
+  ambient : X ≤ Fr.ambient
+  positive : cmat.is_pd Fr.dim Fr.gram
+  shells : Fr.box_shells u (gaussian.box_cut Fr.dim)
+  rat : ∀ k : ℕ, R (gam k)
+  inj : ∀ k l : ℕ, gam k = gam l → k = l
+  cover : ∀ g : ℕ → ℂ, R g → f (Fn g) ≠ complex.zero → ∃ k : ℕ, gam k = g
+  coords : ∀ k : ℕ, ∀ i < X, Fr.synthesize (u k) i = complex.conj (A (gam k) i)
+  energy : ∀ k : ℕ, complex.re (cmat.pairing Fr.dim Fr.gram (u k) (u k)) = complex.re (cdot X (A (gam k)) (A (gam k))) / 2
+
++ cthj.frame_term (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X D : ℕ) (P : (ℕ → ℕ) → ℂ)
+    (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) (k : ℕ)
+    (coords : ∀ i < X, Fr.synthesize (u k) i = complex.conj (A g i))
+    (energy : complex.re (cmat.pairing Fr.dim Fr.gram (u k) (u k)) = complex.re (cdot X (A g) (A g)) / 2) :
+    cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f g =
+      complex.mul (f (Fn g)) (complex.smul (exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u k) (u k)))) (mvpoly.eval X D P (Fr.synthesize (u k))))
+  unfold cthj.term fock.poly_vector fock.vacuum
+  have pt : ∀ i < X, fock.hol_coord cthj.std_signs (A g) i = Fr.synthesize (u k) i
+    intro i hi; rw [cthj.hol_std, coords i hi]
+  rw [mvpoly.eval_congr_point X D P (fock.hol_coord cthj.std_signs (A g)) (Fr.synthesize (u k)) pt]
+  have ex : -(complex.re (cdot X (A g) (A g)))/2 = -complex.re (cmat.pairing Fr.dim Fr.gram (u k) (u k)) := by rw [energy]; ring
+  rw [ex]
+  have scale : ∀ r : ℝ, ∀ z : ℂ, complex.smul r z = complex.mul (complex.of_real r) z := by intro r z; apply complex.ext <;> simp <;> ring
+  rw [scale]; ring
+
++ cthj.frame_shell_weight (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (pd : cmat.is_pd Fr.dim Fr.gram)
+    (shell : Fr.box_shells u (gaussian.box_cut Fr.dim)) (X D : ℕ) (amb : X ≤ Fr.ambient) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P)
+    (w : ℕ → ℂ) (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (w k) ≤ M) :
+    ∃ a B : ℝ, 0 < a ∧ 0 ≤ B ∧ ∀ s : ℕ, ∀ j < gaussian.box_cut Fr.dim (s+1) - gaussian.box_cut Fr.dim s,
+      complex.abs (complex.mul (w (gaussian.box_cut Fr.dim s + j)) (complex.smul (exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u (gaussian.box_cut Fr.dim s + j)) (u (gaussian.box_cut Fr.dim s + j)))))
+        (mvpoly.eval X D P (Fr.synthesize (u (gaussian.box_cut Fr.dim s + j)))))) ≤ B*(1+(s : ℝ))^D * exp (-a*(s : ℝ)*(s : ℝ))
+  obtain ⟨a, ha, lo⟩ := MetricFrame.shell_energy Fr pd
+  have one := (MetricFrame.synthesize_abs_bound Fr 0 (fun _ => complex.zero) (by decide)
+      (by intro j _; rw [complex.abs_zero]; linarith)).1
+  have M0 : 0 ≤ M := by have b := bounded 0; have n0 := complex.abs_nonneg (w 0); linarith
+  have mass0 : 0 ≤ mvpoly.coeff_mass X D P
+    unfold mvpoly.coeff_mass; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  have C0 : 0 ≤ Fr.coordinate_bound := by linarith
+  have CD := pow_nonneg.real Fr.coordinate_bound D C0
+  have B0 := mul_nonneg.real _ _ mass0 CD
+  use a, M * (mvpoly.coeff_mass X D P * Fr.coordinate_bound ^ D)
+  refine ⟨ha, mul_nonneg.real _ _ M0 B0, ?_⟩
+  intro s j hj
+  have s0 := cast_nonneg.real s
+  have inside := shell.inside s j hj
+  have coordb := (MetricFrame.synthesize_abs_bound Fr (1+(s : ℝ)) (u (gaussian.box_cut Fr.dim s + j)) (by linarith) inside).2
+  have bnd : ∀ i < X, complex.abs (Fr.synthesize (u (gaussian.box_cut Fr.dim s + j)) i) ≤ Fr.coordinate_bound*(1+(s : ℝ))
+    intro i hi; exact coordb i (by omega)
+  have R1 : 1 ≤ Fr.coordinate_bound*(1+(s : ℝ)) := by nlinarith
+  have ev := mvpoly.eval_abs_bound X D P deg (Fr.synthesize (u (gaussian.box_cut Fr.dim s + j))) (Fr.coordinate_bound*(1+(s : ℝ))) R1 bnd
+  rw [mul_pow.real] at ev
+  obtain ⟨i, hi, hx⟩ := shell.outside s j hj
+  have en := lo (u (gaussian.box_cut Fr.dim s + j)) i hi (s : ℝ) s0 (by linarith)
+  have gauss := (exp_le_exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u (gaussian.box_cut Fr.dim s + j)) (u (gaussian.box_cut Fr.dim s + j)))) (-a*(s : ℝ)*(s : ℝ))).mpr (by linarith)
+  have Epos := exp_pos (-complex.re (cmat.pairing Fr.dim Fr.gram (u (gaussian.box_cut Fr.dim s + j)) (u (gaussian.box_cut Fr.dim s + j))))
+  rw [complex.abs_mul, complex.abs_smul]
+  rw [abs_of_pos.real (exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u (gaussian.box_cut Fr.dim s + j)) (u (gaussian.box_cut Fr.dim s + j))))) Epos]
+  have V0 := complex.abs_nonneg (mvpoly.eval X D P (Fr.synthesize (u (gaussian.box_cut Fr.dim s + j))))
+  have E0 : 0 ≤ exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u (gaussian.box_cut Fr.dim s + j)) (u (gaussian.box_cut Fr.dim s + j)))) := by linarith
+  have G0 : 0 ≤ exp (-a*(s : ℝ)*(s : ℝ)) := by linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))]
+  have bW := bounded (gaussian.box_cut Fr.dim s + j)
+  have p1 := mul_le_mul.real _ _ _ _ gauss ev V0 G0
+  have EV0 := mul_nonneg.real _ _ E0 V0
+  have p2 := mul_le_mul.real _ _ _ _ bW p1 EV0 M0
+  set m := mvpoly.coeff_mass X D P with hm
+  set c := Fr.coordinate_bound ^ D with hc
+  set q := (1+(s : ℝ)) ^ D with hq
+  set G := exp (-a*(s : ℝ)*(s : ℝ)) with hG
+  have eq : M * (m * c) * q * G = M * (G * (m * (c * q))) := by ring
+  rw [eq]; exact p2
+
+-- On a lattice chart, θ of every polynomial vector of degree ≤ D against a bounded test converges absolutely, and the
+-- box partial sums along the chart converge to it.
++ cthj.frame_specialization (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X D : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) :
+    ∃ S : ℂ, cthj.has_theta R A Fn (fock.poly_vector X D cthj.std_signs P) f S ∧
+      ctends_to (fun t => csum (gaussian.box_cut Fr.dim t) (fun k => cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam k))) S
+  have tm : ∀ k : ℕ, cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam k) =
+      complex.mul (f (Fn (gam k))) (complex.smul (exp (-complex.re (cmat.pairing Fr.dim Fr.gram (u k) (u k)))) (mvpoly.eval X D P (Fr.synthesize (u k))))
+    intro k; exact cthj.frame_term Fr u X D P A Fn f (gam k) k (ch.coords k) (ch.energy k)
+  obtain ⟨a, B, ha, hB, wt⟩ := cthj.frame_shell_weight Fr u ch.positive ch.shells X D ch.ambient P deg (fun k => f (Fn (gam k))) M bounded
+  have mono : ∀ s : ℕ, gaussian.box_cut Fr.dim s ≤ gaussian.box_cut Fr.dim (s+1) := by intro s; exact (gaussian.box_count Fr.dim s).1
+  have big : ∀ t : ℕ, t ≤ gaussian.box_cut Fr.dim t := by intro t; exact cthj.box_cut_big Fr.dim t ch.dim
+  have count : ∀ s : ℕ, ((gaussian.box_cut Fr.dim (s+1)-gaussian.box_cut Fr.dim s : ℕ) : ℝ) ≤ (3 : ℝ)^Fr.dim * (1+(s : ℝ))^Fr.dim
+    intro s; exact (gaussian.box_count Fr.dim s).2
+  have weight : ∀ s : ℕ, ∀ j < gaussian.box_cut Fr.dim (s+1)-gaussian.box_cut Fr.dim s, complex.abs (cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam (gaussian.box_cut Fr.dim s+j)))
+      ≤ B*(1+(s : ℝ))^D * exp (-a*(s : ℝ)*(s : ℝ))
+    intro s j hj; rw [tm (gaussian.box_cut Fr.dim s + j)]; exact wt s j hj
+  have nn : ∀ k : ℕ, 0 ≤ complex.abs (cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam k))
+    intro k; exact complex.abs_nonneg _
+  obtain ⟨Mb, hMb⟩ := cthj.shell_abs_bound (fun k => complex.abs (cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam k)))
+      (gaussian.box_cut Fr.dim) mono big nn Fr.dim D ((3 : ℝ)^Fr.dim) B a (pow_nonneg.real 3 Fr.dim (by decide)) hB ha count weight
+  have cov : ∀ x : ℕ → ℂ, R x → cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f x ≠ complex.zero → ∃ k : ℕ, gam k = x
+    intro x hx nz; apply ch.cover x hx; intro z; apply nz; unfold cthj.term; rw [z, complex.mul_zero]
+  obtain ⟨S, hS, lim⟩ := cthj.sum_of_enum R (cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f) gam Mb ch.rat ch.inj cov hMb
+  have along := cthj.tends_along (fun k => cthj.term A Fn (fock.poly_vector X D cthj.std_signs P) f (gam k)) S (gaussian.box_cut Fr.dim) big lim
+  exact ⟨S, hS, along⟩
+
+-- The monomial z^e has total degree |e|.
++ cthj.monomial_deg (X : ℕ) (e : ℕ → ℕ) : mvpoly.deg_le X (sernau.midx_deg X e) (sernau.mvps_monomial X e complex.one)
+  intro d hd big; unfold sernau.mvps_monomial
+  have no : ¬ (∀ x < X, d x = e x)
+    intro all
+    have eq : sernau.midx_deg X d = sernau.midx_deg X e
+      unfold sernau.midx_deg; apply sum_below.congr; intro x hx; exact all x hx
+    omega
+  rw [if_neg no]
+
+-- On a lattice chart every monomial vector is summable against a bounded test: the hypothesis of
+-- `cthj.jet_jet_series_eq_theta` holds.
++ cthj.jet_summable_of_chart (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) : cthj.jet_summable X R A Fn f
+  intro e he
+  have sp := cthj.frame_specialization Fr u X (sernau.midx_deg X e) R A Fn f gam ch (sernau.mvps_monomial X e complex.one) (cthj.monomial_deg X e) M bounded
+  obtain ⟨S, hS, lim⟩ := sp
+  use S; unfold cthj.mono_vec; exact hS
+
+-- The packet boxes covered by the enumeration give the support condition of a lattice chart.
++ cthj.packet_cover (F : FiniteVacuumPacket) (d N : ℕ) (R : (ℕ → ℂ) → Prop) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (gam : ℕ → ℕ → ℂ)
+    (cover : ∀ g : ℕ → ℂ, R g → (∃ h < F.terms, F.box h (Fn g)) → ∃ k : ℕ, gam k = g) :
+    ∀ g : ℕ → ℂ, R g → cthj.packet_test F d N (Fn g) ≠ complex.zero → ∃ k : ℕ, gam k = g
+  intro g hg nz; exact cover g hg (cthj.packet_test_support F d N (Fn g) nz)
+
+-- Lean `Space.jet_jetSeries_eq_theta` for the model tests, with no summability hypothesis left: on a lattice chart of
+-- the support of a packet test, the jet P(∂) at 0 of its jet series at scale a is θ of the Fock vector of P(a z).
++ cthj.packet_jet_jet_series_eq_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (F : FiniteVacuumPacket) (d N : ℕ) (gam : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u X R A Fn (cthj.packet_test F d N) gam) (D : ℕ) (P : (ℕ → ℕ) → ℂ) (a : ℂ) :
+    mv_jet X D P (cthj.jet_series X R A Fn a (cthj.packet_test F d N)) =
+      cthj.theta R A Fn (fock.poly_vector X D cthj.std_signs (sernau.mvps_rescale X a P)) (cthj.packet_test F d N)
+  have bd : ∀ k : ℕ, complex.abs (cthj.packet_test F d N (Fn (gam k))) ≤ ∑ h < F.terms, complex.abs (F.coefficient h)
+    intro k; exact cthj.packet_test_bound F d N (Fn (gam k))
+  have js := cthj.jet_summable_of_chart Fr u X R A Fn (cthj.packet_test F d N) gam ch (∑ h < F.terms, complex.abs (F.coefficient h)) bd
+  exact cthj.jet_jet_series_eq_theta X D R A Fn (cthj.packet_test F d N) P a js
+
+-- ====================================================================================
+-- SECTION 7: ITEMS 2 AND 3 IN THE BRIEF'S ENCODING (E = cm_field d N1, X = φ(N1) n)
+-- ====================================================================================
+
++ cthj.std_jet_series_mul_eq_rescale (d N1 n : ℕ) (a b : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthj.std_jet_series d N1 n (complex.mul a b) f = sernau.mvps_rescale (euler_totient N1 * n) a (cthj.std_jet_series d N1 n b f)
+  unfold cthj.std_jet_series
+  exact cthj.jet_series_mul_eq_rescale (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin a b f
+
++ cthj.std_jet_jet_series_eq_theta (d N1 n D : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (P : (ℕ → ℕ) → ℂ) (a : ℂ)
+    (summable : cthj.jet_summable (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin f) :
+    mv_jet (euler_totient N1 * n) D P (cthj.std_jet_series d N1 n a f) =
+      cthj.std_theta d N1 n (fock.poly_vector (euler_totient N1 * n) D cthj.std_signs (sernau.mvps_rescale (euler_totient N1 * n) a P)) f
+  unfold cthj.std_jet_series cthj.std_theta
+  exact cthj.jet_jet_series_eq_theta (euler_totient N1 * n) D (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin f P a summable
+
+#axioms cthj.theta_congr
+#axioms cthj.theta_add_test
+#axioms cthj.theta_smul_test
+#axioms cthj.jet_series_congr
+#axioms cthj.jet_series_add_test
+#axioms cthj.jet_series_smul_test
+#axioms cthj.jet_jet_series_eq_theta
+#axioms cthj.jet_series_mul_eq_rescale
+#axioms cthj.std_jet_jet_series_eq_theta
+#axioms cthj.std_jet_series_mul_eq_rescale
+#axioms cthj.sum_of_enum
+#axioms cthj.schur_specialization
+#axioms cthj.theta_eq_schur_series
+#axioms cthj.packet_presentation
+#axioms cthj.packet_specialization
+#axioms cthj.std_packet_specialization
+#axioms cthj.frame_specialization
+#axioms cthj.jet_summable_of_chart
+#axioms cthj.packet_jet_jet_series_eq_theta

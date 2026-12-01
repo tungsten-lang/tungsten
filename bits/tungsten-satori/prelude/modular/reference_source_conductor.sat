@@ -1,0 +1,113 @@
+-- One source conductor for the ordinary vacuum, chosen coset and tame determinant.
+import modular.cm_source_residue_blocks
+import modular.cm_theta_local_constancy
+
+-> cm_norm.prime_product (n : ℕ) (place : ℕ → ℂ → ℝ) : ℕ := prod_below n (fun k => cm_norm.prime_below (place k))
+
++ cpadic_place.nat_factor_le (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℕ) :
+    w (ccm_box.den (a*b))≤w (ccm_box.den a) ∧ w (ccm_box.den (a*b))≤w (ccm_box.den b)
+  unfold ccm_box.den; rw [cpadic_place.nat_mul p w pw]; have la := cpadic_place.nat_le_one p w pw a; have lb := cpadic_place.nat_le_one p w pw b
+  have na := cpadic_place.nonneg p w pw (complex.of_real (a : ℝ)); have nb := cpadic_place.nonneg p w pw (complex.of_real (b : ℝ))
+  constructor <;> nlinarith
+
++ cm_norm.prime_product_spec (n : ℕ) (place : ℕ → ℂ → ℝ) (finite : ∀ i<n, cfin_place (place i)) :
+    0<cm_norm.prime_product n place ∧ ∀ i<n, ∀ p : ℕ, cpadic_place p (place i) → place i (ccm_box.den (cm_norm.prime_product n place))≤place i (ccm_box.den p)
+  induction n with k ih
+  · unfold cm_norm.prime_product; rw [prod_below_zero]; constructor; decide; intro i ii; exfalso; omega
+  · rw [succ_eq_add_one.nat] at finite ⊢; have old := ih (by intro i ii; exact finite i (by omega))
+    obtain ⟨p,pw⟩ := finite k (by omega)
+    have idx := cm_norm.prime_below.eq p (place k) pw
+    have succ : cm_norm.prime_product (k+1) place=cm_norm.prime_product k place*p := by unfold cm_norm.prime_product; rw [prod_below_succ,idx]
+    rw [succ]; refine ⟨mul_pos.nat _ _ old.1 (by have a := pw.1.1; omega),?_⟩; intro i ii l wl; by_cases lt : i<k
+    · exact le_trans.real _ _ _ (cpadic_place.nat_factor_le l (place i) wl (cm_norm.prime_product k place) p).1 (old.2 i lt l wl)
+    · have eq : i=k := by omega; rw [eq] at wl ⊢; have prime := cpadic_place.prime_unique l p (place k) wl pw; rw [prime]; exact (cpadic_place.nat_factor_le p (place k) pw (cm_norm.prime_product k place) p).2
+
+-> SplitPrincipalPlaces.reference_level (V : SplitPrincipalPlaces) (Q : TamePlaceList) : ℕ :=
+  cm_norm.prime_product V.count V.place * cm_norm.prime_product Q.count Q.place
+
++ SplitPrincipalPlaces.reference_level_spec (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (piG : ℂ)
+    (split : V.at_split d N piG) (qfin : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let L := V.reference_level Q in 0<L ∧ (∀ k<V.count, V.place k (ccm_box.den L)≤V.place k (complex.conj piG)) ∧ ∀ k<Q.count, Q.place k (ccm_box.den L)<1
+  have a := cm_norm.prime_product_spec V.count V.place (by intro k kk; exact ⟨V.prime k,split.valid k kk⟩)
+  have b := cm_norm.prime_product_spec Q.count Q.place qfin
+  unfold SplitPrincipalPlaces.reference_level; refine ⟨mul_pos.nat _ _ a.1 b.1,?_,?_⟩
+  · intro k kk; set p := V.prime k with hp; set w := V.place k with hw; have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have val := nfapx.val_prime p w pw; have pos : (0:ℝ)<(p:ℝ) := (cast_pos.real p).mpr (by have lb:=pw.1.1; omega)
+    have eq : w (ccm_box.den p)=1/(p:ℝ) := (eq_div_iff.real _ _ _ (by linarith)).mpr val
+    have local : w (ccm_box.den (cm_norm.prime_product V.count V.place))≤w (ccm_box.den p) := by rw [hw]; exact a.2 k kk p (by rw [←hw]; exact pw)
+    have bound := le_trans.real _ _ _ (cpadic_place.nat_factor_le p w pw (cm_norm.prime_product V.count V.place) (cm_norm.prime_product Q.count Q.place)).1 local
+    rw [eq,hp,hw] at bound; rw [hw,split.uniformizer k kk]; exact bound
+  · intro k kk; obtain ⟨p,pw⟩ := qfin k kk; have val := nfapx.val_prime p (Q.place k) pw
+    have two := (cast_le.real 2 p).mpr pw.1.1; norm_num at two
+    have small : Q.place k (ccm_box.den p)<1 := by unfold ccm_box.den; nlinarith
+    have le := le_trans.real _ _ _ (cpadic_place.nat_factor_le p (Q.place k) pw (cm_norm.prime_product V.count V.place) (cm_norm.prime_product Q.count Q.place)).2 (b.2 k kk p pw); linarith
+
++ SplitPrincipalPlaces.vacuum_input_near (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (E : ℂ → Prop) (ring : csubring E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X Y : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (split : V.at_split d N piG) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (fixed : ∀ i<B.columns, B.fixed i<B.large+B.small)
+    (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j) ∧ E (Y (Q.place k) (B.fixed i) j))
+    (near : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<B.large+B.small, ∀ j<B.columns, w (complex.sub (X w i j) (Y w i j))≤w (ccm_box.den (V.reference_level Q))) :
+    V.vacuum_input Q d N B piG psi X=V.vacuum_input Q d N B piG psi Y
+  set n := B.large+B.small with hn; set r := B.columns with hr
+  have level := SplitPrincipalPlaces.reference_level_spec V Q d N piG split qfin
+  have ordinary := cmat.integral_box_near (V.ordinary Q d N) (by intro w hw; exact hw.1) n r X Y (by intro w hw i ii j jj; obtain ⟨p,pw⟩ := hw.1; have a := near w ⟨p,pw⟩ i ii j jj; have b : w (ccm_box.den (V.reference_level Q))≤1 := cpadic_place.nat_le_one p w pw (V.reference_level Q); linarith)
+  have test := TamePlaceList.test_residue Q B n E ring psi qfin chars X Y; rw [←hr] at test
+  have tame := test fixed field (by intro k kk i ii j jj; unfold nfres.cong; have a := near (Q.place k) (qfin k kk) i ii j jj; have b := level.2.2 k kk; linarith)
+  have chosen : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k)) ↔ B.prime_test (V.place k) (V.place k (complex.conj piG)) (Y (V.place k))
+    intro k kk; set w := V.place k with hw; set p := V.prime k with hp; have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have cell : ∀ i<n, ∀ j<r, w (complex.sub (X w i j) (B.inclusion i j))≤w (complex.conj piG) ↔ w (complex.sub (Y w i j) (B.inclusion i j))≤w (complex.conj piG)
+      intro i ii j jj; apply is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w pw); have lo := near w ⟨p,pw⟩ i ii j jj; have hi := level.2.1 k kk; rw [←hw] at hi; linarith
+    rw [hn,hr] at cell; constructor; (intro yes i ii j jj; exact (cell i ii j jj).mp (yes i ii j jj)); (intro yes i ii j jj; exact (cell i ii j jj).mpr (yes i ii j jj))
+  have all : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))) ↔ (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Y (V.place k))) := by constructor; (intro yes k kk; exact (chosen k kk).mp (yes k kk)); (intro yes k kk; exact (chosen k kk).mpr (yes k kk))
+  unfold SplitPrincipalPlaces.vacuum_input SplitPrincipalPlaces.input_datum; rw [←hn,←hr]; by_cases box : cmat.integral_box (V.ordinary Q d N) n r X
+  · rw [if_pos box,if_pos (ordinary.mp box)]; by_cases on : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))
+    · rw [if_pos on,if_pos (all.mp on),tame]
+    · rw [if_neg on,if_neg (by intro h; exact on (all.mpr h))]
+  · rw [if_neg box,if_neg (by intro h; exact box (ordinary.mpr h))]
+
+#axioms SplitPrincipalPlaces.vacuum_input_near
+
+-> cmat.scaled_source (n r : ℕ) (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r) (scale : (ℂ → ℝ) → ℂ) (X : Mat n r) (w : ℂ → ℝ) : Mat n r :=
+  cmat.mul r (cmat.mul n (A w) (cmat.scalar_multiple (scale w) X)) (R w)
+
++ cmat.scaled_source_residue (E : ℂ → Prop) (q c n r : ℕ) (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r) (scale : (ℂ → ℝ) → ℂ)
+    (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (A w)))
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w)) (unit : ∀ w : ℂ → ℝ, cfin_place w → w (scale w)≤1)
+    (X Y : Mat n r) (same : ∀ i<n, ∀ j<r, ccm_cong E (ccm_box.den (q*(c*c))) (X i j) (Y i j)) :
+    let M := cmat.scaled_source n r A R scale in ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, w (complex.sub (M X w i j) (M Y w i j))≤w (ccm_box.den c)
+  set a := ccm_box.den q with ha; set h := ccm_box.den c with hh
+  set T := fun i j => choice (fun t => cnf_int E t ∧ X i j=complex.add (Y i j) (complex.mul (ccm_box.den (q*(c*c))) t)) with hT
+  have den : ccm_box.den (q*(c*c))=complex.mul a (complex.mul h h) := by rw [ha,hh]; unfold ccm_box.den; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul]
+  have spec : ∀ i<n, ∀ j<r, cnf_int E (T i j) ∧ X i j=complex.add (Y i j) (complex.mul (ccm_box.den (q*(c*c))) (T i j))
+    intro i ii j jj; rw [hT]; exact choice.spec _ (same i ii j jj)
+  intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; set S := cmat.scalar_multiple (scale w) T with hS; set U := cmat.mul r (cmat.mul n (cmat.scalar_multiple a (A w)) S) (R w) with hU
+  have small : ∀ l<n, ∀ t<r, w (S l t)≤1
+    intro l ll t tt; rw [hS]; apply nfres.mul_le_one p w pw; exact unit w ⟨p,pw⟩; exact (spec l ll t tt).1.2 p w pw
+  have bound := cmat.change_integral w (cpadic_place.ultrametric p w pw) n r (cmat.scalar_multiple a (A w)) S (R w) (left w ⟨p,pw⟩) small (right w ⟨p,pw⟩) i ii j jj
+  have err : ∀ l<n, ∀ t<r, complex.sub (cmat.scalar_multiple (scale w) X l t) (cmat.scalar_multiple (scale w) Y l t)=complex.mul a (complex.mul h (complex.mul h (S l t)))
+    intro l ll t tt; have value := (spec l ll t tt).2; rw [den] at value; rw [hS]; unfold cmat.scalar_multiple; rw [value]; ring
+  have exact := cmat.change_conductor n r (A w) (R w) (cmat.scalar_multiple (scale w) Y) (cmat.scalar_multiple (scale w) X) S a h err i ii j jj
+  rw [←hU] at bound exact; unfold cmat.scaled_source; rw [exact,cpadic_place.mul p w pw]
+  have hu := nfres.mul_le_one p w pw h (U i j) (by rw [hh]; exact cpadic_place.nat_le_one p w pw c) bound; have zero := cpadic_place.nonneg p w pw h; nlinarith
+
++ ccm_cong.nat_factor (E : ℂ → Prop) (field : csubfield E) (a b : ℕ) (x y : ℂ) (same : ccm_cong E (ccm_box.den (a*b)) x y) : ccm_cong E (ccm_box.den a) x y
+  have den : ccm_box.den (a*b)=complex.mul (ccm_box.den a) (ccm_box.den b) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  rw [den] at same; exact ccm_cong.of_mul E field (ccm_box.den a) (ccm_box.den b) x y (cnf_int.of_nat E field b) same
+
+#axioms cmat.scaled_source_residue
+#axioms ccm_cong.nat_factor
+
++ cm_adelic.represented_matrix_entry (E : ℂ → Prop) (n r : ℕ) (M : (ℂ → ℝ) → Mat n r)
+    (rep : ∀ k<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r M w k)) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, E (M w i j)
+  intro w fw i ii j jj; have bound : i*r+j<n*r := by have le := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  obtain ⟨f,fam,eq⟩ := rep (i*r+j) bound
+  have val := eq w fw; have idx := div_mod_unique.nat (i*r+j) r i j (by ring) jj; unfold cm_adelic.flatten at val; rw [←idx.1,←idx.2] at val
+  rw [val]; exact fam.1 w fw
+
++ ccm_cong.mem_right (E : ℂ → Prop) (field : csubfield E) (m x y : ℂ) (em : E m) (ex : E x) (h : ccm_cong E m x y) : E y
+  obtain ⟨t,int,eq⟩ := h
+  have back : y=complex.sub x (complex.mul m t) := by rw [eq]; ring
+  rw [back]; exact csubring.sub_mem E field.1 _ _ ex (field.1.2.2.2.2 _ _ em int.1)
+
+#axioms cm_adelic.represented_matrix_entry

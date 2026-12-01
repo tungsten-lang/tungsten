@@ -108,11 +108,6 @@ OSR_RETURN = 2
     @this_prop_shapes = {} # prop_name -> JS:Shape (or :conflict) inferred from warm `this.prop.m(...)` sites!
     @epoch_verified_now = false # true after verifying JS_EPOCH[0] until an opaque JS call could mutate a prototype!
     @hoisted_marr = nil    # [obj_lidx, prop_name, slots_r_or_off, len_r_or_off, is_gpr, bounded_idx_li]
-    @live_cur_reg = nil    # [cur_name, reg] when `this.<cur_name>` is live in a scratch GPR across fused skip->run!
-    @live_cur_prop = nil   # [slot_enc, reg] when `this.<state>` from l_skip_loop is live in R_X10 at entry to TCB.run!
-    @while_dirty_off = -1  # stack slot set non-zero by any cold stub call/shape-trans inside specialized while body
-    @while_fast_clean = false # true while fast path of specialized while body has ZERO calls/shape-transitions
-    @while_this_arr = nil  # [prop_name, sl_off, ln_off, dirty_off, enc_arr] for read-only `this.<arr>` hoisted across while!
     @in_tail_call_e = nil  # active tail-return call JsNode inside an inlined method (enables dead parent GPR reuse!)
     @tail_ret_emitted = false # set true when a tail-return call jumped directly to parent `@l_ret`!
     @cur_arm_owned_gprs = nil # callee-saved GPRs owned by current inlined arm (reclaimable on tail-return calls!)
@@ -121,25 +116,6 @@ OSR_RETURN = 2
     @known_shapes = {}     # lidx -> [shape_bits, ptr_known]
     @known_null = {}       # shape_key -> true (proven nullish read-only param/local)
     @known_nonnull = {}    # shape_key -> true (proven non-nullish read-only param/local)
-    @top_tail_loop_ret = nil # direct backedge label for top-level fused while tail-call!
-    @top_tail_loop_call = nil # AST call node eligible for @top_tail_loop_ret!
-    @inline_this_is_outer = false # true inside inlined callee whose `this === outer_this` & `dirty == 0`!
-    @while_outer_cur = nil # [cur_name, sh_nd_b] when outer_this.<cur_name> is guaranteed sh_nd_b while dirty == 0!
-    @while_cnt_props = nil # Hash: prop_name -> [pname, cnt_off, enc_p] for unboxed write-only `this.<p>++`!
-    @while_cnt_list = nil  # Array of [pname, cnt_off, enc_p] for flushing on dirty/exit!
-    @while_loop_back_lbl = nil # l_loop_back label for active fused while loop!
-    @while_skip_loop_lbl = nil # l_skip_loop label for direct zero-dirty jump from hold/suspend!
-    @while_skip_run_lbl = nil  # l_skip_run label for direct fast-run return on proven runnable nodes!
-    @while_skip_run_s3 = nil   # split entry stub for direct fast-run with state == cmp_bits!
-    @while_skip_run_s01 = nil  # split entry stub for direct fast-run with state != cmp_bits!
-    @while_sr_hdr = nil        # [enc_cur, enc_s0_s, enc_d0_s] for inline fall-through l_sr_s3/l_sr_s01 binding!
-    @while_s3_bound = false    # true once l_sr_s3 was bound inline right before got_ts3!
-    @while_s01_bound = false   # true once l_sr_s01 was bound inline right before got_ts01!
-    @while_tcb_s3_lbl = nil    # target label inside TCB.run after `state == cmp_bits` true!
-    @while_tcb_s01_lbl = nil   # target label inside TCB.run after `state == cmp_bits` false!
-    @while_tcb_cmp_bits = 0    # boxed f64 bits of `state == C` in TCB.run!
-    @while_tcb_this_reg = nil  # GPR holding TCB.run's `:this`!
-    @while_skip_tail = nil # [sh_nd_b, enc_state, enc_nxt, iv1, iv2] when R_X6/R_X7/R_X8 hold live CCMP skip constants!
     @last_stmt_exited = false  # set true when a statically-folded stmt unconditionally exited!
     @hoisted_tas = {}      # lidx -> [off_ptr, off_len, kind]
     @hoisted_arrs = {}     # lidx -> [off_slots, off_len]
@@ -287,38 +263,7 @@ OSR_RETURN = 2
     @a.ldr_d(dreg, R_SP, off)
     nil
 
-  # ---- Runtime call helpers ----
-  -> emit_flush_while_cnts(cnt_list)
-    return nil if cnt_list == nil || cnt_list.size == 0
-    @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
-    @a.sub_i(R_X9, R_X9, 4)
-    fi_wc = 0
-    while fi_wc < cnt_list.size
-      ci_wc = cnt_list[fi_wc]
-      @a.ldr_x(R_X10, R_SP, ci_wc[1])
-      @a.scvtf_d_x(R_D0, R_X10)
-      @a.fmov_x_d(R_X10, R_D0)
-      @a.add_r(R_X10, R_X10, R_X20)
-      emit_slot_store(R_X9, ci_wc[2], R_X10)
-      fi_wc += 1
-    nil
-
-  -> mark_while_dirty
-    if @while_dirty_off >= 0
-      if @while_cnt_list != nil && @while_cnt_list.size > 0
-        l_mwd_skip = @a.new_label
-        @a.ldr_x(R_X10, R_SP, @while_dirty_off)
-        @a.cbnz_x(R_X10, l_mwd_skip)
-        emit_flush_while_cnts(@while_cnt_list)
-        @a.str_x(R_X19, R_SP, @while_dirty_off)
-        @a.bind(l_mwd_skip)
-      else
-        @a.str_x(R_X19, R_SP, @while_dirty_off)
-      @while_fast_clean = false if !@in_cold_stub
-    nil
-
   -> emit_blr_x16
-    mark_while_dirty()
     @a.blr(R_X16)
     if @loop_cs_reloads != nil
       ri_cs = 0
@@ -503,12 +448,10 @@ OSR_RETURN = 2
     lcr = @loop_cs_reloads
     lr = @l_ret
     irm = @inline_ret_mode
-    wdo = @while_dirty_off
-    wcl = @while_cnt_list
     # (and the enclosing loops/switches and open for-of iterators, for break/continue/return in the
     # stub, and where the enclosing loops keep their hoisted arrays, which the stub's code reads)
     hz = [@hoisted_marr, @hoisted_arrs.dup, @hoisted_arr_regs.dup, @hoisted_tas.dup, @hoisted_ta_regs.dup, @hoisted_garrs.dup]
-    @cold_stubs.push([td, fn_body, ie, ish, lcr, lr, irm, wdo, wcl, @loops.dup, @exit_stack.dup, hz, @try_level])
+    @cold_stubs.push([td, fn_body, ie, ish, lcr, lr, irm, @loops.dup, @exit_stack.dup, hz, @try_level])
     nil
 
   -> emit_cold_stubs
@@ -523,8 +466,6 @@ OSR_RETURN = 2
       saved_lcr = @loop_cs_reloads
       saved_lr = @l_ret
       saved_irm = @inline_ret_mode
-      saved_wdo = @while_dirty_off
-      saved_wcl = @while_cnt_list
       saved_loops = @loops
       saved_fo = @exit_stack
       saved_tl = @try_level
@@ -535,12 +476,10 @@ OSR_RETURN = 2
       @loop_cs_reloads = st[4]
       @l_ret = st[5]
       @inline_ret_mode = st[6]
-      @while_dirty_off = st[7]
-      @while_cnt_list = st[8]
-      @loops = st[9]
-      @exit_stack = st[10]
-      @try_level = st[12]
-      hz = st[11]
+      @loops = st[7]
+      @exit_stack = st[8]
+      @try_level = st[10]
+      hz = st[9]
       @hoisted_marr = hz[0]
       @hoisted_arrs = hz[1]
       @hoisted_arr_regs = hz[2]
@@ -554,8 +493,6 @@ OSR_RETURN = 2
       @loop_cs_reloads = saved_lcr
       @l_ret = saved_lr
       @inline_ret_mode = saved_irm
-      @while_dirty_off = saved_wdo
-      @while_cnt_list = saved_wcl
       @loops = saved_loops
       @exit_stack = saved_fo
       @try_level = saved_tl
@@ -2406,21 +2343,6 @@ OSR_RETURN = 2
       return stmt_always_exits?(s.b) && stmt_always_exits?(s.c)
     false
 
-  -> count_this_prop_uses(n)
-    return 0 if n == nil
-    if n.is_a?(Array)
-      tot = 0
-      i = 0
-      while i < n.size
-        tot += count_this_prop_uses(n[i])
-        i += 1
-      return tot
-    return 0 if !n.is_a?(JsNode)
-    k = n.kind
-    return 0 if k == :function || k == :arrow || k == :class
-    c = (k == :member && !n.has?(F_COMPUTED) && n.a != nil && n.a.kind == :this) ? 1 : 0
-    c + count_this_prop_uses(n.a) + count_this_prop_uses(n.b) + count_this_prop_uses(n.c) + count_this_prop_uses(n.d) + count_this_prop_uses(n.list)
-
   # Check if `e` is guaranteed side-effect-free & non-throwing for Constructor Shape-Chain Fusion.
   # Records any `[gcell, go, gsh]` global-object property guards needed before the chain into `g_guards`.
   -> sc_chain_rhs_pure?(e, g_guards)
@@ -2548,7 +2470,6 @@ OSR_RETURN = 2
       emit_cmp_shape(R_X10, sh0)
       @a.b_cond(CC_NE, l_sc_unspec)
     # 4. Direct stores for all K inline slots + ONE final `this.@shape = ns_last`!
-    mark_while_dirty()
     si = 0
     while si < steps.size
       stp = steps[si]
@@ -2588,568 +2509,11 @@ OSR_RETURN = 2
     @known_shapes.delete(-2)
     steps.size
 
-  # General 2-statement `this.<prop>` update/store + immediate use fusion (eliminates store-to-load stalls & 2nd unbox!):
-  #   Pattern A: `this.p--; if (this.p == 0) then_s` (single unbox, `fcmp d0, #0.0`!)
-  #   Pattern B: `this.p++; if (this.p > K) this.p = C;` (branchless `fadd + fcmp + fcsel`, ZERO reload!)
-  #   Pattern C: `this.p1 = rhs; this.p2 = this.p1 == null ? c1 : c2;` (ZERO reload of `this.p1`!)
-  -> try_gen_this_prop_pair_fuse(st0, st1)
-    return false if @in_cs_promo || @in_cold_stub || @known_shapes[-2] == nil || st0 == nil || st1 == nil
-    th_f = (@inline_this_sh != nil && @known_shapes[-2] == (wvalue_bits(@inline_this_sh) ## i64)) ? @inline_this_sh : wvalue_from_bits(@known_shapes[-2])
-    return false if !th_f.is_a?(JS:Shape) || th_f.dict
-    load_th = ->(dst)
-      if @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
-        @a.sub_i(dst, @inline_env[:this][1], 4)
-      elsif @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :spill_x
-        @a.ldr_x(dst, R_SP, @inline_env[:this][1])
-        @a.sub_i(dst, dst, 4)
-      else
-        @a.ldr_x(dst, R_SP, JF_SLOT_THIS)
-        @a.sub_i(dst, dst, 4)
-    # Pattern A & B: `this.p++` / `this.p--` followed by `if (this.p == 0) then_s` OR `if (this.p > K) this.p = C`
-    if st0.kind == :expr_stmt && st0.a != nil && st0.a.kind == :update && (st0.a.str == "++" || st0.a.str == "--") && st0.a.a != nil && st0.a.a.kind == :member && !st0.a.a.has?(F_COMPUTED) && st0.a.a.a != nil && st0.a.a.a.kind == :this && st1.kind == :if && st1.c == nil && st1.a != nil && st1.a.kind == :binary
-      prop_f = st0.a.a.b.str
-      sl_f = th_f.slot_of(prop_f)
-      if sl_f >= 0 && th_f.attrs_of(prop_f) == ATTR_DEFAULT && st1.a.a != nil && st1.a.a.kind == :member && !st1.a.a.has?(F_COMPUTED) && st1.a.a.a != nil && st1.a.a.a.kind == :this && st1.a.a.b.str == prop_f
-        enc_f = sl_f < th_f.inline ? (th_f.ibase + sl_f) : (0 - (sl_f - th_f.inline) - 1)
-        is_inc_f = st0.a.str == "++"
-        # Pattern B: `this.p++; if (this.p > K) this.p = C;` (branchless `fcsel_d`!)
-        if is_inc_f && st1.a.str == ">" && st1.a.b != nil && st1.a.b.kind == :num && st1.a.b.a == st1.a.b.a
-          b_st = st1.b.kind == :block && st1.b.list.size == 1 ? st1.b.list[0] : st1.b
-          if b_st != nil && b_st.kind == :expr_stmt && b_st.a != nil && b_st.a.kind == :assign && b_st.a.str == "=" && b_st.a.a != nil && b_st.a.a.kind == :member && !b_st.a.a.has?(F_COMPUTED) && b_st.a.a.a != nil && b_st.a.a.a.kind == :this && b_st.a.a.b.str == prop_f && b_st.a.b != nil && b_st.a.b.kind == :num && b_st.a.b.a == b_st.a.b.a
-            k_f_bits = jit_f64_bits(wvalue_bits(st1.a.b.a) ## i64)
-            c_f_bits = jit_f64_bits(wvalue_bits(b_st.a.b.a) ## i64)
-            l_slow_f = @a.new_label
-            l_done_f = @a.new_label
-            load_th.call(R_X9)
-            emit_slot_load(R_X12, R_X9, enc_f)
-            @a.sub_r(R_X15, R_X12, R_X20)
-            @a.cmp_r(R_X15, R_X21)
-            @a.b_cond(CC_HS, l_slow_f)
-            @a.fmov_d_x(R_D0, R_X15)
-            @a.fmov_d_one(R_D1)
-            @a.fadd_d(R_D0, R_D0, R_D1)
-            @a.mov_imm64(R_X10, k_f_bits)
-            @a.fmov_d_x(R_D1, R_X10)
-            if b_st.a.b.a == ~1.0
-              @a.fmov_d_one(R_D2)
-            else
-              @a.mov_imm64(R_X10, c_f_bits)
-              @a.fmov_d_x(R_D2, R_X10)
-            @a.fcmp_d(R_D0, R_D1)
-            @a.fcsel_d(R_D0, R_D2, R_D0, CC_GT)
-            emit_box_f64_nonan(R_X13, R_D0)
-            emit_slot_store(R_X9, enc_f, R_X13)
-            @a.bind(l_done_f)
-            sv_sh_f = @known_shapes.dup; sv_ep_f = @epoch_verified_now
-            cb_fb = ->()
-              @a.bind(l_slow_f)
-              @known_shapes = sv_sh_f.dup; @epoch_verified_now = sv_ep_f
-              gen_stmt(st0)
-              gen_stmt(st1)
-              @a.b(l_done_f)
-            add_cold_stub(cb_fb)
-            @known_shapes.delete("this." + prop_f)
-            return true
-        # Pattern A: `this.p--; if (this.p == 0) then_s` (or `=== 0`)
-        if !is_inc_f && (st1.a.str == "==" || st1.a.str == "===") && st1.a.b != nil && st1.a.b.kind == :num && st1.a.b.a == ~0.0
-          l_slow_f = @a.new_label
-          l_done_f = @a.new_label
-          load_th.call(R_X9)
-          emit_slot_load(R_X12, R_X9, enc_f)
-          @a.sub_r(R_X15, R_X12, R_X20)
-          @a.cmp_r(R_X15, R_X21)
-          @a.b_cond(CC_HS, l_slow_f)
-          @a.fmov_d_x(R_D0, R_X15)
-          @a.fmov_d_one(R_D1)
-          @a.fsub_d(R_D0, R_D0, R_D1)
-          emit_box_f64_nonan(R_X13, R_D0)
-          emit_slot_store(R_X9, enc_f, R_X13)
-          @a.fcmp_d0(R_D0)
-          @a.b_cond(CC_NE, l_done_f)
-          sv_sh_f = @known_shapes.dup; sv_ep_f = @epoch_verified_now
-          @known_shapes.delete("this." + prop_f)
-          sv_sh_post = @known_shapes.dup; sv_ep_post = @epoch_verified_now
-          gen_stmt(st1.b)
-          @a.bind(l_done_f)
-          cb_fa = ->()
-            @a.bind(l_slow_f)
-            @known_shapes = sv_sh_f.dup; @epoch_verified_now = sv_ep_f
-            gen_stmt(st0)
-            gen_stmt(st1)
-            @a.b(l_done_f)
-          add_cold_stub(cb_fa)
-          if stmt_always_exits?(st1.b)
-            @known_shapes = sv_sh_post
-            @epoch_verified_now = sv_ep_post
-          else
-            @known_shapes = {}
-            @epoch_verified_now = false
-          return true
-    # Pattern C: `this.p1 = rhs; this.p2 = this.p1 == null ? c1 : c2;` (kills store-to-load stall on `this.queue` in TCB.run!)
-    if st0.kind == :expr_stmt && st0.a != nil && st0.a.kind == :assign && st0.a.str == "=" && st0.a.a != nil && st0.a.a.kind == :member && !st0.a.a.has?(F_COMPUTED) && st0.a.a.a != nil && st0.a.a.a.kind == :this && st1.kind == :expr_stmt && st1.a != nil && st1.a.kind == :assign && st1.a.str == "=" && st1.a.a != nil && st1.a.a.kind == :member && !st1.a.a.has?(F_COMPUTED) && st1.a.a.a != nil && st1.a.a.a.kind == :this && st1.a.b != nil && st1.a.b.kind == :cond
-      p1 = st0.a.a.b.str
-      p2 = st1.a.a.b.str
-      ce = st1.a.b
-      sl1 = th_f.slot_of(p1)
-      sl2 = th_f.slot_of(p2)
-      if p1 != p2 && sl1 >= 0 && th_f.attrs_of(p1) == ATTR_DEFAULT && sl2 >= 0 && th_f.attrs_of(p2) == ATTR_DEFAULT && !ast_has_call?(st0.a.b) && ce.a != nil && ce.a.kind == :binary && (ce.a.str == "==" || ce.a.str == "===" || ce.a.str == "!=" || ce.a.str == "!==") && ce.a.b != nil && ce.a.b.kind == :null && ce.a.a != nil && ce.a.a.kind == :member && !ce.a.a.has?(F_COMPUTED) && ce.a.a.a != nil && ce.a.a.a.kind == :this && ce.a.a.b.str == p1
-        ia_c = pure_cond_arm_info(ce.b)
-        ib_c = pure_cond_arm_info(ce.c)
-        if ia_c != nil && ib_c != nil && ia_c[0] == :bits && ib_c[0] == :bits
-          enc1 = sl1 < th_f.inline ? (th_f.ibase + sl1) : (0 - (sl1 - th_f.inline) - 1)
-          enc2 = sl2 < th_f.inline ? (th_f.ibase + sl2) : (0 - (sl2 - th_f.inline) - 1)
-          is_eq_c = ce.a.str == "==" || ce.a.str == "==="
-          is_str_c = ce.a.str == "===" || ce.a.str == "!=="
-          gen_expr_any(st0.a.b)
-          load_th.call(R_X9)
-          emit_slot_store(R_X9, enc1, R_X0)
-          l_slow_c = nil
-          l_done_c = nil
-          if !is_str_c && !(!JS_HAS_HTMLDDA[0] && (@hoisted_epoch || @epoch_verified_now))
-            l_slow_c = @a.new_label
-            l_done_c = @a.new_label
-            @a.ldr_x(R_X10, R_X19, RT_K_HTMLDDA_PTR * 8)
-            @a.ldr_x(R_X10, R_X10, 0)
-            @a.cbnz_x(R_X10, l_slow_c)
-          @a.mov_imm64(R_X14, is_eq_c ? ia_c[1] : ib_c[1])
-          @a.mov_imm64(R_X15, is_eq_c ? ib_c[1] : ia_c[1])
-          @a.ldr_x(R_X10, R_X19, RT_K_NULL_BITS * 8)
-          @a.cmp_r(R_X0, R_X10)
-          if is_str_c
-            @a.csel_x(R_X12, R_X14, R_X15, CC_EQ)
-          else
-            @a.csel_x(R_X12, R_X14, R_X15, CC_EQ)
-            @a.cmp_i(R_X0, 0)
-            @a.csel_x(R_X12, R_X14, R_X12, CC_EQ)
-          emit_slot_store(R_X9, enc2, R_X12)
-          if l_slow_c != nil
-            @a.bind(l_done_c)
-            sv_sh_c = @known_shapes.dup; sv_ep_c = @epoch_verified_now
-            cb_fc = ->()
-              @a.bind(l_slow_c)
-              @known_shapes = sv_sh_c.dup; @epoch_verified_now = sv_ep_c
-              gen_stmt(st1)
-              @a.b(l_done_c)
-            add_cold_stub(cb_fc)
-          @known_shapes.delete("this." + p1)
-          @known_shapes.delete("this." + p2)
-          return true
-    false
-
-  -> stmt_reads_member_on_binding?(n, target_b)
-    return false if n == nil
-    if n.is_a?(Array)
-      i = 0
-      while i < n.size
-        return true if stmt_reads_member_on_binding?(n[i], target_b)
-        i += 1
-      return false
-    return false if !n.is_a?(JsNode)
-    k = n.kind
-    return false if k == :function || k == :arrow || k == :class || k == :if || k == :while || k == :for || k == :do_while || k == :switch || k == :try
-    if k == :logical || k == :cond
-      return stmt_reads_member_on_binding?(n.a, target_b)
-    if k == :member && !n.has?(F_OPTIONAL) && n.a != nil && n.a.kind == :ident && n.a.x != nil && n.a.x.binding == target_b
-      return true
-    return true if stmt_reads_member_on_binding?(n.a, target_b) || stmt_reads_member_on_binding?(n.b, target_b) || stmt_reads_member_on_binding?(n.c, target_b) || stmt_reads_member_on_binding?(n.d, target_b)
-    stmt_reads_member_on_binding?(n.list, target_b)
-
-  -> emit_sr_hdr_stub(enc_cur, enc_s0_s, enc_d0_s, dst_tr)
-    @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-    if enc_s0_s > 0 && enc_s0_s <= 31
-      @a.ldr_x(R_X14, R_X12, (enc_s0_s + 1) * 8 - 4)
-    else
-      @a.sub_i(R_X9, R_X12, 4)
-      emit_slot_load(R_X14, R_X9, enc_s0_s)
-    if enc_cur > 0 && enc_cur <= 31 && enc_d0_s > 0 && enc_d0_s <= 31
-      @a.str_x(R_X12, R_X13, (enc_cur + 1) * 8 - 4)
-      @a.str_x(R_X14, R_X13, (enc_d0_s + 1) * 8 - 4)
-    else
-      @a.sub_i(R_X13, R_X13, 4)
-      emit_slot_store(R_X13, enc_cur, R_X12)
-      emit_slot_store(R_X13, enc_d0_s, R_X14)
-    @a.mov_r(dst_tr, R_X12)
-    nil
-
-  # General jump-threading / tail-duplication of:
-  #   `if (cond) { ... (uses x.<prop> -> proves x != null!) ... } else { x = null; } return recv.m(x);`
-  # Pushes the polymorphic tail call into both branches with `@known_nonnull` / `@known_null`!
-  -> try_gen_if_null_tail_thread(st0, st1)
-    return false if @in_cold_stub || @in_cs_promo || @inline_env == nil || @inline_ret_mode != :any || @mono_inline_depth > 2 || @l_ret == nil
-    return false if st0 == nil || st1 == nil || st0.kind != :if || st0.c == nil || st1.kind != :return || st1.a == nil
-    ce = st1.a
-    return false if ce.kind != :call || ce.list.size != 1 || ce.a == nil || ce.a.kind != :member || ce.a.has?(F_COMPUTED)
-    return false if !ce.x.is_a?(Array) || ce.x.size < 4
-    ae = ce.list[0]
-    return false if ae.kind != :ident || ae.x == nil || ae.x.binding == nil
-    arg_b = ae.x.binding
-    arg_sk = shape_key(ae)
-    return false if arg_sk == -1
-    # Check else branch is `x = null;` (single stmt) and then branch unconditionally dereferences `x.<prop>` (proving `x != null`)!
-    es = (st0.c.kind == :block && st0.c.list != nil && st0.c.list.size == 1) ? st0.c.list[0] : st0.c
-    return false if es == nil || es.kind != :expr_stmt || es.a == nil || es.a.kind != :assign || es.a.str != "="
-    return false if es.a.a == nil || es.a.a.kind != :ident || es.a.a.x == nil || es.a.a.x.binding != arg_b || es.a.b == nil || es.a.b.kind != :null
-    return false if !stmt_reads_member_on_binding?(st0.b, arg_b)
-    # Ensure `st0.b` does not assign `arg_b` AFTER reading `arg_b.<prop>` (only first assignment allowed before member read!)
-    ts_l = (st0.b.kind == :block && st0.b.list.is_a?(Array)) ? st0.b.list : [st0.b]
-    saw_mem = false
-    ti_jt = 0
-    while ti_jt < ts_l.size
-      st_t = ts_l[ti_jt]
-      if saw_mem && inline_stmt_writes_binding?(st_t, arg_b)
-        return false
-      saw_mem = true if stmt_reads_member_on_binding?(st_t, arg_b)
-      ti_jt += 1
-    return false if !saw_mem
-    sv_sh_jt = @known_shapes.dup
-    sv_ep_jt = @epoch_verified_now
-    sv_kn_jt = @known_null.dup
-    sv_knn_jt = @known_nonnull.dup
-    l_else_jt = @a.new_label
-    gen_cond_branch(st0.a, l_else_jt, false)
-    did_split_tcb_jt = false
-    # Expose split direct-entry targets (`s3` vs `s01`) for fast-run returns when top-level TCB.run branches on `this.<state> == C`!
-    if @while_skip_run_s3 != nil && @while_tcb_s3_lbl == nil && @mono_inline_depth == 1 && @while_skip_tail != nil && @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x && st0.a != nil && st0.a.kind == :binary && (st0.a.str == "==" || st0.a.str == "===") && st0.a.a != nil && st0.a.a.kind == :member && !st0.a.a.has?(F_COMPUTED) && st0.a.a.a != nil && st0.a.a.a.kind == :this && st0.a.b != nil
-      if ts_l.size >= 1 && ts_l[0] != nil && ts_l[0].kind == :expr_stmt && ts_l[0].a != nil && ts_l[0].a.kind == :assign && ts_l[0].a.str == "=" && ts_l[0].a.a != nil && ts_l[0].a.a.kind == :ident && ts_l[0].a.a.x != nil && ts_l[0].a.a.x.binding == arg_b
-        sh_tcb_c = @inline_this_sh
-        if sh_tcb_c.is_a?(JS:Shape) && !sh_tcb_c.dict
-          sl_tc = sh_tcb_c.slot_of(st0.a.a.b.str)
-          enc_tc = sl_tc >= 0 ? (sl_tc < sh_tcb_c.inline ? (sh_tcb_c.ibase + sl_tc) : (0 - (sl_tc - sh_tcb_c.inline) - 1)) : 0
-          if enc_tc == @while_skip_tail[1]
-            cmp_b_jt = 0
-            if st0.a.b.kind == :num && st0.a.b.a == st0.a.b.a && st0.a.b.a != ~0.0
-              cmp_b_jt = wvalue_bits(st0.a.b.a) ## i64
-            elsif st0.a.b.kind == :ident && st0.a.b.x != nil && st0.a.b.x.binding != nil && @info.global_i32s[st0.a.b.x.binding] != nil
-              gv_jt = @info.global_i32s[st0.a.b.x.binding][2]
-              if gv_jt != ~0.0
-                cmp_b_jt = wvalue_bits(gv_jt) ## i64
-            if cmp_b_jt != 0
-              @while_tcb_s3_lbl = @a.new_label
-              @while_tcb_s01_lbl = l_else_jt
-              @while_tcb_cmp_bits = cmp_b_jt
-              @while_tcb_this_reg = @inline_env[:this][1]
-              did_split_tcb_jt = true
-              if @while_sr_hdr != nil && !@while_s3_bound
-                @a.b(@while_tcb_s3_lbl)
-                @a.bind(@while_skip_run_s3)
-                emit_sr_hdr_stub(@while_sr_hdr[0], @while_sr_hdr[1], @while_sr_hdr[2], @while_tcb_this_reg)
-                @while_s3_bound = true
-              @a.bind(@while_tcb_s3_lbl)
-    # Check if `ts_l[0]` assigns `arg_b = <rhs>` and `ts_l[1..]` reads a mono-IC member on `arg_b` (e.g. `packet = this.queue; this.queue = packet.link;`)!
-    # Guarding `arg_b.@shape` ONCE here propagates `Packet` shape into `ts_l[1..]` AND into `st1` (`this.task.run(packet)`), killing all duplicate checks!
-    did_arg_sh_guard = false
-    if ts_l.size >= 2
-      t0_a = ts_l[0]
-      if t0_a != nil && t0_a.kind == :expr_stmt && t0_a.a != nil && t0_a.a.kind == :assign && t0_a.a.str == "=" && t0_a.a.a != nil && t0_a.a.a.kind == :ident && t0_a.a.a.x != nil && t0_a.a.a.x.binding == arg_b
-        rest_ts = []
-        ri_ts = 1
-        while ri_ts < ts_l.size
-          rest_ts.push(ts_l[ri_ts])
-          ri_ts += 1
-        if !inline_stmt_writes_binding?(rest_ts, arg_b)
-          ng_t = [0 ## i64, 0, true, 0]
-          scan_null_guard_obj_shape(rest_ts, false, arg_b, nil, ng_t)
-          if ng_t[2] && ng_t[0] != 0 && ng_t[1] >= 1
-            sh_arg_t = ng_t[0]
-            l_arg_unspec = @a.new_label
-            gen_stmt(t0_a)
-            sv_sh_t0 = @known_shapes.dup
-            sv_ep_t0 = @epoch_verified_now
-            if @inline_env[arg_b] != nil && @inline_env[arg_b][0] == :reg_x
-              @a.sub_i(R_X9, @inline_env[arg_b][1], 4)
-            else
-              gen_expr_any(ae)
-              @a.sub_i(R_X9, R_X0, 4)
-            @a.tst_wobj_bad(R_X9)
-            @a.b_cond(CC_NE, l_arg_unspec)
-            @a.cbz_x(R_X9, l_arg_unspec)
-            @a.ldr_x(R_X10, R_X9, 8)
-            emit_cmp_shape(R_X10, sh_arg_t)
-            @a.b_cond(CC_NE, l_arg_unspec)
-            @known_shapes[arg_sk] = sh_arg_t
-            @known_null.delete(arg_sk)
-            @known_nonnull[arg_sk] = true
-            gen_stmts(rest_ts)
-            gen_stmt(st1)
-            cb_au = ->()
-              @a.bind(l_arg_unspec)
-              @known_shapes = sv_sh_t0.dup
-              @epoch_verified_now = sv_ep_t0
-              @known_null = sv_kn_jt.dup
-              @known_nonnull = sv_knn_jt.dup
-              gen_stmts(rest_ts)
-              @known_null.delete(arg_sk)
-              @known_nonnull[arg_sk] = true
-              gen_stmt(st1)
-            add_cold_stub(cb_au)
-            did_arg_sh_guard = true
-    if !did_arg_sh_guard
-      gen_stmt(st0.b)
-      @known_null.delete(arg_sk)
-      @known_nonnull[arg_sk] = true
-      gen_stmt(st1)
-    if did_split_tcb_jt && @while_skip_run_s01 != nil && @while_sr_hdr != nil && !@while_s01_bound
-      @a.bind(@while_skip_run_s01)
-      emit_sr_hdr_stub(@while_sr_hdr[0], @while_sr_hdr[1], @while_sr_hdr[2], @while_tcb_this_reg)
-      @while_s01_bound = true
-    @a.bind(l_else_jt)
-    @known_shapes = sv_sh_jt.dup
-    @epoch_verified_now = sv_ep_jt
-    @known_null = sv_kn_jt.dup
-    @known_nonnull = sv_knn_jt.dup
-    gen_stmt(st0.c)
-    @known_nonnull.delete(arg_sk)
-    @known_null[arg_sk] = true
-    gen_stmt(st1)
-    @known_shapes = {}
-    @known_null = sv_kn_jt
-    @known_nonnull = sv_knn_jt
-    true
-
-  # Zero-stall 6-insn fast path for `o.markAsX(); return o;` (`suspendCurrent`) AND `o.markAsX(); return o.<nxt>;` (`holdCurrent`)
-  # inside a fused `while` skip-loop: when `state == 0` and `(0 | iv)` is guaranteed skipped, writes `new_state`, loads `o.link` into R_X12,
-  # and jumps DIRECTLY to `l_skip_loop` (zero `l_loop_back` dirty check, zero `ccmp`, zero reload of `o`!)
-  -> try_gen_set_bit_tail_skip(st0, st1)
-    return false if @in_cold_stub || @in_cs_promo || @while_skip_tail == nil || @while_loop_back_lbl == nil || @l_ret != @while_loop_back_lbl
-    return false if st0 == nil || st1 == nil || st0.kind != :expr_stmt || st0.a == nil || st0.a.kind != :call || st0.a.list.size != 0
-    return false if st1.kind != :return || st1.a == nil
-    ce = st0.a
-    return false if ce.a == nil || ce.a.kind != :member || ce.a.has?(F_COMPUTED) || !ce.x.is_a?(Array) || ce.x.size < 2
-    oe0 = ce.a.a
-    oe1 = st1.a
-    is_ret_nxt = false
-    same_o = false
-    if oe0.kind == :member && !oe0.has?(F_COMPUTED) && oe0.a != nil && oe0.a.kind == :this && oe1.kind == :member && !oe1.has?(F_COMPUTED) && oe1.a != nil && oe1.a.kind == :this && oe0.b.str == oe1.b.str
-      same_o = true
-    elsif oe0.kind == :ident && oe0.x != nil && oe1.kind == :ident && oe1.x != nil && oe0.x.binding == oe1.x.binding && !oe0.x.binding.global?
-      same_o = true
-    elsif oe1.kind == :member && !oe1.has?(F_COMPUTED) && oe1.a != nil && oe1.b != nil
-      ret_o = oe1.a
-      if oe0.kind == :member && !oe0.has?(F_COMPUTED) && oe0.a != nil && oe0.a.kind == :this && ret_o.kind == :member && !ret_o.has?(F_COMPUTED) && ret_o.a != nil && ret_o.a.kind == :this && oe0.b.str == ret_o.b.str
-        same_o = true
-        is_ret_nxt = true
-      elsif oe0.kind == :ident && oe0.x != nil && ret_o.kind == :ident && ret_o.x != nil && oe0.x.binding == ret_o.x.binding && !oe0.x.binding.global?
-        same_o = true
-        is_ret_nxt = true
-    return false if !same_o
-    osk = shape_key(oe0)
-    sh_skip_b = @while_skip_tail[0]
-    return false if osk == -1 || @known_shapes[osk] != sh_skip_b
-    mname_ts = ce.a.b.str
-    sh_o = nil
-    tjf_o = nil
-    plan_o = nil
-    qi = 0
-    while qi < ce.x.size
-      sh_c = ce.x[qi]
-      fn_c = ce.x[qi + 1]
-      if sh_c.is_a?(JS:Shape) && (wvalue_bits(sh_c) ## i64) == sh_skip_b && !sh_c.dict && sh_c.slot_of(mname_ts) < 0 && fn_c.is_a?(JS:Function) && fn_c.code != nil && fn_c.code.node.is_a?(JaFunc) && js_shape_proto_method_eq?(sh_c, mname_ts, fn_c)
-        pl_c = poly_classify_method(fn_c.code.node, sh_c, 0)
-        if pl_c != nil && pl_c[0] == :set_bit && pl_c[1] == @while_skip_tail[1]
-          sh_o = sh_c
-          tjf_o = fn_c.code.node
-          plan_o = pl_c
-          break
-      qi += 2
-    return false if plan_o == nil
-    if is_ret_nxt
-      sl_rn = sh_o.slot_of(oe1.b.str)
-      return false if sl_rn < 0 || (sh_o.attrs_of(oe1.b.str) & ATTR_ACCESSOR) != 0
-      enc_rn = sl_rn < sh_o.inline ? (sh_o.ibase + sl_rn) : (0 - (sl_rn - sh_o.inline) - 1)
-      return false if enc_rn != @while_skip_tail[2]
-    jit_keep(sh_o)
-    jit_keep(mname_ts)
-    l_slow = @a.new_label
-    if !@hoisted_epoch && !@epoch_verified_now
-      ep_now = JS_EPOCH[0]
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep_now)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_slow)
-    iv_ts = plan_o[3][0] == :gnum ? plan_o[3][3] : plan_o[3][2]
-    is_and_ts = plan_o[2] == "&"
-    iv1_w = @while_skip_tail[3]
-    iv2_w = @while_skip_tail[4]
-    zero_res_ts = is_and_ts ? (0 & iv_ts) : (0 | iv_ts)
-    zero_skips_ts = ((zero_res_ts & iv1_w) != 0) || (zero_res_ts == iv2_w)
-    if @inline_this_is_outer && @while_skip_loop_lbl != nil && !is_and_ts && zero_res_ts >= 1 && zero_res_ts <= 7 && (is_ret_nxt || zero_skips_ts)
-      # Ultra-fast direct-to-`l_skip_loop` path (zero `l_loop_back` dirty check!):
-      # - `is_ret_nxt` (`holdCurrent`): handles BOTH `state == 0` and `state == 1` branchlessly!
-      # - `!is_ret_nxt` (`suspendCurrent`): `state == 0` -> 6 insns straight to `o.link` -> `l_skip_loop`!
-      emit_poly_const_load(R_X10, plan_o[3], l_slow, false)
-      gen_expr_any(oe0)
-      @a.sub_i(R_X9, R_X0, 4)
-      emit_slot_load(R_X10, R_X9, plan_o[1])
-      one_res_ts = 1 | iv_ts
-      one_skips_ts = ((one_res_ts & iv1_w) != 0) || (one_res_ts == iv2_w)
-      if one_res_ts >= 1 && one_res_ts <= 7 && (is_ret_nxt || one_skips_ts)
-        @a.mov_imm64(R_X15, wvalue_bits(~1.0) ## i64)
-        @a.cmp_r(R_X10, R_X20)
-        @a.ccmp_r(R_X10, R_X15, 4, CC_NE)
-        @a.b_cond(CC_NE, l_slow)
-        @a.mov_imm64(R_X14, wvalue_bits(zero_res_ts.to_f) ## i64)
-        @a.mov_imm64(R_X15, wvalue_bits(one_res_ts.to_f) ## i64)
-        @a.cmp_r(R_X10, R_X20)
-        @a.csel_x(R_X10, R_X14, R_X15, CC_EQ)
-        emit_slot_store(R_X9, plan_o[1], R_X10)
-        emit_slot_load(R_X12, R_X9, @while_skip_tail[2])
-        @a.b(@while_skip_loop_lbl)
-      else
-        dst_one_ts = nil
-        one_bits_ts = 0
-        if !is_ret_nxt && one_res_ts >= 1 && one_res_ts <= 7 && !one_skips_ts
-          one_bits_ts = wvalue_bits(one_res_ts.to_f) ## i64
-          if @while_skip_run_s3 != nil && @while_skip_run_s01 != nil && @while_tcb_cmp_bits != 0
-            dst_one_ts = (one_bits_ts == @while_tcb_cmp_bits) ? @while_skip_run_s3 : @while_skip_run_s01
-          elsif @while_skip_run_lbl != nil
-            dst_one_ts = @while_skip_run_lbl
-        if dst_one_ts != nil
-          l_st1_chk = @a.new_label
-          @a.cmp_r(R_X10, R_X20)
-          @a.b_cond(CC_NE, l_st1_chk)
-          @a.mov_imm64(R_X10, wvalue_bits(zero_res_ts.to_f) ## i64)
-          emit_slot_store(R_X9, plan_o[1], R_X10)
-          emit_slot_load(R_X12, R_X9, @while_skip_tail[2])
-          @a.b(@while_skip_loop_lbl)
-          @a.bind(l_st1_chk)
-          @a.mov_imm64(R_X15, wvalue_bits(~1.0) ## i64)
-          @a.cmp_r(R_X10, R_X15)
-          @a.b_cond(CC_NE, l_slow)
-          @a.mov_imm64(R_X10, one_bits_ts)
-          emit_slot_store(R_X9, plan_o[1], R_X10)
-          @a.mov_r(R_X12, R_X0)
-          @a.b(dst_one_ts)
-        else
-          @a.cmp_r(R_X10, R_X20)
-          @a.b_cond(CC_NE, l_slow)
-          @a.mov_imm64(R_X10, wvalue_bits(zero_res_ts.to_f) ## i64)
-          emit_slot_store(R_X9, plan_o[1], R_X10)
-          emit_slot_load(R_X12, R_X9, @while_skip_tail[2])
-          @a.b(@while_skip_loop_lbl)
-    else
-      gen_expr_any(oe0)
-      @a.mov_r(R_X13, R_X0)
-      emit_poly_plan(plan_o, sh_o, -1, tjf_o, [], l_slow)
-      emit_slot_load(R_X11, R_X9, @while_skip_tail[2])
-      if is_ret_nxt
-        @a.mov_r(R_X0, R_X11)
-        @a.b(@l_ret)
-      else
-        @a.sub_r(R_X14, R_X10, R_X20)
-        @a.mov_r(R_X0, R_X13)
-        @a.cmp_r(R_X14, R_X6)
-        @a.b_cond(CC_HS, @l_ret)
-        @a.cmp_r(R_X14, R_X7)
-        @a.ccmp_r(R_X14, R_X8, 4, CC_LO)
-        @a.csel_x(R_X0, R_X11, R_X13, CC_EQ)
-        @a.b(@l_ret)
-    sv_sh_ts = @known_shapes.dup
-    sv_ep_ts = @epoch_verified_now
-    cb_ts = ->()
-      @a.bind(l_slow)
-      @known_shapes = {}
-      @epoch_verified_now = false
-      gen_stmt(st0)
-      gen_stmt(st1)
-    add_cold_stub(cb_ts)
-    @known_shapes = sv_sh_ts
-    @epoch_verified_now = sv_ep_ts
-    true
-
-  # Direct 13-slot monomorphic table lookup + fused null-check elimination for:
-  #   `var t = this.<wta_arr>[idx]; if (t == null) return t; <rest>`
-  # Eliminates 16-insn nibble LUT, bounds check, HOLE_BITS check, `if (t == null)`, AND `t.@shape == sh_nd_b`!
-  -> try_gen_wta_mono_lookup_guard(list, i)
-    return false if @in_cold_stub || @in_cs_promo || !@inline_this_is_outer || @while_this_arr == nil || @while_this_arr.size < 7 || @while_this_arr[5] < 0
-    return false if i + 2 >= list.size
-    st0 = list[i]
-    st1 = list[i + 1]
-    return false if st0 == nil || st1 == nil || st0.kind != :var_decl || !st0.list.is_a?(Array) || st0.list.size != 1
-    d0 = st0.list[0]
-    return false if d0 == nil || d0.a == nil || d0.a.kind != :ident || d0.a.x == nil || d0.a.x.binding == nil || d0.b == nil
-    tb = d0.a.x.binding
-    return false if tb.global?
-    rhs = d0.b
-    return false if rhs.kind != :member || !rhs.has?(F_COMPUTED) || rhs.a == nil || rhs.a.kind != :member || rhs.a.has?(F_COMPUTED) || rhs.a.a == nil || rhs.a.a.kind != :this || rhs.a.b.str != @while_this_arr[0]
-    idx_e = rhs.b
-    return false if idx_e == nil || ast_has_call?(idx_e)
-    use_i32_w = can_i32?(idx_e)
-    eb_pure_w = idx_e.kind == :num || idx_e.kind == :ident || (idx_e.kind == :member && !idx_e.has?(F_COMPUTED) && idx_e.a != nil && shape_key(idx_e.a) != -1 && @known_shapes[shape_key(idx_e.a)] != nil)
-    return false if !use_i32_w && !eb_pure_w
-    # Match `if (t == null) return t;` (or `=== null`, with or without block)
-    return false if st1.kind != :if || st1.c != nil || st1.a == nil || st1.a.kind != :binary || (st1.a.str != "==" && st1.a.str != "===") || st1.a.b == nil || st1.a.b.kind != :null
-    return false if st1.a.a == nil || st1.a.a.kind != :ident || st1.a.a.x == nil || st1.a.a.x.binding != tb
-    ret_b = (st1.b.kind == :block && st1.b.list.is_a?(Array) && st1.b.list.size == 1) ? st1.b.list[0] : st1.b
-    return false if ret_b == nil || ret_b.kind != :return || ret_b.a == nil || ret_b.a.kind != :ident || ret_b.a.x == nil || ret_b.a.x.binding != tb
-    tsk = binding_shape_key(tb)
-    return false if tsk == -1
-    wta_w = @while_this_arr
-    tbl_off_w = wta_w[5]
-    sh_elem_w = wta_w[6]
-    l_wm_miss = @a.new_label
-    l_wm_end = @a.new_label
-    sv_sh_w = @known_shapes.dup
-    sv_ep_w = @epoch_verified_now
-    sv_it_w = @inline_this_is_outer
-    if use_i32_w
-      gen_expr_i32(idx_e)
-      @a.sxtw(R_X11, R_X0)
-      @a.ldr_x(R_X10, R_SP, tbl_off_w + 96)
-      @a.cbz_x(R_X10, l_wm_miss)
-      @a.ldr_x(R_X10, R_SP, wta_w[2])
-      @a.cmp_r(R_X11, R_X10)
-      @a.b_cond(CC_HS, l_wm_miss)
-      @a.ldr_x(R_X9, R_SP, wta_w[1])
-      @a.ldr_x_idx(R_X0, R_X9, R_X11)
-    else
-      gen_expr_any(idx_e)
-      @a.mov_r(R_X12, R_X0)
-      @a.sub_r(R_X9, R_X12, R_X20)
-      @a.ror_xi(R_X10, R_X9, 50)
-      @a.sub_i(R_X10, R_X10, 4092)
-      @a.movz_x(R_X14, 12)
-      @a.cmp_r(R_X12, R_X20)
-      @a.csel_x(R_X10, R_X14, R_X10, CC_EQ)
-      @a.cmp_i(R_X10, 12)
-      @a.b_cond(CC_HI, l_wm_miss)
-      @a.add_i(R_X9, R_SP, tbl_off_w)
-      @a.ldr_x_idx(R_X0, R_X9, R_X10)
-      @a.cbz_x(R_X0, l_wm_miss)
-    emit_write_binding(tb, R_X0, st0.str != "var")
-    @known_shapes[tsk] = sh_elem_w
-    rest_w = []
-    ri_w = i + 2
-    while ri_w < list.size
-      rest_w.push(list[ri_w])
-      ri_w += 1
-    gen_stmts(rest_w)
-    @a.bind(l_wm_end)
-    cb_wm = ->()
-      @a.bind(l_wm_miss)
-      @known_shapes = sv_sh_w.dup
-      @epoch_verified_now = sv_ep_w
-      @inline_this_is_outer = sv_it_w
-      gen_stmt(st0)
-      gen_stmt(st1)
-      gen_stmts(rest_w)
-      @a.b(l_wm_end)
-    add_cold_stub(cb_wm)
-    @known_shapes = {}
-    @epoch_verified_now = false
-    true
-
   -> gen_stmts(list)
     return nil if list == nil
     i = 0
     while i < list.size
-      if i + 2 < list.size && try_gen_wta_mono_lookup_guard(list, i)
-        return nil
-      elsif i + 1 == list.size - 1 && try_gen_if_null_tail_thread(list[i], list[i + 1])
-        i += 2
-      elsif i + 1 == list.size - 1 && try_gen_set_bit_tail_skip(list[i], list[i + 1])
-        i += 2
-      elsif i + 1 < list.size && try_gen_prereserved_push_loop(list[i], list[i + 1])
+      if i + 1 < list.size && try_gen_prereserved_push_loop(list[i], list[i + 1])
         i += 2
       elsif i + 1 < list.size && list[i].kind == :for_in && list[i + 1].kind == :for_in && match_for_in_only_missing(list[i + 1]) != nil
         m2 = match_for_in_only_missing(list[i + 1])
@@ -3162,267 +2526,17 @@ OSR_RETURN = 2
         bp = i + 1 < list.size ? try_gen_batched_local_push(list, i) : 0
         if bp >= 2
           i += bp
-        elsif i + 1 < list.size && try_gen_this_prop_pair_fuse(list[i], list[i + 1])
-          i += 2
         else
           sc_n = i + 1 < list.size ? try_gen_this_shape_chain(list, i) : 0
           if sc_n >= 2
             i += sc_n
             next
           st_cur = list[i]
-          had_this_sh = @known_shapes[-2]
           @last_stmt_exited = false
           gen_stmt(st_cur)
           break if @last_stmt_exited || stmt_always_exits?(st_cur)
-          @inline_this_is_outer = false if @known_shapes[-2] == nil || !@epoch_verified_now
-          # Post-`if` monomorphic `this` shape recovery (100% sound 4-insn check):
-          # If an `if` branch cleared `@known_shapes[-2]` (e.g. `if (p != null) p.addTo(...)` in HandlerTask.run),
-          # re-verify `this.@shape` ONCE for the rest of the block so all subsequent `this.v1`/`this.v2` & null-guards stay direct!
-          if !@in_cs_promo && !@in_cold_stub && i + 1 < list.size && st_cur.kind == :if && had_this_sh != nil && @known_shapes[-2] == nil
-            exp_th = @inline_this_sh != nil ? (wvalue_bits(@inline_this_sh) ## i64) : @this_mono_sh
-            if exp_th != 0 && exp_th == had_this_sh
-              rest_th = []
-              ri_th = i + 1
-              while ri_th < list.size
-                rest_th.push(list[ri_th])
-                ri_th += 1
-              if count_this_prop_uses(rest_th) >= 2
-                l_th_unspec = @a.new_label
-                l_th_end = @a.new_label
-                sv_sh_th = @known_shapes.dup
-                sv_ep_th = @epoch_verified_now
-                # `this` binding is immutable and was already proven to be a WObject when `had_this_sh` was set!
-                if @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
-                  @a.sub_i(R_X9, @inline_env[:this][1], 4)
-                elsif @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :spill_x
-                  @a.ldr_x(R_X9, R_SP, @inline_env[:this][1])
-                  @a.sub_i(R_X9, R_X9, 4)
-                else
-                  @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
-                  @a.sub_i(R_X9, R_X9, 4)
-                @a.ldr_x(R_X10, R_X9, 8)
-                emit_cmp_shape(R_X10, exp_th)
-                @a.b_cond(CC_NE, l_th_unspec)
-                @known_shapes[-2] = exp_th
-                gen_stmts(rest_th)
-                @a.bind(l_th_end)
-                cb_th = ->()
-                  @a.bind(l_th_unspec)
-                  @known_shapes = sv_sh_th.dup
-                  @epoch_verified_now = sv_ep_th
-                  gen_stmts(rest_th)
-                  @a.b(l_th_end)
-                add_cold_stub(cb_th)
-                @known_shapes.delete(-2)
-                return nil
-          # Post-early-return `if (e == null) return ...;` monomorphic shape guard for rest of block (`Scheduler.release`, `Scheduler.queue`, `WorkerTask.run`!)
-          if !@in_cs_promo && !@in_cold_stub && i + 1 < list.size && st_cur.kind == :if && st_cur.c == nil && stmt_always_exits?(st_cur.b) && st_cur.a != nil && st_cur.a.kind == :binary && (st_cur.a.str == "==" || st_cur.a.str == "===") && st_cur.a.b != nil && st_cur.a.b.kind == :null && st_cur.a.a != nil
-            ng_e = st_cur.a.a
-            cand_sk = shape_key(ng_e)
-            if cand_sk != -1 && @known_shapes[cand_sk] == nil
-              ng_is_tp = false
-              ng_b = nil
-              ng_p = nil
-              ng_ok = false
-              if ng_e.kind == :ident && ng_e.x != nil && ng_e.x.binding != nil && !ng_e.x.binding.global?
-                ng_b = ng_e.x.binding
-                ng_ok = true
-              elsif ng_e.kind == :member && !ng_e.has?(F_COMPUTED) && ng_e.a != nil && ng_e.a.kind == :this && @known_shapes[-2] != nil
-                th_o = @inline_this_sh != nil ? @inline_this_sh : wvalue_from_bits(@known_shapes[-2])
-                if th_o.is_a?(JS:Shape) && !th_o.dict
-                  tsl = th_o.slot_of(ng_e.b.str)
-                  if tsl >= 0 && (th_o.attrs_of(ng_e.b.str) & ATTR_ACCESSOR) == 0
-                    ng_is_tp = true
-                    ng_p = ng_e.b.str
-                    ng_ok = true
-              if ng_ok
-                rest = []
-                ri = i + 1
-                while ri < list.size
-                  rest.push(list[ri])
-                  ri += 1
-                ng_st = [0 ## i64, 0, true, 0]
-                scan_null_guard_obj_shape(rest, ng_is_tp, ng_b, ng_p, ng_st)
-                if ng_st[2] && ng_st[0] != 0 && ng_st[1] >= 1 && ng_st[3] >= 2
-                  l_rest_unspec = @a.new_label
-                  l_rest_end = @a.new_label
-                  sv_sh_r = @known_shapes.dup
-                  sv_ep_r = @epoch_verified_now
-                  gen_expr_any(ng_e)
-                  @a.sub_i(R_X9, R_X0, 4)
-                  @a.tst_wobj_bad(R_X9)
-                  @a.b_cond(CC_NE, l_rest_unspec)
-                  @a.cbz_x(R_X9, l_rest_unspec)
-                  @a.ldr_x(R_X10, R_X9, 8)
-                  emit_cmp_shape(R_X10, ng_st[0])
-                  @a.b_cond(CC_NE, l_rest_unspec)
-                  @known_shapes[cand_sk] = ng_st[0]
-                  gen_stmts(rest)
-                  @a.bind(l_rest_end)
-                  cb_nr = ->()
-                    @a.bind(l_rest_unspec)
-                    @known_shapes = sv_sh_r.dup
-                    @epoch_verified_now = sv_ep_r
-                    gen_stmts(rest)
-                    @a.b(l_rest_end)
-                  add_cold_stub(cb_nr)
-                  @known_shapes.delete(cand_sk)
-                  return nil
           i += 1
     nil
-
-  # Match pure 32-bit bitwise/shift expression of `this.<prop>` -> [:shr, k] | [:shr_xor, k, kv] | [:xor, kv] | [:and, kv] | [:or, kv] | nil
-  -> match_this_prop_bitop(rhs, prop)
-    return nil if rhs == nil || rhs.kind != :binary
-    op = rhs.str
-    if op == ">>" && rhs.a.kind == :member && !rhs.a.has?(F_COMPUTED) && rhs.a.a.kind == :this && rhs.a.b.str == prop && rhs.b.kind == :num && jit_int32_lit?(rhs.b)
-      return [:shr, rhs.b.a.to_i & 31]
-    if op == "^" && rhs.b.kind == :num && jit_int32_lit?(rhs.b)
-      if rhs.a.kind == :binary && rhs.a.str == ">>" && rhs.a.a.kind == :member && !rhs.a.a.has?(F_COMPUTED) && rhs.a.a.a.kind == :this && rhs.a.a.b.str == prop && rhs.a.b.kind == :num && jit_int32_lit?(rhs.a.b)
-        return [:shr_xor, rhs.a.b.a.to_i & 31, rhs.b.a.to_i]
-      if rhs.a.kind == :member && !rhs.a.has?(F_COMPUTED) && rhs.a.a.kind == :this && rhs.a.b.str == prop
-        return [:xor, rhs.b.a.to_i]
-    nil
-
-  -> emit_this_prop_bitop_w(dst_w, src_w, plan)
-    pk = plan[0]
-    if pk == :shr
-      if plan[1] > 0
-        @a.asr_wi(dst_w, src_w, plan[1])
-      else
-        @a.mov_w(dst_w, src_w) if dst_w != src_w
-    elsif pk == :shr_xor
-      if plan[1] > 0
-        @a.asr_wi(dst_w, src_w, plan[1])
-      else
-        @a.mov_w(dst_w, src_w) if dst_w != src_w
-      @a.mov_imm32(R_X10, plan[2])
-      @a.eor_w(dst_w, dst_w, R_X10)
-    elsif pk == :xor
-      @a.mov_imm32(R_X10, plan[1])
-      @a.eor_w(dst_w, src_w, R_X10)
-    nil
-
-  # General if-conversion + tail-call arg merging for:
-  #   `if ((this.p & 1) == 0) { this.p = op1(this.p); [return this.m.f(a1);] } else { this.p = op2(this.p); [return this.m.f(a2);] }`
-  # Eliminates unpredictable 50/50 branch mispredictions, redundant property load+unbox, and duplicate tail call code!
-  -> try_gen_branchless_bitop_if(s)
-    return false if s == nil || s.c == nil || @in_cs_promo || @in_cold_stub
-    cond = s.a
-    return false if cond == nil || cond.kind != :binary
-    cop = cond.str
-    return false if cop != "==" && cop != "===" && cop != "!=" && cop != "!=="
-    return false if cond.b == nil || cond.b.kind != :num || cond.b.a != ~0.0
-    return false if cond.a == nil || cond.a.kind != :binary || cond.a.str != "&"
-    return false if cond.a.b == nil || cond.a.b.kind != :num || cond.a.b.a != ~1.0
-    lhs_c = cond.a.a
-    return false if lhs_c == nil || lhs_c.kind != :member || lhs_c.has?(F_COMPUTED) || lhs_c.a == nil || lhs_c.a.kind != :this
-    prop = lhs_c.b.str
-    ts = s.b.kind == :block ? s.b.list : [s.b]
-    es = s.c.kind == :block ? s.c.list : [s.c]
-    return false if ts.size != es.size || (ts.size != 1 && ts.size != 2)
-    t0 = ts[0]
-    e0 = es[0]
-    return false if t0.kind != :expr_stmt || e0.kind != :expr_stmt
-    return false if t0.a.kind != :assign || t0.a.str != "=" || e0.a.kind != :assign || e0.a.str != "="
-    return false if t0.a.a.kind != :member || t0.a.a.has?(F_COMPUTED) || t0.a.a.a.kind != :this || t0.a.a.b.str != prop
-    return false if e0.a.a.kind != :member || e0.a.a.has?(F_COMPUTED) || e0.a.a.a.kind != :this || e0.a.a.b.str != prop
-    p_then = match_this_prop_bitop(t0.a.b, prop)
-    p_else = match_this_prop_bitop(e0.a.b, prop)
-    return false if p_then == nil || p_else == nil
-    # Resolve writable own slot on `this`!
-    sh_b = 0 ## i64
-    sl_enc = 0 ## i64
-    if @known_shapes[-2] != nil
-      sh_o = @inline_this_sh != nil ? @inline_this_sh : wvalue_from_bits(@known_shapes[-2])
-      if sh_o.is_a?(JS:Shape) && !sh_o.dict
-        sl_i = sh_o.slot_of(prop)
-        if sl_i >= 0 && sh_o.attrs_of(prop) == ATTR_DEFAULT
-          sh_b = wvalue_bits(sh_o) ## i64
-          sl_enc = sl_i < sh_o.inline ? (sh_o.ibase + sl_i) : (0 - (sl_i - sh_o.inline) - 1)
-    elsif jit_ic_valid?(lhs_c.x) && lhs_c.x[0] != 0 && lhs_c.x[2] == 0 && lhs_c.x[1] != 0
-      sh_o = wvalue_from_bits(lhs_c.x[0])
-      if sh_o.is_a?(JS:Shape) && !sh_o.dict && sh_o.attrs_of(prop) == ATTR_DEFAULT
-        sh_b = lhs_c.x[0]
-        sl_enc = lhs_c.x[1]
-    return false if sh_b == 0 || sl_enc == 0
-    # Optional common tail `return this.m.f(arg1)` / `return this.m.f(arg2)` with pure constant/global_i32 args!
-    tail_call = nil
-    ci1 = nil
-    ci2 = nil
-    if ts.size == 2
-      t1 = ts[1]
-      e1 = es[1]
-      return false if t1.kind != :return || e1.kind != :return || t1.a == nil || e1.a == nil
-      return false if t1.a.kind != :call || e1.a.kind != :call || t1.a.list.size != 1 || e1.a.list.size != 1
-      return false if t1.a.a.kind != :member || t1.a.a.has?(F_COMPUTED) || e1.a.a.kind != :member || e1.a.a.has?(F_COMPUTED) || t1.a.a.b.str != e1.a.a.b.str
-      return false if t1.a.a.a.kind != :member || t1.a.a.a.has?(F_COMPUTED) || t1.a.a.a.a.kind != :this
-      return false if e1.a.a.a.kind != :member || e1.a.a.a.has?(F_COMPUTED) || e1.a.a.a.a.kind != :this || t1.a.a.a.b.str != e1.a.a.a.b.str
-      ci1 = poly_const_info(t1.a.list[0])
-      ci2 = poly_const_info(e1.a.list[0])
-      return false if ci1 == nil || ci2 == nil
-      return false if (ci1[0] != :lit && ci1[0] != :gnum) || (ci2[0] != :lit && ci2[0] != :gnum)
-      tail_call = (t1.a.x.is_a?(Array) && t1.a.x.size >= 2) ? t1.a : e1.a
-    eq0 = cop == "==" || cop == "==="
-    cc_then = eq0 ? CC_EQ : CC_NE
-    l_slow = @a.new_label
-    l_done = @a.new_label
-    # Guard any global_i32 tail-call constants BEFORE mutating `this.<prop>`!
-    if tail_call != nil
-      emit_poly_const_load(R_X10, ci1, l_slow, false)
-      emit_poly_const_load(R_X10, ci2, l_slow, false)
-    gen_expr_any(lhs_c.a)
-    @a.sub_i(R_X9, R_X0, 4)
-    if @known_shapes[-2] != sh_b
-      @a.tst_wobj_bad(R_X9)
-      @a.b_cond(CC_NE, l_slow)
-      @a.cbz_x(R_X9, l_slow)
-      @a.ldr_x(R_X10, R_X9, 8)
-      emit_cmp_shape(R_X10, sh_b)
-      @a.b_cond(CC_NE, l_slow)
-    emit_slot_load(R_X12, R_X9, sl_enc)
-    emit_unbox_f64(R_D0, R_X12, l_slow)
-    emit_f64_to_i32(R_X12, R_D0)
-    emit_this_prop_bitop_w(R_X14, R_X12, p_then)
-    emit_this_prop_bitop_w(R_X15, R_X12, p_else)
-    @a.tst_x_lowmask(R_X12, 1)
-    @a.csel_w(R_X10, R_X14, R_X15, cc_then)
-    emit_box_i32(R_X10, R_X10)
-    emit_slot_store(R_X9, sl_enc, R_X10)
-    if tail_call != nil
-      iv1_b = ci1[0] == :gnum ? ci1[3] : ci1[2]
-      iv2_b = ci2[0] == :gnum ? ci2[3] : ci2[2]
-      @a.mov_imm32(R_X14, iv1_b)
-      @a.mov_imm32(R_X15, iv2_b)
-      @a.tst_x_lowmask(R_X12, 1)
-      @a.csel_w(R_X0, R_X14, R_X15, cc_then)
-      arg_off = push_x(R_X0)
-      sp_arg = JsNode.new(:jit_spill_w, 0, 0, "", arg_off, nil, nil, nil, 0)
-      syn_call = JsNode.new(:call, 0, 0, "", tail_call.a, nil, nil, [sp_arg], 0)
-      syn_call.x = tail_call.x
-      syn_ret = JsNode.new(:return, 0, 0, "", syn_call, nil, nil, nil, 0)
-      gen_stmt(syn_ret)
-      @tmp_depth -= 1
-    @a.bind(l_done)
-    cb_bi = ->()
-      @a.bind(l_slow)
-      sv_sh = @known_shapes
-      sv_ep = @epoch_verified_now
-      @known_shapes = {}
-      @epoch_verified_now = false
-      l_se = @a.new_label
-      gen_cond_branch(s.a, l_se, false)
-      gen_stmt(s.b)
-      @a.b(l_done)
-      @a.bind(l_se)
-      @known_shapes = {}
-      @epoch_verified_now = false
-      gen_stmt(s.c)
-      @known_shapes = sv_sh
-      @epoch_verified_now = sv_ep
-      @a.b(l_done)
-    add_cold_stub(cb_bi)
-    true
 
   # Scan `n` for warm monomorphic own-slot reads/writes/calls on `target_e` (`ident` or `this.<prop>`).
   # `st = [shape_bits, warm_cnt, consistent, total_uses]` (counts warm + cold member uses + alias copies `v = target_e`).
@@ -3542,103 +2656,6 @@ OSR_RETURN = 2
             folded_nonnull_if = true
       if !folded_nonnull_if && try_gen_branchless_if_inc(s)
         return nil
-      if !folded_nonnull_if && try_gen_branchless_bitop_if(s)
-        return nil
-      # Fast monomorphic `if (rec.pred()) ... else ...` receiver-shape versioning (eliminates 3+ redundant shape checks on `rec`!)
-      if s.a != nil && s.a.kind == :call && s.a.list.size == 0 && s.a.a != nil && s.a.a.kind == :member && !s.a.a.has?(F_COMPUTED) && s.a.x.is_a?(Array) && s.a.x.size == 2 && !@in_cs_promo && !@in_cold_stub
-        rec_e = s.a.a.a
-        rec_sk = shape_key(rec_e)
-        if rec_sk != -1 && @known_shapes[rec_sk] == nil
-          rec_pure = false
-          if rec_e.kind == :ident && rec_e.x != nil && rec_e.x.binding != nil && !rec_e.x.binding.global?
-            rec_pure = true
-          elsif rec_e.kind == :member && !rec_e.has?(F_COMPUTED) && rec_e.a != nil && rec_e.a.kind == :this && @known_shapes[-2] != nil
-            th_sh_o = @inline_this_sh != nil ? @inline_this_sh : wvalue_from_bits(@known_shapes[-2])
-            if th_sh_o.is_a?(JS:Shape) && !th_sh_o.dict
-              tsl = th_sh_o.slot_of(rec_e.b.str)
-              rec_pure = tsl >= 0 && (th_sh_o.attrs_of(rec_e.b.str) & ATTR_ACCESSOR) == 0
-          sh0 = s.a.x[0]
-          fn0 = s.a.x[1]
-          mname0 = s.a.a.b.str
-          if rec_pure && sh0.is_a?(JS:Shape) && !sh0.dict && fn0.is_a?(JS:Function) && fn0.code != nil && fn0.code.node.is_a?(JaFunc) && js_shape_proto_method_eq?(sh0, mname0, fn0)
-            pl0 = poly_classify_method(fn0.code.node, sh0, 0)
-            if pl0 != nil && pl0[0] == :ret_held_or_susp
-              jit_keep(sh0)
-              sh0_b = wvalue_bits(sh0) ## i64
-              l_slow_if = @a.new_label
-              l_else = @a.new_label
-              l_end = @a.new_label
-              if !@hoisted_epoch && !@epoch_verified_now
-                ep_now = JS_EPOCH[0]
-                @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-                @a.ldr_x(R_X10, R_X9, 0)
-                @a.mov_imm64(R_X11, ep_now)
-                @a.cmp_r(R_X10, R_X11)
-                @a.b_cond(CC_NE, l_slow_if)
-              gen_expr_any(rec_e)
-              @a.sub_i(R_X9, R_X0, 4)
-              @a.tst_wobj_bad(R_X9)
-              @a.b_cond(CC_NE, l_slow_if)
-              @a.cbz_x(R_X9, l_slow_if)
-              @a.ldr_x(R_X12, R_X9, 8)
-              emit_cmp_shape(R_X12, sh0_b)
-              @a.b_cond(CC_NE, l_slow_if)
-              # Guard constants before evaluating predicate (no side effects yet -> l_slow_if is 100% clean!)
-              emit_poly_const_load(R_X10, pl0[2], l_slow_if, false)
-              emit_poly_const_load(R_X10, pl0[3], l_slow_if, false)
-              iv1 = pl0[2][0] == :gnum ? pl0[2][3] : pl0[2][2]
-              iv2 = pl0[3][0] == :gnum ? pl0[3][3] : pl0[3][2]
-              @a.sub_i(R_X9, R_X0, 4)
-              emit_slot_load(R_X10, R_X9, pl0[1])
-              l_then_fast = @a.new_label
-              l_false_dst = s.c != nil ? l_else : l_end
-              emit_held_or_susp_branch(R_X10, iv1, iv2, l_then_fast, l_false_dst, l_slow_if)
-              @a.bind(l_then_fast)
-              saved_shapes_f = @known_shapes.dup
-              saved_ep_f = @epoch_verified_now
-              @known_shapes[rec_sk] = sh0_b
-              @epoch_verified_now = true
-              gen_stmt(s.b)
-              then_sh_f = @known_shapes.dup
-              then_ep_f = @epoch_verified_now
-              if s.c != nil
-                @a.b(l_end)
-                @a.bind(l_else)
-                @known_shapes = saved_shapes_f.dup
-                @known_shapes[rec_sk] = sh0_b
-                @epoch_verified_now = true
-                gen_stmt(s.c)
-                else_sh_f = @known_shapes
-                else_ep_f = @epoch_verified_now
-              else
-                else_sh_f = saved_shapes_f
-                else_ep_f = saved_ep_f
-              @a.bind(l_end)
-              cb_if = ->()
-                @a.bind(l_slow_if)
-                sv_sh = @known_shapes
-                sv_ep = @epoch_verified_now
-                @known_shapes = {}
-                @epoch_verified_now = false
-                l_s_else = @a.new_label
-                gen_cond_branch(s.a, s.c != nil ? l_s_else : l_end, false)
-                gen_stmt(s.b)
-                if s.c != nil
-                  @a.b(l_end)
-                  @a.bind(l_s_else)
-                  @known_shapes = {}
-                  @epoch_verified_now = false
-                  gen_stmt(s.c)
-                @known_shapes = sv_sh
-                @epoch_verified_now = sv_ep
-                @a.b(l_end)
-              add_cold_stub(cb_if)
-              merged_f = {}
-              then_sh_f.each ->(sk, sv)
-                merged_f[sk] = sv if else_sh_f[sk] == sv && saved_shapes_f[sk] == sv
-              @known_shapes = merged_f
-              @epoch_verified_now = false
-              return nil
       l_else = @a.new_label
       l_end = @a.new_label
       gen_cond_branch(s.a, s.c != nil ? l_else : l_end, false) if !folded_nonnull_if
@@ -3814,64 +2831,8 @@ OSR_RETURN = 2
           @tail_ret_emitted = old_tre
           @a.b(@l_ret) if !did_tre
         else
-          ret_sh_fast = (!@in_cold_stub && @while_skip_run_lbl != nil && @while_skip_tail != nil && @while_loop_back_lbl != nil && @l_ret == @while_loop_back_lbl && @while_dirty_off >= 0) ? expr_known_shape_bits(s.a) : 0
           gen_expr_any(s.a)
-          if ret_sh_fast != 0 && ret_sh_fast == @while_skip_tail[0]
-            # Direct fast-run jump to `l_sr_s3` / `l_sr_s01` / `l_skip_run` when returning a proven `sh_nd_b` node (`queue()`, `release()`!):
-            # Skips `l_loop_back`, TCB tag/shape check, `link` load, and `l_skip_loop`'s shared branch predictor!
-            enc_st_r = @while_skip_tail[1]
-            use_direct_s301 = false
-            r1_bits_r = 0
-            if @while_skip_run_s3 != nil && @while_skip_run_s01 != nil && @while_tcb_cmp_bits != 0
-              iv1_r = @while_skip_tail[3]
-              iv2_r = @while_skip_tail[4]
-              ro_r = []
-              cmp_ok_r = false
-              vi_r = 0
-              while vi_r < iv1_r * 2
-                if ((vi_r & iv1_r) == 0) && (vi_r != iv2_r)
-                  vb_r = wvalue_bits(vi_r.to_f) ## i64
-                  if vb_r == @while_tcb_cmp_bits
-                    cmp_ok_r = true
-                  else
-                    ro_r.push(vi_r)
-                vi_r += 1
-              if cmp_ok_r && ro_r.size == 2 && ro_r[0] == 0
-                use_direct_s301 = true
-                r1_bits_r = wvalue_bits(ro_r[1].to_f) ## i64
-            @a.ldr_x(R_X15, R_SP, @while_dirty_off)
-            if use_direct_s301 && enc_st_r > 0 && enc_st_r <= 31
-              @a.ldr_x(R_X10, R_X0, (enc_st_r + 1) * 8 - 4)
-              @a.mov_r(R_X12, R_X0)
-              @a.cbnz_x(R_X15, @l_ret)
-              @a.mov_imm64(R_X14, @while_tcb_cmp_bits)
-              @a.cmp_r(R_X10, R_X14)
-              @a.b_cond(CC_EQ, @while_skip_run_s3)
-              @a.mov_imm64(R_X14, r1_bits_r)
-              @a.cmp_r(R_X10, R_X20)
-              @a.ccmp_r(R_X10, R_X14, 4, CC_NE)
-              @a.b_cond(CC_EQ, @while_skip_run_s01)
-              @a.b(@l_ret)
-            else
-              @a.cbnz_x(R_X15, @l_ret)
-              @a.mov_r(R_X12, R_X0)
-              @a.sub_i(R_X9, R_X12, 4)
-              emit_slot_load(R_X10, R_X9, enc_st_r)
-              @a.sub_r(R_X14, R_X10, R_X20)
-              @a.cmp_r(R_X14, R_X6)
-              @a.b_cond(CC_HS, @l_ret)
-              @a.cmp_r(R_X14, R_X7)
-              @a.ccmp_r(R_X14, R_X8, 4, CC_LO)
-              @a.b_cond(CC_EQ, @l_ret)
-              if @while_skip_run_s3 != nil && @while_skip_run_s01 != nil && @while_tcb_cmp_bits != 0
-                @a.mov_imm64(R_X14, @while_tcb_cmp_bits)
-                @a.cmp_r(R_X10, R_X14)
-                @a.b_cond(CC_EQ, @while_skip_run_s3)
-                @a.b(@while_skip_run_s01)
-              else
-                @a.b(@while_skip_run_lbl)
-          else
-            @a.b(@l_ret)
+          @a.b(@l_ret)
     elsif k == :throw
       gen_expr_any(s.a)
       @a.mov_r(R_X1, R_X0)
@@ -3907,14 +2868,6 @@ OSR_RETURN = 2
     elsif k == :empty || k == :debugger || k == :function_decl
       nil
     nil
-
-  -> expr_known_shape_bits(e)
-    return 0 if e == nil
-    if e.kind == :cond
-      sa = expr_known_shape_bits(e.b)
-      return (sa != 0 && sa == expr_known_shape_bits(e.c)) ? sa : 0
-    sk = shape_key(e)
-    (sk != -1 && @known_shapes[sk] != nil) ? (@known_shapes[sk] ## i64) : 0
 
   -> find_loop(lbl)
     i = @loops.size - 1
@@ -5938,19 +4891,7 @@ OSR_RETURN = 2
               # Prefer pinning non-empty work arm shapes over no-op stubs!
               w_arm = p1_p[0] == :empty ? 1 : 4
               sh_counts[sh_pb] = (sh_counts[sh_pb] == nil ? 0 : sh_counts[sh_pb]) + w_arm
-              if p1_p[0] == :copy_cond_prop
-                sh_counts[p1_p[8]] = (sh_counts[p1_p[8]] == nil ? 0 : sh_counts[p1_p[8]]) + 8
-                ci_p = p1_p[3]
-                if ci_p[0] == :gprop && ci_p.size >= 7 && ci_p[5] != nil
-                  hgo_p = @hoisted_gobj_shapes[wvalue_bits(ci_p[1]) ## i64]
-                  if hgo_p != nil && hgo_p[0] == ci_p[2] && hgo_p[1] == ci_p[3]
-                    gpk_p = (wvalue_bits(ci_p[1]) ## i64).to_s + ":" + ci_p[4].to_s
-                    cur_gp = gp_cands[gpk_p]
-                    if cur_gp == nil
-                      gp_cands[gpk_p] = [ci_p[1], ci_p[2], ci_p[4], ci_p[5], 4, nil]
-                    else
-                      cur_gp[4] = cur_gp[4] + 4
-              elsif p1_p[0] == :ret_cmp || p1_p[0] == :ret_cond_prop
+              if p1_p[0] == :ret_cmp
                 ci_p = p1_p[3]
                 if ci_p[0] == :gprop && ci_p.size >= 7 && ci_p[5] != nil
                   hgo_p = @hoisted_gobj_shapes[wvalue_bits(ci_p[1]) ## i64]
@@ -7261,7 +6202,7 @@ OSR_RETURN = 2
     pin_saved_sh = nil
     pin_saved_gp = nil
     pin_saved_lcr = @loop_cs_reloads
-    if (temp_hoist_arr >= 0 || temp_hoist_marr != nil) && !@in_cs_promo && @loop_cs_reloads == nil && @while_dirty_off < 0 && !@in_cold_stub && i53_li < 0 && !stmt_has_cf_or_loop?(s.d)
+    if (temp_hoist_arr >= 0 || temp_hoist_marr != nil) && !@in_cs_promo && @loop_cs_reloads == nil && !@in_cold_stub && i53_li < 0 && !stmt_has_cf_or_loop?(s.d)
       sh_cnts_p = {}
       gp_cands_p = {}
       gp_wr_p = {}
@@ -7741,7 +6682,7 @@ OSR_RETURN = 2
             fn_q = n.x[qi * 2 + 1]
             if sh_q.is_a?(JS:Shape) && !sh_q.dict && sh_q.slot_of(mn) < 0 && fn_q.is_a?(JS:Function) && fn_q.code != nil && fn_q.code.node.is_a?(JaFunc) && js_shape_proto_method_eq?(sh_q, mn, fn_q)
               pl_q = poly_classify_method(fn_q.code.node, sh_q, 0)
-              ok_p = pl_q != nil && (pl_q[0] == :ret_held_or_susp || pl_q[0] == :ret_cmp || (pl_q[0] == :ret_expr && (pl_q[1].kind == :true || pl_q[1].kind == :false || (pl_q[1].kind == :member && !pl_q[1].has?(F_COMPUTED) && pl_q[1].a.kind == :this))))
+              ok_p = pl_q != nil && (pl_q[0] == :ret_cmp || (pl_q[0] == :ret_expr && (pl_q[1].kind == :true || pl_q[1].kind == :false || (pl_q[1].kind == :member && !pl_q[1].has?(F_COMPUTED) && pl_q[1].a.kind == :this))))
               if !ok_p && fn_q.code.node.free.size == 0 && fn_q.code.node.node.b.is_a?(Array) && fn_q.code.node.node.b.size == 1 && fn_q.code.node.node.b[0].kind == :return
                 re_q = fn_q.code.node.node.b[0].a
                 if re_q != nil && re_q.kind == :member && !re_q.has?(F_COMPUTED) && re_q.a != nil && re_q.a.kind == :this && sh_q.slot_of(re_q.b.str) >= 0 && (sh_q.attrs_of(re_q.b.str) & ATTR_ACCESSOR) == 0
@@ -8623,90 +7564,6 @@ OSR_RETURN = 2
     return 0 if n.kind == :function
     while_uses_this_count(n.a) + while_uses_this_count(n.b) + while_uses_this_count(n.c) + while_uses_this_count(n.d) + while_uses_this_count(n.list)
 
-  -> collect_this_arr_reads_deep(n, out_reads, out_writes, visited, depth, out_inc = nil, out_other = nil, out_cur_wr = nil)
-    return nil if n == nil || depth > 3
-    if n.is_a?(Array)
-      i = 0
-      while i < n.size
-        collect_this_arr_reads_deep(n[i], out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-        i += 1
-      return nil
-    return nil if !n.is_a?(JsNode)
-    k = n.kind
-    return nil if k == :function || k == :arrow || k == :class
-    if out_inc != nil && k == :expr_stmt && n.a != nil && n.a.kind == :update && n.a.str == "++" && n.a.a != nil && n.a.a.kind == :member && !n.a.a.has?(F_COMPUTED) && n.a.a.a != nil && n.a.a.a.kind == :this
-      pn_i = n.a.a.b.str
-      out_inc[pn_i] = (out_inc[pn_i] == nil ? 0 : out_inc[pn_i]) + 1
-      out_writes[pn_i] = true
-      out_cur_wr[pn_i] = true if out_cur_wr != nil && depth >= 1
-      return nil
-    if out_other != nil && k == :member && !n.has?(F_COMPUTED) && n.b != nil
-      out_other[n.b.str] = true
-    if (k == :assign || k == :update) && n.a != nil && n.a.kind == :member && !n.a.has?(F_COMPUTED) && n.a.a != nil && n.a.a.kind == :this
-      out_writes[n.a.b.str] = true
-      out_cur_wr[n.a.b.str] = true if out_cur_wr != nil && depth >= 1
-    if k == :member && n.has?(F_COMPUTED) && n.a != nil && n.a.kind == :member && !n.a.has?(F_COMPUTED) && n.a.a != nil && n.a.a.kind == :this
-      out_reads[n.a.b.str] = (out_reads[n.a.b.str] == nil ? 0 : out_reads[n.a.b.str]) + 1
-    if k == :call && n.a != nil && n.a.kind == :member && !n.a.has?(F_COMPUTED) && n.x.is_a?(Array) && n.x.size >= 2 && n.x.size <= 8
-      q = 0
-      while q < n.x.size
-        fn = n.x[q + 1]
-        if fn.is_a?(JS:Function) && fn.code != nil && fn.code.node.is_a?(JaFunc)
-          tjf = fn.code.node
-          if tjf != @jf && visited[tjf] == nil && tjf.node.b.is_a?(Array)
-            visited[tjf] = true
-            collect_this_arr_reads_deep(tjf.node.b, out_reads, out_writes, visited, depth + 1, out_inc, out_other, out_cur_wr)
-        q += 2
-    collect_this_arr_reads_deep(n.a, out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-    collect_this_arr_reads_deep(n.b, out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-    collect_this_arr_reads_deep(n.c, out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-    collect_this_arr_reads_deep(n.d, out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-    collect_this_arr_reads_deep(n.list, out_reads, out_writes, visited, depth, out_inc, out_other, out_cur_wr)
-    nil
-
-  # Populate 13-entry stack direct-index cache `[sp, tbl_off]` for a verified small dense array (R_X10=slots, R_X11=len)
-  # when `len <= 8` and EVERY element `0..len-1` is a WObject of shape `r_sh_cmp` (else zeros all 13 slots cleanly!).
-  # Slot mapping `0..7 -> [12, 0, 4, 6, 8, 9, 10, 11]` matches `(u ror 50) - 4092` (0.0 -> 12). Preserves R_X13!
-  -> emit_fill_wta_tbl(tbl_off, r_sh_cmp)
-    qi_z = 0
-    while qi_z < 13
-      @a.str_x(R_XZR, R_SP, tbl_off + qi_z * 8)
-      qi_z += 1
-    l_wt_done = @a.new_label
-    l_wt_zero = @a.new_label
-    l_wt_lp = @a.new_label
-    @a.cmp_i(R_X11, 8)
-    @a.b_cond(CC_HI, l_wt_done)
-    @a.cbz_x(R_X11, l_wt_done)
-    @a.movz_x(R_X14, 0)
-    @a.add_i(R_X1, R_SP, tbl_off)
-    @a.bind(l_wt_lp)
-    @a.ldr_x_idx(R_X15, R_X10, R_X14)
-    @a.sub_i(R_X9, R_X15, 4)
-    @a.tst_wobj_bad(R_X9)
-    @a.b_cond(CC_NE, l_wt_zero)
-    @a.cbz_x(R_X9, l_wt_zero)
-    @a.ldr_x(R_X9, R_X9, 8)
-    @a.cmp_r(R_X9, r_sh_cmp)
-    @a.b_cond(CC_NE, l_wt_zero)
-    # Map idx in 0..7 -> slot in [12, 0, 4, 6, 8, 9, 10, 11] via 0xBA98640C!
-    @a.mov_imm32(R_X9, 0xBA98640C)
-    @a.lsl_xi(R_X0, R_X14, 2)
-    @a.lsr_x(R_X9, R_X9, R_X0)
-    @a.and_x_lowmask(R_X9, R_X9, 4)
-    @a.str_x_idx(R_X15, R_X1, R_X9)
-    @a.add_i(R_X14, R_X14, 1)
-    @a.cmp_r(R_X14, R_X11)
-    @a.b_cond(CC_LO, l_wt_lp)
-    @a.b(l_wt_done)
-    @a.bind(l_wt_zero)
-    qi_z2 = 0
-    while qi_z2 < 13
-      @a.str_x(R_XZR, R_SP, tbl_off + qi_z2 * 8)
-      qi_z2 += 1
-    @a.bind(l_wt_done)
-    nil
-
   -> gen_while_loop(s)
     @known_shapes = {}
     return nil if @inline_env == nil && try_gen_u8_match_while(s)
@@ -8723,7 +7580,7 @@ OSR_RETURN = 2
     emit_intr_poll()
     pure_ep_wl = false
     if !@in_cold_stub && @this_mono_sh != 0 && @inline_env == nil && !@is_osr && while_uses_this_count(s) >= 3
-      # Hoist `this.@shape == @this_mono_sh` AND `JS_EPOCH[0] == ep_now` ONCE per iteration (e.g. Scheduler.schedule!)
+      # Hoist `this.@shape == @this_mono_sh` AND `JS_EPOCH[0] == ep_now` ONCE per iteration
       l_unspec_iter = @a.new_label
       @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
       @a.sub_i(R_X9, R_X9, 4)
@@ -8739,446 +7596,9 @@ OSR_RETURN = 2
         @a.b_cond(CC_NE, l_unspec_iter)
       @known_shapes = { -2 => @this_mono_sh }
       @epoch_verified_now = true
-      # General register-carried linked-list skip-loop fusion:
-      # `while (this.<cur> != null) { if (this.<cur>.<pred>()) this.<cur> = this.<cur>.<next>; else <else_body> }`
-      # Keeps `cur` in R_X12 across consecutive skips (zero stores, zero `this`/epoch reloads, single cache line!).
-      skip_done = false
-      if !@in_cs_promo && s.a != nil && s.a.kind == :binary && (s.a.str == "!=" || s.a.str == "!==")
-        sa_obj = nil
-        if s.a.b != nil && s.a.b.kind == :null
-          sa_obj = s.a.a
-        elsif s.a.a != nil && s.a.a.kind == :null
-          sa_obj = s.a.b
-        if sa_obj != nil && sa_obj.kind == :member && !sa_obj.has?(F_COMPUTED) && sa_obj.a != nil && sa_obj.a.kind == :this
-          cur_name = sa_obj.b.str
-          s_if = (s.b != nil && s.b.kind == :block && s.b.list != nil && s.b.list.size == 1) ? s.b.list[0] : s.b
-          if s_if != nil && s_if.kind == :if && s_if.c != nil && s_if.a != nil && s_if.a.kind == :call && s_if.a.list.size == 0 && s_if.a.a != nil && s_if.a.a.kind == :member && !s_if.a.a.has?(F_COMPUTED)
-            pm = s_if.a.a
-            if pm.a != nil && pm.a.kind == :member && !pm.a.has?(F_COMPUTED) && pm.a.a != nil && pm.a.a.kind == :this && pm.a.b.str == cur_name && s_if.a.x.is_a?(Array) && s_if.a.x.size == 2
-              sh_nd = s_if.a.x[0]
-              fn_pr = s_if.a.x[1]
-              then_s = (s_if.b != nil && s_if.b.kind == :block && s_if.b.list != nil && s_if.b.list.size == 1) ? s_if.b.list[0] : s_if.b
-              if sh_nd.is_a?(JS:Shape) && !sh_nd.dict && sh_nd.slot_of(pm.b.str) < 0 && fn_pr.is_a?(JS:Function) && fn_pr.code != nil && fn_pr.code.node.is_a?(JaFunc) && js_shape_proto_method_eq?(sh_nd, pm.b.str, fn_pr)
-                plan_pr = poly_classify_method(fn_pr.code.node, sh_nd, 0)
-                if plan_pr != nil && plan_pr[0] == :ret_held_or_susp && then_s != nil && then_s.kind == :expr_stmt && then_s.a != nil && then_s.a.kind == :assign && then_s.a.str == "="
-                  as_l = then_s.a.a
-                  as_r = then_s.a.b
-                  if as_l != nil && as_l.kind == :member && !as_l.has?(F_COMPUTED) && as_l.a != nil && as_l.a.kind == :this && as_l.b.str == cur_name && as_r != nil && as_r.kind == :member && !as_r.has?(F_COMPUTED) && as_r.a != nil && as_r.a.kind == :member && !as_r.a.has?(F_COMPUTED) && as_r.a.a != nil && as_r.a.a.kind == :this && as_r.a.b.str == cur_name
-                    th_sh_w = wvalue_from_bits(@this_mono_sh)
-                    sl_cur = th_sh_w.is_a?(JS:Shape) ? th_sh_w.slot_of(cur_name) : -1
-                    sl_nxt = sh_nd.slot_of(as_r.b.str)
-                    if sl_cur >= 0 && (th_sh_w.attrs_of(cur_name) & ATTR_ACCESSOR) == 0 && sl_nxt >= 0 && (sh_nd.attrs_of(as_r.b.str) & ATTR_ACCESSOR) == 0
-                      enc_cur = sl_cur < th_sh_w.inline ? (th_sh_w.ibase + sl_cur) : (0 - (sl_cur - th_sh_w.inline) - 1)
-                      enc_nxt = sl_nxt < sh_nd.inline ? (sh_nd.ibase + sl_nxt) : (0 - (sl_nxt - sh_nd.inline) - 1)
-                      jit_keep(sh_nd)
-                      sh_nd_b = wvalue_bits(sh_nd) ## i64
-                      is_strict_neq = s.a.str == "!=="
-                      emit_poly_const_load(R_X10, plan_pr[2], l_unspec_iter, false)
-                      emit_poly_const_load(R_X10, plan_pr[3], l_unspec_iter, false)
-                      iv1 = plan_pr[2][0] == :gnum ? plan_pr[2][3] : plan_pr[2][2]
-                      iv2 = plan_pr[3][0] == :gnum ? plan_pr[3][3] : plan_pr[3][2]
-                      vals_hs = [~1.0, ~1.25, ~1.5, ~1.75, ~2.0, ~2.5, ~3.0, ~3.5, ~4.0, ~5.0, ~6.0, ~7.0]
-                      tmask_hs = 0
-                      qi_hs = 0
-                      while qi_hs < 12
-                        vq_hs = vals_hs[qi_hs]
-                        if ((vq_hs.to_i & iv1) != 0) || (vq_hs == iv2.to_f)
-                          tmask_hs = tmask_hs | (1 << qi_hs)
-                        qi_hs += 1
-                      res0_hs = ((0 & iv1) != 0) || (0 == iv2)
-                      # Check if `else` is a block ending with `this.<cur> = <rhs>` and no control-flow (fuses backedge into l_skip_loop!)
-                      c_stmts = (s_if.c.kind == :block && s_if.c.list.is_a?(Array)) ? s_if.c.list : [s_if.c]
-                      last_cs = c_stmts.size > 0 ? c_stmts[c_stmts.size - 1] : nil
-                      ci1_hoist = plan_pr[2][0] == :lit || (plan_pr[2][0] == :gnum && @hoisted_cells[wvalue_bits(plan_pr[2][1]) ## i64] == plan_pr[2][2])
-                      ci2_hoist = plan_pr[3][0] == :lit || (plan_pr[3][0] == :gnum && @hoisted_cells[wvalue_bits(plan_pr[3][1]) ## i64] == plan_pr[3][2])
-                      fuse_tail = ci1_hoist && ci2_hoist && !stmt_has_cf_or_loop?(s_if.c) && last_cs != nil && last_cs.kind == :expr_stmt && last_cs.a != nil && last_cs.a.kind == :assign && last_cs.a.str == "=" && last_cs.a.a != nil && last_cs.a.a.kind == :member && !last_cs.a.a.has?(F_COMPUTED) && last_cs.a.a.a != nil && last_cs.a.a.a.kind == :this && last_cs.a.a.b.str == cur_name
-                      r_sh_nd = @hoisted_shapes[sh_nd_b]
-                      r_sh_cmp = r_sh_nd != nil ? r_sh_nd : R_X8
-                      l_skip_loop = @a.new_label
-                      l_skip_next = @a.new_label
-                      l_skip_run = @a.new_label
-                      l_skip_done = @a.new_label
-                      l_skip_bail = @a.new_label
-                      l_skip_fp = @a.new_label
-                      l_tail_bail = fuse_tail ? @a.new_label : nil
-                      dirty_off_w = fuse_tail ? push_x(R_XZR) : -1
-                      # Detect read-only `this.<arr_prop>` AND write-only `this.<cnt>++` counters inside inlined callees!
-                      wta_info = nil
-                      wta_tbl_off = -1
-                      cnt_list = []
-                      cnt_props = {}
-                      cur_wr_deep = {}
-                      if fuse_tail && @while_this_arr == nil && @tmp_depth + 20 <= 56
-                        ar_rd = {}
-                        ar_wr = {}
-                        ar_inc = {}
-                        ar_oth = {}
-                        collect_this_arr_reads_deep(s_if.c, ar_rd, ar_wr, {}, 0, ar_inc, ar_oth, cur_wr_deep)
-                        best_ap = nil
-                        best_ac = 0
-                        ar_rd.each ->(pn_a, cnt_a)
-                          if !ar_wr[pn_a] && cnt_a > best_ac
-                            sl_ap = th_sh_w.slot_of(pn_a)
-                            if sl_ap >= 0 && (th_sh_w.attrs_of(pn_a) & ATTR_ACCESSOR) == 0
-                              best_ap = pn_a
-                              best_ac = cnt_a
-                        if best_ap != nil
-                          sl_ap = th_sh_w.slot_of(best_ap)
-                          enc_ap = sl_ap < th_sh_w.inline ? (th_sh_w.ibase + sl_ap) : (0 - (sl_ap - th_sh_w.inline) - 1)
-                          wta_sl_off = push_x(R_XZR)
-                          wta_ln_off = push_x(R_XZR)
-                          wta_tbl_off = @tmp_base + @tmp_depth * 8
-                          @tmp_depth += 13
-                          @max_tmp = @tmp_depth if @tmp_depth > @max_tmp
-                          @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                          @a.sub_i(R_X13, R_X13, 4)
-                          emit_slot_load(R_X9, R_X13, enc_ap)
-                          @a.lsr_xi(R_X10, R_X9, 48)
-                          @a.movz_x(R_X11, 0xFFF4)
-                          @a.cmp_r(R_X10, R_X11)
-                          @a.b_cond(CC_NE, l_unspec_iter)
-                          @a.and_x_ptr47(R_X9, R_X9)
-                          @a.ldrb(R_X10, R_X9, 2)
-                          @a.and_w_lowmask(R_X10, R_X10, 4)
-                          @a.tst_x_lowmask(R_X10, 1)
-                          @a.b_cond(CC_EQ, l_unspec_iter)
-                          @a.cmp_wi(R_X10, 4)
-                          @a.b_cond(CC_HS, l_unspec_iter)
-                          @a.ldr_w(R_X10, R_X9, 4)
-                          @a.cbnz_w(R_X10, l_unspec_iter)
-                          @a.ldr_x(R_X10, R_X9, 16)
-                          @a.ldrsw(R_X11, R_X9, 8)
-                          @a.str_x(R_X10, R_SP, wta_sl_off)
-                          @a.str_x(R_X11, R_SP, wta_ln_off)
-                          @a.mov_imm64(R_X8, sh_nd_b) if r_sh_nd == nil
-                          emit_fill_wta_tbl(wta_tbl_off, r_sh_cmp)
-                          wta_info = [best_ap, wta_sl_off, wta_ln_off, dirty_off_w, enc_ap, wta_tbl_off, sh_nd_b]
-                        # Promote up to 2 write-only `this.<cnt>++` counters to unboxed i64 stack slots (zero FP crossings!)
-                        if @while_cnt_list == nil
-                          ar_inc.each ->(pn_c, inc_n)
-                            if cnt_list.size < 2 && inc_n >= 1 && !ar_oth[pn_c] && pn_c != cur_name && pn_c != best_ap
-                              sl_cp = th_sh_w.slot_of(pn_c)
-                              if sl_cp >= 0 && th_sh_w.attrs_of(pn_c) == ATTR_DEFAULT
-                                enc_cp = sl_cp < th_sh_w.inline ? (th_sh_w.ibase + sl_cp) : (0 - (sl_cp - th_sh_w.inline) - 1)
-                                c_off = push_x(R_XZR)
-                                entry_cp = [pn_c, c_off, enc_cp]
-                                cnt_list.push(entry_cp)
-                                cnt_props[pn_c] = entry_cp
-                          if cnt_list.size > 0
-                            @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                            @a.sub_i(R_X13, R_X13, 4)
-                            ci_init = 0
-                            while ci_init < cnt_list.size
-                              ec_i = cnt_list[ci_init]
-                              emit_slot_load(R_X10, R_X13, ec_i[2])
-                              emit_unbox_f64(R_D0, R_X10, l_unspec_iter)
-                              @a.fcvtzs_x_d(R_X11, R_D0)
-                              @a.scvtf_d_x(R_D1, R_X11)
-                              @a.fcmp_d(R_D0, R_D1)
-                              @a.b_cond(CC_NE, l_unspec_iter)
-                              @a.lsr_xi(R_X14, R_X11, 40)
-                              @a.cbnz_x(R_X14, l_unspec_iter)
-                              @a.str_x(R_X11, R_SP, ec_i[1])
-                              ci_init += 1
-                      @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                      @a.sub_i(R_X13, R_X13, 4)
-                      emit_slot_load(R_X12, R_X13, enc_cur)
-                      # General single-branch CCMP skip-loop when `(x & 2^k) != 0 || x == C` with 0 <= C < 2^k and r_sh_nd in GPR!
-                      use_ccmp_skip = r_sh_nd != nil && iv1 > 0 && (iv1 & (iv1 - 1)) == 0 && iv2 >= 0 && iv2 < iv1
-                      sk_hi_bits = use_ccmp_skip ? jit_f64_bits(wvalue_bits((iv1 * 2).to_f) ## i64) : 0
-                      sk_m1_bits = use_ccmp_skip ? jit_f64_bits(wvalue_bits(iv1.to_f) ## i64) : 0
-                      sk_eq_bits = use_ccmp_skip ? jit_f64_bits(wvalue_bits(iv2.to_f) ## i64) : 0
-                      if use_ccmp_skip
-                        @a.mov_imm64(R_X6, sk_hi_bits)
-                        @a.mov_imm64(R_X7, sk_m1_bits)
-                        @a.mov_imm64(R_X8, sk_eq_bits)
-                      else
-                        @a.mov_imm64(R_X6, 4611686018427391996) # (wvalue_bits(1.0) ror 50) = 0x4000_0000_0000_0ffc
-                        @a.mov_imm32(R_X7, tmask_hs)
-                        @a.mov_imm64(R_X8, sh_nd_b) if r_sh_nd == nil
-                      l_skip_chk_null = @a.new_label
-                      l_loop_back = fuse_tail ? @a.new_label : nil
-                      l_tail_recheck = fuse_tail ? @a.new_label : nil
-                      if fuse_tail
-                        # Place `l_loop_back` right before 32-byte aligned `l_skip_loop` so every task return falls straight into `l_skip_loop`!
-                        @a.b(l_skip_loop)
-                        while ((@a.len + 3) & 7) != 0
-                          @a.nop
-                        @a.bind(l_loop_back)
-                        @a.mov_r(R_X12, R_X0)
-                        @a.ldr_x(R_X10, R_SP, dirty_off_w)
-                        @a.cbnz_x(R_X10, l_tail_recheck)
-                      @a.bind(l_skip_loop)
-                      emit_intr_poll()
-                      # Null/undefined fail `tst_wobj_bad` -> handled out-of-line in `l_skip_chk_null` (-3 insns per linked-list hop!)
-                      # Use `ldur` directly off tagged `R_X12` for shape/link/state to break `sub x9, x12, #4` -> `ldr` critical-path chain!
-                      @a.sub_i(R_X9, R_X12, 4)
-                      @a.tst_wobj_bad(R_X9)
-                      @a.b_cond(CC_NE, l_skip_chk_null)
-                      @a.cbz_x(R_X9, l_skip_bail)
-                      @a.ldr_x(R_X10, R_X12, 4)
-                      @a.cmp_r(R_X10, r_sh_cmp)
-                      @a.b_cond(CC_NE, l_skip_bail)
-                      if enc_nxt > 0 && enc_nxt <= 31
-                        @a.ldr_x(R_X11, R_X12, (enc_nxt + 1) * 8 - 4)
-                      else
-                        emit_slot_load(R_X11, R_X9, enc_nxt)
-                      if plan_pr[1] > 0 && plan_pr[1] <= 31
-                        @a.ldr_x(R_X10, R_X12, (plan_pr[1] + 1) * 8 - 4)
-                      else
-                        emit_slot_load(R_X10, R_X9, plan_pr[1])
-                      if use_ccmp_skip
-                        # 6-insn single-branch exact skip check: u in [0, 2*iv1) -> skip iff u >= iv1 || u == iv2!
-                        @a.sub_r(R_X14, R_X10, R_X20)
-                        @a.cmp_r(R_X14, R_X6)
-                        @a.b_cond(CC_HS, l_skip_fp)
-                        @a.cmp_r(R_X14, R_X7)
-                        @a.ccmp_r(R_X14, R_X8, 4, CC_LO)
-                        @a.b_cond(CC_NE, l_skip_run)
-                      else
-                        @a.cmp_r(R_X10, R_X20)
-                        @a.b_cond(CC_EQ, res0_hs ? l_skip_next : l_skip_run)
-                        @a.ror_xi(R_X14, R_X10, 50)
-                        @a.sub_r(R_X14, R_X14, R_X6)
-                        @a.cmp_i(R_X14, 11)
-                        @a.b_cond(CC_HI, l_skip_fp)
-                        @a.lsr_w(R_X15, R_X7, R_X14)
-                        @a.tbz(R_X15, 0, l_skip_run)
-                      @a.bind(l_skip_next)
-                      @a.mov_r(R_X12, R_X11)
-                      @a.b(l_skip_loop)
-                      @a.bind(l_skip_run)
-                      @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                      @a.sub_i(R_X13, R_X13, 4)
-                      emit_slot_store(R_X13, enc_cur, R_X12)
-                      @known_shapes = { -2 => @this_mono_sh, "this." + cur_name => sh_nd_b }
-                      @epoch_verified_now = true
-                      if fuse_tail
-                        ci_t = 0
-                        enc_d0_s = 0
-                        enc_s0_s = 0
-                        # Zero-stall fusion of leading `this.<dst> = this.<cur>.<src>;` while `R_X9` (cur-4), `R_X12` (cur), `R_X13` (this-4), and `R_X10` (cur.state) stay live!
-                        if c_stmts.size >= 2 && c_stmts[0].kind == :expr_stmt && c_stmts[0].a != nil && c_stmts[0].a.kind == :assign && c_stmts[0].a.str == "="
-                          a0_l = c_stmts[0].a.a
-                          a0_r = c_stmts[0].a.b
-                          if a0_l != nil && a0_l.kind == :member && !a0_l.has?(F_COMPUTED) && a0_l.a != nil && a0_l.a.kind == :this && a0_l.b.str != cur_name && a0_r != nil && a0_r.kind == :member && !a0_r.has?(F_COMPUTED) && a0_r.a != nil && a0_r.a.kind == :member && !a0_r.a.has?(F_COMPUTED) && a0_r.a.a != nil && a0_r.a.a.kind == :this && a0_r.a.b.str == cur_name
-                            sl_d0 = th_sh_w.slot_of(a0_l.b.str)
-                            sl_s0 = sh_nd.slot_of(a0_r.b.str)
-                            if sl_d0 >= 0 && th_sh_w.attrs_of(a0_l.b.str) == ATTR_DEFAULT && sl_s0 >= 0 && (sh_nd.attrs_of(a0_r.b.str) & ATTR_ACCESSOR) == 0
-                              enc_d0 = sl_d0 < th_sh_w.inline ? (th_sh_w.ibase + sl_d0) : (0 - (sl_d0 - th_sh_w.inline) - 1)
-                              enc_s0 = sl_s0 < sh_nd.inline ? (sh_nd.ibase + sl_s0) : (0 - (sl_s0 - sh_nd.inline) - 1)
-                              enc_d0_s = enc_d0
-                              enc_s0_s = enc_s0
-                              emit_slot_load(R_X14, R_X9, enc_s0)
-                              emit_slot_store(R_X13, enc_d0, R_X14)
-                              ci_t = 1
-                        can_split_run = use_ccmp_skip && ci_t == 1 && c_stmts.size == 2
-                        l_sr_s3 = can_split_run ? @a.new_label : nil
-                        l_sr_s01 = can_split_run ? @a.new_label : nil
-                        old_wdo = @while_dirty_off
-                        old_wfc = @while_fast_clean
-                        old_wta = @while_this_arr
-                        old_woc = @while_outer_cur
-                        old_wcp = @while_cnt_props
-                        old_wcl = @while_cnt_list
-                        old_wlb = @while_loop_back_lbl
-                        old_wsl = @while_skip_loop_lbl
-                        old_wsr = @while_skip_run_lbl
-                        old_ws3 = @while_skip_run_s3
-                        old_ws01 = @while_skip_run_s01
-                        old_wsrh = @while_sr_hdr
-                        old_ws3b = @while_s3_bound
-                        old_ws01b = @while_s01_bound
-                        old_ts3 = @while_tcb_s3_lbl
-                        old_ts01 = @while_tcb_s01_lbl
-                        old_tcb_cb = @while_tcb_cmp_bits
-                        old_tcb_tr = @while_tcb_this_reg
-                        old_wst = @while_skip_tail
-                        @while_dirty_off = dirty_off_w
-                        @while_fast_clean = true
-                        @while_this_arr = wta_info
-                        @while_outer_cur = !cur_wr_deep[cur_name] ? [cur_name, sh_nd_b] : nil
-                        @while_cnt_props = cnt_list.size > 0 ? cnt_props : nil
-                        @while_cnt_list = cnt_list.size > 0 ? cnt_list : nil
-                        @while_loop_back_lbl = l_loop_back
-                        @while_skip_loop_lbl = l_skip_loop
-                        @while_skip_run_lbl = use_ccmp_skip ? l_skip_run : nil
-                        @while_skip_run_s3 = l_sr_s3
-                        @while_skip_run_s01 = l_sr_s01
-                        @while_sr_hdr = can_split_run ? [enc_cur, enc_s0_s, enc_d0_s] : nil
-                        @while_s3_bound = false
-                        @while_s01_bound = false
-                        @while_tcb_s3_lbl = nil
-                        @while_tcb_s01_lbl = nil
-                        @while_tcb_cmp_bits = 0
-                        @while_tcb_this_reg = nil
-                        @while_skip_tail = use_ccmp_skip ? [sh_nd_b, plan_pr[1], enc_nxt, iv1, iv2] : nil
-                        while ci_t < c_stmts.size - 1
-                          gen_stmt(c_stmts[ci_t])
-                          ci_t += 1
-                        @live_cur_reg = (ci_t == 1 && c_stmts.size == 2) ? [cur_name, R_X12] : nil
-                        @live_cur_prop = (ci_t == 1 && c_stmts.size == 2) ? [plan_pr[1], R_X10] : nil
-                        old_ttl_r = @top_tail_loop_ret
-                        old_ttl_c = @top_tail_loop_call
-                        old_tre_w = @tail_ret_emitted
-                        @top_tail_loop_ret = l_loop_back
-                        @top_tail_loop_call = last_cs.a.b
-                        @tail_ret_emitted = false
-                        gen_expr_any(last_cs.a.b)
-                        did_tre_w = @tail_ret_emitted
-                        got_ts3 = @while_tcb_s3_lbl
-                        got_ts01 = @while_tcb_s01_lbl
-                        got_tcb_tr = @while_tcb_this_reg
-                        did_s3_b = @while_s3_bound
-                        did_s01_b = @while_s01_bound
-                        @top_tail_loop_ret = old_ttl_r
-                        @top_tail_loop_call = old_ttl_c
-                        @tail_ret_emitted = old_tre_w
-                        @live_cur_reg = nil
-                        @live_cur_prop = nil
-                        @while_dirty_off = old_wdo
-                        @while_fast_clean = old_wfc
-                        @while_this_arr = old_wta
-                        @while_outer_cur = old_woc
-                        @while_cnt_props = old_wcp
-                        @while_cnt_list = old_wcl
-                        @while_loop_back_lbl = old_wlb
-                        @while_skip_loop_lbl = old_wsl
-                        @while_skip_run_lbl = old_wsr
-                        @while_skip_run_s3 = old_ws3
-                        @while_skip_run_s01 = old_ws01
-                        @while_sr_hdr = old_wsrh
-                        @while_s3_bound = old_ws3b
-                        @while_s01_bound = old_ws01b
-                        @while_tcb_s3_lbl = old_ts3
-                        @while_tcb_s01_lbl = old_ts01
-                        @while_tcb_cmp_bits = old_tcb_cb
-                        @while_tcb_this_reg = old_tcb_tr
-                        @while_skip_tail = old_wst
-                        @a.b(l_loop_back) if !did_tre_w
-                        if l_sr_s3 != nil && got_ts3 != nil && got_ts01 != nil && got_tcb_tr != nil
-                          if !did_s3_b
-                            @a.bind(l_sr_s3)
-                            emit_sr_hdr_stub(enc_cur, enc_s0_s, enc_d0_s, got_tcb_tr)
-                            @a.b(got_ts3)
-                          if !did_s01_b
-                            @a.bind(l_sr_s01)
-                            emit_sr_hdr_stub(enc_cur, enc_s0_s, enc_d0_s, got_tcb_tr)
-                            @a.b(got_ts01)
-                        if l_tail_recheck != nil
-                          cnt_list_trc = cnt_list
-                          wta_tbl_trc = wta_tbl_off
-                          cb_trc = ->()
-                            @a.bind(l_tail_recheck)
-                            @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                            @a.sub_i(R_X13, R_X13, 4)
-                            @a.ldr_x(R_X10, R_X13, 8)
-                            emit_cmp_shape(R_X10, @this_mono_sh)
-                            @a.b_cond(CC_NE, l_tail_bail)
-                            @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-                            @a.ldr_x(R_X10, R_X9, 0)
-                            @a.mov_imm64(R_X11, ep_w)
-                            @a.cmp_r(R_X10, R_X11)
-                            @a.b_cond(CC_NE, l_tail_bail)
-                            if wta_info != nil
-                              emit_slot_load(R_X9, R_X13, wta_info[4])
-                              @a.lsr_xi(R_X10, R_X9, 48)
-                              @a.movz_x(R_X11, 0xFFF4)
-                              @a.cmp_r(R_X10, R_X11)
-                              @a.b_cond(CC_NE, l_tail_bail)
-                              @a.and_x_ptr47(R_X9, R_X9)
-                              @a.ldrb(R_X10, R_X9, 2)
-                              @a.and_w_lowmask(R_X10, R_X10, 4)
-                              @a.tst_x_lowmask(R_X10, 1)
-                              @a.b_cond(CC_EQ, l_tail_bail)
-                              @a.cmp_wi(R_X10, 4)
-                              @a.b_cond(CC_HS, l_tail_bail)
-                              @a.ldr_w(R_X10, R_X9, 4)
-                              @a.cbnz_w(R_X10, l_tail_bail)
-                              @a.ldr_x(R_X10, R_X9, 16)
-                              @a.ldrsw(R_X11, R_X9, 8)
-                              @a.str_x(R_X10, R_SP, wta_info[1])
-                              @a.str_x(R_X11, R_SP, wta_info[2])
-                              if wta_tbl_trc >= 0
-                                @a.mov_imm64(R_X8, sh_nd_b) if r_sh_nd == nil
-                                emit_fill_wta_tbl(wta_tbl_trc, r_sh_cmp)
-                            ci_rc = 0
-                            while ci_rc < cnt_list_trc.size
-                              ec_r = cnt_list_trc[ci_rc]
-                              emit_slot_load(R_X10, R_X13, ec_r[2])
-                              emit_unbox_f64(R_D0, R_X10, l_tail_bail)
-                              @a.fcvtzs_x_d(R_X11, R_D0)
-                              @a.scvtf_d_x(R_D1, R_X11)
-                              @a.fcmp_d(R_D0, R_D1)
-                              @a.b_cond(CC_NE, l_tail_bail)
-                              @a.lsr_xi(R_X14, R_X11, 40)
-                              @a.cbnz_x(R_X14, l_tail_bail)
-                              @a.str_x(R_X11, R_SP, ec_r[1])
-                              ci_rc += 1
-                            @a.str_x(R_XZR, R_SP, dirty_off_w)
-                            if use_ccmp_skip
-                              @a.mov_imm64(R_X6, sk_hi_bits)
-                              @a.mov_imm64(R_X7, sk_m1_bits)
-                              @a.mov_imm64(R_X8, sk_eq_bits)
-                            else
-                              @a.mov_imm64(R_X6, 4611686018427391996)
-                              @a.mov_imm32(R_X7, tmask_hs)
-                              @a.mov_imm64(R_X8, sh_nd_b) if r_sh_nd == nil
-                            @a.b(l_skip_loop)
-                          add_cold_stub(cb_trc)
-                      else
-                        gen_stmt(s_if.c)
-                        @a.b(l_head)
-                      @tmp_depth -= cnt_list.size
-                      @tmp_depth -= 13 if wta_tbl_off >= 0
-                      @tmp_depth -= 2 if wta_info != nil
-                      @tmp_depth -= 1 if dirty_off_w >= 0
-                      @a.bind(l_skip_done)
-                      emit_flush_while_cnts(cnt_list)
-                      @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                      @a.sub_i(R_X13, R_X13, 4)
-                      emit_slot_store(R_X13, enc_cur, R_X12)
-                      @a.b(l_brk)
-                      jit_keep(cur_name) if fuse_tail
-                      cnt_list_sk = cnt_list
-                      cb_sk = ->()
-                        @a.bind(l_skip_chk_null)
-                        @a.cbz_x(R_X12, is_strict_neq ? l_skip_bail : l_skip_done)
-                        @a.ldr_x(R_X10, R_X19, RT_K_NULL_BITS * 8)
-                        @a.cmp_r(R_X12, R_X10)
-                        @a.b_cond(CC_EQ, l_skip_done)
-                        @a.b(l_skip_bail)
-                        @a.bind(l_skip_fp)
-                        emit_unbox_f64(R_D0, R_X10, l_skip_bail)
-                        emit_f64_to_i32(R_X14, R_D0)
-                        @a.mov_imm32(R_X15, iv1)
-                        @a.and_w(R_X15, R_X14, R_X15)
-                        @a.cbnz_w(R_X15, l_skip_next)
-                        @a.mov_imm32(R_X15, iv2)
-                        @a.scvtf_d_w(R_D1, R_X15)
-                        @a.fcmp_d(R_D0, R_D1)
-                        @a.b_cond(CC_EQ, l_skip_next)
-                        @a.b(l_skip_run)
-                        @a.bind(l_skip_bail)
-                        emit_flush_while_cnts(cnt_list_sk)
-                        @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-                        @a.sub_i(R_X13, R_X13, 4)
-                        emit_slot_store(R_X13, enc_cur, R_X12)
-                        @a.b(l_unspec_iter)
-                        if fuse_tail
-                          @a.bind(l_tail_bail)
-                          @a.ldr_x(R_X1, R_SP, JF_SLOT_THIS)
-                          @a.mov_imm64(R_X2, wvalue_bits(cur_name) ## i64)
-                          @a.mov_r(R_X3, R_X12)
-                          @a.movz_x(R_X4, @jf.strict ? 2 : 1)
-                          call_rt(RT_SETV)
-                          @a.b(l_head)
-                      add_cold_stub(cb_sk)
-                      skip_done = true
-      if !skip_done
-        gen_cond_branch(s.a, l_brk, false)
-        gen_stmt(s.b)
-        @a.b(l_head)
+      gen_cond_branch(s.a, l_brk, false)
+      gen_stmt(s.b)
+      @a.b(l_head)
       cur_lp_w = @loops.last
       cb_wu = ->()
         @a.bind(l_unspec_iter)
@@ -10560,7 +8980,7 @@ OSR_RETURN = 2
         gen_cond_branch(e.b, target, false)
         @a.bind(l_skip)
       return nil
-    # Direct branch for 0-arg boolean-returning inlined methods (`isHeldOrSuspended()`, `isSatisfied()`, `isInput()`)!
+    # Direct branch for 0-arg boolean-returning inlined methods (`isSatisfied()`, `isInput()`)!
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.list.size == 0 && e.x.is_a?(Array) && e.x.size >= 2 && e.x.size <= 8
       if try_gen_poly_bool_branch(e, e.a, e.x, target, branch_if_true)
         return nil
@@ -10828,9 +9248,7 @@ OSR_RETURN = 2
                   rhs_num_bits = obs_b_eq2
                   rhs_is_zero = false
           if rhs_num_bits != nil
-            was_lcp = @live_cur_prop != nil
             gen_expr_any(e.a)
-            lhs_known_num = was_lcp && @live_cur_prop == nil
             eq_true = (op == "==" || op == "===") == branch_if_true
             is_strict_num = op == "===" || op == "!=="
             l_slow = @a.new_label
@@ -10862,7 +9280,7 @@ OSR_RETURN = 2
                 @a.mov_imm64(R_X10, rhs_num_bits)
               # Exact 64-bit match for finite non-zero number proves `x == rhs` IMMEDIATELY without number-tag check!
               @a.cmp_r(R_X0, r_rhs_cmp)
-              if lhs_known_num || is_strict_num
+              if is_strict_num
                 @a.b_cond(eq_true ? CC_EQ : CC_NE, target)
               elsif eq_true
                 @a.b_cond(CC_EQ, target)
@@ -10876,7 +9294,7 @@ OSR_RETURN = 2
                 @a.b_cond(CC_HS, l_slow)
                 @a.b(target)
             @a.bind(l_done)
-            if !(lhs_known_num && rhs_gprop == nil && !rhs_is_zero) && !(is_strict_num && rhs_gprop == nil)
+            if !(is_strict_num && rhs_gprop == nil)
               cb = ->()
                 @a.bind(l_slow)
                 @a.mov_r(R_X1, R_X0)
@@ -12041,13 +10459,6 @@ OSR_RETURN = 2
     if jit_spread_call?(e)
       gen_expr_any(e)
       return nil
-    if k == :update && e.str == "++" && @inline_this_is_outer && @while_cnt_props != nil && e.a != nil && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a != nil && e.a.a.kind == :this
-      wc_u = @while_cnt_props[e.a.b.str]
-      if wc_u != nil
-        @a.ldr_x(R_X10, R_SP, wc_u[1])
-        @a.add_i(R_X10, R_X10, 1)
-        @a.str_x(R_X10, R_SP, wc_u[1])
-        return nil
     if k == :update && e.a.kind == :ident
       li = local_idx(e.a)
       if li >= 0 && @info.types[li] == JT_I32
@@ -16168,7 +14579,7 @@ OSR_RETURN = 2
           @a.b(l_sc_done)
         add_cold_stub(cb_sc)
         return nil
-      # Fused unboxed FP chain `(A * B) +/- C` or `(A - B) / C` (zero intermediate box/spill/unbox — hot in ScaleConstraint.execute!)
+      # Fused unboxed FP chain `(A * B) +/- C` or `(A - B) / C` (zero intermediate box/spill/unbox)
       if (op == "+" || op == "-" || op == "/") && e.a.kind == :binary && (e.a.str == "*" || e.a.str == "-") && e.b.kind == :member && !e.b.has?(F_COMPUTED)
         op1_f = e.a.str
         # Zero-spill `e.a.a` in R_X1 when `e.a.b` is a pure known-shape member read (clobbers only R_X0, R_X9)!
@@ -17060,7 +15471,6 @@ OSR_RETURN = 2
           @a.mov_r(R_X0, R_X12)
           @a.b(l_done)
           @a.bind(l_kp_trans)
-          mark_while_dirty()
           @a.mov_imm64(R_X11, skpic_p + 2048)
           @a.ldr_x(R_X11, R_X11, 0)       # skpic[256] == cached JS_EPOCH[0]
           @a.ldr_x(R_X0, R_X19, RT_K_EPOCH_PTR * 8)
@@ -17753,10 +16163,6 @@ OSR_RETURN = 2
           sl_mg = ksh_mg.slot_of(e.b.str)
           if sl_mg >= 0 && (ksh_mg.attrs_of(e.b.str) & ATTR_ACCESSOR) == 0
             enc_mg = sl_mg < ksh_mg.inline ? (ksh_mg.ibase + sl_mg) : (0 - (sl_mg - ksh_mg.inline) - 1)
-            if e.a.kind == :this && @live_cur_prop != nil && @live_cur_prop[0] == enc_mg
-              @a.mov_r(R_X0, @live_cur_prop[1])
-              @live_cur_prop = nil
-              return nil
             r_dir_mg = nil
             if e.a.kind == :this && @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
               r_dir_mg = @inline_env[:this][1]
@@ -17950,63 +16356,6 @@ OSR_RETURN = 2
     # 6. Dynamic JS array (dense OR holey plain array!) + out-of-line TypedArray IC fast path (`bodies[i]`, `d[i]`, `blocks[id]`, `plan[j]`!)
     if can_i32?(e.b)
       cv_bi_d = const_eval_i32(e.b)
-      # Ultra-fast hoisted read-only `this.<arr>[i32_expr]` inside `gen_while_loop` (`this.blocks[4/5]` & `this.blocks[id_w]` -> ZERO tag/aflags/start/slots/LUT!)
-      if @while_this_arr != nil && !ast_has_call?(e.b) && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a != nil && e.a.a.kind == :this && e.a.b.str == @while_this_arr[0]
-        wta_c = @while_this_arr
-        l_wta_slow = @a.new_label
-        l_wta_done = @a.new_label
-        if !@inline_this_is_outer
-          if @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
-            @a.mov_r(R_X13, @inline_env[:this][1])
-          elsif @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :spill_x
-            @a.ldr_x(R_X13, R_SP, @inline_env[:this][1])
-          else
-            @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-          @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
-          @a.cmp_r(R_X13, R_X9)
-          @a.b_cond(CC_NE, l_wta_slow)
-          @a.ldr_x(R_X10, R_SP, wta_c[3])
-          @a.cbnz_x(R_X10, l_wta_slow)
-        if cv_bi_d != nil && cv_bi_d >= 0
-          @a.ldr_x(R_X10, R_SP, wta_c[2])
-          @a.mov_imm32(R_X11, cv_bi_d)
-          @a.cmp_r(R_X11, R_X10)
-          @a.b_cond(CC_HS, l_wta_slow)
-          @a.ldr_x(R_X9, R_SP, wta_c[1])
-          @a.ldr_x(R_X0, R_X9, cv_bi_d * 8)
-        else
-          gen_expr_i32(e.b)
-          @a.sxtw(R_X11, R_X0)
-          @a.ldr_x(R_X10, R_SP, wta_c[2])
-          @a.cmp_r(R_X11, R_X10)
-          @a.b_cond(CC_HS, l_wta_slow)
-          @a.ldr_x(R_X9, R_SP, wta_c[1])
-          @a.ldr_x_idx(R_X0, R_X9, R_X11)
-        @a.ldr_x(R_X10, R_X19, RT_K_HOLE_BITS * 8)
-        @a.cmp_r(R_X0, R_X10)
-        @a.b_cond(CC_EQ, l_wta_slow)
-        @a.bind(l_wta_done)
-        cb_wtac = ->()
-          @a.bind(l_wta_slow)
-          sv_sh_wc = @known_shapes
-          sv_ep_wc = @epoch_verified_now
-          @known_shapes = {}
-          @epoch_verified_now = false
-          gen_expr_any(e.a)
-          if cv_bi_d != nil && cv_bi_d >= 0
-            @a.mov_r(R_X1, R_X0)
-            @a.mov_imm64(R_X2, wvalue_bits(cv_bi_d.to_f) ## i64)
-          else
-            push_x(R_X0)
-            gen_expr_i32(e.b)
-            emit_box_i32(R_X2, R_X0)
-            pop_x(R_X1)
-          call_rt(RT_GETV)
-          @known_shapes = sv_sh_wc
-          @epoch_verified_now = sv_ep_wc
-          @a.b(l_wta_done)
-        add_cold_stub(cb_wtac)
-        return nil
       ali_d = local_idx(e.a)
       r_bi_d = peek_i32_reg(e.b)
       if cv_bi_d != nil
@@ -18112,93 +16461,6 @@ OSR_RETURN = 2
     # 7. General computed `o[k]` (inline dense/holey WArray fast path + 16-entry `(shape, key_bits)` dynamic string-key IC!)
     if @for_in_ctx != nil && @for_in_ctx.size >= 6 && local_idx(e.a) == @for_in_ctx[4] && e.b.kind == :ident && e.b.x != nil && e.b.x.binding == @for_in_ctx[0]
       @a.ldr_x(R_X0, R_SP, @for_in_ctx[5])
-      return nil
-    # Ultra-fast hoisted read-only `this.<arr>[pure_key]` inside `gen_while_loop` (`this.blocks[packet.id]` -> ZERO tag/aflags/start/slots/gkpic!)
-    if @while_this_arr != nil && !ast_has_call?(e.b) && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a != nil && e.a.a.kind == :this && e.a.b.str == @while_this_arr[0]
-      wta_d = @while_this_arr
-      l_wd_pre = @a.new_label
-      l_wd_post = @a.new_label
-      l_wd_done = @a.new_label
-      l_wd_fp = @a.new_label
-      l_wd_iok = @a.new_label
-      eb_pure_wta = e.b.kind == :num || e.b.kind == :ident || (e.b.kind == :member && !e.b.has?(F_COMPUTED) && e.b.a != nil && shape_key(e.b.a) != -1 && @known_shapes[shape_key(e.b.a)] != nil)
-      if !@inline_this_is_outer
-        if @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
-          @a.mov_r(R_X13, @inline_env[:this][1])
-        elsif @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :spill_x
-          @a.ldr_x(R_X13, R_SP, @inline_env[:this][1])
-        else
-          @a.ldr_x(R_X13, R_SP, JF_SLOT_THIS)
-        @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
-        @a.cmp_r(R_X13, R_X9)
-        @a.b_cond(CC_NE, l_wd_pre)
-        @a.ldr_x(R_X10, R_SP, wta_d[3])
-        @a.cbnz_x(R_X10, l_wd_pre)
-      gen_expr_any(e.b)
-      if !eb_pure_wta
-        @a.ldr_x(R_X10, R_SP, wta_d[3])
-        @a.cbnz_x(R_X10, l_wd_post)
-      @a.mov_r(R_X12, R_X0)
-      # Branchless zero-FP small-int 0..7 index decode (exact for 0..7; rejects 8.0 and all other values to l_wd_fp!)
-      @a.sub_r(R_X9, R_X12, R_X20)
-      @a.ror_xi(R_X10, R_X9, 50)
-      @a.sub_i(R_X10, R_X10, 4092)
-      @a.cmp_i(R_X10, 11)
-      @a.ccmp_r(R_X12, R_X20, 4, CC_HI)
-      @a.b_cond(CC_NE, l_wd_fp)
-      @a.lsl_xi(R_X10, R_X10, 2)
-      @a.mov_imm64(R_X11, 0x7654F3F2FFF1)
-      @a.lsr_x(R_X11, R_X11, R_X10)
-      @a.and_x_lowmask(R_X11, R_X11, 4)
-      @a.cmp_r(R_X12, R_X20)
-      @a.csel_x(R_X11, R_XZR, R_X11, CC_EQ)
-      @a.cmp_i(R_X11, 7)
-      @a.b_cond(CC_HI, l_wd_fp)
-      @a.bind(l_wd_iok)
-      @a.ldr_x(R_X10, R_SP, wta_d[2])
-      @a.cmp_r(R_X11, R_X10)
-      @a.b_cond(CC_HS, l_wd_post)
-      @a.ldr_x(R_X9, R_SP, wta_d[1])
-      @a.ldr_x_idx(R_X0, R_X9, R_X11)
-      @a.ldr_x(R_X10, R_X19, RT_K_HOLE_BITS * 8)
-      @a.cmp_r(R_X0, R_X10)
-      @a.b_cond(CC_EQ, l_wd_post)
-      @a.bind(l_wd_done)
-      cb_wtad = ->()
-        @a.bind(l_wd_fp)
-        @a.cmp_r(R_X9, R_X21)
-        @a.b_cond(CC_HS, l_wd_post)
-        @a.fmov_d_x(R_D0, R_X9)
-        @a.fcvtzs_w_d(R_X11, R_D0)
-        @a.scvtf_d_w(R_D1, R_X11)
-        @a.fcmp_d(R_D0, R_D1)
-        @a.b_cond(CC_NE, l_wd_post)
-        @a.sxtw(R_X11, R_X11)
-        @a.b(l_wd_iok)
-        @a.bind(l_wd_pre)
-        sv_sh_wd = @known_shapes
-        sv_ep_wd = @epoch_verified_now
-        @known_shapes = {}
-        @epoch_verified_now = false
-        gen_expr_any(e.a)
-        push_x(R_X0)
-        gen_expr_any(e.b)
-        @a.mov_r(R_X2, R_X0)
-        pop_x(R_X1)
-        call_rt(RT_GETV)
-        @a.b(l_wd_done)
-        @a.bind(l_wd_post)
-        @known_shapes = {}
-        @epoch_verified_now = false
-        push_x(R_X12)
-        gen_expr_any(e.a)
-        @a.mov_r(R_X1, R_X0)
-        pop_x(R_X2)
-        call_rt(RT_GETV)
-        @known_shapes = sv_sh_wd
-        @epoch_verified_now = sv_ep_wd
-        @a.b(l_wd_done)
-      add_cold_stub(cb_wtad)
       return nil
     # Zero-spill evaluation when `e.b` is a pure inline-env/num leaf (preserves exact left-to-right JS eval order!),
     # OR when both `e.a` and `e.b` are pure reads!
@@ -18615,7 +16877,6 @@ OSR_RETURN = 2
           ns_in = ksh_s.add(key, ATTR_DEFAULT)
           jit_keep(ns_in)
           enc_tr = ns_in.ibase + ns_in.count - 1
-          mark_while_dirty()
           @a.sub_i(R_X9, R_X13, 4)
           emit_slot_store(R_X9, enc_tr, R_X12)
           @a.mov_imm64(R_X11, wvalue_bits(ns_in) ## i64)
@@ -18625,7 +16886,6 @@ OSR_RETURN = 2
           @inline_this_sh = ns_in if @inline_env != nil
           return nil
     if sh_warm != 0 && ns_warm != 0 && (ns_warm & 1) == 0 && sl_warm > 0 && node_ic[3] == JS_EPOCH[0] && @inline_env == nil
-      mark_while_dirty()
       @known_shapes.delete(s_bli) if s_bli != -1
       spic_t = i64[16]
       pk = 0
@@ -18814,7 +17074,6 @@ OSR_RETURN = 2
     @a.mov_r(R_X0, R_X12)
     @a.b(l_done)
     @a.bind(l_tr_fast)
-    mark_while_dirty()
     @a.ldr_x(R_X10, R_X11, 24)        # spic[3] = cached JS_EPOCH[0]
     @a.ldr_x(R_X0, R_X19, RT_K_EPOCH_PTR * 8)
     @a.ldr_x(R_X0, R_X0, 0)
@@ -18958,7 +17217,6 @@ OSR_RETURN = 2
       @a.bind(l_nxt) if ei < 3
       ei += 1
     @a.bind(l_trans)
-    mark_while_dirty()
     @a.ldr_x(R_X0, R_X19, RT_K_EPOCH_PTR * 8)
     @a.ldr_x(R_X0, R_X0, 0)
     @a.cmp_r(R_X0, R_X10)
@@ -19136,11 +17394,11 @@ OSR_RETURN = 2
       if prof_call.is_a?(Array) && prof_call.size >= 2 && e.list.size <= 2
         if gen_poly_method_inline(e, c, prof_call)
           return nil
-      # 2d1. General 1..4-way polymorphic small multi-stmt method inlining (TCB.run, Task.run, Scheduler.*, Constraint.execute/recalculate!)
+      # 2d1. General 1..4-way polymorphic small multi-stmt method inlining (`run()`/`execute()`-style visitor methods)
       if prof_call.is_a?(Array) && prof_call.size >= 2 && prof_call.size <= 8 && e.list.size <= 3 && @mono_inline_depth < 6
         if try_gen_poly_multi_method_inline(e, c, prof_call)
           return nil
-      # 2d2. Static own-slot method call on read-only global object (`Strength.stronger/weaker/weakestOf`, `NS.fn` — even inside inlined methods!)
+      # 2d2. Static own-slot method call on read-only global object (`NS.fn` — even inside inlined methods!)
       if e.list.size <= 4 && c.a.kind == :ident && c.a.x != nil && c.a.x.binding != nil && c.a.x.binding.global?
         gb_o = c.a.x.binding
         if @info.global_objs[gb_o] != nil
@@ -20157,46 +18415,13 @@ OSR_RETURN = 2
     return stmts_always_return?(stmts.b) && stmts_always_return?(stmts.c) if k == :if && stmts.c != nil
     false
 
-  # Classify a single-statement (or linked-list append) method body on receiver shape `sh` for direct polymorphic inlining!
-  # Returns plan array `[:empty]`, `[:ret_expr, re]`, `[:set_const, enc, ci]`, `[:set_bit, enc, op, ci]`,
-  # `[:pre_inc, enc]`, `[:ret_cmp, enc, op, ci]`, `[:ret_cond_prop, enc, op, ci, enc_t, enc_f]`,
-  # `[:ret_held_or_susp, enc, ci_mask, ci_eq]`, `[:list_append, enc, is_strict_null]`, or nil.
+  # Classify a single-statement method body on receiver shape `sh` for direct polymorphic inlining!
+  # Returns plan array `[:empty]`, `[:ret_expr, re]`, `[:set_const, enc, ci]`, `[:ret_cmp, enc, op, ci]`, or nil.
   -> poly_classify_method(tjf, sh, nargs)
     return nil if tjf.free.size > 0 || tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || tjf.args_len_only || !tjf.simple || tjf.node.has?(F_GENERATOR) || tjf.node.has?(F_ASYNC) || tjf.self_binding != nil
     return nil if tjf.scope.has_env? || (tjf.body_scope != nil && tjf.body_scope.has_env?)
     stmts = tjf.node.b
     return nil if !stmts.is_a?(Array)
-    # 0. General 1-arg singly-linked-list tail append:
-    # `this.<p> = null; if (q == null) return this; var peek, next = q; while ((peek = next.<p>) != null) next = peek; next.<p> = this; return q;`
-    if nargs == 1 && tjf.params.size == 1 && stmts.size == 6
-      q_b = tjf.params[0]
-      s0 = stmts[0]; s1 = stmts[1]; s2 = stmts[2]; s3 = stmts[3]; s4 = stmts[4]; s5 = stmts[5]
-      if s0.kind == :expr_stmt && s0.a != nil && s0.a.kind == :assign && s0.a.str == "=" && s0.a.a.kind == :member && !s0.a.a.has?(F_COMPUTED) && s0.a.a.a.kind == :this && s0.a.b.kind == :null
-        lp = s0.a.a.b.str
-        sl_la = sh.slot_of(lp)
-        if sl_la >= 0 && sh.attrs_of(lp) == ATTR_DEFAULT
-          # s1: `if (q == null) return this;` (or `===`)
-          s1_ret = (s1.kind == :if && s1.c == nil && s1.b != nil) ? (s1.b.kind == :block && s1.b.list.size == 1 ? s1.b.list[0] : s1.b) : nil
-          if s1_ret != nil && s1_ret.kind == :return && s1_ret.a != nil && s1_ret.a.kind == :this && s1.a != nil && s1.a.kind == :binary && (s1.a.str == "==" || s1.a.str == "===") && s1.a.a.kind == :ident && s1.a.a.x != nil && s1.a.a.x.binding == q_b && s1.a.b.kind == :null
-            # s2: `var peek, next = q;` (2 declarators, one initialized to q!)
-            if s2.kind == :var_decl && s2.list.size == 2
-              d0 = s2.list[0]; d1 = s2.list[1]
-              pk_b = nil; nx_b = nil
-              if d0.b == nil && d1.b != nil && d1.b.kind == :ident && d1.b.x != nil && d1.b.x.binding == q_b
-                pk_b = d0.a.x.binding; nx_b = d1.a.x.binding
-              elsif d1.b == nil && d0.b != nil && d0.b.kind == :ident && d0.b.x != nil && d0.b.x.binding == q_b
-                pk_b = d1.a.x.binding; nx_b = d0.a.x.binding
-              if pk_b != nil && nx_b != nil && pk_b != nx_b && pk_b != q_b && nx_b != q_b
-                # s3: `while ((peek = next.<lp>) != null) next = peek;`
-                w_body = (s3.kind == :while && s3.b != nil) ? (s3.b.kind == :block && s3.b.list.size == 1 ? s3.b.list[0] : s3.b) : nil
-                if w_body != nil && s3.a != nil && s3.a.kind == :binary && (s3.a.str == "!=" || s3.a.str == "!==") && s3.a.b.kind == :null && s3.a.a.kind == :assign && s3.a.a.str == "=" && s3.a.a.a.kind == :ident && s3.a.a.a.x != nil && s3.a.a.a.x.binding == pk_b && s3.a.a.b.kind == :member && !s3.a.a.b.has?(F_COMPUTED) && s3.a.a.b.b.str == lp && s3.a.a.b.a.kind == :ident && s3.a.a.b.a.x != nil && s3.a.a.b.a.x.binding == nx_b
-                  if w_body.kind == :expr_stmt && w_body.a != nil && w_body.a.kind == :assign && w_body.a.str == "=" && w_body.a.a.kind == :ident && w_body.a.a.x != nil && w_body.a.a.x.binding == nx_b && w_body.a.b.kind == :ident && w_body.a.b.x != nil && w_body.a.b.x.binding == pk_b
-                    # s4: `next.<lp> = this;` && s5: `return q;`
-                    if s4.kind == :expr_stmt && s4.a != nil && s4.a.kind == :assign && s4.a.str == "=" && s4.a.a.kind == :member && !s4.a.a.has?(F_COMPUTED) && s4.a.a.b.str == lp && s4.a.a.a.kind == :ident && s4.a.a.a.x != nil && s4.a.a.a.x.binding == nx_b && s4.a.b.kind == :this
-                      if s5.kind == :return && s5.a != nil && s5.a.kind == :ident && s5.a.x != nil && s5.a.x.binding == q_b
-                        enc_la = sl_la < sh.inline ? (sh.ibase + sl_la) : (0 - (sl_la - sh.inline) - 1)
-                        return [:list_append, enc_la, s1.a.str == "===", s3.a.str == "!=="]
-      return nil
     return nil if nargs != 0 || tjf.params.size != 0
     return [:empty] if stmts.size == 0
     return nil if stmts.size != 1
@@ -20211,192 +18436,25 @@ OSR_RETURN = 2
           enc = sl < sh.inline ? (sh.ibase + sl) : (0 - (sl - sh.inline) - 1)
           ci = poly_const_info(rhs)
           return [:set_const, enc, ci] if ci != nil
-          if rhs.kind == :binary && (rhs.str == "&" || rhs.str == "|") && rhs.a.kind == :member && !rhs.a.has?(F_COMPUTED) && rhs.a.a.kind == :this && rhs.a.b.str == lhs.b.str
-            ci2 = poly_const_info(rhs.b)
-            if ci2 != nil && (ci2[0] == :gnum || (ci2[0] == :lit && ci2[2] != nil))
-              return [:set_bit, enc, rhs.str, ci2]
-      # 1b. Single-check paired copy `this.m1().prop = this.m2().prop` (e.g. `this.output().value = this.input().value`!)
-      if lhs.kind == :member && !lhs.has?(F_COMPUTED) && rhs.kind == :member && !rhs.has?(F_COMPUTED) && lhs.b.str == rhs.b.str
-        if lhs.a.kind == :call && lhs.a.list.size == 0 && lhs.a.a.kind == :member && !lhs.a.a.has?(F_COMPUTED) && lhs.a.a.a.kind == :this && rhs.a.kind == :call && rhs.a.list.size == 0 && rhs.a.a.kind == :member && !rhs.a.a.has?(F_COMPUTED) && rhs.a.a.a.kind == :this
-          ic_l = lhs.x
-          ic_r = rhs.x
-          if jit_ic_valid?(ic_l) && jit_ic_valid?(ic_r) && ic_l[0] != 0 && ic_l[2] == 0 && ic_l[1] != 0 && ic_r[0] == ic_l[0] && ic_r[2] == 0 && ic_r[1] == ic_l[1]
-            m1_n = lhs.a.a.b.str
-            m2_n = rhs.a.a.b.str
-            if sh.slot_of(m1_n) < 0 && sh.slot_of(m2_n) < 0
-              fn1 = nil
-              fn2 = nil
-              pp_c = sh.proto
-              hp_c = 0
-              while pp_c.is_a?(JS:Base) && hp_c < 16 && (fn1 == nil || fn2 == nil)
-                ps_c = pp_c.shape
-                if fn1 == nil
-                  s1 = ps_c.slot_of(m1_n)
-                  if s1 >= 0 && !ps_c.dict && (ps_c.attrs_of(m1_n) & ATTR_ACCESSOR) == 0
-                    fn1 = pp_c.slot_get(s1)
-                if fn2 == nil
-                  s2 = ps_c.slot_of(m2_n)
-                  if s2 >= 0 && !ps_c.dict && (ps_c.attrs_of(m2_n) & ATTR_ACCESSOR) == 0
-                    fn2 = pp_c.slot_get(s2)
-                pp_c = ps_c.proto
-                hp_c += 1
-              if fn1.is_a?(JS:Function) && fn1.code != nil && fn1.code.node.is_a?(JaFunc) && fn2.is_a?(JS:Function) && fn2.code != nil && fn2.code.node.is_a?(JaFunc)
-                p1_c = poly_classify_method(fn1.code.node, sh, 0)
-                p2_c = poly_classify_method(fn2.code.node, sh, 0)
-                if p1_c != nil && p2_c != nil && p1_c[0] == :ret_cond_prop && p2_c[0] == :ret_cond_prop && p1_c[1] == p2_c[1] && p1_c[2] == p2_c[2] && p1_c[3][0] == p2_c[3][0] && p1_c[3][1] == p2_c[3][1] && (p1_c[3][0] != :gprop || p1_c[3][4] == p2_c[3][4]) && p1_c[4] > 0 && p1_c[5] > 0 && p2_c[4] > 0 && p2_c[5] > 0
-                  return [:copy_cond_prop, p1_c[1], p1_c[2], p1_c[3], p1_c[4], p1_c[5], p2_c[4], p2_c[5], ic_l[0], ic_l[1]]
       return nil
     return nil if st.kind != :return || st.a == nil
     re = st.a
-    # 2. `return ++this.prop;` (Planner.newMark!)
-    if re.kind == :update && re.str == "++" && re.has?(F_PREFIX) && re.a.kind == :member && !re.a.has?(F_COMPUTED) && re.a.a.kind == :this
-      sl = sh.slot_of(re.a.b.str)
-      if sl >= 0 && sh.attrs_of(re.a.b.str) == ATTR_DEFAULT
-        enc = sl < sh.inline ? (sh.ibase + sl) : (0 - (sl - sh.inline) - 1)
-        return [:pre_inc, enc]
-    # 3. `return this.a === K ? this.b : this.c` (BinaryConstraint.input/output!)
-    if re.kind == :cond && re.a.kind == :binary && (re.a.str == "===" || re.a.str == "!==" || re.a.str == "==" || re.a.str == "!=")
-      if re.a.a.kind == :member && !re.a.a.has?(F_COMPUTED) && re.a.a.a.kind == :this && re.b.kind == :member && !re.b.has?(F_COMPUTED) && re.b.a.kind == :this && re.c.kind == :member && !re.c.has?(F_COMPUTED) && re.c.a.kind == :this
-        sl_a = sh.slot_of(re.a.a.b.str)
-        sl_b = sh.slot_of(re.b.b.str)
-        sl_c = sh.slot_of(re.c.b.str)
-        ci = poly_const_info(re.a.b)
-        if sl_a >= 0 && (sh.attrs_of(re.a.a.b.str) & ATTR_ACCESSOR) == 0 && sl_b >= 0 && (sh.attrs_of(re.b.b.str) & ATTR_ACCESSOR) == 0 && sl_c >= 0 && (sh.attrs_of(re.c.b.str) & ATTR_ACCESSOR) == 0 && ci != nil
-          ea = sl_a < sh.inline ? (sh.ibase + sl_a) : (0 - (sl_a - sh.inline) - 1)
-          eb = sl_b < sh.inline ? (sh.ibase + sl_b) : (0 - (sl_b - sh.inline) - 1)
-          ec = sl_c < sh.inline ? (sh.ibase + sl_c) : (0 - (sl_c - sh.inline) - 1)
-          return [:ret_cond_prop, ea, re.a.str, ci, eb, ec]
-    # 4. `return this.a !== K` / `return this.a === K` (BinaryConstraint.isSatisfied!)
+    # 2. `return this.a !== K` / `return this.a === K`
     if re.kind == :binary && (re.str == "===" || re.str == "!==" || re.str == "==" || re.str == "!=") && re.a.kind == :member && !re.a.has?(F_COMPUTED) && re.a.a.kind == :this
       sl_a = sh.slot_of(re.a.b.str)
       ci = poly_const_info(re.b)
       if sl_a >= 0 && (sh.attrs_of(re.a.b.str) & ATTR_ACCESSOR) == 0 && ci != nil
         ea = sl_a < sh.inline ? (sh.ibase + sl_a) : (0 - (sl_a - sh.inline) - 1)
         return [:ret_cmp, ea, re.str, ci]
-    # 5. `return (this.a & K1) != 0 || (this.a == K2)` (TaskControlBlock.isHeldOrSuspended!)
-    if re.kind == :logical && re.str == "||" && re.a.kind == :binary && (re.a.str == "!=" || re.a.str == "!==") && re.a.b.kind == :num && re.a.b.a == ~0.0
-      if re.a.a.kind == :binary && re.a.a.str == "&" && re.a.a.a.kind == :member && !re.a.a.a.has?(F_COMPUTED) && re.a.a.a.a.kind == :this
-        if re.b.kind == :binary && (re.b.str == "==" || re.b.str == "===") && re.b.a.kind == :member && !re.b.a.has?(F_COMPUTED) && re.b.a.a.kind == :this && re.b.a.b.str == re.a.a.a.b.str
-          sl_a = sh.slot_of(re.a.a.a.b.str)
-          ci1 = poly_const_info(re.a.a.b)
-          ci2 = poly_const_info(re.b.b)
-          if sl_a >= 0 && (sh.attrs_of(re.a.a.a.b.str) & ATTR_ACCESSOR) == 0 && ci1 != nil && ci2 != nil && (ci1[0] == :gnum || (ci1[0] == :lit && ci1[2] != nil)) && (ci2[0] == :gnum || (ci2[0] == :lit && ci2[2] != nil))
-            ea = sl_a < sh.inline ? (sh.ibase + sl_a) : (0 - (sl_a - sh.inline) - 1)
-            return [:ret_held_or_susp, ea, ci1, ci2]
-    # 6. Original simple expression (`this.prop`, bool/null/num, f64 arithmetic)
+    # 3. Original simple expression (`this.prop`, bool/null/num, f64 arithmetic)
     return [:ret_expr, re] if poly_inline_expr_ok?(re, sh)
     nil
 
-  # Zero-FP-crossing small-int `0..7` branch for `(val & iv1) != 0 || (val == iv2)` (100% exact cold FP fallback!)
-  -> emit_held_or_susp_branch(val_reg, iv1, iv2, l_t, l_f, l_slow)
-    vals = [~1.0, ~1.25, ~1.5, ~1.75, ~2.0, ~2.5, ~3.0, ~3.5, ~4.0, ~5.0, ~6.0, ~7.0]
-    tmask = 0
-    qi = 0
-    while qi < 12
-      v_q = vals[qi]
-      if ((v_q.to_i & iv1) != 0) || (v_q == iv2.to_f)
-        tmask = tmask | (1 << qi)
-      qi += 1
-    res0 = ((0 & iv1) != 0) || (0 == iv2)
-    l_fp = @a.new_label
-    @a.sub_r(R_X14, val_reg, R_X20)
-    @a.cbz_x(R_X14, res0 ? l_t : l_f)
-    @a.ror_xi(R_X14, R_X14, 50)
-    @a.sub_i(R_X14, R_X14, 4092)
-    @a.cmp_i(R_X14, 11)
-    @a.b_cond(CC_HI, l_fp)
-    @a.mov_imm32(R_X15, tmask)
-    @a.lsr_w(R_X15, R_X15, R_X14)
-    @a.tbnz(R_X15, 0, l_t)
-    @a.b(l_f)
-    cb_hs = ->()
-      @a.bind(l_fp)
-      emit_unbox_f64(R_D0, val_reg, l_slow)
-      emit_f64_to_i32(R_X14, R_D0)
-      @a.mov_imm32(R_X15, iv1)
-      @a.and_w(R_X15, R_X14, R_X15)
-      @a.cbnz_w(R_X15, l_t)
-      @a.mov_imm32(R_X15, iv2)
-      @a.scvtf_d_w(R_D1, R_X15)
-      @a.fcmp_d(R_D0, R_D1)
-      @a.b_cond(CC_EQ, l_t)
-      @a.b(l_f)
-    add_cold_stub(cb_hs)
-    nil
-
-  # Emit a classified 1-stmt (or linked-list append) inlined method plan -> boxed WValue in `R_X0`.
-  -> emit_poly_plan(plan, sh, rec_off, tjf, arg_offs, l_slow, r_rec_g = nil, r_a0_g = nil)
+  # Emit a classified 1-stmt inlined method plan -> boxed WValue in `R_X0`.
+  -> emit_poly_plan(plan, sh, rec_off, tjf, arg_offs, l_slow)
     pk = plan[0]
     if pk == :empty
       @a.movz_x(R_X0, 0)
-      return nil
-    if pk == :list_append
-      # Zero-spill register-carried singly-linked-list tail append (Packet.addTo: 14 insns, 0 stack spills!)
-      enc_la = plan[1]
-      is_str1 = plan[2]
-      is_str3 = plan[3]
-      sh_la_b = wvalue_bits(sh) ## i64
-      l_la_loop = @a.new_label
-      l_la_done = @a.new_label
-      l_la_ret_this = @a.new_label
-      l_la_end = @a.new_label
-      @a.ldr_x(R_X10, R_X19, RT_K_NULL_BITS * 8)
-      if r_rec_g != nil
-        @a.sub_i(R_X9, r_rec_g, 4)
-      else
-        @a.ldr_x(R_X13, R_SP, rec_off)
-        @a.sub_i(R_X9, R_X13, 4)
-      emit_slot_store(R_X9, enc_la, R_X10)          # this.link = null
-      if r_a0_g != nil
-        @a.mov_r(R_X14, r_a0_g)
-      else
-        @a.ldr_x(R_X14, R_SP, arg_offs[0])
-      @a.cmp_r(R_X14, R_X10)
-      @a.b_cond(CC_EQ, l_la_ret_this)
-      if !is_str1
-        @a.cbz_x(R_X14, l_la_ret_this)
-        if !(!JS_HAS_HTMLDDA[0] && (@hoisted_epoch || @epoch_verified_now))
-          @a.ldr_x(R_X9, R_X19, RT_K_HTMLDDA_PTR * 8)
-          @a.ldr_x(R_X9, R_X9, 0)
-          @a.cbnz_x(R_X9, l_slow)
-      @a.bind(l_la_loop)
-      emit_intr_poll()
-      @a.sub_i(R_X9, R_X14, 4)
-      @a.tst_wobj_bad(R_X9)
-      @a.b_cond(CC_NE, l_slow)
-      @a.cbz_x(R_X9, l_slow)
-      @a.ldr_x(R_X11, R_X9, 8)
-      emit_cmp_shape(R_X11, sh_la_b)
-      @a.b_cond(CC_NE, l_slow)
-      emit_slot_load(R_X15, R_X9, enc_la)           # peek = next.link
-      @a.cmp_r(R_X15, R_X10)
-      @a.b_cond(CC_EQ, l_la_done)
-      if !is_str3
-        @a.cbz_x(R_X15, l_la_done)
-        if !(!JS_HAS_HTMLDDA[0] && (@hoisted_epoch || @epoch_verified_now))
-          @a.ldr_x(R_X12, R_X19, RT_K_HTMLDDA_PTR * 8)
-          @a.ldr_x(R_X12, R_X12, 0)
-          @a.cbnz_x(R_X12, l_slow)
-      @a.mov_r(R_X14, R_X15)
-      @a.b(l_la_loop)
-      @a.bind(l_la_done)
-      # R_X9 STILL points to `next - 4` and `next.@shape == sh` is ALREADY verified!
-      if r_rec_g != nil
-        emit_slot_store(R_X9, enc_la, r_rec_g)
-      else
-        @a.ldr_x(R_X13, R_SP, rec_off)
-        emit_slot_store(R_X9, enc_la, R_X13)
-      if r_a0_g != nil
-        @a.mov_r(R_X0, r_a0_g)
-      else
-        @a.ldr_x(R_X0, R_SP, arg_offs[0])
-      @a.b(l_la_end)
-      @a.bind(l_la_ret_this)
-      if r_rec_g != nil
-        @a.mov_r(R_X0, r_rec_g)
-      else
-        @a.ldr_x(R_X0, R_SP, rec_off)
-      @a.bind(l_la_end)
       return nil
     if pk == :ret_expr
       emit_poly_inlined_body(plan[1], sh, rec_off, tjf, arg_offs, l_slow)
@@ -20408,203 +18466,7 @@ OSR_RETURN = 2
       emit_slot_store(R_X9, plan[1], R_X10)
       @a.movz_x(R_X0, 0)
       return nil
-    if pk == :set_bit
-      emit_poly_const_load(R_X10, plan[3], l_slow, false)   # checks guard; constant i32 is in plan[3]
-      iv = plan[3][0] == :gnum ? plan[3][3] : plan[3][2]
-      is_and = plan[2] == "&"
-      sb_key = (is_and ? "a13:" : "o13:") + iv.to_s
-      tbl = JIT_SET_BIT_TBLS[sb_key]
-      if tbl == nil
-        idx_i = [1, 1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 0]
-        tbl = i64[13]
-        qi = 0
-        while qi < 13
-          rv = is_and ? (idx_i[qi] & iv) : (idx_i[qi] | iv)
-          rv = rv & 4294967295
-          rv = rv - 4294967296 if rv >= 2147483648
-          tbl[qi] = wvalue_bits(rv.to_f) ## i64
-          qi += 1
-        jit_keep(tbl)
-        JIT_SET_BIT_TBLS[sb_key] = tbl
-      tbl_p = jit_i64_ptr(tbl)
-      l_lut = @a.new_label
-      l_fp = @a.new_label
-      l_st = @a.new_label
-      if r_rec_g != nil
-        @a.mov_r(R_X13, r_rec_g) if r_rec_g != R_X13
-      elsif rec_off >= 0
-        @a.ldr_x(R_X13, R_SP, rec_off)
-      @a.sub_i(R_X9, R_X13, 4)
-      emit_slot_load(R_X10, R_X9, plan[1])
-      # Zero-load 2-cycle branchless fast path for the 2 hottest small-int bitmask inputs (all 0..7 are 1-insn movz!),
-      # falling back cleanly to the 13-entry 0..7 LUT + full FP conversion in the cold stub!
-      va_sb = -1
-      vb_sb = -1
-      if !is_and && (iv == 2 || iv == 4)
-        va_sb = 0
-        vb_sb = 1
-      elsif !is_and && iv == 1
-        va_sb = 0
-        vb_sb = 2
-      elsif is_and && (iv == -5 || iv == 4294967291)
-        va_sb = 4
-        vb_sb = 5
-      if va_sb >= 0
-        ra_sb = is_and ? (va_sb & iv) : (va_sb | iv)
-        rb_sb = is_and ? (vb_sb & iv) : (vb_sb | iv)
-        r_va = R_X20
-        if va_sb != 0
-          @a.mov_imm64(R_X11, wvalue_bits(va_sb.to_f) ## i64)
-          r_va = R_X11
-        @a.mov_imm64(R_X15, wvalue_bits(vb_sb.to_f) ## i64)
-        @a.cmp_r(R_X10, r_va)
-        @a.ccmp_r(R_X10, R_X15, 4, CC_NE)
-        @a.b_cond(CC_NE, l_lut)
-        r_ra = R_X20
-        if ra_sb != 0
-          @a.mov_imm64(R_X14, wvalue_bits(ra_sb.to_f) ## i64)
-          r_ra = R_X14
-        r_rb = R_X20
-        if rb_sb != 0
-          @a.mov_imm64(R_X15, wvalue_bits(rb_sb.to_f) ## i64)
-          r_rb = R_X15
-        @a.cmp_r(R_X10, r_va)
-        @a.csel_x(R_X10, r_ra, r_rb, CC_EQ)
-      else
-        @a.sub_r(R_X14, R_X10, R_X20)
-        @a.ror_xi(R_X14, R_X14, 50)
-        @a.sub_i(R_X14, R_X14, 4092)
-        @a.movz_x(R_X15, 12)
-        @a.cmp_r(R_X10, R_X20)
-        @a.csel_x(R_X14, R_X15, R_X14, CC_EQ)
-        @a.cmp_i(R_X14, 12)
-        @a.b_cond(CC_HI, l_fp)
-        @a.mov_imm64(R_X15, tbl_p)
-        @a.ldr_x_idx(R_X10, R_X15, R_X14)
-      @a.bind(l_st)
-      emit_slot_store(R_X9, plan[1], R_X10)
-      @a.movz_x(R_X0, 0)
-      cb_sb = ->()
-        if va_sb >= 0
-          @a.bind(l_lut)
-          @a.sub_r(R_X14, R_X10, R_X20)
-          @a.ror_xi(R_X14, R_X14, 50)
-          @a.sub_i(R_X14, R_X14, 4092)
-          @a.movz_x(R_X15, 12)
-          @a.cmp_r(R_X10, R_X20)
-          @a.csel_x(R_X14, R_X15, R_X14, CC_EQ)
-          @a.cmp_i(R_X14, 12)
-          @a.b_cond(CC_HI, l_fp)
-          @a.mov_imm64(R_X15, tbl_p)
-          @a.ldr_x_idx(R_X10, R_X15, R_X14)
-          @a.b(l_st)
-        @a.bind(l_fp)
-        emit_unbox_f64(R_D0, R_X10, l_slow)
-        emit_f64_to_i32(R_X10, R_D0)
-        @a.mov_imm32(R_X11, iv)
-        if is_and
-          @a.and_w(R_X10, R_X10, R_X11)
-        else
-          @a.orr_w(R_X10, R_X10, R_X11)
-        emit_box_i32(R_X10, R_X10)
-        @a.b(l_st)
-      add_cold_stub(cb_sb)
-      return nil
-    if pk == :copy_cond_prop
-      # Single-check `this.m1().prop = this.m2().prop` (e.g. `this.output().value = this.input().value` -> ~16 ARM64 insns, R_X13 preserved!)
-      ci_c = plan[3]
-      r_rhs_cc = R_X11
-      hgp_cc = nil
-      if ci_c[0] == :gprop && ci_c.size >= 7 && ci_c[5] != nil
-        gp_k_cc = (wvalue_bits(ci_c[1]) ## i64).to_s + ":" + ci_c[4].to_s
-        hgp_cc = @hoisted_gprops[gp_k_cc]
-        hgp_cc = nil if hgp_cc != nil && hgp_cc[0] != ci_c[5]
-      if hgp_cc != nil && hgp_cc[1] != nil
-        r_rhs_cc = hgp_cc[1]
-        @a.cmp_i(r_rhs_cc, 6)
-        @a.b_cond(CC_EQ, l_slow)
-      else
-        emit_poly_const_load(R_X11, ci_c, l_slow)
-      @a.ldr_x(R_X13, R_SP, rec_off) if rec_off >= 0
-      @a.sub_i(R_X9, R_X13, 4)
-      emit_slot_load(R_X10, R_X9, plan[1])
-      is_eq = plan[2] == "===" || plan[2] == "=="
-      is_strict = plan[2] == "===" || plan[2] == "!=="
-      known_num_bits = nil
-      known_is_zero = false
-      if ci_c[0] == :gnum
-        known_num_bits = ci_c[2]
-        known_is_zero = ci_c[3] == 0
-      elsif ci_c[0] == :lit && ci_c[2] != nil
-        known_num_bits = ci_c[1]
-        known_is_zero = ci_c[2] == 0
-      elsif ci_c[0] == :gprop && ci_c.size >= 7 && ci_c[5] != nil
-        known_num_bits = ci_c[5]
-        known_is_zero = ci_c[6]
-      if known_num_bits != nil
-        if ci_c[0] == :gprop && hgp_cc == nil
-          @a.mov_imm64(R_X14, known_num_bits)
-          @a.cmp_r(R_X11, R_X14)
-          @a.b_cond(CC_NE, l_slow)
-        if !is_strict
-          @a.sub_r(R_X14, R_X10, R_X20)
-          @a.cmp_r(R_X14, R_X21)
-          @a.b_cond(CC_HS, l_slow)
-        if known_is_zero
-          @a.mov_imm64(R_X14, -9223372036854775807 - 1)
-          @a.bic_r(R_X10, R_X10, R_X14)
-          @a.cmp_r(R_X10, R_X20)
-        else
-          @a.cmp_r(R_X10, r_rhs_cc)
-      else
-        emit_unbox_f64(R_D0, R_X10, l_slow)
-        emit_unbox_f64(R_D1, r_rhs_cc, l_slow)
-        @a.fcmp_d(R_D0, R_D1)
-      cc_sel = is_eq ? CC_EQ : CC_NE
-      if plan[6] == plan[5] && plan[7] == plan[4]
-        emit_slot_load(R_X0, R_X9, plan[4])
-        emit_slot_load(R_X14, R_X9, plan[5])
-        @a.csel_x(R_X12, R_X0, R_X14, cc_sel)   # dst_obj
-        @a.csel_x(R_X14, R_X14, R_X0, cc_sel)   # src_obj (R_X13 preserved!)
-      else
-        emit_slot_load(R_X0, R_X9, plan[4])
-        emit_slot_load(R_X14, R_X9, plan[5])
-        @a.csel_x(R_X12, R_X0, R_X14, cc_sel)
-        emit_slot_load(R_X0, R_X9, plan[6])
-        emit_slot_load(R_X14, R_X9, plan[7])
-        @a.csel_x(R_X14, R_X0, R_X14, cc_sel)
-      vsh_b = plan[8]
-      vsl_e = plan[9]
-      # Verify BOTH src_obj & dst_obj shapes BEFORE mutating dst_obj (zero partial writes on l_slow!)
-      @a.sub_i(R_X9, R_X14, 4)
-      @a.tst_wobj_bad(R_X9)
-      @a.b_cond(CC_NE, l_slow)
-      @a.cbz_x(R_X9, l_slow)
-      @a.ldr_x(R_X10, R_X9, 8)
-      emit_cmp_shape(R_X10, vsh_b)
-      @a.b_cond(CC_NE, l_slow)
-      emit_slot_load(R_X15, R_X9, vsl_e)        # x15 = src.prop
-      @a.sub_i(R_X9, R_X12, 4)
-      @a.tst_wobj_bad(R_X9)
-      @a.b_cond(CC_NE, l_slow)
-      @a.cbz_x(R_X9, l_slow)
-      @a.ldr_x(R_X10, R_X9, 8)
-      emit_cmp_shape(R_X10, vsh_b)
-      @a.b_cond(CC_NE, l_slow)
-      emit_slot_store(R_X9, vsl_e, R_X15)       # dst.prop = x15
-      @a.movz_x(R_X0, 0)
-      return nil
-    if pk == :pre_inc
-      @a.ldr_x(R_X13, R_SP, rec_off) if rec_off >= 0
-      @a.sub_i(R_X9, R_X13, 4)
-      emit_slot_load(R_X10, R_X9, plan[1])
-      emit_unbox_f64(R_D0, R_X10, l_slow)
-      @a.fmov_d_one(R_D1)
-      @a.fadd_d(R_D0, R_D0, R_D1)
-      emit_box_f64_nonan(R_X0, R_D0)
-      emit_slot_store(R_X9, plan[1], R_X0)
-      return nil
-    if pk == :ret_cmp || pk == :ret_cond_prop
+    if pk == :ret_cmp
       ci_c = plan[3]
       r_rhs_rc = R_X11
       hgp_rc = nil
@@ -20655,43 +18517,10 @@ OSR_RETURN = 2
         emit_unbox_f64(R_D0, R_X10, l_slow)
         emit_unbox_f64(R_D1, r_rhs_rc, l_slow)
         @a.fcmp_d(R_D0, R_D1)
-      if pk == :ret_cmp
-        @a.movz_x(R_X10, 2)
-        @a.movz_x(R_X11, 1)
-        @a.csel_x(R_X0, R_X10, R_X11, is_eq ? CC_EQ : CC_NE)
-      elsif plan[4] > 0 && plan[5] > 0
-        # Branchless inline slot selection (zero branch mispredicts on BinaryConstraint.input/output!)
-        emit_slot_load(R_X0, R_X9, plan[4])
-        emit_slot_load(R_X12, R_X9, plan[5])
-        @a.csel_x(R_X0, R_X0, R_X12, is_eq ? CC_EQ : CC_NE)
-      else
-        l_f = @a.new_label
-        l_fin = @a.new_label
-        @a.b_cond(is_eq ? CC_NE : CC_EQ, l_f)
-        emit_slot_load(R_X0, R_X9, plan[4])
-        @a.b(l_fin)
-        @a.bind(l_f)
-        emit_slot_load(R_X0, R_X9, plan[5])
-        @a.bind(l_fin)
+      @a.movz_x(R_X10, 2)
+      @a.movz_x(R_X11, 1)
+      @a.csel_x(R_X0, R_X10, R_X11, is_eq ? CC_EQ : CC_NE)
       return nil
-    if pk == :ret_held_or_susp
-      emit_poly_const_load(R_X10, plan[2], l_slow, false)
-      emit_poly_const_load(R_X10, plan[3], l_slow, false)
-      iv1 = plan[2][0] == :gnum ? plan[2][3] : plan[2][2]
-      iv2 = plan[3][0] == :gnum ? plan[3][3] : plan[3][2]
-      @a.ldr_x(R_X13, R_SP, rec_off) if rec_off >= 0
-      @a.sub_i(R_X9, R_X13, 4)
-      emit_slot_load(R_X10, R_X9, plan[1])
-      l_tr = @a.new_label
-      l_fl = @a.new_label
-      l_fin = @a.new_label
-      emit_held_or_susp_branch(R_X10, iv1, iv2, l_tr, l_fl, l_slow)
-      @a.bind(l_fl)
-      @a.movz_x(R_X0, 1)
-      @a.b(l_fin)
-      @a.bind(l_tr)
-      @a.movz_x(R_X0, 2)
-      @a.bind(l_fin)
     nil
 
   # Polymorphic speculative method inlining & 1..4-way direct jit_fast_fp fallback IC!
@@ -20714,8 +18543,6 @@ OSR_RETURN = 2
       plan = nil
       if all_inline
         plan = poly_classify_method(tjf, sh, nargs)
-        if plan != nil && plan[0] == :list_append
-          return false
         if plan == nil
           re = jit_inline_return_expr(tjf)
           if re != nil && tjf.free.size == 0 && tjf.params.size == nargs && poly_inline_expr_ok?(re, sh)
@@ -20958,7 +18785,7 @@ OSR_RETURN = 2
     return false if !mono_inline_ast_ok?(n.a, tjf, st_cnt, bset, max_st) || !mono_inline_ast_ok?(n.b, tjf, st_cnt, bset, max_st) || !mono_inline_ast_ok?(n.c, tjf, st_cnt, bset, max_st) || !mono_inline_ast_ok?(n.d, tjf, st_cnt, bset, max_st)
     mono_inline_ast_ok?(n.list, tjf, st_cnt, bset, max_st)
 
-  # Direct branch for 0-arg boolean-returning inlined methods (`isHeldOrSuspended()`, `isSatisfied()`, `isInput()`)!
+  # Direct branch for 0-arg boolean-returning inlined methods (`isSatisfied()`, `isInput()`)!
   # Avoids materializing boxed bool `1`/`2` and running general `emit_truthy_branch`!
   -> try_gen_poly_bool_branch(call_e, mem_e, prof, target, branch_if_true)
     prof = wk_sort_poly_prof(call_e, prof)
@@ -20975,7 +18802,7 @@ OSR_RETURN = 2
       plan = poly_classify_method(tjf, sh, 0)
       return false if plan == nil
       pk = plan[0]
-      if pk == :ret_held_or_susp || pk == :ret_cmp || (pk == :ret_expr && (plan[1].kind == :true || plan[1].kind == :false))
+      if pk == :ret_cmp || (pk == :ret_expr && (plan[1].kind == :true || plan[1].kind == :false))
         targets.push([sh, plan])
       elsif pk == :ret_expr && plan[1].kind == :member && !plan[1].has?(F_COMPUTED) && plan[1].a != nil && plan[1].a.kind == :this
         sl_bp = sh.slot_of(plan[1].b.str)
@@ -21034,15 +18861,7 @@ OSR_RETURN = 2
         emit_cmp_shape(R_X12, wvalue_bits(sh) ## i64)
         @a.b_cond(CC_NE, l_next)
       pk = plan[0]
-      if pk == :ret_held_or_susp
-        emit_poly_const_load(R_X10, plan[2], l_slow, false)
-        emit_poly_const_load(R_X10, plan[3], l_slow, false)
-        iv1 = plan[2][0] == :gnum ? plan[2][3] : plan[2][2]
-        iv2 = plan[3][0] == :gnum ? plan[3][3] : plan[3][2]
-        @a.sub_i(R_X9, R_X13, 4)
-        emit_slot_load(R_X10, R_X9, plan[1])
-        emit_held_or_susp_branch(R_X10, iv1, iv2, l_t, l_f, l_slow)
-      elsif pk == :ret_cmp
+      if pk == :ret_cmp
         ci_c = plan[3]
         emit_poly_const_load(R_X11, ci_c, l_slow)
         @a.sub_i(R_X9, R_X13, 4)
@@ -21326,14 +19145,11 @@ OSR_RETURN = 2
           break
         ki += 1
     arms_to_emit = known_this_arm != nil ? [known_this_arm] : arms
-    # In 2-way calls with an :empty no-op arm, test the real-work arm FIRST (`EqualityConstraint.execute` before `EditConstraint.execute`!)
-    if known_this_arm == nil && arms_to_emit.size == 2 && arms_to_emit[0][3] == :poly1 && arms_to_emit[0][4][0] == :empty && !(arms_to_emit[1][3] == :poly1 && arms_to_emit[1][4][0] == :empty)
-      arms_to_emit = [arms_to_emit[1], arms_to_emit[0]]
     all_arms_rec_g = true
     ai_chk = 0
     while ai_chk < arms_to_emit.size
       a_ck = arms_to_emit[ai_chk]
-      if a_ck[3] != :inline && !(a_ck[3] == :poly1 && (a_ck[4][0] == :empty || a_ck[4][0] == :list_append))
+      if a_ck[3] != :inline && !(a_ck[3] == :poly1 && a_ck[4][0] == :empty)
         all_arms_rec_g = false
       ai_chk += 1
     # Check if any `:inline` arm writes its `params[0]`
@@ -21388,7 +19204,6 @@ OSR_RETURN = 2
         r_rec_owned = true
     r_a0_g = nil
     r_a0_owned = false
-    r_a0_scratch = false
     if all_arms_rec_g && nargs == 1 && const_a0_val == nil && spill_w_a0_off < 0
       a0_e = call_e.list[0]
       if a0_readonly && a0_e.kind == :this && @inline_env != nil && @inline_env[:this] != nil && @inline_env[:this][0] == :reg_x
@@ -21398,9 +19213,6 @@ OSR_RETURN = 2
       elsif @free_gprs.size >= 1
         r_a0_g = @free_gprs.pop
         r_a0_owned = true
-      elsif known_this_arm != nil && known_this_arm[3] == :poly1 && known_this_arm[4][0] == :list_append
-        r_a0_g = R_X3
-        r_a0_scratch = true
     r_a1_g = nil
     if all_arms_rec_g && nargs == 2 && a1_readonly
       a1_e = call_e.list[1]
@@ -21412,30 +19224,22 @@ OSR_RETURN = 2
     # evaluate receiver first while parent GPRs are live, then reclaim dead parent GPRs immediately for `r_rec_g` + callee!
     tail_reclaimed_early = false
     rec_off = -1
-    lcr = @live_cur_reg
-    @live_cur_reg = nil
     if r_rec_g == nil || r_rec_owned
-      if lcr != nil && mem_e.a.kind == :member && !mem_e.a.has?(F_COMPUTED) && mem_e.a.a != nil && mem_e.a.a.kind == :this && mem_e.a.b.str == lcr[0]
-        if r_rec_g != nil
-          @a.mov_r(r_rec_g, lcr[1])
-        else
-          rec_off = push_x(lcr[1])
+      gen_expr_any(mem_e.a)
+      if is_tail_c && all_arms_rec_g && r_rec_g == nil && (nargs == 0 || (nargs == 1 && (const_a0_val != nil || spill_w_a0_off >= 0 || (r_a0_g != nil && !r_a0_owned))))
+        ti_e = 0
+        while ti_e < parent_owned_gprs.size
+          rg_p = parent_owned_gprs[ti_e]
+          @free_gprs.push(rg_p) if rg_p != r_a0_g && !@free_gprs.include?(rg_p)
+          ti_e += 1
+        tail_reclaimed_early = true
+        if @free_gprs.size >= 1
+          r_rec_g = @free_gprs.pop
+          r_rec_owned = true
+      if r_rec_g != nil
+        @a.mov_r(r_rec_g, R_X0)
       else
-        gen_expr_any(mem_e.a)
-        if is_tail_c && all_arms_rec_g && r_rec_g == nil && (nargs == 0 || (nargs == 1 && (const_a0_val != nil || spill_w_a0_off >= 0 || (r_a0_g != nil && !r_a0_owned))))
-          ti_e = 0
-          while ti_e < parent_owned_gprs.size
-            rg_p = parent_owned_gprs[ti_e]
-            @free_gprs.push(rg_p) if rg_p != r_a0_g && !@free_gprs.include?(rg_p)
-            ti_e += 1
-          tail_reclaimed_early = true
-          if @free_gprs.size >= 1
-            r_rec_g = @free_gprs.pop
-            r_rec_owned = true
-        if r_rec_g != nil
-          @a.mov_r(r_rec_g, R_X0)
-        else
-          rec_off = push_x(R_X0)
+        rec_off = push_x(R_X0)
     arg_offs = []
     ai = 0
     while ai < nargs
@@ -21446,7 +19250,7 @@ OSR_RETURN = 2
       arg_known_nonnull.push(ask_m != -1 && @known_nonnull[ask_m] == true)
       if ai == 0 && (const_a0_val != nil || spill_w_a0_off >= 0)
         arg_offs.push(-1)
-      elsif ai == 0 && r_a0_g != nil && !r_a0_owned && !r_a0_scratch
+      elsif ai == 0 && r_a0_g != nil && !r_a0_owned
         arg_offs.push(-1)
       elsif ai == 0 && r_a0_g != nil
         gen_expr_any(ae_m)
@@ -21475,42 +19279,25 @@ OSR_RETURN = 2
     jit_keep(fb_pic)
     fb_pic_p = jit_i64_ptr(fb_pic)
     l_slow = @a.new_label
-    is_top_loop_tail = (@top_tail_loop_ret != nil && @top_tail_loop_call == call_e && @inline_env == nil)
-    top_tlr = is_top_loop_tail ? @top_tail_loop_ret : nil
-    @top_tail_loop_ret = nil if is_top_loop_tail
-    is_tail_ret = is_top_loop_tail || (@in_tail_call_e == call_e && @inline_env != nil && @inline_ret_mode == :any && @l_ret != nil)
-    l_done = is_top_loop_tail ? top_tlr : (is_tail_ret ? @l_ret : @a.new_label)
-    # Fast `outer_this` identity guard: when calling a monomorphic method whose receiver shape equals the outer `while` loop's `this` shape,
-    # verifying `rec === outer_this && dirty == 0` simultaneously proves WObject tag, shape, JS_EPOCH, hoisted `this.blocks`, outer `currentTcb` shape, AND unboxed counters!
-    this_is_outer_arm = !@in_cold_stub && @while_dirty_off >= 0 && @this_mono_sh != 0 && arms_to_emit.size == 1 && arms_to_emit[0][3] == :inline && (wvalue_bits(arms_to_emit[0][0]) ## i64) == @this_mono_sh
-    if this_is_outer_arm
-      @a.ldr_x(R_X9, R_SP, JF_SLOT_THIS)
+    is_tail_ret = (@in_tail_call_e == call_e && @inline_env != nil && @inline_ret_mode == :any && @l_ret != nil)
+    l_done = is_tail_ret ? @l_ret : @a.new_label
+    if !@hoisted_epoch && !@epoch_verified_now
+      ep_now = JS_EPOCH[0]
+      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+      @a.ldr_x(R_X10, R_X9, 0)
+      @a.mov_imm64(R_X11, ep_now)
+      @a.cmp_r(R_X10, R_X11)
+      @a.b_cond(CC_NE, l_slow)
+    if known_this_arm == nil
       if r_rec_g != nil
-        @a.cmp_r(r_rec_g, R_X9)
+        @a.sub_i(R_X9, r_rec_g, 4)
       else
         @a.ldr_x(R_X13, R_SP, rec_off)
-        @a.cmp_r(R_X13, R_X9)
+        @a.sub_i(R_X9, R_X13, 4)
+      @a.tst_wobj_bad(R_X9)
       @a.b_cond(CC_NE, l_slow)
-      @a.ldr_x(R_X10, R_SP, @while_dirty_off)
-      @a.cbnz_x(R_X10, l_slow)
-    else
-      if !@hoisted_epoch && !@epoch_verified_now
-        ep_now = JS_EPOCH[0]
-        @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-        @a.ldr_x(R_X10, R_X9, 0)
-        @a.mov_imm64(R_X11, ep_now)
-        @a.cmp_r(R_X10, R_X11)
-        @a.b_cond(CC_NE, l_slow)
-      if known_this_arm == nil
-        if r_rec_g != nil
-          @a.sub_i(R_X9, r_rec_g, 4)
-        else
-          @a.ldr_x(R_X13, R_SP, rec_off)
-          @a.sub_i(R_X9, R_X13, 4)
-        @a.tst_wobj_bad(R_X9)
-        @a.b_cond(CC_NE, l_slow)
-        @a.cbz_x(R_X9, l_slow)
-        @a.ldr_x(R_X12, R_X9, 8)
+      @a.cbz_x(R_X9, l_slow)
+      @a.ldr_x(R_X12, R_X9, 8)
     # Standalone Tier-1 PGO arm counters (`@in_loop_depth == 0`, NEVER inside hot loops!):
     # Feeds exact steady-state arm frequencies into `wk_sort_poly_prof` when callers inline this function into a hot loop!
     pgo_arr_p = 0
@@ -21564,7 +19351,7 @@ OSR_RETURN = 2
       jit_keep(sh)
       jit_keep(fn)
       l_next = ai_arm + 1 < arms_to_emit.size ? @a.new_label : l_slow
-      if known_this_arm == nil && !this_is_outer_arm
+      if known_this_arm == nil
         emit_cmp_shape(R_X12, wvalue_bits(sh) ## i64)
         @a.b_cond(CC_NE, l_next)
       if pgo_arr_p != 0
@@ -21576,7 +19363,7 @@ OSR_RETURN = 2
       @epoch_verified_now = true
       arm_jumped_done = false
       if ak == :poly1
-        emit_poly_plan(arm[4], sh, rec_off, tjf, arg_offs, l_slow, r_rec_g, r_a0_g)
+        emit_poly_plan(arm[4], sh, rec_off, tjf, arg_offs, l_slow)
       elsif ak == :call
         # Direct `jit_fast_fp` call without PIC scan (e.g. WorkerTask.run)!
         @a.mov_imm64(R_X10, (wvalue_bits(fn.code) ## i64) - 4)
@@ -21607,8 +19394,6 @@ OSR_RETURN = 2
         else
           new_env[:this] = [:spill_x, rec_off]
         arm_ksh = { -2 => (wvalue_bits(sh) ## i64) }
-        if this_is_outer_arm && @while_outer_cur != nil
-          arm_ksh["this." + @while_outer_cur[0]] = @while_outer_cur[1]
         arm_knull = {}
         arm_knonnull = {}
         pset_arm = {}
@@ -21669,7 +19454,7 @@ OSR_RETURN = 2
               used_l_slow_arm = true
         this_reg_arm = r_rec_g != nil ? r_rec_g : r_in_this
         tp_cnt.each ->(pn_c, info_c)
-          if info_c[2] && info_c[1] >= 2 && !tp_bad[pn_c] && arm_ksh["this." + pn_c] == nil && !(!@in_cold_stub && @while_dirty_off >= 0 && @this_mono_sh != 0 && info_c[0] == @this_mono_sh)
+          if info_c[2] && info_c[1] >= 2 && !tp_bad[pn_c] && arm_ksh["this." + pn_c] == nil
             sl_tp = sh.slot_of(pn_c)
             if sl_tp >= 0 && (sh.attrs_of(pn_c) & ATTR_ACCESSOR) == 0
               enc_tp = sl_tp < sh.inline ? (sh.ibase + sl_tp) : (0 - (sl_tp - sh.inline) - 1)
@@ -21719,7 +19504,6 @@ OSR_RETURN = 2
         old_owned_g = @cur_arm_owned_gprs
         old_knull = @known_null
         old_knonnull = @known_nonnull
-        old_itio = @inline_this_is_outer
         always_ret_arm = stmts_always_return?(tjf.node.b)
         @inline_env = new_env
         @l_ret = is_tail_ret ? l_done : l_in_ret
@@ -21730,7 +19514,6 @@ OSR_RETURN = 2
         @known_shapes = arm_ksh
         @known_null = arm_knull
         @known_nonnull = arm_knonnull
-        @inline_this_is_outer = this_is_outer_arm
         @mono_inline_depth += 1
         @inlining_jfs.push(tjf)
         gen_stmts(tjf.node.b)
@@ -21748,7 +19531,6 @@ OSR_RETURN = 2
         @cur_arm_owned_gprs = old_owned_g
         @known_null = old_knull
         @known_nonnull = old_knonnull
-        @inline_this_is_outer = old_itio
         lgi = loc_gprs.size - 1
         while lgi >= 0
           @free_gprs.push(loc_gprs[lgi])
@@ -21767,7 +19549,7 @@ OSR_RETURN = 2
     else
       @a.bind(l_done)
     @tmp_depth = base_td
-    @epoch_verified_now = (known_this_arm != nil && !used_l_slow_arm && caller_ep_pre && all_arms_ep_ok && ((known_this_arm[3] == :inline && !ast_has_call?(known_this_arm[2].node.b)) || (known_this_arm[3] == :poly1 && known_this_arm[4][0] == :list_append))) ? true : false
+    @epoch_verified_now = (known_this_arm != nil && !used_l_slow_arm && caller_ep_pre && all_arms_ep_ok && ((known_this_arm[3] == :inline && !ast_has_call?(known_this_arm[2].node.b)))) ? true : false
     snap_harrs_m = @hoisted_arrs.keys.dup
     load_rec_cb = ->(dst)
       if r_rec_g != nil
@@ -21791,12 +19573,8 @@ OSR_RETURN = 2
         @a.ldr_x(dst, R_SP, arg_offs[1])
     cb = ->()
       @a.bind(l_slow)
-      a0_cold_off = r_a0_scratch ? push_x(R_X3) : -1
       load_a0_s = ->(dst)
-        if a0_cold_off >= 0
-          @a.ldr_x(dst, R_SP, a0_cold_off)
-        else
-          load_a0_cb.call(dst)
+        load_a0_cb.call(dst)
       l_fb_miss = @a.new_label
       l_fb_call = @a.new_label
       l_fb_fin = @a.new_label
@@ -21875,19 +19653,10 @@ OSR_RETURN = 2
     add_cold_stub(cb)
     @free_gprs = saved_fg
     @tmp_depth = saved_td
-    if known_this_arm != nil && known_this_arm[3] == :poly1 && known_this_arm[4][0] == :list_append && caller_ksh_pre != nil
-      # `:list_append` only mutates one own slot on objects of shape `sh_la_b` — preserve all non-aliasing caller shapes!
-      sh_la_keep = wvalue_bits(known_this_arm[0]) ## i64
-      kept_sh = {}
-      caller_ksh_pre.each ->(k_p, v_p)
-        kept_sh[k_p] = v_p if v_p != sh_la_keep
-      @known_shapes = kept_sh
-    else
-      @known_shapes = {}
+    @known_shapes = {}
     true
 
-  # Direct static own-slot method call (and 1-stmt 2-arg comparator/selector inlining!) on a read-only global object!
-  # Handles `Strength.stronger(s1, s2)`, `Strength.weaker(s1, s2)`, `Strength.weakestOf(s1, s2)`, etc.
+  # Direct static own-slot method call on a read-only global object (`NS.fn(a, b)`), guarded on the object's shape and the slot value.
   -> gen_global_own_method_call(call_e, mem_e, mname, gv, gcell_guard = nil)
     return false if !gv.is_a?(JS:Base) || gv.shape.dict || gv.exotic?
     gsh = gv.shape
@@ -21931,158 +19700,6 @@ OSR_RETURN = 2
     @a.mov_imm64(R_X11, wvalue_bits(fn) ## i64)
     @a.cmp_r(R_X0, R_X11)
     @a.b_cond(CC_NE, l_slow)
-    # Check if 2-arg comparator `return p0.prop < p1.prop` / `>` with warm arg shape!
-    tjf = fn.code.node
-    re = nargs == 2 ? jit_inline_return_expr(tjf) : nil
-    if re != nil && tjf.free.size == 0 && tjf.params.size == 2 && re.kind == :binary && (re.str == "<" || re.str == ">" || re.str == "<=" || re.str == ">=")
-      if re.a.kind == :member && !re.a.has?(F_COMPUTED) && re.b.kind == :member && !re.b.has?(F_COMPUTED) && re.a.b.str == re.b.b.str
-        if re.a.a.kind == :ident && re.a.a.x != nil && re.a.a.x.binding == tjf.params[0] && re.b.a.kind == :ident && re.b.a.x != nil && re.b.a.x.binding == tjf.params[1]
-          ic0 = re.a.x
-          if jit_ic_valid?(ic0) && ic0[0] != 0 && ic0[2] == 0 && ic0[1] != 0
-            ash = ic0[0]
-            asl = ic0[1]
-            # Fast inline `p0.prop < p1.prop` -> zero-FP non-negative finite unsigned compare (cold FP fallback)!
-            l_fp_gm = @a.new_label
-            @a.ldr_x(R_X12, R_SP, arg_offs[0])
-            @a.sub_i(R_X9, R_X12, 4)
-            @a.tst_wobj_bad(R_X9)
-            @a.b_cond(CC_NE, l_slow)
-            @a.cbz_x(R_X9, l_slow)
-            @a.ldr_x(R_X10, R_X9, 8)
-            emit_cmp_shape(R_X10, ash)
-            @a.b_cond(CC_NE, l_slow)
-            emit_slot_load(R_X14, R_X9, asl)
-            @a.ldr_x(R_X12, R_SP, arg_offs[1])
-            @a.sub_i(R_X9, R_X12, 4)
-            @a.tst_wobj_bad(R_X9)
-            @a.b_cond(CC_NE, l_slow)
-            @a.cbz_x(R_X9, l_slow)
-            @a.ldr_x(R_X10, R_X9, 8)
-            emit_cmp_shape(R_X10, ash)
-            @a.b_cond(CC_NE, l_slow)
-            emit_slot_load(R_X15, R_X9, asl)
-            @a.sub_r(R_X9, R_X14, R_X20)
-            @a.sub_r(R_X10, R_X15, R_X20)
-            @a.movz_x(R_X11, 0x7FF0, 3)
-            @a.cmp_r(R_X9, R_X11)
-            @a.b_cond(CC_HS, l_fp_gm)
-            @a.cmp_r(R_X10, R_X11)
-            @a.b_cond(CC_HS, l_fp_gm)
-            @a.cmp_r(R_X9, R_X10)
-            cc_gm = re.str == "<" ? CC_LO : (re.str == "<=" ? CC_LS : (re.str == ">" ? CC_HI : CC_HS))
-            @a.movz_x(R_X11, 2)
-            @a.movz_x(R_X12, 1)
-            @a.csel_x(R_X0, R_X11, R_X12, cc_gm)
-            @a.bind(l_done)
-            cb = ->()
-              @a.bind(l_fp_gm)
-              @a.cmp_r(R_X9, R_X21)
-              @a.b_cond(CC_HS, l_slow)
-              @a.cmp_r(R_X10, R_X21)
-              @a.b_cond(CC_HS, l_slow)
-              @a.fmov_d_x(R_D0, R_X9)
-              @a.fmov_d_x(R_D1, R_X10)
-              @a.fcmp_d(R_D0, R_D1)
-              l_tr = @a.new_label
-              emit_f64_cmp_branch(re.str, true, l_tr)
-              @a.movz_x(R_X0, 1)
-              @a.b(l_done)
-              @a.bind(l_tr)
-              @a.movz_x(R_X0, 2)
-              @a.b(l_done)
-              @a.bind(l_slow)
-              @a.mov_imm64(R_X1, wvalue_bits(gv) ## i64)
-              @a.mov_imm64(R_X2, wvalue_bits(mname) ## i64)
-              call_rt(RT_GETV)
-              @a.mov_r(R_X1, R_X0)
-              @a.mov_imm64(R_X2, wvalue_bits(gv) ## i64)
-              @a.ldr_x(R_X3, R_SP, arg_offs[0])
-              @a.ldr_x(R_X4, R_SP, arg_offs[1])
-              call_rt(RT_CALL_2)
-              @a.b(l_done)
-            add_cold_stub(cb)
-            @tmp_depth -= 2
-            return true
-    # Check if 2-arg selector `return G.cmp(p0, p1) ? p0 : p1` (e.g. `Strength.weakestOf(s1, s2)`!)
-    if re != nil && tjf.free.size == 0 && tjf.params.size == 2 && re.kind == :cond && re.a.kind == :call && re.a.list.size == 2 && re.a.a.kind == :member && !re.a.a.has?(F_COMPUTED) && re.a.a.a.kind == :ident && re.a.a.a.x != nil && re.a.a.a.x.binding == mem_e.a.x.binding
-      if re.b.kind == :ident && re.b.x != nil && re.b.x.binding == tjf.params[0] && re.c.kind == :ident && re.c.x != nil && re.c.x.binding == tjf.params[1] && re.a.list[0].kind == :ident && re.a.list[0].x != nil && re.a.list[0].x.binding == tjf.params[0] && re.a.list[1].kind == :ident && re.a.list[1].x != nil && re.a.list[1].x.binding == tjf.params[1]
-        cm_name = re.a.a.b.str
-        cm_sl = gsh.slot_of(cm_name)
-        if cm_sl >= 0 && (gsh.attrs_of(cm_name) & ATTR_ACCESSOR) == 0
-          cm_fn = gv.get_own(cm_name)
-          if cm_fn.is_a?(JS:Function) && cm_fn.code != nil && cm_fn.code.node.is_a?(JaFunc)
-            cm_jf = cm_fn.code.node
-            cm_re = jit_inline_return_expr(cm_jf)
-            if cm_re != nil && cm_jf.free.size == 0 && cm_jf.params.size == 2 && cm_re.kind == :binary && (cm_re.str == "<" || cm_re.str == ">" || cm_re.str == "<=" || cm_re.str == ">=") && cm_re.a.kind == :member && !cm_re.a.has?(F_COMPUTED) && cm_re.b.kind == :member && !cm_re.b.has?(F_COMPUTED) && cm_re.a.b.str == cm_re.b.b.str && cm_re.a.a.kind == :ident && cm_re.a.a.x != nil && cm_re.a.a.x.binding == cm_jf.params[0] && cm_re.b.a.kind == :ident && cm_re.b.a.x != nil && cm_re.b.a.x.binding == cm_jf.params[1]
-              ic0 = cm_re.a.x
-              if jit_ic_valid?(ic0) && ic0[0] != 0 && ic0[2] == 0 && ic0[1] != 0
-                cm_enc = cm_sl < gsh.inline ? (gsh.ibase + cm_sl) : (0 - (cm_sl - gsh.inline) - 1)
-                jit_keep(cm_fn)
-                emit_slot_load(R_X10, R_X9, cm_enc)
-                @a.mov_imm64(R_X11, wvalue_bits(cm_fn) ## i64)
-                @a.cmp_r(R_X10, R_X11)
-                @a.b_cond(CC_NE, l_slow)
-                ash = ic0[0]
-                asl = ic0[1]
-                l_fp_ws = @a.new_label
-                @a.ldr_x(R_X12, R_SP, arg_offs[0])
-                @a.sub_i(R_X9, R_X12, 4)
-                @a.tst_wobj_bad(R_X9)
-                @a.b_cond(CC_NE, l_slow)
-                @a.cbz_x(R_X9, l_slow)
-                @a.ldr_x(R_X10, R_X9, 8)
-                emit_cmp_shape(R_X10, ash)
-                @a.b_cond(CC_NE, l_slow)
-                emit_slot_load(R_X14, R_X9, asl)
-                @a.ldr_x(R_X13, R_SP, arg_offs[1])
-                @a.sub_i(R_X9, R_X13, 4)
-                @a.tst_wobj_bad(R_X9)
-                @a.b_cond(CC_NE, l_slow)
-                @a.cbz_x(R_X9, l_slow)
-                @a.ldr_x(R_X10, R_X9, 8)
-                emit_cmp_shape(R_X10, ash)
-                @a.b_cond(CC_NE, l_slow)
-                emit_slot_load(R_X15, R_X9, asl)
-                @a.sub_r(R_X9, R_X14, R_X20)
-                @a.sub_r(R_X10, R_X15, R_X20)
-                @a.movz_x(R_X11, 0x7FF0, 3)
-                @a.cmp_r(R_X9, R_X11)
-                @a.b_cond(CC_HS, l_fp_ws)
-                @a.cmp_r(R_X10, R_X11)
-                @a.b_cond(CC_HS, l_fp_ws)
-                @a.cmp_r(R_X9, R_X10)
-                cc_ws = cm_re.str == "<" ? CC_LO : (cm_re.str == "<=" ? CC_LS : (cm_re.str == ">" ? CC_HI : CC_HS))
-                @a.csel_x(R_X0, R_X12, R_X13, cc_ws)
-                @a.bind(l_done)
-                cb = ->()
-                  @a.bind(l_fp_ws)
-                  @a.cmp_r(R_X9, R_X21)
-                  @a.b_cond(CC_HS, l_slow)
-                  @a.cmp_r(R_X10, R_X21)
-                  @a.b_cond(CC_HS, l_slow)
-                  @a.fmov_d_x(R_D0, R_X9)
-                  @a.fmov_d_x(R_D1, R_X10)
-                  @a.fcmp_d(R_D0, R_D1)
-                  l_p0 = @a.new_label
-                  emit_f64_cmp_branch(cm_re.str, true, l_p0)
-                  @a.mov_r(R_X0, R_X13)
-                  @a.b(l_done)
-                  @a.bind(l_p0)
-                  @a.mov_r(R_X0, R_X12)
-                  @a.b(l_done)
-                  @a.bind(l_slow)
-                  @a.mov_imm64(R_X1, wvalue_bits(gv) ## i64)
-                  @a.mov_imm64(R_X2, wvalue_bits(mname) ## i64)
-                  call_rt(RT_GETV)
-                  @a.mov_r(R_X1, R_X0)
-                  @a.mov_imm64(R_X2, wvalue_bits(gv) ## i64)
-                  @a.ldr_x(R_X3, R_SP, arg_offs[0])
-                  @a.ldr_x(R_X4, R_SP, arg_offs[1])
-                  call_rt(RT_CALL_2)
-                  @a.b(l_done)
-                add_cold_stub(cb)
-                @tmp_depth -= 2
-                return true
     # General direct `blr fn.@code.@jit_fast_fp`!
     @a.mov_imm64(R_X10, (wvalue_bits(fn.code) ## i64) - 4)
     @a.ldr_x(R_X16, R_X10, 96)
@@ -23083,7 +20700,6 @@ OSR_RETURN = 2
           old_owned_g = @cur_arm_owned_gprs
           old_knull = @known_null
           old_knonnull = @known_nonnull
-          old_itio = @inline_this_is_outer
           always_ret_sc = stmts_always_return?(tjf.node.b)
           has_ret_sc = ast_has_return?(tjf.node.b)
           in_ksh_sc = {}
@@ -23097,7 +20713,6 @@ OSR_RETURN = 2
           @known_shapes = in_ksh_sc
           @known_null = {}
           @known_nonnull = {}
-          @inline_this_is_outer = false
           @epoch_verified_now = true
           @mono_inline_depth += 1
           @inlining_jfs.push(tjf)
@@ -23116,7 +20731,6 @@ OSR_RETURN = 2
           @cur_arm_owned_gprs = old_owned_g
           @known_null = old_knull
           @known_nonnull = old_knonnull
-          @inline_this_is_outer = old_itio
           pgi = popped_gprs.size - 1
           while pgi >= 0
             @free_gprs.push(popped_gprs[pgi])

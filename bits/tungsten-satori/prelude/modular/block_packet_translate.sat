@@ -1,0 +1,142 @@
+-- A principal source translate on the entrywise Fourier grid has the same matrix labels as right multiplication.
+import modular.block_packet_rows
+
++ SplitPrincipalPlaces.label_of_square_entries (V : SplitPrincipalPlaces) (n r b : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let t := V.label_of_square n r b in t<V.matrix_count n r ∧ ∀ k<V.count, ∀ i<n, ∀ j<r,
+      frect.decode (V.prime k*V.prime k) n r (V.matrix_label n r t k) i j=V.square_digit n r b k i j
+  set t := V.label_of_square n r b with ht; set R := V.matrix_radix n r with hR
+  set digit := V.square_digit n r b with hd; set local := fun k => frect.encode (V.prime k*V.prime k) n r (digit k) with hl
+  have valid : ∀ k<V.count, frect.valid (V.prime k*V.prime k) n r (digit k)
+    intro k kk i ii j jj; rw [hd]; exact (SplitPrincipalPlaces.square_digit_spec V n r b digit pos k kk i ii j jj).1
+  have bound : ∀ k<V.count, local k<R k := by intro k kk; rw [hl,hR]; unfold SplitPrincipalPlaces.matrix_radix; exact frect.encode_lt _ n r (mul_pos.nat _ _ (pos k kk) (pos k kk)) (digit k) (valid k kk)
+  have code : t=nfmk.enc R local V.count := by rw [ht,hR,hl,hd]; rfl
+  constructor
+  · rw [code]; unfold SplitPrincipalPlaces.matrix_count; rw [←hR]; exact nfmk.enc_lt R local V.count bound
+  · intro k kk i ii j jj; have label : V.matrix_label n r t k=local k := by unfold SplitPrincipalPlaces.matrix_label; rw [←hR,code,nfmk.digit_enc R local V.count bound k kk]
+    rw [label,hl]; exact frect.decode_encode _ n r (mul_pos.nat _ _ (pos k kk) (pos k kk)) (digit k) (valid k kk) i ii j jj
+
++ SplitPrincipalPlaces.label_of_square_translate (V : SplitPrincipalPlaces) (B : DividedBlock) (y b : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let n := B.large+B.small in let r := B.columns in
+    V.label_of_square n r (V.refined_translate B y b)=V.matrix_move n r y (V.label_of_square n r b)
+  set n := B.large+B.small with hn; set r := B.columns with hr; set t := V.label_of_square n r b with ht; set b0 := V.refined_translate B y b with hb
+  set R := V.matrix_radix n r with hR; set A := fun k l j => frect.principal_entry (V.prime k) r (V.label r y k) l j with hA
+  have moves := SplitPrincipalPlaces.refined_linear_spec V B A b pos; rw [←hn,←hr] at moves
+  have moved : V.refined_linear B A b=b0 := by rw [hb,hA,hr]; rfl
+  rw [moved] at moves
+  have digits : ∀ u : ℕ, V.refined_digit B u=V.square_digit n r u := by intro u; funext k; funext i; funext j; rw [hn,hr]; rfl
+  have old := SplitPrincipalPlaces.label_of_square_entries V n r b pos; rw [←ht] at old
+  unfold SplitPrincipalPlaces.label_of_square SplitPrincipalPlaces.matrix_move; apply nfmk.enc_congr; intro k kk
+  set q := V.prime k*V.prime k with hq; unfold SplitPrincipalPlaces.move_label frect.square_move; rw [←hq]; apply frect.encode_congr; intro i ii j jj
+  have val := moves.2 k kk i ii j jj; rw [digits b0,digits b,←hq] at val
+  rw [val]; unfold frect.raw_entry; congr 1; apply sum_congr.nat; intro l ll; rw [hA,(old.2 k kk i ii l ll)]
+
+#axioms SplitPrincipalPlaces.label_of_square_entries
+#axioms SplitPrincipalPlaces.label_of_square_translate
+
+-> FiniteVacuumPacket.origin (d N n : ℕ) : FiniteVacuumPacket :=
+  let z := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero in FiniteVacuumPacket.mk n 1 (fun _ => z) (fun _ => complex.one) (fun _ => cm_adelic.translate_phase d N n z)
+
++ FiniteVacuumPacket.origin_kernel (d N n : ℕ) (Y X : (ℂ → ℝ) → Vec n) :
+    (FiniteVacuumPacket.origin d N n).chosen_kernel d N n Y X=cm_adelic.vacuum_translate d N n Y X
+  set z := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with hz
+  have shift : cm_adelic.shift Y z=Y := by funext w; funext i; unfold cm_adelic.shift; rw [hz,complex.add_zero]
+  set T := FiniteVacuumPacket.origin d N n with hT
+  have terms : T.terms=1 := by rw [hT]; rfl
+  have coef : T.coefficient=(fun _ => complex.one) := by rw [hT]; rfl
+  have ctr : T.center=(fun _ => z) := by rw [hT,hz]; rfl
+  unfold FiniteVacuumPacket.chosen_kernel cm_adelic.vacuum_translate; rw [terms,coef,ctr,shift,complex.one_mul]
+  have one : (1 : ℕ)=0+1 := by norm_num
+  rw [one,csum.succ,csum.zero,complex.zero_add]
+
++ SplitPrincipalPlaces.refined_origin_value (V : SplitPrincipalPlaces) (d N n : ℕ) (f : ℕ → ℂ) (x : (ℂ → ℝ) → Vec n) :
+    (V.refined_packet d N n f).act d N (cm_adelic.vacuum d N n) x=V.refined_vacuum_value (FiniteVacuumPacket.origin d N n) d N n f x
+  set F := nfmk.fourier_frame (V.count*n) (nfmk.square_radix (V.frequency_radix n)) with hF; set H := V.refined_packet d N n f with hH
+  have dim : H.coordinates=n := by rw [hH]; rfl
+  have terms : H.terms=F.dim := by rw [hH,hF]; rfl
+  have coef : H.coefficient=F.coordinates f := by rw [hH,hF]; rfl
+  have ctr : H.center=V.refined_center d N n := by rw [hH]; rfl
+  unfold FiniteVacuumPacket.act SplitPrincipalPlaces.refined_vacuum_value MetricFrame.sample_value cmat.apply; rw [dim,terms,coef,ctr,←hF]
+  apply csum.congr; intro h hh; rw [FiniteVacuumPacket.origin_kernel]; unfold cm_adelic.vacuum_translate; exact complex.mul_comm _ _
+
++ SplitPrincipalPlaces.refined_label_source (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s n r : ℕ) (piG : ℂ) (par : cm_params N0 d) (y : ℕ) (f : ℕ → ℂ) (X : (ℂ → ℝ) → Mat n r) :
+    let N := cm_N1 N0 s in let m := n*r in let R := V.compact_lift d N r y in let code := V.label_of_square n r in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → (V.supported d N w ∨ V.supported d N (cm_conj_place w)) → ∀ i<m, T.center b w i=complex.zero) →
+    V.refined_vacuum_value T d N m (fun b => f (V.matrix_move n r y (code b))) (cm_adelic.flatten r X)=
+      V.refined_vacuum_value T d N m (fun b => f (code b)) (cm_adelic.flatten r (cmat.place_product r X R))
+  intro split int distinct off; set N := cm_N1 N0 s with hN; set m := n*r with hm; set R := V.compact_lift d N r y with hR
+  set B := DividedBlock.mk n 0 r (fun i => i) (fun i => i) with hB
+  have rows : B.large+B.small=n := by rw [hB]; simp
+  have col : B.columns=r := by rw [hB]; rfl
+  set F := V.square_frame n r with hF; set code := V.label_of_square n r with hc
+  set base := fun b => f (code b) with hb; set x := cm_adelic.flatten r X with hx; set z := cm_adelic.flatten r (cmat.place_product r X R) with hz
+  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK; set K0 := fun h => T.chosen_kernel d N m (V.refined_center d N m h) z with hK0
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have eq : (fun b => f (V.matrix_move n r y (code b)))=(fun b => base (V.refined_translate B y b))
+    funext b; have move := SplitPrincipalPlaces.label_of_square_translate V B y b pos; rw [rows,col,←hc] at move; rw [hb,move]
+  have dims : V.sample_frame B=F := by rw [hF]; unfold SplitPrincipalPlaces.sample_frame SplitPrincipalPlaces.square_frame; rw [rows,col]
+  have fourier := SplitPrincipalPlaces.source_fourier_value V B y split.valid base K; rw [dims] at fourier
+  have kernel : (fun h => K (V.refined_dual_translate B y h))=K0
+    funext h; have move := SplitPrincipalPlaces.chosen_kernel_source V T B N0 d s piG par y h
+    simp only [←hN,rows,col,←hm,←hR] at move; rw [hK,hK0,hx,hz]; exact move split int distinct off X
+  rw [kernel] at fourier
+  have frame : nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m))=F := by rw [hF,hm]; rfl
+  unfold SplitPrincipalPlaces.refined_vacuum_value; rw [frame,←hK,←hK0,eq]; exact fourier
+
+#axioms FiniteVacuumPacket.origin_kernel
+#axioms SplitPrincipalPlaces.refined_origin_value
+#axioms SplitPrincipalPlaces.refined_label_source
+
+-> SplitPrincipalPlaces.base_column_label (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (t : ℕ) : ℂ :=
+  if V.column_rows B e piG s (V.matrix_lift B.large B.columns t) then complex.one else complex.zero
+
+-> SplitPrincipalPlaces.base_column_packet (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) : FiniteVacuumPacket :=
+  let r := B.columns in V.refined_tensor (A.determinant_packet Q d N B.large_part psi) d N (B.large*r) (fun b => V.base_column_label B e piG s (V.label_of_square B.large r b))
+
+-> SplitPrincipalPlaces.base_inclusion_packet (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) : FiniteVacuumPacket :=
+  let r := B.columns in V.refined_packet d N (B.small*r) (fun b => ResidueShift.single (V.inclusion_code B) (V.label_of_square B.small r b))
+
++ SplitPrincipalPlaces.column_packet_source (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (N0 d t e y : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat B.large B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let r := B.columns in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → A.valid Q d N → (∀ k<V.count, ¬Q.paired E (V.place k)) →
+    (V.column_packet A Q d N B e y piG s psi).row_vacuum d N B.large r X=(V.base_column_packet A Q d N B e piG s psi).row_vacuum d N B.large r (V.translate_matrix d N r y X)
+  intro split int distinct chart apart; set N := cm_N1 N0 t with hN; set r := B.columns with hr; set m := B.large*r with hm
+  set T := A.determinant_packet Q d N B.large_part psi with hT; set R := V.compact_lift d N r y with hR
+  set f := V.base_column_label B e piG s with hf; set code := V.label_of_square B.large r with hc
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have loc := TameFourierChart.determinant_localized A Q d N B.large_part psi par.d_prime d4 np nd chart; rw [←hT] at loc
+  have dim : T.coordinates=m := by rw [hT,hm,hr]; unfold TameFourierChart.determinant_packet TameFourierChart.cell_tensor FiniteVacuumPacket.tensor DividedBlock.large_part; simp
+  have tame := SplitPrincipalPlaces.tame_centers_fixed V Q T N0 d t piG par; rw [←hN,dim] at tame
+  have move := SplitPrincipalPlaces.refined_label_source V T N0 d t B.large r piG par y f X; simp only [←hN,←hm,←hc,←hR] at move
+  have action := move split int distinct (tame split loc apart)
+  have values : V.column_sample B e piG s y=(fun b => f (V.matrix_move B.large r y (code b))) := by funext b; rw [hf,hc,hr]; rfl
+  have translated : V.translate_matrix d N r y X=cmat.place_product r X R := by funext w; funext i; funext j; rw [hR]; unfold SplitPrincipalPlaces.translate_matrix cmat.place_product; trivial
+  unfold FiniteVacuumPacket.row_vacuum SplitPrincipalPlaces.column_packet SplitPrincipalPlaces.base_column_packet
+  simp only [←hr,←hm,←hT,←hf,←hc,translated,values,SplitPrincipalPlaces.refined_tensor_value]; exact action
+
++ SplitPrincipalPlaces.matrix_move_lt (V : SplitPrincipalPlaces) (n r y t : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    V.matrix_move n r y t<V.matrix_count n r
+  apply nfmk.enc_lt (V.matrix_radix n r) (V.move_label n r y t) V.count
+  intro k kk; exact frect.square_move_bound (V.prime k) n r (V.label r y k) (V.matrix_label n r t k) (pos k kk)
+
++ SplitPrincipalPlaces.inclusion_packet_source (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t y : ℕ) (piG : ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat B.small B.columns) :
+    let N := cm_N1 N0 t in let r := B.columns in V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (V.small_inclusion_packet B d N y).row_vacuum d N B.small r X=(V.base_inclusion_packet B d N).row_vacuum d N B.small r (V.translate_matrix d N r y X)
+  intro split int distinct; set N := cm_N1 N0 t with hN; set r := B.columns with hr; set m := B.small*r with hm; set R := V.compact_lift d N r y with hR
+  set f := ResidueShift.single (V.inclusion_code B) with hf; set code := V.label_of_square B.small r with hc; set T := FiniteVacuumPacket.origin d N m with hT
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have h := (split.valid k kk).1.1; omega
+  have values : V.small_inclusion_sample B y=(fun b => f (V.matrix_move B.small r y (code b)))
+    funext b; have tt := SplitPrincipalPlaces.matrix_move_lt V B.small r y (code b) pos
+    have eq := SplitPrincipalPlaces.inclusion_rows_single V B split.valid (V.matrix_move B.small r y (code b)) (by rw [←hr]; exact tt)
+    unfold SplitPrincipalPlaces.small_inclusion_sample SplitPrincipalPlaces.inclusion_label; rw [←hr,←hc,hf]; unfold ResidueShift.single; rw [←hr] at eq; rw [eq]
+  have zero : ∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → (V.supported d N w ∨ V.supported d N (cm_conj_place w)) → ∀ i<m, T.center b w i=complex.zero := by intro b bb w fw on i ii; rw [hT]; rfl
+  have move := SplitPrincipalPlaces.refined_label_source V T N0 d t B.small r piG par y f X; simp only [←hN,←hm,←hc,←hR] at move
+  have action := move split int distinct zero
+  have translated : V.translate_matrix d N r y X=cmat.place_product r X R := by funext w; funext i; funext j; rw [hR]; unfold SplitPrincipalPlaces.translate_matrix cmat.place_product; trivial
+  unfold FiniteVacuumPacket.row_vacuum SplitPrincipalPlaces.small_inclusion_packet SplitPrincipalPlaces.base_inclusion_packet
+  simp only [←hr,←hm,←hf,←hc,translated,values,SplitPrincipalPlaces.refined_origin_value,←hT]; exact action
+
+#axioms SplitPrincipalPlaces.column_packet_source
+#axioms SplitPrincipalPlaces.inclusion_packet_source

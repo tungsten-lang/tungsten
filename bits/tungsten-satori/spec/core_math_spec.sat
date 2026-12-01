@@ -131,6 +131,7 @@ import modular.tame_minor_sections
 import modular.source_minor_denominators
 import modular.block_frequency_period
 import modular.block_packet_rows
+import modular.block_packet_translate
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1216,6 +1217,14 @@ import tested_denominators
 #axioms FiniteVacuumPacket.row_vacuum_bound
 #axioms SplitPrincipalPlaces.block_product_weight.rows
 #axioms gaussian.weighted_tensor_limit
+#axioms SplitPrincipalPlaces.label_of_square_entries
+#axioms SplitPrincipalPlaces.label_of_square_translate
+#axioms FiniteVacuumPacket.origin_kernel
+#axioms SplitPrincipalPlaces.refined_origin_value
+#axioms SplitPrincipalPlaces.refined_label_source
+#axioms SplitPrincipalPlaces.matrix_move_lt
+#axioms SplitPrincipalPlaces.column_packet_source
+#axioms SplitPrincipalPlaces.inclusion_packet_source
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

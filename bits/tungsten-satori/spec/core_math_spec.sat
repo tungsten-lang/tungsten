@@ -133,6 +133,7 @@ import modular.block_frequency_period
 import modular.block_packet_rows
 import modular.block_packet_translate
 import modular.block_response_places
+import modular.block_dual_frequency
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1237,6 +1238,17 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.divided_block_response_places
 #axioms theta_block.moment_entries.factor
 #axioms SplitPrincipalPlaces.block_period_comparison.chosen
+#axioms SplitPrincipalPlaces.join_frequency_digits
+#axioms SplitPrincipalPlaces.square_basis_character
+#axioms SplitPrincipalPlaces.join_frequency_basis
+#axioms SplitPrincipalPlaces.square_point_entry
+#axioms SplitPrincipalPlaces.divided_frequency_lt
+#axioms SplitPrincipalPlaces.image_basis_frequency
+#axioms SplitPrincipalPlaces.image_pair_mode
+#axioms SplitPrincipalPlaces.divided_frequency_rows
+#axioms SplitPrincipalPlaces.image_chosen_mode_value
+#axioms theta_block.moment_value_factor
+#axioms SplitPrincipalPlaces.block_period_comparison.divided_modes
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

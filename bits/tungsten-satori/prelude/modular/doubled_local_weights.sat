@@ -1,0 +1,201 @@
+-- Local weights of a doubled CM matrix, including the dyadic radius.
+import modular.doubled_cartan_test
+import modular.tame_minor_sections
+
++ cpadic_place.two_radius (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) :
+    w (cmat.nat_entry 2)=(if p=2 then 1/2 else 1)
+  by_cases eq : p=2
+  · rw [if_pos eq]; rw [eq] at ok; have val := nfapx.val_prime 2 w ok
+    change w (complex.of_real ((2 : ℕ):ℝ))=1/2; norm_num at val; linarith
+  · rw [if_neg eq]; unfold cmat.nat_entry; apply cpadic_place.nat_unit p w ok 2 (by decide)
+    intro dvd; have le := le_of_dvd.nat 2 p (by decide) dvd; have pp := ok.1.1; omega
+
++ cpadic_place.half_radius (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (z : ℂ) (r : ℝ) :
+    w (complex.mul (complex.of_real (1/2)) z)≤r ↔ w z≤w (cmat.nat_entry 2)*r
+  set a := complex.of_real (1/2) with ha; set two := cmat.nat_entry 2 with ht
+  have inv : complex.mul two a=complex.one := by rw [ha,ht]; unfold cmat.nat_entry; apply complex.ext <;> simp <;> norm_num
+  have unit := cpadic_place.mul p w ok two a; rw [inv,cpadic_place.one p w ok] at unit
+  rw [cpadic_place.mul p w ok]; constructor
+  · intro h; have b := mul_le_mul_of_nonneg_left.real _ _ (w two) h (cpadic_place.nonneg p w ok two); rw [←mul_assoc.real,←unit,one_mul.real] at b; exact b
+  · intro h; have b := mul_le_mul_of_nonneg_left.real _ _ (w a) h (cpadic_place.nonneg p w ok a); rw [←mul_assoc.real,mul_comm.real (w a) (w two),←unit,one_mul.real] at b; exact b
+
+-> cmat.twice_integral_box (places : (ℂ → ℝ) → Prop) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, places w → ∀ i<n, ∀ j<r, w (Z w i j)≤w (cmat.nat_entry 2)
+
++ cmat.integral_box_half (places : (ℂ → ℝ) → Prop) (fin : ∀ w, places w → cfin_place w) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.integral_box places n r (cm_adelic.half_matrix Z) ↔ cmat.twice_integral_box places n r Z
+  have entry : ∀ w : ℂ → ℝ, places w → ∀ i j, w (cm_adelic.half_matrix Z w i j)≤1 ↔ w (Z w i j)≤w (cmat.nat_entry 2)
+    intro w hit i j; obtain ⟨p,pw⟩ := fin w hit; have eq := cpadic_place.half_radius p w pw (Z w i j) 1; rw [mul_one.real] at eq; exact eq
+  constructor; (intro box w hit i ii j jj; exact (entry w hit i j).mp (box w hit i ii j jj)); (intro box w hit i ii j jj; exact (entry w hit i j).mpr (box w hit i ii j jj))
+
++ cmat.twice_integral_box.integral (places : (ℂ → ℝ) → Prop) (fin : ∀ w, places w → cfin_place w) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (box : cmat.twice_integral_box places n r Z) : cmat.integral_box places n r Z
+  intro w hit i ii j jj; obtain ⟨p,pw⟩ := fin w hit; have h := box w hit i ii j jj; unfold cmat.nat_entry at h; have b := cpadic_place.nat_le_one p w pw 2; linarith
+
+-> DividedBlock.twice_prime_test (B : DividedBlock) (w : ℂ → ℝ) (rad : ℝ) (Z : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<B.large+B.small, ∀ j<B.columns, w (complex.sub (Z i j) (complex.add (B.inclusion i j) (B.inclusion i j)))≤w (cmat.nat_entry 2)*rad
+
++ DividedBlock.prime_test_half (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (rad : ℝ) (Z : ℕ → ℕ → ℂ) :
+    B.prime_test w rad (cmat.half_input Z) ↔ B.twice_prime_test w rad Z
+  set a := complex.of_real (1/2) with ha
+  have eq : ∀ i j, complex.sub (cmat.half_input Z i j) (B.inclusion i j)=complex.mul a (complex.sub (Z i j) (complex.add (B.inclusion i j) (B.inclusion i j)))
+    intro i j; rw [ha]; unfold cmat.half_input cmat.scalar_multiple; apply complex.ext <;> simp <;> ring
+  have entry : ∀ i j, w (complex.sub (cmat.half_input Z i j) (B.inclusion i j))≤rad ↔ w (complex.sub (Z i j) (complex.add (B.inclusion i j) (B.inclusion i j)))≤w (cmat.nat_entry 2)*rad
+    intro i j; rw [eq,ha]; exact cpadic_place.half_radius p w ok _ rad
+  constructor; (intro box i ii j jj; exact (entry i j).mp (box i ii j jj)); (intro box i ii j jj; exact (entry i j).mpr (box i ii j jj))
+
++ cpadic_place.half_power_unit (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (r : ℕ) (z : ℂ) :
+    w (complex.mul (complex.of_real ((1/2 : ℝ)^r)) z)=1 ↔ w z=(w (cmat.nat_entry 2))^r
+  set a := complex.of_real (1/2) with ha; set two := cmat.nat_entry 2 with ht
+  have inv : complex.mul two a=complex.one := by rw [ha,ht]; unfold cmat.nat_entry; apply complex.ext <;> simp <;> norm_num
+  have unit := cpadic_place.mul p w ok two a; rw [inv,cpadic_place.one p w ok] at unit
+  have pow : (w two)^r*(w a)^r=1 := by rw [←mul_pow.real,←unit,one_pow.real]
+  rw [←cpow_nat.of_real,←ha,cpadic_place.mul p w ok,cpadic_place.pow p w ok]
+  constructor
+  · intro eq; have both : ((w two)^r*(w a)^r)*w z=(w two)^r := by rw [mul_assoc.real,eq,mul_one.real]
+    rw [pow,one_mul.real] at both; exact both
+  · intro eq; rw [eq,mul_comm.real,pow]
+
+-> TamePlaceList.twice_integral (Q : TamePlaceList) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k<Q.count, ∀ i<n, ∀ j<r, Q.place k (Z (Q.place k) i j)≤Q.place k (cmat.nat_entry 2)
+
++ TamePlaceList.integral_half (Q : TamePlaceList) (fin : ∀ k<Q.count, cfin_place (Q.place k)) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    Q.integral n r (cm_adelic.half_matrix Z) ↔ Q.twice_integral n r Z
+  have entry : ∀ k<Q.count, ∀ i j, Q.place k (cm_adelic.half_matrix Z (Q.place k) i j)≤1 ↔ Q.place k (Z (Q.place k) i j)≤Q.place k (cmat.nat_entry 2)
+    intro k kk i j; obtain ⟨p,pw⟩ := fin k kk; have eq := cpadic_place.half_radius p (Q.place k) pw (Z (Q.place k) i j) 1; rw [mul_one.real] at eq; exact eq
+  constructor; (intro h k kk i ii j jj; exact (entry k kk i j).mp (h k kk i ii j jj)); (intro h k kk i ii j jj; exact (entry k kk i j).mpr (h k kk i ii j jj))
+
+-> TamePlaceList.doubled_minors (Q : TamePlaceList) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in let D := cmat.det B.columns (fun i j => Z w (B.fixed i) j) in
+    if w D=(w (cmat.nat_entry 2))^B.columns then psi w (complex.mul (complex.of_real ((1/2 : ℝ)^B.columns)) D) else complex.zero)
+
++ TamePlaceList.minors_half (Q : TamePlaceList) (fin : ∀ k<Q.count, cfin_place (Q.place k)) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    Q.minors B psi (cm_adelic.half_matrix Z)=Q.doubled_minors B psi Z
+  unfold TamePlaceList.minors TamePlaceList.doubled_minors; apply cprod_c.congr; intro k kk
+  set w := Q.place k with hw; set M := fun i j => Z w (B.fixed i) j with hM
+  obtain ⟨p,pw⟩ := fin k kk; rw [←hw] at pw
+  have det := cmat.det_real_smul_eq B.columns (1/2) M
+  have mat : (fun i j => cm_adelic.half_matrix Z w (B.fixed i) j)=(fun i j => complex.mul (complex.of_real (1/2)) (M i j)) := by funext i; funext j; rw [hM]; unfold cm_adelic.half_matrix cmat.scalar_multiple; trivial
+  unfold cres_char.residue_value; rw [mat,det]
+  have unit := cpadic_place.half_power_unit p w pw B.columns (cmat.det B.columns M)
+  by_cases yes : w (cmat.det B.columns M)=(w (cmat.nat_entry 2))^B.columns
+  · rw [if_pos yes,if_pos (unit.mpr yes)]
+  · rw [if_neg yes,if_neg (by intro h; exact yes (unit.mp h))]
+
+-> SplitPrincipalPlaces.doubled_vacuum_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if cmat.twice_integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z then
+    if (∀ k<V.count, B.twice_prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then
+      if Q.twice_integral (B.large+B.small) B.columns Z then Q.doubled_minors B psi Z else complex.zero
+    else complex.zero
+  else complex.zero
+
++ SplitPrincipalPlaces.vacuum_input_half (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ)
+    (vf : ∀ k<V.count, cfin_place (V.place k)) (qf : ∀ k<Q.count, cfin_place (Q.place k)) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.vacuum_input Q d N B piG psi (cm_adelic.half_matrix Z)=V.doubled_vacuum_input Q d N B piG psi Z
+  have chosen : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cm_adelic.half_matrix Z (V.place k))) ↔ (∀ k<V.count, B.twice_prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)))
+    constructor
+    · intro h k kk; obtain ⟨p,pw⟩ := vf k kk; exact (DividedBlock.prime_test_half B p (V.place k) pw (V.place k (complex.conj piG)) (Z (V.place k))).mp (h k kk)
+    · intro h k kk; obtain ⟨p,pw⟩ := vf k kk; exact (DividedBlock.prime_test_half B p (V.place k) pw (V.place k (complex.conj piG)) (Z (V.place k))).mpr (h k kk)
+  unfold SplitPrincipalPlaces.vacuum_input SplitPrincipalPlaces.input_datum TamePlaceList.test SplitPrincipalPlaces.doubled_vacuum_input
+  have ord := cmat.integral_box_half (V.ordinary Q d N) (by intro w hit; exact hit.1) (B.large+B.small) B.columns Z
+  have tame := TamePlaceList.integral_half Q qf (B.large+B.small) B.columns Z
+  by_cases ho : cmat.twice_integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z
+  · rw [if_pos ho,if_pos (ord.mpr ho)]
+    by_cases hc : ∀ k<V.count, B.twice_prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+    · rw [if_pos hc,if_pos (chosen.mpr hc)]
+      by_cases ht : Q.twice_integral (B.large+B.small) B.columns Z
+      · rw [if_pos ht,if_pos (tame.mpr ht)]; exact TamePlaceList.minors_half Q qf B psi Z
+      · rw [if_neg ht,if_neg (by intro h; exact ht (tame.mp h))]
+    · rw [if_neg hc,if_neg (by intro h; exact hc (chosen.mp h))]
+  · rw [if_neg ho,if_neg (by intro h; exact ho (ord.mp h))]
+
++ SplitPrincipalPlaces.complement_off_ordinary (V : SplitPrincipalPlaces) (Q : TamePlaceList) (T : FiniteVacuumPacket) (d N n r : ℕ)
+    (loc : T.localized (cm_field d N) (Q.supported (cm_field d N))) (dim : T.coordinates=n*r) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (off : ¬cmat.integral_box (V.ordinary Q d N) n r Z) : V.complement_value T d N (n*r) (cm_adelic.flatten r Z)=complex.zero
+  set x := cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r Z) with hx
+  unfold SplitPrincipalPlaces.complement_value FiniteVacuumPacket.act; rw [←hx]; apply csum.zero_of_all_zero; intro h hh
+  have miss : ¬(∀ w : ℂ → ℝ, cfin_place w → ∀ i<n*r, w (cm_adelic.shift x (T.center h) w i)≤1)
+    intro ok; apply off; intro w ord i ii j jj
+    have e := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have b := mul_le_mul_right.nat r (i+1) n (by omega)
+    have bound : i*r+j<n*r := by nlinarith
+    have shift := loc.off h hh (i*r+j) (by rw [dim]; exact bound) w ord.2.2.2
+    have pair : ¬V.split_pairs d N w := by intro hit; obtain v | v := hit; (exact ord.2.1.1 v); (exact ord.2.1.2 v)
+    have val := ok w ord.1 (i*r+j) bound; unfold cm_adelic.shift at val; rw [shift,complex.add_zero,hx] at val
+    unfold cm_adelic.outside at val; rw [if_neg pair] at val; unfold cm_adelic.flatten at val; rw [←e.1,←e.2] at val; exact val
+  unfold cm_adelic.heisenberg cm_adelic.vacuum; rw [if_neg miss,complex.mul_zero,complex.mul_zero]
+
++ SplitPrincipalPlaces.packet_off_ordinary (V : SplitPrincipalPlaces) (Q : TamePlaceList) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ)
+    (loc : T.localized (cm_field d N) (Q.supported (cm_field d N))) (dim : T.coordinates=(B.large+B.small)*B.columns) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (off : ¬cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z) :
+    V.prime_packet_value T B d N Z=complex.zero ∧ V.marked_packet_value T B d N Z=complex.zero
+  have zero := SplitPrincipalPlaces.complement_off_ordinary V Q T d N (B.large+B.small) B.columns loc dim Z off
+  unfold SplitPrincipalPlaces.prime_packet_value SplitPrincipalPlaces.marked_packet_value
+  by_cases hit : V.prime_pair_domain B Z
+  · simp only [if_pos hit,zero,complex.mul_zero,complex.zero_mul]
+  · simp only [if_neg hit]
+
++ SplitPrincipalPlaces.doubled_input_character (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ)
+    (chi psi : (ℂ → ℝ) → ℂ → ℂ) (same : ∀ k<Q.count, ∀ z, chi (Q.place k) z=psi (Q.place k) z) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.doubled_vacuum_input Q d N B piG chi Z=V.doubled_vacuum_input Q d N B piG psi Z
+  have eq : Q.doubled_minors B chi Z=Q.doubled_minors B psi Z
+    unfold TamePlaceList.doubled_minors; apply cprod_c.congr; intro k kk; simp only [same k kk]
+  unfold SplitPrincipalPlaces.doubled_vacuum_input; rw [eq]
+
++ SplitPrincipalPlaces.doubled_input_off_ordinary (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (off : ¬cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z) :
+    V.doubled_vacuum_input Q d N B piG psi Z=complex.zero
+  unfold SplitPrincipalPlaces.doubled_vacuum_input; rw [if_neg (by intro box; apply off; exact cmat.twice_integral_box.integral (V.ordinary Q d N) (by intro w ord; exact ord.1) _ _ Z box)]
+
+-- All three periods may be taken on a common support. The exterior is still
+-- the complement of the doubled marked cell within that support.
+prop_structure SplitPrincipalPlaces.supported_test_weights (V : SplitPrincipalPlaces) (B : DividedBlock) (S P support : (ℕ → ℕ → ℂ) → Prop) (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (reference inside test outside : (ℕ → ℕ → ℂ) → ℂ) (a b : ℝ) (x z line product : ℂ) :=
+  reference_period : let cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B in
+    let domain := fun Y => cell Y ∧ support Y in let q := fun Y => complex.mul (reference Y) (test Y) in cfam_abs domain q b ∧ cfam_sum domain q z
+  balance : let cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B in let rest := fun Y => S Y ∧ ¬cell Y in
+    let tail := fun Y => rest Y ∧ support Y in ∃ i t : ℂ, cfam_sum (fun Y => cell Y ∧ support Y) (fun Y => complex.mul (complex.sub (reference Y) (inside Y)) (test Y)) i ∧
+      cfam_abs tail outside a ∧ cfam_sum tail outside t ∧ complex.sub z x=complex.sub i t ∧ (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ i=t)
+
++ SplitPrincipalPlaces.doubled_test_weights.restrict (V : SplitPrincipalPlaces) (B : DividedBlock) (S P support : (ℕ → ℕ → ℂ) → Prop)
+    (M : (ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℕ → ℂ) (old reference inside test outside : (ℕ → ℕ → ℂ) → ℂ) (a b : ℝ) (x z line product : ℂ)
+    (period : V.doubled_test_weights B S P M old inside test outside a b x z line product)
+    (same : ∀ Y, P (cmat.half_input Y) → old Y=reference Y) (rz : ∀ Y, ¬support Y → reference Y=complex.zero)
+    (iz : ∀ Y, ¬support Y → inside Y=complex.zero) (oz : ∀ Y, S Y → ¬support Y → outside Y=complex.zero) :
+    V.supported_test_weights B S P support M reference inside test outside a b x z line product
+  set cell := fun Y => P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B with hc
+  set rest := fun Y => S Y ∧ ¬cell Y with hr
+  set q := fun Y => complex.mul (reference Y) (test Y) with hq
+  set dif := fun Y => complex.mul (complex.sub (reference Y) (inside Y)) (test Y) with hd
+  have id : ∀ Y, cell Y ↔ cell Y := by intro Y; rfl
+  have eq : ∀ Y, cell Y → old Y=reference Y := by intro Y hit; rw [hc] at hit; exact same Y hit.1
+  have offq : ∀ Y, cell Y → ¬support Y → q Y=complex.zero := by intro Y hit no; rw [hq,rz Y no,complex.zero_mul]
+  have offd : ∀ Y, cell Y → ¬support Y → dif Y=complex.zero := by intro Y hit no; rw [hd,rz Y no,iz Y no]; ring
+  have offt : ∀ Y, rest Y → ¬support Y → outside Y=complex.zero := by intro Y hit no; rw [hr] at hit; exact oz Y hit.1 no
+  obtain ⟨bound,sum⟩ := period.reference_period; rw [←hc] at bound sum
+  have sameq : ∀ Y, cell Y → complex.mul (old Y) (test Y)=q Y := by intro Y hit; rw [hq,eq Y hit]
+  have qb := cfam_abs.congr cell cell _ q b id sameq bound; have qs := cfam_sum.congr cell cell _ q z id sameq sum
+  have cb := cfam_abs.subset cell (fun Y => cell Y ∧ support Y) q b (by intro Y h; exact h.1) qb
+  have cs := (cfam_sum.restrict_zero_terms cell support q z offq).mp qs
+  obtain ⟨i,t,si,bt,st,df,pt⟩ := period.balance; rw [←hc] at si
+  have rest_def : rest=(fun Y => S Y ∧ ¬(P (cmat.half_input Y) ∧ V.prime_half_sample B (M Y)=V.prime_inclusion_point B)) := by rw [hr,hc]
+  rw [←rest_def] at bt st
+  have ds := cfam_sum.congr cell cell (fun Y => complex.mul (complex.sub (old Y) (inside Y)) (test Y)) dif i id (by intro Y h; rw [hd,eq Y h]) si
+  have ci := (cfam_sum.restrict_zero_terms cell support dif i offd).mp ds
+  have tb := cfam_abs.subset rest (fun Y => rest Y ∧ support Y) outside a (by intro Y h; exact h.1) bt
+  have ts := (cfam_sum.restrict_zero_terms rest support outside t offt).mp st
+  simp only [hq,hc] at cb cs; simp only [hd,hc] at ci; simp only [hr,hc] at tb ts; exact ⟨⟨cb,cs⟩,⟨i,t,ci,tb,ts,df,pt⟩⟩
+
+#axioms cpadic_place.two_radius
+#axioms cpadic_place.half_radius
+#axioms cmat.integral_box_half
+#axioms cmat.twice_integral_box.integral
+#axioms DividedBlock.prime_test_half
+#axioms cpadic_place.half_power_unit
+#axioms TamePlaceList.integral_half
+#axioms TamePlaceList.minors_half
+#axioms SplitPrincipalPlaces.vacuum_input_half
+#axioms SplitPrincipalPlaces.complement_off_ordinary
+#axioms SplitPrincipalPlaces.packet_off_ordinary
+#axioms SplitPrincipalPlaces.doubled_input_character
+#axioms SplitPrincipalPlaces.doubled_input_off_ordinary
+#axioms SplitPrincipalPlaces.doubled_test_weights.restrict

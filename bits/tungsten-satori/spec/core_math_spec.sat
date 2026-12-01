@@ -166,6 +166,7 @@ import analysis.cm_log_theta
 import analysis.cm_multi_series
 import number_theory.cm_prime_notation
 import analysis.cm_insep_degree
+import analysis.series_functional_eq
 import analysis.integral_series
 import analysis.cm_integral_ring
 import analysis.family_sum_defs
@@ -2208,3 +2209,10 @@ import tested_denominators
 #axioms cm_insep.fin
 #axioms cm_insep.top_iff
 #axioms cid_red.translated_x
+#axioms fps_cong_part.eq_sum
+#axioms fps_cong_part.subst
+#axioms cv_int.of_rescale_eq
+#axioms cv_int.exists_of_rescale_eq
+#axioms cv_int.rescale_normal_form
+#axioms cv_dvd.eq_sum_pow
+#axioms cv_dvd.coeff_sub

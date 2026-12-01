@@ -1,0 +1,1220 @@
+-- Congruence parts of power series, and integrality of the solutions of the functional equation
+-- Y(π z) = π G(Y) (Lean: Lib/CM/FormalGroup/IntegralParameter.lean, section `SeriesParts`, lines 360–659).
+--
+-- Encoding (as in analysis.integral_series): a series is its coefficient function ℕ → ℂ; f(aX) =
+-- `sernau.fps_rescale a f`, g ∘ T = `sernau.fps_subst T g`, ℂ_p is (ℂ, v) for a place `cpadic_place l v`,
+-- 𝔬 = {v ≤ 1}, and 𝔬[[X]] = {f | `cv_int v f`}.  The inclusion `seriesToCp` is the identity, so its injectivity
+-- (Lean `seriesToCp_injective`) is trivial and "Y ∈ range seriesToCp" reads `cv_int v Y`.  New notions:
+--   `cv_below v n f`  every coefficient of f in degree < n is integral (Lean `integralBelow n`);
+--   `cv_dvd v c F`    F = c U with U integral (Lean `C c ∣ F` in 𝔬[[X]]).  A congruence F ≡ G (mod π) in
+--                     𝔬[[X]] is `cv_dvd v π (F − G)`; the Lean statements in characteristic p (the residue
+--                     ring 𝔬[[X]]/π, π ∣ p) become such congruences between integral series.
+-- The part of f in the degrees ≡ r (mod Q) is `sernau.fps_cong_part Q r f` (padic.legendre_fps).
+--
+-- This module proves:
+--
+--   1. congruence parts: `fps_cong_part.coeff`, `.idem` (`congruencePart_congruencePart`), `.rescale`
+--      (`congruencePart_rescale`), `.rescale_root` (`rescale_congruencePart_of_pow_eq_one`), `.eq_sum`
+--      (`congruencePart_eq_sum`: the part is the mean (1/Q) ∑_(i<Q) ζ^(−ir) f(ζ^i z) for a primitive Q-th
+--      root of unity ζ), `.subst` (`congruencePart_subst`: it commutes with composition with T when T has
+--      only degrees ≡ 1 mod Q), and `cfps_gen.subst_injective` (`IsSeriesGenerator.subst_injective`);
+--   2. `cv_below` (`integralBelow`) is closed under the ring operations (`cv_below.zero/one/X/add/sub/neg/
+--      smul/mul/pow`), with `cv_below.iff` (`mem_integralBelow`), `cv_below.X_mul`
+--      (`X_mul_mem_integralBelow`), `cv_below.subst` (`subst_seriesToCp_mem_integralBelow`), `cv_below.anti`
+--      (`integralBelow_anti`) and `cv_int.iff_below`;
+--   3. `cpadic_place.pow_sub_one` (`norm_pow_sub_one_eq_one`: v(π^n − 1) = 1 for v(π) < 1, n ≥ 1);
+--   4. MAIN: `cv_int.of_rescale_eq` (`mem_range_seriesToCp_of_rescale_eq`): for 0 < v(π) < 1 and G = z + ⋯
+--      integral, every Y = z + ⋯ with Y(π z) = π G(Y) is integral;
+--   5. `cv_int.rescale_normal_form` (`exists_rescale_eq_smul_X_sub_X_pow`): g(ϖ z) = ϖπ (z − z^(1+m) + π E);
+--   6. `cv_dvd.sub_X_of_rescale` (`C_dvd_sub_X_of_rescale_eq`) and `cv_dvd.sub_pow_sub_X_of_rescale`
+--      (`C_dvd_sub_pow_sub_X_of_rescale_eq`): Y(π z) = π W gives W ≡ z (mod π);
+--   7. MAIN: `cv_int.of_rescale_eq_X_sub_X_pow` (`mem_range_seriesToCp_of_rescale_eq_X_sub_X_pow`) and
+--      `cv_int.exists_of_rescale_eq` (`exists_seriesToCp_eq_of_rescale_eq`): a solution Y = z + ⋯ of
+--      Y(π z)/π = Y − Y^q + π E(Y) is integral and Y − Y^q ≡ z (mod π);
+--   8. reduction modulo π for π ∣ p: `cv_dvd.frobenius` ((a + b)^(p^e) ≡ a^(p^e) + b^(p^e)), `cv_dvd.pow_sub`,
+--      `cv_dvd.eq_sum_pow` (`eq_sum_pow_of_sub_pow_eq`: S − S^q ≡ x ⇒ S ≡ ∑_(j<B) x^(q^j) + S^(q^B)) and
+--      `cv_dvd.coeff_sub` (`dvd_coeff_sub_of_C_dvd_sub_pow_sub_X`, which in this encoding is also
+--      `coeff_eq_of_sub_pow_eq_X`: S(0) = 0, S − S^q ≡ z ⇒ S_n ≡ [n is a power of q] (mod π)).
+--
+-- Method.  (1) Coefficientwise: the mean of the powers of the Q-th root of unity ζ^(−r) ζ^k is [k ≡ r mod Q]
+-- (`sfe.avg_eq`, a geometric sum); composition is linear (`sfe.subst_lin`) and (g ∘ T)(ζ z) = g(ζ z) ∘ T when
+-- T(ζ z) = ζ T (`sfe.rescale_subst_comm`).  (4) Strong induction on the degree: in degree k = m + 2 the equation
+-- reads (π^(m+1) − 1) Y_k = ∑_(j≥2) G_j (Y^j)_k, the right side involves only Y_1, …, Y_(k−1)
+-- (`sfe.pow_coeff_le`), and π^(m+1) − 1 is a unit.  (5) Coefficient comparison in degrees 1 + i m.
+-- (8) The integral series form a `SubCommRing` (`sfe.fps_ring`), so the Frobenius congruence of
+-- algebra.zeros_cost_and_twisting (`scr.prime_dvd_add_pow_prime_pow`) applies; then induction on B, and in
+-- degree n the term S^(q^n) vanishes because q^n > n.
+--
+-- Deviations from the Lean statements: `fps_cong_part.subst` and `cv_below.subst` drop the hypothesis T(0) = 0
+-- (the truncated composition `fps_subst` does not need it), `cfps_gen.subst_injective` needs only T = X + ⋯,
+-- `cv_dvd.coeff_sub` drops "π is not a unit" (unused; π ∣ p already forces v(π) < 1), and the abstract
+-- commutative-ring lemmas are stated for R = 𝔬 (integral complex series).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.integral_series
+import algebra.zeros_cost_and_twisting
+
+-- ====================================================================================
+-- SECTION 1: CONGRUENCE PARTS (Lean `congruencePart`)
+-- ====================================================================================
+
++ fps_cong_part.coeff (Q r : ℕ) (f : ℕ → ℂ) (k : ℕ) :
+    sernau.fps_cong_part Q r f k = (if k % Q = r % Q then f k else complex.zero) := by rfl
+
++ fps_cong_part.idem (Q r : ℕ) (f : ℕ → ℂ) :
+    sernau.fps_cong_part Q r (sernau.fps_cong_part Q r f) = sernau.fps_cong_part Q r f
+  funext k
+  rw [fps_cong_part.coeff Q r (sernau.fps_cong_part Q r f) k, fps_cong_part.coeff Q r f k]
+  by_cases hk : k % Q = r % Q
+  · rw [if_pos hk]
+  · rw [if_neg hk, if_neg hk]
+
++ fps_cong_part.rescale (Q r : ℕ) (a : ℂ) (f : ℕ → ℂ) :
+    sernau.fps_cong_part Q r (sernau.fps_rescale a f) = sernau.fps_rescale a (sernau.fps_cong_part Q r f)
+  funext k
+  rw [fps_cong_part.coeff, isr.resc_def, isr.resc_def, fps_cong_part.coeff]
+  by_cases hk : k % Q = r % Q
+  · rw [if_pos hk, if_pos hk]
+  · rw [if_neg hk, if_neg hk, complex.mul_zero]
+
++ fps_cong_part.rescale_root (Q r : ℕ) (z : ℂ) (hz : cpow_nat z Q = complex.one) (f : ℕ → ℂ) :
+    sernau.fps_rescale z (sernau.fps_cong_part Q r f) = sernau.fps_smul (cpow_nat z r) (sernau.fps_cong_part Q r f)
+  funext k
+  rw [isr.resc_def, isr.smul_def, fps_cong_part.coeff]
+  by_cases hk : k % Q = r % Q
+  · rw [if_pos hk, cpow_nat.mod_eq Q z hz k, cpow_nat.mod_eq Q z hz r, hk]
+  · rw [if_neg hk, complex.mul_zero, complex.mul_zero]
+
+-- Small complex helpers.
++ sfe.pow_ne_zero (z : ℂ) (hz : z ≠ complex.zero) (n : ℕ) : cpow_nat z n ≠ complex.zero
+  induction n with h0 k ih h1
+  · have e : cpow_nat z 0 = complex.one := by rfl
+    rw [e] at h0
+    exact complex.one_ne_zero h0
+  · rw [succ_eq_add_one.nat] at h1
+    have e : cpow_nat z (k + 1) = complex.mul (cpow_nat z k) z := by rfl
+    rw [e] at h1
+    exact complex.mul_ne_zero (cpow_nat z k) z ih hz h1
+
+-- a b = 1 ⇒ a⁻¹ = b.
++ sfe.inv_eq (a b : ℂ) (ha : a ≠ complex.zero) (h : complex.mul a b = complex.one) : complex.inv a = b
+  have e : complex.inv a = complex.mul (complex.mul (complex.inv a) a) b
+    rw [complex.mul_assoc, h, complex.mul_one]
+  rw [e, complex.inv_mul_cancel a ha, complex.one_mul]
+
+-- A root of unity is nonzero.
++ sfe.root_ne_zero (Q : ℕ) (hQ : 0 < Q) (z : ℂ) (hz : cpow_nat z Q = complex.one) : z ≠ complex.zero
+  intro h0
+  have e : Q = (Q - 1) + 1 := by omega
+  have h1 : cpow_nat z ((Q - 1) + 1) = complex.mul (cpow_nat z (Q - 1)) z := by rfl
+  rw [← e, hz, h0, complex.mul_zero] at h1
+  exact complex.one_ne_zero h1
+
++ sfe.pow_inv_mul (z : ℂ) (hz0 : z ≠ complex.zero) (r : ℕ) :
+    complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z r) = complex.one
+  rw [← cpow_nat.mul_dist, complex.inv_mul_cancel z hz0, cpow_nat.one]
+
++ sfe.pow_pow_comm (z : ℂ) (a b : ℕ) : cpow_nat (cpow_nat z a) b = cpow_nat (cpow_nat z b) a
+  rw [← cpow_nat.mul, ← cpow_nat.mul, mul_comm.nat a b]
+
+-- Powers of a primitive Q-th root of unity below Q are distinct.
++ sfe.root_pow_inj (Q : ℕ) (z : ℂ) (hz0 : z ≠ complex.zero)
+    (hprim : ∀ s : ℕ, 0 < s → s < Q → cpow_nat z s ≠ complex.one) (a b : ℕ) (ha : a < Q) (hb : b < Q)
+    (h : cpow_nat z a = cpow_nat z b) : a = b
+  have hcase : ∀ x y : ℕ, x < y → y < Q → cpow_nat z x = cpow_nat z y → False
+    intro x y hxy hyQ he
+    have hy : y = x + (y - x) := by omega
+    rw [hy, cpow_nat.add z x (y - x)] at he
+    have hne := sfe.pow_ne_zero z hz0 x
+    have h1 : cpow_nat z (y - x) = complex.one
+      have e3 : cpow_nat z (y - x) = complex.mul (complex.inv (cpow_nat z x)) (complex.mul (cpow_nat z x) (cpow_nat z (y - x)))
+        rw [← complex.mul_assoc, complex.inv_mul_cancel (cpow_nat z x) hne, complex.one_mul]
+      rw [e3, ← he, complex.inv_mul_cancel (cpow_nat z x) hne]
+    exact hprim (y - x) (by omega) (by omega) h1
+  by_contra hne
+  by_cases hab : a < b
+  · exact hcase a b hab hb h
+  · exact hcase b a (by omega) ha h.symm
+
+-- ∑_(i<Q) ξ^i = 0 for ξ^Q = 1, ξ ≠ 1.
++ sfe.geom_zero (Q : ℕ) (xi : ℂ) (hxi : cpow_nat xi Q = complex.one) (hne : xi ≠ complex.one) :
+    csum Q (fun i => cpow_nat xi i) = complex.zero
+  have hg := csum.geom_series Q xi
+  rw [hxi, complex.sub_self] at hg
+  have hs : complex.sub xi complex.one ≠ complex.zero
+    intro h0
+    apply hne
+    have e : xi = complex.add (complex.sub xi complex.one) complex.one := by ring
+    rw [e, h0, complex.zero_add]
+  exact cgc.eq_zero_of_mul (complex.sub xi complex.one) (csum Q (fun i => cpow_nat xi i)) hg hs
+
+-- The mean (1/Q) ∑_(i<Q) ξ^i of the powers of a Q-th root of unity ξ is 1 if ξ = 1 and 0 otherwise.
++ sfe.avg_eq (Q : ℕ) (hQ : 0 < Q) (xi : ℂ) (hxi : cpow_nat xi Q = complex.one) (c : ℂ) :
+    complex.mul (complex.inv (complex.of_real (Q : ℝ))) (complex.mul (csum Q (fun i => cpow_nat xi i)) c)
+      = (if xi = complex.one then c else complex.zero)
+  by_cases h1 : xi = complex.one
+  · rw [if_pos h1, h1]
+    have hcc : ∀ i < Q, cpow_nat complex.one i = complex.one
+      intro i hi
+      exact cpow_nat.one i
+    have hc : csum Q (fun i => cpow_nat complex.one i) = complex.of_real (Q : ℝ)
+      rw [csum.congr Q (fun i => cpow_nat complex.one i) (fun _ => complex.one) hcc, csum.const]
+      apply complex.ext <;> simp
+    have hQ0 := complex.of_real_nat_ne_zero Q hQ
+    rw [hc, ← complex.mul_assoc, complex.inv_mul_cancel (complex.of_real (Q : ℝ)) hQ0, complex.one_mul]
+  · rw [if_neg h1, sfe.geom_zero Q xi hxi h1, complex.zero_mul, complex.mul_zero]
+
+-- ξ = ζ⁻ʳ ζᵏ is 1 exactly when k ≡ r (mod Q), for a primitive Q-th root of unity ζ.
++ sfe.xi_one_iff (Q : ℕ) (hQ : 0 < Q) (z : ℂ) (hz : cpow_nat z Q = complex.one)
+    (hprim : ∀ s : ℕ, 0 < s → s < Q → cpow_nat z s ≠ complex.one) (r k : ℕ) :
+    complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k) = complex.one ↔ k % Q = r % Q
+  have hz0 := sfe.root_ne_zero Q hQ z hz
+  have hir := sfe.pow_inv_mul z hz0 r
+  constructor
+  · intro h
+    have hkr : cpow_nat z k = cpow_nat z r
+      have e : cpow_nat z k = complex.mul (complex.mul (cpow_nat z r) (cpow_nat (complex.inv z) r)) (cpow_nat z k)
+        rw [complex.mul_comm (cpow_nat z r) (cpow_nat (complex.inv z) r), hir, complex.one_mul]
+      rw [e, complex.mul_assoc, h, complex.mul_one]
+    rw [cpow_nat.mod_eq Q z hz k, cpow_nat.mod_eq Q z hz r] at hkr
+    exact sfe.root_pow_inj Q z hz0 hprim (k % Q) (r % Q) (mod_lt.nat k Q hQ) (mod_lt.nat r Q hQ) hkr
+  · intro h
+    rw [cpow_nat.mod_eq Q z hz k, h, ← cpow_nat.mod_eq Q z hz r]
+    exact hir
+
++ sfe.xi_pow (Q : ℕ) (hQ : 0 < Q) (z : ℂ) (hz : cpow_nat z Q = complex.one) (r k : ℕ) :
+    cpow_nat (complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k)) Q = complex.one
+  have hz0 := sfe.root_ne_zero Q hQ z hz
+  have hiQ : cpow_nat (complex.inv z) Q = complex.one
+    have h := sfe.pow_inv_mul z hz0 Q
+    rw [hz, complex.mul_one] at h
+    exact h
+  rw [cpow_nat.mul_dist, sfe.pow_pow_comm (complex.inv z) r Q, sfe.pow_pow_comm z k Q, hiQ, hz, cpow_nat.one, cpow_nat.one, complex.mul_one]
+
+-- Lean `congruencePart_eq_sum`: for a primitive Q-th root of unity ζ, the part of f in the degrees ≡ r (mod Q)
+-- is the mean over i < Q of the series ζ^(-i r) f(ζ^i z).
++ fps_cong_part.eq_sum (Q : ℕ) (hQ : 0 < Q) (z : ℂ) (hz : cpow_nat z Q = complex.one)
+    (hprim : ∀ s : ℕ, 0 < s → s < Q → cpow_nat z s ≠ complex.one) (r : ℕ) (f : ℕ → ℂ) :
+    sernau.fps_cong_part Q r f = sernau.fps_smul (complex.inv (complex.of_real (Q : ℝ)))
+      (fun k => csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat z i)) r) (sernau.fps_rescale (cpow_nat z i) f k)))
+  have hz0 := sfe.root_ne_zero Q hQ z hz
+  funext k
+  rw [isr.smul_def]
+  have hterm : ∀ i < Q, complex.mul (cpow_nat (complex.inv (cpow_nat z i)) r) (sernau.fps_rescale (cpow_nat z i) f k)
+      = complex.mul (cpow_nat (complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k)) i) (f k)
+    intro i hi
+    have hinv : complex.inv (cpow_nat z i) = cpow_nat (complex.inv z) i
+      apply sfe.inv_eq (cpow_nat z i) (cpow_nat (complex.inv z) i) (sfe.pow_ne_zero z hz0 i)
+      rw [complex.mul_comm]
+      exact sfe.pow_inv_mul z hz0 i
+    rw [isr.resc_def, hinv, sfe.pow_pow_comm (complex.inv z) i r, sfe.pow_pow_comm z i k, cpow_nat.mul_dist]
+    ring
+  have hsum : csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat z i)) r) (sernau.fps_rescale (cpow_nat z i) f k))
+      = complex.mul (csum Q (fun i => cpow_nat (complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k)) i)) (f k)
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro i hi
+    exact hterm i hi
+  rw [hsum, sfe.avg_eq Q hQ (complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k)) (sfe.xi_pow Q hQ z hz r k) (f k), fps_cong_part.coeff]
+  have hiff := sfe.xi_one_iff Q hQ z hz hprim r k
+  by_cases hk : k % Q = r % Q
+  · rw [if_pos hk, if_pos (hiff.mpr hk)]
+  · have hn : ¬ (complex.mul (cpow_nat (complex.inv z) r) (cpow_nat z k) = complex.one)
+      intro h1
+      exact hk (hiff.mp h1)
+    rw [if_neg hk, if_neg hn]
+
++ sfe.cpow_one (c : ℂ) : cpow_nat c 1 = c
+  have e : cpow_nat c 1 = complex.mul (cpow_nat c 0) c := by rfl
+  have e0 : cpow_nat c 0 = complex.one := by rfl
+  rw [e, e0, complex.one_mul]
+
++ sfe.smul_smul (a b : ℂ) (f : ℕ → ℂ) :
+    sernau.fps_smul a (sernau.fps_smul b f) = sernau.fps_smul (complex.mul a b) f
+  funext k
+  rw [isr.smul_def, isr.smul_def, isr.smul_def]
+  ring
+
++ sfe.mul_smul (c : ℂ) (A B : ℕ → ℂ) :
+    sernau.fps_mul A (sernau.fps_smul c B) = sernau.fps_smul c (sernau.fps_mul A B)
+  rw [ccs.mul_comm_f A (sernau.fps_smul c B), isr.smul_mul, ccs.mul_comm_f B A]
+
+-- (c T)^j = c^j T^j.
++ sfe.smul_pow (c : ℂ) (T : ℕ → ℂ) (j : ℕ) :
+    sernau.fps_pow (sernau.fps_smul c T) j = sernau.fps_smul (cpow_nat c j) (sernau.fps_pow T j)
+  induction j with m ih
+  · have e1 : sernau.fps_pow (sernau.fps_smul c T) 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow T 0 = sernau.fps_one := by rfl
+    have e3 : cpow_nat c 0 = complex.one := by rfl
+    rw [e1, e2, e3]
+    funext k
+    rw [isr.smul_def, complex.one_mul]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow (sernau.fps_smul c T) (m + 1) = sernau.fps_mul (sernau.fps_pow (sernau.fps_smul c T) m) (sernau.fps_smul c T) := by rfl
+    have e2 : sernau.fps_pow T (m + 1) = sernau.fps_mul (sernau.fps_pow T m) T := by rfl
+    have e3 : cpow_nat c (m + 1) = complex.mul (cpow_nat c m) c := by rfl
+    rw [e1, e2, e3, ih, isr.smul_mul, sfe.mul_smul, sfe.smul_smul]
+
+-- g ∘ (c T) = g(c X) ∘ T.
++ sfe.subst_smul_left (c : ℂ) (T g : ℕ → ℂ) :
+    sernau.fps_subst (sernau.fps_smul c T) g = sernau.fps_subst T (sernau.fps_rescale c g)
+  funext k
+  rw [isr.subst_def, isr.subst_def]
+  apply csum.congr
+  intro j hj
+  rw [sfe.smul_pow, isr.smul_def, isr.resc_def]
+  ring
+
+-- Composition is linear over finite combinations of series.
++ sfe.subst_lin (T : ℕ → ℂ) (N : ℕ) (c : ℕ → ℂ) (G : ℕ → ℕ → ℂ) :
+    sernau.fps_subst T (fun k => csum N (fun i => complex.mul (c i) (G i k)))
+      = (fun k => csum N (fun i => complex.mul (c i) (sernau.fps_subst T (G i) k)))
+  funext k
+  rw [isr.subst_def]
+  have e1 : csum (k + 1) (fun j => complex.mul (csum N (fun i => complex.mul (c i) (G i j))) (sernau.fps_pow T j k))
+      = csum (k + 1) (fun j => csum N (fun i => complex.mul (c i) (complex.mul (G i j) (sernau.fps_pow T j k))))
+    apply csum.congr
+    intro j hj
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro i hi
+    ring
+  rw [e1, csum.swap]
+  apply csum.congr
+  intro i hi
+  rw [isr.subst_def, ← csum.scale_left]
+
+-- If T has only degrees ≡ 1 (mod Q) and c^Q = 1, then (g ∘ T)(c X) = g(c X) ∘ T.
++ sfe.rescale_subst_comm (Q : ℕ) (T : ℕ → ℂ) (hT : sernau.fps_cong_part Q 1 T = T) (c : ℂ)
+    (hc : cpow_nat c Q = complex.one) (g : ℕ → ℂ) :
+    sernau.fps_rescale c (sernau.fps_subst T g) = sernau.fps_subst T (sernau.fps_rescale c g)
+  have h := fps_cong_part.rescale_root Q 1 c hc T
+  rw [hT, sfe.cpow_one] at h
+  rw [isr.subst_rescale, h, sfe.subst_smul_left]
+
+-- Lean `congruencePart_subst`: if T has only degrees ≡ 1 (mod Q), composing with T commutes with taking the
+-- part in the degrees ≡ r (mod Q).  (Lean also assumes T(0) = 0; for Q ≥ 2 it follows from the hypothesis, and
+-- the truncated composition `fps_subst` makes it unnecessary for Q = 1.)
++ fps_cong_part.subst (Q : ℕ) (hQ : 0 < Q) (T : ℕ → ℂ) (hT : sernau.fps_cong_part Q 1 T = T) (r : ℕ) (g : ℕ → ℂ) :
+    sernau.fps_cong_part Q r (sernau.fps_subst T g) = sernau.fps_subst T (sernau.fps_cong_part Q r g)
+  have hu : is_unitary_prim_root Q (zeta_q Q) := uproot.cexp_is_unitary_prim Q hQ
+  have hz : cpow_nat (zeta_q Q) Q = complex.one := hu.2.2.1
+  have hprim : ∀ s : ℕ, 0 < s → s < Q → cpow_nat (zeta_q Q) s ≠ complex.one := hu.2.2.2
+  have hL := fps_cong_part.eq_sum Q hQ (zeta_q Q) hz hprim r (sernau.fps_subst T g)
+  have hR := fps_cong_part.eq_sum Q hQ (zeta_q Q) hz hprim r g
+  have hlin : sernau.fps_subst T (fun k => csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat (zeta_q Q) i)) r) (sernau.fps_rescale (cpow_nat (zeta_q Q) i) g k)))
+      = (fun k => csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat (zeta_q Q) i)) r) (sernau.fps_subst T (sernau.fps_rescale (cpow_nat (zeta_q Q) i) g) k)))
+    exact sfe.subst_lin T Q (fun i => cpow_nat (complex.inv (cpow_nat (zeta_q Q) i)) r) (fun i => sernau.fps_rescale (cpow_nat (zeta_q Q) i) g)
+  have hc : (fun k => csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat (zeta_q Q) i)) r) (sernau.fps_rescale (cpow_nat (zeta_q Q) i) (sernau.fps_subst T g) k)))
+      = (fun k => csum Q (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat (zeta_q Q) i)) r) (sernau.fps_subst T (sernau.fps_rescale (cpow_nat (zeta_q Q) i) g) k)))
+    funext k
+    apply csum.congr
+    intro i hi
+    have hci : cpow_nat (cpow_nat (zeta_q Q) i) Q = complex.one
+      rw [sfe.pow_pow_comm, hz, cpow_nat.one]
+    rw [sfe.rescale_subst_comm Q T hT (cpow_nat (zeta_q Q) i) hci g]
+  rw [hL, hR, isr.subst_smul, hlin, hc]
+
+-- Lean `IsSeriesGenerator.subst_injective`: composition with a generator T = X + ⋯ is injective (only T = X + ⋯
+-- is used, so the ring 𝔬[[T]] plays no role).
++ cfps_gen.subst_injective (T : ℕ → ℂ) (hT : cfps_gen T) (f g : ℕ → ℂ)
+    (h : sernau.fps_subst T f = sernau.fps_subst T g) : f = g
+  have hspec := cfps_cinv.spec T hT
+  obtain ⟨hU, hUT, hTU⟩ := hspec
+  have hf : sernau.fps_subst (cfps_cinv T) (sernau.fps_subst T f) = f
+    rw [isr.subst_assoc f T (cfps_cinv T) hT.1 hU.1, hUT, isr.subst_at_X]
+  have hg : sernau.fps_subst (cfps_cinv T) (sernau.fps_subst T g) = g
+    rw [isr.subst_assoc g T (cfps_cinv T) hT.1 hU.1, hUT, isr.subst_at_X]
+  rw [← hf, ← hg, h]
+
+-- ====================================================================================
+-- SECTION 2: SERIES INTEGRAL BELOW A DEGREE (Lean `integralBelow`)
+-- ====================================================================================
+
+-- Lean `integralBelow n`: the coefficients in the degrees below n are integral.
+-> cv_below (v : ℂ → ℝ) (n : ℕ) (f : ℕ → ℂ) : Prop := ∀ k : ℕ, k < n → v (f k) ≤ 1
+
+-- Lean `mem_integralBelow`.
++ cv_below.iff (v : ℂ → ℝ) (n : ℕ) (f : ℕ → ℂ) : cv_below v n f ↔ ∀ k : ℕ, k < n → v (f k) ≤ 1
+  constructor
+  · intro h
+    exact h
+  · intro h
+    exact h
+
++ cv_below.of_int (v : ℂ → ℝ) (n : ℕ) (f : ℕ → ℂ) (hf : cv_int v f) : cv_below v n f
+  intro k hk
+  exact hf k
+
++ cv_below.zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) : cv_below v n sernau.fps_zero
+  intro k hk
+  have e : sernau.fps_zero k = complex.zero := by rfl
+  rw [e, cpadic_place.zero l v hv]
+  linarith
+
++ cv_below.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) : cv_below v n sernau.fps_one :=
+  cv_below.of_int v n sernau.fps_one (cv_int.one l v hv)
+
++ cv_below.X (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) : cv_below v n sernau.fps_X :=
+  cv_below.of_int v n sernau.fps_X (cv_int.X l v hv)
+
++ cv_below.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f g : ℕ → ℂ) (hf : cv_below v n f)
+    (hg : cv_below v n g) : cv_below v n (sernau.fps_add f g)
+  intro k hk
+  rw [isr.add_def]
+  exact isr.v_add_le l v hv (f k) (g k) (hf k hk) (hg k hk)
+
++ cv_below.sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f g : ℕ → ℂ) (hf : cv_below v n f)
+    (hg : cv_below v n g) : cv_below v n (sernau.fps_sub f g)
+  intro k hk
+  have e : sernau.fps_sub f g k = complex.sub (f k) (g k) := by rfl
+  rw [e]
+  exact isr.v_sub_le l v hv (f k) (g k) (hf k hk) (hg k hk)
+
++ cv_below.neg (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ) (hf : cv_below v n f) :
+    cv_below v n (fun k => complex.neg (f k))
+  intro k hk
+  rw [cpadic_place.neg_val l v hv]
+  exact hf k hk
+
++ cv_below.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (c : ℂ) (hc : v c ≤ 1) (f : ℕ → ℂ)
+    (hf : cv_below v n f) : cv_below v n (sernau.fps_smul c f)
+  intro k hk
+  rw [isr.smul_def]
+  exact isr.v_mul_le l v hv c (f k) hc (hf k hk)
+
++ cv_below.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f g : ℕ → ℂ) (hf : cv_below v n f)
+    (hg : cv_below v n g) : cv_below v n (sernau.fps_mul f g)
+  intro k hk
+  have hterm : ∀ i < k + 1, v (complex.mul (f i) (g (k - i))) ≤ 1
+    intro i hi
+    exact isr.v_mul_le l v hv (f i) (g (k - i)) (hf i (by omega)) (hg (k - i) (by omega))
+  rw [isr.mul_def]
+  exact isr.v_csum_le l v hv (k + 1) (fun i => complex.mul (f i) (g (k - i))) hterm
+
++ cv_below.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ) (hf : cv_below v n f) (j : ℕ) :
+    cv_below v n (sernau.fps_pow f j)
+  induction j with m ih
+  · have e : sernau.fps_pow f 0 = sernau.fps_one := by rfl
+    rw [e]
+    exact cv_below.one l v hv n
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_pow f (m + 1) = sernau.fps_mul (sernau.fps_pow f m) f := by rfl
+    rw [e]
+    exact cv_below.mul l v hv n (sernau.fps_pow f m) f ih hf
+
+-- Lean `integralBelow_anti`.
++ cv_below.anti (v : ℂ → ℝ) (k n : ℕ) (hkn : k ≤ n) (f : ℕ → ℂ) (hf : cv_below v n f) : cv_below v k f
+  intro j hj
+  exact hf j (by omega)
+
+-- f is integral exactly when it is integral below every degree (Lean `mem_range_seriesToCp` via `integralBelow`).
++ cv_int.iff_below (v : ℂ → ℝ) (f : ℕ → ℂ) : cv_int v f ↔ ∀ n : ℕ, cv_below v n f
+  constructor
+  · intro hf n
+    exact cv_below.of_int v n f hf
+  · intro h k
+    exact h (k + 1) k (by omega)
+
++ sfe.X_mul_zero (f : ℕ → ℂ) : sernau.fps_mul sernau.fps_X f 0 = complex.zero
+  rw [isr.mul_def, csum.succ, csum.zero, complex.zero_add]
+  have e : sernau.fps_X 0 = complex.zero := by rfl
+  rw [e, complex.zero_mul]
+
++ sfe.X_mul_succ (f : ℕ → ℂ) (k : ℕ) : sernau.fps_mul sernau.fps_X f (k + 1) = f k
+  rw [isr.mul_def]
+  have hc : ∀ i < (k + 1) + 1, complex.mul (sernau.fps_X i) (f ((k + 1) - i)) = (if i = 1 then f k else complex.zero)
+    intro i hi
+    have eX : sernau.fps_X i = (if i = 1 then complex.one else complex.zero) := by rfl
+    by_cases h1 : i = 1
+    · have e : (k + 1) - i = k := by omega
+      rw [eX, if_pos h1, if_pos h1, e, complex.one_mul]
+    · rw [eX, if_neg h1, if_neg h1, complex.zero_mul]
+  rw [csum.congr ((k + 1) + 1) (fun i => complex.mul (sernau.fps_X i) (f ((k + 1) - i))) (fun i => if i = 1 then f k else complex.zero) hc]
+  exact csum.single ((k + 1) + 1) 1 (fun _ => f k) (by omega)
+
+-- Lean `X_mul_mem_integralBelow`.
++ cv_below.X_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ) :
+    cv_below v (n + 1) (sernau.fps_mul sernau.fps_X f) ↔ cv_below v n f
+  constructor
+  · intro h k hk
+    have h1 := h (k + 1) (by omega)
+    rw [sfe.X_mul_succ] at h1
+    exact h1
+  · intro h k hk
+    by_cases hk0 : k = 0
+    · rw [hk0, sfe.X_mul_zero, cpadic_place.zero l v hv]
+      linarith
+    · have e : k = (k - 1) + 1 := by omega
+      rw [e, sfe.X_mul_succ]
+      exact h (k - 1) (by omega)
+
+-- Lean `subst_seriesToCp_mem_integralBelow`: g ∘ T is integral below n when T is and g is integral.  (The Lean
+-- hypothesis T(0) = 0 only makes the composite defined; the truncated `fps_subst` does not need it.)
++ cv_below.subst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (T g : ℕ → ℂ) (hT : cv_below v n T)
+    (hg : cv_int v g) : cv_below v n (sernau.fps_subst T g)
+  intro k hk
+  have hterm : ∀ j < k + 1, v (complex.mul (g j) (sernau.fps_pow T j k)) ≤ 1
+    intro j hj
+    exact isr.v_mul_le l v hv (g j) (sernau.fps_pow T j k) (hg j) (cv_below.pow l v hv n T hT j k hk)
+  rw [isr.subst_def]
+  exact isr.v_csum_le l v hv (k + 1) (fun j => complex.mul (g j) (sernau.fps_pow T j k)) hterm
+
+-- ====================================================================================
+-- SECTION 3: |π^n − 1| = 1 FOR |π| < 1 (Lean `norm_pow_sub_one_eq_one`)
+-- ====================================================================================
+
++ cpadic_place.pow_sub_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : v x < 1) (n : ℕ) (hn : 0 < n) :
+    v (complex.sub (cpow_nat x n) complex.one) = 1
+  have hpow : v (cpow_nat x n) < 1
+    rw [cpadic_place.pow l v hv x n]
+    have h0 := cpadic_place.nonneg l v hv x
+    have e : n = (n - 1) + 1 := by omega
+    rw [e, pow_succ.real]
+    have h2 := pow_le_one.real (v x) (n - 1) h0 (by linarith)
+    have h3 := pow_nonneg.real (v x) (n - 1) h0
+    nlinarith
+  have hneg : v (complex.neg complex.one) = 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+  have e : complex.sub (cpow_nat x n) complex.one = complex.add (complex.neg complex.one) (cpow_nat x n) := by ring
+  have hlt : v (cpow_nat x n) < v (complex.neg complex.one) := by linarith
+  rw [e, cpadic_place.strict_add l v hv (complex.neg complex.one) (cpow_nat x n) hlt, hneg]
+
+-- ====================================================================================
+-- SECTION 4: INTEGRALITY OF THE SOLUTIONS OF Y(πz) = π G(Y) (Lean `mem_range_seriesToCp_of_rescale_eq`)
+-- ====================================================================================
+
++ sfe.mul_left_cancel (c a b : ℂ) (hc : c ≠ complex.zero) (h : complex.mul c a = complex.mul c b) : a = b
+  have h1 : complex.mul c (complex.sub a b) = complex.zero
+    have e : complex.mul c (complex.sub a b) = complex.sub (complex.mul c a) (complex.mul c b) := by ring
+    rw [e, h, complex.sub_self]
+  have h2 := cgc.eq_zero_of_mul c (complex.sub a b) h1 hc
+  have e2 : a = complex.add (complex.sub a b) b := by ring
+  rw [e2, h2, complex.zero_add]
+
++ sfe.csum_split2 (m : ℕ) (F : ℕ → ℂ) :
+    csum (m + 2) F = complex.add (F 0) (complex.add (F 1) (csum m (fun j => F (j + 2))))
+  have e : m + 2 = (m + 1) + 1 := by omega
+  rw [e, csum.succ_zero, csum.succ_zero]
+  have hc : csum m (fun j => F ((j + 1) + 1)) = csum m (fun j => F (j + 2))
+    apply csum.congr
+    intro j hj
+    have ej : (j + 1) + 1 = j + 2 := by omega
+    rw [ej]
+  have e1 : (0 + 1 : ℕ) = 1 := by rfl
+  rw [hc, e1]
+
+-- (Y^(m+2))_k involves only the coefficients of Y below k when Y(0) = 0.
++ sfe.pow_coeff_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Y : ℕ → ℂ) (hY0 : Y 0 = complex.zero) (k : ℕ)
+    (hY : cv_below v k Y) (m : ℕ) : v (sernau.fps_pow Y (m + 2) k) ≤ 1
+  have e : sernau.fps_pow Y (m + 2) = sernau.fps_mul (sernau.fps_pow Y (m + 1)) Y := by rfl
+  have hz0 := cpadic_place.zero l v hv
+  have hterm : ∀ i < k + 1, v (complex.mul (sernau.fps_pow Y (m + 1) i) (Y (k - i))) ≤ 1
+    intro i hi
+    by_cases hi0 : i = 0
+    · rw [hi0, tay.pow_vanish Y hY0 (m + 1) 0 (by omega), complex.zero_mul, hz0]
+      linarith
+    · by_cases hik : i = k
+      · have ek : k - i = 0 := by omega
+        rw [ek, hY0, complex.mul_zero, hz0]
+        linarith
+      · exact isr.v_mul_le l v hv (sernau.fps_pow Y (m + 1) i) (Y (k - i)) (cv_below.pow l v hv k Y hY (m + 1) i (by omega)) (hY (k - i) (by omega))
+  rw [e, isr.mul_def]
+  exact isr.v_csum_le l v hv (k + 1) (fun i => complex.mul (sernau.fps_pow Y (m + 1) i) (Y (k - i))) hterm
+
+-- (G ∘ Y)_(m+2) = Y_(m+2) + R with R the terms of G of degree ≥ 2, when G = X + ⋯.
++ sfe.subst_split (Y G : ℕ → ℂ) (hG : cfps_gen G) (m : ℕ) :
+    sernau.fps_subst Y G (m + 2)
+      = complex.add (Y (m + 2)) (csum (m + 1) (fun j => complex.mul (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2))))
+  have e : (m + 2) + 1 = (m + 1) + 2 := by omega
+  rw [isr.subst_def, e, sfe.csum_split2 (m + 1) (fun j => complex.mul (G j) (sernau.fps_pow Y j (m + 2))), hG.1, hG.2,
+      cgc.pow_one, complex.zero_mul, complex.zero_add, complex.one_mul]
+
+-- Lean `mem_range_seriesToCp_of_rescale_eq`: let 0 < |π| < 1 and let G = z + ⋯ be integral.  A series
+-- Y = z + ⋯ with Y(π z) = π G(Y) is integral.
++ cv_int.of_rescale_eq (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw0 : pw ≠ complex.zero)
+    (hpw : v pw < 1) (Y : ℕ → ℂ) (hY : cfps_gen Y) (G : ℕ → ℂ) (hGi : cv_int v G) (hG : cfps_gen G)
+    (h : sernau.fps_rescale pw Y = sernau.fps_smul pw (sernau.fps_subst Y G)) : cv_int v Y
+  have hrec : ∀ n : ℕ, cv_below v (n + 2) Y
+    intro n
+    induction n with m ih
+    · intro k hk
+      by_cases hk0 : k = 0
+      · rw [hk0, hY.1, cpadic_place.zero l v hv]
+        linarith
+      · have hk1 : k = 1 := by omega
+        rw [hk1, hY.2, cpadic_place.one l v hv]
+        linarith
+    · rw [succ_eq_add_one.nat]
+      have hR : v (csum (m + 1) (fun j => complex.mul (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2)))) ≤ 1
+        apply isr.v_csum_le l v hv (m + 1)
+        intro j hj
+        exact isr.v_mul_le l v hv (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2)) (hGi (j + 2)) (sfe.pow_coeff_le l v hv Y hY.1 (m + 2) ih j)
+      have hk : sernau.fps_rescale pw Y (m + 2) = sernau.fps_smul pw (sernau.fps_subst Y G) (m + 2) := by rw [h]
+      rw [isr.resc_def, isr.smul_def, sfe.subst_split Y G hG m] at hk
+      have ep : cpow_nat pw (m + 2) = complex.mul pw (cpow_nat pw (m + 1))
+        have e2 : cpow_nat pw (m + 2) = complex.mul (cpow_nat pw (m + 1)) pw := by rfl
+        rw [e2, complex.mul_comm]
+      rw [ep, complex.mul_assoc] at hk
+      have hc := sfe.mul_left_cancel pw (complex.mul (cpow_nat pw (m + 1)) (Y (m + 2))) (complex.add (Y (m + 2)) (csum (m + 1) (fun j => complex.mul (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2))))) hpw0 hk
+      have hlin : complex.mul (complex.sub (cpow_nat pw (m + 1)) complex.one) (Y (m + 2))
+          = csum (m + 1) (fun j => complex.mul (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2)))
+        have e3 : complex.mul (complex.sub (cpow_nat pw (m + 1)) complex.one) (Y (m + 2))
+            = complex.sub (complex.mul (cpow_nat pw (m + 1)) (Y (m + 2))) (Y (m + 2)) := by ring
+        rw [e3, hc]
+        ring
+      have hval : v (complex.mul (complex.sub (cpow_nat pw (m + 1)) complex.one) (Y (m + 2)))
+          = v (csum (m + 1) (fun j => complex.mul (G (j + 2)) (sernau.fps_pow Y (j + 2) (m + 2)))) := by rw [hlin]
+      rw [cpadic_place.mul l v hv, cpadic_place.pow_sub_one l v hv pw hpw (m + 1) (by omega), one_mul.real] at hval
+      intro k hk
+      by_cases hkm : k < m + 2
+      · exact ih k hkm
+      · have e : k = m + 2 := by omega
+        rw [e, hval]
+        exact hR
+  intro k
+  exact hrec k k (by omega)
+
+-- ====================================================================================
+-- SECTION 5: THE NORMAL FORM g(ϖ z) = ϖ π (z − z^(1+m) + π E) (Lean `exists_rescale_eq_smul_X_sub_X_pow`)
+-- ====================================================================================
+
++ sfe.sub_def (f g : ℕ → ℂ) (k : ℕ) : sernau.fps_sub f g k = complex.sub (f k) (g k) := by rfl
+
++ sfe.X_def (k : ℕ) : sernau.fps_X k = (if k = 1 then complex.one else complex.zero) := by rfl
+
++ sfe.v_pow_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : v x ≤ 1) (k : ℕ) : v (cpow_nat x k) ≤ 1
+  rw [cpadic_place.pow l v hv x k]
+  exact pow_le_one.real (v x) k (cpadic_place.nonneg l v hv x) hx
+
++ sfe.deg_div (m i : ℕ) (hm : 0 < m) : ((1 + i * m) - 1) / m = i
+  have e0 : ∀ t : ℕ, (1 + t) - 1 = t
+    intro t
+    omega
+  rw [e0 (i * m), mul_comm.nat i m]
+  exact mul_div_cancel_left.nat m i hm
+
+-- The coefficients of E: E_n = g_n c^i π^(i−2) in degree n = 1 + i m > 1 + m (c = −b₁⁻¹), else 0.
+-> sfe.nf_E (m : ℕ) (pw c : ℂ) (g : ℕ → ℂ) (n : ℕ) : ℂ :=
+  if 1 + m < n then complex.mul (g n) (complex.mul (cpow_nat c ((n - 1) / m)) (cpow_nat pw ((n - 1) / m - 2))) else complex.zero
+
++ sfe.nf_E_def (m : ℕ) (pw c : ℂ) (g : ℕ → ℂ) (n : ℕ) :
+    sfe.nf_E m pw c g n = (if 1 + m < n then complex.mul (g n) (complex.mul (cpow_nat c ((n - 1) / m)) (cpow_nat pw ((n - 1) / m - 2))) else complex.zero) := by rfl
+
+-- Lean `exists_rescale_eq_smul_X_sub_X_pow`: let m ≥ 1, π ≠ 0 integral, g = π z + b₁ z^(1+m) + ∑_(i≥2) b_i z^(1+im)
+-- integral with b₁ a unit, and ϖ^m = −π/b₁.  Then g(ϖ z) = ϖ π (z − z^(1+m) + π E) with E integral of order ≥ 2.
++ cv_int.rescale_normal_form (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m : ℕ) (hm : 0 < m) (pw : ℂ)
+    (hpw0 : pw ≠ complex.zero) (hpw : v pw ≤ 1) (g : ℕ → ℂ) (hg : cv_int v g)
+    (hdeg : ∀ n : ℕ, g n ≠ complex.zero → ∃ i : ℕ, n = 1 + i * m) (hg1 : g 1 = pw)
+    (b1 : ℂ) (hb1 : v b1 = 1) (hgb : g (1 + m) = b1) (vp : ℂ)
+    (hvp : cpow_nat vp m = complex.mul pw (complex.neg (complex.inv b1))) :
+    ∃ E : ℕ → ℂ, cv_int v E ∧ E 0 = complex.zero ∧ E 1 = complex.zero ∧
+      sernau.fps_rescale vp g = sernau.fps_smul (complex.mul vp pw)
+        (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X (1 + m))) (sernau.fps_smul pw E))
+  have hb0 : b1 ≠ complex.zero
+    intro h0
+    rw [h0, cpadic_place.zero l v hv] at hb1
+    linarith
+  have hc1 : v (complex.neg (complex.inv b1)) = 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.inv l v hv b1 hb0, hb1]
+    norm_num
+  have hcle : v (complex.neg (complex.inv b1)) ≤ 1 := by linarith
+  refine ⟨sfe.nf_E m pw (complex.neg (complex.inv b1)) g, ?_, ?_, ?_, ?_⟩
+  · intro n
+    rw [sfe.nf_E_def]
+    by_cases hn : 1 + m < n
+    · rw [if_pos hn]
+      have h1 := sfe.v_pow_le l v hv (complex.neg (complex.inv b1)) hcle ((n - 1) / m)
+      have h2 := sfe.v_pow_le l v hv pw hpw ((n - 1) / m - 2)
+      have h3 := isr.v_mul_le l v hv (cpow_nat (complex.neg (complex.inv b1)) ((n - 1) / m)) (cpow_nat pw ((n - 1) / m - 2)) h1 h2
+      exact isr.v_mul_le l v hv (g n) (complex.mul (cpow_nat (complex.neg (complex.inv b1)) ((n - 1) / m)) (cpow_nat pw ((n - 1) / m - 2))) (hg n) h3
+    · rw [if_neg hn, cpadic_place.zero l v hv]
+      linarith
+  · have h0 : ¬ (1 + m < 0) := by omega
+    rw [sfe.nf_E_def, if_neg h0]
+  · have h0 : ¬ (1 + m < 1) := by omega
+    rw [sfe.nf_E_def, if_neg h0]
+  · funext n
+    rw [isr.resc_def, isr.smul_def, isr.add_def, sfe.sub_def, isr.smul_def, isr.pow_X, sfe.X_def, sfe.nf_E_def]
+    by_cases hgn : g n = complex.zero
+    · have hn1 : ¬ (n = 1)
+        intro h1
+        rw [h1, hg1] at hgn
+        exact hpw0 hgn
+      have hn2 : ¬ (n = 1 + m)
+        intro h2
+        rw [h2, hgb] at hgn
+        exact hb0 hgn
+      rw [if_neg hn1, if_neg hn2, hgn, complex.mul_zero]
+      by_cases hn : 1 + m < n
+      · rw [if_pos hn, complex.zero_mul]
+        ring
+      · rw [if_neg hn]
+        ring
+    · have hex := hdeg n hgn
+      obtain ⟨i, hi⟩ := hex
+      have hpow : cpow_nat vp n = complex.mul vp (cpow_nat (complex.mul pw (complex.neg (complex.inv b1))) i)
+        rw [hi, cpow_nat.add, sfe.cpow_one, mul_comm.nat i m, cpow_nat.mul, hvp]
+      have hdiv : (n - 1) / m = i
+        rw [hi]
+        exact sfe.deg_div m i hm
+      rw [hpow, hdiv]
+      by_cases hi0 : i = 0
+      · have him : i * m = 0
+          rw [hi0]
+          ring
+        have hn1 : n = 1 := by omega
+        have t1 : (1 : ℕ) = 1 := by rfl
+        have t2 : ¬ ((1 : ℕ) = 1 + m) := by omega
+        have t3 : ¬ (1 + m < 1) := by omega
+        have e0 : cpow_nat (complex.mul pw (complex.neg (complex.inv b1))) 0 = complex.one := by rfl
+        rw [hn1, hi0, hg1, if_pos t1, if_neg t2, if_neg t3, e0]
+        ring
+      · by_cases hi1 : i = 1
+        · have him : i * m = m
+            rw [hi1]
+            ring
+          have hn2 : n = 1 + m := by omega
+          have t1 : ¬ (1 + m = 1) := by omega
+          have t2 : (1 + m = 1 + m) := by rfl
+          have t3 : ¬ (1 + m < 1 + m) := by omega
+          have hinv : complex.mul (complex.inv b1) b1 = complex.one := complex.inv_mul_cancel b1 hb0
+          rw [hn2, hi1, hgb, if_neg t1, if_pos t2, if_neg t3, sfe.cpow_one]
+          have e : complex.mul (complex.mul vp (complex.mul pw (complex.neg (complex.inv b1)))) b1
+              = complex.neg (complex.mul (complex.mul vp pw) (complex.mul (complex.inv b1) b1)) := by ring
+          rw [e, hinv]
+          ring
+        · have hex2 : ∃ j : ℕ, i = j + 2 := ⟨i - 2, by omega⟩
+          obtain ⟨j, hj⟩ := hex2
+          have him : i * m = m + m + j * m
+            rw [hj]
+            ring
+          have t1 : ¬ (n = 1) := by omega
+          have t2 : ¬ (n = 1 + m) := by omega
+          have t3 : 1 + m < n := by omega
+          have ej : (j + 2) - 2 = j := by omega
+          rw [if_neg t1, if_neg t2, if_pos t3, hj, ej, cpow_nat.mul_dist, cpow_nat.add pw j 2]
+          have e2 : cpow_nat pw 2 = complex.mul (complex.mul complex.one pw) pw := by rfl
+          rw [e2]
+          ring
+
+-- ====================================================================================
+-- SECTION 6: Y(π z) = π W FORCES W ≡ z (mod π) (Lean `C_dvd_sub_X_of_rescale_eq`)
+-- ====================================================================================
+
+-- Lean `C c ∣ F` in 𝔬[[X]]: F = c U for an integral series U.
+-> cv_dvd (v : ℂ → ℝ) (c : ℂ) (F : ℕ → ℂ) : Prop := ∃ U : ℕ → ℂ, cv_int v U ∧ F = sernau.fps_smul c U
+
++ sfe.csum_sub (n : ℕ) (f g : ℕ → ℂ) :
+    csum n (fun i => complex.sub (f i) (g i)) = complex.sub (csum n f) (csum n g)
+  apply complex.ext
+  · simp
+    rw [sum_sub.real]
+  · simp
+    rw [sum_sub.real]
+
++ sfe.subst_sub (Z f1 f2 : ℕ → ℂ) :
+    sernau.fps_subst Z (sernau.fps_sub f1 f2) = sernau.fps_sub (sernau.fps_subst Z f1) (sernau.fps_subst Z f2)
+  funext k
+  rw [sfe.sub_def (sernau.fps_subst Z f1) (sernau.fps_subst Z f2) k, isr.subst_def, isr.subst_def, isr.subst_def, ← sfe.csum_sub]
+  apply csum.congr
+  intro j hj
+  rw [sfe.sub_def]
+  ring
+
++ sfe.cv_int_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f g : ℕ → ℂ) (hf : cv_int v f) (hg : cv_int v g) :
+    cv_int v (sernau.fps_sub f g)
+  intro n
+  rw [sfe.sub_def]
+  exact isr.v_sub_le l v hv (f n) (g n) (hf n) (hg n)
+
+-- U_n = π^(n−2) Y_n for n ≥ 2.
+-> sfe.dX_U (pw : ℂ) (Y : ℕ → ℂ) (n : ℕ) : ℂ := if 2 ≤ n then complex.mul (cpow_nat pw (n - 2)) (Y n) else complex.zero
+
++ sfe.dX_U_def (pw : ℂ) (Y : ℕ → ℂ) (n : ℕ) :
+    sfe.dX_U pw Y n = (if 2 ≤ n then complex.mul (cpow_nat pw (n - 2)) (Y n) else complex.zero) := by rfl
+
+-- Lean `C_dvd_sub_X_of_rescale_eq` (R = 𝔬): if π ≠ 0 is integral, Y = z + ⋯ is integral and Y(π z) = π W, then
+-- W ≡ z modulo π.
++ cv_dvd.sub_X_of_rescale (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw0 : pw ≠ complex.zero)
+    (hpw : v pw ≤ 1) (Y W : ℕ → ℂ) (hYi : cv_int v Y) (hY : cfps_gen Y)
+    (h : sernau.fps_rescale pw Y = sernau.fps_smul pw W) : cv_dvd v pw (sernau.fps_sub W sernau.fps_X)
+  refine ⟨sfe.dX_U pw Y, ?_, ?_⟩
+  · intro n
+    rw [sfe.dX_U_def]
+    by_cases hn : 2 ≤ n
+    · rw [if_pos hn]
+      exact isr.v_mul_le l v hv (cpow_nat pw (n - 2)) (Y n) (sfe.v_pow_le l v hv pw hpw (n - 2)) (hYi n)
+    · rw [if_neg hn, cpadic_place.zero l v hv]
+      linarith
+  · funext n
+    have hn : complex.mul (cpow_nat pw n) (Y n) = complex.mul pw (W n)
+      have h1 : sernau.fps_rescale pw Y n = sernau.fps_smul pw W n := by rw [h]
+      rw [isr.resc_def, isr.smul_def] at h1
+      exact h1
+    rw [sfe.sub_def, isr.smul_def, sfe.X_def, sfe.dX_U_def]
+    by_cases h0 : n = 0
+    · have e0 : cpow_nat pw 0 = complex.one := by rfl
+      rw [h0, e0, hY.1, complex.mul_zero] at hn
+      have hW : W 0 = complex.zero
+        apply sfe.mul_left_cancel pw (W 0) complex.zero hpw0
+        rw [complex.mul_zero]
+        exact hn.symm
+      have t1 : ¬ ((0 : ℕ) = 1) := by omega
+      have t2 : ¬ (2 ≤ 0) := by omega
+      rw [h0, hW, if_neg t1, if_neg t2]
+      ring
+    · by_cases h1 : n = 1
+      · rw [h1, sfe.cpow_one, hY.2] at hn
+        have hW : W 1 = complex.one
+          apply sfe.mul_left_cancel pw (W 1) complex.one hpw0
+          exact hn.symm
+        have t1 : (1 : ℕ) = 1 := by rfl
+        have t2 : ¬ (2 ≤ 1) := by omega
+        rw [h1, hW, if_pos t1, if_neg t2]
+        ring
+      · have hex : ∃ j : ℕ, n = j + 2 := ⟨n - 2, by omega⟩
+        obtain ⟨j, hj⟩ := hex
+        have e2 : cpow_nat pw 2 = complex.mul (complex.mul complex.one pw) pw := by rfl
+        rw [hj, cpow_nat.add pw j 2, e2] at hn
+        have hW : W (j + 2) = complex.mul (complex.mul (cpow_nat pw j) pw) (Y (j + 2))
+          apply sfe.mul_left_cancel pw (W (j + 2)) (complex.mul (complex.mul (cpow_nat pw j) pw) (Y (j + 2))) hpw0
+          rw [← hn]
+          ring
+        have t1 : ¬ (j + 2 = 1) := by omega
+        have t2 : 2 ≤ j + 2 := by omega
+        have ej : (j + 2) - 2 = j := by omega
+        rw [hj, hW, if_neg t1, if_pos t2, ej]
+        ring
+
+-- ====================================================================================
+-- SECTION 7: S(π z) = π (S − S^q + π E(S)) FORCES S − S^q ≡ z (mod π) (Lean `C_dvd_sub_pow_sub_X_of_rescale_eq`)
+-- ====================================================================================
+
++ cv_dvd.sub_pow_sub_X_of_rescale (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw0 : pw ≠ complex.zero)
+    (hpw : v pw ≤ 1) (q : ℕ) (E S : ℕ → ℂ) (hEi : cv_int v E) (hSi : cv_int v S) (hS : cfps_gen S)
+    (h : sernau.fps_rescale pw S = sernau.fps_smul pw (sernau.fps_subst S
+        (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E)))) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_sub S (sernau.fps_pow S q)) sernau.fps_X)
+  have hd := cv_dvd.sub_X_of_rescale l v hv pw hpw0 hpw S (sernau.fps_subst S (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E))) hSi hS h
+  have hW : sernau.fps_subst S (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E))
+      = sernau.fps_add (sernau.fps_sub S (sernau.fps_pow S q)) (sernau.fps_smul pw (sernau.fps_subst S E))
+    rw [isr.subst_add, sfe.subst_sub, isr.subst_X S hS.1, isr.subst_pow S sernau.fps_X hS.1 q, isr.subst_X S hS.1, isr.subst_smul]
+  rw [hW] at hd
+  obtain ⟨U, hU, hWU⟩ := hd
+  refine ⟨sernau.fps_sub U (sernau.fps_subst S E), sfe.cv_int_sub l v hv U (sernau.fps_subst S E) hU (cv_int.subst l v hv S E hSi hEi), ?_⟩
+  funext n
+  have hn : sernau.fps_sub (sernau.fps_add (sernau.fps_sub S (sernau.fps_pow S q)) (sernau.fps_smul pw (sernau.fps_subst S E))) sernau.fps_X n
+      = sernau.fps_smul pw U n := by rw [hWU]
+  rw [sfe.sub_def, isr.add_def, sfe.sub_def, isr.smul_def, isr.smul_def] at hn
+  rw [sfe.sub_def, sfe.sub_def, isr.smul_def, sfe.sub_def]
+  have e : complex.sub (complex.sub (S n) (sernau.fps_pow S q n)) (sernau.fps_X n)
+      = complex.sub (complex.sub (complex.add (complex.sub (S n) (sernau.fps_pow S q n)) (complex.mul pw (sernau.fps_subst S E n))) (sernau.fps_X n))
+          (complex.mul pw (sernau.fps_subst S E n)) := by ring
+  rw [e, hn]
+  ring
+
+-- ====================================================================================
+-- SECTION 8, 9: INTEGRALITY FOR Y(π z)/π = Y − Y^q + π E(Y) (Lean `mem_range_seriesToCp_of_rescale_eq_X_sub_X_pow`,
+-- `exists_seriesToCp_eq_of_rescale_eq`)
+-- ====================================================================================
+
+-- X − X^q + π E is integral and = z + ⋯ when q > 1 and E is integral of order ≥ 2.
++ sfe.xq_gen (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw : v pw ≤ 1) (q : ℕ) (hq : 1 < q)
+    (E : ℕ → ℂ) (hEi : cv_int v E) (hE0 : E 0 = complex.zero) (hE1 : E 1 = complex.zero) :
+    cv_int v (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E)) ∧
+      cfps_gen (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E))
+  constructor
+  · apply cv_int.add l v hv
+    · exact sfe.cv_int_sub l v hv sernau.fps_X (sernau.fps_pow sernau.fps_X q) (cv_int.X l v hv) (cv_int.pow l v hv sernau.fps_X (cv_int.X l v hv) q)
+    · exact cv_int.smul l v hv pw E hpw hEi
+  · constructor
+    · have t0 : ¬ ((0 : ℕ) = q) := by omega
+      rw [isr.add_def, sfe.sub_def, isr.smul_def, isr.pow_X, sfe.X_def, if_neg t0, hE0]
+      have t1 : ¬ ((0 : ℕ) = 1) := by omega
+      rw [if_neg t1]
+      ring
+    · have t0 : ¬ ((1 : ℕ) = q) := by omega
+      have t1 : (1 : ℕ) = 1 := by rfl
+      rw [isr.add_def, sfe.sub_def, isr.smul_def, isr.pow_X, sfe.X_def, if_neg t0, if_pos t1, hE1]
+      ring
+
+-- Lean `mem_range_seriesToCp_of_rescale_eq_X_sub_X_pow`: for 0 < |π| < 1, q > 1 and E integral of order ≥ 2, a
+-- series Y = z + ⋯ with Y(π z) = π (Y − Y^q + π E(Y)) is integral.
++ cv_int.of_rescale_eq_X_sub_X_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw0 : pw ≠ complex.zero)
+    (hpw : v pw < 1) (q : ℕ) (hq : 1 < q) (E : ℕ → ℂ) (hEi : cv_int v E) (hE0 : E 0 = complex.zero)
+    (hE1 : E 1 = complex.zero) (Y : ℕ → ℂ) (hY : cfps_gen Y)
+    (h : sernau.fps_rescale pw Y = sernau.fps_smul pw (sernau.fps_subst Y
+        (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E)))) :
+    cv_int v Y
+  have hpw1 : v pw ≤ 1 := by linarith
+  have hG := sfe.xq_gen l v hv pw hpw1 q hq E hEi hE0 hE1
+  exact cv_int.of_rescale_eq l v hv pw hpw0 hpw Y hY (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E)) hG.1 hG.2 h
+
+-- Lean `exists_seriesToCp_eq_of_rescale_eq`: under the same hypotheses Y is integral and Y − Y^q ≡ z (mod π).
+-- (The inclusion `seriesToCp` is the identity in this encoding, so the Lean witness S is Y itself.)
++ cv_int.exists_of_rescale_eq (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pw : ℂ) (hpw0 : pw ≠ complex.zero)
+    (hpw : v pw < 1) (q : ℕ) (hq : 1 < q) (E : ℕ → ℂ) (hEi : cv_int v E) (hE0 : E 0 = complex.zero)
+    (hE1 : E 1 = complex.zero) (Y : ℕ → ℂ) (hY : cfps_gen Y)
+    (h : sernau.fps_rescale pw Y = sernau.fps_smul pw (sernau.fps_subst Y
+        (sernau.fps_add (sernau.fps_sub sernau.fps_X (sernau.fps_pow sernau.fps_X q)) (sernau.fps_smul pw E)))) :
+    cv_int v Y ∧ cv_dvd v pw (sernau.fps_sub (sernau.fps_sub Y (sernau.fps_pow Y q)) sernau.fps_X)
+  have hYi := cv_int.of_rescale_eq_X_sub_X_pow l v hv pw hpw0 hpw q hq E hEi hE0 hE1 Y hY h
+  have hpw1 : v pw ≤ 1 := by linarith
+  exact ⟨hYi, cv_dvd.sub_pow_sub_X_of_rescale l v hv pw hpw0 hpw1 q E Y hEi hYi hY h⟩
+
+-- ====================================================================================
+-- SECTION 10: REDUCTION MODULO π (Lean `eq_sum_pow_of_sub_pow_eq`, `coeff_eq_of_sub_pow_eq_X`,
+-- `dvd_coeff_sub_of_C_dvd_sub_pow_sub_X`)
+-- ====================================================================================
+
+-- Congruences modulo π in 𝔬[[X]] are `cv_dvd v π` statements.  The ring of integral series is a `SubCommRing`
+-- (algebra.zeros_cost_and_twisting), which supplies the binomial theorem and the Frobenius congruence.
+
+-> sfe.fneg (f : ℕ → ℂ) (k : ℕ) : ℂ := complex.neg (f k)
+
++ sfe.fneg_def (f : ℕ → ℂ) (k : ℕ) : sfe.fneg f k = complex.neg (f k) := by rfl
+
++ sfe.zero_def (k : ℕ) : sernau.fps_zero k = complex.zero := by rfl
+
++ sfe.fps_ring (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    SubCommRing (cv_int v) sernau.fps_zero sernau.fps_one sernau.fps_add sfe.fneg sernau.fps_mul
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro n
+    rw [sfe.zero_def, cpadic_place.zero l v hv]
+    linarith
+  · exact cv_int.one l v hv
+  · intro a b ha hb
+    exact cv_int.add l v hv a b ha hb
+  · intro a ha n
+    rw [sfe.fneg_def, cpadic_place.neg_val l v hv]
+    exact ha n
+  · intro a b ha hb
+    exact cv_int.mul l v hv a b ha hb
+  · intro a b c ha hb hc
+    funext k
+    rw [isr.add_def, isr.add_def, isr.add_def, isr.add_def, complex.add_assoc]
+  · intro a b ha hb
+    funext k
+    rw [isr.add_def, isr.add_def, complex.add_comm]
+  · intro a ha
+    funext k
+    rw [isr.add_def, sfe.zero_def, complex.zero_add]
+  · intro a ha
+    funext k
+    rw [isr.add_def, sfe.fneg_def, sfe.zero_def]
+    ring
+  · intro a b c ha hb hc
+    exact ccs.mul_assoc_f a b c
+  · intro a b ha hb
+    exact ccs.mul_comm_f a b
+  · intro a ha
+    exact ccs.one_mul a
+  · intro a b c ha hb hc
+    funext k
+    rw [isr.add_def, isr.mul_def, isr.mul_def, isr.mul_def, ← csum.add]
+    apply csum.congr
+    intro i hi
+    rw [isr.add_def]
+    ring
+
++ sfe.scr_pow (a : ℕ → ℂ) (n : ℕ) : scr.pow sernau.fps_one sernau.fps_mul a n = sernau.fps_pow a n
+  induction n with m ih
+  · rw [scr.pow_zero]
+    rfl
+  · rw [succ_eq_add_one.nat, scr.pow_succ, ih]
+    rfl
+
++ sfe.scr_nat (n : ℕ) :
+    scr.nat sernau.fps_zero sernau.fps_one sernau.fps_add n = sernau.fps_smul (complex.of_real (n : ℝ)) sernau.fps_one
+  induction n with m ih
+  · rw [scr.nat_zero]
+    funext k
+    rw [isr.smul_def, isr.cast_zero, complex.zero_mul, sfe.zero_def]
+  · rw [succ_eq_add_one.nat, scr.nat_succ, ih]
+    funext k
+    rw [isr.add_def, isr.smul_def, isr.smul_def, isr.cast_split m 1, cast_one.real, complex.of_real_one]
+    ring
+
++ sfe.scr_sub (a b : ℕ → ℂ) : scr.sub sernau.fps_add sfe.fneg a b = sernau.fps_sub a b
+  funext k
+  have e : scr.sub sernau.fps_add sfe.fneg a b k = complex.add (a k) (complex.neg (b k)) := by rfl
+  rw [e, sfe.sub_def, complex.sub_eq_add_neg]
+
+-- Frobenius modulo π (π ∣ p): (a + b)^(p^e) ≡ a^(p^e) + b^(p^e) for integral series a, b.
++ cv_dvd.frobenius (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (a b : ℕ → ℂ) (ha : cv_int v a)
+    (hb : cv_int v b) (e : ℕ) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (sernau.fps_add a b) (p ^ e))
+      (sernau.fps_add (sernau.fps_pow a (p ^ e)) (sernau.fps_pow b (p ^ e))))
+  have hR := sfe.fps_ring l v hv
+  have hd := scr.prime_dvd_add_pow_prime_pow (cv_int v) sernau.fps_zero sernau.fps_one sernau.fps_add sfe.fneg sernau.fps_mul hR p hp a b ha hb e
+  rw [sfe.scr_nat, sfe.scr_sub, sfe.scr_pow, sfe.scr_pow, sfe.scr_pow] at hd
+  obtain ⟨c, hc, hce⟩ := hd
+  refine ⟨sernau.fps_smul w c, cv_int.smul l v hv w c hw hc, ?_⟩
+  rw [hce, isr.smul_mul, ccs.one_mul, sfe.smul_smul, hpw]
+
++ cv_dvd.zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) : cv_dvd v c sernau.fps_zero
+  refine ⟨sernau.fps_zero, ?_, ?_⟩
+  · intro n
+    rw [sfe.zero_def, cpadic_place.zero l v hv]
+    linarith
+  · funext k
+    rw [isr.smul_def, sfe.zero_def, complex.mul_zero]
+
++ cv_dvd.of_eq (v : ℂ → ℝ) (c : ℂ) (F G : ℕ → ℂ) (hF : cv_dvd v c F) (h : F = G) : cv_dvd v c G
+  rw [← h]
+  exact hF
+
++ cv_dvd.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (F G : ℕ → ℂ) (hF : cv_dvd v c F)
+    (hG : cv_dvd v c G) : cv_dvd v c (sernau.fps_add F G)
+  obtain ⟨U, hU, eU⟩ := hF
+  obtain ⟨V, hV, eV⟩ := hG
+  refine ⟨sernau.fps_add U V, cv_int.add l v hv U V hU hV, ?_⟩
+  rw [eU, eV]
+  funext k
+  rw [isr.add_def, isr.smul_def, isr.smul_def, isr.smul_def, isr.add_def]
+  ring
+
++ cv_dvd.sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (F G : ℕ → ℂ) (hF : cv_dvd v c F)
+    (hG : cv_dvd v c G) : cv_dvd v c (sernau.fps_sub F G)
+  obtain ⟨U, hU, eU⟩ := hF
+  obtain ⟨V, hV, eV⟩ := hG
+  refine ⟨sernau.fps_sub U V, sfe.cv_int_sub l v hv U V hU hV, ?_⟩
+  rw [eU, eV]
+  funext k
+  rw [sfe.sub_def, isr.smul_def, isr.smul_def, isr.smul_def, sfe.sub_def]
+  ring
+
++ cv_dvd.mul_right (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (F A : ℕ → ℂ) (hF : cv_dvd v c F)
+    (hA : cv_int v A) : cv_dvd v c (sernau.fps_mul F A)
+  obtain ⟨U, hU, eU⟩ := hF
+  refine ⟨sernau.fps_mul U A, cv_int.mul l v hv U A hU hA, ?_⟩
+  rw [eU, isr.smul_mul]
+
++ cv_dvd.mul_left (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (A F : ℕ → ℂ) (hA : cv_int v A)
+    (hF : cv_dvd v c F) : cv_dvd v c (sernau.fps_mul A F)
+  obtain ⟨U, hU, eU⟩ := hF
+  refine ⟨sernau.fps_mul A U, cv_int.mul l v hv A U hA hU, ?_⟩
+  rw [eU, sfe.mul_smul]
+
++ sfe.sub_mul (A B C : ℕ → ℂ) :
+    sernau.fps_mul (sernau.fps_sub A B) C = sernau.fps_sub (sernau.fps_mul A C) (sernau.fps_mul B C)
+  funext k
+  rw [sfe.sub_def (sernau.fps_mul A C) (sernau.fps_mul B C) k, isr.mul_def, isr.mul_def, isr.mul_def, ← sfe.csum_sub]
+  apply csum.congr
+  intro i hi
+  rw [sfe.sub_def]
+  ring
+
++ sfe.mul_sub (A B C : ℕ → ℂ) :
+    sernau.fps_mul A (sernau.fps_sub B C) = sernau.fps_sub (sernau.fps_mul A B) (sernau.fps_mul A C)
+  funext k
+  rw [sfe.sub_def (sernau.fps_mul A B) (sernau.fps_mul A C) k, isr.mul_def, isr.mul_def, isr.mul_def, ← sfe.csum_sub]
+  apply csum.congr
+  intro i hi
+  rw [sfe.sub_def]
+  ring
+
+-- a ≡ b (mod c) ⇒ a^N ≡ b^N (mod c) for integral series.
++ cv_dvd.pow_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (a b : ℕ → ℂ) (ha : cv_int v a)
+    (hb : cv_int v b) (h : cv_dvd v c (sernau.fps_sub a b)) (N : ℕ) :
+    cv_dvd v c (sernau.fps_sub (sernau.fps_pow a N) (sernau.fps_pow b N))
+  induction N with m ih
+  · have e1 : sernau.fps_pow a 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow b 0 = sernau.fps_one := by rfl
+    have e3 : sernau.fps_sub sernau.fps_one sernau.fps_one = sernau.fps_zero
+      funext k
+      rw [sfe.sub_def, complex.sub_self, sfe.zero_def]
+    rw [e1, e2, e3]
+    exact cv_dvd.zero l v hv c
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow a (m + 1) = sernau.fps_mul (sernau.fps_pow a m) a := by rfl
+    have e2 : sernau.fps_pow b (m + 1) = sernau.fps_mul (sernau.fps_pow b m) b := by rfl
+    have hid : sernau.fps_sub (sernau.fps_mul (sernau.fps_pow a m) a) (sernau.fps_mul (sernau.fps_pow b m) b)
+        = sernau.fps_add (sernau.fps_mul (sernau.fps_sub (sernau.fps_pow a m) (sernau.fps_pow b m)) a)
+            (sernau.fps_mul (sernau.fps_pow b m) (sernau.fps_sub a b))
+      rw [sfe.sub_mul, sfe.mul_sub]
+      funext k
+      rw [isr.add_def, sfe.sub_def, sfe.sub_def, sfe.sub_def]
+      ring
+    have h1 := cv_dvd.mul_right l v hv c (sernau.fps_sub (sernau.fps_pow a m) (sernau.fps_pow b m)) a ih ha
+    have h2 := cv_dvd.mul_left l v hv c (sernau.fps_pow b m) (sernau.fps_sub a b) (cv_int.pow l v hv b hb m) h
+    rw [e1, e2, hid]
+    exact cv_dvd.add l v hv c (sernau.fps_mul (sernau.fps_sub (sernau.fps_pow a m) (sernau.fps_pow b m)) a) (sernau.fps_mul (sernau.fps_pow b m) (sernau.fps_sub a b)) h1 h2
+
++ sfe.pow_pow (S : ℕ → ℂ) (a b : ℕ) : sernau.fps_pow (sernau.fps_pow S a) b = sernau.fps_pow S (a * b)
+  induction b with m ih
+  · have e1 : sernau.fps_pow (sernau.fps_pow S a) 0 = sernau.fps_one := by rfl
+    have e2 : a * 0 = 0 := by ring
+    have e3 : sernau.fps_pow S 0 = sernau.fps_one := by rfl
+    rw [e1, e2, e3]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow (sernau.fps_pow S a) (m + 1) = sernau.fps_mul (sernau.fps_pow (sernau.fps_pow S a) m) (sernau.fps_pow S a) := by rfl
+    have e2 : a * (m + 1) = a * m + a := by ring
+    rw [e1, ih, e2, cgc.pow_add]
+
+-- ∑_(j<B) x^(p^(e j)) as a series.
+-> sfe.psum (x : ℕ → ℂ) (p e B : ℕ) (k : ℕ) : ℂ := csum B (fun j => sernau.fps_pow x (p ^ (e * j)) k)
+
++ sfe.psum_def (x : ℕ → ℂ) (p e B : ℕ) (k : ℕ) :
+    sfe.psum x p e B k = csum B (fun j => sernau.fps_pow x (p ^ (e * j)) k) := by rfl
+
+-- Lean `eq_sum_pow_of_sub_pow_eq` (for the reduction of 𝔬[[X]] modulo π, π ∣ p): if S − S^(p^e) ≡ x (mod π)
+-- for integral series S, x, then S ≡ ∑_(j<B) x^(p^(e j)) + S^(p^(e B)) (mod π) for every B.
++ cv_dvd.eq_sum_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (e : ℕ) (S x : ℕ → ℂ) (hS : cv_int v S)
+    (hx : cv_int v x) (h : cv_dvd v pw (sernau.fps_sub (sernau.fps_sub S (sernau.fps_pow S (p ^ e))) x)) (B : ℕ) :
+    cv_dvd v pw (sernau.fps_sub S (sernau.fps_add (fun k => csum B (fun j => sernau.fps_pow x (p ^ (e * j)) k))
+      (sernau.fps_pow S (p ^ (e * B)))))
+  have h1 : cv_dvd v pw (sernau.fps_sub S (sernau.fps_add x (sernau.fps_pow S (p ^ e))))
+    apply cv_dvd.of_eq v pw (sernau.fps_sub (sernau.fps_sub S (sernau.fps_pow S (p ^ e))) x) (sernau.fps_sub S (sernau.fps_add x (sernau.fps_pow S (p ^ e)))) h
+    funext k
+    rw [sfe.sub_def, sfe.sub_def, sfe.sub_def, isr.add_def]
+    ring
+  have hstep : ∀ m : ℕ, cv_dvd v pw (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m)))
+      (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1))))))
+    intro m
+    have hxS := cv_int.add l v hv x (sernau.fps_pow S (p ^ e)) hx (cv_int.pow l v hv S hS (p ^ e))
+    have hc1 := cv_dvd.pow_sub l v hv pw S (sernau.fps_add x (sernau.fps_pow S (p ^ e))) hS hxS h1 (p ^ (e * m))
+    have hc2 := cv_dvd.frobenius l v hv p hp pw w hw hpw x (sernau.fps_pow S (p ^ e)) hx (cv_int.pow l v hv S hS (p ^ e)) (e * m)
+    have hpp : sernau.fps_pow (sernau.fps_pow S (p ^ e)) (p ^ (e * m)) = sernau.fps_pow S (p ^ (e * (m + 1)))
+      rw [sfe.pow_pow, ← pow_add.nat]
+      have ee : e + e * m = e * (m + 1) := by ring
+      rw [ee]
+    rw [hpp] at hc2
+    have hsum := cv_dvd.add l v hv pw (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m))) (sernau.fps_pow (sernau.fps_add x (sernau.fps_pow S (p ^ e))) (p ^ (e * m))))
+        (sernau.fps_sub (sernau.fps_pow (sernau.fps_add x (sernau.fps_pow S (p ^ e))) (p ^ (e * m))) (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1)))))) hc1 hc2
+    apply cv_dvd.of_eq v pw (sernau.fps_add (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m))) (sernau.fps_pow (sernau.fps_add x (sernau.fps_pow S (p ^ e))) (p ^ (e * m))))
+        (sernau.fps_sub (sernau.fps_pow (sernau.fps_add x (sernau.fps_pow S (p ^ e))) (p ^ (e * m))) (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1)))))))
+        (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m))) (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1)))))) hsum
+    funext k
+    rw [isr.add_def, sfe.sub_def, sfe.sub_def, sfe.sub_def]
+    ring
+  have hrec : ∀ n : ℕ, cv_dvd v pw (sernau.fps_sub S (sernau.fps_add (sfe.psum x p e n) (sernau.fps_pow S (p ^ (e * n)))))
+    intro n
+    induction n with m ih
+    · have hz : sernau.fps_sub S (sernau.fps_add (sfe.psum x p e 0) (sernau.fps_pow S (p ^ (e * 0)))) = sernau.fps_zero
+        funext k
+        rw [sfe.sub_def, isr.add_def, sfe.psum_def, csum.zero, mul_zero.nat, pow_zero.nat, cgc.pow_one, sfe.zero_def]
+        ring
+      rw [hz]
+      exact cv_dvd.zero l v hv pw
+    · rw [succ_eq_add_one.nat]
+      have hsum := cv_dvd.add l v hv pw (sernau.fps_sub S (sernau.fps_add (sfe.psum x p e m) (sernau.fps_pow S (p ^ (e * m)))))
+          (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m))) (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1)))))) ih (hstep m)
+      apply cv_dvd.of_eq v pw (sernau.fps_add (sernau.fps_sub S (sernau.fps_add (sfe.psum x p e m) (sernau.fps_pow S (p ^ (e * m)))))
+          (sernau.fps_sub (sernau.fps_pow S (p ^ (e * m))) (sernau.fps_add (sernau.fps_pow x (p ^ (e * m))) (sernau.fps_pow S (p ^ (e * (m + 1)))))))
+          (sernau.fps_sub S (sernau.fps_add (sfe.psum x p e (m + 1)) (sernau.fps_pow S (p ^ (e * (m + 1)))))) hsum
+      funext k
+      rw [isr.add_def, sfe.sub_def, sfe.sub_def, sfe.sub_def, isr.add_def, isr.add_def, isr.add_def, sfe.psum_def, sfe.psum_def, csum.succ]
+      ring
+  have e0 : (fun k => csum B (fun j => sernau.fps_pow x (p ^ (e * j)) k)) = sfe.psum x p e B := by rfl
+  rw [e0]
+  exact hrec B
+
++ sfe.lt_pow (q n : ℕ) (hq : 2 ≤ q) : n < q ^ n
+  induction n with m ih
+  · rw [pow_zero.nat]
+    omega
+  · rw [succ_eq_add_one.nat, pow_succ.nat]
+    nlinarith
+
++ sfe.pow_inj (q : ℕ) (hq : 2 ≤ q) (a b : ℕ) (h : q ^ a = q ^ b) : a = b
+  by_contra hne
+  by_cases hab : a < b
+  · have h1 := pow_lt_pow_right.nat q a b (by omega) hab
+    omega
+  · have h1 := pow_lt_pow_right.nat q b a (by omega) (by omega)
+    omega
+
+-- ∑_(j<n) [n = q^j] = [n is a power of q].
++ sfe.ind_sum (q n : ℕ) (hq : 2 ≤ q) :
+    csum n (fun j => if n = q ^ j then complex.one else complex.zero)
+      = (if (∃ j : ℕ, n = q ^ j) then complex.one else complex.zero)
+  by_cases hex : ∃ j : ℕ, n = q ^ j
+  · rw [if_pos hex]
+    obtain ⟨j, hj⟩ := hex
+    have hjn : j < n
+      rw [hj]
+      exact sfe.lt_pow q j hq
+    have hc : ∀ i < n, (if n = q ^ i then complex.one else complex.zero) = (if i = j then complex.one else complex.zero)
+      intro i hi
+      by_cases hij : i = j
+      · rw [if_pos hij, hij, if_pos hj]
+      · have hne : ¬ (n = q ^ i)
+          intro hni
+          apply hij
+          have hqq : q ^ i = q ^ j
+            rw [← hni, ← hj]
+          exact sfe.pow_inj q hq i j hqq
+        rw [if_neg hne, if_neg hij]
+    rw [csum.congr n (fun i => if n = q ^ i then complex.one else complex.zero) (fun i => if i = j then complex.one else complex.zero) hc]
+    exact csum.single n j (fun _ => complex.one) hjn
+  · rw [if_neg hex]
+    apply csum.zero_of_all_zero
+    intro i hi
+    have hne : ¬ (n = q ^ i)
+      intro hni
+      exact hex ⟨i, hni⟩
+    rw [if_neg hne]
+
+-- Lean `dvd_coeff_sub_of_C_dvd_sub_pow_sub_X` (and, read modulo π, `coeff_eq_of_sub_pow_eq_X`): let π ∣ p,
+-- q = p^e with e ≥ 1, S integral with S(0) = 0 and S − S^q ≡ z (mod π).  Then S_n ≡ 1 if n is a power of q and
+-- S_n ≡ 0 otherwise (mod π): S ≡ ∑_j z^(q^j).
++ cv_dvd.coeff_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (e : ℕ) (he : 0 < e) (S : ℕ → ℂ)
+    (hS : cv_int v S) (hS0 : S 0 = complex.zero)
+    (h : cv_dvd v pw (sernau.fps_sub (sernau.fps_sub S (sernau.fps_pow S (p ^ e))) sernau.fps_X)) (n : ℕ) :
+    ∃ u : ℂ, v u ≤ 1 ∧
+      complex.sub (S n) (if (∃ j : ℕ, n = (p ^ e) ^ j) then complex.one else complex.zero) = complex.mul pw u
+  have hp2 : 2 ≤ p := hp.1
+  have hq : 2 ≤ p ^ e
+    have h1 := pow_le_pow_right.nat p 1 e (by omega) (by omega)
+    have e1 : p ^ 1 = p := by ring
+    rw [e1] at h1
+    omega
+  have hd := cv_dvd.eq_sum_pow l v hv p hp pw w hw hpw e S sernau.fps_X hS (cv_int.X l v hv) h n
+  obtain ⟨U, hU, hUe⟩ := hd
+  have hn : complex.sub (S n) (complex.add (csum n (fun j => sernau.fps_pow sernau.fps_X (p ^ (e * j)) n))
+      (sernau.fps_pow S (p ^ (e * n)) n)) = complex.mul pw (U n)
+    have h2 : sernau.fps_sub S (sernau.fps_add (fun k => csum n (fun j => sernau.fps_pow sernau.fps_X (p ^ (e * j)) k))
+        (sernau.fps_pow S (p ^ (e * n)))) n = sernau.fps_smul pw U n := by rw [hUe]
+    exact h2
+  have hvan : sernau.fps_pow S (p ^ (e * n)) n = complex.zero
+    apply tay.pow_vanish S hS0 (p ^ (e * n)) n
+    rw [pow_mul.nat]
+    exact sfe.lt_pow (p ^ e) n hq
+  have hc : ∀ j < n, sernau.fps_pow sernau.fps_X (p ^ (e * j)) n = (if n = (p ^ e) ^ j then complex.one else complex.zero)
+    intro j hj
+    rw [isr.pow_X, pow_mul.nat]
+  have hsum : csum n (fun j => sernau.fps_pow sernau.fps_X (p ^ (e * j)) n)
+      = (if (∃ j : ℕ, n = (p ^ e) ^ j) then complex.one else complex.zero)
+    rw [csum.congr n (fun j => sernau.fps_pow sernau.fps_X (p ^ (e * j)) n) (fun j => if n = (p ^ e) ^ j then complex.one else complex.zero) hc]
+    exact sfe.ind_sum (p ^ e) n hq
+  rw [hsum, hvan] at hn
+  refine ⟨U n, hU n, ?_⟩
+  rw [← hn]
+  ring
+
+#axioms fps_cong_part.idem
+#axioms fps_cong_part.rescale
+#axioms fps_cong_part.rescale_root
+#axioms fps_cong_part.eq_sum
+#axioms fps_cong_part.subst
+#axioms cfps_gen.subst_injective
+#axioms cv_below.X_mul
+#axioms cv_below.subst
+#axioms cv_below.anti
+#axioms cv_int.iff_below
+#axioms cpadic_place.pow_sub_one
+#axioms cv_int.of_rescale_eq
+#axioms cv_int.rescale_normal_form
+#axioms cv_dvd.sub_X_of_rescale
+#axioms cv_dvd.sub_pow_sub_X_of_rescale
+#axioms cv_int.of_rescale_eq_X_sub_X_pow
+#axioms cv_int.exists_of_rescale_eq
+#axioms cv_dvd.frobenius
+#axioms cv_dvd.eq_sum_pow
+#axioms cv_dvd.coeff_sub

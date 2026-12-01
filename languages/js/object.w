@@ -342,6 +342,30 @@ JS_PROTO_INDEX = [false]
   JS_EPOCH[0] = JS_EPOCH[0] + 1
   nil
 
+# New attributes for some of o's own properties (changes: key → ATTR_* bits, ATTR_ACCESSOR
+# kept as it was), keeping o's shape a shared, cacheable one: the same keys are added in the
+# same order under the new attributes, so every slot stays where it is. (change_attrs turns
+# the object into a dictionary, which inline caches skip: wrong for a prototype.)
+-> js_reshape_attrs(o, changes)
+  return nil if changes.size == 0
+  s = o.shape
+  if s.dict || (jsr_kind(wvalue_bits(o) ## i64) & 15) == KIND_EXOTIC
+    changes.each ->(k, a) o.change_attrs(k, a | (o.attr(k) & ATTR_ACCESSOR))
+    return nil
+  pairs = s.index_keys()
+  ns = js_root_shape(s.proto, s.inline, s.ibase)
+  i = 0
+  while i < pairs.size
+    k = pairs[i][0]
+    a = pairs[i][1].kattrs
+    a = (changes[k] & ATTR_ALL) | (a & ATTR_ACCESSOR) if changes.has_key?(k)
+    ns = ns.add(k, a)
+    i += 1
+  ns.nonext = s.nonext
+  o.shape = ns
+  js_bump_epoch()
+  nil
+
 # A realm's Math object: compiled code calls its builtins inline while none of them was
 # replaced, redefined or deleted; the writes below report to js_watched_write (b_number.w).
 -> js_math_watch(o)
@@ -886,6 +910,7 @@ JS_NULL = JS:Null.new
   if simple
     return copy ? ks.dup : ks
   ints = []
+  # (a hidden symbol, js_hidden_symbol, is a host's internal slot: listed nowhere)
   strs = []
   syms = []
   i = 0
@@ -896,7 +921,7 @@ JS_NULL = JS:Null.new
         ints.push(k)
       else
         strs.push(k)
-    elsif !k.is_a?(JS:PrivateName)
+    elsif !k.is_a?(JS:PrivateName) && !k.hidden
       syms.push(k)
     i += 1
   if ints.size > 1
@@ -1087,7 +1112,8 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
   js_get_miss(o, key, ic, 0)
 
 -> js_get_miss(o, key, ic, k)
-  return js_get_prim(o, key) if !o.is_a?(JS:Base)
+  return js_get_prim(o, key) if jsr_inst(wvalue_bits(o) ## i64) == 0 || !o.is_a?(JS:Base)
+  return js_trace_get(o, key, o.get(key, o)) if JS_TRACE_ON[0]   # runtime/trace: no cache fill
   s = o.shape
   if !s.dict && js_ivar_cacheable?(o)
     sb = wvalue_bits(s) ## i64
@@ -1139,6 +1165,10 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
 -> js_set_miss(o, key, v, ic, k, strict)
   if !o.is_a?(JS:Base)
     js_setv(o, key, v, strict)
+    return v
+  if JS_TRACE_ON[0]   # runtime/trace: no cache fill
+    js_trace_set(o, key, v)
+    js_set_checked(o, key, v, strict)
     return v
   s = o.shape
   cache = !s.dict && js_ivar_cacheable?(o) && !js_is_proto?(o)

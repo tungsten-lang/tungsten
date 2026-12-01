@@ -92,6 +92,14 @@ in JS
     jdefine(obj, name, f, BUILTIN_ATTRS)
     f
 
+  # A builtin method whose body reads at most its first two arguments (missing ones are
+  # undefined): fx ->(this, a0, a1) is its fixed-arity entry (calls with up to two arguments
+  # pass them without an arguments Array); the variadic entry other callers use unpacks into it.
+  -> method_fx(obj, name, arity, fx)
+    f = method(obj, name, arity, ->(this, args, nt) fx.call(this, js_arg(args, 0), js_arg(args, 1)))
+    f.fx = fx
+    f
+
   -> getter(obj, name, fun, setter = nil)
     dname = name.is_a?(JS:Symbol) ? "\[" + name.description + "]" : name
     g = native("get " + dname, 0, fun)
@@ -766,6 +774,18 @@ fn jsr_gcell_fast(cb) (i64) i64
       js_throw_reference("Cannot access '" + c.name + "' before initialization.") if lc.value == JS_HOLE
       return lc.value
   g = js_realm().global
+  if JS_TRACE_ON[0]
+    v = c.value
+    if v != JS_HOLE
+      v = js_accessor_get(v, g) if (c.attrs & ATTR_ACCESSOR) != 0
+    else
+      p0 = g.shape.proto
+      if p0 == nil || !jhas_property?(p0, c.name)
+        js_trace_global("global-miss", c.name, nil)
+        js_throw_reference("Can't find variable: " + c.name)
+      v = p0.get(c.name, g)
+    js_trace_global("global-get", c.name, v)
+    return v
   if c.value != JS_HOLE
     return (c.attrs & ATTR_ACCESSOR) != 0 ? js_accessor_get(c.value, g) : c.value
   p = g.shape.proto
@@ -776,6 +796,11 @@ fn jsr_gcell_fast(cb) (i64) i64
 # typeof of a global name: undefined instead of a ReferenceError.
 -> js_gtypeof(c)
   v = c.value
+  if JS_TRACE_ON[0]
+    g0 = js_realm().global
+    t0 = v != JS_HOLE && (c.attrs & ATTR_ACCESSOR) == 0 ? js_typeof(v) : js_typeof(g0.get(c.name, g0))
+    js_trace_global("global-typeof", c.name, t0)
+    return t0
   return js_typeof(v) if v != JS_HOLE && (c.attrs & ATTR_ACCESSOR) == 0
   g = js_realm().global
   js_typeof(g.get(c.name, g))
@@ -821,12 +846,14 @@ fn jsr_gcell_fast(cb) (i64) i64
   if js_string?(o) && js_number?(key)
     ix = jsr_index(wvalue_bits(key) ## i64)
     if ix >= 0
-      if o.ascii?
+      if js_ascii?(o)
         return ix < o.size ? o.slice(ix, 1) : nil
       u = js_units(o)
       return ix < u.size ? js_cp_str(u[ix]) : nil
   k = js_to_property_key(key)
-  return o.get(k, o) if o.is_a?(JS:Base)
+  if o.is_a?(JS:Base)
+    return js_trace_get(o, k, o.get(k, o)) if JS_TRACE_ON[0]
+    return o.get(k, o)
   js_get_prim(o, k)
 
 # A property of a value that is not a JS:Base object.
@@ -834,21 +861,23 @@ fn jsr_gcell_fast(cb) (i64) i64
   if js_dom_handle?(o) && JS_DOM_HOOK[0] != nil
     return JS_DOM_HOOK[0].get(o, key, o)
   if js_array?(o)
-    if key.is_a?(String)
+    if js_string?(key)
+      key = key ## String
       return js_arr_len(o).to_f if key == "length"
       if (key.size == 0 || key.byte_at(0) < 48 || key.byte_at(0) > 57) && (js_array_flags(o) & JS_AF_EXT) == 0 && !JS_MULTI_REALM[0]
-        return js_proto_get_cached(js_realm().array_proto, key, o)
+        return js_proto_get_cached((js_realm() ## Realm).array_proto, key, o)
     return js_array_get(o, key)
   if js_string?(o)
-    if key.is_a?(String)
+    if js_string?(key)
+      key = key ## String
       return js_str_length(o) if key == "length"
       if key.size > 0 && key.byte_at(0) >= 48 && key.byte_at(0) <= 57 && js_array_index?(key)
         i = key.to_i
-        if o.ascii?
+        if js_ascii?(o)
           return i < o.size ? o.slice(i, 1) : nil
         u = js_units(o)
         return i < u.size ? js_cp_str(u[i]) : nil
-      return js_proto_get_cached(js_realm().string_proto, key, o)
+      return js_proto_get_cached((js_realm() ## Realm).string_proto, key, o)
     return js_realm().string_proto.get(key, o)
   return js_realm().number_proto.get(key, o) if js_number?(o)
   return js_realm().boolean_proto.get(key, o) if o == true || o == false
@@ -860,7 +889,9 @@ fn jsr_gcell_fast(cb) (i64) i64
   nil
 
 -> js_get_value(o, key)
-  return o.get(key, o) if o.is_a?(JS:Base)
+  if o.is_a?(JS:Base)
+    return js_trace_get(o, key, o.get(key, o)) if JS_TRACE_ON[0]
+    return o.get(key, o)
   js_get_prim(o, key)
 
 # o[key] = v for any value o.
@@ -881,6 +912,7 @@ fn jsr_gcell_fast(cb) (i64) i64
     js_throw_type("Attempted to assign to readonly property.") if !ok && strict
     return v
   if o.is_a?(JS:Base)
+    js_trace_set(o, k, v) if JS_TRACE_ON[0]
     ok = o.set(k, v, o)
     js_throw_type(js_readonly_msg(o, k)) if !ok && strict
     return v
@@ -903,14 +935,15 @@ fn jsr_gcell_fast(cb) (i64) i64
 # ---- strings (UTF-16 view of UTF-8 strings) ----
 
 -> js_str_length(s)
-  return s.size.to_f if s.ascii?
+  s = s ## String
+  return s.size.to_f if js_ascii?(s)
   js_len(s).to_f
 
 -> js_str_units(s)
   js_units(s)
 
 -> js_str_at(s, i)
-  return s.slice(i, 1) if s.ascii?
+  return s.slice(i, 1) if js_ascii?(s)
   js_cp_str(js_units(s)[i])
 
 # ---- errors ----
@@ -955,6 +988,7 @@ SYM_ITERATOR = JS:Symbol.new("Symbol.iterator")
   r = JS:Realm.new
   r.host = host == nil ? JS:Host.new : host
   JS_REALM[0] = r
+  js_trace_realm_made(r) if JS_TRACE_ON[0]
   JS_FIRST_REALM[0] = r if !JS_MULTI_REALM[0]
   op = js_new_special(nil, "Object")
   r.object_proto = op
@@ -982,9 +1016,31 @@ SYM_ITERATOR = JS:Symbol.new("Symbol.iterator")
   g.define("undefined", nil, 0)
   g.define("NaN", js_nan(), 0)
   g.define("Infinity", ~1.0 / ~0.0, 0)
+  js_mark_plain_accessors(r)
   JS_GC_BOOT[0] = prev_boot
   js_gc_add_realm(r)
   r
+
+# The ECMAScript accessors whose source text JavaScriptCore prints without "get "/"set "
+# (js_fn_to_string): measured against Safari 27 over every intrinsic's accessors.
+JS_PLAIN_ACCESSORS = [["DataView.prototype", ["buffer", "byteOffset"]], ["Function.prototype", ["arguments", "caller"]], ["Symbol.prototype", ["description"]], ["Iterator.prototype", ["constructor"]], ["RegExp", ["input", "$_", "multiline", "$*", "lastMatch", "$&", "lastParen", "$+", "leftContext", "$`", "rightContext", "$'", "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9"]]]
+
+-> js_mark_plain_accessors(r)
+  JS_PLAIN_ACCESSORS.each ->(e)
+    o = r.intrinsics[e[0]]
+    if o != nil
+      e[1].each ->(k)
+        d = o.get_own_property(k)
+        if d != nil && d.accessor?
+          js_mark_host_fn(d.getter) if d.getter != nil
+          js_mark_host_fn(d.setter) if d.setter != nil
+  ip = r.intrinsics["Iterator.prototype"]
+  if ip != nil
+    d = ip.get_own_property(SYM_TO_STRING_TAG)
+    if d != nil && d.accessor?
+      js_mark_host_fn(d.getter) if d.getter != nil
+      js_mark_host_fn(d.setter) if d.setter != nil
+  nil
 
 # Create a sibling realm inside the same agent (shares microtask queue and global symbol registry).
 -> js_create_sub_realm(parent)

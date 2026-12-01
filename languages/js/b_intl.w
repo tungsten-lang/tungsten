@@ -2236,8 +2236,8 @@ INTL_DT_FIELDS = {
 
 -> js_install_intl_core(r, intl)
   # Intl.getCanonicalLocales & Intl.supportedValuesOf
-  r.method(intl, "getCanonicalLocales", 1, ->(this, args, nt) r.adopt_array(intl_canonicalize_locale_list(js_arg(args, 0))))
-  r.method(intl, "supportedValuesOf", 1, ->(this, args, nt) intl_supported_values_of(js_arg(args, 0)))
+  r.method_fx(intl, "getCanonicalLocales", 1, ->(this, a0, a1) r.adopt_array(intl_canonicalize_locale_list(a0)))
+  r.method_fx(intl, "supportedValuesOf", 1, ->(this, a0, a1) intl_supported_values_of(a0))
 
   # Intl.Locale
   lp = js_new_object(r.object_proto)
@@ -2248,9 +2248,9 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.Locale", lc)
   r.set_intrinsic("Intl.Locale.prototype", lp)
   intl.define("Locale", lc, BUILTIN_ATTRS)
-  r.method(lp, "maximize", 0, ->(this, args, nt) intl_locale_maximize(this))
-  r.method(lp, "minimize", 0, ->(this, args, nt) intl_locale_minimize(this))
-  r.method(lp, "toString", 0, ->(this, args, nt) intl_check_locale(this, "toString")[0])
+  r.method_fx(lp, "maximize", 0, ->(this, a0, a1) intl_locale_maximize(this))
+  r.method_fx(lp, "minimize", 0, ->(this, a0, a1) intl_locale_minimize(this))
+  r.method_fx(lp, "toString", 0, ->(this, a0, a1) intl_check_locale(this, "toString")[0])
   r.getter(lp, "baseName", ->(this, args, nt) intl_check_locale(this, "baseName")[1])
   r.getter(lp, "calendar", ->(this, args, nt) intl_check_locale(this, "calendar")[6])
   r.getter(lp, "caseFirst", ->(this, args, nt) intl_check_locale(this, "caseFirst")[9])
@@ -2263,13 +2263,13 @@ INTL_DT_FIELDS = {
   r.getter(lp, "script", ->(this, args, nt) intl_check_locale(this, "script")[3])
   r.getter(lp, "region", ->(this, args, nt) intl_check_locale(this, "region")[4])
   r.getter(lp, "variants", ->(this, args, nt) intl_check_locale(this, "variants")[5])
-  r.method(lp, "getCalendars", 0, ->(this, args, nt) intl_locale_get_calendars(this))
-  r.method(lp, "getCollations", 0, ->(this, args, nt) intl_locale_get_collations(this))
-  r.method(lp, "getHourCycles", 0, ->(this, args, nt) intl_locale_get_hour_cycles(this))
-  r.method(lp, "getNumberingSystems", 0, ->(this, args, nt) intl_locale_get_numbering_systems(this))
-  r.method(lp, "getTextInfo", 0, ->(this, args, nt) intl_locale_get_text_info(this))
-  r.method(lp, "getTimeZones", 0, ->(this, args, nt) intl_locale_get_time_zones(this))
-  r.method(lp, "getWeekInfo", 0, ->(this, args, nt) intl_locale_get_week_info(this))
+  r.method_fx(lp, "getCalendars", 0, ->(this, a0, a1) intl_locale_get_calendars(this))
+  r.method_fx(lp, "getCollations", 0, ->(this, a0, a1) intl_locale_get_collations(this))
+  r.method_fx(lp, "getHourCycles", 0, ->(this, a0, a1) intl_locale_get_hour_cycles(this))
+  r.method_fx(lp, "getNumberingSystems", 0, ->(this, a0, a1) intl_locale_get_numbering_systems(this))
+  r.method_fx(lp, "getTextInfo", 0, ->(this, a0, a1) intl_locale_get_text_info(this))
+  r.method_fx(lp, "getTimeZones", 0, ->(this, a0, a1) intl_locale_get_time_zones(this))
+  r.method_fx(lp, "getWeekInfo", 0, ->(this, a0, a1) intl_locale_get_week_info(this))
 
   # Intl.Collator
   cp = js_new_object(r.object_proto)
@@ -2280,9 +2280,9 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.Collator", cc)
   r.set_intrinsic("Intl.Collator.prototype", cp)
   intl.define("Collator", cc, BUILTIN_ATTRS)
-  r.method(cc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
+  r.method_fx(cc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
   r.getter(cp, "compare", ->(this, args, nt) intl_collator_get_compare(this))
-  r.method(cp, "resolvedOptions", 0, ->(this, args, nt) intl_collator_resolved(this))
+  r.method_fx(cp, "resolvedOptions", 0, ->(this, a0, a1) intl_collator_resolved(this))
 
   # Intl.PluralRules
   pp = js_new_object(r.object_proto)
@@ -2293,10 +2293,10 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.PluralRules", pc)
   r.set_intrinsic("Intl.PluralRules.prototype", pp)
   intl.define("PluralRules", pc, BUILTIN_ATTRS)
-  r.method(pc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
-  r.method(pp, "select", 1, ->(this, args, nt) intl_plural_select(this, js_arg(args, 0)))
-  r.method(pp, "selectRange", 2, ->(this, args, nt) intl_plural_select_range(this, js_arg(args, 0), js_arg(args, 1)))
-  r.method(pp, "resolvedOptions", 0, ->(this, args, nt) intl_plural_resolved(this))
+  r.method_fx(pc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
+  r.method_fx(pp, "select", 1, ->(this, a0, a1) intl_plural_select(this, a0))
+  r.method_fx(pp, "selectRange", 2, ->(this, a0, a1) intl_plural_select_range(this, a0, a1))
+  r.method_fx(pp, "resolvedOptions", 0, ->(this, a0, a1) intl_plural_resolved(this))
 
   # Intl.RelativeTimeFormat
   rp = js_new_object(r.object_proto)
@@ -2307,7 +2307,7 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.RelativeTimeFormat", rc)
   r.set_intrinsic("Intl.RelativeTimeFormat.prototype", rp)
   intl.define("RelativeTimeFormat", rc, BUILTIN_ATTRS)
-  r.method(rc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
+  r.method_fx(rc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
   rtf_fmt = ->(this, args, nt)
     js_throw_type("Intl.RelativeTimeFormat.prototype.format called on incompatible receiver") if !js_special?(this, "Intl.RelativeTimeFormat")
     intl_rtf_run(this.internal, js_arg(args, 0), js_arg(args, 1), false)
@@ -2336,9 +2336,9 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.ListFormat", lfc)
   r.set_intrinsic("Intl.ListFormat.prototype", lfp)
   intl.define("ListFormat", lfc, BUILTIN_ATTRS)
-  r.method(lfc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
-  r.method(lfp, "format", 1, ->(this, args, nt) intl_lf_run(this, js_arg(args, 0), false))
-  r.method(lfp, "formatToParts", 1, ->(this, args, nt) intl_lf_run(this, js_arg(args, 0), true))
+  r.method_fx(lfc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
+  r.method_fx(lfp, "format", 1, ->(this, a0, a1) intl_lf_run(this, a0, false))
+  r.method_fx(lfp, "formatToParts", 1, ->(this, a0, a1) intl_lf_run(this, a0, true))
   lf_res = ->(this, args, nt)
     js_throw_type("Intl.ListFormat.prototype.resolvedOptions called on incompatible receiver") if !js_special?(this, "Intl.ListFormat")
     d = this.internal
@@ -2358,9 +2358,9 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.DisplayNames", dnc)
   r.set_intrinsic("Intl.DisplayNames.prototype", dnp)
   intl.define("DisplayNames", dnc, BUILTIN_ATTRS)
-  r.method(dnc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
-  r.method(dnp, "of", 1, ->(this, args, nt) intl_dn_of(this, js_arg(args, 0)))
-  r.method(dnp, "resolvedOptions", 0, ->(this, args, nt) intl_dn_resolved(this))
+  r.method_fx(dnc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
+  r.method_fx(dnp, "of", 1, ->(this, a0, a1) intl_dn_of(this, a0))
+  r.method_fx(dnp, "resolvedOptions", 0, ->(this, a0, a1) intl_dn_resolved(this))
 
   # Intl.Segmenter + %SegmentsPrototype% + %SegmentIteratorPrototype%
   sgp = js_new_object(r.object_proto)
@@ -2371,8 +2371,8 @@ INTL_DT_FIELDS = {
   r.set_intrinsic("Intl.Segmenter", sgc)
   r.set_intrinsic("Intl.Segmenter.prototype", sgp)
   intl.define("Segmenter", sgc, BUILTIN_ATTRS)
-  r.method(sgc, "supportedLocalesOf", 1, ->(this, args, nt) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(js_arg(args, 0)), js_arg(args, 1)))
-  r.method(sgp, "segment", 1, ->(this, args, nt) intl_seg_segment(this, js_arg(args, 0)))
+  r.method_fx(sgc, "supportedLocalesOf", 1, ->(this, a0, a1) intl_supported_locales(icu_available_locales(), intl_canonicalize_locale_list(a0), a1))
+  r.method_fx(sgp, "segment", 1, ->(this, a0, a1) intl_seg_segment(this, a0))
   sg_res = ->(this, args, nt)
     js_throw_type("Intl.Segmenter.prototype.resolvedOptions called on incompatible receiver") if !js_special?(this, "Intl.Segmenter")
     d = this.internal
@@ -2384,11 +2384,11 @@ INTL_DT_FIELDS = {
 
   segs_p = js_new_object(r.object_proto)
   r.set_intrinsic("%SegmentsPrototype%", segs_p)
-  r.method(segs_p, "containing", 1, ->(this, args, nt) intl_segments_containing(this, js_arg(args, 0)))
-  r.method(segs_p, SYM_ITERATOR, 0, ->(this, args, nt) intl_segments_iter(this))
+  r.method_fx(segs_p, "containing", 1, ->(this, a0, a1) intl_segments_containing(this, a0))
+  r.method_fx(segs_p, SYM_ITERATOR, 0, ->(this, a0, a1) intl_segments_iter(this))
 
   sit_p = js_new_object(r.intrinsic("%IteratorPrototype%"))
   sit_p.define(SYM_TO_STRING_TAG, "Segmenter String Iterator", ATTR_C)
   r.set_intrinsic("%SegmentIteratorPrototype%", sit_p)
-  r.method(sit_p, "next", 0, ->(this, args, nt) intl_seg_iter_next(this))
+  r.method_fx(sit_p, "next", 0, ->(this, a0, a1) intl_seg_iter_next(this))
   nil

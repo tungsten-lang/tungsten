@@ -383,7 +383,8 @@ BF_INLINE = 3
   -1
 
 -> js_ascii?(s)
-  s.ascii?
+  # (the runtime's flag test: a method call on a primitive string goes through name dispatch)
+  ccall_nobox("w_string_is_ascii", s) == 1
 
 # UTF-16 code units of s, as an Array of Ints. The last eight conversions are cached by
 # WValue bits (O(1) identity check; strong ref kept in JS_UNITS_STRS), so loops over
@@ -417,6 +418,7 @@ fn js_units_put(bits, slot, b) (i64[] i64 i64) i64
   u
 
 -> js_units_raw(s)
+  s = s ## String
   out = []
   n = s.size
   i = 0
@@ -443,7 +445,7 @@ fn js_units_put(bits, slot, b) (i64[] i64 i64) i64
   out
 
 -> js_len(s)
-  return s.size if s.ascii?
+  return s.size if js_ascii?(s)
   idx = js_units_hit(JS_UNITS_BITS, wvalue_bits(s) ## i64)
   return JS_UNITS_VALS[idx].size if idx >= 0 && JS_UNITS_STRS[idx] != nil
   sb = wvalue_bits(s) ## i64
@@ -548,7 +550,7 @@ fn jsr_utf16_len(p, n) (i64 i64) i64
 
 # The code unit at i as a number, or nil out of range.
 -> js_unit_at(s, i)
-  if s.ascii?
+  if js_ascii?(s)
     return nil if i < 0 || i >= s.size
     return s.byte_at(i) + ~0.0
   u = js_units(s)
@@ -584,8 +586,9 @@ fn jsr_utf16_len(p, n) (i64 i64) i64
 
 # s.substring(a, b) in UTF-16 units.
 -> js_substring(s, a, b)
+  s = s ## String
   return "" if b <= a
-  return s.slice(a, b - a) if s.ascii?
+  return s.slice(a, b - a) if js_ascii?(s)
   bp = js_strb_scratch()
   p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
   n = jb_ld_i64(bp + 16)
@@ -632,7 +635,7 @@ fn jsr_substring_into(p, n, a, b, out) (i64 i64 i64 i64 i64) i64
   o
 
 -> js_char_at(s, i)
-  return s.slice(i, 1) if s.ascii?
+  return s.slice(i, 1) if js_ascii?(s)
   u = js_units(s)
   return "" if i < 0 || i >= u.size
   js_cp_str(u[i])

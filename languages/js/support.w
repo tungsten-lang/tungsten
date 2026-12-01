@@ -796,10 +796,12 @@ JS_PRIV_TEXT_HOOK = [nil]
 -> js_top_location
   JS_LOCATION_HOOK[0] == nil ? ["", 1, 1] : JS_LOCATION_HOOK[0].call()
 
--> js_src_location(src, url, p)
+# (line0, col0: where src starts in its resource, as for a script inside an HTML page, whose
+# positions are the page's: the column offset applies to src's first line)
+-> js_src_location(src, url, p, line0 = 0, col0 = 0)
   return "\[native code]" if src == nil
   lc = js_src_linecol(src, p)
-  (url == nil ? "" : url) + ":" + lc[0].to_s + ":" + lc[1].to_s
+  (url == nil ? "" : url) + ":" + (lc[0] + line0).to_s + ":" + (lc[0] == 1 ? lc[1] + col0 : lc[1]).to_s
 
 # Line and column (1-based) of byte offset p; the newline index of the last few sources
 # is kept (a stack walks frames of a few big scripts).
@@ -937,6 +939,7 @@ JS_GLOBAL_VARS = {}
   js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
   k = js_to_property_key(key)
   return jhas_property?(o, k) if js_array?(o) || js_dom_handle?(o)
+  return js_trace_in(o, k, js_has_property(o, k)) if JS_TRACE_ON[0]
   js_has_property(o, k)
 
 -> js_has_property(o, k)
@@ -946,6 +949,10 @@ JS_GLOBAL_VARS = {}
 
 # v instanceof f (§13.10.2): f's @@hasInstance when it is not Function.prototype's own.
 -> js_instanceof(v, f)
+  return js_trace_instanceof(v, f, js_instanceof_in(v, f)) if JS_TRACE_ON[0]
+  js_instanceof_in(v, f)
+
+-> js_instanceof_in(v, f)
   js_throw_type("Right hand side of instanceof is not an object") if !js_object?(f)
   h = js_get_method(f, SYM_HAS_INSTANCE)
   return js_truthy(js_call_arr(h, f, [v])) if h != nil && h != js_realm().intrinsics["%FunctionProto_hasInstance%"]

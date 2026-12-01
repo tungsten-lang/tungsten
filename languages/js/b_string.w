@@ -14,7 +14,7 @@ JS_STR_NAMED_THIS = {"concat" => true, "localeCompare" => true, "match" => true,
   "Type error"
 
 -> js_this_str(v, what)
-  return v if v.is_a?(String)
+  return v if js_string?(v)
   js_throw_type(js_str_null_this(what)) if js_nullish?(v)
   return v.internal if js_special?(v, "String") && js_string?(v.internal)
   js_to_string(v)
@@ -32,6 +32,7 @@ JS_STR_NAMED_THIS = {"concat" => true, "localeCompare" => true, "match" => true,
   bi + jsr_unit_to_byte(p + bi, n - bi, u - ix[3 + 2 * j])
 
 -> js_byte_to_unit(s, bi)
+  s = s ## String
   return bi if js_ascii?(s)
   bp = js_strb_scratch()
   p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
@@ -43,6 +44,8 @@ JS_STR_NAMED_THIS = {"concat" => true, "localeCompare" => true, "match" => true,
   ix[3 + 2 * j] + jsr_byte_to_unit(p + c, bi - c)
 
 -> js_str_index_of(s, sub, from)
+  s = s ## String
+  sub = sub ## String
   if js_ascii?(s)
     n = s.size
     from = 0 if from < 0
@@ -635,9 +638,11 @@ fn jsr_case_map(p, n, tab, ex, out, upper) (i64 i64 i32[] i32[] i64 i64) i64
   c + ~0.0
 
 -> js_str_char_code_at(s, idx)
-  if js_number?(idx) && js_ascii?(s)
-    k = idx.to_i
-    return s.byte_at(k) + ~0.0 if k + ~0.0 == idx && k >= 0 && k < s.size
+  s = s ## String
+  if js_ascii?(s)
+    # (an index that is a non-negative integer number: the byte, as a number)
+    k = jsr_index(wvalue_bits(idx) ## i64)
+    return wvalue_from_bits(wk_vm_box(s.byte_at(k))) if k >= 0 && k < s.size
   i = idx == nil ? ~0.0 : js_to_integer(idx)
   n = js_len(s)
   return js_nan() if i < ~0.0 || i >= n + ~0.0
@@ -875,44 +880,44 @@ js_install(->(r) js_install_string(r))
   r.method(sc, "fromCharCode", 1, ->(this, args, nt) js_str_from_char_code(args))
   r.method(sc, "fromCodePoint", 1, ->(this, args, nt) js_str_from_code_point(args))
   r.method(sc, "raw", 1, ->(this, args, nt) js_str_raw(args))
-  r.method(sp, "at", 1, ->(this, args, nt) js_str_at_m(js_this_str(this, "at"), js_arg(args, 0)))
-  r.method(sp, "charAt", 1, ->(this, args, nt) js_str_char_at(js_this_str(this, "charAt"), js_arg(args, 0)))
-  r.method(sp, "charCodeAt", 1, ->(this, args, nt) js_str_char_code_at(js_this_str(this, "charCodeAt"), js_arg(args, 0)))
-  r.method(sp, "codePointAt", 1, ->(this, args, nt) js_str_code_point_at(js_this_str(this, "codePointAt"), js_arg(args, 0)))
+  r.method_fx(sp, "at", 1, ->(this, a0, a1) js_str_at_m(js_this_str(this, "at"), a0))
+  r.method_fx(sp, "charAt", 1, ->(this, a0, a1) js_str_char_at(js_this_str(this, "charAt"), a0))
+  r.method_fx(sp, "charCodeAt", 1, ->(this, a0, a1) js_str_char_code_at(js_this_str(this, "charCodeAt"), a0))
+  r.method_fx(sp, "codePointAt", 1, ->(this, a0, a1) js_str_code_point_at(js_this_str(this, "codePointAt"), a0))
   r.method(sp, "concat", 1, ->(this, args, nt) js_str_concat(this, args))
   r.method(sp, "endsWith", 1, ->(this, args, nt) js_str_starts(this, args, true))
   r.method(sp, "startsWith", 1, ->(this, args, nt) js_str_starts(this, args, false))
   r.method(sp, "includes", 1, ->(this, args, nt) js_str_includes(this, args))
   r.method(sp, "indexOf", 1, ->(this, args, nt) js_str_index_of_v(this, args))
   r.method(sp, "lastIndexOf", 1, ->(this, args, nt) js_str_last_index_of_v(this, args))
-  r.method(sp, "localeCompare", 1, ->(this, args, nt) js_locale_compare(js_this_str(this, "localeCompare"), js_to_string(js_arg(args, 0))))
-  r.method(sp, "match", 1, ->(this, args, nt) js_str_match(this, js_arg(args, 0), false))
-  r.method(sp, "matchAll", 1, ->(this, args, nt) js_str_match(this, js_arg(args, 0), true))
-  r.method(sp, "normalize", 0, ->(this, args, nt) js_str_normalize(js_this_str(this, "normalize"), js_arg(args, 0)))
-  r.method(sp, "padEnd", 1, ->(this, args, nt) js_str_pad(js_this_str(this, "padEnd"), js_arg(args, 0), js_arg(args, 1), false))
-  r.method(sp, "padStart", 1, ->(this, args, nt) js_str_pad(js_this_str(this, "padStart"), js_arg(args, 0), js_arg(args, 1), true))
-  r.method(sp, "repeat", 1, ->(this, args, nt) js_str_repeat(js_this_str(this, "repeat"), js_arg(args, 0)))
-  r.method(sp, "replace", 2, ->(this, args, nt) js_str_replace(this, js_arg(args, 0), js_arg(args, 1), false))
-  r.method(sp, "replaceAll", 2, ->(this, args, nt) js_str_replace(this, js_arg(args, 0), js_arg(args, 1), true))
-  r.method(sp, "search", 1, ->(this, args, nt) js_str_search(this, js_arg(args, 0)))
-  r.method(sp, "slice", 2, ->(this, args, nt) js_str_slice(js_this_str(this, "slice"), js_arg(args, 0), js_arg(args, 1)))
-  r.method(sp, "split", 2, ->(this, args, nt) js_str_split(this, js_arg(args, 0), js_arg(args, 1)))
-  r.method(sp, "substring", 2, ->(this, args, nt) js_str_substring(js_this_str(this, "substring"), js_arg(args, 0), js_arg(args, 1)))
-  r.method(sp, "substr", 2, ->(this, args, nt) js_str_substr(js_this_str(this, "substr"), js_arg(args, 0), js_arg(args, 1)))
-  r.method(sp, "toLowerCase", 0, ->(this, args, nt) js_str_case(js_this_str(this, "toLowerCase"), false))
-  r.method(sp, "toUpperCase", 0, ->(this, args, nt) js_str_case(js_this_str(this, "toUpperCase"), true))
-  r.method(sp, "toLocaleLowerCase", 0, ->(this, args, nt) js_str_case(js_this_str(this, "toLocaleLowerCase"), false))
-  r.method(sp, "toLocaleUpperCase", 0, ->(this, args, nt) js_str_case(js_this_str(this, "toLocaleUpperCase"), true))
-  r.method(sp, "toString", 0, ->(this, args, nt) js_this_string_value(this))
-  r.method(sp, "valueOf", 0, ->(this, args, nt) js_this_string_value(this))
-  r.method(sp, "trim", 0, ->(this, args, nt) js_str_trim(js_this_str(this, "trim"), true, true))
-  ts = r.method(sp, "trimStart", 0, ->(this, args, nt) js_str_trim(js_this_str(this, "trimStart"), true, false))
-  te = r.method(sp, "trimEnd", 0, ->(this, args, nt) js_str_trim(js_this_str(this, "trimEnd"), false, true))
+  r.method_fx(sp, "localeCompare", 1, ->(this, a0, a1) js_locale_compare(js_this_str(this, "localeCompare"), js_to_string(a0)))
+  r.method_fx(sp, "match", 1, ->(this, a0, a1) js_str_match(this, a0, false))
+  r.method_fx(sp, "matchAll", 1, ->(this, a0, a1) js_str_match(this, a0, true))
+  r.method_fx(sp, "normalize", 0, ->(this, a0, a1) js_str_normalize(js_this_str(this, "normalize"), a0))
+  r.method_fx(sp, "padEnd", 1, ->(this, a0, a1) js_str_pad(js_this_str(this, "padEnd"), a0, a1, false))
+  r.method_fx(sp, "padStart", 1, ->(this, a0, a1) js_str_pad(js_this_str(this, "padStart"), a0, a1, true))
+  r.method_fx(sp, "repeat", 1, ->(this, a0, a1) js_str_repeat(js_this_str(this, "repeat"), a0))
+  r.method_fx(sp, "replace", 2, ->(this, a0, a1) js_str_replace(this, a0, a1, false))
+  r.method_fx(sp, "replaceAll", 2, ->(this, a0, a1) js_str_replace(this, a0, a1, true))
+  r.method_fx(sp, "search", 1, ->(this, a0, a1) js_str_search(this, a0))
+  r.method_fx(sp, "slice", 2, ->(this, a0, a1) js_str_slice(js_this_str(this, "slice"), a0, a1))
+  r.method_fx(sp, "split", 2, ->(this, a0, a1) js_str_split(this, a0, a1))
+  r.method_fx(sp, "substring", 2, ->(this, a0, a1) js_str_substring(js_this_str(this, "substring"), a0, a1))
+  r.method_fx(sp, "substr", 2, ->(this, a0, a1) js_str_substr(js_this_str(this, "substr"), a0, a1))
+  r.method_fx(sp, "toLowerCase", 0, ->(this, a0, a1) js_str_case(js_this_str(this, "toLowerCase"), false))
+  r.method_fx(sp, "toUpperCase", 0, ->(this, a0, a1) js_str_case(js_this_str(this, "toUpperCase"), true))
+  r.method_fx(sp, "toLocaleLowerCase", 0, ->(this, a0, a1) js_str_case(js_this_str(this, "toLocaleLowerCase"), false))
+  r.method_fx(sp, "toLocaleUpperCase", 0, ->(this, a0, a1) js_str_case(js_this_str(this, "toLocaleUpperCase"), true))
+  r.method_fx(sp, "toString", 0, ->(this, a0, a1) js_this_string_value(this))
+  r.method_fx(sp, "valueOf", 0, ->(this, a0, a1) js_this_string_value(this))
+  r.method_fx(sp, "trim", 0, ->(this, a0, a1) js_str_trim(js_this_str(this, "trim"), true, true))
+  ts = r.method_fx(sp, "trimStart", 0, ->(this, a0, a1) js_str_trim(js_this_str(this, "trimStart"), true, false))
+  te = r.method_fx(sp, "trimEnd", 0, ->(this, a0, a1) js_str_trim(js_this_str(this, "trimEnd"), false, true))
   sp.define("trimLeft", ts, BUILTIN_ATTRS)
   sp.define("trimRight", te, BUILTIN_ATTRS)
-  r.method(sp, "isWellFormed", 0, ->(this, args, nt) js_str_well_formed?(js_this_str(this, "isWellFormed")))
-  r.method(sp, "toWellFormed", 0, ->(this, args, nt) js_str_to_well_formed(js_this_str(this, "toWellFormed")))
-  it = r.method(sp, SYM_ITERATOR, 0, ->(this, args, nt) js_string_iter(js_this_str(this, "\[Symbol.iterator]")))
+  r.method_fx(sp, "isWellFormed", 0, ->(this, a0, a1) js_str_well_formed?(js_this_str(this, "isWellFormed")))
+  r.method_fx(sp, "toWellFormed", 0, ->(this, a0, a1) js_str_to_well_formed(js_this_str(this, "toWellFormed")))
+  it = r.method_fx(sp, SYM_ITERATOR, 0, ->(this, a0, a1) js_string_iter(js_this_str(this, "\[Symbol.iterator]")))
   r.set_intrinsic("%StringProto_iterator%", it)
   hm = ["anchor:a:name", "big:big:", "blink:blink:", "bold:b:", "fixed:tt:", "fontcolor:font:color", "fontsize:font:size", "italics:i:", "link:a:href", "small:small:", "strike:strike:", "sub:sub:", "sup:sup:"]
   i = 0
@@ -951,7 +956,7 @@ js_install(->(r) js_install_string(r))
   r
 
 -> js_this_string_value(v)
-  return v if v.is_a?(String)
+  return v if js_string?(v)
   return v.internal if js_special?(v, "String") && js_string?(v.internal)
   js_throw_type("String.prototype.valueOf requires that 'this' be a String")
 

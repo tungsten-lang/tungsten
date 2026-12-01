@@ -11,8 +11,9 @@ in JS
 
 + Symbol
   ro :description
+  rw :hidden
   -> new(@description)
-    nil
+    @hidden = false
   -> to_s
     "Symbol(" + (@description == nil ? "" : @description) + ")"
 
@@ -41,7 +42,7 @@ in JS
   -> to_s
     @msg
 
-JS_DEADLINE_SEC = [~0.0]
+JS_DEADLINE_SEC = f64[1]
 JS_DEADLINE_TICKS = i64[1]
 # Nonzero: running script must stop now. JIT code never reaches js_check_deadline, so its loops
 # poll this flag (jit.w emit_intr_poll); a host that wants script stopped sets both (js_interrupt_request).
@@ -123,6 +124,7 @@ JS_THROW_LOG = [Env.get("JSRUN_THROWS", "") == "1" || Env.get("BLADE_JS_THROWS",
 
 -> js_throw(v)
   ccall("w_eputs", "\[js throw] " + js_inspect(v, 1)) if JS_THROW_LOG[0]
+  js_trace_throw(v) if JS_TRACE_ON[0]
   raise JS:Throw.new(v)
 
 # The JS value of anything raised: a JS throw, or a runtime error turned into a JS error.

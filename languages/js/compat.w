@@ -187,6 +187,24 @@
 # The running script's source and URL (locations for the timeline and errors).
 JS_TOP = ["", ""]
 
+# The position a script's source starts at in its resource (0-based line, column), for the
+# next js_run_script (a classic script inside an HTML document; 0, 0 for a file of its own).
+JS_SCRIPT_AT = [0, 0]
+
+-> js_run_script_at(src, name, line0, col0)
+  JS_SCRIPT_AT[0] = line0
+  JS_SCRIPT_AT[1] = col0
+  v = nil
+  begin
+    v = js_run_script(src, name)
+  rescue e
+    JS_SCRIPT_AT[0] = 0
+    JS_SCRIPT_AT[1] = 0
+    raise e
+  JS_SCRIPT_AT[0] = 0
+  JS_SCRIPT_AT[1] = 0
+  v
+
 -> js_run_script(src, name = "script")
   os = JS_TOP[0]
   ou = JS_TOP[1]
@@ -208,6 +226,7 @@ JS_TOP = ["", ""]
   v
 
 -> js_run_builtin(src, name)
+  JS_BUILTIN_SCRIPTS[name] = true
   wk_run(src, name)
 
 # Slow-script deadline per task (the old engine's watchdog; nothing checks it yet).

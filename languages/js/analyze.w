@@ -103,6 +103,7 @@ JA_EMPTY_ARR = []
 
 + JaFunc
   rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
+  rw :vm, :vm_n   # tier 0's register code for the body (wkvm.w): nil not yet, false never; calls before it
 
   -> new(@node, @parent, @index)
     @scope = nil
@@ -141,6 +142,8 @@ JA_EMPTY_ARR = []
     @param_nodes = []
     @param_copies = []
     @one_shot = false
+    @vm = nil
+    @vm_n = 0
     @method_kind = nil
     @is_static = false
     @home = false
@@ -168,10 +171,13 @@ JA_EMPTY_ARR = []
 
 + JaAnalysis
   rw :program, :funcs, :strict, :bind_count, :scope_count, :unsupported_counts, :src, :eval_mode, :url
+  rw :line0, :col0   # where the source starts in its resource (a script inside an HTML page)
 
   -> new(@program, @strict)
     @src = nil
     @url = nil
+    @line0 = 0
+    @col0 = 0
     @eval_mode = false
     @funcs = []
     @bind_count = 0

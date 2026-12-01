@@ -61,6 +61,8 @@ FN_INLINE = 4
 FNV_DONE = 64          # name/length were made real properties
 FNV_PROTO = 32         # prototype was created (or a script defined it)
 FNV_CTOR = 16          # (natives) callable with new
+FNV_HOST = 32          # (natives) a host (Web IDL) function: its source text names an
+                       # accessor by its attribute alone, as JavaScriptCore prints it
 
 + Function < JS:Base
   rw :code, :env, :s0, :s1, :s2, :s3
@@ -195,9 +197,11 @@ FNV_CTOR = 16          # (natives) callable with new
 
 + NativeFunction < JS:Base
   rw :fn, :name, :len, :data, :s0, :s1, :realm
+  rw :fx   # the fixed-arity entry (Realm#method_fx), or nil
 
   -> new(@shape, @fn, @name, @len)
     @ext = nil
+    @fx = nil
     @data = nil
     @s0 = nil
     @s1 = nil
@@ -214,6 +218,14 @@ FNV_CTOR = 16          # (natives) callable with new
   -> set_ctor
     ob = wvalue_bits(self) ## i64
     jsr_set_kind(ob, jsr_kind(ob) | FNV_CTOR)
+    nil
+
+  -> host?
+    (jsr_kind(wvalue_bits(self) ## i64) & FNV_HOST) != 0
+
+  -> set_host
+    ob = wvalue_bits(self) ## i64
+    jsr_set_kind(ob, jsr_kind(ob) | FNV_HOST)
     nil
 
   -> get_virtual(key)
@@ -318,6 +330,7 @@ NF_INLINE = 2
   f
 
 -> js_call_native(f, this, args, nt)
+  return js_trace_native(f, this, args, nt) if JS_TRACE_ON[0]
   fr = f.realm
   if fr == nil || fr == JS_REALM[0]
     return f.fn.call(this, args, nt)
@@ -357,6 +370,12 @@ JS_NO_ARGS = []
 -> js_call_slow(f, this, argc, a0, a1, a2, a3, more)
   k = jsr_kind(wvalue_bits(f) ## i64) & 15
   if k == KIND_NATIVE
+    if argc <= 2
+      nf = f ## JS:NativeFunction
+      fx = nf.fx
+      if fx != nil
+        fr = nf.realm
+        return fx.call(this, a0, a1) if fr == nil || fr == JS_REALM[0]
     return js_call_native(f, this, js_args_array(argc, a0, a1, a2, a3, more), nil)
   if k == KIND_BOUND
     return js_call_arr(f.target, f.bthis, f.args + js_args_array(argc, a0, a1, a2, a3, more))

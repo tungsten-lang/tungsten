@@ -403,40 +403,40 @@ js_install(->(r) js_install_object(r))
   fp = r.function_proto
   # Object
   oc = r.constructor("Object", 1, ->(this, args, nt) js_object_ctor(this, args, nt), op)
-  r.method(oc, "keys", 1, ->(this, args, nt) js_object_keys(js_arg(args, 0), :keys))
-  r.method(oc, "values", 1, ->(this, args, nt) js_object_keys(js_arg(args, 0), :values))
-  r.method(oc, "entries", 1, ->(this, args, nt) js_object_keys(js_arg(args, 0), :entries))
+  r.method_fx(oc, "keys", 1, ->(this, a0, a1) js_object_keys(a0, :keys))
+  r.method_fx(oc, "values", 1, ->(this, a0, a1) js_object_keys(a0, :values))
+  r.method_fx(oc, "entries", 1, ->(this, a0, a1) js_object_keys(a0, :entries))
   r.method(oc, "assign", 2, ->(this, args, nt) js_object_assign(js_arg(args, 0), args, 1))
-  r.method(oc, "freeze", 1, ->(this, args, nt) js_freeze(js_arg(args, 0)))
-  r.method(oc, "seal", 1, ->(this, args, nt) js_set_integrity(js_arg(args, 0), :sealed))
-  r.method(oc, "preventExtensions", 1, ->(this, args, nt) js_prevent_ext(js_arg(args, 0)))
-  r.method(oc, "isFrozen", 1, ->(this, args, nt) js_test_integrity(js_arg(args, 0), :frozen))
-  r.method(oc, "isSealed", 1, ->(this, args, nt) js_test_integrity(js_arg(args, 0), :sealed))
-  r.method(oc, "isExtensible", 1, ->(this, args, nt) js_object?(js_arg(args, 0)) && jextensible?(js_arg(args, 0)))
-  r.method(oc, "getPrototypeOf", 1, ->(this, args, nt) jget_prototype_of(js_to_obj(js_arg(args, 0))))
-  r.method(oc, "setPrototypeOf", 2, ->(this, args, nt) js_object_set_proto(js_arg(args, 0), js_arg(args, 1)))
-  r.method(oc, "create", 2, ->(this, args, nt) js_object_create(js_arg(args, 0), js_arg(args, 1)))
+  r.method_fx(oc, "freeze", 1, ->(this, a0, a1) js_freeze(a0))
+  r.method_fx(oc, "seal", 1, ->(this, a0, a1) js_set_integrity(a0, :sealed))
+  r.method_fx(oc, "preventExtensions", 1, ->(this, a0, a1) js_prevent_ext(a0))
+  r.method_fx(oc, "isFrozen", 1, ->(this, a0, a1) js_test_integrity(a0, :frozen))
+  r.method_fx(oc, "isSealed", 1, ->(this, a0, a1) js_test_integrity(a0, :sealed))
+  r.method_fx(oc, "isExtensible", 1, ->(this, a0, a1) js_object?(a0) && jextensible?(a0))
+  r.method_fx(oc, "getPrototypeOf", 1, ->(this, a0, a1) jget_prototype_of(js_to_obj(a0)))
+  r.method_fx(oc, "setPrototypeOf", 2, ->(this, a0, a1) js_object_set_proto(a0, a1))
+  r.method_fx(oc, "create", 2, ->(this, a0, a1) js_object_create(a0, a1))
   r.method(oc, "defineProperty", 3, ->(this, args, nt) js_define_property_or_throw(js_req_obj(js_arg(args, 0), "Object.defineProperty"), js_to_property_key(js_arg(args, 1)), js_to_desc(js_arg(args, 2))))
-  r.method(oc, "defineProperties", 2, ->(this, args, nt) js_object_define_properties(js_req_obj(js_arg(args, 0), "Object.defineProperties"), js_arg(args, 1)))
-  r.method(oc, "getOwnPropertyNames", 1, ->(this, args, nt) r.adopt_array(jown_keys(js_to_obj(js_arg(args, 0))).select(->(k) js_string?(k))))
-  r.method(oc, "getOwnPropertySymbols", 1, ->(this, args, nt) r.adopt_array(jown_keys(js_to_obj(js_arg(args, 0))).select(->(k) k.is_a?(JS:Symbol))))
-  r.method(oc, "getOwnPropertyDescriptor", 2, ->(this, args, nt) js_get_own_desc(js_arg(args, 0), js_arg(args, 1)))
-  r.method(oc, "getOwnPropertyDescriptors", 1, ->(this, args, nt) js_get_own_descs(js_to_obj(js_arg(args, 0))))
-  r.method(oc, "is", 2, ->(this, args, nt) js_same_value(js_arg(args, 0), js_arg(args, 1)))
-  r.method(oc, "fromEntries", 1, ->(this, args, nt) js_object_from_entries(js_arg(args, 0)))
-  r.method(oc, "hasOwn", 2, ->(this, args, nt) js_object_has_own(js_arg(args, 0), js_arg(args, 1)))
-  r.method(oc, "groupBy", 2, ->(this, args, nt) js_object_group_by(js_arg(args, 0), js_arg(args, 1), false))
+  r.method_fx(oc, "defineProperties", 2, ->(this, a0, a1) js_object_define_properties(js_req_obj(a0, "Object.defineProperties"), a1))
+  r.method_fx(oc, "getOwnPropertyNames", 1, ->(this, a0, a1) r.adopt_array(jown_keys(js_to_obj(a0)).select(->(k) js_string?(k))))
+  r.method_fx(oc, "getOwnPropertySymbols", 1, ->(this, a0, a1) r.adopt_array(jown_keys(js_to_obj(a0)).select(->(k) k.is_a?(JS:Symbol))))
+  r.method_fx(oc, "getOwnPropertyDescriptor", 2, ->(this, a0, a1) js_get_own_desc(a0, a1))
+  r.method_fx(oc, "getOwnPropertyDescriptors", 1, ->(this, a0, a1) js_get_own_descs(js_to_obj(a0)))
+  r.method_fx(oc, "is", 2, ->(this, a0, a1) js_same_value(a0, a1))
+  r.method_fx(oc, "fromEntries", 1, ->(this, a0, a1) js_object_from_entries(a0))
+  r.method_fx(oc, "hasOwn", 2, ->(this, a0, a1) js_object_has_own(a0, a1))
+  r.method_fx(oc, "groupBy", 2, ->(this, a0, a1) js_object_group_by(a0, a1, false))
   # Object.prototype
-  r.method(op, "hasOwnProperty", 1, ->(this, args, nt) js_has_own(this, js_arg(args, 0)))
-  r.method(op, "isPrototypeOf", 1, ->(this, args, nt) js_is_proto_of(this, js_arg(args, 0)))
-  r.method(op, "propertyIsEnumerable", 1, ->(this, args, nt) js_prop_is_enum(this, js_arg(args, 0)))
-  r.method(op, "toString", 0, ->(this, args, nt) js_object_to_string(this))
-  r.method(op, "toLocaleString", 0, ->(this, args, nt) js_invoke(this, "toString", []))
-  r.method(op, "valueOf", 0, ->(this, args, nt) js_to_obj(this))
-  r.method(op, "__defineGetter__", 2, ->(this, args, nt) js_define_legacy_accessor(this, js_arg(args, 0), js_arg(args, 1), true))
-  r.method(op, "__defineSetter__", 2, ->(this, args, nt) js_define_legacy_accessor(this, js_arg(args, 0), js_arg(args, 1), false))
-  r.method(op, "__lookupGetter__", 1, ->(this, args, nt) js_lookup_accessor(this, js_arg(args, 0), true))
-  r.method(op, "__lookupSetter__", 1, ->(this, args, nt) js_lookup_accessor(this, js_arg(args, 0), false))
+  r.method_fx(op, "hasOwnProperty", 1, ->(this, a0, a1) js_has_own(this, a0))
+  r.method_fx(op, "isPrototypeOf", 1, ->(this, a0, a1) js_is_proto_of(this, a0))
+  r.method_fx(op, "propertyIsEnumerable", 1, ->(this, a0, a1) js_prop_is_enum(this, a0))
+  r.method_fx(op, "toString", 0, ->(this, a0, a1) js_object_to_string(this))
+  r.method_fx(op, "toLocaleString", 0, ->(this, a0, a1) js_invoke(this, "toString", []))
+  r.method_fx(op, "valueOf", 0, ->(this, a0, a1) js_to_obj(this))
+  r.method_fx(op, "__defineGetter__", 2, ->(this, a0, a1) js_define_legacy_accessor(this, a0, a1, true))
+  r.method_fx(op, "__defineSetter__", 2, ->(this, a0, a1) js_define_legacy_accessor(this, a0, a1, false))
+  r.method_fx(op, "__lookupGetter__", 1, ->(this, a0, a1) js_lookup_accessor(this, a0, true))
+  r.method_fx(op, "__lookupSetter__", 1, ->(this, a0, a1) js_lookup_accessor(this, a0, false))
   r.getter(op, "__proto__", ->(this, args, nt) js_proto_getter(this), ->(this, args, nt) js_proto_setter(this, js_arg(args, 0)))
   # Function
   r.constructor("Function", 1, ->(this, args, nt) js_function_ctor(args, :normal, nt), fp)
@@ -445,9 +445,9 @@ js_install(->(r) js_install_object(r))
   # (copies, not slices: a slice registers a persistent view and borrows the caller's list)
   fc_fn = r.method(fp, "call", 1, ->(this, args, nt) js_fn_call(this, args))
   r.set_intrinsic("%FunctionProto_call%", fc_fn)
-  r.method(fp, "apply", 2, ->(this, args, nt) js_fn_apply(this, js_arg(args, 0), js_arg(args, 1)))
+  r.method_fx(fp, "apply", 2, ->(this, a0, a1) js_fn_apply(this, a0, a1))
   r.method(fp, "bind", 1, ->(this, args, nt) js_bind(this, js_arg(args, 0), args.size > 1 ? js_arr_copy(args, 1, args.size - 1) : JS_NO_ARGS))
-  r.method(fp, "toString", 0, ->(this, args, nt) js_fn_to_string(this))
+  r.method_fx(fp, "toString", 0, ->(this, a0, a1) js_fn_to_string(this))
   hi = r.native("\[Symbol.hasInstance]", 1, ->(this, args, nt) js_ordinary_has_instance(this, js_arg(args, 0)))
   fp.define(SYM_HAS_INSTANCE, hi, 0)
   r.set_intrinsic("%FunctionProto_hasInstance%", hi)
@@ -463,8 +463,8 @@ js_install(->(r) js_install_object(r))
   bp = js_new_special(op, "Boolean")
   bp.internal = false
   r.constructor("Boolean", 1, ->(this, args, nt) js_boolean_ctor(args, nt), bp)
-  r.method(bp, "toString", 0, ->(this, args, nt) js_this_bool(this) ? "true" : "false")
-  r.method(bp, "valueOf", 0, ->(this, args, nt) js_this_bool(this))
+  r.method_fx(bp, "toString", 0, ->(this, a0, a1) js_this_bool(this) ? "true" : "false")
+  r.method_fx(bp, "valueOf", 0, ->(this, a0, a1) js_this_bool(this))
   # Symbol
   sp = js_new_special(op, "Symbol")
   sc = r.constructor("Symbol", 0, ->(this, args, nt) js_symbol_ctor(args, nt), sp)
@@ -474,10 +474,10 @@ js_install(->(r) js_install_object(r))
   while i < n_wk
     sc.define(wk[i][0], wk[i][1], 0)
     i += 1
-  r.method(sc, "for", 1, ->(this, args, nt) r.symbol_for(js_to_string(js_arg(args, 0))))
-  r.method(sc, "keyFor", 1, ->(this, args, nt) js_symbol_key_for(r, js_arg(args, 0)))
-  r.method(sp, "toString", 0, ->(this, args, nt) js_this_symbol(this).to_s)
-  r.method(sp, "valueOf", 0, ->(this, args, nt) js_this_symbol(this))
+  r.method_fx(sc, "for", 1, ->(this, a0, a1) r.symbol_for(js_to_string(a0)))
+  r.method_fx(sc, "keyFor", 1, ->(this, a0, a1) js_symbol_key_for(r, a0))
+  r.method_fx(sp, "toString", 0, ->(this, a0, a1) js_this_symbol(this).to_s)
+  r.method_fx(sp, "valueOf", 0, ->(this, a0, a1) js_this_symbol(this))
   r.getter(sp, "description", ->(this, args, nt) js_this_symbol(this).description)
   tp = r.native("\[Symbol.toPrimitive]", 1, ->(this, args, nt) js_this_symbol(this))
   sp.define(SYM_TO_PRIMITIVE, tp, ATTR_C)
@@ -490,9 +490,9 @@ js_install(->(r) js_install_object(r))
   # JSC gives each error an own `stack` data property (js_error_locate); the
   # Error.prototype.stack accessor proposal is only for the test262 runner
   r.getter(ep, "stack", ->(this, args, nt) js_error_stack_get(this), ->(this, args, nt) js_error_stack_set(this, ep, js_arg(args, 0))) if JS_NON_SAFARI_FEATURES[0]
-  r.method(ep, "toString", 0, ->(this, args, nt) js_error_to_string(this))
-  r.method(ec, "captureStackTrace", 1, ->(this, args, nt) js_capture_stack(js_arg(args, 0)))
-  r.method(ec, "isError", 1, ->(this, args, nt) js_special?(js_arg(args, 0), "Error"))
+  r.method_fx(ep, "toString", 0, ->(this, a0, a1) js_error_to_string(this))
+  r.method_fx(ec, "captureStackTrace", 0, ->(this, a0, a1) js_capture_stack(a0))
+  r.method_fx(ec, "isError", 1, ->(this, a0, a1) js_special?(a0, "Error"))
   ec.define("stackTraceLimit", ~100.0, ATTR_ALL)
   kinds = ["TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError"]
   i = 0
@@ -511,18 +511,18 @@ js_install(->(r) js_install_object(r))
   sep.define("message", "", BUILTIN_ATTRS)
   # globals (NaN, Infinity and undefined are defined by js_new_realm)
   g = r.global
-  ev = r.method(g, "eval", 1, ->(this, args, nt) js_indirect_eval(js_arg(args, 0)))
+  ev = r.method_fx(g, "eval", 1, ->(this, a0, a1) js_indirect_eval(a0))
   r.set_intrinsic("eval", ev)
-  r.method(g, "parseInt", 2, ->(this, args, nt) js_parse_int(js_to_string(js_arg(args, 0)), js_arg(args, 1)))
-  r.method(g, "parseFloat", 1, ->(this, args, nt) js_parse_float(js_to_string(js_arg(args, 0))))
-  r.method(g, "isNaN", 1, ->(this, args, nt) js_is_nan?(js_to_number(js_arg(args, 0))))
-  r.method(g, "isFinite", 1, ->(this, args, nt) js_finite?(js_to_number(js_arg(args, 0))))
-  r.method(g, "encodeURIComponent", 1, ->(this, args, nt) js_uri_encode(js_to_string(js_arg(args, 0)), JS_URI_UNRESERVED_COMP))
-  r.method(g, "encodeURI", 1, ->(this, args, nt) js_uri_encode(js_to_string(js_arg(args, 0)), JS_URI_UNRESERVED_FULL))
-  r.method(g, "decodeURIComponent", 1, ->(this, args, nt) js_uri_decode(js_to_string(js_arg(args, 0)), ""))
-  r.method(g, "decodeURI", 1, ->(this, args, nt) js_uri_decode(js_to_string(js_arg(args, 0)), ";/?:@&=+$,#"))
-  r.method(g, "escape", 1, ->(this, args, nt) js_escape(js_to_string(js_arg(args, 0))))
-  r.method(g, "unescape", 1, ->(this, args, nt) js_unescape(js_to_string(js_arg(args, 0))))
+  r.method_fx(g, "parseInt", 2, ->(this, a0, a1) js_parse_int(js_to_string(a0), a1))
+  r.method_fx(g, "parseFloat", 1, ->(this, a0, a1) js_parse_float(js_to_string(a0)))
+  r.method_fx(g, "isNaN", 1, ->(this, a0, a1) js_is_nan?(js_to_number(a0)))
+  r.method_fx(g, "isFinite", 1, ->(this, a0, a1) js_finite?(js_to_number(a0)))
+  r.method_fx(g, "encodeURIComponent", 1, ->(this, a0, a1) js_uri_encode(js_to_string(a0), JS_URI_UNRESERVED_COMP))
+  r.method_fx(g, "encodeURI", 1, ->(this, a0, a1) js_uri_encode(js_to_string(a0), JS_URI_UNRESERVED_FULL))
+  r.method_fx(g, "decodeURIComponent", 1, ->(this, a0, a1) js_uri_decode(js_to_string(a0), ""))
+  r.method_fx(g, "decodeURI", 1, ->(this, a0, a1) js_uri_decode(js_to_string(a0), ";/?:@&=+$,#"))
+  r.method_fx(g, "escape", 1, ->(this, a0, a1) js_escape(js_to_string(a0)))
+  r.method_fx(g, "unescape", 1, ->(this, a0, a1) js_unescape(js_to_string(a0)))
   nil
 
 -> js_prevent_ext(o)
@@ -698,6 +698,22 @@ js_install(->(r) js_install_object(r))
 
 # ---- functions ----
 
+# HostGetCodeForEval (ECMA-262 PerformEval): the host's code-like objects (a browser's
+# TrustedScript) evaluate as their text. JS_EVAL_CODE_HOOK ->(v) answers a string or nil.
+JS_EVAL_CODE_HOOK = [nil]
+
+-> js_eval_code(v)
+  return v if JS_EVAL_CODE_HOOK[0] == nil || !js_object?(v)
+  s = JS_EVAL_CODE_HOOK[0].call(v)
+  js_string?(s) ? s : v
+
+# A symbol the host keys internal slots with: Reflect.ownKeys, Object.getOwnPropertySymbols
+# and every other key listing leave it out (JavaScriptCore's private symbols).
+-> js_hidden_symbol(desc)
+  s = JS:Symbol.new(desc)
+  s.hidden = true
+  s
+
 # Source text of a function made from script, when tier 0 can give it (a ->(f) hook).
 JS_FN_SOURCE_HOOK = [nil]
 
@@ -728,18 +744,57 @@ JS_FN_SOURCE_HOOK = [nil]
     i += 1
   true
 
+# Function.prototype.toString as JavaScriptCore answers it. Code without source text (natives,
+# and functions of the host's builtin scripts) prints as "function NAME() {\n    [native code]\n}"
+# with the function's own (internal) name: a host accessor by its attribute name alone, an
+# ECMAScript accessor with its "get "/"set " (as JSC does, bar the few in JS_ES_PLAIN_ACCESSORS),
+# a bound function by its name less one "bound ", a callable proxy as "ProxyObject". (The
+# host marks its functions; js_mark_plain_accessors marks the ECMAScript ones JSC prints bare.)
 -> js_fn_to_string(f)
   k = jsr_kind(wvalue_bits(f) ## i64) & 15
   if k == KIND_FUNCTION
-    if JS_FN_SOURCE_HOOK[0] != nil
+    builtin = js_builtin_code?(f.code)
+    if JS_FN_SOURCE_HOOK[0] != nil && !builtin
       s = JS_FN_SOURCE_HOOK[0].call(f)
       return s if s != nil
-    return "function " + f.code.name.to_s + "() { \[native code] }"
+    nm = f.code.name.to_s
+    nm = js_strip_accessor_prefix(nm) if builtin
+    return js_native_source(js_valid_native_fn_name?(nm) ? nm : "")
   if k == KIND_NATIVE
-    nm = js_to_string(jget(f, "name"))
-    return "function " + (js_valid_native_fn_name?(nm) ? nm : "") + "() { \[native code] }"
-  return "function () { \[native code] }" if js_callable?(f)
+    nm = f.name
+    nm = "" if !js_string?(nm)
+    nm = js_strip_accessor_prefix(nm) if f.host?
+    return js_native_source(nm)
+  if k == KIND_BOUND
+    nm = f.get_own("name")
+    nm = js_string?(nm) ? nm : ""
+    nm = nm.slice(6, nm.size - 6) if nm.starts_with?("bound ")
+    return js_native_source(js_valid_native_fn_name?(nm) ? nm : "")
+  return js_native_source("ProxyObject") if js_proxy?(f) && js_callable?(f)
+  return js_native_source("") if js_callable?(f)
   js_throw_type("Type error")
+
+-> js_native_source(nm)
+  "function " + nm + "() {\n    \[native code]\n}"
+
+-> js_strip_accessor_prefix(nm)
+  return nm.slice(4, nm.size - 4) if nm.starts_with?("get ") || nm.starts_with?("set ")
+  nm
+
+# Scripts the host runs as builtins (js_run_builtin): their functions have no source text.
+JS_BUILTIN_SCRIPTS = {}
+
+-> js_builtin_code?(c)
+  return false if c == nil || JS_BUILTIN_SCRIPTS.size == 0
+  jf = c.node
+  return false if !jf.is_a?(JaFunc) || jf.analysis == nil
+  u = jf.analysis.url
+  js_string?(u) && JS_BUILTIN_SCRIPTS.has_key?(u)
+
+# A host function: prints as the host's (see js_fn_to_string).
+-> js_mark_host_fn(f)
+  f.set_host if (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_NATIVE
+  f
 
 # Function.prototype.apply, with JSC's messages.
 -> js_fn_apply(f, this_arg, arr)
@@ -822,6 +877,7 @@ JS_FUNCTION_CHECK_HOOK = [nil]
   f
 
 -> js_indirect_eval(src)
+  src = js_eval_code(src) if !js_string?(src)
   return src if !js_string?(src)
   js_throw(js_make_error("EvalError", "eval is not available")) if JS_EVAL_HOOK[0] == nil
   JS_EVAL_HOOK[0].call(src)

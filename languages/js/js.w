@@ -20,6 +20,7 @@ use main
 use units
 use unit_rt
 use walk
+use wkvm
 use sm_coro
 use module
 use jit_mem

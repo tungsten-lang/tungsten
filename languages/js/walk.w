@@ -63,14 +63,22 @@ WK_RETURN = 3
     @pos = 0
     @caller = nil
     l = @locals
-    while l.size > n
-      l.pop
-    i = 0
-    while i < l.size
-      l[i] = nil
-      i += 1
-    while l.size < n
-      l.push(nil)
+    # (a released activation's locals are all nil: they only grow, never shrink, here)
+    if n == 0
+      wk_clear_locals(l)
+    else
+      while l.size < n
+        l.push(nil)
+    self
+
+  # A call's arguments and caller (wk_vm_invoke), with the environment it enters on.
+  -> args_in(argc, a0, a1, a2, a3, caller)
+    @argc = argc
+    @a0 = a0
+    @a1 = a1
+    @a2 = a2
+    @a3 = a3
+    @caller = caller
     self
 
 # Activations are reused: a call takes one from the pool and returns it when it returns
@@ -164,6 +172,9 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
       GC.enable if pause_gc
     if mode == nil && WK_PARSE_CACHE_HOOK[1] != nil
       WK_PARSE_CACHE_HOOK[1].call(src, url, [prog, an], (clock() - t_parse0) * ~1000.0)
+  if mode == nil
+    an.line0 = JS_SCRIPT_AT[0]
+    an.col0 = JS_SCRIPT_AT[1]
   r0 = JS_REALM[0]
   r0.analyses.push(an) if !JS_GC_ON[0] && r0 != nil && r0.analyses != nil
   # (the host may load the script's compiled unit here: runtime/units.w)
@@ -226,7 +237,7 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
     an = jf.analysis
     ev = an.eval_mode
     top = jf.script || (ev && an.funcs != nil && an.funcs.size > 0 && jf == an.funcs[0])
-    loc = ev ? "" : js_src_location(an.src, an.url, wk_act_offset(a))
+    loc = ev ? "" : js_src_location(an.src, an.url, wk_act_offset(a), an.line0, an.col0)
     if top
       out.push((ev ? "eval code@" : "global code@") + loc)
       out.push("eval@\[native code]") if ev && an.url != "Function"
@@ -279,7 +290,7 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
   return ["", 1, 1] if a == nil || a.f == nil
   an = a.f.analysis
   lc = js_src_linecol(an.src, wk_act_offset(a))
-  [an.url == nil ? "" : an.url, lc[0], lc[1]]
+  [an.url == nil ? "" : an.url, lc[0] + an.line0, lc[0] == 1 ? lc[1] + an.col0 : lc[1]]
 
 JS_STACK_HOOK[0] = ->() wk_stack_lines()
 JS_CALL_TEXT_HOOK[0] = ->() wk_call_text()
@@ -429,9 +440,12 @@ WK_JIT_OSR_THRESH = 16
       c.ctor_rsh = nil
       if ok_jit && (!c.node.has_tail || JS_CALL_DEPTH[0] < 64)
         return jit_enter_fn(c, f, this, argc, a0, a1, a2, a3, more)
+  if more == nil
+    vc = wk_vm_lean(c)
+    return wk_vm_invoke(vc, c.node, f, this, argc, a0, a1, a2, a3) if vc != nil
   wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
 
-JS_CALL_DEPTH = [0]
+JS_CALL_DEPTH = i64[1]
 
 # Current native frame/stack pointer for Tier-0 + JIT stack-overflow guard.
 fn jit_cur_sp() () i64
@@ -558,7 +572,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         raise ex
       JS_REALM[0] = saved_realm
       return r
-    act = wk_act(jf, f, js_fenv(f), this, jf.nlocals) ## WkAct
+    vc = jf.vm
+    act = wk_act(jf, f, js_fenv(f), this, vc != nil && vc != false ? vc.nregs : jf.nlocals) ## WkAct
     act.argc = argc
     act.args = more
     act.a0 = a0
@@ -718,6 +733,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   wk_body(jf, act)
 
 -> wk_enter(jf, act, argc, a0, a1, a2, a3, more)
+  jf = jf ## JaFunc
+  c = jf.vm
+  return wk_vm_enter(c, jf, act, argc, a0, a1, a2, a3) if c != nil && c != false && c.pl != nil
   wk_prologue(jf, act, argc, a0, a1, a2, a3, more)
   wk_body(jf, act)
 
@@ -725,8 +743,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   jf = jf ## JaFunc
   act = act ## WkAct
   n = jf.node
+  c = wk_vm_ready(jf)
   if jf.arrow && n.has?(F_EXPR_BODY)
-    return wk_ev(n.b, act)
+    return c != false ? wk_vm_run(c, act) : wk_ev(n.b, act)
   if jf.body_scope != nil && jf.body_scope.has_dispose
     prev_disp = act.disp
     my_cap = JS:DisposeCap.new
@@ -743,6 +762,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   # (n.d false: the body declares no functions, as wk_block notes for blocks)
   if n.d != false
     n.d = false if !wk_hoist_functions(n.b, act)
+  return wk_vm_run(c, act) if c != false
   wk_stmts(n.b, act)
   act.sig == WK_RETURN ? act.rv : nil
 
@@ -853,6 +873,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_bind_array(p, v, act, decl)
   wk_throw_nullish(v, act, p) if js_nullish?(v)
+  return wk_bind_array_dense(p, v, act, decl) if js_array?(v) && (jsr_aflags(wvalue_bits(v) ## i64) & 15) == JS_AF_ARRAY && wk_array_iter_plain?(v)
   rec = js_get_iterator(v)
   begin
     i = 0
@@ -901,6 +922,69 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     js_iter_close_quiet(rec)
     raise ex
   js_iter_close(rec) if !rec.done
+  nil
+
+# Iterating array a is the built-in ArrayIterator and closing one does nothing (no return
+# method on its prototype chain): destructuring may read the elements in place.
+-> wk_array_iter_plain?(a)
+  return false if !js_array_iter_pristine?(a)
+  aip = js_realm().intrinsics["%ArrayIteratorPrototype%"]
+  aip == nil || !jhas_property?(aip, "return")
+
+# wk_bind_array for such an array: each step reads the next element (a hole: undefined)
+# while the index is below the current length; once past it the iteration is done.
+-> wk_bind_array_dense(p, v, act, decl)
+  p = p ## JsNode
+  ai = 0
+  done = false
+  i = 0
+  while i < p.list.size
+    e = p.list[i]
+    t = e == nil ? nil : (e.kind == :rest || e.kind == :assign_pattern ? e.a : e)
+    mem = !decl && t != nil && t.kind == :member
+    sup_mem = mem && t.a.kind == :super
+    mo = nil
+    mk = nil
+    sthis = nil
+    if sup_mem
+      sthis = wk_this_for(t.a, act)
+      mk = t.has?(F_COMPUTED) ? js_to_property_key(wk_ev(t.b, act)) : t.b.str
+      fo = wk_special(t.a, act, :fo)
+      mo = jget_prototype_of(fo.home)
+    elsif mem
+      mo = wk_ev(t.a, act)
+      mk = t.b.kind == :private_name ? wk_read_ref(t.b.x, act) : (t.has?(F_COMPUTED) ? wk_ev(t.b, act) : t.b.str)
+    x = nil
+    if e != nil && e.kind == :rest
+      rest = []
+      while !done
+        if ai < v.size
+          y = v[ai]
+          ai += 1
+          rest.push(wk_same?(y, JS_HOLE) ? nil : y)
+        else
+          done = true
+      x = js_mark_array(rest)
+    elsif !done && ai < v.size
+      x = v[ai]
+      ai += 1
+      x = nil if wk_same?(x, JS_HOLE)
+    else
+      done = true
+    if sup_mem
+      x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
+      js_throw_type("null is not an object") if mo == JS_NULL
+      ok = jset(mo, mk, x, js_enc_recv(sthis))
+      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+    elsif mem
+      x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
+      if t.b.kind == :private_name
+        js_priv_set(mo, mk, x)
+      else
+        js_setv(mo, mk, x, act.f.strict)
+    elsif e != nil
+      wk_bind(e.kind == :rest ? e.a : e, x, act, decl)
+    i += 1
   nil
 
 -> wk_bind_object(p, v, act, decl)
@@ -1757,7 +1841,15 @@ WK_REF_FE = 0 - (1 << 45)
   # the right side is evaluated in the head's scope (its let bindings' dead zone), as the
   # analysis resolved it
   wk_scope_enter(fs, act) if fs.is_a?(JaScope)
-  iter_obj = wk_ev(s.b, act)
+  wk_for_of_from(s, act, labels, saved, wk_ev(s.b, act))
+
+# The rest of a for-of once its iterable is evaluated (also tier 0's register code's way to
+# run one over anything but a plain array or string, wkvm.w).
+-> wk_for_of_from(s, act, labels, saved, iter_obj)
+  s = s ## JsNode
+  act = act ## WkAct
+  fs = s.x
+  is_using = s.a.kind == :var_decl && s.a.str == "using"
   # Fast zero-allocation dense Array for..of (avoids ArrayIterator + {value,done} allocations per element!)
   if !is_using && iter_obj.is_a?(Array) && (jsr_aflags(wvalue_bits(iter_obj) ## i64) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(iter_obj)
     begin
@@ -2240,10 +2332,14 @@ WK_SHORT = WkShort.new
   if b.global? && b.kind != :import && b.kind != :dyn_eval && !act.f.dynamic
     # (wk_read_ref's global case, knowing the node: a missing global's ReferenceError
     # points past the name, as JSC's stack does)
-    c = wk_cell(b)
-    if c.value == JS_HOLE
+    c = wk_cell(b) ## JS:GlobalCell
+    v = c.value
+    if wk_same?(v, JS_HOLE)
       js_throw_reference("Cannot access '" + b.name + "' before initialization.") if b.kind == :lexical || js_lexical_map().has_key?(b.name)
       act.pos = e
+    # (a script-level let/const/class: its cell is the lexical map's own entry, the one
+    # js_gget's slow path, taken for every const, would look up by name)
+    return v if b.kind == :lexical
     return js_gget(c)
   wk_read_ref(ref, act)
 
@@ -2881,6 +2977,7 @@ WK_POLY_JIT_CNTS = {}
 # Direct eval: the code is analysed below the call's scope and runs as an arrow there,
 # on the caller's environment and this; its completion value is the result.
 -> wk_direct_eval(src, act, sc)
+  src = js_eval_code(src) if !js_string?(src)
   return src if !js_string?(src)
   p = JsParser.new(src, false)
   p.ctx = p.ctx | C_STRICT if act.f.strict

@@ -4,6 +4,7 @@
 
 use prims
 use gc_core
+use trace
 use value
 use object
 use function

@@ -1,0 +1,180 @@
+-- Action of the target compact level on the selected determinant in the theta datum.
+import modular.principal_source_datum
+import modular.compact_point_datum
+
+-> cmat.selected_block (e : ℕ → ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (e i) (e j)
+
+-- The complement of the selected coordinates is invariant after reduction.
+-> cmat.residue_parabolic (n r : ℕ) (w : ℂ → ℝ) (e : ℕ → ℕ) (A : Mat n n) : Prop :=
+  ∀ i<r, ∀ k<n, (∀ t<r, e t≠k) → nfres.cong w (A (e i) k) complex.zero
+
++ csum.on_injection (n r : ℕ) (e : ℕ → ℕ) (f : ℕ → ℂ) (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u) :
+    csum n (fun k => if (∃ t<r, e t=k) then f k else complex.zero)=csum r (fun t => f (e t))
+  set b := fun k t => if k=e t then f k else complex.zero with hb
+  have inner : ∀ k<n, (if (∃ t<r, e t=k) then f k else complex.zero)=csum r (b k)
+    intro k kk; by_cases hit : ∃ t<r, e t=k
+    · obtain ⟨t,tt,eq⟩ := hit; rw [if_pos (by exact ⟨t,tt,eq⟩),←csum.single r t (fun _ => f k) tt]; apply csum.congr; intro u uu
+      by_cases same : u=t
+      · rw [same,hb,if_pos (by rfl),if_pos eq.symm]
+      · rw [if_neg same,hb,if_neg (by intro h; exact same (inj u uu t tt (by rw [←h,eq])))]
+    · rw [if_neg hit]; symm; apply csum.zero_of_all_zero; intro t tt; rw [hb,if_neg (by intro h; exact hit ⟨t,tt,h.symm⟩)]
+  rw [csum.congr n _ (fun k => csum r (b k)) inner,csum.swap]; apply csum.congr; intro t tt; rw [hb]; exact csum.single n (e t) f (bound t tt)
+
++ cmat.residue_parabolic.selected_product (n r p : ℕ) (e : ℕ → ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A : Mat n n) (X : ℕ → ℕ → ℂ) (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u)
+    (par : cmat.residue_parabolic n r w e A) (j : ℕ) (ints : ∀ k<n, w (X k j)≤1) (i : ℕ) (ii : i<r) :
+    nfres.cong w (cmat.mul n A X (e i) j) (cmat.mul r (cmat.selected_block e A) (fun t => X (e t)) i j)
+  set f := fun k => complex.mul (A (e i) k) (X k j) with hf
+  have cut := csum.on_injection n r e f bound inj
+  have picked : (fun t => f (e t))=(fun t => complex.mul (A (e i) (e t)) (X (e t) j)) := by rw [hf]
+  rw [picked] at cut; unfold cmat.mul cmat.selected_block; rw [←hf,←cut]; apply nfres.cong.csum p w pw; intro k kk
+  by_cases hit : ∃ t<r, e t=k
+  · rw [if_pos hit]; exact nfres.cong.refl p w pw (f k)
+  · rw [if_neg hit,hf]
+    have near := nfres.cong.mul p w pw (A (e i) k) complex.zero (X k j) (X k j) (par i ii k kk (by intro t tt eq; exact hit ⟨t,tt,eq⟩)) (nfres.cong.refl p w pw _) (ints k kk) (by rw [cpadic_place.zero p w pw]; decide)
+    rw [complex.zero_mul] at near; exact near
+
+#axioms cmat.residue_parabolic.selected_product
+
++ cmat.residue_parabolic.minor_product (n r p : ℕ) (e : ℕ → ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A : Mat n n) (X : Mat n r) (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u)
+    (par : cmat.residue_parabolic n r w e A) (ia : cmat.is_val_int w n A) (ix : ∀ k<n, ∀ j<r, w (X k j)≤1) :
+    let d := cmat.det r (cmat.selected_block e A) in let z := cmat.det r (fun i => X (e i)) in
+    let y := cmat.det r (fun i => cmat.mul n A X (e i)) in nfres.cong w y (complex.mul z d) ∧ w y≤1 ∧ w (complex.mul z d)≤1
+  set R := cmat.selected_block e A with hR; set Z := fun i => X (e i) with hZ; set Y := fun i => cmat.mul n A X (e i) with hY
+  have ir : cmat.is_val_int w r R := by intro i ii j jj; rw [hR]; exact ia (e i) (bound i ii) (e j) (bound j jj)
+  have iz : cmat.is_val_int w r Z := by intro i ii j jj; rw [hZ]; exact ix (e i) (bound i ii) j jj
+  have iy : cmat.is_val_int w r Y
+    intro i ii j jj; rw [hY]; unfold cmat.mul; apply cpadic_place.csum_le p w pw n _ 1 (by decide)
+    intro k kk; exact nfres.mul_le_one p w pw _ _ (ia (e i) (bound i ii) k kk) (ix k kk j jj)
+  have hv := cpadic_place.ultrametric p w pw; have ip := cmat.is_val_int_mul w hv r R Z ir iz
+  have con := nfres.cong.det p w pw r Y (cmat.mul r R Z) iy ip (by intro i ii j jj; rw [hY,hR,hZ]; exact cmat.residue_parabolic.selected_product (pw := pw) (bound := bound) (inj := inj) (par := par) (X := X) (j := j) (ints := fun k kk => ix k kk j jj) (i := i) (ii := ii))
+  have byy := is_ultrametric_norm.det_le w hv r Y 1 (by decide) iy; have byp := is_ultrametric_norm.det_le w hv r (cmat.mul r R Z) 1 (by decide) ip
+  rw [one_pow.real] at byy byp; rw [cmat.det_mul,complex.mul_comm] at con byp; exact ⟨con,byy,byp⟩
+
++ cmat.residue_parabolic.block_unit (n r p : ℕ) (e : ℕ → ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (A : Mat n n)
+    (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u) (par : cmat.residue_parabolic n r w e A) (gl : cmat.is_val_gl w n A) :
+    w (cmat.det r (cmat.selected_block e A))=1
+  obtain ⟨J,ij,inv,_⟩ := gl.2
+  set X := fun k j => J k (e j) with hX; set d := cmat.det r (cmat.selected_block e A) with hd
+  set v := cmat.det r (fun i => X (e i)) with hv
+  have ix : ∀ k<n, ∀ j<r, w (X k j)≤1 := by intro k kk j jj; rw [hX]; exact ij k kk (e j) (bound j jj)
+  have law := cmat.residue_parabolic.minor_product (pw := pw) (bound := bound) (inj := inj) (par := par) (ia := gl.1) (ix := ix)
+  rw [←hv,←hd] at law
+  have det : cmat.det r (fun i => cmat.mul n A X (e i))=complex.one
+    rw [←cmat.det_id r]; apply cmat.det_congr; intro i ii j jj
+    have eq : cmat.mul n A X (e i) j=cmat.mul n A J (e i) (e j) := by rw [hX]; unfold cmat.mul; trivial
+    rw [eq,inv (e i) (bound i ii) (e j) (bound j jj)]; unfold cmat.id
+    by_cases same : i=j
+    · rw [same,if_pos (by rfl),if_pos (by rfl)]
+    · rw [if_neg same,if_neg (by intro u; exact same (inj i ii j jj u))]
+  rw [det] at law
+  have uv : w (complex.mul v d)=1 := by by_contra bad; have q := nfres.cong.lt_one p w pw complex.one (complex.mul v d) law.1 (by linarith [law.2.2]); rw [cpadic_place.one p w pw] at q; linarith
+  rw [cpadic_place.mul p w pw] at uv
+  have d1 := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w pw) r (cmat.selected_block e A) 1 (by decide) (by intro i ii j jj; exact gl.1 (e i) (bound i ii) (e j) (bound j jj))
+  have v1 := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w pw) r (fun i => X (e i)) 1 (by decide) (by intro i ii j jj; exact ix (e i) (bound i ii) j jj)
+  rw [←hd,one_pow.real] at d1; rw [←hv,one_pow.real] at v1
+  have le := mul_le_mul_of_nonneg_right.real (w v) 1 (w d) v1 (cpadic_place.nonneg p w pw d); linarith
+
+#axioms cmat.residue_parabolic.block_unit
+
++ cmat.det_residue_lift (E : ℂ → Prop) (ring : csubring E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ) (R : Mat r r)
+    (ir : cmat.is_val_int w r R) (unit : w (cmat.det r R)=1) (entries : ∀ i<r, ∀ j<r, ∃ z : ℂ, E z ∧ nfres.cong w (R i j) z) :
+    ∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w (cmat.det r R) z
+  set A := fun i j => choice (fun z => E z ∧ nfres.cong w (R i j) z) with hA
+  have reps : ∀ i<r, ∀ j<r, E (A i j) ∧ nfres.cong w (R i j) (A i j) := by intro i ii j jj; rw [hA]; exact choice.spec _ (entries i ii j jj)
+  have ia : cmat.is_val_int w r A := by intro i ii j jj; exact nfres.cong.le_one p w pw _ _ (nfres.cong.symm p w pw _ _ (reps i ii j jj).2) (ir i ii j jj)
+  have near := nfres.cong.det p w pw r R A ir ia (fun i ii j jj => (reps i ii j jj).2)
+  have le := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w pw) r A 1 (by decide) ia; rw [one_pow.real] at le
+  have u : w (cmat.det r A)=1 := by by_contra no; have small := nfres.cong.lt_one p w pw _ _ near (by linarith); linarith
+  use cmat.det r A; exact ⟨csubring.det_bounded E ring r A (fun i ii j jj => (reps i ii j jj).1),u,near⟩
+
++ cres_char.reduced_residue_congr (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
+    (x y : ℂ) (ix : w x≤1) (iy : w y≤1) (near : nfres.cong w x y) :
+    cres_char.residue_value w (cres_char.reduced E w psi) x=cres_char.residue_value w (cres_char.reduced E w psi) y
+  unfold cres_char.residue_value; by_cases ux : w x=1
+  · have uy : w y=1 := by by_contra no; have bad := nfres.cong.lt_one p w pw x y near (by linarith); linarith
+    rw [if_pos ux,if_pos uy]; exact cres_char.reduced_congr E p w pw psi char x y near
+  · have small := nfres.cong.lt_one p w pw y x (nfres.cong.symm p w pw x y near) (by linarith)
+    rw [if_neg ux,if_neg (by linarith)]
+
+-- Finite matrix conditions of the auxiliary level. The identity also holds for
+-- compact invertible matrices satisfying these tests without a unitary constraint.
+prop_structure SplitPrincipalPlaces.target_level (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (K : (ℂ → ℝ) → Mat (B.large+B.small) (B.large+B.small)) :=
+  compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w (B.large+B.small) (K w)
+  chosen : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.mul (B.large+B.small) (K (V.place k)) B.inclusion)
+  tame : ∀ k<Q.count, cmat.residue_parabolic (B.large+B.small) B.columns (Q.place k) B.lower_row (K (Q.place k))
+
+-> DividedBlock.target_blocks (B : DividedBlock) (K : (ℂ → ℝ) → Mat (B.large+B.small) (B.large+B.small)) : (ℂ → ℝ) → Mat (B.columns) (B.columns) :=
+  fun w => cmat.selected_block B.lower_row (K w)
+
++ SplitPrincipalPlaces.target_level.det_residues (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (level : V.target_level Q B piG K) (bound : ∀ t<B.columns, B.marked t<B.small) (inj : ∀ t<B.columns, ∀ h<B.columns, B.marked t=B.marked h → t=h)
+    (E : ℂ → Prop) (ring : csubring E) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (entries : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, ∃ z : ℂ, E z ∧ nfres.cong (Q.place k) (K (Q.place k) (B.lower_row i) (B.lower_row j)) z) :
+    Q.det_residues E B.columns (B.target_blocks K)
+  have lo : ∀ i<B.columns, B.lower_row i<B.large+B.small := by intro i ii; unfold DividedBlock.lower_row; linarith [bound i ii]
+  have unique : ∀ i<B.columns, ∀ j<B.columns, B.lower_row i=B.lower_row j → i=j := by intro i ii j jj eq; unfold DividedBlock.lower_row at eq; exact inj i ii j jj (by omega)
+  intro k kk; set w := Q.place k with hw; obtain ⟨p,pw⟩ := qfin k kk; rw [←hw] at pw
+  have gl := level.compact w ⟨p,pw⟩; have par := level.tame k kk; rw [←hw] at par
+  have unit := cmat.residue_parabolic.block_unit (pw := pw) (bound := lo) (inj := unique) (par := par) (gl := gl)
+  apply cmat.det_residue_lift (E := E) (ring := ring) (pw := pw) (R := cmat.selected_block B.lower_row (K w)) (unit := unit)
+  · intro i ii j jj; exact gl.1 (B.lower_row i) (lo i ii) (B.lower_row j) (lo j jj)
+  · intro i ii j jj; rw [hw]; exact entries k kk i ii j jj
+
+#axioms SplitPrincipalPlaces.target_level.det_residues
+
++ SplitPrincipalPlaces.standard_input_left (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (E : ℂ → Prop) (field : csubfield E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (K Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (level : V.target_level Q B piG K)
+    (bound : ∀ t<B.columns, B.marked t<B.small) (inj : ∀ t<B.columns, ∀ h<B.columns, B.marked t=B.marked h → t=h)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (res : Q.det_residues E B.columns (B.target_blocks K)) :
+    let f := fun w => cres_char.reduced E w (psi w) in let n := B.large+B.small in let R := B.target_blocks K in
+    V.standard_input Q B piG f (cmat.place_product n K Z)=complex.mul (V.standard_input Q B piG f Z) (Q.det_character E B.columns psi R)
+  set n := B.large+B.small with hn; set r := B.columns with hr; set U := cmat.place_product n K Z with hU
+  set R := B.target_blocks K with hR; set f := fun w => cres_char.reduced E w (psi w) with hf
+  have eb : ∀ i<r, B.lower_row i<n := by intro i ii; rw [hn]; unfold DividedBlock.lower_row; linarith [bound i ii]
+  have ei : ∀ i<r, ∀ j<r, B.lower_row i=B.lower_row j → i=j := by intro i ii j jj eq; unfold DividedBlock.lower_row at eq; exact inj i ii j jj (by omega)
+  have local : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (U (V.place k)) ↔ B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+    intro k kk; obtain ⟨p,pw⟩ := vfin k kk; rw [hU,hn]
+    exact DividedBlock.prime_test_compact B (V.place k) (cpadic_place.ultrametric p _ pw) (V.place k (complex.conj piG)) (cpadic_place.nonneg p (V.place k) pw (complex.conj piG)) (K (V.place k)) (Z (V.place k)) (level.compact _ (vfin k kk)) (level.chosen k kk)
+  have box : Q.integral n r U ↔ Q.integral n r Z
+    have each : ∀ k<Q.count, (∀ i<n, ∀ j<r, Q.place k (U (Q.place k) i j)≤1) ↔ (∀ i<n, ∀ j<r, Q.place k (Z (Q.place k) i j)≤1)
+      intro k kk; obtain ⟨p,pw⟩ := qfin k kk; rw [hU]; exact cmat.integral_row_box n r (Q.place k) (cpadic_place.ultrametric p _ pw) (K (Q.place k)) (Z (Q.place k)) (by rw [hn]; exact level.compact _ (qfin k kk))
+    constructor
+    · intro hit k kk; exact (each k kk).mp (hit k kk)
+    · intro hit k kk; exact (each k kk).mpr (hit k kk)
+  unfold SplitPrincipalPlaces.standard_input; rw [←hn,←hr]
+  by_cases test : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+  · have moved : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (U (V.place k)) := by intro k kk; exact (local k kk).mpr (test k kk)
+    rw [if_pos test,if_pos moved]; by_cases hit : Q.integral n r Z
+    · rw [if_pos hit,if_pos (box.mpr hit)]; unfold TamePlaceList.det_character; rw [←cprod_c.mul]; apply cprod_c.congr; intro k kk
+      set w := Q.place k with hw; obtain ⟨p,pw⟩ := qfin k kk; rw [←hw] at pw
+      have gl := level.compact w ⟨p,pw⟩; have par := level.tame k kk; rw [←hw,←hn,←hr] at par; rw [←hn] at gl
+      have ch := char k kk; rw [←hw] at ch; have ix := hit k kk; rw [←hw] at ix
+      have law := cmat.residue_parabolic.minor_product (n := n) (r := r) (e := B.lower_row) (pw := pw) (A := K w) (X := Z w) (bound := eb) (inj := ei) (par := par) (ia := gl.1) (ix := ix)
+      set x := cmat.det r (fun i => Z w (B.lower_row i)) with hx; set y := cmat.det r (fun i => U w (B.lower_row i)) with hy; set d := cmat.det r (R w) with hd
+      have left : cmat.det r (fun i => cmat.mul n (K w) (Z w) (B.lower_row i))=y := by rw [hy,hU]; unfold cmat.place_product; trivial
+      have right : cmat.det r (cmat.selected_block B.lower_row (K w))=d := by rw [hd,hR]; unfold DividedBlock.target_blocks; trivial
+      rw [left,right] at law; have con := cres_char.reduced_residue_congr E p w pw (psi w) ch y (complex.mul x d) law.2.1 law.2.2 law.1
+      have unit := cmat.residue_parabolic.block_unit (pw := pw) (bound := eb) (inj := ei) (par := par) (gl := gl); rw [right] at unit
+      obtain ⟨b,bmem,bu,near⟩ := res k kk; rw [←hw,←hd] at near; rw [←hw] at bu
+      have mult := cres_char.residue_mul_local_unit E field p w pw (psi w) ch x d b unit bmem bu near
+      have det := cres_char.reduced_congr E p w pw _ ch d b near; rw [cres_char.reduced_of_unit E p w pw _ ch b bmem bu] at det
+      have xx : cmat.det r (fun i j => Z w (B.lower_row i) j)=x := by rw [hx]
+      have yy : cmat.det r (fun i j => U w (B.lower_row i) j)=y := by rw [hy]
+      rw [xx,yy,hf,con,mult,det]
+    · rw [if_neg hit,if_neg (by intro yes; exact hit (box.mp yes)),complex.zero_mul]
+  · rw [if_neg test,if_neg (by intro yes; exact test (by intro k kk; exact (local k kk).mp (yes k kk))),complex.zero_mul]
+
+#axioms SplitPrincipalPlaces.standard_input_left
+
++ TamePlaceList.det_character_unit (Q : TamePlaceList) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (r : ℕ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E r R) : hexist.unit (Q.det_character E r psi R)
+  unfold TamePlaceList.det_character; apply hexist.unit.cprod; intro k hk
+  obtain ⟨p,ok⟩ := qfin k hk; obtain ⟨z,ez,uz,near⟩ := res k hk
+  rw [cres_char.reduced_congr E p (Q.place k) ok _ (char k hk) _ z near,cres_char.reduced_of_unit E p (Q.place k) ok _ (char k hk) z ez uz]
+  exact hexist.res_unit E n nf p (Q.place k) ok _ (char k hk) z ez uz
+
+#axioms TamePlaceList.det_character_unit

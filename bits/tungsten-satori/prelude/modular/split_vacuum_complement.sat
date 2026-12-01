@@ -1,0 +1,180 @@
+-- Evaluate the split pairs independently of the remaining finite vacuum.
+import modular.squared_schrodinger_name
+import modular.refined_source_vacuum
+
+-> cm_adelic.outside (S : (ℂ → ℝ) → Prop) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if S w then complex.zero else x w i
+
++ cm_adelic.vacuum_outside (d N m : ℕ) (S : (ℂ → ℝ) → Prop) (star : ∀ w : ℂ → ℝ, S (cm_conj_place w) ↔ S w)
+    (scale : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → S w → w (cm_adelic.phase_scale d N (quad_c0 d) w)≤1) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.vacuum d N m x=(if cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m x then cm_adelic.vacuum d N m (cm_adelic.outside S x) else complex.zero)
+  set o := cm_adelic.outside S x with ho; set good := cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m x with hg
+  have box : cm_adelic.integral_at cfin_place m x ↔ good ∧ cm_adelic.integral_at cfin_place m o
+    constructor
+    · intro all; constructor
+      · rw [hg]; intro w both i ii; exact all w both.1 i ii
+      · intro w fw i ii; rw [ho]; unfold cm_adelic.outside; by_cases on : S w
+        · obtain ⟨p,pw⟩ := fw; rw [if_pos on,cpadic_place.zero p w pw]; norm_num
+        · rw [if_neg on]; exact all w fw i ii
+    · intro both w fw i ii; by_cases on : S w
+      · have here := both.1; rw [hg] at here; exact here w ⟨fw,on⟩ i ii
+      · have away := both.2 w fw i ii; rw [ho] at away; unfold cm_adelic.outside at away; rw [if_neg on] at away; exact away
+  have phase : good → cm_finite_phase.char d N (cm_adelic.phase_argument d N m (quad_c0 d) x x)=cm_finite_phase.char d N (cm_adelic.phase_argument d N m (quad_c0 d) o o)
+    intro ok; rw [hg] at ok; apply cm_adelic.phase_congr_integral; intro p w pw i ii; rw [ho]; unfold cm_adelic.outside; by_cases on : S w
+    · rw [if_pos on,if_pos ((star w).mpr on),complex.mul_zero]; apply nfres.mul_le_one p w pw _ _ (scale p w pw on)
+      have value := nfres.mul_le_one p w pw _ _ (ok (cm_conj_place w) ⟨⟨p,cm_conj_place.is_place p w pw⟩,(star w).mpr on⟩ i ii) (ok w ⟨⟨p,pw⟩,on⟩ i ii)
+      have zero : complex.sub complex.zero (complex.mul (complex.conj (x (cm_conj_place w) i)) (x w i))=complex.neg (complex.mul (complex.conj (x (cm_conj_place w) i)) (x w i)) := by ring
+      rw [zero,cpadic_place.neg p w pw]; exact value
+    · rw [if_neg on,if_neg (by intro hit; exact on ((star w).mp hit)),complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+  rw [cm_adelic.vacuum_eq,cm_adelic.vacuum_eq,box]; by_cases ok : good
+  · rw [if_pos ok]; by_cases rest : cm_adelic.integral_at cfin_place m o
+    · rw [if_pos ⟨ok,rest⟩,if_pos rest,phase ok]
+    · rw [if_neg (by intro both; exact rest both.2),if_neg rest]
+  · rw [if_neg ok,if_neg (by intro both; exact ok both.1)]
+
+-> SplitPrincipalPlaces.split_pairs (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  V.supported d N w ∨ V.supported d N (cm_conj_place w)
+
++ SplitPrincipalPlaces.split_pairs_star (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) : V.split_pairs d N (cm_conj_place w) ↔ V.split_pairs d N w
+  have star : cm_conj_place (cm_conj_place w)=w := by funext a; unfold cm_conj_place; rw [complex.conj_conj]
+  unfold SplitPrincipalPlaces.split_pairs; rw [star]; constructor <;> intro hit <;> obtain a | b := hit; (right; exact a); (left; exact b); (right; exact a); (left; exact b)
+
++ SplitPrincipalPlaces.split_pairs_scale (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) :
+    let N := cm_N1 N0 s in ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → V.split_pairs d N w → w (cm_adelic.phase_scale d N (quad_c0 d) w)≤1
+  set N := cm_N1 N0 s with hN; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  intro p w pw on; have same : ∀ v : ℂ → ℝ, cpadic_place p v → V.supported d N v → p%(N*d)=1
+    intro v pv hit; obtain ⟨k,kk,eq⟩ := hit
+    have prime := cm_same_place.prime_eq d N (V.prime k) p (V.place k) v d4 np (split.valid k kk) pv eq
+    rw [←prime]; exact split.split k kk
+  have sp : p%(N*d)=1 := by obtain here | there := on; (exact same w pw here); (exact same (cm_conj_place w) (cm_conj_place.is_place p w pw) there)
+  rw [hN] at sp ⊢; apply cm_split.phase_scale_integral N0 d s p w par pw sp
+  exact cm_int.padic_le_one d (cm_N1 N0 s) p w d4 (by rw [←hN]; exact np) pw (quad_c0 d) (cm_int.of_quad_int d _ d4 (by rw [←hN]; exact np) _ (quad_int.c0_mem d))
+
+#axioms cm_adelic.vacuum_outside
+#axioms SplitPrincipalPlaces.split_pairs_scale
+
++ cm_adelic.vacuum_congr_finite (d N m : ℕ) (x z : (ℂ → ℝ) → ℕ → ℂ)
+    (eq : ∀ (w : ℂ → ℝ), cfin_place w → ∀ i<m, x w i=z w i) : cm_adelic.vacuum d N m x=cm_adelic.vacuum d N m z
+  have box : cm_adelic.integral_at cfin_place m x ↔ cm_adelic.integral_at cfin_place m z
+    constructor; (intro hit w fw i ii; rw [←eq w fw i ii]; exact hit w fw i ii); (intro hit w fw i ii; rw [eq w fw i ii]; exact hit w fw i ii)
+  rw [cm_adelic.vacuum_eq,cm_adelic.vacuum_eq,box,cm_adelic.phase_congr_finite d N m (quad_c0 d) x z x z eq eq]
+
++ cm_adelic.bicharacter_outside (d N m : ℕ) (S : (ℂ → ℝ) → Prop) (star : ∀ w : ℂ → ℝ, S (cm_conj_place w) ↔ S w)
+    (t x : (ℂ → ℝ) → ℕ → ℂ) (off : ∀ (w : ℂ → ℝ), cfin_place w → S w → ∀ i<m, t w i=complex.zero) :
+    cm_adelic.bicharacter d N m t x=cm_adelic.bicharacter d N m t (cm_adelic.outside S x)
+  unfold cm_adelic.bicharacter; apply cm_adelic.phase_congr_integral; intro p w pw i ii; unfold cm_adelic.outside
+  by_cases on : S w
+  · rw [if_pos on,off (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ ((star w).mpr on) i ii]
+    have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [cz,complex.zero_mul,complex.zero_mul,complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+  · rw [if_neg on,complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+
++ FiniteVacuumPacket.shifted_vacuum_outside (T : FiniteVacuumPacket) (d N m : ℕ) (dim : T.coordinates=m) (S : (ℂ → ℝ) → Prop) (star : ∀ w : ℂ → ℝ, S (cm_conj_place w) ↔ S w)
+    (scale : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → S w → w (cm_adelic.phase_scale d N (quad_c0 d) w)≤1) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (inside : ∀ (w : ℂ → ℝ), cfin_place w → ¬S w → ∀ i<m, y w i=complex.zero)
+    (off : ∀ b<T.terms, ∀ (w : ℂ → ℝ), cfin_place w → S w → ∀ i<m, T.center b w i=complex.zero) :
+    T.shifted_vacuum_sum d N m y x=(if cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m (cm_adelic.shift x y) then T.act d N (cm_adelic.vacuum d N m) (cm_adelic.outside S x) else complex.zero)
+  set z := fun b => cm_adelic.shift x (cm_adelic.shift y (T.center b)) with hz; set o := cm_adelic.outside S x with ho
+  set box := cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m (cm_adelic.shift x y) with hb
+  have slots : ∀ b<T.terms, ∀ (w : ℂ → ℝ), cfin_place w → S w → ∀ i<m, z b w i=cm_adelic.shift x y w i
+    intro b bb w fw on i ii; rw [hz]; unfold cm_adelic.shift; rw [off b bb w fw on i ii,complex.add_zero]
+  have test : ∀ b<T.terms, cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m (z b) ↔ box
+    intro b bb; rw [hb]; constructor
+    · intro hit w ww i ii; rw [←slots b bb w ww.1 ww.2 i ii]; exact hit w ww i ii
+    · intro hit w ww i ii; rw [slots b bb w ww.1 ww.2 i ii]; exact hit w ww i ii
+  have rest : ∀ b<T.terms, cm_adelic.vacuum d N m (cm_adelic.outside S (z b))=cm_adelic.vacuum d N m (cm_adelic.shift o (T.center b))
+    intro b bb; apply cm_adelic.vacuum_congr_finite; intro w fw i ii; rw [ho,hz]; unfold cm_adelic.outside cm_adelic.shift
+    by_cases on : S w
+    · rw [if_pos on,if_pos on,off b bb w fw on i ii,complex.add_zero]
+    · rw [if_neg on,if_neg on,inside w fw on i ii,complex.zero_add]
+  have vac : ∀ b<T.terms, cm_adelic.vacuum d N m (z b)=(if box then cm_adelic.vacuum d N m (cm_adelic.shift o (T.center b)) else complex.zero)
+    intro b bb; rw [cm_adelic.vacuum_outside d N m S star scale (z b),test b bb,rest b bb]
+  rw [hz] at vac; unfold FiniteVacuumPacket.shifted_vacuum_sum; by_cases ok : box
+  · rw [if_pos ok]; unfold FiniteVacuumPacket.act; rw [dim]; apply csum.congr; intro b bb; unfold cm_adelic.heisenberg; rw [vac b bb,if_pos ok,ho,cm_adelic.bicharacter_outside d N m S star (T.center b) x (off b bb)]
+  · rw [if_neg ok]; apply csum.zero_of_all_zero; intro b bb; rw [vac b bb,if_neg ok,complex.mul_zero,complex.mul_zero]
+
+#axioms FiniteVacuumPacket.shifted_vacuum_outside
+
++ SplitPrincipalPlaces.refined_center_chosen_zero (V : SplitPrincipalPlaces) (d N m h : ℕ) (piG : ℂ) (split : V.at_split d N piG) (ep : cm_field d N piG) :
+    ∀ k<V.count, ∀ i : ℕ, V.refined_center d N m h (V.place k) i=complex.zero
+  intro k kk i; have off : ¬∃ l : ℕ, V.dual_index (cm_field d N) (V.place k) l
+    intro has; obtain ⟨l,ll,eq⟩ := has; obtain ⟨_,_,_,_,unit⟩ := split.chosen l ll; obtain ⟨_,_,_,small,_⟩ := split.chosen k kk
+    have same := eq piG ep; unfold cm_conj_place at same; linarith
+  unfold SplitPrincipalPlaces.refined_center; rw [if_neg off]
+
++ SplitPrincipalPlaces.chosen_half_integral (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) :
+    ∀ k<V.count, V.place k (complex.of_real (1/2))≤1
+  intro k kk; set p := V.prime k with hp; set w := V.place k with hw; set N := cm_N1 N0 s with hN
+  have ok := split.valid k kk; have sp := split.split k kk; rw [←hp,←hw] at ok; rw [←hp] at sp
+  have np := cm_params.N1_pos N0 d s par; rw [←hN] at np; have dp := par.d_prime.1; have pp := ok.1.1; have d4 := cm_params.d_mod4 N0 d par
+  have odd : 2<p := by by_contra small; have lt : p<N*d := by nlinarith; have rem := (div_mod_of_lt.nat p (N*d) lt).2; omega
+  have two := cpadic_place.nat_unit p w ok 2 (by decide) (by intro divides; have le := le_of_dvd.nat 2 p (by decide) divides; omega)
+  have eq : complex.mul (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2))=complex.one := by apply complex.ext <;> simp <;> norm_num
+  have val := cpadic_place.mul p w ok (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2)); rw [eq,cpadic_place.one p w ok,two] at val; linarith
+
+-> SplitPrincipalPlaces.pair_box (V : SplitPrincipalPlaces) (d N m h : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m (cm_adelic.shift x (V.refined_center d N m h))
+
++ SplitPrincipalPlaces.chosen_kernel_name (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s m h : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (ep : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<m, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i)) (dim : T.coordinates=m)
+    (centers : ∀ b<T.terms, ∀ i<m, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => T.center b w i))
+    (off : ∀ b<T.terms, ∀ (w : ℂ → ℝ), cfin_place w → V.split_pairs d (cm_N1 N0 s) w → ∀ i<m, T.center b w i=complex.zero) :
+    let N := cm_N1 N0 s in let y := V.refined_center d N m h in let o := cm_adelic.outside (V.split_pairs d N) x in T.chosen_kernel d N m y x=
+      (if V.pair_box d N m h x then complex.mul (V.schrodinger_box d N m y (cm_adelic.half_input x)) (T.act d N (cm_adelic.vacuum d N m) o) else complex.zero)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set y := V.refined_center d N m h with hy; set S := V.split_pairs d N with hS
+  set z := cm_adelic.half_input x with hz; set o := cm_adelic.outside S x with ho; set box := V.pair_box d N m h x with hb
+  have phase := SplitPrincipalPlaces.chosen_kernel_modulation V T N0 d s m h piG par; rw [←hN,←hE,←hy] at phase; have eval := phase split distinct x fx centers
+  have half : (fun w i => complex.mul (complex.of_real (1/2)) (x w i))=z := by rw [hz]; rfl
+  rw [half] at eval
+  have scale := SplitPrincipalPlaces.split_pairs_scale V N0 d s piG par; rw [←hN,←hS] at scale
+  have rest := FiniteVacuumPacket.shifted_vacuum_outside T d N m dim S (by rw [hS]; exact SplitPrincipalPlaces.split_pairs_star V d N) (scale split) y x
+  have inside : ∀ (w : ℂ → ℝ), cfin_place w → ¬S w → ∀ i<m, y w i=complex.zero := by intro w fw miss i ii; rw [hy]; apply SplitPrincipalPlaces.refined_center_off; intro there; apply miss; rw [hS]; right; exact there
+  have value := rest inside off; have eq : cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m (cm_adelic.shift x y)=box := by rw [hb,hy,hS]; rfl
+  rw [eq,←ho] at value
+  rw [eval,value]; by_cases hit : box
+  · rw [if_pos hit,if_pos hit]; congr 1
+    have here := SplitPrincipalPlaces.refined_center_chosen_zero V d N m h piG split (by rw [←hE]; exact ep); rw [←hy] at here
+    have half_ok := SplitPrincipalPlaces.chosen_half_integral V N0 d s piG par; rw [←hN] at half_ok
+    have cut : V.chosen_box m z
+      intro k kk i ii; have on : S (V.place k) := by rw [hS]; left; use k; exact ⟨kk,cm_same_place.refl d N (V.place k)⟩
+      have raw := hit; rw [←eq] at raw; have atx := raw (V.place k) ⟨⟨V.prime k,split.valid k kk⟩,on⟩ i ii
+      unfold cm_adelic.shift at atx; rw [here k kk i,complex.add_zero] at atx; rw [hz]; unfold cm_adelic.half_input; exact nfres.mul_le_one _ _ (split.valid k kk) _ _ (half_ok split k kk) atx
+    have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; have d4 := cm_params.d_mod4 N0 d par; rw [←hN] at np nd
+    have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+    have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+    have entries : ∀ k<V.count, ∀ i<m, E (z (V.place k) i)
+      intro k kk i ii; have rep := cm_finite_phase.representative_spec E _ (fx i ii); have fin : cfin_place (V.place k) := ⟨V.prime k,split.valid k kk⟩
+      rw [hz]; unfold cm_adelic.half_input; rw [rep.2 (V.place k) fin]; exact field.1.2.2.2.2 _ _ (csubfield.contains_crat E field _ rat) (rep.1.mem (V.place k) fin)
+    have osc := SplitPrincipalPlaces.refined_box_product V N0 d s m h piG par; rw [←hN,←hE,←hy] at osc; have name := osc split ep distinct z entries
+    rw [if_pos cut] at name; rw [name]; unfold SplitPrincipalPlaces.refined_modulation; rw [←hy]
+  · rw [if_neg hit,if_neg hit,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.chosen_kernel_name
+
++ SplitPrincipalPlaces.chosen_kernel_basis (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s h : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (ep : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in let y := V.refined_center d N m h in
+    (∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) → T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) →
+    let U := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in let rest := T.act d N (cm_adelic.vacuum d N m) (cm_adelic.outside (V.split_pairs d N) x) in
+    T.chosen_kernel d N m y x=(if V.pair_box d N m h x then complex.mul (V.chosen_basis_row B U h) rest else complex.zero)
+  intro fx dim center off
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := cm_adelic.flatten r X with hx; set U := fun (w : ℂ → ℝ) (i j : ℕ) => complex.mul (complex.of_real (1/2)) (X w i j) with hU
+  have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; have d4 := cm_params.d_mod4 N0 d par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have entries : ∀ k<V.count, ∀ i<n, ∀ j<r, E (U (V.place k) i j)
+    intro k kk i ii j jj; have bound : i*r+j<m := by rw [hm]; have le := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+    have rep := cm_finite_phase.representative_spec E _ (fx _ bound); have fin : cfin_place (V.place k) := ⟨V.prime k,split.valid k kk⟩
+    have mem := rep.1.mem (V.place k) fin; rw [←rep.2 (V.place k) fin,hx] at mem; unfold cm_adelic.flatten at mem
+    have slot := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [←slot.1,←slot.2] at mem
+    rw [hU]; exact field.1.2.2.2.2 _ _ (csubfield.contains_crat E field _ rat) mem
+  have basis := SplitPrincipalPlaces.squared_basis_name V B N0 d s piG par; rw [←hN,←hE,←hn,←hr,←hm] at basis
+  have named := basis split ep distinct U entries h
+  have half : cm_adelic.flatten r U=cm_adelic.half_input x := by funext w; funext t; rw [hx,hU]; unfold cm_adelic.flatten cm_adelic.half_input; trivial
+  rw [half,hU] at named
+  have kernel := SplitPrincipalPlaces.chosen_kernel_name V T N0 d s m h piG par; rw [←hN,←hE] at kernel; rw [kernel split ep distinct x fx dim center off,←named]
+
+#axioms SplitPrincipalPlaces.chosen_kernel_basis

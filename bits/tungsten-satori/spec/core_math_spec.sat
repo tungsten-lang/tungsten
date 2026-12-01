@@ -94,6 +94,7 @@ import modular.named_mode_action
 import modular.principal_orbit_fourier
 import modular.paired_row_projection
 import modular.squared_schrodinger_name
+import modular.split_vacuum_complement
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1022,6 +1023,11 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.squared_sample_name
 #axioms SplitPrincipalPlaces.named_modes_schrodinger
 #axioms SplitPrincipalPlaces.chosen_kernel_modulation
+#axioms cm_adelic.vacuum_outside
+#axioms SplitPrincipalPlaces.split_pairs_scale
+#axioms FiniteVacuumPacket.shifted_vacuum_outside
+#axioms SplitPrincipalPlaces.chosen_kernel_name
+#axioms SplitPrincipalPlaces.chosen_kernel_basis
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

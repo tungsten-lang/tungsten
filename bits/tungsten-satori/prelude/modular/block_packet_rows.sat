@@ -1,0 +1,47 @@
+-- A rectangular packet acts on its own rows of a concatenated input.
+import modular.block_frequency_period
+import modular.divided_input_approximation
+import modular.fock_rectangular_product
+
+-> FiniteVacuumPacket.row_vacuum (F : FiniteVacuumPacket) (d N n r : ℕ) (X : (ℂ → ℝ) → Mat n r) : ℂ :=
+  F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r X)
+
++ FiniteVacuumPacket.row_vacuum_bound (F : FiniteVacuumPacket) (d N n r : ℕ) (X : (ℂ → ℝ) → Mat n r) :
+    complex.abs (F.row_vacuum d N n r X)≤∑ h<F.terms, complex.abs (F.coefficient h)*1
+  unfold FiniteVacuumPacket.row_vacuum; apply FiniteVacuumPacket.act_abs_bound
+  intro t; unfold cm_adelic.vacuum; by_cases integral : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n*r, w (t w i)≤1
+  · rw [if_pos integral,cm_finite_phase.unit]; linarith
+  · rw [if_neg integral,complex.abs_zero]; linarith
+
++ SplitPrincipalPlaces.block_product_weight.rows (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock)
+    (d N e y : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (W X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let r := B.columns in let a := B.large in let b := B.small in let F := V.column_packet A Q d N B e y piG s psi in let G := V.small_inclusion_packet B d N y in
+    (∀ w : ℂ → ℝ, cfin_place w → ∀ i<a, ∀ j<r, W w i j=X w i j) → (∀ w : ℂ → ℝ, cfin_place w → ∀ i<b, ∀ j<r, W w (a+i) j=Y w i j) →
+    V.block_product_weight A Q B d N e piG s psi y (cm_adelic.flatten r W)=complex.mul (F.row_vacuum d N a r X) (G.row_vacuum d N b r Y)
+  intro top bot; set a := B.large with ha; set b := B.small with hb; set r := B.columns with hr
+  set F := V.column_packet A Q d N B e y piG s psi with hF; set G := V.small_inclusion_packet B d N y with hG
+  have fd : F.coordinates=a*r := by rw [hF,ha,hr]; rfl
+  have gd : G.coordinates=b*r := by rw [hG,hb,hr]; rfl
+  unfold SplitPrincipalPlaces.block_product_weight FiniteVacuumPacket.row_vacuum; rw [←ha,←hb,←hr,←hF,←hG]; congr 1
+  · apply FiniteVacuumPacket.act_congr_finite F d N (a*r) fd; intro w ww k kk
+    have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at kk; omega
+    unfold cm_adelic.flatten; exact top w ww _ ((div_lt_iff_lt_mul.nat k a r pos).mpr kk) _ (mod_lt.nat k r pos)
+  · apply FiniteVacuumPacket.act_congr_finite G d N (b*r) gd; intro w ww k kk
+    have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at kk; omega
+    have de := div_add_mod.nat k r; have jj := mod_lt.nat k r pos
+    have code := div_mod_unique.nat (a*r+k) r (a+k/r) (k%r) (by nlinarith) jj
+    unfold cm_adelic.tail cm_adelic.flatten; rw [←code.1,←code.2]; exact bot w ww _ ((div_lt_iff_lt_mul.nat k b r pos).mpr kk) _ jj
+
+#axioms FiniteVacuumPacket.row_vacuum_bound
+#axioms SplitPrincipalPlaces.block_product_weight.rows
+
++ gaussian.weighted_tensor_limit (n m : ℕ) (beta : ℂ) (l r p q : ℕ → ℂ)
+    (left : gaussian.absolute_box_sum n (fun i => complex.mul (l i) (p i))) (right : gaussian.absolute_box_sum m (fun j => complex.mul (r j) (q j))) :
+    ctends_to (fun t => complex.mul beta (complex.mul (gaussian.weighted_sum n l p t) (gaussian.weighted_sum m r q t)))
+      (complex.mul beta (complex.mul (clim (gaussian.weighted_sum n l p)) (clim (gaussian.weighted_sum m r q))))
+  obtain ⟨u,ul⟩ := left.1; obtain ⟨v,vl⟩ := right.1
+  have lu : ctends_to (gaussian.weighted_sum n l p) u := ul; have rv : ctends_to (gaussian.weighted_sum m r q) v := vl
+  rw [clim.eq_of_tends_to _ _ lu,clim.eq_of_tends_to _ _ rv]; exact ctends_to.const_mul beta _ _ (ctends_to.mul _ _ _ _ lu rv)
+
+#axioms gaussian.weighted_tensor_limit

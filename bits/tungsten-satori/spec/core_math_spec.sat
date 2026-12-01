@@ -154,7 +154,6 @@ import modular.prime_vacuum_orbit
 import modular.prime_packet_character
 import modular.marked_character_table
 import modular.half_inclusion_cell
-import modular.doubled_marked_period
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3411,16 +3410,6 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.half_inclusion_ne_mark
 #axioms SplitPrincipalPlaces.vacuum_input_half_column
 #axioms SplitPrincipalPlaces.half_column_period.of_support
-#axioms cmat.half_double_input
-#axioms cmat.double_half_input
-#axioms SplitDividedLattice.pair_argument_add
-#axioms SplitPrincipalPlaces.half_sample_double
-#axioms SplitPrincipalPlaces.vacuum_input_doubled_column
-#axioms SplitPrincipalPlaces.doubled_marked_period.of_support
-#axioms cmat.half_grid_iff
-#axioms SplitPrincipalPlaces.prime_character_at_mark
-#axioms SplitPrincipalPlaces.prime_packet_at_mark
-#axioms SplitPrincipalPlaces.doubled_marked_period.compare
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

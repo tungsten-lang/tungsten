@@ -1,0 +1,67 @@
+-- Pair cyclotomic embeddings over a level divisible by four.
+import number_theory.cm_adele_character
+import number_theory.dirichlet_conductor
+import algebra.vandermonde_siegel
+
++ zmod.half_period_units (N : ℕ) (np : 1≤N) (four : 4∣N) (v : ℕ) :
+    zmod.is_unit N (N/2+v) ↔ zmod.is_unit N v
+  obtain ⟨b,eq⟩ := (dvd.iff_exists 4 N (by decide)).mp four
+  have half : N/2=2*b := by omega
+  have part : ∀ p : ℕ, prime p → p∣N → p∣(N/2)
+    intro p prime div; have pos := prime.1; have split := prime.dvd_mul_or p 2 (2*b) prime (by have e : 2*(2*b)=N := by omega; rw [e]; exact div)
+    rw [half]; obtain two | rest := split
+    · exact nat.dvd_mul_right p 2 b (by omega) two
+    · exact rest
+  have pos : 0<N := by omega; rw [zmod.is_unit_iff_no_common_prime N (N/2+v) pos,zmod.is_unit_iff_no_common_prime N v pos]; constructor
+  · intro good p prime div atv; apply good p prime div; exact nat.dvd_add p (N/2) v (by have pos := prime.1; omega) (part p prime div) atv
+  · intro good p prime div both; apply good p prime div; exact nat.dvd_sub_of_add p (N/2) v (by have pos := prime.1; omega) (part p prime div) both
+
++ cpoly_eval.half_at_opposites (R : ℂ → Prop) (ring : csubring R) (n : ℕ) (c : ℕ → ℂ) (x : ℂ) (cx : R x) (coeff : ∀ i<n, R (c i)) :
+    R (complex.mul (complex.of_real (1/2)) (complex.add (cpoly_eval c n x) (cpoly_eval c n (complex.neg x))))
+  set half := complex.of_real (1/2) with hh
+  have twice : ∀ a : ℂ, complex.mul half (complex.add a a)=a := by intro a; rw [hh]; apply complex.ext <;> simp <;> ring
+  have parity : ∀ i : ℕ, cpow_nat (complex.neg x) i=cpow_nat x i ∨ cpow_nat (complex.neg x) i=complex.neg (cpow_nat x i)
+    intro i; induction i with j ih
+    · left; rw [cpow_nat.zero_def,cpow_nat.zero_def]
+    · rw [succ_eq_add_one.nat,cpow_nat.succ_eq,cpow_nat.succ_eq]; obtain same | neg := ih
+      · right; rw [same]; ring
+      · left; rw [neg]; ring
+  unfold cpoly_eval; rw [←csum.add,←csum.scale_left]; apply csubring.csum_mem R ring; intro i ii
+  obtain same | neg := parity i
+  · rw [same,twice]; exact ring.2.2.2.2 _ _ (coeff i ii) (csubring.cpow_mem R ring x cx i)
+  · rw [neg]; have zero : ∀ a b : ℂ, complex.mul half (complex.add (complex.mul a b) (complex.mul a (complex.neg b)))=complex.zero := by intro a b; ring
+    rw [zero]; exact ring.1
+
++ cm_trace.half_relative_integral (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (four : 4∣N) (x : ℂ) (ix : cm_int d N x) :
+    cm_int d N (complex.mul (complex.of_real (1/2)) (cm_trace.relative d N x))
+  obtain ⟨b,nb⟩ := (dvd.iff_exists 4 N (by decide)).mp four
+  set H := N/2 with hH; have dims : H+H=N := by omega
+  set Z := zeta_q N with hZ; have half : cpow_nat Z H=complex.neg complex.one
+    have two : H=N/4+N/4 := by omega
+    rw [two,cpow_nat.add,hZ,zeta_q.pow_quarter_eq_I N np four,complex.I_mul_I]
+  obtain ⟨c,coeff,ex⟩ := ix; have source : x=cpoly_eval c (euler_totient N) Z := by rw [hZ]; exact ex
+  have field : ∀ i<euler_totient N, quad_field d (c i) := by intro i ii; exact quad_int.to_quad_field d _ (coeff i ii)
+  have integers : ∀ i<euler_totient N, cm_int d N (c i) := by intro i ii; exact cm_int.of_quad_int d N d4 np _ (coeff i ii)
+  set F := fun v => if zmod.is_unit N v then cm_gal d N v x else complex.zero with hF
+  have paired : ∀ v<H, cm_int d N (complex.mul (complex.of_real (1/2)) (complex.add (F v) (F (H+v))))
+    intro v vv; have good := zmod.half_period_units N np four v; rw [←hH] at good; rw [hF]; by_cases unit : zmod.is_unit N v
+    · rw [if_pos unit,if_pos (good.mpr unit),source,hZ,cm_gal.eval_poly d N v dp d4 np nd c field,cm_gal.eval_poly d N (H+v) dp d4 np nd c field,←hZ,cpow_nat.add,half]
+      have neg : ∀ a : ℂ, complex.mul (complex.neg complex.one) a=complex.neg a := by intro a; ring
+      rw [neg]; apply cpoly_eval.half_at_opposites (cm_int d N) (cm_int.subring d N d4 np) (euler_totient N) c (cpow_nat Z v)
+      · rw [hZ]; exact cm_int.pow_zeta_mem d N d4 np v
+      · exact integers
+    · rw [if_neg unit,if_neg (by intro on; exact unit (good.mp on)),complex.add_zero,complex.mul_zero]; exact (cm_int.subring d N d4 np).1
+  have split : csum N F=complex.add (csum H F) (csum H (fun v => F (H+v))) := by rw [←dims,csum.split_add]
+  unfold cm_trace.relative; rw [←hF,split,←csum.add,←csum.scale_left]; exact csubring.csum_mem _ (cm_int.subring d N d4 np) H _ paired
+
++ cm_trace.half_absolute_integer (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (four : 4∣N) (x : ℂ) (ix : cm_int d N x) :
+    czint (complex.mul (complex.of_real (1/2)) (cm_trace.absolute d N x))
+  set h := complex.of_real (1/2) with hh; set a := cm_trace.relative d N x with ha
+  have u := cm_trace.half_relative_integral d N dp d4 np nd four x ix; rw [←hh,←ha] at u
+  have z := (cm_int.subring d N d4 np).2.2.1 _ _ u (cm_int.conj_closed d N d4 np _ u)
+  have real : complex.conj h=h := by rw [hh,complex.conj_of_real]
+  have eq : complex.mul h (cm_trace.absolute d N x)=complex.add (complex.mul h a) (complex.conj (complex.mul h a)) := by unfold cm_trace.absolute; rw [←ha,complex.conj_mul,real]; ring
+  have rat : crat h := by rw [hh]; exact ⟨1,2,by decide,by left; norm_num⟩
+  apply crat.czint_of_all_padic_le_one; (exact crat.mul _ _ rat (cm_trace.rational d N dp d4 np nd x (cm_int.to_cm_field d N x ix))); intro p w pw; rw [eq]; exact cm_int.padic_le_one d N p w d4 np pw _ z
+
+#axioms cm_trace.half_absolute_integer

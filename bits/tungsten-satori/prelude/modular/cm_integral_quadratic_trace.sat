@@ -1,0 +1,46 @@
+import number_theory.cm_even_trace
+import modular.cm_diagonal_heisenberg
+
+-- The trace of the rational vacuum exponent is integral on the CM order lattice.
++ cm_adelic.integral_quadratic_trace (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (four : 4∣N)
+    (y : Vec m) (ints : ∀ i<m, cm_int d N (y i)) :
+    czint (cm_trace.absolute d N (cm_adelic.rational_pairing d m (quad_c0 d) y y))
+  set s := quad_sqrt_neg d with hs; set b := complex.inv s with hb; set h := complex.of_real (1/2) with hh; set c := quad_c0 d with hc
+  set u := cdot m y y with hu; set z := complex.mul c u with hz; set q := cm_adelic.rational_pairing d m c y y with hq
+  have ringE := cm_int.subring d N d4 np
+  have ic : cm_int d N c := by rw [hc]; exact cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d)
+  have iu : cm_int d N u := by rw [hu]; unfold cdot; apply csubring.csum_mem (cm_int d N) ringE; intro i ii; exact ringE.2.2.2.2 _ _ (cm_int.conj_closed d N d4 np _ (ints i ii)) (ints i ii)
+  have iz : cm_int d N z := by rw [hz]; exact ringE.2.2.2.2 _ _ ic iu
+  have eq : cm_field d N q := by rw [hq]; apply cm_adelic.rational_pairing.mem d N m dp d4 np nd c (cm_int.to_cm_field d N _ ic) y y <;> (intro i ii; exact cm_int.to_cm_field d N _ (ints i ii))
+  have plus : complex.add h h=complex.one := by rw [hh]; apply complex.ext <;> simp <;> norm_num
+  have cform : c=complex.mul h (complex.add s complex.one) := by rw [hc,hs,hh]; unfold quad_c0 quad_sqrt_neg; apply complex.ext <;> simp <;> ring
+  have inv := complex.mul_inv_cancel s (by rw [hs]; exact quad_sqrt_neg.ne_zero d (by have positive := dp.1; omega)); rw [←hb] at inv
+  have coeff : complex.mul c (complex.sub complex.one b)=complex.mul h (complex.sub s b)
+    rw [cform]; calc complex.mul (complex.mul h (complex.add s complex.one)) (complex.sub complex.one b)=complex.mul h (complex.add (complex.sub s b) (complex.sub complex.one (complex.mul s b))) := by ring
+      _=complex.mul h (complex.sub s b) := by rw [inv]; ring
+  have double : complex.add q q=complex.mul (complex.neg b) z
+    rw [hq]; unfold cm_adelic.rational_pairing; rw [←hs,←hb,←hh,←hu,hz]
+    calc complex.add (complex.mul (complex.neg b) (complex.mul (complex.mul c h) u)) (complex.mul (complex.neg b) (complex.mul (complex.mul c h) u))=complex.mul (complex.add h h) (complex.mul (complex.neg b) (complex.mul c u)) := by ring
+      _=complex.mul (complex.neg b) (complex.mul c u) := by rw [plus,complex.one_mul]
+  have main : complex.add (complex.add q q) z=complex.mul (complex.mul h (complex.sub s b)) u
+    rw [double,hz,←coeff]; ring
+  have bs : complex.conj b=complex.neg b := by rw [hb,hs]; unfold quad_sqrt_neg; apply complex.ext <;> simp [complex.inv,complex.neg,complex.conj,complex.norm_sq]
+  have us : complex.conj u=u := by rw [hu,cdot.conj_symm]
+  have ss : complex.conj s=complex.neg s := by rw [hs,quad_sqrt_neg.conj]
+  have hs0 : complex.conj h=h := by rw [hh,complex.conj_of_real]
+  have anti : complex.conj (complex.add (complex.add q q) z)=complex.neg (complex.add (complex.add q q) z) := by rw [main,complex.conj_mul,complex.conj_mul,complex.conj_sub,hs0,ss,bs,us]; ring
+  have add := (cm_field.subfield d N dp d4 np nd).1.2.2.1; have zz := cm_int.to_cm_field d N z iz
+  have vanish := cm_trace.absolute_of_anti d N dp d4 np nd _ (add _ _ (add _ _ eq eq) zz) anti
+  rw [cm_trace.add d N dp d4 np nd _ _ (add _ _ eq eq) zz,cm_trace.add d N dp d4 np nd q q eq eq] at vanish
+  set A := cm_trace.absolute d N q with hA; set T := cm_trace.absolute d N z with hT
+  have result : A=complex.neg (complex.mul h T)
+    have e : T=complex.neg (complex.add A A)
+      calc T=complex.sub (complex.add (complex.add A A) T) (complex.add A A) := by ring
+        _=complex.neg (complex.add A A) := by rw [vanish]; ring
+    rw [e]
+    calc A=complex.mul (complex.add h h) A := by rw [plus,complex.one_mul]
+      _=complex.neg (complex.mul h (complex.neg (complex.add A A))) := by ring
+  have it := cm_trace.half_absolute_integer d N dp d4 np nd four z iz; rw [←hT,←hh] at it
+  rw [result]; exact czint.neg _ it
+
+#axioms cm_adelic.integral_quadratic_trace

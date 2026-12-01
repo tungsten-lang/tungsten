@@ -1,0 +1,135 @@
+-- Transport CM approximations through left and right finite matrix actions.
+import modular.packet_input_conductor
+import modular.divided_place_coordinates
+
++ cmat.change_square_error (n r : ℕ) (A : Mat n n) (R : Mat r r) (X Y T : Mat n r) (q c : ℂ)
+    (err : ∀ i<n, ∀ j<r, complex.sub (Y i j) (X i j)=complex.mul (complex.mul q c) (complex.mul (complex.mul q c) (T i j))) :
+    ∀ i<n, ∀ j<r, complex.sub (((A * Y) * R) i j) (((A * X) * R) i j)=
+      complex.mul c (complex.mul c (complex.mul q (((cmat.mul n (cmat.scalar_multiple q A) T) * R) i j)))
+  set U := cmat.mul n (cmat.scalar_multiple q A) T with hU
+  set L := cmat.mul n A Y with hL; set K := cmat.mul n A X with hK
+  have row : ∀ i<n, ∀ l<r, complex.sub (L i l) (K i l)=complex.mul c (complex.mul c (complex.mul q (U i l)))
+    intro i ii l ll; rw [hL,hK,hU,cmat.scalar_multiple_mul,←cmat.mul_difference]; unfold cmat.mul; rw [←csum.scale_left,←csum.scale_left,←csum.scale_left,←csum.scale_left]
+    apply csum.congr; intro t tt; rw [err t tt l ll]; ring
+  intro i ii j jj; change complex.sub (cmat.mul r L R i j) (cmat.mul r K R i j)=complex.mul c (complex.mul c (complex.mul q (cmat.mul r U R i j)))
+  unfold cmat.mul; rw [←csum.sub,←csum.scale_left,←csum.scale_left,←csum.scale_left]; apply csum.congr; intro l ll
+  have scalar : ∀ a b x : ℂ, complex.sub (complex.mul a x) (complex.mul b x)=complex.mul (complex.sub a b) x := by intro a b x; ring
+  rw [scalar,row i ii l ll]; ring
+
++ cmat.change_integral (w : ℂ → ℝ) (norm : is_ultrametric_norm w) (n r : ℕ) (A : Mat n n) (X : Mat n r) (R : Mat r r)
+    (ia : cmat.is_val_int w n A) (ix : ∀ i<n, ∀ j<r, w (X i j)≤1) (ir : cmat.is_val_int w r R) :
+    ∀ i<n, ∀ j<r, w (((A * X) * R) i j)≤1
+  intro i ii j jj; have row : ∀ l<r, w (cmat.mul n A X i l)≤1
+    intro l ll; have le := is_ultrametric_norm.matrix_product_le w norm n A X i l 1 1 (by decide) (by decide) (ia i ii) (fun t tt => ix t tt l ll); rw [one_mul.real] at le; exact le
+  have le := is_ultrametric_norm.matrix_product_le w norm r (cmat.mul n A X) R i j 1 1 (by decide) (by decide) row (fun l ll => ir l ll j jj); rw [one_mul.real] at le; exact le
+
++ cm_adelic.approximate_matrix (d N D n r : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D)
+    (X : (ℂ → ℝ) → Mat n r) (fx : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => X w i j)) :
+    ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧ ∃ T : (ℂ → ℝ) → Mat n r,
+      (∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, w (T w i j)≤1) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, complex.sub (complex.mul (complex.inv (cm_weil_alpha_at d N w)) (Y i j)) (X w i j)=
+        complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i j))
+  set m := n*r with hm; set E := cm_field d N with hE; set R := fun w t => cm_finite_phase.representative E (fun v => cm_adelic.flatten r X v t) w with hR
+  have coord : ∀ t<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w t)
+    intro t tt; have rp : 0<r := by by_contra no; have zr : r=0 := by omega; rw [hm,zr,mul_zero.nat] at tt; omega
+    have row := (div_lt_iff_lt_mul.nat t n r rp).mpr (by rw [←hm]; exact tt)
+    unfold cm_adelic.flatten; exact fx (t/r) row (t%r) (mod_lt.nat t r rp)
+  have fam : ∀ t<m, cm_finite_phase.family E (fun w => R w t) := by intro t tt; rw [hR]; exact (cm_finite_phase.representative_spec E _ (coord t tt)).1
+  have spec := cm_adelic.center_row.approx d N D m dp d4 np nd pos R (by rw [←hE]; exact fam)
+  obtain ⟨T,small,err⟩ := spec.2; set y := cm_adelic.center_row d N D R with hy
+  have cut : ∀ i<n, ∀ j<r, i*r+j<m := by intro i ii j jj; rw [hm]; have le := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have mem := spec.1; rw [←hE] at mem
+  use cmat.pad_matrix n r (fun i j => y (i*r+j)); refine ⟨cmat.pad_matrix_mem E n r _ (by intro i ii j jj; exact mem _ (cut i ii j jj)),?_⟩
+  use cm_adelic.unflatten r T; refine ⟨by intro w fw i ii j jj; exact small w fw _ (cut i ii j jj),?_⟩
+  intro w fw i ii j jj; have slot := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have loc := (cm_finite_phase.representative_spec E _ (coord _ (cut i ii j jj))).2 w fw
+  have actual : R w (i*r+j)=X w i j := by rw [hR,←loc]; unfold cm_adelic.flatten; rw [←slot.1,←slot.2]
+  have val := err w (i*r+j) (cut i ii j jj); unfold cm_adelic.difference cm_adelic.diagonal at val; rw [actual] at val
+  unfold cmat.pad_matrix cm_adelic.unflatten; rw [if_pos ⟨ii,jj⟩]; exact val
+
+#axioms cm_adelic.approximate_matrix
+
++ FiniteVacuumPacket.approximate_chart_shift (F : FiniteVacuumPacket) (d N D q n r : ℕ) (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (qp : 1≤q) (dim : F.coordinates=n*r) (clear : F.cleared_phases d N D)
+    (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (A w))) (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w))
+    (Z : (ℂ → ℝ) → Mat n r) (fz : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Z w i j)) :
+    let push := fun X => cmat.place_product r (cmat.place_product n A X) R in let val := F.act d N (cm_adelic.vacuum d N (n*r)) in
+    ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧ ∀ x : (ℂ → ℝ) → ℕ → ℂ,
+      val (cm_adelic.shift x (cm_adelic.flatten r (push Z)))=val (cm_adelic.shift x (cm_adelic.flatten r (push (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y))))
+  have pos : 1≤q*D := by have p := clear.positive; nlinarith
+  obtain ⟨Y,my,T,small,err⟩ := cm_adelic.approximate_matrix d N (q*D) n r dp d4 np nd pos Z fz
+  set a := ccm_box.den q with ha; set c := ccm_box.den D with hc; have ac : ccm_box.den (q*D)=complex.mul a c := by rw [ha,hc]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  set raw := fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hy; set push := fun X => cmat.place_product r (cmat.place_product n A X) R with hp
+  set U := fun w => cmat.mul r (cmat.mul n (cmat.scalar_multiple a (A w)) (T w)) (R w) with hU
+  set S := fun w t => complex.mul a (cm_adelic.flatten r U w t) with hS
+  have slot : ∀ t<n*r, t/r<n ∧ t%r<r
+    intro t tt; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    exact ⟨(div_lt_iff_lt_mul.nat t n r rp).mpr tt,mod_lt.nat t r rp⟩
+  have integral : cm_adelic.integral_input (n*r) S
+    intro w fw t tt; obtain ⟨p,pw⟩ := fw; have u := cmat.change_integral w (cpadic_place.ultrametric p w pw) n r (cmat.scalar_multiple a (A w)) (T w) (R w) (left w ⟨p,pw⟩) (small w ⟨p,pw⟩) (right w ⟨p,pw⟩)
+    rw [hS]; apply nfres.mul_le_one p w pw; (rw [ha]; exact cpadic_place.nat_le_one p w pw q); rw [hU]; unfold cm_adelic.flatten; exact u (t/r) (slot t tt).1 (t%r) (slot t tt).2
+  have changed : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, complex.sub (push raw w i j) (push Z w i j)=complex.mul c (complex.mul c (complex.mul a (U w i j)))
+    intro w fw; rw [hp,hU]; unfold cmat.place_product
+    apply cmat.change_square_error n r (A w) (R w) (Z w) (raw w) (T w) a c
+    intro i ii j jj; have eq := err w fw i ii j jj; rw [ac] at eq; rw [hy]; exact eq
+  use Y; refine ⟨my,?_⟩; intro x
+  have cong := FiniteVacuumPacket.input_mod_square F d N D clear (cm_adelic.shift x (cm_adelic.flatten r (push Z))) (cm_adelic.shift x (cm_adelic.flatten r (push raw))) S; rw [dim] at cong
+  have near : ∀ w : ℂ → ℝ, cfin_place w → ∀ t<n*r, complex.sub (cm_adelic.shift x (cm_adelic.flatten r (push raw)) w t) (cm_adelic.shift x (cm_adelic.flatten r (push Z)) w t)=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (S w t))
+    intro w fw t tt; have val := changed w fw (t/r) (slot t tt).1 (t%r) (slot t tt).2
+    rw [hS,←hc]; unfold cm_adelic.shift cm_adelic.flatten
+    have sub : ∀ a b c : ℂ, complex.sub (complex.add a b) (complex.add a c)=complex.sub b c := by intro a b c; ring
+    rw [sub]; exact val
+  have done := cong integral near; rw [hp,hy] at done; exact done
+
+#axioms FiniteVacuumPacket.approximate_chart_shift
+
++ FiniteVacuumPacket.act_congr_finite (F : FiniteVacuumPacket) (d N m : ℕ) (dim : F.coordinates=m) (X Y : (ℂ → ℝ) → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, X w i=Y w i) : F.act d N (cm_adelic.vacuum d N m) X=F.act d N (cm_adelic.vacuum d N m) Y
+  unfold FiniteVacuumPacket.act; rw [dim]; apply csum.congr; intro h hh; congr 1; exact cm_adelic.vacuum_translate.congr_finite d N m (F.center h) X Y same
+
++ FiniteVacuumPacket.rational_chart_shift (F : FiniteVacuumPacket) (d N D q n r : ℕ)
+    (A I : (ℂ → ℝ) → Mat n n) (R J : (ℂ → ℝ) → Mat r r) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (qp : 1≤q)
+    (dim : F.coordinates=n*r) (clear : F.cleared_phases d N D) (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (A w)))
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w)) (ai : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (A w) (I w)) cmat.id)
+    (jr : ∀ w : ℂ → ℝ, cmat.eq_on r (cmat.mul r (J w) (R w)) cmat.id)
+    (fi : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => I w i j))
+    (fj : ∀ i<r, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => J w i j))
+    (Y : (ℂ → ℝ) → ℕ → ℂ) (fy : ∀ i<n*r, cm_finite_phase.represented (cm_field d N) (fun w => Y w i)) :
+    let push := fun X => cmat.place_product r (cmat.place_product n A X) R in let val := F.act d N (cm_adelic.vacuum d N (n*r)) in
+    ∃ Z : Mat n r, cmat.bounded_matrix (cm_field d N) n r Z ∧ ∀ x : (ℂ → ℝ) → ℕ → ℂ, val (cm_adelic.shift x Y)=
+      val (cm_adelic.shift x (cm_adelic.flatten r (push (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Z))))
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  set U := cm_adelic.unflatten r Y with hU; set H := cmat.place_product r U J with hH; set W := cmat.place_product n I H with hW
+  have fh : ∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => H w i j)
+    intro i ii j jj; rw [hH]; apply cmat.place_product_represented E _ nf r U J i j
+    · intro t tt; rw [hU]; unfold cm_adelic.unflatten; apply fy; have le := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+    · intro t tt; exact fj t tt j jj
+  have fw : ∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => W w i j)
+    intro i ii j jj; rw [hW]; exact cmat.place_product_represented E _ nf n I H i j (fi i ii) (fun t tt => fh t tt j jj)
+  set push := fun X => cmat.place_product r (cmat.place_product n A X) R with hp
+  have back : ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<r, push W w i j=U w i j
+    intro w i ii j jj; have row := cmat.place_cancel_left n A I H ai w i ii; rw [←hW] at row
+    rw [hp]; unfold cmat.place_product; have move : cmat.mul n (A w) (W w) i=H w i := by funext l; exact row l
+    rw [cmat.mul_congr_left r _ (H w) (R w) i j (by intro l ll; rw [move]),hH]; unfold cmat.place_product
+    have fix : ∀ l<r, cmat.mul r (J w) (R w) l j=cmat.id l j := by intro l ll; exact jr w l ll j jj
+    rw [cmat.mul_assoc,cmat.mul_congr_right r (U w) (cmat.mul r (J w) (R w)) cmat.id i j fix,cmat.mul_id_right r (U w) i j jj]
+  have approx := FiniteVacuumPacket.approximate_chart_shift F d N D q n r A R dp d4 np nd qp dim clear left right W (by rw [←hE]; exact fw)
+  rw [←hE] at approx; obtain ⟨Z,mz,eq⟩ := approx; use Z; refine ⟨mz,?_⟩; intro x
+  have flat := cm_adelic.flatten_coordinates n r (push W) U back; rw [hU,cm_adelic.flatten_unflatten] at flat
+  have same := FiniteVacuumPacket.act_congr_finite F d N (n*r) dim (cm_adelic.shift x Y) (cm_adelic.shift x (cm_adelic.flatten r (push W))) (by intro w ph t tt; unfold cm_adelic.shift; rw [flat w t tt])
+  rw [hp] at same; rw [same,eq x]
+
+#axioms FiniteVacuumPacket.rational_chart_shift
+
++ cmat.adjoint_represented (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (n : ℕ) (A I : (ℂ → ℝ) → Mat n n)
+    (ae : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) (adj : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.adj (A (cm_conj_place w))) (I w)) :
+    ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => I w i j)
+  intro i ii j jj; obtain ⟨f,fam,loc⟩ := ae j jj i ii
+  use (fun w => complex.conj (f (cm_conj_place w))); refine ⟨cm_finite_phase.family.star E closed f fam,?_⟩
+  intro w fw; obtain ⟨p,pw⟩ := fw; rw [←adj w i ii j jj]; unfold cmat.adj; rw [loc (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩]
+
++ SplitDividedLattice.gamma_adjoint (L : SplitDividedLattice (ℂ → ℝ)) (fac : L.factors) (star : L.star=cm_conj_place) :
+    ∀ w : ℂ → ℝ, cmat.eq_on L.rank (cmat.adj (L.inverse (cm_conj_place w))) (L.gamma w)
+  intro w i ii j jj; have eq := (SplitDividedLattice.unitary L (L.star w) fac).2.2 j jj i ii; rw [fac.invol w,star] at eq
+  unfold cmat.adj at eq ⊢; rw [←eq,complex.conj_conj]
+
+#axioms cmat.adjoint_represented

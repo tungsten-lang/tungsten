@@ -1,0 +1,3109 @@
+import analysis.complex_strip_cauchy
+import zmod
+
+-- ====================================================================================
+-- FINITE-GROUP TRANSFER (VERLAGERUNG), GL_N(𝔽_q) LINE-STABILIZER CHARACTER,
+-- ONE-PRIME FIRST-ORDER TRACE DEFORMATION, EIGENVECTOR TESTING, & MULTI-PRIME
+-- DEFORMED TRACE PATCHING
+--   (`New/Patching/OnePrime.lean:15-118`,
+--    `New/Patching/OnePrimeTie.lean:44-59, 242-304`)
+--
+-- Proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
+-- ====================================================================================
+
+-- ------------------------------------------------------------------------------------
+-- 1. Finite Groups, Subgroups with Left Transversals, & Transfer Homomorphism
+-- ------------------------------------------------------------------------------------
+
+prop_structure patch.FinGroup (G : ℕ) (one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) :=
+  pos : 0 < G
+  one_lt : one < G
+  mul_lt : ∀ a < G, ∀ b < G, mul a b < G
+  inv_lt : ∀ a < G, inv a < G
+  mul_assoc : ∀ a < G, ∀ b < G, ∀ c < G, mul (mul a b) c = mul a (mul b c)
+  one_mul : ∀ a < G, mul one a = a
+  mul_one : ∀ a < G, mul a one = a
+  inv_mul : ∀ a < G, mul (inv a) a = one
+  mul_inv : ∀ a < G, mul a (inv a) = one
+
+-- A subgroup `H ≤ Γ` of size `Hsz` and index `Q` (`G = Q * Hsz`) equipped with:
+--   - explicit enumeration `h_el : < Hsz → H` and inverse `h_idx : H → < Hsz`
+--   - left transversal `rep : < Q → Γ` and coset projection `coset : Γ → < Q`
+--     such that every `g < G` writes uniquely as `rep (coset g) * h` (`h ∈ H`).
+prop_structure patch.FinSubgroup (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ) :=
+  hsz_pos : 0 < Hsz
+  q_pos : 0 < Q
+  one_mem : inH one
+  mul_mem : ∀ a < G, ∀ b < G, inH a → inH b → inH (mul a b)
+  inv_mem : ∀ a < G, inH a → inH (inv a)
+  h_el_lt : ∀ j < Hsz, h_el j < G
+  h_el_mem : ∀ j < Hsz, inH (h_el j)
+  h_idx_lt : ∀ a < G, inH a → h_idx a < Hsz
+  h_el_idx : ∀ a < G, inH a → h_el (h_idx a) = a
+  h_idx_el : ∀ j < Hsz, h_idx (h_el j) = j
+  rep_lt : ∀ η < Q, rep η < G
+  coset_lt : ∀ g < G, coset g < Q
+  coset_rep : ∀ η < Q, coset (rep η) = η
+  coset_mul_h : ∀ g < G, ∀ h < G, inH h → coset (mul g h) = coset g
+  rep_inv_mul_mem : ∀ g < G, inH (mul (inv (rep (coset g))) g)
+
+private + pg_inv_inv (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (a : ℕ) (ha : a < G) : inv (inv a) = a
+  have h1 : mul (inv (inv a)) (mul (inv a) a) = mul (mul (inv (inv a)) (inv a)) a :=
+    (hG.mul_assoc (inv (inv a)) (hG.inv_lt _ (hG.inv_lt a ha)) (inv a) (hG.inv_lt a ha) a ha).symm
+  rw [hG.inv_mul a ha, hG.mul_one _ (hG.inv_lt _ (hG.inv_lt a ha)),
+      hG.inv_mul (inv a) (hG.inv_lt a ha), hG.one_mul a ha] at h1
+  exact h1
+
+private + pg_inv_one (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) : inv one = one
+  have h1 := hG.mul_one (inv one) (hG.inv_lt one hG.one_lt)
+  rw [hG.inv_mul one hG.one_lt] at h1
+  exact h1.symm
+
+private + pg_inv_mul_rev (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (a b : ℕ) (ha : a < G) (hb : b < G) :
+    inv (mul a b) = mul (inv b) (inv a)
+  have hab := hG.mul_lt a ha b hb
+  have hia := hG.inv_lt a ha
+  have hib := hG.inv_lt b hb
+  have hiab := hG.inv_lt (mul a b) hab
+  have hprod : mul (mul a b) (mul (inv b) (inv a)) = one
+    rw [hG.mul_assoc a ha b hb _ (hG.mul_lt _ hib _ hia),
+        ← hG.mul_assoc b hb (inv b) hib (inv a) hia,
+        hG.mul_inv b hb, hG.one_mul (inv a) hia, hG.mul_inv a ha]
+  have h1 : mul (inv (mul a b)) (mul (mul a b) (mul (inv b) (inv a))) =
+      mul (mul (inv (mul a b)) (mul a b)) (mul (inv b) (inv a)) :=
+    (hG.mul_assoc _ hiab _ hab _ (hG.mul_lt _ hib _ hia)).symm
+  rw [hprod, hG.mul_one _ hiab, hG.inv_mul _ hab, hG.one_mul _ (hG.mul_lt _ hib _ hia)] at h1
+  exact h1
+
+private + pg_mul_left_cancel (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (a b c : ℕ) (ha : a < G) (hb : b < G) (hc : c < G)
+    (h : mul a b = mul a c) : b = c
+  have h1 : mul (inv a) (mul a b) = mul (inv a) (mul a c) := by rw [h]
+  rw [← hG.mul_assoc (inv a) (hG.inv_lt a ha) a ha b hb,
+      ← hG.mul_assoc (inv a) (hG.inv_lt a ha) a ha c hc,
+      hG.inv_mul a ha, hG.one_mul b hb, hG.one_mul c hc] at h1
+  exact h1
+
+-- Natural-number finite sum `patch.nsum n f = ∑_{i < n} f i`.
+-> patch.nsum : ℕ → (ℕ → ℕ) → ℕ
+  | 0, _ => 0
+  | n + 1, f => patch.nsum n f + f n
+
++ patch.nsum_zero (f : ℕ → ℕ) : patch.nsum 0 f = 0 := by rfl
++ patch.nsum_succ (n : ℕ) (f : ℕ → ℕ) : patch.nsum (n + 1) f = patch.nsum n f + f n := by rfl
+
++ patch.nsum_congr (n : ℕ) (f g : ℕ → ℕ) (h : ∀ i < n, f i = g i) :
+    patch.nsum n f = patch.nsum n g
+  have hrec : ∀ k : ℕ, (∀ i < k, f i = g i) → patch.nsum k f = patch.nsum k g
+    apply nat.induct (fun k => (∀ i < k, f i = g i) → patch.nsum k f = patch.nsum k g)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.nsum_succ, patch.nsum_succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hrec n h
+
++ patch.nsum_add (n : ℕ) (f g : ℕ → ℕ) :
+    patch.nsum n (fun i => f i + g i) = patch.nsum n f + patch.nsum n g
+  apply nat.induct (fun k => patch.nsum k (fun i => f i + g i) = patch.nsum k f + patch.nsum k g)
+  · rfl
+  · intro k ih; rw [patch.nsum_succ, patch.nsum_succ, patch.nsum_succ, ih]; omega
+
++ patch.nsum_const (n c : ℕ) : patch.nsum n (fun _ => c) = n * c
+  apply nat.induct (fun k => patch.nsum k (fun _ => c) = k * c)
+  · simp [patch.nsum_zero]
+  · intro k ih; rw [patch.nsum_succ, ih]; ring
+
++ patch.nsum_single (n idx : ℕ) (f : ℕ → ℕ) (hidx : idx < n)
+    (hz : ∀ k < n, k ≠ idx → f k = 0) : patch.nsum n f = f idx
+  have hrec : ∀ k : ℕ, (∀ i < k, i ≠ idx → f i = 0) → patch.nsum k f = (if idx < k then f idx else 0)
+    apply nat.induct (fun k => (∀ i < k, i ≠ idx → f i = 0) → patch.nsum k f = (if idx < k then f idx else 0))
+    · intro _; rw [patch.nsum_zero, if_neg (by omega)]
+    · intro k ih hk
+      rw [patch.nsum_succ, ih (fun i hi hne => hk i (by omega) hne)]
+      by_cases hlt : idx < k
+      · have hne : k ≠ idx := by omega
+        rw [if_pos hlt, if_pos (by omega), hk k (by omega) hne]; omega
+      · by_cases heq : k = idx
+        · rw [if_neg hlt, heq, if_pos (by omega)]; omega
+        · rw [if_neg hlt, if_neg (by omega), hk k (by omega) heq]; omega
+  rw [hrec n hz, if_pos hidx]
+
++ patch.nsum_swap (m n : ℕ) (g : ℕ → ℕ → ℕ) :
+    patch.nsum m (fun i => patch.nsum n (fun j => g i j)) =
+    patch.nsum n (fun j => patch.nsum m (fun i => g i j))
+  apply nat.induct (fun k => patch.nsum k (fun i => patch.nsum n (fun j => g i j)) =
+      patch.nsum n (fun j => patch.nsum k (fun i => g i j)))
+  · rw [patch.nsum_zero]
+    have h0 : patch.nsum n (fun _ => 0) = 0 := by rw [patch.nsum_const]; ring
+    have hcon : patch.nsum n (fun j => patch.nsum 0 (fun i => g i j)) = patch.nsum n (fun _ => 0)
+      apply patch.nsum_congr; intro j _; rfl
+    rw [hcon, h0]
+  · intro k ih
+    rw [patch.nsum_succ, ih]
+    have hcon : patch.nsum n (fun j => patch.nsum (k + 1) (fun i => g i j)) =
+        patch.nsum n (fun j => patch.nsum k (fun i => g i j) + g k j)
+      apply patch.nsum_congr; intro j _; rfl
+    rw [hcon, patch.nsum_add]
+
++ patch.nsum_bij (n : ℕ) (pi inv : ℕ → ℕ) (f : ℕ → ℕ)
+    (hpi : ∀ a < n, pi a < n) (hinv : ∀ b < n, inv b < n)
+    (hl : ∀ a < n, inv (pi a) = a) (hr : ∀ b < n, pi (inv b) = b) :
+    patch.nsum n (fun a => f (pi a)) = patch.nsum n f
+  have h1 : patch.nsum n (fun a => f (pi a)) =
+      patch.nsum n (fun a => patch.nsum n (fun b => if b = pi a then f b else 0))
+    apply patch.nsum_congr; intro a ha
+    have hz : ∀ k < n, k ≠ pi a → (if k = pi a then f k else 0) = 0 := fun k _ hne => by rw [if_neg hne]
+    rw [patch.nsum_single n (pi a) (fun b => if b = pi a then f b else 0) (hpi a ha) hz, if_pos (by rfl)]
+  rw [h1, patch.nsum_swap]
+  apply patch.nsum_congr; intro b hb
+  have h2 : patch.nsum n (fun a => if b = pi a then f b else 0) =
+      patch.nsum n (fun a => if a = inv b then f b else 0)
+    apply patch.nsum_congr; intro a ha
+    by_cases heq : a = inv b
+    · have hbp : b = pi a := by rw [heq, hr b hb]
+      rw [if_pos hbp, if_pos heq]
+    · have hbp : b ≠ pi a := by intro h; apply heq; rw [h, hl a ha]
+      rw [if_neg hbp, if_neg heq]
+  rw [h2]
+  have hz : ∀ k < n, k ≠ inv b → (if k = inv b then f b else 0) = 0 := fun k _ hne => by rw [if_neg hne]
+  rw [patch.nsum_single n (inv b) (fun a => if a = inv b then f b else 0) (hinv b hb) hz, if_pos (by rfl)]
+
++ patch.nsum_mod_congr (m n : ℕ) (f g : ℕ → ℕ) (h : ∀ i < n, f i % m = g i % m) :
+    patch.nsum n f % m = patch.nsum n g % m
+  have hrec : ∀ k : ℕ, (∀ i < k, f i % m = g i % m) → patch.nsum k f % m = patch.nsum k g % m
+    apply nat.induct (fun k => (∀ i < k, f i % m = g i % m) → patch.nsum k f % m = patch.nsum k g % m)
+    · intro _; rfl
+    · intro k ih hk
+      rw [patch.nsum_succ, patch.nsum_succ, add_mod.nat, add_mod.nat (patch.nsum k g),
+          ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hrec n h
+
+-- The `H`-component cocycle `w(g, x) = rep(coset(g * x))⁻¹ * (g * x) ∈ H`.
+-> patch.w_elem (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (rep coset : ℕ → ℕ) (g x : ℕ) : ℕ :=
+  mul (inv (rep (coset (mul g x)))) (mul g x)
+
++ patch.w_elem_in_H (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (g x : ℕ) (hg : g < G) (hx : x < G) :
+    patch.w_elem mul inv rep coset g x < G ∧ inH (patch.w_elem mul inv rep coset g x)
+  unfold patch.w_elem
+  have hgx := hG.mul_lt g hg x hx
+  have hcgx := hH.coset_lt (mul g x) hgx
+  have hrc := hH.rep_lt _ hcgx
+  exact ⟨hG.mul_lt _ (hG.inv_lt _ hrc) _ hgx, hH.rep_inv_mul_mem (mul g x) hgx⟩
+
++ patch.w_elem_spec (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (g x : ℕ) (hg : g < G) (hx : x < G) :
+    mul (rep (coset (mul g x))) (patch.w_elem mul inv rep coset g x) = mul g x
+  unfold patch.w_elem
+  have hgx := hG.mul_lt g hg x hx
+  have hrc := hH.rep_lt _ (hH.coset_lt _ hgx)
+  rw [← hG.mul_assoc _ hrc _ (hG.inv_lt _ hrc) _ hgx, hG.mul_inv _ hrc, hG.one_mul _ hgx]
+
++ patch.coset_mul_rep_bij (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (g : ℕ) (hg : g < G) :
+    (∀ η < Q, coset (mul g (rep η)) < Q) ∧
+    (∀ η < Q, coset (mul (inv g) (rep η)) < Q) ∧
+    (∀ η < Q, coset (mul (inv g) (rep (coset (mul g (rep η))))) = η) ∧
+    (∀ η < Q, coset (mul g (rep (coset (mul (inv g) (rep η))))) = η)
+  have hig := hG.inv_lt g hg
+  have hstep : ∀ a < G, ∀ η < Q, coset (mul (inv a) (rep (coset (mul a (rep η))))) = η
+    intro a ha η hη
+    have hrη := hH.rep_lt η hη
+    have hw := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH a (rep η) ha hrη
+    have hsp := patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep coset hG hH a (rep η) ha hrη
+    have hrc := hH.rep_lt _ (hH.coset_lt _ (hG.mul_lt a ha _ hrη))
+    have hwi := hH.inv_mem _ hw.1 hw.2
+    have hwi_lt := hG.inv_lt _ hw.1
+    have hrep_eq : rep (coset (mul a (rep η))) = mul (mul a (rep η)) (inv (patch.w_elem mul inv rep coset a (rep η)))
+      have h1 : mul (mul (rep (coset (mul a (rep η)))) (patch.w_elem mul inv rep coset a (rep η))) (inv (patch.w_elem mul inv rep coset a (rep η))) =
+          mul (mul a (rep η)) (inv (patch.w_elem mul inv rep coset a (rep η))) := by rw [hsp]
+      rw [hG.mul_assoc _ hrc _ hw.1 _ hwi_lt, hG.mul_inv _ hw.1, hG.mul_one _ hrc] at h1
+      exact h1
+    have hmul_eq : mul (inv a) (rep (coset (mul a (rep η)))) = mul (rep η) (inv (patch.w_elem mul inv rep coset a (rep η)))
+      rw [hrep_eq, ← hG.mul_assoc _ (hG.inv_lt a ha) _ (hG.mul_lt a ha _ hrη) _ hwi_lt,
+          ← hG.mul_assoc _ (hG.inv_lt a ha) a ha _ hrη, hG.inv_mul a ha, hG.one_mul _ hrη]
+    rw [hmul_eq, hH.coset_mul_h _ hrη _ hwi_lt hwi, hH.coset_rep η hη]
+  refine ⟨fun η hη => hH.coset_lt _ (hG.mul_lt g hg _ (hH.rep_lt η hη)),
+          fun η hη => hH.coset_lt _ (hG.mul_lt _ hig _ (hH.rep_lt η hη)),
+          fun η hη => hstep g hg η hη, ?_⟩
+  intro η hη
+  have h2 := hstep (inv g) hig η hη
+  rw [pg_inv_inv G one mul inv hG g hg] at h2
+  exact h2
+
++ patch.w_elem_cocycle (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (g1 g2 x : ℕ) (hg1 : g1 < G) (hg2 : g2 < G) (hx : x < G) :
+    patch.w_elem mul inv rep coset (mul g1 g2) x =
+    mul (patch.w_elem mul inv rep coset g1 (rep (coset (mul g2 x))))
+        (patch.w_elem mul inv rep coset g2 x)
+  have hg12 := hG.mul_lt g1 hg1 g2 hg2
+  have hg2x := hG.mul_lt g2 hg2 x hx
+  have hc2 := hH.coset_lt _ hg2x
+  have hr2 := hH.rep_lt _ hc2
+  have hw2 := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g2 x hg2 hx
+  have hsp2 := patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g2 x hg2 hx
+  have hw1 := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g1 (rep (coset (mul g2 x))) hg1 hr2
+  have hsp1 := patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g1 (rep (coset (mul g2 x))) hg1 hr2
+  have hcos_eq : coset (mul (mul g1 g2) x) = coset (mul g1 (rep (coset (mul g2 x))))
+    have hmul_id : mul (mul g1 g2) x = mul (mul g1 (rep (coset (mul g2 x)))) (patch.w_elem mul inv rep coset g2 x)
+      rw [hG.mul_assoc g1 hg1 g2 hg2 x hx, hG.mul_assoc g1 hg1 _ hr2 _ hw2.1, hsp2]
+    rw [hmul_id, hH.coset_mul_h _ (hG.mul_lt g1 hg1 _ hr2) _ hw2.1 hw2.2]
+  have hrc := hH.rep_lt _ (hH.coset_lt _ (hG.mul_lt _ hg12 x hx))
+  apply pg_mul_left_cancel G one mul inv hG (rep (coset (mul (mul g1 g2) x))) _ _ hrc
+      (patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH (mul g1 g2) x hg12 hx).1
+      (hG.mul_lt _ hw1.1 _ hw2.1)
+  rw [patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep coset hG hH (mul g1 g2) x hg12 hx,
+      hcos_eq, ← hG.mul_assoc _ (hH.rep_lt _ (hH.coset_lt _ (hG.mul_lt g1 hg1 _ hr2))) _ hw1.1 _ hw2.1,
+      hsp1, hG.mul_assoc g1 hg1 _ hr2 _ hw2.1, hsp2, ← hG.mul_assoc g1 hg1 g2 hg2 x hx]
+
+-- Transfer (Verlagerung) of an additive character `a : H → ℤ/mℤ` to `Γ → ℤ/mℤ`.
+-> patch.transfer (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (a : ℕ → ℕ) (m : ℕ) (g : ℕ) : ℕ :=
+  patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g (rep η))) % m
+
+-- A character `a : H → ℤ/mℤ` (additive mod `m`).
+prop_structure patch.SubgroupChar (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inH : ℕ → Prop) (m : ℕ) (a : ℕ → ℕ) :=
+  m_pos : 0 < m
+  map_one : a one % m = 0
+  map_mul : ∀ p < G, ∀ q < G, inH p → inH q → a (mul p q) % m = (a p + a q) % m
+
++ patch.transfer_lt (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (Q : ℕ) (rep coset a : ℕ → ℕ)
+    (m g : ℕ) (hm : 0 < m) : patch.transfer mul inv Q rep coset a m g < m
+  unfold patch.transfer
+  exact mod_lt.nat _ m hm
+
+-- `transfer` is a group homomorphism `Γ → (ℤ/mℤ, +)`.
++ patch.transfer_mul (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (ha : patch.SubgroupChar G one mul inH m a)
+    (g1 g2 : ℕ) (hg1 : g1 < G) (hg2 : g2 < G) :
+    patch.transfer mul inv Q rep coset a m (mul g1 g2) =
+    (patch.transfer mul inv Q rep coset a m g1 + patch.transfer mul inv Q rep coset a m g2) % m
+  unfold patch.transfer
+  have hstep : patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset (mul g1 g2) (rep η))) % m =
+      patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g1 (rep (coset (mul g2 (rep η))))) +
+                             a (patch.w_elem mul inv rep coset g2 (rep η))) % m
+    apply patch.nsum_mod_congr
+    intro η hη
+    have hrη := hH.rep_lt η hη
+    rw [patch.w_elem_cocycle G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g1 g2 (rep η) hg1 hg2 hrη]
+    have hw2 := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g2 (rep η) hg2 hrη
+    have hr2 := hH.rep_lt _ (hH.coset_lt _ (hG.mul_lt g2 hg2 _ hrη))
+    have hw1 := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g1 _ hg1 hr2
+    exact ha.map_mul _ hw1.1 _ hw2.1 hw1.2 hw2.2
+  rw [hstep, patch.nsum_add]
+  have hbij := patch.coset_mul_rep_bij G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g2 hg2
+  have hreidx : patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g1 (rep (coset (mul g2 (rep η)))))) =
+      patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g1 (rep η))) :=
+    patch.nsum_bij Q (fun η => coset (mul g2 (rep η))) (fun η => coset (mul (inv g2) (rep η)))
+      (fun η => a (patch.w_elem mul inv rep coset g1 (rep η))) hbij.1 hbij.2.1 hbij.2.2.1 hbij.2.2.2
+  rw [hreidx, add_mod.nat]
+
++ patch.transfer_one (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (ha : patch.SubgroupChar G one mul inH m a) :
+    patch.transfer mul inv Q rep coset a m one = 0
+  unfold patch.transfer
+  have hcon : patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset one (rep η))) % m =
+      patch.nsum Q (fun _ => 0) % m
+    apply patch.nsum_mod_congr
+    intro η hη
+    have hrη := hH.rep_lt η hη
+    unfold patch.w_elem
+    rw [hG.one_mul _ hrη, hH.coset_rep η hη, hG.inv_mul _ hrη, ha.map_one, (div_mod_of_lt.nat 0 m ha.m_pos).2]
+  rw [hcon, patch.nsum_const]
+  have h0 : Q * 0 = 0 := by ring
+  rw [h0, (div_mod_of_lt.nat 0 m ha.m_pos).2]
+
++ patch.transfer_inv (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (ha : patch.SubgroupChar G one mul inH m a)
+    (g : ℕ) (hg : g < G) :
+    patch.transfer mul inv Q rep coset a m (inv g) =
+    zmod.neg m (patch.transfer mul inv Q rep coset a m g)
+  set x := patch.transfer mul inv Q rep coset a m g with hx_def
+  set y := patch.transfer mul inv Q rep coset a m (inv g) with hy_def
+  have hx_lt : x < m := by rw [hx_def]; exact patch.transfer_lt mul inv Q rep coset a m g ha.m_pos
+  have hy_lt : y < m := by rw [hy_def]; exact patch.transfer_lt mul inv Q rep coset a m (inv g) ha.m_pos
+  have hsum : (x + y) % m = 0
+    have h1 := patch.transfer_mul G one mul inv inH Hsz h_el h_idx Q rep coset m a hG hH ha g (inv g) hg (hG.inv_lt g hg)
+    rw [hG.mul_inv g hg, patch.transfer_one G one mul inv inH Hsz h_el h_idx Q rep coset m a hG hH ha, ← hx_def, ← hy_def] at h1
+    exact h1.symm
+  unfold zmod.neg
+  rw [(div_mod_of_lt.nat x m hx_lt).2]
+  by_cases hx0 : x = 0
+  · rw [if_pos hx0, hx0] at *
+    have h0y : (0 + y) % m = y := by rw [zero_add.nat, (div_mod_of_lt.nat y m hy_lt).2]
+    omega
+  · rw [if_neg hx0]
+    have hlt2 : x + y < 2 * m := by omega
+    by_cases hlt1 : x + y < m
+    · rw [(div_mod_of_lt.nat (x + y) m hlt1).2] at hsum; omega
+    · have hsub : x + y = (x + y - m) + m * 1 := by omega
+      rw [hsub, add_mul_mod.nat, (div_mod_of_lt.nat (x + y - m) m (by omega)).2] at hsum
+      omega
+
++ patch.transfer_conj (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (ha : patch.SubgroupChar G one mul inH m a)
+    (h g : ℕ) (hh : h < G) (hg : g < G) :
+    patch.transfer mul inv Q rep coset a m (mul (mul h g) (inv h)) =
+    patch.transfer mul inv Q rep coset a m g
+  have hih := hG.inv_lt h hh
+  have hhg := hG.mul_lt h hh g hg
+  rw [patch.transfer_mul G one mul inv inH Hsz h_el h_idx Q rep coset m a hG hH ha (mul h g) (inv h) hhg hih,
+      patch.transfer_mul G one mul inv inH Hsz h_el h_idx Q rep coset m a hG hH ha h g hh hg,
+      patch.transfer_inv G one mul inv inH Hsz h_el h_idx Q rep coset m a hG hH ha h hh]
+  set th := patch.transfer mul inv Q rep coset a m h with hth_def
+  set tg := patch.transfer mul inv Q rep coset a m g with htg_def
+  have htg_lt : tg < m := by rw [htg_def]; exact patch.transfer_lt mul inv Q rep coset a m g ha.m_pos
+  have h1 : zmod.add m (zmod.add m th tg) (zmod.neg m th) = tg
+    rw [zmod.add_comm m th tg, zmod.add_assoc m tg th (zmod.neg m th),
+        zmod.neg_add_cancel m th ha.m_pos, zmod.add_zero m tg htg_lt]
+  unfold zmod.add at h1
+  exact h1
+
+-- Central transfer formula (`OnePrime.lean:49`): for `z ∈ H` commuting with all coset reps,
+--   `transfer(z) = ([Γ : H] * a(z)) % m`.
++ patch.transfer_central (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (ha : patch.SubgroupChar G one mul inH m a)
+    (z : ℕ) (hz : z < G) (hzH : inH z)
+    (hcomm : ∀ η < Q, mul z (rep η) = mul (rep η) z) :
+    patch.transfer mul inv Q rep coset a m z = (Q * a z) % m
+  unfold patch.transfer
+  have hcon : patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset z (rep η))) =
+      patch.nsum Q (fun _ => a z)
+    apply patch.nsum_congr; intro η hη
+    have hrη := hH.rep_lt η hη
+    unfold patch.w_elem
+    rw [hcomm η hη, hH.coset_mul_h _ hrη z hz hzH, hH.coset_rep η hη,
+        ← hG.mul_assoc _ (hG.inv_lt _ hrη) _ hrη z hz, hG.inv_mul _ hrη, hG.one_mul z hz]
+  rw [hcon, patch.nsum_const]
+
+-- Transversal independence of `patch.transfer`: replacing `rep` by any other left transversal
+-- `rep' η = rep (π η) * h_η` (`h_η ∈ H`, `π` a permutation of `< Q`) gives the exact same value.
++ patch.transfer_indep (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ)
+    (rep coset rep' coset' : ℕ → ℕ) (m : ℕ) (a : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv)
+    (hH : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep coset)
+    (hH' : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx Q rep' coset')
+    (ha : patch.SubgroupChar G one mul inH m a)
+    (hlink : ∀ η < Q, inH (mul (inv (rep (coset (rep' η)))) (rep' η)))
+    (π πinv : ℕ → ℕ)
+    (hπ_lt : ∀ η < Q, π η < Q) (hπinv_lt : ∀ η < Q, πinv η < Q)
+    (hπ_l : ∀ η < Q, πinv (π η) = η) (hπ_r : ∀ η < Q, π (πinv η) = η)
+    (hπ_cos : ∀ η < Q, coset (rep' η) = π η)
+    (g : ℕ) (hg : g < G) :
+    patch.transfer mul inv Q rep' coset' a m g = patch.transfer mul inv Q rep coset a m g
+  -- Let `h_η := rep(coset(rep' η))⁻¹ * rep' η ∈ H`, so `rep' η = rep(π η) * h_η`.
+  -- Then `rep(π(coset'(g * rep' η))) * h_{coset'(g * rep' η)} * w'(g, rep' η) = g * rep' η = rep(coset(g * rep(π η))) * w(g, rep(π η)) * h_η`,
+  -- and `π(coset'(g * rep' η)) = coset(g * rep(π η))`, so `h_{σ η} * w'(g, rep' η) = w(g, rep(π η)) * h_η`!
+  set hh := fun η => mul (inv (rep (coset (rep' η)))) (rep' η) with hhh_def
+  set σ := fun η => coset' (mul g (rep' η)) with hσ_def
+  set σinv := fun η => coset' (mul (inv g) (rep' η)) with hσinv_def
+  have hσ_bij := patch.coset_mul_rep_bij G one mul inv inH Hsz h_el h_idx Q rep' coset' hG hH' g hg
+  have hσ_lt : ∀ η < Q, σ η < Q := fun η hη => by rw [hσ_def]; exact hσ_bij.1 η hη
+  have hσinv_lt : ∀ η < Q, σinv η < Q := fun η hη => by rw [hσinv_def]; exact hσ_bij.2.1 η hη
+  have hσ_l : ∀ η < Q, σinv (σ η) = η := fun η hη => by rw [hσinv_def, hσ_def]; exact hσ_bij.2.2.1 η hη
+  have hσ_r : ∀ η < Q, σ (σinv η) = η := fun η hη => by rw [hσ_def, hσinv_def]; exact hσ_bij.2.2.2 η hη
+  have hhh_in : ∀ u < Q, inH (hh u) := fun u hu => by rw [hhh_def]; exact hlink u hu
+  have hhh_lt : ∀ u < Q, hh u < G := fun u hu => by rw [hhh_def]; exact hG.mul_lt _ (hG.inv_lt _ (hH.rep_lt _ (hH.coset_lt _ (hH'.rep_lt u hu)))) _ (hH'.rep_lt u hu)
+  have hrel : ∀ η < Q,
+      mul (hh (σ η)) (patch.w_elem mul inv rep' coset' g (rep' η)) =
+      mul (patch.w_elem mul inv rep coset g (rep (π η))) (hh η)
+    intro η hη
+    have hr'η := hH'.rep_lt η hη
+    have hση := hσ_lt η hη
+    have hr'ση := hH'.rep_lt (σ η) hση
+    have hhh_η_in := hhh_in η hη
+    have hhh_η_lt := hhh_lt η hη
+    have hhh_ση_in := hhh_in (σ η) hση
+    have hhh_ση_lt := hhh_lt (σ η) hση
+    have hrep'_eq : ∀ u < Q, rep' u = mul (rep (π u)) (hh u)
+      intro u hu
+      have hru := hH'.rep_lt u hu
+      have hcu := hH.rep_lt _ (hH.coset_lt _ hru)
+      rw [hhh_def, ← hπ_cos u hu, ← hG.mul_assoc _ hcu _ (hG.inv_lt _ hcu) _ hru, hG.mul_inv _ hcu, hG.one_mul _ hru]
+    have hw'_in := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep' coset' hG hH' g (rep' η) hg hr'η
+    have hw'_sp := patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep' coset' hG hH' g (rep' η) hg hr'η
+    have hw_in := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g (rep (π η)) hg (hH.rep_lt _ (hπ_lt η hη))
+    have hw_sp := patch.w_elem_spec G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g (rep (π η)) hg (hH.rep_lt _ (hπ_lt η hη))
+    have hcos_match : π (σ η) = coset (mul g (rep (π η)))
+      rw [← hπ_cos (σ η) hση, ← hH.coset_mul_h _ hr'ση _ hw'_in.1 hw'_in.2, hσ_def, hw'_sp,
+          hrep'_eq η hη, ← hG.mul_assoc g hg _ (hH.rep_lt _ (hπ_lt η hη)) _ hhh_η_lt,
+          hH.coset_mul_h _ (hG.mul_lt g hg _ (hH.rep_lt _ (hπ_lt η hη))) _ hhh_η_lt hhh_η_in]
+    have hrc := hH.rep_lt _ (hπ_lt (σ η) hση)
+    apply pg_mul_left_cancel G one mul inv hG (rep (π (σ η))) _ _ hrc
+        (hG.mul_lt _ hhh_ση_lt _ hw'_in.1) (hG.mul_lt _ hw_in.1 _ hhh_η_lt)
+    have hL : mul (rep (π (σ η))) (mul (hh (σ η)) (patch.w_elem mul inv rep' coset' g (rep' η))) = mul (mul g (rep (π η))) (hh η)
+      rw [← hG.mul_assoc _ hrc _ hhh_ση_lt _ hw'_in.1, ← hrep'_eq (σ η) hση, hσ_def, hw'_sp,
+          hrep'_eq η hη, ← hG.mul_assoc g hg _ (hH.rep_lt _ (hπ_lt η hη)) _ hhh_η_lt]
+    have hR : mul (rep (π (σ η))) (mul (patch.w_elem mul inv rep coset g (rep (π η))) (hh η)) = mul (mul g (rep (π η))) (hh η)
+      rw [← hG.mul_assoc _ hrc _ hw_in.1 _ hhh_η_lt, hcos_match, hw_sp]
+    rw [hL, hR]
+  -- Sum `a(hh (σ η)) + a(w'(g, rep' η)) ≡ a(w(g, rep(π η))) + a(hh η) (mod m)` over `η < Q`:
+  have hsum_eq :
+      (patch.nsum Q (fun η => a (hh (σ η))) + patch.nsum Q (fun η => a (patch.w_elem mul inv rep' coset' g (rep' η)))) % m =
+      (patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g (rep (π η)))) + patch.nsum Q (fun η => a (hh η))) % m
+    rw [← patch.nsum_add, ← patch.nsum_add]
+    apply patch.nsum_mod_congr; intro η hη
+    have hση := hσ_lt η hη
+    have hhh_η_in := hhh_in η hη
+    have hhh_η_lt := hhh_lt η hη
+    have hhh_ση_in := hhh_in (σ η) hση
+    have hhh_ση_lt := hhh_lt (σ η) hση
+    have hw'_in := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep' coset' hG hH' g (rep' η) hg (hH'.rep_lt η hη)
+    have hw_in := patch.w_elem_in_H G one mul inv inH Hsz h_el h_idx Q rep coset hG hH g (rep (π η)) hg (hH.rep_lt _ (hπ_lt η hη))
+    rw [← ha.map_mul _ hhh_ση_lt _ hw'_in.1 hhh_ση_in hw'_in.2,
+        ← ha.map_mul _ hw_in.1 _ hhh_η_lt hw_in.2 hhh_η_in, hrel η hη]
+  have hbij_σ : patch.nsum Q (fun η => a (hh (σ η))) = patch.nsum Q (fun η => a (hh η)) :=
+    patch.nsum_bij Q σ σinv (fun η => a (hh η)) hσ_lt hσinv_lt hσ_l hσ_r
+  have hbij_π : patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g (rep (π η)))) =
+      patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g (rep η))) :=
+    patch.nsum_bij Q π πinv (fun η => a (patch.w_elem mul inv rep coset g (rep η))) hπ_lt hπinv_lt hπ_l hπ_r
+  rw [hbij_σ, hbij_π] at hsum_eq
+  -- Cancel `S := patch.nsum Q (fun η => a (hh η))` mod `m`:
+  set S := patch.nsum Q (fun η => a (hh η))
+  set A := patch.nsum Q (fun η => a (patch.w_elem mul inv rep' coset' g (rep' η)))
+  set B := patch.nsum Q (fun η => a (patch.w_elem mul inv rep coset g (rep η)))
+  unfold patch.transfer
+  have hcancel : ∀ x y s : ℕ, (s + x) % m = (y + s) % m → x % m = y % m
+    intro x y s hxy
+    have h1 : zmod.add m (zmod.neg m s) (zmod.add m s (x % m)) = zmod.add m (zmod.neg m s) (zmod.add m (y % m) s)
+      unfold zmod.add
+      rw [add_mod.nat s (x % m) m, zmod.mod_mod x m, ← add_mod.nat s x m,
+          add_mod.nat (y % m) s m, zmod.mod_mod y m, ← add_mod.nat y s m, hxy]
+    rw [← zmod.add_assoc m (zmod.neg m s) s (x % m), zmod.add_comm m (zmod.neg m s) s,
+        zmod.neg_add_cancel m s ha.m_pos, zmod.add_comm m 0 (x % m),
+        zmod.add_zero m (x % m) (mod_lt.nat x m ha.m_pos)] at h1
+    rw [zmod.add_comm m (y % m) s, ← zmod.add_assoc m (zmod.neg m s) s (y % m),
+        zmod.add_comm m (zmod.neg m s) s, zmod.neg_add_cancel m s ha.m_pos,
+        zmod.add_comm m 0 (y % m), zmod.add_zero m (y % m) (mod_lt.nat y m ha.m_pos)] at h1
+    exact h1
+  rw [← A_def, ← B_def]
+  exact hcancel A B S hsum_eq
+
+-- ------------------------------------------------------------------------------------
+-- 2. GL_N(𝔽_q) Line-Stabilizer Character & Transfer Factorization (`OnePrime.lean:15-50`)
+-- ------------------------------------------------------------------------------------
+
+-> patch.geom_sum (q : ℕ) : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => patch.geom_sum q n + q ^ n
+
++ patch.geom_sum_zero (q : ℕ) : patch.geom_sum q 0 = 0 := by rfl
++ patch.geom_sum_succ (q n : ℕ) : patch.geom_sum q (n + 1) = patch.geom_sum q n + q ^ n := by rfl
+
++ patch.geom_sum_mul_sub_one (q N : ℕ) (hq : 1 ≤ q) :
+    (q - 1) * patch.geom_sum q N + 1 = q ^ N
+  apply nat.induct (fun k => (q - 1) * patch.geom_sum q k + 1 = q ^ k)
+  · simp [patch.geom_sum_zero, pow_zero.nat]
+  · intro k ih
+    rw [patch.geom_sum_succ, left_distrib.nat, pow_succ.nat]
+    have h1 : (q - 1) * q ^ k + q ^ k = q * q ^ k
+      have hq1 : (q - 1) + 1 = q := by omega
+      have h2 := right_distrib.nat (q - 1) 1 (q ^ k)
+      rw [hq1, one_mul.nat] at h2; exact h2.symm
+    have hq_comm : q * q ^ k = q ^ k * q := by ring
+    omega
+
++ patch.geom_sum_mod_eq (q N m : ℕ) (hm : 0 < m) (hq : 1 ≤ q) (hdvd : (q - 1) % m = 0) :
+    patch.geom_sum q N % m = N % m
+  have hq_mod : q % m = 1 % m
+    have hdiv := div_add_mod.nat (q - 1) m
+    rw [hdvd] at hdiv
+    have hqeq : q = 1 + m * ((q - 1) / m) := by omega
+    rw [hqeq, add_mul_mod.nat]
+  have hpow_mod : ∀ k : ℕ, (q ^ k) % m = 1 % m
+    apply nat.induct (fun k => (q ^ k) % m = 1 % m)
+    · rw [pow_zero.nat]
+    · intro k ih
+      rw [pow_succ.nat, mul_mod.nat, ih, hq_mod, ← mul_mod.nat 1 1 m]
+      have h11 : 1 * 1 = 1 := by decide
+      rw [h11]
+  apply nat.induct (fun k => patch.geom_sum q k % m = k % m)
+  · rfl
+  · intro k ih
+    rw [patch.geom_sum_succ, add_mod.nat, ih, hpow_mod k, ← add_mod.nat k 1 m]
+
+-- Multiplicative log homomorphism on a cyclic finite unit group `𝔽_q^×` of order `U = q - 1`
+-- generated by `u` when `m ∣ U` (`OnePrime.lean:26-28`).
++ patch.exists_zmod_log (U : ℕ) (u1 : ℕ) (umul : ℕ → ℕ → ℕ) (u : ℕ) (m : ℕ)
+    (hU : 0 < U) (hm : 0 < m) (hdvd : U % m = 0)
+    (upow : ℕ → ℕ)
+    (hpow_lt : ∀ k : ℕ, upow k < U)
+    (hpow_zero : upow 0 = u1)
+    (hpow_one : upow 1 = u)
+    (hpow_add : ∀ a b : ℕ, umul (upow a) (upow b) = upow (a + b))
+    (hpow_per : ∀ a : ℕ, upow (a + U) = upow a)
+    (hpow_inj : ∀ a < U, ∀ b < U, upow a = upow b → a = b)
+    (hsurj : ∀ z < U, ∃ k < U, upow k = z) :
+    ∃ lg : ℕ → ℕ, lg u1 % m = 0 ∧ lg u = 1 % m ∧
+      (∀ x < U, ∀ y < U, lg (umul x y) % m = (lg x + lg y) % m) ∧
+      (∀ k : ℕ, lg (upow k) % m = k % m)
+  have hdlog_ex : ∃ dlog : ℕ → ℕ, ∀ z < U, dlog z < U ∧ upow (dlog z) = z
+    have hrec : ∀ n : ℕ, n ≤ U → ∃ dlog : ℕ → ℕ, ∀ z < n, dlog z < U ∧ upow (dlog z) = z
+      apply nat.induct (fun n => n ≤ U → ∃ dlog : ℕ → ℕ, ∀ z < n, dlog z < U ∧ upow (dlog z) = z)
+      · intro _; exact ⟨fun _ => 0, fun z hz => by omega⟩
+      · intro n ih hn
+        obtain ⟨d0, hd0⟩ := ih (by omega)
+        obtain ⟨kn, hkn_lt, hkn_eq⟩ := hsurj n (by omega)
+        refine ⟨fun z => if z = n then kn else d0 z, ?_⟩
+        intro z hz
+        by_cases hzn : z = n
+        · rw [if_pos hzn, hzn]; exact ⟨hkn_lt, hkn_eq⟩
+        · rw [if_neg hzn]; exact hd0 z (by omega)
+    exact hrec U (by omega)
+  obtain ⟨dlog, hdlog⟩ := hdlog_ex
+  have hpow_mod_U : ∀ k : ℕ, upow k = upow (k % U)
+    intro k
+    have hshift : ∀ q r : ℕ, upow (r + U * q) = upow r
+      apply nat.induct (fun q => ∀ r : ℕ, upow (r + U * q) = upow r)
+      · intro r; have h0 : r + U * 0 = r := by ring
+        rw [h0]
+      · intro q ih r
+        have h1 : r + U * (q + 1) = (r + U * q) + U := by ring
+        rw [h1, hpow_per, ih r]
+    have hd := div_add_mod.nat k U
+    have hk : k = k % U + U * (k / U) := by omega
+    have hsh := hshift (k / U) (k % U)
+    rw [← hk] at hsh
+    exact hsh
+  have hdlog_pow : ∀ k : ℕ, dlog (upow k) = k % U
+    intro k
+    have hsp := hdlog (upow k) (hpow_lt k)
+    have hmod_lt : k % U < U := mod_lt.nat k U hU
+    apply hpow_inj (dlog (upow k)) hsp.1 (k % U) hmod_lt
+    rw [hsp.2, hpow_mod_U k]
+  have hmod_factor : ∀ k : ℕ, (k % U) % m = k % m
+    intro k
+    have hdiv := div_add_mod.nat U m
+    rw [hdvd] at hdiv
+    have hfac : m * (U / m) = U := by omega
+    exact (mod_of_factor.nat k U m (U / m) (k % U) hfac (by rfl)).symm
+  refine ⟨fun z => dlog z % m, ?_, ?_, ?_, ?_⟩
+  · rw [← hpow_zero, hdlog_pow 0, zmod.mod_mod, hmod_factor 0, (div_mod_of_lt.nat 0 m hm).2]
+  · rw [← hpow_one, hdlog_pow 1, hmod_factor 1]
+  · intro x hx y hy
+    have hsx := hdlog x hx
+    have hsy := hdlog y hy
+    rw [← hsx.2, ← hsy.2, hpow_add, hdlog_pow, hdlog_pow, hdlog_pow,
+        zmod.mod_mod, hmod_factor, hmod_factor, hmod_factor,
+        add_mod.nat (dlog x) (dlog y) m]
+  · intro k
+    rw [hdlog_pow k, zmod.mod_mod, hmod_factor k]
+
+-- Group power `gpow one mul g k = g^k`.
+-> patch.gpow (one : ℕ) (mul : ℕ → ℕ → ℕ) (g : ℕ) : ℕ → ℕ
+  | 0 => one
+  | k + 1 => mul (patch.gpow one mul g k) g
+
++ patch.gpow_zero (one : ℕ) (mul : ℕ → ℕ → ℕ) (g : ℕ) : patch.gpow one mul g 0 = one := by rfl
++ patch.gpow_succ (one : ℕ) (mul : ℕ → ℕ → ℕ) (g k : ℕ) :
+    patch.gpow one mul g (k + 1) = mul (patch.gpow one mul g k) g := by rfl
+
++ patch.gpow_lt (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (g : ℕ) (hg : g < G) (k : ℕ) :
+    patch.gpow one mul g k < G
+  apply nat.induct (fun j => patch.gpow one mul g j < G)
+  · exact hG.one_lt
+  · intro j ih; rw [patch.gpow_succ]; exact hG.mul_lt _ ih g hg
+
++ patch.hom_gpow (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (m : ℕ) (hm : 0 < m)
+    (φ : ℕ → ℕ) (hφ1 : φ one = 0)
+    (hφm : ∀ a < G, ∀ b < G, φ (mul a b) = (φ a + φ b) % m)
+    (g : ℕ) (hg : g < G) (k : ℕ) :
+    φ (patch.gpow one mul g k) % m = (k * φ g) % m
+  apply nat.induct (fun j => φ (patch.gpow one mul g j) % m = (j * φ g) % m)
+  · rw [patch.gpow_zero, hφ1]; have h0 : 0 * φ g = 0 := by ring
+    rw [h0]
+  · intro j ih
+    rw [patch.gpow_succ, hφm _ (patch.gpow_lt G one mul inv hG g hg j) g hg, zmod.mod_mod,
+        add_mod.nat, ih, ← add_mod.nat (j * φ g) (φ g) m]
+    have h1 : j * φ g + φ g = (j + 1) * φ g := by ring
+    rw [h1]
+
+-- Any hom `φ : Γ → ℤ/mℤ` kills any element `t` with `t^q = 1` when `m ∣ q - 1` (`OnePrime.lean:39-41`).
++ patch.hom_kills_order_q (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hG : patch.FinGroup G one mul inv) (q m : ℕ) (hm : 0 < m) (hq : 1 ≤ q)
+    (hdvd : (q - 1) % m = 0)
+    (φ : ℕ → ℕ) (hφ_lt : ∀ g < G, φ g < m) (hφ1 : φ one = 0)
+    (hφm : ∀ a < G, ∀ b < G, φ (mul a b) = (φ a + φ b) % m)
+    (t : ℕ) (ht : t < G) (htq : patch.gpow one mul t q = one) :
+    φ t = 0
+  have h1 := patch.hom_gpow G one mul inv hG m hm φ hφ1 hφm t ht q
+  rw [htq, hφ1, (div_mod_of_lt.nat 0 m hm).2] at h1
+  have hq_mod : q % m = 1 % m
+    have hdiv := div_add_mod.nat (q - 1) m
+    rw [hdvd] at hdiv
+    have hqeq : q = 1 + m * ((q - 1) / m) := by omega
+    rw [hqeq, add_mul_mod.nat]
+  have h2 : (q * φ t) % m = φ t
+    rw [mul_mod.nat, hq_mod, ← mul_mod.nat 1 (φ t) m, one_mul.nat, (div_mod_of_lt.nat (φ t) m (hφ_lt t ht)).2]
+  omega
+
+-- Concrete finite `GL_N(𝔽_q)` data for the line-stabilizer transfer theorem (`OnePrime.lean:15-50`).
+prop_structure patch.FinGLData (N q G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx rep coset : ℕ → ℕ) (u1 : ℕ) (umul : ℕ → ℕ → ℕ) (u : ℕ) (upow : ℕ → ℕ) (entry00 det : ℕ → ℕ) (diag_single : ℕ → ℕ → ℕ) (scalar_u : ℕ) (is_transv is_pro : ℕ → Prop) :=
+  N_pos : 1 ≤ N
+  q_ge : 2 ≤ q
+  fin_group : patch.FinGroup G one mul inv
+  line_stab : patch.FinSubgroup G one mul inv inH Hsz h_el h_idx (patch.geom_sum q N) rep coset
+  upow_lt : ∀ k : ℕ, upow k < q - 1
+  upow_zero : upow 0 = u1
+  upow_one : upow 1 = u
+  upow_add : ∀ a b : ℕ, umul (upow a) (upow b) = upow (a + b)
+  upow_per : ∀ a : ℕ, upow (a + (q - 1)) = upow a
+  upow_inj : ∀ a < q - 1, ∀ b < q - 1, upow a = upow b → a = b
+  upow_surj : ∀ z < q - 1, ∃ k < q - 1, upow k = z
+  entry00_lt : ∀ p < G, inH p → entry00 p < q - 1
+  entry00_one : entry00 one = u1
+  entry00_mul : ∀ p < G, ∀ r < G, inH p → inH r → entry00 (mul p r) = umul (entry00 p) (entry00 r)
+  det_lt : ∀ g < G, det g < q - 1
+  det_one : det one = u1
+  det_mul : ∀ a < G, ∀ b < G, det (mul a b) = umul (det a) (det b)
+  diag_lt : ∀ i < N, ∀ x < q - 1, diag_single i x < G
+  diag_det : ∀ i < N, ∀ x < q - 1, det (diag_single i x) = x
+  diag0_one : diag_single 0 u1 = one
+  diag0_mul : ∀ x < q - 1, ∀ y < q - 1, diag_single 0 (umul x y) = mul (diag_single 0 x) (diag_single 0 y)
+  diag_conj : ∀ i < N, ∀ x < q - 1, ∃ p < G, mul (mul p (diag_single i x)) (inv p) = diag_single 0 x
+  scalar_lt : scalar_u < G
+  scalar_mem : inH scalar_u
+  scalar_entry00 : entry00 scalar_u = u
+  scalar_det : det scalar_u = upow N
+  scalar_comm : ∀ g < G, mul scalar_u g = mul g scalar_u
+  transv_spec : ∀ t : ℕ, is_transv t → t < G ∧ det t = u1 ∧ patch.gpow one mul t q = one
+  gen_diag_transv : ∀ P : ℕ → Prop, P one → (∀ a < G, ∀ b < G, P a → P b → P (mul a b)) → (∀ i < N, ∀ x < q - 1, P (diag_single i x)) → (∀ t : ℕ, is_transv t → P t) → (∀ g < G, P g)
+  pro_spec : ∀ g < G, is_pro g → inH g ∧ entry00 g = u1 ∧ det g = u1
+
+-- Any homomorphism `φ : GL_N(𝔽_q) → ℤ/mℤ` (`m ∣ q - 1`) factors through `det` (`OnePrime.lean:34-41`).
++ patch.hom_factors_through_det (N q G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx rep coset : ℕ → ℕ)
+    (u1 : ℕ) (umul : ℕ → ℕ → ℕ) (u : ℕ) (upow : ℕ → ℕ)
+    (entry00 det : ℕ → ℕ) (diag_single : ℕ → ℕ → ℕ) (scalar_u : ℕ) (is_transv is_pro : ℕ → Prop)
+    (hGL : patch.FinGLData N q G one mul inv inH Hsz h_el h_idx rep coset u1 umul u upow entry00 det diag_single scalar_u is_transv is_pro)
+    (m : ℕ) (hm : 0 < m) (hdvd : (q - 1) % m = 0)
+    (φ : ℕ → ℕ) (hφ_lt : ∀ g < G, φ g < m) (hφ1 : φ one = 0)
+    (hφm : ∀ a < G, ∀ b < G, φ (mul a b) = (φ a + φ b) % m) :
+    φ (diag_single 0 u1) = 0 ∧
+    (∀ x < q - 1, ∀ y < q - 1, φ (diag_single 0 (umul x y)) = (φ (diag_single 0 x) + φ (diag_single 0 y)) % m) ∧
+    (∀ g < G, φ g = φ (diag_single 0 (det g)))
+  have hG := hGL.fin_group
+  have hN0 : 0 < N := by have := hGL.N_pos; omega
+  have hq1 : 1 ≤ q := by have := hGL.q_ge; omega
+  have hu1_lt : u1 < q - 1 := by rw [← hGL.upow_zero]; exact hGL.upow_lt 0
+  have hd_one : φ (diag_single 0 u1) = 0 := by rw [hGL.diag0_one, hφ1]
+  have hd_mul : ∀ x < q - 1, ∀ y < q - 1, φ (diag_single 0 (umul x y)) = (φ (diag_single 0 x) + φ (diag_single 0 y)) % m
+    intro x hx y hy
+    rw [hGL.diag0_mul x hx y hy, hφm _ (hGL.diag_lt 0 hN0 x hx) _ (hGL.diag_lt 0 hN0 y hy)]
+  have hφ_conj : ∀ p < G, ∀ g < G, φ (mul (mul p g) (inv p)) = φ g
+    intro p hp g hg
+    have hip := hG.inv_lt p hp
+    have hinv_eq : (φ p + φ (inv p)) % m = 0
+      have h1 := hφm p hp (inv p) hip
+      rw [hG.mul_inv p hp, hφ1] at h1; exact h1.symm
+    rw [hφm _ (hG.mul_lt p hp g hg) (inv p) hip, hφm p hp g hg]
+    set a := φ p with ha_def
+    set b := φ g with hb_def
+    set c := φ (inv p) with hc_def
+    have hb_lt : b < m := by rw [hb_def]; exact hφ_lt g hg
+    have h1 : ((a + b) % m + c) % m = (b + (a + c) % m) % m
+      rw [add_mod.nat ((a + b) % m) c m, zmod.mod_mod (a + b) m, ← add_mod.nat (a + b) c m,
+          add_mod.nat b ((a + c) % m) m, zmod.mod_mod (a + c) m, ← add_mod.nat b (a + c) m]
+      have har : a + b + c = b + (a + c) := by ring
+      rw [har]
+    rw [h1, hinv_eq, add_zero.nat, (div_mod_of_lt.nat b m hb_lt).2]
+  have hfact : ∀ g < G, φ g = φ (diag_single 0 (det g))
+    apply hGL.gen_diag_transv (fun g => φ g = φ (diag_single 0 (det g)))
+    · rw [hGL.det_one, hGL.diag0_one]
+    · intro a ha b hb hPa hPb
+      rw [hφm a ha b hb, hPa, hPb, hGL.det_mul a ha b hb, hd_mul _ (hGL.det_lt a ha) _ (hGL.det_lt b hb)]
+    · intro i hi x hx
+      rw [hGL.diag_det i hi x hx]
+      obtain ⟨p, hp, hconj⟩ := hGL.diag_conj i hi x hx
+      rw [← hconj, hφ_conj p hp (diag_single i x) (hGL.diag_lt i hi x hx)]
+    · intro t ht
+      have hts := hGL.transv_spec t ht
+      rw [hts.2.1, hGL.diag0_one, hφ1]
+      exact patch.hom_kills_order_q G one mul inv hG q m hm hq1 hdvd φ hφ_lt hφ1 hφm t hts.1 hts.2.2
+  exact ⟨hd_one, hd_mul, hfact⟩
+
+-- Line-stabilizer character & transfer theorem (`OnePrime.lean:15-50`):
+-- For `m ∣ q - 1` and generator `u` of `𝔽_q^×`, the line-stabilizer `H ≤ GL_N(𝔽_q)` admits
+-- an additive character `a(g) = lg(g_{0,0})` into `ℤ/mℤ` whose transfer factors as `d ∘ det`,
+-- both kill pro-p Iwahori reductions, `lg u = 1 % m`, and `γ = diag(u, 1, ..., 1)` satisfies
+-- `transfer(γ) = d(u)` and `N! * transfer(γ) ≡ N! (mod m)`.
++ patch.exists_line_stabilizer_log (N q G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx rep coset : ℕ → ℕ)
+    (u1 : ℕ) (umul : ℕ → ℕ → ℕ) (u : ℕ) (upow : ℕ → ℕ)
+    (entry00 det : ℕ → ℕ) (diag_single : ℕ → ℕ → ℕ) (scalar_u : ℕ) (is_transv is_pro : ℕ → Prop)
+    (hGL : patch.FinGLData N q G one mul inv inH Hsz h_el h_idx rep coset u1 umul u upow entry00 det diag_single scalar_u is_transv is_pro)
+    (m : ℕ) (hm : 0 < m) (hdvd : (q - 1) % m = 0) :
+    ∃ (a lg d : ℕ → ℕ) (γ : ℕ),
+      patch.SubgroupChar G one mul inH m a ∧
+      (∀ g < G, inH g → a g = lg (entry00 g)) ∧
+      (∀ g < G, patch.transfer mul inv (patch.geom_sum q N) rep coset a m g = d (det g)) ∧
+      (∀ g < G, is_pro g → patch.transfer mul inv (patch.geom_sum q N) rep coset a m g = 0 ∧ a g = 0) ∧
+      lg u = 1 % m ∧
+      γ < G ∧
+      patch.transfer mul inv (patch.geom_sum q N) rep coset a m γ = d u ∧
+      (fact N * patch.transfer mul inv (patch.geom_sum q N) rep coset a m γ) % m = fact N % m
+  have hG := hGL.fin_group
+  have hH := hGL.line_stab
+  have hq1 : 1 ≤ q := by have := hGL.q_ge; omega
+  have hU_pos : 0 < q - 1 := by have := hGL.q_ge; omega
+  have hN0 : 0 < N := by have := hGL.N_pos; omega
+  obtain ⟨lg, hlg1, hlgu, hlg_mul, hlg_pow⟩ :=
+    patch.exists_zmod_log (q - 1) u1 umul u m hU_pos hm hdvd upow
+      hGL.upow_lt hGL.upow_zero hGL.upow_one hGL.upow_add hGL.upow_per hGL.upow_inj hGL.upow_surj
+  set a := fun g => lg (entry00 g) % m with ha_def
+  have ha_char : patch.SubgroupChar G one mul inH m a
+    refine ⟨hm, ?_, ?_⟩
+    · rw [ha_def, zmod.mod_mod, hGL.entry00_one, hlg1]
+    · intro p hp r hr hpH hrH
+      rw [ha_def, zmod.mod_mod, hGL.entry00_mul p hp r hr hpH hrH,
+          hlg_mul _ (hGL.entry00_lt p hp hpH) _ (hGL.entry00_lt r hr hrH),
+          add_mod.nat (lg (entry00 p)) (lg (entry00 r)) m]
+  set tr := patch.transfer mul inv (patch.geom_sum q N) rep coset a m with htr_def
+  have htr_lt : ∀ g < G, tr g < m
+    intro g _; rw [htr_def]; exact patch.transfer_lt mul inv (patch.geom_sum q N) rep coset a m g hm
+  have htr_one : tr one = 0
+    rw [htr_def]; exact patch.transfer_one G one mul inv inH Hsz h_el h_idx (patch.geom_sum q N) rep coset m a hG hH ha_char
+  have htr_mul : ∀ x < G, ∀ y < G, tr (mul x y) = (tr x + tr y) % m
+    intro x hx y hy; rw [htr_def]; exact patch.transfer_mul G one mul inv inH Hsz h_el h_idx (patch.geom_sum q N) rep coset m a hG hH ha_char x y hx hy
+  have hfac := patch.hom_factors_through_det N q G one mul inv inH Hsz h_el h_idx rep coset u1 umul u upow
+    entry00 det diag_single scalar_u is_transv is_pro hGL m hm hdvd tr htr_lt htr_one htr_mul
+  set d := fun x => tr (diag_single 0 x) with hd_def
+  have hd_app : ∀ x : ℕ, d x = tr (diag_single 0 x) := fun x => by rw [hd_def]
+  have hu_lt : u < q - 1 := by rw [← hGL.upow_one]; exact hGL.upow_lt 1
+  set γ := diag_single 0 u with hγ_def
+  have hγ_lt : γ < G := by rw [hγ_def]; exact hGL.diag_lt 0 hN0 u hu_lt
+  -- Replace `lg` by `lg' z := lg z % m` so `a g = lg' (entry00 g)` literally!
+  set lg' := fun z => lg z % m with hlg'_def
+  have hlg'_u : lg' u = 1 % m := by rw [hlg'_def, hlgu, zmod.mod_mod]
+  -- Compute `d (upow k) = (k * d u) % m`:
+  have hd_pow : ∀ k : ℕ, d (upow k) = (k * d u) % m
+    apply nat.induct (fun k => d (upow k) = (k * d u) % m)
+    · rw [hd_app, hGL.upow_zero, hfac.1]; have h0 : 0 * d u = 0 := by ring
+      rw [h0, (div_mod_of_lt.nat 0 m hm).2]
+    · intro k ih
+      have h1 : upow (k + 1) = umul (upow k) u := by rw [← hGL.upow_one, hGL.upow_add]
+      rw [hd_app, h1, hfac.2.1 _ (hGL.upow_lt k) u hu_lt, ← hd_app, ← hd_app, ih, add_mod.nat, zmod.mod_mod, ← add_mod.nat (k * d u) (d u) m]
+      have h2 : k * d u + d u = (k + 1) * d u := by ring
+      rw [h2]
+  -- Evaluate `tr scalar_u` two ways:
+  have htr_sc_1 : tr scalar_u = (N * d u) % m
+    rw [hfac.2.2 scalar_u hGL.scalar_lt, hGL.scalar_det, ← hd_app, hd_pow N]
+  have htr_sc_2 : tr scalar_u = N % m
+    have hcomm_rep : ∀ η < patch.geom_sum q N, mul scalar_u (rep η) = mul (rep η) scalar_u
+      intro η hη; exact hGL.scalar_comm _ (hH.rep_lt η hη)
+    rw [htr_def, patch.transfer_central G one mul inv inH Hsz h_el h_idx (patch.geom_sum q N) rep coset m a hG hH ha_char scalar_u hGL.scalar_lt hGL.scalar_mem hcomm_rep]
+    rw [ha_def, hGL.scalar_entry00, hlgu, zmod.mod_mod, mul_mod.nat,
+        patch.geom_sum_mod_eq q N m hm hq1 hdvd, zmod.mod_mod, ← mul_mod.nat N 1 m, mul_one.nat]
+  have hNdu : (N * d u) % m = N % m := by rw [← htr_sc_1, htr_sc_2]
+  have hfact_N : fact N = fact (N - 1) * N
+    have hNs : (N - 1) + 1 = N := by omega
+    have hf := fact_succ (N - 1)
+    rw [hNs] at hf
+    rw [hf]; ring
+  have hfact_eq : (fact N * tr γ) % m = fact N % m
+    have htrγ : tr γ = d u := by rw [hγ_def, hd_def]
+    rw [htrγ, hfact_N, mul_assoc.nat, mul_mod.nat (fact (N - 1)) (N * d u) m, hNdu, ← mul_mod.nat (fact (N - 1)) N m]
+  refine ⟨a, lg', d, γ, ha_char, ?_, ?_, ?_, hlg'_u, hγ_lt, ?_, ?_⟩
+  · intro g _ _; rw [ha_def, hlg'_def]
+  · intro g hg; rw [← htr_def, hd_def]; exact hfac.2.2 g hg
+  · intro g hg hpro
+    have hp := hGL.pro_spec g hg hpro
+    constructor
+    · rw [← htr_def, hfac.2.2 g hg, hp.2.2, hfac.1]
+    · rw [ha_def, hp.2.1, hlg1]
+  · rw [← htr_def, hγ_def, hd_def]
+  · rw [← htr_def]; exact hfact_eq
+
+-- ------------------------------------------------------------------------------------
+-- 3. Noncommutative Ring Algebra, Weighted Sums, & `one_prime_first_order`
+--    (`OnePrime.lean:59-118`)
+-- ------------------------------------------------------------------------------------
+
+prop_structure patch.Ring (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) :=
+  add_assoc : ∀ a b c : α, radd (radd a b) c = radd a (radd b c)
+  add_comm : ∀ a b : α, radd a b = radd b a
+  zero_add : ∀ a : α, radd r0 a = a
+  neg_add : ∀ a : α, radd (rneg a) a = r0
+  mul_assoc : ∀ a b c : α, rmul (rmul a b) c = rmul a (rmul b c)
+  one_mul : ∀ a : α, rmul r1 a = a
+  mul_one : ∀ a : α, rmul a r1 = a
+  left_distrib : ∀ a b c : α, rmul a (radd b c) = radd (rmul a b) (rmul a c)
+  right_distrib : ∀ a b c : α, rmul (radd a b) c = radd (rmul a c) (rmul b c)
+
+prop_structure patch.RingHom (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β) :=
+  map_zero : σ r0 = s0
+  map_one : σ r1 = s1
+  map_add : ∀ a b : α, σ (radd a b) = sadd (σ a) (σ b)
+  map_neg : ∀ a : α, σ (rneg a) = sneg (σ a)
+  map_mul : ∀ a b : α, σ (rmul a b) = smul (σ a) (σ b)
+
+prop_structure patch.Subring (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (S : α → Prop) :=
+  zero_mem : S r0
+  one_mem : S r1
+  add_mem : ∀ a b : α, S a → S b → S (radd a b)
+  neg_mem : ∀ a : α, S a → S (rneg a)
+  mul_mem : ∀ a b : α, S a → S b → S (rmul a b)
+
+prop_structure patch.GroupHomRing (G one : ℕ) (gmul : ℕ → ℕ → ℕ) (r1 : α) (rmul : α → α → α) (ρ : ℕ → α) :=
+  map_one : ρ one = r1
+  map_mul : ∀ a < G, ∀ b < G, ρ (gmul a b) = rmul (ρ a) (ρ b)
+
+-> patch.rsub (radd : α → α → α) (rneg : α → α) (a b : α) : α := radd a (rneg b)
+
+-> patch.nsmul (r0 : α) (radd : α → α → α) : ℕ → α → α
+  | 0, _ => r0
+  | n + 1, x => radd (patch.nsmul r0 radd n x) x
+
+-> patch.zsmul (r0 : α) (radd : α → α → α) (rneg : α → α) (z : ℤ) (x : α) : α :=
+  if 0 ≤ z then patch.nsmul r0 radd (nat_of_int z) x
+  else rneg (patch.nsmul r0 radd (nat_of_int (-z)) x)
+
+-> patch.rsum (r0 : α) (radd : α → α → α) : ℕ → (ℕ → α) → α
+  | 0, _ => r0
+  | n + 1, f => radd (patch.rsum r0 radd n f) (f n)
+
+-- Basic ring identities:
+private + pr_add_zero (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a : α) : radd a r0 = a
+  rw [hR.add_comm, hR.zero_add]
+
+private + pr_add_neg (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a : α) : radd a (rneg a) = r0
+  rw [hR.add_comm, hR.neg_add]
+
+private + pr_add_left_cancel (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b c : α) (h : radd a b = radd a c) : b = c
+  have h1 : radd (rneg a) (radd a b) = radd (rneg a) (radd a c) := by rw [h]
+  rw [← hR.add_assoc, ← hR.add_assoc, hR.neg_add, hR.zero_add, hR.zero_add] at h1
+  exact h1
+
+private + pr_neg_zero (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) : rneg r0 = r0
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR r0 (rneg r0) r0
+  rw [pr_add_neg r0 r1 radd rneg rmul hR, hR.zero_add]
+
+private + pr_neg_neg (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a : α) : rneg (rneg a) = a
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (rneg a) (rneg (rneg a)) a
+  rw [pr_add_neg r0 r1 radd rneg rmul hR, hR.neg_add]
+
+private + pr_neg_add_dist (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : α) : rneg (radd a b) = radd (rneg a) (rneg b)
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (radd a b) (rneg (radd a b)) (radd (rneg a) (rneg b))
+  rw [pr_add_neg r0 r1 radd rneg rmul hR, hR.add_assoc, ← hR.add_assoc b (rneg a) (rneg b),
+      hR.add_comm b (rneg a), hR.add_assoc (rneg a) b (rneg b), pr_add_neg r0 r1 radd rneg rmul hR,
+      pr_add_zero r0 r1 radd rneg rmul hR, pr_add_neg r0 r1 radd rneg rmul hR]
+
+private + pr_mul_zero (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a : α) : rmul a r0 = r0
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (rmul a r0) (rmul a r0) r0
+  rw [← hR.left_distrib, hR.zero_add, pr_add_zero r0 r1 radd rneg rmul hR]
+
+private + pr_zero_mul (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a : α) : rmul r0 a = r0
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (rmul r0 a) (rmul r0 a) r0
+  rw [← hR.right_distrib, hR.zero_add, pr_add_zero r0 r1 radd rneg rmul hR]
+
+private + pr_mul_neg (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : α) : rmul a (rneg b) = rneg (rmul a b)
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (rmul a b) (rmul a (rneg b)) (rneg (rmul a b))
+  rw [← hR.left_distrib, pr_add_neg r0 r1 radd rneg rmul hR, pr_mul_zero r0 r1 radd rneg rmul hR,
+      pr_add_neg r0 r1 radd rneg rmul hR]
+
+private + pr_neg_mul (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : α) : rmul (rneg a) b = rneg (rmul a b)
+  apply pr_add_left_cancel r0 r1 radd rneg rmul hR (rmul a b) (rmul (rneg a) b) (rneg (rmul a b))
+  rw [← hR.right_distrib, pr_add_neg r0 r1 radd rneg rmul hR, pr_zero_mul r0 r1 radd rneg rmul hR,
+      pr_add_neg r0 r1 radd rneg rmul hR]
+
+private + pr_sub_eq_zero_iff (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : α) : patch.rsub radd rneg a b = r0 ↔ a = b
+  unfold patch.rsub
+  constructor
+  · intro h
+    have h1 : radd (radd a (rneg b)) b = radd r0 b := by rw [h]
+    rw [hR.add_assoc, hR.neg_add, pr_add_zero r0 r1 radd rneg rmul hR, hR.zero_add] at h1
+    exact h1
+  · intro h; rw [h, pr_add_neg r0 r1 radd rneg rmul hR]
+
+private + pr_sub_distrib_left (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b c : α) :
+    rmul a (patch.rsub radd rneg b c) = patch.rsub radd rneg (rmul a b) (rmul a c)
+  unfold patch.rsub
+  rw [hR.left_distrib, pr_mul_neg r0 r1 radd rneg rmul hR]
+
+private + pr_sub_distrib_right (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b c : α) :
+    rmul (patch.rsub radd rneg a b) c = patch.rsub radd rneg (rmul a c) (rmul b c)
+  unfold patch.rsub
+  rw [hR.right_distrib, pr_neg_mul r0 r1 radd rneg rmul hR]
+
+-- `nsmul` and `zsmul` lemmas:
+private + pr_nsmul_zero (r0 : α) (radd : α → α → α) (x : α) : patch.nsmul r0 radd 0 x = r0 := by rfl
+private + pr_nsmul_succ (r0 : α) (radd : α → α → α) (n : ℕ) (x : α) :
+    patch.nsmul r0 radd (n + 1) x = radd (patch.nsmul r0 radd n x) x := by rfl
+
+private + pr_nsmul_one (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (x : α) : patch.nsmul r0 radd 1 x = x
+  have h1 : patch.nsmul r0 radd (0 + 1) x = radd r0 x := by rfl
+  rw [zero_add.nat] at h1; rw [h1, hR.zero_add]
+
+private + pr_nsmul_rzero (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) : patch.nsmul r0 radd n r0 = r0
+  apply nat.induct (fun k => patch.nsmul r0 radd k r0 = r0)
+  · rfl
+  · intro k ih; rw [pr_nsmul_succ, ih, hR.zero_add]
+
+private + pr_nsmul_add_nat (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : ℕ) (x : α) :
+    patch.nsmul r0 radd (a + b) x = radd (patch.nsmul r0 radd a x) (patch.nsmul r0 radd b x)
+  apply nat.induct (fun k => patch.nsmul r0 radd (a + k) x = radd (patch.nsmul r0 radd a x) (patch.nsmul r0 radd k x))
+  · rw [add_zero.nat, pr_nsmul_zero, pr_add_zero r0 r1 radd rneg rmul hR]
+  · intro k ih
+    have h1 : a + (k + 1) = (a + k) + 1 := by omega
+    rw [h1, pr_nsmul_succ, pr_nsmul_succ, ih, hR.add_assoc]
+
+private + pr_nsmul_mul_nat (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : ℕ) (x : α) :
+    patch.nsmul r0 radd (a * b) x = patch.nsmul r0 radd a (patch.nsmul r0 radd b x)
+  apply nat.induct (fun k => patch.nsmul r0 radd (k * b) x = patch.nsmul r0 radd k (patch.nsmul r0 radd b x))
+  · have h0 : 0 * b = 0 := by ring
+    rw [h0, pr_nsmul_zero, pr_nsmul_zero]
+  · intro k ih
+    have h1 : (k + 1) * b = k * b + b := by ring
+    rw [h1, pr_nsmul_add_nat r0 r1 radd rneg rmul hR, ih, pr_nsmul_succ]
+
+private + pr_nsmul_add_elem (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (x y : α) :
+    patch.nsmul r0 radd n (radd x y) = radd (patch.nsmul r0 radd n x) (patch.nsmul r0 radd n y)
+  apply nat.induct (fun k => patch.nsmul r0 radd k (radd x y) = radd (patch.nsmul r0 radd k x) (patch.nsmul r0 radd k y))
+  · rw [pr_nsmul_zero, pr_nsmul_zero, pr_nsmul_zero, hR.zero_add]
+  · intro k ih
+    rw [pr_nsmul_succ, pr_nsmul_succ, pr_nsmul_succ, ih]
+    rw [hR.add_assoc, ← hR.add_assoc (patch.nsmul r0 radd k y) x y, hR.add_comm (patch.nsmul r0 radd k y) x,
+        hR.add_assoc x (patch.nsmul r0 radd k y) y, ← hR.add_assoc]
+
+private + pr_nsmul_neg_elem (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (x : α) :
+    patch.nsmul r0 radd n (rneg x) = rneg (patch.nsmul r0 radd n x)
+  apply nat.induct (fun k => patch.nsmul r0 radd k (rneg x) = rneg (patch.nsmul r0 radd k x))
+  · rw [pr_nsmul_zero, pr_nsmul_zero, pr_neg_zero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [pr_nsmul_succ, pr_nsmul_succ, ih, pr_neg_add_dist r0 r1 radd rneg rmul hR]
+
+private + pr_nsmul_mul_left (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (x y : α) :
+    rmul (patch.nsmul r0 radd n x) y = patch.nsmul r0 radd n (rmul x y)
+  apply nat.induct (fun k => rmul (patch.nsmul r0 radd k x) y = patch.nsmul r0 radd k (rmul x y))
+  · rw [pr_nsmul_zero, pr_nsmul_zero, pr_zero_mul r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [pr_nsmul_succ, pr_nsmul_succ, hR.right_distrib, ih]
+
+private + pr_nsmul_mul_right (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (x y : α) :
+    rmul x (patch.nsmul r0 radd n y) = patch.nsmul r0 radd n (rmul x y)
+  apply nat.induct (fun k => rmul x (patch.nsmul r0 radd k y) = patch.nsmul r0 radd k (rmul x y))
+  · rw [pr_nsmul_zero, pr_nsmul_zero, pr_mul_zero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [pr_nsmul_succ, pr_nsmul_succ, hR.left_distrib, ih]
+
+private + pr_nsmul_hom (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β)
+    (hσ : patch.RingHom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ) (n : ℕ) (x : α) :
+    σ (patch.nsmul r0 radd n x) = patch.nsmul s0 sadd n (σ x)
+  apply nat.induct (fun k => σ (patch.nsmul r0 radd k x) = patch.nsmul s0 sadd k (σ x))
+  · rw [pr_nsmul_zero, pr_nsmul_zero, hσ.map_zero]
+  · intro k ih; rw [pr_nsmul_succ, pr_nsmul_succ, hσ.map_add, ih]
+
+private + pr_nsmul_sub_nat (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : ℕ) (hab : b ≤ a) (x : α) :
+    radd (patch.nsmul r0 radd a x) (rneg (patch.nsmul r0 radd b x)) = patch.nsmul r0 radd (a - b) x
+  have hsplit : (a - b) + b = a := by omega
+  have h1 : radd (patch.nsmul r0 radd ((a - b) + b) x) (rneg (patch.nsmul r0 radd b x)) = patch.nsmul r0 radd (a - b) x
+    rw [pr_nsmul_add_nat r0 r1 radd rneg rmul hR, hR.add_assoc, pr_add_neg r0 r1 radd rneg rmul hR,
+        pr_add_zero r0 r1 radd rneg rmul hR]
+  rw [hsplit] at h1
+  exact h1
+
+private + pr_zsmul_of_nat (r0 : α) (radd : α → α → α) (rneg : α → α) (n : ℕ) (x : α) :
+    patch.zsmul r0 radd rneg (int_of_nat n) x = patch.nsmul r0 radd n x
+  unfold patch.zsmul
+  rw [if_pos (int_of_nat_nonneg n), nat_of_int_of_nat n]
+
+private + pr_zsmul_zero (r0 : α) (radd : α → α → α) (rneg : α → α) (x : α) :
+    patch.zsmul r0 radd rneg 0 x = r0
+  rw [← cast_zero.int, pr_zsmul_of_nat]; rfl
+
+private + pr_zsmul_one (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (x : α) :
+    patch.zsmul r0 radd rneg 1 x = x
+  rw [← cast_one.int, pr_zsmul_of_nat, pr_nsmul_one r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_neg (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (z : ℤ) (x : α) :
+    patch.zsmul r0 radd rneg (-z) x = rneg (patch.zsmul r0 radd rneg z x)
+  by_cases hz0 : z = 0
+  · rw [hz0]; have hn0 : -(0 : ℤ) = 0 := by omega
+    rw [hn0, pr_zsmul_zero, pr_neg_zero r0 r1 radd rneg rmul hR]
+  · unfold patch.zsmul
+    by_cases hpos : 0 ≤ z
+    · have hneg : ¬ (0 ≤ -z) := by omega
+      have hnn : -(-z) = z := by omega
+      rw [if_neg hneg, if_pos hpos, hnn]
+    · have hneg : 0 ≤ -z := by omega
+      rw [if_pos hneg, if_neg hpos, pr_neg_neg r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_add_int (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : ℤ) (x : α) :
+    patch.zsmul r0 radd rneg (a + b) x = radd (patch.zsmul r0 radd rneg a x) (patch.zsmul r0 radd rneg b x)
+  have hnonneg_case : ∀ (u v : ℕ),
+      patch.zsmul r0 radd rneg ((u : ℤ) + -(v : ℤ)) x =
+      radd (patch.nsmul r0 radd u x) (rneg (patch.nsmul r0 radd v x))
+    intro u v
+    by_cases huv : v ≤ u
+    · have hsub : (u : ℤ) + -(v : ℤ) = ((u - v : ℕ) : ℤ) := by rw [cast_sub.int u v huv]; omega
+      rw [hsub, pr_zsmul_of_nat, pr_nsmul_sub_nat r0 r1 radd rneg rmul hR u v huv x]
+    · have hvu : u ≤ v := by omega
+      have hsub : (u : ℤ) + -(v : ℤ) = -((v - u : ℕ) : ℤ) := by rw [cast_sub.int v u hvu]; omega
+      rw [hsub, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat,
+          ← pr_nsmul_sub_nat r0 r1 radd rneg rmul hR v u hvu x,
+          pr_neg_add_dist r0 r1 radd rneg rmul hR, pr_neg_neg r0 r1 radd rneg rmul hR, hR.add_comm]
+  by_cases ha : 0 ≤ a
+  · set na := nat_of_int a with hna
+    have haeq : a = (na : ℤ) := by rw [hna]; exact (int_of_nat_of_int a ha).symm
+    by_cases hb : 0 ≤ b
+    · set nb := nat_of_int b with hnb
+      have hbeq : b = (nb : ℤ) := by rw [hnb]; exact (int_of_nat_of_int b hb).symm
+      rw [haeq, hbeq, ← cast_add.int na nb, pr_zsmul_of_nat, pr_zsmul_of_nat, pr_zsmul_of_nat,
+          pr_nsmul_add_nat r0 r1 radd rneg rmul hR]
+    · set nb := nat_of_int (-b) with hnb
+      have hbeq : b = -(nb : ℤ) := by rw [hnb]; have h1 := int_of_nat_of_int (-b) (by omega); omega
+      rw [haeq, hbeq, pr_zsmul_of_nat, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat]
+      exact hnonneg_case na nb
+  · set na := nat_of_int (-a) with hna
+    have haeq : a = -(na : ℤ) := by rw [hna]; have h1 := int_of_nat_of_int (-a) (by omega); omega
+    by_cases hb : 0 ≤ b
+    · set nb := nat_of_int b with hnb
+      have hbeq : b = (nb : ℤ) := by rw [hnb]; exact (int_of_nat_of_int b hb).symm
+      have hcomm : -(na : ℤ) + (nb : ℤ) = (nb : ℤ) + -(na : ℤ) := by omega
+      rw [haeq, hbeq, hcomm, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, pr_zsmul_of_nat,
+          hR.add_comm]
+      exact hnonneg_case nb na
+    · set nb := nat_of_int (-b) with hnb
+      have hbeq : b = -(nb : ℤ) := by rw [hnb]; have h1 := int_of_nat_of_int (-b) (by omega); omega
+      have hsum : -(na : ℤ) + -(nb : ℤ) = -(((na + nb : ℕ) : ℤ)) := by rw [cast_add.int na nb]; omega
+      rw [haeq, hbeq, hsum, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_neg r0 r1 radd rneg rmul hR,
+          pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, pr_zsmul_of_nat, pr_zsmul_of_nat,
+          pr_nsmul_add_nat r0 r1 radd rneg rmul hR, pr_neg_add_dist r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_mul_int (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (a b : ℤ) (x : α) :
+    patch.zsmul r0 radd rneg (a * b) x = patch.zsmul r0 radd rneg a (patch.zsmul r0 radd rneg b x)
+  have hpos_b : ∀ (z : ℤ) (nb : ℕ), patch.zsmul r0 radd rneg (z * (nb : ℤ)) x =
+      patch.zsmul r0 radd rneg z (patch.nsmul r0 radd nb x)
+    intro z nb
+    by_cases hz : 0 ≤ z
+    · set nz := nat_of_int z with hnz
+      have hzeq : z = (nz : ℤ) := by rw [hnz]; exact (int_of_nat_of_int z hz).symm
+      rw [hzeq, ← cast_mul.int nz nb, pr_zsmul_of_nat, pr_zsmul_of_nat,
+          pr_nsmul_mul_nat r0 r1 radd rneg rmul hR]
+    · set nz := nat_of_int (-z) with hnz
+      have hzeq : z = -(nz : ℤ) := by rw [hnz]; have h1 := int_of_nat_of_int (-z) (by omega); omega
+      have hprod : -(nz : ℤ) * (nb : ℤ) = -(((nz * nb : ℕ) : ℤ)) := by rw [cast_mul.int nz nb]; ring
+      rw [hzeq, hprod, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_neg r0 r1 radd rneg rmul hR,
+          pr_zsmul_of_nat, pr_zsmul_of_nat, pr_nsmul_mul_nat r0 r1 radd rneg rmul hR]
+  by_cases hb : 0 ≤ b
+  · set nb := nat_of_int b with hnb
+    have hbeq : b = (nb : ℤ) := by rw [hnb]; exact (int_of_nat_of_int b hb).symm
+    rw [hbeq, pr_zsmul_of_nat]; exact hpos_b a nb
+  · set nb := nat_of_int (-b) with hnb
+    have hbeq : b = -(nb : ℤ) := by rw [hnb]; have h1 := int_of_nat_of_int (-b) (by omega); omega
+    have hprod : a * -(nb : ℤ) = (-a) * (nb : ℤ) := by ring
+    have hneg_in : ∀ (z : ℤ) (y : α), patch.zsmul r0 radd rneg z (rneg y) = rneg (patch.zsmul r0 radd rneg z y)
+      intro z y; unfold patch.zsmul
+      by_cases hz : 0 ≤ z
+      · rw [if_pos hz, if_pos hz, pr_nsmul_neg_elem r0 r1 radd rneg rmul hR]
+      · rw [if_neg hz, if_neg hz, pr_nsmul_neg_elem r0 r1 radd rneg rmul hR]
+    rw [hbeq, hprod, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, hneg_in,
+        ← pr_zsmul_neg r0 r1 radd rneg rmul hR]
+    exact hpos_b (-a) nb
+
+private + pr_zsmul_add_elem (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (z : ℤ) (x y : α) :
+    patch.zsmul r0 radd rneg z (radd x y) = radd (patch.zsmul r0 radd rneg z x) (patch.zsmul r0 radd rneg z y)
+  unfold patch.zsmul
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, if_pos hz, if_pos hz, pr_nsmul_add_elem r0 r1 radd rneg rmul hR]
+  · rw [if_neg hz, if_neg hz, if_neg hz, pr_nsmul_add_elem r0 r1 radd rneg rmul hR,
+        pr_neg_add_dist r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_mul_left (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (z : ℤ) (x y : α) :
+    rmul (patch.zsmul r0 radd rneg z x) y = patch.zsmul r0 radd rneg z (rmul x y)
+  unfold patch.zsmul
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, if_pos hz, pr_nsmul_mul_left r0 r1 radd rneg rmul hR]
+  · rw [if_neg hz, if_neg hz, pr_neg_mul r0 r1 radd rneg rmul hR, pr_nsmul_mul_left r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_mul_right (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (z : ℤ) (x y : α) :
+    rmul x (patch.zsmul r0 radd rneg z y) = patch.zsmul r0 radd rneg z (rmul x y)
+  unfold patch.zsmul
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, if_pos hz, pr_nsmul_mul_right r0 r1 radd rneg rmul hR]
+  · rw [if_neg hz, if_neg hz, pr_mul_neg r0 r1 radd rneg rmul hR, pr_nsmul_mul_right r0 r1 radd rneg rmul hR]
+
+private + pr_zsmul_hom (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β)
+    (hσ : patch.RingHom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ) (z : ℤ) (x : α) :
+    σ (patch.zsmul r0 radd rneg z x) = patch.zsmul s0 sadd sneg z (σ x)
+  unfold patch.zsmul
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, if_pos hz, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+  · rw [if_neg hz, if_neg hz, hσ.map_neg, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+
+private + pr_zsmul_rzero (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (z : ℤ) : patch.zsmul r0 radd rneg z r0 = r0
+  unfold patch.zsmul
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, pr_nsmul_rzero r0 r1 radd rneg rmul hR]
+  · rw [if_neg hz, pr_nsmul_rzero r0 r1 radd rneg rmul hR, pr_neg_zero r0 r1 radd rneg rmul hR]
+
+-- `rsum` lemmas:
++ patch.rsum_zero (r0 : α) (radd : α → α → α) (f : ℕ → α) : patch.rsum r0 radd 0 f = r0 := by rfl
++ patch.rsum_succ (r0 : α) (radd : α → α → α) (n : ℕ) (f : ℕ → α) :
+    patch.rsum r0 radd (n + 1) f = radd (patch.rsum r0 radd n f) (f n) := by rfl
+
++ patch.rsum_congr (r0 : α) (radd : α → α → α) (n : ℕ) (f g : ℕ → α)
+    (h : ∀ i < n, f i = g i) : patch.rsum r0 radd n f = patch.rsum r0 radd n g
+  have hrec : ∀ k : ℕ, (∀ i < k, f i = g i) → patch.rsum r0 radd k f = patch.rsum r0 radd k g
+    apply nat.induct (fun k => (∀ i < k, f i = g i) → patch.rsum r0 radd k f = patch.rsum r0 radd k g)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.rsum_succ, patch.rsum_succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hrec n h
+
++ patch.rsum_zero_fn (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, f i = r0) :
+    patch.rsum r0 radd n f = r0
+  have hrec : ∀ k : ℕ, (∀ i < k, f i = r0) → patch.rsum r0 radd k f = r0
+    apply nat.induct (fun k => (∀ i < k, f i = r0) → patch.rsum r0 radd k f = r0)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.rsum_succ, ih (fun i hi => hk i (by omega)), hk k (by omega), hR.zero_add]
+  exact hrec n hf
+
++ patch.rsum_add (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (f g : ℕ → α) :
+    patch.rsum r0 radd n (fun i => radd (f i) (g i)) =
+    radd (patch.rsum r0 radd n f) (patch.rsum r0 radd n g)
+  apply nat.induct (fun k => patch.rsum r0 radd k (fun i => radd (f i) (g i)) =
+      radd (patch.rsum r0 radd k f) (patch.rsum r0 radd k g))
+  · rw [patch.rsum_zero, patch.rsum_zero, patch.rsum_zero, hR.zero_add]
+  · intro k ih
+    rw [patch.rsum_succ, patch.rsum_succ, patch.rsum_succ, ih]
+    rw [hR.add_assoc, ← hR.add_assoc (patch.rsum r0 radd k g) (f k) (g k),
+        hR.add_comm (patch.rsum r0 radd k g) (f k),
+        hR.add_assoc (f k) (patch.rsum r0 radd k g) (g k), ← hR.add_assoc]
+
++ patch.rsum_neg (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (f : ℕ → α) :
+    patch.rsum r0 radd n (fun i => rneg (f i)) = rneg (patch.rsum r0 radd n f)
+  apply nat.induct (fun k => patch.rsum r0 radd k (fun i => rneg (f i)) = rneg (patch.rsum r0 radd k f))
+  · rw [patch.rsum_zero, patch.rsum_zero, pr_neg_zero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, ih, pr_neg_add_dist r0 r1 radd rneg rmul hR]
+
++ patch.rsum_sub (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (f g : ℕ → α) :
+    patch.rsum r0 radd n (fun i => patch.rsub radd rneg (f i) (g i)) =
+    patch.rsub radd rneg (patch.rsum r0 radd n f) (patch.rsum r0 radd n g)
+  unfold patch.rsub
+  rw [patch.rsum_add r0 r1 radd rneg rmul hR, patch.rsum_neg r0 r1 radd rneg rmul hR]
+
++ patch.rsum_const (r0 : α) (radd : α → α → α) (n : ℕ) (c : α) :
+    patch.rsum r0 radd n (fun _ => c) = patch.nsmul r0 radd n c
+  apply nat.induct (fun k => patch.rsum r0 radd k (fun _ => c) = patch.nsmul r0 radd k c)
+  · rfl
+  · intro k ih; rw [patch.rsum_succ, pr_nsmul_succ, ih]
+
++ patch.rsum_mul_left (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (c : α) (n : ℕ) (f : ℕ → α) :
+    rmul c (patch.rsum r0 radd n f) = patch.rsum r0 radd n (fun i => rmul c (f i))
+  apply nat.induct (fun k => rmul c (patch.rsum r0 radd k f) = patch.rsum r0 radd k (fun i => rmul c (f i)))
+  · rw [patch.rsum_zero, patch.rsum_zero, pr_mul_zero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, hR.left_distrib, ih]
+
++ patch.rsum_mul_right (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (f : ℕ → α) (c : α) :
+    rmul (patch.rsum r0 radd n f) c = patch.rsum r0 radd n (fun i => rmul (f i) c)
+  apply nat.induct (fun k => rmul (patch.rsum r0 radd k f) c = patch.rsum r0 radd k (fun i => rmul (f i) c))
+  · rw [patch.rsum_zero, patch.rsum_zero, pr_zero_mul r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, hR.right_distrib, ih]
+
++ patch.rsum_nsmul (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (c : ℕ) (n : ℕ) (f : ℕ → α) :
+    patch.nsmul r0 radd c (patch.rsum r0 radd n f) = patch.rsum r0 radd n (fun i => patch.nsmul r0 radd c (f i))
+  apply nat.induct (fun k => patch.nsmul r0 radd c (patch.rsum r0 radd k f) =
+      patch.rsum r0 radd k (fun i => patch.nsmul r0 radd c (f i)))
+  · rw [patch.rsum_zero, patch.rsum_zero, pr_nsmul_rzero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, pr_nsmul_add_elem r0 r1 radd rneg rmul hR, ih]
+
++ patch.rsum_zsmul (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (c : ℤ) (n : ℕ) (f : ℕ → α) :
+    patch.zsmul r0 radd rneg c (patch.rsum r0 radd n f) = patch.rsum r0 radd n (fun i => patch.zsmul r0 radd rneg c (f i))
+  apply nat.induct (fun k => patch.zsmul r0 radd rneg c (patch.rsum r0 radd k f) =
+      patch.rsum r0 radd k (fun i => patch.zsmul r0 radd rneg c (f i)))
+  · rw [patch.rsum_zero, patch.rsum_zero, pr_zsmul_rzero r0 r1 radd rneg rmul hR]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, pr_zsmul_add_elem r0 r1 radd rneg rmul hR, ih]
+
++ patch.rsum_hom (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β)
+    (hσ : patch.RingHom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ) (n : ℕ) (f : ℕ → α) :
+    σ (patch.rsum r0 radd n f) = patch.rsum s0 sadd n (fun i => σ (f i))
+  apply nat.induct (fun k => σ (patch.rsum r0 radd k f) = patch.rsum s0 sadd k (fun i => σ (f i)))
+  · rw [patch.rsum_zero, patch.rsum_zero, hσ.map_zero]
+  · intro k ih; rw [patch.rsum_succ, patch.rsum_succ, hσ.map_add, ih]
+
++ patch.rsum_subring (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (S : α → Prop) (hS : patch.Subring r0 r1 radd rneg rmul S) (n : ℕ) (f : ℕ → α)
+    (hf : ∀ i < n, S (f i)) : S (patch.rsum r0 radd n f)
+  have hrec : ∀ k : ℕ, (∀ i < k, S (f i)) → S (patch.rsum r0 radd k f)
+    apply nat.induct (fun k => (∀ i < k, S (f i)) → S (patch.rsum r0 radd k f))
+    · intro _; exact hS.zero_mem
+    · intro k ih hk; rw [patch.rsum_succ]; exact hS.add_mem _ _ (ih (fun i hi => hk i (by omega))) (hk k (by omega))
+  exact hrec n hf
+
++ patch.rsum_single (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n idx : ℕ) (f : ℕ → α) (hidx : idx < n)
+    (hz : ∀ k < n, k ≠ idx → f k = r0) : patch.rsum r0 radd n f = f idx
+  have hrec : ∀ k : ℕ, (∀ i < k, i ≠ idx → f i = r0) → patch.rsum r0 radd k f = (if idx < k then f idx else r0)
+    apply nat.induct (fun k => (∀ i < k, i ≠ idx → f i = r0) → patch.rsum r0 radd k f = (if idx < k then f idx else r0))
+    · intro _; rw [patch.rsum_zero, if_neg (by omega)]
+    · intro k ih hk
+      rw [patch.rsum_succ, ih (fun i hi hne => hk i (by omega) hne)]
+      by_cases hlt : idx < k
+      · have hne : k ≠ idx := by omega
+        rw [if_pos hlt, if_pos (by omega), hk k (by omega) hne, pr_add_zero r0 r1 radd rneg rmul hR]
+      · by_cases heq : k = idx
+        · rw [if_neg hlt, heq, if_pos (by omega), hR.zero_add]
+        · rw [if_neg hlt, if_neg (by omega), hk k (by omega) heq, hR.zero_add]
+  rw [hrec n hz, if_pos hidx]
+
++ patch.rsum_swap (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (m n : ℕ) (g : ℕ → ℕ → α) :
+    patch.rsum r0 radd m (fun i => patch.rsum r0 radd n (fun j => g i j)) =
+    patch.rsum r0 radd n (fun j => patch.rsum r0 radd m (fun i => g i j))
+  apply nat.induct (fun k => patch.rsum r0 radd k (fun i => patch.rsum r0 radd n (fun j => g i j)) =
+      patch.rsum r0 radd n (fun j => patch.rsum r0 radd k (fun i => g i j)))
+  · rw [patch.rsum_zero]
+    have hz : ∀ j < n, patch.rsum r0 radd 0 (fun i => g i j) = r0 := fun _ _ => by rfl
+    rw [patch.rsum_zero_fn r0 r1 radd rneg rmul hR n _ hz]
+  · intro k ih
+    rw [patch.rsum_succ, ih]
+    have hcon : patch.rsum r0 radd n (fun j => patch.rsum r0 radd (k + 1) (fun i => g i j)) =
+        patch.rsum r0 radd n (fun j => radd (patch.rsum r0 radd k (fun i => g i j)) (g k j))
+      apply patch.rsum_congr; intro j _; rfl
+    rw [hcon, patch.rsum_add r0 r1 radd rneg rmul hR]
+
++ patch.rsum_bij (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (n : ℕ) (pi inv : ℕ → ℕ) (f : ℕ → α)
+    (hpi : ∀ a < n, pi a < n) (hinv : ∀ b < n, inv b < n)
+    (hl : ∀ a < n, inv (pi a) = a) (hr : ∀ b < n, pi (inv b) = b) :
+    patch.rsum r0 radd n (fun a => f (pi a)) = patch.rsum r0 radd n f
+  have h1 : patch.rsum r0 radd n (fun a => f (pi a)) =
+      patch.rsum r0 radd n (fun a => patch.rsum r0 radd n (fun b => if b = pi a then f b else r0))
+    apply patch.rsum_congr; intro a ha
+    have hz : ∀ k < n, k ≠ pi a → (if k = pi a then f k else r0) = r0 := fun k _ hne => by rw [if_neg hne]
+    rw [patch.rsum_single r0 r1 radd rneg rmul hR n (pi a) (fun b => if b = pi a then f b else r0) (hpi a ha) hz,
+        if_pos (by rfl)]
+  rw [h1, patch.rsum_swap r0 r1 radd rneg rmul hR]
+  apply patch.rsum_congr; intro b hb
+  have h2 : patch.rsum r0 radd n (fun a => if b = pi a then f b else r0) =
+      patch.rsum r0 radd n (fun a => if a = inv b then f b else r0)
+    apply patch.rsum_congr; intro a ha
+    by_cases heq : a = inv b
+    · have hbp : b = pi a := by rw [heq, hr b hb]
+      rw [if_pos hbp, if_pos heq]
+    · have hbp : b ≠ pi a := by intro h; apply heq; rw [h, hl a ha]
+      rw [if_neg hbp, if_neg heq]
+  rw [h2]
+  have hz : ∀ k < n, k ≠ inv b → (if k = inv b then f b else r0) = r0 := fun k _ hne => by rw [if_neg hne]
+  rw [patch.rsum_single r0 r1 radd rneg rmul hR n (inv b) (fun a => if a = inv b then f b else r0) (hinv b hb) hz,
+      if_pos (by rfl)]
+
+-- Bijection between `< Q × < Hsz` and `< G` for `rsum`:
++ patch.rsum_pair_bij (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul)
+    (Q Hsz G : ℕ) (fwd : ℕ → ℕ → ℕ) (bwd1 bwd2 : ℕ → ℕ) (F : ℕ → α)
+    (hfwd : ∀ η < Q, ∀ j < Hsz, fwd η j < G)
+    (hbwd1 : ∀ g < G, bwd1 g < Q)
+    (hbwd2 : ∀ g < G, bwd2 g < Hsz)
+    (hl1 : ∀ η < Q, ∀ j < Hsz, bwd1 (fwd η j) = η)
+    (hl2 : ∀ η < Q, ∀ j < Hsz, bwd2 (fwd η j) = j)
+    (hr : ∀ g < G, fwd (bwd1 g) (bwd2 g) = g) :
+    patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => F (fwd η j))) =
+    patch.rsum r0 radd G F
+  have h1 : patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => F (fwd η j))) =
+      patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => patch.rsum r0 radd G (fun g => if g = fwd η j then F g else r0)))
+    apply patch.rsum_congr; intro η hη
+    apply patch.rsum_congr; intro j hj
+    have hz : ∀ g < G, g ≠ fwd η j → (if g = fwd η j then F g else r0) = r0 := fun g _ hne => by rw [if_neg hne]
+    rw [patch.rsum_single r0 r1 radd rneg rmul hR G (fwd η j) (fun g => if g = fwd η j then F g else r0) (hfwd η hη j hj) hz,
+        if_pos (by rfl)]
+  rw [h1]
+  have h2 : patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => patch.rsum r0 radd G (fun g => if g = fwd η j then F g else r0))) =
+      patch.rsum r0 radd Q (fun η => patch.rsum r0 radd G (fun g => patch.rsum r0 radd Hsz (fun j => if g = fwd η j then F g else r0)))
+    apply patch.rsum_congr; intro η _
+    exact patch.rsum_swap r0 r1 radd rneg rmul hR Hsz G (fun j g => if g = fwd η j then F g else r0)
+  rw [h2, patch.rsum_swap r0 r1 radd rneg rmul hR]
+  apply patch.rsum_congr; intro g hg
+  have h3 : patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => if g = fwd η j then F g else r0)) =
+      patch.rsum r0 radd Q (fun η => if η = bwd1 g then F g else r0)
+    apply patch.rsum_congr; intro η hη
+    by_cases hηg : η = bwd1 g
+    · rw [if_pos hηg]
+      have hinner : patch.rsum r0 radd Hsz (fun j => if g = fwd η j then F g else r0) =
+          patch.rsum r0 radd Hsz (fun j => if j = bwd2 g then F g else r0)
+        apply patch.rsum_congr; intro j hj
+        by_cases hjg : j = bwd2 g
+        · have hge : g = fwd η j := by rw [hηg, hjg, hr g hg]
+          rw [if_pos hge, if_pos hjg]
+        · have hge : g ≠ fwd η j := by intro h; apply hjg; rw [h, hl2 η hη j hj]
+          rw [if_neg hge, if_neg hjg]
+      rw [hinner]
+      have hz : ∀ j < Hsz, j ≠ bwd2 g → (if j = bwd2 g then F g else r0) = r0 := fun j _ hne => by rw [if_neg hne]
+      rw [patch.rsum_single r0 r1 radd rneg rmul hR Hsz (bwd2 g) (fun j => if j = bwd2 g then F g else r0) (hbwd2 g hg) hz,
+          if_pos (by rfl)]
+    · rw [if_neg hηg]
+      apply patch.rsum_zero_fn r0 r1 radd rneg rmul hR
+      intro j hj
+      have hge : g ≠ fwd η j := by intro h; apply hηg; rw [h, hl1 η hη j hj]
+      rw [if_neg hge]
+  rw [h3]
+  have hz : ∀ η < Q, η ≠ bwd1 g → (if η = bwd1 g then F g else r0) = r0 := fun η _ hne => by rw [if_neg hne]
+  rw [patch.rsum_single r0 r1 radd rneg rmul hR Q (bwd1 g) (fun η => if η = bwd1 g then F g else r0) (hbwd1 g hg) hz,
+      if_pos (by rfl)]
+
+-- Congruence mod `m` in `ℤ`: `a ≡ b (mod m)`.
+-> patch.zmod_eq (m : ℕ) (a b : ℤ) : Prop := ∃ q : ℤ, a - b = (m : ℤ) * q
+
+-- Weighted group sum (`OnePrime.lean:61`): `∑_{g < G} f(c(g) % m) • ρ(g)`.
+-> patch.weighted_sum (r0 : α) (radd : α → α → α) (rneg : α → α) (G m : ℕ)
+    (ρ : ℕ → α) (c : ℕ → ℕ) (f : ℕ → ℤ) : α :=
+  patch.rsum r0 radd G (fun g => patch.zsmul r0 radd rneg (f (c g % m)) (ρ g))
+
+-- `mul_weightedSum` (`OnePrime.lean:64`):
+--   `ρ(g) * weighted_sum ρ c f = weighted_sum ρ c (fun x => f (zmod.add m x (zmod.neg m (c g))))`.
++ patch.mul_weighted_sum (G one : ℕ) (gmul : ℕ → ℕ → ℕ) (ginv : ℕ → ℕ)
+    (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hG : patch.FinGroup G one gmul ginv)
+    (hR : patch.Ring r0 r1 radd rneg rmul)
+    (m : ℕ) (hm : 0 < m)
+    (ρ : ℕ → α) (hρ : patch.GroupHomRing G one gmul r1 rmul ρ)
+    (c : ℕ → ℕ) (hc1 : c one % m = 0)
+    (hcm : ∀ a < G, ∀ b < G, c (gmul a b) % m = (c a + c b) % m)
+    (f : ℕ → ℤ) (g : ℕ) (hg : g < G) :
+    rmul (ρ g) (patch.weighted_sum r0 radd rneg G m ρ c f) =
+    patch.weighted_sum r0 radd rneg G m ρ c (fun x => f (zmod.add m x (zmod.neg m (c g))))
+  unfold patch.weighted_sum
+  rw [patch.rsum_mul_left r0 r1 radd rneg rmul hR]
+  have h1 : patch.rsum r0 radd G (fun h => rmul (ρ g) (patch.zsmul r0 radd rneg (f (c h % m)) (ρ h))) =
+      patch.rsum r0 radd G (fun h => patch.zsmul r0 radd rneg (f (zmod.add m (c (gmul g h) % m) (zmod.neg m (c g)))) (ρ (gmul g h)))
+    apply patch.rsum_congr; intro h hh
+    rw [pr_zsmul_mul_right r0 r1 radd rneg rmul hR, ← hρ.map_mul g hg h hh]
+    have hidx : zmod.add m (c (gmul g h) % m) (zmod.neg m (c g)) = c h % m
+      rw [hcm g hg h hh]
+      have ha1 : zmod.add m ((c g + c h) % m) (zmod.neg m (c g)) =
+          zmod.add m (zmod.add m (c g) (c h % m)) (zmod.neg m (c g))
+        unfold zmod.add
+        rw [add_mod.nat (c g) (c h % m) m, zmod.mod_mod (c h) m, ← add_mod.nat (c g) (c h) m]
+      rw [ha1, zmod.add_comm m (c g) (c h % m), zmod.add_assoc m (c h % m) (c g) (zmod.neg m (c g)),
+          zmod.neg_add_cancel m (c g) hm, zmod.add_zero m (c h % m) (mod_lt.nat (c h) m hm)]
+    rw [hidx]
+  rw [h1]
+  have hig := hG.inv_lt g hg
+  have hpi_lt : ∀ a < G, gmul g a < G := fun a ha => hG.mul_lt g hg a ha
+  have hinv_lt : ∀ b < G, gmul (ginv g) b < G := fun b hb => hG.mul_lt _ hig b hb
+  have hl : ∀ a < G, gmul (ginv g) (gmul g a) = a
+    intro a ha; rw [← hG.mul_assoc _ hig g hg a ha, hG.inv_mul g hg, hG.one_mul a ha]
+  have hr : ∀ b < G, gmul g (gmul (ginv g) b) = b
+    intro b hb; rw [← hG.mul_assoc g hg _ hig b hb, hG.mul_inv g hg, hG.one_mul b hb]
+  exact patch.rsum_bij r0 r1 radd rneg rmul hR G (fun h => gmul g h) (fun h => gmul (ginv g) h) (fun h => patch.zsmul r0 radd rneg (f (zmod.add m (c h % m) (zmod.neg m (c g)))) (ρ h)) hpi_lt hinv_lt hl hr
+
+-- `map_eq_of_weights_modEq` (`OnePrime.lean:72`):
+-- If `σ : R →+* S` kills `m`, `B : (ℕ → ℤ) → R` is additive and depends only on values `< m`,
+-- and `f x ≡ g x (mod m)` for all `x < m`, then `σ (B f) = σ (B g)`.
++ patch.map_eq_of_weights_mod_eq (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β)
+    (hR : patch.Ring r0 r1 radd rneg rmul)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hσ : patch.RingHom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ)
+    (m : ℕ) (hmS : patch.nsmul s0 sadd m s1 = s0)
+    (B : (ℕ → ℤ) → α)
+    (hB_add : ∀ f1 f2 : ℕ → ℤ, B (fun x => f1 x + f2 x) = radd (B f1) (B f2))
+    (hB_congr : ∀ f1 f2 : ℕ → ℤ, (∀ x < m, f1 x = f2 x) → B f1 = B f2)
+    (f g : ℕ → ℤ) (hmod : ∀ x < m, patch.zmod_eq m (f x) (g x)) :
+    σ (B f) = σ (B g)
+  -- Construct `q : ℕ → ℤ` with `f x - g x = m * q x` for `x < m` inductively (no `choice`!):
+  have hq_ex : ∃ q : ℕ → ℤ, ∀ x < m, f x = g x + (m : ℤ) * q x
+    have hrec : ∀ k : ℕ, k ≤ m → ∃ q : ℕ → ℤ, ∀ x < k, f x = g x + (m : ℤ) * q x
+      apply nat.induct (fun k => k ≤ m → ∃ q : ℕ → ℤ, ∀ x < k, f x = g x + (m : ℤ) * q x)
+      · intro _; exact ⟨fun _ => 0, fun x hx => by omega⟩
+      · intro k ih hk
+        obtain ⟨q0, hq0⟩ := ih (by omega)
+        obtain ⟨qk, hqk⟩ := hmod k (by omega)
+        refine ⟨fun x => if x = k then qk else q0 x, ?_⟩
+        intro x hx
+        by_cases hxk : x = k
+        · rw [if_pos hxk, hxk]; linarith
+        · rw [if_neg hxk]; exact hq0 x (by omega)
+    exact hrec m (by omega)
+  obtain ⟨q, hq⟩ := hq_ex
+  -- Prove `B (fun x => (k : ℤ) * q x) = nsmul k (B q)` by induction on `k`:
+  have hB_zero : B (fun _ => 0) = r0
+    have h0 := hB_add (fun _ => 0) (fun _ => 0)
+    have hcon : B (fun _ => (0 : ℤ) + 0) = B (fun _ => 0)
+      apply hB_congr; intro x _; omega
+    rw [hcon] at h0
+    apply pr_add_left_cancel r0 r1 radd rneg rmul hR (B (fun _ => 0)) (B (fun _ => 0)) r0
+    rw [← h0, pr_add_zero r0 r1 radd rneg rmul hR]
+  have hB_nsmul : ∀ k : ℕ, B (fun x => (k : ℤ) * q x) = patch.nsmul r0 radd k (B q)
+    apply nat.induct (fun k => B (fun x => (k : ℤ) * q x) = patch.nsmul r0 radd k (B q))
+    · have hcon : B (fun x => ((0 : ℕ) : ℤ) * q x) = B (fun _ => 0)
+        apply hB_congr; intro x _; rw [cast_zero.int]; ring
+      rw [hcon, hB_zero, pr_nsmul_zero]
+    · intro k ih
+      have hcon : B (fun x => ((k + 1 : ℕ) : ℤ) * q x) = B (fun x => (k : ℤ) * q x + q x)
+        apply hB_congr; intro x _; rw [cast_add.int, cast_one.int]; ring
+      rw [hcon, hB_add, ih, pr_nsmul_succ]
+  have hBf : B f = radd (B g) (patch.nsmul r0 radd m (B q))
+    rw [hB_congr f (fun x => g x + (m : ℤ) * q x) hq, hB_add, hB_nsmul m]
+  have hm_kill : ∀ y : β, patch.nsmul s0 sadd m y = s0
+    intro y
+    rw [← hS.one_mul y, ← pr_nsmul_mul_left s0 s1 sadd sneg smul hS m s1 y, hmS, pr_zero_mul s0 s1 sadd sneg smul hS]
+  rw [hBf, hσ.map_add, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ, hm_kill,
+      pr_add_zero s0 s1 sadd sneg smul hS]
+
+-- Helper: `B (fun x => c * f x) = zsmul c (B f)` for additive `B` depending on `< m`.
+private + pr_B_zsmul (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (m : ℕ) (B : (ℕ → ℤ) → α)
+    (hB_add : ∀ f1 f2 : ℕ → ℤ, B (fun x => f1 x + f2 x) = radd (B f1) (B f2))
+    (hB_congr : ∀ f1 f2 : ℕ → ℤ, (∀ x < m, f1 x = f2 x) → B f1 = B f2)
+    (c : ℤ) (f : ℕ → ℤ) :
+    B (fun x => c * f x) = patch.zsmul r0 radd rneg c (B f)
+  have hB0 : B (fun _ => 0) = r0
+    have h0 := hB_add (fun _ => 0) (fun _ => 0)
+    have hc : B (fun _ => (0 : ℤ) + 0) = B (fun _ => 0)
+      apply hB_congr; intro x _; omega
+    rw [hc] at h0
+    apply pr_add_left_cancel r0 r1 radd rneg rmul hR (B (fun _ => 0)) (B (fun _ => 0)) r0
+    rw [← h0, pr_add_zero r0 r1 radd rneg rmul hR]
+  have hB_neg : ∀ g : ℕ → ℤ, B (fun x => -g x) = rneg (B g)
+    intro g
+    apply pr_add_left_cancel r0 r1 radd rneg rmul hR (B g) (B (fun x => -g x)) (rneg (B g))
+    have hc : B (fun x => g x + -g x) = B (fun _ => 0)
+      apply hB_congr; intro x _; omega
+    rw [← hB_add, pr_add_neg r0 r1 radd rneg rmul hR, hc, hB0]
+  have hB_nat : ∀ k : ℕ, B (fun x => (k : ℤ) * f x) = patch.nsmul r0 radd k (B f)
+    apply nat.induct (fun k => B (fun x => (k : ℤ) * f x) = patch.nsmul r0 radd k (B f))
+    · have hc : B (fun x => ((0 : ℕ) : ℤ) * f x) = B (fun _ => 0)
+        apply hB_congr; intro x _; rw [cast_zero.int]; ring
+      rw [hc, hB0, pr_nsmul_zero]
+    · intro k ih
+      have hc : B (fun x => ((k + 1 : ℕ) : ℤ) * f x) = B (fun x => (k : ℤ) * f x + f x)
+        apply hB_congr; intro x _; rw [cast_add.int, cast_one.int]; ring
+      rw [hc, hB_add, ih, pr_nsmul_succ]
+  by_cases hc : 0 ≤ c
+  · set nc := nat_of_int c with hnc
+    have hceq : c = (nc : ℤ) := by rw [hnc]; exact (int_of_nat_of_int c hc).symm
+    rw [hceq, pr_zsmul_of_nat]; exact hB_nat nc
+  · set nc := nat_of_int (-c) with hnc
+    have hceq : c = -(nc : ℤ) := by rw [hnc]; have h1 := int_of_nat_of_int (-c) (by omega); omega
+    have hcn : B (fun x => -(nc : ℤ) * f x) = B (fun x => -((nc : ℤ) * f x))
+      apply hB_congr; intro x _; ring
+    rw [hceq, pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, hcn, hB_neg, hB_nat nc]
+
+-- Helper: `zmod.add m x (zmod.neg m y) ≡ x - y (mod m)` in `ℤ`.
+private + pr_zmod_sub_eq (m x y : ℕ) (hm : 0 < m) :
+    patch.zmod_eq m (((zmod.add m x (zmod.neg m y) : ℕ) : ℤ)) (((x % m : ℕ) : ℤ) - ((y % m : ℕ) : ℤ))
+  unfold patch.zmod_eq zmod.add zmod.neg
+  have hxm : x % m < m := mod_lt.nat x m hm
+  have hym : y % m < m := mod_lt.nat y m hm
+  by_cases hy0 : y % m = 0
+  · rw [if_pos hy0, hy0, add_zero.nat, cast_zero.int]
+    exact ⟨0, by ring⟩
+  · rw [if_neg hy0]
+    rw [add_mod.nat x (m - y % m) m, (div_mod_of_lt.nat (m - y % m) m (by omega)).2]
+    by_cases hlt : x % m + (m - y % m) < m
+    · rw [(div_mod_of_lt.nat (x % m + (m - y % m)) m hlt).2, cast_add.int, cast_sub.int m (y % m) (by omega)]
+      exact ⟨1, by ring⟩
+    · have hsub : x % m + (m - y % m) = (x % m + (m - y % m) - m) + m * 1 := by omega
+      rw [hsub, add_mul_mod.nat, (div_mod_of_lt.nat (x % m + (m - y % m) - m) m (by omega)).2]
+      have heq_n : x % m + (m - y % m) - m + y % m = x % m := by omega
+      have hcast := cast_add.int (x % m + (m - y % m) - m) (y % m)
+      rw [heq_n] at hcast
+      exact ⟨0, by linarith⟩
+
+-- Helper: `((a % m : ℕ) : ℤ) ≡ (a : ℤ) (mod m)`.
+private + pr_zmod_mod_eq (m a : ℕ) (hm : 0 < m) :
+    patch.zmod_eq m (((a % m : ℕ) : ℤ)) (a : ℤ)
+  unfold patch.zmod_eq
+  have hd := div_add_mod.nat a m
+  have hcast : (a : ℤ) = (m : ℤ) * ((a / m : ℕ) : ℤ) + ((a % m : ℕ) : ℤ)
+    have h1 := cast_add.int (m * (a / m)) (a % m)
+    rw [hd, cast_mul.int] at h1; exact h1
+  exact ⟨-((a / m : ℕ) : ℤ), by linarith⟩
+
+private + pr_zmod_eq_symm (m : ℕ) (a b : ℤ) (h : patch.zmod_eq m a b) : patch.zmod_eq m b a
+  obtain ⟨q, hq⟩ := h; exact ⟨-q, by linarith⟩
+
+private + pr_zmod_eq_trans (m : ℕ) (a b c : ℤ) (h1 : patch.zmod_eq m a b) (h2 : patch.zmod_eq m b c) :
+    patch.zmod_eq m a c
+  obtain ⟨q1, hq1⟩ := h1; obtain ⟨q2, hq2⟩ := h2; exact ⟨q1 + q2, by linarith⟩
+
+private + pr_zmod_eq_add (m : ℕ) (a1 b1 a2 b2 : ℤ)
+    (h1 : patch.zmod_eq m a1 b1) (h2 : patch.zmod_eq m a2 b2) :
+    patch.zmod_eq m (a1 + a2) (b1 + b2)
+  obtain ⟨q1, hq1⟩ := h1; obtain ⟨q2, hq2⟩ := h2; exact ⟨q1 + q2, by linarith⟩
+
+private + pr_zmod_eq_sub (m : ℕ) (a1 b1 a2 b2 : ℤ)
+    (h1 : patch.zmod_eq m a1 b1) (h2 : patch.zmod_eq m a2 b2) :
+    patch.zmod_eq m (a1 - a2) (b1 - b2)
+  obtain ⟨q1, hq1⟩ := h1; obtain ⟨q2, hq2⟩ := h2; exact ⟨q1 - q2, by linarith⟩
+
+private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
+    (h1 : patch.zmod_eq m a1 b1) (h2 : patch.zmod_eq m a2 b2) :
+    patch.zmod_eq m (a1 * a2) (b1 * b2)
+  obtain ⟨q1, hq1⟩ := h1; obtain ⟨q2, hq2⟩ := h2
+  refine ⟨q1 * a2 + b1 * q2, ?_⟩
+  have h1' : a1 = b1 + (m : ℤ) * q1 := by linarith
+  have h2' : a2 = b2 + (m : ℤ) * q2 := by linarith
+  rw [h1', h2']; ring
+
+-- Flagship Theorem (`OnePrime.lean:81-118`): `patch.one_prime_first_order`.
+-- Abstract ring-theoretic first-order deformation of the trace at one auxiliary prime via
+-- logarithm and Verlagerung transfer!
++ patch.one_prime_first_order (G one : ℕ) (gmul : ℕ → ℕ → ℕ) (ginv : ℕ → ℕ)
+    (inH : ℕ → Prop) (Hsz : ℕ) (h_el h_idx : ℕ → ℕ) (Q : ℕ) (rep coset : ℕ → ℕ)
+    (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β) (σ : α → β)
+    (hG : patch.FinGroup G one gmul ginv)
+    (hH : patch.FinSubgroup G one gmul ginv inH Hsz h_el h_idx Q rep coset)
+    (hR : patch.Ring r0 r1 radd rneg rmul)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hσ : patch.RingHom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ)
+    (m : ℕ) (hmS : patch.nsmul s0 sadd m s1 = s0)
+    (ρ : ℕ → α) (hρ : patch.GroupHomRing G one gmul r1 rmul ρ)
+    (a : ℕ → ℕ) (ha : patch.SubgroupChar G one gmul inH m a)
+    (B : (ℕ → ℤ) → α)
+    (hB_add : ∀ f1 f2 : ℕ → ℤ, B (fun x => f1 x + f2 x) = radd (B f1) (B f2))
+    (hB_congr : ∀ f1 f2 : ℕ → ℤ, (∀ x < m, f1 x = f2 x) → B f1 = B f2)
+    (hB_shift : ∀ (f : ℕ → ℤ) (p : ℕ), p < G → inH p →
+      rmul (B f) (ρ p) = B (fun x => f (zmod.add m x (zmod.neg m (a p)))))
+    (𝒜 : α → Prop) (h𝒜 : patch.Subring r0 r1 radd rneg rmul 𝒜)
+    (hρ𝒜 : ∀ g < G, 𝒜 (ρ g)) (hB𝒜 : ∀ f : ℕ → ℤ, 𝒜 (B f))
+    (ac : γ → α) (hcomm_ac : ∀ x : α, 𝒜 x → ∀ t : γ, rmul (ac t) x = rmul x (ac t))
+    (Ψ L : α) (γ_el n k : ℕ) (hγ_lt : γ_el < G)
+    (hΨ : patch.rsum r0 radd Hsz (fun j => rmul (rmul (ρ (ginv (h_el j))) Ψ) (ρ (h_el j))) = patch.nsmul r0 radd n r1)
+    (hX : ∀ p < G, inH p → rmul (ρ p) (B (fun _ => 1)) = B (fun _ => 1))
+    (hLB : rmul L (B (fun _ => 1)) = r0)
+    (hL : ∀ g < G, rmul L (ρ g) = L)
+    (htf : ∀ x y : α, patch.nsmul r0 radd G x = patch.nsmul r0 radd G y → x = y)
+    (hn : (k * patch.transfer gmul ginv Q rep coset a m γ_el) % m = k % m) :
+    ∃ F : α, 𝒜 F ∧
+      (∀ g < G, ∃ Z : α,
+        σ (patch.nsmul r0 radd n (rmul F (patch.rsub radd rneg (ρ g) r1))) = σ (rmul (patch.rsum r0 radd G ρ) Z) ∧
+        rmul L Z = r0) ∧
+      (∀ (t t' : γ) (r : α),
+        (∀ f : ℕ → ℤ,
+          rmul (B (fun x => f (zmod.add m x (zmod.neg m k)) - f x)) (ac t) =
+          rmul (patch.weighted_sum r0 radd rneg Hsz m (fun j => ρ (h_el j)) (fun j => a (h_el j)) (fun x => f (zmod.add m x (zmod.neg m k)) - f x)) (ac t')) →
+        (∀ f : ℕ → ℤ,
+          rmul (patch.weighted_sum r0 radd rneg G m ρ (patch.transfer gmul ginv Q rep coset a m) f) (ac t') =
+          rmul (rmul (patch.rsub radd rneg (ρ γ_el) r1) (patch.weighted_sum r0 radd rneg G m ρ (patch.transfer gmul ginv Q rep coset a m) f)) r) →
+        patch.nsmul s0 sadd (2 * k) (smul (σ F) (σ (ac t))) =
+        patch.nsmul s0 sadd (2 * k) (smul (σ (patch.rsum r0 radd G ρ)) (σ r)))
+  have hm := ha.m_pos
+  set N := patch.rsum r0 radd G ρ with hN_def
+  set tr := patch.transfer gmul ginv Q rep coset a m with htr_def
+  set ρH := fun j => ρ (h_el j) with hρH_def
+  set aH := fun j => a (h_el j) with haH_def
+  set T := patch.rsum r0 radd Q (fun η => ρ (rep η)) with hT_def
+  set U := patch.rsum r0 radd Q (fun η => ρ (ginv (rep η))) with hU_def
+  set v : ℕ → ℤ := fun x => ((x % m : ℕ) : ℤ) with hv_def
+  set B1 := B (fun _ => 1) with hB1_def
+  -- Membership of `T`, `U`, `F := T * B(-v) * U` in `𝒜`:
+  have hT𝒜 : 𝒜 T
+    rw [hT_def]; apply patch.rsum_subring r0 r1 radd rneg rmul 𝒜 h𝒜 Q; intro η hη; exact hρ𝒜 _ (hH.rep_lt η hη)
+  have hU𝒜 : 𝒜 U
+    rw [hU_def]; apply patch.rsum_subring r0 r1 radd rneg rmul 𝒜 h𝒜 Q; intro η hη; exact hρ𝒜 _ (hG.inv_lt _ (hH.rep_lt η hη))
+  set F := rmul (rmul T (B (fun x => -v x))) U with hF_def
+  have hF𝒜 : 𝒜 F := by rw [hF_def]; exact h𝒜.mul_mem _ _ (h𝒜.mul_mem _ _ hT𝒜 (hB𝒜 (fun x => -v x))) hU𝒜
+  -- Key bijection identity (`OnePrime.lean:95-97`):
+  --   `T * (∑_{j < Hsz} f(h_el j) • ρ(h_el j)) * ρ(x⁻¹) = ∑_{g < G} f(w(g, x)) • ρ(g)`.
+  have hkey : ∀ (f : ℕ → ℤ) (x : ℕ), x < G →
+      rmul (rmul T (patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (f (h_el j)) (ρ (h_el j))))) (ρ (ginv x)) =
+      patch.rsum r0 radd G (fun g => patch.zsmul r0 radd rneg (f (patch.w_elem gmul ginv rep coset g x)) (ρ g))
+    intro f x hx
+    have hix := hG.inv_lt x hx
+    rw [hT_def, patch.rsum_mul_right r0 r1 radd rneg rmul hR, patch.rsum_mul_right r0 r1 radd rneg rmul hR]
+    have hdouble :
+        patch.rsum r0 radd Q (fun η => rmul (rmul (ρ (rep η)) (patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (f (h_el j)) (ρ (h_el j))))) (ρ (ginv x))) =
+        patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (f (h_el j)) (ρ (gmul (gmul (rep η) (h_el j)) (ginv x)))))
+      apply patch.rsum_congr; intro η hη
+      have hrη := hH.rep_lt η hη
+      rw [patch.rsum_mul_left r0 r1 radd rneg rmul hR, patch.rsum_mul_right r0 r1 radd rneg rmul hR]
+      apply patch.rsum_congr; intro j hj
+      have hhj := hH.h_el_lt j hj
+      rw [pr_zsmul_mul_right r0 r1 radd rneg rmul hR, pr_zsmul_mul_left r0 r1 radd rneg rmul hR,
+          ← hρ.map_mul _ hrη _ hhj, ← hρ.map_mul _ (hG.mul_lt _ hrη _ hhj) _ hix]
+    rw [hdouble]
+    -- Reindex `(η, j) ↦ g = (rep η * h_el j) * x⁻¹` with inverse `g ↦ (coset (g * x), h_idx (w(g, x)))`:
+    set fwd := fun η j => gmul (gmul (rep η) (h_el j)) (ginv x) with hfwd_def
+    set bwd1 := fun g => coset (gmul g x) with hbwd1_def
+    set bwd2 := fun g => h_idx (patch.w_elem gmul ginv rep coset g x) with hbwd2_def
+    have hfwd_lt : ∀ η < Q, ∀ j < Hsz, fwd η j < G :=
+      fun η hη j hj => by rw [hfwd_def]; exact hG.mul_lt _ (hG.mul_lt _ (hH.rep_lt η hη) _ (hH.h_el_lt j hj)) _ hix
+    have hfwd_x : ∀ η < Q, ∀ j < Hsz, gmul (fwd η j) x = gmul (rep η) (h_el j)
+      intro η hη j hj
+      have hrh := hG.mul_lt _ (hH.rep_lt η hη) _ (hH.h_el_lt j hj)
+      rw [hfwd_def, hG.mul_assoc _ hrh _ hix x hx, hG.inv_mul x hx, hG.mul_one _ hrh]
+    have hl1 : ∀ η < Q, ∀ j < Hsz, bwd1 (fwd η j) = η
+      intro η hη j hj
+      rw [hbwd1_def, hfwd_x η hη j hj, hH.coset_mul_h _ (hH.rep_lt η hη) _ (hH.h_el_lt j hj) (hH.h_el_mem j hj),
+          hH.coset_rep η hη]
+    have hw_fwd : ∀ η < Q, ∀ j < Hsz, patch.w_elem gmul ginv rep coset (fwd η j) x = h_el j
+      intro η hη j hj
+      unfold patch.w_elem
+      have hrη := hH.rep_lt η hη
+      have hhj := hH.h_el_lt j hj
+      rw [hfwd_x η hη j hj, hH.coset_mul_h _ hrη _ hhj (hH.h_el_mem j hj), hH.coset_rep η hη,
+          ← hG.mul_assoc _ (hG.inv_lt _ hrη) _ hrη _ hhj, hG.inv_mul _ hrη, hG.one_mul _ hhj]
+    have hl2 : ∀ η < Q, ∀ j < Hsz, bwd2 (fwd η j) = j
+      intro η hη j hj
+      rw [hbwd2_def, hw_fwd η hη j hj, hH.h_idx_el j hj]
+    have hbwd1 : ∀ g < G, bwd1 g < Q := fun g hg => by rw [hbwd1_def]; exact hH.coset_lt _ (hG.mul_lt g hg x hx)
+    have hbwd2 : ∀ g < G, bwd2 g < Hsz
+      intro g hg
+      have hw := patch.w_elem_in_H G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g x hg hx
+      rw [hbwd2_def]; exact hH.h_idx_lt _ hw.1 hw.2
+    have hright : ∀ g < G, fwd (bwd1 g) (bwd2 g) = g
+      intro g hg
+      have hw := patch.w_elem_in_H G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g x hg hx
+      have hsp := patch.w_elem_spec G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g x hg hx
+      rw [hfwd_def, hbwd1_def, hbwd2_def, hH.h_el_idx _ hw.1 hw.2, hsp, hG.mul_assoc g hg x hx _ hix, hG.mul_inv x hx, hG.mul_one g hg]
+    have hrewrite :
+        patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (f (h_el j)) (ρ (gmul (gmul (rep η) (h_el j)) (ginv x))))) =
+        patch.rsum r0 radd Q (fun η => patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (f (patch.w_elem gmul ginv rep coset (fwd η j) x)) (ρ (fwd η j))))
+      apply patch.rsum_congr; intro η hη
+      apply patch.rsum_congr; intro j hj
+      rw [hw_fwd η hη j hj, hfwd_def]
+    rw [hrewrite]
+    exact patch.rsum_pair_bij r0 r1 radd rneg rmul hR Q Hsz G fwd bwd1 bwd2 (fun g => patch.zsmul r0 radd rneg (f (patch.w_elem gmul ginv rep coset g x)) (ρ g)) hfwd_lt hbwd1 hbwd2 hl1 hl2 hright
+  -- Identity `he : N * (Ψ * B1) = (n • T) * B1` (`OnePrime.lean:98-99`):
+  have hT_sumH : rmul T (patch.rsum r0 radd Hsz (fun j => ρ (ginv (h_el j)))) = N
+    have hinv_bij : patch.rsum r0 radd Hsz (fun j => ρ (ginv (h_el j))) =
+        patch.rsum r0 radd Hsz (fun j => ρ (h_el j))
+      set pi := fun j => h_idx (ginv (h_el j)) with hpi_def
+      have hpi_lt : ∀ j < Hsz, pi j < Hsz :=
+        fun j hj => by rw [hpi_def]; exact hH.h_idx_lt _ (hG.inv_lt _ (hH.h_el_lt j hj)) (hH.inv_mem _ (hH.h_el_lt j hj) (hH.h_el_mem j hj))
+      have hpi_inv : ∀ j < Hsz, pi (pi j) = j
+        intro j hj
+        have hh := hH.h_el_lt j hj
+        have hhi := hH.inv_mem _ hh (hH.h_el_mem j hj)
+        rw [hpi_def, hH.h_el_idx _ (hG.inv_lt _ hh) hhi, pg_inv_inv G one gmul ginv hG _ hh, hH.h_idx_el j hj]
+      have hcon : patch.rsum r0 radd Hsz (fun j => ρ (ginv (h_el j))) =
+          patch.rsum r0 radd Hsz (fun j => ρ (h_el (pi j)))
+        apply patch.rsum_congr; intro j hj
+        have hh := hH.h_el_lt j hj
+        rw [hpi_def, hH.h_el_idx _ (hG.inv_lt _ hh) (hH.inv_mem _ hh (hH.h_el_mem j hj))]
+      rw [hcon]
+      exact patch.rsum_bij r0 r1 radd rneg rmul hR Hsz pi pi (fun j => ρ (h_el j)) hpi_lt hpi_lt hpi_inv hpi_inv
+    rw [hinv_bij]
+    have hk1 := hkey (fun _ => 1) one hG.one_lt
+    rw [pg_inv_one G one gmul ginv hG, hρ.map_one, hR.mul_one] at hk1
+    have hLcon : patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg 1 (ρ (h_el j))) =
+        patch.rsum r0 radd Hsz (fun j => ρ (h_el j))
+      apply patch.rsum_congr; intro j _; exact pr_zsmul_one r0 r1 radd rneg rmul hR _
+    have hRcon : patch.rsum r0 radd G (fun g => patch.zsmul r0 radd rneg 1 (ρ g)) = N
+      rw [hN_def]; apply patch.rsum_congr; intro g _; exact pr_zsmul_one r0 r1 radd rneg rmul hR _
+    rw [hLcon, hRcon] at hk1; exact hk1
+  have he : rmul N (rmul Ψ B1) = rmul (patch.nsmul r0 radd n T) B1
+    have h1 : rmul (rmul T (patch.rsum r0 radd Hsz (fun j => rmul (rmul (ρ (ginv (h_el j))) Ψ) (ρ (h_el j))))) B1 =
+        rmul (rmul T (patch.nsmul r0 radd n r1)) B1 := by rw [hΨ]
+    rw [pr_nsmul_mul_right r0 r1 radd rneg rmul hR, hR.mul_one] at h1
+    rw [patch.rsum_mul_left r0 r1 radd rneg rmul hR, patch.rsum_mul_right r0 r1 radd rneg rmul hR] at h1
+    have h2 : patch.rsum r0 radd Hsz (fun j => rmul (rmul T (rmul (rmul (ρ (ginv (h_el j))) Ψ) (ρ (h_el j)))) B1) =
+        rmul (rmul T (patch.rsum r0 radd Hsz (fun j => ρ (ginv (h_el j))))) (rmul Ψ B1)
+      rw [patch.rsum_mul_left r0 r1 radd rneg rmul hR, patch.rsum_mul_right r0 r1 radd rneg rmul hR]
+      apply patch.rsum_congr; intro j hj
+      rw [hR.mul_assoc T (rmul (rmul (ρ (ginv (h_el j))) Ψ) (ρ (h_el j))) B1,
+          hR.mul_assoc (rmul (ρ (ginv (h_el j))) Ψ) (ρ (h_el j)) B1,
+          hX (h_el j) (hH.h_el_lt j hj) (hH.h_el_mem j hj),
+          hR.mul_assoc (ρ (ginv (h_el j))) Ψ B1,
+          ← hR.mul_assoc T (ρ (ginv (h_el j))) (rmul Ψ B1)]
+    rw [h2, hT_sumH] at h1; exact h1
+  -- `L * (Ψ * B1) = 0` via `tf` (`OnePrime.lean:101-102`):
+  have hLΨB1 : rmul L (rmul Ψ B1) = r0
+    apply htf (rmul L (rmul Ψ B1)) r0
+    rw [pr_nsmul_rzero r0 r1 radd rneg rmul hR]
+    have hLN : rmul L N = patch.nsmul r0 radd G L
+      rw [hN_def, patch.rsum_mul_left r0 r1 radd rneg rmul hR]
+      have hcon : patch.rsum r0 radd G (fun i => rmul L (ρ i)) = patch.rsum r0 radd G (fun _ => L)
+        apply patch.rsum_congr; intro g hg; exact hL g hg
+      rw [hcon, patch.rsum_const]
+    have hLT : rmul L T = patch.nsmul r0 radd Q L
+      rw [hT_def, patch.rsum_mul_left r0 r1 radd rneg rmul hR]
+      have hcon : patch.rsum r0 radd Q (fun η => rmul L (ρ (rep η))) = patch.rsum r0 radd Q (fun _ => L)
+        apply patch.rsum_congr; intro η hη; exact hL _ (hH.rep_lt η hη)
+      rw [hcon, patch.rsum_const]
+    rw [← pr_nsmul_mul_left r0 r1 radd rneg rmul hR, ← hLN, hR.mul_assoc L N (rmul Ψ B1), he,
+        ← hR.mul_assoc L (patch.nsmul r0 radd n T) B1, pr_nsmul_mul_right r0 r1 radd rneg rmul hR,
+        hLT, pr_nsmul_mul_left r0 r1 radd rneg rmul hR, pr_nsmul_mul_left r0 r1 radd rneg rmul hR,
+        hLB, pr_nsmul_rzero r0 r1 radd rneg rmul hR, pr_nsmul_rzero r0 r1 radd rneg rmul hR]
+  -- Now construct `F` and verify BOTH clauses!
+  refine ⟨F, hF𝒜, ?_, ?_⟩
+  · -- Clause 1: commutator congruence `σ(n • (F * (ρ g - 1))) = σ(N * Z)` and `L * Z = 0`:
+    intro g hg
+    set Z := rmul (rmul Ψ B1) (patch.rsum r0 radd Q (fun η => patch.zsmul r0 radd rneg (v (a (patch.w_elem gmul ginv rep coset g (rep η)))) (ρ (ginv (rep η))))) with hZ_def
+    refine ⟨Z, ?_, ?_⟩
+    · -- First rewrite `U * ρ g = ∑_{η < Q} ρ(w(g, rep η)) * ρ(rep η⁻¹)`:
+      have hUg : rmul U (ρ g) = patch.rsum r0 radd Q (fun η => rmul (ρ (patch.w_elem gmul ginv rep coset g (rep η))) (ρ (ginv (rep η))))
+        rw [hU_def, patch.rsum_mul_right r0 r1 radd rneg rmul hR]
+        have hbij := patch.coset_mul_rep_bij G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g hg
+        rw [← patch.rsum_bij r0 r1 radd rneg rmul hR Q (fun η => coset (gmul g (rep η))) (fun η => coset (gmul (ginv g) (rep η)))
+            (fun η => rmul (ρ (ginv (rep η))) (ρ g)) hbij.1 hbij.2.1 hbij.2.2.1 hbij.2.2.2]
+        apply patch.rsum_congr; intro η hη
+        have hrη := hH.rep_lt η hη
+        have hrc := hH.rep_lt _ (hbij.1 η hη)
+        have hw := patch.w_elem_in_H G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g (rep η) hg hrη
+        have hsp := patch.w_elem_spec G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g (rep η) hg hrη
+        have hgid : gmul (ginv (rep (coset (gmul g (rep η))))) g = gmul (patch.w_elem gmul ginv rep coset g (rep η)) (ginv (rep η))
+          have h1 : gmul (ginv (rep (coset (gmul g (rep η))))) (gmul g (rep η)) = patch.w_elem gmul ginv rep coset g (rep η) := by rfl
+          have h2 : gmul (gmul (ginv (rep (coset (gmul g (rep η))))) (gmul g (rep η))) (ginv (rep η)) =
+              gmul (patch.w_elem gmul ginv rep coset g (rep η)) (ginv (rep η)) := by rw [h1]
+          rw [← hG.mul_assoc _ (hG.inv_lt _ hrc) g hg _ hrη,
+              hG.mul_assoc _ (hG.mul_lt _ (hG.inv_lt _ hrc) g hg) _ hrη _ (hG.inv_lt _ hrη),
+              hG.mul_inv _ hrη, hG.mul_one _ (hG.mul_lt _ (hG.inv_lt _ hrc) g hg)] at h2
+          exact h2
+        rw [← hρ.map_mul _ (hG.inv_lt _ hrc) g hg, hgid, hρ.map_mul _ hw.1 _ (hG.inv_lt _ hrη)]
+      -- Expand `n • (F * (ρ g - 1)) = (n • T) * ∑_η ((B(-v) * ρ(w(g, rep η)) - B(-v)) * ρ(rep η⁻¹))`:
+      have hLHS_exp : patch.nsmul r0 radd n (rmul F (patch.rsub radd rneg (ρ g) r1)) =
+          patch.rsum r0 radd Q (fun η =>
+            rmul (rmul (patch.nsmul r0 radd n T)
+              (patch.rsub radd rneg (B (fun x => -v (zmod.add m x (zmod.neg m (a (patch.w_elem gmul ginv rep coset g (rep η))))))) (B (fun x => -v x))))
+              (ρ (ginv (rep η))))
+        rw [hF_def, pr_sub_distrib_left r0 r1 radd rneg rmul hR, hR.mul_one,
+            hR.mul_assoc (rmul T (B (fun x => -v x))) U (ρ g), hUg, hU_def,
+            ← pr_sub_distrib_left r0 r1 radd rneg rmul hR,
+            ← patch.rsum_sub r0 r1 radd rneg rmul hR,
+            patch.rsum_mul_left r0 r1 radd rneg rmul hR,
+            patch.rsum_nsmul r0 r1 radd rneg rmul hR]
+        apply patch.rsum_congr; intro η hη
+        have hrη := hH.rep_lt η hη
+        have hw := patch.w_elem_in_H G one gmul ginv inH Hsz h_el h_idx Q rep coset hG hH g (rep η) hg hrη
+        rw [← pr_nsmul_mul_left r0 r1 radd rneg rmul hR, ← pr_nsmul_mul_left r0 r1 radd rneg rmul hR,
+            pr_sub_distrib_left r0 r1 radd rneg rmul hR,
+            hR.mul_assoc (patch.nsmul r0 radd n T) (B (fun x => -v x)) (rmul (ρ (patch.w_elem gmul ginv rep coset g (rep η))) (ρ (ginv (rep η)))),
+            ← hR.mul_assoc (B (fun x => -v x)) (ρ (patch.w_elem gmul ginv rep coset g (rep η))) (ρ (ginv (rep η))),
+            hB_shift (fun x => -v x) _ hw.1 hw.2,
+            ← hR.mul_assoc (patch.nsmul r0 radd n T) (B (fun x => -v (zmod.add m x (zmod.neg m (a (patch.w_elem gmul ginv rep coset g (rep η))))))) (ρ (ginv (rep η))),
+            ← pr_sub_distrib_right r0 r1 radd rneg rmul hR,
+            ← pr_sub_distrib_left r0 r1 radd rneg rmul hR]
+      -- Expand `N * Z = ∑_η (((n • T) * (v(a(w(g, rep η))) • B1)) * ρ(rep η⁻¹))`:
+      have hRHS_exp : rmul N Z =
+          patch.rsum r0 radd Q (fun η =>
+            rmul (rmul (patch.nsmul r0 radd n T)
+              (patch.zsmul r0 radd rneg (v (a (patch.w_elem gmul ginv rep coset g (rep η)))) B1))
+              (ρ (ginv (rep η))))
+        rw [hZ_def, ← hR.mul_assoc N (rmul Ψ B1), he, patch.rsum_mul_left r0 r1 radd rneg rmul hR]
+        apply patch.rsum_congr; intro η hη
+        rw [pr_zsmul_mul_right r0 r1 radd rneg rmul hR,
+            ← pr_zsmul_mul_left r0 r1 radd rneg rmul hR,
+            ← pr_zsmul_mul_right r0 r1 radd rneg rmul hR]
+      rw [hLHS_exp, hRHS_exp,
+          patch.rsum_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+          patch.rsum_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+      apply patch.rsum_congr; intro η hη
+      rw [hσ.map_mul, hσ.map_mul, hσ.map_mul, hσ.map_mul]
+      -- Suffices `σ (B(-v(· - y)) - B(-v)) = σ (v y • B1)`:
+      set y := a (patch.w_elem gmul ginv rep coset g (rep η))
+      have hB_diff : patch.rsub radd rneg (B (fun x => -v (zmod.add m x (zmod.neg m y)))) (B (fun x => -v x)) =
+          B (fun x => -v (zmod.add m x (zmod.neg m y)) + v x)
+        unfold patch.rsub
+        have hneg_Bv : rneg (B (fun x => -v x)) = B (fun x => v x)
+          have h1 := pr_B_zsmul r0 r1 radd rneg rmul hR m B hB_add hB_congr (-1) (fun x => -v x)
+          rw [pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_one r0 r1 radd rneg rmul hR] at h1
+          rw [← h1]; apply hB_congr; intro x _; ring
+        rw [hneg_Bv, ← hB_add]
+      have hB_const : patch.zsmul r0 radd rneg (v y) B1 = B (fun _ => v y)
+        rw [hB1_def, ← pr_B_zsmul r0 r1 radd rneg rmul hR m B hB_add hB_congr (v y) (fun _ => 1)]
+        apply hB_congr; intro _ _; ring
+      rw [hB_diff, hB_const]
+      have hmod_y : ∀ x < m, patch.zmod_eq m (-v (zmod.add m x (zmod.neg m y)) + v x) (v y)
+        intro x hx
+        rw [hv_def]
+        have hsub := pr_zmod_sub_eq m x y hm
+        have hmod_id : zmod.add m x (zmod.neg m y) % m = zmod.add m x (zmod.neg m y)
+          unfold zmod.add; exact zmod.mod_mod _ m
+        rw [hmod_id]
+        obtain ⟨q1, hq1⟩ := hsub
+        exact ⟨-q1, by linarith⟩
+      have hσB := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS B hB_add hB_congr (fun x => -v (zmod.add m x (zmod.neg m y)) + v x) (fun _ => v y) hmod_y
+      rw [hσB]
+    · -- `L * Z = 0`:
+      rw [hZ_def, ← hR.mul_assoc L (rmul Ψ B1), hLΨB1, pr_zero_mul r0 r1 radd rneg rmul hR]
+  · -- Clause 2: `(2 * k) • (σ F * σ (ac t)) = (2 * k) • (σ N * σ r)`:
+    intro t t' r h1 h2
+    -- Step 2a (`e2` at `OnePrime.lean:108-112`):
+    -- `σ (T * weighted_sum Hsz ρH aH v * U) = σ (weighted_sum G ρ tr v)`.
+    have he2 : σ (rmul (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)) U) =
+        σ (patch.weighted_sum r0 radd rneg G m ρ tr v)
+      unfold patch.weighted_sum
+      rw [hU_def, patch.rsum_mul_left r0 r1 radd rneg rmul hR]
+      have hcon1 : patch.rsum r0 radd Q (fun η => rmul (rmul T (patch.rsum r0 radd Hsz (fun j => patch.zsmul r0 radd rneg (v (aH j % m)) (ρH j)))) (ρ (ginv (rep η)))) =
+          patch.rsum r0 radd Q (fun η => patch.rsum r0 radd G (fun g => patch.zsmul r0 radd rneg (v (a (patch.w_elem gmul ginv rep coset g (rep η)) % m)) (ρ g)))
+        apply patch.rsum_congr; intro η hη
+        rw [haH_def, hρH_def]
+        exact hkey (fun h => v (a h % m)) (rep η) (hH.rep_lt η hη)
+      rw [hcon1, patch.rsum_swap r0 r1 radd rneg rmul hR]
+      rw [patch.rsum_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+          patch.rsum_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+      apply patch.rsum_congr; intro g hg
+      have hsum_zsmul : ∀ (l : ℕ) (wt : ℕ → ℕ),
+          patch.rsum r0 radd l (fun η => patch.zsmul r0 radd rneg (v (wt η % m)) (ρ g)) =
+          patch.zsmul r0 radd rneg ((patch.nsum l (fun η => wt η % m) : ℕ) : ℤ) (ρ g)
+        intro l wt
+        apply nat.induct (fun j => patch.rsum r0 radd j (fun η => patch.zsmul r0 radd rneg (v (wt η % m)) (ρ g)) =
+            patch.zsmul r0 radd rneg ((patch.nsum j (fun η => wt η % m) : ℕ) : ℤ) (ρ g))
+        · rw [patch.rsum_zero, patch.nsum_zero, cast_zero.int, pr_zsmul_zero]
+        · intro j ih
+          rw [patch.rsum_succ, ih, patch.nsum_succ, cast_add.int, pr_zsmul_add_int r0 r1 radd rneg rmul hR,
+              hv_def, zmod.mod_mod]
+      rw [hsum_zsmul Q (fun η => a (patch.w_elem gmul ginv rep coset g (rep η)))]
+      have hmod_g : patch.zmod_eq m
+          ((patch.nsum Q (fun η => a (patch.w_elem gmul ginv rep coset g (rep η)) % m) : ℕ) : ℤ)
+          (v (tr g % m))
+        have hns_mod : patch.nsum Q (fun η => a (patch.w_elem gmul ginv rep coset g (rep η)) % m) % m = tr g % m
+          rw [htr_def]; unfold patch.transfer
+          rw [zmod.mod_mod]
+          apply patch.nsum_mod_congr; intro η _; exact zmod.mod_mod _ m
+        rw [hv_def, zmod.mod_mod]
+        have h1 := pr_zmod_mod_eq m (patch.nsum Q (fun η => a (patch.w_elem gmul ginv rep coset g (rep η)) % m)) hm
+        rw [hns_mod] at h1
+        exact pr_zmod_eq_symm m _ _ h1
+      obtain ⟨qg, hqg⟩ := hmod_g
+      have hS1 : ((patch.nsum Q (fun η => a (patch.w_elem gmul ginv rep coset g (rep η)) % m) : ℕ) : ℤ) =
+          v (tr g % m) + (m : ℤ) * qg := by linarith
+      have hkill_z : ∀ (q : ℤ) (y : β), patch.zsmul s0 sadd sneg ((m : ℤ) * q) y = s0
+        intro q y
+        have hcomm : (m : ℤ) * q = q * (m : ℤ) := by ring
+        rw [hcomm, pr_zsmul_mul_int s0 s1 sadd sneg smul hS, pr_zsmul_of_nat]
+        have hm_kill : patch.nsmul s0 sadd m y = s0
+          rw [← hS.one_mul y, ← pr_nsmul_mul_left s0 s1 sadd sneg smul hS m s1 y, hmS, pr_zero_mul s0 s1 sadd sneg smul hS]
+        rw [hm_kill, pr_zsmul_rzero s0 s1 sadd sneg smul hS]
+      rw [hS1, pr_zsmul_add_int r0 r1 radd rneg rmul hR, hσ.map_add,
+          pr_zsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+          pr_zsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+          hkill_z qg (σ (ρ g)), pr_add_zero s0 s1 sadd sneg smul hS]
+    -- Step 2b: Apply `h1` to `φ(x) := v x * (v x + k)` (`OnePrime.lean:114-116`):
+    set φ : ℕ → ℤ := fun x => v x * (v x + (k : ℤ)) with hφ_def
+    set δφ : ℕ → ℤ := fun x => φ (zmod.add m x (zmod.neg m k)) - φ x with hδφ_def
+    have hδφ_mod : ∀ x < m, patch.zmod_eq m (δφ x) (-(2 * (k : ℤ)) * v x)
+      intro x hx
+      rw [hδφ_def, hφ_def, hv_def]
+      have hmod_id : zmod.add m x (zmod.neg m k) % m = zmod.add m x (zmod.neg m k)
+        unfold zmod.add; exact zmod.mod_mod _ m
+      rw [hmod_id]
+      have hsub := pr_zmod_sub_eq m x k hm
+      have hkmod := pr_zmod_mod_eq m k hm
+      have hv_shift : patch.zmod_eq m ((zmod.add m x (zmod.neg m k) : ℕ) : ℤ) (((x % m : ℕ) : ℤ) - (k : ℤ))
+        have hrefl : patch.zmod_eq m ((x % m : ℕ) : ℤ) ((x % m : ℕ) : ℤ) := ⟨0, by ring⟩
+        exact pr_zmod_eq_trans m _ (((x % m : ℕ) : ℤ) - ((k % m : ℕ) : ℤ)) _ hsub (pr_zmod_eq_sub m _ _ _ _ hrefl hkmod)
+      obtain ⟨q1, hq1⟩ := hv_shift
+      set vx : ℤ := ((x % m : ℕ) : ℤ)
+      set vy : ℤ := ((zmod.add m x (zmod.neg m k) : ℕ) : ℤ)
+      have hvy : vy = vx - (k : ℤ) + (m : ℤ) * q1 := by linarith
+      refine ⟨q1 * (2 * vx + (m : ℤ) * q1 - (k : ℤ)), ?_⟩
+      rw [hvy]; ring
+    have hstep1 := h1 φ
+    rw [← hδφ_def] at hstep1
+    have hT_h1_U : σ (rmul (rmul T (rmul (B δφ) (ac t))) U) =
+        σ (rmul (rmul T (rmul (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ) (ac t'))) U) := by rw [hstep1]
+    -- Commute `U ∈ 𝒜` past `ac t` and `ac t'`:
+    rw [← hR.mul_assoc T (B δφ) (ac t), hR.mul_assoc (rmul T (B δφ)) (ac t) U, hcomm_ac U hU𝒜 t,
+        ← hR.mul_assoc (rmul T (B δφ)) U (ac t),
+        ← hR.mul_assoc T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ) (ac t'),
+        hR.mul_assoc (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) (ac t') U,
+        hcomm_ac U hU𝒜 t', ← hR.mul_assoc (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) U (ac t')] at hT_h1_U
+    -- Replace `δφ` by `-(2 * k) * v` on BOTH sides under `σ`:
+    have hσ_B_δφ : σ (B δφ) = patch.nsmul s0 sadd (2 * k) (σ (B (fun x => -v x)))
+      have hmod_B : ∀ x < m, patch.zmod_eq m (δφ x) (((2 * k : ℕ) : ℤ) * (-v x))
+        intro x hx
+        have h2k : ((2 * k : ℕ) : ℤ) * (-v x) = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
+        rw [h2k]; exact hδφ_mod x hx
+      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS B hB_add hB_congr δφ (fun x => ((2 * k : ℕ) : ℤ) * (-v x)) hmod_B
+      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m B hB_add hB_congr ((2 * k : ℕ) : ℤ) (fun x => -v x),
+          pr_zsmul_of_nat, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+    have hW_H_add : ∀ f1 f2 : ℕ → ℤ,
+        patch.weighted_sum r0 radd rneg Hsz m ρH aH (fun x => f1 x + f2 x) =
+        radd (patch.weighted_sum r0 radd rneg Hsz m ρH aH f1) (patch.weighted_sum r0 radd rneg Hsz m ρH aH f2)
+      intro f1 f2; unfold patch.weighted_sum
+      rw [← patch.rsum_add r0 r1 radd rneg rmul hR]
+      apply patch.rsum_congr; intro j _; exact pr_zsmul_add_int r0 r1 radd rneg rmul hR _ _ _
+    have hW_H_congr : ∀ f1 f2 : ℕ → ℤ, (∀ x < m, f1 x = f2 x) →
+        patch.weighted_sum r0 radd rneg Hsz m ρH aH f1 = patch.weighted_sum r0 radd rneg Hsz m ρH aH f2
+      intro f1 f2 hfc; unfold patch.weighted_sum
+      apply patch.rsum_congr; intro j _; rw [hfc (aH j % m) (mod_lt.nat _ m hm)]
+    have hσ_W_δφ : σ (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ) =
+        sneg (patch.nsmul s0 sadd (2 * k) (σ (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)))
+      have hmod_W : ∀ x < m, patch.zmod_eq m (δφ x) (-((2 * k : ℕ) : ℤ) * v x)
+        intro x hx
+        have h2k : -((2 * k : ℕ) : ℤ) * v x = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
+        rw [h2k]; exact hδφ_mod x hx
+      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr δφ (fun x => -((2 * k : ℕ) : ℤ) * v x) hmod_W
+      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr (-((2 * k : ℕ) : ℤ)) v,
+          pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, hσ.map_neg,
+          pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
+    -- Compute LHS of `hT_h1_U` = `(2 * k) • (σ F * σ (ac t))`:
+    have hLHS_tie : σ (rmul (rmul (rmul T (B δφ)) U) (ac t)) = patch.nsmul s0 sadd (2 * k) (smul (σ F) (σ (ac t)))
+      rw [hσ.map_mul, hσ.map_mul, hσ.map_mul, hσ_B_δφ,
+          pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+          pr_nsmul_mul_left s0 s1 sadd sneg smul hS, hF_def, hσ.map_mul, hσ.map_mul]
+    -- Compute RHS of `hT_h1_U` = `-(σ (weighted_sum G ρ tr (2k • v) * ac t'))`:
+    have hW_G_add : ∀ f1 f2 : ℕ → ℤ,
+        patch.weighted_sum r0 radd rneg G m ρ tr (fun x => f1 x + f2 x) =
+        radd (patch.weighted_sum r0 radd rneg G m ρ tr f1) (patch.weighted_sum r0 radd rneg G m ρ tr f2)
+      intro f1 f2; unfold patch.weighted_sum
+      rw [← patch.rsum_add r0 r1 radd rneg rmul hR]
+      apply patch.rsum_congr; intro g _; exact pr_zsmul_add_int r0 r1 radd rneg rmul hR _ _ _
+    have hW_G_congr : ∀ f1 f2 : ℕ → ℤ, (∀ x < m, f1 x = f2 x) →
+        patch.weighted_sum r0 radd rneg G m ρ tr f1 = patch.weighted_sum r0 radd rneg G m ρ tr f2
+      intro f1 f2 hfc; unfold patch.weighted_sum
+      apply patch.rsum_congr; intro g _; rw [hfc (tr g % m) (mod_lt.nat _ m hm)]
+    have hRHS_tie1 : σ (rmul (rmul (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) U) (ac t')) =
+        sneg (σ (rmul (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) (ac t')))
+      rw [hσ.map_mul, hσ.map_mul, hσ.map_mul, hσ_W_δφ,
+          pr_mul_neg s0 s1 sadd sneg smul hS, pr_neg_mul s0 s1 sadd sneg smul hS, pr_neg_mul s0 s1 sadd sneg smul hS,
+          pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+          pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+          ← hσ.map_mul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH v),
+          ← hσ.map_mul (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)) U, he2,
+          pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr ((2 * k : ℕ) : ℤ) v,
+          pr_zsmul_of_nat, hσ.map_mul, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+          pr_nsmul_mul_left s0 s1 sadd sneg smul hS]
+    -- Step 2c: Apply `h2` to `fun x => ((2 * k : ℕ) : ℤ) * v x` (`OnePrime.lean:117-118`):
+    have hstep2 := h2 (fun x => ((2 * k : ℕ) : ℤ) * v x)
+    have htr1 : tr one % m = 0
+      rw [htr_def, patch.transfer_one G one gmul ginv inH Hsz h_el h_idx Q rep coset m a hG hH ha, (div_mod_of_lt.nat 0 m hm).2]
+    have htrm : ∀ x < G, ∀ y < G, tr (gmul x y) % m = (tr x + tr y) % m
+      intro x hx y hy
+      rw [htr_def, patch.transfer_mul G one gmul ginv inH Hsz h_el h_idx Q rep coset m a hG hH ha x y hx hy, zmod.mod_mod]
+    have hdiff_W : rmul (patch.rsub radd rneg (ρ γ_el) r1) (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) =
+        patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x)
+      rw [pr_sub_distrib_right r0 r1 radd rneg rmul hR, hR.one_mul,
+          patch.mul_weighted_sum G one gmul ginv r0 r1 radd rneg rmul hG hR m hm ρ hρ tr htr1 htrm (fun x => ((2 * k : ℕ) : ℤ) * v x) γ_el hγ_lt]
+      unfold patch.rsub
+      have hneg_W : rneg (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) =
+          patch.weighted_sum r0 radd rneg G m ρ tr (fun x => -(((2 * k : ℕ) : ℤ) * v x))
+        have h1 := pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (-1) (fun x => ((2 * k : ℕ) : ℤ) * v x)
+        rw [pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_one r0 r1 radd rneg rmul hR] at h1
+        rw [← h1]; apply hW_G_congr; intro x _; ring
+      rw [hneg_W, ← hW_G_add]
+      apply hW_G_congr; intro x _; omega
+    have hmod_2k : ∀ x < m,
+        patch.zmod_eq m (((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x)
+          (-((2 * k : ℕ) : ℤ))
+      intro x hx
+      rw [hv_def]
+      have hmod_id : zmod.add m x (zmod.neg m (tr γ_el)) % m = zmod.add m x (zmod.neg m (tr γ_el))
+        unfold zmod.add; exact zmod.mod_mod _ m
+      rw [hmod_id]
+      have hsub := pr_zmod_sub_eq m x (tr γ_el) hm
+      have htr_lt : tr γ_el < m := by rw [htr_def]; exact patch.transfer_lt gmul ginv Q rep coset a m γ_el hm
+      rw [(div_mod_of_lt.nat (tr γ_el) m htr_lt).2] at hsub
+      obtain ⟨q1, hq1⟩ := hsub
+      -- Also `k * tr γ_el ≡ k (mod m)` from `hn`:
+      have hktr_mod : patch.zmod_eq m ((k * tr γ_el : ℕ) : ℤ) (k : ℤ)
+        have h1 := pr_zmod_mod_eq m (k * tr γ_el) hm
+        have h2 := pr_zmod_mod_eq m k hm
+        rw [hn] at h1
+        exact pr_zmod_eq_trans m _ ((k % m : ℕ) : ℤ) _ (pr_zmod_eq_symm m _ _ h1) h2
+      obtain ⟨q2, hq2⟩ := hktr_mod
+      rw [cast_mul.int k (tr γ_el)] at hq2
+      refine ⟨((2 * k : ℕ) : ℤ) * q1 - 2 * q2, ?_⟩
+      have h2k_c : ((2 * k : ℕ) : ℤ) = 2 * (k : ℤ) := by rw [cast_mul.int]; ring
+      rw [h2k_c]
+      set vx : ℤ := ((x % m : ℕ) : ℤ)
+      set vy : ℤ := ((zmod.add m x (zmod.neg m (tr γ_el)) : ℕ) : ℤ)
+      have hvy : vy = vx - (tr γ_el : ℤ) + (m : ℤ) * q1 := by linarith
+      rw [hvy]; nlinarith
+    have hσ_diff := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (fun x => ((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x) (fun _ => -((2 * k : ℕ) : ℤ)) hmod_2k
+    have hW_neg2k : patch.weighted_sum r0 radd rneg G m ρ tr (fun _ => -((2 * k : ℕ) : ℤ)) =
+        rneg (patch.nsmul r0 radd (2 * k) N)
+      unfold patch.weighted_sum
+      rw [hN_def, patch.rsum_nsmul r0 r1 radd rneg rmul hR, ← patch.rsum_neg r0 r1 radd rneg rmul hR]
+      apply patch.rsum_congr; intro g _
+      rw [pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat]
+    rw [hLHS_tie, hRHS_tie1] at hT_h1_U
+    rw [hT_h1_U, hstep2, hdiff_W, hσ.map_mul, hσ_diff, hW_neg2k, hσ.map_neg,
+        pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
+        pr_neg_mul s0 s1 sadd sneg smul hS, pr_neg_neg s0 s1 sadd sneg smul hS,
+        pr_nsmul_mul_left s0 s1 sadd sneg smul hS]
+
+
+
+-- ------------------------------------------------------------------------------------
+-- 4. Complex Vector Spaces & Eigenvector Testing (`OnePrimeTie.lean:44-59`)
+-- ------------------------------------------------------------------------------------
+
+prop_structure patch.CMod (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) :=
+  add_assoc : ∀ x y z : α, vadd (vadd x y) z = vadd x (vadd y z)
+  add_comm : ∀ x y : α, vadd x y = vadd y x
+  zero_add : ∀ x : α, vadd vzero x = x
+  smul_add : ∀ (c : ℂ) (x y : α), vsmul c (vadd x y) = vadd (vsmul c x) (vsmul c y)
+  add_smul : ∀ (c d : ℂ) (x : α), vsmul (complex.add c d) x = vadd (vsmul c x) (vsmul d x)
+  smul_smul : ∀ (c d : ℂ) (x : α), vsmul c (vsmul d x) = vsmul (complex.mul c d) x
+  one_smul : ∀ x : α, vsmul complex.one x = x
+  zero_smul : ∀ x : α, vsmul complex.zero x = vzero
+
+-> patch.vsum (vzero : α) (vadd : α → α → α) : ℕ → (ℕ → α) → α
+  | 0, _ => vzero
+  | n + 1, f => vadd (patch.vsum vzero vadd n f) (f n)
+
+private + pv_add_zero (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (x : α) : vadd x vzero = x
+  rw [hV.add_comm, hV.zero_add]
+
+private + pv_smul_vzero (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (c : ℂ) : vsmul c vzero = vzero
+  rw [← hV.zero_smul vzero, hV.smul_smul, complex.mul_zero, hV.zero_smul]
+
++ patch.vsum_zero (vzero : α) (vadd : α → α → α) (f : ℕ → α) : patch.vsum vzero vadd 0 f = vzero := by rfl
++ patch.vsum_succ (vzero : α) (vadd : α → α → α) (n : ℕ) (f : ℕ → α) :
+    patch.vsum vzero vadd (n + 1) f = vadd (patch.vsum vzero vadd n f) (f n) := by rfl
+
++ patch.vsum_congr (vzero : α) (vadd : α → α → α) (n : ℕ) (f g : ℕ → α)
+    (h : ∀ i < n, f i = g i) : patch.vsum vzero vadd n f = patch.vsum vzero vadd n g
+  have hrec : ∀ k : ℕ, (∀ i < k, f i = g i) → patch.vsum vzero vadd k f = patch.vsum vzero vadd k g
+    apply nat.induct (fun k => (∀ i < k, f i = g i) → patch.vsum vzero vadd k f = patch.vsum vzero vadd k g)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.vsum_succ, patch.vsum_succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hrec n h
+
++ patch.vsum_zero_fn (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, f i = vzero) :
+    patch.vsum vzero vadd n f = vzero
+  have hrec : ∀ k : ℕ, (∀ i < k, f i = vzero) → patch.vsum vzero vadd k f = vzero
+    apply nat.induct (fun k => (∀ i < k, f i = vzero) → patch.vsum vzero vadd k f = vzero)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.vsum_succ, ih (fun i hi => hk i (by omega)), hk k (by omega), hV.zero_add]
+  exact hrec n hf
+
++ patch.vsum_add (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (n : ℕ) (f g : ℕ → α) :
+    patch.vsum vzero vadd n (fun i => vadd (f i) (g i)) =
+    vadd (patch.vsum vzero vadd n f) (patch.vsum vzero vadd n g)
+  apply nat.induct (fun k => patch.vsum vzero vadd k (fun i => vadd (f i) (g i)) =
+      vadd (patch.vsum vzero vadd k f) (patch.vsum vzero vadd k g))
+  · rw [patch.vsum_zero, patch.vsum_zero, patch.vsum_zero, hV.zero_add]
+  · intro k ih
+    rw [patch.vsum_succ, patch.vsum_succ, patch.vsum_succ, ih]
+    rw [hV.add_assoc, ← hV.add_assoc (patch.vsum vzero vadd k g) (f k) (g k),
+        hV.add_comm (patch.vsum vzero vadd k g) (f k),
+        hV.add_assoc (f k) (patch.vsum vzero vadd k g) (g k), ← hV.add_assoc]
+
++ patch.vsum_smul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (c : ℂ) (n : ℕ) (f : ℕ → α) :
+    vsmul c (patch.vsum vzero vadd n f) = patch.vsum vzero vadd n (fun i => vsmul c (f i))
+  apply nat.induct (fun k => vsmul c (patch.vsum vzero vadd k f) = patch.vsum vzero vadd k (fun i => vsmul c (f i)))
+  · rw [patch.vsum_zero, patch.vsum_zero, pv_smul_vzero vzero vadd vsmul hV]
+  · intro k ih; rw [patch.vsum_succ, patch.vsum_succ, hV.smul_add, ih]
+
++ patch.vsum_csum_smul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (n : ℕ) (c : ℕ → ℂ) (x : α) :
+    patch.vsum vzero vadd n (fun i => vsmul (c i) x) = vsmul (csum n c) x
+  apply nat.induct (fun k => patch.vsum vzero vadd k (fun i => vsmul (c i) x) = vsmul (csum k c) x)
+  · rw [patch.vsum_zero, csum.zero, hV.zero_smul]
+  · intro k ih; rw [patch.vsum_succ, csum.succ, hV.add_smul, ih]
+
++ patch.vsum_lin_map (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (L : α → α)
+    (hLa : ∀ u v : α, L (vadd u v) = vadd (L u) (L v))
+    (hLs : ∀ (c : ℂ) (u : α), L (vsmul c u) = vsmul c (L u))
+    (n : ℕ) (f : ℕ → α) :
+    L (patch.vsum vzero vadd n f) = patch.vsum vzero vadd n (fun i => L (f i))
+  apply nat.induct (fun k => L (patch.vsum vzero vadd k f) = patch.vsum vzero vadd k (fun i => L (f i)))
+  · rw [patch.vsum_zero, patch.vsum_zero]
+    have h0 := hLs complex.zero vzero
+    rw [hV.zero_smul, hV.zero_smul] at h0; exact h0
+  · intro k ih; rw [patch.vsum_succ, patch.vsum_succ, hLa, ih]
+
++ patch.vsum_single (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (n idx : ℕ) (f : ℕ → α) (hidx : idx < n)
+    (hz : ∀ k < n, k ≠ idx → f k = vzero) : patch.vsum vzero vadd n f = f idx
+  have hrec : ∀ k : ℕ, (∀ i < k, i ≠ idx → f i = vzero) → patch.vsum vzero vadd k f = (if idx < k then f idx else vzero)
+    apply nat.induct (fun k => (∀ i < k, i ≠ idx → f i = vzero) → patch.vsum vzero vadd k f = (if idx < k then f idx else vzero))
+    · intro _; rw [patch.vsum_zero, if_neg (by omega)]
+    · intro k ih hk
+      rw [patch.vsum_succ, ih (fun i hi hne => hk i (by omega) hne)]
+      by_cases hlt : idx < k
+      · have hne : k ≠ idx := by omega
+        rw [if_pos hlt, if_pos (by omega), hk k (by omega) hne, pv_add_zero vzero vadd vsmul hV]
+      · by_cases heq : k = idx
+        · rw [if_neg hlt, heq, if_pos (by omega), hV.zero_add]
+        · rw [if_neg hlt, if_neg (by omega), hk k (by omega) heq, hV.zero_add]
+  rw [hrec n hz, if_pos hidx]
+
++ patch.vsum_swap (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (m n : ℕ) (g : ℕ → ℕ → α) :
+    patch.vsum vzero vadd m (fun i => patch.vsum vzero vadd n (fun j => g i j)) =
+    patch.vsum vzero vadd n (fun j => patch.vsum vzero vadd m (fun i => g i j))
+  apply nat.induct (fun k => patch.vsum vzero vadd k (fun i => patch.vsum vzero vadd n (fun j => g i j)) =
+      patch.vsum vzero vadd n (fun j => patch.vsum vzero vadd k (fun i => g i j)))
+  · rw [patch.vsum_zero]
+    have hz : ∀ j < n, patch.vsum vzero vadd 0 (fun i => g i j) = vzero := fun _ _ => by rfl
+    rw [patch.vsum_zero_fn vzero vadd vsmul hV n _ hz]
+  · intro k ih
+    rw [patch.vsum_succ, ih]
+    have hcon : patch.vsum vzero vadd n (fun j => patch.vsum vzero vadd (k + 1) (fun i => g i j)) =
+        patch.vsum vzero vadd n (fun j => vadd (patch.vsum vzero vadd k (fun i => g i j)) (g k j))
+      apply patch.vsum_congr; intro j _; rfl
+    rw [hcon, patch.vsum_add vzero vadd vsmul hV]
+
++ patch.vsum_bij (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : patch.CMod vzero vadd vsmul) (n : ℕ) (pi inv : ℕ → ℕ) (f : ℕ → α)
+    (hpi : ∀ a < n, pi a < n) (hinv : ∀ b < n, inv b < n)
+    (hl : ∀ a < n, inv (pi a) = a) (hr : ∀ b < n, pi (inv b) = b) :
+    patch.vsum vzero vadd n (fun a => f (pi a)) = patch.vsum vzero vadd n f
+  have h1 : patch.vsum vzero vadd n (fun a => f (pi a)) =
+      patch.vsum vzero vadd n (fun a => patch.vsum vzero vadd n (fun b => if b = pi a then f b else vzero))
+    apply patch.vsum_congr; intro a ha
+    have hz : ∀ k < n, k ≠ pi a → (if k = pi a then f k else vzero) = vzero := fun k _ hne => by rw [if_neg hne]
+    rw [patch.vsum_single vzero vadd vsmul hV n (pi a) (fun b => if b = pi a then f b else vzero) (hpi a ha) hz,
+        if_pos (by rfl)]
+  rw [h1, patch.vsum_swap vzero vadd vsmul hV]
+  apply patch.vsum_congr; intro b hb
+  have h2 : patch.vsum vzero vadd n (fun a => if b = pi a then f b else vzero) =
+      patch.vsum vzero vadd n (fun a => if a = inv b then f b else vzero)
+    apply patch.vsum_congr; intro a ha
+    by_cases heq : a = inv b
+    · have hbp : b = pi a := by rw [heq, hr b hb]
+      rw [if_pos hbp, if_pos heq]
+    · have hbp : b ≠ pi a := by intro h; apply heq; rw [h, hl a ha]
+      rw [if_neg hbp, if_neg heq]
+  rw [h2]
+  have hz : ∀ k < n, k ≠ inv b → (if k = inv b then f b else vzero) = vzero := fun k _ hne => by rw [if_neg hne]
+  rw [patch.vsum_single vzero vadd vsmul hV n (inv b) (fun a => if a = inv b then f b else vzero) (hinv b hb) hz,
+      if_pos (by rfl)]
+
+-- Eigenvector testing theorem (`BaseLevel.weightedSum_ext`, `OnePrimeTie.lean:44-59`):
+-- For a finite group `Γ` acting linearly on a complex vector space `V` with character `c : Γ → ℤ/mℤ`,
+-- linear map `B : V → V`, weights `g_wt x = f(x - k) - i_val * f(x)`, and `W y = ∑_{γ < G} g_wt(c γ) • ρ γ y`:
+-- if `r_val • z = s_val • B z` holds on every `Γ`-eigenvector `z` with character `ψ_h ∘ c` where `ψ_h(k) ≠ i_val`,
+-- then `r_val • W y = s_val • B (W y)` for EVERY `y ∈ V`!
++ patch.weighted_sum_ext (G one : ℕ) (gmul : ℕ → ℕ → ℕ) (ginv : ℕ → ℕ)
+    (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hG : patch.FinGroup G one gmul ginv)
+    (hV : patch.CMod vzero vadd vsmul)
+    (m : ℕ) (hm : 0 < m)
+    (ρ : ℕ → α → α)
+    (hρ_add : ∀ g < G, ∀ u v : α, ρ g (vadd u v) = vadd (ρ g u) (ρ g v))
+    (hρ_smul : ∀ g < G, ∀ (sc : ℂ) (u : α), ρ g (vsmul sc u) = vsmul sc (ρ g u))
+    (hρ_mul : ∀ g1 < G, ∀ g2 < G, ∀ u : α, ρ (gmul g1 g2) u = ρ g1 (ρ g2 u))
+    (c : ℕ → ℕ) (hc_mul : ∀ a < G, ∀ b < G, c (gmul a b) % m = (c a + c b) % m)
+    (B : α → α)
+    (hB_add : ∀ u v : α, B (vadd u v) = vadd (B u) (B v))
+    (hB_smul : ∀ (sc : ℂ) (u : α), B (vsmul sc u) = vsmul sc (B u))
+    (r_val s_val i_val : ℂ) (k : ℕ) (f : ℕ → ℂ)
+    (heig : ∀ (h : ℕ), h < m → ∀ (z : α),
+      (∀ g < G, ρ g z = vsmul (cpow_nat (complex.exp (complex.mk 0 (2 * pi / (m : ℝ)))) (h * c g)) z) →
+      cpow_nat (complex.exp (complex.mk 0 (2 * pi / (m : ℝ)))) (h * k) ≠ i_val →
+      vsmul r_val z = vsmul s_val (B z))
+    (y : α) :
+    vsmul r_val (patch.vsum vzero vadd G (fun γ =>
+      vsmul (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) (ρ γ y))) =
+    vsmul s_val (B (patch.vsum vzero vadd G (fun γ =>
+      vsmul (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) (ρ γ y))))
+  set ζ := complex.exp (complex.mk 0 (2 * pi / (m : ℝ))) with hζ_def
+  have hprim : is_unitary_prim_root m ζ := by rw [hζ_def]; exact uproot.cexp_is_unitary_prim m hm
+  have hu : complex.norm_sq ζ = 1 := hprim.2.1
+  have hzm : cpow_nat ζ m = complex.one := hprim.2.2.1
+  set W := patch.vsum vzero vadd G (fun γ =>
+      vsmul (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) (ρ γ y)) with hW_def
+  -- Helper: `cpow_nat ζ (h * a)` depends only on `a % m`.
+  have hpow_mod : ∀ h a : ℕ, cpow_nat ζ (h * (a % m)) = cpow_nat ζ (h * a)
+    intro h a
+    rw [cpow_nat.mod_eq m ζ hzm (h * (a % m)), cpow_nat.mod_eq m ζ hzm (h * a),
+        mul_mod.nat h (a % m) m, zmod.mod_mod a m, ← mul_mod.nat h a m]
+  -- Helper: `conj (ζ^(h * (x - k))) = ζ^(h * k) * conj (ζ^(h * x))`.
+  have hconj_shift : ∀ h x : ℕ,
+      complex.conj (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))) =
+      complex.mul (cpow_nat ζ (h * k)) (complex.conj (cpow_nat ζ (h * x)))
+    intro h x
+    have hsum_mod : (zmod.add m x (zmod.neg m k) + k) % m = x % m
+      have h1 : zmod.add m (zmod.add m x (zmod.neg m k)) k = x % m
+        rw [zmod.add_assoc m x (zmod.neg m k) k, zmod.add_comm m (zmod.neg m k) k,
+            zmod.neg_add_cancel m k hm]
+        unfold zmod.add; rw [add_zero.nat]
+      unfold zmod.add at h1; exact h1
+    have hmul_id : complex.mul (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))) (cpow_nat ζ (h * k)) =
+        cpow_nat ζ (h * x)
+      rw [← cpow_nat.add, ← left_distrib.nat, ← hpow_mod h (zmod.add m x (zmod.neg m k) + k), hsum_mod, hpow_mod h x]
+    have hunit_x : complex.mul (cpow_nat ζ (h * x)) (complex.conj (cpow_nat ζ (h * x))) = complex.one
+      rw [complex.mul_comm, complex.conj_mul_self_of_unit _ (cpow_nat.norm_sq_one ζ (h * x) hu)]
+    have hunit_y : complex.mul (complex.conj (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))))
+        (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))) = complex.one :=
+      complex.conj_mul_self_of_unit (cpow_nat ζ (h * zmod.add m x (zmod.neg m k)))
+        (cpow_nat.norm_sq_one ζ (h * zmod.add m x (zmod.neg m k)) hu)
+    have h1 : complex.mul (complex.conj (cpow_nat ζ (h * zmod.add m x (zmod.neg m k)))) (complex.mul (complex.mul (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))) (cpow_nat ζ (h * k))) (complex.conj (cpow_nat ζ (h * x)))) = complex.conj (cpow_nat ζ (h * zmod.add m x (zmod.neg m k))) := by rw [hmul_id, hunit_x, complex.mul_one]
+    rw [← complex.mul_assoc, ← complex.mul_assoc, hunit_y, complex.one_mul] at h1
+    exact h1.symm
+  -- Fourier expansion of `m * g_wt(γ)`:
+  have hfourier : ∀ γ : ℕ,
+      complex.mul (complex.of_real (m : ℝ))
+        (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) =
+      csum m (fun h => complex.mul
+        (complex.mul (dft m ζ f h) (complex.sub (cpow_nat ζ (h * k)) i_val))
+        (complex.conj (cpow_nat ζ (h * c γ))))
+    intro γ
+    have hy_lt : zmod.add m (c γ) (zmod.neg m k) < m := by unfold zmod.add; exact mod_lt.nat _ m hm
+    have hinv1 := dft.inversion m ζ hprim f (zmod.add m (c γ) (zmod.neg m k)) hy_lt
+    have hinv2 := dft.inversion m ζ hprim f (c γ % m) (mod_lt.nat (c γ) m hm)
+    have hLHS_sub : complex.mul (complex.of_real (m : ℝ))
+        (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) =
+        complex.sub (complex.mul (complex.of_real (m : ℝ)) (f (zmod.add m (c γ) (zmod.neg m k))))
+          (complex.mul i_val (complex.mul (complex.of_real (m : ℝ)) (f (c γ % m)))) := by ring
+    rw [hLHS_sub, ← hinv1, ← hinv2, ← csum.scale_left]
+    have hsub_csum : ∀ (n : ℕ) (a1 a2 : ℕ → ℂ),
+        complex.sub (csum n a1) (csum n a2) = csum n (fun h => complex.sub (a1 h) (a2 h))
+      intro n a1 a2
+      apply nat.induct (fun t => complex.sub (csum t a1) (csum t a2) = csum t (fun h => complex.sub (a1 h) (a2 h)))
+      · rw [csum.zero, csum.zero, csum.zero, complex.sub_self]
+      · intro t iht; rw [csum.succ, csum.succ, csum.succ, ← iht]; ring
+    rw [hsub_csum]
+    apply csum.congr; intro h hh
+    rw [hconj_shift h (c γ), hpow_mod h (c γ)]
+    ring
+  -- Define character projections `z_proj h := ∑_{γ < G} conj(ζ^(h * c γ)) • ρ γ y`:
+  set z_proj := fun h => patch.vsum vzero vadd G (fun γ => vsmul (complex.conj (cpow_nat ζ (h * c γ))) (ρ γ y)) with hz_def
+  have hz_app : ∀ h : ℕ, z_proj h = patch.vsum vzero vadd G (fun γ => vsmul (complex.conj (cpow_nat ζ (h * c γ))) (ρ γ y)) := fun h => by rw [hz_def]
+  -- Prove `z_proj h` is a `Γ`-eigenvector with character `γ ↦ ζ^(h * c γ)`:
+  have hz_eig : ∀ h < m, ∀ g < G, ρ g (z_proj h) = vsmul (cpow_nat ζ (h * c g)) (z_proj h)
+    intro h hh g hg
+    rw [hz_app h, patch.vsum_lin_map vzero vadd vsmul hV (ρ g) (hρ_add g hg) (hρ_smul g hg) G,
+        patch.vsum_smul vzero vadd vsmul hV]
+    have hstep : patch.vsum vzero vadd G (fun γ => ρ g (vsmul (complex.conj (cpow_nat ζ (h * c γ))) (ρ γ y))) =
+        patch.vsum vzero vadd G (fun γ => vsmul (cpow_nat ζ (h * c g)) (vsmul (complex.conj (cpow_nat ζ (h * c (gmul g γ)))) (ρ (gmul g γ) y)))
+      apply patch.vsum_congr; intro γ hγ
+      rw [hρ_smul g hg, ← hρ_mul g hg γ hγ, hV.smul_smul]
+      have hsc : complex.conj (cpow_nat ζ (h * c γ)) =
+          complex.mul (cpow_nat ζ (h * c g)) (complex.conj (cpow_nat ζ (h * c (gmul g γ))))
+        have hmul_c : complex.mul (cpow_nat ζ (h * c g)) (cpow_nat ζ (h * c γ)) = cpow_nat ζ (h * c (gmul g γ))
+          rw [← cpow_nat.add, ← left_distrib.nat, ← hpow_mod h (c (gmul g γ)), hc_mul g hg γ hγ, hpow_mod h (c g + c γ)]
+        have huc : complex.mul (cpow_nat ζ (h * c (gmul g γ))) (complex.conj (cpow_nat ζ (h * c (gmul g γ)))) = complex.one
+          rw [complex.mul_comm, complex.conj_mul_self_of_unit (cpow_nat ζ (h * c (gmul g γ))) (cpow_nat.norm_sq_one ζ (h * c (gmul g γ)) hu)]
+        have huγ : complex.mul (complex.conj (cpow_nat ζ (h * c γ))) (cpow_nat ζ (h * c γ)) = complex.one :=
+          complex.conj_mul_self_of_unit (cpow_nat ζ (h * c γ)) (cpow_nat.norm_sq_one ζ (h * c γ) hu)
+        have h1 : complex.mul (complex.conj (cpow_nat ζ (h * c γ))) (complex.mul (complex.mul (cpow_nat ζ (h * c g)) (cpow_nat ζ (h * c γ))) (complex.conj (cpow_nat ζ (h * c (gmul g γ))))) = complex.conj (cpow_nat ζ (h * c γ)) := by rw [hmul_c, huc, complex.mul_one]
+        rw [complex.mul_comm (cpow_nat ζ (h * c g)) (cpow_nat ζ (h * c γ)), ← complex.mul_assoc, ← complex.mul_assoc, huγ, complex.one_mul] at h1
+        exact h1.symm
+      rw [hsc]
+    rw [hstep]
+    have hig := hG.inv_lt g hg
+    have hpi_lt : ∀ a < G, gmul g a < G := fun a ha => hG.mul_lt g hg a ha
+    have hinv_lt : ∀ b < G, gmul (ginv g) b < G := fun b hb => hG.mul_lt _ hig b hb
+    have hl : ∀ a < G, gmul (ginv g) (gmul g a) = a
+      intro a ha; rw [← hG.mul_assoc _ hig g hg a ha, hG.inv_mul g hg, hG.one_mul a ha]
+    have hr : ∀ b < G, gmul g (gmul (ginv g) b) = b
+      intro b hb; rw [← hG.mul_assoc g hg _ hig b hb, hG.mul_inv g hg, hG.one_mul b hb]
+    exact patch.vsum_bij vzero vadd vsmul hV G (fun γ => gmul g γ) (fun γ => gmul (ginv g) γ) (fun γ => vsmul (cpow_nat ζ (h * c g)) (vsmul (complex.conj (cpow_nat ζ (h * c γ))) (ρ γ y))) hpi_lt hinv_lt hl hr
+  -- Expand `m • W = ∑_{h < m} (dft m ζ f h * (ζ^(h * k) - i_val)) • z_proj h`:
+  have hmW : vsmul (complex.of_real (m : ℝ)) W =
+      patch.vsum vzero vadd m (fun h => vsmul (complex.mul (dft m ζ f h) (complex.sub (cpow_nat ζ (h * k)) i_val)) (z_proj h))
+    rw [hW_def, patch.vsum_smul vzero vadd vsmul hV]
+    have hstep1 : patch.vsum vzero vadd G (fun γ => vsmul (complex.of_real (m : ℝ))
+          (vsmul (complex.sub (f (zmod.add m (c γ) (zmod.neg m k))) (complex.mul i_val (f (c γ % m)))) (ρ γ y))) =
+        patch.vsum vzero vadd G (fun γ => patch.vsum vzero vadd m (fun h =>
+          vsmul (complex.mul (dft m ζ f h) (complex.sub (cpow_nat ζ (h * k)) i_val))
+            (vsmul (complex.conj (cpow_nat ζ (h * c γ))) (ρ γ y))))
+      apply patch.vsum_congr; intro γ _
+      rw [hV.smul_smul, hfourier γ, ← patch.vsum_csum_smul vzero vadd vsmul hV]
+      apply patch.vsum_congr; intro h _
+      rw [hV.smul_smul]
+    rw [hstep1, patch.vsum_swap vzero vadd vsmul hV]
+    apply patch.vsum_congr; intro h _
+    rw [hz_app h, patch.vsum_smul vzero vadd vsmul hV]
+  -- Compare `m • (r_val • W)` and `m • (s_val • B W)` term-by-term over `h < m`:
+  have hm_eq : vsmul (complex.of_real (m : ℝ)) (vsmul r_val W) =
+      vsmul (complex.of_real (m : ℝ)) (vsmul s_val (B W))
+    have hL : vsmul (complex.of_real (m : ℝ)) (vsmul r_val W) = vsmul r_val (vsmul (complex.of_real (m : ℝ)) W)
+      rw [hV.smul_smul, hV.smul_smul, complex.mul_comm]
+    have hR : vsmul (complex.of_real (m : ℝ)) (vsmul s_val (B W)) = vsmul s_val (B (vsmul (complex.of_real (m : ℝ)) W))
+      rw [hB_smul, hV.smul_smul, hV.smul_smul, complex.mul_comm]
+    rw [hL, hR, hmW, patch.vsum_smul vzero vadd vsmul hV,
+        patch.vsum_lin_map vzero vadd vsmul hV B hB_add hB_smul m,
+        patch.vsum_smul vzero vadd vsmul hV]
+    apply patch.vsum_congr; intro h hh
+    by_cases hzk : cpow_nat ζ (h * k) = i_val
+    · rw [hzk, complex.sub_self, complex.mul_zero, hB_smul, hV.zero_smul,
+          pv_smul_vzero vzero vadd vsmul hV,
+          hV.zero_smul, pv_smul_vzero vzero vadd vsmul hV]
+    · have hterm := heig h hh (z_proj h) (hz_eig h hh) hzk
+      rw [hB_smul, hV.smul_smul, hV.smul_smul, complex.mul_comm r_val, complex.mul_comm s_val,
+          ← hV.smul_smul (complex.mul (dft m ζ f h) (complex.sub (cpow_nat ζ (h * k)) i_val)),
+          ← hV.smul_smul (complex.mul (dft m ζ f h) (complex.sub (cpow_nat ζ (h * k)) i_val)), hterm]
+  -- Cancel `complex.of_real (m : ℝ) ≠ complex.zero`:
+  have hm_ne : complex.of_real (m : ℝ) ≠ complex.zero
+    intro h0
+    have hre : complex.re (complex.of_real (m : ℝ)) = complex.re complex.zero := by rw [h0]
+    simp at hre
+    have hpos : (0 : ℝ) < (m : ℝ) := by
+      have hlt := (cast_lt.real 0 m).mpr hm
+      simp at hlt; exact hlt
+    linarith
+  have hcancel_v : ∀ v : α, vsmul (complex.inv (complex.of_real (m : ℝ))) (vsmul (complex.of_real (m : ℝ)) v) = v
+    intro v
+    rw [hV.smul_smul, complex.mul_comm (complex.inv (complex.of_real (m : ℝ))) (complex.of_real (m : ℝ)),
+        complex.mul_inv_cancel (complex.of_real (m : ℝ)) hm_ne, hV.one_smul]
+  have hcancel : vsmul (complex.inv (complex.of_real (m : ℝ))) (vsmul (complex.of_real (m : ℝ)) (vsmul r_val W)) =
+      vsmul (complex.inv (complex.of_real (m : ℝ))) (vsmul (complex.of_real (m : ℝ)) (vsmul s_val (B W))) := by rw [hm_eq]
+  rw [hcancel_v (vsmul r_val W), hcancel_v (vsmul s_val (B W))] at hcancel
+  exact hcancel
+
+-- ------------------------------------------------------------------------------------
+-- 5. Multi-Prime Deformed Trace Family, Kernel Induction (`F2`), Ideal Annihilation (`K`),
+--    & Denominator Clearing (`OnePrimeTie.lean:242-304`)
+-- ------------------------------------------------------------------------------------
+
+-> patch.rpow (r1 : α) (rmul : α → α → α) (x : α) : ℕ → α
+  | 0 => r1
+  | n + 1 => rmul (patch.rpow r1 rmul x n) x
+
++ patch.rpow_zero (r1 : α) (rmul : α → α → α) (x : α) : patch.rpow r1 rmul x 0 = r1 := by rfl
++ patch.rpow_succ (r1 : α) (rmul : α → α → α) (x : α) (n : ℕ) :
+    patch.rpow r1 rmul x (n + 1) = rmul (patch.rpow r1 rmul x n) x := by rfl
+
++ patch.rpow_comm_elem (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : patch.Ring r0 r1 radd rneg rmul) (x y : α) (hxy : rmul x y = rmul y x) (n : ℕ) :
+    rmul (patch.rpow r1 rmul x n) y = rmul y (patch.rpow r1 rmul x n)
+  apply nat.induct (fun k => rmul (patch.rpow r1 rmul x k) y = rmul y (patch.rpow r1 rmul x k))
+  · rw [patch.rpow_zero, hR.one_mul, hR.mul_one]
+  · intro k ih
+    rw [patch.rpow_succ, hR.mul_assoc, hxy, ← hR.mul_assoc, ih, hR.mul_assoc]
+
+-- Product operator `Θ_d = ∏_{j < J} (if d j = 0 then F j else if d j = 1 then M j else 0)`
+-- (`OnePrimeTie.lean:251-252`).
+-> patch.theta_op (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) : ℕ → (ℕ → ℕ) → α
+  | 0, _ => s1
+  | J + 1, d => smul (patch.theta_op s0 s1 smul F M J d)
+                     (if d J = 0 then F J else if d J = 1 then M J else s0)
+
+-> patch.theta_skip (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) (j : ℕ) : ℕ → (ℕ → ℕ) → α
+  | 0, _ => s1
+  | J + 1, d => if J = j then patch.theta_skip s0 s1 smul F M j J d
+                else smul (patch.theta_skip s0 s1 smul F M j J d)
+                          (if d J = 0 then F J else if d J = 1 then M J else s0)
+
++ patch.theta_op_zero (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) (d : ℕ → ℕ) :
+    patch.theta_op s0 s1 smul F M 0 d = s1 := by rfl
+
++ patch.theta_op_succ (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) (J : ℕ) (d : ℕ → ℕ) :
+    patch.theta_op s0 s1 smul F M (J + 1) d =
+    smul (patch.theta_op s0 s1 smul F M J d) (if d J = 0 then F J else if d J = 1 then M J else s0) := by rfl
+
++ patch.theta_op_congr (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) (J : ℕ) (d1 d2 : ℕ → ℕ)
+    (h : ∀ j < J, d1 j = d2 j) :
+    patch.theta_op s0 s1 smul F M J d1 = patch.theta_op s0 s1 smul F M J d2
+  have hrec : ∀ k : ℕ, (∀ j < k, d1 j = d2 j) → patch.theta_op s0 s1 smul F M k d1 = patch.theta_op s0 s1 smul F M k d2
+    apply nat.induct (fun k => (∀ j < k, d1 j = d2 j) → patch.theta_op s0 s1 smul F M k d1 = patch.theta_op s0 s1 smul F M k d2)
+    · intro _; rfl
+    · intro k ih hk; rw [patch.theta_op_succ, patch.theta_op_succ, ih (fun j hj => hk j (by omega)), hk k (by omega)]
+  exact hrec J h
+
++ patch.theta_skip_congr (s0 s1 : α) (smul : α → α → α) (F M : ℕ → α) (j J : ℕ) (d1 d2 : ℕ → ℕ)
+    (h : ∀ i < J, i ≠ j → d1 i = d2 i) :
+    patch.theta_skip s0 s1 smul F M j J d1 = patch.theta_skip s0 s1 smul F M j J d2
+  have hrec : ∀ k : ℕ, (∀ i < k, i ≠ j → d1 i = d2 i) →
+      patch.theta_skip s0 s1 smul F M j k d1 = patch.theta_skip s0 s1 smul F M j k d2
+    apply nat.induct (fun k => (∀ i < k, i ≠ j → d1 i = d2 i) →
+        patch.theta_skip s0 s1 smul F M j k d1 = patch.theta_skip s0 s1 smul F M j k d2)
+    · intro _; rfl
+    · intro k ih hk
+      unfold patch.theta_skip
+      by_cases hkj : k = j
+      · rw [if_pos hkj, if_pos hkj]; exact ih (fun i hi hne => hk i (by omega) hne)
+      · rw [if_neg hkj, if_neg hkj, ih (fun i hi hne => hk i (by omega) hne), hk k (by omega) hkj]
+  exact hrec J h
+
++ patch.theta_op_zero_of_gt_one (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul) (F M : ℕ → α) (J : ℕ) (d : ℕ → ℕ)
+    (j : ℕ) (hj : j < J) (hgt : 1 < d j) :
+    patch.theta_op s0 s1 smul F M J d = s0
+  have hrec : ∀ k : ℕ, j < k → patch.theta_op s0 s1 smul F M k d = s0
+    apply nat.induct (fun k => j < k → patch.theta_op s0 s1 smul F M k d = s0)
+    · intro h; omega
+    · intro k ih hk
+      rw [patch.theta_op_succ]
+      by_cases hkj : k = j
+      · rw [hkj, if_neg (by omega), if_neg (by omega), pr_mul_zero s0 s1 sadd sneg smul hS]
+      · rw [ih (by omega), pr_zero_mul s0 s1 sadd sneg smul hS]
+  exact hrec J hj
+
++ patch.theta_op_comm (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul) (F M : ℕ → α) (J : ℕ) (d : ℕ → ℕ) (x : α)
+    (hF : ∀ j < J, smul x (F j) = smul (F j) x)
+    (hM : ∀ j < J, smul x (M j) = smul (M j) x) :
+    smul x (patch.theta_op s0 s1 smul F M J d) = smul (patch.theta_op s0 s1 smul F M J d) x
+  have hrec : ∀ k : ℕ, k ≤ J → smul x (patch.theta_op s0 s1 smul F M k d) = smul (patch.theta_op s0 s1 smul F M k d) x
+    apply nat.induct (fun k => k ≤ J → smul x (patch.theta_op s0 s1 smul F M k d) = smul (patch.theta_op s0 s1 smul F M k d) x)
+    · intro _; rw [patch.theta_op_zero, hS.mul_one, hS.one_mul]
+    · intro k ih hk
+      rw [patch.theta_op_succ, ← hS.mul_assoc, ih (by omega), hS.mul_assoc]
+      have hc : smul x (if d k = 0 then F k else if d k = 1 then M k else s0) =
+          smul (if d k = 0 then F k else if d k = 1 then M k else s0) x
+        by_cases h0 : d k = 0
+        · rw [if_pos h0]; exact hF k (by omega)
+        · rw [if_neg h0]
+          by_cases h1 : d k = 1
+          · rw [if_pos h1]; exact hM k (by omega)
+          · rw [if_neg h1, pr_mul_zero s0 s1 sadd sneg smul hS, pr_zero_mul s0 s1 sadd sneg smul hS]
+      rw [hc, ← hS.mul_assoc]
+  exact hrec J (by omega)
+
+-- Pairwise commutativity across distinct primes allows factoring index `j` to the right!
++ patch.theta_op_factor_at (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul) (F M : ℕ → α) (J : ℕ)
+    (hFF : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (F l) = smul (F l) (F i))
+    (hFM : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (M l) = smul (M l) (F i))
+    (hMM : ∀ i < J, ∀ l < J, i ≠ l → smul (M i) (M l) = smul (M l) (M i))
+    (j : ℕ) (hj : j < J) (d : ℕ → ℕ) :
+    patch.theta_op s0 s1 smul F M J d =
+    smul (patch.theta_skip s0 s1 smul F M j J d)
+         (if d j = 0 then F j else if d j = 1 then M j else s0)
+  have hcomm_at : ∀ i < J, i ≠ j →
+      smul (if d j = 0 then F j else if d j = 1 then M j else s0)
+           (if d i = 0 then F i else if d i = 1 then M i else s0) =
+      smul (if d i = 0 then F i else if d i = 1 then M i else s0)
+           (if d j = 0 then F j else if d j = 1 then M j else s0)
+    intro i hi hij
+    have hji : j ≠ i := by omega
+    by_cases hdj0 : d j = 0
+    · rw [if_pos hdj0]
+      by_cases hdi0 : d i = 0
+      · rw [if_pos hdi0]; exact hFF j hj i hi hji
+      · rw [if_neg hdi0]
+        by_cases hdi1 : d i = 1
+        · rw [if_pos hdi1]; exact hFM j hj i hi hji
+        · rw [if_neg hdi1, pr_mul_zero s0 s1 sadd sneg smul hS, pr_zero_mul s0 s1 sadd sneg smul hS]
+    · rw [if_neg hdj0]
+      by_cases hdj1 : d j = 1
+      · rw [if_pos hdj1]
+        by_cases hdi0 : d i = 0
+        · rw [if_pos hdi0]; exact (hFM i hi j hj hij).symm
+        · rw [if_neg hdi0]
+          by_cases hdi1 : d i = 1
+          · rw [if_pos hdi1]; exact hMM j hj i hi hji
+          · rw [if_neg hdi1, pr_mul_zero s0 s1 sadd sneg smul hS, pr_zero_mul s0 s1 sadd sneg smul hS]
+      · rw [if_neg hdj1, pr_zero_mul s0 s1 sadd sneg smul hS, pr_mul_zero s0 s1 sadd sneg smul hS]
+  have hskip_lt : ∀ k : ℕ, k ≤ j → patch.theta_skip s0 s1 smul F M j k d = patch.theta_op s0 s1 smul F M k d
+    apply nat.induct (fun k => k ≤ j → patch.theta_skip s0 s1 smul F M j k d = patch.theta_op s0 s1 smul F M k d)
+    · intro _; rfl
+    · intro k ih hk
+      unfold patch.theta_skip
+      rw [if_neg (by omega), patch.theta_op_succ, ih (by omega)]
+  have hrec : ∀ k : ℕ, j < k → k ≤ J →
+      patch.theta_op s0 s1 smul F M k d =
+      smul (patch.theta_skip s0 s1 smul F M j k d) (if d j = 0 then F j else if d j = 1 then M j else s0)
+    apply nat.induct (fun k => j < k → k ≤ J →
+        patch.theta_op s0 s1 smul F M k d =
+        smul (patch.theta_skip s0 s1 smul F M j k d) (if d j = 0 then F j else if d j = 1 then M j else s0))
+    · intro h _; omega
+    · intro k ih hk hkJ
+      rw [patch.theta_op_succ]
+      by_cases hkj : k = j
+      · unfold patch.theta_skip
+        rw [if_pos hkj, hkj, hskip_lt j (by omega)]
+      · unfold patch.theta_skip
+        rw [if_neg hkj, ih (by omega) (by omega), hS.mul_assoc, hcomm_at k (by omega) hkj, ← hS.mul_assoc]
+  exact hrec J hj (by omega)
+
+-- Step lemma (`OnePrimeTie.lean:261-263`):
+-- If `F j * t = M j * r` and `M j * t = 0`, then `Θ_d * t = Θ_{d + e_j} * r`.
++ patch.theta_op_step (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul) (F M : ℕ → α) (J : ℕ)
+    (hFF : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (F l) = smul (F l) (F i))
+    (hFM : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (M l) = smul (M l) (F i))
+    (hMM : ∀ i < J, ∀ l < J, i ≠ l → smul (M i) (M l) = smul (M l) (M i))
+    (j : ℕ) (hj : j < J) (t r : α)
+    (hFt : smul (F j) t = smul (M j) r) (hMt : smul (M j) t = s0) (d : ℕ → ℕ) :
+    smul (patch.theta_op s0 s1 smul F M J d) t =
+    smul (patch.theta_op s0 s1 smul F M J (fun i => if i = j then d i + 1 else d i)) r
+  rw [patch.theta_op_factor_at s0 s1 sadd sneg smul hS F M J hFF hFM hMM j hj d,
+      patch.theta_op_factor_at s0 s1 sadd sneg smul hS F M J hFF hFM hMM j hj (fun i => if i = j then d i + 1 else d i)]
+  have hskip_eq : patch.theta_skip s0 s1 smul F M j J (fun i => if i = j then d i + 1 else d i) =
+      patch.theta_skip s0 s1 smul F M j J d
+    apply patch.theta_skip_congr; intro i _ hij; rw [if_neg hij]
+  rw [hskip_eq, hS.mul_assoc, hS.mul_assoc, if_pos (by rfl)]
+  by_cases h0 : d j = 0
+  · rw [h0, if_pos (by rfl), if_neg (by omega), if_pos (by rfl), hFt]
+  · rw [if_neg h0]
+    by_cases h1 : d j = 1
+    · rw [h1, if_pos (by rfl), if_neg (by omega), if_neg (by omega), hMt,
+          pr_zero_mul s0 s1 sadd sneg smul hS]
+    · rw [if_neg h1, if_neg (by omega), if_neg (by omega),
+          pr_zero_mul s0 s1 sadd sneg smul hS, pr_zero_mul s0 s1 sadd sneg smul hS]
+
+-- Pigeonhole for multi-exponent degree: if `J < ∑_{j < J} d j`, then `∃ j < J, 1 < d j`.
+private + patch_pigeonhole_deg (J : ℕ) (d : ℕ → ℕ) (h : J < patch.nsum J d) :
+    ∃ j < J, 1 < d j
+  have hrec : ∀ k : ℕ, k < patch.nsum k d → ∃ j < k, 1 < d j
+    apply nat.induct (fun k => k < patch.nsum k d → ∃ j < k, 1 < d j)
+    · intro h0; rw [patch.nsum_zero] at h0; omega
+    · intro k ih hk
+      rw [patch.nsum_succ] at hk
+      by_cases hgt : 1 < d k
+      · exact ⟨k, by omega, hgt⟩
+      · obtain ⟨j, hj, hjd⟩ := ih (by omega)
+        exact ⟨j, by omega, hjd⟩
+  exact hrec J h
+
+-- Kernel induction `F2` (`OnePrimeTie.lean:265-279`):
+-- "The lifts do not move (kernel form)":
+-- If `J + 1 ≤ ∑_{j < J} d j + n` and `top_op * (T_op * z) = 0`, then `P_op^n * (Θ_d * z) = 0`!
++ patch.theta_kernel_induct (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul) (F M : ℕ → α) (J : ℕ)
+    (hFF : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (F l) = smul (F l) (F i))
+    (hFM : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (M l) = smul (M l) (F i))
+    (hMM : ∀ i < J, ∀ l < J, i ≠ l → smul (M i) (M l) = smul (M l) (M i))
+    (c_nat : ℕ) (Ψ T_op P_op : α)
+    (hP_def : P_op = patch.nsmul s0 sadd c_nat (patch.nsmul s0 sadd c_nat T_op))
+    (hT_F : ∀ j < J, smul T_op (F j) = smul (F j) T_op)
+    (hT_M : ∀ j < J, smul T_op (M j) = smul (M j) T_op)
+    (G_loc : ℕ → ℕ) (ρ_loc : ℕ → ℕ → α)
+    (hM_kill : ∀ j < J, ∀ g < G_loc j, smul (M j) (patch.rsub sadd sneg (ρ_loc j g) s1) = s0)
+    (hF_comm : ∀ j < J, ∀ g < G_loc j, ∃ Z : α,
+      patch.nsmul s0 sadd c_nat (smul (F j) (patch.rsub sadd sneg (ρ_loc j g) s1)) = smul (M j) Z ∧
+      smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul T_op Z) = s0)
+    (hHigman : ∀ W : α,
+      (∀ j < J, ∀ g < G_loc j, smul W (patch.rsub sadd sneg (ρ_loc j g) s1) = s0) →
+      patch.nsmul s0 sadd c_nat W = smul (smul W Ψ) (patch.theta_op s0 s1 smul F M J (fun _ => 1)))
+    (n : ℕ) (d : ℕ → ℕ) (z : α)
+    (hdeg : J + 1 ≤ patch.nsum J d + n)
+    (hH : smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul T_op z) = s0) :
+    smul (patch.rpow s1 smul P_op n) (smul (patch.theta_op s0 s1 smul F M J d) z) = s0
+  have hP_F : ∀ j < J, smul P_op (F j) = smul (F j) P_op
+    intro j hj
+    rw [hP_def, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+        pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_right s0 s1 sadd sneg smul hS, hT_F j hj]
+  have hP_M : ∀ j < J, smul P_op (M j) = smul (M j) P_op
+    intro j hj
+    rw [hP_def, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+        pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_right s0 s1 sadd sneg smul hS, hT_M j hj]
+  have hmain : ∀ m : ℕ, ∀ (d0 : ℕ → ℕ) (z0 : α),
+      J + 1 ≤ patch.nsum J d0 + m →
+      smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul T_op z0) = s0 →
+      smul (patch.rpow s1 smul P_op m) (smul (patch.theta_op s0 s1 smul F M J d0) z0) = s0
+    apply nat.induct (fun m => ∀ (d0 : ℕ → ℕ) (z0 : α),
+        J + 1 ≤ patch.nsum J d0 + m →
+        smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul T_op z0) = s0 →
+        smul (patch.rpow s1 smul P_op m) (smul (patch.theta_op s0 s1 smul F M J d0) z0) = s0)
+    · intro d0 z0 hdeg0 _
+      obtain ⟨j, hj, hgt⟩ := patch_pigeonhole_deg J d0 (by omega)
+      rw [patch.theta_op_zero_of_gt_one s0 s1 sadd sneg smul hS F M J d0 j hj hgt,
+          pr_zero_mul s0 s1 sadd sneg smul hS, pr_mul_zero s0 s1 sadd sneg smul hS]
+    · intro m ihm d0 z0 hdeg1 hH0
+      set W := patch.nsmul s0 sadd c_nat (smul (patch.rpow s1 smul P_op m) (patch.theta_op s0 s1 smul F M J d0)) with hW_def
+      -- Show `W * (ρ_loc j g - 1) = 0` for all `j < J, g < G_loc j`:
+      have hW_inv : ∀ j < J, ∀ g < G_loc j, smul W (patch.rsub sadd sneg (ρ_loc j g) s1) = s0
+        intro j hj g hg
+        obtain ⟨Z, hFZ, hTZ⟩ := hF_comm j hj g hg
+        have hstep_j := patch.theta_op_step s0 s1 sadd sneg smul hS F M J hFF hFM hMM j hj
+          (patch.nsmul s0 sadd c_nat (patch.rsub sadd sneg (ρ_loc j g) s1)) Z
+          (by rw [pr_nsmul_mul_right s0 s1 sadd sneg smul hS]; exact hFZ)
+          (by rw [pr_nsmul_mul_right s0 s1 sadd sneg smul hS, hM_kill j hj g hg, pr_nsmul_rzero s0 s1 sadd sneg smul hS]) d0
+        have hdeg_inc : patch.nsum J (fun i => if i = j then d0 i + 1 else d0 i) = patch.nsum J d0 + 1
+          have hdiff : patch.nsum J (fun i => if i = j then d0 i + 1 else d0 i) =
+              patch.nsum J (fun i => d0 i + (if i = j then 1 else 0))
+            apply patch.nsum_congr; intro i _
+            by_cases hij : i = j
+            · rw [if_pos hij, if_pos hij]
+            · rw [if_neg hij, if_neg hij]; omega
+          rw [hdiff, patch.nsum_add]
+          have hz1 : ∀ k < J, k ≠ j → (if k = j then 1 else 0) = 0 := fun k _ hne => by rw [if_neg hne]
+          rw [patch.nsum_single J j (fun i => if i = j then 1 else 0) hj hz1, if_pos (by rfl)]
+        rw [hW_def, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, hS.mul_assoc,
+            ← pr_nsmul_mul_right s0 s1 sadd sneg smul hS, ← pr_nsmul_mul_right s0 s1 sadd sneg smul hS,
+            hstep_j]
+        exact ihm (fun i => if i = j then d0 i + 1 else d0 i) Z (by omega) hTZ
+      have hW_hig := hHigman W hW_inv
+      -- Now `P^(m+1) * Θ_{d0} * z0 = (c • W) * (T * z0) = W * Ψ * (top * (T * z0)) = 0`!
+      have hPT : smul (patch.rpow s1 smul P_op (m + 1)) (smul (patch.theta_op s0 s1 smul F M J d0) z0) =
+          smul (patch.nsmul s0 sadd c_nat W) (smul T_op z0)
+        rw [patch.rpow_succ, hS.mul_assoc (patch.rpow s1 smul P_op m) P_op,
+            ← hS.mul_assoc P_op (patch.theta_op s0 s1 smul F M J d0) z0,
+            patch.theta_op_comm s0 s1 sadd sneg smul hS F M J d0 P_op hP_F hP_M,
+            hS.mul_assoc (patch.theta_op s0 s1 smul F M J d0) P_op z0,
+            ← hS.mul_assoc (patch.rpow s1 smul P_op m) (patch.theta_op s0 s1 smul F M J d0),
+            hP_def, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
+            pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_right s0 s1 sadd sneg smul hS,
+            hW_def, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS, ← hP_def]
+      rw [hPT, hW_hig, hS.mul_assoc, hH0, pr_mul_zero s0 s1 sadd sneg smul hS]
+  exact hmain n d z hdeg hH
+
+-- Boolean multi-exponents on `< J` indexed by `mask < 2^J`:
+-> patch.bit_vec (mask j : ℕ) : ℕ := (mask / 2 ^ j) % 2
+
++ patch.pow2_pos (J : ℕ) : 0 < 2 ^ J
+  apply nat.induct (fun k => 0 < 2 ^ k)
+  · rw [pow_zero.nat]; omega
+  · intro k ih; rw [pow_succ.nat]; omega
+
++ patch.bit_vec_le_one (mask j : ℕ) : patch.bit_vec mask j ≤ 1
+  unfold patch.bit_vec
+  have h := mod_lt.nat (mask / 2 ^ j) 2 (by decide)
+  omega
+
++ patch.bit_vec_top (J j : ℕ) (hj : j < J) : patch.bit_vec (2 ^ J - 1) j = 1
+  unfold patch.bit_vec
+  have hpj : 0 < 2 ^ j := patch.pow2_pos j
+  have hdiff : 0 < 2 ^ (J - j) := patch.pow2_pos (J - j)
+  have hpow_split : 2 ^ J = 2 ^ j * 2 ^ (J - j)
+    have hadd : j + (J - j) = J := by omega
+    rw [← pow_add.nat 2 j (J - j), hadd]
+  have h2_ge : 2 ≤ 2 ^ (J - j)
+    have hsub : J - j = (J - j - 1) + 1 := by omega
+    rw [hsub, pow_succ.nat]
+    have hp := patch.pow2_pos (J - j - 1)
+    omega
+  have hdiv_eq : 2 ^ J - 1 = 2 ^ j * (2 ^ (J - j) - 1) + (2 ^ j - 1)
+    have h1 : 2 ^ j * (2 ^ (J - j) - 1) + 2 ^ j = 2 ^ j * 2 ^ (J - j)
+      have h2 : (2 ^ (J - j) - 1) + 1 = 2 ^ (J - j) := by omega
+      have hd := left_distrib.nat (2 ^ j) (2 ^ (J - j) - 1) 1
+      rw [h2, mul_one.nat] at hd; exact hd.symm
+    omega
+  have hu := div_mod_unique.nat (2 ^ J - 1) (2 ^ j) (2 ^ (J - j) - 1) (2 ^ j - 1) hdiv_eq (by omega)
+  rw [← hu.1]
+  -- Show `(2 ^ (J - j) - 1) % 2 = 1`:
+  have heven : 2 ^ (J - j) = 2 * 2 ^ (J - j - 1)
+    have hpow : 2 ^ ((J - j - 1) + 1) = 2 * 2 ^ (J - j - 1) := by rw [pow_succ.nat]; ring
+    have hsub : (J - j - 1) + 1 = J - j := by omega
+    rw [hsub] at hpow; exact hpow
+  have hodd : 2 ^ (J - j) - 1 = 1 + 2 * (2 ^ (J - j - 1) - 1)
+    have hp := patch.pow2_pos (J - j - 1)
+    omega
+  rw [hodd, add_mul_mod.nat]
+  decide
+
+-- Flipping bit `j` when `bit_vec mask j = 0` adds `2^j` and stays `< 2^J`:
+private + patch_div_add_pow2 (mask j i : ℕ) :
+    ((mask + 2 ^ j) / 2 ^ i) % 2 =
+    if i = j then (mask / 2 ^ j + 1) % 2
+    else if j < i then ((mask / 2 ^ i) + (if (mask % 2 ^ i) + 2 ^ j < 2 ^ i then 0 else 1)) % 2
+    else (mask / 2 ^ i) % 2
+  have hpi : 0 < 2 ^ i := patch.pow2_pos i
+  by_cases hij : i = j
+  · rw [if_pos hij, hij]
+    have hdiv := div_add_mod.nat mask (2 ^ j)
+    have hmod := mod_lt.nat mask (2 ^ j) (patch.pow2_pos j)
+    have heq : mask + 2 ^ j = 2 ^ j * (mask / 2 ^ j + 1) + mask % 2 ^ j
+      have hd := left_distrib.nat (2 ^ j) (mask / 2 ^ j) 1
+      rw [mul_one.nat] at hd; omega
+    have hu := div_mod_unique.nat (mask + 2 ^ j) (2 ^ j) (mask / 2 ^ j + 1) (mask % 2 ^ j) heq hmod
+    rw [← hu.1]
+  · rw [if_neg hij]
+    by_cases hlt : j < i
+    · rw [if_pos hlt]
+      have hdiv := div_add_mod.nat mask (2 ^ i)
+      have hmod := mod_lt.nat mask (2 ^ i) hpi
+      have hpj_le : 2 ^ j ≤ 2 ^ i
+        have hsub : i = j + (i - j) := by omega
+        rw [hsub, pow_add.nat]
+        have hp := patch.pow2_pos (i - j)
+        have h1 := mul_le_mul_left.nat (2 ^ j) 1 (2 ^ (i - j)) (by omega)
+        rw [mul_one.nat] at h1; exact h1
+      by_cases hcarry : mask % 2 ^ i + 2 ^ j < 2 ^ i
+      · rw [if_pos hcarry, add_zero.nat]
+        have heq : mask + 2 ^ j = 2 ^ i * (mask / 2 ^ i) + (mask % 2 ^ i + 2 ^ j) := by omega
+        have hu := div_mod_unique.nat (mask + 2 ^ j) (2 ^ i) (mask / 2 ^ i) (mask % 2 ^ i + 2 ^ j) heq hcarry
+        rw [← hu.1]
+      · rw [if_neg hcarry]
+        have heq : mask + 2 ^ j = 2 ^ i * (mask / 2 ^ i + 1) + (mask % 2 ^ i + 2 ^ j - 2 ^ i)
+          have hd := left_distrib.nat (2 ^ i) (mask / 2 ^ i) 1
+          rw [mul_one.nat] at hd; omega
+        have hu := div_mod_unique.nat (mask + 2 ^ j) (2 ^ i) (mask / 2 ^ i + 1) (mask % 2 ^ i + 2 ^ j - 2 ^ i) heq (by omega)
+        rw [← hu.1]
+    · rw [if_neg hlt]
+      have hgt : i < j := by omega
+      have hpow_fac : 2 ^ j = 2 ^ i * (2 * 2 ^ (j - i - 1))
+        have hpow : 2 ^ (i + ((j - i - 1) + 1)) = 2 ^ i * (2 * 2 ^ (j - i - 1)) := by
+          rw [pow_add.nat, pow_succ.nat]; ring
+        have h1 : i + ((j - i - 1) + 1) = j := by omega
+        rw [h1] at hpow; exact hpow
+      have hdiv := div_add_mod.nat mask (2 ^ i)
+      have hmod := mod_lt.nat mask (2 ^ i) hpi
+      have heq : mask + 2 ^ j = 2 ^ i * (mask / 2 ^ i + 2 * 2 ^ (j - i - 1)) + mask % 2 ^ i
+        rw [hpow_fac, left_distrib.nat]; omega
+      have hu := div_mod_unique.nat (mask + 2 ^ j) (2 ^ i) (mask / 2 ^ i + 2 * 2 ^ (j - i - 1)) (mask % 2 ^ i) heq hmod
+      rw [← hu.1, add_mul_mod.nat]
+
+-- Crucial carry-free property: if `bit_vec mask j = 0`, then for every `i > j`, `mask % 2^i + 2^j < 2^i`!
+private + patch_no_carry_of_bit_zero (mask j i : ℕ) (h0 : patch.bit_vec mask j = 0) (hlt : j < i) :
+    mask % 2 ^ i + 2 ^ j < 2 ^ i
+  unfold patch.bit_vec at h0
+  have hpj : 0 < 2 ^ j := patch.pow2_pos j
+  have hpi : 0 < 2 ^ i := patch.pow2_pos i
+  have hfac : 2 ^ i = 2 ^ j * (2 * 2 ^ (i - j - 1))
+    have hpow : 2 ^ (j + ((i - j - 1) + 1)) = 2 ^ j * (2 * 2 ^ (i - j - 1)) := by
+      rw [pow_add.nat, pow_succ.nat]; ring
+    have h1 : j + ((i - j - 1) + 1) = i := by omega
+    rw [h1] at hpow; exact hpow
+  set r := mask % 2 ^ i with hr_def
+  have hr_lt : r < 2 ^ i := by rw [hr_def]; exact mod_lt.nat mask (2 ^ i) hpi
+  -- Show `(r / 2 ^ j) % 2 = 0`:
+  have hr_bit : (r / 2 ^ j) % 2 = 0
+    have hd := div_add_mod.nat mask (2 ^ i)
+    rw [← hr_def] at hd
+    have hdr := div_add_mod.nat r (2 ^ j)
+    have hmr := mod_lt.nat r (2 ^ j) hpj
+    have heq : mask = 2 ^ j * ((2 * 2 ^ (i - j - 1)) * (mask / 2 ^ i) + r / 2 ^ j) + r % 2 ^ j
+      have h1 : 2 ^ i * (mask / 2 ^ i) = 2 ^ j * ((2 * 2 ^ (i - j - 1)) * (mask / 2 ^ i)) := by rw [hfac]; ring
+      rw [left_distrib.nat, ← h1]; omega
+    have hu := div_mod_unique.nat mask (2 ^ j) ((2 * 2 ^ (i - j - 1)) * (mask / 2 ^ i) + r / 2 ^ j) (r % 2 ^ j) heq hmr
+    rw [← hu.1] at h0
+    have hcomm : (2 * 2 ^ (i - j - 1)) * (mask / 2 ^ i) + r / 2 ^ j = r / 2 ^ j + 2 * (2 ^ (i - j - 1) * (mask / 2 ^ i)) := by ring
+    rw [hcomm, add_mul_mod.nat] at h0
+    exact h0
+  have hdr := div_add_mod.nat r (2 ^ j)
+  have hmr := mod_lt.nat r (2 ^ j) hpj
+  have hq_lt : r / 2 ^ j < 2 * 2 ^ (i - j - 1)
+    by_contra hge
+    have hmul := mul_le_mul_left.nat (2 ^ j) (2 * 2 ^ (i - j - 1)) (r / 2 ^ j) (by omega)
+    rw [← hfac] at hmul; omega
+  have hq_even : r / 2 ^ j + 1 < 2 * 2 ^ (i - j - 1)
+    have hd2 := div_add_mod.nat (r / 2 ^ j) 2
+    have ha_lt : r / 2 ^ j / 2 < 2 ^ (i - j - 1) := by omega
+    omega
+  have hmul2 := mul_le_mul_left.nat (2 ^ j) (r / 2 ^ j + 2) (2 * 2 ^ (i - j - 1)) (by omega)
+  rw [← hfac, left_distrib.nat] at hmul2
+  have h2j : 2 ^ j * 2 = 2 ^ j + 2 ^ j := by ring
+  omega
+
++ patch.bit_vec_add_pow2 (mask j i : ℕ) (h0 : patch.bit_vec mask j = 0) :
+    patch.bit_vec (mask + 2 ^ j) i = if i = j then 1 else patch.bit_vec mask i
+  unfold patch.bit_vec
+  rw [patch_div_add_pow2 mask j i]
+  by_cases hij : i = j
+  · rw [if_pos hij, if_pos hij]
+    unfold patch.bit_vec at h0
+    rw [add_mod.nat, h0]; decide
+  · rw [if_neg hij, if_neg hij]
+    by_cases hlt : j < i
+    · rw [if_pos hlt, if_pos (patch_no_carry_of_bit_zero mask j i h0 hlt), add_zero.nat]
+    · rw [if_neg hlt]
+
++ patch.add_pow2_lt (J mask j : ℕ) (hm : mask < 2 ^ J) (hj : j < J) (h0 : patch.bit_vec mask j = 0) :
+    mask + 2 ^ j < 2 ^ J
+  have hnc := patch_no_carry_of_bit_zero mask j J h0 hj
+  rw [(div_mod_of_lt.nat mask (2 ^ J) hm).2] at hnc
+  exact hnc
+
++ patch.sub_pow2_lt (mask j : ℕ) (h1 : patch.bit_vec mask j = 1) :
+    2 ^ j ≤ mask ∧ patch.bit_vec (mask - 2 ^ j) j = 0
+  unfold patch.bit_vec at h1
+  have hpj : 0 < 2 ^ j := patch.pow2_pos j
+  have hdiv := div_add_mod.nat mask (2 ^ j)
+  have hmod := mod_lt.nat mask (2 ^ j) hpj
+  have hq_pos : 1 ≤ mask / 2 ^ j
+    by_contra h0
+    have hqz : mask / 2 ^ j = 0 := by omega
+    rw [hqz] at h1; revert h1; decide
+  have hge : 2 ^ j ≤ mask
+    have hmul := mul_le_mul_left.nat (2 ^ j) 1 (mask / 2 ^ j) hq_pos
+    rw [mul_one.nat] at hmul; omega
+  refine ⟨hge, ?_⟩
+  unfold patch.bit_vec
+  have heq : mask - 2 ^ j = 2 ^ j * (mask / 2 ^ j - 1) + mask % 2 ^ j
+    have h1' : 2 ^ j * (mask / 2 ^ j - 1) + 2 ^ j = 2 ^ j * (mask / 2 ^ j)
+      have h2 : (mask / 2 ^ j - 1) + 1 = mask / 2 ^ j := by omega
+      have hd := left_distrib.nat (2 ^ j) (mask / 2 ^ j - 1) 1
+      rw [h2, mul_one.nat] at hd; exact hd.symm
+    omega
+  have hu := div_mod_unique.nat (mask - 2 ^ j) (2 ^ j) (mask / 2 ^ j - 1) (mask % 2 ^ j) heq hmod
+  rw [← hu.1]
+  have hd2 := div_add_mod.nat (mask / 2 ^ j) 2
+  have hsub2 : mask / 2 ^ j - 1 = 0 + 2 * ((mask / 2 ^ j) / 2) := by omega
+  rw [hsub2, add_mul_mod.nat]; decide
+
+-- Deformed trace evaluator `L_eval f = ∑_{mask < 2^J} Θ_{bit_vec mask} * hmap (f (bit_vec mask))`
+-- (`OnePrimeTie.lean:280-283`).
+-> patch.L_eval (s0 s1 : α) (sadd : α → α → α) (smul : α → α → α) (F M : ℕ → α) (J : ℕ)
+    (hmap : β → α) (f : (ℕ → ℕ) → β) : α :=
+  patch.rsum s0 sadd (2 ^ J) (fun mask => smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap (f (patch.bit_vec mask))))
+
+-- Multiplication of a multi-variable polynomial `q : (ℕ → ℕ) → β` by variable `X_j`:
+-> patch.poly_mul_X (a0 : β) (j : ℕ) (q : (ℕ → ℕ) → β) (d : ℕ → ℕ) : β :=
+  if d j = 0 then a0 else q (fun i => if i = j then d i - 1 else d i)
+
++ patch.L_eval_add (a0 a1 : β) (aadd : β → β → β) (aneg : β → β) (amul : β → β → β)
+    (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hmap : β → α) (hhom : patch.RingHom a0 a1 aadd aneg amul s0 s1 sadd sneg smul hmap)
+    (F M : ℕ → α) (J : ℕ) (f1 f2 : (ℕ → ℕ) → β) :
+    patch.L_eval s0 s1 sadd smul F M J hmap (fun d => aadd (f1 d) (f2 d)) =
+    sadd (patch.L_eval s0 s1 sadd smul F M J hmap f1) (patch.L_eval s0 s1 sadd smul F M J hmap f2)
+  unfold patch.L_eval
+  rw [← patch.rsum_add s0 s1 sadd sneg smul hS]
+  apply patch.rsum_congr; intro mask _
+  rw [hhom.map_add, hS.left_distrib]
+
++ patch.L_eval_sub (a0 a1 : β) (aadd : β → β → β) (aneg : β → β) (amul : β → β → β)
+    (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hmap : β → α) (hhom : patch.RingHom a0 a1 aadd aneg amul s0 s1 sadd sneg smul hmap)
+    (F M : ℕ → α) (J : ℕ) (f1 f2 : (ℕ → ℕ) → β) :
+    patch.L_eval s0 s1 sadd smul F M J hmap (fun d => patch.rsub aadd aneg (f1 d) (f2 d)) =
+    patch.rsub sadd sneg (patch.L_eval s0 s1 sadd smul F M J hmap f1) (patch.L_eval s0 s1 sadd smul F M J hmap f2)
+  unfold patch.L_eval
+  rw [← patch.rsum_sub s0 s1 sadd sneg smul hS]
+  unfold patch.rsub
+  apply patch.rsum_congr; intro mask _
+  rw [hhom.map_add, hhom.map_neg, hS.left_distrib, pr_mul_neg s0 s1 sadd sneg smul hS]
+
++ patch.L_eval_scale_const (a0 a1 : β) (aadd : β → β → β) (aneg : β → β) (amul : β → β → β)
+    (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hmap : β → α) (hhom : patch.RingHom a0 a1 aadd aneg amul s0 s1 sadd sneg smul hmap)
+    (F M : ℕ → α) (J : ℕ) (c : β)
+    (hc_F : ∀ j < J, smul (hmap c) (F j) = smul (F j) (hmap c))
+    (hc_M : ∀ j < J, smul (hmap c) (M j) = smul (M j) (hmap c))
+    (f : (ℕ → ℕ) → β) :
+    patch.L_eval s0 s1 sadd smul F M J hmap (fun d => amul c (f d)) =
+    smul (hmap c) (patch.L_eval s0 s1 sadd smul F M J hmap f)
+  unfold patch.L_eval
+  rw [patch.rsum_mul_left s0 s1 sadd sneg smul hS]
+  apply patch.rsum_congr; intro mask _
+  rw [hhom.map_mul, ← hS.mul_assoc (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)),
+      ← patch.theta_op_comm s0 s1 sadd sneg smul hS F M J (patch.bit_vec mask) (hmap c) hc_F hc_M,
+      hS.mul_assoc]
+
+-- Single tie-relation generator annihilation (`K` step, `OnePrimeTie.lean:286-291`):
+-- For every `j < J`, polynomial `q`, and `r_tame, r_frob` satisfying `M j * hmap r_tame = 0` and
+-- `κ • (F j * hmap r_tame) = κ • (M j * hmap r_frob)`, we have
+--   `κ • L_eval (q * r_tame - (X_j * q) * r_frob) = 0`!
++ patch.L_eval_kills_tie_gen (a0 a1 : β) (aadd : β → β → β) (aneg : β → β) (amul : β → β → β)
+    (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hmap : β → α) (hhom : patch.RingHom a0 a1 aadd aneg amul s0 s1 sadd sneg smul hmap)
+    (F M : ℕ → α) (J : ℕ)
+    (hFF : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (F l) = smul (F l) (F i))
+    (hFM : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (M l) = smul (M l) (F i))
+    (hMM : ∀ i < J, ∀ l < J, i ≠ l → smul (M i) (M l) = smul (M l) (M i))
+    (hcomm_A : ∀ (x : β) (j : ℕ), j < J → smul (hmap x) (F j) = smul (F j) (hmap x) ∧ smul (hmap x) (M j) = smul (M j) (hmap x))
+    (hA_comm : ∀ x y : β, amul x y = amul y x)
+    (κ j : ℕ) (hj : j < J) (r_tame r_frob : β)
+    (hM_kill : smul (M j) (hmap r_tame) = s0)
+    (hF_tie : patch.nsmul s0 sadd κ (smul (F j) (hmap r_tame)) = patch.nsmul s0 sadd κ (smul (M j) (hmap r_frob)))
+    (q : (ℕ → ℕ) → β)
+    (hq_congr : ∀ d1 d2 : ℕ → ℕ, (∀ i < J, d1 i = d2 i) → q d1 = q d2) :
+    patch.nsmul s0 sadd κ
+      (patch.L_eval s0 s1 sadd smul F M J hmap
+        (fun d => patch.rsub aadd aneg (amul (q d) r_tame) (amul (patch.poly_mul_X a0 j q d) r_frob))) = s0
+  rw [patch.L_eval_sub a0 a1 aadd aneg amul s0 s1 sadd sneg smul hS hmap hhom]
+  -- Show `κ • L_eval (q * r_tame) = κ • L_eval ((X_j * q) * r_frob)`:
+  have hL_eq :
+      patch.nsmul s0 sadd κ (patch.L_eval s0 s1 sadd smul F M J hmap (fun d => amul (q d) r_tame)) =
+      patch.nsmul s0 sadd κ (patch.L_eval s0 s1 sadd smul F M J hmap (fun d => amul (patch.poly_mul_X a0 j q d) r_frob))
+    unfold patch.L_eval
+    rw [patch.rsum_nsmul s0 s1 sadd sneg smul hS, patch.rsum_nsmul s0 s1 sadd sneg smul hS]
+    -- Reindex RHS by the bit-`j` flip involution `flip mask := if bit_vec mask j = 0 then mask + 2^j else mask - 2^j`:
+    set flip := fun mask => if patch.bit_vec mask j = 0 then mask + 2 ^ j else mask - 2 ^ j with hflip_def
+    have hflip_lt : ∀ mask < 2 ^ J, flip mask < 2 ^ J
+      intro mask hm
+      rw [hflip_def]
+      by_cases hb : patch.bit_vec mask j = 0
+      · rw [if_pos hb]; exact patch.add_pow2_lt J mask j hm hj hb
+      · rw [if_neg hb]; omega
+    have hflip_inv : ∀ mask < 2 ^ J, flip (flip mask) = mask
+      intro mask hm
+      rw [hflip_def]
+      by_cases hb : patch.bit_vec mask j = 0
+      · rw [if_pos hb]
+        have hb1 : patch.bit_vec (mask + 2 ^ j) j = 1 := by rw [patch.bit_vec_add_pow2 mask j j hb, if_pos (by rfl)]
+        have hne : patch.bit_vec (mask + 2 ^ j) j ≠ 0 := by omega
+        rw [if_neg hne]; omega
+      · rw [if_neg hb]
+        have hle := patch.bit_vec_le_one mask j
+        have hb1 : patch.bit_vec mask j = 1 := by omega
+        have hsub := patch.sub_pow2_lt mask j hb1
+        rw [if_pos hsub.2]; omega
+    have hbij := patch.rsum_bij s0 s1 sadd sneg smul hS (2 ^ J) flip flip (fun mask => patch.nsmul s0 sadd κ (smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap (amul (patch.poly_mul_X a0 j q (patch.bit_vec mask)) r_frob)))) hflip_lt hflip_lt hflip_inv hflip_inv
+    rw [← hbij]
+    apply patch.rsum_congr; intro mask hm
+    by_cases hb : patch.bit_vec mask j = 0
+    · -- Bit `j` is 0: LHS has `Θ_mask * q(mask) * r_tame`, RHS has `Θ_{mask + 2^j} * q(mask) * r_frob`!
+      have hfl : flip mask = mask + 2 ^ j := by rw [hflip_def, if_pos hb]
+      rw [hfl]
+      have hbit_fl : ∀ i < J, patch.bit_vec (mask + 2 ^ j) i = if i = j then patch.bit_vec mask i + 1 else patch.bit_vec mask i
+        intro i _
+        rw [patch.bit_vec_add_pow2 mask j i hb]
+        by_cases hij : i = j
+        · rw [if_pos hij, if_pos hij, hij, hb]; decide
+        · rw [if_neg hij, if_neg hij]
+      have hbit_j1 : patch.bit_vec (mask + 2 ^ j) j = 1 := by rw [hbit_fl j hj, if_pos (by rfl), hb]; decide
+      have hX_val : patch.poly_mul_X a0 j q (patch.bit_vec (mask + 2 ^ j)) = q (patch.bit_vec mask)
+        unfold patch.poly_mul_X
+        have hj_ne : patch.bit_vec (mask + 2 ^ j) j ≠ 0 := by omega
+        rw [if_neg hj_ne]
+        apply hq_congr; intro i hi
+        by_cases hij : i = j
+        · rw [if_pos hij, hij, hbit_j1, hb]; decide
+        · rw [if_neg hij, hbit_fl i hi, if_neg hij]
+      have hθ_fl : patch.theta_op s0 s1 smul F M J (patch.bit_vec (mask + 2 ^ j)) = patch.theta_op s0 s1 smul F M J (fun i => if i = j then patch.bit_vec mask i + 1 else patch.bit_vec mask i) := patch.theta_op_congr s0 s1 smul F M J (patch.bit_vec (mask + 2 ^ j)) (fun i => if i = j then patch.bit_vec mask i + 1 else patch.bit_vec mask i) hbit_fl
+      rw [hX_val, hθ_fl, hA_comm (q (patch.bit_vec mask)) r_tame, hA_comm (q (patch.bit_vec mask)) r_frob,
+          hhom.map_mul, hhom.map_mul,
+          ← hS.mul_assoc (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)),
+          ← hS.mul_assoc (patch.theta_op s0 s1 smul F M J (fun i => if i = j then patch.bit_vec mask i + 1 else patch.bit_vec mask i))]
+      have hpush : ∀ (x y w : α),
+          smul (smul x (patch.nsmul s0 sadd κ y)) w = patch.nsmul s0 sadd κ (smul (smul x y) w)
+        intro x y w
+        rw [pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS]
+      rw [← hpush (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap r_tame) (hmap (q (patch.bit_vec mask))),
+          ← hpush (patch.theta_op s0 s1 smul F M J (fun i => if i = j then patch.bit_vec mask i + 1 else patch.bit_vec mask i)) (hmap r_frob) (hmap (q (patch.bit_vec mask)))]
+      have hF_step : smul (F j) (patch.nsmul s0 sadd κ (hmap r_tame)) = smul (M j) (patch.nsmul s0 sadd κ (hmap r_frob))
+        rw [pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_right s0 s1 sadd sneg smul hS]; exact hF_tie
+      have hM_step : smul (M j) (patch.nsmul s0 sadd κ (hmap r_tame)) = s0
+        rw [pr_nsmul_mul_right s0 s1 sadd sneg smul hS, hM_kill, pr_nsmul_rzero s0 s1 sadd sneg smul hS]
+      have hstep := patch.theta_op_step s0 s1 sadd sneg smul hS F M J hFF hFM hMM j hj (patch.nsmul s0 sadd κ (hmap r_tame)) (patch.nsmul s0 sadd κ (hmap r_frob)) hF_step hM_step (patch.bit_vec mask)
+      rw [hstep]
+    · -- Bit `j` is 1: LHS has `M j * hmap r_tame = 0`, RHS has `poly_mul_X` at bit `0` = `a0`!
+      have hle := patch.bit_vec_le_one mask j
+      have hb1 : patch.bit_vec mask j = 1 := by omega
+      have hfl : flip mask = mask - 2 ^ j := by rw [hflip_def, if_neg hb]
+      have hsub := patch.sub_pow2_lt mask j hb1
+      rw [hfl]
+      have hX_zero : patch.poly_mul_X a0 j q (patch.bit_vec (mask - 2 ^ j)) = a0
+        unfold patch.poly_mul_X; rw [if_pos hsub.2]
+      have hR0 : smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec (mask - 2 ^ j)))
+          (hmap (amul (patch.poly_mul_X a0 j q (patch.bit_vec (mask - 2 ^ j))) r_frob)) = s0
+        rw [hX_zero, hhom.map_mul, hhom.map_zero, pr_zero_mul s0 s1 sadd sneg smul hS, pr_mul_zero s0 s1 sadd sneg smul hS]
+      have hL0 : smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap (amul (q (patch.bit_vec mask)) r_tame)) = s0
+        have h10 : (1 : ℕ) ≠ 0 := by omega
+        rw [patch.theta_op_factor_at s0 s1 sadd sneg smul hS F M J hFF hFM hMM j hj (patch.bit_vec mask),
+            hb1, if_neg h10, if_pos (by rfl), hA_comm (q (patch.bit_vec mask)) r_tame, hhom.map_mul,
+            hS.mul_assoc, ← hS.mul_assoc (M j), hM_kill,
+            pr_zero_mul s0 s1 sadd sneg smul hS, pr_mul_zero s0 s1 sadd sneg smul hS]
+      rw [hL0, hR0]
+  unfold patch.rsub
+  rw [pr_nsmul_add_elem s0 s1 sadd sneg smul hS, pr_nsmul_neg_elem s0 s1 sadd sneg smul hS, hL_eq,
+      pr_add_neg s0 s1 sadd sneg smul hS]
+
+-- Full Multi-Prime Deformed Trace Denominator-Clearing Theorem (`OnePrimeTie.lean:293-304`):
+-- Combines `F2` (`patch.theta_kernel_induct`) on all non-top masks `mask < 2^J - 1` with the
+-- ideal annihilation `κ • L_eval (b * v * f) = 0` and divisibility `w * κ * (p0 * c^2)^{J+1} = m_mod`
+-- to prove `(w * κ) • (hmap (P_op^{J+1}) * top_op * hmap (f top) * z) = 0`!
++ patch.multi_prime_clear_denom (a0 a1 : β) (aadd : β → β → β) (aneg : β → β) (amul : β → β → β)
+    (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : patch.Ring s0 s1 sadd sneg smul)
+    (hmap : β → α) (hhom : patch.RingHom a0 a1 aadd aneg amul s0 s1 sadd sneg smul hmap)
+    (F M : ℕ → α) (J : ℕ)
+    (hFF : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (F l) = smul (F l) (F i))
+    (hFM : ∀ i < J, ∀ l < J, i ≠ l → smul (F i) (M l) = smul (M l) (F i))
+    (hMM : ∀ i < J, ∀ l < J, i ≠ l → smul (M i) (M l) = smul (M l) (M i))
+    (hcomm_A : ∀ (x : β) (j : ℕ), j < J → smul (hmap x) (F j) = smul (F j) (hmap x) ∧ smul (hmap x) (M j) = smul (M j) (hmap x))
+    (c_nat p0_c2 κ w m_mod : ℕ)
+    (hmS : patch.nsmul s0 sadd m_mod s1 = s0)
+    (hdiv_m : w * κ * p0_c2 ^ (J + 1) = m_mod)
+    (Ψ : α) (T_op P_op A_op b_op v_op : β)
+    (hP_def : hmap P_op = patch.nsmul s0 sadd c_nat (patch.nsmul s0 sadd c_nat (hmap T_op)))
+    (hP_split : patch.rpow s1 smul (hmap P_op) (J + 1) =
+      sadd (patch.nsmul s0 sadd (p0_c2 ^ (J + 1)) (patch.rpow s1 smul (hmap A_op) (J + 1)))
+           (hmap (amul b_op v_op)))
+    (G_loc : ℕ → ℕ) (ρ_loc : ℕ → ℕ → α)
+    (hM_kill : ∀ j < J, ∀ g < G_loc j, smul (M j) (patch.rsub sadd sneg (ρ_loc j g) s1) = s0)
+    (hF_comm : ∀ j < J, ∀ g < G_loc j, ∃ Z : α,
+      patch.nsmul s0 sadd c_nat (smul (F j) (patch.rsub sadd sneg (ρ_loc j g) s1)) = smul (M j) Z ∧
+      smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul (hmap T_op) Z) = s0)
+    (hHigman : ∀ W : α,
+      (∀ j < J, ∀ g < G_loc j, smul W (patch.rsub sadd sneg (ρ_loc j g) s1) = s0) →
+      patch.nsmul s0 sadd c_nat W = smul (smul W Ψ) (patch.theta_op s0 s1 smul F M J (fun _ => 1)))
+    (f : (ℕ → ℕ) → β) (z : α)
+    (hK_ideal : patch.nsmul s0 sadd κ (patch.L_eval s0 s1 sadd smul F M J hmap (fun d => amul (amul b_op v_op) (f d))) = s0)
+    (hlower_kill : ∀ mask < 2 ^ J - 1,
+      smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul (hmap T_op) (smul (hmap (f (patch.bit_vec mask))) z)) = s0) :
+    patch.nsmul s0 sadd (w * κ)
+      (smul (patch.rpow s1 smul (hmap P_op) (J + 1))
+            (smul (patch.theta_op s0 s1 smul F M J (fun _ => 1))
+                  (smul (hmap (f (patch.bit_vec (2 ^ J - 1)))) z))) = s0
+  have h2J_pos : 0 < 2 ^ J := patch.pow2_pos J
+  -- Step 1: By `F2`, `P^{J+1} * (L_eval f * z)` collapses to the single top mask `2^J - 1`!
+  have hcollapse :
+      smul (patch.rpow s1 smul (hmap P_op) (J + 1)) (smul (patch.L_eval s0 s1 sadd smul F M J hmap f) z) =
+      smul (patch.rpow s1 smul (hmap P_op) (J + 1))
+        (smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul (hmap (f (patch.bit_vec (2 ^ J - 1)))) z))
+    unfold patch.L_eval
+    rw [patch.rsum_mul_right s0 s1 sadd sneg smul hS, patch.rsum_mul_left s0 s1 sadd sneg smul hS]
+    have hkill_non_top : ∀ mask < 2 ^ J, mask ≠ 2 ^ J - 1 →
+        smul (patch.rpow s1 smul (hmap P_op) (J + 1))
+          (smul (smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap (f (patch.bit_vec mask)))) z) = s0
+      intro mask hm hne
+      rw [hS.mul_assoc (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask))]
+      have hT_F : ∀ j < J, smul (hmap T_op) (F j) = smul (F j) (hmap T_op) := fun j hj => (hcomm_A T_op j hj).1
+      have hT_M : ∀ j < J, smul (hmap T_op) (M j) = smul (M j) (hmap T_op) := fun j hj => (hcomm_A T_op j hj).2
+      have hdeg_m : J + 1 ≤ patch.nsum J (patch.bit_vec mask) + (J + 1) := by omega
+      have hlow_m : smul (patch.theta_op s0 s1 smul F M J (fun _ => 1)) (smul (hmap T_op) (smul (hmap (f (patch.bit_vec mask))) z)) = s0 := hlower_kill mask (by omega)
+      exact patch.theta_kernel_induct s0 s1 sadd sneg smul hS F M J hFF hFM hMM c_nat Ψ (hmap T_op) (hmap P_op) hP_def hT_F hT_M G_loc ρ_loc hM_kill hF_comm hHigman (J + 1) (patch.bit_vec mask) (smul (hmap (f (patch.bit_vec mask))) z) hdeg_m hlow_m
+    have htop_lt : 2 ^ J - 1 < 2 ^ J := by omega
+    rw [patch.rsum_single s0 s1 sadd sneg smul hS (2 ^ J) (2 ^ J - 1) (fun mask => smul (patch.rpow s1 smul (hmap P_op) (J + 1)) (smul (smul (patch.theta_op s0 s1 smul F M J (patch.bit_vec mask)) (hmap (f (patch.bit_vec mask)))) z)) htop_lt hkill_non_top]
+    have hθ_top : patch.theta_op s0 s1 smul F M J (patch.bit_vec (2 ^ J - 1)) = patch.theta_op s0 s1 smul F M J (fun _ => 1)
+      apply patch.theta_op_congr; intro j hj; exact patch.bit_vec_top J j hj
+    rw [hθ_top, hS.mul_assoc (patch.theta_op s0 s1 smul F M J (fun _ => 1))]
+  -- Step 2: Expand `(w * κ) • (P^{J+1} * (L_eval f * z))` via `hP_split` and kill both terms!
+  rw [← hcollapse, hP_split, hS.right_distrib, pr_nsmul_add_elem s0 s1 sadd sneg smul hS]
+  have hterm1 : patch.nsmul s0 sadd (w * κ)
+      (smul (patch.nsmul s0 sadd (p0_c2 ^ (J + 1)) (patch.rpow s1 smul (hmap A_op) (J + 1)))
+            (smul (patch.L_eval s0 s1 sadd smul F M J hmap f) z)) = s0
+    rw [pr_nsmul_mul_left s0 s1 sadd sneg smul hS, ← pr_nsmul_mul_nat s0 s1 sadd sneg smul hS, hdiv_m]
+    have hm_kill : ∀ y : α, patch.nsmul s0 sadd m_mod y = s0
+      intro y
+      rw [← hS.one_mul y, ← pr_nsmul_mul_left s0 s1 sadd sneg smul hS m_mod s1 y, hmS, pr_zero_mul s0 s1 sadd sneg smul hS]
+    exact hm_kill _
+  have hterm2 : patch.nsmul s0 sadd (w * κ)
+      (smul (hmap (amul b_op v_op)) (smul (patch.L_eval s0 s1 sadd smul F M J hmap f) z)) = s0
+    have hbv_F : ∀ j < J, smul (hmap (amul b_op v_op)) (F j) = smul (F j) (hmap (amul b_op v_op)) := fun j hj => (hcomm_A (amul b_op v_op) j hj).1
+    have hbv_M : ∀ j < J, smul (hmap (amul b_op v_op)) (M j) = smul (M j) (hmap (amul b_op v_op)) := fun j hj => (hcomm_A (amul b_op v_op) j hj).2
+    have hsc := patch.L_eval_scale_const a0 a1 aadd aneg amul s0 s1 sadd sneg smul hS hmap hhom F M J (amul b_op v_op) hbv_F hbv_M f
+    rw [← hS.mul_assoc (hmap (amul b_op v_op)), ← hsc, pr_nsmul_mul_nat s0 s1 sadd sneg smul hS, ← pr_nsmul_mul_left s0 s1 sadd sneg smul hS, hK_ideal, pr_zero_mul s0 s1 sadd sneg smul hS, pr_nsmul_rzero s0 s1 sadd sneg smul hS]
+  rw [hterm1, hterm2, hS.zero_add]
+

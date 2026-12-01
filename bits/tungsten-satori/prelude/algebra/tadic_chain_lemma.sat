@@ -1,0 +1,2011 @@
+import algebra.gl_casimir_highest
+
+-- ====================================================================================
+-- TADIĆ'S SPHERICAL UNITARY CHAIN LEMMA & SATAKE ROOT STRINGS
+--   (`Lib/LocalGL/Tadic/ChainLemma.lean:64-182`,
+--    `Lib/Weil/Unramified/SphericalHecke.lean:124`)
+--
+-- Proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
+-- ====================================================================================
+
+-- ------------------------------------------------------------------------------------
+-- 1. Univariate Complex Polynomials & Operator Evaluation (`op_eval`)
+-- ------------------------------------------------------------------------------------
+
+-> tadic.is_poly (d : ℕ) (p : ℕ → ℂ) : Prop :=
+  ∀ k : ℕ, d ≤ k → p k = complex.zero
+
+-> tadic.poly_zero : ℕ → ℂ := fun _ => complex.zero
+
+-> tadic.poly_const (c : ℂ) : ℕ → ℂ := fun k => if k = 0 then c else complex.zero
+
+-> tadic.poly_add (p1 p2 : ℕ → ℂ) : ℕ → ℂ := fun k => complex.add (p1 k) (p2 k)
+
+-> tadic.poly_sub (p1 p2 : ℕ → ℂ) : ℕ → ℂ := fun k => complex.sub (p1 k) (p2 k)
+
+-> tadic.poly_smul (c : ℂ) (p : ℕ → ℂ) : ℕ → ℂ := fun k => complex.mul c (p k)
+
+-> tadic.poly_X_mul (p : ℕ → ℂ) : ℕ → ℂ := fun k => if k = 0 then complex.zero else p (k - 1)
+
+-> tadic.poly_mul_linear (c : ℂ) (p : ℕ → ℂ) : ℕ → ℂ :=
+  tadic.poly_sub (tadic.poly_X_mul p) (tadic.poly_smul c p)
+
+-> tadic.poly_mul (p1 p2 : ℕ → ℂ) : ℕ → ℂ :=
+  fun k => csum (k + 1) (fun i => complex.mul (p1 i) (p2 (k - i)))
+
+-> tadic.poly_conj (p : ℕ → ℂ) : ℕ → ℂ := fun k => complex.conj (p k)
+
+-> tadic.poly_scale (d : ℂ) (p : ℕ → ℂ) : ℕ → ℂ :=
+  fun k => complex.mul (cpow_nat d k) (p k)
+
+-> tadic.poly_lin_prod (roots : ℕ → ℂ) (m : ℕ) : ℕ → ℂ :=
+  nat_rec (tadic.poly_const complex.one) (fun i acc => tadic.poly_mul_linear (roots i) acc) m
+
+-> tadic.op_pow (U : α → α) (k : ℕ) (x : α) : α :=
+  nat_rec x (fun _ acc => U acc) k
+
+-> tadic.op_eval (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (U : α → α) (p : ℕ → ℂ) (len : ℕ) (x : α) : α :=
+  val_mod.vsum vzero vadd len (fun k => vsmul (p k) (tadic.op_pow U k x))
+
+-- Real/complex power helpers:
+private + td_cpow_nat_zero (z : ℂ) : cpow_nat z 0 = complex.one := by rfl
+
+private + td_cpow_nat_succ (z : ℂ) (k : ℕ) : cpow_nat z (k + 1) = complex.mul (cpow_nat z k) z
+  rw [← succ_eq_add_one.nat]; rfl
+
+private + td_cpow_nat_add (z : ℂ) (a b : ℕ) :
+    cpow_nat z (a + b) = complex.mul (cpow_nat z a) (cpow_nat z b)
+  apply nat.induct (fun b => cpow_nat z (a + b) = complex.mul (cpow_nat z a) (cpow_nat z b))
+  · rw [add_zero.nat, td_cpow_nat_zero, complex.mul_one]
+  · intro b ihb; have h : a + (b + 1) = (a + b) + 1 := by omega
+    rw [h, td_cpow_nat_succ, td_cpow_nat_succ, ihb]; ring
+
+private + td_cpow_nat_mul (z w : ℂ) (k : ℕ) :
+    cpow_nat (complex.mul z w) k = complex.mul (cpow_nat z k) (cpow_nat w k)
+  apply nat.induct (fun k => cpow_nat (complex.mul z w) k = complex.mul (cpow_nat z k) (cpow_nat w k))
+  · rw [td_cpow_nat_zero, td_cpow_nat_zero, td_cpow_nat_zero]; ring
+  · intro k ihk; rw [td_cpow_nat_succ, td_cpow_nat_succ, td_cpow_nat_succ, ihk]; ring
+
+private + td_cpow_nat_one (k : ℕ) : cpow_nat complex.one k = complex.one
+  apply nat.induct (fun k => cpow_nat complex.one k = complex.one)
+  · rfl
+  · intro k ihk; rw [td_cpow_nat_succ, ihk]; ring
+
+private + td_cpow_nat_ne_zero (z : ℂ) (hz : z ≠ complex.zero) (k : ℕ) :
+    cpow_nat z k ≠ complex.zero
+  apply nat.induct (fun k => cpow_nat z k ≠ complex.zero)
+  · rw [td_cpow_nat_zero]; intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+    unfold complex.one complex.zero at hre; simp at hre; linarith
+  · intro k ihk; rw [td_cpow_nat_succ]; exact complex.mul_ne_zero _ _ ihk hz
+
+private + td_cpow_nat_of_real (r : ℝ) (k : ℕ) :
+    cpow_nat (complex.of_real r) k = complex.of_real (r ^ k)
+  apply nat.induct (fun k => cpow_nat (complex.of_real r) k = complex.of_real (r ^ k))
+  · rw [td_cpow_nat_zero, pow_zero.real]; apply complex.ext <;> simp
+  · intro k ihk; rw [td_cpow_nat_succ, pow_succ.real, ihk, complex.of_real_mul]
+
+private + td_cpow_nat_conj (z : ℂ) (k : ℕ) :
+    complex.conj (cpow_nat z k) = cpow_nat (complex.conj z) k
+  apply nat.induct (fun k => complex.conj (cpow_nat z k) = cpow_nat (complex.conj z) k)
+  · rw [td_cpow_nat_zero, td_cpow_nat_zero, complex.conj_one]
+  · intro k ihk; rw [td_cpow_nat_succ, td_cpow_nat_succ, complex.conj_mul, ihk]
+
+private + td_conj_zero : complex.conj complex.zero = complex.zero := by
+  apply complex.ext <;> simp
+
+private + td_conj_neg (z : ℂ) : complex.conj (complex.neg z) = complex.neg (complex.conj z) := by
+  cases z with r i; apply complex.ext <;> simp <;> ring
+
+private + td_conj_sub (a b : ℂ) : complex.conj (complex.sub a b) = complex.sub (complex.conj a) (complex.conj b) := by
+  cases a with a1 a2; cases b with b1 b2; apply complex.ext <;> simp <;> ring
+
+private + td_conj_csum (m : ℕ) (f : ℕ → ℂ) :
+    complex.conj (csum m f) = csum m (fun k => complex.conj (f k))
+  apply nat.induct (fun t => complex.conj (csum t f) = csum t (fun k => complex.conj (f k)))
+  · rw [csum.zero, csum.zero, td_conj_zero]
+  · intro t iht; rw [csum.succ, csum.succ, complex.conj_add, iht]
+
+private + td_csum_sub (m : ℕ) (f g : ℕ → ℂ) :
+    csum m (fun k => complex.sub (f k) (g k)) = complex.sub (csum m f) (csum m g)
+  apply nat.induct (fun t => csum t (fun k => complex.sub (f k) (g k)) = complex.sub (csum t f) (csum t g))
+  · rw [csum.zero, csum.zero, csum.zero]; ring
+  · intro t iht; rw [csum.succ, csum.succ, csum.succ, iht]; ring
+
+private + td_of_real_ne_zero (r : ℝ) (hr : r ≠ 0) : complex.of_real r ≠ complex.zero
+  intro h; apply hr; have hre : (complex.of_real r).re = complex.zero.re := by rw [h]
+  unfold complex.of_real complex.zero at hre; simp at hre; exact hre
+
+private + td_of_real_inv (r : ℝ) (hr : r ≠ 0) :
+    complex.inv (complex.of_real r) = complex.of_real (1 / r)
+  have h1 : complex.mul (complex.of_real r) (complex.of_real (1 / r)) = complex.one
+    rw [← complex.of_real_mul]; have h2 : r * (1 / r) = 1 := by field_simp [hr]
+    rw [h2]; apply complex.ext <;> simp
+  have h3 := complex.mul_inv_cancel (complex.of_real r) (td_of_real_ne_zero r hr)
+  have h4 : complex.mul (complex.inv (complex.of_real r)) (complex.mul (complex.of_real r) (complex.of_real (1 / r))) =
+      complex.mul (complex.inv (complex.of_real r)) complex.one := by rw [h1]
+  have h5 : complex.mul (complex.inv (complex.of_real r)) (complex.mul (complex.of_real r) (complex.of_real (1 / r))) =
+      complex.mul (complex.mul (complex.of_real r) (complex.inv (complex.of_real r))) (complex.of_real (1 / r)) := by ring
+  rw [h5, h3, complex.one_mul, complex.mul_one] at h4; exact h4.symm
+
+private + td_pow_gt_one (q : ℝ) (hq : 1 < q) (k : ℕ) (hk : 1 ≤ k) : 1 < q ^ k
+  have hrec : ∀ m : ℕ, 1 < q ^ (m + 1)
+    apply nat.induct (fun m => 1 < q ^ (m + 1))
+    · rw [zero_add.nat, pow_one.real]; exact hq
+    · intro m ihm; rw [pow_succ.real]; nlinarith
+  have hk_eq : k = (k - 1) + 1 := by omega
+  rw [hk_eq]; exact hrec (k - 1)
+
+private + td_pow_lt_pow (q : ℝ) (hq : 1 < q) (a b : ℕ) (hlt : a < b) : q ^ a < q ^ b
+  have hd : b = a + (b - a) := by omega
+  rw [hd, pow_add.real]
+  have hqa : 0 < q ^ a := pow_pos.real q a (by linarith)
+  have hqb : 1 < q ^ (b - a) := td_pow_gt_one q hq (b - a) (by omega)
+  nlinarith
+
+private + td_pow_ne_pow (q : ℝ) (hq : 1 < q) (a b : ℕ) (hne : a ≠ b) :
+    cpow_nat (complex.of_real q) a ≠ cpow_nat (complex.of_real q) b
+  intro h
+  rw [td_cpow_nat_of_real, td_cpow_nat_of_real] at h
+  have hre : (complex.of_real (q ^ a)).re = (complex.of_real (q ^ b)).re := by rw [h]
+  unfold complex.of_real at hre; simp at hre
+  by_cases hlt : a < b
+  · have := td_pow_lt_pow q hq a b hlt; linarith
+  · have := td_pow_lt_pow q hq b a (by omega); linarith
+
+-- `CMod` & `GlInner` algebra helpers:
+private + td_ip_zero_left (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip) (x : α) :
+    ip vzero x = complex.zero
+  rw [← hB.ip_conj_symm x vzero, glmod.ip_zero_right vzero vadd vsmul ip hC hB x, td_conj_zero]
+
+private + td_ip_add_left (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hB : GlInner vzero vadd vsmul ip) (x y z : α) :
+    ip (vadd x y) z = complex.add (ip x z) (ip y z)
+  rw [← hB.ip_conj_symm z (vadd x y), hB.ip_add_right, complex.conj_add, hB.ip_conj_symm, hB.ip_conj_symm]
+
+private + td_ip_smul_left (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hB : GlInner vzero vadd vsmul ip) (c : ℂ) (x y : α) :
+    ip (vsmul c x) y = complex.mul (complex.conj c) (ip x y)
+  rw [← hB.ip_conj_symm y (vsmul c x), hB.ip_smul_right, complex.conj_mul, hB.ip_conj_symm]
+
+private + td_ip_sub_right (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hB : GlInner vzero vadd vsmul ip) (x y z : α) :
+    ip x (glmod.sub vadd vsmul y z) = complex.sub (ip x y) (ip x z)
+  unfold glmod.sub glmod.neg; rw [hB.ip_add_right, hB.ip_smul_right]; ring
+
+private + td_ip_sub_left (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hB : GlInner vzero vadd vsmul ip) (x y z : α) :
+    ip (glmod.sub vadd vsmul x y) z = complex.sub (ip x z) (ip y z)
+  unfold glmod.sub glmod.neg
+  rw [td_ip_add_left vzero vadd vsmul ip hB, td_ip_smul_left vzero vadd vsmul ip hB, td_conj_neg, complex.conj_one]; ring
+
+private + td_sub_eq_zero_iff (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (x y : α) :
+    glmod.sub vadd vsmul x y = vzero ↔ x = y
+  constructor
+  · intro h
+    have h1 : vadd (glmod.sub vadd vsmul x y) y = vadd vzero y := by rw [h]
+    unfold glmod.sub at h1
+    rw [hC.add_assoc, hC.add_comm (glmod.neg vsmul y) y, glmod.add_neg_self vzero vadd vsmul hC y,
+        CMod.add_zero vzero vadd vsmul hC x, hC.zero_add] at h1
+    exact h1
+  · intro h; rw [h]; exact glmod.add_neg_self vzero vadd vsmul hC y
+
+private + td_sub_add_cancel (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (x y : α) :
+    vadd (glmod.sub vadd vsmul x y) y = x
+  unfold glmod.sub
+  rw [hC.add_assoc, hC.add_comm (glmod.neg vsmul y) y, glmod.add_neg_self vzero vadd vsmul hC y,
+      CMod.add_zero vzero vadd vsmul hC x]
+
+private + td_smul_sub (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (c : ℂ) (x y : α) :
+    vsmul c (glmod.sub vadd vsmul x y) = glmod.sub vadd vsmul (vsmul c x) (vsmul c y)
+  unfold glmod.sub glmod.neg
+  rw [hC.smul_add, ← hC.mul_smul, ← hC.mul_smul, complex.mul_comm c (complex.neg complex.one)]
+
+private + td_sub_smul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (a b : ℂ) (x : α) :
+    vsmul (complex.sub a b) x = glmod.sub vadd vsmul (vsmul a x) (vsmul b x)
+  unfold glmod.sub glmod.neg
+  have h1 : complex.sub a b = complex.add a (complex.mul (complex.neg complex.one) b) := by ring
+  rw [h1, hC.add_smul, hC.mul_smul]
+
+private + td_lin_zero (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α)
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a)) : U vzero = vzero
+  have h := hU_smul complex.zero vzero
+  rw [hC.smul_zero_c, hC.smul_zero_c] at h; exact h
+
+private + td_lin_sub (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (U : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a)) (a b : α) :
+    U (glmod.sub vadd vsmul a b) = glmod.sub vadd vsmul (U a) (U b)
+  unfold glmod.sub glmod.neg; rw [hU_add, hU_smul]
+
+private + td_lin_vsum (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a)) (m : ℕ) (f : ℕ → α) :
+    U (val_mod.vsum vzero vadd m f) = val_mod.vsum vzero vadd m (fun k => U (f k))
+  apply nat.induct (fun t => U (val_mod.vsum vzero vadd t f) = val_mod.vsum vzero vadd t (fun k => U (f k)))
+  · rw [val_mod.vsum_zero, val_mod.vsum_zero, td_lin_zero vzero vadd vsmul hC U hU_smul]
+  · intro t iht; rw [val_mod.vsum_succ, val_mod.vsum_succ, hU_add, iht]
+
+-- Basic `is_poly` closure & polynomial identities:
++ tadic.is_poly_mono (d1 d2 : ℕ) (hle : d1 ≤ d2) (p : ℕ → ℂ) (hp : tadic.is_poly d1 p) :
+    tadic.is_poly d2 p
+  intro k hk; exact hp k (by omega)
+
++ tadic.is_poly_zero (d : ℕ) : tadic.is_poly d tadic.poly_zero
+  intro k _; rfl
+
++ tadic.is_poly_const (c : ℂ) : tadic.is_poly 1 (tadic.poly_const c)
+  intro k hk; unfold tadic.poly_const; rw [if_neg (by omega)]
+
++ tadic.is_poly_add (d : ℕ) (p1 p2 : ℕ → ℂ) (h1 : tadic.is_poly d p1) (h2 : tadic.is_poly d p2) :
+    tadic.is_poly d (tadic.poly_add p1 p2)
+  intro k hk; unfold tadic.poly_add; rw [h1 k hk, h2 k hk]; ring
+
++ tadic.is_poly_sub (d : ℕ) (p1 p2 : ℕ → ℂ) (h1 : tadic.is_poly d p1) (h2 : tadic.is_poly d p2) :
+    tadic.is_poly d (tadic.poly_sub p1 p2)
+  intro k hk; unfold tadic.poly_sub; rw [h1 k hk, h2 k hk]; ring
+
++ tadic.is_poly_smul (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) :
+    tadic.is_poly d (tadic.poly_smul c p)
+  intro k hk; unfold tadic.poly_smul; rw [hp k hk]; ring
+
++ tadic.is_poly_X_mul (d : ℕ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) :
+    tadic.is_poly (d + 1) (tadic.poly_X_mul p)
+  intro k hk; unfold tadic.poly_X_mul; rw [if_neg (by omega)]; exact hp (k - 1) (by omega)
+
++ tadic.is_poly_mul_linear (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) :
+    tadic.is_poly (d + 1) (tadic.poly_mul_linear c p)
+  exact tadic.is_poly_sub (d + 1) (tadic.poly_X_mul p) (tadic.poly_smul c p) (tadic.is_poly_X_mul d p hp) (tadic.is_poly_smul (d + 1) c p (tadic.is_poly_mono d (d + 1) (by omega) p hp))
+
++ tadic.is_poly_mul (d1 d2 : ℕ) (p1 p2 : ℕ → ℂ)
+    (h1 : tadic.is_poly d1 p1) (h2 : tadic.is_poly d2 p2) :
+    tadic.is_poly (d1 + d2) (tadic.poly_mul p1 p2)
+  intro k hk; unfold tadic.poly_mul
+  apply csum.zero_of_all_zero; intro i hi
+  by_cases hi1 : d1 ≤ i
+  · rw [h1 i hi1, complex.mul_zero_l]
+  · rw [h2 (k - i) (by omega), complex.mul_zero_r]
+
++ tadic.is_poly_scale (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) :
+    tadic.is_poly d (tadic.poly_scale c p)
+  intro k hk; unfold tadic.poly_scale; rw [hp k hk, complex.mul_zero_r]
+
++ tadic.is_poly_conj (d : ℕ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) :
+    tadic.is_poly d (tadic.poly_conj p)
+  intro k hk; unfold tadic.poly_conj; rw [hp k hk, td_conj_zero]
+
++ tadic.is_poly_lin_prod (roots : ℕ → ℂ) (m : ℕ) :
+    tadic.is_poly (m + 1) (tadic.poly_lin_prod roots m)
+  apply nat.induct (fun m => tadic.is_poly (m + 1) (tadic.poly_lin_prod roots m))
+  · exact tadic.is_poly_const complex.one
+  · intro m ihm
+    have hsucc : tadic.poly_lin_prod roots (m + 1) = tadic.poly_mul_linear (roots m) (tadic.poly_lin_prod roots m)
+      unfold tadic.poly_lin_prod; rw [← succ_eq_add_one.nat, nat_rec_succ]
+    rw [hsucc]; exact tadic.is_poly_mul_linear (m + 1) (roots m) _ ihm
+
++ tadic.poly_mul_linear_cancel (d1 d2 : ℕ) (c : ℂ) (f1 f2 : ℕ → ℂ)
+    (h1 : tadic.is_poly d1 f1) (h2 : tadic.is_poly d2 f2)
+    (heq : tadic.poly_mul_linear c f1 = tadic.poly_mul_linear c f2) : f1 = f2
+  set D := d1 + d2 with hD_def
+  have hdown : ∀ t : ℕ, ∀ k : ℕ, D ≤ k + t → f1 k = f2 k
+    apply nat.induct (fun t => ∀ k : ℕ, D ≤ k + t → f1 k = f2 k)
+    · intro k hk; rw [h1 k (by omega), h2 k (by omega)]
+    · intro t iht k hk
+      have hsucc : f1 (k + 1) = f2 (k + 1) := iht (k + 1) (by omega)
+      have hm : tadic.poly_mul_linear c f1 (k + 1) = tadic.poly_mul_linear c f2 (k + 1) := by rw [heq]
+      unfold tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul tadic.poly_smul at hm
+      rw [if_neg (by omega), if_neg (by omega), hsucc] at hm
+      have hk1 : k + 1 - 1 = k := by omega
+      rw [hk1] at hm
+      have ha : complex.add (complex.sub (f1 k) (complex.mul c (f2 (k + 1)))) (complex.mul c (f2 (k + 1))) =
+          complex.add (complex.sub (f2 k) (complex.mul c (f2 (k + 1)))) (complex.mul c (f2 (k + 1))) := by rw [hm]
+      have hL : complex.add (complex.sub (f1 k) (complex.mul c (f2 (k + 1)))) (complex.mul c (f2 (k + 1))) = f1 k := by ring
+      have hR : complex.add (complex.sub (f2 k) (complex.mul c (f2 (k + 1)))) (complex.mul c (f2 (k + 1))) = f2 k := by ring
+      rw [hL, hR] at ha; exact ha
+  funext k; exact hdown D k (by omega)
+
++ tadic.poly_mul_comm (p1 p2 : ℕ → ℂ) : tadic.poly_mul p1 p2 = tadic.poly_mul p2 p1
+  funext k; unfold tadic.poly_mul
+  have hrev : ∀ (m : ℕ) (f : ℕ → ℂ), csum m (fun i => f (m - 1 - i)) = csum m f
+    intro m f
+    have hrec : ∀ t : ℕ, ∀ g : ℕ → ℂ, csum t (fun i => g (t - 1 - i)) = csum t g
+      apply nat.induct (fun t => ∀ g : ℕ → ℂ, csum t (fun i => g (t - 1 - i)) = csum t g)
+      · intro g; rw [csum.zero, csum.zero]
+      · intro t iht g
+        have hstep : csum (t + 1) (fun i => g (t + 1 - 1 - i)) =
+            complex.add (g t) (csum t (fun i => g (t - 1 - i)))
+          have hsh : ∀ m : ℕ, ∀ h : ℕ → ℂ, csum (m + 1) h = complex.add (h 0) (csum m (fun i => h (i + 1)))
+            intro m h; apply nat.induct (fun r => csum (r + 1) h = complex.add (h 0) (csum r (fun i => h (i + 1))))
+            · rw [csum.succ, csum.zero, csum.zero]; ring
+            · intro r ihr; rw [csum.succ, ihr, csum.succ]; ring
+          rw [hsh t (fun i => g (t + 1 - 1 - i))]
+          have h0 : t + 1 - 1 - 0 = t := by omega
+          rw [h0]; congr 1; apply csum.congr; intro i _
+          have hi : t + 1 - 1 - (i + 1) = t - 1 - i := by omega
+          rw [hi]
+        rw [hstep, iht g, csum.succ]; ring
+    exact hrec m f
+  rw [← hrev (k + 1) (fun i => complex.mul (p1 i) (p2 (k - i)))]
+  apply csum.congr; intro i hi
+  have h1 : k + 1 - 1 - i = k - i := by omega
+  have h2 : k - (k - i) = i := by omega
+  rw [h1, h2]; ring
+
++ tadic.poly_mul_assoc (p1 p2 p3 : ℕ → ℂ) :
+    tadic.poly_mul (tadic.poly_mul p1 p2) p3 = tadic.poly_mul p1 (tadic.poly_mul p2 p3)
+  funext k; unfold tadic.poly_mul
+  have hL : csum (k + 1) (fun i => complex.mul (csum (i + 1) (fun j => complex.mul (p1 j) (p2 (i - j)))) (p3 (k - i))) =
+      csum (k + 1) (fun i => csum (k + 1) (fun j => if j ≤ i then complex.mul (p1 j) (complex.mul (p2 (i - j)) (p3 (k - i))) else complex.zero))
+    apply csum.congr; intro i hi
+    rw [← csum.scale_right]
+    have hsplit : csum (k + 1) (fun j => if j ≤ i then complex.mul (p1 j) (complex.mul (p2 (i - j)) (p3 (k - i))) else complex.zero) =
+        csum (i + 1) (fun j => complex.mul (complex.mul (p1 j) (p2 (i - j))) (p3 (k - i)))
+      have hpad : k + 1 = (i + 1) + (k - i) := by omega
+      rw [hpad, csum.split_add]
+      have htail : csum (k - i) (fun r => if i + 1 + r ≤ i then complex.mul (p1 (i + 1 + r)) (complex.mul (p2 (i - (i + 1 + r))) (p3 (k - i))) else complex.zero) = complex.zero
+        apply csum.zero_of_all_zero; intro r _; rw [if_neg (by omega)]
+      rw [htail, complex.add_zero_r]; apply csum.congr; intro j hj; rw [if_pos (by omega)]; ring
+    exact hsplit.symm
+  have hR : csum (k + 1) (fun j => complex.mul (p1 j) (csum (k - j + 1) (fun r => complex.mul (p2 r) (p3 (k - j - r))))) =
+      csum (k + 1) (fun j => csum (k + 1) (fun i => if j ≤ i then complex.mul (p1 j) (complex.mul (p2 (i - j)) (p3 (k - i))) else complex.zero))
+    apply csum.congr; intro j hj
+    rw [← csum.scale_left]
+    have hsplit : csum (k + 1) (fun i => if j ≤ i then complex.mul (p1 j) (complex.mul (p2 (i - j)) (p3 (k - i))) else complex.zero) =
+        csum (k - j + 1) (fun r => complex.mul (p1 j) (complex.mul (p2 r) (p3 (k - j - r))))
+      have hpad : k + 1 = j + (k - j + 1) := by omega
+      rw [hpad, csum.split_add]
+      have hhead : csum j (fun i => if j ≤ i then complex.mul (p1 j) (complex.mul (p2 (i - j)) (p3 (k - i))) else complex.zero) = complex.zero
+        apply csum.zero_of_all_zero; intro i hi; rw [if_neg (by omega)]
+      rw [hhead, complex.add_zero_l]; apply csum.congr; intro r hr
+      have hle : j ≤ j + r := by omega
+      have hsub1 : j + r - j = r := by omega
+      have hsub2 : k - (j + r) = k - j - r := by omega
+      rw [if_pos hle, hsub1, hsub2]
+    exact hsplit.symm
+  rw [hL, hR, csum.swap]
+
++ tadic.poly_mul_linear_mul (c : ℂ) (p1 p2 : ℕ → ℂ) :
+    tadic.poly_mul (tadic.poly_mul_linear c p1) p2 = tadic.poly_mul_linear c (tadic.poly_mul p1 p2)
+  funext k; unfold tadic.poly_mul tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul tadic.poly_smul
+  have hstep : csum (k + 1) (fun i => complex.mul (complex.sub (if i = 0 then complex.zero else p1 (i - 1)) (complex.mul c (p1 i))) (p2 (k - i))) =
+      complex.sub (csum (k + 1) (fun i => complex.mul (if i = 0 then complex.zero else p1 (i - 1)) (p2 (k - i))))
+                  (complex.mul c (csum (k + 1) (fun i => complex.mul (p1 i) (p2 (k - i)))))
+    rw [← csum.scale_left, ← td_csum_sub]; apply csum.congr; intro i _; ring
+  rw [hstep]; congr 1
+  by_cases hk0 : k = 0
+  · rw [hk0, if_pos (by rfl), csum.succ, csum.zero, if_pos (by rfl)]; ring
+  · rw [if_neg hk0]
+    have hk_eq : k = (k - 1) + 1 := by omega
+    have hsh : ∀ m : ℕ, ∀ h : ℕ → ℂ, csum (m + 1) h = complex.add (h 0) (csum m (fun i => h (i + 1)))
+      intro m h; apply nat.induct (fun r => csum (r + 1) h = complex.add (h 0) (csum r (fun i => h (i + 1))))
+      · rw [csum.succ, csum.zero, csum.zero]; ring
+      · intro r ihr; rw [csum.succ, ihr, csum.succ]; ring
+    rw [hsh k _, if_pos (by rfl), complex.mul_zero_l, complex.add_zero_l]
+    have hlen : k - 1 + 1 = k := by omega
+    rw [hlen]; apply csum.congr; intro i _
+    have h1 : i + 1 ≠ 0 := by omega
+    have h2 : i + 1 - 1 = i := by omega
+    have h3 : k - (i + 1) = k - 1 - i := by omega
+    rw [if_neg h1, h2, h3]
+
++ tadic.poly_scale_mul (d : ℂ) (p1 p2 : ℕ → ℂ) :
+    tadic.poly_scale d (tadic.poly_mul p1 p2) =
+    tadic.poly_mul (tadic.poly_scale d p1) (tadic.poly_scale d p2)
+  funext k; unfold tadic.poly_scale tadic.poly_mul
+  rw [← csum.scale_left]; apply csum.congr; intro i hi
+  have hk : k = i + (k - i) := by omega
+  have hpow : cpow_nat d k = complex.mul (cpow_nat d i) (cpow_nat d (k - i)) := by rw [← td_cpow_nat_add, ← hk]
+  rw [hpow]; ring
+
++ tadic.poly_scale_inv_cancel (d : ℂ) (hd : d ≠ complex.zero) (p : ℕ → ℂ) :
+    tadic.poly_scale d (tadic.poly_scale (complex.inv d) p) = p
+  funext k; unfold tadic.poly_scale
+  rw [← complex.mul_assoc, ← td_cpow_nat_mul, complex.mul_inv_cancel d hd, td_cpow_nat_one, complex.one_mul]
+
++ tadic.poly_scale_mul_linear (d c : ℂ) (hd : d ≠ complex.zero) (p : ℕ → ℂ) :
+    tadic.poly_scale d (tadic.poly_mul_linear c p) =
+    tadic.poly_smul d (tadic.poly_mul_linear (complex.mul c (complex.inv d)) (tadic.poly_scale d p))
+  funext k; unfold tadic.poly_scale tadic.poly_smul tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul
+  by_cases hk0 : k = 0
+  · rw [hk0, if_pos (by rfl), if_pos (by rfl), td_cpow_nat_zero]
+    have h1 : complex.mul d (complex.mul (complex.mul c (complex.inv d)) (p 0)) =
+        complex.mul (complex.mul d (complex.inv d)) (complex.mul c (p 0)) := by ring
+    have h2 : complex.mul complex.one (complex.sub complex.zero (complex.mul c (p 0))) =
+        complex.neg (complex.mul c (p 0)) := by ring
+    have h3 : complex.mul d (complex.sub complex.zero (complex.mul (complex.mul c (complex.inv d)) (complex.mul complex.one (p 0)))) =
+        complex.neg (complex.mul (complex.mul d (complex.inv d)) (complex.mul c (p 0))) := by ring
+    rw [h2, h3, complex.mul_inv_cancel d hd]; ring
+  · rw [if_neg hk0, if_neg hk0]
+    have hk1 : k = (k - 1) + 1 := by omega
+    have hpow : cpow_nat d k = complex.mul (cpow_nat d (k - 1)) d := by rw [← td_cpow_nat_succ, ← hk1]
+    have hrearr : complex.mul d (complex.mul (complex.mul c (complex.inv d)) (complex.mul (cpow_nat d k) (p k))) =
+        complex.mul (complex.mul d (complex.inv d)) (complex.mul (cpow_nat d k) (complex.mul c (p k))) := by ring
+    have hdist : complex.mul d (complex.sub (complex.mul (cpow_nat d (k - 1)) (p (k - 1))) (complex.mul (complex.mul c (complex.inv d)) (complex.mul (cpow_nat d k) (p k)))) =
+        complex.sub (complex.mul (complex.mul (cpow_nat d (k - 1)) d) (p (k - 1)))
+                    (complex.mul d (complex.mul (complex.mul c (complex.inv d)) (complex.mul (cpow_nat d k) (p k)))) := by ring
+    rw [hdist, hrearr, complex.mul_inv_cancel d hd, ← hpow]; ring
+
+-- Polynomial evaluation identities:
++ tadic.poly_eval_mono (d1 d2 : ℕ) (hle : d1 ≤ d2) (p : ℕ → ℂ) (hp : tadic.is_poly d1 p) (z : ℂ) :
+    cpoly_eval p d2 z = cpoly_eval p d1 z
+  unfold cpoly_eval
+  have hd : d2 = d1 + (d2 - d1) := by omega
+  rw [hd, csum.split_add]
+  have hz : csum (d2 - d1) (fun r => complex.mul (p (d1 + r)) (cpow_nat z (d1 + r))) = complex.zero
+    apply csum.zero_of_all_zero; intro r _; rw [hp (d1 + r) (by omega), complex.mul_zero_l]
+  rw [hz, complex.add_zero_r]
+
++ tadic.poly_eval_add (d : ℕ) (p1 p2 : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.poly_add p1 p2) d z = complex.add (cpoly_eval p1 d z) (cpoly_eval p2 d z)
+  unfold cpoly_eval tadic.poly_add; rw [← csum.add]; apply csum.congr; intro k _; ring
+
++ tadic.poly_eval_sub (d : ℕ) (p1 p2 : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.poly_sub p1 p2) d z = complex.sub (cpoly_eval p1 d z) (cpoly_eval p2 d z)
+  unfold cpoly_eval tadic.poly_sub; rw [← td_csum_sub]; apply csum.congr; intro k _; ring
+
++ tadic.poly_eval_smul (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.poly_smul c p) d z = complex.mul c (cpoly_eval p d z)
+  unfold cpoly_eval tadic.poly_smul; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+
++ tadic.poly_eval_const (d : ℕ) (hd : 1 ≤ d) (c z : ℂ) :
+    cpoly_eval (tadic.poly_const c) d z = c
+  have h1 := tadic.poly_eval_mono 1 d hd (tadic.poly_const c) (tadic.is_poly_const c) z
+  rw [h1]; unfold cpoly_eval tadic.poly_const
+  have h01 : (1 : ℕ) = 0 + 1 := by rfl
+  rw [h01, csum.succ, csum.zero, if_pos (by rfl), td_cpow_nat_zero]; ring
+
++ tadic.poly_eval_X_mul (d : ℕ) (p : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.poly_X_mul p) (d + 1) z = complex.mul z (cpoly_eval p d z)
+  unfold cpoly_eval tadic.poly_X_mul
+  have hsh : ∀ m : ℕ, ∀ h : ℕ → ℂ, csum (m + 1) h = complex.add (h 0) (csum m (fun i => h (i + 1)))
+    intro m h; apply nat.induct (fun r => csum (r + 1) h = complex.add (h 0) (csum r (fun i => h (i + 1))))
+    · rw [csum.succ, csum.zero, csum.zero]; ring
+    · intro r ihr; rw [csum.succ, ihr, csum.succ]; ring
+  rw [hsh d _, if_pos (by rfl), complex.mul_zero_l, complex.add_zero_l, ← csum.scale_left]
+  apply csum.congr; intro k _
+  have h1 : k + 1 ≠ 0 := by omega
+  have h2 : k + 1 - 1 = k := by omega
+  rw [if_neg h1, h2, td_cpow_nat_succ]; ring
+
++ tadic.poly_eval_mul_linear (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (hp : tadic.is_poly d p) (z : ℂ) :
+    cpoly_eval (tadic.poly_mul_linear c p) (d + 1) z = complex.mul (complex.sub z c) (cpoly_eval p d z)
+  unfold tadic.poly_mul_linear
+  rw [tadic.poly_eval_sub, tadic.poly_eval_X_mul, tadic.poly_eval_smul,
+      tadic.poly_eval_mono d (d + 1) (by omega) p hp z]; ring
+
++ tadic.poly_eval_mul (d1 d2 : ℕ) (p1 p2 : ℕ → ℂ)
+    (h1 : tadic.is_poly d1 p1) (h2 : tadic.is_poly d2 p2) (z : ℂ) :
+    cpoly_eval (tadic.poly_mul p1 p2) (d1 + d2) z =
+    complex.mul (cpoly_eval p1 d1 z) (cpoly_eval p2 d2 z)
+  unfold cpoly_eval tadic.poly_mul
+  have hRHS : complex.mul (csum d1 (fun i => complex.mul (p1 i) (cpow_nat z i)))
+                          (csum d2 (fun j => complex.mul (p2 j) (cpow_nat z j))) =
+      csum d1 (fun i => csum d2 (fun j => complex.mul (complex.mul (p1 i) (p2 j)) (cpow_nat z (i + j))))
+    rw [← csum.scale_right]; apply csum.congr; intro i _
+    rw [← csum.scale_left]; apply csum.congr; intro j _; rw [td_cpow_nat_add]; ring
+  have hLHS : csum (d1 + d2) (fun k => complex.mul (csum (k + 1) (fun i => complex.mul (p1 i) (p2 (k - i)))) (cpow_nat z k)) =
+      csum (d1 + d2) (fun k => csum d1 (fun i => if i ≤ k then complex.mul (complex.mul (p1 i) (p2 (k - i))) (cpow_nat z k) else complex.zero))
+    apply csum.congr; intro k hk
+    rw [← csum.scale_right]
+    by_cases hkd : k + 1 ≤ d1
+    · have hsplit : csum d1 (fun i => if i ≤ k then complex.mul (complex.mul (p1 i) (p2 (k - i))) (cpow_nat z k) else complex.zero) =
+          csum (k + 1) (fun i => complex.mul (complex.mul (p1 i) (p2 (k - i))) (cpow_nat z k))
+        have hpad : d1 = (k + 1) + (d1 - (k + 1)) := by omega
+        rw [hpad, csum.split_add]
+        have hz : csum (d1 - (k + 1)) (fun r => if k + 1 + r ≤ k then complex.mul (complex.mul (p1 (k + 1 + r)) (p2 (k - (k + 1 + r)))) (cpow_nat z k) else complex.zero) = complex.zero
+          apply csum.zero_of_all_zero; intro r _; rw [if_neg (by omega)]
+        rw [hz, complex.add_zero_r]; apply csum.congr; intro i hi; rw [if_pos (by omega)]
+      exact hsplit.symm
+    · have hpad : k + 1 = d1 + (k + 1 - d1) := by omega
+      rw [hpad, csum.split_add]
+      have hz : csum (k + 1 - d1) (fun r => complex.mul (complex.mul (p1 (d1 + r)) (p2 (k - (d1 + r)))) (cpow_nat z k)) = complex.zero
+        apply csum.zero_of_all_zero; intro r _; rw [h1 (d1 + r) (by omega)]; ring
+      rw [hz, complex.add_zero_r]; apply csum.congr; intro i hi; rw [if_pos (by omega)]
+  rw [hLHS, hRHS, csum.swap]; apply csum.congr; intro i hi
+  have hpad : d1 + d2 = i + (d1 + d2 - i) := by omega
+  rw [hpad, csum.split_add]
+  have hhead : csum i (fun k => if i ≤ k then complex.mul (complex.mul (p1 i) (p2 (k - i))) (cpow_nat z k) else complex.zero) = complex.zero
+    apply csum.zero_of_all_zero; intro k hk; rw [if_neg (by omega)]
+  rw [hhead, complex.add_zero_l]
+  have htail_pad : d1 + d2 - i = d2 + (d1 - i) := by omega
+  rw [htail_pad, csum.split_add]
+  have htail : csum (d1 - i) (fun r => if i ≤ i + (d2 + r) then complex.mul (complex.mul (p1 i) (p2 (i + (d2 + r) - i))) (cpow_nat z (i + (d2 + r))) else complex.zero) = complex.zero
+    apply csum.zero_of_all_zero; intro r _
+    have hsub : i + (d2 + r) - i = d2 + r := by omega
+    rw [if_pos (by omega), hsub, h2 (d2 + r) (by omega)]; ring
+  rw [htail, complex.add_zero_r]; apply csum.congr; intro j _
+  have hsub : i + j - i = j := by omega
+  rw [if_pos (by omega), hsub]
+
++ tadic.poly_eval_scale (d : ℕ) (c : ℂ) (p : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.poly_scale c p) d z = cpoly_eval p d (complex.mul c z)
+  unfold cpoly_eval tadic.poly_scale; apply csum.congr; intro k _
+  rw [td_cpow_nat_mul]; ring
+
++ tadic.poly_eval_lin_prod (roots : ℕ → ℂ) (m : ℕ) (z : ℂ) :
+    cpoly_eval (tadic.poly_lin_prod roots m) (m + 1) z =
+    cprod_c m (fun i => complex.sub z (roots i))
+  apply nat.induct (fun m => cpoly_eval (tadic.poly_lin_prod roots m) (m + 1) z = cprod_c m (fun i => complex.sub z (roots i)))
+  · rw [cprod_c.zero_eq]; exact tadic.poly_eval_const 1 (by omega) complex.one z
+  · intro m ihm
+    have hsucc : tadic.poly_lin_prod roots (m + 1) = tadic.poly_mul_linear (roots m) (tadic.poly_lin_prod roots m)
+      unfold tadic.poly_lin_prod; rw [← succ_eq_add_one.nat, nat_rec_succ]
+    rw [hsucc, tadic.poly_eval_mul_linear (m + 1) (roots m) _ (tadic.is_poly_lin_prod roots m) z, ihm, cprod_c.succ_eq]; ring
+
+-- Operator evaluation (`tadic.op_eval`) algebra:
++ tadic.op_pow_zero (U : α → α) (x : α) : tadic.op_pow U 0 x = x := by rfl
+
++ tadic.op_pow_succ (U : α → α) (k : ℕ) (x : α) : tadic.op_pow U (k + 1) x = U (tadic.op_pow U k x)
+  unfold tadic.op_pow; rw [← succ_eq_add_one.nat, nat_rec_succ]
+
++ tadic.op_pow_add (U : α → α) (a b : ℕ) (x : α) :
+    tadic.op_pow U (a + b) x = tadic.op_pow U a (tadic.op_pow U b x)
+  apply nat.induct (fun a => tadic.op_pow U (a + b) x = tadic.op_pow U a (tadic.op_pow U b x))
+  · rw [zero_add.nat, tadic.op_pow_zero]
+  · intro a iha; have h : (a + 1) + b = (a + b) + 1 := by omega
+    rw [h, tadic.op_pow_succ, tadic.op_pow_succ, iha]
+
++ tadic.op_pow_add_v (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (U : α → α) (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b)) (k : ℕ) (a b : α) :
+    tadic.op_pow U k (vadd a b) = vadd (tadic.op_pow U k a) (tadic.op_pow U k b)
+  apply nat.induct (fun k => tadic.op_pow U k (vadd a b) = vadd (tadic.op_pow U k a) (tadic.op_pow U k b))
+  · rfl
+  · intro k ihk; rw [tadic.op_pow_succ, tadic.op_pow_succ, tadic.op_pow_succ, ihk, hU_add]
+
++ tadic.op_pow_smul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a)) (k : ℕ) (c : ℂ) (a : α) :
+    tadic.op_pow U k (vsmul c a) = vsmul c (tadic.op_pow U k a)
+  apply nat.induct (fun k => tadic.op_pow U k (vsmul c a) = vsmul c (tadic.op_pow U k a))
+  · rfl
+  · intro k ihk; rw [tadic.op_pow_succ, tadic.op_pow_succ, ihk, hU_smul]
+
++ tadic.op_pow_zero_v (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a)) (k : ℕ) :
+    tadic.op_pow U k vzero = vzero
+  apply nat.induct (fun k => tadic.op_pow U k vzero = vzero)
+  · rfl
+  · intro k ihk; rw [tadic.op_pow_succ, ihk, td_lin_zero vzero vadd vsmul hC U hU_smul]
+
++ tadic.op_pow_eig (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (lam : ℂ) (x : α) (heig : U x = vsmul lam x) (k : ℕ) :
+    tadic.op_pow U k x = vsmul (cpow_nat lam k) x
+  apply nat.induct (fun k => tadic.op_pow U k x = vsmul (cpow_nat lam k) x)
+  · rw [tadic.op_pow_zero, td_cpow_nat_zero, hC.smul_one]
+  · intro k ihk; rw [tadic.op_pow_succ, td_cpow_nat_succ, ihk, hU_smul, heig, ← hC.mul_smul]
+
++ tadic.op_eval_mono (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (d1 d2 : ℕ) (hle : d1 ≤ d2)
+    (p : ℕ → ℂ) (hp : tadic.is_poly d1 p) (x : α) :
+    tadic.op_eval vzero vadd vsmul U p d2 x = tadic.op_eval vzero vadd vsmul U p d1 x
+  have hrec : ∀ t : ℕ, tadic.op_eval vzero vadd vsmul U p (d1 + t) x = tadic.op_eval vzero vadd vsmul U p d1 x
+    apply nat.induct (fun t => tadic.op_eval vzero vadd vsmul U p (d1 + t) x = tadic.op_eval vzero vadd vsmul U p d1 x)
+    · rw [add_zero.nat]
+    · intro t iht; unfold tadic.op_eval at iht ⊢
+      have h1 : d1 + (t + 1) = (d1 + t) + 1 := by omega
+      rw [h1, val_mod.vsum_succ, hp (d1 + t) (by omega), hC.smul_zero_c, CMod.add_zero vzero vadd vsmul hC, iht]
+  have hd : d2 = d1 + (d2 - d1) := by omega
+  rw [hd]; exact hrec (d2 - d1)
+
++ tadic.op_eval_zero_v (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (p : ℕ → ℂ) (d : ℕ) :
+    tadic.op_eval vzero vadd vsmul U p d vzero = vzero
+  unfold tadic.op_eval
+  apply val_mod.vsum_zero_fn vzero vadd vsmul hC d
+  intro k _; rw [tadic.op_pow_zero_v vzero vadd vsmul hC U hU_smul k, CMod.smul_vzero vzero vadd vsmul hC]
+
++ tadic.op_eval_zero_p (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (d : ℕ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U tadic.poly_zero d x = vzero
+  unfold tadic.op_eval tadic.poly_zero
+  apply val_mod.vsum_zero_fn vzero vadd vsmul hC d
+  intro k _; rw [hC.smul_zero_c]
+
++ tadic.op_eval_const (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (d : ℕ) (hd : 1 ≤ d) (c : ℂ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_const c) d x = vsmul c x
+  rw [tadic.op_eval_mono vzero vadd vsmul hC U 1 d hd _ (tadic.is_poly_const c) x]
+  unfold tadic.op_eval tadic.poly_const
+  have h1 : (1 : ℕ) = 0 + 1 := by rfl
+  rw [h1, val_mod.vsum_succ, val_mod.vsum_zero, hC.zero_add, if_pos (by rfl), tadic.op_pow_zero]
+
++ tadic.op_eval_add (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (p1 p2 : ℕ → ℂ) (d : ℕ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_add p1 p2) d x =
+    vadd (tadic.op_eval vzero vadd vsmul U p1 d x) (tadic.op_eval vzero vadd vsmul U p2 d x)
+  unfold tadic.op_eval tadic.poly_add
+  rw [← val_mod.vsum_add vzero vadd vsmul hC d]
+  apply val_mod.vsum_congr; intro k _; rw [hC.add_smul]
+
++ tadic.op_eval_sub (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (p1 p2 : ℕ → ℂ) (d : ℕ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_sub p1 p2) d x =
+    glmod.sub vadd vsmul (tadic.op_eval vzero vadd vsmul U p1 d x) (tadic.op_eval vzero vadd vsmul U p2 d x)
+  unfold tadic.op_eval tadic.poly_sub glmod.sub glmod.neg
+  rw [val_mod.vsum_smul vzero vadd vsmul hC, ← val_mod.vsum_add vzero vadd vsmul hC d]
+  apply val_mod.vsum_congr; intro k _
+  rw [← hC.mul_smul, ← hC.add_smul]; congr 1; ring
+
++ tadic.op_eval_smul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (c : ℂ) (p : ℕ → ℂ) (d : ℕ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_smul c p) d x =
+    vsmul c (tadic.op_eval vzero vadd vsmul U p d x)
+  unfold tadic.op_eval tadic.poly_smul
+  rw [val_mod.vsum_smul vzero vadd vsmul hC]
+  apply val_mod.vsum_congr; intro k _; rw [hC.mul_smul]
+
++ tadic.op_eval_add_v (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (p : ℕ → ℂ) (d : ℕ) (a b : α) :
+    tadic.op_eval vzero vadd vsmul U p d (vadd a b) =
+    vadd (tadic.op_eval vzero vadd vsmul U p d a) (tadic.op_eval vzero vadd vsmul U p d b)
+  unfold tadic.op_eval
+  rw [← val_mod.vsum_add vzero vadd vsmul hC d]
+  apply val_mod.vsum_congr; intro k _
+  rw [tadic.op_pow_add_v vzero vadd vsmul U hU_add k a b, hC.smul_add]
+
++ tadic.op_eval_smul_v (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (p : ℕ → ℂ) (d : ℕ) (c : ℂ) (a : α) :
+    tadic.op_eval vzero vadd vsmul U p d (vsmul c a) =
+    vsmul c (tadic.op_eval vzero vadd vsmul U p d a)
+  unfold tadic.op_eval
+  rw [val_mod.vsum_smul vzero vadd vsmul hC]
+  apply val_mod.vsum_congr; intro k _
+  rw [tadic.op_pow_smul vzero vadd vsmul U hU_smul k c a, ← hC.mul_smul, ← hC.mul_smul, complex.mul_comm]
+
++ tadic.op_eval_X_mul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (p : ℕ → ℂ) (d : ℕ) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_X_mul p) (d + 1) x =
+    U (tadic.op_eval vzero vadd vsmul U p d x)
+  unfold tadic.op_eval tadic.poly_X_mul
+  rw [td_lin_vsum vzero vadd vsmul hC U hU_add hU_smul d]
+  have hsh : ∀ m : ℕ, ∀ f : ℕ → α, val_mod.vsum vzero vadd (m + 1) f = vadd (f 0) (val_mod.vsum vzero vadd m (fun k => f (k + 1)))
+    intro m f; apply nat.induct (fun r => val_mod.vsum vzero vadd (r + 1) f = vadd (f 0) (val_mod.vsum vzero vadd r (fun k => f (k + 1))))
+    · rw [val_mod.vsum_succ, val_mod.vsum_zero, val_mod.vsum_zero, hC.zero_add, CMod.add_zero vzero vadd vsmul hC]
+    · intro r ihr; rw [val_mod.vsum_succ, ihr, val_mod.vsum_succ, hC.add_assoc]
+  rw [hsh d _, if_pos (by rfl), hC.smul_zero_c, hC.zero_add]
+  apply val_mod.vsum_congr; intro k _
+  have h1 : k + 1 ≠ 0 := by omega
+  have h2 : k + 1 - 1 = k := by omega
+  rw [if_neg h1, h2, tadic.op_pow_succ, hU_smul]
+
++ tadic.op_eval_mul_linear (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (c : ℂ) (p : ℕ → ℂ) (d : ℕ) (hp : tadic.is_poly d p) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_mul_linear c p) (d + 1) x =
+    glmod.sub vadd vsmul (U (tadic.op_eval vzero vadd vsmul U p d x)) (vsmul c (tadic.op_eval vzero vadd vsmul U p d x))
+  unfold tadic.poly_mul_linear
+  rw [tadic.op_eval_sub vzero vadd vsmul hC U, tadic.op_eval_X_mul vzero vadd vsmul hC U hU_add hU_smul,
+      tadic.op_eval_smul vzero vadd vsmul hC U, tadic.op_eval_mono vzero vadd vsmul hC U d (d + 1) (by omega) p hp x]
+
++ tadic.op_eval_mul (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (d1 d2 : ℕ) (p1 p2 : ℕ → ℂ) (h1 : tadic.is_poly d1 p1) (h2 : tadic.is_poly d2 p2) (x : α) :
+    tadic.op_eval vzero vadd vsmul U (tadic.poly_mul p1 p2) (d1 + d2) x =
+    tadic.op_eval vzero vadd vsmul U p1 d1 (tadic.op_eval vzero vadd vsmul U p2 d2 x)
+  have hpow_vsum : ∀ (i m : ℕ) (f : ℕ → α),
+      tadic.op_pow U i (val_mod.vsum vzero vadd m f) = val_mod.vsum vzero vadd m (fun j => tadic.op_pow U i (f j))
+    intro i m f
+    apply nat.induct (fun i => tadic.op_pow U i (val_mod.vsum vzero vadd m f) = val_mod.vsum vzero vadd m (fun j => tadic.op_pow U i (f j)))
+    · rw [tadic.op_pow_zero]; apply val_mod.vsum_congr; intro j _; rw [tadic.op_pow_zero]
+    · intro r ihr; rw [tadic.op_pow_succ, ihr, td_lin_vsum vzero vadd vsmul hC U hU_add hU_smul m]
+      apply val_mod.vsum_congr; intro j _; rw [tadic.op_pow_succ]
+  unfold tadic.op_eval tadic.poly_mul
+  have hRHS : val_mod.vsum vzero vadd d1 (fun i => vsmul (p1 i) (tadic.op_pow U i (val_mod.vsum vzero vadd d2 (fun j => vsmul (p2 j) (tadic.op_pow U j x))))) =
+      val_mod.vsum vzero vadd d1 (fun i => val_mod.vsum vzero vadd d2 (fun j => vsmul (complex.mul (p1 i) (p2 j)) (tadic.op_pow U (i + j) x)))
+    apply val_mod.vsum_congr; intro i _
+    rw [hpow_vsum, val_mod.vsum_smul vzero vadd vsmul hC]
+    apply val_mod.vsum_congr; intro j _
+    rw [tadic.op_pow_smul vzero vadd vsmul U hU_smul i, ← hC.mul_smul, tadic.op_pow_add]
+  have hLHS : val_mod.vsum vzero vadd (d1 + d2) (fun k => vsmul (csum (k + 1) (fun i => complex.mul (p1 i) (p2 (k - i)))) (tadic.op_pow U k x)) =
+      val_mod.vsum vzero vadd (d1 + d2) (fun k => val_mod.vsum vzero vadd d1 (fun i => if i ≤ k then vsmul (complex.mul (p1 i) (p2 (k - i))) (tadic.op_pow U k x) else vzero))
+    apply val_mod.vsum_congr; intro k hk
+    rw [val_mod.vsum_csum_smul vzero vadd vsmul hC]
+    have hvsplit : ∀ (a b : ℕ) (f : ℕ → α), val_mod.vsum vzero vadd (a + b) f = vadd (val_mod.vsum vzero vadd a f) (val_mod.vsum vzero vadd b (fun r => f (a + r)))
+      intro a b f; apply nat.induct (fun b => val_mod.vsum vzero vadd (a + b) f = vadd (val_mod.vsum vzero vadd a f) (val_mod.vsum vzero vadd b (fun r => f (a + r))))
+      · rw [add_zero.nat, val_mod.vsum_zero, CMod.add_zero vzero vadd vsmul hC]
+      · intro r ihr; have h : a + (r + 1) = (a + r) + 1 := by omega
+        rw [h, val_mod.vsum_succ, ihr, val_mod.vsum_succ, hC.add_assoc]
+    by_cases hkd : k + 1 ≤ d1
+    · have hsplit : val_mod.vsum vzero vadd d1 (fun i => if i ≤ k then vsmul (complex.mul (p1 i) (p2 (k - i))) (tadic.op_pow U k x) else vzero) =
+          val_mod.vsum vzero vadd (k + 1) (fun i => vsmul (complex.mul (p1 i) (p2 (k - i))) (tadic.op_pow U k x))
+        have hpad : d1 = (k + 1) + (d1 - (k + 1)) := by omega
+        rw [hpad, hvsplit]
+        have hz : val_mod.vsum vzero vadd (d1 - (k + 1)) (fun r => if k + 1 + r ≤ k then vsmul (complex.mul (p1 (k + 1 + r)) (p2 (k - (k + 1 + r)))) (tadic.op_pow U k x) else vzero) = vzero
+          apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro r _; rw [if_neg (by omega)]
+        rw [hz, CMod.add_zero vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro i hi; rw [if_pos (by omega)]
+      exact hsplit.symm
+    · have hpad : k + 1 = d1 + (k + 1 - d1) := by omega
+      rw [hpad, hvsplit]
+      have hz : val_mod.vsum vzero vadd (k + 1 - d1) (fun r => vsmul (complex.mul (p1 (d1 + r)) (p2 (k - (d1 + r)))) (tadic.op_pow U k x)) = vzero
+        apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro r _; rw [h1 (d1 + r) (by omega), complex.mul_zero_l, hC.smul_zero_c]
+      rw [hz, CMod.add_zero vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro i hi; rw [if_pos (by omega)]
+  rw [hLHS, hRHS, val_mod.vsum_swap vzero vadd vsmul hC]
+  apply val_mod.vsum_congr; intro i hi
+  have hvsplit : ∀ (a b : ℕ) (f : ℕ → α), val_mod.vsum vzero vadd (a + b) f = vadd (val_mod.vsum vzero vadd a f) (val_mod.vsum vzero vadd b (fun r => f (a + r)))
+    intro a b f; apply nat.induct (fun b => val_mod.vsum vzero vadd (a + b) f = vadd (val_mod.vsum vzero vadd a f) (val_mod.vsum vzero vadd b (fun r => f (a + r))))
+    · rw [add_zero.nat, val_mod.vsum_zero, CMod.add_zero vzero vadd vsmul hC]
+    · intro r ihr; have h : a + (r + 1) = (a + r) + 1 := by omega
+      rw [h, val_mod.vsum_succ, ihr, val_mod.vsum_succ, hC.add_assoc]
+  have hpad : d1 + d2 = i + (d1 + d2 - i) := by omega
+  rw [hpad, hvsplit]
+  have hhead : val_mod.vsum vzero vadd i (fun k => if i ≤ k then vsmul (complex.mul (p1 i) (p2 (k - i))) (tadic.op_pow U k x) else vzero) = vzero
+    apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro k hk; rw [if_neg (by omega)]
+  rw [hhead, hC.zero_add]
+  have htail_pad : d1 + d2 - i = d2 + (d1 - i) := by omega
+  rw [htail_pad, hvsplit]
+  have htail : val_mod.vsum vzero vadd (d1 - i) (fun r => if i ≤ i + (d2 + r) then vsmul (complex.mul (p1 i) (p2 (i + (d2 + r) - i))) (tadic.op_pow U (i + (d2 + r)) x) else vzero) = vzero
+    apply val_mod.vsum_zero_fn vzero vadd vsmul hC; intro r _
+    have hsub : i + (d2 + r) - i = d2 + r := by omega
+    rw [if_pos (by omega), hsub, h2 (d2 + r) (by omega), complex.mul_zero_r, hC.smul_zero_c]
+  rw [htail, CMod.add_zero vzero vadd vsmul hC]; apply val_mod.vsum_congr; intro j _
+  have hsub : i + j - i = j := by omega
+  rw [if_pos (by omega), hsub]
+
++ tadic.op_eval_eig (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hC : CMod vzero vadd vsmul) (U : α → α) (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (lam : ℂ) (x : α) (heig : U x = vsmul lam x) (p : ℕ → ℂ) (d : ℕ) :
+    tadic.op_eval vzero vadd vsmul U p d x = vsmul (cpoly_eval p d lam) x
+  unfold tadic.op_eval cpoly_eval
+  rw [val_mod.vsum_csum_smul vzero vadd vsmul hC]
+  apply val_mod.vsum_congr; intro k _
+  rw [tadic.op_pow_eig vzero vadd vsmul hC U hU_smul lam x heig k, ← hC.mul_smul]
+
++ tadic.ip_op_eval (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip)
+    (U U' : α → α) (S : α → Prop)
+    (hS_U : ∀ v, S v → S (U v)) (hS_U' : ∀ v, S v → S (U' v))
+    (hadj : ∀ a b, S a → S b → ip (U' a) b = ip a (U b))
+    (p : ℕ → ℂ) (d : ℕ) (x y : α) (hx : S x) (hy : S y) :
+    ip (tadic.op_eval vzero vadd vsmul U' (tadic.poly_conj p) d x) y =
+    ip x (tadic.op_eval vzero vadd vsmul U p d y)
+  have hpow_S : ∀ (V : α → α), (∀ v, S v → S (V v)) → ∀ k v, S v → S (tadic.op_pow V k v)
+    intro V hSV k v hv
+    apply nat.induct (fun k => S (tadic.op_pow V k v))
+    · exact hv
+    · intro r ihr; rw [tadic.op_pow_succ]; exact hSV _ ihr
+  have hpow_adj : ∀ k : ℕ, ∀ a b, S a → S b → ip (tadic.op_pow U' k a) b = ip a (tadic.op_pow U k b)
+    apply nat.induct (fun k => ∀ a b, S a → S b → ip (tadic.op_pow U' k a) b = ip a (tadic.op_pow U k b))
+    · intro a b _ _; rfl
+    · intro k ihk a b ha hb
+      have hcomm : tadic.op_pow U (k + 1) b = tadic.op_pow U k (U b)
+        rw [tadic.op_pow_add U k 1 b]; congr 1
+        have h1 : (1 : ℕ) = 0 + 1 := by rfl
+        rw [h1, tadic.op_pow_succ, tadic.op_pow_zero]
+      rw [tadic.op_pow_succ, hcomm, hadj _ _ (hpow_S U' hS_U' k a ha) hb, ihk a (U b) ha (hS_U b hb)]
+  unfold tadic.op_eval tadic.poly_conj
+  rw [glmod.ip_vsum_right vzero vadd vsmul ip hC hB]
+  have hleft : ∀ m : ℕ, ip (val_mod.vsum vzero vadd m (fun k => vsmul (complex.conj (p k)) (tadic.op_pow U' k x))) y =
+      csum m (fun k => complex.mul (p k) (ip (tadic.op_pow U' k x) y))
+    apply nat.induct (fun m => ip (val_mod.vsum vzero vadd m (fun k => vsmul (complex.conj (p k)) (tadic.op_pow U' k x))) y = csum m (fun k => complex.mul (p k) (ip (tadic.op_pow U' k x) y)))
+    · rw [val_mod.vsum_zero, csum.zero, td_ip_zero_left vzero vadd vsmul ip hC hB y]
+    · intro m ihm
+      rw [val_mod.vsum_succ, csum.succ, td_ip_add_left vzero vadd vsmul ip hB, ihm,
+          td_ip_smul_left vzero vadd vsmul ip hB, complex.conj_conj]
+  rw [hleft d]; apply csum.congr; intro k _
+  rw [hB.ip_smul_right, hpow_adj k x y hx hy]
+
+-- ------------------------------------------------------------------------------------
+-- 2. Spherical Hecke Polynomial, Root Strings, & Duality
+-- ------------------------------------------------------------------------------------
+
+-> tadic.neg_one_pow (k : ℕ) : ℝ := nat_rec 1 (fun _ acc => -acc) k
+
+private + td_neg_one_pow_zero : tadic.neg_one_pow 0 = 1 := by rfl
+
+private + td_neg_one_pow_succ (k : ℕ) : tadic.neg_one_pow (k + 1) = -(tadic.neg_one_pow k)
+  unfold tadic.neg_one_pow; rw [← succ_eq_add_one.nat, nat_rec_succ]
+
+private + td_neg_one_pow_add (a b : ℕ) :
+    tadic.neg_one_pow (a + b) = tadic.neg_one_pow a * tadic.neg_one_pow b
+  apply nat.induct (fun b => tadic.neg_one_pow (a + b) = tadic.neg_one_pow a * tadic.neg_one_pow b)
+  · rw [add_zero.nat, td_neg_one_pow_zero]; ring
+  · intro b ihb; have h : a + (b + 1) = (a + b) + 1 := by omega
+    rw [h, td_neg_one_pow_succ, td_neg_one_pow_succ, ihb]; ring
+
+private + td_neg_one_pow_sq (k : ℕ) : tadic.neg_one_pow k * tadic.neg_one_pow k = 1
+  apply nat.induct (fun k => tadic.neg_one_pow k * tadic.neg_one_pow k = 1)
+  · rw [td_neg_one_pow_zero]; ring
+  · intro k ihk; rw [td_neg_one_pow_succ]; nlinarith
+
+private + td_neg_one_pow_ne_zero (k : ℕ) : tadic.neg_one_pow k ≠ 0
+  intro h; have h1 := td_neg_one_pow_sq k; rw [h] at h1; linarith
+
+-> tadic.choose2 (j : ℕ) : ℕ := j * (j - 1) / 2
+
+private + td_choose2_zero : tadic.choose2 0 = 0 := by unfold tadic.choose2; decide
+
+private + td_choose2_succ (m : ℕ) : tadic.choose2 (m + 1) = tadic.choose2 m + m
+  unfold tadic.choose2
+  have h1 : (m + 1) * (m + 1 - 1) = (m + 1) * m := by congr 1; omega
+  rw [h1]
+  have hstep_nat : ∀ k : ℕ, (k + 1) * (k + 1 - 1) = k * (k - 1) + 2 * k
+    intro k
+    by_cases hk0 : k = 0; (rw [hk0]; decide)
+    have hkm : k = (k - 1) + 1 := by omega
+    have h3 : k + 1 - 1 = k := by omega
+    rw [h3]
+    have hring : ((k - 1) + 1 + 1) * ((k - 1) + 1) = ((k - 1) + 1) * (k - 1) + 2 * ((k - 1) + 1) := by ring
+    rw [← hkm] at hring; exact hring
+  have heven : ∀ k : ℕ, 2 * (k * (k - 1) / 2) = k * (k - 1)
+    apply nat.induct (fun k => 2 * (k * (k - 1) / 2) = k * (k - 1))
+    · decide
+    · intro k ihk
+      rw [hstep_nat k, ← ihk]
+      have hdiv := div_mod_unique.nat (2 * (k * (k - 1) / 2) + 2 * k) 2 (k * (k - 1) / 2 + k) 0 (by omega) (by omega)
+      rw [← hdiv.1]; ring
+  have ha := heven (m + 1)
+  have hb := heven m
+  have h3 := hstep_nat m
+  rw [h1] at ha h3
+  omega
+
+private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
+    tadic.choose2 (N - d) + (N - 1) * d = tadic.choose2 N + tadic.choose2 d
+  have hrec : ∀ b : ℕ, ∀ N d : ℕ, b + d = N → tadic.choose2 b + (N - 1) * d = tadic.choose2 N + tadic.choose2 d
+    apply nat.induct (fun b => ∀ N d : ℕ, b + d = N → tadic.choose2 b + (N - 1) * d = tadic.choose2 N + tadic.choose2 d)
+    · intro N d h; have hdn : d = N := by omega
+      rw [hdn, td_choose2_zero]
+      by_cases hN0 : N = 0; (rw [hN0]; decide)
+      have h2 : 2 * tadic.choose2 N = N * (N - 1)
+        have hrec2 : ∀ k : ℕ, 2 * tadic.choose2 k = k * (k - 1)
+          apply nat.induct (fun k => 2 * tadic.choose2 k = k * (k - 1))
+          · rw [td_choose2_zero]; decide
+          · intro k ihk; rw [td_choose2_succ]
+            have h3 : (k + 1) * (k + 1 - 1) = k * (k - 1) + 2 * k
+              by_cases hk0 : k = 0; (rw [hk0]; decide)
+              have h4 : k + 1 - 1 = k := by omega
+              have h5 : k = (k - 1) + 1 := by omega
+              rw [h4]
+              have hring : ((k - 1) + 1 + 1) * ((k - 1) + 1) = ((k - 1) + 1) * (k - 1) + 2 * ((k - 1) + 1) := by ring
+              rw [← h5] at hring; exact hring
+            omega
+        exact hrec2 N
+      have hmul : (N - 1) * N = N * (N - 1) := by ring
+      omega
+    · intro b ihb N d h
+      have hN_eq : N = (b + d) + 1 := by omega
+      rw [hN_eq, td_choose2_succ b, td_choose2_succ (b + d)]
+      have hsub := ihb (b + d) d (by rfl)
+      by_cases hbd0 : b + d = 0
+      · have hb0 : b = 0 := by omega
+        have hd0 : d = 0 := by omega
+        rw [hb0, hd0, td_choose2_zero]; decide
+      · have h1 : (b + d) + 1 - 1 = (b + d - 1) + 1 := by omega
+        rw [h1]
+        have h2 : ((b + d - 1) + 1) * d = (b + d - 1) * d + d := by ring
+        omega
+  exact hrec (N - d) N d (by omega)
+
+-- Spherical Hecke polynomial `P_m(X) = ∑_{j=0}^m (-1)^j q^{choose2 j} t_j X^{m - j}`:
+-> tadic.hecke_poly (q : ℝ) (m : ℕ) (t : ℕ → ℂ) : ℕ → ℂ :=
+  fun k => if k ≤ m then
+    complex.mul (complex.of_real (tadic.neg_one_pow (m - k) * q ^ (tadic.choose2 (m - k)))) (t (m - k))
+  else complex.zero
+
++ tadic.is_poly_hecke_poly (q : ℝ) (m : ℕ) (t : ℕ → ℂ) :
+    tadic.is_poly (m + 1) (tadic.hecke_poly q m t)
+  intro k hk; unfold tadic.hecke_poly; rw [if_neg (by omega)]
+
++ tadic.hecke_poly_zero (q : ℝ) (t : ℕ → ℂ) (ht0 : t 0 = complex.one) :
+    tadic.hecke_poly q 0 t = tadic.poly_const complex.one
+  funext k; unfold tadic.hecke_poly tadic.poly_const
+  by_cases hk0 : k = 0
+  · rw [hk0, if_pos (by omega), if_pos (by rfl)]
+    have h0 : 0 - 0 = 0 := by rfl
+    rw [h0, td_neg_one_pow_zero, td_choose2_zero, pow_zero.real, ht0]
+    apply complex.ext <;> simp <;> ring
+  · rw [if_neg (by omega), if_neg hk0]
+
++ tadic.hecke_poly_succ (q : ℝ) (m : ℕ) (t : ℕ → ℂ) :
+    tadic.hecke_poly q (m + 1) t =
+    tadic.poly_add (tadic.poly_X_mul (tadic.hecke_poly q m t))
+      (tadic.poly_const (complex.mul (complex.of_real (tadic.neg_one_pow (m + 1) * q ^ (tadic.choose2 (m + 1)))) (t (m + 1))))
+  funext k; unfold tadic.hecke_poly tadic.poly_add tadic.poly_X_mul tadic.poly_const
+  by_cases hk0 : k = 0
+  · rw [hk0, if_pos (by omega), if_pos (by rfl), if_pos (by rfl)]
+    have h0 : m + 1 - 0 = m + 1 := by omega
+    rw [h0, complex.add_zero_l]
+  · rw [if_neg hk0, if_neg hk0, complex.add_zero_r]
+    by_cases hkm : k ≤ m + 1
+    · have h1 : k - 1 ≤ m := by omega
+      have h2 : m + 1 - k = m - (k - 1) := by omega
+      rw [if_pos hkm, if_pos h1, h2]
+    · rw [if_neg hkm, if_neg (by omega)]
+
++ tadic.hecke_poly_eval_eq (q : ℝ) (m : ℕ) (t : ℕ → ℂ) (z : ℂ) :
+    cpoly_eval (tadic.hecke_poly q m t) (m + 1) z =
+    csum (m + 1) (fun j => complex.mul
+      (complex.mul (complex.of_real (tadic.neg_one_pow j * q ^ (tadic.choose2 j))) (t j))
+      (cpow_nat z (m - j)))
+  unfold cpoly_eval
+  have hrev : ∀ (r : ℕ) (f : ℕ → ℂ), csum r (fun i => f (r - 1 - i)) = csum r f
+    intro r f
+    have hrec : ∀ s : ℕ, ∀ g : ℕ → ℂ, csum s (fun i => g (s - 1 - i)) = csum s g
+      apply nat.induct (fun s => ∀ g : ℕ → ℂ, csum s (fun i => g (s - 1 - i)) = csum s g)
+      · intro g; rw [csum.zero, csum.zero]
+      · intro s ihs g
+        have hsh : ∀ r0 : ℕ, ∀ h : ℕ → ℂ, csum (r0 + 1) h = complex.add (h 0) (csum r0 (fun i => h (i + 1)))
+          intro r0 h; apply nat.induct (fun u => csum (u + 1) h = complex.add (h 0) (csum u (fun i => h (i + 1))))
+          · rw [csum.succ, csum.zero, csum.zero]; ring
+          · intro u ihu; rw [csum.succ, ihu, csum.succ]; ring
+        rw [hsh s (fun i => g (s + 1 - 1 - i))]
+        have h0 : s + 1 - 1 - 0 = s := by omega
+        rw [h0]
+        have hc : csum s (fun i => g (s + 1 - 1 - (i + 1))) = csum s (fun i => g (s - 1 - i))
+          apply csum.congr; intro i _; have hi : s + 1 - 1 - (i + 1) = s - 1 - i := by omega; rw [hi]
+        rw [hc, ihs g, csum.succ]; ring
+    exact hrec r f
+  rw [← hrev (m + 1) (fun k => complex.mul (tadic.hecke_poly q m t k) (cpow_nat z k))]
+  apply csum.congr; intro j hj
+  have h1 : m + 1 - 1 - j = m - j := by omega
+  have h2 : m - j ≤ m := by omega
+  have h3 : m - (m - j) = j := by omega
+  rw [h1]; unfold tadic.hecke_poly; rw [if_pos h2, h3]
+
+-- Unitary duality of the spherical Hecke polynomial (`ChainLemma.lean:172-179`):
++ tadic.hecke_poly_dual (q : ℝ) (N : ℕ) (t : ℕ → ℂ)
+    (hdual : ∀ d ≤ N, t d = complex.mul (t N) (complex.conj (t (N - d))))
+    (w z : ℂ) (hwz : complex.mul w (complex.conj z) = cpow_nat (complex.of_real q) (N - 1)) :
+    complex.mul (complex.of_real (q ^ (tadic.choose2 N))) (cpoly_eval (tadic.hecke_poly q N t) (N + 1) w) =
+    complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.mul (t N) (cpow_nat w N)))
+                (complex.conj (cpoly_eval (tadic.hecke_poly q N t) (N + 1) z))
+  rw [tadic.hecke_poly_eval_eq, tadic.hecke_poly_eval_eq, td_conj_csum, ← csum.scale_left, ← csum.scale_left]
+  have hrev : ∀ (r : ℕ) (f : ℕ → ℂ), csum r (fun i => f (r - 1 - i)) = csum r f
+    intro r f
+    have hrec : ∀ s : ℕ, ∀ g : ℕ → ℂ, csum s (fun i => g (s - 1 - i)) = csum s g
+      apply nat.induct (fun s => ∀ g : ℕ → ℂ, csum s (fun i => g (s - 1 - i)) = csum s g)
+      · intro g; rw [csum.zero, csum.zero]
+      · intro s ihs g
+        have hsh : ∀ r0 : ℕ, ∀ h : ℕ → ℂ, csum (r0 + 1) h = complex.add (h 0) (csum r0 (fun i => h (i + 1)))
+          intro r0 h; apply nat.induct (fun u => csum (u + 1) h = complex.add (h 0) (csum u (fun i => h (i + 1))))
+          · rw [csum.succ, csum.zero, csum.zero]; ring
+          · intro u ihu; rw [csum.succ, ihu, csum.succ]; ring
+        rw [hsh s (fun i => g (s + 1 - 1 - i))]
+        have h0 : s + 1 - 1 - 0 = s := by omega
+        rw [h0]
+        have hc : csum s (fun i => g (s + 1 - 1 - (i + 1))) = csum s (fun i => g (s - 1 - i))
+          apply csum.congr; intro i _; have hi : s + 1 - 1 - (i + 1) = s - 1 - i := by omega; rw [hi]
+        rw [hc, ihs g, csum.succ]; ring
+    exact hrec r f
+  rw [← hrev (N + 1) (fun b => complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.mul (t N) (cpow_nat w N)))
+      (complex.conj (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow b * q ^ (tadic.choose2 b))) (t b)) (cpow_nat z (N - b)))))]
+  apply csum.congr; intro d hd
+  have hdn : d ≤ N := by omega
+  have h1 : N + 1 - 1 - d = N - d := by omega
+  have h2 : N - (N - d) = d := by omega
+  rw [h1, h2, complex.conj_mul, complex.conj_mul, complex.conj_of_real, td_cpow_nat_conj]
+  have hpow_w : cpow_nat w N = complex.mul (cpow_nat w (N - d)) (cpow_nat w d)
+    have hnd : N = (N - d) + d := by omega
+    rw [← td_cpow_nat_add, ← hnd]
+  have hpow_wz : complex.mul (cpow_nat w d) (cpow_nat (complex.conj z) d) =
+      complex.of_real (q ^ ((N - 1) * d))
+    rw [← td_cpow_nat_mul, hwz, td_cpow_nat_of_real, td_cpow_nat_of_real]
+    have hp : (q ^ (N - 1)) ^ d = q ^ ((N - 1) * d)
+      apply nat.induct (fun d => (q ^ (N - 1)) ^ d = q ^ ((N - 1) * d))
+      · rw [mul_zero.nat, pow_zero.real, pow_zero.real]
+      · intro r ihr; have hm : (N - 1) * (r + 1) = (N - 1) * r + (N - 1) := by ring
+        rw [pow_succ.real, ihr, hm, pow_add.real]
+    rw [hp]
+  have hsign : tadic.neg_one_pow N * tadic.neg_one_pow (N - d) = tadic.neg_one_pow d
+    have hnd : N = (N - d) + d := by omega
+    have h3 : tadic.neg_one_pow N = tadic.neg_one_pow (N - d) * tadic.neg_one_pow d := by rw [← td_neg_one_pow_add, ← hnd]
+    rw [h3]
+    have h4 : (tadic.neg_one_pow (N - d) * tadic.neg_one_pow d) * tadic.neg_one_pow (N - d) =
+        (tadic.neg_one_pow (N - d) * tadic.neg_one_pow (N - d)) * tadic.neg_one_pow d := by ring
+    rw [h4, td_neg_one_pow_sq]; ring
+  have hqexp : q ^ (tadic.choose2 (N - d)) * q ^ ((N - 1) * d) =
+      q ^ (tadic.choose2 N) * q ^ (tadic.choose2 d)
+    rw [← pow_add.real, ← pow_add.real, td_choose2_dual N d hdn]
+  have hrearr :
+      complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.mul (cpow_nat w N) (t N)))
+                  (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))) (complex.conj (t (N - d)))) (cpow_nat (complex.conj z) d)) =
+      complex.mul
+        (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))))
+        (complex.mul (complex.mul (t N) (complex.conj (t (N - d))))
+                     (complex.mul (cpow_nat w (N - d)) (complex.mul (cpow_nat w d) (cpow_nat (complex.conj z) d))))
+    rw [hpow_w]; ring
+  have hLHS_r : complex.mul (complex.of_real (q ^ (tadic.choose2 N)))
+      (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow d * q ^ (tadic.choose2 d))) (t d)) (cpow_nat w (N - d))) =
+      complex.mul (complex.of_real (tadic.neg_one_pow d * (q ^ (tadic.choose2 N) * q ^ (tadic.choose2 d))))
+                  (complex.mul (t d) (cpow_nat w (N - d)))
+    have hmul : complex.mul (complex.of_real (q ^ (tadic.choose2 N))) (complex.of_real (tadic.neg_one_pow d * q ^ (tadic.choose2 d))) =
+        complex.of_real (tadic.neg_one_pow d * (q ^ (tadic.choose2 N) * q ^ (tadic.choose2 d)))
+      rw [← complex.of_real_mul]; congr 1; ring
+    rw [← complex.mul_assoc, ← complex.mul_assoc, hmul]; ring
+  have hRHS_r : complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.mul (t N) (cpow_nat w N)))
+      (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))) (complex.conj (t (N - d)))) (cpow_nat (complex.conj z) d)) =
+      complex.mul (complex.of_real (tadic.neg_one_pow d * (q ^ (tadic.choose2 N) * q ^ (tadic.choose2 d))))
+                  (complex.mul (t d) (cpow_nat w (N - d)))
+    have hsw : complex.mul (t N) (cpow_nat w N) = complex.mul (cpow_nat w N) (t N) := by ring
+    rw [hsw, hrearr, hpow_wz, ← hdual d hdn]
+    have hcoef : complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))))
+                             (complex.of_real (q ^ ((N - 1) * d))) =
+        complex.of_real (tadic.neg_one_pow d * (q ^ (tadic.choose2 N) * q ^ (tadic.choose2 d)))
+      rw [← complex.of_real_mul, ← complex.of_real_mul]; congr 1
+      have h5 : tadic.neg_one_pow N * (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d))) * q ^ ((N - 1) * d) =
+          (tadic.neg_one_pow N * tadic.neg_one_pow (N - d)) * (q ^ (tadic.choose2 (N - d)) * q ^ ((N - 1) * d)) := by ring
+      rw [h5, hsign, hqexp]
+    have h6 : complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))))
+                          (complex.mul (t d) (complex.mul (cpow_nat w (N - d)) (complex.of_real (q ^ ((N - 1) * d))))) =
+        complex.mul (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow N)) (complex.of_real (tadic.neg_one_pow (N - d) * q ^ (tadic.choose2 (N - d)))))
+                                 (complex.of_real (q ^ ((N - 1) * d))))
+                    (complex.mul (t d) (cpow_nat w (N - d))) := by ring
+    rw [h6, hcoef]
+  rw [hLHS_r, hRHS_r]
+
+-- Root string predicate (`ChainLemma.lean:65`):
+-- `P(d * X) = (∏_{i < k} (X - q^i)) * S` and `R = S * F`.
+-> tadic.has_root_string (P : ℕ → ℂ) (dP : ℕ) (R : ℕ → ℂ) (dR : ℕ) (q : ℝ) (d : ℂ) (k : ℕ) : Prop :=
+  ∃ (S : ℕ → ℂ) (dS : ℕ) (F : ℕ → ℂ) (dF : ℕ),
+    tadic.is_poly dS S ∧ tadic.is_poly dF F ∧
+    tadic.poly_scale d P = tadic.poly_mul (tadic.poly_lin_prod (fun i => cpow_nat (complex.of_real q) i) k) S ∧
+    R = tadic.poly_mul S F
+
+-- ------------------------------------------------------------------------------------
+-- 3. Main Theorems: Tadić's Chain Lemma & Root String Theorem (`ChainLemma.lean:79-182`)
+-- ------------------------------------------------------------------------------------
+
++ tadic.chain_lemma (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip)
+    (n : ℕ) (q : ℝ) (hq : 1 < q) (t : ℕ → ℂ) (ht0 : t 0 = complex.one) (htN : t (n + 1) ≠ complex.zero)
+    (U U' : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (hU'_add : ∀ a b, U' (vadd a b) = vadd (U' a) (U' b))
+    (hU'_smul : ∀ c a, U' (vsmul c a) = vsmul c (U' a))
+    (S : α → Prop)
+    (hS_zero : S vzero)
+    (hS_add : ∀ a b, S a → S b → S (vadd a b))
+    (hS_smul : ∀ c a, S a → S (vsmul c a))
+    (hS_U : ∀ a, S a → S (U a))
+    (hS_U' : ∀ a, S a → S (U' a))
+    (hadj : ∀ a b, S a → S b → ip (U' a) b = ip a (U b))
+    (x : α) (hx0 : x ≠ vzero) (y : ℕ → α)
+    (hy0 : y 0 = x) (hytop : y (n + 1) = vzero) (hSy : ∀ j ≤ n, S (y j))
+    (hU_count : ∀ j ≤ n, U (y j) = vsmul (cpow_nat (complex.of_real q) j)
+      (glmod.sub vadd vsmul (vsmul (t (j + 1)) x) (y (j + 1))))
+    (hU'_x : vsmul (t (n + 1)) (U' x) = vsmul (cpow_nat (complex.of_real q) n) (y n))
+    (hU'_count : ∀ i < n, U' (y (i + 1)) = glmod.sub vadd vsmul
+      (vsmul (complex.mul (t (i + 1)) (complex.inv (cpow_nat (complex.of_real q) (i + 1)))) (U' x))
+      (vsmul (cpow_nat (complex.of_real q) (n - i - 1)) (y i))) :
+    (∀ c : ℂ, cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) c = complex.zero →
+      cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) (complex.mul (complex.of_real q) c) ≠ complex.zero →
+      q ^ (n + 1) / (q ^ 2) ≤ complex.norm_sq c) ∧
+    (∀ (d : ℂ), d ≠ complex.zero → ∀ (k dR : ℕ) (R : ℕ → ℂ), tadic.is_poly dR R →
+      tadic.has_root_string (tadic.hecke_poly q (n + 1) t) (n + 2) R dR q (complex.inv d) (k + 1) →
+      ∀ v : α, S v →
+        ip x (tadic.op_eval vzero vadd vsmul U
+          (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat (complex.of_real q) k) R)) (dR + 1) v) = complex.zero)
+  set qc := complex.of_real q with hqc_def
+  have hq_pos : 0 < q := by linarith
+  have hq_ne : q ≠ 0 := by linarith
+  have hqc_ne : qc ≠ complex.zero := by rw [hqc_def]; exact td_of_real_ne_zero q hq_ne
+  have hqc_pow_ne : ∀ k : ℕ, cpow_nat qc k ≠ complex.zero := td_cpow_nat_ne_zero qc hqc_ne
+  have hSx : S x := by rw [← hy0]; exact hSy 0 (by omega)
+  have hJ : ∀ a b, S a → S b → ip (U a) b = ip a (U' b)
+    intro a b ha hb
+    rw [← hB.ip_conj_symm b (U a), ← hadj b a hb ha, hB.ip_conj_symm]
+  have hS_op_eval : ∀ (V : α → α), (∀ a, S a → S (V a)) → ∀ (p : ℕ → ℂ) (d : ℕ) (a : α), S a →
+      S (tadic.op_eval vzero vadd vsmul V p d a)
+    intro V hSV p d a ha; unfold tadic.op_eval
+    have hpow_S : ∀ k : ℕ, S (tadic.op_pow V k a)
+      apply nat.induct (fun k => S (tadic.op_pow V k a))
+      · exact ha
+      · intro k ihk; rw [tadic.op_pow_succ]; exact hSV _ ihk
+    apply nat.induct (fun m => S (val_mod.vsum vzero vadd m (fun k => vsmul (p k) (tadic.op_pow V k a))))
+    · rw [val_mod.vsum_zero]; exact hS_zero
+    · intro m ihm; rw [val_mod.vsum_succ]; exact hS_add _ _ ihm (hS_smul (p m) _ (hpow_S m))
+  have hU'_x_eq : U' x = vsmul (complex.mul (cpow_nat qc n) (complex.inv (t (n + 1)))) (y n)
+    have h1 : vsmul (complex.inv (t (n + 1))) (vsmul (t (n + 1)) (U' x)) =
+        vsmul (complex.inv (t (n + 1))) (vsmul (cpow_nat qc n) (y n)) := by rw [hU'_x]
+    rw [← hC.mul_smul, ← hC.mul_smul, complex.mul_comm (complex.inv (t (n + 1))) (t (n + 1)),
+        complex.mul_inv_cancel (t (n + 1)) htN, hC.smul_one, complex.mul_comm] at h1
+    exact h1
+  have hU_yn : U (y n) = vsmul (complex.mul (cpow_nat qc n) (t (n + 1))) x
+    rw [hU_count n (by omega), hytop]
+    have hsub0 : glmod.sub vadd vsmul (vsmul (t (n + 1)) x) vzero = vsmul (t (n + 1)) x
+      unfold glmod.sub glmod.neg; rw [CMod.smul_vzero vzero vadd vsmul hC, CMod.add_zero vzero vadd vsmul hC]
+    rw [hsub0, ← hC.mul_smul]
+  have hUU'x : U (U' x) = vsmul (cpow_nat qc (n + n)) x
+    rw [hU'_x_eq, hU_smul, hU_yn, ← hC.mul_smul, td_cpow_nat_add]
+    congr 1
+    have h1 : complex.mul (complex.mul (cpow_nat qc n) (complex.inv (t (n + 1)))) (complex.mul (cpow_nat qc n) (t (n + 1))) =
+        complex.mul (complex.mul (t (n + 1)) (complex.inv (t (n + 1)))) (complex.mul (cpow_nat qc n) (cpow_nat qc n)) := by ring
+    rw [h1, complex.mul_inv_cancel (t (n + 1)) htN, complex.one_mul]
+  -- Core inductive claim `ha`: for every `m ≤ n + 1`,
+  --   (1) `P_m(U) x = ((-1)^m q^{choose2 m}) • y m`, and
+  --   (2) for every `c : ℂ`, `∃ D` (`is_poly m D`) with `(X - c) D = P_m - P_m(c)` and
+  --       `c • U'(D(U) x) = (P_m(q c) / q^m) • U' x + (q^n / q) • D(U) x - U'(P_m(U) x)`!
+  set qnm1 := complex.mul (cpow_nat qc n) (complex.inv qc) with hqnm1_def
+  have ha : ∀ m ≤ n + 1,
+      tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x =
+        vsmul (complex.of_real (tadic.neg_one_pow m * q ^ (tadic.choose2 m))) (y m) ∧
+      ∀ c : ℂ, ∃ D : ℕ → ℂ, tadic.is_poly m D ∧
+        tadic.poly_mul_linear c D =
+          tadic.poly_sub (tadic.hecke_poly q m t) (tadic.poly_const (cpoly_eval (tadic.hecke_poly q m t) (m + 1) c)) ∧
+        vsmul c (U' (tadic.op_eval vzero vadd vsmul U D m x)) =
+          glmod.sub vadd vsmul
+            (vadd (vsmul (complex.mul (cpoly_eval (tadic.hecke_poly q m t) (m + 1) (complex.mul qc c)) (complex.inv (cpow_nat qc m))) (U' x))
+                  (vsmul qnm1 (tadic.op_eval vzero vadd vsmul U D m x)))
+            (U' (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x))
+    apply nat.induct (fun m => m ≤ n + 1 →
+      tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x =
+        vsmul (complex.of_real (tadic.neg_one_pow m * q ^ (tadic.choose2 m))) (y m) ∧
+      ∀ c : ℂ, ∃ D : ℕ → ℂ, tadic.is_poly m D ∧
+        tadic.poly_mul_linear c D =
+          tadic.poly_sub (tadic.hecke_poly q m t) (tadic.poly_const (cpoly_eval (tadic.hecke_poly q m t) (m + 1) c)) ∧
+        vsmul c (U' (tadic.op_eval vzero vadd vsmul U D m x)) =
+          glmod.sub vadd vsmul
+            (vadd (vsmul (complex.mul (cpoly_eval (tadic.hecke_poly q m t) (m + 1) (complex.mul qc c)) (complex.inv (cpow_nat qc m))) (U' x))
+                  (vsmul qnm1 (tadic.op_eval vzero vadd vsmul U D m x)))
+            (U' (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x)))
+    · intro _
+      have hp0 := tadic.hecke_poly_zero q t ht0
+      have hev0 : ∀ z : ℂ, cpoly_eval (tadic.hecke_poly q 0 t) 1 z = complex.one := by
+        intro z; rw [hp0]; exact tadic.poly_eval_const 1 (by omega) complex.one z
+      have hop0 : tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q 0 t) 1 x = x
+        rw [hp0, tadic.op_eval_const vzero vadd vsmul hC U 1 (by omega) complex.one x, hC.smul_one]
+      have h01 : (0 : ℕ) + 1 = 1 := by rfl
+      refine ⟨?_, ?_⟩
+      · rw [h01, hop0, td_neg_one_pow_zero, td_choose2_zero, pow_zero.real, hy0]
+        have ho1 : complex.of_real (1 * 1) = complex.one := by apply complex.ext <;> simp <;> ring
+        rw [ho1, hC.smul_one]
+      · intro c; refine ⟨tadic.poly_zero, tadic.is_poly_zero 0, ?_, ?_⟩
+        · funext k; rw [h01, hev0 c, hp0]; unfold tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul tadic.poly_smul tadic.poly_zero tadic.poly_const
+          by_cases hk0 : k = 0; (rw [hk0, if_pos (by rfl), if_pos (by rfl)]; ring); (rw [if_neg hk0, if_neg hk0]; ring)
+        · rw [h01, tadic.op_eval_zero_p vzero vadd vsmul hC U 0 x, td_lin_zero vzero vadd vsmul hC U' hU'_smul,
+              CMod.smul_vzero vzero vadd vsmul hC, CMod.smul_vzero vzero vadd vsmul hC,
+              CMod.add_zero vzero vadd vsmul hC, hev0, hop0, td_cpow_nat_zero]
+          have h1 : complex.mul complex.one (complex.inv complex.one) = complex.one := complex.mul_inv_cancel complex.one (by intro h; have hre : complex.one.re = complex.zero.re := by rw [h]; unfold complex.one complex.zero at hre; simp at hre; linarith)
+          rw [h1, hC.smul_one]; unfold glmod.sub; rw [glmod.add_neg_self vzero vadd vsmul hC]
+    · intro m ihm hm
+      have ih := ihm (by omega)
+      have hm2 : m + 1 + 1 = m + 2 := by omega
+      rw [hm2]
+      set α := complex.mul (complex.of_real (tadic.neg_one_pow (m + 1) * q ^ (tadic.choose2 (m + 1)))) (t (m + 1)) with hα_def
+      have hp_succ : tadic.hecke_poly q (m + 1) t =
+          tadic.poly_add (tadic.poly_X_mul (tadic.hecke_poly q m t)) (tadic.poly_const α) := by
+        rw [hα_def]; exact tadic.hecke_poly_succ q m t
+      have hPm_U : tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q (m + 1) t) (m + 2) x =
+          vsmul (complex.of_real (tadic.neg_one_pow (m + 1) * q ^ (tadic.choose2 (m + 1)))) (y (m + 1))
+        rw [hp_succ, tadic.op_eval_add vzero vadd vsmul hC U, ← hm2,
+            tadic.op_eval_X_mul vzero vadd vsmul hC U hU_add hU_smul,
+            tadic.op_eval_const vzero vadd vsmul hC U (m + 1 + 1) (by omega) α x,
+            ih.1, hU_smul, hU_count m (by omega), ← hC.mul_smul, td_smul_sub vzero vadd vsmul hC, ← hC.mul_smul]
+        have hmul_q : complex.mul (complex.of_real (tadic.neg_one_pow m * q ^ (tadic.choose2 m))) (cpow_nat qc m) =
+            complex.neg (complex.of_real (tadic.neg_one_pow (m + 1) * q ^ (tadic.choose2 (m + 1))))
+          rw [hqc_def, td_cpow_nat_of_real, ← complex.of_real_mul, td_neg_one_pow_succ, td_choose2_succ, pow_add.real]
+          apply complex.ext <;> simp <;> ring
+        rw [hmul_q, hα_def]
+        set K := complex.of_real (tadic.neg_one_pow (m + 1) * q ^ (tadic.choose2 (m + 1)))
+        unfold glmod.sub glmod.neg
+        rw [← hC.mul_smul]
+        have h1 : complex.mul (complex.neg K) (t (m + 1)) = complex.neg (complex.mul K (t (m + 1))) := by ring
+        have h2 : complex.mul (complex.neg complex.one) (complex.neg K) = K := by ring
+        rw [h1, h2, hC.add_comm (vsmul (complex.neg (complex.mul K (t (m + 1)))) x),
+            hC.add_assoc, ← hC.add_smul]
+        have h3 : complex.add (complex.neg (complex.mul K (t (m + 1)))) (complex.mul K (t (m + 1))) = complex.zero := by ring
+        rw [h3, hC.smul_zero_c, CMod.add_zero vzero vadd vsmul hC]
+      refine ⟨hPm_U, ?_⟩
+      intro c
+      obtain ⟨D, hD_p, hD_eq, hD_U'⟩ := ih.2 c
+      set D' := tadic.poly_add (tadic.poly_smul c D) (tadic.hecke_poly q m t) with hD'_def
+      have hD'_p : tadic.is_poly (m + 1) D'
+        rw [hD'_def]
+        exact tadic.is_poly_add (m + 1) (tadic.poly_smul c D) (tadic.hecke_poly q m t) (tadic.is_poly_smul (m + 1) c D (tadic.is_poly_mono m (m + 1) (by omega) D hD_p)) (tadic.is_poly_hecke_poly q m t)
+      have hPm1_ev : ∀ z : ℂ, cpoly_eval (tadic.hecke_poly q (m + 1) t) (m + 2) z =
+          complex.add (complex.mul z (cpoly_eval (tadic.hecke_poly q m t) (m + 1) z)) α
+        intro z; rw [hp_succ, tadic.poly_eval_add, ← hm2, tadic.poly_eval_X_mul, tadic.poly_eval_const (m + 1 + 1) (by omega)]
+      have hD'_eq : tadic.poly_mul_linear c D' =
+          tadic.poly_sub (tadic.hecke_poly q (m + 1) t) (tadic.poly_const (cpoly_eval (tadic.hecke_poly q (m + 1) t) (m + 2) c))
+        funext k; rw [hD'_def, hPm1_ev c, hp_succ]
+        have hDk : tadic.poly_mul_linear c D k =
+            tadic.poly_sub (tadic.hecke_poly q m t) (tadic.poly_const (cpoly_eval (tadic.hecke_poly q m t) (m + 1) c)) k := by rw [hD_eq]
+        unfold tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul tadic.poly_smul tadic.poly_add tadic.poly_const at hDk ⊢
+        by_cases hk0 : k = 0
+        · rw [hk0, if_pos (by rfl), if_pos (by rfl)] at hDk
+          rw [hk0, if_pos (by rfl), if_pos (by rfl), if_pos (by rfl), if_pos (by rfl)]
+          have h1 : complex.mul c (complex.sub complex.zero (complex.mul c (D 0))) =
+              complex.mul c (complex.sub (tadic.hecke_poly q m t 0) (cpoly_eval (tadic.hecke_poly q m t) (m + 1) c)) := by rw [hDk]
+          have h2 : complex.sub complex.zero (complex.mul c (complex.add (complex.mul c (D 0)) (tadic.hecke_poly q m t 0))) =
+              complex.add (complex.mul c (complex.sub complex.zero (complex.mul c (D 0)))) (complex.neg (complex.mul c (tadic.hecke_poly q m t 0))) := by ring
+          rw [h2, h1]; ring
+        · rw [if_neg hk0, if_neg hk0] at hDk
+          rw [if_neg hk0, if_neg hk0, if_neg hk0, if_neg hk0]
+          have h1 : complex.mul c (complex.sub (D (k - 1)) (complex.mul c (D k))) =
+              complex.mul c (complex.sub (tadic.hecke_poly q m t k) complex.zero) := by rw [hDk]
+          have h2 : complex.sub (complex.add (complex.mul c (D (k - 1))) (tadic.hecke_poly q m t (k - 1)))
+                                (complex.mul c (complex.add (complex.mul c (D k)) (tadic.hecke_poly q m t k))) =
+              complex.add (complex.mul c (complex.sub (D (k - 1)) (complex.mul c (D k))))
+                          (complex.sub (tadic.hecke_poly q m t (k - 1)) (complex.mul c (tadic.hecke_poly q m t k))) := by ring
+          rw [h2, h1]; ring
+      -- Check the core cancellation identity `U'(P_{m+1}(U) x) = (α / q^{m+1}) • U' x + (q^n / q) • P_m(U) x`:
+      have hcancel : U' (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q (m + 1) t) (m + 2) x) =
+          vadd (vsmul (complex.mul α (complex.inv (cpow_nat qc (m + 1)))) (U' x))
+               (vsmul qnm1 (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x))
+        rw [hPm_U, ih.1, hU'_smul, ← hC.mul_smul]
+        by_cases hmlt : m < n
+        · rw [hU'_count m hmlt, td_smul_sub vzero vadd vsmul hC, ← hC.mul_smul, ← hC.mul_smul]
+          unfold glmod.sub glmod.neg; rw [← hC.mul_smul]
+          congr 1
+          · rw [hα_def]; congr 1; ring
+          · congr 1
+            rw [hqnm1_def, hqc_def, td_cpow_nat_of_real, td_cpow_nat_of_real,
+                td_of_real_inv q hq_ne, td_neg_one_pow_succ, td_choose2_succ]
+            have h1 : complex.mul (complex.neg complex.one) (complex.mul (complex.of_real (-(tadic.neg_one_pow m) * q ^ (tadic.choose2 m + m))) (complex.of_real (q ^ (n - m - 1)))) =
+                complex.of_real (tadic.neg_one_pow m * (q ^ (tadic.choose2 m + m) * q ^ (n - m - 1)))
+              rw [← complex.of_real_mul]; apply complex.ext <;> simp <;> ring
+            have h2 : complex.mul (complex.mul (complex.of_real (q ^ n)) (complex.of_real (1 / q))) (complex.of_real (tadic.neg_one_pow m * q ^ (tadic.choose2 m))) =
+                complex.of_real (tadic.neg_one_pow m * ((q ^ n * (1 / q)) * q ^ (tadic.choose2 m)))
+              rw [← complex.of_real_mul, ← complex.of_real_mul]; congr 1; ring
+            rw [h1, h2]; congr 1
+            have hexp : q ^ (tadic.choose2 m + m) * q ^ (n - m - 1) = (q ^ n * (1 / q)) * q ^ (tadic.choose2 m)
+              have hn_eq : n = (n - 1) + 1 := by omega
+              have hqn : q ^ n = q ^ (n - 1) * q := by rw [← pow_succ.real, ← hn_eq]
+              have heq_e : tadic.choose2 m + m + (n - m - 1) = (n - 1) + tadic.choose2 m := by omega
+              rw [← pow_add.real, heq_e, pow_add.real, hqn]; field_simp [hq_ne]
+            rw [hexp]
+        · have hmn : m = n := by omega
+          rw [hmn, hytop, td_lin_zero vzero vadd vsmul hC U' hU'_smul, CMod.smul_vzero vzero vadd vsmul hC,
+              hU'_x_eq, ← hC.mul_smul, ← hC.add_smul]
+          have hcoef0 : complex.add
+              (complex.mul (complex.mul α (complex.inv (cpow_nat qc (n + 1))))
+                           (complex.mul (cpow_nat qc n) (complex.inv (t (n + 1)))))
+              (complex.mul qnm1 (complex.of_real (tadic.neg_one_pow n * q ^ (tadic.choose2 n)))) = complex.zero
+            rw [hα_def, hmn, hqnm1_def]
+            have hrearr : complex.mul (complex.mul (complex.mul (complex.of_real (tadic.neg_one_pow (n + 1) * q ^ (tadic.choose2 (n + 1)))) (t (n + 1))) (complex.inv (cpow_nat qc (n + 1))))
+                                      (complex.mul (cpow_nat qc n) (complex.inv (t (n + 1)))) =
+                complex.mul (complex.mul (t (n + 1)) (complex.inv (t (n + 1))))
+                            (complex.mul (complex.of_real (tadic.neg_one_pow (n + 1) * q ^ (tadic.choose2 (n + 1))))
+                                         (complex.mul (cpow_nat qc n) (complex.inv (cpow_nat qc (n + 1))))) := by ring
+            rw [hrearr, complex.mul_inv_cancel (t (n + 1)) htN, complex.one_mul,
+                hqc_def, td_cpow_nat_of_real, td_cpow_nat_of_real, td_of_real_inv (q ^ (n + 1)) (by have := pow_pos.real q (n + 1) hq_pos; linarith),
+                td_of_real_inv q hq_ne, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_add]
+            have hz_r : tadic.neg_one_pow (n + 1) * q ^ (tadic.choose2 (n + 1)) * (q ^ n * (1 / q ^ (n + 1))) +
+                q ^ n * (1 / q) * (tadic.neg_one_pow n * q ^ (tadic.choose2 n)) = 0
+              rw [td_neg_one_pow_succ, td_choose2_succ, pow_add.real, pow_succ.real]
+              have hqn_ne : q ^ n ≠ 0 := by have := pow_pos.real q n hq_pos; linarith
+              field_simp [hq_ne, hqn_ne]; ring
+            rw [hz_r]; apply complex.ext <;> simp
+          rw [hcoef0, hC.smul_zero_c]
+      refine ⟨D', hD'_p, hD'_eq, ?_⟩
+      -- Evaluate `c • U'(D'(U) x)`:
+      have hD'_U : tadic.op_eval vzero vadd vsmul U D' (m + 1) x =
+          vadd (vsmul c (tadic.op_eval vzero vadd vsmul U D m x))
+               (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x)
+        rw [hD'_def, tadic.op_eval_add vzero vadd vsmul hC U, tadic.op_eval_smul vzero vadd vsmul hC U,
+            tadic.op_eval_mono vzero vadd vsmul hC U m (m + 1) (by omega) D hD_p x]
+      rw [hD'_U, hU'_add, hU'_smul, hC.smul_add, hD_U', td_smul_sub vzero vadd vsmul hC,
+          td_sub_add_cancel vzero vadd vsmul hC,
+          hC.smul_add, ← hC.mul_smul, ← hC.mul_smul, hPm1_ev (complex.mul qc c), hcancel]
+      set W1 := U' x; set W2 := tadic.op_eval vzero vadd vsmul U D m x
+      set W3 := tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q m t) (m + 1) x
+      set E_m := cpoly_eval (tadic.hecke_poly q m t) (m + 1) (complex.mul qc c)
+      -- Simplify RHS using `sub ((A1 + B1) + (A2 + B2)) (A2 + B2) = A1 + B1`:
+      have hcoef_E : complex.mul (complex.add (complex.mul (complex.mul qc c) E_m) α) (complex.inv (cpow_nat qc (m + 1))) =
+          complex.add (complex.mul c (complex.mul E_m (complex.inv (cpow_nat qc m))))
+                      (complex.mul α (complex.inv (cpow_nat qc (m + 1))))
+        have hq1 : complex.mul qc (complex.inv (cpow_nat qc (m + 1))) = complex.inv (cpow_nat qc m)
+          have h1 : complex.mul (cpow_nat qc m) (complex.mul qc (complex.inv (cpow_nat qc (m + 1)))) = complex.one
+            rw [← complex.mul_assoc, ← td_cpow_nat_succ, complex.mul_inv_cancel _ (hqc_pow_ne (m + 1))]
+          have h2 : complex.mul (complex.inv (cpow_nat qc m)) (complex.mul (cpow_nat qc m) (complex.mul qc (complex.inv (cpow_nat qc (m + 1))))) =
+              complex.mul (complex.inv (cpow_nat qc m)) complex.one := by rw [h1]
+          have h3 : complex.mul (complex.inv (cpow_nat qc m)) (complex.mul (cpow_nat qc m) (complex.mul qc (complex.inv (cpow_nat qc (m + 1))))) =
+              complex.mul (complex.mul (cpow_nat qc m) (complex.inv (cpow_nat qc m))) (complex.mul qc (complex.inv (cpow_nat qc (m + 1)))) := by ring
+          rw [h3, complex.mul_inv_cancel _ (hqc_pow_ne m), complex.one_mul, complex.mul_one] at h2
+          exact h2
+        have hdist : complex.mul (complex.add (complex.mul (complex.mul qc c) E_m) α) (complex.inv (cpow_nat qc (m + 1))) =
+            complex.add (complex.mul c (complex.mul E_m (complex.mul qc (complex.inv (cpow_nat qc (m + 1))))))
+                        (complex.mul α (complex.inv (cpow_nat qc (m + 1)))) := by ring
+        rw [hdist, hq1]
+      rw [hcoef_E, hC.add_smul, hC.smul_add, ← hC.mul_smul, complex.mul_comm qnm1 c]
+      set A1 := vsmul (complex.mul c (complex.mul E_m (complex.inv (cpow_nat qc m)))) W1
+      set A2 := vsmul (complex.mul α (complex.inv (cpow_nat qc (m + 1)))) W1
+      set B1 := vsmul (complex.mul c qnm1) W2
+      set B2 := vsmul qnm1 W3
+      have hrearr_v : vadd (vadd A1 A2) (vadd B1 B2) = vadd (vadd A1 B1) (vadd A2 B2)
+        rw [hC.add_assoc, hC.add_assoc, ← hC.add_assoc A2 B1 B2, hC.add_comm A2 B1, hC.add_assoc B1 A2 B2, ← hC.add_assoc A1 B1]
+      have hadd_sub_cancel : ∀ a b : α, glmod.sub vadd vsmul (vadd a b) b = a
+        intro a b; unfold glmod.sub
+        rw [hC.add_assoc, glmod.add_neg_self vzero vadd vsmul hC b, CMod.add_zero vzero vadd vsmul hC a]
+      rw [hrearr_v, hadd_sub_cancel]
+  -- Extract `P := hecke_poly q (n + 1) t`, `hP : P(U) x = 0`, and `(D c, f c, d c)`:
+  set P := tadic.hecke_poly q (n + 1) t with hP_def
+  have hP_poly : tadic.is_poly (n + 2) P := by rw [hP_def]; exact tadic.is_poly_hecke_poly q (n + 1) t
+  have htop := ha (n + 1) (by omega)
+  have hn2 : n + 1 + 1 = n + 2 := by omega
+  rw [hn2] at htop
+  have hP_kill : tadic.op_eval vzero vadd vsmul U P (n + 2) x = vzero
+    rw [hP_def, htop.1, hytop, CMod.smul_vzero vzero vadd vsmul hC]
+  -- Key consequences for any `c : ℂ` and `D` from `htop.2 c`:
+  have hkey_c : ∀ c : ℂ, ∃ D : ℕ → ℂ, tadic.is_poly (n + 1) D ∧
+      tadic.poly_mul_linear c D = tadic.poly_sub P (tadic.poly_const (cpoly_eval P (n + 2) c)) ∧
+      U (tadic.op_eval vzero vadd vsmul U D (n + 1) x) =
+        glmod.sub vadd vsmul (vsmul c (tadic.op_eval vzero vadd vsmul U D (n + 1) x)) (vsmul (cpoly_eval P (n + 2) c) x) ∧
+      vsmul c (U' (tadic.op_eval vzero vadd vsmul U D (n + 1) x)) =
+        vadd (vsmul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1)))) (U' x))
+             (vsmul qnm1 (tadic.op_eval vzero vadd vsmul U D (n + 1) x)) ∧
+      complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one))
+                  (ip x (tadic.op_eval vzero vadd vsmul U D (n + 1) x)) =
+        complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)
+    intro c
+    obtain ⟨D, hD_p, hD_eq, hD_U'⟩ := htop.2 c
+    rw [← hP_def] at hD_eq hD_U'
+    rw [hP_kill, td_lin_zero vzero vadd vsmul hC U' hU'_smul] at hD_U'
+    have hsub0 : ∀ w : α, glmod.sub vadd vsmul w vzero = w := by
+      intro w; unfold glmod.sub glmod.neg; rw [CMod.smul_vzero vzero vadd vsmul hC, CMod.add_zero vzero vadd vsmul hC]
+    rw [hsub0] at hD_U'
+    set v := tadic.op_eval vzero vadd vsmul U D (n + 1) x with hv_def
+    have hSv : S v := by rw [hv_def]; exact hS_op_eval U hS_U D (n + 1) x hSx
+    have hu : U v = glmod.sub vadd vsmul (vsmul c v) (vsmul (cpoly_eval P (n + 2) c) x)
+      have hev : tadic.op_eval vzero vadd vsmul U (tadic.poly_mul_linear c D) (n + 2) x =
+          tadic.op_eval vzero vadd vsmul U (tadic.poly_sub P (tadic.poly_const (cpoly_eval P (n + 2) c))) (n + 2) x := by
+        rw [hD_eq]
+      rw [← hn2, tadic.op_eval_mul_linear vzero vadd vsmul hC U hU_add hU_smul c D (n + 1) hD_p x, ← hv_def,
+          hn2, tadic.op_eval_sub vzero vadd vsmul hC U, hP_kill,
+          tadic.op_eval_const vzero vadd vsmul hC U (n + 2) (by omega)] at hev
+      have h1 : vadd (glmod.sub vadd vsmul (U v) (vsmul c v)) (vsmul c v) =
+          vadd (glmod.sub vadd vsmul vzero (vsmul (cpoly_eval P (n + 2) c) x)) (vsmul c v) := by rw [hev]
+      rw [td_sub_add_cancel vzero vadd vsmul hC] at h1
+      rw [h1]; unfold glmod.sub; rw [hC.zero_add, hC.add_comm]
+    -- Derive `k c` by pairing `ip x (U (hD_U'))`:
+    have hk : complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v) =
+        complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)
+      have hpair : ip x (U (vsmul c (U' v))) =
+          ip x (U (vadd (vsmul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1)))) (U' x))
+                        (vsmul qnm1 v))) := by rw [hD_U']
+      rw [hU_smul, hB.ip_smul_right, ← hadj x (U' v) hSx (hS_U' v hSv),
+          ← hJ (U' x) v (hS_U' x hSx) hSv, hUU'x, td_ip_smul_left vzero vadd vsmul ip hB,
+          hqc_def, td_cpow_nat_of_real, complex.conj_of_real, ← td_cpow_nat_of_real, ← hqc_def] at hpair
+      rw [hU_add, hU_smul, hU_smul, hB.ip_add_right, hB.ip_smul_right, hB.ip_smul_right,
+          hUU'x, hu, hB.ip_smul_right, td_ip_sub_right vzero vadd vsmul ip hB,
+          hB.ip_smul_right, hB.ip_smul_right] at hpair
+      -- Multiply by `qc` so every power of `qc` is non-negative (`qc^n * (...)`)!
+      have hq_nn1 : complex.mul qc qnm1 = cpow_nat qc n
+        rw [hqnm1_def]; have h1 : complex.mul qc (complex.mul (cpow_nat qc n) (complex.inv qc)) =
+            complex.mul (complex.mul qc (complex.inv qc)) (cpow_nat qc n) := by ring
+        rw [h1, complex.mul_inv_cancel qc hqc_ne, complex.one_mul]
+      have hq_nn2 : complex.mul qc (complex.mul (complex.inv (cpow_nat qc (n + 1))) (cpow_nat qc (n + n))) = cpow_nat qc n
+        have h1 : complex.mul qc (cpow_nat qc (n + n)) = complex.mul (cpow_nat qc (n + 1)) (cpow_nat qc n)
+          rw [td_cpow_nat_add, td_cpow_nat_succ]; ring
+        have h2 : complex.mul qc (complex.mul (complex.inv (cpow_nat qc (n + 1))) (cpow_nat qc (n + n))) =
+            complex.mul (complex.inv (cpow_nat qc (n + 1))) (complex.mul qc (cpow_nat qc (n + n))) := by ring
+        rw [h2, h1, ← complex.mul_assoc, complex.mul_comm (complex.inv (cpow_nat qc (n + 1))) (cpow_nat qc (n + 1)),
+            complex.mul_inv_cancel _ (hqc_pow_ne (n + 1)), complex.one_mul]
+      have hmul_qc : complex.mul qc (complex.mul c (complex.mul (cpow_nat qc (n + n)) (ip x v))) =
+          complex.mul qc (complex.add
+            (complex.mul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1))))
+                         (complex.mul (cpow_nat qc (n + n)) (ip x x)))
+            (complex.mul qnm1 (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x))))) := by
+        rw [hpair]
+      have hL1 : complex.mul qc (complex.mul c (complex.mul (cpow_nat qc (n + n)) (ip x v))) =
+          complex.mul (cpow_nat qc n) (complex.mul c (complex.mul (cpow_nat qc (n + 1)) (ip x v)))
+        rw [td_cpow_nat_add, td_cpow_nat_succ]; ring
+      have hR1 : complex.mul qc (complex.add
+            (complex.mul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1))))
+                         (complex.mul (cpow_nat qc (n + n)) (ip x x)))
+            (complex.mul qnm1 (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x))))) =
+          complex.mul (cpow_nat qc n)
+            (complex.add (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x))
+                         (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x))))
+        have hstep : complex.mul qc (complex.add
+            (complex.mul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1))))
+                         (complex.mul (cpow_nat qc (n + n)) (ip x x)))
+            (complex.mul qnm1 (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x))))) =
+            complex.add
+              (complex.mul (complex.mul qc (complex.mul (complex.inv (cpow_nat qc (n + 1))) (cpow_nat qc (n + n))))
+                           (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x)))
+              (complex.mul (complex.mul qc qnm1)
+                           (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x)))) := by ring
+        rw [hstep, hq_nn2, hq_nn1]; ring
+      rw [hL1, hR1] at hmul_qc
+      have hdiff0 : complex.mul (cpow_nat qc n)
+          (complex.sub (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))
+                       (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x))) = complex.zero
+        have hre : complex.mul (cpow_nat qc n)
+            (complex.sub (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))
+                         (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x))) =
+            complex.sub
+              (complex.mul (cpow_nat qc n) (complex.mul c (complex.mul (cpow_nat qc (n + 1)) (ip x v))))
+              (complex.mul (cpow_nat qc n)
+                (complex.add (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x))
+                             (complex.sub (complex.mul c (ip x v)) (complex.mul (cpoly_eval P (n + 2) c) (ip x x))))) := by ring
+        rw [hre, hmul_qc]; ring
+      have hsub_eq0 : complex.sub (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))
+          (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)) = complex.zero
+        by_contra hne
+        exact complex.mul_ne_zero _ _ (hqc_pow_ne n) hne hdiff0
+      have ha1 : complex.add (complex.sub (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))
+          (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)))
+          (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)) =
+          complex.add complex.zero (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)) := by rw [hsub_eq0]
+      have hL2 : complex.add (complex.sub (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))
+          (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)))
+          (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)) =
+          complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v) := by ring
+      have hR2 : complex.add complex.zero (complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x)) =
+          complex.mul (complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) (cpoly_eval P (n + 2) c)) (ip x x) := by ring
+      rw [hL2, hR2] at ha1; exact ha1
+    rw [hv_def] at hu hD_U' hk
+    exact ⟨D, hD_p, hD_eq, hu, hD_U', hk⟩
+  -- Now prove both conjuncts of `chain_lemma`!
+  refine ⟨?_, ?_⟩
+  · -- PART 1: `P(c) = 0 ∧ P(q * c) ≠ 0 → q^(n+1) / q^2 ≤ |c|^2`!
+    intro c hPc hPqc
+    obtain ⟨D, hD_p, _, hu, hd, hk⟩ := hkey_c c
+    set v := tadic.op_eval vzero vadd vsmul U D (n + 1) x with hv_def
+    have hSv : S v := by rw [hv_def]; exact hS_op_eval U hS_U D (n + 1) x hSx
+    rw [hPc] at hu hk
+    have hUv : U v = vsmul c v
+      rw [hu, hC.smul_zero_c]; unfold glmod.sub glmod.neg
+      rw [CMod.smul_vzero vzero vadd vsmul hC, CMod.add_zero vzero vadd vsmul hC]
+    have hg : ip (vsmul c (U' v)) v =
+        ip (vadd (vsmul (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (complex.inv (cpow_nat qc (n + 1)))) (U' x))
+                 (vsmul qnm1 v)) v := by rw [hd]
+    rw [td_ip_smul_left vzero vadd vsmul ip hB, hadj v v hSv hSv, hUv, hB.ip_smul_right,
+        td_ip_add_left vzero vadd vsmul ip hB, td_ip_smul_left vzero vadd vsmul ip hB,
+        td_ip_smul_left vzero vadd vsmul ip hB, hadj x v hSx hSv, hUv, hB.ip_smul_right] at hg
+    -- Multiply `hg` by `q^(n+1) * (q^(n+1) - 1)` and substitute `hk`:
+    set qN1 : ℝ := q ^ (n + 1) with hqN1_def
+    have hqN1_gt1 : 1 < qN1 := by rw [hqN1_def]; exact td_pow_gt_one q hq (n + 1) (by omega)
+    have hqN1_pos : 0 < qN1 := by linarith
+    have hqN1_ne : qN1 ≠ 0 := by linarith
+    have hqcN1 : cpow_nat qc (n + 1) = complex.of_real qN1 := by rw [hqN1_def, hqc_def, td_cpow_nat_of_real]
+    have hqnm1_eq : qnm1 = complex.of_real (q ^ (n + 1) / (q ^ 2))
+      rw [hqnm1_def, hqc_def, td_cpow_nat_of_real, td_of_real_inv q hq_ne, ← complex.of_real_mul]
+      congr 1; rw [pow_succ.real, pow_two.real]; field_simp [hq_ne]
+    have hconj_qnm1 : complex.conj qnm1 = qnm1 := by rw [hqnm1_eq, complex.conj_of_real]
+    have hconj_inv : complex.conj (complex.inv (cpow_nat qc (n + 1))) = complex.inv (cpow_nat qc (n + 1))
+      rw [hqcN1, td_of_real_inv qN1 hqN1_ne, complex.conj_of_real]
+    rw [complex.conj_mul, hconj_inv, hconj_qnm1] at hg
+    set F_r : ℂ := complex.mul (cpow_nat qc (n + 1)) (complex.sub (cpow_nat qc (n + 1)) complex.one) with hFr_def
+    have hmul_hg : complex.mul F_r (complex.mul (complex.conj c) (complex.mul c (ip v v))) =
+        complex.mul F_r (complex.add
+          (complex.mul (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.inv (cpow_nat qc (n + 1)))) (complex.mul c (ip x v)))
+          (complex.mul qnm1 (ip v v))) := by rw [hg]
+    have hsub0_c : complex.sub (cpoly_eval P (n + 2) (complex.mul qc c)) complex.zero = cpoly_eval P (n + 2) (complex.mul qc c) := by ring
+    rw [hsub0_c] at hk
+    have hterm1 : complex.mul F_r (complex.mul (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.inv (cpow_nat qc (n + 1)))) (complex.mul c (ip x v))) =
+        complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x))
+      rw [hFr_def]
+      have hre : complex.mul (complex.mul (cpow_nat qc (n + 1)) (complex.sub (cpow_nat qc (n + 1)) complex.one))
+                             (complex.mul (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.inv (cpow_nat qc (n + 1)))) (complex.mul c (ip x v))) =
+          complex.mul (complex.mul (cpow_nat qc (n + 1)) (complex.inv (cpow_nat qc (n + 1))))
+                      (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c)))
+                                   (complex.mul (complex.mul c (complex.sub (cpow_nat qc (n + 1)) complex.one)) (ip x v))) := by ring
+      rw [hre, complex.mul_inv_cancel _ (hqc_pow_ne (n + 1)), complex.one_mul, hk]; ring
+    have hdist_R : complex.mul F_r (complex.add
+          (complex.mul (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.inv (cpow_nat qc (n + 1)))) (complex.mul c (ip x v)))
+          (complex.mul qnm1 (ip v v))) =
+        complex.add
+          (complex.mul F_r (complex.mul (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.inv (cpow_nat qc (n + 1)))) (complex.mul c (ip x v))))
+          (complex.mul F_r (complex.mul qnm1 (ip v v))) := by ring
+    rw [hdist_R, hterm1] at hmul_hg
+    -- Take real parts of `hmul_hg`!
+    have hre_eq : (complex.mul F_r (complex.mul (complex.conj c) (complex.mul c (ip v v)))).re =
+        (complex.add (complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x)))
+                     (complex.mul F_r (complex.mul qnm1 (ip v v)))).re := by rw [hmul_hg]
+    have hFr_real : F_r = complex.of_real (qN1 * (qN1 - 1))
+      rw [hFr_def, hqcN1]; apply complex.ext <;> simp <;> ring
+    have hconj_mul_self : ∀ z : ℂ, complex.mul (complex.conj z) z = complex.of_real (complex.norm_sq z)
+      intro z; cases z with r im; unfold complex.conj complex.norm_sq; apply complex.ext <;> simp <;> ring
+    have hcc : complex.mul (complex.conj c) (complex.mul c (ip v v)) = complex.mul (complex.of_real (complex.norm_sq c)) (ip v v)
+      rw [← complex.mul_assoc, hconj_mul_self c]
+    have hPP : complex.mul (complex.conj (cpoly_eval P (n + 2) (complex.mul qc c))) (complex.mul (cpoly_eval P (n + 2) (complex.mul qc c)) (ip x x)) =
+        complex.mul (complex.of_real (complex.norm_sq (cpoly_eval P (n + 2) (complex.mul qc c)))) (ip x x)
+      rw [← complex.mul_assoc, hconj_mul_self]
+    rw [hcc, hPP, hFr_real, hqnm1_eq, ← complex.mul_assoc, ← complex.mul_assoc, ← complex.of_real_mul, ← complex.of_real_mul] at hre_eq
+    have hre_mul_self : ∀ (r : ℝ) (w : α), (complex.mul (complex.of_real r) (ip w w)).re = r * (ip w w).re
+      intro r w; have him := hB.ip_self_im_zero w
+      have h1 : (complex.mul (complex.of_real r) (ip w w)).re = r * (ip w w).re - 0 * (ip w w).im := by rfl
+      linarith
+    rw [complex.add_re, hre_mul_self, hre_mul_self, hre_mul_self] at hre_eq
+    have hPqc_pos : 0 < complex.norm_sq (cpoly_eval P (n + 2) (complex.mul qc c)) := complex.norm_sq_pos _ hPqc
+    have hxx_pos : 0 < (ip x x).re := hB.ip_self_pos x hx0
+    have hvv_nn : 0 ≤ (ip v v).re := hB.ip_self_nonneg v
+    have hF_pos : 0 < qN1 * (qN1 - 1) := by nlinarith
+    have hprod_pos : 0 < (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re) := by nlinarith
+    by_contra hlt
+    rw [hqN1_def] at hlt
+    have hle : complex.norm_sq c - q ^ (n + 1) / (q ^ 2) ≤ 0 := by linarith
+    have hnp : (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re) ≤ 0
+      have h1 : (complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re ≤ 0 := by nlinarith
+      nlinarith
+    linarith
+  · -- PART 2: String orthogonality (`ChainLemma.lean:132-159`)!
+    -- Step 2a (`M`): If `V(U) x = 0`, then `V(U) (G(U') y_j) = 0` for all `j ≤ n` and every polynomial `G`!
+    have hM : ∀ (dV : ℕ) (V : ℕ → ℂ), tadic.is_poly dV V →
+        tadic.op_eval vzero vadd vsmul U V dV x = vzero →
+        ∀ (dG : ℕ) (G : ℕ → ℂ) (j : ℕ), j ≤ n →
+          tadic.op_eval vzero vadd vsmul U V dV (tadic.op_eval vzero vadd vsmul U' G dG (y j)) = vzero
+      intro dV V hV_p hVx
+      have hVy : ∀ j ≤ n, tadic.op_eval vzero vadd vsmul U V dV (y j) = vzero
+        intro j hj
+        have hPj := (ha j (by omega)).1
+        have hcomm : tadic.op_eval vzero vadd vsmul U V dV (tadic.op_eval vzero vadd vsmul U (tadic.hecke_poly q j t) (j + 1) x) = vzero
+          have hcomm_d : dV + (j + 1) = (j + 1) + dV := by omega
+          rw [← tadic.op_eval_mul vzero vadd vsmul hC U hU_add hU_smul dV (j + 1) V _ hV_p (tadic.is_poly_hecke_poly q j t) x,
+              tadic.poly_mul_comm, hcomm_d,
+              tadic.op_eval_mul vzero vadd vsmul hC U hU_add hU_smul (j + 1) dV _ V (tadic.is_poly_hecke_poly q j t) hV_p x,
+              hVx, tadic.op_eval_zero_v vzero vadd vsmul hC U hU_smul]
+        rw [hPj, tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul] at hcomm
+        set sc := complex.of_real (tadic.neg_one_pow j * q ^ (tadic.choose2 j)) with hsc_def
+        have hsc_ne : sc ≠ complex.zero
+          rw [hsc_def]; apply td_of_real_ne_zero
+          have h1 := td_neg_one_pow_ne_zero j
+          have h2 : q ^ (tadic.choose2 j) ≠ 0 := by have := pow_pos.real q (tadic.choose2 j) hq_pos; linarith
+          intro h0; have := (mul_eq_zero.real _ _).mp h0; cases this with e1 e2; (exact h1 e1); (exact h2 e2)
+        have hmul : vsmul (complex.inv sc) (vsmul sc (tadic.op_eval vzero vadd vsmul U V dV (y j))) = vsmul (complex.inv sc) vzero := by rw [hcomm]
+        rw [← hC.mul_smul, complex.mul_comm (complex.inv sc) sc, complex.mul_inv_cancel sc hsc_ne,
+            hC.smul_one, CMod.smul_vzero vzero vadd vsmul hC] at hmul
+        exact hmul
+      have hV_pow : ∀ k : ℕ, ∀ j ≤ n, tadic.op_eval vzero vadd vsmul U V dV (tadic.op_pow U' k (y j)) = vzero
+        apply nat.induct (fun k => ∀ j ≤ n, tadic.op_eval vzero vadd vsmul U V dV (tadic.op_pow U' k (y j)) = vzero)
+        · intro j hj; exact hVy j hj
+        · intro k ihk j hj
+          have hstep_pow : tadic.op_pow U' (k + 1) (y j) = tadic.op_pow U' k (U' (y j))
+            rw [tadic.op_pow_add U' k 1 (y j)]; congr 1
+            have h1 : (1 : ℕ) = 0 + 1 := by rfl
+            rw [h1, tadic.op_pow_succ, tadic.op_pow_zero]
+          rw [hstep_pow]
+          by_cases hj0 : j = 0
+          · rw [hj0, hy0, hU'_x_eq, tadic.op_pow_smul vzero vadd vsmul U' hU'_smul,
+                tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul, ihk n (by omega),
+                CMod.smul_vzero vzero vadd vsmul hC]
+          · have hjm : j = (j - 1) + 1 := by omega
+            rw [hjm, hU'_count (j - 1) (by omega), hU'_x_eq, ← hC.mul_smul]
+            unfold glmod.sub glmod.neg
+            rw [tadic.op_pow_add_v vzero vadd vsmul U' hU'_add,
+                tadic.op_pow_smul vzero vadd vsmul U' hU'_smul,
+                tadic.op_pow_smul vzero vadd vsmul U' hU'_smul,
+                tadic.op_pow_smul vzero vadd vsmul U' hU'_smul,
+                tadic.op_eval_add_v vzero vadd vsmul hC U hU_add,
+                tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul,
+                tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul,
+                tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul,
+                ihk n (by omega), ihk (j - 1) (by omega),
+                CMod.smul_vzero vzero vadd vsmul hC, CMod.smul_vzero vzero vadd vsmul hC,
+                CMod.smul_vzero vzero vadd vsmul hC, hC.zero_add]
+      intro dG G j hj
+      have hlin_V : ∀ m : ℕ, ∀ f : ℕ → α,
+          tadic.op_eval vzero vadd vsmul U V dV (val_mod.vsum vzero vadd m f) =
+          val_mod.vsum vzero vadd m (fun r => tadic.op_eval vzero vadd vsmul U V dV (f r))
+        intro m f
+        apply nat.induct (fun r => tadic.op_eval vzero vadd vsmul U V dV (val_mod.vsum vzero vadd r f) = val_mod.vsum vzero vadd r (fun i => tadic.op_eval vzero vadd vsmul U V dV (f i)))
+        · rw [val_mod.vsum_zero, val_mod.vsum_zero, tadic.op_eval_zero_v vzero vadd vsmul hC U hU_smul]
+        · intro r ihr; rw [val_mod.vsum_succ, val_mod.vsum_succ, tadic.op_eval_add_v vzero vadd vsmul hC U hU_add, ihr]
+      have hinner : tadic.op_eval vzero vadd vsmul U' G dG (y j) =
+          val_mod.vsum vzero vadd dG (fun k => vsmul (G k) (tadic.op_pow U' k (y j))) := by rfl
+      rw [hinner, hlin_V dG]
+      apply val_mod.vsum_zero_fn vzero vadd vsmul hC dG; intro r _
+      rw [tadic.op_eval_smul_v vzero vadd vsmul hC U hU_smul, hV_pow r j hj, CMod.smul_vzero vzero vadd vsmul hC]
+    -- Step 2b (`Y`): Cancellation lemma! If `(X - c) * F = P`, `P(q * c) = 0`, `c ≠ 0`, then `F(U) x = 0`!
+    have hY : ∀ (c : ℂ) (dF : ℕ) (F : ℕ → ℂ), tadic.is_poly dF F →
+        tadic.poly_mul_linear c F = P →
+        cpoly_eval P (n + 2) (complex.mul qc c) = complex.zero →
+        c ≠ complex.zero →
+        tadic.op_eval vzero vadd vsmul U F dF x = vzero
+      intro c dF F hF_p hFP hPqc hc_ne
+      obtain ⟨D, hD_p, hD_eq, _, hd, hk⟩ := hkey_c c
+      have hPc : cpoly_eval P (n + 2) c = complex.zero
+        have hev : cpoly_eval (tadic.poly_mul_linear c F) (dF + 1) c = cpoly_eval P (dF + 1) c := by rw [hFP]
+        rw [tadic.poly_eval_mul_linear dF c F hF_p c] at hev
+        have hz : complex.mul (complex.sub c c) (cpoly_eval F dF c) = complex.zero := by ring
+        rw [hz] at hev
+        have hP_dF : cpoly_eval P (dF + 1) c = cpoly_eval P (n + 2) c
+          by_cases hle : n + 2 ≤ dF + 1
+          · exact tadic.poly_eval_mono (n + 2) (dF + 1) hle P hP_poly c
+          · have hP_p2 : tadic.is_poly (dF + 1) P := by rw [← hFP]; exact tadic.is_poly_mul_linear dF c F hF_p
+            exact (tadic.poly_eval_mono (dF + 1) (n + 2) (by omega) P hP_p2 c).symm
+        rw [← hP_dF]; exact hev.symm
+      have hD_eqP : tadic.poly_mul_linear c D = P
+        rw [hD_eq, hPc]; funext k; unfold tadic.poly_sub tadic.poly_const
+        by_cases hk0 : k = 0; (rw [if_pos hk0]; ring); (rw [if_neg hk0]; ring)
+      have hFD : F = D := tadic.poly_mul_linear_cancel dF (n + 1) c F D hF_p hD_p (by rw [hFP, hD_eqP])
+      have hF_eval : tadic.op_eval vzero vadd vsmul U F dF x = tadic.op_eval vzero vadd vsmul U D (n + 1) x
+        rw [hFD]
+        by_cases hle : n + 1 ≤ dF
+        · exact tadic.op_eval_mono vzero vadd vsmul hC U (n + 1) dF hle D hD_p x
+        · have hD_p2 : tadic.is_poly dF D := by rw [← hFD]; exact hF_p
+          exact (tadic.op_eval_mono vzero vadd vsmul hC U dF (n + 1) (by omega) D hD_p2 x).symm
+      rw [hF_eval]
+      set v := tadic.op_eval vzero vadd vsmul U D (n + 1) x with hv_def
+      have hSv : S v := by rw [hv_def]; exact hS_op_eval U hS_U D (n + 1) x hSx
+      -- From `hk`, `B x v = 0`:
+      have hBxv : ip x v = complex.zero
+        rw [hPqc, hPc] at hk
+        have hR0 : complex.mul (complex.sub complex.zero complex.zero) (ip x x) = complex.zero := by ring
+        rw [hR0] at hk
+        have hqN_ne : complex.sub (cpow_nat qc (n + 1)) complex.one ≠ complex.zero
+          intro h0
+          have h1 : cpow_nat qc (n + 1) = complex.one
+            have ha : complex.add (complex.sub (cpow_nat qc (n + 1)) complex.one) complex.one = complex.add complex.zero complex.one := by rw [h0]
+            have hL : complex.add (complex.sub (cpow_nat qc (n + 1)) complex.one) complex.one = cpow_nat qc (n + 1) := by ring
+            have hR : complex.add complex.zero complex.one = complex.one := by ring
+            rw [hL, hR] at ha; exact ha
+          rw [hqc_def, td_cpow_nat_of_real] at h1
+          have hre : (complex.of_real (q ^ (n + 1))).re = complex.one.re := by rw [h1]
+          unfold complex.of_real complex.one at hre; simp at hre
+          have hgt := td_pow_gt_one q hq (n + 1) (by omega); linarith
+        by_contra hne
+        exact complex.mul_ne_zero _ _ (complex.mul_ne_zero c _ hc_ne hqN_ne) hne hk
+      -- From `hd`, `U' v = (qnm1 / c) • v`:
+      have hU'v : U' v = vsmul (complex.mul qnm1 (complex.inv c)) v
+        rw [hPqc, complex.mul_zero_l, hC.smul_zero_c, hC.zero_add] at hd
+        have h1 : vsmul (complex.inv c) (vsmul c (U' v)) = vsmul (complex.inv c) (vsmul qnm1 v) := by rw [hd]
+        rw [← hC.mul_smul, ← hC.mul_smul, complex.mul_comm (complex.inv c) c,
+            complex.mul_inv_cancel c hc_ne, hC.smul_one, complex.mul_comm] at h1
+        exact h1
+      -- By induction on `r`, `B (U^r x) v = 0`!
+      have hBUrv : ∀ r : ℕ, ip (tadic.op_pow U r x) v = complex.zero
+        apply nat.induct (fun r => ip (tadic.op_pow U r x) v = complex.zero)
+        · exact hBxv
+        · intro r ihr
+          have hS_pow : S (tadic.op_pow U r x)
+            apply nat.induct (fun t => S (tadic.op_pow U t x))
+            · exact hSx
+            · intro t iht; rw [tadic.op_pow_succ]; exact hS_U _ iht
+          rw [tadic.op_pow_succ, hJ _ v hS_pow hSv, hU'v, hB.ip_smul_right, ihr, complex.mul_zero_r]
+      -- Therefore `B v v = B (D(U) x) v = 0`, so `v = 0`!
+      have hBvv : ip v v = complex.zero
+        have hsum0 : ∀ m : ℕ, ip (val_mod.vsum vzero vadd m (fun r => vsmul (D r) (tadic.op_pow U r x))) v = complex.zero
+          apply nat.induct (fun m => ip (val_mod.vsum vzero vadd m (fun r => vsmul (D r) (tadic.op_pow U r x))) v = complex.zero)
+          · rw [val_mod.vsum_zero, td_ip_zero_left vzero vadd vsmul ip hC hB v]
+          · intro m ihm; rw [val_mod.vsum_succ, td_ip_add_left vzero vadd vsmul ip hB,
+                td_ip_smul_left vzero vadd vsmul ip hB, ihm, hBUrv m]; ring
+        have hstep := hsum0 (n + 1)
+        have hv_eq : val_mod.vsum vzero vadd (n + 1) (fun r => vsmul (D r) (tadic.op_pow U r x)) = v := hv_def.symm
+        rw [hv_eq] at hstep; exact hstep
+      by_contra hv_ne
+      have hpos := hB.ip_self_pos v hv_ne
+      rw [hBvv] at hpos; unfold complex.zero at hpos; simp at hpos; linarith
+    -- Step 2c: Induction on `l` for string cancellation (`ChainLemma.lean:153-159`)!
+    intro d hd_ne k dR R hR_p hstr v hSv
+    obtain ⟨W, dW, F, dF, hW_p, hF_p, hP_str, hR_eq⟩ := hstr
+    have hP_scaled : P = tadic.poly_mul
+        (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (k + 1)))
+        (tadic.poly_scale d W)
+      rw [← hqc_def] at hP_str
+      have h1 : tadic.poly_scale d (tadic.poly_scale (complex.inv d) P) =
+          tadic.poly_scale d (tadic.poly_mul (tadic.poly_lin_prod (fun i => cpow_nat qc i) (k + 1)) W) := by rw [hP_str]
+      rw [tadic.poly_scale_inv_cancel d hd_ne P, tadic.poly_scale_mul] at h1
+      exact h1
+    have hstr_kill : ∀ l : ℕ, ∀ (dW0 : ℕ) (W0 : ℕ → ℂ), tadic.is_poly dW0 W0 →
+        P = tadic.poly_mul (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) W0 →
+        tadic.op_eval vzero vadd vsmul U (tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc l) (tadic.poly_const complex.one))) W0) (2 + dW0) x = vzero
+      apply nat.induct (fun l => ∀ (dW0 : ℕ) (W0 : ℕ → ℂ), tadic.is_poly dW0 W0 →
+        P = tadic.poly_mul (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) W0 →
+        tadic.op_eval vzero vadd vsmul U (tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc l) (tadic.poly_const complex.one))) W0) (2 + dW0) x = vzero)
+      · intro dW0 W0 hW0_p hP0
+        have h01 : (0 : ℕ) + 1 = 1 := by rfl
+        rw [h01] at hP0
+        have hlin1 : tadic.poly_lin_prod (fun i => cpow_nat qc i) 1 = tadic.poly_mul_linear (cpow_nat qc 0) (tadic.poly_const complex.one) := by rfl
+        rw [← hlin1, ← hP0]
+        by_cases hle : n + 2 ≤ 2 + dW0
+        · rw [tadic.op_eval_mono vzero vadd vsmul hC U (n + 2) (2 + dW0) hle P hP_poly x]; exact hP_kill
+        · have hPp2 : tadic.is_poly (2 + dW0) P
+            have h12 : (1 : ℕ) + 1 = 2 := by rfl
+            rw [hP0, ← h12]
+            exact tadic.is_poly_mul (1 + 1) dW0 (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) 1)) W0 (tadic.is_poly_scale (1 + 1) d (tadic.poly_lin_prod (fun i => cpow_nat qc i) 1) (tadic.is_poly_lin_prod (fun i => cpow_nat qc i) 1)) hW0_p
+          rw [← tadic.op_eval_mono vzero vadd vsmul hC U (2 + dW0) (n + 2) (by omega) P hPp2 x]; exact hP_kill
+      · intro l ihl dW0 W0 hW0_p hPl1
+        -- `P = scale d (lin_prod (l+1)) * (scale d (X - q^(l+1)) * W0)`:
+        set Lin_l1 := tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc (l + 1)) (tadic.poly_const complex.one)) with hLin_l1_def
+        set Vp := tadic.poly_mul Lin_l1 W0 with hVp_def
+        have hLin_l1_p : tadic.is_poly 2 Lin_l1 := by
+          have h12 : (1 : ℕ) + 1 = 2 := by rfl
+          rw [hLin_l1_def, ← h12]; exact tadic.is_poly_scale (1 + 1) d (tadic.poly_mul_linear (cpow_nat qc (l + 1)) (tadic.poly_const complex.one)) (tadic.is_poly_mul_linear 1 (cpow_nat qc (l + 1)) (tadic.poly_const complex.one) (tadic.is_poly_const complex.one))
+        have hVp_p : tadic.is_poly (2 + dW0) Vp := by rw [hVp_def]; exact tadic.is_poly_mul 2 dW0 Lin_l1 W0 hLin_l1_p hW0_p
+        have hlin_split : ∀ m : ℕ, tadic.poly_lin_prod (fun i => cpow_nat qc i) (m + 1) =
+            tadic.poly_mul (tadic.poly_lin_prod (fun i => cpow_nat qc i) m)
+                           (tadic.poly_mul_linear (cpow_nat qc m) (tadic.poly_const complex.one))
+          intro m
+          have h1 : tadic.poly_lin_prod (fun i => cpow_nat qc i) (m + 1) =
+              tadic.poly_mul_linear (cpow_nat qc m) (tadic.poly_lin_prod (fun i => cpow_nat qc i) m)
+            unfold tadic.poly_lin_prod; rw [← succ_eq_add_one.nat, nat_rec_succ]
+          rw [h1, tadic.poly_mul_comm, tadic.poly_mul_linear_mul]
+          congr 1; funext r; unfold tadic.poly_mul tadic.poly_const
+          have hsh : ∀ r0 : ℕ, ∀ h : ℕ → ℂ, csum (r0 + 1) h = complex.add (h 0) (csum r0 (fun i => h (i + 1)))
+            intro r0 h; apply nat.induct (fun u => csum (u + 1) h = complex.add (h 0) (csum u (fun i => h (i + 1))))
+            · rw [csum.succ, csum.zero, csum.zero]; ring
+            · intro u ihu; rw [csum.succ, ihu, csum.succ]; ring
+          rw [hsh r _, if_pos (by rfl), complex.one_mul]
+          have hz : csum r (fun i => complex.mul (if i + 1 = 0 then complex.one else complex.zero) (tadic.poly_lin_prod (fun i => cpow_nat qc i) m (r - (i + 1)))) = complex.zero
+            apply csum.zero_of_all_zero; intro i _; rw [if_neg (by omega), complex.mul_zero_l]
+          have hr0 : r - 0 = r := by omega
+          rw [hz, hr0, complex.add_zero_r]
+        have hP_as_l : P = tadic.poly_mul (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) Vp
+          rw [hPl1, hlin_split (l + 1), tadic.poly_scale_mul, tadic.poly_mul_assoc, ← hLin_l1_def, ← hVp_def]
+        -- By IH at `l`, `(scale d (X - q^l) * Vp)(U) x = 0`, so `U(Vp(U) x) = (q^l / d) • Vp(U) x`!
+        have hIH_l := ihl (2 + dW0) Vp hVp_p hP_as_l
+        set c_l := complex.mul (cpow_nat qc l) (complex.inv d) with hcl_def
+        have hcl_ne : c_l ≠ complex.zero := by rw [hcl_def]; exact complex.mul_ne_zero _ _ (hqc_pow_ne l) (complex.inv_ne_zero d hd_ne)
+        have hLin_l_eq : tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc l) (tadic.poly_const complex.one))) Vp =
+            tadic.poly_smul d (tadic.poly_mul_linear c_l Vp)
+          rw [tadic.poly_scale_mul_linear d (cpow_nat qc l) hd_ne (tadic.poly_const complex.one), ← hcl_def]
+          have hsc1 : tadic.poly_scale d (tadic.poly_const complex.one) = tadic.poly_const complex.one
+            funext r; unfold tadic.poly_scale tadic.poly_const
+            by_cases hr0 : r = 0; (rw [hr0, if_pos (by rfl), td_cpow_nat_zero]; ring); (rw [if_neg hr0]; ring)
+          have hsm_mul : ∀ A B : ℕ → ℂ, tadic.poly_mul (tadic.poly_smul d A) B = tadic.poly_smul d (tadic.poly_mul A B)
+            intro A B; funext k; unfold tadic.poly_mul tadic.poly_smul; rw [← csum.scale_left]; apply csum.congr; intro i _; ring
+          have hone_mul : tadic.poly_mul (tadic.poly_const complex.one) Vp = Vp
+            funext r; unfold tadic.poly_mul tadic.poly_const
+            have hsh : ∀ r0 : ℕ, ∀ h : ℕ → ℂ, csum (r0 + 1) h = complex.add (h 0) (csum r0 (fun i => h (i + 1)))
+              intro r0 h; apply nat.induct (fun u => csum (u + 1) h = complex.add (h 0) (csum u (fun i => h (i + 1))))
+              · rw [csum.succ, csum.zero, csum.zero]; ring
+              · intro u ihu; rw [csum.succ, ihu, csum.succ]; ring
+            rw [hsh r _, if_pos (by rfl), complex.one_mul]
+            have hz : csum r (fun i => complex.mul (if i + 1 = 0 then complex.one else complex.zero) (Vp (r - (i + 1)))) = complex.zero
+              apply csum.zero_of_all_zero; intro i _; rw [if_neg (by omega), complex.mul_zero_l]
+            have hr0 : r - 0 = r := by omega
+            rw [hz, hr0, complex.add_zero_r]
+          rw [hsc1, hsm_mul, tadic.poly_mul_linear_mul, hone_mul]
+        have hVp_eig : U (tadic.op_eval vzero vadd vsmul U Vp (2 + dW0) x) =
+            vsmul c_l (tadic.op_eval vzero vadd vsmul U Vp (2 + dW0) x)
+          rw [hLin_l_eq, tadic.op_eval_smul vzero vadd vsmul hC U] at hIH_l
+          have h1 : vsmul (complex.inv d) (vsmul d (tadic.op_eval vzero vadd vsmul U (tadic.poly_mul_linear c_l Vp) (2 + (2 + dW0)) x)) = vsmul (complex.inv d) vzero := by rw [hIH_l]
+          rw [← hC.mul_smul, complex.mul_comm (complex.inv d) d, complex.mul_inv_cancel d hd_ne,
+              hC.smul_one, CMod.smul_vzero vzero vadd vsmul hC] at h1
+          have hlen_eq : 2 + dW0 + 1 = (2 + dW0) + 1 := by rfl
+          have hmon := tadic.op_eval_mono vzero vadd vsmul hC U (2 + dW0 + 1) (2 + (2 + dW0)) (by omega)
+            (tadic.poly_mul_linear c_l Vp) (tadic.is_poly_mul_linear (2 + dW0) c_l Vp hVp_p) x
+          rw [hmon, tadic.op_eval_mul_linear vzero vadd vsmul hC U hU_add hU_smul c_l Vp (2 + dW0) hVp_p x] at h1
+          exact (td_sub_eq_zero_iff vzero vadd vsmul hC _ _).mp h1
+        -- Now apply `hY` at `c_l = q^l / d` to `P = (X - c_l) * F_rem`!
+        set F_rem := tadic.poly_smul d (tadic.poly_mul (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) Vp) with hFrem_def
+        have hFrem_p : tadic.is_poly ((l + 1) + (2 + dW0)) F_rem := by
+          rw [hFrem_def]; exact tadic.is_poly_smul ((l + 1) + (2 + dW0)) d (tadic.poly_mul (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) Vp) (tadic.is_poly_mul (l + 1) (2 + dW0) (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) Vp (tadic.is_poly_scale (l + 1) d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l) (tadic.is_poly_lin_prod (fun i => cpow_nat qc i) l)) hVp_p)
+        have hFrem_eqP : tadic.poly_mul_linear c_l F_rem = P
+          have hsm_mul : ∀ A B : ℕ → ℂ, tadic.poly_mul (tadic.poly_smul d A) B = tadic.poly_smul d (tadic.poly_mul A B)
+            intro A B; funext k; unfold tadic.poly_mul tadic.poly_smul; rw [← csum.scale_left]; apply csum.congr; intro i _; ring
+          have hsm_lin : ∀ B : ℕ → ℂ, tadic.poly_mul_linear c_l (tadic.poly_smul d B) = tadic.poly_smul d (tadic.poly_mul_linear c_l B)
+            intro B; funext r; unfold tadic.poly_mul_linear tadic.poly_sub tadic.poly_X_mul tadic.poly_smul
+            by_cases hr0 : r = 0; (rw [if_pos hr0, if_pos hr0]; ring); (rw [if_neg hr0, if_neg hr0]; ring)
+          rw [hP_as_l, hlin_split l, tadic.poly_scale_mul, tadic.poly_mul_assoc, hLin_l_eq, hFrem_def,
+              hsm_lin, tadic.poly_mul_comm (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) Vp,
+              ← tadic.poly_mul_linear_mul c_l Vp,
+              tadic.poly_mul_comm (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) (tadic.poly_smul d (tadic.poly_mul_linear c_l Vp)),
+              hsm_mul]
+        -- Check `P(q * c_l) = 0` since `q * c_l = q^(l+1) / d` kills `Lin_l1`!
+        have hP_qcl : cpoly_eval P (n + 2) (complex.mul qc c_l) = complex.zero
+          set dP_big := (l + 2) + (2 + dW0) with hdPbig_def
+          have hl2 : l + 1 + 1 = l + 2 := by omega
+          have hP_p2 : tadic.is_poly dP_big P
+            rw [hdPbig_def, hP_as_l]
+            exact tadic.is_poly_mul (l + 2) (2 + dW0) (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) Vp (by rw [← hl2]; exact tadic.is_poly_scale (l + 1 + 1) d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1)) (tadic.is_poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) hVp_p
+          have hev_big : cpoly_eval P (n + 2) (complex.mul qc c_l) = cpoly_eval P dP_big (complex.mul qc c_l)
+            by_cases hle : n + 2 ≤ dP_big
+            · exact (tadic.poly_eval_mono (n + 2) dP_big hle P hP_poly _).symm
+            · exact tadic.poly_eval_mono dP_big (n + 2) (by omega) P hP_p2 _
+          have h12 : (1 : ℕ) + 1 = 2 := by rfl
+          rw [hev_big, hdPbig_def, hP_as_l, tadic.poly_eval_mul (l + 2) (2 + dW0) _ Vp (by rw [← hl2]; exact tadic.is_poly_scale (l + 1 + 1) d (tadic.poly_lin_prod (fun i => cpow_nat qc i) (l + 1)) (tadic.is_poly_lin_prod (fun i => cpow_nat qc i) (l + 1))) hVp_p,
+              hVp_def, tadic.poly_eval_mul 2 dW0 Lin_l1 W0 hLin_l1_p hW0_p,
+              hLin_l1_def, tadic.poly_eval_scale, tadic.poly_eval_scale, ← h12,
+              tadic.poly_eval_mul_linear 1 (cpow_nat qc (l + 1)) _ (tadic.is_poly_const complex.one)]
+          have hdq : complex.mul d (complex.mul qc c_l) = cpow_nat qc (l + 1)
+            rw [hcl_def, td_cpow_nat_succ]
+            have h1 : complex.mul d (complex.mul qc (complex.mul (cpow_nat qc l) (complex.inv d))) =
+                complex.mul (complex.mul d (complex.inv d)) (complex.mul (cpow_nat qc l) qc) := by ring
+            rw [h1, complex.mul_inv_cancel d hd_ne, complex.one_mul]
+          rw [hdq]; ring
+        have hFrem_kill := hY c_l ((l + 1) + (2 + dW0)) F_rem hFrem_p hFrem_eqP hP_qcl hcl_ne
+        -- Evaluate `F_rem(U) x = (d * ∏_{i < l} (q^l - q^i)) • Vp(U) x`:
+        rw [hFrem_def, tadic.op_eval_smul vzero vadd vsmul hC U,
+            tadic.op_eval_mul vzero vadd vsmul hC U hU_add hU_smul (l + 1) (2 + dW0)
+              (tadic.poly_scale d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l)) Vp
+              (tadic.is_poly_scale (l + 1) d (tadic.poly_lin_prod (fun i => cpow_nat qc i) l) (tadic.is_poly_lin_prod (fun i => cpow_nat qc i) l)) hVp_p x,
+            tadic.op_eval_eig vzero vadd vsmul hC U hU_smul c_l _ hVp_eig,
+            tadic.poly_eval_scale, tadic.poly_eval_lin_prod, ← hC.mul_smul] at hFrem_kill
+        have hdcl : complex.mul d c_l = cpow_nat qc l
+          rw [hcl_def]
+          have h1 : complex.mul d (complex.mul (cpow_nat qc l) (complex.inv d)) =
+              complex.mul (complex.mul d (complex.inv d)) (cpow_nat qc l) := by ring
+          rw [h1, complex.mul_inv_cancel d hd_ne, complex.one_mul]
+        rw [hdcl] at hFrem_kill
+        have hprod_ne : cprod_c l (fun i => complex.sub (cpow_nat qc l) (cpow_nat qc i)) ≠ complex.zero
+          have hrec : ∀ m ≤ l, cprod_c m (fun i => complex.sub (cpow_nat qc l) (cpow_nat qc i)) ≠ complex.zero
+            apply nat.induct (fun m => m ≤ l → cprod_c m (fun i => complex.sub (cpow_nat qc l) (cpow_nat qc i)) ≠ complex.zero)
+            · intro _; rw [cprod_c.zero_eq]
+              intro h; have hre : complex.one.re = complex.zero.re := by rw [h]; unfold complex.one complex.zero at hre; simp at hre; linarith
+            · intro m ihm hm; rw [cprod_c.succ_eq]
+              apply complex.mul_ne_zero _ _ (ihm (by omega))
+              intro hsub0
+              have heq_p : cpow_nat qc l = cpow_nat qc m
+                have ha : complex.add (complex.sub (cpow_nat qc l) (cpow_nat qc m)) (cpow_nat qc m) = complex.add complex.zero (cpow_nat qc m) := by rw [hsub0]
+                have hL : complex.add (complex.sub (cpow_nat qc l) (cpow_nat qc m)) (cpow_nat qc m) = cpow_nat qc l := by ring
+                have hR : complex.add complex.zero (cpow_nat qc m) = cpow_nat qc m := by ring
+                rw [hL, hR] at ha; exact ha
+              rw [hqc_def] at heq_p
+              exact td_pow_ne_pow q hq l m (by omega) heq_p
+          exact hrec l (by omega)
+        set sc_f := complex.mul d (cprod_c l (fun i => complex.sub (cpow_nat qc l) (cpow_nat qc i))) with hscf_def
+        have hsc_ne : sc_f ≠ complex.zero := by rw [hscf_def]; exact complex.mul_ne_zero d _ hd_ne hprod_ne
+        have hfin : vsmul (complex.inv sc_f) (vsmul sc_f (tadic.op_eval vzero vadd vsmul U Vp (2 + dW0) x)) = vsmul (complex.inv sc_f) vzero := by rw [hFrem_kill]
+        rw [← hC.mul_smul, complex.mul_comm (complex.inv sc_f) sc_f, complex.mul_inv_cancel sc_f hsc_ne,
+            hC.smul_one, CMod.smul_vzero vzero vadd vsmul hC] at hfin
+        exact hfin
+    -- Apply `hstr_kill` at `l = k` to `W0 := poly_scale d W`:
+    have hWk := hstr_kill k dW (tadic.poly_scale d W) (tadic.is_poly_scale dW d W hW_p) hP_scaled
+    set Q_poly := tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) R) with hQ_def
+    have hQ_p : tadic.is_poly (dR + 1) Q_poly := by
+      rw [hQ_def]; exact tadic.is_poly_scale (dR + 1) d (tadic.poly_mul_linear (cpow_nat qc k) R) (tadic.is_poly_mul_linear dR (cpow_nat qc k) R hR_p)
+    -- Show `Q_poly(U) x = 0`:
+    have hQ_eq : Q_poly = tadic.poly_mul (tadic.poly_scale d F)
+        (tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one)))
+                        (tadic.poly_scale d W))
+      rw [hQ_def, hR_eq, ← tadic.poly_mul_linear_mul, tadic.poly_scale_mul, tadic.poly_mul_comm (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) W))]
+      congr 1
+      have h1 : tadic.poly_mul_linear (cpow_nat qc k) W =
+          tadic.poly_mul (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one)) W
+        rw [tadic.poly_mul_linear_mul]; congr 1
+        funext r; unfold tadic.poly_mul tadic.poly_const
+        have hsh : ∀ r0 : ℕ, ∀ h : ℕ → ℂ, csum (r0 + 1) h = complex.add (h 0) (csum r0 (fun i => h (i + 1)))
+          intro r0 h; apply nat.induct (fun u => csum (u + 1) h = complex.add (h 0) (csum u (fun i => h (i + 1))))
+          · rw [csum.succ, csum.zero, csum.zero]; ring
+          · intro u ihu; rw [csum.succ, ihu, csum.succ]; ring
+        rw [hsh r _, if_pos (by rfl), complex.one_mul]
+        have hz : csum r (fun i => complex.mul (if i + 1 = 0 then complex.one else complex.zero) (W (r - (i + 1)))) = complex.zero
+          apply csum.zero_of_all_zero; intro i _; rw [if_neg (by omega), complex.mul_zero_l]
+        have hr0 : r - 0 = r := by omega
+        rw [hz, hr0, complex.add_zero_r]
+      rw [h1, tadic.poly_scale_mul]
+    have hQ_kill : tadic.op_eval vzero vadd vsmul U Q_poly (dR + 1) x = vzero
+      have hLin_k_p : tadic.is_poly 2 (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one))) := by
+        have h12 : (1 : ℕ) + 1 = 2 := by rfl
+        rw [← h12]; exact tadic.is_poly_scale (1 + 1) d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one)) (tadic.is_poly_mul_linear 1 (cpow_nat qc k) (tadic.poly_const complex.one) (tadic.is_poly_const complex.one))
+      have hQ_p2 : tadic.is_poly (dF + (2 + dW)) Q_poly
+        rw [hQ_eq]
+        exact tadic.is_poly_mul dF (2 + dW) (tadic.poly_scale d F) (tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one))) (tadic.poly_scale d W)) (tadic.is_poly_scale dF d F hF_p) (tadic.is_poly_mul 2 dW (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one))) (tadic.poly_scale d W) hLin_k_p (tadic.is_poly_scale dW d W hW_p))
+      have hbig : tadic.op_eval vzero vadd vsmul U Q_poly (dF + (2 + dW)) x = vzero
+        rw [hQ_eq, tadic.op_eval_mul vzero vadd vsmul hC U hU_add hU_smul dF (2 + dW)
+            (tadic.poly_scale d F) (tadic.poly_mul (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one))) (tadic.poly_scale d W))
+            (tadic.is_poly_scale dF d F hF_p)
+            (tadic.is_poly_mul 2 dW (tadic.poly_scale d (tadic.poly_mul_linear (cpow_nat qc k) (tadic.poly_const complex.one))) (tadic.poly_scale d W) hLin_k_p (tadic.is_poly_scale dW d W hW_p)) x,
+            hWk, tadic.op_eval_zero_v vzero vadd vsmul hC U hU_smul]
+      by_cases hle : dR + 1 ≤ dF + (2 + dW)
+      · rw [← tadic.op_eval_mono vzero vadd vsmul hC U (dR + 1) (dF + (2 + dW)) hle Q_poly hQ_p x]; exact hbig
+      · rw [tadic.op_eval_mono vzero vadd vsmul hC U (dF + (2 + dW)) (dR + 1) (by omega) Q_poly hQ_p2 x]; exact hbig
+    -- Conclude `conj(Q_poly)(U') x = 0` via `hM`, hence `ip x (Q_poly(U) v) = 0`!
+    set w0 := tadic.op_eval vzero vadd vsmul U' (tadic.poly_conj Q_poly) (dR + 1) x with hw0_def
+    have hSw0 : S w0 := by rw [hw0_def]; exact hS_op_eval U' hS_U' _ (dR + 1) x hSx
+    have hw0_kill : tadic.op_eval vzero vadd vsmul U Q_poly (dR + 1) w0 = vzero
+      rw [hw0_def, ← hy0]; exact hM (dR + 1) Q_poly hQ_p hQ_kill (dR + 1) (tadic.poly_conj Q_poly) 0 (by omega)
+    have hBw0 : ip w0 w0 = complex.zero
+      have hstep := tadic.ip_op_eval vzero vadd vsmul ip hC hB U U' S hS_U hS_U' hadj Q_poly (dR + 1) x w0 hSx hSw0
+      rw [← hw0_def, hw0_kill, glmod.ip_zero_right vzero vadd vsmul ip hC hB x] at hstep
+      exact hstep
+    have hw0_eq0 : w0 = vzero
+      by_contra hne
+      have hpos := hB.ip_self_pos w0 hne
+      rw [hBw0] at hpos; unfold complex.zero at hpos; simp at hpos; linarith
+    rw [← tadic.ip_op_eval vzero vadd vsmul ip hC hB U U' S hS_U hS_U' hadj Q_poly (dR + 1) x v hSx hSv,
+        ← hw0_def, hw0_eq0, td_ip_zero_left vzero vadd vsmul ip hC hB v]
+
+-- Tadić's Root String Theorem (`ChainLemma.lean:166-182`):
+-- If `P(c) = 0` and `|c|^2 * q^k = q^(n+1)`, then `P(c * q^i) = 0` for EVERY `i < k`!
++ tadic.is_root_string_of_norm (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (ip : α → α → ℂ)
+    (hC : CMod vzero vadd vsmul) (hB : GlInner vzero vadd vsmul ip)
+    (n : ℕ) (q : ℝ) (hq : 1 < q) (t : ℕ → ℂ) (ht0 : t 0 = complex.one) (htN : t (n + 1) ≠ complex.zero)
+    (hdual : ∀ d ≤ n + 1, t d = complex.mul (t (n + 1)) (complex.conj (t (n + 1 - d))))
+    (U U' : α → α)
+    (hU_add : ∀ a b, U (vadd a b) = vadd (U a) (U b))
+    (hU_smul : ∀ c a, U (vsmul c a) = vsmul c (U a))
+    (hU'_add : ∀ a b, U' (vadd a b) = vadd (U' a) (U' b))
+    (hU'_smul : ∀ c a, U' (vsmul c a) = vsmul c (U' a))
+    (S : α → Prop)
+    (hS_zero : S vzero)
+    (hS_add : ∀ a b, S a → S b → S (vadd a b))
+    (hS_smul : ∀ c a, S a → S (vsmul c a))
+    (hS_U : ∀ a, S a → S (U a))
+    (hS_U' : ∀ a, S a → S (U' a))
+    (hadj : ∀ a b, S a → S b → ip (U' a) b = ip a (U b))
+    (x : α) (hx0 : x ≠ vzero) (y : ℕ → α)
+    (hy0 : y 0 = x) (hytop : y (n + 1) = vzero) (hSy : ∀ j ≤ n, S (y j))
+    (hU_count : ∀ j ≤ n, U (y j) = vsmul (cpow_nat (complex.of_real q) j)
+      (glmod.sub vadd vsmul (vsmul (t (j + 1)) x) (y (j + 1))))
+    (hU'_x : vsmul (t (n + 1)) (U' x) = vsmul (cpow_nat (complex.of_real q) n) (y n))
+    (hU'_count : ∀ i < n, U' (y (i + 1)) = glmod.sub vadd vsmul
+      (vsmul (complex.mul (t (i + 1)) (complex.inv (cpow_nat (complex.of_real q) (i + 1)))) (U' x))
+      (vsmul (cpow_nat (complex.of_real q) (n - i - 1)) (y i)))
+    (c : ℂ) (k : ℕ)
+    (hc : cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) c = complex.zero)
+    (hnorm : complex.norm_sq c * (q ^ k) = q ^ (n + 1)) :
+    ∀ i < k, cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) (complex.mul c (cpow_nat (complex.of_real q) i)) = complex.zero
+  have hcl := (tadic.chain_lemma vzero vadd vsmul ip hC hB n q hq t ht0 htN U U' hU_add hU_smul hU'_add hU'_smul S hS_zero hS_add hS_smul hS_U hS_U' hadj x hx0 y hy0 hytop hSy hU_count hU'_x hU'_count).1
+  have hq_pos : 0 < q := by linarith
+  have hq_ne : q ≠ 0 := by linarith
+  have hc_ne : c ≠ complex.zero
+    intro h0; rw [h0] at hnorm
+    have hns0 : complex.norm_sq complex.zero = 0 := by unfold complex.norm_sq complex.zero; simp
+    rw [hns0, zero_mul.real] at hnorm
+    have hpos := pow_pos.real q (n + 1) hq_pos; linarith
+  -- Strong induction on `i`:
+  have hstrong : ∀ B : ℕ, ∀ i ≤ B, i < k →
+      cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) (complex.mul c (cpow_nat (complex.of_real q) i)) = complex.zero
+    apply nat.induct (fun B => ∀ i ≤ B, i < k → cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) (complex.mul c (cpow_nat (complex.of_real q) i)) = complex.zero)
+    · intro i hi _; have hi0 : i = 0 := by omega
+      rw [hi0, td_cpow_nat_zero, complex.mul_one]; exact hc
+    · intro B ihB i hi hik
+      by_cases hiB : i ≤ B
+      · exact ihB i hiB hik
+      · have hiS : i = B + 1 := by omega
+        by_cases hlt : 2 * i < k
+        · -- `i - 1 < i` and `|c * q^(i-1)|^2 = q^(n+1 - k + 2i - 2) < q^(n+1) / q^2`, so Part 1 forces `P(c * q^i) = 0`!
+          have hprev := ihB B (by omega) (by omega)
+          by_contra hne
+          have hstep_eq : complex.mul (complex.of_real q) (complex.mul c (cpow_nat (complex.of_real q) B)) =
+              complex.mul c (cpow_nat (complex.of_real q) i)
+            rw [hiS, td_cpow_nat_succ]; ring
+          rw [← hstep_eq] at hne
+          have hbd := hcl (complex.mul c (cpow_nat (complex.of_real q) B)) hprev hne
+          have hns_B : complex.norm_sq (complex.mul c (cpow_nat (complex.of_real q) B)) = complex.norm_sq c * (q ^ (2 * B))
+            rw [td_cpow_nat_of_real, complex.norm_sq_mul]
+            have hr : complex.norm_sq (complex.of_real (q ^ B)) = q ^ (2 * B)
+              unfold complex.norm_sq complex.of_real; simp
+              have h2 : 2 * B = B + B := by omega
+              rw [h2, pow_add.real]; ring
+            rw [hr]
+          rw [hns_B] at hbd
+          have hmul_k : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) ≤ (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k)
+            exact mul_le_mul_of_nonneg_right.real _ _ (q ^ k) hbd (by have := pow_pos.real q k hq_pos; linarith)
+          have hR_eq : (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k) = q ^ (n + 1) * (q ^ (2 * B))
+            have h1 : (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k) = (complex.norm_sq c * (q ^ k)) * (q ^ (2 * B)) := by ring
+            rw [h1, hnorm]
+          rw [hR_eq] at hmul_k
+          have hmul_q2 : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) * (q ^ 2) ≤ q ^ (n + 1) * (q ^ (2 * B)) * (q ^ 2)
+            exact mul_le_mul_of_nonneg_right.real _ _ (q ^ 2) hmul_k (by have := pow_pos.real q 2 hq_pos; linarith)
+          have hL_simp : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) * (q ^ 2) = q ^ (n + 1) * (q ^ k)
+            have hq2_ne : q ^ 2 ≠ 0 := by have := pow_pos.real q 2 hq_pos; linarith
+            field_simp [hq2_ne]
+          have hR_simp : q ^ (n + 1) * (q ^ (2 * B)) * (q ^ 2) = q ^ (n + 1) * (q ^ (2 * B + 2))
+            rw [pow_add.real q (2 * B) 2]; ring
+          rw [hL_simp, hR_simp] at hmul_q2
+          have hlt_pow := td_pow_lt_pow q hq (2 * B + 2) k (by omega)
+          have hqN_pos := pow_pos.real q (n + 1) hq_pos
+          nlinarith
+        · -- `k ≤ 2 * i`, so `j := k - 1 - i < i` and `i + j = k - 1`, use `hecke_poly_dual`!
+          set j := k - 1 - i with hj_def
+          have hj_le : j ≤ B := by rw [hj_def]; omega
+          have hj_k : j < k := by rw [hj_def]; omega
+          have hPj := ihB j hj_le hj_k
+          set w := complex.mul c (cpow_nat (complex.of_real q) i) with hw_def
+          set z := complex.mul c (cpow_nat (complex.of_real q) j) with hz_def
+          have hwz : complex.mul w (complex.conj z) = cpow_nat (complex.of_real q) n
+            rw [hw_def, hz_def, complex.conj_mul, td_cpow_nat_of_real, td_cpow_nat_of_real, complex.conj_of_real]
+            have hre : complex.mul (complex.mul c (complex.of_real (q ^ i))) (complex.mul (complex.conj c) (complex.of_real (q ^ j))) =
+                complex.mul (complex.mul c (complex.conj c)) (complex.of_real (q ^ i * q ^ j))
+              rw [complex.of_real_mul]; ring
+            have hcc : complex.mul c (complex.conj c) = complex.of_real (complex.norm_sq c)
+              cases c with cr ci; unfold complex.conj complex.norm_sq; apply complex.ext <;> simp <;> ring
+            rw [hre, hcc, ← complex.of_real_mul, ← pow_add.real, td_cpow_nat_of_real]; congr 1
+            have hij : i + j + 1 = k := by rw [hj_def]; omega
+            have hmul_q : (complex.norm_sq c * q ^ (i + j)) * q = q ^ n * q
+              have h1 : (complex.norm_sq c * q ^ (i + j)) * q = complex.norm_sq c * q ^ (i + j + 1) := by rw [pow_succ.real]; ring
+              rw [h1, hij, hnorm, pow_succ.real]
+            nlinarith
+          have hdual_eq := tadic.hecke_poly_dual q (n + 1) t hdual w z (by have hsub : n + 1 - 1 = n := by omega; rw [hsub]; exact hwz)
+          have hn2 : n + 1 + 1 = n + 2 := by omega
+          rw [hn2, hPj, td_conj_zero, complex.mul_zero_r] at hdual_eq
+          have hqch_ne : complex.of_real (q ^ (tadic.choose2 (n + 1))) ≠ complex.zero :=
+            td_of_real_ne_zero _ (by have := pow_pos.real q (tadic.choose2 (n + 1)) hq_pos; linarith)
+          by_contra hne
+          exact complex.mul_ne_zero _ _ hqch_ne hne hdual_eq
+  intro i hi; exact hstrong i i (by omega) hi

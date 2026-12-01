@@ -1658,6 +1658,7 @@ OSR_RETURN = 2
       if can_repeat_cand && @repeat_entry_off >= 0
         l_repeat_body = @a.new_label
         @a.bind(l_repeat_body)
+        emit_intr_poll()
       gen_stmts(n.b)
       if l_repeat_body != nil
         @a.ldr_x(R_X9, R_SP, JF_SLOT_ARG0)
@@ -1703,7 +1704,7 @@ OSR_RETURN = 2
       jit_keep(@info.fast_rec_cell)
       cptr = (wvalue_bits(@info.fast_rec_cell) ## i64) - 4
       @a.mov_imm64(R_X9, cptr)
-      @a.ldr_x(R_X10, R_X9, 8)              # cell.@fast
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(@info.fast_rec_cell))   # its value (@fast, or @store for a const)
       @a.cmp_r(R_X10, R_X0)
       @a.b_cond(CC_NE, l_slow_entry)
     # Check argc >= 1
@@ -4453,6 +4454,7 @@ OSR_RETURN = 2
       @a.bind(l_slow)
       l_shead = @a.new_label
       @a.bind(l_shead)
+      emit_intr_poll()
       gen_cond_branch(s.b, l_done, false)
       gen_stmt(s.d)
       gen_expr_void(s.c)
@@ -5734,6 +5736,7 @@ OSR_RETURN = 2
       @a.cmp_w(ri, R_X9)
       @a.b_cond(CC_GE, l_epi)
     @a.bind(l_head)
+    emit_intr_poll()
     emit_one_step.call
     emit_one_step.call
     emit_one_step.call
@@ -6370,6 +6373,7 @@ OSR_RETURN = 2
         @promoted_bail_lbl = nil
         l_uhead = @a.new_label
         @a.bind(l_uhead)
+        emit_intr_poll()
         gen_stmt(s.d)
         @a.add_wi(ri, ri, 1)
         emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_uhead)
@@ -6487,6 +6491,7 @@ OSR_RETURN = 2
                 @loops.push(JS:JitLoopCtx.new(l_brk, l_rcont, nil))
                 @in_loop_depth += 1
                 @a.bind(l_rhead)
+                emit_intr_poll()
                 gen_stmt(s.d)
                 @a.bind(l_rcont)
                 @a.add_wi(ri, ri, 1)
@@ -6540,6 +6545,7 @@ OSR_RETURN = 2
           @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
           @in_loop_depth += 1
           @a.bind(l_head)
+          emit_intr_poll()
           # Bounds + 0..99 range guard (overflow or <0 or >=100 jumps to out-of-line RT_BA_SB_TPL_I32!)
           @a.add_i(R_X11, R_X13, pre_s.size + 12 + suf_s.size)
           @a.cmp_r(R_X11, R_X14)
@@ -6607,6 +6613,7 @@ OSR_RETURN = 2
             @a.bind(l_sb_slow)
             l_uhead = @a.new_label
             @a.bind(l_uhead)
+            emit_intr_poll()
             gen_stmt(s.d)
             @a.add_wi(ri, ri, 1)
             emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_uhead)
@@ -6622,6 +6629,7 @@ OSR_RETURN = 2
         @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
         @in_loop_depth += 1
         @a.bind(l_head)
+        emit_intr_poll()
         r_iv = peek_i32_reg(rhs.a[0])
         if r_iv != nil
           @a.sxtw(R_X3, r_iv)
@@ -6647,6 +6655,7 @@ OSR_RETURN = 2
           @a.bind(l_sb_slow)
           l_uhead = @a.new_label
           @a.bind(l_uhead)
+          emit_intr_poll()
           gen_stmt(s.d)
           @a.add_wi(ri, ri, 1)
           emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_uhead)
@@ -6667,6 +6676,7 @@ OSR_RETURN = 2
       @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
       @in_loop_depth += 1
       @a.bind(l_head)
+      emit_intr_poll()
       if rhs.kind == :template && rhs.a.size == 1 && rhs.list.size == 2 && rhs.list[0].str.ascii? && rhs.list[1].str.ascii?
         pre_s = rhs.list[0].str
         suf_s = rhs.list[1].str
@@ -6697,6 +6707,7 @@ OSR_RETURN = 2
         @a.bind(l_sb_slow)
         l_uhead = @a.new_label
         @a.bind(l_uhead)
+        emit_intr_poll()
         gen_stmt(s.d)
         @a.add_wi(ri, ri, 1)
         emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_uhead)
@@ -6874,6 +6885,7 @@ OSR_RETURN = 2
             bp_r = r_bptr != nil ? r_bptr : R_X9
             mk_r = r_mask != nil ? r_mask : R_X13
             @a.bind(l_head)
+            emit_intr_poll()
             rk_hl = peek_i32_reg(key_e)
             if rk_hl != nil
               if can_i32?(val_e)
@@ -7043,6 +7055,7 @@ OSR_RETURN = 2
             @a.movk_x(R_X8, 0x476D, 2)
             @a.movk_x(R_X8, 0xBF58, 3)
             @a.bind(l_head)
+            emit_intr_poll()
             emit_box_i32(R_X14, rk_mg)
             @a.lsr_xi(R_X15, R_X14, 32)
             @a.eor_r(R_X15, R_X14, R_X15)
@@ -7822,6 +7835,9 @@ OSR_RETURN = 2
   # with `@known_shapes` populated (eliminating ~20 repeated tag+shape checks per iteration!).
   # If any guard misses, executes the exact same statements with `@known_shapes = {}`.
   -> gen_loop_body_stmt(body)
+    # Every loop whose body is emitted here polls JS_INTERRUPT once per iteration (each unrolled
+    # copy too): x9 is scratch at a body start, and the poll's stub never returns.
+    emit_intr_poll()
     if body == nil || body.kind != :block || body.list == nil || body.list.size == 0
       gen_stmt(body)
       return nil
@@ -8308,6 +8324,7 @@ OSR_RETURN = 2
       @a.bind(l_slow)
       l_shead = @a.new_label
       @a.bind(l_shead)
+      emit_intr_poll()
       gen_cond_branch(s.a, l_exit, false)
       gen_stmt(s.b)
       @a.b(l_shead)
@@ -8404,6 +8421,7 @@ OSR_RETURN = 2
               @loops.push(JS:JitLoopCtx.new(l_exit, l_head, nil))
               @in_loop_depth += 1
               @a.bind(l_head)
+              emit_intr_poll()
               gen_cond_branch(s.a, l_exit, false)
               gen_stmt(s.b)
               @a.b(l_head)
@@ -8416,6 +8434,7 @@ OSR_RETURN = 2
               @loops.push(JS:JitLoopCtx.new(l_exit, l_sh, nil))
               @in_loop_depth += 1
               @a.bind(l_sh)
+              emit_intr_poll()
               gen_cond_branch(s.a, l_exit, false)
               gen_stmt(s.b)
               @a.b(l_sh)
@@ -8493,6 +8512,7 @@ OSR_RETURN = 2
                 @loops.push(JS:JitLoopCtx.new(l_exit, l_head, nil))
                 @in_loop_depth += 1
                 @a.bind(l_head)
+                emit_intr_poll()
                 gen_stmt(s.b)
                 @a.b(l_head)
                 @in_loop_depth -= 1
@@ -8505,6 +8525,7 @@ OSR_RETURN = 2
                 @loops.push(JS:JitLoopCtx.new(l_exit, l_sh, nil))
                 @in_loop_depth += 1
                 @a.bind(l_sh)
+                emit_intr_poll()
                 gen_stmt(s.b)
                 @a.b(l_sh)
                 @in_loop_depth -= 1
@@ -8888,6 +8909,7 @@ OSR_RETURN = 2
                         @a.ldr_x(R_X10, R_SP, dirty_off_w)
                         @a.cbnz_x(R_X10, l_tail_recheck)
                       @a.bind(l_skip_loop)
+                      emit_intr_poll()
                       # Null/undefined fail `tst_wobj_bad` -> handled out-of-line in `l_skip_chk_null` (-3 insns per linked-list hop!)
                       # Use `ldur` directly off tagged `R_X12` for shape/link/state to break `sub x9, x12, #4` -> `ldr` critical-path chain!
                       @a.sub_i(R_X9, R_X12, 4)
@@ -9320,6 +9342,7 @@ OSR_RETURN = 2
     @known_shapes = {}
     @epoch_verified_now = false
     @a.bind(l_head)
+    emit_intr_poll()
     load_slot_any(R_X0, r_sl)
     @a.cbnz_x(R_X0, l_gen)
     load_slot_any(R_X13, a_sl)
@@ -11889,8 +11912,11 @@ OSR_RETURN = 2
         return can_f64?(e.a) && can_f64?(e.b)
       return true if op == "%" && can_i32?(e.a) && ((e.b.kind == :num && jit_int32_lit?(e.b) && e.b.a.to_i > 0 && (@is_osr || jit_known_nonneg_i32?(e.a))) || (jit_known_nonneg_i32?(e.a) && e.b.kind == :ident && local_idx(e.b) >= 0 && @info.param_nonneg_ints[local_idx(e.b)] == 2))
       return true if op == "+" && e.b.kind == :num && e.b.a == ~1.0 && @no_ovf_p1_li >= 0 && local_idx(e.a) == @no_ovf_p1_li
-      return true if (op == "+" || op == "-") && can_i32?(e.a) && jit_small_int_lit?(e.b, 4095)
-      return true if op == "+" && can_i32?(e.a) && can_i32?(e.b) && (e.b.kind == :cond || (e.b.kind == :ident && local_idx(e.b) >= 0 && @info.param_nonneg_ints[local_idx(e.b)] != nil) || (e.b.kind == :binary && e.b.str == "*" && jit_small_int_lit?(e.b.b, 16)) || (e.a.kind == :binary && e.a.str == "*"))
+      # (can_i32?(e.a) once: asked twice per node, a left-deep `"m(" + a + "," + b ...` chain
+      # took 2^depth calls and its compile never ended — apple.com's 32-term matrix3d string)
+      ia = (op == "+" || op == "-") && can_i32?(e.a)
+      return true if ia && jit_small_int_lit?(e.b, 4095)
+      return true if op == "+" && ia && can_i32?(e.b) && (e.b.kind == :cond || (e.b.kind == :ident && local_idx(e.b) >= 0 && @info.param_nonneg_ints[local_idx(e.b)] != nil) || (e.b.kind == :binary && e.b.str == "*" && jit_small_int_lit?(e.b.b, 16)) || (e.a.kind == :binary && e.a.str == "*"))
       return true if op == "*" && can_i32?(e.a) && can_i32?(e.b) && (jit_small_int_lit?(e.b, 1024) || jit_small_int_lit?(e.a, 1024) || (e.b.kind == :ident && e.b.x != nil && e.b.x.binding != nil && @info.global_i32s[e.b.x.binding] != nil && @info.global_i32s[e.b.x.binding][0] >= 0 && @info.global_i32s[e.b.x.binding][0] <= 1024))
       return false
     if k == :unary
@@ -15018,10 +15044,26 @@ OSR_RETURN = 2
     if idx_e.kind == :binary && idx_e.str == "%" && exact_i32_sum_term?(idx_e.a) && can_i32?(idx_e.b)
       gen_i32_mod_nonneg(idx_e.a, idx_e.b)
       return nil
+    if ta_f64_key?(idx_e)
+      # A Number key is an element index only when it is an integer (-0 is "0"): 1.5, NaN,
+      # Infinity or 2**32 index nothing (read undefined, write ignored). Truncating them read
+      # ta[1] / ta[0]; -1 instead takes the bounds check's out-of-range path.
+      gen_expr_f64(idx_e)
+      @a.fcvtzs_w_d(R_X0, R_D0)
+      @a.scvtf_d_w(R_D1, R_X0)
+      @a.fcmp_d(R_D0, R_D1)
+      @a.movn_x(R_X9, 0)
+      @a.csel_x(R_X0, R_X0, R_X9, CC_EQ)
+      return nil
     gen_expr_to_i32(idx_e)
     nil
 
+  # A TypedArray key typed as a non-integer Number (gen_ta_index checks it is an integer).
+  -> ta_f64_key?(idx_e)
+    idx_e.is_a?(JsNode) && !can_i32?(idx_e) && !can_u32?(idx_e) && can_f64?(idx_e)
+
   -> ta_idx_bounded?(bli, idx_e, gb = nil)
+    return false if ta_f64_key?(idx_e)   # (its index can be -1: always bounds-checked)
     idx_li = local_idx(idx_e)
     return true if bli >= 0 && idx_li >= 0 && (@bounded_idx[idx_li] == bli || @bounded_ta_set[idx_li.to_s + ":" + bli.to_s] == true)
     # Scoped branch/while TA BCE (`if (i + K < n)` where `n == ta.length`, or heap `while` guarded `<= mlen`!)
@@ -15164,7 +15206,9 @@ OSR_RETURN = 2
   -> gen_ta_load_f64(bli, idx_e)
     gen_ta_load_f64_h(@hoisted_tas[bli], @hoisted_ta_regs[bli], bli, idx_e)
 
-  -> gen_ta_load_f64_h(h, tr, bli, idx_e, gb = nil)
+  # (l_oob_out: where an index out of range goes instead of reading NaN; the caller gives the
+  # boxed value undefined there)
+  -> gen_ta_load_f64_h(h, tr, bli, idx_e, gb = nil, l_oob_out = nil)
     kind = h[2]
     r_idx = peek_i32_reg(idx_e)
     if r_idx != nil
@@ -15181,7 +15225,7 @@ OSR_RETURN = 2
       emit_ta_len_cmp(bli, tr, h, gb)
       l_oob = @a.new_label
       l_done = @a.new_label
-      @a.b_cond(CC_HS, l_oob)
+      @a.b_cond(CC_HS, l_oob_out != nil ? l_oob_out : l_oob)
     if kind == 8
       @a.ldr_d_idx(R_D0, r_ptr, R_X11)       # Float64Array: LDR D0, [ptr, X11, LSL #3]
     elsif kind == 5
@@ -15208,7 +15252,7 @@ OSR_RETURN = 2
     elsif kind == 11
       @a.ldr_h_idx(R_D0, r_ptr, R_X11)       # Float16Array
       @a.fcvt_d_h(R_D0, R_D0)
-    if !skip_bc
+    if !skip_bc && l_oob_out == nil
       @a.bind(l_done)
       cb = ->()
         @a.bind(l_oob)
@@ -17754,15 +17798,22 @@ OSR_RETURN = 2
       emit_ic_get(R_X13, e.b.str, node_ic, shape_key(e.a))
       return nil
     bli = local_idx(e.a)
-    # 4. Hoisted TypedArray element load (local OR read-only global)!
-    if bli >= 0 && @hoisted_tas[bli] != nil
-      gen_ta_load_f64(bli, e.b)
+    # 4. Hoisted TypedArray element load (local OR read-only global)! (out of range: undefined)
+    gb4 = e.a.kind == :ident && e.a.x != nil && e.a.x.binding != nil && @hoisted_global_tas[e.a.x.binding] != nil ? e.a.x.binding : nil
+    if (bli >= 0 && @hoisted_tas[bli] != nil) || gb4 != nil
+      l_und4 = @a.new_label
+      l_fin4 = @a.new_label
+      if bli >= 0 && @hoisted_tas[bli] != nil
+        gen_ta_load_f64_h(@hoisted_tas[bli], @hoisted_ta_regs[bli], bli, e.b, nil, l_und4)
+      else
+        gen_ta_load_f64_h(@hoisted_global_tas[gb4], @hoisted_gta_regs[gb4], -1, e.b, nil, l_und4)
       emit_box_f64(R_X0, R_D0)
-      return nil
-    if e.a.kind == :ident && e.a.x != nil && e.a.x.binding != nil && @hoisted_global_tas[e.a.x.binding] != nil
-      gb = e.a.x.binding
-      gen_ta_load_f64_h(@hoisted_global_tas[gb], @hoisted_gta_regs[gb], -1, e.b)
-      emit_box_f64(R_X0, R_D0)
+      @a.bind(l_fin4)
+      cb4 = ->()
+        @a.bind(l_und4)
+        @a.movz_x(R_X0, 0)
+        @a.b(l_fin4)
+      add_cold_stub(cb4)
       return nil
     # 5. Hoisted dense Array element load `shapes[j]` or `bodies[i]`!
     if bli >= 0 && @hoisted_arrs[bli] != nil && can_i32?(e.b)
@@ -20309,6 +20360,7 @@ OSR_RETURN = 2
           @a.ldr_x(R_X9, R_X9, 0)
           @a.cbnz_x(R_X9, l_slow)
       @a.bind(l_la_loop)
+      emit_intr_poll()
       @a.sub_i(R_X9, R_X14, 4)
       @a.tst_wobj_bad(R_X9)
       @a.b_cond(CC_NE, l_slow)
@@ -24799,6 +24851,7 @@ OSR_RETURN = 2
     @a.str_x(R_X10, R_SP, base_off)
     @a.str_x(R_XZR, R_SP, idx_off)
     @a.bind(l_loop)
+    emit_intr_poll()
     @a.ldr_x(R_X12, R_SP, mp_sv_off)
     @a.ldr_x(R_X10, R_SP, idx_off)
     @a.ldr_x(R_X11, R_X12, 40)         # meta[5] = len
@@ -27349,7 +27402,7 @@ OSR_RETURN = 2
   rescue ex
     failed[0] = true
     ccall("w_eputs", "\[js-jit] compiler error in " + jf.name.to_s + ": " + (ex.is_a?(String) ? ex : ex.message.to_s)) if JIT_DEBUG[0]
-  return false if failed[0] || parts == nil
+  return false if failed[0] || !parts.is_a?(Array)
   fp = parts[0]
   fast_off = parts[1]
   rep_off = parts[2]
@@ -27391,7 +27444,7 @@ OSR_RETURN = 2
     an.release
     info.release
     ta_rounds += 1
-    return false if ta_rounds > 8
+    return nil if ta_rounds > 8   # (nil: the caller leaves the function in tier 0)
     an = JS:JitAnalyzer.new(jf, false, nil)
     an.no_ta = ta_no
     info = an.analyze(nil, warm_args)

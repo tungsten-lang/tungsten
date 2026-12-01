@@ -19,6 +19,14 @@
 #   16. Overridden String.prototype.indexOf after JS_EPOCH bump (l_ep_slow dispatch)
 #   17. Sloppy-mode boxed `this` captured by arrow function
 #   18. Object overflow @ext slots (>6 properties) in emit_slot_load / emit_slot_store
+#   31. Defaulted parameter shadowed by block consts + a 40-operand string `+` chain (apple.com):
+#       can_i32? asked twice per `+` node made compiling it exponential (the compile never ended)
+#   32. Ten chained global TypedArray lookups by a string key: >8 re-analysis rounds must leave the
+#       function in tier 0 (jit_compile_fn_parts returned false, which the caller indexed)
+#   33. TypedArray keys that are non-integer Numbers (1.5, NaN, Infinity, 2**32; -0 is index 0)
+#       read undefined and ignore writes (the F64 key was truncated to an int32 index)
+#   34. Script-level const tables / functions read in hot functions (entry guards on @store)
+#   Interrupts: every kind of compiled loop spinning forever stops on js_interrupt_request
 
 use ../js
 
@@ -32,6 +40,21 @@ JIT_REGR_JS = <<~JS
   function sloppyBoxArrow() {
     return () => typeof this + ":" + this.valueOf();
   }
+
+  // Case 32: global TypedArrays chained through a string key
+  const TG0 = new Uint8Array([1, 1, 1, 1]), TG1 = new Uint8Array([1, 1, 1, 1]), TG2 = new Uint8Array([1, 1, 1, 1]), TG3 = new Uint8Array([1, 1, 1, 1]), TG4 = new Uint8Array([1, 1, 1, 1]);
+  const TG5 = new Uint8Array([1, 1, 1, 1]), TG6 = new Uint8Array([1, 1, 1, 1]), TG7 = new Uint8Array([1, 1, 1, 1]), TG8 = new Uint8Array([1, 1, 1, 1]), TG9 = new Uint8Array([2, 2, 2, 2]);
+  function taChain(k) { return TG9[TG8[TG7[TG6[TG5[TG4[TG3[TG2[TG1[TG0[k]]]]]]]]]]; }
+  // Case 33: TypedArrays indexed with non-integer Numbers
+  const TF33 = new Int32Array([10, 11, 12, 13]), TW33 = new Uint8Array(4);
+  const TK33 = [NaN, Infinity, -0, 4294967296, -0.5, 1, 3, 2.5];
+  function taGlobal33(x) { return TF33[x * 0.5]; }
+  function taGlobalK33(i) { return TF33[TK33[i] * 1]; }
+  function taGlobalW33(i) { TW33[TK33[i] * 1] = 5; }
+  // Case 34: script-level const data and a const arrow function
+  const CT34 = { base: 5, tab: [1, 2, 3, 4] };
+  const addC34 = (a, b) => a + b + CT34.base;
+  function useC34(i) { return addC34(CT34.tab[i & 3], i); }
 
   function runAll() {
     "use strict";
@@ -582,12 +605,61 @@ JIT_REGR_JS = <<~JS
     for (let w = 0; w < 200; w++) r30 = [mapMissSum(40), holeSub([1, , 3, 4], 4), holeSub([1, 2, 3], 5), fracMul(30), strAdd(12), polySum(os30)];
     results.push("nonNumI32:" + r30.join(","));
 
+    // 31. defaulted parameter + shadowing block consts + long string `+` chain
+    class Mat31 {
+      constructor(k) { this.style = { t: "" }; this.m = new Float32Array(6); this.k = k; }
+      put(e = this.style) {
+        const s = this.m;
+        s[0] = 1, s[1] = 0, s[2] = 0, s[3] = 1, s[4] = this.k, s[5] = 3;
+        if (s[4] > 1) { const e = s[4] * 2; s[4] = e; }
+        e.t = "matrix(" + s[0] + ", " + s[1] + ", " + s[2] + ", " + s[3] + ", " + s[4] + ", " + s[5] + ") " + s[0] + "," + s[1] + "," + s[2] + "," + s[3] + "," + s[4] + "," + s[5] + "," + s[0] + "," + s[1] + "," + s[2] + "," + s[3] + "," + s[4] + "," + s[5] + "," + s[0] + "," + s[1];
+        return e.t.length;
+      }
+    }
+    let ok31 = 0, last31 = "";
+    for (let i = 0; i < 60; i++) {
+      const m = new Mat31(i % 4);
+      const st = { t: "" };
+      if (m.put(st) === st.t.length && m.put() === m.style.t.length && st.t === m.style.t) ok31++;
+      last31 = st.t;
+    }
+    results.push("shadowDefaultChain:" + ok31 + "," + last31.slice(0, 26));
+
+    // 32. > 8 TypedArray re-analysis rounds
+    let sum32 = 0, und32 = 0;
+    for (let i = 0; i < 80; i++) {
+      const v = taChain(i % 3 === 0 ? "x" : "1");
+      if (v === undefined) und32++; else sum32 += v;
+    }
+    results.push("taRounds:" + sum32 + "," + und32);
+
+    // 33. non-integer Number keys on (hoisted local / global) TypedArrays
+    function taLocalI32() { const t = new Int32Array([10, 11, 12, 13]); let s = 0; for (let i = 0; i < 10; i++) s = (s + (t[i * 0.5] | 0)) | 0; return s; }
+    function taLocalW() { const t = new Uint8Array(4); for (let i = 0; i < 8; i++) t[i * 0.5] = i; return t.join(""); }
+    function taLocalWK() { const t = new Uint8Array(4); for (let i = 0; i < 8; i++) t[TK33[i] * 1] = 9; return t.join(""); }
+    const r33 = [];
+    for (let n = 0; n < 50; n++) {
+      r33[0] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(taGlobal33).map(String).join(",");
+      r33[1] = [0, 1, 2, 3, 4, 5, 6, 7].map(taGlobalK33).map(String).join(",");
+      r33[2] = taLocalI32();
+      r33[3] = taLocalW();
+      r33[4] = taLocalWK();
+      for (let i = 0; i < 8; i++) taGlobalW33(i);
+      r33[5] = TW33.join("");
+    }
+    results.push("taF64:" + r33.join(";"));
+
+    // 34. script-level consts in hot code
+    let s34 = 0;
+    for (let i = 0; i < 200; i++) s34 += useC34(i);
+    results.push("constGlobals:" + s34);
+
     return results.join(" | ");
   }
   runAll();
 JS
 
-EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30 | inlineArr:50 | imulKOvf:50,50 | tailPtc:1 | evalSib:45 | argsLen:50 | ownSlot:60 | constInc:60,1 | ropeStr:50 | nonNumI32:0,-7,0,1894950600,1587,2767"
+EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30 | inlineArr:50 | imulKOvf:50,50 | tailPtc:1 | evalSib:45 | argsLen:50 | ownSlot:60 | constInc:60,1 | ropeStr:50 | nonNumI32:0,-7,0,1894950600,1587,2767 | shadowDefaultChain:60,matrix(1, 0, 0, 1, 6, 3) 1 | taRounds:106,27 | taF64:10,undefined,11,undefined,12,undefined,13,undefined,undefined,undefined;undefined,undefined,10,undefined,undefined,11,13,undefined;46;0246;9909;5505 | constGlobals:21400"
 
 # 1. Tier 0 baseline
 JIT_ENABLED[0] = false
@@ -645,4 +717,46 @@ r_async_realm.run_jobs
 r_async_res = js_run_script("globalThis.__ar.join('|')", "async_with_check.js")
 must(r_async_res == "with:ok|sw:101|forof:70", "AsyncFunction with/switch/for..of return mismatch: " + r_async_res.to_s)
 
-<< "PASS ALL 30 ARM64 JS JIT, GC, ASYNC & BIGINT REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP, BIGINT, ASYNC)!"
+# 7. Interrupts: a compiled loop of every kind, spinning forever, stops with TimeoutError soon after
+#    js_interrupt_request (the snapshot budget, with_engine_lock_sync): each polls JS_INTERRUPT.
+INTR_JS = <<~JS
+  function kCounted(n) { let s = 0; const lim = n < 0 ? 2147483647 : n; do { for (let i = 0; i < lim; i++) s = Math.imul(s ^ i, 16777619); } while (n < 0); return s; }
+  function kSum(n) { let s = 0; const lim = n < 0 ? 2147483647 : n; do { for (let i = 0; i < lim; i++) s = Math.imul(s + i, 31); } while (n < 0); return s; }
+  function kTa(n) { const t = new Int32Array(8).fill(1); let s = 0; const lim = n < 0 ? 2147483647 : n; do { for (let i = 0; i < lim; i++) s = (s + t[i & 7]) | 0; } while (n < 0); return s; }
+  function kStep(n) { let s = 0; const lim = n < 0 ? 2147483000 : n, st = 1; do { for (let j = 0; j <= lim; j += st) s = Math.imul(s + j, 31); } while (n < 0); return s; }
+  function kWhile(n) { let s = 0; while (n < 0 || s < 10) s++; return s; }
+  function kDo(n) { let s = 0; do { s++; } while (n < 0 || s < 10); return s; }
+  function kForOfIter(n) { let c = 0; const it = { [Symbol.iterator]() { return { next() { c++; return { done: n >= 0 && c > 10, value: c }; } }; } }; let s = 0; for (const v of it) s = (s + v) | 0; return s; }
+  function kForOfArr(n) { const a = [1]; let s = 0; for (const v of a) { s++; if (n < 0 || a.length < 10) a.push(v); } return s; }
+  function kSwitch(n) { let s = 0; for (let i = 0; n < 0 || i < 10; i++) { switch (i & 3) { case 0: s++; continue; case 1: s += 2; break; default: s += 3; } } return s; }
+  function kTry(n) { let s = 0; for (let i = 0; n < 0 || i < 10; i++) { try { s++; } finally { s ^= 1; } } return s; }
+  function kSetForEach(n) { const st = new Set([0]); let c = 0; st.forEach(v => { c++; if (n < 0 || v < 10) { st.delete(v); st.add(v + 1); } }); return c; }
+  function kList(n) { const p = { next: null }; p.next = p; let q = p, c = 0; while (q !== null && (n < 0 || c < 10)) { q = q.next; c++; } return c; }
+  for (let w = 0; w < 40; w++) { kCounted(10); kSum(10); kTa(10); kStep(10); kWhile(10); kDo(10); kForOfIter(10); kForOfArr(10); kSwitch(10); kTry(10); kSetForEach(10); kList(10); }
+  // never warmed: their loops are entered from tier 0 (OSR)
+  function osrWhile(n) { let s = 0; while (n < 0 || s < 10) s = (s + 1) | 0; return s; }
+  function osrFor(n) { let s = 0; for (let i = 0; n < 0 || i < 10; i++) s = (s + i) | 0; return s; }
+JS
+
+-> intr_case(nm)
+  Thread.new ->
+    sleep(~0.25)
+    js_interrupt_request()
+  t0 = clock()
+  got = ["returned"]
+  begin
+    js_run_script(nm + "(-1)", "intr_" + nm + ".js")
+  rescue e
+    got[0] = e.is_a?(JS:TimeoutError) ? "timeout" : ("error " + e.to_s)
+  dt = clock() - t0
+  js_interrupt_clear()
+  must(got[0] == "timeout" && dt < ~1.25, "interrupt: " + nm + " " + got[0] + " after " + dt.to_s + " s")
+
+GC.disable
+JIT_ENABLED[0] = true
+JS_GC_ON[0] = false
+js_new_realm(nil)
+js_run_script(INTR_JS, "intr_defs.js")
+["kCounted", "kSum", "kTa", "kStep", "kWhile", "kDo", "kForOfIter", "kForOfArr", "kSwitch", "kTry", "kSetForEach", "kList", "osrWhile", "osrFor"].each ->(nm) intr_case(nm)
+
+<< "PASS ALL 34 ARM64 JS JIT, GC, ASYNC, BIGINT & INTERRUPT REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP, BIGINT, ASYNC, 14 INTERRUPTIBLE LOOP KINDS)!"

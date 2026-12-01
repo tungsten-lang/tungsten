@@ -1,0 +1,1216 @@
+-- The Weil data of E = K(ζ), the idele α and the absolute values |σ s₀| of the conjugates of s₀
+-- (Lean: New/Derivatives/Field/WeilData.lean).
+--
+-- Encoding.  K = ℚ(√−d) (`quad_field d`), E = cm_field d q₁ = K(ζ), q₁ = cm_N1 N0 s, for parameters cm_params N0 d.
+-- The infinite places of E (Lean `P.Φ s` ≅ Gal(E/K) ≅ (ℤ/q₁)ˣ) are the embeddings Φ_a = `ctp.emb d q₁ a`, a < φ(q₁),
+-- of the CM type, equivalently the units u < q₁ with σ_u = `cm_gal d q₁ u`; Lean's `∏ v : P.Φ s, v x` is
+-- `cwd.habs d q₁ x` = ∏_u |σ_u x|.  A finite place of E is a p-adic absolute value w of ℂ (`cpadic_place p w`), so a
+-- finite idele of E is a function of w.  P'(ζ) = `cm_rel_different_gen q₁`, c₀ = (1 + √−d)/2 = `quad_c0 d` (Lean
+-- `betaKInE`), α = `cm_weil_alpha_at d q₁` (Codex's), ϖ_E = `cm_varpi d q₁` = (unit)·P'(ζ)·√−d generates the different
+-- of E, the root discriminant is `cm_root_disc d q₁` = (∏_u |σ_u ϖ_E|)^(1/φ(q₁)), χ_fin(α) = `ctf.chi_fin_alpha` and
+-- s₀ = `ctf.vacuum_root` (an f-th root of χ_fin(α)⁻¹, f = φ(q₁)).  An automorphism σ of ℂ over K is a `cfield_aut σ`
+-- with σ c₀ = c₀.
+--
+-- This module proves:
+--   1. PLACES ABOVE p ≡ 1 MOD q₁ d: `cwd.smul_eq_self_iff_eq_one`, `cwd.q_eq_of_mod_eq_one` (N(w) = p),
+--      `cwd.star_mem_iff_not_mem`, `cwd.int_valuation_eq_of_mul_star` (|a|_w = 1/p), `cwd.eq_of_smul_eq_or_smul_eq_star`,
+--      `cwd.nonempty_infinite_place_equiv_fin_place`; tools `cwd.split_prime_facts`, `cwd.split_sqrt`.
+--   2. THE IDELE α: `cwd.diag_at` (Lean `diagonalAtPlaces`) with `_apply`, `_eq`, `_one`, `_mul`;
+--      `cwd.valuation_map_rel_different_gen`, `cwd.valuation_star_rel_different_gen`, `cwd.c0_mem_or_conj_mem` (Lean
+--      `betaKInE_mem_or_star_mem`), `cwd.alpha_eq_diag`, `cwd.alpha_apply`, `cwd.inv_alpha_apply`, `cwd.inv_alpha_mem`,
+--      `cwd.v_alpha_apply`, `cwd.v_star_alpha_apply`, `cwd.v_alpha_mul_star_mul_rel_different_gen`, `cwd.q1_mul_alpha_mem`.
+--   3. NORMS: `cwd.twelve_dvd_q1`, `cwd.dvd_5040`, `cwd.habs` with `_mul`, `_conj`, `_pow`, `_pos`, `_emb`,
+--      `cwd.ccm_norm_eq`, `cwd.habs_eq_one_of_unit` (an element of E that is a unit at every p-adic place has
+--      ∏_u |σ_u x| = 1), `cwd.cprod_emb_eq_norm_K`, `cwd.norm_zeta_pow_eq_one`, `cwd.norm_zeta_sub_one_eq_one`,
+--      `cwd.exists_unit_prod_phi_eq_one_and_mul_star_eq`.
+--   4. THE WEIL DATA: ȷ = `cwd.wj d` = −1/√−d (`cwd.weil_data_j_eq`; `cwd.wj_val`: ȷ = i/√d), `cwd.star_wj`,
+--      `cwd.phi_weil_data_j` (Φ_a ȷ = i/√d), `cwd.im_pos_wj`, `cwd.trace_one_eq_c0` ((1 − ȷ⁻¹)/2 = c₀),
+--      `cwd.v_weil_scale_mul_varpi` / `cwd.v_wj_mul_alpha_mul_star` (Lean `v_neg_inv_sqrtNegDInE_mul_alpha_mul_star`,
+--      `v_weilData_j_mul_alpha_mul_star`), the structure `cwd.weil_data` (Lean `WeilData`) and `cwd.inst_weil_data_E`.
+--   5. χ_fin(α): the hypothesis `cwd.chi_pow_eq_prod` (Lean `WeilData.exists_chiFin_pow_eq_prod` at α; order form
+--      `cwd.chi_pow_eq_prod.of_ord`), `cwd.abs_chi_sq_mul_habs_of_chi` (|χ_fin(α)|² ∏_v ‖v P'(ζ)‖ = 1), the idele norm
+--      `cwd.idele_abs_alpha` with `cwd.idele_abs_alpha_mul_abs_chi` (unconditional: (‖χ_fin(α)‖²)⁻¹ is the idele norm of
+--      α) and `cwd.idele_abs_alpha_eq_prod_of_chi` (Lean `ideleAbs_alpha_eq_prod`).
+--   6. s₀: `cwd.exists_chi_fin_alpha_pow_mem_of_chi`, `cwd.exists_vacuum_root_pow_mem_of_chi`, `cwd.varpi_prod_eq`,
+--      `cwd.root_disc_pow`, and the headline `cwd.norm_gal_vacuum_root_of_chi` (Lean `norm_gal_vacuumRoot`):
+--      |σ s₀|² = rootDisc(E)/√d for every automorphism σ of ℂ over K; `cwd.abs_gal_vacuum_root_of_chi`
+--      (|σ s₀| = √(rootDisc/√d), the value of satori-rh's surrogate `sernau.vacuum_root_val`) and
+--      `cwd.norm_sq_gal_vacuum_root_pow_of_chi` (the hypothesis `hpow` of satori-rh's `sernau.norm_gal_vacuum_root`).
+--
+-- Deviations from the Lean statements.  (a) The identity χ_fin(α)ⁿ = ∏_a Φ_a(ȳ) (Lean `exists_chiFin_pow_eq_prod`)
+-- is proved by another module (modular.cm_chi_fin, not imported); every lemma named `…_of_chi` takes it as the
+-- hypothesis `∃ n y, cwd.chi_pow_eq_prod N0 d s n y`.  `ideleAbs_alpha_eq_prod` uses it too: Lean applies the product
+-- formula for E, which Satori's prelude has only away from the ramified primes (`cm_field.norm_formula`), while α lives
+-- at primes dividing q₁; here y ȳ P'(ζ)ⁿ is a unit at every place, so ∏_u |σ_u(y ȳ P'(ζ)ⁿ)| = 1.
+-- (b) Places are p-adic absolute values of ℂ: `intValuation a = exp(−1)` becomes |a|_w = 1/p = |p|_w, and
+-- `Valued.v (ȷ α ᾱ)_w = exp(ord_w 𝔇)` becomes v(ȷ α_v conj(α_v̄)) · v(ϖ_E) = 1, the different 𝔇 being represented by its
+-- generator ϖ_E; the component of ᾱ at v is conj(α_v̄), v̄ = `cm_conj_place v`.
+-- (c) Lean's injective ring endomorphisms of 𝓞_E (`valuation_map_relDifferentGen`) are the members σ_i, i < 2 q₁, of the
+-- full Galois family `cm_full_gal`.
+-- (d) `nonempty_infinitePlace_equiv_finPlace` is the existence of u ↦ W u on (ℤ/q₁)ˣ, injective modulo q₁ and onto the
+-- places above p that contain a.
+-- (e) `WeilData` is the structure `cwd.weil_data`; its `HasPrimitiveRoot5040` part is the field `root_5040 : 5040 ∣ q₁`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_tight_frames
+import number_theory.cm_lattice_instance
+
+-- ====================================================================================
+-- SECTION 0: SMALL HELPERS
+-- ====================================================================================
+
++ cwd.abs_one : complex.abs complex.one = 1
+  unfold complex.abs; rw [complex.norm_sq_one]; exact sqrt_one
+
+-- |z| = 1 when z z̄ = 1.
++ cwd.abs_eq_one (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) : complex.abs z = 1
+  rw [complex.mul_conj, ← complex.of_real_one] at h
+  have e := complex.of_real_inj _ _ h
+  unfold complex.abs; rw [e]; exact sqrt_one
+
++ cwd.abs_inv (z : ℂ) (hz : z ≠ complex.zero) : complex.abs (complex.inv z) * complex.abs z = 1
+  rw [← complex.abs_mul, complex.inv_mul_cancel z hz]; exact cwd.abs_one
+
++ cwd.abs_pos (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.abs z
+  unfold complex.abs; exact sqrt_pos _ (complex.norm_sq_pos z hz)
+
+-- |∏ f| = ∏ |f|.
++ cwd.abs_cprod (n : ℕ) (f : ℕ → ℂ) : complex.abs (cprod_c n f) = real_prod n (fun i => complex.abs (f i))
+  induction n with r ih
+  · rw [cprod_c.zero_eq, real_prod.zero]; exact cwd.abs_one
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, real_prod.succ, complex.abs_mul, ih]
+
+-- Nonnegative reals with equal positive powers are equal.
++ cwd.pow_inj (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (m : ℕ) (hm : 1 ≤ m) (h : a ^ m = b ^ m) : a = b
+  have m0 : m ≠ 0 := by omega
+  by_contra ne
+  by_cases lt : a < b
+  · have c := pow_lt_pow_left.real a b m ha lt m0
+    linarith
+  · have lt2 : b < a := by
+      by_contra nl; apply ne; linarith
+    have c := pow_lt_pow_left.real b a m hb lt2 m0
+    linarith
+
+-- Products over the unit residues v < N1 are products over the place indices a < φ(N1) (v = place a).
++ cwd.real_prod_units (N1 : ℕ) (g : ℕ → ℝ) : ∀ u : ℕ, u ≤ N1 →
+    real_prod u (fun v => if zmod.is_unit N1 v then g v else 1) = real_prod (ctp.idx N1 u) (fun a => g (ctp.place N1 a))
+  intro u
+  induction u with h0 r ih hr
+  · rw [real_prod.zero, ctp.idx_zero, real_prod.zero]
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [real_prod.succ, ctp.idx_succ, ih (by omega)]
+    by_cases hu : zmod.is_unit N1 r
+    · rw [if_pos hu, if_pos hu, real_prod.succ, ctp.place_idx N1 r hu (by omega)]
+    · rw [if_neg hu, if_neg hu, mul_one.real]
+      have e : ctp.idx N1 r + 0 = ctp.idx N1 r := by omega
+      rw [e]
+
++ cwd.cprod_units (N1 : ℕ) (g : ℕ → ℂ) : ∀ u : ℕ, u ≤ N1 →
+    cprod_c u (fun v => if zmod.is_unit N1 v then g v else complex.one) = cprod_c (ctp.idx N1 u) (fun a => g (ctp.place N1 a))
+  intro u
+  induction u with h0 r ih hr
+  · rw [cprod_c.zero_eq, ctp.idx_zero, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [cprod_c.succ_eq, ctp.idx_succ, ih (by omega)]
+    by_cases hu : zmod.is_unit N1 r
+    · rw [if_pos hu, if_pos hu, cprod_c.succ_eq, ctp.place_idx N1 r hu (by omega)]
+    · rw [if_neg hu, if_neg hu, complex.mul_one]
+      have e : ctp.idx N1 r + 0 = ctp.idx N1 r := by omega
+      rw [e]
+
+-- A member σ_i (i < 2 N1, i mod N1 a unit) of the full Galois family is an automorphism of ℂ.
++ cwd.full_gal_aut (d N1 i : ℕ) (hF : ctp.field_ok d N1) (hi : i < 2 * N1) (hu : zmod.is_unit N1 (i % N1)) :
+    cfield_aut (cm_full_gal d N1 i)
+  by_cases lt : i < N1
+  · rw [cm_full_gal.lt d N1 i lt]
+    have m : i % N1 = i := (div_mod_of_lt.nat i N1 lt).2
+    rw [m] at hu
+    exact (cm_gal_aut.spec d N1 i hF.prime hF.d4 hF.N1_pos hF.not_dvd hu).1
+  · set k := i - N1 with hk
+    have e : i = N1 + k := by omega
+    rw [e] at hu ⊢
+    rw [cm_full_gal.ge d N1 k]
+    have hu2 := (cmh.unit_shift N1 k).mp hu
+    exact cmh.conj_comp_aut _ (cm_gal_aut.spec d N1 k hF.prime hF.d4 hF.N1_pos hF.not_dvd hu2).1
+
+-- ====================================================================================
+-- SECTION 1: PLACES ABOVE A PRIME p ≡ 1 MOD q₁ d (Lean `smul_eq_self_iff_eq_one`, `q_eq_of_modEq_one`,
+-- `star_mem_iff_notMem`, `intValuation_eq_of_mul_star`, `eq_of_smul_eq_or_smul_eq_star`,
+-- `nonempty_infinitePlace_equiv_finPlace`).  A place w of E above p is a p-adic absolute value of ℂ
+-- (`cpadic_place p w`); two of them are the same place of E when they have the same prime ideal (`cm_same_place`);
+-- u • w for u ∈ (ℤ/q₁)ˣ ≅ Gal(E/K) is `cm_gal_place d q₁ u w` = w ∘ σ_u; the conjugate place is `cm_conj_place w`.
+-- Codex's `cm_split.*` (number_theory/cm_places_and_residue_fields) does most of the work.
+-- ====================================================================================
+
++ cwd.mod_mod_left (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : x % (a * b) % a = x % a
+  have hdm := div_add_mod.nat x (a * b)
+  have hre : x = x % (a * b) + a * (b * (x / (a * b)))
+    have h1 : (a * b) * (x / (a * b)) = a * (b * (x / (a * b))) := by ring
+    omega
+  have h2 : x % a = (x % (a * b) + a * (b * (x / (a * b)))) % a := by rw [← hre]
+  rw [add_mul_mod.nat] at h2; exact h2.symm
+
+-- Elementary consequences of p ≡ 1 mod q₁ d.
++ cwd.split_prime_facts (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1) :
+    ¬ (p ∣ cm_N1 N0 s) ∧ p ≠ d ∧ p ≠ 2 ∧ p % cm_N1 N0 s = 1
+  have dp := hP.d_prime.1
+  have hn := cm_params.N1_pos N0 d s hP
+  have h3 := cm_params.N1_ge_three N0 d s hP
+  have pp := hp.1
+  have lt : cm_N1 N0 s * d ≤ p
+    by_contra small
+    have eq := (div_mod_of_lt.nat p (cm_N1 N0 s * d) (by omega)).2
+    omega
+  have neq : p ≠ cm_N1 N0 s * d
+    intro eq; have z := (div_mod_unique.nat p (cm_N1 N0 s * d) 1 0 (by nlinarith) (by nlinarith)).2; omega
+  have nlt : cm_N1 N0 s < p := by nlinarith
+  have dlt : d < p := by nlinarith
+  have nu : ¬ (p ∣ cm_N1 N0 s)
+    intro hit; have le := le_of_dvd.nat (cm_N1 N0 s) p (by omega) hit; omega
+  have m := cwd.mod_mod_left p (cm_N1 N0 s) d (by omega) (by omega)
+  rw [hmod, (div_mod_of_lt.nat 1 (cm_N1 N0 s) (by omega)).2] at m
+  refine ⟨nu, ?_, ?_, m.symm⟩
+  · intro e; omega
+  · intro e; omega
+
+-- −d is a square modulo p (p splits in K): p ∣ r² + d for some r.
++ cwd.split_sqrt (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1) :
+    ∃ r : ℕ, p ∣ r * r + d
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have pp := hp.1
+  obtain ⟨r0, hr0, hsq, hne⟩ := cm_quad_split.exists_c0_root_mod_p d (cm_N1 N0 s) p hP.d_prime hd4 (cm_params.N1_pos N0 d s hP) hp hmod
+  have m0 : r0 % p = r0 := (div_mod_of_lt.nat r0 p hr0).2
+  have hdm := div_add_mod.nat (r0 * r0 + (d + 1) / 4) p
+  rw [hsq, m0] at hdm
+  have hD : d + 1 = 4 * ((d + 1) / 4) := by omega
+  have e2 : p = (p - 2) + 2 := by omega
+  set a := (r0 * r0 + (d + 1) / 4) / p with ha
+  set D := (d + 1) / 4 with hDdef
+  set q := p - 2 with hq
+  rw [e2] at hdm
+  have key : (2 * r0 + q + 1) * (2 * r0 + q + 1) + d = (q + 2) * (4 * a + 4 * r0 + q) := by nlinarith
+  refine ⟨2 * r0 + q + 1, ?_⟩
+  rw [key, e2]
+  exact (dvd.iff_exists (q + 2) ((q + 2) * (4 * a + 4 * r0 + q)) (by omega)).mpr ⟨4 * a + 4 * r0 + q, rfl⟩
+
+-- Lean `smul_eq_self_iff_eq_one`: for p ≡ 1 mod q₁ d and w above p, u • w = w iff u = 1 in (ℤ/q₁)ˣ.
++ cwd.smul_eq_self_iff_eq_one (N0 d s p u : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (hu : zmod.is_unit (cm_N1 N0 s) u) (w : ℂ → ℝ) (hw : cpadic_place p w) :
+    cm_same_place d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) u w) w ↔ u % cm_N1 N0 s = 1 % cm_N1 N0 s
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have u1 : zmod.is_unit (cm_N1 N0 s) 1 := cmh.unit_one (cm_N1 N0 s) hF.N1_pos
+  have iff := cm_split.gal_place_eq_iff d (cm_N1 N0 s) p u 1 w hF.prime hF.d4 hF.N1_pos hF.not_dvd hp hmod hu u1 hw
+  have one := cm_gal_place.one d (cm_N1 N0 s) w hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  constructor
+  · intro h
+    exact iff.mp (cm_same_place.trans d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) u w) w (cm_gal_place d (cm_N1 N0 s) 1 w) h (cm_same_place.symm d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) 1 w) w one))
+  · intro h
+    exact cm_same_place.trans d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) u w) (cm_gal_place d (cm_N1 N0 s) 1 w) w (iff.mpr h) one
+
+-- Lean `q_eq_of_modEq_one`: every place above a prime p ≡ 1 mod q₁ d has norm p (its Frobenius is trivial on E).
++ cwd.q_eq_of_mod_eq_one (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (w : ℂ → ℝ) (hw : cpadic_place p w) : cplace_norm (cm_field d (cm_N1 N0 s)) w = p
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have facts := cwd.split_prime_facts N0 d s p hP hp hmod
+  have hp1 := facts.2.2.2
+  have hs := cwd.split_sqrt N0 d s p hP hp hmod
+  have ord := (cm_field.res_deg_eq_order d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd p hp facts.1 facts.2.1 facts.2.2.1 w hw).2 1
+  have id1 : ∀ x : ℂ, cm_field d (cm_N1 N0 s) x → cm_frob_pow d (cm_N1 N0 s) p 1 x = x
+    intro x hx
+    have e : cm_frob_pow d (cm_N1 N0 s) p 1 x = cm_frob d (cm_N1 N0 s) p x := by rfl
+    rw [e, cm_frob.split_eq d (cm_N1 N0 s) p hs]
+    have u1 : zmod.is_unit (cm_N1 N0 s) (p % cm_N1 N0 s)
+      rw [hp1]; exact cmh.unit_one (cm_N1 N0 s) hF.N1_pos
+    rw [(cm_gal_aut.spec d (cm_N1 N0 s) (p % cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd u1).2 x hx, hp1]
+    exact cm_gal.one d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd x hx
+  have dv := ord.mp id1
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have f1 : 1 ≤ cnf_res_deg (cm_field d (cm_N1 N0 s)) p w := (cnf_res_deg.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf p w hw).1.1
+  have feq : cnf_res_deg (cm_field d (cm_N1 N0 s)) p w = 1
+    by_contra ne
+    have f2 : 2 ≤ cnf_res_deg (cm_field d (cm_N1 N0 s)) p w := by omega
+    have m1 := (div_mod_of_lt.nat 1 (cnf_res_deg (cm_field d (cm_N1 N0 s)) p w) (by omega)).2
+    have dv2 : 1 % cnf_res_deg (cm_field d (cm_N1 N0 s)) p w = 0 := dv
+    omega
+  rw [cplace_norm.eq (cm_field d (cm_N1 N0 s)) p w hw]
+  unfold cnf_norm
+  rw [feq, pow_one.nat]
+
+-- Lean `star_mem_iff_notMem`: if a ∈ 𝓞_E has a ā = p c with p ∤ c, a place above p contains exactly one of a, ā.
++ cwd.star_mem_iff_not_mem (N0 d s p c : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (w : ℂ → ℝ) (hw : cpadic_place p w) (a : ℂ) (ha : cm_int d (cm_N1 N0 s) a) (hc : ¬ (p ∣ c))
+    (hnorm : complex.mul a (complex.conj a) = complex.of_real ((p * c : ℕ) : ℝ)) :
+    cm_prime_ideal d (cm_N1 N0 s) w (complex.conj a) ↔ ¬ cm_prime_ideal d (cm_N1 N0 s) w a :=
+  cm_split.cofactor_star_mem_iff d (cm_N1 N0 s) p c w a hP.d_prime (cm_params.d_mod4 N0 d hP) (cm_params.N1_pos N0 d s hP) hp hmod hw ha hc hnorm
+
+-- Lean `intValuation_eq_of_mul_star`: such a place that divides a divides it exactly once: |a|_w = |p|_w = 1/p.
++ cwd.int_valuation_eq_of_mul_star (N0 d s p c : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (w : ℂ → ℝ) (hw : cpadic_place p w) (a : ℂ) (ha : cm_int d (cm_N1 N0 s) a) (hc : ¬ (p ∣ c))
+    (hnorm : complex.mul a (complex.conj a) = complex.of_real ((p * c : ℕ) : ℝ)) (hmem : cm_prime_ideal d (cm_N1 N0 s) w a) :
+    w a = 1 / (p : ℝ) :=
+  (cm_split.cofactor_val_eq d (cm_N1 N0 s) p c w a hP.d_prime (cm_params.d_mod4 N0 d hP) (cm_params.N1_pos N0 d s hP) hp hmod hw ha hc hnorm hmem).1
+
+-- Lean `eq_of_smul_eq_or_smul_eq_star`: if v • w is u • w or its conjugate, then u = v in (ℤ/q₁)ˣ.
++ cwd.eq_of_smul_eq_or_smul_eq_star (N0 d s p u v : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (hu : zmod.is_unit (cm_N1 N0 s) u) (hv : zmod.is_unit (cm_N1 N0 s) v) (w : ℂ → ℝ) (hw : cpadic_place p w)
+    (h : cm_same_place d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) v w) (cm_gal_place d (cm_N1 N0 s) u w) ∨ cm_same_place d (cm_N1 N0 s) (cm_gal_place d (cm_N1 N0 s) v w) (cm_conj_place (cm_gal_place d (cm_N1 N0 s) u w))) :
+    u % cm_N1 N0 s = v % cm_N1 N0 s
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hu0 := hu
+  obtain h1 | h2 := h
+  · exact ((cm_split.gal_place_eq_iff d (cm_N1 N0 s) p v u w hF.prime hF.d4 hF.N1_pos hF.not_dvd hp hmod hv hu hw).mp h1).symm
+  · exfalso
+    obtain ⟨b, hb, hub⟩ := hu0
+    have hub_u : zmod.is_unit (cm_N1 N0 s) (u * b)
+      have one1 := (zmod.is_unit_mod (cm_N1 N0 s) 1).mpr (cmh.unit_one (cm_N1 N0 s) hF.N1_pos)
+      rw [← hub] at one1
+      exact (zmod.is_unit_mod (cm_N1 N0 s) (u * b)).mp one1
+    have hbu := ((zmod.is_unit_mul_iff (cm_N1 N0 s) u b (by have h0 := hF.N1_pos; omega)).mp hub_u).2
+    have ht : zmod.is_unit (cm_N1 N0 s) (v * b) := (zmod.is_unit_mul_iff (cm_N1 N0 s) v b (by have h0 := hF.N1_pos; omega)).mpr ⟨hv, hbu⟩
+    have htu : zmod.is_unit (cm_N1 N0 s) (v * b * u) := (zmod.is_unit_mul_iff (cm_N1 N0 s) (v * b) u (by have h0 := hF.N1_pos; omega)).mpr ⟨ht, hu⟩
+    have wu := cm_gal_place.is_place d (cm_N1 N0 s) u p w hF.prime hF.d4 hF.N1_pos hF.not_dvd hu hw
+    have ne := cm_split.gal_place_ne_conj d (cm_N1 N0 s) p (v * b) (cm_gal_place d (cm_N1 N0 s) u w) hF.prime hF.d4 hF.N1_pos hF.not_dvd hp hmod ht wu
+    apply ne
+    have hm : (v * b * u) % cm_N1 N0 s = v % cm_N1 N0 s
+      have e : v * b * u = v * (u * b) := by ring
+      rw [e, mul_mod.nat, hub, ← mul_mod.nat, mul_one.nat]
+    have c1 := cm_gal_place.comp d (cm_N1 N0 s) (v * b) u w hF.prime hF.d4 hF.N1_pos hF.not_dvd ht hu
+    have c2 := cm_gal_place.mod d (cm_N1 N0 s) (v * b * u) v w hF.prime hF.d4 hF.N1_pos hF.not_dvd htu hv hm
+    have c12 := cm_same_place.trans d (cm_N1 N0 s) _ _ _ c1 c2
+    exact cm_same_place.trans d (cm_N1 N0 s) _ _ _ c12 h2
+
+-- Lean `nonempty_infinitePlace_equiv_finPlace`: if a ∈ 𝓞_E has a ā = p c with p ∤ c, then u ↦ W u is a bijection from
+-- (ℤ/q₁)ˣ (the infinite places of E, ≅ Gal(E/K)) onto the places above p that contain a.
++ cwd.nonempty_infinite_place_equiv_fin_place (N0 d s p c : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
+    (a : ℂ) (ha : cm_int d (cm_N1 N0 s) a) (hc : ¬ (p ∣ c)) (hnorm : complex.mul a (complex.conj a) = complex.of_real ((p * c : ℕ) : ℝ)) :
+    ∃ W : ℕ → (ℂ → ℝ),
+      (∀ u : ℕ, zmod.is_unit (cm_N1 N0 s) u → cpadic_place p (W u) ∧ cm_prime_ideal d (cm_N1 N0 s) (W u) a) ∧
+      (∀ u1 u2 : ℕ, zmod.is_unit (cm_N1 N0 s) u1 → zmod.is_unit (cm_N1 N0 s) u2 → (cm_same_place d (cm_N1 N0 s) (W u1) (W u2) ↔ u1 % cm_N1 N0 s = u2 % cm_N1 N0 s)) ∧
+      (∀ w : ℂ → ℝ, cpadic_place p w → cm_prime_ideal d (cm_N1 N0 s) w a → ∃ u < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) u ∧ cm_same_place d (cm_N1 N0 s) (W u) w)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨W, h1, h2, h3, h4⟩ := cm_split.cofactor_places_bijection d (cm_N1 N0 s) p c a hF.prime hF.d4 hF.N1_pos hF.not_dvd hp hmod ha hc hnorm
+  refine ⟨W, ?_, h3, h4⟩
+  intro u hu
+  exact ⟨(h1 u hu).1, (h1 u hu).2.1⟩
+
+#axioms cwd.q_eq_of_mod_eq_one
+#axioms cwd.smul_eq_self_iff_eq_one
+#axioms cwd.eq_of_smul_eq_or_smul_eq_star
+#axioms cwd.nonempty_infinite_place_equiv_fin_place
+
+-- ====================================================================================
+-- SECTION 2: diagonalAtPlaces, THE RELATIVE DIFFERENT P'(ζ) AND THE IDELE α (Lean `diagonalAtPlaces`,
+-- `valuation_map_relDifferentGen`, `valuation_star_relDifferentGen`, `betaKInE_mem_or_star_mem`, `α`,
+-- `alpha_apply`, `inv_alpha_apply`, `inv_alpha_mem`, `v_alpha_apply`, `v_star_alpha_apply`,
+-- `v_alpha_mul_star_mul_relDifferentGen`, `q₁_mul_alpha_mem`)
+-- ====================================================================================
+
+-- Lean `diagonalAtPlaces S x`: the finite idele with component x at the places of S and 1 elsewhere.  A finite idele
+-- of E is read as a function of the p-adic absolute values w of ℂ (constant on each place of E when S is).
+-> cwd.diag_at (S : (ℂ → ℝ) → Prop) (x : ℂ) (w : ℂ → ℝ) : ℂ := if S w then x else complex.one
+
+-- Lean `diagonalAtPlaces_apply`.
++ cwd.diag_at_apply (S : (ℂ → ℝ) → Prop) (x : ℂ) (w : ℂ → ℝ) :
+    cwd.diag_at S x w = if S w then x else complex.one := by rfl
+
+-- Lean `diagonalAtPlaces_eq`: with the idempotent e_S of S, diag_S(x) = e_S x + (1 − e_S).
++ cwd.diag_at_eq (S : (ℂ → ℝ) → Prop) (x : ℂ) (w : ℂ → ℝ) :
+    cwd.diag_at S x w = complex.add (complex.mul (if S w then complex.one else complex.zero) x) (complex.sub complex.one (if S w then complex.one else complex.zero))
+  unfold cwd.diag_at
+  by_cases c : S w
+  · rw [if_pos c, if_pos c]; ring
+  · rw [if_neg c, if_neg c]; ring
+
+-- Lean `map_one'`, `map_mul'`: diag_S is a monoid homomorphism E →* 𝔸f E.
++ cwd.diag_at_one (S : (ℂ → ℝ) → Prop) (w : ℂ → ℝ) : cwd.diag_at S complex.one w = complex.one
+  unfold cwd.diag_at
+  by_cases c : S w
+  · rw [if_pos c]
+  · rw [if_neg c]
+
++ cwd.diag_at_mul (S : (ℂ → ℝ) → Prop) (x y : ℂ) (w : ℂ → ℝ) :
+    cwd.diag_at S (complex.mul x y) w = complex.mul (cwd.diag_at S x w) (cwd.diag_at S y w)
+  unfold cwd.diag_at
+  by_cases c : S w
+  · rw [if_pos c, if_pos c, if_pos c]
+  · rw [if_neg c, if_neg c, if_neg c, complex.mul_one]
+
+-- Lean `valuation_map_relDifferentGen`: every automorphism of E (a member σ_i, i < 2 N1, of the full Galois family:
+-- the CM type and its conjugates) preserves the absolute value of P'(ζ) at every p-adic place.
++ cwd.valuation_map_rel_different_gen (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (i : ℕ) (hi : i < 2 * cm_N1 N0 s) (hu : zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) :
+    v (cm_full_gal d (cm_N1 N0 s) i (cm_rel_different_gen (cm_N1 N0 s))) = v (cm_rel_different_gen (cm_N1 N0 s))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have PE : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hF.N1_pos)
+  by_cases lt : i < cm_N1 N0 s
+  · have m : i % cm_N1 N0 s = i := (div_mod_of_lt.nat i (cm_N1 N0 s) lt).2
+    rw [m] at hu
+    rw [cm_full_gal.lt d (cm_N1 N0 s) i lt, (cm_gal_aut.spec d (cm_N1 N0 s) i hF.prime hF.d4 hF.N1_pos hF.not_dvd hu).2 _ PE]
+    exact ctf.v_gal_rel N0 d s l hP v hv i hu
+  · set k := i - cm_N1 N0 s with hk
+    have e : i = cm_N1 N0 s + k := by omega
+    rw [e] at hu ⊢
+    have hu2 := (cmh.unit_shift (cm_N1 N0 s) k).mp hu
+    rw [cm_full_gal.ge_apply d (cm_N1 N0 s) k, (cm_gal_aut.spec d (cm_N1 N0 s) k hF.prime hF.d4 hF.N1_pos hF.not_dvd hu2).2 _ PE]
+    have vb := cm_conj_place.is_place l v hv
+    have g := ctf.v_gal_rel N0 d s l hP (cm_conj_place v) vb k hu2
+    have e1 : cm_conj_place v (cm_gal d (cm_N1 N0 s) k (cm_rel_different_gen (cm_N1 N0 s))) = v (complex.conj (cm_gal d (cm_N1 N0 s) k (cm_rel_different_gen (cm_N1 N0 s)))) := by rfl
+    have e2 : cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s)) = v (complex.conj (cm_rel_different_gen (cm_N1 N0 s))) := by rfl
+    rw [e1, e2, ctf.v_conj_rel N0 d s l hP v hv] at g
+    exact g
+
+-- Lean `valuation_star_relDifferentGen`: P'(ζ) has the same absolute value at v and at the conjugate place v̄.
++ cwd.valuation_star_rel_different_gen (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s)) = v (cm_rel_different_gen (cm_N1 N0 s))
+  have e : cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s)) = v (complex.conj (cm_rel_different_gen (cm_N1 N0 s))) := by rfl
+  rw [e]; exact ctf.v_conj_rel N0 d s l hP v hv
+
+-- Lean `betaKInE_mem_or_star_mem`: a place dividing P'(ζ) divides c₀ = (1 + √−d)/2 or its conjugate (P'(ζ) divides
+-- q₁, whose primes divide (d + 1)/4 = c₀ c̄₀).
++ cwd.c0_mem_or_conj_mem (N0 d s p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (h : cm_prime_ideal d (cm_N1 N0 s) v (cm_rel_different_gen (cm_N1 N0 s))) :
+    cm_prime_ideal d (cm_N1 N0 s) v (quad_c0 d) ∨ cm_prime_ideal d (cm_N1 N0 s) v (complex.conj (quad_c0 d))
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  obtain ⟨q, hq, hqe⟩ := cm_rel_different_gen.dvd_N1 d (cm_N1 N0 s) hd4 hN1
+  have hN1_mem : cm_prime_ideal d (cm_N1 N0 s) v (complex.of_real ((cm_N1 N0 s : ℕ) : ℝ))
+    rw [← hqe]
+    exact cm_prime_ideal.mul_mem_right d (cm_N1 N0 s) p v hd4 hN1 hv _ _ h hq
+  have hpN : p ∣ cm_N1 N0 s := (cm_prime_ideal.nat_mem_iff_dvd d (cm_N1 N0 s) p (cm_N1 N0 s) v hd4 hN1 hv).mp hN1_mem
+  have hpn : p ∣ ((d + 1) / 4) := cm_params.dvd_norm_c0 N0 d s p hP hv.1 hpN
+  have hprod : cm_prime_ideal d (cm_N1 N0 s) v (complex.mul (quad_c0 d) (complex.conj (quad_c0 d)))
+    rw [quad_c0.mul_conj d hd4, c_of_int.of_nat]
+    exact (cm_prime_ideal.nat_mem_iff_dvd d (cm_N1 N0 s) p ((d + 1) / 4) v hd4 hN1 hv).mpr hpn
+  have hc0 := cm_int.of_quad_int d (cm_N1 N0 s) hd4 hN1 _ (quad_int.c0_mem d)
+  have hcc0 := cm_int.conj_closed d (cm_N1 N0 s) hd4 hN1 _ hc0
+  exact cm_prime_ideal.is_prime d (cm_N1 N0 s) p v hd4 hN1 hv _ _ hc0 hcc0 hprod
+
+-- Lean `α`: the idele with component P'(ζ)⁻¹ at the places dividing c₀ and 1 elsewhere is `cm_weil_alpha_at`,
+-- i.e. `diagonalAtPlaces {w : c₀ ∈ 𝔪_w} P'(ζ)⁻¹`.
++ cwd.alpha_eq_diag (d N1 : ℕ) (w : ℂ → ℝ) :
+    cm_weil_alpha_at d N1 w = cwd.diag_at (fun v => cm_prime_ideal d N1 v (quad_c0 d)) (complex.inv (cm_rel_different_gen N1)) w
+  unfold cm_weil_alpha_at cwd.diag_at; trivial
+
+-- Lean `alpha_apply`.
++ cwd.alpha_apply (d N1 : ℕ) (w : ℂ → ℝ) :
+    cm_weil_alpha_at d N1 w = if cm_prime_ideal d N1 w (quad_c0 d) then complex.inv (cm_rel_different_gen N1) else complex.one := by rfl
+
+-- Lean `inv_alpha_apply`.
++ cwd.inv_alpha_apply (d N1 : ℕ) (hN1 : 1 ≤ N1) (w : ℂ → ℝ) :
+    complex.inv (cm_weil_alpha_at d N1 w) = if cm_prime_ideal d N1 w (quad_c0 d) then cm_rel_different_gen N1 else complex.one
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d N1 w (quad_c0 d)
+  · rw [if_pos c, if_pos c, complex.inv_inv _ (cm_rel_different_gen.ne_zero N1 hN1)]
+  · rw [if_neg c, if_neg c, complex.inv_one]
+
+-- Lean `inv_alpha_mem`: α⁻¹ is integral at every place.
++ cwd.inv_alpha_mem (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) v)) ≤ 1 :=
+  (cm_weil_alpha_at.spec N0 d s l v hP hv).1
+
+-- Lean `v_alpha_apply`.
++ cwd.v_alpha_apply (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (cm_weil_alpha_at d (cm_N1 N0 s) v) = if cm_prime_ideal d (cm_N1 N0 s) v (quad_c0 d) then 1 / v (cm_rel_different_gen (cm_N1 N0 s)) else 1
+  have hN1 := cm_params.N1_pos N0 d s hP
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) v (quad_c0 d)
+  · rw [if_pos c, if_pos c, cpadic_place.inv l v hv _ (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN1)]
+  · rw [if_neg c, if_neg c, cpadic_place.one l v hv]
+
+-- Lean `v_star_alpha_apply`: the component of ᾱ at v is conj(α_v̄); its absolute value is 1/v(P'(ζ)) if v divides c̄₀
+-- and 1 otherwise.
++ cwd.v_star_alpha_apply (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.conj (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v))) =
+      (if cm_prime_ideal d (cm_N1 N0 s) v (complex.conj (quad_c0 d)) then 1 / v (cm_rel_different_gen (cm_N1 N0 s)) else 1)
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  rw [ctf.v_conj_alpha N0 d s l hP v hv (cm_conj_place v)]
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) v (complex.conj (quad_c0 d))
+  · have c' := (cm_conj_place.mem_iff d (cm_N1 N0 s) hd4 hN1 v (quad_c0 d)).mpr c
+    rw [if_pos c', if_pos c, cpadic_place.inv l v hv _ (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN1)]
+  · have c' : ¬ cm_prime_ideal d (cm_N1 N0 s) (cm_conj_place v) (quad_c0 d)
+      intro h; exact c ((cm_conj_place.mem_iff d (cm_N1 N0 s) hd4 hN1 v (quad_c0 d)).mp h)
+    rw [if_neg c', if_neg c, cpadic_place.one l v hv]
+
+-- Lean `v_alpha_mul_star_mul_relDifferentGen`: α ᾱ P'(ζ) is a unit at every place.
++ cwd.v_alpha_mul_star_mul_rel_different_gen (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (complex.mul (cm_weil_alpha_at d (cm_N1 N0 s) v) (complex.conj (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v)))) (cm_rel_different_gen (cm_N1 N0 s))) = 1
+  have sp := (cm_weil_alpha_at.spec N0 d s l v hP hv).2.2
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv] at sp
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, ctf.v_conj_alpha N0 d s l hP v hv (cm_conj_place v)]
+  exact sp
+
+-- Lean `q₁_mul_alpha_mem`: q₁ α is integral at every place.
++ cwd.q1_mul_alpha_mem (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (complex.of_real ((cm_N1 N0 s : ℕ) : ℝ)) (cm_weil_alpha_at d (cm_N1 N0 s) v)) ≤ 1 :=
+  (cm_weil_alpha_at.spec N0 d s l v hP hv).2.1
+
+#axioms cwd.valuation_map_rel_different_gen
+#axioms cwd.c0_mem_or_conj_mem
+#axioms cwd.v_star_alpha_apply
+#axioms cwd.v_alpha_mul_star_mul_rel_different_gen
+
+-- ====================================================================================
+-- SECTION 3: NORMS OVER THE CM TYPE (∏_v ‖v x‖, units, N_{E/K}(ζ^k) and N_{E/K}(ζ − 1); Lean `twelve_dvd_q₁`,
+-- `norm_zeta_pow_eq_one`, `norm_zeta_sub_one_eq_one`, `exists_unit_prod_phi_eq_one_and_mul_star_eq`)
+-- ====================================================================================
+
+-- Lean `twelve_dvd_q₁`.
++ cwd.twelve_dvd_q1 (N0 d s : ℕ) (hP : cm_params N0 d) : 12 ∣ cm_N1 N0 s
+  obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+  unfold cm_N1
+  exact (dvd.iff_exists 12 (N0 * cm_tower_deg s) (by decide)).mpr ⟨1540 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+
+-- E contains a primitive 5040-th root of unity (Lean `HasPrimitiveRoot5040`, part of `WeilData`): 5040 ∣ q₁.
++ cwd.dvd_5040 (N0 d s : ℕ) (hP : cm_params N0 d) : 5040 ∣ cm_N1 N0 s
+  obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+  have e : cm_tower_deg s = 3 * (3 ^ (cm_log3 s + 4) * 2 ^ s)
+    unfold cm_tower_deg
+    have e1 : cm_log3 s + 5 = (cm_log3 s + 4) + 1 := by omega
+    rw [e1, pow_succ.nat]; ring
+  unfold cm_N1
+  rw [e, hk0]
+  exact (dvd.iff_exists 5040 (18480 * k0 * (3 * (3 ^ (cm_log3 s + 4) * 2 ^ s))) (by decide)).mpr ⟨11 * k0 * (3 ^ (cm_log3 s + 4) * 2 ^ s), by ring⟩
+
+-- ∏_{u ∈ (ℤ/N1)ˣ} |σ_u x| (= ∏_v ‖v x‖ over the infinite places v of E, Lean `∏ v : P.Φ s, v x`).
+-> cwd.habs (d N1 : ℕ) (x : ℂ) : ℝ := real_prod N1 (fun u => if zmod.is_unit N1 u then complex.abs (cm_gal d N1 u x) else 1)
+
++ cwd.habs_def (d N1 : ℕ) (x : ℂ) :
+    cwd.habs d N1 x = real_prod N1 (fun u => if zmod.is_unit N1 u then complex.abs (cm_gal d N1 u x) else 1) := by rfl
+
+-- The same product over the embeddings Φ_a, a < φ(N1), of the CM type.
++ cwd.habs_emb (d N1 : ℕ) (x : ℂ) :
+    cwd.habs d N1 x = real_prod (euler_totient N1) (fun a => complex.abs (ctp.emb d N1 a x))
+  rw [cwd.habs_def, cwd.real_prod_units N1 (fun u => complex.abs (cm_gal d N1 u x)) N1 (by omega), ctp.idx_total]
+  apply real_prod.congr; intro a ha; unfold ctp.emb; trivial
+
++ cwd.habs_one (d N1 : ℕ) (hF : ctp.field_ok d N1) : cwd.habs d N1 complex.one = 1
+  have e : real_prod N1 (fun u => if zmod.is_unit N1 u then complex.abs (cm_gal d N1 u complex.one) else 1) = real_prod N1 (fun _ => (1 : ℝ))
+    apply real_prod.congr; intro u hu
+    by_cases c : zmod.is_unit N1 u
+    · rw [if_pos c, cm_gal.map_one d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c, cwd.abs_one]
+    · rw [if_neg c]
+  rw [cwd.habs_def, e, real_prod.ones]
+
++ cwd.habs_mul (d N1 : ℕ) (hF : ctp.field_ok d N1) (x y : ℂ) (hx : cm_field d N1 x) (hy : cm_field d N1 y) :
+    cwd.habs d N1 (complex.mul x y) = cwd.habs d N1 x * cwd.habs d N1 y
+  rw [cwd.habs_def, cwd.habs_def, cwd.habs_def, ← real_prod.mul]
+  apply real_prod.congr; intro u hu
+  by_cases c : zmod.is_unit N1 u
+  · rw [if_pos c, if_pos c, if_pos c, cm_gal.map_mul d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c x y hx hy, complex.abs_mul]
+  · rw [if_neg c, if_neg c, if_neg c, mul_one.real]
+
++ cwd.habs_conj (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) :
+    cwd.habs d N1 (complex.conj x) = cwd.habs d N1 x
+  rw [cwd.habs_def, cwd.habs_def]
+  apply real_prod.congr; intro u hu
+  by_cases c : zmod.is_unit N1 u
+  · rw [if_pos c, if_pos c, cm_gal.conj_comm d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c x hx, complex.abs_conj]
+  · rw [if_neg c, if_neg c]
+
++ cwd.habs_pow (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) (n : ℕ) :
+    cwd.habs d N1 (cpow_nat x n) = (cwd.habs d N1 x) ^ n
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  induction n with r ih
+  · rw [ctf.pow_zero, pow_zero.real]; exact cwd.habs_one d N1 hF
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, pow_succ.real]
+    rw [cwd.habs_mul d N1 hF (cpow_nat x r) x (csubring.cpow_mem _ hE.1 x hx r) hx, ih]
+
++ cwd.habs_pos (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero) :
+    0 < cwd.habs d N1 x
+  rw [cwd.habs_def]
+  apply real_prod.pos; intro u hu
+  by_cases c : zmod.is_unit N1 u
+  · rw [if_pos c]
+    have sp := cm_gal_aut.spec d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c
+    rw [← sp.2 x hx]
+    exact cwd.abs_pos _ (cfield_aut.ne_zero _ sp.1 x hx0)
+  · rw [if_neg c]; linarith
+
+-- The absolute norm ∏_u |σ_u x|² is the square of the product over the CM type.
++ cwd.ccm_norm_eq (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) :
+    ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x = cwd.habs d N1 x * cwd.habs d N1 x
+  unfold ccm_norm
+  rw [← real_prod.eq_prod_below, cwd.habs_def, ← real_prod.mul]
+  apply real_prod.congr; intro u hu
+  by_cases c : zmod.is_unit N1 u
+  · rw [if_pos c, if_pos c, (cm_gal_aut.spec d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c).2 x hx]
+  · rw [if_neg c, if_neg c, mul_one.real]
+
+-- An element of E that is a unit at every p-adic place has ∏_u |σ_u x| = 1: its absolute norm ∏_u |σ_u x|² is a
+-- positive rational number that is a unit at every prime (Lean: a unit of 𝓞_E has norm ±1).
++ cwd.habs_eq_one_of_unit (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
+    (hv : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x = 1) : cwd.habs d N1 x = 1
+  set r := ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x with hr
+  have rat : crat (complex.of_real r)
+    rw [hr]; exact cm_field.norm_crat d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd x hx
+  have hpos := cwd.habs_pos d N1 hF x hx hx0
+  have re : r = cwd.habs d N1 x * cwd.habs d N1 x
+    rw [hr]; exact cwd.ccm_norm_eq d N1 hF x hx
+  have rpos : 0 < r
+    rw [re]; nlinarith
+  have vr : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.of_real r) = 1
+    intro l v pv
+    rw [hr, cm_full_gal.norm_prod d N1 x, cpadic_place.cprod_c l v pv]
+    have each : ∀ i < 2 * N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) = 1
+      intro i hi
+      by_cases c : zmod.is_unit N1 (i % N1)
+      · rw [if_pos c]
+        have aut := cwd.full_gal_aut d N1 i hF hi c
+        exact hv l (fun z => v (cm_full_gal d N1 i z)) (cpadic_place.comp_aut l v pv (cm_full_gal d N1 i) aut)
+      · rw [if_neg c]; exact cpadic_place.one l v pv
+    have pc : (∏ i < 2 * N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) = ∏ i < 2 * N1, (1 : ℝ)
+      apply ctf.prod_congr; intro i hi; exact each i hi
+    rw [pc, ctf.prod_const, one_pow.real]
+  have r0 : complex.of_real r ≠ complex.zero
+    intro z; rw [← complex.of_real_zero] at z
+    have e := complex.of_real_inj _ _ z
+    linarith
+  have le1 : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → v (complex.of_real r) ≤ 1
+    intro p v pv; rw [vr p v pv]; linarith
+  have le2 : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → v (complex.inv (complex.of_real r)) ≤ 1
+    intro p v pv; rw [cpadic_place.inv p v pv _ r0, vr p v pv]; linarith
+  have z1 := crat.czint_of_all_padic_le_one _ rat le1
+  have z2 := crat.czint_of_all_padic_le_one _ (crat.inv _ rat r0) le2
+  obtain ⟨k, hk⟩ := z1
+  obtain ⟨m, hm⟩ := z2
+  have prod : complex.mul (c_of_int k) (c_of_int m) = complex.one
+    rw [← hk, ← hm]; exact complex.mul_inv_cancel _ r0
+  rw [← c_of_int.mul, ← c_of_int.one] at prod
+  have km := c_of_int.inj _ _ prod
+  have rk : r = (k : ℝ)
+    unfold c_of_int at hk; exact complex.of_real_inj _ _ hk
+  have kr : (0 : ℝ) < (k : ℝ)
+    rw [← rk]; exact rpos
+  have kpos : 0 < k
+    have e0 : ((0 : ℤ) : ℝ) < (k : ℝ)
+      rw [int_cast_zero.real]; exact kr
+    exact (int_cast_lt.real 0 k).mp e0
+  have k1 : k = 1
+    have mpos : 0 < m
+      by_contra mn
+      have c1 : k * m ≤ 0 := by nlinarith
+      linarith
+    nlinarith
+  have r1 : r = 1
+    rw [rk, k1, int_cast_one.real]
+  rw [re] at r1
+  set h := cwd.habs d N1 x with hh
+  by_contra ne
+  by_cases lt : h < 1
+  · have c1 : h * h < 1 := by nlinarith
+    linarith
+  · have gt : 1 < h
+      by_contra ng; apply ne; linarith
+    have c2 : 1 < h * h := by nlinarith
+    linarith
+
+#axioms cwd.habs_eq_one_of_unit
+
+-- ∏_{a<φ} Φ_a(w) is the norm N_{E/K}(w) = `cm_norm_K` (an element of K).
++ cwd.cprod_emb_eq_norm_K (d N1 : ℕ) (w : ℂ) :
+    cprod_c (euler_totient N1) (fun a => ctp.emb d N1 a w) = cm_norm_K d N1 w
+  unfold cm_norm_K
+  rw [cwd.cprod_units N1 (fun u => cm_gal d N1 u w) N1 (by omega), ctp.idx_total]
+  apply cprod_c.congr; intro a ha; unfold ctp.emb; trivial
+
+-- Lean `instWeilDataE`'s splitting character rests on `exists_unit_prod_phi_eq_one_and_mul_star_eq` and the norms
+-- of ζ^k and ζ − 1.
+
+-- N_{E/K}(ζ) = ∏_{u ∈ (ℤ/q₁)ˣ} ζ^u = 1.
++ cwd.norm_zeta_eq_one (N0 d s : ℕ) (hP : cm_params N0 d) : cm_norm_K d (cm_N1 N0 s) (zeta_q (cm_N1 N0 s)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h3 := cm_params.N1_ge_three N0 d s hP
+  unfold cm_norm_K
+  have e : cprod_c (cm_N1 N0 s) (fun v => if zmod.is_unit (cm_N1 N0 s) v then cm_gal d (cm_N1 N0 s) v (zeta_q (cm_N1 N0 s)) else complex.one) = cprod_c (cm_N1 N0 s) (fun a => if zmod.is_unit (cm_N1 N0 s) a then cpow_nat (zeta_q (cm_N1 N0 s)) a else complex.one)
+    apply cprod_c.congr; intro v hv
+    by_cases c : zmod.is_unit (cm_N1 N0 s) v
+    · rw [if_pos c, if_pos c, cm_gal.zeta d (cm_N1 N0 s) v hF.prime hF.d4 hF.N1_pos hF.not_dvd c]
+    · rw [if_neg c, if_neg c]
+  rw [e]; exact zeta_q.prod_units_eq_one (cm_N1 N0 s) h3
+
+-- Lean `norm_zeta_pow_eq_one`: the roots of unity ζ^k of E have norm 1 over K.
++ cwd.norm_zeta_pow_eq_one (N0 d s : ℕ) (hP : cm_params N0 d) (k : ℕ) :
+    cm_norm_K d (cm_N1 N0 s) (cpow_nat (zeta_q (cm_N1 N0 s)) k) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  induction k with r ih
+  · rw [ctf.pow_zero]
+    unfold cm_norm_K
+    apply cprod_c.ones; intro v hv
+    by_cases c : zmod.is_unit (cm_N1 N0 s) v
+    · rw [if_pos c, cm_gal.map_one d (cm_N1 N0 s) v hF.prime hF.d4 hF.N1_pos hF.not_dvd c]
+    · rw [if_neg c]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, cm_norm_K.mul d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ _ (csubring.cpow_mem _ hE.1 _ zE r) zE, ih, cwd.norm_zeta_eq_one N0 d s hP, complex.one_mul]
+
+-- Lean `norm_zeta_sub_one_eq_one`: N_{E/K}(ζ − 1) = (−1)^φ Φ_{q₁}(1) = 1 (2 and 3 divide q₁, so q₁ is no prime power).
++ cwd.norm_zeta_sub_one_eq_one (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cm_norm_K d (cm_N1 N0 s) (complex.sub (zeta_q (cm_N1 N0 s)) complex.one) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h3 := cm_params.N1_ge_three N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have h12 := cwd.twelve_dvd_q1 N0 d s hP
+  have sgn : cprod_c (cm_N1 N0 s) (fun a => if zmod.is_unit (cm_N1 N0 s) a then complex.neg complex.one else complex.one) = complex.one
+    apply cmhc.cprod_fold_shift (cm_N1 N0 s) (by omega) (fun a => if zmod.is_unit (cm_N1 N0 s) a then complex.neg complex.one else complex.one)
+    · show (if zmod.is_unit (cm_N1 N0 s) 0 then complex.neg complex.one else complex.one) = complex.one
+      rw [if_neg (cmhc.zero_not_unit (cm_N1 N0 s) (by omega))]
+    · intro a ha1 haN hne
+      show complex.mul (if zmod.is_unit (cm_N1 N0 s) a then complex.neg complex.one else complex.one) (if zmod.is_unit (cm_N1 N0 s) (cm_N1 N0 s - a) then complex.neg complex.one else complex.one) = complex.one
+      by_cases hu : zmod.is_unit (cm_N1 N0 s) a
+      · have hu2 := cmhc.unit_neg (cm_N1 N0 s) a (by omega) haN hu
+        rw [if_pos hu, if_pos hu2]; ring
+      · have hu2 : ¬ zmod.is_unit (cm_N1 N0 s) (cm_N1 N0 s - a)
+          intro h2
+          have h4 := cmhc.unit_neg (cm_N1 N0 s) (cm_N1 N0 s - a) (by omega) (by omega) h2
+          have hs : cm_N1 N0 s - (cm_N1 N0 s - a) = a := by omega
+          rw [hs] at h4; exact hu h4
+        rw [if_neg hu, if_neg hu2, complex.mul_one]
+    · intro a ha
+      show (if zmod.is_unit (cm_N1 N0 s) a then complex.neg complex.one else complex.one) = complex.one
+      rw [if_neg (cmhc.half_not_unit (cm_N1 N0 s) a h3 ha)]
+  have h2_pr : is_prime_nat 2 := prime.to_is_prime_nat_ci 2 (by decide)
+  have h3_pr : is_prime_nat 3 := prime.to_is_prime_nat_ci 3 (by decide)
+  have h2N : 2 ∣ cm_N1 N0 s := dvd.trans_nat 2 12 (cm_N1 N0 s) (by decide) (by decide) (by decide) h12
+  have h3N : 3 ∣ cm_N1 N0 s := dvd.trans_nat 3 12 (cm_N1 N0 s) (by decide) (by decide) (by decide) h12
+  have phi1 := cyclotomic_cpoly.eval_one_eq_one_of_two_primes (cm_N1 N0 s) 2 3 h2_pr h3_pr (by decide) h2N h3N hF.N1_pos
+  rw [cyclotomic_cpoly.eval (cm_N1 N0 s) complex.one] at phi1
+  unfold cm_norm_K
+  have e : cprod_c (cm_N1 N0 s) (fun v => if zmod.is_unit (cm_N1 N0 s) v then cm_gal d (cm_N1 N0 s) v (complex.sub (zeta_q (cm_N1 N0 s)) complex.one) else complex.one) = cprod_c (cm_N1 N0 s) (fun a => complex.mul (if zmod.is_unit (cm_N1 N0 s) a then complex.neg complex.one else complex.one) (if zmod.is_unit (cm_N1 N0 s) a then complex.sub complex.one (cpow_nat (zeta_q (cm_N1 N0 s)) a) else complex.one))
+    apply cprod_c.congr; intro v hv
+    by_cases c : zmod.is_unit (cm_N1 N0 s) v
+    · rw [if_pos c, if_pos c, if_pos c, cm_gal.map_sub d (cm_N1 N0 s) v hF.prime hF.d4 hF.N1_pos hF.not_dvd c _ _ zE hE.1.2.1, cm_gal.zeta d (cm_N1 N0 s) v hF.prime hF.d4 hF.N1_pos hF.not_dvd c, cm_gal.map_one d (cm_N1 N0 s) v hF.prime hF.d4 hF.N1_pos hF.not_dvd c]; ring
+    · rw [if_neg c, if_neg c, if_neg c, complex.mul_one]
+  rw [e, cprod_c.mul, sgn, phi1, complex.one_mul]
+
+-- Lean `exists_unit_prod_phi_eq_one_and_mul_star_eq`: every root of unity y of E is u/ū for a unit u of 𝓞_E whose norm
+-- ∏_a Φ_a(u) over the CM type is 1 (Codex's `cm_splitting_unit.exists_unit_div_conj`, with u = ζ^(q₁/4)(ζ − 1) raised
+-- to the power k when y = ζ^k).
++ cwd.exists_unit_prod_phi_eq_one_and_mul_star_eq (N0 d s : ℕ) (hP : cm_params N0 d) (y : ℂ) (hy : cm_field d (cm_N1 N0 s) y)
+    (m : ℕ) (hm : 1 ≤ m) (hpow : cpow_nat y m = complex.one) :
+    ∃ u ui : ℂ, cm_int d (cm_N1 N0 s) u ∧ cm_int d (cm_N1 N0 s) ui ∧ complex.mul u ui = complex.one ∧
+      cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a u) = complex.one ∧ complex.mul y (complex.conj u) = u
+  obtain ⟨u, ui, hu, hui, hmul, hnorm, heq⟩ := cm_splitting_unit.exists_unit_div_conj N0 d s hP y hy m hm hpow
+  refine ⟨u, ui, hu, hui, hmul, ?_, ?_⟩
+  · rw [cwd.cprod_emb_eq_norm_K]; exact hnorm
+  · exact heq.symm
+
+-- ====================================================================================
+-- SECTION 4: THE WEIL DATA OF E (Lean `instWeilDataE`, `weilData_j_eq`, `phi_weilData_j`, `traceOne_eq_betaKInE`,
+-- `v_neg_inv_sqrtNegDInE_mul_alpha_mul_star`, `v_weilData_j_mul_alpha_mul_star`)
+-- ====================================================================================
+
+-- Lean `WeilData.j` for E: ȷ = −1/√−d.
+-> cwd.wj (d : ℕ) : ℂ := complex.neg (complex.inv (quad_sqrt_neg d))
+
+-- Lean `weilData_j_eq`.
++ cwd.weil_data_j_eq (d : ℕ) : cwd.wj d = complex.neg (complex.inv (quad_sqrt_neg d)) := by rfl
+
++ cwd.wj_ne_zero (d : ℕ) (hd : 1 ≤ d) : cwd.wj d ≠ complex.zero
+  have z0 := quad_sqrt_neg.ne_zero d hd
+  have i0 := complex.inv_ne_zero _ z0
+  unfold cwd.wj
+  intro h; apply i0
+  have e : complex.inv (quad_sqrt_neg d) = complex.neg (complex.neg (complex.inv (quad_sqrt_neg d))) := by ring
+  rw [e, h]; ring
+
+-- ȷ = i/√d.
++ cwd.wj_val (d : ℕ) (hd : 1 ≤ d) : cwd.wj d = complex.mk 0 (1 / sqrt (d : ℝ))
+  have dpos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have sd := sqrt_pos (d : ℝ) dpos
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  have z0 := quad_sqrt_neg.ne_zero d hd
+  have t1 : complex.mul (complex.mk 0 (1 / sqrt (d : ℝ))) (quad_sqrt_neg d) = complex.neg complex.one
+    unfold quad_sqrt_neg; apply complex.ext <;> simp <;> field_simp
+  have e : complex.mk 0 (1 / sqrt (d : ℝ)) = complex.mul (complex.mul (complex.mk 0 (1 / sqrt (d : ℝ))) (quad_sqrt_neg d)) (complex.inv (quad_sqrt_neg d))
+    rw [complex.mul_assoc, complex.mul_inv_cancel _ z0, complex.mul_one]
+  unfold cwd.wj
+  rw [e, t1]; ring
+
+-- Lean `WeilData.star_j`: ȷ is purely imaginary.
++ cwd.star_wj (d : ℕ) (hd : 1 ≤ d) : complex.conj (cwd.wj d) = complex.neg (cwd.wj d)
+  rw [cwd.wj_val d hd]
+  unfold complex.conj complex.neg; apply complex.ext <;> simp
+
++ cwd.wj_mem_quad (d : ℕ) (hd : 1 ≤ d) : quad_field d (cwd.wj d)
+  have hK := quad_field.subfield d hd
+  unfold cwd.wj
+  exact hK.1.2.2.2.1 _ (hK.2 _ (quad_field.sqrt_neg_mem d) (quad_sqrt_neg.ne_zero d hd))
+
+-- Lean `phi_weilData_j`: every embedding Φ_a of the CM type sends ȷ to i/√d.
++ cwd.phi_weil_data_j (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) :
+    ctp.emb d N1 a (cwd.wj d) = complex.mk 0 (1 / sqrt (d : ℝ))
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have pa := ctp.place_spec N1 a ha
+  unfold ctp.emb
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1 _ (cwd.wj_mem_quad d hd), cwd.wj_val d hd]
+
+-- Lean `WeilData.im_pos`: Im Φ_a(ȷ) > 0 at every place of the CM type.
++ cwd.im_pos_wj (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) :
+    0 < complex.im (ctp.emb d N1 a (cwd.wj d))
+  have dpos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h := hF.prime.1; omega)
+  have sd := sqrt_pos (d : ℝ) dpos
+  rw [cwd.phi_weil_data_j d N1 a hF ha]
+  simp
+  exact one_div_pos.real _ sd
+
+-- ȷ⁻¹ = −√−d.
++ cwd.inv_wj (d : ℕ) (hd : 1 ≤ d) : complex.inv (cwd.wj d) = complex.neg (quad_sqrt_neg d)
+  have z0 := quad_sqrt_neg.ne_zero d hd
+  have w0 := cwd.wj_ne_zero d hd
+  have p : complex.mul (cwd.wj d) (complex.neg (quad_sqrt_neg d)) = complex.one
+    unfold cwd.wj
+    have e : complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.neg (quad_sqrt_neg d)) = complex.mul (complex.inv (quad_sqrt_neg d)) (quad_sqrt_neg d) := by ring
+    rw [e, complex.inv_mul_cancel _ z0]
+  have e2 : complex.inv (cwd.wj d) = complex.mul (complex.inv (cwd.wj d)) (complex.mul (cwd.wj d) (complex.neg (quad_sqrt_neg d)))
+    rw [p, complex.mul_one]
+  rw [e2, ← complex.mul_assoc, complex.inv_mul_cancel _ w0, complex.one_mul]
+
+-- Lean `traceOne_eq_betaKInE`: (1 − ȷ⁻¹)/2 = c₀ = (1 + √−d)/2.
++ cwd.trace_one_eq_c0 (d : ℕ) (hd : 1 ≤ d) :
+    complex.mul (complex.sub complex.one (complex.inv (cwd.wj d))) (complex.of_real (1 / 2)) = quad_c0 d
+  have h2 : complex.mul (c_of_int 2) (complex.of_real (1 / 2)) = complex.one
+    unfold c_of_int; rw [← complex.of_real_mul, ← complex.of_real_one]
+    apply complex.ext <;> simp <;> ring
+  rw [cwd.inv_wj d hd, ← quad_c0.two_mul_sub_one d]
+  have e : complex.mul (complex.sub complex.one (complex.neg (complex.sub (complex.mul (c_of_int 2) (quad_c0 d)) complex.one))) (complex.of_real (1 / 2)) = complex.mul (quad_c0 d) (complex.mul (c_of_int 2) (complex.of_real (1 / 2))) := by ring
+  rw [e, h2, complex.mul_one]
+
+-- Lean `WeilData.isIntegral_traceOne`: (1 − ȷ⁻¹)/2 is an integer of E.
++ cwd.trace_one_int (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) :
+    cm_int d N1 (complex.mul (complex.sub complex.one (complex.inv (cwd.wj d))) (complex.of_real (1 / 2)))
+  rw [cwd.trace_one_eq_c0 d (by omega)]
+  exact cm_int.of_quad_int d N1 hd4 hN1 _ (quad_int.c0_mem d)
+
+-- The unit factor of ϖ_E = c·P'(ζ)·√−d has absolute value 1 at every p-adic place.
++ cwd.v_varpi_unit (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (cm_varpi_unit d (cm_N1 N0 s)) = 1
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN := cm_params.N1_pos N0 d s hP
+  have hsp := cm_varpi_unit.spec d (cm_N1 N0 s) hd4 hN (ctf.four_dvd N0 d s hP)
+  have h1 : v (cm_varpi_unit d (cm_N1 N0 s)) ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN hv _ hsp.1
+  have h2 : v (complex.conj (cm_varpi_unit d (cm_N1 N0 s))) ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN hv _ (cm_int.conj_closed d (cm_N1 N0 s) hd4 hN _ hsp.1)
+  have hmul : v (complex.conj (cm_varpi_unit d (cm_N1 N0 s))) * v (cm_varpi_unit d (cm_N1 N0 s)) = 1
+    rw [← cpadic_place.mul l v hv, hsp.2.1, cpadic_place.one l v hv]
+  have n1 := cpadic_place.nonneg l v hv (cm_varpi_unit d (cm_N1 N0 s))
+  have n2 := cpadic_place.nonneg l v hv (complex.conj (cm_varpi_unit d (cm_N1 N0 s)))
+  nlinarith
+
+-- Lean `v_neg_inv_sqrtNegDInE_mul_alpha_mul_star` (= `WeilData.self_dual`, `v_weilData_j_mul_alpha_mul_star`): at every
+-- finite place the order of ȷ α ᾱ is minus the order of the different of E, which is generated by
+-- ϖ_E = `cm_varpi` = (unit)·P'(ζ)·√−d (Lean `differentIdeal_eq_span_relDifferentGen_mul`): v(ȷ α_v conj(α_v̄)) v(ϖ_E) = 1.
+-- Codex's `cm_split.weil_scale d N1 v` is ȷ α_v conj(α_v̄).
++ cwd.v_weil_scale_mul_varpi (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (cm_split.weil_scale d (cm_N1 N0 s) v) * v (cm_varpi d (cm_N1 N0 s)) = 1
+  have hd : 1 ≤ d := by have h := hP.d_prime.1; omega
+  have z0 := quad_sqrt_neg.ne_zero d hd
+  have vz := cpadic_place.inv l v hv _ z0
+  have vs := hv.2.2 _ z0
+  have a1 := cwd.v_alpha_mul_star_mul_rel_different_gen N0 d s l hP v hv
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv] at a1
+  unfold cm_split.weil_scale cm_varpi
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.neg l v hv, vz, cpadic_place.mul l v hv, cpadic_place.mul l v hv, cwd.v_varpi_unit N0 d s l hP v hv]
+  field_simp
+  linear_combination (v (quad_sqrt_neg d)) * a1
+
+-- The same with ȷ = `cwd.wj`.
++ cwd.v_wj_mul_alpha_mul_star (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (cwd.wj d) (complex.mul (cm_weil_alpha_at d (cm_N1 N0 s) v) (complex.conj (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v))))) * v (cm_varpi d (cm_N1 N0 s)) = 1 :=
+  cwd.v_weil_scale_mul_varpi N0 d s l hP v hv
+
+#axioms cwd.wj_val
+#axioms cwd.trace_one_eq_c0
+#axioms cwd.v_weil_scale_mul_varpi
+
+-- The Weil data of E (Lean `WeilData` for E = cm_field d N1, finite places read as p-adic absolute values of ℂ):
+-- an imaginary ȷ ∈ E with Im Φ_a(ȷ) > 0 on the CM type, the finite idele α (a function of the place), the splitting
+-- character υ (its values at uniformizers, `csplit_char`, which is −1 at the inert places), and a primitive 5040-th root
+-- of unity in E.  `self_dual` measures the different of E by its generator ϖ_E = `cm_varpi`.
+prop_structure cwd.weil_data (d N1 : ℕ) (j : ℂ) (alpha : (ℂ → ℝ) → ℂ) (ups : (ℂ → ℝ) → ℂ) :=
+  root_5040 : 5040 ∣ N1
+  mem : cm_field d N1 j
+  star_j : complex.conj j = complex.neg j
+  im_pos : ∀ a < euler_totient N1, 0 < complex.im (ctp.emb d N1 a j)
+  self_dual : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.mul j (complex.mul (alpha v) (complex.conj (alpha (cm_conj_place v))))) * v (cm_varpi d N1) = 1
+  int_trace_one : cm_int d N1 (complex.mul (complex.sub complex.one (complex.inv j)) (complex.of_real (1 / 2)))
+  splitting : csplit_char (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) ups
+  inert : ∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d N1) v (cplace_conj v) → ups v = complex.neg complex.one
+
+-- Lean `instWeilDataE`: ȷ = −1/√−d, the idele α and the splitting character υ = `cm_upsilon` are Weil data for E.
++ cwd.inst_weil_data_E (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cwd.weil_data d (cm_N1 N0 s) (cwd.wj d) (cm_weil_alpha_at d (cm_N1 N0 s)) (cm_upsilon N0 d s)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hP.d_prime.1; omega
+  have hU := cm_upsilon.is N0 d s hP
+  unfold cm_is_upsilon at hU
+  refine ⟨cwd.dvd_5040 N0 d s hP, ?_, cwd.star_wj d hd, ?_, ?_, cwd.trace_one_int d (cm_N1 N0 s) hF.d4 hF.N1_pos, hU, ?_⟩
+  · exact cm_field.of_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (cwd.wj_mem_quad d hd)
+  · intro a ha; exact cwd.im_pos_wj d (cm_N1 N0 s) a hF ha
+  · intro l v hv; exact cwd.v_wj_mul_alpha_mul_star N0 d s l hP v hv
+  · intro v hv hs; exact hU.inert v hv hs
+
+#axioms cwd.norm_zeta_pow_eq_one
+#axioms cwd.norm_zeta_sub_one_eq_one
+#axioms cwd.exists_unit_prod_phi_eq_one_and_mul_star_eq
+#axioms cwd.inst_weil_data_E
+
+-- ====================================================================================
+-- SECTION 5: χ_fin(α), THE IDELE NORM OF α AND ∏_v ‖v P'(ζ)‖ (Lean `ideleAbs_alpha_eq_prod`)
+-- ====================================================================================
+
+-- Lean `WeilData.exists_chiFin_pow_eq_prod` at x = α: n ≥ 1 and y ∈ Eˣ such that y and αⁿ have the same absolute
+-- value at every p-adic place, and χ_fin(α)ⁿ = ∏_a Φ_a(ȳ).  This identity is proved by another module
+-- (modular.cm_chi_fin); here it is the hypothesis of the lemmas named `…_of_chi`.
+-> cwd.chi_pow_eq_prod (N0 d s n : ℕ) (y : ℂ) : Prop :=
+  1 ≤ n ∧ cm_field d (cm_N1 N0 s) y ∧ y ≠ complex.zero ∧
+    (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v y = (v (cm_weil_alpha_at d (cm_N1 N0 s) v)) ^ n) ∧
+    cpow_nat (ctf.chi_fin_alpha N0 d s) n = cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a (complex.conj y))
+
+-- For such y, the number y ȳ P'(ζ)ⁿ is a unit at every p-adic place (α ᾱ P'(ζ) is a local unit everywhere).
++ cwd.v_unit_of_chi (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℂ) (hchi : cwd.chi_pow_eq_prod N0 d s n y)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (complex.mul y (complex.conj y)) (cpow_nat (cm_rel_different_gen (cm_N1 N0 s)) n)) = 1
+  have h' := hchi
+  unfold cwd.chi_pow_eq_prod at h'
+  obtain ⟨n1, yE, y0, hval, heq⟩ := h'
+  have vb := cm_conj_place.is_place l v hv
+  have e1 := hval l v hv
+  have e2 := hval l (cm_conj_place v) vb
+  have e3 : cm_conj_place v y = v (complex.conj y) := by rfl
+  have e5 : cm_conj_place v (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v)) = v (complex.conj (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v))) := by rfl
+  have e4 : cm_conj_place v (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v)) = v (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v))
+    rw [e5]; exact ctf.v_conj_alpha N0 d s l hP v hv (cm_conj_place v)
+  have sp := (cm_weil_alpha_at.spec N0 d s l v hP hv).2.2
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv] at sp
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv, e1, ← e3, e2, e4]
+  rw [← mul_pow.real, ← mul_pow.real, sp, one_pow.real]
+
+-- |χ_fin(α)|² · ∏_u |σ_u P'(ζ)| = 1, given χ_fin(α)ⁿ = ∏_a Φ_a(ȳ): the unit y ȳ P'(ζ)ⁿ has ∏_u |σ_u(·)| = 1.
++ cwd.abs_chi_sq_mul_habs_of_chi (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℂ) (hchi : cwd.chi_pow_eq_prod N0 d s n y) :
+    complex.abs (ctf.chi_fin_alpha N0 d s) * complex.abs (ctf.chi_fin_alpha N0 d s) * cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h' := hchi
+  unfold cwd.chi_pow_eq_prod at h'
+  obtain ⟨n1, yE, y0, hval, heq⟩ := h'
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have cyE := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd y yE
+  have PE : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hF.N1_pos)
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hF.N1_pos
+  have PnE := csubring.cpow_mem _ hE.1 _ PE n
+  have yyE := hE.1.2.2.2.2 _ _ yE cyE
+  have uE := hE.1.2.2.2.2 _ _ yyE PnE
+  have u0 : complex.mul (complex.mul y (complex.conj y)) (cpow_nat (cm_rel_different_gen (cm_N1 N0 s)) n) ≠ complex.zero
+    exact complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ y0 (complex.conj_ne_zero y y0)) (ctf.pow_ne_zero _ P0 n)
+  have hu := cwd.habs_eq_one_of_unit d (cm_N1 N0 s) hF _ uE u0 (cwd.v_unit_of_chi N0 d s n hP y hchi)
+  rw [cwd.habs_mul d (cm_N1 N0 s) hF _ _ yyE PnE, cwd.habs_mul d (cm_N1 N0 s) hF _ _ yE cyE, cwd.habs_conj d (cm_N1 N0 s) hF y yE, cwd.habs_pow d (cm_N1 N0 s) hF _ PE n] at hu
+  have hc : (complex.abs (ctf.chi_fin_alpha N0 d s)) ^ n = cwd.habs d (cm_N1 N0 s) y
+    rw [← complex.abs_cpow_nat, heq, cwd.abs_cprod, ← cwd.habs_conj d (cm_N1 N0 s) hF y yE, cwd.habs_emb]
+  have Hp := cwd.habs_pos d (cm_N1 N0 s) hF _ PE P0
+  have c0 := complex.abs_nonneg (ctf.chi_fin_alpha N0 d s)
+  have prod1 : (complex.abs (ctf.chi_fin_alpha N0 d s) * complex.abs (ctf.chi_fin_alpha N0 d s) * cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s))) ^ n = 1
+    rw [mul_pow.real, mul_pow.real, hc]; linarith
+  have nn : 0 ≤ complex.abs (ctf.chi_fin_alpha N0 d s) * complex.abs (ctf.chi_fin_alpha N0 d s) * cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := by nlinarith
+  exact ctf.real_pow_eq_one _ nn n n1 prod1
+
+#axioms cwd.abs_chi_sq_mul_habs_of_chi
+
++ cwd.zrel_pow (q x : ℝ) (hq : 0 < q) (k : ℤ) (h : hexist.zrel q x k) (m : ℕ) : hexist.zrel q (x ^ m) ((m : ℤ) * k)
+  induction m with r ih
+  · rw [pow_zero.real, cast_zero.int, zero_mul.int]; exact hexist.zrel.zero q
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have e : ((r + 1 : ℕ) : ℤ) * k = (r : ℤ) * k + k
+      rw [cast_add.int, cast_one.int]; ring
+    rw [e]
+    exact hexist.zrel.mul q (x ^ r) x hq ((r : ℤ) * k) k ih h
+
++ cwd.alpha_mem (d N1 : ℕ) (hF : ctp.field_ok d N1) (w : ℂ → ℝ) : cm_field d N1 (cm_weil_alpha_at d N1 w)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have PE : cm_field d N1 (cm_rel_different_gen N1) := cm_int.to_cm_field d N1 _ (cm_rel_different_gen.mem_int d N1 hF.d4 hF.N1_pos)
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d N1 w (quad_c0 d)
+  · rw [if_pos c]; exact hE.2 _ PE (cm_rel_different_gen.ne_zero N1 hF.N1_pos)
+  · rw [if_neg c]; exact hE.1.2.1
+
+-- If ord_v y = n · ord_v α_v at a place, then v y = (v α_v)ⁿ there.
++ cwd.v_eq_pow_of_ord (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℂ) (hy : cm_field d (cm_N1 N0 s) y) (hy0 : y ≠ complex.zero)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (h : cnf_ord (cm_field d (cm_N1 N0 s)) v y = (n : ℤ) * cnf_ord (cm_field d (cm_N1 N0 s)) v (cm_weil_alpha_at d (cm_N1 N0 s) v)) :
+    v y = (v (cm_weil_alpha_at d (cm_N1 N0 s) v)) ^ n
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have aE := cwd.alpha_mem d (cm_N1 N0 s) hF v
+  have a0 := ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos v
+  have hq := (hexist.q.bounds (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf l v hv).1
+  have sa := cnf_ord.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf l v hv (cm_weil_alpha_at d (cm_N1 N0 s) v) aE a0
+  have sy := cnf_ord.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf l v hv y hy hy0
+  rw [h] at sy
+  have sp := cwd.zrel_pow (hexist.q (cm_field d (cm_N1 N0 s)) v) (v (cm_weil_alpha_at d (cm_N1 N0 s) v)) hq (cnf_ord (cm_field d (cm_N1 N0 s)) v (cm_weil_alpha_at d (cm_N1 N0 s) v)) sa n
+  exact cmnf.zrel_det (hexist.q (cm_field d (cm_N1 N0 s)) v) (v y) ((v (cm_weil_alpha_at d (cm_N1 N0 s) v)) ^ n) hq _ sy sp
+
+-- `cwd.chi_pow_eq_prod` from the order form of Lean `exists_chiFin_pow_eq_prod` (ord_w y = n ord_w α_w at every place).
++ cwd.chi_pow_eq_prod.of_ord (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℂ) (hn : 1 ≤ n) (hy : cm_field d (cm_N1 N0 s) y) (hy0 : y ≠ complex.zero)
+    (hord : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → cnf_ord (cm_field d (cm_N1 N0 s)) v y = (n : ℤ) * cnf_ord (cm_field d (cm_N1 N0 s)) v (cm_weil_alpha_at d (cm_N1 N0 s) v))
+    (heq : cpow_nat (ctf.chi_fin_alpha N0 d s) n = cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a (complex.conj y))) :
+    cwd.chi_pow_eq_prod N0 d s n y
+  unfold cwd.chi_pow_eq_prod
+  refine ⟨hn, hy, hy0, ?_, heq⟩
+  intro l v hv
+  exact cwd.v_eq_pow_of_ord N0 d s n hP y hy hy0 l v hv (hord l v hv)
+
+#axioms cwd.chi_pow_eq_prod.of_ord
+
+-- |z^k| = 1 for |z| = 1 and an integer exponent k.
++ cwd.abs_cpow_int (z : ℂ) (hz : complex.abs z = 1) (k : ℤ) : complex.abs (cpow_int z k) = 1
+  have e : cpow_int z k = complex.mul (cpow_nat z (nat_of_int k)) (complex.inv (cpow_nat z (nat_of_int (-k)))) := by rfl
+  have a1 : complex.abs (cpow_nat z (nat_of_int (-k))) = 1
+    rw [complex.abs_cpow_nat, hz, one_pow.real]
+  have nz : cpow_nat z (nat_of_int (-k)) ≠ complex.zero
+    intro z0; rw [z0, complex.abs_zero] at a1; linarith
+  have i1 := cwd.abs_inv _ nz
+  rw [a1, mul_one.real] at i1
+  rw [e, complex.abs_mul, complex.abs_cpow_nat, hz, one_pow.real, i1, one_mul.real]
+
+-- One local factor: N(w)^(−k) |υ(ϖ_w)^k N(w)^(k/2)|² = 1 when |υ(ϖ_w)| = 1.
++ cwd.factor_abs (z : ℂ) (hz : complex.abs z = 1) (q : ℝ) (k : ℤ) :
+    rpow q (-(k : ℝ)) * (complex.abs (complex.mul (cpow_int z k) (complex.of_real (rpow q ((k : ℝ) / 2)))) * complex.abs (complex.mul (cpow_int z k) (complex.of_real (rpow q ((k : ℝ) / 2))))) = 1
+  have pos := rpow.pos q ((k : ℝ) / 2)
+  rw [complex.abs_mul, cwd.abs_cpow_int z hz k, one_mul.real, complex.abs_of_real, abs_of_nonneg.real _ (by linarith)]
+  rw [← rpow.add, ← rpow.add]
+  have e0 : -(k : ℝ) + ((k : ℝ) / 2 + (k : ℝ) / 2) = 0 := by ring
+  rw [e0]; unfold rpow; rw [zero_mul.real, exp_zero]
+
+-- The local factor of the idele norm of α at w: |α_w|_w = N(w)^(−ord_w α_w).
+-> cwd.local_abs (N0 d s : ℕ) (w : ℂ → ℝ) : ℝ :=
+  rpow ((cplace_norm (cm_field d (cm_N1 N0 s)) w : ℕ) : ℝ) (-((cnf_ord (cm_field d (cm_N1 N0 s)) w (cm_weil_alpha_at d (cm_N1 N0 s) w) : ℤ) : ℝ))
+
+-- Lean `ideleAbs (finIdeleIncl (P.α s))`: the idele norm ∏_w |α_w|_w of α, over the place list of `ctf.chi_fin_alpha`
+-- (one place w per class with c₀ ∈ 𝔪_w; α_w = 1 at every other place).
+-> cwd.idele_abs_alpha (N0 d s : ℕ) : ℝ :=
+  real_prod (ctf.alpha_list d (cm_N1 N0 s)).1 (fun j => cwd.local_abs N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j))
+
++ cwd.local_abs_mul (N0 d s : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (hw : cfin_place w) :
+    cwd.local_abs N0 d s w * (complex.abs (ctf.chi_factor N0 d s w) * complex.abs (ctf.chi_factor N0 d s w)) = 1
+  have hU := cm_upsilon.is N0 d s hP
+  unfold cm_is_upsilon at hU
+  have u1 : complex.abs (cm_upsilon N0 d s w) = 1 := cwd.abs_eq_one _ (hU.unit w hw)
+  unfold cwd.local_abs ctf.chi_factor
+  exact cwd.factor_abs _ u1 _ _
+
+-- Lean (in `norm_gal_vacuumRoot`): (‖χ_fin(α)‖²)⁻¹ is the idele norm of α (υ is unitary).
++ cwd.idele_abs_alpha_mul_abs_chi (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cwd.idele_abs_alpha N0 d s * (complex.abs (ctf.chi_fin_alpha N0 d s) * complex.abs (ctf.chi_fin_alpha N0 d s)) = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := ctf.alpha_list.spec d (cm_N1 N0 s) hF
+  have ec : ctf.chi_fin_alpha N0 d s = cprod_c (ctf.alpha_list d (cm_N1 N0 s)).1 (fun j => ctf.chi_factor N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j)) := by rfl
+  have ei : cwd.idele_abs_alpha N0 d s = real_prod (ctf.alpha_list d (cm_N1 N0 s)).1 (fun j => cwd.local_abs N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j)) := by rfl
+  rw [ec, ei, cwd.abs_cprod, ← real_prod.mul, ← real_prod.mul]
+  have ones : real_prod (ctf.alpha_list d (cm_N1 N0 s)).1 (fun j => cwd.local_abs N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j) * (complex.abs (ctf.chi_factor N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j)) * complex.abs (ctf.chi_factor N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j)))) = real_prod (ctf.alpha_list d (cm_N1 N0 s)).1 (fun _ => (1 : ℝ))
+    apply real_prod.congr; intro j hj
+    exact cwd.local_abs_mul N0 d s hP ((ctf.alpha_list d (cm_N1 N0 s)).2 j) (sp.1.1 j hj)
+  rw [ones, real_prod.ones]
+
+#axioms cwd.idele_abs_alpha_mul_abs_chi
+
+-- Lean `ideleAbs_alpha_eq_prod`: the idele norm of α is ∏_v |v P'(ζ)| over the infinite places v of E (here the
+-- embeddings Φ_a, a < φ(N1), of the CM type), given the identity χ_fin(α)ⁿ = ∏_a Φ_a(ȳ).
++ cwd.idele_abs_alpha_eq_prod_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y) :
+    cwd.idele_abs_alpha N0 d s = real_prod (euler_totient (cm_N1 N0 s)) (fun a => complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
+  obtain ⟨n, y, h⟩ := hchi
+  have A := cwd.idele_abs_alpha_mul_abs_chi N0 d s hP
+  have B := cwd.abs_chi_sq_mul_habs_of_chi N0 d s n hP y h
+  rw [← cwd.habs_emb]
+  linear_combination (cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s))) * A - (cwd.idele_abs_alpha N0 d s) * B
+
+#axioms cwd.idele_abs_alpha_eq_prod_of_chi
+
+-- ====================================================================================
+-- SECTION 6: s₀ AND THE ABSOLUTE VALUES OF ITS CONJUGATES (Lean `exists_chiFin_alpha_pow_mem`,
+-- `exists_vacuumRoot_pow_mem`, `norm_gal_vacuumRoot`); COMPARISON WITH THE satori-rh SURROGATE
+-- ====================================================================================
+
+-- ∏_{u ∈ (ℤ/N1)ˣ} c = c^φ(N1).
++ cwd.real_prod_units_const (N1 : ℕ) (c : ℝ) :
+    real_prod N1 (fun u => if zmod.is_unit N1 u then c else 1) = c ^ (euler_totient N1)
+  rw [cwd.real_prod_units N1 (fun _ => c) N1 (by omega), ctp.idx_total, real_prod.const_eq_pow]
+
+-- ∏_u |σ_u ϖ_E| = ∏_u |σ_u P'(ζ)| · √d^φ (ϖ_E = (unit)·P'(ζ)·√−d; Lean `infinitePlace_apply_deltaE`).
++ cwd.varpi_prod_eq (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cm_varpi_prod d (cm_N1 N0 s) = cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) * (sqrt (d : ℝ)) ^ (euler_totient (cm_N1 N0 s))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h4 := ctf.four_dvd N0 d s hP
+  unfold cm_varpi_prod
+  rw [cwd.habs_def, ← cwd.real_prod_units_const, ← real_prod.mul]
+  apply real_prod.congr; intro u hu
+  by_cases c : zmod.is_unit (cm_N1 N0 s) u
+  · rw [if_pos c, if_pos c, if_pos c, cm_varpi.gal_abs d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos h4 hF.not_dvd c]
+  · rw [if_neg c, if_neg c, if_neg c, mul_one.real]
+
+-- The root discriminant to the power f = φ(q₁) is ∏_u |σ_u ϖ_E| (Lean `prod_deltaE_eq_rootDiscr_pow`).
++ cwd.root_disc_pow (N0 d s : ℕ) (hP : cm_params N0 d) :
+    (cm_root_disc d (cm_N1 N0 s)) ^ (euler_totient (cm_N1 N0 s)) = cm_varpi_prod d (cm_N1 N0 s)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have PE : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hF.N1_pos)
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hF.N1_pos
+  have Hp := cwd.habs_pos d (cm_N1 N0 s) hF _ PE P0
+  have dpos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h := hF.prime.1; omega)
+  have sd := sqrt_pos (d : ℝ) dpos
+  have vp : 0 < cm_varpi_prod d (cm_N1 N0 s)
+    rw [cwd.varpi_prod_eq N0 d s hP]
+    have q := pow_pos.real (sqrt (d : ℝ)) (euler_totient (cm_N1 N0 s)) sd
+    nlinarith
+  unfold cm_root_disc
+  exact rpow.root_pow_eq_m44 _ vp _ (euler_totient.pos _ hF.N1_pos)
+
+-- An automorphism of ℂ fixing c₀ fixes √−d = 2c₀ − 1.
++ cwd.aut_fix_sqrt (d : ℕ) (σ : ℂ → ℂ) (hσ : cfield_aut σ) (hK : σ (quad_c0 d) = quad_c0 d) :
+    σ (quad_sqrt_neg d) = quad_sqrt_neg d
+  have e := ctp.two_c0 d
+  have e2 : quad_sqrt_neg d = complex.sub (complex.mul (c_of_int 2) (quad_c0 d)) complex.one
+    rw [e]; ring
+  rw [e2, cfield_aut.sub σ hσ, hσ.2.2.1, hK, hσ.1, cmh.aut_fix_crat σ hσ (c_of_int 2) (crat.of_int 2)]
+
+-- Lean `norm_gal_vacuumRoot`: for every automorphism σ of ℂ over K (σ c₀ = c₀), |σ s₀|² is the root discriminant of
+-- E divided by √d.  Here s₀ = `ctf.vacuum_root` (an f-th root of χ_fin(α)⁻¹), and the identity
+-- χ_fin(α)ⁿ = ∏_a Φ_a(ȳ) (Lean `WeilData.exists_chiFin_pow_eq_prod`, proved in modular.cm_chi_fin) is the hypothesis.
++ cwd.norm_gal_vacuum_root_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (hK : σ (quad_c0 d) = quad_c0 d) :
+    complex.abs (σ (ctf.vacuum_root N0 d s)) ^ 2 = cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨n, y, h⟩ := hchi
+  have h' := h
+  unfold cwd.chi_pow_eq_prod at h'
+  obtain ⟨n1, yE, y0, hval, heq⟩ := h'
+  have fpos := euler_totient.pos (cm_N1 N0 s) hF.N1_pos
+  have B := cwd.abs_chi_sq_mul_habs_of_chi N0 d s n hP y h
+  have chi0 : ctf.chi_fin_alpha N0 d s ≠ complex.zero
+    intro z; rw [z, complex.abs_zero] at B; linarith
+  have cyE := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd y yE
+  -- A power of s₀ lies in K (it is the inverse of the norm ∏_a Φ_a(ȳ)), so σ fixes it.
+  have Zq : quad_field d (cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a (complex.conj y)))
+    rw [cwd.cprod_emb_eq_norm_K]; exact cm_norm_K.mem_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ cyE
+  have fixZ := cmh.aut_fix_quad d σ hσ (cwd.aut_fix_sqrt d σ hσ hK) _ Zq
+  have W1 : complex.mul (cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * n)) (cpow_nat (ctf.chi_fin_alpha N0 d s) n) = complex.one
+    rw [cpow_nat.mul, ctf.vacuum_root_pow N0 d s hP, ← cpow_nat.mul_dist, complex.inv_mul_cancel _ chi0, cpow_nat.one]
+  rw [heq] at W1
+  have W2 : σ (complex.mul (cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * n)) (cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a (complex.conj y)))) = complex.one
+    rw [W1, hσ.1]
+  rw [hσ.2.2.1, fixZ, cmfr.aut_pow σ hσ] at W2
+  set Z := cprod_c (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a (complex.conj y)) with hZ
+  have A1 : complex.abs (σ (ctf.vacuum_root N0 d s)) ^ (euler_totient (cm_N1 N0 s) * n) * complex.abs Z = 1
+    rw [← complex.abs_cpow_nat, ← complex.abs_mul, W2, cwd.abs_one]
+  have A2 : complex.abs (ctf.vacuum_root N0 d s) ^ (euler_totient (cm_N1 N0 s) * n) * complex.abs Z = 1
+    rw [← complex.abs_cpow_nat, ← complex.abs_mul, W1, cwd.abs_one]
+  have Z0 : Z ≠ complex.zero
+    intro z; rw [z, complex.abs_zero] at A2; linarith
+  have Zne : complex.abs Z ≠ 0
+    have p := cwd.abs_pos Z Z0; linarith
+  have B1 := (eq_div_iff.real _ 1 _ Zne).mpr A1
+  have B2 := (eq_div_iff.real _ 1 _ Zne).mpr A2
+  have fn : 1 ≤ euler_totient (cm_N1 N0 s) * n
+    have m := mul_pos.nat (euler_totient (cm_N1 N0 s)) n (by omega) (by omega); omega
+  have s1 := complex.abs_nonneg (σ (ctf.vacuum_root N0 d s))
+  have s2 := complex.abs_nonneg (ctf.vacuum_root N0 d s)
+  have same := cwd.pow_inj _ _ s1 s2 _ fn (by rw [B1, B2])
+  rw [same]
+  -- |s₀|^(2f) = |χ_fin(α)|⁻² = ∏_u |σ_u P'(ζ)| = (rootDisc / √d)^f.
+  have I1 := cwd.abs_inv _ chi0
+  set H := cwd.habs d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) with hH
+  set I := complex.abs (complex.inv (ctf.chi_fin_alpha N0 d s)) with hI
+  set c := complex.abs (ctf.chi_fin_alpha N0 d s) with hc
+  have L : (complex.abs (ctf.vacuum_root N0 d s) ^ 2) ^ (euler_totient (cm_N1 N0 s)) = H
+    have sq2 : complex.abs (ctf.vacuum_root N0 d s) ^ 2 = complex.abs (ctf.vacuum_root N0 d s) * complex.abs (ctf.vacuum_root N0 d s) := by ring
+    rw [sq2, mul_pow.real, ← complex.abs_cpow_nat, ctf.vacuum_root_pow N0 d s hP, ← hI]
+    linear_combination (H * (I * c + 1)) * I1 - (I * I) * B
+  have dpos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h := hF.prime.1; omega)
+  have sd := sqrt_pos (d : ℝ) dpos
+  have R : (cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ)) ^ (euler_totient (cm_N1 N0 s)) = H
+    have Sp := pow_pos.real (sqrt (d : ℝ)) (euler_totient (cm_N1 N0 s)) sd
+    have Sne : sqrt (d : ℝ) ^ (euler_totient (cm_N1 N0 s)) ≠ 0 := by linarith
+    rw [div_pow.real, cwd.root_disc_pow N0 d s hP, cwd.varpi_prod_eq N0 d s hP, ← hH]
+    field_simp
+  have rdp : 0 < cm_root_disc d (cm_N1 N0 s)
+    unfold cm_root_disc; exact rpow.pos _ _
+  have q0 : 0 ≤ cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ)
+    have q := div_pos.real _ _ rdp sd; linarith
+  have a0 : 0 ≤ complex.abs (ctf.vacuum_root N0 d s) ^ 2 := pow_nonneg.real _ 2 s2
+  exact cwd.pow_inj _ _ a0 q0 (euler_totient (cm_N1 N0 s)) fpos (by rw [L, R])
+
+#axioms cwd.norm_gal_vacuum_root_of_chi
+
+-- Lean `exists_chiFin_alpha_pow_mem`: a positive power of χ_fin(α) lies in K (it is the norm N_{E/K}(ȳ)).
++ cwd.exists_chi_fin_alpha_pow_mem_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y) :
+    ∃ k : ℕ, 1 ≤ k ∧ quad_field d (cpow_nat (ctf.chi_fin_alpha N0 d s) k)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨n, y, h⟩ := hchi
+  unfold cwd.chi_pow_eq_prod at h
+  obtain ⟨n1, yE, y0, hval, heq⟩ := h
+  have cyE := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd y yE
+  refine ⟨n, n1, ?_⟩
+  rw [heq, cwd.cprod_emb_eq_norm_K]
+  exact cm_norm_K.mem_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ cyE
+
+-- Lean `exists_vacuumRoot_pow_mem`: a positive power of s₀ lies in K.
++ cwd.exists_vacuum_root_pow_mem_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y) :
+    ∃ m : ℕ, 1 ≤ m ∧ quad_field d (cpow_nat (ctf.vacuum_root N0 d s) m)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hP.d_prime.1; omega
+  have hK := quad_field.subfield d hd
+  obtain ⟨k, k1, hk⟩ := cwd.exists_chi_fin_alpha_pow_mem_of_chi N0 d s hP hchi
+  obtain ⟨n, y, h⟩ := hchi
+  have B := cwd.abs_chi_sq_mul_habs_of_chi N0 d s n hP y h
+  have chi0 : ctf.chi_fin_alpha N0 d s ≠ complex.zero
+    intro z; rw [z, complex.abs_zero] at B; linarith
+  have ck0 := ctf.pow_ne_zero _ chi0 k
+  have fpos := euler_totient.pos (cm_N1 N0 s) hF.N1_pos
+  have W : cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * k) = complex.inv (cpow_nat (ctf.chi_fin_alpha N0 d s) k)
+    have W1 : complex.mul (cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * k)) (cpow_nat (ctf.chi_fin_alpha N0 d s) k) = complex.one
+      rw [cpow_nat.mul, ctf.vacuum_root_pow N0 d s hP, ← cpow_nat.mul_dist, complex.inv_mul_cancel _ chi0, cpow_nat.one]
+    have e : cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * k) = complex.mul (complex.mul (cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s) * k)) (cpow_nat (ctf.chi_fin_alpha N0 d s) k)) (complex.inv (cpow_nat (ctf.chi_fin_alpha N0 d s) k))
+      rw [complex.mul_assoc, complex.mul_inv_cancel _ ck0, complex.mul_one]
+    rw [e, W1, complex.one_mul]
+  have fk : 1 ≤ euler_totient (cm_N1 N0 s) * k
+    have m := mul_pos.nat (euler_totient (cm_N1 N0 s)) k (by omega) (by omega); omega
+  refine ⟨euler_totient (cm_N1 N0 s) * k, fk, ?_⟩
+  rw [W]
+  exact hK.2 _ hk ck0
+
+-- |σ s₀| = √(rootDisc/√d): the value of satori-rh's surrogate `sernau.vacuum_root_val P D = √(D.rootDisc/√d)`
+-- (milestone_3_81b_0a), with D.rootDisc = `cm_root_disc d q₁`, is the absolute value of every conjugate of s₀ over K.
++ cwd.abs_gal_vacuum_root_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (hK : σ (quad_c0 d) = quad_c0 d) :
+    complex.abs (σ (ctf.vacuum_root N0 d s)) = sqrt (cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ))
+  have h := cwd.norm_gal_vacuum_root_of_chi N0 d s hP hchi σ hσ hK
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have dpos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h1 := hF.prime.1; omega)
+  have sd := sqrt_pos (d : ℝ) dpos
+  have rdp : 0 < cm_root_disc d (cm_N1 N0 s)
+    unfold cm_root_disc; exact rpow.pos _ _
+  have q0 : 0 ≤ cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ)
+    have q := div_pos.real _ _ rdp sd; linarith
+  have e := sq_sqrt _ q0
+  have a0 := complex.abs_nonneg (σ (ctf.vacuum_root N0 d s))
+  have b0 := sqrt_nonneg (cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ))
+  exact cwd.pow_inj _ _ a0 b0 2 (by omega) (by rw [h, e])
+
+-- The hypothesis `hpow` of satori-rh's `sernau.norm_gal_vacuum_root` (there an assumption), for s0_sig = σ s₀,
+-- f_inf = φ(q₁) and D.rootDisc = `cm_root_disc d q₁`.
++ cwd.norm_sq_gal_vacuum_root_pow_of_chi (N0 d s : ℕ) (hP : cm_params N0 d) (hchi : ∃ n : ℕ, ∃ y : ℂ, cwd.chi_pow_eq_prod N0 d s n y)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (hK : σ (quad_c0 d) = quad_c0 d) :
+    (complex.norm_sq (σ (ctf.vacuum_root N0 d s))) ^ (euler_totient (cm_N1 N0 s)) = (cm_root_disc d (cm_N1 N0 s) / sqrt (d : ℝ)) ^ (euler_totient (cm_N1 N0 s))
+  have e : complex.norm_sq (σ (ctf.vacuum_root N0 d s)) = complex.abs (σ (ctf.vacuum_root N0 d s)) ^ 2
+    rw [← complex.abs_sq]; ring
+  rw [e, cwd.norm_gal_vacuum_root_of_chi N0 d s hP hchi σ hσ hK]
+
+#axioms cwd.exists_vacuum_root_pow_mem_of_chi
+#axioms cwd.abs_gal_vacuum_root_of_chi
+
+#axioms cwd.star_mem_iff_not_mem
+#axioms cwd.int_valuation_eq_of_mul_star
+#axioms cwd.alpha_eq_diag
+#axioms cwd.phi_weil_data_j
+#axioms cwd.exists_chi_fin_alpha_pow_mem_of_chi
+#axioms cwd.norm_sq_gal_vacuum_root_pow_of_chi

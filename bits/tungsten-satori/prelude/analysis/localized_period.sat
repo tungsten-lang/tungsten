@@ -41,3 +41,30 @@ import analysis.family_sum_support
     cfam_sum.congr dom dom _ g _ id undo (cfam_sum.const_mul dom f value (complex.inv c) sum)⟩
 
 #axioms cfam_sum.remove_scalar
+
+-- Sum two explicitly evaluated parts of a supported, absolutely convergent family.
++ cfam_sum.split_supported_values (P A R : α → Prop) (f g h : α → ℂ) (b : ℝ) (z : ℂ)
+    (off : ∀ x, P x → ¬A x → f x=complex.zero)
+    (regular : ∀ x, P x → A x → R x → f x=g x) (other : ∀ x, P x → A x → ¬R x → f x=h x)
+    (ab : cfam_abs P f b) (value : cfam_sum P f z) :
+    let U := fun x => (P x ∧ A x) ∧ R x in let W := fun x => (P x ∧ A x) ∧ ¬R x in
+    ∃ u w : ℂ, cfam_abs U g b ∧ cfam_sum U g u ∧ cfam_abs W h b ∧ cfam_sum W h w ∧ complex.add u w=z
+  set Q := fun x => P x ∧ A x with hQ; set U := fun x => (P x ∧ A x) ∧ R x with hU; set W := fun x => (P x ∧ A x) ∧ ¬R x with hW
+  have support := (cfam_sum.restrict_zero_terms P A f z off).mp value; rw [←hQ] at support
+  have subU : ∀ x, U x → P x := by intro x ux; rw [hU] at ux; exact ux.1.1
+  have subW : ∀ x, W x → P x := by intro x wx; rw [hW] at wx; exact wx.1.1
+  have au := cfam_abs.subset P U f b subU ab; have aw := cfam_abs.subset P W f b subW ab
+  obtain ⟨u,su⟩ := cfam_abs.exists_sum U f b au; obtain ⟨w,sw⟩ := cfam_abs.exists_sum W f b aw
+  have apart : ∀ x, ¬(U x ∧ W x) := by intro x both; rw [hU,hW] at both; exact both.2.2 both.1.2
+  have cover : ∀ x, (U x ∨ W x) ↔ Q x
+    intro x; rw [hQ]; constructor
+    · intro hit; obtain left | right := hit; (rw [hU] at left; exact left.1); (rw [hW] at right; exact right.1)
+    · intro q; by_cases ok : R x; (left; rw [hU]; exact ⟨q,ok⟩); (right; rw [hW]; exact ⟨q,ok⟩)
+  have union := cfam_sum.union U W f u w apart su sw
+  have same := cfam_sum.congr _ Q f f _ cover (by intro x hit; rfl) union
+  have eqU : ∀ x, U x → f x=g x := by intro x ux; rw [hU] at ux; exact regular x ux.1.1 ux.1.2 ux.2
+  have eqW : ∀ x, W x → f x=h x := by intro x wx; rw [hW] at wx; exact other x wx.1.1 wx.1.2 wx.2
+  use u,w; refine ⟨cfam_abs.congr U U f g b (by intro x; rfl) eqU au,cfam_sum.congr U U f g u (by intro x; rfl) eqU su,
+    cfam_abs.congr W W f h b (by intro x; rfl) eqW aw,cfam_sum.congr W W f h w (by intro x; rfl) eqW sw,cfam_sum.unique Q f _ z same support⟩
+
+#axioms cfam_sum.split_supported_values

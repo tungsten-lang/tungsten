@@ -151,6 +151,7 @@ import modular.prime_inclusion_point
 import modular.marked_source_period
 import modular.compact_marked_translates
 import modular.prime_vacuum_orbit
+import modular.prime_packet_character
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3348,6 +3349,13 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.refined_vacuum_prime_right
 #axioms SplitPrincipalPlaces.prime_packet_right
 #axioms SplitPrincipalPlaces.joint_vacuum_compact
+#axioms SplitPrincipalPlaces.prime_packet_character
+#axioms nfmk.deflate_zero
+#axioms SplitPrincipalPlaces.pair_box_zero
+#axioms SplitPrincipalPlaces.prime_frequency_zero_iff
+#axioms SplitPrincipalPlaces.prime_packet_integral
+#axioms cfam_sum.split_supported_values
+#axioms SplitPrincipalPlaces.prime_packet_period
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

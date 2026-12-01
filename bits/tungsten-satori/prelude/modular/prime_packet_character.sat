@@ -1,0 +1,182 @@
+-- Character of the marked prime sample, evaluated on the actual divided argument.
+import modular.prime_inclusion_point
+import modular.vacuum_period_balance
+
+-> SplitPrincipalPlaces.prime_character (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let n := B.large+B.small in let r := B.columns in let m := n*r in let J := V.count*m in let R := V.frequency_radix m in
+  let h := nfmk.deflate_frequency J R (V.pair_frequency B d N X) in let Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in
+  let b := nfmk.reduce_sample J R (V.square_point n r Y) in let F := V.frequency_frame m in
+  complex.mul (F.basis b h) (complex.conj (F.basis (V.prime_inclusion_point B) h))
+
++ SplitPrincipalPlaces.prime_packet_character (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, complex.mul (cmat.nat_entry (V.frequency_count m)) (V.prime_packet_value T B d N X)=
+      (if V.prime_pair_domain B X then complex.mul (V.prime_character B d N X) (V.complement_value T d N m (cm_adelic.flatten B.columns X)) else complex.zero)
+  intro split ep distinct dp mult X
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set F := V.frequency_frame m with hF; set p := V.prime_inclusion_point B with hp
+  set C := cmat.nat_entry (V.frequency_count m) with hC; set h := nfmk.deflate_frequency J R (V.pair_frequency B d N X) with hh
+  set Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) with hY; set b := nfmk.reduce_sample J R (V.square_point n r Y) with hb
+  set z := V.complement_value T d N m (cm_adelic.flatten r X) with hz; set a := V.frequency_coefficient m B.flat_inclusion h with ha
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+  have frame : F=nfmk.fourier_frame J R := by rw [hF,hJ,hR]; rfl
+  have size : F.dim=prod_below J R := by rw [frame]; rfl
+  have bh := (nfmk.frequency_division J R rad (V.pair_frequency B d N X)).1; rw [←hh,←size] at bh
+  have single := SplitPrincipalPlaces.prime_inclusion_singleton V B N0 d s D piG par; rw [←hN,←hE] at single
+  have point := single split ep distinct dp mult
+  have bp := point.bound; have tab := point.table; simp only [←hN,←hE,←hn,←hr,←hm,←hF,←hp] at bp tab
+  have hit := tab p bp; have unit : cmat.id p p=complex.one := by rfl; rw [unit] at hit
+  have phase := SplitPrincipalPlaces.inclusion_phase V B N0 d s D piG par; simp only [←hN,←hE,←hn,←hr,←hm,←hF,←hC] at phase
+  have peak := phase split ep distinct dp mult p bp hit h bh; rw [←ha] at peak
+  have mag : complex.abs (F.basis p h)=1 := by rw [frame]; exact nfmk.fourier_basis_abs J R p h
+  have norm : complex.mul (F.basis p h) (complex.conj (F.basis p h))=complex.one := by rw [complex.mul_conj,←complex.abs_sq,mag]; norm_num
+  have coeff : complex.mul C a=complex.conj (F.basis p h)
+    have eq : complex.mul (complex.mul C a) (complex.mul (F.basis p h) (complex.conj (F.basis p h)))=complex.mul (complex.mul C (complex.mul (F.basis p h) a)) (complex.conj (F.basis p h)) := by ring
+    rw [norm,peak,complex.mul_one,complex.one_mul] at eq; exact eq
+  unfold SplitPrincipalPlaces.prime_packet_value SplitPrincipalPlaces.prime_character
+  simp only [←hn,←hr,←hm,←hJ,←hR,←hh,←hY,←hb,←hF,←hp,←hz,←hC,←ha]
+  by_cases yes : V.prime_pair_domain B X
+  · rw [if_pos yes,if_pos yes,←coeff]; ring
+  · rw [if_neg yes,if_neg yes,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.prime_packet_character
+
++ nfmk.deflate_zero (n : ℕ) (R : ℕ → ℕ) (pos : ∀ i<n, 0<R i) : nfmk.deflate_frequency n R 0=0
+  have sq : ∀ i<n, 0<nfmk.square_radix R i := by intro i ii; unfold nfmk.square_radix; exact mul_pos.nat _ _ (pos i ii) (pos i ii)
+  unfold nfmk.deflate_frequency
+  have eq := nfmk.enc_congr R (fun t => nfmk.digit (nfmk.square_radix R) n 0 t / R t) (nfmk.digit R n 0) n
+  rw [eq (by intro t tt; rw [nfmk.digit_of_zero _ _ sq,nfmk.digit_of_zero _ _ pos]; exact (div_mod_of_lt.nat 0 _ (pos t tt)).1)]
+  exact nfmk.enc_digit R n pos 0 (nfmk.prod_positive n R pos)
+
++ SplitPrincipalPlaces.pair_box_zero (V : SplitPrincipalPlaces) (d N m : ℕ) (pos : ∀ k<V.count, 0<V.prime k) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    V.pair_box d N m 0 x ↔ cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m x
+  have rad := SplitPrincipalPlaces.radix_positive V m pos
+  have sq : ∀ i<V.count*m, 0<nfmk.square_radix (V.frequency_radix m) i := by intro i ii; unfold nfmk.square_radix; exact mul_pos.nat _ _ (rad i ii) (rad i ii)
+  have center : ∀ (w : ℂ → ℝ) (i : ℕ), V.refined_center d N m 0 w i=complex.zero
+    intro w i; unfold SplitPrincipalPlaces.refined_center
+    by_cases hit : ∃ k : ℕ, V.dual_index (cm_field d N) w k
+    · rw [if_pos hit,nfmk.digit_of_zero _ _ sq]; unfold cm_split.dual_frequency; simp; rw [complex.of_real_zero,complex.mul_zero,complex.mul_zero]; rfl
+    · rw [if_neg hit]
+  have eq : cm_adelic.shift x (V.refined_center d N m 0)=x := by funext w; funext i; unfold cm_adelic.shift; rw [center,complex.add_zero]
+  unfold SplitPrincipalPlaces.pair_box; rw [eq]
+
++ SplitPrincipalPlaces.prime_frequency_zero_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, let x := cm_adelic.flatten B.columns X in
+      (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+      (V.prime_pair_domain B X ∧ nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) (V.pair_frequency B d N X)=0 ↔ cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m x)
+  intro split ep distinct X fx
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := cm_adelic.flatten r X with hx; set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set S := nfmk.square_radix R with hS
+  set b := V.pair_frequency B d N X with hb
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+  have sq : ∀ i<J, 0<S i := by intro i ii; rw [hS]; unfold nfmk.square_radix; exact mul_pos.nat _ _ (rad i ii) (rad i ii)
+  have mem : ∀ k<V.count, ∀ i<n, ∀ j<r, E (X (cm_conj_place (V.place k)) i j)
+    intro k kk i ii j jj; have fin : cfin_place (cm_conj_place (V.place k)) := ⟨V.prime k,cm_conj_place.is_place _ _ (split.valid k kk)⟩
+    exact cm_adelic.flatten_entry_mem E n r X (by rw [←hm,←hx]; exact fx) _ fin i ii j jj
+  have dd := SplitPrincipalPlaces.inflated_pair_domain V B N0 d s piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hJ,←hR,←hb] at dd
+  have domain := dd split mem
+  have box := SplitPrincipalPlaces.pair_box_frequency V B N0 d s 0 piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hb] at box
+  have select := box split ep distinct fx (SplitPrincipalPlaces.sample_frame_dim_pos V B split.valid)
+  rw [SplitPrincipalPlaces.pair_box_zero V d N m pos x] at select
+  have size : (V.sample_frame B).dim=prod_below J S := by rw [hS,hJ,hR,hm,hn,hr]; rfl
+  have bb := SplitPrincipalPlaces.pair_frequency_bound V B d N X pos; rw [←hb,size] at bb
+  have law := nfmk.frequency_division J R rad b; rw [←hS] at law
+  have origin : nfmk.inflate_frequency J R 0=0
+    unfold nfmk.inflate_frequency; rw [←hS]
+    have eq := nfmk.enc_congr S (fun t => R t*nfmk.digit R J 0 t) (nfmk.digit S J 0) J
+    rw [eq (by intro t tt; rw [nfmk.digit_of_zero _ _ rad,nfmk.digit_of_zero _ _ sq,mul_zero.nat])]
+    exact nfmk.enc_digit S J sq 0 (nfmk.prod_positive J S sq)
+  constructor
+  · intro both; have pair := domain.mpr both.1; have recover := (law.2.2.1 bb).mpr pair.2
+    rw [both.2,origin] at recover; exact select.mpr ⟨pair.1,recover⟩
+  · intro integral; have pair := select.mp integral; have zero := pair.2
+    have div : nfmk.divisible_frequency J R 0 := by intro t tt; rw [nfmk.digit_of_zero _ _ (by rw [←hS]; exact sq)]; exact (div_mod_of_lt.nat 0 _ (rad t tt)).2
+    refine ⟨domain.mp ⟨pair.1,(by rw [←zero]; exact div)⟩,?_⟩; rw [←zero,nfmk.deflate_zero J R rad]
+
+#axioms SplitPrincipalPlaces.prime_frequency_zero_iff
+
++ SplitPrincipalPlaces.prime_packet_integral (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, let x := cm_adelic.flatten B.columns X in
+      (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m x →
+      complex.mul (cmat.nat_entry (V.frequency_count m)) (V.prime_packet_value T B d N X)=V.complement_value T d N m x
+  intro split ep distinct dp mult X fx box
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := cm_adelic.flatten r X with hx; set J := V.count*m with hJ; set R := V.frequency_radix m with hR
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+  have classify := SplitPrincipalPlaces.prime_frequency_zero_iff V B N0 d s piG par
+  simp only [←hN,←hE,←hn,←hr,←hm,←hJ,←hR] at classify
+  have mode := (classify split ep distinct X (by rw [←hx]; exact fx)).mpr (by rw [←hx]; exact box)
+  have law := SplitPrincipalPlaces.prime_packet_character V T B N0 d s D piG par; simp only [←hN,←hE,←hn,←hr,←hm] at law
+  have atX := law split ep distinct dp mult X; rw [if_pos mode.1,←hx] at atX
+  have frame : V.frequency_frame m=nfmk.fourier_frame J R := by rw [hJ,hR]; rfl
+  have basis : ∀ b : ℕ, (V.frequency_frame m).basis b 0=complex.one := by intro b; rw [frame]; exact nfmk.fourier_basis_at_zero J R rad b
+  have phase : V.prime_character B d N X=complex.one
+    unfold SplitPrincipalPlaces.prime_character; simp only [←hn,←hr,←hm,←hJ,←hR,mode.2,basis,complex.conj_one,complex.one_mul]
+  rw [phase,complex.one_mul] at atX; exact atX
+
+#axioms nfmk.deflate_zero
+#axioms SplitPrincipalPlaces.pair_box_zero
+#axioms SplitPrincipalPlaces.prime_packet_integral
+
+-- The nonconstant character is needed only on the occupied one-prime-denominator locus.
+prop_structure SplitPrincipalPlaces.prime_character_period (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (P : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : α → ℂ) (b : ℝ) (x z line product : ℂ) :=
+  zero_mode : let m := (B.large+B.small)*B.columns in ∀ X : α, P X →
+    (V.prime_pair_domain B (M X) ∧ nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) (V.pair_frequency B d N (M X))=0 ↔
+      cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m (cm_adelic.flatten B.columns (M X)))
+  periods : let m := (B.large+B.small)*B.columns in let C := cmat.nat_entry (V.frequency_count m) in
+    let raw := fun X => complex.mul (V.complement_value T d N m (cm_adelic.flatten B.columns (M X))) (f X) in
+    let phase := fun X => complex.mul (V.prime_character B d N (M X)) (raw X) in
+    let on := fun X => P X ∧ V.prime_pair_domain B (M X) in
+    let int := fun X => cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m (cm_adelic.flatten B.columns (M X)) in
+    let U := fun X => on X ∧ int X in let W := fun X => on X ∧ ¬int X in
+    ∃ u w : ℂ, cfam_abs U raw (complex.abs C*b) ∧ cfam_sum U raw u ∧ cfam_abs W phase (complex.abs C*b) ∧ cfam_sum W phase w ∧
+      complex.add u w=complex.mul C x ∧ (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ complex.add u w=complex.mul C z)
+
++ SplitPrincipalPlaces.prime_packet_period (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (P : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f p : α → ℂ) (b : ℝ) (x z line product : ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    (∀ X : α, P X → ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten B.columns (M X) w i)) →
+    (∀ X : α, P X → p X=complex.mul (V.prime_packet_value T B d N (M X)) (f X)) →
+    cfam_abs P p b → cfam_sum P p x → complex.conj (complex.mul line z)=product → V.prime_character_period T B d N P M f b x z line product
+  intro split ep distinct dp mult family val ab total ref
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm; set C := cmat.nat_entry (V.frequency_count m) with hC
+  set A := fun X => V.prime_pair_domain B (M X) with hA
+  set I := fun X => cm_adelic.integral_at (fun w => cfin_place w ∧ V.split_pairs d N w) m (cm_adelic.flatten B.columns (M X)) with hI
+  set raw := fun X => complex.mul (V.complement_value T d N m (cm_adelic.flatten B.columns (M X))) (f X) with hr
+  set phase := fun X => complex.mul (V.prime_character B d N (M X)) (raw X) with hh
+  set scaled := fun X => complex.mul C (p X) with hc
+  have factor : ∀ X : α, P X → scaled X=complex.mul (complex.mul C (V.prime_packet_value T B d N (M X))) (f X) := by intro X mem; rw [hc,val X mem]; ring
+  have character := SplitPrincipalPlaces.prime_packet_character V T B N0 d s D piG par; simp only [←hN,←hE,←hm,←hC] at character
+  have regular := SplitPrincipalPlaces.prime_packet_integral V T B N0 d s D piG par; simp only [←hN,←hE,←hm,←hC] at regular
+  have mode := SplitPrincipalPlaces.prime_frequency_zero_iff V B N0 d s piG par; simp only [←hN,←hE,←hm] at mode
+  have off : ∀ X : α, P X → ¬A X → scaled X=complex.zero
+    intro X mem no; rw [hA] at no; rw [factor X mem,character split ep distinct dp mult (M X),if_neg no,complex.zero_mul]
+  have inside : ∀ X : α, P X → A X → I X → scaled X=raw X
+    intro X mem yes ok; rw [hI] at ok; rw [factor X mem,regular split ep distinct dp mult (M X) (family X mem) ok,hr]
+  have outside : ∀ X : α, P X → A X → ¬I X → scaled X=phase X
+    intro X mem yes no; rw [hA] at yes; rw [factor X mem,character split ep distinct dp mult (M X),if_pos yes,hh,hr]; ring
+  have sums := cfam_sum.split_supported_values P A I scaled raw phase (complex.abs C*b) (complex.mul C x) off inside outside
+    (by rw [hc]; exact cfam_abs.const_mul P p b C ab) (by rw [hc]; exact cfam_sum.const_mul P p x C total)
+  obtain ⟨u,w,au,su,aw,sw,eq⟩ := sums
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have nz : C≠complex.zero := by rw [hC]; unfold cmat.nat_entry; apply complex.of_real_nat_ne_zero; exact nfmk.prod_positive _ _ (SplitPrincipalPlaces.radix_positive V m pos)
+  have compare := complex.conj_point_eq line x z product ref
+  constructor
+  · intro X mem; rw [←hm]; exact mode split ep distinct (M X) (family X mem)
+  · simp only [←hm,←hC]; simp only [hI,hA,hh,hr] at au su aw sw; use u,w; refine ⟨au,su,aw,sw,eq,?_⟩; rw [eq,compare]
+    constructor
+    · intro yes; obtain zero | same := yes; (left; exact zero); (right; rw [same])
+    · intro yes; obtain zero | same := yes; (left; exact zero); right
+      have undo : ∀ a : ℂ, complex.mul (complex.inv C) (complex.mul C a)=a := by intro a; rw [←complex.mul_assoc,complex.inv_mul_cancel C nz,complex.one_mul]
+      rw [←undo x,same,undo z]
+
+#axioms SplitPrincipalPlaces.prime_packet_period

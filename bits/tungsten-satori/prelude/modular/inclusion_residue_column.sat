@@ -1,0 +1,153 @@
+-- The translated inclusion test selects one explicit column of a squared-residue period matrix.
+import modular.gluing_residue_labels
+
+-> SplitPrincipalPlaces.encode_matrix (V : SplitPrincipalPlaces) (n r : ℕ) (A : ℕ → ℕ → ℕ → ℕ) : ℕ :=
+  nfmk.enc (V.matrix_radix n r) (fun k => frect.encode ((V.prime k)*(V.prime k)) n r (A k)) V.count
+
++ SplitPrincipalPlaces.encode_matrix_spec (V : SplitPrincipalPlaces) (n r : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (pos : ∀ k<V.count, 0<V.prime k)
+    (valid : ∀ k<V.count, frect.valid ((V.prime k)*(V.prime k)) n r (A k)) :
+    let u := V.encode_matrix n r A in u<V.matrix_count n r ∧ ∀ k<V.count, ∀ i<n, ∀ j<r, V.matrix_lift n r u k i j=cmat.nat_entry (A k i j)
+  set R := V.matrix_radix n r with hR; set l := fun k => frect.encode ((V.prime k)*(V.prime k)) n r (A k) with hl
+  have bound : ∀ k<V.count, l k<R k := by intro k kk; rw [hR,hl]; unfold SplitPrincipalPlaces.matrix_radix; exact frect.encode_lt _ n r (mul_pos.nat _ _ (pos k kk) (pos k kk)) _ (valid k kk)
+  constructor
+  · unfold SplitPrincipalPlaces.encode_matrix SplitPrincipalPlaces.matrix_count; rw [←hl,←hR]; exact nfmk.enc_lt R l V.count bound
+  · intro k kk i ii j jj; unfold SplitPrincipalPlaces.matrix_lift SplitPrincipalPlaces.matrix_label SplitPrincipalPlaces.encode_matrix frect.square_lift
+    rw [←hl,←hR,nfmk.digit_enc R l V.count bound k kk,hl,frect.decode_encode _ n r (mul_pos.nat _ _ (pos k kk) (pos k kk)) _ (valid k kk) i ii j jj]
+
++ SplitPrincipalPlaces.matrix_labels_separate (V : SplitPrincipalPlaces) (n r u v : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (uu : u<V.matrix_count n r) (vv : v<V.matrix_count n r)
+    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.matrix_lift n r u k i j) (V.matrix_lift n r v k i j))≤(1/(V.prime k : ℝ))^2) : u=v
+  set R := V.matrix_radix n r with hR
+  have pos : ∀ k<V.count, 0<R k := by intro k kk; rw [hR]; unfold SplitPrincipalPlaces.matrix_radix; have hp := (valid k kk).1.1; exact pow_pos.nat _ _ (by nlinarith)
+  have coords : ∀ k<V.count, nfmk.digit R V.count u k=nfmk.digit R V.count v k
+    intro k kk; set p := V.prime k with hp; set a := nfmk.digit R V.count u k with ha; set b := nfmk.digit R V.count v k with hb
+    have ok := valid k kk; rw [←hp] at ok; have pp : 0<p*p := by have h:=ok.1.1; nlinarith
+    have ea := nfmk.digit_bound R V.count pos u k kk; have eb := nfmk.digit_bound R V.count pos v k kk
+    rw [←ha,hR] at ea; rw [←hb,hR] at eb; unfold SplitPrincipalPlaces.matrix_radix at ea eb; rw [←hp] at ea eb
+    have eq : frect.eq_on n r (frect.decode (p*p) n r a) (frect.decode (p*p) n r b)
+      intro i ii j jj; apply cpadic_place.square_separates p (V.place k) ok _ _ (frect.decode_valid (p*p) n r a pp i ii j jj) (frect.decode_valid (p*p) n r b pp i ii j jj)
+      rw [ha,hb,hR,hp]; exact near k kk i ii j jj
+    have enc := frect.encode_congr (p*p) n r _ _ eq; rw [frect.encode_decode (p*p) n r a pp ea,frect.encode_decode (p*p) n r b pp eb] at enc; exact enc
+  have e := nfmk.enc_congr R (nfmk.digit R V.count u) (nfmk.digit R V.count v) V.count coords
+  unfold SplitPrincipalPlaces.matrix_count at uu vv; rw [←hR] at uu vv
+  rw [nfmk.enc_digit R V.count pos u uu,nfmk.enc_digit R V.count pos v vv] at e; exact e
+
+-> SplitPrincipalPlaces.inclusion_code (V : SplitPrincipalPlaces) (B : DividedBlock) : ℕ :=
+  V.encode_matrix B.small B.columns (fun _ i j => if i=B.marked j then 1 else 0)
+
++ SplitPrincipalPlaces.inclusion_code_spec (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let t := V.inclusion_code B in t<V.matrix_count B.small B.columns ∧ ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, V.matrix_lift B.small B.columns t k i j=cmat.inclusion B.marked i j
+  set A := fun (_ i j : ℕ) => if i=B.marked j then 1 else 0 with hA
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have ge := (valid k kk).1.1; omega
+  have spec := SplitPrincipalPlaces.encode_matrix_spec V B.small B.columns A pos (by intro k kk i ii j jj; rw [hA]; have ge := (valid k kk).1.1; by_cases eq : i=B.marked j; (rw [if_pos eq]; nlinarith); (rw [if_neg eq]; nlinarith))
+  unfold SplitPrincipalPlaces.inclusion_code; rw [←hA]; refine ⟨spec.1,?_⟩
+  intro k kk i ii j jj; rw [spec.2 k kk i ii j jj,hA]; unfold cmat.inclusion cmat.id cmat.nat_entry
+  by_cases eq : i=B.marked j; (rw [if_pos eq,if_pos eq,cast_one.real,complex.of_real_one]); (rw [if_neg eq,if_neg eq,cast_zero.real,complex.of_real_zero])
+
++ SplitPrincipalPlaces.inclusion_rows_single (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (t : ℕ) (tt : t<V.matrix_count B.small B.columns) : V.inclusion_rows B (V.matrix_lift B.small B.columns t) ↔ t=V.inclusion_code B
+  have code := SplitPrincipalPlaces.inclusion_code_spec V B valid
+  constructor
+  · intro hit; apply SplitPrincipalPlaces.matrix_labels_separate V B.small B.columns t (V.inclusion_code B) valid tt code.1
+    intro k kk i ii j jj; rw [code.2 k kk i ii j jj]; exact hit k kk i ii j jj
+  · intro eq k kk i ii j jj; rw [eq,code.2 k kk i ii j jj,complex.sub_self,cpadic_place.zero _ _ (valid k kk)]; nlinarith
+
+#axioms SplitPrincipalPlaces.inclusion_rows_single
+
+-> SplitPrincipalPlaces.inclusion_column (V : SplitPrincipalPlaces) (B : DividedBlock) (y : ℕ) : ℕ :=
+  (V.matrix_shift B.small B.columns).back y (V.inclusion_code B)
+
++ SplitPrincipalPlaces.inclusion_label_single (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (y : ℕ) (yy : y<V.size B.columns) : let t := V.inclusion_column B y in t<V.matrix_count B.small B.columns ∧
+    ∀ j<V.matrix_count B.small B.columns, V.inclusion_label B y j=ResidueShift.single t j
+  set S := V.matrix_shift B.small B.columns with hS; set t := V.inclusion_code B with ht
+  have shape : S.size=V.matrix_count B.small B.columns := by rw [hS]; rfl
+  have move : S.move=V.matrix_move B.small B.columns := by rw [hS]; rfl
+  have action := (SplitPrincipalPlaces.matrix_action V B.small B.columns valid).1; rw [←hS] at action
+  have bound : t<S.size := by rw [ht,shape]; exact (SplitPrincipalPlaces.inclusion_code_spec V B valid).1
+  unfold SplitPrincipalPlaces.inclusion_column; rw [←hS,←ht,←shape]
+  refine ⟨action.backward_lt y yy t bound,?_⟩; intro j jj
+  have eq : S.move y j=t ↔ j=S.back y t
+    constructor
+    · intro hit; rw [←hit,action.left_inv y yy j jj]
+    · intro hit; rw [hit,action.right_inv y yy t bound]
+  have test := SplitPrincipalPlaces.inclusion_rows_single V B valid (S.move y j) (by rw [←shape]; exact action.forward_lt y yy j jj)
+  rw [←ht,eq] at test; unfold SplitPrincipalPlaces.inclusion_label ResidueShift.single; rw [←move,test]
+
++ theta_block.eval_single_column (n m : ℕ) (K : Mat n m) (f g : ℕ → ℂ) (t : ℕ) (tt : t<m)
+    (delta : ∀ j<m, g j=ResidueShift.single t j) :
+    theta_block.eval n m K (theta_block.tensor f g)=csum n (fun i => complex.mul (K i t) (f i))
+  unfold theta_block.eval theta_block.tensor; apply csum.congr; intro i ii
+  have eq : csum m (fun j => complex.mul (K i j) (complex.mul (f i) (g j)))=csum m (fun j => if j=t then complex.mul (K i j) (f i) else complex.zero)
+    apply csum.congr; intro j jj; rw [delta j jj]; unfold ResidueShift.single; by_cases hit : j=t
+    · rw [if_pos hit,if_pos hit,complex.mul_one]
+    · rw [if_neg hit,if_neg hit,complex.mul_zero,complex.mul_zero]
+  rw [eq,csum.single m t (fun j => complex.mul (K i j) (f i)) tt]
+
++ SplitPrincipalPlaces.gluing_column_eval (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (M : Mat (V.matrix_count B.large B.columns) (V.matrix_count B.small B.columns)) (z : ℕ) (zz : z<V.size B.columns) :
+    let f := V.column_label B e piG s z in theta_block.eval (V.matrix_count B.large B.columns) (V.matrix_count B.small B.columns) M (theta_block.tensor f (V.inclusion_label B z))=
+      csum (V.matrix_count B.large B.columns) (fun i => complex.mul (M i (V.inclusion_column B z)) (f i))
+  have one := SplitPrincipalPlaces.inclusion_label_single V B valid z zz; exact theta_block.eval_single_column _ _ M _ _ (V.inclusion_column B z) one.1 one.2
+
+#axioms SplitPrincipalPlaces.inclusion_label_single
+#axioms SplitPrincipalPlaces.gluing_column_eval
+
+-- The marking makes the small inclusion distinguish the principal translates.
++ cmat.principal_factor_separates (p r u v : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (S : Mat r r) (integer : cmat.is_val_int w r S)
+    (uu : u<p^(r*r)) (vv : v<p^(r*r)) (one : cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r S (cmat.digit_matrix p r u)))
+    (two : cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r S (cmat.digit_matrix p r v))) : u=v
+  set q := 1/(p : ℝ) with hq; set A := cmat.digit_matrix p r u with hA; set B := cmat.digit_matrix p r v with hB
+  have hv := cpadic_place.ultrametric p w pw; have hp : 0<p := by have ge := pw.1.1; omega
+  have val : w (ccm_box.den p)=q := by rw [hq]; exact cm_prime_ideal.val_p_eq p w pw
+  have nn : 0≤q := by rw [←val]; exact cpadic_place.nonneg p w pw _
+  have lt : q<1 := by rw [←val]; exact nfres.val_l_lt_one p w pw
+  have ap := cmat.digit_matrix_principal p r u w pw; have bp := cmat.digit_matrix_principal p r v w pw; rw [←hq,←hA] at ap; rw [←hq,←hB] at bp
+  have sp : cmat.principal r w q S
+    intro i ii j jj; have err := is_ultrametric_norm.matrix_product_le w hv r S (cmat.increment A) i j 1 q (by decide) nn (integer i ii) (fun k kk => ap k kk j jj)
+    rw [one_mul.real,←cmat.increment_action r S A i j jj] at err
+    have hit := one i ii j jj; have him : w (cmat.increment (cmat.mul r S A) i j)≤q := by nlinarith [hit]
+    have dif := nfres.sub_le p w pw _ _ q him err
+    have eq : complex.sub (cmat.increment (cmat.mul r S A) i j) (complex.sub (cmat.mul r S A i j) (S i j))=cmat.increment S i j := by unfold cmat.increment; ring
+    rw [eq] at dif; exact dif
+  have a := (cmat.principal_normalizer r w q S A hv nn sp ap).mp one
+  have b := (cmat.principal_normalizer r w q S B hv nn sp bp).mp two
+  have dig : fmat.eq_on r (fmat.decode p r u) (fmat.decode p r v)
+    intro i ii j jj; have close := nfres.sub_le p w pw _ _ (q^2) (a i ii j jj) (b i ii j jj)
+    have eq : complex.sub (complex.sub (A i j) (cmat.principal_inverse S i j)) (complex.sub (B i j) (cmat.principal_inverse S i j))=complex.sub (A i j) (B i j) := by ring
+    rw [eq,hA,hB,←frect.principal_lift p r u i j,←frect.principal_lift p r v i j,hq] at close
+    have small : ∀ t : ℕ, frect.principal_entry p r t i j<p*p
+      intro t; have h := fmat.decode_valid p r t hp i ii j jj; have ge := pw.1.1
+      unfold frect.principal_entry; by_cases diag : i=j; (rw [if_pos diag]; nlinarith); (rw [if_neg diag]; nlinarith)
+    have same := cpadic_place.square_separates p w pw _ _ (small u) (small v) close; unfold frect.principal_entry at same; nlinarith
+  have eq := fmat.encode_congr p r (fmat.decode p r u) (fmat.decode p r v) dig
+  rw [fmat.encode_decode p r u hp uu,fmat.encode_decode p r v hp vv] at eq; exact eq
+
++ SplitPrincipalPlaces.inclusion_columns_injective (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (bound : ∀ i<B.columns, B.marked i<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (u v : ℕ) (uu : u<V.size B.columns) (vv : v<V.size B.columns) (equal : V.inclusion_column B u=V.inclusion_column B v) : u=v
+  set r := B.columns with hr; set t := V.inclusion_column B u with ht; set S := V.matrix_shift B.small r with hS
+  have spec := SplitPrincipalPlaces.inclusion_code_spec V B valid; rw [←hr] at spec
+  have laws := SplitPrincipalPlaces.matrix_action V B.small r valid; rw [←hS] at laws
+  have size : S.size=V.matrix_count B.small r := by rw [hS]; rfl
+  have moves : ∀ (a : ℕ), a<V.size r → t=V.inclusion_column B a → S.move a t=V.inclusion_code B
+    intro a aa hit; rw [hit]; unfold SplitPrincipalPlaces.inclusion_column; rw [←hr,←hS,laws.1.right_inv a aa _ (by rw [size]; exact spec.1)]
+  have au := moves u uu ht; have av := moves v vv equal
+  set R := V.radix r with hR
+  have pos : ∀ k<V.count, 0<R k := by intro k kk; rw [hR]; unfold SplitPrincipalPlaces.radix; have h:=(valid k kk).1.1; exact pow_pos.nat _ _ (by omega)
+  have coords : ∀ k<V.count, V.label r u k=V.label r v k
+    intro k kk; set p := V.prime k with hp; set w := V.place k with hw; set Y := V.matrix_lift B.small r t k with hY
+    set F := fun i => Y (B.marked i) with hF; have ok := valid k kk; rw [←hp,←hw] at ok
+    have integral : cmat.is_val_int w r F := by intro i ii j jj; rw [hF,hY]; unfold SplitPrincipalPlaces.matrix_lift frect.square_lift cmat.nat_entry; exact cpadic_place.nat_le_one p w ok _
+    have hits : ∀ a : ℕ, S.move a t=V.inclusion_code B → cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r F (cmat.digit_matrix p r (V.label r a k)))
+      intro a ha i ii j jj; have h := laws.2 a t k kk (B.marked i) (bound i ii) j jj
+      rw [ha,spec.2 k kk (B.marked i) (bound i ii) j jj,cmat.inclusion_marked r B.marked i j ii jj inj,←hw,←hp,←hY] at h
+      set D := cmat.digit_matrix p r (V.label r a k) with hD; have row : cmat.mul r F D i j=cmat.mul r Y D (B.marked i) j := by rw [hF]; unfold cmat.mul; trivial
+      have swap : cmat.increment (cmat.mul r F D) i j=complex.neg (complex.sub (cmat.id i j) (cmat.mul r Y D (B.marked i) j)) := by unfold cmat.increment; rw [row]; ring
+      rw [swap,cpadic_place.neg p w ok]; exact h
+    have label : ∀ a : ℕ, V.label r a k<p^(r*r) := by intro a; rw [hp]; have bd := nfmk.digit_bound R V.count pos a k kk; rw [hR] at bd; exact bd
+    exact cmat.principal_factor_separates p r _ _ w ok F integral (label u) (label v) (hits u au) (hits v av)
+  have e := nfmk.enc_congr R (nfmk.digit R V.count u) (nfmk.digit R V.count v) V.count (by intro k kk; rw [hR]; exact coords k kk)
+  unfold SplitPrincipalPlaces.size at uu vv; rw [←hR] at uu vv; rw [nfmk.enc_digit R V.count pos u uu,nfmk.enc_digit R V.count pos v vv] at e; exact e
+
+#axioms SplitPrincipalPlaces.inclusion_columns_injective

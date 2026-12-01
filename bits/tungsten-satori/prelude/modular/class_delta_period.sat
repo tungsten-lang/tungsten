@@ -1,0 +1,71 @@
+-- A finite class delta against an integrated Weyl covector, in its own metric frame.
+import modular.class_kernel_transform
+import modular.compact_weyl_orbit
+
++ ClassValueFrame.period_point_coordinates (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (c : ℕ) (hc : c<W.classes) (u : Vec (W.fiber))
+    (K : Mat (W.classes) (W.fiber)) (line : ℂ) (value : Vec (W.fiber) → ℂ)
+    (linear : ∀ v : Vec (W.fiber), value v=csum W.fiber (fun i => complex.mul (value (fun k => cmat.id k i)) (v i)))
+    (sample : ∀ i<W.fiber, K c i=complex.conj (complex.mul line (value (fun k => cmat.id k i)))) :
+    let F := W.stabilizer_frame rho in let v := fun t => cmat.apply W.fiber (rho c t) u in
+    csum F.space.dim (fun i => complex.mul (F.theta_row K i) (F.point_coordinates c v i))=
+      complex.mul (complex.of_real (1/(W.aut c : ℝ))) (csum (W.aut c) (fun t => complex.conj (complex.mul line (value (fun k => complex.conj (v t k)))) ))
+  set F := W.stabilizer_frame rho with hF; set v := fun t => cmat.apply W.fiber (rho c t) u with hv
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  have eq : F.classes=W.classes ∧ F.fiber=W.fiber ∧ F.aut=W.aut := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have size : F.classes*F.fiber=F.space.ambient := by rw [eq.1,eq.2.1,span.ambient]
+  have mem := ClassValueFrame.stabilizer_delta W rho c u (pd := pd) (hc := hc); rw [←hF,←hv] at mem
+  have same : F.delta c v=W.delta c v := by funext i; unfold ClassValueFrame.delta; rw [hF]; rfl
+  rw [←same] at mem
+  have mass := ClassValueFrame.delta_pair F K c v (regular := span.regular) (size := by omega) (mem := mem)
+  rw [eq.1,eq.2.1,eq.2.2,ClassValueFrame.class_sum_point W c K v hc] at mass
+  set row := fun i => complex.conj (complex.mul line (value (fun k => cmat.id k i))) with hr
+  have known := ClassValueFrame.stabilizer_test W c value line v linear; rw [←hr] at known
+  have on : W.stabilizer_pair c (K c) v=W.stabilizer_pair c row v := by
+    unfold ClassValueFrame.stabilizer_pair; congr 1; apply csum.congr; intro t tt; apply csum.congr; intro i ii; rw [sample i ii,hr]
+  rw [mass,on,known,hv]
+
++ CartanBlock.weighted_period_basis (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (dom : α → Prop) (wt : α → ℂ) (x : α → ℕ → ℂ) (value : Vec (C.weight) → ℂ)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (sign : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    let test := C.compact_weyl_test L S T a et es H Z in
+    (∀ v : Vec (C.weight), cfam_sum dom (fun X => complex.mul (wt X) (test v (x X))) (value v)) →
+      ∀ v : Vec (C.weight), value v=csum C.weight (fun i => complex.mul (value (fun k => cmat.id k i)) (v i))
+  intro sums v
+  apply cfam_sum.basis_values (v := v) (P := dom) (f := fun X w => complex.mul (wt X) (C.compact_weyl_test L S T a et es H Z w (x X))) (sums := sums)
+  intro X mem w
+  rw [CartanBlock.compact_weyl_basis C L S T a et es H Z w (x X) shape same hu zu sign,←csum.scale_left]
+  apply csum.congr; intro i ii; ring
+
+#axioms ClassValueFrame.period_point_coordinates
+#axioms CartanBlock.weighted_period_basis
+
++ schur.realizes_theta_cartan.compact_conjugate_row (L : FockLetterLayout) (N m : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ)
+    (a : ℕ) (et es : ℕ → ℤ) (H Z g : ℕ → ℕ → ℕ → ℂ) (u : ℕ → ℂ) :
+    let f := L.places in let n := L.rows in let r := L.columns in let C := schur.theta_cartan f N m (fun _ => n) kp km K M in
+    let S := L.letters kp (fun b => b<a) (fun b => b) in let T := L.letters km (fun b => a≤b) (fun b => r-1-b) in
+    let rho := schur.mixed_action f (fun _ => n) kp km (fun t => cmat.map complex.conj (g t)) in
+    schur.realizes_theta_cartan f N m (fun _ => n) kp km K M → (∀ t<f, cmat.det n (g t)≠complex.zero) →
+    (∀ t<f, cmat.is_unitary n cmat.id (H t)) → (∀ t<f, cmat.is_unitary r cmat.id (Z t)) →
+    (∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+    C.compact_row_test L S T a et es H Z g (fun t => cmat.transpose (cmat.inv n (g t))) (fun k => complex.conj (u k))=
+      C.compact_weyl_test L S T a et es H Z (fun k => complex.conj (cmat.apply C.weight rho u k))
+  intro cart nz hu zu sign; set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr
+  set C := schur.theta_cartan f N m (fun _ => n) kp km K M with hC
+  set S := L.letters kp (fun b => b<a) (fun b => b) with hS; set T := L.letters km (fun b => a≤b) (fun b => r-1-b) with hT
+  have shape : S.variables=L.places*(L.rows*L.columns) := by rw [hS]; simp [FockLetterLayout.letters]; ring
+  have same : T.variables=S.variables := by rw [hS,hT]; rfl
+  have sp : SchurLetters.mk S.variables (fun _ => n) kp S.take=S := by rw [hS,hn]; simp [FockLetterLayout.letters]
+  have tm : SchurLetters.mk T.variables (fun _ => n) km T.take=T := by rw [hT,hn]; simp [FockLetterLayout.letters]
+  have eq := CartanBlock.compact_row_test_eq C L S T a et es H Z g (fun t => cmat.transpose (cmat.inv n (g t))) (fun k => complex.conj (u k)) (fun k => complex.conj (cmat.apply C.weight (schur.mixed_action f (fun _ => n) kp km (fun t => cmat.map complex.conj (g t))) u k)) shape same
+  rw [←hf,←hn,←hr] at eq
+  apply eq hu zu sign; intro z
+  unfold schur.realizes_theta_cartan at cart; rw [←hC] at cart
+  have action := cart.2.1 S.variables T.variables S.take T.take g nz z z (fun k => complex.conj (u k)); rw [sp,tm] at action
+  rw [action]; apply CartanBlock.evaluate_congr_vector; intro i ii
+  have dim : C.weight=schur.fam_dim f (fun _ => n) (fun t k => kp t k+schur.dual_weight n (km t) k) := by rw [hC]; simp [schur.theta_cartan]
+  rw [dim] at ii ⊢; exact schur.mixed_action_on_conjugate f (fun _ => n) kp km g u i ii
+
+#axioms schur.realizes_theta_cartan.compact_conjugate_row

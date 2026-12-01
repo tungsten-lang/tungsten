@@ -1414,7 +1414,8 @@ JA_EMPTY_ARR = []
     if k == :ident
       check_no_arguments(p.str, sc)
       b = ref(p, sc)
-      note_write(b, sc, p.pos)
+      # a declared name is initialized by its declaration, not written ahead of it
+      note_write(b, sc, decl ? b.decl_pos : p.pos)
     elsif k == :assign_pattern
       walk_pattern(p.a, sc, decl)
       walk_expr(p.b, sc)
@@ -1493,6 +1494,8 @@ JA_EMPTY_ARR = []
     note_capture(b, sc)
     if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
       b.early_read = true
+      b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
+    b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
     nil
 
   -> note_write(b, sc, pos)
@@ -1500,7 +1503,33 @@ JA_EMPTY_ARR = []
     note_capture(b, sc)
     if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
       b.early_read = true
+      b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
+    b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
     nil
+
+  # A binding of a switch's scope declared in one case clause and used from another: entering
+  # the switch at the later clause skips the declaration.
+  -> switch_jump_ref?(b, pos)
+    sw = b.scope.node
+    return false if sw == nil || sw.kind != :switch
+    i = 0
+    while i < sw.list.size
+      c = sw.list[i]
+      return pos < c.pos || pos > c.fin if b.decl_pos >= c.pos && b.decl_pos <= c.fin
+      i += 1
+    true
+
+  # `tdz`: b may be read or written while uninitialized. A nested function touching a let or
+  # const can do so only if the function directly inside b's function that contains it can
+  # run before the declaration: a hoisted declaration, one written before it, or one in a
+  # switch (whose cases jump over declarations); see single_init_ok?.
+  -> tdz_capture?(b, sc)
+    return true if b.kind != :let && b.kind != :const
+    g = sc.func
+    while g != nil && g.parent != b.scope.func
+      g = g.parent
+    return true if g == nil || g.node == nil
+    !single_init_ok?(g, b)
 
   -> note_capture(b, sc)
     return nil if b.global?

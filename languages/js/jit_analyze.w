@@ -49,6 +49,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   rw :param_arrs, :param_tas, :param_nums, :param_ints, :param_nonneg_ints, :param_shapes, :param_strs, :local_tas, :str_locals, :needs_entry_epoch
   rw :mono_arr_num_locals, :mono_arr_num_sh
   rw :bit32_only, :global_i32s, :global_objs, :local_ta_lens, :ta_len_locals, :nonneg_locals, :helper_owner, :local_arrs, :ro_keys_locals, :ro_keys_calls, :demote_env, :demoted_env, :inlined_fns, :nbase_slots, :proven_bounded_i32, :vs_fn_sig
+  rw :forof_slots, :max_try_depth, :try_written
 
   -> new(@jf, @is_osr, @loop_node)
     @nlocals = @jf.nlocals
@@ -103,6 +104,9 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     @inlined_fns = {}     # fn JaBinding -> [helper_jf, param_vslots, ret_exprs]
     @proven_bounded_i32 = {} # slot -> proven strict upper bound (0 <= slot < ub) via dominating range guard!
     @vs_fn_sig = nil         # [param_specs, ret_ci] for unboxed value-struct ABI (`jit_vs_fp`)!
+    @forof_slots = {}        # for_of JsNode -> [iterable vslot, iterator-record vslot (nil: array fast mode), index vslot]
+    @max_try_depth = 0       # deepest nesting of compiled `try` exception frames
+    @try_written = {}        # slot -> true: assigned inside a try body (kept in memory: _setjmp restores registers)
 
   -> alloc_vslot(ty = JT_ANY)
     id = @total_slots
@@ -149,6 +153,8 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     ccall("w_value_free_w", @demoted_env) if @demoted_env != nil
     ccall("w_value_free_w", @inlined_fns) if @inlined_fns != nil
     ccall("w_value_free_w", @proven_bounded_i32) if @proven_bounded_i32 != nil
+    ccall("w_value_free_w", @forof_slots) if @forof_slots != nil
+    ccall("w_value_free_w", @try_written) if @try_written != nil
     ccall("w_value_free_w", self)
     nil
 
@@ -327,7 +333,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return true
   return true if !n.is_a?(JsNode)
   k = n.kind
-  return false if k == :function || k == :arrow || k == :class || k == :with || k == :try || k == :debugger || k == :yield || k == :await || k == :spread || k == :tagged_template || k == :import || k == :export || k == :this || k == :super || k == :delete
+  return false if k == :function || k == :arrow || k == :class || k == :with || k == :try || k == :debugger || k == :yield || k == :await || k == :spread || k == :tagged_template || k == :import || k == :export || k == :this || k == :super || k == :delete || k == :for_of || k == :array_pattern || k == :object_pattern || k == :chain
   if k == :ident && n.x != nil && n.x.binding != nil && n.x.binding.global?
     gcell = wk_cell(n.x.binding)
     gv = gcell.value
@@ -429,7 +435,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   jit_region_check_node?(n.list, jf, root_info, emp_arrs, obj_lits, new_arrs, loop_bound, visited, guards, guard_seen, allow_arr, push_params, call_sites, fn_emp_arrs, depth)
 
 -> jit_region_analyze(jf, info)
-  return nil if jf.params.size != 0 || jf.script || info.is_osr
+  return nil if jf.params.size != 0 || jf.script || info.is_osr || !jf.simple
   visited = {}
   guards = []
   guard_seen = {}
@@ -1227,9 +1233,10 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return false if k == :update && n.a.kind == :ident && n.a.x != nil && n.a.x.binding != nil && n.a.x.binding.decl_const
     return jit_node_supported?(n.a)
   if k == :binary || k == :logical || k == :assign
-    return false if k == :assign && (n.a.kind == :object_pattern || n.a.kind == :array_pattern)
+    return false if k == :assign && (n.a.kind == :object_pattern || n.a.kind == :array_pattern) && (n.str != "=" || !jit_pattern_supported?(n.a, false))
     return false if k == :assign && n.a.kind == :ident && n.a.x != nil && n.a.x.binding != nil && n.a.x.binding.decl_const
     return false if k == :binary && n.a.kind == :private_name
+    return jit_node_supported?(n.b) if k == :assign && (n.a.kind == :object_pattern || n.a.kind == :array_pattern)
     return jit_node_supported?(n.a) && jit_node_supported?(n.b)
   if k == :cond || k == :if
     return jit_node_supported?(n.a) && jit_node_supported?(n.b) && jit_node_supported?(n.c)
@@ -1241,7 +1248,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     i = 0
     while i < n.list.size
       d = n.list[i]
-      return false if d.a.kind != :ident
+      return false if d.a.kind != :ident && (d.b == nil || (n.str != "var" && n.str != "let" && n.str != "const") || !jit_pattern_supported?(d.a, true))
       return false if d.b != nil && !jit_node_supported?(d.b)
       i += 1
     return true
@@ -1263,6 +1270,19 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     else
       return false
     return jit_node_supported?(n.b) && jit_node_supported?(n.d)
+  if k == :for_of
+    # (iterating with the protocol; plain arrays with the built-in iterator take a fast path)
+    return false if n.has?(F_AWAIT)
+    sc = n.x
+    return false if sc.is_a?(JaScope) && sc.has_env?
+    if n.a.kind == :var_decl
+      return false if n.a.str != "var" && n.a.str != "let" && n.a.str != "const"
+      return false if n.a.list.size != 1 || n.a.list[0].b != nil || !jit_pattern_supported?(n.a.list[0].a, true)
+    elsif n.a.kind == :ident || n.a.kind == :array_pattern || n.a.kind == :object_pattern
+      return false if !jit_pattern_supported?(n.a, false)
+    else
+      return false
+    return jit_node_supported?(n.b) && jit_node_supported?(n.d)
   if k == :member
     return false if n.a.kind == :super || n.b.kind == :private_name || n.has?(F_OPTIONAL)
     return jit_node_supported?(n.a) && (!n.has?(F_COMPUTED) || jit_node_supported?(n.b))
@@ -1272,14 +1292,15 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return false if !jit_node_supported?(n.a)
     i = 0
     while i < n.list.size
-      return false if n.list[i].kind == :spread || !jit_node_supported?(n.list[i])
+      a = n.list[i]
+      return false if !jit_node_supported?(a.kind == :spread ? a.a : a)
       i += 1
     return true
   if k == :array
     i = 0
     while i < n.list.size
       e = n.list[i]
-      return false if e == nil || e.kind == :spread || !jit_node_supported?(e)
+      return false if e == nil || !jit_node_supported?(e.kind == :spread ? e.a : e)
       i += 1
     return true
   if k == :object
@@ -1298,6 +1319,29 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return jit_list_supported?(n.a)
   if k == :function_decl
     return true
+  if k == :chain
+    return jit_chain_supported?(n.a)
+  if k == :try
+    # (an exception frame like a Tungsten `begin`; see JitCompiler#gen_try)
+    return false if n.c != nil && n.x.is_a?(JaScope) && n.x.has_env?
+    return false if n.b != nil && !jit_pattern_supported?(n.b, true)
+    return jit_node_supported?(n.a) && jit_node_supported?(n.c) && jit_node_supported?(n.d)
+  if k == :switch
+    # (a binding a case can jump over is `tdz`, which keeps the function out of the JIT)
+    sc = n.x
+    return false if sc.is_a?(JaScope) && sc.has_env?
+    return false if !jit_node_supported?(n.a)
+    i = 0
+    while i < n.list.size
+      c = n.list[i]
+      return false if c.a != nil && !jit_node_supported?(c.a)
+      j = 0
+      while j < c.list.size
+        st = c.list[j]
+        return false if st.kind == :function_decl || st.kind == :class_decl || !jit_node_supported?(st)
+        j += 1
+      i += 1
+    return true
   false
 
 -> jit_list_supported?(list)
@@ -1311,9 +1355,14 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 -> jit_has_loop_stmt?(n)
   return false if n == nil
   k = n.kind
-  return true if k == :for || k == :while || k == :do_while
+  return true if k == :for || k == :while || k == :do_while || k == :for_of
   return jit_has_loop_list?(n.list) if k == :block
   return jit_has_loop_stmt?(n.b) || jit_has_loop_stmt?(n.c) if k == :if
+  if k == :switch
+    i = 0
+    while i < n.list.size
+      return true if jit_has_loop_list?(n.list[i].list)
+      i += 1
   false
 
 -> jit_has_loop_list?(list)
@@ -1324,16 +1373,130 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     i += 1
   false
 
+# The links of an optional chain (`a?.b.c`, `o.m?.(x)`) and what they start from.
+-> jit_chain_supported?(n)
+  k = n.kind
+  if k == :member
+    return false if n.a.kind == :super || n.b.kind == :private_name
+    return jit_chain_supported?(n.a) && (!n.has?(F_COMPUTED) || jit_node_supported?(n.b))
+  if k == :call
+    return false if n.a.kind == :super || n.a.kind == :chain || n.d.is_a?(JaScope)
+    i = 0
+    while i < n.list.size
+      a = n.list[i]
+      return false if !jit_node_supported?(a.kind == :spread ? a.a : a)
+      i += 1
+    return jit_chain_supported?(n.a)
+  jit_node_supported?(n)
+
+# A call, `new` or array literal with a spread element (`f(...xs)`, `[...xs, y]`)?
+-> jit_spread_call?(e)
+  return false if e == nil || (e.kind != :call && e.kind != :new && e.kind != :array) || !e.list.is_a?(Array)
+  i = 0
+  while i < e.list.size
+    return true if e.list[i] != nil && e.list[i].kind == :spread
+    i += 1
+  false
+
+# The identifier targets of a binding or assignment pattern (not its defaults or computed keys).
+-> jit_pattern_idents(p, out)
+  return out if p == nil
+  k = p.kind
+  if k == :ident
+    out.push(p)
+  elsif k == :assign_pattern || k == :rest
+    jit_pattern_idents(p.a, out)
+  elsif k == :array_pattern
+    i = 0
+    while i < p.list.size
+      jit_pattern_idents(p.list[i], out)
+      i += 1
+  elsif k == :object_pattern
+    i = 0
+    while i < p.list.size
+      e = p.list[i]
+      jit_pattern_idents(e.kind == :rest ? e.a : e.b, out)
+      i += 1
+  out
+
+# Can the JIT destructure into pattern `p`? (decl: declared names; else assignment targets,
+# identifiers only so far)
+-> jit_pattern_supported?(p, decl)
+  return false if p == nil
+  k = p.kind
+  if k == :ident
+    return true if decl
+    b = p.x != nil ? p.x.binding : nil
+    return b != nil && !b.decl_const && b.kind != :import
+  if k == :assign_pattern
+    return jit_pattern_supported?(p.a, decl) && jit_node_supported?(p.b)
+  if k == :array_pattern
+    i = 0
+    while i < p.list.size
+      e = p.list[i]
+      return false if e != nil && !jit_pattern_supported?(e.kind == :rest ? e.a : e, decl)
+      i += 1
+    return true
+  if k == :object_pattern
+    i = 0
+    while i < p.list.size
+      e = p.list[i]
+      if e.kind == :rest
+        return false if !jit_pattern_supported?(e.a, decl)
+      else
+        if e.has?(F_COMPUTED)
+          return false if !jit_node_supported?(e.a)
+        else
+          return false if e.a.kind != :ident && e.a.kind != :string && e.a.kind != :num
+        return false if !jit_pattern_supported?(e.b, decl)
+      i += 1
+    return true
+  false
+
+# Does statement/expression tree `n` contain a node of `kind` (not looking into nested functions)?
+-> jit_has_kind?(n, kind)
+  return false if n == nil
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_has_kind?(n[i], kind)
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode)
+  return true if n.kind == kind
+  return false if n.kind == :function || n.kind == :arrow || n.kind == :class
+  jit_has_kind?(n.a, kind) || jit_has_kind?(n.b, kind) || jit_has_kind?(n.c, kind) || jit_has_kind?(n.d, kind) || jit_has_kind?(n.list, kind)
+
 -> jit_has_tdz_hazard?(jf)
   i = 0
   while i < jf.scopes.size
     ord = jf.scopes[i].order
     j = 0
     while j < ord.size
-      return true if ord[j].early_read
+      return true if ord[j].tdz
       j += 1
     i += 1
   false
+
+# Does `n` (a loop entered by OSR) touch a binding of `jf` that may be uninitialized (see
+# JaBinding#tdz), or `this` before super()? Bindings the loop does not touch don't matter.
+-> jit_loop_tdz_hazard?(n, jf)
+  return false if n == nil
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_loop_tdz_hazard?(n[i], jf)
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode)
+  k = n.kind
+  if k == :ident
+    b = n.x != nil ? n.x.binding : nil
+    return b != nil && b.tdz && !b.global? && b.scope.func == jf
+  return jf.derived if k == :this || k == :super
+  return false if k == :function || k == :arrow || k == :class
+  return true if jit_loop_tdz_hazard?(n.a, jf) || jit_loop_tdz_hazard?(n.b, jf) || jit_loop_tdz_hazard?(n.c, jf) || jit_loop_tdz_hazard?(n.d, jf)
+  jit_loop_tdz_hazard?(n.list, jf)
 
 -> jit_class_needs_init?(n)
   return false if n == nil
@@ -1350,12 +1513,53 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     i += 1
   false
 
+# A non-simple parameter list the JIT can bind: supported patterns, no closures in it, and no
+# default or computed key that reads a parameter not bound before it (its dead zone).
+-> jit_params_ok?(jf)
+  ps = jf.param_nodes
+  return false if ps == nil || ps.size < jf.params.size
+  i = 0
+  while i < ps.size
+    p = ps[i]
+    return false if !jit_pattern_supported?(p.kind == :rest ? p.a : p, true)
+    return false if jit_has_kind?(p, :function) || jit_has_kind?(p, :arrow) || jit_has_kind?(p, :class)
+    later = {}
+    j = i
+    while j < ps.size
+      jit_pattern_idents(ps[j].kind == :rest ? ps[j].a : ps[j], []).each ->(idn) later[idn.x.binding] = true if idn.x != nil
+      j += 1
+    tgt = {}
+    jit_pattern_idents(p.kind == :rest ? p.a : p, []).each ->(idn) tgt[idn] = true
+    return false if jit_refs_any?(p, later, tgt)
+    i += 1
+  true
+
+# Does `n` read (an identifier node not in `skip`) a binding in `bs`?
+-> jit_refs_any?(n, bs, skip)
+  return false if n == nil
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_refs_any?(n[i], bs, skip)
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode)
+  return true if n.kind == :ident && skip[n] == nil && n.x != nil && n.x.binding != nil && bs[n.x.binding] != nil
+  jit_refs_any?(n.a, bs, skip) || jit_refs_any?(n.b, bs, skip) || jit_refs_any?(n.c, bs, skip) || jit_refs_any?(n.d, bs, skip) || jit_refs_any?(n.list, bs, skip)
+
+# Are jf's parameters bound by the general code (gen_nonsimple_params: defaults, patterns, a
+# rest element, or more than five) rather than straight from the argument registers?
+-> jit_generic_params?(jf)
+  !jf.simple || jf.params.size > 5
+
 -> jit_eligible_fn?(jf)
-  return false if jf == nil || jf.script || jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple
+  return false if jf == nil || jf.script || jf.dynamic || jf.mapped_args || jf.args_binding != nil || (jit_generic_params?(jf) && !jit_params_ok?(jf))
   return false if jf.unsupported0 != nil || jf.has_dispose || jit_has_tdz_hazard?(jf)
   return false if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC)
   return false if jf.class_ctor && (jf.derived || jit_class_needs_init?(jf.class_node))
-  return false if jf.scope.has_dyn || (jf.body_scope != nil && jf.body_scope != jf.scope)
+  # (a non-simple parameter list's separate body scope is just more locals, unless it has an
+  # environment or copies parameters into same-named vars)
+  return false if jf.scope.has_dyn || (jf.body_scope != nil && jf.body_scope != jf.scope && (jf.simple || jf.body_scope.has_env? || jf.body_scope.has_dyn || jf.param_copies.size > 0))
   return false if jf.nt_binding != nil || jf.fo_binding != nil || jf.self_binding != nil
   if jf.arrow
     return false if jf.uses_this
@@ -1365,17 +1569,21 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     if g_th != nil && g_th.this_binding != nil && jf.free[g_th.this_binding.id] != nil
       return false if g_th.derived || g_th.script || g_th.mod_rec != nil
       return false if jf.single != g_th.this_binding && (g_th.this_binding.slot < 0 || g_th.this_binding.slot >= 7)
-  return false if jf.nlocals > 64 || jf.params.size > 5
+  return false if jf.nlocals > 64
   n = jf.node
   return jit_node_supported?(n.b) if jf.arrow && n.has?(F_EXPR_BODY)
   jit_list_supported?(n.b)
 
 -> jit_eligible_osr_loop?(s, act)
   jf = act.f
-  return false if jf == nil || jf.dynamic || jf.has_dispose || jf.args_len_only || jf.nlocals > 64 || jit_has_tdz_hazard?(jf)
+  return false if jf == nil || jf.dynamic || jf.has_dispose || jf.args_len_only || jf.nlocals > 64
   return false if act.coro != nil
   return false if JS_GC_ON[0] && jf.script && act.caller == nil
+  # (eval code's completion value comes from its statements; compiled loops do not keep it)
+  return false if jf.analysis != nil && jf.analysis.eval_mode && jf.analysis.funcs != nil && jf.analysis.funcs.size > 0 && jf.analysis.funcs[0] == jf
   return false if s.kind != :for && s.kind != :while
+  # only what the loop itself contains matters, not the rest of the function
+  return false if jit_loop_tdz_hazard?(s, jf)
   if s.kind == :for
     sc = s.x
     return false if sc.is_a?(JaScope) && sc.has_env?
@@ -1468,6 +1676,12 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
 # ---- Analyzer ----
 
+# JaFunc -> true: compile without speculating on argument types (see jit_note_bail).
+JIT_NO_PARAM_SPEC = {}
+
+-> jit_no_param_spec?(jf)
+  JIT_NO_PARAM_SPEC[jf] != nil
+
 -> jit_ta_ctor_kind(name)
   return 0 if name == "Int8Array"
   return 1 if name == "Uint8Array"
@@ -1493,6 +1707,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     @sra_field_writes = Array.new(@jf.nlocals, nil)
     @depth = 0
     @cond_depth = 0
+    @try_depth = 0
     @nonneg_slots = nil
     i = 0
     while i < @jf.nlocals
@@ -1560,7 +1775,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         return false if fb == nil || !hjf.simple || hjf.dynamic || hjf.mapped_args || hjf.args_binding != nil || hjf.args_len_only || hjf.uses_this
         return false if hjf.node.has?(F_GENERATOR) || hjf.node.has?(F_ASYNC) || hjf.params.size > 4
         return false if hjf.scope.has_env? || hjf.scope.has_dyn || (hjf.body_scope != nil && hjf.body_scope != hjf.scope)
-        return false if !hjf.node.b.is_a?(Array) || !jit_list_supported?(hjf.node.b) || jit_has_tdz_hazard?(hjf)
+        return false if !hjf.node.b.is_a?(Array) || !jit_list_supported?(hjf.node.b) || jit_has_tdz_hazard?(hjf) || jit_has_kind?(hjf.node.b, :for_of) || jit_has_kind?(hjf.node.b, :try)
         fmap[fb] = hjf
         f_list.push([fb, hjf])
       i += 1
@@ -1656,7 +1871,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     if k == :call && n.a.is_a?(JsNode) && n.a.kind == :ident && n.a.x != nil && n.a.x.binding != nil && fmap[n.a.x.binding] != nil
       return false if !allow_calls
       hjf = fmap[n.a.x.binding]
-      return false if n.list.size != hjf.params.size
+      return false if n.list.size != hjf.params.size || jit_spread_call?(n)
       return lfi_check_node?(n.list, fmap, allow_calls)
     return false if !lfi_check_node?(n.a, fmap, allow_calls) || !lfi_check_node?(n.b, fmap, allow_calls) || !lfi_check_node?(n.c, fmap, allow_calls) || !lfi_check_node?(n.d, fmap, allow_calls)
     lfi_check_node?(n.list, fmap, allow_calls)
@@ -1678,6 +1893,8 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     nil
 
   -> analyze(act = nil, warm_args = nil)
+    # (compiled code that kept bailing out on its argument guards: compile it without them)
+    warm_args = nil if JIT_NO_PARAM_SPEC[@jf] != nil
     if @info.is_osr
       s = @info.loop_node
       @depth = 1
@@ -1702,12 +1919,14 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         if g_th != nil && g_th.this_binding != nil && @jf.free[g_th.this_binding.id] != nil
           @info.uses_env = true
           @info.uses_this = true
+      if jit_generic_params?(@jf)
+        @jf.param_nodes.each ->(pn) scan_pattern(pn.kind == :rest ? pn.a : pn)
       i = 0
       while i < @jf.params.size
         pb = @jf.params[i]
         pli = binding_slot(pb)
         @writes[pli].push([:param, nil]) if pli >= 0
-        if warm_args.is_a?(Array) && i < warm_args.size && pli >= 0
+        if warm_args.is_a?(Array) && i < warm_args.size && pli >= 0 && !jit_generic_params?(@jf)
           wv0 = warm_args[i]
           if wv0.is_a?(JS:Object) && !wv0.shape.dict
             @info.param_shapes[pli] = wv0.shape
@@ -1795,6 +2014,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         elsif li >= 0
           @writes[li].push([:undef, nil])
           @info.written_in_loop[li] = true if @depth > 0
+        scan_pattern(d.a) if d.a.kind != :ident
         i += 1
     elsif k == :block
       scan_stmts(s.list)
@@ -1840,6 +2060,42 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       scan_stmt(s.a) if k == :do_while
       scan_expr(s.b, false, false) if k == :do_while
       @depth -= 1
+    elsif k == :for_of
+      @info.has_loop = true
+      @info.uses_calls = true
+      scan_expr(s.b, false, false)
+      fo = [@info.alloc_vslot(JT_ANY), @info.alloc_vslot(JT_ANY), @info.alloc_vslot(JT_I32)]
+      @info.hot_counts[fo[0]] = 30
+      @info.hot_counts[fo[2]] = 30
+      @info.forof_slots[s] = fo
+      grow_slot_arrays()
+      @depth += 1
+      scan_pattern(s.a.kind == :var_decl ? s.a.list[0].a : s.a)
+      @cond_depth += 1
+      scan_stmt(s.d)
+      @cond_depth -= 1
+      @depth -= 1
+    elsif k == :try
+      @info.uses_calls = true
+      @cond_depth += 1
+      @try_depth += (s.c != nil && s.d != nil) ? 2 : 1
+      @info.max_try_depth = @try_depth if @try_depth > @info.max_try_depth
+      scan_stmt(s.a)
+      try_mark_written(s.a)
+      @try_depth -= (s.c != nil && s.d != nil) ? 2 : 1
+      scan_pattern(s.b) if s.c != nil && s.b != nil
+      scan_stmt(s.c)
+      scan_stmt(s.d)
+      @cond_depth -= 1
+    elsif k == :switch
+      scan_expr(s.a, false, false)
+      @cond_depth += 1
+      i = 0
+      while i < s.list.size
+        scan_expr(s.list[i].a, false, false)
+        scan_stmts(s.list[i].list)
+        i += 1
+      @cond_depth -= 1
     elsif k == :function_decl
       if s.str != nil && s.x.is_a?(JaFunc)
         inner_jf = s.x
@@ -1902,6 +2158,9 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         @non_call_reads[li] = true
       else
         scan_expr(e.a, false, false)
+    elsif k == :assign && (e.a.kind == :array_pattern || e.a.kind == :object_pattern)
+      scan_expr(e.b, false, false)
+      scan_pattern(e.a)
     elsif k == :assign
       li = local_idx(e.a)
       if li >= 0
@@ -2009,6 +2268,12 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       while i < e.a.size
         scan_expr(e.a[i], false, false)
         i += 1
+    elsif k == :spread
+      @info.uses_calls = true   # (the iterator protocol)
+      scan_expr(e.a, false, false)
+    elsif k == :chain
+      @info.uses_calls = true
+      scan_chain(e.a)
     elsif k == :function || k == :arrow
       @info.uses_calls = true
       inner_jf = e.x
@@ -2022,6 +2287,89 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
             @non_call_reads[sb.lidx] = true
         elsif inner_jf.free.size > 0
           @info.uses_env = true
+    nil
+
+  # Locals assigned in a try body live in memory: after a throw, _setjmp hands the catch the
+  # callee-saved registers as they were when the try began.
+  -> try_mark_written(n)
+    return nil if n == nil
+    if n.is_a?(Array)
+      i = 0
+      while i < n.size
+        try_mark_written(n[i])
+        i += 1
+      return nil
+    return nil if !n.is_a?(JsNode)
+    k = n.kind
+    return nil if k == :function || k == :arrow || k == :class
+    if k == :ident
+      li = local_idx(n)
+      @info.try_written[li] = true if li >= 0
+      return nil
+    try_mark_written(n.a)
+    try_mark_written(n.b)
+    try_mark_written(n.c)
+    try_mark_written(n.d)
+    try_mark_written(n.list)
+    nil
+
+  # An optional chain: the value it starts from is read as a whole (no scalar replacement).
+  -> scan_chain(n)
+    k = n.kind
+    if k == :member
+      scan_chain(n.a)
+      scan_expr(n.b, false, false) if n.has?(F_COMPUTED)
+    elsif k == :call
+      c = n.a
+      if c.kind == :member
+        scan_chain(c.a)
+        scan_expr(c.b, false, false) if c.has?(F_COMPUTED)
+      else
+        scan_chain(c)
+      i = 0
+      while i < n.list.size
+        a = n.list[i]
+        scan_expr(a.kind == :spread ? a.a : a, false, false)
+        i += 1
+    else
+      scan_expr(n, false, false)
+    nil
+
+  # A destructuring target (or a for-of variable): every local it binds gets a value of any
+  # type; its defaults and computed keys are read.
+  -> scan_pattern(p)
+    return nil if p == nil
+    k = p.kind
+    if k == :ident
+      li = local_idx(p)
+      if li >= 0
+        @writes[li].push([:for_in, nil])
+        @info.written_in_loop[li] = true if @depth > 0
+        @info.hot_counts[li] = @info.hot_counts[li] + (@depth > 0 ? 10 : 1)
+      else
+        scan_expr(p, false, false)
+      return nil
+    @info.uses_calls = true
+    if k == :assign_pattern
+      scan_expr(p.b, false, false)
+      scan_pattern(p.a)
+    elsif k == :rest
+      scan_pattern(p.a)
+    elsif k == :array_pattern
+      i = 0
+      while i < p.list.size
+        scan_pattern(p.list[i])
+        i += 1
+    elsif k == :object_pattern
+      i = 0
+      while i < p.list.size
+        e = p.list[i]
+        if e.kind == :rest
+          scan_pattern(e.a)
+        else
+          scan_expr(e.a, false, false) if e.has?(F_COMPUTED)
+          scan_pattern(e.b)
+        i += 1
     nil
 
   # ---- 1. Scalar Replacement of Aggregates (non-escaping objects & closures) ----
@@ -2104,7 +2452,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         if @info.types[i] == JT_ANY && !@non_call_reads[i] && ws.size == 1
           wk = ws[0][0]
           rhs = wk == :init ? ws[0][1] : (wk == :assign ? ws[0][1].b : nil)
-          if rhs != nil && rhs.kind == :call && rhs.a.kind == :ident && rhs.a.x != nil
+          if rhs != nil && rhs.kind == :call && rhs.a.kind == :ident && rhs.a.x != nil && !jit_spread_call?(rhs)
             fb = rhs.a.x.binding
             if fb != nil && fb.global?
               cell = wk_cell(fb)
@@ -2185,7 +2533,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       @info.param_shapes.each ->(pli, sh) known_vs_sh[pli] = sh
       # Step D0: Check if `@jf` qualifies for an unboxed value-struct entry (`trace(ro, rd, depth) -> Vec`)!
       cand_vs_sig = nil
-      if !@jf.uses_this && !@info.uses_env && !@jf.arrow && @jf.params.size >= 1 && @jf.params.size <= 4 && warm_args.is_a?(Array) && warm_args.size >= @jf.params.size
+      if !@jf.uses_this && !@info.uses_env && !@jf.arrow && @jf.params.size >= 1 && @jf.params.size <= 4 && warm_args.is_a?(Array) && warm_args.size >= @jf.params.size && @info.forof_slots.size == 0
         pspecs = []
         n_vs_p = 0
         n_fp_p = 0
@@ -2434,6 +2782,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       return true
     return true if !n.is_a?(JsNode)
     k = n.kind
+    return false if k == :chain && an_node_refs_local?(n, li)
     return false if k == :ident && local_idx(n) == li
     if k == :return
       return true if n.a != nil && n.a.kind == :ident && local_idx(n.a) == li && cur_vs_sig != nil && cur_vs_sig[1][4] == ci[4]
@@ -2527,6 +2876,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       return true
     return true if !n.is_a?(JsNode)
     k = n.kind
+    return false if k == :chain && an_node_refs_local?(n, li)
     return false if k == :ident && local_idx(n) == li
     # Allow `m = re.exec(s)` / `m = null` inside `(m = ...) !== null` or standalone expr_stmt
     if k == :binary && (n.str == "!==" || n.str == "===") && n.b.kind == :null
@@ -2566,6 +2916,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       return true
     return true if !n.is_a?(JsNode)
     k = n.kind
+    return false if k == :chain && an_node_refs_local?(n, li)
     return false if k == :ident && local_idx(n) == li
     if k == :var_decl
       i = 0
@@ -2597,6 +2948,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       return true
     return true if !n.is_a?(JsNode)
     k = n.kind
+    return false if k == :chain && an_node_refs_local?(n, li)
     return false if k == :ident && local_idx(n) == li
     if k == :var_decl
       i = 0
@@ -2707,6 +3059,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
             copy_dsts[sli].push(dli) if cand[sli]
           else
             b32_scan_node(d.b, false, 0, cand, copy_dsts)
+        b32_scan_node(d.a, false, 0, cand, copy_dsts) if d.a.kind != :ident
         i += 1
       return nil
     if k == :assign
@@ -2920,7 +3273,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     false
 
   -> expr_type(e)
-    return JT_ANY if e == nil
+    return JT_ANY if e == nil || jit_spread_call?(e)
     k = e.kind
     return jit_int32_lit?(e) ? JT_I32 : (jit_u32_lit?(e) ? JT_U32 : JT_F64) if k == :num
     if k == :ident
@@ -3350,6 +3703,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
             d = st.list[q]
             if !defined
               return false if d.b != nil && an_node_refs_local?(d.b, li)
+              return false if d.a.kind != :ident && an_node_refs_local?(d.a, li)
               defined = true if local_idx(d.a) == li && d.b != nil
             q += 1
         elsif k == :block
@@ -3474,6 +3828,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
   # ---- 2b. Detect read-only array/numeric/int parameters in functions with loops (e.g. step(bodies, dt), run(n)) ----
   -> detect_fn_param_hints(warm_args = nil)
+    return nil if JIT_NO_PARAM_SPEC[@jf] != nil
     arr_uses = {}
     num_uses = {}
     int_uses = {}
@@ -3593,10 +3948,11 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       return true if local_idx(n.a) == arr_li
       if n.a.is_a?(JsNode) && n.a.kind == :member && local_idx(n.a.a) == arr_li
         return true
+      return true if n.a.kind == :array_pattern || n.a.kind == :object_pattern
     elsif k == :update
       if n.a.is_a?(JsNode) && n.a.kind == :member && local_idx(n.a.a) == arr_li
         return true
-    elsif k == :new
+    elsif k == :new || k == :for_of || k == :try
       return true
     elsif k == :call
       c = n.a
@@ -3636,6 +3992,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   # ---- 4. Self-Recursive Fast Entry Detection (e.g. fib(n)) ----
   -> detect_fast_rec
     return nil if @jf.params.size != 1 || @jf.nlocals != 1 || @jf.has_tail || @jf.args_len_only
+    return nil if jit_no_param_spec?(@jf)
     b = @jf.binding
     return nil if b == nil || b.writes > 1
     ret_e = jit_inline_return_expr(@jf)
@@ -3676,6 +4033,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         if d.is_a?(JsNode)
           li = local_idx(d.a)
           masks[li] = masks[li] | bit if li >= 0
+          scan_stmt_use_mask(d.a, bit, masks) if d.a.kind != :ident
           scan_stmt_use_mask(d.b, bit, masks)
       return nil
     scan_stmt_use_mask(n.a, bit, masks)
@@ -3715,6 +4073,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         @info.hot_counts[cvs] = -1 if cvs != nil
     gpr_cands = []
     fpr_cands = []
+    @info.try_written.keys.each ->(tw) @info.hot_counts[tw] = -1
     i = 0
     while i < @info.total_slots
       ty = @info.types[i]

@@ -25,6 +25,15 @@ JIT_CODE_KEEP = []
   else
     JIT_CODE_KEEP.push(v)
   v
+# The word of global cell c that a guard against its compile-time value loads: @fast (+8) while c
+# is a plain writable data property, else @store (+16) for a read-only one (a script-level
+# `const`, a non-writable global property), where @fast holds 3 and a +8 guard never passed (a
+# function reading a top-level const object bailed to tier 0 on every call; a call to a
+# `const f = ...` never took the direct path). An accessor keeps +8 and so never matches.
+-> jit_gcell_off(c)
+  return 8 if !c.is_a?(JS:GlobalCell) || jsr_is_notplain(wvalue_bits(c.fast) ## i64) == 0
+  return 8 if (c.cattrs & ATTR_ACCESSOR) != 0 || c.store == JS_HOLE
+  16
 JIT_OSR_CACHE = {}   # loop JsNode 47-bit ptr key -> osr_fp or false
 JIT_ENABLED = [Env.get("BLADE_JS_JIT", "1") != "0"]
 JIT_DEBUG = [Env.get("BLADE_JS_JIT_DEBUG", "") == "1"]
@@ -35,6 +44,7 @@ JIT_DEBUG = [Env.get("BLADE_JS_JIT_DEBUG", "") == "1"]
 # objects, regexp). Off by default until deopt can resume at the faulting statement; use it to
 # tell an engine bug from a page bug, and for differential testing against BLADE_JS_JIT=0.
 JIT_STRICT_DEOPT = [Env.get("BLADE_JS_JIT_STRICT", "") == "1"]
+JIT_BIGINT_PROTO = JS:BigIntValue.new(0)
 
 # Thresholds
 JIT_FN_THRESHOLD = 4
@@ -76,6 +86,9 @@ OSR_RETURN = 2
     @tmp_depth = 0
     @max_tmp = 0
     @loops = []
+    @exit_stack = []       # what leaving the enclosing statements must undo, innermost last: [:forof, record vslot, nil, @loops.size]
+                           # (IteratorClose) or [:try, finally node or nil, nil, @loops.size] (pop the exception frame, run finally)
+    @try_level = 0         # nesting of compiled `try` frames at this point of the code
     @inline_env = nil      # nil, or Hash: JaBinding -> [:reg_x, r] | [:reg_w, r] | [:reg_d, r] | [:slot, vslot] | [:this_reg, r]
     @inline_ret_mode = nil # nil (function), or :void | :i32 | :u32 | :f64 | :any for inlined local helper!
     @const_loop_bounds = {} # lidx -> [c0, c1] for constant-range counted loops!
@@ -222,6 +235,12 @@ OSR_RETURN = 2
       @hoisted_arr_regs[li][1] = @free_gprs.pop if @free_gprs.size > 0 && @hoisted_arr_regs[li][1] == nil
     @ta_info_slot = sp
     sp += 32
+    @try_cnt_off = -1
+    @try_mark_base = -1
+    if @info.max_try_depth > 0
+      @try_cnt_off = sp
+      @try_mark_base = sp + 8
+      sp += 8 + @info.max_try_depth * 8
     @tmp_base = sp
     @info.frame_size = ((sp + 512 + 15) / 16) * 16
     @l_deopt = @a.new_label
@@ -471,7 +490,10 @@ OSR_RETURN = 2
     irm = @inline_ret_mode
     wdo = @while_dirty_off
     wcl = @while_cnt_list
-    @cold_stubs.push([td, fn_body, ie, ish, lcr, lr, irm, wdo, wcl])
+    # (and the enclosing loops/switches and open for-of iterators, for break/continue/return in the
+    # stub, and where the enclosing loops keep their hoisted arrays, which the stub's code reads)
+    hz = [@hoisted_marr, @hoisted_arrs.dup, @hoisted_arr_regs.dup, @hoisted_tas.dup, @hoisted_ta_regs.dup, @hoisted_garrs.dup]
+    @cold_stubs.push([td, fn_body, ie, ish, lcr, lr, irm, wdo, wcl, @loops.dup, @exit_stack.dup, hz, @try_level])
     nil
 
   -> emit_cold_stubs
@@ -488,6 +510,10 @@ OSR_RETURN = 2
       saved_irm = @inline_ret_mode
       saved_wdo = @while_dirty_off
       saved_wcl = @while_cnt_list
+      saved_loops = @loops
+      saved_fo = @exit_stack
+      saved_tl = @try_level
+      saved_hz = [@hoisted_marr, @hoisted_arrs, @hoisted_arr_regs, @hoisted_tas, @hoisted_ta_regs, @hoisted_garrs]
       @tmp_depth = st[0]
       @inline_env = st[2]
       @inline_this_sh = st[3]
@@ -496,6 +522,16 @@ OSR_RETURN = 2
       @inline_ret_mode = st[6]
       @while_dirty_off = st[7]
       @while_cnt_list = st[8]
+      @loops = st[9]
+      @exit_stack = st[10]
+      @try_level = st[12]
+      hz = st[11]
+      @hoisted_marr = hz[0]
+      @hoisted_arrs = hz[1]
+      @hoisted_arr_regs = hz[2]
+      @hoisted_tas = hz[3]
+      @hoisted_ta_regs = hz[4]
+      @hoisted_garrs = hz[5]
       st[1].call()
       @tmp_depth = saved_td
       @inline_env = saved_ie
@@ -505,6 +541,15 @@ OSR_RETURN = 2
       @inline_ret_mode = saved_irm
       @while_dirty_off = saved_wdo
       @while_cnt_list = saved_wcl
+      @loops = saved_loops
+      @exit_stack = saved_fo
+      @try_level = saved_tl
+      @hoisted_marr = saved_hz[0]
+      @hoisted_arrs = saved_hz[1]
+      @hoisted_arr_regs = saved_hz[2]
+      @hoisted_tas = saved_hz[3]
+      @hoisted_ta_regs = saved_hz[4]
+      @hoisted_garrs = saved_hz[5]
       i += 1
     @in_cold_stub = saved_cs
     nil
@@ -799,7 +844,7 @@ OSR_RETURN = 2
       gwv = gi[2]
       jit_keep(gcell)
       @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-      @a.ldr_x(R_X10, R_X9, 8)
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell))
       @a.mov_imm64(R_X11, wvalue_bits(gwv) ## i64)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_vs_bail)
@@ -809,7 +854,7 @@ OSR_RETURN = 2
       jit_keep(gcell)
       jit_keep(gwv)
       @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-      @a.ldr_x(R_X10, R_X9, 8)
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell))
       @a.mov_imm64(R_X11, wvalue_bits(gwv) ## i64)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_vs_bail)
@@ -871,7 +916,7 @@ OSR_RETURN = 2
     @a.mov_imm64(R_X19, rt_ptr)
     @a.mov_imm64(R_X20, 281474976710656)
     @a.mov_imm64(R_X21, -4503599627370495)   # 0xFFF0000000000001 signed
-    if @jf.params.size == 5
+    if @jf.params.size == 5 && @jf.simple
       l_m0 = @a.new_label
       @a.cmp_i(R_X2, 5)
       @a.b_cond(CC_LT, l_m0)
@@ -1041,7 +1086,7 @@ OSR_RETURN = 2
         @a.str_x(R_X4, R_SP, @tmp_base + 16)
         @a.str_x(R_X5, R_SP, @tmp_base + 24)
         @a.str_x(R_X6, R_SP, @tmp_base + 32)
-        @a.str_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5
+        @a.str_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5 || !@jf.simple
         @a.ldr_x(R_X1, R_SP, JF_SLOT_THIS)
         call_rt(RT_SLOPPY_THIS)
         @a.str_x(R_X0, R_SP, JF_SLOT_THIS)
@@ -1050,7 +1095,7 @@ OSR_RETURN = 2
         @a.ldr_x(R_X4, R_SP, @tmp_base + 16)
         @a.ldr_x(R_X5, R_SP, @tmp_base + 24)
         @a.ldr_x(R_X6, R_SP, @tmp_base + 32)
-        @a.ldr_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5
+        @a.ldr_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5 || !@jf.simple
         @a.b(l_sloppy_ok)
       add_cold_stub(cb_sl)
     # Mark parameter slots so we don't pointlessly zero-initialize them before binding!
@@ -1068,7 +1113,7 @@ OSR_RETURN = 2
       @a.str_x(R_X4, R_SP, @tmp_base + 16)
       @a.str_x(R_X5, R_SP, @tmp_base + 24)
       @a.str_x(R_X6, R_SP, @tmp_base + 32)
-      @a.str_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5
+      @a.str_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5 || !@jf.simple
       @a.ldr_x(R_X1, R_SP, JF_SLOT_ENV)
       if @jf.scope.env_count > 7
         @a.mov_imm64(R_X2, wvalue_bits(@jf.scope.env_count) ## i64)
@@ -1084,11 +1129,13 @@ OSR_RETURN = 2
       @a.ldr_x(R_X4, R_SP, @tmp_base + 16)
       @a.ldr_x(R_X5, R_SP, @tmp_base + 24)
       @a.ldr_x(R_X6, R_SP, @tmp_base + 32)
-      @a.ldr_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5
+      @a.ldr_x(R_X7, R_SP, @tmp_base + 40) if @jf.params.size >= 5 || !@jf.simple
     # Bind simple parameters directly from x3..x7!
     l_fn_slow = @a.new_label
     r_argc = R_X2
-    if need_fn_env
+    if jit_generic_params?(@jf)
+      save_nonsimple_args()   # (bound after the entry guards: gen_nonsimple_params)
+    elsif need_fn_env
       i = 0
       while i < @jf.params.size
         pb = @jf.params[i]
@@ -1207,7 +1254,7 @@ OSR_RETURN = 2
       jit_keep(gcell)
       @hoisted_cells[wvalue_bits(gcell) ## i64] = wvalue_bits(gwv) ## i64
       @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-      @a.ldr_x(R_X10, R_X9, 8)
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell))
       @a.mov_imm64(R_X11, wvalue_bits(gwv) ## i64)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_fn_slow)
@@ -1219,7 +1266,7 @@ OSR_RETURN = 2
       jit_keep(gcell)
       jit_keep(gwv)
       @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-      @a.ldr_x(R_X10, R_X9, 8)
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell))
       @a.mov_imm64(R_X11, wvalue_bits(gwv) ## i64)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_fn_slow)
@@ -1250,7 +1297,7 @@ OSR_RETURN = 2
             jit_keep(tc)
             jit_keep(ctor_v)
             @a.mov_imm64(R_X9, (wvalue_bits(tc) ## i64) - 4)
-            @a.ldr_x(R_X10, R_X9, 8)
+            @a.ldr_x(R_X10, R_X9, jit_gcell_off(tc))
             @a.mov_imm64(R_X11, wvalue_bits(ctor_v) ## i64)
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_fn_slow)
@@ -1325,7 +1372,7 @@ OSR_RETURN = 2
       ta_out = i64[4]
       jit_keep(ta_out)
       @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-      @a.ldr_x(R_X1, R_X9, 8)
+      @a.ldr_x(R_X1, R_X9, jit_gcell_off(gcell))
       @a.mov_imm64(R_X10, wvalue_bits(gval) ## i64)
       @a.cmp_r(R_X1, R_X10)
       @a.b_cond(CC_NE, l_fn_slow)
@@ -1570,7 +1617,7 @@ OSR_RETURN = 2
               jit_keep(sc_fv)
               jit_keep(sc_fsh)
               @a.mov_imm64(R_X9, sc_cb - 4)
-              @a.ldr_x(R_X10, R_X9, 8)
+              @a.ldr_x(R_X10, R_X9, jit_gcell_off(sc_cell))
               @a.mov_imm64(R_X11, wvalue_bits(sc_fv) ## i64)
               @a.cmp_r(R_X10, R_X11)
               @a.b_cond(CC_NE, l_fn_slow)
@@ -1581,6 +1628,10 @@ OSR_RETURN = 2
               @a.b_cond(CC_NE, l_fn_slow)
               @hoisted_gobj_shapes[sc_cb] = [sc_fv, sc_fsh]
             shi += 1
+    # A non-simple parameter list (defaults, patterns, rest) runs code: bind it only now, after
+    # every entry guard that can still send the call to tier 0.
+    gen_nonsimple_params(l_fn_slow) if jit_generic_params?(@jf)
+    @a.str_x(R_XZR, R_SP, @try_cnt_off) if @try_cnt_off >= 0
     # Body
     n = @jf.node
     if @jf.arrow && n.has?(F_EXPR_BODY)
@@ -1605,6 +1656,7 @@ OSR_RETURN = 2
     @a.movz_x(R_X0, 6)     # JSR_SLOW -> cleanly delegate to wk_call_tier0 (zero mutations happened!)
     emit_epilogue()
     @a.bind(@l_deopt)
+    emit_try_cleanup()
     @a.movz_x(R_X0, 0)
     emit_epilogue()
     emit_cold_stubs()
@@ -1956,6 +2008,7 @@ OSR_RETURN = 2
         fci += 1
 
     # Emit the OSR loop body (test -> body -> update -> repeat)
+    @a.str_x(R_XZR, R_SP, @try_cnt_off) if @try_cnt_off >= 0
     s = @info.loop_node
     @in_loop_depth = 1
     if s.kind == :for
@@ -1979,6 +2032,7 @@ OSR_RETURN = 2
 
     # Mid-loop deopt: write back current locals and return OSR_DEOPT (1)
     @a.bind(@l_deopt)
+    emit_try_cleanup()
     emit_osr_writeback()
     @a.movz_x(R_X0, OSR_DEOPT)
     emit_epilogue()
@@ -2453,7 +2507,7 @@ OSR_RETURN = 2
       hgo_sc = @hoisted_gobj_shapes[gcb]
       if !(hgo_sc != nil && hgo_sc[0] == go && hgo_sc[1] == gsh)
         @a.mov_imm64(R_X9, gcb - 4)
-        @a.ldr_x(R_X10, R_X9, 8)
+        @a.ldr_x(R_X10, R_X9, jit_gcell_off(gc))
         @a.mov_imm64(R_X11, wvalue_bits(go) ## i64)
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_sc_unspec)
@@ -3434,12 +3488,16 @@ OSR_RETURN = 2
       i = 0
       while i < s.list.size
         d = s.list[i]
-        b = d.a.x.binding
-        if d.b != nil
-          emit_assign_to_binding(b, d.b, s.str != "var")
+        if d.a.kind != :ident
+          gen_expr_any(d.b)
+          d_off = push_x(R_X0)
+          gen_bind_pattern(d.a, d_off, true, s.str != "var")
+          @tmp_depth -= 1
+        elsif d.b != nil
+          emit_assign_to_binding(d.a.x.binding, d.b, s.str != "var")
         elsif s.str != "var"
           @a.movz_x(R_X0, 0)
-          emit_write_binding(b, R_X0, true)
+          emit_write_binding(d.a.x.binding, R_X0, true)
         i += 1
     elsif k == :block
       gen_stmts(s.list)
@@ -3679,6 +3737,18 @@ OSR_RETURN = 2
             merged_sh[sk] = sv if else_shapes[sk] == sv
           @known_shapes = merged_sh
           @epoch_verified_now = then_ep_v && else_ep_v
+    elsif k == :return && @exit_stack.size > 0 && @inline_ret_mode == nil && !@in_vs_entry
+      # close the enclosing for-of iterators and leave the enclosing try statements (running
+      # their finally blocks), innermost first, after the value is computed
+      if s.a == nil
+        @a.movz_x(R_X0, 0)
+      else
+        gen_expr_any(s.a)
+      r_off = push_x(R_X0)
+      emit_unwind_exits(0)
+      @a.ldr_x(R_X0, R_SP, r_off)
+      @tmp_depth -= 1
+      @a.b(@l_ret)
     elsif k == :return
       if @in_vs_entry && @inline_ret_mode == nil
         ret_ci = @info.vs_fn_sig[1]
@@ -3798,12 +3868,26 @@ OSR_RETURN = 2
       gen_while_loop(s)
     elsif k == :do_while
       gen_do_while_loop(s)
+    elsif k == :switch
+      gen_switch(s)
+    elsif k == :for_of
+      gen_for_of(s)
     elsif k == :break
       ctx = find_loop(s.str)
-      @a.b(ctx.l_break) if ctx != nil
+      if ctx != nil
+        emit_unwind_exits_for(ctx)
+        @a.b(ctx.l_break)
     elsif k == :continue
       ctx = find_loop(s.str)
-      @a.b(ctx.l_cont) if ctx != nil
+      if ctx != nil
+        # (out of any switch in between: its context only forwards the loop's label)
+        k_c = @loops.size - 1
+        while k_c > 0 && @loops[k_c].label == :switch
+          k_c -= 1
+        emit_unwind_exits_for(@loops[k_c])
+        @a.b(ctx.l_cont)
+    elsif k == :try
+      gen_try(s, s.d != nil)
     elsif k == :empty || k == :debugger || k == :function_decl
       nil
     nil
@@ -3843,6 +3927,7 @@ OSR_RETURN = 2
   -> osr_loop_pure_epoch?(n)
     return true if !n.is_a?(JsNode)
     k = n.kind
+    return false if k == :for_of || k == :array_pattern || k == :object_pattern || k == :try
     if k == :new
       # Guarded local TypedArray constructor (`new Int32Array(4096)`) cannot mutate JS_EPOCH!
       if !@is_osr && @info.local_tas.size > 0 && n.a.is_a?(JsNode) && n.a.kind == :ident && n.a.x != nil && n.a.x.binding != nil && n.a.x.binding.global? && jit_ta_ctor_kind(n.a.str) >= 0 && n.list.size == 1 && can_i32?(n.list[0])
@@ -4373,6 +4458,9 @@ OSR_RETURN = 2
     return false if k == :function || k == :arrow
     if (k == :assign || k == :update) && n.a != nil && n.a.kind == :ident && n.a.x != nil && n.a.x.binding == b
       return true
+    if k == :for_of || k == :array_pattern || k == :object_pattern
+      ids = jit_pattern_idents(k == :for_of ? (n.a.kind == :var_decl ? n.a.list[0].a : n.a) : n, [])
+      ids.each ->(idn) return true if idn.x != nil && idn.x.binding == b
     return true if inline_stmt_writes_binding?(n.a, b) || inline_stmt_writes_binding?(n.b, b) || inline_stmt_writes_binding?(n.c, b) || inline_stmt_writes_binding?(n.d, b)
     inline_stmt_writes_binding?(n.list, b)
 
@@ -4386,7 +4474,7 @@ OSR_RETURN = 2
       return false
     return false if !n.is_a?(JsNode)
     k = n.kind
-    return true if k == :break || k == :continue || k == :return || k == :throw || k == :for || k == :while || k == :do_while || k == :for_in || k == :switch || k == :function || k == :arrow
+    return true if k == :break || k == :continue || k == :return || k == :throw || k == :for || k == :while || k == :do_while || k == :for_in || k == :for_of || k == :switch || k == :try || k == :function || k == :arrow
     return true if inline_stmt_has_cf?(n.a) || inline_stmt_has_cf?(n.b) || inline_stmt_has_cf?(n.c) || inline_stmt_has_cf?(n.d)
     inline_stmt_has_cf?(n.list)
 
@@ -4878,6 +4966,8 @@ OSR_RETURN = 2
   -> stmt_writes_local?(n, target_li)
     return false if !n.is_a?(JsNode)
     k = n.kind
+    return true if k == :for_of && pattern_binds_local?(n.a.kind == :var_decl ? n.a.list[0].a : n.a, target_li)
+    return true if k == :assign && n.a.is_a?(JsNode) && (n.a.kind == :array_pattern || n.a.kind == :object_pattern) && pattern_binds_local?(n.a, target_li)
     if k == :assign && n.a.is_a?(JsNode) && n.a.kind == :ident
       return true if local_idx(n.a) == target_li
     elsif k == :update && n.a.is_a?(JsNode) && n.a.kind == :ident
@@ -4887,6 +4977,7 @@ OSR_RETURN = 2
       while i < n.list.size
         d = n.list[i]
         return true if d.is_a?(JsNode) && local_idx(d.a) == target_li && d.b != nil
+        return true if d.is_a?(JsNode) && d.a.kind != :ident && pattern_binds_local?(d.a, target_li)
         return true if stmt_writes_local?(d.b, target_li)
         i += 1
       return false
@@ -5017,7 +5108,7 @@ OSR_RETURN = 2
     elsif k == :update
       if n.a.is_a?(JsNode) && n.a.kind == :member && local_idx(n.a.a) == arr_li
         return true
-    elsif k == :new
+    elsif k == :new || k == :for_of || k == :array_pattern || k == :object_pattern || k == :try
       return true
     elsif k == :call
       # Any call other than pure Math / str.indexOf / str.charCodeAt could alias & mutate arr!
@@ -5717,7 +5808,7 @@ OSR_RETURN = 2
   -> stmt_can_i53_bail?(n)
     return false if !n.is_a?(JsNode)
     k = n.kind
-    return true if k == :member && n.has?(F_COMPUTED)
+    return true if (k == :member && n.has?(F_COMPUTED)) || k == :for_of || k == :array_pattern || k == :object_pattern || k == :try
     if k == :call && n.a.kind == :member && !n.a.has?(F_COMPUTED) && n.a.b.str == "charCodeAt" && n.list.size == 1
       sli = local_idx(n.a.a)
       hp = sli >= 0 ? @inv_str_ascii[sli] : nil
@@ -7737,7 +7828,7 @@ OSR_RETURN = 2
     first_stmt = list[0]
     lead_stmts = 0
     lead_decls = 0
-    if first_stmt.kind == :var_decl && first_stmt.list.size >= 1
+    if first_stmt.kind == :var_decl && first_stmt.list.size >= 1 && !var_decl_has_pattern?(first_stmt)
       # Advance through leading declarators whose RHS has no member reads on `cands`
       q = 0
       while q < first_stmt.list.size
@@ -7969,6 +8060,7 @@ OSR_RETURN = 2
       s.list.each ->(d)
         li = local_idx(d.a)
         out[li] = true if li >= 0
+        collect_expr_reassigned(d.a, out) if d.a.kind != :ident
         collect_expr_reassigned(d.b, out)
     elsif k == :expr_stmt || k == :return || k == :throw
       collect_expr_reassigned(s.a, out)
@@ -7987,6 +8079,17 @@ OSR_RETURN = 2
     elsif k == :while || k == :do_while
       collect_expr_reassigned(s.a, out)
       collect_stmt_reassigned(s.b, out)
+    elsif k == :switch
+      collect_expr_reassigned(s.a, out)
+      s.list.each ->(c)
+        collect_expr_reassigned(c.a, out)
+        c.list.each ->(x) collect_stmt_reassigned(x, out)
+    elsif k == :for_of || k == :try
+      # (the iterator protocol / a catch may run any code: as for a call)
+      i = 0
+      while i < @jf.nlocals
+        out[i] = true
+        i += 1
     nil
 
   -> collect_expr_reassigned(e, out)
@@ -7995,6 +8098,13 @@ OSR_RETURN = 2
     if k == :assign && e.a.kind == :ident
       li = local_idx(e.a)
       out[li] = true if li >= 0
+    elsif k == :array_pattern || k == :object_pattern
+      # (destructuring runs the iterator protocol / getters: as for a call)
+      i = 0
+      while i < @jf.nlocals
+        out[i] = true
+        i += 1
+      return nil
     elsif k == :update && e.a.kind == :ident
       li = local_idx(e.a)
       out[li] = true if li >= 0
@@ -8398,7 +8508,7 @@ OSR_RETURN = 2
       return true
     return true if !n.is_a?(JsNode)
     k = n.kind
-    return false if k == :function || k == :arrow || k == :eval
+    return false if k == :function || k == :arrow || k == :eval || k == :for_of || k == :array_pattern || k == :object_pattern || k == :try
     if k == :call
       if n.a.kind == :ident && n.a.x != nil && n.a.x.binding == @jf.binding
         return vs_stmts_pure_epoch?(n.list)
@@ -9075,6 +9185,788 @@ OSR_RETURN = 2
     @known_shapes = {}
     nil
 
+  # `switch`: the discriminant is evaluated once into a temp and compared with `===` against
+  # each case test in source order (a match jumps to its clause; no match jumps to `default`
+  # wherever it is, else past the end); the clause bodies follow in order, so control falls
+  # through. `break` leaves the switch; `continue` goes to the enclosing loop.
+  -> gen_switch(s)
+    n = s.list.size
+    lbls = []
+    dflt = -1
+    i = 0
+    while i < n
+      lbls.push(@a.new_label)
+      dflt = i if s.list[i].a == nil
+      i += 1
+    l_end = @a.new_label
+    saved_td = @tmp_depth
+    d_i32 = can_i32?(s.a)
+    dn = nil
+    if d_i32
+      gen_expr_i32(s.a)
+      dn = JsNode.new(:jit_spill_w, s.a.pos, s.a.fin, "", push_w(R_X0), nil, nil, nil, 0)
+    else
+      gen_expr_any(s.a)
+      dn = JsNode.new(:jit_spill, s.a.pos, s.a.fin, "", push_x(R_X0), nil, nil, nil, 0)
+    i = 0
+    while i < n
+      t = s.list[i].a
+      # an int32 is never === a number literal that is not one
+      if t != nil && !(d_i32 && t.kind == :num && !jit_int32_lit?(t))
+        gen_cond_branch(JsNode.new(:binary, t.pos, t.fin, "===", dn, t, nil, nil, 0), lbls[i], true)
+      i += 1
+    @tmp_depth = saved_td
+    @a.b(dflt >= 0 ? lbls[dflt] : l_end)
+    outer = find_loop(nil)
+    @loops.push(JS:JitLoopCtx.new(l_end, outer != nil ? outer.l_cont : nil, :switch))
+    i = 0
+    while i < n
+      @a.bind(lbls[i])
+      @known_shapes = {}
+      @epoch_verified_now = false
+      gen_stmts(s.list[i].list)
+      i += 1
+    @a.bind(l_end)
+    @loops.pop
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
+  # `for (x of iterable)`. A plain JS array whose iteration is still the built-in one (checked
+  # once on entry: inline while no prototype has changed since compile time, else RT_FOROF_OPEN)
+  # is walked by index like %ArrayIteratorPrototype%.next does: the length is re-read every
+  # step, a dense array's element is loaded directly, anything else goes through [[Get]]
+  # (RT_FOROF_AT). Any other iterable runs the protocol (RT_FOROF_STEP); its iterator is closed
+  # on `break` and `return` (and, through jit_forof_unwind, when an exception leaves the code).
+  # What tier 0 (wk_for_of) appends to "null is not an object" for `for (x of v)`: the head
+  # from the binding to the iterable, when the source is known.
+  -> forof_nullish_suffix(s)
+    an = @jf.analysis
+    src = an != nil ? an.src : nil
+    b = s.b
+    return "" if src == nil || b.pos < 0 || b.fin <= b.pos || b.fin > src.size
+    d = s.a.kind == :var_decl && s.a.list.size == 1 ? s.a.list[0].a : nil
+    p0 = d != nil && d.kind == :ident ? d.pos : s.a.pos
+    p0 = b.pos if p0 < 0 || p0 >= b.pos
+    " (evaluating '" + src.slice(p0, b.fin - p0) + "')"
+
+  -> gen_for_of(s)
+    fo = @info.forof_slots[s]
+    a_sl = fo[0]
+    r_sl = fo[1]
+    i_sl = fo[2]
+    done_bits = wvalue_bits(JS_ITER_DONE) ## i64
+    l_rt_open = @a.new_label
+    l_opened = @a.new_label
+    l_head = @a.new_label
+    l_gen = @a.new_label
+    l_slow_el = @a.new_label
+    l_bind = @a.new_label
+    l_brk = @a.new_label
+    l_done = @a.new_label
+    gen_expr_any(s.b)
+    store_slot_any(a_sl, R_X0)
+    if jit_forof_pristine?([])
+      ep0 = JS_EPOCH[0]
+      @a.lsr_xi(R_X9, R_X0, 48)
+      @a.movz_x(R_X10, 0xFFF4)           # WArray tag
+      @a.cmp_r(R_X9, R_X10)
+      @a.b_cond(CC_NE, l_rt_open)
+      @a.and_x_ptr47(R_X9, R_X0)
+      @a.ldrb(R_X10, R_X9, 2)            # aflags
+      @a.and_w_lowmask(R_X10, R_X10, 3)
+      @a.tst_x_lowmask(R_X10, 1)
+      @a.b_cond(CC_EQ, l_rt_open)        # not a JS array
+      @a.cmp_wi(R_X10, 4)
+      @a.b_cond(CC_GE, l_rt_open)        # own non-index properties (Symbol.iterator?)
+      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+      @a.ldr_x(R_X10, R_X9, 0)
+      @a.mov_imm64(R_X11, ep0)
+      @a.cmp_r(R_X10, R_X11)
+      @a.b_cond(CC_NE, l_rt_open)        # a prototype changed since compile time
+      @a.movz_x(R_X0, 0)
+      @a.b(l_opened)
+    @a.bind(l_rt_open)
+    load_slot_any(R_X1, a_sl)
+    sfx = forof_nullish_suffix(s)
+    jit_keep(sfx)
+    @a.mov_imm64(R_X2, wvalue_bits(sfx) ## i64)
+    call_rt(RT_FOROF_OPEN)
+    @a.bind(l_opened)
+    store_slot_any(r_sl, R_X0)
+    @a.movz_x(R_X11, 0)
+    store_slot_i32(i_sl, R_X11)
+    @exit_stack.push([:forof, r_sl, nil, @loops.size])
+    @loops.push(JS:JitLoopCtx.new(l_brk, l_head, nil))
+    @in_loop_depth += 1
+    @known_shapes = {}
+    @epoch_verified_now = false
+    @a.bind(l_head)
+    load_slot_any(R_X0, r_sl)
+    @a.cbnz_x(R_X0, l_gen)
+    load_slot_any(R_X13, a_sl)
+    @a.and_x_ptr47(R_X9, R_X13)
+    @a.ldrb(R_X10, R_X9, 2)
+    @a.and_w_lowmask(R_X10, R_X10, 4)
+    @a.cmp_wi(R_X10, 1)
+    @a.b_cond(CC_NE, l_slow_el)          # holes, own properties, sparse: [[Get]]
+    load_slot_i32(R_X11, i_sl)
+    @a.sxtw(R_X11, R_X11)
+    @a.ldrsw(R_X10, R_X9, 8)             # length, every step
+    @a.cmp_r(R_X11, R_X10)
+    @a.b_cond(CC_GE, l_done)
+    @a.ldrsw(R_X12, R_X9, 4)             # start
+    @a.add_r(R_X12, R_X11, R_X12)
+    @a.ldr_x(R_X9, R_X9, 16)             # slots
+    @a.ldr_x_idx(R_X0, R_X9, R_X12)
+    @a.add_wi(R_X11, R_X11, 1)
+    store_slot_i32(i_sl, R_X11)
+    @a.bind(l_bind)
+    hd = s.a.kind == :var_decl ? s.a.list[0].a : s.a
+    if hd.kind != :ident
+      h_off = push_x(R_X0)
+      gen_bind_pattern(hd, h_off, s.a.kind == :var_decl, s.a.kind == :var_decl && s.a.str != "var")
+      @tmp_depth -= 1
+    elsif s.a.kind == :var_decl
+      emit_write_binding(hd.x.binding, R_X0, s.a.str != "var", hd.x)
+    else
+      emit_write_binding(hd.x.binding, R_X0, false, hd.x)
+    cb_el = ->()
+      @a.bind(l_slow_el)
+      load_slot_any(R_X1, a_sl)
+      load_slot_i32(R_X11, i_sl)
+      emit_box_i32(R_X2, R_X11)
+      call_rt(RT_FOROF_AT)
+      @a.mov_imm64(R_X9, done_bits)
+      @a.cmp_r(R_X0, R_X9)
+      @a.b_cond(CC_EQ, l_done)
+      load_slot_i32(R_X11, i_sl)
+      @a.add_wi(R_X11, R_X11, 1)
+      store_slot_i32(i_sl, R_X11)
+      @a.b(l_bind)
+    add_cold_stub(cb_el)
+    cb_gen = ->()
+      @a.bind(l_gen)
+      @a.mov_r(R_X1, R_X0)
+      call_rt(RT_FOROF_STEP)
+      @a.mov_imm64(R_X9, done_bits)
+      @a.cmp_r(R_X0, R_X9)
+      @a.b_cond(CC_EQ, l_done)
+      @a.b(l_bind)
+    add_cold_stub(cb_gen)
+    gen_stmt(s.d)
+    @a.b(l_head)
+    @a.bind(l_brk)
+    load_slot_any(R_X1, r_sl)
+    @a.cbz_x(R_X1, l_done)
+    call_rt(RT_FOROF_CLOSE)
+    @a.bind(l_done)
+    @exit_stack.pop
+    @loops.pop
+    @in_loop_depth -= 1
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
+  # Undo the exit-stack entries from the top down to index `down_to` (a for-of: IteratorClose;
+  # a try: pop its exception frame, then its finally block, generated with only the entries
+  # below it in effect).
+  -> emit_unwind_exits(down_to)
+    j = @exit_stack.size - 1
+    while j >= down_to
+      ex = @exit_stack[j]
+      if ex[0] == :forof
+        l_nc = @a.new_label
+        load_slot_any(R_X1, ex[1])
+        @a.cbz_x(R_X1, l_nc)
+        call_rt(RT_FOROF_CLOSE)
+        @a.bind(l_nc)
+      else
+        emit_try_leave()
+        if ex[1] != nil
+          saved_es = @exit_stack
+          @exit_stack = saved_es.slice(0, j)
+          saved_tl = @try_level
+          @try_level = try_level_of(j)
+          gen_stmt(ex[1])
+          @try_level = saved_tl
+          @exit_stack = saved_es
+      j -= 1
+    nil
+
+  # `break` / `continue` to loop (or switch) context ctx: undo the entries made inside it.
+  -> emit_unwind_exits_for(ctx)
+    k = @loops.size - 1
+    while k >= 0 && @loops[k] != ctx
+      k -= 1
+    j = @exit_stack.size
+    while j > 0 && @exit_stack[j - 1][3] > k
+      j -= 1
+    emit_unwind_exits(j) if j < @exit_stack.size
+    nil
+
+  # The number of try frames among the first n exit-stack entries.
+  -> try_level_of(n)
+    c = 0
+    i = 0
+    while i < n
+      c += 1 if @exit_stack[i][0] == :try
+      i += 1
+    c
+
+  -> emit_c_call(fp)
+    @a.mov_imm64(R_X16, fp)
+    emit_blr_x16()
+    nil
+
+  -> emit_try_count(delta)
+    @a.ldr_x(R_X9, R_SP, @try_cnt_off)
+    if delta > 0
+      @a.add_i(R_X9, R_X9, delta)
+    else
+      @a.sub_i(R_X9, R_X9, 0 - delta)
+    @a.str_x(R_X9, R_SP, @try_cnt_off)
+    nil
+
+  # Leave a try normally (or by return / break): pop its exception frame.
+  -> emit_try_leave
+    emit_c_call(JIT_EXC_FNS[1])
+    emit_try_count(-1)
+    nil
+
+  # On a deopt exit: pop the exception frames this activation still has.
+  -> emit_try_cleanup
+    return nil if @try_cnt_off < 0
+    l_top = @a.new_label
+    l_done = @a.new_label
+    @a.bind(l_top)
+    @a.ldr_x(R_X9, R_SP, @try_cnt_off)
+    @a.cbz_x(R_X9, l_done)
+    emit_try_leave()
+    @a.b(l_top)
+    @a.bind(l_done)
+    nil
+
+  # `try` (§14.15) like a Tungsten `begin`: an exception frame (w_exception_push + _setjmp)
+  # catches whatever the body throws, including from calls; the catch gets the thrown value
+  # (RT_TRY_CATCH pops the frame and closes the for-of iterators opened inside). With a
+  # finally (fin): an outer frame around the try-catch, whose handler runs the finally and
+  # rethrows. Locals the body uses live in memory (JitAnalyzer#try_mark_written).
+  -> gen_try(s, fin)
+    l_exc = @a.new_label
+    l_after = @a.new_label
+    mark_off = @try_mark_base + @try_level * 8
+    # (for-of iterators opened inside the try are above this mark)
+    @a.mov_imm64(R_X9, (wvalue_bits(JIT_FOROF_OPEN) ## i64) & 140737488355327)
+    @a.ldrsw(R_X10, R_X9, 8)
+    @a.str_x(R_X10, R_SP, mark_off)
+    emit_c_call(JIT_EXC_FNS[0])          # x0 = the new frame (its jmp_buf first)
+    emit_c_call(JIT_EXC_FNS[2])          # _setjmp: 0 now, 1 when an exception lands here
+    @a.cbnz_w(R_X0, l_exc)
+    emit_try_count(1)
+    @try_level += 1
+    @exit_stack.push([:try, fin ? s.d : nil, nil, @loops.size])
+    if fin && s.c != nil
+      gen_try(s, false)
+    else
+      gen_stmt(s.a)
+    @exit_stack.pop
+    @try_level -= 1
+    emit_try_leave()
+    gen_stmt(s.d) if fin
+    @a.b(l_after)
+    @a.bind(l_exc)
+    @known_shapes = {}
+    @epoch_verified_now = false
+    @block_prop_fp = {}
+    emit_c_call(JIT_EXC_FNS[3])          # w_exception_error: what was raised
+    e_off = push_x(R_X0)
+    emit_try_leave()                     # (the frame goes before anything can raise again)
+    @a.ldr_x(R_X1, R_SP, e_off)
+    @tmp_depth -= 1
+    @a.ldr_x(R_X9, R_SP, mark_off)
+    emit_box_i32(R_X2, R_X9)
+    @a.mov_imm64(R_X3, wvalue_bits(fin ? ~1.0 : ~0.0) ## i64)
+    call_rt(RT_TRY_CATCH)
+    if fin
+      p_off = push_x(R_X0)
+      gen_stmt(s.d)
+      @a.ldr_x(R_X1, R_SP, p_off)
+      @tmp_depth -= 1
+      call_rt(RT_RERAISE)
+    else
+      if s.b != nil
+        c_off = push_x(R_X0)
+        gen_bind_pattern(s.b, c_off, true, true)
+        @tmp_depth -= 1
+      gen_stmt(s.c)
+    @a.bind(l_after)
+    @known_shapes = {}
+    @epoch_verified_now = false
+    @block_prop_fp = {}
+    nil
+
+  -> var_decl_has_pattern?(s)
+    i = 0
+    while i < s.list.size
+      return true if s.list[i].a.kind != :ident
+      i += 1
+    false
+
+  -> pattern_binds_local?(p, li)
+    ids = jit_pattern_idents(p, [])
+    i = 0
+    while i < ids.size
+      return true if local_idx(ids[i]) == li
+      i += 1
+    false
+
+  # Parameters with defaults, patterns or a rest element (§10.2.11), in order. Entry registers:
+  # x2 = argc, x3..x6 = arguments 0..3, x7 = all the arguments when there are more than four.
+  # Keep the entry's argument registers in the first six temps until gen_nonsimple_params.
+  -> save_nonsimple_args
+    tb = @tmp_base
+    @a.str_x(R_X2, R_SP, tb)
+    q = 0
+    while q < 4
+      @a.cmp_i(R_X2, q)
+      @a.csel_x(R_X9, R_X3 + q, R_XZR, CC_GT)   # (undefined past argc)
+      @a.str_x(R_X9, R_SP, tb + 8 + q * 8)
+      q += 1
+    @a.cmp_i(R_X2, 4)
+    @a.csel_x(R_X9, R_X7, R_XZR, CC_GT)
+    @a.str_x(R_X9, R_SP, tb + 40)
+    @tmp_depth = 6
+    @max_tmp = @tmp_depth if @tmp_depth > @max_tmp
+    nil
+
+  -> gen_nonsimple_params(l_fn_slow)
+    ps = @jf.param_nodes
+    tb = @tmp_base
+    if ps.size > 4 || (ps.size > 0 && ps[ps.size - 1].kind == :rest)
+      # more than four arguments come as one array of them all: check it before any side effect
+      l_more_ok = @a.new_label
+      @a.ldr_x(R_X12, R_SP, tb)
+      @a.cmp_i(R_X12, 4)
+      @a.b_cond(CC_LE, l_more_ok)
+      @a.ldr_x(R_X13, R_SP, tb + 40)
+      @a.lsr_xi(R_X10, R_X13, 48)
+      @a.movz_x(R_X11, 0xFFF4)
+      @a.cmp_r(R_X10, R_X11)
+      @a.b_cond(CC_NE, l_fn_slow)
+      @a.and_x_ptr47(R_X9, R_X13)
+      @a.ldrsw(R_X10, R_X9, 8)
+      @a.cmp_r(R_X10, R_X12)
+      @a.b_cond(CC_NE, l_fn_slow)
+      @a.bind(l_more_ok)
+    i = 0
+    while i < ps.size
+      p = ps[i]
+      if p.kind == :rest
+        @a.mov_imm64(R_X1, wvalue_bits(i.to_f) ## i64)
+        @a.ldr_x(R_X9, R_SP, tb)
+        emit_box_i32(R_X2, R_X9)
+        @a.ldr_x(R_X3, R_SP, tb + 40)
+        @a.ldr_x(R_X4, R_SP, tb + 8)
+        @a.ldr_x(R_X5, R_SP, tb + 16)
+        @a.ldr_x(R_X6, R_SP, tb + 24)
+        @a.ldr_x(R_X7, R_SP, tb + 32)
+        call_rt(RT_REST_ARGS)
+        x_off = push_x(R_X0)
+        gen_bind_pattern(p.a, x_off, true, true)
+        @tmp_depth -= 1
+      else
+        l_u = @a.new_label
+        l_d = @a.new_label
+        @a.ldr_x(R_X10, R_SP, tb)
+        @a.cmp_i(R_X10, i)
+        @a.b_cond(CC_LE, l_u)
+        if i < 4
+          @a.ldr_x(R_X0, R_SP, tb + 8 + i * 8)
+        else
+          @a.ldr_x(R_X9, R_SP, tb + 40)
+          @a.and_x_ptr47(R_X9, R_X9)
+          @a.ldrsw(R_X11, R_X9, 4)
+          @a.add_i(R_X11, R_X11, i)
+          @a.ldr_x(R_X9, R_X9, 16)
+          @a.ldr_x_idx(R_X0, R_X9, R_X11)
+        @a.b(l_d)
+        @a.bind(l_u)
+        @a.movz_x(R_X0, 0)
+        @a.bind(l_d)
+        x_off = push_x(R_X0)
+        gen_bind_pattern(p, x_off, true, true)
+        @tmp_depth -= 1
+      i += 1
+    @tmp_depth = 0
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
+  # ---- Destructuring (§8.6.2 BindingInitialization, §13.15.5 DestructuringAssignmentEvaluation) ----
+  # Bind (decl; init: a let/const being initialized) or assign the value in stack temp `v_off`
+  # to pattern `p`, in the specification's order of steps, defaults and bindings.
+  -> gen_bind_pattern(p, v_off, decl, init)
+    k = p.kind
+    if k == :assign_pattern
+      l_have = @a.new_label
+      @a.ldr_x(R_X0, R_SP, v_off)
+      @a.cbnz_x(R_X0, l_have)            # default only for undefined
+      gen_expr_any(p.b)
+      @a.str_x(R_X0, R_SP, v_off)
+      @a.bind(l_have)
+      @known_shapes = {}
+      @epoch_verified_now = false
+      gen_bind_pattern(p.a, v_off, decl, init)
+    elsif k == :ident
+      @a.ldr_x(R_X0, R_SP, v_off)
+      emit_write_binding(p.x.binding, R_X0, init, p.x)
+    elsif k == :array_pattern
+      gen_bind_array_pattern(p, v_off, decl, init)
+    elsif k == :object_pattern
+      gen_bind_object_pattern(p, v_off, decl, init)
+    nil
+
+  # `{a, b: [c] = d, [k]: e, ...rest}`: RequireObjectCoercible, then each property read with
+  # [[Get]] (an inline cache for a literal key), defaulted and bound in order.
+  -> gen_bind_object_pattern(p, v_off, decl, init)
+    l_nullish = @a.new_label
+    @a.ldr_x(R_X0, R_SP, v_off)
+    @a.cbz_x(R_X0, l_nullish)
+    @a.ldr_x(R_X9, R_X19, RT_K_NULL_BITS * 8)
+    @a.cmp_r(R_X0, R_X9)
+    @a.b_cond(CC_EQ, l_nullish)
+    # (tier 0's wording: wk_bind_object)
+    e0 = p.list.size > 0 ? p.list[0] : nil
+    nmsg = (e0 == nil || e0.kind == :rest || e0.has?(F_COMPUTED)) ? "Cannot destructure null or undefined value" : "Cannot destructure property '" + wk_prop_key(e0.a) + "' from null or undefined value"
+    jit_keep(nmsg)
+    cb = ->()
+      @a.bind(l_nullish)
+      @a.mov_imm64(R_X1, wvalue_bits(nmsg) ## i64)
+      call_rt(RT_DESTR_NULLISH)
+    add_cold_stub(cb)
+    vn = JsNode.new(:jit_spill, p.pos, p.fin, "", v_off, nil, nil, nil, 0)
+    n = p.list.size
+    has_rest = n > 0 && p.list[n - 1].kind == :rest
+    keys_off = -1
+    if has_rest
+      call_rt(RT_NEW_ARR)
+      keys_off = push_x(R_X0)
+    i = 0
+    while i < n
+      e = p.list[i]
+      if e.kind == :rest
+        @a.ldr_x(R_X1, R_SP, v_off)
+        @a.ldr_x(R_X2, R_SP, keys_off)
+        call_rt(RT_OBJ_REST)
+        x_off = push_x(R_X0)
+        gen_bind_pattern(e.a, x_off, decl, init)
+        @tmp_depth -= 1
+      else
+        kn = nil
+        k_pushed = false
+        if e.has?(F_COMPUTED)
+          gen_expr_any(e.a)
+          @a.mov_r(R_X1, R_X0)
+          call_rt(RT_TO_PROPKEY)
+          k_off = push_x(R_X0)
+          k_pushed = true
+          kn = JsNode.new(:jit_spill, e.a.pos, e.a.fin, "", k_off, nil, nil, nil, 0)
+        else
+          ks = wk_prop_key(e.a)
+          kn = JsNode.new(:string, e.a.pos, e.a.fin, ks, nil, nil, nil, nil, 0)
+        if has_rest
+          @a.ldr_x(R_X1, R_SP, keys_off)
+          if k_pushed
+            @a.ldr_x(R_X2, R_SP, @tmp_base + (@tmp_depth - 1) * 8)
+          else
+            jit_keep(kn.str)
+            @a.mov_imm64(R_X2, wvalue_bits(kn.str) ## i64)
+          call_rt(RT_ARR_PUSH)
+        mn = JsNode.new(:member, e.pos, e.fin, "", vn, kn, nil, nil, F_COMPUTED)
+        jit_keep(mn)
+        gen_expr_any(mn)
+        x_off = push_x(R_X0)
+        gen_bind_pattern(e.b, x_off, decl, init)
+        @tmp_depth -= 1
+        @tmp_depth -= 1 if k_pushed
+      i += 1
+    @tmp_depth -= 1 if has_rest
+    nil
+
+  # `[a, , b = d, ...rest]`: the iterator protocol, or (a plain array with the built-in
+  # iteration, as in gen_for_of) reading elements by index; the iterator is closed at the end
+  # unless it is done (and, through jit_forof_unwind, when an exception leaves the code).
+  -> gen_bind_array_pattern(p, v_off, decl, init)
+    l_rt_open = @a.new_label
+    l_opened = @a.new_label
+    @a.ldr_x(R_X0, R_SP, v_off)
+    if jit_forof_pristine?([])
+      ep0 = JS_EPOCH[0]
+      @a.lsr_xi(R_X9, R_X0, 48)
+      @a.movz_x(R_X10, 0xFFF4)
+      @a.cmp_r(R_X9, R_X10)
+      @a.b_cond(CC_NE, l_rt_open)
+      @a.and_x_ptr47(R_X9, R_X0)
+      @a.ldrb(R_X10, R_X9, 2)
+      @a.and_w_lowmask(R_X10, R_X10, 3)
+      @a.tst_x_lowmask(R_X10, 1)
+      @a.b_cond(CC_EQ, l_rt_open)
+      @a.cmp_wi(R_X10, 4)
+      @a.b_cond(CC_GE, l_rt_open)
+      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+      @a.ldr_x(R_X10, R_X9, 0)
+      @a.mov_imm64(R_X11, ep0)
+      @a.cmp_r(R_X10, R_X11)
+      @a.b_cond(CC_NE, l_rt_open)
+      @a.movz_x(R_X0, 0)
+      @a.b(l_opened)
+    @a.bind(l_rt_open)
+    @a.mov_r(R_X1, R_X0)
+    @a.movz_x(R_X2, 0)
+    call_rt(RT_FOROF_OPEN)
+    @a.bind(l_opened)
+    r_off = push_x(R_X0)
+    d_off = push_x(R_XZR)       # 1 once the iteration is done
+    done_bits = wvalue_bits(JS_ITER_DONE) ## i64
+    j = 0
+    while j < p.list.size
+      e = p.list[j]
+      if e != nil && e.kind == :rest
+        @a.ldr_x(R_X1, R_SP, v_off)
+        @a.ldr_x(R_X2, R_SP, r_off)
+        @a.mov_imm64(R_X3, wvalue_bits(j.to_f) ## i64)
+        @a.ldr_x(R_X9, R_SP, d_off)
+        l_nd = @a.new_label
+        @a.cbz_x(R_X9, l_nd)
+        @a.mov_imm64(R_X3, wvalue_bits(~0.0 - ~1.0) ## i64)
+        @a.bind(l_nd)
+        call_rt(RT_DESTR_REST)
+        @a.movz_x(R_X9, 1)
+        @a.str_x(R_X9, R_SP, d_off)
+        x_off = push_x(R_X0)
+        gen_bind_pattern(e.a, x_off, decl, init)
+        @tmp_depth -= 1
+      else
+        l_undef = @a.new_label
+        l_got = @a.new_label
+        l_end_now = @a.new_label
+        l_gen = @a.new_label
+        l_slow = @a.new_label
+        @a.ldr_x(R_X9, R_SP, d_off)
+        @a.cbnz_x(R_X9, l_undef)
+        @a.ldr_x(R_X0, R_SP, r_off)
+        @a.cbnz_x(R_X0, l_gen)
+        @a.ldr_x(R_X13, R_SP, v_off)
+        @a.and_x_ptr47(R_X9, R_X13)
+        @a.ldrb(R_X10, R_X9, 2)
+        @a.and_w_lowmask(R_X10, R_X10, 4)
+        @a.cmp_wi(R_X10, 1)
+        @a.b_cond(CC_NE, l_slow)           # holes, own properties, sparse: [[Get]]
+        @a.ldrsw(R_X10, R_X9, 8)           # length, at every step
+        @a.cmp_i(R_X10, j)
+        @a.b_cond(CC_LE, l_end_now)
+        @a.ldrsw(R_X11, R_X9, 4)
+        @a.add_i(R_X11, R_X11, j) if j > 0
+        @a.ldr_x(R_X9, R_X9, 16)
+        @a.ldr_x_idx(R_X0, R_X9, R_X11)
+        @a.b(l_got)
+        @a.bind(l_end_now)
+        @a.movz_x(R_X9, 1)
+        @a.str_x(R_X9, R_SP, d_off)
+        @a.bind(l_undef)
+        @a.movz_x(R_X0, 0)
+        @a.bind(l_got)
+        add_array_step_stubs(l_slow, l_gen, l_end_now, l_got, v_off, j)
+        if e != nil
+          x_off = push_x(R_X0)
+          gen_bind_pattern(e, x_off, decl, init)
+          @tmp_depth -= 1
+      j += 1
+    l_closed = @a.new_label
+    @a.ldr_x(R_X1, R_SP, r_off)
+    @a.cbz_x(R_X1, l_closed)
+    @a.ldr_x(R_X9, R_SP, d_off)
+    @a.cbnz_x(R_X9, l_closed)
+    call_rt(RT_FOROF_CLOSE)
+    @a.bind(l_closed)
+    @tmp_depth -= 2
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
+  # The out-of-line steps of element j of an array pattern: [[Get]] of a non-dense array's
+  # element, and the iterator protocol. (A method of its own, so each stub keeps its labels.)
+  -> add_array_step_stubs(l_slow, l_gen, l_end_now, l_got, v_off, j)
+    done_bits = wvalue_bits(JS_ITER_DONE) ## i64
+    cb_s = ->()
+      @a.bind(l_slow)
+      @a.ldr_x(R_X1, R_SP, v_off)
+      @a.mov_imm64(R_X2, wvalue_bits(j.to_f) ## i64)
+      call_rt(RT_FOROF_AT)
+      @a.mov_imm64(R_X9, done_bits)
+      @a.cmp_r(R_X0, R_X9)
+      @a.b_cond(CC_EQ, l_end_now)
+      @a.b(l_got)
+    add_cold_stub(cb_s)
+    cb_g = ->()
+      @a.bind(l_gen)
+      @a.mov_r(R_X1, R_X0)
+      call_rt(RT_FOROF_STEP)
+      @a.mov_imm64(R_X9, done_bits)
+      @a.cmp_r(R_X0, R_X9)
+      @a.b_cond(CC_EQ, l_end_now)
+      @a.b(l_got)
+    add_cold_stub(cb_g)
+    nil
+
+  # An optional chain (§13.3.9): its links are evaluated in order; a `?.` link whose object (or
+  # callee) is undefined or null ends the whole chain with undefined.
+  -> gen_chain(e)
+    l_short = @a.new_label
+    l_end = @a.new_label
+    td = @tmp_depth
+    gen_chain_link(e.a, l_short)
+    @a.b(l_end)
+    @a.bind(l_short)
+    @a.movz_x(R_X0, 0)
+    @a.bind(l_end)
+    @tmp_depth = td
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
+  -> chain_has_opt?(n)
+    return false if n == nil || (n.kind != :member && n.kind != :call)
+    return true if n.has?(F_OPTIONAL)
+    chain_has_opt?(n.a)
+
+  -> emit_nullish_branch(reg, target)
+    @a.cbz_x(reg, target)
+    @a.ldr_x(R_X9, R_X19, RT_K_NULL_BITS * 8)
+    @a.cmp_r(reg, R_X9)
+    @a.b_cond(CC_EQ, target)
+    nil
+
+  -> gen_chain_link(n, l_short)
+    if !chain_has_opt?(n)
+      gen_expr_any(n)
+      return nil
+    if n.kind == :member
+      gen_chain_link(n.a, l_short)
+      emit_nullish_branch(R_X0, l_short) if n.has?(F_OPTIONAL)
+      o_off = push_x(R_X0)
+      mn = JsNode.new(:member, n.pos, n.fin, n.str, JsNode.new(:jit_spill, n.a.pos, n.a.fin, "", o_off, nil, nil, nil, 0), n.b, nil, nil, (n.flags | F_OPTIONAL) ^ F_OPTIONAL)
+      jit_keep(mn)
+      gen_expr_any(mn)
+      @tmp_depth -= 1
+      return nil
+    # a call link: callee (a method keeps its object as `this`), `?.(` check, then the call
+    c = n.a
+    this_off = -1
+    if c.kind == :member
+      gen_chain_link(c.a, l_short)
+      emit_nullish_branch(R_X0, l_short) if c.has?(F_OPTIONAL)
+      this_off = push_x(R_X0)
+      mn = JsNode.new(:member, c.pos, c.fin, c.str, JsNode.new(:jit_spill, c.a.pos, c.a.fin, "", this_off, nil, nil, nil, 0), c.b, nil, nil, (c.flags | F_OPTIONAL) ^ F_OPTIONAL)
+      jit_keep(mn)
+      gen_expr_any(mn)
+    else
+      gen_chain_link(c, l_short)
+    emit_nullish_branch(R_X0, l_short) if n.has?(F_OPTIONAL)
+    f_off = push_x(R_X0)
+    nargs = n.list.size
+    if nargs <= 4 && !jit_spread_call?(n)
+      a_offs = []
+      i = 0
+      while i < nargs
+        gen_expr_any(n.list[i])
+        a_offs.push(push_x(R_X0))
+        i += 1
+      @a.ldr_x(R_X1, R_SP, f_off)
+      if this_off >= 0
+        @a.ldr_x(R_X2, R_SP, this_off)
+      else
+        @a.movz_x(R_X2, 0)
+      i = 0
+      while i < nargs
+        @a.ldr_x(R_X3 + i, R_SP, a_offs[i])
+        i += 1
+      call_rt(RT_CALL_0 + nargs)
+      @tmp_depth -= nargs
+    else
+      call_rt(RT_NEW_ARR)
+      a_off = push_x(R_X0)
+      i = 0
+      while i < nargs
+        x = n.list[i]
+        gen_expr_any(x.kind == :spread ? x.a : x)
+        @a.mov_r(R_X2, R_X0)
+        @a.ldr_x(R_X1, R_SP, a_off)
+        call_rt(x.kind == :spread ? RT_SPREAD_PUSH : RT_ARR_PUSH)
+        i += 1
+      @a.ldr_x(R_X1, R_SP, f_off)
+      if this_off >= 0
+        @a.ldr_x(R_X2, R_SP, this_off)
+      else
+        @a.movz_x(R_X2, 0)
+      @a.ldr_x(R_X3, R_SP, a_off)
+      call_rt(RT_CALL_N)
+      @tmp_depth -= 1
+    @tmp_depth -= (this_off >= 0 ? 2 : 1)
+    nil
+
+  # `f(...xs)`, `o.m(a, ...xs)`, `new C(...xs)`, `[a, ...xs]`: the arguments (elements) are
+  # collected into an array, spreads through the iterator protocol (RT_SPREAD_PUSH), and the
+  # call made with it (RT_CALL_N / RT_NEW_N).
+  -> gen_spread_call(e)
+    k = e.kind
+    n_tmp = 0
+    this_off = -1
+    f_off = -1
+    if k != :array
+      c = e.a
+      if k == :call && c.kind == :member
+        gen_expr_any(c.a)
+        this_off = push_x(R_X0)
+        n_tmp += 1
+        mn = JsNode.new(:member, c.pos, c.fin, c.str, JsNode.new(:jit_spill, c.a.pos, c.a.fin, "", this_off, nil, nil, nil, 0), c.b, nil, nil, c.flags)
+        jit_keep(mn)
+        gen_expr_any(mn)
+      else
+        gen_expr_any(c)
+      f_off = push_x(R_X0)
+      n_tmp += 1
+    call_rt(RT_NEW_ARR)
+    a_off = push_x(R_X0)
+    n_tmp += 1
+    i = 0
+    while i < e.list.size
+      x = e.list[i]
+      gen_expr_any(x.kind == :spread ? x.a : x)
+      @a.mov_r(R_X2, R_X0)
+      @a.ldr_x(R_X1, R_SP, a_off)
+      call_rt(x.kind == :spread ? RT_SPREAD_PUSH : RT_ARR_PUSH)
+      i += 1
+    if k == :array
+      @a.ldr_x(R_X0, R_SP, a_off)
+    elsif k == :new
+      @a.ldr_x(R_X1, R_SP, f_off)
+      @a.ldr_x(R_X2, R_SP, a_off)
+      call_rt(RT_NEW_N)
+    else
+      @a.ldr_x(R_X1, R_SP, f_off)
+      if this_off >= 0
+        @a.ldr_x(R_X2, R_SP, this_off)
+      else
+        @a.movz_x(R_X2, 0)
+      @a.ldr_x(R_X3, R_SP, a_off)
+      call_rt(RT_CALL_N)
+    @tmp_depth -= n_tmp
+    @known_shapes = {}
+    @epoch_verified_now = false
+    nil
+
   # ---- Binding Helpers ----
 
   -> binding_slot(b)
@@ -9161,7 +10053,7 @@ OSR_RETURN = 2
           jit_keep(cell)
           jit_keep(sc.factory_fn)
           @a.mov_imm64(R_X9, cb - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
           @a.mov_imm64(R_X11, wvalue_bits(sc.factory_fn) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, @l_deopt)
@@ -9417,6 +10309,25 @@ OSR_RETURN = 2
         @known_shapes[slot] = @mono_arr_shape[ali]
     nil
 
+  # A captured let/const/class that may still be uninitialized (JaBinding#tdz) holds JS_TDZ:
+  # reading or assigning it throws.
+  -> emit_tdz_check(b, reg, avoid = -1)
+    l_tdz = @a.new_label
+    r_s = R_X9
+    r_s = R_X10 if r_s == reg || r_s == avoid
+    r_s = R_X11 if r_s == reg || r_s == avoid
+    @a.mov_imm64(r_s, wvalue_bits(JS_TDZ) ## i64)
+    @a.cmp_r(reg, r_s)
+    @a.b_cond(CC_EQ, l_tdz)
+    nm = b.name
+    jit_keep(nm)
+    cb = ->()
+      @a.bind(l_tdz)
+      @a.mov_imm64(R_X1, wvalue_bits(nm) ## i64)
+      call_rt(RT_TDZ_ERR)
+    add_cold_stub(cb)
+    nil
+
   -> emit_write_binding(b, val_reg, init, ref = nil)
     if @inline_env != nil && @inline_env[b] != nil
       iv = @inline_env[b]
@@ -9470,6 +10381,26 @@ OSR_RETURN = 2
       add_cold_stub(cb_gs)
       return nil
     if b.slot >= 0
+      if b.tdz && !init && b.scope.func != @jf
+        # (the current value tells whether the binding is initialized yet)
+        r_tv = val_reg == R_X10 ? R_X11 : R_X10
+        @a.ldr_x(r_tv, R_SP, JF_SLOT_ENV)
+        h_t = ref != nil ? wk_hops(ref) : @jf.analysis.env_hops(@jf.scope, b.scope)
+        while h_t > 0
+          @a.sub_i(r_tv, r_tv, 4)
+          @a.ldr_x(r_tv, r_tv, 8)
+          h_t -= 1
+        if b.slot < 7
+          @a.sub_i(r_tv, r_tv, 4)
+          @a.ldr_x(r_tv, r_tv, (b.slot + 1) * 8 + 8)
+          emit_tdz_check(b, r_tv, val_reg)
+        else
+          push_x(val_reg)
+          @a.mov_r(R_X1, r_tv)
+          @a.mov_imm64(R_X2, wvalue_bits(b.slot) ## i64)
+          call_rt(RT_ENV_GET)
+          emit_tdz_check(b, R_X0)
+          pop_x(val_reg)
       # Write to JS:Env slot (inline 1-STR for slot < 7 when GC is off, else RT_ENV_SET!)
       if !JS_GC_ON[0] && b.slot < 7 && !b.decl_const
         r_ep = val_reg == R_X9 ? R_X11 : R_X9
@@ -9499,6 +10430,10 @@ OSR_RETURN = 2
 
   -> gen_cond_branch(e, target, branch_if_true)
     k = e.kind
+    if jit_spread_call?(e)
+      gen_expr_any(e)
+      emit_truthy_branch(R_X0, target, branch_if_true)
+      return nil
     if k == :true
       @a.b(target) if branch_if_true
       return nil
@@ -10586,13 +11521,22 @@ OSR_RETURN = 2
           @a.fcmp_d(R_D0, R_D1)
           @a.b_cond(CC_EQ, l_eq)
           @a.b(l_ne)
-          # x1 is NOT a Number: identical bits -> ALWAYS true; distinct WObject -> ALWAYS false (3 insns!)
+          # x1 is NOT a Number: identical bits -> ALWAYS true; distinct WObject -> ALWAYS false,
+          # except a BigInt, which compares by value (RT_SEQ)
           @a.bind(l_chk_nonnum)
           @a.cmp_r(R_X1, R_X2)
           @a.b_cond(CC_EQ, l_eq)
           @a.sub_i(R_X9, R_X1, 4)
           @a.tst_wobj_bad(R_X9)
-          @a.b_cond(CC_EQ, l_ne)
+          l_x1_nonobj = @a.new_label
+          @a.b_cond(CC_NE, l_x1_nonobj)
+          @a.ldr_w(R_X10, R_X9, 0)
+          @a.and_w_lowmask(R_X10, R_X10, 16)
+          @a.mov_imm64(R_X12, jit_obj_clsid(wvalue_bits(JIT_BIGINT_PROTO) ## i64))
+          @a.cmp_r(R_X10, R_X12)
+          @a.b_cond(CC_EQ, l_slow)
+          @a.b(l_ne)
+          @a.bind(l_x1_nonobj)
           # Distinct bits: if x1 is a flat inline string (mode <= 5), it has a unique 64-bit encoding -> ALWAYS false!
           # If x1 or x2 is a heap/slab/rope string (mode >= 6 or rope), check length mismatch / fallback RT_SEQ!
           l_chk_x2_str = @a.new_label
@@ -10903,7 +11847,7 @@ OSR_RETURN = 2
     false
 
   -> can_i32?(e)
-    return false if e == nil
+    return false if e == nil || jit_spread_call?(e)
     k = e.kind
     return true if k == :jit_spill_w
     return jit_int32_lit?(e) if k == :num
@@ -10960,7 +11904,7 @@ OSR_RETURN = 2
     false
 
   -> can_u32?(e)
-    return false if e == nil
+    return false if e == nil || jit_spread_call?(e)
     k = e.kind
     return jit_u32_lit?(e) if k == :num
     if k == :ident
@@ -10981,7 +11925,7 @@ OSR_RETURN = 2
 
   -> can_f64?(e)
     return true if can_i32?(e) || can_u32?(e)
-    return false if e == nil
+    return false if e == nil || jit_spread_call?(e)
     k = e.kind
     return true if k == :num
     if k == :ident
@@ -11050,6 +11994,9 @@ OSR_RETURN = 2
   -> gen_expr_void(e)
     return nil if e == nil
     k = e.kind
+    if jit_spread_call?(e)
+      gen_expr_any(e)
+      return nil
     if k == :update && e.str == "++" && @inline_this_is_outer && @while_cnt_props != nil && e.a != nil && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a != nil && e.a.a.kind == :this
       wc_u = @while_cnt_props[e.a.b.str]
       if wc_u != nil
@@ -11647,6 +12594,14 @@ OSR_RETURN = 2
   # 32-bit wrapping arithmetic is 100% bit-for-bit identical to IEEE double + ToInt32!
   -> gen_expr_to_i32(e)
     k = e.kind
+    if jit_spread_call?(e)
+      gen_expr_any(e)
+      @a.mov_r(R_X1, R_X0)
+      call_rt(RT_TO_INT32)
+      @a.sub_r(R_X15, R_X0, R_X20)
+      @a.fmov_d_x(R_D0, R_X15)
+      @a.fcvtzs_w_d(R_X0, R_D0)
+      return nil
     if k == :num && (jit_int32_lit?(e) || jit_u32_lit?(e))
       @a.mov_imm32(R_X0, e.a.to_i)
       return nil
@@ -14576,6 +15531,9 @@ OSR_RETURN = 2
         return nil
       gen_member_get_any(e)
       return nil
+    if (k == :call || k == :new || k == :array) && jit_spread_call?(e)
+      gen_spread_call(e)
+      return nil
     if k == :call
       gen_call_any(e)
       return nil
@@ -14615,6 +15573,9 @@ OSR_RETURN = 2
       return nil
     if k == :template
       gen_template_any(e)
+      return nil
+    if k == :chain
+      gen_chain(e)
       return nil
     @a.movz_x(R_X0, 0)
     nil
@@ -14672,6 +15633,12 @@ OSR_RETURN = 2
         @a.mov_imm64(dst, wvalue_bits(@info.global_objs[b][1]) ## i64)
         return nil
       c = wk_cell(b)
+      # A script-level const that is already initialized never changes: its value is a constant.
+      if b.kind == :lexical && b.decl_const && (c.attrs & ATTR_W) == 0 && c.value != JS_HOLE
+        cv = c.value
+        jit_keep(cv)
+        @a.mov_imm64(dst, wvalue_bits(cv) ## i64)
+        return nil
       jit_keep(c)
       cb = wvalue_bits(c) ## i64
       @a.mov_imm64(R_X9, cb - 4)
@@ -14719,6 +15686,7 @@ OSR_RETURN = 2
         @a.mov_imm64(R_X2, wvalue_bits(b.slot) ## i64)
         call_rt(RT_ENV_GET)
         @a.mov_r(dst, R_X0) if dst != R_X0
+      emit_tdz_check(b, dst) if b.tdz
       return nil
     if b.slot >= 0
       @a.ldr_x(R_X1, R_SP, JF_SLOT_ENV)
@@ -15650,6 +16618,12 @@ OSR_RETURN = 2
   -> gen_assign_any(e)
     op = e.str
     t = e.a
+    if t.kind == :array_pattern || t.kind == :object_pattern
+      gen_expr_any(e.b)
+      e_off = push_x(R_X0)
+      gen_bind_pattern(t, e_off, false, false)
+      pop_x(R_X0)   # (the value of the assignment is its right side)
+      return nil
     if t.kind == :ident
       b = t.x.binding
       if op == "="
@@ -18240,7 +19214,7 @@ OSR_RETURN = 2
           l_str_rt = @a.new_label
           l_str_done = @a.new_label
           @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
           @a.mov_imm64(R_X11, wvalue_bits(fv) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_str_slow)
@@ -18273,7 +19247,7 @@ OSR_RETURN = 2
         l_str_rt = @a.new_label
         l_str_done = @a.new_label
         @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-        @a.ldr_x(R_X10, R_X9, 8)
+        @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
         @a.mov_imm64(R_X11, wvalue_bits(fv) ## i64)
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_str_slow)
@@ -18295,7 +19269,7 @@ OSR_RETURN = 2
           @a.b(l_str_done)
           @a.bind(l_str_tostr)
           @a.mov_r(R_X1, R_X12)
-          call_rt(RT_TO_STRING)
+          call_rt(RT_STRING_FN)
           @a.b(l_str_done)
           @a.bind(l_str_slow)
           @a.str_x(R_X12, R_SP, av_off)
@@ -18339,7 +19313,7 @@ OSR_RETURN = 2
             l_fac_slow = @a.new_label
             l_fac_done = @a.new_label
             @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-            @a.ldr_x(R_X10, R_X9, 8)
+            @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
             @a.mov_imm64(R_X11, wvalue_bits(fv) ## i64)
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_fac_slow)
@@ -18417,7 +19391,7 @@ OSR_RETURN = 2
           l_sr_slow = @a.new_label
           l_sr_done = @a.new_label
           @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
           @a.mov_imm64(R_X0, wvalue_bits(fv) ## i64)
           @a.cmp_r(R_X10, R_X0)
           @a.b_cond(CC_NE, l_sr_slow)
@@ -18465,7 +19439,7 @@ OSR_RETURN = 2
           l_f2_slow = @a.new_label
           l_f2_done = @a.new_label
           @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
           @a.mov_imm64(R_X11, wvalue_bits(fv) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_f2_slow)
@@ -18593,7 +19567,7 @@ OSR_RETURN = 2
       l_slow = @a.new_label
       l_done = @a.new_label
       @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-      @a.ldr_x(R_X0, R_X9, 8)
+      @a.ldr_x(R_X0, R_X9, jit_gcell_off(cell))
       @a.mov_imm64(R_X10, wvalue_bits(fv) ## i64)
       @a.cmp_r(R_X0, R_X10)
       @a.b_cond(CC_NE, l_slow)
@@ -18636,7 +19610,7 @@ OSR_RETURN = 2
     l_slow = @a.new_label
     l_done = @a.new_label
     @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-    @a.ldr_x(R_X0, R_X9, 8)
+    @a.ldr_x(R_X0, R_X9, jit_gcell_off(cell))
     @a.mov_imm64(R_X10, wvalue_bits(fv) ## i64)
     @a.cmp_r(R_X0, R_X10)
     @a.b_cond(CC_NE, l_slow)
@@ -19090,7 +20064,7 @@ OSR_RETURN = 2
         emit_slot_load(dst_x, R_X9, ci[4])
         return nil
       @a.mov_imm64(R_X9, (wvalue_bits(gc) ## i64) - 4)
-      @a.ldr_x(R_X14, R_X9, 8)
+      @a.ldr_x(R_X14, R_X9, jit_gcell_off(gc))
       @a.mov_imm64(dst_x, wvalue_bits(gv) ## i64)
       @a.cmp_r(R_X14, dst_x)
       @a.b_cond(CC_NE, l_slow)
@@ -19864,7 +20838,7 @@ OSR_RETURN = 2
       return false
     return false if !n.is_a?(JsNode)
     k = n.kind
-    return true if k == :call || k == :new
+    return true if k == :call || k == :new || k == :for_of || k == :array_pattern || k == :object_pattern || k == :try
     return false if k == :function || k == :arrow || k == :class
     ast_has_call?(n.a) || ast_has_call?(n.b) || ast_has_call?(n.c) || ast_has_call?(n.d) || ast_has_call?(n.list)
 
@@ -20872,7 +21846,7 @@ OSR_RETURN = 2
     if gcell_guard != nil && !gv_hoisted
       jit_keep(gcell_guard)
       @a.mov_imm64(R_X9, (wvalue_bits(gcell_guard) ## i64) - 4)
-      @a.ldr_x(R_X10, R_X9, 8)
+      @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell_guard))
       @a.mov_imm64(R_X11, wvalue_bits(gv) ## i64)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_slow)
@@ -21476,7 +22450,7 @@ OSR_RETURN = 2
       emit_box_i32(R_X0, R_X12)
       @a.b(l_done)
       @a.bind(l_io_miss)
-      @a.mov_imm64(R_X0, wvalue_bits(~-1.0) ## i64)
+      @a.mov_imm64(R_X0, wvalue_bits(~0.0 - ~1.0) ## i64)
       @a.b(l_done)
       @a.bind(l_io_rt)
     call_rt(RT_STR_INDEXOF)
@@ -21523,7 +22497,7 @@ OSR_RETURN = 2
     emit_box_i32(R_X0, R_X13)
     @a.b(l_done)
     @a.bind(l_aio_miss)
-    @a.mov_imm64(R_X0, wvalue_bits(~-1.0) ## i64)
+    @a.mov_imm64(R_X0, wvalue_bits(~0.0 - ~1.0) ## i64)
     @a.b(l_done)
     @a.bind(l_aio_rt)
     call_rt(RT_ARR_INDEXOF)
@@ -21925,7 +22899,7 @@ OSR_RETURN = 2
           else
             used_slow_sc = true
             @a.mov_imm64(R_X9, (wvalue_bits(cell_sc) ## i64) - 4)
-            @a.ldr_x(R_X10, R_X9, 8)
+            @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell_sc))
             @a.mov_imm64(R_X11, wvalue_bits(gv_sc) ## i64)
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_in_slow)
@@ -22646,7 +23620,7 @@ OSR_RETURN = 2
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow_na)
         @a.mov_imm64(R_X9, (wvalue_bits(cell_na) ## i64) - 4)
-        @a.ldr_x(R_X10, R_X9, 8)
+        @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell_na))
         @a.mov_imm64(R_X11, wvalue_bits(arr_ctor) ## i64)
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_slow_na)
@@ -22691,7 +23665,7 @@ OSR_RETURN = 2
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_slow_mc)
           @a.mov_imm64(R_X9, (wvalue_bits(cell_na) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell_na))
           @a.mov_imm64(R_X11, wvalue_bits(ctor_c) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow_mc)
@@ -22776,7 +23750,7 @@ OSR_RETURN = 2
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow)
         @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-        @a.ldr_x(R_X10, R_X9, 8)
+        @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
         @a.mov_imm64(R_X11, wvalue_bits(fv) ## i64)
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_slow)
@@ -22793,7 +23767,7 @@ OSR_RETURN = 2
             gprop_offs[fidx] = push_x(R_X10)
           else
             @a.mov_imm64(R_X9, (wvalue_bits(sp[0]) ## i64) - 4)
-            @a.ldr_x(R_X10, R_X9, 8)
+            @a.ldr_x(R_X10, R_X9, jit_gcell_off(sp[0]))
             @a.mov_imm64(R_X11, wvalue_bits(sp[1]) ## i64)
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_slow)
@@ -23015,7 +23989,7 @@ OSR_RETURN = 2
               @a.cmp_r(R_X10, R_X11)
               @a.b_cond(CC_NE, l_slow)
             @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-            @a.ldr_x(R_X10, R_X9, 8)
+            @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
             @a.mov_imm64(R_X11, wvalue_bits(fv_g) ## i64)
             @a.cmp_r(R_X10, R_X11)
             @a.b_cond(CC_NE, l_slow)
@@ -23669,7 +24643,7 @@ OSR_RETURN = 2
       emit_box_i32(R_X0, R_X12)
       @a.b(l_done)
       @a.bind(l_io1_miss)
-      @a.mov_imm64(R_X0, wvalue_bits(~-1.0) ## i64)
+      @a.mov_imm64(R_X0, wvalue_bits(~0.0 - ~1.0) ## i64)
       @a.b(l_done)
       @a.bind(l_io1_rt)
       call_rt(RT_STR_INDEXOF)
@@ -23692,7 +24666,7 @@ OSR_RETURN = 2
       emit_box_i32(R_X0, R_X12)
       @a.b(l_done)
       @a.bind(l_io2_miss)
-      @a.mov_imm64(R_X0, wvalue_bits(~-1.0) ## i64)
+      @a.mov_imm64(R_X0, wvalue_bits(~0.0 - ~1.0) ## i64)
       @a.b(l_done)
       @a.bind(l_io2_rt)
       call_rt(RT_STR_INDEXOF2)
@@ -24672,7 +25646,7 @@ OSR_RETURN = 2
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_slow)
     @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-    @a.ldr_x(R_X10, R_X9, 8)
+    @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
     @a.mov_imm64(R_X11, wvalue_bits(r.promise_ctor) ## i64)
     @a.cmp_r(R_X10, R_X11)
     @a.b_cond(CC_NE, l_slow)
@@ -24948,7 +25922,7 @@ OSR_RETURN = 2
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_slow)
     @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-    @a.ldr_x(R_X10, R_X9, 8)
+    @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
     @a.mov_imm64(R_X11, wvalue_bits(arr_ctor) ## i64)
     @a.cmp_r(R_X10, R_X11)
     @a.b_cond(CC_NE, l_slow)
@@ -25019,7 +25993,7 @@ OSR_RETURN = 2
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_slow)
     @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-    @a.ldr_x(R_X10, R_X9, 8)
+    @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
     @a.mov_imm64(R_X11, wvalue_bits(obj_ctor) ## i64)
     @a.cmp_r(R_X10, R_X11)
     @a.b_cond(CC_NE, l_slow)
@@ -25326,7 +26300,7 @@ OSR_RETURN = 2
         jit_keep(cell)
         jit_keep(ci[0])
         @a.mov_imm64(R_X9, (wvalue_bits(cell) ## i64) - 4)
-        @a.ldr_x(R_X10, R_X9, 8)
+        @a.ldr_x(R_X10, R_X9, jit_gcell_off(cell))
         @a.mov_imm64(R_X11, wvalue_bits(ci[0]) ## i64)
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_slow)
@@ -25370,7 +26344,7 @@ OSR_RETURN = 2
           jit_keep(ctor_cell)
           jit_keep(ci[0])
           @a.mov_imm64(R_X9, (wvalue_bits(ctor_cell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(ctor_cell))
           @a.mov_imm64(R_X11, wvalue_bits(ci[0]) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow)
@@ -25395,7 +26369,7 @@ OSR_RETURN = 2
           jit_keep(ctor_cell)
           jit_keep(ci[0])
           @a.mov_imm64(R_X9, (wvalue_bits(ctor_cell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(ctor_cell))
           @a.mov_imm64(R_X11, wvalue_bits(ci[0]) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow)
@@ -25432,7 +26406,7 @@ OSR_RETURN = 2
           jit_keep(gcell)
           jit_keep(gfv)
           @a.mov_imm64(R_X9, (wvalue_bits(gcell) ## i64) - 4)
-          @a.ldr_x(R_X10, R_X9, 8)
+          @a.ldr_x(R_X10, R_X9, jit_gcell_off(gcell))
           @a.mov_imm64(R_X11, wvalue_bits(gfv) ## i64)
           @a.cmp_r(R_X10, R_X11)
           @a.b_cond(CC_NE, l_slow)
@@ -26261,11 +27235,32 @@ OSR_RETURN = 2
           pop_x(R_X1)
           call_rt(RT_STR_CAT)
       i += 1
+    emit_flatten_if_rope() if !first
     if first
       s = ""
       jit_keep(s)
       @a.mov_imm64(R_X0, wvalue_bits(s) ## i64)
     nil
+
+  # The string in x0 made flat if the concatenations left a rope: tier 0 builds a template in
+  # one buffer, and a rope misses the flat-string fast paths of every later string or regex
+  # operation on it (regex_mix's run() was ~20% slower on lines a compiled template built).
+  -> emit_flatten_if_rope
+    l_rope = @a.new_label
+    l_done = @a.new_label
+    @a.tst_wobj_bad(R_X0)
+    @a.b_cond(CC_NE, l_done)           # a tagged value: a flat string
+    @a.cbz_x(R_X0, l_done)
+    @a.ldrb(R_X9, R_X0, 0)
+    @a.cmp_wi(R_X9, 9)                 # W_TYPE_ROPE
+    @a.b_cond(CC_EQ, l_rope)
+    @a.bind(l_done)
+    cb = ->()
+      @a.bind(l_rope)
+      @a.mov_r(R_X1, R_X0)
+      call_rt(RT_STR_FLAT)
+      @a.b(l_done)
+    add_cold_stub(cb)
 
   -> release
     if @a != nil
@@ -26323,25 +27318,29 @@ OSR_RETURN = 2
       if jan[0] && jan[1][:has_bigint] && jan[1][:reads_arr]
         return false
   if !jf.is_a?(JaFunc) || !jit_eligible_fn?(jf)
+    ccall("w_eputs", "\[js-jit] not eligible " + jf.name.to_s) if JIT_DEBUG[0] && jf.is_a?(JaFunc)
     code.jit_state = -1
     return false
   code.jit_state = -1   # prevent re-entrant compile loops
   jt0 = JS_PROF_ON[0] ? clock() : ~0.0
-  an = JS:JitAnalyzer.new(jf, false, nil)
-  info = an.analyze(nil, warm_args)
-  an.release
-  comp = JS:JitCompiler.new(info)
-  fp = comp.compile_fn()
-  fast_off = comp.fast_entry_off
-  rep_off = comp.repeat_entry_off
-  vs_off = comp.vs_entry_off
-  vs_sig = info.vs_fn_sig
-  fast_rec = info.fast_rec
-  sra_vs_n = info.sra_vs.size
-  mono_sh_d = info.mono_arr_num_sh
-  ri = fp != 0 ? jit_region_analyze(jf, info) : nil
-  comp.release
-  info.release
+  # A failure inside the compiler leaves the function in tier 0; it never reaches the script.
+  parts = nil
+  failed = [false]
+  begin
+    parts = jit_compile_fn_parts(jf, warm_args)
+  rescue ex
+    failed[0] = true
+    ccall("w_eputs", "\[js-jit] compiler error in " + jf.name.to_s + ": " + (ex.is_a?(String) ? ex : ex.message.to_s)) if JIT_DEBUG[0]
+  return false if failed[0] || parts == nil
+  fp = parts[0]
+  fast_off = parts[1]
+  rep_off = parts[2]
+  vs_off = parts[3]
+  vs_sig = parts[4]
+  fast_rec = parts[5]
+  sra_vs_n = parts[6]
+  mono_sh_d = parts[7]
+  ri = parts[8]
   js_prof_jit_done(code, fp != 0, (clock() - jt0) * ~1000.0) if JS_PROF_ON[0]
   if fp == 0
     return false
@@ -26350,7 +27349,7 @@ OSR_RETURN = 2
     jit_keep(ri)
     code.region_info = ri
     code.jit_fast_fp = 0
-  elsif jf.has_tail
+  elsif jf.has_tail || jit_generic_params?(jf)
     code.jit_fast_fp = 0
   else
     code.jit_fast_fp = fast_off >= 0 ? (fp + fast_off) : fp
@@ -26362,6 +27361,18 @@ OSR_RETURN = 2
   code.jit_state = 1
   ccall("w_eputs", "\[js-jit] compiled fn " + jf.name.to_s + " (" + fast_rec.to_s + " rep=" + (rep_off >= 0).to_s + " vs=" + (vs_off >= 0).to_s + " mono=" + (mono_sh_d != 0).to_s + " sra_vs=" + sra_vs_n.to_s + " region=" + (ri != nil ? ri[0].to_s : "no") + ")") if JIT_DEBUG[0]
   true
+
+# Analyze and compile jf: [fp, fast_off, rep_off, vs_off, vs_sig, fast_rec, sra_vs_n, mono_sh, region_info].
+-> jit_compile_fn_parts(jf, warm_args)
+  an = JS:JitAnalyzer.new(jf, false, nil)
+  info = an.analyze(nil, warm_args)
+  an.release
+  comp = JS:JitCompiler.new(info)
+  fp = comp.compile_fn()
+  r = [fp, comp.fast_entry_off, comp.repeat_entry_off, comp.vs_entry_off, info.vs_fn_sig, info.fast_rec, info.sra_vs.size, info.mono_arr_num_sh, fp != 0 ? jit_region_analyze(jf, info) : nil]
+  comp.release
+  info.release
+  r
 
 JIT_SET_BIT_TBLS = {}
 JIT_RECOMP_CNT = {}
@@ -26439,22 +27450,58 @@ JIT_OLD_FAST_FPS = {}
   act.caller = prev
   JS_CUR_ACT[0] = act
   res = nil
+  fo_mark = JIT_FOROF_OPEN.size
   begin
     res = wvalue_from_bits(jit_raw_call8(code.jit_fp ## i64, wvalue_bits(f) ## i64, wvalue_bits(this) ## i64, argc ## i64, wvalue_bits(a0) ## i64, wvalue_bits(a1) ## i64, wvalue_bits(a2) ## i64, wvalue_bits(a3) ## i64, wvalue_bits(more) ## i64))
   rescue ex
+    jit_forof_unwind(fo_mark) if JIT_FOROF_OPEN.size > fo_mark
     js_arena_leave(prom_cells) if use_arena
     JS_CALL_DEPTH[0] = d - 1
     JS_CUR_ACT[0] = prev
     wk_release(act)
     raise ex
+  # (only a mid-body bail-out returns with records still listed)
+  while JIT_FOROF_OPEN.size > fo_mark
+    JIT_FOROF_OPEN.pop
   js_arena_leave(prom_cells) if use_arena
   JS_CALL_DEPTH[0] = d - 1
   JS_CUR_ACT[0] = prev
   wk_release(act)
   if js_is_slow_bits(wvalue_bits(res) ## i64) != 0
     JS_NEW_TARGET[0] = nt
+    jit_note_bail(code)
     return wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
   res
+
+# Compiled code that keeps sending calls back to tier 0 from its entry guards (an argument
+# that stopped being an int32, a global that changed): at the 16th bail, recompile it without
+# argument speculation and with the guards' current values; at most twice per function (bails
+# that outlive that come from guards a recompile does not change).
+JIT_BAILS = {}
+JIT_BAIL_RECOMPS = {}
+
+-> jit_note_bail(code)
+  jf = code.node
+  return nil if !jf.is_a?(JaFunc) || (JIT_BAIL_RECOMPS[jf] || 0) >= 2
+  n = (JIT_BAILS[code] || 0) + 1
+  JIT_BAILS[code] = n
+  if n >= 16
+    JIT_BAILS[code] = 0
+    JIT_BAIL_RECOMPS[jf] = (JIT_BAIL_RECOMPS[jf] || 0) + 1
+    JIT_NO_PARAM_SPEC[jf] = true
+    jit_recompile_fn(code)
+  nil
+
+-> jit_compile_osr_loop(s, act)
+  an = JS:JitAnalyzer.new(act.f, true, s)
+  info = an.analyze(act)
+  an.release
+  comp = JS:JitCompiler.new(info)
+  fp = comp.compile_osr(act)
+  comp.release
+  ccall("w_eputs", "\[js-jit] OSR loop compiled in " + act.f.name.to_s + " (sra_obj=" + info.sra_objs.size.to_s + " sra_clos=" + info.sra_clos.size.to_s + " ta=" + info.ta_invariants.size.to_s + ")") if JIT_DEBUG[0] && fp != 0
+  info.release
+  fp
 
 -> jit_osr_compiled?(s)
   s.osr_fp > 0
@@ -26464,7 +27511,16 @@ JIT_OLD_FAST_FPS = {}
   nloc = act.f.nlocals
   locs.push(nil) if locs.size <= nloc
   lptr = jit_arr_slots_ptr(wvalue_bits(locs) ## i64)
-  rc = jit_raw_call4(fp ## i64, lptr, wvalue_bits(act.env) ## i64, wvalue_bits(act.this) ## i64, wvalue_bits(act.fobj) ## i64)
+  fo_mark = JIT_FOROF_OPEN.size
+  rc = 0
+  begin
+    rc = jit_raw_call4(fp ## i64, lptr, wvalue_bits(act.env) ## i64, wvalue_bits(act.this) ## i64, wvalue_bits(act.fobj) ## i64)
+  rescue ex
+    jit_forof_unwind(fo_mark) if JIT_FOROF_OPEN.size > fo_mark
+    raise ex
+  # (only a mid-loop bail-out returns with records still listed)
+  while JIT_FOROF_OPEN.size > fo_mark
+    JIT_FOROF_OPEN.pop
   if rc == OSR_RETURN
     act.rv = locs[nloc]
     act.sig = WK_RETURN
@@ -26481,17 +27537,14 @@ JIT_OLD_FAST_FPS = {}
     if !jit_eligible_osr_loop?(s, act)
       s.osr_fp = -1
       return OSR_DEOPT
-    an = JS:JitAnalyzer.new(act.f, true, s)
-    info = an.analyze(act)
-    an.release
-    comp = JS:JitCompiler.new(info)
-    fp = comp.compile_osr(act)
-    comp.release
-    if fp == 0
-      info.release
-      s.osr_fp = -1
-      return OSR_DEOPT
-    ccall("w_eputs", "\[js-jit] OSR loop compiled in " + act.f.name.to_s + " (sra_obj=" + info.sra_objs.size.to_s + " sra_clos=" + info.sra_clos.size.to_s + " ta=" + info.ta_invariants.size.to_s + ")") if JIT_DEBUG[0]
-    info.release
+    s.osr_fp = -1   # (until compiled; a compiler failure leaves the loop in tier 0)
+    fpa = [0]
+    begin
+      fpa[0] = jit_compile_osr_loop(s, act)
+    rescue ex
+      fpa[0] = 0
+      ccall("w_eputs", "\[js-jit] compiler error in OSR loop of " + act.f.name.to_s + ": " + (ex.is_a?(String) ? ex : ex.message.to_s)) if JIT_DEBUG[0]
+    fp = fpa[0]
+    return OSR_DEOPT if fp == 0
     s.osr_fp = fp
   jit_run_osr_fp(fp, act)

@@ -175,8 +175,23 @@ RT_SM_FAST2         = 153 # (sc, fn, a0) -> Promise (direct zero-dispatch 2-awai
 RT_K_HTMLDDA_PTR    = 154 # Raw ptr to JS_HTMLDDA_FLAG i64[1] (0 until any IsHTMLDDA created!)
 RT_K_SP_BASE        = 155 # Entry native sp base for Tier-0 + JIT stack-overflow guard
 RT_K_SP_FLOOR       = 156 # Native sp floor guard (4 MB below entry sp) for Tier-0 walker
+RT_FOROF_OPEN       = 180 # (iterable, sfx) -> undefined (plain array, built-in iteration) or its IterRecord
+RT_FOROF_STEP       = 181 # (rec) -> next value or JS_ITER_DONE
+RT_FOROF_CLOSE      = 182 # (rec) -> undefined (IteratorClose for break / return)
+RT_FOROF_AT         = 183 # (arr, i) -> element i ([[Get]]) or JS_ITER_DONE past the end
+RT_TDZ_ERR          = 184 # (name) -> throws the ReferenceError for a binding read or written before its declaration
+RT_DESTR_NULLISH    = 185 # (v) -> throws the TypeError for destructuring undefined / null
+RT_DESTR_REST       = 186 # (arr, rec, i) -> array of the remaining elements / iterator values (`[a, ...rest]`)
+RT_OBJ_REST         = 187 # (v, used_keys) -> new object of v's other own enumerable properties (`{a, ...rest}`)
+RT_TO_PROPKEY       = 188 # (v) -> ToPropertyKey(v)
+RT_SPREAD_PUSH      = 189 # (arr, iterable) -> arr with every value of iterable appended (`...x` in calls and arrays)
+RT_REST_ARGS        = 190 # (i, argc, more, a0, a1, a2, a3) -> array of arguments i.. (rest parameter)
+RT_TRY_CATCH        = 192 # (ex, mark, mode) -> the caught exception ex (mode 0: as a JS value, 1: as raised)
+RT_RERAISE          = 193 # (ex) -> raises ex again (the end of a `finally` entered by an exception)
+RT_STRING_FN        = 194 # (v) -> String(v) (a Symbol gives its description string; ToString would throw)
+RT_STR_FLAT         = 195 # (s) -> s as one flat string (a rope's bytes copied once)
 
-JIT_RT_TBL = i64[160]
+JIT_RT_TBL = i64[200]
 JIT_RT_KEEP = []
 JIT_RT_READY = [false]
 
@@ -191,6 +206,26 @@ fn jit_ptr_w_array_new_inline() () i64
   ll <<~IR
     %p = ptrtoint ptr @w_array_new_inline to i64
     ret i64 %p
+  IR
+
+# The C entry points compiled `try` uses, as a Tungsten `begin` does: w_exception_push (a frame
+# on the exception stack), w_exception_pop, _setjmp, w_exception_error. In JIT_EXC_FNS[0..3].
+JIT_EXC_FNS = i64[4]
+fn jit_exc_fns_fill(t) (i64) i64
+  ll <<~IR
+    %p = inttoptr i64 %t to ptr
+    %v0 = ptrtoint ptr @w_exception_push to i64
+    store i64 %v0, ptr %p, align 8
+    %e1 = getelementptr i64, ptr %p, i64 1
+    %v1 = ptrtoint ptr @w_exception_pop to i64
+    store i64 %v1, ptr %e1, align 8
+    %e2 = getelementptr i64, ptr %p, i64 2
+    %v2 = ptrtoint ptr @_setjmp to i64
+    store i64 %v2, ptr %e2, align 8
+    %e3 = getelementptr i64, ptr %p, i64 3
+    %v3 = ptrtoint ptr @w_exception_error to i64
+    store i64 %v3, ptr %e3, align 8
+    ret i64 0
   IR
 
 # Helper: extract the 16-bit WObject.class_id from an object WValue.
@@ -779,6 +814,135 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
   JIT_RT_TBL[idx] = jit_cl_fn(wvalue_bits(cl) ## i64)
   nil
 
+# ---- for-of in compiled code ----
+# Iterator records of the compiled for-of loops now running, innermost last. A loop pops its
+# record when it finishes or closes it; an exception that leaves compiled code closes (quietly)
+# the ones opened since that code was entered (jit_forof_unwind).
+JIT_FOROF_OPEN = []
+
+# Is iterating a plain array still the built-in iteration (no user `next`, iterator, or `return`)?
+# (The answer for an array without own properties stays valid while no prototype changes:
+# JIT_PRISTINE_AT remembers [JS_EPOCH, realm] of the last full check that said yes.)
+JIT_PRISTINE_AT = [-1, nil]
+
+-> jit_forof_pristine?(a)
+  r = js_realm()
+  plain = (js_array_flags(a) & JS_AF_EXT) == 0
+  return true if plain && JS_EPOCH[0] == JIT_PRISTINE_AT[0] && r == JIT_PRISTINE_AT[1] && js_array_proto(a) == r.array_proto
+  return false if !js_array_iter_pristine?(a)
+  aip = r.intrinsics["%ArrayIteratorPrototype%"]
+  return false if aip != nil && jhas_property?(aip, "return")
+  if plain && js_array_proto(a) == r.array_proto
+    JIT_PRISTINE_AT[0] = JS_EPOCH[0]
+    JIT_PRISTINE_AT[1] = r
+  true
+
+# (sfx: the " (evaluating '...')" tier 0 quotes for a nullish iterable; undefined: none)
+-> jit_forof_open(v, sfx)
+  return nil if js_array?(v) && jit_forof_pristine?(v)
+  js_throw_type((v == nil ? "undefined" : "null") + " is not an object" + js_to_string(sfx)) if sfx != nil && js_nullish?(v)
+  rec = js_get_iterator(v)
+  JIT_FOROF_OPEN.push(rec)
+  rec
+
+-> jit_forof_drop(rec)
+  n = JIT_FOROF_OPEN.size
+  JIT_FOROF_OPEN.pop if n > 0 && JIT_FOROF_OPEN[n - 1] == rec
+  nil
+
+-> jit_forof_step(rec)
+  v = js_iter_step(rec)
+  jit_forof_drop(rec) if v == JS_ITER_DONE
+  v
+
+-> jit_forof_close(rec)
+  jit_forof_drop(rec)
+  js_iter_close(rec)
+  nil
+
+# Element i of an array as its built-in iterator reads it (length re-read every step).
+-> jit_forof_at(a, i)
+  ii = js_to_number(i).to_i
+  return JS_ITER_DONE if ii >= js_arr_len(a)
+  js_arr_elem(a, ii)
+
+# `[a, ...rest] = v`: the rest of an array read by index (from element i; i < 0 once the
+# iteration is done), or the rest of an iterator's values.
+-> jit_destr_rest(a, rec, i)
+  out = []
+  if rec != nil
+    while true
+      x = jit_forof_step(rec)
+      break if x == JS_ITER_DONE
+      out.push(x)
+  else
+    j = js_to_number(i).to_i
+    if j >= 0
+      while j < js_arr_len(a)
+        out.push(js_arr_elem(a, j))
+        j += 1
+  js_mark_array(out)
+
+# `{a, b, ...rest} = v`: v's own enumerable properties other than `used`, in a new object.
+-> jit_obj_rest(v, used)
+  o = js_new_object(js_realm().object_proto)
+  src = js_object?(v) ? v : js_realm().wrap_primitive(v)
+  ks = jown_keys(src)
+  j = 0
+  while j < ks.size
+    kk = ks[j]
+    if !used.include?(kk) && jenumerable?(src, kk)
+      o.define(kk, jget(src, kk, v), ATTR_DEFAULT)
+    j += 1
+  o
+
+# `...v` in an argument list or array literal: append v's values to arr.
+-> jit_spread_push(arr, v)
+  if js_array?(v) && jit_forof_pristine?(v)
+    i = 0
+    while i < js_arr_len(v)
+      arr.push(js_arr_elem(v, i))
+      i += 1
+    return arr
+  js_for_of(v, ->(x) arr.push(x))
+  arr
+
+# The rest parameter: arguments i... of a call (a0..a3 in registers, all of them in `more`
+# when there are more than four).
+-> jit_rest_args(i, argc, more, a0, a1, a2, a3)
+  out = []
+  j = js_to_number(i).to_i
+  n = js_to_number(argc).to_i
+  while j < n
+    out.push(j == 0 ? a0 : (j == 1 ? a1 : (j == 2 ? a2 : (j == 3 ? a3 : more[j]))))
+    j += 1
+  js_mark_array(out)
+
+# Compiled `try`: the frame it pushed caught exception ex (and is popped). Close the for-of
+# iterators opened inside the try (above `mark`), and hand ex to the catch (mode 0: the JS value
+# thrown) or to the finally that rethrows it afterwards (mode 1: kept in JIT_PENDING).
+JIT_PENDING = []
+
+-> jit_try_catch(ex, mark, mode)
+  jit_forof_unwind(js_to_number(mark).to_i) if JIT_FOROF_OPEN.size > js_to_number(mark).to_i
+  raise ex if ex.is_a?(JS:TimeoutError)
+  if js_to_number(mode) != ~0.0
+    JIT_PENDING.shift if JIT_PENDING.size >= 64   # (a finally that ended with return/break dropped its exception)
+    JIT_PENDING.push(ex)
+    return ex
+  js_error_value(ex)
+
+-> jit_reraise(ex)
+  n = JIT_PENDING.size
+  JIT_PENDING.pop if n > 0 && JIT_PENDING[n - 1] == ex
+  raise ex
+
+# An exception is leaving compiled code entered when JIT_FOROF_OPEN held `mark` records.
+-> jit_forof_unwind(mark)
+  while JIT_FOROF_OPEN.size > mark
+    js_iter_close_quiet(JIT_FOROF_OPEN.pop)
+  nil
+
 -> jit_arr_push_slow(a, v)
   if js_growable_array?(a)
     if JS_ARENA_STATE[0] != 0 && jsr_arr_is_arena(wvalue_bits(a) ## i64) != 0
@@ -875,13 +1039,14 @@ fn jit_fill_hole_ll(ab, n, hole_b) (i64 i64 i64) i64
   ccall("w_value_free_w", sb)
   r
 
+# (flat, as tier 0's template builder gives: a rope would miss the string fast paths)
 -> jit_tpl1(pre, v, suf)
   sv = js_string?(v) ? v : js_to_string(v)
   if pre.size == 0
-    return suf.size == 0 ? sv : js_str_cat(sv, suf)
+    return ccall("w_rope_flatten", suf.size == 0 ? sv : js_str_cat(sv, suf))
   if suf.size == 0
-    return js_str_cat(pre, sv)
-  js_str_cat(js_str_cat(pre, sv), suf)
+    return ccall("w_rope_flatten", js_str_cat(pre, sv))
+  ccall("w_rope_flatten", js_str_cat(js_str_cat(pre, sv), suf))
 
 -> jit_str_len(s)
   (s.ascii? ? s.size : js_len(s)) + ~0.0
@@ -2160,6 +2325,22 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_PROXY_GET_INV,  ->(t, k, v) jit_proxy_get_inv(t, k, v))
   jit_reg(RT_PROXY_SET_INV,  ->(t, k, v, ok, st) jit_proxy_set_inv(t, k, v, ok, st))
   jit_reg(RT_SM_FAST2,       ->(sc, f, a0) js_sm_fast2_direct(sc, f, a0))
+  jit_reg(RT_FOROF_OPEN,     ->(v, sfx) jit_forof_open(v, sfx))
+  jit_reg(RT_FOROF_STEP,     ->(rec) jit_forof_step(rec))
+  jit_reg(RT_FOROF_CLOSE,    ->(rec) jit_forof_close(rec))
+  jit_reg(RT_FOROF_AT,       ->(a, i) jit_forof_at(a, i))
+  jit_reg(RT_TDZ_ERR,        ->(nm) js_throw_reference("Cannot access '" + js_to_string(nm) + "' before initialization."))
+  jit_reg(RT_DESTR_NULLISH,  ->(msg) js_throw_type(js_to_string(msg)))
+  jit_reg(RT_DESTR_REST,     ->(a, rec, i) jit_destr_rest(a, rec, i))
+  jit_reg(RT_OBJ_REST,       ->(v, used) jit_obj_rest(v, used))
+  jit_reg(RT_TO_PROPKEY,     ->(v) js_to_property_key(v))
+  jit_reg(RT_SPREAD_PUSH,    ->(arr, v) jit_spread_push(arr, v))
+  jit_reg(RT_REST_ARGS,      ->(i, argc, more, a0, a1, a2, a3) jit_rest_args(i, argc, more, a0, a1, a2, a3))
+  jit_reg(RT_TRY_CATCH,      ->(ex, mark, mode) jit_try_catch(ex, mark, mode))
+  jit_reg(RT_RERAISE,        ->(ex) jit_reraise(ex))
+  jit_reg(RT_STRING_FN,      ->(v) js_string_ctor([v], nil))
+  jit_reg(RT_STR_FLAT,       ->(s) ccall("w_rope_flatten", s))
+  jit_exc_fns_fill(jit_i64_ptr(JIT_EXC_FNS))
   jit_i64_ptr(JIT_RT_TBL)
 
 # ---- Native ARM64 Stable Bottom-Up Merge Sort for Non-NaN Biased-Double WValue Arrays ----

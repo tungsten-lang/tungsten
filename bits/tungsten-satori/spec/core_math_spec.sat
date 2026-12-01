@@ -120,7 +120,7 @@ import modular.divided_vacuum_support
 import modular.coordinate_vacuum
 import modular.determinant_character_mean
 import modular.determinant_frequency_rows
-import modular.determinant_frequency_kernel
+import modular.determinant_frequency_gauss
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1110,6 +1110,12 @@ import tested_denominators
 #axioms ResidueRepresentatives.det_unit_of_independent
 #axioms ResidueRepresentatives.det_fourier_unit_frequency
 #axioms TameFourierChart.determinant_unit_support
+#axioms cmat.is_val_gl_of_unit_det
+#axioms ResidueRepresentatives.det_fourier_gauss
+#axioms TameFourierChart.determinant_gauss_coefficient
+#axioms TameFourierChart.gauss_factor_ne_zero
+#axioms TameFourierChart.determinant_frequency_iff
+#axioms SplitPrincipalPlaces.sum_on_unit_frequencies
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

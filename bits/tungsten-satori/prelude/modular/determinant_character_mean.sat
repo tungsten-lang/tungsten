@@ -3,15 +3,18 @@
 import modular.tame_character_frame
 import modular.tame_block_vacuum
 
-+ csum.zero_of_eigen_permutation (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℂ) (c : ℂ)
-    (bounded : ∀ i<n, p i<n) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) (ne : c≠complex.one)
-    (scaled : ∀ i<n, f (p i)=complex.mul c (f i)) : csum n f=complex.zero
++ csum.of_bounded_injection (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℂ) (bounded : ∀ i<n, p i<n)
+    (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) : csum n (fun i => f (p i))=csum n f
   set pre := fun j i => i<n ∧ p i=j with hp; set g := fun j => choice (pre j) with hg
   have inv : ∀ j<n, g j<n ∧ p (g j)=j
     intro j jj; have ex : ∃ i : ℕ, pre j i := by rw [hp]; exact nat.surjective_of_injective n p bounded inj j jj
     have h := choice.spec (pre j) ex; rw [hg,hp]; rw [hp] at h; exact h
-  have same := csum.bij n p g f bounded (by intro j jj; exact (inv j jj).1)
-    (by intro i ii; have law := inv (p i) (bounded i ii); exact inj _ law.1 i ii law.2) (by intro j jj; exact (inv j jj).2)
+  exact csum.bij n p g f bounded (by intro j jj; exact (inv j jj).1) (by intro i ii; have law := inv (p i) (bounded i ii); exact inj _ law.1 i ii law.2) (by intro j jj; exact (inv j jj).2)
+
++ csum.zero_of_eigen_permutation (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℂ) (c : ℂ)
+    (bounded : ∀ i<n, p i<n) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) (ne : c≠complex.one)
+    (scaled : ∀ i<n, f (p i)=complex.mul c (f i)) : csum n f=complex.zero
+  have same := csum.of_bounded_injection n p f bounded inj
   have sum := csum.congr n (fun i => f (p i)) (fun i => complex.mul c (f i)) scaled
   rw [same,csum.scale_left] at sum
   by_contra nz; have left : complex.sub c complex.one≠complex.zero := by intro z; apply ne; exact cfs.eq_of_sub_eq_zero c complex.one z

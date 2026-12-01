@@ -223,6 +223,17 @@ import algebra.column_update
   intro i ii j jj; have up := mul_le_mul_right.nat r (i+1) r (by omega)
   have rep := cover.integral _ (bounds (i*r+j) (by nlinarith)); exact ⟨rep.1,rep.2 p w pw⟩
 
++ TameFourierChart.frequency_digit_lt (A : TameFourierChart) (Q : TamePlaceList) (r h k : ℕ) (pos : ∀ q<Q.count, 0<(A.residues q).count) (kk : k<Q.count) :
+    ∀ z<r*r, A.frequency_digit Q r h k z<(A.residues k).count
+  set m := r*r with hm
+  intro z zz; have mp : 0<m := by omega
+  have rad : ∀ u<Q.count*m, 0<A.entry_radix r u := by intro u uu; unfold TameFourierChart.entry_radix; rw [←hm]; exact pos (u/m) ((div_lt_iff_lt_mul.nat u Q.count m mp).mpr uu)
+  have hi := mul_le_mul_right.nat m (k+1) Q.count (by omega)
+  have digit := nfmk.digit_bound (A.entry_radix r) (Q.count*m) rad h (k*m+z) (by nlinarith)
+  have ij := div_mod_unique.nat (k*m+z) m k z (by ring) zz
+  unfold TameFourierChart.entry_radix at digit; rw [←hm,←ij.1] at digit
+  unfold TameFourierChart.frequency_digit; rw [←hm]; exact digit
+
 -> TameFourierChart.unit_frequency (A : TameFourierChart) (Q : TamePlaceList) (r h : ℕ) : Prop :=
   ∀ k<Q.count, (Q.place k) (cmat.det r (fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j))))=1
 
@@ -231,20 +242,13 @@ import algebra.column_update
     (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ∀ k<Q.count, ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) :
     ∀ h : ℕ, ¬A.unit_frequency Q B.columns h → (A.determinant_packet Q d N B psi).coefficient h=complex.zero
   intro h bad; by_contra nz; apply bad; intro k kk
-  set r := B.columns with hr; set m := r*r with hm
+  set r := B.columns with hr
   have pos : ∀ q<Q.count, 0<(A.residues q).count := by intro q qq; exact (chart.covers q qq).pos
   have prod := TameFourierChart.determinant_fourier_product A Q d N B psi h pos; rw [←hr] at prod
   set f := A.frequency_digit Q r h k with hf
   have local : (A.residues k).det_fourier_coefficient d N r (Q.place k) (A.scale k) (psi (Q.place k)) f≠complex.zero
     intro zero; apply nz; rw [prod]; apply cprod_c.zero_factor Q.count _ k kk; rw [←hf]; exact zero
-  have bounds : ∀ z<r*r, f z<(A.residues k).count
-    intro z zz; rw [←hm] at zz; have mp : 0<m := by omega
-    have rad : ∀ u<Q.count*m, 0<A.entry_radix r u := by intro u uu; unfold TameFourierChart.entry_radix; rw [←hm]; exact pos (u/m) ((div_lt_iff_lt_mul.nat u Q.count m mp).mpr uu)
-    have hi := mul_le_mul_right.nat m (k+1) Q.count (by omega)
-    have digit := nfmk.digit_bound (A.entry_radix r) (Q.count*m) rad h (k*m+z) (by nlinarith)
-    have ij := div_mod_unique.nat (k*m+z) m k z (by ring) zz
-    unfold TameFourierChart.entry_radix at digit; rw [←hm,←ij.1] at digit
-    rw [hf]; unfold TameFourierChart.frequency_digit; rw [←hm]; exact digit
+  have bounds : ∀ z<r*r, f z<(A.residues k).count := by rw [hf]; exact TameFourierChart.frequency_digit_lt A Q r h k pos kk
   obtain ⟨p,pw⟩ := places k kk
   have unit := ResidueRepresentatives.det_fourier_unit_frequency (A.residues k) d N p r (Q.place k) (A.scale k) (psi (Q.place k)) f dp d4 hn nd pw (chart.covers k kk) (chart.separated k kk) (chart.conductor k kk) (chars k kk) (nontrivial k kk) bounds local
   exact unit

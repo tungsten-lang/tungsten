@@ -37,6 +37,7 @@ import modular.cm_quotient_grade
 import modular.cm_phase_matrix
 import modular.cm_phase_axes
 import modular.cm_divided_grade
+import analysis.graded_family_tail
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4224,3 +4225,7 @@ import tested_denominators
 #axioms DividedBlock.class_quotient_grade
 #axioms cm_trace.first_strict_step
 #axioms cm_trace.first_shell_below_cutoffs
+
+#axioms grade_pair.trim_multiples
+#axioms cfam_sum.zero_prefix_tail
+#axioms cfam_sum.first_grade_discrepancy

@@ -374,6 +374,7 @@ import modular.cm_orthogonal_frame
 import modular.cm_theta_dim_one
 import modular.cm_theta_nonzero
 import modular.cm_theta_inversion
+import modular.cm_lattice_charts
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4449,3 +4450,13 @@ import modular.compact_fixed_values
 #axioms cti.exists_charted_theta_eq
 #axioms cti.exists_is_resolution_product
 #axioms cti.exists_is_theta_product_cm_curve
+#axioms ccl.enum
+#axioms ccl.charted_of
+#axioms ccl.charted_vacuum
+#axioms ccl.charted_rho_vacuum
+#axioms ccl.common_charts_of
+#axioms ccl.common_charts_body
+#axioms ccl.common_charts_twisted
+#axioms ccl.common_charts_star
+#axioms ccl.common_charts_vacuum
+#axioms ccl.not_charted_zero

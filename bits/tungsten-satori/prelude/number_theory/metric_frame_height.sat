@@ -1,0 +1,33 @@
+-- Heights of Gram determinants for a family of frames with a common column dimension.
+import algebra.hermitian_gram_denominator
+import algebra.hilbert_comparison
+import number_theory.height_numerator
+
++ MetricFrame.gram_height_of_hermitian_products (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w)
+    (S : α → MetricFrame) (d q a b k : ℕ) (qp : 0<q) (kp : 0<k) (u : α → ℕ) (positive : ∀ i, 0<u i)
+    (columns : ∀ i, (S i).dim=d) (metric : ∀ i, ∀ l<(S i).ambient, ∀ g<(S i).ambient, w i ((S i).metric l g)≤1)
+    (pairs : ∀ i, ∀ l<(S i).ambient, ∀ g<(S i).ambient, ∀ h<d, ∀ c<d,
+      w i (complex.mul (complex.of_real (((q^a)*(u i)^b:ℕ):ℝ)) (complex.mul ((S i).basis g c) (complex.conj ((S i).basis l h))))≤w i (complex.of_real (k:ℝ))) :
+    let det := fun i => cmat.det d ((S i).gram) in
+    (∀ L : ℕ, 0<L → (∀ i, vp (p i) (u i)≤vp (p i) L) → height_le p w ((d:ℝ)*((a:ℝ)*log (q:ℝ)+(b:ℝ)*log (L:ℝ)-log (k:ℝ))) det) ∧
+    height_le p w ((d:ℝ)*((a:ℝ)*log (q:ℝ)-log (k:ℝ))) (fun i => if (p i)∣(u i) then complex.zero else det i)
+  set det := fun i => cmat.det d ((S i).gram) with hd
+  have local : ∀ i, w i (complex.mul (complex.of_real (((q^(a*d))*(u i)^(b*d):ℕ):ℝ)) (det i))≤w i (complex.of_real ((k^d:ℕ):ℝ))
+    intro i; set M := (q^a)*(u i)^b with hM
+    have norm := cpadic_place.ultrametric (p i) (w i) (places i)
+    have law := MetricFrame.gram_bound_of_hermitian_products (S i) (w i) norm (M:ℝ) (w i (complex.of_real (k:ℝ))) (cpadic_place.nonneg (p i) (w i) (places i) _)
+    rw [columns i] at law
+    have pair := pairs i; rw [←hM] at pair; have volume := (law (metric i) pair).2
+    have size : (q^(a*d))*(u i)^(b*d)=M^d := by rw [hM,mul_pow.nat,pow_mul.nat,pow_mul.nat]
+    rw [size,hd,cast_pow.real,cast_pow.real,is_mult_seminorm.of_real_pow (w i) norm.1]; exact volume
+  have ht := height_le.of_varying_levels_with_divisor p w places q (a*d) (b*d) (k^d) qp (pow_pos.nat k d kp) u positive det local
+  have credit := log_pow.nat k d (by omega)
+  constructor
+  · intro L pos ord; have res := ht.1 L pos ord; rw [cast_mul.real,cast_mul.real,credit] at res
+    have align : (((a:ℝ)*(d:ℝ))*log (q:ℝ)+((b:ℝ)*(d:ℝ))*log (L:ℝ)-(d:ℝ)*log (k:ℝ))=(d:ℝ)*((a:ℝ)*log (q:ℝ)+(b:ℝ)*log (L:ℝ)-log (k:ℝ)) := by ring
+    rw [align] at res; exact res
+  · have res := ht.2; rw [cast_mul.real,credit] at res
+    have align : ((a:ℝ)*(d:ℝ))*log (q:ℝ)-(d:ℝ)*log (k:ℝ)=(d:ℝ)*((a:ℝ)*log (q:ℝ)-log (k:ℝ)) := by ring
+    rw [align] at res; simp only [hd] at res; exact res
+
+#axioms MetricFrame.gram_height_of_hermitian_products

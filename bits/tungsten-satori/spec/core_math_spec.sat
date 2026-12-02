@@ -2,6 +2,9 @@
 -- Verifies cross-domain imports and ZERO custom axioms across all 6 promoted prelude libraries:
 -- algebra, analysis, combinatorics, modular, number_theory, padic.
 
+import modular.cm_theta_sized_inversion
+import modular.cm_integral_lattice_index
+import modular.cm_packet_local_units
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4429,6 +4432,27 @@ import algebra.projected_period_columns
 #axioms period.constant_space.rank_le_arguments
 #axioms MetricFrame.project_columns_mem
 #axioms MetricFrame.projected_periods_mul
+#axioms nfmk.constant_radix_size
+#axioms cint_comb.scale_int
+#axioms ccm_lattice.comb_cong_iff
+#axioms ccm_lattice.scalar_residue_table
+#axioms ctd.rep_system.size_le
+#axioms ctd.rep_system.size_eq
+#axioms ctd.rep_system.tower
+#axioms ctd.scaled_group.subgroup
+#axioms ctd.rep_system.scale
+#axioms ctd.rep_system.scalar_index
+#axioms ctd.rep_system.change_subgroup
+#axioms ctd.integer_rows.subgroup
+#axioms ccm_cong.inv_difference
+#axioms ctd.integer_rows.representatives
+#axioms cfi.integer_subtable
+#axioms cfi.rational_scalar_index
+#axioms CMThetaQuotient.at_level.size_eq
+#axioms cfi.scalar_representatives_sized
+#axioms cti.reconstructs_of_reps
+#axioms ctu.sized_theta_inversion
+#axioms CMThetaQuotient.at_level.theta_inversion
 #axioms ctn.line_an_entire_theta
 #axioms ctn.line_an_theta
 #axioms ctn.line_an_of_charted
@@ -4470,3 +4494,24 @@ import algebra.projected_period_columns
 #axioms ctu.theta_vac_eq
 #axioms ctu.exists_charted_theta_eq
 #axioms ctu.exists_is_theta_product_cm_curve
+
+#axioms ctd.rep_system.intermediate
+#axioms ctd.rep_system.congr_groups
+#axioms cfi.norm_multiple
+#axioms ctd.norm_lattice_inclusions
+#axioms cfi.integral_representatives
+#axioms ctd.rep_system.conjugate_scale
+#axioms ctd.equal_index_of_square
+#axioms cfi.quadratic_conductor_size
+#axioms cfi.quadratic_representatives
+#axioms vp.two_prime_power
+
+#axioms cm_finite_phase.padic_unit
+#axioms cm_adelic.vacuum_padic_value
+#axioms FiniteVacuumPacket.act_padic_bound
+#axioms cm_split.modulate_padic_unit
+#axioms cprod_c.normalized_padic
+#axioms SplitPrincipalPlaces.frequency_coefficient_padic
+#axioms cpadic_place.prod_below_units
+#axioms SplitPrincipalPlaces.frequency_count_unit_away
+#axioms SplitPrincipalPlaces.adelic_packet_padic

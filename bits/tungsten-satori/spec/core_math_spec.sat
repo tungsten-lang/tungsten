@@ -489,6 +489,8 @@ import modular.compact_period_discrepancy
 import modular.compact_period_space
 import modular.fractional_grid_stabilizer
 import modular.split_grid_test
+import modular.stabilizer_period_balance
+import modular.tame_stabilizer_entries
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4368,3 +4370,10 @@ import modular.split_grid_test
 #axioms SplitPrincipalPlaces.stabilizer_compact_iff
 #axioms cmat.integral_of_fractional_grid
 #axioms SplitPrincipalPlaces.split_grid_test
+
+#axioms csum.mean_defect
+#axioms ClassValueFrame.period_mass_balance
+#axioms cfam_sum.contracted_basis
+
+#axioms TamePlaceList.intertwined_row_entry
+#axioms TamePlaceList.divided_stabilizer_entries

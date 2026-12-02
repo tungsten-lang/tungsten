@@ -1,0 +1,91 @@
+-- Schur series on complex Gaussian coordinates with an independent lattice rank.
+import modular.fractional_matrix_sum
+import modular.fock_rectangular_product
+import modular.scalar_theta_limit
+import algebra.column_span_frame
+import algebra.frame_transport
+import algebra.polynomial_line
+
++ gaussian.absolute_box_sum.change_rank (d e : ℕ) (v : ℕ → ℂ) (both : d=0 ↔ e=0) (abs : gaussian.absolute_box_sum d v) :
+    ctends_to (fun t => csum (gaussian.box_cut e t) v) (clim (fun t => csum (gaussian.box_cut d t) v))
+  by_cases zero : d=0
+  · have eq : e=d := by rw [zero,(both.mp zero)]; rw [eq]
+    obtain ⟨z,cv⟩ := abs.1; rw [clim.eq_of_tends_to _ z cv]; exact cv
+  · have covers : ∀ n : ℕ, n≠0 → ∀ k : ℕ, ∃ t : ℕ, ∃ j<gaussian.box_cut n t, j=k
+      intro n nn k; use k+1; use k; refine ⟨?_,rfl⟩; unfold gaussian.box_cut
+      have bd := pow_le_pow_right.nat (2*(k+1)+1) 1 n (by omega) (by omega); rw [pow_one.nat] at bd; omega
+    set D := fun (_ : ℕ) => True with hD
+    have ls : ∀ n : ℕ, cfam_list D n (fun k => k) := by intro n; apply cfs.id_list; intro j hj; rw [hD]
+    have all := gaussian.unordered_box_sum D d (fun k => k) (fun t => ls _) (by intro k hk; exact covers d zero k) v abs
+    exact cfam_sum.gaussian_boxes D e (fun k => k) v _ (fun t => ls _) (by intro k hk; exact covers e (by intro z; exact zero (both.mpr z)) k) all.2
+
+-> MetricFrame.fock (n : ℕ) : MetricFrame :=
+  MetricFrame.mk n n (fun i j => complex.mul (complex.of_real (1/2)) (cmat.id i j)) cmat.id
+
++ MetricFrame.fock_energy (n : ℕ) (x : Vec n) :
+    let F := MetricFrame.fock n in complex.re (cmat.pairing F.dim F.gram x x)=complex.re (cdot n x x)/2
+  set F := MetricFrame.fock n with hF
+  have dims : F.ambient=n ∧ F.dim=n := by rw [hF]; exact ⟨rfl,rfl⟩
+  have metric : F.metric=(fun i j => complex.mul (complex.of_real (1/2)) (cmat.id i j)) := by rw [hF]; rfl
+  have coord : ∀ i<n, F.synthesize x i=x i := by intro i hi; rw [hF]; exact cmat.apply_id_m50 n x i hi
+  have norm : cdot n (F.synthesize x) (F.synthesize x)=cdot n x x := by unfold cdot; apply csum.congr; intro i hi; rw [coord i hi]
+  rw [MetricFrame.gram_pairing,dims.1,metric,cmat.pairing_scalar_id,norm]; simp; ring
+
+-> SchurLetters.fock_samples (S : SchurLetters) (places : ℕ) (x : ℕ → Vec (S.variables)) : SchurThetaFamily :=
+  SchurThetaFamily.mk places 1 S (MetricFrame.fock S.variables) x (fun _ => 0)
+
++ SchurLetters.fock_samples_gaussian (S : SchurLetters) (p : ℕ) (x : ℕ → Vec (S.variables)) (k : ℕ) :
+    (S.fock_samples p x).gaussian_weight k=fock.vacuum S.variables (x k)
+  set T := S.fock_samples p x with hT; set F := MetricFrame.fock S.variables with hF
+  have data : T.frame=F ∧ T.point=x := by rw [hT,hF]; exact ⟨rfl,rfl⟩
+  have exp_eq : ∀ z : ℝ, -(z/2) = -z/2 := by intro z; ring
+  have E := MetricFrame.fock_energy S.variables (x k); rw [←hF] at E
+  unfold SchurThetaFamily.gaussian_weight fock.vacuum; rw [data.1,data.2,E,exp_eq]
+
++ SchurLetters.fock_samples_section (S : SchurLetters) (p : ℕ) (x : ℕ → Vec (S.variables)) (v : Vec (S.dim p)) (k : ℕ) :
+    (S.fock_samples p x).section_at v k=complex.mul (mvpoly.eval S.variables (S.degree p) (S.poly p v) (x k)) (fock.vacuum S.variables (x k))
+  set T := S.fock_samples p x with hT; set F := MetricFrame.fock S.variables with hF
+  have data : T.frame=F ∧ T.letters=S ∧ T.places=p ∧ T.point=x ∧ T.dim=S.dim p := by rw [hF,hT]; exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  have coord : ∀ i<S.variables, F.synthesize (x k) i=x k i := by intro i hi; rw [hF]; exact cmat.apply_id_m50 S.variables (x k) i hi
+  have eq := mvpoly.eval_congr_point S.variables (S.degree p) (S.poly p v) (F.synthesize (x k)) (x k) coord
+  rw [←eq,SchurLetters.eval_poly]; unfold SchurThetaFamily.section_at SchurThetaFamily.covector SchurLetters.gaussian_covector
+  rw [data.1,data.2.1,data.2.2.1,data.2.2.2.1,data.2.2.2.2,←csum.scale_right]; apply csum.congr; intro i hi
+  have E := MetricFrame.fock_energy S.variables (x k); rw [←hF] at E
+  unfold fock.vacuum; rw [E]; have exponent : -(complex.re (cdot S.variables (x k) (x k))/2)= -complex.re (cdot S.variables (x k) (x k))/2 := by ring
+  rw [exponent]; have mul : ∀ (r : ℝ) (u z : ℂ), complex.mul (complex.smul r u) z=complex.mul (complex.mul u z) (complex.of_real r) := by intro r u z; apply complex.ext <;> simp <;> ring
+  apply mul
+
++ SchurThetaFamily.series_at_rank (T : SchurThetaFamily) (rank : ℕ) (same_zero : rank=0 ↔ T.frame.dim=0)
+    (v wt q : ℕ → ℂ) (sections : ∀ k, T.section_at v k=q k) (abs : gaussian.absolute_box_sum rank (fun k => complex.mul (wt k) (q k))) :
+    ctends_to (T.partial v wt) (clim (gaussian.weighted_sum rank wt q)) ∧ T.series v wt=clim (gaussian.weighted_sum rank wt q)
+  have parts : T.partial v wt=(fun t => csum (gaussian.box_cut T.frame.dim t) (fun k => complex.mul (wt k) (q k)))
+    funext t; unfold SchurThetaFamily.partial SchurThetaFamily.cut; apply csum.congr; intro k hk; rw [sections k]
+  have conv := gaussian.absolute_box_sum.change_rank rank T.frame.dim (fun k => complex.mul (wt k) (q k)) same_zero abs
+  rw [←parts] at conv
+  have val : ctends_to (T.partial v wt) (clim (gaussian.weighted_sum rank wt q)) := conv
+  exact ⟨val,clim.eq_of_tends_to _ _ val⟩
+
++ gaussian.weighted_sum.scale_section (rank : ℕ) (wt p q : ℕ → ℂ) (c : ℂ) (at_point : ∀ k, p k=complex.mul c (q k)) :
+    clim (gaussian.weighted_sum rank wt p)=complex.mul c (clim (gaussian.weighted_sum rank wt q))
+  have shell : gaussian.weighted_sum rank wt p=(fun t => complex.mul c (gaussian.weighted_sum rank wt q t))
+    funext t; unfold gaussian.weighted_sum; rw [←csum.scale_left]; apply csum.congr; intro k hk; rw [at_point k]; ring
+  rw [shell,clim.scale]
+
++ SplitPrincipalPlaces.small_section_weight_bound (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (k : ℕ) :
+    complex.abs (V.section_weight Q d N B.small B.columns Y (V.small_datum Q B) g k)≤1
+  unfold SplitPrincipalPlaces.section_weight SplitPrincipalPlaces.small_datum
+  set Z := cmat.place_product B.columns (Y k) g with hZ
+  by_cases box : cmat.integral_box (V.ordinary Q d N) B.small B.columns Z
+  · rw [if_pos box]; by_cases hit : V.small_slice B Z ∧ Q.integral B.small B.columns Z
+    · rw [if_pos hit,complex.abs_one_eq]; linarith
+    · rw [if_neg hit,complex.abs_zero]; linarith
+  · rw [if_neg box,complex.abs_zero]; linarith
+
+#axioms gaussian.weighted_sum.scale_section
+#axioms SplitPrincipalPlaces.small_section_weight_bound
+#axioms gaussian.absolute_box_sum.change_rank
+#axioms MetricFrame.fock_energy
+#axioms SchurLetters.fock_samples_gaussian
+#axioms SchurLetters.fock_samples_section
+#axioms SchurThetaFamily.series_at_rank

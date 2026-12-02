@@ -86,6 +86,8 @@ import modular.relative_class_blocks
 import modular.class_block_congruence
 import modular.compact_weyl_scalars
 import modular.class_fixed_point_image
+import modular.class_theta_point_value
+import algebra.frame_coefficient_space
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5240,3 +5242,8 @@ import algebra.projected_period_columns
 #axioms cthj.usum_smul
 #axioms CompactWeylSection.period_row_smul
 #axioms ClassThetaKernel.fixed_point
+
+#axioms ClassThetaKernel.point_value_at
+#axioms ClassThetaKernel.normalize_rows_point
+#axioms MetricFrame.coefficient_space_gram
+#axioms MetricFrame.coefficient_space_regular

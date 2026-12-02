@@ -4389,6 +4389,7 @@ import modular.cartan_tensor_coordinates
 #axioms theta_block.period_pair.signed_matrix
 #axioms theta_block.common_right_kernel
 #axioms theta_block.period_pair.class_point_space
+#axioms theta_block.class_period_space.point_congr
 #axioms CartanBlock.integrated_reference_reading
 #axioms ClassValueFrame.mean_input_defect
 #axioms ClassValueFrame.signed_input_defect

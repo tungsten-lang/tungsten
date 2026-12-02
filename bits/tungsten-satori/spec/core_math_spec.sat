@@ -171,6 +171,7 @@ import modular.cm_nonunit_trace_grade
 import modular.cm_scalar_trace_grade
 import modular.divided_name_packet
 import modular.weil_selected_rows
+import modular.weil_compact_covariance
 import analysis.family_sum_multiples
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
@@ -3584,6 +3585,12 @@ import tested_denominators
 #axioms complex.weil_index_row
 #axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
 #axioms complex.indexed_multipliers_agree
+#axioms nfmk.digit_past
+#axioms SplitPrincipalPlaces.label_representative
+#axioms SplitPrincipalPlaces.weil_push_compact
+#axioms SplitPrincipalPlaces.refined_tensor.compact
+#axioms SplitPrincipalPlaces.refined_tensor.weil_compact
+#axioms SplitPrincipalPlaces.divided_name_packet.compact
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

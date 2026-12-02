@@ -267,6 +267,7 @@ import analysis.classical_landau_osc
 import analysis.darboux_euler_logcos
 import analysis.family_prod
 import analysis.family_sum
+import analysis.normalized_family_sum
 import analysis.goursat
 import analysis.holomorphic_analytic
 import analysis.open_mapping
@@ -1114,6 +1115,7 @@ import tested_denominators
 #axioms FiniteVacuumPacket.divided_principal_invariant
 #axioms cmat.field_sum_left_unitary
 #axioms cfam_sum.common_period_mean
+#axioms cfam_sum.normalized_family
 #axioms ClassValueFrame.period_point_coordinates
 #axioms nfmk.refine_coordinates
 #axioms nfmk.refine_sample_value

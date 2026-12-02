@@ -1,0 +1,18 @@
+-- One unit reading determines a scalar family of absolutely summable periods.
+import analysis.family_sum
+
++ cfam_sum.normalized_family (D : α → Prop) (term : α → ℂ) (raw : β → α → ℂ)
+    (scalar value : β → ℂ) (unit : β) (one : scalar unit=complex.one)
+    (scale : ∀ v x, D x → raw v x=complex.mul (scalar v) (term x))
+    (sums : ∀ v, cfam_sum D (raw v) (value v)) (abs : ∃ b : ℝ, cfam_abs D (raw unit) b) :
+    (∃ b : ℝ, cfam_abs D term b) ∧ cfam_sum D term (value unit) ∧ ∀ v, value v=complex.mul (scalar v) (value unit)
+  have domain : ∀ x, D x ↔ D x := by intro x; constructor <;> intro dx <;> exact dx
+  have same : ∀ x, D x → raw unit x=term x := by intro x dx; rw [scale unit x dx,one,complex.one_mul]
+  have total := cfam_sum.congr D D (raw unit) term (value unit) domain same (sums unit)
+  obtain ⟨b,bound⟩ := abs
+  refine ⟨⟨b,?_⟩,total,?_⟩
+  · exact cfam_abs.congr D D (raw unit) term b domain same bound
+  · intro v; have read := cfam_sum.congr D D (raw v) (fun x => complex.mul (scalar v) (term x)) (value v) domain (scale v) (sums v)
+    exact cfam_sum.unique D _ (value v) _ read (cfam_sum.const_mul D term (value unit) (scalar v) total)
+
+#axioms cfam_sum.normalized_family

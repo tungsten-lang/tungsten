@@ -44,6 +44,7 @@ import modular.complement_vacuum_integral
 import modular.divided_adelic_integral
 import modular.adelic_kernel_support
 import modular.adelic_kernel_denominator
+import modular.divided_kernel_cosets
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4825,3 +4826,13 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.kernel_divided_support
 #axioms SplitPrincipalPlaces.finite_kernel_integral_zero
 #axioms SplitPrincipalPlaces.finite_kernel_outer_period
+
+#axioms SplitDividedLattice.phase_inverse
+#axioms SplitDividedLattice.inverse_action_neg
+#axioms SplitDividedLattice.kernel_on_common_ball
+#axioms SplitDividedLattice.inverse_preserves_represented
+#axioms FiniteVacuumPacket.divided_common_coset
+#axioms SplitDividedLattice.common_ball_shift
+#axioms cm_adelic.represented_affine_shift
+#axioms SplitDividedLattice.common_ball_self
+#axioms SplitDividedLattice.common_ball_mean

@@ -80,6 +80,8 @@ import modular.cm_rational_theta_delta
 import modular.compact_weyl_section
 import modular.class_point_row
 import modular.represented_packet_level
+import modular.compact_weyl_period_row
+import modular.compact_stabilizer_identity
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5217,3 +5219,9 @@ import algebra.projected_period_columns
 #axioms CompactWeylSection.basis
 #axioms ClassValueFrame.point_row_congr
 #axioms FiniteVacuumPacket.represented_phase_denominator
+
+#axioms CompactWeylSection.valid_data
+#axioms CompactWeylSection.period_row_pair
+#axioms CompactWeylSection.period_class_point
+#axioms FockLetterLayout.left_identity
+#axioms schur.mixed_action.identity_apply

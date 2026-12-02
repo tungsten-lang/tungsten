@@ -34,6 +34,7 @@ import modular.prime_kernel_moments
 import modular.projected_column_rows
 import modular.source_column_samples
 import modular.source_schrodinger_integral
+import modular.source_column_fiber_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4705,3 +4706,12 @@ import algebra.projected_period_columns
 #axioms nfmk.haar_cylinder_unique
 #axioms SplitPrincipalPlaces.half_box_mode_eq
 #axioms SplitPrincipalPlaces.source_schrodinger_integral_eq
+
+#axioms nfmk.cylinder_integral.of_section
+#axioms nfmk.cylinder_integral.eval
+#axioms SplitPrincipalPlaces.source_packet_residue
+#axioms SplitPrincipalPlaces.source_column_sample_on_fiber
+#axioms SplitPrincipalPlaces.column_integral_rule.exists
+#axioms SplitPrincipalPlaces.source_fiber_integral_eq
+#axioms SplitPrincipalPlaces.source_schrodinger_integral_off
+#axioms SplitPrincipalPlaces.source_fiber_period

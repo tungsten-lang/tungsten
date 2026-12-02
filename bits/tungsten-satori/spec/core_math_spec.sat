@@ -372,6 +372,7 @@ import analysis.cm_fock_sections
 import analysis.theta_separation
 import modular.cm_orthogonal_frame
 import modular.cm_theta_dim_one
+import modular.cm_theta_nonzero
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4389,3 +4390,19 @@ import modular.cartan_class_period_space
 #axioms CartanBlock.integrated_reference_reading
 #axioms ClassValueFrame.mean_input_defect
 #axioms ClassValueFrame.signed_input_defect
+#axioms ctn.line_an_entire_theta
+#axioms ctn.line_an_theta
+#axioms ctn.line_an_of_charted
+#axioms ctn.theta_vac_strong
+#axioms ctn.charted_tw
+#axioms ctn.signed_shift_theta_tw
+#axioms ctn.signed_shift_star
+#axioms ctn.star_strong
+#axioms ctn.star_ne
+#axioms ctn.average_ne
+#axioms ctn.exists_tw_ne
+#axioms ctn.exists_ne_zero
+#axioms ctn.dim_eq_one
+#axioms ctn.theta_vac_eq
+#axioms ctn.charted_rho_tw
+#axioms ctn.charted_rho_star

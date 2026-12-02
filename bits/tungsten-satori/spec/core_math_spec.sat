@@ -61,6 +61,10 @@ import modular.divided_vacuum_fixed
 import modular.represented_vacuum_line
 import modular.ordinary_lattice_projection
 import modular.divided_vacuum_projection
+import modular.divided_packet_preimage
+import modular.finite_packet_cyclicity
+import modular.divided_packet_kernel
+import modular.divided_packet_injective
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5134,3 +5138,16 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.matrix_act_on_represented
 #axioms SplitDividedLattice.heisenberg_packet.represents
 #axioms SplitDividedLattice.divided_vacuum_projection
+
+#axioms FiniteVacuumPacket.scale.act
+#axioms SplitDividedLattice.preimage_packet.value
+#axioms FiniteVacuumPacket.act_on_represented
+#axioms FiniteVacuumPacket.single_mode_act_test
+#axioms FiniteVacuumPacket.extract_at
+#axioms cm_adelic.matrix_packet_centers
+#axioms SplitDividedLattice.finite_weil_forward_packet
+#axioms SplitDividedLattice.finite_weil_kernel
+#axioms FiniteVacuumPacket.difference.act
+#axioms FiniteVacuumPacket.difference.represented
+#axioms SplitDividedLattice.finite_weil_sub
+#axioms SplitDividedLattice.finite_weil_injective

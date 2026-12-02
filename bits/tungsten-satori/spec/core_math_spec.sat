@@ -97,6 +97,7 @@ import modular.definite_matrix_list
 import modular.stabilizer_denominator
 import modular.adelic_stabilizer_list
 import modular.unitary_grid_transport
+import modular.cartan_defect_frame
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5289,3 +5290,6 @@ import algebra.projected_period_columns
 #axioms cm_adelic.stabilizer_elements_spec
 #axioms ccm_box.matrix_lattice.left_change
 #axioms ccm_box.matrix_lattice.unitary_transport
+
+#axioms ClassThetaKernel.cartan_defect_value
+#axioms CartanBlock.point_frames.of_equation

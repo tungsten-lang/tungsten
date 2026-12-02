@@ -488,6 +488,7 @@ import tested_denominators
 import modular.compact_period_discrepancy
 import modular.compact_period_space
 import modular.fractional_grid_stabilizer
+import modular.split_grid_test
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4362,3 +4363,8 @@ import modular.fractional_grid_stabilizer
 #axioms cfam_sum.change_domain_difference
 #axioms cmat.unitary_compact_above
 #axioms cmat.fractional_grid_fixed
+
+#axioms cmat.det_of_intertwining
+#axioms SplitPrincipalPlaces.stabilizer_compact_iff
+#axioms cmat.integral_of_fractional_grid
+#axioms SplitPrincipalPlaces.split_grid_test

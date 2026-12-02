@@ -5431,3 +5431,9 @@ import algebra.projected_period_columns
 #axioms cjg.exists_aut_jet_series_zero_le
 
 #axioms MetricFrame.source_component_samples
+
+#axioms cmat.representative_pull
+#axioms SplitPrincipalPlaces.source_datum_between
+#axioms cmat.class_lattice.transport
+#axioms cmat.class_lattice.period_between
+#axioms TamePlaceList.divided_transport_entries

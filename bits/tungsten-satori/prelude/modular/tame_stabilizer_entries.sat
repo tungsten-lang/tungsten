@@ -26,22 +26,29 @@ import modular.tame_row_swap
   rw [←hn,←hK,←hp,(perm i).1] at row
   rw [col,cmat.mul_congr_left n h K J (p i) j (eq (p i) ((perm i).2 ii)),row] at atij; exact atij.symm
 
-+ TamePlaceList.divided_stabilizer_entries (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (emb : B.row_embeddings)
-    (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (R : Mat (B.large+B.small) (B.large+B.small)) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+-- Both divided representatives restrict to the same row permutation at every tame place.
++ TamePlaceList.divided_transport_entries (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (emb : B.row_embeddings)
+    (e e1 : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (s1 : (ℂ → ℝ) → Mat e1 B.large) (R : Mat (B.large+B.small) (B.large+B.small)) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
     let n := B.large+B.small in let L := B.lattice e piG s in let h := cmat.place_product n L.gamma (Q.row_matrix E B) in
+    let h1 := cmat.place_product n (B.lattice e1 piG s1).gamma (Q.row_matrix E B) in
     (∀ k<Q.count, cfin_place (Q.place k)) → (∀ k<Q.count, ¬cm_split.divided_support piG (Q.place k) ∧ ¬cm_split.divided_support piG (cm_conj_place (Q.place k))) →
-    (∀ i<n, ∀ j<n, E (R i j)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n R (h w)) (cmat.mul n (h w) (J w))) →
+    (∀ i<n, ∀ j<n, E (R i j)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n R (h w)) (cmat.mul n (h1 w) (J w))) →
     (∀ k<Q.count, let p := Q.row_at E B (Q.place k) in ∀ i<n, ∀ j<n, J (Q.place k) i j=R (p i) (p j)) ∧
     ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, ∃ z : ℂ, E z ∧ nfres.cong (Q.place k) (J (Q.place k) (B.lower_row i) (B.lower_row j)) z
   set n := B.large+B.small with hn; set L := B.lattice e piG s with hL; set K := Q.row_matrix E B with hK
   set h := cmat.place_product n L.gamma K with hh
+  set h1 := cmat.place_product n (B.lattice e1 piG s1).gamma K with hh1
   intro fin away entries rel
   have named : ∀ k<Q.count, let p := Q.row_at E B (Q.place k) in ∀ i<n, ∀ j<n, J (Q.place k) i j=R (p i) (p j)
     intro k kk; have disjoint := away k kk; have g := (SplitDividedLattice.support (B.lattice e piG s) (Q.place k) disjoint.1 disjoint.2).1
     rw [←hL] at g; have eq : cmat.eq_on n (h (Q.place k)) (K (Q.place k)) := by
       intro i ii j jj; rw [hh]; unfold cmat.place_product; rw [g,cmat.mul_id_left n _ i j ii]
+    have g1 := (SplitDividedLattice.support (B.lattice e1 piG s1) (Q.place k) disjoint.1 disjoint.2).1
+    have same : cmat.eq_on n (h1 (Q.place k)) (h (Q.place k)) := by
+      intro i ii j jj; rw [hh1,eq i ii j jj]; unfold cmat.place_product; rw [g1,cmat.mul_id_left n _ i j ii]
     have val := TamePlaceList.intertwined_row_entry Q E B emb (Q.place k) (h (Q.place k)) R (J (Q.place k))
-    rw [←hn,←hK] at val; exact val eq (rel _ (fin k kk))
+    rw [←hn,←hK] at val; apply val eq; intro i ii j jj
+    rw [←cmat.mul_congr_left n (h1 (Q.place k)) (h (Q.place k)) (J (Q.place k)) i j (same i ii)]; exact rel _ (fin k kk) i ii j jj
   refine ⟨named,?_⟩; intro k kk i ii j jj
   have lo : ∀ a<B.columns, B.lower_row a<n := by intro a aa; rw [hn]; unfold DividedBlock.lower_row; linarith [emb.marked_bound a aa]
   set p := Q.row_at E B (Q.place k) with hp
@@ -49,3 +56,14 @@ import modular.tame_row_swap
   have eq := named k kk (B.lower_row i) (lo i ii) (B.lower_row j) (lo j jj); rw [←hp] at eq
   use R (p (B.lower_row i)) (p (B.lower_row j)); refine ⟨entries _ (perm _ (lo i ii)) _ (perm _ (lo j jj)),?_⟩
   rw [eq]; obtain ⟨p0,pw⟩ := fin k kk; exact nfres.cong.refl p0 (Q.place k) pw _
+
++ TamePlaceList.divided_stabilizer_entries (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (emb : B.row_embeddings)
+    (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (R : Mat (B.large+B.small) (B.large+B.small)) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := B.large+B.small in let L := B.lattice e piG s in let h := cmat.place_product n L.gamma (Q.row_matrix E B) in
+    (∀ k<Q.count, cfin_place (Q.place k)) → (∀ k<Q.count, ¬cm_split.divided_support piG (Q.place k) ∧ ¬cm_split.divided_support piG (cm_conj_place (Q.place k))) →
+    (∀ i<n, ∀ j<n, E (R i j)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n R (h w)) (cmat.mul n (h w) (J w))) →
+    (∀ k<Q.count, let p := Q.row_at E B (Q.place k) in ∀ i<n, ∀ j<n, J (Q.place k) i j=R (p i) (p j)) ∧
+    ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, ∃ z : ℂ, E z ∧ nfres.cong (Q.place k) (J (Q.place k) (B.lower_row i) (B.lower_row j)) z
+  exact TamePlaceList.divided_transport_entries Q E B e e piG s s R J (emb := emb)
+
+#axioms TamePlaceList.divided_transport_entries

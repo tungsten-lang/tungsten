@@ -82,6 +82,8 @@ import modular.class_point_row
 import modular.represented_packet_level
 import modular.compact_weyl_period_row
 import modular.compact_stabilizer_identity
+import modular.relative_class_blocks
+import modular.class_block_congruence
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5225,3 +5227,10 @@ import algebra.projected_period_columns
 #axioms CompactWeylSection.period_class_point
 #axioms FockLetterLayout.left_identity
 #axioms schur.mixed_action.identity_apply
+
+#axioms cmat.relative_class_input.at_point
+#axioms SplitPrincipalPlaces.block_product_weight.congr_finite
+#axioms SplitPrincipalPlaces.class_block_weight.at_point
+#axioms FiniteVacuumPacket.principal_act
+#axioms SplitPrincipalPlaces.class_block_weight.at_level
+#axioms cm_adelic.represented_left_product

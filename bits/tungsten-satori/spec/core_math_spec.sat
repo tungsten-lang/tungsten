@@ -333,6 +333,7 @@ import modular.cm_short_vectors
 import modular.cm_resolution_product
 import modular.cm_fourier_inversion
 import modular.cm_explicit_test
+import analysis.cm_fock_sections
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -3987,3 +3988,15 @@ import tested_denominators
 #axioms cxt.theta_product_cm_curve_of_expansions
 #axioms cxt.energy_le
 #axioms cxt.wgt_abs_le
+#axioms cfk.fock_section
+#axioms cfk.series_space
+#axioms cfk.coeff_gen
+#axioms cfk.L_expand
+#axioms cfk.lam_ne
+#axioms cfk.cj_law
+#axioms cfk.cj_coeff
+#axioms cfk.Sg_eq
+#axioms cfk.exists_fock_expansion_of_theta
+#axioms cfk.exists_fock_expansion
+#axioms cfk.cm_section_fock
+#axioms cfk.cm_mono_fock

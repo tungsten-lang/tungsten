@@ -1,0 +1,2136 @@
+-- Fock (Bargmann) lattice-sum expansion of one-variable theta sections.
+--
+-- Setting (analysis.theta_space).  Periods w1 w2 with A = `cth_area w1 w2` > 0, Λ = `clattice w1 w2`, degree m ≥ 1,
+-- a = π m / A, an m-semicharacter chi (`cth_semichar`) and the theta space `cth_space w1 w2 m chi`.  The Fock series of
+-- c : ℂ → ℂ is the unordered sum over (1/m)Λ = `cfk.lat w1 w2 m`
+--     F_c(z) = cthj.usum (cfk.lat w1 w2 m) (cfk.term a c z),   cfk.term a c z x = c(x) exp(−a|x|²/2 + a conj(x) z)
+-- (`cfk.series`), and the coefficient law is `cfk.law`:
+--     c(x + l) = chi(l) · exp(i a Im(x conj l)) · c(x)   (x ∈ (1/m)Λ, l ∈ Λ),
+-- i.e. c(x + l) = chi(l) exp(−i a Im(conj(x) l)) c(x) (the sign forced by Satori's law of `cth_space`).
+--
+-- This module proves:
+--   1. ITEM 1 `cfk.fock_section`: for bounded c the family is absolutely summable, uniformly for |z| ≤ R (`cfam_abs …
+--      M`), its sum is entire, and under `cfk.law` the sum lies in `cth_space w1 w2 m chi` (`cfk.series_space`).
+--   2. ITEM 2 `cfk.exists_fock_expansion`: if SOME element f0 of the space has f0(0) ≠ 0, every f in the space is
+--      F_c for a bounded c with `cfk.law`, in the interface form (∀ z, ∃ B, cfam_abs … B) ∧ ∀ z, f z = cthj.usum ….
+--      Equivalent form `cfk.exists_fock_expansion_of_theta` (hypothesis: θ_{i0}(0) ≠ 0 for one basis element).
+--   3. ITEM 3 `cfk.cm_section_fock` (every f with `cm_sections w1 w2 t m f`, cm_lat d w1 w2 t a1, m ≥ 1) and
+--      `cfk.cm_mono_fock` (cm_mono with xa + 2xb + 3xc ≥ 1): unconditional, since θ^m = cm_mono m 0 0 is a section with
+--      value 1 at 0 (`cm_theta.zero`), and χ^m is a semicharacter (`cfk.cm_semichar`).
+--
+-- Why the hypothesis of item 2.  For m = 1 the statement without it is false: if θ_chi(0) = 0 (e.g. chi = csigma_sign,
+-- whose space is spanned by the odd σ̃) then every Fock series of degree one vanishes identically (here: the only
+-- coordinate of F_c is m S_0 with S_0 = λ e^{κ0} conj(θ_0(0)), `cfk.cj_coeff`, `cfk.Sg_eq`).  The hypothesis holds in the
+-- CM case, and (by zero counting, not formalized here) for every chi when m ≥ 2.
+--
+-- Method.  (a) Gaussian lattice sums via |x|^{-3} (`cfk.gauss_abs`); the law by reindexing x ↦ x + l (`cfk.term_shift`).
+-- (b) A one-dimensional Poisson formula without integrals: L_t(α) = ∑_r exp(−π t (r + α)²) is entire, 1-periodic and
+-- L_t(α + i/t) = e^{π/t} e(−α) L_t(α), so by the coefficient recursion of analysis.theta_space its Fourier coefficients
+-- are λ_t exp(−π n²/t), λ_t ≠ 0 (`cfk.L_coeff`, `cfk.L_expand`, `cfk.lam_ne`).  (c) Each fibre x0 + ℤ w1 of (1/m)Λ,
+-- x0 = (p0 w1 + q w2)/m with 0 ≤ p0 < m (`cfk.xpq`, `cfk.Q`), contributes c(x0) e^{C0} L_t(α0 − u) to the normalised
+-- function G(u) = exp(Q(u)) F_c(w1 u) (`cfk.fib_term`, `cfk.fiber_sum`); with the Gaussian bound `cfk.D_abs` two Fubini
+-- steps (`cfam_sum.fiber`) and `pfr.coeff_unique` give the coordinates (`cfk.coeff_gen`):
+--     cth_coeff (F_c) n = ∑_{b} D_{b,n},   D_{x0,n} = c(x0) e^{C0} λ_t exp(−π n²/t) e(−n α0)   (`cfk.D`).
+-- (d) Explicit coefficients c_{j,i0}(p, q) = exp(i ph(p, q)) [q + j ≡ i0 mod m] (`cfk.cj`, law `cfk.cj_law`): the p0-sum
+-- is a character sum (`cfk.D_shift`, `cfk.root_sum`), so F_{c_{j,i0}} has coordinates m S_j δ_{nj} (`cfk.cj_coeff`), and
+-- D_{(0,q),j} = λ_t e^{κ0} conj(b^{(i0)}_{q+j}) (`cfk.match`) identifies S_j = λ_t e^{κ0} conj(θ_{i0}(0)) (`cfk.Sg_eq`).
+-- Hence F_{c_{j,i0}} = ν_j θ_j with ν_j ≠ 0 (`cfk.series_cj`), and f = ∑ c_j(f) θ_j = F_{∑ (c_j(f)/ν_j) c_{j,i0}}.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.theta_space
+import modular.cm_theta_jets
+import analysis.cm_sections
+import realx
+
+-- ====================================================================================
+-- SECTION 0: DEFINITIONS
+-- ====================================================================================
+
+-- The Fock term c(x) exp(−a|x|²/2 + a conj(x) z).
+-> cfk.term (a : ℝ) (c : ℂ → ℂ) (z x : ℂ) : ℂ :=
+  complex.mul (c x) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z))))
+
+-- The lattice (1/m)Λ.
+-> cfk.lat (w1 w2 : ℂ) (m : ℕ) (x : ℂ) : Prop :=
+  clattice (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) x
+
+-- The Fock series ∑_{x ∈ (1/m)Λ} c(x) exp(−a|x|²/2 + a conj(x) z), a = π m / A.
+-> cfk.series (w1 w2 : ℂ) (m : ℕ) (c : ℂ → ℂ) (z : ℂ) : ℂ :=
+  cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z)
+
+-- The coefficient law c(x + l) = chi(l) exp(i a Im(x conj l)) c(x) for x ∈ (1/m)Λ, l ∈ Λ.
+-> cfk.law (w1 w2 : ℂ) (m : ℕ) (chi c : ℂ → ℂ) : Prop :=
+  ∀ x l : ℂ, cfk.lat w1 w2 m x → clattice w1 w2 l → c (complex.add x l) = complex.mul (complex.mul (chi l) (complex.exp (complex.mk 0 (pi * (m : ℝ) / cth_area w1 w2 * complex.im (complex.mul x (complex.conj l)))))) (c x)
+
+-- ====================================================================================
+-- SECTION 1: THE LATTICE (1/m)Λ AND GAUSSIAN SUMS OVER LATTICES
+-- ====================================================================================
+
++ cfk.m_ne (m : ℕ) (hm : 1 ≤ m) : complex.of_real (m : ℝ) ≠ complex.zero
+  intro h
+  have h1 : complex.re (complex.of_real (m : ℝ)) = complex.re complex.zero := by rw [h]
+  simp at h1
+  have h2 : (1 : ℝ) ≤ (m : ℝ) := by auto
+  linarith
+
++ cfk.area_ok (w1 w2 : ℂ) (hpos : 0 < cth_area w1 w2) : clattice_ok w1 w2
+  have h : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+    intro h0
+    unfold cth_area at hpos
+    linarith
+  exact h
+
++ cfk.lat_ok (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) :
+    clattice_ok (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)
+  exact clattice.ok_smul w1 w2 (complex.inv (complex.of_real (m : ℝ))) (complex.inv_ne_zero (complex.of_real (m : ℝ)) (cfk.m_ne m hm)) (cfk.area_ok w1 w2 hpos)
+
++ cfk.cint_nat_mul (m : ℕ) (p : ℤ) : c_of_int ((m : ℤ) * p) = complex.mul (complex.of_real (m : ℝ)) (c_of_int p)
+  rw [c_of_int.mul, pfr.c_of_int_nat]
+
+-- Λ ⊂ (1/m)Λ.
++ cfk.lat_of_lattice (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (l : ℂ) (hl : clattice w1 w2 l) : cfk.lat w1 w2 m l
+  obtain ⟨p, q, e⟩ := hl
+  have hM := cfk.m_ne m hm
+  have hinv : complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ))) = complex.one := complex.mul_inv_cancel (complex.of_real (m : ℝ)) hM
+  refine ⟨(m : ℤ) * p, (m : ℤ) * q, ?_⟩
+  rw [cfk.cint_nat_mul m p, cfk.cint_nat_mul m q, e]
+  have e1 : complex.mul (complex.mul (complex.of_real (m : ℝ)) (c_of_int p)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) = complex.mul (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))) (c_of_int p)) w1 := by ring
+  have e2 : complex.mul (complex.mul (complex.of_real (m : ℝ)) (c_of_int q)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) = complex.mul (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))) (c_of_int q)) w2 := by ring
+  rw [e1, e2, hinv, complex.one_mul, complex.one_mul]
+
+-- s³ exp(−b s²) ≤ 1 + 2/b².
++ cfk.gauss_pow (b s : ℝ) (hb : 0 < b) (hs : 0 < s) : exp (0 - b * (s * s)) ≤ 1 / s ^ 3 * (1 + 2 / (b * b))
+  have hy : 0 ≤ b * (s * s) := by positivity
+  have hq := quadratic_le_exp_of_nonneg (b * (s * s)) hy
+  have hE := exp_pos (0 - b * (s * s))
+  have hE1 : exp (0 - b * (s * s)) * exp (b * (s * s)) = 1
+    rw [← exp_add]
+    have e : 0 - b * (s * s) + b * (s * s) = 0 := by ring
+    rw [e, exp_zero]
+  have hle1 : exp (0 - b * (s * s)) ≤ 1
+    have k := (exp_le_exp (0 - b * (s * s)) 0).mpr (by linarith)
+    rw [exp_zero] at k
+    exact k
+  have hb2 : 0 < b * b := by positivity
+  have hs3 : 0 < s ^ 3 := pow_pos.real s 3 hs
+  have hkey : exp (0 - b * (s * s)) * s ^ 3 ≤ 1 + 2 / (b * b)
+    by_cases h1 : 1 ≤ s
+    · have hsq : (b * (s * s)) ^ 2 / 2 ≤ exp (b * (s * s)) := by nlinarith
+      have h4 : exp (0 - b * (s * s)) * ((b * (s * s)) ^ 2 / 2) ≤ 1
+        have k := mul_le_mul_of_nonneg_left.real ((b * (s * s)) ^ 2 / 2) (exp (b * (s * s))) (exp (0 - b * (s * s))) hsq (by linarith)
+        linarith
+      have h5 : exp (0 - b * (s * s)) * (s * s * (s * s)) ≤ 2 / (b * b)
+        have e : (b * (s * s)) ^ 2 / 2 = (b * b) * (s * s * (s * s)) / 2 := by ring
+        rw [e] at h4
+        have k : exp (0 - b * (s * s)) * (s * s * (s * s)) * (b * b) ≤ 2 := by nlinarith
+        exact (le_div_iff.real (exp (0 - b * (s * s)) * (s * s * (s * s))) 2 (b * b) hb2).mpr k
+      have h6 : s ^ 3 ≤ s * s * (s * s)
+        have e : s * s * (s * s) = s ^ 3 * s := by ring
+        rw [e]
+        nlinarith
+      have h7 : exp (0 - b * (s * s)) * s ^ 3 ≤ exp (0 - b * (s * s)) * (s * s * (s * s)) := mul_le_mul_of_nonneg_left.real (s ^ 3) (s * s * (s * s)) (exp (0 - b * (s * s))) h6 (by linarith)
+      have h8a := div_pos.real 2 (b * b) (by norm_num) hb2
+      have h8 : 0 ≤ 2 / (b * b) := by linarith
+      linarith
+    · have h6 : s ^ 3 ≤ 1
+        have e : s ^ 3 = s * (s * s) := by ring
+        rw [e]
+        have k1 : s * s ≤ 1 := by nlinarith
+        nlinarith
+      have h7 : exp (0 - b * (s * s)) * s ^ 3 ≤ 1 := by nlinarith
+      have h8a := div_pos.real 2 (b * b) (by norm_num) hb2
+      have h8 : 0 ≤ 2 / (b * b) := by linarith
+      linarith
+  have e : 1 / s ^ 3 * (1 + 2 / (b * b)) = (1 + 2 / (b * b)) / s ^ 3
+    rw [div_def.real (1 + 2 / (b * b)) (s ^ 3)]; ring
+  rw [e]
+  exact (le_div_iff.real (exp (0 - b * (s * s))) (1 + 2 / (b * b)) (s ^ 3) hs3).mpr hkey
+
++ cfk.abs_pos (x : ℂ) (hx : x ≠ complex.zero) : 0 < complex.abs x
+  have h0 := complex.abs_nonneg x
+  by_contra hc
+  apply hx
+  exact (complex.abs_eq_zero x).mp (by linarith)
+
+-- A one-point family.
++ cfk.single_abs (a0 : α) (f : α → ℂ) : cfam_abs (fun a => a = a0) f (complex.abs (f a0))
+  have hl : cfam_list (fun a => a = a0) 1 (fun (i : ℕ) => a0)
+    constructor
+    · intro j hj; rfl
+    · intro i hi j hj hij; omega
+  have hall : ∀ a, a = a0 → ∃ j < 1, (fun (i : ℕ) => a0) j = a
+    intro a ha
+    exact ⟨0, by norm_num, ha.symm⟩
+  have h := cfam_abs.finite (fun a => a = a0) f 1 (fun (i : ℕ) => a0) hl hall
+  have e : (∑ j < 1, complex.abs (f ((fun (i : ℕ) => a0) j))) = (∑ j < 0, complex.abs (f ((fun (i : ℕ) => a0) j))) + complex.abs (f ((fun (i : ℕ) => a0) 0)) := sum_below_succ 0 (fun j => complex.abs (f ((fun (i : ℕ) => a0) j)))
+  rw [e, sum_below_zero] at h
+  have e2 : (0 : ℝ) + complex.abs (f a0) = complex.abs (f a0) := by ring
+  rw [e2] at h
+  exact h
+
+-- Gaussian sums over a lattice: ∑_{x ∈ Λ} exp(−b|x|²) < ∞.
++ cfk.gauss_abs (v1 v2 : ℂ) (hw : clattice_ok v1 v2) (b : ℝ) (hb : 0 < b) :
+    ∃ B : ℝ, cfam_abs (clattice v1 v2) (fun x => complex.of_real (exp (0 - b * complex.norm_sq x))) B
+  obtain ⟨B3, h3⟩ := clattice.sum_pow v1 v2 hw 3 (by norm_num)
+  have hb2 : 0 < b * b := by positivity
+  have hK0 := div_pos.real 2 (b * b) (by norm_num) hb2
+  have hK : 0 ≤ 1 + 2 / (b * b) := by linarith
+  have hm := ths.abs_scale (clattice_star v1 v2) (fun x => 1 / complex.abs x ^ 3) B3 (1 + 2 / (b * b)) hK h3
+  have hle : ∀ x, clattice_star v1 v2 x → complex.abs (complex.of_real (exp (0 - b * complex.norm_sq x))) ≤ 1 / complex.abs x ^ 3 * (1 + 2 / (b * b))
+    intro x hx
+    have hs := cfk.abs_pos x hx.2
+    have hn : complex.norm_sq x = complex.abs x * complex.abs x := (complex.abs_sq x).symm
+    have hE := exp_pos (0 - b * complex.norm_sq x)
+    rw [complex.abs_of_real_nonneg (exp (0 - b * complex.norm_sq x)) (by linarith), hn]
+    exact cfk.gauss_pow b (complex.abs x) hb hs
+  have hstar := cfam_abs.dominated (clattice_star v1 v2) (fun x => complex.of_real (exp (0 - b * complex.norm_sq x))) (fun x => 1 / complex.abs x ^ 3 * (1 + 2 / (b * b))) ((1 + 2 / (b * b)) * B3) hm hle
+  have hzero := cfk.single_abs complex.zero (fun x => complex.of_real (exp (0 - b * complex.norm_sq x)))
+  have hU := cfam_abs.union (clattice_star v1 v2) (fun a => a = complex.zero) (fun x => complex.of_real (exp (0 - b * complex.norm_sq x))) ((1 + 2 / (b * b)) * B3) (complex.abs (complex.of_real (exp (0 - b * complex.norm_sq complex.zero)))) (by intro a ha; exact ha.1.2 ha.2) hstar hzero
+  have hiff : ∀ a : ℂ, (clattice_star v1 v2 a ∨ a = complex.zero) ↔ clattice v1 v2 a
+    intro a
+    constructor
+    · intro h
+      obtain h1 | h2 := h
+      · exact h1.1
+      · rw [h2]; exact clattice.zero v1 v2
+    · intro h
+      by_cases h0 : a = complex.zero
+      · right; exact h0
+      · left; exact ⟨h, h0⟩
+  have hfg : ∀ a : ℂ, (clattice_star v1 v2 a ∨ a = complex.zero) → complex.of_real (exp (0 - b * complex.norm_sq a)) = complex.of_real (exp (0 - b * complex.norm_sq a))
+    intro a ha; rfl
+  exact ⟨(1 + 2 / (b * b)) * B3 + complex.abs (complex.of_real (exp (0 - b * complex.norm_sq complex.zero))), cfam_abs.congr (fun a => clattice_star v1 v2 a ∨ a = complex.zero) (clattice v1 v2) (fun x => complex.of_real (exp (0 - b * complex.norm_sq x))) (fun x => complex.of_real (exp (0 - b * complex.norm_sq x))) ((1 + 2 / (b * b)) * B3 + complex.abs (complex.of_real (exp (0 - b * complex.norm_sq complex.zero)))) hiff hfg hU⟩
+
+-- ====================================================================================
+-- SECTION 2: CONVERGENCE, ANALYTICITY AND THE THETA LAW OF THE FOCK SERIES (ITEM 1)
+-- ====================================================================================
+
++ cfk.a_pos (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) : 0 < pi * (m : ℝ) / cth_area w1 w2
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+  exact div_pos.real (pi * (m : ℝ)) (cth_area w1 w2) (by nlinarith) hpos
+
++ cfk.re_bound (x z : ℂ) : complex.re (complex.mul (complex.conj x) z) ≤ complex.norm_sq x / 4 + complex.abs z * complex.abs z
+  have h1 := complex.re_abs_le (complex.mul (complex.conj x) z)
+  rw [complex.abs_mul, complex.abs_conj] at h1
+  have h2 := le_abs_self.real (complex.re (complex.mul (complex.conj x) z))
+  have hn : complex.norm_sq x = complex.abs x * complex.abs x := (complex.abs_sq x).symm
+  rw [hn]
+  have h3 : complex.abs x * complex.abs z ≤ complex.abs x * complex.abs x / 4 + complex.abs z * complex.abs z := by nlinarith
+  linarith
+
+-- |c(x) exp(…)| ≤ exp(−(a/4)|x|²) · B exp(a |z|²).
++ cfk.term_abs (a : ℝ) (ha : 0 ≤ a) (c : ℂ → ℂ) (B : ℝ) (z x : ℂ) (hc : complex.abs (c x) ≤ B) :
+    complex.abs (cfk.term a c z x) ≤ exp (0 - a / 4 * complex.norm_sq x) * (B * exp (a * (complex.abs z * complex.abs z)))
+  have e : cfk.term a c z x = complex.mul (c x) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z)))) := by rfl
+  rw [e, complex.abs_mul, complex.abs_exp]
+  have hre : complex.re (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z))) = 0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z)
+    simp <;> ring
+  rw [hre]
+  have hb := cfk.re_bound x z
+  have hle : 0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z) ≤ (0 - a / 4 * complex.norm_sq x) + a * (complex.abs z * complex.abs z) := by nlinarith
+  have k1 := (exp_le_exp (0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z)) ((0 - a / 4 * complex.norm_sq x) + a * (complex.abs z * complex.abs z))).mpr hle
+  rw [exp_add (0 - a / 4 * complex.norm_sq x) (a * (complex.abs z * complex.abs z))] at k1
+  have hB0 := complex.abs_nonneg (c x)
+  have hB : 0 ≤ B := by linarith
+  have hE := exp_pos (0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z))
+  have m1 := mul_le_mul_of_nonneg_right.real (complex.abs (c x)) B (exp (0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z))) hc (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real (exp (0 - a * complex.norm_sq x / 2 + a * complex.re (complex.mul (complex.conj x) z))) (exp (0 - a / 4 * complex.norm_sq x) * exp (a * (complex.abs z * complex.abs z))) B k1 hB
+  have e2 : B * (exp (0 - a / 4 * complex.norm_sq x) * exp (a * (complex.abs z * complex.abs z))) = exp (0 - a / 4 * complex.norm_sq x) * (B * exp (a * (complex.abs z * complex.abs z))) := by ring
+  linarith
+
+-- A summable majorant on (1/m)Λ.
++ cfk.dom (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (a : ℝ) (ha : 0 < a) (C : ℝ) (hC : 0 ≤ C) :
+    ∃ M : ℝ, cfam_abs (cfk.lat w1 w2 m) (fun x => complex.of_real (exp (0 - a / 4 * complex.norm_sq x) * C)) M
+  obtain ⟨B0, h0⟩ := cfk.gauss_abs (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) (cfk.lat_ok w1 w2 m hm hpos) (a / 4) (by linarith)
+  have h0' : cfam_abs (cfk.lat w1 w2 m) (fun x => complex.of_real (exp (0 - a / 4 * complex.norm_sq x))) B0 := h0
+  exact ⟨C * B0, ths.abs_scale (cfk.lat w1 w2 m) (fun x => exp (0 - a / 4 * complex.norm_sq x)) B0 C hC h0'⟩
+
+-- Absolute summability of the Fock family for bounded c.
++ cfk.abs_sum (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (z : ℂ) :
+    ∃ M : ℝ, cfam_abs (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) M
+  have ha := cfk.a_pos w1 w2 m hm hpos
+  have hB0 := complex.abs_nonneg (c complex.zero)
+  have hB1 := hc complex.zero
+  have hB : 0 ≤ B := by linarith
+  have hE := exp_pos (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))
+  have hC : 0 ≤ B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z)) := mul_nonneg.real B (exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) hB (by linarith)
+  obtain ⟨M, hM⟩ := cfk.dom w1 w2 m hm hpos (pi * (m : ℝ) / cth_area w1 w2) ha (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) hC
+  have hle : ∀ x : ℂ, cfk.lat w1 w2 m x → complex.abs (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z x) ≤ exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z)))
+    intro x hx
+    exact cfk.term_abs (pi * (m : ℝ) / cth_area w1 w2) (by linarith) c B z x (hc x)
+  exact ⟨M, cfam_abs.dominated (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) (fun x => exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z)))) M hM hle⟩
+
+-- The series converges (as an unordered sum) to `cfk.series`.
++ cfk.has_sum (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (z : ℂ) :
+    cfam_sum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) (cfk.series w1 w2 m c z)
+  obtain ⟨M, hM⟩ := cfk.abs_sum w1 w2 m hm hpos c B hc z
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) M hM
+  have e : cfk.series w1 w2 m c z = S := cthj.usum_eq (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) S hS
+  rw [e]
+  exact hS
+
++ cfk.sub_zero (z : ℂ) : complex.sub z complex.zero = z := by ring
+
+-- Each term is entire in z.
++ cfk.term_an (a : ℝ) (c : ℂ → ℂ) (x z0 : ℂ) : is_canalytic_at (fun z => cfk.term a c z x) z0
+  have hd : ∀ z : ℂ, ∃ v : ℂ, has_cderiv_at (fun w => complex.exp (complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) w) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))))) z v
+    intro z
+    exact ⟨complex.mul (complex.mul (complex.of_real a) (complex.conj x)) (complex.exp (complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) z) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))))), pfr.cderiv_exp_lin (complex.mul (complex.of_real a) (complex.conj x)) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) z⟩
+  have han := hol.entire_analytic (fun w => complex.exp (complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) w) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))))) hd z0
+  have han2 := is_canalytic_at.const_mul (c x) (fun w => complex.exp (complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) w) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))))) z0 han
+  have efun : (fun z => cfk.term a c z x) = (fun w => complex.mul (c x) (complex.exp (complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) w) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))))))
+    funext w
+    have e1 : cfk.term a c w x = complex.mul (c x) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) w)))) := by rfl
+    have e2 : complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) w)) = complex.add (complex.mul (complex.mul (complex.of_real a) (complex.conj x)) w) (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) := by ring
+    rw [e1, e2]
+  rw [efun]
+  exact han2
+
+-- The Fock series of a bounded c is entire.
++ cfk.series_entire (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) : ∀ z : ℂ, is_canalytic_at (cfk.series w1 w2 m c) z
+  have ha := cfk.a_pos w1 w2 m hm hpos
+  have hB0 := complex.abs_nonneg (c complex.zero)
+  have hB1 := hc complex.zero
+  have hB : 0 ≤ B := by linarith
+  have hd : ∀ z0 : ℂ, ∃ v : ℂ, has_cderiv_at (cfk.series w1 w2 m c) z0 v
+    intro z0
+    have hR0 := complex.abs_nonneg z0
+    have hE := exp_pos (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))
+    have hC : 0 ≤ B * exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1))) := mul_nonneg.real B (exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))) hB (by linarith)
+    obtain ⟨M, hM⟩ := cfk.dom w1 w2 m hm hpos (pi * (m : ℝ) / cth_area w1 w2) ha (B * exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))) hC
+    have han : ∀ x : ℂ, cfk.lat w1 w2 m x → ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → is_canalytic_at (fun w => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c w x) z
+      intro x hx z hz
+      exact cfk.term_an (pi * (m : ℝ) / cth_area w1 w2) c x z
+    have hbd : ∀ x : ℂ, cfk.lat w1 w2 m x → ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → complex.abs (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z x) ≤ exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1))))
+      intro x hx z hz
+      have k1 := cfk.term_abs (pi * (m : ℝ) / cth_area w1 w2) (by linarith) c B z x (hc x)
+      have hz1 : complex.abs z ≤ complex.abs z0 + 1
+        have t := complex.abs_sub_triangle z z0 complex.zero
+        rw [cfk.sub_zero z, cfk.sub_zero z0] at t
+        linarith
+      have hz0 := complex.abs_nonneg z
+      have hz2 : complex.abs z * complex.abs z ≤ (complex.abs z0 + 1) * (complex.abs z0 + 1) := by nlinarith
+      have k2 := (exp_le_exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z)) (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))).mpr (by nlinarith)
+      have k3 := mul_le_mul_of_nonneg_left.real (exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) (exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))) B k2 hB
+      have hG := exp_pos (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x)
+      have k4 := mul_le_mul_of_nonneg_left.real (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) (B * exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1)))) (exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x)) k3 (by linarith)
+      linarith
+    have hF : ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → cfam_sum (cfk.lat w1 w2 m) (fun x => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z x) (cfk.series w1 w2 m c z)
+      intro z hz
+      exact cfk.has_sum w1 w2 m hm hpos c B hc z
+    exact ths.fam_deriv (cfk.lat w1 w2 m) (fun (x : ℂ) (w : ℂ) => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c w x) z0 1 (by norm_num) (fun x => exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * ((complex.abs z0 + 1) * (complex.abs z0 + 1))))) M hM han hbd (cfk.series w1 w2 m c) hF
+  exact hol.entire_analytic (cfk.series w1 w2 m c) hd
+
+-- The exponent identity behind the theta law.
++ cfk.exp_alg (a : ℝ) (y l z : ℂ) :
+    complex.add (complex.mk 0 (a * complex.im (complex.mul y (complex.conj l)))) (complex.add (complex.neg (complex.of_real (a * complex.norm_sq (complex.add y l) / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj (complex.add y l)) (complex.add z l)))) = complex.add (complex.mul (complex.of_real a) (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) (complex.add (complex.neg (complex.of_real (a * complex.norm_sq y / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj y) z)))
+  unfold complex.norm_sq
+  apply complex.ext <;> simp <;> ring
+
++ cfk.rearr (X Y P E F G : ℂ) (h : complex.add P E = complex.add F G) :
+    complex.mul (complex.mul (complex.mul X (complex.exp P)) Y) (complex.exp E) = complex.mul (complex.mul X (complex.exp F)) (complex.mul Y (complex.exp G))
+  have k1 : complex.mul (complex.mul (complex.mul X (complex.exp P)) Y) (complex.exp E) = complex.mul (complex.mul X Y) (complex.exp (complex.add P E))
+    rw [complex.exp_add]; ring
+  have k2 : complex.mul (complex.mul X (complex.exp F)) (complex.mul Y (complex.exp G)) = complex.mul (complex.mul X Y) (complex.exp (complex.add F G))
+    rw [complex.exp_add]; ring
+  rw [k1, k2, h]
+
+-- One term after translating both z and x by l ∈ Λ.
++ cfk.term_shift (w1 w2 : ℂ) (m : ℕ) (chi c : ℂ → ℂ) (hlaw : cfk.law w1 w2 m chi c) (y l z : ℂ) (hy : cfk.lat w1 w2 m y) (hl : clattice w1 w2 l) :
+    cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.add z l) (complex.add y l) = complex.mul (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z y)
+  have e1 : cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.add z l) (complex.add y l) = complex.mul (c (complex.add y l)) (complex.exp (complex.add (complex.neg (complex.of_real (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq (complex.add y l) / 2))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (complex.add y l)) (complex.add z l))))) := by rfl
+  have e2 : cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z y = complex.mul (c y) (complex.exp (complex.add (complex.neg (complex.of_real (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq y / 2))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj y) z)))) := by rfl
+  have e3 : cth_factor w1 w2 m l z = complex.exp (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) := by rfl
+  rw [e1, e2, e3, hlaw y l hy hl]
+  exact cfk.rearr (chi l) (c y) (complex.mk 0 (pi * (m : ℝ) / cth_area w1 w2 * complex.im (complex.mul y (complex.conj l)))) (complex.add (complex.neg (complex.of_real (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq (complex.add y l) / 2))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (complex.add y l)) (complex.add z l)))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) (complex.add (complex.neg (complex.of_real (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq y / 2))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj y) z))) (cfk.exp_alg (pi * (m : ℝ) / cth_area w1 w2) y l z)
+
++ cfk.iff_self (P : α → Prop) (a : α) : P a ↔ P a
+  constructor
+  · intro h; exact h
+  · intro h; exact h
+
+-- ITEM 1 (theta law).  A bounded c with the law gives a section: the Fock series lies in cth_space.
++ cfk.series_space (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (hlaw : cfk.law w1 w2 m chi c) :
+    cth_space w1 w2 m chi (cfk.series w1 w2 m c)
+  constructor
+  · exact cfk.series_entire w1 w2 m hm hpos c B hc
+  · intro l hl z
+    have hlm := cfk.lat_of_lattice w1 w2 m hm l hl
+    have hin : ∀ y : ℂ, cfk.lat w1 w2 m y → cfk.lat w1 w2 m (complex.add y l)
+      intro y hy
+      exact clattice.add (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) y l hy hlm
+    have hinj : ∀ y y' : ℂ, cfk.lat w1 w2 m y → cfk.lat w1 w2 m y' → complex.add y l = complex.add y' l → y = y'
+      intro y y' hy hy' e
+      have e1 : y = complex.sub (complex.add y l) l := by ring
+      have e2 : y' = complex.sub (complex.add y' l) l := by ring
+      rw [e1, e2, e]
+    have hsurj : ∀ b : ℂ, cfk.lat w1 w2 m b → ∃ y : ℂ, cfk.lat w1 w2 m y ∧ complex.add y l = b
+      intro b hb
+      refine ⟨complex.sub b l, clattice.sub (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) b l hb hlm, ?_⟩
+      ring
+    have h1 := cfk.has_sum w1 w2 m hm hpos c B hc (complex.add z l)
+    have h2 := cfam_sum.reindex (cfk.lat w1 w2 m) (cfk.lat w1 w2 m) (fun y => complex.add y l) hin hinj hsurj (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.add z l)) (cfk.series w1 w2 m c (complex.add z l)) h1
+    have h3 := cfam_sum.const_mul (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) (cfk.series w1 w2 m c z) (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.has_sum w1 w2 m hm hpos c B hc z)
+    have hcg : ∀ y : ℂ, cfk.lat w1 w2 m y → cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.add z l) (complex.add y l) = complex.mul (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z y)
+      intro y hy
+      exact cfk.term_shift w1 w2 m chi c hlaw y l z hy hl
+    have h4 := cfam_sum.congr (cfk.lat w1 w2 m) (cfk.lat w1 w2 m) (fun y => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.add z l) (complex.add y l)) (fun y => complex.mul (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z y)) (cfk.series w1 w2 m c (complex.add z l)) (cfk.iff_self (cfk.lat w1 w2 m)) hcg h2
+    exact cfam_sum.unique (cfk.lat w1 w2 m) (fun y => complex.mul (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z y)) (cfk.series w1 w2 m c (complex.add z l)) (complex.mul (complex.mul (chi l) (cth_factor w1 w2 m l z)) (cfk.series w1 w2 m c z)) h4 h3
+
+-- ====================================================================================
+-- SECTION 3: THE GAUSSIAN PERIODIZATION L_t(α) = ∑_r exp(−π t (r + α)²) = λ_t ∑_n exp(−π n²/t) e(n α)
+-- ====================================================================================
+
+-- exp(−π t (r + α)²).
+-> cfk.gt (t : ℝ) (al : ℂ) (r : ℤ) : ℂ :=
+  complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) al) (complex.add (c_of_int r) al)))
+
+-- L_t(α), as an unordered sum over ℤ.
+-> cfk.L (t : ℝ) (al : ℂ) : ℂ := cthj.usum (fun r : ℤ => True) (cfk.gt t al)
+
+-- exp(−π n² / t).
+-> cfk.rc (t : ℝ) (n : ℤ) : ℂ := complex.exp (complex.of_real (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)))
+
+-- exp(−c x²) ≤ e^{1/(4c)} e^{−|x|}.
++ cfk.zgauss (c x : ℝ) (hc : 0 < c) : exp (0 - c * (x * x)) ≤ exp (1 / (4 * c)) * exp (0 - |x|)
+  have hd : 4 * c * (1 / (4 * c)) = 1 := by field_simp
+  set d := 1 / (4 * c) with hdd
+  have hx := abs_sq.real x
+  have hsq : 0 ≤ (2 * c * |x| - 1) * (2 * c * |x| - 1) := by nlinarith
+  have e : 4 * c * (c * (x * x) + d - |x|) = (2 * c * |x| - 1) * (2 * c * |x| - 1) := by linear_combination hd - 4 * c * c * hx
+  have hle : 0 - c * (x * x) ≤ d + (0 - |x|)
+    have hc4 : 0 < 4 * c := by linarith
+    by_contra hn
+    have k2 : c * (x * x) + d - |x| < 0 := by linarith
+    have k3 : 4 * c * (c * (x * x) + d - |x|) < 0 := by nlinarith
+    linarith
+  rw [← exp_add]
+  exact (exp_le_exp (0 - c * (x * x)) (d + (0 - |x|))).mpr hle
+
+-- |exp(−π t (r + α)²)| ≤ e^{−|r|} · e^{1/(2π t)} e^{π t R²} for |α| ≤ R.
++ cfk.gt_abs (t : ℝ) (ht : 0 < t) (al : ℂ) (R : ℝ) (hR : complex.abs al ≤ R) (r : ℤ) :
+    complex.abs (cfk.gt t al r) ≤ exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R)))
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have hpt : 0 < pi * t := by positivity
+  have e : cfk.gt t al r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) al) (complex.add (c_of_int r) al))) := by rfl
+  rw [e, complex.abs_exp]
+  have hre : complex.re (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) al) (complex.add (c_of_int r) al))) = (0 - pi * t) * (((r : ℝ) + complex.re al) * ((r : ℝ) + complex.re al) - complex.im al * complex.im al)
+    unfold c_of_int
+    simp <;> ring
+  rw [hre]
+  have hA := complex.abs_nonneg al
+  have hN : complex.re al * complex.re al + complex.im al * complex.im al ≤ R * R
+    have k := complex.abs_sq al
+    unfold complex.norm_sq at k
+    nlinarith
+  have hq : ((r : ℝ) + complex.re al) * ((r : ℝ) + complex.re al) ≥ (r : ℝ) * (r : ℝ) / 2 - complex.re al * complex.re al := by nlinarith
+  have hle : (0 - pi * t) * (((r : ℝ) + complex.re al) * ((r : ℝ) + complex.re al) - complex.im al * complex.im al) ≤ (0 - pi * t / 2 * ((r : ℝ) * (r : ℝ))) + pi * t * (R * R) := by nlinarith
+  have k1 := (exp_le_exp ((0 - pi * t) * (((r : ℝ) + complex.re al) * ((r : ℝ) + complex.re al) - complex.im al * complex.im al)) ((0 - pi * t / 2 * ((r : ℝ) * (r : ℝ))) + pi * t * (R * R))).mpr hle
+  rw [exp_add (0 - pi * t / 2 * ((r : ℝ) * (r : ℝ))) (pi * t * (R * R))] at k1
+  have k2 := cfk.zgauss (pi * t / 2) (r : ℝ) (by linarith)
+  have hE := exp_pos (pi * t * (R * R))
+  have k3 := mul_le_mul_of_nonneg_right.real (exp (0 - pi * t / 2 * ((r : ℝ) * (r : ℝ)))) (exp (1 / (4 * (pi * t / 2))) * exp (0 - |(r : ℝ)|)) (exp (pi * t * (R * R))) k2 (by linarith)
+  have e2 : exp (1 / (4 * (pi * t / 2))) * exp (0 - |(r : ℝ)|) * exp (pi * t * (R * R)) = exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R))) := by ring
+  linarith
+
++ cfk.true_iff (a : ℤ) : True ↔ True
+  constructor
+  · intro h; trivial
+  · intro h; trivial
+
++ cfk.gt_dom (t : ℝ) (ht : 0 < t) (R : ℝ) :
+    cfam_abs (fun r : ℤ => True) (fun r => complex.of_real (exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R))))) ((exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R))) * (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))))
+  have h1 := exp_pos (1 / (4 * (pi * t / 2)))
+  have h2 := exp_pos (pi * t * (R * R))
+  have hC : 0 ≤ exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R)) := by positivity
+  exact ths.abs_scale (fun r : ℤ => True) (fun r => exp (0 - |(r : ℝ)|)) (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))) (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (R * R))) hC ths.zgeo
+
++ cfk.gt_sum (t : ℝ) (ht : 0 < t) (al : ℂ) : cfam_sum (fun r : ℤ => True) (cfk.gt t al) (cfk.L t al)
+  have hb : ∀ r : ℤ, True → complex.abs (cfk.gt t al r) ≤ exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (complex.abs al * complex.abs al)))
+    intro r hr
+    exact cfk.gt_abs t ht al (complex.abs al) (by linarith) r
+  have hA := cfam_abs.dominated (fun r : ℤ => True) (cfk.gt t al) (fun r => exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * (complex.abs al * complex.abs al)))) _ (cfk.gt_dom t ht (complex.abs al)) hb
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (fun r : ℤ => True) (cfk.gt t al) _ hA
+  have e : cfk.L t al = S := cthj.usum_eq (fun r : ℤ => True) (cfk.gt t al) S hS
+  rw [e]
+  exact hS
+
++ cfk.d_expq (A Bc z : ℂ) : ∃ v : ℂ, has_cderiv_at (fun w => complex.exp (complex.mul A (complex.mul (complex.add Bc w) (complex.add Bc w)))) z v
+  have hl := has_cderiv_at.add (fun w => Bc) (fun w => w) z complex.zero complex.one (has_cderiv_at.const Bc z) (has_cderiv_at.id z)
+  have hl2 := cfp.cderiv_congr (fun w => complex.add ((fun w => Bc) w) ((fun w => w) w)) (fun w => complex.add Bc w) z (complex.add complex.zero complex.one) (by intro w; rfl) hl
+  have hm := cfp.cderiv_mul (fun w => complex.add Bc w) (fun w => complex.add Bc w) z (complex.add complex.zero complex.one) (complex.add complex.zero complex.one) hl2 hl2
+  have hs := has_cderiv_at.scale A (fun w => complex.mul (complex.add Bc w) (complex.add Bc w)) z _ hm
+  have hc := ths.chain complex.exp (fun w => complex.mul A (complex.mul (complex.add Bc w) (complex.add Bc w))) z (complex.exp (complex.mul A (complex.mul (complex.add Bc z) (complex.add Bc z)))) _ (has_cderiv_at.cexp (complex.mul A (complex.mul (complex.add Bc z) (complex.add Bc z)))) hs
+  exact ths.ex_deriv (fun w => complex.exp (complex.mul A (complex.mul (complex.add Bc w) (complex.add Bc w)))) z _ hc
+
++ cfk.gt_an (t : ℝ) (r : ℤ) (z : ℂ) : is_canalytic_at (fun w => cfk.gt t w r) z
+  have hd : ∀ y : ℂ, ∃ v : ℂ, has_cderiv_at (fun w => cfk.gt t w r) y v
+    intro y
+    obtain ⟨v, hv⟩ := cfk.d_expq (complex.of_real (0 - pi * t)) (c_of_int r) y
+    exact ⟨v, cfp.cderiv_congr (fun w => complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) w) (complex.add (c_of_int r) w)))) (fun w => cfk.gt t w r) y v (by intro w; rfl) hv⟩
+  exact hol.entire_analytic (fun w => cfk.gt t w r) hd z
+
++ cfk.L_deriv (t : ℝ) (ht : 0 < t) (z0 : ℂ) : ∃ v : ℂ, has_cderiv_at (cfk.L t) z0 v
+  have hR0 := complex.abs_nonneg z0
+  have han : ∀ r : ℤ, True → ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → is_canalytic_at (fun w => cfk.gt t w r) z
+    intro r hr z hz
+    exact cfk.gt_an t r z
+  have hbd : ∀ r : ℤ, True → ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → complex.abs (cfk.gt t z r) ≤ exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * ((complex.abs z0 + 1) * (complex.abs z0 + 1))))
+    intro r hr z hz
+    have tri := complex.abs_sub_triangle z z0 complex.zero
+    rw [cfk.sub_zero z, cfk.sub_zero z0] at tri
+    exact cfk.gt_abs t ht z (complex.abs z0 + 1) (by linarith) r
+  have hF : ∀ z : ℂ, complex.abs (complex.sub z z0) < 1 → cfam_sum (fun r : ℤ => True) (fun r => cfk.gt t z r) (cfk.L t z)
+    intro z hz
+    exact cfk.gt_sum t ht z
+  exact ths.fam_deriv (fun r : ℤ => True) (fun (r : ℤ) (w : ℂ) => cfk.gt t w r) z0 1 (by norm_num) (fun r => exp (0 - |(r : ℝ)|) * (exp (1 / (4 * (pi * t / 2))) * exp (pi * t * ((complex.abs z0 + 1) * (complex.abs z0 + 1))))) _ (cfk.gt_dom t ht (complex.abs z0 + 1)) han hbd (cfk.L t) hF
+
++ cfk.L_period (t : ℝ) (ht : 0 < t) (al : ℂ) : cfk.L t (complex.add al complex.one) = cfk.L t al
+  have h0 := cfk.gt_sum t ht al
+  have hin : ∀ a : ℤ, True → True
+    intro a ha; trivial
+  have hinj : ∀ a a' : ℤ, True → True → a + 1 = a' + 1 → a = a'
+    intro a a' ha ha' he; linarith
+  have hsurj : ∀ b : ℤ, True → ∃ a : ℤ, True ∧ a + 1 = b
+    intro b hb
+    exact ⟨b - 1, trivial, by ring⟩
+  have h1 := cfam_sum.reindex (fun r : ℤ => True) (fun r : ℤ => True) (fun r => r + 1) hin hinj hsurj (cfk.gt t al) (cfk.L t al) h0
+  have hcg : ∀ r : ℤ, True → cfk.gt t al (r + 1) = cfk.gt t (complex.add al complex.one) r
+    intro r hr
+    have e1 : cfk.gt t al (r + 1) = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int (r + 1)) al) (complex.add (c_of_int (r + 1)) al))) := by rfl
+    have e2 : cfk.gt t (complex.add al complex.one) r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) (complex.add al complex.one)) (complex.add (c_of_int r) (complex.add al complex.one)))) := by rfl
+    have e3 : complex.add (c_of_int (r + 1)) al = complex.add (c_of_int r) (complex.add al complex.one)
+      rw [c_of_int.add, c_of_int.one]; ring
+    rw [e1, e2, e3]
+  have h2 := cfam_sum.congr (fun r : ℤ => True) (fun r : ℤ => True) (fun r => cfk.gt t al (r + 1)) (cfk.gt t (complex.add al complex.one)) (cfk.L t al) cfk.true_iff hcg h1
+  exact cfam_sum.unique (fun r : ℤ => True) (cfk.gt t (complex.add al complex.one)) (cfk.L t (complex.add al complex.one)) (cfk.L t al) (cfk.gt_sum t ht (complex.add al complex.one)) h2
+
++ cfk.quasi_alg (t s : ℝ) (hts : t * s = 1) (r : ℤ) (al : ℂ) :
+    complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) (complex.add al (complex.mk 0 s))) (complex.add (c_of_int r) (complex.add al (complex.mk 0 s)))) = complex.add (complex.add (complex.add (complex.of_real (pi * s)) (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) al) (complex.add (c_of_int r) al)))) (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (c_of_int r)))
+  unfold c_of_int
+  apply complex.ext
+  · simp
+    linear_combination (2 * pi * complex.im al + pi * s) * hts
+  · simp
+    linear_combination (0 - 2 * pi * ((r : ℝ) + complex.re al)) * hts
+
+-- L_t(α + i/t) = e^{π/t} e(−α) L_t(α).
++ cfk.L_quasi (t : ℝ) (ht : 0 < t) (al : ℂ) :
+    cfk.L t (complex.add al (complex.mk 0 (1 / t))) = complex.mul (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (cfk.L t al)
+  have hts : t * (1 / t) = 1 := by field_simp
+  have h0 := cfk.gt_sum t ht al
+  have h1 := cfam_sum.const_mul (fun r : ℤ => True) (cfk.gt t al) (cfk.L t al) (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) h0
+  have hcg : ∀ r : ℤ, True → complex.mul (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (cfk.gt t al r) = cfk.gt t (complex.add al (complex.mk 0 (1 / t))) r
+    intro r hr
+    have e1 : cfk.gt t (complex.add al (complex.mk 0 (1 / t))) r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) (complex.add al (complex.mk 0 (1 / t)))) (complex.add (c_of_int r) (complex.add al (complex.mk 0 (1 / t)))))) := by rfl
+    have e2 : cfk.gt t al r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) al) (complex.add (c_of_int r) al))) := by rfl
+    have eB : pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)) = complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al))) := by rfl
+    have eC : complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (c_of_int r))) = complex.one
+      have k : complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (c_of_int r))) = pfr.e (complex.neg (c_of_int r)) := by rfl
+      rw [k, ← pfr.c_of_int_neg, pfr.e_int]
+    rw [e1, e2, eB, cfk.quasi_alg t (1 / t) hts r al, complex.exp_add, complex.exp_add, complex.exp_add, eC, complex.mul_one]
+  have h2 := cfam_sum.congr (fun r : ℤ => True) (fun r : ℤ => True) (fun r => complex.mul (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (cfk.gt t al r)) (cfk.gt t (complex.add al (complex.mk 0 (1 / t)))) (complex.mul (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (cfk.L t al)) cfk.true_iff hcg h1
+  exact cfam_sum.unique (fun r : ℤ => True) (cfk.gt t (complex.add al (complex.mk 0 (1 / t)))) (cfk.L t (complex.add al (complex.mk 0 (1 / t)))) (complex.mul (complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (pfr.e (complex.neg (complex.mul (c_of_int ((1 : ℕ) : ℤ)) al)))) (cfk.L t al)) (cfk.gt_sum t ht (complex.add al (complex.mk 0 (1 / t)))) h2
+
+-- The same recursion for exp(−π n²/t).
++ cfk.rc_rec (t : ℝ) (n : ℤ) :
+    complex.mul (cfk.rc t n) (pfr.e (complex.mul (c_of_int n) (complex.mk 0 (1 / t)))) = complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (cfk.rc t (n + ((1 : ℕ) : ℤ)))
+  have e1 : cfk.rc t n = complex.exp (complex.of_real (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t))) := by rfl
+  have e2 : cfk.rc t (n + ((1 : ℕ) : ℤ)) = complex.exp (complex.of_real (0 - pi * (((n + ((1 : ℕ) : ℤ) : ℤ) : ℝ) * ((n + ((1 : ℕ) : ℤ) : ℤ) : ℝ)) * (1 / t))) := by rfl
+  have e3 : pfr.e (complex.mul (c_of_int n) (complex.mk 0 (1 / t))) = complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int n) (complex.mk 0 (1 / t)))) := by rfl
+  have hc : (((n + ((1 : ℕ) : ℤ)) : ℤ) : ℝ) = (n : ℝ) + 1 := by simp
+  rw [e1, e2, e3, hc, ← complex.exp_add, ← complex.exp_add]
+  have e4 : complex.add (complex.of_real (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t))) (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int n) (complex.mk 0 (1 / t)))) = complex.add (complex.of_real (pi * (1 / t))) (complex.of_real (0 - pi * (((n : ℝ) + 1) * ((n : ℝ) + 1)) * (1 / t)))
+    unfold c_of_int
+    apply complex.ext <;> simp <;> ring
+  rw [e4]
+
++ cfk.cast_zero_int : ((0 : ℕ) : ℤ) = 0 := by norm_num
+
+-- The Fourier coefficients of L_t: a_n = a_0 exp(−π n²/t).
++ cfk.L_coeff (t : ℝ) (ht : 0 < t) (n : ℤ) : pfr.coeff (cfk.L t) n 0 = complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t n)
+  have hrec := ths.coeff_rec (cfk.L t) (complex.mk 0 (1 / t)) (complex.exp (complex.of_real (pi * (1 / t)))) 1 (cfk.L_deriv t ht) (cfk.L_period t ht) (cfk.L_quasi t ht)
+  have hk := complex.exp_ne_zero (complex.of_real (pi * (1 / t)))
+  have hstep : ∀ k : ℤ, complex.sub (pfr.coeff (cfk.L t) k 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t k)) = complex.zero ↔ complex.sub (pfr.coeff (cfk.L t) (k + ((1 : ℕ) : ℤ)) 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t (k + ((1 : ℕ) : ℤ)))) = complex.zero
+    intro k
+    have hE := pfr.e_ne_zero (complex.mul (c_of_int k) (complex.mk 0 (1 / t)))
+    have key : complex.mul (complex.sub (pfr.coeff (cfk.L t) k 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t k))) (pfr.e (complex.mul (c_of_int k) (complex.mk 0 (1 / t)))) = complex.mul (complex.exp (complex.of_real (pi * (1 / t)))) (complex.sub (pfr.coeff (cfk.L t) (k + ((1 : ℕ) : ℤ)) 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t (k + ((1 : ℕ) : ℤ)))))
+      have r1 := hrec k
+      have r2 := cfk.rc_rec t k
+      have ea : complex.mul (complex.sub (pfr.coeff (cfk.L t) k 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t k))) (pfr.e (complex.mul (c_of_int k) (complex.mk 0 (1 / t)))) = complex.sub (complex.mul (pfr.coeff (cfk.L t) k 0) (pfr.e (complex.mul (c_of_int k) (complex.mk 0 (1 / t))))) (complex.mul (pfr.coeff (cfk.L t) 0 0) (complex.mul (cfk.rc t k) (pfr.e (complex.mul (c_of_int k) (complex.mk 0 (1 / t)))))) := by ring
+      rw [ea, r1, r2]
+      ring
+    constructor
+    · intro h0
+      rw [h0, complex.zero_mul] at key
+      exact ths.zero_right (complex.exp (complex.of_real (pi * (1 / t)))) _ hk key.symm
+    · intro h0
+      rw [h0, complex.mul_zero] at key
+      exact ths.zero_left _ (pfr.e (complex.mul (c_of_int k) (complex.mk 0 (1 / t)))) hE key
+  have h0 : ∀ j : ℕ, j < 1 → complex.sub (pfr.coeff (cfk.L t) (j : ℤ) 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t (j : ℤ))) = complex.zero
+    intro j hj
+    have hj0 : j = 0 := by omega
+    rw [hj0, cfk.cast_zero_int]
+    have er : cfk.rc t 0 = complex.one
+      have e : cfk.rc t 0 = complex.exp (complex.of_real (0 - pi * (((0 : ℤ) : ℝ) * ((0 : ℤ) : ℝ)) * (1 / t))) := by rfl
+      have e2 : 0 - pi * (((0 : ℤ) : ℝ) * ((0 : ℤ) : ℝ)) * (1 / t) = 0 := by simp
+      rw [e, e2, complex.of_real_zero, complex.exp_zero]
+    rw [er, complex.mul_one, complex.sub_self]
+  have hz := ths.rec_zero (fun k => complex.sub (pfr.coeff (cfk.L t) k 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t k))) 1 (by norm_num) hstep h0
+  exact cfs.eq_of_sub_eq_zero (pfr.coeff (cfk.L t) n 0) (complex.mul (pfr.coeff (cfk.L t) 0 0) (cfk.rc t n)) (hz n)
+
+-- The constant λ_t = a_0(L_t).
+-> cfk.lam (t : ℝ) : ℂ := pfr.coeff (cfk.L t) 0 0
+
+-- L_t(α) = ∑_n λ_t exp(−π n²/t) e(n α), absolutely.
++ cfk.L_expand (t : ℝ) (ht : 0 < t) (al : ℂ) :
+    (∃ B : ℝ, cfam_abs (fun n : ℤ => True) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) al))) B) ∧
+    cfam_sum (fun n : ℤ => True) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) al))) (cfk.L t al)
+  have hx := ths.expand (cfk.L t) (cfk.L_deriv t ht) (cfk.L_period t ht) al
+  obtain ⟨hA, hS⟩ := hx
+  obtain ⟨B, hB⟩ := hA
+  have hcg : ∀ n : ℤ, True → complex.mul (pfr.coeff (cfk.L t) n 0) (pfr.e (complex.mul (c_of_int n) al)) = complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) al))
+    intro n hn
+    rw [cfk.L_coeff t ht n]
+    rfl
+  exact ⟨⟨B, cfam_abs.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => complex.mul (pfr.coeff (cfk.L t) n 0) (pfr.e (complex.mul (c_of_int n) al))) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) al))) B cfk.true_iff hcg hB⟩, cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => complex.mul (pfr.coeff (cfk.L t) n 0) (pfr.e (complex.mul (c_of_int n) al))) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) al))) (cfk.L t al) cfk.true_iff hcg hS⟩
+
+-- A sum of terms with nonnegative real parts has real part at least that of any one term.
++ cfk.re_ge (P : α → Prop) (f : α → ℂ) (S : ℂ) (hS : cfam_sum P f S) (hnn : ∀ a, P a → 0 ≤ complex.re (f a)) (a0 : α) (ha0 : P a0) :
+    complex.re (f a0) ≤ complex.re S
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := hS eps heps
+  obtain ⟨K1, x1, hx1, hj0, hcov⟩ := pfr.list_with P K0 x0 hx0 a0 ha0
+  obtain ⟨j0, hj0lt, hj0e⟩ := hj0
+  have d := g0 K1 x1 hx1 hcov
+  have hre := complex.re_abs_le (complex.sub (csum K1 (fun j => f (x1 j))) S)
+  have e1 : complex.re (complex.sub (csum K1 (fun j => f (x1 j))) S) = complex.re (csum K1 (fun j => f (x1 j))) - complex.re S := by simp
+  have e2 := csum.re_eq K1 (fun j => f (x1 j))
+  have hnn2 : ∀ i < K1, 0 ≤ complex.re (f (x1 i))
+    intro i hi
+    exact hnn (x1 i) (hx1.1 i hi)
+  have hs := single_le_sum.real (fun j => complex.re (f (x1 j))) K1 j0 hnn2 hj0lt
+  have hs2 : complex.re (f a0) ≤ ∑ i < K1, complex.re (f (x1 i))
+    rw [← hj0e]
+    exact hs
+  have h3 := le_abs_self.real (complex.re (complex.sub (csum K1 (fun j => f (x1 j))) S))
+  rw [e1] at h3 hre
+  linarith
+
++ cfk.re_exp_real (x : ℝ) : complex.re (complex.exp (complex.of_real x)) = exp x
+  unfold complex.exp
+  simp [cos_zero]
+
+-- λ_t ≠ 0, since L_t(0) = ∑_r exp(−π t r²) has real part ≥ 1.
++ cfk.lam_ne (t : ℝ) (ht : 0 < t) : cfk.lam t ≠ complex.zero
+  intro h0
+  have hx := cfk.L_expand t ht complex.zero
+  have hz : ∀ n : ℤ, True → complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) complex.zero)) = complex.zero
+    intro n hn
+    rw [h0, complex.zero_mul, complex.zero_mul]
+  have hL0 : cfk.L t complex.zero = complex.zero := cfam_sum.unique (fun n : ℤ => True) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) complex.zero))) (cfk.L t complex.zero) complex.zero hx.2 (cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => complex.zero) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) complex.zero))) complex.zero cfk.true_iff (by intro n hn; rw [hz n hn]) (cthj.cfam_zero (fun n : ℤ => True)))
+  have hreal : ∀ r : ℤ, cfk.gt t complex.zero r = complex.exp (complex.of_real ((0 - pi * t) * ((r : ℝ) * (r : ℝ))))
+    intro r
+    have e : cfk.gt t complex.zero r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) complex.zero) (complex.add (c_of_int r) complex.zero))) := by rfl
+    have e2 : complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) complex.zero) (complex.add (c_of_int r) complex.zero)) = complex.of_real ((0 - pi * t) * ((r : ℝ) * (r : ℝ)))
+      unfold c_of_int
+      apply complex.ext <;> simp <;> ring
+    rw [e, e2]
+  have hnn : ∀ r : ℤ, True → 0 ≤ complex.re (cfk.gt t complex.zero r)
+    intro r hr
+    rw [hreal r, cfk.re_exp_real]
+    linarith [exp_pos ((0 - pi * t) * ((r : ℝ) * (r : ℝ)))]
+  have hge := cfk.re_ge (fun r : ℤ => True) (cfk.gt t complex.zero) (cfk.L t complex.zero) (cfk.gt_sum t ht complex.zero) hnn 0 trivial
+  rw [hreal 0, cfk.re_exp_real, hL0] at hge
+  have e3 : (0 - pi * t) * (((0 : ℤ) : ℝ) * ((0 : ℤ) : ℝ)) = 0 := by simp
+  rw [e3, exp_zero] at hge
+  simp at hge
+
+-- ====================================================================================
+-- SECTION 4: ONE FIBRE x0 + ℤ w1 OF THE NORMALISED FOCK SERIES
+-- ====================================================================================
+
+-- The normalised exponent of one fibre term: with ξ = x0/w1 = σ + iη, θ = kφ and α = conj ξ − u − iφ,
+--   Q(u) + iθr + ikηr − (k/2)|ξ + r|² + k conj(ξ + r) u = −(k/2)(r + α)² + C0,
+--   C0 = −(k/2)(φ + η)² − (k/2)η² − ik(φ + η)σ.
+-> cfk.C0e (k phi : ℝ) (xi : ℂ) : ℂ :=
+  complex.add (complex.of_real (0 - k / 2 * ((phi + complex.im xi) * (phi + complex.im xi)) - k / 2 * (complex.im xi * complex.im xi))) (complex.mk 0 (0 - k * (phi + complex.im xi) * complex.re xi))
+
++ cfk.fib_alg (k phi : ℝ) (xi u : ℂ) (r : ℤ) :
+    complex.add (ths.Qf (complex.of_real k) (complex.mk 0 (k * phi)) u) (complex.add (complex.mk 0 (k * phi * (r : ℝ))) (complex.add (complex.mk 0 (k * ((r : ℝ) * complex.im xi))) (complex.add (complex.neg (complex.of_real (k * complex.norm_sq (complex.add xi (c_of_int r)) / 2))) (complex.mul (complex.of_real k) (complex.mul (complex.conj (complex.add xi (c_of_int r))) u))))) = complex.add (complex.mul (complex.of_real (0 - k / 2)) (complex.mul (complex.add (c_of_int r) (complex.sub (complex.sub (complex.conj xi) u) (complex.mk 0 phi))) (complex.add (c_of_int r) (complex.sub (complex.sub (complex.conj xi) u) (complex.mk 0 phi))))) (cfk.C0e k phi xi)
+  unfold ths.Qf cfk.C0e complex.norm_sq c_of_int
+  apply complex.ext <;> simp <;> ring
+
+-- a |w1|² = k.
++ cfk.norm_k (w1 w2 : ℂ) (m : ℕ) (hpos : 0 < cth_area w1 w2) : pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq w1 = cth_k w1 w2 m
+  have h := ths.c_w1 w1 w2 m hpos
+  rw [complex.mul_conj, ← complex.of_real_mul] at h
+  exact complex.of_real_inj (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq w1) (cth_k w1 w2 m) h
+
++ cfk.norm_im (w1 xi : ℂ) (a k : ℝ) (r : ℤ) (hk : a * complex.norm_sq w1 = k) :
+    a * complex.im (complex.mul (complex.mul w1 xi) (complex.conj (complex.mul (c_of_int r) w1))) = k * ((r : ℝ) * complex.im xi)
+  unfold complex.norm_sq at hk
+  unfold c_of_int
+  simp
+  linear_combination ((r : ℝ) * complex.im xi) * hk
+
++ cfk.norm_T (w1 zeta u : ℂ) (a k : ℝ) (hk : a * complex.norm_sq w1 = k) :
+    complex.add (complex.neg (complex.of_real (a * complex.norm_sq (complex.mul w1 zeta) / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj (complex.mul w1 zeta)) (complex.mul w1 u))) = complex.add (complex.neg (complex.of_real (k * complex.norm_sq zeta / 2))) (complex.mul (complex.of_real k) (complex.mul (complex.conj zeta) u))
+  unfold complex.norm_sq at hk ⊢
+  apply complex.ext
+  · simp
+    linear_combination (complex.re zeta * complex.re u + complex.im zeta * complex.im u - (complex.re zeta * complex.re zeta + complex.im zeta * complex.im zeta) / 2) * hk
+  · simp
+    linear_combination (complex.re zeta * complex.im u - complex.im zeta * complex.re u) * hk
+
+-- chi(r l) = exp(i r θ_l) for a semicharacter, l ∈ Λ, r ∈ ℤ.
++ cfk.chi_pow (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi) (l : ℂ) (hl : clattice w1 w2 l) (r : ℤ) :
+    chi (complex.mul (c_of_int r) l) = complex.exp (complex.mk 0 (cth_angle (chi l) * (r : ℝ)))
+  have hs := cth_angle.spec (chi l) (hchi.1 l hl)
+  have hnat : ∀ n : ℕ, chi (complex.mul (c_of_int (n : ℤ)) l) = complex.exp (complex.mk 0 (cth_angle (chi l) * (n : ℝ)))
+    intro n
+    induction n with n ih
+    · rw [pfr.c_of_int_nat 0, cast_zero.real, complex.of_real_zero, complex.zero_mul, cth_semichar.zero w1 w2 m chi hchi]
+      have e : complex.mk 0 (cth_angle (chi l) * 0) = complex.zero
+        apply complex.ext <;> simp
+      rw [e, complex.exp_zero]
+    · have e : complex.mul (c_of_int ((n + 1 : ℕ) : ℤ)) l = complex.add (complex.mul (c_of_int (n : ℤ)) l) l
+        rw [pfr.c_of_int_nat (n + 1), pfr.c_of_int_nat n, cast_succ.real, complex.of_real_add, complex.of_real_one]
+        ring
+      rw [succ_eq_add_one.nat, e, hchi.2 (complex.mul (c_of_int (n : ℤ)) l) l (clattice.int_mul w1 w2 l (n : ℤ) hl) hl, ih]
+      have hi : complex.im (complex.mul (complex.mul (c_of_int (n : ℤ)) l) (complex.conj l)) = 0
+        unfold c_of_int
+        simp
+        ring
+      have ez : complex.mk 0 (pi * (m : ℝ) * (complex.im (complex.mul (complex.mul (c_of_int (n : ℤ)) l) (complex.conj l)) / cth_area w1 w2)) = complex.zero
+        rw [hi]
+        apply complex.ext <;> simp
+      have e5 : complex.mul (complex.exp (complex.mk 0 (cth_angle (chi l) * (n : ℝ)))) (chi l) = complex.exp (complex.add (complex.mk 0 (cth_angle (chi l) * (n : ℝ))) (complex.mk 0 (cth_angle (chi l))))
+        rw [complex.exp_add, hs]
+      rw [ez, complex.exp_zero, complex.mul_one, e5, cast_succ.real]
+      have e2 : complex.add (complex.mk 0 (cth_angle (chi l) * (n : ℝ))) (complex.mk 0 (cth_angle (chi l))) = complex.mk 0 (cth_angle (chi l) * ((n : ℝ) + 1))
+        apply complex.ext <;> simp <;> ring
+      rw [e2]
+  by_cases hr : 0 ≤ r
+  · obtain ⟨k, hk1, hk⟩ := pfr.half_pos_surj r hr
+    rw [← hk, hnat k]
+  · obtain ⟨k, hk1, hk⟩ := pfr.half_pos_surj (-r) (by omega)
+    have e1 : complex.mul (c_of_int r) l = complex.neg (complex.mul (c_of_int (k : ℤ)) l)
+      rw [hk, pfr.c_of_int_neg]; ring
+    have hn := cth_semichar.neg w1 w2 m chi hchi (complex.mul (c_of_int (k : ℤ)) l) (clattice.int_mul w1 w2 l (k : ℤ) hl)
+    rw [hnat k] at hn
+    have hE := complex.exp_ne_zero (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))
+    have hc : (r : ℝ) = 0 - (k : ℝ)
+      have h2 : ((k : ℤ) : ℝ) = (k : ℝ) := by simp
+      have h4 : (k : ℤ) + r = 0 := by omega
+      have h5 : (((k : ℤ) + r : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by rw [h4]
+      rw [int_cast_add.real, int_cast_zero.real] at h5
+      linarith
+    have key : complex.mul (complex.exp (complex.mk 0 (cth_angle (chi l) * (r : ℝ)))) (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) = complex.one
+      rw [← complex.exp_add, hc]
+      have e3 : complex.add (complex.mk 0 (cth_angle (chi l) * (0 - (k : ℝ)))) (complex.mk 0 (cth_angle (chi l) * (k : ℝ))) = complex.zero
+        apply complex.ext <;> simp <;> ring
+      rw [e3, complex.exp_zero]
+    rw [e1]
+    have k2 : complex.mul (chi (complex.neg (complex.mul (c_of_int (k : ℤ)) l))) (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) = complex.mul (complex.exp (complex.mk 0 (cth_angle (chi l) * (r : ℝ)))) (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ))))
+      rw [hn, key]
+    have k3 : complex.mul (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) (chi (complex.neg (complex.mul (c_of_int (k : ℤ)) l))) = complex.mul (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) (complex.exp (complex.mk 0 (cth_angle (chi l) * (r : ℝ))))
+      rw [complex.mul_comm (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) (chi (complex.neg (complex.mul (c_of_int (k : ℤ)) l))), k2, complex.mul_comm]
+    exact ths.cancel (complex.exp (complex.mk 0 (cth_angle (chi l) * (k : ℝ)))) _ _ hE k3
+
+-- The normalised point ξ = x / w1.
+-> cfk.xi (w1 x : ℂ) : ℂ := complex.mul (complex.inv w1) x
+
++ cfk.rearr2 (Q P1 P2 T X : ℂ) :
+    complex.mul (complex.exp Q) (complex.mul (complex.mul (complex.mul (complex.exp P1) (complex.exp P2)) X) (complex.exp T)) = complex.mul X (complex.exp (complex.add Q (complex.add P1 (complex.add P2 T))))
+  rw [complex.exp_add, complex.exp_add, complex.exp_add]
+  ring
+
++ cfk.rearr3 (X C G : ℂ) : complex.mul (complex.mul X (complex.exp C)) (complex.exp G) = complex.mul X (complex.exp (complex.add G C))
+  rw [complex.exp_add]
+  ring
+
+-- One fibre term: exp(Q(u)) c(x0 + r w1) exp(…) = c(x0) e^{C0} exp(−π t (r + α)²).
++ cfk.fib_term (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (hlaw : cfk.law w1 w2 m chi c) (phi t : ℝ) (hphi : cth_angle (chi w1) = cth_k w1 w2 m * phi) (ht : pi * t = cth_k w1 w2 m / 2)
+    (x0 u : ℂ) (hx0 : cfk.lat w1 w2 m x0) (r : ℤ) :
+    complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (complex.add x0 (complex.mul (c_of_int r) w1))) = complex.mul (complex.mul (c x0) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 x0)))) (cfk.gt t (complex.sub (complex.sub (complex.conj (cfk.xi w1 x0)) u) (complex.mk 0 phi)) r)
+  have hw := ths.w1_ne w1 w2 hpos
+  have hk := cfk.norm_k w1 w2 m hpos
+  have hx : complex.mul w1 (cfk.xi w1 x0) = x0 := ths.w1_mul_inv w1 x0 hw
+  have hl : clattice w1 w2 (complex.mul (c_of_int r) w1) := clattice.int_mul w1 w2 w1 r (clattice.w1_mem w1 w2)
+  have hz : complex.add x0 (complex.mul (c_of_int r) w1) = complex.mul w1 (complex.add (cfk.xi w1 x0) (c_of_int r))
+    rw [← hx]
+    have e : complex.mul w1 (complex.add (cfk.xi w1 (complex.mul w1 (cfk.xi w1 x0))) (c_of_int r)) = complex.mul w1 (complex.add (cfk.xi w1 x0) (c_of_int r))
+      rw [hx]
+    rw [e]
+    ring
+  have eT : cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (complex.add x0 (complex.mul (c_of_int r) w1)) = complex.mul (c (complex.add x0 (complex.mul (c_of_int r) w1))) (complex.exp (complex.add (complex.neg (complex.of_real (pi * (m : ℝ) / cth_area w1 w2 * complex.norm_sq (complex.add x0 (complex.mul (c_of_int r) w1)) / 2))) (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (complex.add x0 (complex.mul (c_of_int r) w1))) (complex.mul w1 u))))) := by rfl
+  have eQ : cth_Q w1 w2 m chi u = ths.Qf (complex.of_real (cth_k w1 w2 m)) (complex.mk 0 (cth_angle (chi w1))) u := by rfl
+  have eG : cfk.gt t (complex.sub (complex.sub (complex.conj (cfk.xi w1 x0)) u) (complex.mk 0 phi)) r = complex.exp (complex.mul (complex.of_real (0 - pi * t)) (complex.mul (complex.add (c_of_int r) (complex.sub (complex.sub (complex.conj (cfk.xi w1 x0)) u) (complex.mk 0 phi))) (complex.add (c_of_int r) (complex.sub (complex.sub (complex.conj (cfk.xi w1 x0)) u) (complex.mk 0 phi))))) := by rfl
+  have hpt : 0 - pi * t = 0 - cth_k w1 w2 m / 2 := by rw [ht]
+  have hP2 := cfk.norm_im w1 (cfk.xi w1 x0) (pi * (m : ℝ) / cth_area w1 w2) (cth_k w1 w2 m) r hk
+  rw [hx] at hP2
+  have hT := cfk.norm_T w1 (complex.add (cfk.xi w1 x0) (c_of_int r)) u (pi * (m : ℝ) / cth_area w1 w2) (cth_k w1 w2 m) hk
+  rw [eT, hlaw x0 (complex.mul (c_of_int r) w1) hx0 hl, cfk.chi_pow w1 w2 m chi hchi w1 (clattice.w1_mem w1 w2) r, eQ, eG, hpt, hP2, hz, hT, hphi, cfk.rearr2, cfk.rearr3, cfk.fib_alg (cth_k w1 w2 m) phi (cfk.xi w1 x0) u r]
+
+-- ====================================================================================
+-- SECTION 5: THE FIBRES OF (1/m)Λ OVER {0 ≤ p0 < m} × ℤ
+-- ====================================================================================
+
+-- (p, q) ↦ (p w1 + q w2)/m.
+-> cfk.xpq (w1 w2 : ℂ) (m : ℕ) (b : ℤ × ℤ) : ℂ :=
+  complex.add (complex.mul (c_of_int (fst b)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int (snd b)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))
+
++ cfk.xpq_lat (w1 w2 : ℂ) (m : ℕ) (b : ℤ × ℤ) : cfk.lat w1 w2 m (cfk.xpq w1 w2 m b) := ⟨fst b, snd b, by rfl⟩
+
++ cfk.xpq_inj (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (b b' : ℤ × ℤ) (h : cfk.xpq w1 w2 m b = cfk.xpq w1 w2 m b') : b = b'
+  have hu := clattice.coord_unique (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) (cfk.lat_ok w1 w2 m hm hpos) (fst b) (snd b) (fst b') (snd b') h
+  rw [wp.pair_eta b, wp.pair_eta b', hu.1, hu.2]
+
++ cfk.xpq_surj (w1 w2 : ℂ) (m : ℕ) (x : ℂ) (hx : cfk.lat w1 w2 m x) : ∃ b : ℤ × ℤ, True ∧ cfk.xpq w1 w2 m b = x
+  obtain ⟨p, q, e⟩ := hx
+  refine ⟨(p, q), trivial, ?_⟩
+  rw [e]
+  rfl
+
+-- (p0 + m r, q) is the point (p0, q) moved by r w1.
++ cfk.xpq_shift (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (p0 q r : ℤ) :
+    cfk.xpq w1 w2 m (p0 + (m : ℤ) * r, q) = complex.add (cfk.xpq w1 w2 m (p0, q)) (complex.mul (c_of_int r) w1)
+  have hM := cfk.m_ne m hm
+  have hinv : complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ))) = complex.one := complex.mul_inv_cancel (complex.of_real (m : ℝ)) hM
+  have e1 : cfk.xpq w1 w2 m (p0 + (m : ℤ) * r, q) = complex.add (complex.mul (c_of_int (p0 + (m : ℤ) * r)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) := by rfl
+  have e2 : cfk.xpq w1 w2 m (p0, q) = complex.add (complex.mul (c_of_int p0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) := by rfl
+  rw [e1, e2, c_of_int.add, cfk.cint_nat_mul m r]
+  have e3 : complex.mul (complex.add (c_of_int p0) (complex.mul (complex.of_real (m : ℝ)) (c_of_int r))) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) = complex.add (complex.mul (c_of_int p0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))) (c_of_int r)) w1) := by ring
+  rw [e3, hinv, complex.one_mul]
+  ring
+
++ cfk.true_iff2 (b : ℤ × ℤ) : True ↔ True
+  constructor
+  · intro h; trivial
+  · intro h; trivial
+
+-- STEP A.  The normalised series G(u) = exp(Q(u)) F(w1 u) as a sum over ℤ × ℤ.
++ cfk.total (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (u : ℂ) :
+    (∃ M : ℝ, cfam_abs (fun b : ℤ × ℤ => True) (fun b => complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m b))) M) ∧
+    cfam_sum (fun b : ℤ × ℤ => True) (fun b => complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m b))) (cth_norm w1 w2 m chi (cfk.series w1 w2 m c) u)
+  have hin : ∀ b : ℤ × ℤ, True → cfk.lat w1 w2 m (cfk.xpq w1 w2 m b)
+    intro b hb
+    exact cfk.xpq_lat w1 w2 m b
+  have hinj : ∀ b b' : ℤ × ℤ, True → True → cfk.xpq w1 w2 m b = cfk.xpq w1 w2 m b' → b = b'
+    intro b b' hb hb' h
+    exact cfk.xpq_inj w1 w2 m hm hpos b b' h
+  have hS := cfam_sum.reindex (fun b : ℤ × ℤ => True) (cfk.lat w1 w2 m) (cfk.xpq w1 w2 m) hin hinj (cfk.xpq_surj w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u)) (cfk.series w1 w2 m c (complex.mul w1 u)) (cfk.has_sum w1 w2 m hm hpos c B hc (complex.mul w1 u))
+  obtain ⟨M, hM⟩ := cfk.abs_sum w1 w2 m hm hpos c B hc (complex.mul w1 u)
+  have hA := cfam_abs.reindex (fun b : ℤ × ℤ => True) (cfk.lat w1 w2 m) (cfk.xpq w1 w2 m) hin hinj (cfk.xpq_surj w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u)) M hM
+  have hS2 := cfam_sum.const_mul (fun b : ℤ × ℤ => True) (fun b => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m b)) (cfk.series w1 w2 m c (complex.mul w1 u)) (complex.exp (cth_Q w1 w2 m chi u)) hS
+  have hA2 := cfam_abs.const_mul (fun b : ℤ × ℤ => True) (fun b => cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m b)) M (complex.exp (cth_Q w1 w2 m chi u)) hA
+  have eN : cth_norm w1 w2 m chi (cfk.series w1 w2 m c) u = complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.series w1 w2 m c (complex.mul w1 u)) := by rfl
+  rw [eN]
+  exact ⟨⟨complex.abs (complex.exp (cth_Q w1 w2 m chi u)) * M, hA2⟩, hS2⟩
+
+-- The fibre map (p, q) ↦ (p mod m, q) and its base {0 ≤ p0 < m} × ℤ.
+-> cfk.pr (m : ℕ) (a : ℤ × ℤ) : ℤ × ℤ := (fst a % (m : ℤ), snd a)
+-> cfk.Q (m : ℕ) (b : ℤ × ℤ) : Prop := 0 ≤ fst b ∧ fst b < (m : ℤ)
+
+-- α0 = conj(ξ) − iφ.
+-> cfk.al0 (w1 : ℂ) (phi : ℝ) (x : ℂ) : ℂ := complex.sub (complex.conj (cfk.xi w1 x)) (complex.mk 0 phi)
+
++ cfk.pr_mem (m : ℕ) (hm : 1 ≤ m) (a : ℤ × ℤ) (ha : True) : cfk.Q m (cfk.pr m a)
+  have hM : 0 < (m : ℤ) := by omega
+  have e : cfk.pr m a = (fst a % (m : ℤ), snd a) := by rfl
+  rw [e]
+  exact ⟨mod_nonneg.int (fst a) (m : ℤ) hM, mod_lt.int (fst a) (m : ℤ) hM⟩
+
++ cfk.mod_shift (m : ℕ) (hm : 1 ≤ m) (p0 r : ℤ) (h0 : 0 ≤ p0) (h1 : p0 < (m : ℤ)) : (p0 + (m : ℤ) * r) % (m : ℤ) = p0
+  have hM : 0 < (m : ℤ) := by omega
+  have d := div_add_mod.int (p0 + (m : ℤ) * r) (m : ℤ)
+  have r1 := mod_nonneg.int (p0 + (m : ℤ) * r) (m : ℤ) hM
+  have r2 := mod_lt.int (p0 + (m : ℤ) * r) (m : ℤ) hM
+  have he : (m : ℤ) * ((p0 + (m : ℤ) * r) / (m : ℤ)) + (p0 + (m : ℤ) * r) % (m : ℤ) = (m : ℤ) * r + p0 := by linarith
+  have hq := ths.dm_unique (m : ℤ) ((p0 + (m : ℤ) * r) / (m : ℤ)) r ((p0 + (m : ℤ) * r) % (m : ℤ)) p0 hM he r1 r2 h0 h1
+  rw [hq] at he
+  linarith
+
++ cfk.mul_cancel (m : ℕ) (hm : 1 ≤ m) (r r' : ℤ) (h : (m : ℤ) * r = (m : ℤ) * r') : r = r'
+  have hM : 0 < (m : ℤ) := by omega
+  by_contra hne
+  by_cases hlt : r < r'
+  · have k : (m : ℤ) * r < (m : ℤ) * r' := by nlinarith
+    linarith
+  · have hgt : r' < r := by omega
+    have k : (m : ℤ) * r' < (m : ℤ) * r := by nlinarith
+    linarith
+
+-- STEP B.  The fibre over b = (p0, q): ∑_r of the fibre terms is c(x0) e^{C0} L_t(α0 − u).
++ cfk.fiber_sum (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (hlaw : cfk.law w1 w2 m chi c) (phi t : ℝ) (hphi : cth_angle (chi w1) = cth_k w1 w2 m * phi) (ht : pi * t = cth_k w1 w2 m / 2) (htp : 0 < t)
+    (u : ℂ) (b : ℤ × ℤ) (hb : cfk.Q m b) :
+    cfam_sum (fun a : ℤ × ℤ => True ∧ cfk.pr m a = b) (fun a => complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m a))) (complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u)))
+  have hb0 : 0 ≤ fst b := hb.1
+  have hb1 : fst b < (m : ℤ) := hb.2
+  have hbe := wp.pair_eta b
+  have hin : ∀ r : ℤ, True → True ∧ cfk.pr m (fst b + (m : ℤ) * r, snd b) = b
+    intro r hr
+    refine ⟨trivial, ?_⟩
+    have e : cfk.pr m (fst b + (m : ℤ) * r, snd b) = ((fst b + (m : ℤ) * r) % (m : ℤ), snd b) := by rfl
+    rw [e, cfk.mod_shift m hm (fst b) r hb0 hb1]
+    exact hbe.symm
+  have hinj : ∀ r r' : ℤ, True → True → (fst b + (m : ℤ) * r, snd b) = (fst b + (m : ℤ) * r', snd b) → r = r'
+    intro r r' hr hr' e
+    have k := (wp.pair_inj (fst b + (m : ℤ) * r) (fst b + (m : ℤ) * r') (snd b) (snd b) e).1
+    exact cfk.mul_cancel m hm r r' (by linarith)
+  have hsurj : ∀ a : ℤ × ℤ, True ∧ cfk.pr m a = b → ∃ r : ℤ, True ∧ (fst b + (m : ℤ) * r, snd b) = a
+    intro a ha
+    have e : cfk.pr m a = (fst a % (m : ℤ), snd a) := by rfl
+    have k := ha.2
+    rw [e, hbe] at k
+    have k2 := wp.pair_inj (fst a % (m : ℤ)) (fst b) (snd a) (snd b) k
+    refine ⟨fst a / (m : ℤ), trivial, ?_⟩
+    have d := div_add_mod.int (fst a) (m : ℤ)
+    have e2 : fst b + (m : ℤ) * (fst a / (m : ℤ)) = fst a := by linarith
+    rw [e2, ← k2.2]
+    exact (wp.pair_eta a).symm
+  have hcg : ∀ r : ℤ, True → complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.gt t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u) r) = complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m (fst b + (m : ℤ) * r, snd b)))
+    intro r hr
+    have hs := cfk.xpq_shift w1 w2 m hm (fst b) (snd b) r
+    rw [← hbe] at hs
+    have hf := cfk.fib_term w1 w2 m hm hpos chi c hchi hlaw phi t hphi ht (cfk.xpq w1 w2 m b) u (cfk.xpq_lat w1 w2 m b) r
+    have ea : complex.sub (complex.sub (complex.conj (cfk.xi w1 (cfk.xpq w1 w2 m b))) u) (complex.mk 0 phi) = complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u
+      unfold cfk.al0; ring
+    rw [ea] at hf
+    rw [hs, hf]
+  have h1 := cfam_sum.const_mul (fun r : ℤ => True) (cfk.gt t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u)) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u)) (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.gt_sum t htp (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u))
+  have h2 := cfam_sum.congr (fun r : ℤ => True) (fun r : ℤ => True) (fun r => complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.gt t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) u) r)) (fun r => complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m (fst b + (m : ℤ) * r, snd b)))) _ cfk.true_iff hcg h1
+  exact cfam_sum.reindex_rev (fun r : ℤ => True) (fun a : ℤ × ℤ => True ∧ cfk.pr m a = b) (fun r => (fst b + (m : ℤ) * r, snd b)) hin hinj hsurj (fun a => complex.mul (complex.exp (cth_Q w1 w2 m chi u)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 u) (cfk.xpq w1 w2 m a))) _ h2
+
+-- ====================================================================================
+-- SECTION 6: THE COEFFICIENTS D_{b,n} AND THEIR GAUSSIAN BOUND
+-- ====================================================================================
+
+-- D_{x0,n} = c(x0) e^{C0} λ_t exp(−π n²/t) e(−n α0): the n-th Fourier coefficient of the fibre over x0.
+-> cfk.D (w1 : ℂ) (k phi t : ℝ) (c : ℂ → ℂ) (x : ℂ) (n : ℤ) : ℂ :=
+  complex.mul (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (cfk.al0 w1 phi x))))
+
+-- STEP C.  The fibre sum as a Fourier series in u.
++ cfk.fiber_expand (w1 : ℂ) (k phi t : ℝ) (ht : 0 < t) (c : ℂ → ℂ) (x u : ℂ) :
+    (∃ M : ℝ, cfam_abs (fun n : ℤ => True) (fun n => complex.mul (cfk.D w1 k phi t c x n) (pfr.e (complex.mul (c_of_int n) u))) M) ∧
+    cfam_sum (fun n : ℤ => True) (fun n => complex.mul (cfk.D w1 k phi t c x n) (pfr.e (complex.mul (c_of_int n) u))) (complex.mul (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) (cfk.L t (complex.sub (cfk.al0 w1 phi x) u)))
+  have hx := cfk.L_expand t ht (complex.sub (cfk.al0 w1 phi x) u)
+  obtain ⟨hA, hS⟩ := hx
+  obtain ⟨M, hM⟩ := hA
+  have hin : ∀ a : ℤ, True → True
+    intro a ha; trivial
+  have hinj : ∀ a a' : ℤ, True → True → -a = -a' → a = a'
+    intro a a' ha ha' he; linarith
+  have hsurj : ∀ b : ℤ, True → ∃ a : ℤ, True ∧ -a = b
+    intro b hb
+    exact ⟨-b, trivial, by ring⟩
+  have hS1 := cfam_sum.reindex (fun n : ℤ => True) (fun n : ℤ => True) (fun n => -n) hin hinj hsurj (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) (complex.sub (cfk.al0 w1 phi x) u)))) (cfk.L t (complex.sub (cfk.al0 w1 phi x) u)) hS
+  have hA1 := cfam_abs.reindex (fun n : ℤ => True) (fun n : ℤ => True) (fun n => -n) hin hinj hsurj (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t n)) (pfr.e (complex.mul (c_of_int n) (complex.sub (cfk.al0 w1 phi x) u)))) M hM
+  have hS2 := cfam_sum.const_mul (fun n : ℤ => True) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (complex.sub (cfk.al0 w1 phi x) u)))) (cfk.L t (complex.sub (cfk.al0 w1 phi x) u)) (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) hS1
+  have hA2 := cfam_abs.const_mul (fun n : ℤ => True) (fun n => complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (complex.sub (cfk.al0 w1 phi x) u)))) M (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) hA1
+  have hcg : ∀ n : ℤ, True → complex.mul (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (complex.sub (cfk.al0 w1 phi x) u)))) = complex.mul (cfk.D w1 k phi t c x n) (pfr.e (complex.mul (c_of_int n) u))
+    intro n hn
+    have e1 : complex.mul (c_of_int (-n)) (complex.sub (cfk.al0 w1 phi x) u) = complex.add (complex.mul (c_of_int (-n)) (cfk.al0 w1 phi x)) (complex.mul (c_of_int n) u)
+      rw [pfr.c_of_int_neg]; ring
+    have eD : cfk.D w1 k phi t c x n = complex.mul (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (cfk.al0 w1 phi x)))) := by rfl
+    rw [e1, pfr.e_add, eD]
+    ring
+  exact ⟨⟨complex.abs (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) * M, cfam_abs.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg hA2⟩, cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg hS2⟩
+
+-- The exponent form of zgauss.
++ cfk.zgauss_le (c x : ℝ) (hc : 0 < c) : 0 - c * (x * x) ≤ 1 / (4 * c) + (0 - |x|)
+  have k := cfk.zgauss c x hc
+  rw [← exp_add] at k
+  exact (exp_le_exp (0 - c * (x * x)) (1 / (4 * c) + (0 - |x|))).mp k
+
+-> cfk.Cb (k t phi : ℝ) : ℝ := 1 / (4 * (pi * (1 / t))) + (k + t) * |phi| + k / 2 + t + (k + t) * (k + t) / k
+
+-- The exponent of |D_{x0,n} e(n u)|, |Im u| ≤ 1: at most −|n| + Cb − (k/4) η².
++ cfk.E_bound (k t phi eta y N : ℝ) (hk : 0 < k) (ht : 0 < t) (hpt : pi * t = k / 2) (hy : |y| ≤ 1) :
+    0 - k / 2 * ((phi + eta) * (phi + eta)) - k / 2 * (eta * eta) + (0 - pi * (N * N) * (1 / t)) + (0 - 2 * pi * (N * (eta + phi))) + (0 - 2 * pi * (N * y)) ≤ (0 - |N|) + (cfk.Cb k t phi - k / 4 * (eta * eta))
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have hts : t * (1 / t) = 1 := by field_simp
+  set s1 := 1 / t with hs1
+  have hs1p : 0 < s1
+    rw [hs1]
+    exact div_pos.real 1 t (by norm_num) ht
+  set w := phi + eta + y with hw
+  have e1 : 0 - pi * (N * N) * s1 + (0 - 2 * pi * (N * (eta + phi))) + (0 - 2 * pi * (N * y)) = 0 - (pi * s1) * ((N + t * w) * (N + t * w)) + pi * t * (w * w)
+    rw [hw]
+    linear_combination (2 * pi * N * (phi + eta + y) + pi * t * ((phi + eta + y) * (phi + eta + y))) * hts
+  have z1 := cfk.zgauss_le (pi * s1) (N + t * w) (by positivity)
+  have a1 := abs_add.real (N + t * w) (0 - t * w)
+  have e2 : N + t * w + (0 - t * w) = N := by ring
+  rw [e2] at a1
+  have a2 : |0 - t * w| = t * |w|
+    rw [abs_neg.real, abs_mul.real, abs_of_pos.real t ht]
+  have a3 := abs_add.real (phi + eta) y
+  have a4 := abs_add.real phi eta
+  have hw2 : |w| ≤ |phi| + |eta| + 1
+    rw [hw]; linarith
+  have a5 := abs_mul.real (phi + eta) y
+  have a6 := le_abs_self.real ((phi + eta) * y)
+  have hy0 := abs_nonneg.real y
+  have hpe0 := abs_nonneg.real (phi + eta)
+  have a7 : (phi + eta) * y ≤ |phi + eta| := by nlinarith
+  have hyy : y * y ≤ 1
+    have k1 := abs_sq.real y
+    nlinarith
+  have hpt2 : pi * t * (w * w) = k / 2 * ((phi + eta) * (phi + eta)) + k * ((phi + eta) * y) + k / 2 * (y * y)
+    rw [hpt, hw]; ring
+  set d := (k + t) * (k + t) / k with hd
+  have hd2 : k * d = (k + t) * (k + t) := by rw [hd]; field_simp
+  have he0 := abs_nonneg.real eta
+  have he2 := abs_sq.real eta
+  have q1 : (k + t) * |eta| ≤ k / 4 * (eta * eta) + d
+    have k1 : 0 ≤ (k * |eta| / 2 - (k + t)) * (k * |eta| / 2 - (k + t)) := by nlinarith
+    have k1e : (k * |eta| / 2 - (k + t)) * (k * |eta| / 2 - (k + t)) = k * k * (|eta| * |eta|) / 4 - k * ((k + t) * |eta|) + (k + t) * (k + t) := by ring
+    have he3 : k * k * (|eta| * |eta|) = k * k * (eta * eta) := by rw [he2]
+    have k2 : k * ((k + t) * |eta|) ≤ k * (k / 4 * (eta * eta) + d) := by linarith
+    by_contra hc
+    have k3 : k * (k / 4 * (eta * eta) + d) < k * ((k + t) * |eta|) := by nlinarith
+    linarith
+  have hph0 := abs_nonneg.real phi
+  have eC : cfk.Cb k t phi = 1 / (4 * (pi * s1)) + (k + t) * |phi| + k / 2 + t + d
+    unfold cfk.Cb
+    rw [hs1, hd]
+  rw [eC]
+  nlinarith
+
++ cfk.cast_neg (n : ℤ) : ((-n : ℤ) : ℝ) = 0 - (n : ℝ)
+  have h4 : (-n) + n = 0 := by omega
+  have h5 : (((-n) + n : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by rw [h4]
+  rw [int_cast_add.real, int_cast_zero.real] at h5
+  linarith
+
+-- |D_{x0,n} e(n u)| ≤ e^{−|n|} · B |λ_t| e^{Cb} exp(−(k/4) η²) for |Im u| ≤ 1, η = Im(x0/w1).
++ cfk.D_abs (w1 : ℂ) (k phi t : ℝ) (hk : 0 < k) (ht : 0 < t) (hpt : pi * t = k / 2) (c : ℂ → ℂ) (B : ℝ) (x u : ℂ)
+    (hc : complex.abs (c x) ≤ B) (hu : |complex.im u| ≤ 1) (n : ℤ) :
+    complex.abs (complex.mul (cfk.D w1 k phi t c x n) (pfr.e (complex.mul (c_of_int n) u))) ≤ exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))))
+  have eD : cfk.D w1 k phi t c x n = complex.mul (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (cfk.al0 w1 phi x)))) := by rfl
+  have er : complex.abs (cfk.rc t (-n)) = exp (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t))
+    have e : cfk.rc t (-n) = complex.exp (complex.of_real (0 - pi * (((-n : ℤ) : ℝ) * ((-n : ℤ) : ℝ)) * (1 / t))) := by rfl
+    rw [e, complex.abs_exp, cfk.cast_neg n]
+    have e2 : complex.re (complex.of_real (0 - pi * ((0 - (n : ℝ)) * (0 - (n : ℝ))) * (1 / t))) = 0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)
+      simp
+      ring
+    rw [e2]
+  have e1 : complex.re (cfk.C0e k phi (cfk.xi w1 x)) = 0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))
+    unfold cfk.C0e
+    simp
+  have e2 : complex.im (complex.mul (c_of_int (-n)) (cfk.al0 w1 phi x)) = (n : ℝ) * (complex.im (cfk.xi w1 x) + phi)
+    unfold cfk.al0 c_of_int
+    simp
+    rw [cfk.cast_neg n]
+    ring
+  have e3 : complex.im (complex.mul (c_of_int n) u) = (n : ℝ) * complex.im u
+    unfold c_of_int
+    simp
+  rw [eD, complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_exp, pfr.abs_e, pfr.abs_e, er, e1, e2, e3]
+  have hE := cfk.E_bound k t phi (complex.im (cfk.xi w1 x)) (complex.im u) (n : ℝ) hk ht hpt hu
+  have hP : exp (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))) * exp (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) * exp (-(2 * pi) * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi))) * exp (-(2 * pi) * ((n : ℝ) * complex.im u)) = exp (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)) + (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) + (0 - 2 * pi * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi))) + (0 - 2 * pi * ((n : ℝ) * complex.im u)))
+    rw [← exp_add, ← exp_add, ← exp_add]
+    have ea : 0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)) + (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) + -(2 * pi) * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi)) + -(2 * pi) * ((n : ℝ) * complex.im u) = 0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)) + (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) + (0 - 2 * pi * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi))) + (0 - 2 * pi * ((n : ℝ) * complex.im u)) := by ring
+    rw [ea]
+  have hle := (exp_le_exp (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)) + (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) + (0 - 2 * pi * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi))) + (0 - 2 * pi * ((n : ℝ) * complex.im u))) ((0 - |(n : ℝ)|) + (cfk.Cb k t phi - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))))).mpr hE
+  have hsplit : exp ((0 - |(n : ℝ)|) + (cfk.Cb k t phi - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)))) = exp (0 - |(n : ℝ)|) * (exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))))
+    rw [exp_add, ← exp_add (cfk.Cb k t phi) (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)))]
+    have ea : cfk.Cb k t phi - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)) = cfk.Cb k t phi + (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))) := by ring
+    rw [ea]
+  rw [hsplit] at hle
+  rw [← hP] at hle
+  have hc0 := complex.abs_nonneg (c x)
+  have hl0 := complex.abs_nonneg (cfk.lam t)
+  have hB : 0 ≤ B := by linarith
+  have p1 := exp_pos (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)))
+  have p2 := exp_pos (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t))
+  have p3 := exp_pos (-(2 * pi) * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi)))
+  have p4 := exp_pos (-(2 * pi) * ((n : ℝ) * complex.im u))
+  set P := exp (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))) * exp (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) * exp (-(2 * pi) * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi))) * exp (-(2 * pi) * ((n : ℝ) * complex.im u)) with hPdef
+  have hP0 : 0 ≤ P := by rw [hP]; positivity
+  have g1 : complex.abs (c x) * exp (0 - k / 2 * ((phi + complex.im (cfk.xi w1 x)) * (phi + complex.im (cfk.xi w1 x))) - k / 2 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))) * (complex.abs (cfk.lam t) * exp (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)) * exp (-(2 * pi) * ((n : ℝ) * (complex.im (cfk.xi w1 x) + phi)))) * exp (-(2 * pi) * ((n : ℝ) * complex.im u)) = complex.abs (c x) * complex.abs (cfk.lam t) * P
+    rw [hPdef]; ring
+  rw [g1]
+  have m1 := mul_le_mul_of_nonneg_right.real (complex.abs (c x)) B (complex.abs (cfk.lam t) * P) hc (by positivity)
+  have m2 := mul_le_mul_of_nonneg_left.real P (exp (0 - |(n : ℝ)|) * (exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))))) (B * complex.abs (cfk.lam t)) hle (by positivity)
+  have g2 : complex.abs (c x) * complex.abs (cfk.lam t) * P = complex.abs (c x) * (complex.abs (cfk.lam t) * P) := by ring
+  have g3 : B * (complex.abs (cfk.lam t) * P) = B * complex.abs (cfk.lam t) * P := by ring
+  have g4 : B * complex.abs (cfk.lam t) * (exp (0 - |(n : ℝ)|) * (exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x))))) = exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 x) * complex.im (cfk.xi w1 x)))) := by ring
+  linarith
+
+-- Im(x0/w1) = q · Im(τ)/m for x0 = (p w1 + q w2)/m.
++ cfk.xpq_im (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (b : ℤ × ℤ) :
+    complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) = (snd b : ℝ) * (1 / (m : ℝ) * complex.im (cth_tau w1 w2))
+  have hw := ths.w1_ne w1 w2 hpos
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  have e : cfk.xi w1 (cfk.xpq w1 w2 m b) = complex.add (complex.mul (c_of_int (fst b)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) (complex.mul (complex.inv w1) w1))) (complex.mul (complex.mul (c_of_int (snd b)) (complex.inv (complex.of_real (m : ℝ)))) (cth_tau w1 w2))
+    have e1 : cfk.xi w1 (cfk.xpq w1 w2 m b) = complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int (fst b)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int (snd b)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) := by rfl
+    have e2 : cth_tau w1 w2 = complex.mul w2 (complex.inv w1) := by rfl
+    rw [e1, e2]
+    ring
+  rw [e, complex.inv_mul_cancel w1 hw, complex.mul_one, complex.inv_of_real (m : ℝ) hm0]
+  unfold c_of_int
+  simp
+  ring
+
++ cfk.true_iffz (q : ℤ) : True ↔ True
+  constructor
+  · intro h; trivial
+  · intro h; trivial
+
+-- ∑_{0 ≤ p0 < m} 1 < ∞ (a finite family).
++ cfk.fin_abs (m : ℕ) : ∃ B1 : ℝ, cfam_abs (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun a => complex.one) B1
+  have hl : cfam_list (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) m (fun (j : ℕ) => (j : ℤ))
+    constructor
+    · intro j hj
+      constructor
+      · omega
+      · omega
+    · intro i hi j hj hij he
+      apply hij
+      omega
+  have hall : ∀ a : ℤ, 0 ≤ a ∧ a < (m : ℤ) → ∃ j < m, (fun (j : ℕ) => (j : ℤ)) j = a
+    intro a ha
+    obtain ⟨j, hj1, hj⟩ := pfr.half_pos_surj a ha.1
+    refine ⟨j, ?_, hj⟩
+    have k := ha.2
+    rw [← hj] at k
+    omega
+  exact ⟨∑ j < m, complex.abs ((fun a => complex.one) ((fun (j : ℕ) => (j : ℤ)) j)), cfam_abs.finite (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun a => complex.one) m (fun (j : ℕ) => (j : ℤ)) hl hall⟩
+
+-- ∑_{q ∈ ℤ} K exp(−κ q²) < ∞.
++ cfk.zgauss_abs (kap K : ℝ) (hkap : 0 < kap) (hK : 0 ≤ K) :
+    ∃ B2 : ℝ, cfam_abs (fun q : ℤ => True) (fun q => complex.of_real (K * exp (0 - kap * ((q : ℝ) * (q : ℝ))))) B2
+  have he := exp_pos (1 / (4 * kap))
+  have hC : 0 ≤ K * exp (1 / (4 * kap)) := by positivity
+  have hm := ths.abs_scale (fun q : ℤ => True) (fun q => exp (0 - |(q : ℝ)|)) (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))) (K * exp (1 / (4 * kap))) hC ths.zgeo
+  have hle : ∀ q : ℤ, True → complex.abs (complex.of_real (K * exp (0 - kap * ((q : ℝ) * (q : ℝ))))) ≤ exp (0 - |(q : ℝ)|) * (K * exp (1 / (4 * kap)))
+    intro q hq
+    have hz := cfk.zgauss kap (q : ℝ) hkap
+    have hE := exp_pos (0 - kap * ((q : ℝ) * (q : ℝ)))
+    rw [complex.abs_of_real_nonneg (K * exp (0 - kap * ((q : ℝ) * (q : ℝ)))) (by positivity)]
+    have k := mul_le_mul_of_nonneg_left.real (exp (0 - kap * ((q : ℝ) * (q : ℝ)))) (exp (1 / (4 * kap)) * exp (0 - |(q : ℝ)|)) K hz hK
+    have e : K * (exp (1 / (4 * kap)) * exp (0 - |(q : ℝ)|)) = exp (0 - |(q : ℝ)|) * (K * exp (1 / (4 * kap))) := by ring
+    linarith
+  exact ⟨K * exp (1 / (4 * kap)) * (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))), cfam_abs.dominated (fun q : ℤ => True) (fun q => complex.of_real (K * exp (0 - kap * ((q : ℝ) * (q : ℝ))))) (fun q => exp (0 - |(q : ℝ)|) * (K * exp (1 / (4 * kap)))) (K * exp (1 / (4 * kap)) * (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1)))) hm hle⟩
+
+-- The base family b ↦ K exp(−(k/4) Im(x_b/w1)²) is absolutely summable over {0 ≤ p0 < m} × ℤ.
++ cfk.base_abs (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (k K : ℝ) (hk : 0 < k) (hK : 0 ≤ K) :
+    ∃ B0 : ℝ, cfam_abs (cfk.Q m) (fun b => complex.of_real (K * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)))))) B0
+  have htau := ths.tau_im_pos w1 w2 hpos
+  have hm1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+  have hr : 0 < 1 / (m : ℝ) * complex.im (cth_tau w1 w2)
+    have k1 := div_pos.real 1 (m : ℝ) (by norm_num) (by linarith)
+    positivity
+  set rho := 1 / (m : ℝ) * complex.im (cth_tau w1 w2) with hrho
+  have hkap : 0 < k / 4 * (rho * rho) := by positivity
+  obtain ⟨B1, h1⟩ := cfk.fin_abs m
+  obtain ⟨B2, h2⟩ := cfk.zgauss_abs (k / 4 * (rho * rho)) K hkap hK
+  have hinj : ∀ (a a' : ℤ) (q q' : ℤ), (0 ≤ a ∧ a < (m : ℤ)) → (0 ≤ a' ∧ a' < (m : ℤ)) → True → True → (a, q) = (a', q') → a = a' ∧ q = q'
+    intro a a' q q' ha ha' hq hq' e
+    exact wp.pair_inj a a' q q' e
+  have hR : ∀ c : ℤ × ℤ, cfk.Q m c ↔ ∃ (a : ℤ) (q : ℤ), (0 ≤ a ∧ a < (m : ℤ)) ∧ True ∧ c = (a, q)
+    intro c
+    constructor
+    · intro hc
+      exact ⟨fst c, snd c, hc, trivial, wp.pair_eta c⟩
+    · intro hc
+      obtain ⟨a, q, ha, hq, e⟩ := hc
+      rw [e]
+      exact ha
+  have hh : ∀ (a : ℤ) (q : ℤ), (0 ≤ a ∧ a < (m : ℤ)) → True → complex.of_real (K * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (a, q))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (a, q)))))) = complex.mul complex.one (complex.of_real (K * exp (0 - k / 4 * (rho * rho) * ((q : ℝ) * (q : ℝ)))))
+    intro a q ha hq
+    have e := cfk.xpq_im w1 w2 m hm hpos (a, q)
+    rw [← hrho] at e
+    have e2 : (snd (a, q) : ℝ) = (q : ℝ) := by rfl
+    rw [e2] at e
+    rw [e, complex.one_mul]
+    have e3 : k / 4 * ((q : ℝ) * rho * ((q : ℝ) * rho)) = k / 4 * (rho * rho) * ((q : ℝ) * (q : ℝ)) := by ring
+    rw [e3]
+  exact ⟨B1 * B2, cfam_abs.prod (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun q : ℤ => True) (cfk.Q m) (fun (a : ℤ) (q : ℤ) => (a, q)) (fun a => complex.one) (fun q => complex.of_real (K * exp (0 - k / 4 * (rho * rho) * ((q : ℝ) * (q : ℝ))))) (fun b => complex.of_real (K * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)))))) hinj hR hh B1 B2 h1 h2⟩
+
+-- ====================================================================================
+-- SECTION 7: THE FOURIER COEFFICIENTS OF THE NORMALISED FOCK SERIES (FUBINI)
+-- ====================================================================================
+
+-> cfk.R (m : ℕ) (p : (ℤ × ℤ) × ℤ) : Prop := cfk.Q m (fst p)
+
+-> cfk.H (w1 w2 : ℂ) (m : ℕ) (k phi t : ℝ) (c : ℂ → ℂ) (u : ℂ) (p : (ℤ × ℤ) × ℤ) : ℂ :=
+  complex.mul (cfk.D w1 k phi t c (cfk.xpq w1 w2 m (fst p)) (snd p)) (pfr.e (complex.mul (c_of_int (snd p)) u))
+
++ cfk.k_pos (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) : 0 < cth_k w1 w2 m
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+  have ht := ths.tau_im_pos w1 w2 hpos
+  unfold cth_k
+  exact div_pos.real (pi * (m : ℝ)) (complex.im (cth_tau w1 w2)) (by nlinarith) ht
+
+-- The double family is absolutely summable for |Im u| ≤ 1.
++ cfk.H_abs (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (k phi t : ℝ) (hk : 0 < k) (ht : 0 < t) (hpt : pi * t = k / 2)
+    (c : ℂ → ℂ) (B : ℝ) (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (u : ℂ) (hu : |complex.im u| ≤ 1) :
+    ∃ M : ℝ, cfam_abs (cfk.R m) (cfk.H w1 w2 m k phi t c u) M
+  have hB0 := complex.abs_nonneg (c complex.zero)
+  have hB1 := hc complex.zero
+  have hB : 0 ≤ B := by linarith
+  have hl0 := complex.abs_nonneg (cfk.lam t)
+  have hE := exp_pos (cfk.Cb k t phi)
+  have hK1 := mul_nonneg.real B (complex.abs (cfk.lam t)) hB hl0
+  have hK : 0 ≤ B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) := mul_nonneg.real (B * complex.abs (cfk.lam t)) (exp (cfk.Cb k t phi)) hK1 (by linarith)
+  obtain ⟨B0, h0⟩ := cfk.base_abs w1 w2 m hm hpos k (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) hk hK
+  have hz : cfam_abs (fun n : ℤ => True) (fun n => complex.of_real (exp (0 - |(n : ℝ)|))) (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))) := ths.zgeo
+  have hinj : ∀ (b b' : ℤ × ℤ) (n n' : ℤ), cfk.Q m b → cfk.Q m b' → True → True → (b, n) = (b', n') → b = b' ∧ n = n'
+    intro b b' n n' hb hb' hn hn' e
+    exact wp.pair_inj b b' n n' e
+  have hR : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p ↔ ∃ (b : ℤ × ℤ) (n : ℤ), cfk.Q m b ∧ True ∧ p = (b, n)
+    intro p
+    constructor
+    · intro hp
+      exact ⟨fst p, snd p, hp, trivial, wp.pair_eta p⟩
+    · intro hp
+      obtain ⟨b, n, hb, hn, e⟩ := hp
+      rw [e]
+      exact hb
+  have hh : ∀ (b : ℤ × ℤ) (n : ℤ), cfk.Q m b → True → complex.of_real (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst (b, n)))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst (b, n)))))) * exp (0 - |((snd (b, n) : ℤ) : ℝ)|)) = complex.mul (complex.of_real (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)))))) (complex.of_real (exp (0 - |(n : ℝ)|)))
+    intro b n hb hn
+    rw [← complex.of_real_mul]
+    rfl
+  have hP := cfam_abs.prod (cfk.Q m) (fun n : ℤ => True) (cfk.R m) (fun (b : ℤ × ℤ) (n : ℤ) => (b, n)) (fun b => complex.of_real (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)))))) (fun n => complex.of_real (exp (0 - |(n : ℝ)|))) (fun p => complex.of_real (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))))) * exp (0 - |((snd p : ℤ) : ℝ)|))) hinj hR hh B0 (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))) h0 hz
+  have hle : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p → complex.abs (cfk.H w1 w2 m k phi t c u p) ≤ B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))))) * exp (0 - |((snd p : ℤ) : ℝ)|)
+    intro p hp
+    have k1 := cfk.D_abs w1 k phi t hk ht hpt c B (cfk.xpq w1 w2 m (fst p)) u (hc (cfk.xpq w1 w2 m (fst p))) hu (snd p)
+    have e : cfk.H w1 w2 m k phi t c u p = complex.mul (cfk.D w1 k phi t c (cfk.xpq w1 w2 m (fst p)) (snd p)) (pfr.e (complex.mul (c_of_int (snd p)) u)) := by rfl
+    rw [e]
+    have e2 : exp (0 - |((snd p : ℤ) : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p)))))) = B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))))) * exp (0 - |((snd p : ℤ) : ℝ)|) := by ring
+    linarith
+  exact ⟨B0 * (1 / (1 - exp (0 - 1)) + 1 / (1 - exp (0 - 1))), cfam_abs.dominated (cfk.R m) (cfk.H w1 w2 m k phi t c u) (fun p => B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (fst p))))) * exp (0 - |((snd p : ℤ) : ℝ)|)) _ hP hle⟩
+
+-- For fixed n, b ↦ D_{b,n} is absolutely summable over {0 ≤ p0 < m} × ℤ.
++ cfk.D_sum_abs (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (k phi t : ℝ) (hk : 0 < k) (ht : 0 < t) (hpt : pi * t = k / 2)
+    (c : ℂ → ℂ) (B : ℝ) (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (n : ℤ) :
+    ∃ M : ℝ, cfam_abs (cfk.Q m) (fun b => cfk.D w1 k phi t c (cfk.xpq w1 w2 m b) n) M
+  have hB0 := complex.abs_nonneg (c complex.zero)
+  have hB1 := hc complex.zero
+  have hB : 0 ≤ B := by linarith
+  have hl0 := complex.abs_nonneg (cfk.lam t)
+  have hE := exp_pos (cfk.Cb k t phi)
+  have hN := exp_pos (0 - |(n : ℝ)|)
+  have hK1 := mul_nonneg.real B (complex.abs (cfk.lam t)) hB hl0
+  have hK2 : 0 ≤ B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) := mul_nonneg.real (B * complex.abs (cfk.lam t)) (exp (cfk.Cb k t phi)) hK1 (by linarith)
+  have hK : 0 ≤ exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) := mul_nonneg.real (exp (0 - |(n : ℝ)|)) (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) (by linarith) hK2
+  obtain ⟨B0, h0⟩ := cfk.base_abs w1 w2 m hm hpos k (exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi))) hk hK
+  have hu : |complex.im complex.zero| ≤ 1 := by simp
+  have hle : ∀ b : ℤ × ℤ, cfk.Q m b → complex.abs (cfk.D w1 k phi t c (cfk.xpq w1 w2 m b) n) ≤ exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b))))
+    intro b hb
+    have k1 := cfk.D_abs w1 k phi t hk ht hpt c B (cfk.xpq w1 w2 m b) complex.zero (hc (cfk.xpq w1 w2 m b)) hu n
+    rw [complex.mul_zero, pfr.e_zero, complex.mul_one] at k1
+    have e : exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b))))) = exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)))) := by ring
+    linarith
+  exact ⟨B0, cfam_abs.dominated (cfk.Q m) (fun b => cfk.D w1 k phi t c (cfk.xpq w1 w2 m b) n) (fun b => exp (0 - |(n : ℝ)|) * (B * complex.abs (cfk.lam t) * exp (cfk.Cb k t phi)) * exp (0 - k / 4 * (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b)) * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m b))))) B0 h0 hle⟩
+
+-- STEPS D, E.  The n-th Fourier coefficient of the normalised Fock series is ∑_b D_{b,n}.
++ cfk.coeff_gen (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (hlaw : cfk.law w1 w2 m chi c) (phi t : ℝ) (hphi : cth_angle (chi w1) = cth_k w1 w2 m * phi) (ht : pi * t = cth_k w1 w2 m / 2) (htp : 0 < t)
+    (B : ℝ) (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) (n : ℤ) :
+    cfam_sum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n) (cth_coeff w1 w2 m chi (cfk.series w1 w2 m c) n)
+  have hk := cfk.k_pos w1 w2 m hm hpos
+  have hBn : ∀ n' : ℤ, cfam_sum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n'))
+    intro n'
+    obtain ⟨M, hM⟩ := cfk.D_sum_abs w1 w2 m hm hpos (cth_k w1 w2 m) phi t hk htp ht c B hc n'
+    obtain ⟨S, hS⟩ := cfam_abs.exists_sum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') M hM
+    rw [cthj.usum_eq (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') S hS]
+    exact hS
+  have hspace := cfk.series_space w1 w2 m hm hpos chi c B hc hlaw
+  have hc1 := hchi.1 w1 (clattice.w1_mem w1 w2)
+  have hsH := ths.strip_of (cth_norm w1 w2 m chi (cfk.series w1 w2 m c)) (ths.d_norm w1 w2 m chi (cfk.series w1 w2 m c) hspace.1) (cth_norm.period1 w1 w2 m chi (cfk.series w1 w2 m c) hpos hc1 (hspace.2 w1 (clattice.w1_mem w1 w2))) (0 - 1) 1
+  have hb : ∀ z : ℂ, 0 - 1 < complex.im z → complex.im z < 1 → (∃ M : ℝ, cfam_abs (fun n' : ℤ => True) (fun n' => complex.mul (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z))) M) ∧ cfam_sum (fun n' : ℤ => True) (fun n' => complex.mul (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z))) (cth_norm w1 w2 m chi (cfk.series w1 w2 m c) z)
+    intro z hz1 hz2
+    have hu : |complex.im z| ≤ 1
+      by_cases h0 : 0 ≤ complex.im z
+      · rw [abs_of_nonneg.real (complex.im z) h0]; linarith
+      · rw [abs_of_nonpos.real (complex.im z) (by linarith)]; linarith
+    obtain ⟨M, hM⟩ := cfk.H_abs w1 w2 m hm hpos (cth_k w1 w2 m) phi t hk htp ht c B hc z hu
+    obtain ⟨T, hT⟩ := cfam_abs.exists_sum (cfk.R m) (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) M hM
+    have hpr1 : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p → cfk.Q m (fst p)
+      intro p hp; exact hp
+    have hfst : ∀ b : ℤ × ℤ, cfk.Q m b → cfam_sum (fun p => cfk.R m p ∧ fst p = b) (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) (complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) z)))
+      intro b hb
+      have hx := (cfk.fiber_expand w1 (cth_k w1 w2 m) phi t htp c (cfk.xpq w1 w2 m b) z).2
+      have hin : ∀ n' : ℤ, True → cfk.R m (b, n') ∧ fst (b, n') = b
+        intro n' hn
+        exact ⟨hb, by rfl⟩
+      have hinj : ∀ n' n'' : ℤ, True → True → (b, n') = (b, n'') → n' = n''
+        intro n' n'' h1 h2 e
+        exact (wp.pair_inj b b n' n'' e).2
+      have hsurj : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p ∧ fst p = b → ∃ n' : ℤ, True ∧ (b, n') = p
+        intro p hp
+        refine ⟨snd p, trivial, ?_⟩
+        rw [← hp.2]
+        exact (wp.pair_eta p).symm
+      have hx2 := cfam_sum.congr (fun n' : ℤ => True) (fun n' : ℤ => True) (fun n' => complex.mul (cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') (pfr.e (complex.mul (c_of_int n') z))) (fun n' => cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z (b, n')) _ cfk.true_iff (by intro n' hn; rfl) hx
+      exact cfam_sum.reindex_rev (fun n' : ℤ => True) (fun p => cfk.R m p ∧ fst p = b) (fun n' => (b, n')) hin hinj hsurj (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) _ hx2
+    have h1 := cfam_sum.fiber (fun (p : (ℤ × ℤ) × ℤ) => fst p) (cfk.R m) (cfk.Q m) hpr1 (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) M hM (fun b => complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) z))) hfst T hT
+    obtain ⟨hA0, hS0⟩ := cfk.total w1 w2 m hm hpos chi c B hc z
+    obtain ⟨M0, hM0⟩ := hA0
+    have hB2 : ∀ b : ℤ × ℤ, cfk.Q m b → cfam_sum (fun a : ℤ × ℤ => True ∧ cfk.pr m a = b) (fun a => complex.mul (complex.exp (cth_Q w1 w2 m chi z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 z) (cfk.xpq w1 w2 m a))) (complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) z)))
+      intro b hb
+      exact cfk.fiber_sum w1 w2 m hm hpos chi c hchi hlaw phi t hphi ht htp z b hb
+    have h2 := cfam_sum.fiber (cfk.pr m) (fun a : ℤ × ℤ => True) (cfk.Q m) (cfk.pr_mem m hm) (fun a => complex.mul (complex.exp (cth_Q w1 w2 m chi z)) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c (complex.mul w1 z) (cfk.xpq w1 w2 m a))) M0 hM0 (fun b => complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) z))) hB2 (cth_norm w1 w2 m chi (cfk.series w1 w2 m c) z) hS0
+    have hTG := cfam_sum.unique (cfk.Q m) (fun b => complex.mul (complex.mul (c (cfk.xpq w1 w2 m b)) (complex.exp (cfk.C0e (cth_k w1 w2 m) phi (cfk.xi w1 (cfk.xpq w1 w2 m b))))) (cfk.L t (complex.sub (cfk.al0 w1 phi (cfk.xpq w1 w2 m b)) z))) T (cth_norm w1 w2 m chi (cfk.series w1 w2 m c) z) h1 h2
+    have hpr2 : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p → True
+      intro p hp; trivial
+    have hsnd : ∀ n' : ℤ, True → cfam_sum (fun p => cfk.R m p ∧ snd p = n') (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) (complex.mul (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z)))
+      intro n' hn
+      have h5 := cfam_sum.const_mul (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z)) (hBn n')
+      rw [complex.mul_comm (pfr.e (complex.mul (c_of_int n') z)) (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n'))] at h5
+      have hcg : ∀ b : ℤ × ℤ, cfk.Q m b → complex.mul (pfr.e (complex.mul (c_of_int n') z)) (cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') = cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z (b, n')
+        intro b hb
+        have e : cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z (b, n') = complex.mul (cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n') (pfr.e (complex.mul (c_of_int n') z)) := by rfl
+        rw [e, complex.mul_comm]
+      have h6 := cfam_sum.congr (cfk.Q m) (cfk.Q m) (fun b => complex.mul (pfr.e (complex.mul (c_of_int n') z)) (cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (fun b => cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z (b, n')) _ (cfk.iff_self (cfk.Q m)) hcg h5
+      have hin : ∀ b : ℤ × ℤ, cfk.Q m b → cfk.R m (b, n') ∧ snd (b, n') = n'
+        intro b hb
+        exact ⟨hb, by rfl⟩
+      have hinj : ∀ b b' : ℤ × ℤ, cfk.Q m b → cfk.Q m b' → (b, n') = (b', n') → b = b'
+        intro b b' h1 h2 e
+        exact (wp.pair_inj b b' n' n' e).1
+      have hsurj : ∀ p : (ℤ × ℤ) × ℤ, cfk.R m p ∧ snd p = n' → ∃ b : ℤ × ℤ, cfk.Q m b ∧ (b, n') = p
+        intro p hp
+        refine ⟨fst p, hp.1, ?_⟩
+        rw [← hp.2]
+        exact (wp.pair_eta p).symm
+      exact cfam_sum.reindex_rev (cfk.Q m) (fun p => cfk.R m p ∧ snd p = n') (fun b => (b, n')) hin hinj hsurj (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) _ h6
+    have h3 := cfam_sum.fiber (fun (p : (ℤ × ℤ) × ℤ) => snd p) (cfk.R m) (fun n' : ℤ => True) hpr2 (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) M hM (fun n' => complex.mul (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z))) hsnd T hT
+    have h4 := cfam_abs.fiber (fun (p : (ℤ × ℤ) × ℤ) => snd p) (cfk.R m) (fun n' : ℤ => True) hpr2 (cfk.H w1 w2 m (cth_k w1 w2 m) phi t c z) M hM (fun n' => complex.mul (cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) (pfr.e (complex.mul (c_of_int n') z))) hsnd
+    rw [hTG] at h3
+    exact ⟨⟨M, h4⟩, h3⟩
+  have hcu := pfr.coeff_unique (cth_norm w1 w2 m chi (cfk.series w1 w2 m c)) (0 - 1) 1 hsH (fun n' => cthj.usum (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) phi t c (cfk.xpq w1 w2 m b) n')) hb n 0 (by norm_num) (by norm_num)
+  have e : cth_coeff w1 w2 m chi (cfk.series w1 w2 m c) n = pfr.coeff (cth_norm w1 w2 m chi (cfk.series w1 w2 m c)) n 0 := by rfl
+  rw [e, ← hcu]
+  exact hBn n
+
+-- ====================================================================================
+-- SECTION 8: EXPLICIT COEFFICIENT FUNCTIONS c_{j,i0} AND THEIR COORDINATES
+-- ====================================================================================
+
+-> cfk.pc_is (w1 w2 : ℂ) (m : ℕ) (x : ℂ) (b : ℤ × ℤ) : Prop := cfk.xpq w1 w2 m b = x
+
+-- Coordinates (p, q) of a point of (1/m)Λ.
+-> cfk.pc (w1 w2 : ℂ) (m : ℕ) (x : ℂ) : ℤ × ℤ := choice (cfk.pc_is w1 w2 m x)
+
++ cfk.pc_spec (w1 w2 : ℂ) (m : ℕ) (x : ℂ) (hx : cfk.lat w1 w2 m x) : cfk.xpq w1 w2 m (cfk.pc w1 w2 m x) = x
+  obtain ⟨b, hb1, hb⟩ := cfk.xpq_surj w1 w2 m x hx
+  have hb' : cfk.pc_is w1 w2 m x b := hb
+  have hs := choice.spec (cfk.pc_is w1 w2 m x) ⟨b, hb'⟩
+  unfold cfk.pc
+  exact hs
+
++ cfk.pc_xpq (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (b : ℤ × ℤ) : cfk.pc w1 w2 m (cfk.xpq w1 w2 m b) = b
+  have h := cfk.pc_spec w1 w2 m (cfk.xpq w1 w2 m b) (cfk.xpq_lat w1 w2 m b)
+  exact cfk.xpq_inj w1 w2 m hm hpos (cfk.pc w1 w2 m (cfk.xpq w1 w2 m b)) b h
+
+-- The phase of c_{j,i0} at (p, q): (θ1 p + θ2 q)/m + π p q/m + 2π j p/m.
+-> cfk.ph (th1 th2 : ℝ) (m j : ℕ) (p q : ℝ) : ℝ :=
+  (th1 * p + th2 * q) / (m : ℝ) + pi * (p * q) / (m : ℝ) + 2 * pi * (j : ℝ) * p / (m : ℝ)
+
+-- c_{j,i0}(p, q) = exp(i ph(p, q)) if q + j ≡ i0 (mod m), and 0 otherwise.
+-> cfk.Fj (th1 th2 : ℝ) (m j i0 : ℕ) (b : ℤ × ℤ) : ℂ :=
+  if (snd b + (j : ℤ)) % (m : ℤ) = (i0 : ℤ) then complex.exp (complex.mk 0 (cfk.ph th1 th2 m j (fst b : ℝ) (snd b : ℝ))) else complex.zero
+
+-> cfk.cj (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (j i0 : ℕ) (x : ℂ) : ℂ :=
+  cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m x)
+
++ cfk.abs_exp_i (s : ℝ) : complex.abs (complex.exp (complex.mk 0 s)) = 1
+  rw [complex.abs_exp]
+  simp
+  exact exp_zero
+
++ cfk.cj_bound (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (j i0 : ℕ) (x : ℂ) : complex.abs (cfk.cj w1 w2 m chi j i0 x) ≤ 1
+  have e : cfk.cj w1 w2 m chi j i0 x = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m x) := by rfl
+  rw [e]
+  unfold cfk.Fj
+  by_cases h : (snd (cfk.pc w1 w2 m x) + (j : ℤ)) % (m : ℤ) = (i0 : ℤ)
+  · rw [if_pos h, cfk.abs_exp_i]; norm_num
+  · rw [if_neg h, complex.abs_zero]; norm_num
+
++ cfk.xpq_shift2 (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (p q r s : ℤ) :
+    cfk.xpq w1 w2 m (p + (m : ℤ) * r, q + (m : ℤ) * s) = complex.add (cfk.xpq w1 w2 m (p, q)) (complex.add (complex.mul (c_of_int r) w1) (complex.mul (c_of_int s) w2))
+  have hM := cfk.m_ne m hm
+  have hinv : complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ))) = complex.one := complex.mul_inv_cancel (complex.of_real (m : ℝ)) hM
+  have e1 : cfk.xpq w1 w2 m (p + (m : ℤ) * r, q + (m : ℤ) * s) = complex.add (complex.mul (c_of_int (p + (m : ℤ) * r)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int (q + (m : ℤ) * s)) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) := by rfl
+  have e2 : cfk.xpq w1 w2 m (p, q) = complex.add (complex.mul (c_of_int p) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) := by rfl
+  rw [e1, e2, c_of_int.add, c_of_int.add, cfk.cint_nat_mul m r, cfk.cint_nat_mul m s]
+  have e3 : complex.add (complex.mul (complex.add (c_of_int p) (complex.mul (complex.of_real (m : ℝ)) (c_of_int r))) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (complex.add (c_of_int q) (complex.mul (complex.of_real (m : ℝ)) (c_of_int s))) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) = complex.add (complex.add (complex.mul (c_of_int p) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) (complex.add (complex.mul (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))) (c_of_int r)) w1) (complex.mul (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))) (c_of_int s)) w2)) := by ring
+  rw [e3, hinv, complex.one_mul, complex.one_mul]
+
++ cfk.e_int_mk (N : ℤ) : complex.exp (complex.mk 0 (2 * pi * (N : ℝ))) = complex.one
+  have e : complex.mk 0 (2 * pi * (N : ℝ)) = complex.mul (complex.mk 0 (2 * pi)) (c_of_int N)
+    unfold c_of_int
+    apply complex.ext <;> simp
+  have e2 : complex.exp (complex.mul (complex.mk 0 (2 * pi)) (c_of_int N)) = pfr.e (c_of_int N) := by rfl
+  rw [e, e2, pfr.e_int]
+
++ cfk.Fj_pair (th1 th2 : ℝ) (m j i0 : ℕ) (p q : ℤ) :
+    cfk.Fj th1 th2 m j i0 (p, q) = (if (q + (j : ℤ)) % (m : ℤ) = (i0 : ℤ) then complex.exp (complex.mk 0 (cfk.ph th1 th2 m j (p : ℝ) (q : ℝ))) else complex.zero) := by rfl
+
++ cfk.mod_add_mul (m : ℕ) (hm : 1 ≤ m) (X s : ℤ) : (X + (m : ℤ) * s) % (m : ℤ) = X % (m : ℤ)
+  have hM : 0 < (m : ℤ) := by omega
+  have d1 := div_add_mod.int (X + (m : ℤ) * s) (m : ℤ)
+  have d2 := div_add_mod.int X (m : ℤ)
+  have r1 := mod_nonneg.int (X + (m : ℤ) * s) (m : ℤ) hM
+  have r2 := mod_lt.int (X + (m : ℤ) * s) (m : ℤ) hM
+  have r3 := mod_nonneg.int X (m : ℤ) hM
+  have r4 := mod_lt.int X (m : ℤ) hM
+  have he : (m : ℤ) * ((X + (m : ℤ) * s) / (m : ℤ)) + (X + (m : ℤ) * s) % (m : ℤ) = (m : ℤ) * (X / (m : ℤ) + s) + X % (m : ℤ)
+    have e : (m : ℤ) * (X / (m : ℤ) + s) = (m : ℤ) * (X / (m : ℤ)) + (m : ℤ) * s := by ring
+    rw [e]; linarith
+  have hq := ths.dm_unique (m : ℤ) ((X + (m : ℤ) * s) / (m : ℤ)) (X / (m : ℤ) + s) ((X + (m : ℤ) * s) % (m : ℤ)) (X % (m : ℤ)) hM he r1 r2 r3 r4
+  rw [hq] at he
+  linarith
+
++ cfk.mk_add (a b : ℝ) : complex.add (complex.mk 0 a) (complex.mk 0 b) = complex.mk 0 (a + b)
+  apply complex.ext <;> simp
+
++ cfk.im_rs (w1 w2 : ℂ) (r s : ℤ) :
+    complex.im (complex.mul (complex.mul (c_of_int r) w1) (complex.conj (complex.mul (c_of_int s) w2))) = 0 - (r : ℝ) * (s : ℝ) * cth_area w1 w2
+  unfold c_of_int cth_area
+  simp
+  ring
+
++ cfk.im_xl (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (p q r s : ℤ) :
+    complex.im (complex.mul (cfk.xpq w1 w2 m (p, q)) (complex.conj (complex.add (complex.mul (c_of_int r) w1) (complex.mul (c_of_int s) w2)))) = ((q : ℝ) * (r : ℝ) - (p : ℝ) * (s : ℝ)) * cth_area w1 w2 * (1 / (m : ℝ))
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  have e : cfk.xpq w1 w2 m (p, q) = complex.add (complex.mul (c_of_int p) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2)) := by rfl
+  rw [e, complex.inv_of_real (m : ℝ) hm0]
+  unfold c_of_int cth_area
+  simp
+  ring
+
++ cfk.ph_shift (th1 th2 : ℝ) (m j : ℕ) (hm : 1 ≤ m) (A : ℝ) (hA : A ≠ 0) (p q r s : ℤ) :
+    cfk.ph th1 th2 m j ((p + (m : ℤ) * r : ℤ) : ℝ) ((q + (m : ℤ) * s : ℤ) : ℝ) = th1 * (r : ℝ) + th2 * (s : ℝ) + pi * (m : ℝ) * ((0 - (r : ℝ) * (s : ℝ) * A) / A) + pi * (m : ℝ) / A * (((q : ℝ) * (r : ℝ) - (p : ℝ) * (s : ℝ)) * A * (1 / (m : ℝ))) + cfk.ph th1 th2 m j (p : ℝ) (q : ℝ) + 2 * pi * ((p * s + (m : ℤ) * r * s + (j : ℤ) * r : ℤ) : ℝ)
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  unfold cfk.ph
+  simp
+  field_simp
+
++ cfk.exp5 (a b c d e : ℝ) (N : ℤ) :
+    complex.exp (complex.mk 0 (a + b + c + d + e + 2 * pi * (N : ℝ))) = complex.mul (complex.mul (complex.mul (complex.mul (complex.exp (complex.mk 0 a)) (complex.exp (complex.mk 0 b))) (complex.exp (complex.mk 0 c))) (complex.exp (complex.mk 0 d))) (complex.exp (complex.mk 0 e))
+  rw [← cfk.mk_add (a + b + c + d + e) (2 * pi * (N : ℝ)), complex.exp_add, cfk.e_int_mk, complex.mul_one]
+  rw [← cfk.mk_add (a + b + c + d) e, ← cfk.mk_add (a + b + c) d, ← cfk.mk_add (a + b) c, ← cfk.mk_add a b]
+  rw [complex.exp_add, complex.exp_add, complex.exp_add, complex.exp_add]
+
+-- ITEM 1 for the explicit coefficients: c_{j,i0} satisfies the law.
++ cfk.cj_law (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi) (j i0 : ℕ) :
+    cfk.law w1 w2 m chi (cfk.cj w1 w2 m chi j i0)
+  intro x l hx hl
+  obtain ⟨r, s, el⟩ := hl
+  have hA : cth_area w1 w2 ≠ 0
+    intro h0; linarith
+  have hxb := cfk.pc_spec w1 w2 m x hx
+  have hpe := wp.pair_eta (cfk.pc w1 w2 m x)
+  have hxpq : cfk.xpq w1 w2 m (fst (cfk.pc w1 w2 m x), snd (cfk.pc w1 w2 m x)) = x
+    rw [← hpe]; exact hxb
+  have hsum : complex.add x l = cfk.xpq w1 w2 m (fst (cfk.pc w1 w2 m x) + (m : ℤ) * r, snd (cfk.pc w1 w2 m x) + (m : ℤ) * s)
+    rw [cfk.xpq_shift2 w1 w2 m hm, hxpq, el]
+  have ec1 : cfk.cj w1 w2 m chi j i0 (complex.add x l) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (fst (cfk.pc w1 w2 m x) + (m : ℤ) * r, snd (cfk.pc w1 w2 m x) + (m : ℤ) * s)
+    have e : cfk.cj w1 w2 m chi j i0 (complex.add x l) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m (complex.add x l)) := by rfl
+    rw [e, hsum, cfk.pc_xpq w1 w2 m hm hpos]
+  have ec2 : cfk.cj w1 w2 m chi j i0 x = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (fst (cfk.pc w1 w2 m x), snd (cfk.pc w1 w2 m x))
+    have e : cfk.cj w1 w2 m chi j i0 x = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m x) := by rfl
+    rw [e, ← hpe]
+  have him := cfk.im_xl w1 w2 m hm (fst (cfk.pc w1 w2 m x)) (snd (cfk.pc w1 w2 m x)) r s
+  rw [hxpq] at him
+  have hl1 := clattice.int_mul w1 w2 w1 r (clattice.w1_mem w1 w2)
+  have hl2 := clattice.int_mul w1 w2 w2 s (clattice.w2_mem w1 w2)
+  have hchil : chi l = complex.mul (complex.mul (complex.exp (complex.mk 0 (cth_angle (chi w1) * (r : ℝ)))) (complex.exp (complex.mk 0 (cth_angle (chi w2) * (s : ℝ))))) (complex.exp (complex.mk 0 (pi * (m : ℝ) * ((0 - (r : ℝ) * (s : ℝ) * cth_area w1 w2) / cth_area w1 w2))))
+    rw [el, hchi.2 (complex.mul (c_of_int r) w1) (complex.mul (c_of_int s) w2) hl1 hl2, cfk.chi_pow w1 w2 m chi hchi w1 (clattice.w1_mem w1 w2) r, cfk.chi_pow w1 w2 m chi hchi w2 (clattice.w2_mem w1 w2) s, cfk.im_rs w1 w2 r s]
+  have hexp : complex.mk 0 (pi * (m : ℝ) / cth_area w1 w2 * complex.im (complex.mul x (complex.conj l))) = complex.mk 0 (pi * (m : ℝ) / cth_area w1 w2 * ((((snd (cfk.pc w1 w2 m x) : ℤ) : ℝ) * (r : ℝ) - ((fst (cfk.pc w1 w2 m x) : ℤ) : ℝ) * (s : ℝ)) * cth_area w1 w2 * (1 / (m : ℝ))))
+    rw [el, him]
+  rw [ec1, ec2, cfk.Fj_pair, cfk.Fj_pair, hchil, hexp]
+  have hmod : (snd (cfk.pc w1 w2 m x) + (m : ℤ) * s + (j : ℤ)) % (m : ℤ) = (snd (cfk.pc w1 w2 m x) + (j : ℤ)) % (m : ℤ)
+    have e : snd (cfk.pc w1 w2 m x) + (m : ℤ) * s + (j : ℤ) = snd (cfk.pc w1 w2 m x) + (j : ℤ) + (m : ℤ) * s := by ring
+    rw [e, cfk.mod_add_mul m hm]
+  rw [hmod]
+  by_cases hc : (snd (cfk.pc w1 w2 m x) + (j : ℤ)) % (m : ℤ) = (i0 : ℤ)
+  · rw [if_pos hc, if_pos hc, cfk.ph_shift (cth_angle (chi w1)) (cth_angle (chi w2)) m j hm (cth_area w1 w2) hA (fst (cfk.pc w1 w2 m x)) (snd (cfk.pc w1 w2 m x)) r s]
+    exact cfk.exp5 (cth_angle (chi w1) * (r : ℝ)) (cth_angle (chi w2) * (s : ℝ)) (pi * (m : ℝ) * ((0 - (r : ℝ) * (s : ℝ) * cth_area w1 w2) / cth_area w1 w2)) (pi * (m : ℝ) / cth_area w1 w2 * ((((snd (cfk.pc w1 w2 m x) : ℤ) : ℝ) * (r : ℝ) - ((fst (cfk.pc w1 w2 m x) : ℤ) : ℝ) * (s : ℝ)) * cth_area w1 w2 * (1 / (m : ℝ)))) (cfk.ph (cth_angle (chi w1)) (cth_angle (chi w2)) m j ((fst (cfk.pc w1 w2 m x) : ℤ) : ℝ) ((snd (cfk.pc w1 w2 m x) : ℤ) : ℝ)) (fst (cfk.pc w1 w2 m x) * s + (m : ℤ) * r * s + (j : ℤ) * r)
+  · rw [if_neg hc, if_neg hc, complex.mul_zero]
+
+-- The p0-shift of the exponent of D: only the character e(p0 (j − n)/m) survives.
++ cfk.shift_alg (k phi th1 th2 eta sig : ℝ) (m j : ℕ) (hm : 1 ≤ m) (p0 q n : ℤ) (hphi : th1 = k * phi) (heta : k * eta = pi * (q : ℝ)) :
+    complex.add (complex.add (complex.mk 0 (cfk.ph th1 th2 m j (p0 : ℝ) (q : ℝ))) (cfk.C0e k phi (complex.mk (sig + (p0 : ℝ) * (1 / (m : ℝ))) eta))) (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int (-n)) (complex.sub (complex.conj (complex.mk (sig + (p0 : ℝ) * (1 / (m : ℝ))) eta)) (complex.mk 0 phi)))) = complex.add (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int p0) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))))) (complex.add (complex.add (complex.mk 0 (cfk.ph th1 th2 m j ((0 : ℤ) : ℝ) (q : ℝ))) (cfk.C0e k phi (complex.mk sig eta))) (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int (-n)) (complex.sub (complex.conj (complex.mk sig eta)) (complex.mk 0 phi)))))
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  unfold cfk.ph cfk.C0e c_of_int
+  rw [cfk.cast_neg n]
+  apply complex.ext
+  · simp
+  · simp
+    rw [div_def.real (th1 * (p0 : ℝ) + th2 * (q : ℝ)) (m : ℝ), div_def.real (pi * ((p0 : ℝ) * (q : ℝ))) (m : ℝ), div_def.real (2 * pi * (j : ℝ) * (p0 : ℝ)) (m : ℝ), div_def.real (th2 * (q : ℝ)) (m : ℝ)]
+    linear_combination ((p0 : ℝ) * (1 / (m : ℝ))) * hphi - ((p0 : ℝ) * (1 / (m : ℝ))) * heta
+
++ cfk.xi_shift (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (p0 q : ℤ) :
+    cfk.xi w1 (cfk.xpq w1 w2 m (p0, q)) = complex.mk (complex.re (cfk.xi w1 (cfk.xpq w1 w2 m (0, q))) + (p0 : ℝ) * (1 / (m : ℝ))) (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (0, q))))
+  have hw := ths.w1_ne w1 w2 hpos
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  have e1 : cfk.xi w1 (cfk.xpq w1 w2 m (p0, q)) = complex.add (cfk.xi w1 (cfk.xpq w1 w2 m (0, q))) (complex.mul (c_of_int p0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) (complex.mul (complex.inv w1) w1)))
+    have a1 : cfk.xi w1 (cfk.xpq w1 w2 m (p0, q)) = complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int p0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) := by rfl
+    have a2 : cfk.xi w1 (cfk.xpq w1 w2 m (0, q)) = complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int 0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) := by rfl
+    rw [a1, a2, c_of_int.zero]
+    ring
+  rw [e1, complex.inv_mul_cancel w1 hw, complex.mul_one, complex.inv_of_real (m : ℝ) hm0]
+  unfold c_of_int
+  apply complex.ext <;> simp <;> ring
+
++ cfk.rearr4 (X Y Z W : ℂ) :
+    complex.mul (complex.mul (complex.exp X) (complex.exp Y)) (complex.mul W (pfr.e Z)) = complex.mul W (complex.exp (complex.add (complex.add X Y) (complex.mul (complex.mk 0 (2 * pi)) Z)))
+  have e : pfr.e Z = complex.exp (complex.mul (complex.mk 0 (2 * pi)) Z) := by rfl
+  rw [e, complex.exp_add, complex.exp_add]
+  ring
+
++ cfk.ac_swap (W X Y : ℂ) : complex.mul W (complex.mul X Y) = complex.mul X (complex.mul W Y) := by ring
+
+-- The p0-shift of D for c = c_{j,i0}.
++ cfk.D_shift (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (j i0 : ℕ) (k phi t : ℝ)
+    (hphi : cth_angle (chi w1) = k * phi) (hk : k * (1 / (m : ℝ) * complex.im (cth_tau w1 w2)) = pi) (p0 q n : ℤ) :
+    cfk.D w1 k phi t (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (p0, q)) n = complex.mul (pfr.e (complex.mul (c_of_int p0) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))))) (cfk.D w1 k phi t (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (0, q)) n)
+  have hc1 : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (p0, q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (p0, q)
+    have e : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (p0, q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m (cfk.xpq w1 w2 m (p0, q))) := by rfl
+    rw [e, cfk.pc_xpq w1 w2 m hm hpos]
+  have hc0 : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (0, q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (0, q)
+    have e : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (0, q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m (cfk.xpq w1 w2 m (0, q))) := by rfl
+    rw [e, cfk.pc_xpq w1 w2 m hm hpos]
+  have eD1 : cfk.D w1 k phi t (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (p0, q)) n = complex.mul (complex.mul (cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (p0, q))) (complex.exp (cfk.C0e k phi (cfk.xi w1 (cfk.xpq w1 w2 m (p0, q)))))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (complex.sub (complex.conj (cfk.xi w1 (cfk.xpq w1 w2 m (p0, q)))) (complex.mk 0 phi))))) := by rfl
+  have eD0 : cfk.D w1 k phi t (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (0, q)) n = complex.mul (complex.mul (cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m (0, q))) (complex.exp (cfk.C0e k phi (cfk.xi w1 (cfk.xpq w1 w2 m (0, q)))))) (complex.mul (complex.mul (cfk.lam t) (cfk.rc t (-n))) (pfr.e (complex.mul (c_of_int (-n)) (complex.sub (complex.conj (cfk.xi w1 (cfk.xpq w1 w2 m (0, q)))) (complex.mk 0 phi))))) := by rfl
+  have heta : k * complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (0, q))) = pi * (q : ℝ)
+    rw [cfk.xpq_im w1 w2 m hm hpos (0, q)]
+    have e : ((snd ((0 : ℤ), q) : ℤ) : ℝ) = (q : ℝ) := by rfl
+    rw [e]
+    have e2 : k * ((q : ℝ) * (1 / (m : ℝ) * complex.im (cth_tau w1 w2))) = (q : ℝ) * (k * (1 / (m : ℝ) * complex.im (cth_tau w1 w2))) := by ring
+    rw [e2, hk]
+    ring
+  have hxi0 := complex.eta (cfk.xi w1 (cfk.xpq w1 w2 m (0, q)))
+  rw [← hxi0] at eD0
+  rw [cfk.xi_shift w1 w2 m hm hpos p0 q] at eD1
+  rw [eD1, eD0, hc1, hc0, cfk.Fj_pair, cfk.Fj_pair]
+  by_cases hcd : (q + (j : ℤ)) % (m : ℤ) = (i0 : ℤ)
+  · rw [if_pos hcd, if_pos hcd, cfk.rearr4, cfk.rearr4, cfk.shift_alg k phi (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.im (cfk.xi w1 (cfk.xpq w1 w2 m (0, q)))) (complex.re (cfk.xi w1 (cfk.xpq w1 w2 m (0, q)))) m j hm p0 q n hphi heta, complex.exp_add]
+    have e : pfr.e (complex.mul (c_of_int p0) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ))))) = complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int p0) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ))))))  := by rfl
+    rw [e, cfk.ac_swap]
+  · rw [if_neg hcd, if_neg hcd, complex.zero_mul, complex.zero_mul, complex.zero_mul, complex.zero_mul, complex.mul_zero]
+
+-- Orthogonality of characters: ∑_{h<m} e(h (j − n)/m) = 0 for 0 ≤ j, n < m, j ≠ n.
++ cfk.root_sum (m j : ℕ) (n : ℤ) (hj : j < m) (hn0 : 0 ≤ n) (hn : n < (m : ℤ)) (hne : (j : ℤ) ≠ n) :
+    csum m (fun h => pfr.e (complex.mul (c_of_int (h : ℤ)) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))))) = complex.zero
+  have hm1 : 1 ≤ m := by omega
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  set r := pfr.e (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))) with hr
+  have hterm : csum m (fun h => pfr.e (complex.mul (c_of_int (h : ℤ)) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))))) = csum m (fun h => cpow_nat r h)
+    apply csum.congr
+    intro h hh
+    rw [hr, pfr.e_pow]
+  have hg := csum.geom_series m r
+  have hrm : cpow_nat r m = complex.one
+    rw [hr, pfr.e_pow]
+    have e : complex.mul (c_of_int (m : ℤ)) (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))) = c_of_int ((j : ℤ) - n)
+      unfold c_of_int
+      apply complex.ext <;> simp <;> field_simp
+    rw [e, pfr.e_int]
+  rw [hrm, complex.sub_self] at hg
+  have hjn : (j : ℝ) - (n : ℝ) ≠ 0
+    intro h0
+    apply hne
+    have h1 : ((j : ℤ) : ℝ) = (n : ℝ) := by simp; linarith
+    have h2 : (((j : ℤ) - n : ℤ) : ℝ) = 0
+      rw [int_cast_sub.real]; linarith
+    have h3 : (j : ℤ) - n = 0
+      by_contra hc
+      have h4 := cms.int_ge_one ((j : ℤ) - n) hc
+      rw [h2] at h4
+      simp at h4
+    omega
+  have hr1 : r ≠ complex.one
+    rw [hr]
+    apply pfr.e_ne_one
+    · intro h0
+      have h1 : complex.re (complex.of_real (((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)))) = complex.re complex.zero := by rw [h0]
+      simp at h1
+      apply hjn
+      have k : (j : ℝ) - (n : ℝ) = ((j : ℝ) - (n : ℝ)) * (1 / (m : ℝ)) * (m : ℝ) := by field_simp
+      rw [k, h1]
+      ring
+    · simp
+      have hm1r : (1 : ℝ) ≤ (m : ℝ) := by auto
+      have hjr : (j : ℝ) < (m : ℝ) := by auto
+      have hn0r : (0 : ℝ) ≤ (n : ℝ) := int_cast_nonneg.real n hn0
+      have hnr : (n : ℝ) < (m : ℝ)
+        have k1 := int_cast_nonneg.real ((m : ℤ) - n - 1) (by omega)
+        rw [int_cast_sub.real, int_cast_sub.real, int_cast_one.real] at k1
+        have k2 : ((m : ℤ) : ℝ) = (m : ℝ) := by simp
+        linarith
+      have hj0r : (0 : ℝ) ≤ (j : ℝ) := by auto
+      have hmd := div_pos.real 1 (m : ℝ) (by norm_num) (by linarith)
+      rw [abs_mul.real, abs_of_pos.real (1 / (m : ℝ)) hmd]
+      have hb : |(j : ℝ) - (n : ℝ)| < (m : ℝ)
+        by_cases hs : 0 ≤ (j : ℝ) - (n : ℝ)
+        · rw [abs_of_nonneg.real ((j : ℝ) - (n : ℝ)) hs]; linarith
+        · rw [abs_of_nonpos.real ((j : ℝ) - (n : ℝ)) (by linarith)]; linarith
+      have hmp : 0 < (m : ℝ) := by linarith
+      have k1 : |(j : ℝ) - (n : ℝ)| * (1 / (m : ℝ)) < (m : ℝ) * (1 / (m : ℝ)) := by nlinarith [div_pos.real 1 (m : ℝ) (by norm_num) hmp]
+      have k2 : (m : ℝ) * (1 / (m : ℝ)) = 1 := by field_simp
+      linarith
+  have hsub : complex.sub r complex.one ≠ complex.zero
+    intro h0
+    apply hr1
+    have e : r = complex.add (complex.sub r complex.one) complex.one := by ring
+    rw [e, h0]; ring
+  rw [hterm]
+  exact ths.zero_right (complex.sub r complex.one) (csum m (fun h => cpow_nat r h)) hsub hg
+
++ cfk.fin_list (m : ℕ) : cfam_list (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) m (fun (j : ℕ) => (j : ℤ)) ∧ (∀ a : ℤ, 0 ≤ a ∧ a < (m : ℤ) → ∃ j < m, (fun (j : ℕ) => (j : ℤ)) j = a)
+  constructor
+  · constructor
+    · intro j hj
+      constructor
+      · omega
+      · omega
+    · intro i hi j hj hij he
+      apply hij
+      omega
+  · intro a ha
+    obtain ⟨j, hj1, hj⟩ := pfr.half_pos_surj a ha.1
+    refine ⟨j, ?_, hj⟩
+    have k := ha.2
+    rw [← hj] at k
+    omega
+
+-- The parameters k, φ = θ1/k, t = k/(2π).
++ cfk.params (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) :
+    cth_angle (chi w1) = cth_k w1 w2 m * (cth_angle (chi w1) / cth_k w1 w2 m) ∧ pi * (cth_k w1 w2 m / (2 * pi)) = cth_k w1 w2 m / 2 ∧ 0 < cth_k w1 w2 m / (2 * pi) ∧ cth_k w1 w2 m * (1 / (m : ℝ) * complex.im (cth_tau w1 w2)) = pi
+  have hk := cfk.k_pos w1 w2 m hm hpos
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have htau := ths.tau_im_pos w1 w2 hpos
+  have hm1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · field_simp
+  · field_simp
+  · exact div_pos.real (cth_k w1 w2 m) (2 * pi) hk (by linarith)
+  · unfold cth_k
+    field_simp
+
+-- S_j = ∑_q D_{(0,q), j}(c_{j,i0}).
+-> cfk.Sg (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (j i0 : ℕ) (n : ℤ) : ℂ :=
+  cthj.usum (fun q : ℤ => True) (fun q => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (0, q)) n)
+
+-- The coordinates of the Fock series of c_{j,i0}: a_n = m S_j δ_{nj} for 0 ≤ n < m.
++ cfk.cj_coeff (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (j i0 : ℕ) (hj : j < m) (n : ℕ) (hn : n < m) :
+    cth_coeff w1 w2 m chi (cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0)) (n : ℤ) = (if n = j then complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (n : ℤ)) else complex.zero)
+  obtain ⟨hphi, ht, htp, hkk⟩ := cfk.params w1 w2 m hm hpos chi
+  have hk := cfk.k_pos w1 w2 m hm hpos
+  have hco := cfk.coeff_gen w1 w2 m hm hpos chi (cfk.cj w1 w2 m chi j i0) hchi (cfk.cj_law w1 w2 m hm hpos chi hchi j i0) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) hphi ht htp 1 (cfk.cj_bound w1 w2 m chi j i0) (n : ℤ)
+  obtain ⟨M, hM⟩ := cfk.D_sum_abs w1 w2 m hm hpos (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) hk htp ht (cfk.cj w1 w2 m chi j i0) 1 (cfk.cj_bound w1 w2 m chi j i0) (n : ℤ)
+  have hsub := cfam_abs.subset (cfk.Q m) (fun b : ℤ × ℤ => cfk.Q m b ∧ fst b = 0) (fun b => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m b) (n : ℤ)) M (by intro b hb; exact hb.1) hM
+  have hin : ∀ q : ℤ, True → cfk.Q m ((0 : ℤ), q) ∧ fst ((0 : ℤ), q) = 0
+    intro q hq
+    have e : fst ((0 : ℤ), q) = 0 := by rfl
+    have hQ : cfk.Q m ((0 : ℤ), q)
+      unfold cfk.Q
+      rw [e]
+      constructor
+      · omega
+      · omega
+    exact ⟨hQ, e⟩
+  have hinj : ∀ q q' : ℤ, True → True → ((0 : ℤ), q) = ((0 : ℤ), q') → q = q'
+    intro q q' h1 h2 e
+    exact (wp.pair_inj (0 : ℤ) (0 : ℤ) q q' e).2
+  have hsurj : ∀ b : ℤ × ℤ, cfk.Q m b ∧ fst b = 0 → ∃ q : ℤ, True ∧ ((0 : ℤ), q) = b
+    intro b hb
+    refine ⟨snd b, trivial, ?_⟩
+    rw [← hb.2]
+    exact (wp.pair_eta b).symm
+  have hgA := cfam_abs.reindex (fun q : ℤ => True) (fun b : ℤ × ℤ => cfk.Q m b ∧ fst b = 0) (fun q => ((0 : ℤ), q)) hin hinj hsurj (fun b => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m b) (n : ℤ)) M hsub
+  obtain ⟨S2, hS2⟩ := cfam_abs.exists_sum (fun q : ℤ => True) (fun q => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (n : ℤ)) M hgA
+  have eS2 : cfk.Sg w1 w2 m chi j i0 (n : ℤ) = S2 := cthj.usum_eq (fun q : ℤ => True) (fun q => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (n : ℤ)) S2 hS2
+  obtain ⟨hl, hall⟩ := cfk.fin_list m
+  have hf1 := cfam_abs.finite (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) m (fun (h : ℕ) => (h : ℤ)) hl hall
+  have hS1 := cfam_sum.finite (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) m (fun (h : ℕ) => (h : ℤ)) hl hall
+  have hinj2 : ∀ (a a' : ℤ) (q q' : ℤ), (0 ≤ a ∧ a < (m : ℤ)) → (0 ≤ a' ∧ a' < (m : ℤ)) → True → True → (a, q) = (a', q') → a = a' ∧ q = q'
+    intro a a' q q' ha ha' hq hq' e
+    exact wp.pair_inj a a' q q' e
+  have hR : ∀ c : ℤ × ℤ, cfk.Q m c ↔ ∃ (a : ℤ) (q : ℤ), (0 ≤ a ∧ a < (m : ℤ)) ∧ True ∧ c = (a, q)
+    intro c
+    constructor
+    · intro hc
+      exact ⟨fst c, snd c, hc, trivial, wp.pair_eta c⟩
+    · intro hc
+      obtain ⟨a, q, ha, hq, e⟩ := hc
+      rw [e]
+      exact ha
+  have hh : ∀ (a : ℤ) (q : ℤ), (0 ≤ a ∧ a < (m : ℤ)) → True → cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m (a, q)) (n : ℤ) = complex.mul (pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) (cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (n : ℤ))
+    intro a q ha hq
+    exact cfk.D_shift w1 w2 m hm hpos chi j i0 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) hphi hkk a q (n : ℤ)
+  have hP := cfam_sum.prod (fun a : ℤ => 0 ≤ a ∧ a < (m : ℤ)) (fun q : ℤ => True) (cfk.Q m) (fun (a : ℤ) (q : ℤ) => (a, q)) (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) (fun q => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (n : ℤ)) (fun b => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m b) (n : ℤ)) hinj2 hR hh _ M _ S2 hf1 hgA hS1 hS2
+  have hval := cfam_sum.unique (cfk.Q m) (fun b => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m b) (n : ℤ)) _ _ hco hP
+  rw [hval, eS2]
+  by_cases hnj : n = j
+  · rw [if_pos hnj]
+    have e0 : ((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)) = 0
+      rw [hnj]; ring
+    have hc1 : csum m (fun h => (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) ((fun (h : ℕ) => (h : ℤ)) h)) = complex.of_real (m : ℝ)
+      have e1 : csum m (fun h => (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) ((fun (h : ℕ) => (h : ℤ)) h)) = csum m (fun h => complex.one)
+        apply csum.congr
+        intro h hh
+        show pfr.e (complex.mul (c_of_int (h : ℤ)) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ))))) = complex.one
+        rw [e0, complex.of_real_zero, complex.mul_zero, pfr.e_zero]
+      rw [e1, csum.const]
+      apply complex.ext <;> simp
+    rw [hc1]
+  · rw [if_neg hnj]
+    have hne : (j : ℤ) ≠ (n : ℤ)
+      intro h0; apply hnj; omega
+    have hr := cfk.root_sum m j (n : ℤ) hj (by omega) (by omega) hne
+    have hc1 : csum m (fun h => (fun a => pfr.e (complex.mul (c_of_int a) (complex.of_real (((j : ℝ) - ((n : ℤ) : ℝ)) * (1 / (m : ℝ)))))) ((fun (h : ℕ) => (h : ℤ)) h)) = complex.zero := hr
+    rw [hc1, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 9: S_j AND THE VALUE OF THE THETA BASIS AT 0
+-- ====================================================================================
+
++ cfk.conj_exp (z : ℂ) : complex.conj (complex.exp z) = complex.exp (complex.conj z)
+  unfold complex.exp
+  have e : 0 - complex.im z = -(complex.im z) := by ring
+  apply complex.ext
+  · simp
+    rw [e, cos_neg]
+  · simp
+    rw [e, sin_neg]
+    ring
+
+-- The constant κ0(j, i0) relating D_{(0,q), j}(c_{j,i0}) to conj(b^{(i0)}_{q+j}).
+-> cfk.kap0 (th1 th2 x y : ℝ) (m j i0 : ℕ) : ℂ :=
+  complex.mk (0 - pi * y / (2 * (m : ℝ)) * (th1 / pi * (th1 / pi) + 2 * (th1 / pi) * (j : ℝ) + 2 * (j : ℝ) * (j : ℝ)) - pi * y / (m : ℝ) * (th1 / pi * (i0 : ℝ) + (i0 : ℝ) * (i0 : ℝ))) (th2 * ((i0 : ℝ) - (j : ℝ)) / (m : ℝ) + pi * x / (m : ℝ) * (th1 / pi * (j : ℝ) + (j : ℝ) * (j : ℝ) - th1 / pi * (i0 : ℝ) - (i0 : ℝ) * (i0 : ℝ)))
+
++ cfk.match_alg (th1 th2 x y : ℝ) (hy : y ≠ 0) (m j i0 : ℕ) (hm : 1 ≤ m) (q Q : ℤ) (hq : q + (j : ℤ) = (m : ℤ) * Q + (i0 : ℤ)) :
+    complex.add (complex.add (complex.add (complex.mk 0 (cfk.ph th1 th2 m j ((0 : ℤ) : ℝ) (q : ℝ))) (cfk.C0e (pi * (m : ℝ) / y) (th1 / (pi * (m : ℝ) / y)) (complex.mk ((q : ℝ) * (1 / (m : ℝ)) * x) ((q : ℝ) * (1 / (m : ℝ)) * y)))) (complex.of_real (0 - pi * (((-(j : ℤ)) : ℝ) * ((-(j : ℤ)) : ℝ)) * (1 / (pi * (m : ℝ) / y / (2 * pi)))))) (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int (-(j : ℤ))) (complex.sub (complex.conj (complex.mk ((q : ℝ) * (1 / (m : ℝ)) * x) ((q : ℝ) * (1 / (m : ℝ)) * y))) (complex.mk 0 (th1 / (pi * (m : ℝ) / y)))))) = complex.add (cfk.kap0 th1 th2 x y m j i0) (complex.conj (ths.beta (complex.add (complex.mk 0 th2) (complex.sub (complex.mul (complex.mk 0 (-(2 * pi * (m : ℝ)))) (complex.mul (complex.of_real (1 / 2)) (complex.mk x y))) (complex.mul (complex.mk 0 th1) (complex.mk x y)))) (complex.mk x y) m i0 Q))
+  have hp : 0 < pi := by linarith [pi_bounds.1]
+  have hp0 : pi ≠ 0 := by linarith
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  have hqr : (q : ℝ) = (m : ℝ) * (Q : ℝ) + (i0 : ℝ) - (j : ℝ)
+    have k : ((q + (j : ℤ) : ℤ) : ℝ) = (((m : ℤ) * Q + (i0 : ℤ) : ℤ) : ℝ) := by rw [hq]
+    rw [int_cast_add.real, int_cast_add.real, int_cast_mul.real] at k
+    linarith
+  rw [cfk.cast_neg (j : ℤ), hqr]
+  unfold cfk.ph cfk.C0e cfk.kap0 ths.beta c_of_int
+  apply complex.ext
+  · simp
+    field_simp <;> ring
+  · simp
+    field_simp <;> ring
+
++ cfk.xi0 (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (q : ℤ) :
+    cfk.xi w1 (cfk.xpq w1 w2 m ((0 : ℤ), q)) = complex.mk ((q : ℝ) * (1 / (m : ℝ)) * complex.re (cth_tau w1 w2)) ((q : ℝ) * (1 / (m : ℝ)) * complex.im (cth_tau w1 w2))
+  have hw := ths.w1_ne w1 w2 hpos
+  have hm0 : (m : ℝ) ≠ 0
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by auto
+    intro h0; linarith
+  have e1 : cfk.xi w1 (cfk.xpq w1 w2 m ((0 : ℤ), q)) = complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int 0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) := by rfl
+  have e2 : complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int 0) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1)) (complex.mul (c_of_int q) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2))) = complex.mul (complex.mul (c_of_int q) (complex.inv (complex.of_real (m : ℝ)))) (cth_tau w1 w2)
+    have e3 : cth_tau w1 w2 = complex.mul w2 (complex.inv w1) := by rfl
+    rw [e3, c_of_int.zero]
+    ring
+  rw [e1, e2, complex.inv_of_real (m : ℝ) hm0]
+  unfold c_of_int
+  apply complex.ext <;> simp <;> ring
+
++ cfk.rearr5 (P1 P2 P3 P4 K B Lm : ℂ) (h : complex.add (complex.add (complex.add P1 P2) P3) P4 = complex.add K B) :
+    complex.mul (complex.mul (complex.exp P1) (complex.exp P2)) (complex.mul (complex.mul Lm (complex.exp P3)) (complex.exp P4)) = complex.mul (complex.mul Lm (complex.exp K)) (complex.exp B)
+  have k1 : complex.mul (complex.mul (complex.exp P1) (complex.exp P2)) (complex.mul (complex.mul Lm (complex.exp P3)) (complex.exp P4)) = complex.mul Lm (complex.exp (complex.add (complex.add (complex.add P1 P2) P3) P4))
+    rw [complex.exp_add, complex.exp_add, complex.exp_add]
+    ring
+  have k2 : complex.mul (complex.mul Lm (complex.exp K)) (complex.exp B) = complex.mul Lm (complex.exp (complex.add K B))
+    rw [complex.exp_add]
+    ring
+  rw [k1, k2, h]
+
+-- D_{(0,q), j}(c_{j,i0}) = λ_t e^{κ0} conj(b^{(i0)}_{q+j}) for every q.
++ cfk.match (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (j i0 : ℕ) (q : ℤ) :
+    cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (j : ℤ) = complex.mul (complex.mul (cfk.lam (cth_k w1 w2 m / (2 * pi))) (complex.exp (cfk.kap0 (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) m j i0))) (complex.conj (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 (q + (j : ℤ))))
+  have hy : complex.im (cth_tau w1 w2) ≠ 0
+    have h := ths.tau_im_pos w1 w2 hpos
+    intro h0; linarith
+  have hc0 : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m ((0 : ℤ), q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 ((0 : ℤ), q)
+    have e : cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m ((0 : ℤ), q)) = cfk.Fj (cth_angle (chi w1)) (cth_angle (chi w2)) m j i0 (cfk.pc w1 w2 m (cfk.xpq w1 w2 m ((0 : ℤ), q))) := by rfl
+    rw [e, cfk.pc_xpq w1 w2 m hm hpos]
+  have eD : cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (j : ℤ) = complex.mul (complex.mul (cfk.cj w1 w2 m chi j i0 (cfk.xpq w1 w2 m ((0 : ℤ), q))) (complex.exp (cfk.C0e (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cfk.xi w1 (cfk.xpq w1 w2 m ((0 : ℤ), q)))))) (complex.mul (complex.mul (cfk.lam (cth_k w1 w2 m / (2 * pi))) (complex.exp (complex.of_real (0 - pi * (((-(j : ℤ)) : ℝ) * ((-(j : ℤ)) : ℝ)) * (1 / (cth_k w1 w2 m / (2 * pi))))))) (complex.exp (complex.mul (complex.mk 0 (2 * pi)) (complex.mul (c_of_int (-(j : ℤ))) (complex.sub (complex.conj (cfk.xi w1 (cfk.xpq w1 w2 m ((0 : ℤ), q)))) (complex.mk 0 (cth_angle (chi w1) / cth_k w1 w2 m))))))) := by rfl
+  have hk : cth_k w1 w2 m = pi * (m : ℝ) / complex.im (cth_tau w1 w2) := by rfl
+  have eB : cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 (q + (j : ℤ)) = (if (q + (j : ℤ)) % (m : ℤ) = (i0 : ℤ) then complex.exp (ths.beta (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 ((q + (j : ℤ)) / (m : ℤ))) else complex.zero) := by rfl
+  rw [eD, hc0, cfk.Fj_pair, eB]
+  by_cases hcd : (q + (j : ℤ)) % (m : ℤ) = (i0 : ℤ)
+  · rw [if_pos hcd, if_pos hcd]
+    have d := div_add_mod.int (q + (j : ℤ)) (m : ℤ)
+    rw [hcd] at d
+    have hq : q + (j : ℤ) = (m : ℤ) * ((q + (j : ℤ)) / (m : ℤ)) + (i0 : ℤ) := by linarith
+    have hL : cth_L w1 w2 m chi = complex.add (complex.mk 0 (cth_angle (chi w2))) (complex.sub (complex.mul (complex.mk 0 (-(2 * pi * (m : ℝ)))) (complex.mul (complex.of_real (1 / 2)) (cth_tau w1 w2))) (complex.mul (complex.mk 0 (cth_angle (chi w1))) (cth_tau w1 w2))) := by rfl
+    have hT := complex.eta (cth_tau w1 w2)
+    have halg := cfk.match_alg (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) hy m j i0 hm q ((q + (j : ℤ)) / (m : ℤ)) hq
+    rw [hT] at halg
+    rw [hL, cfk.xi0 w1 w2 m hm hpos q, hk, cfk.conj_exp]
+    exact cfk.rearr5 _ _ _ _ _ _ _ halg
+  · rw [if_neg hcd, if_neg hcd]
+    have ec : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+    rw [ec, complex.zero_mul, complex.zero_mul, complex.mul_zero]
+
++ cfk.sum_conj (P : α → Prop) (f : α → ℂ) (S : ℂ) (h : cfam_sum P f S) : cfam_sum P (fun x => complex.conj (f x)) (complex.conj S)
+  intro eps ep
+  obtain ⟨K0, x0, l0, near⟩ := h eps ep
+  refine ⟨K0, x0, l0, ?_⟩
+  intro K x ls ext
+  have eq := near K x ls ext
+  rw [← csum.conj K (fun j => f (x j)), ← complex.conj_sub, complex.abs_conj]
+  exact eq
+
+-- θ_i(0) = ∑_N b^{(i)}_N.
++ cfk.theta0_sum (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (i0 : ℕ) (hi0 : i0 < m) :
+    cfam_sum (fun n : ℤ => True) (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0) (cth_theta w1 w2 m chi i0 complex.zero)
+  have hb := cth_bcoef.rapid (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 hm hi0 (ths.tau_im_pos w1 w2 hpos)
+  have hs := cth_fsum.spec (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0) hb complex.zero
+  have e1 : cth_theta w1 w2 m chi i0 complex.zero = complex.mul (complex.exp (complex.neg (cth_Q w1 w2 m chi (complex.mul (complex.inv w1) complex.zero)))) (cth_fsum (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0) (complex.mul (complex.inv w1) complex.zero)) := by rfl
+  have e2 : complex.mul (complex.inv w1) complex.zero = complex.zero := by ring
+  have e3 : cth_Q w1 w2 m chi complex.zero = ths.Qf (complex.of_real (cth_k w1 w2 m)) (complex.mk 0 (cth_angle (chi w1))) complex.zero := by rfl
+  have e4 : complex.neg (ths.Qf (complex.of_real (cth_k w1 w2 m)) (complex.mk 0 (cth_angle (chi w1))) complex.zero) = complex.zero
+    unfold ths.Qf
+    ring
+  rw [e1, e2, e3, e4, complex.exp_zero, complex.one_mul]
+  have hcg : ∀ n : ℤ, True → complex.mul (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 n) (pfr.e (complex.mul (c_of_int n) complex.zero)) = cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 n
+    intro n hn
+    rw [complex.mul_zero, pfr.e_zero, complex.mul_one]
+  exact cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg hs
+
+-- S_j = λ_t e^{κ0} conj(θ_{i0}(0)).
++ cfk.Sg_eq (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (j i0 : ℕ) (hi0 : i0 < m) :
+    cfk.Sg w1 w2 m chi j i0 (j : ℤ) = complex.mul (complex.mul (cfk.lam (cth_k w1 w2 m / (2 * pi))) (complex.exp (cfk.kap0 (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) m j i0))) (complex.conj (cth_theta w1 w2 m chi i0 complex.zero))
+  have h0 := cfk.theta0_sum w1 w2 m hm hpos chi i0 hi0
+  have hin : ∀ a : ℤ, True → True
+    intro a ha; trivial
+  have hinj : ∀ a a' : ℤ, True → True → a + (j : ℤ) = a' + (j : ℤ) → a = a'
+    intro a a' ha ha' he; linarith
+  have hsurj : ∀ b : ℤ, True → ∃ a : ℤ, True ∧ a + (j : ℤ) = b
+    intro b hb
+    exact ⟨b - (j : ℤ), trivial, by ring⟩
+  have h1 := cfam_sum.reindex (fun n : ℤ => True) (fun n : ℤ => True) (fun q => q + (j : ℤ)) hin hinj hsurj (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0) (cth_theta w1 w2 m chi i0 complex.zero) h0
+  have h2 := cfk.sum_conj (fun n : ℤ => True) (fun q => cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 (q + (j : ℤ))) (cth_theta w1 w2 m chi i0 complex.zero) h1
+  have h3 := cfam_sum.const_mul (fun n : ℤ => True) (fun q => complex.conj (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 (q + (j : ℤ)))) (complex.conj (cth_theta w1 w2 m chi i0 complex.zero)) (complex.mul (cfk.lam (cth_k w1 w2 m / (2 * pi))) (complex.exp (cfk.kap0 (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) m j i0))) h2
+  have hcg : ∀ q : ℤ, True → complex.mul (complex.mul (cfk.lam (cth_k w1 w2 m / (2 * pi))) (complex.exp (cfk.kap0 (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) m j i0))) (complex.conj (cth_bcoef (cth_L w1 w2 m chi) (cth_tau w1 w2) m i0 (q + (j : ℤ)))) = cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (j : ℤ)
+    intro q hq
+    rw [cfk.match w1 w2 m hm hpos chi j i0 q]
+  have h4 := cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg h3
+  exact cthj.usum_eq (fun q : ℤ => True) (fun q => cfk.D w1 (cth_k w1 w2 m) (cth_angle (chi w1) / cth_k w1 w2 m) (cth_k w1 w2 m / (2 * pi)) (cfk.cj w1 w2 m chi j i0) (cfk.xpq w1 w2 m ((0 : ℤ), q)) (j : ℤ)) _ h4
+
+-- ν_j = m S_j ≠ 0 when θ_{i0}(0) ≠ 0.
++ cfk.nu_ne (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (j i0 : ℕ) (hi0 : i0 < m)
+    (h0 : cth_theta w1 w2 m chi i0 complex.zero ≠ complex.zero) :
+    complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ)) ≠ complex.zero
+  rw [cfk.Sg_eq w1 w2 m hm hpos chi j i0 hi0]
+  have hl := cfk.lam_ne (cth_k w1 w2 m / (2 * pi)) (cfk.params w1 w2 m hm hpos chi).2.2.1
+  have he := complex.exp_ne_zero (cfk.kap0 (cth_angle (chi w1)) (cth_angle (chi w2)) (complex.re (cth_tau w1 w2)) (complex.im (cth_tau w1 w2)) m j i0)
+  have hc : complex.conj (cth_theta w1 w2 m chi i0 complex.zero) ≠ complex.zero
+    intro hz
+    apply h0
+    have e := complex.conj_conj (cth_theta w1 w2 m chi i0 complex.zero)
+    rw [hz] at e
+    rw [← e]
+    apply complex.ext <;> simp
+  exact complex.mul_ne_zero _ _ (cfk.m_ne m hm) (complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ hl he) hc)
+
+-- The Fock series of c_{j,i0} is ν_j θ_j.
++ cfk.series_cj (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (j i0 : ℕ) (hj : j < m) (z : ℂ) :
+    cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0) z = complex.mul (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))) (cth_theta w1 w2 m chi j z)
+  have hspace := cfk.series_space w1 w2 m hm hpos chi (cfk.cj w1 w2 m chi j i0) 1 (cfk.cj_bound w1 w2 m chi j i0) (cfk.cj_law w1 w2 m hm hpos chi hchi j i0)
+  have hD := (cth.dim_eq w1 w2 hpos m hm chi hchi).1 (cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0)) hspace z
+  rw [hD]
+  have hcg : ∀ n < m, complex.mul (cth_coord w1 w2 m chi n (cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0))) (cth_theta w1 w2 m chi n z) = (if n = j then complex.mul (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))) (cth_theta w1 w2 m chi n z) else complex.zero)
+    intro n hn
+    have e : cth_coord w1 w2 m chi n (cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0)) = cth_coeff w1 w2 m chi (cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0)) (n : ℤ) := by rfl
+    rw [e, cfk.cj_coeff w1 w2 m hm hpos chi hchi j i0 hj n hn]
+    by_cases hnj : n = j
+    · rw [if_pos hnj, if_pos hnj, hnj]
+    · rw [if_neg hnj, if_neg hnj, complex.zero_mul]
+  rw [csum.congr m _ _ hcg]
+  exact csum.single m j (fun n => complex.mul (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))) (cth_theta w1 w2 m chi n z)) hj
+
+-- Finite linear combinations of coefficient functions.
+-> cfk.comb (N : ℕ) (lam : ℕ → ℂ) (cs : ℕ → ℂ → ℂ) (x : ℂ) : ℂ := csum N (fun j => complex.mul (lam j) (cs j x))
+
++ cfk.comb_law (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (lam : ℕ → ℂ) (cs : ℕ → ℂ → ℂ) :
+    ∀ N : ℕ, (∀ j < N, cfk.law w1 w2 m chi (cs j)) → cfk.law w1 w2 m chi (cfk.comb N lam cs)
+  intro N
+  induction N with h0 N ih hN
+  · intro x l hx hl
+    have e : ∀ y : ℂ, cfk.comb 0 lam cs y = complex.zero
+      intro y; unfold cfk.comb; rw [csum.zero]
+    rw [e (complex.add x l), e x, complex.mul_zero]
+  · rw [succ_eq_add_one.nat] at hN ⊢
+    intro x l hx hl
+    have hl0 := ih (by intro j hj; exact hN j (by omega)) x l hx hl
+    have hlN := hN N (by omega) x l hx hl
+    have e : ∀ y : ℂ, cfk.comb (N + 1) lam cs y = complex.add (cfk.comb N lam cs y) (complex.mul (lam N) (cs N y))
+      intro y; unfold cfk.comb; rw [csum.succ]
+    rw [e (complex.add x l), e x, hl0, hlN]
+    ring
+
++ cfk.comb_bound (lam : ℕ → ℂ) (cs : ℕ → ℂ → ℂ) (hcs : ∀ j : ℕ, ∀ x : ℂ, complex.abs (cs j x) ≤ 1) (N : ℕ) (x : ℂ) :
+    complex.abs (cfk.comb N lam cs x) ≤ ∑ j < N, complex.abs (lam j)
+  have h1 := cfs.csum_abs_le N (fun j => complex.mul (lam j) (cs j x))
+  have h2 : (∑ i < N, complex.abs (complex.mul (lam i) (cs i x))) ≤ ∑ j < N, complex.abs (lam j)
+    apply sum_le.real
+    intro i hi
+    rw [complex.abs_mul]
+    have k1 := hcs i x
+    have k2 := complex.abs_nonneg (lam i)
+    nlinarith
+  unfold cfk.comb
+  linarith
+
++ cfk.comb_sum (P : α → Prop) (lam : ℕ → ℂ) (F : ℕ → α → ℂ) (S : ℕ → ℂ) :
+    ∀ N : ℕ, (∀ j < N, cfam_sum P (F j) (S j)) → cfam_sum P (fun x => csum N (fun j => complex.mul (lam j) (F j x))) (csum N (fun j => complex.mul (lam j) (S j)))
+  intro N
+  induction N with h0 N ih hN
+  · have h := cthj.cfam_zero P
+    rw [csum.zero]
+    apply cfam_sum.congr P P (fun x => complex.zero) (fun x => csum 0 (fun j => complex.mul (lam j) (F j x))) complex.zero (cfk.iff_self P)
+    · intro x hx; rw [csum.zero]
+    · exact h
+  · rw [succ_eq_add_one.nat] at hN ⊢
+    have h1 := ih (by intro j hj; exact hN j (by omega))
+    have h2 := cfam_sum.const_mul P (F N) (S N) (lam N) (hN N (by omega))
+    have h3 := cfam_sum.add P (fun x => csum N (fun j => complex.mul (lam j) (F j x))) (fun x => complex.mul (lam N) (F N x)) (csum N (fun j => complex.mul (lam j) (S j))) (complex.mul (lam N) (S N)) h1 h2
+    rw [csum.succ]
+    apply cfam_sum.congr P P _ (fun x => csum (N + 1) (fun j => complex.mul (lam j) (F j x))) _ (cfk.iff_self P)
+    · intro x hx; rw [csum.succ]
+    · exact h3
+
++ cfk.term_comb (a : ℝ) (N : ℕ) (lam : ℕ → ℂ) (cs : ℕ → ℂ → ℂ) (z x : ℂ) :
+    cfk.term a (cfk.comb N lam cs) z x = csum N (fun j => complex.mul (lam j) (cfk.term a (cs j) z x))
+  have e : cfk.term a (cfk.comb N lam cs) z x = complex.mul (csum N (fun j => complex.mul (lam j) (cs j x))) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z)))) := by rfl
+  rw [e, ← csum.scale_right]
+  apply csum.congr
+  intro i hi
+  have e2 : cfk.term a (cs i) z x = complex.mul (cs i x) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z)))) := by rfl
+  rw [e2, complex.mul_assoc]
+
+-- ====================================================================================
+-- SECTION 10: SPANNING (ITEM 2)
+-- ====================================================================================
+
+-- ITEM 2, with the hypothesis θ_{i0}(0) ≠ 0 for one basis element: every section is a Fock series.
++ cfk.exists_fock_expansion_of_theta (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (i0 : ℕ) (hi0 : i0 < m) (h0 : cth_theta w1 w2 m chi i0 complex.zero ≠ complex.zero) (f : ℂ → ℂ) (hf : cth_space w1 w2 m chi f) :
+    ∃ c : ℂ → ℂ, (∃ B : ℝ, ∀ x : ℂ, complex.abs (c x) ≤ B) ∧ cfk.law w1 w2 m chi c ∧ (∀ z : ℂ, ∃ B : ℝ, cfam_abs (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) B) ∧ ∀ z : ℂ, f z = cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z)
+  have hcs : ∀ j : ℕ, ∀ x : ℂ, complex.abs ((fun (j : ℕ) => cfk.cj w1 w2 m chi j i0) j x) ≤ 1
+    intro j x
+    exact cfk.cj_bound w1 w2 m chi j i0 x
+  have hb := cfk.comb_bound (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun (j : ℕ) => cfk.cj w1 w2 m chi j i0) hcs m
+  have hl := cfk.comb_law w1 w2 m chi (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun (j : ℕ) => cfk.cj w1 w2 m chi j i0) m (by intro j hj; exact cfk.cj_law w1 w2 m hm hpos chi hchi j i0)
+  refine ⟨cfk.comb m (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun (j : ℕ) => cfk.cj w1 w2 m chi j i0), ⟨∑ j < m, complex.abs (complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))), hb⟩, hl, ?_, ?_⟩
+  · intro z
+    exact cfk.abs_sum w1 w2 m hm hpos _ _ hb z
+  · intro z
+    have hD := (cth.dim_eq w1 w2 hpos m hm chi hchi).1 f hf z
+    have hS := cfk.comb_sum (cfk.lat w1 w2 m) (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun j => cfk.term (pi * (m : ℝ) / cth_area w1 w2) (cfk.cj w1 w2 m chi j i0) z) (fun j => cfk.series w1 w2 m (cfk.cj w1 w2 m chi j i0) z) m (by intro j hj; exact cfk.has_sum w1 w2 m hm hpos (cfk.cj w1 w2 m chi j i0) 1 (cfk.cj_bound w1 w2 m chi j i0) z)
+    have hcg : ∀ x : ℂ, cfk.lat w1 w2 m x → csum m (fun j => complex.mul (complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) (cfk.cj w1 w2 m chi j i0) z x)) = cfk.term (pi * (m : ℝ) / cth_area w1 w2) (cfk.comb m (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun (j : ℕ) => cfk.cj w1 w2 m chi j i0)) z x
+      intro x hx
+      rw [cfk.term_comb]
+    have hS2 := cfam_sum.congr (cfk.lat w1 w2 m) (cfk.lat w1 w2 m) _ (cfk.term (pi * (m : ℝ) / cth_area w1 w2) (cfk.comb m (fun j => complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (fun (j : ℕ) => cfk.cj w1 w2 m chi j i0)) z) _ (cfk.iff_self (cfk.lat w1 w2 m)) hcg hS
+    rw [cthj.usum_eq (cfk.lat w1 w2 m) _ _ hS2, hD]
+    apply csum.congr
+    intro j hj
+    rw [cfk.series_cj w1 w2 m hm hpos chi hchi j i0 hj z]
+    have hnu := cfk.nu_ne w1 w2 m hm hpos chi j i0 hi0 h0
+    have e : complex.mul (complex.mul (cth_coord w1 w2 m chi j f) (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))))) (complex.mul (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ))) (cth_theta w1 w2 m chi j z)) = complex.mul (cth_coord w1 w2 m chi j f) (complex.mul (complex.mul (complex.inv (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ)))) (complex.mul (complex.of_real (m : ℝ)) (cfk.Sg w1 w2 m chi j i0 (j : ℤ)))) (cth_theta w1 w2 m chi j z)) := by ring
+    rw [e, complex.inv_mul_cancel _ hnu, complex.one_mul]
+
+-- Some element of the space with f0(0) ≠ 0 gives a basis element with θ_{i0}(0) ≠ 0.
++ cfk.theta0_of (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (f0 : ℂ → ℂ) (hf0 : cth_space w1 w2 m chi f0) (h0 : f0 complex.zero ≠ complex.zero) :
+    ∃ i0 : ℕ, i0 < m ∧ cth_theta w1 w2 m chi i0 complex.zero ≠ complex.zero
+  by_contra hn
+  apply h0
+  have hall : ∀ i < m, cth_theta w1 w2 m chi i complex.zero = complex.zero
+    intro i hi
+    by_contra hne
+    exact hn ⟨i, hi, hne⟩
+  rw [(cth.dim_eq w1 w2 hpos m hm chi hchi).1 f0 hf0 complex.zero]
+  have hcg : ∀ i < m, complex.mul (cth_coord w1 w2 m chi i f0) (cth_theta w1 w2 m chi i complex.zero) = complex.mul complex.zero (cth_coord w1 w2 m chi i f0)
+    intro i hi
+    rw [hall i hi]; ring
+  rw [csum.congr m _ _ hcg, csum.scale_left, complex.zero_mul]
+
+-- ITEM 2 (`cfk.exists_fock_expansion`): if some section does not vanish at 0, every section is a Fock series.
++ cfk.exists_fock_expansion (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi : ℂ → ℂ) (hchi : cth_semichar w1 w2 m chi)
+    (hnz : ∃ f0 : ℂ → ℂ, cth_space w1 w2 m chi f0 ∧ f0 complex.zero ≠ complex.zero) (f : ℂ → ℂ) (hf : cth_space w1 w2 m chi f) :
+    ∃ c : ℂ → ℂ, (∃ B : ℝ, ∀ x : ℂ, complex.abs (c x) ≤ B) ∧ cfk.law w1 w2 m chi c ∧ (∀ z : ℂ, ∃ B : ℝ, cfam_abs (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) B) ∧ ∀ z : ℂ, f z = cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z)
+  obtain ⟨f0, hf0, h0⟩ := hnz
+  obtain ⟨i0, hi0, hth⟩ := cfk.theta0_of w1 w2 m hm hpos chi hchi f0 hf0 h0
+  exact cfk.exists_fock_expansion_of_theta w1 w2 m hm hpos chi hchi i0 hi0 hth f hf
+
+-- ====================================================================================
+-- SECTION 11: THE CM CASE (ITEM 3)
+-- ====================================================================================
+
++ cfk.cp1 (x : ℂ) : cpow_nat x 1 = x
+  have e : cpow_nat x 1 = complex.mul complex.one x := by rfl
+  rw [e, complex.one_mul]
+
++ cfk.cp_succ (x : ℂ) (k : ℕ) : cpow_nat x (k + 1) = complex.mul (cpow_nat x k) x := by rfl
+
++ cfk.cp_one (k : ℕ) : cpow_nat complex.one k = complex.one
+  induction k with k ih
+  · rfl
+  · rw [succ_eq_add_one.nat, cfk.cp_succ, ih, complex.one_mul]
+
++ cfk.cm_semichar1 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cth_semichar w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1)
+  refine ⟨?_, ?_⟩
+  · intro l hl
+    show complex.abs (cpow_nat (cm_mult w1 w2 t l) 1) = 1
+    rw [cfk.cp1]
+    exact cm_mult.abs w1 w2 t l
+  · intro l1 l2 h1 h2
+    show cpow_nat (cm_mult w1 w2 t (complex.add l1 l2)) 1 = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l1) 1) (cpow_nat (cm_mult w1 w2 t l2) 1)) (complex.exp (complex.mk 0 (pi * ((1 : ℕ) : ℝ) * (complex.im (complex.mul l1 (complex.conj l2)) / cth_area w1 w2))))
+    rw [cfk.cp1 (cm_mult w1 w2 t (complex.add l1 l2)), cfk.cp1 (cm_mult w1 w2 t l1), cfk.cp1 (cm_mult w1 w2 t l2), cm_mult.mul w1 w2 t a1 hC l1 l2 h1 h2]
+    have e : pi * ((1 : ℕ) : ℝ) * (complex.im (complex.mul l1 (complex.conj l2)) / cth_area w1 w2) = pi * complex.im (complex.mul l1 (complex.conj l2)) / complex.im (complex.mul w2 (complex.conj w1))
+      unfold cth_area
+      rw [div_def.real (complex.im (complex.mul l1 (complex.conj l2))) (complex.im (complex.mul w2 (complex.conj w1))), div_def.real (pi * complex.im (complex.mul l1 (complex.conj l2))) (complex.im (complex.mul w2 (complex.conj w1)))]
+      ring
+    rw [e]
+
+-- The CM multiplier χ^m is an m-semicharacter.
++ cfk.cm_semichar (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (hm : 1 ≤ m) :
+    cth_semichar w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m)
+  have h1 := cfk.cm_semichar1 w1 w2 t a1 hC
+  have hrec : ∀ n : ℕ, cth_semichar w1 w2 (n + 1) (fun l => cpow_nat (cm_mult w1 w2 t l) (n + 1))
+    intro n
+    induction n with n ih
+    · exact h1
+    · rw [succ_eq_add_one.nat]
+      have hm2 := cth_semichar.mul w1 w2 (n + 1) 1 (fun l => cpow_nat (cm_mult w1 w2 t l) (n + 1)) (fun l => cpow_nat (cm_mult w1 w2 t l) 1) ih h1
+      have e : (fun l => complex.mul ((fun l => cpow_nat (cm_mult w1 w2 t l) (n + 1)) l) ((fun l => cpow_nat (cm_mult w1 w2 t l) 1) l)) = (fun l => cpow_nat (cm_mult w1 w2 t l) (n + 1 + 1))
+        funext l
+        show complex.mul (cpow_nat (cm_mult w1 w2 t l) (n + 1)) (cpow_nat (cm_mult w1 w2 t l) 1) = cpow_nat (cm_mult w1 w2 t l) (n + 1 + 1)
+        rw [cfk.cp1, cfk.cp_succ (cm_mult w1 w2 t l) (n + 1)]
+      rw [e] at hm2
+      exact hm2
+  have e2 : m = (m - 1) + 1 := by omega
+  rw [e2]
+  exact hrec (m - 1)
+
+-- ITEM 3 (`cfk.cm_section_fock`): every CM section of degree m ≥ 1 is a Fock series.
++ cfk.cm_section_fock (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m : ℕ) (hm : 1 ≤ m) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) :
+    ∃ c : ℂ → ℂ, (∃ B : ℝ, ∀ x : ℂ, complex.abs (c x) ≤ B) ∧ cfk.law w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) c ∧ (∀ z : ℂ, ∃ B : ℝ, cfam_abs (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) B) ∧ ∀ z : ℂ, f z = cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hpos : 0 < cth_area w1 w2 := hC0.pos
+  have hchi := cfk.cm_semichar w1 w2 t a1 hC0 m hm
+  have hmono := cm_mono.mem w1 w2 t a1 hC0 m 0 0
+  have em : m + 2 * 0 + 3 * 0 = m := by omega
+  rw [em] at hmono
+  have h0 : cm_mono w1 w2 t a1 m 0 0 complex.zero ≠ complex.zero
+    have e : cm_mono w1 w2 t a1 m 0 0 complex.zero = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t complex.zero) m) (cpow_nat (cpow_nat (cwsg_n w1 w2 complex.zero) 2) 0)) (cpow_nat (cm_G w1 w2 t a1 complex.zero) 0) := by rfl
+    rw [e, cm_theta.zero w1 w2 t a1 hC0, cfk.cp_one]
+    have e0 : ∀ x : ℂ, cpow_nat x 0 = complex.one
+      intro x; rfl
+    rw [e0, e0, complex.one_mul, complex.one_mul]
+    intro h1
+    have h2 : complex.re complex.one = complex.re complex.zero := by rw [h1]
+    simp at h2
+  exact cfk.exists_fock_expansion w1 w2 m hm hpos (fun l => cpow_nat (cm_mult w1 w2 t l) m) hchi ⟨cm_mono w1 w2 t a1 m 0 0, hmono, h0⟩ f hf
+
+-- The monomial sections θ^a (σ̃²)^b G^c, a + 2b + 3c ≥ 1.
++ cfk.cm_mono_fock (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (xa xb xc : ℕ) (hm : 1 ≤ xa + 2 * xb + 3 * xc) :
+    ∃ c : ℂ → ℂ, (∃ B : ℝ, ∀ x : ℂ, complex.abs (c x) ≤ B) ∧ cfk.law w1 w2 (xa + 2 * xb + 3 * xc) (fun l => cpow_nat (cm_mult w1 w2 t l) (xa + 2 * xb + 3 * xc)) c ∧ (∀ z : ℂ, ∃ B : ℝ, cfam_abs (cfk.lat w1 w2 (xa + 2 * xb + 3 * xc)) (cfk.term (pi * ((xa + 2 * xb + 3 * xc : ℕ) : ℝ) / cth_area w1 w2) c z) B) ∧ ∀ z : ℂ, cm_mono w1 w2 t a1 xa xb xc z = cthj.usum (cfk.lat w1 w2 (xa + 2 * xb + 3 * xc)) (cfk.term (pi * ((xa + 2 * xb + 3 * xc : ℕ) : ℝ) / cth_area w1 w2) c z)
+  exact cfk.cm_section_fock d w1 w2 t a1 hC (xa + 2 * xb + 3 * xc) hm (cm_mono w1 w2 t a1 xa xb xc) (cm_mono.mem w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) xa xb xc)
+
+-- ====================================================================================
+-- SECTION 12: ITEM 1 PACKAGED
+-- ====================================================================================
+
+-- ITEM 1.  For bounded c: absolute summability uniform for |z| ≤ R, convergence, analyticity, and, under the law,
+-- membership of the sum in the theta space.
++ cfk.fock_section (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (hpos : 0 < cth_area w1 w2) (chi c : ℂ → ℂ) (B : ℝ)
+    (hc : ∀ x : ℂ, complex.abs (c x) ≤ B) :
+    (∀ R : ℝ, ∃ M : ℝ, ∀ z : ℂ, complex.abs z ≤ R → cfam_abs (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) M) ∧
+    (∀ z : ℂ, cfam_sum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) (cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z))) ∧
+    (∀ z : ℂ, is_canalytic_at (fun u => cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c u)) z) ∧
+    (cfk.law w1 w2 m chi c → cth_space w1 w2 m chi (fun u => cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c u)))
+  have hser : (fun u => cthj.usum (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c u)) = cfk.series w1 w2 m c
+    funext u; rfl
+  have ha := cfk.a_pos w1 w2 m hm hpos
+  have hB0 := complex.abs_nonneg (c complex.zero)
+  have hB1 := hc complex.zero
+  have hB : 0 ≤ B := by linarith
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro R
+    have hE := exp_pos (pi * (m : ℝ) / cth_area w1 w2 * (R * R))
+    have hC : 0 ≤ B * exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R)) := mul_nonneg.real B (exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R))) hB (by linarith)
+    obtain ⟨M, hM⟩ := cfk.dom w1 w2 m hm hpos (pi * (m : ℝ) / cth_area w1 w2) ha (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R))) hC
+    refine ⟨M, ?_⟩
+    intro z hz
+    have hle : ∀ x : ℂ, cfk.lat w1 w2 m x → complex.abs (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z x) ≤ exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R)))
+      intro x hx
+      have k1 := cfk.term_abs (pi * (m : ℝ) / cth_area w1 w2) (by linarith) c B z x (hc x)
+      have hz0 := complex.abs_nonneg z
+      have hz2 : complex.abs z * complex.abs z ≤ R * R := by nlinarith
+      have k2 := (exp_le_exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z)) (pi * (m : ℝ) / cth_area w1 w2 * (R * R))).mpr (by nlinarith)
+      have k3 := mul_le_mul_of_nonneg_left.real (exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) (exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R))) B k2 hB
+      have hG := exp_pos (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x)
+      have k4 := mul_le_mul_of_nonneg_left.real (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (complex.abs z * complex.abs z))) (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R))) (exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x)) k3 (by linarith)
+      linarith
+    exact cfam_abs.dominated (cfk.lat w1 w2 m) (cfk.term (pi * (m : ℝ) / cth_area w1 w2) c z) (fun x => exp (0 - pi * (m : ℝ) / cth_area w1 w2 / 4 * complex.norm_sq x) * (B * exp (pi * (m : ℝ) / cth_area w1 w2 * (R * R)))) M hM hle
+  · intro z
+    exact cfk.has_sum w1 w2 m hm hpos c B hc z
+  · intro z
+    rw [hser]
+    exact cfk.series_entire w1 w2 m hm hpos c B hc z
+  · intro hlaw
+    rw [hser]
+    exact cfk.series_space w1 w2 m hm hpos chi c B hc hlaw
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cfk.fock_section
+#axioms cfk.series_space
+#axioms cfk.coeff_gen
+#axioms cfk.L_expand
+#axioms cfk.lam_ne
+#axioms cfk.cj_law
+#axioms cfk.cj_coeff
+#axioms cfk.Sg_eq
+#axioms cfk.exists_fock_expansion_of_theta
+#axioms cfk.exists_fock_expansion
+#axioms cfk.cm_section_fock
+#axioms cfk.cm_mono_fock

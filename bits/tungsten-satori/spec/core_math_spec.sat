@@ -106,6 +106,7 @@ import algebra.coefficient_columns
 import algebra.frame_interpolant
 import algebra.translate_component
 import algebra.projected_component
+import algebra.source_component_samples
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5428,3 +5429,5 @@ import algebra.projected_period_columns
 #axioms cjg.abs_vacuum_value_le
 #axioms cjg.jet_series_zero
 #axioms cjg.exists_aut_jet_series_zero_le
+
+#axioms MetricFrame.source_component_samples

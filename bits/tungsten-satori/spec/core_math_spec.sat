@@ -40,6 +40,7 @@ import modular.split_shifted_vacuum
 import modular.global_vacuum_fiber
 import modular.global_conjugate_centers
 import modular.finite_vacuum_reproduction
+import modular.complement_vacuum_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4790,3 +4791,12 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.reproduces
 #axioms cm_adelic.represented_ball.self
 #axioms FiniteVacuumPacket.reproducing_average
+
+#axioms cm_adelic.vacuum_kernel_outside
+#axioms cm_adelic.kernel_compose_on_ball
+#axioms SplitPrincipalPlaces.source_on_fixed_pairs
+#axioms SplitPrincipalPlaces.complement_kernel_transport
+#axioms SplitPrincipalPlaces.global_fiber_average_eq
+#axioms SplitPrincipalPlaces.global_fiber_period
+#axioms cm_finite_phase.represented.add
+#axioms SplitPrincipalPlaces.complement_fiber_iff

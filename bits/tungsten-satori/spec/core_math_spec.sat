@@ -88,6 +88,7 @@ import modular.compact_weyl_scalars
 import modular.class_fixed_point_image
 import modular.class_theta_point_value
 import algebra.frame_coefficient_space
+import modular.class_single_source
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5247,3 +5248,6 @@ import algebra.projected_period_columns
 #axioms ClassThetaKernel.normalize_rows_point
 #axioms MetricFrame.coefficient_space_gram
 #axioms MetricFrame.coefficient_space_regular
+
+#axioms ClassThetaKernel.single_source_column
+#axioms ClassThetaKernel.single_source_fixed

@@ -4,16 +4,22 @@ import modular.cm_weil_data
 import analysis.cm_main_theorem
 import exp_order
 
-+ cprod_c.norm_trace_lower (n : ℕ) (x : ℕ → ℂ) (nz : ∀ i<n, x i≠complex.zero) (whole : 1≤complex.norm_sq (cprod_c n x)) :
-    (n:ℝ)≤∑ i<n, complex.norm_sq (x i)
-  have upper : ∀ k : ℕ, k≤n → log (complex.norm_sq (cprod_c k x))≤(∑ i<k, complex.norm_sq (x i))-(k:ℝ)
-    apply nat.induct (fun k => k≤n → log (complex.norm_sq (cprod_c k x))≤(∑ i<k, complex.norm_sq (x i))-(k:ℝ))
++ cprod_c.log_norm_trace (n : ℕ) (v : ℕ → ℂ) (nz : ∀ i<n, v i≠complex.zero) :
+    (n:ℝ)+log (complex.norm_sq (cprod_c n v))≤∑ i<n, complex.norm_sq (v i)
+  have upper : ∀ k : ℕ, k≤n → log (complex.norm_sq (cprod_c k v))≤(∑ i<k, complex.norm_sq (v i))-(k:ℝ)
+    apply nat.induct (fun k => k≤n → log (complex.norm_sq (cprod_c k v))≤(∑ i<k, complex.norm_sq (v i))-(k:ℝ))
     · intro le; rw [cprod_c.zero_eq]; have o : complex.norm_sq complex.one=1 := by unfold complex.norm_sq; simp
       rw [o,log_one,sum_below_zero,cast_zero.real]; linarith
-    · intro k ih le; have prev := ih (by omega); have xp := complex.norm_sq_pos (x k) (nz k (by omega))
-      have pp := complex.norm_sq_pos _ (cprod_c.ne_zero k x (by intro l ll; exact nz l (by omega)))
+    · intro k ih le; have prev := ih (by omega); have xp := complex.norm_sq_pos (v k) (nz k (by omega))
+      have pp := complex.norm_sq_pos _ (cprod_c.ne_zero k v (by intro l ll; exact nz l (by omega)))
       rw [cprod_c.succ_eq,complex.norm_sq_mul,log_mul _ _ pp xp,sum_below_succ,cast_succ.real]; linarith [log_le_sub_one _ xp]
-  have sum := upper n (by omega); linarith [log_nonneg _ whole]
+  linarith [upper n (by omega)]
+
+#axioms cprod_c.log_norm_trace
+
++ cprod_c.norm_trace_lower (n : ℕ) (x : ℕ → ℂ) (nz : ∀ i<n, x i≠complex.zero) (whole : 1≤complex.norm_sq (cprod_c n x)) :
+    (n:ℝ)≤∑ i<n, complex.norm_sq (x i)
+  linarith [cprod_c.log_norm_trace n x nz,log_nonneg _ whole]
 
 + cm_trace.norm_grade_bounds (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (a : ℂ) (ia : cm_int d N a) :
     (a=complex.zero → cm_trace.norm_grade d N a=0) ∧ (a≠complex.zero → euler_totient N≤2*cm_trace.norm_grade d N a)

@@ -42,6 +42,7 @@ import modular.class_kernel_adjoint
 import analysis.graded_prefix_bound
 import modular.cm_principal_pair_grade
 import modular.cm_paired_phase_columns
+import modular.cm_dyadic_grade
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4275,6 +4276,15 @@ import tested_denominators
 #axioms cm_params.trace_phase_field
 #axioms cm_trace.phase_shell_reading_sub
 #axioms cm_trace.minimal_phase_reading
+
+#axioms cm_rel_different_gen.dvd_derivative
+#axioms cm_rel_different_gen.dvd_half
+#axioms cm_weil_alpha_at.dyadic_contraction
+#axioms cm_weil_alpha_at.dyadic_entry
+#axioms SplitPrincipalPlaces.tested_prime
+#axioms cm_trace.dyadic_support_grade
+#axioms cm_trace.dyadic_paired_grade
+#axioms cm_trace.dyadic_occupancy_cutoff
 #axioms cdo.rank
 #axioms cdo.space_rank
 #axioms cdo.coord_law

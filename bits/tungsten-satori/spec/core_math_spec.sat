@@ -50,6 +50,7 @@ import modular.additive_vacuum_integral
 import modular.origin_vacuum_integral
 import modular.divided_lattice_mass
 import modular.divided_packet_quadrature
+import modular.divided_weil_intertwining
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4966,3 +4967,12 @@ import algebra.projected_period_columns
 #axioms csd.jet_series_eq_of_theta_eq
 #axioms csd.is_resolution_zeta_pow
 #axioms csd.exists_coprime_mul_delta_mem
+
+#axioms cm_finite_phase.add_represented
+#axioms cm_adelic.bicharacter_add_represented
+#axioms cm_adelic.kernel_shift_phase
+#axioms cm_adelic.flatten_add
+#axioms SplitDividedLattice.kernel_heisenberg
+#axioms SplitDividedLattice.finite_weil_heisenberg
+#axioms SplitDividedLattice.finite_weil_sum
+#axioms SplitDividedLattice.finite_weil_packet

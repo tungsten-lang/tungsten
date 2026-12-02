@@ -38,6 +38,7 @@ import modular.source_column_fiber_integral
 import modular.conjugate_unit_fiber
 import modular.split_shifted_vacuum
 import modular.global_vacuum_fiber
+import modular.global_conjugate_centers
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4764,3 +4765,14 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.column_quadrature_rule
 #axioms SplitPrincipalPlaces.global_vacuum_average_eq
 #axioms SplitPrincipalPlaces.global_vacuum_period
+
+#axioms SplitPrincipalPlaces.conjugate_center_integral
+#axioms SplitPrincipalPlaces.conjugate_fiber_centers
+#axioms SplitPrincipalPlaces.global_vacuum_center_invariant
+#axioms SplitPrincipalPlaces.global_pair_average_eq
+#axioms cnf_same.conjugate_places
+#axioms SplitPrincipalPlaces.conjugate_residue_point_mem
+#axioms SplitPrincipalPlaces.conjugate_residue_point_at
+#axioms SplitPrincipalPlaces.conjugate_level_mean_rule
+#axioms SplitPrincipalPlaces.conjugate_level_point_covers
+#axioms SplitPrincipalPlaces.global_pair_period

@@ -93,6 +93,10 @@ import modular.compact_lift_rational
 import modular.mixed_class_frame
 import modular.class_kernel_covariance
 import modular.class_period_mass_kernel
+import modular.definite_matrix_list
+import modular.stabilizer_denominator
+import modular.adelic_stabilizer_list
+import modular.unitary_grid_transport
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5275,3 +5279,13 @@ import algebra.projected_period_columns
 #axioms csdd.norm_schur_jet_jet_series_le_of_charges
 #axioms csdd.jet_jet_series_of_is_homogeneous
 #axioms csdd.std_jet_jet_series_of_is_homogeneous
+
+#axioms cnf.eq_of_unit_disk_congruence
+#axioms cmat.stabilizer_list.of_codes
+#axioms ccm_type.definite_matrix_list
+#axioms cmat.intertwining_denominator
+#axioms SplitDividedLattice.stabilizer_denominator
+#axioms SplitPrincipalPlaces.target_identity
+#axioms cm_adelic.stabilizer_elements_spec
+#axioms ccm_box.matrix_lattice.left_change
+#axioms ccm_box.matrix_lattice.unitary_transport

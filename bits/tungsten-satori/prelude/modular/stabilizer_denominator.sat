@@ -1,0 +1,60 @@
+-- Uniform clearing for all rational stabilizers of one divided class.
+import modular.divided_packet_support
+import modular.translated_principal_level
+import modular.fractional_grid_stabilizer
+import modular.target_level_character
+
++ cmat.intertwining_denominator (w : ℂ → ℝ) (ultra : is_ultrametric_norm w) (n : ℕ) (q : ℂ) (A h J B : Mat n n)
+    (reg : cmat.eq_on n (cmat.mul n h B) cmat.id) (sim : cmat.eq_on n (cmat.mul n A h) (cmat.mul n h J))
+    (left : cmat.is_val_int w n (cmat.scalar_multiple q h)) (step : cmat.is_val_int w n J) (right : cmat.is_val_int w n (cmat.scalar_multiple q B)) :
+    cmat.is_val_int w n (cmat.scalar_multiple (complex.mul q q) A)
+  set H := cmat.scalar_multiple q h with hH; set C := cmat.scalar_multiple q B with hC
+  have one := cmat.is_val_int_mul w ultra n H J left step
+  have all := cmat.is_val_int_mul w ultra n (cmat.mul n H J) C one right
+  intro i ii j jj; have z := all i ii j jj
+  have conj : cmat.mul n (cmat.mul n h J) B i j=A i j := by
+    rw [cmat.mul_congr_left n (cmat.mul n h J) (cmat.mul n A h) B i j (by intro k kk; exact (sim i ii k kk).symm)]
+    exact cmat.cancel_right_entries n A h B reg i j jj
+  have first : ∀ k<n, cmat.mul n H J i k=cmat.scalar_multiple q (cmat.mul n h J) i k := by intro k kk; rw [hH,cmat.scalar_multiple_mul]; rfl
+  rw [hC,cmat.mul_scalar_multiple,cmat.mul_congr_left n _ _ B i j first,cmat.scalar_multiple_mul,conj,←complex.mul_assoc] at z; exact z
+
++ SplitDividedLattice.stabilizer_denominator (L : SplitDividedLattice (ℂ → ℝ)) (q : ℕ) (K J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : Mat L.rank L.rank)
+    (factors : L.factors) (star : L.star=cm_conj_place) :
+    let n := L.rank in let h := cmat.place_product n L.gamma K in
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (L.gamma w))) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (J w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (J w))) →
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (q*q)) A)
+  intro gamma compact step sim p w pw
+  set n := L.rank with hn; set h := cmat.place_product n L.gamma K with hh; set a := ccm_box.den q with ha
+  have fw : cfin_place w := ⟨p,pw⟩; have ultra := cpadic_place.ultrametric p w pw
+  have ki := cmat.is_val_gl_inv w ultra n (K w) (compact w fw)
+  have right := SplitDividedLattice.right_class_argument L K factors (by intro z fz; rw [←hn]; exact compact z fz); simp only [←hn,←hh] at right
+  have inv := SplitDividedLattice.inverse_denominator L q factors star; simp only [←hn,←ha] at inv; have den := inv gamma w fw
+  have b1 := cmat.is_val_int_mul w ultra n (cmat.scalar_multiple a (L.gamma w)) (K w) (gamma p w pw) (compact w fw).1
+  have b2 := cmat.is_val_int_mul w ultra n (cmat.inv n (K w)) (cmat.scalar_multiple a (L.inverse w)) ki.1 den
+  have left : cmat.is_val_int w n (cmat.scalar_multiple a (h w)) := by
+    intro i ii j jj; have val := b1 i ii j jj; rw [cmat.scalar_multiple_mul] at val; rw [hh]; exact val
+  have back : cmat.is_val_int w n (cmat.scalar_multiple a (cmat.inv n (h w))) := by
+    intro i ii j jj; have val := b2 i ii j jj; rw [cmat.mul_scalar_multiple] at val
+    have member := (right w fw).2 cmat.id i ii j
+    rw [cmat.mul_id_right n _ i j jj,cmat.mul_congr_right n _ _ (L.inverse w) i j (by intro k kk; exact cmat.mul_id_right n (L.inverse w) k j jj)] at member
+    unfold cmat.scalar_multiple; rw [member]; exact val
+  have result := cmat.intertwining_denominator w n a A (h w) (J w) (cmat.inv n (h w)) ultra (by intro i ii j jj; exact cmat.mul_inv_eq_id n (h w) (right w fw).1 i ii j jj) (sim w fw) left (step w fw) back
+  have product : ccm_box.den (q*q)=complex.mul a a := by rw [ha]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  rw [product]; exact result
+
+#axioms cmat.intertwining_denominator
+#axioms SplitDividedLattice.stabilizer_denominator
+
++ SplitPrincipalPlaces.target_identity (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (chosen : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tame : ∀ k<Q.count, cfin_place (Q.place k)) :
+    V.target_level Q B piG (fun _ => cmat.id)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) (B.large+B.small)
+  · intro k kk i ii j jj; rw [cmat.mul_id_left (B.large+B.small) B.inclusion i j ii,complex.sub_self,cpadic_place.zero (V.prime k) (V.place k) (chosen k kk)]
+    exact cpadic_place.nonneg (V.prime k) (V.place k) (chosen k kk) (complex.conj piG)
+  · intro k kk i ii l ll outside; obtain ⟨p,pw⟩ := tame k kk
+    unfold cmat.id; rw [if_neg (outside i ii)]; exact nfres.cong.refl p (Q.place k) pw complex.zero
+
+#axioms SplitPrincipalPlaces.target_identity

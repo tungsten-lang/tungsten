@@ -64,7 +64,7 @@ import algebra.frame_transport
 #axioms SplitPrincipalPlaces.fiber_pairing
 
 -> SplitPrincipalPlaces.fiber_probe (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns))
-    (sample : Vec ((V.sample_frame B).ambient)) : Vec ((V.sample_frame B).dim) :=
+    (sample : (ℕ → ℂ)) : (ℕ → ℂ) :=
   let r := B.columns in let m := (B.large+B.small)*r in let base := V.pair_frequency B d N X in
   fun h => V.refined_vacuum_value T d N m sample (cm_adelic.flatten r (V.conjugate_fiber B d N base h X))
 
@@ -73,7 +73,7 @@ import algebra.frame_transport
     V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
     T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
     (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) →
-    ∀ (cut : Vec ((V.frequency_frame m).ambient)) (probe : Vec (F.ambient)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
+    ∀ (cut : (ℕ → ℂ)) (probe : Vec (F.ambient)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
     let b := V.pair_frequency B d N X in let pts := fun h => cm_adelic.flatten r (V.conjugate_fiber B d N b h X) in let c := V.complement_value T d N m x in
     let datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) in
     complex.mul (complex.of_real ((F.dim):ℝ)) (cdot F.dim (fun h => complex.mul beta (J.act d N (cm_adelic.vacuum d N m) (pts h))) (V.fiber_probe T B d N X probe))=

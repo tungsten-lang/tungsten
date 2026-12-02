@@ -295,9 +295,11 @@ import algebra.minors_polar_and_exp
 import algebra.polynomial_fermat
 import algebra.positive_type_sieve
 import algebra.schur_weyl_module
+import algebra.shintani_lifting
 import algebra.smith_hecke
 import algebra.spectral_commuting
 import algebra.spectral_det
+import algebra.tame_hilbert90
 import algebra.steinitz_aut
 import algebra.trace_charpoly
 import algebra.twisted_hecke_volume
@@ -2776,6 +2778,25 @@ import algebra.projected_period_columns
 #axioms cm_data.bad_share_factor_le
 #axioms cm_data.bad_share_e0_le
 #axioms cm_data.exists_good_idem_e0
+
+-- Tame Hilbert 90, Unitary Hilbert 90, & Prime-Degree Shintani Lifting (Module 10)
+#axioms th90.exists_gl_map_eq_of_fixed
+#axioms th90.exists_ring_hom_of_finite_quotients
+#axioms th90.exists_norm_finite
+#axioms th90.exists_norm_profinite
+#axioms th90.exists_twisted_root
+#axioms th90.exists_fixed_orthonormal_frame
+#axioms th90.unitary_hilbert90_at_level
+#axioms shint.extend_semidirect_is_irr
+#axioms shint.lift_det_char
+#axioms shint.exists_is_root_choice_gl_subalg
+#axioms shint.exists_torus_induced_descends_to
+#axioms shint.exists_lift_brauer_lift
+#axioms shint.descends_to_card_mul_class_inner
+#axioms shint.rank_inner_label_char_mul_const_one
+#axioms shint.label_char_gal_map
+#axioms shint.exists_is_char_descends_to_label_char
+#axioms shint.shintani_lift_label_char
 
 -- Twisted Hecke Volume & Index Layer (ModuleIndex, Sylvester/Leibniz/GL_d(ℝ), Jordan volume,
 -- lattice point counting limit, simplex slab bound, & cyclic interlacing cone volume formula)

@@ -77,6 +77,9 @@ import modular.compact_weyl_coordinates
 import modular.cm_theta_place_order
 import modular.cm_theta_rational_change
 import modular.cm_rational_theta_delta
+import modular.compact_weyl_section
+import modular.class_point_row
+import modular.represented_packet_level
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5209,3 +5212,8 @@ import algebra.projected_period_columns
 #axioms cmat.change_scale_matrix
 #axioms cthj.matrix_theta.rational_change
 #axioms ClassValueFrame.rational_theta_delta
+
+#axioms CompactWeylSection.coordinates
+#axioms CompactWeylSection.basis
+#axioms ClassValueFrame.point_row_congr
+#axioms FiniteVacuumPacket.represented_phase_denominator

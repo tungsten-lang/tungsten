@@ -17,6 +17,7 @@ import algebra.field_aut
 import algebra.dyad_spread
 import algebra.fin_group_characters
 import algebra.finite_function_samples
+import algebra.metric_evaluation_rows
 import algebra.finite_field_hall
 import algebra.finite_field_lin_alg
 import algebra.finite_fourier
@@ -3992,6 +3993,13 @@ import tested_denominators
 #axioms SchurThetaFamily.series_of_zero
 #axioms CartanBlock.vector_zero
 #axioms ClassValueFrame.point_coordinates_zero
+
+#axioms MetricFrame.raise_row_spec
+#axioms MetricFrame.evaluate_adjoint_row
+#axioms FunctionSamples.basis.observe_iff
+#axioms MetricFrame.visible_rows_of_pd
+#axioms MetricFrame.read_row_iff
+#axioms MetricFrame.null_component_spec
 
 #axioms crp.resolution_product_of_theta_eq
 #axioms crp.exists_is_resolution_product_of_theta_eq

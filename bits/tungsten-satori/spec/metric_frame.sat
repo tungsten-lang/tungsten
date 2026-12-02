@@ -1,4 +1,5 @@
 import algebra.metric_frame
+import algebra.metric_evaluation_rows
 
 -- The diagonal line in ℂ² with ambient metric diag(1,3).
 -> frame_spec.line : MetricFrame :=
@@ -12,3 +13,19 @@ import algebra.metric_frame
 + frame_spec.empty_projection (x : ℕ → ℂ) (i : ℕ) :
     (MetricFrame.mk 2 0 cmat.id cmat.id).project x i = complex.zero
   exact csum.zero _
+
+-- The zero metric reads zero. The missing unit value is entirely in its kernel.
++ frame_spec.singular_readout :
+    let S := MetricFrame.mk 1 1 (fun _ _ => complex.zero) cmat.id in let u := fun (_ : ℕ) => complex.one in
+    S.read_row u (cmat.apply S.ambient S.metric u)=complex.zero ∧ cmat.apply S.ambient (fun _ => u) (S.null_component u) 0=complex.one
+  set S := MetricFrame.mk 1 1 (fun _ _ => complex.zero) cmat.id with hS; set u := fun (_ : ℕ) => complex.one with hu
+  have dim : S.ambient=1 := by rw [hS]; rfl
+  have metric : ∀ a b : ℕ, S.metric a b=complex.zero := by intro a b; rw [hS]; rfl
+  have no_measure : ∀ i : ℕ, cmat.apply S.ambient S.metric u i=complex.zero := by intro i; unfold cmat.apply; apply csum.zero_of_all_zero; intro j jj; rw [metric i j,complex.zero_mul]
+  have read : S.read_row u (cmat.apply S.ambient S.metric u)=complex.zero
+    unfold MetricFrame.read_row FunctionSamples.observe FunctionSamples.values; change csum S.metric_samples.size (fun q => complex.mul (cmat.mul S.ambient (fun _ => u) (S.metric_samples.cardinals S.ambient (fun r i => S.metric i r)) 0 q) (cmat.apply S.ambient S.metric u (S.metric_samples.point q)))=complex.zero
+    apply csum.zero_of_all_zero; intro q hq; rw [no_measure,complex.mul_zero]
+  have value : cmat.apply S.ambient (fun _ => u) u 0=complex.one := by unfold cmat.apply; rw [dim,hu]; have size : 1=0+1 := by omega; rw [size,csum.succ,csum.zero,complex.zero_add,complex.one_mul]
+  have formula := (MetricFrame.null_component_spec S u u).2; rw [read,complex.zero_add,value] at formula; exact ⟨read,formula.symm⟩
+
+#axioms frame_spec.singular_readout

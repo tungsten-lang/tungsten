@@ -25,6 +25,7 @@ import modular.stack_residue_balls
 import modular.conjugate_residue_balls
 import modular.marked_residue_balls
 import modular.divided_source_character
+import modular.source_prime_domain
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4635,3 +4636,8 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.prime_character_square_basis
 #axioms SplitPrincipalPlaces.square_basis_push_pair
 #axioms SplitPrincipalPlaces.divided_character_on_source
+
+#axioms DividedBlock.inverse_ball_rows
+#axioms DividedBlock.chosen_source_column
+#axioms SplitPrincipalPlaces.divided_prime_domain_on_source
+#axioms complex.scaled_point_comparison

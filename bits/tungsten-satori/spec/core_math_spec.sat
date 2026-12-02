@@ -342,6 +342,7 @@ import modular.cm_fourier_inversion
 import modular.cm_explicit_test
 import analysis.cm_fock_sections
 import analysis.theta_separation
+import modular.cm_orthogonal_frame
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4089,3 +4090,18 @@ import tested_denominators
 #axioms tsep.space_closed
 #axioms tsep.space_iff_lspace
 #axioms tsep.dim_exact
+#axioms cof.gram_schmidt
+#axioms cof.coeff_unique
+#axioms cof.field_data
+#axioms cof.exists_frame
+#axioms cof.unit_orth
+#axioms cof.unit_complete
+#axioms cof.image_comb
+#axioms cof.semichar_comb
+#axioms cof.invariant_comb
+#axioms cof.coord_law
+#axioms cof.coord_law_theta
+#axioms cof.chi_semichar
+#axioms cof.lattice_le_mdual
+#axioms cof.rat_phase_coord
+#axioms cof.mdual_iff

@@ -496,6 +496,7 @@ import modular.tame_stabilizer_entries
 import modular.cartan_class_period_space
 import modular.cartan_tensor_coordinates
 import algebra.constant_source_frame
+import modular.sampled_period_space
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4405,6 +4406,9 @@ import algebra.constant_source_frame
 #axioms period.constant_space.image_columns
 #axioms period.constant_space.adjoint_samples
 #axioms period.constant_space.pullback
+#axioms MetricFrame.restrict_readings
+#axioms theta_block.restrict_right
+#axioms theta_block.class_period_space.restrict_points
 #axioms ctn.line_an_entire_theta
 #axioms ctn.line_an_theta
 #axioms ctn.line_an_of_charted

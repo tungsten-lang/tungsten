@@ -1,0 +1,21 @@
+-- Intersect an existing metric frame with the kernel of finitely many readings.
+import algebra.metric_reading_kernel
+
++ MetricFrame.restrict_readings (F : MetricFrame) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) (r : ℕ → Vec F.ambient) (count : ℕ) :
+    ∃ E : MetricFrame, E.ambient=F.ambient ∧ E.metric=F.metric ∧ E.regular ∧ E.dim≤F.dim ∧ F.dim≤E.dim+count ∧
+      ∀ v : Vec F.ambient, E.contains v ↔ F.contains v ∧ ∀ k<count, csum F.ambient (fun i => complex.mul (r k i) (v i))=complex.zero
+  induction count with k prev
+  · use F; refine ⟨rfl,rfl,reg,(by omega),(by omega),?_⟩; intro v; constructor
+    · intro mem; refine ⟨mem,?_⟩; intro k kk; exfalso; omega
+    · intro both; exact both.1
+  · obtain ⟨E,amb,metric,regular,upper,lower,inside⟩ := prev
+    set H := E.cut (r k) with hH
+    have cut := MetricFrame.cut_spec E (r k) regular (by rw [amb,metric]; exact pd)
+    rw [←hH] at cut; obtain ⟨ha,hm,hr,size,ker,_⟩ := cut
+    use H; refine ⟨(by rw [ha,amb]),(by rw [hm,metric]),hr,(by omega),(by omega),?_⟩
+    intro v; rw [ker v,inside v,amb]; constructor
+    · intro both; refine ⟨both.1.1,?_⟩; intro j jj; by_cases last : j=k; (rw [last]; exact both.2)
+      exact both.1.2 j (by omega)
+    · intro both; refine ⟨⟨both.1,?_⟩,both.2 k (by omega)⟩; intro j jj; exact both.2 j (by omega)
+
+#axioms MetricFrame.restrict_readings

@@ -27,6 +27,7 @@ import modular.marked_residue_balls
 import modular.divided_source_character
 import modular.source_prime_domain
 import modular.source_block_character
+import modular.source_column_spectrum
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4652,3 +4653,12 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.exclusive_iff_omitted
 #axioms cfam_sum.omitted_share
 #axioms SplitPrincipalPlaces.omitted_block_period.share
+
+#axioms DividedBlock.source_column_ball
+#axioms DividedBlock.inverse_source_column
+#axioms DividedBlock.source_column_congr
+#axioms SplitPrincipalPlaces.sample_columns_image
+#axioms SplitPrincipalPlaces.column_cut_spectrum
+#axioms MetricFrame.nonzero_kernel_expansion
+#axioms SplitPrincipalPlaces.source_column_modes
+#axioms SplitPrincipalPlaces.compressed_row_kernel

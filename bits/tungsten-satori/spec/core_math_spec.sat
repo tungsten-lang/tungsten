@@ -487,6 +487,7 @@ import padic.mvps_pderiv_ult
 import tested_denominators
 import modular.compact_period_discrepancy
 import modular.compact_period_space
+import modular.fractional_grid_stabilizer
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4353,3 +4354,11 @@ import modular.compact_period_space
 #axioms theta_block.eval_by_rows
 #axioms theta_block.period_pair.simultaneous_point_space
 #axioms schur.theta_cartan_empty_right
+
+#axioms cmat.compact_of_intertwining
+#axioms DividedBlock.stabilizer_compact_away
+#axioms cmat.fractional_grid_boundary
+#axioms cfam_sum.total_of_partition
+#axioms cfam_sum.change_domain_difference
+#axioms cmat.unitary_compact_above
+#axioms cmat.fractional_grid_fixed

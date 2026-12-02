@@ -41,6 +41,7 @@ import modular.global_vacuum_fiber
 import modular.global_conjugate_centers
 import modular.finite_vacuum_reproduction
 import modular.complement_vacuum_integral
+import modular.divided_adelic_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4800,3 +4801,11 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.global_fiber_period
 #axioms cm_finite_phase.represented.add
 #axioms SplitPrincipalPlaces.complement_fiber_iff
+
+#axioms SplitPrincipalPlaces.joint_packet_at_represented
+#axioms SplitPrincipalPlaces.divided_test_on_pair
+#axioms SplitPrincipalPlaces.source_packet_coordinates
+#axioms cm_adelic.represented_entries
+#axioms SplitPrincipalPlaces.divided_test_on_source
+#axioms SplitPrincipalPlaces.finite_kernel_integral_eq
+#axioms SplitPrincipalPlaces.finite_kernel_period

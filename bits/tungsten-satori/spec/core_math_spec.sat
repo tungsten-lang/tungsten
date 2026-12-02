@@ -16,6 +16,8 @@ import modular.tame_hermitian_coefficients
 import modular.joint_hermitian_packet
 import number_theory.height_numerator
 import algebra.hermitian_gram_denominator
+import modular.divided_index_pivots
+import number_theory.height_multiples
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4581,3 +4583,9 @@ import algebra.projected_period_columns
 #axioms height_le.of_varying_levels_with_divisor
 
 #axioms MetricFrame.gram_bound_of_hermitian_products
+
+#axioms nfmk.complementary_products
+#axioms SplitPrincipalPlaces.residue_index_by_pivots
+#axioms SplitPrincipalPlaces.unmarked_index_divisor
+#axioms cpadic_place.nat_le_of_multiple
+#axioms height_le.of_nat_multiples

@@ -169,6 +169,7 @@ import modular.cm_trace_minimum
 import modular.signed_cartan_flag_vanishing
 import modular.cm_nonunit_trace_grade
 import modular.cm_scalar_trace_grade
+import modular.divided_name_packet
 import analysis.family_sum_multiples
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
@@ -3562,6 +3563,13 @@ import tested_denominators
 #axioms cfam_sum.zero_of_zero_terms
 #axioms cfam_sum.on_multiples
 #axioms cfam_sum.factored_grade
+#axioms SplitPrincipalPlaces.refined_center_entry
+#axioms SplitPrincipalPlaces.join_frequency_centers
+#axioms TameFourierChart.determinant_kernel_cells
+#axioms TameFourierChart.determinant_kernel_blocks
+#axioms SplitPrincipalPlaces.joined_determinant_kernel
+#axioms SplitPrincipalPlaces.divided_name_packet.blocks
+#axioms SplitPrincipalPlaces.divided_vacuum.translate_sum
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

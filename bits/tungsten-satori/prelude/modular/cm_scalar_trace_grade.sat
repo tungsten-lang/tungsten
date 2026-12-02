@@ -1,0 +1,51 @@
+-- A common integral scalar changes Hermitian grades by its squared absolute value.
+import modular.cm_nonunit_trace_grade
+import modular.tame_trace_conductor
+
++ cm_int.of_local_factor (d N : ℕ) (field : ctp.field_ok d N) (b a : ℂ) (ib : cm_int d N b) (ea : cm_field d N a) (prod : cm_int d N (complex.mul b a))
+    (at_divisors : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w b<1 → w a≤1) : cm_int d N a
+  apply (cm_int.iff_cnf_int d N field.prime field.d4 field.N1_pos field.not_dvd a).mpr; refine ⟨ea,?_⟩
+  intro p w pw; by_cases divisor : w b<1
+  · exact at_divisors p w pw divisor
+  · have one : w b=1 := by linarith [cm_int.padic_le_one d N p w field.d4 field.N1_pos pw b ib]
+    have le := cm_int.padic_le_one d N p w field.d4 field.N1_pos pw _ prod
+    rw [cpadic_place.mul p w pw,one,one_mul.real] at le; exact le
+
++ cmat.integral_of_integral_inverse_image (p n r : ℕ) (w : ℂ → ℝ) (A J : Mat n n) (X : Mat n r) (pw : cpadic_place p w)
+    (inverse : cmat.eq_on n (cmat.mul n A J) cmat.id) (intA : cmat.is_val_int w n A)
+    (hit : ∀ i<n, ∀ j<r, w (cmat.mul n J X i j)≤1) : ∀ i<n, ∀ j<r, w (X i j)≤1
+  intro i ii j jj; have val := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n A (cmat.mul n J X) i j 1 1 (by decide) (by decide) (intA i ii) (by intro l ll; exact hit l ll j jj)
+  have eq := cmat.mul_congr_left n (cmat.mul n A J) cmat.id X i j (fun l ll => inverse i ii l ll)
+  rw [←cmat.mul_assoc,eq,cmat.mul_id_left n X i j ii,one_mul.real] at val; exact val
+
++ cm_trace.norm_grade_scalar (d N q : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (b a : ℂ) (ib : cm_int d N b) (ia : cm_int d N a)
+    (norm : complex.mul b (complex.conj b)=ccm_box.den q) :
+    cm_trace.norm_grade d N (complex.mul b a)=q*cm_trace.norm_grade d N a
+  have integers := cm_int.subring d N field.d4 field.N1_pos
+  have ga : cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(cm_trace.norm_grade d N a:ℝ)) := by unfold cm_trace.norm_grade; exact choice.spec _ (cm_trace.even_norm d N field four a ia)
+  set x := complex.mul b a with hx; have ix : cm_int d N x := by rw [hx]; exact integers.2.2.2.2 b a ib ia
+  have gx : cm_trace.relative d N (complex.mul x (complex.conj x))=complex.of_real (2*(cm_trace.norm_grade d N x:ℝ)) := by unfold cm_trace.norm_grade; exact choice.spec _ (cm_trace.even_norm d N field four x ix)
+  have eq : complex.mul x (complex.conj x)=complex.mul (ccm_box.den q) (complex.mul a (complex.conj a)) := by rw [hx,complex.conj_mul,←norm]; ring
+  have mem := integers.2.2.2.2 a (complex.conj a) ia (cm_int.conj_closed d N field.d4 field.N1_pos a ia)
+  rw [eq,cm_trace.relative_quad_mul d N field (ccm_box.den q) (complex.mul a (complex.conj a)) (quad_field.of_crat d _ (crat.of_nat q)) (cm_int.to_cm_field d N _ mem),ga] at gx
+  unfold ccm_box.den at gx; rw [←complex.of_real_mul] at gx
+  have cast := complex.of_real_inj _ _ gx
+  apply (cast_inj.real _ _).mp; rw [cast_mul.real]; linarith
+
++ cm_trace.matrix_grade_scalar (d N q n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (b : ℂ) (A : Mat n r)
+    (ib : cm_int d N b) (ia : ∀ i<n, ∀ j<r, cm_int d N (A i j)) (norm : complex.mul b (complex.conj b)=ccm_box.den q) :
+    cm_trace.matrix_grade d N n r (cmat.scalar_multiple b A)=q*cm_trace.matrix_grade d N n r A
+  unfold cm_trace.matrix_grade cmat.scalar_multiple; rw [←sum_const_mul.nat]; apply sum_below.congr; intro i ii
+  rw [←sum_const_mul.nat]; apply sum_below.congr; intro j jj; exact cm_trace.norm_grade_scalar d N q field four b (A i j) ib (ia i ii j jj) norm
+
+#axioms cm_int.of_local_factor
+#axioms cmat.integral_of_integral_inverse_image
+#axioms cm_trace.norm_grade_scalar
+#axioms cm_trace.matrix_grade_scalar
+
++ cmat.cleared_scalar_factor (q base : ℕ) (a : ℂ) (X : ℕ → ℕ → ℂ) (norm : complex.mul a (complex.conj a)=ccm_box.den q) :
+    cmat.scalar_multiple (ccm_box.den (q*base)) X=cmat.scalar_multiple (complex.conj a) (cmat.scalar_multiple a (cmat.scalar_multiple (ccm_box.den base) X))
+  have den : ccm_box.den (q*base)=complex.mul (ccm_box.den q) (ccm_box.den base) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  funext i; funext j; unfold cmat.scalar_multiple; rw [den,←norm]; ring
+
+#axioms cmat.cleared_scalar_factor

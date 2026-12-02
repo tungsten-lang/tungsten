@@ -36,6 +36,7 @@ import modular.cartan_sampled_pairing
 import modular.cm_quotient_grade
 import modular.cm_phase_matrix
 import modular.cm_phase_axes
+import modular.cm_divided_grade
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4215,3 +4216,11 @@ import tested_denominators
 #axioms DividedBlock.phase_pair_rows
 #axioms DividedBlock.prime_test_marked_row
 #axioms cm_trace.phase_minor_lower_zero
+
+#axioms sum_below.injection_le.nat
+#axioms DividedBlock.occupied_blocks
+#axioms DividedBlock.paired_column_grade
+#axioms TameFourierChart.raw_fixed_columns
+#axioms DividedBlock.class_quotient_grade
+#axioms cm_trace.first_strict_step
+#axioms cm_trace.first_shell_below_cutoffs

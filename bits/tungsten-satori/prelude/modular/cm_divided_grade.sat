@@ -1,0 +1,143 @@
+-- Bounds for CM trace grades with separate upper determinant and marked lower-row conditions.
+import modular.cm_phase_axes
+import modular.tame_source_box
+
+-- Summing nonnegative natural weights over distinct selected indices gives a lower bound.
++ sum_below.injection_le.nat (n r : ℕ) (pick f : ℕ → ℕ) (bounded : ∀ t<r, pick t<n)
+    (inj : ∀ t<r, ∀ u<r, pick t=pick u → t=u) : (∑ t<r, f (pick t))≤∑ i<n, f i
+  set g := fun t i => f i*(if i=pick t then 1 else 0) with hg
+  have rows : ∀ t<r, (∑ i<n, g t i)=f (pick t) := by intro t tt; rw [hg]; exact sum_below.single.nat f n (pick t) (bounded t tt)
+  have cols : ∀ i<n, (∑ t<r, g t i)≤f i
+    intro i ii; by_cases hit : ∃ a<r, i=pick a
+    · obtain ⟨a,aa,at_a⟩ := hit
+      have eq : ∀ t<r, g t i=f i*(if t=a then 1 else 0)
+        intro t tt; rw [hg]; by_cases h : t=a
+        · rw [h,if_pos at_a,if_pos (by rfl)]
+        · have off : i≠pick t := by intro same; exact h (inj t tt a aa (by rw [←same,←at_a]))
+          rw [if_neg off,if_neg h]
+      rw [sum_congr.nat _ _ r eq,sum_below.single.nat (fun _ => f i) r a aa]; omega
+    · have zero : (∑ t<r, g t i)=0 := by apply sum_below.eq_zero.nat; intro t tt; rw [hg,if_neg (by intro at_t; exact hit ⟨t,tt,at_t⟩),mul_zero.nat]
+      omega
+  rw [←sum_congr.nat _ _ r rows,sum_swap.nat]; apply sum_le.nat; exact cols
+
++ DividedBlock.occupied_blocks (B : DividedBlock) (X : Mat (B.large+B.small) B.columns) (emb : B.row_embeddings)
+    (top : ∀ j<B.columns, ∃ i<B.columns, X (B.fixed i) j≠complex.zero)
+    (bottom : ∀ t<B.columns, ∃ j<B.columns, X (B.large+B.marked t) j≠complex.zero) :
+    2*B.columns≤cmat.nonzero_entries (B.large+B.small) B.columns X
+  set r := B.columns with hr; set mass := fun i => ∑ j<r, (if X i j=complex.zero then 0 else 1) with hm
+  have upper : r≤cmat.nonzero_entries B.large r X
+    by_contra low; obtain ⟨j,jj,empty⟩ := cmat.missing_column_of_sparse B.large r X (by omega)
+    obtain ⟨i,ii,nz⟩ := top j jj; exact nz (empty (B.fixed i) (emb.fixed_bound i (by rw [←hr]; exact ii)))
+  have each : ∀ t<r, 1≤mass (B.large+B.marked t)
+    intro t tt; obtain ⟨j,jj,nz⟩ := bottom t tt; rw [hm]
+    have le := single_le_sum.nat (fun l => if X (B.large+B.marked t) l=complex.zero then 0 else 1) r j (by intro k kk; omega) jj
+    rw [if_neg nz] at le; exact le
+  have selected := sum_below.const_le.nat _ 1 r each; rw [mul_one.nat] at selected
+  have inc := sum_below.injection_le.nat B.small r B.marked (fun i => mass (B.large+i)) (by rw [hr]; exact emb.marked_bound) (by rw [hr]; exact emb.marked_inj)
+  unfold cmat.nonzero_entries at upper ⊢; simp only [←hm] at upper ⊢
+  rw [sum_below.split.nat mass B.large B.small]; omega
+
+#axioms sum_below.injection_le.nat
+#axioms DividedBlock.occupied_blocks
+
+-- Two different coordinates of a column may be counted in the same grade bound.
+private + cm_sum_pair_le (a b n : ℕ) (f : ℕ → ℕ) (aa : a<n) (bb : b<n) (diff : a≠b) : f a+f b≤∑ i<n, f i
+  set pick := fun t : ℕ => if t=0 then a else b with hp
+  have bound : ∀ t<2, pick t<n := by intro t tt; rw [hp]; by_cases z : t=0; (rw [if_pos z]; exact aa); (rw [if_neg z]; exact bb)
+  have inj : ∀ t<2, ∀ u<2, pick t=pick u → t=u
+    intro t tt u uu eq; rw [hp] at eq; by_cases l : t=0
+    · by_cases r : u=0; (omega); rw [if_pos l,if_neg r] at eq; exfalso; exact diff eq
+    · by_cases r : u=0; (rw [if_neg l,if_pos r] at eq; exfalso; exact diff eq.symm); omega
+  have inc := sum_below.injection_le.nat n 2 pick f bound inj
+  have eq : (∑ t<2, f (pick t))=f a+f b := by change ((0+f (pick 0))+f (pick 1))=f a+f b; rw [hp]; simp
+  rw [eq] at inc; exact inc
+
+-- A nonzero fixed entry either contracts at p or is accompanied by a distinct lower entry.
++ DividedBlock.paired_column_grade (B : DividedBlock) (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat (B.large+B.small) B.columns)
+    (ints : ∀ i<B.large+B.small, ∀ j<B.columns, cm_int d N (W i j)) (emb : B.row_embeddings)
+    (top : ∀ j<B.columns, ∃ t<B.columns, W (B.fixed t) j≠complex.zero)
+    (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (pair : ∀ t<B.columns, ∀ j<B.columns, v (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j))<1) :
+    let f := euler_totient N in ∀ step : ℕ, step≤f → 2*((step-1:ℕ):ℝ)<(f:ℝ)+log (p:ℝ) →
+      step*B.columns≤cm_trace.matrix_grade d N (B.large+B.small) B.columns W
+  intro step cap cut; set f := euler_totient N with hf; set n := B.large+B.small with hn; set r := B.columns with hr
+  set g := fun j i => cm_trace.norm_grade d N (W i j) with hg
+  have per : ∀ j<r, step≤∑ i<n, g j i
+    intro j jj; obtain ⟨t,tt,live⟩ := top j jj
+    set a := B.fixed t with ha; set b := B.large+B.marked t with hb
+    have aa : a<B.large := by rw [ha]; exact emb.fixed_bound t (by rw [←hr]; exact tt)
+    have bb : b<n := by rw [hb,hn]; have bnd := emb.marked_bound t (by rw [←hr]; exact tt); omega
+    have at_a : a<n := by rw [hn]; omega
+    have ab : a≠b := by rw [hb]; omega
+    have ia := ints a at_a j jj; have ib := ints b bb j jj
+    by_cases empty : W b j=complex.zero
+    · have small := pair t tt j jj; rw [←ha,←hb,empty,complex.add_zero] at small
+      have grade := cm_trace.prime_grade_lower d N field four (W a j) ia live p v pv small; rw [←hf] at grade
+      have high : step≤g j a
+        by_contra below; have le := (cast_le.real (g j a) (step-1)).mpr (by omega); rw [hg] at le; linarith
+      have sum := single_le_sum.nat (g j) n a (by intro i ii; omega) at_a; omega
+    · have u := (cm_trace.norm_grade_bounds d N field four (W a j) ia).2 live; have l := (cm_trace.norm_grade_bounds d N field four (W b j) ib).2 empty
+      rw [←hf] at u l; have sum := cm_sum_pair_le a b n (g j) at_a bb ab; rw [hg] at sum ⊢; omega
+  have total := sum_below.const_le.nat _ step r per
+  unfold cm_trace.matrix_grade; rw [sum_swap.nat,mul_comm.nat step r]; rw [hg] at total; exact total
+
+#axioms DividedBlock.paired_column_grade
+
++ TameFourierChart.raw_fixed_columns (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (X : ℕ → ℕ → ℂ)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (active : ∃ k<Q.count, Q.place k (A.box_scale Q d N k)<1)
+    (raw : A.raw_unit_minors Q d N B X) : ∀ j<B.columns, ∃ i<B.columns, X (B.fixed i) j≠complex.zero
+  intro j jj; by_contra none; obtain ⟨k,kk,small⟩ := active; obtain ⟨p,pw⟩ := places k kk
+  have star : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have col : ∀ i<B.columns, A.raw_minor Q d N B X k i j=complex.zero
+    intro i ii; have z : X (B.fixed i) j=complex.zero := by by_contra nz; exact none ⟨i,ii,nz⟩
+    unfold TameFourierChart.raw_minor; rw [z,star,complex.mul_zero]
+  have det := cmat.det_missing_column B.columns (A.raw_minor Q d N B X k) j jj col
+  have one := raw k kk small; rw [det,cpadic_place.zero p (Q.place k) pw] at one; linarith
+
++ DividedBlock.class_quotient_grade (B : DividedBlock) (d N e base p : ℕ) (E : ℂ → Prop) (pi : ℂ) (w : ℂ → ℝ)
+    (s K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (W : Mat (B.large+B.small) B.columns) (field : ctp.field_ok d N) (four : 4∣N)
+    (ints : ∀ i<B.large+B.small, ∀ j<B.columns, cm_int d N (W i j)) (emb : B.row_embeddings)
+    (chosen : cm_split.divided_support pi w) (pw : cpadic_place p w) (nz : complex.mul pi (ccm_box.den base)≠complex.zero)
+    (compact : ∀ v : ℂ → ℝ, cfin_place v → cmat.is_val_gl v (B.large+B.small) (K v)) :
+    let n := B.large+B.small in let L := B.lattice e pi s in let H := cmat.place_product n L.gamma K in
+    let Y := cmat.scalar_multiple (complex.inv (complex.mul pi (ccm_box.den base))) W in let f := euler_totient N in
+    cmat.class_lattice E n B.columns base H Y → (∀ j<B.columns, ∃ i<B.columns, Y (B.fixed i) j≠complex.zero) →
+    ∀ step : ℕ, step≤f → 2*((step-1:ℕ):ℝ)<(f:ℝ)+log (p:ℝ) → step*B.columns≤cm_trace.matrix_grade d N n B.columns W
+  intro cell upper; set n := B.large+B.small with hn; set b := ccm_box.den base with hb; set c := complex.inv (complex.mul pi b) with hc
+  set Y := cmat.scalar_multiple c W with hY
+  have recover : cmat.scalar_multiple pi (cmat.scalar_multiple b Y)=W
+    funext i; funext l; unfold cmat.scalar_multiple; rw [hY]; unfold cmat.scalar_multiple
+    rw [←complex.mul_assoc,←complex.mul_assoc,hc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  have paired := DividedBlock.class_pair_bound B e B.columns base p E pi w s K Y (emb := emb) (chosen := chosen) (pw := pw) (compact := by rw [←hn]; exact compact)
+  simp only [←hn,←hb,recover] at paired; have congr := paired cell
+  have top : ∀ j<B.columns, ∃ i<B.columns, W (B.fixed i) j≠complex.zero
+    intro j jj; obtain ⟨i,ii,live⟩ := upper j jj; use i; refine ⟨ii,?_⟩; intro zero; apply live; rw [hY]; unfold cmat.scalar_multiple; rw [zero,complex.mul_zero]
+  obtain ⟨l,pl,pos,small,unit⟩ := chosen
+  rw [hn]; apply DividedBlock.paired_column_grade B d N W (p := p) (v := cm_conj_place w) (field := field) (four := four) (ints := by rw [←hn]; exact ints) (emb := emb) (top := top) (pv := cm_conj_place.is_place p w pw)
+  intro t tt j jj; have bound := congr t tt j jj; linarith
+
+#axioms TameFourierChart.raw_fixed_columns
+#axioms DividedBlock.class_quotient_grade
+
++ cm_trace.first_strict_step (d N p : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (prime : is_prime_nat p) :
+    let f := euler_totient N in let step := f/2+1 in step≤f ∧ 2*((step-1:ℕ):ℝ)<(f:ℝ)+log (p:ℝ)
+  set f := euler_totient N with hf; have pos := euler_totient.pos N field.N1_pos; rw [←hf] at pos
+  have even := cm_trace.phase_edge d N 1 field four; rw [←hf,mul_one.nat] at even
+  have big := prime.1; have gt : (1:ℝ)<(p:ℝ) := by have le := (cast_lt.real 1 p).mpr (by omega); norm_num at le <;> linarith
+  have lp := log_pos (p:ℝ) gt
+  have val := (cast_inj.real (2*(f/2)) f).mpr even; rw [cast_mul.real] at val; norm_num at val
+  constructor; (omega); have sub : f/2+1-1=f/2 := by omega
+  rw [sub]; linarith
+
+#axioms cm_trace.first_strict_step
+
++ cm_trace.first_shell_below_cutoffs (d N r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (rp : 0<r) :
+    let f := euler_totient N in (f*r)/2<f*r ∧ (f*r)/2<(f/2+1)*r
+  set f := euler_totient N with hf; have even := cm_trace.phase_edge d N 1 field four
+  rw [←hf,mul_one.nat] at even; have edge := cm_trace.phase_edge d N r field four; rw [←hf] at edge
+  have pos := euler_totient.pos N field.N1_pos; rw [←hf] at pos
+  have positive := mul_pos.nat f r (by omega) rp
+  have eq : 2*((f/2)*r)=f*r := by rw [←mul_assoc.nat,even]
+  have more : (f/2+1)*r=(f/2)*r+r := by ring
+  constructor <;> omega
+
+#axioms cm_trace.first_shell_below_cutoffs

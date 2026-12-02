@@ -110,6 +110,7 @@ import algebra.source_component_samples
 import modular.transported_class_delta
 import modular.class_period_cut
 import modular.cartan_correction_frame
+import modular.finite_source_clearing
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5464,3 +5465,9 @@ import algebra.projected_period_columns
 #axioms cfk.moment_prod_bound
 #axioms cfk.annulus_bound
 #axioms cfk.circle_abs_le
+
+#axioms cmat.cleared_right_at.of_compact
+#axioms cmat.cleared_right_at.multiple
+#axioms cmat.integral_cleared_right
+#axioms cmat.cleared_right_at.exists_of_represented
+#axioms cmat.cleared_right_at.common

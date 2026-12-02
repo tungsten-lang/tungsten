@@ -44,16 +44,54 @@ use ./ll_opt
   c_val[1] == LLOP_IMM && (c_val[2] & 0xFF) == 0 && c_len[1] == LLOP_IMM && c_len[2] >= 0 && c_len[2] <= 64 && (c_len[2] & 7) == 0
 
 # Sort `[[slot_off, uses], ...]` descending by `uses`, breaking ties by ascending `slot_off` for 100% determinism!
+# Slot offsets are distinct, so the order is total and any correct sort gives the same result: a bottom-up
+# merge sort (a function can have thousands of slots; insertion sort was quadratic in them).
 -> lla64_sort_slot_candidates(cands)
-  i = 1
-  while i < cands.size()
-    cur = cands[i]
-    j = i - 1
-    while j >= 0 && (cands[j][1] < cur[1] || (cands[j][1] == cur[1] && cands[j][0] > cur[0]))
-      cands[j + 1] = cands[j]
-      j -= 1
-    cands[j + 1] = cur
-    i += 1
+  n = cands.size()
+  return cands if n < 2
+  src = cands
+  dst = Array.new(n, nil)
+  src_is_cands = true
+  width = 1
+  while width < n
+    lo = 0
+    while lo < n
+      mid = lo + width
+      mid = n if mid > n
+      hi = lo + 2 * width
+      hi = n if hi > n
+      i = lo
+      j = mid
+      k = lo
+      while i < mid && j < hi
+        a = src[i]
+        b = src[j]
+        if b[1] > a[1] || (b[1] == a[1] && b[0] < a[0])
+          dst[k] = b
+          j += 1
+        else
+          dst[k] = a
+          i += 1
+        k += 1
+      while i < mid
+        dst[k] = src[i]
+        i += 1
+        k += 1
+      while j < hi
+        dst[k] = src[j]
+        j += 1
+        k += 1
+      lo = hi
+    tmp = src
+    src = dst
+    dst = tmp
+    src_is_cands = !src_is_cands
+    width = width * 2
+  if !src_is_cands
+    i = 0
+    while i < n
+      cands[i] = src[i]
+      i += 1
   cands
 
 + LLA64FuncCompiler
@@ -216,7 +254,8 @@ use ./ll_opt
           su = @fn_ir.slot_uses[off]
           f_cands.push([off, su]) if su >= 3
         off += 8
-      lla64_sort_slot_candidates(g_all_cands)
+      # `g_all_cands` is read only by the leaf path below, which needs at most 4 of them.
+      lla64_sort_slot_candidates(g_all_cands) if g_all_cands.size() <= 4
       lla64_sort_slot_candidates(g_cands)
       lla64_sort_slot_candidates(f_cands)
 

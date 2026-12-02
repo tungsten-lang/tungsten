@@ -57,7 +57,53 @@ CREL_A64_TLVP_PAGE21    = 6
 CREL_A64_TLVP_PAGEOFF12 = 7
 
 # Encode a 64-bit or 32-bit ARM64 logical bitmask immediate -> (N << 12) | (immr << 6) | imms, or -1 if not representable.
+# Every immediate the backends pass is a machine word, which the word-sized version below encodes; the generic
+# version masks with 2^64 - 1, a BigInt, and so ran its whole search in BigInt arithmetic.
 -> a64_encode_bitmask_imm(val, reg_bits)
+  if (reg_bits == 64 || reg_bits == 32) && val >= -9223372036854775808 && val <= 9223372036854775807
+    return a64_encode_bitmask_imm_w(val, reg_bits)
+  a64_encode_bitmask_imm_any(val, reg_bits)
+
+# `a64_encode_bitmask_imm` for a value in i64 range and `reg_bits` 32 or 64, on the value's two's-complement
+# bits. Right shifts are arithmetic, but every shifted field is masked to `size` bits that lie below bit 64.
+fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
+  v = val
+  if reg_bits == 32
+    v = val & 0xFFFFFFFF
+  return -1 if v == 0
+  return -1 if reg_bits == 32 && v == 0xFFFFFFFF
+  return -1 if reg_bits == 64 && v == -1
+  size = 2
+  while size <= reg_bits
+    mask = size == 64 ? -1 : ((1 << size) - 1)
+    elt = v & mask
+    ok_rep = true
+    sh = size
+    while sh < reg_bits
+      if ((v >> sh) & mask) != elt
+        ok_rep = false
+        sh = reg_bits
+      sh += size
+    if ok_rep
+      ones = 0
+      b = 0
+      while b < size
+        ones += 1 if ((elt >> b) & 1) != 0
+        b += 1
+      if ones > 0 && ones < size
+        want = (1 << ones) - 1
+        rot = 0
+        while rot < size
+          cand = rot == 0 ? want : (((want >> rot) | (want << (size - rot))) & mask)
+          if cand == elt
+            n_bit = size == 64 ? 1 : 0
+            imms = (((0x3F ^ (size * 2 - 1)) & 0x3F) | (ones - 1)) & 0x3F
+            return (n_bit << 12) | (rot << 6) | imms
+          rot += 1
+    size = size * 2
+  -1
+
+-> a64_encode_bitmask_imm_any(val, reg_bits)
   v = reg_bits == 32 ? (val & 0xFFFFFFFF) : (val & 0xFFFFFFFFFFFFFFFF)
   return -1 if v == 0
   return -1 if reg_bits == 32 && v == 0xFFFFFFFF

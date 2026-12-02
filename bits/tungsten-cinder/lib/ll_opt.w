@@ -97,8 +97,23 @@ use ./opt_config
     subst[v] = res
   res
 
+# Dense membership filter for `subst` over the value ids `[0, n)`: `has[v]` iff `subst[v] != nil`. Resolving
+# rewrites only existing keys, so the filter stays exact while it is applied; ids outside `[0, n)` (a `-1`
+# destination can be a key) fall back to the hash.
+-> ll_subst_filter(subst, n)
+  has = Array.new(n, false)
+  ks = subst.keys
+  ki = 0
+  while ki < ks.size()
+    k = ks[ki]
+    has[k] = true if k >= 0 && k < n && subst[k] != nil
+    ki += 1
+  has
+
 -> ll_apply_subst_to_func(fn_ir, subst)
   return nil if subst.size() == 0
+  n = fn_ir.n_vals
+  has = ll_subst_filter(subst, n)
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
@@ -107,50 +122,56 @@ use ./opt_config
       prs = blk.phis[pi].extra
       j = 0
       while j < prs.size()
-        if prs[j][1] == LLOP_VAL && subst[prs[j][2]] != nil
-          r = ll_resolve_val_subst(subst, prs[j][1], prs[j][2])
-          prs[j][1] = r[0]; prs[j][2] = r[1]
+        pr = prs[j]
+        if pr[1] == LLOP_VAL
+          pv = pr[2]
+          if (pv >= 0 && pv < n) ? has[pv] : (subst[pv] != nil)
+            r = ll_resolve_val_subst(subst, pr[1], pv)
+            pr[1] = r[0]; pr[2] = r[1]
         j += 1
       pi += 1
 
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
-      if ins.k0 == LLOP_VAL && subst[ins.v0] != nil
-        r0 = ll_resolve_val_subst(subst, ins.k0, ins.v0)
-        ins.k0 = r0[0]; ins.v0 = r0[1]
-      if ins.k1 == LLOP_VAL && subst[ins.v1] != nil
-        r1 = ll_resolve_val_subst(subst, ins.k1, ins.v1)
-        ins.k1 = r1[0]; ins.v1 = r1[1]
-      if ins.k2 == LLOP_VAL && subst[ins.v2] != nil
-        r2 = ll_resolve_val_subst(subst, ins.k2, ins.v2)
-        ins.k2 = r2[0]; ins.v2 = r2[1]
-      if ins.extra != nil
+      if ins.k0 == LLOP_VAL
+        v = ins.v0
+        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+          r0 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+          ins.k0 = r0[0]; ins.v0 = r0[1]
+      if ins.k1 == LLOP_VAL
+        v = ins.v1
+        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+          r1 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+          ins.k1 = r1[0]; ins.v1 = r1[1]
+      if ins.k2 == LLOP_VAL
+        v = ins.v2
+        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+          r2 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+          ins.k2 = r2[0]; ins.v2 = r2[1]
+      ex = ins.extra
+      if ex != nil
         op = ins.op
-        if op == :call || op == :intrinsic
+        if op == :call || op == :intrinsic || op == :call_asm
+          cas = op == :call_asm ? ex[1] : ex
           ai = 0
-          while ai < ins.extra.size()
-            ca = ins.extra[ai]
-            if ca[1] == LLOP_VAL && subst[ca[2]] != nil
-              ra = ll_resolve_val_subst(subst, ca[1], ca[2])
-              ca[1] = ra[0]; ca[2] = ra[1]
-            ai += 1
-        elsif op == :call_asm
-          aargs = ins.extra[1]
-          ai = 0
-          while ai < aargs.size()
-            ca = aargs[ai]
-            if ca[1] == LLOP_VAL && subst[ca[2]] != nil
-              ra = ll_resolve_val_subst(subst, ca[1], ca[2])
-              ca[1] = ra[0]; ca[2] = ra[1]
+          while ai < cas.size()
+            ca = cas[ai]
+            if ca[1] == LLOP_VAL
+              v = ca[2]
+              if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+                ra = ll_resolve_val_subst(subst, LLOP_VAL, v)
+                ca[1] = ra[0]; ca[2] = ra[1]
             ai += 1
         elsif op == :gep
           ai = 0
-          while ai < ins.extra.size()
-            st = ins.extra[ai]
-            if st[0] == LLOP_VAL && subst[st[1]] != nil
-              rg = ll_resolve_val_subst(subst, st[0], st[1])
-              st[0] = rg[0]; st[1] = rg[1]
+          while ai < ex.size()
+            st = ex[ai]
+            if st[0] == LLOP_VAL
+              v = st[1]
+              if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+                rg = ll_resolve_val_subst(subst, LLOP_VAL, v)
+                st[0] = rg[0]; st[1] = rg[1]
             ai += 1
       ii += 1
     bi += 1
@@ -294,6 +315,25 @@ use ./opt_config
     cal_ir
 
 -> ll_estimate_inline_cost(callee, call_ins)
+  # The body's share of the cost is computed once per (cached, never mutated) callee.
+  cost = callee.inline_base_cost
+  if cost == nil
+    cost = ll_inline_body_cost(callee)
+    callee.inline_base_cost = cost
+  cargs = call_ins.extra
+  if cargs != nil && cargs.size() > 0
+    all_imm = true
+    ai = 0
+    while ai < cargs.size()
+      if cargs[ai][1] == LLOP_IMM
+        cost -= 8
+      else
+        all_imm = false
+      ai += 1
+    cost -= 15 if all_imm
+  cost < 0 ? 0 : cost
+
+-> ll_inline_body_cost(callee)
   cost = 0
   bi = 0
   while bi < callee.blocks.size()
@@ -319,29 +359,19 @@ use ./opt_config
       ii += 1
     bi += 1
   cost -= 10 if callee.is_internal
-  cargs = call_ins.extra
-  if cargs != nil && cargs.size() > 0
-    all_imm = true
-    ai = 0
-    while ai < cargs.size()
-      if cargs[ai][1] == LLOP_IMM
-        cost -= 8
-      else
-        all_imm = false
-      ai += 1
-    cost -= 15 if all_imm
-  cost < 0 ? 0 : cost
+  cost
 
+# `val_remap` is indexed by callee value id (nil for parameters, which `param_ops` maps).
 -> ll_remap_inline_op(k, v, param_ops, val_remap)
   return [k, v] if k != LLOP_VAL
   return param_ops[v] if v < param_ops.size()
-  nv = val_remap[v]
+  nv = v < val_remap.size() ? val_remap[v] : nil
   [LLOP_VAL, nv != nil ? nv : v]
 
 -> ll_clone_inst_for_inline(ins, param_ops, val_remap, blk_remap, alloca_base)
   cp = ins.clone()
   if cp.dst >= 0
-    nd = val_remap[cp.dst]
+    nd = cp.dst < val_remap.size() ? val_remap[cp.dst] : nil
     cp.dst = nd if nd != nil
   if cp.op == :alloca
     cp.v0 = cp.v0 + alloca_base
@@ -461,13 +491,16 @@ use ./opt_config
   return false if callee.alloca_bytes > 256 && caller_bid != 0 && callee.inline_hint != :always
   # Ensure at least one return exists when caller expects a return value
   if call_ins.dst >= 0
-    has_ret = false
-    bi = 0
-    while bi < callee.blocks.size()
-      b = callee.blocks[bi]
-      if b.insts.size() > 0 && b.insts[b.insts.size() - 1].op == :ret
-        has_ret = true
-      bi += 1
+    has_ret = callee.has_ret_memo
+    if has_ret == nil
+      has_ret = false
+      bi = 0
+      while bi < callee.blocks.size()
+        b = callee.blocks[bi]
+        if b.insts.size() > 0 && b.insts[b.insts.size() - 1].op == :ret
+          has_ret = true
+        bi += 1
+      callee.has_ret_memo = has_ret
     return false if !has_ret
   true
 
@@ -577,6 +610,7 @@ use ./opt_config
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur
+  use_sccp = opt_cfg != nil && opt_cfg.pass_enabled?("ipa-sccp")
   round = 0
   changed = true
   while changed && round < 4
@@ -587,19 +621,31 @@ use ./opt_config
     bi = 0
     while bi < fn_ir.blocks.size()
       blk = fn_ir.blocks[bi]
-      ii = 0
-      while ii < blk.insts.size()
-        ins = blk.insts[ii]
+      # The block is rebuilt as it is scanned: `done` holds the processed prefix and `pend` the rest in
+      # reverse order, its last element being the instruction under the scan. A spliced callee body is
+      # pushed onto `pend` (so it is scanned next, as before), which costs the body's size instead of a
+      # copy of the whole block per inlined call.
+      src_insts = blk.insts
+      n_src = src_insts.size()
+      pend = Array.new(n_src, nil)
+      ki = 0
+      while ki < n_src
+        pend[ki] = src_insts[n_src - 1 - ki]
+        ki += 1
+      done = []
+      split_blk = false
+      while pend.size() > 0
+        ins = pend[pend.size() - 1]
         if ins.op == :call && ins.k0 == LLOP_SYM
           res_sid = inl_ctx.resolve_sym_id(ins.v0)
-          cret = (opt_cfg != nil && opt_cfg.pass_enabled?("ipa-sccp")) ? inl_ctx.const_ret_map[res_sid] : nil
+          cret = use_sccp ? inl_ctx.const_ret_map[res_sid] : nil
           if cret != nil && ll_types_inline_compat?(ins.ty, cret[0])
+            pend.pop()
             if ins.dst >= 0
-              blk.insts[ii] = ll_make_copy_inst(ins.dst, ins.ty, LLOP_IMM, cret[1])
+              done.push(ll_make_copy_inst(ins.dst, ins.ty, LLOP_IMM, cret[1]))
             else
-              blk.insts[ii] = LLInst.new(:copy, -1, LLTY_VOID)
+              done.push(LLInst.new(:copy, -1, LLTY_VOID))
             changed = true
-            ii += 1
             next
           callee = inl_ctx.get_callee(res_sid, only_always)
           if callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
@@ -635,7 +681,7 @@ use ./opt_config
               while pi < callee.n_params
                 param_ops.push([cargs[pi][1], cargs[pi][2]])
                 pi += 1
-              val_remap = {}
+              val_remap = Array.new(callee.n_vals, nil)
               vi = callee.n_params
               while vi < callee.n_vals
                 val_remap[vi] = fn_ir.alloc_anon_val(callee.val_tys[vi])
@@ -658,23 +704,19 @@ use ./opt_config
                 if ins.dst >= 0 && cterm.op == :ret && cterm.k0 == LLOP_VAL && cterm.v0 >= callee.n_params
                   val_remap[cterm.v0] = ins.dst
                   direct_dst = true
-                spliced = []
-                ki = 0
-                while ki < ii
-                  spliced.push(blk.insts[ki])
-                  ki += 1
+                body = []
                 ci = 0
                 while ci < cb0.insts.size() - 1
-                  spliced.push(ll_clone_inst_for_inline(cb0.insts[ci], param_ops, val_remap, nil, alloca_base))
+                  body.push(ll_clone_inst_for_inline(cb0.insts[ci], param_ops, val_remap, nil, alloca_base))
                   ci += 1
                 if ins.dst >= 0 && !direct_dst && cterm.op == :ret
                   rop = ll_remap_inline_op(cterm.k0, cterm.v0, param_ops, val_remap)
-                  spliced.push(ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1]))
-                ki = ii + 1
-                while ki < blk.insts.size()
-                  spliced.push(blk.insts[ki])
-                  ki += 1
-                blk.insts = spliced
+                  body.push(ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1]))
+                pend.pop()
+                ci = body.size() - 1
+                while ci >= 0
+                  pend.push(body[ci])
+                  ci -= 1
                 caller_insts += cb0.insts.size()
                 changed = true
                 next
@@ -688,21 +730,18 @@ use ./opt_config
                 cont_bid = fn_ir.alloc_anon_block()
                 cont_blk = fn_ir.blocks[cont_bid]
 
-                ki = ii + 1
-                while ki < blk.insts.size()
-                  cont_blk.insts.push(blk.insts[ki])
-                  ki += 1
+                pend.pop()
+                ki = pend.size() - 1
+                while ki >= 0
+                  cont_blk.insts.push(pend[ki])
+                  ki -= 1
                 ll_repair_split_succ_phis(fn_ir, cont_blk, bi, cont_bid)
 
-                pre_insts = []
-                ki = 0
-                while ki < ii
-                  pre_insts.push(blk.insts[ki])
-                  ki += 1
                 br_in = LLInst.new(:br, -1, LLTY_VOID)
                 br_in.v0 = blk_remap[0]
-                pre_insts.push(br_in)
-                blk.insts = pre_insts
+                done.push(br_in)
+                blk.insts = done
+                split_blk = true
 
                 ret_incoming = []
                 cbi = 0
@@ -749,7 +788,8 @@ use ./opt_config
                 caller_insts += ll_count_func_insts(callee)
                 changed = true
                 break
-        ii += 1
+        done.push(pend.pop())
+      blk.insts = done if !split_blk
       bi += 1
   nil
 
@@ -788,22 +828,36 @@ use ./opt_config
   res
 
 # Iterative Braun et al. trivial-PHI removal: collapses any `phi [v, b1], [v, b2], ...` (ignoring self-refs) to `v`!
+#
+# Each round only reads PHI operands, so a round rewrites just the PHIs, and the other instructions are
+# rewritten once at the end through the union of every round's substitution (a removed PHI never maps,
+# directly or through later rounds, back to itself, so resolving through the union equals applying the
+# rounds in order).
 -> ll_remove_trivial_phis(fn_ir)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
+  # Blocks only lose PHIs here, so the rounds visit just the blocks that start with some.
+  phi_blks = []
+  bi = 0
+  while bi < fn_ir.blocks.size()
+    phi_blks.push(bi) if fn_ir.blocks[bi].phis.size() > 0
+    bi += 1
+  return nil if phi_blks.size() == 0
+  all_subst = {}
   changed = true
   rounds = 0
   while changed && rounds < 256
     changed = false
     rounds += 1
     subst = {}
-    bi = 0
-    while bi < fn_ir.blocks.size()
-      blk = fn_ir.blocks[bi]
-      if blk.phis.size() > 0
-        kept_p = []
+    pbi = 0
+    while pbi < phi_blks.size()
+      blk = fn_ir.blocks[phi_blks[pbi]]
+      phs = blk.phis
+      if phs.size() > 0
+        kept_p = nil
         pi = 0
-        while pi < blk.phis.size()
-          ph = blk.phis[pi]
+        while pi < phs.size()
+          ph = phs[pi]
           prs = ph.extra
           uk = -1; uv = 0; trivial = true
           j = 0
@@ -822,12 +876,39 @@ use ./opt_config
           if trivial && uk != -1
             subst[ph.dst] = [uk, uv]
             changed = true
-          else
+            if kept_p == nil
+              kept_p = []
+              ki = 0
+              while ki < pi
+                kept_p.push(phs[ki])
+                ki += 1
+          elsif kept_p != nil
             kept_p.push(ph)
           pi += 1
-        blk.phis = kept_p
-      bi += 1
-    ll_apply_subst_to_func(fn_ir, subst) if changed
+        blk.phis = kept_p if kept_p != nil
+      pbi += 1
+    if changed
+      # This round's substitution, applied to the PHIs (the only instructions the next round reads).
+      pbi = 0
+      while pbi < phi_blks.size()
+        phs = fn_ir.blocks[phi_blks[pbi]].phis
+        pi = 0
+        while pi < phs.size()
+          prs = phs[pi].extra
+          j = 0
+          while j < prs.size()
+            if prs[j][1] == LLOP_VAL && subst[prs[j][2]] != nil
+              r = ll_resolve_val_subst(subst, prs[j][1], prs[j][2])
+              prs[j][1] = r[0]; prs[j][2] = r[1]
+            j += 1
+          pi += 1
+        pbi += 1
+      sk = subst.keys
+      ki = 0
+      while ki < sk.size()
+        all_subst[sk[ki]] = subst[sk[ki]]
+        ki += 1
+  ll_apply_subst_to_func(fn_ir, all_subst)
   nil
 
 -> ll_pass_sroa(fn_ir)
@@ -838,9 +919,14 @@ use ./opt_config
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    blk.phis.each ->(ph)
-      ph.extra.each ->(pr)
-        escaped[pr[2]] = true if pr[1] == LLOP_VAL
+    pi = 0
+    while pi < blk.phis.size()
+      prs = blk.phis[pi].extra
+      j = 0
+      while j < prs.size()
+        escaped[prs[j][2]] = true if prs[j][1] == LLOP_VAL
+        j += 1
+      pi += 1
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
@@ -867,23 +953,32 @@ use ./opt_config
         escaped[ins.v1] = true if ins.k1 == LLOP_VAL && alloca_ty[ins.v1] != nil
         escaped[ins.v2] = true if ins.k2 == LLOP_VAL && alloca_ty[ins.v2] != nil
         if ins.extra != nil
-          if op == :call || op == :intrinsic
-            ins.extra.each ->(ca)
+          if op == :call || op == :intrinsic || op == :call_asm
+            cas = op == :call_asm ? ins.extra[1] : ins.extra
+            ai = 0
+            while ai < cas.size()
+              ca = cas[ai]
               escaped[ca[2]] = true if ca[1] == LLOP_VAL && alloca_ty[ca[2]] != nil
-          elsif op == :call_asm
-            ins.extra[1].each ->(ca)
-              escaped[ca[2]] = true if ca[1] == LLOP_VAL && alloca_ty[ca[2]] != nil
+              ai += 1
           elsif op == :gep
-            ins.extra.each ->(st)
+            sts = ins.extra
+            ai = 0
+            while ai < sts.size()
+              st = sts[ai]
               escaped[st[1]] = true if st[0] == LLOP_VAL && alloca_ty[st[1]] != nil
+              ai += 1
       ii += 1
     bi += 1
 
   promotable = {}
-  alloca_ty.keys.each ->(aid)
+  aks = alloca_ty.keys
+  ki = 0
+  while ki < aks.size()
+    aid = aks[ki]
     ty = alloca_ty[aid]
     if !escaped[aid] && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
       promotable[aid] = true
+    ki += 1
   return nil if promotable.size() == 0
 
   # Step 1: Intra-block store->load and load->load forwarding on promotable `alloca`s
@@ -929,8 +1024,12 @@ use ./opt_config
     bi += 1
 
   rem_allocas = []
-  promotable.keys.each ->(aid)
+  pks = promotable.keys
+  ki = 0
+  while ki < pks.size()
+    aid = pks[ki]
     rem_allocas.push(aid) if has_load[aid] == true && alloca_ty[aid] != 0
+    ki += 1
 
   # Step 3: Multi-block SSA `mem2reg` (Braun et al., CC 2013) for remaining scalar `alloca`s!
   if rem_allocas.size() > 0 && fn_ir.blocks.size() > 1
@@ -987,37 +1086,77 @@ use ./opt_config
               ci += 1
       bi += 1
 
+    # One scan of the reachable blocks records, for every remaining alloca, the last load and the last
+    # store in each block (flat `[bid, value, bid, value, ...]` lists in block order). Promoting an
+    # alloca below only adds PHIs, never changes an instruction, so this equals a rescan per alloca.
+    n_rem = rem_allocas.size()
+    rem_idx = {}
+    ri = 0
+    while ri < n_rem
+      rem_idx[rem_allocas[ri]] = ri
+      ri += 1
+    ld_lists = Array.new(n_rem, nil)
+    st_lists = Array.new(n_rem, nil)
+    bi = 0
+    while bi < nb
+      if reach[bi]
+        blk = fn_ir.blocks[bi]
+        ii = 0
+        while ii < blk.insts.size()
+          ins = blk.insts[ii]
+          op = ins.op
+          if op == :load
+            if ins.k0 == LLOP_VAL
+              rx = rem_idx[ins.v0]
+              if rx != nil
+                lst = ld_lists[rx]
+                if lst == nil
+                  ld_lists[rx] = [bi, ins.dst]
+                elsif lst[lst.size() - 2] == bi
+                  lst[lst.size() - 1] = ins.dst
+                else
+                  lst.push(bi)
+                  lst.push(ins.dst)
+          elsif op == :store
+            if ins.k1 == LLOP_VAL
+              rx = rem_idx[ins.v1]
+              if rx != nil
+                lst = st_lists[rx]
+                if lst == nil
+                  st_lists[rx] = [bi, [ins.k0, ins.v0]]
+                elsif lst[lst.size() - 2] == bi
+                  lst[lst.size() - 1] = [ins.k0, ins.v0]
+                else
+                  lst.push(bi)
+                  lst.push([ins.k0, ins.v0])
+          ii += 1
+      bi += 1
+
     subst2 = {}
     promoted_done = {}
     ri = 0
-    while ri < rem_allocas.size()
+    while ri < n_rem
       aid = rem_allocas[ri]
       aty = alloca_ty[aid]
-      entry_load_dst = Array.new(nb, -1)
       last_store = Array.new(nb, nil)
-      bi = 0
-      while bi < nb
-        if reach[bi]
-          blk = fn_ir.blocks[bi]
-          ii = 0
-          while ii < blk.insts.size()
-            ins = blk.insts[ii]
-            if ins.op == :load && ins.k0 == LLOP_VAL && ins.v0 == aid
-              entry_load_dst[bi] = ins.dst
-            elsif ins.op == :store && ins.k1 == LLOP_VAL && ins.v1 == aid
-              last_store[bi] = [ins.k0, ins.v0]
-            ii += 1
-        bi += 1
+      lst = st_lists[ri]
+      if lst != nil
+        li = 0
+        while li < lst.size()
+          last_store[lst[li]] = lst[li + 1]
+          li += 2
 
       entry_memo = Array.new(nb, nil)
       created_phis = []
 
-      bi = 0
-      while bi < nb
-        ld_dst = entry_load_dst[bi]
-        if ld_dst >= 0
-          subst2[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, created_phis, bi)
-        bi += 1
+      lst = ld_lists[ri]
+      if lst != nil
+        li = 0
+        while li < lst.size()
+          ld_dst = lst[li + 1]
+          if ld_dst >= 0
+            subst2[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, created_phis, lst[li])
+          li += 2
 
       qi = 0
       while qi < created_phis.size()
@@ -1122,8 +1261,11 @@ use ./opt_config
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    blk.phis.each ->(ph)
+    pi = 0
+    while pi < blk.phis.size()
+      ph = blk.phis[pi]
       defs[ph.dst] = ph if ph.dst >= 0
+      pi += 1
     kept = []
     ii = 0
     while ii < blk.insts.size()
@@ -1584,34 +1726,63 @@ use ./opt_config
 
 # ---- Pass 5: Hash-Based Value Numbering (GVN / CSE) ----
 
--> ll_gvn_key(ins)
+# GVN expression identity. Two pure instructions are one expression iff their fields below agree, with the
+# operands of commutative ops ordered `(k, v)`-ascending; a constant-offset GEP is identified by base and offset
+# alone. (This used to be a string key, `"op:ty:ty2:pred:k0:v0:k1:v1:k2:v2"` / `"gep:k0:v0:off"`, whose equality
+# is exactly this field equality; building ~20 strings per instruction was most of the pass.)
+-> ll_gvn_keyable?(ins)
   op = ins.op
-  return nil if !ll_is_pure_inst?(ins) || op == :copy || op == :intrinsic || op == :extractvalue || op == :extractelement
+  return false if !ll_is_pure_inst?(ins) || op == :copy || op == :intrinsic || op == :extractvalue || op == :extractelement
+  return false if op == :gep && ins.extra != nil   # keep simple constant-offset GEP keys compact and fast
+  true
+
+# Is the recorded instruction `r` the expression `(op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)` (canonical form, as
+# built in `ll_pass_gvn`)? A recorded instruction is not rewritten again before the pass's final substitution.
+-> ll_gvn_same?(r, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+  return false if r.op != op
   if op == :gep
-    return nil if ins.extra != nil   # keep simple constant-offset GEP keys compact and fast
-    return "gep:" + ins.k0.to_s() + ":" + ins.v0.to_s() + ":" + ins.v1.to_s()
-  k0 = ins.k0; v0 = ins.v0
-  k1 = ins.k1; v1 = ins.v1
-  # Canonicalize commutative ops
+    return r.v1 == v1 && r.v0 == v0 && r.k0 == k0
+  rk0 = r.k0; rv0 = r.v0
+  rk1 = r.k1; rv1 = r.v1
   if op == :add || op == :mul || op == :and || op == :or || op == :xor || op == :umulh
-    if k0 > k1 || (k0 == k1 && v0 > v1)
-      tk = k0; tv = v0; k0 = k1; v0 = v1; k1 = tk; v1 = tv
-  op.to_s() + ":" + ins.ty.to_s() + ":" + ins.ty2.to_s() + ":" + (ins.pred != nil ? ins.pred.to_s() : "") + ":" + k0.to_s() + ":" + v0.to_s() + ":" + k1.to_s() + ":" + v1.to_s() + ":" + ins.k2.to_s() + ":" + ins.v2.to_s()
+    if rk0 > rk1 || (rk0 == rk1 && rv0 > rv1)
+      tk = rk0; tv = rv0; rk0 = rk1; rv0 = rv1; rk1 = tk; rv1 = tv
+  rv0 == v0 && rv1 == v1 && rk0 == k0 && rk1 == k1 && r.ty == ty && r.ty2 == ty2 && r.pred == pred && r.k2 == k2 && r.v2 == v2
+
+# Expression table probe. `tbl` maps a hash to the first instruction recorded with it, `more` (nil while unused) to
+# the later ones. Returns the `dst` of the recorded equal expression, or -1.
+-> ll_gvn_find(tbl, more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+  return -1 if tbl == nil
+  r = tbl[h]
+  return -1 if r == nil
+  return r.dst if ll_gvn_same?(r, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+  return -1 if more == nil
+  lst = more[h]
+  return -1 if lst == nil
+  ci = 0
+  while ci < lst.size()
+    return lst[ci].dst if ll_gvn_same?(lst[ci], op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+    ci += 1
+  -1
 
 -> ll_pass_gvn(fn_ir)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
   entry_tbl = {}
+  entry_more = nil
   subst = {}
 
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    local_tbl = {}
-    mem_tbl = {}
-    kept = []
+    insts = blk.insts
+    # Tables are created on first use and `kept` on the first removed instruction: most blocks need neither.
+    local_tbl = nil
+    local_more = nil
+    mem_tbl = nil
+    kept = nil
     ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
+    while ii < insts.size()
+      ins = insts[ii]
       if ins.k0 == LLOP_VAL && subst[ins.v0] != nil
         r0 = ll_resolve_val_subst(subst, ins.k0, ins.v0); ins.k0 = r0[0]; ins.v0 = r0[1]
       if ins.k1 == LLOP_VAL && subst[ins.k1 == LLOP_VAL ? ins.v1 : -1] != nil
@@ -1619,50 +1790,72 @@ use ./opt_config
       if ins.k2 == LLOP_VAL && subst[ins.v2] != nil
         r2 = ll_resolve_val_subst(subst, ins.k2, ins.v2); ins.k2 = r2[0]; ins.v2 = r2[1]
 
+      drop = false
       op = ins.op
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
-        mem_tbl = {}
-        kept.push(ins)
-        ii += 1
-        next
+        mem_tbl = nil
       elsif op == :store
-        mem_tbl = {}
+        mem_tbl = nil
         if ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k1 == LLOP_VAL || ins.k1 == LLOP_SYM)
-          mkey = ins.k1.to_s() + ":" + ins.v1.to_s() + ":" + ins.ty.to_s()
+          # `(k, id, ty)` packed one-to-one: k is VAL or SYM, ids are >= 0, and every type tag is in -256..255
+          mkey = (((ins.v1 << 2) | ins.k1) << 9) | (ins.ty + 256)
+          mem_tbl = {}
           mem_tbl[mkey] = [ins.k0, ins.v0]
-        kept.push(ins)
-        ii += 1
-        next
       elsif op == :load && ins.dst >= 0 && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k0 == LLOP_VAL || ins.k0 == LLOP_SYM)
-        mkey = ins.k0.to_s() + ":" + ins.v0.to_s() + ":" + ins.ty.to_s()
-        mhit = mem_tbl[mkey]
+        mkey = (((ins.v0 << 2) | ins.k0) << 9) | (ins.ty + 256)
+        mhit = mem_tbl != nil ? mem_tbl[mkey] : nil
         if mhit != nil
           subst[ins.dst] = mhit
-          ii += 1
-          next
-        mem_tbl[mkey] = [LLOP_VAL, ins.dst]
-        kept.push(ins)
-        ii += 1
-        next
-
-      key = ins.dst >= 0 ? ll_gvn_key(ins) : nil
-      if key != nil
-        dom_hit = entry_tbl[key]
-        loc_hit = local_tbl[key]
-        if dom_hit != nil
-          subst[ins.dst] = [LLOP_VAL, dom_hit]
-        elsif loc_hit != nil
-          subst[ins.dst] = [LLOP_VAL, loc_hit]
+          drop = true
         else
-          if bi == 0
-            entry_tbl[key] = ins.dst
+          mem_tbl = {} if mem_tbl == nil
+          mem_tbl[mkey] = [LLOP_VAL, ins.dst]
+      elsif ins.dst >= 0 && ll_gvn_keyable?(ins)
+        k0 = ins.k0; v0 = ins.v0
+        k1 = ins.k1; v1 = ins.v1
+        if op == :gep
+          ty = 0; ty2 = 0; pred = nil; k1 = 0; k2 = 0; v2 = 0
+        else
+          ty = ins.ty; ty2 = ins.ty2; pred = ins.pred; k2 = ins.k2; v2 = ins.v2
+          # Canonicalize commutative ops
+          if op == :add || op == :mul || op == :and || op == :or || op == :xor || op == :umulh
+            if k0 > k1 || (k0 == k1 && v0 > v1)
+              tk = k0; tv = v0; k0 = k1; v0 = v1; k1 = tk; v1 = tv
+        h = (v0 & 0xFFFFF) ^ ((v1 & 0xFFFFF) << 13) ^ ((ty & 0xFF) << 26) ^ (k0 << 34) ^ (k1 << 36)
+        dom_hit = ll_gvn_find(entry_tbl, entry_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+        loc_hit = dom_hit < 0 ? ll_gvn_find(local_tbl, local_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2) : -1
+        if dom_hit >= 0
+          subst[ins.dst] = [LLOP_VAL, dom_hit]
+          drop = true
+        elsif loc_hit >= 0
+          subst[ins.dst] = [LLOP_VAL, loc_hit]
+          drop = true
+        elsif bi == 0
+          if entry_tbl[h] == nil
+            entry_tbl[h] = ins
           else
-            local_tbl[key] = ins.dst
-          kept.push(ins)
-      else
+            entry_more = {} if entry_more == nil
+            entry_more[h] = [] if entry_more[h] == nil
+            entry_more[h].push(ins)
+        else
+          local_tbl = {} if local_tbl == nil
+          if local_tbl[h] == nil
+            local_tbl[h] = ins
+          else
+            local_more = {} if local_more == nil
+            local_more[h] = [] if local_more[h] == nil
+            local_more[h].push(ins)
+      if drop
+        if kept == nil
+          kept = []
+          ki = 0
+          while ki < ii
+            kept.push(insts[ki])
+            ki += 1
+      elsif kept != nil
         kept.push(ins)
       ii += 1
-    blk.insts = kept
+    blk.insts = kept if kept != nil
     bi += 1
 
   ll_apply_subst_to_func(fn_ir, subst)
@@ -1815,21 +2008,27 @@ use ./opt_config
 
 # ---- Pass 6: Loop-Invariant Code Motion (LICM toDominating Entry) ----
 
--> ll_op_in_entry?(k, v, in_entry, mod_info = nil)
+# Is operand `(k, v)` loop-invariant for the loop `in_l`: an immediate, a non-TLS symbol, a parameter, or a value
+# defined in a reachable block outside the loop (`def_blk`: defining block per value, -1 if none reachable; LICM
+# keeps it current as it hoists).
+-> ll_licm_op_inv?(k, v, def_blk, in_l, n_params, mod_info)
   if k == LLOP_SYM
     return false if mod_info != nil && mod_info.sym_kind[v] == LLSYM_TLS
     return true
   return true if k != LLOP_VAL
-  in_entry[v] == true
+  return true if v < n_params
+  return false if v >= def_blk.size()
+  db = def_blk[v]
+  db >= 0 && !in_l[db]
 
--> ll_inst_operands_in_entry?(ins, in_entry, mod_info = nil)
-  return false if !ll_op_in_entry?(ins.k0, ins.v0, in_entry, mod_info)
-  return false if !ll_op_in_entry?(ins.k1, ins.v1, in_entry, mod_info)
-  return false if !ll_op_in_entry?(ins.k2, ins.v2, in_entry, mod_info)
+-> ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+  return false if !ll_licm_op_inv?(ins.k0, ins.v0, def_blk, in_l, n_params, mod_info)
+  return false if !ll_licm_op_inv?(ins.k1, ins.v1, def_blk, in_l, n_params, mod_info)
+  return false if !ll_licm_op_inv?(ins.k2, ins.v2, def_blk, in_l, n_params, mod_info)
   if ins.op == :gep && ins.extra != nil
     ai = 0
     while ai < ins.extra.size()
-      return false if !ll_op_in_entry?(ins.extra[ai][0], ins.extra[ai][1], in_entry, mod_info)
+      return false if !ll_licm_op_inv?(ins.extra[ai][0], ins.extra[ai][1], def_blk, in_l, n_params, mod_info)
       ai += 1
   elsif ins.extra != nil
     return false
@@ -1903,14 +2102,56 @@ use ./opt_config
     bi += 1
   return nil if back_edges.size() == 0
 
+  # Defining block of every value in a reachable block (LICM moves definitions only by hoisting, which updates
+  # this), and the outside-the-loop candidates for array-header hoisting: one scan instead of one per loop.
+  def_blk = Array.new(fn_ir.n_vals, -1)
+  arr_defs = []
+  bi = 0
+  while bi < nb
+    if reach[bi]
+      b = fn_ir.blocks[bi]
+      pi = 0
+      while pi < b.phis.size()
+        ph = b.phis[pi]
+        def_blk[ph.dst] = bi if ph.dst >= 0
+        pi += 1
+      ii = 0
+      while ii < b.insts.size()
+        dins = b.insts[ii]
+        if dins.dst >= 0
+          def_blk[dins.dst] = bi
+          if mod_info != nil && dins.op == :call && dins.k0 == LLOP_SYM
+            snm = mod_info.sym_list[dins.v0]
+            if snm == "w_array_zeros" || snm == "w_array_new_uninit_sized" || snm == "w_array_new_filled"
+              arr_defs.push(dins.dst)
+              arr_defs.push(bi)
+        ii += 1
+    bi += 1
+
   # Collect natural loop sets via reverse BFS from each header's back-edges, sort smallest-first (innermost first!)
+  # A latch that `hdr` does not dominate is reachable from the entry around `hdr`, so the walk would reach block 0
+  # and drop the loop; the dominator tree rules those out without the walk (inlining makes many such edges).
+  dom_iv = ll_dom_tree_intervals(fn_ir, preds)
+  dtin = dom_iv[0]
+  dtout = dom_iv[1]
   loops = []
-  back_edges.keys.each ->(hdr)
+  hdrs = back_edges.keys
+  hdi = 0
+  while hdi < hdrs.size()
+    hdr = hdrs[hdi]
+    hdi += 1
+    latches = back_edges[hdr]
+    dom_ok = true
+    li0 = 0
+    while li0 < latches.size()
+      lt = latches[li0]
+      dom_ok = false if lt != hdr && !(dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
+      li0 += 1
+    next if !dom_ok
     in_l = Array.new(nb, false)
     in_l[hdr] = true
     lcnt = 1
     lwl = []
-    latches = back_edges[hdr]
     li0 = 0
     while li0 < latches.size()
       lt = latches[li0]
@@ -1980,29 +2221,12 @@ use ./opt_config
       lb_chk += 1
     next if !single_entry
 
-    inv = Array.new(fn_ir.n_vals, false)
-    pi = 0
-    while pi < fn_ir.n_params
-      inv[pi] = true
-      pi += 1
+    n_params = fn_ir.n_params
     arr_vals = {}
-    ob = 0
-    while ob < nb
-      if reach[ob] && !in_l[ob]
-        oblk = fn_ir.blocks[ob]
-        oblk.phis.each ->(ph)
-          inv[ph.dst] = true if ph.dst >= 0
-        oii = 0
-        while oii < oblk.insts.size()
-          oins = oblk.insts[oii]
-          if oins.dst >= 0
-            inv[oins.dst] = true
-            if mod_info != nil && oins.op == :call && oins.k0 == LLOP_SYM
-              snm = mod_info.sym_list[oins.v0]
-              if snm == "w_array_zeros" || snm == "w_array_new_uninit_sized" || snm == "w_array_new_filled"
-                arr_vals[oins.dst] = true
-          oii += 1
-      ob += 1
+    adi = 0
+    while adi < arr_defs.size()
+      arr_vals[arr_defs[adi]] = true if !in_l[arr_defs[adi + 1]]
+      adi += 2
 
     if arr_vals.size() > 0
       lb = 0
@@ -2041,8 +2265,8 @@ use ./opt_config
             op = ins.op
             safe_op = (op == :gep || op == :icmp || op == :select || op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr || op == :zext || op == :sext || op == :trunc) && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64
             can_hoist_load = (op == :load && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
-            if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_inst_operands_in_entry?(ins, inv, mod_info)
-              inv[ins.dst] = true
+            if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+              def_blk[ins.dst] = pre
               if op == :and && ins.k0 == LLOP_VAL && arr_vals[ins.v0] == true && ins.k1 == LLOP_IMM && ins.v1 == 140737488355312
                 arr_ptrs[ins.dst] = true
               elsif op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && arr_ptrs[ins.v0] == true && (ins.v1 == 4 || ins.v1 == 16)
@@ -2231,28 +2455,36 @@ use ./opt_config
     bi = fn_ir.blocks.size() - 1
     while bi >= 0
       blk = fn_ir.blocks[bi]
-      rev = []
-      ii = blk.insts.size() - 1
+      # Blocks are rebuilt only when something in them dies (most rounds remove nothing).
+      insts = blk.insts
+      dropped = nil   # indices removed, in descending order
+      ii = insts.size() - 1
       while ii >= 0
-        ins = blk.insts[ii]
+        ins = insts[ii]
         if ins.dst >= 0 && uses[ins.dst] <= 0 && ll_is_pure_inst?(ins)
           ll_dec_inst_uses(ins, uses)
           changed = true
-        else
-          rev.push(ins)
+          dropped = [] if dropped == nil
+          dropped.push(ii)
         ii -= 1
-      fwd = []
-      ri = rev.size() - 1
-      while ri >= 0
-        fwd.push(rev[ri])
-        ri -= 1
-      blk.insts = fwd
+      if dropped != nil
+        fwd = []
+        di = dropped.size() - 1
+        ii = 0
+        while ii < insts.size()
+          if di >= 0 && dropped[di] == ii
+            di -= 1
+          else
+            fwd.push(insts[ii])
+          ii += 1
+        blk.insts = fwd
 
-      if blk.phis.size() > 0
-        kept_p = []
+      phs = blk.phis
+      if phs.size() > 0
+        kept_p = nil
         pi = 0
-        while pi < blk.phis.size()
-          ph = blk.phis[pi]
+        while pi < phs.size()
+          ph = phs[pi]
           if ph.dst >= 0 && uses[ph.dst] <= 0
             j = 0
             while j < ph.extra.size()
@@ -2260,10 +2492,16 @@ use ./opt_config
               uses[pr[2]] = uses[pr[2]] - 1 if pr[1] == LLOP_VAL
               j += 1
             changed = true
-          else
+            if kept_p == nil
+              kept_p = []
+              ki = 0
+              while ki < pi
+                kept_p.push(phs[ki])
+                ki += 1
+          elsif kept_p != nil
             kept_p.push(ph)
           pi += 1
-        blk.phis = kept_p
+        blk.phis = kept_p if kept_p != nil
       bi -= 1
   nil
 

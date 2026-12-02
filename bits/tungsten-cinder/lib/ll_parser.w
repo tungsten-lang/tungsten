@@ -455,9 +455,21 @@ fn ll_index_outside_quotes_raw(base_ptr, start_pos, n, target_byte) (i64 i64 i64
   n = cinder_blen(s)
   return -1 if start_pos >= n
   q_first = s.index("\"")
-  if q_first == nil || (target_byte == 34 && start_pos == 0)
-    idx = s.index(target_byte.chr(), start_pos)
-    return idx != nil ? idx : -1
+  if target_byte == 34 && start_pos == 0
+    return q_first != nil ? q_first : -1
+  if q_first == nil
+    # A plain byte search, as `s.index(target_byte.chr(), start_pos)` was (String#index counts bytes and
+    # takes a negative start from the end); that two-argument call went through generic method dispatch.
+    off = start_pos
+    off += n if off < 0
+    return -1 if off < 0
+    if n > 16
+      res = ll_index_outside_quotes_raw(cinder_heap_str_ptr(wvalue_bits(s) ## i64) + off, 0, n - off, target_byte)
+      return res >= 0 ? (off + res) : -1
+    while off < n
+      return off if s.byte_at(off) == target_byte
+      off += 1
+    return -1
   if n > 16
     sp = cinder_heap_str_ptr(wvalue_bits(s) ## i64)
     if q_first >= start_pos
@@ -837,6 +849,7 @@ LLSYM_TLS      = 4
   rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
+  rw :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
 
   -> new(@name, @is_internal, @is_preserve_most, @ret_ty, @param_tys)
     @inline_hint = :default
@@ -859,6 +872,8 @@ LLSYM_TLS      = 4
     @frame_slots_bytes = 0
     @phi_stage_off = 0
     @vec_lanes = nil
+    @inline_base_cost = nil
+    @has_ret_memo = nil
 
   -> alloc_anon_val(ty = 64)
     id = @n_vals
@@ -892,9 +907,22 @@ LLSYM_TLS      = 4
       @blk_map[nm] = id
     id
 
+# `@sym` operand `t` (stripped) -> [LLOP_SYM, id]
+-> ll_parse_sym_operand(fn_ir, mod_info, t)
+  sn = ll_clean_sym(t)
+  sid = mod_info.intern_sym(sn)
+  if (sn == ".ic" || sn.starts_with?(".ic.m")) && !fn_ir.uses_ic
+    fn_ir.uses_ic = true
+    fn_ir.ic_sym_id = sid
+  [LLOP_SYM, sid]
+
 # Parse a single value token (`%x`, `@sym`, `42`, `u0x...`, `0.001`, `true`, `null`) -> [LLOP_*, val]
 -> ll_parse_operand(fn_ir, mod_info, tok, ty_tag)
   t = tok.strip()
+  # `%` and `@` operands first: none of the forms tested before them below starts with either byte.
+  b0 = cinder_blen(t) > 0 ? t.byte_at(0) : 0
+  return [LLOP_VAL, fn_ir.get_val(ll_clean_sym(t), ty_tag)] if b0 == 37
+  return ll_parse_sym_operand(fn_ir, mod_info, t) if b0 == 64
   return [LLOP_IMM, 0] if t == "undef" || t == "poison" || t == "zeroinitializer"
   if t.starts_with?("ptrtoint") || t.starts_with?("bitcast") || t.starts_with?("inttoptr")
     lp = t.index("(")
@@ -903,13 +931,7 @@ LLSYM_TLS      = 4
       iop = ll_parse_typed_operand(fn_ir, mod_info, t.slice(lp + 1, ti - lp - 1))
       return [iop[1], iop[2]]
   return [LLOP_VAL, fn_ir.get_val(ll_clean_sym(t), ty_tag)] if t.starts_with?("%")
-  if t.starts_with?("@")
-    sn = ll_clean_sym(t)
-    sid = mod_info.intern_sym(sn)
-    if (sn == ".ic" || sn.starts_with?(".ic.m")) && !fn_ir.uses_ic
-      fn_ir.uses_ic = true
-      fn_ir.ic_sym_id = sid
-    return [LLOP_SYM, sid]
+  return ll_parse_sym_operand(fn_ir, mod_info, t) if t.starts_with?("@")
   if ty_tag == LLTY_F64 || ty_tag == LLTY_F32 || ty_tag == LLTY_F16
     return [LLOP_IMM, ll_parse_f64_bits(t)]
   if ty_tag == LLTY_I128
@@ -2600,6 +2622,117 @@ LLSYM_TLS      = 4
   ll_assign_stack_slots(fn_ir) if assign_slots
   fn_ir
 
+# Successor `i` of the block ending in `term` (nil for an empty block), or -1 past the last one.
+-> ll_term_succ(term, i)
+  return -1 if term == nil
+  op = term.op
+  if op == :br
+    return i == 0 ? term.v0 : -1
+  if op == :cond_br
+    return term.v1 if i == 0
+    return i == 1 ? term.v2 : -1
+  if op == :switch
+    return term.v1 if i == 0
+    return i <= term.extra.size() ? term.extra[i - 1][1] : -1
+  -1
+
+# Dominator tree of the CFG rooted at block 0 (Cooper, Harvey & Kennedy, "A Simple, Fast Dominance
+# Algorithm"), returned as DFS entry/exit numbers of the tree: `a` dominates `b` iff
+# `tin[a] <= tin[b] && tout[b] <= tout[a]`. Blocks unreachable from 0 get `tin == -1`. `preds` must
+# list every reachable predecessor of each reachable block; successors come from the terminators.
+-> ll_dom_tree_intervals(fn_ir, preds)
+  nb = fn_ir.blocks.size()
+  terms = Array.new(nb, nil)
+  bi = 0
+  while bi < nb
+    bis = fn_ir.blocks[bi].insts
+    terms[bi] = bis.size() > 0 ? bis[bis.size() - 1] : nil
+    bi += 1
+  po = Array.new(nb, -1)
+  order = []
+  seen = Array.new(nb, false)
+  st_b = [0]
+  st_i = [0]
+  seen[0] = true
+  while st_b.size() > 0
+    top = st_b.size() - 1
+    b = st_b[top]
+    i = st_i[top]
+    s = ll_term_succ(terms[b], i)
+    if s >= 0
+      st_i[top] = i + 1
+      if !seen[s]
+        seen[s] = true
+        st_b.push(s)
+        st_i.push(0)
+    else
+      st_b.pop()
+      st_i.pop()
+      po[b] = order.size()
+      order.push(b)
+  idom = Array.new(nb, -1)
+  idom[0] = 0
+  changed = true
+  while changed
+    changed = false
+    oi = order.size() - 1
+    while oi >= 0
+      b = order[oi]
+      if b != 0
+        nd = -1
+        ps = preds[b]
+        pi = 0
+        while pi < ps.size()
+          p = ps[pi]
+          if idom[p] >= 0
+            if nd < 0
+              nd = p
+            else
+              x = p
+              y = nd
+              while x != y
+                while po[x] < po[y]
+                  x = idom[x]
+                while po[y] < po[x]
+                  y = idom[y]
+              nd = x
+          pi += 1
+        if nd != idom[b]
+          idom[b] = nd
+          changed = true
+      oi -= 1
+  first_kid = Array.new(nb, -1)
+  next_sib = Array.new(nb, -1)
+  oi = 0
+  while oi < order.size()
+    b = order[oi]
+    if b != 0
+      d = idom[b]
+      next_sib[b] = first_kid[d]
+      first_kid[d] = b
+    oi += 1
+  tin = Array.new(nb, -1)
+  tout = Array.new(nb, -1)
+  clk = 1
+  tin[0] = 0
+  st_b = [0]
+  st_c = [first_kid[0]]
+  while st_b.size() > 0
+    top = st_b.size() - 1
+    c = st_c[top]
+    if c >= 0
+      st_c[top] = next_sib[c]
+      tin[c] = clk
+      clk += 1
+      st_b.push(c)
+      st_c.push(first_kid[c])
+    else
+      tout[st_b[top]] = clk
+      clk += 1
+      st_b.pop()
+      st_c.pop()
+  [tin, tout]
+
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
@@ -2647,15 +2780,29 @@ LLSYM_TLS      = 4
     bi += 1
 
   loop_depth = Array.new(nb, 0)
+  dom_tin = nil
+  dom_tout = nil
+  seen_at = Array.new(nb, -1)   # seen_at[b] == bei: `b` visited by the walk for back edge `bei`
   bei = 0
   while bei < back_edges.size()
     tail = back_edges[bei][0]
     hdr = back_edges[bei][1]
-    seen = {}
-    seen[hdr] = true
+    # A "back edge" here is any edge to a lower-numbered block; inlining makes many that are not loops
+    # (a continuation block jumping back to its caller's successors). When the entry reaches `tail` without
+    # passing `hdr` (a reachable `tail` that `hdr` does not dominate), the walk below would cross most of the
+    # function before reaching the entry and then discard the result; the dominator tree answers that directly.
+    if tail != hdr
+      if dom_tin == nil
+        dom_iv = ll_dom_tree_intervals(fn_ir, preds)
+        dom_tin = dom_iv[0]
+        dom_tout = dom_iv[1]
+      if dom_tin[tail] >= 0 && !(dom_tin[hdr] >= 0 && dom_tin[hdr] <= dom_tin[tail] && dom_tout[tail] <= dom_tout[hdr])
+        bei += 1
+        next
+    seen_at[hdr] = bei
     wl = []
     if tail != hdr
-      seen[tail] = true
+      seen_at[tail] = bei
       wl.push(tail)
     hit_entry = false
     wi = 0
@@ -2669,8 +2816,8 @@ LLSYM_TLS      = 4
         if p == 0
           hit_entry = true
           break
-        if seen[p] == nil
-          seen[p] = true
+        if seen_at[p] != bei
+          seen_at[p] = bei
           wl.push(p)
         pi += 1
     if !hit_entry
@@ -2891,8 +3038,10 @@ LLSYM_TLS      = 4
   fast_slots = {}     # byte_offset -> 0..2 caller-saved intra-block temp slot (`R_X13..R_X15` on ARM64!)
 
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
-  coal_g_slots = []   # [slot_off, live_blks_hash]
-  coal_f_slots = []   # [slot_off, live_blks_hash]
+  # Live-block sets are bitsets, 32 blocks per word (coalescing runs only for nb <= 400).
+  coal_g_slots = []   # [slot_off, live_blks_bits]
+  coal_f_slots = []   # [slot_off, live_blks_bits]
+  n_lw = (nb + 31) >> 5
   vi = 0
   while vi < nv
     if pinned[vi]
@@ -2905,12 +3054,11 @@ LLSYM_TLS      = 4
       else
         is_fp_v = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         reused = -1
-        lset = nil
         db = def_blk[vi]
         if do_coal && db >= 0
           # Compute exact set of blocks where `vi` is live by backward walk from uses to `def_blk[vi]`.
-          lset = {}
-          lset[db] = true
+          lbits = Array.new(n_lw, 0)
+          lbits[db >> 5] = lbits[db >> 5] | (1 << (db & 31))
           ub = use_blks[vi]
           ok_walk = true
           if ub != nil
@@ -2918,8 +3066,8 @@ LLSYM_TLS      = 4
             ui = 0
             while ui < ub.size()
               b0 = ub[ui]
-              if lset[b0] == nil
-                lset[b0] = true
+              if ((lbits[b0 >> 5] >> (b0 & 31)) & 1) == 0
+                lbits[b0 >> 5] = lbits[b0 >> 5] | (1 << (b0 & 31))
                 wl_l.push(b0)
               ui += 1
             wi_l = 0
@@ -2933,29 +3081,28 @@ LLSYM_TLS      = 4
               pk = 0
               while pk < ps.size()
                 pb = ps[pk]
-                if lset[pb] == nil
-                  lset[pb] = true
+                if ((lbits[pb >> 5] >> (pb & 31)) & 1) == 0
+                  lbits[pb >> 5] = lbits[pb >> 5] | (1 << (pb & 31))
                   wl_l.push(pb) if pb != db
                 pk += 1
           if ok_walk
-            lkeys = lset.keys()
             clist = is_fp_v ? coal_f_slots : coal_g_slots
             ci = 0
             while ci < clist.size()
-              cs_live = clist[ci][1]
+              cs_bits = clist[ci][1]
               conflict = false
-              ki = 0
-              while ki < lkeys.size()
-                if cs_live[lkeys[ki]] != nil
+              wk = 0
+              while wk < n_lw
+                if (cs_bits[wk] & lbits[wk]) != 0
                   conflict = true
                   break
-                ki += 1
+                wk += 1
               if !conflict
                 reused = clist[ci][0]
-                ki = 0
-                while ki < lkeys.size()
-                  cs_live[lkeys[ki]] = true
-                  ki += 1
+                wk = 0
+                while wk < n_lw
+                  cs_bits[wk] = cs_bits[wk] | lbits[wk]
+                  wk += 1
                 break
               ci += 1
             if reused < 0
@@ -2963,7 +3110,7 @@ LLSYM_TLS      = 4
               cur_off += 8
               slot_is_fp[reused] = is_fp_v
               slot_uses[reused] = 0
-              clist.push([reused, lset])
+              clist.push([reused, lbits])
         if reused >= 0
           slots[vi] = reused
           slot_uses[reused] = slot_uses[reused] + (uses[vi] > 0 ? (blk_w[db >= 0 ? db : 0] + w_uses[vi]) : 0)
@@ -2980,12 +3127,15 @@ LLSYM_TLS      = 4
   fast_pool_g = []
   pool_slots_g = []
   pool_slots_f = []
+  c_pref = [0]   # reused across blocks; entries past this block's `n_in` are never read
   bi = 0
   while bi < nb
     blk = fn_ir.blocks[bi]
     n_in = blk.insts.size()
     # Prefix count of instructions in `blk` that clobber caller-saved `R_X13..R_X15`
-    c_pref = Array.new(n_in + 1, 0)
+    while c_pref.size() < n_in + 1
+      c_pref.push(0)
+    c_pref[0] = 0
     ii = 0
     while ii < n_in
       ins = blk.insts[ii]
@@ -2999,19 +3149,18 @@ LLSYM_TLS      = 4
     while pi >= 0
       free_fg.push(fast_pool_g[pi])
       pi -= 1
+    # The free lists of the (large) pools start as the whole pool, reversed, so that pops yield pool[0],
+    # pool[1], ... once the slots released in this block are used up. Kept lazily: `free_g` holds only
+    # the released slots, and `g_base` walks the pool slots not handed out yet in this block.
     free_g = []
-    pi = pool_slots_g.size() - 1
-    while pi >= 0
-      free_g.push(pool_slots_g[pi])
-      pi -= 1
+    g_base = 0
+    g_lim = pool_slots_g.size()
     free_f = []
-    pi = pool_slots_f.size() - 1
-    while pi >= 0
-      free_f.push(pool_slots_f[pi])
-      pi -= 1
-    release_fg = {}
-    release_g = {}
-    release_f = {}
+    f_base = 0
+    f_lim = pool_slots_f.size()
+    release_fg = nil
+    release_g = nil
+    release_f = nil
     ii = 0
     while ii < n_in
       ins = blk.insts[ii]
@@ -3024,6 +3173,9 @@ LLSYM_TLS      = 4
           sl = 0
           if free_f.size() > 0
             sl = free_f.pop()
+          elsif f_base < f_lim
+            sl = pool_slots_f[f_base]
+            f_base += 1
           else
             sl = cur_off
             cur_off += 8
@@ -3035,6 +3187,7 @@ LLSYM_TLS      = 4
           if lu < 0 || lu <= ii
             free_f.push(sl)
           else
+            release_f = {} if release_f == nil
             arr = release_f[lu]
             if arr == nil
               arr = []; release_f[lu] = arr
@@ -3062,6 +3215,7 @@ LLSYM_TLS      = 4
             if lu < 0 || lu <= ii
               free_fg.push(sl)
             else
+              release_fg = {} if release_fg == nil
               arr = release_fg[lu]
               if arr == nil
                 arr = []; release_fg[lu] = arr
@@ -3070,6 +3224,9 @@ LLSYM_TLS      = 4
             sl = 0
             if free_g.size() > 0
               sl = free_g.pop()
+            elsif g_base < g_lim
+              sl = pool_slots_g[g_base]
+              g_base += 1
             else
               sl = cur_off
               cur_off += 8
@@ -3081,23 +3238,24 @@ LLSYM_TLS      = 4
             if lu < 0 || lu <= ii
               free_g.push(sl)
             else
+              release_g = {} if release_g == nil
               arr = release_g[lu]
               if arr == nil
                 arr = []; release_g[lu] = arr
               arr.push(sl)
-      rel_fg = release_fg[ii]
+      rel_fg = release_fg != nil ? release_fg[ii] : nil
       if rel_fg != nil
         ri = 0
         while ri < rel_fg.size()
           free_fg.push(rel_fg[ri])
           ri += 1
-      rel_g = release_g[ii]
+      rel_g = release_g != nil ? release_g[ii] : nil
       if rel_g != nil
         ri = 0
         while ri < rel_g.size()
           free_g.push(rel_g[ri])
           ri += 1
-      rel_f = release_f[ii]
+      rel_f = release_f != nil ? release_f[ii] : nil
       if rel_f != nil
         ri = 0
         while ri < rel_f.size()

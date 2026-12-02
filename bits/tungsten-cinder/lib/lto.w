@@ -712,6 +712,12 @@ use ./ll_parser
 
           body_sb = StringBuffer((body_end - body_start) + 64)
           bpos = body_start
+          # Nothing to rename or shift, no slab-init call, no CR: the per-line rewrite below would emit every
+          # line unchanged plus its newline, i.e. the body text itself (with a newline after the last line).
+          if (cur_ren == nil || cur_ren.size() == 0) && sdelta <= 0 && raw_body.index("\r") == nil && raw_body.index("@w_slab_init_static(ptr @__static_slab") == nil
+            body_sb << raw_body
+            body_sb << "\n" if body_end > body_start && src.byte_at(body_end - 1) != 10
+            bpos = body_end
           while bpos < body_end
             bnl = ll_find_nl(src_ptr, bpos, body_end)
             bllen = bnl - bpos

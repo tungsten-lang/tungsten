@@ -32,6 +32,7 @@ import modular.prime_column_spectrum
 import analysis.unordered_absolute
 import modular.prime_kernel_moments
 import modular.projected_column_rows
+import modular.source_column_samples
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4690,3 +4691,9 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.half_grid_columns
 #axioms SplitPrincipalPlaces.project_column_coefficient
 #axioms SplitPrincipalPlaces.coefficient_line_fourier
+
+#axioms SplitPrincipalPlaces.indexed_frequency_support
+#axioms SplitPrincipalPlaces.integral_source_domain
+#axioms SplitPrincipalPlaces.column_sample_at_spec
+#axioms SplitPrincipalPlaces.source_column_samples_eq
+#axioms SplitPrincipalPlaces.source_column_average_project

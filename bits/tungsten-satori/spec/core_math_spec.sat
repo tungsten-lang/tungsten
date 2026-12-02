@@ -33,6 +33,7 @@ import analysis.unordered_absolute
 import modular.prime_kernel_moments
 import modular.projected_column_rows
 import modular.source_column_samples
+import modular.source_schrodinger_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4697,3 +4698,10 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.column_sample_at_spec
 #axioms SplitPrincipalPlaces.source_column_samples_eq
 #axioms SplitPrincipalPlaces.source_column_average_project
+
+#axioms nfmk.fourier_haar_coordinate
+#axioms nfmk.haar_shift
+#axioms nfmk.haar_refine
+#axioms nfmk.haar_cylinder_unique
+#axioms SplitPrincipalPlaces.half_box_mode_eq
+#axioms SplitPrincipalPlaces.source_schrodinger_integral_eq

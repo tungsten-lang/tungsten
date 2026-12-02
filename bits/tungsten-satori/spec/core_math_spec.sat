@@ -56,6 +56,7 @@ import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
 import modular.divided_input_orbit
 import modular.divided_heisenberg_sum
+import modular.divided_packet_composition
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5031,3 +5032,11 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.fin_heis_source_term
 #axioms SplitDividedLattice.heisenberg_vacuum.eq_input
 #axioms SplitDividedLattice.input_representatives.fin_heis_sum
+
+#axioms cm_adelic.heisenberg_compose_represented
+#axioms FiniteVacuumPacket.of_translates.value
+#axioms FiniteVacuumPacket.compose.act
+#axioms FiniteVacuumPacket.map_centers.act
+#axioms SplitDividedLattice.heisenberg_packet.act
+#axioms SplitDividedLattice.weil_packet.shape
+#axioms SplitDividedLattice.weil_packet.value

@@ -36,6 +36,7 @@ import modular.source_column_samples
 import modular.source_schrodinger_integral
 import modular.source_column_fiber_integral
 import modular.conjugate_unit_fiber
+import modular.split_shifted_vacuum
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4729,3 +4730,13 @@ import algebra.projected_period_columns
 #axioms cfam_integrates_constants.weighted
 #axioms SplitPrincipalPlaces.split_fiber_integral_eq
 #axioms SplitPrincipalPlaces.split_fiber_period
+
+#axioms cm_split.phase_difference
+#axioms cm_split.phase_congr_ball
+#axioms cm_split.shifted_vacuum_component_live
+#axioms cm_split.shifted_vacuum_pair
+#axioms cm_split.point_modulation_digit
+#axioms SplitPrincipalPlaces.point_modulation_basis
+#axioms SplitPrincipalPlaces.split_vacuum_kernel_basis
+#axioms SplitPrincipalPlaces.source_vacuum_integral_eq
+#axioms SplitPrincipalPlaces.source_vacuum_period

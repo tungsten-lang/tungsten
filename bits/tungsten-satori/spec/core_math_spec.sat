@@ -58,6 +58,9 @@ import modular.divided_input_orbit
 import modular.divided_heisenberg_sum
 import modular.divided_packet_composition
 import modular.divided_vacuum_fixed
+import modular.represented_vacuum_line
+import modular.ordinary_lattice_projection
+import modular.divided_vacuum_projection
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5116,3 +5119,18 @@ import algebra.projected_period_columns
 #axioms cm_adelic.fixed_value_at_origin
 #axioms FiniteVacuumPacket.ordinary_kernel
 #axioms SplitDividedLattice.fixed_packet_on_support
+
+#axioms cm_adelic.represented_denominator
+#axioms cm_adelic.exists_rational_ball
+#axioms FiniteVacuumPacket.rational_determination
+#axioms FiniteVacuumPacket.conductor_of_represented
+#axioms FiniteVacuumPacket.fixed_vacuum_line
+#axioms cm_adelic.lattice_projector.act
+#axioms cfi.packet_conductor.project_rational
+#axioms cm_adelic.diagonal_represented
+#axioms FiniteVacuumPacket.compose.represented
+#axioms FiniteVacuumPacket.lattice_projection
+#axioms SplitDividedLattice.finite_weil_inverse_packet
+#axioms FiniteVacuumPacket.matrix_act_on_represented
+#axioms SplitDividedLattice.heisenberg_packet.represents
+#axioms SplitDividedLattice.divided_vacuum_projection

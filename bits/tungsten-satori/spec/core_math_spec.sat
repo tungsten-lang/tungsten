@@ -39,6 +39,7 @@ import modular.conjugate_unit_fiber
 import modular.split_shifted_vacuum
 import modular.global_vacuum_fiber
 import modular.global_conjugate_centers
+import modular.finite_vacuum_reproduction
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4776,3 +4777,16 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.conjugate_level_mean_rule
 #axioms SplitPrincipalPlaces.conjugate_level_point_covers
 #axioms SplitPrincipalPlaces.global_pair_period
+
+#axioms cm_finite_phase.add_families
+#axioms cm_adelic.doubled_integral_pairing
+#axioms cm_adelic.phase_argument_scalar
+#axioms cm_adelic.vacuum_integral_add
+#axioms cm_adelic.translation_triangle
+#axioms cm_adelic.vacuum_reproduces_translate
+#axioms cm_adelic.integral_congr_finite
+#axioms cm_adelic.vacuum_translate.congr_both_finite
+#axioms cm_adelic.vacuum_reproduces_represented
+#axioms FiniteVacuumPacket.reproduces
+#axioms cm_adelic.represented_ball.self
+#axioms FiniteVacuumPacket.reproducing_average

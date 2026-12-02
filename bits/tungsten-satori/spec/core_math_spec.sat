@@ -5,6 +5,7 @@
 import modular.cm_theta_sized_inversion
 import modular.cm_integral_lattice_index
 import modular.cm_packet_local_units
+import modular.cm_tame_packet_denominator
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4515,3 +4516,18 @@ import algebra.projected_period_columns
 #axioms cpadic_place.prod_below_units
 #axioms SplitPrincipalPlaces.frequency_count_unit_away
 #axioms SplitPrincipalPlaces.adelic_packet_padic
+
+#axioms cres_char.residue_padic_value
+#axioms cpadic_place.cprod_indicators
+#axioms TamePlaceList.cell_padic_value
+#axioms ResidueRepresentatives.trace_inverse_padic
+#axioms TameFourierChart.minor_inverse_padic
+#axioms TameFourierChart.determinant_coefficient_padic
+#axioms FiniteVacuumPacket.scaled_act_padic
+#axioms SplitPrincipalPlaces.joint_packet_padic
+#axioms SplitPrincipalPlaces.joint_terms
+#axioms ResidueRepresentatives.count_dvd_scalar_index
+#axioms prod_below.dvd_of_factor
+#axioms checke_level_norm.prime_divisor
+#axioms TameFourierChart.minor_dim_unit_away
+#axioms SplitPrincipalPlaces.joint_terms_unit

@@ -16,6 +16,7 @@ import algebra.compressed_gram
 import algebra.field_aut
 import algebra.dyad_spread
 import algebra.fin_group_characters
+import algebra.finite_function_samples
 import algebra.finite_field_hall
 import algebra.finite_field_lin_alg
 import algebra.finite_fourier
@@ -27,6 +28,7 @@ import algebra.product_frame
 import algebra.frame_periods
 import algebra.period_unfolding
 import modular.theta_test_expansion
+import modular.schur_point_support
 import modular.schur_theta_family
 import modular.cm_compact_lift
 import modular.cm_compact_character
@@ -3969,6 +3971,25 @@ import tested_denominators
 #axioms CMThetaQuotient.inverts_of_conductor
 #axioms CMThetaQuotient.packet
 #axioms CMThetaQuotient.period_eq
+
+#axioms FunctionSamples.exists_basis
+#axioms FunctionSamples.exists_test
+#axioms FunctionSamples.test.project_iff
+#axioms FunctionSamples.basis.interpolate_values
+#axioms FunctionSamples.basis.reconstruct
+#axioms FunctionSamples.extend_values
+#axioms FunctionSamples.basis.regular
+#axioms FunctionSamples.correct_values
+#axioms FunctionSamples.correct_fixed
+#axioms period.synthesis_update
+#axioms period.synthesis_value_iff
+#axioms CartanBlock.row_difference
+#axioms theta_block.eval_on_support
+#axioms SchurThetaFamily.series_of_annihilator
+#axioms SchurThetaFamily.series_of_zero
+#axioms CartanBlock.vector_zero
+#axioms ClassValueFrame.point_coordinates_zero
+
 #axioms crp.resolution_product_of_theta_eq
 #axioms crp.exists_is_resolution_product_of_theta_eq
 #axioms crp.theta_product_of_theta_eq

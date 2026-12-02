@@ -6,6 +6,7 @@ import modular.cm_theta_sized_inversion
 import modular.cm_integral_lattice_index
 import modular.cm_packet_local_units
 import modular.cm_tame_packet_denominator
+import modular.cm_joint_level_denominator
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4531,3 +4532,11 @@ import algebra.projected_period_columns
 #axioms checke_level_norm.prime_divisor
 #axioms TameFourierChart.minor_dim_unit_away
 #axioms SplitPrincipalPlaces.joint_terms_unit
+
+#axioms ResidueRepresentatives.count_dvd_place_norm
+#axioms prod_below.factor_witness
+#axioms SplitPrincipalPlaces.joint_denominator_factor
+#axioms cpadic_place.clear_multiple
+#axioms TamePlaceList.prime_product_congr
+#axioms cti.reconstructs_at_of_reps
+#axioms ctu.integral_theta_inversion

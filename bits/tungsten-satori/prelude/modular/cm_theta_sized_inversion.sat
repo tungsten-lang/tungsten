@@ -1,23 +1,21 @@
--- A prescribed pair of representative systems and a prescribed window reconstruct strong level-q theta functions.
+-- Theta reconstruction on the prescribed tables for integral CM conductors and their positive rational specializations.
 import modular.cm_scalar_lattice_index
 import modular.cm_theta_charted
 
--> cti.reconstructs (d N n q m : ℕ) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
-  ∀ S : (ℕ → ℂ) → ℂ, cdo.is_theta_function d N n (ctd.star_lattice d N n (ccm_box.den q)) S →
+-> cti.reconstructs_at (d N n m : ℕ) (z : ℂ) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ S : (ℕ → ℂ) → ℂ, cdo.is_theta_function d N n (ctd.star_lattice d N n z) S →
   ∃ c : ℕ → ℂ, let F := fun u => complex.mul (complex.inv (complex.of_real (m : ℝ))) (csum m (fun i => complex.mul (c i) (ctd.rho d N n (fun p => complex.neg (y i p)) fs u))) in
     (∀ i<m, ∀ w : ℕ → ℂ, complex.mul (c i) (ctd.theta d N n fs w)=csum m (fun j => ctd.signed_shift d N n (fun p => complex.neg (gam j p)) (ctd.rat_shift d N n (y i) S) w)) ∧
     (∀ g : ℕ → ℂ, cthj.rat_vec d N n g → crp.charted d N n (ctd.rho d N n g F)) ∧ ∀ w : ℕ → ℂ, ctd.theta d N n F w=S w
 
-+ cti.reconstructs_of_reps (N0 d s n q m : ℕ) (par : cm_params N0 d) (qp : 1≤q) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
-    let N := cm_N1 N0 s in let z := ccm_box.den q in let A := ctd.lattice d N n in
++ cti.reconstructs_at_of_reps (N0 d s n m : ℕ) (par : cm_params N0 d) (z : ℂ) (integer : cm_int d (cm_N1 N0 s) z) (nz : z≠complex.zero) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
     ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam →
     cdo.is_theta_function d N n A (ctd.theta d N n fs) → (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) → cti.common_charts d N n fs →
-    cti.reconstructs d N n q m y gam fs
-  intro shifts freq hs ne cc; unfold cti.reconstructs; intro S hS
-  set N := cm_N1 N0 s with hN; set z := ccm_box.den q with hz
+    cti.reconstructs_at d N n m z y gam fs
+  intro shifts freq hs ne cc; unfold cti.reconstructs_at; intro S hS
+  set N := cm_N1 N0 s with hN
   have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
-  have nz : z≠complex.zero := by rw [hz]; exact ccm_box.den_ne_zero q qp
-  have integer : cm_int d N z := by rw [hz]; exact cm_int.of_nat d N ok.d4 ok.N1_pos q
   have chart : ∀ g : ℕ → ℂ, cthj.rat_vec d N n g → crp.charted d N n (ctd.rho d N n g fs) := by intro g hg; exact cti.charted_of_common d N n fs cc g hg
   have inv := cti.theta_eq_of_reps N0 d s n par; rw [←hN] at inv
   obtain ⟨c,coeff,theta⟩ := inv z integer nz m m y gam shifts freq fs hs ne chart S hS
@@ -26,6 +24,26 @@ import modular.cm_theta_charted
   use c; refine ⟨coeff,?_,theta⟩; intro g hg
   exact cti.charted_rho_span d N n m ok pos fs cc (complex.inv (complex.of_real (m : ℝ))) c (fun i p => complex.neg (y i p)) rational g hg
 
++ ctu.integral_theta_inversion (N0 d s n : ℕ) (par : cm_params N0 d) (hn : 1≤n) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    ∃ fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cdo.is_theta_function d N n A (ctd.theta d N n fs) ∧ (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) ∧
+      ∀ z : ℂ, cm_int d N z → z≠complex.zero → ∀ (m : ℕ) (y gam : ℕ → ℕ → ℂ),
+        ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam → cti.reconstructs_at d N n m z y gam fs
+  obtain ⟨fs,hs,ne,cc⟩ := ctu.exists_star_test N0 d s n par hn
+  use fs; refine ⟨hs,ne,?_⟩; intro z iz nz m y gam shifts freq
+  exact cti.reconstructs_at_of_reps N0 d s n m par z iz nz y gam fs shifts freq hs ne cc
+
+-> cti.reconstructs (d N n q m : ℕ) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  cti.reconstructs_at d N n m (ccm_box.den q) y gam fs
+
++ cti.reconstructs_of_reps (N0 d s n q m : ℕ) (par : cm_params N0 d) (qp : 1≤q) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let z := ccm_box.den q in let A := ctd.lattice d N n in
+    ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam →
+    cdo.is_theta_function d N n A (ctd.theta d N n fs) → (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) → cti.common_charts d N n fs →
+    cti.reconstructs d N n q m y gam fs
+  have ok := ctf.field_ok_of_params N0 d s par
+  have integer : cm_int d (cm_N1 N0 s) (ccm_box.den q) := cm_int.of_nat d _ ok.d4 ok.N1_pos q
+  exact cti.reconstructs_at_of_reps N0 d s n m par (ccm_box.den q) integer (ccm_box.den_ne_zero q qp) y gam fs
 
 + ctu.sized_theta_inversion (N0 d s n : ℕ) (par : cm_params N0 d) (hn : 1≤n) :
     let N := cm_N1 N0 s in let A := ctd.lattice d N n in
@@ -54,3 +72,6 @@ import modular.cm_theta_charted
 #axioms cti.reconstructs_of_reps
 #axioms ctu.sized_theta_inversion
 #axioms CMThetaQuotient.at_level.theta_inversion
+
+#axioms cti.reconstructs_at_of_reps
+#axioms ctu.integral_theta_inversion

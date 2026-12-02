@@ -23,6 +23,7 @@ import modular.scalar_compact_block
 import modular.scalar_theta_limit
 import modular.schur_fock_samples
 import modular.compact_block_identity
+import modular.compact_schur_samples
 import modular.class_kernel_image
 import modular.constant_kernel_image
 import algebra.finite_field_hall
@@ -4037,6 +4038,13 @@ import tested_denominators
 #axioms fock.compact_multiplier_identity
 #axioms FockLetterLayout.compact_argument_identity
 #axioms FockLetterLayout.compact_block_identity
+#axioms csum.support_interval
+#axioms cmat.sandwich_row_block
+#axioms FockLetterLayout.compact_block_vacuum
+#axioms SchurThetaFamily.section_scale
+#axioms FockLetterLayout.compact_block_sample_section
+#axioms SchurThetaFamily.series_at_double_rank
+#axioms DividedThetaSeries.translated_limits
 #axioms FockLetterLayout.block_value_of_empty
 #axioms fock.compact_multiplier_full_positive
 #axioms FunctionSamples.basis.image

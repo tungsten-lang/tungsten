@@ -39,6 +39,7 @@ import modular.cm_phase_axes
 import modular.cm_divided_grade
 import analysis.graded_family_tail
 import modular.class_kernel_adjoint
+import analysis.graded_prefix_bound
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4239,3 +4240,12 @@ import tested_denominators
 #axioms FunctionSamples.constant_column_space
 #axioms ClassThetaKernel.source_frame
 #axioms ClassThetaKernel.constant_source_frame
+
+#axioms grade_sum.prefix_spec
+#axioms cfam_abs.nat_small_tail
+#axioms cfam_sum.nat_prefix_error
+#axioms cfam_sum.nonzero_iff_prefix
+#axioms grade_sum.signed_prefix_error
+#axioms cfam_abs.nat_tail_budget
+#axioms cfam_abs.difference_tail_budget
+#axioms cfam_sum.zero_iff_cofinal_prefix

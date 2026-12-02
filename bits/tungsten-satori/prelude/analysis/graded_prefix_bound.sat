@@ -1,0 +1,143 @@
+-- A finite initial sum can separate an absolutely convergent graded period from zero.
+import analysis.graded_family_tail
+
+-> grade_sum.prefix (D : ℕ → Prop) (f : ℕ → ℂ) (n : ℕ) : ℂ :=
+  csum n (fun k => if D k then f k else complex.zero)
+
++ grade_sum.prefix_spec (D : ℕ → Prop) (f : ℕ → ℂ) (n : ℕ) :
+    cfam_sum (fun k => D k ∧ k<n) f (grade_sum.prefix D f n)
+  set masked := fun k => if D k then f k else complex.zero with hm
+  set range := fun k => k<n with hr
+  have ids : cfam_list range n (fun k => k) := by apply cfs.id_list; intro k kk; rw [hr]; exact kk
+  have partial := cfam_sum.finite range masked n (fun k => k) ids (by intro k kk; rw [hr] at kk; exact ⟨k,kk,rfl⟩)
+  have drop := cfam_sum.restrict_zero_terms range D masked (csum n masked) (by intro k kk no; rw [hm,if_neg no])
+  have kept := drop.mp partial
+  unfold grade_sum.prefix; rw [←hm]
+  apply cfam_sum.congr (fun k => range k ∧ D k) (fun k => D k ∧ k<n) masked f (csum n masked) _ _ kept
+  · intro k; rw [hr]; constructor; (intro h; exact ⟨h.2,h.1⟩); (intro h; exact ⟨h.2,h.1⟩)
+  · intro k hk; rw [hm,if_pos hk.2]
+
++ cfam_abs.nat_small_tail (D : ℕ → Prop) (f : ℕ → ℂ) (b eps : ℝ) (abs : cfam_abs D f b) (pos : 0<eps) :
+    ∃ n : ℕ, cfam_abs (fun k => D k ∧ n≤k) f eps
+  obtain ⟨K,x,ok,small⟩ := cfs.tail D f b abs eps pos
+  obtain ⟨n,all⟩ := cfs.nat_bound K x
+  use n; intro M y sites
+  have subset := cfs.list_mono (fun k => D k ∧ n≤k) D M y (by intro k h; exact h.1) sites
+  have disjoint : ∀ i<M, ∀ j<K, y i≠x j
+    intro i ii j jj eq; have lower := (sites.1 i ii).2; have upper := all j jj; rw [eq] at lower; omega
+  have lt := small M y subset disjoint; linarith
+
++ cfam_sum.nat_prefix_error (D : ℕ → Prop) (f : ℕ → ℂ) (z : ℂ) (sum : cfam_sum D f z)
+    (n : ℕ) (err : ℝ) (tail : cfam_abs (fun k => D k ∧ n≤k) f err) :
+    complex.abs (complex.sub z (grade_sum.prefix D f n))≤err
+  set p := grade_sum.prefix D f n with hp
+  set low := fun k => D k ∧ k<n with hl; set high := fun k => D k ∧ n≤k with hh
+  have prefix := grade_sum.prefix_spec D f n; rw [←hl,←hp] at prefix
+  obtain ⟨v,rem⟩ := cfam_abs.exists_sum high f err tail
+  have separate : ∀ k, ¬(low k ∧ high k) := by intro k both; rw [hl,hh] at both; have l := both.1.2; have h := both.2.2; omega
+  have both := cfam_sum.union low high f p v separate prefix rem
+  have covers : ∀ k, (low k ∨ high k) ↔ D k
+    intro k; rw [hl,hh]; constructor
+    · intro e; obtain l | h := e; (exact l.1); (exact h.1)
+    · intro d; by_cases l : k<n; (left; exact ⟨d,l⟩); (right; exact ⟨d,by omega⟩)
+  have joined := cfam_sum.congr (fun k => low k ∨ high k) D f f (complex.add p v) covers (by intro k h; rfl) both
+  have eq := cfam_sum.unique D f z (complex.add p v) sum joined
+  have sub : complex.sub z p=v := by rw [eq]; ring
+  rw [sub]; exact cfam_sum.abs_le high f err v tail rem
+
++ cfam_sum.nonzero_iff_prefix (D : ℕ → Prop) (f : ℕ → ℂ) (b : ℝ) (z : ℂ) (abs : cfam_abs D f b) (sum : cfam_sum D f z) :
+    z≠complex.zero ↔ ∃ (n : ℕ) (err : ℝ), cfam_abs (fun k => D k ∧ n≤k) f err ∧ err<complex.abs (grade_sum.prefix D f n)
+  constructor
+  · intro nz
+    have pos : 0<complex.abs z
+      by_contra no; have nn := complex.abs_nonneg z; apply nz; apply (complex.abs_eq_zero z).mp; linarith
+    set err := complex.abs z / 3 with he
+    obtain ⟨n,tail⟩ := cfam_abs.nat_small_tail D f b err abs (by rw [he]; linarith)
+    have bound := cfam_sum.nat_prefix_error D f z sum n err tail
+    have tri := complex.abs_sub_abs_le z (grade_sum.prefix D f n)
+    use n,err; refine ⟨tail,?_⟩; rw [he] at bound ⊢; linarith
+  · intro witness zero; obtain ⟨n,err,tail,strict⟩ := witness
+    have bound := cfam_sum.nat_prefix_error D f z sum n err tail
+    have sub : complex.sub (grade_sum.prefix D f n) complex.zero=grade_sum.prefix D f n := by ring
+    rw [zero,complex.abs_sub_comm,sub] at bound; linarith
+
+#axioms grade_sum.prefix_spec
+#axioms cfam_abs.nat_small_tail
+#axioms cfam_sum.nat_prefix_error
+#axioms cfam_sum.nonzero_iff_prefix
+
+-- The signed complex error lies in a disk centered at the finite signed discrepancy.
++ grade_sum.signed_prefix_error (D : ℕ → Prop) (f : ℕ → ℂ) (x z line product : ℂ)
+    (sum : cfam_sum D f (complex.sub x z)) (reference : complex.conj (complex.mul line z)=product)
+    (n : ℕ) (err : ℝ) (tail : cfam_abs (fun k => D k ∧ n≤k) f err) :
+    let residual := complex.sub (complex.conj (complex.mul line x)) product in
+    let center := complex.conj (complex.mul line (grade_sum.prefix D f n)) in
+    complex.abs (complex.sub residual center)≤complex.abs line*err
+  set p := grade_sum.prefix D f n with hp
+  have bound := cfam_sum.nat_prefix_error D f (complex.sub x z) sum n err tail; rw [←hp] at bound
+  have factor : complex.sub (complex.sub (complex.mul line x) (complex.mul line z)) (complex.mul line p)=complex.mul line (complex.sub (complex.sub x z) p) := by ring
+  rw [←reference,←complex.conj_sub,←complex.conj_sub,factor,complex.abs_conj,complex.abs_mul]
+  have nn := complex.abs_nonneg line; nlinarith
+
+#axioms grade_sum.signed_prefix_error
+
+-- Subtract the mass already visible in the finite prefix from a supplied absolute bound.
+-> grade_sum.prefix_mass (D : ℕ → Prop) (f : ℕ → ℂ) (n : ℕ) : ℝ :=
+  ∑ k<n, if D k then complex.abs (f k) else 0
+
++ cfam_abs.nat_tail_budget (D : ℕ → Prop) (f : ℕ → ℂ) (b : ℝ) (abs : cfam_abs D f b) (n : ℕ) :
+    cfam_abs (fun k => D k ∧ n≤k) f (b-grade_sum.prefix_mass D f n)
+  induction n with k ih
+  · have base := cfam_abs.subset D (fun i => D i ∧ 0≤i) f b (by intro i h; exact h.1) abs
+    unfold grade_sum.prefix_mass; rw [sum_below_zero]; have eq : b-0=b := by ring; rw [eq]; exact base
+  · rw [succ_eq_add_one.nat]; set tail := fun i => D i ∧ k≤i with ht
+    set high := fun i => D i ∧ k+1≤i with hh
+    have sub : ∀ i, high i → tail i := by intro i h; rw [hh] at h; rw [ht]; exact ⟨h.1,by have a := h.2; omega⟩
+    intro M y sites; have old := cfs.list_mono high tail M y sub sites
+    set mass := grade_sum.prefix_mass D f k with hm
+    have next : grade_sum.prefix_mass D f (k+1)=mass+(if D k then complex.abs (f k) else 0) := by rw [hm]; unfold grade_sum.prefix_mass; rw [sum_below_succ]
+    rw [next]; by_cases dk : D k
+    · have ne : ∀ i<M, y i≠k := by intro i ii eq; have h := sites.1 i ii; rw [hh,eq] at h; have low := h.2; omega
+      have list := cfs.snoc_list tail M y k old (by rw [ht]; exact ⟨dk,by omega⟩) ne
+      have val := ih (M+1) (cfs.snoc M y k) list
+      have old_sum : (∑ j<M, complex.abs (f (cfs.snoc M y k j)))=∑ j<M, complex.abs (f (y j)) := by apply sum_below.congr; intro j jj; rw [cfs.snoc_lt M y k j jj]
+      rw [sum_below_succ,old_sum,cfs.snoc_ge M y k M (by omega)] at val
+      rw [if_pos dk]; linarith
+    · have val := ih M y old; rw [if_neg dk]; linarith
+
+#axioms cfam_abs.nat_tail_budget
+
++ cfam_abs.difference_tail_budget (D : ℕ → Prop) (f g : ℕ → ℂ) (a b : ℝ) (hf : cfam_abs D f a) (hg : cfam_abs D g b) (n : ℕ) :
+    cfam_abs (fun k => D k ∧ n≤k) (fun k => complex.sub (f k) (g k))
+      ((a-grade_sum.prefix_mass D f n)+(b-grade_sum.prefix_mass D g n))
+  have left := cfam_abs.nat_tail_budget D f a hf n; have right := cfam_abs.nat_tail_budget D g b hg n
+  intro M y sites; have l := left M y sites; have r := right M y sites
+  have tri : (∑ j<M, complex.abs (complex.sub (f (y j)) (g (y j))))≤∑ j<M, (complex.abs (f (y j))+complex.abs (g (y j)))
+    apply sum_le.real; intro j jj; have h := complex.abs_add_le (f (y j)) (complex.neg (g (y j)))
+    rw [complex.abs_neg,←complex.sub_eq_add_neg] at h; exact h
+  rw [sum_add.real (fun j => complex.abs (f (y j))) (fun j => complex.abs (g (y j))) M] at tri; linarith
+
+#axioms cfam_abs.difference_tail_budget
+
+-- Sparse sequences of finite checks suffice for exact cancellation.
++ cfam_sum.zero_iff_cofinal_prefix (D : ℕ → Prop) (f : ℕ → ℂ) (b : ℝ) (z : ℂ) (abs : cfam_abs D f b) (sum : cfam_sum D f z) :
+    z=complex.zero ↔ ∀ eps : ℝ, 0<eps → ∀ start : ℕ, ∃ n, start≤n ∧ complex.abs (grade_sum.prefix D f n)<eps
+  have near : ∀ eps : ℝ, 0<eps → ∃ m : ℕ, ∀ n : ℕ, m≤n → complex.abs (complex.sub z (grade_sum.prefix D f n))≤eps
+    intro eps pos; obtain ⟨m,tail⟩ := cfam_abs.nat_small_tail D f b eps abs pos
+    use m; intro n nn; apply cfam_sum.nat_prefix_error D f z sum n eps
+    apply cfam_abs.subset (fun k => D k ∧ m≤k) (fun k => D k ∧ n≤k) f eps _ tail
+    intro k h; exact ⟨h.1,by have bound := h.2; omega⟩
+  constructor
+  · intro zero eps pos start; obtain ⟨m,small⟩ := near (eps/2) (by linarith)
+    use start+m; refine ⟨by omega,?_⟩; have at_n := small (start+m) (by omega)
+    have sub : complex.sub (grade_sum.prefix D f (start+m)) complex.zero=grade_sum.prefix D f (start+m) := by ring
+    rw [zero,complex.abs_sub_comm,sub] at at_n; linarith
+  · intro tests; by_contra nz
+    have pos : 0<complex.abs z
+      by_contra no; have nn := complex.abs_nonneg z; apply nz; apply (complex.abs_eq_zero z).mp; linarith
+    set eps := complex.abs z / 3 with he; have ep : 0<eps := by rw [he]; linarith
+    obtain ⟨m,small⟩ := near eps ep; obtain ⟨n,nn,good⟩ := tests eps ep m
+    have at_n := small n nn; have tri := complex.abs_sub_abs_le z (grade_sum.prefix D f n)
+    rw [he] at good at_n; linarith
+
+#axioms cfam_sum.zero_iff_cofinal_prefix

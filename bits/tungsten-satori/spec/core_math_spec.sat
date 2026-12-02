@@ -497,6 +497,7 @@ import modular.cm_standard_data_products
 import modular.cm_standard_data_divisibility
 import modular.cm_kernel_gauge
 import modular.cm_jet_conjugates
+import analysis.cm_fock_jet_bound
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5451,3 +5452,15 @@ import algebra.projected_period_columns
 #axioms cfam_sum.abs_sum_support_congr
 
 #axioms CartanBlock.correction_frames
+#axioms cfk.norm_sq_polar
+#axioms cfk.norm_jet_le_of_le
+#axioms cfk.norm_jet_le_of_line_growth
+#axioms cfk.cauchy_of_entire
+#axioms cfk.cauchy_of_growth
+#axioms cfk.norm_jet_le
+#axioms cfk.jet_hom_part
+#axioms cfk.hom_eval_smul
+#axioms cfk.fock_pairing_gauss_le
+#axioms cfk.moment_prod_bound
+#axioms cfk.annulus_bound
+#axioms cfk.circle_abs_le

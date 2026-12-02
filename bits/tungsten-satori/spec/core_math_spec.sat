@@ -29,6 +29,8 @@ import modular.source_prime_domain
 import modular.source_block_character
 import modular.source_column_spectrum
 import modular.prime_column_spectrum
+import analysis.unordered_absolute
+import modular.prime_kernel_moments
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4672,3 +4674,11 @@ import algebra.projected_period_columns
 #axioms nfmk.index_of_indicator_mean
 #axioms SplitPrincipalPlaces.prime_kernel_reduction
 #axioms SplitPrincipalPlaces.nonzero_kernel_term_prime
+
+#axioms cfs.coordinate_variation
+#axioms cfam_abs.of_bounded_parts
+#axioms cfam_sum.exists_abs
+#axioms MetricFrame.masked_moments
+#axioms complex.indexed_indicator_gap
+#axioms SplitPrincipalPlaces.prime_kernel_sum_abs_ge_one
+#axioms SplitPrincipalPlaces.prime_kernel_moments

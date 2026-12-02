@@ -373,6 +373,7 @@ import analysis.theta_separation
 import modular.cm_orthogonal_frame
 import modular.cm_theta_dim_one
 import modular.cm_theta_nonzero
+import modular.cm_theta_inversion
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4406,3 +4407,12 @@ import modular.cartan_class_period_space
 #axioms ctn.theta_vac_eq
 #axioms ctn.charted_rho_tw
 #axioms ctn.charted_rho_star
+#axioms cti.line_an_csum
+#axioms cti.theta_csum
+#axioms cti.avg_strong
+#axioms cti.theta_eq_of_reps
+#axioms cti.exists_theta_eq
+#axioms cti.charted_rho_span
+#axioms cti.exists_charted_theta_eq
+#axioms cti.exists_is_resolution_product
+#axioms cti.exists_is_theta_product_cm_curve

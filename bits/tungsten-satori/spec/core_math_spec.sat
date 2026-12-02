@@ -52,6 +52,7 @@ import modular.divided_lattice_mass
 import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
 import modular.divided_vacuum_profile
+import modular.rational_vacuum_packet
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4989,3 +4990,15 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.vacuum_boundary.unique
 #axioms SplitDividedLattice.forward_preserves_represented
 #axioms SplitDividedLattice.vacuum_boundary.packet_unique
+
+#axioms cm_adelic.rational_center_entries
+#axioms cm_adelic.rational_center_coset
+#axioms cm_adelic.rational_coset_approximation
+#axioms cm_adelic.rational_unit_cosets
+#axioms cm_adelic.kernel_zero_off_coset
+#axioms SplitDividedLattice.lattice_site_denominator
+#axioms cm_adelic.rational_packet_kernel
+#axioms SplitDividedLattice.vacuum_boundary.expand
+#axioms SplitDividedLattice.vacuum_boundary.coefficient
+#axioms SplitDividedLattice.vacuum_boundary.packet_expansion
+#axioms SplitDividedLattice.vacuum_boundary.congr

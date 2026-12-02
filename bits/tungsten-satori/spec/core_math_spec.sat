@@ -89,6 +89,7 @@ import modular.class_fixed_point_image
 import modular.class_theta_point_value
 import algebra.frame_coefficient_space
 import modular.class_single_source
+import modular.compact_lift_rational
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5251,3 +5252,6 @@ import algebra.projected_period_columns
 
 #axioms ClassThetaKernel.single_source_column
 #axioms ClassThetaKernel.single_source_fixed
+
+#axioms SplitPrincipalPlaces.compact_lift.rational
+#axioms SplitPrincipalPlaces.compact_lift.in_field

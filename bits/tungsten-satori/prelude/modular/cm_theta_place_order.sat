@@ -1,0 +1,23 @@
+-- Relabel the standard archimedean image by an enumeration of the CM places.
+import modular.cm_theta_dictionary
+
+-> ctd.pull_places (N m : ℕ) (place : ℕ → ℕ) (z : ℕ → ℂ) (k : ℕ) : ℂ := z ((ctp.idx N (place (k/m)))*m+k%m)
+
++ ctd.pull_places.real_image (d N m : ℕ) (place : ℕ → ℕ) (x : ℕ → ℂ) (k : ℕ) (bound : k<(euler_totient N)*m)
+    (labels : ∀ t<euler_totient N, place t<N ∧ zmod.is_unit N (place t)) :
+    ctd.pull_places N m place (ctd.real_image d N m x) k=complex.mul (ctd.kap d) (cm_gal d N (place (k/m)) (x (k%m)))
+  have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at bound; omega
+  have tt := (div_lt_iff_lt_mul.nat k (euler_totient N) m mp).mpr bound; have cc := mod_lt.nat k m mp
+  set l := place (k/m) with hl; have valid := labels (k/m) tt; rw [←hl] at valid
+  have sp := ctp.idx_lt_total N l valid.2 valid.1; have minor := ctd.div_mod (ctp.idx N l) (k%m) m cc
+  have inside : ctp.idx N l*m+k%m<(euler_totient N)*m := by have g := mul_le_mul_right.nat m (ctp.idx N l+1) (euler_totient N) (by omega); nlinarith
+  unfold ctd.pull_places ctd.real_image ctp.coord ctp.emb; rw [←hl,if_pos inside,minor.1,minor.2,ctp.place_idx N l valid.2 valid.1]
+
+#axioms ctd.pull_places.real_image
+
++ cthj.theta_arch_coordinates (R : (ℕ → ℂ) → Prop) (A B : (ℕ → ℂ) → ℕ → ℂ) (finite : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi psi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (same : ∀ x, R x → phi (A x)=psi (B x)) :
+    cthj.theta R A finite phi f=cthj.theta R B finite psi f
+  unfold cthj.theta; apply cthj.usum_congr; intro x rx; unfold cthj.term; rw [same x rx]
+
+#axioms cthj.theta_arch_coordinates

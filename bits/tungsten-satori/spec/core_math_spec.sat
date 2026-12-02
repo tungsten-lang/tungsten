@@ -73,6 +73,10 @@ import modular.divided_compact_modes
 import modular.divided_compact_pull
 import modular.rational_matrix_coordinates
 import modular.cm_matrix_theta
+import modular.compact_weyl_coordinates
+import modular.cm_theta_place_order
+import modular.cm_theta_rational_change
+import modular.cm_rational_theta_delta
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5196,3 +5200,12 @@ import algebra.projected_period_columns
 #axioms cm_adelic.diagonal_rows
 #axioms cthj.matrix_theta.sum
 #axioms cthj.matrix_theta.signed_value
+
+#axioms fock.weil_integral.coordinates
+#axioms CartanBlock.compact_weyl_test.coordinates
+#axioms ctd.pull_places.real_image
+#axioms cthj.theta_arch_coordinates
+#axioms cthj.matrix_theta.unordered
+#axioms cmat.change_scale_matrix
+#axioms cthj.matrix_theta.rational_change
+#axioms ClassValueFrame.rational_theta_delta

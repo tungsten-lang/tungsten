@@ -420,6 +420,7 @@ import modular.cm_theta_nonzero
 import modular.cm_theta_inversion
 import modular.cm_lattice_charts
 import modular.cm_theta_charted
+import modular.cm_jet_ring
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4848,3 +4849,9 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.kernel_coset_exists
 #axioms SplitPrincipalPlaces.kernel_coset_compare
 #axioms SplitPrincipalPlaces.kernel_coset_period
+#axioms cjr.mv_jet_rescale
+#axioms cjr.norm_jet_le_one_of_pderiv
+#axioms cjr.pderiv_mem
+#axioms cjr.norm_jet_theta_prod_pow_mul_le_one
+#axioms cjr.prod_twisted_translate
+#axioms cjr.smul_g_dd_mem

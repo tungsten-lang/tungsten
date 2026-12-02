@@ -57,6 +57,7 @@ import modular.divided_vacuum_orbit
 import modular.divided_input_orbit
 import modular.divided_heisenberg_sum
 import modular.divided_packet_composition
+import modular.divided_vacuum_fixed
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5105,3 +5106,13 @@ import algebra.projected_period_columns
 #axioms csdp.std_data_expansion
 #axioms csdp.translate_mem
 #axioms csdp.exists_jet_series_eq_theta_prod_pow_mul
+
+#axioms ctd.fin_heis_integral_vacuum
+#axioms cm_adelic.matrix_fin_heis_flat
+#axioms SplitDividedLattice.finite_weil_scale
+#axioms SplitDividedLattice.finite_weil_fin_heis
+#axioms SplitDividedLattice.finite_weil_congr_represented
+#axioms SplitDividedLattice.divided_vacuum_fixed
+#axioms cm_adelic.fixed_value_at_origin
+#axioms FiniteVacuumPacket.ordinary_kernel
+#axioms SplitDividedLattice.fixed_packet_on_support

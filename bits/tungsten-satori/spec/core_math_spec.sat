@@ -21,6 +21,7 @@ import algebra.metric_evaluation_rows
 import algebra.metric_period_readings
 import modular.scalar_compact_block
 import modular.class_kernel_image
+import modular.constant_kernel_image
 import algebra.finite_field_hall
 import algebra.finite_field_lin_alg
 import algebra.finite_fourier
@@ -4028,6 +4029,9 @@ import tested_denominators
 #axioms ClassThetaKernel.compare_source
 #axioms ClassThetaKernel.stabilizer_point
 #axioms ClassThetaKernel.apply_columns
+#axioms ClassThetaKernel.constant_image
+#axioms ClassThetaKernel.constant_test
+#axioms ClassThetaKernel.constant_coordinates
 
 #axioms crp.resolution_product_of_theta_eq
 #axioms crp.exists_is_resolution_product_of_theta_eq

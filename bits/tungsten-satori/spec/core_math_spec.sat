@@ -68,6 +68,9 @@ import modular.divided_packet_injective
 import modular.divided_fixed_pullback
 import modular.divided_vacuum_line
 import modular.divided_intertwiner
+import modular.divided_compact_sites
+import modular.divided_compact_modes
+import modular.divided_compact_pull
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5166,3 +5169,22 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.intertwiner.map_packet
 #axioms SplitDividedLattice.intertwiner.fixed_vacuum
 #axioms SplitDividedLattice.forward_packet_congr
+
+#axioms cm_adelic.represented_right_product
+#axioms cmat.place_product_difference
+#axioms cm_adelic.matrix_coset_right
+#axioms SplitDividedLattice.lattice_site.right
+#axioms SplitDividedLattice.lattice_site.input_entries
+#axioms SplitDividedLattice.exists_site_right
+#axioms cm_adelic.matrix_heisenberg_right
+#axioms cm_adelic.translated_kernel_heisenberg
+#axioms cm_adelic.neg_matrix_right
+#axioms cm_adelic.translated_kernel_right
+#axioms SplitDividedLattice.vacuum_profile.right_compact
+#axioms SplitDividedLattice.forward_right
+#axioms SplitDividedLattice.intertwiner.map_modes
+#axioms FiniteVacuumPacket.right_after
+#axioms SplitDividedLattice.intertwiner.compact_modes
+#axioms FiniteVacuumPacket.undo_right_name
+#axioms FiniteVacuumPacket.right_pull_test
+#axioms SplitDividedLattice.intertwiner.compact_pull

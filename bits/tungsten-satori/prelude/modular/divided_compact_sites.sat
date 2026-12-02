@@ -1,0 +1,97 @@
+-- Right multiplication by a finite compact matrix transports divided lattice sites and their phases.
+import modular.divided_intertwiner
+import modular.cm_right_heisenberg
+import modular.compact_matrix_approximation
+
++ cm_adelic.represented_right_product (E : ℂ → Prop) (deg n r : ℕ) (nf : cnf E deg) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => R w i j)) → (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) →
+    ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r (cmat.place_product r X R) w i)
+  intro right left; apply (cm_adelic.represented_entries E n r _).mpr; intro i ii j jj
+  exact cmat.place_product_represented E deg nf r X R i j ((cm_adelic.represented_entries E n r X).mp left i ii) (by intro k kk; exact right k kk j jj)
+
++ cmat.place_product_difference (r : ℕ) (X Y R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.place_product r (fun w i j => complex.sub (X w i j) (Y w i j)) R=(fun w i j => complex.sub (cmat.place_product r X R w i j) (cmat.place_product r Y R w i j))
+  funext w; funext i; funext j; unfold cmat.place_product cmat.mul; rw [←csum.sub]; apply csum.congr; intro k kk; ring
+
++ cm_adelic.matrix_coset_right (E : ℂ → Prop) (deg n r : ℕ) (nf : cnf E deg) (R X W : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (right : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => R w i j)) (compact : ∀ w, cfin_place w → cmat.is_val_gl w r (R w)) :
+    cm_adelic.matrix_coset E n r X W → cm_adelic.matrix_coset E n r (cmat.place_product r X R) (cmat.place_product r W R)
+  intro same; have pieces := (cm_adelic.matrix_coset_entries E n r X W).mp same
+  have box := cmat.integral_box_right cfin_place n r (fun w i j => complex.sub (X w i j) (W w i j)) R (by intro w fw; exact fw) compact
+  have after := box.mpr pieces.2; rw [cmat.place_product_difference] at after
+  apply (cm_adelic.matrix_coset_entries E n r _ _).mpr
+  exact ⟨cm_adelic.represented_right_product E deg n r nf R W right pieces.1,after⟩
+
++ SplitDividedLattice.lattice_site.right (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (deg r : ℕ) (nf : cnf E deg) (R X W : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (right : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => R w i j)) (compact : ∀ w, cfin_place w → cmat.is_val_gl w r (R w)) :
+    L.lattice_site E r X W → L.lattice_site E r (cmat.place_product r X R) (cmat.place_product r W R)
+  intro site; refine ⟨cm_adelic.matrix_coset_right E deg L.rank r nf R X W right compact site.1,?_⟩
+  rw [SplitDividedLattice.inverse_right]; exact (cmat.integral_box_right cfin_place L.rank r (L.inverse_action W) R (by intro w fw; exact fw) compact).mpr site.2
+
++ SplitDividedLattice.lattice_site.input_entries (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (r : ℕ) (X Y W : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (∀ w : ℂ → ℝ, ∀ i<L.rank, ∀ j<r, X w i j=Y w i j) → L.lattice_site E r X W → L.lattice_site E r Y W
+  intro equal site; have pieces := (cm_adelic.matrix_coset_entries E L.rank r X W).mp site.1
+  refine ⟨?_,site.2⟩; apply (cm_adelic.matrix_coset_entries E L.rank r Y W).mpr; refine ⟨pieces.1,?_⟩
+  intro w fw i ii j jj; rw [←equal w i ii j jj]; exact pieces.2 w fw i ii j jj
+
++ SplitDividedLattice.exists_site_right (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (deg r : ℕ) (nf : cnf E deg) (R I X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (right : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => R w i j)) (left : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => I w i j))
+    (rc : ∀ w, cfin_place w → cmat.is_val_gl w r (R w)) (ic : ∀ w, cfin_place w → cmat.is_val_gl w r (I w)) (cancel : ∀ w, cmat.eq_on r (cmat.mul r (R w) (I w)) cmat.id) :
+    (∃ W, L.lattice_site E r (cmat.place_product r X R) W) ↔ ∃ W, L.lattice_site E r X W
+  constructor
+  · intro has; obtain ⟨W,site⟩ := has; use cmat.place_product r W I
+    have back := SplitDividedLattice.lattice_site.right L E deg r nf I (cmat.place_product r X R) W left ic site
+    apply SplitDividedLattice.lattice_site.input_entries L E r _ X _ _ back
+    intro w i ii j jj; unfold cmat.place_product; exact cmat.cancel_right_entries r (X w) (R w) (I w) (cancel w) i j jj
+  · intro has; obtain ⟨W,site⟩ := has; exact ⟨cmat.place_product r W R,SplitDividedLattice.lattice_site.right L E deg r nf R X W right rc site⟩
+
+#axioms cm_adelic.represented_right_product
+#axioms cmat.place_product_difference
+#axioms cm_adelic.matrix_coset_right
+#axioms SplitDividedLattice.lattice_site.right
+#axioms SplitDividedLattice.lattice_site.input_entries
+#axioms SplitDividedLattice.exists_site_right
+
++ cm_adelic.matrix_heisenberg_right (d N n r : ℕ) (R T X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    let P := fun Y => cmat.place_product r Y R in let H := cm_adelic.matrix_heisenberg d N n r in H (P T) f (P X)=H T (fun W => f (P W)) X
+  unfold cm_adelic.matrix_heisenberg cm_adelic.bicharacter; rw [cm_adelic.argument_right_unitary d N n r complex.one R T X unit,cmat.place_product_add]
+
++ cm_adelic.translated_kernel_heisenberg (d N n r : ℕ) (X W : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let vac := fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z) in cm_adelic.translated_vacuum_kernel d N n r X W=cm_adelic.matrix_heisenberg d N n r (cm_adelic.neg_matrix W) vac X
+  have neg : cm_adelic.flatten r (cm_adelic.neg_matrix W)=(fun w i => complex.neg (cm_adelic.flatten r W w i)) := by funext w; funext i; unfold cm_adelic.flatten cm_adelic.neg_matrix; trivial
+  unfold cm_adelic.translated_vacuum_kernel cm_adelic.matrix_heisenberg cm_adelic.heisenberg; rw [cm_adelic.flatten_add,neg]
+
++ cm_adelic.neg_matrix_right (r : ℕ) (W R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.neg_matrix (cmat.place_product r W R)=cmat.place_product r (cm_adelic.neg_matrix W) R
+  funext w; funext i; funext j; unfold cm_adelic.neg_matrix cmat.place_product cmat.mul; rw [←csum.neg]; apply csum.congr; intro k kk; ring
+
++ cm_adelic.translated_kernel_right (d N n r : ℕ) (R X W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R) (compact : ∀ w, cfin_place w → cmat.is_val_gl w r (R w)) :
+    cm_adelic.translated_vacuum_kernel d N n r (cmat.place_product r X R) (cmat.place_product r W R)=cm_adelic.translated_vacuum_kernel d N n r X W
+  set vac := fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z) with hv
+  have fixed : (fun Z => vac (cmat.place_product r Z R))=vac := by funext Z; rw [hv]; exact cm_adelic.vacuum_right d N n r R Z unit compact
+  have left := cm_adelic.translated_kernel_heisenberg d N n r (cmat.place_product r X R) (cmat.place_product r W R); rw [←hv,cm_adelic.neg_matrix_right] at left
+  have orig := cm_adelic.translated_kernel_heisenberg d N n r X W; rw [←hv] at orig
+  rw [left,orig,cm_adelic.matrix_heisenberg_right d N n r R (cm_adelic.neg_matrix W) X unit vac,fixed]
+
++ SplitDividedLattice.vacuum_profile.right_compact (L : SplitDividedLattice (ℂ → ℝ)) (d N deg r : ℕ) (nf : cnf (cm_field d N) deg) (beta : ℂ)
+    (v : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (profile : L.vacuum_profile d N r beta v) (R I : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (right : ∀ i<r, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => R w i j)) (left : ∀ i<r, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => I w i j))
+    (rc : ∀ w, cfin_place w → cmat.is_val_gl w r (R w)) (ic : ∀ w, cfin_place w → cmat.is_val_gl w r (I w)) (cancel : ∀ w, cmat.eq_on r (cmat.mul r (R w) (I w)) cmat.id) (unit : cm_adelic.right_unitary r R) :
+    let E := cm_field d N in let n := L.rank in ∀ X, (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → v (cmat.place_product r X R)=v X
+  intro X fx; set E := cm_field d N with hE; set n := L.rank with hn; set Y := cmat.place_product r X R with hY
+  have fy := cm_adelic.represented_right_product E deg n r nf R X right fx; rw [←hY] at fy
+  have value := profile.value; have modulus := profile.modulus; simp only [←hn,←hE] at value modulus
+  by_cases hit : ∃ W, L.lattice_site E r X W
+  · obtain ⟨W,site⟩ := hit; have ws := SplitDividedLattice.lattice_site.right L E deg r nf R X W right rc site; rw [←hY] at ws
+    have atX := value X W fx site; have atY := value Y (cmat.place_product r W R) fy ws
+    rw [atY,atX,hY,cm_adelic.translated_kernel_right d N n r R X W unit rc,SplitDividedLattice.inverse_right,cm_adelic.vacuum_right d N n r R (L.inverse_action W) unit rc]
+  · have iff0 := SplitDividedLattice.exists_site_right L E deg r nf R I X right left rc ic cancel; rw [←hY] at iff0
+    have miss : ¬∃ W, L.lattice_site E r Y W := by intro yes; exact hit (iff0.mp yes)
+    have a := modulus X fx; have b := modulus Y fy; rw [if_neg hit] at a; rw [if_neg miss] at b
+    rw [(complex.abs_eq_zero _).mp a,(complex.abs_eq_zero _).mp b]
+
+#axioms cm_adelic.matrix_heisenberg_right
+#axioms cm_adelic.translated_kernel_heisenberg
+#axioms cm_adelic.neg_matrix_right
+#axioms cm_adelic.translated_kernel_right
+#axioms SplitDividedLattice.vacuum_profile.right_compact

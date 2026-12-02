@@ -20,6 +20,7 @@ import modular.divided_index_pivots
 import number_theory.height_multiples
 import number_theory.metric_frame_height
 import number_theory.height_nat_ratio
+import modular.gluing_row_congruence
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4596,3 +4597,9 @@ import algebra.projected_period_columns
 
 #axioms complex.ratio_of_equal_nat_products
 #axioms height_le.nat_ratio_of_local_orders
+
+#axioms cmat.residue_row_action_congr
+#axioms SplitPrincipalPlaces.column_kernel_of_congruent_rows
+#axioms cm_split.stack_det_congr_rows
+#axioms SplitPrincipalPlaces.divided_det_congr_rows
+#axioms SplitPrincipalPlaces.base_column_packet_congr

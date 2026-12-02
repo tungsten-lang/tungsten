@@ -71,6 +71,8 @@ import modular.divided_intertwiner
 import modular.divided_compact_sites
 import modular.divided_compact_modes
 import modular.divided_compact_pull
+import modular.rational_matrix_coordinates
+import modular.cm_matrix_theta
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5188,3 +5190,9 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.undo_right_name
 #axioms FiniteVacuumPacket.right_pull_test
 #axioms SplitDividedLattice.intertwiner.compact_pull
+
+#axioms cmat.rational_row_coordinates
+#axioms cmat.rational_matrix_sum
+#axioms cm_adelic.diagonal_rows
+#axioms cthj.matrix_theta.sum
+#axioms cthj.matrix_theta.signed_value

@@ -173,6 +173,7 @@ import modular.divided_name_packet
 import modular.weil_selected_rows
 import modular.weil_compact_covariance
 import modular.weil_fiber_reconstruction
+import modular.weil_fiber_column
 import analysis.family_sum_multiples
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
@@ -3602,6 +3603,8 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.fiber_trace.of_columns
 #axioms SplitPrincipalPlaces.divided_name_packet.phase_denominator
 #axioms cfam_sum.signed_difference_period
+#axioms SplitPrincipalPlaces.refined_tensor.weil_column
+#axioms SplitPrincipalPlaces.representative_column.eq
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

@@ -497,6 +497,8 @@ import modular.cartan_class_period_space
 import modular.cartan_tensor_coordinates
 import algebra.constant_source_frame
 import modular.sampled_period_space
+import algebra.column_variation_rank
+import modular.compact_fixed_values
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4409,6 +4411,19 @@ import modular.sampled_period_space
 #axioms MetricFrame.restrict_readings
 #axioms theta_block.restrict_right
 #axioms theta_block.class_period_space.restrict_points
+#axioms cmat.inv_move_row
+#axioms cmat.inv_move_col
+#axioms cmat.inv_identity_commutes
+#axioms cmat.digit_matrix_zero_label
+#axioms cmat.digit_matrix_commutes_id
+#axioms SplitPrincipalPlaces.compact_base_commutes
+#axioms SplitPrincipalPlaces.fixed_compact_values
+#axioms cmat.dimension_of_injective_apply
+#axioms MetricFrame.dim_le_of_contains
+#axioms period.constant_space.rank_le_readings
+#axioms period.constant_space.column_rank_le
+#axioms period.constant_space.fixed_subframe
+#axioms period.constant_space.rank_le_arguments
 #axioms ctn.line_an_entire_theta
 #axioms ctn.line_an_theta
 #axioms ctn.line_an_of_charted

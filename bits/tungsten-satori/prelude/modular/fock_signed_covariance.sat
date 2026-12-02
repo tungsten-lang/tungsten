@@ -2,6 +2,7 @@
 import modular.fock_gaussian_inner
 import algebra.minors_polar_and_exp
 import algebra.smith_hecke
+import algebra.identity_metric
 
 -- In the negative coordinates the holomorphic variable uses the opposite complex structure.
 -> fock.complex_linear_part (negative : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
@@ -135,16 +136,6 @@ private + fock_real_of_pos (z : ℂ) (h : complex.im z=0 ∧ 0<complex.re z) :
     rw [complex.mul_of_real,complex.mul_of_real,complex.mul_of_real]
     have p := pow_pos.real z (nat_of_int k) zpos; have q := one_div_pos.real _ (pow_pos.real z (nat_of_int (-k)) zpos)
     have b := one_div_pos.real a apos; constructor; (exact mul_pos.real _ _ (mul_pos.real _ _ (mul_pos.real _ _ p q) b) vpos); (rfl)
-
-+ cmat.pd_identity (n : ℕ) : cmat.is_pd n cmat.id
-  constructor
-  · intro i ii j jj; exact (cmat.adj_id i j).symm
-  · intro v nz; obtain ⟨i,ii,ne⟩ := nz
-    have eq : cmat.pairing n cmat.id v v=cdot n v v := by
-      unfold cmat.pairing cdot; apply csum.congr; intro j jj; rw [cmat.apply_id_m50 n v j jj]
-    rw [eq,cdot.self_re]; have p := complex.norm_sq_pos (v i) ne
-    have h := single_le_sum.real (fun j => complex.norm_sq (v j)) n i (by intro j jj; exact complex.norm_sq_nonneg (v j)) ii
-    linarith
 
 -- The standard pair acts on a rectangular array by x ↦ H x Z⁻¹.
 -> fock.pair_matrix (rows cols : ℕ) (H : Mat rows rows) (Z : Mat cols cols) : Mat (rows*cols) (rows*cols) :=

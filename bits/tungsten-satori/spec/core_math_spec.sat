@@ -421,6 +421,7 @@ import modular.cm_theta_inversion
 import modular.cm_lattice_charts
 import modular.cm_theta_charted
 import modular.cm_jet_ring
+import modular.cm_integral_vacuum
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4855,3 +4856,19 @@ import algebra.projected_period_columns
 #axioms cjr.norm_jet_theta_prod_pow_mul_le_one
 #axioms cjr.prod_twisted_translate
 #axioms cjr.smul_g_dd_mem
+#axioms civ.abs_cprod_le
+#axioms civ.abs_aut_semichar
+#axioms civ.half_comm_eq
+#axioms civ.shift_csum
+#axioms civ.tt_eq_tw
+#axioms civ.zeta_coord_quad
+#axioms civ.final_arith
+#axioms civ.theta_product_data
+#axioms civ.value_expand
+#axioms civ.v_value
+#axioms civ.aut_factor_le
+#axioms civ.aut_theta_le
+#axioms civ.aut_value_le
+#axioms civ.core
+#axioms civ.exists_int_scale
+#axioms civ.exists_mul_vac_integral_bounded

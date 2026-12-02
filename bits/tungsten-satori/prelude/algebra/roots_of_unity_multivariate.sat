@@ -1,0 +1,793 @@
+-- ====================================================================================
+-- MODULE 7.1B: MULTIVARIATE ROOTS-OF-UNITY NON-VANISHING
+--
+-- Ports `New/Selmer/RootsOfUnityPoints.lean` (lines 72-105) directly on Satori's
+-- untouched HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+--
+--   Section 3: Multivariate polynomial evaluation, monic shift / root-radius bounds,
+--              and multivariate degree-free root-of-unity non-vanishing
+--              `rouv.exists_roots_of_unity_ell_val_le`.
+-- ====================================================================================
+
+import algebra.roots_of_unity_valuation
+
+-- ============================================================================
+-- SECTION 3: Multivariate Evaluation, Monic Shift, Root-Radius Bound, &
+--            Multivariate Degree-Free Root-of-Unity Non-Vanishing
+--            (`New/Selmer/RootsOfUnityPoints.lean:72-105`)
+-- ============================================================================
+
+def rouv.mpoly_eval (M q : ℕ) (coeff : ℕ → ℂ) (exp : ℕ → ℕ → ℕ) (x : ℕ → ℂ) : ℂ :=
+  csum M (fun m => complex.mul (coeff m) (cprod_c q (fun j => cpow_nat (x j) (exp m j))))
+
+private + rv_csum_zero (n : ℕ) : csum n (fun _ => complex.zero) = complex.zero
+  induction n with k ih
+  · rw [csum.zero]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, complex.add_zero]
+
+private + rv_ult_csum_le (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (f : ℕ → ℂ)
+    (B : ℝ) (hB : 0 ≤ B) (hf : ∀ i < n, v (f i) ≤ B) :
+    v (csum n f) ≤ B
+  induction n with h0 k ih hf
+  · rw [csum.zero, hv.1.1]; exact hB
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    rw [csum.succ]
+    have h1 := ih (by intro i hi; exact hf i (by omega))
+    have h2 := hf k (by omega)
+    exact le_trans.real _ _ _ (hv.2.2 (csum k f) (f k)) (max_le.real _ _ B h1 h2)
+
++ rouv.ult_cpoly_eval_le_gauss (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (r : ℝ) (hr : 0 ≤ r) (f : ℕ → ℂ) (n : ℕ) (z : ℂ) (hz : v z ≤ r) :
+    v (cpoly_eval f n z) ≤ rouv.gauss_norm v r f n
+  unfold cpoly_eval
+  apply rv_ult_csum_le v hv n _ _ (rouv.gauss_norm_nonneg v hv r hr f n)
+  intro i hi
+  rw [hv.1.2.2.2, rouv.ult_cpow_nat v hv]
+  have h1 := rouv.pow_mono (v z) r (hv.1.2.2.1 z) hz i
+  have h2 := mul_le_mul_of_nonneg_left.real _ _ (v (f i)) h1 (hv.1.2.2.1 (f i))
+  have h3 := rouv.le_gauss_norm v hv r hr f n i hi
+  linarith
+
+private + rv_exists_pow_root_close (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (d : ℕ) (hd : 1 ≤ d) (r : ℝ) (hr : 0 < r) (u : ℂ)
+    (hu : v (complex.sub u complex.one) < r ^ d) :
+    ∃ z : ℂ, cpow_nat z d = u ∧ v (complex.sub z complex.one) < r
+  set Q : ℕ → ℂ := fun t =>
+    if t = 0 then complex.sub complex.one u
+    else if t ≤ d then complex.of_real ((rouv.binom d t : ℕ) : ℝ)
+    else complex.zero with hQ_def
+  have hQd : Q d = complex.one
+    rw [hQ_def, if_neg (by omega), if_pos (by omega), rouv.binom_self d, cast_one.real, complex.of_real_one]
+  have hQ_eval : ∀ w : ℂ, cpoly_eval Q (d + 1) w = complex.sub (cpow_nat (complex.add w complex.one) d) u
+    intro w
+    rw [rouv.binom_expand w complex.one d]
+    have h1pow : ∀ k : ℕ, cpow_nat complex.one k = complex.one
+      intro k; induction k with m ihm
+      · rfl
+      · rw [succ_eq_add_one.nat]; change complex.mul (cpow_nat complex.one m) complex.one = complex.one
+        rw [ihm, complex.one_mul]
+    unfold cpoly_eval
+    have hsplit : csum (d + 1) (fun t => complex.mul (Q t) (cpow_nat w t)) =
+        complex.sub
+          (csum (d + 1) (fun t => complex.mul (complex.of_real ((rouv.binom d t : ℕ) : ℝ))
+            (complex.mul (cpow_nat w t) (cpow_nat complex.one (d - t)))))
+          (csum (d + 1) (fun t => if t = 0 then u else complex.zero))
+      rw [← csum.sub]; apply csum.congr; intro t ht
+      rw [h1pow (d - t), complex.mul_one, hQ_def]
+      by_cases ht0 : t = 0
+      · rw [ht0, if_pos (by rfl), if_pos (by rfl), rouv.binom_zero_right d, cast_one.real, complex.of_real_one]
+        have hw0 : cpow_nat w 0 = complex.one := by rfl
+        rw [hw0]; apply complex.ext <;> simp <;> ring
+      · rw [if_neg ht0, if_neg ht0, if_pos (by omega)]; apply complex.ext <;> simp <;> ring
+    rw [hsplit, csum.single (d + 1) 0 (fun _ => u) (by omega)]
+  obtain ⟨roots, hprod, hroots⟩ := cpoly.exists_roots_prod d Q hQd
+  have hconst := cpoly.const_eq_prod_neg_roots d Q roots hprod
+  have hQ0 : Q 0 = complex.sub complex.one u := by rw [hQ_def, if_pos (by rfl)]
+  rw [hQ0] at hconst
+  have hvprod : (∏ i < d, v (roots i)) < r ^ d
+    have h1 : v (complex.sub complex.one u) = ∏ i < d, v (roots i)
+      rw [hconst, rouv.ult_cprod_c v hv]
+      apply rouv.prod_congr d; intro i _; exact hv.2.1 (roots i)
+    have h2 : v (complex.sub complex.one u) = v (complex.sub u complex.one)
+      have hneg : complex.sub complex.one u = complex.neg (complex.sub u complex.one) := by apply complex.ext <;> simp <;> ring
+      rw [hneg, hv.2.1]
+    linarith
+  have hex_i : ∃ i < d, v (roots i) < r
+    by_contra hnone
+    have hge : ∀ i < d, r ≤ v (roots i)
+      intro i hi; by_contra hlt; exact hnone ⟨i, hi, by linarith⟩
+    have hple : r ^ d ≤ ∏ i < d, v (roots i)
+      have hrec : ∀ s ≤ d, r ^ s ≤ ∏ i < s, v (roots i)
+        intro s; induction s with hs0 m ihm hs
+        · simp
+        · rw [succ_eq_add_one.nat] at hs ⊢; rw [pow_succ.real]; simp
+          have h1 := ihm (by omega)
+          have h2 := hge m (by omega)
+          have h3 := mul_le_mul_of_nonneg_right.real _ _ r h1 (by linarith)
+          have h4 := mul_le_mul_of_nonneg_left.real r (v (roots m)) (∏ i < m, v (roots i)) h2 (le_trans.real _ _ _ (rouv.pow_nonneg r (by linarith) m) h1)
+          linarith
+      exact hrec d (by omega)
+    linarith
+  obtain ⟨i0, hi0, hvi0⟩ := hex_i
+  use complex.add (roots i0) complex.one
+  have hsub : complex.sub (complex.add (roots i0) complex.one) complex.one = roots i0 := by apply complex.ext <;> simp <;> ring
+  refine ⟨?_, ?_⟩
+  · have hzero := hroots i0 hi0
+    rw [hQ_eval (roots i0)] at hzero
+    have hadd : cpow_nat (complex.add (roots i0) complex.one) d =
+        complex.add (complex.sub (cpow_nat (complex.add (roots i0) complex.one) d) u) u := by apply complex.ext <;> simp <;> ring
+    rw [hadd, hzero, complex.zero_add]
+  · rw [hsub]; exact hvi0
+
+def rouv.mpoly_slice (M q : ℕ) (coeff : ℕ → ℂ) (exp : ℕ → ℕ → ℕ)
+    (j d : ℕ) (y : ℕ → ℂ) (t : ℕ) : ℂ :=
+  csum M (fun m =>
+    if t ≤ d * exp m j then
+      complex.mul (coeff m)
+        (complex.mul (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i)))
+                     (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ)))
+    else complex.zero)
+
+private + rv_mpoly_slice_int (ell : ℕ) (v : ℂ → ℝ) (hv : cpadic_place ell v)
+    (M q : ℕ) (coeff : ℕ → ℂ) (exp : ℕ → ℕ → ℕ) (j d : ℕ) (y : ℕ → ℂ)
+    (hc : ∀ m < M, v (coeff m) ≤ 1) (hy : ∀ i < q, i ≠ j → v (y i) ≤ 1) :
+    ∀ t : ℕ, v (rouv.mpoly_slice M q coeff exp j d y t) ≤ 1
+  intro t
+  have hv_u := cpadic_place.ultrametric ell v hv
+  unfold rouv.mpoly_slice
+  apply rv_ult_csum_le v hv_u M _ 1 (by linarith)
+  intro m hm
+  by_cases htd : t ≤ d * exp m j
+  · rw [if_pos htd, hv_u.1.2.2.2, hv_u.1.2.2.2]
+    have h1 := hc m hm
+    have h2 : v (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i))) ≤ 1
+      rw [rouv.ult_cprod_c v hv_u]
+      have hrec : ∀ s ≤ q, (∏ i < s, v (if i = j then complex.one else cpow_nat (y i) (exp m i))) ≤ 1
+        intro s; induction s with hs0 u ihu hs
+        · simp
+        · rw [succ_eq_add_one.nat] at hs ⊢; simp
+          have hprev := ihu (by omega)
+          have hfac : v (if u = j then complex.one else cpow_nat (y u) (exp m u)) ≤ 1
+            by_cases huj : u = j
+            · rw [if_pos huj, hv_u.1.2.1]; linarith
+            · rw [if_neg huj, rouv.ult_cpow_nat v hv_u]
+              exact rouv.pow_le_one (v (y u)) (hv_u.1.2.2.1 (y u)) (hy u (by omega) huj) (exp m u)
+          have hnn : 0 ≤ v (if u = j then complex.one else cpow_nat (y u) (exp m u)) := hv_u.1.2.2.1 _
+          have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ hprev hnn
+          linarith
+      exact hrec q (by omega)
+    have h3 := rouv.cpadic_nat_le_one ell v hv (rouv.binom (d * exp m j) t)
+    have h23 : v (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i))) *
+        v (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ)) ≤ 1
+      have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h2 (hv_u.1.2.2.1 (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ)))
+      linarith
+    have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h1 (mul_nonneg.real _ _
+      (hv_u.1.2.2.1 (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i))))
+      (hv_u.1.2.2.1 (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ))))
+    linarith
+  · rw [if_neg htd, hv_u.1.1]; linarith
+
+private + rv_cprod_replace_one (q j : ℕ) (hj : j < q) (f : ℕ → ℂ) (a : ℂ) :
+    complex.mul (cprod_c q (fun i => if i = j then complex.one else f i)) a =
+    cprod_c q (fun i => if i = j then a else f i)
+  have hrec : ∀ s ≤ q,
+      (j < s → complex.mul (cprod_c s (fun i => if i = j then complex.one else f i)) a =
+               cprod_c s (fun i => if i = j then a else f i)) ∧
+      (s ≤ j → cprod_c s (fun i => if i = j then complex.one else f i) =
+               cprod_c s (fun i => if i = j then a else f i))
+    intro s; induction s with hs0 u ihu hs
+    · refine ⟨by intro h; omega, by intro _; rfl⟩
+    · rw [succ_eq_add_one.nat] at hs ⊢
+      have ih_prev := ihu (by omega)
+      refine ⟨?_, ?_⟩
+      · intro hju
+        rw [cprod_c.succ_eq, cprod_c.succ_eq]
+        by_cases huj : u = j
+        · rw [if_pos huj, if_pos huj, complex.mul_one, ih_prev.2 (by omega)]
+        · rw [if_neg huj, if_neg huj]
+          have h1 := ih_prev.1 (by omega)
+          rw [← h1]; apply complex.ext <;> simp <;> ring
+      · intro hsu
+        rw [cprod_c.succ_eq, cprod_c.succ_eq, if_neg (by omega), if_neg (by omega), ih_prev.2 (by omega)]
+  exact (hrec q (by omega)).1 hj
+
+private + rv_mpoly_slice_eval (M q : ℕ) (coeff : ℕ → ℂ) (exp : ℕ → ℕ → ℕ)
+    (j : ℕ) (hj : j < q) (d : ℕ) (y : ℕ → ℂ) (L : ℕ) (hL : ∀ m < M, d * exp m j < L)
+    (z x : ℂ) (hzx : cpow_nat z d = x) :
+    cpoly_eval (rouv.mpoly_slice M q coeff exp j d y) L (complex.sub z complex.one) =
+    rouv.mpoly_eval M q coeff exp (fun i => if i = j then x else y i)
+  unfold cpoly_eval rouv.mpoly_slice rouv.mpoly_eval
+  have h1 : csum L (fun t => complex.mul
+      (csum M (fun m =>
+        if t ≤ d * exp m j then
+          complex.mul (coeff m)
+            (complex.mul (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i)))
+                         (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ)))
+        else complex.zero))
+      (cpow_nat (complex.sub z complex.one) t)) =
+      csum L (fun t => csum M (fun m =>
+        complex.mul
+          (if t ≤ d * exp m j then
+            complex.mul (coeff m)
+              (complex.mul (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i)))
+                           (complex.of_real ((rouv.binom (d * exp m j) t : ℕ) : ℝ)))
+          else complex.zero)
+          (cpow_nat (complex.sub z complex.one) t)))
+    apply csum.congr; intro t _; rw [← csum.scale_right]
+  rw [h1, csum.swap]
+  apply csum.congr; intro m hm
+  set k := d * exp m j with hk_def
+  set w := complex.sub z complex.one with hw_def
+  set c_fac := complex.mul (coeff m) (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i))) with hcf_def
+  have hterm : csum L (fun t => complex.mul
+      (if t ≤ k then complex.mul (coeff m)
+        (complex.mul (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i)))
+                     (complex.of_real ((rouv.binom k t : ℕ) : ℝ)))
+       else complex.zero)
+      (cpow_nat w t)) =
+      complex.mul c_fac (cpoly_eval (cpoly_pad (fun t => complex.of_real ((rouv.binom k t : ℕ) : ℝ)) (k + 1)) L w)
+    unfold cpoly_eval; rw [← csum.scale_left]
+    apply csum.congr; intro t _
+    unfold cpoly_pad
+    by_cases htk : t ≤ k
+    · rw [if_pos htk, if_pos (by omega), hcf_def]; apply complex.ext <;> simp <;> ring
+    · rw [if_neg htk, if_neg (by omega)]; apply complex.ext <;> simp <;> ring
+  rw [hterm, cpoly_eval.pad_eq _ (k + 1) L (by have h := hL m hm; omega) w]
+  have hbin : cpoly_eval (fun t => complex.of_real ((rouv.binom k t : ℕ) : ℝ)) (k + 1) w = cpow_nat z k
+    have h1pow : ∀ u : ℕ, cpow_nat complex.one u = complex.one
+      intro u; induction u with s ihs
+      · rfl
+      · rw [succ_eq_add_one.nat]; change complex.mul (cpow_nat complex.one s) complex.one = complex.one
+        rw [ihs, complex.one_mul]
+    have hzw : complex.add w complex.one = z := by rw [hw_def]; apply complex.ext <;> simp <;> ring
+    rw [← hzw, rouv.binom_expand w complex.one k]
+    unfold cpoly_eval; apply csum.congr; intro t _
+    rw [h1pow (k - t), complex.mul_one]
+  rw [hbin, hk_def, cpow_nat.mul, hzx, hcf_def]
+  have hassoc : complex.mul (complex.mul (coeff m) (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i)))) (cpow_nat x (exp m j)) =
+      complex.mul (coeff m) (complex.mul (cprod_c q (fun i => if i = j then complex.one else cpow_nat (y i) (exp m i))) (cpow_nat x (exp m j)))
+    apply complex.ext <;> simp <;> ring
+  rw [hassoc, rv_cprod_replace_one q j hj (fun i => cpow_nat (y i) (exp m i)) (cpow_nat x (exp m j))]
+  have hcpr : cprod_c q (fun i => if i = j then cpow_nat x (exp m j) else cpow_nat (y i) (exp m i)) =
+      cprod_c q (fun i => cpow_nat (if i = j then x else y i) (exp m i))
+    apply cprod_c.congr; intro i _
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij, hij]
+    · rw [if_neg hij, if_neg hij]
+  rw [hcpr]
+
+def rouv.cpoly_shift_one (f : ℕ → ℂ) (L : ℕ) (t : ℕ) : ℂ :=
+  csum L (fun k => if t ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k t : ℕ) : ℝ)) else complex.zero)
+
+private + rv_cpoly_shift_one_int (ell : ℕ) (v : ℂ → ℝ) (hv : cpadic_place ell v)
+    (f : ℕ → ℂ) (L : ℕ) (hf : ∀ k < L, v (f k) ≤ 1) :
+    ∀ t : ℕ, v (rouv.cpoly_shift_one f L t) ≤ 1
+  intro t
+  have hv_u := cpadic_place.ultrametric ell v hv
+  unfold rouv.cpoly_shift_one
+  apply rv_ult_csum_le v hv_u L _ 1 (by linarith)
+  intro k hk
+  by_cases htk : t ≤ k
+  · rw [if_pos htk, hv_u.1.2.2.2]
+    have h1 := hf k hk
+    have h2 := rouv.cpadic_nat_le_one ell v hv (rouv.binom k t)
+    have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h1 (hv_u.1.2.2.1 (complex.of_real ((rouv.binom k t : ℕ) : ℝ)))
+    linarith
+  · rw [if_neg htk, hv_u.1.1]; linarith
+
+private + rv_cpoly_shift_one_lead (f : ℕ → ℂ) (d : ℕ) :
+    rouv.cpoly_shift_one f (d + 1) d = f d
+  unfold rouv.cpoly_shift_one
+  rw [csum.succ, if_pos (by omega), rouv.binom_self d, cast_one.real, complex.of_real_one, complex.mul_one]
+  have hzero : csum d (fun k => if d ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k d : ℕ) : ℝ)) else complex.zero) = complex.zero
+    have hcon : csum d (fun k => if d ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k d : ℕ) : ℝ)) else complex.zero) =
+        csum d (fun _ => complex.zero)
+      apply csum.congr; intro k hk; rw [if_neg (by omega)]
+    rw [hcon]; exact rv_csum_zero d
+  rw [hzero, complex.zero_add]
+
+private + rv_cpoly_shift_one_eval (f : ℕ → ℂ) (L : ℕ) (z : ℂ) :
+    cpoly_eval (rouv.cpoly_shift_one f L) L (complex.sub z complex.one) = cpoly_eval f L z
+  unfold cpoly_eval rouv.cpoly_shift_one
+  set w := complex.sub z complex.one with hw_def
+  have h1 : csum L (fun t => complex.mul
+      (csum L (fun k => if t ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k t : ℕ) : ℝ)) else complex.zero))
+      (cpow_nat w t)) =
+      csum L (fun t => csum L (fun k => complex.mul
+        (if t ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k t : ℕ) : ℝ)) else complex.zero)
+        (cpow_nat w t)))
+    apply csum.congr; intro t _; rw [← csum.scale_right]
+  rw [h1, csum.swap]
+  apply csum.congr; intro k hk
+  have h2 : csum L (fun t => complex.mul
+      (if t ≤ k then complex.mul (f k) (complex.of_real ((rouv.binom k t : ℕ) : ℝ)) else complex.zero)
+      (cpow_nat w t)) =
+      complex.mul (f k) (cpoly_eval (cpoly_pad (fun t => complex.of_real ((rouv.binom k t : ℕ) : ℝ)) (k + 1)) L w)
+    unfold cpoly_eval; rw [← csum.scale_left]
+    apply csum.congr; intro t _; unfold cpoly_pad
+    by_cases htk : t ≤ k
+    · rw [if_pos htk, if_pos (by omega)]; apply complex.ext <;> simp <;> ring
+    · rw [if_neg htk, if_neg (by omega)]; apply complex.ext <;> simp <;> ring
+  rw [h2, cpoly_eval.pad_eq _ (k + 1) L (by omega) w]
+  have hbin : cpoly_eval (fun t => complex.of_real ((rouv.binom k t : ℕ) : ℝ)) (k + 1) w = cpow_nat z k
+    have h1pow : ∀ u : ℕ, cpow_nat complex.one u = complex.one
+      intro u; induction u with s ihs
+      · rfl
+      · rw [succ_eq_add_one.nat]; change complex.mul (cpow_nat complex.one s) complex.one = complex.one
+        rw [ihs, complex.one_mul]
+    have hzw : complex.add w complex.one = z := by rw [hw_def]; apply complex.ext <;> simp <;> ring
+    rw [← hzw, rouv.binom_expand w complex.one k]
+    unfold cpoly_eval; apply csum.congr; intro t _
+    rw [h1pow (k - t), complex.mul_one]
+  rw [hbin]
+
+private + rv_cpoly_mul_monic_int (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (f g : ℕ → ℂ) (df dg : ℕ)
+    (hf_int : ∀ i < df + 1, v (f i) ≤ 1) (hg_int : ∀ i < dg + 1, v (g i) ≤ 1)
+    (hf_m : f df = complex.one) (hg_m : g dg = complex.one) :
+    ∃ h : ℕ → ℂ, (∀ i < df + dg + 1, v (h i) ≤ 1) ∧ h (df + dg) = complex.one ∧
+      ∀ z : ℂ, cpoly_eval h (df + dg + 1) z = complex.mul (cpoly_eval f (df + 1) z) (cpoly_eval g (dg + 1) z)
+  set h := cpoly_mul f g (df + 1) (dg + 1) with hh_def
+  refine ⟨h, ?_, ?_, ?_⟩
+  · intro i _
+    rw [hh_def]; unfold cpoly_mul
+    apply rv_ult_csum_le v hv (df + 1) _ 1 (by linarith)
+    intro j hj
+    by_cases hcond : j ≤ i ∧ i - j < dg + 1
+    · rw [if_pos hcond, hv.1.2.2.2]
+      have h1 := hf_int j hj
+      have h2 := hg_int (i - j) hcond.2
+      have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h1 (hv.1.2.2.1 (g (i - j)))
+      linarith
+    · rw [if_neg hcond, hv.1.1]; linarith
+  · rw [hh_def]; unfold cpoly_mul
+    have hcon : csum (df + 1) (fun j => if j ≤ df + dg ∧ df + dg - j < dg + 1 then complex.mul (f j) (g (df + dg - j)) else complex.zero) =
+        csum (df + 1) (fun j => if j = df then complex.one else complex.zero)
+      apply csum.congr; intro j hj
+      by_cases hjd : j = df
+      · have hsub : df + dg - df = dg := by omega
+        rw [if_pos (by omega), if_pos hjd, hjd, hsub, hf_m, hg_m, complex.one_mul]
+      · rw [if_neg (by omega), if_neg hjd]
+    rw [hcon, csum.single (df + 1) df (fun _ => complex.one) (by omega)]
+  · intro z
+    have hzero : ∀ i, df + dg + 1 ≤ i → h i = complex.zero
+      intro i hi; rw [hh_def]; unfold cpoly_mul
+      have hcon : csum (df + 1) (fun j => if j ≤ i ∧ i - j < dg + 1 then complex.mul (f j) (g (i - j)) else complex.zero) =
+          csum (df + 1) (fun _ => complex.zero)
+        apply csum.congr; intro j hj; rw [if_neg (by omega)]
+      rw [hcon]; exact rv_csum_zero (df + 1)
+    have hpad : cpoly_eval h (df + dg + 1) z = cpoly_eval h ((df + 1) + (dg + 1)) z
+      have hp := cpoly_eval.pad_eq h (df + dg + 1) ((df + 1) + (dg + 1)) (by omega) z
+      rw [← hp]; apply cpoly_eval.congr; intro i hi
+      unfold cpoly_pad
+      by_cases hil : i < df + dg + 1
+      · rw [if_pos hil]
+      · rw [if_neg hil, hzero i (by omega)]
+    rw [hpad, hh_def, cpoly_eval.mul_len f g (df + 1) (dg + 1) z]
+
+private + rv_cpoly_prod_monic_int (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (T : ℕ) (D : ℕ → ℕ → ℂ) (dD : ℕ → ℕ)
+    (hD_int : ∀ n < T, ∀ i < dD n + 1, v (D n i) ≤ 1)
+    (hD_m : ∀ n < T, D n (dD n) = complex.one) :
+    ∃ h : ℕ → ℂ, (∀ i < (∑ n < T, dD n) + 1, v (h i) ≤ 1) ∧ h (∑ n < T, dD n) = complex.one ∧
+      ∀ z : ℂ, cpoly_eval h ((∑ n < T, dD n) + 1) z = cprod_c T (fun n => cpoly_eval (D n) (dD n + 1) z)
+  induction T with h0 hm0 s ihs hD_int hD_m
+  · refine ⟨rouv.cpoly_one, ?_, ?_, ?_⟩
+    · intro i hi; simp at hi
+      have hi0 : i = 0 := by omega
+      rw [hi0]; change v complex.one ≤ 1; rw [hv.1.2.1]; linarith
+    · simp; rfl
+    · intro z; simp; rw [rouv.cpoly_eval_one]
+  · rw [succ_eq_add_one.nat] at hD_int hD_m ⊢
+    obtain ⟨h1, h1_int, h1_m, h1_eval⟩ := ihs (by intro n hn; exact hD_int n (by omega)) (by intro n hn; exact hD_m n (by omega))
+    obtain ⟨h2, h2_int, h2_m, h2_eval⟩ := rv_cpoly_mul_monic_int v hv h1 (D s) (∑ n < s, dD n) (dD s)
+      h1_int (hD_int s (by omega)) h1_m (hD_m s (by omega))
+    refine ⟨h2, ?_, ?_, ?_⟩
+    · intro i hi; simp at hi; exact h2_int i hi
+    · simp
+    · intro z; simp; rw [h2_eval z, h1_eval z]
+
+-- ============================================================================
+-- FLAGSHIP 7.1B: MULTIVARIATE DEGREE-FREE ROOT-OF-UNITY NON-VANISHING
+--   (`New/Selmer/RootsOfUnityPoints.lean:72-105`, `exists_roots_of_unity_ellVal_le`)
+-- ============================================================================
++ rouv.exists_roots_of_unity_ell_val_le (ell : ℕ) (hell : is_prime_nat ell)
+    (v : ℂ → ℝ) (hv : cpadic_place ell v)
+    (δ : ℝ) (hδ : 0 < δ) (m L a q : ℕ) (ha : 1 ≤ a)
+    (K : ℕ) (B : ℕ → ℝ) :
+    ∃ N0 : ℕ, ∀ N : ℕ, N0 ≤ N →
+      ∀ (T : ℕ) (D : ℕ → ℕ → ℂ) (dD : ℕ → ℕ)
+        (M : ℕ → ℕ → ℕ) (coeff : ℕ → ℕ → ℕ → ℂ) (mexp : ℕ → ℕ → ℕ → ℕ → ℕ)
+        (u : ℕ → ℕ → ℕ → ℂ),
+        (∀ n < T, ∀ i < dD n + 1, v (D n i) ≤ 1) →
+        (∀ n < T, D n (dD n) = complex.one) →
+        (∑ n < T, dD n) ≤ L →
+        (∀ k < K, ∀ d : ℕ, 1 ≤ d → d ≤ m → ∀ t < M k d, v (coeff k d t) ≤ 1) →
+        (∀ k < K, ∀ d : ℕ, 1 ≤ d → d ≤ m → ∀ j < q,
+          v (u k d j) ≤ 1 ∧ v (cpow_nat (complex.sub (u k d j) complex.one) a) ≤ 1 / (ell : ℝ)) →
+        (∀ k < K, ∀ d : ℕ, 1 ≤ d → d ≤ m →
+          exp (-B k * log (ell : ℝ)) ≤ v (rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (u k d))) →
+        ∃ ζ : ℕ → ℂ,
+          (∀ k < K, ∀ d : ℕ, 1 ≤ d → d ≤ m →
+            exp (-(δ + B k) * log (ell : ℝ)) ≤
+              v (rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (fun j => cpow_nat (ζ j) d))) ∧
+          (∀ j < q, cpow_nat (ζ j) (ell ^ N) = complex.one ∧
+            ∀ n < T, exp (-δ * log (ell : ℝ)) ≤ v (cpoly_eval (D n) (dD n + 1) (ζ j)))
+  have hv_u := cpadic_place.ultrametric ell v hv
+  have hp2 : 2 ≤ ell := hell.1
+  have hell_pos : (0 : ℝ) < (ell : ℝ) := (cast_pos.real ell).mpr (by omega)
+  have hell_gt1 : (1 : ℝ) < (ell : ℝ) := by have h := (cast_le.real 2 ell).mpr hp2; linarith
+  have hlog_ell_pos : 0 < log (ell : ℝ) := by
+    have h1 := (log_lt_log 1 (ell : ℝ) (by linarith) hell_pos).mpr hell_gt1
+    have hlog1 : log 1 = 0 := by rw [← exp_zero, log_exp]
+    linarith
+  have hinv_pos : 0 < 1 / (ell : ℝ) := rouv.div_pos 1 (ell : ℝ) (by linarith) hell_pos
+  have hinv_lt1 : 1 / (ell : ℝ) < 1 := by
+    have h1 := (rouv.div_le_iff 1 1 (ell : ℝ) hell_pos).mpr (by linarith)
+    by_contra hge
+    have heq : 1 / (ell : ℝ) = 1 := by linarith
+    have h2 : (1 / (ell : ℝ)) * (ell : ℝ) = 1 := rouv.div_mul_cancel 1 (ell : ℝ) (by linarith)
+    rw [heq] at h2; linarith
+  have hexp_δ_pos : 0 < exp (-δ * log (ell : ℝ)) := exp_pos _
+  have hexp_δ_lt1 : exp (-δ * log (ell : ℝ)) < 1 := by
+    rw [← exp_zero, exp_lt_exp]
+    have h1 := mul_pos.real δ (log (ell : ℝ)) hδ hlog_ell_pos
+    linarith
+  set x0 := max (1 / (ell : ℝ)) (exp (-δ * log (ell : ℝ))) with hx0_def
+  have hx0_pos : 0 < x0 := by rw [hx0_def]; exact lt_of_lt_of_le.real _ _ _ hinv_pos (le_max_left.real (1 / (ell : ℝ)) (exp (-δ * log (ell : ℝ))))
+  have hx0_lt1 : x0 < 1 := by
+    rw [hx0_def]
+    by_cases hc : 1 / (ell : ℝ) ≤ exp (-δ * log (ell : ℝ))
+    · rw [max_eq_right.real _ _ hc]; exact hexp_δ_lt1
+    · rw [max_eq_left.real _ _ (by linarith)]; exact hinv_lt1
+  have hlog_x0_neg : log x0 < 0 := by
+    have h1 := (log_lt_log x0 1 hx0_pos (by linarith)).mpr hx0_lt1
+    have hlog1 : log 1 = 0 := by rw [← exp_zero, log_exp]
+    linarith
+  set S_exp : ℕ := q + L + ell + m * a + 1 with hS_def
+  have hS_pos : (0 : ℝ) < (S_exp : ℝ) := (cast_pos.real S_exp).mpr (by rw [hS_def]; omega)
+  set r : ℝ := exp ((1 / (2 * (S_exp : ℝ))) * log x0) with hr_def
+  have hr0 : 0 < r := by rw [hr_def]; exact exp_pos _
+  have hr1 : r < 1 := by
+    have h2S : 0 < 2 * (S_exp : ℝ) := by linarith
+    have hinv2S : 0 < 1 / (2 * (S_exp : ℝ)) := rouv.div_pos 1 _ (by linarith) h2S
+    have hneg_pos : 0 < -log x0 := by linarith
+    have h1 := mul_pos.real _ _ hinv2S hneg_pos
+    have hneg_eq : (1 / (2 * (S_exp : ℝ))) * (-log x0) = -((1 / (2 * (S_exp : ℝ))) * log x0) := by ring
+    have hlt : (1 / (2 * (S_exp : ℝ))) * log x0 < 0 := by linarith
+    have hexp := (exp_lt_exp ((1 / (2 * (S_exp : ℝ))) * log x0) 0).mpr hlt
+    rw [exp_zero, ← hr_def] at hexp; exact hexp
+  have hrS_gt : x0 < r ^ S_exp
+    rw [hr_def, ← exp_nat_mul]
+    have h2S_ne : 2 * (S_exp : ℝ) ≠ 0 := by linarith
+    have heq : (S_exp : ℝ) * ((1 / (2 * (S_exp : ℝ))) * log x0) = (1 / 2) * log x0
+      have h1 : (S_exp : ℝ) * ((1 / (2 * (S_exp : ℝ))) * log x0) =
+          (((1 / (2 * (S_exp : ℝ))) * (2 * (S_exp : ℝ))) * (1 / 2)) * log x0 := by ring
+      rw [h1, rouv.div_mul_cancel 1 _ h2S_ne]; ring
+    rw [heq]
+    have hlt : log x0 < (1 / 2) * log x0 := by linarith
+    have h2 := (exp_lt_exp (log x0) ((1 / 2) * log x0)).mpr hlt
+    rw [exp_log x0 hx0_pos] at h2; exact h2
+  have hR : ∀ n : ℕ, n ≤ S_exp → 1 / (ell : ℝ) < r ^ n ∧ exp (-δ * log (ell : ℝ)) < r ^ n
+    intro n hn
+    have hpow := rouv.pow_le_pow_of_le_one r (by linarith) (by linarith) n S_exp hn
+    have h1 : 1 / (ell : ℝ) ≤ x0 := by rw [hx0_def]; exact le_max_left.real _ _
+    have h2 : exp (-δ * log (ell : ℝ)) ≤ x0 := by rw [hx0_def]; exact le_max_right.real _ _
+    exact ⟨by linarith, by linarith⟩
+  have hrel : 1 / (ell : ℝ) < r ^ (ell - 1) := (hR (ell - 1) (by rw [hS_def]; omega)).1
+  set y_fam : ℕ → ℕ → ℝ := fun s idx =>
+    if idx = 0 then r ^ L
+    else if m = 0 then 1
+    else exp (-B ((idx - 1) / m) * log (ell : ℝ)) * r ^ s with hyf_def
+  have hyf_pos : ∀ s idx, idx < 1 + K * m → 0 < y_fam s idx
+    intro s idx _
+    rw [hyf_def]
+    by_cases h0 : idx = 0
+    · rw [if_pos h0]; exact rouv.pow_pos r hr0 L
+    · rw [if_neg h0]
+      by_cases hm0 : m = 0
+      · rw [if_pos hm0]; linarith
+      · rw [if_neg hm0]; exact mul_pos.real _ _ (exp_pos (-B ((idx - 1) / m) * log (ell : ℝ))) (rouv.pow_pos r hr0 s)
+  have hex_Ns : ∀ s : ℕ, ∃ Ns : ℕ, ∀ N : ℕ, Ns ≤ N →
+      ∀ (deg : ℕ → ℕ) (F : ℕ → ℕ → ℂ),
+        (∀ idx < 1 + K * m, ∀ i < deg idx, v (F idx i) ≤ 1) →
+        (∀ idx < 1 + K * m, ∃ i < deg idx, y_fam s idx ≤ v (F idx i) * r ^ i) →
+        ∃ z : ℂ, cpow_nat z (ell ^ N) = complex.one ∧
+          ∀ idx < 1 + K * m, r * y_fam s idx ≤ v (cpoly_eval (F idx) (deg idx) (complex.sub z complex.one))
+    intro s
+    exact rouv.exists_root_of_unity_eval_large ell hell v hv (1 + K * m) (y_fam s) (hyf_pos s) r hr0 hr1 hrel
+  have hex_Nmax : ∀ s_lim : ℕ, ∃ N0 : ℕ, ∀ s < s_lim, ∀ N : ℕ, N0 ≤ N →
+      ∀ (deg : ℕ → ℕ) (F : ℕ → ℕ → ℂ),
+        (∀ idx < 1 + K * m, ∀ i < deg idx, v (F idx i) ≤ 1) →
+        (∀ idx < 1 + K * m, ∃ i < deg idx, y_fam s idx ≤ v (F idx i) * r ^ i) →
+        ∃ z : ℂ, cpow_nat z (ell ^ N) = complex.one ∧
+          ∀ idx < 1 + K * m, r * y_fam s idx ≤ v (cpoly_eval (F idx) (deg idx) (complex.sub z complex.one))
+    intro s_lim; induction s_lim with t iht
+    · exact ⟨0, by intro s hs; omega⟩
+    · rw [succ_eq_add_one.nat]
+      obtain ⟨N1, hN1⟩ := iht
+      obtain ⟨N2, hN2⟩ := hex_Ns t
+      refine ⟨N1 + N2, ?_⟩
+      intro s hs N hN deg F hint hgn
+      by_cases hst : s = t
+      · rw [hst]; exact hN2 N (by omega) deg F hint (by rw [← hst]; exact hgn)
+      · exact hN1 s (by omega) N (by omega) deg F hint hgn
+  obtain ⟨N0, hN0⟩ := hex_Nmax (q + 1)
+  refine ⟨N0, ?_⟩
+  intro N hN T D dD M coeff mexp u hD_int hD_m hD_deg hcoeff_int hu_spec hu_eval
+  obtain ⟨Dprod, hDp_int, hDp_m, hDp_eval⟩ := rv_cpoly_prod_monic_int v hv_u T D dD hD_int hD_m
+  set Ddeg := ∑ n < T, dD n with hDdeg_def
+  set Dshift := rouv.cpoly_shift_one Dprod (Ddeg + 1) with hDsh_def
+  have hDsh_int : ∀ i < Ddeg + 1, v (Dshift i) ≤ 1 := by
+    intro i _; rw [hDsh_def]; exact rv_cpoly_shift_one_int ell v hv Dprod (Ddeg + 1) hDp_int i
+  have hDsh_gn : ∃ i < Ddeg + 1, r ^ L ≤ v (Dshift i) * r ^ i
+    refine ⟨Ddeg, by omega, ?_⟩
+    rw [hDsh_def, rv_cpoly_shift_one_lead Dprod Ddeg, hDp_m, hv_u.1.2.1, one_mul.real]
+    exact rouv.pow_le_pow_of_le_one r (by linarith) (by linarith) Ddeg L hD_deg
+  have hD_extract : ∀ z : ℂ, cpow_nat z (ell ^ N) = complex.one →
+      r * r ^ L ≤ v (cpoly_eval Dshift (Ddeg + 1) (complex.sub z complex.one)) →
+      ∀ n < T, exp (-δ * log (ell : ℝ)) ≤ v (cpoly_eval (D n) (dD n + 1) z)
+    intro z hz hlb n hn
+    have hvz1 : v z = 1
+      have h1 : v z ^ (ell ^ N) = 1 := by rw [← rouv.ult_cpow_nat v hv_u, hz, hv_u.1.2.1]
+      have hp : 1 ≤ ell ^ N := by have h := pow_pos.nat ell N (by omega); omega
+      by_contra hne
+      have hdisj : v z < 1 ∨ 1 < v z := by
+        by_cases hlt : v z < 1
+        · left; exact hlt
+        · right
+          by_contra hle; exact hne (by linarith)
+      cases hdisj with hlt hgt
+      · have h2 := rouv.pow_lt_of_lt_pos (v z) 1 (hv_u.1.2.2.1 z) hlt (ell ^ N) hp
+        rw [rouv.one_pow] at h2; linarith
+      · have h2 := rouv.pow_lt_of_lt_pos 1 (v z) (by linarith) hgt (ell ^ N) hp
+        rw [rouv.one_pow] at h2; linarith
+    have hshift_eq : cpoly_eval Dshift (Ddeg + 1) (complex.sub z complex.one) =
+        cprod_c T (fun n' => cpoly_eval (D n') (dD n' + 1) z)
+      rw [hDsh_def, rv_cpoly_shift_one_eval Dprod (Ddeg + 1) z, hDp_eval z]
+    rw [hshift_eq, rouv.ult_cprod_c v hv_u] at hlb
+    have hfac_le1 : ∀ n' < T, v (cpoly_eval (D n') (dD n' + 1) z) ≤ 1
+      intro n' hn'
+      have h1 := rouv.ult_cpoly_eval_le_gauss v hv_u 1 (by linarith) (D n') (dD n' + 1) z (by linarith)
+      have h2 : rouv.gauss_norm v 1 (D n') (dD n' + 1) ≤ 1
+        apply (rouv.gauss_norm_le_iff v hv_u 1 (by linarith) (D n') (dD n' + 1) 1 (by linarith)).mpr
+        intro i hi; rw [rouv.one_pow, mul_one.real]; exact hD_int n' hn' i hi
+      linarith
+    have hprod_le_n : (∏ n' < T, v (cpoly_eval (D n') (dD n' + 1) z)) ≤ v (cpoly_eval (D n) (dD n + 1) z)
+      have hrec : ∀ s ≤ T,
+          (n < s → (∏ n' < s, v (cpoly_eval (D n') (dD n' + 1) z)) ≤ v (cpoly_eval (D n) (dD n + 1) z)) ∧
+          (s ≤ n → (∏ n' < s, v (cpoly_eval (D n') (dD n' + 1) z)) ≤ 1)
+        intro s; induction s with hs0 s' ihs' hs
+        · refine ⟨by intro h; omega, by intro _; simp⟩
+        · rw [succ_eq_add_one.nat] at hs ⊢
+          have ihp := ihs' (by omega)
+          have hfn := hfac_le1 s' (by omega)
+          have hnn : 0 ≤ v (cpoly_eval (D s') (dD s' + 1) z) := hv_u.1.2.2.1 _
+          refine ⟨?_, ?_⟩
+          · intro hns; simp
+            by_cases hns' : s' = n
+            · rw [← hns']
+              have h1 := ihp.2 (by omega)
+              have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h1 hnn
+              linarith
+            · have h1 := ihp.1 (by omega)
+              have hmul := mul_le_mul_of_nonneg_right.real _ _ _ h1 hnn
+              have hmul2 := mul_le_mul_of_nonneg_left.real _ 1 (v (cpoly_eval (D n) (dD n + 1) z)) hfn (hv_u.1.2.2.1 (cpoly_eval (D n) (dD n + 1) z))
+              linarith
+          · intro hsn; simp
+            have h1 := ihp.2 (by omega)
+            have hmul := mul_le_mul_of_nonneg_right.real _ 1 _ h1 hnn
+            linarith
+      exact (hrec T (by omega)).1 hn
+    have hRL1 := (hR (L + 1) (by rw [hS_def]; omega)).2
+    rw [pow_succ.real] at hRL1
+    linarith
+  have hstep_ind : ∀ s ≤ q, ∃ ζ : ℕ → ℂ,
+      (∀ j < s, cpow_nat (ζ j) (ell ^ N) = complex.one ∧
+        ∀ n < T, exp (-δ * log (ell : ℝ)) ≤ v (cpoly_eval (D n) (dD n + 1) (ζ j))) ∧
+      (∀ k < K, ∀ d : ℕ, 1 ≤ d → d ≤ m →
+        exp (-B k * log (ell : ℝ)) * r ^ s ≤
+          v (rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d)
+            (fun i => if i < s then cpow_nat (ζ i) d else u k d i)))
+    intro s; induction s with hs0 s' ihs' hs
+    · refine ⟨fun _ => complex.one, by intro j hj; omega, ?_⟩
+      intro k hk d hd1 hdm
+      rw [pow_zero.real, mul_one.real]
+      have hcon : rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (fun i => if i < 0 then cpow_nat complex.one d else u k d i) =
+          rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (u k d)
+        unfold rouv.mpoly_eval; apply csum.congr; intro t _
+        have hcp : cprod_c q (fun i => cpow_nat (if i < 0 then cpow_nat complex.one d else u k d i) (mexp k d t i)) =
+            cprod_c q (fun i => cpow_nat (u k d i) (mexp k d t i))
+          apply cprod_c.congr; intro i _; rw [if_neg (by omega)]
+        rw [hcp]
+      rw [hcon]; exact hu_eval k hk d hd1 hdm
+    · rw [succ_eq_add_one.nat] at hs ⊢
+      obtain ⟨ζ, hζ_good, hζ_eval⟩ := ihs' (by omega)
+      have hv_ζ_le1 : ∀ i < s', v (ζ i) ≤ 1
+        intro i hi
+        have h1 : v (ζ i) ^ (ell ^ N) = 1 := by rw [← rouv.ult_cpow_nat v hv_u, (hζ_good i hi).1, hv_u.1.2.1]
+        have hp : 1 ≤ ell ^ N := by have h := pow_pos.nat ell N (by omega); omega
+        by_contra hgt
+        have hlt1 : 1 < v (ζ i) := by linarith
+        have h2 := rouv.pow_lt_of_lt_pos 1 (v (ζ i)) (by linarith) hlt1 (ell ^ N) hp
+        rw [rouv.one_pow] at h2; linarith
+      set y_cur : ℕ → ℕ → ℕ → ℂ := fun k d i =>
+        if i < s' then cpow_nat (ζ i) d else u k d i with hycur_def
+      set L_sl : ℕ → ℕ → ℕ := fun k d => 1 + ∑ t < M k d, d * mexp k d t s' with hLsl_def
+      have hLsl_gt : ∀ k d t, t < M k d → d * mexp k d t s' < L_sl k d
+        intro k d t ht; rw [hLsl_def]
+        have hle : d * mexp k d t s' ≤ ∑ t' < M k d, d * mexp k d t' s'
+          have hrec : ∀ p ≤ M k d, t < p → d * mexp k d t s' ≤ ∑ t' < p, d * mexp k d t' s'
+            intro p; induction p with hp0 ht0 p' ihp' hp htp
+            · omega
+            · rw [succ_eq_add_one.nat] at hp htp ⊢; simp
+              by_cases htp' : t = p'
+              · rw [htp']; omega
+              · have h1 := ihp' (by omega) (by omega); omega
+          exact hrec (M k d) (by omega) ht
+        omega
+      set deg_fam : ℕ → ℕ := fun idx =>
+        if idx = 0 then Ddeg + 1
+        else if m = 0 then 1
+        else L_sl ((idx - 1) / m) ((idx - 1) % m + 1) with hdegf_def
+      set F_fam : ℕ → ℕ → ℂ := fun idx =>
+        if idx = 0 then Dshift
+        else if m = 0 then rouv.cpoly_one
+        else rouv.mpoly_slice (M ((idx - 1) / m) ((idx - 1) % m + 1)) q
+               (coeff ((idx - 1) / m) ((idx - 1) % m + 1))
+               (mexp ((idx - 1) / m) ((idx - 1) % m + 1))
+               s' ((idx - 1) % m + 1) (y_cur ((idx - 1) / m) ((idx - 1) % m + 1)) with hFf_def
+      have hF_int : ∀ idx < 1 + K * m, ∀ i < deg_fam idx, v (F_fam idx i) ≤ 1
+        intro idx hidx i hi
+        by_cases h0 : idx = 0
+        · rw [hFf_def, if_pos h0]; rw [hdegf_def, if_pos h0] at hi; exact hDsh_int i hi
+        · rw [hFf_def, if_neg h0]
+          by_cases hm0 : m = 0
+          · rw [if_pos hm0]; unfold rouv.cpoly_one
+            by_cases hi0 : i = 0
+            · rw [if_pos hi0, hv_u.1.2.1]; linarith
+            · rw [if_neg hi0, hv_u.1.1]; linarith
+          · rw [if_neg hm0]
+            have hm_pos : 0 < m := by omega
+            set k := (idx - 1) / m with hk_def
+            set d := (idx - 1) % m + 1 with hd_def
+            have hrem := mod_lt.nat (idx - 1) m hm_pos
+            have hdm := div_add_mod.nat (idx - 1) m
+            have hk_lt : k < K
+              by_contra hge
+              rw [← hk_def] at hdm
+              have h2 : K ≤ k := by omega
+              have h3 : m * K ≤ m * k := by nlinarith
+              have h4 : K * m = m * K := by ring
+              omega
+            have hd1 : 1 ≤ d := by omega
+            have hdm_le : d ≤ m := by omega
+            have hy_cur_le : ∀ l < q, l ≠ s' → v (y_cur k d l) ≤ 1
+              intro l hl _
+              rw [hycur_def]
+              by_cases hls : l < s'
+              · rw [if_pos hls, rouv.ult_cpow_nat v hv_u]
+                exact rouv.pow_le_one (v (ζ l)) (hv_u.1.2.2.1 (ζ l)) (hv_ζ_le1 l hls) d
+              · rw [if_neg hls]; exact (hu_spec k hk_lt d hd1 hdm_le l hl).1
+            exact rv_mpoly_slice_int ell v hv (M k d) q (coeff k d) (mexp k d) s' d (y_cur k d) (hcoeff_int k hk_lt d hd1 hdm_le) hy_cur_le i
+      have hF_gn : ∀ idx < 1 + K * m, ∃ i < deg_fam idx, y_fam s' idx ≤ v (F_fam idx i) * r ^ i
+        intro idx hidx
+        by_cases h0 : idx = 0
+        · rw [hdegf_def, if_pos h0, hFf_def, if_pos h0, hyf_def, if_pos h0]; exact hDsh_gn
+        · rw [hdegf_def, if_neg h0, hFf_def, if_neg h0, hyf_def, if_neg h0]
+          by_cases hm0 : m = 0
+          · rw [if_pos hm0, if_pos hm0, if_pos hm0]
+            refine ⟨0, by omega, ?_⟩
+            change 1 ≤ v complex.one * r ^ 0; rw [hv_u.1.2.1, pow_zero.real]; linarith
+          · rw [if_neg hm0, if_neg hm0, if_neg hm0]
+            have hm_pos : 0 < m := by omega
+            set k := (idx - 1) / m with hk_def
+            set d := (idx - 1) % m + 1 with hd_def
+            have hrem := mod_lt.nat (idx - 1) m hm_pos
+            have hdm := div_add_mod.nat (idx - 1) m
+            have hk_lt : k < K
+              by_contra hge
+              rw [← hk_def] at hdm
+              have h2 : K ≤ k := by omega
+              have h3 : m * K ≤ m * k := by nlinarith
+              have h4 : K * m = m * K := by ring
+              omega
+            have hd1 : 1 ≤ d := by omega
+            have hdm_le : d ≤ m := by omega
+            have hu_close : v (complex.sub (u k d s') complex.one) < r ^ d
+              have h1 := (hu_spec k hk_lt d hd1 hdm_le s' (by omega)).2
+              rw [rouv.ult_cpow_nat v hv_u] at h1
+              have hda_le : d * a ≤ S_exp
+                have hda : d * a ≤ m * a := by nlinarith
+                rw [hS_def]; omega
+              have h2 := (hR (d * a) hda_le).1
+              rw [pow_mul.real] at h2
+              exact rouv.lt_of_pow_lt_pow _ _ (hv_u.1.2.2.1 (complex.sub (u k d s') complex.one)) (rouv.pow_nonneg r (by linarith) d) a ha (by linarith)
+            obtain ⟨z0, hz0_pow, hz0_close⟩ := rv_exists_pow_root_close v hv_u d hd1 r hr0 (u k d s') hu_close
+            have hev := rv_mpoly_slice_eval (M k d) q (coeff k d) (mexp k d) s' (by omega) d (y_cur k d)
+              (L_sl k d) (hLsl_gt k d) z0 (u k d s') hz0_pow
+            have hy_same : (fun i => if i = s' then u k d s' else y_cur k d i) = y_cur k d
+              ext i
+              by_cases his : i = s'
+              · rw [if_pos his, his, hycur_def, if_neg (by omega)]
+              · rw [if_neg his]
+            rw [hy_same] at hev
+            have hle_gn := rouv.ult_cpoly_eval_le_gauss v hv_u r (by linarith)
+              (rouv.mpoly_slice (M k d) q (coeff k d) (mexp k d) s' d (y_cur k d)) (L_sl k d)
+              (complex.sub z0 complex.one) (by linarith)
+            rw [hev] at hle_gn
+            have hlb := hζ_eval k hk_lt d hd1 hdm_le
+            have hLpos : 1 ≤ L_sl k d := by rw [hLsl_def]; omega
+            obtain ⟨i0, hi0, hmax, _⟩ := rouv.gauss_norm_exists_last_max v hv_u r (by linarith)
+              (rouv.mpoly_slice (M k d) q (coeff k d) (mexp k d) s' d (y_cur k d)) (L_sl k d) hLpos
+            refine ⟨i0, hi0, ?_⟩
+            rw [hmax]
+            have hlb_eq : v (rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (y_cur k d)) =
+                v (rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (fun i => if i < s' then cpow_nat (ζ i) d else u k d i))
+              rw [hycur_def]
+            linarith
+      obtain ⟨z_new, hz_pow, hz_eval⟩ := hN0 s' (by omega) N hN deg_fam F_fam hF_int hF_gn
+      set ζ' : ℕ → ℂ := fun i => if i = s' then z_new else ζ i with hζ'_def
+      refine ⟨ζ', ?_, ?_⟩
+      · intro j hj
+        by_cases hjs : j = s'
+        · rw [hζ'_def, if_pos hjs]
+          refine ⟨hz_pow, ?_⟩
+          have h0 := hz_eval 0 (by omega)
+          rw [hyf_def, if_pos (by rfl), hFf_def, if_pos (by rfl), hdegf_def, if_pos (by rfl)] at h0
+          exact hD_extract z_new hz_pow h0
+        · rw [hζ'_def, if_neg hjs]; exact hζ_good j (by omega)
+      · intro k hk d hd1 hdm
+        have hm_pos : 0 < m := by omega
+        set idx := 1 + (k * m + (d - 1)) with hidx_def
+        have hidx_lt : idx < 1 + K * m
+          have h1 : k * m + m ≤ K * m := by nlinarith
+          omega
+        have hidx_sub : m * k + (d - 1) = idx - 1
+          have h1 : idx - 1 = k * m + (d - 1) := by rw [hidx_def]; omega
+          have h2 : m * k = k * m := by ring
+          omega
+        have hdiv_mod := div_mod_unique.nat (idx - 1) m k (d - 1) hidx_sub.symm (by omega)
+        have hkd : (idx - 1) / m = k := hdiv_mod.1.symm
+        have hdd : (idx - 1) % m = d - 1 := hdiv_mod.2.symm
+        have hdd1 : (idx - 1) % m + 1 = d := by omega
+        have hev := hz_eval idx hidx_lt
+        rw [hyf_def, if_neg (by omega), if_neg (by omega), hkd,
+            hFf_def, if_neg (by omega), if_neg (by omega), hkd, hdd1,
+            hdegf_def, if_neg (by omega), if_neg (by omega), hkd, hdd1] at hev
+        have hslice := rv_mpoly_slice_eval (M k d) q (coeff k d) (mexp k d) s' (by omega) d (y_cur k d)
+          (L_sl k d) (hLsl_gt k d) z_new (cpow_nat z_new d) rfl
+        rw [hslice] at hev
+        have harg_eq : (fun i => if i = s' then cpow_nat z_new d else y_cur k d i) =
+            (fun i => if i < s' + 1 then cpow_nat (ζ' i) d else u k d i)
+          ext i
+          by_cases his : i = s'
+          · rw [if_pos his, if_pos (by omega), hζ'_def, if_pos his]
+          · rw [if_neg his, hycur_def]
+            by_cases hil : i < s'
+            · rw [if_pos hil, if_pos (by omega), hζ'_def, if_neg his]
+            · rw [if_neg hil, if_neg (by omega)]
+        rw [harg_eq] at hev
+        have hpow_eq : r * (exp (-B k * log (ell : ℝ)) * r ^ s') = exp (-B k * log (ell : ℝ)) * r ^ (s' + 1)
+          rw [pow_succ.real]; ring
+        rw [hpow_eq] at hev; exact hev
+  obtain ⟨ζ, hζ_good, hζ_eval⟩ := hstep_ind q (by omega)
+  refine ⟨ζ, ?_, hζ_good⟩
+  intro k hk d hd1 hdm
+  have h1 := hζ_eval k hk d hd1 hdm
+  have hcon : rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (fun i => if i < q then cpow_nat (ζ i) d else u k d i) =
+      rouv.mpoly_eval (M k d) q (coeff k d) (mexp k d) (fun j => cpow_nat (ζ j) d)
+    unfold rouv.mpoly_eval; apply csum.congr; intro t _
+    have hcp : cprod_c q (fun i => cpow_nat (if i < q then cpow_nat (ζ i) d else u k d i) (mexp k d t i)) =
+        cprod_c q (fun i => cpow_nat (cpow_nat (ζ i) d) (mexp k d t i))
+      apply cprod_c.congr; intro i hi; rw [if_pos hi]
+    rw [hcp]
+  rw [hcon] at h1
+  have hRq := (hR q (by rw [hS_def]; omega)).2
+  have hRq_le : exp (-δ * log (ell : ℝ)) ≤ r ^ q := by linarith
+  have hmul := mul_le_mul_of_nonneg_left.real _ _ (exp (-B k * log (ell : ℝ))) hRq_le (by linarith [exp_pos (-B k * log (ell : ℝ))])
+  have hexp_eq : exp (-(δ + B k) * log (ell : ℝ)) = exp (-B k * log (ell : ℝ)) * exp (-δ * log (ell : ℝ))
+    rw [← exp_add]; have harg : -(δ + B k) * log (ell : ℝ) = -B k * log (ell : ℝ) + -δ * log (ell : ℝ) := by ring
+    rw [harg]
+  linarith
+

@@ -1,0 +1,448 @@
+-- ====================================================================================
+-- MODULE 7.1C: ARBITRARY-DEGREE MULTIVARIATE INTEGRAL EVALUATION
+--
+-- Ports `Lib/CM/LocalHeight/IsogenyIntegrality.lean:67`
+-- (`exists_val_coeff_le_val_eval`) directly on Satori's untouched HOL kernel
+-- (0 custom axioms, 0 sorry, 0 auto).
+--
+--   - `rouv.exists_unit_eval_ge_gauss_norm`: simultaneous univariate unit evaluation
+--     achieving the Gauss norm for finitely many arbitrary-degree polynomials.
+--   - `rouv.exists_val_coeff_le_val_eval`: arbitrary-degree multivariate integral
+--     unit evaluation bounding every monomial coefficient simultaneously.
+-- ====================================================================================
+
+import algebra.roots_of_unity_multivariate
+
+-- ============================================================================
+-- SECTION 4: Arbitrary-Degree Univariate & Multivariate Integral Evaluation
+--            (`Lib/CM/LocalHeight/IsogenyIntegrality.lean:67`)
+-- ============================================================================
+
+private + rv_exists_eval_ge_gauss_single (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (L : ℕ) :
+    1 ≤ L → ∀ (f : ℕ → ℂ) (w : ℕ → ℂ),
+      (∀ a < L, v (w a) ≤ 1) →
+      (∀ a < L, ∀ b < L, a ≠ b → v (complex.sub (w a) (w b)) = 1) →
+      ∃ a < L, rouv.gauss_norm v 1 f L ≤ v (cpoly_eval f L (w a))
+  induction L with h0 f0 w0 hw0 hs0 m ihm hL f w hw_le hw_sep
+  · omega
+  · rw [succ_eq_add_one.nat] at hL hw_le hw_sep ⊢
+    by_cases hm0 : m = 0
+    · rw [hm0]
+      refine ⟨0, by omega, ?_⟩
+      rw [rouv.gauss_norm_succ, rouv.gauss_norm_zero, pow_zero.real, mul_one.real,
+          max_eq_right.real 0 (v (f 0)) (hv.1.2.2.1 (f 0))]
+      have hev1 : cpoly_eval f (0 + 1) (w 0) = f 0
+        unfold cpoly_eval
+        have h10 : (1 : ℕ) = 0 + 1 := by omega
+        rw [h10, csum.succ, csum.zero, complex.zero_add]
+        have h0p : cpow_nat (w 0) 0 = complex.one := by rfl
+        rw [h0p, complex.mul_one]
+      rw [hev1]; linarith
+    · by_contra hnone
+      have hall_lt : ∀ a < m + 1, v (cpoly_eval f (m + 1) (w a)) < rouv.gauss_norm v 1 f (m + 1)
+        intro a ha; by_contra hge; exact hnone ⟨a, ha, by linarith⟩
+      set M := rouv.gauss_norm v 1 f (m + 1) with hM_def
+      have hM_pos : 0 < M
+        have h0 := hall_lt 0 (by omega)
+        have hnn := hv.1.2.2.1 (cpoly_eval f (m + 1) (w 0))
+        linarith
+      set c_val := cpoly_eval f (m + 1) (w m) with hcv_def
+      have hcv_lt : v c_val < M := by rw [hcv_def]; exact hall_lt m (by omega)
+      set g : ℕ → ℂ := fun i => if i = 0 then complex.sub (f 0) c_val else f i with hg_def
+      have hg_eval : ∀ z : ℂ, cpoly_eval g (m + 1) z = complex.sub (cpoly_eval f (m + 1) z) c_val
+        intro z; unfold cpoly_eval
+        have hsub : csum (m + 1) (fun i => complex.mul (g i) (cpow_nat z i)) =
+            complex.sub (csum (m + 1) (fun i => complex.mul (f i) (cpow_nat z i)))
+                        (csum (m + 1) (fun i => if i = 0 then c_val else complex.zero))
+          rw [← csum.sub]; apply csum.congr; intro i _
+          rw [hg_def]
+          by_cases hi0 : i = 0
+          · rw [if_pos hi0, if_pos hi0, hi0]
+            have hz0 : cpow_nat z 0 = complex.one := by rfl
+            rw [hz0]; apply complex.ext <;> simp <;> ring
+          · rw [if_neg hi0, if_neg hi0]; apply complex.ext <;> simp <;> ring
+        rw [hsub, csum.single (m + 1) 0 (fun _ => c_val) (by omega)]
+      have hg_gn : rouv.gauss_norm v 1 g (m + 1) = M
+        set h0_poly : ℕ → ℂ := fun i => if i = 0 then c_val else complex.zero with hh0_def
+        have hgf : ∀ i < m + 1, g i = complex.sub (f i) (h0_poly i)
+          intro i _; rw [hg_def, hh0_def]
+          by_cases hi0 : i = 0
+          · rw [if_pos hi0, if_pos hi0, hi0]
+          · rw [if_neg hi0, if_neg hi0]; apply complex.ext <;> simp <;> ring
+        have hgn_h0 : rouv.gauss_norm v 1 h0_poly (m + 1) < M
+          have hle : rouv.gauss_norm v 1 h0_poly (m + 1) ≤ v c_val
+            apply (rouv.gauss_norm_le_iff v hv 1 (by linarith) h0_poly (m + 1) (v c_val) (hv.1.2.2.1 c_val)).mpr
+            intro i _; rw [rouv.one_pow, mul_one.real, hh0_def]
+            by_cases hi0 : i = 0
+            · rw [if_pos hi0]; linarith
+            · rw [if_neg hi0, hv.1.1]; exact hv.1.2.2.1 c_val
+          linarith
+        rw [hM_def] at hgn_h0
+        rw [rouv.gauss_norm_congr v 1 g (fun i => complex.sub (f i) (h0_poly i)) (m + 1) hgf,
+            rouv.gauss_norm_sub_eq_left_of_gt v hv 1 (by linarith) f h0_poly (m + 1) hgn_h0, ← hM_def]
+      have hg_root : cpoly_eval g ((m - 1) + 2) (w m) = complex.zero
+        have hm1 : (m - 1) + 2 = m + 1 := by omega
+        rw [hm1, hg_eval (w m), hcv_def, complex.sub_self]
+      obtain ⟨q, _, hq_eval⟩ := cpoly.exists_factor_of_root (m - 1) g (w m) hg_root
+      have hm1 : (m - 1) + 1 = m := by omega
+      have hm2 : (m - 1) + 2 = m + 1 := by omega
+      rw [hm2, hm1] at hq_eval
+      have hq_gn : rouv.gauss_norm v 1 q m = M
+        set lin := rouv.cpoly_linear (w m) with hlin_def
+        set prod := cpoly_mul lin q 2 m with hprod_def
+        have hgeval : ∀ z : ℂ, cpoly_eval (cpoly_pad g (m + 1)) (2 + m) z = cpoly_eval prod (2 + m) z
+          intro z
+          rw [cpoly_eval.pad_eq g (m + 1) (2 + m) (by omega) z, hq_eval z,
+              hprod_def, cpoly_eval.mul_len lin q 2 m z, hlin_def, rouv.cpoly_eval_linear]
+        have hceq := cpoly.eq_of_all_eval_eq (2 + m) (cpoly_pad g (m + 1)) prod hgeval
+        have hgn_eq : rouv.gauss_norm v 1 (cpoly_pad g (m + 1)) (2 + m) = rouv.gauss_norm v 1 prod (2 + m) :=
+          rouv.gauss_norm_congr v 1 _ _ (2 + m) hceq
+        have hgn_l : rouv.gauss_norm v 1 (cpoly_pad g (m + 1)) (2 + m) = M
+          rw [rouv.gauss_norm_pad v hv 1 (by linarith) _ (m + 1) (2 + m) (by omega)
+                (by intro i hi _; unfold cpoly_pad; rw [if_neg (by omega)])]
+          rw [rouv.gauss_norm_congr v 1 (cpoly_pad g (m + 1)) g (m + 1) (by intro i hi; unfold cpoly_pad; rw [if_pos hi])]
+          exact hg_gn
+        have hgn_r : rouv.gauss_norm v 1 prod (2 + m) = rouv.gauss_norm v 1 q m
+          rw [hprod_def, rouv.gauss_norm_mul v hv 1 (by linarith) 2 m lin q,
+              hlin_def, rouv.gauss_norm_linear v hv 1 (by linarith) (w m),
+              max_eq_right.real _ 1 (hw_le m (by omega)), one_mul.real]
+        linarith
+      obtain ⟨a0, ha0, hqa0⟩ := ihm (by omega) q w
+        (by intro a ha; exact hw_le a (by omega))
+        (by intro a ha b hb hab; exact hw_sep a (by omega) b (by omega) hab)
+      have hq_ev_a0 := hq_eval (w a0)
+      rw [hg_eval (w a0)] at hq_ev_a0
+      have hv_eq : v (complex.sub (cpoly_eval f (m + 1) (w a0)) c_val) = v (cpoly_eval q m (w a0))
+        rw [hq_ev_a0, hv.1.2.2.2, hw_sep a0 (by omega) m (by omega) (by omega), one_mul.real]
+      have hlt_sub : v (complex.sub (cpoly_eval f (m + 1) (w a0)) c_val) < M
+        have htri := rouv.ult_sub_le v hv (cpoly_eval f (m + 1) (w a0)) c_val
+        have h1 := hall_lt a0 (by omega)
+        have hmax : max (v (cpoly_eval f (m + 1) (w a0))) (v c_val) < M
+          by_cases hc : v (cpoly_eval f (m + 1) (w a0)) ≤ v c_val
+          · rw [max_eq_right.real _ _ hc]; exact hcv_lt
+          · rw [max_eq_left.real _ _ (by linarith)]; exact h1
+        linarith
+      linarith
+
++ rouv.exists_unit_eval_ge_gauss_norm (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (K : ℕ) (deg : ℕ → ℕ) (F : ℕ → ℕ → ℂ) :
+    ∃ z : ℂ, v z = 1 ∧
+      ∀ k < K, ∀ i < deg k, v (F k i) ≤ v (cpoly_eval (F k) (deg k) z)
+  set F_nz : ℕ → ℕ → ℂ := fun k =>
+    if 0 < rouv.gauss_norm v 1 (F k) (deg k) then F k else rouv.cpoly_one with hFnz_def
+  set deg_nz : ℕ → ℕ := fun k =>
+    if 0 < rouv.gauss_norm v 1 (F k) (deg k) then deg k else 1 with hdegnz_def
+  set P := rouv.cpoly_prod F_nz deg_nz K with hP_def
+  set LP := rouv.cpoly_prod_len deg_nz K with hLP_def
+  have hLP_pos : 1 ≤ LP
+    rw [hLP_def]
+    have hrec : ∀ s : ℕ, 1 ≤ rouv.cpoly_prod_len deg_nz s
+      intro s; induction s with u ihu
+      · rw [rouv.cpoly_prod_len_zero]; omega
+      · rw [succ_eq_add_one.nat, rouv.cpoly_prod_len_succ]; omega
+    exact hrec K
+  obtain ⟨w, hw_unit, hw_sep⟩ := is_ultrametric_norm.exists_separated_units v hv LP
+  obtain ⟨a0, ha0, hPa0⟩ := rv_exists_eval_ge_gauss_single v hv LP hLP_pos P w
+    (by intro a ha; rw [hw_unit a ha]; linarith) hw_sep
+  set z := w a0 with hz_def
+  have hvz1 : v z = 1 := by rw [hz_def]; exact hw_unit a0 ha0
+  have hgn_nz_pos : ∀ k < K, 0 < rouv.gauss_norm v 1 (F_nz k) (deg_nz k)
+    intro k _
+    by_cases hpos : 0 < rouv.gauss_norm v 1 (F k) (deg k)
+    · rw [hFnz_def, if_pos hpos, hdegnz_def, if_pos hpos]; exact hpos
+    · rw [hFnz_def, if_neg hpos, hdegnz_def, if_neg hpos, rouv.gauss_norm_one v hv 1]; linarith
+  have hev_nz_le : ∀ k < K, v (cpoly_eval (F_nz k) (deg_nz k) z) ≤ rouv.gauss_norm v 1 (F_nz k) (deg_nz k)
+    intro k _
+    exact rouv.ult_cpoly_eval_le_gauss v hv 1 (by linarith) (F_nz k) (deg_nz k) z (by linarith)
+  have hprod_ge : (∏ k < K, rouv.gauss_norm v 1 (F_nz k) (deg_nz k)) ≤
+      ∏ k < K, v (cpoly_eval (F_nz k) (deg_nz k) z)
+    rw [hP_def, hLP_def, rouv.gauss_norm_prod v hv 1 (by linarith), rouv.cpoly_prod_eval, rouv.ult_cprod_c v hv] at hPa0
+    exact hPa0
+  have hev_nz_ge : ∀ k < K, rouv.gauss_norm v 1 (F_nz k) (deg_nz k) ≤ v (cpoly_eval (F_nz k) (deg_nz k) z)
+    intro k hk
+    by_contra hlt
+    have hlt_k : v (cpoly_eval (F_nz k) (deg_nz k) z) < rouv.gauss_norm v 1 (F_nz k) (deg_nz k) := by linarith
+    have hprod_lt : (∏ j < K, v (cpoly_eval (F_nz j) (deg_nz j) z)) <
+        ∏ j < K, rouv.gauss_norm v 1 (F_nz j) (deg_nz j)
+      have hrec : ∀ s ≤ K,
+          (k < s → (∏ j < s, v (cpoly_eval (F_nz j) (deg_nz j) z)) < ∏ j < s, rouv.gauss_norm v 1 (F_nz j) (deg_nz j)) ∧
+          (s ≤ k → (∏ j < s, v (cpoly_eval (F_nz j) (deg_nz j) z)) ≤ ∏ j < s, rouv.gauss_norm v 1 (F_nz j) (deg_nz j))
+        intro s; induction s with hs0 u ihu hs
+        · refine ⟨by intro h; omega, by intro _; simp⟩
+        · rw [succ_eq_add_one.nat] at hs ⊢
+          have ihp := ihu (by omega)
+          have hpos_g : ∀ m ≤ K, 0 < ∏ j < m, rouv.gauss_norm v 1 (F_nz j) (deg_nz j)
+            intro m; induction m with hm0 q' ihq hm
+            · simp
+            · rw [succ_eq_add_one.nat] at hm ⊢; simp
+              exact mul_pos.real _ _ (ihq (by omega)) (hgn_nz_pos q' (by omega))
+          have hnn_e : ∀ m ≤ K, 0 ≤ ∏ j < m, v (cpoly_eval (F_nz j) (deg_nz j) z)
+            intro m; induction m with hm0 q' ihq hm
+            · simp
+            · rw [succ_eq_add_one.nat] at hm ⊢; simp
+              exact mul_nonneg.real _ _ (ihq (by omega)) (hv.1.2.2.1 (cpoly_eval (F_nz q') (deg_nz q') z))
+          refine ⟨?_, ?_⟩
+          · intro hku; simp
+            by_cases huk : u = k
+            · rw [huk]
+              have h1 := ihp.2 (by omega)
+              have h2 := mul_le_mul_of_nonneg_right.real _ _ _ h1 (hv.1.2.2.1 (cpoly_eval (F_nz k) (deg_nz k) z))
+              have h3 := mul_lt_mul_of_pos_left.real _ _ _ hlt_k (hpos_g u (by omega))
+              rw [huk] at h2 h3; linarith
+            · have h1 := ihp.1 (by omega)
+              have h2 := hev_nz_le u (by omega)
+              have h3 := mul_le_mul_of_nonneg_left.real _ _ (∏ j < u, v (cpoly_eval (F_nz j) (deg_nz j) z)) h2 (hnn_e u (by omega))
+              have h4 := mul_lt_mul_of_pos_right.real _ _ (rouv.gauss_norm v 1 (F_nz u) (deg_nz u)) h1 (hgn_nz_pos u (by omega))
+              linarith
+          · intro huk; simp
+            have h1 := ihp.2 (by omega)
+            have h2 := hev_nz_le u (by omega)
+            have h3 := mul_le_mul_of_nonneg_right.real _ _ _ h1 (hv.1.2.2.1 (cpoly_eval (F_nz u) (deg_nz u) z))
+            have h4 := mul_le_mul_of_nonneg_left.real _ _ (∏ j < u, rouv.gauss_norm v 1 (F_nz j) (deg_nz j)) h2 (by linarith [hpos_g u (by omega)])
+            linarith
+      exact (hrec K (by omega)).1 hk
+    linarith
+  refine ⟨z, hvz1, ?_⟩
+  intro k hk i hi
+  by_cases hpos : 0 < rouv.gauss_norm v 1 (F k) (deg k)
+  · have h1 := hev_nz_ge k hk
+    rw [hFnz_def, if_pos hpos, hdegnz_def, if_pos hpos] at h1
+    have h2 := rouv.le_gauss_norm v hv 1 (by linarith) (F k) (deg k) i hi
+    rw [rouv.one_pow, mul_one.real] at h2
+    linarith
+  · have hgn0 : rouv.gauss_norm v 1 (F k) (deg k) = 0 := by
+      have hnn := rouv.gauss_norm_nonneg v hv 1 (by linarith) (F k) (deg k); linarith
+    have hle := rouv.le_gauss_norm v hv 1 (by linarith) (F k) (deg k) i hi
+    rw [rouv.one_pow, mul_one.real, hgn0] at hle
+    have hnn := hv.1.2.2.1 (cpoly_eval (F k) (deg k) z)
+    linarith
+
+-- ============================================================================
+-- FLAGSHIP 7.1C: ARBITRARY-DEGREE MULTIVARIATE INTEGRAL EVALUATION
+--   (`Lib/CM/LocalHeight/IsogenyIntegrality.lean:67`, `exists_val_coeff_le_val_eval`)
+-- ============================================================================
++ rouv.exists_val_coeff_le_val_eval (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (q : ℕ) :
+    ∀ (K : ℕ) (M : ℕ → ℕ) (coeff : ℕ → ℕ → ℂ) (exp : ℕ → ℕ → ℕ → ℕ),
+      (∀ k < K, ∀ m1 < M k, ∀ m2 < M k, (∀ j < q, exp k m1 j = exp k m2 j) → m1 = m2) →
+      ∃ y : ℕ → ℂ, (∀ j < q, v (y j) = 1) ∧
+        ∀ k < K, ∀ m < M k, v (coeff k m) ≤ v (rouv.mpoly_eval (M k) q (coeff k) (exp k) y)
+  induction q with K M coeff exp huniq s ihs K M coeff exp huniq
+  · refine ⟨fun _ => complex.one, by intro j hj; omega, ?_⟩
+    intro k hk m hm
+    unfold rouv.mpoly_eval
+    have huniq_k : ∀ m' < M k, m' = m := by
+      intro m' hm'; exact huniq k hk m' hm' m hm (by intro j hj; omega)
+    have hcon : csum (M k) (fun m' => complex.mul (coeff k m') (cprod_c 0 (fun j => cpow_nat complex.one (exp k m' j)))) =
+        csum (M k) (fun m' => if m' = m then coeff k m else complex.zero)
+      apply csum.congr; intro m' hm'
+      have heq := huniq_k m' hm'
+      rw [heq, if_pos (by rfl), cprod_c.zero_eq, complex.mul_one]
+    rw [hcon, csum.single (M k) m (fun _ => coeff k m) hm]; linarith
+  · rw [succ_eq_add_one.nat] at huniq ⊢
+    set Emax := 1 + ∑ k < K, ∑ m < M k, exp k m s with hEmax_def
+    have hEmax_pos : 0 < Emax := by rw [hEmax_def]; omega
+    have hEmax_gt : ∀ k < K, ∀ m < M k, exp k m s < Emax
+      intro k hk m hm; rw [hEmax_def]
+      have h1 : exp k m s ≤ ∑ m' < M k, exp k m' s
+        have hrec : ∀ p ≤ M k, m < p → exp k m s ≤ ∑ m' < p, exp k m' s
+          intro p; induction p with hp0 hm0 p' ihp' hp hmp
+          · omega
+          · rw [succ_eq_add_one.nat] at hp hmp ⊢; simp
+            by_cases hmp' : m = p'
+            · rw [hmp']; omega
+            · have h2 := ihp' (by omega) (by omega); omega
+        exact hrec (M k) (by omega) hm
+      have h2 : (∑ m' < M k, exp k m' s) ≤ ∑ k' < K, ∑ m' < M k', exp k' m' s
+        have hrec : ∀ p ≤ K, k < p → (∑ m' < M k, exp k m' s) ≤ ∑ k' < p, ∑ m' < M k', exp k' m' s
+          intro p; induction p with hp0 hk0 p' ihp' hp hkp
+          · omega
+          · rw [succ_eq_add_one.nat] at hp hkp ⊢; simp
+            by_cases hkp' : k = p'
+            · rw [hkp']; omega
+            · have h3 := ihp' (by omega) (by omega); omega
+        exact hrec K (by omega) hk
+      omega
+    set M_sub : ℕ → ℕ := fun idx => M (idx / Emax) with hMsub_def
+    set coeff_sub : ℕ → ℕ → ℂ := fun idx m =>
+      if exp (idx / Emax) m s = idx % Emax then coeff (idx / Emax) m else complex.zero with hcsub_def
+    set exp_sub : ℕ → ℕ → ℕ → ℕ := fun idx m j => exp (idx / Emax) m j with hesub_def
+    have huniq_sub : ∀ idx < K * Emax, ∀ m1 < M_sub idx, ∀ m2 < M_sub idx,
+        (∀ j < s, exp_sub idx m1 j = exp_sub idx m2 j) →
+        exp (idx / Emax) m1 s = idx % Emax → exp (idx / Emax) m2 s = idx % Emax → m1 = m2
+      intro idx hidx m1 hm1 m2 hm2 heq h1 h2
+      have hk_lt : idx / Emax < K
+        by_contra hge
+        have hdm := div_add_mod.nat idx Emax
+        have h3 : Emax * K ≤ Emax * (idx / Emax) := by nlinarith
+        linarith
+      rw [hMsub_def] at hm1 hm2
+      apply huniq (idx / Emax) hk_lt m1 hm1 m2 hm2
+      intro j hj
+      by_cases hjs : j = s
+      · rw [hjs, h1, h2]
+      · have heqj := heq j (by omega); rw [hesub_def] at heqj; exact heqj
+    -- Drop zero terms with exp m s ≠ d by compressing each (k, d) to its exact nonzero indices
+    -- Actually, we can simply shift the s-variable exponents cleanly: since exp_sub may collide on
+    -- zero-coefficient terms, we build a filtered index list of terms where exp k m s = d!
+    set cnt : ℕ → ℕ → ℕ → ℕ := fun k d => fun p =>
+      ∑ m < p, if exp k m s = d then 1 else 0 with hcnt_def
+    have hfilter : ∀ k d, ∃ (Mf : ℕ) (idx_map : ℕ → ℕ),
+        (∀ a < Mf, idx_map a < M k ∧ exp k (idx_map a) s = d) ∧
+        (∀ a < Mf, ∀ b < Mf, idx_map a = idx_map b → a = b) ∧
+        (∀ m < M k, exp k m s = d → ∃ a < Mf, idx_map a = m) ∧
+        (∀ f : ℕ → ℂ, csum (M k) (fun m => if exp k m s = d then f m else complex.zero) =
+          csum Mf (fun a => f (idx_map a)))
+      intro k d
+      have hrec : ∀ p : ℕ, ∃ (Mf : ℕ) (idx_map : ℕ → ℕ),
+          (∀ a < Mf, idx_map a < p ∧ exp k (idx_map a) s = d) ∧
+          (∀ a < Mf, ∀ b < Mf, idx_map a = idx_map b → a = b) ∧
+          (∀ m < p, exp k m s = d → ∃ a < Mf, idx_map a = m) ∧
+          (∀ f : ℕ → ℂ, csum p (fun m => if exp k m s = d then f m else complex.zero) =
+            csum Mf (fun a => f (idx_map a)))
+        intro p; induction p with u ihu
+        · refine ⟨0, fun _ => 0, by intro a ha; omega, by intro a ha; omega, by intro m hm; omega, ?_⟩
+          intro f; rw [csum.zero, csum.zero]
+        · rw [succ_eq_add_one.nat]
+          obtain ⟨Mf, im, him_lt, him_inj, him_surj, him_sum⟩ := ihu
+          by_cases hmatch : exp k u s = d
+          · refine ⟨Mf + 1, fun a => if a = Mf then u else im a, ?_, ?_, ?_, ?_⟩
+            · intro a ha
+              by_cases ham : a = Mf
+              · rw [if_pos ham]; exact ⟨by omega, hmatch⟩
+              · rw [if_neg ham]; have h1 := him_lt a (by omega); exact ⟨by omega, h1.2⟩
+            · intro a ha b hb hab
+              by_cases ham : a = Mf
+              · by_cases hbm : b = Mf
+                · omega
+                · rw [if_pos ham, if_neg hbm] at hab
+                  have h1 := (him_lt b (by omega)).1; omega
+              · by_cases hbm : b = Mf
+                · rw [if_neg ham, if_pos hbm] at hab
+                  have h1 := (him_lt a (by omega)).1; omega
+                · rw [if_neg ham, if_neg hbm] at hab
+                  exact him_inj a (by omega) b (by omega) hab
+            · intro m hm hmd
+              by_cases hmu : m = u
+              · exact ⟨Mf, by omega, by rw [if_pos (by rfl), hmu]⟩
+              · obtain ⟨a, ha, ham⟩ := him_surj m (by omega) hmd
+                exact ⟨a, by omega, by rw [if_neg (by omega), ham]⟩
+            · intro f
+              rw [csum.succ, if_pos hmatch, him_sum f, csum.succ, if_pos (by rfl)]
+              have hcon : csum Mf (fun a => f (if a = Mf then u else im a)) = csum Mf (fun a => f (im a))
+                apply csum.congr; intro a ha; rw [if_neg (by omega)]
+              rw [hcon]
+          · refine ⟨Mf, im, ?_, him_inj, ?_, ?_⟩
+            · intro a ha; have h1 := him_lt a ha; exact ⟨by omega, h1.2⟩
+            · intro m hm hmd
+              have hmu : m ≠ u := by intro heq; rw [heq] at hmd; exact hmatch hmd
+              exact him_surj m (by omega) hmd
+            · intro f
+              rw [csum.succ, if_neg hmatch, complex.add_zero, him_sum f]
+      exact hrec (M k)
+    set Mf_fn : ℕ → ℕ := fun idx =>
+      choice (fun Mf => ∃ idx_map : ℕ → ℕ,
+        (∀ a < Mf, idx_map a < M (idx / Emax) ∧ exp (idx / Emax) (idx_map a) s = idx % Emax) ∧
+        (∀ a < Mf, ∀ b < Mf, idx_map a = idx_map b → a = b) ∧
+        (∀ m < M (idx / Emax), exp (idx / Emax) m s = idx % Emax → ∃ a < Mf, idx_map a = m) ∧
+        (∀ f : ℕ → ℂ, csum (M (idx / Emax)) (fun m => if exp (idx / Emax) m s = idx % Emax then f m else complex.zero) =
+          csum Mf (fun a => f (idx_map a)))) with hMf_def
+    have hMf_ex : ∀ idx, ∃ idx_map : ℕ → ℕ,
+        (∀ a < Mf_fn idx, idx_map a < M (idx / Emax) ∧ exp (idx / Emax) (idx_map a) s = idx % Emax) ∧
+        (∀ a < Mf_fn idx, ∀ b < Mf_fn idx, idx_map a = idx_map b → a = b) ∧
+        (∀ m < M (idx / Emax), exp (idx / Emax) m s = idx % Emax → ∃ a < Mf_fn idx, idx_map a = m) ∧
+        (∀ f : ℕ → ℂ, csum (M (idx / Emax)) (fun m => if exp (idx / Emax) m s = idx % Emax then f m else complex.zero) =
+          csum (Mf_fn idx) (fun a => f (idx_map a)))
+      intro idx; rw [hMf_def]
+      exact choice.spec _ (hfilter (idx / Emax) (idx % Emax))
+    set im_fn : ℕ → ℕ → ℕ := fun idx => choice (fun idx_map : ℕ → ℕ =>
+        (∀ a < Mf_fn idx, idx_map a < M (idx / Emax) ∧ exp (idx / Emax) (idx_map a) s = idx % Emax) ∧
+        (∀ a < Mf_fn idx, ∀ b < Mf_fn idx, idx_map a = idx_map b → a = b) ∧
+        (∀ m < M (idx / Emax), exp (idx / Emax) m s = idx % Emax → ∃ a < Mf_fn idx, idx_map a = m) ∧
+        (∀ f : ℕ → ℂ, csum (M (idx / Emax)) (fun m => if exp (idx / Emax) m s = idx % Emax then f m else complex.zero) =
+          csum (Mf_fn idx) (fun a => f (idx_map a)))) with him_def
+    have him_spec : ∀ idx,
+        (∀ a < Mf_fn idx, im_fn idx a < M (idx / Emax) ∧ exp (idx / Emax) (im_fn idx a) s = idx % Emax) ∧
+        (∀ a < Mf_fn idx, ∀ b < Mf_fn idx, im_fn idx a = im_fn idx b → a = b) ∧
+        (∀ m < M (idx / Emax), exp (idx / Emax) m s = idx % Emax → ∃ a < Mf_fn idx, im_fn idx a = m) ∧
+        (∀ f : ℕ → ℂ, csum (M (idx / Emax)) (fun m => if exp (idx / Emax) m s = idx % Emax then f m else complex.zero) =
+          csum (Mf_fn idx) (fun a => f (im_fn idx a)))
+      intro idx; rw [him_def]; exact choice.spec _ (hMf_ex idx)
+    set c_f : ℕ → ℕ → ℂ := fun idx a => coeff (idx / Emax) (im_fn idx a) with hcf_def
+    set e_f : ℕ → ℕ → ℕ → ℕ := fun idx a j => exp (idx / Emax) (im_fn idx a) j with hef_def
+    have huniq_f : ∀ idx < K * Emax, ∀ a1 < Mf_fn idx, ∀ a2 < Mf_fn idx,
+        (∀ j < s, e_f idx a1 j = e_f idx a2 j) → a1 = a2
+      intro idx hidx a1 ha1 a2 ha2 heq
+      have hs1 := (him_spec idx).1 a1 ha1
+      have hs2 := (him_spec idx).1 a2 ha2
+      have hm_eq := huniq_sub idx hidx (im_fn idx a1) (by rw [hMsub_def]; exact hs1.1) (im_fn idx a2) (by rw [hMsub_def]; exact hs2.1)
+        (by intro j hj; rw [hesub_def]; have h := heq j hj; rw [hef_def] at h; exact h) hs1.2 hs2.2
+      exact (him_spec idx).2.1 a1 ha1 a2 ha2 hm_eq
+    obtain ⟨y0, hy0_unit, hy0_eval⟩ := ihs (K * Emax) Mf_fn c_f e_f huniq_f
+    set F_uni : ℕ → ℕ → ℂ := fun k d =>
+      csum (M k) (fun m => if exp k m s = d then
+        complex.mul (coeff k m) (cprod_c s (fun j => cpow_nat (y0 j) (exp k m j))) else complex.zero) with hFuni_def
+    obtain ⟨ys, hys_unit, hys_eval⟩ := rouv.exists_unit_eval_ge_gauss_norm v hv K (fun _ => Emax) F_uni
+    set y : ℕ → ℂ := fun j => if j = s then ys else y0 j with hy_def
+    refine ⟨y, ?_, ?_⟩
+    · intro j hj
+      by_cases hjs : j = s
+      · rw [hy_def, if_pos hjs]; exact hys_unit
+      · rw [hy_def, if_neg hjs]; exact hy0_unit j (by omega)
+    · intro k hk m hm
+      set d := exp k m s with hd_def
+      have hd_lt : d < Emax := by rw [hd_def]; exact hEmax_gt k hk m hm
+      set idx := k * Emax + d with hidx_def
+      have hidx_lt : idx < K * Emax
+        have h1 : k * Emax + Emax ≤ K * Emax := by nlinarith
+        omega
+      have hdm := div_mod_unique.nat idx Emax k d (by rw [hidx_def]; nlinarith) hd_lt
+      have hdiv : idx / Emax = k := hdm.1.symm
+      have hmod : idx % Emax = d := hdm.2.symm
+      obtain ⟨a0, ha0, hma0⟩ := (him_spec idx).2.2.1 m (by rw [hdiv]; exact hm) (by rw [hdiv, hmod]; exact hd_def.symm)
+      have hstep1 := hy0_eval idx hidx_lt a0 ha0
+      have heval_eq : rouv.mpoly_eval (Mf_fn idx) s (c_f idx) (e_f idx) y0 = F_uni k d
+        unfold rouv.mpoly_eval
+        have h1 := (him_spec idx).2.2.2 (fun m' => complex.mul (coeff k m') (cprod_c s (fun j => cpow_nat (y0 j) (exp k m' j))))
+        rw [hdiv, hmod] at h1
+        rw [hFuni_def, h1]
+        apply csum.congr; intro a _
+        rw [hcf_def, hdiv]
+        have hcp : cprod_c s (fun j => cpow_nat (y0 j) (e_f idx a j)) = cprod_c s (fun j => cpow_nat (y0 j) (exp k (im_fn idx a) j))
+          apply cprod_c.congr; intro j _; rw [hef_def, hdiv]
+        rw [hcp]
+      rw [heval_eq, hcf_def, hdiv, hma0] at hstep1
+      have hstep2 := hys_eval k hk d hd_lt
+      have hpoly_eq : cpoly_eval (F_uni k) Emax ys = rouv.mpoly_eval (M k) (s + 1) (coeff k) (exp k) y
+        unfold cpoly_eval rouv.mpoly_eval
+        have hsw : csum Emax (fun d' => complex.mul (F_uni k d') (cpow_nat ys d')) =
+            csum Emax (fun d' => csum (M k) (fun m' =>
+              if exp k m' s = d' then
+                complex.mul (complex.mul (coeff k m') (cprod_c s (fun j => cpow_nat (y0 j) (exp k m' j)))) (cpow_nat ys d')
+              else complex.zero))
+          apply csum.congr; intro d' _
+          rw [hFuni_def, ← csum.scale_right]
+          apply csum.congr; intro m' _
+          by_cases hmd : exp k m' s = d'
+          · rw [if_pos hmd, if_pos hmd]
+          · rw [if_neg hmd, if_neg hmd, complex.zero_mul]
+        rw [hsw, csum.swap]
+        apply csum.congr; intro m' hm'
+        have hsing : csum Emax (fun d' =>
+            if exp k m' s = d' then
+              complex.mul (complex.mul (coeff k m') (cprod_c s (fun j => cpow_nat (y0 j) (exp k m' j)))) (cpow_nat ys d')
+            else complex.zero) =
+            csum Emax (fun d' =>
+              if d' = exp k m' s then
+                complex.mul (complex.mul (coeff k m') (cprod_c s (fun j => cpow_nat (y0 j) (exp k m' j)))) (cpow_nat ys (exp k m' s))
+              else complex.zero)
+          apply csum.congr; intro d' _
+          by_cases hmd : d' = exp k m' s
+          · rw [if_pos hmd.symm, if_pos hmd, hmd]
+          · have hneq : exp k m' s ≠ d' := by intro h; exact hmd h.symm
+            rw [if_neg hneq, if_neg hmd]
+        rw [hsing, csum.single Emax (exp k m' s) _ (hEmax_gt k hk m' hm'), cprod_c.succ_eq]
+        have hcp : cprod_c s (fun j => cpow_nat (y0 j) (exp k m' j)) = cprod_c s (fun j => cpow_nat (y j) (exp k m' j))
+          apply cprod_c.congr; intro j hj; rw [hy_def, if_neg (by omega)]
+        rw [hcp, hy_def, if_pos (by rfl)]; apply complex.ext <;> simp <;> ring
+      rw [hpoly_eq] at hstep2
+      linarith

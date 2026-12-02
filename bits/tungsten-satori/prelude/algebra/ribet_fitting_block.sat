@@ -1,0 +1,1114 @@
+-- First-Order Ribet Fitting Block, Ordered Product Congruence, and Block Determinants:
+--
+--   1. `ribet.has_triangle_cost` and `ribet.exists_mem_fitting_ideal_block`
+--      (`New/Selmer/RibetFirstOrder.lean:20-55`):
+--      Given an O-algebra R with constant-coefficient retraction c0 : R → O and variables
+--      X_0, ..., X_{J-1} in ker(c0), an R-submodule N ⊆ R^d containing p·Φ(O^n), Φ(z(s_g)) - e_g,
+--      Φ(z(τ_{j,±})) - X_j · Φ(z(φ_{j,±})), and X_i · R^d for i ∉ I below a member of I:
+--      under `HasTriangleCost` for `formsMod` with bound b, there exists G ∈ R such that
+--      c0(G) ≠ 0, v(c0(G)) ≤ b + (|I| + d) · v(C), and G · ∏_{j ∈ I} X_j ∈ Fitt(N).
+--   2. `ribet.ordered_prod_mod_ideal` (`New/Selmer/RibetFirstOrder.lean:219-223`):
+--      Ordered product telescoping congruence modulo an ideal Q: if d_e + ζ_e = g_e · X_e
+--      and (∏_{e' < e} X_{e'}) · ζ_e ∈ Q for all e < t, then
+--      (∏_{e < t} g_e) · (∏_{e < t} X_e) - ∏_{e < t} d_e ∈ Q.
+--   3. Block-matrix determinant identities over any `SubCommRing`:
+--      - `ribet.det_schur_one_block` (Schur complement for [[I, B], [C, D]],
+--        `RibetFirstOrder.lean:212-218`),
+--      - `ribet.det_perm_conj` (conjugation invariance under any index bijection),
+--      - `ribet.det_block_diag_flatten` (block-diagonal flattening factorization
+--        `det(flatten(diag(A, d_0, ..., d_{t-1}))) = det(flatten A) · ∏_{e < t} det(d_e)`,
+--        `RibetFirstOrder.lean:165-169`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.fitting_duality_tilting
+
+-- ============================================================================
+-- SECTION 1: Helper Product / Basis Lemmas and `exists_mem_fitting_ideal_block`
+--            (`New/Selmer/RibetFirstOrder.lean:20-55`)
+-- ============================================================================
+
++ ribet.scr_prod_mul (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (f g : ℕ → α) :
+    ∀ k : ℕ, (∀ i < k, R (f i)) → (∀ i < k, R (g i)) →
+      scr.prod r1 rmul k (fun i => rmul (f i) (g i)) =
+      rmul (scr.prod r1 rmul k f) (scr.prod r1 rmul k g)
+  apply nat.induct (fun k => (∀ i < k, R (f i)) → (∀ i < k, R (g i)) →
+      scr.prod r1 rmul k (fun i => rmul (f i) (g i)) = rmul (scr.prod r1 rmul k f) (scr.prod r1 rmul k g))
+  · intro _ _; rw [scr.prod_zero, scr.prod_zero, scr.prod_zero, hR.one_mul r1 hR.one_mem]
+  · intro k ihk hf hg
+    rw [scr.prod_succ, scr.prod_succ, scr.prod_succ, ihk (fun i hi => hf i (by omega)) (fun i hi => hg i (by omega))]
+    have hpf := scr.prod_mem R r0 r1 radd rneg rmul hR k f (fun i hi => hf i (by omega))
+    have hpg := scr.prod_mem R r0 r1 radd rneg rmul hR k g (fun i hi => hg i (by omega))
+    have hfk := hf k (by omega); have hgk := hg k (by omega)
+    rw [hR.mul_assoc _ _ _ hpf hpg (hR.mul_mem _ _ hfk hgk),
+        ← hR.mul_assoc _ _ _ hpg hfk hgk, hR.mul_comm _ _ hpg hfk,
+        hR.mul_assoc _ _ _ hfk hpg hgk, ← hR.mul_assoc _ _ _ hpf hfk (hR.mul_mem _ _ hpg hgk)]
+
++ ribet.scr_prod_const (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    ∀ k : ℕ, scr.prod r1 rmul k (fun _ => a) = scr.pow r1 rmul a k
+  apply nat.induct (fun k => scr.prod r1 rmul k (fun _ => a) = scr.pow r1 rmul a k)
+  · rw [scr.prod_zero, scr.pow_zero]
+  · intro k ihk; rw [scr.prod_succ, scr.pow_succ, ihk]
+
++ ribet.scr_prod_congr (r1 : α) (rmul : α → α → α) (f g : ℕ → α) :
+    ∀ k : ℕ, (∀ i < k, f i = g i) → scr.prod r1 rmul k f = scr.prod r1 rmul k g
+  apply nat.induct (fun k => (∀ i < k, f i = g i) → scr.prod r1 rmul k f = scr.prod r1 rmul k g)
+  · intro _; rw [scr.prod_zero, scr.prod_zero]
+  · intro k ihk h; rw [scr.prod_succ, scr.prod_succ, ihk (fun i hi => h i (by omega)), h k (by omega)]
+
++ ribet.add_val_pow (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) :
+    ∀ k : ℕ, scr.pow r1 rmul a k ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul a k) = k * fitd.add_val O r0 r1 rmul pi a
+  have hO := hD.val.dom.ring
+  apply nat.induct (fun k => scr.pow r1 rmul a k ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul a k) = k * fitd.add_val O r0 r1 rmul pi a)
+  · rw [scr.pow_zero, fitd.add_val_one O r0 r1 radd rneg rmul pi hD]
+    exact ⟨hD.val.dom.one_ne_zero, by omega⟩
+  · intro k ⟨hpk0, hpkv⟩
+    have hpk_O := scr.pow_mem O r0 r1 radd rneg rmul hO a ha k
+    have hmul0 : rmul (scr.pow r1 rmul a k) a ≠ r0
+      intro h0
+      have hd := hD.val.dom.mul_eq_zero _ a hpk_O ha h0
+      cases hd with h1 h2
+      · exact hpk0 h1
+      · exact ha0 h2
+    rw [scr.pow_succ]
+    refine ⟨hmul0, ?_⟩
+    rw [fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ a hpk_O ha hpk0 ha0, hpkv]
+    have hm : (k + 1) * fitd.add_val O r0 r1 rmul pi a = k * fitd.add_val O r0 r1 rmul pi a + fitd.add_val O r0 r1 rmul pi a := by ring
+    omega
+
+-- Canonical basis vector `e_r ∈ R^d`
++ ribet.dot_comm (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (u v : ℕ → α)
+    (hu : ∀ i < n, O (u i)) (hv : ∀ i < n, O (v i)) :
+    vmat.dot r0 radd rmul n u v = vmat.dot r0 radd rmul n v u
+  unfold vmat.dot
+  exact scr.sum_congr r0 radd n (fun i => rmul (u i) (v i)) (fun i => rmul (v i) (u i)) (fun i hi => hO.mul_comm (u i) (v i) (hu i hi) (hv i hi))
+
++ ribet.dot_add_left (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (u1 u2 v : ℕ → α)
+    (hu1 : ∀ i < n, O (u1 i)) (hu2 : ∀ i < n, O (u2 i)) (hv : ∀ i < n, O (v i)) :
+    vmat.dot r0 radd rmul n (fitd.vec_add radd u1 u2) v =
+    radd (vmat.dot r0 radd rmul n u1 v) (vmat.dot r0 radd rmul n u2 v)
+  have hu12 : ∀ i < n, O (fitd.vec_add radd u1 u2 i) := fun i hi => hO.add_mem _ _ (hu1 i hi) (hu2 i hi)
+  rw [ribet.dot_comm O r0 r1 radd rneg rmul hO n (fitd.vec_add radd u1 u2) v hu12 hv,
+      fitd.dot_add_right O r0 r1 radd rneg rmul hO n v u1 u2 hv hu1 hu2,
+      ribet.dot_comm O r0 r1 radd rneg rmul hO n v u1 hv hu1,
+      ribet.dot_comm O r0 r1 radd rneg rmul hO n v u2 hv hu2]
+
++ ribet.dot_neg_left (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (u v : ℕ → α)
+    (hu : ∀ i < n, O (u i)) (hv : ∀ i < n, O (v i)) :
+    vmat.dot r0 radd rmul n (fitd.vec_neg rneg u) v =
+    rneg (vmat.dot r0 radd rmul n u v)
+  have hun : ∀ i < n, O (fitd.vec_neg rneg u i) := fun i hi => hO.neg_mem _ (hu i hi)
+  rw [ribet.dot_comm O r0 r1 radd rneg rmul hO n (fitd.vec_neg rneg u) v hun hv,
+      fitd.dot_neg_right O r0 r1 radd rneg rmul hO n v u hv hu,
+      ribet.dot_comm O r0 r1 radd rneg rmul hO n v u hv hu]
+
+-> ribet.vec_basis (s0 s1 : β) (r : ℕ) : ℕ → β := fun i => if i = r then s1 else s0
+
++ ribet.vec_basis_mem (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul) (d r : ℕ) (hr : r < d) :
+    fitd.vec_mem R s0 d (ribet.vec_basis s0 s1 r)
+  refine ⟨?_, ?_⟩
+  · intro i _; unfold ribet.vec_basis
+    by_cases hir : i = r
+    · rw [if_pos hir]; exact hR.one_mem
+    · rw [if_neg hir]; exact hR.zero_mem
+  · intro i hi; unfold ribet.vec_basis; exact if_neg (by omega)
+
+-- Submodules of `γ → O` lifted modulo `p`:
+-- `ribet.pi_zero O r0 rmul p L` lifts `.pi L ⊥` inside `γ → O / (p)`
+-> ribet.pi_zero (O : α → Prop) (rmul : α → α → α) (p : α) (L : γ → Prop) (f : γ → α) : Prop :=
+  fitd.fun_mem O f ∧ (∀ g, L g → scr.dvd O rmul p (f g))
+
+-- `ribet.torsion_mod O rmul p C` lifts `torsionBy O (γ → O / (p)) C` inside `γ → O / (p)`
+-> ribet.torsion_mod (O : α → Prop) (rmul : α → α → α) (p C : α) (f : γ → α) : Prop :=
+  fitd.fun_mem O f ∧ (∀ g, scr.dvd O rmul p (rmul C (f g)))
+
++ ribet.is_submod_pi_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul) (p : α) (hp : O p) (L : γ → Prop) :
+    fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul)
+      (ribet.pi_zero O rmul p L)
+  refine ⟨fun f hf => hf.1, ⟨fun _ => hO.zero_mem, fun g _ => ⟨r0, hO.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hO p hp).symm⟩⟩, ?_, ?_, ?_⟩
+  · intro f1 f2 hf1 hf2
+    refine ⟨fun g => hO.add_mem _ _ (hf1.1 g) (hf2.1 g), ?_⟩
+    intro g hLg
+    obtain ⟨q1, hq1, heq1⟩ := hf1.2 g hLg
+    obtain ⟨q2, hq2, heq2⟩ := hf2.2 g hLg
+    unfold fitd.fun_add; rw [heq1, heq2, ← hO.left_distrib p q1 q2 hp hq1 hq2]
+    exact ⟨radd q1 q2, hO.add_mem q1 q2 hq1 hq2, rfl⟩
+  · intro f hf
+    refine ⟨fun g => hO.neg_mem _ (hf.1 g), ?_⟩
+    intro g hLg
+    obtain ⟨q, hq, heq⟩ := hf.2 g hLg
+    unfold fitd.fun_neg; rw [heq, ← SubCommRing.mul_neg O r0 r1 radd rneg rmul hO p q hp hq]
+    exact ⟨rneg q, hO.neg_mem q hq, rfl⟩
+  · intro a f ha hf
+    refine ⟨fun g => hO.mul_mem a _ ha (hf.1 g), ?_⟩
+    intro g hLg
+    obtain ⟨q, hq, heq⟩ := hf.2 g hLg
+    unfold fitd.fun_smul; rw [heq]
+    refine ⟨rmul a q, hO.mul_mem a q ha hq, ?_⟩
+    rw [← hO.mul_assoc a p q ha hp hq, hO.mul_comm a p ha hp, hO.mul_assoc p a q hp ha hq]
+
++ ribet.is_submod_torsion_mod (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul) (p C : α) (hp : O p) (hC : O C) :
+    fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul)
+      (ribet.torsion_mod O rmul p C)
+  refine ⟨fun f hf => hf.1, ⟨fun _ => hO.zero_mem, fun g => by unfold fitd.fun_zero; rw [SubCommRing.mul_zero O r0 r1 radd rneg rmul hO C hC]; exact ⟨r0, hO.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hO p hp).symm⟩⟩, ?_, ?_, ?_⟩
+  · intro f1 f2 hf1 hf2
+    refine ⟨fun g => hO.add_mem _ _ (hf1.1 g) (hf2.1 g), ?_⟩
+    intro g
+    obtain ⟨q1, hq1, heq1⟩ := hf1.2 g
+    obtain ⟨q2, hq2, heq2⟩ := hf2.2 g
+    unfold fitd.fun_add
+    rw [hO.left_distrib C _ _ hC (hf1.1 g) (hf2.1 g), heq1, heq2, ← hO.left_distrib p q1 q2 hp hq1 hq2]
+    exact ⟨radd q1 q2, hO.add_mem q1 q2 hq1 hq2, rfl⟩
+  · intro f hf
+    refine ⟨fun g => hO.neg_mem _ (hf.1 g), ?_⟩
+    intro g
+    obtain ⟨q, hq, heq⟩ := hf.2 g
+    unfold fitd.fun_neg
+    rw [SubCommRing.mul_neg O r0 r1 radd rneg rmul hO C _ hC (hf.1 g), heq, ← SubCommRing.mul_neg O r0 r1 radd rneg rmul hO p q hp hq]
+    exact ⟨rneg q, hO.neg_mem q hq, rfl⟩
+  · intro a f ha hf
+    refine ⟨fun g => hO.mul_mem a _ ha (hf.1 g), ?_⟩
+    intro g
+    obtain ⟨q, hq, heq⟩ := hf.2 g
+    unfold fitd.fun_smul
+    refine ⟨rmul a q, hO.mul_mem a q ha hq, ?_⟩
+    rw [← hO.mul_assoc C a (f g) hC ha (hf.1 g), hO.mul_comm C a hC ha,
+        hO.mul_assoc a C (f g) ha hC (hf.1 g), heq,
+        ← hO.mul_assoc a p q ha hp hq, hO.mul_comm a p ha hp, hO.mul_assoc p a q hp ha hq]
+
+-- `New/Selmer/RibetFirstOrder.lean:20-24`: `HasTriangleCost` lifted modulo `p`
+-> ribet.has_triangle_cost
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (Z : (γ → α) → Prop) (J : ℕ) (I_pred : ℕ → Prop) (τ1 τ2 φ1 φ2 : ℕ → γ) (p C : α) (b : ℕ) : Prop :=
+  ∃ (L : γ → Prop) (b1 : ℕ),
+    (∀ j < J, I_pred j → ∀ c, Z c → ribet.pi_zero O rmul p L c →
+      (∀ i < j, scr.dvd O rmul p (scr.sub radd rneg (c (τ1 i)) (c (τ2 i))) ∧
+        (I_pred i → scr.dvd O rmul p (scr.sub radd rneg (c (φ1 i)) (c (φ2 i))))) →
+      scr.dvd O rmul p (rmul C (scr.sub radd rneg (c (τ1 j)) (c (τ2 j))))) ∧
+    fitd.rel_length_le (fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul))
+      Z (ribet.pi_zero O rmul p L) b1 ∧
+    (∀ S : (γ → α) → Prop,
+      fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul) S →
+      (∀ c, S c → Z c ∧ ribet.pi_zero O rmul p L c) →
+      (∀ c, S c → (∀ j < J, scr.dvd O rmul p (c (τ1 j)) ∧ scr.dvd O rmul p (c (τ2 j))) ∧
+        (∀ j < J, I_pred j → scr.dvd O rmul p (scr.sub radd rneg (c (φ1 j)) (c (φ2 j))))) →
+      ∃ b2 : ℕ, b1 + b2 ≤ b ∧
+        fitd.rel_length_le (fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul))
+          S (ribet.torsion_mod O rmul p C) b2)
+
+-- `New/Selmer/RibetFirstOrder.lean:30-55`: `exists_mem_fittingIdeal_block`
++ ribet.exists_mem_fitting_ideal_block
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (c0 : β → α) (hc0 : SubRingHom R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul c0)
+    (hc0_alg : ∀ a, O a → c0 (alg a) = a)
+    (J : ℕ) (X : ℕ → β) (hX_mem : ∀ j < J, R (X j)) (hX_c0 : ∀ j < J, c0 (X j) = r0)
+    (I_pred : ℕ → Prop) (kI : ℕ) (I_idx : ℕ → ℕ)
+    (hI_lt : ∀ a < kI, I_idx a < J)
+    (hI_mono : ∀ a b, a < b → b < kI → I_idx a < I_idx b)
+    (hI_mem : ∀ j < J, I_pred j ↔ ∃ a < kI, I_idx a = j)
+    (n d : ℕ) (Φ : (ℕ → α) → (ℕ → β))
+    (hΦ : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul)
+            (fitd.vec_mem R s0 d) (fitd.vec_add sadd) (fun a w => fitd.vec_smul smul (alg a) w) Φ)
+    (z : γ → ℕ → α) (hz : ∀ g, fitd.vec_mem O r0 n (z g))
+    (s_g : ℕ → γ)
+    (N : (ℕ → β) → Prop)
+    (hN : fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) N)
+    (p C : α) (hp : O p) (hp0 : p ≠ r0) (hC : O C) (hC0 : C ≠ r0)
+    (τ1 τ2 φ1 φ2 : ℕ → γ) (b : ℕ)
+    (htri : ribet.has_triangle_cost O r0 r1 radd rneg rmul (fitd.forms_mod_lift O r0 radd rneg rmul n Φ z N p) J I_pred τ1 τ2 φ1 φ2 p C b)
+    (hpN : ∀ u, fitd.vec_mem O r0 n u → N (Φ (fitd.vec_smul rmul p u)))
+    (hs : ∀ r < d, N (fitd.vec_add sadd (Φ (z (s_g r))) (fitd.vec_neg sneg (ribet.vec_basis s0 s1 r))))
+    (hτ1 : ∀ j < J, N (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ (z (φ1 j)))))))
+    (hτ2 : ∀ j < J, N (fitd.vec_add sadd (Φ (z (τ2 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ (z (φ2 j)))))))
+    (hI_N : ∀ j < J, I_pred j → ∀ i < j, I_pred i ∨ (∀ v, fitd.vec_mem R s0 d v → N (fitd.vec_smul smul (X i) v))) :
+    ∃ G : β, R G ∧ c0 G ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 G) ≤ b + (kI + d) * fitd.add_val O r0 r1 rmul pi C ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul d N (smul G (scr.prod s1 smul kI (fun a => X (I_idx a))))
+  have hO := hD.val.dom.ring
+  have hOn := fitd.omod_vec O r0 r1 radd rneg rmul hO n
+  have hRd := fitd.omod_vec R s0 s1 sadd sneg smul hR d
+  -- Helpful `SubOMod` difference algebra on `O^n` and `R^d`
+  have hΦ_neg : ∀ u, fitd.vec_mem O r0 n u → Φ (fitd.vec_neg rneg u) = fitd.vec_neg sneg (Φ u)
+    intro u hu
+    have h1 : fitd.vec_neg rneg u = fitd.vec_smul rmul (rneg r1) u
+      rw [SubOMod.neg_smul O r0 r1 radd rneg rmul _ _ _ _ _ hOn r1 u hO.one_mem hu, hOn.one_smul u hu]
+    rw [h1, hΦ.2.2 (rneg r1) u (hO.neg_mem r1 hO.one_mem) hu,
+        fitd.ring_hom_map_neg O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg hO hR halg r1 hO.one_mem,
+        halg.map_one, SubOMod.neg_smul R s0 s1 sadd sneg smul _ _ _ _ _ hRd s1 (Φ u) hR.one_mem (hΦ.1 u hu),
+        hRd.one_smul _ (hΦ.1 u hu)]
+  have hΦ_sub : ∀ u1 u2, fitd.vec_mem O r0 n u1 → fitd.vec_mem O r0 n u2 →
+      Φ (fitd.vec_add radd u1 (fitd.vec_neg rneg u2)) = fitd.vec_add sadd (Φ u1) (fitd.vec_neg sneg (Φ u2))
+    intro u1 u2 hu1 hu2
+    rw [hΦ.2.1 u1 _ hu1 (hOn.neg_mem u2 hu2), hΦ_neg u2 hu2]
+  have hvec_sub_mem : ∀ (K : (ℕ → β) → Prop),
+      fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) K →
+      ∀ u v, fitd.vec_mem R s0 d u → fitd.vec_mem R s0 d v →
+        K (fitd.vec_add sadd u (fitd.vec_neg sneg v)) → K v → K u
+    intro K hK u v hu hv huv hvK
+    have heq : u = fitd.vec_add sadd (fitd.vec_add sadd u (fitd.vec_neg sneg v)) v
+      rw [hRd.add_assoc u (fitd.vec_neg sneg v) v hu (hRd.neg_mem v hv) hv,
+          hRd.neg_add v hv, SubOMod.add_zero R s0 s1 sadd sneg smul _ _ _ _ _ hRd u hu]
+    rw [heq]; exact hK.2.2.1 _ _ huv hvK
+  have hvec_sub_mem_right : ∀ (K : (ℕ → β) → Prop),
+      fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) K →
+      ∀ u v, fitd.vec_mem R s0 d u → fitd.vec_mem R s0 d v →
+        K (fitd.vec_add sadd u (fitd.vec_neg sneg v)) → K u → K v
+    intro K hK u v hu hv huv huK
+    have heq : v = fitd.vec_add sadd u (fitd.vec_neg sneg (fitd.vec_add sadd u (fitd.vec_neg sneg v)))
+      have hneg_add : ∀ x y, fitd.vec_mem R s0 d x → fitd.vec_mem R s0 d y →
+          fitd.vec_neg sneg (fitd.vec_add sadd x y) = fitd.vec_add sadd (fitd.vec_neg sneg x) (fitd.vec_neg sneg y)
+        intro x y hx hy; ext i; unfold fitd.vec_neg fitd.vec_add
+        by_cases hi : i < d
+        · exact SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR (x i) (y i) (hx.1 i hi) (hy.1 i hi)
+        · rw [hx.2 i (by omega), hy.2 i (by omega), hR.zero_add s0 hR.zero_mem,
+              SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, hR.zero_add s0 hR.zero_mem]
+      have hneg_neg : ∀ x, fitd.vec_mem R s0 d x → fitd.vec_neg sneg (fitd.vec_neg sneg x) = x
+        intro x hx; ext i; unfold fitd.vec_neg
+        by_cases hi : i < d
+        · exact SubCommRing.neg_neg R s0 s1 sadd sneg smul hR (x i) (hx.1 i hi)
+        · rw [hx.2 i (by omega), SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, SubCommRing.neg_zero R s0 s1 sadd sneg smul hR]
+      rw [hneg_add u _ hu (hRd.neg_mem v hv), hneg_neg v hv,
+          ← hRd.add_assoc u (fitd.vec_neg sneg u) v hu (hRd.neg_mem u hu) hv,
+          SubOMod.add_neg R s0 s1 sadd sneg smul _ _ _ _ _ hRd u hu, hRd.zero_add v hv]
+    rw [heq]; exact hK.2.2.1 _ _ huK (hK.2.2.2.1 _ huv)
+  -- Unpack `HasTriangleCost`
+  obtain ⟨L, b1, h2, hb1, h3⟩ := htri
+  -- Step 1: Apply `fitd.exists_cost_le_rel_length` with `V = pi_zero L`
+  have hpiL_sub := ribet.is_submod_pi_zero O r0 r1 radd rneg rmul hO p hp L
+  have hp_piL : ∀ f, fitd.fun_mod_box O rmul p f → ribet.pi_zero O rmul p L f
+    intro f ⟨hfm, hdvd⟩; exact ⟨hfm, fun g _ => hdvd g⟩
+  obtain ⟨e, K, he_O, he0, he_val, hK_sub, hNK, hK_good, hK_fit⟩ :=
+    fitd.exists_cost_le_rel_length O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg n d Φ hΦ z hz p hp hp0 (ribet.pi_zero O rmul p L) hpiL_sub hp_piL b1 N hN hpN hb1
+  -- For any `K' ⊇ K`, `forms_mod_lift K' p ⊆ forms_mod_lift N p ∩ pi_zero L`
+  have hZ_sub : ∀ (K' : (ℕ → β) → Prop), (∀ w, K w → K' w) →
+      ∀ c, fitd.forms_mod_lift O r0 radd rneg rmul n Φ z K' p c →
+        fitd.forms_mod_lift O r0 radd rneg rmul n Φ z N p c ∧ ribet.pi_zero O rmul p L c
+    intro K' hKK' c ⟨hcm, w, hw, hvan, hmod⟩
+    refine ⟨⟨hcm, w, hw, fun u hu hNu => hvan u hu (hKK' _ (hNK _ hNu)), hmod⟩, ⟨hcm, ?_⟩⟩
+    intro g hLg
+    have hKzg : K (Φ (z g)) := hK_good (z g) (hz g) (fun w' _ hV => hV.2 g hLg)
+    have hdw := hvan (z g) (hz g) (hKK' _ hKzg)
+    obtain ⟨q1, hq1, heq1⟩ := hmod g
+    obtain ⟨q2, hq2, heq2⟩ := hdw
+    have hcg : c g = radd (scr.sub radd rneg (c g) (vmat.dot r0 radd rmul n (z g) w)) (vmat.dot r0 radd rmul n (z g) w)
+      unfold scr.sub
+      have hdm := fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1
+      rw [hO.add_assoc (c g) _ _ (hcm g) (hO.neg_mem _ hdm) hdm, hO.neg_add _ hdm, SubCommRing.add_zero O r0 r1 radd rneg rmul hO _ (hcm g)]
+    rw [hcg, heq1, heq2, ← hO.left_distrib p q1 q2 hp hq1 hq2]
+    exact ⟨radd q1 q2, hO.add_mem q1 q2 hq1 hq2, rfl⟩
+  -- `W j`: `(Φ(z(τ1 j)) - Φ(z(τ2 j))) - X j • (Φ(z(φ1 j)) - Φ(z(φ2 j))) ∈ K`
+  have hW : ∀ j < J, K (fitd.vec_add sadd (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j)))))
+      (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (fitd.vec_add sadd (Φ (z (φ1 j))) (fitd.vec_neg sneg (Φ (z (φ2 j))))))))
+    intro j hj
+    have h1 := hNK _ (hτ1 j hj)
+    have h2' := hNK _ (hτ2 j hj)
+    have hsub := hK_sub.2.2.1 _ _ h1 (hK_sub.2.2.2.1 _ h2')
+    have heq : fitd.vec_add sadd (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ (z (φ1 j))))))
+        (fitd.vec_neg sneg (fitd.vec_add sadd (Φ (z (τ2 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ (z (φ2 j))))))) =
+        fitd.vec_add sadd (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j)))))
+          (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (fitd.vec_add sadd (Φ (z (φ1 j))) (fitd.vec_neg sneg (Φ (z (φ2 j)))))))
+      have hXj := hX_mem j hj
+      have ha1 := hΦ.1 _ (hz (τ1 j)); have ha2 := hΦ.1 _ (hz (τ2 j))
+      have hb1' := hΦ.1 _ (hz (φ1 j)); have hb2' := hΦ.1 _ (hz (φ2 j))
+      ext i; unfold fitd.vec_add fitd.vec_neg fitd.vec_smul
+      by_cases hi : i < d
+      · have m1 := ha1.1 i hi; have m2 := ha2.1 i hi; have m3 := hb1'.1 i hi; have m4 := hb2'.1 i hi
+        have xm3 := hR.mul_mem _ _ hXj m3; have xm4 := hR.mul_mem _ _ hXj m4
+        rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ m2 (hR.neg_mem _ xm4),
+            SubCommRing.neg_neg R s0 s1 sadd sneg smul hR _ xm4,
+            hR.left_distrib (X j) _ _ hXj m3 (hR.neg_mem _ m4),
+            SubCommRing.mul_neg R s0 s1 sadd sneg smul hR (X j) _ hXj m4,
+            SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ xm3 (hR.neg_mem _ xm4),
+            SubCommRing.neg_neg R s0 s1 sadd sneg smul hR _ xm4,
+            hR.add_assoc _ _ _ m1 (hR.neg_mem _ xm3) (hR.add_mem _ _ (hR.neg_mem _ m2) xm4),
+            ← hR.add_assoc _ _ _ (hR.neg_mem _ xm3) (hR.neg_mem _ m2) xm4,
+            hR.add_comm _ _ (hR.neg_mem _ xm3) (hR.neg_mem _ m2),
+            hR.add_assoc _ _ _ (hR.neg_mem _ m2) (hR.neg_mem _ xm3) xm4,
+            ← hR.add_assoc _ _ _ m1 (hR.neg_mem _ m2) (hR.add_mem _ _ (hR.neg_mem _ xm3) xm4)]
+      · rw [ha1.2 i (by omega), ha2.2 i (by omega), hb1'.2 i (by omega), hb2'.2 i (by omega),
+            SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ hXj,
+            SubCommRing.neg_zero R s0 s1 sadd sneg smul hR,
+            hR.zero_add s0 hR.zero_mem, SubCommRing.neg_zero R s0 s1 sadd sneg smul hR,
+            hR.zero_add s0 hR.zero_mem, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ hXj,
+            SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, hR.zero_add s0 hR.zero_mem]
+    rw [← heq]; exact hsub
+  -- Step 2: Apply `fitd.fitting_triangle` to `K` with `v_tri a = Φ(z(φ1 (I_idx a))) - Φ(z(φ2 (I_idx a)))` and `r_tri a = alg C * X (I_idx a)`
+  set v_tri : ℕ → ℕ → β := fun a => fitd.vec_add sadd (Φ (z (φ1 (I_idx a)))) (fitd.vec_neg sneg (Φ (z (φ2 (I_idx a))))) with hvtri_def
+  set r_tri : ℕ → β := fun a => smul (alg C) (X (I_idx a)) with hrtri_def
+  have hvtri_mem : ∀ a < kI, fitd.vec_mem R s0 d (v_tri a) :=
+    fun a _ => by rw [hvtri_def]; exact hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 (I_idx a)))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 (I_idx a)))))
+  have hrtri_mem : ∀ a < kI, R (r_tri a) :=
+    fun a ha => by rw [hrtri_def]; exact hR.mul_mem _ _ (halg.map_mem C hC) (hX_mem (I_idx a) (hI_lt a ha))
+  have htri_cond : ∀ a < kI, ∀ T : (ℕ → β) → Prop,
+      fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) T →
+      (∀ w, K w → T w) → (∀ a' < a, T (v_tri a')) → T (fitd.vec_smul smul (r_tri a) (v_tri a))
+    intro a ha T hT hKT hprev
+    set j := I_idx a with hj_def
+    have hj_lt : j < J := by rw [hj_def]; exact hI_lt a ha
+    have hj_I : I_pred j := (hI_mem j hj_lt).mpr ⟨a, ha, hj_def.symm⟩
+    -- Suffices to show `T (Φ (C • (z (τ1 j) - z (τ2 j))))`, then combine with `C • W j ∈ T`
+    have hCτ_in_T : T (Φ (fitd.vec_smul rmul C (fitd.vec_add radd (z (τ1 j)) (fitd.vec_neg rneg (z (τ2 j))))))
+      have hvec_m := hOn.smul_mem C _ hC (hOn.add_mem _ _ (hz (τ1 j)) (hOn.neg_mem _ (hz (τ2 j))))
+      apply fitd.mem_of_forall_form_eq_zero O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg n d Φ hΦ T hT p hp hp0 (fun u hu => hKT _ (hNK _ (hpN u hu))) _ hvec_m
+      intro w hw hvan
+      set c_fn : γ → α := fun g => vmat.dot r0 radd rmul n (z g) w with hcfn_def
+      have hc_in_FT : fitd.forms_mod_lift O r0 radd rneg rmul n Φ z T p c_fn
+        refine ⟨fun g => by rw [hcfn_def]; exact fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1, w, hw, hvan, ?_⟩
+        intro g; rw [hcfn_def, scr.sub_self O r0 r1 radd rneg rmul hO _ (fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1)]
+        exact ⟨r0, hO.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hO p hp).symm⟩
+      have hc_ZN := hZ_sub T hKT c_fn hc_in_FT
+      have hdot_sub : ∀ g1 g2, scr.sub radd rneg (c_fn g1) (c_fn g2) =
+          vmat.dot r0 radd rmul n (fitd.vec_add radd (z g1) (fitd.vec_neg rneg (z g2))) w
+        intro g1 g2; rw [hcfn_def]; unfold scr.sub
+        rw [ribet.dot_add_left O r0 r1 radd rneg rmul hO n (z g1) (fitd.vec_neg rneg (z g2)) w (hz g1).1 (hOn.neg_mem _ (hz g2)).1 hw.1,
+            ribet.dot_neg_left O r0 r1 radd rneg rmul hO n (z g2) w (hz g2).1 hw.1]
+      have hpred : ∀ i < j, scr.dvd O rmul p (scr.sub radd rneg (c_fn (τ1 i)) (c_fn (τ2 i))) ∧
+          (I_pred i → scr.dvd O rmul p (scr.sub radd rneg (c_fn (φ1 i)) (c_fn (φ2 i))))
+        intro i hij
+        have hi_lt : i < J := by omega
+        have hXφ_T : T (fitd.vec_smul smul (X i) (fitd.vec_add sadd (Φ (z (φ1 i))) (fitd.vec_neg sneg (Φ (z (φ2 i))))))
+          have hdisj := hI_N j hj_lt hj_I i hij
+          cases hdisj with hIi hXiN
+          · obtain ⟨a', ha', ha'_eq⟩ := (hI_mem i hi_lt).mp hIi
+            have ha'_lt : a' < a
+              by_contra hge
+              by_cases heq_a : a = a'
+              · rw [← heq_a, ← hj_def] at ha'_eq; omega
+              · have hlt_a : a < a' := by omega
+                have hm := hI_mono a a' hlt_a ha'
+                rw [ha'_eq, ← hj_def] at hm; omega
+            have hvT := hprev a' ha'_lt
+            rw [hvtri_def, ha'_eq] at hvT
+            exact hT.2.2.2.2 (X i) _ (hX_mem i hi_lt) hvT
+          · exact hKT _ (hNK _ (hXiN _ (hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 i))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 i)))))))
+        have hτdiff_T : T (fitd.vec_add sadd (Φ (z (τ1 i))) (fitd.vec_neg sneg (Φ (z (τ2 i))))) :=
+          hvec_sub_mem T hT _ _ (hRd.add_mem _ _ (hΦ.1 _ (hz (τ1 i))) (hRd.neg_mem _ (hΦ.1 _ (hz (τ2 i)))))
+            (hRd.smul_mem (X i) _ (hX_mem i hi_lt) (hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 i))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 i))))))
+            (hKT _ (hW i hi_lt)) hXφ_T
+        refine ⟨?_, ?_⟩
+        · rw [hdot_sub (τ1 i) (τ2 i)]
+          apply hvan _ (hOn.add_mem _ _ (hz (τ1 i)) (hOn.neg_mem _ (hz (τ2 i))))
+          rw [hΦ_sub _ _ (hz (τ1 i)) (hz (τ2 i))]; exact hτdiff_T
+        · intro hIi
+          obtain ⟨a', ha', ha'_eq⟩ := (hI_mem i hi_lt).mp hIi
+          have ha'_lt : a' < a
+            by_contra hge
+            by_cases heq_a : a = a'
+            · rw [← heq_a, ← hj_def] at ha'_eq; omega
+            · have hm := hI_mono a a' (by omega) ha'
+              rw [ha'_eq, ← hj_def] at hm; omega
+          have hvT := hprev a' ha'_lt; rw [hvtri_def, ha'_eq] at hvT
+          rw [hdot_sub (φ1 i) (φ2 i)]
+          apply hvan _ (hOn.add_mem _ _ (hz (φ1 i)) (hOn.neg_mem _ (hz (φ2 i))))
+          rw [hΦ_sub _ _ (hz (φ1 i)) (hz (φ2 i))]; exact hvT
+      have hres := h2 j hj_lt hj_I c_fn hc_ZN.1 hc_ZN.2 hpred
+      rw [hdot_sub (τ1 j) (τ2 j), ← fitd.dot_smul_left O r0 r1 radd rneg rmul hO n C hC _ w (hOn.add_mem _ _ (hz (τ1 j)) (hOn.neg_mem _ (hz (τ2 j)))).1 hw.1] at hres
+      exact hres
+    have hCWj := hT.2.2.2.2 (alg C) _ (halg.map_mem C hC) (hKT _ (hW j hj_lt))
+    have hCτ_eq : fitd.vec_smul smul (alg C) (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j))))) =
+        Φ (fitd.vec_smul rmul C (fitd.vec_add radd (z (τ1 j)) (fitd.vec_neg rneg (z (τ2 j)))))
+      rw [hΦ.2.2 C _ hC (hOn.add_mem _ _ (hz (τ1 j)) (hOn.neg_mem _ (hz (τ2 j)))), hΦ_sub _ _ (hz (τ1 j)) (hz (τ2 j))]
+    have hCWj' : T (fitd.vec_add sadd (fitd.vec_smul smul (alg C) (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j))))))
+        (fitd.vec_neg sneg (fitd.vec_smul smul (r_tri a) (v_tri a))))
+      have h1 : fitd.vec_smul smul (alg C) (fitd.vec_add sadd (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j)))))
+          (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (fitd.vec_add sadd (Φ (z (φ1 j))) (fitd.vec_neg sneg (Φ (z (φ2 j)))))))) =
+          fitd.vec_add sadd (fitd.vec_smul smul (alg C) (fitd.vec_add sadd (Φ (z (τ1 j))) (fitd.vec_neg sneg (Φ (z (τ2 j))))))
+            (fitd.vec_neg sneg (fitd.vec_smul smul (r_tri a) (v_tri a)))
+        rw [hRd.smul_add (alg C) _ _ (halg.map_mem C hC) (hRd.add_mem _ _ (hΦ.1 _ (hz (τ1 j))) (hRd.neg_mem _ (hΦ.1 _ (hz (τ2 j))))) (hRd.neg_mem _ (hRd.smul_mem (X j) _ (hX_mem j hj_lt) (hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 j))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 j))))))),
+            SubOMod.smul_neg R s0 s1 sadd sneg smul _ _ _ _ _ hRd (alg C) _ (halg.map_mem C hC) (hRd.smul_mem (X j) _ (hX_mem j hj_lt) (hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 j))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 j)))))),
+            ← hRd.mul_smul (alg C) (X j) _ (halg.map_mem C hC) (hX_mem j hj_lt) (hRd.add_mem _ _ (hΦ.1 _ (hz (φ1 j))) (hRd.neg_mem _ (hΦ.1 _ (hz (φ2 j))))),
+            hrtri_def, hvtri_def, ← hj_def]
+      rw [← h1]; exact hCWj
+    exact hvec_sub_mem_right T hT _ _ (hRd.smul_mem (alg C) _ (halg.map_mem C hC) (hRd.add_mem _ _ (hΦ.1 _ (hz (τ1 j))) (hRd.neg_mem _ (hΦ.1 _ (hz (τ2 j)))))) (hRd.smul_mem (r_tri a) (v_tri a) (hrtri_mem a ha) (hvtri_mem a ha)) hCWj' (by rw [hCτ_eq]; exact hCτ_in_T)
+  obtain ⟨T, hT_sub, hKT, hTv, hT_fit⟩ :=
+    fitd.fitting_triangle R s0 s1 sadd sneg smul hR d K hK_sub v_tri r_tri kI hvtri_mem hrtri_mem htri_cond
+  -- Step 3: Set `ker_c0 = {x ∈ R | c0 x = 0}` and `T' = T + ker_c0 • R^d`; bound length via `h3` and apply `exists_cost_le_rel_length`
+  set ker_c0 : β → Prop := fun x => R x ∧ c0 x = r0 with hkerc0_def
+  have hkerc0_sub : fitd.is_submod R R s0 sadd sneg smul ker_c0
+    refine ⟨fun x hx => by rw [hkerc0_def] at hx; exact hx.1, ?_, ?_, ?_, ?_⟩
+    · rw [hkerc0_def]; exact ⟨hR.zero_mem, hc0.map_zero⟩
+    · intro x y hx hy; rw [hkerc0_def] at hx hy ⊢
+      exact ⟨hR.add_mem x y hx.1 hy.1, by rw [hc0.map_add x y hx.1 hy.1, hx.2, hy.2, hO.zero_add r0 hO.zero_mem]⟩
+    · intro x hx; rw [hkerc0_def] at hx ⊢
+      exact ⟨hR.neg_mem x hx.1, by rw [fitd.ring_hom_map_neg R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul c0 hR hO hc0 x hx.1, hx.2, SubCommRing.neg_zero O r0 r1 radd rneg rmul hO]⟩
+    · intro a x ha hx; rw [hkerc0_def] at hx ⊢
+      exact ⟨hR.mul_mem a x ha hx.1, by rw [hc0.map_mul a x ha hx.1, hx.2, SubCommRing.mul_zero O r0 r1 radd rneg rmul hO _ (hc0.map_mem a ha)]⟩
+  have hbox_sub : fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) (fitd.vec_ideal_box R s0 d ker_c0)
+    refine ⟨fun v hv => hv.1, ⟨hRd.zero_mem, fun i _ => hkerc0_sub.2.1⟩, ?_, ?_, ?_⟩
+    · intro u v hu hv; exact ⟨hRd.add_mem u v hu.1 hv.1, fun i hi => hkerc0_sub.2.2.1 _ _ (hu.2 i hi) (hv.2 i hi)⟩
+    · intro u hu; exact ⟨hRd.neg_mem u hu.1, fun i hi => hkerc0_sub.2.2.2.1 _ (hu.2 i hi)⟩
+    · intro a u ha hu; exact ⟨hRd.smul_mem a u ha hu.1, fun i hi => hkerc0_sub.2.2.2.2 a _ ha (hu.2 i hi)⟩
+  set T' : (ℕ → β) → Prop := fitd.sub_sup (fitd.vec_add sadd) T (fitd.vec_ideal_box R s0 d ker_c0) with hT'_def
+  have hT'_sub : fitd.is_submod R (fitd.vec_mem R s0 d) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) T' := by
+    rw [hT'_def]; exact fitd.is_submod_sup R s0 s1 sadd sneg smul _ _ _ _ _ hRd T (fitd.vec_ideal_box R s0 d ker_c0) hT_sub hbox_sub
+  have hTT' : ∀ w, T w → T' w
+    intro w hw; rw [hT'_def]
+    exact ⟨w, fitd.vec_zero s0, hw, hbox_sub.2.1, (SubOMod.add_zero R s0 s1 sadd sneg smul _ _ _ _ _ hRd w (hT_sub.1 w hw)).symm⟩
+  have hFT'_sub := fitd.forms_mod_lift_is_submod O r0 r1 radd rneg rmul hO n Φ z hz T' p hp
+  have hFT'_cond : ∀ c, fitd.forms_mod_lift O r0 radd rneg rmul n Φ z T' p c →
+      (∀ j < J, scr.dvd O rmul p (c (τ1 j)) ∧ scr.dvd O rmul p (c (τ2 j))) ∧
+      (∀ j < J, I_pred j → scr.dvd O rmul p (scr.sub radd rneg (c (φ1 j)) (c (φ2 j))))
+    intro c ⟨hcm, w, hw, hvan, hmod⟩
+    have hker_smul : ∀ j < J, ∀ v, fitd.vec_mem R s0 d v → T' (fitd.vec_smul smul (X j) v)
+      intro j hj v hv; rw [hT'_def]
+      refine ⟨fitd.vec_zero s0, fitd.vec_smul smul (X j) v, hT_sub.2.1, ⟨hRd.smul_mem (X j) v (hX_mem j hj) hv, ?_⟩, (hRd.zero_add _ (hRd.smul_mem (X j) v (hX_mem j hj) hv)).symm⟩
+      intro i hi; unfold fitd.vec_smul; rw [hkerc0_def]
+      exact ⟨hR.mul_mem _ _ (hX_mem j hj) (hv.1 i hi), by rw [hc0.map_mul _ _ (hX_mem j hj) (hv.1 i hi), hX_c0 j hj, SubCommRing.zero_mul O r0 r1 radd rneg rmul hO _ (hc0.map_mem _ (hv.1 i hi))]⟩
+    have hdvd_from_dot : ∀ g, scr.dvd O rmul p (vmat.dot r0 radd rmul n (z g) w) → scr.dvd O rmul p (c g)
+      intro g ⟨q2, hq2, heq2⟩
+      obtain ⟨q1, hq1, heq1⟩ := hmod g
+      have hdm := fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1
+      have hcg : c g = radd (scr.sub radd rneg (c g) (vmat.dot r0 radd rmul n (z g) w)) (vmat.dot r0 radd rmul n (z g) w)
+        unfold scr.sub; rw [hO.add_assoc (c g) _ _ (hcm g) (hO.neg_mem _ hdm) hdm, hO.neg_add _ hdm, SubCommRing.add_zero O r0 r1 radd rneg rmul hO _ (hcm g)]
+      rw [hcg, heq1, heq2, ← hO.left_distrib p q1 q2 hp hq1 hq2]
+      exact ⟨radd q1 q2, hO.add_mem q1 q2 hq1 hq2, rfl⟩
+    refine ⟨?_, ?_⟩
+    · intro j hj
+      have hτ1T' : T' (Φ (z (τ1 j))) := hvec_sub_mem T' hT'_sub _ _ (hΦ.1 _ (hz (τ1 j))) (hRd.smul_mem (X j) _ (hX_mem j hj) (hΦ.1 _ (hz (φ1 j)))) (hTT' _ (hKT _ (hNK _ (hτ1 j hj)))) (hker_smul j hj _ (hΦ.1 _ (hz (φ1 j))))
+      have hτ2T' : T' (Φ (z (τ2 j))) := hvec_sub_mem T' hT'_sub _ _ (hΦ.1 _ (hz (τ2 j))) (hRd.smul_mem (X j) _ (hX_mem j hj) (hΦ.1 _ (hz (φ2 j)))) (hTT' _ (hKT _ (hNK _ (hτ2 j hj)))) (hker_smul j hj _ (hΦ.1 _ (hz (φ2 j))))
+      exact ⟨hdvd_from_dot (τ1 j) (hvan _ (hz (τ1 j)) hτ1T'), hdvd_from_dot (τ2 j) (hvan _ (hz (τ2 j)) hτ2T')⟩
+    · intro j hj hIj
+      obtain ⟨a, ha, ha_eq⟩ := (hI_mem j hj).mp hIj
+      have hφT' : T' (Φ (fitd.vec_add radd (z (φ1 j)) (fitd.vec_neg rneg (z (φ2 j)))))
+        rw [hΦ_sub _ _ (hz (φ1 j)) (hz (φ2 j))]
+        have hv := hTv a ha; rw [hvtri_def, ha_eq] at hv; exact hTT' _ hv
+      obtain ⟨q0, hq0, heq0⟩ := hvan _ (hOn.add_mem _ _ (hz (φ1 j)) (hOn.neg_mem _ (hz (φ2 j)))) hφT'
+      obtain ⟨q1, hq1, heq1⟩ := hmod (φ1 j)
+      obtain ⟨q2, hq2, heq2⟩ := hmod (φ2 j)
+      have hdot_eq : vmat.dot r0 radd rmul n (fitd.vec_add radd (z (φ1 j)) (fitd.vec_neg rneg (z (φ2 j)))) w =
+          scr.sub radd rneg (vmat.dot r0 radd rmul n (z (φ1 j)) w) (vmat.dot r0 radd rmul n (z (φ2 j)) w)
+        unfold scr.sub
+        rw [ribet.dot_add_left O r0 r1 radd rneg rmul hO n (z (φ1 j)) (fitd.vec_neg rneg (z (φ2 j))) w (hz (φ1 j)).1 (hOn.neg_mem _ (hz (φ2 j))).1 hw.1,
+            ribet.dot_neg_left O r0 r1 radd rneg rmul hO n (z (φ2 j)) w (hz (φ2 j)).1 hw.1]
+      rw [hdot_eq] at heq0
+      have hsub_eq : scr.sub radd rneg (c (φ1 j)) (c (φ2 j)) =
+          radd (scr.sub radd rneg (c (φ1 j)) (vmat.dot r0 radd rmul n (z (φ1 j)) w))
+            (radd (rneg (scr.sub radd rneg (c (φ2 j)) (vmat.dot r0 radd rmul n (z (φ2 j)) w)))
+                  (scr.sub radd rneg (vmat.dot r0 radd rmul n (z (φ1 j)) w) (vmat.dot r0 radd rmul n (z (φ2 j)) w)))
+        have hc1 : O (c (φ1 j)) := hcm (φ1 j); have hc2 : O (c (φ2 j)) := hcm (φ2 j)
+        have hd1 : O (vmat.dot r0 radd rmul n (z (φ1 j)) w) := fitd.dot_mem O r0 r1 radd rneg rmul hO n (z (φ1 j)) w (hz (φ1 j)).1 hw.1
+        have hd2 : O (vmat.dot r0 radd rmul n (z (φ2 j)) w) := fitd.dot_mem O r0 r1 radd rneg rmul hO n (z (φ2 j)) w (hz (φ2 j)).1 hw.1
+        set c1 := c (φ1 j); set c2 := c (φ2 j)
+        set d1 := vmat.dot r0 radd rmul n (z (φ1 j)) w; set d2 := vmat.dot r0 radd rmul n (z (φ2 j)) w
+        unfold scr.sub
+        rw [SubCommRing.neg_add_distrib O r0 r1 radd rneg rmul hO c2 (rneg d2) hc2 (hO.neg_mem d2 hd2),
+            SubCommRing.neg_neg O r0 r1 radd rneg rmul hO d2 hd2,
+            hO.add_assoc (rneg c2) d2 (radd d1 (rneg d2)) (hO.neg_mem c2 hc2) hd2 (hO.add_mem d1 (rneg d2) hd1 (hO.neg_mem d2 hd2)),
+            hO.add_comm d1 (rneg d2) hd1 (hO.neg_mem d2 hd2),
+            ← hO.add_assoc d2 (rneg d2) d1 hd2 (hO.neg_mem d2 hd2) hd1,
+            SubCommRing.add_neg O r0 r1 radd rneg rmul hO d2 hd2, hO.zero_add d1 hd1,
+            hO.add_comm (rneg c2) d1 (hO.neg_mem c2 hc2) hd1,
+            hO.add_assoc c1 (rneg d1) (radd d1 (rneg c2)) hc1 (hO.neg_mem d1 hd1) (hO.add_mem d1 (rneg c2) hd1 (hO.neg_mem c2 hc2)),
+            ← hO.add_assoc (rneg d1) d1 (rneg c2) (hO.neg_mem d1 hd1) hd1 (hO.neg_mem c2 hc2),
+            hO.neg_add d1 hd1, hO.zero_add (rneg c2) (hO.neg_mem c2 hc2)]
+      rw [hsub_eq, heq1, heq2, heq0, ← SubCommRing.mul_neg O r0 r1 radd rneg rmul hO p q2 hp hq2,
+          ← hO.left_distrib p (rneg q2) q0 hp (hO.neg_mem q2 hq2) hq0,
+          ← hO.left_distrib p q1 (radd (rneg q2) q0) hp hq1 (hO.add_mem _ q0 (hO.neg_mem q2 hq2) hq0)]
+      exact ⟨radd q1 (radd (rneg q2) q0), hO.add_mem q1 _ hq1 (hO.add_mem _ q0 (hO.neg_mem q2 hq2) hq0), rfl⟩
+  obtain ⟨b2, hb12, hb2⟩ := h3 (fitd.forms_mod_lift O r0 radd rneg rmul n Φ z T' p) hFT'_sub (hZ_sub T' (fun w hw => hTT' w (hKT w hw))) hFT'_cond
+  -- Apply `fitd.exists_cost_le_rel_length` to `T'` with `V = torsion_mod C`
+  have htors_sub : fitd.is_submod O (fitd.fun_mem O) (fitd.fun_zero r0) (fitd.fun_add radd) (fitd.fun_neg rneg) (fitd.fun_smul rmul) (ribet.torsion_mod O rmul p C : (γ → α) → Prop) :=
+    ribet.is_submod_torsion_mod O r0 r1 radd rneg rmul hO p C hp hC
+  have hp_tors : ∀ (f : γ → α), fitd.fun_mod_box O rmul p f → ribet.torsion_mod O rmul p C f
+    intro f ⟨hfm, hdvd⟩; refine ⟨hfm, ?_⟩
+    intro g
+    obtain ⟨q, hq, heq⟩ := hdvd g
+    refine ⟨rmul C q, hO.mul_mem C q hC hq, ?_⟩
+    rw [heq, ← hO.mul_assoc C p q hC hp hq, hO.mul_comm C p hC hp, hO.mul_assoc p C q hp hC hq]
+  obtain ⟨f, M, hf_O, hf0, hf_val, hM_sub, hT'M, hM_good, hM_fit⟩ :=
+    fitd.exists_cost_le_rel_length O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg n d Φ hΦ z hz p hp hp0 (ribet.torsion_mod O rmul p C) htors_sub hp_tors b2 T' hT'_sub (fun u hu => hTT' _ (hKT _ (hNK _ (hpN u hu)))) hb2
+  -- Step 4: Show `alg(C)^d ∈ Fitt(M)`, hence `alg(f * C^d) ∈ Fitt(T')`, split via `fitting_sup_smul_top_le`!
+  have hCbasis_M : ∀ r < d, M (fitd.vec_smul smul (alg C) (ribet.vec_basis s0 s1 r))
+    intro r hr
+    have hCz_M : M (Φ (fitd.vec_smul rmul C (z (s_g r))))
+      apply hM_good _ (hOn.smul_mem C _ hC (hz (s_g r)))
+      intro w hw hVw
+      rw [fitd.dot_smul_left O r0 r1 radd rneg rmul hO n C hC (z (s_g r)) w (hz (s_g r)).1 hw.1]
+      exact hVw.2 (s_g r)
+    rw [hΦ.2.2 C _ hC (hz (s_g r))] at hCz_M
+    have hdiff_M : M (fitd.vec_add sadd (fitd.vec_smul smul (alg C) (Φ (z (s_g r)))) (fitd.vec_neg sneg (fitd.vec_smul smul (alg C) (ribet.vec_basis s0 s1 r))))
+      have h1 := hM_sub.2.2.2.2 (alg C) _ (halg.map_mem C hC) (hT'M _ (hTT' _ (hKT _ (hNK _ (hs r hr)))))
+      rw [hRd.smul_add (alg C) _ _ (halg.map_mem C hC) (hΦ.1 _ (hz (s_g r))) (hRd.neg_mem _ (ribet.vec_basis_mem R s0 s1 sadd sneg smul hR d r hr)),
+          SubOMod.smul_neg R s0 s1 sadd sneg smul _ _ _ _ _ hRd (alg C) _ (halg.map_mem C hC) (ribet.vec_basis_mem R s0 s1 sadd sneg smul hR d r hr)] at h1
+      exact h1
+    exact hvec_sub_mem_right M hM_sub _ _ (hRd.smul_mem (alg C) _ (halg.map_mem C hC) (hΦ.1 _ (hz (s_g r)))) (hRd.smul_mem (alg C) _ (halg.map_mem C hC) (ribet.vec_basis_mem R s0 s1 sadd sneg smul hR d r hr)) hdiff_M hCz_M
+  set diagC : ℕ → ℕ → β := fun i j => if i = j then alg C else s0 with hdiagC_def
+  have hdiagC_val : rmat.valid R d diagC
+    intro i _ j _; rw [hdiagC_def]
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact halg.map_mem C hC
+    · rw [if_neg hij]; exact hR.zero_mem
+  have hdiagC_rows : ∀ r < d, M (fitd.vec_trunc s0 d (diagC r))
+    intro r hr
+    have heq : fitd.vec_trunc s0 d (diagC r) = fitd.vec_smul smul (alg C) (ribet.vec_basis s0 s1 r)
+      ext j; unfold fitd.vec_trunc fitd.vec_smul ribet.vec_basis; rw [hdiagC_def]
+      by_cases hj : j < d
+      · rw [if_pos hj]
+        by_cases hjr : j = r
+        · have hrj : r = j := hjr.symm
+          rw [if_pos hrj, if_pos hjr, SubCommRing.mul_one R s0 s1 sadd sneg smul hR _ (halg.map_mem C hC)]
+        · have hrj : r ≠ j
+            intro h; exact hjr h.symm
+          rw [if_neg hrj, if_neg hjr, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (halg.map_mem C hC)]
+      · rw [if_neg hj, if_neg (by omega), SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (halg.map_mem C hC)]
+    rw [heq]; exact hCbasis_M r hr
+  have hdet_diagC : rmat.det s0 s1 sadd sneg smul d diagC = scr.pow s1 smul (alg C) d
+    have htri_d : ∀ i < d, ∀ j < i, diagC i j = s0 := fun i _ j hji => by rw [hdiagC_def]; exact if_neg (by omega)
+    rw [rmat.det_upper_tri R s0 s1 sadd sneg smul hR d diagC hdiagC_val htri_d,
+        ← ribet.scr_prod_const R s0 s1 sadd sneg smul hR (alg C) (halg.map_mem C hC) d]
+    apply ribet.scr_prod_congr s1 smul _ _ d
+    intro i _; rw [hdiagC_def]; have hii : i = i := rfl; rw [if_pos hii]
+  have hCd_FittM : fitd.fitting_mem R s0 s1 sadd sneg smul d M (scr.pow s1 smul (alg C) d)
+    rw [← hdet_diagC]
+    exact fitd.fitting_det_mem R s0 s1 sadd sneg smul hR d M diagC hdiagC_val hdiagC_rows
+  have hfCd_FittT' : fitd.fitting_mem R s0 s1 sadd sneg smul d T' (smul (alg f) (scr.pow s1 smul (alg C) d)) :=
+    hM_fit _ hCd_FittM
+  have hfCd_sup : fitd.sub_sup sadd (fitd.fitting_mem R s0 s1 sadd sneg smul d T) ker_c0 (smul (alg f) (scr.pow s1 smul (alg C) d))
+    rw [hT'_def] at hfCd_FittT'
+    exact fitd.fitting_sup_smul_top_le R s0 s1 sadd sneg smul hR d T hT_sub ker_c0 hkerc0_sub _ hfCd_FittT'
+  obtain ⟨d4, m_ker, hd4_FittT, hm_ker, hfCd_eq⟩ := hfCd_sup
+  have hd4_R : R d4 := (fitd.fitting_is_ideal R s0 s1 sadd sneg smul hR d T).1 d4 hd4_FittT
+  have hc0_d4 : c0 d4 = rmul f (scr.pow r1 rmul C d)
+    have h1 : c0 (smul (alg f) (scr.pow s1 smul (alg C) d)) = c0 (sadd d4 m_ker) := by rw [hfCd_eq]
+    have hm_c0 : c0 m_ker = r0 := by rw [hkerc0_def] at hm_ker; exact hm_ker.2
+    rw [hc0.map_add d4 m_ker hd4_R (hkerc0_sub.1 m_ker hm_ker), hm_c0,
+        SubCommRing.add_zero O r0 r1 radd rneg rmul hO _ (hc0.map_mem d4 hd4_R),
+        hc0.map_mul (alg f) _ (halg.map_mem f hf_O) (scr.pow_mem R s0 s1 sadd sneg smul hR _ (halg.map_mem C hC) d),
+        hc0_alg f hf_O,
+        SubRingHom.map_pow R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul hR c0 hc0 (alg C) (halg.map_mem C hC) d,
+        hc0_alg C hC] at h1
+    exact h1.symm
+  -- Step 5: Assemble `G = alg(e * C^kI) * d4`
+  set G := smul (alg (rmul e (scr.pow r1 rmul C kI))) d4 with hG_def
+  have hCkI_O := scr.pow_mem O r0 r1 radd rneg rmul hO C hC kI
+  have hCd_O := scr.pow_mem O r0 r1 radd rneg rmul hO C hC d
+  have hG_R : R G := by rw [hG_def]; exact hR.mul_mem _ d4 (halg.map_mem _ (hO.mul_mem e _ he_O hCkI_O)) hd4_R
+  have hc0_G_clean : c0 G = rmul (rmul e f) (scr.pow r1 rmul C (kI + d))
+    rw [hG_def, hc0.map_mul _ d4 (halg.map_mem _ (hO.mul_mem e _ he_O hCkI_O)) hd4_R,
+        hc0_alg _ (hO.mul_mem e _ he_O hCkI_O), hc0_d4,
+        scr.pow_add O r0 r1 radd rneg rmul hO C hC kI d,
+        hO.mul_assoc e _ _ he_O hCkI_O (hO.mul_mem f _ hf_O hCd_O),
+        ← hO.mul_assoc _ f _ hCkI_O hf_O hCd_O, hO.mul_comm _ f hCkI_O hf_O,
+        hO.mul_assoc f _ _ hf_O hCkI_O hCd_O, ← hO.mul_assoc e f _ he_O hf_O (hO.mul_mem _ _ hCkI_O hCd_O)]
+  have hef0 : rmul e f ≠ r0
+    intro h0
+    have hd := hD.val.dom.mul_eq_zero e f he_O hf_O h0
+    cases hd with h1 h2
+    · exact he0 h1
+    · exact hf0 h2
+  have hCpow := ribet.add_val_pow O r0 r1 radd rneg rmul pi hD C hC hC0 (kI + d)
+  have hc0G_ne0 : c0 G ≠ r0
+    rw [hc0_G_clean]; intro h0
+    have hd := hD.val.dom.mul_eq_zero (rmul e f) (scr.pow r1 rmul C (kI + d)) (hO.mul_mem e f he_O hf_O) (scr.pow_mem O r0 r1 radd rneg rmul hO C hC (kI + d)) h0
+    cases hd with h1 h2
+    · exact hef0 h1
+    · exact hCpow.1 h2
+  refine ⟨G, hG_R, hc0G_ne0, ?_, ?_⟩
+  · rw [hc0_G_clean,
+        fitd.add_val_mul O r0 r1 radd rneg rmul pi hD (rmul e f) (scr.pow r1 rmul C (kI + d)) (hO.mul_mem e f he_O hf_O) (scr.pow_mem O r0 r1 radd rneg rmul hO C hC (kI + d)) hef0 hCpow.1,
+        fitd.add_val_mul O r0 r1 radd rneg rmul pi hD e f he_O hf_O he0 hf0, hCpow.2]
+    omega
+  · have hprod_eq : smul G (scr.prod s1 smul kI (fun a => X (I_idx a))) =
+        smul (alg e) (smul (scr.prod s1 smul kI r_tri) d4)
+      have hpr_tri : scr.prod s1 smul kI r_tri = smul (alg (scr.pow r1 rmul C kI)) (scr.prod s1 smul kI (fun a => X (I_idx a)))
+        rw [SubRingHom.map_pow O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO alg halg C hC kI,
+            ← ribet.scr_prod_const R s0 s1 sadd sneg smul hR (alg C) (halg.map_mem C hC) kI,
+            ← ribet.scr_prod_mul R s0 s1 sadd sneg smul hR (fun _ => alg C) (fun a => X (I_idx a)) kI (fun _ _ => halg.map_mem C hC) (fun a ha => hX_mem (I_idx a) (hI_lt a ha))]
+        exact ribet.scr_prod_congr s1 smul r_tri (fun a => smul (alg C) (X (I_idx a))) kI (fun a _ => by rw [hrtri_def])
+      have hpX_R := scr.prod_mem R s0 s1 sadd sneg smul hR kI (fun a => X (I_idx a)) (fun a ha => hX_mem (I_idx a) (hI_lt a ha))
+      rw [hG_def, hpr_tri, halg.map_mul e _ he_O hCkI_O,
+          hR.mul_assoc (alg e) (alg (scr.pow r1 rmul C kI)) d4 (halg.map_mem e he_O) (halg.map_mem _ hCkI_O) hd4_R,
+          hR.mul_assoc (alg e) (smul (alg (scr.pow r1 rmul C kI)) d4) (scr.prod s1 smul kI (fun a => X (I_idx a))) (halg.map_mem e he_O) (hR.mul_mem _ d4 (halg.map_mem _ hCkI_O) hd4_R) hpX_R,
+          hR.mul_assoc (alg (scr.pow r1 rmul C kI)) d4 (scr.prod s1 smul kI (fun a => X (I_idx a))) (halg.map_mem _ hCkI_O) hd4_R hpX_R,
+          hR.mul_comm d4 (scr.prod s1 smul kI (fun a => X (I_idx a))) hd4_R hpX_R,
+          ← hR.mul_assoc (alg (scr.pow r1 rmul C kI)) (scr.prod s1 smul kI (fun a => X (I_idx a))) d4 (halg.map_mem _ hCkI_O) hpX_R hd4_R]
+    rw [hprod_eq]
+    exact hK_fit _ (hT_fit d4 hd4_FittT)
+
+
+-- ============================================================================
+-- SECTION 2: Ordered Product Congruence Modulo an Ideal (`RibetFirstOrder.lean:219-223`)
+-- ============================================================================
+
++ ribet.ordered_prod_mod_ideal
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (Q : β → Prop) (hQ_id : fitd.is_submod R R s0 sadd sneg smul Q)
+    (d ζ g X_prod : ℕ → β) :
+    ∀ t : ℕ,
+      (∀ e < t, R (d e) ∧ R (ζ e) ∧ R (g e) ∧ R (X_prod e)) →
+      (∀ e < t, sadd (d e) (ζ e) = smul (g e) (X_prod e)) →
+      (∀ e < t, Q (smul (scr.prod s1 smul e X_prod) (ζ e))) →
+      Q (scr.sub sadd sneg (smul (scr.prod s1 smul t g) (scr.prod s1 smul t X_prod)) (scr.prod s1 smul t d))
+  apply nat.induct (fun t =>
+      (∀ e < t, R (d e) ∧ R (ζ e) ∧ R (g e) ∧ R (X_prod e)) →
+      (∀ e < t, sadd (d e) (ζ e) = smul (g e) (X_prod e)) →
+      (∀ e < t, Q (smul (scr.prod s1 smul e X_prod) (ζ e))) →
+      Q (scr.sub sadd sneg (smul (scr.prod s1 smul t g) (scr.prod s1 smul t X_prod)) (scr.prod s1 smul t d)))
+  · intro _ _ _
+    rw [scr.prod_zero, scr.prod_zero, scr.prod_zero, hR.one_mul s1 hR.one_mem,
+        scr.sub_self R s0 s1 sadd sneg smul hR s1 hR.one_mem]
+    exact hQ_id.2.1
+  · intro t iht hmem hsum hQ
+    have hih := iht (fun e he => hmem e (by omega)) (fun e he => hsum e (by omega)) (fun e he => hQ e (by omega))
+    have hdt := (hmem t (by omega)).1; have hζt := (hmem t (by omega)).2.1
+    have hgt := (hmem t (by omega)).2.2.1; have hXt := (hmem t (by omega)).2.2.2
+    have hPg := scr.prod_mem R s0 s1 sadd sneg smul hR t g (fun e he => (hmem e (by omega)).2.2.1)
+    have hPX := scr.prod_mem R s0 s1 sadd sneg smul hR t X_prod (fun e he => (hmem e (by omega)).2.2.2)
+    have hPd := scr.prod_mem R s0 s1 sadd sneg smul hR t d (fun e he => (hmem e (by omega)).1)
+    have hPgX := hR.mul_mem _ _ hPg hPX
+    have hterm1 : Q (smul (scr.sub sadd sneg (smul (scr.prod s1 smul t g) (scr.prod s1 smul t X_prod)) (scr.prod s1 smul t d)) (d t)) := by
+      rw [hR.mul_comm _ (d t) (scr.sub_mem R s0 s1 sadd sneg smul hR _ _ hPgX hPd) hdt]
+      exact hQ_id.2.2.2.2 (d t) _ hdt hih
+    have hterm2 : Q (smul (scr.prod s1 smul t g) (smul (scr.prod s1 smul t X_prod) (ζ t))) :=
+      hQ_id.2.2.2.2 _ _ hPg (hQ t (by omega))
+    have hcomb := hQ_id.2.2.1 _ _ hterm1 hterm2
+    have heq : sadd (smul (scr.sub sadd sneg (smul (scr.prod s1 smul t g) (scr.prod s1 smul t X_prod)) (scr.prod s1 smul t d)) (d t))
+        (smul (scr.prod s1 smul t g) (smul (scr.prod s1 smul t X_prod) (ζ t))) =
+        scr.sub sadd sneg (smul (scr.prod s1 smul (t + 1) g) (scr.prod s1 smul (t + 1) X_prod)) (scr.prod s1 smul (t + 1) d)
+      rw [scr.prod_succ, scr.prod_succ, scr.prod_succ]
+      set Pg := scr.prod s1 smul t g; set PX := scr.prod s1 smul t X_prod; set Pd := scr.prod s1 smul t d
+      have hmul_eq : smul (smul Pg (g t)) (smul PX (X_prod t)) = smul (smul Pg PX) (smul (g t) (X_prod t))
+        rw [hR.mul_assoc Pg (g t) _ hPg hgt (hR.mul_mem _ _ hPX hXt),
+            ← hR.mul_assoc (g t) PX (X_prod t) hgt hPX hXt, hR.mul_comm (g t) PX hgt hPX,
+            hR.mul_assoc PX (g t) (X_prod t) hPX hgt hXt,
+            ← hR.mul_assoc Pg PX _ hPg hPX (hR.mul_mem _ _ hgt hXt)]
+      rw [hmul_eq, ← hsum t (by omega), hR.left_distrib (smul Pg PX) (d t) (ζ t) hPgX hdt hζt,
+          ← hR.mul_assoc Pg PX (ζ t) hPg hPX hζt]
+      unfold scr.sub
+      rw [SubCommRing.right_distrib R s0 s1 sadd sneg smul hR (smul Pg PX) (sneg Pd) (d t) hPgX (hR.neg_mem Pd hPd) hdt,
+          SubCommRing.neg_mul R s0 s1 sadd sneg smul hR Pd (d t) hPd hdt,
+          hR.add_assoc _ _ _ (hR.mul_mem _ _ hPgX hdt) (hR.neg_mem _ (hR.mul_mem Pd (d t) hPd hdt)) (hR.mul_mem _ _ hPgX hζt),
+          hR.add_comm _ _ (hR.neg_mem _ (hR.mul_mem Pd (d t) hPd hdt)) (hR.mul_mem _ _ hPgX hζt),
+          ← hR.add_assoc _ _ _ (hR.mul_mem _ _ hPgX hdt) (hR.mul_mem _ _ hPgX hζt) (hR.neg_mem _ (hR.mul_mem Pd (d t) hPd hdt))]
+    rw [← heq]; exact hcomb
+
+
+-- ============================================================================
+-- SECTION 3: Block Matrix Determinant Identities over Any `SubCommRing`
+--            (`RibetFirstOrder.lean:165-169, 212-218`)
+-- ============================================================================
+
+-- Schur complement for block matrix `[[I_{n1}, B], [C, D]]`:
+-- `det(M) = det(D - C * B)`.
++ ribet.det_schur_one_block
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul) (n1 n2 : ℕ) (M : ℕ → ℕ → β)
+    (hM : rmat.valid R (n1 + n2) M)
+    (hI : ∀ i < n1, ∀ j < n1, M i j = if i = j then s1 else s0) :
+    rmat.det s0 s1 sadd sneg smul (n1 + n2) M =
+    rmat.det s0 s1 sadd sneg smul n2 (fun i j =>
+      scr.sub sadd sneg (M (n1 + i) (n1 + j)) (scr.sum s0 sadd n1 (fun k => smul (M (n1 + i) k) (M k (n1 + j)))))
+  set E : ℕ → ℕ → β := fun i j =>
+    if i < n1 then (if i = j then s1 else s0)
+    else if j < n1 then sneg (M i j)
+    else (if i = j then s1 else s0) with hE_def
+  have hE_val : rmat.valid R (n1 + n2) E
+    intro i hi j hj; rw [hE_def]
+    by_cases hi1 : i < n1
+    · rw [if_pos hi1]
+      by_cases hij : i = j
+      · rw [if_pos hij]; exact hR.one_mem
+      · rw [if_neg hij]; exact hR.zero_mem
+    · rw [if_neg hi1]
+      by_cases hj1 : j < n1
+      · rw [if_pos hj1]; exact hR.neg_mem _ (hM i hi j hj)
+      · rw [if_neg hj1]
+        by_cases hij : i = j
+        · rw [if_pos hij]; exact hR.one_mem
+        · rw [if_neg hij]; exact hR.zero_mem
+  have hdetE : rmat.det s0 s1 sadd sneg smul (n1 + n2) E = s1
+    have hE_low : ∀ i < n1, ∀ j < n2, E i (n1 + j) = s0
+      intro i hi j _; rw [hE_def, if_pos hi, if_neg (by omega)]
+    rw [rmat.det_block_lower_tri R s0 s1 sadd sneg smul hR n1 n2 E hE_val hE_low]
+    have hE1 : rmat.det s0 s1 sadd sneg smul n1 E = s1
+      rw [rmat.det_congr s0 s1 sadd sneg smul n1 E (rmat.id s0 s1) (fun i hi j hj => by rw [hE_def, if_pos hi]; rfl)]
+      exact rmat.det_id R s0 s1 sadd sneg smul hR n1
+    have hE2 : rmat.det s0 s1 sadd sneg smul n2 (fun i j => E (n1 + i) (n1 + j)) = s1
+      have hcon : ∀ i < n2, ∀ j < n2, E (n1 + i) (n1 + j) = rmat.id s0 s1 i j
+        intro i _ j _; rw [hE_def, if_neg (by omega), if_neg (by omega)]; unfold rmat.id
+        by_cases hij : i = j
+        · have h1 : n1 + i = n1 + j := by omega
+          rw [if_pos h1, if_pos hij]
+        · rw [if_neg (by omega), if_neg hij]
+      rw [rmat.det_congr s0 s1 sadd sneg smul n2 (fun i j => E (n1 + i) (n1 + j)) (rmat.id s0 s1) hcon]
+      exact rmat.det_id R s0 s1 sadd sneg smul hR n2
+    rw [hE1, hE2, hR.one_mul s1 hR.one_mem]
+  have hEM_mul := rmat.det_mul R s0 s1 sadd sneg smul hR (n1 + n2) E M hE_val hM
+  rw [hdetE, hR.one_mul _ (rmat.det_mem R s0 s1 sadd sneg smul hR (n1 + n2) M hM)] at hEM_mul
+  rw [← hEM_mul]
+  -- Compute entries of `EM = rmat.mul E M`
+  have hEM_top : ∀ i < n1, ∀ j < n1 + n2, rmat.mul s0 sadd smul (n1 + n2) E M i j = M i j
+    intro i hi j hj; unfold rmat.mul
+    have hoth_top : ∀ k < n1 + n2, k ≠ i → smul (E i k) (M k j) = s0
+      intro k hk hki
+      have hik : i ≠ k
+        intro h; exact hki h.symm
+      rw [hE_def, if_pos hi, if_neg hik, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hM k hk j hj)]
+    have hs := scr.sum_single R s0 s1 sadd sneg smul hR (n1 + n2) i (by omega) (fun k => smul (E i k) (M k j))
+      (hR.mul_mem _ _ (hE_val i (by omega) i (by omega)) (hM i (by omega) j hj)) hoth_top
+    have hii : i = i := rfl
+    rw [hs, hE_def, if_pos hi, if_pos hii, hR.one_mul _ (hM i (by omega) j hj)]
+  have hEM_bot : ∀ i < n2, ∀ j < n1 + n2, rmat.mul s0 sadd smul (n1 + n2) E M (n1 + i) j =
+      scr.sub sadd sneg (M (n1 + i) j) (scr.sum s0 sadd n1 (fun k => smul (M (n1 + i) k) (M k j)))
+    intro i hi j hj; unfold rmat.mul
+    rw [scr.sum_split R s0 s1 sadd sneg smul hR n1 n2 (fun k => smul (E (n1 + i) k) (M k j))
+        (fun k hk => hR.mul_mem _ _ (hE_val (n1 + i) (by omega) k hk) (hM k hk j hj))]
+    have hpart1 : scr.sum s0 sadd n1 (fun k => smul (E (n1 + i) k) (M k j)) =
+        sneg (scr.sum s0 sadd n1 (fun k => smul (M (n1 + i) k) (M k j)))
+      have hcon : scr.sum s0 sadd n1 (fun k => smul (E (n1 + i) k) (M k j)) =
+          scr.sum s0 sadd n1 (fun k => smul (sneg s1) (smul (M (n1 + i) k) (M k j)))
+        apply scr.sum_congr; intro k hk
+        rw [hE_def, if_neg (by omega), if_pos hk,
+            SubCommRing.neg_mul R s0 s1 sadd sneg smul hR _ _ (hM (n1 + i) (by omega) k (by omega)) (hM k (by omega) j hj),
+            SubCommRing.neg_mul R s0 s1 sadd sneg smul hR s1 _ hR.one_mem (hR.mul_mem _ _ (hM (n1 + i) (by omega) k (by omega)) (hM k (by omega) j hj)),
+            hR.one_mul _ (hR.mul_mem _ _ (hM (n1 + i) (by omega) k (by omega)) (hM k (by omega) j hj))]
+      have hfk_mem : ∀ k < n1, R (smul (M (n1 + i) k) (M k j)) := fun k hk => hR.mul_mem _ _ (hM (n1 + i) (by omega) k (by omega)) (hM k (by omega) j hj)
+      rw [hcon, scr.sum_scale_left R s0 s1 sadd sneg smul hR (sneg s1) (hR.neg_mem s1 hR.one_mem) n1 (fun k => smul (M (n1 + i) k) (M k j)) hfk_mem,
+          SubCommRing.neg_mul R s0 s1 sadd sneg smul hR s1 _ hR.one_mem (scr.sum_mem R s0 s1 sadd sneg smul hR n1 (fun k => smul (M (n1 + i) k) (M k j)) hfk_mem),
+          hR.one_mul _ (scr.sum_mem R s0 s1 sadd sneg smul hR n1 (fun k => smul (M (n1 + i) k) (M k j)) hfk_mem)]
+    have hpart2 : scr.sum s0 sadd n2 (fun t => smul (E (n1 + i) (n1 + t)) (M (n1 + t) j)) = M (n1 + i) j
+      have hoth2 : ∀ t < n2, t ≠ i → smul (E (n1 + i) (n1 + t)) (M (n1 + t) j) = s0
+        intro t ht hti; rw [hE_def, if_neg (by omega), if_neg (by omega), if_neg (by omega), SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hM (n1 + t) (by omega) j hj)]
+      have hs := scr.sum_single R s0 s1 sadd sneg smul hR n2 i hi (fun t => smul (E (n1 + i) (n1 + t)) (M (n1 + t) j))
+        (hR.mul_mem _ _ (hE_val (n1 + i) (by omega) (n1 + i) (by omega)) (hM (n1 + i) (by omega) j hj)) hoth2
+      have hii : n1 + i = n1 + i := rfl
+      rw [hs, hE_def, if_neg (by omega), if_neg (by omega), if_pos hii, hR.one_mul _ (hM (n1 + i) (by omega) j hj)]
+    rw [hpart1, hpart2]; unfold scr.sub
+    have hfk_mem : ∀ k < n1, R (smul (M (n1 + i) k) (M k j)) := fun k hk => hR.mul_mem _ _ (hM (n1 + i) (by omega) k (by omega)) (hM k (by omega) j hj)
+    exact hR.add_comm _ _ (hR.neg_mem _ (scr.sum_mem R s0 s1 sadd sneg smul hR n1 (fun k => smul (M (n1 + i) k) (M k j)) hfk_mem)) (hM (n1 + i) (by omega) j hj)
+  have hEM_bl : ∀ i < n2, ∀ j < n1, rmat.mul s0 sadd smul (n1 + n2) E M (n1 + i) j = s0
+    intro i hi j hj
+    rw [hEM_bot i hi j (by omega)]
+    have hsumj : scr.sum s0 sadd n1 (fun k => smul (M (n1 + i) k) (M k j)) = M (n1 + i) j
+      have hothj : ∀ k < n1, k ≠ j → smul (M (n1 + i) k) (M k j) = s0
+        intro k hk hkj; rw [hI k hk j hj, if_neg hkj, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (hM (n1 + i) (by omega) k (by omega))]
+      have hs := scr.sum_single R s0 s1 sadd sneg smul hR n1 j hj (fun k => smul (M (n1 + i) k) (M k j))
+        (hR.mul_mem _ _ (hM (n1 + i) (by omega) j (by omega)) (hM j (by omega) j (by omega))) hothj
+      have hjj : j = j := rfl
+      rw [hs, hI j hj j hj, if_pos hjj, SubCommRing.mul_one R s0 s1 sadd sneg smul hR _ (hM (n1 + i) (by omega) j (by omega))]
+    rw [hsumj, scr.sub_self R s0 s1 sadd sneg smul hR _ (hM (n1 + i) (by omega) j (by omega))]
+  rw [rmat.det_block_upper_tri R s0 s1 sadd sneg smul hR n1 n2 (rmat.mul s0 sadd smul (n1 + n2) E M) (rmat.mul_valid R s0 s1 sadd sneg smul hR (n1 + n2) E M hE_val hM) hEM_bl]
+  have htop1 : rmat.det s0 s1 sadd sneg smul n1 (rmat.mul s0 sadd smul (n1 + n2) E M) = s1
+    have htop_con : ∀ i < n1, ∀ j < n1, rmat.mul s0 sadd smul (n1 + n2) E M i j = rmat.id s0 s1 i j
+      intro i hi j hj; rw [hEM_top i hi j (by omega), hI i hi j hj]; rfl
+    rw [rmat.det_congr s0 s1 sadd sneg smul n1 (rmat.mul s0 sadd smul (n1 + n2) E M) (rmat.id s0 s1) htop_con]
+    exact rmat.det_id R s0 s1 sadd sneg smul hR n1
+  have hbot_val : rmat.valid R n2 (fun i j => rmat.mul s0 sadd smul (n1 + n2) E M (n1 + i) (n1 + j)) :=
+    fun i hi j hj => rmat.mul_valid R s0 s1 sadd sneg smul hR (n1 + n2) E M hE_val hM (n1 + i) (by omega) (n1 + j) (by omega)
+  rw [htop1, hR.one_mul _ (rmat.det_mem R s0 s1 sadd sneg smul hR n2 _ hbot_val)]
+  exact rmat.det_congr s0 s1 sadd sneg smul n2 (fun i j => rmat.mul s0 sadd smul (n1 + n2) E M (n1 + i) (n1 + j)) (fun i j => scr.sub sadd sneg (M (n1 + i) (n1 + j)) (scr.sum s0 sadd n1 (fun k => smul (M (n1 + i) k) (M k (n1 + j))))) (fun i hi j hj => hEM_bot i hi (n1 + j) (by omega))
+
+-- Permutation similarity invariance of determinants over any `SubCommRing`
++ ribet.det_perm_conj
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul) (m : ℕ) (M : ℕ → ℕ → β) (hM : rmat.valid R m M)
+    (σ τ : ℕ → ℕ)
+    (hσ : ∀ i < m, σ i < m ∧ τ (σ i) = i)
+    (hτ : ∀ i < m, τ i < m ∧ σ (τ i) = i) :
+    rmat.det s0 s1 sadd sneg smul m (fun i j => M (σ i) (σ j)) =
+    rmat.det s0 s1 sadd sneg smul m M
+  set P : ℕ → ℕ → β := fun i j => if j = σ i then s1 else s0 with hP_def
+  set Q : ℕ → ℕ → β := fun i j => if i = σ j then s1 else s0 with hQ_def
+  have hP_val : rmat.valid R m P
+    intro i _ j _; rw [hP_def]
+    by_cases h : j = σ i
+    · rw [if_pos h]; exact hR.one_mem
+    · rw [if_neg h]; exact hR.zero_mem
+  have hQ_val : rmat.valid R m Q
+    intro i _ j _; rw [hQ_def]
+    by_cases h : i = σ j
+    · rw [if_pos h]; exact hR.one_mem
+    · rw [if_neg h]; exact hR.zero_mem
+  have hPQ : ∀ i < m, ∀ j < m, rmat.mul s0 sadd smul m P Q i j = rmat.id s0 s1 i j
+    intro i hi j hj; unfold rmat.mul rmat.id
+    have hoth_pq : ∀ k < m, k ≠ σ i → smul (P i k) (Q k j) = s0
+      intro k hk hki; rw [hP_def, if_neg hki, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hQ_val k hk j hj)]
+    have hs := scr.sum_single R s0 s1 sadd sneg smul hR m (σ i) (hσ i hi).1 (fun k => smul (P i k) (Q k j))
+      (hR.mul_mem _ _ (hP_val i hi (σ i) (hσ i hi).1) (hQ_val (σ i) (hσ i hi).1 j hj)) hoth_pq
+    have hsi : σ i = σ i := rfl
+    rw [hs, hP_def, if_pos hsi, hR.one_mul _ (hQ_val (σ i) (hσ i hi).1 j hj), hQ_def]
+    by_cases hij : i = j
+    · subst hij
+      rw [if_pos hsi, if_pos hij]
+    · have hns : σ i ≠ σ j
+        intro h; have h2 : τ (σ i) = τ (σ j) := by rw [h]
+        rw [(hσ i hi).2, (hσ j hj).2] at h2; exact hij h2
+      rw [if_neg hns, if_neg hij]
+  have hPMQ : ∀ i < m, ∀ j < m, rmat.mul s0 sadd smul m (rmat.mul s0 sadd smul m P M) Q i j = M (σ i) (σ j)
+    intro i hi j hj
+    have hPM : ∀ k < m, rmat.mul s0 sadd smul m P M i k = M (σ i) k
+      intro k hk; unfold rmat.mul
+      have hoth_pm : ∀ l < m, l ≠ σ i → smul (P i l) (M l k) = s0
+        intro l hl hli; rw [hP_def, if_neg hli, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hM l hl k hk)]
+      have hs := scr.sum_single R s0 s1 sadd sneg smul hR m (σ i) (hσ i hi).1 (fun l => smul (P i l) (M l k))
+        (hR.mul_mem _ _ (hP_val i hi (σ i) (hσ i hi).1) (hM (σ i) (hσ i hi).1 k hk)) hoth_pm
+      have hsi : σ i = σ i := rfl
+      rw [hs, hP_def, if_pos hsi, hR.one_mul _ (hM (σ i) (hσ i hi).1 k hk)]
+    set PM := rmat.mul s0 sadd smul m P M with hPM_def
+    have hPM_val : rmat.valid R m PM := by rw [hPM_def]; exact rmat.mul_valid R s0 s1 sadd sneg smul hR m P M hP_val hM
+    unfold rmat.mul
+    have hoth_pmq : ∀ k < m, k ≠ σ j → smul (PM i k) (Q k j) = s0
+      intro k hk hkj; rw [hQ_def, if_neg hkj, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (hPM_val i hi k hk)]
+    have hs := scr.sum_single R s0 s1 sadd sneg smul hR m (σ j) (hσ j hj).1 (fun k => smul (PM i k) (Q k j))
+      (hR.mul_mem _ _ (hPM_val i hi (σ j) (hσ j hj).1) (hQ_val (σ j) (hσ j hj).1 j hj)) hoth_pmq
+    have hsj : σ j = σ j := rfl
+    rw [hs, hQ_def, if_pos hsj, SubCommRing.mul_one R s0 s1 sadd sneg smul hR _ (hPM_val i hi (σ j) (hσ j hj).1)]
+    exact hPM (σ j) (hσ j hj).1
+  rw [← rmat.det_congr s0 s1 sadd sneg smul m (rmat.mul s0 sadd smul m (rmat.mul s0 sadd smul m P M) Q) (fun i j => M (σ i) (σ j)) hPMQ]
+  exact rmat.det_sim_inv R s0 s1 sadd sneg smul hR m M P Q hM hP_val hQ_val hPQ
+
+-- Block-diagonal flattening determinant factorization (`RibetFirstOrder.lean:165-169`):
+-- For an `N × N` matrix whose `(p, q)` entry is the `(r + t) × (r + t)` block-diagonal matrix
+-- `diag(A p q, D 0 p q, ..., D (t - 1) p q)`, the flattened `(N * (r + t)) × (N * (r + t))`
+-- determinant equals `det(flatten_r A) * ∏_{e < t} det(D e)`.
++ ribet.det_block_diag_flatten
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul) (N r t : ℕ)
+    (A : ℕ → ℕ → ℕ → ℕ → β) (D : ℕ → ℕ → ℕ → β)
+    (hA : ∀ p < N, ∀ q < N, rmat.valid R r (A p q))
+    (hD : ∀ e < t, rmat.valid R N (D e))
+    (F : ℕ → ℕ → β)
+    (hF : ∀ i < N * (r + t), ∀ j < N * (r + t),
+      F i j = if i % (r + t) < r ∧ j % (r + t) < r then A (i / (r + t)) (j / (r + t)) (i % (r + t)) (j % (r + t))
+              else if r ≤ i % (r + t) ∧ i % (r + t) = j % (r + t) then D (i % (r + t) - r) (i / (r + t)) (j / (r + t))
+              else s0) :
+    rmat.det s0 s1 sadd sneg smul (N * (r + t)) F =
+    smul (rmat.det s0 s1 sadd sneg smul (N * r) (fun i j => A (i / r) (j / r) (i % r) (j % r)))
+         (scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul N (D e)))
+  by_cases hrt0 : r + t = 0
+  · have hr0 : r = 0 := by omega
+    have ht0 : t = 0 := by omega
+    subst hr0; subst ht0
+    have h0 : N * (0 + 0) = 0 := by omega
+    have h0' : N * 0 = 0 := by omega
+    rw [h0, h0', rmat.det_zero, rmat.det_zero, scr.prod_zero, hR.one_mul s1 hR.one_mem]
+  · have hrt_pos : 0 < r + t := by omega
+    by_cases hN0 : N = 0
+    · subst hN0
+      have h0 : 0 * (r + t) = 0 := by omega
+      have h0' : 0 * r = 0 := by omega
+      rw [h0, h0', rmat.det_zero, rmat.det_zero]
+      have hp1 : scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul 0 (D e)) = s1
+        rw [ribet.scr_prod_congr s1 smul (fun e => rmat.det s0 s1 sadd sneg smul 0 (D e)) (fun _ => s1) t (fun e _ => rmat.det_zero s0 s1 sadd sneg smul (D e)),
+            ribet.scr_prod_const R s0 s1 sadd sneg smul hR s1 hR.one_mem t]
+        have h1p : ∀ k, scr.pow s1 smul s1 k = s1
+          apply nat.induct (fun k => scr.pow s1 smul s1 k = s1)
+          · exact scr.pow_zero s1 smul s1
+          · intro k ihk; rw [scr.pow_succ, ihk, hR.one_mul s1 hR.one_mem]
+        exact h1p t
+      rw [hp1, hR.one_mul s1 hR.one_mem]
+    · have hN_pos : 0 < N := by omega
+      have hF_val : rmat.valid R (N * (r + t)) F
+        intro i hi j hj; rw [hF i hi j hj]
+        by_cases hc1 : i % (r + t) < r ∧ j % (r + t) < r
+        · rw [if_pos hc1]
+          exact hA _ (fitd.div_lt_of_lt_mul N (r + t) i hrt_pos hi).1 _ (fitd.div_lt_of_lt_mul N (r + t) j hrt_pos hj).1 _ hc1.1 _ hc1.2
+        · rw [if_neg hc1]
+          by_cases hc2 : r ≤ i % (r + t) ∧ i % (r + t) = j % (r + t)
+          · rw [if_pos hc2]
+            have hml := mod_lt.nat i (r + t) hrt_pos
+            exact hD (i % (r + t) - r) (by omega) _ (fitd.div_lt_of_lt_mul N (r + t) i hrt_pos hi).1 _ (fitd.div_lt_of_lt_mul N (r + t) j hrt_pos hj).1
+          · rw [if_neg hc2]; exact hR.zero_mem
+      -- Define bijection `σ, τ` between grouped `(N * r) + (t * N)` and interleaved `N * (r + t)`
+      have hmul_add_lt : ∀ q m d rem : ℕ, q < m → rem < d → q * d + rem < m * d
+        intro q m d rem hq hrem
+        set k := m - q - 1
+        have hsub : m = q + 1 + k := by omega
+        have heq : m * d = q * d + d + k * d := by rw [hsub]; ring
+        omega
+      set σ : ℕ → ℕ := fun u =>
+        if u < N * r then (u / r) * (r + t) + (u % r)
+        else ((u - N * r) % N) * (r + t) + (r + (u - N * r) / N) with hσ_def
+      set τ : ℕ → ℕ := fun v =>
+        if v % (r + t) < r then (v / (r + t)) * r + (v % (r + t))
+        else N * r + (v % (r + t) - r) * N + (v / (r + t)) with hτ_def
+      have hσ_ok : ∀ u < N * (r + t), σ u < N * (r + t) ∧ τ (σ u) = u
+        intro u hu; rw [hσ_def]
+        by_cases hur : u < N * r
+        · rw [if_pos hur]
+          have hr_pos : 0 < r := by
+            by_contra hr0; have hrz : r = 0 := by omega
+            rw [hrz] at hur; omega
+          have hp_lt := (fitd.div_lt_of_lt_mul N r u hr_pos hur).1
+          have ha_lt := mod_lt.nat u r hr_pos
+          have hdm := fitd.div_mul_add_eq (u / r) (r + t) (u % r) hrt_pos (by omega)
+          have hlt_tot : (u / r) * (r + t) + u % r < N * (r + t) :=
+            hmul_add_lt (u / r) N (r + t) (u % r) hp_lt (by omega)
+          refine ⟨hlt_tot, ?_⟩
+          rw [hτ_def, hdm.1, hdm.2, if_pos ha_lt]
+          have hd0 := div_add_mod.nat u r
+          have hcm : (u / r) * r = r * (u / r) := by ring
+          omega
+        · rw [if_neg hur]
+          have hu_sub : u - N * r < t * N
+            have hm : N * (r + t) = N * r + t * N := by ring
+            omega
+          have he_lt := (fitd.div_lt_of_lt_mul t N (u - N * r) hN_pos hu_sub).1
+          have hp_lt := mod_lt.nat (u - N * r) N hN_pos
+          have hdm := fitd.div_mul_add_eq ((u - N * r) % N) (r + t) (r + (u - N * r) / N) hrt_pos (by omega)
+          have hlt_tot : (u - N * r) % N * (r + t) + (r + (u - N * r) / N) < N * (r + t) :=
+            hmul_add_lt ((u - N * r) % N) N (r + t) (r + (u - N * r) / N) hp_lt (by omega)
+          refine ⟨hlt_tot, ?_⟩
+          rw [hτ_def, hdm.1, hdm.2, if_neg (by omega)]
+          have hd0 := div_add_mod.nat (u - N * r) N
+          have heq_sub : r + (u - N * r) / N - r = (u - N * r) / N := by omega
+          have hcm : (u - N * r) / N * N = N * ((u - N * r) / N) := by ring
+          rw [heq_sub]; omega
+      have hτ_ok : ∀ v < N * (r + t), τ v < N * (r + t) ∧ σ (τ v) = v
+        intro v hv; rw [hτ_def]
+        have hp_lt := (fitd.div_lt_of_lt_mul N (r + t) v hrt_pos hv).1
+        have ha_lt := mod_lt.nat v (r + t) hrt_pos
+        by_cases har : v % (r + t) < r
+        · rw [if_pos har]
+          have hr_pos : 0 < r := by omega
+          have hlt1 : (v / (r + t)) * r + v % (r + t) < N * r :=
+            hmul_add_lt (v / (r + t)) N r (v % (r + t)) hp_lt har
+          have hlt2 : (v / (r + t)) * r + v % (r + t) < N * (r + t)
+            have h1 : N * (r + t) = N * r + N * t := by ring
+            omega
+          have hdm := fitd.div_mul_add_eq (v / (r + t)) r (v % (r + t)) hr_pos har
+          refine ⟨hlt2, ?_⟩
+          rw [hσ_def, if_pos hlt1, hdm.1, hdm.2]
+          have hd0 := div_add_mod.nat v (r + t)
+          have hcm : (v / (r + t)) * (r + t) = (r + t) * (v / (r + t)) := by ring
+          omega
+        · rw [if_neg har]
+          have hlt_tot : N * r + (v % (r + t) - r) * N + v / (r + t) < N * (r + t)
+            have h1 : (v % (r + t) - r) * N + v / (r + t) < t * N :=
+              hmul_add_lt (v % (r + t) - r) t N (v / (r + t)) (by omega) hp_lt
+            have h2 : N * (r + t) = N * r + t * N := by ring
+            omega
+          have hsub : N * r + (v % (r + t) - r) * N + v / (r + t) - N * r = (v % (r + t) - r) * N + v / (r + t) := by omega
+          have hdm := fitd.div_mul_add_eq (v % (r + t) - r) N (v / (r + t)) hN_pos hp_lt
+          refine ⟨hlt_tot, ?_⟩
+          rw [hσ_def, if_neg (by omega), hsub, hdm.1, hdm.2]
+          have hadd : r + (v % (r + t) - r) = v % (r + t) := by omega
+          rw [hadd]
+          have hd0 := div_add_mod.nat v (r + t)
+          have hcm : (v / (r + t)) * (r + t) = (r + t) * (v / (r + t)) := by ring
+          omega
+      -- Conjugate `F` by `σ`
+      rw [← ribet.det_perm_conj R s0 s1 sadd sneg smul hR (N * (r + t)) F hF_val σ τ hσ_ok hτ_ok]
+      set G : ℕ → ℕ → β := fun u v => F (σ u) (σ v) with hG_def
+      have hG_val : rmat.valid R (N * r + t * N) G
+        intro u hu v hv; rw [hG_def]
+        have hm : N * (r + t) = N * r + t * N := by ring
+        exact hF_val (σ u) (hσ_ok u (by omega)).1 (σ v) (hσ_ok v (by omega)).1
+      have hdim_eq : N * (r + t) = N * r + t * N := by ring
+      rw [hdim_eq]
+      -- Show bottom-left `(t * N) × (N * r)` block of `G` is `0`
+      have hG_bl : ∀ i < t * N, ∀ j < N * r, G (N * r + i) j = s0
+        intro i hi j hj; rw [hG_def]
+        have h1 := (hσ_ok (N * r + i) (by omega)).1
+        have h2 := (hσ_ok j (by omega)).1
+        rw [hF (σ (N * r + i)) h1 (σ j) h2, hσ_def, if_neg (by omega), if_pos hj]
+        have hr_pos : 0 < r := by
+          by_contra hr0; have hrz : r = 0 := by omega
+          rw [hrz] at hj; omega
+        have he_lt := (fitd.div_lt_of_lt_mul t N (N * r + i - N * r) hN_pos (by omega)).1
+        have hdm1 := fitd.div_mul_add_eq ((N * r + i - N * r) % N) (r + t) (r + (N * r + i - N * r) / N) hrt_pos (by omega)
+        have hdm2 := fitd.div_mul_add_eq (j / r) (r + t) (j % r) hrt_pos (by have h := mod_lt.nat j r hr_pos; omega)
+        rw [hdm1.2, hdm2.2]
+        have ha_lt := mod_lt.nat j r hr_pos
+        have hnc1 : ¬(r + (N * r + i - N * r) / N < r ∧ j % r < r)
+          intro h; omega
+        have hnc2 : ¬(r ≤ r + (N * r + i - N * r) / N ∧ r + (N * r + i - N * r) / N = j % r)
+          intro h; omega
+        rw [if_neg hnc1, if_neg hnc2]
+      rw [rmat.det_block_upper_tri R s0 s1 sadd sneg smul hR (N * r) (t * N) G hG_val hG_bl]
+      -- Top-left `(N * r) × (N * r)` block equals `flatten_r A`
+      have hG_tl : rmat.det s0 s1 sadd sneg smul (N * r) G =
+          rmat.det s0 s1 sadd sneg smul (N * r) (fun i j => A (i / r) (j / r) (i % r) (j % r))
+        apply rmat.det_congr; intro u hu v hv; rw [hG_def]
+        have hr_pos : 0 < r := by
+          by_contra hr0; have hrz : r = 0 := by omega
+          rw [hrz] at hu; omega
+        rw [hF (σ u) (hσ_ok u (by omega)).1 (σ v) (hσ_ok v (by omega)).1, hσ_def, if_pos hu, if_pos hv]
+        have hdm1 := fitd.div_mul_add_eq (u / r) (r + t) (u % r) hrt_pos (by have h := mod_lt.nat u r hr_pos; omega)
+        have hdm2 := fitd.div_mul_add_eq (v / r) (r + t) (v % r) hrt_pos (by have h := mod_lt.nat v r hr_pos; omega)
+        have hcond : u % r < r ∧ v % r < r := ⟨mod_lt.nat u r hr_pos, mod_lt.nat v r hr_pos⟩
+        rw [hdm1.1, hdm1.2, hdm2.1, hdm2.2, if_pos hcond]
+      -- Bottom-right `(t * N) × (t * N)` block is `diag(D 0, ..., D (t - 1))`
+      have hG_br_entry : ∀ i < t * N, ∀ j < t * N, G (N * r + i) (N * r + j) =
+          if i / N = j / N then D (i / N) (i % N) (j % N) else s0
+        intro i hi j hj; rw [hG_def]
+        rw [hF (σ (N * r + i)) (hσ_ok (N * r + i) (by omega)).1 (σ (N * r + j)) (hσ_ok (N * r + j) (by omega)).1,
+            hσ_def, if_neg (by omega), if_neg (by omega)]
+        have hsub_i : N * r + i - N * r = i := by omega
+        have hsub_j : N * r + j - N * r = j := by omega
+        rw [hsub_i, hsub_j]
+        have hei := (fitd.div_lt_of_lt_mul t N i hN_pos hi).1
+        have hej := (fitd.div_lt_of_lt_mul t N j hN_pos hj).1
+        have hdm1 := fitd.div_mul_add_eq (i % N) (r + t) (r + i / N) hrt_pos (by omega)
+        have hdm2 := fitd.div_mul_add_eq (j % N) (r + t) (r + j / N) hrt_pos (by omega)
+        rw [hdm1.1, hdm1.2, hdm2.1, hdm2.2]
+        have hnc1 : ¬(r + i / N < r ∧ r + j / N < r)
+          intro h; omega
+        rw [if_neg hnc1]
+        by_cases heeq : i / N = j / N
+        · have hc2 : r ≤ r + i / N ∧ r + i / N = r + j / N := ⟨by omega, by omega⟩
+          rw [if_pos hc2, if_pos heeq]
+          have hsub_r : r + i / N - r = i / N := by omega
+          rw [hsub_r]
+        · have hnc2 : ¬(r ≤ r + i / N ∧ r + i / N = r + j / N)
+            intro h; omega
+          rw [if_neg hnc2, if_neg heeq]
+      have hG_br : rmat.det s0 s1 sadd sneg smul (t * N) (fun i j => G (N * r + i) (N * r + j)) =
+          scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul N (D e))
+        have hdiag_blk : ∀ (k : ℕ), k ≤ t →
+            rmat.det s0 s1 sadd sneg smul (k * N) (fun i j => if i / N = j / N then D (i / N) (i % N) (j % N) else s0) =
+            scr.prod s1 smul k (fun e => rmat.det s0 s1 sadd sneg smul N (D e))
+          apply nat.induct (fun k => k ≤ t →
+            rmat.det s0 s1 sadd sneg smul (k * N) (fun i j => if i / N = j / N then D (i / N) (i % N) (j % N) else s0) =
+            scr.prod s1 smul k (fun e => rmat.det s0 s1 sadd sneg smul N (D e)))
+          · intro _; have h0 : 0 * N = 0 := by omega
+            rw [h0, rmat.det_zero, scr.prod_zero]
+          · intro k ihk hkt
+            have hmul : (k + 1) * N = k * N + N := by ring
+            rw [hmul, scr.prod_succ]
+            set Bk : ℕ → ℕ → β := fun i j => if i / N = j / N then D (i / N) (i % N) (j % N) else s0 with hBk_def
+            have hBk_val : rmat.valid R (k * N + N) Bk
+              intro i hi j hj; rw [hBk_def]
+              by_cases h : i / N = j / N
+              · rw [if_pos h]
+                have h1 := (fitd.div_lt_of_lt_mul (k + 1) N i hN_pos (by omega)).1
+                exact hD (i / N) (by omega) (i % N) (mod_lt.nat i N hN_pos) (j % N) (mod_lt.nat j N hN_pos)
+              · rw [if_neg h]; exact hR.zero_mem
+            have hBk_bl : ∀ i < N, ∀ j < k * N, Bk (k * N + i) j = s0
+              intro i hi j hj; rw [hBk_def]
+              have h1 := fitd.div_mul_add_eq k N i hN_pos hi
+              have h2 := (fitd.div_lt_of_lt_mul k N j hN_pos hj).1
+              rw [h1.1]; exact if_neg (by omega)
+            rw [rmat.det_block_upper_tri R s0 s1 sadd sneg smul hR (k * N) N Bk hBk_val hBk_bl]
+            have htop_eq : rmat.det s0 s1 sadd sneg smul (k * N) Bk = scr.prod s1 smul k (fun e => rmat.det s0 s1 sadd sneg smul N (D e))
+              exact ihk (by omega)
+            have hbot_eq : rmat.det s0 s1 sadd sneg smul N (fun i j => Bk (k * N + i) (k * N + j)) = rmat.det s0 s1 sadd sneg smul N (D k)
+              apply rmat.det_congr; intro i hi j hj; rw [hBk_def]
+              have h1 := fitd.div_mul_add_eq k N i hN_pos hi
+              have h2 := fitd.div_mul_add_eq k N j hN_pos hj
+              have hkk : k = k := rfl
+              rw [h1.1, h1.2, h2.1, h2.2, if_pos hkk]
+            rw [htop_eq, hbot_eq]
+        rw [rmat.det_congr s0 s1 sadd sneg smul (t * N) (fun i j => G (N * r + i) (N * r + j)) (fun i j => if i / N = j / N then D (i / N) (i % N) (j % N) else s0) hG_br_entry]
+        exact hdiag_blk t (by omega)
+      rw [hG_tl, hG_br]
+
+#axioms ribet.exists_mem_fitting_ideal_block
+#axioms ribet.ordered_prod_mod_ideal
+#axioms ribet.det_schur_one_block
+#axioms ribet.det_perm_conj
+#axioms ribet.det_block_diag_flatten

@@ -1,0 +1,2736 @@
+-- ====================================================================================
+-- MODULE 7.2A: DVR ADDITIVE VALUATION, COMPOSITION LENGTH, & DVR FITTING DUALITY
+--
+-- Ports `Lib/General/Algebra/FittingDuality.lean` (lines 1-209) directly on Satori's
+-- untouched HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+--
+--   Section 1: Discrete valuation rings (`SubDVR`), additive valuation `fitd.add_val`,
+--              multiplicativity, divisibility characterization, ultrametric dominance.
+--   Section 2: `O`-modules (`SubOMod`), Jordan-Hölder strict chains `fitd.strict_chain`,
+--              relative length `fitd.rel_length_le`, monotonicity, exact-sequence
+--              additivity (`fitd.length_le_add_of_exact`, `fitd.length_add_ge`),
+--              and maximal-chain extraction (`fitd.exists_max_chain`).
+--   Section 3: Cyclic DVR quotient length `O / ϖ^m O` and product quotient length
+--              `∏_{i < n} O / ϖ^{e_i} O`.
+--   Section 4: Matrix kernel length bound `fitd.length_ker_le_add_val_det`,
+--              detecting points `fitd.length_le_of_detecting_points`,
+--              DVR free basis `fitd.exists_free_basis_dvr`,
+--              DVR duality `fitd.exists_matrix_add_val_det_le_length`, and
+--              `fitd.rel_length_le_of_relations`.
+-- ====================================================================================
+
+import algebra.twisted_hecke_divisors
+
+-- ============================================================================
+-- SECTION 1: Discrete Valuation Rings (`SubDVR`) & Additive Valuation
+-- ============================================================================
+
+prop_structure SubDVR (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α) :=
+  val : SubValDomain O r0 r1 radd rneg rmul
+  pi_mem : O pi
+  pi_ne_zero : pi ≠ r0
+  pi_nonunit : ¬ scr.is_unit O r1 rmul pi
+  factor_pow : ∀ a, O a → a ≠ r0 → ∃ (k : ℕ) (u : α), scr.is_unit O r1 rmul u ∧ a = rmul (scr.pow r1 rmul pi k) u
+
++ fitd.rpow_pi_ne_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (k : ℕ) :
+    scr.pow r1 rmul pi k ≠ r0
+  have hR := hD.val.dom.ring
+  apply nat.induct (fun k => scr.pow r1 rmul pi k ≠ r0)
+  · rw [scr.pow_zero]; exact hD.val.dom.one_ne_zero
+  · intro m ihm
+    rw [scr.pow_succ]
+    intro h0
+    have hdisj := hD.val.dom.mul_eq_zero (scr.pow r1 rmul pi m) pi (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem m) hD.pi_mem h0
+    cases hdisj with h1 h2
+    · exact ihm h1
+    · exact hD.pi_ne_zero h2
+
++ fitd.domain_mul_cancel_left (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hDom : SubDomain O r0 r1 radd rneg rmul) (a b c : α) (ha : O a) (hb : O b) (hc : O c)
+    (ha0 : a ≠ r0) (heq : rmul a b = rmul a c) : b = c
+  have hR := hDom.ring
+  have hsub : rmul a (scr.sub radd rneg b c) = r0
+    unfold scr.sub
+    rw [hR.left_distrib a b (rneg c) ha hb (hR.neg_mem c hc),
+        SubCommRing.mul_neg O r0 r1 radd rneg rmul hR a c ha hc, heq,
+        SubCommRing.add_neg O r0 r1 radd rneg rmul hR (rmul a c) (hR.mul_mem a c ha hc)]
+  have hdisj := hDom.mul_eq_zero a (scr.sub radd rneg b c) ha (scr.sub_mem O r0 r1 radd rneg rmul hR b c hb hc) hsub
+  cases hdisj with h1 h2
+  · exfalso; exact ha0 h1
+  · exact (scr.sub_eq_zero_iff O r0 r1 radd rneg rmul hR b c hb hc).mp h2
+
++ fitd.rpow_pi_dvd_iff (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (k m : ℕ) :
+    scr.dvd O rmul (scr.pow r1 rmul pi k) (scr.pow r1 rmul pi m) ↔ k ≤ m
+  have hR := hD.val.dom.ring
+  constructor
+  · have hrec : ∀ k m : ℕ, scr.dvd O rmul (scr.pow r1 rmul pi k) (scr.pow r1 rmul pi m) → k ≤ m
+      apply nat.induct (fun k => ∀ m : ℕ, scr.dvd O rmul (scr.pow r1 rmul pi k) (scr.pow r1 rmul pi m) → k ≤ m)
+      · intro m _; omega
+      · intro j ihj m hdvd
+        obtain ⟨c, hc, hce⟩ := hdvd
+        by_cases hm0 : m = 0
+        · rw [hm0, scr.pow_zero, scr.pow_succ] at hce
+          exfalso; apply hD.pi_nonunit
+          refine ⟨hD.pi_mem, rmul (scr.pow r1 rmul pi j) c, hR.mul_mem _ c (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem j) hc, ?_⟩
+          have hpm := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem j
+          rw [← hR.mul_assoc pi _ c hD.pi_mem hpm hc, hR.mul_comm pi _ hD.pi_mem hpm]
+          exact hce.symm
+        · have hm1 : m = (m - 1) + 1 := by omega
+          rw [hm1, scr.pow_succ, scr.pow_succ] at hce
+          have hpm1 := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (m - 1)
+          have hpj := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem j
+          have heq_pi : rmul pi (scr.pow r1 rmul pi (m - 1)) = rmul pi (rmul (scr.pow r1 rmul pi j) c)
+            rw [hR.mul_comm pi _ hD.pi_mem hpm1, hce]
+            rw [hR.mul_assoc _ pi c hpj hD.pi_mem hc, hR.mul_comm pi c hD.pi_mem hc, ← hR.mul_assoc _ c pi hpj hc hD.pi_mem, hR.mul_comm _ pi (hR.mul_mem _ c hpj hc) hD.pi_mem]
+          have hcancel := fitd.domain_mul_cancel_left O r0 r1 radd rneg rmul hD.val.dom pi _ _ hD.pi_mem hpm1 (hR.mul_mem _ c hpj hc) hD.pi_ne_zero heq_pi
+          have hj_le := ihj (m - 1) ⟨c, hc, hcancel⟩
+          omega
+    exact hrec k m
+  · intro hkm
+    refine ⟨scr.pow r1 rmul pi (m - k), scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (m - k), ?_⟩
+    have h1 := scr.pow_add O r0 r1 radd rneg rmul hR pi hD.pi_mem k (m - k)
+    have h2 : k + (m - k) = m := by omega
+    rw [h2] at h1; exact h1
+
++ fitd.factor_unique (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (k1 k2 : ℕ) (u1 u2 : α)
+    (hu1 : scr.is_unit O r1 rmul u1) (hu2 : scr.is_unit O r1 rmul u2)
+    (heq : rmul (scr.pow r1 rmul pi k1) u1 = rmul (scr.pow r1 rmul pi k2) u2) :
+    k1 = k2 ∧ u1 = u2
+  have hR := hD.val.dom.ring
+  have hp1 := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem k1
+  have hp2 := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem k2
+  obtain ⟨_, v1, hv1, huv1⟩ := hu1
+  obtain ⟨_, v2, hv2, huv2⟩ := hu2
+  have h12 : scr.dvd O rmul (scr.pow r1 rmul pi k1) (scr.pow r1 rmul pi k2)
+    refine ⟨rmul u1 v2, hR.mul_mem u1 v2 hu1.1 hv2, ?_⟩
+    rw [← hR.mul_assoc _ u1 v2 hp1 hu1.1 hv2, heq, hR.mul_assoc _ u2 v2 hp2 hu2.1 hv2, huv2,
+        SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ hp2]
+  have h21 : scr.dvd O rmul (scr.pow r1 rmul pi k2) (scr.pow r1 rmul pi k1)
+    refine ⟨rmul u2 v1, hR.mul_mem u2 v1 hu2.1 hv1, ?_⟩
+    rw [← hR.mul_assoc _ u2 v1 hp2 hu2.1 hv1, ← heq, hR.mul_assoc _ u1 v1 hp1 hu1.1 hv1, huv1,
+        SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ hp1]
+  have hle1 := (fitd.rpow_pi_dvd_iff O r0 r1 radd rneg rmul pi hD k1 k2).mp h12
+  have hle2 := (fitd.rpow_pi_dvd_iff O r0 r1 radd rneg rmul pi hD k2 k1).mp h21
+  have hk : k1 = k2 := by omega
+  rw [hk] at heq
+  have hu := fitd.domain_mul_cancel_left O r0 r1 radd rneg rmul hD.val.dom (scr.pow r1 rmul pi k2) u1 u2 hp2 hu1.1 hu2.1 (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD k2) heq
+  exact ⟨hk, hu⟩
+
+def fitd.add_val (O : α → Prop) (r0 r1 : α) (rmul : α → α → α) (pi a : α) : ℕ :=
+  if O a ∧ a ≠ r0 then
+    choice (fun k : ℕ => ∃ u : α, scr.is_unit O r1 rmul u ∧ a = rmul (scr.pow r1 rmul pi k) u)
+  else 0
+
++ fitd.add_val_spec (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) :
+    ∃ u : α, scr.is_unit O r1 rmul u ∧ a = rmul (scr.pow r1 rmul pi (fitd.add_val O r0 r1 rmul pi a)) u
+  unfold fitd.add_val
+  rw [if_pos ⟨ha, ha0⟩]
+  exact choice.spec (fun k : ℕ => ∃ u : α, scr.is_unit O r1 rmul u ∧ a = rmul (scr.pow r1 rmul pi k) u) (hD.factor_pow a ha ha0)
+
++ fitd.add_val_eq_of_factor (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a u : α) (k : ℕ)
+    (hu : scr.is_unit O r1 rmul u) (heq : a = rmul (scr.pow r1 rmul pi k) u) :
+    fitd.add_val O r0 r1 rmul pi a = k
+  have hR := hD.val.dom.ring
+  have hp := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem k
+  have ha : O a := by rw [heq]; exact hR.mul_mem _ u hp hu.1
+  have ha0 : a ≠ r0
+    rw [heq]; intro h0
+    have hdisj := hD.val.dom.mul_eq_zero _ u hp hu.1 h0
+    cases hdisj with h1 h2
+    · exact fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD k h1
+    · obtain ⟨_, v, hv, huv⟩ := hu
+      rw [h2, SubCommRing.zero_mul O r0 r1 radd rneg rmul hR v hv] at huv
+      exact hD.val.dom.one_ne_zero huv.symm
+  obtain ⟨u', hu', hsp⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+  have heq2 : rmul (scr.pow r1 rmul pi (fitd.add_val O r0 r1 rmul pi a)) u' = rmul (scr.pow r1 rmul pi k) u := by rw [← hsp]; exact heq
+  exact (fitd.factor_unique O r0 r1 radd rneg rmul pi hD (fitd.add_val O r0 r1 rmul pi a) k u' u hu' hu heq2).1
+
++ fitd.add_val_one (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) :
+    fitd.add_val O r0 r1 rmul pi r1 = 0
+  have hR := hD.val.dom.ring
+  apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD r1 r1 0 ⟨hR.one_mem, r1, hR.one_mem, hR.one_mul r1 hR.one_mem⟩
+  rw [scr.pow_zero, hR.one_mul r1 hR.one_mem]
+
++ fitd.add_val_pi (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) :
+    fitd.add_val O r0 r1 rmul pi pi = 1
+  have hR := hD.val.dom.ring
+  apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD pi r1 1 ⟨hR.one_mem, r1, hR.one_mem, hR.one_mul r1 hR.one_mem⟩
+  rw [scr.pow_one O r0 r1 radd rneg rmul hR pi hD.pi_mem, SubCommRing.mul_one O r0 r1 radd rneg rmul hR pi hD.pi_mem]
+
++ fitd.add_val_rpow_pi (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (k : ℕ) :
+    fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul pi k) = k
+  have hR := hD.val.dom.ring
+  apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD _ r1 k ⟨hR.one_mem, r1, hR.one_mem, hR.one_mul r1 hR.one_mem⟩
+  rw [SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem k)]
+
++ fitd.add_val_mul (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a b : α) (ha : O a) (hb : O b) (ha0 : a ≠ r0) (hb0 : b ≠ r0) :
+    fitd.add_val O r0 r1 rmul pi (rmul a b) = fitd.add_val O r0 r1 rmul pi a + fitd.add_val O r0 r1 rmul pi b
+  have hR := hD.val.dom.ring
+  set ka := fitd.add_val O r0 r1 rmul pi a with hka_def
+  set kb := fitd.add_val O r0 r1 rmul pi b with hkb_def
+  obtain ⟨ua, hua, hae⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+  obtain ⟨ub, hub, hbe⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD b hb hb0
+  rw [← hka_def] at hae
+  rw [← hkb_def] at hbe
+  have huab := svd.unit_mul O r0 r1 radd rneg rmul hR ua ub hua.1 hub.1 hua hub
+  apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD (rmul a b) (rmul ua ub) (ka + kb) huab
+  have hpa := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ka
+  have hpb := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem kb
+  rw [hae, hbe, scr.pow_add O r0 r1 radd rneg rmul hR pi hD.pi_mem]
+  rw [hR.mul_assoc _ ua _ hpa hua.1 (hR.mul_mem _ ub hpb hub.1)]
+  rw [← hR.mul_assoc ua _ ub hua.1 hpb hub.1, hR.mul_comm ua _ hua.1 hpb]
+  rw [hR.mul_assoc _ ua ub hpb hua.1 hub.1, ← hR.mul_assoc _ _ (rmul ua ub) hpa hpb huab.1]
+
++ fitd.add_val_pow (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) (n : ℕ) :
+    fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul a n) = n * fitd.add_val O r0 r1 rmul pi a
+  have hR := hD.val.dom.ring
+  have hne : ∀ m, scr.pow r1 rmul a m ≠ r0
+    apply nat.induct (fun m => scr.pow r1 rmul a m ≠ r0)
+    · rw [scr.pow_zero]; exact hD.val.dom.one_ne_zero
+    · intro k ihk; rw [scr.pow_succ]; intro h0
+      have hdisj := hD.val.dom.mul_eq_zero _ a (scr.pow_mem O r0 r1 radd rneg rmul hR a ha k) ha h0
+      cases hdisj with h1 h2
+      · exact ihk h1
+      · exact ha0 h2
+  induction n with k ihk
+  · rw [scr.pow_zero, fitd.add_val_one O r0 r1 radd rneg rmul pi hD]; simp
+  · rw [succ_eq_add_one.nat, scr.pow_succ,
+        fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ a (scr.pow_mem O r0 r1 radd rneg rmul hR a ha k) ha (hne k) ha0, ihk]
+    ring
+
++ fitd.add_val_prod (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (f : ℕ → α)
+    (hf : ∀ i < n, O (f i)) (hf0 : ∀ i < n, f i ≠ r0) :
+    scr.prod r1 rmul n f ≠ r0 ∧
+    fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul n f) = ∑ i < n, fitd.add_val O r0 r1 rmul pi (f i)
+  have hR := hD.val.dom.ring
+  revert hf0; revert hf
+  induction n with h1 h2 k ihk hf hf0
+  · rw [scr.prod_zero, fitd.add_val_one O r0 r1 radd rneg rmul pi hD]; simp; exact hD.val.dom.one_ne_zero
+  · rw [succ_eq_add_one.nat] at hf hf0 ⊢
+    have ih := ihk (fun i hi => hf i (by omega)) (fun i hi => hf0 i (by omega))
+    have hp_mem := scr.prod_mem O r0 r1 radd rneg rmul hR k f (fun i hi => hf i (by omega))
+    have hfk := hf k (by omega); have hfk0 := hf0 k (by omega)
+    have hne : scr.prod r1 rmul (k + 1) f ≠ r0
+      rw [scr.prod_succ]; intro h0
+      have hdisj := hD.val.dom.mul_eq_zero _ (f k) hp_mem hfk h0
+      cases hdisj with h1 h2
+      · exact ih.1 h1
+      · exact hfk0 h2
+    refine ⟨hne, ?_⟩
+    rw [scr.prod_succ, fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ (f k) hp_mem hfk ih.1 hfk0, ih.2]
+    simp
+
++ fitd.add_val_eq_zero_iff_unit (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) :
+    fitd.add_val O r0 r1 rmul pi a = 0 ↔ scr.is_unit O r1 rmul a
+  have hR := hD.val.dom.ring
+  constructor
+  · intro hv0
+    obtain ⟨u, hu, heq⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+    rw [hv0, scr.pow_zero, hR.one_mul u hu.1] at heq
+    rw [heq]; exact hu
+  · intro hu
+    apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD a a 0 hu
+    rw [scr.pow_zero, hR.one_mul a ha]
+
++ fitd.dvd_iff_add_val_le (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a b : α) (ha : O a) (hb : O b) (ha0 : a ≠ r0) (hb0 : b ≠ r0) :
+    scr.dvd O rmul a b ↔ fitd.add_val O r0 r1 rmul pi a ≤ fitd.add_val O r0 r1 rmul pi b
+  have hR := hD.val.dom.ring
+  set ka := fitd.add_val O r0 r1 rmul pi a with hka_def
+  set kb := fitd.add_val O r0 r1 rmul pi b with hkb_def
+  obtain ⟨ua, hua, hae⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+  obtain ⟨ub, hub, hbe⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD b hb hb0
+  rw [← hka_def] at hae
+  rw [← hkb_def] at hbe
+  have hpa := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ka
+  have hpb := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem kb
+  constructor
+  · intro ⟨c, hc, hce⟩
+    have hc0 : c ≠ r0
+      intro h0; rw [h0, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha] at hce; exact hb0 hce
+    have hmul := fitd.add_val_mul O r0 r1 radd rneg rmul pi hD a c ha hc ha0 hc0
+    rw [← hce, ← hka_def, ← hkb_def] at hmul; omega
+  · intro hle
+    obtain ⟨_, va, hva, huva⟩ := hua
+    have heq : kb = ka + (kb - ka) := by omega
+    set d := kb - ka with hd_def
+    have hpd := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem d
+    refine ⟨rmul (rmul va (scr.pow r1 rmul pi d)) ub, hR.mul_mem _ ub (hR.mul_mem va _ hva hpd) hub.1, ?_⟩
+    rw [hae, hbe, heq, scr.pow_add O r0 r1 radd rneg rmul hR pi hD.pi_mem]
+    rw [← hR.mul_assoc (rmul (scr.pow r1 rmul pi ka) ua) (rmul va (scr.pow r1 rmul pi d)) ub (hR.mul_mem _ ua hpa hua.1) (hR.mul_mem va _ hva hpd) hub.1]
+    have hmid : rmul (rmul (scr.pow r1 rmul pi ka) ua) (rmul va (scr.pow r1 rmul pi d)) =
+        rmul (scr.pow r1 rmul pi ka) (scr.pow r1 rmul pi d)
+      rw [hR.mul_assoc _ ua _ hpa hua.1 (hR.mul_mem va _ hva hpd)]
+      rw [← hR.mul_assoc ua va _ hua.1 hva hpd, huva, hR.one_mul _ hpd]
+    rw [hmid]
+
++ fitd.add_val_neg (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) :
+    rneg a ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi (rneg a) = fitd.add_val O r0 r1 rmul pi a
+  have hR := hD.val.dom.ring
+  have hna0 : rneg a ≠ r0
+    intro h0
+    have h1 := SubCommRing.neg_neg O r0 r1 radd rneg rmul hR a ha
+    rw [h0, SubCommRing.neg_zero O r0 r1 radd rneg rmul hR] at h1
+    exact ha0 h1.symm
+  refine ⟨hna0, ?_⟩
+  set ka := fitd.add_val O r0 r1 rmul pi a with hka_def
+  obtain ⟨u, hu, heq⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+  rw [← hka_def] at heq
+  obtain ⟨_, v, hv, huv⟩ := hu
+  have hnu : scr.is_unit O r1 rmul (rneg u)
+    refine ⟨hR.neg_mem u hu.1, rneg v, hR.neg_mem v hv, ?_⟩
+    rw [SubCommRing.neg_mul O r0 r1 radd rneg rmul hR u (rneg v) hu.1 (hR.neg_mem v hv),
+        SubCommRing.mul_neg O r0 r1 radd rneg rmul hR u v hu.1 hv,
+        SubCommRing.neg_neg O r0 r1 radd rneg rmul hR _ (hR.mul_mem u v hu.1 hv), huv]
+  apply fitd.add_val_eq_of_factor O r0 r1 radd rneg rmul pi hD (rneg a) (rneg u) ka hnu
+  have hpk := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ka
+  rw [heq, SubCommRing.mul_neg O r0 r1 radd rneg rmul hR _ u hpk hu.1]
+
++ fitd.add_val_add_ge (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a b : α) (k : ℕ) (ha : O a) (hb : O b)
+    (hda : scr.dvd O rmul (scr.pow r1 rmul pi k) a) (hdb : scr.dvd O rmul (scr.pow r1 rmul pi k) b) :
+    scr.dvd O rmul (scr.pow r1 rmul pi k) (radd a b)
+  have hR := hD.val.dom.ring
+  obtain ⟨ca, hca, hae⟩ := hda
+  obtain ⟨cb, hcb, hbe⟩ := hdb
+  refine ⟨radd ca cb, hR.add_mem ca cb hca hcb, ?_⟩
+  rw [hae, hbe, ← hR.left_distrib _ ca cb (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem k) hca hcb]
+
++ fitd.add_val_eq_of_lt_sub (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi) (a b : α) (ha : O a) (hb : O b) (ha0 : a ≠ r0)
+    (hsub : scr.dvd O rmul (scr.pow r1 rmul pi (fitd.add_val O r0 r1 rmul pi a + 1)) (scr.sub radd rneg b a)) :
+    b ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi b = fitd.add_val O r0 r1 rmul pi a
+  have hR := hD.val.dom.ring
+  set ka := fitd.add_val O r0 r1 rmul pi a with hka_def
+  have hpk1 := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (ka + 1)
+  have hpk := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ka
+  have hpk1_ne := fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (ka + 1)
+  have hb0 : b ≠ r0
+    intro hb_zero
+    rw [hb_zero] at hsub
+    have hsub_na : scr.sub radd rneg r0 a = rneg a := hR.zero_add (rneg a) (hR.neg_mem a ha)
+    rw [hsub_na] at hsub
+    have hna := fitd.add_val_neg O r0 r1 radd rneg rmul pi hD a ha ha0
+    have hle := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ (rneg a) hpk1 (hR.neg_mem a ha) hpk1_ne hna.1).mp hsub
+    rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (ka + 1), hna.2, ← hka_def] at hle
+    omega
+  refine ⟨hb0, ?_⟩
+  have hle1 : ka ≤ fitd.add_val O r0 r1 rmul pi b
+    have hda : scr.dvd O rmul (scr.pow r1 rmul pi ka) a
+      exact (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ a hpk ha (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD ka) ha0).mpr (by rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD ka]; omega)
+    have hds : scr.dvd O rmul (scr.pow r1 rmul pi ka) (scr.sub radd rneg b a)
+      obtain ⟨c, hc, hce⟩ := hsub
+      refine ⟨rmul pi c, hR.mul_mem pi c hD.pi_mem hc, ?_⟩
+      rw [hce, scr.pow_succ, hR.mul_assoc _ pi c hpk hD.pi_mem hc]
+    have hdb := fitd.add_val_add_ge O r0 r1 radd rneg rmul pi hD (scr.sub radd rneg b a) a ka (scr.sub_mem O r0 r1 radd rneg rmul hR b a hb ha) ha hds hda
+    have heqb : radd (scr.sub radd rneg b a) a = b
+      unfold scr.sub; rw [hR.add_assoc b (rneg a) a hb (hR.neg_mem a ha) ha, hR.neg_add a ha, SubCommRing.add_zero O r0 r1 radd rneg rmul hR b hb]
+    rw [heqb] at hdb
+    have hle := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ b hpk hb (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD ka) hb0).mp hdb
+    rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD ka] at hle; exact hle
+  have hle2 : fitd.add_val O r0 r1 rmul pi b ≤ ka
+    by_contra hgt
+    have hdb1 : scr.dvd O rmul (scr.pow r1 rmul pi (ka + 1)) b
+      exact (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ b hpk1 hb hpk1_ne hb0).mpr (by rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (ka + 1)]; omega)
+    obtain ⟨cb, hcb, hbe⟩ := hdb1
+    obtain ⟨cs, hcs, hse⟩ := hsub
+    have hda1 : scr.dvd O rmul (scr.pow r1 rmul pi (ka + 1)) a
+      refine ⟨scr.sub radd rneg cb cs, scr.sub_mem O r0 r1 radd rneg rmul hR cb cs hcb hcs, ?_⟩
+      have heq_a : a = scr.sub radd rneg b (scr.sub radd rneg b a)
+        unfold scr.sub
+        rw [SubCommRing.neg_add_distrib O r0 r1 radd rneg rmul hR b (rneg a) hb (hR.neg_mem a ha),
+            SubCommRing.neg_neg O r0 r1 radd rneg rmul hR a ha,
+            ← hR.add_assoc b (rneg b) a hb (hR.neg_mem b hb) ha,
+            SubCommRing.add_neg O r0 r1 radd rneg rmul hR b hb, hR.zero_add a ha]
+      rw [heq_a, hse, hbe]; unfold scr.sub
+      rw [hR.left_distrib _ cb (rneg cs) hpk1 hcb (hR.neg_mem cs hcs),
+          SubCommRing.mul_neg O r0 r1 radd rneg rmul hR _ cs hpk1 hcs]
+    have hle := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ a hpk1 ha hpk1_ne ha0).mp hda1
+    rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (ka + 1), ← hka_def] at hle
+    omega
+  omega
+
+-- ============================================================================
+-- SECTION 2: O-Modules, Jordan-Hölder Strict Chains, & Exact-Sequence Additivity
+-- ============================================================================
+
+prop_structure SubOMod (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β) :=
+  ring : SubCommRing O r0 r1 radd rneg rmul
+  zero_mem : M m0
+  add_mem : ∀ x y, M x → M y → M (madd x y)
+  neg_mem : ∀ x, M x → M (mneg x)
+  smul_mem : ∀ a x, O a → M x → M (msmul a x)
+  add_assoc : ∀ x y z, M x → M y → M z → madd (madd x y) z = madd x (madd y z)
+  add_comm : ∀ x y, M x → M y → madd x y = madd y x
+  zero_add : ∀ x, M x → madd m0 x = x
+  neg_add : ∀ x, M x → madd (mneg x) x = m0
+  one_smul : ∀ x, M x → msmul r1 x = x
+  mul_smul : ∀ a b x, O a → O b → M x → msmul (rmul a b) x = msmul a (msmul b x)
+  smul_add : ∀ a x y, O a → M x → M y → msmul a (madd x y) = madd (msmul a x) (msmul a y)
+  add_smul : ∀ a b x, O a → O b → M x → msmul (radd a b) x = madd (msmul a x) (msmul b x)
+
++ SubOMod.add_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (x : β) (hx : M x) :
+    madd x m0 = x
+  rw [hM.add_comm x m0 hx hM.zero_mem, hM.zero_add x hx]
+
++ SubOMod.add_neg (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (x : β) (hx : M x) :
+    madd x (mneg x) = m0
+  rw [hM.add_comm x (mneg x) hx (hM.neg_mem x hx), hM.neg_add x hx]
+
++ SubOMod.add_left_cancel (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (x y z : β) (hx : M x) (hy : M y) (hz : M z)
+    (heq : madd x y = madd x z) : y = z
+  have h1 : madd (mneg x) (madd x y) = madd (mneg x) (madd x z) := by rw [heq]
+  rw [← hM.add_assoc (mneg x) x y (hM.neg_mem x hx) hx hy, ← hM.add_assoc (mneg x) x z (hM.neg_mem x hx) hx hz] at h1
+  rw [hM.neg_add x hx, hM.zero_add y hy, hM.zero_add z hz] at h1; exact h1
+
++ SubOMod.zero_smul (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (x : β) (hx : M x) :
+    msmul r0 x = m0
+  have hR := hM.ring
+  have h1 : madd (msmul r0 x) (msmul r0 x) = madd (msmul r0 x) m0
+    rw [← hM.add_smul r0 r0 x hR.zero_mem hR.zero_mem hx, hR.zero_add r0 hR.zero_mem,
+        SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ (hM.smul_mem r0 x hR.zero_mem hx)]
+  exact SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ _ m0 (hM.smul_mem r0 x hR.zero_mem hx) (hM.smul_mem r0 x hR.zero_mem hx) hM.zero_mem h1
+
++ SubOMod.smul_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (a : α) (ha : O a) :
+    msmul a m0 = m0
+  have h1 : madd (msmul a m0) (msmul a m0) = madd (msmul a m0) m0
+    rw [← hM.smul_add a m0 m0 ha hM.zero_mem hM.zero_mem, hM.zero_add m0 hM.zero_mem,
+        SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ (hM.smul_mem a m0 ha hM.zero_mem)]
+  exact SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ _ m0 (hM.smul_mem a m0 ha hM.zero_mem) (hM.smul_mem a m0 ha hM.zero_mem) hM.zero_mem h1
+
++ SubOMod.neg_smul (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (a : α) (x : β) (ha : O a) (hx : M x) :
+    msmul (rneg a) x = mneg (msmul a x)
+  have hR := hM.ring
+  apply SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM (msmul a x) _ _ (hM.smul_mem a x ha hx) (hM.smul_mem (rneg a) x (hR.neg_mem a ha) hx) (hM.neg_mem _ (hM.smul_mem a x ha hx))
+  rw [← hM.add_smul a (rneg a) x ha (hR.neg_mem a ha) hx,
+      SubCommRing.add_neg O r0 r1 radd rneg rmul hR a ha,
+      SubOMod.zero_smul O r0 r1 radd rneg rmul M m0 madd mneg msmul hM x hx,
+      SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ (hM.smul_mem a x ha hx)]
+
++ SubOMod.smul_neg (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (a : α) (x : β) (ha : O a) (hx : M x) :
+    msmul a (mneg x) = mneg (msmul a x)
+  apply SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM (msmul a x) _ _ (hM.smul_mem a x ha hx) (hM.smul_mem a (mneg x) ha (hM.neg_mem x hx)) (hM.neg_mem _ (hM.smul_mem a x ha hx))
+  rw [← hM.smul_add a x (mneg x) ha hx (hM.neg_mem x hx),
+      SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM x hx,
+      SubOMod.smul_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM a ha,
+      SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ (hM.smul_mem a x ha hx)]
+
+-> fitd.is_submod (O : α → Prop) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (S : β → Prop) : Prop :=
+  (∀ x, S x → M x) ∧ S m0 ∧ (∀ x y, S x → S y → S (madd x y)) ∧
+  (∀ x, S x → S (mneg x)) ∧ (∀ a x, O a → S x → S (msmul a x))
+
+-> fitd.sub_inf (S T : β → Prop) (x : β) : Prop := S x ∧ T x
+
+-> fitd.sub_sup (madd : β → β → β) (S T : β → Prop) (x : β) : Prop :=
+  ∃ s t : β, S s ∧ T t ∧ x = madd s t
+
+-> fitd.sub_map (f : β → γ) (S : β → Prop) (y : γ) : Prop :=
+  ∃ x : β, S x ∧ y = f x
+
+-> fitd.sub_comap (M : β → Prop) (f : β → γ) (T : γ → Prop) (x : β) : Prop :=
+  M x ∧ T (f x)
+
+-> fitd.is_olin (O : α → Prop) (M : β → Prop) (madd : β → β → β) (msmul : α → β → β)
+    (N : γ → Prop) (nadd : γ → γ → γ) (nsmul : α → γ → γ) (f : β → γ) : Prop :=
+  (∀ x, M x → N (f x)) ∧
+  (∀ x y, M x → M y → f (madd x y) = nadd (f x) (f y)) ∧
+  (∀ a x, O a → M x → f (msmul a x) = nsmul a (f x))
+
++ fitd.olin_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f) :
+    f m0 = n0
+  have h1 : nadd (f m0) (f m0) = nadd (f m0) n0
+    rw [← hf.2.1 m0 m0 hM.zero_mem hM.zero_mem, hM.zero_add m0 hM.zero_mem,
+        SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN _ (hf.1 m0 hM.zero_mem)]
+  exact SubOMod.add_left_cancel O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN _ _ n0 (hf.1 m0 hM.zero_mem) (hf.1 m0 hM.zero_mem) hN.zero_mem h1
+
++ fitd.olin_neg (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f) (x : β) (hx : M x) :
+    f (mneg x) = nneg (f x)
+  apply SubOMod.add_left_cancel O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN (f x) _ _ (hf.1 x hx) (hf.1 (mneg x) (hM.neg_mem x hx)) (hN.neg_mem _ (hf.1 x hx))
+  rw [← hf.2.1 x (mneg x) hx (hM.neg_mem x hx),
+      SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM x hx,
+      fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf,
+      SubOMod.add_neg O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN _ (hf.1 x hx)]
+
++ fitd.is_submod_zero (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) :
+    fitd.is_submod O M m0 madd mneg msmul (fun x => x = m0)
+  refine ⟨fun x hx => by rw [hx]; exact hM.zero_mem, rfl, ?_, ?_, ?_⟩
+  · intro x y hx hy; rw [hx, hy, hM.zero_add m0 hM.zero_mem]
+  · intro x hx; rw [hx]
+    apply SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM m0 (mneg m0) m0 hM.zero_mem (hM.neg_mem m0 hM.zero_mem) hM.zero_mem
+    rw [SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM m0 hM.zero_mem, hM.zero_add m0 hM.zero_mem]
+  · intro a x ha hx; rw [hx, SubOMod.smul_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM a ha]
+
++ fitd.is_submod_inf (O : α → Prop) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (S T : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T) :
+    fitd.is_submod O M m0 madd mneg msmul (fitd.sub_inf S T)
+  refine ⟨fun x hx => hS.1 x hx.1, ⟨hS.2.1, hT.2.1⟩, fun x y hx hy => ⟨hS.2.2.1 x y hx.1 hy.1, hT.2.2.1 x y hx.2 hy.2⟩,
+    fun x hx => ⟨hS.2.2.2.1 x hx.1, hT.2.2.2.1 x hx.2⟩, fun a x ha hx => ⟨hS.2.2.2.2 a x ha hx.1, hT.2.2.2.2 a x ha hx.2⟩⟩
+
++ fitd.is_submod_sup (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (S T : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T) :
+    fitd.is_submod O M m0 madd mneg msmul (fitd.sub_sup madd S T)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro x ⟨s, t, hs, ht, hst⟩; rw [hst]; exact hM.add_mem s t (hS.1 s hs) (hT.1 t ht)
+  · exact ⟨m0, m0, hS.2.1, hT.2.1, (hM.zero_add m0 hM.zero_mem).symm⟩
+  · intro x y ⟨sx, tx, hsx, htx, hx⟩ ⟨sy, ty, hsy, hty, hy⟩
+    refine ⟨madd sx sy, madd tx ty, hS.2.2.1 sx sy hsx hsy, hT.2.2.1 tx ty htx hty, ?_⟩
+    have msx := hS.1 sx hsx; have msy := hS.1 sy hsy; have mtx := hT.1 tx htx; have mty := hT.1 ty hty
+    rw [hx, hy, hM.add_assoc sx tx _ msx mtx (hM.add_mem sy ty msy mty)]
+    rw [← hM.add_assoc tx sy ty mtx msy mty, hM.add_comm tx sy mtx msy]
+    rw [hM.add_assoc sy tx ty msy mtx mty, ← hM.add_assoc sx sy _ msx msy (hM.add_mem tx ty mtx mty)]
+  · intro x ⟨s, t, hs, ht, hx⟩
+    refine ⟨mneg s, mneg t, hS.2.2.2.1 s hs, hT.2.2.2.1 t ht, ?_⟩
+    have ms := hS.1 s hs; have mt := hT.1 t ht
+    rw [hx]
+    apply SubOMod.add_left_cancel O r0 r1 radd rneg rmul M m0 madd mneg msmul hM (madd s t) _ _ (hM.add_mem s t ms mt) (hM.neg_mem _ (hM.add_mem s t ms mt)) (hM.add_mem _ _ (hM.neg_mem s ms) (hM.neg_mem t mt))
+    rw [SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ (hM.add_mem s t ms mt)]
+    rw [hM.add_assoc s t _ ms mt (hM.add_mem _ _ (hM.neg_mem s ms) (hM.neg_mem t mt))]
+    rw [← hM.add_assoc t (mneg s) (mneg t) mt (hM.neg_mem s ms) (hM.neg_mem t mt),
+        hM.add_comm t (mneg s) mt (hM.neg_mem s ms),
+        hM.add_assoc (mneg s) t (mneg t) (hM.neg_mem s ms) mt (hM.neg_mem t mt),
+        SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM t mt,
+        SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM (mneg s) (hM.neg_mem s ms),
+        SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM s ms]
+  · intro a x ha ⟨s, t, hs, ht, hx⟩
+    refine ⟨msmul a s, msmul a t, hS.2.2.2.2 a s ha hs, hT.2.2.2.2 a t ha ht, ?_⟩
+    rw [hx, hM.smul_add a s t ha (hS.1 s hs) (hT.1 t ht)]
+
++ fitd.is_submod_map (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (S : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) :
+    fitd.is_submod O N n0 nadd nneg nsmul (fitd.sub_map f S)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro y ⟨x, hx, hy⟩; rw [hy]; exact hf.1 x (hS.1 x hx)
+  · exact ⟨m0, hS.2.1, (fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf).symm⟩
+  · intro y1 y2 ⟨x1, hx1, hy1⟩ ⟨x2, hx2, hy2⟩
+    exact ⟨madd x1 x2, hS.2.2.1 x1 x2 hx1 hx2, by rw [hy1, hy2, hf.2.1 x1 x2 (hS.1 x1 hx1) (hS.1 x2 hx2)]⟩
+  · intro y ⟨x, hx, hy⟩
+    exact ⟨mneg x, hS.2.2.2.1 x hx, by rw [hy, fitd.olin_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf x (hS.1 x hx)]⟩
+  · intro a y ha ⟨x, hx, hy⟩
+    exact ⟨msmul a x, hS.2.2.2.2 a x ha hx, by rw [hy, hf.2.2 a x ha (hS.1 x hx)]⟩
+
++ fitd.is_submod_comap (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (T : γ → Prop) (hT : fitd.is_submod O N n0 nadd nneg nsmul T) :
+    fitd.is_submod O M m0 madd mneg msmul (fitd.sub_comap M f T)
+  refine ⟨fun x hx => hx.1, ⟨hM.zero_mem, by rw [fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf]; exact hT.2.1⟩, ?_, ?_, ?_⟩
+  · intro x y hx hy; refine ⟨hM.add_mem x y hx.1 hy.1, ?_⟩
+    rw [hf.2.1 x y hx.1 hy.1]; exact hT.2.2.1 _ _ hx.2 hy.2
+  · intro x hx; refine ⟨hM.neg_mem x hx.1, ?_⟩
+    rw [fitd.olin_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf x hx.1]; exact hT.2.2.2.1 _ hx.2
+  · intro a x ha hx; refine ⟨hM.smul_mem a x ha hx.1, ?_⟩
+    rw [hf.2.2 a x ha hx.1]; exact hT.2.2.2.2 a _ ha hx.2
+
+-- Jordan-Hölder strict chains & composition length
+-> fitd.strict_chain (is_sub : (β → Prop) → Prop) (A B : β → Prop) (k : ℕ) : Prop :=
+  ∃ C : ℕ → β → Prop,
+    (∀ i ≤ k, is_sub (C i)) ∧
+    (∀ x, C 0 x ↔ A x) ∧
+    (∀ x, C k x ↔ B x) ∧
+    (∀ i < k, (∀ x, C i x → C (i + 1) x) ∧ ∃ x, C (i + 1) x ∧ ¬ C i x)
+
+-> fitd.rel_length_le (is_sub : (β → Prop) → Prop) (S T : β → Prop) (b : ℕ) : Prop :=
+  ∀ k : ℕ, fitd.strict_chain is_sub (fitd.sub_inf S T) S k → k ≤ b
+
+-> fitd.length_le (is_sub : (β → Prop) → Prop) (m0 : β) (S : β → Prop) (b : ℕ) : Prop :=
+  fitd.rel_length_le is_sub S (fun x => x = m0) b
+
++ fitd.strict_chain_le_step (k : ℕ)
+    (C : ℕ → β → Prop) (hmono : ∀ i < k, ∀ x, C i x → C (i + 1) x) :
+    ∀ i j, i ≤ j → j ≤ k → ∀ x, C i x → C j x
+  intro i j hij hjk x hx
+  have hrec : ∀ d : ℕ, i + d ≤ k → C (i + d) x
+    apply nat.induct (fun d => i + d ≤ k → C (i + d) x)
+    · intro _; rw [add_zero.nat]; exact hx
+    · intro u ihu hle
+      have ha : i + (u + 1) = (i + u) + 1 := by omega
+      rw [ha]; exact hmono (i + u) (by omega) x (ihu (by omega))
+  have heq : j = i + (j - i) := by omega
+  rw [heq]; exact hrec (j - i) (by omega)
+
++ fitd.rel_length_eq_zero (O : α → Prop) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (S T : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T) :
+    fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) S T 0 ↔ ∀ x, S x → T x
+  constructor
+  · intro h0 x hx
+    by_contra hnt
+    have hch : fitd.strict_chain (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf S T) S 1
+      refine ⟨fun i => if i = 0 then fitd.sub_inf S T else S, ?_, ?_, ?_, ?_⟩
+      · intro i _
+        by_cases hi0 : i = 0
+        · rw [if_pos hi0]; exact fitd.is_submod_inf O M m0 madd mneg msmul S T hS hT
+        · rw [if_neg hi0]; exact hS
+      · intro y; rw [if_pos (by rfl)]
+      · intro y; rw [if_neg (by omega)]
+      · intro i hi
+        have hi0 : i = 0 := by omega
+        rw [hi0, if_pos (by rfl), if_neg (by omega)]
+        refine ⟨fun y hy => hy.1, ?_⟩
+        refine ⟨x, hx, ?_⟩
+        intro h; exact hnt h.2
+    have hle := h0 1 hch; omega
+  · intro hsub k ⟨C, _, h0, hk, hst⟩
+    by_contra hk0
+    obtain ⟨_, x, hx1, hnx0⟩ := hst 0 (by omega)
+    have hxs : S x := (hk x).mp (fitd.strict_chain_le_step k C (fun i hi => (hst i hi).1) 1 k (by omega) (by omega) x hx1)
+    exact hnx0 ((h0 x).mpr ⟨hxs, hsub x hxs⟩)
+
++ fitd.rel_length_le_of_inj (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (S T : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T)
+    (S' T' : γ → Prop) (hS' : fitd.is_submod O N n0 nadd nneg nsmul S') (hT' : fitd.is_submod O N n0 nadd nneg nsmul T')
+    (hmap : ∀ x, S x → S' (f x)) (hrefl : ∀ x, S x → T' (f x) → T x) (b : ℕ)
+    (hb : fitd.rel_length_le (fitd.is_submod O N n0 nadd nneg nsmul) S' T' b) :
+    fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) S T b
+  intro k ⟨C, hC_sub, hC0, hCk, hCst⟩
+  by_cases hk0 : k = 0
+  · omega
+  · set ST' := fitd.sub_inf S' T' with hST'_def
+    have hST'_sub : fitd.is_submod O N n0 nadd nneg nsmul ST' := by rw [hST'_def]; exact fitd.is_submod_inf O N n0 nadd nneg nsmul S' T' hS' hT'
+    set D : ℕ → γ → Prop := fun i =>
+      if i = 0 then ST'
+      else if i = k then S'
+      else fitd.sub_sup nadd (fitd.sub_map f (C i)) ST' with hD_def
+    have hC_in_S : ∀ i ≤ k, ∀ x, C i x → S x
+      intro i hi x hx
+      exact (hCk x).mp (fitd.strict_chain_le_step k C (fun j hj => (hCst j hj).1) i k hi (by omega) x hx)
+    have hC_ge_0 : ∀ i ≤ k, ∀ x, fitd.sub_inf S T x → C i x
+      intro i hi x hx
+      exact fitd.strict_chain_le_step k C (fun j hj => (hCst j hj).1) 0 i (by omega) hi x ((hC0 x).mpr hx)
+    have hnot_in : ∀ i < k, ∀ x, S x → ¬ C i x → ¬ fitd.sub_sup nadd (fitd.sub_map f (C i)) ST' (f x)
+      intro i hi x hxs hnx ⟨u, v, ⟨c, hci, huc⟩, hv, hfx⟩
+      have hcs : S c := hC_in_S i (by omega) c hci
+      have hxmcs : S (madd x (mneg c)) := hS.2.2.1 x (mneg c) hxs (hS.2.2.2.1 c hcs)
+      have hfxmc : f (madd x (mneg c)) = v
+        rw [hf.2.1 x (mneg c) (hS.1 x hxs) (hM.neg_mem c (hS.1 c hcs)),
+            fitd.olin_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf c (hS.1 c hcs),
+            hfx, huc]
+        have hfc := hf.1 c (hS.1 c hcs)
+        have hvm := hST'_sub.1 v hv
+        rw [hN.add_comm (f c) v hfc hvm, hN.add_assoc v (f c) (nneg (f c)) hvm hfc (hN.neg_mem _ hfc),
+            SubOMod.add_neg O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN (f c) hfc,
+            SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN v hvm]
+      rw [hST'_def] at hv
+      have htxmc : T (madd x (mneg c)) := hrefl (madd x (mneg c)) hxmcs (by rw [hfxmc]; exact hv.2)
+      have hcxmc : C i (madd x (mneg c)) := hC_ge_0 i (by omega) (madd x (mneg c)) ⟨hxmcs, htxmc⟩
+      have hx_eq : x = madd (madd x (mneg c)) c
+        have hxm := hS.1 x hxs; have hcm := hS.1 c hcs
+        rw [hM.add_assoc x (mneg c) c hxm (hM.neg_mem c hcm) hcm, hM.neg_add c hcm,
+            SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM x hxm]
+      apply hnx; rw [hx_eq]; exact (hC_sub i (by omega)).2.2.1 _ c hcxmc hci
+    have hD_ch : fitd.strict_chain (fitd.is_submod O N n0 nadd nneg nsmul) ST' S' k
+      refine ⟨D, ?_, ?_, ?_, ?_⟩
+      · intro i hi; rw [hD_def]
+        by_cases hi0 : i = 0
+        · rw [if_pos hi0]; exact hST'_sub
+        · rw [if_neg hi0]
+          by_cases hik : i = k
+          · rw [if_pos hik]; exact hS'
+          · rw [if_neg hik]
+            have hmi := fitd.is_submod_map O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf (C i) (hC_sub i hi)
+            exact fitd.is_submod_sup O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN _ ST' hmi hST'_sub
+      · intro y; rw [hD_def, if_pos (by rfl)]
+      · intro y; rw [hD_def, if_neg (by omega), if_pos (by rfl)]
+      · intro i hi
+        obtain ⟨hinc, x, hx1, hnx⟩ := hCst i hi
+        have hxs : S x := hC_in_S (i + 1) (by omega) x hx1
+        refine ⟨?_, ?_⟩
+        · intro y hy; rw [hD_def] at hy ⊢
+          by_cases hi0 : i = 0
+          · rw [if_pos hi0] at hy
+            rw [if_neg (by omega)]
+            by_cases hi1k : i + 1 = k
+            · rw [if_pos hi1k]; rw [hST'_def] at hy; exact hy.1
+            · rw [if_neg hi1k]
+              exact ⟨n0, y, ⟨m0, (hC_sub (i + 1) (by omega)).2.1, (fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf).symm⟩, hy, (hN.zero_add y (hST'_sub.1 y hy)).symm⟩
+          · rw [if_neg hi0, if_neg (by omega)] at hy
+            rw [if_neg (by omega)]
+            by_cases hi1k : i + 1 = k
+            · rw [if_pos hi1k]
+              obtain ⟨u, v, ⟨c, hci, huc⟩, hv, hyv⟩ := hy
+              rw [hST'_def] at hv
+              rw [hyv, huc]; exact hS'.2.2.1 (f c) v (hmap c (hC_in_S i (by omega) c hci)) hv.1
+            · rw [if_neg hi1k]
+              obtain ⟨u, v, ⟨c, hci, huc⟩, hv, hyv⟩ := hy
+              exact ⟨u, v, ⟨c, hinc c hci, huc⟩, hv, hyv⟩
+        · refine ⟨f x, ?_, ?_⟩
+          · rw [hD_def, if_neg (by omega)]
+            by_cases hi1k : i + 1 = k
+            · rw [if_pos hi1k]; exact hmap x hxs
+            · rw [if_neg hi1k]
+              exact ⟨f x, n0, ⟨x, hx1, rfl⟩, hST'_sub.2.1, (SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN (f x) (hf.1 x (hS.1 x hxs))).symm⟩
+          · rw [hD_def]
+            by_cases hi0 : i = 0
+            · rw [if_pos hi0]; intro hst; rw [hST'_def] at hst
+              have htx := hrefl x hxs hst.2
+              rw [hi0] at hnx; exact hnx ((hC0 x).mpr ⟨hxs, htx⟩)
+            · rw [if_neg hi0, if_neg (by omega)]
+              exact hnot_in i hi x hxs hnx
+    rw [hST'_def] at hD_ch
+    exact hb k hD_ch
+
++ fitd.rel_length_mono (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (S T S' T' : β → Prop)
+    (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T)
+    (hS' : fitd.is_submod O M m0 madd mneg msmul S') (hT' : fitd.is_submod O M m0 madd mneg msmul T')
+    (hSS : ∀ x, S x → S' x) (hTT : ∀ x, T' x → T x) (b : ℕ)
+    (hb : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) S' T' b) :
+    fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) S T b
+  exact fitd.rel_length_le_of_inj O r0 r1 radd rneg rmul M m0 madd mneg msmul M m0 madd mneg msmul hM hM (fun x => x) ⟨fun x hx => hx, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩ S T hS hT S' T' hS' hT' hSS (fun x _ ht' => hTT x ht') b hb
+
++ fitd.length_mono (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (S S' : β → Prop)
+    (hS : fitd.is_submod O M m0 madd mneg msmul S) (hS' : fitd.is_submod O M m0 madd mneg msmul S')
+    (hSS : ∀ x, S x → S' x) (b : ℕ)
+    (hb : fitd.length_le (fitd.is_submod O M m0 madd mneg msmul) m0 S' b) :
+    fitd.length_le (fitd.is_submod O M m0 madd mneg msmul) m0 S b
+  have hzero_sub := fitd.is_submod_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM
+  have hTT : ∀ x, x = m0 → x = m0 := fun _ h => h
+  unfold fitd.length_le at hb ⊢
+  exact fitd.rel_length_mono O r0 r1 radd rneg rmul M m0 madd mneg msmul S (fun x => x = m0) S' (fun x => x = m0) b hM hS hzero_sub hS' hzero_sub hSS hTT hb
+
+-- Chain compression: dropping duplicate adjacent entries from a monotone chain
+private + fitd_compress_chain (is_sub : (β → Prop) → Prop) (k : ℕ) :
+    ∀ (A B : β → Prop) (C : ℕ → β → Prop),
+      (∀ i ≤ k, is_sub (C i)) →
+      (∀ x, C 0 x ↔ A x) →
+      (∀ x, C k x ↔ B x) →
+      (∀ i < k, ∀ x, C i x → C (i + 1) x) →
+      fitd.strict_chain is_sub A B (∑ i < k, if (∃ x, C (i + 1) x ∧ ¬ C i x) then 1 else 0)
+  apply nat.induct (fun k =>
+    ∀ (A B : β → Prop) (C : ℕ → β → Prop),
+      (∀ i ≤ k, is_sub (C i)) →
+      (∀ x, C 0 x ↔ A x) →
+      (∀ x, C k x ↔ B x) →
+      (∀ i < k, ∀ x, C i x → C (i + 1) x) →
+      fitd.strict_chain is_sub A B (∑ i < k, if (∃ x, C (i + 1) x ∧ ¬ C i x) then 1 else 0))
+  · intro A B C hsub h0 hk _
+    simp
+    refine ⟨fun _ => A, ?_, ?_, ?_, ?_⟩
+    · intro _ _
+      have hA : A = C 0 := by ext y; exact (h0 y).symm
+      rw [hA]; exact hsub 0 (by omega)
+    · intro _; exact ⟨fun h => h, fun h => h⟩
+    · intro x; exact ⟨fun h => (hk x).mp ((h0 x).mpr h), fun h => (h0 x).mp ((hk x).mpr h)⟩
+    · intro i hi; omega
+  · intro m ihm A B C hsub h0 hk hmono
+    simp
+    set cnt' := ∑ i < m, if (∃ x, C (i + 1) x ∧ ¬ C i x) then 1 else 0 with hcnt'_def
+    have ih := ihm A (C m) C (fun i hi => hsub i (by omega)) h0 (fun _ => ⟨fun h => h, fun h => h⟩) (fun i hi => hmono i (by omega))
+    rw [← hcnt'_def] at ih
+    obtain ⟨D, hD_sub, hD0, hDm, hDst⟩ := ih
+    by_cases hlast : ∃ x, C (m + 1) x ∧ ¬ C m x
+    · rw [if_pos hlast]
+      refine ⟨fun i => if i = cnt' + 1 then B else D i, ?_, ?_, ?_, ?_⟩
+      · intro i hi
+        by_cases hil : i = cnt' + 1
+        · rw [if_pos hil]
+          have hB : B = C (m + 1) := by ext x; exact (hk x).symm
+          rw [hB]; exact hsub (m + 1) (by omega)
+        · rw [if_neg hil]; exact hD_sub i (by omega)
+      · intro x; rw [if_neg (by omega)]; exact hD0 x
+      · intro x; rw [if_pos (by rfl)]
+      · intro i hi
+        by_cases hil : i = cnt'
+        · rw [hil, if_neg (by omega), if_pos (by rfl)]
+          obtain ⟨x, hx1, hnx⟩ := hlast
+          refine ⟨?_, ?_⟩
+          · intro y hy; exact (hk y).mp (hmono m (by omega) y ((hDm y).mp hy))
+          · refine ⟨x, (hk x).mp hx1, ?_⟩
+            intro hx; exact hnx ((hDm x).mp hx)
+        · rw [if_neg (by omega), if_neg (by omega)]; exact hDst i (by omega)
+    · rw [if_neg hlast, add_zero.nat]
+      refine ⟨D, hD_sub, hD0, ?_, hDst⟩
+      intro x; constructor
+      · intro h; exact (hk x).mp (hmono m (by omega) x ((hDm x).mp h))
+      · intro h; apply (hDm x).mpr
+        by_contra hnx; exact hlast ⟨x, (hk x).mpr h, hnx⟩
+
+-- Exact-sequence additivity (upper bound): `length(S) ≤ length(S ∩ K) + length(f(S))`
+-- where `K = ker f` (more generally `f(x) ∈ T' ↔ x ∈ K`).
++ fitd.rel_length_le_add_of_olin (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (S T K : β → Prop) (T' : γ → Prop)
+    (hS : fitd.is_submod O M m0 madd mneg msmul S)
+    (hT : fitd.is_submod O M m0 madd mneg msmul T)
+    (hK : fitd.is_submod O M m0 madd mneg msmul K)
+    (hT' : fitd.is_submod O N n0 nadd nneg nsmul T')
+    (hker : ∀ x, S x → (K x ↔ T' (f x)))
+    (a b : ℕ)
+    (ha : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf S K) T a)
+    (hb : fitd.rel_length_le (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_map f S) T' b) :
+    fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) S T (a + b)
+  intro k ⟨C, hC_sub, hC0, hCk, hCst⟩
+  have hC_in_S : ∀ i ≤ k, ∀ x, C i x → S x
+    intro i hi x hx
+    exact (hCk x).mp (fitd.strict_chain_le_step k C (fun j hj => (hCst j hj).1) i k hi (by omega) x hx)
+  set CK : ℕ → β → Prop := fun i => fitd.sub_inf (C i) K with hCK_def
+  set IM_T' := fitd.sub_inf (fitd.sub_map f S) T' with hIMT'_def
+  have hIM_sub := fitd.is_submod_map O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf S hS
+  have hIMT'_sub : fitd.is_submod O N n0 nadd nneg nsmul IM_T' := by rw [hIMT'_def]; exact fitd.is_submod_inf O N n0 nadd nneg nsmul (fitd.sub_map f S) T' hIM_sub hT'
+  set CF : ℕ → γ → Prop := fun i =>
+    if i = 0 then IM_T'
+    else fitd.sub_sup nadd (fitd.sub_map f (C (i - 1))) IM_T' with hCF_def
+  have hCK_sub : ∀ i ≤ k, fitd.is_submod O M m0 madd mneg msmul (CK i)
+    intro i hi; rw [hCK_def]; exact fitd.is_submod_inf O M m0 madd mneg msmul (C i) K (hC_sub i hi) hK
+  have hCK_0 : ∀ x, CK 0 x ↔ fitd.sub_inf (fitd.sub_inf S K) T x
+    intro x; rw [hCK_def]; unfold fitd.sub_inf; constructor
+    · intro ⟨h1, h2⟩; have h3 := (hC0 x).mp h1; exact ⟨⟨h3.1, h2⟩, h3.2⟩
+    · intro ⟨⟨h1, h2⟩, h3⟩; exact ⟨(hC0 x).mpr ⟨h1, h3⟩, h2⟩
+  have hCK_k : ∀ x, CK k x ↔ fitd.sub_inf S K x
+    intro x; rw [hCK_def]; unfold fitd.sub_inf; constructor
+    · intro ⟨h1, h2⟩; exact ⟨(hCk x).mp h1, h2⟩
+    · intro ⟨h1, h2⟩; exact ⟨(hCk x).mpr h1, h2⟩
+  have hCK_mono : ∀ i < k, ∀ x, CK i x → CK (i + 1) x
+    intro i hi x hx; rw [hCK_def] at hx ⊢; exact ⟨(hCst i hi).1 x hx.1, hx.2⟩
+  have hCK_ch := fitd_compress_chain (fitd.is_submod O M m0 madd mneg msmul) k (fitd.sub_inf (fitd.sub_inf S K) T) (fitd.sub_inf S K) CK hCK_sub hCK_0 hCK_k hCK_mono
+  have hCF_sub : ∀ i ≤ k + 1, fitd.is_submod O N n0 nadd nneg nsmul (CF i)
+    intro i hi; rw [hCF_def]
+    by_cases hi0 : i = 0
+    · rw [if_pos hi0]; exact hIMT'_sub
+    · rw [if_neg hi0]
+      have hmi := fitd.is_submod_map O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf (C (i - 1)) (hC_sub (i - 1) (by omega))
+      exact fitd.is_submod_sup O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN _ IM_T' hmi hIMT'_sub
+  have hCF_0 : ∀ y, CF 0 y ↔ IM_T' y
+    intro y; rw [hCF_def, if_pos (by rfl)]
+  have hCF_k1 : ∀ y, CF (k + 1) y ↔ fitd.sub_map f S y
+    intro y; rw [hCF_def, if_neg (by omega)]
+    have hk1 : (k + 1) - 1 = k := by omega
+    rw [hk1]; constructor
+    · intro ⟨u, v, ⟨x, hxk, hux⟩, hv, hy⟩
+      rw [hIMT'_def] at hv
+      rw [hy, hux]; exact hIM_sub.2.2.1 (f x) v ⟨x, (hCk x).mp hxk, rfl⟩ hv.1
+    · intro hy
+      obtain ⟨x, hxs, hyx⟩ := hy
+      exact ⟨y, n0, ⟨x, (hCk x).mpr hxs, hyx⟩, hIMT'_sub.2.1, (SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN y (by rw [hyx]; exact hf.1 x (hS.1 x hxs))).symm⟩
+  have hCF_mono : ∀ i < k + 1, ∀ y, CF i y → CF (i + 1) y
+    intro i hi y hy; rw [hCF_def] at hy ⊢
+    by_cases hi0 : i = 0
+    · rw [if_pos hi0] at hy; rw [if_neg (by omega), hi0]
+      have h01 : 0 + 1 - 1 = 0 := by omega
+      rw [h01]
+      exact ⟨n0, y, ⟨m0, (hC_sub 0 (by omega)).2.1, (fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf).symm⟩, hy, (hN.zero_add y (hIMT'_sub.1 y hy)).symm⟩
+    · rw [if_neg hi0] at hy; rw [if_neg (by omega)]
+      obtain ⟨u, v, ⟨x, hx, hux⟩, hv, hyv⟩ := hy
+      have hstep_i : i + 1 - 1 = (i - 1) + 1 := by omega
+      rw [hstep_i]
+      exact ⟨u, v, ⟨x, (hCst (i - 1) (by omega)).1 x hx, hux⟩, hv, hyv⟩
+  have hCF_ch := fitd_compress_chain (fitd.is_submod O N n0 nadd nneg nsmul) (k + 1) IM_T' (fitd.sub_map f S) CF hCF_sub hCF_0 hCF_k1 hCF_mono
+  have hstep_or : ∀ i < k, (∃ x, CK (i + 1) x ∧ ¬ CK i x) ∨ (∃ y, CF (i + 2) y ∧ ¬ CF (i + 1) y)
+    intro i hi
+    obtain ⟨_, x, hx1, hnx⟩ := hCst i hi
+    have hxs : S x := hC_in_S (i + 1) (by omega) x hx1
+    by_cases hfx : CF (i + 1) (f x)
+    · left
+      rw [hCF_def, if_neg (by omega)] at hfx
+      have hi1 : i + 1 - 1 = i := by omega
+      rw [hi1] at hfx
+      obtain ⟨u, v, ⟨c, hci, huc⟩, hv, hfxv⟩ := hfx
+      have hcs : S c := hC_in_S i (by omega) c hci
+      have hxmcs : S (madd x (mneg c)) := hS.2.2.1 x (mneg c) hxs (hS.2.2.2.1 c hcs)
+      have hfxmc : f (madd x (mneg c)) = v
+        rw [hf.2.1 x (mneg c) (hS.1 x hxs) (hM.neg_mem c (hS.1 c hcs)),
+            fitd.olin_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf c (hS.1 c hcs),
+            hfxv, huc]
+        have hfc := hf.1 c (hS.1 c hcs); have hvm := hIMT'_sub.1 v hv
+        rw [hN.add_comm (f c) v hfc hvm, hN.add_assoc v (f c) (nneg (f c)) hvm hfc (hN.neg_mem _ hfc),
+            SubOMod.add_neg O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN (f c) hfc,
+            SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN v hvm]
+      rw [hIMT'_def] at hv
+      have hk_xmc : K (madd x (mneg c)) := (hker (madd x (mneg c)) hxmcs).mpr (by rw [hfxmc]; exact hv.2)
+      refine ⟨madd x (mneg c), ?_, ?_⟩
+      · rw [hCK_def]; refine ⟨(hC_sub (i + 1) (by omega)).2.2.1 x (mneg c) hx1 ((hC_sub (i + 1) (by omega)).2.2.2.1 c ((hCst i hi).1 c hci)), hk_xmc⟩
+      · rw [hCK_def]; intro hmem
+        have hx_eq : x = madd (madd x (mneg c)) c
+          have hxm := hS.1 x hxs; have hcm := hS.1 c hcs
+          rw [hM.add_assoc x (mneg c) c hxm (hM.neg_mem c hcm) hcm, hM.neg_add c hcm,
+              SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM x hxm]
+        apply hnx; rw [hx_eq]; exact (hC_sub i (by omega)).2.2.1 _ c hmem.1 hci
+    · right
+      refine ⟨f x, ?_, hfx⟩
+      rw [hCF_def, if_neg (by omega)]
+      have hi2 : i + 2 - 1 = i + 1 := by omega
+      rw [hi2]
+      exact ⟨f x, n0, ⟨x, hx1, rfl⟩, hIMT'_sub.2.1, (SubOMod.add_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN (f x) (hf.1 x (hS.1 x hxs))).symm⟩
+  rw [hIMT'_def] at hCF_ch
+  have hka := ha _ hCK_ch
+  have hkb := hb _ hCF_ch
+  have hsum_le : k ≤ (∑ i < k, if (∃ x, CK (i + 1) x ∧ ¬ CK i x) then 1 else 0) +
+                     (∑ i < k + 1, if (∃ y, CF (i + 1) y ∧ ¬ CF i y) then 1 else 0)
+    have hshift : (∑ i < k, if (∃ y, CF (i + 2) y ∧ ¬ CF (i + 1) y) then 1 else 0) ≤
+                  (∑ i < k + 1, if (∃ y, CF (i + 1) y ∧ ¬ CF i y) then 1 else 0)
+      have hrec : ∀ s : ℕ, (∑ i < s, if (∃ y, CF (i + 2) y ∧ ¬ CF (i + 1) y) then 1 else 0) ≤
+                           (∑ i < s + 1, if (∃ y, CF (i + 1) y ∧ ¬ CF i y) then 1 else 0)
+        intro s; induction s with u ihu
+        · simp
+        · rw [succ_eq_add_one.nat]; simp at ihu ⊢
+          have hu2 : u + 1 + 1 = u + 2 := by omega
+          rw [hu2]; omega
+      exact hrec k
+    have hrec2 : ∀ s ≤ k, s ≤ (∑ i < s, if (∃ x, CK (i + 1) x ∧ ¬ CK i x) then 1 else 0) +
+                              (∑ i < s, if (∃ y, CF (i + 2) y ∧ ¬ CF (i + 1) y) then 1 else 0)
+      apply nat.induct (fun s => s ≤ k → s ≤ (∑ i < s, if (∃ x, CK (i + 1) x ∧ ¬ CK i x) then 1 else 0) +
+                                              (∑ i < s, if (∃ y, CF (i + 2) y ∧ ¬ CF (i + 1) y) then 1 else 0))
+      · intro _; simp
+      · intro u ihu hs; simp
+        have ih := ihu (by omega)
+        have hor := hstep_or u (by omega)
+        cases hor with h1 h2
+        · rw [if_pos h1]; omega
+        · rw [if_pos h2]; omega
+    have h2 := hrec2 k (by omega)
+    omega
+  omega
+
++ fitd.rel_length_trans (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (L L' L'' : β → Prop)
+    (hL : fitd.is_submod O M m0 madd mneg msmul L)
+    (hL' : fitd.is_submod O M m0 madd mneg msmul L')
+    (hL'' : fitd.is_submod O M m0 madd mneg msmul L'')
+    (a b : ℕ)
+    (ha : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) L L' a)
+    (hb : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) L' L'' b) :
+    fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) L L'' (a + b)
+  have h1 : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf L L') L'' b
+    have hsub1 : ∀ x, fitd.sub_inf L L' x → L' x := fun _ hx => hx.2
+    have hsub2 : ∀ x, L'' x → L'' x := fun _ h => h
+    exact fitd.rel_length_mono O r0 r1 radd rneg rmul M m0 madd mneg msmul (fitd.sub_inf L L') L'' L' L'' b hM (fitd.is_submod_inf O M m0 madd mneg msmul L L' hL hL') hL'' hL' hL'' hsub1 hsub2 hb
+  have h2 : fitd.rel_length_le (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_map (fun x => x) L) L' a
+    have hmap_eq : fitd.sub_map (fun x => x) L = L
+      ext x; unfold fitd.sub_map; constructor
+      · intro ⟨y, hy, hxy⟩; rw [hxy]; exact hy
+      · intro hx; exact ⟨x, hx, rfl⟩
+    rw [hmap_eq]; exact ha
+  have hid_lin : fitd.is_olin O M madd msmul M madd msmul (fun x => x) := ⟨fun x hx => hx, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  have hker_id : ∀ x, L x → (L' x ↔ L' x) := fun _ _ => ⟨fun h => h, fun h => h⟩
+  have h3 := fitd.rel_length_le_add_of_olin O r0 r1 radd rneg rmul M m0 madd mneg msmul M m0 madd mneg msmul (fun x => x) L L'' L' L' b a hM hM hid_lin hL hL'' hL' hL' hker_id h1 h2
+  intro k hk; have hle := h3 k hk; omega
+
++ fitd.strict_chain_concat (is_sub : (β → Prop) → Prop) (A B C : β → Prop) (k1 k2 : ℕ)
+    (h1 : fitd.strict_chain is_sub A B k1) (h2 : fitd.strict_chain is_sub B C k2) :
+    fitd.strict_chain is_sub A C (k1 + k2)
+  obtain ⟨D1, hD1_sub, hD1_0, hD1_k, hD1_st⟩ := h1
+  obtain ⟨D2, hD2_sub, hD2_0, hD2_k, hD2_st⟩ := h2
+  refine ⟨fun i => if i ≤ k1 then D1 i else D2 (i - k1), ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    by_cases hle : i ≤ k1
+    · rw [if_pos hle]; exact hD1_sub i hle
+    · rw [if_neg hle]; exact hD2_sub (i - k1) (by omega)
+  · intro x; rw [if_pos (by omega)]; exact hD1_0 x
+  · intro x
+    by_cases hk20 : k2 = 0
+    · rw [hk20, add_zero.nat, if_pos (by omega)]
+      rw [hk20] at hD2_k
+      exact ⟨fun h => (hD2_k x).mp ((hD2_0 x).mpr ((hD1_k x).mp h)),
+             fun h => (hD1_k x).mpr ((hD2_0 x).mp ((hD2_k x).mpr h))⟩
+    · rw [if_neg (by omega)]; have hsub : k1 + k2 - k1 = k2 := by omega
+      rw [hsub]; exact hD2_k x
+  · intro i hi
+    by_cases hlt1 : i < k1
+    · rw [if_pos (by omega), if_pos (by omega)]; exact hD1_st i hlt1
+    · by_cases heq1 : i = k1
+      · rw [heq1, if_pos (by omega), if_neg (by omega)]
+        have hsub : k1 + 1 - k1 = 1 := by omega
+        rw [hsub]
+        obtain ⟨hinc, x, hx1, hnx0⟩ := hD2_st 0 (by omega)
+        rw [zero_add.nat] at hinc hx1
+        refine ⟨?_, ?_⟩
+        · intro y hy; exact hinc y ((hD2_0 y).mpr ((hD1_k y).mp hy))
+        · refine ⟨x, hx1, ?_⟩
+          intro hx; exact hnx0 ((hD2_0 x).mpr ((hD1_k x).mp hx))
+      · rw [if_neg (by omega), if_neg (by omega)]
+        have hsub : i + 1 - k1 = (i - k1) + 1 := by omega
+        rw [hsub]; exact hD2_st (i - k1) (by omega)
+
++ fitd.strict_chain_pullback (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (f : β → γ) (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (S : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S)
+    (T' : γ → Prop) (hT' : fitd.is_submod O N n0 nadd nneg nsmul T')
+    (k : ℕ) (hch : fitd.strict_chain (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_inf (fitd.sub_map f S) T') (fitd.sub_map f S) k) :
+    fitd.strict_chain (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf S (fitd.sub_comap M f T')) S k
+  obtain ⟨D, hD_sub, hD0, hDk, hDst⟩ := hch
+  have hD_in_im : ∀ i ≤ k, ∀ y, D i y → fitd.sub_map f S y
+    intro i hi y hy
+    exact (hDk y).mp (fitd.strict_chain_le_step k D (fun j hj => (hDst j hj).1) i k hi (by omega) y hy)
+  refine ⟨fun i => fitd.sub_inf S (fitd.sub_comap M f (D i)), ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    have hcm := fitd.is_submod_comap O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf (D i) (hD_sub i hi)
+    exact fitd.is_submod_inf O M m0 madd mneg msmul S _ hS hcm
+  · intro x; unfold fitd.sub_inf fitd.sub_comap; constructor
+    · intro ⟨hxs, hxm, hd0⟩; exact ⟨hxs, hxm, ((hD0 (f x)).mp hd0).2⟩
+    · intro ⟨hxs, hxm, htf⟩; exact ⟨hxs, hxm, (hD0 (f x)).mpr ⟨⟨x, hxs, rfl⟩, htf⟩⟩
+  · intro x; unfold fitd.sub_inf fitd.sub_comap; constructor
+    · intro ⟨hxs, _, _⟩; exact hxs
+    · intro hxs; exact ⟨hxs, hS.1 x hxs, (hDk (f x)).mpr ⟨x, hxs, rfl⟩⟩
+  · intro i hi
+    obtain ⟨hinc, y, hy1, hny⟩ := hDst i hi
+    obtain ⟨x, hxs, hyx⟩ := hD_in_im (i + 1) (by omega) y hy1
+    refine ⟨?_, ?_⟩
+    · intro z hz; exact ⟨hz.1, hz.2.1, hinc (f z) hz.2.2⟩
+    · refine ⟨x, ?_, ?_⟩
+      · refine ⟨hxs, hS.1 x hxs, ?_⟩; rw [← hyx]; exact hy1
+      · intro hx; apply hny; rw [hyx]; exact hx.2.2
+
++ fitd.exists_max_chain (is_sub : (β → Prop) → Prop) (A B : β → Prop) (b : ℕ)
+    (h0 : fitd.strict_chain is_sub A B 0 ∨ ∃ k ≤ b, fitd.strict_chain is_sub A B k)
+    (hub : ∀ k, fitd.strict_chain is_sub A B k → k ≤ b) :
+    ∃ L ≤ b, fitd.strict_chain is_sub A B L ∧ ∀ k, fitd.strict_chain is_sub A B k → k ≤ L
+  have hrec : ∀ m : ℕ, (∀ k, fitd.strict_chain is_sub A B k → k ≤ m) →
+      (∃ k ≤ m, fitd.strict_chain is_sub A B k) →
+      ∃ L ≤ m, fitd.strict_chain is_sub A B L ∧ ∀ k, fitd.strict_chain is_sub A B k → k ≤ L
+    apply nat.induct (fun m => (∀ k, fitd.strict_chain is_sub A B k → k ≤ m) →
+      (∃ k ≤ m, fitd.strict_chain is_sub A B k) →
+      ∃ L ≤ m, fitd.strict_chain is_sub A B L ∧ ∀ k, fitd.strict_chain is_sub A B k → k ≤ L)
+    · intro hub0 hex0
+      obtain ⟨k, hk, hch⟩ := hex0
+      have hk0 : k = 0 := by omega
+      rw [hk0] at hch
+      exact ⟨0, by omega, hch, hub0⟩
+    · intro u ihu hubm hexm
+      by_cases htop : fitd.strict_chain is_sub A B (u + 1)
+      · exact ⟨u + 1, by omega, htop, hubm⟩
+      · have hubu : ∀ k, fitd.strict_chain is_sub A B k → k ≤ u
+          intro k hk
+          have h1 := hubm k hk
+          by_cases hku : k = u + 1
+          · exfalso; rw [hku] at hk; exact htop hk
+          · omega
+        have hexu : ∃ k ≤ u, fitd.strict_chain is_sub A B k
+          obtain ⟨k, hk, hch⟩ := hexm
+          exact ⟨k, hubu k hch, hch⟩
+        obtain ⟨L, hLu, hLch, hLub⟩ := ihu hubu hexu
+        exact ⟨L, by omega, hLch, hLub⟩
+  have hex_b : ∃ k ≤ b, fitd.strict_chain is_sub A B k
+    cases h0 with h1 h2
+    · exact ⟨0, by omega, h1⟩
+    · exact h2
+  exact hrec b hub hex_b
+
++ fitd.strict_chain_rel_zero_or_one (O : α → Prop) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (S T : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (hT : fitd.is_submod O M m0 madd mneg msmul T) :
+    fitd.strict_chain (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf S T) S 0 ∨
+    fitd.strict_chain (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf S T) S 1
+  by_cases hsub : ∀ x, S x → T x
+  · left
+    refine ⟨fun _ => S, ?_, ?_, ?_, ?_⟩
+    · intro _ _; exact hS
+    · intro x; exact ⟨fun hx => ⟨hx, hsub x hx⟩, fun hx => hx.1⟩
+    · intro _; exact ⟨fun h => h, fun h => h⟩
+    · intro i hi; omega
+  · right
+    have hex : ∃ x, S x ∧ ¬ T x
+      by_contra hnone; apply hsub; intro x hx; by_contra hnt; exact hnone ⟨x, hx, hnt⟩
+    obtain ⟨x, hxs, hnt⟩ := hex
+    refine ⟨fun i => if i = 0 then fitd.sub_inf S T else S, ?_, ?_, ?_, ?_⟩
+    · intro i _
+      by_cases hi0 : i = 0
+      · rw [if_pos hi0]; exact fitd.is_submod_inf O M m0 madd mneg msmul S T hS hT
+      · rw [if_neg hi0]; exact hS
+    · intro y; rw [if_pos (by rfl)]
+    · intro y; rw [if_neg (by omega)]
+    · intro i hi
+      have hi0 : i = 0 := by omega
+      rw [hi0, if_pos (by rfl), if_neg (by omega)]
+      refine ⟨fun y hy => hy.1, ?_⟩
+      refine ⟨x, hxs, ?_⟩
+      intro h; exact hnt h.2
+
++ fitd.length_le_of_eq_image (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (S : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S)
+    (f g : β → γ)
+    (hf : fitd.is_olin O M madd msmul N nadd nsmul f)
+    (hg : fitd.is_olin O M madd msmul N nadd nsmul g)
+    (him_eq : ∀ y, fitd.sub_map f S y ↔ fitd.sub_map g S y)
+    (bim : ℕ) (hbim : fitd.length_le (fitd.is_submod O N n0 nadd nneg nsmul) n0 (fitd.sub_map g S) bim)
+    (bker : ℕ) (hbker : fitd.length_le (fitd.is_submod O M m0 madd mneg msmul) m0 (fitd.sub_inf S (fitd.sub_comap M g (fun y => y = n0))) bker) :
+    fitd.length_le (fitd.is_submod O M m0 madd mneg msmul) m0 (fitd.sub_inf S (fitd.sub_comap M f (fun y => y = n0))) bker
+  have hzeroM := fitd.is_submod_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM
+  have hzeroN := fitd.is_submod_zero O r0 r1 radd rneg rmul N n0 nadd nneg nsmul hN
+  have him_sub_g := fitd.is_submod_map O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN g hg S hS
+  have him_ch01 := fitd.strict_chain_rel_zero_or_one O N n0 nadd nneg nsmul (fitd.sub_map g S) (fun y => y = n0) him_sub_g hzeroN
+  have h0_or_ex : fitd.strict_chain (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_inf (fitd.sub_map g S) (fun y => y = n0)) (fitd.sub_map g S) 0 ∨
+      ∃ k ≤ bim, fitd.strict_chain (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_inf (fitd.sub_map g S) (fun y => y = n0)) (fitd.sub_map g S) k
+    cases him_ch01 with h1 h2
+    · left; exact h1
+    · right; exact ⟨1, hbim 1 h2, h2⟩
+  obtain ⟨Lim, _, hLim_ch, hLim_ub⟩ := fitd.exists_max_chain (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_inf (fitd.sub_map g S) (fun y => y = n0)) (fitd.sub_map g S) bim h0_or_ex hbim
+  have hker_g_sub := fitd.is_submod_comap O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN g hg (fun y => y = n0) hzeroN
+  have hS_ub : fitd.length_le (fitd.is_submod O M m0 madd mneg msmul) m0 S (bker + Lim)
+    exact fitd.rel_length_le_add_of_olin O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN g hg S (fun x => x = m0) (fitd.sub_comap M g (fun y => y = n0)) (fun y => y = n0) hS hzeroM hker_g_sub hzeroN (fun x hx => by unfold fitd.sub_comap; exact ⟨fun h => h.2, fun h => ⟨hS.1 x hx, h⟩⟩) bker Lim hbker hLim_ub
+  have hLim_f : fitd.strict_chain (fitd.is_submod O N n0 nadd nneg nsmul) (fitd.sub_inf (fitd.sub_map f S) (fun y => y = n0)) (fitd.sub_map f S) Lim
+    have hmap_eq : fitd.sub_map f S = fitd.sub_map g S := by ext y; exact him_eq y
+    rw [hmap_eq]; exact hLim_ch
+  have hpull := fitd.strict_chain_pullback O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf S hS (fun y => y = n0) hzeroN Lim hLim_f
+  intro k hk_ch
+  have hcat := fitd.strict_chain_concat (fitd.is_submod O M m0 madd mneg msmul) (fitd.sub_inf (fitd.sub_inf S (fitd.sub_comap M f (fun y => y = n0))) (fun x => x = m0)) (fitd.sub_inf S (fitd.sub_comap M f (fun y => y = n0))) S k Lim hk_ch hpull
+  have hinf_eq : fitd.sub_inf (fitd.sub_inf S (fitd.sub_comap M f (fun y => y = n0))) (fun x => x = m0) = fitd.sub_inf S (fun x => x = m0)
+    ext x; unfold fitd.sub_inf fitd.sub_comap; constructor
+    · intro ⟨⟨hxs, _⟩, hx0⟩; exact ⟨hxs, hx0⟩
+    · intro ⟨hxs, hx0⟩
+      refine ⟨⟨hxs, hS.1 x hxs, ?_⟩, hx0⟩
+      rw [hx0]; exact fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN f hf
+  rw [hinf_eq] at hcat
+  have hle := hS_ub (k + Lim) hcat
+  omega
+
+
+-- ============================================================================
+-- SECTION 3: Module Sums, O-Modules `O` & `O^n`, DVR Ideal Classification,
+--            and Exact Lengths of `O / ϖ^m O` and `O^n / vec_box t`
+-- ============================================================================
+
+def fitd.mod_sum (m0 : β) (madd : β → β → β) : ℕ → (ℕ → β) → β
+  | 0 => fun _ => m0
+  | n + 1 => fun f => madd (fitd.mod_sum m0 madd n f) (f n)
+
++ fitd.mod_sum_zero (m0 : β) (madd : β → β → β) (f : ℕ → β) :
+    fitd.mod_sum m0 madd 0 f = m0 := rfl
+
++ fitd.mod_sum_succ (m0 : β) (madd : β → β → β) (n : ℕ) (f : ℕ → β) :
+    fitd.mod_sum m0 madd (n + 1) f = madd (fitd.mod_sum m0 madd n f) (f n)
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
++ fitd.mod_sum_congr (m0 : β) (madd : β → β → β) (n : ℕ) (f g : ℕ → β)
+    (h : ∀ i < n, f i = g i) : fitd.mod_sum m0 madd n f = fitd.mod_sum m0 madd n g
+  revert h; induction n with _ k ihk hk
+  · rfl
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [fitd.mod_sum_succ, fitd.mod_sum_succ, ihk (fun i hi => hk i (by omega)), hk k (by omega)]
+
++ fitd.mod_sum_submod (O : α → Prop) (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (S : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S) (n : ℕ) (f : ℕ → β)
+    (hf : ∀ i < n, S (f i)) : S (fitd.mod_sum m0 madd n f)
+  revert hf; induction n with _ k ihk hk
+  · exact hS.2.1
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [fitd.mod_sum_succ]
+    exact hS.2.2.1 _ _ (ihk (fun i hi => hk i (by omega))) (hk k (by omega))
+
++ fitd.mod_sum_mem (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (n : ℕ) (f : ℕ → β)
+    (hf : ∀ i < n, M (f i)) : M (fitd.mod_sum m0 madd n f)
+  revert hf; induction n with _ k ihk hk
+  · exact hM.zero_mem
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [fitd.mod_sum_succ]
+    exact hM.add_mem _ _ (ihk (fun i hi => hk i (by omega))) (hk k (by omega))
+
++ fitd.mod_sum_smul (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul) (a : α) (ha : O a)
+    (n : ℕ) (f : ℕ → β) (hf : ∀ i < n, M (f i)) :
+    msmul a (fitd.mod_sum m0 madd n f) = fitd.mod_sum m0 madd n (fun i => msmul a (f i))
+  revert hf; induction n with _ k ihk hk
+  · rw [fitd.mod_sum_zero, fitd.mod_sum_zero]
+    exact SubOMod.smul_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM a ha
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [fitd.mod_sum_succ, fitd.mod_sum_succ]
+    rw [hM.smul_add a _ _ ha (fitd.mod_sum_mem O r0 r1 radd rneg rmul M m0 madd mneg msmul hM k f (fun i hi => hk i (by omega))) (hk k (by omega))]
+    rw [ihk (fun i hi => hk i (by omega))]
+
++ fitd.mod_sum_olin (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (N : γ → Prop) (n0 : γ) (nadd : γ → γ → γ) (nneg : γ → γ) (nsmul : α → γ → γ)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (hN : SubOMod O r0 r1 radd rneg rmul N n0 nadd nneg nsmul)
+    (g : β → γ) (hg : fitd.is_olin O M madd msmul N nadd nsmul g)
+    (n : ℕ) (f : ℕ → β) (hf : ∀ i < n, M (f i)) :
+    g (fitd.mod_sum m0 madd n f) = fitd.mod_sum n0 nadd n (fun i => g (f i))
+  revert hf; induction n with _ k ihk hk
+  · rw [fitd.mod_sum_zero, fitd.mod_sum_zero]
+    exact fitd.olin_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul N n0 nadd nneg nsmul hM hN g hg
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [fitd.mod_sum_succ, fitd.mod_sum_succ]
+    rw [hg.2.1 _ _ (fitd.mod_sum_mem O r0 r1 radd rneg rmul M m0 madd mneg msmul hM k f (fun i hi => hk i (by omega))) (hk k (by omega))]
+    rw [ihk (fun i hi => hk i (by omega))]
+
++ fitd.mod_sum_submod_extract (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (M : β → Prop) (m0 : β) (madd : β → β → β) (mneg : β → β) (msmul : α → β → β)
+    (hM : SubOMod O r0 r1 radd rneg rmul M m0 madd mneg msmul)
+    (S : β → Prop) (hS : fitd.is_submod O M m0 madd mneg msmul S)
+    (n j : ℕ) (hj : j < n) (f : ℕ → β) (hf : ∀ i < n, M (f i))
+    (hsum : S (fitd.mod_sum m0 madd n f)) (hoth : ∀ i < n, i ≠ j → S (f i)) : S (f j)
+  -- Replace `f j` with `m0` to get `s' ∈ S`, and `sum f = madd s' (f j)`!
+  set f' : ℕ → β := fun i => if i = j then m0 else f i with hf'_def
+  have hf'_S : ∀ i < n, S (f' i)
+    intro i hi; rw [hf'_def]
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact hS.2.1
+    · rw [if_neg hij]; exact hoth i hi hij
+  have hs'_S : S (fitd.mod_sum m0 madd n f') :=
+    fitd.mod_sum_submod O M m0 madd mneg msmul S hS n f' hf'_S
+  have heq : ∀ m ≤ n, fitd.mod_sum m0 madd m f =
+      if j < m then madd (fitd.mod_sum m0 madd m f') (f j) else fitd.mod_sum m0 madd m f'
+    apply nat.induct (fun m => m ≤ n → fitd.mod_sum m0 madd m f =
+      if j < m then madd (fitd.mod_sum m0 madd m f') (f j) else fitd.mod_sum m0 madd m f')
+    · intro _; rw [if_neg (by omega), fitd.mod_sum_zero, fitd.mod_sum_zero]
+    · intro k ihk hk1
+      rw [fitd.mod_sum_succ, fitd.mod_sum_succ, ihk (by omega)]
+      have hsf'_m := fitd.mod_sum_mem O r0 r1 radd rneg rmul M m0 madd mneg msmul hM k f' (fun i hi => hS.1 _ (hf'_S i (by omega)))
+      by_cases hjk : j < k
+      · rw [if_pos hjk, if_pos (by omega)]
+        have hfk' : f' k = f k := by rw [hf'_def, if_neg (by omega)]
+        rw [hfk']
+        have hfj := hf j (by omega); have hfk := hf k (by omega)
+        rw [hM.add_assoc _ (f j) (f k) hsf'_m hfj hfk, hM.add_comm (f j) (f k) hfj hfk,
+            ← hM.add_assoc _ (f k) (f j) hsf'_m hfk hfj]
+      · by_cases hje : j = k
+        · rw [if_neg hjk, if_pos (by omega)]
+          have hfk' : f' k = m0 := by rw [hf'_def, if_pos hje.symm]
+          rw [hfk', SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ hsf'_m, hje]
+        · rw [if_neg hjk, if_neg (by omega)]
+          have hfk' : f' k = f k := by rw [hf'_def, if_neg (by omega)]
+          rw [hfk']
+  have heqn := heq n (by omega)
+  rw [if_pos hj] at heqn
+  have hfj_eq : f j = madd (fitd.mod_sum m0 madd n f) (mneg (fitd.mod_sum m0 madd n f'))
+    have hs'_m := hS.1 _ hs'_S; have hfj := hf j hj
+    rw [heqn, hM.add_comm _ (f j) hs'_m hfj, hM.add_assoc (f j) _ _ hfj hs'_m (hM.neg_mem _ hs'_m),
+        SubOMod.add_neg O r0 r1 radd rneg rmul M m0 madd mneg msmul hM _ hs'_m,
+        SubOMod.add_zero O r0 r1 radd rneg rmul M m0 madd mneg msmul hM (f j) hfj]
+  rw [hfj_eq]
+  exact hS.2.2.1 _ _ hsum (hS.2.2.2.1 _ hs'_S)
+
++ fitd.omod_ring (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) :
+    SubOMod O r0 r1 radd rneg rmul O r0 radd rneg rmul
+  refine ⟨hR, hR.zero_mem, hR.add_mem, hR.neg_mem, hR.mul_mem, hR.add_assoc, hR.add_comm, hR.zero_add, hR.neg_add, hR.one_mul, hR.mul_assoc, hR.left_distrib, ?_⟩
+  intro a b c ha hb hc
+  rw [hR.mul_comm (radd a b) c (hR.add_mem a b ha hb) hc, hR.left_distrib c a b hc ha hb, hR.mul_comm c a hc ha, hR.mul_comm c b hc hb]
+
+-- Canonical free module `O^n` as finitely-supported functions `ℕ → α` (zero outside `< n`):
+def fitd.vec_mem (O : α → Prop) (r0 : α) (n : ℕ) (v : ℕ → α) : Prop :=
+  (∀ i < n, O (v i)) ∧ (∀ i, n ≤ i → v i = r0)
+
+def fitd.vec_zero (r0 : α) : ℕ → α := fun _ => r0
+def fitd.vec_add (radd : α → α → α) (v w : ℕ → α) : ℕ → α := fun i => radd (v i) (w i)
+def fitd.vec_neg (rneg : α → α) (v : ℕ → α) : ℕ → α := fun i => rneg (v i)
+def fitd.vec_smul (rmul : α → α → α) (a : α) (v : ℕ → α) : ℕ → α := fun i => rmul a (v i)
+def fitd.vec_trunc (r0 : α) (n : ℕ) (v : ℕ → α) : ℕ → α := fun i => if i < n then v i else r0
+
+def fitd.mul_vec_mod (r0 : α) (radd : α → α → α) (rmul : α → α → α) (m n : ℕ)
+    (A : ℕ → ℕ → α) (v : ℕ → α) : ℕ → α :=
+  fitd.vec_trunc r0 m (vmat.mul_vec r0 radd rmul n A v)
+
++ fitd.vec_mem_entry (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (v : ℕ → α) (hv : fitd.vec_mem O r0 n v) (i : ℕ) :
+    O (v i)
+  by_cases hi : i < n
+  · exact hv.1 i hi
+  · rw [hv.2 i (by omega)]; exact hR.zero_mem
+
++ fitd.omod_vec (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) :
+    SubOMod O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul)
+  refine ⟨hR, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact ⟨fun _ _ => hR.zero_mem, fun _ _ => rfl⟩
+  · intro v w hv hw
+    refine ⟨fun i hi => hR.add_mem _ _ (hv.1 i hi) (hw.1 i hi), ?_⟩
+    intro i hi; unfold fitd.vec_add; rw [hv.2 i hi, hw.2 i hi, hR.zero_add r0 hR.zero_mem]
+  · intro v hv
+    refine ⟨fun i hi => hR.neg_mem _ (hv.1 i hi), ?_⟩
+    intro i hi; unfold fitd.vec_neg; rw [hv.2 i hi, SubCommRing.neg_zero O r0 r1 radd rneg rmul hR]
+  · intro a v ha hv
+    refine ⟨fun i hi => hR.mul_mem a _ ha (hv.1 i hi), ?_⟩
+    intro i hi; unfold fitd.vec_smul; rw [hv.2 i hi, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha]
+  · intro u v w hu hv hw; ext i; unfold fitd.vec_add
+    exact hR.add_assoc (u i) (v i) (w i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n u hu i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n w hw i)
+  · intro u v hu hv; ext i; unfold fitd.vec_add
+    exact hR.add_comm (u i) (v i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n u hu i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i)
+  · intro v hv; ext i; unfold fitd.vec_add fitd.vec_zero
+    exact hR.zero_add (v i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i)
+  · intro v hv; ext i; unfold fitd.vec_add fitd.vec_neg fitd.vec_zero
+    exact hR.neg_add (v i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i)
+  · intro v hv; ext i; unfold fitd.vec_smul
+    exact hR.one_mul (v i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i)
+  · intro a b v ha hb hv; ext i; unfold fitd.vec_smul
+    exact hR.mul_assoc a b (v i) ha hb (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i)
+  · intro a v w ha hv hw; ext i; unfold fitd.vec_smul fitd.vec_add
+    exact hR.left_distrib a (v i) (w i) ha (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i) (fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n w hw i)
+  · intro a b v ha hb hv; ext i; unfold fitd.vec_smul fitd.vec_add
+    have hvi := fitd.vec_mem_entry O r0 r1 radd rneg rmul hR n v hv i
+    rw [hR.mul_comm (radd a b) (v i) (hR.add_mem a b ha hb) hvi, hR.left_distrib (v i) a b hvi ha hb, hR.mul_comm (v i) a hvi ha, hR.mul_comm (v i) b hvi hb]
+
++ fitd.vec_trunc_mem (O : α → Prop) (r0 : α) (n : ℕ) (v : ℕ → α) (hv : ∀ i < n, O (v i)) :
+    fitd.vec_mem O r0 n (fitd.vec_trunc r0 n v)
+  refine ⟨?_, ?_⟩
+  · intro i hi; unfold fitd.vec_trunc; rw [if_pos hi]; exact hv i hi
+  · intro i hi; unfold fitd.vec_trunc; rw [if_neg (by omega)]
+
++ fitd.mul_vec_mod_olin (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (m n : ℕ) (A : ℕ → ℕ → α) (hA : vmat.rvalid O m n A) :
+    fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul)
+      (fitd.vec_mem O r0 m) (fitd.vec_add radd) (fitd.vec_smul rmul) (fitd.mul_vec_mod r0 radd rmul m n A)
+  refine ⟨?_, ?_, ?_⟩
+  · intro v hv
+    have hmv : ∀ i < m, O (vmat.mul_vec r0 radd rmul n A v i) := fun i hi => vmat.mul_vec_valid O r0 r1 radd rneg rmul hR m n A v hA hv.1 i hi
+    exact fitd.vec_trunc_mem O r0 m (vmat.mul_vec r0 radd rmul n A v) hmv
+  · intro v w hv hw; ext i; unfold fitd.mul_vec_mod fitd.vec_trunc fitd.vec_add vmat.mul_vec
+    by_cases hi : i < m
+    · rw [if_pos hi, if_pos hi, if_pos hi]
+      rw [← scr.sum_add O r0 r1 radd rneg rmul hR n (fun j => rmul (A i j) (v j)) (fun j => rmul (A i j) (w j))
+        (fun j hj => hR.mul_mem _ _ (hA i hi j hj) (hv.1 j hj)) (fun j hj => hR.mul_mem _ _ (hA i hi j hj) (hw.1 j hj))]
+      apply scr.sum_congr; intro j hj
+      exact hR.left_distrib (A i j) (v j) (w j) (hA i hi j hj) (hv.1 j hj) (hw.1 j hj)
+    · rw [if_neg hi, if_neg hi, if_neg hi, hR.zero_add r0 hR.zero_mem]
+  · intro a v ha hv; ext i; unfold fitd.mul_vec_mod fitd.vec_trunc fitd.vec_smul vmat.mul_vec
+    by_cases hi : i < m
+    · rw [if_pos hi, if_pos hi]
+      rw [← scr.sum_scale_left O r0 r1 radd rneg rmul hR a ha n (fun j => rmul (A i j) (v j))
+        (fun j hj => hR.mul_mem _ _ (hA i hi j hj) (hv.1 j hj))]
+      apply scr.sum_congr; intro j hj
+      rw [← hR.mul_assoc a (A i j) (v j) ha (hA i hi j hj) (hv.1 j hj),
+          hR.mul_comm a (A i j) ha (hA i hi j hj),
+          hR.mul_assoc (A i j) a (v j) (hA i hi j hj) ha (hv.1 j hj)]
+    · rw [if_neg hi, if_neg hi, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha]
+
++ fitd.mul_vec_mod_rmul (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (m n p : ℕ) (A B : ℕ → ℕ → α)
+    (hA : vmat.rvalid O m n A) (hB : vmat.rvalid O n p B) (v : ℕ → α) (hv : fitd.vec_mem O r0 p v) :
+    fitd.mul_vec_mod r0 radd rmul m p (vmat.rmul r0 radd rmul n A B) v =
+      fitd.mul_vec_mod r0 radd rmul m n A (fitd.mul_vec_mod r0 radd rmul n p B v)
+  ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+  by_cases hi : i < m
+  · rw [if_pos hi, if_pos hi, vmat.mul_vec_rmul O r0 r1 radd rneg rmul hR m n p A B v hA hB hv.1 i hi]
+    unfold vmat.mul_vec fitd.vec_trunc; apply scr.sum_congr; intro j hj; rw [if_pos hj]
+  · rw [if_neg hi, if_neg hi]
+
++ fitd.mul_vec_mod_id (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (v : ℕ → α) (hv : fitd.vec_mem O r0 n v) :
+    fitd.mul_vec_mod r0 radd rmul n n (rmat.id r0 r1) v = v
+  ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+  by_cases hi : i < n
+  · rw [if_pos hi]; unfold vmat.mul_vec rmat.id
+    have hs := scr.sum_single O r0 r1 radd rneg rmul hR n i hi (fun j => rmul (if i = j then r1 else r0) (v j))
+      (by rw [if_pos (by rfl), hR.one_mul _ (hv.1 i hi)]; exact hv.1 i hi)
+      (fun j hj hne => by rw [if_neg (by intro heq; exact hne heq.symm), SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hv.1 j hj)])
+    rw [hs, if_pos (by rfl), hR.one_mul _ (hv.1 i hi)]
+  · rw [if_neg hi, hv.2 i (by omega)]
+
+-- Minimum natural number helper (for DVR ideal classification and largest-unit index):
++ fitd.exists_min_nat (P : ℕ → Prop) : ∀ n : ℕ, P n → ∃ m ≤ n, P m ∧ ∀ k < m, ¬ P k
+  apply nat.induct (fun n => P n → ∃ m ≤ n, P m ∧ ∀ k < m, ¬ P k)
+  · intro h0; exact ⟨0, by omega, h0, fun k hk => by omega⟩
+  · intro u ihu hu1
+    by_cases hex : ∃ k ≤ u, P k
+    · obtain ⟨k, hku, hpk⟩ := hex
+      have hmin_k : ∀ s ≤ u, P s → ∃ m ≤ u, P m ∧ ∀ t < m, ¬ P t
+        have hstrong : ∀ N : ℕ, ∀ s ≤ N, P s → ∃ m ≤ s, P m ∧ ∀ t < m, ¬ P t
+          apply nat.induct (fun N => ∀ s ≤ N, P s → ∃ m ≤ s, P m ∧ ∀ t < m, ¬ P t)
+          · intro s hs hps; have hs0 : s = 0 := by omega
+            rw [hs0] at hps ⊢; exact ⟨0, by omega, hps, fun t ht => by omega⟩
+          · intro N ihN s hs hps
+            by_cases hsN : s ≤ N
+            · exact ihN s hsN hps
+            · have hseq : s = N + 1 := by omega
+              by_cases hexN : ∃ t ≤ N, P t
+              · obtain ⟨t, htN, hpt⟩ := hexN
+                obtain ⟨m, hmt, hpm, hmin⟩ := ihN t htN hpt
+                exact ⟨m, by omega, hpm, hmin⟩
+              · refine ⟨s, by omega, hps, ?_⟩
+                intro t ht hpt; exact hexN ⟨t, by omega, hpt⟩
+        intro s hsu hps
+        obtain ⟨m, hms, hpm, hmin⟩ := hstrong u s hsu hps
+        exact ⟨m, by omega, hpm, hmin⟩
+      obtain ⟨m, hmu, hpm, hmin⟩ := hmin_k k hku hpk
+      exact ⟨m, by omega, hpm, hmin⟩
+    · refine ⟨u + 1, by omega, hu1, ?_⟩
+      intro k hk hpk; exact hex ⟨k, by omega, hpk⟩
+
++ fitd.exists_max_nat (P : ℕ → Prop) (N : ℕ) (hex : ∃ k < N, P k) :
+    ∃ m < N, P m ∧ ∀ k < N, m < k → ¬ P k
+  have hrec : ∀ n : ℕ, (∃ k < n, P k) → ∃ m < n, P m ∧ ∀ k < n, m < k → ¬ P k
+    apply nat.induct (fun n => (∃ k < n, P k) → ∃ m < n, P m ∧ ∀ k < n, m < k → ¬ P k)
+    · intro ⟨k, hk, _⟩; omega
+    · intro u ihu ⟨k, hk, hpk⟩
+      by_cases hpu : P u
+      · exact ⟨u, by omega, hpu, fun t ht1 ht2 => by omega⟩
+      · have hexu : ∃ t < u, P t
+          by_cases hku : k = u
+          · exfalso; rw [hku] at hpk; exact hpu hpk
+          · exact ⟨k, by omega, hpk⟩
+        obtain ⟨m, hmu, hpm, hmax⟩ := ihu hexu
+        refine ⟨m, by omega, hpm, ?_⟩
+        intro t ht1 ht2 hpt
+        by_cases htu : t = u
+        · rw [htu] at hpt; exact hpu hpt
+        · exact hmax t (by omega) ht2 hpt
+  exact hrec N hex
+
+-- DVR ideal classification: every `O`-submodule `I` with `ϖ^m O ⊆ I ⊆ O` equals `ϖ^e O` for some `e ≤ m`.
+def fitd.ideal_pi_pow (O : α → Prop) (r1 : α) (rmul : α → α → α) (pi : α) (m : ℕ) (x : α) : Prop :=
+  scr.dvd O rmul (scr.pow r1 rmul pi m) x
+
++ fitd.is_submod_ideal_pi_pow (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (m : ℕ) :
+    fitd.is_submod O O r0 radd rneg rmul (fitd.ideal_pi_pow O r1 rmul pi m)
+  have hR := hD.val.dom.ring
+  have hpm := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem m
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro x ⟨c, hc, hxc⟩; rw [hxc]; exact hR.mul_mem _ c hpm hc
+  · exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ hpm).symm⟩
+  · intro x y ⟨cx, hcx, hx⟩ ⟨cy, hcy, hy⟩
+    refine ⟨radd cx cy, hR.add_mem cx cy hcx hcy, ?_⟩
+    rw [hx, hy, hR.left_distrib _ cx cy hpm hcx hcy]
+  · intro x ⟨c, hc, hx⟩
+    refine ⟨rneg c, hR.neg_mem c hc, ?_⟩
+    rw [hx, SubCommRing.mul_neg O r0 r1 radd rneg rmul hR _ c hpm hc]
+  · intro a x ha ⟨c, hc, hx⟩
+    refine ⟨rmul a c, hR.mul_mem a c ha hc, ?_⟩
+    rw [hx, ← hR.mul_assoc a _ c ha hpm hc, hR.mul_comm a _ ha hpm, hR.mul_assoc _ a c hpm ha hc]
+
++ fitd.submod_O_eq_ideal_pi_pow (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (m : ℕ)
+    (I : α → Prop) (hI : fitd.is_submod O O r0 radd rneg rmul I)
+    (hinc : ∀ x, fitd.ideal_pi_pow O r1 rmul pi m x → I x) :
+    ∃ e ≤ m, ∀ x, I x ↔ fitd.ideal_pi_pow O r1 rmul pi e x
+  have hR := hD.val.dom.ring
+  have hpm_mem := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem m
+  have hpm_in : I (scr.pow r1 rmul pi m)
+    apply hinc; exact ⟨r1, hR.one_mem, (SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ hpm_mem).symm⟩
+  have hex_m : ∃ x, I x ∧ x ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi x = m :=
+    ⟨scr.pow r1 rmul pi m, hpm_in, fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD m, fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD m⟩
+  obtain ⟨e, hem, ⟨x0, hx0_I, hx0_ne, hx0_v⟩, hmin⟩ := fitd.exists_min_nat (fun k => ∃ x, I x ∧ x ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi x = k) m hex_m
+  refine ⟨e, hem, ?_⟩
+  have hpe_mem := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem e
+  have hpe_ne := fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD e
+  obtain ⟨u, hu, hx0_eq⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD x0 (hI.1 x0 hx0_I) hx0_ne
+  rw [hx0_v] at hx0_eq
+  obtain ⟨_, v, hv, huv⟩ := hu
+  have hpe_in : I (scr.pow r1 rmul pi e)
+    have h1 : scr.pow r1 rmul pi e = rmul v x0
+      rw [hx0_eq, hR.mul_comm v _ hv (hR.mul_mem _ u hpe_mem hu.1),
+          hR.mul_assoc _ u v hpe_mem hu.1 hv, huv, SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ hpe_mem]
+    rw [h1]; exact hI.2.2.2.2 v x0 hv hx0_I
+  intro x; unfold fitd.ideal_pi_pow; constructor
+  · intro hxI
+    by_cases hx0 : x = r0
+    · rw [hx0]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ hpe_mem).symm⟩
+    · have he_le : e ≤ fitd.add_val O r0 r1 rmul pi x
+        by_contra hlt
+        exact hmin (fitd.add_val O r0 r1 rmul pi x) (by omega) ⟨x, hxI, hx0, rfl⟩
+      apply (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ x hpe_mem (hI.1 x hxI) hpe_ne hx0).mpr
+      rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD e]; exact he_le
+  · intro ⟨c, hc, hxc⟩
+    rw [hxc, hR.mul_comm _ c hpe_mem hc]
+    exact hI.2.2.2.2 c _ hc hpe_in
+
+-- Exact length of `O / ϖ^m O` is `m` (both upper bound and explicit strict chain of length `m`):
++ fitd.length_quot_pi_pow_le (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (m : ℕ) :
+    fitd.rel_length_le (fitd.is_submod O O r0 radd rneg rmul) O (fitd.ideal_pi_pow O r1 rmul pi m) m
+  have hR := hD.val.dom.ring
+  intro k ⟨C, hC_sub, hC0, hCk, hCst⟩
+  have hC_ge0 : ∀ i ≤ k, ∀ x, fitd.ideal_pi_pow O r1 rmul pi m x → C i x
+    intro i hi x hx
+    have h0x : C 0 x := (hC0 x).mpr ⟨(fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD m).1 x hx, hx⟩
+    exact fitd.strict_chain_le_step k C (fun j hj => (hCst j hj).1) 0 i (by omega) hi x h0x
+  have hclass : ∀ i ≤ k, ∃ e ≤ m, ∀ x, C i x ↔ fitd.ideal_pi_pow O r1 rmul pi e x :=
+    fun i hi => fitd.submod_O_eq_ideal_pi_pow O r0 r1 radd rneg rmul pi hD m (C i) (hC_sub i hi) (hC_ge0 i hi)
+  have hdrop : ∀ i ≤ k, ∃ e ≤ m, (∀ x, C i x ↔ fitd.ideal_pi_pow O r1 rmul pi e x) ∧ e + i ≤ m
+    apply nat.induct (fun i => i ≤ k → ∃ e ≤ m, (∀ x, C i x ↔ fitd.ideal_pi_pow O r1 rmul pi e x) ∧ e + i ≤ m)
+    · intro _
+      obtain ⟨e, hem, heq⟩ := hclass 0 (by omega)
+      exact ⟨e, hem, heq, by omega⟩
+    · intro j ihj hj1
+      obtain ⟨ej, hejm, heqj, hsumj⟩ := ihj (by omega)
+      obtain ⟨ej1, hej1m, heqj1⟩ := hclass (j + 1) hj1
+      obtain ⟨hinc, x, hx1, hnx⟩ := hCst j (by omega)
+      have hlt : ej1 < ej
+        by_contra hge
+        have hdvd_pow : scr.dvd O rmul (scr.pow r1 rmul pi ej) (scr.pow r1 rmul pi ej1) :=
+          (fitd.rpow_pi_dvd_iff O r0 r1 radd rneg rmul pi hD ej ej1).mpr (by omega)
+        obtain ⟨c1, hc1, hpow_eq⟩ := hdvd_pow
+        obtain ⟨c2, hc2, hx_eq⟩ := (heqj1 x).mp hx1
+        apply hnx; apply (heqj x).mpr
+        refine ⟨rmul c1 c2, hR.mul_mem c1 c2 hc1 hc2, ?_⟩
+        rw [hx_eq, hpow_eq, hR.mul_assoc _ c1 c2 (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ej) hc1 hc2]
+      exact ⟨ej1, hej1m, heqj1, by omega⟩
+  obtain ⟨ek, _, _, hsumk⟩ := hdrop k (by omega)
+  omega
+
++ fitd.length_quot_pi_pow_chain (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (m : ℕ) :
+    fitd.strict_chain (fitd.is_submod O O r0 radd rneg rmul)
+      (fitd.sub_inf O (fitd.ideal_pi_pow O r1 rmul pi m)) O m
+  have hR := hD.val.dom.ring
+  refine ⟨fun i => fitd.ideal_pi_pow O r1 rmul pi (m - i), ?_, ?_, ?_, ?_⟩
+  · intro i _; exact fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (m - i)
+  · intro x; have hm0 : m - 0 = m := by omega
+    rw [hm0]; unfold fitd.sub_inf; constructor
+    · intro hx; exact ⟨(fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD m).1 x hx, hx⟩
+    · intro hx; exact hx.2
+  · intro x; have hmm : m - m = 0 := by omega
+    rw [hmm]; unfold fitd.ideal_pi_pow; rw [scr.pow_zero]; constructor
+    · intro ⟨c, hc, hxc⟩; rw [hxc, hR.one_mul c hc]; exact hc
+    · intro hx; exact ⟨x, hx, (hR.one_mul x hx).symm⟩
+  · intro i hi
+    refine ⟨?_, ?_⟩
+    · intro x ⟨c, hc, hxc⟩
+      have hd := (fitd.rpow_pi_dvd_iff O r0 r1 radd rneg rmul pi hD (m - (i + 1)) (m - i)).mpr (by omega)
+      obtain ⟨d, hd_m, hde⟩ := hd
+      refine ⟨rmul d c, hR.mul_mem d c hd_m hc, ?_⟩
+      rw [hxc, hde, hR.mul_assoc _ d c (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (m - (i + 1))) hd_m hc]
+    · refine ⟨scr.pow r1 rmul pi (m - (i + 1)), ?_, ?_⟩
+      · exact ⟨r1, hR.one_mem, (SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (m - (i + 1)))).symm⟩
+      · intro hd
+        have hle := (fitd.rpow_pi_dvd_iff O r0 r1 radd rneg rmul pi hD (m - i) (m - (i + 1))).mp hd
+        omega
+
++ fitd.dvd_elem_iff_ideal_pi_pow (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (a : α) (ha : O a) (ha0 : a ≠ r0) (x : α) :
+    scr.dvd O rmul a x ↔ fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi a) x
+  have hR := hD.val.dom.ring
+  set ka := fitd.add_val O r0 r1 rmul pi a with hka_def
+  obtain ⟨u, hu, hae⟩ := fitd.add_val_spec O r0 r1 radd rneg rmul pi hD a ha ha0
+  rw [← hka_def] at hae
+  have hpa := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem ka
+  unfold fitd.ideal_pi_pow
+  obtain ⟨_, v, hv, huv⟩ := hu
+  constructor
+  · intro ⟨c, hc, hxc⟩
+    refine ⟨rmul u c, hR.mul_mem u c hu.1 hc, ?_⟩
+    rw [hxc, hae, hR.mul_assoc _ u c hpa hu.1 hc]
+  · intro ⟨c, hc, hxc⟩
+    refine ⟨rmul v c, hR.mul_mem v c hv hc, ?_⟩
+    rw [hxc, hae, hR.mul_assoc _ u (rmul v c) hpa hu.1 (hR.mul_mem v c hv hc),
+        ← hR.mul_assoc u v c hu.1 hv hc, huv, hR.one_mul c hc]
+
+-- Diagonal box submodule `∏_{i < n} t_i O ⊆ O^n` and its exact Jordan-Hölder length `∑_{i < n} add_val(t_i)`:
+def fitd.vec_box (O : α → Prop) (r0 : α) (rmul : α → α → α) (n : ℕ) (t : ℕ → α) (v : ℕ → α) : Prop :=
+  fitd.vec_mem O r0 n v ∧ ∀ i < n, scr.dvd O rmul (t i) (v i)
+
++ fitd.is_submod_vec_box (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (t : ℕ → α) (ht : ∀ i < n, O (t i)) :
+    fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul)
+      (fitd.vec_box O r0 rmul n t)
+  have hV := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  refine ⟨fun _ hv => hv.1, ?_, ?_, ?_, ?_⟩
+  · refine ⟨hV.zero_mem, fun i hi => ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR (t i) (ht i hi)).symm⟩⟩
+  · intro v w hv hw
+    refine ⟨hV.add_mem v w hv.1 hw.1, ?_⟩
+    intro i hi
+    obtain ⟨cv, hcv, hve⟩ := hv.2 i hi
+    obtain ⟨cw, hcw, hwe⟩ := hw.2 i hi
+    refine ⟨radd cv cw, hR.add_mem cv cw hcv hcw, ?_⟩
+    unfold fitd.vec_add; rw [hve, hwe, hR.left_distrib (t i) cv cw (ht i hi) hcv hcw]
+  · intro v hv
+    refine ⟨hV.neg_mem v hv.1, ?_⟩
+    intro i hi
+    obtain ⟨c, hc, hve⟩ := hv.2 i hi
+    refine ⟨rneg c, hR.neg_mem c hc, ?_⟩
+    unfold fitd.vec_neg; rw [hve, SubCommRing.mul_neg O r0 r1 radd rneg rmul hR (t i) c (ht i hi) hc]
+  · intro a v ha hv
+    refine ⟨hV.smul_mem a v ha hv.1, ?_⟩
+    intro i hi
+    obtain ⟨c, hc, hve⟩ := hv.2 i hi
+    refine ⟨rmul a c, hR.mul_mem a c ha hc, ?_⟩
+    unfold fitd.vec_smul
+    rw [hve, ← hR.mul_assoc a (t i) c ha (ht i hi) hc, hR.mul_comm a (t i) ha (ht i hi), hR.mul_assoc (t i) a c (ht i hi) ha hc]
+
++ fitd.rel_length_vec_box (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (t : ℕ → α)
+    (ht : ∀ i < n, O (t i)) (ht0 : ∀ i < n, t i ≠ r0) :
+    fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n t) (∑ i < n, fitd.add_val O r0 r1 rmul pi (t i))
+  have hR := hD.val.dom.ring
+  have hOmod := fitd.omod_ring O r0 r1 radd rneg rmul hR
+  have hVmod := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  set B : ℕ → (ℕ → α) → Prop := fun k v => fitd.vec_mem O r0 n v ∧ ∀ i < k, scr.dvd O rmul (t i) (v i) with hB_def
+  have hB_sub : ∀ k ≤ n, fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (B k)
+    intro k hk; rw [hB_def]
+    refine ⟨fun _ hv => hv.1, ?_, ?_, ?_, ?_⟩
+    · refine ⟨hVmod.zero_mem, fun i hi => ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR (t i) (ht i (by omega))).symm⟩⟩
+    · intro v w hv hw
+      refine ⟨hVmod.add_mem v w hv.1 hw.1, ?_⟩
+      intro i hi
+      obtain ⟨cv, hcv, hve⟩ := hv.2 i hi; obtain ⟨cw, hcw, hwe⟩ := hw.2 i hi
+      refine ⟨radd cv cw, hR.add_mem cv cw hcv hcw, ?_⟩
+      unfold fitd.vec_add; rw [hve, hwe, hR.left_distrib (t i) cv cw (ht i (by omega)) hcv hcw]
+    · intro v hv
+      refine ⟨hVmod.neg_mem v hv.1, ?_⟩
+      intro i hi
+      obtain ⟨c, hc, hve⟩ := hv.2 i hi
+      refine ⟨rneg c, hR.neg_mem c hc, ?_⟩
+      unfold fitd.vec_neg; rw [hve, SubCommRing.mul_neg O r0 r1 radd rneg rmul hR (t i) c (ht i (by omega)) hc]
+    · intro a v ha hv
+      refine ⟨hVmod.smul_mem a v ha hv.1, ?_⟩
+      intro i hi
+      obtain ⟨c, hc, hve⟩ := hv.2 i hi
+      refine ⟨rmul a c, hR.mul_mem a c ha hc, ?_⟩
+      unfold fitd.vec_smul
+      rw [hve, ← hR.mul_assoc a (t i) c ha (ht i (by omega)) hc, hR.mul_comm a (t i) ha (ht i (by omega)), hR.mul_assoc (t i) a c (ht i (by omega)) ha hc]
+  have hO_sub : fitd.is_submod O O r0 radd rneg rmul O := ⟨fun _ h => h, hR.zero_mem, hR.add_mem, hR.neg_mem, hR.mul_mem⟩
+  have hrec : ∀ k ≤ n, fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (B 0) (B k) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i))
+    apply nat.induct (fun k => k ≤ n → fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (B 0) (B k) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)))
+    · intro _; simp
+      exact (fitd.rel_length_eq_zero O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (B 0) (B 0) (hB_sub 0 (by omega)) (hB_sub 0 (by omega))).mpr (fun _ h => h)
+    · intro k ihk hk1
+      simp
+      have hstep : fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+          (B k) (B (k + 1)) (fitd.add_val O r0 r1 rmul pi (t k))
+        have hproj : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) O radd rmul (fun v => v k) :=
+          ⟨fun v hv => hv.1 k (by omega), fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+        have hid_sub := fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (fitd.add_val O r0 r1 rmul pi (t k))
+        have hmap : ∀ v, B k v → O (v k) := fun v hv => by rw [hB_def] at hv; exact hv.1.1 k (by omega)
+        have hrefl : ∀ v, B k v → fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi (t k)) (v k) → B (k + 1) v
+          intro v hv hdv; rw [hB_def] at hv ⊢
+          refine ⟨hv.1, ?_⟩
+          intro i hi
+          by_cases hik : i < k
+          · exact hv.2 i hik
+          · have hieq : i = k := by omega
+            rw [hieq]
+            exact (fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (t k) (ht k (by omega)) (ht0 k (by omega)) (v k)).mpr hdv
+        have hq := fitd.length_quot_pi_pow_le O r0 r1 radd rneg rmul pi hD (fitd.add_val O r0 r1 rmul pi (t k))
+        exact fitd.rel_length_le_of_inj O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) O r0 radd rneg rmul (fun v => v k) (B k) (B (k + 1)) O (fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi (t k))) (fitd.add_val O r0 r1 rmul pi (t k)) hVmod hOmod hproj (hB_sub k (by omega)) (hB_sub (k + 1) hk1) hO_sub hid_sub hmap hrefl hq
+      exact fitd.rel_length_trans O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (B 0) (B k) (B (k + 1)) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)) (fitd.add_val O r0 r1 rmul pi (t k)) hVmod (hB_sub 0 (by omega)) (hB_sub k (by omega)) (hB_sub (k + 1) hk1) (ihk (by omega)) hstep
+  have hB0_eq : B 0 = fitd.vec_mem O r0 n
+    ext v; rw [hB_def]; constructor
+    · intro hv; exact hv.1
+    · intro hv; exact ⟨hv, fun i hi => by omega⟩
+  have hBn_eq : B n = fitd.vec_box O r0 rmul n t
+    ext v; rw [hB_def]; unfold fitd.vec_box; trivial
+  have hres := hrec n (by omega)
+  rw [hB0_eq, hBn_eq] at hres
+  exact hres
+
++ fitd.strict_chain_vec_box (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (t : ℕ → α)
+    (ht : ∀ i < n, O (t i)) (ht0 : ∀ i < n, t i ≠ r0) :
+    fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (fitd.vec_box O r0 rmul n t) (fitd.vec_mem O r0 n) (∑ i < n, fitd.add_val O r0 r1 rmul pi (t i))
+  have hR := hD.val.dom.ring
+  have hOmod := fitd.omod_ring O r0 r1 radd rneg rmul hR
+  have hVmod := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  set B : ℕ → (ℕ → α) → Prop := fun k v => fitd.vec_mem O r0 n v ∧ ∀ i < k, scr.dvd O rmul (t i) (v i) with hB_def
+  have hB_sub : ∀ k ≤ n, fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (B k)
+    intro k hk; rw [hB_def]
+    refine ⟨fun _ hv => hv.1, ?_, ?_, ?_, ?_⟩
+    · refine ⟨hVmod.zero_mem, fun i hi => ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR (t i) (ht i (by omega))).symm⟩⟩
+    · intro v w hv hw
+      refine ⟨hVmod.add_mem v w hv.1 hw.1, ?_⟩
+      intro i hi
+      obtain ⟨cv, hcv, hve⟩ := hv.2 i hi; obtain ⟨cw, hcw, hwe⟩ := hw.2 i hi
+      refine ⟨radd cv cw, hR.add_mem cv cw hcv hcw, ?_⟩
+      unfold fitd.vec_add; rw [hve, hwe, hR.left_distrib (t i) cv cw (ht i (by omega)) hcv hcw]
+    · intro v hv
+      refine ⟨hVmod.neg_mem v hv.1, ?_⟩
+      intro i hi
+      obtain ⟨c, hc, hve⟩ := hv.2 i hi
+      refine ⟨rneg c, hR.neg_mem c hc, ?_⟩
+      unfold fitd.vec_neg; rw [hve, SubCommRing.mul_neg O r0 r1 radd rneg rmul hR (t i) c (ht i (by omega)) hc]
+    · intro a v ha hv
+      refine ⟨hVmod.smul_mem a v ha hv.1, ?_⟩
+      intro i hi
+      obtain ⟨c, hc, hve⟩ := hv.2 i hi
+      refine ⟨rmul a c, hR.mul_mem a c ha hc, ?_⟩
+      unfold fitd.vec_smul
+      rw [hve, ← hR.mul_assoc a (t i) c ha (ht i (by omega)) hc, hR.mul_comm a (t i) ha (ht i (by omega)), hR.mul_assoc (t i) a c (ht i (by omega)) ha hc]
+  have hrec : ∀ k ≤ n, fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (B k) (B 0) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i))
+    apply nat.induct (fun k => k ≤ n → fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (B k) (B 0) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)))
+    · intro _; simp
+      refine ⟨fun _ => B 0, fun _ _ => hB_sub 0 (by omega), fun _ => ⟨fun h => h, fun h => h⟩, fun _ => ⟨fun h => h, fun h => h⟩, fun i hi => by omega⟩
+    · intro k ihk hk1
+      simp
+      have hproj : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) O radd rmul (fun v => v k) :=
+        ⟨fun v hv => hv.1 k (by omega), fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+      have hmap_eq : fitd.sub_map (fun v => v k) (B k) = O
+        ext x; unfold fitd.sub_map; constructor
+        · intro ⟨v, hv, hxv⟩; rw [hB_def] at hv; rw [hxv]; exact hv.1.1 k (by omega)
+        · intro hx
+          refine ⟨fun i => if i = k then x else r0, ?_, ?_⟩
+          · rw [hB_def]; refine ⟨⟨?_, ?_⟩, ?_⟩
+            · intro i hi
+              by_cases hik : i = k
+              · rw [if_pos hik]; exact hx
+              · rw [if_neg hik]; exact hR.zero_mem
+            · intro i hi; rw [if_neg (by omega)]
+            · intro i hi; rw [if_neg (by omega)]
+              exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR (t i) (ht i (by omega))).symm⟩
+          · rw [if_pos (by rfl)]
+      have hch_k : fitd.strict_chain (fitd.is_submod O O r0 radd rneg rmul) (fitd.sub_inf (fitd.sub_map (fun v => v k) (B k)) (fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi (t k)))) (fitd.sub_map (fun v => v k) (B k)) (fitd.add_val O r0 r1 rmul pi (t k))
+        rw [hmap_eq]; exact fitd.length_quot_pi_pow_chain O r0 r1 radd rneg rmul pi hD (fitd.add_val O r0 r1 rmul pi (t k))
+      have hid_k := fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (fitd.add_val O r0 r1 rmul pi (t k))
+      have hpull := fitd.strict_chain_pullback O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) O r0 radd rneg rmul (fun v => v k) (B k) (fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi (t k))) (fitd.add_val O r0 r1 rmul pi (t k)) hVmod hOmod hproj (hB_sub k (by omega)) hid_k hch_k
+      have hbot_eq : fitd.sub_inf (B k) (fitd.sub_comap (fitd.vec_mem O r0 n) (fun v => v k) (fitd.ideal_pi_pow O r1 rmul pi (fitd.add_val O r0 r1 rmul pi (t k)))) = B (k + 1)
+        ext v; unfold fitd.sub_inf fitd.sub_comap; rw [hB_def]; constructor
+        · intro ⟨⟨hv1, hv2⟩, _, hdv⟩
+          refine ⟨hv1, ?_⟩
+          intro i hi
+          by_cases hik : i < k
+          · exact hv2 i hik
+          · have hieq : i = k := by omega
+            rw [hieq]; exact (fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (t k) (ht k (by omega)) (ht0 k (by omega)) (v k)).mpr hdv
+        · intro ⟨hv1, hv2⟩
+          refine ⟨⟨hv1, fun i hi => hv2 i (by omega)⟩, hv1, ?_⟩
+          exact (fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD (t k) (ht k (by omega)) (ht0 k (by omega)) (v k)).mp (hv2 k (by omega))
+      rw [hbot_eq] at hpull
+      have hcat := fitd.strict_chain_concat (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul)) (B (k + 1)) (B k) (B 0) (fitd.add_val O r0 r1 rmul pi (t k)) (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)) hpull (ihk (by omega))
+      have hcomm : fitd.add_val O r0 r1 rmul pi (t k) + (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)) =
+          (∑ i < k, fitd.add_val O r0 r1 rmul pi (t i)) + fitd.add_val O r0 r1 rmul pi (t k) := by omega
+      rw [hcomm] at hcat
+      exact hcat
+  have hB0_eq : B 0 = fitd.vec_mem O r0 n
+    ext v; rw [hB_def]; constructor
+    · intro hv; exact hv.1
+    · intro hv; exact ⟨hv, fun i hi => by omega⟩
+  have hBn_eq : B n = fitd.vec_box O r0 rmul n t
+    ext v; rw [hB_def]; unfold fitd.vec_box; trivial
+  have hres := hrec n (by omega)
+  rw [hB0_eq, hBn_eq] at hres
+  exact hres
+
+-- ============================================================================
+-- SECTION 4: DVR Matrix Kernel Bound, Detecting Points, Free Basis,
+--            DVR Fitting Duality, & Relations Length Bound
+--            (`Lib/General/Algebra/FittingDuality.lean:136-209`)
+-- ============================================================================
+
++ fitd.det_gl_is_unit (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing O r0 r1 radd rneg rmul) (n : ℕ) (U Uinv : ℕ → ℕ → α)
+    (hU : tw.is_gl O r0 r1 radd rmul n U Uinv) :
+    scr.is_unit O r1 rmul (rmat.det r0 r1 radd rneg rmul n U)
+  refine ⟨rmat.det_mem O r0 r1 radd rneg rmul hR n U hU.1, rmat.det r0 r1 radd rneg rmul n Uinv, rmat.det_mem O r0 r1 radd rneg rmul hR n Uinv hU.2.1, ?_⟩
+  rw [← rmat.det_mul O r0 r1 radd rneg rmul hR n U Uinv hU.1 hU.2.1]
+  have hcon := rmat.det_congr r0 r1 radd rneg rmul n (rmat.mul r0 radd rmul n U Uinv) (rmat.id r0 r1) hU.2.2.1
+  rw [hcon, rmat.det_id O r0 r1 radd rneg rmul hR n]
+
++ fitd.add_val_det_gl (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (U Uinv : ℕ → ℕ → α)
+    (hU : tw.is_gl O r0 r1 radd rmul n U Uinv) :
+    rmat.det r0 r1 radd rneg rmul n U ≠ r0 ∧ fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n U) = 0
+  have hR := hD.val.dom.ring
+  have hu := fitd.det_gl_is_unit O r0 r1 radd rneg rmul hR n U Uinv hU
+  have hne : rmat.det r0 r1 radd rneg rmul n U ≠ r0
+    intro h0; obtain ⟨_, v, hv, huv⟩ := hu
+    rw [h0, SubCommRing.zero_mul O r0 r1 radd rneg rmul hR v hv] at huv
+    exact hD.val.dom.one_ne_zero huv.symm
+  exact ⟨hne, (fitd.add_val_eq_zero_iff_unit O r0 r1 radd rneg rmul pi hD _ hu.1 hne).mpr hu⟩
+
+-- Mod-`a` kernel of an `n × n` matrix `M` over a DVR: `length(ker(M on (O/aO)^n)) ≤ add_val(det M)`
+-- (`Lib/General/Algebra/FittingDuality.lean:136`).
++ fitd.length_ker_le_add_val_det (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (M : ℕ → ℕ → α)
+    (hM : rmat.valid O n M) (hdet0 : rmat.det r0 r1 radd rneg rmul n M ≠ r0)
+    (a : α) (ha : O a) (ha0 : a ≠ r0) :
+    fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (fitd.sub_comap (fitd.vec_mem O r0 n) (fitd.mul_vec_mod r0 radd rmul n n M) (fitd.vec_box O r0 rmul n (fun _ => a)))
+      (fitd.vec_box O r0 rmul n (fun _ => a))
+      (fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n M))
+  have hR := hD.val.dom.ring
+  have hVmod := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  obtain ⟨U, Uinv, V, Vinv, t, hU_gl, hV_gl, ht_m, hsnf⟩ := vmat.smith_normal_form O r0 r1 radd rneg rmul hD.val n n M hM
+  have ht_O : ∀ i < n, O (t i) := fun i hi => ht_m i hi hi
+  have hdiag_v : rmat.valid O n (vmat.diag r0 t)
+    intro i hi j hj; unfold vmat.diag
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact ht_O i hi
+    · rw [if_neg hij]; exact hR.zero_mem
+  have hdet_diag : rmat.det r0 r1 radd rneg rmul n (vmat.diag r0 t) = scr.prod r1 rmul n t
+    have htri : ∀ i < n, ∀ j < i, vmat.diag r0 t i j = r0 := fun i _ j hj => by unfold vmat.diag; rw [if_neg (by omega)]
+    rw [rmat.det_upper_tri O r0 r1 radd rneg rmul hR n (vmat.diag r0 t) hdiag_v htri]
+    apply scr.prod_congr; intro i _; unfold vmat.diag; trivial
+  have hUD_rv : vmat.rvalid O n n (vmat.rmul r0 radd rmul n U (vmat.diag r0 t)) :=
+    vmat.rmul_valid O r0 r1 radd rneg rmul hR n n n U (vmat.diag r0 t) hU_gl.1 hdiag_v
+  have hUD_v : rmat.valid O n (rmat.mul r0 radd rmul n U (vmat.diag r0 t)) := hUD_rv
+  have hM_eq_mat : ∀ i < n, ∀ j < n, M i j = rmat.mul r0 radd rmul n (rmat.mul r0 radd rmul n U (vmat.diag r0 t)) V i j := hsnf
+  have hdetM_eq : rmat.det r0 r1 radd rneg rmul n M =
+      rmul (rmul (rmat.det r0 r1 radd rneg rmul n U) (scr.prod r1 rmul n t)) (rmat.det r0 r1 radd rneg rmul n V)
+    rw [rmat.det_congr r0 r1 radd rneg rmul n M _ hM_eq_mat]
+    rw [rmat.det_mul O r0 r1 radd rneg rmul hR n _ V hUD_v hV_gl.1]
+    rw [rmat.det_mul O r0 r1 radd rneg rmul hR n U (vmat.diag r0 t) hU_gl.1 hdiag_v, hdet_diag]
+  have ht0 : ∀ i < n, t i ≠ r0
+    intro i hi hti0
+    have hprod0 : scr.prod r1 rmul n t = r0
+      have hrec : ∀ k ≤ n, i < k → scr.prod r1 rmul k t = r0
+        apply nat.induct (fun k => k ≤ n → i < k → scr.prod r1 rmul k t = r0)
+        · intro _ h; omega
+        · intro k ihk hk1 hik
+          rw [scr.prod_succ]
+          by_cases hik' : i < k
+          · rw [ihk (by omega) hik', SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (ht_O k (by omega))]
+          · have htk0 : t k = r0 := by have heq : k = i := by omega; rw [heq]; exact hti0
+            rw [htk0, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (scr.prod_mem O r0 r1 radd rneg rmul hR k t (fun j hj => ht_O j (by omega)))]
+      exact hrec n (by omega) hi
+    apply hdet0; rw [hdetM_eq, hprod0, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (rmat.det_mem O r0 r1 radd rneg rmul hR n U hU_gl.1),
+      SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (rmat.det_mem O r0 r1 radd rneg rmul hR n V hV_gl.1)]
+  have hprod_val := fitd.add_val_prod O r0 r1 radd rneg rmul pi hD n t ht_O ht0
+  have hdetU_val := fitd.add_val_det_gl O r0 r1 radd rneg rmul pi hD n U Uinv hU_gl
+  have hdetV_val := fitd.add_val_det_gl O r0 r1 radd rneg rmul pi hD n V Vinv hV_gl
+  have hdetU_m := rmat.det_mem O r0 r1 radd rneg rmul hR n U hU_gl.1
+  have hdetV_m := rmat.det_mem O r0 r1 radd rneg rmul hR n V hV_gl.1
+  have hprod_m := scr.prod_mem O r0 r1 radd rneg rmul hR n t ht_O
+  have hUP_ne : rmul (rmat.det r0 r1 radd rneg rmul n U) (scr.prod r1 rmul n t) ≠ r0
+    intro h0; have hor := hD.val.dom.mul_eq_zero _ _ hdetU_m hprod_m h0
+    cases hor with h1 h2
+    · exact hdetU_val.1 h1
+    · exact hprod_val.1 h2
+  have hval_detM : fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n M) = ∑ i < n, fitd.add_val O r0 r1 rmul pi (t i)
+    rw [hdetM_eq]
+    rw [fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ (hR.mul_mem _ _ hdetU_m hprod_m) hdetV_m hUP_ne hdetV_val.1]
+    rw [fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ hdetU_m hprod_m hdetU_val.1 hprod_val.1]
+    rw [hdetU_val.2, hdetV_val.2, hprod_val.2]; omega
+  -- Define `c_i = min(add_val a, add_val(t_i))`, `s_i = ϖ^{add_val a - c_i}`, and `ψ = mul_vec_mod (Vinv * diag(s))`:
+  set va := fitd.add_val O r0 r1 rmul pi a with hva_def
+  set c : ℕ → ℕ := fun i => if fitd.add_val O r0 r1 rmul pi (t i) ≤ va then fitd.add_val O r0 r1 rmul pi (t i) else va with hc_def
+  set s : ℕ → α := fun i => scr.pow r1 rmul pi (va - c i) with hs_def
+  have hs_O : ∀ i < n, O (s i) := fun i _ => by rw [hs_def]; exact scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (va - c i)
+  have hds_v : vmat.rvalid O n n (vmat.diag r0 s)
+    intro i hi j hj; unfold vmat.diag
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact hs_O i hi
+    · rw [if_neg hij]; exact hR.zero_mem
+  set Psi_mat : ℕ → ℕ → α := vmat.rmul r0 radd rmul n Vinv (vmat.diag r0 s) with hPsim_def
+  have hPsim_v : vmat.rvalid O n n Psi_mat := by rw [hPsim_def]; exact vmat.rmul_valid O r0 r1 radd rneg rmul hR n n n Vinv (vmat.diag r0 s) hV_gl.2.1 hds_v
+  set psi : (ℕ → α) → (ℕ → α) := fitd.mul_vec_mod r0 radd rmul n n Psi_mat with hpsi_def
+  have hpsi_lin : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) psi := by
+    rw [hpsi_def]; exact fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n Psi_mat hPsim_v
+  have hgl_box : ∀ (G Ginv : ℕ → ℕ → α), tw.is_gl O r0 r1 radd rmul n G Ginv →
+      ∀ v, fitd.vec_mem O r0 n v →
+      (fitd.vec_box O r0 rmul n (fun _ => a) (fitd.mul_vec_mod r0 radd rmul n n G v) ↔ fitd.vec_box O r0 rmul n (fun _ => a) v)
+    intro G Ginv hG v hv
+    have hfwd : ∀ (H : ℕ → ℕ → α), rmat.valid O n H → ∀ u, fitd.vec_box O r0 rmul n (fun _ => a) u →
+        fitd.vec_box O r0 rmul n (fun _ => a) (fitd.mul_vec_mod r0 radd rmul n n H u)
+      intro H hH u hu
+      refine ⟨(fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n H hH).1 u hu.1, ?_⟩
+      intro i hi; unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec; rw [if_pos hi]
+      have hdiv_sum : ∀ m ≤ n, scr.dvd O rmul a (scr.sum r0 radd m (fun j => rmul (H i j) (u j)))
+        apply nat.induct (fun m => m ≤ n → scr.dvd O rmul a (scr.sum r0 radd m (fun j => rmul (H i j) (u j))))
+        · intro _; rw [scr.sum.zero]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha).symm⟩
+        · intro m ihm hm1; rw [scr.sum.succ]
+          obtain ⟨q1, hq1, h1⟩ := ihm (by omega)
+          obtain ⟨q2, hq2, h2⟩ := hu.2 m (by omega)
+          refine ⟨radd q1 (rmul (H i m) q2), hR.add_mem q1 _ hq1 (hR.mul_mem _ q2 (hH i hi m (by omega)) hq2), ?_⟩
+          rw [h1, h2, hR.left_distrib a q1 _ ha hq1 (hR.mul_mem _ q2 (hH i hi m (by omega)) hq2)]
+          rw [← hR.mul_assoc a (H i m) q2 ha (hH i hi m (by omega)) hq2, hR.mul_comm a (H i m) ha (hH i hi m (by omega)), hR.mul_assoc (H i m) a q2 (hH i hi m (by omega)) ha hq2]
+      exact hdiv_sum n (by omega)
+    constructor
+    · intro hGv
+      have h1 := hfwd Ginv hG.2.1 _ hGv
+      have hcomp : fitd.mul_vec_mod r0 radd rmul n n Ginv (fitd.mul_vec_mod r0 radd rmul n n G v) = v
+        rw [← fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Ginv G hG.2.1 hG.1 v hv]
+        have hcon : fitd.mul_vec_mod r0 radd rmul n n (vmat.rmul r0 radd rmul n Ginv G) v = fitd.mul_vec_mod r0 radd rmul n n (rmat.id r0 r1) v
+          ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+          by_cases hi : i < n
+          · rw [if_pos hi, if_pos hi]; unfold vmat.mul_vec; apply scr.sum_congr; intro j hj
+            have hij : vmat.rmul r0 radd rmul n Ginv G i j = rmat.id r0 r1 i j := hG.2.2.2 i hi j hj
+            rw [hij]
+          · rw [if_neg hi, if_neg hi]
+        rw [hcon, fitd.mul_vec_mod_id O r0 r1 radd rneg rmul hR n v hv]
+      rw [hcomp] at h1; exact h1
+    · exact hfwd G hG.1 v
+  -- Helper: `a ∣ t_i * x ↔ s_i ∣ x` for `x ∈ O`:
+  have hdiv_ts : ∀ i < n, ∀ x, O x → (scr.dvd O rmul a (rmul (t i) x) ↔ scr.dvd O rmul (s i) x)
+    intro i hi x hx
+    rw [fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD a ha ha0 (rmul (t i) x)]
+    unfold fitd.ideal_pi_pow; rw [← hva_def, hs_def]
+    by_cases hx0 : x = r0
+    · rw [hx0, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (ht_O i hi)]
+      have h0a : scr.dvd O rmul (scr.pow r1 rmul pi va) r0 := ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem va)).symm⟩
+      have h0s : scr.dvd O rmul (scr.pow r1 rmul pi (va - c i)) r0 := ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (va - c i))).symm⟩
+      exact ⟨fun _ => h0s, fun _ => h0a⟩
+    · have htx0 : rmul (t i) x ≠ r0
+        intro h0; have hor := hD.val.dom.mul_eq_zero _ x (ht_O i hi) hx h0
+        cases hor with h1 h2
+        · exact ht0 i hi h1
+        · exact hx0 h2
+      rw [fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem va) (hR.mul_mem _ x (ht_O i hi) hx) (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD va) htx0]
+      rw [fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ x (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (va - c i)) hx (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (va - c i)) hx0]
+      rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD va, fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (va - c i)]
+      rw [fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ x (ht_O i hi) hx (ht0 i hi) hx0, hc_def]
+      by_cases hle : fitd.add_val O r0 r1 rmul pi (t i) ≤ va
+      · rw [if_pos hle]; constructor
+        · intro h; omega
+        · intro h; omega
+      · rw [if_neg hle]; constructor
+        · intro h; omega
+        · intro h; omega
+  -- Helper: `mul_vec_mod (diag d) w` evaluates to `d i * w i` for `i < n`:
+  have hdiag_apply : ∀ (d : ℕ → α), (∀ i < n, O (d i)) → ∀ w, fitd.vec_mem O r0 n w → ∀ i < n,
+      fitd.mul_vec_mod r0 radd rmul n n (vmat.diag r0 d) w i = rmul (d i) (w i)
+    intro d hd w hw i hi
+    unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec vmat.diag; rw [if_pos hi]
+    have hs := scr.sum_single O r0 r1 radd rneg rmul hR n i hi (fun j => rmul (if i = j then d i else r0) (w j))
+      (by rw [if_pos (by rfl)]; exact hR.mul_mem _ _ (hd i hi) (hw.1 i hi))
+      (fun j hj hne => by rw [if_neg (by intro heq; exact hne heq.symm), SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hw.1 j hj)])
+    rw [hs, if_pos (by rfl)]
+  -- Show `sub_map psi O^n = K_M`!
+  have him_psi : fitd.sub_map psi (fitd.vec_mem O r0 n) =
+      fitd.sub_comap (fitd.vec_mem O r0 n) (fitd.mul_vec_mod r0 radd rmul n n M) (fitd.vec_box O r0 rmul n (fun _ => a))
+    ext v; unfold fitd.sub_map fitd.sub_comap
+    have hMv_eq : ∀ u, fitd.vec_mem O r0 n u → fitd.mul_vec_mod r0 radd rmul n n M u =
+        fitd.mul_vec_mod r0 radd rmul n n U (fitd.mul_vec_mod r0 radd rmul n n (vmat.diag r0 t) (fitd.mul_vec_mod r0 radd rmul n n V u))
+      intro u hu
+      have h1 : fitd.mul_vec_mod r0 radd rmul n n M u = fitd.mul_vec_mod r0 radd rmul n n (vmat.rmul r0 radd rmul n (vmat.rmul r0 radd rmul n U (vmat.diag r0 t)) V) u
+        ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+        by_cases hi : i < n
+        · rw [if_pos hi, if_pos hi]; unfold vmat.mul_vec; apply scr.sum_congr; intro j hj; rw [hsnf i hi j hj]
+        · rw [if_neg hi, if_neg hi]
+      rw [h1, fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n (vmat.rmul r0 radd rmul n U (vmat.diag r0 t)) V hUD_rv hV_gl.1 u hu]
+      rw [fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n U (vmat.diag r0 t) hU_gl.1 hdiag_v _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n V hV_gl.1).1 u hu)]
+    have hV_Vinv : ∀ w, fitd.vec_mem O r0 n w → fitd.mul_vec_mod r0 radd rmul n n V (fitd.mul_vec_mod r0 radd rmul n n Vinv w) = w
+      intro w hw
+      rw [← fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n V Vinv hV_gl.1 hV_gl.2.1 w hw]
+      have hcon : fitd.mul_vec_mod r0 radd rmul n n (vmat.rmul r0 radd rmul n V Vinv) w = fitd.mul_vec_mod r0 radd rmul n n (rmat.id r0 r1) w
+        ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+        by_cases hi : i < n
+        · rw [if_pos hi, if_pos hi]; unfold vmat.mul_vec; apply scr.sum_congr; intro j hj
+          have hij : vmat.rmul r0 radd rmul n V Vinv i j = rmat.id r0 r1 i j := hV_gl.2.2.1 i hi j hj
+          rw [hij]
+        · rw [if_neg hi, if_neg hi]
+      rw [hcon, fitd.mul_vec_mod_id O r0 r1 radd rneg rmul hR n w hw]
+    constructor
+    · intro ⟨w, hw, hvw⟩
+      have hv_m : fitd.vec_mem O r0 n v := by rw [hvw]; exact hpsi_lin.1 w hw
+      refine ⟨hv_m, ?_⟩
+      rw [hMv_eq v hv_m]
+      have hU_iff := hgl_box U Uinv hU_gl _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 t) hdiag_v).1 _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n V hV_gl.1).1 v hv_m))
+      apply hU_iff.mpr
+      have hVv : fitd.mul_vec_mod r0 radd rmul n n V v = fitd.mul_vec_mod r0 radd rmul n n (vmat.diag r0 s) w
+        rw [hvw, hpsi_def, hPsim_def, fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Vinv (vmat.diag r0 s) hV_gl.2.1 hds_v w hw]
+        exact hV_Vinv _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w hw)
+      rw [hVv]
+      have hsw_m := (fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w hw
+      refine ⟨(fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 t) hdiag_v).1 _ hsw_m, ?_⟩
+      intro i hi
+      rw [hdiag_apply t ht_O _ hsw_m i hi, hdiag_apply s hs_O w hw i hi]
+      exact (hdiv_ts i hi (rmul (s i) (w i)) (hR.mul_mem _ _ (hs_O i hi) (hw.1 i hi))).mpr ⟨w i, hw.1 i hi, rfl⟩
+    · intro ⟨hv_m, hMv_box⟩
+      rw [hMv_eq v hv_m] at hMv_box
+      have hVv_m := (fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n V hV_gl.1).1 v hv_m
+      have hDVv := (hgl_box U Uinv hU_gl _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 t) hdiag_v).1 _ hVv_m)).mp hMv_box
+      have hex_w : ∀ i < n, ∃ q, O q ∧ fitd.mul_vec_mod r0 radd rmul n n V v i = rmul (s i) q
+        intro i hi
+        have h1 := hDVv.2 i hi
+        rw [hdiag_apply t ht_O _ hVv_m i hi] at h1
+        exact (hdiv_ts i hi _ (hVv_m.1 i hi)).mp h1
+      have hw_ex : ∃ w', fitd.vec_mem O r0 n w' ∧ fitd.mul_vec_mod r0 radd rmul n n (vmat.diag r0 s) w' = fitd.mul_vec_mod r0 radd rmul n n V v
+        set w' : ℕ → α := fun i => if i < n then choice (fun q => O q ∧ fitd.mul_vec_mod r0 radd rmul n n V v i = rmul (s i) q) else r0 with hw'_def
+        have hw'_spec : ∀ i < n, O (w' i) ∧ fitd.mul_vec_mod r0 radd rmul n n V v i = rmul (s i) (w' i)
+          intro i hi; rw [hw'_def, if_pos hi]
+          exact choice.spec (fun q => O q ∧ fitd.mul_vec_mod r0 radd rmul n n V v i = rmul (s i) q) (hex_w i hi)
+        have hw'_m : fitd.vec_mem O r0 n w'
+          refine ⟨fun i hi => (hw'_spec i hi).1, ?_⟩
+          intro i hi; rw [hw'_def, if_neg (by omega)]
+        refine ⟨w', hw'_m, ?_⟩
+        ext i
+        by_cases hi : i < n
+        · rw [hdiag_apply s hs_O w' hw'_m i hi]; exact (hw'_spec i hi).2.symm
+        · rw [((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w' hw'_m).2 i (by omega), hVv_m.2 i (by omega)]
+      obtain ⟨w', hw'_m, hw'_eq⟩ := hw_ex
+      refine ⟨w', hw'_m, ?_⟩
+      rw [hpsi_def, hPsim_def, fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Vinv (vmat.diag r0 s) hV_gl.2.1 hds_v w' hw'_m, hw'_eq]
+      rw [← fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Vinv V hV_gl.2.1 hV_gl.1 v hv_m]
+      have hcon : fitd.mul_vec_mod r0 radd rmul n n (vmat.rmul r0 radd rmul n Vinv V) v = fitd.mul_vec_mod r0 radd rmul n n (rmat.id r0 r1) v
+        ext i; unfold fitd.mul_vec_mod fitd.vec_trunc
+        by_cases hi : i < n
+        · rw [if_pos hi, if_pos hi]; unfold vmat.mul_vec; apply scr.sum_congr; intro j hj
+          have hij : vmat.rmul r0 radd rmul n Vinv V i j = rmat.id r0 r1 i j := hV_gl.2.2.2 i hi j hj
+          rw [hij]
+        · rw [if_neg hi, if_neg hi]
+      rw [hcon, fitd.mul_vec_mod_id O r0 r1 radd rneg rmul hR n v hv_m]
+  -- Preimage of `a • O^n` under `psi` is `vec_box (fun i => ϖ^{c i})`!
+  have hpre_psi : fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.sub_comap (fitd.vec_mem O r0 n) psi (fitd.vec_box O r0 rmul n (fun _ => a))) =
+      fitd.vec_box O r0 rmul n (fun i => scr.pow r1 rmul pi (c i))
+    ext w; unfold fitd.sub_inf fitd.sub_comap fitd.vec_box
+    have hVinv_box : ∀ u, fitd.vec_mem O r0 n u → (fitd.vec_box O r0 rmul n (fun _ => a) (fitd.mul_vec_mod r0 radd rmul n n Vinv u) ↔ fitd.vec_box O r0 rmul n (fun _ => a) u) :=
+      hgl_box Vinv V (tw.is_gl_symm O r0 r1 radd rmul n V Vinv hV_gl)
+    constructor
+    · intro ⟨hw, _, hbox⟩
+      refine ⟨hw, ?_⟩
+      intro i hi
+      rw [hpsi_def, hPsim_def, fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Vinv (vmat.diag r0 s) hV_gl.2.1 hds_v w hw] at hbox
+      have hsw := (hVinv_box _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w hw)).mp hbox
+      have hdi := hsw.2 i hi
+      rw [hdiag_apply s hs_O w hw i hi] at hdi
+      rw [fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD a ha ha0 _] at hdi
+      unfold fitd.ideal_pi_pow at hdi; rw [← hva_def] at hdi
+      by_cases hwi0 : w i = r0
+      · rw [hwi0]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (c i))).symm⟩
+      · have hs_ne : s i ≠ r0 := by rw [hs_def]; exact fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (va - c i)
+        have hsw_ne : rmul (s i) (w i) ≠ r0
+          intro h0; have hor := hD.val.dom.mul_eq_zero _ _ (hs_O i hi) (hw.1 i hi) h0
+          cases hor with h1 h2
+          · exact hs_ne h1
+          · exact hwi0 h2
+        have hle := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem va) (hR.mul_mem _ _ (hs_O i hi) (hw.1 i hi)) (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD va) hsw_ne).mp hdi
+        rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD va, fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ (hs_O i hi) (hw.1 i hi) hs_ne hwi0, hs_def, fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (va - c i)] at hle
+        have hci_le : c i ≤ va
+          rw [hc_def]; by_cases h : fitd.add_val O r0 r1 rmul pi (t i) ≤ va
+          · rw [if_pos h]; exact h
+          · rw [if_neg h]; omega
+        apply (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD _ _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (c i)) (hw.1 i hi) (fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (c i)) hwi0).mpr
+        rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (c i)]; omega
+    · intro ⟨hw, hdvd⟩
+      refine ⟨hw, hw, ?_⟩
+      rw [hpsi_def, hPsim_def, fitd.mul_vec_mod_rmul O r0 r1 radd rneg rmul hR n n n Vinv (vmat.diag r0 s) hV_gl.2.1 hds_v w hw]
+      have hVi_iff := hVinv_box _ ((fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w hw)
+      apply hVi_iff.mpr
+      refine ⟨(fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n (vmat.diag r0 s) hds_v).1 w hw, ?_⟩
+      intro i hi
+      rw [hdiag_apply s hs_O w hw i hi, fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD a ha ha0 _]
+      unfold fitd.ideal_pi_pow; rw [← hva_def]
+      obtain ⟨q, hq, hwi⟩ := hdvd i hi
+      have hci_le : c i ≤ va
+        rw [hc_def]; by_cases h : fitd.add_val O r0 r1 rmul pi (t i) ≤ va
+        · rw [if_pos h]; exact h
+        · rw [if_neg h]; omega
+      have hsum_va : va - c i + c i = va := by omega
+      refine ⟨q, hq, ?_⟩
+      rw [hwi, hs_def, ← hR.mul_assoc _ _ q (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (va - c i)) (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (c i)) hq]
+      rw [← scr.pow_add O r0 r1 radd rneg rmul hR pi hD.pi_mem (va - c i) (c i), hsum_va]
+  -- Pull back any strict chain from `a • O^n` to `K_M` along `psi` and bound by `rel_length_vec_box`!
+  intro k hk_ch
+  have hO_sub : fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) :=
+    ⟨fun _ h => h, hVmod.zero_mem, hVmod.add_mem, hVmod.neg_mem, hVmod.smul_mem⟩
+  have hbox_sub := fitd.is_submod_vec_box O r0 r1 radd rneg rmul hR n (fun _ => a) (fun _ _ => ha)
+  have hk_ch' : fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (fitd.sub_inf (fitd.sub_map psi (fitd.vec_mem O r0 n)) (fitd.vec_box O r0 rmul n (fun _ => a)))
+      (fitd.sub_map psi (fitd.vec_mem O r0 n)) k
+    rw [him_psi]; exact hk_ch
+  have hpull := fitd.strict_chain_pullback O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) psi (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun _ => a)) k hVmod hVmod hpsi_lin hO_sub hbox_sub hk_ch'
+  rw [hpre_psi] at hpull
+  have hpc_O : ∀ i < n, O (scr.pow r1 rmul pi (c i)) := fun i _ => scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (c i)
+  have hpc_ne : ∀ i < n, scr.pow r1 rmul pi (c i) ≠ r0 := fun i _ => fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (c i)
+  have hbox_c_le := fitd.rel_length_vec_box O r0 r1 radd rneg rmul pi hD n (fun i => scr.pow r1 rmul pi (c i)) hpc_O hpc_ne
+  have hinf_c : fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun i => scr.pow r1 rmul pi (c i))) =
+      fitd.vec_box O r0 rmul n (fun i => scr.pow r1 rmul pi (c i))
+    ext v; unfold fitd.sub_inf fitd.vec_box; constructor
+    · intro h; exact h.2
+    · intro h; exact ⟨h.1, h⟩
+  have hpull' : fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      (fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun i => scr.pow r1 rmul pi (c i)))) (fitd.vec_mem O r0 n) k
+    rw [hinf_c]; exact hpull
+  have hk_le_c := hbox_c_le k hpull'
+  have hsum_le : (∑ i < n, fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul pi (c i))) ≤ ∑ i < n, fitd.add_val O r0 r1 rmul pi (t i)
+    have hrec : ∀ m ≤ n, (∑ i < m, fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul pi (c i))) ≤ ∑ i < m, fitd.add_val O r0 r1 rmul pi (t i)
+      apply nat.induct (fun m => m ≤ n → (∑ i < m, fitd.add_val O r0 r1 rmul pi (scr.pow r1 rmul pi (c i))) ≤ ∑ i < m, fitd.add_val O r0 r1 rmul pi (t i))
+      · intro _; simp
+      · intro m ihm hm1; simp
+        have ih := ihm (by omega)
+        have hcm : c m ≤ fitd.add_val O r0 r1 rmul pi (t m)
+          rw [hc_def]; by_cases h : fitd.add_val O r0 r1 rmul pi (t m) ≤ va
+          · rw [if_pos h]; omega
+          · rw [if_neg h]; omega
+        rw [fitd.add_val_rpow_pi O r0 r1 radd rneg rmul pi hD (c m)]; omega
+    exact hrec n (by omega)
+  rw [hval_detM]; omega
+
+-- Detecting-points length bound (`Lib/General/Algebra/FittingDuality.lean:150`).
++ fitd.length_le_of_detecting_points (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (V : β → Prop) (v0 : β) (vadd : β → β → β) (vneg : β → β) (vsmul : α → β → β)
+    (hV : SubOMod O r0 r1 radd rneg rmul V v0 vadd vneg vsmul)
+    (S T : β → Prop) (hS : fitd.is_submod O V v0 vadd vneg vsmul S) (hT : fitd.is_submod O V v0 vadd vneg vsmul T)
+    (m : ℕ) (a : α) (ha : O a) (ha0 : a ≠ r0)
+    (ev : ℕ → β → α) (hev : ∀ i < m, fitd.is_olin O V vadd vsmul O radd rmul (ev i))
+    (c : ℕ → α) (hc : ∀ i < m, O (c i)) (hc0 : ∀ i < m, c i ≠ r0)
+    (hkill : ∀ z, S z → ∀ i < m, scr.dvd O rmul a (rmul (c i) (ev i z)))
+    (hdet : ∀ z, S z → (∀ i < m, scr.dvd O rmul a (ev i z)) → T z) :
+    fitd.rel_length_le (fitd.is_submod O V v0 vadd vneg vsmul) S T
+      (fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul m c))
+  have hR := hD.val.dom.ring
+  have hVvec := fitd.omod_vec O r0 r1 radd rneg rmul hR m
+  set f : β → (ℕ → α) := fun z i => if i < m then ev i z else r0 with hf_def
+  have hf_lin : fitd.is_olin O V vadd vsmul (fitd.vec_mem O r0 m) (fitd.vec_add radd) (fitd.vec_smul rmul) f
+    refine ⟨?_, ?_, ?_⟩
+    · intro z hz; refine ⟨?_, ?_⟩
+      · intro i hi; rw [hf_def, if_pos hi]; exact (hev i hi).1 z hz
+      · intro i hi; rw [hf_def, if_neg (by omega)]
+    · intro x y hx hy; ext i; rw [hf_def]; unfold fitd.vec_add
+      by_cases hi : i < m
+      · rw [if_pos hi, if_pos hi, if_pos hi]; exact (hev i hi).2.1 x y hx hy
+      · rw [if_neg hi, if_neg hi, if_neg hi, hR.zero_add r0 hR.zero_mem]
+    · intro r z hr hz; ext i; rw [hf_def]; unfold fitd.vec_smul
+      by_cases hi : i < m
+      · rw [if_pos hi, if_pos hi]; exact (hev i hi).2.2 r z hr hz
+      · rw [if_neg hi, if_neg hi, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR r hr]
+  have hdiag_v : rmat.valid O m (vmat.diag r0 c)
+    intro i hi j hj; unfold vmat.diag
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact hc i hi
+    · rw [if_neg hij]; exact hR.zero_mem
+  have hdet_diag : rmat.det r0 r1 radd rneg rmul m (vmat.diag r0 c) = scr.prod r1 rmul m c
+    have htri : ∀ i < m, ∀ j < i, vmat.diag r0 c i j = r0 := fun i _ j hj => by unfold vmat.diag; rw [if_neg (by omega)]
+    rw [rmat.det_upper_tri O r0 r1 radd rneg rmul hR m (vmat.diag r0 c) hdiag_v htri]
+    apply scr.prod_congr; intro i _; unfold vmat.diag; trivial
+  have hprod_ne := (fitd.add_val_prod O r0 r1 radd rneg rmul pi hD m c hc hc0).1
+  have hker_le := fitd.length_ker_le_add_val_det O r0 r1 radd rneg rmul pi hD m (vmat.diag r0 c) hdiag_v (by rw [hdet_diag]; exact hprod_ne) a ha ha0
+  rw [hdet_diag] at hker_le
+  have hbox_sub := fitd.is_submod_vec_box O r0 r1 radd rneg rmul hR m (fun _ => a) (fun _ _ => ha)
+  have hker_sub := fitd.is_submod_comap O r0 r1 radd rneg rmul (fitd.vec_mem O r0 m) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 m) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) hVvec hVvec (fitd.mul_vec_mod r0 radd rmul m m (vmat.diag r0 c)) (fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR m m (vmat.diag r0 c) hdiag_v) (fitd.vec_box O r0 rmul m (fun _ => a)) hbox_sub
+  have hmap : ∀ z, S z → fitd.sub_comap (fitd.vec_mem O r0 m) (fitd.mul_vec_mod r0 radd rmul m m (vmat.diag r0 c)) (fitd.vec_box O r0 rmul m (fun _ => a)) (f z)
+    intro z hz; unfold fitd.sub_comap
+    have hfz := hf_lin.1 z (hS.1 z hz)
+    refine ⟨hfz, (fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR m m (vmat.diag r0 c) hdiag_v).1 (f z) hfz, ?_⟩
+    intro i hi
+    unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec vmat.diag; rw [if_pos hi]
+    have hs := scr.sum_single O r0 r1 radd rneg rmul hR m i hi (fun j => rmul (if i = j then c i else r0) (f z j))
+      (by rw [if_pos (by rfl)]; exact hR.mul_mem _ _ (hc i hi) (hfz.1 i hi))
+      (fun j hj hne => by rw [if_neg (by intro heq; exact hne heq.symm), SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hfz.1 j hj)])
+    rw [hs, if_pos (by rfl), hf_def, if_pos hi]
+    exact hkill z hz i hi
+  have hrefl : ∀ z, S z → fitd.vec_box O r0 rmul m (fun _ => a) (f z) → T z
+    intro z hz hbox
+    apply hdet z hz; intro i hi
+    have h1 := hbox.2 i hi; rw [hf_def, if_pos hi] at h1; exact h1
+  exact fitd.rel_length_le_of_inj O r0 r1 radd rneg rmul V v0 vadd vneg vsmul (fitd.vec_mem O r0 m) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) f S T (fitd.sub_comap (fitd.vec_mem O r0 m) (fitd.mul_vec_mod r0 radd rmul m m (vmat.diag r0 c)) (fitd.vec_box O r0 rmul m (fun _ => a))) (fitd.vec_box O r0 rmul m (fun _ => a)) (fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul m c)) hV hVvec hf_lin hS hT hker_sub hbox_sub hmap hrefl hker_le
+
+-- Constructive lower-triangular free basis `M, N` for any `O`-submodule `a O^n ⊆ L ⊆ O^n` over a DVR!
++ fitd.exists_free_basis_dvr (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (a : α) (ha : O a) (ha0 : a ≠ r0)
+    (L : (ℕ → α) → Prop)
+    (hL : fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) L)
+    (haL : ∀ v, fitd.vec_box O r0 rmul n (fun _ => a) v → L v) :
+    ∃ (M N : ℕ → ℕ → α) (e : ℕ → ℕ),
+      rmat.valid O n M ∧ rmat.valid O n N ∧
+      (∀ i < n, e i ≤ fitd.add_val O r0 r1 rmul pi a ∧ M i i = scr.pow r1 rmul pi (e i)) ∧
+      (∀ i < n, ∀ j < n, i < j → M i j = r0) ∧
+      (∀ i < n, L (fitd.vec_trunc r0 n (M i))) ∧
+      (∀ v, fitd.vec_mem O r0 n v → (L v ↔ ∃ c, fitd.vec_mem O r0 n c ∧ v = fitd.mul_vec_mod r0 radd rmul n n (rmat.transpose M) c)) ∧
+      (∀ i < n, ∀ j < n, rmat.mul r0 radd rmul n M N i j = if i = j then a else r0) ∧
+      (∀ i < n, ∀ j < n, rmat.mul r0 radd rmul n N M i j = if i = j then a else r0) ∧
+      rmat.det r0 r1 radd rneg rmul n M ≠ r0 ∧ rmat.det r0 r1 radd rneg rmul n N ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n M) +
+        fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n N) = n * fitd.add_val O r0 r1 rmul pi a
+  have hR := hD.val.dom.ring
+  have hVmod := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  set va := fitd.add_val O r0 r1 rmul pi a with hva_def
+  -- Build lower-triangular basis rows `M 0, ..., M (k-1)` spanning `{ v ∈ L | ∀ j ≥ k, v j = r0 }` by induction on `k ≤ n`:
+  have hbuild : ∀ k ≤ n, ∃ (M : ℕ → ℕ → α) (e : ℕ → ℕ),
+      (∀ i < k, ∀ j < n, O (M i j)) ∧
+      (∀ i < k, e i ≤ va ∧ M i i = scr.pow r1 rmul pi (e i)) ∧
+      (∀ i < k, ∀ j < n, i < j → M i j = r0) ∧
+      (∀ i < k, L (fitd.vec_trunc r0 n (M i))) ∧
+      (∀ v, L v → (∀ j, k ≤ j → v j = r0) → ∃ c, fitd.vec_mem O r0 k c ∧ ∀ j < n, v j = scr.sum r0 radd k (fun i => rmul (M i j) (c i)))
+    apply nat.induct (fun k => k ≤ n → ∃ (M : ℕ → ℕ → α) (e : ℕ → ℕ),
+      (∀ i < k, ∀ j < n, O (M i j)) ∧
+      (∀ i < k, e i ≤ va ∧ M i i = scr.pow r1 rmul pi (e i)) ∧
+      (∀ i < k, ∀ j < n, i < j → M i j = r0) ∧
+      (∀ i < k, L (fitd.vec_trunc r0 n (M i))) ∧
+      (∀ v, L v → (∀ j, k ≤ j → v j = r0) → ∃ c, fitd.vec_mem O r0 k c ∧ ∀ j < n, v j = scr.sum r0 radd k (fun i => rmul (M i j) (c i))))
+    · intro _
+      refine ⟨fun _ _ => r0, fun _ => 0, fun i hi => by omega, fun i hi => by omega, fun i hi => by omega, fun i hi => by omega, ?_⟩
+      intro v _ hv0
+      refine ⟨fitd.vec_zero r0, ⟨fun i hi => by omega, fun _ _ => rfl⟩, ?_⟩
+      intro j _; rw [scr.sum.zero, hv0 j (by omega)]
+    · intro k ihk hk1
+      obtain ⟨Mk, ek, hMk_O, hMk_diag, hMk_tri, hMk_L, hMk_span⟩ := ihk (by omega)
+      -- Ideal of `k`-th coordinates of vectors in `L` supported on `< k + 1`:
+      set Ik : α → Prop := fun x => ∃ v, L v ∧ (∀ j, k + 1 ≤ j → v j = r0) ∧ v k = x with hIk_def
+      have hIk_sub : fitd.is_submod O O r0 radd rneg rmul Ik
+        refine ⟨?_, ?_, ?_, ?_, ?_⟩
+        · intro x hx; rw [hIk_def] at hx; obtain ⟨v, hvL, _, hvx⟩ := hx; rw [← hvx]; exact (hL.1 v hvL).1 k (by omega)
+        · rw [hIk_def]; exact ⟨fitd.vec_zero r0, hL.2.1, fun _ _ => rfl, rfl⟩
+        · intro x y hx hy; rw [hIk_def] at hx hy
+          obtain ⟨vx, hvxL, hvx0, hvxk⟩ := hx; obtain ⟨vy, hvyL, hvy0, hvyk⟩ := hy
+          rw [hIk_def]; refine ⟨fitd.vec_add radd vx vy, hL.2.2.1 vx vy hvxL hvyL, ?_, ?_⟩
+          · intro j hj; unfold fitd.vec_add; rw [hvx0 j hj, hvy0 j hj, hR.zero_add r0 hR.zero_mem]
+          · unfold fitd.vec_add; rw [hvxk, hvyk]
+        · intro x hx; rw [hIk_def] at hx; obtain ⟨v, hvL, hv0, hvk⟩ := hx
+          rw [hIk_def]; refine ⟨fitd.vec_neg rneg v, hL.2.2.2.1 v hvL, ?_, ?_⟩
+          · intro j hj; unfold fitd.vec_neg; rw [hv0 j hj, SubCommRing.neg_zero O r0 r1 radd rneg rmul hR]
+          · unfold fitd.vec_neg; rw [hvk]
+        · intro r x hr hx; rw [hIk_def] at hx; obtain ⟨v, hvL, hv0, hvk⟩ := hx
+          rw [hIk_def]; refine ⟨fitd.vec_smul rmul r v, hL.2.2.2.2 r v hr hvL, ?_, ?_⟩
+          · intro j hj; unfold fitd.vec_smul; rw [hv0 j hj, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR r hr]
+          · unfold fitd.vec_smul; rw [hvk]
+      have hIk_inc : ∀ x, fitd.ideal_pi_pow O r1 rmul pi va x → Ik x
+        intro x hdx
+        have hdxa : scr.dvd O rmul a x := (fitd.dvd_elem_iff_ideal_pi_pow O r0 r1 radd rneg rmul pi hD a ha ha0 x).mpr (by rw [← hva_def]; exact hdx)
+        have hxO : O x := (fitd.is_submod_ideal_pi_pow O r0 r1 radd rneg rmul pi hD va).1 x hdx
+        set vx : ℕ → α := fun i => if i = k then x else r0 with hvx_def
+        have hvx_box : fitd.vec_box O r0 rmul n (fun _ => a) vx
+          refine ⟨⟨?_, ?_⟩, ?_⟩
+          · intro i hi; rw [hvx_def]
+            by_cases h : i = k
+            · rw [if_pos h]; exact hxO
+            · rw [if_neg h]; exact hR.zero_mem
+          · intro i hi; rw [hvx_def, if_neg (by omega)]
+          · intro i hi; rw [hvx_def]
+            by_cases h : i = k
+            · rw [if_pos h]; exact hdxa
+            · rw [if_neg h]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha).symm⟩
+        rw [hIk_def]; refine ⟨vx, haL vx hvx_box, ?_, ?_⟩
+        · intro j hj; rw [hvx_def, if_neg (by omega)]
+        · rw [hvx_def, if_pos (by rfl)]
+      obtain ⟨e_new, he_new_le, hIk_eq⟩ := fitd.submod_O_eq_ideal_pi_pow O r0 r1 radd rneg rmul pi hD va Ik hIk_sub hIk_inc
+      have hpe_in : Ik (scr.pow r1 rmul pi e_new)
+        apply (hIk_eq _).mpr; exact ⟨r1, hR.one_mem, (SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem e_new)).symm⟩
+      rw [hIk_def] at hpe_in
+      obtain ⟨rk, hrk_L, hrk_0, hrk_k⟩ := hpe_in
+      set M1 : ℕ → ℕ → α := fun i j => if i < k then Mk i j else if i = k then rk j else r0 with hM1_def
+      set e1 : ℕ → ℕ := fun i => if i < k then ek i else e_new with he1_def
+      refine ⟨M1, e1, ?_, ?_, ?_, ?_, ?_⟩
+      · intro i hi j hj; rw [hM1_def]
+        by_cases hik : i < k
+        · rw [if_pos hik]; exact hMk_O i hik j hj
+        · rw [if_neg hik, if_pos (by omega)]; exact (hL.1 rk hrk_L).1 j hj
+      · intro i hi; rw [hM1_def, he1_def]
+        by_cases hik : i < k
+        · rw [if_pos hik, if_pos hik]; exact hMk_diag i hik
+        · rw [if_neg hik, if_neg hik, if_pos (by omega)]
+          have heq : i = k := by omega
+          rw [heq]; exact ⟨he_new_le, hrk_k⟩
+      · intro i hi j hj hij; rw [hM1_def]
+        by_cases hik : i < k
+        · rw [if_pos hik]; exact hMk_tri i hik j hj hij
+        · rw [if_neg hik, if_pos (by omega)]; exact hrk_0 j (by omega)
+      · intro i hi
+        by_cases hik : i < k
+        · have htr : fitd.vec_trunc r0 n (M1 i) = fitd.vec_trunc r0 n (Mk i)
+            ext j; unfold fitd.vec_trunc; rw [hM1_def, if_pos hik]
+          rw [htr]; exact hMk_L i hik
+        · have htr : fitd.vec_trunc r0 n (M1 i) = rk
+            ext j; unfold fitd.vec_trunc; rw [hM1_def, if_neg hik, if_pos (by omega)]
+            by_cases hj : j < n
+            · rw [if_pos hj]
+            · rw [if_neg hj, (hL.1 rk hrk_L).2 j (by omega)]
+          rw [htr]; exact hrk_L
+      · intro v hvL hv0
+        have hvk_in : Ik (v k) := by rw [hIk_def]; exact ⟨v, hvL, hv0, rfl⟩
+        obtain ⟨ck, hck_O, hvk_eq⟩ := (hIk_eq (v k)).mp hvk_in
+        set w : ℕ → α := fitd.vec_add radd v (fitd.vec_neg rneg (fitd.vec_smul rmul ck rk)) with hw_def
+        have hw_L : L w := by rw [hw_def]; exact hL.2.2.1 v _ hvL (hL.2.2.2.1 _ (hL.2.2.2.2 ck rk hck_O hrk_L))
+        have hw_0 : ∀ j, k ≤ j → w j = r0
+          intro j hj; rw [hw_def]; unfold fitd.vec_add fitd.vec_neg fitd.vec_smul
+          by_cases hjk : j = k
+          · rw [hjk, hvk_eq, hrk_k, hR.mul_comm ck _ hck_O (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem e_new)]
+            exact SubCommRing.add_neg O r0 r1 radd rneg rmul hR _ (hR.mul_mem _ ck (scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem e_new) hck_O)
+          · rw [hv0 j (by omega), hrk_0 j (by omega), SubCommRing.mul_zero O r0 r1 radd rneg rmul hR ck hck_O, SubCommRing.neg_zero O r0 r1 radd rneg rmul hR, hR.zero_add r0 hR.zero_mem]
+        obtain ⟨c', hc'_m, hc'_eq⟩ := hMk_span w hw_L hw_0
+        set c : ℕ → α := fun i => if i < k then c' i else if i = k then ck else r0 with hc_def
+        refine ⟨c, ⟨?_, ?_⟩, ?_⟩
+        · intro i hi; rw [hc_def]
+          by_cases hik : i < k
+          · rw [if_pos hik]; exact hc'_m.1 i hik
+          · rw [if_neg hik, if_pos (by omega)]; exact hck_O
+        · intro i hi; rw [hc_def, if_neg (by omega), if_neg (by omega)]
+        · intro j hj
+          rw [scr.sum.succ]
+          have hsum_k : scr.sum r0 radd k (fun i => rmul (M1 i j) (c i)) = w j
+            rw [hc'_eq j hj]; apply scr.sum_congr; intro i hi
+            rw [hM1_def, hc_def, if_pos hi, if_pos hi]
+          rw [hsum_k, hM1_def, hc_def, if_neg (by omega), if_pos (by rfl), if_neg (by omega), if_pos (by rfl)]
+          have hvj := (hL.1 v hvL).1 j hj; have hrkj := (hL.1 rk hrk_L).1 j hj
+          rw [hw_def]; unfold fitd.vec_add fitd.vec_neg fitd.vec_smul
+          rw [hR.mul_comm (rk j) ck hrkj hck_O, hR.add_assoc (v j) (rneg (rmul ck (rk j))) (rmul ck (rk j)) hvj (hR.neg_mem _ (hR.mul_mem ck _ hck_O hrkj)) (hR.mul_mem ck _ hck_O hrkj)]
+          rw [hR.neg_add _ (hR.mul_mem ck _ hck_O hrkj), SubCommRing.add_zero O r0 r1 radd rneg rmul hR (v j) hvj]
+  obtain ⟨M, e, hM_O, hM_diag, hM_tri, hM_L, hM_span⟩ := hbuild n (by omega)
+  have hM_v : rmat.valid O n M := hM_O
+  have hMT_v : rmat.valid O n (rmat.transpose M) := fun i hi j hj => hM_v j hj i hi
+  have hL_iff : ∀ v, fitd.vec_mem O r0 n v → (L v ↔ ∃ c, fitd.vec_mem O r0 n c ∧ v = fitd.mul_vec_mod r0 radd rmul n n (rmat.transpose M) c)
+    intro v hv_m; constructor
+    · intro hvL
+      obtain ⟨c, hc_m, hc_eq⟩ := hM_span v hvL hv_m.2
+      refine ⟨c, hc_m, ?_⟩
+      ext j; unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec rmat.transpose
+      by_cases hj : j < n
+      · rw [if_pos hj]; exact hc_eq j hj
+      · rw [if_neg hj]; exact hv_m.2 j (by omega)
+    · intro ⟨c, hc_m, hvc⟩
+      -- `v = ∑_{i < n} c i • (vec_trunc n (M i))` lies in `L`!
+      have hcomb : ∀ k ≤ n, L (fun j => if j < n then scr.sum r0 radd k (fun i => rmul (M i j) (c i)) else r0)
+        apply nat.induct (fun k => k ≤ n → L (fun j => if j < n then scr.sum r0 radd k (fun i => rmul (M i j) (c i)) else r0))
+        · intro _
+          have h0 : (fun j => if j < n then scr.sum r0 radd 0 (fun i => rmul (M i j) (c i)) else r0) = fitd.vec_zero r0
+            ext j; unfold fitd.vec_zero; rw [scr.sum.zero]; by_cases h : j < n; (rw [if_pos h]); (rw [if_neg h])
+          rw [h0]; exact hL.2.1
+        · intro k ihk hk1
+          have hstep : (fun j => if j < n then scr.sum r0 radd (k + 1) (fun i => rmul (M i j) (c i)) else r0) =
+              fitd.vec_add radd (fun j => if j < n then scr.sum r0 radd k (fun i => rmul (M i j) (c i)) else r0)
+                (fitd.vec_smul rmul (c k) (fitd.vec_trunc r0 n (M k)))
+            ext j; unfold fitd.vec_add fitd.vec_smul fitd.vec_trunc
+            by_cases hj : j < n
+            · rw [if_pos hj, if_pos hj, if_pos hj, scr.sum.succ, hR.mul_comm (M k j) (c k) (hM_O k (by omega) j hj) (hc_m.1 k (by omega))]
+            · rw [if_neg hj, if_neg hj, if_neg hj, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR (c k) (hc_m.1 k (by omega)), hR.zero_add r0 hR.zero_mem]
+          rw [hstep]
+          exact hL.2.2.1 _ _ (ihk (by omega)) (hL.2.2.2.2 (c k) _ (hc_m.1 k (by omega)) (hM_L k (by omega)))
+      have hv_eq : v = fun j => if j < n then scr.sum r0 radd n (fun i => rmul (M i j) (c i)) else r0
+        ext j; rw [hvc]; unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec rmat.transpose; trivial
+      rw [hv_eq]; exact hcomb n (by omega)
+  -- `det M = ∏_{i < n} ϖ^{e i} ≠ 0`:
+  have hdetM_eq : rmat.det r0 r1 radd rneg rmul n M = scr.prod r1 rmul n (fun i => scr.pow r1 rmul pi (e i))
+    rw [← rmat.det_transpose O r0 r1 radd rneg rmul hR n M hM_v]
+    have htri : ∀ i < n, ∀ j < i, rmat.transpose M i j = r0 := fun i hi j hj => by unfold rmat.transpose; exact hM_tri j (by omega) i hi hj
+    rw [rmat.det_upper_tri O r0 r1 radd rneg rmul hR n (rmat.transpose M) hMT_v htri]
+    apply scr.prod_congr; intro i hi; unfold rmat.transpose; exact (hM_diag i hi).2
+  have hdetM_ne : rmat.det r0 r1 radd rneg rmul n M ≠ r0
+    rw [hdetM_eq]
+    have hpe_O : ∀ i < n, O (scr.pow r1 rmul pi (e i)) := fun i _ => scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem (e i)
+    have hpe_ne : ∀ i < n, scr.pow r1 rmul pi (e i) ≠ r0 := fun i _ => fitd.rpow_pi_ne_zero O r0 r1 radd rneg rmul pi hD (e i)
+    exact (fitd.add_val_prod O r0 r1 radd rneg rmul pi hD n (fun i => scr.pow r1 rmul pi (e i)) hpe_O hpe_ne).1
+  -- Build `N` with `N * M = a I_n` by expressing each `a • e_j ∈ L` as a combination of rows of `M`!
+  have hex_row : ∀ j < n, ∃ row, fitd.vec_mem O r0 n row ∧ ∀ r < n, (if j = r then a else r0) = scr.sum r0 radd n (fun i => rmul (row i) (M i r))
+    intro j hj
+    set ej : ℕ → α := fun r => if j = r then a else r0 with hej_def
+    have hej_box : fitd.vec_box O r0 rmul n (fun _ => a) ej
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · intro r _; rw [hej_def]
+        by_cases h : j = r
+        · rw [if_pos h]; exact ha
+        · rw [if_neg h]; exact hR.zero_mem
+      · intro r hr; rw [hej_def, if_neg (by omega)]
+      · intro r _; rw [hej_def]
+        by_cases h : j = r
+        · rw [if_pos h]; exact ⟨r1, hR.one_mem, (SubCommRing.mul_one O r0 r1 radd rneg rmul hR a ha).symm⟩
+        · rw [if_neg h]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha).symm⟩
+    obtain ⟨row, hrow_m, hrow_eq⟩ := hM_span ej (haL ej hej_box) hej_box.1.2
+    refine ⟨row, hrow_m, ?_⟩
+    intro r hr; have h1 := hrow_eq r hr; rw [hej_def] at h1; rw [h1]
+    apply scr.sum_congr; intro i hi; exact hR.mul_comm (M i r) (row i) (hM_O i hi r hr) (hrow_m.1 i hi)
+  set N : ℕ → ℕ → α := fun j => if j < n then choice (fun row => fitd.vec_mem O r0 n row ∧ ∀ r < n, (if j = r then a else r0) = scr.sum r0 radd n (fun i => rmul (row i) (M i r))) else fitd.vec_zero r0 with hN_def
+  have hN_spec : ∀ j < n, fitd.vec_mem O r0 n (N j) ∧ ∀ r < n, (if j = r then a else r0) = scr.sum r0 radd n (fun i => rmul (N j i) (M i r))
+    intro j hj; rw [hN_def, if_pos hj]
+    exact choice.spec (fun row => fitd.vec_mem O r0 n row ∧ ∀ r < n, (if j = r then a else r0) = scr.sum r0 radd n (fun i => rmul (row i) (M i r))) (hex_row j hj)
+  have hN_v : rmat.valid O n N := fun j hj i hi => (hN_spec j hj).1.1 i hi
+  have hNM : ∀ i < n, ∀ j < n, rmat.mul r0 radd rmul n N M i j = if i = j then a else r0
+    intro i hi j hj; unfold rmat.mul; exact ((hN_spec i hi).2 j hj).symm
+  -- Deduce `M * N = a I_n` via `adj(M)` and left cancellation of nonzero `det M`!
+  have hMN : ∀ i < n, ∀ j < n, rmat.mul r0 radd rmul n M N i j = if i = j then a else r0
+    set adjM := vmat.adjugate r0 r1 radd rneg rmul n M with hadj_def
+    have hadj_v : rmat.valid O n adjM := by rw [hadj_def]; exact vmat.adjugate_valid O r0 r1 radd rneg rmul hR n M hM_v
+    have hdetM_m := rmat.det_mem O r0 r1 radd rneg rmul hR n M hM_v
+    have hMN_v := vmat.rmul_valid O r0 r1 radd rneg rmul hR n n n M N hM_v hN_v
+    have hM_adj : ∀ r < n, ∀ c < n, vmat.rmul r0 radd rmul n M adjM r c = if r = c then rmat.det r0 r1 radd rneg rmul n M else r0 :=
+      fun r hr c hc => by rw [hadj_def]; exact vmat.mul_adjugate O r0 r1 radd rneg rmul hR n M hM_v r hr c hc
+    have hNM_vm : ∀ r < n, ∀ c < n, vmat.rmul r0 radd rmul n N M r c = if r = c then a else r0 := hNM
+    intro i hi j hj
+    have hL1 : vmat.rmul r0 radd rmul n (vmat.rmul r0 radd rmul n M N) (vmat.rmul r0 radd rmul n M adjM) i j =
+        rmul (rmat.mul r0 radd rmul n M N i j) (rmat.det r0 r1 radd rneg rmul n M)
+      set MN := vmat.rmul r0 radd rmul n M N with hMN_def
+      set Madj := vmat.rmul r0 radd rmul n M adjM with hMadj_def
+      unfold vmat.rmul
+      have hs := scr.sum_single O r0 r1 radd rneg rmul hR n j hj (fun k => rmul (MN i k) (Madj k j)) (hR.mul_mem _ _ (hMN_v i hi j hj) (by rw [hM_adj j hj j hj, if_pos (by rfl)]; exact hdetM_m)) (fun k hk hne => by rw [hM_adj k hk j hj, if_neg hne, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (hMN_v i hi k hk)])
+      rw [hs, hM_adj j hj j hj, if_pos (by rfl), hMN_def]; rfl
+    have hR1 : vmat.rmul r0 radd rmul n (vmat.rmul r0 radd rmul n M N) (vmat.rmul r0 radd rmul n M adjM) i j =
+        rmul (if i = j then a else r0) (rmat.det r0 r1 radd rneg rmul n M)
+      have hNM_v := vmat.rmul_valid O r0 r1 radd rneg rmul hR n n n N M hN_v hM_v
+      have hMadj_v := vmat.rmul_valid O r0 r1 radd rneg rmul hR n n n M adjM hM_v hadj_v
+      rw [vmat.rmul_assoc O r0 r1 radd rneg rmul hR n n n n M N _ hM_v hN_v hMadj_v i hi j hj]
+      have hmid : ∀ r < n, vmat.rmul r0 radd rmul n N (vmat.rmul r0 radd rmul n M adjM) r j = rmul a (adjM r j)
+        intro r hr
+        rw [← vmat.rmul_assoc O r0 r1 radd rneg rmul hR n n n n N M adjM hN_v hM_v hadj_v r hr j hj]
+        set NM := vmat.rmul r0 radd rmul n N M with hNM_def
+        unfold vmat.rmul
+        have hs := scr.sum_single O r0 r1 radd rneg rmul hR n r hr (fun k => rmul (NM r k) (adjM k j)) (by rw [hNM_vm r hr r hr, if_pos (by rfl)]; exact hR.mul_mem a _ ha (hadj_v r hr j hj)) (fun k hk hne => by rw [hNM_vm r hr k hk, if_neg (by intro heq; exact hne heq.symm), SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hadj_v k hk j hj)])
+        rw [hs, hNM_vm r hr r hr, if_pos (by rfl)]
+      set NMadj := vmat.rmul r0 radd rmul n N (vmat.rmul r0 radd rmul n M adjM) with hNMadj_def
+      have hsum_eq : vmat.rmul r0 radd rmul n M NMadj i j = rmul a (vmat.rmul r0 radd rmul n M adjM i j)
+        unfold vmat.rmul
+        rw [← scr.sum_scale_left O r0 r1 radd rneg rmul hR a ha n (fun r => rmul (M i r) (adjM r j)) (fun r hr => hR.mul_mem _ _ (hM_v i hi r hr) (hadj_v r hr j hj))]
+        apply scr.sum_congr; intro r hr
+        rw [hmid r hr, ← hR.mul_assoc (M i r) a (adjM r j) (hM_v i hi r hr) ha (hadj_v r hr j hj),
+            hR.mul_comm (M i r) a (hM_v i hi r hr) ha, hR.mul_assoc a (M i r) (adjM r j) ha (hM_v i hi r hr) (hadj_v r hr j hj)]
+      rw [hsum_eq, hM_adj i hi j hj]
+      by_cases hij : i = j
+      · rw [if_pos hij, if_pos hij]
+      · rw [if_neg hij, if_neg hij, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR a ha, SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ hdetM_m]
+    have ha_ij : O (if i = j then a else r0)
+      by_cases h : i = j
+      · rw [if_pos h]; exact ha
+      · rw [if_neg h]; exact hR.zero_mem
+    have hMN_m : O (rmat.mul r0 radd rmul n M N i j) := hMN_v i hi j hj
+    have hEq : rmul (rmat.det r0 r1 radd rneg rmul n M) (rmat.mul r0 radd rmul n M N i j) =
+        rmul (rmat.det r0 r1 radd rneg rmul n M) (if i = j then a else r0)
+      rw [hR.mul_comm _ _ hdetM_m hMN_m, hR.mul_comm _ _ hdetM_m ha_ij, ← hL1, hR1]
+    exact fitd.domain_mul_cancel_left O r0 r1 radd rneg rmul hD.val.dom _ _ _ hdetM_m hMN_m ha_ij hdetM_ne hEq
+  -- Determinant product `det M * det N = a^n`:
+  have hprod_const : ∀ k : ℕ, scr.prod r1 rmul k (fun _ => a) = scr.pow r1 rmul a k
+    intro k; induction k with u ihu
+    · rw [scr.prod_zero, scr.pow_zero]
+    · rw [succ_eq_add_one.nat, scr.prod_succ, scr.pow_succ, ihu]
+  have hdet_prod : rmul (rmat.det r0 r1 radd rneg rmul n M) (rmat.det r0 r1 radd rneg rmul n N) = scr.pow r1 rmul a n
+    rw [← rmat.det_mul O r0 r1 radd rneg rmul hR n M N hM_v hN_v]
+    have hcon := rmat.det_congr r0 r1 radd rneg rmul n (rmat.mul r0 radd rmul n M N) (vmat.diag r0 (fun _ => a)) hMN
+    rw [hcon]
+    have hda_v : rmat.valid O n (vmat.diag r0 (fun _ => a))
+      intro i _ j _; unfold vmat.diag
+      by_cases h : i = j
+      · rw [if_pos h]; exact ha
+      · rw [if_neg h]; exact hR.zero_mem
+    have htri : ∀ i < n, ∀ j < i, vmat.diag r0 (fun _ => a) i j = r0 := fun i _ j hj => by unfold vmat.diag; rw [if_neg (by omega)]
+    rw [rmat.det_upper_tri O r0 r1 radd rneg rmul hR n _ hda_v htri]
+    have hpc : scr.prod r1 rmul n (fun i => vmat.diag r0 (fun _ => a) i i) = scr.prod r1 rmul n (fun _ => a)
+      apply scr.prod_congr; intro i _; unfold vmat.diag; trivial
+    rw [hpc, hprod_const n]
+  have ha_pow_ne : scr.pow r1 rmul a n ≠ r0
+    have h1 := (fitd.add_val_prod O r0 r1 radd rneg rmul pi hD n (fun _ => a) (fun _ _ => ha) (fun _ _ => ha0)).1
+    rw [hprod_const n] at h1; exact h1
+  have hdetN_ne : rmat.det r0 r1 radd rneg rmul n N ≠ r0
+    intro h0; rw [h0, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (rmat.det_mem O r0 r1 radd rneg rmul hR n M hM_v)] at hdet_prod
+    exact ha_pow_ne hdet_prod.symm
+  have hval_sum : fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n M) +
+      fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n N) = n * fitd.add_val O r0 r1 rmul pi a
+    rw [← fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ (rmat.det_mem O r0 r1 radd rneg rmul hR n M hM_v) (rmat.det_mem O r0 r1 radd rneg rmul hR n N hN_v) hdetM_ne hdetN_ne]
+    rw [hdet_prod, fitd.add_val_pow O r0 r1 radd rneg rmul pi hD a ha ha0 n]
+  rw [← hva_def] at hval_sum
+  exact ⟨M, N, e, hM_v, hN_v, hM_diag, hM_tri, hM_L, hL_iff, hMN, hNM, hdetM_ne, hdetN_ne, hval_sum⟩
+
+-- Flagship 7.2A: DVR Fitting Duality (`Lib/General/Algebra/FittingDuality.lean:160`):
+-- For `a O^n ⊆ L ⊆ O^n` (`a ≠ 0`), there exist `M` with rows in `L` and a submodule `S` of `O^n`
+-- containing `a O^n` whose mod-`a` annihilator in `O^n` is exactly `L` and `add_val(det M) ≤ length(S / a O^n)`.
++ fitd.exists_matrix_add_val_det_le_length (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi) (n : ℕ) (a : α) (ha : O a) (ha0 : a ≠ r0)
+    (L : (ℕ → α) → Prop)
+    (hL : fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) L)
+    (haL : ∀ v, fitd.vec_box O r0 rmul n (fun _ => a) v → L v) :
+    ∃ (M : ℕ → ℕ → α) (S : (ℕ → α) → Prop),
+      rmat.valid O n M ∧
+      rmat.det r0 r1 radd rneg rmul n M ≠ r0 ∧
+      fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) S ∧
+      (∀ i < n, L (fitd.vec_trunc r0 n (M i))) ∧
+      (∀ v, fitd.vec_mem O r0 n v → (L v ↔ ∀ w, S w → scr.dvd O rmul a (vmat.dot r0 radd rmul n v w))) ∧
+      (∀ b : ℕ, fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul)) S (fitd.vec_box O r0 rmul n (fun _ => a)) b →
+        fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n M) ≤ b)
+  have hR := hD.val.dom.ring
+  have hVmod := fitd.omod_vec O r0 r1 radd rneg rmul hR n
+  obtain ⟨M, N, _, hM_v, hN_v, _, _, hM_L, hL_iff, hMN, hNM, hdetM_ne, hdetN_ne, hval_sum⟩ :=
+    fitd.exists_free_basis_dvr O r0 r1 radd rneg rmul pi hD n a ha ha0 L hL haL
+  set fN := fitd.mul_vec_mod r0 radd rmul n n N with hfN_def
+  have hfN_lin : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul) fN := by
+    rw [hfN_def]; exact fitd.mul_vec_mod_olin O r0 r1 radd rneg rmul hR n n N hN_v
+  have hO_sub : fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) :=
+    ⟨fun _ h => h, hVmod.zero_mem, hVmod.add_mem, hVmod.neg_mem, hVmod.smul_mem⟩
+  set S : (ℕ → α) → Prop := fitd.sub_map fN (fitd.vec_mem O r0 n) with hS_def
+  have hS_sub : fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) S := by
+    rw [hS_def]; exact fitd.is_submod_map O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) hVmod hVmod fN hfN_lin (fitd.vec_mem O r0 n) hO_sub
+  refine ⟨M, S, hM_v, hdetM_ne, hS_sub, hM_L, ?_, ?_⟩
+  · -- Annihilator characterization: `L v ↔ ∀ w ∈ S, a ∣ v · w`
+    intro v hv_m; constructor
+    · intro hvL w hwS
+      obtain ⟨c, hc_m, hvc⟩ := (hL_iff v hv_m).mp hvL
+      rw [hS_def] at hwS; obtain ⟨u, hu_m, hwu⟩ := hwS
+      have hdot_eq : vmat.dot r0 radd rmul n v w = rmul a (vmat.dot r0 radd rmul n c u)
+        have hv_entry : ∀ j < n, v j = vmat.mul_vec r0 radd rmul n (rmat.transpose M) c j
+          intro j hj; rw [hvc]; unfold fitd.mul_vec_mod fitd.vec_trunc; rw [if_pos hj]
+        have hw_entry : ∀ j < n, w j = vmat.mul_vec r0 radd rmul n N u j
+          intro j hj; rw [hwu, hfN_def]; unfold fitd.mul_vec_mod fitd.vec_trunc; rw [if_pos hj]
+        have h1 : vmat.dot r0 radd rmul n v w = vmat.dot r0 radd rmul n (vmat.mul_vec r0 radd rmul n (rmat.transpose M) c) (vmat.mul_vec r0 radd rmul n N u)
+          unfold vmat.dot; apply scr.sum_congr; intro j hj; rw [hv_entry j hj, hw_entry j hj]
+        rw [h1]
+        -- `dot (M^T c) (N u) = dot (N u) (M^T c) = dot (M N u) c = dot (a u) c = a * dot c u`
+        have hsymm : ∀ x y, (∀ i < n, O (x i)) → (∀ i < n, O (y i)) → vmat.dot r0 radd rmul n x y = vmat.dot r0 radd rmul n y x
+          intro x y hx hy; unfold vmat.dot; apply scr.sum_congr; intro i hi; exact hR.mul_comm (x i) (y i) (hx i hi) (hy i hi)
+        have hMT_v : rmat.valid O n (rmat.transpose M) := fun i hi j hj => hM_v j hj i hi
+        have hMTc_O : ∀ i < n, O (vmat.mul_vec r0 radd rmul n (rmat.transpose M) c i) := fun i hi => vmat.mul_vec_valid O r0 r1 radd rneg rmul hR n n (rmat.transpose M) c hMT_v hc_m.1 i hi
+        have hNu_O : ∀ i < n, O (vmat.mul_vec r0 radd rmul n N u i) := fun i hi => vmat.mul_vec_valid O r0 r1 radd rneg rmul hR n n N u hN_v hu_m.1 i hi
+        rw [hsymm _ _ hMTc_O hNu_O, vmat.dot_mul_vec O r0 r1 radd rneg rmul hR n n _ (rmat.transpose M) c hNu_O hMT_v hc_m.1]
+        have hTT : rmat.transpose (rmat.transpose M) = M := by funext i; funext j; rfl
+        rw [hTT]
+        have hMNu : ∀ i < n, vmat.mul_vec r0 radd rmul n M (vmat.mul_vec r0 radd rmul n N u) i = rmul a (u i)
+          intro i hi
+          rw [← vmat.mul_vec_rmul O r0 r1 radd rneg rmul hR n n n M N u hM_v hN_v hu_m.1 i hi]
+          have hMN_vm : ∀ r < n, ∀ c < n, vmat.rmul r0 radd rmul n M N r c = if r = c then a else r0 := hMN
+          unfold vmat.mul_vec
+          have hs := scr.sum_single O r0 r1 radd rneg rmul hR n i hi (fun j => rmul (vmat.rmul r0 radd rmul n M N i j) (u j))
+            (by rw [hMN_vm i hi i hi, if_pos (by rfl)]; exact hR.mul_mem a _ ha (hu_m.1 i hi))
+            (fun j hj hne => by rw [hMN_vm i hi j hj, if_neg (by intro heq; exact hne heq.symm), SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hu_m.1 j hj)])
+          rw [hs, hMN_vm i hi i hi, if_pos (by rfl)]
+        unfold vmat.dot
+        rw [← scr.sum_scale_left O r0 r1 radd rneg rmul hR a ha n (fun i => rmul (c i) (u i)) (fun i hi => hR.mul_mem _ _ (hc_m.1 i hi) (hu_m.1 i hi))]
+        apply scr.sum_congr; intro i hi
+        rw [hMNu i hi, hR.mul_assoc a (u i) (c i) ha (hu_m.1 i hi) (hc_m.1 i hi), hR.mul_comm (u i) (c i) (hu_m.1 i hi) (hc_m.1 i hi)]
+      rw [hdot_eq]
+      exact ⟨vmat.dot r0 radd rmul n c u, scr.sum_mem O r0 r1 radd rneg rmul hR n (fun i => rmul (c i) (u i)) (fun i hi => hR.mul_mem _ _ (hc_m.1 i hi) (hu_m.1 i hi)), rfl⟩
+    · intro hann
+      -- Apply `hann` to each column `N e_j = fN e_j ∈ S` to get `a ∣ (v ᵥ* N) j`!
+      have hex_c : ∀ j < n, ∃ q, O q ∧ vmat.mul_vec r0 radd rmul n (rmat.transpose N) v j = rmul a q
+        intro j hj
+        set ej : ℕ → α := fun i => if i = j then r1 else r0 with hej_def
+        have hej_m : fitd.vec_mem O r0 n ej
+          refine ⟨?_, ?_⟩
+          · intro i _; rw [hej_def]
+            by_cases h : i = j
+            · rw [if_pos h]; exact hR.one_mem
+            · rw [if_neg h]; exact hR.zero_mem
+          · intro i hi; rw [hej_def, if_neg (by omega)]
+        have hw_in : S (fN ej) := by rw [hS_def]; exact ⟨ej, hej_m, rfl⟩
+        have hdot_j : vmat.dot r0 radd rmul n v (fN ej) = vmat.mul_vec r0 radd rmul n (rmat.transpose N) v j
+          have hfN_ej : ∀ i < n, fN ej i = N i j
+            intro i hi; rw [hfN_def]; unfold fitd.mul_vec_mod fitd.vec_trunc vmat.mul_vec; rw [if_pos hi]
+            have hs := scr.sum_single O r0 r1 radd rneg rmul hR n j hj (fun k => rmul (N i k) (ej k))
+              (by rw [hej_def, if_pos (by rfl), SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ (hN_v i hi j hj)]; exact hN_v i hi j hj)
+              (fun k hk hne => by rw [hej_def, if_neg hne, SubCommRing.mul_zero O r0 r1 radd rneg rmul hR _ (hN_v i hi k hk)])
+            rw [hs, hej_def, if_pos (by rfl), SubCommRing.mul_one O r0 r1 radd rneg rmul hR _ (hN_v i hi j hj)]
+          unfold vmat.dot vmat.mul_vec rmat.transpose; apply scr.sum_congr; intro i hi
+          rw [hfN_ej i hi, hR.mul_comm (v i) (N i j) (hv_m.1 i hi) (hN_v i hi j hj)]
+        have hd := hann (fN ej) hw_in
+        rw [hdot_j] at hd; exact hd
+      set c : ℕ → α := fun j => if j < n then choice (fun q => O q ∧ vmat.mul_vec r0 radd rmul n (rmat.transpose N) v j = rmul a q) else r0 with hc_def
+      have hc_spec : ∀ j < n, O (c j) ∧ vmat.mul_vec r0 radd rmul n (rmat.transpose N) v j = rmul a (c j)
+        intro j hj; rw [hc_def, if_pos hj]
+        exact choice.spec (fun q => O q ∧ vmat.mul_vec r0 radd rmul n (rmat.transpose N) v j = rmul a q) (hex_c j hj)
+      have hc_m : fitd.vec_mem O r0 n c
+        refine ⟨fun j hj => (hc_spec j hj).1, ?_⟩
+        intro j hj; rw [hc_def, if_neg (by omega)]
+      apply (hL_iff v hv_m).mpr
+      refine ⟨c, hc_m, ?_⟩
+      ext r
+      by_cases hr : r < n
+      · unfold fitd.mul_vec_mod fitd.vec_trunc; rw [if_pos hr]
+        have hMT_v : rmat.valid O n (rmat.transpose M) := fun i hi j hj => hM_v j hj i hi
+        have hNT_v : rmat.valid O n (rmat.transpose N) := fun i hi j hj => hN_v j hj i hi
+        have hprod_a : rmul a (v r) = rmul a (vmat.mul_vec r0 radd rmul n (rmat.transpose M) c r)
+          have h1 : rmul a (vmat.mul_vec r0 radd rmul n (rmat.transpose M) c r) =
+              vmat.mul_vec r0 radd rmul n (rmat.transpose M) (vmat.mul_vec r0 radd rmul n (rmat.transpose N) v) r
+            set NTv := vmat.mul_vec r0 radd rmul n (rmat.transpose N) v with hNTv_def
+            unfold vmat.mul_vec
+            rw [← scr.sum_scale_left O r0 r1 radd rneg rmul hR a ha n (fun j => rmul (rmat.transpose M r j) (c j)) (fun j hj => hR.mul_mem _ _ (hMT_v r hr j hj) (hc_m.1 j hj))]
+            apply scr.sum_congr; intro j hj
+            rw [(hc_spec j hj).2, ← hR.mul_assoc a _ (c j) ha (hMT_v r hr j hj) (hc_m.1 j hj),
+                hR.mul_comm a _ ha (hMT_v r hr j hj), hR.mul_assoc _ a (c j) (hMT_v r hr j hj) ha (hc_m.1 j hj)]
+          rw [h1, ← vmat.mul_vec_rmul O r0 r1 radd rneg rmul hR n n n (rmat.transpose M) (rmat.transpose N) v hMT_v hNT_v hv_m.1 r hr]
+          have hMTNT : ∀ j < n, vmat.rmul r0 radd rmul n (rmat.transpose M) (rmat.transpose N) r j = if j = r then a else r0
+            intro j hj
+            have heq : vmat.rmul r0 radd rmul n (rmat.transpose M) (rmat.transpose N) r j = rmat.mul r0 radd rmul n N M j r
+              unfold vmat.rmul rmat.mul rmat.transpose; apply scr.sum_congr; intro k hk
+              exact hR.mul_comm (M k r) (N j k) (hM_v k hk r hr) (hN_v j hj k hk)
+            rw [heq, hNM j hj r hr]
+          unfold vmat.mul_vec
+          have hs := scr.sum_single O r0 r1 radd rneg rmul hR n r hr (fun j => rmul (vmat.rmul r0 radd rmul n (rmat.transpose M) (rmat.transpose N) r j) (v j))
+            (by rw [hMTNT r hr, if_pos (by rfl)]; exact hR.mul_mem a _ ha (hv_m.1 r hr))
+            (fun j hj hne => by rw [hMTNT j hj, if_neg hne, SubCommRing.zero_mul O r0 r1 radd rneg rmul hR _ (hv_m.1 j hj)])
+          rw [hs, hMTNT r hr, if_pos (by rfl)]
+        exact fitd.domain_mul_cancel_left O r0 r1 radd rneg rmul hD.val.dom a (v r) _ ha (hv_m.1 r hr) (vmat.mul_vec_valid O r0 r1 radd rneg rmul hR n n (rmat.transpose M) c hMT_v hc_m.1 r hr) ha0 hprod_a
+      · unfold fitd.mul_vec_mod fitd.vec_trunc; rw [if_neg hr, hv_m.2 r (by omega)]
+  · -- Length bound: `rel_length_le S (a O^n) b → add_val(det M) ≤ b`
+    intro b hb
+    have hbox_sub := fitd.is_submod_vec_box O r0 r1 radd rneg rmul hR n (fun _ => a) (fun _ _ => ha)
+    have hkerN_sub := fitd.is_submod_comap O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) hVmod hVmod fN hfN_lin (fitd.vec_box O r0 rmul n (fun _ => a)) hbox_sub
+    have hkerN_le : fitd.rel_length_le (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+        (fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.sub_comap (fitd.vec_mem O r0 n) fN (fitd.vec_box O r0 rmul n (fun _ => a))))
+        (fitd.vec_box O r0 rmul n (fun _ => a)) (fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n N))
+      have hinf_eq : fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.sub_comap (fitd.vec_mem O r0 n) fN (fitd.vec_box O r0 rmul n (fun _ => a))) =
+          fitd.sub_comap (fitd.vec_mem O r0 n) fN (fitd.vec_box O r0 rmul n (fun _ => a))
+        ext v; unfold fitd.sub_inf fitd.sub_comap; constructor
+        · intro h; exact h.2
+        · intro h; exact ⟨h.1, h⟩
+      rw [hinf_eq, hfN_def]
+      exact fitd.length_ker_le_add_val_det O r0 r1 radd rneg rmul pi hD n N hN_v hdetN_ne a ha ha0
+    have hker_iff : ∀ x, fitd.vec_mem O r0 n x → (fitd.sub_comap (fitd.vec_mem O r0 n) fN (fitd.vec_box O r0 rmul n (fun _ => a)) x ↔ fitd.vec_box O r0 rmul n (fun _ => a) (fN x)) :=
+      fun x hx => by unfold fitd.sub_comap; exact ⟨fun h => h.2, fun h => ⟨hx, h⟩⟩
+    have hOn_le := fitd.rel_length_le_add_of_olin O r0 r1 radd rneg rmul (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) fN (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun _ => a)) (fitd.sub_comap (fitd.vec_mem O r0 n) fN (fitd.vec_box O r0 rmul n (fun _ => a))) (fitd.vec_box O r0 rmul n (fun _ => a)) (fitd.add_val O r0 r1 rmul pi (rmat.det r0 r1 radd rneg rmul n N)) b hVmod hVmod hfN_lin hO_sub hbox_sub hkerN_sub hbox_sub hker_iff hkerN_le (by rw [← hS_def]; exact hb)
+    have hch := fitd.strict_chain_vec_box O r0 r1 radd rneg rmul pi hD n (fun _ => a) (fun _ _ => ha) (fun _ _ => ha0)
+    have hinf_box : fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun _ => a)) = fitd.vec_box O r0 rmul n (fun _ => a)
+      ext v; unfold fitd.sub_inf fitd.vec_box; constructor
+      · intro h; exact h.2
+      · intro h; exact ⟨h.1, h⟩
+    have hch' : fitd.strict_chain (fitd.is_submod O (fitd.vec_mem O r0 n) (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+        (fitd.sub_inf (fitd.vec_mem O r0 n) (fitd.vec_box O r0 rmul n (fun _ => a))) (fitd.vec_mem O r0 n) (∑ i < n, fitd.add_val O r0 r1 rmul pi a)
+      rw [hinf_box]; exact hch
+    have hsum_const : (∑ i < n, fitd.add_val O r0 r1 rmul pi a) = n * fitd.add_val O r0 r1 rmul pi a
+      have hrec : ∀ k : ℕ, (∑ i < k, fitd.add_val O r0 r1 rmul pi a) = k * fitd.add_val O r0 r1 rmul pi a
+        intro k; induction k with u ihu
+        · simp
+        · rw [succ_eq_add_one.nat]; simp; rw [ihu]; ring
+      exact hrec n
+    have hle := hOn_le (∑ i < n, fitd.add_val O r0 r1 rmul pi a) hch'
+    rw [hsum_const] at hle
+    omega
+
+-- Relations length bound (`Lib/General/Algebra/FittingDuality.lean:194`):
+-- If `ϖ^t • L ⊆ L'` and any `m + 1` elements `x_j ∈ L` with `ϖ • x_j ∈ L'` admit a relation
+-- `∑_{i < m + 1} a_i • x_i ∈ L'` with some `a_j = 1`, then `rel_length(L / (L ∩ L')) ≤ t * m`.
++ fitd.rel_length_le_of_relations (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (pi : α) (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (V : β → Prop) (v0 : β) (vadd : β → β → β) (vneg : β → β) (vsmul : α → β → β)
+    (hV : SubOMod O r0 r1 radd rneg rmul V v0 vadd vneg vsmul)
+    (L : β → Prop) (hL : fitd.is_submod O V v0 vadd vneg vsmul L) (m : ℕ) :
+    ∀ (t : ℕ) (L' : β → Prop),
+      fitd.is_submod O V v0 vadd vneg vsmul L' →
+      (∀ x, L x → L' (vsmul (scr.pow r1 rmul pi t) x)) →
+      (∀ x : ℕ → β, (∀ j < m + 1, L (x j) ∧ L' (vsmul pi (x j))) →
+        ∃ (a : ℕ → α) (j : ℕ), j < m + 1 ∧ (∀ i < m + 1, O (a i)) ∧ a j = r1 ∧
+          L' (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i)))) →
+      fitd.rel_length_le (fitd.is_submod O V v0 vadd vneg vsmul) L L' (t * m)
+  have hR := hD.val.dom.ring
+  have hpi_lin : fitd.is_olin O V vadd vsmul V vadd vsmul (vsmul pi)
+    refine ⟨fun x hx => hV.smul_mem pi x hD.pi_mem hx, ?_, ?_⟩
+    · intro x y hx hy; exact hV.smul_add pi x y hD.pi_mem hx hy
+    · intro a x ha hx
+      rw [← hV.mul_smul pi a x hD.pi_mem ha hx, hR.mul_comm pi a hD.pi_mem ha, hV.mul_smul a pi x ha hD.pi_mem hx]
+  apply nat.induct (fun t => ∀ L' : β → Prop, fitd.is_submod O V v0 vadd vneg vsmul L' →
+    (∀ x, L x → L' (vsmul (scr.pow r1 rmul pi t) x)) →
+    (∀ x : ℕ → β, (∀ j < m + 1, L (x j) ∧ L' (vsmul pi (x j))) →
+      ∃ (a : ℕ → α) (j : ℕ), j < m + 1 ∧ (∀ i < m + 1, O (a i)) ∧ a j = r1 ∧
+        L' (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i)))) →
+    fitd.rel_length_le (fitd.is_submod O V v0 vadd vneg vsmul) L L' (t * m))
+  · intro L' hL' he _
+    have h0 : 0 * m = 0 := by omega
+    rw [h0]
+    apply (fitd.rel_length_eq_zero O V v0 vadd vneg vsmul L L' hL hL').mpr
+    intro x hx
+    have h1 := he x hx; rw [scr.pow_zero, hV.one_smul x (hL.1 x hx)] at h1; exact h1
+  · intro t iht L' hL' he hrel
+    set T : β → Prop := fitd.sub_inf L (fitd.sub_comap V (vsmul pi) L') with hT_def
+    have hT_sub : fitd.is_submod O V v0 vadd vneg vsmul T
+      rw [hT_def]
+      exact fitd.is_submod_inf O V v0 vadd vneg vsmul L _ hL (fitd.is_submod_comap O r0 r1 radd rneg rmul V v0 vadd vneg vsmul V v0 vadd vneg vsmul hV hV (vsmul pi) hpi_lin L' hL')
+    -- Step 1: IH on `(t, T)` gives `rel_length_le L T (t * m)`:
+    have he_T : ∀ x, L x → T (vsmul (scr.pow r1 rmul pi t) x)
+      intro x hx; rw [hT_def]; unfold fitd.sub_inf fitd.sub_comap
+      have hpt := scr.pow_mem O r0 r1 radd rneg rmul hR pi hD.pi_mem t
+      have hpx := hL.2.2.2.2 _ x hpt hx
+      refine ⟨hpx, hL.1 _ hpx, ?_⟩
+      rw [← hV.mul_smul pi _ x hD.pi_mem hpt (hL.1 x hx), hR.mul_comm pi _ hD.pi_mem hpt, ← scr.pow_succ]
+      exact he x hx
+    have hrel_T : ∀ x : ℕ → β, (∀ j < m + 1, L (x j) ∧ T (vsmul pi (x j))) →
+        ∃ (a : ℕ → α) (j : ℕ), j < m + 1 ∧ (∀ i < m + 1, O (a i)) ∧ a j = r1 ∧
+          T (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i)))
+      intro x hx
+      have hy : ∀ j < m + 1, L (vsmul pi (x j)) ∧ L' (vsmul pi (vsmul pi (x j)))
+        intro j hj; have hxj := hx j hj; rw [hT_def] at hxj; exact ⟨hxj.2.1, hxj.2.2.2⟩
+      obtain ⟨a, j, hj, haO, haj, hsumL'⟩ := hrel (fun i => vsmul pi (x i)) hy
+      refine ⟨a, j, hj, haO, haj, ?_⟩
+      rw [hT_def]; unfold fitd.sub_inf fitd.sub_comap
+      have hsumL : L (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i))) :=
+        fitd.mod_sum_submod O V v0 vadd vneg vsmul L hL (m + 1) (fun i => vsmul (a i) (x i)) (fun i hi => hL.2.2.2.2 (a i) (x i) (haO i hi) (hx i hi).1)
+      refine ⟨hsumL, hL.1 _ hsumL, ?_⟩
+      rw [fitd.mod_sum_smul O r0 r1 radd rneg rmul V v0 vadd vneg vsmul hV pi hD.pi_mem (m + 1) (fun i => vsmul (a i) (x i)) (fun i hi => hV.smul_mem (a i) (x i) (haO i hi) (hL.1 _ (hx i hi).1))]
+      have hcon : fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul pi (vsmul (a i) (x i))) =
+          fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (vsmul pi (x i)))
+        apply fitd.mod_sum_congr; intro i hi
+        have hxi := hL.1 (x i) (hx i hi).1
+        rw [← hV.mul_smul pi (a i) (x i) hD.pi_mem (haO i hi) hxi, hR.mul_comm pi (a i) hD.pi_mem (haO i hi), hV.mul_smul (a i) pi (x i) (haO i hi) hD.pi_mem hxi]
+      rw [hcon]; exact hsumL'
+    have hLT := iht T hT_sub he_T hrel_T
+    -- Step 2: Direct contradiction via largest-unit index gives `rel_length_le T L' m`!
+    have hTL' : fitd.rel_length_le (fitd.is_submod O V v0 vadd vneg vsmul) T L' m
+      intro k ⟨C, hC_sub, hC0, hCk, hCst⟩
+      by_contra hgt
+      have hm1_le : m + 1 ≤ k := by omega
+      have hex_x : ∀ j < m + 1, ∃ x, C (j + 1) x ∧ ¬ C j x := fun j hj => (hCst j (by omega)).2
+      set x : ℕ → β := fun j => if j < m + 1 then choice (fun y => C (j + 1) y ∧ ¬ C j y) else v0 with hx_def
+      have hx_spec : ∀ j < m + 1, C (j + 1) (x j) ∧ ¬ C j (x j)
+        intro j hj; rw [hx_def, if_pos hj]
+        exact choice.spec (fun y => C (j + 1) y ∧ ¬ C j y) (hex_x j hj)
+      have hx_in_T : ∀ j < m + 1, L (x j) ∧ L' (vsmul pi (x j))
+        intro j hj
+        have hxT : T (x j) := (hCk (x j)).mp (fitd.strict_chain_le_step k C (fun i hi => (hCst i hi).1) (j + 1) k (by omega) (by omega) (x j) (hx_spec j hj).1)
+        rw [hT_def] at hxT; exact ⟨hxT.1, hxT.2.2⟩
+      obtain ⟨a, j0, hj0, haO, haj0, hsumL'⟩ := hrel x hx_in_T
+      have hex_u : ∃ j < m + 1, scr.is_unit O r1 rmul (a j) :=
+        ⟨j0, hj0, by rw [haj0]; exact ⟨hR.one_mem, r1, hR.one_mem, hR.one_mul r1 hR.one_mem⟩⟩
+      obtain ⟨jm, hjm_lt, hjm_u, hjm_max⟩ := fitd.exists_max_nat (fun j => scr.is_unit O r1 rmul (a j)) (m + 1) hex_u
+      have hsumT : T (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i)))
+        have hmem_T : ∀ i < m + 1, T (vsmul (a i) (x i)) :=
+          fun i hi => hT_sub.2.2.2.2 (a i) (x i) (haO i hi) (by rw [hT_def]; exact ⟨(hx_in_T i hi).1, hL.1 _ (hx_in_T i hi).1, (hx_in_T i hi).2⟩)
+        exact fitd.mod_sum_submod O V v0 vadd vneg vsmul T hT_sub (m + 1) (fun i => vsmul (a i) (x i)) hmem_T
+      have hsum_Cjm : C jm (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i)))
+        have hsum_0 : C 0 (fitd.mod_sum v0 vadd (m + 1) (fun i => vsmul (a i) (x i))) := (hC0 _).mpr (by unfold fitd.sub_inf; exact ⟨hsumT, hsumL'⟩)
+        exact fitd.strict_chain_le_step k C (fun i hi => (hCst i hi).1) 0 jm (by omega) (by omega) _ hsum_0
+      have hoth_Cjm : ∀ i < m + 1, i ≠ jm → C jm (vsmul (a i) (x i))
+        intro i hi hne
+        by_cases hilt : i < jm
+        · have hx_Cjm : C jm (x i) := fitd.strict_chain_le_step k C (fun r hr => (hCst r hr).1) (i + 1) jm (by omega) (by omega) (x i) (hx_spec i hi).1
+          exact (hC_sub jm (by omega)).2.2.2.2 (a i) (x i) (haO i hi) hx_Cjm
+        · -- `i > jm`: `a i` is a non-unit in DVR `O`, so `pi ∣ a i`, hence `a i • x i ∈ T ∩ L' = C 0 ⊆ C jm`!
+          have hnu : ¬ scr.is_unit O r1 rmul (a i) := hjm_max i hi (by omega)
+          have hpi_dvd : scr.dvd O rmul pi (a i)
+            by_cases hai0 : a i = r0
+            · rw [hai0]; exact ⟨r0, hR.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hR pi hD.pi_mem).symm⟩
+            · have hv_pos : 1 ≤ fitd.add_val O r0 r1 rmul pi (a i)
+                by_contra h0
+                exact hnu ((fitd.add_val_eq_zero_iff_unit O r0 r1 radd rneg rmul pi hD (a i) (haO i hi) hai0).mp (by omega))
+              have hd := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD pi (a i) hD.pi_mem (haO i hi) hD.pi_ne_zero hai0).mpr (by rw [fitd.add_val_pi O r0 r1 radd rneg rmul pi hD]; exact hv_pos)
+              exact hd
+          obtain ⟨q, hqO, hai_eq⟩ := hpi_dvd
+          have hax_L' : L' (vsmul (a i) (x i))
+            rw [hai_eq, hR.mul_comm pi q hD.pi_mem hqO, hV.mul_smul q pi (x i) hqO hD.pi_mem (hL.1 _ (hx_in_T i hi).1)]
+            exact hL'.2.2.2.2 q _ hqO (hx_in_T i hi).2
+          have hax_T : T (vsmul (a i) (x i)) :=
+            hT_sub.2.2.2.2 (a i) (x i) (haO i hi) (by rw [hT_def]; exact ⟨(hx_in_T i hi).1, hL.1 _ (hx_in_T i hi).1, (hx_in_T i hi).2⟩)
+          have hax_0 : C 0 (vsmul (a i) (x i)) := (hC0 _).mpr (by unfold fitd.sub_inf; exact ⟨hax_T, hax_L'⟩)
+          exact fitd.strict_chain_le_step k C (fun r hr => (hCst r hr).1) 0 jm (by omega) (by omega) _ hax_0
+      have hf_V : ∀ i < m + 1, V (vsmul (a i) (x i)) := fun i hi => hV.smul_mem (a i) (x i) (haO i hi) (hL.1 _ (hx_in_T i hi).1)
+      have hajm_in : C jm (vsmul (a jm) (x jm)) := fitd.mod_sum_submod_extract O r0 r1 radd rneg rmul V v0 vadd vneg vsmul hV (C jm) (hC_sub jm (by omega)) (m + 1) jm hjm_lt (fun i => vsmul (a i) (x i)) hf_V hsum_Cjm hoth_Cjm
+      obtain ⟨_, uinv, huinv_O, huinv_eq⟩ := hjm_u
+      have hxjm_in : C jm (x jm)
+        have h1 := (hC_sub jm (by omega)).2.2.2.2 uinv _ huinv_O hajm_in
+        rw [← hV.mul_smul uinv (a jm) (x jm) huinv_O (haO jm hjm_lt) (hL.1 _ (hx_in_T jm hjm_lt).1),
+            hR.mul_comm uinv (a jm) huinv_O (haO jm hjm_lt), huinv_eq, hV.one_smul (x jm) (hL.1 _ (hx_in_T jm hjm_lt).1)] at h1
+        exact h1
+      exact (hx_spec jm hjm_lt).2 hxjm_in
+    have htr := fitd.rel_length_trans O r0 r1 radd rneg rmul V v0 vadd vneg vsmul L T L' (t * m) m hV hL hT_sub hL' hLT hTL'
+    have hmul_eq : (t + 1) * m = t * m + m := by ring
+    rw [hmul_eq]; exact htr

@@ -1,0 +1,2709 @@
+-- ====================================================================================
+-- Module: algebra.ribet_first_order
+-- Purpose: Ribet's method to first order with congruent blocks and tied auxiliary
+--          primes (`New/Selmer/RibetFirstOrder.lean:91-245`), assembling:
+--            1. Noncommutative subring & hom algebra (`ribet.SubRing`, `ribet.SubNCRingHom`),
+--            2. Monotone fiber interval decomposition (`ribet.monotone_fiber_intervals`),
+--            3. Block-killer element `k` (`ribet.exists_killer`),
+--            4. Lagrange projectors `q_e` (`ribet.exists_lagrange_projectors`),
+--            5. Simultaneous `s0`-eliminators `ν` (`ribet.exists_s0_eliminators`),
+--            6. Block-triangular + Schur determinant formula (`ribet.det_M_eta`),
+--            7. Recursive `t`-fold linear combination sum (`ribet.exists_prod_sum_f`),
+--            8. Valuation of finite products (`ribet.add_val_prod`),
+--            9. Full first-order Ribet theorem (`ribet.ribet_first_order`).
+-- ====================================================================================
+
+import algebra.ribet_fitting_block
+
+-- ============================================================================
+-- SECTION 1: Noncommutative SubRing & Homomorphisms (`Λ[G]` infrastructure)
+-- ============================================================================
+
+prop_structure ribet.SubRing (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α) :=
+  zero_mem : A a0
+  one_mem : A a1
+  add_mem : ∀ x y, A x → A y → A (aadd x y)
+  neg_mem : ∀ x, A x → A (aneg x)
+  mul_mem : ∀ x y, A x → A y → A (amul x y)
+  add_comm : ∀ x y, A x → A y → aadd x y = aadd y x
+  add_assoc : ∀ x y z, A x → A y → A z → aadd (aadd x y) z = aadd x (aadd y z)
+  zero_add : ∀ x, A x → aadd a0 x = x
+  neg_add : ∀ x, A x → aadd (aneg x) x = a0
+  mul_assoc : ∀ x y z, A x → A y → A z → amul (amul x y) z = amul x (amul y z)
+  one_mul : ∀ x, A x → amul a1 x = x
+  mul_one : ∀ x, A x → amul x a1 = x
+  left_distrib : ∀ x y z, A x → A y → A z → amul x (aadd y z) = aadd (amul x y) (amul x z)
+  right_distrib : ∀ x y z, A x → A y → A z → amul (aadd x y) z = aadd (amul x z) (amul y z)
+
++ ribet.sr_of_comm (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) :
+    ribet.SubRing R r0 r1 radd rneg rmul
+  exact ⟨hR.zero_mem, hR.one_mem, hR.add_mem, hR.neg_mem, hR.mul_mem,
+         hR.add_comm, hR.add_assoc, hR.zero_add, hR.neg_add,
+         hR.mul_assoc, hR.one_mul, fun x hx => SubCommRing.mul_one R r0 r1 radd rneg rmul hR x hx,
+         hR.left_distrib, fun x y z hx hy hz => SubCommRing.right_distrib R r0 r1 radd rneg rmul hR x y z hx hy hz⟩
+
++ ribet.sr_add_zero (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (x : α) (hx : A x) : aadd x a0 = x
+  rw [hA.add_comm x a0 hx hA.zero_mem, hA.zero_add x hx]
+
++ ribet.sr_add_neg (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (x : α) (hx : A x) : aadd x (aneg x) = a0
+  rw [hA.add_comm x (aneg x) hx (hA.neg_mem x hx), hA.neg_add x hx]
+
++ ribet.sr_sub_mem (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (x y : α) (hx : A x) (hy : A y) :
+    A (scr.sub aadd aneg x y)
+  unfold scr.sub; exact hA.add_mem x (aneg y) hx (hA.neg_mem y hy)
+
++ ribet.sr_zero_mul (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (x : α) (hx : A x) : amul a0 x = a0
+  have h1 : aadd (amul a0 x) (amul a0 x) = amul a0 x
+    rw [← hA.right_distrib a0 a0 x hA.zero_mem hA.zero_mem hx, hA.zero_add a0 hA.zero_mem]
+  have hm := hA.mul_mem a0 x hA.zero_mem hx
+  have h2 : aadd (aneg (amul a0 x)) (aadd (amul a0 x) (amul a0 x)) = aadd (aneg (amul a0 x)) (amul a0 x) := by rw [h1]
+  rw [← hA.add_assoc _ _ _ (hA.neg_mem _ hm) hm hm, hA.neg_add _ hm, hA.zero_add _ hm] at h2
+  exact h2
+
++ ribet.sr_mul_zero (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (x : α) (hx : A x) : amul x a0 = a0
+  have h1 : aadd (amul x a0) (amul x a0) = amul x a0
+    rw [← hA.left_distrib x a0 a0 hx hA.zero_mem hA.zero_mem, hA.zero_add a0 hA.zero_mem]
+  have hm := hA.mul_mem x a0 hx hA.zero_mem
+  have h2 : aadd (aneg (amul x a0)) (aadd (amul x a0) (amul x a0)) = aadd (aneg (amul x a0)) (amul x a0) := by rw [h1]
+  rw [← hA.add_assoc _ _ _ (hA.neg_mem _ hm) hm hm, hA.neg_add _ hm, hA.zero_add _ hm] at h2
+  exact h2
+
++ ribet.sr_sum_mem (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, A (f i)) :
+    A (scr.sum a0 aadd n f)
+  have hgen : ∀ k, (∀ i < k, A (f i)) → A (scr.sum a0 aadd k f)
+    apply nat.induct (fun k => (∀ i < k, A (f i)) → A (scr.sum a0 aadd k f))
+    · intro _; rw [scr.sum.zero]; exact hA.zero_mem
+    · intro k ihk hfk; rw [scr.sum.succ]
+      exact hA.add_mem _ _ (ihk (fun i hi => hfk i (by omega))) (hfk k (by omega))
+  exact hgen n hf
+
++ ribet.sr_prod_mem (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, A (f i)) :
+    A (scr.prod a1 amul n f)
+  have hgen : ∀ k, (∀ i < k, A (f i)) → A (scr.prod a1 amul k f)
+    apply nat.induct (fun k => (∀ i < k, A (f i)) → A (scr.prod a1 amul k f))
+    · intro _; rw [scr.prod_zero]; exact hA.one_mem
+    · intro k ihk hfk; rw [scr.prod_succ]
+      exact hA.mul_mem _ _ (ihk (fun i hi => hfk i (by omega))) (hfk k (by omega))
+  exact hgen n hf
+
+prop_structure ribet.SubNCRingHom (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α) (B : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β) (φ : α → β) :=
+  map_mem : ∀ x, A x → B (φ x)
+  map_zero : φ a0 = b0
+  map_one : φ a1 = b1
+  map_add : ∀ x y, A x → A y → φ (aadd x y) = badd (φ x) (φ y)
+  map_mul : ∀ x y, A x → A y → φ (amul x y) = bmul (φ x) (φ y)
+
++ ribet.nchom_map_neg
+    (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (B : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (hB : ribet.SubRing B b0 b1 badd bneg bmul)
+    (φ : α → β) (hφ : ribet.SubNCRingHom A a0 a1 aadd aneg amul B b0 b1 badd bneg bmul φ)
+    (x : α) (hx : A x) : φ (aneg x) = bneg (φ x)
+  have h1 : badd (φ (aneg x)) (φ x) = b0
+    rw [← hφ.map_add (aneg x) x (hA.neg_mem x hx) hx, hA.neg_add x hx, hφ.map_zero]
+  have h2 : badd (badd (φ (aneg x)) (φ x)) (bneg (φ x)) = badd b0 (bneg (φ x)) := by rw [h1]
+  have hfx := hφ.map_mem x hx
+  have hfnx := hφ.map_mem (aneg x) (hA.neg_mem x hx)
+  rw [hB.add_assoc _ _ _ hfnx hfx (hB.neg_mem _ hfx), ribet.sr_add_neg B b0 b1 badd bneg bmul hB _ hfx,
+      ribet.sr_add_zero B b0 b1 badd bneg bmul hB _ hfnx, hB.zero_add _ (hB.neg_mem _ hfx)] at h2
+  exact h2
+
++ ribet.nchom_map_sub
+    (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (B : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul) (hB : ribet.SubRing B b0 b1 badd bneg bmul)
+    (φ : α → β) (hφ : ribet.SubNCRingHom A a0 a1 aadd aneg amul B b0 b1 badd bneg bmul φ)
+    (x y : α) (hx : A x) (hy : A y) :
+    φ (scr.sub aadd aneg x y) = scr.sub badd bneg (φ x) (φ y)
+  unfold scr.sub
+  rw [hφ.map_add x (aneg y) hx (hA.neg_mem y hy),
+      ribet.nchom_map_neg A a0 a1 aadd aneg amul B b0 b1 badd bneg bmul hA hB φ hφ y hy]
+
++ ribet.nchom_map_sum
+    (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (B : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul)
+    (φ : α → β) (hφ : ribet.SubNCRingHom A a0 a1 aadd aneg amul B b0 b1 badd bneg bmul φ)
+    (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, A (f i)) :
+    φ (scr.sum a0 aadd n f) = scr.sum b0 badd n (fun i => φ (f i))
+  have hgen : ∀ k, (∀ i < k, A (f i)) → φ (scr.sum a0 aadd k f) = scr.sum b0 badd k (fun i => φ (f i))
+    apply nat.induct (fun k => (∀ i < k, A (f i)) → φ (scr.sum a0 aadd k f) = scr.sum b0 badd k (fun i => φ (f i)))
+    · intro _; rw [scr.sum.zero, scr.sum.zero, hφ.map_zero]
+    · intro k ihk hfk; rw [scr.sum.succ, scr.sum.succ,
+          hφ.map_add _ _ (ribet.sr_sum_mem A a0 a1 aadd aneg amul hA k f (fun i hi => hfk i (by omega))) (hfk k (by omega)),
+          ihk (fun i hi => hfk i (by omega))]
+  exact hgen n hf
+
++ ribet.nchom_map_prod
+    (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (B : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hA : ribet.SubRing A a0 a1 aadd aneg amul)
+    (φ : α → β) (hφ : ribet.SubNCRingHom A a0 a1 aadd aneg amul B b0 b1 badd bneg bmul φ)
+    (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, A (f i)) :
+    φ (scr.prod a1 amul n f) = scr.prod b1 bmul n (fun i => φ (f i))
+  have hgen : ∀ k, (∀ i < k, A (f i)) → φ (scr.prod a1 amul k f) = scr.prod b1 bmul k (fun i => φ (f i))
+    apply nat.induct (fun k => (∀ i < k, A (f i)) → φ (scr.prod a1 amul k f) = scr.prod b1 bmul k (fun i => φ (f i)))
+    · intro _; rw [scr.prod_zero, scr.prod_zero, hφ.map_one]
+    · intro k ihk hfk; rw [scr.prod_succ, scr.prod_succ,
+          hφ.map_mul _ _ (ribet.sr_prod_mem A a0 a1 aadd aneg amul hA k f (fun i hi => hfk i (by omega))) (hfk k (by omega)),
+          ihk (fun i hi => hfk i (by omega))]
+  exact hgen n hf
+
++ ribet.ring_hom_map_prod
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hO : SubCommRing O r0 r1 radd rneg rmul)
+    (φ : α → β) (hφ : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul φ)
+    (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, O (f i)) :
+    φ (scr.prod r1 rmul n f) = scr.prod s1 smul n (fun i => φ (f i))
+  have hnc : ribet.SubNCRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul φ :=
+    ⟨hφ.map_mem, hφ.map_zero, hφ.map_one, hφ.map_add, hφ.map_mul⟩
+  apply ribet.nchom_map_prod O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul
+  · exact ribet.sr_of_comm O r0 r1 radd rneg rmul hO
+  · exact hnc
+  · exact hf
+
++ ribet.ring_hom_map_sum
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hO : SubCommRing O r0 r1 radd rneg rmul)
+    (φ : α → β) (hφ : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul φ)
+    (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, O (f i)) :
+    φ (scr.sum r0 radd n f) = scr.sum s0 sadd n (fun i => φ (f i))
+  have hnc : ribet.SubNCRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul φ :=
+    ⟨hφ.map_mem, hφ.map_zero, hφ.map_one, hφ.map_add, hφ.map_mul⟩
+  apply ribet.nchom_map_sum O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul
+  · exact ribet.sr_of_comm O r0 r1 radd rneg rmul hO
+  · exact hnc
+  · exact hf
+
+-- ============================================================================
+-- SECTION 2: Monotone Fiber Intervals & Square-Free Ideal Absorption
+-- ============================================================================
+
+def ribet.first_ge (J : ℕ) (ty : ℕ → ℕ) (e : ℕ) : ℕ :=
+  nat_rec 0 (fun j acc => if ty j < e then j + 1 else acc) J
+
++ ribet.first_ge_spec (J : ℕ) (ty : ℕ → ℕ)
+    (hmono : ∀ i j, i ≤ j → j < J → ty i ≤ ty j) (e : ℕ) :
+    ribet.first_ge J ty e ≤ J ∧
+    (∀ j < J, j < ribet.first_ge J ty e ↔ ty j < e)
+  have hgen : ∀ k, k ≤ J →
+      ribet.first_ge k ty e ≤ k ∧ (∀ j < k, j < ribet.first_ge k ty e ↔ ty j < e)
+    apply nat.induct (fun k => k ≤ J →
+      ribet.first_ge k ty e ≤ k ∧ (∀ j < k, j < ribet.first_ge k ty e ↔ ty j < e))
+    · intro _; unfold ribet.first_ge; rw [nat_rec_zero]
+      refine ⟨by omega, ?_⟩; intro j hj; omega
+    · intro k ihk hkJ
+      obtain ⟨hle, hiff⟩ := ihk (by omega)
+      have hrec : ribet.first_ge (k + 1) ty e = if ty k < e then k + 1 else ribet.first_ge k ty e
+        unfold ribet.first_ge; rw [← succ_eq_add_one.nat, nat_rec_succ, succ_eq_add_one.nat]
+      rw [hrec]
+      by_cases htk : ty k < e
+      · rw [if_pos htk]; refine ⟨by omega, ?_⟩
+        intro j hj; constructor
+        · intro _; have hm := hmono j k (by omega) (by omega); omega
+        · intro _; omega
+      · rw [if_neg htk]; refine ⟨by omega, ?_⟩
+        intro j hj
+        by_cases hjk : j < k
+        · exact hiff j hjk
+        · have hjeq : j = k := by omega
+          rw [hjeq]; constructor
+          · intro h1; omega
+          · intro h1; exfalso; exact htk h1
+  exact hgen J (by omega)
+
++ ribet.monotone_fiber_intervals
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (J t : ℕ) (ty : ℕ → ℕ)
+    (hty_lt : ∀ j < J, ty j < t)
+    (hty_mono : ∀ i j, i ≤ j → j < J → ty i ≤ ty j)
+    (X : ℕ → β) (hX : ∀ j < J, R (X j))
+    (Q : β → Prop) (hQ : fitd.is_submod R R s0 sadd sneg smul Q)
+    (hQ_sq : ∀ j < J, Q (smul (X j) (X j))) :
+    ∃ (st len : ℕ → ℕ),
+      st 0 = 0 ∧ st t = J ∧
+      (∀ e < t, st (e + 1) = st e + len e) ∧
+      scr.sum 0 (fun a b => a + b) t len = J ∧
+      (∀ e < t, ∀ j < J, ty j = e ↔ (st e ≤ j ∧ j < st e + len e)) ∧
+      (∀ e ≤ t, scr.prod s1 smul e (fun e' => scr.prod s1 smul (len e') (fun a => X (st e' + a))) =
+        scr.prod s1 smul (st e) X) ∧
+      (∀ e < t, ∀ i < J, ty i < e →
+        Q (smul (scr.prod s1 smul (st e) X) (X i)))
+  set st : ℕ → ℕ := fun e => ribet.first_ge J ty e with hst_def
+  set len : ℕ → ℕ := fun e => st (e + 1) - st e with hlen_def
+  have hst0 : st 0 = 0
+    have h := ribet.first_ge_spec J ty hty_mono 0
+    by_contra hne
+    have h0 : 0 < ribet.first_ge J ty 0 := by rw [hst_def] at hne; omega
+    have hlt := (h.2 0 (by omega)).mp h0
+    omega
+  have hstt : st t = J
+    have h := ribet.first_ge_spec J ty hty_mono t
+    by_contra hne
+    have hlt : ribet.first_ge J ty t < J := by rw [hst_def] at hne; omega
+    have h1 := (h.2 (ribet.first_ge J ty t) hlt).mpr (hty_lt _ hlt)
+    omega
+  have hst_mono : ∀ e1 e2, e1 ≤ e2 → st e1 ≤ st e2
+    intro e1 e2 he
+    have h1 := ribet.first_ge_spec J ty hty_mono e1
+    have h2 := ribet.first_ge_spec J ty hty_mono e2
+    by_contra hgt
+    have hlt : ribet.first_ge J ty e2 < ribet.first_ge J ty e1 := by rw [hst_def] at hgt; omega
+    have hltJ : ribet.first_ge J ty e2 < J := by omega
+    have ht1 := (h1.2 _ hltJ).mp hlt
+    have ht2 := (h2.2 _ hltJ).mpr (by omega)
+    omega
+  have hstep : ∀ e < t, st (e + 1) = st e + len e
+    intro e he; rw [hlen_def]; have hm := hst_mono e (e + 1) (by omega); omega
+  have hsum_st : ∀ k ≤ t, scr.sum 0 (fun a b => a + b) k len = st k
+    apply nat.induct (fun k => k ≤ t → scr.sum 0 (fun a b => a + b) k len = st k)
+    · intro _; rw [scr.sum.zero, hst0]
+    · intro k ihk hkt; rw [scr.sum.succ, ihk (by omega), hstep k (by omega)]
+  have hprod_st : ∀ k ≤ t,
+      scr.prod s1 smul k (fun e' => scr.prod s1 smul (len e') (fun a => X (st e' + a))) =
+      scr.prod s1 smul (st k) X
+    apply nat.induct (fun k => k ≤ t →
+      scr.prod s1 smul k (fun e' => scr.prod s1 smul (len e') (fun a => X (st e' + a))) =
+      scr.prod s1 smul (st k) X)
+    · intro _; rw [scr.prod_zero, hst0, scr.prod_zero]
+    · intro k ihk hkt
+      rw [scr.prod_succ, ihk (by omega), hstep k (by omega)]
+      have hleJ : st k + len k ≤ J
+        rw [← hstep k (by omega), hst_def]; exact (ribet.first_ge_spec J ty hty_mono (k + 1)).1
+      exact (scr.prod_split R s0 s1 sadd sneg smul hR (st k) (len k) X (fun i hi => hX i (by omega))).symm
+  refine ⟨st, len, hst0, hstt, hstep, ?_, ?_, hprod_st, ?_⟩
+  · rw [hsum_st t (by omega), hstt]
+  · intro e he j hj
+    have h1 := (ribet.first_ge_spec J ty hty_mono e).2 j hj
+    have h2 := (ribet.first_ge_spec J ty hty_mono (e + 1)).2 j hj
+    rw [← hst_def] at h1; rw [← hst_def] at h2
+    rw [← hstep e he]
+    constructor
+    · intro htye
+      have hlt2 := h2.mpr (by omega)
+      have hge1 : ¬(j < st e)
+        intro hlt1; have hlt' := h1.mp hlt1; omega
+      omega
+    · intro ⟨hge1, hlt2⟩
+      have hty2 := h2.mp hlt2
+      have hty1 : ¬(ty j < e)
+        intro hlt1; have hlt' := h1.mpr hlt1; omega
+      omega
+  · intro e he i hi htie
+    have hleJ : st e ≤ J := by rw [hst_def]; exact (ribet.first_ge_spec J ty hty_mono e).1
+    have hist : i < st e := by rw [hst_def]; exact ((ribet.first_ge_spec J ty hty_mono e).2 i hi).mpr htie
+    set rem := st e - (i + 1)
+    have hste_eq : st e = i + (1 + rem) := by omega
+    have h1 : scr.prod s1 smul (st e) X =
+        smul (scr.prod s1 smul i X) (smul (X i) (scr.prod s1 smul rem (fun a => X (i + 1 + a))))
+      rw [hste_eq, scr.prod_split R s0 s1 sadd sneg smul hR i (1 + rem) X (fun u hu => hX u (by omega)),
+          scr.prod_split R s0 s1 sadd sneg smul hR 1 rem (fun u => X (i + u)) (fun u hu => hX (i + u) (by omega))]
+      have hp1 : scr.prod s1 smul 1 (fun u => X (i + u)) = X i
+        have h10 : 1 = 0 + 1 := by omega
+        rw [h10, scr.prod_succ, scr.prod_zero, hR.one_mul (X (i + 0)) (hX (i + 0) (by omega))]
+        have hi0 : i + 0 = i := by omega
+        rw [hi0]
+      have hpr : scr.prod s1 smul rem (fun u => X (i + (1 + u))) = scr.prod s1 smul rem (fun a => X (i + 1 + a))
+        apply scr.prod_congr; intro a ha; have heq : i + (1 + a) = i + 1 + a := by omega; rw [heq]
+      rw [hp1, hpr]
+    have hpi_R := scr.prod_mem R s0 s1 sadd sneg smul hR i X (fun u hu => hX u (by omega))
+    have hpr_R := scr.prod_mem R s0 s1 sadd sneg smul hR rem (fun a => X (i + 1 + a)) (fun a ha => hX (i + 1 + a) (by omega))
+    have hXi_R := hX i hi
+    have hfac : smul (scr.prod s1 smul (st e) X) (X i) =
+        smul (smul (scr.prod s1 smul i X) (scr.prod s1 smul rem (fun a => X (i + 1 + a)))) (smul (X i) (X i))
+      rw [h1,
+          hR.mul_assoc _ _ (X i) hpi_R (hR.mul_mem _ _ hXi_R hpr_R) hXi_R,
+          hR.mul_assoc (X i) _ (X i) hXi_R hpr_R hXi_R,
+          hR.mul_comm _ (X i) hpr_R hXi_R,
+          ← hR.mul_assoc (X i) (X i) _ hXi_R hXi_R hpr_R,
+          hR.mul_comm (smul (X i) (X i)) _ (hR.mul_mem _ _ hXi_R hXi_R) hpr_R,
+          ← hR.mul_assoc _ _ (smul (X i) (X i)) hpi_R hpr_R (hR.mul_mem _ _ hXi_R hXi_R)]
+    rw [hfac]
+    exact hQ.2.2.2.2 _ _ (hR.mul_mem _ _ hpi_R hpr_R) (hQ_sq i hi)
+
+-- ============================================================================
+-- SECTION 3: Killer Element `k` & Lagrange Projectors `q_e`
+-- ============================================================================
+
+-- `RibetFirstOrder.lean:115-118`:
+-- Constructs `k ∈ ΛG` with `η e k = 1` for all `e < t` and `ψ x k = 0` for all `x < X_cnt`.
++ ribet.exists_killer
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (ιΛ : β → γ) (hι : ribet.SubNCRingHom R s0 s1 sadd sneg smul ΛG g0 g1 gadd gneg gmul ιΛ)
+    (U : δ → γ) (hU_mem : ∀ g, ΛG (U g))
+    (X_cnt r t : ℕ)
+    (ψ : ℕ → γ → ℕ → ℕ → β)
+    (hψ_v : ∀ x < X_cnt, ∀ a, ΛG a → rmat.valid R r (ψ x a))
+    (hψ_one : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x g1 i j = if i = j then s1 else s0)
+    (hψ_add : ∀ x < X_cnt, ∀ a b, ΛG a → ΛG b → ∀ i < r, ∀ j < r, ψ x (gadd a b) i j = sadd (ψ x a i j) (ψ x b i j))
+    (hψ_neg : ∀ x < X_cnt, ∀ a, ΛG a → ∀ i < r, ∀ j < r, ψ x (gneg a) i j = sneg (ψ x a i j))
+    (hψ_mul : ∀ x < X_cnt, ∀ a b, ΛG a → ΛG b → ∀ i < r, ∀ j < r, ψ x (gmul a b) i j = rmat.mul s0 sadd smul r (ψ x a) (ψ x b) i j)
+    (hψ_ι : ∀ x < X_cnt, ∀ c, R c → ∀ i < r, ∀ j < r, ψ x (ιΛ c) i j = if i = j then c else s0)
+    (η : ℕ → γ → β)
+    (hη_hom : ∀ e < t, ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e))
+    (hη_ι : ∀ e < t, ∀ c, R c → η e (ιΛ c) = c)
+    (γ_el : ℕ → δ) (y z_inv : ℕ → α)
+    (hy_mem : ∀ x < X_cnt, O (y x))
+    (hz_mem : ∀ x < X_cnt, O (z_inv x))
+    (hz_inv : ∀ x < X_cnt, rmul (z_inv x) (scr.sub radd rneg (y x) r1) = r1)
+    (hψ_γ : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x (U (γ_el x)) i j = if i = j then alg (y x) else s0)
+    (hη_γ : ∀ x < X_cnt, ∀ e < t, η e (U (γ_el x)) = s1) :
+    ∃ k, ΛG k ∧ (∀ e < t, η e k = s1) ∧ (∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x k i j = s0)
+  have hgen : ∀ m, m ≤ X_cnt →
+      ∃ k, ΛG k ∧ (∀ e < t, η e k = s1) ∧ (∀ x < m, ∀ i < r, ∀ j < r, ψ x k i j = s0)
+    apply nat.induct (fun m => m ≤ X_cnt →
+      ∃ k, ΛG k ∧ (∀ e < t, η e k = s1) ∧ (∀ x < m, ∀ i < r, ∀ j < r, ψ x k i j = s0))
+    · intro _; refine ⟨g1, hG.one_mem, fun e he => (hη_hom e he).map_one, fun x hx => by omega⟩
+    · intro m ihm hmX
+      obtain ⟨k, hk_mem, hk_η, hk_ψ⟩ := ihm (by omega)
+      have hmx : m < X_cnt := by omega
+      have hzm := halg.map_mem _ (hz_mem m hmx)
+      have hym := halg.map_mem _ (hy_mem m hmx)
+      set fac := gmul (ιΛ (alg (z_inv m))) (scr.sub gadd gneg (ιΛ (alg (y m))) (U (γ_el m))) with hfac_def
+      have hsub_fac_mem : ΛG (scr.sub gadd gneg (ιΛ (alg (y m))) (U (γ_el m))) :=
+        ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG (hι.map_mem _ hym) (hU_mem (γ_el m))
+      have hfac_mem : ΛG fac
+        rw [hfac_def]
+        exact hG.mul_mem _ _ (hι.map_mem _ hzm) hsub_fac_mem
+      refine ⟨gmul k fac, hG.mul_mem k fac hk_mem hfac_mem, ?_, ?_⟩
+      · intro e he
+        rw [(hη_hom e he).map_mul k fac hk_mem hfac_mem, hk_η e he, hfac_def,
+            (hη_hom e he).map_mul _ _ (hι.map_mem _ hzm) hsub_fac_mem,
+            ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e) _ _ hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) (hη_hom e he) (hι.map_mem _ hym) (hU_mem (γ_el m)),
+            hη_ι e he _ hzm, hη_ι e he _ hym, hη_γ m hmx e he, ← halg.map_one]
+        have hsub : scr.sub sadd sneg (alg (y m)) (alg r1) = alg (scr.sub radd rneg (y m) r1)
+          unfold scr.sub
+          rw [← fitd.ring_hom_map_neg O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO hR alg halg r1 hO.one_mem,
+              ← halg.map_add (y m) (rneg r1) (hy_mem m hmx) (hO.neg_mem r1 hO.one_mem)]
+        rw [hsub, ← halg.map_mul (z_inv m) (scr.sub radd rneg (y m) r1) (hz_mem m hmx) (hO.add_mem _ _ (hy_mem m hmx) (hO.neg_mem r1 hO.one_mem)),
+            hz_inv m hmx, halg.map_one, hR.one_mul s1 hR.one_mem]
+      · intro x hx i hi j hj
+        rw [hψ_mul x (by omega) k fac hk_mem hfac_mem i hi j hj]
+        unfold rmat.mul
+        by_cases hxm : x < m
+        · apply scr.sum_zero_all R s0 s1 sadd sneg smul hR r
+          intro l hl
+          rw [hk_ψ x hxm i hi l hl, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hψ_v x (by omega) fac hfac_mem l hl j hj)]
+        · have hxeq : x = m := by omega
+          rw [hxeq]
+          have hfac0 : ∀ l < r, ∀ c < r, ψ m fac l c = s0
+            intro l hl c hc; rw [hfac_def]
+            have hsub_mem : ΛG (scr.sub gadd gneg (ιΛ (alg (y m))) (U (γ_el m))) := hsub_fac_mem
+            rw [hψ_mul m hmx _ _ (hι.map_mem _ hzm) hsub_mem l hl c hc]
+            unfold rmat.mul
+            apply scr.sum_zero_all R s0 s1 sadd sneg smul hR r
+            intro u hu
+            have hsub0 : ψ m (scr.sub gadd gneg (ιΛ (alg (y m))) (U (γ_el m))) u c = s0
+              unfold scr.sub
+              rw [hψ_add m hmx _ _ (hι.map_mem _ hym) (hG.neg_mem _ (hU_mem (γ_el m))) u hu c hc,
+                  hψ_neg m hmx _ (hU_mem (γ_el m)) u hu c hc,
+                  hψ_ι m hmx _ hym u hu c hc, hψ_γ m hmx u hu c hc]
+              by_cases huc : u = c
+              · rw [if_pos huc]; exact SubCommRing.add_neg R s0 s1 sadd sneg smul hR _ hym
+              · rw [if_neg huc]; exact SubCommRing.add_neg R s0 s1 sadd sneg smul hR s0 hR.zero_mem
+            rw [hsub0, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (hψ_v m hmx _ (hι.map_mem _ hzm) l hl u hu)]
+          apply scr.sum_zero_all R s0 s1 sadd sneg smul hR r
+          intro l hl
+          rw [hfac0 l hl j hj, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (hψ_v m hmx k hk_mem i hi l hl)]
+  exact hgen X_cnt (by omega)
+
+-- `RibetFirstOrder.lean:119-121`:
+-- Constructs Lagrange projectors `q_e ∈ ΛG` with `η k (q e) = if k = e then alg C else 0`.
++ ribet.exists_lagrange_projectors
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (ιΛ : β → γ) (hι : ribet.SubNCRingHom R s0 s1 sadd sneg smul ΛG g0 g1 gadd gneg gmul ιΛ)
+    (U : δ → γ) (hU_mem : ∀ g, ΛG (U g))
+    (t : ℕ) (a_g : δ) (ξ : ℕ → δ → α) (hξ : ∀ e < t, ∀ g, O (ξ e g))
+    (C : α) (hC : O C)
+    (η : ℕ → γ → β)
+    (hη_hom : ∀ e < t, ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e))
+    (hη_ι : ∀ e < t, ∀ c, R c → η e (ιΛ c) = c)
+    (hη_U : ∀ e < t, ∀ g, η e (U g) = alg (ξ e g))
+    (hC_dvd : ∀ e < t, ∃ w, O w ∧
+      rmul w (scr.prod r1 rmul t (fun k => if k = e then r1 else scr.sub radd rneg (ξ e a_g) (ξ k a_g))) = C) :
+    ∃ q : ℕ → γ, ∀ e < t, ΛG (q e) ∧ ∀ k < t, η k (q e) = if k = e then alg C else s0
+  have hsingle : ∀ e < t, ∃ qe, ΛG qe ∧ ∀ k < t, η k qe = if k = e then alg C else s0
+    intro e he
+    obtain ⟨w, hw, hw_eq⟩ := hC_dvd e he
+    set prod_el := scr.prod g1 gmul t (fun j => if j = e then g1 else scr.sub gadd gneg (U a_g) (ιΛ (alg (ξ j a_g)))) with hpe_def
+    have hfac_mem : ∀ j < t, ΛG (if j = e then g1 else scr.sub gadd gneg (U a_g) (ιΛ (alg (ξ j a_g))))
+      intro j hj
+      by_cases hje : j = e
+      · rw [if_pos hje]; exact hG.one_mem
+      · rw [if_neg hje]
+        exact ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG (hU_mem a_g) (hι.map_mem _ (halg.map_mem _ (hξ j hj a_g)))
+    have hpe_mem : ΛG prod_el := by rw [hpe_def]; exact ribet.sr_prod_mem ΛG g0 g1 gadd gneg gmul t _ hG hfac_mem
+    have hwm := halg.map_mem w hw
+    refine ⟨gmul (ιΛ (alg w)) prod_el, hG.mul_mem _ _ (hι.map_mem _ hwm) hpe_mem, ?_⟩
+    intro k hk
+    rw [(hη_hom k hk).map_mul _ _ (hι.map_mem _ hwm) hpe_mem, hη_ι k hk _ hwm, hpe_def,
+        ribet.nchom_map_prod ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (η k) (hη_hom k hk) t _ hfac_mem]
+    have hterm : ∀ j < t, η k (if j = e then g1 else scr.sub gadd gneg (U a_g) (ιΛ (alg (ξ j a_g)))) =
+        if j = e then s1 else alg (scr.sub radd rneg (ξ k a_g) (ξ j a_g))
+      intro j hj
+      by_cases hje : j = e
+      · rw [if_pos hje, if_pos hje, (hη_hom k hk).map_one]
+      · rw [if_neg hje, if_neg hje,
+            ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) (η k) (hη_hom k hk) _ _ (hU_mem a_g) (hι.map_mem _ (halg.map_mem _ (hξ j hj a_g))),
+            hη_U k hk a_g, hη_ι k hk _ (halg.map_mem _ (hξ j hj a_g))]
+        unfold scr.sub
+        rw [← fitd.ring_hom_map_neg O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO hR alg halg _ (hξ j hj a_g),
+            ← halg.map_add _ _ (hξ k hk a_g) (hO.neg_mem _ (hξ j hj a_g))]
+    rw [scr.prod_congr s1 smul t _ (fun j => if j = e then s1 else alg (scr.sub radd rneg (ξ k a_g) (ξ j a_g))) hterm]
+    by_cases hke : k = e
+    · rw [if_pos hke]
+      have hterm2 : ∀ j < t, (if j = e then s1 else alg (scr.sub radd rneg (ξ k a_g) (ξ j a_g))) =
+          alg (if j = e then r1 else scr.sub radd rneg (ξ e a_g) (ξ j a_g))
+        intro j hj
+        by_cases hje : j = e
+        · rw [if_pos hje, if_pos hje, halg.map_one]
+        · rw [if_neg hje, if_neg hje, hke]
+      have hfmO : ∀ j < t, O (if j = e then r1 else scr.sub radd rneg (ξ e a_g) (ξ j a_g))
+        intro j hj
+        by_cases hje : j = e
+        · rw [if_pos hje]; exact hO.one_mem
+        · rw [if_neg hje]; exact hO.add_mem _ _ (hξ e he a_g) (hO.neg_mem _ (hξ j hj a_g))
+      rw [scr.prod_congr s1 smul t _ _ hterm2,
+          ← ribet.ring_hom_map_prod O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO alg halg t _ hfmO,
+          ← halg.map_mul w _ hw (scr.prod_mem O r0 r1 radd rneg rmul hO t _ hfmO),
+          hw_eq]
+    · rw [if_neg hke]
+      have hz_k : (if k = e then s1 else alg (scr.sub radd rneg (ξ k a_g) (ξ k a_g))) = s0
+        rw [if_neg hke]; unfold scr.sub
+        rw [SubCommRing.add_neg O r0 r1 radd rneg rmul hO _ (hξ k hk a_g), halg.map_zero]
+      have hpm : ∀ j < t, R (if j = e then s1 else alg (scr.sub radd rneg (ξ k a_g) (ξ j a_g)))
+        intro j hj
+        by_cases hje : j = e
+        · rw [if_pos hje]; exact hR.one_mem
+        · rw [if_neg hje]; exact halg.map_mem _ (hO.add_mem _ _ (hξ k hk a_g) (hO.neg_mem _ (hξ j hj a_g)))
+      rw [scr.prod_zero_of_factor R s0 s1 sadd sneg smul hR t k hk _ hpm hz_k,
+          SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ hwm]
+  set q : ℕ → γ := fun e => if e < t then choice (fun qe => ΛG qe ∧ ∀ k < t, η k qe = if k = e then alg C else s0) else g0 with hq_def
+  refine ⟨q, ?_⟩
+  intro e he; rw [hq_def, if_pos he]
+  exact choice.spec (fun qe => ΛG qe ∧ ∀ k < t, η k qe = if k = e then alg C else s0) (hsingle e he)
+
+-- ============================================================================
+-- SECTION 4: Simultaneous `s0`-Eliminators `ν` (`RibetFirstOrder.lean:185-192`)
+-- ============================================================================
+
++ ribet.exists_s0_eliminators
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (t w_cnt s0_cnt s_cnt : ℕ)
+    (η : ℕ → γ → β)
+    (hη_hom : ∀ e < t, ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e))
+    (N : (ℕ → γ) → Prop)
+    (hN_mem : ∀ v, N v → ∀ j < w_cnt + s0_cnt + s_cnt, ΛG (v j))
+    (hN_zero : N (fun _ => g0))
+    (hN_add : ∀ u v, N u → N v → N (fun j => gadd (u j) (v j)))
+    (hN_smul : ∀ a v, ΛG a → N v → N (fun j => gmul a (v j)))
+    (hsingle : ∀ e < t, ∀ j < s0_cnt,
+      ∃ m, N m ∧ ∀ l < s0_cnt, η e (m (w_cnt + l)) = if l = j then s1 else s0) :
+    ∃ ν : ℕ → ℕ → γ, ∀ i < s0_cnt, N (ν i) ∧
+      ∀ e < t, ∀ l < s0_cnt, η e (ν i (w_cnt + l)) = if l = i then s1 else s0
+  have hN_sum : ∀ (k : ℕ) (f : ℕ → ℕ → γ), (∀ u < k, N (f u)) → N (fun col => scr.sum g0 gadd k (fun u => f u col))
+    apply nat.induct (fun k => ∀ (f : ℕ → ℕ → γ), (∀ u < k, N (f u)) → N (fun col => scr.sum g0 gadd k (fun u => f u col)))
+    · intro f _; have h0 : (fun col => scr.sum g0 gadd 0 (fun u => f u col)) = (fun _ => g0) := by ext col; rw [scr.sum.zero]
+      rw [h0]; exact hN_zero
+    · intro k ihk f hf
+      have hs : (fun col => scr.sum g0 gadd (k + 1) (fun u => f u col)) =
+          (fun col => gadd (scr.sum g0 gadd k (fun u => f u col)) (f k col)) := by ext col; rw [scr.sum.succ]
+      rw [hs]; exact hN_add _ _ (ihk f (fun u hu => hf u (by omega))) (hf k (by omega))
+  have hfor_i : ∀ i < s0_cnt, ∃ vi, N vi ∧ ∀ e < t, ∀ l < s0_cnt, η e (vi (w_cnt + l)) = if l = i then s1 else s0
+    intro i hi
+    have hgen : ∀ k, k ≤ t → ∃ vi, N vi ∧ ∀ e < k, ∀ l < s0_cnt, η e (vi (w_cnt + l)) = if l = i then s1 else s0
+      apply nat.induct (fun k => k ≤ t → ∃ vi, N vi ∧ ∀ e < k, ∀ l < s0_cnt, η e (vi (w_cnt + l)) = if l = i then s1 else s0)
+      · intro _; exact ⟨fun _ => g0, hN_zero, fun e he => by omega⟩
+      · intro k ihk hkt
+        obtain ⟨w, hw_N, hw_η⟩ := ihk (by omega)
+        set m : ℕ → ℕ → γ := fun j => if j < s0_cnt then choice (fun mj => N mj ∧ ∀ l < s0_cnt, η k (mj (w_cnt + l)) = if l = j then s1 else s0) else (fun _ => g0) with hm_def
+        have hm : ∀ j < s0_cnt, N (m j) ∧ ∀ l < s0_cnt, η k (m j (w_cnt + l)) = if l = j then s1 else s0
+          intro j hj; rw [hm_def, if_pos hj]
+          exact choice.spec (fun mj => N mj ∧ ∀ l < s0_cnt, η k (mj (w_cnt + l)) = if l = j then s1 else s0) (hsingle k (by omega) j hj)
+        set coeff_j : ℕ → γ := fun j => scr.sub gadd gneg (if j = i then g1 else g0) (w (w_cnt + j)) with hcj_def
+        have hcj_mem : ∀ j < s0_cnt, ΛG (coeff_j j)
+          intro j hj; rw [hcj_def]
+          apply ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG
+          · by_cases hji : j = i
+            · rw [if_pos hji]; exact hG.one_mem
+            · rw [if_neg hji]; exact hG.zero_mem
+          · exact hN_mem w hw_N (w_cnt + j) (by omega)
+        set corr : ℕ → γ := fun col => scr.sum g0 gadd s0_cnt (fun j => gmul (coeff_j j) (m j col)) with hcorr_def
+        have hcorr_N : N corr
+          rw [hcorr_def]
+          apply hN_sum s0_cnt (fun j col => gmul (coeff_j j) (m j col))
+          intro j hj; exact hN_smul (coeff_j j) (m j) (hcj_mem j hj) (hm j hj).1
+        refine ⟨fun col => gadd (w col) (corr col), hN_add w corr hw_N hcorr_N, ?_⟩
+        intro e he l hl
+        have hw_l := hN_mem w hw_N (w_cnt + l) (by omega)
+        have hcorr_l := hN_mem corr hcorr_N (w_cnt + l) (by omega)
+        have hterm_mem : ∀ j < s0_cnt, ΛG (gmul (coeff_j j) (m j (w_cnt + l))) :=
+          fun j hj => hG.mul_mem _ _ (hcj_mem j hj) (hN_mem (m j) (hm j hj).1 (w_cnt + l) (by omega))
+        rw [(hη_hom e (by omega)).map_add _ _ hw_l hcorr_l, hcorr_def,
+            ribet.nchom_map_sum ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (η e) (hη_hom e (by omega)) s0_cnt _ hterm_mem]
+        by_cases hek : e < k
+        · have hcz : ∀ j < s0_cnt, η e (gmul (coeff_j j) (m j (w_cnt + l))) = s0
+            intro j hj
+            rw [(hη_hom e (by omega)).map_mul _ _ (hcj_mem j hj) (hN_mem (m j) (hm j hj).1 (w_cnt + l) (by omega)), hcj_def,
+                ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) (η e) (hη_hom e (by omega)) _ _
+                  (by by_cases hji : j = i; (rw [if_pos hji]; exact hG.one_mem); (rw [if_neg hji]; exact hG.zero_mem))
+                  (hN_mem w hw_N (w_cnt + j) (by omega)),
+                hw_η e hek j hj]
+            have h1 : η e (if j = i then g1 else g0) = if j = i then s1 else s0
+              by_cases hji : j = i
+              · rw [if_pos hji, if_pos hji, (hη_hom e (by omega)).map_one]
+              · rw [if_neg hji, if_neg hji, (hη_hom e (by omega)).map_zero]
+            rw [h1]; unfold scr.sub
+            have hdm : R (if j = i then s1 else s0) := by
+              by_cases hji : j = i
+              · rw [if_pos hji]; exact hR.one_mem
+              · rw [if_neg hji]; exact hR.zero_mem
+            rw [SubCommRing.add_neg R s0 s1 sadd sneg smul hR _ hdm,
+                SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ ((hη_hom e (by omega)).map_mem _ (hN_mem (m j) (hm j hj).1 (w_cnt + l) (by omega)))]
+          rw [scr.sum_zero_all R s0 s1 sadd sneg smul hR s0_cnt _ hcz,
+              SubCommRing.add_zero R s0 s1 sadd sneg smul hR _ ((hη_hom e (by omega)).map_mem _ hw_l),
+              hw_η e hek l hl]
+        · have heq : e = k := by omega
+          rw [heq]
+          have hterm_eq : ∀ j < s0_cnt, η k (gmul (coeff_j j) (m j (w_cnt + l))) =
+              if j = l then scr.sub sadd sneg (if l = i then s1 else s0) (η k (w (w_cnt + l))) else s0
+            intro j hj
+            rw [(hη_hom k (by omega)).map_mul _ _ (hcj_mem j hj) (hN_mem (m j) (hm j hj).1 (w_cnt + l) (by omega)),
+                (hm j hj).2 l hl]
+            by_cases hjl : j = l
+            · rw [if_pos hjl, if_pos hjl.symm,
+                  SubCommRing.mul_one R s0 s1 sadd sneg smul hR _ ((hη_hom k (by omega)).map_mem _ (hcj_mem j hj)),
+                  hcj_def, hjl,
+                  ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) (η k) (hη_hom k (by omega)) _ _
+                    (by by_cases hli : l = i; (rw [if_pos hli]; exact hG.one_mem); (rw [if_neg hli]; exact hG.zero_mem))
+                    hw_l]
+              by_cases hli : l = i
+              · rw [if_pos hli, if_pos hli, (hη_hom k (by omega)).map_one]
+              · rw [if_neg hli, if_neg hli, (hη_hom k (by omega)).map_zero]
+            · have hlj : l ≠ j := by intro h; exact hjl h.symm
+              rw [if_neg hlj, if_neg hjl, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ ((hη_hom k (by omega)).map_mem _ (hcj_mem j hj))]
+          have hδ_R : R (if l = i then s1 else s0) := by
+            by_cases hli : l = i
+            · rw [if_pos hli]; exact hR.one_mem
+            · rw [if_neg hli]; exact hR.zero_mem
+          have hwl_R := (hη_hom k (by omega)).map_mem _ hw_l
+          have hsub_R : R (scr.sub sadd sneg (if l = i then s1 else s0) (η k (w (w_cnt + l))))
+            unfold scr.sub; exact hR.add_mem _ _ hδ_R (hR.neg_mem _ hwl_R)
+          have hll : l = l := rfl
+          have hzero_j : ∀ j < s0_cnt, j ≠ l → (if j = l then scr.sub sadd sneg (if l = i then s1 else s0) (η k (w (w_cnt + l))) else s0) = s0 :=
+            fun j hj hne => if_neg hne
+          have hat_l : R (if l = l then scr.sub sadd sneg (if l = i then s1 else s0) (η k (w (w_cnt + l))) else s0) := by
+            rw [if_pos hll]; exact hsub_R
+          rw [scr.sum_congr s0 sadd s0_cnt _ _ hterm_eq,
+              scr.sum_single R s0 s1 sadd sneg smul hR s0_cnt l hl (fun j => if j = l then scr.sub sadd sneg (if l = i then s1 else s0) (η k (w (w_cnt + l))) else s0) hat_l hzero_j, if_pos hll]
+          unfold scr.sub
+          rw [hR.add_comm _ _ hδ_R (hR.neg_mem _ hwl_R), ← hR.add_assoc _ _ _ hwl_R (hR.neg_mem _ hwl_R) hδ_R,
+              SubCommRing.add_neg R s0 s1 sadd sneg smul hR _ hwl_R, hR.zero_add _ hδ_R]
+    exact hgen t (by omega)
+  set ν : ℕ → ℕ → γ := fun i => if i < s0_cnt then choice (fun vi => N vi ∧ ∀ e < t, ∀ l < s0_cnt, η e (vi (w_cnt + l)) = if l = i then s1 else s0) else (fun _ => g0) with hν_def
+  refine ⟨ν, ?_⟩
+  intro i hi; rw [hν_def, if_pos hi]
+  exact choice.spec (fun vi => N vi ∧ ∀ e < t, ∀ l < s0_cnt, η e (vi (w_cnt + l)) = if l = i then s1 else s0) (hfor_i i hi)
+
+-- ============================================================================
+-- SECTION 5: Block-Triangular + Schur Complement Determinant (`RibetFirstOrder:210-218`)
+-- ============================================================================
+
++ ribet.det_M_eta
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hO : SubCommRing O r0 r1 radd rneg rmul)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (t w_cnt s0_cnt s_cnt : ℕ)
+    (C : α) (hC : O C)
+    (o_val : ℕ → α) (ho_val : ∀ v < w_cnt, O (o_val v))
+    (o_op : ℕ → γ) (ho_op : ∀ v < w_cnt, ΛG (o_op v))
+    (η : ℕ → γ → β)
+    (hη_hom : ∀ e < t, ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e))
+    (hη_o : ∀ e < t, ∀ v < w_cnt, η e (o_op v) = alg (o_val v))
+    (q : ℕ → γ) (hq_mem : ∀ e < t, ΛG (q e))
+    (hq_η : ∀ e < t, ∀ k < t, η k (q e) = if k = e then alg C else s0)
+    (ν : ℕ → ℕ → γ)
+    (hν_mem : ∀ i < s0_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (ν i col))
+    (hν_η : ∀ e < t, ∀ i < s0_cnt, ∀ j < s0_cnt, η e (ν i (w_cnt + j)) = if j = i then s1 else s0)
+    (w' : ℕ → ℕ → ℕ → γ)
+    (hw'_mem : ∀ e < t, ∀ u < s_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (w' e u col))
+    (M : ℕ → ℕ → γ)
+    (hM_w : ∀ v < w_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), M v col = if col = v then o_op v else g0)
+    (hM_s0 : ∀ i < s0_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), M (w_cnt + i) col = ν i col)
+    (hM_s : ∀ u < s_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt),
+      M (w_cnt + (s0_cnt + u)) col = scr.sum g0 gadd t (fun e' => gmul (q e') (w' e' u col)))
+    (e : ℕ) (he : e < t) :
+    rmat.det s0 s1 sadd sneg smul (w_cnt + (s0_cnt + s_cnt)) (fun p col => η e (M p col)) =
+      smul (alg (rmul (scr.prod r1 rmul w_cnt o_val) (scr.pow r1 rmul C s_cnt)))
+           (rmat.det s0 s1 sadd sneg smul s_cnt (fun u c =>
+             scr.sub sadd sneg (η e (w' e u (w_cnt + (s0_cnt + c))))
+               (scr.sum s0 sadd s0_cnt (fun j =>
+                 smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c))))))))
+  have hM_mem : ∀ p < w_cnt + (s0_cnt + s_cnt), ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (M p col)
+    intro p hp col hcol
+    by_cases hpw : p < w_cnt
+    · rw [hM_w p hpw col hcol]
+      by_cases hcv : col = p
+      · rw [if_pos hcv]; exact ho_op p hpw
+      · rw [if_neg hcv]; exact hG.zero_mem
+    · by_cases hps0 : p < w_cnt + s0_cnt
+      · have hp1 : p = w_cnt + (p - w_cnt) := by omega
+        rw [hp1, hM_s0 (p - w_cnt) (by omega) col hcol]; exact hν_mem (p - w_cnt) (by omega) col hcol
+      · have hp2 : p = w_cnt + (s0_cnt + (p - (w_cnt + s0_cnt))) := by omega
+        rw [hp2, hM_s (p - (w_cnt + s0_cnt)) (by omega) col hcol]
+        apply ribet.sr_sum_mem ΛG g0 g1 gadd gneg gmul
+        · exact hG
+        · intro e' he'; exact hG.mul_mem _ _ (hq_mem e' he') (hw'_mem e' he' (p - (w_cnt + s0_cnt)) (by omega) col hcol)
+  set A : ℕ → ℕ → β := fun p col => η e (M p col) with hA_def
+  have hA_val : rmat.valid R (w_cnt + (s0_cnt + s_cnt)) A
+    intro p hp col hcol; rw [hA_def]; exact (hη_hom e he).map_mem _ (hM_mem p hp col hcol)
+  -- Step 1: Block lower triangular split (`w_cnt` vs `s0_cnt + s_cnt`)
+  have hA_tr : ∀ i < w_cnt, ∀ j < s0_cnt + s_cnt, A i (w_cnt + j) = s0
+    intro i hi j hj; rw [hA_def, hM_w i hi (w_cnt + j) (by omega), if_neg (by omega), (hη_hom e he).map_zero]
+  rw [rmat.det_block_lower_tri R s0 s1 sadd sneg smul hR w_cnt (s0_cnt + s_cnt) A hA_val hA_tr]
+  -- Step 2: Top-left `w_cnt × w_cnt` block is diagonal with entries `alg (o_val v)`
+  have htl_tri : ∀ i < w_cnt, ∀ j < i, A i j = s0
+    intro i hi j hj; rw [hA_def, hM_w i hi j (by omega), if_neg (by omega), (hη_hom e he).map_zero]
+  have htl_det : rmat.det s0 s1 sadd sneg smul w_cnt A = alg (scr.prod r1 rmul w_cnt o_val)
+    rw [rmat.det_upper_tri R s0 s1 sadd sneg smul hR w_cnt A (fun i hi j hj => hA_val i (by omega) j (by omega)) htl_tri]
+    have hdg : ∀ v < w_cnt, A v v = alg (o_val v)
+      intro v hv; rw [hA_def, hM_w v hv v (by omega)]
+      have hvv : v = v := rfl
+      rw [if_pos hvv, hη_o e he v hv]
+    rw [scr.prod_congr s1 smul w_cnt _ _ hdg,
+        ← ribet.ring_hom_map_prod O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO alg halg w_cnt o_val ho_val]
+  -- Step 3: Bottom-right `(s0_cnt + s_cnt) × (s0_cnt + s_cnt)` has top-left `I_{s0_cnt}`
+  set BR : ℕ → ℕ → β := fun i j => A (w_cnt + i) (w_cnt + j) with hBR_def
+  have hBR_val : rmat.valid R (s0_cnt + s_cnt) BR
+    intro i hi j hj; rw [hBR_def]; exact hA_val (w_cnt + i) (by omega) (w_cnt + j) (by omega)
+  have hBR_id : ∀ i < s0_cnt, ∀ j < s0_cnt, BR i j = if i = j then s1 else s0
+    intro i hi j hj; rw [hBR_def, hA_def, hM_s0 i hi (w_cnt + j) (by omega), hν_η e he i hi j hj]
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij.symm]
+    · have hji : j ≠ i := by intro h; exact hij h.symm
+      rw [if_neg hij, if_neg hji]
+  have hBR_det : rmat.det s0 s1 sadd sneg smul (s0_cnt + s_cnt) BR =
+      smul (alg (scr.pow r1 rmul C s_cnt))
+           (rmat.det s0 s1 sadd sneg smul s_cnt (fun u c =>
+             scr.sub sadd sneg (η e (w' e u (w_cnt + (s0_cnt + c))))
+               (scr.sum s0 sadd s0_cnt (fun j =>
+                 smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c))))))))
+    rw [ribet.det_schur_one_block R s0 s1 sadd sneg smul hR s0_cnt s_cnt BR hBR_val hBR_id]
+    -- Compute `BR (s0_cnt + u) col' = alg C * η e (w' e u (w_cnt + col'))`
+    have hBR_s : ∀ u < s_cnt, ∀ col' < s0_cnt + s_cnt,
+        BR (s0_cnt + u) col' = smul (alg C) (η e (w' e u (w_cnt + col')))
+      intro u hu col' hcol'
+      rw [hBR_def, hA_def]
+      have hadd_eq : w_cnt + (s0_cnt + u) = w_cnt + (s0_cnt + u) := rfl
+      have hqw_mem : ∀ e' < t, ΛG (gmul (q e') (w' e' u (w_cnt + col'))) :=
+        fun e' he' => hG.mul_mem _ _ (hq_mem e' he') (hw'_mem e' he' u hu (w_cnt + col') (by omega))
+      rw [hM_s u hu (w_cnt + col') (by omega),
+          ribet.nchom_map_sum ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (η e) (hη_hom e he) t _ hqw_mem]
+      have htm : ∀ e' < t, η e (gmul (q e') (w' e' u (w_cnt + col'))) =
+          if e' = e then smul (alg C) (η e (w' e u (w_cnt + col'))) else s0
+        intro e' he'
+        rw [(hη_hom e he).map_mul _ _ (hq_mem e' he') (hw'_mem e' he' u hu (w_cnt + col') (by omega)), hq_η e' he' e he]
+        by_cases hee' : e' = e
+        · rw [if_pos hee', if_pos hee'.symm, hee']
+        · have hene : e ≠ e' := by intro h; exact hee' h.symm
+          rw [if_neg hee', if_neg hene,
+              SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ ((hη_hom e he).map_mem _ (hw'_mem e' he' u hu (w_cnt + col') (by omega)))]
+      have hsc_mem : R (smul (alg C) (η e (w' e u (w_cnt + col')))) :=
+        hR.mul_mem _ _ (halg.map_mem C hC) ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + col') (by omega)))
+      have hee : e = e := rfl
+      have hsc_at : R (if e = e then smul (alg C) (η e (w' e u (w_cnt + col'))) else s0) := by
+        rw [if_pos hee]; exact hsc_mem
+      have hsc_zero : ∀ e' < t, e' ≠ e → (if e' = e then smul (alg C) (η e (w' e u (w_cnt + col'))) else s0) = s0 :=
+        fun e' _ hne => if_neg hne
+      rw [scr.sum_congr s0 sadd t _ _ htm,
+          scr.sum_single R s0 s1 sadd sneg smul hR t e he (fun e' => if e' = e then smul (alg C) (η e (w' e u (w_cnt + col'))) else s0) hsc_at hsc_zero, if_pos hee]
+    -- Show Schur complement matrix equals `(diag (alg C)) * B_e`
+    set Be : ℕ → ℕ → β := fun u c =>
+      scr.sub sadd sneg (η e (w' e u (w_cnt + (s0_cnt + c))))
+        (scr.sum s0 sadd s0_cnt (fun j =>
+          smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c)))))) with hBe_def
+    have hBe_val : rmat.valid R s_cnt Be
+      intro u hu c hc; rw [hBe_def]; unfold scr.sub
+      refine hR.add_mem _ _ ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + (s0_cnt + c)) (by omega))) ?_
+      apply hR.neg_mem
+      apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+      intro j hj
+      exact hR.mul_mem _ _ ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + j) (by omega)))
+                           ((hη_hom e he).map_mem _ (hν_mem j hj (w_cnt + (s0_cnt + c)) (by omega)))
+    set DC : ℕ → ℕ → β := fun i j => if i = j then alg C else s0 with hDC_def
+    have hDC_val : rmat.valid R s_cnt DC
+      intro i hi j hj; rw [hDC_def]
+      by_cases hij : i = j
+      · rw [if_pos hij]; exact halg.map_mem C hC
+      · rw [if_neg hij]; exact hR.zero_mem
+    have hschur_eq : ∀ u < s_cnt, ∀ c < s_cnt,
+        scr.sub sadd sneg (BR (s0_cnt + u) (s0_cnt + c))
+          (scr.sum s0 sadd s0_cnt (fun j => smul (BR (s0_cnt + u) j) (BR j (s0_cnt + c)))) =
+        rmat.mul s0 sadd smul s_cnt DC Be u c
+      intro u hu c hc
+      have hmul_dc : rmat.mul s0 sadd smul s_cnt DC Be u c = smul (alg C) (Be u c)
+        unfold rmat.mul
+        have htm : ∀ k < s_cnt, smul (DC u k) (Be k c) = if k = u then smul (alg C) (Be u c) else s0
+          intro k hk; rw [hDC_def]
+          by_cases hku : k = u
+          · rw [if_pos hku, if_pos hku.symm, hku]
+          · have huk : u ≠ k := by intro h; exact hku h.symm
+            rw [if_neg hku, if_neg huk, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hBe_val k hk c hc)]
+        have huu : u = u := rfl
+        have hdc_at : R (if u = u then smul (alg C) (Be u c) else s0) := by
+          rw [if_pos huu]; exact hR.mul_mem _ _ (halg.map_mem C hC) (hBe_val u hu c hc)
+        have hdc_zero : ∀ k < s_cnt, k ≠ u → (if k = u then smul (alg C) (Be u c) else s0) = s0 :=
+          fun k _ hne => if_neg hne
+        rw [scr.sum_congr s0 sadd s_cnt _ _ htm,
+            scr.sum_single R s0 s1 sadd sneg smul hR s_cnt u hu (fun k => if k = u then smul (alg C) (Be u c) else s0) hdc_at hdc_zero, if_pos huu]
+      rw [hmul_dc, hBe_def, hBR_s u hu (s0_cnt + c) (by omega)]
+      have hinner_mem : ∀ j < s0_cnt, R (smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c))))) :=
+        fun j hj => hR.mul_mem _ _ ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + j) (by omega)))
+                                   ((hη_hom e he).map_mem _ (hν_mem j hj (w_cnt + (s0_cnt + c)) (by omega)))
+      have hsum_fac : scr.sum s0 sadd s0_cnt (fun j => smul (BR (s0_cnt + u) j) (BR j (s0_cnt + c))) =
+          smul (alg C) (scr.sum s0 sadd s0_cnt (fun j => smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c))))))
+        have htm : ∀ j < s0_cnt, smul (BR (s0_cnt + u) j) (BR j (s0_cnt + c)) =
+            smul (alg C) (smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c)))))
+          intro j hj
+          rw [hBR_s u hu j (by omega), hBR_def, hA_def, hM_s0 j hj (w_cnt + (s0_cnt + c)) (by omega)]
+          apply hR.mul_assoc
+          · exact halg.map_mem C hC
+          · exact (hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + j) (by omega))
+          · exact (hη_hom e he).map_mem _ (hν_mem j hj (w_cnt + (s0_cnt + c)) (by omega))
+        rw [scr.sum_congr s0 sadd s0_cnt _ _ htm,
+            scr.sum_scale_left R s0 s1 sadd sneg smul hR (alg C) (halg.map_mem C hC) s0_cnt _ hinner_mem]
+      rw [hsum_fac]; unfold scr.sub
+      have ha1 := (hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + (s0_cnt + c)) (by omega))
+      have ha2 := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ hinner_mem
+      rw [← SubCommRing.mul_neg R s0 s1 sadd sneg smul hR (alg C) _ (halg.map_mem C hC) ha2,
+          ← hR.left_distrib (alg C) _ _ (halg.map_mem C hC) ha1 (hR.neg_mem _ ha2)]
+    rw [rmat.det_congr s0 s1 sadd sneg smul s_cnt (fun i j => scr.sub sadd sneg (BR (s0_cnt + i) (s0_cnt + j)) (scr.sum s0 sadd s0_cnt (fun k => smul (BR (s0_cnt + i) k) (BR k (s0_cnt + j))))) (rmat.mul s0 sadd smul s_cnt DC Be) hschur_eq,
+        rmat.det_mul R s0 s1 sadd sneg smul hR s_cnt DC Be hDC_val hBe_val]
+    have hDC_tri : ∀ i < s_cnt, ∀ j < i, DC i j = s0 := fun i hi j hj => by rw [hDC_def, if_neg (by omega)]
+    have hDC_diag : ∀ i < s_cnt, DC i i = alg C := fun i hi => by rw [hDC_def]; have hii : i = i := rfl; rw [if_pos hii]
+    rw [rmat.det_upper_tri R s0 s1 sadd sneg smul hR s_cnt DC hDC_val hDC_tri,
+        scr.prod_congr s1 smul s_cnt (fun i => DC i i) (fun _ => alg C) hDC_diag,
+        ribet.scr_prod_const R s0 s1 sadd sneg smul hR (alg C) (halg.map_mem C hC) s_cnt,
+        ← SubRingHom.map_pow O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO alg halg C hC s_cnt]
+  have hBe_det_mem : R (rmat.det s0 s1 sadd sneg smul s_cnt (fun u c =>
+      scr.sub sadd sneg (η e (w' e u (w_cnt + (s0_cnt + c))))
+        (scr.sum s0 sadd s0_cnt (fun j =>
+          smul (η e (w' e u (w_cnt + j))) (η e (ν j (w_cnt + (s0_cnt + c))))))))
+    apply rmat.det_mem R s0 s1 sadd sneg smul hR s_cnt
+    intro u hu c hc; unfold scr.sub
+    refine hR.add_mem _ _ ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + (s0_cnt + c)) (by omega))) ?_
+    apply hR.neg_mem
+    apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+    intro j hj
+    exact hR.mul_mem _ _ ((hη_hom e he).map_mem _ (hw'_mem e he u hu (w_cnt + j) (by omega)))
+                         ((hη_hom e he).map_mem _ (hν_mem j hj (w_cnt + (s0_cnt + c)) (by omega)))
+  rw [htl_det, hBR_det,
+      ← hR.mul_assoc _ _ _ (halg.map_mem _ (scr.prod_mem O r0 r1 radd rneg rmul hO w_cnt o_val ho_val))
+                           (halg.map_mem _ (scr.pow_mem O r0 r1 radd rneg rmul hO C hC s_cnt)) hBe_det_mem,
+      ← halg.map_mul _ _ (scr.prod_mem O r0 r1 radd rneg rmul hO w_cnt o_val ho_val)
+                         (scr.pow_mem O r0 r1 radd rneg rmul hO C hC s_cnt)]
+
+-- ============================================================================
+-- SECTION 6: Recursive `t`-Fold Product-of-Sums Assembly & Product Valuation
+-- ============================================================================
+
+-- Avoids dependent `Finset.pi`: given a family `f_ch ∈ S` with `f_ch * β ∈ J_id` and
+-- `f_ch y = base y * ∏_{e < t} term e (ch e)` for every choice function `ch : ℕ → ℕ`
+-- (`ch e < m e`), builds `F ∈ S` with `F * β ∈ J_id` and
+-- `F y = base y * ∏_{e < t} (∑_{u < m e} term e u)`!
++ ribet.exists_prod_sum_f
+    (L : ε → Prop) (l0 l1 : ε) (ladd : ε → ε → ε) (lneg : ε → ε) (lmul : ε → ε → ε)
+    (hL : SubCommRing L l0 l1 ladd lneg lmul)
+    (X_cnt t : ℕ)
+    (S J_id : (ℕ → ε) → Prop)
+    (hS_zero : S (fun _ => l0))
+    (hS_add : ∀ f1 f2, S f1 → S f2 → S (fun y => ladd (f1 y) (f2 y)))
+    (hJ_zero : J_id (fun _ => l0))
+    (hJ_add : ∀ f1 f2, J_id f1 → J_id f2 → J_id (fun y => ladd (f1 y) (f2 y)))
+    (hJ_ext : ∀ f1 f2, (∀ y, f1 y = f2 y) → J_id f1 → J_id f2)
+    (β_fn : ℕ → ε) (hβ_mem : ∀ y, L (β_fn y))
+    (hS_mem : ∀ f, S f → ∀ y, L (f y))
+    (base : ℕ → ε) (hbase_mem : ∀ y < X_cnt, L (base y))
+    (m : ℕ → ℕ) (term : ℕ → ℕ → ε) (hterm_mem : ∀ e < t, ∀ u < m e, L (term e u))
+    (hstep : ∀ ch : ℕ → ℕ, (∀ e < t, ch e < m e) →
+      ∃ f : ℕ → ε, S f ∧ J_id (fun y => lmul (f y) (β_fn y)) ∧
+        ∀ y < X_cnt, f y = lmul (base y) (scr.prod l1 lmul t (fun e => term e (ch e)))) :
+    ∃ F : ℕ → ε, S F ∧ J_id (fun y => lmul (F y) (β_fn y)) ∧
+      ∀ y < X_cnt, F y = lmul (base y) (scr.prod l1 lmul t (fun e => scr.sum l0 ladd (m e) (fun u => term e u)))
+  have hS_sum : ∀ (k : ℕ) (G : ℕ → ℕ → ε), (∀ u < k, S (G u)) → S (fun y => scr.sum l0 ladd k (fun u => G u y))
+    apply nat.induct (fun k => ∀ (G : ℕ → ℕ → ε), (∀ u < k, S (G u)) → S (fun y => scr.sum l0 ladd k (fun u => G u y)))
+    · intro G _; have h0 : (fun y => scr.sum l0 ladd 0 (fun u => G u y)) = (fun _ => l0) := by ext y; rw [scr.sum.zero]
+      rw [h0]; exact hS_zero
+    · intro k ihk G hG
+      have hs : (fun y => scr.sum l0 ladd (k + 1) (fun u => G u y)) = (fun y => ladd (scr.sum l0 ladd k (fun u => G u y)) (G k y)) := by ext y; rw [scr.sum.succ]
+      rw [hs]; exact hS_add _ _ (ihk G (fun u hu => hG u (by omega))) (hG k (by omega))
+  have hJ_sum : ∀ (k : ℕ) (G : ℕ → ℕ → ε), (∀ u < k, S (G u)) → (∀ u < k, J_id (fun y => lmul (G u y) (β_fn y))) →
+      J_id (fun y => lmul (scr.sum l0 ladd k (fun u => G u y)) (β_fn y))
+    apply nat.induct (fun k => ∀ (G : ℕ → ℕ → ε), (∀ u < k, S (G u)) → (∀ u < k, J_id (fun y => lmul (G u y) (β_fn y))) →
+      J_id (fun y => lmul (scr.sum l0 ladd k (fun u => G u y)) (β_fn y)))
+    · intro G _ _
+      apply hJ_ext (fun _ => l0) _ ?_ hJ_zero
+      intro y; rw [scr.sum.zero, SubCommRing.zero_mul L l0 l1 ladd lneg lmul hL _ (hβ_mem y)]
+    · intro k ihk G hGS hGJ
+      have h1 := ihk G (fun u hu => hGS u (by omega)) (fun u hu => hGJ u (by omega))
+      have h2 := hJ_add _ _ h1 (hGJ k (by omega))
+      apply hJ_ext _ _ ?_ h2
+      intro y; rw [scr.sum.succ]
+      exact (SubCommRing.right_distrib L l0 l1 ladd lneg lmul hL _ _ _
+        (scr.sum_mem L l0 l1 ladd lneg lmul hL k (fun u => G u y) (fun u hu => hS_mem _ (hGS u (by omega)) y))
+        (hS_mem _ (hGS k (by omega)) y) (hβ_mem y)).symm
+  -- Inductive claim over `k ≤ t`
+  have hgen : ∀ k, k ≤ t → ∀ tail : ℕ → ℕ, (∀ e, k ≤ e → e < t → tail e < m e) →
+      ∃ F : ℕ → ε, S F ∧ J_id (fun y => lmul (F y) (β_fn y)) ∧
+        ∀ y < X_cnt, F y = lmul (base y)
+          (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun u => term e u) else term e (tail e)))
+    apply nat.induct (fun k => k ≤ t → ∀ tail : ℕ → ℕ, (∀ e, k ≤ e → e < t → tail e < m e) →
+      ∃ F : ℕ → ε, S F ∧ J_id (fun y => lmul (F y) (β_fn y)) ∧
+        ∀ y < X_cnt, F y = lmul (base y)
+          (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun u => term e u) else term e (tail e))))
+    · intro _ tail htail
+      obtain ⟨F, hFS, hFJ, hFval⟩ := hstep tail (fun e he => htail e (by omega) he)
+      refine ⟨F, hFS, hFJ, ?_⟩
+      intro y hy; rw [hFval y hy]
+      have hcon : ∀ e < t, term e (tail e) = if e < 0 then scr.sum l0 ladd (m e) (fun u => term e u) else term e (tail e) :=
+        fun e he => by rw [if_neg (by omega)]
+      rw [scr.prod_congr l1 lmul t _ _ hcon]
+    · intro k ihk hkt tail htail
+      -- For each `u < m k`, apply IH to `tail_u`
+      have hhex : ∀ u < m k, ∃ Fu : ℕ → ε, S Fu ∧ J_id (fun y => lmul (Fu y) (β_fn y)) ∧
+          ∀ y < X_cnt, Fu y = lmul (base y)
+            (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+              else term e (if e = k then u else tail e)))
+        intro u hu
+        have htail_u : ∀ e, k ≤ e → e < t → (if e = k then u else tail e) < m e
+          intro e he1 he2
+          by_cases hek : e = k
+          · rw [if_pos hek, hek]; exact hu
+          · rw [if_neg hek]; exact htail e (by omega) he2
+        exact ihk (by omega) (fun e => if e = k then u else tail e) htail_u
+      set Fu : ℕ → ℕ → ε := fun u => if u < m k then choice (fun f => S f ∧ J_id (fun y => lmul (f y) (β_fn y)) ∧
+          ∀ y < X_cnt, f y = lmul (base y)
+            (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+              else term e (if e = k then u else tail e)))) else (fun _ => l0) with hFu_def
+      have hFu : ∀ u < m k, S (Fu u) ∧ J_id (fun y => lmul (Fu u y) (β_fn y)) ∧
+          ∀ y < X_cnt, Fu u y = lmul (base y)
+            (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+              else term e (if e = k then u else tail e)))
+        intro u hu; rw [hFu_def, if_pos hu]
+        exact choice.spec (fun f => S f ∧ J_id (fun y => lmul (f y) (β_fn y)) ∧
+          ∀ y < X_cnt, f y = lmul (base y)
+            (scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+              else term e (if e = k then u else tail e)))) (hhex u hu)
+      refine ⟨fun y => scr.sum l0 ladd (m k) (fun u => Fu u y),
+              hS_sum (m k) Fu (fun u hu => (hFu u hu).1),
+              hJ_sum (m k) Fu (fun u hu => (hFu u hu).1) (fun u hu => (hFu u hu).2.1), ?_⟩
+      intro y hy
+      -- Factor `∏_{e < t}` around `e = k`!
+      set pre := scr.prod l1 lmul k (fun e => scr.sum l0 ladd (m e) (fun v => term e v)) with hpre_def
+      set rem := t - (k + 1)
+      set post := scr.prod l1 lmul rem (fun a => term (k + 1 + a) (tail (k + 1 + a))) with hpost_def
+      have hpre_L : L pre
+        rw [hpre_def]
+        apply scr.prod_mem L l0 l1 ladd lneg lmul hL k
+        intro e he
+        apply scr.sum_mem L l0 l1 ladd lneg lmul hL (m e)
+        intro v hv; exact hterm_mem e (by omega) v hv
+      have hpost_L : L post
+        rw [hpost_def]
+        apply scr.prod_mem L l0 l1 ladd lneg lmul hL rem
+        intro a ha; exact hterm_mem (k + 1 + a) (by omega) _ (htail (k + 1 + a) (by omega) (by omega))
+      have ht_split : t = k + (1 + rem) := by omega
+      have hsplit_any : ∀ (val_k : ε), L val_k →
+          scr.prod l1 lmul t (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+            else if e = k then val_k else term e (tail e)) =
+          lmul (lmul pre post) val_k
+        intro val_k hvk
+        have hfm : ∀ e < k + (1 + rem), L (if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+            else if e = k then val_k else term e (tail e))
+          intro e he
+          by_cases h1 : e < k
+          · rw [if_pos h1]
+            apply scr.sum_mem L l0 l1 ladd lneg lmul hL (m e)
+            intro v hv; exact hterm_mem e (by omega) v hv
+          · rw [if_neg h1]
+            by_cases h2 : e = k
+            · rw [if_pos h2]; exact hvk
+            · rw [if_neg h2]; exact hterm_mem e (by omega) _ (htail e (by omega) (by omega))
+        have hfm2 : ∀ a < 1 + rem, L (if k + a < k then scr.sum l0 ladd (m (k + a)) (fun v => term (k + a) v)
+            else if k + a = k then val_k else term (k + a) (tail (k + a))) :=
+          fun a ha => hfm (k + a) (by omega)
+        rw [ht_split, scr.prod_split L l0 l1 ladd lneg lmul hL k (1 + rem) _ hfm,
+            scr.prod_split L l0 l1 ladd lneg lmul hL 1 rem _ hfm2]
+        have hp1 : scr.prod l1 lmul k (fun e => if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+            else if e = k then val_k else term e (tail e)) = pre
+          rw [hpre_def]; apply scr.prod_congr; intro e he; rw [if_pos he]
+        have hp2 : scr.prod l1 lmul 1 (fun a => if k + a < k then scr.sum l0 ladd (m (k + a)) (fun v => term (k + a) v)
+            else if k + a = k then val_k else term (k + a) (tail (k + a))) = val_k
+          have h10 : 1 = 0 + 1 := by omega
+          rw [h10, scr.prod_succ, scr.prod_zero, if_neg (by omega), if_pos (by omega), hL.one_mul val_k hvk]
+        have hp3 : scr.prod l1 lmul rem (fun a => if k + (1 + a) < k then scr.sum l0 ladd (m (k + (1 + a))) (fun v => term (k + (1 + a)) v)
+            else if k + (1 + a) = k then val_k else term (k + (1 + a)) (tail (k + (1 + a)))) = post
+          rw [hpost_def]; apply scr.prod_congr; intro a ha
+          rw [if_neg (by omega), if_neg (by omega)]
+          have heq : k + (1 + a) = k + 1 + a := by omega
+          rw [heq]
+        rw [hp1, hp2, hp3, hL.mul_comm val_k post hvk hpost_L, ← hL.mul_assoc pre post val_k hpre_L hpost_L hvk]
+      -- Rewrite LHS sum using `hsplit_any`
+      have hterm_u : ∀ u < m k, Fu u y = lmul (lmul (base y) (lmul pre post)) (term k u)
+        intro u hu
+        rw [(hFu u hu).2.2 y hy]
+        have hcon : ∀ e < t, (if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+            else term e (if e = k then u else tail e)) =
+            (if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+            else if e = k then term k u else term e (tail e))
+          intro e he
+          by_cases h1 : e < k
+          · rw [if_pos h1, if_pos h1]
+          · rw [if_neg h1, if_neg h1]
+            by_cases h2 : e = k
+            · rw [if_pos h2, if_pos h2, h2]
+            · rw [if_neg h2, if_neg h2]
+        rw [scr.prod_congr l1 lmul t _ _ hcon, hsplit_any (term k u) (hterm_mem k (by omega) u hu),
+            ← hL.mul_assoc (base y) (lmul pre post) (term k u) (hbase_mem y hy) (hL.mul_mem pre post hpre_L hpost_L) (hterm_mem k (by omega) u hu)]
+      have htk_mem : ∀ u < m k, L (term k u) := fun u hu => hterm_mem k (by omega) u hu
+      have hsumk_L : L (scr.sum l0 ladd (m k) (fun u => term k u)) :=
+        scr.sum_mem L l0 l1 ladd lneg lmul hL (m k) _ htk_mem
+      rw [scr.sum_congr l0 ladd (m k) _ _ hterm_u,
+          scr.sum_scale_left L l0 l1 ladd lneg lmul hL _ (hL.mul_mem _ _ (hbase_mem y hy) (hL.mul_mem pre post hpre_L hpost_L)) (m k) _ htk_mem,
+          hL.mul_assoc (base y) (lmul pre post) _ (hbase_mem y hy) (hL.mul_mem pre post hpre_L hpost_L) hsumk_L,
+          ← hsplit_any _ hsumk_L]
+      have hcon2 : ∀ e < t, (if e < k then scr.sum l0 ladd (m e) (fun v => term e v)
+          else if e = k then scr.sum l0 ladd (m k) (fun u => term k u) else term e (tail e)) =
+          (if e < k + 1 then scr.sum l0 ladd (m e) (fun u => term e u) else term e (tail e))
+        intro e he
+        by_cases h1 : e < k
+        · rw [if_pos h1, if_pos (by omega)]
+        · rw [if_neg h1]
+          by_cases h2 : e = k
+          · rw [if_pos h2, if_pos (by omega), h2]
+          · rw [if_neg h2, if_neg (by omega)]
+      rw [scr.prod_congr l1 lmul t _ _ hcon2]
+  obtain ⟨F, hFS, hFJ, hFval⟩ := hgen t (by omega) (fun _ => 0) (fun e he1 he2 => by omega)
+  refine ⟨F, hFS, hFJ, ?_⟩
+  intro y hy; rw [hFval y hy]
+  have hcon : ∀ e < t, (if e < t then scr.sum l0 ladd (m e) (fun u => term e u) else term e 0) =
+      scr.sum l0 ladd (m e) (fun u => term e u) := fun e he => if_pos he
+  rw [scr.prod_congr l1 lmul t _ _ hcon]
+
+-- Valuation of a finite product of nonzero DVR elements
++ ribet.add_val_prod
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (n : ℕ) (f : ℕ → α) (hf : ∀ i < n, O (f i)) (hf0 : ∀ i < n, f i ≠ r0) :
+    scr.prod r1 rmul n f ≠ r0 ∧
+    fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul n f) =
+      scr.sum 0 (fun a b => a + b) n (fun i => fitd.add_val O r0 r1 rmul pi (f i))
+  have hO := hD.val.dom.ring
+  have hgen : ∀ k, (∀ i < k, O (f i)) → (∀ i < k, f i ≠ r0) →
+      scr.prod r1 rmul k f ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul k f) =
+        scr.sum 0 (fun a b => a + b) k (fun i => fitd.add_val O r0 r1 rmul pi (f i))
+    apply nat.induct (fun k => (∀ i < k, O (f i)) → (∀ i < k, f i ≠ r0) →
+      scr.prod r1 rmul k f ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (scr.prod r1 rmul k f) =
+        scr.sum 0 (fun a b => a + b) k (fun i => fitd.add_val O r0 r1 rmul pi (f i)))
+    · intro _ _; rw [scr.prod_zero, scr.sum.zero, fitd.add_val_one O r0 r1 radd rneg rmul pi hD]
+      exact ⟨hD.val.dom.one_ne_zero, rfl⟩
+    · intro k ihk hfk hfk0
+      obtain ⟨hpk0, hpkv⟩ := ihk (fun i hi => hfk i (by omega)) (fun i hi => hfk0 i (by omega))
+      have hpk_O := scr.prod_mem O r0 r1 radd rneg rmul hO k f (fun i hi => hfk i (by omega))
+      have hfk_O := hfk k (by omega)
+      have hfk_ne0 := hfk0 k (by omega)
+      rw [scr.prod_succ, scr.sum.succ]
+      have hm0 : rmul (scr.prod r1 rmul k f) (f k) ≠ r0
+        intro h0
+        have hd := hD.val.dom.mul_eq_zero _ _ hpk_O hfk_O h0
+        cases hd with h1 h2
+        · exact hpk0 h1
+        · exact hfk_ne0 h2
+      refine ⟨hm0, ?_⟩
+      rw [fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ hpk_O hfk_O hpk0 hfk_ne0, hpkv]
+  exact hgen n hf hf0
+
+-- ============================================================================
+-- SECTION 7: DVR Unit Perturbation, Single `s0`-Eliminator & Per-Character Block
+-- ============================================================================
+
+-- In a DVR, `unit + nonunit` (where `add_val nonunit ≥ 1`) is still a unit
+-- (`RibetFirstOrder.lean:181-182`).
++ ribet.dvr_unit_add_nonunit
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (u x : α) (hu : scr.is_unit O r1 rmul u) (hx : O x)
+    (hx_nonunit : x = r0 ∨ 1 ≤ fitd.add_val O r0 r1 rmul pi x) :
+    scr.is_unit O r1 rmul (radd u x)
+  have hO := hD.val.dom.ring
+  by_cases hx0 : x = r0
+  · rw [hx0, SubCommRing.add_zero O r0 r1 radd rneg rmul hO u hu.1]; exact hu
+  · have hx1 : 1 ≤ fitd.add_val O r0 r1 rmul pi x
+      cases hx_nonunit with h0 h1
+      · exfalso; exact hx0 h0
+      · exact h1
+    have hu0 : u ≠ r0
+      intro h0; obtain ⟨_, v, hv, huv⟩ := hu
+      rw [h0, SubCommRing.zero_mul O r0 r1 radd rneg rmul hO v hv] at huv
+      exact hD.val.dom.one_ne_zero huv.symm
+    have hvu : fitd.add_val O r0 r1 rmul pi u = 0 :=
+      (fitd.add_val_eq_zero_iff_unit O r0 r1 radd rneg rmul pi hD u hu.1 hu0).mpr hu
+    have hux0 : radd u x ≠ r0
+      intro h0
+      have hxu : x = rneg u
+        have h1 : radd (rneg u) (radd u x) = radd (rneg u) r0 := by rw [h0]
+        rw [← hO.add_assoc _ u x (hO.neg_mem u hu.1) hu.1 hx, hO.neg_add u hu.1,
+            hO.zero_add x hx, SubCommRing.add_zero O r0 r1 radd rneg rmul hO _ (hO.neg_mem u hu.1)] at h1
+        exact h1
+      have hvn := (fitd.add_val_neg O r0 r1 radd rneg rmul pi hD u hu.1 hu0).2
+      rw [← hxu] at hvn; omega
+    have hv0 : fitd.add_val O r0 r1 rmul pi (radd u x) = 0
+      by_contra hne
+      have hge1 : 1 ≤ fitd.add_val O r0 r1 rmul pi (radd u x) := by omega
+      have hpi_v : fitd.add_val O r0 r1 rmul pi pi = 1 := fitd.add_val_pi O r0 r1 radd rneg rmul pi hD
+      have hpi_ux : scr.dvd O rmul pi (radd u x) :=
+        (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD pi (radd u x) hD.pi_mem (hO.add_mem u x hu.1 hx) hD.pi_ne_zero hux0).mpr (by omega)
+      have hpi_x : scr.dvd O rmul pi x :=
+        (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD pi x hD.pi_mem hx hD.pi_ne_zero hx0).mpr (by omega)
+      obtain ⟨q1, hq1, hq1e⟩ := hpi_ux
+      obtain ⟨q2, hq2, hq2e⟩ := hpi_x
+      have hpi_u : scr.dvd O rmul pi u
+        refine ⟨scr.sub radd rneg q1 q2, hO.add_mem q1 (rneg q2) hq1 (hO.neg_mem q2 hq2), ?_⟩
+        unfold scr.sub
+        rw [hO.left_distrib pi q1 (rneg q2) hD.pi_mem hq1 (hO.neg_mem q2 hq2),
+            SubCommRing.mul_neg O r0 r1 radd rneg rmul hO pi q2 hD.pi_mem hq2,
+            ← hq1e, ← hq2e, hO.add_assoc u x (rneg x) hu.1 hx (hO.neg_mem x hx),
+            SubCommRing.add_neg O r0 r1 radd rneg rmul hO x hx,
+            SubCommRing.add_zero O r0 r1 radd rneg rmul hO u hu.1]
+      have hle := (fitd.dvd_iff_add_val_le O r0 r1 radd rneg rmul pi hD pi u hD.pi_mem hu.1 hD.pi_ne_zero hu0).mp hpi_u
+      omega
+    exact (fitd.add_val_eq_zero_iff_unit O r0 r1 radd rneg rmul pi hD (radd u x) (hO.add_mem u x hu.1 hx) hux0).mp hv0
+
+-- `RibetFirstOrder.lean:185-189`:
+-- From `fitd.mem_of_forall_form_eq_zero` and the `s`-uniqueness hypothesis,
+-- for each character `e < t` and `j < s0_cnt`, construct `m ∈ N` with
+-- `η e (m (w_cnt + l)) = δ_{l, j}` for all `l < s0_cnt`.
++ ribet.exists_s0_single
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (ιΛ : β → γ) (hι : ribet.SubNCRingHom R s0 s1 sadd sneg smul ΛG g0 g1 gadd gneg gmul ιΛ)
+    (w_cnt s0_cnt s_cnt : ℕ)
+    (ηe : γ → β) (hη : ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul ηe)
+    (hη_ι : ∀ c, R c → ηe (ιΛ c) = c)
+    (z : δ → ℕ → α) (hz : ∀ g, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) (z g))
+    (x_gen : ℕ → δ)
+    (N : (ℕ → γ) → Prop)
+    (hN_mem : ∀ v, N v → ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (v col))
+    (hN_zero : N (fun _ => g0))
+    (hN_add : ∀ u v, N u → N v → N (fun col => gadd (u col) (v col)))
+    (hN_neg : ∀ u, N u → N (fun col => gneg (u col)))
+    (hN_smul : ∀ a v, ΛG a → N v → N (fun col => gmul a (v col)))
+    (p : α) (hp : O p) (hp0 : p ≠ r0)
+    (hN_p : ∀ u, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) u →
+      N (fun col => ιΛ (alg (rmul p (u col)))))
+    (hN_hx : ∀ i < w_cnt + (s0_cnt + s_cnt),
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen i) col))) (if col = i then g1 else g0)))
+    -- `s`-uniqueness on `forms_mod_lift` of the `s0` image of `N`
+    (huniq : ∀ (Φ_s0 : (ℕ → α) → (ℕ → β)) (N_s0 : (ℕ → β) → Prop),
+      (∀ u col, Φ_s0 u col = if col < s0_cnt then alg (u (w_cnt + col)) else s0) →
+      (∀ y, N_s0 y ↔ fitd.vec_mem R s0 s0_cnt y ∧ ∃ w, N w ∧ ∀ col < s0_cnt, y col = ηe (w (w_cnt + col))) →
+      ∀ c, fitd.forms_mod_lift O r0 radd rneg rmul (w_cnt + (s0_cnt + s_cnt)) Φ_s0 z N_s0 p c →
+        (∀ u < s_cnt, scr.dvd O rmul p (c (x_gen (w_cnt + (s0_cnt + u))))) →
+        ∀ g, scr.dvd O rmul p (c g))
+    (j : ℕ) (hj : j < s0_cnt) :
+    ∃ m, N m ∧ ∀ l < s0_cnt, ηe (m (w_cnt + l)) = if l = j then s1 else s0
+  have hO := hD.val.dom.ring
+  set n := w_cnt + (s0_cnt + s_cnt) with hn_def
+  set Φ_s0 : (ℕ → α) → (ℕ → β) := fun u col => if col < s0_cnt then alg (u (w_cnt + col)) else s0 with hΦ_def
+  set N_s0 : (ℕ → β) → Prop := fun y => fitd.vec_mem R s0 s0_cnt y ∧ ∃ w, N w ∧ ∀ col < s0_cnt, y col = ηe (w (w_cnt + col)) with hNs0_def
+  have hΦ_lin : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul)
+      (fitd.vec_mem R s0 s0_cnt) (fitd.vec_add sadd) (fun a w => fitd.vec_smul smul (alg a) w) Φ_s0
+    refine ⟨?_, ?_, ?_⟩
+    · intro u hu; refine ⟨?_, ?_⟩
+      · intro col hcol; rw [hΦ_def, if_pos hcol]; exact halg.map_mem _ (hu.1 (w_cnt + col) (by omega))
+      · intro col hcol; rw [hΦ_def, if_neg (by omega)]
+    · intro u v hu hv; ext col; rw [hΦ_def]; unfold fitd.vec_add
+      by_cases hc : col < s0_cnt
+      · rw [if_pos hc, if_pos hc, if_pos hc]
+        exact halg.map_add _ _ (hu.1 (w_cnt + col) (by omega)) (hv.1 (w_cnt + col) (by omega))
+      · rw [if_neg hc, if_neg hc, if_neg hc, hR.zero_add s0 hR.zero_mem]
+    · intro a u ha hu; ext col; rw [hΦ_def]; unfold fitd.vec_smul
+      by_cases hc : col < s0_cnt
+      · rw [if_pos hc, if_pos hc]
+        exact halg.map_mul a _ ha (hu.1 (w_cnt + col) (by omega))
+      · rw [if_neg hc, if_neg hc, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (halg.map_mem a ha)]
+  have hNs0_sub : fitd.is_submod R (fitd.vec_mem R s0 s0_cnt) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) N_s0
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro y hy; rw [hNs0_def] at hy; exact hy.1
+    · rw [hNs0_def]; refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s0_cnt).zero_mem, fun _ => g0, hN_zero, ?_⟩
+      intro col _; unfold fitd.vec_zero; exact hη.map_zero.symm
+    · intro y1 y2 hy1 hy2; rw [hNs0_def] at hy1; rw [hNs0_def] at hy2; rw [hNs0_def]
+      obtain ⟨hy1m, w1, hw1N, hw1e⟩ := hy1
+      obtain ⟨hy2m, w2, hw2N, hw2e⟩ := hy2
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s0_cnt).add_mem y1 y2 hy1m hy2m,
+              fun col => gadd (w1 col) (w2 col), hN_add w1 w2 hw1N hw2N, ?_⟩
+      intro col hcol; unfold fitd.vec_add
+      rw [hw1e col hcol, hw2e col hcol, hη.map_add _ _ (hN_mem w1 hw1N (w_cnt + col) (by omega)) (hN_mem w2 hw2N (w_cnt + col) (by omega))]
+    · intro y hy; rw [hNs0_def] at hy; rw [hNs0_def]
+      obtain ⟨hym, w, hwN, hwe⟩ := hy
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s0_cnt).neg_mem y hym,
+              fun col => gneg (w col), hN_neg w hwN, ?_⟩
+      intro col hcol; unfold fitd.vec_neg
+      rw [hwe col hcol, ribet.nchom_map_neg ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ (hN_mem w hwN (w_cnt + col) (by omega))]
+    · intro a y ha hy; rw [hNs0_def] at hy; rw [hNs0_def]
+      obtain ⟨hym, w, hwN, hwe⟩ := hy
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s0_cnt).smul_mem a y ha hym,
+              fun col => gmul (ιΛ a) (w col), hN_smul (ιΛ a) w (hι.map_mem a ha) hwN, ?_⟩
+      intro col hcol; unfold fitd.vec_smul
+      rw [hwe col hcol, hη.map_mul _ _ (hι.map_mem a ha) (hN_mem w hwN (w_cnt + col) (by omega)), hη_ι a ha]
+  have hpN : ∀ u, fitd.vec_mem O r0 n u → N_s0 (Φ_s0 (fitd.vec_smul rmul p u))
+    intro u hu; rw [hNs0_def]
+    refine ⟨hΦ_lin.1 _ ((fitd.omod_vec O r0 r1 radd rneg rmul hO n).smul_mem p u hp hu),
+            fun col => ιΛ (alg (rmul p (u col))), hN_p u hu, ?_⟩
+    intro col hcol; rw [hΦ_def, if_pos hcol, hη_ι _ (halg.map_mem _ (hO.mul_mem p _ hp (hu.1 (w_cnt + col) (by omega))))]
+    unfold fitd.vec_smul; trivial
+  -- Apply `fitd.mem_of_forall_form_eq_zero` to `v = z (x_gen (w_cnt + j))`
+  have hv_mem_Ns0 : N_s0 (Φ_s0 (z (x_gen (w_cnt + j))))
+    apply fitd.mem_of_forall_form_eq_zero O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg n s0_cnt Φ_s0 hΦ_lin N_s0 hNs0_sub p hp hp0 hpN (z (x_gen (w_cnt + j))) (hz (x_gen (w_cnt + j)))
+    intro w hw hkill
+    set c : δ → α := fun g => vmat.dot r0 radd rmul n (z g) w with hc_def
+    have hc_fml : fitd.forms_mod_lift O r0 radd rneg rmul n Φ_s0 z N_s0 p c
+      refine ⟨fun g => by rw [hc_def]; exact fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1,
+              w, hw, hkill, ?_⟩
+      intro g; rw [hc_def]; unfold scr.sub
+      have hdm := fitd.dot_mem O r0 r1 radd rneg rmul hO n (z g) w (hz g).1 hw.1
+      rw [SubCommRing.add_neg O r0 r1 radd rneg rmul hO _ hdm]
+      exact ⟨r0, hO.zero_mem, (SubCommRing.mul_zero O r0 r1 radd rneg rmul hO p hp).symm⟩
+    have hc_s : ∀ u < s_cnt, scr.dvd O rmul p (c (x_gen (w_cnt + (s0_cnt + u))))
+      intro u hu; rw [hc_def]
+      apply hkill (z (x_gen (w_cnt + (s0_cnt + u)))) (hz _)
+      rw [hNs0_def]
+      have hzu := hz (x_gen (w_cnt + (s0_cnt + u)))
+      refine ⟨hΦ_lin.1 _ hzu,
+              fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen (w_cnt + (s0_cnt + u))) col))) (if col = w_cnt + (s0_cnt + u) then g1 else g0),
+              hN_hx (w_cnt + (s0_cnt + u)) (by omega), ?_⟩
+      intro col hcol
+      rw [hΦ_def, if_pos hcol, if_neg (by omega),
+          ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ g0
+            (hι.map_mem _ (halg.map_mem _ (hzu.1 (w_cnt + col) (by omega)))) hG.zero_mem,
+          hη_ι _ (halg.map_mem _ (hzu.1 (w_cnt + col) (by omega))), hη.map_zero]
+      unfold scr.sub
+      rw [SubCommRing.neg_zero R s0 s1 sadd sneg smul hR,
+          SubCommRing.add_zero R s0 s1 sadd sneg smul hR _ (halg.map_mem _ (hzu.1 (w_cnt + col) (by omega)))]
+    have hall := huniq Φ_s0 N_s0 (fun u col => by rw [hΦ_def]) (fun y => by rw [hNs0_def]; exact Iff.rfl) c hc_fml hc_s
+    have hgj := hall (x_gen (w_cnt + j))
+    rw [hc_def] at hgj; exact hgj
+  rw [hNs0_def] at hv_mem_Ns0
+  obtain ⟨_, w1, hw1N, hw1_eq⟩ := hv_mem_Ns0
+  -- Take `m = w1 - (v(z(x_gen(w_cnt + j))) - e_{w_cnt + j}) ∈ N`!
+  set diff_j : ℕ → γ := fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen (w_cnt + j)) col))) (if col = w_cnt + j then g1 else g0) with hdj_def
+  have hdj_N : N diff_j := by rw [hdj_def]; exact hN_hx (w_cnt + j) (by omega)
+  refine ⟨fun col => gadd (w1 col) (gneg (diff_j col)), hN_add w1 _ hw1N (hN_neg diff_j hdj_N), ?_⟩
+  intro l hl
+  have hw1_l := hN_mem w1 hw1N (w_cnt + l) (by omega)
+  have hdj_l := hN_mem diff_j hdj_N (w_cnt + l) (by omega)
+  have hz_l := halg.map_mem _ ((hz (x_gen (w_cnt + j))).1 (w_cnt + l) (by omega))
+  have hδ_g : ΛG (if w_cnt + l = w_cnt + j then g1 else g0) := by
+    by_cases hlj : w_cnt + l = w_cnt + j
+    · rw [if_pos hlj]; exact hG.one_mem
+    · rw [if_neg hlj]; exact hG.zero_mem
+  have hδ_eq : ηe (if w_cnt + l = w_cnt + j then g1 else g0) = if l = j then s1 else s0
+    by_cases hlj : l = j
+    · rw [if_pos hlj, if_pos (by omega), hη.map_one]
+    · rw [if_neg hlj, if_neg (by omega), hη.map_zero]
+  have hδ_R : R (if l = j then s1 else s0) := by
+    by_cases hlj : l = j
+    · rw [if_pos hlj]; exact hR.one_mem
+    · rw [if_neg hlj]; exact hR.zero_mem
+  have hw1_val : ηe (w1 (w_cnt + l)) = alg (z (x_gen (w_cnt + j)) (w_cnt + l))
+    have h1 := (hw1_eq l hl).symm; rw [hΦ_def, if_pos hl] at h1; exact h1
+  rw [hη.map_add _ _ hw1_l (hG.neg_mem _ hdj_l),
+      ribet.nchom_map_neg ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ hdj_l,
+      hw1_val, hdj_def,
+      ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ _ (hι.map_mem _ hz_l) hδ_g,
+      hη_ι _ hz_l, hδ_eq]
+  unfold scr.sub
+  rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hz_l (hR.neg_mem _ hδ_R),
+      SubCommRing.neg_neg R s0 s1 sadd sneg smul hR _ hδ_R,
+      ← hR.add_assoc _ _ _ hz_l (hR.neg_mem _ hz_l) hδ_R,
+      SubCommRing.add_neg R s0 s1 sadd sneg smul hR _ hz_l, hR.zero_add _ hδ_R]
+
+-- `RibetFirstOrder.lean:193-205`:
+-- For a fixed character `e < t`, applies `ribet.exists_mem_fitting_ideal_block` +
+-- `fitd.fitting_sup_smul_top_le` to the Schur-projected image `N_e` of `N` modulo
+-- `I_e = {x ∈ R | Q ((∏_{u < st e} X u) * x)}`, yielding `Γ_e, d_e, ζ_e` with:
+--   `c0 Γ_e ≠ 0`, `add_val (c0 Γ_e) ≤ b_e + (len_e + s_cnt) * add_val C`,
+--   `Γ_e * (∏_{a < len_e} X (st_e + a)) = d_e + ζ_e`,
+--   `d_e ∈ Fitt_{s_cnt}(N_e)`, and `Q ((∏_{u < st_e} X u) * ζ_e)`!
++ ribet.exists_char_fitting_block
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (c0 : β → α) (hc0 : SubRingHom R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul c0)
+    (hc0_alg : ∀ a, O a → c0 (alg a) = a)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (ιΛ : β → γ) (hι : ribet.SubNCRingHom R s0 s1 sadd sneg smul ΛG g0 g1 gadd gneg gmul ιΛ)
+    (J w_cnt s0_cnt s_cnt : ℕ)
+    (X : ℕ → β) (hX_mem : ∀ j < J, R (X j)) (hX_c0 : ∀ j < J, c0 (X j) = r0)
+    (Q : β → Prop) (hQ : fitd.is_submod R R s0 sadd sneg smul Q)
+    (st_e len_e : ℕ) (ty_pred : ℕ → Prop)
+    (hleJ : st_e + len_e ≤ J)
+    (hty_mem : ∀ j < J, ty_pred j ↔ (st_e ≤ j ∧ j < st_e + len_e))
+    (hQ_prev : ∀ i < J, i < st_e → Q (smul (scr.prod s1 smul st_e X) (X i)))
+    (ηe : γ → β) (hη : ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul ηe)
+    (hη_ι : ∀ c, R c → ηe (ιΛ c) = c)
+    (z : δ → ℕ → α) (hz : ∀ g, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) (z g))
+    (x_gen : ℕ → δ)
+    (ν : ℕ → ℕ → γ)
+    (hν_mem : ∀ i < s0_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (ν i col))
+    (hν_η : ∀ i < s0_cnt, ∀ l < s0_cnt, ηe (ν i (w_cnt + l)) = if l = i then s1 else s0)
+    (N : (ℕ → γ) → Prop)
+    (hN_mem : ∀ v, N v → ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (v col))
+    (hN_zero : N (fun _ => g0))
+    (hN_add : ∀ u v, N u → N v → N (fun col => gadd (u col) (v col)))
+    (hN_neg : ∀ u, N u → N (fun col => gneg (u col)))
+    (hN_smul : ∀ a v, ΛG a → N v → N (fun col => gmul a (v col)))
+    (p C : α) (hp : O p) (hp0 : p ≠ r0) (hC : O C) (hC0 : C ≠ r0)
+    (τ1 τ2 φ1 φ2 : ℕ → δ) (b_e : ℕ)
+    (ε1_op ε2_op : ℕ → γ) (ε1_val ε2_val : ℕ → α)
+    (hε_mem : ∀ j < J, ΛG (ε1_op j) ∧ ΛG (ε2_op j))
+    (hε_val : ∀ j < J, O (ε1_val j) ∧ O (ε2_val j) ∧
+      ηe (ε1_op j) = alg (ε1_val j) ∧ ηe (ε2_op j) = alg (ε2_val j) ∧
+      scr.dvd O rmul p (scr.sub radd rneg (ε1_val j) r1) ∧
+      scr.dvd O rmul p (scr.sub radd rneg (ε2_val j) r1))
+    (hN_p : ∀ u, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) u →
+      N (fun col => ιΛ (alg (rmul p (u col)))))
+    (hN_hx : ∀ i < w_cnt + (s0_cnt + s_cnt),
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen i) col))) (if col = i then g1 else g0)))
+    (hN_tau1 : ∀ j < J,
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (τ1 j) col))) (gmul (ιΛ (X j)) (gmul (ε1_op j) (ιΛ (alg (z (φ1 j) col)))))))
+    (hN_tau2 : ∀ j < J,
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (τ2 j) col))) (gmul (ιΛ (X j)) (gmul (ε2_op j) (ιΛ (alg (z (φ2 j) col)))))))
+    -- Triangle-cost hypothesis on `forms_mod_lift` of any `K` containing the Schur image `N_e`
+    (htri_cost : ∀ (Φ_e : (ℕ → α) → (ℕ → β)) (K : (ℕ → β) → Prop),
+      (∀ u col, Φ_e u col = if col < s_cnt then
+        scr.sub sadd sneg (alg (u (w_cnt + (s0_cnt + col))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+        else s0) →
+      (∀ w, N w → K (fun col => if col < s_cnt then
+        scr.sub sadd sneg (ηe (w (w_cnt + (s0_cnt + col))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+        else s0)) →
+      ribet.has_triangle_cost O r0 r1 radd rneg rmul
+        (fitd.forms_mod_lift O r0 radd rneg rmul (w_cnt + (s0_cnt + s_cnt)) Φ_e z K p)
+        J ty_pred τ1 τ2 φ1 φ2 p C b_e) :
+    ∃ (G d_e ζ_e : β),
+      R G ∧ R d_e ∧ R ζ_e ∧
+      c0 G ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 G) ≤ b_e + (len_e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul G (scr.prod s1 smul len_e (fun a => X (st_e + a))) ∧
+      Q (smul (scr.prod s1 smul st_e X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (ηe (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e
+  have hO := hD.val.dom.ring
+  set n := w_cnt + (s0_cnt + s_cnt) with hn_def
+  set A_proj : (ℕ → γ) → (ℕ → β) := fun w col => if col < s_cnt then
+    scr.sub sadd sneg (ηe (w (w_cnt + (s0_cnt + col))))
+      (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+    else s0 with hAp_def
+  set Φ_e : (ℕ → α) → (ℕ → β) := fun u col => if col < s_cnt then
+    scr.sub sadd sneg (alg (u (w_cnt + (s0_cnt + col))))
+      (scr.sum s0 sadd s0_cnt (fun l => smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+    else s0 with hΦ_def
+  set N_e : (ℕ → β) → Prop := fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+    y col = scr.sub sadd sneg (ηe (w (w_cnt + (s0_cnt + col))))
+      (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))) with hNe_def
+  set I_e : β → Prop := fun r => R r ∧ Q (smul (scr.prod s1 smul st_e X) r) with hIe_def
+  set K_e : (ℕ → β) → Prop := fitd.sub_sup (fitd.vec_add sadd) N_e (fitd.vec_ideal_box R s0 s_cnt I_e) with hKe_def
+  have hXst_R : R (scr.prod s1 smul st_e X) :=
+    scr.prod_mem R s0 s1 sadd sneg smul hR st_e X (fun i hi => hX_mem i (by omega))
+  -- Check `A_proj` membership and linearity on `N`
+  have hAp_mem : ∀ w, (∀ col < n, ΛG (w col)) → fitd.vec_mem R s0 s_cnt (A_proj w)
+    intro w hw; refine ⟨?_, ?_⟩
+    · intro col hcol; rw [hAp_def, if_pos hcol]; unfold scr.sub
+      apply hR.add_mem
+      · exact hη.map_mem _ (hw (w_cnt + (s0_cnt + col)) (by omega))
+      · apply hR.neg_mem
+        apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+        intro l hl; exact hR.mul_mem _ _ (hη.map_mem _ (hw (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+    · intro col hcol; rw [hAp_def, if_neg (by omega)]
+  have hAp_of_v : ∀ u, fitd.vec_mem O r0 n u → A_proj (fun col => ιΛ (alg (u col))) = Φ_e u
+    intro u hu; ext col; rw [hAp_def, hΦ_def]
+    by_cases hc : col < s_cnt
+    · rw [if_pos hc, if_pos hc, hη_ι _ (halg.map_mem _ (hu.1 (w_cnt + (s0_cnt + col)) (by omega)))]
+      have hcon : ∀ l < s0_cnt, smul (ηe (ιΛ (alg (u (w_cnt + l))))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+          smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))) :=
+        fun l hl => by rw [hη_ι _ (halg.map_mem _ (hu.1 (w_cnt + l) (by omega)))]
+      rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon]
+    · rw [if_neg hc, if_neg hc]
+  have hΦ_lin : fitd.is_olin O (fitd.vec_mem O r0 n) (fitd.vec_add radd) (fitd.vec_smul rmul)
+      (fitd.vec_mem R s0 s_cnt) (fitd.vec_add sadd) (fun a w => fitd.vec_smul smul (alg a) w) Φ_e
+    refine ⟨?_, ?_, ?_⟩
+    · intro u hu; rw [← hAp_of_v u hu]
+      apply hAp_mem; intro col hcol; exact hι.map_mem _ (halg.map_mem _ (hu.1 col hcol))
+    · intro u v hu hv; ext col; rw [hΦ_def]; unfold fitd.vec_add
+      by_cases hc : col < s_cnt
+      · rw [if_pos hc, if_pos hc, if_pos hc]
+        have hu1 := halg.map_mem _ (hu.1 (w_cnt + (s0_cnt + col)) (by omega))
+        have hv1 := halg.map_mem _ (hv.1 (w_cnt + (s0_cnt + col)) (by omega))
+        have htm_u : ∀ l < s0_cnt, R (smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+          fun l hl => hR.mul_mem _ _ (halg.map_mem _ (hu.1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        have htm_v : ∀ l < s0_cnt, R (smul (alg (v (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+          fun l hl => hR.mul_mem _ _ (halg.map_mem _ (hv.1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        have hsu := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm_u
+        have hsv := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm_v
+        have hsum_add : scr.sum s0 sadd s0_cnt (fun l => smul (alg (radd (u (w_cnt + l)) (v (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+            sadd (scr.sum s0 sadd s0_cnt (fun l => smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+                 (scr.sum s0 sadd s0_cnt (fun l => smul (alg (v (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+          have hcon : ∀ l < s0_cnt, smul (alg (radd (u (w_cnt + l)) (v (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+              sadd (smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+                   (smul (alg (v (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+            intro l hl
+            rw [halg.map_add _ _ (hu.1 (w_cnt + l) (by omega)) (hv.1 (w_cnt + l) (by omega)),
+                SubCommRing.right_distrib R s0 s1 sadd sneg smul hR _ _ _
+                  (halg.map_mem _ (hu.1 (w_cnt + l) (by omega))) (halg.map_mem _ (hv.1 (w_cnt + l) (by omega)))
+                  (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))]
+          rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon,
+              scr.sum_add R s0 s1 sadd sneg smul hR s0_cnt _ _ htm_u htm_v]
+        rw [halg.map_add _ _ (hu.1 (w_cnt + (s0_cnt + col)) (by omega)) (hv.1 (w_cnt + (s0_cnt + col)) (by omega)), hsum_add]
+        unfold scr.sub
+        rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hsu hsv,
+            hR.add_assoc _ _ _ hu1 hv1 (hR.add_mem _ _ (hR.neg_mem _ hsu) (hR.neg_mem _ hsv)),
+            ← hR.add_assoc _ _ _ hv1 (hR.neg_mem _ hsu) (hR.neg_mem _ hsv),
+            hR.add_comm _ _ hv1 (hR.neg_mem _ hsu),
+            hR.add_assoc _ _ _ (hR.neg_mem _ hsu) hv1 (hR.neg_mem _ hsv),
+            ← hR.add_assoc _ _ _ hu1 (hR.neg_mem _ hsu) (hR.add_mem _ _ hv1 (hR.neg_mem _ hsv))]
+      · rw [if_neg hc, if_neg hc, if_neg hc, hR.zero_add s0 hR.zero_mem]
+    · intro a u ha hu; ext col; rw [hΦ_def]; unfold fitd.vec_smul
+      by_cases hc : col < s_cnt
+      · rw [if_pos hc, if_pos hc]
+        have haR := halg.map_mem a ha
+        have hu1 := halg.map_mem _ (hu.1 (w_cnt + (s0_cnt + col)) (by omega))
+        have htm_u : ∀ l < s0_cnt, R (smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+          fun l hl => hR.mul_mem _ _ (halg.map_mem _ (hu.1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        have hsu := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm_u
+        have hsum_sc : scr.sum s0 sadd s0_cnt (fun l => smul (alg (rmul a (u (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+            smul (alg a) (scr.sum s0 sadd s0_cnt (fun l => smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+          have hcon : ∀ l < s0_cnt, smul (alg (rmul a (u (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+              smul (alg a) (smul (alg (u (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+            intro l hl
+            rw [halg.map_mul a _ ha (hu.1 (w_cnt + l) (by omega))]
+            apply hR.mul_assoc; · exact haR
+            · exact halg.map_mem _ (hu.1 (w_cnt + l) (by omega))
+            · exact hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega))
+          rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon,
+              scr.sum_scale_left R s0 s1 sadd sneg smul hR (alg a) haR s0_cnt _ htm_u]
+        rw [halg.map_mul a _ ha (hu.1 (w_cnt + (s0_cnt + col)) (by omega)), hsum_sc]
+        unfold scr.sub
+        rw [← SubCommRing.mul_neg R s0 s1 sadd sneg smul hR (alg a) _ haR hsu,
+            ← hR.left_distrib (alg a) _ _ haR hu1 (hR.neg_mem _ hsu)]
+      · rw [if_neg hc, if_neg hc, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (halg.map_mem a ha)]
+  -- `N_e` is an `R`-submodule of `R^{s_cnt}`
+  have hNe_sub : fitd.is_submod R (fitd.vec_mem R s0 s_cnt) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) N_e
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro y hy; rw [hNe_def] at hy; exact hy.1
+    · rw [hNe_def]; refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s_cnt).zero_mem, fun _ => g0, hN_zero, ?_⟩
+      intro col hcol; unfold fitd.vec_zero; rw [hη.map_zero]
+      have hz : ∀ l < s0_cnt, smul s0 (ηe (ν l (w_cnt + (s0_cnt + col)))) = s0 :=
+        fun l hl => SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+      rw [scr.sum_zero_all R s0 s1 sadd sneg smul hR s0_cnt _ hz]; unfold scr.sub
+      rw [SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, hR.zero_add s0 hR.zero_mem]
+    · intro y1 y2 hy1 hy2; rw [hNe_def] at hy1; rw [hNe_def] at hy2; rw [hNe_def]
+      obtain ⟨hy1m, w1, hw1N, hw1e⟩ := hy1
+      obtain ⟨hy2m, w2, hw2N, hw2e⟩ := hy2
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s_cnt).add_mem y1 y2 hy1m hy2m,
+              fun col => gadd (w1 col) (w2 col), hN_add w1 w2 hw1N hw2N, ?_⟩
+      intro col hcol; unfold fitd.vec_add; rw [hw1e col hcol, hw2e col hcol]
+      have ha1 := hη.map_mem _ (hN_mem w1 hw1N (w_cnt + (s0_cnt + col)) (by omega))
+      have ha2 := hη.map_mem _ (hN_mem w2 hw2N (w_cnt + (s0_cnt + col)) (by omega))
+      have htm1 : ∀ l < s0_cnt, R (smul (ηe (w1 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+        fun l hl => hR.mul_mem _ _ (hη.map_mem _ (hN_mem w1 hw1N (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+      have htm2 : ∀ l < s0_cnt, R (smul (ηe (w2 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+        fun l hl => hR.mul_mem _ _ (hη.map_mem _ (hN_mem w2 hw2N (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+      have hs1 := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm1
+      have hs2 := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm2
+      have hsum_add : scr.sum s0 sadd s0_cnt (fun l => smul (ηe (gadd (w1 (w_cnt + l)) (w2 (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+          sadd (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w1 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+               (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w2 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+        have hcon : ∀ l < s0_cnt, smul (ηe (gadd (w1 (w_cnt + l)) (w2 (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+            sadd (smul (ηe (w1 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+                 (smul (ηe (w2 (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+          intro l hl
+          rw [hη.map_add _ _ (hN_mem w1 hw1N (w_cnt + l) (by omega)) (hN_mem w2 hw2N (w_cnt + l) (by omega)),
+              SubCommRing.right_distrib R s0 s1 sadd sneg smul hR _ _ _
+                (hη.map_mem _ (hN_mem w1 hw1N (w_cnt + l) (by omega))) (hη.map_mem _ (hN_mem w2 hw2N (w_cnt + l) (by omega)))
+                (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))]
+        rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon, scr.sum_add R s0 s1 sadd sneg smul hR s0_cnt _ _ htm1 htm2]
+      rw [hη.map_add _ _ (hN_mem w1 hw1N (w_cnt + (s0_cnt + col)) (by omega)) (hN_mem w2 hw2N (w_cnt + (s0_cnt + col)) (by omega)), hsum_add]
+      unfold scr.sub
+      rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hs1 hs2,
+          hR.add_assoc _ _ _ ha1 ha2 (hR.add_mem _ _ (hR.neg_mem _ hs1) (hR.neg_mem _ hs2)),
+          ← hR.add_assoc _ _ _ ha2 (hR.neg_mem _ hs1) (hR.neg_mem _ hs2),
+          hR.add_comm _ _ ha2 (hR.neg_mem _ hs1),
+          hR.add_assoc _ _ _ (hR.neg_mem _ hs1) ha2 (hR.neg_mem _ hs2),
+          ← hR.add_assoc _ _ _ ha1 (hR.neg_mem _ hs1) (hR.add_mem _ _ ha2 (hR.neg_mem _ hs2))]
+    · intro y hy; rw [hNe_def] at hy; rw [hNe_def]
+      obtain ⟨hym, w, hwN, hwe⟩ := hy
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s_cnt).neg_mem y hym,
+              fun col => gneg (w col), hN_neg w hwN, ?_⟩
+      intro col hcol; unfold fitd.vec_neg; rw [hwe col hcol]
+      have ha1 := hη.map_mem _ (hN_mem w hwN (w_cnt + (s0_cnt + col)) (by omega))
+      have htm1 : ∀ l < s0_cnt, R (smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+        fun l hl => hR.mul_mem _ _ (hη.map_mem _ (hN_mem w hwN (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+      have hs1 := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm1
+      have hsum_neg : scr.sum s0 sadd s0_cnt (fun l => smul (ηe (gneg (w (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+          sneg (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+        have hcon : ∀ l < s0_cnt, smul (ηe (gneg (w (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+            sneg (smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+          intro l hl
+          rw [ribet.nchom_map_neg ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ (hN_mem w hwN (w_cnt + l) (by omega)),
+              SubCommRing.neg_mul R s0 s1 sadd sneg smul hR _ _ (hη.map_mem _ (hN_mem w hwN (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))]
+        rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon, scr.sum_neg R s0 s1 sadd sneg smul hR s0_cnt _ htm1]
+      rw [ribet.nchom_map_neg ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ (hN_mem w hwN (w_cnt + (s0_cnt + col)) (by omega)), hsum_neg]
+      unfold scr.sub
+      rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ ha1 (hR.neg_mem _ hs1)]
+    · intro a y ha hy; rw [hNe_def] at hy; rw [hNe_def]
+      obtain ⟨hym, w, hwN, hwe⟩ := hy
+      refine ⟨(fitd.omod_vec R s0 s1 sadd sneg smul hR s_cnt).smul_mem a y ha hym,
+              fun col => gmul (ιΛ a) (w col), hN_smul (ιΛ a) w (hι.map_mem a ha) hwN, ?_⟩
+      intro col hcol; unfold fitd.vec_smul; rw [hwe col hcol]
+      have ha1 := hη.map_mem _ (hN_mem w hwN (w_cnt + (s0_cnt + col)) (by omega))
+      have htm1 : ∀ l < s0_cnt, R (smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+        fun l hl => hR.mul_mem _ _ (hη.map_mem _ (hN_mem w hwN (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+      have hs1 := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm1
+      have hsum_sc : scr.sum s0 sadd s0_cnt (fun l => smul (ηe (gmul (ιΛ a) (w (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+          smul a (scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+        have hcon : ∀ l < s0_cnt, smul (ηe (gmul (ιΛ a) (w (w_cnt + l)))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+            smul a (smul (ηe (w (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+          intro l hl
+          rw [hη.map_mul _ _ (hι.map_mem a ha) (hN_mem w hwN (w_cnt + l) (by omega)), hη_ι a ha]
+          apply hR.mul_assoc; · exact ha
+          · exact hη.map_mem _ (hN_mem w hwN (w_cnt + l) (by omega))
+          · exact hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega))
+        rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon, scr.sum_scale_left R s0 s1 sadd sneg smul hR a ha s0_cnt _ htm1]
+      rw [hη.map_mul _ _ (hι.map_mem a ha) (hN_mem w hwN (w_cnt + (s0_cnt + col)) (by omega)), hη_ι a ha, hsum_sc]
+      unfold scr.sub
+      rw [← SubCommRing.mul_neg R s0 s1 sadd sneg smul hR a _ ha hs1,
+          ← hR.left_distrib a _ _ ha ha1 (hR.neg_mem _ hs1)]
+  -- `I_e` is an ideal of `R`, hence `K_e = N_e ⊔ (I_e • R^{s_cnt})` is an `R`-submodule
+  have hIe_sub : fitd.is_submod R R s0 sadd sneg smul I_e
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro x hx; rw [hIe_def] at hx; exact hx.1
+    · rw [hIe_def]; refine ⟨hR.zero_mem, ?_⟩
+      rw [SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ hXst_R]; exact hQ.2.1
+    · intro x y hx hy; rw [hIe_def] at hx; rw [hIe_def] at hy; rw [hIe_def]
+      refine ⟨hR.add_mem x y hx.1 hy.1, ?_⟩
+      rw [hR.left_distrib _ x y hXst_R hx.1 hy.1]; exact hQ.2.2.1 _ _ hx.2 hy.2
+    · intro x hx; rw [hIe_def] at hx; rw [hIe_def]
+      refine ⟨hR.neg_mem x hx.1, ?_⟩
+      rw [SubCommRing.mul_neg R s0 s1 sadd sneg smul hR _ x hXst_R hx.1]; exact hQ.2.2.2.1 _ hx.2
+    · intro a x ha hx; rw [hIe_def] at hx; rw [hIe_def]
+      refine ⟨hR.mul_mem a x ha hx.1, ?_⟩
+      have hcomm : smul (scr.prod s1 smul st_e X) (smul a x) = smul a (smul (scr.prod s1 smul st_e X) x)
+        rw [← hR.mul_assoc _ a x hXst_R ha hx.1, hR.mul_comm _ a hXst_R ha, hR.mul_assoc a _ x ha hXst_R hx.1]
+      rw [hcomm]; exact hQ.2.2.2.2 a _ ha hx.2
+  have hRs := fitd.omod_vec R s0 s1 sadd sneg smul hR s_cnt
+  have hbox_sub : fitd.is_submod R (fitd.vec_mem R s0 s_cnt) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) (fitd.vec_ideal_box R s0 s_cnt I_e)
+    refine ⟨fun v hv => hv.1, ⟨hRs.zero_mem, fun i _ => hIe_sub.2.1⟩, ?_, ?_, ?_⟩
+    · intro u v hu hv; exact ⟨hRs.add_mem u v hu.1 hv.1, fun i hi => hIe_sub.2.2.1 _ _ (hu.2 i hi) (hv.2 i hi)⟩
+    · intro u hu; exact ⟨hRs.neg_mem u hu.1, fun i hi => hIe_sub.2.2.2.1 _ (hu.2 i hi)⟩
+    · intro a u ha hu; exact ⟨hRs.smul_mem a u ha hu.1, fun i hi => hIe_sub.2.2.2.2 a _ ha (hu.2 i hi)⟩
+  have hKe_sub : fitd.is_submod R (fitd.vec_mem R s0 s_cnt) (fitd.vec_zero s0) (fitd.vec_add sadd) (fitd.vec_neg sneg) (fitd.vec_smul smul) K_e
+    rw [hKe_def]
+    exact fitd.is_submod_sup R s0 s1 sadd sneg smul _ _ _ _ _ hRs N_e (fitd.vec_ideal_box R s0 s_cnt I_e) hNe_sub hbox_sub
+  have hNe_Ke : ∀ y, N_e y → K_e y
+    intro y hy; rw [hKe_def]
+    exact ⟨y, fitd.vec_zero s0, hy, hbox_sub.2.1, (SubOMod.add_zero R s0 s1 sadd sneg smul _ _ _ _ _ hRs y (hNe_sub.1 y hy)).symm⟩
+  -- Helper: any `w ∈ N` maps via `A_proj w` into `N_e ⊆ K_e`
+  have hN_to_Ke : ∀ w, N w → K_e (A_proj w)
+    intro w hw; apply hNe_Ke; rw [hNe_def]
+    refine ⟨hAp_mem w (hN_mem w hw), w, hw, ?_⟩
+    intro col hcol; rw [hAp_def, if_pos hcol]
+  -- Check the 5 hypotheses of `ribet.exists_mem_fitting_ideal_block`!
+  have hI_lt : ∀ a < len_e, st_e + a < J := fun a ha => by omega
+  have hI_mono : ∀ a b, a < b → b < len_e → st_e + a < st_e + b := fun a b hab _ => by omega
+  have hI_mem : ∀ j < J, ty_pred j ↔ (∃ a < len_e, st_e + a = j)
+    intro j hj; rw [hty_mem j hj]; constructor
+    · intro ⟨h1, h2⟩; exact ⟨j - st_e, by omega, by omega⟩
+    · intro ⟨a, ha, hae⟩; omega
+  have htri_Ke : ribet.has_triangle_cost O r0 r1 radd rneg rmul
+      (fitd.forms_mod_lift O r0 radd rneg rmul n Φ_e z K_e p) J ty_pred τ1 τ2 φ1 φ2 p C b_e
+    apply htri_cost Φ_e K_e (fun u col => by rw [hΦ_def])
+    intro w hw; have h := hN_to_Ke w hw; rw [hAp_def] at h; exact h
+  have hp_Ke : ∀ u, fitd.vec_mem O r0 n u → K_e (Φ_e (fitd.vec_smul rmul p u))
+    intro u hu
+    have h1 := hN_to_Ke _ (hN_p u hu)
+    have h2 := hAp_of_v (fitd.vec_smul rmul p u) ((fitd.omod_vec O r0 r1 radd rneg rmul hO n).smul_mem p u hp hu)
+    have heq : (fun col => ιΛ (alg (fitd.vec_smul rmul p u col))) = (fun col => ιΛ (alg (rmul p (u col)))) := by ext col; unfold fitd.vec_smul; trivial
+    rw [heq] at h2; rw [← h2]; exact h1
+  have hbasis_Ke : ∀ r < s_cnt, K_e (fitd.vec_add sadd (Φ_e (z (x_gen (w_cnt + (s0_cnt + r))))) (fitd.vec_neg sneg (ribet.vec_basis s0 s1 r)))
+    intro r hr
+    set dr : ℕ → γ := fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen (w_cnt + (s0_cnt + r))) col))) (if col = w_cnt + (s0_cnt + r) then g1 else g0) with hdr_def
+    have hdr_N : N dr := by rw [hdr_def]; exact hN_hx (w_cnt + (s0_cnt + r)) (by omega)
+    have h1 := hN_to_Ke dr hdr_N
+    have heq : A_proj dr = fitd.vec_add sadd (Φ_e (z (x_gen (w_cnt + (s0_cnt + r))))) (fitd.vec_neg sneg (ribet.vec_basis s0 s1 r))
+      ext col; unfold fitd.vec_add fitd.vec_neg ribet.vec_basis; rw [hAp_def, hΦ_def]
+      by_cases hc : col < s_cnt
+      · rw [if_pos hc, if_pos hc]
+        -- On `w_cnt + l` (`l < s0_cnt`), `w_cnt + l ≠ w_cnt + (s0_cnt + r)`, so `ηe (dr (w_cnt + l)) = alg (z ...)`!
+        have hsum_eq : scr.sum s0 sadd s0_cnt (fun l => smul (ηe (dr (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+            scr.sum s0 sadd s0_cnt (fun l => smul (alg (z (x_gen (w_cnt + (s0_cnt + r))) (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+          apply scr.sum_congr; intro l hl
+          have hzl := halg.map_mem _ ((hz (x_gen (w_cnt + (s0_cnt + r)))).1 (w_cnt + l) (by omega))
+          rw [hdr_def, if_neg (by omega),
+              ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ g0 (hι.map_mem _ hzl) hG.zero_mem,
+              hη_ι _ hzl, hη.map_zero]
+          unfold scr.sub; rw [SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, SubCommRing.add_zero R s0 s1 sadd sneg smul hR _ hzl]
+        have hzc := halg.map_mem _ ((hz (x_gen (w_cnt + (s0_cnt + r)))).1 (w_cnt + (s0_cnt + col)) (by omega))
+        have hδ_g : ΛG (if w_cnt + (s0_cnt + col) = w_cnt + (s0_cnt + r) then g1 else g0) := by
+          by_cases hcr : col = r
+          · rw [if_pos (by omega)]; exact hG.one_mem
+          · rw [if_neg (by omega)]; exact hG.zero_mem
+        have hδ_eq : ηe (if w_cnt + (s0_cnt + col) = w_cnt + (s0_cnt + r) then g1 else g0) = if col = r then s1 else s0
+          by_cases hcr : col = r
+          · rw [if_pos hcr, if_pos (by omega), hη.map_one]
+          · rw [if_neg hcr, if_neg (by omega), hη.map_zero]
+        have hδ_R : R (if col = r then s1 else s0) := by
+          by_cases hcr : col = r
+          · rw [if_pos hcr]; exact hR.one_mem
+          · rw [if_neg hcr]; exact hR.zero_mem
+        have hs_R : R (scr.sum s0 sadd s0_cnt (fun l => smul (alg (z (x_gen (w_cnt + (s0_cnt + r))) (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+          apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+          intro l hl; exact hR.mul_mem _ _ (halg.map_mem _ ((hz (x_gen (w_cnt + (s0_cnt + r)))).1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        rw [hsum_eq, hdr_def,
+            ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ _ (hι.map_mem _ hzc) hδ_g,
+            hη_ι _ hzc, hδ_eq]
+        unfold scr.sub
+        rw [hR.add_assoc _ _ _ hzc (hR.neg_mem _ hδ_R) (hR.neg_mem _ hs_R),
+            hR.add_comm _ _ (hR.neg_mem _ hδ_R) (hR.neg_mem _ hs_R),
+            ← hR.add_assoc _ _ _ hzc (hR.neg_mem _ hs_R) (hR.neg_mem _ hδ_R)]
+      · rw [if_neg hc, if_neg hc, if_neg (by omega), SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, hR.zero_add s0 hR.zero_mem]
+    rw [← heq]; exact h1
+  -- Tie relations `τ1/φ1` and `τ2/φ2` modulo `p` (eliminating `ε_val - 1 = p * q`)!
+  have htie_helper : ∀ (j : ℕ), j < J → ∀ (τg φg : δ) (εop : γ) (εval : α),
+      ΛG εop → O εval → ηe εop = alg εval → scr.dvd O rmul p (scr.sub radd rneg εval r1) →
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z τg col))) (gmul (ιΛ (X j)) (gmul εop (ιΛ (alg (z φg col)))))) →
+      K_e (fitd.vec_add sadd (Φ_e (z τg)) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ_e (z φg)))))
+    intro j hj τg φg εop εval hεm hεO hεη ⟨qv, hqvO, hqv_eq⟩ hN_tie
+    -- Add `(ιΛ (X j)) * (ιΛ (alg qv)) • (p • v (z φg)) ∈ N`!
+    set w_corr : ℕ → γ := fun col => gmul (ιΛ (X j)) (gmul (ιΛ (alg qv)) (ιΛ (alg (rmul p (z φg col))))) with hwc_def
+    have hwc_N : N w_corr
+      rw [hwc_def]
+      apply hN_smul (ιΛ (X j)) (fun col => gmul (ιΛ (alg qv)) (ιΛ (alg (rmul p (z φg col))))) (hι.map_mem _ (hX_mem j hj))
+      exact hN_smul (ιΛ (alg qv)) (fun col => ιΛ (alg (rmul p (z φg col)))) (hι.map_mem _ (halg.map_mem qv hqvO)) (hN_p (z φg) (hz φg))
+    set w_tot : ℕ → γ := fun col => gadd (scr.sub gadd gneg (ιΛ (alg (z τg col))) (gmul (ιΛ (X j)) (gmul εop (ιΛ (alg (z φg col)))))) (w_corr col) with hwt_def
+    have hwt_N : N w_tot := by rw [hwt_def]; exact hN_add _ w_corr hN_tie hwc_N
+    have h1 := hN_to_Ke w_tot hwt_N
+    -- Compute `ηe (w_tot col) = alg (z τg col) - X j * alg (z φg col)` for every `col < n`!
+    have hη_wt : ∀ col < n, ηe (w_tot col) = scr.sub sadd sneg (alg (z τg col)) (smul (X j) (alg (z φg col)))
+      intro col hcol; rw [hwt_def]
+      have hzt := halg.map_mem _ ((hz τg).1 col hcol)
+      have hzf := halg.map_mem _ ((hz φg).1 col hcol)
+      have hXj := hX_mem j hj
+      have hqR := halg.map_mem qv hqvO
+      have hpR := halg.map_mem p hp
+      have hεR := halg.map_mem εval hεO
+      have ht1_m : ΛG (scr.sub gadd gneg (ιΛ (alg (z τg col))) (gmul (ιΛ (X j)) (gmul εop (ιΛ (alg (z φg col)))))) :=
+        ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG (hι.map_mem _ hzt) (hG.mul_mem _ _ (hι.map_mem _ hXj) (hG.mul_mem _ _ hεm (hι.map_mem _ hzf)))
+      have ht2_m : ΛG (w_corr col) := hN_mem w_corr hwc_N col hcol
+      rw [hη.map_add _ _ ht1_m ht2_m,
+          ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) ηe hη _ _
+            (hι.map_mem _ hzt) (hG.mul_mem _ _ (hι.map_mem _ hXj) (hG.mul_mem _ _ hεm (hι.map_mem _ hzf))),
+          hη_ι _ hzt, hη.map_mul _ _ (hι.map_mem _ hXj) (hG.mul_mem _ _ hεm (hι.map_mem _ hzf)),
+          hη_ι _ hXj, hη.map_mul _ _ hεm (hι.map_mem _ hzf), hεη, hη_ι _ hzf,
+          hwc_def, hη.map_mul _ _ (hι.map_mem _ hXj) (hG.mul_mem _ _ (hι.map_mem _ hqR) (hι.map_mem _ (halg.map_mem _ (hO.mul_mem p _ hp ((hz φg).1 col hcol))))),
+          hη_ι _ hXj, hη.map_mul _ _ (hι.map_mem _ hqR) (hι.map_mem _ (halg.map_mem _ (hO.mul_mem p _ hp ((hz φg).1 col hcol)))),
+          hη_ι _ hqR, hη_ι _ (halg.map_mem _ (hO.mul_mem p _ hp ((hz φg).1 col hcol))),
+          halg.map_mul p _ hp ((hz φg).1 col hcol)]
+      -- Use `εval = r1 + p * qv`, so `alg εval = s1 + alg p * alg qv`
+      have hε_eq : alg εval = sadd s1 (smul (alg qv) (alg p))
+        have h1 : εval = radd r1 (rmul qv p)
+          have h2 : radd (scr.sub radd rneg εval r1) r1 = radd (rmul p qv) r1 := by rw [hqv_eq]
+          unfold scr.sub at h2
+          rw [hO.add_assoc εval (rneg r1) r1 hεO (hO.neg_mem r1 hO.one_mem) hO.one_mem,
+              hO.neg_add r1 hO.one_mem, SubCommRing.add_zero O r0 r1 radd rneg rmul hO εval hεO,
+              hO.add_comm _ r1 (hO.mul_mem p qv hp hqvO) hO.one_mem,
+              hO.mul_comm p qv hp hqvO] at h2
+          exact h2
+        rw [h1, halg.map_add r1 _ hO.one_mem (hO.mul_mem qv p hqvO hp), halg.map_one, halg.map_mul qv p hqvO hp]
+      have hqp_R := hR.mul_mem _ _ hqR hpR
+      rw [hε_eq, SubCommRing.right_distrib R s0 s1 sadd sneg smul hR s1 _ _ hR.one_mem hqp_R hzf,
+          hR.one_mul _ hzf,
+          hR.left_distrib (X j) _ _ hXj hzf (hR.mul_mem _ _ hqp_R hzf),
+          ← hR.mul_assoc (alg qv) (alg p) _ hqR hpR hzf]
+      unfold scr.sub
+      have hXzf := hR.mul_mem _ _ hXj hzf
+      have hXqpzf := hR.mul_mem _ _ hXj (hR.mul_mem _ _ hqp_R hzf)
+      rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hXzf hXqpzf,
+          hR.add_assoc _ _ _ hzt (hR.add_mem _ _ (hR.neg_mem _ hXzf) (hR.neg_mem _ hXqpzf)) hXqpzf,
+          hR.add_assoc _ _ _ (hR.neg_mem _ hXzf) (hR.neg_mem _ hXqpzf) hXqpzf,
+          hR.neg_add _ hXqpzf, SubCommRing.add_zero R s0 s1 sadd sneg smul hR _ (hR.neg_mem _ hXzf)]
+    have heq : A_proj w_tot = fitd.vec_add sadd (Φ_e (z τg)) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ_e (z φg))))
+      ext col; unfold fitd.vec_add fitd.vec_neg fitd.vec_smul; rw [hAp_def, hΦ_def]
+      by_cases hc : col < s_cnt
+      · rw [if_pos hc, if_pos hc, if_pos hc, hη_wt (w_cnt + (s0_cnt + col)) (by omega)]
+        have hXj := hX_mem j hj
+        have hztc := halg.map_mem _ ((hz τg).1 (w_cnt + (s0_cnt + col)) (by omega))
+        have hzfc := halg.map_mem _ ((hz φg).1 (w_cnt + (s0_cnt + col)) (by omega))
+        have htm_t : ∀ l < s0_cnt, R (smul (alg (z τg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+          fun l hl => hR.mul_mem _ _ (halg.map_mem _ ((hz τg).1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        have htm_f : ∀ l < s0_cnt, R (smul (alg (z φg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) :=
+          fun l hl => hR.mul_mem _ _ (halg.map_mem _ ((hz φg).1 (w_cnt + l) (by omega))) (hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega)))
+        have hst := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm_t
+        have hsf := scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt _ htm_f
+        have hsum_eq : scr.sum s0 sadd s0_cnt (fun l => smul (ηe (w_tot (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))) =
+            scr.sub sadd sneg
+              (scr.sum s0 sadd s0_cnt (fun l => smul (alg (z τg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))
+              (smul (X j) (scr.sum s0 sadd s0_cnt (fun l => smul (alg (z φg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))))
+          have hcon : ∀ l < s0_cnt, smul (ηe (w_tot (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))) =
+              sadd (smul (alg (z τg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))
+                   (sneg (smul (X j) (smul (alg (z φg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))))
+            intro l hl
+            have hztl := halg.map_mem _ ((hz τg).1 (w_cnt + l) (by omega))
+            have hzfl := halg.map_mem _ ((hz φg).1 (w_cnt + l) (by omega))
+            have hνl := hη.map_mem _ (hν_mem l hl (w_cnt + (s0_cnt + col)) (by omega))
+            rw [hη_wt (w_cnt + l) (by omega)]; unfold scr.sub
+            rw [SubCommRing.right_distrib R s0 s1 sadd sneg smul hR _ _ _ hztl (hR.neg_mem _ (hR.mul_mem _ _ hXj hzfl)) hνl,
+                SubCommRing.neg_mul R s0 s1 sadd sneg smul hR _ _ (hR.mul_mem _ _ hXj hzfl) hνl,
+                hR.mul_assoc (X j) _ _ hXj hzfl hνl]
+          have htm_nf : ∀ l < s0_cnt, R (sneg (smul (X j) (smul (alg (z φg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col))))))) :=
+            fun l hl => hR.neg_mem _ (hR.mul_mem _ _ hXj (htm_f l hl))
+          have htm_xf : ∀ l < s0_cnt, R (smul (X j) (smul (alg (z φg (w_cnt + l))) (ηe (ν l (w_cnt + (s0_cnt + col)))))) :=
+            fun l hl => hR.mul_mem _ _ hXj (htm_f l hl)
+          rw [scr.sum_congr s0 sadd s0_cnt _ _ hcon,
+              scr.sum_add R s0 s1 sadd sneg smul hR s0_cnt _ _ htm_t htm_nf,
+              scr.sum_neg R s0 s1 sadd sneg smul hR s0_cnt _ htm_xf,
+              scr.sum_scale_left R s0 s1 sadd sneg smul hR (X j) hXj s0_cnt _ htm_f]
+          unfold scr.sub; trivial
+        rw [hsum_eq]; unfold scr.sub
+        have hXzf := hR.mul_mem _ _ hXj hzfc
+        have hXsf := hR.mul_mem _ _ hXj hsf
+        rw [SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hst (hR.neg_mem _ hXsf),
+            SubCommRing.neg_neg R s0 s1 sadd sneg smul hR _ hXsf,
+            hR.left_distrib (X j) _ _ hXj hzfc (hR.neg_mem _ hsf),
+            SubCommRing.mul_neg R s0 s1 sadd sneg smul hR (X j) _ hXj hsf,
+            SubCommRing.neg_add_distrib R s0 s1 sadd sneg smul hR _ _ hXzf (hR.neg_mem _ hXsf),
+            SubCommRing.neg_neg R s0 s1 sadd sneg smul hR _ hXsf,
+            hR.add_assoc _ _ _ hztc (hR.neg_mem _ hXzf) (hR.add_mem _ _ (hR.neg_mem _ hst) hXsf),
+            ← hR.add_assoc _ _ _ (hR.neg_mem _ hXzf) (hR.neg_mem _ hst) hXsf,
+            hR.add_comm _ _ (hR.neg_mem _ hXzf) (hR.neg_mem _ hst),
+            hR.add_assoc _ _ _ (hR.neg_mem _ hst) (hR.neg_mem _ hXzf) hXsf,
+            ← hR.add_assoc _ _ _ hztc (hR.neg_mem _ hst) (hR.add_mem _ _ (hR.neg_mem _ hXzf) hXsf)]
+      · rw [if_neg hc, if_neg hc, if_neg hc, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR _ (hX_mem j hj),
+            SubCommRing.neg_zero R s0 s1 sadd sneg smul hR, hR.zero_add s0 hR.zero_mem]
+    rw [← heq]; exact h1
+  have htau1_Ke : ∀ j < J, K_e (fitd.vec_add sadd (Φ_e (z (τ1 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ_e (z (φ1 j)))))) :=
+    fun j hj => htie_helper j hj (τ1 j) (φ1 j) (ε1_op j) (ε1_val j) (hε_mem j hj).1 (hε_val j hj).1 (hε_val j hj).2.2.1 (hε_val j hj).2.2.2.2.1 (hN_tau1 j hj)
+  have htau2_Ke : ∀ j < J, K_e (fitd.vec_add sadd (Φ_e (z (τ2 j))) (fitd.vec_neg sneg (fitd.vec_smul smul (X j) (Φ_e (z (φ2 j)))))) :=
+    fun j hj => htie_helper j hj (τ2 j) (φ2 j) (ε2_op j) (ε2_val j) (hε_mem j hj).2 (hε_val j hj).2.1 (hε_val j hj).2.2.2.1 (hε_val j hj).2.2.2.2.2 (hN_tau2 j hj)
+  have hprev_Ke : ∀ j < J, ty_pred j → ∀ i < j, ty_pred i ∨ ∀ v, fitd.vec_mem R s0 s_cnt v → K_e (fitd.vec_smul smul (X i) v)
+    intro j hj htyj i hij
+    have hj_bounds := (hty_mem j hj).mp htyj
+    by_cases hist : i < st_e
+    · right; intro v hv
+      rw [hKe_def]
+      refine ⟨fitd.vec_zero s0, fitd.vec_smul smul (X i) v, hNe_sub.2.1, ?_,
+              (hRs.zero_add _ (hRs.smul_mem (X i) v (hX_mem i (by omega)) hv)).symm⟩
+      refine ⟨hRs.smul_mem (X i) v (hX_mem i (by omega)) hv, ?_⟩
+      intro col hcol; unfold fitd.vec_smul; rw [hIe_def]
+      refine ⟨hR.mul_mem _ _ (hX_mem i (by omega)) (hv.1 col hcol), ?_⟩
+      have hcomm : smul (scr.prod s1 smul st_e X) (smul (X i) (v col)) = smul (v col) (smul (scr.prod s1 smul st_e X) (X i))
+        rw [← hR.mul_assoc _ _ _ hXst_R (hX_mem i (by omega)) (hv.1 col hcol),
+            hR.mul_comm _ (v col) (hR.mul_mem _ _ hXst_R (hX_mem i (by omega))) (hv.1 col hcol)]
+      rw [hcomm]; exact hQ.2.2.2.2 (v col) _ (hv.1 col hcol) (hQ_prev i (by omega) hist)
+    · left; exact (hty_mem i (by omega)).mpr ⟨by omega, by omega⟩
+  -- Invoke `ribet.exists_mem_fitting_ideal_block`!
+  obtain ⟨G, hGR, hc0G0, hvalG, hfitKe⟩ :=
+    ribet.exists_mem_fitting_ideal_block O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg c0 hc0 hc0_alg
+      J X hX_mem hX_c0 ty_pred len_e (fun a => st_e + a) hI_lt hI_mono hI_mem n s_cnt Φ_e hΦ_lin z hz
+      (fun r => x_gen (w_cnt + (s0_cnt + r))) K_e hKe_sub p hp hp0 C hC hC0 τ1 τ2 φ1 φ2 b_e
+      htri_Ke hp_Ke hbasis_Ke htau1_Ke htau2_Ke hprev_Ke
+  -- Split `G * X_prod_e ∈ Fitt(N_e ⊔ I_e • R^{s_cnt}) ⊆ Fitt(N_e) + I_e`!
+  rw [hKe_def] at hfitKe
+  have hsup := fitd.fitting_sup_smul_top_le R s0 s1 sadd sneg smul hR s_cnt N_e hNe_sub I_e hIe_sub _ hfitKe
+  obtain ⟨d_e, ζ_e, hd_fit, hζ_Ie, heq_split⟩ := hsup
+  have hd_R : R d_e := (fitd.fitting_is_ideal R s0 s1 sadd sneg smul hR s_cnt N_e).1 d_e hd_fit
+  rw [hIe_def] at hζ_Ie
+  refine ⟨G, d_e, ζ_e, hGR, hd_R, hζ_Ie.1, hc0G0, hvalG, heq_split.symm, hζ_Ie.2, hd_fit⟩
+
+-- ============================================================================
+-- SECTION 8: Full First-Order Ribet Theorem (`New/Selmer/RibetFirstOrder.lean:91-245`)
+-- ============================================================================
+
++ ribet.nat_sum_le (k : ℕ) (f g : ℕ → ℕ) (h : ∀ i < k, f i ≤ g i) :
+    scr.sum 0 (fun a b => a + b) k f ≤ scr.sum 0 (fun a b => a + b) k g
+  revert h
+  apply nat.induct (fun k => (∀ i < k, f i ≤ g i) → scr.sum 0 (fun a b => a + b) k f ≤ scr.sum 0 (fun a b => a + b) k g)
+  · intro _; rw [scr.sum.zero, scr.sum.zero]; omega
+  · intro m ihm hm; rw [scr.sum.succ, scr.sum.succ]
+    have h1 := ihm (fun i hi => hm i (by omega))
+    have h2 := hm m (by omega)
+    omega
+
++ ribet.nat_sum_add (k : ℕ) (f g : ℕ → ℕ) :
+    scr.sum 0 (fun a b => a + b) k (fun i => f i + g i) =
+    scr.sum 0 (fun a b => a + b) k f + scr.sum 0 (fun a b => a + b) k g
+  apply nat.induct (fun k => scr.sum 0 (fun a b => a + b) k (fun i => f i + g i) =
+    scr.sum 0 (fun a b => a + b) k f + scr.sum 0 (fun a b => a + b) k g)
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; omega
+  · intro m ihm; rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ihm]; omega
+
++ ribet.nat_sum_mul_right (k c : ℕ) (f : ℕ → ℕ) :
+    scr.sum 0 (fun a b => a + b) k (fun i => f i * c) =
+    scr.sum 0 (fun a b => a + b) k f * c
+  apply nat.induct (fun k => scr.sum 0 (fun a b => a + b) k (fun i => f i * c) =
+    scr.sum 0 (fun a b => a + b) k f * c)
+  · rw [scr.sum.zero, scr.sum.zero]; omega
+  · intro m ihm; rw [scr.sum.succ, scr.sum.succ, ihm]; ring
+
++ ribet.nat_sum_const (k c : ℕ) :
+    scr.sum 0 (fun a b => a + b) k (fun _ => c) = k * c
+  apply nat.induct (fun k => scr.sum 0 (fun a b => a + b) k (fun _ => c) = k * c)
+  · rw [scr.sum.zero]; omega
+  · intro m ihm; rw [scr.sum.succ, ihm]; ring
+
+-- FLAGSHIP THEOREM (`New/Selmer/RibetFirstOrder.lean:91-245`):
+-- Ribet's lemma to first order with congruent blocks and tied auxiliary primes.
+-- Given:
+--   - DVR `O`, polynomial ring `R = Λ = O[X_0,...,X_{J-1}]`, group ring `ΛG = Λ[G]`,
+--     target ring `L` with `ιL : R → L`, retraction `c0 : R → O`, square-free ideal `Q ⊆ R`,
+--     monomial coefficient extractor `coeff : ℕ → ε → ε` with full square-free degree `d_full`;
+--   - Family of block-diagonal representations `χ y = fromBlocks (ψ y) 0 0 (diag (η ·))` (`y < X_cnt`, `π < X_cnt`),
+--     block-killers `(γ_el, y_sc, z_inv)`, Lagrange element `a_g` with `∏_{k ≠ e} (ξ e a_g - ξ k a_g) ∣ C`,
+--     monotone tie type `ty : {0..J-1} → {0..t-1}`, auxiliary operators `(o_op, o_val)` (`v < w_cnt`);
+--   - Left `ΛG`-submodule `N ⊆ ΛG^{w_cnt + s0_cnt + s_cnt}` satisfying the block Fitting bound `b0`
+--     (at `ψ₀ = c0 ∘ ψ π`, `b0 < add_val p0`) and the per-character triangle-cost (`b e`) & `s`-uniqueness bounds;
+--   - Ribet-Cramer operator `hCramer` producing `f ∈ S` with `f * β_fn ∈ J_id` and
+--     `f y = ιL (det(flatten(χ y Mat)) * tr(χ y h))` whenever rows of `Mat` lie in `N` and `h` kills `ψ y` and `η e` (`e ≠ 0`);
+-- Then there exist `c ∈ O` (`c ≠ 0`) and `F ∈ S` such that:
+--   1. `F * β_fn ∈ J_id`,
+--   2. For every `y < X_cnt` and `d < d_full` (`d_le d d_full ∧ d ≠ d_full`), `coeff d (F y) = 0`,
+--   3. `coeff d_full (F π) = ιL (alg c)`, and
+--   4. `add_val c ≤ b0 + (∑_{e < t} b e + t * (∑_{v < w_cnt} add_val (o_val v) + 2 * s_cnt * add_val C) + (J + 1) * add_val C)`.
++ ribet.ribet_first_order
+    (O : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α) (pi : α)
+    (hD : SubDVR O r0 r1 radd rneg rmul pi)
+    (R : β → Prop) (s0 s1 : β) (sadd : β → β → β) (sneg : β → β) (smul : β → β → β)
+    (hR : SubCommRing R s0 s1 sadd sneg smul)
+    (alg : α → β) (halg : SubRingHom O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul alg)
+    (c0 : β → α) (hc0 : SubRingHom R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul c0)
+    (hc0_alg : ∀ a, O a → c0 (alg a) = a)
+    (ΛG : γ → Prop) (g0 g1 : γ) (gadd : γ → γ → γ) (gneg : γ → γ) (gmul : γ → γ → γ)
+    (hG : ribet.SubRing ΛG g0 g1 gadd gneg gmul)
+    (ιΛ : β → γ) (hι : ribet.SubNCRingHom R s0 s1 sadd sneg smul ΛG g0 g1 gadd gneg gmul ιΛ)
+    (U : δ → γ) (hU_mem : ∀ g, ΛG (U g))
+    (L : ε → Prop) (l0 l1 : ε) (ladd : ε → ε → ε) (lneg : ε → ε) (lmul : ε → ε → ε)
+    (hL : SubCommRing L l0 l1 ladd lneg lmul)
+    (ιL : β → ε) (hιL : SubRingHom R s0 s1 sadd sneg smul L l0 l1 ladd lneg lmul ιL)
+    -- Square-free polynomial variables, ideal `Q`, and coefficient extractor
+    (J : ℕ) (X : ℕ → β) (hX_mem : ∀ j < J, R (X j)) (hX_c0 : ∀ j < J, c0 (X j) = r0)
+    (Q : β → Prop) (hQ : fitd.is_submod R R s0 sadd sneg smul Q)
+    (hQ_sq : ∀ j < J, Q (smul (X j) (X j)))
+    (d_le : ℕ → ℕ → Prop) (d_full : ℕ) (hd_full_le : d_le d_full d_full)
+    (coeff : ℕ → ε → ε)
+    (hcoeff_mem : ∀ d x, L x → L (coeff d x))
+    (hcoeff_sub : ∀ d x y, L x → L y → coeff d (scr.sub ladd lneg x y) = scr.sub ladd lneg (coeff d x) (coeff d y))
+    (hQ_coeff : ∀ f, Q f → ∀ d, d_le d d_full → coeff d (ιL f) = l0)
+    (hX_coeff : ∀ f, R f → ∀ d, d_le d d_full →
+      coeff d (ιL (smul f (scr.prod s1 smul J X))) = if d = d_full then ιL (alg (c0 f)) else l0)
+    -- Representation family `χ = fromBlocks ψ 0 0 (diag η)`
+    (X_cnt π r t : ℕ) (hπ : π < X_cnt) (ht_pos : 0 < t)
+    (w_cnt s0_cnt s_cnt : ℕ)
+    (ψ : ℕ → γ → ℕ → ℕ → β)
+    (hψ_v : ∀ x < X_cnt, ∀ a, ΛG a → rmat.valid R r (ψ x a))
+    (hψ_zero : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x g0 i j = s0)
+    (hψ_one : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x g1 i j = if i = j then s1 else s0)
+    (hψ_add : ∀ x < X_cnt, ∀ a b, ΛG a → ΛG b → ∀ i < r, ∀ j < r, ψ x (gadd a b) i j = sadd (ψ x a i j) (ψ x b i j))
+    (hψ_neg : ∀ x < X_cnt, ∀ a, ΛG a → ∀ i < r, ∀ j < r, ψ x (gneg a) i j = sneg (ψ x a i j))
+    (hψ_mul : ∀ x < X_cnt, ∀ a b, ΛG a → ΛG b → ∀ i < r, ∀ j < r, ψ x (gmul a b) i j = rmat.mul s0 sadd smul r (ψ x a) (ψ x b) i j)
+    (hψ_ι : ∀ x < X_cnt, ∀ c, R c → ∀ i < r, ∀ j < r, ψ x (ιΛ c) i j = if i = j then c else s0)
+    (hψ0_surj : ∀ M : ℕ → ℕ → α, rmat.valid O r M → ∃ a, ΛG a ∧ ∀ i < r, ∀ j < r, c0 (ψ π a i j) = M i j)
+    (ξ : ℕ → δ → α) (hξ : ∀ e < t, ∀ g, O (ξ e g))
+    (η : ℕ → γ → β)
+    (hη_hom : ∀ e < t, ribet.SubNCRingHom ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul (η e))
+    (hη_ι : ∀ e < t, ∀ c, R c → η e (ιΛ c) = c)
+    (hη_U : ∀ e < t, ∀ g, η e (U g) = alg (ξ e g))
+    (χ : ℕ → γ → ℕ → ℕ → β)
+    (hχ_block : ∀ x < X_cnt, ∀ a, ΛG a → ∀ i < r + t, ∀ j < r + t,
+      χ x a i j = if i < r ∧ j < r then ψ x a i j else if r ≤ i ∧ i = j then η (i - r) a else s0)
+    -- Killer data, Lagrange data, ties, auxiliary operators
+    (γ_el : ℕ → δ) (y_sc z_inv : ℕ → α)
+    (hy_mem : ∀ x < X_cnt, O (y_sc x))
+    (hz_mem : ∀ x < X_cnt, O (z_inv x))
+    (hz_inv : ∀ x < X_cnt, rmul (z_inv x) (scr.sub radd rneg (y_sc x) r1) = r1)
+    (hψ_γ : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x (U (γ_el x)) i j = if i = j then alg (y_sc x) else s0)
+    (hη_γ : ∀ x < X_cnt, ∀ e < t, η e (U (γ_el x)) = s1)
+    (p p0 C : α) (hp : O p) (hp0 : p ≠ r0) (hp0_O : O p0) (hp0_ne0 : p0 ≠ r0) (hC : O C) (hC0 : C ≠ r0)
+    (a_g : δ)
+    (hC_dvd : ∀ e < t, ∃ w, O w ∧
+      rmul w (scr.prod r1 rmul t (fun k => if k = e then r1 else scr.sub radd rneg (ξ e a_g) (ξ k a_g))) = C)
+    (ty : ℕ → ℕ) (hty_lt : ∀ j < J, ty j < t) (hty_mono : ∀ i j, i ≤ j → j < J → ty i ≤ ty j)
+    (o_val : ℕ → α) (ho_val : ∀ v < w_cnt, O (o_val v)) (ho_val0 : ∀ v < w_cnt, o_val v ≠ r0)
+    (o_op : ℕ → γ) (ho_op : ∀ v < w_cnt, ΛG (o_op v))
+    (hη_o : ∀ e < t, ∀ v < w_cnt, η e (o_op v) = alg (o_val v))
+    (z : δ → ℕ → α) (hz : ∀ g, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) (z g))
+    (x_gen : ℕ → δ)
+    (τ1 τ2 φ1 φ2 : ℕ → δ)
+    (ε1_op ε2_op : ℕ → γ) (ε1_val ε2_val : ℕ → ℕ → α)
+    (hε_mem : ∀ j < J, ΛG (ε1_op j) ∧ ΛG (ε2_op j))
+    (hε_val : ∀ e < t, ∀ j < J, O (ε1_val e j) ∧ O (ε2_val e j) ∧
+      η e (ε1_op j) = alg (ε1_val e j) ∧ η e (ε2_op j) = alg (ε2_val e j) ∧
+      scr.dvd O rmul p (scr.sub radd rneg (ε1_val e j) r1) ∧
+      scr.dvd O rmul p (scr.sub radd rneg (ε2_val e j) r1))
+    -- Left `ΛG`-submodule `N`
+    (N : (ℕ → γ) → Prop)
+    (hN_mem : ∀ v, N v → ∀ col < w_cnt + (s0_cnt + s_cnt), ΛG (v col))
+    (hN_zero : N (fun _ => g0))
+    (hN_add : ∀ u v, N u → N v → N (fun col => gadd (u col) (v col)))
+    (hN_neg : ∀ u, N u → N (fun col => gneg (u col)))
+    (hN_smul : ∀ a v, ΛG a → N v → N (fun col => gmul a (v col)))
+    (hN_o : ∀ v < w_cnt, N (fun col => if col = v then o_op v else g0))
+    (hN_p : ∀ u, fitd.vec_mem O r0 (w_cnt + (s0_cnt + s_cnt)) u →
+      N (fun col => ιΛ (alg (rmul p (u col)))))
+    (hN_hx : ∀ i < w_cnt + (s0_cnt + s_cnt),
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (x_gen i) col))) (if col = i then g1 else g0)))
+    (hN_tau1 : ∀ j < J,
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (τ1 j) col))) (gmul (ιΛ (X j)) (gmul (ε1_op j) (ιΛ (alg (z (φ1 j) col)))))))
+    (hN_tau2 : ∀ j < J,
+      N (fun col => scr.sub gadd gneg (ιΛ (alg (z (τ2 j) col))) (gmul (ιΛ (X j)) (gmul (ε2_op j) (ιΛ (alg (z (φ2 j) col)))))))
+    -- Block Fitting bound input `b0`
+    (b0 : ℕ) (hb0_lt : b0 < fitd.add_val O r0 r1 rmul pi p0)
+    (Z0 : (ℕ → α) → Prop)
+    (hZ0_sub : fitd.is_submod O (fitd.vec_mem O r0 ((w_cnt + (s0_cnt + s_cnt)) * r))
+      (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul) Z0)
+    (hZ0_len : fitd.rel_length_le
+      (fitd.is_submod O (fitd.vec_mem O r0 ((w_cnt + (s0_cnt + s_cnt)) * r))
+        (fitd.vec_zero r0) (fitd.vec_add radd) (fitd.vec_neg rneg) (fitd.vec_smul rmul))
+      Z0 (fitd.vec_box O r0 rmul ((w_cnt + (s0_cnt + s_cnt)) * r) (fun _ => p0)) b0)
+    (hZ0_kill : ∀ w, fitd.vec_mem O r0 ((w_cnt + (s0_cnt + s_cnt)) * r) w →
+      (∀ u, N u → ∀ r_i < r, scr.dvd O rmul p0
+        (scr.sum r0 radd (w_cnt + (s0_cnt + s_cnt)) (fun j => scr.sum r0 radd r (fun l => rmul (c0 (ψ π (u j) r_i l)) (w (j * r + l)))))) →
+      Z0 w)
+    -- Per-character `s`-uniqueness and triangle-cost (`b e`)
+    (b : ℕ → ℕ)
+    (hb_uniq : ∀ e < t, ∀ (Φ_s0 : (ℕ → α) → (ℕ → β)) (N_s0 : (ℕ → β) → Prop),
+      (∀ u col, Φ_s0 u col = if col < s0_cnt then alg (u (w_cnt + col)) else s0) →
+      (∀ y, N_s0 y ↔ fitd.vec_mem R s0 s0_cnt y ∧ ∃ w, N w ∧ ∀ col < s0_cnt, y col = η e (w (w_cnt + col))) →
+      ∀ c, fitd.forms_mod_lift O r0 radd rneg rmul (w_cnt + (s0_cnt + s_cnt)) Φ_s0 z N_s0 p c →
+        (∀ u < s_cnt, scr.dvd O rmul p (c (x_gen (w_cnt + (s0_cnt + u))))) →
+        ∀ g, scr.dvd O rmul p (c g))
+    (hb_tri : ∀ e < t, ∀ (ν_e : ℕ → ℕ → γ) (Φ_e : (ℕ → α) → (ℕ → β)) (K : (ℕ → β) → Prop),
+      (∀ u col, Φ_e u col = if col < s_cnt then
+        scr.sub sadd sneg (alg (u (w_cnt + (s0_cnt + col))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (alg (u (w_cnt + l))) (η e (ν_e l (w_cnt + (s0_cnt + col))))))
+        else s0) →
+      (∀ w, N w → K (fun col => if col < s_cnt then
+        scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν_e l (w_cnt + (s0_cnt + col))))))
+        else s0)) →
+      ribet.has_triangle_cost O r0 r1 radd rneg rmul
+        (fitd.forms_mod_lift O r0 radd rneg rmul (w_cnt + (s0_cnt + s_cnt)) Φ_e z K p)
+        J (fun j => ty j = e) τ1 τ2 φ1 φ2 p C (b e))
+    -- Target subalgebra `S`, ideal `J_id`, determinant `β_fn`, and Ribet-Cramer operator
+    (S J_id : (ℕ → ε) → Prop)
+    (hS_zero : S (fun _ => l0))
+    (hS_add : ∀ f1 f2, S f1 → S f2 → S (fun y => ladd (f1 y) (f2 y)))
+    (hS_mem : ∀ f, S f → ∀ y, L (f y))
+    (hJ_zero : J_id (fun _ => l0))
+    (hJ_add : ∀ f1 f2, J_id f1 → J_id f2 → J_id (fun y => ladd (f1 y) (f2 y)))
+    (hJ_ext : ∀ f1 f2, (∀ y, f1 y = f2 y) → J_id f1 → J_id f2)
+    (β_fn : ℕ → ε) (hβ_mem : ∀ y, L (β_fn y))
+    (hCramer : ∀ (h : γ) (Mat : ℕ → ℕ → γ),
+      ΛG h →
+      (∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x h i j = s0) →
+      (∀ e < t, e ≠ 0 → η e h = s0) →
+      (∀ row < w_cnt + (s0_cnt + s_cnt), N (Mat row)) →
+      ∃ f : ℕ → ε, S f ∧ J_id (fun y => lmul (f y) (β_fn y)) ∧
+        ∀ y < X_cnt, f y = ιL (smul
+          (rmat.det s0 s1 sadd sneg smul ((w_cnt + (s0_cnt + s_cnt)) * (r + t))
+            (fun i j => χ y (Mat (i / (r + t)) (j / (r + t))) (i % (r + t)) (j % (r + t))))
+          (scr.sum s0 sadd (r + t) (fun u => χ y h u u)))) :
+    ∃ c : α, O c ∧ c ≠ r0 ∧
+      (∃ F : ℕ → ε, S F ∧ J_id (fun y => lmul (F y) (β_fn y)) ∧
+        (∀ y < X_cnt, ∀ d, d_le d d_full → d ≠ d_full → coeff d (F y) = l0) ∧
+        coeff d_full (F π) = ιL (alg c)) ∧
+      fitd.add_val O r0 r1 rmul pi c ≤
+        b0 + (scr.sum 0 (fun u v => u + v) t b +
+              t * (scr.sum 0 (fun u v => u + v) w_cnt (fun v => fitd.add_val O r0 r1 rmul pi (o_val v)) +
+                   2 * s_cnt * fitd.add_val O r0 r1 rmul pi C) +
+              (J + 1) * fitd.add_val O r0 r1 rmul pi C)
+  have hO := hD.val.dom.ring
+  set n := w_cnt + (s0_cnt + s_cnt) with hn_def
+  -- Step 1: Killer element `k` (`η e k = 1`, `ψ x k = 0`)
+  obtain ⟨k, hk_mem, hk_η, hk_ψ⟩ :=
+    ribet.exists_killer O r0 r1 radd rneg rmul hO R s0 s1 sadd sneg smul hR alg halg
+      ΛG g0 g1 gadd gneg gmul hG ιΛ hι U hU_mem X_cnt r t ψ hψ_v hψ_one hψ_add hψ_neg hψ_mul hψ_ι
+      η hη_hom hη_ι γ_el y_sc z_inv hy_mem hz_mem hz_inv hψ_γ hη_γ
+  -- Step 2: Lagrange projectors `q e` (`η k (q e) = if k = e then alg C else 0`)
+  obtain ⟨q, hq_spec⟩ :=
+    ribet.exists_lagrange_projectors O r0 r1 radd rneg rmul hO R s0 s1 sadd sneg smul hR alg halg
+      ΛG g0 g1 gadd gneg gmul hG ιΛ hι U hU_mem t a_g ξ hξ C hC η hη_hom hη_ι hη_U hC_dvd
+  -- Step 3: Block Fitting bound `B₀` at `ψ₀ = c0 ∘ ψ π`
+  set ψ0 : γ → ℕ → ℕ → α := fun a i j => c0 (ψ π a i j) with hψ0_def
+  have hψ0_v : ∀ a, ΛG a → rmat.valid O r (ψ0 a)
+    intro a ha i hi j hj; rw [hψ0_def]; exact hc0.map_mem _ (hψ_v π hπ a ha i hi j hj)
+  have hψ0_zero : ∀ i < r, ∀ j < r, ψ0 g0 i j = r0
+    intro i hi j hj; rw [hψ0_def, hψ_zero π hπ i hi j hj, hc0.map_zero]
+  have hψ0_add : ∀ a b1, ΛG a → ΛG b1 → ∀ i < r, ∀ j < r, ψ0 (gadd a b1) i j = radd (ψ0 a i j) (ψ0 b1 i j)
+    intro a b1 ha hb1 i hi j hj; rw [hψ0_def, hψ_add π hπ a b1 ha hb1 i hi j hj]
+    exact hc0.map_add _ _ (hψ_v π hπ a ha i hi j hj) (hψ_v π hπ b1 hb1 i hi j hj)
+  have hψ0_neg : ∀ a, ΛG a → ∀ i < r, ∀ j < r, ψ0 (gneg a) i j = rneg (ψ0 a i j)
+    intro a ha i hi j hj; rw [hψ0_def, hψ_neg π hπ a ha i hi j hj]
+    exact fitd.ring_hom_map_neg R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul hR hO c0 hc0 _ (hψ_v π hπ a ha i hi j hj)
+  have hψ0_mul : ∀ a b1, ΛG a → ΛG b1 → ∀ i < r, ∀ j < r, ψ0 (gmul a b1) i j = rmat.mul r0 radd rmul r (ψ0 a) (ψ0 b1) i j
+    intro a b1 ha hb1 i hi j hj; rw [hψ0_def, hψ_mul π hπ a b1 ha hb1 i hi j hj]; unfold rmat.mul
+    have htm : ∀ l < r, R (smul (ψ π a i l) (ψ π b1 l j)) :=
+      fun l hl => hR.mul_mem _ _ (hψ_v π hπ a ha i hi l hl) (hψ_v π hπ b1 hb1 l hl j hj)
+    rw [ribet.ring_hom_map_sum R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul hR c0 hc0 r _ htm]
+    apply scr.sum_congr; intro l hl
+    exact hc0.map_mul _ _ (hψ_v π hπ a ha i hi l hl) (hψ_v π hπ b1 hb1 l hl j hj)
+  have hψ0_surj' : ∀ M : ℕ → ℕ → α, rmat.valid O r M → ∃ a, ΛG a ∧ ∀ i < r, ∀ j < r, ψ0 a i j = M i j
+    intro M hM; obtain ⟨a, ha, hae⟩ := hψ0_surj M hM
+    exact ⟨a, ha, fun i hi j hj => by rw [hψ0_def]; exact hae i hi j hj⟩
+  have hZ0_kill' : ∀ w, fitd.vec_mem O r0 (n * r) w →
+      (∀ u, N u → ∀ r_i < r, scr.dvd O rmul p0
+        (scr.sum r0 radd n (fun j => scr.sum r0 radd r (fun l => rmul (ψ0 (u j) r_i l) (w (j * r + l)))))) →
+      Z0 w
+    intro w hw hku; apply hZ0_kill w hw
+    intro u hu r_i hr_i; have h1 := hku u hu r_i hr_i
+    rw [hψ0_def] at h1; exact h1
+  obtain ⟨B0, hB0_N, hdetB0_ne0, hdetB0_val⟩ :=
+    fitd.exists_rows_add_val_det_le O r0 r1 radd rneg rmul pi hD ΛG g0 gadd gneg gmul n r ψ0
+      hψ0_v hψ0_zero hψ0_add hψ0_neg hψ0_mul hψ0_surj' N hN_mem hN_zero hN_add hN_neg hN_smul
+      p0 hp0_O hp0_ne0 b0 hb0_lt Z0 hZ0_sub hZ0_len hZ0_kill'
+  -- Step 4: Simultaneous `s0`-eliminators `ν`
+  have hs0_single : ∀ e < t, ∀ j < s0_cnt, ∃ m, N m ∧ ∀ l < s0_cnt, η e (m (w_cnt + l)) = if l = j then s1 else s0
+    intro e he j hj
+    exact (ribet.exists_s0_single O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR alg halg
+      ΛG g0 g1 gadd gneg gmul hG ιΛ hι w_cnt s0_cnt s_cnt (η e) (hη_hom e he) (hη_ι e he)
+      z (by rw [← hn_def]; exact hz) x_gen N (by rw [← hn_def]; exact hN_mem) hN_zero hN_add hN_neg hN_smul p hp hp0
+      (by rw [← hn_def]; exact hN_p) (by rw [← hn_def]; exact hN_hx) (by rw [← hn_def]; exact hb_uniq e he) j hj)
+  have hN_mem_assoc : ∀ v, N v → ∀ j < w_cnt + s0_cnt + s_cnt, ΛG (v j) :=
+    fun v hv j hj => hN_mem v hv j (by omega)
+  obtain ⟨ν, hν_spec⟩ :=
+    ribet.exists_s0_eliminators R s0 s1 sadd sneg smul hR ΛG g0 g1 gadd gneg gmul hG
+      t w_cnt s0_cnt s_cnt η hη_hom N hN_mem_assoc hN_zero hN_add hN_smul hs0_single
+  -- Step 5: Monotone fiber intervals `st, len`
+  obtain ⟨st, len, hst0, hstt, hstep_st, hsum_len, hfib_iff, hprod_st, hQ_prev⟩ :=
+    ribet.monotone_fiber_intervals R s0 s1 sadd sneg smul hR J t ty hty_lt hty_mono X hX_mem Q hQ hQ_sq
+  -- Step 6: Per-character Fitting block `(Γ e, d e, ζ e)` for each `e < t`
+  have hst_leJ : ∀ e < t, st e + len e ≤ J
+    intro e he
+    have hmono_st : ∀ a b1, a ≤ b1 → b1 ≤ t → st a ≤ st b1
+      intro a b1 hab hb1t
+      have hgen : ∀ d_k, a + d_k ≤ t → st a ≤ st (a + d_k)
+        apply nat.induct (fun d_k => a + d_k ≤ t → st a ≤ st (a + d_k))
+        · intro _; have h0 : a + 0 = a := by omega; rw [h0]; omega
+        · intro d_k ihk hlt
+          have h1 := ihk (by omega)
+          have h2 := hstep_st (a + d_k) (by omega)
+          have h3 : a + (d_k + 1) = a + d_k + 1 := by omega
+          rw [h3]; omega
+      have hsub : b1 = a + (b1 - a) := by omega
+      rw [hsub]; exact hgen (b1 - a) (by omega)
+    rw [← hstep_st e he, ← hstt]; exact hmono_st (e + 1) t (by omega) (by omega)
+  have hchar_ex : ∀ e < t, ∃ G : β, ∃ d_e : β, ∃ ζ_e : β,
+      R G ∧ R d_e ∧ R ζ_e ∧ c0 G ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 G) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul G (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e
+    intro e he
+    have hQ_prev_e : ∀ i < J, i < st e → Q (smul (scr.prod s1 smul (st e) X) (X i))
+      intro i hi hist
+      apply hQ_prev e he i hi
+      by_contra hge
+      have hge' : e ≤ ty i := by omega
+      have hti_lt : ty i < t := hty_lt i hi
+      have hbounds := (hfib_iff (ty i) hti_lt i hi).mp rfl
+      have hst_mono : ∀ a b1, a ≤ b1 → b1 < t → st a ≤ st b1
+        intro a b1 hab hb1t
+        have hgen : ∀ d_k, a + d_k < t → st a ≤ st (a + d_k)
+          apply nat.induct (fun d_k => a + d_k < t → st a ≤ st (a + d_k))
+          · intro _; have h0 : a + 0 = a := by omega; rw [h0]; omega
+          · intro d_k ihk hlt
+            have h1 := ihk (by omega)
+            have h2 := hstep_st (a + d_k) (by omega)
+            have h3 : a + (d_k + 1) = a + d_k + 1 := by omega
+            rw [h3]; omega
+        have hsub : b1 = a + (b1 - a) := by omega
+        rw [hsub]; exact hgen (b1 - a) (by omega)
+      have hle := hst_mono e (ty i) hge' hti_lt
+      omega
+    exact (ribet.exists_char_fitting_block O r0 r1 radd rneg rmul pi hD R s0 s1 sadd sneg smul hR
+      alg halg c0 hc0 hc0_alg ΛG g0 g1 gadd gneg gmul hG ιΛ hι J w_cnt s0_cnt s_cnt X hX_mem hX_c0
+      Q hQ (st e) (len e) (fun j => ty j = e) (hst_leJ e he) (hfib_iff e he) hQ_prev_e
+      (η e) (hη_hom e he) (hη_ι e he) z (by rw [← hn_def]; exact hz) x_gen ν
+      (fun i hi col hcol => hN_mem (ν i) (hν_spec i hi).1 col (by rw [hn_def]; exact hcol))
+      (fun i hi l hl => (hν_spec i hi).2 e he l hl)
+      N (by rw [← hn_def]; exact hN_mem) hN_zero hN_add hN_neg hN_smul p C hp hp0 hC hC0 τ1 τ2 φ1 φ2 (b e)
+      ε1_op ε2_op (ε1_val e) (ε2_val e) hε_mem (hε_val e he)
+      (by rw [← hn_def]; exact hN_p) (by rw [← hn_def]; exact hN_hx) hN_tau1 hN_tau2
+      (by rw [← hn_def]; exact hb_tri e he ν))
+  -- Choose `Γ e, d e, ζ e` and Fitting-ideal presentations `(m e, wc e, w' e)` for each `e < t`
+  set Γ : ℕ → β := fun e => if e < t then choice (fun G => ∃ d_e ζ_e,
+      R G ∧ R d_e ∧ R ζ_e ∧ c0 G ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 G) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul G (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e) else s1 with hΓ_def
+  have hΓ_ex : ∀ e < t, ∃ d_e ζ_e,
+      R (Γ e) ∧ R d_e ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e
+    intro e he; rw [hΓ_def, if_pos he]
+    exact choice.spec (fun G => ∃ d_e ζ_e,
+      R G ∧ R d_e ∧ R ζ_e ∧ c0 G ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 G) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul G (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e) (hchar_ex e he)
+  set d_el : ℕ → β := fun e => if e < t then choice (fun d_e => ∃ ζ_e,
+      R (Γ e) ∧ R d_e ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e) else s1 with hd_def
+  have hd_ex : ∀ e < t, ∃ ζ_e,
+      R (Γ e) ∧ R (d_el e) ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd (d_el e) ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        (d_el e)
+    intro e he; rw [hd_def, if_pos he]
+    exact choice.spec (fun d_e => ∃ ζ_e,
+      R (Γ e) ∧ R d_e ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd d_e ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        d_e) (hΓ_ex e he)
+  set ζ_el : ℕ → β := fun e => if e < t then choice (fun ζ_e =>
+      R (Γ e) ∧ R (d_el e) ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd (d_el e) ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        (d_el e)) else s0 with hζ_def
+  have hchar : ∀ e < t,
+      R (Γ e) ∧ R (d_el e) ∧ R (ζ_el e) ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd (d_el e) (ζ_el e) = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) (ζ_el e)) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        (d_el e)
+    intro e he; rw [hζ_def, if_pos he]
+    exact choice.spec (fun ζ_e =>
+      R (Γ e) ∧ R (d_el e) ∧ R ζ_e ∧ c0 (Γ e) ≠ r0 ∧
+      fitd.add_val O r0 r1 rmul pi (c0 (Γ e)) ≤ b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C ∧
+      sadd (d_el e) ζ_e = smul (Γ e) (scr.prod s1 smul (len e) (fun a => X (st e + a))) ∧
+      Q (smul (scr.prod s1 smul (st e) X) ζ_e) ∧
+      fitd.fitting_mem R s0 s1 sadd sneg smul s_cnt
+        (fun y => fitd.vec_mem R s0 s_cnt y ∧ ∃ w, N w ∧ ∀ col < s_cnt,
+          y col = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + col))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + col)))))))
+        (d_el e)) (hd_ex e he)
+  -- Step 7: Ordered product congruence modulo `Q` (`RibetFirstOrder.lean:219-223`)
+  set X_prod : ℕ → β := fun e => scr.prod s1 smul (len e) (fun a => X (st e + a)) with hXp_def
+  have hQ_prod : Q (scr.sub sadd sneg (smul (scr.prod s1 smul t Γ) (scr.prod s1 smul J X)) (scr.prod s1 smul t d_el))
+    have h1 : Q (scr.sub sadd sneg (smul (scr.prod s1 smul t Γ) (scr.prod s1 smul t X_prod)) (scr.prod s1 smul t d_el))
+      apply ribet.ordered_prod_mod_ideal R s0 s1 sadd sneg smul hR Q hQ d_el ζ_el Γ X_prod t
+      · intro e he
+        refine ⟨(hchar e he).2.1, (hchar e he).2.2.1, (hchar e he).1, ?_⟩
+        rw [hXp_def]
+        apply scr.prod_mem R s0 s1 sadd sneg smul hR (len e)
+        intro a ha; have := hst_leJ e he; exact hX_mem (st e + a) (by omega)
+      · intro e he; rw [hXp_def]; exact (hchar e he).2.2.2.2.2.1
+      · intro e he; rw [hprod_st e (by omega)]; exact (hchar e he).2.2.2.2.2.2.1
+    rw [hprod_st t (by omega), hstt] at h1; exact h1
+  -- Step 8: Unpack each `d_el e ∈ Fitt_{s_cnt}(N_e)` into `(m e, wc e, w' e)`
+  have hfit_unp : ∀ e < t, ∃ (me : ℕ) (wce : ℕ → β) (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < me, R (wce u)) ∧
+      (∀ u < me, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd me (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))
+    intro e he
+    obtain ⟨me, wce, B_mat, hwcR, hBv, hBN, hd_sum⟩ := (hchar e he).2.2.2.2.2.2.2
+    have hrow_ex : ∀ u < me, ∀ row < s_cnt, ∃ w, N w ∧ ∀ c < s_cnt,
+        B_mat u row c = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + c))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))
+      intro u hu row hrow
+      obtain ⟨_, w, hwN, hwe⟩ := hBN u hu row hrow
+      refine ⟨w, hwN, ?_⟩
+      intro c hc; have h1 := hwe c hc; unfold fitd.vec_trunc at h1; rw [if_pos hc] at h1; exact h1
+    set w'e : ℕ → ℕ → ℕ → γ := fun u row =>
+      if u < me ∧ row < s_cnt then
+        choice (fun w => N w ∧ ∀ c < s_cnt,
+          B_mat u row c = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))
+      else (fun _ => g0) with hw'e_def
+    have hw'e_spec : ∀ u < me, ∀ row < s_cnt, N (w'e u row) ∧ ∀ c < s_cnt,
+        B_mat u row c = scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))
+      intro u hu row hrow; rw [hw'e_def, if_pos ⟨hu, hrow⟩]
+      exact choice.spec (fun w => N w ∧ ∀ c < s_cnt,
+          B_mat u row c = scr.sub sadd sneg (η e (w (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))) (hrow_ex u hu row hrow)
+    refine ⟨me, wce, w'e, hwcR, fun u hu row hrow => (hw'e_spec u hu row hrow).1, ?_⟩
+    rw [hd_sum]; apply scr.sum_congr; intro u hu
+    have hdet_eq := rmat.det_congr s0 s1 sadd sneg smul s_cnt (B_mat u)
+      (fun row c => scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+        (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))
+      (fun row hrow c hc => (hw'e_spec u hu row hrow).2 c hc)
+    rw [hdet_eq]
+  set m_cnt : ℕ → ℕ := fun e => if e < t then choice (fun me => ∃ (wce : ℕ → β) (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < me, R (wce u)) ∧ (∀ u < me, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd me (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) else 0 with hm_def
+  have hm_ex : ∀ e < t, ∃ (wce : ℕ → β) (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < m_cnt e, R (wce u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))
+    intro e he; rw [hm_def, if_pos he]
+    exact choice.spec (fun me => ∃ (wce : ℕ → β) (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < me, R (wce u)) ∧ (∀ u < me, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd me (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) (hfit_unp e he)
+  set wc : ℕ → ℕ → β := fun e => if e < t then choice (fun wce => ∃ (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < m_cnt e, R (wce u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) else (fun _ => s0) with hwc_def
+  have hwc_ex : ∀ e < t, ∃ (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < m_cnt e, R (wc e u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wc e u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))
+    intro e he; rw [hwc_def, if_pos he]
+    exact choice.spec (fun wce => ∃ (w'e : ℕ → ℕ → ℕ → γ),
+      (∀ u < m_cnt e, R (wce u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wce u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) (hm_ex e he)
+  set w' : ℕ → ℕ → ℕ → ℕ → γ := fun e => if e < t then choice (fun w'e =>
+      (∀ u < m_cnt e, R (wc e u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wc e u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) else (fun _ _ _ => g0) with hw'_def
+  have hw'_spec : ∀ e < t,
+      (∀ u < m_cnt e, R (wc e u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w' e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wc e u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w' e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))
+    intro e he; rw [hw'_def, if_pos he]
+    exact choice.spec (fun w'e =>
+      (∀ u < m_cnt e, R (wc e u)) ∧ (∀ u < m_cnt e, ∀ row < s_cnt, N (w'e u row)) ∧
+      d_el e = scr.sum s0 sadd (m_cnt e) (fun u => smul (wc e u)
+        (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w'e u row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w'e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) (hwc_ex e he)
+  -- Step 9: Assemble `F ∈ S` via `hCramer` + `ribet.det_block_diag_flatten` + `ribet.det_M_eta` + `ribet.exists_prod_sum_f`
+  set a_sc : α := rmul (scr.prod r1 rmul w_cnt o_val) (scr.pow r1 rmul C s_cnt) with hasc_def
+  have hasc_O : O a_sc := by
+    rw [hasc_def]; exact hO.mul_mem _ _ (scr.prod_mem O r0 r1 radd rneg rmul hO w_cnt o_val ho_val) (scr.pow_mem O r0 r1 radd rneg rmul hO C hC s_cnt)
+  set Ca_O : α := rmul C (scr.pow r1 rmul a_sc t) with hCaO_def
+  have hCa_O : O Ca_O := by rw [hCaO_def]; exact hO.mul_mem C _ hC (scr.pow_mem O r0 r1 radd rneg rmul hO a_sc hasc_O t)
+  set base_R : ℕ → β := fun y => smul (rmat.det s0 s1 sadd sneg smul (n * r) (fun i j => ψ y (B0 (i / r) (j / r)) (i % r) (j % r))) (alg Ca_O) with hbR_def
+  have hbR_mem : ∀ y < X_cnt, R (base_R y)
+    intro y hy; rw [hbR_def]
+    apply hR.mul_mem _ _ ?_ (halg.map_mem _ hCa_O)
+    apply rmat.det_mem R s0 s1 sadd sneg smul hR (n * r)
+    intro i hi j hj
+    have hr_pos : 0 < r
+      by_contra hr0; have hrz : r = 0 := by omega
+      rw [hrz] at hi; omega
+    exact hψ_v y hy _ (hN_mem _ (hB0_N _ (fitd.div_lt_of_lt_mul n r i hr_pos hi).1) _ (fitd.div_lt_of_lt_mul n r j hr_pos hj).1) _ (mod_lt.nat i r hr_pos) _ (mod_lt.nat j r hr_pos)
+  set term_R : ℕ → ℕ → β := fun e u => smul (wc e u)
+    (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+      scr.sub sadd sneg (η e (w' e u row (w_cnt + (s0_cnt + c))))
+        (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e u row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))) with htR_def
+  have htR_mem : ∀ e < t, ∀ u < m_cnt e, R (term_R e u)
+    intro e he u hu; rw [htR_def]
+    apply hR.mul_mem _ _ ((hw'_spec e he).1 u hu)
+    apply rmat.det_mem R s0 s1 sadd sneg smul hR s_cnt
+    intro row hrow c hc; unfold scr.sub
+    apply hR.add_mem
+    · exact (hη_hom e he).map_mem _ (hN_mem _ ((hw'_spec e he).2.1 u hu row hrow) (w_cnt + (s0_cnt + c)) (by omega))
+    · apply hR.neg_mem; apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+      intro l hl
+      apply hR.mul_mem
+      · exact (hη_hom e he).map_mem _ (hN_mem _ ((hw'_spec e he).2.1 u hu row hrow) (w_cnt + l) (by omega))
+      · exact (hη_hom e he).map_mem _ (hN_mem _ (hν_spec l hl).1 (w_cnt + (s0_cnt + c)) (by omega))
+  have hN_sum : ∀ (k_s : ℕ) (fv : ℕ → ℕ → γ), (∀ e' < k_s, N (fv e')) → N (fun col => scr.sum g0 gadd k_s (fun e' => fv e' col))
+    apply nat.induct (fun k_s => ∀ (fv : ℕ → ℕ → γ), (∀ e' < k_s, N (fv e')) → N (fun col => scr.sum g0 gadd k_s (fun e' => fv e' col)))
+    · intro fv _; have h0 : (fun col => scr.sum g0 gadd 0 (fun e' => fv e' col)) = (fun _ => g0) := by ext col; rw [scr.sum.zero]
+      rw [h0]; exact hN_zero
+    · intro k_s ihk fv hfv
+      have hs : (fun col => scr.sum g0 gadd (k_s + 1) (fun e' => fv e' col)) =
+          (fun col => gadd (scr.sum g0 gadd k_s (fun e' => fv e' col)) (fv k_s col)) := by ext col; rw [scr.sum.succ]
+      rw [hs]; exact hN_add _ _ (ihk fv (fun e' he' => hfv e' (by omega))) (hfv k_s (by omega))
+  -- Build `f_ch` for any choice function `ch : ℕ → ℕ` (`ch e < m_cnt e`)
+  have hstep_ch : ∀ ch : ℕ → ℕ, (∀ e < t, ch e < m_cnt e) →
+      ∃ f : ℕ → ε, S f ∧ J_id (fun y => lmul (f y) (β_fn y)) ∧
+        ∀ y < X_cnt, f y = lmul (ιL (base_R y)) (scr.prod l1 lmul t (fun e => ιL (term_R e (ch e))))
+    intro ch hch
+    set M_ch : ℕ → ℕ → γ := fun row col =>
+      if row < w_cnt then (if col = row then o_op row else g0)
+      else if row < w_cnt + s0_cnt then ν (row - w_cnt) col
+      else scr.sum g0 gadd t (fun e' => gmul (q e') (w' e' (ch e') (row - (w_cnt + s0_cnt)) col)) with hMch_def
+    have hMch_N : ∀ row < n, N (M_ch row)
+      intro row hrow
+      by_cases hrw : row < w_cnt
+      · have heq : M_ch row = (fun col => if col = row then o_op row else g0) := by ext col; rw [hMch_def, if_pos hrw]
+        rw [heq]; exact hN_o row hrw
+      · by_cases hrs0 : row < w_cnt + s0_cnt
+        · have heq : M_ch row = ν (row - w_cnt) := by ext col; rw [hMch_def, if_neg hrw, if_pos hrs0]
+          rw [heq]; exact (hν_spec (row - w_cnt) (by omega)).1
+        · have heq : M_ch row = (fun col => scr.sum g0 gadd t (fun e' => gmul (q e') (w' e' (ch e') (row - (w_cnt + s0_cnt)) col))) := by
+            ext col; rw [hMch_def, if_neg hrw, if_neg hrs0]
+          rw [heq]; apply hN_sum t (fun e' col => gmul (q e') (w' e' (ch e') (row - (w_cnt + s0_cnt)) col))
+          intro e' he'; exact hN_smul (q e') _ (hq_spec e' he').1 ((hw'_spec e' he').2.1 (ch e') (hch e' he') (row - (w_cnt + s0_cnt)) (by omega))
+    set Mat_ch : ℕ → ℕ → γ := fun row col => gadd (B0 row col) (gmul k (scr.sub gadd gneg (M_ch row col) (B0 row col))) with hMatch_def
+    have hMatch_N : ∀ row < n, N (Mat_ch row)
+      intro row hrow
+      have heq : Mat_ch row = (fun col => gadd (B0 row col) (gmul k (gadd (M_ch row col) (gneg (B0 row col))))) := by
+        ext col; rw [hMatch_def]; unfold scr.sub; trivial
+      rw [heq]
+      exact hN_add (B0 row) _ (hB0_N row hrow) (hN_smul k _ hk_mem (hN_add (M_ch row) _ (hMch_N row hrow) (hN_neg (B0 row) (hB0_N row hrow))))
+    set wprod : β := scr.prod s1 smul t (fun e => wc e (ch e)) with hwp_def
+    have hwc_ch_R : ∀ e < t, R (wc e (ch e)) := fun e he => (hw'_spec e he).1 (ch e) (hch e he)
+    have hwp_R : R wprod := by rw [hwp_def]; exact scr.prod_mem R s0 s1 sadd sneg smul hR t (fun e => wc e (ch e)) hwc_ch_R
+    set h_ch : γ := gmul k (gmul (ιΛ wprod) (q 0)) with hhch_def
+    have hhch_mem : ΛG h_ch := by rw [hhch_def]; exact hG.mul_mem k _ hk_mem (hG.mul_mem _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1)
+    have hhch_ψ0 : ∀ x < X_cnt, ∀ i < r, ∀ j < r, ψ x h_ch i j = s0
+      intro x hx i hi j hj; rw [hhch_def, hψ_mul x hx k _ hk_mem (hG.mul_mem _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1) i hi j hj]
+      unfold rmat.mul; apply scr.sum_zero_all R s0 s1 sadd sneg smul hR r
+      intro l hl; rw [hk_ψ x hx i hi l hl, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hψ_v x hx _ (hG.mul_mem _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1) l hl j hj)]
+    have hhch_η : ∀ e < t, η e h_ch = if e = 0 then smul wprod (alg C) else s0
+      intro e he
+      rw [hhch_def, (hη_hom e he).map_mul k _ hk_mem (hG.mul_mem _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1), hk_η e he,
+          hR.one_mul _ ((hη_hom e he).map_mem _ (hG.mul_mem _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1)),
+          (hη_hom e he).map_mul _ _ (hι.map_mem wprod hwp_R) (hq_spec 0 ht_pos).1, hη_ι e he wprod hwp_R, (hq_spec 0 ht_pos).2 e he]
+      by_cases he0 : e = 0
+      · rw [if_pos he0, if_pos he0]
+      · rw [if_neg he0, if_neg he0, SubCommRing.mul_zero R s0 s1 sadd sneg smul hR wprod hwp_R]
+    have hhch_η_ne0 : ∀ e < t, e ≠ 0 → η e h_ch = s0 := fun e he hne => by rw [hhch_η e he, if_neg hne]
+    obtain ⟨f, hfS, hfJ, hf_val⟩ := hCramer h_ch Mat_ch hhch_mem hhch_ψ0 hhch_η_ne0 hMatch_N
+    refine ⟨f, hfS, hfJ, ?_⟩
+    intro y hy
+    rw [hf_val y hy]
+    -- Compute `ψ y (Mat_ch p q) = ψ y (B0 p q)` and `η e (Mat_ch p q) = η e (M_ch p q)`!
+    have hψ_Mat : ∀ p < n, ∀ col < n, ∀ i < r, ∀ j < r, ψ y (Mat_ch p col) i j = ψ y (B0 p col) i j
+      intro p hp col hcol i hi j hj
+      have hB_m := hN_mem _ (hB0_N p hp) col hcol
+      have hM_m := hN_mem _ (hMch_N p hp) col hcol
+      have hsub_m := ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG hM_m hB_m
+      rw [hMatch_def, hψ_add y hy _ _ hB_m (hG.mul_mem k _ hk_mem hsub_m) i hi j hj,
+          hψ_mul y hy k _ hk_mem hsub_m i hi j hj]
+      have hz0 : rmat.mul s0 sadd smul r (ψ y k) (ψ y (scr.sub gadd gneg (M_ch p col) (B0 p col))) i j = s0
+        unfold rmat.mul; apply scr.sum_zero_all R s0 s1 sadd sneg smul hR r
+        intro l hl; rw [hk_ψ y hy i hi l hl, SubCommRing.zero_mul R s0 s1 sadd sneg smul hR _ (hψ_v y hy _ hsub_m l hl j hj)]
+      rw [hz0, SubCommRing.add_zero R s0 s1 sadd sneg smul hR _ (hψ_v y hy _ hB_m i hi j hj)]
+    have hη_Mat : ∀ e < t, ∀ p < n, ∀ col < n, η e (Mat_ch p col) = η e (M_ch p col)
+      intro e he p hp col hcol
+      have hB_m := hN_mem _ (hB0_N p hp) col hcol
+      have hM_m := hN_mem _ (hMch_N p hp) col hcol
+      have hsub_m := ribet.sr_sub_mem ΛG g0 g1 gadd gneg gmul _ _ hG hM_m hB_m
+      have hBR := (hη_hom e he).map_mem _ hB_m
+      have hMR := (hη_hom e he).map_mem _ hM_m
+      rw [hMatch_def, (hη_hom e he).map_add _ _ hB_m (hG.mul_mem k _ hk_mem hsub_m),
+          (hη_hom e he).map_mul k _ hk_mem hsub_m, hk_η e he,
+          hR.one_mul _ ((hη_hom e he).map_mem _ hsub_m),
+          ribet.nchom_map_sub ΛG g0 g1 gadd gneg gmul R s0 s1 sadd sneg smul hG (ribet.sr_of_comm R s0 s1 sadd sneg smul hR) (η e) (hη_hom e he) _ _ hM_m hB_m]
+      unfold scr.sub
+      rw [hR.add_comm _ _ hMR (hR.neg_mem _ hBR), ← hR.add_assoc _ _ _ hBR (hR.neg_mem _ hBR) hMR,
+          SubCommRing.add_neg R s0 s1 sadd sneg smul hR _ hBR, hR.zero_add _ hMR]
+    -- Apply `ribet.det_block_diag_flatten` to `flatten (χ y Mat_ch)`!
+    have hflat_det : rmat.det s0 s1 sadd sneg smul (n * (r + t))
+        (fun i j => χ y (Mat_ch (i / (r + t)) (j / (r + t))) (i % (r + t)) (j % (r + t))) =
+        smul (rmat.det s0 s1 sadd sneg smul (n * r) (fun i j => ψ y (B0 (i / r) (j / r)) (i % r) (j % r)))
+             (scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul n (fun p col => η e (M_ch p col))))
+      apply (ribet.det_block_diag_flatten R s0 s1 sadd sneg smul hR n r t (fun p col => ψ y (B0 p col)) (fun e p col => η e (M_ch p col)) (fun i j => χ y (Mat_ch (i / (r + t)) (j / (r + t))) (i % (r + t)) (j % (r + t))))
+      · intro p hp col hcol; exact hψ_v y hy _ (hN_mem _ (hB0_N p hp) col hcol)
+      · intro e he p hp col hcol; exact (hη_hom e he).map_mem _ (hN_mem _ (hMch_N p hp) col hcol)
+      · intro i hi j hj
+        have hrt_pos : 0 < r + t := by omega
+        have hp_lt := (fitd.div_lt_of_lt_mul n (r + t) i hrt_pos hi).1
+        have hq_lt := (fitd.div_lt_of_lt_mul n (r + t) j hrt_pos hj).1
+        have hMat_m := hN_mem _ (hMatch_N _ hp_lt) _ hq_lt
+        rw [hχ_block y hy _ hMat_m (i % (r + t)) (mod_lt.nat i (r + t) hrt_pos) (j % (r + t)) (mod_lt.nat j (r + t) hrt_pos)]
+        by_cases hc1 : i % (r + t) < r ∧ j % (r + t) < r
+        · rw [if_pos hc1, if_pos hc1]; exact hψ_Mat _ hp_lt _ hq_lt _ hc1.1 _ hc1.2
+        · rw [if_neg hc1, if_neg hc1]
+          by_cases hc2 : r ≤ i % (r + t) ∧ i % (r + t) = j % (r + t)
+          · rw [if_pos hc2, if_pos hc2]
+            have hml := mod_lt.nat i (r + t) hrt_pos
+            exact hη_Mat (i % (r + t) - r) (by omega) _ hp_lt _ hq_lt
+          · rw [if_neg hc2, if_neg hc2]
+    -- Apply `ribet.det_M_eta` to each `e < t`!
+    have hM_eta : ∀ e < t, rmat.det s0 s1 sadd sneg smul n (fun p col => η e (M_ch p col)) =
+        smul (alg a_sc) (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))))
+      intro e he
+      rw [hasc_def, hn_def]
+      have hM_w : ∀ v < w_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), M_ch v col = if col = v then o_op v else g0 :=
+        fun v hv col hcol => by rw [hMch_def, if_pos hv]
+      have hM_s0 : ∀ i < s0_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), M_ch (w_cnt + i) col = ν i col
+        intro i hi col hcol
+        have hlt1 : ¬(w_cnt + i < w_cnt) := by omega
+        have hlt2 : w_cnt + i < w_cnt + s0_cnt := by omega
+        have hsub : w_cnt + i - w_cnt = i := by omega
+        rw [hMch_def, if_neg hlt1, if_pos hlt2, hsub]
+      have hM_s : ∀ u < s_cnt, ∀ col < w_cnt + (s0_cnt + s_cnt), M_ch (w_cnt + (s0_cnt + u)) col = scr.sum g0 gadd t (fun e' => gmul (q e') (w' e' (ch e') u col))
+        intro u hu col hcol
+        have hlt1 : ¬(w_cnt + (s0_cnt + u) < w_cnt) := by omega
+        have hlt2 : ¬(w_cnt + (s0_cnt + u) < w_cnt + s0_cnt) := by omega
+        have hsub : w_cnt + (s0_cnt + u) - (w_cnt + s0_cnt) = u := by omega
+        rw [hMch_def, if_neg hlt1, if_neg hlt2, hsub]
+      exact (ribet.det_M_eta O r0 r1 radd rneg rmul hO R s0 s1 sadd sneg smul hR alg halg
+        ΛG g0 g1 gadd gneg gmul hG t w_cnt s0_cnt s_cnt C hC o_val ho_val o_op ho_op η hη_hom hη_o
+        q (fun e' he' => (hq_spec e' he').1) (fun e' he' => (hq_spec e' he').2)
+        ν (fun i hi col hcol => hN_mem (ν i) (hν_spec i hi).1 col (by rw [hn_def]; exact hcol)) (fun e' he' i hi j hj => (hν_spec i hi).2 e' he' j hj)
+        (fun e' => w' e' (ch e')) (fun e' he' u hu col hcol => hN_mem _ ((hw'_spec e' he').2.1 (ch e') (hch e' he') u hu) col (by rw [hn_def]; exact hcol))
+        M_ch hM_w hM_s0 hM_s e he)
+    -- Compute `tr(χ y h_ch) = smul wprod (alg C)`!
+    have htr_h : scr.sum s0 sadd (r + t) (fun u => χ y h_ch u u) = smul wprod (alg C)
+      have hdiag_h : ∀ u < r + t, χ y h_ch u u = if u = r then smul wprod (alg C) else s0
+        intro u hu
+        rw [hχ_block y hy h_ch hhch_mem u hu u hu]
+        by_cases hur : u < r
+        · rw [if_pos ⟨hur, hur⟩, if_neg (by omega), hhch_ψ0 y hy u hur u hur]
+        · have hnc : ¬(u < r ∧ u < r)
+            intro h; exact hur h.1
+          have hrr : r ≤ u ∧ u = u := ⟨by omega, rfl⟩
+          rw [if_neg hnc, if_pos hrr, hhch_η (u - r) (by omega)]
+          by_cases hu0 : u = r
+          · rw [if_pos hu0, if_pos (by omega)]
+          · rw [if_neg hu0, if_neg (by omega)]
+      have hrr : r = r := rfl
+      have htr_at : R (if r = r then smul wprod (alg C) else s0) := by
+        rw [if_pos hrr]; exact hR.mul_mem wprod _ hwp_R (halg.map_mem C hC)
+      have htr_z : ∀ u < r + t, u ≠ r → (if u = r then smul wprod (alg C) else s0) = s0 := fun u _ hne => if_neg hne
+      rw [scr.sum_congr s0 sadd (r + t) _ _ hdiag_h,
+          scr.sum_single R s0 s1 sadd sneg smul hR (r + t) r (by omega) (fun u => if u = r then smul wprod (alg C) else s0) htr_at htr_z,
+          if_pos hrr]
+    -- Combine `hflat_det`, `hM_eta`, `htr_h`, and collect factors into `base_R y * ∏_e term_R e (ch e)`!
+    have hBdet_R : R (rmat.det s0 s1 sadd sneg smul (n * r) (fun i j => ψ y (B0 (i / r) (j / r)) (i % r) (j % r)))
+      apply rmat.det_mem R s0 s1 sadd sneg smul hR (n * r)
+      intro i hi j hj
+      have hr_pos : 0 < r
+        by_contra hr0; have hrz : r = 0 := by omega
+        rw [hrz] at hi; omega
+      exact hψ_v y hy _ (hN_mem _ (hB0_N _ (fitd.div_lt_of_lt_mul n r i hr_pos hi).1) _ (fitd.div_lt_of_lt_mul n r j hr_pos hj).1) _ (mod_lt.nat i r hr_pos) _ (mod_lt.nat j r hr_pos)
+    have hdetBe_R : ∀ e < t, R (rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+        scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+          (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))))
+      intro e he
+      apply rmat.det_mem R s0 s1 sadd sneg smul hR s_cnt
+      intro row hrow c hc; unfold scr.sub
+      apply hR.add_mem
+      · exact (hη_hom e he).map_mem _ (hN_mem _ ((hw'_spec e he).2.1 (ch e) (hch e he) row hrow) (w_cnt + (s0_cnt + c)) (by omega))
+      · apply hR.neg_mem; apply scr.sum_mem R s0 s1 sadd sneg smul hR s0_cnt
+        intro l hl
+        apply hR.mul_mem
+        · exact (hη_hom e he).map_mem _ (hN_mem _ ((hw'_spec e he).2.1 (ch e) (hch e he) row hrow) (w_cnt + l) (by omega))
+        · exact (hη_hom e he).map_mem _ (hN_mem _ (hν_spec l hl).1 (w_cnt + (s0_cnt + c)) (by omega))
+    have hprod_eq : smul (rmat.det s0 s1 sadd sneg smul (n * (r + t))
+        (fun i j => χ y (Mat_ch (i / (r + t)) (j / (r + t))) (i % (r + t)) (j % (r + t))))
+        (scr.sum s0 sadd (r + t) (fun u => χ y h_ch u u)) =
+        smul (base_R y) (scr.prod s1 smul t (fun e => term_R e (ch e)))
+      rw [hflat_det, htr_h, scr.prod_congr s1 smul t _ _ hM_eta,
+          ribet.scr_prod_mul R s0 s1 sadd sneg smul hR (fun _ => alg a_sc) _ t (fun _ _ => halg.map_mem _ hasc_O) hdetBe_R,
+          ribet.scr_prod_const R s0 s1 sadd sneg smul hR (alg a_sc) (halg.map_mem _ hasc_O) t,
+          ← SubRingHom.map_pow O r0 r1 radd rneg rmul R s0 s1 sadd sneg smul hO alg halg a_sc hasc_O t]
+      have hterm_prod : scr.prod s1 smul t (fun e => term_R e (ch e)) =
+          smul wprod (scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+            scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+              (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))
+        rw [htR_def, hwp_def]
+        exact ribet.scr_prod_mul R s0 s1 sadd sneg smul hR (fun e => wc e (ch e)) _ t hwc_ch_R hdetBe_R
+      have hpt_R := scr.prod_mem R s0 s1 sadd sneg smul hR t _ hdetBe_R
+      have hat_R := halg.map_mem _ (scr.pow_mem O r0 r1 radd rneg rmul hO a_sc hasc_O t)
+      have hCR := halg.map_mem C hC
+      rw [hterm_prod, hbR_def, hCaO_def, halg.map_mul C _ hC (scr.pow_mem O r0 r1 radd rneg rmul hO a_sc hasc_O t),
+          hR.mul_assoc _ _ _ hBdet_R (hR.mul_mem _ _ hat_R hpt_R) (hR.mul_mem _ _ hwp_R hCR),
+          hR.mul_assoc _ _ _ hBdet_R (hR.mul_mem _ _ hCR hat_R) (hR.mul_mem _ _ hwp_R hpt_R)]
+      have hmid : smul (smul (alg (scr.pow r1 rmul a_sc t)) (scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c)))))))))) (smul wprod (alg C)) =
+          smul (smul (alg C) (alg (scr.pow r1 rmul a_sc t))) (smul wprod (scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))))))
+        set Pdet := scr.prod s1 smul t (fun e => rmat.det s0 s1 sadd sneg smul s_cnt (fun row c =>
+          scr.sub sadd sneg (η e (w' e (ch e) row (w_cnt + (s0_cnt + c))))
+            (scr.sum s0 sadd s0_cnt (fun l => smul (η e (w' e (ch e) row (w_cnt + l))) (η e (ν l (w_cnt + (s0_cnt + c))))))))
+        set At := alg (scr.pow r1 rmul a_sc t)
+        rw [hR.mul_comm wprod (alg C) hwp_R hCR,
+            hR.mul_assoc At Pdet (smul (alg C) wprod) hat_R hpt_R (hR.mul_mem _ _ hCR hwp_R),
+            ← hR.mul_assoc Pdet (alg C) wprod hpt_R hCR hwp_R,
+            hR.mul_comm Pdet (alg C) hpt_R hCR,
+            hR.mul_assoc (alg C) Pdet wprod hCR hpt_R hwp_R,
+            ← hR.mul_assoc At (alg C) (smul Pdet wprod) hat_R hCR (hR.mul_mem _ _ hpt_R hwp_R),
+            hR.mul_comm At (alg C) hat_R hCR,
+            hR.mul_comm Pdet wprod hpt_R hwp_R]
+      rw [hmid]
+    have htR_ch_R : ∀ e < t, R (term_R e (ch e)) := fun e he => htR_mem e he (ch e) (hch e he)
+    rw [hprod_eq, hιL.map_mul _ _ (hbR_mem y hy) (scr.prod_mem R s0 s1 sadd sneg smul hR t (fun e => term_R e (ch e)) htR_ch_R),
+        ribet.ring_hom_map_prod R s0 s1 sadd sneg smul L l0 l1 ladd lneg lmul hR ιL hιL t (fun e => term_R e (ch e)) htR_ch_R]
+  -- Assemble `F = ∑_ch f_ch` via `ribet.exists_prod_sum_f`!
+  obtain ⟨F, hFS, hFJ, hF_val⟩ :=
+    ribet.exists_prod_sum_f L l0 l1 ladd lneg lmul hL X_cnt t S J_id hS_zero hS_add hJ_zero hJ_add hJ_ext
+      β_fn hβ_mem hS_mem (fun y => ιL (base_R y)) (fun y hy => hιL.map_mem _ (hbR_mem y hy))
+      m_cnt (fun e u => ιL (term_R e u)) (fun e he u hu => hιL.map_mem _ (htR_mem e he u hu)) hstep_ch
+  -- Simplify `F y = ιL (base_R y * ∏_e d_el e)`!
+  have hde_R : ∀ e < t, R (d_el e) := fun e he => (hchar e he).2.1
+  have hΓ_R : ∀ e < t, R (Γ e) := fun e he => (hchar e he).1
+  have hF_d : ∀ y < X_cnt, F y = ιL (smul (base_R y) (scr.prod s1 smul t d_el))
+    intro y hy; rw [hF_val y hy]
+    have hsum_d : ∀ e < t, scr.sum l0 ladd (m_cnt e) (fun u => ιL (term_R e u)) = ιL (d_el e)
+      intro e he
+      have hte_R : ∀ u < m_cnt e, R (term_R e u) := fun u hu => htR_mem e he u hu
+      rw [← ribet.ring_hom_map_sum R s0 s1 sadd sneg smul L l0 l1 ladd lneg lmul hR ιL hιL (m_cnt e) (fun u => term_R e u) hte_R,
+          htR_def, ← (hw'_spec e he).2.2]
+    rw [scr.prod_congr l1 lmul t _ _ hsum_d,
+        ← ribet.ring_hom_map_prod R s0 s1 sadd sneg smul L l0 l1 ladd lneg lmul hR ιL hιL t d_el hde_R,
+        ← hιL.map_mul _ _ (hbR_mem y hy) (scr.prod_mem R s0 s1 sadd sneg smul hR t d_el hde_R)]
+  -- Step 10: Compare `F y` with `ιL (base_R y * (∏ Γ) * (∏ X))` modulo `Q`!
+  have hcoeff_F : ∀ y < X_cnt, ∀ d_i, d_le d_i d_full →
+      coeff d_i (F y) = if d_i = d_full then ιL (alg (c0 (smul (base_R y) (scr.prod s1 smul t Γ)))) else l0
+    intro y hy d_i hdi
+    have hΓp_R := scr.prod_mem R s0 s1 sadd sneg smul hR t Γ hΓ_R
+    have hXp_R := scr.prod_mem R s0 s1 sadd sneg smul hR J X hX_mem
+    have hdp_R := scr.prod_mem R s0 s1 sadd sneg smul hR t d_el hde_R
+    have hQ_y : Q (scr.sub sadd sneg (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X))
+                                     (smul (base_R y) (scr.prod s1 smul t d_el)))
+      have heq : scr.sub sadd sneg (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X))
+                                   (smul (base_R y) (scr.prod s1 smul t d_el)) =
+          smul (base_R y) (scr.sub sadd sneg (smul (scr.prod s1 smul t Γ) (scr.prod s1 smul J X)) (scr.prod s1 smul t d_el))
+        unfold scr.sub
+        rw [hR.left_distrib (base_R y) _ _ (hbR_mem y hy) (hR.mul_mem _ _ hΓp_R hXp_R) (hR.neg_mem _ hdp_R),
+            SubCommRing.mul_neg R s0 s1 sadd sneg smul hR (base_R y) _ (hbR_mem y hy) hdp_R,
+            hR.mul_assoc (base_R y) _ _ (hbR_mem y hy) hΓp_R hXp_R]
+      rw [heq]; exact hQ.2.2.2.2 (base_R y) _ (hbR_mem y hy) hQ_prod
+    have hcz := hQ_coeff _ hQ_y d_i hdi
+    have hsub_L : ιL (scr.sub sadd sneg (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X))
+                                        (smul (base_R y) (scr.prod s1 smul t d_el))) =
+        scr.sub ladd lneg (ιL (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X)))
+                          (ιL (smul (base_R y) (scr.prod s1 smul t d_el)))
+      unfold scr.sub
+      rw [hιL.map_add _ _ (hR.mul_mem _ _ (hR.mul_mem _ _ (hbR_mem y hy) hΓp_R) hXp_R) (hR.neg_mem _ (hR.mul_mem _ _ (hbR_mem y hy) hdp_R)),
+          fitd.ring_hom_map_neg R s0 s1 sadd sneg smul L l0 l1 ladd lneg lmul hR hL ιL hιL _ (hR.mul_mem _ _ (hbR_mem y hy) hdp_R)]
+    rw [hsub_L, hcoeff_sub d_i _ _ (hιL.map_mem _ (hR.mul_mem _ _ (hR.mul_mem _ _ (hbR_mem y hy) hΓp_R) hXp_R))
+                                   (hιL.map_mem _ (hR.mul_mem _ _ (hbR_mem y hy) hdp_R))] at hcz
+    -- Since `coeff (A) - coeff (B) = 0` in `L`, `coeff (B) = coeff (A)`!
+    have hceq : coeff d_i (ιL (smul (base_R y) (scr.prod s1 smul t d_el))) =
+        coeff d_i (ιL (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X)))
+      have hA_L := hcoeff_mem d_i _ (hιL.map_mem _ (hR.mul_mem _ _ (hR.mul_mem _ _ (hbR_mem y hy) hΓp_R) hXp_R))
+      have hB_L := hcoeff_mem d_i _ (hιL.map_mem _ (hR.mul_mem _ _ (hbR_mem y hy) hdp_R))
+      unfold scr.sub at hcz
+      have h1 : ladd (ladd (coeff d_i (ιL (smul (smul (base_R y) (scr.prod s1 smul t Γ)) (scr.prod s1 smul J X))))
+                           (lneg (coeff d_i (ιL (smul (base_R y) (scr.prod s1 smul t d_el))))))
+                     (coeff d_i (ιL (smul (base_R y) (scr.prod s1 smul t d_el)))) =
+                ladd l0 (coeff d_i (ιL (smul (base_R y) (scr.prod s1 smul t d_el)))) := by rw [hcz]
+      rw [hL.add_assoc _ _ _ hA_L (hL.neg_mem _ hB_L) hB_L, hL.neg_add _ hB_L,
+          SubCommRing.add_zero L l0 l1 ladd lneg lmul hL _ hA_L, hL.zero_add _ hB_L] at h1
+      exact h1.symm
+    rw [hF_d y hy, hceq, hX_coeff _ (hR.mul_mem _ _ (hbR_mem y hy) hΓp_R) d_i hdi]
+  -- Step 11: Valuation bound on `c := c0 (base_R π * ∏ Γ)`
+  set c_val : α := c0 (smul (base_R π) (scr.prod s1 smul t Γ)) with hc_def
+  have hΓp_R := scr.prod_mem R s0 s1 sadd sneg smul hR t Γ (fun e he => (hchar e he).1)
+  have hc_O : O c_val := by rw [hc_def]; exact hc0.map_mem _ (hR.mul_mem _ _ (hbR_mem π hπ) hΓp_R)
+  have hdet_c0 : c0 (rmat.det s0 s1 sadd sneg smul (n * r) (fun i j => ψ π (B0 (i / r) (j / r)) (i % r) (j % r))) =
+      rmat.det r0 r1 radd rneg rmul (n * r) (fitd.block_mat ψ0 r B0)
+    have hM_v : rmat.valid R (n * r) (fun i j => ψ π (B0 (i / r) (j / r)) (i % r) (j % r))
+      intro i hi j hj
+      have hr_pos : 0 < r
+        by_contra hr0; have hrz : r = 0 := by omega
+        rw [hrz] at hi; omega
+      exact hψ_v π hπ _ (hN_mem _ (hB0_N _ (fitd.div_lt_of_lt_mul n r i hr_pos hi).1) _ (fitd.div_lt_of_lt_mul n r j hr_pos hj).1) _ (mod_lt.nat i r hr_pos) _ (mod_lt.nat j r hr_pos)
+    rw [SubRingHom.map_det R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul hR hO c0 hc0 (n * r) _ hM_v]
+    apply rmat.det_congr; intro i hi j hj; unfold fitd.block_mat; rw [hψ0_def]
+  have hc_fac : c_val = rmul (rmul (rmat.det r0 r1 radd rneg rmul (n * r) (fitd.block_mat ψ0 r B0)) Ca_O)
+                             (scr.prod r1 rmul t (fun e => c0 (Γ e)))
+    have hBdet_R : R (rmat.det s0 s1 sadd sneg smul (n * r) (fun i j => ψ π (B0 (i / r) (j / r)) (i % r) (j % r)))
+      apply rmat.det_mem R s0 s1 sadd sneg smul hR (n * r)
+      intro i hi j hj
+      have hr_pos : 0 < r
+        by_contra hr0; have hrz : r = 0 := by omega
+        rw [hrz] at hi; omega
+      exact hψ_v π hπ _ (hN_mem _ (hB0_N _ (fitd.div_lt_of_lt_mul n r i hr_pos hi).1) _ (fitd.div_lt_of_lt_mul n r j hr_pos hj).1) _ (mod_lt.nat i r hr_pos) _ (mod_lt.nat j r hr_pos)
+    rw [hc_def, hc0.map_mul _ _ (hbR_mem π hπ) hΓp_R, hbR_def, hc0.map_mul _ _ hBdet_R (halg.map_mem _ hCa_O),
+        hdet_c0, hc0_alg _ hCa_O,
+        ribet.ring_hom_map_prod R s0 s1 sadd sneg smul O r0 r1 radd rneg rmul hR c0 hc0 t Γ (fun e he => (hchar e he).1)]
+  -- Nonzero + valuation arithmetic!
+  have hprod_o := ribet.add_val_prod O r0 r1 radd rneg rmul pi hD w_cnt o_val ho_val ho_val0
+  have hCpow_s := ribet.add_val_pow O r0 r1 radd rneg rmul pi hD C hC hC0 s_cnt
+  have hasc_ne0 : a_sc ≠ r0
+    rw [hasc_def]; intro h0
+    have hd := hD.val.dom.mul_eq_zero _ _ (scr.prod_mem O r0 r1 radd rneg rmul hO w_cnt o_val ho_val) (scr.pow_mem O r0 r1 radd rneg rmul hO C hC s_cnt) h0
+    cases hd with h1 h2
+    · exact hprod_o.1 h1
+    · exact hCpow_s.1 h2
+  have hasc_val : fitd.add_val O r0 r1 rmul pi a_sc =
+      scr.sum 0 (fun u v => u + v) w_cnt (fun v => fitd.add_val O r0 r1 rmul pi (o_val v)) + s_cnt * fitd.add_val O r0 r1 rmul pi C
+    rw [hasc_def, fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _
+          (scr.prod_mem O r0 r1 radd rneg rmul hO w_cnt o_val ho_val)
+          (scr.pow_mem O r0 r1 radd rneg rmul hO C hC s_cnt) hprod_o.1 hCpow_s.1,
+        hprod_o.2, hCpow_s.2]
+  have hat_pow := ribet.add_val_pow O r0 r1 radd rneg rmul pi hD a_sc hasc_O hasc_ne0 t
+  have hCa_ne0 : Ca_O ≠ r0
+    rw [hCaO_def]; intro h0
+    have hd := hD.val.dom.mul_eq_zero C _ hC (scr.pow_mem O r0 r1 radd rneg rmul hO a_sc hasc_O t) h0
+    cases hd with h1 h2
+    · exact hC0 h1
+    · exact hat_pow.1 h2
+  have hCa_val : fitd.add_val O r0 r1 rmul pi Ca_O =
+      fitd.add_val O r0 r1 rmul pi C + t * fitd.add_val O r0 r1 rmul pi a_sc
+    rw [hCaO_def, fitd.add_val_mul O r0 r1 radd rneg rmul pi hD C _ hC
+          (scr.pow_mem O r0 r1 radd rneg rmul hO a_sc hasc_O t) hC0 hat_pow.1, hat_pow.2]
+  have hΓ_prod := ribet.add_val_prod O r0 r1 radd rneg rmul pi hD t (fun e => c0 (Γ e))
+    (fun e he => hc0.map_mem _ (hchar e he).1) (fun e he => (hchar e he).2.2.2.1)
+  have hBdet_O : O (rmat.det r0 r1 radd rneg rmul (n * r) (fitd.block_mat ψ0 r B0))
+    apply rmat.det_mem O r0 r1 radd rneg rmul hO (n * r)
+    intro i hi j hj; unfold fitd.block_mat
+    have hr_pos : 0 < r
+      by_contra hr0; have hrz : r = 0 := by omega
+      rw [hrz] at hi; omega
+    exact hψ0_v _ (hN_mem _ (hB0_N _ (fitd.div_lt_of_lt_mul n r i hr_pos hi).1) _ (fitd.div_lt_of_lt_mul n r j hr_pos hj).1) _ (mod_lt.nat i r hr_pos) _ (mod_lt.nat j r hr_pos)
+  have hBCa_ne0 : rmul (rmat.det r0 r1 radd rneg rmul (n * r) (fitd.block_mat ψ0 r B0)) Ca_O ≠ r0
+    intro h0; have hd := hD.val.dom.mul_eq_zero _ _ hBdet_O hCa_O h0
+    cases hd with h1 h2
+    · exact hdetB0_ne0 h1
+    · exact hCa_ne0 h2
+  have hΓO : ∀ e < t, O (c0 (Γ e)) := fun e he => hc0.map_mem _ (hchar e he).1
+  have hΓp_O : O (scr.prod r1 rmul t (fun e => c0 (Γ e))) := scr.prod_mem O r0 r1 radd rneg rmul hO t (fun e => c0 (Γ e)) hΓO
+  have hc_ne0 : c_val ≠ r0
+    rw [hc_fac]; intro h0
+    have hd := hD.val.dom.mul_eq_zero _ _ (hO.mul_mem _ _ hBdet_O hCa_O) hΓp_O h0
+    cases hd with h1 h2
+    · exact hBCa_ne0 h1
+    · exact hΓ_prod.1 h2
+  refine ⟨c_val, hc_O, hc_ne0, ⟨F, hFS, hFJ, ?_, ?_⟩, ?_⟩
+  · intro y hy d_i hdi hne; rw [hcoeff_F y hy d_i hdi, if_neg hne]
+  · have hff : d_full = d_full := rfl
+    rw [hcoeff_F π hπ d_full hd_full_le, if_pos hff, hc_def]
+  · rw [hc_fac,
+        fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ (hO.mul_mem _ _ hBdet_O hCa_O) hΓp_O hBCa_ne0 hΓ_prod.1,
+        fitd.add_val_mul O r0 r1 radd rneg rmul pi hD _ _ hBdet_O hCa_O hdetB0_ne0 hCa_ne0,
+        hCa_val, hasc_val, hΓ_prod.2]
+    have hsum_Γ : scr.sum 0 (fun u v => u + v) t (fun e => fitd.add_val O r0 r1 rmul pi (c0 (Γ e))) ≤
+        scr.sum 0 (fun u v => u + v) t b + (J + t * s_cnt) * fitd.add_val O r0 r1 rmul pi C
+      have h1 : scr.sum 0 (fun u v => u + v) t (fun e => fitd.add_val O r0 r1 rmul pi (c0 (Γ e))) ≤
+          scr.sum 0 (fun u v => u + v) t (fun e => b e + (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C)
+        apply ribet.nat_sum_le t
+        intro e he; exact (hchar e he).2.2.2.2.1
+      rw [ribet.nat_sum_add t b (fun e => (len e + s_cnt) * fitd.add_val O r0 r1 rmul pi C),
+          ribet.nat_sum_mul_right t (fitd.add_val O r0 r1 rmul pi C) (fun e => len e + s_cnt),
+          ribet.nat_sum_add t len (fun _ => s_cnt),
+          hsum_len, ribet.nat_sum_const t s_cnt] at h1
+      exact h1
+    set vO := scr.sum 0 (fun u v => u + v) w_cnt (fun v => fitd.add_val O r0 r1 rmul pi (o_val v))
+    set vC := fitd.add_val O r0 r1 rmul pi C
+    set sb := scr.sum 0 (fun u v => u + v) t b
+    have hring_eq : b0 + (vC + t * (vO + s_cnt * vC)) + (sb + (J + t * s_cnt) * vC) =
+        b0 + (sb + t * (vO + 2 * s_cnt * vC) + (J + 1) * vC) := by ring
+    omega
+
+#axioms ribet.monotone_fiber_intervals
+#axioms ribet.exists_killer
+#axioms ribet.exists_lagrange_projectors
+#axioms ribet.exists_s0_eliminators
+#axioms ribet.det_M_eta
+#axioms ribet.exists_prod_sum_f
+#axioms ribet.add_val_prod
+#axioms ribet.dvr_unit_add_nonunit
+#axioms ribet.exists_s0_single
+#axioms ribet.exists_char_fitting_block
+#axioms ribet.ribet_first_order

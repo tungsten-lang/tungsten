@@ -242,6 +242,13 @@ import algebra.discrete_series_rigidity
 import algebra.weyl_cartan_branching
 import algebra.weyl_cartan_products
 import algebra.zeros_cost_and_twisting
+import algebra.roots_of_unity_valuation
+import algebra.roots_of_unity_multivariate
+import algebra.integral_poly_eval
+import algebra.fitting_duality_dvr
+import algebra.fitting_duality_tilting
+import algebra.ribet_fitting_block
+import algebra.ribet_first_order
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -3841,3 +3848,38 @@ import tested_denominators
 #axioms csv.le_b_of_eq_dual_resolution_factor
 #axioms csv.exists_short_is_tight_frame_coprime
 #axioms csv.exists_is_tight_frame
+
+-- Module 7: Roots-of-unity valuations, DVR Fitting duality, tilting, and Ribet first-order
+#axioms rouv.gauss_norm_mul
+#axioms rouv.dvd_one_add_mul_pow_sub_one
+#axioms rouv.exists_root_of_unity_eval_large
+#axioms rouv.exists_roots_of_unity_ell_val_le
+#axioms rouv.exists_unit_eval_ge_gauss_norm
+#axioms rouv.exists_val_coeff_le_val_eval
+#axioms fitd.length_ker_le_add_val_det
+#axioms fitd.exists_free_basis_dvr
+#axioms fitd.exists_matrix_add_val_det_le_length
+#axioms fitd.rel_length_le_of_relations
+#axioms fitd.fitting_sup_smul_top_le
+#axioms fitd.fitting_triangle
+#axioms fitd.mem_of_forall_form_eq_zero
+#axioms fitd.exists_cost_le_rel_length
+#axioms fitd.exists_rows_add_val_det_le
+#axioms fitd.tilting
+#axioms fitd.mirror_inj_dual_torsion
+#axioms ribet.exists_mem_fitting_ideal_block
+#axioms ribet.ordered_prod_mod_ideal
+#axioms ribet.det_schur_one_block
+#axioms ribet.det_perm_conj
+#axioms ribet.det_block_diag_flatten
+#axioms ribet.monotone_fiber_intervals
+#axioms ribet.exists_killer
+#axioms ribet.exists_lagrange_projectors
+#axioms ribet.exists_s0_eliminators
+#axioms ribet.det_M_eta
+#axioms ribet.exists_prod_sum_f
+#axioms ribet.add_val_prod
+#axioms ribet.dvr_unit_add_nonunit
+#axioms ribet.exists_s0_single
+#axioms ribet.exists_char_fitting_block
+#axioms ribet.ribet_first_order

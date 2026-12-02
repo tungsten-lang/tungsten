@@ -46,6 +46,7 @@ import modular.adelic_kernel_support
 import modular.adelic_kernel_denominator
 import modular.divided_kernel_cosets
 import modular.vacuum_coset_integral
+import modular.additive_vacuum_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4872,3 +4873,17 @@ import algebra.projected_period_columns
 #axioms civ.core
 #axioms civ.exists_int_scale
 #axioms civ.exists_mul_vac_integral_bounded
+
+#axioms cpadic_place.square_add_digit
+#axioms SplitPrincipalPlaces.shift_square_digit
+#axioms SplitPrincipalPlaces.square_point_add
+#axioms cm_adelic.matrix_coset_translate
+#axioms SplitPrincipalPlaces.half_sample_add
+#axioms nfmk.additive_cylinder_integral.iff_rule
+#axioms nfmk.additive_cylinder_integral.translate_test
+#axioms SplitPrincipalPlaces.integral_sample_onto
+#axioms SplitPrincipalPlaces.additive_coset_rule_iff
+#axioms nfmk.additive_cylinder_integral.translate_on_fibers
+#axioms SplitPrincipalPlaces.kernel_integral_translate
+#axioms nfmk.cylinder_integral.pullback
+#axioms SplitPrincipalPlaces.translate_kernel_rule

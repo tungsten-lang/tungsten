@@ -475,6 +475,7 @@ import modular.cm_jet_ring
 import modular.cm_integral_vacuum
 import modular.cm_standard_data
 import modular.cm_standard_data_products
+import modular.cm_standard_data_divisibility
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5266,3 +5267,11 @@ import algebra.projected_period_columns
 
 #axioms ClassThetaKernel.point_period_mass
 #axioms ClassThetaKernel.normalized_period_mass
+#axioms csdd.norm_jet_jet_series_le_one
+#axioms csdd.norm_jet_jet_series_le_pow
+#axioms csdd.int_above_of_fin_image
+#axioms csdd.exists_normal_form_jet_series
+#axioms csdd.norm_jet_minor_prod_jet_series_le
+#axioms csdd.norm_schur_jet_jet_series_le_of_charges
+#axioms csdd.jet_jet_series_of_is_homogeneous
+#axioms csdd.std_jet_jet_series_of_is_homogeneous

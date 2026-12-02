@@ -98,6 +98,9 @@ import modular.stabilizer_denominator
 import modular.adelic_stabilizer_list
 import modular.unitary_grid_transport
 import modular.cartan_defect_frame
+import modular.chosen_source_box
+import modular.paired_grid_test
+import modular.family_total_support
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5293,3 +5296,11 @@ import algebra.projected_period_columns
 
 #axioms ClassThetaKernel.cartan_defect_value
 #axioms CartanBlock.point_frames.of_equation
+
+#axioms cmat.integral_of_inverse_test
+#axioms SplitPrincipalPlaces.source_datum_chosen_box
+#axioms ccm_box.matrix_lattice.local_iff
+#axioms ccm_box.local_matrix.change_iff
+#axioms ccm_box.matrix_lattice.paired_test
+#axioms DividedBlock.stabilizer_compact_off_pair
+#axioms cfam_sum.total_support_congr

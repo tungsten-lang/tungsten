@@ -102,6 +102,9 @@ import modular.chosen_source_box
 import modular.paired_grid_test
 import modular.family_total_support
 import modular.cartan_orbit_frame
+import algebra.coefficient_columns
+import algebra.frame_interpolant
+import algebra.translate_component
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5391,3 +5394,13 @@ import algebra.projected_period_columns
 #axioms ckg.mem_raises_predicted_divisibility
 #axioms ckg.smul_mem_raises_of_dvd
 #axioms ckg.raises_series.gauge_le
+
+#axioms MetricFrame.coefficient_space_contains
+#axioms MetricFrame.project_columns_fixed
+#axioms MetricFrame.coefficient_space_project_columns
+#axioms MetricFrame.interpolate_columns_project
+#axioms MetricFrame.interpolate_columns_at
+#axioms MetricFrame.interpolate_columns_transport
+#axioms translate_component.refl
+#axioms translate_component.move
+#axioms translate_component.invariant

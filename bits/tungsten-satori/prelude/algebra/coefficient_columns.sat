@@ -1,0 +1,21 @@
+-- Every active coordinate of a regular coefficient space survives column projection.
+import algebra.frame_coefficient_space
+import algebra.projected_period_columns
+
++ MetricFrame.coefficient_space_contains (F : MetricFrame) (x : Vec F.dim) : F.coefficient_space.contains x
+  use x; intro i ii
+  have hi : i<F.dim := ii
+  exact (cmat.mul_id_left F.dim (fun k (_ : ℕ) => x k) i 0 hi).symm
+
++ MetricFrame.project_columns_fixed (S : MetricFrame) (M : ℕ → ℕ → ℂ) (reg : S.regular) (a : ℕ)
+    (mem : S.contains (fun i => M i a)) (i : ℕ) (ii : i<S.ambient) : S.project_columns M i a=M i a
+  have fixed := (MetricFrame.mem_iff_project_eq S reg (fun k => M k a)).mp mem i ii
+  rw [MetricFrame.project_column] at fixed; exact fixed
+
++ MetricFrame.coefficient_space_project_columns (F : MetricFrame) (M : ℕ → ℕ → ℂ) (reg : F.coefficient_space.regular) (a i : ℕ) (ii : i<F.dim) :
+    F.coefficient_space.project_columns M i a=M i a
+  exact MetricFrame.project_columns_fixed F.coefficient_space M a i reg (MetricFrame.coefficient_space_contains F (fun k => M k a)) ii
+
+#axioms MetricFrame.coefficient_space_contains
+#axioms MetricFrame.project_columns_fixed
+#axioms MetricFrame.coefficient_space_project_columns

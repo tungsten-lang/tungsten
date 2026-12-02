@@ -22,6 +22,7 @@ import number_theory.metric_frame_height
 import number_theory.height_nat_ratio
 import modular.gluing_row_congruence
 import modular.stack_residue_balls
+import modular.conjugate_residue_balls
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4614,3 +4615,11 @@ import algebra.projected_period_columns
 #axioms DividedBlock.inverse_ball_congr_rows
 #axioms SplitDividedLattice.generator_pair_argument
 #axioms DividedBlock.chosen_pair_ball_congr
+
+#axioms DividedBlock.transition_integral
+#axioms cmat.adjoint_transition
+#axioms DividedBlock.conjugate_pair_ball_of_rows
+#axioms SplitPrincipalPlaces.prime_pair_domain_congr_rows
+#axioms SplitPrincipalPlaces.complement_source_congr
+#axioms complex.abs_and_zero_of_scaled_eq
+#axioms SplitPrincipalPlaces.prime_packet_abs_congr_rows

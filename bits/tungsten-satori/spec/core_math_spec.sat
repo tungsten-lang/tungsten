@@ -47,6 +47,7 @@ import modular.adelic_kernel_denominator
 import modular.divided_kernel_cosets
 import modular.vacuum_coset_integral
 import modular.additive_vacuum_integral
+import modular.origin_vacuum_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4887,3 +4888,12 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.kernel_integral_translate
 #axioms nfmk.cylinder_integral.pullback
 #axioms SplitPrincipalPlaces.translate_kernel_rule
+
+#axioms nfmk.cylinder_integral.pushforward
+#axioms cm_adelic.zero_coset
+#axioms cm_adelic.matrix_coset_from_origin
+#axioms SplitPrincipalPlaces.origin_rule
+#axioms SplitPrincipalPlaces.from_origin_rule
+#axioms SplitPrincipalPlaces.origin_cylinder_value
+#axioms SplitPrincipalPlaces.centered_cell_mass
+#axioms SplitPrincipalPlaces.centered_integral_translate

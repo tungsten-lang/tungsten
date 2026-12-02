@@ -28,6 +28,7 @@ import modular.divided_source_character
 import modular.source_prime_domain
 import modular.source_block_character
 import modular.source_column_spectrum
+import modular.prime_column_spectrum
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4662,3 +4663,12 @@ import algebra.projected_period_columns
 #axioms MetricFrame.nonzero_kernel_expansion
 #axioms SplitPrincipalPlaces.source_column_modes
 #axioms SplitPrincipalPlaces.compressed_row_kernel
+
+#axioms SplitPrincipalPlaces.prime_column_matrix_close
+#axioms SplitPrincipalPlaces.column_cut_at_prime_residue
+#axioms nfmk.inflate_origin
+#axioms SplitPrincipalPlaces.prime_column_spectrum
+#axioms SplitPrincipalPlaces.prime_transpose_kernel_iff
+#axioms nfmk.index_of_indicator_mean
+#axioms SplitPrincipalPlaces.prime_kernel_reduction
+#axioms SplitPrincipalPlaces.nonzero_kernel_term_prime

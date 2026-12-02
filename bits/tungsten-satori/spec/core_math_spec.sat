@@ -23,6 +23,8 @@ import number_theory.height_nat_ratio
 import modular.gluing_row_congruence
 import modular.stack_residue_balls
 import modular.conjugate_residue_balls
+import modular.marked_residue_balls
+import modular.divided_source_character
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4623,3 +4625,13 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.complement_source_congr
 #axioms complex.abs_and_zero_of_scaled_eq
 #axioms SplitPrincipalPlaces.prime_packet_abs_congr_rows
+
+#axioms SplitDividedLattice.pair_argument_right_scalar
+#axioms SplitPrincipalPlaces.divided_inclusion_ball_congr
+#axioms SplitPrincipalPlaces.half_sample_at_inclusion_ball
+#axioms SplitPrincipalPlaces.prime_packet_value_congr_at_inclusion
+#axioms SplitPrincipalPlaces.conjugate_source_integral_of_prime_pair
+#axioms DividedBlock.gamma_on_lower_block
+#axioms SplitPrincipalPlaces.prime_character_square_basis
+#axioms SplitPrincipalPlaces.square_basis_push_pair
+#axioms SplitPrincipalPlaces.divided_character_on_source

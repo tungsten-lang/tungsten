@@ -9,6 +9,8 @@ import modular.cm_tame_packet_denominator
 import modular.cm_joint_level_denominator
 import modular.cm_selected_row_integrality
 import number_theory.height_common_denominator
+import modular.cm_residue_table_size
+import padic.finite_weighted_readings
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4553,3 +4555,10 @@ import algebra.projected_period_columns
 #axioms cpadic_place.drop_coprime_factor
 #axioms cpadic_place.compare_nat_denominators
 #axioms height_le.of_varying_levels
+
+#axioms ResidueRepresentatives.unit_table
+#axioms nfres.unit_table_fermat
+#axioms ResidueRepresentatives.frobenius_count
+#axioms ResidueRepresentatives.count_eq_place_norm
+#axioms SplitPrincipalPlaces.joint_terms_at_places
+#axioms cpadic_place.masked_weighted_sum

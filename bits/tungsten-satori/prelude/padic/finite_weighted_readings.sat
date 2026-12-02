@@ -1,0 +1,14 @@
+-- Clearing a denominator before a finite masked reading survives any bounded integral test.
+import number_theory.cyclotomic_cm_field
+
++ cpadic_place.masked_weighted_sum (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a : ℂ) (b : ℝ) (bp : 0≤b)
+    (S : α → Prop) (x : ℕ → α) (f g : α → ℂ) (weight : ∀ z, S z → w (complex.mul a (f z))≤b) (test : ∀ z, S z → w (g z)≤1) :
+    w (complex.mul a (csum n (fun i => if S (x i) then complex.mul (f (x i)) (g (x i)) else complex.zero)))≤b
+  rw [←csum.scale_left]; apply cpadic_place.csum_le p w pw n _ b bp; intro i ii
+  by_cases hit : S (x i)
+  · rw [if_pos hit,←complex.mul_assoc,cpadic_place.mul p w pw]; have nn := cpadic_place.nonneg p w pw (g (x i))
+    have row := mul_le_mul_of_nonneg_right.real _ _ _ (weight (x i) hit) nn
+    have col := mul_le_mul_of_nonneg_left.real _ _ b (test (x i) hit) bp; rw [mul_one.real] at col; exact le_trans.real _ _ _ row col
+  · rw [if_neg hit,complex.mul_zero,cpadic_place.zero p w pw]; exact bp
+
+#axioms cpadic_place.masked_weighted_sum

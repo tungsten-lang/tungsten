@@ -35,6 +35,7 @@ import modular.projected_column_rows
 import modular.source_column_samples
 import modular.source_schrodinger_integral
 import modular.source_column_fiber_integral
+import modular.conjugate_unit_fiber
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4715,3 +4716,16 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.source_fiber_integral_eq
 #axioms SplitPrincipalPlaces.source_schrodinger_integral_off
 #axioms SplitPrincipalPlaces.source_fiber_period
+
+#axioms cpadic_place.same_residue_ball
+#axioms cm_split.conjugate_coordinate_near
+#axioms SplitPrincipalPlaces.square_point_ball
+#axioms SplitPrincipalPlaces.conjugate_frequency_ball
+#axioms SplitPrincipalPlaces.conjugate_unit_data
+#axioms SplitPrincipalPlaces.source_packet_conjugate_ball
+#axioms SplitPrincipalPlaces.source_average_conjugate_ball
+#axioms SplitPrincipalPlaces.schrodinger_box_congr
+#axioms SplitPrincipalPlaces.source_schrodinger_conjugate_ball
+#axioms cfam_integrates_constants.weighted
+#axioms SplitPrincipalPlaces.split_fiber_integral_eq
+#axioms SplitPrincipalPlaces.split_fiber_period

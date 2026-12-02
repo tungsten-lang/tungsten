@@ -52,14 +52,14 @@ private + cm_sum_pair_le (a b n : ℕ) (f : ℕ → ℕ) (aa : a<n) (bb : b<n) (
   have eq : (∑ t<2, f (pick t))=f a+f b := by change ((0+f (pick 0))+f (pick 1))=f a+f b; rw [hp]; simp
   rw [eq] at inc; exact inc
 
--- A nonzero fixed entry either contracts at p or is accompanied by a distinct lower entry.
-+ DividedBlock.paired_column_grade (B : DividedBlock) (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat (B.large+B.small) B.columns)
+-- In each column only an isolated upper entry requires an extra grade bound.
++ DividedBlock.column_grade_of_isolated (B : DividedBlock) (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat (B.large+B.small) B.columns)
     (ints : ∀ i<B.large+B.small, ∀ j<B.columns, cm_int d N (W i j)) (emb : B.row_embeddings)
     (top : ∀ j<B.columns, ∃ t<B.columns, W (B.fixed t) j≠complex.zero)
-    (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (pair : ∀ t<B.columns, ∀ j<B.columns, v (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j))<1) :
-    let f := euler_totient N in ∀ step : ℕ, step≤f → 2*((step-1:ℕ):ℝ)<(f:ℝ)+log (p:ℝ) →
-      step*B.columns≤cm_trace.matrix_grade d N (B.large+B.small) B.columns W
-  intro step cap cut; set f := euler_totient N with hf; set n := B.large+B.small with hn; set r := B.columns with hr
+    (step : ℕ) (cap : step≤euler_totient N)
+    (isolated : ∀ t<B.columns, ∀ j<B.columns, W (B.fixed t) j≠complex.zero → W (B.large+B.marked t) j=complex.zero →
+      step≤cm_trace.norm_grade d N (W (B.fixed t) j)) : step*B.columns≤cm_trace.matrix_grade d N (B.large+B.small) B.columns W
+  set f := euler_totient N with hf; set n := B.large+B.small with hn; set r := B.columns with hr
   set g := fun j i => cm_trace.norm_grade d N (W i j) with hg
   have per : ∀ j<r, step≤∑ i<n, g j i
     intro j jj; obtain ⟨t,tt,live⟩ := top j jj
@@ -70,15 +70,29 @@ private + cm_sum_pair_le (a b n : ℕ) (f : ℕ → ℕ) (aa : a<n) (bb : b<n) (
     have ab : a≠b := by rw [hb]; omega
     have ia := ints a at_a j jj; have ib := ints b bb j jj
     by_cases empty : W b j=complex.zero
-    · have small := pair t tt j jj; rw [←ha,←hb,empty,complex.add_zero] at small
-      have grade := cm_trace.prime_grade_lower d N field four (W a j) ia live p v pv small; rw [←hf] at grade
-      have high : step≤g j a
-        by_contra below; have le := (cast_le.real (g j a) (step-1)).mpr (by omega); rw [hg] at le; linarith
+    · have high : step≤g j a := by rw [hg,ha]; apply isolated t tt j jj (by rw [←ha]; exact live); rw [←hb]; exact empty
       have sum := single_le_sum.nat (g j) n a (by intro i ii; omega) at_a; omega
     · have u := (cm_trace.norm_grade_bounds d N field four (W a j) ia).2 live; have l := (cm_trace.norm_grade_bounds d N field four (W b j) ib).2 empty
       rw [←hf] at u l; have sum := cm_sum_pair_le a b n (g j) at_a bb ab; rw [hg] at sum ⊢; omega
   have total := sum_below.const_le.nat _ step r per
   unfold cm_trace.matrix_grade; rw [sum_swap.nat,mul_comm.nat step r]; rw [hg] at total; exact total
+
+#axioms DividedBlock.column_grade_of_isolated
+
+-- A nonzero fixed entry either contracts at p or is accompanied by a distinct lower entry.
++ DividedBlock.paired_column_grade (B : DividedBlock) (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat (B.large+B.small) B.columns)
+    (ints : ∀ i<B.large+B.small, ∀ j<B.columns, cm_int d N (W i j)) (emb : B.row_embeddings)
+    (top : ∀ j<B.columns, ∃ t<B.columns, W (B.fixed t) j≠complex.zero)
+    (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (pair : ∀ t<B.columns, ∀ j<B.columns, v (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j))<1) :
+    let f := euler_totient N in ∀ step : ℕ, step≤f → 2*((step-1:ℕ):ℝ)<(f:ℝ)+log (p:ℝ) →
+      step*B.columns≤cm_trace.matrix_grade d N (B.large+B.small) B.columns W
+  intro step cap cut
+  apply DividedBlock.column_grade_of_isolated B d N W field four ints emb top step cap
+  intro t tt j jj live empty
+  have small := pair t tt j jj; rw [empty,complex.add_zero] at small
+  have ia := ints (B.fixed t) (by have a := emb.fixed_bound t tt; omega) j jj
+  have grade := cm_trace.prime_grade_lower d N field four (W (B.fixed t) j) ia live p v pv small
+  by_contra below; have le := (cast_le.real (cm_trace.norm_grade d N (W (B.fixed t) j)) (step-1)).mpr (by omega); linarith
 
 #axioms DividedBlock.paired_column_grade
 
@@ -141,3 +155,15 @@ private + cm_sum_pair_le (a b n : ℕ) (f : ℕ → ℕ) (aa : a<n) (bb : b<n) (
   constructor <;> omega
 
 #axioms cm_trace.first_shell_below_cutoffs
+
+-- The grades of a fixed entry and its distinct marked partner are part of the whole matrix grade.
++ DividedBlock.paired_entry_grade_le (B : DividedBlock) (d N r : ℕ) (W : Mat (B.large+B.small) r) (emb : B.row_embeddings) (t j : ℕ) (tt : t<B.columns) (jj : j<r) :
+    cm_trace.norm_grade d N (W (B.fixed t) j)+cm_trace.norm_grade d N (W (B.large+B.marked t) j)≤
+      cm_trace.matrix_grade d N (B.large+B.small) r W
+  set n := B.large+B.small with hn; set g := fun j i => cm_trace.norm_grade d N (W i j) with hg
+  have top := emb.fixed_bound t tt; have marked := emb.marked_bound t tt
+  have local := cm_sum_pair_le (B.fixed t) (B.large+B.marked t) n (g j) (by rw [hn]; omega) (by rw [hn]; omega) (by omega)
+  have total := single_le_sum.nat (fun k => ∑ i<n, g k i) r j (by intro k kk; omega) jj
+  unfold cm_trace.matrix_grade; rw [sum_swap.nat]; rw [hg] at local total; omega
+
+#axioms DividedBlock.paired_entry_grade_le

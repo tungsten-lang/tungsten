@@ -109,6 +109,7 @@ import algebra.projected_component
 import algebra.source_component_samples
 import modular.transported_class_delta
 import modular.class_period_cut
+import modular.cartan_correction_frame
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5448,3 +5449,5 @@ import algebra.projected_period_columns
 #axioms cfam_sum.signed_cut_total
 
 #axioms cfam_sum.abs_sum_support_congr
+
+#axioms CartanBlock.correction_frames

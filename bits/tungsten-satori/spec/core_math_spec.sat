@@ -67,6 +67,7 @@ import modular.divided_packet_kernel
 import modular.divided_packet_injective
 import modular.divided_fixed_pullback
 import modular.divided_vacuum_line
+import modular.divided_intertwiner
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5160,3 +5161,8 @@ import algebra.projected_period_columns
 #axioms cm_adelic.matrix_fin_heis_congr
 #axioms SplitDividedLattice.rational_lattice_forward
 #axioms SplitDividedLattice.fixed_line_of_preimage
+
+#axioms SplitDividedLattice.finite_weil_intertwiner
+#axioms SplitDividedLattice.intertwiner.map_packet
+#axioms SplitDividedLattice.intertwiner.fixed_vacuum
+#axioms SplitDividedLattice.forward_packet_congr

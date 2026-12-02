@@ -66,3 +66,15 @@ import modular.schur_theta_family
 #axioms schur.highest_poly_eval_reversal
 #axioms schur.dim_ge_two_of_degree_pos
 #axioms SchurLetters.dim_ge_two_of_degree_pos
+
++ SchurLetters.dim_lower_each_place (S : SchurLetters) (f : ℕ) :
+    (∀ t<f, 0<schur.deg (S.rank t) (S.weight t)) → 2^f≤S.dim f
+  unfold SchurLetters.dim
+  induction f with positive q ih positive
+  · rw [pow_zero.nat,schur.fam_dim_zero]; omega
+  · rw [succ_eq_add_one.nat,pow_succ.nat,schur.fam_dim_succ]
+    have first := ih (by intro t tt; exact positive t (by omega))
+    have last := schur.dim_ge_two_of_degree_pos (S.rank q) (S.weight q) (positive q (by omega))
+    nlinarith
+
+#axioms SchurLetters.dim_lower_each_place

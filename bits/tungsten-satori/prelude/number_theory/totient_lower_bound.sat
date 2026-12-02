@@ -1,0 +1,15 @@
+-- The distinct units 1 and −1 give two residue classes for every modulus at least three.
+import number_theory.dirichlet_conductor
+
++ euler_totient.ge_two (n : ℕ) (hn : 3≤n) : 2≤euler_totient n
+  set f := fun i => if zmod.is_unit n i then (1:ℕ) else 0 with hf
+  have first : f 1=1 := by rw [hf,if_pos (zmod.unit_one n (by omega))]
+  have last : f (n-1)=1 := by rw [hf,if_pos (dchar.neg_one_unit n (by omega))]
+  have prefix := single_le_sum.nat f (n-1) 1 (by intro i ii; omega) (by omega)
+  have count : euler_totient n=∑ i<n, f i := by rw [hf]; rfl
+  have split : (∑ i<n, f i)=(∑ i<n-1, f i)+f (n-1) := by
+    have eq : (n-1)+1=n := by omega
+    have sum := sum_below_succ (n-1) f; rw [eq] at sum; exact sum
+  rw [count,split,last]; rw [first] at prefix; omega
+
+#axioms euler_totient.ge_two

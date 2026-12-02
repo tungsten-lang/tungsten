@@ -19,6 +19,7 @@ import algebra.hermitian_gram_denominator
 import modular.divided_index_pivots
 import number_theory.height_multiples
 import number_theory.metric_frame_height
+import number_theory.height_nat_ratio
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4592,3 +4593,6 @@ import algebra.projected_period_columns
 #axioms height_le.of_nat_multiples
 
 #axioms MetricFrame.gram_height_of_hermitian_products
+
+#axioms complex.ratio_of_equal_nat_products
+#axioms height_le.nat_ratio_of_local_orders

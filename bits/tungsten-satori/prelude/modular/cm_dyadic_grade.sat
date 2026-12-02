@@ -52,3 +52,19 @@ import number_theory.padic_places_exist
   exact low gr
 
 #axioms cm_trace.dyadic_occupancy_cutoff
+
+-- A column that survives the angular test must contain a nonzero entry.
++ cm_trace.dyadic_column_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
+    (occupied : ∀ j<r, ¬∀ i<n, W i j=complex.zero) :
+    (euler_totient N/2+1)*r≤cm_trace.matrix_grade d N n r W ∧
+      ∀ i<n, ∀ j<r, W i j≠complex.zero → euler_totient N<2*cm_trace.norm_grade d N (W i j)
+  have count : r≤cmat.nonzero_entries n r W
+    by_contra low; obtain ⟨j,jj,empty⟩ := cmat.missing_column_of_sparse n r W (by omega); exact occupied j jj empty
+  have grade := cm_trace.dyadic_support_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small)
+  have le := mul_le_mul_left.nat (euler_totient N/2+1) r (cmat.nonzero_entries n r W) count
+  refine ⟨(by omega),?_⟩; intro i ii j jj nz; by_contra low
+  have unit := (cm_trace.norm_grade_unit d N field four (W i j) (ints i ii j jj) nz (by omega)).2 w ⟨2,pw⟩
+  have less := small i ii j jj; linarith
+
+#axioms cm_trace.dyadic_column_grade

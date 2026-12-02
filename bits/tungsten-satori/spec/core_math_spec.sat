@@ -4308,3 +4308,5 @@ import tested_denominators
 #axioms cdo.loc_theta
 #axioms cdo.theta_vac_strong
 #axioms cdo.theta_vac_multiple
+
+#axioms cm_trace.dyadic_column_grade

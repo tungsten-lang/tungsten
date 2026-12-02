@@ -37,6 +37,7 @@ import modular.source_schrodinger_integral
 import modular.source_column_fiber_integral
 import modular.conjugate_unit_fiber
 import modular.split_shifted_vacuum
+import modular.global_vacuum_fiber
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4740,3 +4741,26 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.split_vacuum_kernel_basis
 #axioms SplitPrincipalPlaces.source_vacuum_integral_eq
 #axioms SplitPrincipalPlaces.source_vacuum_period
+
+#axioms cm_trace.skew_zero
+#axioms cm_finite_phase.skew_one
+#axioms cm_adelic.argument_skew
+#axioms cm_adelic.bicharacter_self
+#axioms cm_finite_phase.eq_of_skew_sub
+#axioms cm_adelic.argument_neg_left
+#axioms cm_adelic.argument_sub_right
+#axioms cm_adelic.bicharacter_displacement
+#axioms cm_adelic.bicharacter_displacement_represented
+#axioms SplitPrincipalPlaces.supported_character_finite
+#axioms cm_finite_phase.represented.sub
+#axioms cm_adelic.argument_represented
+#axioms SplitPrincipalPlaces.supported_at_finite
+#axioms SplitPrincipalPlaces.vacuum_chosen_difference
+#axioms SplitPrincipalPlaces.heisenberg_chosen_difference
+#axioms cm_adelic.phase_scale_mem
+#axioms cm_split.point_modulation_ratio
+#axioms SplitPrincipalPlaces.global_vacuum_on_fiber
+#axioms SplitPrincipalPlaces.column_sample_represented
+#axioms SplitPrincipalPlaces.column_quadrature_rule
+#axioms SplitPrincipalPlaces.global_vacuum_average_eq
+#axioms SplitPrincipalPlaces.global_vacuum_period

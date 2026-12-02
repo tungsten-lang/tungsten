@@ -7,6 +7,8 @@ import modular.cm_integral_lattice_index
 import modular.cm_packet_local_units
 import modular.cm_tame_packet_denominator
 import modular.cm_joint_level_denominator
+import modular.cm_selected_row_integrality
+import number_theory.height_common_denominator
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4540,3 +4542,14 @@ import algebra.projected_period_columns
 #axioms TamePlaceList.prime_product_congr
 #axioms cti.reconstructs_at_of_reps
 #axioms ctu.integral_theta_inversion
+
+#axioms nfmk.fourier_basis_padic
+#axioms SplitPrincipalPlaces.chosen_basis_padic
+#axioms SplitPrincipalPlaces.selected_multiplier_padic
+#axioms SplitPrincipalPlaces.inclusion_coordinate_padic
+#axioms cpadic_place.cleared_weil_rows
+#axioms height_le.of_common_denominator
+#axioms height_le.of_integral_multiple
+#axioms cpadic_place.drop_coprime_factor
+#axioms cpadic_place.compare_nat_denominators
+#axioms height_le.of_varying_levels

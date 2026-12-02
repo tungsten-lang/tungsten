@@ -174,9 +174,11 @@
   ctx
 
 # The model calls of one step (prompts written unless a call already finished).
--> rung_step_calls(m, run_dir, sdir, task, state, round, slot, group)
+-> rung_step_calls(m, run_dir, sdir, task, state, round, slot, group, prev)
   calls = []
-  prompt = rung_model_prompt(rung_ctx(m, task, state, round, slot))
+  ctx = rung_ctx(m, task, state, round, slot)
+  ctx["prev"] = prev
+  prompt = rung_model_prompt(ctx)
   group.each -> (name)
     entry = m["entries"][name]
     c = rung_new_call("model", name, entry, sdir + "/calls/" + rung_slug(name), rung_call_settings(m, run_dir, entry, "model"))
@@ -196,10 +198,10 @@
 
 # ---- one step ---------------------------------------------------------------------------
 
--> rung_run_step(m, run_dir, sdir, task, state, round, slot, group, step_no)
+-> rung_run_step(m, run_dir, sdir, task, state, round, slot, group, step_no, prev)
   t0 = rung_ms
   rung_say("  step " + slot.to_s + "/" + m["ladder"].size.to_s + ": " + rung_group_text(group))
-  calls = rung_step_calls(m, run_dir, sdir, task, state, round, slot, group)
+  calls = rung_step_calls(m, run_dir, sdir, task, state, round, slot, group, prev)
   rung_run_calls(calls)
   calls.each -> (c)
     cls = c["status"] == "failed" && c["attempts"] > 0 ? rung_failure_class(c["reason"]) : ""
@@ -281,6 +283,24 @@
   rung_say("    → " + rung_step_summary(rec))
   rec
 
+# What the next rung is shown of a finished step: its answers, read back from
+# disk (so a resumed run builds the same prompts), and the integrator's verdict.
+# nil when the step has no answer.
+-> rung_prev_from_step(sdir, rec)
+  return nil if rec["answers"] == nil || rec["answers"] == 0
+  answers = []
+  rec["calls"].each -> (c)
+    if c["status"] == "ok"
+      p = sdir + "/calls/" + rung_slug(c["model"]) + "/answer.md"
+      answers.push([c["model"], rung_read(p)]) if File.exist?(p)
+  return nil if answers.size == 0
+  vp = sdir + "/verdict.md"
+  verdict = File.exist?(vp) ? rung_read(vp) : ""
+  if rung_blank?(verdict) && rec["integration"] != "ok"
+    why = rung_blank?(rec["integration_reason"]) ? "" : ": " + rec["integration_reason"]
+    verdict = "the integration failed" + why + "; the state was kept"
+  {"round" => rec["round"], "step" => rec["slot"], "answers" => answers, "verdict" => verdict}
+
 -> rung_verdict_md(p)
   s = "improved: " + (p["improved"] ? "yes" : "no") + "\n"
   s = s + "credit: " + (p["credit"].size == 0 ? "none" : p["credit"].join(", ")) + "\n"
@@ -354,6 +374,7 @@
   rung_take_lock(run_dir)
   rung_set_status(run_dir, "running", {})
   state = ""
+  prev = nil
   steps = []
   stop = nil
   round = 1
@@ -372,7 +393,7 @@
         sdir = rung_step_dir(run_dir, round, slot, group)
         rec = rung_json_read(sdir + "/step.json")
         if rec == nil
-          rec = rung_run_step(m, run_dir, sdir, task, state, round, slot, group, (round - 1) * ladder.size + slot)
+          rec = rung_run_step(m, run_dir, sdir, task, state, round, slot, group, (round - 1) * ladder.size + slot, prev)
           if rec["halt"] != nil
             steps.push(rec)
             stop = "paused: " + rec["halt"] + " (continue with rung --resume once it is back)"
@@ -382,6 +403,8 @@
         if rec["improved"]
           state = File.read(sdir + "/state.md")
           improved = true
+        np = rung_prev_from_step(sdir, rec)
+        prev = np if np != nil
         answered += 1 if rec["answers"] > 0
         integrated += 1 if rec["integration"] == "ok"
         steps.push(rec)
@@ -426,7 +449,7 @@
   task = File.read(run_dir + "/task.md")
   group = m["ladder"][0]
   sdir = rung_step_dir(run_dir, 1, 1, group)
-  calls = rung_step_calls(m, run_dir, sdir, task, "", 1, 1, group)
+  calls = rung_step_calls(m, run_dir, sdir, task, "", 1, 1, group, nil)
   out = []
   out.push("# rung plan: " + m["title"])
   out.push("")

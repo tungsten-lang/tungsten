@@ -49,6 +49,7 @@ import modular.vacuum_coset_integral
 import modular.additive_vacuum_integral
 import modular.origin_vacuum_integral
 import modular.divided_lattice_mass
+import modular.divided_packet_quadrature
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4929,3 +4930,16 @@ import algebra.projected_period_columns
 #axioms cm_adelic.divided_vacuum_on_unit
 #axioms complex.weil_overlap_scalar
 #axioms SplitPrincipalPlaces.integrated_vacuum_on_unit
+
+#axioms SplitPrincipalPlaces.kernel_rule_on_support
+#axioms SplitPrincipalPlaces.recenter_origin_rule
+#axioms cm_adelic.integral_shift_iff
+#axioms SplitDividedLattice.common_ball_add_unit
+#axioms FiniteVacuumPacket.single_mode_act
+#axioms SplitDividedLattice.mode_support_add
+#axioms SplitDividedLattice.mode_off
+#axioms SplitDividedLattice.mode_cell
+#axioms SplitPrincipalPlaces.divided_mode_at_site
+#axioms haar_avg.finite_combination
+#axioms SplitPrincipalPlaces.integrated_packet_modes
+#axioms SplitDividedLattice.origin_integral_factor

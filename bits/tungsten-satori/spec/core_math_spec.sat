@@ -90,6 +90,8 @@ import modular.class_theta_point_value
 import algebra.frame_coefficient_space
 import modular.class_single_source
 import modular.compact_lift_rational
+import modular.mixed_class_frame
+import modular.class_kernel_covariance
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5255,3 +5257,8 @@ import algebra.projected_period_columns
 
 #axioms SplitPrincipalPlaces.compact_lift.rational
 #axioms SplitPrincipalPlaces.compact_lift.in_field
+
+#axioms ClassValueFrame.mixed_weyl_cartan
+#axioms ClassValueFrame.theta_row_scale
+#axioms ClassThetaKernel.normalized_covariance
+#axioms ClassThetaKernel.single_source_character

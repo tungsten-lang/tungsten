@@ -51,6 +51,7 @@ import modular.origin_vacuum_integral
 import modular.divided_lattice_mass
 import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
+import modular.divided_vacuum_profile
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4976,3 +4977,15 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.finite_weil_heisenberg
 #axioms SplitDividedLattice.finite_weil_sum
 #axioms SplitDividedLattice.finite_weil_packet
+
+#axioms cm_adelic.vacuum_translate_abs
+#axioms SplitDividedLattice.mode_value_abs
+#axioms SplitDividedLattice.zero_mode_site
+#axioms SplitPrincipalPlaces.divided_vacuum_profile
+#axioms cm_adelic.same_matrix_coset
+#axioms cm_adelic.kernel_diagonal
+#axioms SplitDividedLattice.vacuum_profile.reproduce
+#axioms SplitDividedLattice.vacuum_profile.boundary
+#axioms SplitDividedLattice.vacuum_boundary.unique
+#axioms SplitDividedLattice.forward_preserves_represented
+#axioms SplitDividedLattice.vacuum_boundary.packet_unique

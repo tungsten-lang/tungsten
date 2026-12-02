@@ -34,6 +34,7 @@ import algebra.bilinear_basis_test
 import algebra.scalar_right_pair
 import modular.cartan_sampled_pairing
 import modular.cm_quotient_grade
+import modular.cm_phase_matrix
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4197,3 +4198,11 @@ import tested_denominators
 #axioms cm_trace.matrix_prime_grade
 #axioms cm_trace.entry_surplus
 #axioms cm_trace.quotient_grade_support
+
+#axioms cm_trace.phase_matrix_injective
+#axioms cm_trace.phase_matrix_cover
+#axioms cm_trace.norm_grade_zeta
+#axioms cm_trace.phase_matrix_grade
+#axioms cm_trace.phase_matrix_units
+#axioms cm_trace.sum_phase_matrix
+#axioms cm_trace.phase_edge

@@ -31,6 +31,7 @@ import modular.schur_positive_dimension
 import algebra.metric_reading_kernel
 import algebra.affine_function_samples
 import algebra.bilinear_basis_test
+import algebra.scalar_right_pair
 import modular.cartan_sampled_pairing
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
@@ -4184,3 +4185,6 @@ import tested_denominators
 #axioms cof.lattice_le_mdual
 #axioms cof.rat_phase_coord
 #axioms cof.mdual_iff
+
+#axioms cmat.scalar_right_pair
+#axioms cmat.scalar_right_test

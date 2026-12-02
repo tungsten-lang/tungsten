@@ -299,6 +299,7 @@ import algebra.green_label_idempotents
 import algebra.group_algebra_rep
 import algebra.hermitian_witt_forms
 import algebra.hilbert_comparison
+import algebra.local_trace_comparison
 import algebra.minors_polar_and_exp
 import algebra.polynomial_fermat
 import algebra.positive_type_sieve
@@ -308,6 +309,7 @@ import algebra.smith_hecke
 import algebra.spectral_commuting
 import algebra.spectral_det
 import algebra.tame_hilbert90
+import algebra.taylor_wiles_hecke
 import algebra.steinitz_aut
 import algebra.trace_charpoly
 import algebra.twisted_hecke_volume
@@ -2807,6 +2809,54 @@ import algebra.projected_period_columns
 #axioms shint.label_char_gal_map
 #axioms shint.exists_is_char_descends_to_label_char
 #axioms shint.shintani_lift_label_char
+
+-- Taylor-Wiles Hecke Algebras & Local Trace Formula Comparison (Module 11 — 100% Lib/LocalGL/)
+#axioms twhecke.proj_in_isotypic
+#axioms twhecke.forms_decomp_isotypic
+#axioms twhecke.forms_le_of_isotypic
+#axioms twhecke.form_end_ext
+#axioms twhecke.diag_op_apply
+#axioms twhecke.diag_op_mul
+#axioms twhecke.hecke_algebra_subalgebra
+#axioms twhecke.is_closed_hecke_algebra
+#axioms twhecke.is_closed_hecke_algebra_std
+#axioms twhecke.is_seq_closed_hecke_algebra
+#axioms twhecke.local_ops_subalgebra
+#axioms twhecke.local_ops_commute_hecke_action
+#axioms twhecke.residue_rep_indep_of_lift
+#axioms twhecke.residue_rep_one
+#axioms twhecke.residue_rep_mul
+#axioms twhecke.mem_base_level_iff_residue_rep_fixed
+#axioms twhecke.residue_rep_mem_local_ops
+#axioms twhecke.exists_local_ops_aeval_hecke
+#axioms twhecke.card_pullback_image_dvd
+#axioms twhecke.higman_u_shift
+#axioms twhecke.higman_u_sum
+#axioms twhecke.exists_higman_operator
+#axioms ltrc.is_pd_conj_iff
+#axioms ltrc.is_pd_diag_iff
+#axioms ltrc.exists_unitary_conj_of_hermitian_inv
+#axioms ltrc.signed_frame_diag_nonzero
+#axioms ltrc.finite_is_signed_frame_classes
+#axioms ltrc.eval_lagrange_interp
+#axioms ltrc.cmat_eval_poly_diag
+#axioms ltrc.exists_eigenbasis_diag_form
+#axioms ltrc.exists_has_sign_type_mul_iff
+#axioms ltrc.eq_of_pow_mul_vec_eq_cmat
+#axioms ltrc.eq_of_pow_mul_vec_eq_of_no_common_root
+#axioms ltrc.mem_u_one_iff_gram_eq
+#axioms ltrc.irreducible_charpoly_of_local
+#axioms ltrc.packing_separation_from_krylov
+#axioms ltrc.frob_norm_mul_le
+#axioms ltrc.selberg_Q_pos
+#axioms ltrc.selberg_Q_commute
+#axioms ltrc.selberg_cocycle_equivar
+#axioms ltrc.selberg_cocycle_lip
+#axioms ltrc.elliptic_of_integral_ne_zero
+#axioms ltrc.spectral_trace_eq_geometric_sum
+#axioms ltrc.sylvester_perm_stabilizer_match
+#axioms ltrc.prod_sign_even_places
+#axioms ltrc.exists_trace_eq
 
 -- Twisted Hecke Volume & Index Layer (ModuleIndex, Sylvester/Leibniz/GL_d(ℝ), Jordan volume,
 -- lattice point counting limit, simplex slab bound, & cyclic interlacing cone volume formula)

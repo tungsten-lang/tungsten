@@ -1,0 +1,1543 @@
+-- Concrete Taylor–Wiles Hecke Algebra, Auxiliary-Place Operators, and Higman's Criterion
+-- (`Lib/LocalGL/TaylorWiles/{HeckeAlgebra,AuxPlaceOperators}.lean`):
+--
+--   1. Finite-dimensional isotypic projection decompositions (`twhecke.IsotypicDecomp`),
+--      diagonal eigensystem operators (`twhecke.diag_op`, `twhecke.diag_op_apply`),
+--      isotypic spanning and endomorphism extensionality (`twhecke.forms_le_of_isotypic`,
+--      `twhecke.form_end_ext`), system-action algebra homomorphism (`twhecke.diag_op_zero`,
+--      `twhecke.diag_op_one`, `twhecke.diag_op_add`, `twhecke.diag_op_smul`,
+--      `twhecke.diag_op_mul`, `twhecke.diag_op_comm`), integral-lattice Hecke subalgebra
+--      (`twhecke.hecke_algebra`, `twhecke.hecke_algebra_subalgebra`), and closedness of the
+--      Hecke algebra in the ultrametric product topology (`twhecke.is_closed_hecke_algebra`,
+--      `twhecke.is_closed_hecke_algebra_std`, `twhecke.is_seq_closed_hecke_algebra`).
+--   2. Local operator subalgebra preserving isotypic components (`twhecke.LocalAlg`,
+--      `twhecke.local_ops`, `twhecke.local_ops_subalgebra`) and commutativity with the Hecke
+--      action (`twhecke.local_ops_commute_hecke_action`).
+--   3. Concrete auxiliary-place coset translation and residue-group representation
+--      (`twhecke.lift_elt`, `twhecke.trans_mat`, `twhecke.residue_rep_mat`), lift independence
+--      on principal-level forms (`twhecke.residue_rep_indep_of_lift`), group homomorphism laws
+--      (`twhecke.residue_rep_one`, `twhecke.residue_rep_mul`), base-level fixed-point
+--      characterization (`twhecke.mem_base_level_iff_residue_rep_fixed`), inclusion in local
+--      operators (`twhecke.residue_rep_mem_local_ops`), and closure under integral polynomials
+--      in pro-Iwahori Hecke operators (`twhecke.exists_local_ops_aeval_hecke`).
+--   4. Subgroup image-preimage divisibility (`twhecke.card_pullback_image_dvd`), canonical
+--      orbit-representative Higman weights (`twhecke.higman_orbit_rep`, `twhecke.higman_u`,
+--      `twhecke.higman_u_shift`, `twhecke.higman_u_sum`), and **FLAGSHIP Higman's criterion
+--      up to stabilizer orders** (`twhecke.exists_higman_operator`):
+--      `∑_{g ∈ Δ} residue_rep (φ g⁻¹) * Ψ * residue_rep (φ g) = c • id`.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.brauer_induction
+import algebra.valued_matrix_and_sylvester
+
+-- ====================================================================================
+-- SECTION 0: PRIVATE LOCAL HELPERS (FINITE CARDINALITY, LEAST WITNESS, MATRIX, NORM)
+-- ====================================================================================
+
+private + tw_nat_mul_pos (a b : ℕ) (ha : 0 < a) (hb : 0 < b) : 0 < a * b
+  induction a with ha r ihr ha
+  · omega
+  · rw [succ_eq_add_one.nat]; nlinarith
+
+private + tw_dvd_of_mul_eq (a b n : ℕ) (ha : 0 < a) (heq : a * b = n) : a ∣ n
+  exact (dvd.iff_exists a n ha).mpr ⟨b, heq.symm⟩
+
+private + tw_dvd_trans (a b c : ℕ) (ha : 0 < a) (hb : 0 < b) (h1 : a ∣ b) (h2 : b ∣ c) : a ∣ c
+  obtain ⟨k1, hk1⟩ := (dvd.iff_exists a b ha).mp h1
+  obtain ⟨k2, hk2⟩ := (dvd.iff_exists b c hb).mp h2
+  exact (dvd.iff_exists a c ha).mpr ⟨k1 * k2, by rw [hk2, hk1]; ring⟩
+
+private + tw_div_mul_cancel (a c : ℕ) (ha : 0 < a) (hdvd : a ∣ c) : (c / a) * a = c
+  obtain ⟨k, hk⟩ := (dvd.iff_exists a c ha).mp hdvd
+  rw [hk]
+  have hdiv : k = a * k / a := (div_mod_unique.nat (a * k) a k 0 (by omega) ha).1
+  rw [← hdiv]; ring
+
+private + tw_csum_zero (K : ℕ) : csum K (fun _ => complex.zero) = complex.zero
+  induction K with m ihm
+  · rw [csum.zero]
+  · rw [succ_eq_add_one.nat, csum.succ, ihm, complex.add_zero]
+
+private + tw_csum_single (K a : ℕ) (z : ℂ) (ha : a < K) :
+    csum K (fun r => if r = a then z else complex.zero) = z
+  induction K with ha m ihm ha
+  · omega
+  · rw [succ_eq_add_one.nat] at ha ⊢; rw [csum.succ]
+    by_cases ham : a < m
+    · rw [ihm ham, if_neg (by omega), complex.add_zero]
+    · have heq : a = m := by omega
+      rw [heq, if_pos (by rfl)]
+      have hz : ∀ r < m, (if r = m then z else complex.zero) = complex.zero := fun r hr => if_neg (by omega)
+      rw [csum.congr m _ (fun _ => complex.zero) hz, tw_csum_zero, complex.zero_add]
+
+private + tw_sum_below_nat_congr (N : ℕ) (f g : ℕ → ℕ) (h : ∀ i < N, f i = g i) :
+    (∑ i < N, f i) = ∑ i < N, g i
+  induction N with h m ihm h
+  · rw [sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ, sum_below_succ, ihm (fun i hi => h i (by omega)), h m (by omega)]
+
+private + tw_sum_below_zero_const (L : ℕ) : (∑ _ < L, (0 : ℕ)) = 0
+  induction L with t iht
+  · rw [sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, iht]; omega
+
+private + tw_sum_below_single_nat (K a c : ℕ) (ha : a < K) :
+    (∑ y < K, if y = a then c else 0) = c
+  induction K with ha r ihr ha
+  · omega
+  · rw [succ_eq_add_one.nat] at ha ⊢; rw [sum_below_succ]
+    by_cases har : a < r
+    · rw [ihr har, if_neg (by omega)]; omega
+    · have heq : a = r := by omega
+      rw [heq, if_pos (by rfl)]
+      have hz : ∀ y < r, (if y = r then c else 0) = 0 := fun y hy => if_neg (by omega)
+      rw [tw_sum_below_nat_congr r _ (fun _ => 0) hz, tw_sum_below_zero_const]; omega
+
+private + tw_card_zero (P : ℕ → Prop) : fin_sub.card 0 P = 0
+  unfold fin_sub.card; rw [sum_below_zero]
+
+private + tw_card_succ (N : ℕ) (P : ℕ → Prop) :
+    fin_sub.card (N + 1) P = fin_sub.card N P + if P N then 1 else 0
+  unfold fin_sub.card; rw [sum_below_succ]
+
+private + tw_card_congr (N : ℕ) (P Q : ℕ → Prop) (h : ∀ x < N, P x ↔ Q x) :
+    fin_sub.card N P = fin_sub.card N Q
+  induction N with h m ihm h
+  · rw [tw_card_zero, tw_card_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [tw_card_succ, tw_card_succ, ihm (fun x hx => h x (by omega))]
+    by_cases hPm : P m
+    · have hQm : Q m := (h m (by omega)).mp hPm
+      rw [if_pos hPm, if_pos hQm]
+    · have hnQm : ¬ Q m := by intro hq; exact hPm ((h m (by omega)).mpr hq)
+      rw [if_neg hPm, if_neg hnQm]
+
+private + tw_card_pos_of_mem (N : ℕ) (P : ℕ → Prop) (a : ℕ) (ha : a < N) (hPa : P a) :
+    0 < fin_sub.card N P
+  induction N with ha m ihm ha
+  · omega
+  · rw [succ_eq_add_one.nat] at ha ⊢
+    rw [tw_card_succ]
+    by_cases ham : a < m
+    · have h1 := ihm ham; omega
+    · have heq : a = m := by omega
+      rw [heq] at hPa
+      rw [if_pos hPa]; omega
+
+private + tw_sum_below_nat_swap (A B : ℕ) (f : ℕ → ℕ → ℕ) :
+    (∑ a < A, ∑ b < B, f a b) = ∑ b < B, ∑ a < A, f a b
+  induction A with m ihm
+  · rw [sum_below_zero]
+    have h0 : ∀ b < B, (∑ a < 0, f a b) = 0 := fun b _ => by rw [sum_below_zero]
+    rw [tw_sum_below_nat_congr B _ (fun _ => 0) h0, tw_sum_below_zero_const]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ihm]
+    have hadd : ∀ b < B, (∑ a < m + 1, f a b) = (∑ a < m, f a b) + f m b := fun b _ => by rw [sum_below_succ]
+    rw [tw_sum_below_nat_congr B _ _ hadd]
+    have hsplit : ∀ K : ℕ, ∀ u v : ℕ → ℕ, (∑ b < K, (u b + v b)) = (∑ b < K, u b) + (∑ b < K, v b)
+      intro K u v; induction K with r ihr
+      · rw [sum_below_zero, sum_below_zero, sum_below_zero]; omega
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ihr]; omega
+    rw [hsplit B]
+
+private + tw_sum_if_const_nat (N c : ℕ) (P : ℕ → Prop) :
+    (∑ i < N, if P i then c else 0) = fin_sub.card N P * c
+  induction N with m ihm
+  · rw [sum_below_zero, tw_card_zero]; omega
+  · rw [succ_eq_add_one.nat, sum_below_succ, tw_card_succ, ihm]
+    by_cases hPm : P m
+    · rw [if_pos hPm, if_pos hPm]; ring
+    · rw [if_neg hPm, if_neg hPm]; ring
+
+private + tw_card_eq_of_bij (N M : ℕ) (P Q : ℕ → Prop) (f g : ℕ → ℕ)
+    (hf : ∀ x < N, P x → f x < M ∧ Q (f x))
+    (hg : ∀ y < M, Q y → g y < N ∧ P (g y))
+    (hfg : ∀ x < N, P x → g (f x) = x)
+    (hgf : ∀ y < M, Q y → f (g y) = y) :
+    fin_sub.card N P = fin_sub.card M Q
+  have hL : fin_sub.card N P = ∑ x < N, ∑ y < M, if P x ∧ Q y ∧ f x = y then 1 else 0
+    unfold fin_sub.card; apply tw_sum_below_nat_congr; intro x hx
+    by_cases hPx : P x
+    · rw [if_pos hPx]
+      have hfx := hf x hx hPx
+      have h1 : ∀ y < M, (if P x ∧ Q y ∧ f x = y then 1 else 0) = if y = f x then 1 else 0
+        intro y _
+        by_cases hy : y = f x
+        · have hcond : P x ∧ Q y ∧ f x = y := ⟨hPx, by rw [hy]; exact hfx.2, hy.symm⟩
+          rw [if_pos hy, if_pos hcond]
+        · have hne : ¬ (P x ∧ Q y ∧ f x = y) := by intro hc; exact hy hc.2.2.symm
+          rw [if_neg hy, if_neg hne]
+      rw [tw_sum_below_nat_congr M _ _ h1, tw_sum_below_single_nat M (f x) 1 hfx.1]
+    · rw [if_neg hPx]
+      have hz : ∀ y < M, (if P x ∧ Q y ∧ f x = y then 1 else 0) = 0
+        intro y _; have hne : ¬ (P x ∧ Q y ∧ f x = y) := by intro hc; exact hPx hc.1
+        rw [if_neg hne]
+      rw [tw_sum_below_nat_congr M _ (fun _ => 0) hz, tw_sum_below_zero_const]
+  have hR : fin_sub.card M Q = ∑ y < M, ∑ x < N, if P x ∧ Q y ∧ f x = y then 1 else 0
+    unfold fin_sub.card; apply tw_sum_below_nat_congr; intro y hy
+    by_cases hQy : Q y
+    · rw [if_pos hQy]
+      have hgy := hg y hy hQy
+      have h1 : ∀ x < N, (if P x ∧ Q y ∧ f x = y then 1 else 0) = if x = g y then 1 else 0
+        intro x hx
+        by_cases hxgy : x = g y
+        · have hcond : P x ∧ Q y ∧ f x = y := ⟨by rw [hxgy]; exact hgy.2, hQy, by rw [hxgy]; exact hgf y hy hQy⟩
+          rw [if_pos hxgy, if_pos hcond]
+        · have hne : ¬ (P x ∧ Q y ∧ f x = y)
+            intro hc; apply hxgy; rw [← hfg x hx hc.1, hc.2.2]
+          rw [if_neg hxgy, if_neg hne]
+      rw [tw_sum_below_nat_congr N _ _ h1, tw_sum_below_single_nat N (g y) 1 hgy.1]
+    · rw [if_neg hQy]
+      have hz : ∀ x < N, (if P x ∧ Q y ∧ f x = y then 1 else 0) = 0
+        intro x _; have hne : ¬ (P x ∧ Q y ∧ f x = y) := by intro hc; exact hQy hc.2.1
+        rw [if_neg hne]
+      rw [tw_sum_below_nat_congr N _ (fun _ => 0) hz, tw_sum_below_zero_const]
+  rw [hL, hR, tw_sum_below_nat_swap N M]
+
+private + tw_card_fiber_eq (N M c : ℕ) (P Q : ℕ → Prop) (f : ℕ → ℕ)
+    (hf : ∀ x < N, P x → f x < M ∧ Q (f x))
+    (hfib : ∀ y < M, Q y → fin_sub.card N (fun x => P x ∧ f x = y) = c) :
+    fin_sub.card N P = fin_sub.card M Q * c
+  have h1 : fin_sub.card N P = ∑ x < N, ∑ y < M, if P x ∧ f x = y then 1 else 0
+    unfold fin_sub.card; apply tw_sum_below_nat_congr; intro x hx
+    by_cases hPx : P x
+    · rw [if_pos hPx]
+      have hfx := hf x hx hPx
+      have hc : ∀ y < M, (if P x ∧ f x = y then 1 else 0) = if y = f x then 1 else 0
+        intro y _
+        by_cases hy : y = f x
+        · have hcond : P x ∧ f x = y := ⟨hPx, hy.symm⟩
+          rw [if_pos hy, if_pos hcond]
+        · have hne : ¬ (P x ∧ f x = y) := by intro hc; exact hy hc.2.symm
+          rw [if_neg hy, if_neg hne]
+      rw [tw_sum_below_nat_congr M _ _ hc, tw_sum_below_single_nat M (f x) 1 hfx.1]
+    · rw [if_neg hPx]
+      have hz : ∀ y < M, (if P x ∧ f x = y then 1 else 0) = 0
+        intro y _; have hne : ¬ (P x ∧ f x = y) := by intro hc; exact hPx hc.1
+        rw [if_neg hne]
+      rw [tw_sum_below_nat_congr M _ (fun _ => 0) hz, tw_sum_below_zero_const]
+  rw [h1, tw_sum_below_nat_swap N M]
+  have h2 : ∀ y < M, (∑ x < N, if P x ∧ f x = y then 1 else 0) = if Q y then c else 0
+    intro y hy
+    by_cases hQy : Q y
+    · rw [if_pos hQy]; exact hfib y hy hQy
+    · rw [if_neg hQy]
+      have hz : ∀ x < N, (if P x ∧ f x = y then 1 else 0) = 0
+        intro x hx; have hne : ¬ (P x ∧ f x = y)
+          intro hc; have hfx := hf x hx hc.1; rw [hc.2] at hfx; exact hQy hfx.2
+        rw [if_neg hne]
+      rw [tw_sum_below_nat_congr N _ (fun _ => 0) hz, tw_sum_below_zero_const]
+  rw [tw_sum_below_nat_congr M _ _ h2, tw_sum_if_const_nat M c Q]
+
+private + tw_least_spec (P : ℕ → Prop) (M : ℕ) (hex : ∃ x < M, P x) :
+    fin_sub.least P M < M ∧ P (fin_sub.least P M) ∧ ∀ y < fin_sub.least P M, ¬ P y
+  induction M with hex m ihm hex
+  · obtain ⟨x, hx, _⟩ := hex; omega
+  · rw [succ_eq_add_one.nat] at hex ⊢
+    have hdef : fin_sub.least P (m + 1) = if ∃ x < m, P x then fin_sub.least P m else m := rfl
+    by_cases he : ∃ x < m, P x
+    · rw [hdef, if_pos he]
+      have hprev := ihm he
+      exact ⟨by omega, hprev.2.1, hprev.2.2⟩
+    · rw [hdef, if_neg he]
+      obtain ⟨x, hx, hPx⟩ := hex
+      have hxm : x = m
+        by_contra hne; exact he ⟨x, by omega, hPx⟩
+      rw [hxm] at hPx
+      refine ⟨by omega, hPx, ?_⟩
+      intro y hy hPy; exact he ⟨y, hy, hPy⟩
+
+private + tw_least_unique (P : ℕ → Prop) (M a : ℕ) (ha : a < M) (hPa : P a)
+    (hmin : ∀ y < a, ¬ P y) : fin_sub.least P M = a
+  have hsp := tw_least_spec P M ⟨a, ha, hPa⟩
+  by_contra hne
+  by_cases hlt : fin_sub.least P M < a
+  · exact hmin (fin_sub.least P M) hlt hsp.2.1
+  · exact hsp.2.2 a (by omega) hPa
+
+private + tw_sum_below_nat_bij (N : ℕ) (f g : ℕ → ℕ) (u : ℕ → ℕ)
+    (hf : ∀ x < N, f x < N) (hg : ∀ y < N, g y < N)
+    (hfg : ∀ x < N, g (f x) = x) (hgf : ∀ y < N, f (g y) = y) :
+    (∑ x < N, u (f x)) = ∑ y < N, u y
+  have hL : (∑ x < N, u (f x)) = ∑ x < N, ∑ y < N, if f x = y then u y else 0
+    apply tw_sum_below_nat_congr; intro x hx
+    have hfx := hf x hx
+    have h1 : ∀ y < N, (if f x = y then u y else 0) = if y = f x then u (f x) else 0
+      intro y _
+      by_cases hy : y = f x
+      · rw [if_pos hy, if_pos hy.symm, hy]
+      · have hne : f x ≠ y := by intro hc; exact hy hc.symm
+        rw [if_neg hy, if_neg hne]
+    rw [tw_sum_below_nat_congr N _ _ h1, tw_sum_below_single_nat N (f x) (u (f x)) hfx]
+  rw [hL, tw_sum_below_nat_swap N N]
+  apply tw_sum_below_nat_congr; intro y hy
+  have hgy := hg y hy
+  have h1 : ∀ x < N, (if f x = y then u y else 0) = if x = g y then u y else 0
+    intro x hx
+    by_cases hxgy : x = g y
+    · rw [if_pos hxgy, if_pos (by rw [hxgy]; exact hgf y hy)]
+    · have hne : f x ≠ y := by intro heq; apply hxgy; rw [← hfg x hx, heq]
+      rw [if_neg hxgy, if_neg hne]
+  rw [tw_sum_below_nat_congr N _ _ h1, tw_sum_below_single_nat N (g y) (u y) hgy]
+
+private + tw_csum_of_nat (N : ℕ) (f : ℕ → ℕ) :
+    csum N (fun i => complex.of_real ((f i : ℕ) : ℝ)) = complex.of_real (((∑ i < N, f i : ℕ) : ℝ))
+  induction N with m ihm
+  · rw [csum.zero, sum_below_zero, cast_zero.real]; apply complex.ext <;> simp
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihm, cast_add.real]
+    apply complex.ext <;> simp
+
+private + tw_ult_nat_le_one (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (k : ℕ) :
+    v (complex.of_real (k : ℝ)) ≤ 1
+  induction k with r ihr
+  · rw [cast_zero.real]
+    have hz : complex.of_real 0 = complex.zero := by apply complex.ext <;> simp
+    rw [hz, hv.1.1]; linarith
+  · rw [succ_eq_add_one.nat, cast_succ.real]
+    have hadd : complex.of_real ((r : ℝ) + 1) = complex.add (complex.of_real (r : ℝ)) complex.one
+      apply complex.ext <;> simp
+    rw [hadd]
+    have htri := hv.2.2 (complex.of_real (r : ℝ)) complex.one
+    have h1 : v complex.one = 1 := hv.1.2.1
+    unfold max at htri
+    by_cases hcmp : v (complex.of_real (r : ℝ)) ≤ v complex.one
+    · rw [if_pos hcmp] at htri; linarith
+    · rw [if_neg hcmp] at htri; linarith
+
+private + tw_ult_sub_symm (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (a b : ℂ) :
+    v (complex.sub a b) = v (complex.sub b a)
+  have heq : complex.sub a b = complex.neg (complex.sub b a)
+    apply complex.ext <;> simp <;> ring
+  rw [heq, hv.2.1]
+
+private + tw_apply_congr_vec (D : ℕ) (A : ℕ → ℕ → ℂ) (f g : ℕ → ℂ)
+    (h : ∀ j < D, f j = g j) (i : ℕ) :
+    cmat.apply D A f i = cmat.apply D A g i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [h j hj]
+
+private + tw_apply_congr_mat (D : ℕ) (A B : ℕ → ℕ → ℂ) (f : ℕ → ℂ)
+    (h : ∀ i < D, ∀ j < D, A i j = B i j) (i : ℕ) (hi : i < D) :
+    cmat.apply D A f i = cmat.apply D B f i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [h i hi j hj]
+
+private + tw_apply_zero_mat (D : ℕ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D (fun _ _ => complex.zero) f i = complex.zero
+  unfold cmat.apply
+  have hz : ∀ j < D, complex.mul complex.zero (f j) = complex.zero := fun j _ => complex.mul_zero_l (f j)
+  rw [csum.congr D _ (fun _ => complex.zero) hz, tw_csum_zero]
+
+private + tw_apply_id (D : ℕ) (f : ℕ → ℂ) (i : ℕ) (hi : i < D) :
+    cmat.apply D cmat.id f i = f i
+  exact cmat.apply_id_m50 D f i hi
+
+private + tw_apply_add_mat (D : ℕ) (A B : ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D (fun r c => complex.add (A r c) (B r c)) f i =
+    complex.add (cmat.apply D A f i) (cmat.apply D B f i)
+  unfold cmat.apply; rw [← csum.add]; apply csum.congr; intro j _; ring
+
+private + tw_apply_add_vec (D : ℕ) (A : ℕ → ℕ → ℂ) (f g : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D A (fun j => complex.add (f j) (g j)) i =
+    complex.add (cmat.apply D A f i) (cmat.apply D A g i)
+  unfold cmat.apply; rw [← csum.add]; apply csum.congr; intro j _; ring
+
+private + tw_apply_smul_mat (D : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D (fun r s => complex.mul c (A r s)) f i =
+    complex.mul c (cmat.apply D A f i)
+  unfold cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+
+private + tw_apply_smul_vec (D : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D A (fun j => complex.mul c (f j)) i =
+    complex.mul c (cmat.apply D A f i)
+  unfold cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+
+private + tw_apply_mul (D : ℕ) (A B : ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D (cmat.mul D A B) f i = cmat.apply D A (cmat.apply D B f) i
+  unfold cmat.apply cmat.mul
+  have h1 : csum D (fun j => complex.mul (csum D (fun s => complex.mul (A i s) (B s j))) (f j)) =
+      csum D (fun j => csum D (fun s => complex.mul (A i s) (complex.mul (B s j) (f j))))
+    apply csum.congr; intro j _; rw [← csum.scale_right]; apply csum.congr; intro s _; ring
+  rw [h1, csum.swap D D]
+  apply csum.congr; intro s _; rw [← csum.scale_left]
+
+private + tw_apply_basis (D : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j < D) :
+    cmat.apply D A (fun r => if r = j then complex.one else complex.zero) i = A i j
+  unfold cmat.apply
+  have h1 : csum D (fun r => complex.mul (A i r) (if r = j then complex.one else complex.zero)) =
+      csum D (fun r => if r = j then A i j else complex.zero)
+    apply csum.congr; intro r _
+    by_cases hrj : r = j
+    · rw [if_pos hrj, if_pos hrj, hrj, complex.mul_one_r]
+    · rw [if_neg hrj, if_neg hrj, complex.mul_zero_r]
+  rw [h1, tw_csum_single D j (A i j) hj]
+
+private + tw_apply_csum_vec (D M : ℕ) (A : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℂ) (i : ℕ) :
+    cmat.apply D A (fun j => csum M (fun x => F x j)) i =
+    csum M (fun x => cmat.apply D A (F x) i)
+  unfold cmat.apply
+  have h1 : csum D (fun j => complex.mul (A i j) (csum M (fun x => F x j))) =
+      csum D (fun j => csum M (fun x => complex.mul (A i j) (F x j)))
+    apply csum.congr; intro j _; rw [← csum.scale_left]
+  rw [h1, csum.swap D M]
+
+private + tw_apply_csum_mat (D M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i : ℕ) :
+    cmat.apply D (fun r c => csum M (fun x => A x r c)) f i =
+    csum M (fun x => cmat.apply D (A x) f i)
+  unfold cmat.apply
+  have h1 : csum D (fun j => complex.mul (csum M (fun x => A x i j)) (f j)) =
+      csum D (fun j => csum M (fun x => complex.mul (A x i j) (f j)))
+    apply csum.congr; intro j _; rw [← csum.scale_right]
+  rw [h1, csum.swap D M]
+
+-- ====================================================================================
+-- SECTION 1: ISOTYPIC DECOMPOSITION, DIAGONAL OPERATORS, HECKE ALGEBRA & CLOSEDNESS
+--            (`Lib/LocalGL/TaylorWiles/HeckeAlgebra.lean`)
+-- ====================================================================================
+
+-- Isotypic projection decomposition of a `D`-dimensional space of forms into `M` eigensystems:
+prop_structure twhecke.IsotypicDecomp (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) :=
+  idem : ∀ x < M, ∀ i < D, ∀ j < D, cmat.mul D (P x) (P x) i j = P x i j
+  ortho : ∀ x < M, ∀ y < M, x ≠ y → ∀ i < D, ∀ j < D, cmat.mul D (P x) (P y) i j = complex.zero
+  complete : ∀ i < D, ∀ j < D, csum M (fun x => P x i j) = cmat.id i j
+
+-- Membership of a form `f : ℕ → ℂ` in the `x`-th isotypic component:
+-> twhecke.in_isotypic (D : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (x : ℕ) (f : ℕ → ℂ) : Prop :=
+  ∀ i < D, cmat.apply D (P x) f i = f i
+
++ twhecke.proj_in_isotypic (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (x : ℕ) (hx : x < M) (f : ℕ → ℂ) :
+    twhecke.in_isotypic D P x (cmat.apply D (P x) f)
+  unfold twhecke.in_isotypic; intro i hi
+  rw [← tw_apply_mul D (P x) (P x) f i]
+  exact tw_apply_congr_mat D (cmat.mul D (P x) (P x)) (P x) f (hP.idem x hx) i hi
+
++ twhecke.proj_apply_other_isotypic (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (x y : ℕ) (hx : x < M) (hy : y < M) (hne : x ≠ y)
+    (f : ℕ → ℂ) (hf : twhecke.in_isotypic D P y f) (i : ℕ) (hi : i < D) :
+    cmat.apply D (P x) f i = complex.zero
+  rw [tw_apply_congr_vec D (P x) f (cmat.apply D (P y) f) (fun j hj => (hf j hj).symm) i]
+  rw [← tw_apply_mul D (P x) (P y) f i]
+  rw [tw_apply_congr_mat D (cmat.mul D (P x) (P y)) (fun _ _ => complex.zero) f (hP.ortho x hx y hy hne) i hi]
+  exact tw_apply_zero_mat D f i
+
+-- Every form decomposes into the sum of its isotypic projections:
++ twhecke.forms_decomp_isotypic (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (f : ℕ → ℂ) (i : ℕ) (hi : i < D) :
+    f i = csum M (fun x => cmat.apply D (P x) f i)
+  rw [← tw_apply_csum_mat D M P f i]
+  rw [tw_apply_congr_mat D (fun r c => csum M (fun x => P x r c)) cmat.id f hP.complete i hi]
+  exact (tw_apply_id D f i hi).symm
+
+-- `BaseLevel.formsOfLevel_le_of_eigensystem` (`HeckeAlgebra.lean:52`):
+-- Any subspace `N` containing every isotypic component `W_x` contains every form!
++ twhecke.forms_le_of_isotypic (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (N : (ℕ → ℂ) → Prop)
+    (hN_zero : N (fun _ => complex.zero))
+    (hN_add : ∀ u v, N u → N v → N (fun i => complex.add (u i) (v i)))
+    (hN_ext : ∀ u v, (∀ i < D, u i = v i) → N u → N v)
+    (hN_iso : ∀ x < M, ∀ f, twhecke.in_isotypic D P x f → N f)
+    (f : ℕ → ℂ) : N f
+  have hsum : ∀ K ≤ M, N (fun i => csum K (fun x => cmat.apply D (P x) f i))
+    intro K; induction K with hK r ihr hK
+    · have hz : ∀ i < D, (fun _ => complex.zero) i = csum 0 (fun x => cmat.apply D (P x) f i)
+        intro i _; rw [csum.zero]
+      exact hN_ext _ _ hz hN_zero
+    · rw [succ_eq_add_one.nat] at hK ⊢
+      have h1 := ihr (by omega)
+      have h2 := hN_iso r (by omega) (cmat.apply D (P r) f) (twhecke.proj_in_isotypic D M P hP r (by omega) f)
+      have h3 := hN_add _ _ h1 h2
+      refine hN_ext _ _ ?_ h3
+      intro i _; rw [csum.succ]
+  have hdeq : ∀ i < D, csum M (fun x => cmat.apply D (P x) f i) = f i :=
+    fun i hi => (twhecke.forms_decomp_isotypic D M P hP f i hi).symm
+  exact hN_ext (fun i => csum M (fun x => cmat.apply D (P x) f i)) f hdeq (hsum M (by omega))
+
+-- `BaseLevel.formEnd_ext` (`HeckeAlgebra.lean:59`):
+-- Two endomorphisms agreeing on every isotypic component are equal!
++ twhecke.form_end_ext (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (A B : ℕ → ℕ → ℂ)
+    (heq : ∀ x < M, ∀ f, twhecke.in_isotypic D P x f →
+        ∀ i < D, cmat.apply D A f i = cmat.apply D B f i) :
+    ∀ i < D, ∀ j < D, A i j = B i j
+  intro i hi j hj
+  set e_j : ℕ → ℂ := fun r => if r = j then complex.one else complex.zero with hej_def
+  have hAf : cmat.apply D A e_j i = cmat.apply D B e_j i
+    rw [tw_apply_congr_vec D A e_j (fun r => csum M (fun x => cmat.apply D (P x) e_j r)) (fun r hr => twhecke.forms_decomp_isotypic D M P hP e_j r hr) i]
+    rw [tw_apply_congr_vec D B e_j (fun r => csum M (fun x => cmat.apply D (P x) e_j r)) (fun r hr => twhecke.forms_decomp_isotypic D M P hP e_j r hr) i]
+    rw [tw_apply_csum_vec D M A _ i, tw_apply_csum_vec D M B _ i]
+    apply csum.congr; intro x hx
+    exact heq x hx (cmat.apply D (P x) e_j) (twhecke.proj_in_isotypic D M P hP x hx e_j) i hi
+  rw [hej_def, tw_apply_basis D A i j hj, tw_apply_basis D B i j hj] at hAf
+  exact hAf
+
+-- `BaseLevel.diagOp` (`HeckeAlgebra.lean:42`):
+-- Operator acting on the `x`-th isotypic component by scalar `t x`.
+def twhecke.diag_op (M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (t : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  csum M (fun x => complex.mul (t x) (P x i j))
+
+-- `BaseLevel.diagOp_apply` (`HeckeAlgebra.lean:46`):
++ twhecke.diag_op_apply (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (t : ℕ → ℂ) (x : ℕ) (hx : x < M)
+    (f : ℕ → ℂ) (hf : twhecke.in_isotypic D P x f) (i : ℕ) (hi : i < D) :
+    cmat.apply D (twhecke.diag_op M P t) f i = complex.mul (t x) (f i)
+  have hsum_eq : cmat.apply D (twhecke.diag_op M P t) f i =
+      csum M (fun y => cmat.apply D (fun r c => complex.mul (t y) (P y r c)) f i)
+    rw [← tw_apply_csum_mat D M (fun y r c => complex.mul (t y) (P y r c)) f i]
+    unfold cmat.apply twhecke.diag_op; trivial
+  rw [hsum_eq]
+  have h1 : csum M (fun y => cmat.apply D (fun r c => complex.mul (t y) (P y r c)) f i) =
+      csum M (fun y => if y = x then complex.mul (t x) (f i) else complex.zero)
+    apply csum.congr; intro y hy
+    rw [tw_apply_smul_mat D (t y) (P y) f i]
+    by_cases hyx : y = x
+    · rw [if_pos hyx, hyx, hf i hi]
+    · rw [if_neg hyx, twhecke.proj_apply_other_isotypic D M P hP y x hy hx hyx f hf i hi, complex.mul_zero_r]
+  rw [h1, tw_csum_single M x (complex.mul (t x) (f i)) hx]
+
+-- `BaseLevel.systemAction` algebra homomorphism laws (`HeckeAlgebra.lean:65`):
++ twhecke.diag_op_zero (M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) :
+    twhecke.diag_op M P (fun _ => complex.zero) i j = complex.zero
+  unfold twhecke.diag_op
+  have hz : ∀ x < M, complex.mul complex.zero (P x i j) = complex.zero := fun x _ => complex.mul_zero_l (P x i j)
+  rw [csum.congr M _ (fun _ => complex.zero) hz, tw_csum_zero]
+
++ twhecke.diag_op_one (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (i j : ℕ) (hi : i < D) (hj : j < D) :
+    twhecke.diag_op M P (fun _ => complex.one) i j = cmat.id i j
+  unfold twhecke.diag_op
+  have h1 : ∀ x < M, complex.mul complex.one (P x i j) = P x i j := fun x _ => complex.mul_one_l (P x i j)
+  rw [csum.congr M _ (fun x => P x i j) h1]
+  exact hP.complete i hi j hj
+
++ twhecke.diag_op_add (M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (s t : ℕ → ℂ) (i j : ℕ) :
+    twhecke.diag_op M P (fun x => complex.add (s x) (t x)) i j =
+    complex.add (twhecke.diag_op M P s i j) (twhecke.diag_op M P t i j)
+  unfold twhecke.diag_op; rw [← csum.add]; apply csum.congr; intro x _; ring
+
++ twhecke.diag_op_smul (M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (c : ℂ) (t : ℕ → ℂ) (i j : ℕ) :
+    twhecke.diag_op M P (fun x => complex.mul c (t x)) i j =
+    complex.mul c (twhecke.diag_op M P t i j)
+  unfold twhecke.diag_op; rw [← csum.scale_left]; apply csum.congr; intro x _; ring
+
++ twhecke.diag_op_mul (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (s t : ℕ → ℂ) :
+    ∀ i < D, ∀ j < D,
+      cmat.mul D (twhecke.diag_op M P s) (twhecke.diag_op M P t) i j =
+      twhecke.diag_op M P (fun x => complex.mul (s x) (t x)) i j
+  apply twhecke.form_end_ext D M P hP
+  intro x hx f hf i hi
+  rw [tw_apply_mul D (twhecke.diag_op M P s) (twhecke.diag_op M P t) f i]
+  rw [tw_apply_congr_vec D (twhecke.diag_op M P s) (cmat.apply D (twhecke.diag_op M P t) f) (fun r => complex.mul (t x) (f r)) (fun r hr => twhecke.diag_op_apply D M P hP t x hx f hf r hr) i]
+  rw [tw_apply_smul_vec D (t x) (twhecke.diag_op M P s) f i]
+  rw [twhecke.diag_op_apply D M P hP s x hx f hf i hi]
+  rw [twhecke.diag_op_apply D M P hP (fun y => complex.mul (s y) (t y)) x hx f hf i hi]
+  ring
+
++ twhecke.diag_op_comm (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (s t : ℕ → ℂ) (i j : ℕ) (hi : i < D) (hj : j < D) :
+    cmat.mul D (twhecke.diag_op M P s) (twhecke.diag_op M P t) i j =
+    cmat.mul D (twhecke.diag_op M P t) (twhecke.diag_op M P s) i j
+  rw [twhecke.diag_op_mul D M P hP s t i hi j hj, twhecke.diag_op_mul D M P hP t s i hi j hj]
+  unfold twhecke.diag_op; apply csum.congr; intro x _; ring
+
+-- Integral lattice on `ℂ^D` over the valuation ring `O = {c : ℂ | v c ≤ 1}`:
+prop_structure twhecke.IntLattice (D : ℕ) (v : ℂ → ℝ) (L_int : (ℕ → ℂ) → Prop) :=
+  zero_mem : L_int (fun _ => complex.zero)
+  add_mem : ∀ f g, L_int f → L_int g → L_int (fun i => complex.add (f i) (g i))
+  smul_mem : ∀ c : ℂ, v c ≤ 1 → ∀ f, L_int f → L_int (fun i => complex.mul c (f i))
+  ext_mem : ∀ f g, (∀ i < D, f i = g i) → L_int f → L_int g
+
+-- `BaseLevel.integralEnd`: endomorphisms preserving the integral lattice `L_int`:
+-> twhecke.is_integral_end (D : ℕ) (L_int : (ℕ → ℂ) → Prop) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ f, L_int f → L_int (cmat.apply D A f)
+
+-- `BaseLevel.heckeAlgebra` (`HeckeAlgebra.lean:72`):
+-- Scalar systems `t : Fin M → ℂ` whose diagonal operator preserves `L_int`.
+-> twhecke.hecke_algebra (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (L_int : (ℕ → ℂ) → Prop) (t : ℕ → ℂ) : Prop :=
+  twhecke.is_integral_end D L_int (twhecke.diag_op M P t)
+
+-- `twhecke.hecke_algebra` is an `O`-subalgebra (proving `BaseLevel.heckeAction`, `HeckeAlgebra.lean:76`):
++ twhecke.hecke_algebra_subalgebra (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (v : ℂ → ℝ) (L_int : (ℕ → ℂ) → Prop)
+    (hL : twhecke.IntLattice D v L_int) :
+    twhecke.hecke_algebra D M P L_int (fun _ => complex.zero) ∧
+    twhecke.hecke_algebra D M P L_int (fun _ => complex.one) ∧
+    (∀ s t, twhecke.hecke_algebra D M P L_int s → twhecke.hecke_algebra D M P L_int t →
+        twhecke.hecke_algebra D M P L_int (fun x => complex.add (s x) (t x))) ∧
+    (∀ s t, twhecke.hecke_algebra D M P L_int s → twhecke.hecke_algebra D M P L_int t →
+        twhecke.hecke_algebra D M P L_int (fun x => complex.mul (s x) (t x))) ∧
+    (∀ c : ℂ, v c ≤ 1 → ∀ t, twhecke.hecke_algebra D M P L_int t →
+        twhecke.hecke_algebra D M P L_int (fun x => complex.mul c (t x)))
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro f _
+    apply hL.ext_mem (fun _ => complex.zero) _ _ hL.zero_mem
+    intro i hi
+    rw [tw_apply_congr_mat D (twhecke.diag_op M P (fun _ => complex.zero)) (fun _ _ => complex.zero) f (fun r _ c _ => twhecke.diag_op_zero M P r c) i hi]
+    exact (tw_apply_zero_mat D f i).symm
+  · intro f hf
+    apply hL.ext_mem f _ _ hf
+    intro i hi
+    rw [tw_apply_congr_mat D (twhecke.diag_op M P (fun _ => complex.one)) cmat.id f (fun r hr c hc => twhecke.diag_op_one D M P hP r c hr hc) i hi]
+    exact (tw_apply_id D f i hi).symm
+  · intro s t hs ht f hf
+    have h1 := hL.add_mem _ _ (hs f hf) (ht f hf)
+    apply hL.ext_mem _ _ _ h1
+    intro i hi
+    rw [tw_apply_congr_mat D (twhecke.diag_op M P (fun x => complex.add (s x) (t x))) (fun r c => complex.add (twhecke.diag_op M P s r c) (twhecke.diag_op M P t r c)) f (fun r _ c _ => twhecke.diag_op_add M P s t r c) i hi]
+    rw [tw_apply_add_mat D (twhecke.diag_op M P s) (twhecke.diag_op M P t) f i]
+  · intro s t hs ht f hf
+    have h1 := hs _ (ht f hf)
+    apply hL.ext_mem _ _ _ h1
+    intro i hi
+    rw [← tw_apply_mul D (twhecke.diag_op M P s) (twhecke.diag_op M P t) f i]
+    exact tw_apply_congr_mat D _ _ f (twhecke.diag_op_mul D M P hP s t) i hi
+  · intro c hc t ht f hf
+    have h1 := hL.smul_mem c hc _ (ht f hf)
+    apply hL.ext_mem _ _ _ h1
+    intro i hi
+    rw [tw_apply_congr_mat D (twhecke.diag_op M P (fun x => complex.mul c (t x))) (fun r s => complex.mul c (twhecke.diag_op M P t r s)) f (fun r _ s _ => twhecke.diag_op_smul M P c t r s) i hi]
+    rw [tw_apply_smul_mat D c (twhecke.diag_op M P t) f i]
+
+-- Linear evaluation lattice (`v (∑_{i < D} w a i * f i) ≤ 1` for all `a` satisfying `idx a`):
+-- Subsumes both coordinate-wise integrality (`∀ i < D, v (f i) ≤ 1`) and adelic point evaluations!
+-> twhecke.eval_lattice (D : ℕ) (v : ℂ → ℝ) (idx : α → Prop) (w : α → ℕ → ℂ) (f : ℕ → ℂ) : Prop :=
+  ∀ a, idx a → v (csum D (fun i => complex.mul (w a i) (f i))) ≤ 1
+
++ twhecke.eval_lattice_is_int (D : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (idx : α → Prop) (w : α → ℕ → ℂ) :
+    twhecke.IntLattice D v (twhecke.eval_lattice D v idx w)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro a _
+    have hz : ∀ i < D, complex.mul (w a i) complex.zero = complex.zero := fun i _ => complex.mul_zero_r (w a i)
+    rw [csum.congr D _ (fun _ => complex.zero) hz, tw_csum_zero, hv.1.1]; linarith
+  · intro f g hf hg a ha
+    have h1 : csum D (fun i => complex.mul (w a i) (complex.add (f i) (g i))) =
+        complex.add (csum D (fun i => complex.mul (w a i) (f i))) (csum D (fun i => complex.mul (w a i) (g i)))
+      rw [← csum.add]; apply csum.congr; intro i _; ring
+    rw [h1]
+    have htri := hv.2.2 (csum D (fun i => complex.mul (w a i) (f i))) (csum D (fun i => complex.mul (w a i) (g i)))
+    have hfa := hf a ha
+    have hga := hg a ha
+    unfold max at htri
+    by_cases hcmp : v (csum D (fun i => complex.mul (w a i) (f i))) ≤ v (csum D (fun i => complex.mul (w a i) (g i)))
+    · rw [if_pos hcmp] at htri; linarith
+    · rw [if_neg hcmp] at htri; linarith
+  · intro c hc f hf a ha
+    have h1 : csum D (fun i => complex.mul (w a i) (complex.mul c (f i))) =
+        complex.mul c (csum D (fun i => complex.mul (w a i) (f i)))
+      rw [← csum.scale_left]; apply csum.congr; intro i _; ring
+    rw [h1, hv.1.2.2.2]
+    have hnn1 : 0 ≤ v c := hv.1.2.2.1 c
+    have hnn2 : 0 ≤ v (csum D (fun i => complex.mul (w a i) (f i))) := hv.1.2.2.1 _
+    have hfa := hf a ha
+    nlinarith
+  · intro f g hfg hf a ha
+    have h1 : csum D (fun i => complex.mul (w a i) (g i)) = csum D (fun i => complex.mul (w a i) (f i))
+      apply csum.congr; intro i hi; rw [hfg i hi]
+    rw [h1]; exact hf a ha
+
+-- Product-topology closure on `Fin M → ℂ` with respect to norm `v`:
+-> twhecke.is_closed_prod (M : ℕ) (v : ℂ → ℝ) (S : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ t : ℕ → ℂ, (∀ ε : ℝ, 0 < ε → ∃ s : ℕ → ℂ, S s ∧ ∀ x < M, v (complex.sub (s x) (t x)) < ε) → S t
+
+-- FLAGSHIP 1a: `BaseLevel.isClosed_heckeAlgebra` (`HeckeAlgebra.lean:80-83`):
+-- The Hecke algebra is closed in the product topology on `Fin M → ℂ`!
++ twhecke.is_closed_hecke_algebra (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (idx : α → Prop) (w : α → ℕ → ℂ) :
+    twhecke.is_closed_prod M v (twhecke.hecke_algebra D M P (twhecke.eval_lattice D v idx w))
+  intro t happrox f hf a ha
+  -- Bound the norms of the `M` evaluation terms `E x := ∑_{i < D} w a i * (P x f) i`:
+  set E : ℕ → ℂ := fun x => csum D (fun i => complex.mul (w a i) (cmat.apply D (P x) f i)) with hE_def
+  have hB_ex : ∃ B : ℝ, 0 < B ∧ ∀ x < M, v (E x) ≤ B
+    have haux : ∀ K : ℕ, ∃ B : ℝ, 0 < B ∧ ∀ x < K, v (E x) ≤ B
+      intro K; induction K with r ihr
+      · exact ⟨1, by linarith, fun x hx => by omega⟩
+      · rw [succ_eq_add_one.nat]
+        obtain ⟨B0, hB0_pos, hB0⟩ := ihr
+        refine ⟨B0 + v (E r) + 1, by have hnn := hv.1.2.2.1 (E r); linarith, ?_⟩
+        intro x hx
+        by_cases hxr : x < r
+        · have h1 := hB0 x hxr; have hnn := hv.1.2.2.1 (E r); linarith
+        · have heq : x = r := by omega
+          rw [heq]; linarith
+    exact haux M
+  obtain ⟨B, hB_pos, hB⟩ := hB_ex
+  -- Choose `ε = 1 / B > 0`, pick `s ∈ hecke_algebra` within `ε` of `t`:
+  have hB_ne : B ≠ 0 := by linarith
+  have hdivB : (1 / B) * B = 1 := by field_simp [hB_ne]
+  have hε_pos : 0 < 1 / B := by by_contra hle; nlinarith
+  obtain ⟨s, hs_mem, hs_close⟩ := happrox (1 / B) hε_pos
+  -- Linear expansion of `eval_a (diag_op u f) = ∑_{x < M} u x * E x`:
+  have heval_diag : ∀ u : ℕ → ℂ,
+      csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P u) f i)) =
+      csum M (fun x => complex.mul (u x) (E x))
+    intro u
+    have h1 : ∀ i < D, complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P u) f i) =
+        csum M (fun x => complex.mul (u x) (complex.mul (w a i) (cmat.apply D (P x) f i)))
+      intro i _
+      have hsum_eq : cmat.apply D (twhecke.diag_op M P u) f i =
+          csum M (fun x => cmat.apply D (fun r c => complex.mul (u x) (P x r c)) f i)
+        rw [← tw_apply_csum_mat D M (fun x r c => complex.mul (u x) (P x r c)) f i]
+        unfold cmat.apply twhecke.diag_op; trivial
+      rw [hsum_eq, ← csum.scale_left]
+      apply csum.congr; intro x _
+      rw [tw_apply_smul_mat D (u x) (P x) f i]; ring
+    rw [csum.congr D _ _ h1, csum.swap D M]
+    apply csum.congr; intro x _
+    rw [hE_def, ← csum.scale_left]
+  -- Write `eval_a (diag_op t f) = (eval_a (diag_op t f) - eval_a (diag_op s f)) + eval_a (diag_op s f)`:
+  have hdiff : csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P t) f i)) =
+      complex.add
+        (csum M (fun x => complex.mul (complex.sub (t x) (s x)) (E x)))
+        (csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P s) f i)))
+    rw [heval_diag t, heval_diag s, ← csum.add]
+    apply csum.congr; intro x _
+    have halg : ∀ a1 a2 b1 : ℂ, complex.mul a1 b1 = complex.add (complex.mul (complex.sub a1 a2) b1) (complex.mul a2 b1)
+      intro a1 a2 b1; apply complex.ext <;> simp <;> ring
+    exact halg (t x) (s x) (E x)
+  rw [hdiff]
+  have hterm_le : v (csum M (fun x => complex.mul (complex.sub (t x) (s x)) (E x))) ≤ 1
+    apply is_ultrametric_norm.csum_le v hv M _ 1 (by linarith)
+    intro x hx
+    rw [hv.1.2.2.2, tw_ult_sub_symm v hv (t x) (s x)]
+    have h1 := hs_close x hx
+    have h2 := hB x hx
+    have hnn1 := hv.1.2.2.1 (complex.sub (s x) (t x))
+    have hnn2 := hv.1.2.2.1 (E x)
+    have hprod : v (complex.sub (s x) (t x)) * v (E x) ≤ (1 / B) * B := by nlinarith
+    linarith
+  have hs_le : v (csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P s) f i))) ≤ 1
+    exact hs_mem f hf a ha
+  have htri := hv.2.2 (csum M (fun x => complex.mul (complex.sub (t x) (s x)) (E x)))
+    (csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P s) f i)))
+  unfold max at htri
+  by_cases hcmp : v (csum M (fun x => complex.mul (complex.sub (t x) (s x)) (E x))) ≤
+      v (csum D (fun i => complex.mul (w a i) (cmat.apply D (twhecke.diag_op M P s) f i)))
+  · rw [if_pos hcmp] at htri; linarith
+  · rw [if_neg hcmp] at htri; linarith
+
+-- Standard coordinate-wise integral lattice (`∀ i < D, v (f i) ≤ 1`):
+-> twhecke.std_int_lattice (D : ℕ) (v : ℂ → ℝ) (f : ℕ → ℂ) : Prop :=
+  ∀ i < D, v (f i) ≤ 1
+
++ twhecke.std_int_lattice_is_int (D : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) :
+    twhecke.IntLattice D v (twhecke.std_int_lattice D v)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i _; rw [hv.1.1]; linarith
+  · intro f g hf hg i hi
+    have htri := hv.2.2 (f i) (g i)
+    have h1 := hf i hi; have h2 := hg i hi
+    unfold max at htri
+    by_cases hcmp : v (f i) ≤ v (g i)
+    · rw [if_pos hcmp] at htri; linarith
+    · rw [if_neg hcmp] at htri; linarith
+  · intro c hc f hf i hi
+    rw [hv.1.2.2.2]
+    have h1 := hv.1.2.2.1 c; have h2 := hv.1.2.2.1 (f i); have h3 := hf i hi
+    nlinarith
+  · intro f g hfg hf i hi; rw [← hfg i hi]; exact hf i hi
+
+-- Corollary: Closedness of `hecke_algebra` for the standard integral lattice `std_int_lattice`:
++ twhecke.is_closed_hecke_algebra_std (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) :
+    twhecke.is_closed_prod M v (twhecke.hecke_algebra D M P (twhecke.std_int_lattice D v))
+  set idx : ℕ → Prop := fun a => a < D with hidx_def
+  set w : ℕ → ℕ → ℂ := fun a i => if i = a then complex.one else complex.zero with hw_def
+  have heq_eval : ∀ g : ℕ → ℂ, ∀ a < D, csum D (fun i => complex.mul (w a i) (g i)) = g a
+    intro g a ha
+    have h1 : ∀ i < D, complex.mul (w a i) (g i) = if i = a then g a else complex.zero
+      intro i _
+      rw [hw_def]
+      by_cases hia : i = a
+      · rw [if_pos hia, if_pos hia, hia, complex.mul_one_l]
+      · rw [if_neg hia, if_neg hia, complex.mul_zero_l]
+    rw [csum.congr D _ _ h1, tw_csum_single D a (g a) ha]
+  have hlat_iff : ∀ g : ℕ → ℂ, twhecke.std_int_lattice D v g ↔ twhecke.eval_lattice D v idx w g
+    intro g; constructor
+    · intro hg a ha; rw [hidx_def] at ha; rw [heq_eval g a ha]; exact hg a ha
+    · intro hg a ha; rw [← heq_eval g a ha]; exact hg a (by rw [hidx_def]; exact ha)
+  have hcl := twhecke.is_closed_hecke_algebra D M P v hv idx w
+  intro t happrox f hf
+  rw [hlat_iff]
+  have happrox' : ∀ ε : ℝ, 0 < ε → ∃ s : ℕ → ℂ, twhecke.hecke_algebra D M P (twhecke.eval_lattice D v idx w) s ∧ ∀ x < M, v (complex.sub (s x) (t x)) < ε
+    intro ε hε
+    obtain ⟨s, hs, hsc⟩ := happrox ε hε
+    refine ⟨s, ?_, hsc⟩
+    intro g hg; rw [← hlat_iff]; exact hs g ((hlat_iff g).mpr hg)
+  exact hcl t happrox' f ((hlat_iff f).mp hf)
+
+-- Sequential closedness corollary:
++ twhecke.is_seq_closed_hecke_algebra (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (idx : α → Prop) (w : α → ℕ → ℂ)
+    (seq : ℕ → ℕ → ℂ) (t : ℕ → ℂ)
+    (hseq : ∀ k : ℕ, twhecke.hecke_algebra D M P (twhecke.eval_lattice D v idx w) (seq k))
+    (hlim : ∀ ε : ℝ, 0 < ε → ∃ K : ℕ, ∀ k : ℕ, K ≤ k → ∀ x < M, v (complex.sub (seq k x) (t x)) < ε) :
+    twhecke.hecke_algebra D M P (twhecke.eval_lattice D v idx w) t
+  apply twhecke.is_closed_hecke_algebra D M P v hv idx w t
+  intro ε hε
+  obtain ⟨K, hK⟩ := hlim ε hε
+  exact ⟨seq K, hseq K, hK K (by omega)⟩
+
+-- ====================================================================================
+-- SECTION 2: AUXILIARY-PLACE OPERATORS, LOCAL GROUP ALGEBRA, & PRO-IWAHORI HECKE
+--            (`Lib/LocalGL/TaylorWiles/AuxPlaceOperators.lean:33-94`)
+-- ====================================================================================
+
+-- Abstract local group algebra acting on `ℂ^D` and preserving each isotypic component:
+prop_structure twhecke.LocalAlg (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (v : ℂ → ℝ) (Loc : (ℕ → ℕ → ℂ) → Prop) :=
+  zero_mem : Loc (fun _ _ => complex.zero)
+  one_mem : Loc cmat.id
+  add_mem : ∀ A B, Loc A → Loc B → Loc (fun i j => complex.add (A i j) (B i j))
+  mul_mem : ∀ A B, Loc A → Loc B → Loc (cmat.mul D A B)
+  smul_mem : ∀ c : ℂ, v c ≤ 1 → ∀ A, Loc A → Loc (fun i j => complex.mul c (A i j))
+  ext_mem : ∀ A B, (∀ i < D, ∀ j < D, A i j = B i j) → Loc A → Loc B
+  preserves_iso : ∀ B, Loc B → ∀ x < M, ∀ f, twhecke.in_isotypic D P x f →
+      twhecke.in_isotypic D P x (cmat.apply D B f)
+
+-- `BaseLevel.localOps` (`AuxPlaceOperators.lean:33`):
+-- Lattice-preserving endomorphisms represented by elements of `Loc`.
+-> twhecke.local_ops (D : ℕ) (L_int : (ℕ → ℂ) → Prop) (Loc : (ℕ → ℕ → ℂ) → Prop)
+    (A : ℕ → ℕ → ℂ) : Prop :=
+  twhecke.is_integral_end D L_int A ∧ ∃ B, Loc B ∧ ∀ i < D, ∀ j < D, A i j = B i j
+
++ twhecke.local_ops_subalgebra (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ) (v : ℂ → ℝ)
+    (L_int : (ℕ → ℂ) → Prop) (hL : twhecke.IntLattice D v L_int)
+    (Loc : (ℕ → ℕ → ℂ) → Prop) (hLoc : twhecke.LocalAlg D M P v Loc) :
+    twhecke.local_ops D L_int Loc (fun _ _ => complex.zero) ∧
+    twhecke.local_ops D L_int Loc cmat.id ∧
+    (∀ A B, twhecke.local_ops D L_int Loc A → twhecke.local_ops D L_int Loc B →
+        twhecke.local_ops D L_int Loc (fun i j => complex.add (A i j) (B i j))) ∧
+    (∀ A B, twhecke.local_ops D L_int Loc A → twhecke.local_ops D L_int Loc B →
+        twhecke.local_ops D L_int Loc (cmat.mul D A B)) ∧
+    (∀ c : ℂ, v c ≤ 1 → ∀ A, twhecke.local_ops D L_int Loc A →
+        twhecke.local_ops D L_int Loc (fun i j => complex.mul c (A i j)))
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, fun _ _ => complex.zero, hLoc.zero_mem, fun _ _ _ _ => rfl⟩
+    intro f _
+    have h0 : ∀ i < D, complex.zero = cmat.apply D (fun _ _ => complex.zero) f i := fun i _ => (tw_apply_zero_mat D f i).symm
+    exact hL.ext_mem (fun _ => complex.zero) (cmat.apply D (fun _ _ => complex.zero) f) h0 hL.zero_mem
+  · refine ⟨?_, cmat.id, hLoc.one_mem, fun _ _ _ _ => rfl⟩
+    intro f hf
+    have h1 : ∀ i < D, f i = cmat.apply D cmat.id f i := fun i hi => (tw_apply_id D f i hi).symm
+    exact hL.ext_mem f (cmat.apply D cmat.id f) h1 hf
+  · intro A B ⟨hA_int, A', hA'_loc, hA_eq⟩ ⟨hB_int, B', hB'_loc, hB_eq⟩
+    refine ⟨?_, fun i j => complex.add (A' i j) (B' i j), hLoc.add_mem A' B' hA'_loc hB'_loc, ?_⟩
+    · intro f hf
+      have h1 : ∀ i < D, complex.add (cmat.apply D A f i) (cmat.apply D B f i) = cmat.apply D (fun r c => complex.add (A r c) (B r c)) f i :=
+        fun i _ => (tw_apply_add_mat D A B f i).symm
+      exact hL.ext_mem _ _ h1 (hL.add_mem _ _ (hA_int f hf) (hB_int f hf))
+    · intro i hi j hj; rw [hA_eq i hi j hj, hB_eq i hi j hj]
+  · intro A B ⟨hA_int, A', hA'_loc, hA_eq⟩ ⟨hB_int, B', hB'_loc, hB_eq⟩
+    refine ⟨?_, cmat.mul D A' B', hLoc.mul_mem A' B' hA'_loc hB'_loc, ?_⟩
+    · intro f hf
+      have h1 : ∀ i < D, cmat.apply D A (cmat.apply D B f) i = cmat.apply D (cmat.mul D A B) f i :=
+        fun i _ => (tw_apply_mul D A B f i).symm
+      exact hL.ext_mem _ _ h1 (hA_int _ (hB_int f hf))
+    · intro i hi j hj
+      unfold cmat.mul; apply csum.congr; intro r hr; rw [hA_eq i hi r hr, hB_eq r hr j hj]
+  · intro c hc A ⟨hA_int, A', hA'_loc, hA_eq⟩
+    refine ⟨?_, fun i j => complex.mul c (A' i j), hLoc.smul_mem c hc A' hA'_loc, ?_⟩
+    · intro f hf
+      have h1 : ∀ i < D, complex.mul c (cmat.apply D A f i) = cmat.apply D (fun r s => complex.mul c (A r s)) f i :=
+        fun i _ => (tw_apply_smul_mat D c A f i).symm
+      exact hL.ext_mem _ _ h1 (hL.smul_mem c hc _ (hA_int f hf))
+    · intro i hi j hj; rw [hA_eq i hi j hj]
+
+-- `BaseLevel.localOps.commute_heckeAction` (`AuxPlaceOperators.lean:55`):
+-- Every local operator commutes with every diagonal Hecke operator `diag_op t`!
++ twhecke.local_ops_commute_hecke_action (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (v : ℂ → ℝ)
+    (L_int : (ℕ → ℂ) → Prop) (Loc : (ℕ → ℕ → ℂ) → Prop)
+    (hLoc : twhecke.LocalAlg D M P v Loc)
+    (A : ℕ → ℕ → ℂ) (hA : twhecke.local_ops D L_int Loc A) (t : ℕ → ℂ) :
+    ∀ i < D, ∀ j < D,
+      cmat.mul D (twhecke.diag_op M P t) A i j = cmat.mul D A (twhecke.diag_op M P t) i j
+  obtain ⟨_, B, hB_loc, hAB⟩ := hA
+  apply twhecke.form_end_ext D M P hP
+  intro x hx f hf i hi
+  rw [tw_apply_mul D (twhecke.diag_op M P t) A f i, tw_apply_mul D A (twhecke.diag_op M P t) f i]
+  have hAf_eq : ∀ r < D, cmat.apply D A f r = cmat.apply D B f r := fun r hr => tw_apply_congr_mat D A B f hAB r hr
+  have hBf_iso : twhecke.in_isotypic D P x (cmat.apply D B f) := hLoc.preserves_iso B hB_loc x hx f hf
+  rw [tw_apply_congr_vec D (twhecke.diag_op M P t) (cmat.apply D A f) (cmat.apply D B f) hAf_eq i]
+  rw [twhecke.diag_op_apply D M P hP t x hx (cmat.apply D B f) hBf_iso i hi]
+  rw [← hAf_eq i hi]
+  rw [tw_apply_congr_vec D A (cmat.apply D (twhecke.diag_op M P t) f) (fun r => complex.mul (t x) (f r)) (fun r hr => twhecke.diag_op_apply D M P hP t x hx f hf r hr) i]
+  rw [tw_apply_smul_vec D (t x) A f i]
+
+-- Concrete level space, coset translation matrices, and auxiliary-place residue representation
+-- (`AuxPlaceOperators.lean:39-68`):
+--   `K` (`FinGroup NK oneK mulK invK`) acts on finite coset set `X = {0, ..., NX - 1}` (`FinAction`),
+--   `π : K → G` is a surjective group homomorphism onto `G = ∏_j GL_n(k_{w_j})`,
+--   `K_aux = ker(π)` is the principal congruence subgroup at the auxiliary places!
+
+-> twhecke.is_kaux_inv (NK oneG : ℕ) (π : ℕ → ℕ) (NX : ℕ) (act : ℕ → ℕ → ℕ) (f : ℕ → ℂ) : Prop :=
+  ∀ k < NK, π k = oneG → ∀ q < NX, f (act k q) = f q
+
+-> twhecke.is_base_level (NK NX : ℕ) (act : ℕ → ℕ → ℕ) (f : ℕ → ℂ) : Prop :=
+  ∀ k < NK, ∀ q < NX, f (act k q) = f q
+
+-- Canonical constructive lift of `g ∈ G` along surjective `π : K → G`:
+def twhecke.lift_elt (NK : ℕ) (π : ℕ → ℕ) (g : ℕ) : ℕ :=
+  fin_sub.least (fun k => π k = g) NK
+
++ twhecke.lift_elt_spec (NK NG : ℕ) (π : ℕ → ℕ)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g) (g : ℕ) (hg : g < NG) :
+    twhecke.lift_elt NK π g < NK ∧ π (twhecke.lift_elt NK π g) = g
+  have hsp := tw_least_spec (fun k => π k = g) NK (hsurj g hg)
+  exact ⟨hsp.1, hsp.2.1⟩
+
+-- Concrete translation operator matrix `(trans_mat k f) q = f (act (invK k) q)`:
+def twhecke.trans_mat (invK : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (k q r : ℕ) : ℂ :=
+  if r = act (invK k) q then complex.one else complex.zero
+
+-- Concrete `BaseLevel.residueRep` matrix (`AuxPlaceOperators.lean:39`):
+def twhecke.residue_rep_mat (NK : ℕ) (invK : ℕ → ℕ) (π : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (g : ℕ) :
+    ℕ → ℕ → ℂ :=
+  twhecke.trans_mat invK act (twhecke.lift_elt NK π g)
+
++ twhecke.trans_mat_apply (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK) (NX : ℕ) (act : ℕ → ℕ → ℕ)
+    (hact : FinAction NK oneK mulK NX act) (k : ℕ) (hk : k < NK)
+    (f : ℕ → ℂ) (q : ℕ) (hq : q < NX) :
+    cmat.apply NX (twhecke.trans_mat invK act k) f q = f (act (invK k) q)
+  unfold cmat.apply twhecke.trans_mat
+  have htarget_lt : act (invK k) q < NX := hact.act_lt (invK k) (hK.inv_lt k hk) q hq
+  have h1 : csum NX (fun r => complex.mul (if r = act (invK k) q then complex.one else complex.zero) (f r)) =
+      csum NX (fun r => if r = act (invK k) q then f (act (invK k) q) else complex.zero)
+    apply csum.congr; intro r _
+    by_cases hr : r = act (invK k) q
+    · rw [if_pos hr, if_pos hr, hr, complex.mul_one_l]
+    · rw [if_neg hr, if_neg hr, complex.mul_zero_l]
+  rw [h1, tw_csum_single NX (act (invK k) q) (f (act (invK k) q)) htarget_lt]
+
++ twhecke.trans_mat_mul (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK) (NX : ℕ) (act : ℕ → ℕ → ℕ)
+    (hact : FinAction NK oneK mulK NX act) (k1 k2 : ℕ) (hk1 : k1 < NK) (hk2 : k2 < NK) :
+    ∀ q < NX, ∀ r < NX,
+      cmat.mul NX (twhecke.trans_mat invK act k1) (twhecke.trans_mat invK act k2) q r =
+      twhecke.trans_mat invK act (mulK k1 k2) q r
+  intro q hq r hr
+  have hmul : cmat.mul NX (twhecke.trans_mat invK act k1) (twhecke.trans_mat invK act k2) q r =
+      cmat.apply NX (twhecke.trans_mat invK act k1) (fun s => twhecke.trans_mat invK act k2 s r) q
+    unfold cmat.mul cmat.apply; trivial
+  rw [hmul, twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact k1 hk1 _ q hq]
+  unfold twhecke.trans_mat
+  rw [FinGroup.inv_mul_rev NK oneK mulK invK hK k1 k2 hk1 hk2]
+  rw [hact.act_mul (invK k2) (hK.inv_lt k2 hk2) (invK k1) (hK.inv_lt k1 hk1) q hq]
+
+-- Independence of lift on `K_aux`-invariant forms:
++ twhecke.residue_rep_indep_of_lift (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (hG : FinGroup NG oneG mulG invG) (π : ℕ → ℕ)
+    (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (g k : ℕ) (hg : g < NG) (hk : k < NK) (hπk : π k = g)
+    (f : ℕ → ℂ) (hf : twhecke.is_kaux_inv NK oneG π NX act f) (q : ℕ) (hq : q < NX) :
+    cmat.apply NX (twhecke.residue_rep_mat NK invK π act g) f q = f (act (invK k) q)
+  have hlift := twhecke.lift_elt_spec NK NG π hsurj g hg
+  set l := twhecke.lift_elt NK π g with hl_def
+  unfold twhecke.residue_rep_mat
+  rw [← hl_def, twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact l hlift.1 f q hq]
+  -- Write `invK l = (invK l * k) * invK k`, and `invK l * k ∈ ker(π)`:
+  set u := mulK (invK l) k with hu_def
+  have hu_lt : u < NK := by rw [hu_def]; exact hK.mul_lt _ (hK.inv_lt l hlift.1) k hk
+  have hπu : π u = oneG
+    rw [hu_def, hπ.map_mul _ (hK.inv_lt l hlift.1) k hk]
+    rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ l hlift.1]
+    rw [hlift.2, hπk, hG.inv_mul g hg]
+  have hact_eq : act (invK l) q = act u (act (invK k) q)
+    rw [← hact.act_mul u hu_lt (invK k) (hK.inv_lt k hk) q hq]
+    rw [hu_def, hK.mul_assoc (invK l) (hK.inv_lt l hlift.1) k hk (invK k) (hK.inv_lt k hk)]
+    rw [hK.mul_inv k hk, hK.mul_one (invK l) (hK.inv_lt l hlift.1)]
+  rw [hact_eq]
+  exact hf u hu_lt hπu (act (invK k) q) (hact.act_lt (invK k) (hK.inv_lt k hk) q hq)
+
+-- `residue_rep_mat g` preserves `K_aux`-invariance (since `ker(π) ◁ K`):
++ twhecke.residue_rep_preserves_kaux (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (hG : FinGroup NG oneG mulG invG) (π : ℕ → ℕ)
+    (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (g : ℕ) (hg : g < NG) (f : ℕ → ℂ) (hf : twhecke.is_kaux_inv NK oneG π NX act f) :
+    twhecke.is_kaux_inv NK oneG π NX act (cmat.apply NX (twhecke.residue_rep_mat NK invK π act g) f)
+  intro k hk hπk q hq
+  have hlift := twhecke.lift_elt_spec NK NG π hsurj g hg
+  set l := twhecke.lift_elt NK π g with hl_def
+  unfold twhecke.residue_rep_mat; rw [← hl_def]
+  rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact l hlift.1 f (act k q) (hact.act_lt k hk q hq)]
+  rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact l hlift.1 f q hq]
+  -- Conjugate `k' := invK l * k * l ∈ ker(π)`:
+  set k' := mulK (mulK (invK l) k) l with hk'_def
+  have hk'_lt : k' < NK := by rw [hk'_def]; exact hK.mul_lt _ (hK.mul_lt _ (hK.inv_lt l hlift.1) k hk) l hlift.1
+  have hπk' : π k' = oneG
+    rw [hk'_def, hπ.map_mul _ (hK.mul_lt _ (hK.inv_lt l hlift.1) k hk) l hlift.1]
+    rw [hπ.map_mul _ (hK.inv_lt l hlift.1) k hk, hπk, hG.mul_one _ (hπ.map_lt _ (hK.inv_lt l hlift.1))]
+    rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ l hlift.1, hlift.2, hG.inv_mul g hg]
+  have hact_eq : act (invK l) (act k q) = act k' (act (invK l) q)
+    rw [← hact.act_mul (invK l) (hK.inv_lt l hlift.1) k hk q hq]
+    rw [← hact.act_mul k' hk'_lt (invK l) (hK.inv_lt l hlift.1) q hq]
+    rw [hk'_def, hK.mul_assoc (mulK (invK l) k) (hK.mul_lt _ (hK.inv_lt l hlift.1) k hk) l hlift.1 (invK l) (hK.inv_lt l hlift.1)]
+    rw [hK.mul_inv l hlift.1, hK.mul_one _ (hK.mul_lt _ (hK.inv_lt l hlift.1) k hk)]
+  rw [hact_eq]
+  exact hf k' hk'_lt hπk' (act (invK l) q) (hact.act_lt (invK l) (hK.inv_lt l hlift.1) q hq)
+
+-- `residue_rep_mat g` preserves `v`-integral forms:
++ twhecke.residue_rep_preserves_int (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK) (NG : ℕ) (π : ℕ → ℕ)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (v : ℂ → ℝ) (g : ℕ) (hg : g < NG) :
+    twhecke.is_integral_end NX (twhecke.std_int_lattice NX v) (twhecke.residue_rep_mat NK invK π act g)
+  intro f hf q hq
+  have hlift := twhecke.lift_elt_spec NK NG π hsurj g hg
+  unfold twhecke.residue_rep_mat
+  rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact _ hlift.1 f q hq]
+  exact hf _ (hact.act_lt _ (hK.inv_lt _ hlift.1) q hq)
+
+-- `residue_rep_mat` is a group homomorphism on `K_aux`-invariant forms:
++ twhecke.residue_rep_one (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (hG : FinGroup NG oneG mulG invG) (π : ℕ → ℕ)
+    (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (f : ℕ → ℂ) (hf : twhecke.is_kaux_inv NK oneG π NX act f) (q : ℕ) (hq : q < NX) :
+    cmat.apply NX (twhecke.residue_rep_mat NK invK π act oneG) f q = f q
+  rw [twhecke.residue_rep_indep_of_lift NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact oneG oneK hG.one_lt hK.one_lt hπ.map_one f hf q hq]
+  rw [FinGroup.inv_one NK oneK mulK invK hK, hact.act_one q hq]
+
++ twhecke.residue_rep_mul (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (hG : FinGroup NG oneG mulG invG) (π : ℕ → ℕ)
+    (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (g1 g2 : ℕ) (hg1 : g1 < NG) (hg2 : g2 < NG)
+    (f : ℕ → ℂ) (hf : twhecke.is_kaux_inv NK oneG π NX act f) (q : ℕ) (hq : q < NX) :
+    cmat.apply NX (twhecke.residue_rep_mat NK invK π act (mulG g1 g2)) f q =
+    cmat.apply NX (twhecke.residue_rep_mat NK invK π act g1)
+      (cmat.apply NX (twhecke.residue_rep_mat NK invK π act g2) f) q
+  have hl1 := twhecke.lift_elt_spec NK NG π hsurj g1 hg1
+  have hl2 := twhecke.lift_elt_spec NK NG π hsurj g2 hg2
+  set l1 := twhecke.lift_elt NK π g1 with hl1_def
+  set l2 := twhecke.lift_elt NK π g2 with hl2_def
+  have hmul_lt : mulK l1 l2 < NK := hK.mul_lt l1 hl1.1 l2 hl2.1
+  have hπ12 : π (mulK l1 l2) = mulG g1 g2 := by rw [hπ.map_mul l1 hl1.1 l2 hl2.1, hl1.2, hl2.2]
+  rw [twhecke.residue_rep_indep_of_lift NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact (mulG g1 g2) (mulK l1 l2) (hG.mul_lt g1 hg1 g2 hg2) hmul_lt hπ12 f hf q hq]
+  rw [FinGroup.inv_mul_rev NK oneK mulK invK hK l1 l2 hl1.1 hl2.1]
+  rw [hact.act_mul (invK l2) (hK.inv_lt l2 hl2.1) (invK l1) (hK.inv_lt l1 hl1.1) q hq]
+  unfold twhecke.residue_rep_mat; rw [← hl1_def, ← hl2_def]
+  rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact l1 hl1.1 _ q hq]
+  rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact l2 hl2.1 f (act (invK l1) q) (hact.act_lt (invK l1) (hK.inv_lt l1 hl1.1) q hq)]
+
+-- `BaseLevel.mem_baseLevel_iff_residueRep_fixed` (`AuxPlaceOperators.lean:50`):
+-- A principal-level form has base level `K` iff it is fixed by the entire residue group `G`!
++ twhecke.mem_base_level_iff_residue_rep_fixed (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (hG : FinGroup NG oneG mulG invG) (π : ℕ → ℕ)
+    (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (f : ℕ → ℂ) (hf : twhecke.is_kaux_inv NK oneG π NX act f) :
+    twhecke.is_base_level NK NX act f ↔
+    ∀ g < NG, ∀ q < NX, cmat.apply NX (twhecke.residue_rep_mat NK invK π act g) f q = f q
+  constructor
+  · intro hbase g hg q hq
+    have hlift := twhecke.lift_elt_spec NK NG π hsurj g hg
+    unfold twhecke.residue_rep_mat
+    rw [twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact _ hlift.1 f q hq]
+    exact hbase _ (hK.inv_lt _ hlift.1) q hq
+  · intro hfix k hk q hq
+    have hinv_lt : invK k < NK := hK.inv_lt k hk
+    have hg_lt : π (invK k) < NG := hπ.map_lt (invK k) hinv_lt
+    have h1 := hfix (π (invK k)) hg_lt q hq
+    rw [twhecke.residue_rep_indep_of_lift NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact (π (invK k)) (invK k) hg_lt hinv_lt rfl f hf q hq] at h1
+    rw [FinGroup.inv_inv NK oneK mulK invK hK k hk] at h1
+    exact h1
+
+-- `BaseLevel.residueRep_mem_localOps` (`AuxPlaceOperators.lean:67`):
++ twhecke.residue_rep_mem_local_ops (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ)
+    (hK : FinGroup NK oneK mulK invK) (NG : ℕ) (π : ℕ → ℕ)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (v : ℂ → ℝ) (Loc : (ℕ → ℕ → ℂ) → Prop)
+    (hloc_trans : ∀ k < NK, Loc (twhecke.trans_mat invK act k))
+    (g : ℕ) (hg : g < NG) :
+    twhecke.local_ops NX (twhecke.std_int_lattice NX v) Loc (twhecke.residue_rep_mat NK invK π act g)
+  have hlift := twhecke.lift_elt_spec NK NG π hsurj g hg
+  refine ⟨twhecke.residue_rep_preserves_int NK oneK mulK invK hK NG π hsurj NX act hact v g hg,
+    twhecke.trans_mat invK act (twhecke.lift_elt NK π g), hloc_trans _ hlift.1, fun _ _ _ _ => rfl⟩
+
+-- `BaseLevel.exists_localOps_aeval_hecke` (`AuxPlaceOperators.lean:73-94`):
+-- Any `O`-polynomial in a pro-Iwahori Hecke operator `T ∈ local_ops` (preserving pro-Iwahori-fixed
+-- forms) composed after an operator `A ∈ local_ops` landing in pro-Iwahori-fixed forms lies in
+-- `local_ops`, lands in pro-Iwahori-fixed forms, and commutes with all diagonal Hecke operators!
++ twhecke.exists_local_ops_aeval_hecke (D M : ℕ) (P : ℕ → ℕ → ℕ → ℂ)
+    (hP : twhecke.IsotypicDecomp D M P) (v : ℂ → ℝ)
+    (L_int : (ℕ → ℂ) → Prop) (hL : twhecke.IntLattice D v L_int)
+    (Loc : (ℕ → ℕ → ℂ) → Prop) (hLoc : twhecke.LocalAlg D M P v Loc)
+    (I_fix : (ℕ → ℂ) → Prop)
+    (hI_zero : I_fix (fun _ => complex.zero))
+    (hI_add : ∀ f g, I_fix f → I_fix g → I_fix (fun i => complex.add (f i) (g i)))
+    (hI_smul : ∀ c : ℂ, ∀ f, I_fix f → I_fix (fun i => complex.mul c (f i)))
+    (hI_ext : ∀ f g, (∀ i < D, f i = g i) → I_fix f → I_fix g)
+    (A T : ℕ → ℕ → ℂ)
+    (hA : twhecke.local_ops D L_int Loc A)
+    (hT : twhecke.local_ops D L_int Loc T)
+    (hA_I : ∀ f, I_fix (cmat.apply D A f))
+    (hT_I : ∀ f, I_fix f → I_fix (cmat.apply D T f))
+    (d : ℕ) (c : ℕ → ℂ) (hc : ∀ k < d, v (c k) ≤ 1) :
+    ∃ B : ℕ → ℕ → ℂ,
+      twhecke.local_ops D L_int Loc B ∧
+      (∀ f, ∀ i < D, cmat.apply D B f i = cmat.apply D (cmat.eval_poly D c d T) (cmat.apply D A f) i) ∧
+      (∀ f, I_fix (cmat.apply D B f)) ∧
+      (∀ t, ∀ i < D, ∀ j < D, cmat.mul D (twhecke.diag_op M P t) B i j = cmat.mul D B (twhecke.diag_op M P t) i j)
+  have hsub := twhecke.local_ops_subalgebra D M P v L_int hL Loc hLoc
+  -- First prove `T^k ∈ local_ops` and preserves `I_fix` for every `k`:
+  have hTpow : ∀ k : ℕ, twhecke.local_ops D L_int Loc (cmat.pow D T k) ∧ (∀ f, I_fix f → I_fix (cmat.apply D (cmat.pow D T k) f))
+    intro k; induction k with r ihr
+    · rw [cmat.pow.zero]
+      refine ⟨hsub.2.1, ?_⟩
+      intro f hf
+      have h1 : ∀ i < D, f i = cmat.apply D cmat.id f i := fun i hi => (tw_apply_id D f i hi).symm
+      exact hI_ext f (cmat.apply D cmat.id f) h1 hf
+    · rw [succ_eq_add_one.nat, cmat.pow.succ]
+      refine ⟨hsub.2.2.2.1 _ _ ihr.1 hT, ?_⟩
+      intro f hf
+      have h1 := ihr.2 _ (hT_I f hf)
+      have h2 : ∀ i < D, cmat.apply D (cmat.pow D T r) (cmat.apply D T f) i = cmat.apply D (cmat.mul D (cmat.pow D T r) T) f i :=
+        fun i _ => (tw_apply_mul D (cmat.pow D T r) T f i).symm
+      exact hI_ext _ _ h2 h1
+  -- Next prove `eval_poly D c m T ∈ local_ops` and preserves `I_fix` for every `m ≤ d`:
+  have hpoly : ∀ m ≤ d, twhecke.local_ops D L_int Loc (cmat.eval_poly D c m T) ∧
+      (∀ f, I_fix f → I_fix (cmat.apply D (cmat.eval_poly D c m T) f))
+    intro m; induction m with hm r ihr hm
+    · have h0 : ∀ i < D, ∀ j < D, cmat.eval_poly D c 0 T i j = complex.zero
+        intro i _ j _; unfold cmat.eval_poly; rw [csum.zero]
+      refine ⟨?_, ?_⟩
+      · refine ⟨?_, fun _ _ => complex.zero, hLoc.zero_mem, h0⟩
+        intro f _
+        have hz : ∀ i < D, complex.zero = cmat.apply D (cmat.eval_poly D c 0 T) f i :=
+          fun i hi => by rw [tw_apply_congr_mat D _ (fun _ _ => complex.zero) f h0 i hi, tw_apply_zero_mat]
+        exact hL.ext_mem (fun _ => complex.zero) _ hz hL.zero_mem
+      · intro f _
+        have hz : ∀ i < D, complex.zero = cmat.apply D (cmat.eval_poly D c 0 T) f i :=
+          fun i hi => by rw [tw_apply_congr_mat D _ (fun _ _ => complex.zero) f h0 i hi, tw_apply_zero_mat]
+        exact hI_ext (fun _ => complex.zero) _ hz hI_zero
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      have hprev := ihr (by omega)
+      have hterm_loc := hsub.2.2.2.2 (c r) (hc r (by omega)) (cmat.pow D T r) (hTpow r).1
+      have hsum_loc := hsub.2.2.1 _ _ hprev.1 hterm_loc
+      have hsucc_eq : ∀ i < D, ∀ j < D,
+          cmat.eval_poly D c (r + 1) T i j =
+          complex.add (cmat.eval_poly D c r T i j) (complex.mul (c r) (cmat.pow D T r i j))
+        intro i _ j _; unfold cmat.eval_poly; rw [csum.succ]
+      refine ⟨?_, ?_⟩
+      · obtain ⟨hS_int, S', hS'_loc, hS_eq⟩ := hsum_loc
+        refine ⟨?_, S', hS'_loc, fun i hi j hj => by rw [hsucc_eq i hi j hj, hS_eq i hi j hj]⟩
+        intro f hf
+        have h1 : ∀ i < D, cmat.apply D (fun u w => complex.add (cmat.eval_poly D c r T u w) (complex.mul (c r) (cmat.pow D T r u w))) f i =
+            cmat.apply D (cmat.eval_poly D c (r + 1) T) f i :=
+          fun i hi => (tw_apply_congr_mat D (cmat.eval_poly D c (r + 1) T) (fun u w => complex.add (cmat.eval_poly D c r T u w) (complex.mul (c r) (cmat.pow D T r u w))) f hsucc_eq i hi).symm
+        exact hL.ext_mem _ _ h1 (hS_int f hf)
+      · intro f hf
+        have h1 := hprev.2 f hf
+        have h2 := hI_smul (c r) _ ((hTpow r).2 f hf)
+        have h3 := hI_add _ _ h1 h2
+        apply hI_ext _ _ _ h3
+        intro i hi
+        rw [tw_apply_congr_mat D (cmat.eval_poly D c (r + 1) T) (fun u w => complex.add (cmat.eval_poly D c r T u w) (complex.mul (c r) (cmat.pow D T r u w))) f hsucc_eq i hi]
+        rw [tw_apply_add_mat D (cmat.eval_poly D c r T) (fun u w => complex.mul (c r) (cmat.pow D T r u w)) f i]
+        rw [tw_apply_smul_mat D (c r) (cmat.pow D T r) f i]
+  set E := cmat.eval_poly D c d T with hE_def
+  set B := cmat.mul D E A with hB_def
+  have hB_loc : twhecke.local_ops D L_int Loc B := by rw [hB_def, hE_def]; exact hsub.2.2.2.1 (cmat.eval_poly D c d T) A (hpoly d (by omega)).1 hA
+  refine ⟨B, hB_loc, ?_, ?_, ?_⟩
+  · intro f i _; rw [hB_def, tw_apply_mul D E A f i]
+  · intro f
+    have h1 := (hpoly d (by omega)).2 (cmat.apply D A f) (hA_I f)
+    have h2 : ∀ i < D, cmat.apply D (cmat.eval_poly D c d T) (cmat.apply D A f) i = cmat.apply D B f i :=
+      fun i _ => by rw [hB_def, hE_def, tw_apply_mul D (cmat.eval_poly D c d T) A f i]
+    exact hI_ext _ _ h2 h1
+  · intro t; exact twhecke.local_ops_commute_hecke_action D M P hP v L_int Loc hLoc B hB_loc t
+
+-- ====================================================================================
+-- SECTION 3: SUBGROUP PULLBACK-IMAGE DIVISIBILITY & HIGMAN'S CRITERION UP TO `c`
+--            (`Lib/LocalGL/TaylorWiles/AuxPlaceOperators.lean:96-134`)
+-- ====================================================================================
+
+-- Key group-theoretic divisibility (`AuxPlaceOperators.lean:108-110`):
+-- For `π : K → G`, injective `φ : Δ → G`, and any subgroup `H ≤ K`,
+-- the pullback-image `S_Δ = {d ∈ Δ | ∃ k ∈ H, π k = φ d}` is nonempty and `|S_Δ| ∣ |H|`!
++ twhecke.card_pullback_image_dvd
+    (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ) (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (hG : FinGroup NG oneG mulG invG)
+    (NΔ oneΔ : ℕ) (mulΔ : ℕ → ℕ → ℕ) (invΔ : ℕ → ℕ) (hΔ : FinGroup NΔ oneΔ mulΔ invΔ)
+    (π : ℕ → ℕ) (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (φ : ℕ → ℕ) (hφ : FinGroupHom NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ)
+    (hφ_inj : ∀ d1 < NΔ, ∀ d2 < NΔ, φ d1 = φ d2 → d1 = d2)
+    (H : ℕ → Prop) (hH : FinSubgroup NK oneK mulK invK H) :
+    0 < fin_sub.card NΔ (fun d => ∃ k < NK, H k ∧ π k = φ d) ∧
+    fin_sub.card NΔ (fun d => ∃ k < NK, H k ∧ π k = φ d) ∣ fin_sub.card NK H
+  set SΔ : ℕ → Prop := fun d => ∃ k < NK, H k ∧ π k = φ d with hSΔ_def
+  set HΔ : ℕ → Prop := fun k => H k ∧ ∃ d < NΔ, π k = φ d with hHΔ_def
+  set K0 : ℕ → Prop := fun k => H k ∧ π k = oneG with hK0_def
+  have hSΔ_pos : 0 < fin_sub.card NΔ SΔ
+    apply tw_card_pos_of_mem NΔ SΔ oneΔ hΔ.one_lt
+    rw [hSΔ_def]; exact ⟨oneK, hK.one_lt, hH.one_mem, by rw [hπ.map_one, hφ.map_one]⟩
+  -- Step 1: `HΔ` is a subgroup of `K` contained in `H`, so `|HΔ| ∣ |H|` by Lagrange!
+  have hHΔ_sub : FinSubgroup NK oneK mulK invK HΔ
+    refine ⟨?_, ?_, ?_⟩
+    · rw [hHΔ_def]; exact ⟨hH.one_mem, oneΔ, hΔ.one_lt, by rw [hπ.map_one, hφ.map_one]⟩
+    · intro k1 hk1 k2 hk2 h1 h2
+      rw [hHΔ_def] at h1 h2 ⊢
+      obtain ⟨d1, hd1, hπ1⟩ := h1.2
+      obtain ⟨d2, hd2, hπ2⟩ := h2.2
+      refine ⟨hH.mul_mem k1 hk1 k2 hk2 h1.1 h2.1, mulΔ d1 d2, hΔ.mul_lt d1 hd1 d2 hd2, ?_⟩
+      rw [hπ.map_mul k1 hk1 k2 hk2, hφ.map_mul d1 hd1 d2 hd2, hπ1, hπ2]
+    · intro k hk h1
+      rw [hHΔ_def] at h1 ⊢
+      obtain ⟨d, hd, hπ1⟩ := h1.2
+      refine ⟨hH.inv_mem k hk h1.1, invΔ d, hΔ.inv_lt d hd, ?_⟩
+      rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ k hk]
+      rw [FinGroupHom.map_inv NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ hΔ hG hφ d hd, hπ1]
+  have hdvd1 : fin_sub.card NK HΔ ∣ fin_sub.card NK H
+    have hsub_H : ∀ k < NK, HΔ k → H k
+      intro k _ hk; rw [hHΔ_def] at hk; exact hk.1
+    exact FinSubgroup.card_dvd_of_sub NK oneK mulK invK hK HΔ H hHΔ_sub hH hsub_H
+  -- Step 2: Fiber-counting `f : HΔ → SΔ` where `f k = least d < NΔ` with `π k = φ d` gives `|HΔ| = |SΔ| * |K0|`:
+  set f : ℕ → ℕ := fun k => fin_sub.least (fun d => φ d = π k) NΔ with hf_def
+  have hf_sp : ∀ k < NK, HΔ k → f k < NΔ ∧ φ (f k) = π k ∧ SΔ (f k)
+    intro k hk hHk
+    rw [hHΔ_def] at hHk
+    obtain ⟨d0, hd0, hπ0⟩ := hHk.2
+    have hsp := tw_least_spec (fun d => φ d = π k) NΔ ⟨d0, hd0, hπ0.symm⟩
+    have hfk : f k = fin_sub.least (fun d => φ d = π k) NΔ := by rw [hf_def]
+    rw [← hfk] at hsp
+    refine ⟨hsp.1, hsp.2.1, ?_⟩
+    rw [hSΔ_def]; exact ⟨k, hk, hHk.1, hsp.2.1.symm⟩
+  have hfib : ∀ d < NΔ, SΔ d → fin_sub.card NK (fun k => HΔ k ∧ f k = d) = fin_sub.card NK K0
+    intro d hd hSd
+    rw [hSΔ_def] at hSd
+    obtain ⟨k0, hk0, hHk0, hπk0⟩ := hSd
+    apply tw_card_eq_of_bij NK NK (fun k => HΔ k ∧ f k = d) K0 (fun k => mulK k (invK k0)) (fun u => mulK u k0)
+    · intro k hk ⟨hHk, hfk⟩
+      have hsp := hf_sp k hk hHk
+      rw [hfk] at hsp
+      rw [hHΔ_def] at hHk
+      refine ⟨hK.mul_lt k hk (invK k0) (hK.inv_lt k0 hk0), ?_⟩
+      rw [hK0_def]
+      refine ⟨hH.mul_mem k hk (invK k0) (hK.inv_lt k0 hk0) hHk.1 (hH.inv_mem k0 hk0 hHk0), ?_⟩
+      rw [hπ.map_mul k hk (invK k0) (hK.inv_lt k0 hk0)]
+      rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ k0 hk0]
+      rw [← hsp.2.1, hπk0, hG.mul_inv (φ d) (hφ.map_lt d hd)]
+    · intro u hu hK0u
+      rw [hK0_def] at hK0u
+      have huk0_lt : mulK u k0 < NK := hK.mul_lt u hu k0 hk0
+      have hπuk0 : π (mulK u k0) = φ d
+        rw [hπ.map_mul u hu k0 hk0, hK0u.2, hπk0, hG.one_mul (φ d) (hφ.map_lt d hd)]
+      have hHΔ_uk0 : HΔ (mulK u k0)
+        rw [hHΔ_def]; exact ⟨hH.mul_mem u hu k0 hk0 hK0u.1 hHk0, d, hd, hπuk0⟩
+      refine ⟨huk0_lt, hHΔ_uk0, ?_⟩
+      have hsp := hf_sp (mulK u k0) huk0_lt hHΔ_uk0
+      rw [hπuk0] at hsp
+      exact hφ_inj (f (mulK u k0)) hsp.1 d hd hsp.2.1
+    · intro k hk _
+      rw [hK.mul_assoc k hk (invK k0) (hK.inv_lt k0 hk0) k0 hk0, hK.inv_mul k0 hk0, hK.mul_one k hk]
+    · intro u hu _
+      rw [hK.mul_assoc u hu k0 hk0 (invK k0) (hK.inv_lt k0 hk0), hK.mul_inv k0 hk0, hK.mul_one u hu]
+  have htot := tw_card_fiber_eq NK NΔ (fin_sub.card NK K0) HΔ SΔ f
+    (fun k hk hHk => ⟨(hf_sp k hk hHk).1, (hf_sp k hk hHk).2.2⟩) hfib
+  have hHΔ_pos : 0 < fin_sub.card NK HΔ := FinSubgroup.card_pos NK oneK mulK invK hK HΔ hHΔ_sub
+  have hdvd2 : fin_sub.card NΔ SΔ ∣ fin_sub.card NK HΔ := tw_dvd_of_mul_eq _ _ _ hSΔ_pos htot.symm
+  exact ⟨hSΔ_pos, tw_dvd_trans _ _ _ hSΔ_pos hHΔ_pos hdvd2 hdvd1⟩
+
+-- Canonical orbit representative of `q < NX` under `K_Δ = π⁻¹(φ(Δ))`:
+def twhecke.higman_orbit_rep (NK NΔ : ℕ) (π φ : ℕ → ℕ) (NX : ℕ) (act : ℕ → ℕ → ℕ) (q : ℕ) : ℕ :=
+  fin_sub.least (fun q' => ∃ k < NK, (∃ d < NΔ, π k = φ d) ∧ act k q = q') NX
+
+-- Stabilizer weight `w(q) = c / |S_{q}|` (`AuxPlaceOperators.lean:108-111`):
+def twhecke.higman_stab_card (NK NΔ : ℕ) (π φ : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (q : ℕ) : ℕ :=
+  fin_sub.card NΔ (fun d => ∃ k < NK, act k q = q ∧ π k = φ d)
+
+def twhecke.higman_weight (NK NΔ : ℕ) (π φ : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (c q : ℕ) : ℕ :=
+  c / twhecke.higman_stab_card NK NΔ π φ act q
+
+-- Exact Higman weight function `u q d` (`AuxPlaceOperators.lean:111`):
+def twhecke.higman_u (NK NΔ : ℕ) (π φ : ℕ → ℕ) (NX : ℕ) (act : ℕ → ℕ → ℕ) (c q d : ℕ) : ℕ :=
+  if ∃ k < NK, act k q = twhecke.higman_orbit_rep NK NΔ π φ NX act q ∧ π k = φ d
+  then twhecke.higman_weight NK NΔ π φ act c (twhecke.higman_orbit_rep NK NΔ π φ NX act q)
+  else 0
+
+-- Orbit-representative invariance under `K_Δ`:
++ twhecke.higman_orbit_rep_spec
+    (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ) (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (hG : FinGroup NG oneG mulG invG)
+    (NΔ oneΔ : ℕ) (mulΔ : ℕ → ℕ → ℕ) (invΔ : ℕ → ℕ) (hΔ : FinGroup NΔ oneΔ mulΔ invΔ)
+    (π : ℕ → ℕ) (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (φ : ℕ → ℕ) (hφ : FinGroupHom NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (q : ℕ) (hq : q < NX) :
+    twhecke.higman_orbit_rep NK NΔ π φ NX act q < NX ∧
+    (∃ k < NK, (∃ d < NΔ, π k = φ d) ∧ act k q = twhecke.higman_orbit_rep NK NΔ π φ NX act q) ∧
+    (∀ y < NK, (∃ d < NΔ, π y = φ d) →
+        twhecke.higman_orbit_rep NK NΔ π φ NX act (act y q) =
+        twhecke.higman_orbit_rep NK NΔ π φ NX act q)
+  have hne : ∃ q' < NX, ∃ k < NK, (∃ d < NΔ, π k = φ d) ∧ act k q = q'
+    exact ⟨q, hq, oneK, hK.one_lt, ⟨oneΔ, hΔ.one_lt, by rw [hπ.map_one, hφ.map_one]⟩, hact.act_one q hq⟩
+  have hsp := tw_least_spec (fun q' => ∃ k < NK, (∃ d < NΔ, π k = φ d) ∧ act k q = q') NX hne
+  refine ⟨hsp.1, hsp.2.1, ?_⟩
+  intro y hy ⟨dy, hdy, hπy⟩
+  unfold twhecke.higman_orbit_rep
+  apply tw_least_unique _ NX (fin_sub.least (fun q' => ∃ k < NK, (∃ d < NΔ, π k = φ d) ∧ act k q = q') NX) hsp.1
+  · obtain ⟨k0, hk0, ⟨d0, hd0, hπ0⟩, hact0⟩ := hsp.2.1
+    refine ⟨mulK k0 (invK y), hK.mul_lt k0 hk0 (invK y) (hK.inv_lt y hy), ?_, ?_⟩
+    · refine ⟨mulΔ d0 (invΔ dy), hΔ.mul_lt d0 hd0 (invΔ dy) (hΔ.inv_lt dy hdy), ?_⟩
+      rw [hπ.map_mul k0 hk0 (invK y) (hK.inv_lt y hy), hφ.map_mul d0 hd0 (invΔ dy) (hΔ.inv_lt dy hdy)]
+      rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ y hy]
+      rw [FinGroupHom.map_inv NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ hΔ hG hφ dy hdy, hπ0, hπy]
+    · rw [hact.act_mul k0 hk0 (invK y) (hK.inv_lt y hy) (act y q) (hact.act_lt y hy q hq)]
+      rw [← hact.act_mul (invK y) (hK.inv_lt y hy) y hy q hq, hK.inv_mul y hy, hact.act_one q hq, hact0]
+  · intro r hr ⟨k1, hk1, ⟨d1, hd1, hπ1⟩, hact1⟩
+    apply hsp.2.2 r hr
+    refine ⟨mulK k1 y, hK.mul_lt k1 hk1 y hy, ?_, ?_⟩
+    · refine ⟨mulΔ d1 dy, hΔ.mul_lt d1 hd1 dy hdy, ?_⟩
+      rw [hπ.map_mul k1 hk1 y hy, hφ.map_mul d1 hd1 dy hdy, hπ1, hπy]
+    · rw [hact.act_mul k1 hk1 y hy q hq, hact1]
+
+-- Higman weight translation identity (`AuxPlaceOperators.lean:112-114`):
+-- Whenever `π y = φ d`, `u (act y q) oneΔ = u q d`!
++ twhecke.higman_u_shift
+    (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ) (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (hG : FinGroup NG oneG mulG invG)
+    (NΔ oneΔ : ℕ) (mulΔ : ℕ → ℕ → ℕ) (invΔ : ℕ → ℕ) (hΔ : FinGroup NΔ oneΔ mulΔ invΔ)
+    (π : ℕ → ℕ) (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (φ : ℕ → ℕ) (hφ : FinGroupHom NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (c q y d : ℕ) (hq : q < NX) (hy : y < NK) (hd : d < NΔ) (hπy : π y = φ d) :
+    twhecke.higman_u NK NΔ π φ NX act c (act y q) oneΔ =
+    twhecke.higman_u NK NΔ π φ NX act c q d
+  have horep := (twhecke.higman_orbit_rep_spec NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ NX act hact q hq).2.2 y hy ⟨d, hd, hπy⟩
+  unfold twhecke.higman_u
+  rw [horep]
+  have hiff : (∃ k < NK, act k (act y q) = twhecke.higman_orbit_rep NK NΔ π φ NX act q ∧ π k = φ oneΔ) ↔
+      (∃ k' < NK, act k' q = twhecke.higman_orbit_rep NK NΔ π φ NX act q ∧ π k' = φ d)
+    constructor
+    · intro ⟨k, hk, h1, h2⟩
+      refine ⟨mulK k y, hK.mul_lt k hk y hy, ?_, ?_⟩
+      · rw [hact.act_mul k hk y hy q hq, h1]
+      · rw [hπ.map_mul k hk y hy, h2, hφ.map_one, hπy, hG.one_mul (φ d) (hφ.map_lt d hd)]
+    · intro ⟨k', hk', h1, h2⟩
+      refine ⟨mulK k' (invK y), hK.mul_lt k' hk' (invK y) (hK.inv_lt y hy), ?_, ?_⟩
+      · rw [hact.act_mul k' hk' (invK y) (hK.inv_lt y hy) (act y q) (hact.act_lt y hy q hq)]
+        rw [← hact.act_mul (invK y) (hK.inv_lt y hy) y hy q hq, hK.inv_mul y hy, hact.act_one q hq, h1]
+      · rw [hπ.map_mul k' hk' (invK y) (hK.inv_lt y hy)]
+        rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ y hy]
+        rw [h2, hπy, hφ.map_one, hG.mul_inv (φ d) (hφ.map_lt d hd)]
+  by_cases hc1 : ∃ k < NK, act k (act y q) = twhecke.higman_orbit_rep NK NΔ π φ NX act q ∧ π k = φ oneΔ
+  · rw [if_pos hc1, if_pos (hiff.mp hc1)]
+  · have hnc2 : ¬ (∃ k' < NK, act k' q = twhecke.higman_orbit_rep NK NΔ π φ NX act q ∧ π k' = φ d)
+      intro h; exact hc1 (hiff.mpr h)
+    rw [if_neg hc1, if_neg hnc2]
+
+-- Higman weight sum identity (`AuxPlaceOperators.lean:115-119`):
+-- For every `q < NX`, `∑_{d < NΔ} u q d = c`!
++ twhecke.higman_u_sum
+    (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ) (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (hG : FinGroup NG oneG mulG invG)
+    (NΔ oneΔ : ℕ) (mulΔ : ℕ → ℕ → ℕ) (invΔ : ℕ → ℕ) (hΔ : FinGroup NΔ oneΔ mulΔ invΔ)
+    (π : ℕ → ℕ) (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (φ : ℕ → ℕ) (hφ : FinGroupHom NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ)
+    (hφ_inj : ∀ d1 < NΔ, ∀ d2 < NΔ, φ d1 = φ d2 → d1 = d2)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (c : ℕ) (hc_dvd : ∀ r < NX, fin_sub.card NK (fun k => act k r = r) ∣ c)
+    (q : ℕ) (hq : q < NX) :
+    (∑ d < NΔ, twhecke.higman_u NK NΔ π φ NX act c q d) = c
+  have hsp := twhecke.higman_orbit_rep_spec NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ NX act hact q hq
+  set oq := twhecke.higman_orbit_rep NK NΔ π φ NX act q with hoq_def
+  obtain ⟨k0, hk0, ⟨d0, hd0, hπ0⟩, hact0⟩ := hsp.2.1
+  have hoq_lt : oq < NX := hsp.1
+  -- Show `|S_{oq}| > 0` and `|S_{oq}| ∣ c`:
+  have hstab_sub := FinAction.stab_is_subgroup NK oneK mulK invK hK NX act hact oq hoq_lt
+  have hstab_pos : 0 < fin_sub.card NK (fun k => act k oq = oq) := FinSubgroup.card_pos NK oneK mulK invK hK _ hstab_sub
+  have hdiv := twhecke.card_pullback_image_dvd NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ hφ_inj (fun k => act k oq = oq) hstab_sub
+  have hdvd_c : twhecke.higman_stab_card NK NΔ π φ act oq ∣ c
+    unfold twhecke.higman_stab_card
+    exact tw_dvd_trans _ _ _ hdiv.1 hstab_pos hdiv.2 (hc_dvd oq hoq_lt)
+  have hpos_stab : 0 < twhecke.higman_stab_card NK NΔ π φ act oq := hdiv.1
+  -- Reindex `d ↦ mulΔ d d0` (bijection on `< NΔ`):
+  have hbij := tw_sum_below_nat_bij NΔ (fun d => mulΔ d d0) (fun d => mulΔ d (invΔ d0))
+    (fun d => twhecke.higman_u NK NΔ π φ NX act c q d)
+    (fun d hd => hΔ.mul_lt d hd d0 hd0)
+    (fun d hd => hΔ.mul_lt d hd (invΔ d0) (hΔ.inv_lt d0 hd0))
+    (fun d hd => by rw [hΔ.mul_assoc d hd d0 hd0 (invΔ d0) (hΔ.inv_lt d0 hd0), hΔ.mul_inv d0 hd0, hΔ.mul_one d hd])
+    (fun d hd => by rw [hΔ.mul_assoc d hd (invΔ d0) (hΔ.inv_lt d0 hd0) d0 hd0, hΔ.inv_mul d0 hd0, hΔ.mul_one d hd])
+  rw [← hbij]
+  -- Under `d ↦ d * d0`, the condition `∃ k, act k q = oq ∧ π k = φ (d * d0)` is equivalent to `d ∈ S_{oq}`!
+  have hcon : ∀ d < NΔ, twhecke.higman_u NK NΔ π φ NX act c q (mulΔ d d0) =
+      if (∃ h < NK, act h oq = oq ∧ π h = φ d) then twhecke.higman_weight NK NΔ π φ act c oq else 0
+    intro d hd
+    unfold twhecke.higman_u; rw [← hoq_def]
+    have hiff : (∃ k < NK, act k q = oq ∧ π k = φ (mulΔ d d0)) ↔ (∃ h < NK, act h oq = oq ∧ π h = φ d)
+      constructor
+      · intro ⟨k, hk, h1, h2⟩
+        refine ⟨mulK k (invK k0), hK.mul_lt k hk (invK k0) (hK.inv_lt k0 hk0), ?_, ?_⟩
+        · rw [hact.act_mul k hk (invK k0) (hK.inv_lt k0 hk0) oq hoq_lt]
+          rw [← hact0, ← hact.act_mul (invK k0) (hK.inv_lt k0 hk0) k0 hk0 q hq, hK.inv_mul k0 hk0, hact.act_one q hq, h1]
+          exact hact0.symm
+        · rw [hπ.map_mul k hk (invK k0) (hK.inv_lt k0 hk0)]
+          rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ k0 hk0]
+          rw [h2, hφ.map_mul d hd d0 hd0, hπ0]
+          rw [hG.mul_assoc (φ d) (hφ.map_lt d hd) (φ d0) (hφ.map_lt d0 hd0) (invG (φ d0)) (hG.inv_lt _ (hφ.map_lt d0 hd0))]
+          rw [hG.mul_inv (φ d0) (hφ.map_lt d0 hd0), hG.mul_one (φ d) (hφ.map_lt d hd)]
+      · intro ⟨h, hh, h1, h2⟩
+        refine ⟨mulK h k0, hK.mul_lt h hh k0 hk0, ?_, ?_⟩
+        · rw [hact.act_mul h hh k0 hk0 q hq, hact0, h1]
+        · rw [hπ.map_mul h hh k0 hk0, h2, hπ0, hφ.map_mul d hd d0 hd0]
+    by_cases hc1 : ∃ k < NK, act k q = oq ∧ π k = φ (mulΔ d d0)
+    · rw [if_pos hc1, if_pos (hiff.mp hc1)]
+    · have hnc2 : ¬ (∃ h < NK, act h oq = oq ∧ π h = φ d)
+        intro h; exact hc1 (hiff.mpr h)
+      rw [if_neg hc1, if_neg hnc2]
+  rw [tw_sum_below_nat_congr NΔ _ _ hcon, tw_sum_if_const_nat]
+  have hmul := tw_div_mul_cancel (twhecke.higman_stab_card NK NΔ π φ act oq) c hpos_stab hdvd_c
+  unfold twhecke.higman_weight twhecke.higman_stab_card at hmul ⊢
+  rw [mul_comm.nat]; exact hmul
+
+-- Explicit diagonal Higman operator matrix `Ψ` (`AuxPlaceOperators.lean:123`):
+def twhecke.higman_op (NK NΔ : ℕ) (π φ : ℕ → ℕ) (NX : ℕ) (act : ℕ → ℕ → ℕ) (c oneΔ : ℕ) (q r : ℕ) : ℂ :=
+  if q = r then complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q oneΔ : ℕ) : ℝ) else complex.zero
+
++ twhecke.higman_op_apply (NK NΔ : ℕ) (π φ : ℕ → ℕ) (NX : ℕ) (act : ℕ → ℕ → ℕ) (c oneΔ : ℕ)
+    (f : ℕ → ℂ) (q : ℕ) (hq : q < NX) :
+    cmat.apply NX (twhecke.higman_op NK NΔ π φ NX act c oneΔ) f q =
+    complex.mul (complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q oneΔ : ℕ) : ℝ)) (f q)
+  unfold cmat.apply twhecke.higman_op
+  have h1 : csum NX (fun r => complex.mul (if q = r then complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q oneΔ : ℕ) : ℝ) else complex.zero) (f r)) =
+      csum NX (fun r => if r = q then complex.mul (complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q oneΔ : ℕ) : ℝ)) (f q) else complex.zero)
+    apply csum.congr; intro r _
+    by_cases hrq : r = q
+    · rw [if_pos hrq, if_pos hrq.symm, hrq]
+    · have hne : q ≠ r := by intro h; exact hrq h.symm
+      rw [if_neg hrq, if_neg hne, complex.mul_zero_l]
+  rw [h1, tw_csum_single NX q _ hq]
+
+-- FLAGSHIP 1b: `BaseLevel.exists_higman_operator` (`AuxPlaceOperators.lean:101-134`):
+-- Taylor–Wiles freeness at auxiliary primes, up to the common multiple `c` of stabilizer orders!
++ twhecke.exists_higman_operator
+    (NK oneK : ℕ) (mulK : ℕ → ℕ → ℕ) (invK : ℕ → ℕ) (hK : FinGroup NK oneK mulK invK)
+    (NG oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (hG : FinGroup NG oneG mulG invG)
+    (NΔ oneΔ : ℕ) (mulΔ : ℕ → ℕ → ℕ) (invΔ : ℕ → ℕ) (hΔ : FinGroup NΔ oneΔ mulΔ invΔ)
+    (π : ℕ → ℕ) (hπ : FinGroupHom NK oneK mulK invK NG oneG mulG invG π)
+    (hsurj : ∀ g < NG, ∃ k < NK, π k = g)
+    (φ : ℕ → ℕ) (hφ : FinGroupHom NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ)
+    (hφ_inj : ∀ d1 < NΔ, ∀ d2 < NΔ, φ d1 = φ d2 → d1 = d2)
+    (NX : ℕ) (act : ℕ → ℕ → ℕ) (hact : FinAction NK oneK mulK NX act)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (c : ℕ) (hc_dvd : ∀ r < NX, fin_sub.card NK (fun k => act k r = r) ∣ c) :
+    ∃ Psi : ℕ → ℕ → ℂ,
+      (∀ f, twhecke.is_kaux_inv NK oneG π NX act f →
+          twhecke.is_kaux_inv NK oneG π NX act (cmat.apply NX Psi f)) ∧
+      (∀ k < NK, π k = oneG → ∀ q < NX, ∀ r < NX,
+          cmat.mul NX (twhecke.trans_mat invK act k) Psi q r =
+          cmat.mul NX Psi (twhecke.trans_mat invK act k) q r) ∧
+      twhecke.is_integral_end NX (twhecke.std_int_lattice NX v) Psi ∧
+      (∀ f, twhecke.is_kaux_inv NK oneG π NX act f → ∀ q < NX,
+          csum NΔ (fun g =>
+            cmat.apply NX
+              (cmat.mul NX
+                (cmat.mul NX (twhecke.residue_rep_mat NK invK π act (φ (invΔ g))) Psi)
+                (twhecke.residue_rep_mat NK invK π act (φ g))) f q) =
+          complex.mul (complex.of_real (c : ℝ)) (f q))
+  set Psi : ℕ → ℕ → ℂ := twhecke.higman_op NK NΔ π φ NX act c oneΔ with hPsi_def
+  -- Helper: `u (act k q) oneΔ = u q oneΔ` for every `k ∈ ker(π)`:
+  have hu_kaux : ∀ k < NK, π k = oneG → ∀ q < NX,
+      twhecke.higman_u NK NΔ π φ NX act c (act k q) oneΔ =
+      twhecke.higman_u NK NΔ π φ NX act c q oneΔ
+    intro k hk hπk q hq
+    exact twhecke.higman_u_shift NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ NX act hact c q k oneΔ hq hk hΔ.one_lt (by rw [hπk, hφ.map_one])
+  refine ⟨Psi, ?_, ?_, ?_, ?_⟩
+  · -- (1) `Psi` preserves `K_aux`-invariant forms:
+    intro f hf k hk hπk q hq
+    rw [hPsi_def, twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ f (act k q) (hact.act_lt k hk q hq)]
+    rw [twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ f q hq]
+    rw [hu_kaux k hk hπk q hq, hf k hk hπk q hq]
+  · -- (2) `Psi` commutes with every `K_aux`-translation:
+    intro k hk hπk q hq r hr
+    have hL : cmat.mul NX (twhecke.trans_mat invK act k) Psi q r =
+        cmat.apply NX (twhecke.trans_mat invK act k) (fun s => Psi s r) q
+      unfold cmat.mul cmat.apply; trivial
+    rw [hL, twhecke.trans_mat_apply NK oneK mulK invK hK NX act hact k hk _ q hq]
+    have hR : cmat.mul NX Psi (twhecke.trans_mat invK act k) q r =
+        cmat.apply NX Psi (fun s => twhecke.trans_mat invK act k s r) q
+      unfold cmat.mul cmat.apply; trivial
+    rw [hR, hPsi_def, twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ _ q hq]
+    unfold twhecke.higman_op twhecke.trans_mat
+    have hinv_lt : invK k < NK := hK.inv_lt k hk
+    have hπinv : π (invK k) = oneG
+      rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ k hk, hπk, FinGroup.inv_one NG oneG mulG invG hG]
+    rw [hu_kaux (invK k) hinv_lt hπinv q hq]
+    by_cases hqr : r = act (invK k) q
+    · rw [if_pos hqr.symm, if_pos hqr, complex.mul_one_r]
+    · have hne : act (invK k) q ≠ r := by intro h; exact hqr h.symm
+      rw [if_neg hne, if_neg hqr, complex.mul_zero_r]
+  · -- (3) `Psi` preserves `v`-integral forms:
+    intro f hf q hq
+    rw [hPsi_def, twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ f q hq]
+    rw [hv.1.2.2.2]
+    have h1 := tw_ult_nat_le_one v hv (twhecke.higman_u NK NΔ π φ NX act c q oneΔ)
+    have h2 := hf q hq
+    have hnn1 := hv.1.2.2.1 (complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q oneΔ : ℕ) : ℝ))
+    have hnn2 := hv.1.2.2.1 (f q)
+    nlinarith
+  · -- (4) Higman trace identity: `∑_{g < NΔ} ρ(φ g⁻¹) Ψ ρ(φ g) f = c • f`!
+    intro f hf q hq
+    have hterm : ∀ g < NΔ,
+        cmat.apply NX
+          (cmat.mul NX
+            (cmat.mul NX (twhecke.residue_rep_mat NK invK π act (φ (invΔ g))) Psi)
+            (twhecke.residue_rep_mat NK invK π act (φ g))) f q =
+        complex.mul (complex.of_real ((twhecke.higman_u NK NΔ π φ NX act c q g : ℕ) : ℝ)) (f q)
+      intro g hg
+      set g_inv := invΔ g with hginv_def
+      have hginv_lt : g_inv < NΔ := by rw [hginv_def]; exact hΔ.inv_lt g hg
+      have hφg_lt : φ g < NG := hφ.map_lt g hg
+      have hφgi_lt : φ g_inv < NG := hφ.map_lt g_inv hginv_lt
+      rw [tw_apply_mul NX _ (twhecke.residue_rep_mat NK invK π act (φ g)) f q]
+      rw [tw_apply_mul NX (twhecke.residue_rep_mat NK invK π act (φ g_inv)) Psi _ q]
+      -- Note `F1 := ρ(φ g) f` is `K_aux`-invariant, and `F2 := Psi F1` is `K_aux`-invariant!
+      set F1 : ℕ → ℂ := cmat.apply NX (twhecke.residue_rep_mat NK invK π act (φ g)) f with hF1_def
+      have hF1_kaux : twhecke.is_kaux_inv NK oneG π NX act F1
+        rw [hF1_def]; exact twhecke.residue_rep_preserves_kaux NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact (φ g) hφg_lt f hf
+      have hF2_kaux : twhecke.is_kaux_inv NK oneG π NX act (cmat.apply NX Psi F1)
+        intro k hk hπk r hr
+        rw [hPsi_def, twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ F1 (act k r) (hact.act_lt k hk r hr)]
+        rw [twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ F1 r hr]
+        rw [hu_kaux k hk hπk r hr, hF1_kaux k hk hπk r hr]
+      -- Pick a lift `y < NK` of `φ g`: then `invK y` is a lift of `φ (invΔ g)`!
+      have hl := twhecke.lift_elt_spec NK NG π hsurj (φ g) hφg_lt
+      set y := twhecke.lift_elt NK π (φ g) with hy_def
+      have hy_lt : y < NK := hl.1
+      have hπy : π y = φ g := hl.2
+      have hπyi : π (invK y) = φ g_inv
+        rw [FinGroupHom.map_inv NK oneK mulK invK NG oneG mulG invG π hK hG hπ y hy_lt, hπy]
+        rw [hginv_def, FinGroupHom.map_inv NΔ oneΔ mulΔ invΔ NG oneG mulG invG φ hΔ hG hφ g hg]
+      -- Evaluate `ρ(φ g_inv) (Psi F1) q = (Psi F1) (act (invK (invK y)) q) = (Psi F1) (act y q)`:
+      rw [twhecke.residue_rep_indep_of_lift NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact (φ g_inv) (invK y) hφgi_lt (hK.inv_lt y hy_lt) hπyi (cmat.apply NX Psi F1) hF2_kaux q hq]
+      rw [FinGroup.inv_inv NK oneK mulK invK hK y hy_lt]
+      -- Evaluate `Psi F1 (act y q) = u (act y q) oneΔ * F1 (act y q)`:
+      rw [hPsi_def, twhecke.higman_op_apply NK NΔ π φ NX act c oneΔ F1 (act y q) (hact.act_lt y hy_lt q hq)]
+      -- Evaluate `F1 (act y q) = f (act (invK y) (act y q)) = f q`:
+      rw [hF1_def, twhecke.residue_rep_indep_of_lift NK oneK mulK invK hK NG oneG mulG invG hG π hπ hsurj NX act hact (φ g) y hφg_lt hy_lt hπy f hf (act y q) (hact.act_lt y hy_lt q hq)]
+      rw [← hact.act_mul (invK y) (hK.inv_lt y hy_lt) y hy_lt q hq, hK.inv_mul y hy_lt, hact.act_one q hq]
+      -- Finally `u (act y q) oneΔ = u q g` by `higman_u_shift`!
+      rw [twhecke.higman_u_shift NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ NX act hact c q y g hq hy_lt hg hπy]
+    rw [csum.congr NΔ _ _ hterm, csum.scale_right, tw_csum_of_nat]
+    rw [twhecke.higman_u_sum NK oneK mulK invK hK NG oneG mulG invG hG NΔ oneΔ mulΔ invΔ hΔ π hπ φ hφ hφ_inj NX act hact c hc_dvd q hq]

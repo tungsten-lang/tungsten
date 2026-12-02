@@ -501,6 +501,7 @@ import algebra.constant_source_frame
 import modular.sampled_period_space
 import algebra.column_variation_rank
 import modular.compact_fixed_values
+import algebra.projected_period_columns
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4426,6 +4427,8 @@ import modular.compact_fixed_values
 #axioms period.constant_space.column_rank_le
 #axioms period.constant_space.fixed_subframe
 #axioms period.constant_space.rank_le_arguments
+#axioms MetricFrame.project_columns_mem
+#axioms MetricFrame.projected_periods_mul
 #axioms ctn.line_an_entire_theta
 #axioms ctn.line_an_theta
 #axioms ctn.line_an_of_charted

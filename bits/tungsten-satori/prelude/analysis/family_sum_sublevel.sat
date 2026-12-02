@@ -1,0 +1,19 @@
+-- Convergence along sublevels of any natural-number grading of an unordered sum.
+import analysis.family_sum
+
++ cfam_sum.sublevel_limit (P : α → Prop) (grade : α → ℕ) (f : α → ℂ) (s : ℂ) (u : ℕ → ℂ)
+    (total : cfam_sum P f s) (parts : ∀ k, cfam_sum (fun x => P x ∧ grade x≤k) f (u k)) : ctends_to u s
+  intro eps pos
+  obtain ⟨n,x,listed,near⟩ := total (eps/2) (by linarith)
+  obtain ⟨K,cap⟩ := cfs.nat_bound n (fun i => grade (x i))
+  use K; intro k kk; set Q := fun z => P z ∧ grade z≤k with hQ
+  have inside : cfam_list Q n x
+    refine ⟨?_,listed.2⟩; intro i ii; rw [hQ]; have low := cap i ii; exact ⟨listed.1 i ii,by omega⟩
+  obtain ⟨m,y,ys,close⟩ := parts k (eps/2) (by linarith); rw [←hQ] at ys close
+  obtain ⟨r,z,zs,cx,cy⟩ := cfs.merge Q n x inside m y ys
+  have full := near r z (cfs.list_mono Q P r z (by intro a hit; rw [hQ] at hit; exact hit.1) zs) cx
+  have part := close r z zs cy
+  have tri := complex.abs_sub_triangle (u k) (csum r (fun j => f (z j))) s
+  rw [complex.abs_sub_comm (u k) (csum r (fun j => f (z j)))] at tri; linarith
+
+#axioms cfam_sum.sublevel_limit

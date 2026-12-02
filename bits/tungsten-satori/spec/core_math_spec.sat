@@ -11,6 +11,7 @@ import modular.cm_selected_row_integrality
 import number_theory.height_common_denominator
 import modular.cm_residue_table_size
 import padic.finite_weighted_readings
+import analysis.family_sum_sublevel
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4562,3 +4563,5 @@ import algebra.projected_period_columns
 #axioms ResidueRepresentatives.count_eq_place_norm
 #axioms SplitPrincipalPlaces.joint_terms_at_places
 #axioms cpadic_place.masked_weighted_sum
+
+#axioms cfam_sum.sublevel_limit

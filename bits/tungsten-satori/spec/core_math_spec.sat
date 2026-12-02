@@ -53,6 +53,7 @@ import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
+import modular.divided_vacuum_orbit
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5002,3 +5003,11 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.vacuum_boundary.coefficient
 #axioms SplitDividedLattice.vacuum_boundary.packet_expansion
 #axioms SplitDividedLattice.vacuum_boundary.congr
+
+#axioms cm_adelic.vacuum_one_of_conductor_zero
+#axioms SplitDividedLattice.lattice_site.mask
+#axioms SplitPrincipalPlaces.phase_one_site
+#axioms cm_adelic.matrix_coset_centers
+#axioms SplitDividedLattice.vacuum_orbit.of_grid
+#axioms SplitDividedLattice.vacuum_orbit.sum
+#axioms SplitDividedLattice.vacuum_orbit.boundary

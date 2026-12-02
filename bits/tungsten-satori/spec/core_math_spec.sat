@@ -43,6 +43,7 @@ import modular.finite_vacuum_reproduction
 import modular.complement_vacuum_integral
 import modular.divided_adelic_integral
 import modular.adelic_kernel_support
+import modular.adelic_kernel_denominator
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4817,3 +4818,10 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.kernel_test_off
 #axioms SplitPrincipalPlaces.finite_kernel_period_extend
 #axioms SplitPrincipalPlaces.finite_kernel_grid_period
+
+#axioms cm_adelic.kernel_entry_distance
+#axioms cm_adelic.kernel_denominator
+#axioms FiniteVacuumPacket.divided_inverse_support
+#axioms FiniteVacuumPacket.kernel_divided_support
+#axioms SplitPrincipalPlaces.finite_kernel_integral_zero
+#axioms SplitPrincipalPlaces.finite_kernel_outer_period

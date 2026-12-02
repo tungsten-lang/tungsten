@@ -1,0 +1,76 @@
+-- Restrict the class theta transform to a prescribed source space and test its adjoint.
+import modular.constant_kernel_image
+import algebra.affine_function_samples
+import algebra.metric_evaluation_rows
+
++ ClassThetaKernel.source_frame (K : ClassThetaKernel α) (D : α → Prop) (S : MetricFrame) (e : ℕ → α → ℂ) :
+    ∃ J : FunctionSamples α, J.size≤S.ambient+(K.sites D).size ∧ (∀ j<J.size, D (J.point j)) ∧
+    (∀ (G : Mat (J.size) (J.size)), cmat.is_pd J.size G → let F := J.frame S.ambient e G in
+      (∃ M : Mat (S.ambient) (K.forms.space.dim), ∀ x, D x → ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r x) ↔
+      ∀ r<K.forms.space.dim, ∀ j<J.size, F.project (J.values (K.rows r)) j=K.rows r (J.point j)) ∧
+    (∀ (H : Mat (K.forms.space.dim) (K.forms.space.dim)) (U : Mat (K.forms.space.dim) (S.ambient)), cmat.det S.ambient S.metric≠complex.zero →
+      ((∀ x, D x → ∀ r<K.forms.space.dim, period.columns S.ambient e (S.from_adjoint K.forms.space.dim H U) r x=K.rows r x) ↔
+      ∀ j<J.size, ∀ r<K.forms.space.dim, cmat.mul S.ambient (fun _ => S.raise_row (fun i => e i (J.point j))) (cmat.frame_dual K.forms.space.dim H U) 0 r=K.rows r (J.point j)))
+  obtain ⟨J,bound,domain,test⟩ := ClassThetaKernel.compare_source K D S e
+  use J; refine ⟨bound,domain,?_,?_⟩
+  · intro G pd; set F := J.frame S.ambient e G with hF
+    set E := fun j i => e i (J.point j) with hE
+    have span : F.column_span J.size S.ambient G E := by rw [hF,hE]; apply MetricFrame.span_columns_spec; exact pd
+    set sampled := fun r => J.values (K.rows r) with hs
+    have projected : ∀ r, F.contains (sampled r) ↔ ∀ j<J.size, F.project (sampled r) j=K.rows r (J.point j)
+      intro r; have law := MetricFrame.mem_iff_project_eq F span.regular (sampled r); rw [span.ambient,hs] at law; rw [hs]; exact law
+    have coords := fun (r : ℕ) => MetricFrame.column_span_iff F J.size S.ambient G E span (sampled r)
+    have sample_at : ∀ r : ℕ, J.values (K.rows r)=sampled r := by intro r; rw [hs]
+    simp only [sample_at]; constructor
+    · intro has r rr; obtain ⟨M,reps⟩ := has; apply (projected r).mp; apply (coords r).mpr; use fun i => M i r
+      intro j jj; rw [hs,hE]; exact ((test M).mp reps j jj r rr).symm
+    · intro fixed
+      have possible : ∀ r<K.forms.space.dim, ∃ v : Vec (S.ambient), ∀ j<J.size, sampled r j=cmat.apply S.ambient E v j
+        intro r rr; apply (coords r).mp; apply (projected r).mpr; exact fixed r rr
+      set v := fun r => choice (fun z : Vec (S.ambient) => ∀ j<J.size, sampled r j=cmat.apply S.ambient E z j) with hv
+      set M := fun i r => v r i with hM; use M; apply (test M).mpr
+      intro j jj r rr
+      have law := choice.spec (fun z : Vec (S.ambient) => ∀ j<J.size, sampled r j=cmat.apply S.ambient E z j) (possible r rr)
+      have select : choice (fun z : Vec (S.ambient) => ∀ j<J.size, sampled r j=cmat.apply S.ambient E z j)=v r := by rw [hv]
+      rw [select] at law; have entry := law j jj; rw [hs,hE] at entry; rw [hM]; exact entry.symm
+  · intro H U inv; set M := S.from_adjoint K.forms.space.dim H U with hM
+    have read : ∀ j r : ℕ, r<K.forms.space.dim → period.columns S.ambient e M r (J.point j)=
+        cmat.mul S.ambient (fun _ => S.raise_row (fun i => e i (J.point j))) (cmat.frame_dual K.forms.space.dim H U) 0 r
+      intro j r rr; rw [hM]; exact MetricFrame.from_adjoint_column S K.forms.space.dim H U inv e r rr (J.point j)
+    rw [test M]; constructor
+    · intro hits j jj r rr; rw [←read j r rr]; exact hits j jj r rr
+    · intro hits j jj r rr; rw [read j r rr]; exact hits j jj r rr
+
+#axioms ClassThetaKernel.source_frame
+
+-- For a constant physical orbit only the constant source function needs to be represented.
++ ClassThetaKernel.constant_source_frame (K : ClassThetaKernel α) (base : α) (S : MetricFrame) (e : ℕ → α → ℂ)
+    (fixed : ∀ x, ∀ r<K.forms.space.dim, K.rows r x=K.rows r base) :
+    let represents := fun M : Mat (S.ambient) (K.forms.space.dim) => ∀ x, ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r x in
+    (∀ u : Vec (S.ambient), (∀ x, period.synthesis S.ambient e u x=complex.one) → represents (fun i r => complex.mul (u i) (K.rows r base))) ∧
+    (∃ I : FunctionSamples α, I.test S.ambient e (fun _ => True) (fun _ => complex.one) ∧
+      ∀ G : Mat (I.size) (I.size), cmat.is_pd I.size G → let F := I.frame S.ambient e G in
+      (∃ M, represents M) ↔ (∀ r<K.forms.space.dim, K.rows r base=complex.zero) ∨ (∀ j<I.size, F.project (fun _ => complex.one) j=complex.one)) ∧
+    ((∀ x, ∀ i<S.ambient, e i x=e i base) → ((∃ M, represents M) ↔ (∀ r<K.forms.space.dim, K.rows r base=complex.zero) ∨ ∃ i<S.ambient, e i base≠complex.zero))
+  set represents := fun M : Mat (S.ambient) (K.forms.space.dim) => ∀ x, ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r x with hr
+  set D := fun _ : α => True with hD
+  have law : (∃ M, represents M) ↔ ∃ M : Mat (S.ambient) (K.forms.space.dim), ∀ x, D x → ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r base
+    constructor
+    · intro has; obtain ⟨M,every⟩ := has; use M; intro x dx r rr; rw [←fixed x r rr]; rw [hr] at every; exact every x r rr
+    · intro has; obtain ⟨M,every⟩ := has; use M; rw [hr]; intro x r rr; rw [fixed x r rr]; exact every x (by rw [hD]) r rr
+  refine ⟨?_,?_,?_⟩
+  · intro u unit x r rr; unfold period.columns; rw [period.synthesis_scale_right,unit x,complex.one_mul,fixed x r rr]
+  · obtain ⟨I,ok,check⟩ := FunctionSamples.constant_column_space S.ambient K.forms.space.dim e D
+    use I; refine ⟨ok,?_⟩; intro G pd; rw [law]; exact check G pd (fun r => K.rows r base)
+  · intro invariant; rw [law,period.constant_columns_iff]; constructor
+    · intro some; obtain zero | unit := some; (left; exact zero); right
+      obtain ⟨u,all⟩ := unit; have at_base := all base (by rw [hD])
+      have exists_one : ∃ v : Vec (S.ambient), period.synthesis S.ambient e v base=complex.one := ⟨u,at_base⟩
+      obtain impossible | nonzero := (period.synthesis_value_iff S.ambient e base complex.one).mp exists_one
+      · exfalso; exact complex.one_ne_zero impossible
+      · exact nonzero
+    · intro possible; obtain zero | nonzero := possible; (left; exact zero); right
+      obtain ⟨u,unit⟩ := (period.synthesis_value_iff S.ambient e base complex.one).mpr (by right; exact nonzero)
+      use u; intro x dx; rw [←unit]; unfold period.synthesis; apply csum.congr; intro i ii; rw [invariant x i ii]
+
+#axioms ClassThetaKernel.constant_source_frame

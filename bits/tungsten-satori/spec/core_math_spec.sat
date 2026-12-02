@@ -38,6 +38,7 @@ import modular.cm_phase_matrix
 import modular.cm_phase_axes
 import modular.cm_divided_grade
 import analysis.graded_family_tail
+import modular.class_kernel_adjoint
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4229,3 +4230,12 @@ import tested_denominators
 #axioms grade_pair.trim_multiples
 #axioms cfam_sum.zero_prefix_tail
 #axioms cfam_sum.first_grade_discrepancy
+
+#axioms MetricFrame.from_adjoint_spec
+#axioms MetricFrame.from_adjoint_iff
+#axioms MetricFrame.from_adjoint_column
+#axioms period.synthesis_scale_right
+#axioms period.constant_columns_iff
+#axioms FunctionSamples.constant_column_space
+#axioms ClassThetaKernel.source_frame
+#axioms ClassThetaKernel.constant_source_frame

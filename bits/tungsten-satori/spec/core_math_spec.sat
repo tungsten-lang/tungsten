@@ -482,6 +482,7 @@ import padic.mvps_pderiv_ult
 
 import tested_denominators
 import modular.compact_period_discrepancy
+import modular.compact_period_space
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4325,3 +4326,10 @@ import modular.compact_period_discrepancy
 #axioms theta_block.period_pair.signed_defect
 #axioms theta_block.period_pair.active_discrepancy
 #axioms theta_block.period_pair.point_discrepancy
+
+#axioms theta_block.eval_by_columns
+#axioms theta_block.vanishes_on_right
+#axioms theta_block.joint_right_kernel
+#axioms theta_block.eval_by_rows
+#axioms theta_block.period_pair.simultaneous_point_space
+#axioms schur.theta_cartan_empty_right

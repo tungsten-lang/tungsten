@@ -27,6 +27,7 @@ import modular.compact_schur_samples
 import modular.cartan_period_readings
 import modular.compact_weil_multiplier
 import algebra.metric_row_kernel
+import modular.schur_positive_dimension
 import modular.class_kernel_image
 import modular.constant_kernel_image
 import algebra.finite_field_hall
@@ -4056,6 +4057,10 @@ import tested_denominators
 #axioms MetricFrame.row_kernel_at_coordinates
 #axioms MetricFrame.row_kernel_at_spec
 #axioms MetricFrame.row_kernel_spec
+#axioms MetricFrame.basis_nonzero
+#axioms schur.highest_poly_eval_reversal
+#axioms schur.dim_ge_two_of_degree_pos
+#axioms SchurLetters.dim_ge_two_of_degree_pos
 #axioms cmat.det_invariant_blocks
 #axioms fock.compact_multiplier_ne_zero
 #axioms CartanBlock.compact_test_multiplier

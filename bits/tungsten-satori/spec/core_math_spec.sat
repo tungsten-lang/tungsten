@@ -35,6 +35,7 @@ import algebra.scalar_right_pair
 import modular.cartan_sampled_pairing
 import modular.cm_quotient_grade
 import modular.cm_phase_matrix
+import modular.cm_phase_axes
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4206,3 +4207,11 @@ import tested_denominators
 #axioms cm_trace.phase_matrix_units
 #axioms cm_trace.sum_phase_matrix
 #axioms cm_trace.phase_edge
+
+#axioms cm_trace.mul_phase_column
+#axioms cm_trace.phase_class_axes
+#axioms DividedBlock.class_pair_bound
+#axioms cm_trace.contracted_phase_pair
+#axioms DividedBlock.phase_pair_rows
+#axioms DividedBlock.prime_test_marked_row
+#axioms cm_trace.phase_minor_lower_zero

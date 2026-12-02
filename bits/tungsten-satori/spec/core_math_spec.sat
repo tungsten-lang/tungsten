@@ -475,6 +475,10 @@ import number_theory.dirichlet_L_deriv_bound
 import number_theory.dirichlet_primes_ap
 import number_theory.jacobi_symbol
 import number_theory.quadratic_reciprocity
+import number_theory.voronoi_stickelberger
+import number_theory.stickelberger_gauss_sums
+import number_theory.kolyvagin_cocycles
+import number_theory.kolyvagin_sha_bound
 
 import padic.formal_group
 import padic.kummer_artin_hasse
@@ -4170,6 +4174,22 @@ import modular.compact_period_space
 #axioms pchar.exists_roots_det_one_sub_smul
 #axioms pchar.exists_dedup_image
 #axioms pchar.finsum_image_eq_zero_of_fibers
+
+-- Module 9: Cyclotomic Voronoi–Stickelberger, Gauss/Jacobi Sums & Kolyvagin Odd-Sha Bounds (`vstick.*`, `gstick.*`, `kolyv.*`)
+#axioms vstick.voronoi_congruence
+#axioms vstick.exists_isStickelbergerBound
+#axioms gstick.gauss_sum_norm_sq
+#axioms gstick.gauss_mul_eq_jacobi
+#axioms gstick.stickelberger
+#axioms gstick.exists_jacobi_family
+#axioms kolyv.exists_kolyvagin_cocycles
+#axioms kolyv.artin_law_component
+#axioms kolyv.reciprocity_mod_ell
+#axioms kolyv.nsmul_component_eq_zero
+#axioms kolyv.exists_detecting_points_component
+#axioms kolyv.exists_detecting_points_cocycles
+#axioms kolyv.sha_odd_component_proj
+#axioms kolyv.exists_length_sha_odd_le
 #axioms tsep.dual
 #axioms tsep.span
 #axioms tsep.span_ex

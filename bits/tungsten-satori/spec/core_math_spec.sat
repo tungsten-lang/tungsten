@@ -45,6 +45,7 @@ import modular.divided_adelic_integral
 import modular.adelic_kernel_support
 import modular.adelic_kernel_denominator
 import modular.divided_kernel_cosets
+import modular.vacuum_coset_integral
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4836,3 +4837,14 @@ import algebra.projected_period_columns
 #axioms cm_adelic.represented_affine_shift
 #axioms SplitDividedLattice.common_ball_self
 #axioms SplitDividedLattice.common_ball_mean
+
+#axioms SplitPrincipalPlaces.half_sample_distance
+#axioms SplitDividedLattice.common_ball_of_generator
+#axioms cm_adelic.matrix_coset_entries
+#axioms SplitPrincipalPlaces.half_sample_common_ball
+#axioms SplitPrincipalPlaces.column_sample_coset
+#axioms SplitPrincipalPlaces.coset_quadrature
+#axioms SplitPrincipalPlaces.coset_mean_value
+#axioms SplitPrincipalPlaces.kernel_coset_exists
+#axioms SplitPrincipalPlaces.kernel_coset_compare
+#axioms SplitPrincipalPlaces.kernel_coset_period

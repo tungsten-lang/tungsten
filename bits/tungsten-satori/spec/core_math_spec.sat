@@ -108,6 +108,7 @@ import algebra.translate_component
 import algebra.projected_component
 import algebra.source_component_samples
 import modular.transported_class_delta
+import modular.class_period_cut
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5442,3 +5443,8 @@ import algebra.projected_period_columns
 #axioms ClassValueFrame.transported_period_delta
 #axioms CartanBlock.transported_class_delta
 #axioms ClassValueFrame.stabilizer_delta_pair
+
+#axioms cfam_sum.scaled_total
+#axioms cfam_sum.signed_cut_total
+
+#axioms cfam_sum.abs_sum_support_congr

@@ -1,0 +1,77 @@
+-- Hermitian products of tame determinant Fourier coefficients share one Gauss denominator.
+import modular.determinant_plancherel
+import modular.cm_joint_packet_integrality
+
++ complex.hermitian_scale_of_mass (m : ℕ) (c : ℂ) (mass : (m:ℝ)*(complex.abs c*complex.abs c)=1) :
+    complex.mul (ccm_box.den m) (complex.mul c (complex.conj c))=complex.one
+  unfold ccm_box.den; rw [complex.mul_conj,←complex.of_real_mul,←complex.abs_sq,mass]; rfl
+
++ TameFourierChart.inverse_det_character.padic (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (h : ℕ)
+    (ok : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (unit : A.unit_frequency Q r h)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) : w (A.inverse_det_character Q r psi h)=1
+  set E := cm_field d N with hE; have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; simp only [←hE] at field nf chars
+  set f := fun k => complex.inv (psi (Q.place k) (cmat.det r (fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j))))) with hf
+  have each : ∀ k<Q.count, w (f k)=1
+    intro k kk; set v := Q.place k with hv; set M := fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j)) with hM; set x := cmat.det r M with hx
+    have mem : E x
+      rw [hx]; apply csubring.det_bounded E field.1; intro i ii j jj; have up := mul_le_mul_right.nat r (i+1) r (by omega)
+      have digit := TameFourierChart.frequency_digit_lt A Q r h k (by intro t tt; exact (chart.covers t tt).pos) kk (i*r+j) (by nlinarith)
+      rw [hM,hE]; exact ((chart.covers k kk).integral _ digit).1
+    obtain ⟨l,lv⟩ := places k kk; have val := unit k kk; have char := chars k kk
+    simp only [←hv,←hM,←hx] at val lv char
+    have one := cres_char.residue_padic_value E _ nf v ⟨l,lv⟩ (psi v) char x mem p w pw
+    unfold cres_char.residue_value at one; rw [if_pos val,if_pos val] at one
+    rw [hf,←hM,←hx,←hv,cpadic_place.inv p w pw _ (cres_char.ne_zero E field l v lv (psi v) char x mem val),one]; norm_num
+  have all := cpadic_place.cprod_indicators p Q.count w pw f (fun _ => True) (by intro k kk; rw [if_pos (by trivial)]; exact each k kk)
+  rw [if_pos (by intro k kk; trivial)] at all; unfold TameFourierChart.inverse_det_character; rw [←hf]; exact all
+
+#axioms complex.hermitian_scale_of_mass
+#axioms TameFourierChart.inverse_det_character.padic
+
++ TameFourierChart.determinant_hermitian (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ok : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (nontrivial : ∀ k<Q.count, ¬cres_triv (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let T := A.determinant_packet Q d N B psi in let r := B.columns in let unit := A.unit_frequency Q r in let u := A.inverse_det_character Q r psi in
+    let entry := fun i j => complex.mul (ccm_box.den T.terms) (complex.mul (T.coefficient i) (complex.conj (T.coefficient j))) in
+    (∀ i j, entry i j=(if unit i ∧ unit j then complex.mul (u i) (complex.conj (u j)) else complex.zero)) ∧
+    (∀ i, entry i i=(if unit i then complex.one else complex.zero)) ∧
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i j, w (entry i j)=(if unit i ∧ unit j then (1:ℝ) else 0))
+  set T := A.determinant_packet Q d N B psi with hT; set r := B.columns with hr; set unit := A.unit_frequency Q r with hu
+  set u := A.inverse_det_character Q r psi with hc; set G := A.gauss_factor Q d N r psi with hG
+  set entry := fun i j => complex.mul (ccm_box.den T.terms) (complex.mul (T.coefficient i) (complex.conj (T.coefficient j))) with he
+  have support : ∀ i, T.coefficient i≠complex.zero ↔ unit i
+    intro i; rw [hT,hu,hr]; exact TameFourierChart.determinant_frequency_iff A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart chars nontrivial i
+  have gauss : ∀ i, unit i → T.coefficient i=complex.mul G (u i)
+    intro i good; rw [hu,hr] at good; rw [hT,hG,hc,hr]; exact TameFourierChart.determinant_gauss_coefficient A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart chars i good
+  have count := (TameFourierChart.determinant_coordinates A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart).2.1
+  have mass := TameFourierChart.gauss_factor.norm A Q d N B psi ok places chart chars; simp only [←hr,←hT,←hu,←hG] at count mass
+  have norm := mass (by intro i ne; exact (support i).mp ne); rw [←count] at norm
+  have scale := complex.hermitian_scale_of_mass T.terms G norm
+  have law : ∀ i j, entry i j=(if unit i ∧ unit j then complex.mul (u i) (complex.conj (u j)) else complex.zero)
+    intro i j; by_cases yes : unit i ∧ unit j
+    · rw [if_pos yes,he,gauss i yes.1,gauss j yes.2,complex.conj_mul]
+      calc complex.mul (ccm_box.den T.terms) (complex.mul (complex.mul G (u i)) (complex.mul (complex.conj G) (complex.conj (u j))))=
+          complex.mul (complex.mul (ccm_box.den T.terms) (complex.mul G (complex.conj G))) (complex.mul (u i) (complex.conj (u j))) := by ring
+        _ =complex.mul (u i) (complex.conj (u j)) := by rw [scale,complex.one_mul]
+    · rw [if_neg yes,he]; by_cases ui : unit i
+      · have zero : T.coefficient j=complex.zero := by by_contra ne; exact yes ⟨ui,(support j).mp ne⟩
+        have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+        rw [zero,cz,complex.mul_zero,complex.mul_zero]
+      · have zero : T.coefficient i=complex.zero := by by_contra ne; exact ui ((support i).mp ne)
+        rw [zero,complex.zero_mul,complex.mul_zero]
+  simp only [he] at law
+  refine ⟨law,?_,?_⟩
+  · intro i; rw [law i i]; by_cases live : unit i
+    · rw [if_pos ⟨live,live⟩,if_pos live,complex.mul_conj,←complex.abs_sq]
+      have abs := TameFourierChart.inverse_det_character.abs A Q d N r psi i ok places chart chars (by rw [←hu]; exact live); rw [←hc] at abs; rw [abs,one_mul.real]; rfl
+    · rw [if_neg (by intro h; exact live h.1),if_neg live]
+  · intro p w pw i j; rw [law i j]; by_cases live : unit i ∧ unit j
+    · rw [if_pos live,if_pos live,cpadic_place.mul p w pw]
+      have a := TameFourierChart.inverse_det_character.padic A Q d N r psi i ok places chart chars (by rw [←hu]; exact live.1) p w pw
+      have b := TameFourierChart.inverse_det_character.padic A Q d N r psi j ok places chart chars (by rw [←hu]; exact live.2) p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+      rw [←hc] at a b; unfold cm_conj_place at b; rw [a,b,one_mul.real]
+    · rw [if_neg live,if_neg live,cpadic_place.zero p w pw]
+
+#axioms TameFourierChart.determinant_hermitian

@@ -12,6 +12,9 @@ import number_theory.height_common_denominator
 import modular.cm_residue_table_size
 import padic.finite_weighted_readings
 import analysis.family_sum_sublevel
+import modular.tame_hermitian_coefficients
+import modular.joint_hermitian_packet
+import number_theory.height_numerator
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4565,3 +4568,13 @@ import algebra.projected_period_columns
 #axioms cpadic_place.masked_weighted_sum
 
 #axioms cfam_sum.sublevel_limit
+
+#axioms complex.hermitian_scale_of_mass
+#axioms TameFourierChart.inverse_det_character.padic
+#axioms TameFourierChart.determinant_hermitian
+#axioms complex.hermitian_tensor_entry
+#axioms SplitPrincipalPlaces.joint_coefficient_hermitian
+#axioms FiniteVacuumPacket.hermitian_act_padic
+#axioms height_le.nat_numerator
+#axioms height_le.restore_numerator
+#axioms height_le.of_varying_levels_with_divisor

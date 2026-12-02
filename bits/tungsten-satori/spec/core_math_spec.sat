@@ -338,6 +338,7 @@ import modular.cm_resolution_product
 import modular.cm_fourier_inversion
 import modular.cm_explicit_test
 import analysis.cm_fock_sections
+import analysis.theta_separation
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -4048,3 +4049,17 @@ import tested_denominators
 #axioms pchar.exists_roots_det_one_sub_smul
 #axioms pchar.exists_dedup_image
 #axioms pchar.finsum_image_eq_zero_of_fibers
+#axioms tsep.dual
+#axioms tsep.span
+#axioms tsep.span_ex
+#axioms tsep.prod_indep
+#axioms tsep.prod_space
+#axioms tsep.span_mem
+#axioms tsep.coeff_unique
+#axioms tsep.coeff_add
+#axioms tsep.coeff_smul
+#axioms tsep.coeff_prod
+#axioms tsep.card
+#axioms tsep.space_closed
+#axioms tsep.space_iff_lspace
+#axioms tsep.dim_exact

@@ -436,6 +436,7 @@ import modular.cm_theta_charted
 import modular.cm_jet_ring
 import modular.cm_integral_vacuum
 import modular.cm_standard_data
+import modular.cm_standard_data_products
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5040,3 +5041,17 @@ import algebra.projected_period_columns
 #axioms SplitDividedLattice.heisenberg_packet.act
 #axioms SplitDividedLattice.weil_packet.shape
 #axioms SplitDividedLattice.weil_packet.value
+#axioms csdp.sig_rat_theta
+#axioms csdp.expand_core
+#axioms csdp.vac_exp_of_reps
+#axioms csdp.vacuum_expansion
+#axioms csdp.vac_exp.jet_series_eq_prod
+#axioms csdp.theta_mult.congr
+#axioms csdp.theta_mult.csum
+#axioms csdp.theta_prod_pow
+#axioms csdp.map_linear_series_smul_dagger_res_vec
+#axioms csdp.mem_theta_mult_of_jet_series_eq_prod
+#axioms csdp.std_data_charted
+#axioms csdp.std_data_expansion
+#axioms csdp.translate_mem
+#axioms csdp.exists_jet_series_eq_theta_prod_pow_mul

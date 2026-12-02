@@ -491,6 +491,7 @@ import modular.fractional_grid_stabilizer
 import modular.split_grid_test
 import modular.stabilizer_period_balance
 import modular.tame_stabilizer_entries
+import modular.cartan_class_period_space
 
 -- Flagship zero-custom-axiom audit across all 6 domains
 #axioms qr.quadratic_reciprocity
@@ -4377,3 +4378,14 @@ import modular.tame_stabilizer_entries
 
 #axioms TamePlaceList.intertwined_row_entry
 #axioms TamePlaceList.divided_stabilizer_entries
+
+#axioms ClassValueFrame.period_mass_rows
+#axioms ClassValueFrame.period_row_mul
+#axioms ClassValueFrame.cartan_period_mass
+#axioms ClassValueFrame.mean_input_of_fixed
+#axioms theta_block.period_pair.signed_matrix
+#axioms theta_block.common_right_kernel
+#axioms theta_block.period_pair.class_point_space
+#axioms CartanBlock.integrated_reference_reading
+#axioms ClassValueFrame.mean_input_defect
+#axioms ClassValueFrame.signed_input_defect

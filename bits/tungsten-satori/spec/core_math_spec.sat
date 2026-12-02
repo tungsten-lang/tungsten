@@ -41,6 +41,7 @@ import analysis.graded_family_tail
 import modular.class_kernel_adjoint
 import analysis.graded_prefix_bound
 import modular.cm_principal_pair_grade
+import modular.cm_paired_phase_columns
 import number_theory.totient_lower_bound
 import modular.class_kernel_image
 import modular.constant_kernel_image
@@ -4258,3 +4259,18 @@ import tested_denominators
 #axioms DividedBlock.principal_pair_grade
 #axioms cm_trace.norm_grade_add_le
 #axioms DividedBlock.paired_rows_cancel
+
+#axioms DividedBlock.paired_phase_columns
+#axioms rperm.is_perm_of_surjective
+#axioms TameFourierChart.raw_fixed_rows
+#axioms DividedBlock.phase_permutation_of_columns
+#axioms cm_trace.phase_entries_of_minimal_grade
+#axioms cm_trace.phase_digit_injective
+#axioms cm_trace.phase_box_injective
+#axioms cm_trace.phase_box_cover
+#axioms cm_trace.sum_phase_box
+#axioms cm_trace.phase_box_grade
+#axioms cm_trace.sum_minimal_phase_shell
+#axioms cm_params.trace_phase_field
+#axioms cm_trace.phase_shell_reading_sub
+#axioms cm_trace.minimal_phase_reading

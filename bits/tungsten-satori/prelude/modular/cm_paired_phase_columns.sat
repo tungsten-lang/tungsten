@@ -1,0 +1,106 @@
+-- On the first paired shell the nonzero entries determine a phase permutation.
+import modular.cm_principal_pair_grade
+import modular.cm_phase_box
+import algebra.twisted_hecke_volume
+
+-- Nonzero entries in both blocks force one occupied row in each block of each column at the edge.
++ DividedBlock.paired_phase_columns (B : DividedBlock) (d N : ℕ) (W : Mat (B.large+B.small) B.columns)
+    (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
+    (ints : ∀ i<B.large+B.small, ∀ j<B.columns, cm_int d N (W i j)) (emb : B.row_embeddings)
+    (fixed : ∀ j<B.columns, ∃ t<B.columns, W (B.fixed t) j≠complex.zero)
+    (paired : ∀ t<B.columns, ∀ j<B.columns, complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j)=complex.zero)
+    (edge : cm_trace.matrix_grade d N (B.large+B.small) B.columns W≤euler_totient N*B.columns) :
+    cmat.nonzero_entries (B.large+B.small) B.columns W=2*B.columns ∧
+    ∀ j<B.columns, ∃ t<B.columns, (∃ k<N, cpow_nat (zeta_q N) k=W (B.fixed t) j) ∧
+      W (B.large+B.marked t) j=complex.neg (W (B.fixed t) j) ∧
+      ∀ i<B.large+B.small, W i j≠complex.zero → i=B.fixed t ∨ i=B.large+B.marked t
+  set r := B.columns with hr; set n := B.large+B.small with hn; set lower := fun i j => W (B.large+i) j with hl
+  have split : cmat.nonzero_entries n r W=cmat.nonzero_entries B.large r W+cmat.nonzero_entries B.small r lower
+    rw [hn]; unfold cmat.nonzero_entries; rw [sum_below.split.nat]; rw [hl]
+  have opposite : ∀ t<r, ∀ j<r, lower (B.marked t) j=complex.neg (W (B.fixed t) j)
+    intro t tt j jj; have eq := paired t tt j jj; rw [hl]; calc
+      W (B.large+B.marked t) j = complex.add (complex.neg (W (B.fixed t) j)) (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j)) := by ring
+      _ = complex.neg (W (B.fixed t) j) := by rw [eq,complex.add_zero]
+  have top : ∀ j<r, ∃ i<B.large, W i j≠complex.zero := by intro j jj; obtain ⟨t,tt,nz⟩ := fixed j jj; exact ⟨B.fixed t,emb.fixed_bound t (by rw [←hr]; exact tt),nz⟩
+  have bot : ∀ j<r, ∃ i<B.small, lower i j≠complex.zero
+    intro j jj; obtain ⟨t,tt,nz⟩ := fixed j jj; use B.marked t; refine ⟨emb.marked_bound t (by rw [←hr]; exact tt),?_⟩
+    intro z; apply nz; have eq := paired t tt j jj; rw [hl] at z; rw [z,complex.add_zero] at eq; exact eq
+  have tl : r≤cmat.nonzero_entries B.large r W := by by_contra low; obtain ⟨j,jj,z⟩ := cmat.missing_column_of_sparse B.large r W (by omega); obtain ⟨i,ii,nz⟩ := top j jj; exact nz (z i ii)
+  have bl : r≤cmat.nonzero_entries B.small r lower := by by_contra low; obtain ⟨j,jj,z⟩ := cmat.missing_column_of_sparse B.small r lower (by omega); obtain ⟨i,ii,nz⟩ := bot j jj; exact nz (z i ii)
+  have base : 2*cm_trace.matrix_grade d N n r W≤euler_totient N*(2*r) := by have eq : euler_totient N*(2*r)=2*(euler_totient N*r) := by ring; rw [eq]; omega
+  have law := cm_trace.phase_entries_of_minimal_grade (d := d) (N := N) (n := n) (r := r) (k := 2*r) (Y := W) (field := field) (four := four) (five := five) (six := six) (ints := ints) (occupied := by omega) (edge := base)
+  have size := law.1; refine ⟨size,?_⟩; intro j jj
+  obtain ⟨t,tt,nz⟩ := fixed j jj; have aa := emb.fixed_bound t (by rw [←hr]; exact tt); have bb := emb.marked_bound t (by rw [←hr]; exact tt); have opp := opposite t tt j jj
+  have bn : lower (B.marked t) j≠complex.zero := by intro z; rw [hl] at z; have eq := paired t tt j jj; rw [z,complex.add_zero] at eq; exact nz eq
+  obtain ⟨a,ai,an,au⟩ := cmat.one_per_column_of_count B.large r W (by omega) top j jj
+  obtain ⟨b,bi,bn0,bu⟩ := cmat.one_per_column_of_count B.small r lower (by omega) bot j jj
+  use t; refine ⟨tt,law.2 (B.fixed t) (by rw [hn]; omega) j jj nz,?_,?_⟩
+  · rw [hl] at opp; exact opp
+  · intro i ii active; by_cases upper : i<B.large
+    · left; have one := au i upper active; have two := au (B.fixed t) aa nz; omega
+    · right; set l := i-B.large with h; have ll : l<B.small := by rw [h]; rw [hn] at ii; omega
+      have idx : B.large+l=i := by rw [h]; omega
+      have hit : lower l j≠complex.zero := by rw [hl,idx]; exact active
+      have one := bu l ll hit; have two := bu (B.marked t) bb bn; omega
+
+#axioms DividedBlock.paired_phase_columns
+
++ rperm.is_perm_of_surjective (n : ℕ) (f : ℕ → ℕ) (bound : ∀ i<n, f i<n) (onto : ∀ j<n, ∃ i<n, f i=j) : rperm.is_perm n f
+  set g := fun j => choice (fun i => i<n ∧ f i=j) with hg
+  have right : ∀ j<n, g j<n ∧ f (g j)=j := by intro j jj; rw [hg]; exact choice.spec _ (onto j jj)
+  have perm : rperm.is_perm n g
+    unfold rperm.is_perm; refine ⟨fun j jj => (right j jj).1,?_⟩; intro a aa b bb eq
+    have ea := (right a aa).2; have eb := (right b bb).2; rw [eq] at ea; omega
+  unfold rperm.is_perm; refine ⟨bound,?_⟩; intro i ii j jj same
+  obtain ⟨a,aa,ia⟩ := rperm.is_perm_surj n g perm i ii
+  obtain ⟨b,bb,jb⟩ := rperm.is_perm_surj n g perm j jj
+  have ea := (right a aa).2; have eb := (right b bb).2
+  rw [ia] at ea; rw [jb] at eb; have ab : a=b := by omega
+  rw [←ia,←jb,ab]
+
+#axioms rperm.is_perm_of_surjective
+
++ TameFourierChart.raw_fixed_rows (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (X : Mat (B.large+B.small) B.columns)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (active : ∃ k<Q.count, Q.place k (A.box_scale Q d N k)<1)
+    (raw : A.raw_unit_minors Q d N B X) : ∀ t<B.columns, ∃ j<B.columns, X (B.fixed t) j≠complex.zero
+  intro t tt; by_contra none; obtain ⟨k,kk,small⟩ := active; obtain ⟨p,pw⟩ := places k kk
+  have star : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have zero : ∀ j<B.columns, cmat.transpose (A.raw_minor Q d N B X k) j t=complex.zero
+    intro j jj; have z : X (B.fixed t) j=complex.zero := by by_contra nz; exact none ⟨j,jj,nz⟩
+    unfold cmat.transpose TameFourierChart.raw_minor; rw [z,star,complex.mul_zero]
+  have det := cmat.det_missing_column B.columns _ t tt zero
+  rw [cmat.det_transpose] at det; have one := raw k kk small; rw [det,cpadic_place.zero p (Q.place k) pw] at one; linarith
+
+#axioms TameFourierChart.raw_fixed_rows
+
+-- The nonzero pairs are indexed by a permutation and one phase exponent per column.
+-> DividedBlock.phase_permutation (B : DividedBlock) (N : ℕ) (W : Mat (B.large+B.small) B.columns) : Prop :=
+  ∃ (u k : ℕ → ℕ), rperm.is_perm B.columns u ∧ ∀ j<B.columns, k j<N ∧ ∀ i<B.large+B.small,
+    W i j=(if i=B.fixed (u j) then cpow_nat (zeta_q N) (k j) else if i=B.large+B.marked (u j) then complex.neg (cpow_nat (zeta_q N) (k j)) else complex.zero)
+
++ DividedBlock.phase_permutation_of_columns (B : DividedBlock) (N : ℕ) (W : Mat (B.large+B.small) B.columns)
+    (emb : B.row_embeddings) (rows : ∀ t<B.columns, ∃ j<B.columns, W (B.fixed t) j≠complex.zero)
+    (columns : ∀ j<B.columns, ∃ t<B.columns, (∃ k<N, cpow_nat (zeta_q N) k=W (B.fixed t) j) ∧
+      W (B.large+B.marked t) j=complex.neg (W (B.fixed t) j) ∧
+      ∀ i<B.large+B.small, W i j≠complex.zero → i=B.fixed t ∨ i=B.large+B.marked t) : B.phase_permutation N W
+  set good := fun j t => t<B.columns ∧ (∃ k<N, cpow_nat (zeta_q N) k=W (B.fixed t) j) ∧
+      W (B.large+B.marked t) j=complex.neg (W (B.fixed t) j) ∧
+      ∀ i<B.large+B.small, W i j≠complex.zero → i=B.fixed t ∨ i=B.large+B.marked t with hg
+  set u := fun j => choice (good j) with hu
+  have spec : ∀ j<B.columns, good j (u j) := by intro j jj; rw [hu]; apply choice.spec; rw [hg]; exact columns j jj
+  have col := spec; rw [hg] at col
+  set k := fun j => choice (fun a => a<N ∧ cpow_nat (zeta_q N) a=W (B.fixed (u j)) j) with hk
+  have phase : ∀ j<B.columns, k j<N ∧ cpow_nat (zeta_q N) (k j)=W (B.fixed (u j)) j := by intro j jj; rw [hk]; exact choice.spec _ (col j jj).2.1
+  unfold DividedBlock.phase_permutation; use u,k; refine ⟨?_,?_⟩
+  · apply rperm.is_perm_of_surjective B.columns u (fun j jj => (col j jj).1)
+    intro t tt; obtain ⟨j,jj,nz⟩ := rows t tt; use j; refine ⟨jj,?_⟩; have at_t := emb.fixed_bound t tt
+    obtain hit | impossible := (col j jj).2.2.2 (B.fixed t) (by omega) nz
+    · exact (emb.fixed_inj t tt (u j) (col j jj).1 hit).symm
+    · omega
+  · intro j jj; have val := phase j jj; refine ⟨val.1,?_⟩; intro i ii; by_cases upper : i=B.fixed (u j)
+    · rw [if_pos upper,upper,val.2]
+    · rw [if_neg upper]; by_cases lower : i=B.large+B.marked (u j)
+      · rw [if_pos lower,lower,(col j jj).2.2.1,val.2]
+      · rw [if_neg lower]; by_contra nz; obtain a | b := (col j jj).2.2.2 i ii nz; (exact upper a); exact lower b
+
+#axioms DividedBlock.phase_permutation_of_columns

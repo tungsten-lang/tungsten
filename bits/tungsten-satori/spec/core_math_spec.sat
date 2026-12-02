@@ -105,6 +105,7 @@ import modular.cartan_orbit_frame
 import algebra.coefficient_columns
 import algebra.frame_interpolant
 import algebra.translate_component
+import algebra.projected_component
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5404,3 +5405,5 @@ import algebra.projected_period_columns
 #axioms translate_component.refl
 #axioms translate_component.move
 #axioms translate_component.invariant
+
+#axioms MetricFrame.projected_columns_component

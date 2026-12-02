@@ -1,0 +1,18 @@
+-- A projected synthesis only evaluates the stored basis of good forms.
+import algebra.frame_interpolant
+import algebra.translate_component
+
++ MetricFrame.projected_columns_component (S : MetricFrame) (e : ℕ → α → ℂ) (theta : ℕ → ℕ → ℂ) (count : ℕ) (shift : ℕ → α → α)
+    (fixed : ∀ i<S.dim, ∀ y<count, ∀ g, period.columns S.ambient e S.basis i (shift y g)=period.columns S.ambient e S.basis i g)
+    (x y : α) (path : translate_component count shift x y) :
+    ∀ a, period.columns S.ambient e (S.project_columns theta) a y=period.columns S.ambient e (S.project_columns theta) a x
+  intro a
+  have cols : ∀ g, period.columns S.ambient e (S.project_columns theta) a g=period.columns S.dim (period.columns S.ambient e S.basis) (S.compress theta) a g := by
+    intro g; exact period.columns_mul S.ambient S.dim e S.basis (S.compress theta) a g
+  rw [cols y,cols x]
+  set good := period.columns S.ambient e S.basis with hg
+  have same : ∀ i<S.dim, good i y=good i x := by
+    intro i ii; exact translate_component.invariant count shift (good i) x y (fixed i ii) path
+  unfold period.columns period.synthesis; apply csum.congr; intro i ii; rw [same i ii]
+
+#axioms MetricFrame.projected_columns_component

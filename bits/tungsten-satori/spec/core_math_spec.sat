@@ -107,6 +107,7 @@ import algebra.frame_interpolant
 import algebra.translate_component
 import algebra.projected_component
 import algebra.source_component_samples
+import modular.transported_class_delta
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5437,3 +5438,7 @@ import algebra.projected_period_columns
 #axioms cmat.class_lattice.transport
 #axioms cmat.class_lattice.period_between
 #axioms TamePlaceList.divided_transport_entries
+
+#axioms ClassValueFrame.transported_period_delta
+#axioms CartanBlock.transported_class_delta
+#axioms ClassValueFrame.stabilizer_delta_pair

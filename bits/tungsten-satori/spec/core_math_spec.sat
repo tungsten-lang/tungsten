@@ -20,6 +20,7 @@ import algebra.finite_function_samples
 import algebra.metric_evaluation_rows
 import algebra.metric_period_readings
 import modular.scalar_compact_block
+import modular.class_kernel_image
 import algebra.finite_field_hall
 import algebra.finite_field_lin_alg
 import algebra.finite_fourier
@@ -4019,6 +4020,12 @@ import tested_denominators
 #axioms theta_block.eval_scalar_right
 #axioms FockLetterLayout.block_value_of_empty
 #axioms fock.compact_multiplier_full_positive
+#axioms FunctionSamples.basis.image
+#axioms FunctionSamples.common_test
+#axioms ClassThetaKernel.factorization
+#axioms ClassThetaKernel.compare_source
+#axioms ClassThetaKernel.stabilizer_point
+#axioms ClassThetaKernel.apply_columns
 
 #axioms crp.resolution_product_of_theta_eq
 #axioms crp.exists_is_resolution_product_of_theta_eq

@@ -92,6 +92,7 @@ import modular.class_single_source
 import modular.compact_lift_rational
 import modular.mixed_class_frame
 import modular.class_kernel_covariance
+import modular.class_period_mass_kernel
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5262,3 +5263,6 @@ import algebra.projected_period_columns
 #axioms ClassValueFrame.theta_row_scale
 #axioms ClassThetaKernel.normalized_covariance
 #axioms ClassThetaKernel.single_source_character
+
+#axioms ClassThetaKernel.point_period_mass
+#axioms ClassThetaKernel.normalized_period_mass

@@ -254,6 +254,8 @@ import algebra.fitting_duality_dvr
 import algebra.fitting_duality_tilting
 import algebra.ribet_fitting_block
 import algebra.ribet_first_order
+import algebra.wedderburn_semisimple
+import algebra.pseudocharacter_reps
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -4021,3 +4023,28 @@ import tested_denominators
 #axioms cfk.exists_fock_expansion
 #axioms cfk.cm_section_fock
 #axioms cfk.cm_mono_fock
+
+-- Module 8: Wedderburn–Artin, Brauer–Nesbitt, Taylor–Rouquier–Procesi Pseudocharacters,
+-- Approximating Monoids, Trace Limits & Finite Fiber-Sum Descent (`pchar.*`)
+#axioms pchar.wedderburn_artin
+#axioms pchar.clifford_semiprime
+#axioms pchar.exists_wedderburn
+#axioms pchar.is_trace_nondeg_comp
+#axioms pchar.exists_rep_of_trace
+#axioms pchar.exists_pi_mat_retract
+#axioms pchar.exists_conj_of_trace_eq
+#axioms pchar.entry_as_trace_comb
+#axioms pchar.is_trace_nondeg_twist
+#axioms pchar.exists_cancel_chars
+#axioms pchar.eval_newton_poly
+#axioms pchar.eval_newton_poly_idemp
+#axioms pchar.exists_rep_of_pseudo
+#axioms pchar.real_cauchy_converges
+#axioms pchar.complex_cauchy_converges
+#axioms pchar.is_approximating_monoid_of_mem_closure
+#axioms pchar.tendsto_uniformly_eval
+#axioms pchar.exists_trace_limit
+#axioms pchar.det_one_sub_smul_eq_prod_roots
+#axioms pchar.exists_roots_det_one_sub_smul
+#axioms pchar.exists_dedup_image
+#axioms pchar.finsum_image_eq_zero_of_fibers

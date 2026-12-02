@@ -112,6 +112,7 @@ import modular.class_period_cut
 import modular.cartan_correction_frame
 import modular.finite_source_clearing
 import modular.noncompact_packet_support
+import modular.cartan_class_period_frames
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5480,6 +5481,11 @@ import algebra.projected_period_columns
 #axioms cmat.right_denominator.adelic
 #axioms cmat.represented_finite_gl.common
 #axioms FiniteVacuumPacket.pair_argument_support_cleared
+
+#axioms CartanBlock.period_matrix_value
+#axioms CartanBlock.point_frames.common_pair
+#axioms CartanBlock.class_period_frames
+#axioms CartanBlock.class_period_match.signed
 #axioms csg.aut_mvps_prod
 #axioms csg.aut_mvps_subst_linear
 #axioms csg.aut_mvps_rescale

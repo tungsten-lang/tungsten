@@ -48,6 +48,7 @@ import modular.divided_kernel_cosets
 import modular.vacuum_coset_integral
 import modular.additive_vacuum_integral
 import modular.origin_vacuum_integral
+import modular.divided_lattice_mass
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -4897,3 +4898,13 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.origin_cylinder_value
 #axioms SplitPrincipalPlaces.centered_cell_mass
 #axioms SplitPrincipalPlaces.centered_integral_translate
+
+#axioms SplitPrincipalPlaces.divided_unit_lattice_cut
+#axioms haar_avg.index_indicator
+#axioms SplitPrincipalPlaces.divided_intersection_average
+#axioms SplitPrincipalPlaces.divided_intersection_mass
+#axioms cm_adelic.unit_vacuum_inverse
+#axioms cm_adelic.origin_vacuum_value
+#axioms cm_adelic.divided_vacuum_on_unit
+#axioms complex.weil_overlap_scalar
+#axioms SplitPrincipalPlaces.integrated_vacuum_on_unit

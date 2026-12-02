@@ -84,6 +84,8 @@ import modular.compact_weyl_period_row
 import modular.compact_stabilizer_identity
 import modular.relative_class_blocks
 import modular.class_block_congruence
+import modular.compact_weyl_scalars
+import modular.class_fixed_point_image
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5234,3 +5236,7 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.principal_act
 #axioms SplitPrincipalPlaces.class_block_weight.at_level
 #axioms cm_adelic.represented_left_product
+
+#axioms cthj.usum_smul
+#axioms CompactWeylSection.period_row_smul
+#axioms ClassThetaKernel.fixed_point

@@ -1,0 +1,26 @@
+-- One set of evaluation sites tests equality to every constant on a domain.
+import algebra.finite_function_samples
+
++ FunctionSamples.test_constants (D : α → Prop) (n : ℕ) (e : ℕ → α → ℂ) :
+    ∃ I : FunctionSamples α, I.size≤n+1 ∧ (∀ j<I.size, D (I.point j)) ∧
+      ∀ (v : Vec n) (c : ℂ), (∀ x, D x → period.synthesis n e v x=c) ↔ ∀ j<I.size, period.synthesis n e v (I.point j)=c
+  set g := fun i x => if i=n then complex.one else e i x with hg
+  obtain ⟨I,base⟩ := FunctionSamples.exists_basis D (n+1) g
+  have diff : ∀ (v : Vec n) (c : ℂ) (x : α),
+      period.synthesis (n+1) g (fun i => if i=n then complex.neg c else v i) x=complex.sub (period.synthesis n e v x) c
+    intro v c x; rw [period.synthesis_last,hg,if_pos (by rfl),complex.one_mul]
+    have prefix : period.synthesis n (fun i x => if i=n then complex.one else e i x) v x=period.synthesis n e v x := by
+      unfold period.synthesis; apply csum.congr; intro i ii; rw [if_neg (by omega)]
+    rw [prefix]; ring
+  use I; refine ⟨base.bound,base.domain,?_⟩; intro v c; constructor
+  · intro every j hj; exact every (I.point j) (base.domain j hj)
+  · intro hits x dx
+    have samples : ∀ j<I.size, period.synthesis (n+1) g (fun i => if i=n then complex.neg c else v i) (I.point j)=complex.zero := by
+      intro j hj; rw [diff,hits j hj]; ring
+    have zero := base.detect (fun i => if i=n then complex.neg c else v i) samples x dx
+    rw [diff] at zero
+    calc
+      period.synthesis n e v x=complex.add (complex.sub (period.synthesis n e v x) c) c := by ring
+      _=c := by rw [zero,complex.zero_add]
+
+#axioms FunctionSamples.test_constants

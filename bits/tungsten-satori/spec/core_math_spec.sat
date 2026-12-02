@@ -65,6 +65,8 @@ import modular.divided_packet_preimage
 import modular.finite_packet_cyclicity
 import modular.divided_packet_kernel
 import modular.divided_packet_injective
+import modular.divided_fixed_pullback
+import modular.divided_vacuum_line
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
@@ -5151,3 +5153,10 @@ import algebra.projected_period_columns
 #axioms FiniteVacuumPacket.difference.represented
 #axioms SplitDividedLattice.finite_weil_sub
 #axioms SplitDividedLattice.finite_weil_injective
+
+#axioms FiniteVacuumPacket.signed_mode.act
+#axioms SplitDividedLattice.signed_mode_forward
+#axioms SplitDividedLattice.pullback_fixed_line
+#axioms cm_adelic.matrix_fin_heis_congr
+#axioms SplitDividedLattice.rational_lattice_forward
+#axioms SplitDividedLattice.fixed_line_of_preimage

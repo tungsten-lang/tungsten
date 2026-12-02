@@ -1,0 +1,58 @@
+-- The divided fixed line is determined by one value and signed rational lattice translations.
+import modular.divided_fixed_pullback
+
++ cm_adelic.matrix_fin_heis_congr (d N n r : ℕ) (ok : ctp.field_ok d N) (T X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    let m := n*r in let rep := fun Z => ∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r Z w i) in
+    rep T → rep X → (∀ Z, rep Z → f Z=g Z) → cm_adelic.matrix_fin_heis d N n r T f X=cm_adelic.matrix_fin_heis d N n r T g X
+  intro ft fx equal; set E := cm_field d N with hE
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have both : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r (split_osc.add X T) w i) := by intro i ii; rw [cm_adelic.flatten_add]; unfold cm_adelic.shift; exact cm_finite_phase.represented.add E field _ _ (fx i ii) (ft i ii)
+  unfold cm_adelic.matrix_fin_heis cm_adelic.matrix_heisenberg; rw [equal _ both]
+
++ SplitDividedLattice.rational_lattice_forward (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (fac : L.factors) (a : ℕ → ℂ) :
+    let n := L.rank in let Y := cm_adelic.rational_center d N r a in let T := L.forward_action Y in
+    ctd.lattice d N (n*r) a → cmat.integral_box cfin_place n r (L.inverse_action T)
+  intro la; set n := L.rank with hn; set Y := cm_adelic.rational_center d N r a with hY; set T := L.forward_action Y with hT
+  have flat : cm_adelic.flatten r Y=cm_adelic.diagonal d N a := by rw [hY]; unfold cm_adelic.rational_center; rw [cm_adelic.flatten_unflatten]
+  have iy := (cm_adelic.integral_at_flat cfin_place n r Y).mp (by rw [flat]; exact ctd.lattice_integral d N (n*r) a la)
+  intro w fw i ii j jj; rw [hT,(SplitDividedLattice.inverse_cancels L fac Y w i (by rw [←hn]; exact ii) j).2]; exact iy w fw i ii j jj
+
++ SplitDividedLattice.fixed_line_of_preimage (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (F : FiniteVacuumPacket)
+    (N0 d t : ℕ) (par : cm_params N0 d) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := L.rank in let r := B.columns in let m := n*r in
+    let flat := cm_adelic.flatten r in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let phi := fun W => vac (flat W) in let op := L.finite_weil V B d N beta in let f := F.act d N vac in let out := op (fun W => f (flat W)) in
+    let v := op phi in let o := cm_adelic.zero_matrix in let M := cm_adelic.rational_center d N r in let H := cm_adelic.matrix_fin_heis d N n r in
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → v o≠complex.zero → (∀ X, rep (flat X) → out X=g X) →
+    (∀ a, ctd.lattice d N m a → ∀ X, rep (flat X) → H (L.forward_action (M a)) g X=g X) →
+    ∀ X, rep (flat X) → g X=complex.mul (complex.mul (g o) (complex.inv (v o))) (v X)
+  intro distinct inv fd fc nz pre fixed; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm
+  set flat := (cm_adelic.flatten r : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) with hflat; set vac := cm_adelic.vacuum d N m with hv; set phi := fun W => vac (flat W) with hphi
+  set op := L.finite_weil V B d N beta with hop; set f := F.act d N vac with hf; set h := fun W => f (flat W) with hh; set out := op h with hout; set v := op phi with hvv
+  set M := cm_adelic.rational_center d N r with hM; set H := cm_adelic.matrix_fin_heis d N n r with hH; set o := cm_adelic.zero_matrix with ho
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  have forward := SplitDividedLattice.forward_preserves_represented L E (2*euler_totient N) r nf closed fac star (by rw [←hn]; exact inv); simp only [←hn,←hm,←hflat] at forward
+  have invariant : ∀ a, ctd.lattice d N m a → ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => flat X w i)) → H (L.forward_action (M a)) out X=out X
+    intro a la X fx; set T := L.forward_action (M a) with hT
+    have fy := cm_adelic.rational_center_entries d N n r ok a; simp only [←hm,←hE,←hM,←hflat] at fy
+    have ft := forward (M a) (fy la.1); rw [←hT] at ft
+    have law := cm_adelic.matrix_fin_heis_congr d N n r ok T X out g; simp only [←hm,←hE,←hflat,←hH] at law
+    rw [law ft fx pre,pre X fx,hT]; exact fixed a la X fx
+  have line := SplitDividedLattice.pullback_fixed_line L V B F N0 d t par fac star beta; simp only [←hN,←hn,←hr,←hm,←hE,←hflat,←hv,←hphi,←hop,←hf,←hh,←hout,←hvv,←ho,←hM,←hH] at line
+  set c := f (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) with hc; have source := line distinct inv fd fc nz invariant
+  set scaled := fun W => complex.mul c (phi W) with hs
+  have same : ∀ W, (∀ i<m, cm_finite_phase.represented E (fun w => flat W w i)) → h W=scaled W := by intro W fw; rw [hh,hs,hphi]; exact source (flat W) fw
+  have all : ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => flat X w i)) → g X=complex.mul c (v X)
+    intro X fx; have corn := SplitDividedLattice.finite_weil_congr_represented L V B d N (2*euler_totient N) (by rw [←hE]; exact nf) beta h scaled X; simp only [←hn,←hr,←hm,←hE,←hflat,←hop,←hout] at corn
+    have scale := SplitDividedLattice.finite_weil_scale L V B d N beta c phi X; simp only [←hop,←hvv,←hs] at scale
+    rw [←pre X fx,corn distinct inv fx same,scale]
+  have fo : ∀ i<m, cm_finite_phase.represented E (fun w => flat o w i) := by intro i ii; rw [hflat,ho]; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have read : complex.mul (g o) (complex.inv (v o))=c := by rw [all o fo,complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one]
+  intro X fx; rw [read]; exact all X fx
+
+#axioms cm_adelic.matrix_fin_heis_congr
+#axioms SplitDividedLattice.rational_lattice_forward
+#axioms SplitDividedLattice.fixed_line_of_preimage

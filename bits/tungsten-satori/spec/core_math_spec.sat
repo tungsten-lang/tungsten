@@ -544,6 +544,7 @@ import modular.cm_weil_std_data
 import modular.cm_weil_theta_equivariance
 import modular.cm_kernel_gauge_points
 import modular.cm_weil_scalar
+import modular.cm_kernel_gauge_neighbor
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5990,3 +5991,22 @@ import algebra.projected_period_columns
 
 #axioms SplitPrincipalPlaces.refined_packet_modes
 #axioms SplitPrincipalPlaces.line_named_packet
+#axioms ckgn.rat_frame
+#axioms ckgn.readout_gl
+#axioms ckgn.lmul_unitary
+#axioms ckgn.target_alg
+#axioms ckgn.source_ok
+#axioms ckgn.target_ok
+#axioms ckgn.target_exists
+#axioms ckgn.ud_ne_zero
+#axioms ckgn.raises_everywhere_of_tests
+#axioms ckgn.test_two
+#axioms ckgn.raises_everywhere
+#axioms ckgn.test_charges
+#axioms ckgn.raises_everywhere_charges
+#axioms ckgn.nbr_unitary
+#axioms ckgn.nbr_rep
+#axioms ckgn.nbr_readout
+#axioms ckgn.v_nbr_entry
+#axioms ckgn.diag_weight_nbr
+#axioms ckgn.neighbor

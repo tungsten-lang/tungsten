@@ -1,0 +1,94 @@
+-- A metric frame supplies independent defining rows and a metric for intersections.
+import algebra.column_variation_rank
+import algebra.restricted_frame
+
+-> MetricFrame.residual_rows (F : MetricFrame) (i k : ℕ) : ℂ :=
+  complex.sub (cmat.id k i) (cmat.mul F.dim F.basis F.coordinate_matrix k i)
+
++ MetricFrame.residual_read (F : MetricFrame) (k : ℕ) (kk : k<F.ambient) (v : Vec F.ambient) :
+    period.synthesis F.ambient F.residual_rows v k=complex.sub (v k) (F.project v k)
+  set A := cmat.mul F.dim F.basis F.coordinate_matrix with hA
+  have l := cmat.mul_id_left F.ambient (fun i (_ : ℕ) => v i) k 0 kk; unfold cmat.mul at l
+  have c : cmat.apply F.ambient F.coordinate_matrix v=F.coordinates v := by funext i; exact MetricFrame.coordinate_matrix_apply F v i
+  have r : cmat.apply F.ambient A v k=F.project v k := by rw [hA,cmat.apply_mul_fun,c]; rfl
+  unfold period.synthesis MetricFrame.residual_rows; rw [←hA,←r,←l]; unfold cmat.apply
+  rw [←csum.sub]; apply csum.congr; intro i ii; ring
+
++ MetricFrame.defining_rows (F : MetricFrame) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) :
+    ∃ I : FunctionSamples ℕ, I.size+F.dim=F.ambient ∧ (∀ k<I.size, I.point k<F.ambient) ∧
+      (∀ v : Vec F.ambient, F.contains v ↔ ∀ k<I.size, period.synthesis F.ambient F.residual_rows v (I.point k)=complex.zero)
+  set n := F.ambient with hn; set dom := fun k => k<n with hd
+  set point := fun v k => period.synthesis n F.residual_rows v k=complex.zero with hp
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel n F.residual_rows dom F.metric pd point (by intro k kk v; rw [hp])
+  set H := I.nullspace n F.residual_rows F.metric with hH
+  have same : ∀ v : Vec n, F.contains v ↔ ∀ k, dom k → point v k
+    intro v; rw [MetricFrame.mem_iff_project_eq F reg v,hd,hp,←hn]; constructor
+    · intro eq k kk; rw [hn,MetricFrame.residual_read F k (by rw [←hn]; exact kk) v,eq k kk,complex.sub_self]
+    · intro eq k kk; have z := eq k kk; rw [hn,MetricFrame.residual_read F k (by rw [←hn]; exact kk) v] at z; exact (cfs.eq_of_sub_eq_zero _ _ z).symm
+  have dim := sol.dimension; have cont := sol.contains; have amb := sol.ambient; have regular := sol.regular; simp only [←hH] at dim cont amb regular
+  have le := MetricFrame.dim_le_of_contains F H (by rw [amb,hn]) reg (by intro j jj; exact (cont _).mpr ((same _).mp (MetricFrame.basis_mem F j jj)))
+  have ge := MetricFrame.dim_le_of_contains H F (by rw [amb,hn]) regular (by intro j jj; exact (same _).mpr ((cont _).mp (MetricFrame.basis_mem H j jj)))
+  use I; refine ⟨by omega,?_,?_⟩
+  · intro k kk; have inside := sol.basis.domain k kk; rw [hd] at inside; exact inside
+  · intro v; rw [same,sol.test v,hp]
+
+prop_structure MetricFrame.is_intersection (S F H : MetricFrame) :=
+  ambient : S.ambient=F.ambient
+  metric : S.metric=F.metric
+  regular : S.regular
+  left_dim : S.dim≤F.dim
+  right_dim : S.dim≤H.dim
+  dimension : F.dim+H.dim≤S.dim+F.ambient
+  contains : ∀ v : Vec F.ambient, S.contains v ↔ F.contains v ∧ H.contains v
+
+-> MetricFrame.intersection (F H : MetricFrame) : MetricFrame :=
+  choice (fun S : MetricFrame => S.is_intersection F H)
+
++ MetricFrame.intersection_exists (F H : MetricFrame) (ambient : H.ambient=F.ambient) (fr : F.regular) (hr : H.regular)
+    (pd : cmat.is_pd F.ambient F.metric) (hd : cmat.is_pd H.ambient H.metric) :
+    ∃ S : MetricFrame, S.is_intersection F H
+  obtain ⟨I,count,active,eq⟩ := MetricFrame.defining_rows H hr hd
+  set row := fun k i => H.residual_rows i (I.point k) with hrw
+  obtain ⟨S,am,met,reg,ub,lb,mem⟩ := MetricFrame.restrict_readings F fr pd row I.size
+  have same : ∀ v : Vec F.ambient, S.contains v ↔ F.contains v ∧ H.contains v
+    intro v; rw [mem,eq v]; unfold period.synthesis; rw [ambient,hrw]
+  have small := MetricFrame.dim_le_of_contains S H (by rw [am,ambient]) reg (by intro j jj; exact ((same _).mp (MetricFrame.basis_mem S j jj)).2)
+  rw [ambient] at count; use S; exact ⟨am,met,reg,ub,small,(by omega),same⟩
+
++ MetricFrame.intersection_spec (F H : MetricFrame) (ambient : H.ambient=F.ambient) (fr : F.regular) (hr : H.regular)
+    (pd : cmat.is_pd F.ambient F.metric) (hd : cmat.is_pd H.ambient H.metric) : (F.intersection H).is_intersection F H
+  unfold MetricFrame.intersection; exact choice.spec (fun S : MetricFrame => S.is_intersection F H) (MetricFrame.intersection_exists F H ambient fr hr pd hd)
+
+-- Intersect a family of conditions presented by frames with a common codimension bound.
++ MetricFrame.finite_intersection (n : ℕ) (G : Mat n n) (pd : cmat.is_pd n G) (condition : ℕ → Vec n → Prop) (cost count : ℕ) :
+    (∀ j<count, ∃ H : MetricFrame, H.ambient=n ∧ H.metric=G ∧ H.regular ∧ n≤H.dim+cost ∧ ∀ v : Vec n, H.contains v ↔ condition j v) →
+    ∃ F : MetricFrame, F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim≤n ∧ n≤F.dim+count*cost ∧
+      (∀ v : Vec n, F.contains v ↔ ∀ j<count, condition j v)
+  induction count with zero k ih cases
+  · set F := MetricFrame.mk n n G cmat.id with hF
+    have am : F.ambient=n := by rw [hF]; rfl
+    have di : F.dim=n := by rw [hF]; rfl
+    have met : F.metric=G := by rw [hF]; rfl
+    have id : ∀ v : Vec n, ∀ i<n, F.synthesize v i=v i := by intro v i ii; rw [hF]; unfold MetricFrame.synthesize; exact cmat.apply_id_m50 n v i ii
+    have reg : F.regular
+      apply MetricFrame.regular_of_independent F (by rw [am,met]; exact pd)
+      intro v zero i ii; rw [am] at zero; rw [di] at ii; have z := zero i ii; rw [id v i ii] at z; exact z
+    use F; refine ⟨am,met,reg,by rw [di]; omega,by rw [di]; omega,?_⟩
+    intro v; constructor
+    · intro mem j jj; omega
+    · intro all; use v; intro i ii; rw [am] at ii; exact (id v i ii).symm
+  · obtain ⟨F,am,met,fr,ub,lb,old⟩ := ih (by intro j jj; exact cases j (by omega))
+    obtain ⟨H,ha,hm,hr,hl,one⟩ := cases k (by omega); set J := F.intersection H with hJ
+    have meet := MetricFrame.intersection_spec F H (by rw [am,ha]) fr hr (by rw [am,met]; exact pd) (by rw [ha,hm]; exact pd)
+    rw [←hJ] at meet; have dim := meet.dimension; rw [am] at dim
+    use J; refine ⟨by rw [meet.ambient,am],by rw [meet.metric,met],meet.regular,by have cap:=meet.left_dim; omega,?_,?_⟩
+    · have step : (k+1)*cost=k*cost+cost := by ring; rw [succ_eq_add_one.nat,step]; omega
+    · intro v; rw [meet.contains v,old v,one v]; constructor
+      · intro both j jj; by_cases early : j<k; exact both.1 j early; have eq : j=k := by omega; rw [eq]; exact both.2
+      · intro all; exact ⟨by intro j jj; exact all j (by omega),all k (by omega)⟩
+
+#axioms MetricFrame.intersection_spec
+#axioms MetricFrame.finite_intersection
+#axioms MetricFrame.residual_read
+#axioms MetricFrame.defining_rows
+#axioms MetricFrame.intersection_exists

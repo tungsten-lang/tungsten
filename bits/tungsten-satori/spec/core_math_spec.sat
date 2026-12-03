@@ -55,6 +55,7 @@ import modular.divided_weil_support
 import modular.named_weil_projection
 import modular.cm_rational_vacuum_transport
 import modular.cm_packet_theta_jets
+import modular.relative_class_support
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
@@ -3926,6 +3927,14 @@ import algebra.projected_period_columns
 #axioms clus.arch_matrix.hom_gauge
 #axioms cwee.theta_inv.packet_transport
 #axioms cwee.theta_inv.packet_transport_normalized
+#axioms FiniteVacuumPacket.relative_class_support
+#axioms cmat.inverse_clear_compact_right
+#axioms cmat.represented_matrices.clear
+#axioms cmat.class_lattice.multiple
+#axioms cthj.usum.restrict_support
+#axioms CompactWeylSection.period_row.restrict_support
+#axioms cmat.represented_finite_gl.inverse_entries
+#axioms TamePlaceList.row_matrix.represented
 #axioms complex.weil_index_row
 #axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
 #axioms complex.indexed_multipliers_agree

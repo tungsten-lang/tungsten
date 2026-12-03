@@ -151,6 +151,7 @@ import modular.cm_unitary_block_sum
 import modular.cm_theta_place_vacuum
 import modular.cm_weil_block_packets
 import modular.cm_weil_compact_transport
+import modular.cm_weil_local_sources
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6181,3 +6182,14 @@ import algebra.projected_period_columns
 #axioms cwop.omega.normalized_hom_source_mul
 #axioms SplitPrincipalPlaces.lift_represented
 #axioms FiniteVacuumPacket.value_finite_local
+
+#axioms cwop.local_sources.zero
+#axioms cwop.local_sources.translate
+#axioms cwop.omega_from_local_sources.csum
+#axioms cwop.omega_from_local_sources.represented_congr
+#axioms cwop.omega_from_local_sources.heisenberg
+#axioms cwop.omega_from_local_sources.agrees
+#axioms cwop.omega_from_local_sources.vacuum
+#axioms cm_adelic.hom_action.inverse_rows
+#axioms SplitDividedLattice.local_weil.flat
+#axioms SplitDividedLattice.local_weil.intertwiner

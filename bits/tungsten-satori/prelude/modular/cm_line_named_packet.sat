@@ -1,0 +1,158 @@
+-- Join the tame inclusion with the square-prime finite name.
+import modular.squared_schrodinger_name
+import modular.box_product_name
+import modular.line_residue_arithmetic
+
++ SplitPrincipalPlaces.refined_packet_modes (V : SplitPrincipalPlaces) (N0 d s n r : ℕ) (piG : ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (entries : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d (cm_N1 N0 s) (X (V.place k) i j))
+    (fam : ∀ t<n*r, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun v => cm_adelic.flatten r X v t))
+    (apart : ∀ k<V.count, ¬V.field_places.supported (cm_field d (cm_N1 N0 s)) (cm_conj_place (V.place k)))
+    (active : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1) (sample : ℕ → ℂ) :
+    let N := cm_N1 N0 s in let m := n*r in
+    (V.refined_packet d N m sample).schrodinger_modes d N (cm_adelic.flatten r X)=
+      sample (V.square_point n r (fun k => X (V.place k)))
+  set B := DividedBlock.mk n 0 r (fun i => i) (fun i => i) with hB
+  have rows : B.large+B.small=n := by rw [hB]; simp
+  have cols : B.columns=r := by rw [hB]; rfl
+  have frame : V.sample_frame B=V.square_frame n r := by unfold SplitPrincipalPlaces.sample_frame SplitPrincipalPlaces.square_frame; rw [rows,cols]
+  have modes := SplitPrincipalPlaces.squared_sample_name V B N0 d s piG par split pi_mem distinct X (by rw [rows,cols]; exact entries) sample
+  rw [frame,rows,cols] at modes
+  have yes : V.chosen_box (n*r) (cm_adelic.flatten r X)
+    unfold SplitPrincipalPlaces.chosen_box; intro k kk a aa
+    have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at aa; omega
+    unfold cm_adelic.flatten; exact active k kk (a/r) ((div_lt_iff_lt_mul.nat a n r rp).mpr aa) (a%r) (mod_lt.nat a r rp)
+  set N := cm_N1 N0 s with hN; set F := V.refined_packet d N (n*r) sample with hF
+  have loc := SplitPrincipalPlaces.refined_packet_localized V N0 d s (n*r) piG par sample (by rw [←hN]; exact split); rw [←hN,←hF] at loc
+  have local : F.localized (cm_field d N) (V.field_places.supported (cm_field d N))
+    refine ⟨loc.positive,loc.family,?_⟩
+    intro h hh b bb w off
+    have no : ¬∃ k : ℕ, V.dual_index (cm_field d N) w k := by intro yes; apply off; exact yes
+    rw [hF]; change V.refined_center d N (n*r) h w b=complex.zero
+    unfold SplitPrincipalPlaces.refined_center; rw [if_neg no]
+  have dim : F.coordinates=n*r := by rw [hF]; rfl
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have valid : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have fam0 : ∀ t<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => cm_adelic.flatten r X v t) := by rw [dim]; exact fam
+  have comb := FiniteVacuumPacket.chosen_name_on F V d N nf local distinct apart (cm_adelic.flatten r X) (cm_adelic.flatten r X) fam0 (by intro k kk a aa; rfl) valid
+  rw [dim,if_pos yes] at comb; rw [←comb]
+  rw [if_pos active] at modes
+  unfold MetricFrame.sample_value cmat.apply at modes
+  have count : F.terms=(V.square_frame n r).dim := by rw [hF]; rfl
+  have coeff : F.coefficient=(V.square_frame n r).coordinates sample := by rw [hF]; rfl
+  have center : F.center=V.refined_center d N (n*r) := by rw [hF]; rfl
+  unfold FiniteVacuumPacket.schrodinger_comb; rw [dim,count,coeff,center,←modes]
+  apply csum.congr; intro h hh; exact complex.mul_comm _ _
+
+#axioms SplitPrincipalPlaces.refined_packet_modes
+
++ SplitPrincipalPlaces.line_named_packet (V : SplitPrincipalPlaces) (Q : TamePlaceList) (N0 d s n carry offset fixed : ℕ) (piG : ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ) (T : FiniteVacuumPacket) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let r := fixed+carry in let m := n*r in
+    (∀ k<Q.count, cfin_place (Q.place k)) →
+    (∀ k<V.count, ∀ j<V.count, cnf_same E (V.place k) (V.place j) → k=j) →
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) →
+    T.coordinates=m → T.localized E (Q.supported E) →
+    (∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ t<m, cm_finite_phase.family E (fun v => cm_adelic.flatten r X v t)) →
+      (∀ k<Q.count, ∀ i<n, ∀ j<fixed, Q.place k (X (Q.place k) i j)≤1) →
+      T.schrodinger_modes d N (cm_adelic.flatten r X)=
+        (if ∀ k<Q.count, ∀ i<n, ∀ j<fixed, nfres.cong (Q.place k) (X (Q.place k) i j) (cmat.nat_entry (cmat.line_inclusion offset fixed i j)) then complex.one else complex.zero)) →
+    ∃ F : FiniteVacuumPacket, F.coordinates=m ∧ F.localized E (V.named Q d N) ∧
+      (∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase h z=cm_adelic.translate_phase d N F.coordinates (F.center h) z) ∧
+      (∃ q : ℕ, 1≤q ∧ F.centers_cleared q) ∧
+      ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ t<m, cm_finite_phase.family E (fun v => cm_adelic.flatten r X v t)) →
+        (if cmat.integral_box cfin_place n r X then F.schrodinger_modes d N (cm_adelic.flatten r X) else complex.zero)=
+          V.line_test_function Q n carry offset fixed X u chi
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set r := fixed+carry with hr; set m := n*r with hm
+  intro qp distinct apart td tl tame
+  set Q0 := TamePlaceList.mk 0 (fun _ _ => 0) with hQ0
+  set sample := fun b => V.line_residue_datum Q0 n carry offset fixed (V.square_digit n r b) (fun _ _ _ => complex.zero) u chi with hs
+  set H := V.refined_packet d N m sample with hH; set F := V.refined_tensor T d N m sample with hF
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have split0 : V.at_split d (cm_N1 N0 s) piG := by rw [←hN]; exact split
+  have vp : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have pol := SplitPrincipalPlaces.polarized_union V Q d N closed vp qp apart; rw [←hE] at pol
+  have hl := SplitPrincipalPlaces.refined_packet_localized V N0 d s m piG par sample split0; rw [←hN,←hE,←hH] at hl
+  have hl0 : H.localized E (V.field_places.supported E)
+    refine ⟨hl.positive,hl.family,?_⟩; intro h hh i ii w off
+    have no : ¬∃ k : ℕ, V.dual_index E w k := by intro yes; apply off; exact yes
+    rw [hH]; change V.refined_center d N m h w i=complex.zero
+    unfold SplitPrincipalPlaces.refined_center; rw [←hE,if_neg no]
+  have hd : H.coordinates=m := by rw [hH]; rfl
+  have fd : F.coordinates=m := by rw [hF]; rfl
+  have phys : ∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase h z=cm_adelic.translate_phase d N F.coordinates (F.center h) z := by intro h hh z; rw [hF]; rfl
+  have f_loc := SplitPrincipalPlaces.refined_tensor_localized V T N0 d s m piG par sample (Q.supported E)
+  rw [←hN,←hE,←hF] at f_loc
+  have named : V.named Q d N=(fun w => V.supported d N w ∨ Q.supported E w)
+    funext w; unfold SplitPrincipalPlaces.named; rw [hE]
+  have fl : F.localized E (V.named Q d N) := by rw [named]; exact f_loc split td tl
+  have den := SplitPrincipalPlaces.refined_tensor_denominator V T N0 d s m piG par split0 td tl.positive (by rw [←hN,←hE]; exact tl.family)
+  rw [←hN] at den; obtain ⟨q,qpos,clear⟩ := den
+  use F; refine ⟨fd,fl,phys,⟨q,qpos,by rw [hF]; exact clear sample⟩,?_⟩
+  intro X fam; unfold SplitPrincipalPlaces.line_test_function; rw [←hr]
+  by_cases int : cmat.integral_box cfin_place n r X
+  · rw [if_pos int,if_pos int]
+    set z := cm_adelic.flatten r X with hz
+    have splitapart : ∀ k<V.count, ¬V.field_places.supported E (cm_conj_place (V.place k))
+      intro k kk bad
+      have inV : V.field_places.supported E (V.place k) := ⟨k,kk,cnf_same.refl E (V.place k)⟩
+      exact pol (V.place k) (by left; exact inV) (by left; exact bad)
+    have fm := fam; rw [hz] at fam
+    have ent : ∀ k<V.count, ∀ i<n, ∀ j<r, E (X (V.place k) i j)
+      intro k kk i ii j jj
+      have up := mul_le_mul_right.nat r (i+1) n (by omega)
+      have lt : i*r+j<m := by rw [hm]; nlinarith
+      have val := (fm (i*r+j) lt).mem (V.place k) (vp k kk)
+      have qr := div_mod_unique.nat (i*r+j) r i j (by ring) jj
+      rw [hz] at val; unfold cm_adelic.flatten at val; rw [←qr.1,←qr.2] at val; exact val
+    have both := FiniteVacuumPacket.pair_name d N m H T (V.field_places.supported E) (Q.supported E) ok.prime ok.d4 ok.N1_pos ok.not_dvd
+      (by rw [←hE]; exact hl0) (by rw [←hE]; exact tl) hd td pol z (by rw [←hE]; exact fm)
+    have form : F=FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else T) := by rw [hF,hH]; rfl
+    rw [←form] at both; rw [both,hz]
+    have sample_at := SplitPrincipalPlaces.refined_packet_modes V N0 d s n r piG par split0 (by rw [←hN,←hE]; exact pi_mem)
+    rw [←hN,←hE,←hm] at sample_at
+    have squares := sample_at distinct X ent fam splitapart (by intro k kk i ii j jj; exact int (V.place k) (vp k kk) i ii j jj) sample
+    rw [←hH] at squares; rw [squares,tame X fam (by intro k kk i ii j jj; exact int (Q.place k) (qp k kk) i ii j (by rw [hr]; omega)),hs]
+    unfold SplitPrincipalPlaces.line_field_datum; rw [←hr]
+    set W := fun k => X (Q.place k) with hW
+    set D := V.field_digits n r X with hD
+    set b := V.square_point n r (fun k => X (V.place k)) with hb
+    have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have h:=(split.valid k kk).1.1; omega
+    have digits : ∀ k<V.count, ∀ i<n, ∀ j<r, V.square_digit n r b k i j%(V.prime k*V.prime k)=D k i j%(V.prime k*V.prime k)
+      intro k kk i ii j jj; have enc : b=V.square_encode n r D := by rw [hb,hD]; rfl
+      have a := (SplitPrincipalPlaces.square_digit_spec V n r b D pos k kk i ii j jj).2
+      rw [enc,a,mod_mod.nat]
+    have from_digits := SplitPrincipalPlaces.line_residue_datum_congr V Q0 n carry offset fixed (V.square_digit n r b) D (fun _ _ _ => complex.zero) (fun _ _ _ => complex.zero) u chi
+    rw [←hr] at from_digits
+    have none : ∀ k<Q0.count, False := by intro k kk; rw [hQ0] at kk; change k<0 at kk; omega
+    rw [from_digits (by intro k kk; exfalso; exact none k kk) digits (by intro k kk; exfalso; exact none k kk)]
+    set P := fun k i j => nfres.cong (Q.place k) (W k i j) (cmat.nat_entry (cmat.line_inclusion offset fixed i j)) with hP
+    set S := fun k i j => D k i j%(V.prime k*V.prime k)=cmat.line_inclusion offset fixed i j%(V.prime k*V.prime k) with hS
+    have mask0 : V.line_residue_fixed Q0 n offset fixed D (fun _ _ _ => complex.zero) ↔ (∀ i<n, ∀ j<fixed, ∀ k<V.count, S k i j)
+      constructor
+      · intro h i ii j jj k kk; rw [hS]; exact (h i ii j jj).1 k kk
+      · intro h i ii j jj; refine ⟨?_,?_⟩
+        · intro k kk; have value := h i ii j jj k kk; rw [hS] at value; exact value
+        · intro k kk; exfalso; exact none k kk
+    have mask : V.line_residue_fixed Q n offset fixed D W ↔ (∀ i<n, ∀ j<fixed, ∀ k<V.count, S k i j) ∧ (∀ k<Q.count, ∀ i<n, ∀ j<fixed, P k i j)
+      constructor
+      · intro h; exact ⟨by intro i ii j jj k kk; rw [hS]; exact (h i ii j jj).1 k kk,by intro k kk i ii j jj; rw [hP]; exact (h i ii j jj).2 k kk⟩
+      · intro h i ii j jj; refine ⟨?_,?_⟩
+        · intro k kk; have value := h.1 i ii j jj k kk; rw [hS] at value; exact value
+        · intro k kk; have value := h.2 k kk i ii j jj; rw [hP] at value; exact value
+    have tame_mask : (∀ k<Q.count, ∀ i<n, ∀ j<fixed, P k i j) ↔ (∀ k<Q.count, ∀ i<n, ∀ j<fixed, nfres.cong (Q.place k) (X (Q.place k) i j) (cmat.nat_entry (cmat.line_inclusion offset fixed i j))) := by rw [hP,hW]
+    unfold SplitPrincipalPlaces.line_residue_datum; rw [mask0,mask,←tame_mask]
+    by_cases a : ∀ i<n, ∀ j<fixed, ∀ k<V.count, S k i j <;> by_cases b : ∀ k<Q.count, ∀ i<n, ∀ j<fixed, P k i j
+    · rw [if_pos a,if_pos b,if_pos ⟨a,b⟩,complex.mul_one]
+    · rw [if_pos a,if_neg b,if_neg (by intro h; exact b h.2),complex.mul_zero]
+    · rw [if_neg a,if_pos b,if_neg (by intro h; exact a h.1),complex.zero_mul]
+    · rw [if_neg a,if_neg b,if_neg (by intro h; exact a h.1),complex.zero_mul]
+  · rw [if_neg int,if_neg int]
+
+#axioms SplitPrincipalPlaces.line_named_packet

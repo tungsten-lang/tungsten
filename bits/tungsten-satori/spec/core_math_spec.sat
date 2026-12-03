@@ -144,6 +144,7 @@ import number_theory.u1_residue_lift
 import modular.finite_u1_character
 import modular.weil_packet_sources
 import modular.tame_rectangular_name
+import modular.cm_line_named_packet
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5986,3 +5987,6 @@ import algebra.projected_period_columns
 
 #axioms TameFourierChart.coordinate_packet_spec
 #axioms TameFourierChart.rectangular_name
+
+#axioms SplitPrincipalPlaces.refined_packet_modes
+#axioms SplitPrincipalPlaces.line_named_packet

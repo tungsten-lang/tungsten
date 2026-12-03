@@ -571,6 +571,7 @@ import modular.cm_weil_exact_equivariance
 import modular.cm_signed_weil_tests
 import modular.cm_hermitian_split
 import modular.cm_weil_finite_cocycle
+import modular.cm_mixed_slices
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6429,3 +6430,15 @@ import algebra.projected_period_columns
 #axioms gcoh.hilbert90_cyclic
 #axioms gcoh.tate_index_formula_norm
 #axioms gcoh.coker_ker_index_local_units
+#axioms cmsl.xy_xc_yc
+#axioms cmsl.theta_slices
+#axioms cmsl.theta_gen_act
+#axioms cmsl.parabolic_xy
+#axioms cmsl.parabolic_yc
+#axioms cmsl.nplus_coeffs
+#axioms cmsl.levi_coeffs
+#axioms cmsl.law_of_scalar
+#axioms cmsl.modulus_of_plancherel
+#axioms cmsl.theta_inv_of_law
+#axioms cmsl.theta_W_parabolic
+#axioms cmsl.theta_W_parabolic_arch

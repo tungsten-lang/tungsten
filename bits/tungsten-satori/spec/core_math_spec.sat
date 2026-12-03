@@ -547,6 +547,7 @@ import modular.cm_weil_theta_equivariance
 import modular.cm_kernel_gauge_points
 import modular.cm_weil_scalar
 import modular.cm_kernel_gauge_neighbor
+import modular.cm_weil_kappa
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6018,3 +6019,16 @@ import algebra.projected_period_columns
 #axioms cwop.apply_negative_packet
 #axioms SplitPrincipalPlaces.singleton_line_test
 #axioms SplitPrincipalPlaces.singleton_packet
+#axioms cwka.kappa_spec
+#axioms cwka.kappa_unique
+#axioms cwka.kappa_at_zero
+#axioms cwka.kappa_inv
+#axioms cwka.kappa_compact
+#axioms cwka.kappa_involution
+#axioms cwka.kappa_involution_padic
+#axioms cwka.kappa_involution_abs
+#axioms cwka.transport_unit_involution
+#axioms cwka.kappa_mul_compact_left
+#axioms cwka.kappa_mul_compact_right
+#axioms cwka.kappa_sq_of_adj
+#axioms cwka.kappa_pm_of_adj

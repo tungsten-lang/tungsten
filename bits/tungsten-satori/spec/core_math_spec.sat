@@ -577,6 +577,7 @@ import modular.cm_weil_cocycle_trivial
 import modular.cm_lattice_index_count
 import modular.cm_mixed_zero_term
 import modular.cm_weil_unitarity
+import modular.cm_split_weil_operator
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6544,3 +6545,18 @@ import algebra.projected_period_columns
 #axioms cwun.sigma_one_of_pos
 #axioms cwun.omega_mul_exact_of_pos
 #axioms cwun.Om_mul_exact_of_pos
+#axioms cswo.bw_mv
+#axioms cswo.omega_heis
+#axioms cswo.sources_heis
+#axioms cswo.heis_comp
+#axioms cswo.omega_parabolic
+#axioms cswo.zt_comm
+#axioms cswo.theta_W_parabolic
+#axioms cswo.nplus_data
+#axioms cswo.levi_data
+#axioms cswo.omega_vac_class
+#axioms cswo.theta_W_nplus
+#axioms cswo.theta_W_levi
+#axioms cswo.mixed_permute
+#axioms cswo.levi_phase
+#axioms cswo.phase_eq

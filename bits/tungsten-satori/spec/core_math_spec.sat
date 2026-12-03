@@ -137,6 +137,7 @@ import modular.two_sided_finite_support
 import modular.constant_theta_datum
 import modular.weil_source_packet
 import modular.cm_hom_weil_action
+import modular.cm_weil_saturation
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5846,3 +5847,18 @@ import algebra.projected_period_columns
 #axioms cm_adelic.left_unitary.right
 #axioms cmat.kronecker_val_gl
 #axioms cm_adelic.hom_action.compact
+
+#axioms cmat.val_saturator.inverse_integral
+#axioms cmat.val_saturator.det_val
+#axioms cmat.val_saturator.diagonal
+#axioms cmat.val_saturator.change_basis
+#axioms cmat.val_saturator.exists_local
+#axioms cmat.val_saturator.det_val_of_smith
+#axioms cmat.val_saturator.of_integral
+#axioms cmat.saturation_det_val.spec
+#axioms cmat.saturation_det_val.bounds
+#axioms cmat.saturation_det_val.of_integral
+#axioms cmat.saturation_det_val.finite_gl
+
+#axioms cmat.val_saturator.exists_field
+#axioms cmat.saturation_det_val.field_value

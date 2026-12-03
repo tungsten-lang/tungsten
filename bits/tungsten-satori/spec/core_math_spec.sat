@@ -150,6 +150,7 @@ import modular.cm_singleton_named_packet
 import modular.cm_unitary_block_sum
 import modular.cm_theta_place_vacuum
 import modular.cm_weil_block_packets
+import modular.cm_weil_compact_transport
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6162,3 +6163,21 @@ import algebra.projected_period_columns
 #axioms cwop.omega.box_product
 #axioms FiniteVacuumPacket.value_box_product
 #axioms cwop.omega.normalized_physical_box_product
+
+#axioms cmat.saturation_det_val.compact_left
+#axioms cmat.saturation_det_val.compact_right
+#axioms cwop.saturation_product.same_local
+#axioms cwop.saturation_product.compact_left
+#axioms cwop.saturation_product.compact_right
+#axioms cwop.act_scalar.compact_factors
+#axioms cwop.omega.normalized_act_left
+#axioms cwop.omega.normalized_act_right
+#axioms cwop.mv_matrix_congr
+#axioms cwop.sources.matrix_congr
+#axioms cwop.omega.matrix_congr
+#axioms cwop.saturation_product.matrix_congr
+#axioms cwop.act_scalar.matrix_congr
+#axioms cm_adelic.hom_action.source_mul
+#axioms cwop.omega.normalized_hom_source_mul
+#axioms SplitPrincipalPlaces.lift_represented
+#axioms FiniteVacuumPacket.value_finite_local

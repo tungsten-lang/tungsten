@@ -572,6 +572,7 @@ import modular.cm_signed_weil_tests
 import modular.cm_hermitian_split
 import modular.cm_weil_finite_cocycle
 import modular.cm_mixed_slices
+import modular.cm_arch_weil_parabolic
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6442,3 +6443,17 @@ import algebra.projected_period_columns
 #axioms cmsl.theta_inv_of_law
 #axioms cmsl.theta_W_parabolic
 #axioms cmsl.theta_W_parabolic_arch
+#axioms cawp.levi_mult_value
+#axioms cawp.levi_mult_pos
+#axioms cawp.ymult_phase
+#axioms cawp.lmult_phase
+#axioms cawp.bact_bact
+#axioms cawp.levi_op_mul
+#axioms cawp.unip_op_add
+#axioms cawp.levi_unip_conj
+#axioms cawp.real_image_apply
+#axioms cawp.relative_trace_eq
+#axioms cawp.phase_product
+#axioms cawp.qform_rat
+#axioms cawp.theta_Y_levi
+#axioms cawp.theta_Y_unip

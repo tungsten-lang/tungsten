@@ -152,6 +152,7 @@ import modular.cm_theta_place_vacuum
 import modular.cm_weil_block_packets
 import modular.cm_weil_compact_transport
 import modular.cm_weil_local_sources
+import modular.cm_weil_stabilizer
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6195,6 +6196,12 @@ import algebra.projected_period_columns
 #axioms cm_adelic.hom_action.inverse_rows
 #axioms SplitDividedLattice.local_weil.flat
 #axioms SplitDividedLattice.local_weil.intertwiner
+
+#axioms cwop.omega.compact_stabilizer
+#axioms cm_adelic.hom_action.left_rows
+#axioms cm_adelic.hom_action.left_rows_mul
+#axioms SplitDividedLattice.omega_packet_stabilizer
+#axioms cwop.omega.finite_local
 #axioms ctcu.theta_vac_even
 #axioms ctcu.theta_tw_even
 #axioms ctcu.star_parity

@@ -148,6 +148,7 @@ import modular.cm_line_named_packet
 import modular.cm_negative_weil_packet
 import modular.cm_singleton_named_packet
 import modular.cm_unitary_block_sum
+import modular.cm_theta_place_vacuum
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6039,3 +6040,5 @@ import algebra.projected_period_columns
 #axioms cmat.identity_represented
 #axioms cm_adelic.left_unitary.block_diag
 #axioms cmat.block_diag_represented
+
+#axioms ctd.pull_places.vacuum

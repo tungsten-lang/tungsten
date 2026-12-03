@@ -130,6 +130,7 @@ import modular.schur_tensor_coordinates
 import algebra.simultaneous_integer_completions
 import modular.integral_positive_tests
 import modular.split_carrier_trace
+import modular.line_residue_arithmetic
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5652,3 +5653,22 @@ import algebra.projected_period_columns
 #axioms cmat.line_seed_tail
 #axioms ccm_count.abs_sum_le
 #axioms SplitPrincipalPlaces.line_datum_abs_le
+
+#axioms SplitPrincipalPlaces.square_scale_one
+#axioms SplitPrincipalPlaces.square_character.power
+#axioms SplitPrincipalPlaces.square_character.torsion
+#axioms SplitPrincipalPlaces.line_residue_datum_integer
+#axioms SplitPrincipalPlaces.line_residue_trace_reduced
+#axioms SplitPrincipalPlaces.line_residue_datum_aut
+#axioms SplitPrincipalPlaces.line_residue_datum_arithmetic
+#axioms SplitPrincipalPlaces.line_datum_arithmetic
+#axioms SplitPrincipalPlaces.line_residue_datum_congr
+#axioms SplitPrincipalPlaces.field_digits_spec
+#axioms SplitPrincipalPlaces.field_digits_integer
+#axioms SplitPrincipalPlaces.line_field_datum_integer
+#axioms SplitPrincipalPlaces.line_field_datum_determined
+#axioms SplitPrincipalPlaces.square_trace_character_law
+#axioms SplitPrincipalPlaces.square_trace_character_axis
+#axioms SplitPrincipalPlaces.square_trace_character_axis_inj
+#axioms SplitPrincipalPlaces.line_test_function_integer
+#axioms SplitPrincipalPlaces.line_test_function_arithmetic

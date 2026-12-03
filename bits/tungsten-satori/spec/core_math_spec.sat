@@ -53,6 +53,7 @@ import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
 import modular.divided_weil_support
 import modular.named_weil_projection
+import modular.cm_rational_vacuum_transport
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
@@ -3904,6 +3905,15 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.selected_value.weil_push
 #axioms SplitPrincipalPlaces.divided_name_packet.source_coordinate
 #axioms SplitPrincipalPlaces.divided_name_packet.projected_value
+#axioms cm_adelic.vacuum_translate.center_finite_congr
+#axioms cm_adelic.vacuum_translate.rational_center
+#axioms FiniteVacuumPacket.rational_comb
+#axioms cwop.rational_translate_theta_transport.exists
+#axioms FiniteVacuumPacket.theta_transport
+#axioms cwop.sources.represented_congr
+#axioms FiniteVacuumPacket.theta_transport_arch
+#axioms SplitPrincipalPlaces.divided_name_packet.represented
+#axioms FiniteVacuumPacket.theta_transport_arch_congr
 #axioms complex.weil_index_row
 #axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
 #axioms complex.indexed_multipliers_agree

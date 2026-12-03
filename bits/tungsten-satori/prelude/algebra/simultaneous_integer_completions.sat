@@ -1,0 +1,187 @@
+-- An integer grid that avoids every zero set in a finite family of separately polynomial functions.
+import algebra.cayley_ribet_cramer
+import algebra.weyl_cartan_branching
+import algebra.hilbert_comparison
+import algebra.auerbach_ostrowski
+import algebra.valued_matrix_and_sylvester
+import divmod
+
+-> cgrid.replace (i : ℕ) (z : ℂ) (x : ℕ → ℂ) (k : ℕ) : ℂ := if k=i then z else x k
+
++ cgrid.common_nonzero (N K d : ℕ) (F : ℕ → (ℕ → ℂ) → ℂ)
+    (sites : ∀ j<K, ∃ x : ℕ → ℂ, F j x≠complex.zero)
+    (local : ∀ j<K, ∀ x y : ℕ → ℂ, (∀ i<N, x i=y i) → F j x=F j y)
+    (poly : ∀ j<K, ∀ i<N, ∀ x : ℕ → ℂ, cpoly.is_poly_eval (d+1) (fun z => F j (cgrid.replace i z x))) :
+    ∃ a : ℕ → ℕ, (∀ i<N, a i≤K*d) ∧ ∀ j<K, F j (fun i => complex.of_real ((a i : ℕ) : ℝ))≠complex.zero
+  have fill : ∀ k≤N, ∃ a : ℕ → ℕ, (∀ i<k, a i≤K*d) ∧ ∀ j<K, ∃ x : ℕ → ℂ,
+      (∀ i<k, x i=complex.of_real ((a i : ℕ) : ℝ)) ∧ F j x≠complex.zero
+    intro k; induction k with bound r ih bound
+    · use fun _ => 0; refine ⟨by intro i ii; omega,?_⟩; intro j jj; obtain ⟨x,nz⟩ := sites j jj; exact ⟨x,by intro i ii; omega,nz⟩
+    · rw [succ_eq_add_one.nat] at bound ⊢; obtain ⟨a,small,good⟩ := ih (by omega)
+      set pred := fun j (x : ℕ → ℂ) => (∀ i<r, x i=complex.of_real ((a i : ℕ) : ℝ)) ∧ F j x≠complex.zero with hp
+      set point := fun j => choice (pred j) with hx
+      have witness : ∀ j<K, pred j (point j) := by intro j jj; rw [hx]; apply choice.spec; rw [hp]; exact good j jj
+      set law := fun j (c : ℕ → ℂ) => ∀ z : ℂ, F j (cgrid.replace r z (point j))=cpoly_eval c (d+1) z with hl
+      set coeff := fun j => choice (law j) with hc
+      have evaluate : ∀ j<K, law j (coeff j)
+        intro j jj; rw [hc]; apply choice.spec; rw [hl]; exact poly j jj r (by omega) (point j)
+      have nonzero : ∀ j<K, ∃ z : ℂ, cpoly_eval (coeff j) (d+1) z≠complex.zero
+        intro j jj; use point j r; have exists := witness j jj; rw [hp] at exists
+        have same : cgrid.replace r (point j r) (point j)=point j
+          funext i; unfold cgrid.replace; by_cases eq : i=r <;> simp [eq]
+        have ev := evaluate j jj; rw [hl] at ev; rw [←ev (point j r),same]; exact exists.2
+      obtain ⟨t,tt,all⟩ := cpoly.exists_nat_nonroot_all K d coeff nonzero
+      set b := fun i => if i=r then t else a i with hb
+      use b; constructor
+      · intro i ii; rw [hb]; by_cases eq : i=r
+        · rw [if_pos eq]; omega
+        · rw [if_neg eq]; exact small i (by omega)
+      · intro j jj; set z := complex.of_real (t : ℝ) with hz; use cgrid.replace r z (point j)
+        constructor
+        · intro i ii; unfold cgrid.replace; rw [hb]; by_cases eq : i=r
+          · rw [if_pos eq,if_pos eq,hz]
+          · rw [if_neg eq,if_neg eq]; have ex := witness j jj; rw [hp] at ex; exact ex.1 i (by omega)
+        · have ev := evaluate j jj; rw [hl] at ev; rw [ev z]; exact all j jj
+  obtain ⟨a,bound,ok⟩ := fill N (by omega)
+  use a; refine ⟨bound,?_⟩; intro j jj; obtain ⟨x,agree,nz⟩ := ok j jj
+  rw [←local j jj x (fun i => complex.of_real ((a i : ℕ) : ℝ)) agree]; exact nz
+
+#axioms cgrid.common_nonzero
+
++ cmat.det_one_variable (L r c : ℕ) (row : r<L) (A : Mat L L) :
+    cpoly.is_poly_eval 2 (fun z => cmat.det L (fun i j => if i=r ∧ j=c then z else A i j))
+  set u := fun j => if j=c then complex.zero else A r j with hu
+  set w := fun j => cmat.id j c with hw
+  set b := cmat.det L (set_row A r u) with hb; set e := cmat.det L (set_row A r w) with he
+  use fun i => if i=0 then b else e; intro z
+  have poly : cpoly_eval (fun i => if i=0 then b else e) 2 z=complex.add b (complex.mul z e)
+    unfold cpoly_eval; have two : (2 : ℕ)=1+1 := rfl
+    rw [two,csum.succ,cpoly_eval.csum_one]; simp [cpow_nat]; ring
+  have same : cmat.det L (fun i j => if i=r ∧ j=c then z else A i j)=
+      cmat.det L (set_row A r (fun j => complex.add (complex.mul complex.one (u j)) (complex.mul z (w j))))
+    apply cmat.det_congr; intro i ii j jj; by_cases this : i=r
+    · rw [this,set_row.eq]; by_cases col : j=c
+      · rw [if_pos (by exact ⟨rfl,col⟩),hu,hw,if_pos col]; unfold cmat.id; rw [if_pos col]; ring
+      · rw [if_neg (by intro both; exact col both.2),hu,hw,if_neg col]; unfold cmat.id; rw [if_neg col]; ring
+    · rw [if_neg (by intro both; exact this both.1),set_row.ne A r i j _ this]
+  rw [same,cmat.det_row_linear L A r complex.one z u w row,←hb,←he,poly,complex.one_mul]
+
+#axioms cmat.det_one_variable
+
+-- One matrix with ordinary integer entries completes every member of a finite family.
++ cmat.common_bottom_grid (a n K : ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (each : ∀ j<K, ∃ B : ℕ → ℕ → ℂ, cmat.det (a+n) (cmat.from_rows a (U j) B)≠complex.zero) :
+    ∃ B : ℕ → ℕ → ℕ, (∀ i<n, ∀ c<a+n, B i c≤K) ∧
+      ∀ j<K, cmat.det (a+n) (cmat.from_rows a (U j) (fun i c => complex.of_real ((B i c : ℕ) : ℝ)))≠complex.zero
+  set L := a+n with hL; set M := fun j (x : ℕ → ℂ) => cmat.from_rows a (U j) (fun i c => x (L*i+c)) with hM
+  set F := fun j (x : ℕ → ℂ) => cmat.det L (M j x) with hF
+  have idx : ∀ i<n, ∀ c<L, L*i+c<n*L := by intro i ii c cc; nlinarith
+  have witness : ∀ j<K, ∃ x : ℕ → ℂ, F j x≠complex.zero
+    intro j jj; obtain ⟨B,ok⟩ := each j jj; use fun q => B (q/L) (q%L)
+    rw [hF,hM]; have det : cmat.det L (cmat.from_rows a (U j) (fun i c => B ((L*i+c)/L) ((L*i+c)%L)))=cmat.det L (cmat.from_rows a (U j) B)
+      apply cmat.det_congr; intro i ii c cc; unfold cmat.from_rows; by_cases top : i<a
+      · simp only [if_pos top]
+      · have dm := div_mod_unique.nat (L*(i-a)+c) L (i-a) c rfl cc; simp only [if_neg top,←dm.1,←dm.2]
+    rw [det]; exact ok
+  have bounded : ∀ j<K, ∀ x y : ℕ → ℂ, (∀ q<n*L, x q=y q) → F j x=F j y
+    intro j jj x y same; rw [hF,hM]; apply cmat.det_congr; intro i ii c cc; unfold cmat.from_rows; by_cases top : i<a
+    · simp only [if_pos top]
+    · simp only [if_neg top]; exact same _ (idx (i-a) (by rw [hL] at ii; omega) c cc)
+  have separate : ∀ j<K, ∀ q<n*L, ∀ x : ℕ → ℂ, cpoly.is_poly_eval (1+1) (fun z => F j (cgrid.replace q z x))
+    intro j jj q qq x; set b := q/L with hb; set c := q%L with hc
+    have Lpos : 0<L := by nlinarith
+    have div := div_add_mod.nat q L; rw [←hb,←hc] at div
+    have bnd : b<n := by nlinarith
+    have row : a+b<L := by rw [hL]; omega
+    have entry : ∀ z : ℂ, F j (cgrid.replace q z x)=cmat.det L (fun i u => if i=a+b ∧ u=c then z else M j x i u)
+      intro z; rw [hF]; apply cmat.det_congr; intro i ii u uu; rw [hM]; unfold cmat.from_rows; by_cases top : i<a
+      · have no : ¬(i=a+b ∧ u=c) := by omega
+        simp only [if_pos top,if_neg no]
+      · have iff : L*(i-a)+u=q ↔ i=a+b ∧ u=c
+          constructor
+          · intro eq; have dm := div_mod_unique.nat q L (i-a) u eq.symm uu; rw [←hb,←hc] at dm; exact ⟨by have v := dm.1; omega,dm.2⟩
+          · intro yes; have sub : i-a=b := by have v := yes.1; omega
+            rw [sub,yes.2]; nlinarith
+        unfold cgrid.replace; by_cases yes : i=a+b ∧ u=c
+        · simp only [if_neg top,if_pos yes,if_pos (iff.mpr yes)]
+        · have no : L*(i-a)+u≠q := by intro eq; exact yes (iff.mp eq)
+          simp only [if_neg top,if_neg yes,if_neg no]
+    have fun_eq : (fun z => F j (cgrid.replace q z x))=(fun z => cmat.det L (fun i u => if i=a+b ∧ u=c then z else M j x i u)) := by funext z; exact entry z
+    rw [fun_eq]; exact cmat.det_one_variable L (a+b) c row (M j x)
+  obtain ⟨grid,small,good⟩ := cgrid.common_nonzero (n*L) K 1 F witness bounded separate
+  use fun i c => grid (L*i+c); constructor
+  · intro i ii c cc; have bd := small _ (idx i ii c cc); omega
+  · intro j jj; have val := good j jj; rw [hF,hM] at val; exact val
+
++ cmat.common_bottom_of_independent_rows (a n K : ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (indep : ∀ j<K, ∀ v : ℕ → ℂ, (∀ c<a+n, csum a (fun r => complex.mul (U j r c) (v r))=complex.zero) →
+      ∀ r<a, v r=complex.zero) :
+    ∃ B : ℕ → ℕ → ℕ, (∀ i<n, ∀ c<a+n, B i c≤K) ∧
+      ∀ j<K, cmat.det (a+n) (cmat.from_rows a (U j) (fun i c => complex.of_real ((B i c : ℕ) : ℝ)))≠complex.zero
+  apply cmat.common_bottom_grid; intro j jj
+  have rank : ∀ v : ℕ → ℂ, (∀ i<a+n, csum a (fun k => complex.mul (cmat.transpose (U j) i k) (v k))=complex.zero) → ∀ k<a, v k=complex.zero
+    intro v zero; apply indep j jj v; intro i ii; exact zero i ii
+  obtain ⟨W,det,cols⟩ := cmat.exists_gl_extending_cols a (a+n) (cmat.transpose (U j)) (by omega) rank
+  use fun i c => W c (a+i)
+  have eq : cmat.det (a+n) (cmat.from_rows a (U j) (fun i c => W c (a+i)))=cmat.det (a+n) (cmat.transpose W)
+    apply cmat.det_congr; intro i ii c cc; unfold cmat.from_rows cmat.transpose; by_cases top : i<a
+    · rw [if_pos top]; have h := cols c cc i top; unfold cmat.transpose at h; exact h.symm
+    · rw [if_neg top]; have row : a+(i-a)=i := by omega; rw [row]
+  rw [eq,cmat.det_transpose]; exact det
+
+#axioms cmat.common_bottom_grid
+#axioms cmat.common_bottom_of_independent_rows
+
++ cmat.selected_rows_independent (n a : ℕ) (Y : Mat n n) (det : cmat.det n Y≠complex.zero) (pick : ℕ → ℕ)
+    (rows : ∀ i<a, pick i<n) (inj : ∀ i<a, ∀ k<a, pick i=pick k → i=k) (v : ℕ → ℂ)
+    (zero : ∀ c<n, csum a (fun i => complex.mul (Y (pick i) c) (v i))=complex.zero) : ∀ i<a, v i=complex.zero
+  intro i ii; set W := cmat.inv n Y with hW
+  set t := fun b c => complex.mul (complex.mul (Y (pick b) c) (v b)) (W c (pick i)) with ht
+  have left : ∀ b<a, csum n (t b)=if b=i then v b else complex.zero
+    intro b bb
+    have eq : csum n (t b)=complex.mul (cmat.mul n Y W (pick b) (pick i)) (v b)
+      unfold cmat.mul; rw [←csum.scale_right]; apply csum.congr; intro c cc; rw [ht]; ring
+    rw [eq,hW,cmat.mul_inv_eq_id n Y det (pick b) (rows b bb) (pick i) (rows i ii)]
+    unfold cmat.id; by_cases same : b=i
+    · rw [same]; simp only [if_pos (by rfl)]; exact complex.one_mul (v i)
+    · have diff : pick b≠pick i := by intro yes; exact same (inj b bb i ii yes)
+      rw [if_neg diff,if_neg same,complex.zero_mul]
+  have right : ∀ c<n, csum a (fun b => t b c)=complex.zero
+    intro c cc; rw [ht,csum.scale_right,zero c cc,complex.zero_mul]
+  rw [←csum.single a i v ii,←csum.congr a _ _ left,csum.swap]
+  exact csum.zero_of_all_zero n _ right
+
+#axioms cmat.selected_rows_independent
+
+-- Consecutive blocks enumerate a finite family with varying local sizes, including empty blocks.
+
++ cmat.common_bottom_by_blocks (a n f : ℕ) (s : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (rank : ∀ t<f, ∀ l<s t, ∀ v : ℕ → ℂ, (∀ c<a+n, csum a (fun r => complex.mul (U t l r c) (v r))=complex.zero) →
+      ∀ r<a, v r=complex.zero) :
+    ∃ B : ℕ → ℕ → ℕ, (∀ i<n, ∀ c<a+n, B i c≤∑ t<f, s t) ∧ ∀ t<f, ∀ l<s t,
+      cmat.det (a+n) (cmat.from_rows a (U t l) (fun i c => complex.of_real ((B i c : ℕ) : ℝ)))≠complex.zero
+  have table : ∀ k : ℕ, ∃ E : ℕ → ℕ → ℕ → ℂ,
+      (∀ r<(∑ t<k, s t), ∃ t<k, ∃ l<s t, E r=U t l) ∧ (∀ t<k, ∀ l<s t, E ((∑ j<t, s j)+l)=U t l)
+    intro k; induction k with m ih
+    · use U 0; rw [sum_below_zero]; exact ⟨by intro r rr; omega,by intro t tt; omega⟩
+    · rw [succ_eq_add_one.nat,sum_below_succ]; obtain ⟨A,old,hit⟩ := ih; set M := ∑ j<m, s j with hM
+      set E := fun r => if r<M then A r else U m (r-M) with hE
+      use E; constructor
+      · intro r rr; rw [hE]; by_cases before : r<M
+        · rw [if_pos before]; obtain ⟨t,tt,l,ll,eq⟩ := old r before; exact ⟨t,by omega,l,ll,eq⟩
+        · rw [if_neg before]; exact ⟨m,by omega,r-M,by omega,rfl⟩
+      · intro t tt l ll; rw [hE]; by_cases last : t=m
+        · rw [last,←hM,if_neg (by omega)]; have eq : M+l-M=l := by omega; rw [eq]
+        · have earlier : t+1≤m := by omega
+          have before := sum_below.mono.nat s (t+1) m earlier (by intro j lo hi; omega)
+          rw [sum_below_succ,←hM] at before; rw [if_pos (by omega)]; exact hit t (by omega) l ll
+  obtain ⟨E,slots,loc⟩ := table f
+  have all : ∀ i<(∑ t<f, s t), ∀ v : ℕ → ℂ, (∀ c<a+n, csum a (fun r => complex.mul (E i r c) (v r))=complex.zero) → ∀ r<a, v r=complex.zero
+    intro i ii; obtain ⟨t,tt,l,ll,eq⟩ := slots i ii; rw [eq]; exact rank t tt l ll
+  obtain ⟨B,small,nz⟩ := cmat.common_bottom_of_independent_rows a n (∑ t<f, s t) E all
+  use B; refine ⟨small,?_⟩; intro t tt l ll
+  have before := sum_below.mono.nat s (t+1) f (by omega) (by intro j lo hi; omega)
+  rw [sum_below_succ] at before; have good := nz ((∑ j<t, s j)+l) (by omega)
+  rw [loc t tt l ll] at good; exact good
+
+#axioms cmat.common_bottom_by_blocks

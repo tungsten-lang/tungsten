@@ -126,6 +126,8 @@ import modular.glued_field_samples
 import algebra.first_column_coordinates
 import algebra.fixed_column_determinants
 import algebra.stacked_first_columns
+import modular.schur_tensor_coordinates
+import algebra.simultaneous_integer_completions
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5574,6 +5576,17 @@ import algebra.projected_period_columns
 #axioms schur.stack_coords.evaluate
 #axioms schur.stack_coords.subring
 #axioms schur.col_height_slot
+
+#axioms SchurLetters.eval_tensor_coords
+#axioms SchurLetters.tensor_coords.subring
+#axioms FockLetterLayout.positive_block_entries
+#axioms CartanBlock.nonzero_positive_input
+#axioms cgrid.common_nonzero
+#axioms cmat.det_one_variable
+#axioms cmat.common_bottom_grid
+#axioms cmat.common_bottom_of_independent_rows
+#axioms cmat.selected_rows_independent
+#axioms cmat.common_bottom_by_blocks
 #axioms csdr.rep_pt_diag
 #axioms csdr.rep_pt_shift
 #axioms csdr.std_data.zero

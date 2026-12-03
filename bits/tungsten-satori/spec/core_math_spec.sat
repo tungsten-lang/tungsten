@@ -142,6 +142,7 @@ import modular.cm_weil_normalizer
 import modular.finite_unitary_determinant
 import number_theory.u1_residue_lift
 import modular.finite_u1_character
+import modular.weil_packet_sources
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5972,3 +5973,12 @@ import algebra.projected_period_columns
 #axioms cwsc.kappa_ne_zero
 #axioms cwsc.double_avg
 #axioms cwsc.kappa_product
+
+#axioms cwop.equiv_class_eq
+#axioms cwop.dedup_sources
+#axioms cwop.sources.common_translates
+#axioms cwop.sources.csum
+#axioms csdr.rep_pt.mv
+#axioms cwop.packet_reproduced
+#axioms cwop.packet_sources
+#axioms cwop.apply_packet

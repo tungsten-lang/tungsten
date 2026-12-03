@@ -1,0 +1,83 @@
+-- A singleton on the full rectangle is the line datum with an empty carrier.
+import modular.constant_theta_datum
+import modular.cm_line_named_packet
+import modular.tame_rectangular_name
+
++ SplitPrincipalPlaces.singleton_line_test (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r offset : ℕ) (piG : ℂ)
+    (ok : ctp.field_ok d N) (split : V.at_split d N piG) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (X (V.place k) i j)) :
+    V.line_test_function Q n 0 offset r X (fun _ _ _ => 0) (fun _ => complex.one)=
+      (if cmat.integral_box cfin_place n r X then V.singleton_datum Q n r (cmat.line_inclusion offset r) X else complex.zero)
+  unfold SplitPrincipalPlaces.line_test_function; rw [add_zero.nat]; by_cases int : cmat.integral_box cfin_place n r X
+  · rw [if_pos int,if_pos int]; unfold SplitPrincipalPlaces.line_field_datum; rw [add_zero.nat]
+    have integral : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1
+      intro k kk i ii j jj; exact int (V.place k) ⟨V.prime k,split.valid k kk⟩ i ii j jj
+    have near := SplitPrincipalPlaces.singleton_square_digits V Q d N n r piG ok.prime ok.d4 ok.N1_pos ok.not_dvd split (cmat.line_inclusion offset r) X mem integral
+    have digits := SplitPrincipalPlaces.field_digits_spec V d N n r piG ok.prime ok.d4 ok.N1_pos ok.not_dvd split X mem integral
+    set D := V.field_digits n r X with hD
+    set W := fun k => X (Q.place k) with hW
+    have pass : V.line_residue_fixed Q n offset r D W ↔ V.singleton_near Q n r (cmat.line_inclusion offset r) X
+      rw [near]; constructor
+      · intro h; constructor
+        · intro k kk i ii j jj; have e := (h i ii j jj).1 k kk; have a := (digits k kk i ii j jj).1
+          rw [(div_mod_of_lt.nat _ _ a).2] at e; exact e
+        · intro k kk i ii j jj; rw [hW] at h; exact (h i ii j jj).2 k kk
+      · intro h i ii j jj; constructor
+        · intro k kk; rw [h.1 k kk i ii j jj,mod_mod.nat]
+        · intro k kk; rw [hW]; exact h.2 k kk i ii j jj
+    have count : V.matrix_count 0 0=1
+      unfold SplitPrincipalPlaces.matrix_count SplitPrincipalPlaces.matrix_radix
+      have each : (fun k => (V.prime k*V.prime k)^0)=(fun _ : ℕ => 1) := by funext k; simp
+      rw [each]; have unit : ∀ b : ℕ, (∏ k<b, (1 : ℕ))=1
+        intro b; induction b with a ih
+        · rfl
+        · rw [succ_eq_add_one.nat,prod_below_succ,ih,mul_one.nat]
+      exact unit V.count
+    have all : V.square_gl 0 0 := by intro k kk; rw [cmat.det_zero_eq,cpadic_place.one (V.prime k) (V.place k) (split.valid k kk)]
+    unfold SplitPrincipalPlaces.line_residue_datum SplitPrincipalPlaces.singleton_datum
+    rw [pass,count,cpoly_eval.csum_one,if_pos all]
+  · rw [if_neg int,if_neg int]
+
++ SplitPrincipalPlaces.singleton_packet (V : SplitPrincipalPlaces) (Q : TamePlaceList) (N0 d s n r offset : ℕ) (piG : ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := n*r in
+    (∀ k<Q.count, cfin_place (Q.place k)) →
+    (∀ k<V.count, ∀ j<V.count, cnf_same E (V.place k) (V.place j) → k=j) →
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) →
+    ∃ F : FiniteVacuumPacket, F.coordinates=m ∧ F.localized E (V.named Q d N) ∧
+      (∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase h z=cm_adelic.translate_phase d N F.coordinates (F.center h) z) ∧
+      (∃ q : ℕ, 1≤q ∧ F.centers_cleared q) ∧
+      ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ t<m, cm_finite_phase.family E (fun v => cm_adelic.flatten r X v t)) →
+        (if cmat.integral_box cfin_place n r X then F.schrodinger_modes d N (cm_adelic.flatten r X) else complex.zero)=
+        (if cmat.integral_box cfin_place n r X then V.singleton_datum Q n r (cmat.line_inclusion offset r) X else complex.zero)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := n*r with hm
+  intro qp distinct apart
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have pair : ∀ k<Q.count, ∀ j<Q.count, ¬cnf_same E (cm_conj_place (Q.place k)) (Q.place j)
+    intro k kk j jj same; apply apart (Q.place k) (qp k kk)
+    · unfold SplitPrincipalPlaces.named; right; rw [←hE]; exact ⟨k,kk,cnf_same.refl E (Q.place k)⟩
+    · unfold SplitPrincipalPlaces.named; right; rw [←hE]; exact ⟨j,jj,cnf_same.symm E _ _ same⟩
+  obtain ⟨A,valid⟩ := TameFourierChart.exists_valid Q d N ok.prime ok.d4 ok.N1_pos ok.not_dvd qp
+  set Y := fun i j => cmat.nat_entry (cmat.line_inclusion offset r i j) with hY
+  have f := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ym : ∀ i<n, ∀ j<r, cm_field d N (Y i j) := by intro i ii j jj; rw [hY]; unfold cmat.nat_entry; exact csubfield.of_nat_mem (cm_field d N) f _
+  have yi : ∀ k<Q.count, ∀ i<n, ∀ j<r, Q.place k (Y i j)≤1
+    intro k kk i ii j jj; obtain ⟨p,pw⟩ := qp k kk; rw [hY]; unfold cmat.nat_entry; exact cpadic_place.nat_le_one p (Q.place k) pw _
+  have tame := TameFourierChart.rectangular_name A Q d N n r r ok.prime ok.d4 ok.N1_pos ok.not_dvd valid (by omega) qp (by rw [←hE]; exact pair) Y ym yi
+  rw [hY,←hE,←hm] at tame; obtain ⟨T,td,_,_,tl,tm⟩ := tame
+  have split0 : V.at_split d (cm_N1 N0 s) piG := by rw [←hN]; exact split
+  have ep : cm_field d (cm_N1 N0 s) piG := by rw [←hN,←hE]; exact pi_mem
+  have pack := SplitPrincipalPlaces.line_named_packet V Q N0 d s n 0 offset r piG par split0 ep (fun _ _ _ => 0) (fun _ => complex.one) T
+  rw [add_zero.nat,←hN,←hE,←hm] at pack
+  obtain ⟨F,fd,fl,ph,clear,name⟩ := pack qp distinct apart td tl tm
+  use F; refine ⟨fd,fl,ph,clear,?_⟩; intro X fam
+  have mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (X (V.place k) i j)
+    intro k kk i ii j jj; have up := mul_le_mul_right.nat r (i+1) n (by omega)
+    have lt : i*r+j<m := by rw [hm]; nlinarith
+    have good := (fam (i*r+j) lt).mem (V.place k) ⟨V.prime k,split.valid k kk⟩
+    have qr := div_mod_unique.nat (i*r+j) r i j (by ring) jj
+    unfold cm_adelic.flatten at good; rw [←qr.1,←qr.2,hE] at good; exact good
+  rw [name X fam]; exact SplitPrincipalPlaces.singleton_line_test V Q d N n r offset piG ok split X mem
+
+#axioms SplitPrincipalPlaces.singleton_line_test
+#axioms SplitPrincipalPlaces.singleton_packet

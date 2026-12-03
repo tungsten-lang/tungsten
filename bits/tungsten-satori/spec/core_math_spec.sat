@@ -145,6 +145,8 @@ import modular.finite_u1_character
 import modular.weil_packet_sources
 import modular.tame_rectangular_name
 import modular.cm_line_named_packet
+import modular.cm_negative_weil_packet
+import modular.cm_singleton_named_packet
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6010,3 +6012,9 @@ import algebra.projected_period_columns
 #axioms ckgn.v_nbr_entry
 #axioms ckgn.diag_weight_nbr
 #axioms ckgn.neighbor
+
+#axioms cwop.omega_negative.conj
+#axioms cwop.sources.conj
+#axioms cwop.apply_negative_packet
+#axioms SplitPrincipalPlaces.singleton_line_test
+#axioms SplitPrincipalPlaces.singleton_packet

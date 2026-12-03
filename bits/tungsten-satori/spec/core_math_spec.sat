@@ -518,6 +518,7 @@ import modular.cm_jet_conjugates
 import analysis.cm_fock_jet_bound
 import modular.cm_series_galois
 import modular.cm_standard_data_rep
+import modular.cm_left_unitary_std
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5612,3 +5613,18 @@ import algebra.projected_period_columns
 #axioms csdr.norm_jet_jet_series_le_pow
 #axioms csdr.norm_jet_minor_prod_jet_series_le
 #axioms csdr.norm_schur_jet_jet_series_le_of_charges
+#axioms clus.vacuum_mv
+#axioms clus.act_heisenberg
+#axioms clus.act_fin_heis
+#axioms clus.star_left
+#axioms clus.half_left
+#axioms clus.permutes
+#axioms clus.star_translate
+#axioms clus.theta_star_translate
+#axioms clus.family_left
+#axioms clus.act_fin_heis_diag
+#axioms clus.act_rho_star
+#axioms clus.act_fin_heis_star
+#axioms clus.theta_act
+#axioms clus.theta_act_arch
+#axioms clus.theta_star_left

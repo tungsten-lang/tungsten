@@ -131,6 +131,7 @@ import algebra.simultaneous_integer_completions
 import modular.integral_positive_tests
 import modular.split_carrier_trace
 import modular.line_residue_arithmetic
+import modular.line_tail_polynomials
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5757,3 +5758,19 @@ import algebra.projected_period_columns
 #axioms cwop.sources_act_right
 #axioms cwop.exists_sources_vac
 #axioms cwop.exists_sources_translate
+
+#axioms cprod_c.two_constants
+#axioms cmat.line_stack.tail_scale
+#axioms schur.to_poly.eval_ext
+#axioms schur.stack_coords.tail_scale
+#axioms galg.pi_tensor.scales
+#axioms schur.to_poly.samples
+#axioms schur.to_poly.polynomial_coordinates
+#axioms cmat.line_stack.det_polynomial
+#axioms mvpoly.finite_product_of_polynomials
+#axioms schur.stack_coords.polynomial
+#axioms galg.pi_tensor.polynomial
+#axioms mvpoly.homogeneous_of_scaling
+#axioms schur.stack_tail_degree.sum_limit
+#axioms schur.stack_coords.tail_congr
+#axioms galg.pi_tensor.congr_factors

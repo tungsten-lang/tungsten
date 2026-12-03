@@ -132,6 +132,7 @@ import modular.integral_positive_tests
 import modular.split_carrier_trace
 import modular.line_residue_arithmetic
 import modular.line_tail_polynomials
+import modular.line_field_support
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5796,3 +5797,5 @@ import algebra.projected_period_columns
 #axioms cwsd.omega_std_data_two
 #axioms cwsd.omega_std_data_cls
 #axioms cwsd.omega_zero
+
+#axioms SplitPrincipalPlaces.line_test_function_congr

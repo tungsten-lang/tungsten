@@ -147,6 +147,7 @@ import modular.tame_rectangular_name
 import modular.cm_line_named_packet
 import modular.cm_negative_weil_packet
 import modular.cm_singleton_named_packet
+import modular.cm_unitary_block_sum
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -6032,3 +6033,9 @@ import algebra.projected_period_columns
 #axioms cwka.kappa_mul_compact_right
 #axioms cwka.kappa_sq_of_adj
 #axioms cwka.kappa_pm_of_adj
+
+#axioms cmat.block_diag_adj
+#axioms cm_adelic.identity_unitary
+#axioms cmat.identity_represented
+#axioms cm_adelic.left_unitary.block_diag
+#axioms cmat.block_diag_represented

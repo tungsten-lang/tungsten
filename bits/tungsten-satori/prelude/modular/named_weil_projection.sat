@@ -1,0 +1,70 @@
+-- The transported finite name is exactly the projected column, with its Weil index.
+import modular.weil_selected_rows
+import modular.divided_fiber_index
+import modular.prime_kernel_moments
+
++ SplitPrincipalPlaces.divided_name_packet.projected_value (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock)
+    (N0 d t e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d)
+    (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in
+    let T := A.determinant_packet Q d N B psi in let Z := cmat.place_product r U g in
+    V.at_split d N piG → E piG → E (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    A.valid Q d N → (∀ k<V.count, ¬Q.paired E (V.place k)) → 0<r → (∀ j<r, B.marked j<B.small) →
+    (∀ k<V.count, ∀ i<e, ∀ l<B.large, E (s (V.place k) i l)) → (∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) →
+    (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i)) →
+    V.indexed_spectrum B E e piG s → V.matched_block_spectrum B e piG s →
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (V.divided_name_packet A Q B d N e piG beta s psi).act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r Z)=
+      V.block_test_value B d N e s T Z beta
+  intro split ep ec distinct chart apart rp marked rows ints rep indexed matched index
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set Z := cmat.place_product r U g with hZ; set M := (B.lattice e piG s).pair_argument r g U with hM
+  set T := A.determinant_packet Q d N B psi with hT; set v := V.pair_frequency B d N Z with hv
+  set k := V.residue_index B (V.gamma_digits B e piG s) with hk
+  set C := V.glued_coordinates B e piG s (V.top_sample B v) (V.bottom_sample B v) with hC
+  set D := V.complement_value T d N m (cm_adelic.flatten r Z) with hD
+  set Y := fun l => cm_adelic.half_matrix Z (V.place l) with hY
+  set a := (V.sample_frame B).basis (V.square_point n r Y) v with ha
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have prime := (split.valid l ll).1.1; omega
+  have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hv] at bound
+  have represented : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i) := by rw [←hm]; exact rep
+  have entries : ∀ l<V.count, ∀ i<n, ∀ j<r, E (Z (V.place l) i j)
+    intro l ll i ii j jj; exact cm_adelic.flatten_entry_mem E n r Z represented (V.place l) ⟨V.prime l,split.valid l ll⟩ i ii j jj
+  have name := SplitPrincipalPlaces.divided_name_packet.source_coordinate V A Q B N0 d t e piG beta s psi par g U
+  simp only [←hN,←hE,←hn,←hr,←hm,←hZ,←hM,←hT] at name
+  have box := SplitPrincipalPlaces.box_matched_character V B N0 d t piG par Z
+  simp only [←hN,←hE,←hn,←hr,←hv,←hY,←ha] at box
+  have block := SplitPrincipalPlaces.matched_block_character V B N0 d t e piG s par Z
+  simp only [←hN,←hE,←hn,←hr] at block
+  have character := block split ep distinct rp marked matched entries
+  have value := box split ep distinct rp entries
+  unfold SplitPrincipalPlaces.matched_block_row at character
+  simp only [←hv,←hC,value] at character
+  rw [name split ep ec distinct chart apart rows ints rep]
+  unfold SplitPrincipalPlaces.block_test_value SplitPrincipalPlaces.selected_multiplier
+  simp only [←hn,←hr,←hm,←hv,←hD,←character]
+  by_cases on : V.pair_domain B d N Z
+  · have frequency := SplitPrincipalPlaces.divided_pair_frequency V B N0 d t e piG s par g U
+    simp only [←hN,←hE,←hn,←hr,←hm,←hM,←hZ,←hv] at frequency
+    have pull := (frequency split ec rows ints rep ((SplitPrincipalPlaces.pair_domain_parts V B d N Z).mp on).2).2
+    have coord := indexed v bound
+    rw [←hC,←hk] at coord
+    have size := SplitPrincipalPlaces.residue_index_pos V B (V.gamma_digits B e piG s) split.valid; rw [←hk] at size
+    have phase := (complex.weil_index_phase k beta size index).1
+    have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par; rw [←hN] at half
+    have basis : V.chosen_basis_row B (fun l i j => complex.mul (complex.of_real (1/2)) (Z (V.place l) i j)) v=a
+      unfold SplitPrincipalPlaces.chosen_basis_row
+      simp only [←hn,←hr]
+      have half_input : (fun l i j => complex.mul (complex.of_real (1/2)) (Z (V.place l) i j))=Y := by rw [hY]; funext l; funext i; funext j; unfold cm_adelic.half_matrix cmat.scalar_multiple; trivial
+      have live : ∀ l<V.count, ∀ i<n, ∀ j<r, V.place l (complex.mul (complex.of_real (1/2)) (Z (V.place l) i j))≤1
+        intro l ll i ii j jj
+        exact nfres.mul_le_one _ _ (split.valid l ll) _ _ (half split l ll) (on l ll i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1
+      rw [if_pos live,half_input,ha]
+    rw [if_pos on,if_pos on,basis,pull,coord]
+    have scaled : complex.mul (complex.inv (complex.conj beta)) (complex.mul (cmat.nat_entry k) C)=complex.mul beta C := by rw [←complex.mul_assoc,phase]
+    calc
+      complex.mul (complex.mul (complex.inv (complex.conj beta)) (complex.mul a D)) (complex.mul (cmat.nat_entry k) C) = complex.mul (complex.mul a D) (complex.mul (complex.inv (complex.conj beta)) (complex.mul (cmat.nat_entry k) C)) := by ring
+      _ = complex.mul (complex.mul a C) (complex.mul D beta) := by rw [scaled]; ring
+  · rw [if_neg on,if_neg on]; ring
+
+#axioms SplitPrincipalPlaces.divided_name_packet.projected_value

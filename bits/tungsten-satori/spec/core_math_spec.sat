@@ -52,6 +52,7 @@ import modular.divided_lattice_mass
 import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
 import modular.divided_weil_support
+import modular.named_weil_projection
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
@@ -3902,6 +3903,7 @@ import algebra.projected_period_columns
 #axioms SplitPrincipalPlaces.selected_value.factor
 #axioms SplitPrincipalPlaces.selected_value.weil_push
 #axioms SplitPrincipalPlaces.divided_name_packet.source_coordinate
+#axioms SplitPrincipalPlaces.divided_name_packet.projected_value
 #axioms complex.weil_index_row
 #axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
 #axioms complex.indexed_multipliers_agree

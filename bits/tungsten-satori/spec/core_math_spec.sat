@@ -567,6 +567,7 @@ import modular.cm_theta_coeff_unique
 import modular.cm_weil_local_gauss
 import modular.cm_weil_exact_equivariance
 import modular.cm_signed_weil_tests
+import modular.cm_hermitian_split
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6335,3 +6336,9 @@ import algebra.projected_period_columns
 #axioms cswt.theta_W_vac
 #axioms cswt.theta_W_vac_ne_iff
 #axioms cswt.exists_theta_box_ne
+#axioms chsp.factor
+#axioms chsp.factor_cm
+#axioms chsp.generation
+#axioms chsp.bigcell_factor
+#axioms chsp.levi_parabolic
+#axioms chsp.nplus_parabolic

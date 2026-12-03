@@ -134,6 +134,8 @@ import modular.line_residue_arithmetic
 import modular.line_tail_polynomials
 import modular.line_field_support
 import modular.two_sided_finite_support
+import modular.constant_theta_datum
+import modular.weil_source_packet
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5814,3 +5816,24 @@ import algebra.projected_period_columns
 #axioms cwte.theta_omega_translate
 #axioms cwte.theta_omega_comb
 #axioms cwte.theta_omega_rational
+
+#axioms SplitPrincipalPlaces.singleton_square_digits
+#axioms SplitPrincipalPlaces.singleton_datum_congr
+#axioms SplitPrincipalPlaces.singleton_datum_abs
+#axioms cm_adelic.matrix_vacuum.abs_eq
+#axioms cm_adelic.matrix_vacuum.support
+#axioms cm_adelic.matrix_vacuum.congr
+#axioms cm_adelic.matrix_vacuum.compact
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.abs_eq
+#axioms fock.bounded_vacuum_samples
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.congr
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.support
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.abs_le_one
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.compact
+#axioms cm_finite_phase.neg_of_rep
+#axioms cm_adelic.matrix_vacuum.neg_phase
+#axioms cm_adelic.matrix_vacuum_signed.abs_eq
+#axioms cm_adelic.matrix_vacuum_signed.congr
+#axioms cwop.vacuum_packet.physical
+#axioms cwop.vacuum_packet.cleared
+#axioms FiniteVacuumPacket.value_physical_coordinates

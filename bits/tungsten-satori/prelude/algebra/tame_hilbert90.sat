@@ -6185,8 +6185,9 @@ prop_structure th90.IsTameAtLevel (R : α → Prop) (r0 r1 : α) (radd : α → 
       rw [hcur_ev]
   exact hsum_ev (Df + 1) (by omega)
 
--- `UnitaryHilbert90.lean:28`: `exists_twisted_root` over a profinite `SubStarRing`!
-+ th90.exists_twisted_root
+-- `UnitaryHilbert90.lean:28`: `exists_twisted_root` over a profinite `SubStarRing` (polynomial-level form,
+-- exposing `w_cop` and the `qpoly` congruence so callers can evaluate at matrices over any `O`-star-algebra `R`!).
++ th90.exists_twisted_root_poly
     (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α) (ostar : α → α)
     (hS : SubStarRing O o0 o1 oadd oneg omul ostar)
     (ho : th90.IsProfiniteRing O o0 o1 oadd oneg omul)
@@ -6230,7 +6231,20 @@ prop_structure th90.IsTameAtLevel (R : α → Prop) (r0 r1 : α) (radd : α → 
             (rmat.mul o0 oadd omul md (th90.mat_pow o0 o1 oadd omul md T (1 - k))
               (th90.mat_add oadd (rmat.id o0 o1) (th90.mat_smul omul m B)))
             (hmat.conj_trans ostar T))
-          (th90.mat_pow o0 o1 oadd omul md T k))
+          (th90.mat_pow o0 o1 oadd omul md T k)) ∧
+      (∃ (w_cop : ℕ → α) (Dw : ℕ),
+        upoly.valid O o0 w_cop ∧ (∀ l, Dw < l → w_cop l = o0) ∧
+        th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n
+          (upoly.mul o0 oadd omul (upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m (upoly.X o0 o1))) w_cop) =
+          th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n (upoly.one o0 o1) ∧
+        (k = 1 →
+          let Tpoly := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m y) in
+          let s := upoly.mul o0 oadd omul (upoly.X o0 o1) (upoly.neg oneg w_cop) in
+          th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n
+            (upoly.mul o0 oadd omul
+              (upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m (upoly.X o0 o1)))
+              (th90.upoly_comp o0 o1 oadd omul Dy (th90.upoly_map ostar Tpoly) s)) =
+            th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n Tpoly))
   have hO := hS.ring
   set Q := th90.charpoly o0 o1 oadd oneg omul n Y with hQ_def
   have hQv : upoly.valid O o0 Q := by rw [hQ_def]; exact th90.charpoly_valid O o0 o1 oadd oneg omul hO n Y hYv
@@ -6928,7 +6942,7 @@ prop_structure th90.IsTameAtLevel (R : α → Prop) (r0 r1 : α) (radd : α → 
     · rw [if_neg htm]; exact ⟨hA_ring.zero_mem, hA_ring.zero_mem⟩
   refine ⟨y, zz.1, zz.2, n, n, n, hAv y hyA, fun l hl => hA_zero_gt y hyA l (by omega),
           hAv zz.1 hzz_A.1, fun l hl => hA_zero_gt zz.1 hzz_A.1 l (by omega),
-          hAv zz.2 hzz_A.2, fun l hl => hA_zero_gt zz.2 hzz_A.2 l (by omega), ?_, ?_, ?_⟩
+          hAv zz.2 hzz_A.2, fun l hl => hA_zero_gt zz.2 hzz_A.2 l (by omega), ?_, ?_, ?_, ?_⟩
   · -- `qp (map τ y) = qp y` since `y ∈ F` (`θ y = y`)!
     rw [hqp_idem y hyA, ← hθ_app]; exact hF_fix y hyF
   · intro htm
@@ -7092,6 +7106,92 @@ prop_structure th90.IsTameAtLevel (R : α → Prop) (r0 r1 : α) (radd : α → 
           rmat.id_mul O o0 o1 oadd oneg omul hO md T hTv i hi j hj]
       rw [th90.rmat_mul_congr o0 oadd omul md _ _ _ _ h1mB_ev hρg_Tstar i hi j hj] at h1
       exact h1
+  · -- Expose `w_cop` and the `qpoly` identity `(1 + m X) * Tpoly*(X * (-w_cop)) ≡ Tpoly (mod Q)` for `k = 1`!
+    refine ⟨w_cop, Dw, hw_v, hDw, ?_, ?_⟩
+    · rw [haadd_def, ← hp1mX_def, hqp_hom.map_mul p1mX w_cop hp1mX_v hw_v, ← huA_def, ← hwA_def]; exact huw_eq
+    · intro hk1
+      rw [haadd_def, ← hp1mX_def]
+      set Tpoly1 := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m y) with hTp1_def
+      have hTp1_v : upoly.valid O o0 Tpoly1 := by
+        rw [hTp1_def]; exact hOu.add_mem _ _ (upoly.one_valid O o0 o1 oadd oneg omul hO) (upoly.smul_valid O o0 o1 oadd oneg omul hO m hmO y (hAv y hyA))
+      have hTp1_g : qp Tpoly1 = g
+        have h11 : 1 - k = 0 := by omega
+        have hX0 : upoly.mul o0 oadd omul (scr.pow (upoly.one o0 o1) (upoly.mul o0 oadd omul) (upoly.X o0 o1) (1 - k)) y = y := by
+          rw [h11, scr.pow_zero]; exact hOu.one_mul y (hAv y hyA)
+        rw [hg_eq_Tpoly, hX0, hTp1_def]
+      have hs1_eq : upoly.mul o0 oadd omul (upoly.X o0 o1) (upoly.neg oneg w_cop) = s := by
+        rw [hs_def, if_neg (by omega)]
+      rw [haneg_def, hs1_eq]
+      by_cases hn0 : n = 0
+      · have hcomp_v : upoly.valid O o0 (th90.upoly_comp o0 o1 oadd omul n (th90.upoly_map ostar Tpoly1) s) :=
+          th90.upoly_comp_valid O o0 o1 oadd oneg omul hO n (th90.upoly_map ostar Tpoly1) s (fun l _ => hS.star_mem _ (hTp1_v.1 l)) hsv
+        have hsp1 := th90.qpoly_spec O o0 o1 oadd oneg omul hO Q n hQv hQm _ (hOu.mul_mem p1mX _ hp1mX_v hcomp_v)
+        have hsp2 := th90.qpoly_spec O o0 o1 oadd oneg omul hO Q n hQv hQm Tpoly1 hTp1_v
+        rw [hqp_def]; funext l; rw [hsp1.1.2 l (by omega), hsp2.1.2 l (by omega)]
+      · have hTp1_A : A Tpoly1
+          rw [hA_def]; refine ⟨fun l _ => hTp1_v.1 l, ?_⟩; intro l hl
+          rw [hTp1_def, th90.upoly_add_apply, th90.upoly_one_apply, th90.upoly_smul_apply,
+              if_neg (by omega), hA_zero_gt y hyA l (by omega), SubCommRing.mul_zero O o0 o1 oadd oneg omul hO m hmO, hO.zero_add o0 hO.zero_mem]
+        have hTp1_eq_g : Tpoly1 = g := by rw [← hTp1_g, hqp_idem Tpoly1 hTp1_A]
+        rw [hTp1_eq_g]
+        have hcomp_v : upoly.valid O o0 (th90.upoly_comp o0 o1 oadd omul n (th90.upoly_map ostar g) s) :=
+          th90.upoly_comp_valid O o0 o1 oadd oneg omul hO n (th90.upoly_map ostar g) s (fun l _ => hS.star_mem _ ((hAv g hgA).1 l)) hsv
+        have hρg : qp (th90.upoly_comp o0 o1 oadd omul n (th90.upoly_map ostar g) s) = ρ g := by rw [hρ_def]
+        rw [hqp_hom.map_mul p1mX _ hp1mX_v hcomp_v, ← huA_def, hρg, hqp_idem g hgA]
+        rw [hk1] at hg_rel
+        have h11 : 1 - 1 = 0 := by omega
+        rw [h11, scr.pow_zero, h10n, scr.pow_succ, scr.pow_zero, hA_ring.one_mul uA huA_A, hA_ring.one_mul g hgA] at hg_rel
+        exact hg_rel
+
+-- `UnitaryHilbert90.lean:28`: `exists_twisted_root` over a profinite `SubStarRing`!
++ th90.exists_twisted_root
+    (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α) (ostar : α → α)
+    (hS : SubStarRing O o0 o1 oadd oneg omul ostar)
+    (ho : th90.IsProfiniteRing O o0 o1 oadd oneg omul)
+    (τ : α → α) (p : ℕ) (ht0 : th90.IsTameAtLevel O o0 o1 oadd oneg omul τ p o0)
+    (c : α) (hcO : O c) (hc_fix : τ c = c) (hc_u : scr.is_unit O o1 omul (scr.sub oadd oneg c (ostar c)))
+    (hτstar : ∀ x, O x → τ (ostar x) = ostar (τ x))
+    (m : α) (hmO : O m) (hm_star : ostar m = m) (hm_fix : τ m = m)
+    (n : ℕ) (Y : ℕ → ℕ → α) (hYv : rmat.valid O n Y)
+    (hQτ : th90.upoly_map τ (th90.charpoly o0 o1 oadd oneg omul n Y) = th90.charpoly o0 o1 oadd oneg omul n Y)
+    (k : ℕ) (hk : k ≤ 1)
+    (hrel : th90.mat_eq n
+      (rmat.mul o0 oadd omul n (hmat.conj_trans ostar Y)
+        (th90.mat_pow o0 o1 oadd omul n (th90.mat_add oadd (rmat.id o0 o1) (th90.mat_smul omul m Y)) k))
+      (th90.mat_smul omul (scr.sign o1 oneg k) Y))
+    (hYgl : th90.is_gl O o0 o1 oadd omul n (th90.mat_add oadd (rmat.id o0 o1) (th90.mat_smul omul m Y))) :
+    ∃ (y z z' : ℕ → α) (Dy Dz Dz' : ℕ),
+      upoly.valid O o0 y ∧ (∀ l, Dy < l → y l = o0) ∧
+      upoly.valid O o0 z ∧ (∀ l, Dz < l → z l = o0) ∧
+      upoly.valid O o0 z' ∧ (∀ l, Dz' < l → z' l = o0) ∧
+      (th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n (th90.upoly_map τ y) =
+        th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n y) ∧
+      (th90.IsTameAtLevel O o0 o1 oadd oneg omul τ p m →
+        let Pz := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m z) in
+        let Pz' := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m z') in
+        let Tpoly := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m (upoly.mul o0 oadd omul (scr.pow (upoly.one o0 o1) (upoly.mul o0 oadd omul) (upoly.X o0 o1) (1 - k)) y)) in
+        th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n (upoly.mul o0 oadd omul Pz' Pz) =
+          th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n (upoly.one o0 o1) ∧
+        th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n
+          (scr.prod (upoly.one o0 o1) (upoly.mul o0 oadd omul) p (fun i => th90.upoly_map (th90.iter τ i) Pz)) =
+          th90.qpoly o0 oadd oneg omul (th90.charpoly o0 o1 oadd oneg omul n Y) n Tpoly) ∧
+      (∀ (md : ℕ) (B : ℕ → ℕ → α), rmat.valid O md B →
+        th90.mat_eq md (th90.mat_aeval o0 o1 oadd omul md n B (th90.charpoly o0 o1 oadd oneg omul n Y)) (th90.mat_zero o0) →
+        th90.mat_eq md
+          (rmat.mul o0 oadd omul md (hmat.conj_trans ostar B)
+            (th90.mat_pow o0 o1 oadd omul md (th90.mat_add oadd (rmat.id o0 o1) (th90.mat_smul omul m B)) k))
+          (th90.mat_smul omul (scr.sign o1 oneg k) B) →
+        let Tpoly := upoly.add oadd (upoly.one o0 o1) (upoly.smul omul m (upoly.mul o0 oadd omul (scr.pow (upoly.one o0 o1) (upoly.mul o0 oadd omul) (upoly.X o0 o1) (1 - k)) y)) in
+        let T := th90.mat_aeval o0 o1 oadd omul md (1 + Dy) B Tpoly in
+        th90.mat_eq md
+          (rmat.mul o0 oadd omul md
+            (rmat.mul o0 oadd omul md (th90.mat_pow o0 o1 oadd omul md T (1 - k))
+              (th90.mat_add oadd (rmat.id o0 o1) (th90.mat_smul omul m B)))
+            (hmat.conj_trans ostar T))
+          (th90.mat_pow o0 o1 oadd omul md T k))
+  obtain ⟨y, z, z', Dy, Dz, Dz', h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ :=
+    th90.exists_twisted_root_poly O o0 o1 oadd oneg omul ostar hS ho τ p ht0 c hcO hc_fix hc_u hτstar m hmO hm_star hm_fix n Y hYv hQτ k hk hrel hYgl
+  exact ⟨y, z, z', Dy, Dz, Dz', h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
 
 -- `UnitaryHilbert90.lean:79`: `exists_fixed_orthonormal_frame` over a profinite `SubStarRing`!
 + th90.exists_fixed_orthonormal_frame

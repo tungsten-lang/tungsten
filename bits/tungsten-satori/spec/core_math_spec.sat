@@ -556,6 +556,7 @@ import modular.cm_weil_scalar
 import modular.cm_kernel_gauge_neighbor
 import modular.cm_weil_kappa
 import modular.cm_weil_twisted_equivariance
+import modular.cm_theta_coeff_unique
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6193,3 +6194,12 @@ import algebra.projected_period_columns
 #axioms cm_adelic.hom_action.inverse_rows
 #axioms SplitDividedLattice.local_weil.flat
 #axioms SplitDividedLattice.local_weil.intertwiner
+#axioms ctcu.theta_vac_even
+#axioms ctcu.theta_tw_even
+#axioms ctcu.star_parity
+#axioms ctcu.vac_or_tw_vanishes
+#axioms ctcu.two_div_of_semichar_one
+#axioms ctcu.theta_kernel_nontrivial
+#axioms ctcu.coeff_unique_fails
+#axioms ctcu.theta_coeff_unique
+#axioms ctcu.value_of_theta_eq

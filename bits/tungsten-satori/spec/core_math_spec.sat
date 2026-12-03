@@ -575,6 +575,7 @@ import modular.cm_mixed_slices
 import modular.cm_arch_weil_parabolic
 import modular.cm_weil_cocycle_trivial
 import modular.cm_lattice_index_count
+import modular.cm_mixed_zero_term
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6509,3 +6510,17 @@ import algebra.projected_period_columns
 #axioms clic.act_abs_sq
 #axioms clic.sigma_abs_sq
 #axioms clic.sigma_abs_iff
+#axioms cmzt.ss_coh
+#axioms cmzt.line_an_of_family
+#axioms cmzt.theta_mul_conj
+#axioms cmzt.rk_strong
+#axioms cmzt.mixed_sum
+#axioms cmzt.theta_W_vac_expansion
+#axioms cmzt.theta_gen_vac_expansion
+#axioms cmzt.zt_xtr
+#axioms cmzt.mixed_xtr
+#axioms cmzt.mixed_zero
+#axioms cmzt.xtr_expansion
+#axioms cmzt.mixed_ytr
+#axioms cmzt.theta_W_translate_expansion
+#axioms cmzt.theta_vac_zero_iff

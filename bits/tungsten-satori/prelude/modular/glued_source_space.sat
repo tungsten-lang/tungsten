@@ -1,0 +1,62 @@
+-- One positive Schur input can be tested at finitely many source points and clearances.
+import algebra.frame_family_intersection
+import modular.glued_theta_row
+
+-> GluedThetaRow.agree (count : ℕ) (rows : ℕ → GluedThetaRow β) (v : ℕ → ℂ) : Prop :=
+  ∀ h<count, ∀ w : ℕ → ℂ, (rows h).matches v w
+
+prop_structure GluedThetaRow.source_space (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β) (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame) :=
+  ambient : F.ambient=n
+  metric : F.metric=G
+  regular : F.regular
+  dimension : I.size+F.dim=n
+  samples : ∀ i<I.size, on (fst (I.point i)) ∧ 1≤snd (I.point i)
+  contains : ∀ v : Vec n, F.contains v ↔ ∀ g, on g → ∀ m : ℕ, 1≤m → GluedThetaRow.agree count (rows g (scale g*m)) v
+  test : ∀ v : Vec n, F.contains v ↔ ∀ i<I.size, let x := I.point i in GluedThetaRow.agree count (rows (fst x) (scale (fst x)*snd x)) v
+  project : ∀ v : Vec n, ∀ g, on g → ∀ m : ℕ, 1≤m → GluedThetaRow.agree count (rows g (scale g*m)) (F.project v)
+  first : I.size<n → (∃ k<n, F.basis k 0≠complex.zero) ∧ F.contains (fun k => F.basis k 0)
+  period : ∀ g, on g → ∀ (v w : ℕ → ℕ → ℂ) (coeff : ℕ → ℂ), (∀ h<count, F.contains (v h)) →
+    let term := fun X => csum count (fun h => complex.mul (coeff h) ((rows g 1 h).physical_term (v h) (w h) X)) in
+    let z := cfam_sum.total field term in (∃ b : ℝ, cfam_abs field term b) ∧ cfam_sum field term z ∧ ∀ m : ℕ, 1≤m →
+      csum count (fun h => complex.mul (complex.conj (coeff h)) ((rows g (scale g*m) h).product (v h) (w h)))=complex.conj (complex.mul line z)
+
++ GluedThetaRow.all_sources (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β) (field : β → Prop) (line : ℂ)
+    (domains : ∀ g k h, (rows g k h).field=field) (lines : ∀ g k h, (rows g k h).line=line)
+    (physical : ∀ g k h v w, (rows g k h).physical_term v w=(rows g 1 h).physical_term v w)
+    (individual : ∀ g, on g → ∃ k : ℕ, 1≤k ∧ ∀ m : ℕ, 1≤m → ∃ H : MetricFrame, H.ambient=n ∧ H.regular ∧
+      ∀ v : Vec n, H.contains v ↔ GluedThetaRow.agree count (rows g (k*m)) v) :
+    ∃ scale : α → ℕ, (∀ g, on g → 1≤scale g) ∧ ∀ G : Mat n n, cmat.is_pd n G → ∃ (I : FunctionSamples (α × ℕ)) (F : MetricFrame),
+      GluedThetaRow.source_space n count on rows field line scale G I F
+  set valid := fun g k => 1≤k ∧ ∀ m : ℕ, 1≤m → ∃ H : MetricFrame, H.ambient=n ∧ H.regular ∧ ∀ v : Vec n, H.contains v ↔ GluedThetaRow.agree count (rows g (k*m)) v with hv
+  set scale := fun g => choice (valid g) with hs
+  have per : ∀ g, on g → valid g (scale g) := by intro g dg; rw [hs]; exact choice.spec _ (by rw [hv]; exact individual g dg)
+  rw [hv] at per; use scale; refine ⟨by intro g dg; exact (per g dg).1,?_⟩; intro G pd
+  set dom := fun x : α × ℕ => on (fst x) ∧ 1≤snd x with hd
+  set good := fun (x : α × ℕ) v => GluedThetaRow.agree count (rows (fst x) (scale (fst x)*snd x)) v with hg
+  have each : ∀ x, dom x → ∃ H : MetricFrame, H.ambient=n ∧ H.regular ∧ ∀ v : Vec n, H.contains v ↔ good x v :=
+    by intro x dx; rw [hd] at dx; rw [hg]; exact (per (fst x) dx.1).2 (snd x) dx.2
+  obtain ⟨I,F,am,met,reg,size,samples,mem,test,proj,first⟩ := MetricFrame.family_intersection n G pd dom good each
+  have fixed : ∀ v : Vec n, F.contains v ↔ ∀ g, on g → ∀ m : ℕ, 1≤m → GluedThetaRow.agree count (rows g (scale g*m)) v
+    intro v; rw [mem v]; constructor
+    · intro yes g dg m mp; have inDom : dom ((g,m) : α × ℕ) := by rw [hd]; exact ⟨dg,mp⟩
+      have one := yes ((g,m) : α × ℕ) inDom; rw [hg] at one; exact one
+    · intro yes x dx; rw [hd] at dx; rw [hg]; exact yes _ dx.1 _ dx.2
+  use I,F; refine ⟨am,met,reg,size,?_,fixed,?_,?_,?_,?_⟩
+  · rw [hd] at samples; exact samples
+  · intro v; rw [mem v,test v,hg]
+  · intro v; exact (fixed (F.project v)).mp (MetricFrame.project_mem F v)
+  · intro low; obtain ⟨nz,yes⟩ := first low; exact ⟨nz,(mem _).mpr yes⟩
+  · intro g dg v w coeff inside
+    set term := fun X => csum count (fun h => complex.mul (coeff h) ((rows g 1 h).physical_term (v h) (w h) X)) with ht
+    have vals : ∀ m : ℕ, 1≤m → (∃ b : ℝ, cfam_abs field term b) ∧ cfam_sum field term (cfam_sum.total field term) ∧
+        csum count (fun h => complex.mul (complex.conj (coeff h)) ((rows g (scale g*m) h).product (v h) (w h)))=complex.conj (complex.mul line (cfam_sum.total field term))
+      intro m mp
+      have ok : ∀ h<count, (rows g (scale g*m) h).matches (v h) (w h)
+        intro h hh; have yes := (fixed (v h)).mp (inside h hh) g dg m mp; unfold GluedThetaRow.agree at yes; exact yes h hh (w h)
+      have one := GluedThetaRow.weighted_sum field line count (rows g (scale g*m)) v w coeff (by intro h hh; exact domains g _ h) (by intro h hh; exact lines g _ h) ok
+      have same : (fun X => csum count (fun h => complex.mul (coeff h) ((rows g (scale g*m) h).physical_term (v h) (w h) X)))=term
+        funext X; rw [ht]; apply csum.congr; intro h hh; rw [physical g (scale g*m) h (v h) (w h)]
+      rw [same] at one; exact one
+    have one := vals 1 (by omega); exact ⟨one.1,one.2.1,by intro m mp; exact (vals m mp).2.2⟩
+
+#axioms GluedThetaRow.all_sources

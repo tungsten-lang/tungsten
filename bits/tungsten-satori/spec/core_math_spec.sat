@@ -116,6 +116,8 @@ import modular.cartan_class_period_frames
 import modular.finite_unitary_sources
 import algebra.frame_intersection
 import modular.glued_theta_row
+import algebra.frame_family_intersection
+import modular.glued_source_space
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5525,3 +5527,6 @@ import algebra.projected_period_columns
 #axioms GluedThetaRow.physical_period
 #axioms GluedThetaRow.weighted_sum
 #axioms GluedThetaRow.matches_mk
+
+#axioms MetricFrame.family_intersection
+#axioms GluedThetaRow.all_sources

@@ -139,6 +139,9 @@ import modular.weil_source_packet
 import modular.cm_hom_weil_action
 import modular.cm_weil_saturation
 import modular.cm_weil_normalizer
+import modular.finite_unitary_determinant
+import number_theory.u1_residue_lift
+import modular.finite_u1_character
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5923,3 +5926,27 @@ import algebra.projected_period_columns
 #axioms ckgp.raises_of_moved
 #axioms ckgp.raises_everywhere_of_moved
 #axioms ckgp.raises_everywhere_of_integral
+
+#axioms cmat.represented_finite_gl.determinant
+#axioms cm_adelic.left_unitary.determinant
+#axioms cm_finite_norm_one.local_pair
+#axioms cm_adelic.left_unitary.adjoint_inverse
+#axioms cu1_local.near.value
+#axioms cu1_local.near.common
+#axioms cu1_local.near.principal
+#axioms cu1_local.lift_split
+#axioms cu1_local.near.refl
+#axioms cu1_local.near.mul
+#axioms cu1_local.near.conj_inv
+#axioms checke_u1.nu_near
+#axioms cu1_local.eval.of_lift
+#axioms cm_finite_norm_one.lift
+#axioms cm_finite_norm_one.lift_rel
+#axioms cu1_local.eval.same
+#axioms cu1_local.eval.unit
+#axioms cu1_local.eval.unram_unit
+#axioms cu1_finite.cover.exists
+#axioms cu1_finite.eval.on_cover
+#axioms cu1_finite.eval.unit
+#axioms cm_finite_norm_one.diagonal
+#axioms cu1_finite.eval.principal

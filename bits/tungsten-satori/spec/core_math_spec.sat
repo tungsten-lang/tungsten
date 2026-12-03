@@ -530,6 +530,7 @@ import modular.cm_unitary_weak_approx
 import modular.cm_class_point_action
 import modular.cm_weil_operator
 import modular.cm_weil_std_data
+import modular.cm_weil_theta_equivariance
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5803,3 +5804,13 @@ import algebra.projected_period_columns
 
 #axioms cmat.integral_cleared_two_sided
 #axioms cmat.represented_finite_gl.transpose
+#axioms cwte.theta_act_arch
+#axioms cwte.signed_shift_omega_vac
+#axioms cwte.theta_omega_expand
+#axioms cwte.signed_shift_pull
+#axioms cwte.theta_omega_vac_dep
+#axioms cwte.theta_omega_vac
+#axioms cwte.theta_omega_vac_uniform
+#axioms cwte.theta_omega_translate
+#axioms cwte.theta_omega_comb
+#axioms cwte.theta_omega_rational

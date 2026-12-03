@@ -138,6 +138,7 @@ import modular.constant_theta_datum
 import modular.weil_source_packet
 import modular.cm_hom_weil_action
 import modular.cm_weil_saturation
+import modular.cm_weil_normalizer
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5862,3 +5863,22 @@ import algebra.projected_period_columns
 
 #axioms cmat.val_saturator.exists_field
 #axioms cmat.saturation_det_val.field_value
+
+#axioms cmat.val_saturator.det_le_of_integral
+#axioms cmat.saturation_det_val.same
+#axioms cmat.saturation_order.spec
+#axioms cmat.saturation_order.of_certificate
+#axioms cmat.saturation_order.nonnegative
+#axioms cmat.saturation_order.of_integral
+#axioms cwop.saturation_scalar_local.normalizes
+#axioms cwop.saturation_scalar_local.of_integral
+#axioms cwop.saturation_delta_local.of_certificate
+#axioms cwop.saturation_scalar_local.abs_le_one
+#axioms cmat.saturation_order.same
+#axioms cwop.saturation_local.same
+#axioms cwop.saturation_places.spec
+#axioms cwop.saturation_product.lists
+#axioms cwop.saturation_scalar.normalizes
+#axioms cwop.act_scalar.inverse
+#axioms cwop.saturation_scalar.compact
+#axioms cwop.saturation_scalar.nonzero

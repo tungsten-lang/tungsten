@@ -1,0 +1,30 @@
+-- Riesz representatives of the actual row integrals in a finite source frame.
+import algebra.period_unfolding
+
++ MetricFrame.represent_integrals (S : MetricFrame) (reg : S.regular) (J : (α → ℂ) → ℂ → Prop) (rules : complex_integral_rules J)
+    (e : ℕ → α → ℂ) (count : ℕ) (column : ℕ → α → ℂ) :
+    let source := period.columns S.ambient e S.basis in let moment := fun i h => period.integral_value J (period.test (source i) (column h)) in
+    (∀ i<S.dim, ∀ h<count, ∃ z : ℂ, J (period.test (source i) (column h)) z) →
+    let R := S.represent moment in
+    (∀ h<count, S.contains (fun k => R k h)) ∧
+      ∀ (y : Vec S.dim) (z : Vec count), J (period.test (period.synthesis S.dim source y) (period.synthesis count column z))
+        (cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R z))
+  set source := period.columns S.ambient e S.basis with hs
+  set moment := fun i h => period.integral_value J (period.test (source i) (column h)) with hm
+  intro integrable; set R := S.represent moment with hR
+  have span : ∀ h<count, S.contains (fun k => R k h)
+    intro h hh; use fun k => S.descent moment k h; intro i ii; rw [hR]; unfold MetricFrame.represent MetricFrame.synthesize cmat.mul cmat.apply; trivial
+  refine ⟨span,?_⟩; intro y z
+  have each : ∀ i<S.dim, J (period.test (source i) (period.synthesis count column z)) (cmat.apply count moment z i)
+    intro i ii; unfold cmat.apply
+    apply complex_integral_rules.test_right J rules count (source i) column z (moment i)
+    intro h hh; rw [hm]; exact period.integral_value_spec J _ (integrable i ii h hh)
+  have both := complex_integral_rules.test_left J S.dim source (period.synthesis count column z) y (cmat.apply count moment z) (hJ := rules) (h := each)
+  have row : ∀ i<S.dim, cmat.apply count (S.periods R) z i=cmat.apply count moment z i
+    intro i ii; unfold cmat.apply; apply csum.congr; intro h hh; rw [hR,MetricFrame.periods_represent S moment reg i h ii]
+  have value := cmat.pairing_columns S.ambient S.dim count S.metric S.basis R y z
+  have eq : cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R z)=cdot S.dim y (cmat.apply count (S.periods R) z) := value
+  rw [eq]; unfold cdot; have same : csum S.dim (fun i => complex.mul (complex.conj (y i)) (cmat.apply count (S.periods R) z i))=csum S.dim (fun i => complex.mul (complex.conj (y i)) (cmat.apply count moment z i)) := by apply csum.congr; intro i ii; rw [row i ii]
+  rw [same]; exact both
+
+#axioms MetricFrame.represent_integrals

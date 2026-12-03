@@ -118,6 +118,11 @@ import algebra.frame_intersection
 import modular.glued_theta_row
 import algebra.frame_family_intersection
 import modular.glued_source_space
+import algebra.represented_integrals
+import algebra.weighted_source_integrals
+import modular.glued_row_pairing
+import modular.glued_class_adjoint
+import modular.glued_field_samples
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5530,3 +5535,15 @@ import algebra.projected_period_columns
 
 #axioms MetricFrame.family_intersection
 #axioms GluedThetaRow.all_sources
+
+#axioms MetricFrame.represent_integrals
+#axioms period.weighted_sum.rules
+#axioms period.square_bound.pairing
+#axioms period.square_bound.finite
+#axioms period.weighted_sum.finite_value
+#axioms GluedThetaRow.source_space.field_eq_columns
+#axioms GluedThetaRow.source_space.represented_pairing
+#axioms GluedThetaRow.source_space.weighted_pairing
+#axioms GluedThetaRow.source_space.finite_pairing
+#axioms GluedThetaRow.source_space.class_adjoint
+#axioms GluedThetaRow.source_space.detect_field

@@ -128,6 +128,7 @@ import algebra.fixed_column_determinants
 import algebra.stacked_first_columns
 import modular.schur_tensor_coordinates
 import algebra.simultaneous_integer_completions
+import modular.integral_positive_tests
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5628,3 +5629,14 @@ import algebra.projected_period_columns
 #axioms clus.theta_act
 #axioms clus.theta_act_arch
 #axioms clus.theta_star_left
+
+#axioms cpoly.is_poly_eval_affine
+#axioms cgrid.common_affine_nonzero
+#axioms cgrid.common_residue_nonzero
+#axioms cmat.common_bottom_residue_grid
+#axioms cmat.common_bottom_residue_of_independent_rows
+#axioms cmat.common_bottom_residue_by_blocks
+#axioms CartanBlock.positive_real_dilate
+#axioms ccm_cong.of_nat_progression
+#axioms FiniteVacuumPacket.integer_source_period
+#axioms cm_gal.det_ne_zero

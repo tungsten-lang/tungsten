@@ -524,6 +524,7 @@ import modular.cm_standard_data_rep
 import modular.cm_left_unitary_std
 import modular.cm_left_unitary_family
 import modular.cm_unitary_weak_approx
+import modular.cm_class_point_action
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -5716,3 +5717,19 @@ import algebra.projected_period_columns
 #axioms cuwa.cayley_congr
 #axioms cuwa.exists_mul_int_above
 #axioms cuwa.exists_mul_int_above_rep
+#axioms ccpa.v_bichar
+#axioms ccpa.v_semichar
+#axioms ccpa.bichar_sq
+#axioms ccpa.vac_add
+#axioms ccpa.T_mv
+#axioms ccpa.T_twist
+#axioms ccpa.T_shift
+#axioms ccpa.gen_eq
+#axioms ccpa.approx
+#axioms ccpa.exists_pre
+#axioms ccpa.act_gen
+#axioms ccpa.act_std_data_kp
+#axioms ccpa.act_std_data
+#axioms ccpa.std_data_two
+#axioms ccpa.act_not_std
+#axioms ccpa.norm_jet_act_le_one_kp

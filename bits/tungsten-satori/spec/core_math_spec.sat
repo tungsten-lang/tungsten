@@ -550,6 +550,7 @@ import modular.cm_kernel_gauge_points
 import modular.cm_weil_scalar
 import modular.cm_kernel_gauge_neighbor
 import modular.cm_weil_kappa
+import modular.cm_weil_twisted_equivariance
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6042,3 +6043,29 @@ import algebra.projected_period_columns
 #axioms cmat.block_diag_represented
 
 #axioms ctd.pull_places.vacuum
+#axioms cwtq.common_sources
+#axioms cwtq.common_sources_sys
+#axioms cwtq.theta_omega_rational_src
+#axioms cwtq.omega_tw
+#axioms cwtq.signed_shift_psi
+#axioms cwtq.theta_tomega_expand
+#axioms cwtq.theta_tomega_comb
+#axioms cwtq.signed_shift_pull_eig
+#axioms cwtq.untwist
+#axioms cwtq.theta_omega_tw_dep
+#axioms cwtq.theta_omega_tw
+#axioms cwtq.omega_rho_tw
+#axioms cwtq.rel_translate
+#axioms cwtq.rel_comb
+#axioms cwtq.theta_omega_rational_twisted
+#axioms cwtq.theta_omega_rational_twisted_proj
+#axioms cwtq.theta_omega_rational_twisted_src
+#axioms cwtq.std_data_tcomb
+#axioms cwtq.theta_omega_std_data
+#axioms cwtq.jet_series_lin
+#axioms cwtq.mv_jet_lin
+#axioms cwtq.ge_lin_subst
+#axioms cwtq.schur_jet_lin
+#axioms cwtq.SB_wrf
+#axioms cwtq.eq_core
+#axioms cwtq.equivariant_of_theta

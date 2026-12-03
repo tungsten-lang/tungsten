@@ -1,0 +1,178 @@
+-- Restore entries in pivot columns by lower triangular row operations.
+import algebra.fixed_column_determinants
+import number_theory.hecke_u1
+import algebra.weyl_character_alternants
+import algebra.hilbert_comparison
+
+-> cmat.fill_pivots (q h : ℕ) (M V : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if q≤i ∧ h≤j ∧ j<h+q then complex.add (M i j) (V i (j-h)) else M i j
+
++ cmat.fill_pivots.det (L q h : ℕ) (inside : q≤L) (M V : ℕ → ℕ → ℂ)
+    (pivot : ∀ i<q, ∀ j<L, M i j=if j=h+i then complex.one else complex.zero) :
+    cmat.det L (cmat.fill_pivots q h M V)=cmat.det L M
+  set C := fun i k => if q≤i ∧ k<q then V i k else complex.zero with hC
+  set S := fun i k => complex.add (cmat.id i k) (C i k) with hS
+  have tri : cmat.is_lower_tri L S
+    intro i ii j jj ij; rw [hS,hC]; unfold cmat.id; rw [if_neg (by omega),if_neg (by omega),complex.add_zero]
+  have unit : cmat.det L S=complex.one
+    rw [cmat.det_lower_tri L S tri]; apply cprod_c.ones; intro i ii; have off : ¬(q≤i ∧ i<q) := by omega
+    simp [hS,hC,cmat.id,off]; apply complex.ext <;> simp <;> ring
+  have mult : ∀ i<L, ∀ j<L, cmat.mul L S M i j=cmat.fill_pivots q h M V i j
+    intro i ii j jj
+    have split : cmat.mul L S M i j=complex.add (M i j) (csum L (fun k => complex.mul (C i k) (M k j)))
+      rw [←cmat.mul_id_left L M i j ii]; unfold cmat.mul
+      have dist : ∀ k : ℕ, complex.mul (S i k) (M k j)=complex.add (complex.mul (cmat.id i k) (M k j)) (complex.mul (C i k) (M k j)) := by intro k; rw [hS]; ring
+      simp only [dist]; rw [csum.add]
+    rw [split]; unfold cmat.fill_pivots; by_cases hit : q≤i ∧ h≤j ∧ j<h+q
+    · rw [if_pos hit]; have jq : j-h<q := by omega
+      have one : csum L (fun k => complex.mul (C i k) (M k j))=V i (j-h)
+        rw [←csum.single L (j-h) (fun k => V i k) (by omega)]; apply csum.congr; intro k kk; rw [hC]
+        by_cases eq : k=j-h
+        · have hk : k<q := by omega
+          rw [if_pos (by exact ⟨hit.1,hk⟩),if_pos eq,pivot k hk j jj,if_pos (by omega),complex.mul_one]
+        · rw [if_neg eq]; by_cases small : k<q
+          · rw [if_pos (by exact ⟨hit.1,small⟩),pivot k small j jj,if_neg (by omega),complex.mul_zero]
+          · rw [if_neg (by intro both; exact small both.2),complex.zero_mul]
+      rw [one]
+    · rw [if_neg hit]
+      have zero : csum L (fun k => complex.mul (C i k) (M k j))=complex.zero
+        apply csum.zero_of_all_zero; intro k kk; rw [hC]; by_cases use : q≤i ∧ k<q
+        · have ne : j≠h+k := by intro eq; apply hit; exact ⟨use.1,by omega,by have bound := use.2; omega⟩
+          rw [if_pos use,pivot k use.2 j jj,if_neg ne,complex.mul_zero]
+        · rw [if_neg use,complex.zero_mul]
+      rw [zero,complex.add_zero]
+  rw [←cmat.det_congr L (cmat.mul L S M) (cmat.fill_pivots q h M V) mult,cmat.det_mul,unit,complex.one_mul]
+
+#axioms cmat.fill_pivots.det
+
+-> cmat.line_top (h p : ℕ) (T : ℕ → ℕ → ℂ) (i c : ℕ) : ℂ :=
+  if i<p-h then cmat.id c (h+i) else if c<p then complex.zero else T i (c-p)
+
+-> cmat.line_stack (a p h : ℕ) (T Z X : ℕ → ℕ → ℂ) (i c : ℕ) : ℂ :=
+  if i<a then cmat.line_top h p T i c else if c<p then X (i-a) c else Z (i-a) (c-p)
+
+-> cmat.bottom_rows (a : ℕ) (i u : ℕ) : ℂ := if i<a then complex.zero else cmat.id (i-a) u
+-> cmat.line_constants (a p h : ℕ) (T Z : ℕ → ℕ → ℂ) (i c : ℕ) : ℂ :=
+  if i<a then cmat.line_top h p T i c else if c<p then complex.zero else Z (i-a) (c-p)
+
++ cmat.line_stack.det (n a p h : ℕ) (hp : h≤p) (room : p-h≤a) (T Z X : ℕ → ℕ → ℂ) :
+    cmat.det (a+n) (cmat.line_stack a p h T Z X) =
+      cmat.det (a+n) (cmat.fixed_columns n h (cmat.bottom_rows a) (cmat.line_constants a p h T Z) X)
+  set q := p-h with hq; have endp : h+q=p := by rw [hq]; omega
+  set M := cmat.fixed_columns n h (cmat.bottom_rows a) (cmat.line_constants a p h T Z) X with hM
+  set V := fun i k => if i<a then complex.zero else X (i-a) (h+k) with hV
+  have small : ∀ i<a, ∀ j<h, cmat.line_top h p T i j=complex.zero
+    intro i ii j jj; unfold cmat.line_top; by_cases pivot : i<p-h
+    · rw [if_pos pivot]; unfold cmat.id; exact if_neg (by omega)
+    · rw [if_neg pivot,if_pos (by omega)]
+  have eq : ∀ i<a+n, ∀ j<a+n, M i j=if i<a then cmat.line_top h p T i j else if j<h then X (i-a) j else if j<p then complex.zero else Z (i-a) (j-p)
+    intro i ii j jj; rw [hM]; unfold cmat.fixed_columns
+    by_cases first : j<h
+    · rw [if_pos first]; by_cases top : i<a
+      · rw [if_pos top,small i top j first]; unfold cmat.mul; apply csum.zero_of_all_zero; intro u uu; unfold cmat.bottom_rows; rw [if_pos top,complex.zero_mul]
+      · rw [if_neg top,if_pos first,←cmat.mul_id_left n X (i-a) j (by omega)]; unfold cmat.mul; apply csum.congr; intro u uu; unfold cmat.bottom_rows; rw [if_neg top]
+    · rw [if_neg first]; unfold cmat.line_constants; by_cases top : i<a <;> simp [top,first]
+  have pivot : ∀ i<q, ∀ j<a+n, M i j=if j=h+i then complex.one else complex.zero
+    intro i ii j jj; have top : i<a := by rw [hq] at ii; omega
+    rw [eq i (by omega) j jj,if_pos top]; unfold cmat.line_top; rw [←hq,if_pos ii]; rfl
+  have det := cmat.fill_pivots.det (a+n) q h (by rw [hq]; omega) M V pivot
+  have restore : ∀ i<a+n, ∀ j<a+n, cmat.fill_pivots q h M V i j=cmat.line_stack a p h T Z X i j
+    intro i ii j jj; unfold cmat.fill_pivots cmat.line_stack; rw [eq i ii j jj,endp,hV]
+    by_cases top : i<a
+    · by_cases hit : q≤i ∧ h≤j ∧ j<p
+      · simp only [if_pos top,if_pos hit,complex.add_zero]
+      · simp only [if_pos top,if_neg hit]
+    · have row : q≤i := by rw [hq]; omega
+      by_cases left : j<h
+      · have earlier : j<p := by omega
+        have miss : ¬(q≤i ∧ h≤j ∧ j<p) := by omega
+        rw [if_neg miss]; simp only [if_neg top,if_pos left,if_pos earlier]
+      · by_cases mid : j<p
+        · have hit : q≤i ∧ h≤j ∧ j<p := ⟨row,by omega,mid⟩
+          have back : h+(j-h)=j := by omega
+          simp only [if_neg top,if_neg left,if_pos mid,if_pos hit,back,complex.zero_add]
+        · have miss : ¬(q≤i ∧ h≤j ∧ j<p) := by omega
+          rw [if_neg miss]; simp only [if_neg top,if_neg left,if_neg mid]
+  rw [←cmat.det_congr (a+n) (cmat.fill_pivots q h M V) (cmat.line_stack a p h T Z X) restore,det]
+
+#axioms cmat.line_stack.det
+
+-- Each factor has 2m fixed rows in the application. The permutation records the column equivalence.
+-> schur.stack_coords (n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  let h := schur.col_height n w in let J := schur.col_count n w in
+  let sign := complex.of_real (rperm.sign_code (a+n) (rperm.code_of (a+n) perm)) in
+  complex.mul (cpow_nat sign J) (schur.first_cols_coord n w (schur.fixed_column_product n w (fun j => a+n-h j)
+    (fun _ => cmat.bottom_rows a) (fun j => cmat.line_constants a p (h j) (T j) Z)) i)
+
++ schur.stack_coords.evaluate (n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ)
+    (order : rperm.is_perm (a+n) perm) (heights : ∀ j<schur.col_count n w, let h := schur.col_height n w j in h≤p ∧ p-h≤a) (X : Mat n n) :
+    mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w (schur.stack_coords n a p w perm T Z)) (mvpoly.mat_vec n X)=
+      cprod_c (schur.col_count n w) (fun j => cmat.det (a+n) (fun i c => cmat.line_stack a p (schur.col_height n w j) (T j) Z X i (perm c)))
+  set h := schur.col_height n w with hh; set J := schur.col_count n w with hJ
+  set sign := complex.of_real (rperm.sign_code (a+n) (rperm.code_of (a+n) perm)) with hs
+  set ex := fun j => a+n-h j with he
+  set A := fun (_ : ℕ) => cmat.bottom_rows a with hA; set E := fun j => cmat.line_constants a p (h j) (T j) Z with hE
+  set P := schur.fixed_column_product n w ex A E with hP; set v := schur.first_cols_coord n w P with hv
+  have coords : schur.stack_coords n a p w perm T Z=(fun i => complex.mul (cpow_nat sign J) (v i)) := by rw [hs,hJ,hv,hP,he,hA,hE,hh]; rfl
+  have ev := (schur.fixed_column_product.coordinates n w ex A E).2.1 X; rw [←hP,←hv,←hJ,←hh] at ev
+  have scale : schur.to_poly n w (schur.stack_coords n a p w perm T Z)=sernau.mvps_smul (cpow_nat sign J) (schur.to_poly n w v)
+    funext b; rw [coords,schur.to_poly_smul]; rfl
+  rw [scale,mvpoly.eval_smul,ev,←cprod_c.const_eq_cpow_nat sign J,←cprod_c.mul]
+  apply cprod_c.congr; intro j jj
+  have small := schur.col_height_le n w j (by rw [←hJ]; exact jj); rw [←hh] at small
+  have size : h j+ex j=a+n := by rw [he]; omega
+  rw [size,hA,hE,orb.cmat_det_permute_cols (a+n) perm order,←hs,cmat.line_stack.det n a p (h j) (heights j jj).1 (heights j jj).2]
+
++ schur.stack_coords.subring (n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ) (R : ℂ → Prop) (ringR : csubring R)
+    (rt : ∀ j<schur.col_count n w, ∀ i<a, ∀ c<a+n-p, R (T j i c)) (rz : ∀ i<n, ∀ c<a+n-p, R (Z i c)) (i : ℕ) :
+    R (complex.mul (schur.hook_number n w) (schur.stack_coords n a p w perm T Z i))
+  set L := a+n with hL; set J := schur.col_count n w with hJ; set h := schur.col_height n w with hh
+  set ex := fun j => L-h j with he; set A := fun (_ : ℕ) => cmat.bottom_rows a with hA
+  set E := fun j => cmat.line_constants a p (h j) (T j) Z with hE
+  set s := rperm.sign_code L (rperm.code_of L perm) with hs; set gamma := cpow_nat (complex.of_real s) J with hg
+  have scalar : R gamma
+    rw [hg]; apply csubring.cpow_mem R ringR
+    have sq := rperm.sign_sq L (rperm.code_of L perm); rw [←hs] at sq
+    by_cases pos : s=1
+    · rw [pos,complex.of_real_one]; exact ringR.2.1
+    · have neg : s=0-1 := by nlinarith
+      rw [neg,complex.of_real_neg,complex.of_real_one]; exact ringR.2.2.2.1 _ ringR.2.1
+  have idmem : ∀ b c : ℕ, R (cmat.id b c)
+    intro b c; unfold cmat.id; by_cases eq : b=c
+    · rw [if_pos eq]; exact ringR.2.1
+    · rw [if_neg eq]; exact ringR.1
+  have integral : ∀ j<J, (∀ r<h j+ex j, ∀ u<n, R (A j r u)) ∧ (∀ r<h j+ex j, ∀ c<h j+ex j, h j≤c → R (E j r c))
+    intro j jj; have size : h j+ex j=a+n := by have bound := schur.col_height_le n w j (by rw [←hJ]; exact jj); rw [←hh] at bound; rw [he,hL]; omega
+    rw [size]; constructor
+    · intro r rr u uu; rw [hA]; unfold cmat.bottom_rows; by_cases top : r<a
+      · rw [if_pos top]; exact ringR.1
+      · rw [if_neg top]; exact idmem (r-a) u
+    · intro r rr c cc free; rw [hE]; unfold cmat.line_constants; by_cases top : r<a
+      · rw [if_pos top]; unfold cmat.line_top; by_cases pivot : r<p-h j
+        · rw [if_pos pivot]; exact idmem c (h j+r)
+        · rw [if_neg pivot]; by_cases first : c<p
+          · rw [if_pos first]; exact ringR.1
+          · rw [if_neg first]; exact rt j jj r top (c-p) (by omega)
+      · rw [if_neg top]; by_cases first : c<p
+        · rw [if_pos first]; exact ringR.1
+        · rw [if_neg first]; exact rz (r-a) (by omega) (c-p) (by omega)
+  set v := schur.first_cols_coord n w (schur.fixed_column_product n w ex A E) with hv
+  rw [hJ,hh] at integral
+  have z := (schur.fixed_column_product.coordinates n w ex A E).2.2 R ringR integral i; rw [←hv] at z
+  have coord : schur.stack_coords n a p w perm T Z i=complex.mul gamma (v i) := by rw [hg,hs,hJ,hv,he,hA,hE,hL,hh]; rfl
+  rw [coord]; have swap : complex.mul (schur.hook_number n w) (complex.mul gamma (v i))=complex.mul gamma (complex.mul (schur.hook_number n w) (v i)) := by ring
+  rw [swap]; exact ringR.2.2.2.2 _ _ scalar z
+
+#axioms schur.stack_coords.evaluate
+#axioms schur.stack_coords.subring
+
++ schur.col_height_slot (w : ℕ → ℕ) (n : ℕ) : ∀ j<schur.col_count n w,
+    let h := schur.col_height n w j in schur.col_count h w≤j ∧ j<schur.col_count h w+w h
+  induction n with j jj k ih j jj
+  · unfold schur.col_count at jj; rw [sum_below_zero] at jj; omega
+  · rw [succ_eq_add_one.nat] at jj ⊢; unfold schur.col_count at jj; rw [sum_below_succ] at jj
+    rw [csm.col_height_succ]; by_cases before : j<∑ i<k, w i
+    · rw [if_pos before]; exact ih j before
+    · rw [if_neg before]; unfold schur.col_count; exact ⟨by omega,jj⟩
+
+#axioms schur.col_height_slot

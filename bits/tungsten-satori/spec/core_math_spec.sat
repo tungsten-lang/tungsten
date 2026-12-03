@@ -123,6 +123,9 @@ import algebra.weighted_source_integrals
 import modular.glued_row_pairing
 import modular.glued_class_adjoint
 import modular.glued_field_samples
+import algebra.first_column_coordinates
+import algebra.fixed_column_determinants
+import algebra.stacked_first_columns
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5547,3 +5550,26 @@ import algebra.projected_period_columns
 #axioms GluedThetaRow.source_space.finite_pairing
 #axioms GluedThetaRow.source_space.class_adjoint
 #axioms GluedThetaRow.source_space.detect_field
+
+#axioms schur.first_cols_coord.of_poly
+#axioms schur.first_cols_coord.reconstruct
+#axioms schur.first_cols_coord.cleared
+#axioms mvpoly.eval_fock_coefficients
+#axioms schur.first_cols_polynomial.specialize
+#axioms schur.first_cols_polynomial.to_poly
+#axioms schur.first_cols_coord.aut
+#axioms mvpoly.fock_pairing_sum_right
+#axioms schur.first_cols_coord.row_subst
+#axioms csubring.contains_czint
+#axioms schur.first_cols_coord.subring
+#axioms mvpoly.fixed_columns.weight
+#axioms mvpoly.fixed_columns.eval
+#axioms mvpoly.fixed_columns.subring
+#axioms mvpoly.column_product
+#axioms mvpoly.product_subring
+#axioms schur.fixed_column_product.coordinates
+#axioms cmat.fill_pivots.det
+#axioms cmat.line_stack.det
+#axioms schur.stack_coords.evaluate
+#axioms schur.stack_coords.subring
+#axioms schur.col_height_slot

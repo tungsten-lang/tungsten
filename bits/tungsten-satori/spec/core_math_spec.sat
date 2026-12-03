@@ -136,6 +136,7 @@ import modular.line_field_support
 import modular.two_sided_finite_support
 import modular.constant_theta_datum
 import modular.weil_source_packet
+import modular.cm_hom_weil_action
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5837,3 +5838,11 @@ import algebra.projected_period_columns
 #axioms cwop.vacuum_packet.physical
 #axioms cwop.vacuum_packet.cleared
 #axioms FiniteVacuumPacket.value_physical_coordinates
+
+#axioms csum.split_mul
+#axioms cm_adelic.hom_action.flatten
+#axioms cm_adelic.hom_action.unitary
+#axioms cm_adelic.hom_action.represented
+#axioms cm_adelic.left_unitary.right
+#axioms cmat.kronecker_val_gl
+#axioms cm_adelic.hom_action.compact

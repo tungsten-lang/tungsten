@@ -51,6 +51,7 @@ import modular.origin_vacuum_integral
 import modular.divided_lattice_mass
 import modular.divided_packet_quadrature
 import modular.divided_weil_intertwining
+import modular.divided_weil_support
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
@@ -5151,6 +5152,7 @@ import algebra.projected_period_columns
 #axioms cm_adelic.flatten_add
 #axioms SplitDividedLattice.kernel_heisenberg
 #axioms SplitDividedLattice.finite_weil_heisenberg
+#axioms SplitDividedLattice.finite_weil.zero_of_kernel
 #axioms SplitDividedLattice.finite_weil_sum
 #axioms SplitDividedLattice.finite_weil_packet
 

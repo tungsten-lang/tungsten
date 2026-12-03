@@ -129,6 +129,7 @@ import algebra.stacked_first_columns
 import modular.schur_tensor_coordinates
 import algebra.simultaneous_integer_completions
 import modular.integral_positive_tests
+import modular.split_carrier_trace
 import algebra.adic_ring_algebra
 import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
@@ -5640,3 +5641,14 @@ import algebra.projected_period_columns
 #axioms ccm_cong.of_nat_progression
 #axioms FiniteVacuumPacket.integer_source_period
 #axioms cm_gal.det_ne_zero
+
+#axioms SplitPrincipalPlaces.square_gl_card_pos
+#axioms SplitPrincipalPlaces.line_datum_at_zero_carrier
+#axioms cmat.nat_progression_residue
+#axioms cmat.nat_progression_tame
+#axioms SplitPrincipalPlaces.line_modulus
+#axioms SplitPrincipalPlaces.line_datum_on_inclusion
+#axioms SplitPrincipalPlaces.square_gl_iff_integral_gl
+#axioms cmat.line_seed_tail
+#axioms ccm_count.abs_sum_le
+#axioms SplitPrincipalPlaces.line_datum_abs_le

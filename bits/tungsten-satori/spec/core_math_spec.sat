@@ -623,6 +623,7 @@ import modular.cm_split_hecke_vacuum
 import modular.cm_small_reps
 import modular.cm_concrete_jet_datum
 import modular.cm_split_residue
+import modular.cm_short_basis
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7494,3 +7495,13 @@ import algebra.projected_period_columns
 #axioms cspr.coset_crit
 #axioms cspr.coset_crit_split
 #axioms cspr.beta_int
+#axioms cscb.gram_int
+#axioms cscb.same_class_of_data
+#axioms cscb.reduce
+#axioms cscb.approx_good
+#axioms cscb.H_int
+#axioms cscb.X_unique
+#axioms cscb.code_spec
+#axioms cscb.code_inj
+#axioms cscb.B_eq
+#axioms cscb.class_count

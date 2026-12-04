@@ -475,6 +475,7 @@ import analysis.multivariable_poisson
 import analysis.fock_to_y_intertwiner
 import analysis.fock_parabolic_weil
 import analysis.fock_parabolic_theta_bridge
+import analysis.fock_cm_doubling_bridge
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -7390,3 +7391,29 @@ import algebra.projected_period_columns
 #axioms chtr.stage_of_eval
 #axioms chtr.th_sum
 #axioms chtr.htr_of_eval
+#axioms fcdb.zeta_B_mem_and_skew
+#axioms fcdb.zeta_a_mem_and_inv
+#axioms fcdb.diag_zeta_bruhat
+#axioms fcdb.w0_unitary_and_compact
+#axioms fcdb.kappa_neg_one
+#axioms fcdb.conj_bw_rat_eq_fock_phase
+#axioms fcdb.rt_lift_arch
+#axioms fcdb.real_image_vec_eq_bact
+#axioms fcdb.rt_fock_levi_cov
+#axioms fcdb.unip_B_fam_herm
+#axioms fcdb.rt_fock_unip_cov
+#axioms fcdb.of_real_mat_inv
+#axioms fcdb.cm_lat_mat_det_ne_zero
+#axioms fcdb.cm_lat_mat_mul_inv
+#axioms fcdb.cm_lat_mat_inv_mul
+#axioms fcdb.cm_lat_pt_rat
+#axioms fcdb.cm_lat_vec_eq_real_image
+#axioms fcdb.cm_slice_poisson_fock_levi
+#axioms fcdb.cm_slice_poisson_fock_levi_zero_term
+#axioms fcdb.cm_slice_poisson_fock_unip
+#axioms fcdb.cm_slice_poisson_fock_unip_zero_term
+#axioms fcdb.cm_adelic_zt_fock_levi_cancel
+#axioms fcdb.vac_W_on_X
+#axioms fcdb.act_scalar_w0
+#axioms fcdb.omega_W_w0_vac_W
+#axioms fcdb.theta_W_w0_vac_W

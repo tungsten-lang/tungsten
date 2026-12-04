@@ -462,6 +462,7 @@ import algebra.exchange_theta_triangle
 import algebra.endgame_heights_rows
 import algebra.filling_seesaw_columns
 import algebra.cohomology_shimura_lift
+import algebra.siegel_weil_rallis
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6912,3 +6913,17 @@ import algebra.projected_period_columns
 #axioms csl.pivot_modulus_sq_le_of_capped
 #axioms csl.lintegral_self_norm_le
 #axioms csl.form_modulus_le_form_majorant
+#axioms swr.maximum_principle_sub
+#axioms swr.eq_zero_of_le_sum_zero_term
+#axioms swr.siegel_weil_induction
+#axioms swr.strong_approx_constant_of_radical_and_torus
+#axioms swr.abs_log_mass_ratio_sub_le
+#axioms swr.graph_splitting_injective
+#axioms swr.rallis_inner_product_formula
+#axioms swr.sharp_data_coset_sum
+#axioms swr.radical_invariant_bordered_coeff
+#axioms swr.centre_coeff_eq_zero_of_shear_elt
+#axioms swr.freitag_singular_vanishing
+#axioms swr.descents_vanish_of_reflection_sum
+#axioms swr.eq_zero_of_hecke_poly_op_eq_zero
+#axioms swr.descents_vanish_add_planes

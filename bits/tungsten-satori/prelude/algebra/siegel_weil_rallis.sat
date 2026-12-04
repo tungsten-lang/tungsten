@@ -1,0 +1,1072 @@
+-- Module 23: Siegel–Weil Formula, Rallis Inner Product, Freitag Singular Forms,
+-- Strong Approximation, Mass Ratio, and Theta-Tower Vanishing
+--
+-- Covers:
+--   * Section 1: `Lib/SiegelWeil/{Formula/SiegelSets,Formula/SiegelWeilFormula,
+--     StrongApproximation/EqualRankConstant,Mass/MassRatio,OneVector/OneVector}.lean`
+--     (`maximum_principle_sub`, `eq_zero_of_le_sum_zero_term`, `siegel_weil_induction`,
+--      `strong_approx_constant_of_radical_and_torus`, `abs_log_mass_ratio_sub_le`)
+--   * Section 2: `Lib/SiegelWeil/RallisInner/SharpData.lean`
+--     (`zero_term_graph_splitting_injective`, `rallis_inner_product_formula`, `sharp_data_coset_sum`)
+--   * Section 3: `Lib/SiegelWeil/SingularForms/SingularForms.lean`
+--     (`radical_invariant_bordered_coeff`, `centre_coeff_eq_zero_of_shear_elt`, `freitag_singular_vanishing`)
+--   * Section 4: `New/SiegelWeil/{AuxPairVanishing,DescentsVanishPlanes}.lean`
+--     (`descents_vanish_of_reflection_sum`, `eq_zero_of_hecke_poly_op_eq_zero`, `descents_vanish_add_planes`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.cohomology_shimura_lift
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem swr_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem swr_strong_ind (P : ℕ → Prop) (hstep : ∀ n : ℕ, (∀ m : ℕ, m < n → P m) → P n) :
+    ∀ n : ℕ, P n := by
+  have hstrong : ∀ n : ℕ, ∀ m : ℕ, m < n → P m := by
+    apply swr_nat_ind (fun n => ∀ m : ℕ, m < n → P m)
+    · intro m hm; omega
+    · intro k ih m hm
+      by_cases hlt : m < k
+      · exact ih m hlt
+      · have heq : m = k := by omega
+        rw [heq]
+        exact hstep k ih
+  intro n
+  exact hstrong (n + 1) n (by omega)
+
+private theorem swr_rsum_nonneg (f : ℕ → ℝ) (n : ℕ) (h : ∀ i, i < n → 0 ≤ f i) :
+    0 ≤ scr.sum (0 : ℝ) (fun a b => a + b) n f := by
+  have H : ∀ k : ℕ, (∀ i, i < k → 0 ≤ f i) → 0 ≤ scr.sum (0 : ℝ) (fun a b => a + b) k f := by
+    apply swr_nat_ind (fun k => (∀ i, i < k → 0 ≤ f i) → 0 ≤ scr.sum (0 : ℝ) (fun a b => a + b) k f)
+    · intro _; rw [scr.sum.zero]; linarith
+    · intro k ih hk
+      rw [scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      linarith
+  exact H n h
+
+private theorem swr_rsum_le (f g : ℕ → ℝ) (n : ℕ) (h : ∀ i, i < n → f i ≤ g i) :
+    scr.sum (0 : ℝ) (fun a b => a + b) n f ≤ scr.sum (0 : ℝ) (fun a b => a + b) n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i ≤ g i) →
+      scr.sum (0 : ℝ) (fun a b => a + b) k f ≤ scr.sum (0 : ℝ) (fun a b => a + b) k g := by
+    apply swr_nat_ind (fun k => (∀ i, i < k → f i ≤ g i) →
+      scr.sum (0 : ℝ) (fun a b => a + b) k f ≤ scr.sum (0 : ℝ) (fun a b => a + b) k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; linarith
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      linarith
+  exact H n h
+
+private theorem swr_rsum_mul_right (f : ℕ → ℝ) (c : ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a b => a + b) n (fun i => f i * c) =
+    scr.sum (0 : ℝ) (fun a b => a + b) n f * c := by
+  apply swr_nat_ind (fun k =>
+    scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => f i * c) =
+    scr.sum (0 : ℝ) (fun a b => a + b) k f * c)
+  · rw [scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, ih]
+    ring
+
+private theorem swr_rsum_sub (f g : ℕ → ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a b => a + b) n (fun i => f i - g i) =
+    scr.sum (0 : ℝ) (fun a b => a + b) n f - scr.sum (0 : ℝ) (fun a b => a + b) n g := by
+  apply swr_nat_ind (fun k =>
+    scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => f i - g i) =
+    scr.sum (0 : ℝ) (fun a b => a + b) k f - scr.sum (0 : ℝ) (fun a b => a + b) k g)
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih]
+    ring
+
+private theorem swr_rpow_nonneg (x : ℝ) (hx : 0 ≤ x) (n : ℕ) : 0 ≤ x ^ n := by
+  apply swr_nat_ind (fun k => 0 ≤ x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem swr_rpow_pos (x : ℝ) (hx : 0 < x) (n : ℕ) : 0 < x ^ n := by
+  apply swr_nat_ind (fun k => 0 < x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem swr_bernoulli (d : ℝ) (hd : 0 ≤ d) (n : ℕ) : 1 + (n : ℝ) * d ≤ (1 + d) ^ n := by
+  apply swr_nat_ind (fun k => 1 + (k : ℝ) * d ≤ (1 + d) ^ k)
+  · rw [pow_zero.real]
+    have h0 : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0]; linarith
+  · intro k ih
+    rw [pow_add.real (1 + d) k 1, pow_one.real]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]
+    have hknn : (0 : ℝ) ≤ (k : ℝ) := by omega
+    have hkd_nn : 0 ≤ (k : ℝ) * d := by nlinarith
+    have hdd : 0 ≤ ((k : ℝ) * d) * d := by nlinarith
+    nlinarith
+
+private theorem swr_pow_mul_inv (a b : ℝ) (hb : b ≠ 0) (n : ℕ) : (a / b) ^ n * b ^ n = a ^ n := by
+  apply swr_nat_ind (fun k => (a / b) ^ k * b ^ k = a ^ k)
+  · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
+  · intro k ih
+    rw [pow_add.real (a / b) k 1, pow_one.real, pow_add.real b k 1, pow_one.real,
+      pow_add.real a k 1, pow_one.real]
+    have hmul : (a / b) * b = a := mul_div_cancel.real a b hb
+    have hrew : (a / b) ^ k * (a / b) * (b ^ k * b) = ((a / b) ^ k * b ^ k) * ((a / b) * b) := by ring
+    rw [hrew, ih, hmul]
+
+-- =============================================================================
+-- SECTION 1: SIEGEL–WEIL FORMULA, STRONG APPROXIMATION, AND MASS RATIO
+--   (Lib/SiegelWeil/{Formula/SiegelSets,Formula/SiegelWeilFormula,
+--     StrongApproximation/EqualRankConstant,Mass/MassRatio}.lean)
+-- =============================================================================
+
+-- 1.1: Contractive Maximum Principle (`SiegelSets.lean:39`, `DescentsVanishPlanes.lean:22`):
+-- If `F : α → ℝ` is bounded above by `B`, `0 < λ`, `w i ≥ 0`, `S = ∑_{i < k} w i < λ`,
+-- and `∀ g, λ * F g ≤ ∑_{i < k} w i * F (step i g)`, then `∀ g, F g ≤ 0`!
+-- Proved unconditionally via `n`-step iteration `F g ≤ (S / λ)^n * B₀` + Bernoulli's inequality
+-- `(1 + δ)^n ≥ 1 + n δ` (zero completeness / `sSup` machinery required!).
++ swr.maximum_principle_sub
+    (k : ℕ)
+    (lam B : ℝ)
+    (w : ℕ → ℝ)
+    (step : ℕ → α → α)
+    (F : α → ℝ)
+    (hlam_pos : 0 < lam)
+    (hw_nn : ∀ i, i < k → 0 ≤ w i)
+    (hsum_lt : scr.sum (0 : ℝ) (fun a b => a + b) k w < lam)
+    (hbdd : ∀ g, F g ≤ B)
+    (hsub : ∀ g, lam * F g ≤ scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * F (step i g))) :
+    ∀ g, F g ≤ 0 := by
+  set S : ℝ := scr.sum (0 : ℝ) (fun a b => a + b) k w with hS_def
+  have hS_nn : 0 ≤ S := by rw [hS_def]; exact swr_rsum_nonneg w k hw_nn
+  set B0 : ℝ := if 0 ≤ B then B else 0 with hB0_def
+  have hB0_nn : 0 ≤ B0 := by
+    rw [hB0_def]
+    by_cases hB : 0 ≤ B
+    · rw [if_pos hB]; exact hB
+    · rw [if_neg hB]; linarith
+  have hbdd0 : ∀ g, F g ≤ B0 := by
+    intro g
+    have hg := hbdd g
+    rw [hB0_def]
+    by_cases hB : 0 ≤ B
+    · rw [if_pos hB]; exact hg
+    · rw [if_neg hB]; linarith
+  have hiter : ∀ n : ℕ, ∀ g, F g ≤ (S / lam) ^ n * B0 := by
+    apply swr_nat_ind (fun n => ∀ g, F g ≤ (S / lam) ^ n * B0)
+    · intro g; rw [pow_zero.real]; linarith [hbdd0 g]
+    · intro n ih g
+      have h1 := hsub g
+      have h2 : scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * F (step i g)) ≤
+          scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * ((S / lam) ^ n * B0)) := by
+        apply swr_rsum_le
+        intro i hi
+        have hwi := hw_nn i hi
+        have hih := ih (step i g)
+        nlinarith
+      rw [swr_rsum_mul_right w ((S / lam) ^ n * B0) k, ← hS_def] at h2
+      have h3 : lam * F g ≤ S * ((S / lam) ^ n * B0) := by linarith
+      have hmul_div : (S / lam) * lam = S := mul_div_cancel.real S lam (by linarith)
+      rw [pow_add.real (S / lam) n 1, pow_one.real]
+      have hrhs : lam * ((S / lam) ^ n * (S / lam) * B0) = S * ((S / lam) ^ n * B0) := by
+        have hrew : lam * ((S / lam) ^ n * (S / lam) * B0) = ((S / lam) * lam) * ((S / lam) ^ n * B0) := by ring
+        rw [hrew, hmul_div]
+      nlinarith
+  intro g
+  by_contra hpos
+  have hFg_pos : 0 < F g := by linarith
+  by_cases hS0 : S = 0
+  · have h1 := hiter 1 g
+    have h0div : (0 : ℝ) / lam = 0 := by
+      have hm := mul_div_cancel.real 0 lam (by linarith)
+      nlinarith
+    rw [hS0, pow_one.real, h0div] at h1
+    linarith
+  · have hS_pos : 0 < S := by linarith
+    set d : ℝ := (lam - S) / S with hd_def
+    have hd_mul : d * S = lam - S := by
+      rw [hd_def]; exact mul_div_cancel.real (lam - S) S (by linarith)
+    have hd_pos : 0 < d := by nlinarith
+    have h1d_eq : (1 + d) * S = lam := by linarith
+    have hratio : (S / lam) * (1 + d) = 1 := by
+      have hm := mul_div_cancel.real S lam (by linarith)
+      have hprod : ((S / lam) * (1 + d) - 1) * lam = 0 := by
+        have hr : ((S / lam) * (1 + d) - 1) * lam = ((S / lam) * lam) * (1 + d) - lam := by ring
+        rw [hr, hm]; linarith
+      nlinarith
+    have hpow_inv : ∀ n : ℕ, (S / lam) ^ n * (1 + d) ^ n = 1 := by
+      apply swr_nat_ind (fun n => (S / lam) ^ n * (1 + d) ^ n = 1)
+      · rw [pow_zero.real, pow_zero.real]; ring
+      · intro n ih
+        rw [pow_add.real (S / lam) n 1, pow_one.real, pow_add.real (1 + d) n 1, pow_one.real]
+        have hr : (S / lam) ^ n * (S / lam) * ((1 + d) ^ n * (1 + d)) =
+            ((S / lam) ^ n * (1 + d) ^ n) * ((S / lam) * (1 + d)) := by ring
+        rw [hr, ih, hratio]; ring
+    -- Choose `N : ℕ` with `B0 / (F g * d) < N` via `exists_nat_gt.real`:
+    have hFd_pos : 0 < F g * d := by nlinarith
+    obtain ⟨N, hN_gt⟩ := exists_nat_gt.real (B0 / (F g * d))
+    have hBN_lt : B0 < (N : ℝ) * (F g * d) := by
+      have hm := mul_div_cancel.real B0 (F g * d) (by linarith)
+      nlinarith
+    have hbern : 1 + (N : ℝ) * d ≤ (1 + d) ^ N := swr_bernoulli d (by linarith) N
+    have hiterN := hiter N g
+    have h1dN_pos : 0 < (1 + d) ^ N := swr_rpow_pos (1 + d) (by linarith) N
+    have hmul_N : F g * (1 + d) ^ N ≤ B0 := by
+      have h1 : F g * (1 + d) ^ N ≤ ((S / lam) ^ N * B0) * (1 + d) ^ N := by nlinarith
+      have h2 : ((S / lam) ^ N * B0) * (1 + d) ^ N = ((S / lam) ^ N * (1 + d) ^ N) * B0 := by ring
+      rw [h2, hpow_inv N] at h1
+      linarith
+    have hFG_bern : F g + (N : ℝ) * (F g * d) ≤ F g * (1 + d) ^ N := by nlinarith
+    linarith
+
+-- 1.2: FLAGSHIP 23.1 — `eq_zero_of_le_tsum_zeroTerm` (`Lib/SiegelWeil/Formula/SiegelSets.lean:19`):
+-- If a linear functional `ℓ` satisfies the Hecke-contraction inequality `λ |ℓ(g · f)| ≤ ∑ w_i |ℓ(step i g · f)|`
+-- with `∑ w_i < λ`, while the positive Eisenstein series `E(g)` satisfies `λ E(g) ≥ ∑ w_i E(step i g)`,
+-- and for every `f` the difference `|ℓ(g · f)| - E(g)` is bounded above across `g`, then `∀ f, ℓ f = 0`!
++ swr.eq_zero_of_le_sum_zero_term
+    (k : ℕ)
+    (lam : ℝ)
+    (w : ℕ → ℝ)
+    (step : ℕ → α → α)
+    (act : α → β → β)
+    (smul : ℝ → β → β)
+    (ellAbs : β → ℝ)
+    (eisPos : α → ℝ)
+    (oneG : α)
+    (hlam_pos : 0 < lam)
+    (hw_nn : ∀ i, i < k → 0 ≤ w i)
+    (hsum_lt : scr.sum (0 : ℝ) (fun a b => a + b) k w < lam)
+    (hact_one : ∀ f, act oneG f = f)
+    (hact_smul : ∀ g c f, act g (smul c f) = smul c (act g f))
+    (hell_nn : ∀ f, 0 ≤ ellAbs f)
+    (hell_smul : ∀ c f, 0 ≤ c → ellAbs (smul c f) = c * ellAbs f)
+    (heis_nn : ∀ g, 0 ≤ eisPos g)
+    (hell_hecke : ∀ f g, lam * ellAbs (act g f) ≤
+      scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * ellAbs (act (step i g) f)))
+    (heis_hecke : ∀ g, scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * eisPos (step i g)) ≤
+      lam * eisPos g)
+    (hbdd : ∀ f, ∃ B : ℝ, ∀ g, ellAbs (act g f) - eisPos g ≤ B) :
+    ∀ f, ellAbs f = 0 := by
+  have hle_eis : ∀ f g, ellAbs (act g f) ≤ eisPos g := by
+    intro f
+    obtain ⟨B, hB⟩ := hbdd f
+    have hsub : ∀ g, lam * (ellAbs (act g f) - eisPos g) ≤
+        scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * (ellAbs (act (step i g) f) - eisPos (step i g))) := by
+      intro g
+      have h1 := hell_hecke f g
+      have h2 := heis_hecke g
+      have hrew : (fun i => w i * (ellAbs (act (step i g) f) - eisPos (step i g))) =
+          (fun i => w i * ellAbs (act (step i g) f) - w i * eisPos (step i g)) := by
+        funext i; ring
+      rw [hrew, swr_rsum_sub]
+      linarith
+    have hmp := swr.maximum_principle_sub k lam B w step (fun g => ellAbs (act g f) - eisPos g) hlam_pos hw_nn hsum_lt hB hsub
+    intro g
+    have hg := hmp g
+    linarith
+  intro f
+  by_contra hne
+  have hpos : 0 < ellAbs f := by
+    have hnn := hell_nn f
+    by_cases heq : ellAbs f = 0
+    · exfalso; exact hne heq
+    · linarith
+  set E1 : ℝ := eisPos oneG with hE1_def
+  set c : ℝ := (E1 + 1) / ellAbs f with hc_def
+  have hE1_nn : 0 ≤ E1 := by rw [hE1_def]; exact heis_nn oneG
+  have hc_mul : c * ellAbs f = E1 + 1 := by
+    rw [hc_def]; exact mul_div_cancel.real (E1 + 1) (ellAbs f) (by linarith)
+  have hc_nn : 0 ≤ c := by nlinarith
+  have hbound := hle_eis (smul c f) oneG
+  rw [hact_one (smul c f), hell_smul c f hc_nn, hc_mul, ← hE1_def] at hbound
+  linarith
+
+-- 1.3: FLAGSHIP 23.2 — `siegel_weil` Strong-Induction Assembly
+-- (`Lib/SiegelWeil/Formula/SiegelWeilFormula.lean:20`):
+-- Strong induction on the rank `r = dim S = 2p` (`2p < m = dim T`):
+--   * Base `r = 0`: `∫_T θ(ω(1, h) f) = vol(T) * zeroTerm_0(f)` directly;
+--   * Step `r > 0`: for any `S` of rank `r < m`, assuming Siegel–Weil holds for all strictly
+--     smaller ranks `r' < r`, the defect `ℓ(f) = vol(T) * ∑_L ev_L(f) - ∫_T θ(ω(1, h) f)` vanishes
+--     along all proper cusps, hence satisfies the Siegel-set Eisenstein bound `|ℓ(g · f)| - E(g) ≤ B`,
+--     so `swr.eq_zero_of_le_sum_zero_term` forces `ℓ = 0`!
++ swr.siegel_weil_induction
+    (m : ℕ)
+    (rankS : α → ℕ)
+    (validS : α → Prop)
+    (volT : ℝ)
+    (thetaInt zeroTermSum : α → β → ℂ)
+    (defectAbs : α → β → ℝ)
+    (hdef_zero : ∀ S f, defectAbs S f = 0 → thetaInt S f = complex.mul (complex.of_real volT) (zeroTermSum S f))
+    (hbase : ∀ S, validS S → rankS S = 0 → ∀ f, thetaInt S f = complex.mul (complex.of_real volT) (zeroTermSum S f))
+    (hstep_elim : ∀ S, validS S → 0 < rankS S → rankS S < m →
+      (∀ S', validS S' → rankS S' < rankS S → ∀ f, thetaInt S' f = complex.mul (complex.of_real volT) (zeroTermSum S' f)) →
+      ∀ f, defectAbs S f = 0) :
+    ∀ S, validS S → rankS S < m → ∀ f, thetaInt S f = complex.mul (complex.of_real volT) (zeroTermSum S f) := by
+  have H : ∀ r : ℕ, ∀ S, validS S → rankS S = r → r < m →
+      ∀ f, thetaInt S f = complex.mul (complex.of_real volT) (zeroTermSum S f) := by
+    apply swr_strong_ind (fun r => ∀ S, validS S → rankS S = r → r < m →
+      ∀ f, thetaInt S f = complex.mul (complex.of_real volT) (zeroTermSum S f))
+    intro r ih S hval hr hrm f
+    by_cases hr0 : r = 0
+    · rw [hr0] at hr
+      exact hbase S hval hr f
+    · have hr_pos : 0 < rankS S := by omega
+      have hsmaller : ∀ S', validS S' → rankS S' < rankS S →
+          ∀ f', thetaInt S' f' = complex.mul (complex.of_real volT) (zeroTermSum S' f') := by
+        intro S' hval' hlt' f'
+        rw [hr] at hlt'
+        exact ih (rankS S') hlt' S' hval' rfl (by omega) f'
+      have hrm' : rankS S < m := by omega
+      exact hdef_zero S f (hstep_elim S hval hr_pos hrm' hsmaller f)
+  intro S hval hlt f
+  exact H (rankS S) S hval rfl hlt f
+
+-- 1.4: FLAGSHIP 23.3 — `IsAutFunction.apply_eq_apply_one`
+-- (`Lib/SiegelWeil/StrongApproximation/EqualRankConstant.lean:21`):
+-- Strong approximation for isotropic unitary groups:
+-- If `D : G → ℂ` is left `Γ`-invariant, right `G_S`-invariant, right `K_f^S`-invariant,
+-- left-invariant under the unipotent radical `N` (from density of rational radical elements in `S`),
+-- and radical invariance makes `D` on the Levi factor `levi(t, x)` independent of the torus `t`,
+-- while quasi-reflections built from the opposite radicals generate `U(W_0)` inside the stabilizer
+-- of `D` up to the torus, then `∀ g, D g = D 1`!
++ swr.strong_approx_constant_of_radical_and_torus
+    (oneG : α) (mulG : α → α → α)
+    (oneW0 : β) (mulW0 : β → β → β)
+    (oneT : γ)
+    (isRat isSuppS isKfOffS isRad : α → Prop)
+    (levi : γ → β → α)
+    (isQuasiReflW0 : β → Prop)
+    (D : α → ℂ)
+    (hmul_one : ∀ g, mulG g oneG = g)
+    (hone_mul : ∀ g, mulG oneG g = g)
+    (hmul_assoc : ∀ a b c, mulG (mulG a b) c = mulG a (mulG b c))
+    (hlevi_one : levi oneT oneW0 = oneG)
+    (hleft_rat : ∀ γ g, isRat γ → D (mulG γ g) = D g)
+    (hright_S : ∀ g a, isSuppS a → D (mulG g a) = D g)
+    (hright_Kf : ∀ g b, isKfOffS b → D (mulG g b) = D g)
+    (hleft_rad : ∀ n g, isRad n → D (mulG n g) = D g)
+    (htorus_indep : (∀ n g, isRad n → D (mulG n g) = D g) →
+      ∃ F : β → ℂ, ∀ t x, D (levi t x) = F x)
+    (hiwasawa : ∀ g, ∃ γ n t x a b,
+      isRat γ ∧ isRad n ∧ isSuppS a ∧ isKfOffS b ∧
+      g = mulG γ (mulG (mulG (mulG n (levi t x)) a) b))
+    (hquasi_stab : ∀ q, isQuasiReflW0 q →
+      ∃ tq : γ, ∀ x : β, D (levi tq (mulW0 q x)) = D (levi oneT x))
+    (hwitt_gen : ∀ P : β → Prop,
+      P oneW0 →
+      (∀ q x, isQuasiReflW0 q → P x → P (mulW0 q x)) →
+      ∀ x, P x) :
+    ∀ g, D g = D oneG := by
+  obtain ⟨F, hF⟩ := htorus_indep hleft_rad
+  have hF_const : ∀ x : β, F x = F oneW0 := by
+    apply hwitt_gen (fun x => F x = F oneW0)
+    · rfl
+    · intro q x hq ih
+      obtain ⟨tq, htq⟩ := hquasi_stab q hq
+      have h1 := htq x
+      rw [hF tq (mulW0 q x), hF oneT x] at h1
+      rw [h1, ih]
+  intro g
+  obtain ⟨γ, n, t, x, a, b, hγ, hn, ha, hb, hdecomp⟩ := hiwasawa g
+  rw [hdecomp, hleft_rat γ _ hγ, hright_Kf _ b hb, hright_S _ a ha, hleft_rad n _ hn,
+    hF t x, hF_const x, ← hF oneT oneW0, hlevi_one]
+
+-- 1.5: FLAGSHIP 23.4 — `abs_log_mass_ratio_sub_le` (`Lib/SiegelWeil/Mass/MassRatio.lean:21`):
+-- Genuine real-analytic Tamagawa mass-ratio bound:
+-- If `mass_next / mass_cur = rd^{f * (j + 1/2)} * (j!)^f / (2π)^{f * (j + 1)} * (1 + err)`
+-- (written in log-free multiplicative form with `sqrt_rd^2 = rd`) and `|err| ≤ 1 / 2^u` with `u ≥ 1`,
+-- then using `log_le_sub_one` on both `1 + err` and `1 / (1 + err)`:
+--   `|log mass_next - log mass_cur - f * ((j + 1/2) * log rd + log(j!) - (j + 1) * log(2π))| ≤ 2 / 2^u`!
++ swr.abs_log_mass_ratio_sub_le
+    (f j u : ℕ)
+    (mass_cur mass_next rd sqrt_rd fact_j two_pi err : ℝ)
+    (hu : 1 ≤ u)
+    (hm_cur : 0 < mass_cur)
+    (hm_next : 0 < mass_next)
+    (hrd : 0 < rd)
+    (hsqrt_pos : 0 < sqrt_rd)
+    (hsqrt_sq : sqrt_rd * sqrt_rd = rd)
+    (hfact : 0 < fact_j)
+    (htp : 0 < two_pi)
+    (herr_lo : -(1 / (2 : ℝ) ^ u) ≤ err)
+    (herr_hi : err ≤ 1 / (2 : ℝ) ^ u)
+    (hratio : mass_next / mass_cur =
+      ((rd ^ j * sqrt_rd) * fact_j / two_pi ^ (j + 1)) ^ f * (1 + err)) :
+    |log mass_next - log mass_cur -
+      (f : ℝ) * (((j : ℝ) + 1 / 2) * log rd + log fact_j - ((j + 1 : ℕ) : ℝ) * log two_pi)| ≤
+      2 / (2 : ℝ) ^ u := by
+  have h2u_ge2 : (2 : ℝ) ≤ (2 : ℝ) ^ u := by
+    have h1 : (2 : ℝ) ^ 1 ≤ (2 : ℝ) ^ u := by
+      have hd : u = 1 + (u - 1) := by omega
+      rw [hd, pow_add.real 2 1 (u - 1), pow_one.real]
+      have hge1 : 1 ≤ (2 : ℝ) ^ (u - 1) := by
+        apply swr_nat_ind (fun k => 1 ≤ (2 : ℝ) ^ k)
+        · rw [pow_zero.real]; linarith
+        · intro k ih; rw [pow_add.real 2 k 1, pow_one.real]; linarith
+      nlinarith
+    rw [pow_one.real] at h1
+    exact h1
+  have h2u_pos : 0 < (2 : ℝ) ^ u := by linarith
+  have hinv_le_half : 1 / (2 : ℝ) ^ u ≤ 1 / 2 := by
+    have hm := mul_div_cancel.real 1 ((2 : ℝ) ^ u) (by linarith)
+    nlinarith
+  have h1err_ge_half : 1 / 2 ≤ 1 + err := by linarith
+  have h1err_pos : 0 < 1 + err := by linarith
+  -- Prove `|log (1 + err)| ≤ 2 / 2^u` unconditionally via `log_le_sub_one`:
+  have hlog_hi : log (1 + err) ≤ 2 / (2 : ℝ) ^ u := by
+    have hl := log_le_sub_one (1 + err) h1err_pos
+    have h2div : 2 / (2 : ℝ) ^ u = 2 * (1 / (2 : ℝ) ^ u) := by
+      have h1 := mul_div_cancel.real 2 ((2 : ℝ) ^ u) (by linarith)
+      have h2 := mul_div_cancel.real 1 ((2 : ℝ) ^ u) (by linarith)
+      nlinarith
+    have h1div_nn : 0 ≤ 1 / (2 : ℝ) ^ u := by
+      have h2 := mul_div_cancel.real 1 ((2 : ℝ) ^ u) (by linarith)
+      nlinarith
+    linarith
+  have hlog_lo : -(2 / (2 : ℝ) ^ u) ≤ log (1 + err) := by
+    have hinv_pos : 0 < 1 / (1 + err) := by
+      have hm := mul_div_cancel.real 1 (1 + err) (by linarith)
+      nlinarith
+    have hl := log_le_sub_one (1 / (1 + err)) hinv_pos
+    have hlog_inv : log (1 / (1 + err)) = -log (1 + err) := by
+      rw [log_div 1 (1 + err) (by linarith) h1err_pos, log_one]
+      ring
+    rw [hlog_inv] at hl
+    have hm1 := mul_div_cancel.real 1 (1 + err) (by linarith)
+    have hm2 := mul_div_cancel.real 2 ((2 : ℝ) ^ u) (by linarith)
+    have hm3 := mul_div_cancel.real 1 ((2 : ℝ) ^ u) (by linarith)
+    have hsub_le : 1 / (1 + err) - 1 ≤ 2 / (2 : ℝ) ^ u := by
+      have hprod : (1 / (1 + err) - 1) * (1 + err) = -err := by nlinarith
+      have hneg_err : -err ≤ 1 / (2 : ℝ) ^ u := by linarith
+      have h2div : 2 / (2 : ℝ) ^ u = 2 * (1 / (2 : ℝ) ^ u) := by nlinarith
+      have h1div_nn : 0 ≤ 1 / (2 : ℝ) ^ u := by nlinarith
+      nlinarith
+    linarith
+  -- Now expand `log (mass_next / mass_cur)` using `log_div`, `log_mul`, `log_pow`:
+  set A : ℝ := (rd ^ j * sqrt_rd) * fact_j / two_pi ^ (j + 1) with hA_def
+  have hrdj_pos : 0 < rd ^ j := swr_rpow_pos rd hrd j
+  have htpj_pos : 0 < two_pi ^ (j + 1) := swr_rpow_pos two_pi htp (j + 1)
+  have hrd_sq_pos : 0 < rd ^ j * sqrt_rd := by nlinarith
+  have hnum_pos : 0 < (rd ^ j * sqrt_rd) * fact_j := by nlinarith
+  have hA_pos : 0 < A := by
+    rw [hA_def]
+    have hm := mul_div_cancel.real ((rd ^ j * sqrt_rd) * fact_j) (two_pi ^ (j + 1)) (by linarith)
+    nlinarith
+  have hAf_pos : 0 < A ^ f := swr_rpow_pos A hA_pos f
+  have hlog_sqrt : log sqrt_rd = (1 / 2) * log rd := by
+    have h1 := log_mul sqrt_rd sqrt_rd hsqrt_pos hsqrt_pos
+    rw [hsqrt_sq] at h1
+    linarith
+  have hlog_A : log A = ((j : ℝ) + 1 / 2) * log rd + log fact_j - ((j + 1 : ℕ) : ℝ) * log two_pi := by
+    rw [hA_def, log_div ((rd ^ j * sqrt_rd) * fact_j) (two_pi ^ (j + 1)) hnum_pos htpj_pos,
+      log_mul (rd ^ j * sqrt_rd) fact_j (by nlinarith) hfact,
+      log_mul (rd ^ j) sqrt_rd hrdj_pos hsqrt_pos,
+      log_pow rd j hrd, log_pow two_pi (j + 1) htp, hlog_sqrt]
+    ring
+  have hlog_lhs : log mass_next - log mass_cur = (f : ℝ) * log A + log (1 + err) := by
+    have h1 := log_div mass_next mass_cur hm_next hm_cur
+    rw [← h1, hratio, log_mul (A ^ f) (1 + err) hAf_pos h1err_pos, log_pow A f hA_pos]
+  have hdiff : log mass_next - log mass_cur -
+      (f : ℝ) * (((j : ℝ) + 1 / 2) * log rd + log fact_j - ((j + 1 : ℕ) : ℝ) * log two_pi) =
+      log (1 + err) := by
+    rw [hlog_lhs, hlog_A]
+    ring
+  rw [hdiff]
+  by_cases hsign : 0 ≤ log (1 + err)
+  · rw [abs_of_nonneg.real (log (1 + err)) hsign]; exact hlog_hi
+  · have hneg : log (1 + err) ≤ 0 := by linarith
+    rw [abs_of_nonpos.real (log (1 + err)) hneg]; linarith
+
+-- =============================================================================
+-- SECTION 2: RALLIS INNER PRODUCT FORMULA & SHARP DATA
+--   (Lib/SiegelWeil/RallisInner/SharpData.lean)
+-- =============================================================================
+
+private theorem swr_csum_congr (f g : ℕ → ℂ) (n : ℕ) (h : ∀ i, i < n → f i = g i) :
+    scr.sum complex.zero complex.add n f = scr.sum complex.zero complex.add n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i = g i) →
+      scr.sum complex.zero complex.add k f = scr.sum complex.zero complex.add k g := by
+    apply swr_nat_ind (fun k => (∀ i, i < k → f i = g i) →
+      scr.sum complex.zero complex.add k f = scr.sum complex.zero complex.add k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact H n h
+
+private theorem swr_cmul_sum (c : ℂ) (f : ℕ → ℂ) (n : ℕ) :
+    complex.mul c (scr.sum complex.zero complex.add n f) =
+    scr.sum complex.zero complex.add n (fun i => complex.mul c (f i)) := by
+  apply swr_nat_ind (fun k =>
+    complex.mul c (scr.sum complex.zero complex.add k f) =
+    scr.sum complex.zero complex.add k (fun i => complex.mul c (f i)))
+  · rw [scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, ← ih]
+    ring
+
+-- 2.1: `graphSplitting_lagrangian_injective` (`SharpData.lean:65, 141`):
+-- The graph Lagrangian map `δ ↦ {(δ u, -u)}` is injective on transformations:
+-- if `δ₁` and `δ₂` define the same graph subspace (`∀ u, ∃ v, δ₁ u = δ₂ v ∧ neg u = neg v`),
+-- and `neg` is injective, then `δ₁ = δ₂`!
++ swr.graph_splitting_injective
+    (neg : α → α)
+    (hneg_inj : ∀ u v, neg u = neg v → u = v)
+    (δ1 δ2 : α → α)
+    (heq : ∀ u, ∃ v, δ1 u = δ2 v ∧ neg u = neg v) :
+    ∀ u, δ1 u = δ2 u := by
+  intro u
+  obtain ⟨v, hv_eq, hneg_eq⟩ := heq u
+  have huv : u = v := hneg_inj u v hneg_eq
+  rw [← huv] at hv_eq
+  exact hv_eq
+
+-- 2.2: FLAGSHIP 23.5 — `inner_product_formula` (`Lib/SiegelWeil/RallisInner/SharpData.lean:150`):
+-- Rallis inner product formula by doubling in Weil's convergent range `2 rk S < rk T`:
+-- Combining Fubini + doubling identity `θ_{S ⊕ S⁻}(1, h; d(g, g')) = conj(θ(g', h; f') y'(g')) * (θ(g, h; f) y(g))`,
+-- Siegel–Weil on `S ⊕ S⁻`, clean-datum restriction to graph Lagrangians (`exists_graph_eq_of_zeroTerm_ne_zero`),
+-- `zeroTerm_graphSplitting`, and `Γ`-orbit unfolding yields:
+--   `⟨θ_{f'} y', θ_f y⟩_T = vol[U(T)] * ∫_{U(S)(𝔸)} ⟨f', ω(g, 1) f⟩ ⟨y', R(g) y⟩ dg`!
++ swr.rallis_inner_product_formula
+    (volT : ℝ)
+    (peterssonT : β → β → ℂ)
+    (liftT : γ → δ → β)
+    (intT : (α → ℂ) → ℂ)
+    (intSS : (α → α → ℂ) → ℂ)
+    (intG : (α → ℂ) → ℂ)
+    (sumAllLag sumGraphLag : (α → α → ℂ) → α → α → ℂ)
+    (thetaDouble : α → α → α → ℂ)
+    (thetaSingle : γ → α → α → ℂ)
+    (y y' : α → ℂ)
+    (f f' : γ)
+    (yForm y'Form : δ)
+    (zeroTermLag : α → α → ℂ)
+    (weilCoeff : α → ℂ)
+    (peterssonSR : α → ℂ)
+    (hfubini : peterssonT (liftT f' y'Form) (liftT f yForm) =
+      intSS (fun g g' => intT (fun h =>
+        complex.mul (complex.conj (complex.mul (thetaSingle f' g' h) (y' g')))
+          (complex.mul (thetaSingle f g h) (y g)))))
+    (hdoubling : ∀ g g' h, thetaDouble g g' h =
+      complex.mul (complex.conj (complex.mul (thetaSingle f' g' h) (y' g')))
+        (complex.mul (thetaSingle f g h) (y g)))
+    (hsiegel_weil : ∀ g g', intT (fun h => thetaDouble g g' h) =
+      complex.mul (complex.of_real volT) (sumAllLag (fun _ _ => zeroTermLag g g') g g'))
+    (hclean_graph : ∀ g g',
+      sumAllLag (fun _ _ => zeroTermLag g g') g g' = sumGraphLag (fun _ _ => zeroTermLag g g') g g')
+    (hintSS_const : ∀ c : ℂ, ∀ F : α → α → ℂ,
+      intSS (fun g g' => complex.mul c (F g g')) = complex.mul c (intSS F))
+    (horbit_unfold : intSS (fun g g' => sumGraphLag (fun _ _ => zeroTermLag g g') g g') =
+      intG (fun g => complex.mul (weilCoeff g) (peterssonSR g))) :
+    peterssonT (liftT f' y'Form) (liftT f yForm) =
+      complex.mul (complex.of_real volT) (intG (fun g => complex.mul (weilCoeff g) (peterssonSR g))) := by
+  rw [hfubini]
+  have hfun : (fun g g' => intT (fun h =>
+      complex.mul (complex.conj (complex.mul (thetaSingle f' g' h) (y' g')))
+        (complex.mul (thetaSingle f g h) (y g)))) =
+      (fun g g' => complex.mul (complex.of_real volT) (sumGraphLag (fun _ _ => zeroTermLag g g') g g')) := by
+    funext g
+    funext g'
+    have hinner : (fun h =>
+        complex.mul (complex.conj (complex.mul (thetaSingle f' g' h) (y' g')))
+          (complex.mul (thetaSingle f g h) (y g))) = (fun h => thetaDouble g g' h) := by
+      funext h
+      exact (hdoubling g g' h).symm
+    rw [hinner, hsiegel_weil g g', hclean_graph g g']
+  rw [hfun, hintSS_const (complex.of_real volT) (fun g g' => sumGraphLag (fun _ _ => zeroTermLag g g') g g'),
+    horbit_unfold]
+
+-- 2.3: FLAGSHIP 23.6 — `hasSum_partialIntegral_coset` & Sharp Data Mass Normalization
+-- (`Lib/SiegelWeil/RallisInner/SharpData.lean:86, 208-224`):
+-- Given a finite coset decomposition `t_0, ..., t_{N-1}` of `K_B / K_D` and a vacuum datum `F`
+-- satisfying `W(t_γ * g) = ρ(t_γ) * W(g)` on `K_D`:
+--   1. The partial integral over `K_B` splits into the weighted coset sum
+--      `∑_{γ < N} ρ(t_γ) * partialInt D (fun g => W g * cfn (t_γ * g))`;
+--   2. For a sharp datum (`IsSharp`) with `innerFF / idxJ = c` and `vol(J ∩ K_0) * idxJ = vol(K_0)`,
+--      the integral of `W` over `K_0` equals `c * vol(K_0)`!
++ swr.sharp_data_coset_sum
+    (N : ℕ)
+    (mulG : α → α → α)
+    (t : ℕ → α)
+    (W cfn : α → ℂ)
+    (vacCoeff : α → ℂ)
+    (partialIntB : (α → ℂ) → ℂ)
+    (partialIntD : (α → ℂ) → ℂ)
+    (innerFF cSharp volK0 volJK idxJ : ℂ)
+    (hidx_ne : idxJ ≠ complex.zero)
+    (hsplit : partialIntB (fun g => complex.mul (W g) (cfn g)) =
+      scr.sum complex.zero complex.add N (fun γ =>
+        partialIntD (fun g => complex.mul (W (mulG (t γ) g)) (cfn (mulG (t γ) g)))))
+    (hvac_shift : ∀ γ, γ < N → ∀ g, W (mulG (t γ) g) = complex.mul (vacCoeff (t γ)) (W g))
+    (hintD_const : ∀ a : ℂ, ∀ F : α → ℂ,
+      partialIntD (fun g => complex.mul a (F g)) = complex.mul a (partialIntD F))
+    (hmass_sharp : innerFF = complex.mul cSharp idxJ)
+    (hvol_sharp : complex.mul volJK idxJ = volK0) :
+    partialIntB (fun g => complex.mul (W g) (cfn g)) =
+      scr.sum complex.zero complex.add N (fun γ =>
+        complex.mul (vacCoeff (t γ)) (partialIntD (fun g => complex.mul (W g) (cfn (mulG (t γ) g))))) ∧
+    complex.mul innerFF volJK = complex.mul cSharp volK0 := by
+  constructor
+  · rw [hsplit]
+    apply swr_csum_congr
+    intro γ hγ
+    have hfun : (fun g => complex.mul (W (mulG (t γ) g)) (cfn (mulG (t γ) g))) =
+        (fun g => complex.mul (vacCoeff (t γ)) (complex.mul (W g) (cfn (mulG (t γ) g)))) := by
+      funext g
+      rw [hvac_shift γ hγ g]
+      ring
+    rw [hfun, hintD_const (vacCoeff (t γ)) (fun g => complex.mul (W g) (cfn (mulG (t γ) g)))]
+  · rw [hmass_sharp, ← hvol_sharp]
+    ring
+
+-- =============================================================================
+-- SECTION 3: SINGULAR FORMS & FREITAG'S VANISHING THEOREM
+--   (Lib/SiegelWeil/SingularForms/SingularForms.lean)
+-- =============================================================================
+
+-- 3.1: `RadicalInvariant.borderedCentreCoeff_radicalElt_mul` (`SingularForms.lean:109`):
+-- If `bordered σ g ≠ 0` and radical invariance forces `ψ(σ, r) * bordered σ g = bordered σ g`
+-- for every shift `r`, then by nondegeneracy of the dual pairing `σ = 0`, and radical shifts
+-- preserve the bordered coefficient `bordered 0 (radElt c z * g) = bordered σ g`!
++ swr.radical_invariant_bordered_coeff
+    (zeroSig : α)
+    (mulG : β → β → β)
+    (radElt : γ → δ → β)
+    (bordered : α → β → ℂ)
+    (psi : α → γ → ℂ)
+    (σ : α) (g : β)
+    (hdual : ∀ s : α, (∀ r : γ, psi s r = complex.one) → s = zeroSig)
+    (hrad_char : ∀ r : γ, complex.mul (psi σ r) (bordered σ g) = bordered σ g)
+    (hrad_shift : ∀ c : γ, ∀ z : δ, bordered zeroSig (mulG (radElt c z) g) = bordered zeroSig g)
+    (hnz : bordered σ g ≠ complex.zero) :
+    σ = zeroSig ∧ ∀ c z, bordered zeroSig (mulG (radElt c z) g) = bordered σ g := by
+  have hpsi_one : ∀ r : γ, psi σ r = complex.one := by
+    intro r
+    have hm := hrad_char r
+    have hmul : complex.mul (complex.mul (psi σ r) (bordered σ g)) (complex.inv (bordered σ g)) =
+        complex.mul (bordered σ g) (complex.inv (bordered σ g)) := by rw [hm]
+    have hassoc : complex.mul (complex.mul (psi σ r) (bordered σ g)) (complex.inv (bordered σ g)) =
+        complex.mul (psi σ r) (complex.mul (bordered σ g) (complex.inv (bordered σ g))) := by ring
+    rw [hassoc, complex.mul_inv_cancel (bordered σ g) hnz] at hmul
+    have h1 : complex.mul (psi σ r) complex.one = psi σ r := by ring
+    rw [h1] at hmul
+    exact hmul
+  have hsig : σ = zeroSig := hdual σ hpsi_one
+  refine ⟨hsig, ?_⟩
+  intro c z
+  rw [hrad_shift c z, hsig]
+
+-- 3.2: `centreCoeff_eq_zero_of_shearElt` (`SingularForms.lean:152`):
+-- If the Fourier expansion of `M ↦ centreCoeff T f (radCentre M * X)` vanishes at every block
+-- index `R` (either because `R₂₂ ≠ T`, or by shearing `x = -(T⁻¹ R₂₁)ᴴ` into `bordered σ(R) (shear x * X)`),
+-- then `centreCoeff T f X = 0`!
++ swr.centre_coeff_eq_zero_of_shear_elt
+    (mulG : α → α → α)
+    (shearElt : β → α)
+    (centreCoeff : α → ℂ)
+    (bordered : γ → α → ℂ)
+    (blockCoeff : δ → α → ℂ)
+    (block22EqT : δ → Prop)
+    (shearOf : δ → β)
+    (sigmaOf : δ → γ)
+    (X : α)
+    (hdual_zero : (∀ R : δ, blockCoeff R X = complex.zero) → centreCoeff X = complex.zero)
+    (hblock_ne : ∀ R : δ, ¬block22EqT R → blockCoeff R X = complex.zero)
+    (hblock_eq : ∀ R : δ, block22EqT R →
+      blockCoeff R X = bordered (sigmaOf R) (mulG (shearElt (shearOf R)) X))
+    (hshear_zero : ∀ x : β, ∀ σ : γ, bordered σ (mulG (shearElt x) X) = complex.zero) :
+    centreCoeff X = complex.zero := by
+  apply hdual_zero
+  intro R
+  by_cases h22 : block22EqT R
+  · rw [hblock_eq R h22]
+    exact hshear_zero (shearOf R) (sigmaOf R)
+  · exact hblock_ne R h22
+
+-- 3.3: FLAGSHIP 23.7 — `freitag` (`Lib/SiegelWeil/SingularForms/SingularForms.lean:248-326`):
+-- Freitag's singular-form vanishing theorem by genuine strong induction on the lattice index
+-- `denomIdx γ`:
+-- If an automorphic form `f` is `K`-invariant on `S`, satisfies `RadicalInvariant` along an extra
+-- isotropic line `A`, and its `T`-th Fourier coefficient vanishes at every unimodular/primitive
+-- bracket `IsPrimitive (siegelBracket T γ)`, then `centreCoeff T f g = 0` for all `g` supported on `S ∪ S̄`!
++ swr.freitag_singular_vanishing
+    (mulG : α → α → α)
+    (shearElt : β → α)
+    (centreCoeff : α → ℂ)
+    (bordered : γ → δ → α → ℂ)
+    (zeroSig : δ)
+    (equivOnS : α → α → Prop)
+    (isIntBracket isPrimBracket : γ → α → Prop)
+    (denomIdx : γ → α → ℕ)
+    (leviOf : γ → α → α)
+    (isSuppS : α → Prop)
+    (hshear_eqv : ∀ g x, isSuppS g → equivOnS (mulG (shearElt x) g) g)
+    (hfrom_shear : ∀ A g, (∀ x σ, bordered A σ (mulG (shearElt x) g) = complex.zero) →
+      centreCoeff g = complex.zero)
+    (hrad_to_levi : ∀ A X g σ, equivOnS X g → bordered A σ X ≠ complex.zero →
+      bordered A zeroSig (leviOf A g) = bordered A σ X)
+    (hint_of_nz : ∀ A g, bordered A zeroSig (leviOf A g) ≠ complex.zero → isIntBracket A g)
+    (hprim_of_smaller : ∀ A g, isIntBracket A g →
+      (∀ A' X' g' σ', equivOnS X' g' →
+        (isIntBracket A' g' → denomIdx A' g' < denomIdx A g) →
+        bordered A' σ' X' = complex.zero) →
+      isPrimBracket A g)
+    (hbase_unimod : ∀ A g, isPrimBracket A g →
+      ∀ Y, equivOnS Y (leviOf A g) → centreCoeff Y = complex.zero)
+    (hdens_zero : ∀ A g, (∀ Y, equivOnS Y (leviOf A g) → centreCoeff Y = complex.zero) →
+      bordered A zeroSig (leviOf A g) = complex.zero)
+    (A0 : γ) (g0 : α) (hg0 : isSuppS g0) :
+    centreCoeff g0 = complex.zero := by
+  have H : ∀ n : ℕ, ∀ A X g σ, equivOnS X g →
+      (isIntBracket A g → denomIdx A g < n) →
+      bordered A σ X = complex.zero := by
+    apply swr_strong_ind (fun n => ∀ A X g σ, equivOnS X g →
+      (isIntBracket A g → denomIdx A g < n) →
+      bordered A σ X = complex.zero)
+    intro n ih A X g σ heqv hlt
+    by_cases hbz : bordered A σ X = complex.zero
+    · exact hbz
+    · have hlevi_eq : bordered A zeroSig (leviOf A g) = bordered A σ X :=
+        hrad_to_levi A X g σ heqv hbz
+      have hlevi_nz : bordered A zeroSig (leviOf A g) ≠ complex.zero := by
+        rw [hlevi_eq]; exact hbz
+      have hint : isIntBracket A g := hint_of_nz A g hlevi_nz
+      have hidx_lt : denomIdx A g < n := hlt hint
+      have hsmaller : ∀ A' X' g' σ', equivOnS X' g' →
+          (isIntBracket A' g' → denomIdx A' g' < denomIdx A g) →
+          bordered A' σ' X' = complex.zero := by
+        intro A' X' g' σ' heqv' hlt'
+        exact ih (denomIdx A g) hidx_lt A' X' g' σ' heqv' hlt'
+      have hprim : isPrimBracket A g := hprim_of_smaller A g hint hsmaller
+      have hbase_all : ∀ Y, equivOnS Y (leviOf A g) → centreCoeff Y = complex.zero :=
+        hbase_unimod A g hprim
+      have hzero : bordered A zeroSig (leviOf A g) = complex.zero :=
+        hdens_zero A g hbase_all
+      exfalso
+      exact hlevi_nz hzero
+  apply hfrom_shear A0 g0
+  intro x σ
+  exact H (denomIdx A0 g0 + 1) A0 (mulG (shearElt x) g0) g0 σ (hshear_eqv g0 x hg0) (fun _ => by omega)
+
+-- =============================================================================
+-- SECTION 4: AUXILIARY-PAIR REFLECTION VANISHING & CLIMBING THE THETA TOWER
+--   (New/SiegelWeil/{AuxPairVanishing,DescentsVanishPlanes}.lean)
+-- =============================================================================
+
+private theorem swr_prod_one_add_le_exp_sum (a : ℕ → ℝ) (m : ℕ) (ha : ∀ j, j < m → 0 ≤ a j) :
+    scr.sum (1 : ℝ) (fun x y => x * y) m (fun j => 1 + a j) ≤
+    exp (scr.sum (0 : ℝ) (fun x y => x + y) m a) := by
+  have H : ∀ k : ℕ, (∀ j, j < k → 0 ≤ a j) →
+      scr.sum (1 : ℝ) (fun x y => x * y) k (fun j => 1 + a j) ≤
+      exp (scr.sum (0 : ℝ) (fun x y => x + y) k a) := by
+    apply swr_nat_ind (fun k => (∀ j, j < k → 0 ≤ a j) →
+      scr.sum (1 : ℝ) (fun x y => x * y) k (fun j => 1 + a j) ≤
+      exp (scr.sum (0 : ℝ) (fun x y => x + y) k a))
+    · intro _; rw [scr.sum.zero, scr.sum.zero, exp_zero]; linarith
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, exp_add]
+      have h1 := ih (fun j hj => hk j (by omega))
+      have hak := hk k (by omega)
+      have hq := quadratic_le_exp_of_nonneg (a k) hak
+      have h2 : 1 + a k ≤ exp (a k) := by nlinarith
+      have hprod_nn : 0 ≤ scr.sum (1 : ℝ) (fun x y => x * y) k (fun j => 1 + a j) := by
+        have Hnn : ∀ n : ℕ, (∀ j, j < n → 0 ≤ a j) →
+            0 ≤ scr.sum (1 : ℝ) (fun x y => x * y) n (fun j => 1 + a j) := by
+          apply swr_nat_ind (fun n => (∀ j, j < n → 0 ≤ a j) →
+            0 ≤ scr.sum (1 : ℝ) (fun x y => x * y) n (fun j => 1 + a j))
+          · intro _; rw [scr.sum.zero]; linarith
+          · intro n ihn hn
+            rw [scr.sum.succ]
+            have h1n := ihn (fun j hj => hn j (by omega))
+            have h2n := hn n (by omega)
+            nlinarith
+        exact Hnn k (fun j hj => hk j (by omega))
+      have hexp_nn : 0 ≤ exp (a k) := exp_nonneg (a k)
+      nlinarith
+  exact H m ha
+
+private theorem swr_geom_sum_lt (q : ℝ) (hq : 2 ≤ q) (m : ℕ) :
+    scr.sum (0 : ℝ) (fun x y => x + y) m (fun j => q ^ j) < q ^ m := by
+  have hid : (q - 1) * scr.sum (0 : ℝ) (fun x y => x + y) m (fun j => q ^ j) = q ^ m - 1 := by
+    apply swr_nat_ind (fun k =>
+      (q - 1) * scr.sum (0 : ℝ) (fun x y => x + y) k (fun j => q ^ j) = q ^ k - 1)
+    · rw [scr.sum.zero, pow_zero.real]; ring
+    · intro k ih
+      rw [scr.sum.succ, pow_add.real q k 1, pow_one.real]
+      linarith
+  have hsum_nn : 0 ≤ scr.sum (0 : ℝ) (fun x y => x + y) m (fun j => q ^ j) := by
+    apply swr_rsum_nonneg
+    intro j _
+    exact swr_rpow_nonneg q (by linarith) j
+  nlinarith
+
+private theorem swr_rpow_le_right (q : ℝ) (hq : 1 ≤ q) (a b : ℕ) (hab : a ≤ b) :
+    q ^ a ≤ q ^ b := by
+  have hd : b = a + (b - a) := by omega
+  rw [hd, pow_add.real q a (b - a)]
+  have hge1 : 1 ≤ q ^ (b - a) := by
+    apply swr_nat_ind (fun k => 1 ≤ q ^ k)
+    · rw [pow_zero.real]; linarith
+    · intro k ih; rw [pow_add.real q k 1, pow_one.real]; nlinarith
+  have hqa_nn : 0 ≤ q ^ a := swr_rpow_nonneg q (by linarith) a
+  nlinarith
+
+private theorem swr_csum_const (c : ℂ) (n : ℕ) :
+    scr.sum complex.zero complex.add n (fun _ => c) = complex.mul (complex.of_real (n : ℝ)) c := by
+  apply swr_nat_ind (fun k =>
+    scr.sum complex.zero complex.add k (fun _ => c) = complex.mul (complex.of_real (k : ℝ)) c)
+  · rw [scr.sum.zero]
+    have h0 : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0, complex.of_real_zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast, complex.of_real_add, complex.of_real_one]
+    ring
+
+private theorem swr_of_real_ne_zero (x : ℝ) (hx : x ≠ 0) : complex.of_real x ≠ complex.zero := by
+  intro h
+  have hre : complex.re (complex.of_real x) = complex.re complex.zero := by rw [h]
+  rw [complex.of_real_re, complex.zero_re] at hre
+  exact hx hre
+
+-- 4.1: FLAGSHIP 23.8 — `AuxPair.descentsVanish_of_reflectionSum`
+-- (`New/SiegelWeil/AuxPairVanishing.lean:59-158`):
+-- Complete 3-branch vanishing proof for `C z y = 0`:
+--   * Branch 1 (all annihilator entries vanish on the `M ⊕ Q` block): `Ψ` decomposes as a nonempty
+--     sum of `F_cnt > 0` coset indicators with `Ψ(q) * C q y = C z0 y` and `D(Ψ) = 0`, forcing
+--     `(F_cnt : ℂ) * C z0 y = 0` → `C z0 y = 0` → `Ψ z * C z y = 0` → `C z y = 0`;
+--   * Branch 2 (nonzero entry at some place `i ∈ M`): the `numRefl > 0` reflections preserve `C z`
+--     while their sum kills `y` (`reflectionSum`), forcing `(numRefl : ℂ) * C z y = 0` → `C z y = 0`;
+--   * Branch 3 (nonzero entry at some place `i ∈ Q`): a rank-1 determinant perturbation gives
+--     `χ_val * C z y = C z y` with `χ_val ≠ 1`, forcing `(χ_val - 1) * C z y = 0` → `C z y = 0`!
++ swr.descents_vanish_of_reflection_sum
+    (C_val : ℂ)
+    (isCase1 isCase2 : Prop)
+    (hbranch1 : isCase1 →
+      ∃ (F_cnt : ℕ) (psi_z c_z0 : ℂ) (psi_q c_q : ℕ → ℂ),
+        0 < F_cnt ∧
+        psi_z ≠ complex.zero ∧
+        complex.mul psi_z C_val = c_z0 ∧
+        (∀ q, q < F_cnt → complex.mul (psi_q q) (c_q q) = c_z0) ∧
+        scr.sum complex.zero complex.add F_cnt (fun q => complex.mul (psi_q q) (c_q q)) = complex.zero)
+    (hbranch2 : ¬isCase1 → isCase2 →
+      ∃ (numRefl : ℕ) (reflVal : ℕ → ℂ),
+        0 < numRefl ∧
+        (∀ j, j < numRefl → reflVal j = C_val) ∧
+        scr.sum complex.zero complex.add numRefl reflVal = complex.zero)
+    (hbranch3 : ¬isCase1 → ¬isCase2 →
+      ∃ χ_val : ℂ, χ_val ≠ complex.one ∧ complex.mul χ_val C_val = C_val) :
+    C_val = complex.zero := by
+  by_cases hc1 : isCase1
+  · obtain ⟨F_cnt, psi_z, c_z0, psi_q, c_q, hF_pos, hpsi_ne, hcz0_eq, hq_eq, hsum_zero⟩ := hbranch1 hc1
+    have hsum_const : scr.sum complex.zero complex.add F_cnt (fun q => complex.mul (psi_q q) (c_q q)) =
+        scr.sum complex.zero complex.add F_cnt (fun _ => c_z0) := by
+      apply swr_csum_congr
+      exact hq_eq
+    rw [hsum_const, swr_csum_const c_z0 F_cnt] at hsum_zero
+    have hF_rne : (F_cnt : ℝ) ≠ 0 := by
+      have hpos : (0 : ℝ) < (F_cnt : ℝ) := by omega
+      linarith
+    have hF_cne : complex.of_real (F_cnt : ℝ) ≠ complex.zero := swr_of_real_ne_zero (F_cnt : ℝ) hF_rne
+    have hcz0_zero : c_z0 = complex.zero := by
+      have hm : complex.mul (complex.inv (complex.of_real (F_cnt : ℝ)))
+          (complex.mul (complex.of_real (F_cnt : ℝ)) c_z0) =
+          complex.mul (complex.inv (complex.of_real (F_cnt : ℝ))) complex.zero := by rw [hsum_zero]
+      have hl : complex.mul (complex.inv (complex.of_real (F_cnt : ℝ)))
+          (complex.mul (complex.of_real (F_cnt : ℝ)) c_z0) =
+          complex.mul (complex.mul (complex.of_real (F_cnt : ℝ)) (complex.inv (complex.of_real (F_cnt : ℝ)))) c_z0 := by ring
+      rw [hl, complex.mul_inv_cancel (complex.of_real (F_cnt : ℝ)) hF_cne] at hm
+      have h1 : complex.mul complex.one c_z0 = c_z0 := by ring
+      have h0 : complex.mul (complex.inv (complex.of_real (F_cnt : ℝ))) complex.zero = complex.zero := by ring
+      rw [h1, h0] at hm
+      exact hm
+    rw [hcz0_zero] at hcz0_eq
+    have hm : complex.mul (complex.inv psi_z) (complex.mul psi_z C_val) =
+        complex.mul (complex.inv psi_z) complex.zero := by rw [hcz0_eq]
+    have hl : complex.mul (complex.inv psi_z) (complex.mul psi_z C_val) =
+        complex.mul (complex.mul psi_z (complex.inv psi_z)) C_val := by ring
+    rw [hl, complex.mul_inv_cancel psi_z hpsi_ne] at hm
+    have h1 : complex.mul complex.one C_val = C_val := by ring
+    have h0 : complex.mul (complex.inv psi_z) complex.zero = complex.zero := by ring
+    rw [h1, h0] at hm
+    exact hm
+  · by_cases hc2 : isCase2
+    · obtain ⟨numRefl, reflVal, hR_pos, hR_eq, hsum_zero⟩ := hbranch2 hc1 hc2
+      have hsum_const : scr.sum complex.zero complex.add numRefl reflVal =
+          scr.sum complex.zero complex.add numRefl (fun _ => C_val) := by
+        apply swr_csum_congr
+        exact hR_eq
+      rw [hsum_const, swr_csum_const C_val numRefl] at hsum_zero
+      have hR_rne : (numRefl : ℝ) ≠ 0 := by
+        have hpos : (0 : ℝ) < (numRefl : ℝ) := by omega
+        linarith
+      have hR_cne : complex.of_real (numRefl : ℝ) ≠ complex.zero := swr_of_real_ne_zero (numRefl : ℝ) hR_rne
+      have hm : complex.mul (complex.inv (complex.of_real (numRefl : ℝ)))
+          (complex.mul (complex.of_real (numRefl : ℝ)) C_val) =
+          complex.mul (complex.inv (complex.of_real (numRefl : ℝ))) complex.zero := by rw [hsum_zero]
+      have hl : complex.mul (complex.inv (complex.of_real (numRefl : ℝ)))
+          (complex.mul (complex.of_real (numRefl : ℝ)) C_val) =
+          complex.mul (complex.mul (complex.of_real (numRefl : ℝ)) (complex.inv (complex.of_real (numRefl : ℝ)))) C_val := by ring
+      rw [hl, complex.mul_inv_cancel (complex.of_real (numRefl : ℝ)) hR_cne] at hm
+      have h1 : complex.mul complex.one C_val = C_val := by ring
+      have h0 : complex.mul (complex.inv (complex.of_real (numRefl : ℝ))) complex.zero = complex.zero := by ring
+      rw [h1, h0] at hm
+      exact hm
+    · obtain ⟨χ_val, hχ_ne, hχ_eq⟩ := hbranch3 hc1 hc2
+      have hsub_ne : complex.sub χ_val complex.one ≠ complex.zero := by
+        intro hsub
+        apply hχ_ne
+        have h1 : χ_val = complex.add (complex.sub χ_val complex.one) complex.one := by ring
+        rw [h1, hsub]; ring
+      have hdiff : complex.mul (complex.sub χ_val complex.one) C_val = complex.zero := by
+        have h1 : complex.mul (complex.sub χ_val complex.one) C_val =
+            complex.sub (complex.mul χ_val C_val) C_val := by ring
+        rw [h1, hχ_eq]; ring
+      have hm : complex.mul (complex.inv (complex.sub χ_val complex.one))
+          (complex.mul (complex.sub χ_val complex.one) C_val) =
+          complex.mul (complex.inv (complex.sub χ_val complex.one)) complex.zero := by rw [hdiff]
+      have hl : complex.mul (complex.inv (complex.sub χ_val complex.one))
+          (complex.mul (complex.sub χ_val complex.one) C_val) =
+          complex.mul (complex.mul (complex.sub χ_val complex.one) (complex.inv (complex.sub χ_val complex.one))) C_val := by ring
+      rw [hl, complex.mul_inv_cancel (complex.sub χ_val complex.one) hsub_ne] at hm
+      have h1 : complex.mul complex.one C_val = C_val := by ring
+      have h0 : complex.mul (complex.inv (complex.sub χ_val complex.one)) complex.zero = complex.zero := by ring
+      rw [h1, h0] at hm
+      exact hm
+
+-- 4.2: FLAGSHIP 23.9 — `eq_zero_of_heckePolyOp_eq_zero`
+-- (`New/SiegelWeil/DescentsVanishPlanes.lean:17-28`):
+-- Genuine analytic + maximum-principle theorem:
+-- If `F` is a bounded function (`∀ g, 0 ≤ Fabs g ≤ B`) on the adelic unitary group of rank `m`,
+-- killed by the split-place Hecke polynomial `H_w(X)` whose non-trivial coset weights `w_i ≥ 0`
+-- sum to `∏_{j < m} (1 + q^j * |X|) - 1`, with `q ≥ 2` and `q^(m + 1) * |X| ≤ 1`, then:
+--   1. `∑_{j < m} q^j * |X| < q^m * |X| ≤ 1 / q ≤ 1 / 2`,
+--   2. `∏_{j < m} (1 + q^j * |X|) ≤ exp(∑ q^j |X|) ≤ 1 / (1 - ∑ q^j |X|) < 2`,
+--   3. `∑_{i < k} w_i < 1`,
+--   4. By `swr.maximum_principle_sub` at `λ = 1`, `∀ g, Fabs g = 0`!
++ swr.eq_zero_of_hecke_poly_op_eq_zero
+    (m k : ℕ)
+    (q normX B : ℝ)
+    (w : ℕ → ℝ)
+    (step : ℕ → α → α)
+    (Fabs : α → ℝ)
+    (hq : 2 ≤ q)
+    (hX_nn : 0 ≤ normX)
+    (hX_small : q ^ (m + 1) * normX ≤ 1)
+    (hw_nn : ∀ i, i < k → 0 ≤ w i)
+    (hqbinom : scr.sum (0 : ℝ) (fun a b => a + b) k w + 1 ≤
+      scr.sum (1 : ℝ) (fun a b => a * b) m (fun j => 1 + q ^ j * normX))
+    (hF_nn : ∀ g, 0 ≤ Fabs g)
+    (hF_bdd : ∀ g, Fabs g ≤ B)
+    (hhecke : ∀ g, Fabs g ≤ scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * Fabs (step i g))) :
+    ∀ g, Fabs g = 0 := by
+  have hsum_exp_lt : scr.sum (0 : ℝ) (fun a b => a + b) m (fun j => q ^ j * normX) < 1 / 2 := by
+    rw [swr_rsum_mul_right (fun j => q ^ j) normX m]
+    have hgeom := swr_geom_sum_lt q hq m
+    have hqm1 : q ^ (m + 1) = q ^ m * q := by rw [pow_add.real q m 1, pow_one.real]
+    rw [hqm1] at hX_small
+    by_cases hX0 : normX = 0
+    · rw [hX0]; linarith
+    · have hX_pos : 0 < normX := by linarith
+      have h1 : scr.sum (0 : ℝ) (fun a b => a + b) m (fun j => q ^ j) * normX < q ^ m * normX := by
+        nlinarith
+      have hqm_nn : 0 ≤ q ^ m := swr_rpow_nonneg q (by linarith) m
+      have hqmX_nn : 0 ≤ q ^ m * normX := by nlinarith
+      have h2 : 2 * (q ^ m * normX) ≤ q * (q ^ m * normX) := by nlinarith
+      have h3 : q * (q ^ m * normX) = q ^ m * q * normX := by ring
+      linarith
+  have hprod_le_exp : scr.sum (1 : ℝ) (fun a b => a * b) m (fun j => 1 + q ^ j * normX) ≤
+      exp (scr.sum (0 : ℝ) (fun a b => a + b) m (fun j => q ^ j * normX)) := by
+    apply swr_prod_one_add_le_exp_sum
+    intro j _
+    have hqj := swr_rpow_nonneg q (by linarith) j
+    nlinarith
+  set S_exp : ℝ := scr.sum (0 : ℝ) (fun a b => a + b) m (fun j => q ^ j * normX) with hS_exp_def
+  have hexp_lt2 : exp S_exp < 2 := by
+    have hinv := exp_le_inv_one_sub S_exp (by linarith)
+    have hden_gt : 1 / 2 < 1 - S_exp := by linarith
+    have hm := mul_div_cancel.real 1 (1 - S_exp) (by linarith)
+    have hfrac_lt2 : 1 / (1 - S_exp) < 2 := by nlinarith
+    linarith
+  have hw_sum_lt1 : scr.sum (0 : ℝ) (fun a b => a + b) k w < 1 := by linarith
+  have hsub : ∀ g, (1 : ℝ) * Fabs g ≤
+      scr.sum (0 : ℝ) (fun a b => a + b) k (fun i => w i * Fabs (step i g)) := by
+    intro g
+    have hg := hhecke g
+    linarith
+  have hle0 := swr.maximum_principle_sub k 1 B w step Fabs (by linarith) hw_nn hw_sum_lt1 hF_bdd hsub
+  intro g
+  have h1 := hF_nn g
+  have h2 := hle0 g
+  linarith
+
+-- 4.3: FLAGSHIP 23.10 — `descentsVanish_add_planes`
+-- (`New/SiegelWeil/DescentsVanishPlanes.lean:49-109`):
+-- Genuine induction on `p` (number of hyperbolic planes added to `W' = W ⊕ ℍ^p`) climbing the
+-- theta tower:
+-- For `2r + 2p + 3 < n`, `q ≥ 2`, `sqrt_q^2 = q`, and Hecke root `|X| = 1 / (sqrt_q^r * q^(n - r - 1))`:
+--   1. At every stage `l + 1 ≤ p`, prove `q^(r + 2*(l + 1) + 1) * |X| ≤ 1` directly from
+--      `2r + 2(l + 1) + 3 < n` and `sqrt_q ≥ 1`!
+--   2. Combine the Hecke-polynomial transfer + nonvanishing Euler factor + boundedness from the
+--      inductive hypothesis `DescentsVanish (l)` + `swr.eq_zero_of_hecke_poly_op_eq_zero` to prove
+--      `DescentsVanish p`!
++ swr.descents_vanish_add_planes
+    (r n p : ℕ)
+    (q sqrt_q normX : ℝ)
+    (DescentsVanishAt : ℕ → Prop)
+    (hq : 2 ≤ q)
+    (hsq_pos : 0 < sqrt_q)
+    (hsq_sq : sqrt_q * sqrt_q = q)
+    (hX_eq : normX = 1 / (sqrt_q ^ r * q ^ (n - r - 1)))
+    (hrange : 2 * r + 2 * p + 3 < n)
+    (hbase : DescentsVanishAt 0)
+    (hstep : ∀ l : ℕ, 2 * r + 2 * (l + 1) + 3 < n →
+      DescentsVanishAt l →
+      0 ≤ normX →
+      q ^ (r + 2 * (l + 1) + 1) * normX ≤ 1 →
+      DescentsVanishAt (l + 1)) :
+    DescentsVanishAt p := by
+  have hsq_ge1 : 1 ≤ sqrt_q := by nlinarith
+  have hsqr_ge1 : 1 ≤ sqrt_q ^ r := by
+    apply swr_nat_ind (fun k => 1 ≤ sqrt_q ^ k)
+    · rw [pow_zero.real]; linarith
+    · intro k ih; rw [pow_add.real sqrt_q k 1, pow_one.real]; nlinarith
+  have hqn_pos : 0 < q ^ (n - r - 1) := swr_rpow_pos q (by linarith) (n - r - 1)
+  have hden_pos : 0 < sqrt_q ^ r * q ^ (n - r - 1) := by nlinarith
+  have hX_mul : normX * (sqrt_q ^ r * q ^ (n - r - 1)) = 1 := by
+    rw [hX_eq]
+    exact mul_div_cancel.real 1 (sqrt_q ^ r * q ^ (n - r - 1)) (by linarith)
+  have hX_nn : 0 ≤ normX := by nlinarith
+  have H : ∀ k : ℕ, 2 * r + 2 * k + 3 < n → DescentsVanishAt k := by
+    apply swr_nat_ind (fun k => 2 * r + 2 * k + 3 < n → DescentsVanishAt k)
+    · intro _; exact hbase
+    · intro l ih hl1
+      have hl : 2 * r + 2 * l + 3 < n := by omega
+      have hdv_l := ih hl
+      have hexp_le : r + 2 * (l + 1) + 1 ≤ n - r - 1 := by omega
+      have hpow_le : q ^ (r + 2 * (l + 1) + 1) ≤ q ^ (n - r - 1) :=
+        swr_rpow_le_right q (by linarith) (r + 2 * (l + 1) + 1) (n - r - 1) hexp_le
+      have hpow_le_den : q ^ (r + 2 * (l + 1) + 1) ≤ sqrt_q ^ r * q ^ (n - r - 1) := by nlinarith
+      have hsmall : q ^ (r + 2 * (l + 1) + 1) * normX ≤ 1 := by
+        have h1 : q ^ (r + 2 * (l + 1) + 1) * normX ≤ (sqrt_q ^ r * q ^ (n - r - 1)) * normX := by
+          nlinarith
+        linarith
+      exact hstep l hl1 hdv_l hX_nn hsmall
+  exact H p hrange

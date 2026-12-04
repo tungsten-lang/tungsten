@@ -466,6 +466,7 @@ import algebra.siegel_weil_rallis
 import algebra.galois_rep_attachment
 import algebra.adelic_reduction_cuspforms
 import algebra.gln_schur_hecke_l
+import algebra.curve_data_discrete_series
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6962,3 +6963,18 @@ import algebra.projected_period_columns
 #axioms gsl.splitting_char_from_unit_norm
 #axioms gsl.hecke_char_unitary_of_finite_index
 #axioms gsl.hecke_euler_prod_ne_zero
+#axioms cds.submult_tendsto_zero_of_lt_one
+#axioms cds.katz_divisibility_limit
+#axioms cds.live_inv_pow_partial_sums
+#axioms cds.frobenius_coin_representation
+#axioms cds.has_log_bound_calculus
+#axioms cds.round_up_mem_icc
+#axioms cds.exists_nat_pow_near
+#axioms cds.gap_weighted_norm_sq_layer_cake
+#axioms cds.ds_coeff_gaussian_shape_dichotomy
+#axioms cds.fock_coeff_decay_pointwise
+#axioms cds.divisor_count_le_two_sqrt
+#axioms cds.polya_vinogradov_sieve
+#axioms cds.three_lines_zero_density_step
+#axioms cds.aux_prime_cauchy_weight
+#axioms cds.polar_landau_abscissa_contradiction

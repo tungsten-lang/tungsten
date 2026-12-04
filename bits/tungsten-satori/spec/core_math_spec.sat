@@ -464,6 +464,7 @@ import algebra.filling_seesaw_columns
 import algebra.cohomology_shimura_lift
 import algebra.siegel_weil_rallis
 import algebra.galois_rep_attachment
+import algebra.adelic_reduction_cuspforms
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6939,3 +6940,15 @@ import algebra.projected_period_columns
 #axioms gra.label_rigidity_from_parahoric
 #axioms gra.exists_common_hecke_rallis
 #axioms gra.seed_rep_hodge_tate_jumps_eq
+#axioms arc.minkowski_first_nonzero_point
+#axioms arc.minkowski_second_extremal_step
+#axioms arc.mahler_finite_gram_zero_block
+#axioms arc.exists_norm_eq_norm_one_add_mul_complex
+#axioms arc.landherr_diagonalization_induction
+#axioms arc.landherr_space_isometry_and_move
+#axioms arc.le_of_halving_bound
+#axioms arc.cusp_form_rapid_decay_of_halving
+#axioms arc.finite_level_space_injective_eval
+#axioms arc.packing_card_le_of_separated
+#axioms arc.separated_inv_pow_sum_le
+#axioms arc.class_sum_ultrametric_and_norm_bound

@@ -620,6 +620,7 @@ import modular.cm_unitary_commutators
 import modular.cm_kron_index
 import modular.cm_hecke_transfer
 import modular.cm_split_hecke_vacuum
+import modular.cm_small_reps
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7446,3 +7447,13 @@ import algebra.projected_period_columns
 #axioms cshv.adj_of_pairing
 #axioms cshv.adj
 #axioms cshv.stage_full
+#axioms csrp.order_le
+#axioms csrp.index_le_of_den
+#axioms csrp.same_class_lmul
+#axioms csrp.small_rep_of_den
+#axioms csrp.exists_small_rep
+#axioms csrp.exists_small_rep_exp
+#axioms csrp.int_of_order
+#axioms csrp.den_of_index
+#axioms csrp.index_bound_of_reduction
+#axioms csrp.reduction_of_index_bound

@@ -472,6 +472,7 @@ import analysis.multivariable_gaussian
 import analysis.fock_squeezed_zero_term
 import analysis.multivariable_poisson
 import analysis.fock_to_y_intertwiner
+import analysis.fock_parabolic_weil
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -7160,3 +7161,25 @@ import algebra.projected_period_columns
 #axioms fyi.slice_poisson_zero_term
 #axioms fyi.slice_poisson_cm
 #axioms fyi.slice_poisson_cm_zero_term
+#axioms fpw.intertwine_heis_vac
+#axioms fpw.adjoint_y_kernel
+#axioms fpw.adjoint_lincomb
+#axioms fpw.heis_Y_comp
+#axioms fpw.intertwine_heis_W
+#axioms fpw.cawp_levi_heis_cov
+#axioms fpw.cawp_unip_heis_cov
+#axioms fpw.fock_levi_Q_sym
+#axioms fpw.fock_levi_Q_pd_re
+#axioms fpw.fock_levi_has_int
+#axioms fpw.fock_levi_at_id
+#axioms fpw.fock_unip_Q_sym
+#axioms fpw.fock_unip_Q_pd_re
+#axioms fpw.fock_unip_has_int
+#axioms fpw.fock_unip_at_zero
+#axioms fpw.y_zt_unip_inv
+#axioms fpw.y_zt_levi_law
+#axioms fpw.adelic_zt_levi_cancel
+#axioms fpw.y_zt_heis_X_inv
+#axioms fpw.y_zt_heis_Y_shift
+#axioms fpw.fock_levi_has_int_lincomb
+#axioms fpw.fock_unip_has_int_lincomb

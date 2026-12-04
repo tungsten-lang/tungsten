@@ -626,6 +626,7 @@ import modular.cm_split_residue
 import modular.cm_short_basis
 import modular.cm_split_weil_name
 import modular.cm_split_vacuum_sum
+import modular.cm_split_operator_transfer
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7541,3 +7542,11 @@ import algebra.projected_period_columns
 #axioms csvs.hvac_false
 #axioms csvs.hvacs_false
 #axioms csvs.hvac_split_false
+#axioms csot.th_split_rev
+#axioms csot.count_codes
+#axioms csot.coset_scalar_sum
+#axioms csot.op_lattice
+#axioms csot.loc
+#axioms csot.stage_full
+#axioms csot.sg_shift
+#axioms csot.coeff_rank

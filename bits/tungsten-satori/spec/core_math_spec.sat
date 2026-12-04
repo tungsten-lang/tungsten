@@ -586,6 +586,7 @@ import modular.cm_weil_unitarity
 import modular.cm_split_weil_operator
 import modular.cm_weil_local_sign
 import modular.cm_zero_term_law
+import modular.cm_levi_multiplier_norm
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6785,3 +6786,19 @@ import algebra.projected_period_columns
 #axioms cztl.theta_W_levi_slice
 #axioms cztl.theta_delta
 #axioms cztl.geometric_forces_composition
+#axioms clmn.cm_type_bridge
+#axioms clmn.norm_formula_gen
+#axioms clmn.norm_formula
+#axioms clmn.norm_half
+#axioms clmn.product_formula
+#axioms clmn.levi_mult
+#axioms clmn.levi_cancel
+#axioms clmn.theta_Y_levi_cancel
+#axioms clmn.exists_sources_W
+#axioms clmn.exists_sources_nplus
+#axioms clmn.exists_sources_levi
+#axioms clmn.omega_vac_W_single
+#axioms clmn.omega_vac_W_none
+#axioms clmn.omega_vac_W_rep
+#axioms clmn.levi_mult_emb
+#axioms clmn.exists_sources_inv

@@ -609,6 +609,7 @@ import modular.cm_weil_inert_sign
 import modular.cm_mark_operator
 import modular.cm_inert_residue
 import modular.cm_mark_operator_type
+import modular.cm_kappa_character
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7301,3 +7302,18 @@ import algebra.projected_period_columns
 #axioms fpt.slice_poisson_fock_levi_zero_term
 #axioms fpt.slice_poisson_fock_unip
 #axioms fpt.slice_poisson_fock_unip_zero_term
+#axioms ckch.theta_box
+#axioms ckch.kappa_spec
+#axioms ckch.kappa_unique
+#axioms ckch.kappa_compact
+#axioms ckch.kappa_congr
+#axioms ckch.kappa_mul
+#axioms ckch.kappa_block
+#axioms ckch.kappa_diag_rank_one
+#axioms ckch.kappa_comm
+#axioms ckch.kappa_trivial
+#axioms ckch.theta_inv_of_kappa_one
+#axioms ckch.theta_inv_of_rank_one
+#axioms ckch.generated_zero
+#axioms ckch.theta_inv_every_rank
+#axioms ckch.kappa_one_of_theta_inv

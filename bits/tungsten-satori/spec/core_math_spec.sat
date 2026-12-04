@@ -605,6 +605,7 @@ import modular.cm_theta_chain
 import modular.cm_cartan_double_coset
 import modular.cm_level_prime_trade
 import modular.cm_weil_inert_sign
+import modular.cm_mark_operator
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7227,3 +7228,12 @@ import algebra.projected_period_columns
 #axioms cwis.inert_pos_of
 #axioms cwis.sigma_one_of
 #axioms cwis.omega_mul_exact_of
+#axioms cmko.hk_of_equiv
+#axioms cmko.lift_mv
+#axioms cmko.move_list
+#axioms cmko.chain_moved
+#axioms cmko.raises_mvs
+#axioms cmko.v_ratio
+#axioms cmko.gauge_le_mark_pow
+#axioms cmko.gauge_le_mark_pow_moved
+#axioms cmko.raises_hecke

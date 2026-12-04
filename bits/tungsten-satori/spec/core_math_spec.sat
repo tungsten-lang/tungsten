@@ -629,6 +629,7 @@ import modular.cm_split_vacuum_sum
 import modular.cm_split_operator_transfer
 import modular.cm_short_basis_constants
 import modular.cm_short_basis_exists
+import modular.cm_short_basis_poly
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7580,3 +7581,17 @@ import algebra.projected_period_columns
 #axioms csbe.basis_of
 #axioms csbe.short_basis_explicit
 #axioms csbe.short_basis
+#axioms csbp.code_inj
+#axioms csbp.xv_ok
+#axioms csbp.rad_prod
+#axioms csbp.pv_adm
+#axioms csbp.step
+#axioms csbp.HT
+#axioms csbp.T_le
+#axioms csbp.induct
+#axioms csbp.short_basis_gen
+#axioms csbp.short_basis_poly
+#axioms csbp.c_le
+#axioms csbp.log_c_le
+#axioms csbp.log_B_poly
+#axioms csbp.log_class_count_le

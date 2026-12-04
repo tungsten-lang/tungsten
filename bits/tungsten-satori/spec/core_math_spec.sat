@@ -625,6 +625,7 @@ import modular.cm_concrete_jet_datum
 import modular.cm_split_residue
 import modular.cm_short_basis
 import modular.cm_split_weil_name
+import modular.cm_split_vacuum_sum
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7526,3 +7527,17 @@ import algebra.projected_period_columns
 #axioms cswn.hcrit_false
 #axioms cswn.hcrit_shape_false
 #axioms cswn.ws_vac_off_lattice
+#axioms csvs.ker_zero_right
+#axioms csvs.wt_vac_lattice
+#axioms csvs.ws_vac_lattice
+#axioms csvs.sum_wt_lattice
+#axioms csvs.sum_ws_lattice
+#axioms csvs.wt_forced
+#axioms csvs.ws_forced
+#axioms csvs.th_one
+#axioms csvs.th_one_inj
+#axioms csvs.hvac_one_false
+#axioms csvs.hvacs_one_false
+#axioms csvs.hvac_false
+#axioms csvs.hvacs_false
+#axioms csvs.hvac_split_false

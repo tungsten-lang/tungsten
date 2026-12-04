@@ -476,6 +476,7 @@ import analysis.fock_to_y_intertwiner
 import analysis.fock_parabolic_weil
 import analysis.fock_parabolic_theta_bridge
 import analysis.fock_cm_doubling_bridge
+import analysis.fock_cm_zero_term
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle

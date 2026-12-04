@@ -461,6 +461,7 @@ import algebra.padic_comparison_kisin
 import algebra.exchange_theta_triangle
 import algebra.endgame_heights_rows
 import algebra.filling_seesaw_columns
+import algebra.cohomology_shimura_lift
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6895,3 +6896,19 @@ import algebra.projected_period_columns
 #axioms ccdc.cartan
 #axioms ccdc.neighbor
 #axioms ccdc.neighbor_all
+#axioms csl.cech_bijective_up_to_induction
+#axioms csl.mayer_vietoris_acyclic_induction
+#axioms csl.closed_class_of_charting
+#axioms csl.leray_hirsch_bijective_of_fields
+#axioms csl.woods_hole_null_family
+#axioms csl.trace_eq_weighted_sum
+#axioms csl.finsum_orbits_eq_zero_of_blocks
+#axioms csl.marked_eq_definite_of_cuspidal
+#axioms csl.eigen_quotient_galois_action
+#axioms csl.model_eichler_shimura_and_jump_occurs
+#axioms csl.few_low_jumps_length_bound
+#axioms csl.tame_types_exponent
+#axioms csl.head_density_pos
+#axioms csl.pivot_modulus_sq_le_of_capped
+#axioms csl.lintegral_self_norm_le
+#axioms csl.form_modulus_le_form_majorant

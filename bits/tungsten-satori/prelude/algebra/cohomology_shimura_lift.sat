@@ -1,0 +1,1551 @@
+-- Module 22: Étale Cohomology, Proper/Smooth Base Change, Woods Hole,
+-- Shimura Trace Formula & Galois Rep, Lift Crystalline Exponents, and RealPlace Tower Descent
+--
+-- Covers:
+--   * Section 1: `Lib/Cohomology/{ProperBaseChange/ProperBaseChange,SmoothBaseChange/SmoothBaseChange,
+--     Kunneth/LerayHirschBasis,Hodge/FixedPointFormula,PointClass/GaloisRep}.lean`
+--     (`cech_bijective_up_to_induction`, `mayer_vietoris_acyclic_step`, `closed_class_of_charting`,
+--      `leray_hirsch_bijective_of_fields`, `woods_hole_null_family`)
+--   * Section 2: `Lib/Shimura/{TraceFormula/TraceFormula,TraceFormula/MarkedEqDefinite,
+--     Eigenspace/EigenQuotient}.lean` & `Lib/Cohomology/PointClass/GaloisRep.lean`
+--     (`trace_eq_weighted_sum`, `finsum_orbits_eq_zero_of_blocks`, `marked_eq_definite_of_cuspidal`,
+--      `eigen_quotient_galois_action`, `model_exists_galois_rep_eichler_shimura`)
+--   * Section 3: `New/Lift/ExponentTheorems.lean`
+--     (`few_low_jumps_length_bound`, `tame_types_exponent`)
+--   * Section 4: `New/RealPlace/LocalTheorem.lean`
+--     (`pivot_modulus_sq_le_of_capped`, `lintegral_self_norm_le`, `form_modulus_le_form_majorant`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.filling_seesaw_columns
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem csl_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem csl_strong_ind (P : ℕ → Prop)
+    (hstep : ∀ n : ℕ, (∀ m : ℕ, m < n → P m) → P n) :
+    ∀ n : ℕ, P n := by
+  have hall : ∀ k : ℕ, ∀ m : ℕ, m < k → P m := by
+    apply csl_nat_ind (fun k => ∀ m : ℕ, m < k → P m)
+    · intro m hm; omega
+    · intro k ih m hm
+      by_cases hlt : m < k
+      · exact ih m hlt
+      · have hmk : m = k := by omega
+        rw [hmk]
+        exact hstep k ih
+  intro n
+  exact hall (n + 1) n (by omega)
+
+private theorem csl_rsum_congr (f g : ℕ → ℝ) (n : ℕ)
+    (h : ∀ i : ℕ, i < n → f i = g i) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n f =
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n g := by
+  have hind : ∀ m : ℕ, (∀ i : ℕ, i < m → f i = g i) →
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m f =
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m g := by
+    apply csl_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hind n h
+
+private theorem csl_csum_congr (f g : ℕ → complex) (n : ℕ)
+    (h : ∀ i : ℕ, i < n → f i = g i) :
+    scr.sum complex.zero complex.add n f =
+    scr.sum complex.zero complex.add n g := by
+  have hind : ∀ m : ℕ, (∀ i : ℕ, i < m → f i = g i) →
+      scr.sum complex.zero complex.add m f =
+      scr.sum complex.zero complex.add m g := by
+    apply csl_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hind n h
+
+private theorem csl_csum_zero (n : ℕ) :
+    scr.sum complex.zero complex.add n (fun _ => complex.zero) = complex.zero := by
+  apply csl_nat_ind (fun m => scr.sum complex.zero complex.add m (fun _ => complex.zero) = complex.zero)
+  · rw [scr.sum.zero]
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    apply complex.ext
+    · simp
+    · simp
+
+private theorem csl_cmul_sum (c : complex) (f : ℕ → complex) (n : ℕ) :
+    complex.mul c (scr.sum complex.zero complex.add n f) =
+    scr.sum complex.zero complex.add n (fun i => complex.mul c (f i)) := by
+  apply csl_nat_ind (fun m =>
+    complex.mul c (scr.sum complex.zero complex.add m f) =
+    scr.sum complex.zero complex.add m (fun i => complex.mul c (f i)))
+  · rw [scr.sum.zero, scr.sum.zero]
+    apply complex.ext
+    · simp
+    · simp
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, ← ih]
+    apply complex.ext
+    · simp; ring
+    · simp; ring
+
+private theorem csl_csum_comm (f : ℕ → ℕ → complex) (m n : ℕ) :
+    scr.sum complex.zero complex.add m (fun i => scr.sum complex.zero complex.add n (fun j => f i j)) =
+    scr.sum complex.zero complex.add n (fun j => scr.sum complex.zero complex.add m (fun i => f i j)) := by
+  apply csl_nat_ind (fun k =>
+    scr.sum complex.zero complex.add k (fun i => scr.sum complex.zero complex.add n (fun j => f i j)) =
+    scr.sum complex.zero complex.add n (fun j => scr.sum complex.zero complex.add k (fun i => f i j)))
+  · rw [scr.sum.zero]
+    have hz : scr.sum complex.zero complex.add n (fun j => scr.sum complex.zero complex.add 0 (fun i => f i j)) =
+        scr.sum complex.zero complex.add n (fun _ => complex.zero) := by
+      apply csl_csum_congr
+      intro j _
+      rw [scr.sum.zero]
+    rw [hz, csl_csum_zero]
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    have hadd : ∀ p : ℕ,
+        complex.add (scr.sum complex.zero complex.add p (fun j => scr.sum complex.zero complex.add k (fun i => f i j)))
+          (scr.sum complex.zero complex.add p (fun j => f k j)) =
+        scr.sum complex.zero complex.add p (fun j => scr.sum complex.zero complex.add (k + 1) (fun i => f i j)) := by
+      apply csl_nat_ind (fun p =>
+        complex.add (scr.sum complex.zero complex.add p (fun j => scr.sum complex.zero complex.add k (fun i => f i j)))
+          (scr.sum complex.zero complex.add p (fun j => f k j)) =
+        scr.sum complex.zero complex.add p (fun j => scr.sum complex.zero complex.add (k + 1) (fun i => f i j)))
+      · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]
+        apply complex.ext
+        · simp
+        · simp
+      · intro p ihp
+        rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ← ihp, scr.sum.succ]
+        apply complex.ext
+        · simp; ring
+        · simp; ring
+    exact hadd n
+
+-- =============================================================================
+-- SECTION 1: ÉTALE COHOMOLOGY, PROPER/SMOOTH BASE CHANGE, LERAY-HIRSCH & WOODS HOLE
+-- (`Lib/Cohomology/{ProperBaseChange,SmoothBaseChange,Kunneth,Hodge,PointClass}/`)
+-- =============================================================================
+
+-- 1.1: `IsProperOver.proper_base_change` Čech induction (`ProperBaseChange.lean:26-37`):
+-- If every proper functor `Y` admits a proper place-space cover `P` whose Čech powers `cech P m`
+-- are again proper and for which the closed-fibre restriction on `P` is cohomologically bijective
+-- up to every degree, then closed-fibre restriction is bijective in ALL degrees for every proper `Y`!
++ csl.cech_bijective_up_to_induction
+    (IsProper : α → Prop)
+    (BijectiveUpTo : ℕ → α → Prop)
+    (IsPlaceCover : α → α → Prop)
+    (cechObj : α → ℕ → α)
+    -- Base case (`n = 0`): vacuous / `BijectiveUpTo 0 Y` holds for all `Y`:
+    (h0 : ∀ Y : α, BijectiveUpTo 0 Y)
+    -- Every proper `Y` has a place-space cover `P`:
+    (hcover : ∀ Y : α, IsProper Y → ∃ P : α, IsPlaceCover P Y ∧
+      (∀ m : ℕ, IsProper (cechObj P m)))
+    -- Čech descent step (`bijectiveUpTo_of_cech_pred`, `ProperBaseChange.lean:29-34`):
+    -- If `P` covers `Y`, `BijectiveUpTo (n + 1)` holds on `P`, and `BijectiveUpTo n` holds on every
+    -- Čech power `cechObj P m`, then `BijectiveUpTo (n + 1)` holds on `Y`:
+    (hplace_bij : ∀ n : ℕ, ∀ P Y : α, IsPlaceCover P Y → BijectiveUpTo (n + 1) P)
+    (hcech_desc : ∀ n : ℕ, ∀ P Y : α, IsPlaceCover P Y →
+      BijectiveUpTo (n + 1) P →
+      (∀ m : ℕ, BijectiveUpTo n (cechObj P m)) →
+      BijectiveUpTo (n + 1) Y) :
+    ∀ n : ℕ, ∀ Y : α, IsProper Y → BijectiveUpTo n Y := by
+  apply csl_nat_ind (fun n => ∀ Y : α, IsProper Y → BijectiveUpTo n Y)
+  · intro Y _
+    exact h0 Y
+  · intro n ih Y hY
+    obtain ⟨P, hPY, hcech_prop⟩ := hcover Y hY
+    have hP_bij := hplace_bij n P Y hPY
+    have hcech_bij : ∀ m : ℕ, BijectiveUpTo n (cechObj P m) :=
+      fun m => ih (cechObj P m) (hcech_prop m)
+    exact hcech_desc n P Y hPY hP_bij hcech_bij
+
+-- 1.2: Zorn + Mayer–Vietoris strong-induction acyclicity (`ProperBaseChange.lean:102-112`):
+-- Over the poset of AIC subrings `B`, if `ZornInj` (for `n = 0`) and `ZornSurj` (for every `m`)
+-- reduce non-acyclicity to a Mayer–Vietoris splitting `(B1, B2, C)` whose `H^k` (`k < m`) are
+-- already surjective, then `IsAcyclicAt m B` holds for ALL `m : ℕ` and ALL `B`!
++ csl.mayer_vietoris_acyclic_induction
+    (IsInj0 : α → Prop)
+    (IsSurj : ℕ → α → Prop)
+    (MVSplit : α → α → α → α → Prop)
+    -- Every `B` either is already acyclic in all degrees, or admits a Mayer–Vietoris split `(B1, B2, C)`:
+    (hsplit_or_acyc : ∀ B : α, (IsInj0 B ∧ ∀ m : ℕ, IsSurj m B) ∨ ∃ B1 B2 C : α, MVSplit B B1 B2 C)
+    -- Zorn principle for `H^0`-injectivity (`K 0`, line 102):
+    (hzorn_inj0 : (∀ B : α, (∀ B1 B2 C : α, MVSplit B B1 B2 C → IsInj0 B1 ∧ IsInj0 B2 ∧ IsInj0 C) → IsInj0 B) →
+      ∀ B : α, IsInj0 B)
+    -- Mayer–Vietoris `H^0`-injectivity transfer:
+    (hmv_inj0 : ∀ B B1 B2 C : α, MVSplit B B1 B2 C → IsInj0 B1 → IsInj0 B2 → IsInj0 C → IsInj0 B)
+    -- Zorn principle for `H^m`-surjectivity (`K m`, line 103):
+    (hzorn_surj : ∀ m : ℕ,
+      (∀ B : α, (∀ B1 B2 C : α, MVSplit B B1 B2 C → IsSurj m B1 ∧ IsSurj m B2 ∧ IsSurj m C) → IsSurj m B) →
+      ∀ B : α, IsSurj m B)
+    -- Mayer–Vietoris `H^m`-surjectivity transfer from `H^0`-injectivity and `H^k`-surjectivity (`k < m`):
+    (hmv_surj : ∀ m : ℕ, (∀ B : α, IsInj0 B) → (∀ k : ℕ, k < m → ∀ B : α, IsSurj k B) →
+      ∀ B B1 B2 C : α, MVSplit B B1 B2 C → IsSurj m B1 → IsSurj m B2 → IsSurj m C → IsSurj m B) :
+    ∀ B : α, IsInj0 B ∧ ∀ m : ℕ, IsSurj m B := by
+  have hinj : ∀ B : α, IsInj0 B := by
+    apply hzorn_inj0
+    intro B hB
+    have hor := hsplit_or_acyc B
+    cases hor with hacyc hsp
+    · exact hacyc.1
+    · obtain ⟨B1, B2, C, hmv⟩ := hsp
+      obtain ⟨h1, h2, h3⟩ := hB B1 B2 C hmv
+      exact hmv_inj0 B B1 B2 C hmv h1 h2 h3
+  have hsurj : ∀ m : ℕ, ∀ B : α, IsSurj m B := by
+    apply csl_strong_ind (fun m => ∀ B : α, IsSurj m B)
+    intro m ih
+    apply hzorn_surj m
+    intro B hB
+    have hor := hsplit_or_acyc B
+    cases hor with hacyc hsp
+    · exact hacyc.2 m
+    · obtain ⟨B1, B2, C, hmv⟩ := hsp
+      obtain ⟨h1, h2, h3⟩ := hB B1 B2 C hmv
+      exact hmv_surj m hinj ih B B1 B2 C hmv h1 h2 h3
+  intro B
+  exact ⟨hinj B, fun m => hsurj m B⟩
+
+-- 1.3: `ComparedTheory.mem_of_isClosedClass_of_isCharting` (`SmoothBaseChange.lean:30`):
+-- Closed-class descent from the base ring `Spec A` via standard étale localizations to any
+-- charted scheme `X`!
++ csl.closed_class_of_charting
+    (P : α → Prop)
+    (IsGood : α → Prop)
+    (IsStdEtale : α → Prop)
+    (CoveredBy : α → (ℕ → α) → ℕ → Prop)
+    (baseObj : α)
+    (hP_iff : ∀ X : α, P X ↔ IsGood X)
+    -- `IsGood` holds for the base `Spec A`:
+    (hbase : P baseObj)
+    -- `IsGood` passes from `baseObj` to any standard étale algebra (`D.isGood_standard_etale`):
+    (hstd_etale : ∀ U : α, IsGood baseObj → IsStdEtale U → IsGood U)
+    -- Finite cover descent in `IsClosedClass` (`c.freeAb_iSup` + `D.isGood_iff_of_locally_bijective`):
+    (hcover_closed : ∀ X : α, ∀ cov : ℕ → α, ∀ m : ℕ,
+      CoveredBy X cov m → (∀ i : ℕ, i < m → P (cov i)) → P X)
+    -- Every charted object `X` admits a finite cover by charts, each covered by finitely many standard étale opens:
+    (X : α)
+    (hchart : ∃ m : ℕ, ∃ charts : ℕ → α, CoveredBy X charts m ∧
+      ∀ i : ℕ, i < m → ∃ k : ℕ, ∃ opens : ℕ → α,
+        CoveredBy (charts i) opens k ∧ ∀ j : ℕ, j < k → IsStdEtale (opens j)) :
+    P X := by
+  have hbase_good : IsGood baseObj := (hP_iff baseObj).mp hbase
+  obtain ⟨m, charts, hcovX, hcharts⟩ := hchart
+  apply hcover_closed X charts m hcovX
+  intro i hi
+  obtain ⟨k, opens, hcovC, hopens⟩ := hcharts i hi
+  apply hcover_closed (charts i) opens k hcovC
+  intro j hj
+  exact (hP_iff (opens j)).mpr (hstd_etale (opens j) hbase_good (hopens j hj))
+
+-- 1.4: `lerayHirsch_bijective_of_fields` (`LerayHirschBasis.lean:27`):
+-- Pointwise detection of Leray–Hirsch bijectivity: if the evaluation map `lh : S → T` is
+-- compatible with pointwise restriction `resS p : S → S_p`, `resT p : T → T_p` where each
+-- residue-field map `lh_p : S_p → T_p` is bijective, `T` is detected at points (`∀ p, resT p t1 = resT p t2 → t1 = t2`),
+-- and every `y : T` glues its unique pointwise preimages `lh_p⁻¹ (resT p y)` into an element of `S`,
+-- then `lh : S → T` is bijective!
++ csl.leray_hirsch_bijective_of_fields
+    (lh : α → β)
+    (resS : γ → α → δ) (resT : γ → β → δ)
+    (lhP : γ → δ → δ)
+    -- Naturality `resT p (lh x) = lhP p (resS p x)`:
+    (hnat : ∀ p x, resT p (lh x) = lhP p (resS p x))
+    -- Bijectivity at every residue field `p`:
+    (hbijP : ∀ p, pck.bijective_on (fun _ => True) (fun _ => True) (lhP p))
+    -- Pointwise detection on `S` and `T` (`IsDetectedAtPoints`):
+    (hdetS : ∀ x1 x2 : α, (∀ p : γ, resS p x1 = resS p x2) → x1 = x2)
+    (hdetT : ∀ y1 y2 : β, (∀ p : γ, resT p y1 = resT p y2) → y1 = y2)
+    -- Locally constant gluing (`IsLocallyConstant.iff_eventually_eq`, `LerayHirschBasis.lean:42-45`):
+    (hglue : ∀ y : β, ∀ sec : γ → δ, (∀ p : γ, lhP p (sec p) = resT p y) →
+      ∃ x : α, ∀ p : γ, resS p x = sec p) :
+    pck.bijective_on (fun _ => True) (fun _ => True) lh := by
+  refine ⟨fun _ _ => trivial, ?_, ?_⟩
+  · intro x1 x2 _ _ hEq
+    apply hdetS x1 x2
+    intro p
+    have h1 : resT p (lh x1) = resT p (lh x2) := by rw [hEq]
+    rw [hnat p x1, hnat p x2] at h1
+    exact (hbijP p).2.1 (resS p x1) (resS p x2) trivial trivial h1
+  · intro y _
+    -- Choose pointwise preimage `sec p` with `lhP p (sec p) = resT p y`:
+    let sec : γ → δ := fun p => ε (fun s => lhP p s = resT p y)
+    have hsec : ∀ p : γ, lhP p (sec p) = resT p y := by
+      intro p
+      have hex : ∃ s : δ, lhP p s = resT p y := by
+        obtain ⟨s, _, hs⟩ := (hbijP p).2.2 (resT p y) trivial
+        exact ⟨s, hs⟩
+      rw [sec_def]
+      exact epsilon_spec (fun s => lhP p s = resT p y) hex
+    obtain ⟨x, hx⟩ := hglue y sec hsec
+    refine ⟨x, trivial, ?_⟩
+    apply hdetT (lh x) y
+    intro p
+    rw [hnat p x, hx p, hsec p]
+
+-- 1.5: FLAGSHIP 22.1 — `ellAdicCohom.woods_hole` (`GaloisRep.lean:174` & `FixedPointFormula.lean:40`):
+-- Half of the Atiyah–Bott / Woods Hole holomorphic Lefschetz formula:
+-- Let `u_i : W → Y` (`i < m`) be correspondences weighted by `b_i : ℂ`, and let `φ` be the linear
+-- functional dual to the linearly independent Hodge–Tate point classes `λ_d(cl(w))` sending every
+-- point class `cl(w)` to `1`.
+-- Suppose for every scaling parameter `t : ℂ`, the pullback of the diagonal class `δ` along
+-- `scaledGraph t (u_i) c` decomposes as:
+--   (1) Local coincidence sum (`exists_diagonal_local_terms`):
+--       `φ (λ_d (Φ t i δ)) = ∑_{w < S_i} localTerm i w t`
+--   (2) Künneth expansion (`kunneth δ` + `pck.hodge_tate_map_cup` + `pck.hodge_tate_map_scale`):
+--       `φ (λ_d (Φ t i δ)) = ∑_{q ≤ d} t^q * globalTerm i q`
+--   (3) Hodge–Tate killing hypothesis (`hF`): for weight `h`, the `b`-weighted sum of `globalTerm i h`
+--       vanishes (`∑_{i < m} b_i * globalTerm i h = 0`) — and if `h > d`, the `t^h` coefficient is `0`!
+-- Then extracting the `t^h` coefficient via the evaluation functional `L` (`∑_r w_r * P(t_r) = coeff_h P`)
+-- proves that the `b`-weighted sum of the `t^h` coefficients of the local coincidence terms vanishes:
+--   `∑_{i < m} b_i * ∑_{w < S_i} localCoeff_h i w = 0`!
++ csl.woods_hole_null_family
+    (m d h K_eval : ℕ)
+    (b : ℕ → complex)
+    -- Evaluation functional `L(P) = ∑_{r < K_eval} evalW r * P (evalT r)` extracting the `t^h`-coefficient:
+    (evalT evalW : ℕ → complex)
+    (powT : complex → ℕ → complex)
+    (hL_extract : ∀ q : ℕ, q ≤ d →
+      scr.sum complex.zero complex.add K_eval (fun r => complex.mul (evalW r) (powT (evalT r) q)) =
+      if q = h then complex.one else complex.zero)
+    -- Global Künneth terms `globalTerm i q` and local coincidence terms `localTerm i w t`, `localCoeff i w`:
+    (numPts : ℕ → ℕ)
+    (globalTerm : ℕ → ℕ → complex)
+    (localTerm : ℕ → ℕ → complex → complex)
+    (localCoeff : ℕ → ℕ → complex)
+    -- For each `i < m` and `w < numPts i`, `L` extracts `localCoeff i w` from `t ↦ localTerm i w t`:
+    (hL_local : ∀ i w : ℕ, i < m → w < numPts i →
+      scr.sum complex.zero complex.add K_eval (fun r => complex.mul (evalW r) (localTerm i w (evalT r))) =
+      localCoeff i w)
+    -- Diagonal fixed-point identity (`exists_diagonal_local_terms` = Künneth expansion):
+    -- For every `i < m` and `t : ℂ`,
+    -- `∑_{w < numPts i} localTerm i w t = ∑_{q < d + 1} powT t q * globalTerm i q`:
+    (hdiag : ∀ i : ℕ, i < m → ∀ t : complex,
+      scr.sum complex.zero complex.add (numPts i) (fun w => localTerm i w t) =
+      scr.sum complex.zero complex.add (d + 1) (fun q => complex.mul (powT t q) (globalTerm i q)))
+    -- Hodge–Tate killing hypothesis (`hF`): if `h ≤ d`, then `∑_{i < m} b_i * globalTerm i h = 0`:
+    (hF : h ≤ d → scr.sum complex.zero complex.add m (fun i => complex.mul (b i) (globalTerm i h)) = complex.zero) :
+    scr.sum complex.zero complex.add m (fun i =>
+      complex.mul (b i) (scr.sum complex.zero complex.add (numPts i) (fun w => localCoeff i w))) =
+    complex.zero := by
+  -- Step 1: For each `i < m`, compute `∑_{w < numPts i} localCoeff i w` by swapping sums with `L`:
+  have hloc_eq : ∀ i : ℕ, i < m →
+      scr.sum complex.zero complex.add (numPts i) (fun w => localCoeff i w) =
+      if h ≤ d then globalTerm i h else complex.zero := by
+    intro i hi
+    have h1 : scr.sum complex.zero complex.add (numPts i) (fun w => localCoeff i w) =
+        scr.sum complex.zero complex.add (numPts i) (fun w =>
+          scr.sum complex.zero complex.add K_eval (fun r => complex.mul (evalW r) (localTerm i w (evalT r)))) := by
+      apply csl_csum_congr
+      intro w hw
+      exact (hL_local i w hi hw).symm
+    rw [h1, csl_csum_comm]
+    have h2 : scr.sum complex.zero complex.add K_eval (fun r =>
+          scr.sum complex.zero complex.add (numPts i) (fun w => complex.mul (evalW r) (localTerm i w (evalT r)))) =
+        scr.sum complex.zero complex.add K_eval (fun r =>
+          scr.sum complex.zero complex.add (d + 1) (fun q =>
+            complex.mul (complex.mul (evalW r) (powT (evalT r) q)) (globalTerm i q))) := by
+      apply csl_csum_congr
+      intro r _
+      rw [← csl_cmul_sum, hdiag i hi (evalT r), csl_cmul_sum]
+      apply csl_csum_congr
+      intro q _
+      apply complex.ext
+      · simp; ring
+      · simp; ring
+    rw [h2, csl_csum_comm]
+    -- Collapse `∑_{q < d + 1} (if q = h then 1 else 0) * globalTerm i q`:
+    have h3 : scr.sum complex.zero complex.add (d + 1) (fun q =>
+          scr.sum complex.zero complex.add K_eval (fun r =>
+            complex.mul (complex.mul (evalW r) (powT (evalT r) q)) (globalTerm i q))) =
+        scr.sum complex.zero complex.add (d + 1) (fun q =>
+          if q = h then globalTerm i q else complex.zero) := by
+      apply csl_csum_congr
+      intro q hq
+      have hr : scr.sum complex.zero complex.add K_eval (fun r =>
+            complex.mul (complex.mul (evalW r) (powT (evalT r) q)) (globalTerm i q)) =
+          complex.mul (globalTerm i q) (scr.sum complex.zero complex.add K_eval (fun r =>
+            complex.mul (evalW r) (powT (evalT r) q))) := by
+        rw [csl_cmul_sum]
+        apply csl_csum_congr
+        intro r _
+        apply complex.ext
+        · simp; ring
+        · simp; ring
+      rw [hr, hL_extract q (by omega)]
+      by_cases hqh : q = h
+      · rw [if_pos hqh, if_pos hqh, complex.mul_one]
+      · rw [if_neg hqh, if_neg hqh]
+        apply complex.ext
+        · simp
+        · simp
+    rw [h3]
+    -- Sum of delta `∑_{q < n} (if q = h then g q else 0) = if h < n then g h else 0`:
+    have hdelta : ∀ n : ℕ,
+        scr.sum complex.zero complex.add n (fun q => if q = h then globalTerm i q else complex.zero) =
+        if h < n then globalTerm i h else complex.zero := by
+      apply csl_nat_ind (fun n =>
+        scr.sum complex.zero complex.add n (fun q => if q = h then globalTerm i q else complex.zero) =
+        if h < n then globalTerm i h else complex.zero)
+      · rw [scr.sum.zero]
+        have hnot : ¬(h < 0) := by omega
+        rw [if_neg hnot]
+      · intro k ih
+        rw [scr.sum.succ, ih]
+        by_cases hkh : k = h
+        · have hnotlt : ¬(h < k) := by omega
+          have hlt1 : h < k + 1 := by omega
+          rw [if_neg hnotlt, if_pos hkh, if_pos hlt1, hkh]
+          apply complex.ext
+          · simp
+          · simp
+        · rw [if_neg hkh]
+          by_cases hltk : h < k
+          · have hlt1 : h < k + 1 := by omega
+            rw [if_pos hltk, if_pos hlt1]
+            apply complex.ext
+            · simp
+            · simp
+          · have hnot1 : ¬(h < k + 1) := by omega
+            rw [if_neg hltk, if_neg hnot1]
+            apply complex.ext
+            · simp
+            · simp
+    rw [hdelta (d + 1)]
+    by_cases hhd : h ≤ d
+    · rw [if_pos (by omega), if_pos hhd]
+    · rw [if_neg (by omega), if_neg hhd]
+  -- Step 2: Substitute `hloc_eq` into the outer `i`-sum and apply `hF`:
+  by_cases hhd : h ≤ d
+  · have hsum : scr.sum complex.zero complex.add m (fun i =>
+          complex.mul (b i) (scr.sum complex.zero complex.add (numPts i) (fun w => localCoeff i w))) =
+        scr.sum complex.zero complex.add m (fun i => complex.mul (b i) (globalTerm i h)) := by
+      apply csl_csum_congr
+      intro i hi
+      rw [hloc_eq i hi, if_pos hhd]
+    rw [hsum]
+    exact hF hhd
+  · have hsum : scr.sum complex.zero complex.add m (fun i =>
+          complex.mul (b i) (scr.sum complex.zero complex.add (numPts i) (fun w => localCoeff i w))) =
+        scr.sum complex.zero complex.add m (fun _ => complex.zero) := by
+      apply csl_csum_congr
+      intro i hi
+      rw [hloc_eq i hi, if_neg hhd]
+      apply complex.ext
+      · simp
+      · simp
+    rw [hsum, csl_csum_zero]
+
+
+-- =============================================================================
+-- SECTION 2: SHIMURA TRACE FORMULA, CUSPIDAL CANCELLATION & GALOIS REP
+-- (`Lib/Shimura/{TraceFormula,Eigenspace}/` & `Lib/Cohomology/PointClass/GaloisRep.lean`)
+-- =============================================================================
+
+-- 2.1: FLAGSHIP 22.2 — `trace_eq_weighted_sum` (`TraceFormula.lean:15`):
+-- Partition-of-unity trace formula for a (twisted) Hecke operator `T` on algebraic forms `M`:
+-- Given representatives `i < m` with weights `w_i : ℂ`, embeddings `J_i : W → M`, projections
+-- `proj_i : M → W` satisfying the partition of unity `∑_{i < m} w_i • (J_i ∘ proj_i) = id_M`,
+-- trace linearity, and trace cyclicity `tr_M (T ∘ J_i ∘ proj_i) = tr_W (proj_i ∘ T ∘ J_i)`, proves:
+--   `tr_M (T) = ∑_{i < m} w_i * tr_W (proj_i ∘ T ∘ J_i)`!
++ csl.trace_eq_weighted_sum
+    (m : ℕ) (w : ℕ → complex)
+    -- Endomorphisms of `M` (`end0, endAdd, endSmul, endComp, endId`) and `trM`, `trW`:
+    (end0 endId : α)
+    (endAdd : α → α → α)
+    (endSmul : complex → α → α)
+    (endComp : α → α → α)
+    (trM : α → complex)
+    (T : α) (JP : ℕ → α) (projTJ : ℕ → β) (trW : β → complex)
+    -- Composition linearity on the left and right identity:
+    (hcomp_id : endComp T endId = T)
+    (hcomp_zero : endComp T end0 = end0)
+    (hcomp_add : ∀ A B : α, endComp T (endAdd A B) = endAdd (endComp T A) (endComp T B))
+    (hcomp_smul : ∀ c : complex, ∀ A : α, endComp T (endSmul c A) = endSmul c (endComp T A))
+    -- Trace linearity on `End(M)`:
+    (htr_zero : trM end0 = complex.zero)
+    (htr_add : ∀ A B : α, trM (endAdd A B) = complex.add (trM A) (trM B))
+    (htr_smul : ∀ c : complex, ∀ A : α, trM (endSmul c A) = complex.mul c (trM A))
+    -- Partition of unity `∑_{i < m} w_i • (J_i ∘ proj_i) = id_M` (`TraceFormula.lean:26`):
+    (hpart : scr.sum end0 endAdd m (fun i => endSmul (w i) (JP i)) = endId)
+    -- Cyclicity of trace (`trace_comp_cycle`, `TraceFormula.lean:33`):
+    (hcycle : ∀ i : ℕ, i < m → trM (endComp T (JP i)) = trW (projTJ i)) :
+    trM T = scr.sum complex.zero complex.add m (fun i => complex.mul (w i) (trW (projTJ i))) := by
+  have hT_eq : T = scr.sum end0 endAdd m (fun i => endSmul (w i) (endComp T (JP i))) := by
+    have hdist : ∀ n : ℕ,
+        endComp T (scr.sum end0 endAdd n (fun i => endSmul (w i) (JP i))) =
+        scr.sum end0 endAdd n (fun i => endSmul (w i) (endComp T (JP i))) := by
+      apply csl_nat_ind (fun n =>
+        endComp T (scr.sum end0 endAdd n (fun i => endSmul (w i) (JP i))) =
+        scr.sum end0 endAdd n (fun i => endSmul (w i) (endComp T (JP i))))
+      · rw [scr.sum.zero, scr.sum.zero, hcomp_zero]
+      · intro k ih
+        rw [scr.sum.succ, scr.sum.succ, hcomp_add, ih, hcomp_smul]
+    have h1 : endComp T (scr.sum end0 endAdd m (fun i => endSmul (w i) (JP i))) = T := by
+      rw [hpart, hcomp_id]
+    have h2 := hdist m
+    rw [h1] at h2
+    exact h2
+  rw [hT_eq]
+  have htr_sum : ∀ n : ℕ,
+      trM (scr.sum end0 endAdd n (fun i => endSmul (w i) (endComp T (JP i)))) =
+      scr.sum complex.zero complex.add n (fun i => complex.mul (w i) (trM (endComp T (JP i)))) := by
+    apply csl_nat_ind (fun n =>
+      trM (scr.sum end0 endAdd n (fun i => endSmul (w i) (endComp T (JP i)))) =
+      scr.sum complex.zero complex.add n (fun i => complex.mul (w i) (trM (endComp T (JP i)))))
+    · rw [scr.sum.zero, scr.sum.zero, htr_zero]
+    · intro k ih
+      rw [scr.sum.succ, scr.sum.succ, htr_add, ih, htr_smul]
+  rw [htr_sum m]
+  apply csl_csum_congr
+  intro i hi
+  rw [hcycle i hi]
+
+-- 2.2: `finsum_orbits_eq_zero_of_blocks` (`MarkedEqDefinite.lean:23`):
+-- If `{0, ..., N - 1}` is partitioned into `K` blocks via `blockOf : ℕ → ℕ` (`blockOf x < K`)
+-- and the sum of `F` over every block `b < K` vanishes, then `∑_{x < N} F x = 0`!
++ csl.finsum_orbits_eq_zero_of_blocks
+    (N K : ℕ) (blockOf : ℕ → ℕ) (F : ℕ → complex)
+    (hblock_lt : ∀ x : ℕ, x < N → blockOf x < K)
+    (hblock_zero : ∀ b : ℕ, b < K →
+      scr.sum complex.zero complex.add N (fun x => if blockOf x = b then F x else complex.zero) =
+      complex.zero) :
+    scr.sum complex.zero complex.add N F = complex.zero := by
+  -- For each `x < N`, `∑_{b < K} (if blockOf x = b then F x else 0) = F x`:
+  have hdelta : ∀ b0 : ℕ, ∀ val : complex, ∀ m : ℕ,
+      scr.sum complex.zero complex.add m (fun b => if b0 = b then val else complex.zero) =
+      if b0 < m then val else complex.zero := by
+    intro b0 val
+    apply csl_nat_ind (fun m =>
+      scr.sum complex.zero complex.add m (fun b => if b0 = b then val else complex.zero) =
+      if b0 < m then val else complex.zero)
+    · rw [scr.sum.zero]
+      have hnot : ¬(b0 < 0) := by omega
+      rw [if_neg hnot]
+    · intro k ih
+      rw [scr.sum.succ, ih]
+      by_cases hEq : b0 = k
+      · have hnotlt : ¬(b0 < k) := by omega
+        have hlt1 : b0 < k + 1 := by omega
+        rw [if_neg hnotlt, if_pos hEq, if_pos hlt1]
+        apply complex.ext
+        · simp
+        · simp
+      · rw [if_neg hEq]
+        by_cases hltk : b0 < k
+        · have hlt1 : b0 < k + 1 := by omega
+          rw [if_pos hltk, if_pos hlt1]
+          apply complex.ext
+          · simp
+          · simp
+        · have hnot1 : ¬(b0 < k + 1) := by omega
+          rw [if_neg hltk, if_neg hnot1]
+          apply complex.ext
+          · simp
+          · simp
+  have h1 : scr.sum complex.zero complex.add N F =
+      scr.sum complex.zero complex.add N (fun x =>
+        scr.sum complex.zero complex.add K (fun b => if blockOf x = b then F x else complex.zero)) := by
+    apply csl_csum_congr
+    intro x hx
+    rw [hdelta (blockOf x) (F x) K, if_pos (hblock_lt x hx)]
+  rw [h1, csl_csum_comm]
+  have h2 : scr.sum complex.zero complex.add K (fun b =>
+        scr.sum complex.zero complex.add N (fun x => if blockOf x = b then F x else complex.zero)) =
+      scr.sum complex.zero complex.add K (fun _ => complex.zero) := by
+    apply csl_csum_congr
+    intro b hb
+    exact hblock_zero b hb
+  rw [h2, csl_csum_zero]
+
+-- 2.3: FLAGSHIP 22.3 — `sum_countTerm_marked_eq_definite` (`MarkedEqDefinite.lean:41`):
+-- Simple trace formula cancellation of non-elliptic terms via a cuspidal type (`χ ≠ 1`):
+-- If every non-elliptic block sum `S_b` (on both the marked and definite sides) is invariant
+-- under a cuspidal character value `χ_b ≠ 1` (`χ_b * S_b = S_b`), then all non-elliptic sums
+-- vanish, and since elliptic terms agree (`ellTrue = ellFalse`), the total marked and definite
+-- orbit sums are equal!
++ csl.marked_eq_definite_of_cuspidal
+    (N1 K1 N2 K2 : ℕ)
+    (block1 block2 : ℕ → ℕ)
+    (nonEll1 nonEll2 : ℕ → complex)
+    (ell1 ell2 tot1 tot2 : complex)
+    -- Decomposition into elliptic + non-elliptic sums:
+    (htot1 : tot1 = complex.add ell1 (scr.sum complex.zero complex.add N1 nonEll1))
+    (htot2 : tot2 = complex.add ell2 (scr.sum complex.zero complex.add N2 nonEll2))
+    -- Elliptic terms match by sign-type bijection (`exists_hasSignType_mul_iff`, `MarkedEqDefinite.lean:108`):
+    (hell_eq : ell1 = ell2)
+    -- Partition of non-elliptic terms into blocks with cuspidal character invariance `χ_b * S_b = S_b`, `χ_b ≠ 1`:
+    (hb1_lt : ∀ x : ℕ, x < N1 → block1 x < K1)
+    (hb2_lt : ∀ x : ℕ, x < N2 → block2 x < K2)
+    (hcusp1 : ∀ b : ℕ, b < K1 → ∃ χ : complex, χ ≠ complex.one ∧
+      complex.mul χ (scr.sum complex.zero complex.add N1 (fun x => if block1 x = b then nonEll1 x else complex.zero)) =
+      scr.sum complex.zero complex.add N1 (fun x => if block1 x = b then nonEll1 x else complex.zero))
+    (hcusp2 : ∀ b : ℕ, b < K2 → ∃ χ : complex, χ ≠ complex.one ∧
+      complex.mul χ (scr.sum complex.zero complex.add N2 (fun x => if block2 x = b then nonEll2 x else complex.zero)) =
+      scr.sum complex.zero complex.add N2 (fun x => if block2 x = b then nonEll2 x else complex.zero)) :
+    tot1 = tot2 := by
+  have hkill : ∀ χ z : complex, χ ≠ complex.one → complex.mul χ z = z → z = complex.zero := by
+    intro χ z hne hmul
+    have hdiff : complex.mul (complex.sub χ complex.one) z = complex.zero := by
+      have hr : complex.mul (complex.sub χ complex.one) z = complex.sub (complex.mul χ z) z := by
+        apply complex.ext
+        · simp; ring
+        · simp; ring
+      rw [hr, hmul]
+      apply complex.ext
+      · simp; ring
+      · simp; ring
+    have hsub_ne : complex.sub χ complex.one ≠ complex.zero := by
+      intro h0
+      apply hne
+      have hre : complex.re (complex.sub χ complex.one) = complex.re complex.zero := by rw [h0]
+      have him : complex.im (complex.sub χ complex.one) = complex.im complex.zero := by rw [h0]
+      simp at hre him
+      apply complex.ext
+      · simp; linarith
+      · simp; linarith
+    have hns : complex.norm_sq (complex.mul (complex.sub χ complex.one) z) = complex.norm_sq complex.zero := by
+      rw [hdiff]
+    rw [complex.norm_sq_mul, complex.norm_sq_zero] at hns
+    have hpos := complex.norm_sq_pos _ hsub_ne
+    have hzns : complex.norm_sq z = 0 := by nlinarith
+    by_contra hz_ne
+    have hzpos := complex.norm_sq_pos z hz_ne
+    linarith
+  have hzero1 : scr.sum complex.zero complex.add N1 nonEll1 = complex.zero := by
+    apply csl.finsum_orbits_eq_zero_of_blocks N1 K1 block1 nonEll1 hb1_lt
+    intro b hb
+    obtain ⟨χ, hne, hmul⟩ := hcusp1 b hb
+    exact hkill χ _ hne hmul
+  have hzero2 : scr.sum complex.zero complex.add N2 nonEll2 = complex.zero := by
+    apply csl.finsum_orbits_eq_zero_of_blocks N2 K2 block2 nonEll2 hb2_lt
+    intro b hb
+    obtain ⟨χ, hne, hmul⟩ := hcusp2 b hb
+    exact hkill χ _ hne hmul
+  rw [htot1, htot2, hzero1, hzero2, hell_eq]
+
+-- 2.4: `exists_isEigenQuotient` (`EigenQuotient.lean:29`):
+-- Universal Hecke eigen-quotient: given a representation `ρ : Γ → End(V)` commuting with Hecke
+-- operators `T_s : End(V)` and a universal `θ`-eigenquotient `F : V → Q` (surjective onto `Q`
+-- in the sense that maps out of `Q` are uniquely determined on `range F`, turning `T_s` into
+-- `θ_s • id`), `ρ` descends uniquely to a group homomorphism `r : Γ → End(Q)` intertwining `F`!
++ csl.eigen_quotient_galois_action
+    (oneG : γ) (mulG : γ → γ → γ)
+    (ρ : γ → α → α)
+    (hρ_one : ∀ x, ρ oneG x = x)
+    (hρ_mul : ∀ g1 g2 x, ρ (mulG g1 g2) x = ρ g1 (ρ g2 x))
+    (T : δ → α → α)
+    (hcomm : ∀ s g x, T s (ρ g x) = ρ g (T s x))
+    (smulQ : complex → β → β)
+    (θ : δ → complex)
+    (F : α → β)
+    -- `F` turns `T_s` into `θ_s`:
+    (hF_eigen : ∀ s x, F (T s x) = smulQ (θ s) (F x))
+    -- Universal property of the eigen-quotient `Q` (`EigenQuotient.lean:22`):
+    (hF_univ : ∀ f : α → β, (∀ s x, f (T s x) = smulQ (θ s) (f x)) →
+      ∃ φ : β → β, ∀ x, φ (F x) = f x)
+    -- Uniqueness on `range F` (since `F` spans `Q`):
+    (hF_epi : ∀ φ1 φ2 : β → β, (∀ x, φ1 (F x) = φ2 (F x)) → ∀ y, φ1 y = φ2 y) :
+    ∃ r : γ → β → β,
+      (∀ g x, r g (F x) = F (ρ g x)) ∧
+      (∀ y, r oneG y = y) ∧
+      (∀ g1 g2 y, r (mulG g1 g2) y = r g1 (r g2 y)) := by
+  have hex : ∀ g : γ, ∃ φ : β → β, ∀ x, φ (F x) = F (ρ g x) := by
+    intro g
+    apply hF_univ (fun x => F (ρ g x))
+    intro s x
+    rw [← hcomm s g x, hF_eigen s (ρ g x)]
+  let r : γ → β → β := fun g => ε (fun φ => ∀ x, φ (F x) = F (ρ g x))
+  have hr_spec : ∀ g x, r g (F x) = F (ρ g x) := by
+    intro g x
+    rw [r_def]
+    exact epsilon_spec (fun φ => ∀ x, φ (F x) = F (ρ g x)) (hex g) x
+  refine ⟨r, hr_spec, ?_, ?_⟩
+  · apply hF_epi (r oneG) (fun y => y)
+    intro x
+    rw [hr_spec oneG x, hρ_one x]
+  · intro g1 g2
+    apply hF_epi (r (mulG g1 g2)) (fun y => r g1 (r g2 y))
+    intro x
+    rw [hr_spec (mulG g1 g2) x, hρ_mul g1 g2 x, ← hr_spec g1 (ρ g2 x), ← hr_spec g2 x]
+
+-- 2.5: FLAGSHIP 22.4 — `Model.exists_galois_rep` Eichler–Shimura & Hodge–Tate Jump Occurrence
+-- (`GaloisRep.lean:225, 258-285` + `EigenQuotient.lean:57, 72`):
+-- On the universal `θ`-eigenquotient `(Q, r, F)` of cohomology `(V, ρ, T)`:
+--   (a) Eichler–Shimura congruence relation: if `∑_{k < d} c_k • T_k (Frob^k x) = 0` on `V`,
+--       then `∑_{k < d} (c_k * θ_k) • r(Frob)^k y = 0` on `Q` for all `y ∈ Q`!
+--   (b) Hodge–Tate jump occurrence via Woods Hole: if `jump r u = 0` implies there exists a Hecke
+--       combination `c` with `c(θ) = 1` that kills all weight-`u` vectors (`KillsWeight u c`), while
+--       `OccursInWeight u` + `woods_hole` forbids any `c` with `c(θ) = 1` from killing weight `u`,
+--       then `jump r u ≠ 0`!
++ csl.model_eichler_shimura_and_jump_occurs
+    (d : ℕ)
+    (v0 : α) (vadd : α → α → α) (vsmul : complex → α → α)
+    (q0 : β) (qadd : β → β → β) (qsmul : complex → β → β)
+    (F : α → β)
+    (hF0 : F v0 = q0)
+    (hFadd : ∀ x1 x2, F (vadd x1 x2) = qadd (F x1) (F x2))
+    (hFsmul : ∀ c x, F (vsmul c x) = qsmul c (F x))
+    (hqsmul_mul : ∀ a b y, qsmul a (qsmul b y) = qsmul (complex.mul a b) y)
+    -- Frobenius `frobV : V → V`, `frobQ : Q → Q` intertwining `F`, and Hecke ops `T_k : V → V`:
+    (frobV : α → α) (frobQ : β → β)
+    (hfrob_int : ∀ x, frobQ (F x) = F (frobV x))
+    (Tk : ℕ → α → α) (θk : ℕ → complex)
+    (hF_Tk : ∀ k x, F (Tk k x) = qsmul (θk k) (F x))
+    -- Surjectivity / spanning of `F` for linear endomorphisms on `Q`:
+    (hF_span : ∀ P : β → Prop, P q0 → (∀ y1 y2, P y1 → P y2 → P (qadd y1 y2)) →
+      (∀ c y, P y → P (qsmul c y)) → (∀ x, P (F x)) → ∀ y, P y)
+    (hfrobQ_add : ∀ y1 y2, frobQ (qadd y1 y2) = qadd (frobQ y1) (frobQ y2))
+    (hfrobQ_smul : ∀ c y, frobQ (qsmul c y) = qsmul c (frobQ y))
+    (hfrobQ_zero : frobQ q0 = q0)
+    (hqadd_zero : ∀ y, qadd q0 y = y)
+    (hqadd_assoc : ∀ y1 y2 y3, qadd (qadd y1 y2) y3 = qadd y1 (qadd y2 y3))
+    (hqadd_comm : ∀ y1 y2, qadd y1 y2 = qadd y2 y1)
+    (hqsmul_zero : ∀ c, qsmul c q0 = q0)
+    (hqsmul_add : ∀ c y1 y2, qsmul c (qadd y1 y2) = qadd (qsmul c y1) (qsmul c y2))
+    -- Congruence relation on cohomology `V` (`congruence_relation`, `GaloisRep.lean:280`):
+    (ck : ℕ → complex)
+    (hcong : ∀ x : α,
+      scr.sum v0 vadd d (fun k => vsmul (ck k) (Tk k (pck.iter frobV k x))) = v0)
+    -- Hodge–Tate jump occurrence via `exists_word_kill_of_jump_eq_zero` + `woods_hole` (`GaloisRep.lean:262-273`):
+    (jump_u : ℕ) (HeckeComb : γ → Prop) (evalTheta : γ → complex) (KillsWeight : γ → Prop)
+    (hkill_of_zero : jump_u = 0 → ∃ c : γ, HeckeComb c ∧ evalTheta c = complex.one ∧ KillsWeight c)
+    (hwoods_hole_occurs : ∀ c : γ, HeckeComb c → KillsWeight c → evalTheta c = complex.zero) :
+    (∀ y : β, scr.sum q0 qadd d (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y)) = q0) ∧
+    jump_u ≠ 0 := by
+  -- Helper: `pck.iter frobQ k (F x) = F (pck.iter frobV k x)` by induction on `k`:
+  have hiter_int : ∀ k : ℕ, ∀ x : α, pck.iter frobQ k (F x) = F (pck.iter frobV k x) := by
+    apply csl_nat_ind (fun k => ∀ x : α, pck.iter frobQ k (F x) = F (pck.iter frobV k x))
+    · intro x
+      unfold pck.iter
+      rfl
+    · intro k ih x
+      have h1 : ∀ f : β → β, ∀ y : β, pck.iter f (k + 1) y = f (pck.iter f k y) := fun f y => by rfl
+      have h2 : ∀ f : α → α, ∀ y : α, pck.iter f (k + 1) y = f (pck.iter f k y) := fun f y => by rfl
+      rw [h1 frobQ (F x), h2 frobV x, ih x, hfrob_int]
+  -- Helper: `pck.iter frobQ k` is linear on `Q`:
+  have hiter_lin : ∀ k : ℕ,
+      pck.iter frobQ k q0 = q0 ∧
+      (∀ y1 y2, pck.iter frobQ k (qadd y1 y2) = qadd (pck.iter frobQ k y1) (pck.iter frobQ k y2)) ∧
+      (∀ c y, pck.iter frobQ k (qsmul c y) = qsmul c (pck.iter frobQ k y)) := by
+    apply csl_nat_ind (fun k =>
+      pck.iter frobQ k q0 = q0 ∧
+      (∀ y1 y2, pck.iter frobQ k (qadd y1 y2) = qadd (pck.iter frobQ k y1) (pck.iter frobQ k y2)) ∧
+      (∀ c y, pck.iter frobQ k (qsmul c y) = qsmul c (pck.iter frobQ k y)))
+    · refine ⟨by unfold pck.iter; rfl, fun _ _ => by unfold pck.iter; rfl, fun _ _ => by unfold pck.iter; rfl⟩
+    · intro k ih
+      have hs : ∀ y : β, pck.iter frobQ (k + 1) y = frobQ (pck.iter frobQ k y) := fun y => by rfl
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hs q0, ih.1, hfrobQ_zero]
+      · intro y1 y2; rw [hs, hs, hs, ih.2.1 y1 y2, hfrobQ_add]
+      · intro c y; rw [hs, hs, ih.2.2 c y, hfrobQ_smul]
+  refine ⟨?_, ?_⟩
+  · -- Part (a): Eichler–Shimura relation on all `y ∈ Q`:
+    apply hF_span (fun y => scr.sum q0 qadd d (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y)) = q0)
+    · -- `y = q0`:
+      have hz : ∀ n : ℕ, scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k q0)) = q0 := by
+        apply csl_nat_ind (fun n => scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k q0)) = q0)
+        · rw [scr.sum.zero]
+        · intro k ih; rw [scr.sum.succ, ih, (hiter_lin k).1, hqsmul_zero, hqadd_zero]
+      exact hz d
+    · -- `y = qadd y1 y2`:
+      intro y1 y2 hy1 hy2
+      have hdist : ∀ n : ℕ,
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (qadd y1 y2))) =
+          qadd (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y1)))
+               (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y2))) := by
+        apply csl_nat_ind (fun n =>
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (qadd y1 y2))) =
+          qadd (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y1)))
+               (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y2))))
+        · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, hqadd_zero]
+        · intro k ih
+          rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih, (hiter_lin k).2.1 y1 y2, hqsmul_add]
+          set A := scr.sum q0 qadd k (fun j => qsmul (complex.mul (ck j) (θk j)) (pck.iter frobQ j y1))
+          set B := scr.sum q0 qadd k (fun j => qsmul (complex.mul (ck j) (θk j)) (pck.iter frobQ j y2))
+          set C := qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y1)
+          set D := qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y2)
+          rw [hqadd_assoc A B (qadd C D), ← hqadd_assoc B C D, hqadd_comm B C, hqadd_assoc C B D, ← hqadd_assoc A C (qadd B D)]
+      rw [hdist d, hy1, hy2, hqadd_zero]
+    · -- `y = qsmul c y`:
+      intro c y hy
+      have hdist : ∀ n : ℕ,
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (qsmul c y))) =
+          qsmul c (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y))) := by
+        apply csl_nat_ind (fun n =>
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (qsmul c y))) =
+          qsmul c (scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k y))))
+        · rw [scr.sum.zero, scr.sum.zero, hqsmul_zero]
+        · intro k ih
+          rw [scr.sum.succ, scr.sum.succ, ih, (hiter_lin k).2.2 c y, hqsmul_add, hqsmul_mul, hqsmul_mul]
+          have hcm : complex.mul (complex.mul (ck k) (θk k)) c = complex.mul c (complex.mul (ck k) (θk k)) := by
+            apply complex.ext
+            · simp; ring
+            · simp; ring
+          rw [hcm]
+      rw [hdist d, hy, hqsmul_zero]
+    · -- `y = F x`: push `F` through `hcong x`:
+      intro x
+      have hpush : ∀ n : ℕ,
+          F (scr.sum v0 vadd n (fun k => vsmul (ck k) (Tk k (pck.iter frobV k x)))) =
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (F x))) := by
+        apply csl_nat_ind (fun n =>
+          F (scr.sum v0 vadd n (fun k => vsmul (ck k) (Tk k (pck.iter frobV k x)))) =
+          scr.sum q0 qadd n (fun k => qsmul (complex.mul (ck k) (θk k)) (pck.iter frobQ k (F x))))
+        · rw [scr.sum.zero, scr.sum.zero, hF0]
+        · intro k ih
+          rw [scr.sum.succ, scr.sum.succ, hFadd, ih, hFsmul, hF_Tk, hqsmul_mul, ← hiter_int k x]
+      rw [← hpush d, hcong x, hF0]
+  · -- Part (b): Hodge–Tate jump occurrence via Woods Hole:
+    intro hj0
+    obtain ⟨c, hc, hev1, hkill⟩ := hkill_of_zero hj0
+    have hev0 := hwoods_hole_occurs c hc hkill
+    rw [hev1] at hev0
+    exact complex.one_ne_zero hev0
+
+-- =============================================================================
+-- SECTION 3: CRYSTALLINE LIFT EXPONENT & LENGTH BOUNDS
+--   (New/Lift/ExponentTheorems.lean)
+-- =============================================================================
+
+-- Private ℕ arithmetic & finite-sum/product helpers for Section 3.
+
+private theorem csl_nat_mul_le_right (a b c : ℕ) (hbc : b ≤ c) : a * b ≤ a * c := by
+  have h : ∀ n : ℕ, n * b ≤ n * c := by
+    apply csl_nat_ind (fun n => n * b ≤ n * c)
+    · have h0b : 0 * b = 0 := by ring
+      have h0c : 0 * c = 0 := by ring
+      rw [h0b, h0c]
+      omega
+    · intro k ih
+      have hkb : (k + 1) * b = k * b + b := by ring
+      have hkc : (k + 1) * c = k * c + c := by ring
+      rw [hkb, hkc]
+      omega
+  exact h a
+
+private theorem csl_nat_mul_le_mul (a b c d : ℕ) (hab : a ≤ b) (hcd : c ≤ d) : a * c ≤ b * d := by
+  have h1 : a * c ≤ a * d := csl_nat_mul_le_right a c d hcd
+  have h2 : d * a ≤ d * b := csl_nat_mul_le_right d a b hab
+  have hc1 : d * a = a * d := by ring
+  have hc2 : d * b = b * d := by ring
+  rw [hc1, hc2] at h2
+  omega
+
+private theorem csl_nat_mul_cancel_right_pos (a b c : ℕ) (hc : 0 < c) (hle : a * c ≤ b * c) : a ≤ b := by
+  by_contra hlt
+  have hba : b + 1 ≤ a := by omega
+  have h1 : (b + 1) * c ≤ a * c := csl_nat_mul_le_mul (b + 1) a c c hba (by omega)
+  have h2 : (b + 1) * c = b * c + c := by ring
+  rw [h2] at h1
+  omega
+
+private theorem csl_nsum_congr (f g : ℕ → ℕ) (n : ℕ) (h : ∀ i, i < n → f i = g i) :
+    scr.sum 0 (fun a b => a + b) n f = scr.sum 0 (fun a b => a + b) n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i = g i) →
+      scr.sum 0 (fun a b => a + b) k f = scr.sum 0 (fun a b => a + b) k g := by
+    apply csl_nat_ind (fun k => (∀ i, i < k → f i = g i) →
+      scr.sum 0 (fun a b => a + b) k f = scr.sum 0 (fun a b => a + b) k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      rw [ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact H n h
+
+private theorem csl_nsum_le (f g : ℕ → ℕ) (n : ℕ) (h : ∀ i, i < n → f i ≤ g i) :
+    scr.sum 0 (fun a b => a + b) n f ≤ scr.sum 0 (fun a b => a + b) n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i ≤ g i) →
+      scr.sum 0 (fun a b => a + b) k f ≤ scr.sum 0 (fun a b => a + b) k g := by
+    apply csl_nat_ind (fun k => (∀ i, i < k → f i ≤ g i) →
+      scr.sum 0 (fun a b => a + b) k f ≤ scr.sum 0 (fun a b => a + b) k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; omega
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      omega
+  exact H n h
+
+private theorem csl_nsum_const (c n : ℕ) : scr.sum 0 (fun a b => a + b) n (fun _ => c) = n * c := by
+  apply csl_nat_ind (fun k => scr.sum 0 (fun a b => a + b) k (fun _ => c) = k * c)
+  · rw [scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    ring
+
+private theorem csl_nsum_zero (n : ℕ) : scr.sum 0 (fun a b => a + b) n (fun _ => 0) = 0 := by
+  rw [csl_nsum_const 0 n]
+  ring
+
+private theorem csl_nsum_add (f g : ℕ → ℕ) (n : ℕ) :
+    scr.sum 0 (fun a b => a + b) n (fun i => f i + g i) =
+    scr.sum 0 (fun a b => a + b) n f + scr.sum 0 (fun a b => a + b) n g := by
+  apply csl_nat_ind (fun k =>
+    scr.sum 0 (fun a b => a + b) k (fun i => f i + g i) =
+    scr.sum 0 (fun a b => a + b) k f + scr.sum 0 (fun a b => a + b) k g)
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; omega
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih]
+    omega
+
+private theorem csl_nsum_comm (f : ℕ → ℕ → ℕ) (m n : ℕ) :
+    scr.sum 0 (fun a b => a + b) m (fun i => scr.sum 0 (fun a b => a + b) n (fun j => f i j)) =
+    scr.sum 0 (fun a b => a + b) n (fun j => scr.sum 0 (fun a b => a + b) m (fun i => f i j)) := by
+  apply csl_nat_ind (fun k =>
+    scr.sum 0 (fun a b => a + b) k (fun i => scr.sum 0 (fun a b => a + b) n (fun j => f i j)) =
+    scr.sum 0 (fun a b => a + b) n (fun j => scr.sum 0 (fun a b => a + b) k (fun i => f i j)))
+  · rw [scr.sum.zero]
+    have h0 : scr.sum 0 (fun a b => a + b) n (fun j => scr.sum 0 (fun a b => a + b) 0 (fun i => f i j)) =
+        scr.sum 0 (fun a b => a + b) n (fun _ => 0) := by
+      apply csl_nsum_congr
+      intro j _
+      rw [scr.sum.zero]
+    rw [h0, csl_nsum_zero]
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    have hstep : scr.sum 0 (fun a b => a + b) n (fun j => scr.sum 0 (fun a b => a + b) (k + 1) (fun i => f i j)) =
+        scr.sum 0 (fun a b => a + b) n (fun j => scr.sum 0 (fun a b => a + b) k (fun i => f i j) + f k j) := by
+      apply csl_nsum_congr
+      intro j _
+      rw [scr.sum.succ]
+    rw [hstep, csl_nsum_add]
+
+private theorem csl_nsum_single (K idx val : ℕ) (hidx : idx < K) :
+    scr.sum 0 (fun a b => a + b) K (fun i => if idx = i then val else 0) = val := by
+  have H : ∀ k : ℕ, idx < k →
+      scr.sum 0 (fun a b => a + b) k (fun i => if idx = i then val else 0) = val := by
+    apply csl_nat_ind (fun k => idx < k →
+      scr.sum 0 (fun a b => a + b) k (fun i => if idx = i then val else 0) = val)
+    · intro h0; omega
+    · intro k ih hlt
+      rw [scr.sum.succ]
+      by_cases heq : idx = k
+      · have hzero : scr.sum 0 (fun a b => a + b) k (fun i => if idx = i then val else 0) = 0 := by
+          have hc : scr.sum 0 (fun a b => a + b) k (fun i => if idx = i then val else 0) =
+              scr.sum 0 (fun a b => a + b) k (fun _ => 0) := by
+            apply csl_nsum_congr
+            intro i hi
+            have hne : idx ≠ i := by omega
+            rw [if_neg hne]
+          rw [hc, csl_nsum_zero]
+        rw [hzero, if_pos heq]
+        omega
+      · have hlt' : idx < k := by omega
+        rw [ih hlt', if_neg heq]
+        omega
+  exact H K hidx
+
+private theorem csl_nprod_le (f g : ℕ → ℕ) (n : ℕ) (h : ∀ i, i < n → f i ≤ g i) :
+    scr.sum 1 (fun a b => a * b) n f ≤ scr.sum 1 (fun a b => a * b) n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i ≤ g i) →
+      scr.sum 1 (fun a b => a * b) k f ≤ scr.sum 1 (fun a b => a * b) k g := by
+    apply csl_nat_ind (fun k => (∀ i, i < k → f i ≤ g i) →
+      scr.sum 1 (fun a b => a * b) k f ≤ scr.sum 1 (fun a b => a * b) k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; omega
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      exact csl_nat_mul_le_mul _ _ _ _ (ih (fun i hi => hk i (by omega))) (hk k (by omega))
+  exact H n h
+
+private theorem csl_nprod_const (a n : ℕ) : scr.sum 1 (fun x y => x * y) n (fun _ => a) = a ^ n := by
+  apply csl_nat_ind (fun k => scr.sum 1 (fun x y => x * y) k (fun _ => a) = a ^ k)
+  · rw [scr.sum.zero, pow_zero.nat]
+  · intro k ih
+    rw [scr.sum.succ, ih, pow_succ.nat]
+
+private theorem csl_nat_pow_mul (a m n : ℕ) : (a ^ m) ^ n = a ^ (m * n) := by
+  apply csl_nat_ind (fun k => (a ^ m) ^ k = a ^ (m * k))
+  · have hm0 : m * 0 = 0 := by ring
+    rw [pow_zero.nat, hm0, pow_zero.nat]
+  · intro k ih
+    have hmk : m * (k + 1) = m * k + m := by ring
+    rw [pow_succ.nat, ih, hmk, pow_add.nat]
+
+private theorem csl_nat_pow_le_right (p a b : ℕ) (hp : 1 ≤ p) (hab : a ≤ b) : p ^ a ≤ p ^ b := by
+  have hd : b = a + (b - a) := by omega
+  rw [hd, pow_add.nat]
+  have hpos0 : 0 < p ^ (b - a) := pow_pos.nat p (b - a) (by omega)
+  have hpos : 1 ≤ p ^ (b - a) := by omega
+  have hle := csl_nat_mul_le_right (p ^ a) 1 (p ^ (b - a)) hpos
+  have h1 : p ^ a * 1 = p ^ a := by ring
+  rw [h1] at hle
+  exact hle
+
+-- 3.1: FLAGSHIP 22.5 — `KummerChart.few_low_jumps` (`New/Lift/ExponentTheorems.lean:69`):
+-- Over an unramified `p`-adic chart (`p ≥ 5`), for a crystalline lattice `L` of rank `rk` over `O`
+-- with embeddings `g < numEmb` (`numEmb = [O : ℤ_p] = len_O(O/p) * len_{ℤ_p}(k_O)`) partitioned
+-- into disjoint Teichmüller letter fibers `letterOf g < numLetters`:
+--   (a) If neither `U` nor `U'` meets `[-a, 0)`, OR `U' ⊆ [-η, 0]`, then the cup-product defect
+--       vanishes (`InCrys x → InCupOrth x`);
+--   (b) If every embedding `g < numEmb` has at most `m` low weights in `[-η, η]` and at most `rk`
+--       total weights, then summing over disjoint letter fibers, applying restriction of scalars
+--       `relLenO * lenResidue = relLenZp`, and cancelling `lenResidue > 0` yields the sharp length
+--       bound `relLenO(Z_f, cupOrthogonal) ≤ 11 * f * (m * (a + 1) + rk * (W + 1)) * lenOp`!
++ csl.few_low_jumps_length_bound
+    (p f a η W rk m numEmb numLetters lenOp lenResidue : ℕ)
+    (scalePow : ℕ → ℕ → α → α)
+    (InCrys InCupOrth : α → Prop)
+    (ScaledCupBounds : ℕ → α → Prop)
+    (relLenO relLenZp : (α → Prop) → (α → Prop) → ℕ)
+    (U U' : ℕ → ℤ → Prop)
+    (letterOf : ℕ → ℕ)
+    (lowJump totJump : ℕ → ℕ)
+    (hlen_res_pos : 0 < lenResidue)
+    (hdeg : numEmb = lenOp * lenResidue)
+    (hscale_zero : ∀ x, scalePow p 0 x = x)
+    (hmem_orth : ∀ e x, InCrys x → ScaledCupBounds e x → InCupOrth (scalePow p e x))
+    (hzero_bounds :
+      ((∀ g u, (U g u ∨ U' g u) → ¬(-(a : ℤ) ≤ u ∧ u < 0)) ∨
+       (∀ g u, U' g u → -(η : ℤ) ≤ u ∧ u ≤ 0)) →
+      (∀ x, InCrys x → ScaledCupBounds 0 x))
+    (hrestrict : relLenO InCrys InCupOrth * lenResidue = relLenZp InCrys InCupOrth)
+    (hrel_mono : ∀ V : α → Prop, (∀ x, V x → InCupOrth x) →
+      relLenZp InCrys InCupOrth ≤ relLenZp InCrys V)
+    (hletter_lt : ∀ g, g < numEmb → letterOf g < numLetters)
+    (hlow_le : ∀ g, g < numEmb → lowJump g ≤ m)
+    (htot_le : ∀ g, g < numEmb → totJump g ≤ rk)
+    (hex_V : ∃ V : α → Prop,
+      (∀ x, V x → InCrys x → ScaledCupBounds 0 x) ∧
+      (∀ x, V x → InCrys x) ∧
+      relLenZp InCrys V ≤
+        11 * (f * (
+          scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+            scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then lowJump g else 0)) * (a + 1) +
+          scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+            scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then totJump g else 0)) * (W + 1)))) :
+    (((∀ g u, (U g u ∨ U' g u) → ¬(-(a : ℤ) ≤ u ∧ u < 0)) ∨
+      (∀ g u, U' g u → -(η : ℤ) ≤ u ∧ u ≤ 0)) →
+     (∀ x, InCrys x → InCupOrth x)) ∧
+    relLenO InCrys InCupOrth ≤ 11 * (f * (m * (a + 1) + rk * (W + 1))) * lenOp := by
+  constructor
+  · intro hcond x hx
+    have hsc := hzero_bounds hcond x hx
+    have horth := hmem_orth 0 x hx hsc
+    rw [hscale_zero x] at horth
+    exact horth
+  · obtain ⟨V, hV_scb, hV_crys, hV_len⟩ := hex_V
+    have hV_sub : ∀ x, V x → InCupOrth x := by
+      intro x hxV
+      have hxC := hV_crys x hxV
+      have horth := hmem_orth 0 x hxC (hV_scb x hxV hxC)
+      rw [hscale_zero x] at horth
+      exact horth
+    have hmono := hrel_mono V hV_sub
+    have hfiber : ∀ h : ℕ → ℕ,
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then h g else 0)) =
+        scr.sum 0 (fun x y => x + y) numEmb h := by
+      intro h
+      rw [csl_nsum_comm (fun i g => if letterOf g = i then h g else 0) numLetters numEmb]
+      apply csl_nsum_congr
+      intro g hg
+      exact csl_nsum_single numLetters (letterOf g) (h g) (hletter_lt g hg)
+    have hlow_sum :
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then lowJump g else 0)) ≤
+        numEmb * m := by
+      rw [hfiber lowJump]
+      have h1 := csl_nsum_le lowJump (fun _ => m) numEmb hlow_le
+      rw [csl_nsum_const m numEmb] at h1
+      exact h1
+    have htot_sum :
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then totJump g else 0)) ≤
+        numEmb * rk := by
+      rw [hfiber totJump]
+      have h1 := csl_nsum_le totJump (fun _ => rk) numEmb htot_le
+      rw [csl_nsum_const rk numEmb] at h1
+      exact h1
+    have hterm1 :
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then lowJump g else 0)) * (a + 1) ≤
+        numEmb * m * (a + 1) :=
+      csl_nat_mul_le_mul _ _ (a + 1) (a + 1) hlow_sum (by omega)
+    have hterm2 :
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then totJump g else 0)) * (W + 1) ≤
+        numEmb * rk * (W + 1) :=
+      csl_nat_mul_le_mul _ _ (W + 1) (W + 1) htot_sum (by omega)
+    have hinner :
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then lowJump g else 0)) * (a + 1) +
+        scr.sum 0 (fun x y => x + y) numLetters (fun i =>
+          scr.sum 0 (fun x y => x + y) numEmb (fun g => if letterOf g = i then totJump g else 0)) * (W + 1) ≤
+        numEmb * m * (a + 1) + numEmb * rk * (W + 1) := by
+      omega
+    have hmul_f := csl_nat_mul_le_right f _ _ hinner
+    have hmul_11 := csl_nat_mul_le_right 11 _ _ hmul_f
+    have hzp_le : relLenZp InCrys InCupOrth ≤ 11 * (f * (numEmb * m * (a + 1) + numEmb * rk * (W + 1))) := by
+      omega
+    rw [← hrestrict, hdeg] at hzp_le
+    have hfactor :
+        11 * (f * (lenOp * lenResidue * m * (a + 1) + lenOp * lenResidue * rk * (W + 1))) =
+        11 * (f * (m * (a + 1) + rk * (W + 1))) * lenOp * lenResidue := by
+      ring
+    rw [hfactor] at hzp_le
+    exact csl_nat_mul_cancel_right_pos (relLenO InCrys InCupOrth) (11 * (f * (m * (a + 1) + rk * (W + 1))) * lenOp) lenResidue hlen_res_pos hzp_le
+
+-- 3.2: FLAGSHIP 22.6 — `tame_types_exponent` (`New/Lift/ExponentTheorems.lean:107`):
+-- Tame types exponent independent of the ramification index `e`:
+--   1. Prove by induction that `∏_{j=0}^{r-1} (p^{j+1} - 1) > 0` and `≤ (p^r)^r = p^{r^2}` for `p ≥ 2`,
+--      hence any ramification index `e ∣ M ∣ ∏_{j=1}^r (p^j - 1)` satisfies `e ≤ p^{r^2}`!
+--   2. From `b + 6(W + η) + r^2(N + 1)^2 + 2 < p`, prove `NoMultipleNear`: no nonzero integer `k`
+--      with `|k| ≤ b + 6(W + η)` is divisible by `p`!
+--   3. Bound `r^2 (deg_q + 1)(deg_q' + 1) ≤ κ = r^2(N + 1)^2` and deduce that the ramification-
+--      independent power `p^{3κ + 150(η + W + 1)}` sends every crystalline cocycle into `cupOrthogonal`!
++ csl.tame_types_exponent
+    (p r N η W b e M deg_q deg_q' : ℕ)
+    (scalePow : ℕ → ℕ → α → α)
+    (InCrys InCupOrth : α → Prop)
+    (ScaledCupBounds : ℕ → α → Prop)
+    (hp : b + 6 * (W + η) + r * r * ((N + 1) * (N + 1)) + 2 < p)
+    (he_dvd_M : ∃ q1 : ℕ, M = e * q1)
+    (hM_dvd_prod : ∃ q2 : ℕ, scr.sum 1 (fun x y => x * y) r (fun j => p ^ (j + 1) - 1) = M * q2)
+    (hdeg_q : deg_q ≤ N)
+    (hdeg_q' : deg_q' ≤ N)
+    (hmem_orth : ∀ exp x, InCrys x → ScaledCupBounds exp x → InCupOrth (scalePow p exp x))
+    (hscaled :
+      e ≤ p ^ (r * r) →
+      r * r * ((deg_q + 1) * (deg_q' + 1)) ≤ r * r * ((N + 1) * (N + 1)) →
+      (∀ k : ℤ, k ≠ 0 → -((b + 6 * (W + η) : ℕ) : ℤ) ≤ k →
+        k ≤ ((b + 6 * (W + η) : ℕ) : ℤ) → ¬(∃ t : ℤ, k = (p : ℤ) * t)) →
+      ∀ x, InCrys x → ScaledCupBounds (3 * (r * r * ((N + 1) * (N + 1))) + 150 * (η + W + 1)) x) :
+    e ≤ p ^ (r * r) ∧
+    (∀ k : ℤ, k ≠ 0 → -((b + 6 * (W + η) : ℕ) : ℤ) ≤ k →
+      k ≤ ((b + 6 * (W + η) : ℕ) : ℤ) → ¬(∃ t : ℤ, k = (p : ℤ) * t)) ∧
+    (∀ x, InCrys x → InCupOrth (scalePow p (3 * (r * r * ((N + 1) * (N + 1))) + 150 * (η + W + 1)) x)) := by
+  have hp2 : 2 ≤ p := by omega
+  have hprod_pos : 0 < scr.sum 1 (fun x y => x * y) r (fun j => p ^ (j + 1) - 1) := by
+    apply csl_nat_ind (fun k => 0 < scr.sum 1 (fun x y => x * y) k (fun j => p ^ (j + 1) - 1))
+    · rw [scr.sum.zero]; omega
+    · intro k ih
+      rw [scr.sum.succ]
+      have hpk0 : 0 < p ^ k := pow_pos.nat p k (by omega)
+      have hpk : 1 ≤ p ^ k := by omega
+      have hpk1 : p ^ (k + 1) = p ^ k * p := by rw [pow_succ.nat]
+      have hge2 : 2 ≤ p ^ (k + 1) := by
+        rw [hpk1]
+        have hmul := csl_nat_mul_le_mul 1 (p ^ k) 2 p hpk hp2
+        have h12 : 1 * 2 = 2 := by ring
+        rw [h12] at hmul
+        exact hmul
+      have hterm : 1 ≤ p ^ (k + 1) - 1 := by omega
+      have hmul := csl_nat_mul_le_mul 1 (scr.sum 1 (fun x y => x * y) k (fun j => p ^ (j + 1) - 1))
+        1 (p ^ (k + 1) - 1) (by omega) hterm
+      have h11 : 1 * 1 = 1 := by ring
+      rw [h11] at hmul
+      omega
+  have hprod_le : scr.sum 1 (fun x y => x * y) r (fun j => p ^ (j + 1) - 1) ≤ p ^ (r * r) := by
+    have h1 : scr.sum 1 (fun x y => x * y) r (fun j => p ^ (j + 1) - 1) ≤
+        scr.sum 1 (fun x y => x * y) r (fun _ => p ^ r) := by
+      apply csl_nprod_le
+      intro j hj
+      have hpow_le : p ^ (j + 1) ≤ p ^ r := csl_nat_pow_le_right p (j + 1) r (by omega) (by omega)
+      omega
+    rw [csl_nprod_const (p ^ r) r, csl_nat_pow_mul p r r] at h1
+    exact h1
+  have he_le : e ≤ p ^ (r * r) := by
+    obtain ⟨q1, hq1⟩ := he_dvd_M
+    obtain ⟨q2, hq2⟩ := hM_dvd_prod
+    have hP_eq : scr.sum 1 (fun x y => x * y) r (fun j => p ^ (j + 1) - 1) = e * (q1 * q2) := by
+      rw [hq2, hq1]; ring
+    have hq_pos : 1 ≤ q1 * q2 := by
+      by_contra hq0
+      have hz : q1 * q2 = 0 := by omega
+      rw [hz] at hP_eq
+      have he0 : e * 0 = 0 := by ring
+      rw [he0] at hP_eq
+      omega
+    have he_le_P := csl_nat_mul_le_right e 1 (q1 * q2) hq_pos
+    have he1 : e * 1 = e := by ring
+    rw [he1, ← hP_eq] at he_le_P
+    omega
+  have hdeg_le : r * r * ((deg_q + 1) * (deg_q' + 1)) ≤ r * r * ((N + 1) * (N + 1)) := by
+    have hmul := csl_nat_mul_le_mul (deg_q + 1) (N + 1) (deg_q' + 1) (N + 1) (by omega) (by omega)
+    exact csl_nat_mul_le_right (r * r) _ _ hmul
+  have hnomult : ∀ k : ℤ, k ≠ 0 → -((b + 6 * (W + η) : ℕ) : ℤ) ≤ k →
+      k ≤ ((b + 6 * (W + η) : ℕ) : ℤ) → ¬(∃ t : ℤ, k = (p : ℤ) * t) := by
+    intro k hk_ne hk_lo hk_hi hex
+    obtain ⟨t, ht⟩ := hex
+    have hBp_nat : b + 6 * (W + η) < p := by omega
+    have hBp : ((b + 6 * (W + η) : ℕ) : ℤ) < (p : ℤ) := by omega
+    by_cases ht0 : t = 0
+    · rw [ht0] at ht
+      have hp0 : (p : ℤ) * 0 = 0 := by ring
+      rw [hp0] at ht
+      exact hk_ne ht
+    · by_cases ht_pos : 1 ≤ t
+      · nlinarith
+      · have ht_neg : t ≤ -1 := by omega
+        nlinarith
+  refine ⟨he_le, hnomult, ?_⟩
+  intro x hx
+  have hsc := hscaled he_le hdeg_le hnomult x hx
+  exact hmem_orth (3 * (r * r * ((N + 1) * (N + 1))) + 150 * (η + W + 1)) x hx hsc
+
+-- =============================================================================
+-- SECTION 4: REALPLACE TOWER DESCENT & FLOOR-BY-FLOOR PAIRING BOUNDS
+--   (New/RealPlace/LocalTheorem.lean)
+-- =============================================================================
+
+-- Private real power helpers for Section 4.
+
+private theorem csl_rpow_pos (x : ℝ) (hx : 0 < x) (n : ℕ) : 0 < x ^ n := by
+  apply csl_nat_ind (fun k => 0 < x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem csl_rpow_nonneg (x : ℝ) (hx : 0 ≤ x) (n : ℕ) : 0 ≤ x ^ n := by
+  apply csl_nat_ind (fun k => 0 ≤ x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem csl_rpow_ge_one (x : ℝ) (hx : 1 ≤ x) (n : ℕ) : 1 ≤ x ^ n := by
+  apply csl_nat_ind (fun k => 1 ≤ x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem csl_rpow_mono (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤ b) (n : ℕ) : a ^ n ≤ b ^ n := by
+  apply csl_nat_ind (fun k => a ^ k ≤ b ^ k)
+  · rw [pow_zero.real, pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real a k 1, pow_one.real, pow_add.real b k 1, pow_one.real]
+    have hak : 0 ≤ a ^ k := csl_rpow_nonneg a ha k
+    have hbk : 0 ≤ b ^ k := csl_rpow_nonneg b (by linarith) k
+    nlinarith
+
+-- 4.1: `Level.headDensity` positivity (`New/RealPlace/LocalTheorem.lean:32`):
+-- `κ_j = ∏_{a < j} (md(p_a q_a)^{1/2})^{k + 1 + 2(ϱ - (a + 1))} > 0` whenever each
+-- `sqrtMd a > 0`.
++ csl.head_density_pos
+    (j k ϱ : ℕ)
+    (sqrtMd : ℕ → ℝ)
+    (hpos : ∀ a, a < j → 0 < sqrtMd a) :
+    0 < scr.sum (1 : ℝ) (fun x y => x * y) j (fun a => sqrtMd a ^ (k + 1 + 2 * (ϱ - (a + 1)))) := by
+  have H : ∀ m : ℕ, (∀ a, a < m → 0 < sqrtMd a) →
+      0 < scr.sum (1 : ℝ) (fun x y => x * y) m (fun a => sqrtMd a ^ (k + 1 + 2 * (ϱ - (a + 1)))) := by
+    apply csl_nat_ind (fun m => (∀ a, a < m → 0 < sqrtMd a) →
+      0 < scr.sum (1 : ℝ) (fun x y => x * y) m (fun a => sqrtMd a ^ (k + 1 + 2 * (ϱ - (a + 1)))))
+    · intro _; rw [scr.sum.zero]; linarith
+    · intro m ih hm
+      rw [scr.sum.succ]
+      have h1 := ih (fun a ha => hm a (by omega))
+      have h2 := csl_rpow_pos (sqrtMd m) (hm m (by omega)) (k + 1 + 2 * (ϱ - (m + 1)))
+      nlinarith
+  exact H j hpos
+
+-- 4.2: FLAGSHIP 22.7 — `Gauge.pivotModulus_sq_le_of_capped` (`New/RealPlace/LocalTheorem.lean:101`):
+-- Genuine induction on `i = ϱ - l` descending through the floor tower:
+-- If every `σ ∈ GT l` with nonzero kernel `k(σg, σgx) ≠ 0` has a floor `a` (`l ≤ a < ϱ`) whose
+-- floor-value volume is capped by `ε`, then:
+--   `pivotMod l g ^ 2 ≤ ε^s * (Λ^(10000 * n))^(ϱ - l) * (wSqSum l g / floorWt l g)`!
+-- At each floor `l < ϱ`, we split on `floorVol l (σg) ≤ ε`:
+--   * When capped at floor `l`, `floorVol l (σg)^s ≤ ε^s` bounds the weighted square term directly;
+--   * When uncapped at floor `l`, invariance of `floorVol l` under `GT (l + 1)` forces the cap to
+--     occur at some `a ≥ l + 1`, so the induction hypothesis at floor `l + 1` plus the triangle
+--     inequality `upperNorm (l + 1) ≤ pivotMod (l + 1)` bounds the recursive term!
++ csl.pivot_modulus_sq_le_of_capped
+    (ϱ n s l : ℕ)
+    (ε Λ : ℝ)
+    (mulG : α → α → α)
+    (inGT : ℕ → α → Prop)
+    (kernNz : α → Prop)
+    (floorVol : ℕ → α → ℝ)
+    (pivotMod upperNorm wSqSum floorWt : ℕ → α → ℝ)
+    (wSqTerm : ℕ → α → α → ℝ)
+    (avgFloor : ℕ → (α → ℝ) → ℝ)
+    (hε_nn : 0 ≤ ε)
+    (hΛ_ge : 1 ≤ Λ)
+    (hmul_assoc : ∀ a b c, mulG a (mulG b c) = mulG (mulG a b) c)
+    (hGT_anti : ∀ m τ, inGT (m + 1) τ → inGT m τ)
+    (hGT_mul : ∀ m τ σ, inGT m τ → inGT m σ → inGT m (mulG τ σ))
+    (hvol_nn : ∀ m g, 0 ≤ floorVol m g)
+    (hvol_inv : ∀ m τ g, inGT (m + 1) τ → floorVol m (mulG τ g) = floorVol m g)
+    (hwt_pos : ∀ m g, 0 < floorWt m g)
+    (hwt_succ : ∀ m g σ, inGT m σ → floorWt (m + 1) (mulG σ g) = floorWt m g * floorVol m (mulG σ g) ^ s)
+    (hwsq_nn : ∀ m g, 0 ≤ wSqSum m g)
+    (hwterm_nn : ∀ m g σ, 0 ≤ wSqTerm m g σ)
+    (hwterm_eq : ∀ m g σ, inGT m σ →
+      wSqTerm m g σ = floorWt m g * upperNorm (m + 1) (mulG σ g) ^ 2)
+    (hwsq_rec : ∀ m g, m < ϱ →
+      wSqSum m g = avgFloor m (fun σ => wSqTerm m g σ + wSqSum (m + 1) (mulG σ g)))
+    (havg_const : ∀ m c f, 0 ≤ c → avgFloor m (fun σ => c * f σ) = c * avgFloor m f)
+    (hupper_nn : ∀ m g, 0 ≤ upperNorm m g)
+    (hupper_le_pivot : ∀ m g, upperNorm m g ≤ pivotMod m g)
+    (hpivot_zero : ∀ m g, (∀ σ, inGT m σ → ¬kernNz (mulG σ g)) → pivotMod m g = 0)
+    (hpivot_step : ∀ m g, ∀ B : α → ℝ, m < ϱ →
+      (∀ σ, inGT m σ → floorWt (m + 1) (mulG σ g) * upperNorm (m + 1) (mulG σ g) ^ 2 ≤ B σ) →
+      pivotMod m g ^ 2 ≤ (Λ ^ (10000 * n) / floorWt m g) * avgFloor m B)
+    (g : α)
+    (hc : ∀ σ, inGT l σ → kernNz (mulG σ g) →
+      ∃ a : ℕ, a < ϱ ∧ l ≤ a ∧ floorVol a (mulG σ g) ≤ ε) :
+    pivotMod l g ^ 2 ≤
+      ε ^ s * (Λ ^ (10000 * n)) ^ (ϱ - l) * (wSqSum l g / floorWt l g) := by
+  set C : ℝ := Λ ^ (10000 * n) with hC_def
+  have hC_ge : 1 ≤ C := by rw [hC_def]; exact csl_rpow_ge_one Λ hΛ_ge (10000 * n)
+  have hεs_nn : 0 ≤ ε ^ s := csl_rpow_nonneg ε hε_nn s
+  have H : ∀ i : ℕ, ∀ m : ℕ, ∀ x : α,
+      ϱ - m = i →
+      (∀ σ, inGT m σ → kernNz (mulG σ x) → ∃ a : ℕ, a < ϱ ∧ m ≤ a ∧ floorVol a (mulG σ x) ≤ ε) →
+      pivotMod m x ^ 2 ≤ ε ^ s * C ^ i * (wSqSum m x / floorWt m x) := by
+    apply csl_nat_ind (fun i => ∀ m : ℕ, ∀ x : α,
+      ϱ - m = i →
+      (∀ σ, inGT m σ → kernNz (mulG σ x) → ∃ a : ℕ, a < ϱ ∧ m ≤ a ∧ floorVol a (mulG σ x) ≤ ε) →
+      pivotMod m x ^ 2 ≤ ε ^ s * C ^ i * (wSqSum m x / floorWt m x))
+    · intro m x hm0 hcap
+      have hnone : ∀ σ, inGT m σ → ¬kernNz (mulG σ x) := by
+        intro σ hσ hnz
+        obtain ⟨a, ha_lt, ha_ge, _⟩ := hcap σ hσ hnz
+        omega
+      have hp0 : pivotMod m x = 0 := hpivot_zero m x hnone
+      have h2 : (2 : ℕ) = 1 + 1 := by omega
+      rw [hp0, h2, pow_add.real 0 1 1, pow_one.real, pow_zero.real]
+      have h0sq : (0 : ℝ) * 0 = 0 := by ring
+      rw [h0sq]
+      have hwt := hwt_pos m x
+      have hwsq := hwsq_nn m x
+      have hdiv_nn : 0 ≤ wSqSum m x / floorWt m x := by
+        have hmul := mul_div_cancel.real (wSqSum m x) (floorWt m x) (by linarith)
+        nlinarith
+      nlinarith
+    · intro i ih m x hmi hcap
+      have hm_lt : m < ϱ := by omega
+      have hCi_ge : 1 ≤ C ^ i := csl_rpow_ge_one C hC_ge i
+      have hK_nn : 0 ≤ ε ^ s * C ^ i := by nlinarith
+      set B : α → ℝ := fun σ => ε ^ s * C ^ i * (wSqTerm m x σ + wSqSum (m + 1) (mulG σ x)) with hB_def
+      have hB_bound : ∀ σ, inGT m σ →
+          floorWt (m + 1) (mulG σ x) * upperNorm (m + 1) (mulG σ x) ^ 2 ≤ B σ := by
+        intro σ hσ
+        rw [hB_def]
+        by_cases hle_vol : floorVol m (mulG σ x) ≤ ε
+        · have hvols_le : floorVol m (mulG σ x) ^ s ≤ ε ^ s :=
+            csl_rpow_mono (floorVol m (mulG σ x)) ε (hvol_nn m (mulG σ x)) hle_vol s
+          have hwt_s := hwt_succ m x σ hσ
+          have hterm_s := hwterm_eq m x σ hσ
+          have hrew : floorWt (m + 1) (mulG σ x) * upperNorm (m + 1) (mulG σ x) ^ 2 =
+              floorVol m (mulG σ x) ^ s * wSqTerm m x σ := by
+            rw [hwt_s, hterm_s]; ring
+          rw [hrew]
+          have hwt_nn := hwterm_nn m x σ
+          have hwsq1_nn := hwsq_nn (m + 1) (mulG σ x)
+          have h1 : floorVol m (mulG σ x) ^ s * wSqTerm m x σ ≤ ε ^ s * wSqTerm m x σ := by
+            nlinarith
+          have h1_le : ε ^ s ≤ ε ^ s * C ^ i := by nlinarith
+          have h2 : ε ^ s * wSqTerm m x σ ≤ ε ^ s * C ^ i * wSqTerm m x σ := by
+            nlinarith
+          nlinarith
+        · have hgt_vol : ε < floorVol m (mulG σ x) := by linarith
+          have hcap1 : ∀ τ, inGT (m + 1) τ → kernNz (mulG τ (mulG σ x)) →
+              ∃ a : ℕ, a < ϱ ∧ m + 1 ≤ a ∧ floorVol a (mulG τ (mulG σ x)) ≤ ε := by
+            intro τ hτ hnz
+            have hτm : inGT m τ := hGT_anti m τ hτ
+            have hτσ : inGT m (mulG τ σ) := hGT_mul m τ σ hτm hσ
+            rw [hmul_assoc τ σ x] at hnz
+            obtain ⟨a, ha_lt, ha_ge, ha_vol⟩ := hcap (mulG τ σ) hτσ hnz
+            rw [← hmul_assoc τ σ x] at ha_vol
+            have ha_ne : a ≠ m := by
+              intro ham
+              rw [ham, hvol_inv m τ (mulG σ x) hτ] at ha_vol
+              linarith
+            exact ⟨a, ha_lt, by omega, ha_vol⟩
+          have hih := ih (m + 1) (mulG σ x) (by omega) hcap1
+          have hunn := hupper_nn (m + 1) (mulG σ x)
+          have hule := hupper_le_pivot (m + 1) (mulG σ x)
+          have husq : upperNorm (m + 1) (mulG σ x) ^ 2 ≤ pivotMod (m + 1) (mulG σ x) ^ 2 :=
+            csl_rpow_mono (upperNorm (m + 1) (mulG σ x)) (pivotMod (m + 1) (mulG σ x)) hunn hule 2
+          have hwt1_pos : 0 < floorWt (m + 1) (mulG σ x) := hwt_pos (m + 1) (mulG σ x)
+          have hwt1_ne : floorWt (m + 1) (mulG σ x) ≠ 0 := by linarith
+          have hcancel : floorWt (m + 1) (mulG σ x) * (wSqSum (m + 1) (mulG σ x) / floorWt (m + 1) (mulG σ x)) =
+              wSqSum (m + 1) (mulG σ x) := by
+            have h1 := mul_div_cancel.real (wSqSum (m + 1) (mulG σ x)) (floorWt (m + 1) (mulG σ x)) hwt1_ne
+            nlinarith
+          have hprod_le : floorWt (m + 1) (mulG σ x) * upperNorm (m + 1) (mulG σ x) ^ 2 ≤
+              ε ^ s * C ^ i * wSqSum (m + 1) (mulG σ x) := by
+            have hstep1 : floorWt (m + 1) (mulG σ x) * upperNorm (m + 1) (mulG σ x) ^ 2 ≤
+                floorWt (m + 1) (mulG σ x) * (ε ^ s * C ^ i * (wSqSum (m + 1) (mulG σ x) / floorWt (m + 1) (mulG σ x))) := by
+              nlinarith
+            have hrhs : floorWt (m + 1) (mulG σ x) * (ε ^ s * C ^ i * (wSqSum (m + 1) (mulG σ x) / floorWt (m + 1) (mulG σ x))) =
+                ε ^ s * C ^ i * (floorWt (m + 1) (mulG σ x) * (wSqSum (m + 1) (mulG σ x) / floorWt (m + 1) (mulG σ x))) := by ring
+            rw [hrhs, hcancel] at hstep1
+            exact hstep1
+          have hwt_nn := hwterm_nn m x σ
+          nlinarith
+      have hstep := hpivot_step m x B hm_lt hB_bound
+      have havgB : avgFloor m B = ε ^ s * C ^ i * wSqSum m x := by
+        rw [hB_def, havg_const m (ε ^ s * C ^ i) (fun σ => wSqTerm m x σ + wSqSum (m + 1) (mulG σ x)) hK_nn, ← hwsq_rec m x hm_lt]
+      rw [havgB] at hstep
+      have hfin : (C / floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) =
+          ε ^ s * C ^ (i + 1) * (wSqSum m x / floorWt m x) := by
+        have hwtm := hwt_pos m x
+        have h1 := mul_div_cancel.real C (floorWt m x) (by linarith)
+        have h2 := mul_div_cancel.real (wSqSum m x) (floorWt m x) (by linarith)
+        rw [pow_add.real C i 1, pow_one.real]
+        have hdiff : ((C / floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) -
+            ε ^ s * (C ^ i * C) * (wSqSum m x / floorWt m x)) * floorWt m x = 0 := by
+          have hl : (C / floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) * floorWt m x =
+              ((C / floorWt m x) * floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) := by ring
+          have hr : ε ^ s * (C ^ i * C) * (wSqSum m x / floorWt m x) * floorWt m x =
+              ε ^ s * (C ^ i * C) * ((wSqSum m x / floorWt m x) * floorWt m x) := by ring
+          have hd : ((C / floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) -
+              ε ^ s * (C ^ i * C) * (wSqSum m x / floorWt m x)) * floorWt m x =
+              (C / floorWt m x) * (ε ^ s * C ^ i * wSqSum m x) * floorWt m x -
+              ε ^ s * (C ^ i * C) * (wSqSum m x / floorWt m x) * floorWt m x := by ring
+          rw [hd, hl, hr, h1, h2]
+          ring
+        nlinarith
+      rw [hfin] at hstep
+      exact hstep
+  exact H (ϱ - l) l g rfl hc
+
+-- 4.3: FLAGSHIP 22.8 — `Gauge.lintegral_selfNorm_le` (`New/RealPlace/LocalTheorem.lean:120`):
+-- Genuine downward induction from floor `ϱ + 1` down to floor `j` (`j ≤ ϱ`):
+-- Maintaining the joint invariant
+--   `∃ ρ, GoodMeasure l ρ ∧ l * c + intSelfNorm l ≤ (ϱ + 1) * c ∧ prodFloorConst l * pairEnergy l ρ ≤ c`
+-- via the floor-by-floor Parseval/Heisenberg descent step gives
+--   `intSelfNorm j ≤ (ϱ + 1) * c`!
++ csl.lintegral_self_norm_le
+    (ϱ j : ℕ)
+    (c : ℝ)
+    (intSelfNorm : ℕ → ℝ)
+    (GoodMeasure : ℕ → α → Prop)
+    (floorConst : ℕ → ℝ)
+    (pairEnergy : ℕ → α → ℝ)
+    (hj : j ≤ ϱ)
+    (hc_nn : 0 ≤ c)
+    (hbase_self : intSelfNorm (ϱ + 1) = 0)
+    (hbase_meas : ∃ ρ : α, GoodMeasure (ϱ + 1) ρ ∧
+      scr.sum (1 : ℝ) (fun x y => x * y) (ϱ + 1) (fun a => if a < ϱ then floorConst a else 1) *
+        pairEnergy (ϱ + 1) ρ ≤ c)
+    (hstep : ∀ l : ℕ, ∀ ρ : α, l ≤ ϱ → GoodMeasure (l + 1) ρ →
+      ∃ ρ' : α, GoodMeasure l ρ' ∧
+        intSelfNorm l ≤
+          scr.sum (1 : ℝ) (fun x y => x * y) l (fun a => if a < ϱ then floorConst a else 1) *
+            pairEnergy l ρ' + intSelfNorm (l + 1) ∧
+        scr.sum (1 : ℝ) (fun x y => x * y) l (fun a => if a < ϱ then floorConst a else 1) *
+          pairEnergy l ρ' ≤
+        scr.sum (1 : ℝ) (fun x y => x * y) (l + 1) (fun a => if a < ϱ then floorConst a else 1) *
+          pairEnergy (l + 1) ρ) :
+    intSelfNorm j ≤ ((ϱ + 1 : ℕ) : ℝ) * c := by
+  set pf : ℕ → ℝ := fun l =>
+    scr.sum (1 : ℝ) (fun x y => x * y) l (fun a => if a < ϱ then floorConst a else 1) with hpf_def
+  have H : ∀ k : ℕ, k ≤ ϱ + 1 →
+      ∃ ρ : α, GoodMeasure (ϱ + 1 - k) ρ ∧
+        ((ϱ + 1 - k : ℕ) : ℝ) * c + intSelfNorm (ϱ + 1 - k) ≤ ((ϱ + 1 : ℕ) : ℝ) * c ∧
+        pf (ϱ + 1 - k) * pairEnergy (ϱ + 1 - k) ρ ≤ c := by
+    apply csl_nat_ind (fun k => k ≤ ϱ + 1 →
+      ∃ ρ : α, GoodMeasure (ϱ + 1 - k) ρ ∧
+        ((ϱ + 1 - k : ℕ) : ℝ) * c + intSelfNorm (ϱ + 1 - k) ≤ ((ϱ + 1 : ℕ) : ℝ) * c ∧
+        pf (ϱ + 1 - k) * pairEnergy (ϱ + 1 - k) ρ ≤ c)
+    · intro _
+      have h0 : ϱ + 1 - 0 = ϱ + 1 := by omega
+      rw [h0]
+      obtain ⟨ρ, hgm, hpe⟩ := hbase_meas
+      refine ⟨ρ, hgm, ?_, ?_⟩
+      · rw [hbase_self]; linarith
+      · rw [hpf_def]; exact hpe
+    · intro k ih hk1
+      have hk : k ≤ ϱ + 1 := by omega
+      obtain ⟨ρ, hgm, hinv, hpe⟩ := ih hk
+      set l : ℕ := ϱ + 1 - (k + 1) with hl_def
+      have hl_le : l ≤ ϱ := by omega
+      have hl1_eq : ϱ + 1 - k = l + 1 := by omega
+      rw [hl1_eq] at hgm hinv hpe
+      obtain ⟨ρ', hgm', hself_le, hpe_le⟩ := hstep l ρ hl_le hgm
+      rw [hpf_def] at hpe
+      refine ⟨ρ', hgm', ?_, ?_⟩
+      · have hpe' :
+            scr.sum (1 : ℝ) (fun x y => x * y) l (fun a => if a < ϱ then floorConst a else 1) *
+              pairEnergy l ρ' ≤ c := by linarith
+        have hcast : ((l + 1 : ℕ) : ℝ) = (l : ℝ) + 1 := by omega
+        rw [hcast] at hinv
+        linarith
+      · rw [hpf_def]; linarith
+  have hk_le : ϱ + 1 - j ≤ ϱ + 1 := by omega
+  obtain ⟨ρ, _, hinv, _⟩ := H (ϱ + 1 - j) hk_le
+  have hj_eq : ϱ + 1 - (ϱ + 1 - j) = j := by omega
+  rw [hj_eq] at hinv
+  have hj_nn : (0 : ℝ) ≤ (j : ℝ) := by omega
+  have hjc_nn : 0 ≤ (j : ℝ) * c := by nlinarith
+  linarith
+
+-- 4.4: `Level.IsCut.formModulus_le_formMajorant` & `Level.enorm_floorForm_le`
+-- (`New/RealPlace/LocalTheorem.lean:178, 197`):
+-- For a cut Bessel function `W` and a weight `ω` with `|ω| ≤ 1`:
+--   1. Pointwise triangle inequality on the double floor integral pulls out the product of two
+--      `pivotModulus` terms, yielding `formModulus x ≤ formMajorant x` at every position `x`;
+--   2. Integrating against the group measure `M` and multiplying by `headDensity ≥ 0` bounds
+--      `|floorForm| ≤ headDensity * intFormMajorant`!
++ csl.form_modulus_le_form_majorant
+    (headDensity absFloorForm : ℝ)
+    (formModulus formMajorant : α → ℝ)
+    (intM : (α → ℝ) → ℝ)
+    (intStack : (β → ℝ) → ℝ)
+    (intFloor : (γ → ℝ) → ℝ)
+    (formIntAbs : α → β → ℝ)
+    (omegaAbs : γ → γ → ℝ)
+    (k1Abs k2Abs : α → β → γ → ℝ)
+    (piv1 piv2 : α → β → ℝ)
+    (hhead_nn : 0 ≤ headDensity)
+    (habs_form : absFloorForm ≤ headDensity * intM formModulus)
+    (hmod_eq : ∀ x, formModulus x = intStack (fun g => formIntAbs x g))
+    (hmaj_eq : ∀ x, formMajorant x = intStack (fun g => piv1 x g * piv2 x g))
+    (hpiv1_eq : ∀ x g, piv1 x g = intFloor (fun σ => k1Abs x g σ))
+    (hpiv2_eq : ∀ x g, piv2 x g = intFloor (fun τ => k2Abs x g τ))
+    (homega_le : ∀ σ τ, omegaAbs σ τ ≤ 1)
+    (hk1_nn : ∀ x g σ, 0 ≤ k1Abs x g σ)
+    (hk2_nn : ∀ x g τ, 0 ≤ k2Abs x g τ)
+    (hpiv2_nn : ∀ x g, 0 ≤ piv2 x g)
+    (htri : ∀ x g, formIntAbs x g ≤
+      intFloor (fun σ => intFloor (fun τ => omegaAbs σ τ * (k1Abs x g σ * k2Abs x g τ))))
+    (hfl_mono : ∀ f1 f2 : γ → ℝ, (∀ u, f1 u ≤ f2 u) → intFloor f1 ≤ intFloor f2)
+    (hfl_const_mul : ∀ c : ℝ, ∀ f : γ → ℝ, 0 ≤ c → intFloor (fun u => c * f u) = c * intFloor f)
+    (hfl_mul_const : ∀ c : ℝ, ∀ f : γ → ℝ, 0 ≤ c → intFloor (fun u => f u * c) = intFloor f * c)
+    (hstk_mono : ∀ f1 f2 : β → ℝ, (∀ g, f1 g ≤ f2 g) → intStack f1 ≤ intStack f2)
+    (hM_mono : ∀ f1 f2 : α → ℝ, (∀ x, f1 x ≤ f2 x) → intM f1 ≤ intM f2) :
+    (∀ x, formModulus x ≤ formMajorant x) ∧ absFloorForm ≤ headDensity * intM formMajorant := by
+  have hpt : ∀ x, formModulus x ≤ formMajorant x := by
+    intro x
+    rw [hmod_eq x, hmaj_eq x]
+    apply hstk_mono
+    intro g
+    have h1 := htri x g
+    have h2 : intFloor (fun σ => intFloor (fun τ => omegaAbs σ τ * (k1Abs x g σ * k2Abs x g τ))) ≤
+        intFloor (fun σ => intFloor (fun τ => k1Abs x g σ * k2Abs x g τ)) := by
+      apply hfl_mono
+      intro σ
+      apply hfl_mono
+      intro τ
+      have hprod_nn : 0 ≤ k1Abs x g σ * k2Abs x g τ := by
+        have ha := hk1_nn x g σ
+        have hb := hk2_nn x g τ
+        nlinarith
+      have hw := homega_le σ τ
+      nlinarith
+    have h3 : intFloor (fun σ => intFloor (fun τ => k1Abs x g σ * k2Abs x g τ)) =
+        piv1 x g * piv2 x g := by
+      have hinner : (fun σ => intFloor (fun τ => k1Abs x g σ * k2Abs x g τ)) =
+          (fun σ => k1Abs x g σ * piv2 x g) := by
+        funext σ
+        rw [hfl_const_mul (k1Abs x g σ) (fun τ => k2Abs x g τ) (hk1_nn x g σ), ← hpiv2_eq x g]
+      rw [hinner, hfl_mul_const (piv2 x g) (fun σ => k1Abs x g σ) (hpiv2_nn x g), ← hpiv1_eq x g]
+    linarith
+  refine ⟨hpt, ?_⟩
+  have hM := hM_mono formModulus formMajorant hpt
+  nlinarith

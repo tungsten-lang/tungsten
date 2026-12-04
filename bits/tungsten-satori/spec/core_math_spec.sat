@@ -611,6 +611,7 @@ import modular.cm_mark_operator
 import modular.cm_inert_residue
 import modular.cm_mark_operator_type
 import modular.cm_kappa_character
+import modular.cm_short_span
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7322,3 +7323,13 @@ import algebra.projected_period_columns
 #axioms fsv.sum_add_char_dot
 #axioms fsv.card_mul_sum_det_le
 #axioms fsv.exists_extend_basis_of_span_eq_top
+#axioms cssp.is_short_sub
+#axioms cssp.is_short_sub_translate
+#axioms cssp.box_decomp
+#axioms cssp.span_is_short_eq_top
+#axioms cssp.span_is_short_eq_top_const
+#axioms cssp.rop_clinear
+#axioms cssp.rop_short
+#axioms cssp.rop_eq_sub
+#axioms cssp.span_short_ramified
+#axioms cssp.span_short_ramified_exp

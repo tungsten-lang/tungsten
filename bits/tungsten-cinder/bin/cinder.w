@@ -40,6 +40,8 @@ use ../lib/cinder
   << "  --direct-link        Link Mach-O 64 / ELF64 executables directly in pure Tungsten (default: auto)"
   << "  --system-ld          Link via host system linker (ld / ld.lld) instead of Cinder direct linker"
   << "  -c                   Emit relocatable object file (.o) only, skip linking"
+  << "  -j N, --jobs N       Compile functions in N worker processes (default on macOS: one per CPU, at most 12;"
+  << "                       elsewhere 1; CINDER_JOBS=N sets the default; 1 = single process). Same output for every N."
   << "  -o, --out FILE       Output binary or object path"
   << "  --target TRIPLE      Target triple (arm64-apple-macosx\[X.Y\], x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu);"
   << "                       default: this host, at MACOSX_DEPLOYMENT_TARGET or the running macOS release"
@@ -64,6 +66,8 @@ run_args = []
 in_run_args = false
 extra_link_parts = []
 opt_cfg = cinder_opt_from_env(2)
+# Only the command compiles functions in worker processes; `-j`/`--jobs` or CINDER_JOBS override the default.
+opt_cfg.jobs = cinder_par_default_jobs() if opt_cfg.jobs == 1
 
 i = 0
 while i < args.size()
@@ -111,6 +115,14 @@ while i < args.size()
     extra_link_parts.push(a + " " + cinder_shq(args[i]))
   elsif a.starts_with?("-L") || a.starts_with?("-l")
     extra_link_parts.push(cinder_shq(a))
+  elsif a == "-j" || a == "--jobs"
+    i += 1
+    jn = i < args.size() ? args[i].to_i() : 1
+    opt_cfg.jobs = jn < 1 ? 1 : (jn > 64 ? 64 : jn)
+  elsif a.starts_with?("--jobs=") || (a.starts_with?("-j") && a.size() > 2 && a.byte_at(2) >= 48 && a.byte_at(2) <= 57)
+    j0 = a.starts_with?("--jobs=") ? 7 : 2
+    jn = a.slice(j0, a.size() - j0).to_i()
+    opt_cfg.jobs = jn < 1 ? 1 : (jn > 64 ? 64 : jn)
   elsif opt_cfg.apply_arg(a)
     nil
   elsif a.starts_with?("-")

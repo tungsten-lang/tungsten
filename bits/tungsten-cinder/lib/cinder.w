@@ -4,6 +4,7 @@
 use ./version
 use ./buf
 use ./jit_mem
+use ./par
 use ./cpu
 use ./a64
 use ./x64

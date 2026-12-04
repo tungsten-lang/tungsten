@@ -292,6 +292,14 @@ CINDER_STDIO_PTRS = i64[7]
     @len += n
     nil
 
+  # Append `n` bytes from raw memory at `src_ptr`.
+  -> put_raw_ptr(src_ptr, n)
+    return nil if n <= 0
+    reserve(n)
+    cinder_raw_memcpy(raw_ptr() + @len, src_ptr, n)
+    @len += n
+    nil
+
   -> put_raw_bytes(src_u8, n)
     return nil if n <= 0
     reserve(n)

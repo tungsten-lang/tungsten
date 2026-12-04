@@ -11,6 +11,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
 -> lla64_low_ones_width(v)
@@ -2523,7 +2524,343 @@ use ./ll_opt
     ri += 1
   nil
 
--> lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec)
+# ---- Multi-process per-function compile (see `par.w`) ----
+#
+# Worker result mapping: `[0]` u64 bytes committed, then 8-aligned records from offset 16.
+#   name record:      +0 u32 record bytes, +4 u32 2, +8 u32 length, +12 the symbol's bytes
+#   function record:  +0 u32 record bytes, +4 u32 1, +8 u64 key (the span's body offset), +16 u32 is_internal,
+#                     +20 u32 name length, +24 u32 code bytes, +28 u32 relocation count, +32 name, code,
+#                     then per relocation +0 u32 offset, +4 u32 kind, +8 i64 addend, +16 u32 symbol id
+# A symbol id is the ordinal of the worker's name record for it; a name record precedes the first function
+# record that uses it and is committed with it. `[0]` moves only past whole function records, so whatever a
+# worker that died early left behind is still usable.
+# Control mapping: per worker `w` at 256 + 64 w: +0 finished, +8 functions done, +16/+24/+32
+# parse/optimize/codegen microseconds, +40 inline-cache entries; per range `r` at 8192 + 8 r: u64 functions
+# of the range claimed so far.
+
+LLA64_PAR_MIN_IR_BYTES = 262144   # with less function IR than this a single process is about as fast
+LLA64_PAR_CLAIM = 4               # consecutive functions a worker claims at a time
+LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this long are given up on
+
++ LLA64ParResults
+  rw :regions, :region_cap, :ctl, :by_key, :names, :stripped, :n_workers, :n_used, :prof_us, :n_cached
+
+  -> new
+    @regions = []
+    @region_cap = 0
+    @ctl = 0
+    @by_key = {}
+    @names = []
+    @stripped = []
+    @n_workers = 0
+    @n_used = 0
+    @prof_us = [0, 0, 0]
+    @n_cached = 0
+
+  -> release
+    ri = 0
+    while ri < @regions.size()
+      cinder_par_unmap(@regions[ri], @region_cap)
+      ri += 1
+    cinder_par_unmap(@ctl, 32768)
+    @regions = []
+    @by_key = {}
+    @ctl = 0
+    nil
+
+# Append `fa` (the code of `fn_ir`, whose span starts at body offset `key`) to a worker mapping holding `used`
+# bytes of at most `cap`: the new byte count, or -1 if it does not fit.
+-> lla64_par_put_func(region, used, cap, key, fn_ir, fa, name_ids)
+  nm = fn_ir.name
+  nm_len = cinder_blen(nm)
+  code_len = fa.byte_len()
+  rel_sym = fa.rel_sym
+  n_rel = rel_sym.size()
+  need = 32 + (((nm_len + 7) >> 3) << 3) + (((code_len + 7) >> 3) << 3) + 24 * n_rel
+  ids = Array.new(n_rel, 0)
+  fresh = nil
+  ri = 0
+  while ri < n_rel
+    s = rel_sym[ri]
+    id = name_ids[s]
+    if id == nil
+      id = name_ids.size()
+      name_ids[s] = id
+      fresh = [] if fresh == nil
+      fresh.push(s)
+      need += ((cinder_blen(s) + 19) >> 3) << 3
+    ids[ri] = id
+    ri += 1
+  return -1 if used + need > cap
+  p = used
+  if fresh != nil
+    fi = 0
+    while fi < fresh.size()
+      sl = cinder_par_put_str(region + p + 12, fresh[fi])
+      rl = ((sl + 19) >> 3) << 3
+      cinder_store32(region, p, rl)
+      cinder_store32(region, p + 4, 2)
+      cinder_store32(region, p + 8, sl)
+      p += rl
+      fi += 1
+  cinder_store32(region, p + 4, 1)
+  cinder_store64(region, p + 8, key)
+  cinder_store32(region, p + 16, fn_ir.is_internal ? 1 : 0)
+  cinder_store32(region, p + 20, nm_len)
+  cinder_store32(region, p + 24, code_len)
+  cinder_store32(region, p + 28, n_rel)
+  q = p + 32
+  cinder_par_put_str(region + q, nm)
+  q += ((nm_len + 7) >> 3) << 3
+  cinder_raw_memcpy(region + q, fa.buf.raw_ptr(), code_len) if code_len > 0
+  q += ((code_len + 7) >> 3) << 3
+  rel_off = fa.rel_off
+  rel_kind = fa.rel_kind
+  rel_add = fa.rel_add
+  ri = 0
+  while ri < n_rel
+    cinder_store32(region, q, rel_off[ri])
+    cinder_store32(region, q + 4, rel_kind[ri])
+    cinder_store64(region, q + 8, rel_add[ri])
+    cinder_store32(region, q + 16, ids[ri])
+    q += 24
+    ri += 1
+  cinder_store32(region, p, q - p)
+  q
+
+# Body of a forked worker: compile functions until none are left unclaimed, then leave. Never returns.
+#
+# The functions are split, in module order, into one range per worker (`bounds`, of about equal IR bytes). A
+# worker claims `LLA64_PAR_CLAIM` consecutive functions at a time from the front of its own range and, once that
+# is used up, from the ranges of the others. Neighbours in a module call the same helpers, so a worker that
+# stays in one range prepares far fewer inline candidates than one fed from all over the module.
+-> lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof)
+  cinder_par_silence_stderr() if env("CINDER_PAR_DEBUG") != "1"
+  spans = mod_info.fn_spans
+  n_rng = bounds.size() - 1
+  st = ctl + 256 + wi * 64
+  name_ids = {}
+  used = 16
+  n_fns = 0
+  t_prs = ~0.0
+  t_opt = ~0.0
+  t_cg = ~0.0
+  full = false
+  rng = wi < n_rng ? wi : 0
+  misses = 0
+  while !full && misses < n_rng
+    r_end = bounds[rng + 1]
+    k = bounds[rng] + cinder_atomic_add64(ctl + 8192 + rng * 8, LLA64_PAR_CLAIM)
+    if k >= r_end
+      rng = rng + 1 == n_rng ? 0 : rng + 1
+      misses += 1
+      next
+    misses = 0
+    # A worker whose parent is gone has nobody to deliver to.
+    break if cinder_par_parent_pid() != parent_pid
+    k_end = k + LLA64_PAR_CLAIM
+    k_end = r_end if k_end > r_end
+    while k < k_end && !full
+      span = spans[k]
+      k += 1
+      if prof
+        ts0 = clock
+        fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
+        ts1 = clock
+        ll_opt_function(fn_ir, inl_ctx, cfg)
+        ts2 = clock
+        fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, rodata)
+        fa = fc.compile()
+        t_prs += ts1 - ts0
+        t_opt += ts2 - ts1
+        t_cg += clock - ts2
+      else
+        fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
+        ll_opt_function(fn_ir, inl_ctx, cfg)
+        fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, rodata)
+        fa = fc.compile()
+      used2 = lla64_par_put_func(region, used, cap, span[1], fn_ir, fa, name_ids)
+      if used2 < 0
+        full = true
+      else
+        used = used2
+        cinder_store64(region, 0, used)
+        n_fns += 1
+        cinder_store64(st, 8, n_fns)
+  cinder_store64(st, 16, (t_prs * ~1000000.0).to_i())
+  cinder_store64(st, 24, (t_opt * ~1000000.0).to_i())
+  cinder_store64(st, 32, (t_cg * ~1000000.0).to_i())
+  cinder_store64(st, 40, inl_ctx.callee_cache.keys.size())
+  cinder_store64(st, 0, 1)
+  cinder_par_exit_child(0)
+  nil
+
+# Wait until every worker in `pids` has exited. A worker cannot stop making progress short of a bug in it, but a
+# build must not hang on one: when no worker has finished a function for LLA64_PAR_STALL_SEC seconds, those
+# still running are killed, and the caller compiles what they did not deliver.
+-> lla64_par_wait(pids, ctl)
+  n = pids.size()
+  stall_sec = LLA64_PAR_STALL_SEC
+  raw = env("CINDER_PAR_STALL_SEC")   # for tests
+  stall_sec = raw.to_i() if raw != nil && raw != "" && raw.to_i() > 0
+  live = Array.new(n, true)
+  n_live = n
+  last_done = -1
+  t_last = clock
+  while n_live > 0
+    done = 0
+    wi = 0
+    while wi < n
+      if live[wi] && cinder_par_reaped?(pids[wi], ctl + 128)
+        live[wi] = false
+        n_live -= 1
+      done += cinder_load64(ctl + 256 + wi * 64, 8)
+      wi += 1
+    break if n_live == 0
+    if done != last_done
+      last_done = done
+      t_last = clock
+    elsif clock - t_last > stall_sec
+      ccall("w_eputs", "cinder: " + n_live.to_s() + " compile worker(s) finished no function in " + stall_sec.to_s() + " s; stopping them and compiling the rest in one process (CINDER_JOBS=1 turns workers off)")
+      wi = 0
+      while wi < n
+        if live[wi]
+          cinder_par_kill(pids[wi])
+          cinder_par_wait(pids[wi], ctl + 128)
+        wi += 1
+      n_live = 0
+    cinder_par_sleep_us(500) if n_live > 0
+  nil
+
+# Compile the module's functions in `cfg.jobs` forked workers and return what they produced, or nil when the
+# module is compiled in this process (one job, a small module, pass statistics wanted, no `fork` here).
+-> lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, prof)
+  jobs = cfg.jobs
+  return nil if jobs == nil || jobs < 2 || cfg.print_passes
+  spans = mod_info.fn_spans
+  n_fn = spans.size()
+  return nil if n_fn < 32
+  total = 0
+  i = 0
+  while i < n_fn
+    total += spans[i][2] - spans[i][1]
+    i += 1
+  return nil if total < LLA64_PAR_MIN_IR_BYTES
+  return nil if !cinder_par_available?()
+  jobs = n_fn / 16 if jobs > n_fn / 16
+  # One contiguous range of functions per worker, of about equal IR bytes.
+  bounds = [0]
+  acc = 0
+  i = 0
+  while i < n_fn && bounds.size() < jobs
+    acc += spans[i][2] - spans[i][1]
+    i += 1
+    bounds.push(i) if acc * jobs >= total * bounds.size()
+  bounds.push(n_fn)
+
+  ctl = cinder_par_map_shared(32768)
+  return nil if ctl == 0
+  res = LLA64ParResults.new()
+  res.ctl = ctl
+  # Each worker may hold as many bytes as the module has IR: several times what all of them produce together.
+  cap = (((total + 4194304) >> 14) + 1) << 14
+  res.region_cap = cap
+  parent_pid = cinder_par_own_pid()
+  pids = []
+  wi = 0
+  while wi < jobs
+    region = cinder_par_map_shared(cap)
+    break if region == 0
+    res.regions.push(region)
+    pid = cinder_par_fork()
+    if pid == 0
+      lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof)
+    break if pid < 0
+    pids.push(pid)
+    wi += 1
+  lla64_par_wait(pids, ctl)
+  res.n_workers = pids.size()
+
+  # Index what was delivered: names per worker, function records by span key.
+  wi = 0
+  while wi < pids.size()
+    region = res.regions[wi]
+    st = ctl + 256 + wi * 64
+    res.prof_us[0] = res.prof_us[0] + cinder_load64(st, 16)
+    res.prof_us[1] = res.prof_us[1] + cinder_load64(st, 24)
+    res.prof_us[2] = res.prof_us[2] + cinder_load64(st, 32)
+    res.n_cached = res.n_cached + cinder_load64(st, 40)
+    nms = []
+    stp = []
+    used = cinder_load64(region, 0)
+    p = 16
+    while p < used
+      rl = cinder_load32(region, p)
+      break if rl < 16 || p + rl > used
+      if cinder_load32(region, p + 4) == 2
+        s = cinder_par_get_str(region + p + 12, cinder_load32(region, p + 8))
+        nms.push(s)
+        stp.push((is_macho && s.starts_with?("_")) ? s.slice(1, cinder_blen(s) - 1) : nil)
+      else
+        key = cinder_load64(region, p + 8)
+        res.by_key[key] = [wi, p] if res.by_key[key] == nil
+      p += rl
+    res.names.push(nms)
+    res.stripped.push(stp)
+    wi += 1
+  res
+
+# `lla64_emit_func_to_writer` for a function a worker compiled (`rec` = [worker, record offset]).
+-> lla64_par_emit(par, rec, writer, is_macho, fn_offsets, ref_syms, ref_wl)
+  wi = rec[0]
+  p = rec[1]
+  region = par.regions[wi]
+  nms = par.names[wi]
+  stp = par.stripped[wi]
+  is_int = cinder_load32(region, p + 16) != 0
+  nm_len = cinder_load32(region, p + 20)
+  fn_sz = cinder_load32(region, p + 24)
+  n_rel = cinder_load32(region, p + 28)
+  q = p + 32
+  fn_name = cinder_par_get_str(region + q, nm_len)
+  q += ((nm_len + 7) >> 3) << 3
+  writer.text.align_to(8, 0)
+  fn_off = writer.text.len
+  writer.text.put_raw_ptr(region + q, fn_sz)
+  q += ((fn_sz + 7) >> 3) << 3
+  fn_offsets[fn_name] = [fn_off, fn_sz]
+  if is_macho
+    writer.define_sym(fn_name, MSEC_TEXT, fn_off, is_int ? MSYM_LOCAL : MSYM_GLOBAL)
+  else
+    writer.define_sym(fn_name, ESEC_TEXT, fn_off, fn_sz, is_int ? ESYM_LOCAL : ESYM_GLOBAL, ESTT_FUNC)
+  ri = 0
+  while ri < n_rel
+    roff = fn_off + cinder_load32(region, q)
+    rkind = cinder_load32(region, q + 4)
+    radd = cinder_load64(region, q + 8)
+    sid = cinder_load32(region, q + 16)
+    rsym = nms[sid]
+    lla64_mark_ref(ref_syms, ref_wl, rsym)
+    if is_macho
+      rs2 = stp[sid]
+      lla64_mark_ref(ref_syms, ref_wl, rs2) if rs2 != nil
+      if rkind == CREL_A64_BRANCH26
+        writer.add_text_reloc_raw(roff, rsym, rkind, radd)
+      else
+        writer.add_text_reloc(roff, rsym, rkind, radd)
+    else
+      writer.add_text_reloc(roff, rsym, rkind, radd)
+    q += 24
+    ri += 1
+  par.n_used = par.n_used + 1
+  nil
+
+-> lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par = nil)
+  if par != nil
+    rec = par.by_key[span[1]]
+    if rec != nil
+      lla64_par_emit(par, rec, writer, is_macho, fn_offsets, ref_syms, ref_wl)
+      return nil
   if prof
     ts0 = clock
     fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
@@ -2598,8 +2935,12 @@ use ./ll_opt
   lla64_assemble_mod_asm(mod_info, writer, is_macho, fn_offsets, ref_syms, ref_wl)
   t_p[3] = clock
 
-  # 2. Stream, optimize, and compile each `define` function into `writer.text`.
+  # 2. Stream, optimize, and compile each `define` function into `writer.text`. With worker processes the
+  # functions are compiled up front (`par`), and the loops below emit them in the same order as without.
   prof_sec = [~0.0, ~0.0, ~0.0]
+  t_par0 = clock
+  par = lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, writer.rodata, prof)
+  t_par1 = clock
   n_compiled = 0
   drop_dead_int = !cfg.debug && cfg.pass_enabled?("dce")
   deferred_map = {}
@@ -2615,7 +2956,7 @@ use ./ll_opt
       dnm = ll_clean_sym(hdr.slice(dat, dlp - dat))
       deferred_map[dnm] = span
     else
-      lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec)
+      lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
       n_compiled += 1
     fi += 1
 
@@ -2626,8 +2967,18 @@ use ./ll_opt
     dspan = deferred_map[wnm]
     if dspan != nil && deferred_emitted[wnm] == nil
       deferred_emitted[wnm] = true
-      lla64_compile_span_into(src, src_ptr, mod_info, dspan, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec)
+      lla64_compile_span_into(src, src_ptr, mod_info, dspan, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
       n_compiled += 1
+  n_cached = inl_ctx.callee_cache.keys.size()
+  if par != nil
+    t_par2 = clock
+    if prof
+      prof_sec[0] = prof_sec[0] + par.prof_us[0] / ~1000000.0
+      prof_sec[1] = prof_sec[1] + par.prof_us[1] / ~1000000.0
+      prof_sec[2] = prof_sec[2] + par.prof_us[2] / ~1000000.0
+      n_cached += par.n_cached
+      ccall("w_eputs", "\[cinder-profile\] workers: n=" + par.n_workers.to_s() + " compiled=" + par.n_used.to_s() + " of " + n_compiled.to_s() + " wall_ms=" + ((t_par1 - t_par0) * ~1000.0).to_i().to_s() + " emit_ms=" + ((t_par2 - t_par1) * ~1000.0).to_i().to_s() + " (phase times below are summed over workers)")
+    par.release()
 
   # 3. Emit `hidden alias` symbols pointing at their target functions!
   ai = 0
@@ -2651,7 +3002,7 @@ use ./ll_opt
     ms_prs  = (prof_sec[0] * ~1000.0).to_i()
     ms_opt  = (prof_sec[1] * ~1000.0).to_i()
     ms_cg   = (prof_sec[2] * ~1000.0).to_i()
-    ccall("w_eputs", "\[cinder-profile\] functions: total=" + total_fns.to_s() + " compiled=" + n_compiled.to_s() + " dce_skipped=" + dropped_fns.to_s() + " inline_cached=" + inl_ctx.callee_cache.keys.size().to_s())
+    ccall("w_eputs", "\[cinder-profile\] functions: total=" + total_fns.to_s() + " compiled=" + n_compiled.to_s() + " dce_skipped=" + dropped_fns.to_s() + " inline_cached=" + n_cached.to_s())
     ccall("w_eputs", "\[cinder-profile\] phases (ms): scan_globals=" + ms_scan.to_s() + " ipa_summaries=" + ms_ipa.to_s() + " mod_asm=" + ms_asm.to_s() + " ir_parse=" + ms_prs.to_s() + " ir_opt=" + ms_opt.to_s() + " a64_codegen=" + ms_cg.to_s())
     if is_macho
       ccall("w_eputs", "\[cinder-profile\] sections (bytes): __text=" + writer.text.len.to_s() + " __const=" + writer.rodata.len.to_s() + " __data_const=" + writer.const_data.len.to_s() + " __data=" + writer.data.len.to_s() + " __bss=" + writer.bss_size.to_s() + " syms=" + writer.sym_names.size().to_s() + " text_relocs=" + writer.text_rel_off.size().to_s())

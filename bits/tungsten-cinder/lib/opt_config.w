@@ -14,7 +14,17 @@
 
 use ./cpu
 
+# Canonical name by spelling for the names the backends ask about for every function (`pass_enabled?("gvn")`).
+# Filled once at load, below CINDER_ALL_PASSES, and only read afterwards: a host that embeds Cinder may ask
+# from several threads.
+CINDER_CANON_PASS_MEMO = {}
+
 -> cinder_canon_pass_name(raw)
+  hit = CINDER_CANON_PASS_MEMO[raw]
+  return hit if hit != nil
+  cinder_canon_pass_name_uncached(raw)
+
+-> cinder_canon_pass_name_uncached(raw)
   s = raw.strip().downcase().gsub("_", "-")
   return "inline"          if s == "inline" || s == "inline-functions" || s == "finline"
   return "always-inline"   if s == "always-inline" || s == "alwaysinline"
@@ -57,10 +67,21 @@ CINDER_ALL_PASSES = [
   "leaf-frame-elim"
 ]
 
+-> cinder_fill_canon_pass_memo
+  i = 0
+  while i < CINDER_ALL_PASSES.size()
+    nm = CINDER_ALL_PASSES[i]
+    CINDER_CANON_PASS_MEMO[nm] = cinder_canon_pass_name_uncached(nm)
+    i += 1
+  nil
+
+cinder_fill_canon_pass_memo()
+
 + CinderOptConfig
   rw :opt_level, :fast_math, :strict_math, :debug, :frame_pointers, :print_passes, :lto_mode, :link_mode
   rw :overrides, :explicit_passes, :pass_stats, :pass_agg, :pass_agg_order
   rw :mcpu, :mattr, :mtune, :os_version, :bound_cpu
+  rw :jobs   # worker processes for per-function codegen; 1 (the default) never forks. Set by the `cinder` command.
 
   -> new(level = 2)
     @opt_level = level
@@ -81,6 +102,7 @@ CINDER_ALL_PASSES = [
     @mtune = ""
     @os_version = ""
     @bound_cpu = nil
+    @jobs = 1
 
   # Resolve -mcpu/-mattr for a target; false (after printing why) when they
   # do not name a CPU for it.
@@ -133,6 +155,7 @@ CINDER_ALL_PASSES = [
     cp.mtune = @mtune
     cp.os_version = @os_version
     cp.bound_cpu = @bound_cpu
+    cp.jobs = @jobs
     @overrides.keys.each ->(k)
       cp.overrides[k] = @overrides[k]
     if @explicit_passes != nil

@@ -284,6 +284,90 @@ use ./ll_parser
     pi += 1
   sb.to_s()
 
+LTO_SC = i64[4]
+
+# End of the run of bare-identifier bytes (`lto_is_ident_tail_byte?`) starting at `i`.
+-> lto_ident_tail_end(tp, i, n) (i64 i64 i64) i64
+  while i < n
+    b = ll_load_u8_raw(tp, i)
+    break if !((b >= 48 && b <= 58) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 46 || b == 36 || b == 45)
+    i += 1
+  i
+
+# The next `@ident` / `@"..."` reference in the bytes `[i, n)` at `tp`, outside `c"..."` literals and `;` comments.
+# out[0] = 1 with the identifier's start and length in out[1], out[2], or out[0] = 2 with the start (the `@`)
+# and length of the quoted token. Returns the position after the reference, or -1 when there is none left.
+-> lto_next_sym_ref(out, tp, i, n) (i64[] i64 i64 i64) i64
+  # Only `@`, `;` and `"` matter; `lo` is where the scan last resumed, and a `c` before a quote opens a literal
+  # only when the scan passes over it (`@xc"` ends the identifier `xc` at the quote).
+  lo = i
+  while i < n
+    i = ll_find_any3(tp, i, n, 64, 59, 34)
+    return -1 if i >= n
+    b = ll_load_u8_raw(tp, i)
+    if b == 64
+      if i + 1 < n
+        if ll_load_u8_raw(tp, i + 1) == 34
+          q = i + 2
+          while q < n && ll_load_u8_raw(tp, q) != 34
+            q += (ll_load_u8_raw(tp, q) == 92 ? 2 : 1)
+          if q < n
+            out[0] = 2
+            out[1] = i
+            out[2] = q - i + 1
+            return q + 1
+        else
+          e = lto_ident_tail_end(tp, i + 1, n)
+          if e > i + 1
+            out[0] = 1
+            out[1] = i + 1
+            out[2] = e - i - 1
+            return e
+      i += 1
+    elsif b == 59
+      i = ll_find_nl(tp, i, n)
+    elsif i > lo && ll_load_u8_raw(tp, i - 1) == 99
+      # c"...": to the closing quote, a backslash taking the byte after it along
+      i += 1
+      while i < n
+        c = ll_load_u8_raw(tp, i)
+        break if c == 34
+        i += ((c == 92 && i + 1 < n) ? 2 : 1)
+      i += 1
+    else
+      i += 1
+    lo = i
+  -1
+
+# `lto_next_sym_ref`, passing over an identifier whose bytes are those of the identifier last put in the same
+# slot of `seen` (start and length per slot, slot by a hash of the bytes): a name the caller has recorded
+# already. `seen` starts zeroed and belongs to one text; `mask` is its slot count minus one.
+-> lto_next_unseen_sym_ref(seen, mask, out, tp, i, n) (i64[] i64 i64[] i64 i64 i64) i64
+  i = lto_next_sym_ref(out, tp, i, n)
+  while i >= 0
+    return i if out[0] != 1
+    st = out[1]
+    ln = out[2]
+    h = 40389
+    k = 0
+    while k < ln
+      h = (h ^ ll_load_u8_raw(tp, st + k)) * 16777619
+      k += 1
+    slot = ((h ^ (h >> 17)) & mask) * 2
+    same = 0
+    if seen[slot + 1] == ln
+      ps = seen[slot]
+      k = 0
+      while k < ln && ll_load_u8_raw(tp, ps + k) == ll_load_u8_raw(tp, st + k)
+        k += 1
+      same = 1 if k == ln
+    if same == 0
+      seen[slot] = st
+      seen[slot + 1] = ln
+      return i
+    i = lto_next_sym_ref(out, tp, i, n)
+  -1
+
 # Collect all `@<ident>` / `@"..."` symbol references in `txt` into `out_set` (`sym_nm => true`),
 # ignoring `c"..."` byte literals and `;` comments. When `skip_lhs_eq` is true, starts after `=`.
 -> lto_collect_sym_refs(txt, skip_lhs_eq, out_set)
@@ -295,66 +379,25 @@ use ./ll_parser
     i = eq_i >= 0 ? (eq_i + 1) : 0
   if n > 16
     tp = cinder_heap_str_ptr(wvalue_bits(txt) ## i64)
-    has_cstr = txt.index("c\"", i) != nil
-    has_semi = txt.index(";", i) != nil
-    if !has_cstr && !has_semi
-      at_pos = txt.index("@", i)
-      while at_pos != nil
-        if at_pos + 1 < n
-          b1 = ll_load_u8_raw(tp, at_pos + 1)
-          if b1 == 34
-            q_end = at_pos + 2
-            while q_end < n && ll_load_u8_raw(tp, q_end) != 34
-              q_end += (ll_load_u8_raw(tp, q_end) == 92 ? 2 : 1)
-            if q_end < n
-              out_set[ll_clean_sym(txt.slice(at_pos, q_end - at_pos + 1))] = true
-              at_pos = txt.index("@", q_end + 1)
-              next
-          else
-            e = at_pos + 1
-            while e < n && lto_is_ident_tail_byte?(ll_load_u8_raw(tp, e))
-              e += 1
-            if e > at_pos + 1
-              out_set[txt.slice(at_pos + 1, e - at_pos - 1)] = true
-              at_pos = txt.index("@", e)
-              next
-        at_pos = txt.index("@", at_pos + 1)
-      return nil
-    in_cstr = false
-    while i < n
-      b = ll_load_u8_raw(tp, i)
-      if in_cstr
-        if b == 34
-          in_cstr = false
-        elsif b == 92 && i + 1 < n
-          i += 1
-        i += 1
-        next
-      if b == 99 && i + 1 < n && ll_load_u8_raw(tp, i + 1) == 34
-        in_cstr = true
-        i += 2
-        next
-      if b == 59
-        i = ll_find_nl(tp, i, n)
-        next
-      if b == 64 && i + 1 < n
-        if ll_load_u8_raw(tp, i + 1) == 34
-          q_end = i + 2
-          while q_end < n && ll_load_u8_raw(tp, q_end) != 34
-            q_end += (ll_load_u8_raw(tp, q_end) == 92 ? 2 : 1)
-          if q_end < n
-            out_set[ll_clean_sym(txt.slice(i, q_end - i + 1))] = true
-            i = q_end + 1
-            next
+    if n >= 65536
+      # A long text (the merged function bodies) names the same few thousand symbols millions of times: only a
+      # name the filter has not just seen is cut out of the text and stored.
+      seen = i64[65536]
+      i = lto_next_unseen_sym_ref(seen, 32767, LTO_SC, tp, i, n)
+      while i >= 0
+        if LTO_SC[0] == 1
+          out_set[txt.slice(LTO_SC[1], LTO_SC[2])] = true
         else
-          e = i + 1
-          while e < n && lto_is_ident_tail_byte?(ll_load_u8_raw(tp, e))
-            e += 1
-          if e > i + 1
-            out_set[txt.slice(i + 1, e - i - 1)] = true
-            i = e
-            next
-      i += 1
+          out_set[ll_clean_sym(txt.slice(LTO_SC[1], LTO_SC[2]))] = true
+        i = lto_next_unseen_sym_ref(seen, 32767, LTO_SC, tp, i, n)
+      return nil
+    i = lto_next_sym_ref(LTO_SC, tp, i, n)
+    while i >= 0
+      if LTO_SC[0] == 1
+        out_set[txt.slice(LTO_SC[1], LTO_SC[2])] = true
+      else
+        out_set[ll_clean_sym(txt.slice(LTO_SC[1], LTO_SC[2]))] = true
+      i = lto_next_sym_ref(LTO_SC, tp, i, n)
     return nil
   in_cstr = false
   while i < n

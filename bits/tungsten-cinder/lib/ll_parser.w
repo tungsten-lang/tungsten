@@ -33,33 +33,133 @@ fn ll_find_nl(ptr, pos, limit) (i64 i64 i64) i64
     ret i64 %i
   IR
 
-# Find end of function body `\n}` starting from `pos` in < 1 us per function!
+# End of the function body starting at `pos`: the position after the first `\n}` in `[pos, limit)`, or `limit`.
+# `}` is rare inside a body, so the scan tests eight bytes at a time for one (the "has a zero byte" trick on
+# the word xor 0x7d7d...) and looks at single bytes only around a hit and in the last few bytes.
 fn ll_find_fn_end(ptr, pos, limit) (i64 i64 i64) i64
   ll <<~IR
     %base = inttoptr i64 %ptr to ptr
-    %lim1 = sub i64 %limit, 1
-    br label %loop
-  loop:
-    %i = phi i64 [ %pos, %0 ], [ %ni, %step ]
-    %cmp = icmp slt i64 %i, %lim1
-    br i1 %cmp, label %body, label %done
-  body:
-    %p = getelementptr i8, ptr %base, i64 %i
-    %b0 = load i8, ptr %p, align 1
-    %is_nl = icmp eq i8 %b0, 10
-    br i1 %is_nl, label %chk_brace, label %step
-  chk_brace:
-    %i1 = add i64 %i, 1
-    %p1 = getelementptr i8, ptr %base, i64 %i1
-    %b1 = load i8, ptr %p1, align 1
-    %is_br = icmp eq i8 %b1, 125
-    br i1 %is_br, label %found, label %step
+    %j0 = add i64 %pos, 1
+    br label %wloop
+  wloop:
+    %j = phi i64 [ %j0, %0 ], [ %j8, %wmiss ], [ %bj1, %bmiss ]
+    %j8 = add i64 %j, 8
+    %fits = icmp sle i64 %j8, %limit
+    br i1 %fits, label %wbody, label %tail
+  wbody:
+    %wp = getelementptr i8, ptr %base, i64 %j
+    %w = load i64, ptr %wp, align 1
+    %x = xor i64 %w, 9042521604759584125
+    %s = sub i64 %x, 72340172838076673
+    %nx = xor i64 %x, -1
+    %a = and i64 %s, %nx
+    %t = and i64 %a, -9187201950435737472
+    %hit = icmp ne i64 %t, 0
+    br i1 %hit, label %bscan, label %wmiss
+  wmiss:
+    br label %wloop
+  bscan:
+    %bj = phi i64 [ %j, %wbody ], [ %bj1, %bcont ]
+    %bp = getelementptr i8, ptr %base, i64 %bj
+    %bb = load i8, ptr %bp, align 1
+    %b_is_br = icmp eq i8 %bb, 125
+    br i1 %b_is_br, label %bchk, label %bstep
+  bchk:
+    %bpj = sub i64 %bj, 1
+    %bpp = getelementptr i8, ptr %base, i64 %bpj
+    %bpb = load i8, ptr %bpp, align 1
+    %b_is_nl = icmp eq i8 %bpb, 10
+    br i1 %b_is_nl, label %bfound, label %bstep
+  bstep:
+    %bj1 = add i64 %bj, 1
+    %bmore = icmp slt i64 %bj1, %j8
+    br i1 %bmore, label %bcont, label %bmiss
+  bcont:
+    br label %bscan
+  bmiss:
+    br label %wloop
+  bfound:
+    %br_end = add i64 %bj, 1
+    ret i64 %br_end
+  tail:
+    %tj = phi i64 [ %j, %wloop ], [ %tj1, %tstep ]
+    %tmore = icmp slt i64 %tj, %limit
+    br i1 %tmore, label %tbody, label %done
+  tbody:
+    %tp = getelementptr i8, ptr %base, i64 %tj
+    %tb = load i8, ptr %tp, align 1
+    %t_is_br = icmp eq i8 %tb, 125
+    br i1 %t_is_br, label %tchk, label %tstep
+  tchk:
+    %tpj = sub i64 %tj, 1
+    %tpp = getelementptr i8, ptr %base, i64 %tpj
+    %tpb = load i8, ptr %tpp, align 1
+    %t_is_nl = icmp eq i8 %tpb, 10
+    br i1 %t_is_nl, label %tfound, label %tstep
+  tstep:
+    %tj1 = add i64 %tj, 1
+    br label %tail
+  tfound:
+    %tr_end = add i64 %tj, 1
+    ret i64 %tr_end
+  done:
+    ret i64 %limit
+  IR
+
+# Position of the first byte in `[pos, limit)` equal to `b0`, `b1` or `b2` (pass one value twice to look for
+# fewer), or `limit`. Eight bytes at a time, like `ll_find_fn_end`; the byte loop takes over at a word that
+# holds one of them and for the last few bytes.
+fn ll_find_any3(ptr, pos, limit, b0, b1, b2) (i64 i64 i64 i64 i64 i64) i64
+  ll <<~IR
+    %base = inttoptr i64 %ptr to ptr
+    %m0 = mul i64 %b0, 72340172838076673
+    %m1 = mul i64 %b1, 72340172838076673
+    %m2 = mul i64 %b2, 72340172838076673
+    br label %wloop
+  wloop:
+    %j = phi i64 [ %pos, %0 ], [ %j8, %wbody ]
+    %j8 = add i64 %j, 8
+    %fits = icmp sle i64 %j8, %limit
+    br i1 %fits, label %wbody, label %tail
+  wbody:
+    %wp = getelementptr i8, ptr %base, i64 %j
+    %w = load i64, ptr %wp, align 1
+    %x0 = xor i64 %w, %m0
+    %s0 = sub i64 %x0, 72340172838076673
+    %n0 = xor i64 %x0, -1
+    %a0 = and i64 %s0, %n0
+    %x1 = xor i64 %w, %m1
+    %s1 = sub i64 %x1, 72340172838076673
+    %n1 = xor i64 %x1, -1
+    %a1 = and i64 %s1, %n1
+    %x2 = xor i64 %w, %m2
+    %s2 = sub i64 %x2, 72340172838076673
+    %n2 = xor i64 %x2, -1
+    %a2 = and i64 %s2, %n2
+    %o01 = or i64 %a0, %a1
+    %o = or i64 %o01, %a2
+    %t = and i64 %o, -9187201950435737472
+    %hit = icmp ne i64 %t, 0
+    br i1 %hit, label %tail, label %wloop
+  tail:
+    %tj = phi i64 [ %j, %wloop ], [ %j, %wbody ], [ %tj1, %tstep ]
+    %tmore = icmp slt i64 %tj, %limit
+    br i1 %tmore, label %tbody, label %done
+  tbody:
+    %tp = getelementptr i8, ptr %base, i64 %tj
+    %tb = load i8, ptr %tp, align 1
+    %tz = zext i8 %tb to i64
+    %e0 = icmp eq i64 %tz, %b0
+    %e1 = icmp eq i64 %tz, %b1
+    %e2 = icmp eq i64 %tz, %b2
+    %e01 = or i1 %e0, %e1
+    %e = or i1 %e01, %e2
+    br i1 %e, label %found, label %tstep
+  tstep:
+    %tj1 = add i64 %tj, 1
+    br label %tail
   found:
-    %i2 = add i64 %i, 2
-    ret i64 %i2
-  step:
-    %ni = add i64 %i, 1
-    br label %loop
+    ret i64 %tj
   done:
     ret i64 %limit
   IR
@@ -754,6 +854,7 @@ LLSYM_TLS      = 4
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
   rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :named_types, :vararg_fixed
+  rw :parsed_stash, :callee_stash
 
   -> new
     @sym_list = []
@@ -769,6 +870,12 @@ LLSYM_TLS      = 4
     @slab_len = 0
     @named_types = {}
     @vararg_fixed = {}   # ext_fn_name => number of fixed args before `...`
+    # body_start_byte => the parse of that function kept for its own compile (see `ll_parse_callee`), or
+    # `:compiled` once `ll_parse_function` has handed the function to a backend.
+    @parsed_stash = {}
+    # body_start_byte => a copy of the parse of a function that was compiled before the inliner asked for it
+    # (`LLInlineContext#keep_parse_for_callee`), until `ll_parse_callee` takes it.
+    @callee_stash = {}
 
   -> resolve_ty(ty_str)
     t = ty_str.strip()
@@ -834,12 +941,113 @@ LLSYM_TLS      = 4
         cp.extra = na
     cp
 
++ LLInst
+  # The values this instruction (not a PHI) uses, in operand order, written to `buf` from index 0 (`buf` grows
+  # as needed). Returns how many, or `-1 - count` when one of the operands is the symbol `sym_id`.
+  -> collect_val_uses(buf, sym_id)
+    n = 0
+    hit = false
+    if @k0 == LLOP_VAL
+      buf[0] = @v0
+      n = 1
+    elsif @k0 == LLOP_SYM && @v0 == sym_id
+      hit = true
+    if @k1 == LLOP_VAL
+      buf[n] = @v1
+      n += 1
+    elsif @k1 == LLOP_SYM && @v1 == sym_id
+      hit = true
+    if @k2 == LLOP_VAL
+      buf[n] = @v2
+      n += 1
+    elsif @k2 == LLOP_SYM && @v2 == sym_id
+      hit = true
+    ex = @extra
+    if ex != nil
+      op = @op
+      if op == :call || op == :intrinsic || op == :call_asm || op == :gep
+        ko = op == :gep ? 0 : 1
+        ops = op == :call_asm ? ex[1] : ex
+        cnt = ops.size()
+        ai = 0
+        while ai < cnt
+          ca = ops[ai]
+          if ca[ko] == LLOP_VAL
+            if n < buf.size()
+              buf[n] = ca[ko + 1]
+            else
+              buf.push(ca[ko + 1])
+            n += 1
+          elsif ca[ko] == LLOP_SYM && ca[ko + 1] == sym_id
+            hit = true
+          ai += 1
+    hit ? (-1 - n) : n
+
+  # Successor `i` of the block this terminator ends, or -1 past the last one (always -1 for a non-terminator).
+  -> succ_at(i)
+    op = @op
+    if op == :br
+      return i == 0 ? @v0 : -1
+    if op == :cond_br
+      return @v1 if i == 0
+      return i == 1 ? @v2 : -1
+    if op == :switch
+      return @v1 if i == 0
+      return i <= @extra.size() ? @extra[i - 1][1] : -1
+    -1
+
+  # Does this instruction clobber the caller-saved scratch registers a call-free temporary may live in?
+  -> clobbers_scratch_regs?
+    op = @op
+    return true if op == :call || op == :call_asm || op == :frem || op == :intrinsic || op == :atomicrmw || op == :cmpxchg || op == :fence
+    ty = @ty
+    ty == LLTY_I128 || ty == LLTY_V2I64 || ty == LLTY_OV64 || ty == LLTY_HFA2D || ty == LLTY_HFA4D
+
+  # As the last use of a temporary: does this instruction clobber those registers before it reads its operands?
+  -> clobbers_operand_regs?
+    @ty == LLTY_I128 || @op == :call_asm || (@op == :call && @k0 != LLOP_SYM)
+
 + LLBlock
   rw :id, :name, :phis, :insts
 
   -> new(@id, @name)
     @phis = []    # Array of LLInst (:phi)
     @insts = []   # Array of LLInst
+
+  # Bit 0: the block has an `unreachable`; bit 1: it has a `call` or an `frem`.
+  -> cold_call_flags
+    f = 0
+    n = @insts.size()
+    i = 0
+    while i < n
+      op = @insts[i].op
+      if op == :unreachable
+        f = f | 1
+      elsif op == :call || op == :frem
+        f = f | 2
+      i += 1
+    f
+
+  # A copy of this block with every PHI and instruction copied (`LLInst#clone`).
+  -> clone_deep
+    cp = LLBlock.new(@id, @name)
+    n = @phis.size()
+    if n > 0
+      np = Array.new(n, nil)
+      i = 0
+      while i < n
+        np[i] = @phis[i].clone()
+        i += 1
+      cp.phis = np
+    n = @insts.size()
+    if n > 0
+      ni = Array.new(n, nil)
+      i = 0
+      while i < n
+        ni[i] = @insts[i].clone()
+        i += 1
+      cp.insts = ni
+    cp
 
 + LLFunc
   rw :name, :is_internal, :is_preserve_most, :ret_ty, :inline_hint
@@ -850,6 +1058,7 @@ LLSYM_TLS      = 4
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
   rw :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
+  rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
 
   -> new(@name, @is_internal, @is_preserve_most, @ret_ty, @param_tys)
     @inline_hint = :default
@@ -874,6 +1083,7 @@ LLSYM_TLS      = 4
     @vec_lanes = nil
     @inline_base_cost = nil
     @has_ret_memo = nil
+    @pristine = false
 
   -> alloc_anon_val(ty = 64)
     id = @n_vals
@@ -881,12 +1091,32 @@ LLSYM_TLS      = 4
     @val_tys.push(ty)
     id
 
+  # Block names and `@blk_map` are read only while the function is parsed (`get_block`); a block the
+  # optimizer adds needs neither a unique name nor a map entry.
   -> alloc_anon_block
     id = @blocks.size()
-    nm = "__inl_" + id.to_s()
-    @blocks.push(LLBlock.new(id, nm))
-    @blk_map[nm] = id
+    @blocks.push(LLBlock.new(id, "__inl"))
     id
+
+  # A deep copy of a function as the parser left it (no pass has run, no slots assigned): what a second
+  # parse of the same text would build, minus the name maps only the parser reads.
+  -> clone_parsed
+    cp = LLFunc.new(@name, @is_internal, @is_preserve_most, @ret_ty, @param_tys)
+    cp.inline_hint = @inline_hint
+    cp.val_tys = @val_tys.dup()
+    cp.n_vals = @n_vals
+    cp.uses_ic = @uses_ic
+    cp.ic_sym_id = @ic_sym_id
+    cp.has_returns_twice = @has_returns_twice
+    cp.alloca_bytes = @alloca_bytes
+    nb = @blocks.size()
+    blks = Array.new(nb, nil)
+    bi = 0
+    while bi < nb
+      blks[bi] = @blocks[bi].clone_deep()
+      bi += 1
+    cp.blocks = blks
+    cp
 
   -> get_val(nm, ty = 64)
     id = @val_map[nm]
@@ -1822,9 +2052,762 @@ LLSYM_TLS      = 4
     t = sp < 0 ? "" : r.slice(sp + 1, cinder_blen(r) - sp - 1).strip()
   cases
 
+# ---- Byte-level scanner for the common instruction forms ----
+#
+# Most lines of a function body are one of a dozen plain shapes (`%x = load i64, ptr %p, align 8`,
+# `call void @f(i64 %a, ptr @g)`, `br i1 %c, label %t, label %f`, ...). `ll_scan_line` recognises those
+# straight from the module's bytes, without building a substring per token, and records where the names and
+# literals are; `ll_parse_function_text` then builds the instruction with the same `get_val` / `get_block` /
+# `intern_sym` calls, in the same order, as the general string-based code below it would make for that line.
+# Anything else (quoted names, attributes, aggregate or vector types, constant expressions, PHIs, switches,
+# floating-point operators, ...) is reported as class 0 and takes the general code, so a line parses to the
+# same instruction on either path. `CINDER_FAST_PARSE=0` sends every line through the general code.
+#
+# `LL_SC` slots written by the scanner:
+#   0, 1   content start / end of the line (leading and trailing whitespace, `; comment` and `, !metadata` cut)
+#   3, 4   start / length of the `%dst` name (length 0: none), or of a label's name
+#   5      class of the line (LLSC_*), 0 when the general code must parse it
+#   6, 7   class-specific numbers (type tag, stride, operator index, argument count, ...)
+#   8..12, 16..20, 24..28   operands A, B, C: type tag, kind (LLOP_VAL / LLOP_IMM / LLOP_SYM), start and length
+#          of the name or literal, and 1 for a symbol named `.ic` / `.ic.m...`
+#   32..35 start / length of the one or two block names of a `br`
+#   36, 37 call: 1 for an `@llvm.` callee; 1 for a callee whose name ends in `setjmp`
+# `LL_CA` holds a call's arguments, 8 slots each, laid out like an operand.
+
+LL_SC = i64[48]
+LL_CA = i64[768]
+LL_FAST_PARSE = env("CINDER_FAST_PARSE") != "0"
+
+LLSC_LABEL = 1
+LLSC_CALL = 2
+LLSC_LOAD = 3
+LLSC_STORE = 4
+LLSC_GEP = 5
+LLSC_BR = 6
+LLSC_COND_BR = 7
+LLSC_ICMP = 8
+LLSC_BINOP = 9
+LLSC_CAST = 10
+LLSC_ALLOCA = 11
+LLSC_RET_VOID = 12
+LLSC_RET = 13
+LLSC_SELECT = 14
+LLSC_UNREACHABLE = 15
+
+# Operators by the index `ll_op_code` gives them (20 + index for the binary ones, 40 + index for the casts).
+LL_BINOP_SYMS = [:add, :sub, :mul, :and, :or, :xor, :shl, :lshr, :ashr, :sdiv, :udiv, :srem, :urem]
+LL_CAST_SYMS = [:sext, :zext, :trunc, :inttoptr, :ptrtoint, :bitcast, :sitofp, :uitofp, :fptosi, :fptoui, :fptrunc, :fpext]
+LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
+
+# Up to five bytes at `i` (of the `n` there) as one little-endian number: how the scanner compares keywords.
+-> ll_pack5(p, i, n) (i64 i64 i64) i64
+  v = ll_load_u8_raw(p, i)
+  return v if n < 2
+  v = v | (ll_load_u8_raw(p, i + 1) << 8)
+  return v if n < 3
+  v = v | (ll_load_u8_raw(p, i + 2) << 16)
+  return v if n < 4
+  v = v | (ll_load_u8_raw(p, i + 3) << 24)
+  return v if n < 5
+  v | (ll_load_u8_raw(p, i + 4) << 32)
+
+# End of the run of unquoted-identifier bytes (`A-Z a-z 0-9 . _ $ -`) starting at `i`.
+-> ll_ident_end(p, i, e) (i64 i64 i64) i64
+  while i < e
+    b = ll_load_u8_raw(p, i)
+    break if !((b >= 97 && b <= 122) || (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || b == 46 || b == 95 || b == 36 || b == 45)
+    i += 1
+  i
+
+# End of the run of `a-z` bytes starting at `i`.
+-> ll_lower_end(p, i, e) (i64 i64 i64) i64
+  while i < e
+    b = ll_load_u8_raw(p, i)
+    break if b < 97 || b > 122
+    i += 1
+  i
+
+# End of the run of `a-z 0-9` bytes starting at `i` (a scalar type's spelling).
+-> ll_ty_run_end(p, i, e) (i64 i64 i64) i64
+  while i < e
+    b = ll_load_u8_raw(p, i)
+    break if !((b >= 97 && b <= 122) || (b >= 48 && b <= 57))
+    i += 1
+  i
+
+-> ll_skip_spaces(p, i, e) (i64 i64 i64) i64
+  while i < e && ll_load_u8_raw(p, i) == 32
+    i += 1
+  i
+
+# Type tag (as `ll_type_tag`) of the scalar type spelled by the `n` bytes at `i`, or -1000 for any other spelling.
+-> ll_simple_ty_tag(p, i, n) (i64 i64 i64) i64
+  return -1000 if n < 2 || n > 6
+  c = ll_pack5(p, i, n)
+  if n == 3
+    return 64 if c == 3421801       # i64
+    return 65 if c == 7500912       # ptr
+    return 32 if c == 3289961       # i32
+    return 16 if c == 3551593       # i16
+    return -1000
+  if n == 2
+    return 1 if c == 12649          # i1
+    return 8 if c == 14441 || c == 13417 || c == 12905    # i8, i4, i2
+    return -1000
+  if n == 6
+    return -64 if c == 465508331364 && ll_load_u8_raw(p, i + 5) == 101    # double
+    return -1000
+  if n == 5
+    return -32 if c == 499850898534     # float
+    return -1000
+  return 0 if c == 1684631414       # void
+  return 128 if c == 942813545      # i128
+  return -16 if c == 1718378856     # half
+  -1000
+
+# Byte size (as `ll_type_size_align`) of a scalar type by its tag.
+-> ll_simple_ty_size(tag) (i64) i64
+  return 8 if tag == 64 || tag == 65 || tag == -64 || tag == 0
+  return 1 if tag == 8 || tag == 1
+  return 4 if tag == 32 || tag == -32
+  return 2 if tag == 16 || tag == -16
+  16
+
+# Instruction keyword spelled by the `n` lowercase bytes at `i`: 1 call, 2 load, 3 store, 4 getelementptr,
+# 5 br, 6 icmp, 7 alloca, 8 ret, 9 select, 10 unreachable, 11 tail / notail / musttail, 20 + k for
+# LL_BINOP_SYMS[k], 40 + k for LL_CAST_SYMS[k], 0 for anything else.
+-> ll_op_code(p, i, n) (i64 i64 i64) i64
+  return 0 if n < 2 || n > 13
+  c = ll_pack5(p, i, n)
+  if n == 4
+    return 1 if c == 1819042147     # call
+    return 2 if c == 1684107116     # load
+    return 6 if c == 1886217065     # icmp
+    return 27 if c == 1919447916    # lshr
+    return 28 if c == 1919447905    # ashr
+    return 29 if c == 1986618483    # sdiv
+    return 30 if c == 1986618485    # udiv
+    return 31 if c == 1835364979    # srem
+    return 32 if c == 1835364981    # urem
+    return 40 if c == 1954047347    # sext
+    return 41 if c == 1954047354    # zext
+    return 11 if c == 1818845556    # tail
+    return 0
+  if n == 3
+    return 20 if c == 6579297       # add
+    return 21 if c == 6452595       # sub
+    return 22 if c == 7107949       # mul
+    return 23 if c == 6581857       # and
+    return 25 if c == 7499640       # xor
+    return 26 if c == 7104627       # shl
+    return 8 if c == 7628146        # ret
+    return 0
+  if n == 2
+    return 24 if c == 29295         # or
+    return 5 if c == 29282          # br
+    return 0
+  if n == 5
+    return 3 if c == 435711603827   # store
+    return 42 if c == 427054953076  # trunc
+    return 51 if c == 500236120166  # fpext
+    return 0
+  d = ll_pack5(p, i + 5, n - 5)
+  if n == 13
+    return 4 if c == 465558594919 && d == 500068347237 && ll_pack5(p, i + 10, 3) == 7500912    # getelementptr
+    return 0
+  if n == 6
+    return 7 if c == 427071138913 && d == 97      # alloca
+    return 9 if c == 426903364979 && d == 116     # select
+    return 46 if c == 439956564339 && d == 112    # sitofp
+    return 47 if c == 439956564341 && d == 112    # uitofp
+    return 48 if c == 495791140966 && d == 105    # fptosi
+    return 49 if c == 504381075558 && d == 105    # fptoui
+    return 11 if c == 452606586734 && d == 108    # notail
+    return 0
+  if n == 8
+    return 43 if c == 478695157353 && d == 7500912    # inttoptr
+    return 44 if c == 474215314544 && d == 7630441    # ptrtoint
+    return 11 if c == 500169930093 && d == 7104865    # musttail
+    return 0
+  if n == 7
+    return 45 if c == 418280401250 && d == 29811      # bitcast
+    return 50 if c == 504431407206 && d == 25454      # fptrunc
+    return 0
+  if n == 11
+    return 10 if c == 418313825909 && d == 465507018851 && ll_load_u8_raw(p, i + 10) == 101    # unreachable
+  0
+
+# Index in LL_ICMP_PRED_SYMS of the predicate spelled by the `n` bytes at `i`, or -1.
+-> ll_icmp_pred_code(p, i, n) (i64 i64 i64) i64
+  return -1 if n < 2 || n > 3
+  c = ll_pack5(p, i, n)
+  if n == 2
+    return 0 if c == 29029          # eq
+    return 1 if c == 25966          # ne
+    return -1
+  return 2 if c == 7628661          # ugt
+  return 3 if c == 6645621          # uge
+  return 4 if c == 7629941          # ult
+  return 5 if c == 6646901          # ule
+  return 6 if c == 7628659          # sgt
+  return 7 if c == 6645619          # sge
+  return 8 if c == 7629939          # slt
+  return 9 if c == 6646899          # sle
+  -1
+
+# The value at `i`: `%name` or `@name` (unquoted), or a literal running to the next space or comma. Fills
+# out[o + 1 .. o + 4] and returns the position after it, or -1 for anything else.
+-> ll_scan_value(out, o, p, i, e) (i64[] i64 i64 i64 i64) i64
+  return -1 if i >= e
+  b = ll_load_u8_raw(p, i)
+  if b == 37 || b == 64
+    j = ll_ident_end(p, i + 1, e)
+    n = j - i - 1
+    return -1 if n == 0
+    icf = 0
+    if b == 64 && n >= 3 && ll_pack5(p, i + 1, 3) == 6514990      # .ic
+      if n == 3
+        icf = 1
+      elsif n >= 5 && ll_load_u8_raw(p, i + 4) == 46 && ll_load_u8_raw(p, i + 5) == 109    # .ic.m
+        icf = 1
+    out[o + 1] = b == 37 ? 1 : 3
+    out[o + 2] = i + 1
+    out[o + 3] = n
+    out[o + 4] = icf
+    return j
+  j = i
+  while j < e
+    c = ll_load_u8_raw(p, j)
+    break if c == 32 || c == 44
+    return -1 if !((c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 45 || c == 46 || c == 43)
+    j += 1
+  return -1 if j == i
+  out[o + 1] = 2
+  out[o + 2] = i
+  out[o + 3] = j - i
+  out[o + 4] = 0
+  j
+
+# `<scalar type> <value>` at `i`: the type's tag in out[o], the value as `ll_scan_value`; the position after
+# it, or -1.
+-> ll_scan_typed(out, o, p, i, e) (i64[] i64 i64 i64 i64) i64
+  j = ll_ty_run_end(p, i, e)
+  return -1 if j >= e || ll_load_u8_raw(p, j) != 32
+  tag = ll_simple_ty_tag(p, i, j - i)
+  return -1 if tag == -1000
+  out[o] = tag
+  ll_scan_value(out, o, p, j + 1, e)
+
+# `, label %name` at `i` (the comma first): the name's start and length in out[o], out[o + 1]; the position
+# after it, or -1.
+-> ll_scan_label_ref(out, o, p, i, e) (i64[] i64 i64 i64 i64) i64
+  return -1 if i >= e || ll_load_u8_raw(p, i) != 44
+  i = ll_skip_spaces(p, i + 1, e)
+  return -1 if i + 7 >= e || ll_pack5(p, i, 5) != 465557414252 || ll_load_u8_raw(p, i + 5) != 32 || ll_load_u8_raw(p, i + 6) != 37    # `label %`
+  j = ll_ident_end(p, i + 7, e)
+  return -1 if j == i + 7
+  out[o] = i + 7
+  out[o + 1] = j - i - 7
+  j
+
+# After a value at `k`: a comma, then spaces. The position of what follows, or -1 without the comma.
+-> ll_after_comma(p, k, e) (i64 i64 i64) i64
+  return -1 if k < 0 || k >= e || ll_load_u8_raw(p, k) != 44
+  ll_skip_spaces(p, k + 1, e)
+
+# Class of the instruction or label in `[s, e)` (a line's content, without quotes), filling `out` / `ca` as
+# described above; 0 when the general parser must take the line.
+-> ll_scan_inst(out, ca, p, s, e) (i64[] i64[] i64 i64 i64) i64
+  out[4] = 0
+  i = s
+  b0 = ll_load_u8_raw(p, i)
+  if ll_load_u8_raw(p, e - 1) == 58
+    # `name:`
+    j = ll_ident_end(p, s, e - 1)
+    return 0 if j != e - 1 || j == s
+    out[3] = s
+    out[4] = j - s
+    return 1
+  has_dst = 0
+  if b0 == 37
+    j = ll_ident_end(p, i + 1, e)
+    return 0 if j == i + 1 || j + 3 >= e
+    return 0 if ll_load_u8_raw(p, j) != 32 || ll_load_u8_raw(p, j + 1) != 61 || ll_load_u8_raw(p, j + 2) != 32
+    out[3] = i + 1
+    out[4] = j - i - 1
+    has_dst = 1
+    i = ll_skip_spaces(p, j + 3, e)
+  j = ll_lower_end(p, i, e)
+  return 0 if j == i || (j < e && ll_load_u8_raw(p, j) != 32)
+  opc = ll_op_code(p, i, j - i)
+  if opc == 11
+    i = ll_skip_spaces(p, j, e)
+    j = ll_lower_end(p, i, e)
+    return 0 if j == i || (j < e && ll_load_u8_raw(p, j) != 32)
+    opc = ll_op_code(p, i, j - i)
+    return 0 if opc == 11
+  return 0 if opc == 0
+  r = ll_skip_spaces(p, j, e)
+
+  if opc == 1
+    # call [preserve_mostcc] <ty> @callee|%callee(<ty> <value>, ...) [attributes]
+    if r + 16 < e && ll_pack5(p, r, 5) == 435727725168 && ll_pack5(p, r + 5, 5) == 469751920242 && ll_pack5(p, r + 10, 5) == 426870338415 && ll_load_u8_raw(p, r + 15) == 32
+      r = ll_skip_spaces(p, r + 16, e)
+    t = ll_ty_run_end(p, r, e)
+    return 0 if t >= e || ll_load_u8_raw(p, t) != 32
+    tag = ll_simple_ty_tag(p, r, t - r)
+    return 0 if tag == -1000
+    out[6] = tag
+    k = ll_scan_value(out, 8, p, t + 1, e)
+    return 0 if k < 0 || k >= e || ll_load_u8_raw(p, k) != 40 || out[9] == 2
+    nm = out[10]
+    nn = out[11]
+    out[36] = 0
+    out[37] = 0
+    if out[9] == 3
+      out[36] = 1 if nn >= 5 && ll_pack5(p, nm, 5) == 199404973164                                              # llvm.
+      out[37] = 1 if nn >= 6 && ll_pack5(p, nm + nn - 6, 5) == 469937448307 && ll_load_u8_raw(p, nm + nn - 1) == 112    # ...setjmp
+    # The argument list ends at the first `)`; a nested bracket of any kind is not a plain argument.
+    a = k + 1
+    rp = a
+    while rp < e
+      c = ll_load_u8_raw(p, rp)
+      break if c == 41
+      return 0 if c == 40 || c == 91 || c == 123 || c == 60
+      rp += 1
+    return 0 if rp >= e
+    na = 0
+    k = ll_skip_spaces(p, a, rp)
+    while k < rp
+      return 0 if na >= 96
+      k = ll_scan_typed(ca, na * 8, p, k, rp)
+      return 0 if k < 0
+      na += 1
+      k = ll_skip_spaces(p, k, rp)
+      if k < rp
+        return 0 if ll_load_u8_raw(p, k) != 44
+        k = ll_skip_spaces(p, k + 1, rp)
+        return 0 if k >= rp
+    out[7] = na
+    return 2
+
+  if opc == 2
+    # %x = load <ty>, <ty> <ptr>[, align N]
+    return 0 if has_dst == 0
+    t = ll_ty_run_end(p, r, e)
+    tag = ll_simple_ty_tag(p, r, t - r)
+    return 0 if tag == -1000
+    out[6] = tag
+    k = ll_after_comma(p, t, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 8, p, k, e)
+    return 0 if k < 0 || (k < e && ll_load_u8_raw(p, k) != 44)
+    return 3
+
+  if opc == 3
+    # store <ty> <value>, <ty> <ptr>[, align N]
+    return 0 if has_dst == 1
+    k = ll_scan_typed(out, 8, p, r, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 16, p, k, e)
+    return 0 if k < 0 || (k < e && ll_load_u8_raw(p, k) != 44)
+    return 4
+
+  if opc == 4
+    # %x = getelementptr [inbounds] [nuw] [nsw] <ty> | [N x <ty>], <ty> <base>, <ty> <index>
+    return 0 if has_dst == 0
+    if r + 9 < e && ll_pack5(p, r, 5) == 504379895401 && ll_pack5(p, r + 5, 4) == 544433262    # `inbounds `
+      r = ll_skip_spaces(p, r + 9, e)
+    if r + 4 < e && ll_pack5(p, r, 4) == 544699758     # `nuw `
+      r = ll_skip_spaces(p, r + 4, e)
+    if r + 4 < e && ll_pack5(p, r, 4) == 544699246     # `nsw `
+      r = ll_skip_spaces(p, r + 4, e)
+    stride = 0
+    t = r
+    if r < e && ll_load_u8_raw(p, r) == 91
+      # [N x <ty>]
+      t = r + 1
+      cnt = 0
+      while t < e
+        c = ll_load_u8_raw(p, t)
+        break if c < 48 || c > 57
+        return 0 if cnt > 1000000000
+        cnt = cnt * 10 + (c - 48)
+        t += 1
+      return 0 if t == r + 1 || t + 3 >= e
+      return 0 if ll_load_u8_raw(p, t) != 32 || ll_load_u8_raw(p, t + 1) != 120 || ll_load_u8_raw(p, t + 2) != 32
+      u = ll_ty_run_end(p, t + 3, e)
+      return 0 if u >= e || ll_load_u8_raw(p, u) != 93
+      tag = ll_simple_ty_tag(p, t + 3, u - t - 3)
+      return 0 if tag == -1000
+      stride = cnt * ll_simple_ty_size(tag)
+      t = u + 1
+    else
+      t = ll_ty_run_end(p, r, e)
+      tag = ll_simple_ty_tag(p, r, t - r)
+      return 0 if tag == -1000
+      stride = ll_simple_ty_size(tag)
+    out[6] = stride
+    k = ll_after_comma(p, t, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 8, p, k, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 16, p, k, e)
+    return 0 if k != e
+    return 5
+
+  if opc == 5
+    return 0 if has_dst == 1
+    if r + 7 < e && ll_pack5(p, r, 5) == 465557414252 && ll_load_u8_raw(p, r + 5) == 32
+      # br label %name
+      return 0 if ll_load_u8_raw(p, r + 6) != 37
+      k = ll_ident_end(p, r + 7, e)
+      return 0 if k != e || k == r + 7
+      out[32] = r + 7
+      out[33] = k - r - 7
+      return 6
+    # br <ty> <cond>, label %t, label %f
+    k = ll_scan_typed(out, 8, p, r, e)
+    return 0 if k < 0
+    k = ll_scan_label_ref(out, 32, p, k, e)
+    return 0 if k < 0
+    k = ll_scan_label_ref(out, 34, p, k, e)
+    return 0 if k != e
+    return 7
+
+  if opc == 6
+    # %x = icmp [samesign] <pred> <ty> <a>, <b>
+    return 0 if has_dst == 0
+    if r + 9 < e && ll_pack5(p, r, 5) == 495622906227 && ll_pack5(p, r + 5, 4) == 544106345     # `samesign `
+      r = ll_skip_spaces(p, r + 9, e)
+    j = ll_lower_end(p, r, e)
+    return 0 if j >= e || ll_load_u8_raw(p, j) != 32
+    pc = ll_icmp_pred_code(p, r, j - r)
+    return 0 if pc < 0
+    out[6] = pc
+    k = ll_skip_spaces(p, j, e)
+    k = ll_scan_typed(out, 8, p, k, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_value(out, 16, p, k, e)
+    return 0 if k != e
+    return 8
+
+  if opc >= 20 && opc < 40
+    # %x = <op> [nsw] [nuw] [exact] [disjoint] <ty> <a>, <b>
+    return 0 if has_dst == 0
+    more = 1
+    while more == 1
+      more = 0
+      j = ll_lower_end(p, r, e)
+      n = j - r
+      if j < e && ll_load_u8_raw(p, j) == 32
+        c = ll_pack5(p, r, n)
+        if n == 3 && (c == 7828334 || c == 7828846)                               # nsw, nuw
+          more = 1
+        elsif n == 5 && c == 499883538533                                        # exact
+          more = 1
+        elsif n == 8 && c == 478527318372 && ll_pack5(p, r + 5, 3) == 7630441    # disjoint
+          more = 1
+      r = ll_skip_spaces(p, j, e) if more == 1
+    k = ll_scan_typed(out, 8, p, r, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_value(out, 16, p, k, e)
+    return 0 if k != e
+    out[6] = opc - 20
+    return 9
+
+  if opc >= 40
+    # %x = <cast> <ty> <value> to <ty>
+    return 0 if has_dst == 0
+    k = ll_scan_typed(out, 8, p, r, e)
+    return 0 if k < 0 || k + 4 >= e
+    return 0 if ll_pack5(p, k, 4) != 544175136      # ` to `
+    t = ll_ty_run_end(p, k + 4, e)
+    return 0 if t != e
+    tag = ll_simple_ty_tag(p, k + 4, t - k - 4)
+    return 0 if tag == -1000
+    out[6] = opc - 40
+    out[7] = tag
+    return 10
+
+  if opc == 7
+    # %x = alloca <ty>[, align N]
+    return 0 if has_dst == 0
+    t = ll_ty_run_end(p, r, e)
+    tag = ll_simple_ty_tag(p, r, t - r)
+    return 0 if tag == -1000
+    if t < e
+      return 0 if t + 8 >= e || ll_load_u8_raw(p, t) != 44 || ll_load_u8_raw(p, t + 1) != 32
+      return 0 if ll_pack5(p, t + 2, 5) != 474181364833 || ll_load_u8_raw(p, t + 7) != 32    # `align `
+      k = t + 8
+      while k < e
+        c = ll_load_u8_raw(p, k)
+        return 0 if c < 48 || c > 57
+        k += 1
+    tot = ((ll_simple_ty_size(tag) + 7) / 8) * 8
+    out[6] = tot
+    return 11
+
+  if opc == 8
+    return 0 if has_dst == 1
+    return 12 if e - r == 4 && ll_pack5(p, r, 4) == 1684631414     # ret void
+    k = ll_scan_typed(out, 8, p, r, e)
+    return 0 if k != e
+    return 13
+
+  if opc == 9
+    # %x = select <ty> <cond>, <ty> <a>, <ty> <b>
+    return 0 if has_dst == 0
+    k = ll_scan_typed(out, 8, p, r, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 16, p, k, e)
+    k = ll_after_comma(p, k, e)
+    return 0 if k < 0
+    k = ll_scan_typed(out, 24, p, k, e)
+    return 0 if k != e
+    return 14
+
+  if opc == 10
+    return 0 if has_dst == 1 || r < e
+    return 15
+  0
+
+# The line starting at `pos`: returns the position of its newline (or `limit`), with the content bounds in
+# out[0], out[1] and the line's class in out[5] (0: empty, quoted, or not a form `ll_scan_inst` knows).
+-> ll_scan_line(out, ca, p, pos, limit) (i64[] i64[] i64 i64 i64) i64
+  i = pos
+  while i < limit
+    b = ll_load_u8_raw(p, i)
+    break if b == 10 || (b != 32 && (b < 9 || b > 13))
+    i += 1
+  s = i
+  cut = -1
+  quoted = 0
+  while i < limit
+    b = ll_load_u8_raw(p, i)
+    break if b == 10
+    if b == 34
+      quoted = 1
+    elsif cut < 0
+      if b == 59
+        cut = i
+      elsif b == 44 && i + 2 < limit && ll_load_u8_raw(p, i + 1) == 32 && ll_load_u8_raw(p, i + 2) == 33
+        cut = i
+    i += 1
+  e = cut >= 0 ? cut : i
+  while e > s
+    b = ll_load_u8_raw(p, e - 1)
+    break if b != 32 && (b < 9 || b > 13)
+    e -= 1
+  out[0] = s
+  out[1] = e
+  out[5] = 0
+  return i if quoted == 1 || e == s
+  b = ll_load_u8_raw(p, s)
+  return i if b == 59 || b == 35 || b == 125 || b == 91
+  out[5] = ll_scan_inst(out, ca, p, s, e)
+  i
+
+# Value of a scanned operand of kind `k` spelled by the `n` bytes at `at`, as `ll_parse_operand` computes it
+# for type `ty` (`icf`: the scanner saw a symbol named `.ic` / `.ic.m...`).
+-> ll_scanned_val(fn_ir, mod_info, src, src_ptr, k, at, n, icf, ty)
+  return fn_ir.get_val(src.slice(at, n), ty) if k == LLOP_VAL
+  if k == LLOP_SYM
+    sid = mod_info.intern_sym(src.slice(at, n))
+    if icf == 1 && !fn_ir.uses_ic
+      fn_ir.uses_ic = true
+      fn_ir.ic_sym_id = sid
+    return sid
+  if ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16 || ty == LLTY_I128
+    return ll_parse_operand(fn_ir, mod_info, src.slice(at, n), ty)[1]
+  ll_parse_i64_raw(src_ptr, at, n)
+
+# The instruction `ll_scan_line` just classified as `cls` (its operands are in LL_SC / LL_CA), built the way the
+# general code in `ll_parse_function_text` builds it: the same values, blocks and symbols are looked up or
+# created in the same order, so both paths number them alike.
+-> ll_build_scanned_inst(fn_ir, mod_info, src, src_ptr, cls)
+  dst_id = -1
+  dst_id = fn_ir.get_val(src.slice(LL_SC[3], LL_SC[4]), 64) if LL_SC[4] > 0
+
+  if cls == LLSC_CALL
+    c_ret_ty = LL_SC[6]
+    cal_k = LL_SC[9]
+    is_intr = LL_SC[36] == 1
+    cnm = nil
+    va_fixed = -1
+    if cal_k == LLOP_SYM && !is_intr
+      cnm = src.slice(LL_SC[10], LL_SC[11])
+      vf_decl = mod_info.vararg_fixed[cnm]
+      va_fixed = vf_decl if vf_decl != nil
+    fn_ir.val_tys[dst_id] = c_ret_ty if dst_id >= 0
+    na = LL_SC[7]
+    c_args = []
+    if na > 0
+      c_args = Array.new(na, nil)
+      ai = 0
+      while ai < na
+        o = ai * 8
+        aty = LL_CA[o]
+        ak = LL_CA[o + 1]
+        c_args[ai] = [aty, ak, ll_scanned_val(fn_ir, mod_info, src, src_ptr, ak, LL_CA[o + 2], LL_CA[o + 3], LL_CA[o + 4], aty)]
+        ai += 1
+    if is_intr
+      ins = LLInst.new(:intrinsic, dst_id, c_ret_ty)
+      ins.pred = src.slice(LL_SC[10] + 5, LL_SC[11] - 5)
+      ins.extra = c_args
+      return ins
+    cv = 0
+    if cal_k == LLOP_SYM
+      if LL_SC[37] == 1 && (cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp")
+        fn_ir.has_returns_twice = true
+      cv = mod_info.intern_sym(cnm)
+      if LL_SC[12] == 1 && !fn_ir.uses_ic
+        fn_ir.uses_ic = true
+        fn_ir.ic_sym_id = cv
+    else
+      cv = fn_ir.get_val(src.slice(LL_SC[10], LL_SC[11]), LLTY_PTR)
+    ins = LLInst.new(:call, dst_id, c_ret_ty)
+    ins.ty2 = va_fixed
+    ins.k0 = cal_k; ins.v0 = cv
+    ins.extra = c_args
+    return ins
+
+  if cls == LLSC_LOAD
+    pv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    l_ty = LL_SC[6]
+    fn_ir.val_tys[dst_id] = l_ty
+    ins = LLInst.new(:load, dst_id, l_ty)
+    ins.k0 = LL_SC[9]; ins.v0 = pv
+    return ins
+
+  if cls == LLSC_STORE
+    # The pointer first, then the value.
+    pv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[17], LL_SC[18], LL_SC[19], LL_SC[20], LL_SC[16])
+    vv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    ins = LLInst.new(:store, -1, LL_SC[8])
+    ins.k0 = LL_SC[9]; ins.v0 = vv
+    ins.k1 = LL_SC[17]; ins.v1 = pv
+    return ins
+
+  if cls == LLSC_GEP
+    bv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    iv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[17], LL_SC[18], LL_SC[19], LL_SC[20], LL_SC[16])
+    stride = LL_SC[6]
+    fn_ir.val_tys[dst_id] = LLTY_PTR
+    ins = LLInst.new(:gep, dst_id, LLTY_PTR)
+    ins.k0 = LL_SC[9]; ins.v0 = bv
+    if LL_SC[17] == LLOP_IMM
+      ins.v1 = iv * stride
+    else
+      ins.extra = [[LL_SC[17], iv, stride]]
+    return ins
+
+  if cls == LLSC_BR
+    ins = LLInst.new(:br, -1, LLTY_VOID)
+    ins.v0 = fn_ir.get_block(src.slice(LL_SC[32], LL_SC[33]))
+    return ins
+
+  if cls == LLSC_COND_BR
+    cv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    ins = LLInst.new(:cond_br, -1, LLTY_I1)
+    ins.k0 = LL_SC[9]; ins.v0 = cv
+    ins.v1 = fn_ir.get_block(src.slice(LL_SC[32], LL_SC[33]))
+    ins.v2 = fn_ir.get_block(src.slice(LL_SC[34], LL_SC[35]))
+    return ins
+
+  if cls == LLSC_ICMP || cls == LLSC_BINOP
+    aty = LL_SC[8]
+    av = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], aty)
+    bv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[17], LL_SC[18], LL_SC[19], LL_SC[20], aty)
+    ins = nil
+    if cls == LLSC_ICMP
+      fn_ir.val_tys[dst_id] = LLTY_I1
+      ins = LLInst.new(:icmp, dst_id, aty)
+      ins.pred = LL_ICMP_PRED_SYMS[LL_SC[6]]
+    else
+      fn_ir.val_tys[dst_id] = aty
+      ins = LLInst.new(LL_BINOP_SYMS[LL_SC[6]], dst_id, aty)
+    ins.k0 = LL_SC[9]; ins.v0 = av
+    ins.k1 = LL_SC[17]; ins.v1 = bv
+    return ins
+
+  if cls == LLSC_CAST
+    dst_ty = LL_SC[7]
+    sv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    fn_ir.val_tys[dst_id] = dst_ty
+    ins = LLInst.new(LL_CAST_SYMS[LL_SC[6]], dst_id, dst_ty)
+    ins.ty2 = LL_SC[8]
+    ins.k0 = LL_SC[9]; ins.v0 = sv
+    return ins
+
+  if cls == LLSC_ALLOCA
+    off = fn_ir.alloca_bytes
+    fn_ir.alloca_bytes = off + LL_SC[6]
+    fn_ir.val_tys[dst_id] = LLTY_PTR
+    ins = LLInst.new(:alloca, dst_id, LLTY_PTR)
+    ins.v0 = off
+    return ins
+
+  if cls == LLSC_RET
+    rv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    ins = LLInst.new(:ret, -1, LL_SC[8])
+    ins.k0 = LL_SC[9]; ins.v0 = rv
+    return ins
+
+  if cls == LLSC_SELECT
+    cv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[9], LL_SC[10], LL_SC[11], LL_SC[12], LL_SC[8])
+    tty = LL_SC[16]
+    tv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[17], LL_SC[18], LL_SC[19], LL_SC[20], tty)
+    fv = ll_scanned_val(fn_ir, mod_info, src, src_ptr, LL_SC[25], LL_SC[26], LL_SC[27], LL_SC[28], LL_SC[24])
+    fn_ir.val_tys[dst_id] = tty
+    ins = LLInst.new(:select, dst_id, tty)
+    ins.k0 = LL_SC[9]; ins.v0 = cv
+    ins.k1 = LL_SC[17]; ins.v1 = tv
+    ins.k2 = LL_SC[25]; ins.v2 = fv
+    return ins
+
+  return LLInst.new(:ret_void, -1, LLTY_VOID) if cls == LLSC_RET_VOID
+  LLInst.new(:unreachable, -1, LLTY_VOID)
+
+# The parse of a function for its own compile (the backends' per-function loop calls this once per function).
+# When the inliner has parsed the function before as a callee, that parse left a pristine copy here
+# (`ll_parse_callee`), and the text is not parsed a second time.
+-> ll_parse_function(src, src_ptr, mod_info, span, assign_slots = true)
+  st = mod_info.parsed_stash
+  pre = st[span[1]]
+  st[span[1]] = :compiled
+  fn_ir = (pre != nil && pre != :compiled) ? pre : ll_parse_function_text(src, src_ptr, mod_info, span, false)
+  if assign_slots
+    ll_assign_stack_slots(fn_ir)
+  else
+    fn_ir.pristine = true
+  fn_ir
+
+# The parse of a function the inliner wants as a callee (the caller simplifies and caches the result). Unless
+# the function has been compiled already, a deep copy of the parse is kept for `ll_parse_function`: a parse is
+# a pure function of the text once the function's symbols are interned, which the first parse does.
+-> ll_parse_callee(src, src_ptr, mod_info, span)
+  st = mod_info.parsed_stash
+  pre = st[span[1]]
+  if pre == :compiled
+    # Compiled first: its compile may have left a copy of its parse.
+    kept = mod_info.callee_stash[span[1]]
+    return ll_parse_function_text(src, src_ptr, mod_info, span, false) if kept == nil
+    mod_info.callee_stash.delete(span[1])
+    return kept
+  return pre.clone_parsed() if pre != nil
+  cal = ll_parse_function_text(src, src_ptr, mod_info, span, false)
+  st[span[1]] = cal.clone_parsed()
+  cal
+
 # Parse a single function from its byte span `[hdr_line, body_start, body_end]` into `LLFunc`,
 # and optionally compute compact linear-scan stack slot assignments (`assign_slots = true`).
--> ll_parse_function(src, src_ptr, mod_info, span, assign_slots = true)
+-> ll_parse_function_text(src, src_ptr, mod_info, span, assign_slots = true)
   hdr = span[0]
   b_start = span[1]
   b_end = span[2]
@@ -1902,7 +2885,28 @@ LLSYM_TLS      = 4
   fn_ir.vec_lanes = {} if scalarize_vecs
 
   pos = b_start
+  fast = LL_FAST_PARSE && !scalarize_vecs
   while pos < b_end
+    if fast
+      # The common plain forms, straight from the bytes (see `ll_scan_line`); every other line falls through.
+      nl = ll_scan_line(LL_SC, LL_CA, src_ptr, pos, b_end)
+      cls = LL_SC[5]
+      if cls != 0
+        pos = nl + 1
+        if cls == LLSC_LABEL
+          lbl_nm = src.slice(LL_SC[3], LL_SC[4])
+          if !has_explicit_first_label && cur_blk.insts.size() == 0 && cur_blk.phis.size() == 0
+            has_explicit_first_label = true
+            fn_ir.blk_map[lbl_nm] = 0
+            cur_blk.name = lbl_nm
+          else
+            has_explicit_first_label = true
+            cur_blk_id = fn_ir.get_block(lbl_nm)
+            cur_blk = fn_ir.blocks[cur_blk_id]
+          next
+        has_explicit_first_label = true
+        cur_blk.insts.push(ll_build_scanned_inst(fn_ir, mod_info, src, src_ptr, cls))
+        next
     nl = ll_find_nl(src_ptr, pos, b_end)
     llen = nl - pos
     llen -= 1 if llen > 0 && src.byte_at(pos + llen - 1) == 13
@@ -2625,27 +3629,19 @@ LLSYM_TLS      = 4
 # Successor `i` of the block ending in `term` (nil for an empty block), or -1 past the last one.
 -> ll_term_succ(term, i)
   return -1 if term == nil
-  op = term.op
-  if op == :br
-    return i == 0 ? term.v0 : -1
-  if op == :cond_br
-    return term.v1 if i == 0
-    return i == 1 ? term.v2 : -1
-  if op == :switch
-    return term.v1 if i == 0
-    return i <= term.extra.size() ? term.extra[i - 1][1] : -1
-  -1
+  term.succ_at(i)
 
 # Dominator tree of the CFG rooted at block 0 (Cooper, Harvey & Kennedy, "A Simple, Fast Dominance
 # Algorithm"), returned as DFS entry/exit numbers of the tree: `a` dominates `b` iff
 # `tin[a] <= tin[b] && tout[b] <= tout[a]`. Blocks unreachable from 0 get `tin == -1`. `preds` must
 # list every reachable predecessor of each reachable block; successors come from the terminators.
 -> ll_dom_tree_intervals(fn_ir, preds)
-  nb = fn_ir.blocks.size()
+  blocks = fn_ir.blocks
+  nb = blocks.size()
   terms = Array.new(nb, nil)
   bi = 0
   while bi < nb
-    bis = fn_ir.blocks[bi].insts
+    bis = blocks[bi].insts
     terms[bi] = bis.size() > 0 ? bis[bis.size() - 1] : nil
     bi += 1
   po = Array.new(nb, -1)
@@ -2740,7 +3736,9 @@ LLSYM_TLS      = 4
 #     directly into hardware registers (`R_X19..R_X26` / `R_D8..R_D15` on ARM64, `RBX, R12..R14` on x86_64)!
 -> ll_assign_stack_slots(fn_ir)
   nv = fn_ir.n_vals
-  nb = fn_ir.blocks.size()
+  blocks = fn_ir.blocks
+  val_tys = fn_ir.val_tys
+  nb = blocks.size()
   def_blk = Array.new(nv, -1)
   last_use = Array.new(nv, -1)
   pinned = Array.new(nv, false)
@@ -2756,24 +3754,30 @@ LLSYM_TLS      = 4
   back_edges = []
   bi = 0
   while bi < nb
-    blk = fn_ir.blocks[bi]
-    if blk.insts.size() > 0
-      term = blk.insts[blk.insts.size() - 1]
-      if term.op == :br
-        preds[term.v0].push(bi)
-        back_edges.push([bi, term.v0]) if term.v0 > 0 && term.v0 <= bi
-      elsif term.op == :cond_br
-        preds[term.v1].push(bi)
-        back_edges.push([bi, term.v1]) if term.v1 > 0 && term.v1 <= bi
-        if term.v2 != term.v1
-          preds[term.v2].push(bi)
-          back_edges.push([bi, term.v2]) if term.v2 > 0 && term.v2 <= bi
-      elsif term.op == :switch
-        preds[term.v1].push(bi)
-        back_edges.push([bi, term.v1]) if term.v1 > 0 && term.v1 <= bi
+    bis = blocks[bi].insts
+    if bis.size() > 0
+      term = bis[bis.size() - 1]
+      t_op = term.op
+      if t_op == :br
+        t0 = term.v0
+        preds[t0].push(bi)
+        back_edges.push([bi, t0]) if t0 > 0 && t0 <= bi
+      elsif t_op == :cond_br
+        t1 = term.v1
+        t2 = term.v2
+        preds[t1].push(bi)
+        back_edges.push([bi, t1]) if t1 > 0 && t1 <= bi
+        if t2 != t1
+          preds[t2].push(bi)
+          back_edges.push([bi, t2]) if t2 > 0 && t2 <= bi
+      elsif t_op == :switch
+        t1 = term.v1
+        preds[t1].push(bi)
+        back_edges.push([bi, t1]) if t1 > 0 && t1 <= bi
+        cases = term.extra
         ci = 0
-        while ci < term.extra.size()
-          sb = term.extra[ci][1]
+        while ci < cases.size()
+          sb = cases[ci][1]
           preds[sb].push(bi)
           back_edges.push([bi, sb]) if sb > 0 && sb <= bi
           ci += 1
@@ -2833,15 +3837,9 @@ LLSYM_TLS      = 4
   blk_is_cold = Array.new(nb, false)
   bi = 0
   while bi < nb
-    blk = fn_ir.blocks[bi]
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      if ins.op == :unreachable
-        blk_is_cold[bi] = true
-      elsif ins.op == :call || ins.op == :frem
-        blk_has_call[bi] = true
-      ii += 1
+    ccf = blocks[bi].cold_call_flags()
+    blk_is_cold[bi] = true if (ccf & 1) != 0
+    blk_has_call[bi] = true if (ccf & 2) != 0
     bi += 1
 
   blk_w = Array.new(nb, 1)
@@ -2853,7 +3851,7 @@ LLSYM_TLS      = 4
       is_cold_arm = false
       if blk_has_call[bi] && preds[bi].size() == 1
         p = preds[bi][0]
-        pblk = fn_ir.blocks[p]
+        pblk = blocks[p]
         if pblk.insts.size() > 0
           pt = pblk.insts[pblk.insts.size() - 1]
           if pt.op == :cond_br
@@ -2878,48 +3876,61 @@ LLSYM_TLS      = 4
   ic_sid = fn_ir.ic_sym_id
   ic_live = false
   max_phis_in_blk = 0
+  ubuf = [0, 0, 0, 0]   # the values one instruction uses (`LLInst#collect_val_uses`)
   bi = 0
   while bi < nb
-    blk = fn_ir.blocks[bi]
+    blk = blocks[bi]
     uw = blk_w[bi]
-    np = blk.phis.size()
+    phis = blk.phis
+    np = phis.size()
     max_phis_in_blk = np if np > max_phis_in_blk
     pi = 0
     while pi < np
-      ph = blk.phis[pi]
-      pinned[ph.dst] = true
-      def_blk[ph.dst] = bi
-      w_uses[ph.dst] = w_uses[ph.dst] + uw
+      ph = phis[pi]
+      pd = ph.dst
+      pinned[pd] = true
+      def_blk[pd] = bi
+      w_uses[pd] = w_uses[pd] + uw
       prs = ph.extra
       k = 0
       while k < prs.size()
-        if prs[k][1] == LLOP_VAL
-          u = prs[k][2]
+        pr = prs[k]
+        if pr[1] == LLOP_VAL
+          u = pr[2]
           pinned[u] = true
           uses[u] = uses[u] + 1
-          w_uses[u] = w_uses[u] + blk_w[prs[k][0]]
+          w_uses[u] = w_uses[u] + blk_w[pr[0]]
           if do_coal
             ub = use_blks[u]
             if ub == nil
               ub = []; use_blks[u] = ub
-            ub.push(prs[k][0])
-        elsif prs[k][1] == LLOP_SYM && prs[k][2] == ic_sid
+            ub.push(pr[0])
+        elsif pr[1] == LLOP_SYM && pr[2] == ic_sid
           ic_live = true
         k += 1
       pi += 1
 
+    insts = blk.insts
+    n_in = insts.size()
     ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
+    while ii < n_in
+      ins = insts[ii]
       d = ins.dst
       if d >= 0
+        is_alloca = ins.op == :alloca
         def_blk[d] = bi
-        w_uses[d] = w_uses[d] + uw if uw >= 32 && ins.op != :alloca
-        vt = fn_ir.val_tys[d]
-        if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D || vt == LLTY_HFA4D || ins.op == :alloca
+        w_uses[d] = w_uses[d] + uw if uw >= 32 && !is_alloca
+        vt = val_tys[d]
+        if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D || vt == LLTY_HFA4D || is_alloca
           pinned[d] = true
-      if ins.k0 == LLOP_VAL
-        u = ins.v0
+      # Every value operand counts as a use; one defined in another block pins the value to its own slot.
+      nu = ins.collect_val_uses(ubuf, ic_sid)
+      if nu < 0
+        ic_live = true
+        nu = -1 - nu
+      ui = 0
+      while ui < nu
+        u = ubuf[ui]
         uses[u] = uses[u] + 1
         w_uses[u] = w_uses[u] + uw
         if def_blk[u] != bi
@@ -2931,101 +3942,7 @@ LLSYM_TLS      = 4
             ub.push(bi)
         else
           last_use[u] = ii
-      elsif ins.k0 == LLOP_SYM && ins.v0 == ic_sid
-        ic_live = true
-      if ins.k1 == LLOP_VAL
-        u = ins.v1
-        uses[u] = uses[u] + 1
-        w_uses[u] = w_uses[u] + uw
-        if def_blk[u] != bi
-          pinned[u] = true
-          if do_coal
-            ub = use_blks[u]
-            if ub == nil
-              ub = []; use_blks[u] = ub
-            ub.push(bi)
-        else
-          last_use[u] = ii
-      elsif ins.k1 == LLOP_SYM && ins.v1 == ic_sid
-        ic_live = true
-      if ins.k2 == LLOP_VAL
-        u = ins.v2
-        uses[u] = uses[u] + 1
-        w_uses[u] = w_uses[u] + uw
-        if def_blk[u] != bi
-          pinned[u] = true
-          if do_coal
-            ub = use_blks[u]
-            if ub == nil
-              ub = []; use_blks[u] = ub
-            ub.push(bi)
-        else
-          last_use[u] = ii
-      elsif ins.k2 == LLOP_SYM && ins.v2 == ic_sid
-        ic_live = true
-      if ins.extra != nil
-        op = ins.op
-        if op == :call || op == :intrinsic
-          ai = 0
-          while ai < ins.extra.size()
-            ca = ins.extra[ai]
-            if ca[1] == LLOP_VAL
-              u = ca[2]
-              uses[u] = uses[u] + 1
-              w_uses[u] = w_uses[u] + uw
-              if def_blk[u] != bi
-                pinned[u] = true
-                if do_coal
-                  ub = use_blks[u]
-                  if ub == nil
-                    ub = []; use_blks[u] = ub
-                  ub.push(bi)
-              else
-                last_use[u] = ii
-            elsif ca[1] == LLOP_SYM && ca[2] == ic_sid
-              ic_live = true
-            ai += 1
-        elsif op == :call_asm
-          aargs = ins.extra[1]
-          ai = 0
-          while ai < aargs.size()
-            ca = aargs[ai]
-            if ca[1] == LLOP_VAL
-              u = ca[2]
-              uses[u] = uses[u] + 1
-              w_uses[u] = w_uses[u] + uw
-              if def_blk[u] != bi
-                pinned[u] = true
-                if do_coal
-                  ub = use_blks[u]
-                  if ub == nil
-                    ub = []; use_blks[u] = ub
-                  ub.push(bi)
-              else
-                last_use[u] = ii
-            elsif ca[1] == LLOP_SYM && ca[2] == ic_sid
-              ic_live = true
-            ai += 1
-        elsif op == :gep
-          ai = 0
-          while ai < ins.extra.size()
-            st = ins.extra[ai]
-            if st[0] == LLOP_VAL
-              u = st[1]
-              uses[u] = uses[u] + 1
-              w_uses[u] = w_uses[u] + uw
-              if def_blk[u] != bi
-                pinned[u] = true
-                if do_coal
-                  ub = use_blks[u]
-                  if ub == nil
-                    ub = []; use_blks[u] = ub
-                  ub.push(bi)
-              else
-                last_use[u] = ii
-            elsif st[0] == LLOP_SYM && st[1] == ic_sid
-              ic_live = true
-            ai += 1
+        ui += 1
       ii += 1
     bi += 1
 
@@ -3045,7 +3962,7 @@ LLSYM_TLS      = 4
   vi = 0
   while vi < nv
     if pinned[vi]
-      vt = fn_ir.val_tys[vi]
+      vt = val_tys[vi]
       sz = vt == LLTY_HFA4D ? 32 : ((vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D) ? 16 : 8)
       if sz >= 16
         cur_off = ((cur_off + 15) / 16) * 16
@@ -3130,18 +4047,16 @@ LLSYM_TLS      = 4
   c_pref = [0]   # reused across blocks; entries past this block's `n_in` are never read
   bi = 0
   while bi < nb
-    blk = fn_ir.blocks[bi]
-    n_in = blk.insts.size()
+    blk = blocks[bi]
+    insts = blk.insts
+    n_in = insts.size()
     # Prefix count of instructions in `blk` that clobber caller-saved `R_X13..R_X15`
     while c_pref.size() < n_in + 1
       c_pref.push(0)
     c_pref[0] = 0
     ii = 0
     while ii < n_in
-      ins = blk.insts[ii]
-      op = ins.op
-      clob = (op == :call || op == :call_asm || op == :frem || op == :intrinsic || op == :atomicrmw || op == :cmpxchg || op == :fence || ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64 || ins.ty == LLTY_HFA2D || ins.ty == LLTY_HFA4D)
-      c_pref[ii + 1] = c_pref[ii] + (clob ? 1 : 0)
+      c_pref[ii + 1] = c_pref[ii] + (insts[ii].clobbers_scratch_regs?() ? 1 : 0)
       ii += 1
 
     free_fg = []
@@ -3163,10 +4078,9 @@ LLSYM_TLS      = 4
     release_f = nil
     ii = 0
     while ii < n_in
-      ins = blk.insts[ii]
-      d = ins.dst
+      d = insts[ii].dst
       if d >= 0 && !pinned[d]
-        vt = fn_ir.val_tys[d]
+        vt = val_tys[d]
         is_f = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         lu = last_use[d]
         if is_f
@@ -3196,7 +4110,7 @@ LLSYM_TLS      = 4
           # Can `d` live in a zero-cost caller-saved `fast_pool_g` register (`R_X13..R_X15, R_X8`)?
           def_clob = (c_pref[ii + 1] > c_pref[ii])
           mid_clob = (lu > ii + 1) ? (c_pref[lu] > c_pref[ii + 1]) : false
-          end_clob = (lu > ii && lu < n_in) ? (blk.insts[lu].ty == LLTY_I128 || blk.insts[lu].op == :call_asm || (blk.insts[lu].op == :call && blk.insts[lu].k0 != LLOP_SYM)) : false
+          end_clob = (lu > ii && lu < n_in) ? insts[lu].clobbers_operand_regs?() : false
           use_fast = !def_clob && !mid_clob && !end_clob && (free_fg.size() > 0 || fast_pool_g.size() < 4)
           if use_fast
             sl = 0

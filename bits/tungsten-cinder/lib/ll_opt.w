@@ -33,30 +33,37 @@ use ./opt_config
 
 -> ll_count_func_insts(fn_ir)
   tot = 0
+  blocks = fn_ir.blocks
+  nb = blocks.size()
   bi = 0
-  while bi < fn_ir.blocks.size()
-    tot += fn_ir.blocks[bi].phis.size() + fn_ir.blocks[bi].insts.size()
+  while bi < nb
+    tot += blocks[bi].n_insts()
     bi += 1
   tot
 
++ LLInst
+  # No side effect and no dependence on memory: safe to drop when unused, to hoist, to merge with an equal one.
+  -> pure?
+    op = @op
+    return true if op == :copy || op == :gep || op == :umulh
+    return true if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
+    return true if op == :shl || op == :ashr || op == :lshr
+    return true if op == :fadd || op == :fsub || op == :fmul || op == :fdiv
+    return true if op == :icmp || op == :fcmp || op == :select
+    return true if op == :sext || op == :zext || op == :trunc || op == :inttoptr || op == :ptrtoint || op == :bitcast
+    return true if op == :sitofp || op == :uitofp || op == :fptosi || op == :fptoui || op == :fptrunc || op == :fpext
+    return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
+    if op == :intrinsic
+      intr = @pred
+      return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "cttz.i32" || intr == "ctlz.i32" || intr == "cttz.i8"
+      return true if intr == "sqrt.f64" || intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64" || intr == "minimum.f64" || intr == "maximum.f64"
+      return true if intr == "sqrt.f32" || intr == "fmuladd.f32" || intr == "fma.f32" || intr == "fabs.f32" || intr == "ceil.f32" || intr == "floor.f32" || intr == "trunc.f32" || intr == "round.f32" || intr == "roundeven.f32" || intr == "minimum.f32" || intr == "maximum.f32"
+      return true if intr == "fshl.i64" || intr == "fshr.i64" || intr == "fshl.i32" || intr == "fshr.i32"
+      return true if intr.starts_with?("fptosi.sat.") || intr.starts_with?("fptoui.sat.")
+    false
+
 -> ll_is_pure_inst?(ins)
-  op = ins.op
-  return true if op == :copy || op == :gep || op == :umulh
-  return true if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
-  return true if op == :shl || op == :ashr || op == :lshr
-  return true if op == :fadd || op == :fsub || op == :fmul || op == :fdiv
-  return true if op == :icmp || op == :fcmp || op == :select
-  return true if op == :sext || op == :zext || op == :trunc || op == :inttoptr || op == :ptrtoint || op == :bitcast
-  return true if op == :sitofp || op == :uitofp || op == :fptosi || op == :fptoui || op == :fptrunc || op == :fpext
-  return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
-  if op == :intrinsic
-    intr = ins.pred
-    return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "cttz.i32" || intr == "ctlz.i32" || intr == "cttz.i8"
-    return true if intr == "sqrt.f64" || intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64" || intr == "minimum.f64" || intr == "maximum.f64"
-    return true if intr == "sqrt.f32" || intr == "fmuladd.f32" || intr == "fma.f32" || intr == "fabs.f32" || intr == "ceil.f32" || intr == "floor.f32" || intr == "trunc.f32" || intr == "round.f32" || intr == "roundeven.f32" || intr == "minimum.f32" || intr == "maximum.f32"
-    return true if intr == "fshl.i64" || intr == "fshr.i64" || intr == "fshl.i32" || intr == "fshr.i32"
-    return true if intr.starts_with?("fptosi.sat.") || intr.starts_with?("fptoui.sat.")
-  false
+  ins.pure?()
 
 -> ll_types_inline_compat?(actual_ty, formal_ty)
   return true if actual_ty == formal_ty
@@ -110,114 +117,195 @@ use ./opt_config
     ki += 1
   has
 
+# The walks below visit every operand of every instruction. They are methods of the IR classes because a
+# method reads its own fields directly, while `ins.k0` from outside is a dispatched call: one call per
+# instruction instead of one per field.
++ LLInst
+  # `ll_apply_subst_to_func` for one instruction (not a PHI): each value operand with an entry in `subst` becomes
+  # what it resolves to. `has` is the membership filter over the value ids `[0, n)`.
+  -> apply_subst(subst, has, n)
+    if @k0 == LLOP_VAL
+      v = @v0
+      if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+        r0 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+        @k0 = r0[0]; @v0 = r0[1]
+    if @k1 == LLOP_VAL
+      v = @v1
+      if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+        r1 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+        @k1 = r1[0]; @v1 = r1[1]
+    if @k2 == LLOP_VAL
+      v = @v2
+      if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+        r2 = ll_resolve_val_subst(subst, LLOP_VAL, v)
+        @k2 = r2[0]; @v2 = r2[1]
+    ex = @extra
+    if ex != nil
+      op = @op
+      if op == :call || op == :intrinsic || op == :call_asm
+        cas = op == :call_asm ? ex[1] : ex
+        na = cas.size()
+        ai = 0
+        while ai < na
+          ca = cas[ai]
+          if ca[1] == LLOP_VAL
+            v = ca[2]
+            if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+              ra = ll_resolve_val_subst(subst, LLOP_VAL, v)
+              ca[1] = ra[0]; ca[2] = ra[1]
+          ai += 1
+      elsif op == :gep
+        na = ex.size()
+        ai = 0
+        while ai < na
+          st = ex[ai]
+          if st[0] == LLOP_VAL
+            v = st[1]
+            if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
+              rg = ll_resolve_val_subst(subst, LLOP_VAL, v)
+              st[0] = rg[0]; st[1] = rg[1]
+          ai += 1
+    nil
+
+  # The same for the incoming values of a PHI.
+  -> apply_subst_phi(subst, has, n)
+    prs = @extra
+    np = prs.size()
+    j = 0
+    while j < np
+      pr = prs[j]
+      if pr[1] == LLOP_VAL
+        pv = pr[2]
+        if (pv >= 0 && pv < n) ? has[pv] : (subst[pv] != nil)
+          r = ll_resolve_val_subst(subst, pr[1], pv)
+          pr[1] = r[0]; pr[2] = r[1]
+      j += 1
+    nil
+
+  # Rewrite the three direct operands through `subst` (the forward substitution the folding passes build as
+  # they go).
+  -> resolve_ops(subst)
+    if @k0 == LLOP_VAL && subst[@v0] != nil
+      r0 = ll_resolve_val_subst(subst, LLOP_VAL, @v0)
+      @k0 = r0[0]; @v0 = r0[1]
+    if @k1 == LLOP_VAL && subst[@v1] != nil
+      r1 = ll_resolve_val_subst(subst, LLOP_VAL, @v1)
+      @k1 = r1[0]; @v1 = r1[1]
+    if @k2 == LLOP_VAL && subst[@v2] != nil
+      r2 = ll_resolve_val_subst(subst, LLOP_VAL, @v2)
+      @k2 = r2[0]; @v2 = r2[1]
+    nil
+
+  # A pure instruction whose value nobody uses (`uses`: use count per value).
+  -> dead_pure?(uses)
+    @dst >= 0 && uses[@dst] <= 0 && pure?()
+
+  # `ll_count_uses` for one instruction (not a PHI): one more use for each value operand.
+  -> add_uses(uses)
+    uses[@v0] = uses[@v0] + 1 if @k0 == LLOP_VAL
+    uses[@v1] = uses[@v1] + 1 if @k1 == LLOP_VAL
+    uses[@v2] = uses[@v2] + 1 if @k2 == LLOP_VAL
+    ex = @extra
+    if ex != nil
+      op = @op
+      if op == :call || op == :intrinsic || op == :call_asm
+        cas = op == :call_asm ? ex[1] : ex
+        na = cas.size()
+        ai = 0
+        while ai < na
+          ca = cas[ai]
+          uses[ca[2]] = uses[ca[2]] + 1 if ca[1] == LLOP_VAL
+          ai += 1
+      elsif op == :gep
+        na = ex.size()
+        ai = 0
+        while ai < na
+          st = ex[ai]
+          uses[st[1]] = uses[st[1]] + 1 if st[0] == LLOP_VAL
+          ai += 1
+    nil
+
+  # The same for the incoming values of a PHI.
+  -> add_phi_uses(uses)
+    prs = @extra
+    np = prs.size()
+    j = 0
+    while j < np
+      pr = prs[j]
+      uses[pr[2]] = uses[pr[2]] + 1 if pr[1] == LLOP_VAL
+      j += 1
+    nil
+
++ LLBlock
+  -> apply_subst(subst, has, n)
+    np = @phis.size()
+    i = 0
+    while i < np
+      @phis[i].apply_subst_phi(subst, has, n)
+      i += 1
+    ni = @insts.size()
+    i = 0
+    while i < ni
+      @insts[i].apply_subst(subst, has, n)
+      i += 1
+    nil
+
+  -> add_uses(uses)
+    np = @phis.size()
+    i = 0
+    while i < np
+      @phis[i].add_phi_uses(uses)
+      i += 1
+    ni = @insts.size()
+    i = 0
+    while i < ni
+      @insts[i].add_uses(uses)
+      i += 1
+    nil
+
+  # Record this block (`bi`) as the defining block of each value its PHIs and instructions define, and, in
+  # `defs` (when given), the defining instruction of each non-PHI value.
+  -> note_defs(bi, def_blk, defs)
+    np = @phis.size()
+    i = 0
+    while i < np
+      d = @phis[i].dst
+      def_blk[d] = bi if d >= 0
+      i += 1
+    ni = @insts.size()
+    i = 0
+    while i < ni
+      ins = @insts[i]
+      d = ins.dst
+      if d >= 0
+        def_blk[d] = bi
+        defs[d] = ins if defs != nil
+      i += 1
+    nil
+
+  # PHIs plus instructions.
+  -> n_insts
+    @phis.size() + @insts.size()
+
 -> ll_apply_subst_to_func(fn_ir, subst)
   return nil if subst.size() == 0
   n = fn_ir.n_vals
   has = ll_subst_filter(subst, n)
+  blocks = fn_ir.blocks
+  nb = blocks.size()
   bi = 0
-  while bi < fn_ir.blocks.size()
-    blk = fn_ir.blocks[bi]
-    pi = 0
-    while pi < blk.phis.size()
-      prs = blk.phis[pi].extra
-      j = 0
-      while j < prs.size()
-        pr = prs[j]
-        if pr[1] == LLOP_VAL
-          pv = pr[2]
-          if (pv >= 0 && pv < n) ? has[pv] : (subst[pv] != nil)
-            r = ll_resolve_val_subst(subst, pr[1], pv)
-            pr[1] = r[0]; pr[2] = r[1]
-        j += 1
-      pi += 1
-
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      if ins.k0 == LLOP_VAL
-        v = ins.v0
-        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
-          r0 = ll_resolve_val_subst(subst, LLOP_VAL, v)
-          ins.k0 = r0[0]; ins.v0 = r0[1]
-      if ins.k1 == LLOP_VAL
-        v = ins.v1
-        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
-          r1 = ll_resolve_val_subst(subst, LLOP_VAL, v)
-          ins.k1 = r1[0]; ins.v1 = r1[1]
-      if ins.k2 == LLOP_VAL
-        v = ins.v2
-        if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
-          r2 = ll_resolve_val_subst(subst, LLOP_VAL, v)
-          ins.k2 = r2[0]; ins.v2 = r2[1]
-      ex = ins.extra
-      if ex != nil
-        op = ins.op
-        if op == :call || op == :intrinsic || op == :call_asm
-          cas = op == :call_asm ? ex[1] : ex
-          ai = 0
-          while ai < cas.size()
-            ca = cas[ai]
-            if ca[1] == LLOP_VAL
-              v = ca[2]
-              if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
-                ra = ll_resolve_val_subst(subst, LLOP_VAL, v)
-                ca[1] = ra[0]; ca[2] = ra[1]
-            ai += 1
-        elsif op == :gep
-          ai = 0
-          while ai < ex.size()
-            st = ex[ai]
-            if st[0] == LLOP_VAL
-              v = st[1]
-              if (v >= 0 && v < n) ? has[v] : (subst[v] != nil)
-                rg = ll_resolve_val_subst(subst, LLOP_VAL, v)
-                st[0] = rg[0]; st[1] = rg[1]
-            ai += 1
-      ii += 1
+  while bi < nb
+    blocks[bi].apply_subst(subst, has, n)
     bi += 1
   nil
 
 -> ll_count_uses(fn_ir)
   uses = Array.new(fn_ir.n_vals, 0)
+  blocks = fn_ir.blocks
+  nb = blocks.size()
   bi = 0
-  while bi < fn_ir.blocks.size()
-    blk = fn_ir.blocks[bi]
-    pi = 0
-    while pi < blk.phis.size()
-      prs = blk.phis[pi].extra
-      j = 0
-      while j < prs.size()
-        uses[prs[j][2]] = uses[prs[j][2]] + 1 if prs[j][1] == LLOP_VAL
-        j += 1
-      pi += 1
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      uses[ins.v0] = uses[ins.v0] + 1 if ins.k0 == LLOP_VAL
-      uses[ins.v1] = uses[ins.v1] + 1 if ins.k1 == LLOP_VAL
-      uses[ins.v2] = uses[ins.v2] + 1 if ins.k2 == LLOP_VAL
-      if ins.extra != nil
-        op = ins.op
-        if op == :call || op == :intrinsic
-          ai = 0
-          while ai < ins.extra.size()
-            ca = ins.extra[ai]
-            uses[ca[2]] = uses[ca[2]] + 1 if ca[1] == LLOP_VAL
-            ai += 1
-        elsif op == :call_asm
-          aargs = ins.extra[1]
-          ai = 0
-          while ai < aargs.size()
-            ca = aargs[ai]
-            uses[ca[2]] = uses[ca[2]] + 1 if ca[1] == LLOP_VAL
-            ai += 1
-        elsif op == :gep
-          ai = 0
-          while ai < ins.extra.size()
-            st = ins.extra[ai]
-            uses[st[1]] = uses[st[1]] + 1 if st[0] == LLOP_VAL
-            ai += 1
-      ii += 1
+  while bi < nb
+    blocks[bi].add_uses(uses)
     bi += 1
   uses
 
@@ -274,6 +362,25 @@ use ./opt_config
       return true if head_s.index("; tungsten:alwaysinline") != nil
     false
 
+  # `fn_ir` is a freshly parsed function about to be compiled. When the inliner will want it as a callee later
+  # (a direct call names it, `get_callee` has not seen it yet and would not turn it away unparsed), a copy of
+  # the parse is left for `ll_parse_callee`, so the text is not parsed again. The guess can only cost a copy.
+  -> keep_parse_for_callee(fn_ir)
+    return nil if @mod_info == nil || @call_counts.size() == 0
+    sym_id = @mod_info.sym_to_id[fn_ir.name]
+    return nil if sym_id == nil || @call_counts[sym_id] == nil || @callee_cache[sym_id] != nil
+    span_idx = @mod_info.fn_span_by_sym_id[sym_id]
+    return nil if span_idx == nil
+    span = @mod_info.fn_spans[span_idx]
+    return nil if fn_ir.inline_hint == :never
+    if fn_ir.inline_hint != :always
+      return nil if @opt_cfg == nil || !@opt_cfg.pass_enabled?("inline")
+      return nil if span[0].index("noinline") != nil
+      max_b = @opt_cfg.opt_level >= 3 ? 45000 : (@opt_cfg.opt_level == 2 ? 12000 : 2400)
+      return nil if span[2] - span[1] > max_b
+    @mod_info.callee_stash[span[1]] = fn_ir.clone_parsed()
+    nil
+
   -> get_callee(raw_sym_id, only_always)
     sym_id = resolve_sym_id(raw_sym_id)
     span_idx = @mod_info.fn_span_by_sym_id[sym_id]
@@ -299,7 +406,7 @@ use ./opt_config
       if blen > max_b
         @callee_cache[sym_id] = :skip
         return nil
-    cal_ir = ll_parse_function(@src, @src_ptr, @mod_info, span, false)
+    cal_ir = ll_parse_callee(@src, @src_ptr, @mod_info, span)
     if cal_ir.inline_hint == :never
       @callee_cache[sym_id] = :skip
       return nil
@@ -368,79 +475,83 @@ use ./opt_config
   nv = v < val_remap.size() ? val_remap[v] : nil
   [LLOP_VAL, nv != nil ? nv : v]
 
--> ll_clone_inst_for_inline(ins, param_ops, val_remap, blk_remap, alloca_base)
-  cp = ins.clone()
-  if cp.dst >= 0
-    nd = cp.dst < val_remap.size() ? val_remap[cp.dst] : nil
-    cp.dst = nd if nd != nil
-  if cp.op == :alloca
-    cp.v0 = cp.v0 + alloca_base
-    return cp
-  if cp.op == :br
-    cp.v0 = blk_remap[cp.v0]
-    return cp
-  if cp.op == :cond_br
-    r0 = ll_remap_inline_op(cp.k0, cp.v0, param_ops, val_remap)
-    cp.k0 = r0[0]; cp.v0 = r0[1]
-    cp.v1 = blk_remap[cp.v1]
-    cp.v2 = blk_remap[cp.v2]
-    return cp
-  if cp.op == :switch
-    r0 = ll_remap_inline_op(cp.k0, cp.v0, param_ops, val_remap)
-    cp.k0 = r0[0]; cp.v0 = r0[1]
-    cp.v1 = blk_remap[cp.v1]
-    ci = 0
-    while ci < cp.extra.size()
-      cp.extra[ci][1] = blk_remap[cp.extra[ci][1]]
-      ci += 1
-    return cp
-  if cp.op == :phi
-    pi = 0
-    while pi < cp.extra.size()
-      pr = cp.extra[pi]
-      pr[0] = blk_remap[pr[0]]
-      rv = ll_remap_inline_op(pr[1], pr[2], param_ops, val_remap)
-      pr[1] = rv[0]; pr[2] = rv[1]
-      pi += 1
-    return cp
++ LLInst
+  # Rewrite this fresh copy of a callee's instruction for the caller it is inlined into. `maps` is
+  # `[param_ops, val_remap, blk_remap]`: the call's argument per callee parameter, the caller's value per callee
+  # value and the caller's block per callee block (nil for a single-block callee). Returns the instruction.
+  -> remap_for_inline(maps, alloca_base)
+    param_ops = maps[0]
+    val_remap = maps[1]
+    blk_remap = maps[2]
+    if @dst >= 0
+      nd = @dst < val_remap.size() ? val_remap[@dst] : nil
+      @dst = nd if nd != nil
+    op = @op
+    if op == :alloca
+      @v0 = @v0 + alloca_base
+      return self
+    if op == :br
+      @v0 = blk_remap[@v0]
+      return self
+    if op == :cond_br
+      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
+      @k0 = r0[0]; @v0 = r0[1]
+      @v1 = blk_remap[@v1]
+      @v2 = blk_remap[@v2]
+      return self
+    if op == :switch
+      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
+      @k0 = r0[0]; @v0 = r0[1]
+      @v1 = blk_remap[@v1]
+      ex = @extra
+      ci = 0
+      while ci < ex.size()
+        ex[ci][1] = blk_remap[ex[ci][1]]
+        ci += 1
+      return self
+    if op == :phi
+      ex = @extra
+      pi = 0
+      while pi < ex.size()
+        pr = ex[pi]
+        pr[0] = blk_remap[pr[0]]
+        rv = ll_remap_inline_op(pr[1], pr[2], param_ops, val_remap)
+        pr[1] = rv[0]; pr[2] = rv[1]
+        pi += 1
+      return self
 
-  if cp.k0 == LLOP_VAL
-    r0 = ll_remap_inline_op(cp.k0, cp.v0, param_ops, val_remap)
-    cp.k0 = r0[0]; cp.v0 = r0[1]
-  if cp.k1 == LLOP_VAL
-    r1 = ll_remap_inline_op(cp.k1, cp.v1, param_ops, val_remap)
-    cp.k1 = r1[0]; cp.v1 = r1[1]
-  if cp.k2 == LLOP_VAL
-    r2 = ll_remap_inline_op(cp.k2, cp.v2, param_ops, val_remap)
-    cp.k2 = r2[0]; cp.v2 = r2[1]
-  if cp.extra != nil
-    op = cp.op
-    if op == :call || op == :intrinsic
-      ai = 0
-      while ai < cp.extra.size()
-        ca = cp.extra[ai]
-        if ca[1] == LLOP_VAL
-          ra = ll_remap_inline_op(ca[1], ca[2], param_ops, val_remap)
-          ca[1] = ra[0]; ca[2] = ra[1]
-        ai += 1
-    elsif op == :call_asm
-      aargs = cp.extra[1]
-      ai = 0
-      while ai < aargs.size()
-        ca = aargs[ai]
-        if ca[1] == LLOP_VAL
-          ra = ll_remap_inline_op(ca[1], ca[2], param_ops, val_remap)
-          ca[1] = ra[0]; ca[2] = ra[1]
-        ai += 1
-    elsif op == :gep
-      ai = 0
-      while ai < cp.extra.size()
-        st = cp.extra[ai]
-        if st[0] == LLOP_VAL
-          rg = ll_remap_inline_op(st[0], st[1], param_ops, val_remap)
-          st[0] = rg[0]; st[1] = rg[1]
-        ai += 1
-  cp
+    if @k0 == LLOP_VAL
+      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
+      @k0 = r0[0]; @v0 = r0[1]
+    if @k1 == LLOP_VAL
+      r1 = ll_remap_inline_op(@k1, @v1, param_ops, val_remap)
+      @k1 = r1[0]; @v1 = r1[1]
+    if @k2 == LLOP_VAL
+      r2 = ll_remap_inline_op(@k2, @v2, param_ops, val_remap)
+      @k2 = r2[0]; @v2 = r2[1]
+    ex = @extra
+    if ex != nil
+      if op == :call || op == :intrinsic || op == :call_asm
+        cas = op == :call_asm ? ex[1] : ex
+        ai = 0
+        while ai < cas.size()
+          ca = cas[ai]
+          if ca[1] == LLOP_VAL
+            ra = ll_remap_inline_op(ca[1], ca[2], param_ops, val_remap)
+            ca[1] = ra[0]; ca[2] = ra[1]
+          ai += 1
+      elsif op == :gep
+        ai = 0
+        while ai < ex.size()
+          st = ex[ai]
+          if st[0] == LLOP_VAL
+            rg = ll_remap_inline_op(st[0], st[1], param_ops, val_remap)
+            st[0] = rg[0]; st[1] = rg[1]
+          ai += 1
+    self
+
+-> ll_clone_inst_for_inline(ins, param_ops, val_remap, blk_remap, alloca_base)
+  ins.clone().remap_for_inline([param_ops, val_remap, blk_remap], alloca_base)
 
 # When caller block `orig_bid` is split into `orig_bid ... -> cont_bid`, every successor of `cont_bid`
 # that had PHI incoming edges from `orig_bid` now receives control from `cont_bid`!
@@ -504,6 +615,56 @@ use ./opt_config
     return false if !has_ret
   true
 
+LL_IPA_SC = i64[4]
+
+# The next line of `[pos, b_end)` that has the text `call `, then a `@`, then a `(`. Returns the position of the
+# line after it (-1 when no line is left) with out[0] = 1 and the start and length of the bare name between
+# that `@` and `(` in out[1], out[2]; or, when the line has a quote or the name is not a bare identifier,
+# out[0] = 2 and the start and length of the whole line, for the caller to read with the string functions.
+-> ll_ipa_next_call(out, p, pos, b_end) (i64[] i64 i64 i64) i64
+  while pos < b_end
+    # Only a line with an `@` can qualify: find the next one and back up to the start of its line (`pos` is
+    # the start of a line).
+    i = ll_find_any3(p, pos, b_end, 64, 64, 64)
+    return -1 if i >= b_end
+    while i > pos && ll_load_u8_raw(p, i - 1) != 10
+      i -= 1
+    pos = i
+    st = 0
+    quoted = 0
+    at = 0
+    lp = 0
+    while i < b_end
+      b = ll_load_u8_raw(p, i)
+      break if b == 10
+      if b == 34
+        quoted = 1
+      elsif st == 0
+        if b == 99 && i + 4 < b_end && ll_pack5(p, i, 5) == 139257995619     # `call `
+          st = 1
+          i += 4
+      elsif st == 1
+        if b == 64
+          at = i
+          st = 2
+      elsif st == 2
+        if b == 40
+          lp = i
+          st = 3
+      i += 1
+    if st == 3 && quoted == 0 && lp > at + 1 && ll_ident_end(p, at + 1, lp) == lp
+      out[0] = 1
+      out[1] = at + 1
+      out[2] = lp - at - 1
+      return i + 1
+    if st == 3 || (st > 0 && quoted == 1)
+      out[0] = 2
+      out[1] = pos
+      out[2] = i - pos
+      return i + 1
+    pos = i + 1
+  -1
+
 # Interprocedural constant-return discovery & whole-module call-site counting (`ipa-sccp` + single-caller LTO boost):
 #   - Counts direct call references per target symbol across the module so single-caller `internal`
 #     functions get a 2.5x inline threshold boost (inlining eliminates the out-of-line body!).
@@ -518,25 +679,29 @@ use ./opt_config
     span = mod_info.fn_spans[fi]
     b_start = span[1]
     b_end = span[2]
-    # Fast byte-level scan for `call ... @<sym>(` to populate `call_counts` without full IR parse!
-    pos = b_start
-    while pos < b_end
-      nl = ll_find_nl(src_ptr, pos, b_end)
-      if nl > pos
-        ln = src.slice(pos, nl - pos)
+    # Byte-level scan for `call ... @<sym>(` to populate `call_counts` without full IR parse: per line, the
+    # first `call `, the first `@` after it and the first `(` after that (`ll_ipa_next_call`).
+    pos = ll_ipa_next_call(LL_IPA_SC, src_ptr, b_start, b_end)
+    while pos >= 0
+      cnm = nil
+      if LL_IPA_SC[0] == 1
+        cnm = src.slice(LL_IPA_SC[1], LL_IPA_SC[2])
+      else
+        # A line with a quote in it, or with something other than a bare name between `@` and `(`.
+        ln = src.slice(LL_IPA_SC[1], LL_IPA_SC[2])
         c_idx = ln.index("call ")
         if c_idx != nil
           at_i = ll_index_outside_quotes(ln, 64, c_idx + 5)
           if at_i >= 0
             lp_i = ll_index_outside_quotes(ln, 40, at_i + 1)
-            if lp_i > at_i
-              cnm = ll_clean_sym(ln.slice(at_i, lp_i - at_i))
-              raw_sid = mod_info.sym_to_id[cnm]
-              if raw_sid != nil
-                sid = inl_ctx.resolve_sym_id(raw_sid)
-                prev_c = inl_ctx.call_counts[sid]
-                inl_ctx.call_counts[sid] = (prev_c == nil ? 1 : (prev_c + 1))
-      pos = nl + 1
+            cnm = ll_clean_sym(ln.slice(at_i, lp_i - at_i)) if lp_i > at_i
+      if cnm != nil
+        raw_sid = mod_info.sym_to_id[cnm]
+        if raw_sid != nil
+          sid = inl_ctx.resolve_sym_id(raw_sid)
+          prev_c = inl_ctx.call_counts[sid]
+          inl_ctx.call_counts[sid] = (prev_c == nil ? 1 : (prev_c + 1))
+      pos = ll_ipa_next_call(LL_IPA_SC, src_ptr, pos, b_end)
 
     # Check tiny single-block functions (`<= 320` body bytes) for pure constant return (`ipa-sccp`)
     if do_sccp && (b_end - b_start) <= 320
@@ -547,7 +712,7 @@ use ./opt_config
         fnm = ll_clean_sym(hdr.slice(at_h, lp_h - at_h))
         fsid = mod_info.sym_to_id[fnm]
         if fsid != nil
-          cal = ll_parse_function(src, src_ptr, mod_info, span, false)
+          cal = ll_parse_callee(src, src_ptr, mod_info, span)
           ll_pass_sroa(cal)
           ll_pass_const_fold(cal, opt_cfg)
           ll_pass_jump_threading(cal)
@@ -705,9 +870,12 @@ use ./opt_config
                   val_remap[cterm.v0] = ins.dst
                   direct_dst = true
                 body = []
+                maps = [param_ops, val_remap, nil]
+                cb0_insts = cb0.insts
+                n_body = cb0_insts.size() - 1
                 ci = 0
-                while ci < cb0.insts.size() - 1
-                  body.push(ll_clone_inst_for_inline(cb0.insts[ci], param_ops, val_remap, nil, alloca_base))
+                while ci < n_body
+                  body.push(cb0_insts[ci].clone().remap_for_inline(maps, alloca_base))
                   ci += 1
                 if ins.dst >= 0 && !direct_dst && cterm.op == :ret
                   rop = ll_remap_inline_op(cterm.k0, cterm.v0, param_ops, val_remap)
@@ -744,27 +912,35 @@ use ./opt_config
                 split_blk = true
 
                 ret_incoming = []
+                maps = [param_ops, val_remap, blk_remap]
                 cbi = 0
                 while cbi < callee.blocks.size()
                   src_b = callee.blocks[cbi]
                   dst_bid = blk_remap[cbi]
                   dst_b = fn_ir.blocks[dst_bid]
-                  phi_i = 0
-                  while phi_i < src_b.phis.size()
-                    dst_b.phis.push(ll_clone_inst_for_inline(src_b.phis[phi_i], param_ops, val_remap, blk_remap, alloca_base))
-                    phi_i += 1
+                  src_phis = src_b.phis
+                  if src_phis.size() > 0
+                    dst_phis = dst_b.phis
+                    phi_i = 0
+                    while phi_i < src_phis.size()
+                      dst_phis.push(src_phis[phi_i].clone().remap_for_inline(maps, alloca_base))
+                      phi_i += 1
+                  src_insts = src_b.insts
+                  dst_insts = dst_b.insts
+                  n_src_b = src_insts.size()
                   cii = 0
-                  while cii < src_b.insts.size()
-                    sins = src_b.insts[cii]
-                    if sins.op == :ret || sins.op == :ret_void
-                      if ins.dst >= 0 && sins.op == :ret
+                  while cii < n_src_b
+                    sins = src_insts[cii]
+                    s_op = sins.op
+                    if s_op == :ret || s_op == :ret_void
+                      if ins.dst >= 0 && s_op == :ret
                         rop = ll_remap_inline_op(sins.k0, sins.v0, param_ops, val_remap)
                         ret_incoming.push([dst_bid, rop[0], rop[1]])
                       br_out = LLInst.new(:br, -1, LLTY_VOID)
                       br_out.v0 = cont_bid
-                      dst_b.insts.push(br_out)
+                      dst_insts.push(br_out)
                     else
-                      dst_b.insts.push(ll_clone_inst_for_inline(sins, param_ops, val_remap, blk_remap, alloca_base))
+                      dst_insts.push(sins.clone().remap_for_inline(maps, alloca_base))
                     cii += 1
                   cbi += 1
 
@@ -1204,6 +1380,9 @@ use ./opt_config
 # ---- Pass 3: Constant Folding, Copy Propagation, `i128` Pack/Unpack & `--fast` FP ----
 
 -> ll_wrap_i64(x)
+  # Nearly every value is a small integer, for which the comparison stays inline; the bounds of the 64-bit
+  # range below are big integers, and comparing with them is a call.
+  return x if x >= -140737488355328 && x <= 140737488355327
   return x if x >= -9223372036854775808 && x <= 9223372036854775807
   m = x & 0xFFFFFFFFFFFFFFFF
   m >= 0x8000000000000000 ? (m - 0x10000000000000000) : m
@@ -1270,12 +1449,7 @@ use ./opt_config
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
-      if ins.k0 == LLOP_VAL && subst[ins.v0] != nil
-        r0 = ll_resolve_val_subst(subst, ins.k0, ins.v0); ins.k0 = r0[0]; ins.v0 = r0[1]
-      if ins.k1 == LLOP_VAL && subst[ins.v1] != nil
-        r1 = ll_resolve_val_subst(subst, ins.k1, ins.v1); ins.k1 = r1[0]; ins.v1 = r1[1]
-      if ins.k2 == LLOP_VAL && subst[ins.v2] != nil
-        r2 = ll_resolve_val_subst(subst, ins.k2, ins.v2); ins.k2 = r2[0]; ins.v2 = r2[1]
+      ins.resolve_ops(subst)
 
       op = ins.op
       ty = ins.ty
@@ -1564,47 +1738,13 @@ use ./opt_config
   jt_uses = Array.new(fn_ir.n_vals, 0)
   jt_def_blk = Array.new(fn_ir.n_vals, -1)
   jt_defs = Array.new(fn_ir.n_vals, nil)
+  jt_blocks = fn_ir.blocks
+  jt_nb = jt_blocks.size()
   bi = 0
-  while bi < fn_ir.blocks.size()
-    blk = fn_ir.blocks[bi]
-    pi = 0
-    while pi < blk.phis.size()
-      ph = blk.phis[pi]
-      jt_def_blk[ph.dst] = bi if ph.dst >= 0
-      prs = ph.extra
-      k = 0
-      while k < prs.size()
-        jt_uses[prs[k][2]] = jt_uses[prs[k][2]] + 1 if prs[k][1] == LLOP_VAL
-        k += 1
-      pi += 1
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      if ins.dst >= 0
-        jt_def_blk[ins.dst] = bi
-        jt_defs[ins.dst] = ins
-      jt_uses[ins.v0] = jt_uses[ins.v0] + 1 if ins.k0 == LLOP_VAL
-      jt_uses[ins.v1] = jt_uses[ins.v1] + 1 if ins.k1 == LLOP_VAL
-      jt_uses[ins.v2] = jt_uses[ins.v2] + 1 if ins.k2 == LLOP_VAL
-      if ins.extra != nil
-        op = ins.op
-        if op == :call || op == :intrinsic
-          ai = 0
-          while ai < ins.extra.size()
-            jt_uses[ins.extra[ai][2]] = jt_uses[ins.extra[ai][2]] + 1 if ins.extra[ai][1] == LLOP_VAL
-            ai += 1
-        elsif op == :call_asm
-          aargs = ins.extra[1]
-          ai = 0
-          while ai < aargs.size()
-            jt_uses[aargs[ai][2]] = jt_uses[aargs[ai][2]] + 1 if aargs[ai][1] == LLOP_VAL
-            ai += 1
-        elsif op == :gep
-          ai = 0
-          while ai < ins.extra.size()
-            jt_uses[ins.extra[ai][1]] = jt_uses[ins.extra[ai][1]] + 1 if ins.extra[ai][0] == LLOP_VAL
-            ai += 1
-      ii += 1
+  while bi < jt_nb
+    blk = jt_blocks[bi]
+    blk.add_uses(jt_uses)
+    blk.note_defs(bi, jt_def_blk, jt_defs)
     bi += 1
 
   mid = 1
@@ -1783,12 +1923,7 @@ use ./opt_config
     ii = 0
     while ii < insts.size()
       ins = insts[ii]
-      if ins.k0 == LLOP_VAL && subst[ins.v0] != nil
-        r0 = ll_resolve_val_subst(subst, ins.k0, ins.v0); ins.k0 = r0[0]; ins.v0 = r0[1]
-      if ins.k1 == LLOP_VAL && subst[ins.k1 == LLOP_VAL ? ins.v1 : -1] != nil
-        r1 = ll_resolve_val_subst(subst, ins.k1, ins.v1); ins.k1 = r1[0]; ins.v1 = r1[1]
-      if ins.k2 == LLOP_VAL && subst[ins.v2] != nil
-        r2 = ll_resolve_val_subst(subst, ins.k2, ins.v2); ins.k2 = r2[0]; ins.v2 = r2[1]
+      ins.resolve_ops(subst)
 
       drop = false
       op = ins.op
@@ -2461,7 +2596,7 @@ use ./opt_config
       ii = insts.size() - 1
       while ii >= 0
         ins = insts[ii]
-        if ins.dst >= 0 && uses[ins.dst] <= 0 && ll_is_pure_inst?(ins)
+        if ins.dead_pure?(uses)
           ll_dec_inst_uses(ins, uses)
           changed = true
           dropped = [] if dropped == nil
@@ -2524,6 +2659,9 @@ use ./opt_config
 
   # 1. Mandatory `alwaysinline` (all levels) + Heuristic `-finline` (`-O1+`)
   if inl_ctx != nil && (cfg.pass_enabled?("always-inline") || cfg.pass_enabled?("inline"))
+    if fn_ir.pristine
+      fn_ir.pristine = false
+      inl_ctx.keep_parse_for_callee(fn_ir)
     pname = cfg.pass_enabled?("inline") ? "inline" : "always-inline"
     ll_run_pass_timed(fn_ir, cfg, pname, ->() ll_pass_inline(fn_ir, inl_ctx, cfg))
 

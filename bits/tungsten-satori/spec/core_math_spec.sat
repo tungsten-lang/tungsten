@@ -637,6 +637,7 @@ import modular.cm_split_operator_full
 import modular.cm_hecke_stage
 import modular.cm_lift_law
 import modular.cm_twisted_stage
+import modular.cm_lift_residues
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7696,3 +7697,11 @@ import algebra.projected_period_columns
 #axioms ctws.hecke_auto
 #axioms ctws.rank1_auto
 #axioms ctws.chain_succ_tw
+#axioms clrs.kmat_inv
+#axioms clrs.gmat_inv
+#axioms clrs.res
+#axioms clrs.res_prime
+#axioms clrs.sys
+#axioms clrs.pres
+#axioms clrs.os_count
+#axioms clrs.pairs_eq_smul

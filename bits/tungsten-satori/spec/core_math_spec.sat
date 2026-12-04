@@ -607,6 +607,7 @@ import modular.cm_level_prime_trade
 import modular.cm_weil_inert_sign
 import modular.cm_mark_operator
 import modular.cm_inert_residue
+import modular.cm_mark_operator_type
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7251,3 +7252,11 @@ import algebra.projected_period_columns
 #axioms cirs.inert_pos
 #axioms cirs.sigma_one
 #axioms cirs.omega_mul_exact
+#axioms cmot.has_type_prod_ops
+#axioms cmot.has_type_iter
+#axioms cmot.has_type_mark_pow
+#axioms cmot.bmark_twisted
+#axioms cmot.has_type_mark_op
+#axioms cmot.index_dvd_mark_pow
+#axioms cmot.index_dvd_sup
+#axioms cmot.iter_ymark_box_agree

@@ -454,6 +454,7 @@ import algebra.galois_weight_division
 import algebra.base_change_matching
 import algebra.galois_cohomology
 import algebra.greenberg_wiles_selmer
+import algebra.local_duality_cft
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6605,3 +6606,29 @@ import algebra.projected_period_columns
 #axioms cswo.mixed_permute
 #axioms cswo.levi_phase
 #axioms cswo.phase_eq
+#axioms ldcft.local_norm_index_eq_prime
+#axioms ldcft.mem_zmultiples_of_res_h2_eq_zero
+#axioms ldcft.is_class_of_inv_exists
+#axioms ldcft.pair_map_h2_class_of_inv
+#axioms ldcft.class_of_inv_bijective
+#axioms ldcft.card_kummer_cocycles
+#axioms ldcft.finite_z1_local
+#axioms ldcft.char_eq_zero_of_cyclic_class_eq_zero
+#axioms ldcft.holds_corestrictions_pairing_annihilator_le
+#axioms ldcft.local_duality_card_dvd
+#axioms ldcft.exists_perfect_pairing_dvr
+#axioms ldcft.crys_index_mul_dual
+#axioms ldcft.crys_rel_index_dvd_of_orthogonal
+#axioms ldcft.card_mul_card_le_of_orthogonal
+#axioms ldcft.exists_mul_prod_eq_one
+#axioms ldcft.rel_index_mul_index_sup
+#axioms ldcft.abhn_prime_cyclic
+#axioms ldcft.albert_brauer_hasse_noether
+#axioms ldcft.exists_finite_index_of_coset_cover
+#axioms ldcft.artin_reciprocity_of_abhn
+#axioms ldcft.hasse_norm_of_abhn
+#axioms ldcft.char_artin_map_eq_one_iff
+#axioms ldcft.tame_affine_action
+#axioms ldcft.card_local_cocycles_le
+#axioms ldcft.length_local_cocycles_le
+#axioms ldcft.exists_conj_side_detects

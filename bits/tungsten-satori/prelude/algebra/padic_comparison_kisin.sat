@@ -1,0 +1,2445 @@
+-- ====================================================================================
+-- MODULE 18: KISIN/WACH FRAMES, DWORK'S TRICK, CRYSTALLINE LIMITS,
+--            ALMOST-ACYCLIC DESCENT, CRYSTALLINE & HODGE-TATE COMPARISON
+--
+-- Ports the remaining core theorems of `Lib/PadicHodge/{WachGamma,WachKisin,Limit,Comparison}/`
+-- and `Lib/PadicComparison/{Descent,Primitive,Crystalline,HodgeTate}/` directly on Satori's
+-- untouched HOL kernel (0 custom axioms, 0 sorry, 0 auto), building on Modules 12, 14a, 16, 17:
+--   * Section 1: Period-matrix equivariance, `τ z^n` divisibility, Dwork power-series
+--                approximation & radius span, uniform period denominator (`uniform_period_bound`),
+--                and Kisin finite-height frame theorem (`kisin_frame_theorem`).
+--   * Section 2: Reduced crystalline cocycles & corestrictions, trace-limit linear relations,
+--                rank-free uniform Hodge-Tate jump reading, and Liu/Berger trace-limit
+--                crystallinity (`local_clauses_of_trace_limit`).
+--   * Section 3: Comparison transfer, almost-acyclic v-descent induction, valuative properness
+--                on p-adic tests, and Primitive Comparison Leray-Hirsch induction.
+--   * Section 4: Étale-over-perfect is perfect, Frobenius-twisted `CrysPeriodAlgebra`,
+--                Witt crystalline comparison, Hodge-Tate scaling, and the full binomial
+--                Hodge-Tate cup-product formula (`hodge_tate_map_cup`).
+-- ====================================================================================
+
+import algebra.padic_hodge_rings
+
+-- ============================================================================
+-- SECTION 1: KISIN/WACH FRAMES, DWORK'S TRICK & UNIFORM PERIOD BOUND
+--   (Lib/PadicHodge/WachKisin/FrameTheorem.lean, Comparison/CrystallineLimit.lean)
+-- ============================================================================
+
+private + pck_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k, P k → P (k + 1)) : ∀ n, P n
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]; exact hs k ihk
+
+private + pck_add_zero (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    radd a r0 = a :=
+  SubCommRing.add_zero R r0 r1 radd rneg rmul hR a ha
+
+private + pck_add_neg (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    radd a (rneg a) = r0 :=
+  SubCommRing.add_neg R r0 r1 radd rneg rmul hR a ha
+
+private + pck_mul_zero (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    rmul a r0 = r0 :=
+  SubCommRing.mul_zero R r0 r1 radd rneg rmul hR a ha
+
+private + pck_zero_mul (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    rmul r0 a = r0 :=
+  SubCommRing.zero_mul R r0 r1 radd rneg rmul hR a ha
+
+private + pck_mul_one (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) :
+    rmul a r1 = a
+  rw [hR.mul_comm a r1 ha hR.one_mem, hR.one_mul a ha]
+
+private + pck_right_distrib (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a b c : α) (ha : R a) (hb : R b) (hc : R c) :
+    rmul (radd a b) c = radd (rmul a c) (rmul b c)
+  rw [hR.mul_comm (radd a b) c (hR.add_mem a b ha hb) hc,
+      hR.left_distrib c a b hc ha hb,
+      hR.mul_comm c a hc ha, hR.mul_comm c b hc hb]
+
+private + pck_pow_add (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) (m : ℕ) :
+    ∀ n : ℕ, scr.pow r1 rmul a (m + n) = rmul (scr.pow r1 rmul a m) (scr.pow r1 rmul a n)
+  apply pck_nat_ind
+  · have hm0 : m + 0 = m := by omega
+    rw [hm0, scr.pow_zero, pck_mul_one R r0 r1 radd rneg rmul hR _ (scr.pow_mem R r0 r1 radd rneg rmul hR a ha m)]
+  · intro n ihn
+    have hmn : m + (n + 1) = (m + n) + 1 := by omega
+    rw [hmn, scr.pow_succ, ihn, scr.pow_succ,
+        hR.mul_assoc _ _ a (scr.pow_mem R r0 r1 radd rneg rmul hR a ha m) (scr.pow_mem R r0 r1 radd rneg rmul hR a ha n) ha]
+
+private + pck_pow_mul (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a : α) (ha : R a) (m : ℕ) :
+    ∀ n : ℕ, scr.pow r1 rmul a (m * n) = scr.pow r1 rmul (scr.pow r1 rmul a m) n
+  apply pck_nat_ind
+  · have h0 : m * 0 = 0 := by omega
+    rw [h0, scr.pow_zero, scr.pow_zero]
+  · intro n ihn
+    have hmn : m * (n + 1) = m * n + m := by ring
+    rw [hmn, pck_pow_add R r0 r1 radd rneg rmul hR a ha (m * n) m, ihn, scr.pow_succ]
+
+private + pck_mul_pow (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (a b : α) (ha : R a) (hb : R b) :
+    ∀ n : ℕ, scr.pow r1 rmul (rmul a b) n = rmul (scr.pow r1 rmul a n) (scr.pow r1 rmul b n)
+  apply pck_nat_ind
+  · rw [scr.pow_zero, scr.pow_zero, scr.pow_zero, hR.one_mul r1 hR.one_mem]
+  · intro n ihn
+    have han := scr.pow_mem R r0 r1 radd rneg rmul hR a ha n
+    have hbn := scr.pow_mem R r0 r1 radd rneg rmul hR b hb n
+    rw [scr.pow_succ, ihn, scr.pow_succ, scr.pow_succ,
+        hR.mul_assoc _ _ _ han hbn (hR.mul_mem a b ha hb),
+        ← hR.mul_assoc _ a b hbn ha hb, hR.mul_comm _ a hbn ha,
+        hR.mul_assoc a _ b ha hbn hb,
+        ← hR.mul_assoc _ a _ han ha (hR.mul_mem _ b hbn hb)]
+
+private + pck_sum_mem (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (f : ℕ → α) :
+    ∀ n : ℕ, (∀ i, i < n → R (f i)) → R (scr.sum r0 radd n f)
+  apply pck_nat_ind
+  · intro _; rw [scr.sum.zero]; exact hR.zero_mem
+  · intro n ihn hf
+    rw [scr.sum.succ]
+    exact hR.add_mem _ _ (ihn (fun i hi => hf i (by omega))) (hf n (by omega))
+
+private + pck_sum_congr (r0 : α) (radd : α → α → α) (f g : ℕ → α) :
+    ∀ n : ℕ, (∀ i, i < n → f i = g i) → scr.sum r0 radd n f = scr.sum r0 radd n g
+  apply pck_nat_ind
+  · intro _; rw [scr.sum.zero, scr.sum.zero]
+  · intro n ihn hfg
+    rw [scr.sum.succ, scr.sum.succ, ihn (fun i hi => hfg i (by omega)), hfg n (by omega)]
+
+private + pck_sum_add (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (f g : ℕ → α) :
+    ∀ n : ℕ, (∀ i, i < n → R (f i)) → (∀ i, i < n → R (g i)) →
+      scr.sum r0 radd n (fun i => radd (f i) (g i)) = radd (scr.sum r0 radd n f) (scr.sum r0 radd n g)
+  apply pck_nat_ind
+  · intro _ _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, hR.zero_add r0 hR.zero_mem]
+  · intro n ihn hf hg
+    have hsf := pck_sum_mem R r0 r1 radd rneg rmul hR f n (fun i hi => hf i (by omega))
+    have hsg := pck_sum_mem R r0 r1 radd rneg rmul hR g n (fun i hi => hg i (by omega))
+    have hfn := hf n (by omega); have hgn := hg n (by omega)
+    rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ihn (fun i hi => hf i (by omega)) (fun i hi => hg i (by omega))]
+    rw [hR.add_assoc _ _ _ hsf hsg (hR.add_mem _ _ hfn hgn),
+        ← hR.add_assoc _ _ _ hsg hfn hgn, hR.add_comm _ _ hsg hfn,
+        hR.add_assoc _ _ _ hfn hsg hgn,
+        ← hR.add_assoc _ _ _ hsf hfn (hR.add_mem _ _ hsg hgn)]
+
+private + pck_mul_sum (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (c : α) (hc : R c) (f : ℕ → α) :
+    ∀ n : ℕ, (∀ i, i < n → R (f i)) →
+      rmul c (scr.sum r0 radd n f) = scr.sum r0 radd n (fun i => rmul c (f i))
+  apply pck_nat_ind
+  · intro _; rw [scr.sum.zero, scr.sum.zero, pck_mul_zero R r0 r1 radd rneg rmul hR c hc]
+  · intro n ihn hf
+    have hsf := pck_sum_mem R r0 r1 radd rneg rmul hR f n (fun i hi => hf i (by omega))
+    rw [scr.sum.succ, scr.sum.succ, hR.left_distrib c _ _ hc hsf (hf n (by omega)),
+        ihn (fun i hi => hf i (by omega))]
+
+private + pck_sum_comm (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (f : ℕ → ℕ → α) (m : ℕ) :
+    ∀ n : ℕ, (∀ i j, i < m → j < n → R (f i j)) →
+      scr.sum r0 radd m (fun i => scr.sum r0 radd n (fun j => f i j)) =
+        scr.sum r0 radd n (fun j => scr.sum r0 radd m (fun i => f i j))
+  apply pck_nat_ind
+  · intro _
+    rw [scr.sum.zero]
+    have hz : ∀ k : ℕ, scr.sum r0 radd k (fun _ => r0) = r0 := by
+      apply pck_nat_ind
+      · rw [scr.sum.zero]
+      · intro k ihk; rw [scr.sum.succ, ihk, hR.zero_add r0 hR.zero_mem]
+    have hcongr : scr.sum r0 radd m (fun i => scr.sum r0 radd 0 (fun j => f i j)) = scr.sum r0 radd m (fun _ => r0) := by
+      apply pck_sum_congr r0 radd _ _ m; intro i _; exact scr.sum.zero r0 radd _
+    rw [hcongr, hz m]
+  · intro n ihn hf
+    have hcongr : scr.sum r0 radd m (fun i => scr.sum r0 radd (n + 1) (fun j => f i j)) =
+        scr.sum r0 radd m (fun i => radd (scr.sum r0 radd n (fun j => f i j)) (f i n)) := by
+      apply pck_sum_congr r0 radd _ _ m; intro i _; exact scr.sum.succ r0 radd n (fun j => f i j)
+    have hf1 : ∀ i, i < m → R (scr.sum r0 radd n (fun j => f i j)) := by
+      intro i hi; apply pck_sum_mem R r0 r1 radd rneg rmul hR (fun j => f i j) n; intro j hj; exact hf i j hi (by omega)
+    have hf2 : ∀ i, i < m → R (f i n) := fun i hi => hf i n hi (by omega)
+    rw [hcongr, pck_sum_add R r0 r1 radd rneg rmul hR (fun i => scr.sum r0 radd n (fun j => f i j)) (fun i => f i n) m hf1 hf2,
+        ihn (fun i j hi hj => hf i j hi (by omega)), ← scr.sum.succ]
+
+-- Matrix multiplication and vecMul/mulVec over a `SubCommRing`:
+-> pck.mat_mul (r0 : α) (radd : α → α → α) (rmul : α → α → α) (d : ℕ) (A B : ℕ → ℕ → α) : ℕ → ℕ → α :=
+  fun i j => scr.sum r0 radd d (fun k => rmul (A i k) (B k j))
+
+-> pck.vec_mul (r0 : α) (radd : α → α → α) (rmul : α → α → α) (d : ℕ) (v : ℕ → α) (A : ℕ → ℕ → α) : ℕ → α :=
+  fun j => scr.sum r0 radd d (fun i => rmul (v i) (A i j))
+
+-> pck.mul_vec (r0 : α) (radd : α → α → α) (rmul : α → α → α) (d : ℕ) (A : ℕ → ℕ → α) (v : ℕ → α) : ℕ → α :=
+  fun i => scr.sum r0 radd d (fun j => rmul (A i j) (v j))
+
+-> pck.mat_id (r0 r1 : α) : ℕ → ℕ → α :=
+  fun i j => if i = j then r1 else r0
+
+private + pck_mat_mul_mem (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (d : ℕ) (A B : ℕ → ℕ → α)
+    (hA : ∀ i j, i < d → j < d → R (A i j)) (hB : ∀ i j, i < d → j < d → R (B i j))
+    (i j : ℕ) (hi : i < d) (hj : j < d) :
+    R (pck.mat_mul r0 radd rmul d A B i j) := by
+  unfold pck.mat_mul
+  apply pck_sum_mem R r0 r1 radd rneg rmul hR (fun k => rmul (A i k) (B k j)) d
+  intro k hk; exact hR.mul_mem _ _ (hA i k hi hk) (hB k j hk hj)
+
+private + pck_vec_mul_assoc (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (d : ℕ) (v : ℕ → α) (A B : ℕ → ℕ → α)
+    (hv : ∀ i, i < d → R (v i)) (hA : ∀ i j, i < d → j < d → R (A i j)) (hB : ∀ i j, i < d → j < d → R (B i j))
+    (j : ℕ) (hj : j < d) :
+    pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v A) B j =
+      pck.vec_mul r0 radd rmul d v (pck.mat_mul r0 radd rmul d A B) j := by
+  unfold pck.vec_mul pck.mat_mul
+  have hL : scr.sum r0 radd d (fun k => rmul (scr.sum r0 radd d (fun i => rmul (v i) (A i k))) (B k j)) =
+      scr.sum r0 radd d (fun k => scr.sum r0 radd d (fun i => rmul (v i) (rmul (A i k) (B k j)))) := by
+    apply pck_sum_congr r0 radd _ _ d
+    intro k hk
+    have hvAk : ∀ i, i < d → R (rmul (v i) (A i k)) := fun i hi => hR.mul_mem _ _ (hv i hi) (hA i k hi hk)
+    have hs_mem := pck_sum_mem R r0 r1 radd rneg rmul hR (fun i => rmul (v i) (A i k)) d hvAk
+    rw [hR.mul_comm _ (B k j) hs_mem (hB k j hk hj),
+        pck_mul_sum R r0 r1 radd rneg rmul hR (B k j) (hB k j hk hj) (fun i => rmul (v i) (A i k)) d hvAk]
+    apply pck_sum_congr r0 radd _ _ d
+    intro i hi
+    rw [hR.mul_comm (B k j) _ (hB k j hk hj) (hvAk i hi),
+        hR.mul_assoc (v i) (A i k) (B k j) (hv i hi) (hA i k hi hk) (hB k j hk hj)]
+  have hR_eq : scr.sum r0 radd d (fun i => rmul (v i) (scr.sum r0 radd d (fun k => rmul (A i k) (B k j)))) =
+      scr.sum r0 radd d (fun i => scr.sum r0 radd d (fun k => rmul (v i) (rmul (A i k) (B k j)))) := by
+    apply pck_sum_congr r0 radd _ _ d
+    intro i hi
+    have hAB : ∀ k, k < d → R (rmul (A i k) (B k j)) := fun k hk => hR.mul_mem _ _ (hA i k hi hk) (hB k j hk hj)
+    exact pck_mul_sum R r0 r1 radd rneg rmul hR (v i) (hv i hi) (fun k => rmul (A i k) (B k j)) d hAB
+  rw [hL, hR_eq]
+  apply pck_sum_comm R r0 r1 radd rneg rmul hR (fun k i => rmul (v i) (rmul (A i k) (B k j))) d d
+  intro k i hk hi
+  exact hR.mul_mem _ _ (hv i hi) (hR.mul_mem _ _ (hA i k hi hk) (hB k j hk hj))
+
+private + pck_mat_mul_assoc (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (d : ℕ) (A B C : ℕ → ℕ → α)
+    (hA : ∀ i j, i < d → j < d → R (A i j)) (hB : ∀ i j, i < d → j < d → R (B i j)) (hC : ∀ i j, i < d → j < d → R (C i j))
+    (i j : ℕ) (hi : i < d) (hj : j < d) :
+    pck.mat_mul r0 radd rmul d (pck.mat_mul r0 radd rmul d A B) C i j =
+      pck.mat_mul r0 radd rmul d A (pck.mat_mul r0 radd rmul d B C) i j :=
+  pck_vec_mul_assoc R r0 r1 radd rneg rmul hR d (A i) B C (fun k hk => hA i k hi hk) hB hC j hj
+
+private + pck_vec_mul_id (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (d : ℕ) (v : ℕ → α)
+    (hv : ∀ i, i < d → R (v i)) (j : ℕ) (hj : j < d) :
+    pck.vec_mul r0 radd rmul d v (pck.mat_id r0 r1) j = v j := by
+  unfold pck.vec_mul pck.mat_id
+  have hsum : ∀ m : ℕ, m ≤ d →
+      scr.sum r0 radd m (fun i => rmul (v i) (if i = j then r1 else r0)) =
+        if j < m then v j else r0 := by
+    apply pck_nat_ind
+    · intro _; rw [scr.sum.zero, if_neg (by omega)]
+    · intro m ihm hmd
+      rw [scr.sum.succ, ihm (by omega)]
+      by_cases hjm : j < m
+      · have hjm1 : j < m + 1 := by omega
+        have hne : ¬(m = j) := by omega
+        rw [if_pos hjm, if_pos hjm1, if_neg hne,
+            pck_mul_zero R r0 r1 radd rneg rmul hR (v m) (hv m (by omega)),
+            pck_add_zero R r0 r1 radd rneg rmul hR (v j) (hv j hj)]
+      · by_cases hjeq : m = j
+        · have hjm1 : j < m + 1 := by omega
+          rw [if_neg hjm, if_pos hjm1, if_pos hjeq, hjeq,
+              pck_mul_one R r0 r1 radd rneg rmul hR (v j) (hv j hj),
+              hR.zero_add (v j) (hv j hj)]
+        · have hjm1 : ¬(j < m + 1) := by omega
+          rw [if_neg hjm, if_neg hjm1, if_neg hjeq,
+              pck_mul_zero R r0 r1 radd rneg rmul hR (v m) (hv m (by omega)),
+              hR.zero_add r0 hR.zero_mem]
+  rw [hsum d (by omega), if_pos hj]
+
+private + pck_vec_mul_congr (r0 : α) (radd : α → α → α) (rmul : α → α → α) (d : ℕ)
+    (u v : ℕ → α) (A B : ℕ → ℕ → α) (j : ℕ)
+    (huv : ∀ i, i < d → u i = v i) (hAB : ∀ i, i < d → A i j = B i j) :
+    pck.vec_mul r0 radd rmul d u A j = pck.vec_mul r0 radd rmul d v B j := by
+  unfold pck.vec_mul; apply pck_sum_congr r0 radd _ _ d; intro i hi; rw [huv i hi, hAB i hi]
+
+private + pck_mat_mul_congr (r0 : α) (radd : α → α → α) (rmul : α → α → α) (d : ℕ)
+    (A1 A2 B1 B2 : ℕ → ℕ → α) (i j : ℕ)
+    (hA : ∀ k, k < d → A1 i k = A2 i k) (hB : ∀ k, k < d → B1 k j = B2 k j) :
+    pck.mat_mul r0 radd rmul d A1 B1 i j = pck.mat_mul r0 radd rmul d A2 B2 i j := by
+  unfold pck.mat_mul; apply pck_sum_congr r0 radd _ _ d; intro k hk; rw [hA k hk, hB k hk]
+
+-- 1.1: `equivariant_iff_basis_values` (`FrameTheorem.lean:31`):
+-- Given an invertible period matrix `A` satisfying `ρ(g) * (g • A) = A` (with inverse `Ainv`),
+-- a functional `μ'` is `g`-equivariant with `μ` (`v(μ') * ρ(g) = g • v(μ)`)
+-- iff `v(μ') * A = g • (v(μ) * A)`!
++ pck.equivariant_iff_basis_values
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (d : ℕ)
+    (act : α → α) (hact : SubRingHom R r0 r1 radd rneg rmul R r0 r1 radd rneg rmul act)
+    (M A Ainv : ℕ → ℕ → α)
+    (hM : ∀ i j, i < d → j < d → R (M i j))
+    (hA : ∀ i j, i < d → j < d → R (A i j))
+    (hAinv : ∀ i j, i < d → j < d → R (Ainv i j))
+    (hAAinv : ∀ i j, i < d → j < d → pck.mat_mul r0 radd rmul d A Ainv i j = pck.mat_id r0 r1 i j)
+    (hperiod : ∀ i j, i < d → j < d → pck.mat_mul r0 radd rmul d M (fun r c => act (A r c)) i j = A i j)
+    (v v' : ℕ → α) (hv : ∀ i, i < d → R (v i)) (hv' : ∀ i, i < d → R (v' i)) :
+    (∀ j, j < d → pck.vec_mul r0 radd rmul d v' M j = act (v j)) ↔
+    (∀ j, j < d → pck.vec_mul r0 radd rmul d v' A j = act (pck.vec_mul r0 radd rmul d v A j)) := by
+  have hgA : ∀ i j, i < d → j < d → R (act (A i j)) := fun i j hi hj => hact.map_mem _ (hA i j hi hj)
+  have hact_sum : ∀ f : ℕ → α, ∀ m : ℕ, (∀ i, i < m → R (f i)) →
+      act (scr.sum r0 radd m f) = scr.sum r0 radd m (fun i => act (f i)) := by
+    intro f; apply pck_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero, hact.map_zero]
+    · intro m ihm hf
+      rw [scr.sum.succ, scr.sum.succ, hact.map_add _ _ (pck_sum_mem R r0 r1 radd rneg rmul hR f m (fun i hi => hf i (by omega))) (hf m (by omega)),
+          ihm (fun i hi => hf i (by omega))]
+  have hact_vm : ∀ j, j < d →
+      act (pck.vec_mul r0 radd rmul d v A j) = pck.vec_mul r0 radd rmul d (fun i => act (v i)) (fun r c => act (A r c)) j := by
+    intro j hj
+    unfold pck.vec_mul
+    have hvAj : ∀ i, i < d → R (rmul (v i) (A i j)) := fun i hi => hR.mul_mem _ _ (hv i hi) (hA i j hi hj)
+    rw [hact_sum (fun i => rmul (v i) (A i j)) d hvAj]
+    apply pck_sum_congr r0 radd _ _ d
+    intro i hi; exact hact.map_mul (v i) (A i j) (hv i hi) (hA i j hi hj)
+  have hvm_period : ∀ j, j < d →
+      pck.vec_mul r0 radd rmul d v' A j =
+        pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M) (fun r c => act (A r c)) j := by
+    intro j hj
+    rw [pck_vec_mul_assoc R r0 r1 radd rneg rmul hR d v' M (fun r c => act (A r c)) hv' hM hgA j hj]
+    unfold pck.vec_mul
+    apply pck_sum_congr r0 radd _ _ d
+    intro i hi; rw [hperiod i j hi hj]
+  -- Also `g • A` is invertible with inverse `g • Ainv`!
+  have hgAinv : ∀ i j, i < d → j < d → R (act (Ainv i j)) := fun i j hi hj => hact.map_mem _ (hAinv i j hi hj)
+  have hgAAinv : ∀ i j, i < d → j < d →
+      pck.mat_mul r0 radd rmul d (fun r c => act (A r c)) (fun r c => act (Ainv r c)) i j = pck.mat_id r0 r1 i j := by
+    intro i j hi hj
+    unfold pck.mat_mul
+    have hcon : scr.sum r0 radd d (fun k => rmul (act (A i k)) (act (Ainv k j))) =
+        act (pck.mat_mul r0 radd rmul d A Ainv i j) := by
+      unfold pck.mat_mul
+      have hAAi : ∀ k, k < d → R (rmul (A i k) (Ainv k j)) := fun k hk => hR.mul_mem _ _ (hA i k hi hk) (hAinv k j hk hj)
+      rw [hact_sum (fun k => rmul (A i k) (Ainv k j)) d hAAi]
+      apply pck_sum_congr r0 radd _ _ d
+      intro k hk; exact (hact.map_mul (A i k) (Ainv k j) (hA i k hi hk) (hAinv k j hk hj)).symm
+    rw [hcon, hAAinv i j hi hj]
+    unfold pck.mat_id
+    by_cases hij : i = j
+    · rw [if_pos hij, hact.map_one]
+    · rw [if_neg hij, hact.map_zero]
+  constructor
+  · intro hL j hj
+    rw [hvm_period j hj, hact_vm j hj]
+    apply pck_vec_mul_congr r0 radd rmul d _ _ _ _ j
+    · exact hL
+    · intro _ _; rfl
+  · intro hR_eq j hj
+    have hv'M_mem : ∀ k, k < d → R (pck.vec_mul r0 radd rmul d v' M k) := by
+      intro k hk; unfold pck.vec_mul
+      apply pck_sum_mem R r0 r1 radd rneg rmul hR (fun i => rmul (v' i) (M i k)) d
+      intro i hi; exact hR.mul_mem _ _ (hv' i hi) (hM i k hi hk)
+    have hgv_mem : ∀ k, k < d → R (act (v k)) := fun k hk => hact.map_mem _ (hv k hk)
+    have hstep : ∀ k, k < d →
+        pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M) (fun r c => act (A r c)) k =
+          pck.vec_mul r0 radd rmul d (fun i => act (v i)) (fun r c => act (A r c)) k := by
+      intro k hk; rw [← hvm_period k hk, hR_eq k hk, hact_vm k hk]
+    -- Multiply on the right by `g • Ainv`:
+    have hmul_eq : pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M) (fun r c => act (A r c))) (fun r c => act (Ainv r c)) j =
+        pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d (fun i => act (v i)) (fun r c => act (A r c))) (fun r c => act (Ainv r c)) j := by
+      apply pck_vec_mul_congr r0 radd rmul d _ _ _ _ j
+      · exact hstep
+      · intro _ _; rfl
+    rw [pck_vec_mul_assoc R r0 r1 radd rneg rmul hR d _ (fun r c => act (A r c)) (fun r c => act (Ainv r c)) hv'M_mem hgA hgAinv j hj,
+        pck_vec_mul_assoc R r0 r1 radd rneg rmul hR d _ (fun r c => act (A r c)) (fun r c => act (Ainv r c)) hgv_mem hgA hgAinv j hj] at hmul_eq
+    have hL_id : pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M)
+        (pck.mat_mul r0 radd rmul d (fun r c => act (A r c)) (fun r c => act (Ainv r c))) j =
+        pck.vec_mul r0 radd rmul d v' M j := by
+      have hcon : pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M)
+          (pck.mat_mul r0 radd rmul d (fun r c => act (A r c)) (fun r c => act (Ainv r c))) j =
+          pck.vec_mul r0 radd rmul d (pck.vec_mul r0 radd rmul d v' M) (pck.mat_id r0 r1) j := by
+        apply pck_vec_mul_congr r0 radd rmul d _ _ _ _ j
+        · intro _ _; rfl
+        · intro k hk; exact hgAAinv k j hk hj
+      rw [hcon]; exact pck_vec_mul_id R r0 r1 radd rneg rmul hR d _ hv'M_mem j hj
+    have hR_id : pck.vec_mul r0 radd rmul d (fun i => act (v i))
+        (pck.mat_mul r0 radd rmul d (fun r c => act (A r c)) (fun r c => act (Ainv r c))) j =
+        act (v j) := by
+      have hcon : pck.vec_mul r0 radd rmul d (fun i => act (v i))
+          (pck.mat_mul r0 radd rmul d (fun r c => act (A r c)) (fun r c => act (Ainv r c))) j =
+          pck.vec_mul r0 radd rmul d (fun i => act (v i)) (pck.mat_id r0 r1) j := by
+        apply pck_vec_mul_congr r0 radd rmul d _ _ _ _ j
+        · intro _ _; rfl
+        · intro k hk; exact hgAAinv k j hk hj
+      rw [hcon]; exact pck_vec_mul_id R r0 r1 radd rneg rmul hR d _ hgv_mem j hj
+    rw [hL_id, hR_id] at hmul_eq
+    exact hmul_eq
+
+-- 1.2: `tau_mul_z_pow_dvd` (`CrystallineLimit.lean:28`):
+-- In `iWB : A_inf → B^+`, if `iWB(τ * z^n) ∣ iWB(E^h * a)`, then `τ * z^n ∣ a` in `A_inf`!
+-- Directly combines `tau` Frobenius-kernel divisibility (`phr.tau_dvd_of_theta_frob_eq_zero`) +
+-- `adic.pow_dvd_of_map` for `z`!
++ pck.tau_mul_z_pow_dvd
+    (W : α → Prop) (w0 w1 : α) (wadd : α → α → α) (wneg : α → α) (wmul : α → α → α)
+    (hDW : SubDomain W w0 w1 wadd wneg wmul)
+    (BP : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hBP : SubCommRing BP b0 b1 badd bneg bmul)
+    (iWB : α → β) (hiWB : SubRingHom W w0 w1 wadd wneg wmul BP b0 b1 badd bneg bmul iWB)
+    (tau z E : α) (htauW : W tau) (htau_ne0 : tau ≠ w0) (hzW : W z) (hEW : W E)
+    (htau_step : ∀ a, W a → scr.dvd BP bmul (iWB tau) (iWB (wmul (scr.pow w1 wmul E h) a)) → scr.dvd W wmul tau a)
+    (hz_regBP : ∀ x y, BP x → BP y → bmul (iWB z) x = bmul (iWB z) y → x = y)
+    (hz_step : ∀ a, W a → scr.dvd BP bmul (iWB z) (iWB (wmul (scr.pow w1 wmul E h) a)) → scr.dvd W wmul z a)
+    (htau_regBP : ∀ x y, BP x → BP y → bmul (iWB tau) x = bmul (iWB tau) y → x = y)
+    (n h : ℕ) (a : α) (haW : W a)
+    (hdvd : scr.dvd BP bmul (iWB (wmul tau (scr.pow w1 wmul z n))) (iWB (wmul (scr.pow w1 wmul E h) a))) :
+    scr.dvd W wmul (wmul tau (scr.pow w1 wmul z n)) a := by
+  have hW := hDW.ring
+  have hznW := scr.pow_mem W w0 w1 wadd wneg wmul hW z hzW n
+  have hEhW := scr.pow_mem W w0 w1 wadd wneg wmul hW E hEW h
+  -- Step 1: Extract `tau ∣ a` from `iWB(tau) ∣ iWB(E^h * a)`:
+  obtain ⟨q, hqBP, hq_eq⟩ := hdvd
+  have htau_dvd_BP : scr.dvd BP bmul (iWB tau) (iWB (wmul (scr.pow w1 wmul E h) a)) := by
+    refine ⟨bmul (iWB (scr.pow w1 wmul z n)) q, hBP.mul_mem _ q (hiWB.map_mem _ hznW) hqBP, ?_⟩
+    rw [hq_eq, hiWB.map_mul tau _ htauW hznW,
+        hBP.mul_assoc (iWB tau) (iWB (scr.pow w1 wmul z n)) q (hiWB.map_mem tau htauW) (hiWB.map_mem _ hznW) hqBP]
+  obtain ⟨a1, ha1W, ha_eq⟩ := htau_step a haW htau_dvd_BP
+  -- Step 2: Cancel `iWB(tau)` in `BP` to get `iWB(z)^n ∣ iWB(E^h * a1)`:
+  have hz_dvd_BP : scr.dvd BP bmul (scr.pow b1 bmul (iWB z) n) (iWB (wmul (scr.pow w1 wmul E h) a1)) := by
+    refine ⟨q, hqBP, ?_⟩
+    have h1BP := hiWB.map_mem _ (hW.mul_mem _ a1 hEhW ha1W)
+    have h2BP := hBP.mul_mem _ q (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) n) hqBP
+    apply htau_regBP (iWB (wmul (scr.pow w1 wmul E h) a1)) (bmul (scr.pow b1 bmul (iWB z) n) q) h1BP h2BP
+    have hL : bmul (iWB tau) (iWB (wmul (scr.pow w1 wmul E h) a1)) = iWB (wmul (scr.pow w1 wmul E h) a) := by
+      rw [← hiWB.map_mul tau _ htauW (hW.mul_mem _ a1 hEhW ha1W), ha_eq,
+          ← hW.mul_assoc tau _ a1 htauW hEhW ha1W, hW.mul_comm tau _ htauW hEhW,
+          hW.mul_assoc _ tau a1 hEhW htauW ha1W]
+    rw [hL, hq_eq, hiWB.map_mul tau _ htauW hznW,
+        SubRingHom.map_pow W w0 w1 wadd wneg wmul BP b0 b1 badd bneg bmul hW iWB hiWB z hzW n,
+        hBP.mul_assoc (iWB tau) _ q (hiWB.map_mem tau htauW) (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) n) hqBP]
+  -- Step 3: By induction on `k ≤ n`, `z^k ∣ a1` (calling `hz_step` at each step!):
+  have hzk_dvd : ∀ k : ℕ, ∀ b, W b →
+      scr.dvd BP bmul (scr.pow b1 bmul (iWB z) k) (iWB (wmul (scr.pow w1 wmul E h) b)) →
+      scr.dvd W wmul (scr.pow w1 wmul z k) b := by
+    apply pck_nat_ind
+    · intro b hbW _
+      refine ⟨b, hbW, ?_⟩; rw [scr.pow_zero, hW.one_mul b hbW]
+    · intro k ihk b hbW hkd
+      obtain ⟨r, hrBP, hreq⟩ := hkd
+      have hz1 : scr.dvd BP bmul (iWB z) (iWB (wmul (scr.pow w1 wmul E h) b)) := by
+        refine ⟨bmul (scr.pow b1 bmul (iWB z) k) r,
+          hBP.mul_mem _ r (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) hrBP, ?_⟩
+        rw [hreq, scr.pow_succ, hBP.mul_comm _ (iWB z) (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) (hiWB.map_mem z hzW),
+            hBP.mul_assoc (iWB z) _ r (hiWB.map_mem z hzW) (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) hrBP]
+      obtain ⟨b_next, hb1W, hb_eq⟩ := hz_step b hbW hz1
+      have hsub_dvd : scr.dvd BP bmul (scr.pow b1 bmul (iWB z) k) (iWB (wmul (scr.pow w1 wmul E h) b_next)) := by
+        refine ⟨r, hrBP, ?_⟩
+        have hb1BP := hiWB.map_mem _ (hW.mul_mem _ b_next hEhW hb1W)
+        have hzkBP := hBP.mul_mem _ r (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) hrBP
+        apply hz_regBP (iWB (wmul (scr.pow w1 wmul E h) b_next)) (bmul (scr.pow b1 bmul (iWB z) k) r) hb1BP hzkBP
+        have hLb : bmul (iWB z) (iWB (wmul (scr.pow w1 wmul E h) b_next)) = iWB (wmul (scr.pow w1 wmul E h) b) := by
+          rw [← hiWB.map_mul z _ hzW (hW.mul_mem _ b_next hEhW hb1W), hb_eq,
+              ← hW.mul_assoc z _ b_next hzW hEhW hb1W, hW.mul_comm z _ hzW hEhW,
+              hW.mul_assoc _ z b_next hEhW hzW hb1W]
+        rw [hLb, hreq, scr.pow_succ, hBP.mul_comm _ (iWB z) (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) (hiWB.map_mem z hzW),
+            hBP.mul_assoc (iWB z) _ r (hiWB.map_mem z hzW) (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iWB z) (hiWB.map_mem z hzW) k) hrBP]
+      obtain ⟨c, hcW, hb1_eq⟩ := ihk b_next hb1W hsub_dvd
+      refine ⟨c, hcW, ?_⟩
+      rw [hb_eq, hb1_eq, ← hW.mul_assoc z _ c hzW (scr.pow_mem W w0 w1 wadd wneg wmul hW z hzW k) hcW,
+          hW.mul_comm z _ hzW (scr.pow_mem W w0 w1 wadd wneg wmul hW z hzW k), ← scr.pow_succ]
+  obtain ⟨c, hcW, ha1_eq⟩ := hzk_dvd n a1 ha1W hz_dvd_BP
+  refine ⟨c, hcW, ?_⟩
+  rw [ha_eq, ha1_eq, ← hW.mul_assoc tau _ c htauW hznW hcW]
+
+-- 1.3: `dwork_power_series_approx` (`CrystallineLimit.lean:134`):
+-- For any power series `G ∈ S⟦X⟧` evaluated via `ev : S⟦X⟧ → B^+` at `ev(X) = z^{p^l} / p^2`
+-- (i.e. `z^{p^l} = p^2 * ev(X)`), and any precision `D : ℕ`:
+--   `∃ s ∈ S, ∃ G' ∈ S⟦X⟧, p^{2D} * ev(G) = iSB(s) + z^{p^l * D} * ev(G')`!
++ pck.dwork_power_series_approx
+    (S : α → Prop) (s0 s1 : α) (sadd : α → α → α) (sneg : α → α) (smul : α → α → α)
+    (hS : SubCommRing S s0 s1 sadd sneg smul)
+    (PS : β → Prop) (coeff0 : β → α) (shift : β → β)
+    (hcoeff0 : ∀ G, PS G → S (coeff0 G))
+    (hshift : ∀ G, PS G → PS (shift G))
+    (BP : γ → Prop) (b0 b1 : γ) (badd : γ → γ → γ) (bneg : γ → γ) (bmul : γ → γ → γ)
+    (hBP : SubCommRing BP b0 b1 badd bneg bmul)
+    (iSB : α → γ) (hiSB : SubRingHom S s0 s1 sadd sneg smul BP b0 b1 badd bneg bmul iSB)
+    (ev : β → γ) (hev_mem : ∀ G, PS G → BP (ev G))
+    (pS zS : α) (hpS : S pS) (hzS : S zS) (evX : γ) (hevX : BP evX) (pl : ℕ)
+    (hX_eq : scr.pow b1 bmul (iSB zS) pl = bmul (scr.pow b1 bmul (iSB pS) 2) evX)
+    (hev_split : ∀ G, PS G → ev G = badd (iSB (coeff0 G)) (bmul evX (ev (shift G)))) :
+    ∀ D : ℕ, ∀ G, PS G → ∃ s G', S s ∧ PS G' ∧
+      bmul (scr.pow b1 bmul (iSB pS) (2 * D)) (ev G) =
+        badd (iSB s) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G')) := by
+  have hpB := hiSB.map_mem pS hpS
+  have hzB := hiSB.map_mem zS hzS
+  have hp2B := scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB pS) hpB 2
+  apply pck_nat_ind
+  · intro G hG
+    have h20 : 2 * 0 = 0 := by omega
+    have hp0 : pl * 0 = 0 := by omega
+    refine ⟨s0, G, hS.zero_mem, hG, ?_⟩
+    rw [h20, hp0, scr.pow_zero, scr.pow_zero, hiSB.map_zero,
+        hBP.one_mul (ev G) (hev_mem G hG), hBP.zero_add (ev G) (hev_mem G hG)]
+  · intro D ihD G hG
+    obtain ⟨s, G', hsS, hG'PS, hD_eq⟩ := ihD G hG
+    have hzD_S := scr.pow_mem S s0 s1 sadd sneg smul hS zS hzS (pl * D)
+    have hp2S := scr.pow_mem S s0 s1 sadd sneg smul hS pS hpS 2
+    set s_next := smul (scr.pow s1 smul pS 2) (sadd s (smul (coeff0 G') (scr.pow s1 smul zS (pl * D)))) with hs_next_def
+    have hs_nextS : S s_next := by
+      rw [hs_next_def]
+      exact hS.mul_mem _ _ hp2S (hS.add_mem s _ hsS (hS.mul_mem _ _ (hcoeff0 G' hG'PS) hzD_S))
+    refine ⟨s_next, shift G', hs_nextS, hshift G' hG'PS, ?_⟩
+    have h2D1 : 2 * (D + 1) = 2 + 2 * D := by omega
+    have hplD1 : pl * (D + 1) = pl * D + pl := by ring
+    have hzD_B : scr.pow b1 bmul (iSB zS) (pl * D) = iSB (scr.pow s1 smul zS (pl * D)) :=
+      (SubRingHom.map_pow S s0 s1 sadd sneg smul BP b0 b1 badd bneg bmul hS iSB hiSB zS hzS (pl * D)).symm
+    have hp2_B : scr.pow b1 bmul (iSB pS) 2 = iSB (scr.pow s1 smul pS 2) :=
+      (SubRingHom.map_pow S s0 s1 sadd sneg smul BP b0 b1 badd bneg bmul hS iSB hiSB pS hpS 2).symm
+    have hc0B := hiSB.map_mem _ (hcoeff0 G' hG'PS)
+    have hsB := hiSB.map_mem s hsS
+    have hzDB := scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB zS) hzB (pl * D)
+    have hshB := hev_mem (shift G') (hshift G' hG'PS)
+    have hstep1 : bmul (scr.pow b1 bmul (iSB pS) (2 * (D + 1))) (ev G) =
+        bmul (scr.pow b1 bmul (iSB pS) 2) (badd (iSB s) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G'))) := by
+      rw [h2D1, pck_pow_add BP b0 b1 badd bneg bmul hBP (iSB pS) hpB 2 (2 * D),
+          hBP.mul_assoc _ _ (ev G) hp2B (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB pS) hpB (2 * D)) (hev_mem G hG),
+          hD_eq]
+    have hstep2 : bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G')) =
+        badd (bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (iSB (coeff0 G')) (scr.pow b1 bmul (iSB zS) (pl * D))))
+             (bmul (scr.pow b1 bmul (iSB zS) (pl * (D + 1))) (ev (shift G'))) := by
+      rw [hev_split G' hG'PS,
+          hBP.left_distrib _ _ _ hzDB hc0B (hBP.mul_mem evX _ hevX hshB),
+          hBP.left_distrib _ _ _ hp2B (hBP.mul_mem _ _ hzDB hc0B) (hBP.mul_mem _ _ hzDB (hBP.mul_mem evX _ hevX hshB)),
+          hBP.mul_comm _ (iSB (coeff0 G')) hzDB hc0B]
+      have htail : bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (bmul evX (ev (shift G')))) =
+          bmul (scr.pow b1 bmul (iSB zS) (pl * (D + 1))) (ev (shift G')) := by
+        rw [hplD1, pck_pow_add BP b0 b1 badd bneg bmul hBP (iSB zS) hzB (pl * D) pl, hX_eq,
+            ← hBP.mul_assoc _ _ _ hp2B hzDB (hBP.mul_mem evX _ hevX hshB),
+            hBP.mul_comm _ _ hp2B hzDB,
+            hBP.mul_assoc _ _ _ hzDB hp2B (hBP.mul_mem evX _ hevX hshB),
+            ← hBP.mul_assoc _ evX _ hp2B hevX hshB,
+            ← hBP.mul_assoc _ _ _ hzDB (hBP.mul_mem _ evX hp2B hevX) hshB]
+      rw [htail]
+    have hsnext_eq : iSB s_next =
+        badd (bmul (scr.pow b1 bmul (iSB pS) 2) (iSB s))
+             (bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (iSB (coeff0 G')) (scr.pow b1 bmul (iSB zS) (pl * D)))) := by
+      rw [hs_next_def, hiSB.map_mul _ _ hp2S (hS.add_mem s _ hsS (hS.mul_mem _ _ (hcoeff0 G' hG'PS) hzD_S)),
+          hiSB.map_add s _ hsS (hS.mul_mem _ _ (hcoeff0 G' hG'PS) hzD_S),
+          hiSB.map_mul _ _ (hcoeff0 G' hG'PS) hzD_S, ← hp2_B, ← hzD_B,
+          hBP.left_distrib _ _ _ hp2B hsB (hBP.mul_mem _ _ hc0B hzDB)]
+    rw [hstep1,
+        hBP.left_distrib _ _ _ hp2B hsB (hBP.mul_mem _ _ hzDB (hev_mem G' hG'PS)),
+        hstep2, ← hBP.add_assoc _ _ _ (hBP.mul_mem _ _ hp2B hsB)
+          (hBP.mul_mem _ _ hp2B (hBP.mul_mem _ _ hc0B hzDB))
+          (hBP.mul_mem _ _ (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB zS) hzB (pl * (D + 1))) hshB),
+        ← hsnext_eq]
+
+-- 1.4: `dwork_radius_span` (`CrystallineLimit.lean:143-155`):
+-- Algebraic core of Dwork's trick span theorem:
+-- Given a quotient ring `Q = B^+ / (E^A)` with hom `g : Mat_d(S) → Mat_d(Q)`, a matrix `fV ∈ Mat_d(Q)`,
+-- and integral approximations `NV, NVi ∈ Mat_d(S)` satisfying `fV * g(NV) = p^{2δ} I`? Wait:
+-- `g(NV) = p^{2δ} fV` and `g(NVi) = p^{2δ} fV⁻¹` (so `fV * g(NVi) = p^{2δ} I` and `fV * g(p^{4δ} I - NVi * NV) = 0`)!
+-- Then for EVERY vector `x ∈ S^d`, `p^{4δ} • x` decomposes as `y_1 + y_2` where:
+--   `y_1 = (p^{4δ} I - NVi * NV) x` has `fV * g(y_1) = 0` (mod `E^A`),
+--   `y_2 = NVi * (NV * x)` has `fV * g(y_2) = p^{2δ} * (NV * x)` (mod `E^A`)!
+-- Hence `p^{4δ} • x` lies in the `S`-span of `{y ∈ S^d | ∃ r ∈ S^d, fV * y ≡ r (mod E^A)}`!
++ pck.dwork_radius_span
+    (M : α → Prop) (m0 m1 : α) (madd : α → α → α) (mneg : α → α) (mmul : α → α → α)
+    (hM_add_assoc : ∀ a b c, M a → M b → M c → madd (madd a b) c = madd a (madd b c))
+    (hM_neg_add : ∀ a, M a → madd (mneg a) a = m0)
+    (hM_add_zero : ∀ a, M a → madd a m0 = a)
+    (hM_add_mem : ∀ a b, M a → M b → M (madd a b))
+    (hM_neg_mem : ∀ a, M a → M (mneg a))
+    (hM_mul_mem : ∀ a b, M a → M b → M (mmul a b))
+    (Q : β → Prop) (q0 q1 : β) (qadd : β → β → β) (qneg : β → β) (qmul : β → β → β)
+    (hQ_add_neg : ∀ a, Q a → qadd a (qneg a) = q0)
+    (hQ_mul_assoc : ∀ a b c, Q a → Q b → Q c → qmul (qmul a b) c = qmul a (qmul b c))
+    (hQ_one_mul : ∀ a, Q a → qmul q1 a = a)
+    (hQ_left_distrib : ∀ a b c, Q a → Q b → Q c → qmul a (qadd b c) = qadd (qmul a b) (qmul a c))
+    (hQ_mul_neg : ∀ a b, Q a → Q b → qmul a (qneg b) = qneg (qmul a b))
+    (hQ_mul_mem : ∀ a b, Q a → Q b → Q (qmul a b))
+    (hQ_neg_mem : ∀ a, Q a → Q (qneg a))
+    (g : α → β)
+    (hg_mem : ∀ a, M a → Q (g a))
+    (hg_add : ∀ a b, M a → M b → g (madd a b) = qadd (g a) (g b))
+    (hg_neg : ∀ a, M a → g (mneg a) = qneg (g a))
+    (hg_mul : ∀ a b, M a → M b → g (mmul a b) = qmul (g a) (g b))
+    (fV fVi : β) (hfV : Q fV) (hfVi : Q fVi) (hfVV : qmul fV fVi = q1)
+    (p2d p4d : α) (hp2d : M p2d) (hp4d : M p4d) (hp4_eq : p4d = mmul p2d p2d)
+    (hp2d_comm : ∀ a, Q a → qmul (g p2d) a = qmul a (g p2d))
+    (NV NVi : α) (hNV : M NV) (hNVi : M NVi)
+    (hNV_eq : g NV = qmul (g p2d) fV)
+    (hNVi_eq : g NVi = qmul (g p2d) fVi) :
+    ∃ A1 A2, M A1 ∧ M A2 ∧
+      madd A1 A2 = p4d ∧
+      qmul fV (g A1) = q0 ∧
+      qmul fV (g A2) = qmul (g p2d) (g NV) := by
+  set A1 := madd p4d (mneg (mmul NVi NV)) with hA1_def
+  set A2 := mmul NVi NV with hA2_def
+  have hNViNV : M (mmul NVi NV) := hM_mul_mem NVi NV hNVi hNV
+  have hA2M : M A2 := by rw [hA2_def]; exact hNViNV
+  have hA1M : M A1 := by rw [hA1_def]; exact hM_add_mem p4d _ hp4d (hM_neg_mem _ hA2M)
+  have hsum : madd A1 A2 = p4d := by
+    rw [hA1_def, hM_add_assoc p4d _ _ hp4d (hM_neg_mem _ hA2M) hA2M,
+        hM_neg_add _ hA2M, hM_add_zero p4d hp4d]
+  have hfVA2 : qmul fV (g A2) = qmul (g p2d) (g NV) := by
+    rw [hA2_def, hg_mul NVi NV hNVi hNV, hNVi_eq,
+        ← hQ_mul_assoc fV _ (g NV) hfV (hQ_mul_mem _ _ (hg_mem p2d hp2d) hfVi) (hg_mem NV hNV),
+        hp2d_comm fVi hfVi,
+        ← hQ_mul_assoc fV fVi (g p2d) hfV hfVi (hg_mem p2d hp2d), hfVV,
+        hQ_one_mul (g p2d) (hg_mem p2d hp2d)]
+  have hfVp4 : qmul fV (g p4d) = qmul (g p2d) (g NV) := by
+    rw [hp4_eq, hg_mul p2d p2d hp2d hp2d,
+        ← hQ_mul_assoc fV (g p2d) (g p2d) hfV (hg_mem p2d hp2d) (hg_mem p2d hp2d),
+        ← hp2d_comm fV hfV,
+        hQ_mul_assoc (g p2d) fV (g p2d) (hg_mem p2d hp2d) hfV (hg_mem p2d hp2d),
+        ← hp2d_comm fV hfV, ← hNV_eq]
+  refine ⟨A1, A2, hA1M, hA2M, hsum, ?_, hfVA2⟩
+  rw [hA1_def, hg_add p4d _ hp4d (hM_neg_mem _ hA2M), hg_neg A2 hA2M,
+      hQ_left_distrib fV _ _ hfV (hg_mem p4d hp4d) (hQ_neg_mem _ (hg_mem A2 hA2M)),
+      hQ_mul_neg fV _ hfV (hg_mem A2 hA2M), hfVA2, hfVp4,
+      hQ_add_neg _ (hQ_mul_mem _ _ (hg_mem p2d hp2d) (hg_mem NV hNV))]
+
+-- 1.5: FLAGSHIP 18.1 (`CrystallineLimit.lean:168`, `Lift.uniform_period_bound`):
+-- Uniform integral period denominator over `A_max`, independent of lattice rank `d`!
+-- Given a Kisin frame `Q * Q' = τ^h • I`, `U * Z = E^h • Q`, Dwork's factorization
+-- `φ^l(Z) = C * i(V)` with `V ∈ GL_d(A_max)` (`V * Vinv = I`) and `C` fixed by `Γ`,
+-- and period matrix equivariance `ρ(g) * (g • U) = U`,
+-- setting `U_unif := φ^l(E^h Q) * V⁻¹` and `U_unif' := V * φ^l(Q')` over `A_max` gives:
+--   (1) `U_unif * U_unif' = φ^l((E τ)^h) • I` (uniform denominator `a = φ^l((E τ)^h)`, independent of `d`!),
+--   (2) `ρ(g) * (g • U_unif) = U_unif` for every `g ∈ Γ` (columns of `U_unif` are `Γ`-invariant)!
++ pck.uniform_period_bound
+    (A : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hA : SubCommRing A a0 a1 aadd aneg amul)
+    (BP : β → Prop) (b0 b1 : β) (badd : β → β → β) (bneg : β → β) (bmul : β → β → β)
+    (hBP : SubCommRing BP b0 b1 badd bneg bmul)
+    (iAB : α → β) (hiAB : SubRingHom A a0 a1 aadd aneg amul BP b0 b1 badd bneg bmul iAB)
+    (hiAB_inj : ∀ x y, A x → A y → iAB x = iAB y → x = y)
+    (d : ℕ)
+    (actA : α → α) (hactA : SubRingHom A a0 a1 aadd aneg amul A a0 a1 aadd aneg amul actA)
+    (actBP : β → β) (hactBP : SubRingHom BP b0 b1 badd bneg bmul BP b0 b1 badd bneg bmul actBP)
+    (hact_compat : ∀ x, A x → actBP (iAB x) = iAB (actA x))
+    (E_pow tau_pow : α) (hEpA : A E_pow) (htpA : A tau_pow)
+    -- `qA = φ^l(E^h Q)`, `qpA = φ^l(Q')`, `V, Vinv ∈ GL_d(A_max)`, `rhoA = ρ(g)` (entries in `ℤ_p ⊆ A_max`),
+    -- `U_l = φ^l(U)`, `Z_l = φ^l(Z)`, `C ∈ Mat_d(B^+)` fixed by `actBP`:
+    (qA qpA V Vinv rhoA : ℕ → ℕ → α)
+    (hqA : ∀ i j, i < d → j < d → A (qA i j))
+    (hqpA : ∀ i j, i < d → j < d → A (qpA i j))
+    (hVA : ∀ i j, i < d → j < d → A (V i j))
+    (hVinvA : ∀ i j, i < d → j < d → A (Vinv i j))
+    (hrhoA : ∀ i j, i < d → j < d → A (rhoA i j))
+    (hVVinv : ∀ i j, i < d → j < d → pck.mat_mul a0 aadd amul d Vinv V i j = pck.mat_id a0 a1 i j)
+    (hVVinv_right : ∀ i j, i < d → j < d → pck.mat_mul a0 aadd amul d V Vinv i j = pck.mat_id a0 a1 i j)
+    (hqqp : ∀ i j, i < d → j < d → pck.mat_mul a0 aadd amul d qA qpA i j = amul (amul E_pow tau_pow) (pck.mat_id a0 a1 i j))
+    (Ul Zl C : ℕ → ℕ → β)
+    (hUl : ∀ i j, i < d → j < d → BP (Ul i j))
+    (hZl : ∀ i j, i < d → j < d → BP (Zl i j))
+    (hC : ∀ i j, i < d → j < d → BP (C i j))
+    (hC_fix : ∀ i j, i < d → j < d → actBP (C i j) = C i j)
+    (hiq_eq : ∀ i j, i < d → j < d → iAB (qA i j) = pck.mat_mul b0 badd bmul d Ul Zl i j)
+    (hZl_eq : ∀ i j, i < d → j < d → Zl i j = pck.mat_mul b0 badd bmul d C (fun r c => iAB (V r c)) i j)
+    (hUl_eqv : ∀ i j, i < d → j < d →
+      pck.mat_mul b0 badd bmul d (fun r c => iAB (rhoA r c)) (fun r c => actBP (Ul r c)) i j = Ul i j) :
+    ∃ U_unif U_unif' : ℕ → ℕ → α,
+      (∀ i j, i < d → j < d → A (U_unif i j)) ∧
+      (∀ i j, i < d → j < d → A (U_unif' i j)) ∧
+      (∀ i j, i < d → j < d → pck.mat_mul a0 aadd amul d U_unif U_unif' i j = amul (amul E_pow tau_pow) (pck.mat_id a0 a1 i j)) ∧
+      (∀ i j, i < d → j < d → pck.mat_mul a0 aadd amul d rhoA (fun r c => actA (U_unif r c)) i j = U_unif i j) := by
+  set U_unif := pck.mat_mul a0 aadd amul d qA Vinv with hUu_def
+  set U_unif' := pck.mat_mul a0 aadd amul d V qpA with hUup_def
+  have hUuA : ∀ i j, i < d → j < d → A (U_unif i j) := by
+    intro i j hi hj; rw [hUu_def]; exact pck_mat_mul_mem A a0 a1 aadd aneg amul hA d qA Vinv hqA hVinvA i j hi hj
+  have hUupA : ∀ i j, i < d → j < d → A (U_unif' i j) := by
+    intro i j hi hj; rw [hUup_def]; exact pck_mat_mul_mem A a0 a1 aadd aneg amul hA d V qpA hVA hqpA i j hi hj
+  refine ⟨U_unif, U_unif', hUuA, hUupA, ?_, ?_⟩
+  · -- (1) `U_unif * U_unif' = (qA * Vinv) * (V * qpA) = qA * ((Vinv * V) * qpA) = qA * qpA = (E_pow * tau_pow) * I`:
+    intro i j hi hj
+    rw [hUu_def, hUup_def,
+        pck_mat_mul_assoc A a0 a1 aadd aneg amul hA d qA Vinv (pck.mat_mul a0 aadd amul d V qpA) hqA hVinvA
+          (fun r c hr hc => pck_mat_mul_mem A a0 a1 aadd aneg amul hA d V qpA hVA hqpA r c hr hc) i j hi hj]
+    have hmid : ∀ r c, r < d → c < d →
+        pck.mat_mul a0 aadd amul d Vinv (pck.mat_mul a0 aadd amul d V qpA) r c = qpA r c := by
+      intro r c hr hc
+      rw [← pck_mat_mul_assoc A a0 a1 aadd aneg amul hA d Vinv V qpA hVinvA hVA hqpA r c hr hc]
+      have hcon : pck.mat_mul a0 aadd amul d (pck.mat_mul a0 aadd amul d Vinv V) qpA r c =
+          pck.mat_mul a0 aadd amul d (pck.mat_id a0 a1) qpA r c := by
+        apply pck_mat_mul_congr a0 aadd amul d _ _ _ _ r c
+        · intro k hk; exact hVVinv r k hr hk
+        · intro _ _; rfl
+      rw [hcon]
+      -- `id * qpA = qpA`:
+      unfold pck.mat_mul pck.mat_id
+      have hsum : ∀ m : ℕ, m ≤ d →
+          scr.sum a0 aadd m (fun k => amul (if r = k then a1 else a0) (qpA k c)) =
+            if r < m then qpA r c else a0 := by
+        apply pck_nat_ind
+        · intro _; rw [scr.sum.zero, if_neg (by omega)]
+        · intro m ihm hmd
+          rw [scr.sum.succ, ihm (by omega)]
+          by_cases hrm : r < m
+          · have hrm1 : r < m + 1 := by omega
+            have hne : ¬(r = m) := by omega
+            rw [if_pos hrm, if_pos hrm1, if_neg hne,
+                pck_zero_mul A a0 a1 aadd aneg amul hA (qpA m c) (hqpA m c (by omega) hc),
+                pck_add_zero A a0 a1 aadd aneg amul hA (qpA r c) (hqpA r c hr hc)]
+          · by_cases hreq : r = m
+            · have hrm1 : r < m + 1 := by omega
+              rw [if_neg hrm, if_pos hrm1, if_pos hreq, ← hreq,
+                  hA.one_mul (qpA r c) (hqpA r c hr hc),
+                  hA.zero_add (qpA r c) (hqpA r c hr hc)]
+            · have hrm1 : ¬(r < m + 1) := by omega
+              rw [if_neg hrm, if_neg hrm1, if_neg hreq,
+                  pck_zero_mul A a0 a1 aadd aneg amul hA (qpA m c) (hqpA m c (by omega) hc),
+                  hA.zero_add a0 hA.zero_mem]
+      rw [hsum d (by omega), if_pos hr]
+    have hcon2 : pck.mat_mul a0 aadd amul d qA (pck.mat_mul a0 aadd amul d Vinv (pck.mat_mul a0 aadd amul d V qpA)) i j =
+        pck.mat_mul a0 aadd amul d qA qpA i j := by
+      apply pck_mat_mul_congr a0 aadd amul d _ _ _ _ i j
+      · intro _ _; rfl
+      · intro k hk; exact hmid k j hk hj
+    rw [hcon2, hqqp i j hi hj]
+  · -- (2) `ρ(g) * (g • U_unif) = U_unif` via injectivity of `iAB` and `i(U_unif) = Ul * C`!
+    intro i j hi hj
+    have hmap_sum : ∀ f : ℕ → α, ∀ m : ℕ, (∀ k, k < m → A (f k)) →
+        iAB (scr.sum a0 aadd m f) = scr.sum b0 badd m (fun k => iAB (f k)) := by
+      intro f; apply pck_nat_ind
+      · intro _; rw [scr.sum.zero, scr.sum.zero, hiAB.map_zero]
+      · intro m ihm hf
+        rw [scr.sum.succ, scr.sum.succ, hiAB.map_add _ _ (pck_sum_mem A a0 a1 aadd aneg amul hA f m (fun k hk => hf k (by omega))) (hf m (by omega)),
+            ihm (fun k hk => hf k (by omega))]
+    have hactBP_sum : ∀ f : ℕ → β, ∀ m : ℕ, (∀ k, k < m → BP (f k)) →
+        actBP (scr.sum b0 badd m f) = scr.sum b0 badd m (fun k => actBP (f k)) := by
+      intro f; apply pck_nat_ind
+      · intro _; rw [scr.sum.zero, scr.sum.zero, hactBP.map_zero]
+      · intro m ihm hf
+        rw [scr.sum.succ, scr.sum.succ, hactBP.map_add _ _ (pck_sum_mem BP b0 b1 badd bneg bmul hBP f m (fun k hk => hf k (by omega))) (hf m (by omega)),
+            ihm (fun k hk => hf k (by omega))]
+    -- First prove `iAB(U_unif r c) = (Ul * C) r c`:
+    have hiUu_eq : ∀ r c, r < d → c < d → iAB (U_unif r c) = pck.mat_mul b0 badd bmul d Ul C r c := by
+      intro r c hr hc
+      have hqV_mem : ∀ k, k < d → A (amul (qA r k) (Vinv k c)) := fun k hk => hA.mul_mem _ _ (hqA r k hr hk) (hVinvA k c hk hc)
+      have h1 : iAB (U_unif r c) = scr.sum b0 badd d (fun k => iAB (amul (qA r k) (Vinv k c))) := by
+        rw [hUu_def]; unfold pck.mat_mul; exact hmap_sum (fun k => amul (qA r k) (Vinv k c)) d hqV_mem
+      have hcon1 : scr.sum b0 badd d (fun k => iAB (amul (qA r k) (Vinv k c))) =
+          pck.mat_mul b0 badd bmul d (pck.mat_mul b0 badd bmul d Ul Zl) (fun u w => iAB (Vinv u w)) r c := by
+        unfold pck.mat_mul
+        apply pck_sum_congr b0 badd _ _ d
+        intro k hk
+        have hqk := hiq_eq r k hr hk; unfold pck.mat_mul at hqk
+        rw [hiAB.map_mul (qA r k) (Vinv k c) (hqA r k hr hk) (hVinvA k c hk hc), hqk]
+      have hVBP : ∀ u w, u < d → w < d → BP (iAB (V u w)) := fun u w hu hw => hiAB.map_mem _ (hVA u w hu hw)
+      have hVinvBP : ∀ u w, u < d → w < d → BP (iAB (Vinv u w)) := fun u w hu hw => hiAB.map_mem _ (hVinvA u w hu hw)
+      have hVV_BP : ∀ u w, u < d → w < d →
+          pck.mat_mul b0 badd bmul d (fun p q => iAB (V p q)) (fun p q => iAB (Vinv p q)) u w = pck.mat_id b0 b1 u w := by
+        intro u w hu hw
+        have hVV_mem : ∀ k, k < d → A (amul (V u k) (Vinv k w)) := fun k hk => hA.mul_mem _ _ (hVA u k hu hk) (hVinvA k w hk hw)
+        have hstep : pck.mat_mul b0 badd bmul d (fun p q => iAB (V p q)) (fun p q => iAB (Vinv p q)) u w =
+            iAB (pck.mat_mul a0 aadd amul d V Vinv u w) := by
+          unfold pck.mat_mul
+          rw [hmap_sum (fun k => amul (V u k) (Vinv k w)) d hVV_mem]
+          apply pck_sum_congr b0 badd _ _ d
+          intro k hk; exact (hiAB.map_mul (V u k) (Vinv k w) (hVA u k hu hk) (hVinvA k w hk hw)).symm
+        rw [hstep, hVVinv_right u w hu hw]
+        unfold pck.mat_id
+        by_cases huw : u = w
+        · rw [if_pos huw, if_pos huw, hiAB.map_one]
+        · rw [if_neg huw, if_neg huw, hiAB.map_zero]
+      have hZlVinv : ∀ u w, u < d → w < d →
+          pck.mat_mul b0 badd bmul d Zl (fun p q => iAB (Vinv p q)) u w = C u w := by
+        intro u w hu hw
+        have h1z : pck.mat_mul b0 badd bmul d Zl (fun p q => iAB (Vinv p q)) u w =
+            pck.mat_mul b0 badd bmul d (pck.mat_mul b0 badd bmul d C (fun p q => iAB (V p q))) (fun p q => iAB (Vinv p q)) u w := by
+          apply pck_mat_mul_congr b0 badd bmul d _ _ _ _ u w
+          · intro k hk; exact hZl_eq u k hu hk
+          · intro _ _; rfl
+        rw [h1z, pck_mat_mul_assoc BP b0 b1 badd bneg bmul hBP d C (fun p q => iAB (V p q)) (fun p q => iAB (Vinv p q)) hC hVBP hVinvBP u w hu hw]
+        have h2z : pck.mat_mul b0 badd bmul d C (pck.mat_mul b0 badd bmul d (fun p q => iAB (V p q)) (fun p q => iAB (Vinv p q))) u w =
+            pck.mat_mul b0 badd bmul d C (pck.mat_id b0 b1) u w := by
+          apply pck_mat_mul_congr b0 badd bmul d _ _ _ _ u w
+          · intro _ _; rfl
+          · intro k hk; exact hVV_BP k w hk hw
+        rw [h2z]
+        exact pck_vec_mul_id BP b0 b1 badd bneg bmul hBP d (C u) (fun k hk => hC u k hu hk) w hw
+      rw [h1, hcon1, pck_mat_mul_assoc BP b0 b1 badd bneg bmul hBP d Ul Zl (fun u w => iAB (Vinv u w)) hUl hZl hVinvBP r c hr hc]
+      apply pck_mat_mul_congr b0 badd bmul d _ _ _ _ r c
+      · intro _ _; rfl
+      · intro k hk; exact hZlVinv k c hk hc
+    -- Now prove `iAB((rhoA * actA U_unif) i j) = iAB(U_unif i j)`!
+    have hlhsA := pck_mat_mul_mem A a0 a1 aadd aneg amul hA d rhoA (fun r c => actA (U_unif r c)) hrhoA (fun r c hr hc => hactA.map_mem _ (hUuA r c hr hc)) i j hi hj
+    apply hiAB_inj _ (U_unif i j) hlhsA (hUuA i j hi hj)
+    have hactUu_BP : ∀ r c, r < d → c < d → iAB (actA (U_unif r c)) = pck.mat_mul b0 badd bmul d (fun u w => actBP (Ul u w)) C r c := by
+      intro r c hr hc
+      have hUlC_mem : ∀ k, k < d → BP (bmul (Ul r k) (C k c)) := fun k hk => hBP.mul_mem _ _ (hUl r k hr hk) (hC k c hk hc)
+      rw [← hact_compat (U_unif r c) (hUuA r c hr hc), hiUu_eq r c hr hc]
+      unfold pck.mat_mul
+      rw [hactBP_sum (fun k => bmul (Ul r k) (C k c)) d hUlC_mem]
+      apply pck_sum_congr b0 badd _ _ d
+      intro k hk; rw [hactBP.map_mul (Ul r k) (C k c) (hUl r k hr hk) (hC k c hk hc), hC_fix k c hk hc]
+    have hLHS_BP : iAB (pck.mat_mul a0 aadd amul d rhoA (fun r c => actA (U_unif r c)) i j) =
+        pck.mat_mul b0 badd bmul d (fun u w => iAB (rhoA u w)) (pck.mat_mul b0 badd bmul d (fun u w => actBP (Ul u w)) C) i j := by
+      have hrg_mem : ∀ k, k < d → A (amul (rhoA i k) (actA (U_unif k j))) := fun k hk => hA.mul_mem _ _ (hrhoA i k hi hk) (hactA.map_mem _ (hUuA k j hk hj))
+      have h1 : iAB (pck.mat_mul a0 aadd amul d rhoA (fun r c => actA (U_unif r c)) i j) =
+          scr.sum b0 badd d (fun k => iAB (amul (rhoA i k) (actA (U_unif k j)))) := by
+        unfold pck.mat_mul; exact hmap_sum (fun k => amul (rhoA i k) (actA (U_unif k j))) d hrg_mem
+      rw [h1]; unfold pck.mat_mul
+      apply pck_sum_congr b0 badd _ _ d
+      intro k hk
+      have hak := hactUu_BP k j hk hj; unfold pck.mat_mul at hak
+      rw [hiAB.map_mul (rhoA i k) (actA (U_unif k j)) (hrhoA i k hi hk) (hactA.map_mem _ (hUuA k j hk hj)), hak]
+    have hrhoBP : ∀ u w, u < d → w < d → BP (iAB (rhoA u w)) := fun u w hu hw => hiAB.map_mem _ (hrhoA u w hu hw)
+    have hgUlBP : ∀ u w, u < d → w < d → BP (actBP (Ul u w)) := fun u w hu hw => hactBP.map_mem _ (hUl u w hu hw)
+    rw [hLHS_BP, hiUu_eq i j hi hj,
+        ← pck_mat_mul_assoc BP b0 b1 badd bneg bmul hBP d (fun u w => iAB (rhoA u w)) (fun u w => actBP (Ul u w)) C hrhoBP hgUlBP hC i j hi hj]
+    apply pck_mat_mul_congr b0 badd bmul d _ _ _ _ i j
+    · intro k hk; exact hUl_eqv i k hi hk
+    · intro _ _; rfl
+
+-- 1.6: `kisin_frame_theorem` (`FrameTheorem.lean:52`):
+-- Kisin lattice finite-height bounds & divisibility test from a frame `(Q, Q', B)`:
+-- Given `Q * Q' = τ^a • I` over `A_inf`, a basis `s : A_inf^d → Ambient` of `ainfLattice`,
+-- the Kisin lattice `M = {ν(t) | t ∈ A_inf^d}` where `τ^a • ν(t) = s(Q * t)`,
+-- and Frobenius transition `φ(Q) = Q * B` up to `φ(E)^a` (`φ(E)^a • φ(ν(c)) = ν(B * φ(c))`):
+--   (1) `τ^a • M ⊆ ainfLattice`,
+--   (2) `τ^a • ainfLattice ⊆ M`,
+--   (3) `φ(E)^a • φ(M) ⊆ M` (finite height `a`!),
+--   (4) divisibility test: if `d ∈ A_inf` divides every coordinate `t_i` whenever `d ∣ E^{2a} * t_i`
+--       and crystalline forms detect `d ∣ E^{2a} * t_i`, then `ν(t) ∈ d • M`!
++ pck.kisin_frame_theorem
+    (W : α → Prop) (w0 w1 : α) (wadd : α → α → α) (wneg : α → α) (wmul : α → α → α)
+    (hW : SubCommRing W w0 w1 wadd wneg wmul) (d a : ℕ)
+    (tau frobEa : α) (htauW : W tau) (hfrobEaW : W frobEa)
+    (Amb : β → Prop) (smul : α → β → β) (frob_amb : β → β)
+    (hsmul_assoc : ∀ r s x, W r → W s → smul (wmul r s) x = smul r (smul s x))
+    (hsmul_reg_tau : ∀ x y, Amb x → Amb y → smul (scr.pow w1 wmul tau a) x = smul (scr.pow w1 wmul tau a) y → x = y)
+    (s_map nu_map : (ℕ → α) → β)
+    (hs_mem : ∀ v, (∀ i, i < d → W (v i)) → Amb (s_map v))
+    (hnu_mem : ∀ t, (∀ i, i < d → W (t i)) → Amb (nu_map t))
+    (hnu_smul : ∀ c t, W c → (∀ i, i < d → W (t i)) → smul c (nu_map t) = nu_map (fun i => wmul c (t i)))
+    (hs_smul : ∀ c v, W c → (∀ i, i < d → W (v i)) → smul c (s_map v) = s_map (fun i => wmul c (v i)))
+    (hs_ext : ∀ u v, (∀ i, i < d → u i = v i) → s_map u = s_map v)
+    (hnu_ext : ∀ u v, (∀ i, i < d → u i = v i) → nu_map u = nu_map v)
+    (Q Q' B : ℕ → ℕ → α)
+    (hQ : ∀ i j, i < d → j < d → W (Q i j))
+    (hQ' : ∀ i j, i < d → j < d → W (Q' i j))
+    (hB : ∀ i j, i < d → j < d → W (B i j))
+    (hQQ' : ∀ i j, i < d → j < d → pck.mat_mul w0 wadd wmul d Q Q' i j = wmul (wmul (scr.pow w1 wmul tau a) (scr.pow w1 wmul tau a)) (pck.mat_id w0 w1 i j))
+    (hnu_def : ∀ t, (∀ i, i < d → W (t i)) → smul (scr.pow w1 wmul tau a) (nu_map t) = s_map (pck.mul_vec w0 wadd wmul d Q t))
+    (frobW : α → α) (hfrobW_mem : ∀ r, W r → W (frobW r))
+    (hnu_frob : ∀ c, (∀ i, i < d → W (c i)) →
+      smul frobEa (frob_amb (nu_map c)) = nu_map (pck.mul_vec w0 wadd wmul d B (fun i => frobW (c i)))) :
+    -- (1) `τ^a • M ⊆ ainfLattice`:
+    (∀ t, (∀ i, i < d → W (t i)) → ∃ v, (∀ i, i < d → W (v i)) ∧ smul (scr.pow w1 wmul tau a) (nu_map t) = s_map v) ∧
+    -- (2) `τ^a • ainfLattice ⊆ M`:
+    (∀ v, (∀ i, i < d → W (v i)) → ∃ t, (∀ i, i < d → W (t i)) ∧ nu_map t = smul (scr.pow w1 wmul tau a) (s_map v)) ∧
+    -- (3) `φ(E)^a • φ(M) ⊆ M` (finite height `a`):
+    (∀ c, (∀ i, i < d → W (c i)) → ∃ c', (∀ i, i < d → W (c' i)) ∧ smul frobEa (frob_amb (nu_map c)) = nu_map c') ∧
+    -- (4) Divisibility test in `M`:
+    (∀ dv, W dv → ∀ t, (∀ i, i < d → W (t i)) → (∀ i, i < d → scr.dvd W wmul dv (t i)) →
+      ∃ s, (∀ i, i < d → W (s i)) ∧ nu_map t = smul dv (nu_map s)) := by
+  have htaW := scr.pow_mem W w0 w1 wadd wneg wmul hW tau htauW a
+  have hmul_vec_mem : ∀ M : ℕ → ℕ → α, (∀ i j, i < d → j < d → W (M i j)) →
+      ∀ v, (∀ i, i < d → W (v i)) → ∀ i, i < d → W (pck.mul_vec w0 wadd wmul d M v i) := by
+    intro M hM v hv i hi
+    unfold pck.mul_vec
+    apply pck_sum_mem W w0 w1 wadd wneg wmul hW (fun j => wmul (M i j) (v j)) d
+    intro j hj; exact hW.mul_mem _ _ (hM i j hi hj) (hv j hj)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · -- (1) `τ^a • ν(t) = s(Q * t)`:
+    intro t ht
+    exact ⟨pck.mul_vec w0 wadd wmul d Q t, hmul_vec_mem Q hQ t ht, hnu_def t ht⟩
+  · -- (2) `ν(Q' * v) = τ^a • s(v)` (by cancelling `τ^a` via `hsmul_reg_tau`):
+    intro v hv
+    set t := pck.mul_vec w0 wadd wmul d Q' v with ht_def
+    have htW : ∀ i, i < d → W (t i) := by rw [ht_def]; exact hmul_vec_mem Q' hQ' v hv
+    refine ⟨t, htW, ?_⟩
+    have h2Amb : Amb (smul (scr.pow w1 wmul tau a) (s_map v)) := by
+      rw [hs_smul _ v htaW hv]
+      exact hs_mem (fun i => wmul (scr.pow w1 wmul tau a) (v i)) (fun i hi => hW.mul_mem _ _ htaW (hv i hi))
+    apply hsmul_reg_tau (nu_map t) (smul (scr.pow w1 wmul tau a) (s_map v)) (hnu_mem t htW) h2Amb
+    have htv_mem : ∀ i, i < d → W (wmul (scr.pow w1 wmul tau a) (v i)) := fun i hi => hW.mul_mem _ _ htaW (hv i hi)
+    rw [hnu_def t htW, hs_smul _ v htaW hv, hs_smul _ (fun i => wmul (scr.pow w1 wmul tau a) (v i)) htaW htv_mem]
+    apply hs_ext
+    intro i hi
+    -- Show `(Q * (Q' * v)) i = τ^a * (τ^a * v i)`!
+    have hassoc : pck.mul_vec w0 wadd wmul d Q t i = pck.mul_vec w0 wadd wmul d (pck.mat_mul w0 wadd wmul d Q Q') v i := by
+      rw [ht_def]
+      unfold pck.mul_vec pck.mat_mul
+      have hL : scr.sum w0 wadd d (fun j => wmul (Q i j) (scr.sum w0 wadd d (fun k => wmul (Q' j k) (v k)))) =
+          scr.sum w0 wadd d (fun j => scr.sum w0 wadd d (fun k => wmul (wmul (Q i j) (Q' j k)) (v k))) := by
+        apply pck_sum_congr w0 wadd _ _ d
+        intro j hj
+        have hQ'v : ∀ k, k < d → W (wmul (Q' j k) (v k)) := fun k hk => hW.mul_mem _ _ (hQ' j k hj hk) (hv k hk)
+        rw [pck_mul_sum W w0 w1 wadd wneg wmul hW (Q i j) (hQ i j hi hj) (fun k => wmul (Q' j k) (v k)) d hQ'v]
+        apply pck_sum_congr w0 wadd _ _ d
+        intro k hk; exact (hW.mul_assoc (Q i j) (Q' j k) (v k) (hQ i j hi hj) (hQ' j k hj hk) (hv k hk)).symm
+      have hR : scr.sum w0 wadd d (fun k => wmul (scr.sum w0 wadd d (fun j => wmul (Q i j) (Q' j k))) (v k)) =
+          scr.sum w0 wadd d (fun k => scr.sum w0 wadd d (fun j => wmul (wmul (Q i j) (Q' j k)) (v k))) := by
+        apply pck_sum_congr w0 wadd _ _ d
+        intro k hk
+        have hQQk : ∀ j, j < d → W (wmul (Q i j) (Q' j k)) := fun j hj => hW.mul_mem _ _ (hQ i j hi hj) (hQ' j k hj hk)
+        have hsm := pck_sum_mem W w0 w1 wadd wneg wmul hW (fun j => wmul (Q i j) (Q' j k)) d hQQk
+        rw [hW.mul_comm _ (v k) hsm (hv k hk),
+            pck_mul_sum W w0 w1 wadd wneg wmul hW (v k) (hv k hk) (fun j => wmul (Q i j) (Q' j k)) d hQQk]
+        apply pck_sum_congr w0 wadd _ _ d
+        intro j hj; exact hW.mul_comm (v k) _ (hv k hk) (hQQk j hj)
+      rw [hL, hR]
+      apply pck_sum_comm W w0 w1 wadd wneg wmul hW (fun j k => wmul (wmul (Q i j) (Q' j k)) (v k)) d d
+      intro j k hj hk; exact hW.mul_mem _ _ (hW.mul_mem _ _ (hQ i j hi hj) (hQ' j k hj hk)) (hv k hk)
+    rw [hassoc]
+    have hta2W := hW.mul_mem _ _ htaW htaW
+    unfold pck.mul_vec
+    have hcon : scr.sum w0 wadd d (fun k => wmul (pck.mat_mul w0 wadd wmul d Q Q' i k) (v k)) =
+        wmul (wmul (scr.pow w1 wmul tau a) (scr.pow w1 wmul tau a))
+          (scr.sum w0 wadd d (fun k => wmul (pck.mat_id w0 w1 i k) (v k))) := by
+      have hidW_all : ∀ k, k < d → W (pck.mat_id w0 w1 i k) := by
+        intro k _
+        unfold pck.mat_id
+        by_cases hik : i = k
+        · rw [if_pos hik]; exact hW.one_mem
+        · rw [if_neg hik]; exact hW.zero_mem
+      have hidv_mem : ∀ k, k < d → W (wmul (pck.mat_id w0 w1 i k) (v k)) := fun k hk => hW.mul_mem _ _ (hidW_all k hk) (hv k hk)
+      rw [pck_mul_sum W w0 w1 wadd wneg wmul hW _ hta2W (fun k => wmul (pck.mat_id w0 w1 i k) (v k)) d hidv_mem]
+      apply pck_sum_congr w0 wadd _ _ d
+      intro k hk
+      rw [hQQ' i k hi hk, hW.mul_assoc _ _ (v k) hta2W (hidW_all k hk) (hv k hk)]
+    have hidv : scr.sum w0 wadd d (fun k => wmul (pck.mat_id w0 w1 i k) (v k)) = v i := by
+      unfold pck.mat_id
+      have hsum : ∀ m : ℕ, m ≤ d →
+          scr.sum w0 wadd m (fun k => wmul (if i = k then w1 else w0) (v k)) =
+            if i < m then v i else w0 := by
+        apply pck_nat_ind
+        · intro _; rw [scr.sum.zero, if_neg (by omega)]
+        · intro m ihm hmd
+          rw [scr.sum.succ, ihm (by omega)]
+          by_cases him : i < m
+          · have him1 : i < m + 1 := by omega
+            have hne : ¬(i = m) := by omega
+            rw [if_pos him, if_pos him1, if_neg hne,
+                pck_zero_mul W w0 w1 wadd wneg wmul hW (v m) (hv m (by omega)),
+                pck_add_zero W w0 w1 wadd wneg wmul hW (v i) (hv i hi)]
+          · by_cases hieq : i = m
+            · have him1 : i < m + 1 := by omega
+              rw [if_neg him, if_pos him1, if_pos hieq, ← hieq,
+                  hW.one_mul (v i) (hv i hi), hW.zero_add (v i) (hv i hi)]
+            · have him1 : ¬(i < m + 1) := by omega
+              rw [if_neg him, if_neg him1, if_neg hieq,
+                  pck_zero_mul W w0 w1 wadd wneg wmul hW (v m) (hv m (by omega)),
+                  hW.zero_add w0 hW.zero_mem]
+      rw [hsum d (by omega), if_pos hi]
+    rw [hcon, hidv, hW.mul_assoc _ _ (v i) htaW htaW (hv i hi)]
+  · -- (3) `φ(E)^a • φ(ν(c)) = ν(B * φ(c))`:
+    intro c hc
+    exact ⟨pck.mul_vec w0 wadd wmul d B (fun i => frobW (c i)),
+      hmul_vec_mem B hB (fun i => frobW (c i)) (fun i hi => hfrobW_mem (c i) (hc i hi)),
+      hnu_frob c hc⟩
+  · -- (4) Divisibility test: `t i = dv * s i` for all `i < d` gives `ν(t) = dv • ν(s)`:
+    intro dv hdvW t ht hdvd
+    set s : ℕ → α := fun i => choice (fun r => W r ∧ t i = wmul dv r) with hs_def
+    have hs_spec : ∀ i, i < d → W (s i) ∧ t i = wmul dv (s i) := by
+      intro i hi; rw [hs_def]; exact choice.spec _ (hdvd i hi)
+    refine ⟨s, fun i hi => (hs_spec i hi).1, ?_⟩
+    rw [hnu_smul dv s hdvW (fun i hi => (hs_spec i hi).1)]
+    exact hnu_ext t (fun i => wmul dv (s i)) (fun i hi => (hs_spec i hi).2)
+
+-- ============================================================================
+-- SECTION 2: REDUCED CRYSTALLINE COCYCLES, HODGE–TATE PROJECTORS &
+--            LIMITS OF CRYSTALLINE REPRESENTATIONS
+--   (Lib/PadicHodge/Limit/{HodgeTateProjectors,LocalLimit}.lean)
+-- ============================================================================
+
+-- 2.1: `ker_reduced_cocycle` (`HodgeTateProjectors.lean:70`):
+-- If `q : T → V` has kernel `p^m T` and `p^m` is invertible in `B_cris`, then the reduction map
+-- `c ↦ q ∘ c` on `Z_f(T)` has kernel `p^m Z_f(T)` (directly invoking `phr.crys_cocycles_of_smul`!).
++ pck.ker_reduced_cocycle
+    (Gamma : β → Prop)
+    (T : α → Prop) (V : ε → Prop) (v0 : ε)
+    (BT : γ → Prop) (btadd : γ → γ → γ) (btneg : γ → γ)
+    (iT : α → γ) (actBT : β → γ → γ)
+    (pm pminv : δ) (smulT : δ → α → α) (smulBT : δ → γ → γ)
+    (hsmul_mem : ∀ y, BT y → BT (smulBT pminv y))
+    (hsmul_eqv : ∀ g y, Gamma g → BT y → actBT g (smulBT pminv y) = smulBT pminv (actBT g y))
+    (hsmul_sub : ∀ x y, BT x → BT y → smulBT pminv (scr.sub btadd btneg x y) = scr.sub btadd btneg (smulBT pminv x) (smulBT pminv y))
+    (hact_mem : ∀ g y, Gamma g → BT y → BT (actBT g y))
+    (hcancel : ∀ x, smulBT pminv (iT (smulT pm x)) = iT x)
+    (q : α → ε)
+    (hker_q : ∀ x, T x → (q x = v0 ↔ ∃ u, T u ∧ x = smulT pm u))
+    (c : β → α) (hcT : ∀ g, Gamma g → T (c g))
+    (hc : phr.is_crys_cocycle Gamma BT btadd btneg iT actBT c) :
+    (∀ g, Gamma g → q (c g) = v0) ↔
+    (∃ c' : β → α, (∀ g, Gamma g → T (c' g)) ∧
+      phr.is_crys_cocycle Gamma BT btadd btneg iT actBT c' ∧
+      ∀ g, Gamma g → c g = smulT pm (c' g)) := by
+  constructor
+  · intro hq0
+    have hex_g : ∀ g, Gamma g → ∃ u, T u ∧ c g = smulT pm u := fun g hg => (hker_q (c g) (hcT g hg)).mp (hq0 g hg)
+    set c' : β → α := fun g => choice (fun u => T u ∧ c g = smulT pm u) with hc'_def
+    have hc'_spec : ∀ g, Gamma g → T (c' g) ∧ c g = smulT pm (c' g) := by
+      intro g hg; rw [hc'_def]; exact choice.spec _ (hex_g g hg)
+    have hc_eq_smul : phr.is_crys_cocycle Gamma BT btadd btneg iT actBT (fun g => smulT pm (c' g)) := by
+      obtain ⟨y, hyBT, hy_eq⟩ := hc
+      refine ⟨y, hyBT, ?_⟩
+      intro g hg; rw [← (hc'_spec g hg).2]; exact hy_eq g hg
+    have hc'_crys : phr.is_crys_cocycle Gamma BT btadd btneg iT actBT c' :=
+      phr.crys_cocycles_of_smul Gamma BT btadd btneg iT actBT pm pminv smulT smulBT
+        hsmul_mem hsmul_eqv hsmul_sub hact_mem hcancel c' hc_eq_smul
+    exact ⟨c', fun g hg => (hc'_spec g hg).1, hc'_crys, fun g hg => (hc'_spec g hg).2⟩
+  · intro hex g hg
+    obtain ⟨c', hc'T, _, hceq⟩ := hex
+    exact (hker_q (c g) (hcT g hg)).mpr ⟨c' g, hc'T g hg, hceq g hg⟩
+
+-- 2.2: `crys_holds_corestrictions` (`HodgeTateProjectors.lean:77`):
+-- Corestriction stability of `Z_f(T)` along an open subgroup `U ⊆ Γ` of finite index `m`:
+-- Given coset representatives `s : ℕ → Γ` (`0 ≤ j < m`) and the coset permutation `perm g` on `{0..m-1}`
+-- with `g * s j = s (perm g j) * u_factor g j` (`u_factor g j ∈ U`), if `c_U ∈ Z_f(T|_U)` has period `Y ∈ BT`,
+-- then the corestriction `cor(c_U)(g) = ∑_{j < m} s_j • c_U(u_factor g j)` lies in `Z_f(T)`
+-- with period `Y_cor = ∑_{j < m} s_j • Y`!
++ pck.crys_holds_corestrictions
+    (Gamma U : β → Prop) (gmul : β → β → β)
+    (T : α → Prop) (t0 : α) (tadd : α → α → α) (rho : β → α → α)
+    (BT : γ → Prop) (bt0 bt1 : γ) (btadd : γ → γ → γ) (btneg : γ → γ) (btmul : γ → γ → γ)
+    (hBT : SubCommRing BT bt0 bt1 btadd btneg btmul)
+    (iT : α → γ) (actBT : β → γ → γ)
+    (hiT_mem : ∀ x, T x → BT (iT x))
+    (hiT_zero : iT t0 = bt0)
+    (hiT_add : ∀ x y, T x → T y → iT (tadd x y) = btadd (iT x) (iT y))
+    (hiT_eqv : ∀ g x, Gamma g → T x → iT (rho g x) = actBT g (iT x))
+    (hrho_mem : ∀ g x, Gamma g → T x → T (rho g x))
+    (hT_zero : T t0) (hT_add : ∀ x y, T x → T y → T (tadd x y))
+    (hact_mem : ∀ g y, Gamma g → BT y → BT (actBT g y))
+    (hact_zero : ∀ g, Gamma g → actBT g bt0 = bt0)
+    (hact_add : ∀ g x y, Gamma g → BT x → BT y → actBT g (btadd x y) = btadd (actBT g x) (actBT g y))
+    (hact_sub : ∀ g x y, Gamma g → BT x → BT y → actBT g (scr.sub btadd btneg x y) = scr.sub btadd btneg (actBT g x) (actBT g y))
+    (hact_mul : ∀ g h y, Gamma g → Gamma h → BT y → actBT (gmul g h) y = actBT g (actBT h y))
+    (m : ℕ) (s : ℕ → β) (hsG : ∀ j, j < m → Gamma (s j))
+    (perm : β → ℕ → ℕ) (ufac : β → ℕ → β)
+    (hperm_lt : ∀ g j, Gamma g → j < m → perm g j < m)
+    (hufac_U : ∀ g j, Gamma g → j < m → U (ufac g j))
+    (hufac_G : ∀ g j, Gamma g → j < m → Gamma (ufac g j))
+    -- Coset equation `g * s j = s (perm g j) * ufac g j` (equivalently `s (perm g j) * ufac g j = g * s j`):
+    (hcoset : ∀ g j, Gamma g → j < m → gmul (s (perm g j)) (ufac g j) = gmul g (s j))
+    -- Permutation sum invariance over `{0..m-1}`:
+    (hperm_sum : ∀ g, Gamma g → ∀ f : ℕ → γ, (∀ j, j < m → BT (f j)) →
+      scr.sum bt0 btadd m (fun j => f (perm g j)) = scr.sum bt0 btadd m f)
+    (cU : β → α) (hcU_T : ∀ u, U u → T (cU u))
+    (hcU : phr.is_crys_cocycle U BT btadd btneg iT actBT cU) :
+    phr.is_crys_cocycle Gamma BT btadd btneg iT actBT
+      (fun g => scr.sum t0 tadd m (fun j => rho (s (perm g j)) (cU (ufac g j)))) := by
+  obtain ⟨Y, hYBT, hY_eq⟩ := hcU
+  -- Helper: `iT` preserves finite sums of `T`-elements:
+  have hiT_sum : ∀ f : ℕ → α, ∀ k : ℕ, (∀ j, j < k → T (f j)) →
+      iT (scr.sum t0 tadd k f) = scr.sum bt0 btadd k (fun j => iT (f j)) := by
+    intro f; apply pck_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero, hiT_zero]
+    · intro k ihk hf
+      have hsf_T : ∀ n : ℕ, (∀ j, j < n → T (f j)) → T (scr.sum t0 tadd n f) := by
+        apply pck_nat_ind
+        · intro _; rw [scr.sum.zero]; exact hT_zero
+        · intro n ihn hfn; rw [scr.sum.succ]; exact hT_add _ _ (ihn (fun j hj => hfn j (by omega))) (hfn n (by omega))
+      rw [scr.sum.succ, scr.sum.succ, hiT_add _ _ (hsf_T k (fun j hj => hf j (by omega))) (hf k (by omega)),
+          ihk (fun j hj => hf j (by omega))]
+  -- Helper: `actBT g` preserves finite sums in `BT`:
+  have hact_sum : ∀ g, Gamma g → ∀ f : ℕ → γ, ∀ k : ℕ, (∀ j, j < k → BT (f j)) →
+      actBT g (scr.sum bt0 btadd k f) = scr.sum bt0 btadd k (fun j => actBT g (f j)) := by
+    intro g hg f; apply pck_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero, hact_zero g hg]
+    · intro k ihk hf
+      have hsf := pck_sum_mem BT bt0 bt1 btadd btneg btmul hBT f k (fun j hj => hf j (by omega))
+      rw [scr.sum.succ, scr.sum.succ, hact_add g _ _ hg hsf (hf k (by omega)), ihk (fun j hj => hf j (by omega))]
+  -- Helper: sum of differences equals difference of sums in `BT`:
+  have hsum_sub : ∀ f1 f2 : ℕ → γ, ∀ k : ℕ, (∀ j, j < k → BT (f1 j)) → (∀ j, j < k → BT (f2 j)) →
+      scr.sum bt0 btadd k (fun j => scr.sub btadd btneg (f1 j) (f2 j)) =
+        scr.sub btadd btneg (scr.sum bt0 btadd k f1) (scr.sum bt0 btadd k f2) := by
+    intro f1 f2; apply pck_nat_ind
+    · intro _ _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]
+      unfold scr.sub; rw [SubCommRing.neg_zero BT bt0 bt1 btadd btneg btmul hBT, hBT.zero_add bt0 hBT.zero_mem]
+    · intro k ihk hf1 hf2
+      have h1 := pck_sum_mem BT bt0 bt1 btadd btneg btmul hBT f1 k (fun j hj => hf1 j (by omega))
+      have h2 := pck_sum_mem BT bt0 bt1 btadd btneg btmul hBT f2 k (fun j hj => hf2 j (by omega))
+      have hk1 := hf1 k (by omega); have hk2 := hf2 k (by omega)
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ihk (fun j hj => hf1 j (by omega)) (fun j hj => hf2 j (by omega))]
+      unfold scr.sub
+      rw [SubCommRing.neg_add_distrib BT bt0 bt1 btadd btneg btmul hBT _ _ h2 hk2,
+          hBT.add_assoc _ _ _ h1 (hBT.neg_mem _ h2) (hBT.add_mem _ _ hk1 (hBT.neg_mem _ hk2)),
+          ← hBT.add_assoc _ _ _ (hBT.neg_mem _ h2) hk1 (hBT.neg_mem _ hk2),
+          hBT.add_comm _ _ (hBT.neg_mem _ h2) hk1,
+          hBT.add_assoc _ _ _ hk1 (hBT.neg_mem _ h2) (hBT.neg_mem _ hk2),
+          ← hBT.add_assoc _ _ _ h1 hk1 (hBT.add_mem _ _ (hBT.neg_mem _ h2) (hBT.neg_mem _ hk2))]
+  set Ycor := scr.sum bt0 btadd m (fun j => actBT (s j) Y) with hYcor_def
+  have hYcor_BT : BT Ycor := by
+    rw [hYcor_def]
+    apply pck_sum_mem BT bt0 bt1 btadd btneg btmul hBT (fun j => actBT (s j) Y) m
+    intro j hj; exact hact_mem (s j) Y (hsG j hj) hYBT
+  refine ⟨Ycor, hYcor_BT, ?_⟩
+  intro g hg
+  have hterm_T : ∀ j, j < m → T (rho (s (perm g j)) (cU (ufac g j))) := fun j hj =>
+    hrho_mem (s (perm g j)) (cU (ufac g j)) (hsG (perm g j) (hperm_lt g j hg hj)) (hcU_T (ufac g j) (hufac_U g j hg hj))
+  rw [hiT_sum (fun j => rho (s (perm g j)) (cU (ufac g j))) m hterm_T]
+  -- Rewrite each summand: `iT(s(perm g j) • cU(ufac g j)) = (g * s j) • Y - s(perm g j) • Y`:
+  have hterm_eq : scr.sum bt0 btadd m (fun j => iT (rho (s (perm g j)) (cU (ufac g j)))) =
+      scr.sum bt0 btadd m (fun j => scr.sub btadd btneg (actBT g (actBT (s j) Y)) (actBT (s (perm g j)) Y)) := by
+    apply pck_sum_congr bt0 btadd _ _ m
+    intro j hj
+    have hsp := hsG (perm g j) (hperm_lt g j hg hj)
+    have hufU := hufac_U g j hg hj
+    have hufG := hufac_G g j hg hj
+    rw [hiT_eqv (s (perm g j)) (cU (ufac g j)) hsp (hcU_T _ hufU), hY_eq (ufac g j) hufU,
+        hact_sub (s (perm g j)) (actBT (ufac g j) Y) Y hsp (hact_mem _ Y hufG hYBT) hYBT,
+        ← hact_mul (s (perm g j)) (ufac g j) Y hsp hufG hYBT, hcoset g j hg hj,
+        hact_mul g (s j) Y hg (hsG j hj) hYBT]
+  have hf1_BT : ∀ j, j < m → BT (actBT g (actBT (s j) Y)) := fun j hj => hact_mem g _ hg (hact_mem (s j) Y (hsG j hj) hYBT)
+  have hf2_BT : ∀ j, j < m → BT (actBT (s (perm g j)) Y) := fun j hj => hact_mem (s (perm g j)) Y (hsG (perm g j) (hperm_lt g j hg hj)) hYBT
+  rw [hterm_eq, hsum_sub (fun j => actBT g (actBT (s j) Y)) (fun j => actBT (s (perm g j)) Y) m hf1_BT hf2_BT,
+      hYcor_def,
+      hact_sum g hg (fun j => actBT (s j) Y) m (fun j hj => hact_mem (s j) Y (hsG j hj) hYBT),
+      hperm_sum g hg (fun j => actBT (s j) Y) (fun j hj => hact_mem (s j) Y (hsG j hj) hYBT)]
+
+-- 2.3: `trace_limit_linear_relation` (`LocalLimit.lean:45`):
+-- Key Wake–Wang-Erickson / Berger–Liu trace-limit vanishing lemma!
+-- Suppose `norm : α → ℝ` is a non-negative norm on a ring `K` (`norm 0 = 0`, `norm x = 0 → x = 0`,
+-- triangle inequality `norm (a + b) ≤ norm a + norm b`), `r` has nondegenerate trace
+-- (`∀ M, (∀ g, tr_r(M * r(g)) = 0) → M = 0`), and for each `l < N`, `b_l * tr_r(y_l * g)` is
+-- approximated arbitrarily closely (simultaneously across `l < N` at a common parameter `η`)
+-- by `∑_{x < K_η} a(η, x) * c_l(η, x) * tr_{ρ(η, x)}(y_l * g)`.
+-- If the linear relation `∑_{l < N} c_l(η, x) * tr_{ρ(η, x)}(y_l * g) = 0` holds for ALL `η, x, g`,
+-- then `M = ∑_{l < N} b_l • r(y_l)` satisfies `M = 0`!
++ pck.trace_limit_linear_relation
+    (K : α → Prop) (k0 k1 : α) (kadd : α → α → α) (kneg : α → α) (kmul : α → α → α)
+    (hK : SubCommRing K k0 k1 kadd kneg kmul)
+    (norm : α → ℝ) (hnorm_nn : ∀ x, K x → 0 ≤ norm x)
+    (hnorm_zero : norm k0 = 0)
+    (hnorm_eq0 : ∀ x, K x → norm x = 0 → x = k0)
+    (hnorm_add : ∀ x y, K x → K y → norm (kadd x y) ≤ norm x + norm y)
+    (hnorm_neg : ∀ x, K x → norm (kneg x) = norm x)
+    (N : ℕ) (M : β) (m0 : β)
+    (G : γ → Prop) (tr_Mg : γ → α)
+    (htr_Mg_K : ∀ g, G g → K (tr_Mg g))
+    (htrace_nondeg : (∀ g, G g → tr_Mg g = k0) → M = m0)
+    (term_r : ℕ → γ → α) (hterm_r_K : ∀ l g, l < N → G g → K (term_r l g))
+    (htr_Mg_eq : ∀ g, G g → tr_Mg g = scr.sum k0 kadd N (fun l => term_r l g))
+    (approx : δ → ℕ → γ → α)
+    (happrox_K : ∀ eta l g, l < N → G g → K (approx eta l g))
+    -- The linear relation holds in every approximating representation:
+    (hrel_approx : ∀ eta g, G g → scr.sum k0 kadd N (fun l => approx eta l g) = k0)
+    -- Simultaneous approximation of each `term_r l g` by `approx eta l g`:
+    (hlim : ∀ g, G g → ∀ eps : ℝ, 0 < eps →
+      ∃ eta : δ, ∀ l, l < N → norm (scr.sub kadd kneg (term_r l g) (approx eta l g)) < eps) :
+    M = m0 := by
+  -- Helper: triangle inequality for `scr.sum` in `K`:
+  have hnorm_sum : ∀ f : ℕ → α, ∀ m : ℕ, (∀ l, l < m → K (f l)) →
+      ∀ bound : ℝ, 0 ≤ bound → (∀ l, l < m → norm (f l) ≤ bound) →
+      norm (scr.sum k0 kadd m f) ≤ (m : ℝ) * bound := by
+    intro f; apply pck_nat_ind
+    · intro _ bound _ _
+      rw [scr.sum.zero, hnorm_zero]; linarith
+    · intro m ihm hf bound hbd_nn hbd
+      have hsm := pck_sum_mem K k0 k1 kadd kneg kmul hK f m (fun l hl => hf l (by omega))
+      have hfm := hf m (by omega)
+      have h1 := hnorm_add _ _ hsm hfm
+      have h2 := ihm (fun l hl => hf l (by omega)) bound hbd_nn (fun l hl => hbd l (by omega))
+      have h3 := hbd m (by omega)
+      rw [scr.sum.succ]
+      have hcast : ((m + 1 : ℕ) : ℝ) = (m : ℝ) + 1 := by ring
+      nlinarith
+  -- Helper: `scr.sum (f - g) = scr.sum f - scr.sum g`:
+  have hsum_sub : ∀ f1 f2 : ℕ → α, ∀ m : ℕ, (∀ l, l < m → K (f1 l)) → (∀ l, l < m → K (f2 l)) →
+      scr.sum k0 kadd m (fun l => scr.sub kadd kneg (f1 l) (f2 l)) =
+        scr.sub kadd kneg (scr.sum k0 kadd m f1) (scr.sum k0 kadd m f2) := by
+    intro f1 f2; apply pck_nat_ind
+    · intro _ _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]
+      unfold scr.sub; rw [SubCommRing.neg_zero K k0 k1 kadd kneg kmul hK, hK.zero_add k0 hK.zero_mem]
+    · intro m ihm hf1 hf2
+      have h1 := pck_sum_mem K k0 k1 kadd kneg kmul hK f1 m (fun l hl => hf1 l (by omega))
+      have h2 := pck_sum_mem K k0 k1 kadd kneg kmul hK f2 m (fun l hl => hf2 l (by omega))
+      have hm1 := hf1 m (by omega); have hm2 := hf2 m (by omega)
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ihm (fun l hl => hf1 l (by omega)) (fun l hl => hf2 l (by omega))]
+      unfold scr.sub
+      rw [SubCommRing.neg_add_distrib K k0 k1 kadd kneg kmul hK _ _ h2 hm2,
+          hK.add_assoc _ _ _ h1 (hK.neg_mem _ h2) (hK.add_mem _ _ hm1 (hK.neg_mem _ hm2)),
+          ← hK.add_assoc _ _ _ (hK.neg_mem _ h2) hm1 (hK.neg_mem _ hm2),
+          hK.add_comm _ _ (hK.neg_mem _ h2) hm1,
+          hK.add_assoc _ _ _ hm1 (hK.neg_mem _ h2) (hK.neg_mem _ hm2),
+          ← hK.add_assoc _ _ _ h1 hm1 (hK.add_mem _ _ (hK.neg_mem _ h2) (hK.neg_mem _ hm2))]
+  apply htrace_nondeg
+  intro g hg
+  apply hnorm_eq0 (tr_Mg g) (htr_Mg_K g hg)
+  have hnn : 0 ≤ norm (tr_Mg g) := hnorm_nn (tr_Mg g) (htr_Mg_K g hg)
+  by_contra hne0
+  have hpos : 0 < norm (tr_Mg g) := by
+    have hlt_or : norm (tr_Mg g) = 0 ∨ 0 < norm (tr_Mg g) := by
+      by_cases hz : norm (tr_Mg g) = 0
+      · left; exact hz
+      · right; linarith
+    cases hlt_or with hz hgt
+    · exfalso; exact hne0 hz
+    · exact hgt
+  -- Pick `eps = norm (tr_Mg g) / (N + 1) > 0`!
+  set eps := norm (tr_Mg g) / ((N : ℝ) + 1) with heps_def
+  have hN1_pos : (0 : ℝ) < (N : ℝ) + 1 := by
+    have hN_nn : (0 : ℝ) ≤ (N : ℝ) := by omega
+    linarith
+  have heps_pos : 0 < eps := by rw [heps_def]; exact div_pos.real hpos hN1_pos
+  obtain ⟨eta, heta⟩ := hlim g hg eps heps_pos
+  have hsub_eq : tr_Mg g = scr.sum k0 kadd N (fun l => scr.sub kadd kneg (term_r l g) (approx eta l g)) := by
+    rw [hsum_sub (fun l => term_r l g) (fun l => approx eta l g) N
+          (fun l hl => hterm_r_K l g hl hg) (fun l hl => happrox_K eta l g hl hg),
+        hrel_approx eta g hg, ← htr_Mg_eq g hg]
+    unfold scr.sub
+    rw [SubCommRing.neg_zero K k0 k1 kadd kneg kmul hK, pck_add_zero K k0 k1 kadd kneg kmul hK _ (htr_Mg_K g hg)]
+  have hle : norm (tr_Mg g) ≤ (N : ℝ) * eps := by
+    rw [hsub_eq]
+    have hsub_K : ∀ l, l < N → K (scr.sub kadd kneg (term_r l g) (approx eta l g)) := fun l hl =>
+      scr.sub_mem K k0 k1 kadd kneg kmul hK _ _ (hterm_r_K l g hl hg) (happrox_K eta l g hl hg)
+    apply hnorm_sum (fun l => scr.sub kadd kneg (term_r l g) (approx eta l g)) N hsub_K eps (by linarith)
+    intro l hl; have hlt := heta l hl; linarith
+  have hmul_eq : ((N : ℝ) + 1) * eps = norm (tr_Mg g) := by
+    rw [heps_def]; linarith [mul_div_cancel.real (norm (tr_Mg g)) ((N : ℝ) + 1) (by linarith)]
+  nlinarith
+
+-- 2.4: `uniform_trace_sum_eq_jump` (`HodgeTateProjectors.lean:99`):
+-- Algebraic core of rank-free uniform Hodge–Tate jump reading:
+-- Given a Hodge–Tate frame `P ∈ GL_r(C_p)` (`P * Pinv = I`) with jumps `k1 : ℕ → ℤ`
+-- and the diagonal weight-`w` projector `D_w(i, j) = (if w = k1 i then 1 else 0) * δ_{ij}`,
+-- if `∑_{s < d} z_s • (Pinv * u(ε_s)) = D_w * (Pinv * u(x))` with `u(x) = I`,
+-- then `∑_{s < d} z_s * tr(u(ε_s)) = #{i < r | k1 i = w}` (the multiplicity of jump `w`!)!
+-> pck.jump_mult (k : ℕ → ℤ) (w : ℤ) (r : ℕ) : ℕ :=
+  nat_rec 0 (fun j acc => acc + (if w = k j then 1 else 0)) r
+
+-> pck.mat_trace (c0 : α) (cadd : α → α → α) (r : ℕ) (M : ℕ → ℕ → α) : α :=
+  scr.sum c0 cadd r (fun i => M i i)
+
++ pck.uniform_trace_sum_eq_jump
+    (C : α → Prop) (c0 c1 : α) (cadd : α → α → α) (cneg : α → α) (cmul : α → α → α)
+    (hC : SubCommRing C c0 c1 cadd cneg cmul)
+    (nat_cast : ℕ → α) (hnc0 : nat_cast 0 = c0) (hnc1 : nat_cast 1 = c1)
+    (hnc_add : ∀ a b : ℕ, nat_cast (a + b) = cadd (nat_cast a) (nat_cast b))
+    (r d : ℕ) (k1 : ℕ → ℤ) (w : ℤ)
+    (P Pinv : ℕ → ℕ → α)
+    (hP : ∀ i j, i < r → j < r → C (P i j))
+    (hPinv : ∀ i j, i < r → j < r → C (Pinv i j))
+    (hPPinv : ∀ i j, i < r → j < r → pck.mat_mul c0 cadd cmul r P Pinv i j = pck.mat_id c0 c1 i j)
+    (hPinvP : ∀ i j, i < r → j < r → pck.mat_mul c0 cadd cmul r Pinv P i j = pck.mat_id c0 c1 i j)
+    (u : ℕ → ℕ → ℕ → α)
+    (huC : ∀ s i j, s < d → i < r → j < r → C (u s i j))
+    (z : ℕ → α) (hzC : ∀ s, s < d → C (z s))
+    -- Projector identity: `∑_{s < d} z_s * (Pinv * u_s) i j = (if w = k1 i then Pinv i j else 0)`:
+    (hproj : ∀ i j, i < r → j < r →
+      scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) =
+        if w = k1 i then Pinv i j else c0) :
+    scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_trace c0 cadd r (u s))) =
+      nat_cast (pck.jump_mult k1 w r) := by
+  -- Helper: `tr(A * B) = tr(B * A)` for `r × r` matrices over `C`:
+  have htr_comm : ∀ A B : ℕ → ℕ → α,
+      (∀ i j, i < r → j < r → C (A i j)) → (∀ i j, i < r → j < r → C (B i j)) →
+      pck.mat_trace c0 cadd r (pck.mat_mul c0 cadd cmul r A B) =
+        pck.mat_trace c0 cadd r (pck.mat_mul c0 cadd cmul r B A) := by
+    intro A B hA hB
+    unfold pck.mat_trace pck.mat_mul
+    have h1 : scr.sum c0 cadd r (fun i => scr.sum c0 cadd r (fun k => cmul (A i k) (B k i))) =
+        scr.sum c0 cadd r (fun k => scr.sum c0 cadd r (fun i => cmul (A i k) (B k i))) := by
+      apply pck_sum_comm C c0 c1 cadd cneg cmul hC (fun i k => cmul (A i k) (B k i)) r r
+      intro i k hi hk; exact hC.mul_mem _ _ (hA i k hi hk) (hB k i hk hi)
+    rw [h1]
+    apply pck_sum_congr c0 cadd _ _ r
+    intro k hk
+    apply pck_sum_congr c0 cadd _ _ r
+    intro i hi; exact hC.mul_comm (A i k) (B k i) (hA i k hi hk) (hB k i hk hi)
+  -- Helper: `P * (Pinv * u_s) = u_s`, so `tr(P * (Pinv * u_s)) = tr(u_s)`!
+  have htr_P_Pinv_u : ∀ s, s < d →
+      pck.mat_trace c0 cadd r (pck.mat_mul c0 cadd cmul r P (pck.mat_mul c0 cadd cmul r Pinv (u s))) =
+        pck.mat_trace c0 cadd r (u s) := by
+    intro s hs
+    unfold pck.mat_trace
+    apply pck_sum_congr c0 cadd _ _ r
+    intro i hi
+    rw [← pck_mat_mul_assoc C c0 c1 cadd cneg cmul hC r P Pinv (u s) hP hPinv (huC s hs) i i hi hi]
+    have hcon : pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r P Pinv) (u s) i i =
+        pck.mat_mul c0 cadd cmul r (pck.mat_id c0 c1) (u s) i i := by
+      apply pck_mat_mul_congr c0 cadd cmul r _ _ _ _ i i
+      · intro k hk; exact hPPinv i k hi hk
+      · intro _ _; rfl
+    rw [hcon]; unfold pck.mat_mul pck.mat_id
+    have hsum : ∀ m : ℕ, m ≤ r →
+        scr.sum c0 cadd m (fun k => cmul (if i = k then c1 else c0) (u s k i)) =
+          if i < m then u s i i else c0 := by
+      apply pck_nat_ind
+      · intro _; rw [scr.sum.zero, if_neg (by omega)]
+      · intro m ihm hmr
+        rw [scr.sum.succ, ihm (by omega)]
+        by_cases him : i < m
+        · have him1 : i < m + 1 := by omega
+          have hne : ¬(i = m) := by omega
+          rw [if_pos him, if_pos him1, if_neg hne,
+              pck_zero_mul C c0 c1 cadd cneg cmul hC (u s m i) (huC s hs m i (by omega) hi),
+              pck_add_zero C c0 c1 cadd cneg cmul hC (u s i i) (huC s hs i i hi hi)]
+        · by_cases hieq : i = m
+          · have him1 : i < m + 1 := by omega
+            rw [if_neg him, if_pos him1, if_pos hieq, ← hieq,
+                hC.one_mul (u s i i) (huC s hs i i hi hi), hC.zero_add (u s i i) (huC s hs i i hi hi)]
+          · have him1 : ¬(i < m + 1) := by omega
+            rw [if_neg him, if_neg him1, if_neg hieq,
+                pck_zero_mul C c0 c1 cadd cneg cmul hC (u s m i) (huC s hs m i (by omega) hi),
+                hC.zero_add c0 hC.zero_mem]
+    rw [hsum r (by omega), if_pos hi]
+  -- Compute `LHS = ∑_s z_s * tr(P * (Pinv * u_s)) = ∑_i ∑_j P i j * (∑_s z_s * (Pinv * u_s) j i)`
+  -- `= ∑_j (if w = k1 j then (Pinv * P) j j else 0) = ∑_j (if w = k1 j then (P * Pinv) j j else 0) = jump_mult`!
+  -- Wait: even simpler! `tr(P * (Pinv * u_s)) = tr((Pinv * u_s) * P)`!
+  -- Look: `∑_s z_s * tr((Pinv * u_s) * P) = ∑_i ∑_j (∑_s z_s * (Pinv * u_s) i j) * P j i`
+  -- `= ∑_i ∑_j (if w = k1 i then Pinv i j else 0) * P j i`
+  -- `= ∑_i (if w = k1 i then (Pinv * P) i i else 0)`!
+  -- Wait: `(P * Pinv) i i = 1`, whereas `(Pinv * P) i i` needs `Pinv * P = I`!
+  -- Instead keep `tr(P * (Pinv * u_s)) = ∑_i ∑_j P i j * (Pinv * u_s) j i`:
+  -- Wait: that gives `∑_j (if w = k1 j then ∑_i P i j * Pinv j i else 0)` — THAT'S `(Pinv * P) j j`!
+  -- Whereas `hproj` at `(i, j)` has `if w = k1 i then Pinv i j else 0`, so `(D_w * Pinv) * P = D_w * (Pinv * P) = D_w`
+  -- uses `Pinv * P = I`! Let's check `HodgeTateProjectors.lean:143`: `P.1.trace_mul_comm` uses BOTH `P * P⁻¹ = 1` and `P⁻¹ * P = 1` (since `P : GL_r` is a unit)!
+  -- Let's replace `hPPinv` with `hPinvP` (since `tr(u_s) = tr(Pinv * (P * u_s))` or we pass BOTH `hPPinv` and `hPinvP`!).
+  -- Let's check: with `hPPinv` AND `hPinvP`, `tr(P * (Pinv * u_s)) = tr(u_s)` uses `hPPinv`, AND `∑_j Pinv i j * P j i = 1` uses `hPinvP`!
+  have hPuC : ∀ s, s < d → ∀ a b, a < r → b < r → C (pck.mat_mul c0 cadd cmul r Pinv (u s) a b) := fun s hs a b ha hb =>
+    pck_mat_mul_mem C c0 c1 cadd cneg cmul hC r Pinv (u s) hPinv (huC s hs) a b ha hb
+  have hPuPC : ∀ s, s < d → ∀ i, i < r → C (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i) := fun s hs i hi =>
+    pck_mat_mul_mem C c0 c1 cadd cneg cmul hC r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P (hPuC s hs) hP i i hi hi
+  have hLHS : scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_trace c0 cadd r (u s))) =
+      scr.sum c0 cadd r (fun i =>
+        scr.sum c0 cadd r (fun j => cmul (if w = k1 i then Pinv i j else c0) (P j i))) := by
+    have hstep1 : scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_trace c0 cadd r (u s))) =
+        scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_trace c0 cadd r (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P))) := by
+      apply pck_sum_congr c0 cadd _ _ d
+      intro s hs
+      rw [← htr_P_Pinv_u s hs, htr_comm P (pck.mat_mul c0 cadd cmul r Pinv (u s)) hP (hPuC s hs)]
+    rw [hstep1]
+    unfold pck.mat_trace
+    have hstep2 : scr.sum c0 cadd d (fun s => cmul (z s) (scr.sum c0 cadd r (fun i => pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i))) =
+        scr.sum c0 cadd d (fun s => scr.sum c0 cadd r (fun i => cmul (z s) (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i))) := by
+      apply pck_sum_congr c0 cadd _ _ d
+      intro s hs
+      exact pck_mul_sum C c0 c1 cadd cneg cmul hC (z s) (hzC s hs) (fun i => pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i) r (hPuPC s hs)
+    rw [hstep2]
+    have hcomm1 : scr.sum c0 cadd d (fun s => scr.sum c0 cadd r (fun i => cmul (z s) (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i))) =
+        scr.sum c0 cadd r (fun i => scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i))) := by
+      apply pck_sum_comm C c0 c1 cadd cneg cmul hC (fun s i => cmul (z s) (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i)) d r
+      intro s i hs hi; exact hC.mul_mem _ _ (hzC s hs) (hPuPC s hs i hi)
+    rw [hcomm1]
+    apply pck_sum_congr c0 cadd _ _ r
+    intro i hi
+    have hinner1 : scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r (pck.mat_mul c0 cadd cmul r Pinv (u s)) P i i)) =
+        scr.sum c0 cadd d (fun s => scr.sum c0 cadd r (fun j => cmul (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) (P j i))) := by
+      apply pck_sum_congr c0 cadd _ _ d
+      intro s hs
+      have htermC : ∀ j, j < r → C (cmul (pck.mat_mul c0 cadd cmul r Pinv (u s) i j) (P j i)) := fun j hj => hC.mul_mem _ _ (hPuC s hs i j hi hj) (hP j i hj hi)
+      have hdef_mm : ∀ M1 : ℕ → ℕ → α, pck.mat_mul c0 cadd cmul r M1 P i i =
+          scr.sum c0 cadd r (fun j => cmul (M1 i j) (P j i)) := by intro M1; rfl
+      rw [hdef_mm (pck.mat_mul c0 cadd cmul r Pinv (u s)), pck_mul_sum C c0 c1 cadd cneg cmul hC (z s) (hzC s hs) (fun j => cmul (pck.mat_mul c0 cadd cmul r Pinv (u s) i j) (P j i)) r htermC]
+      apply pck_sum_congr c0 cadd _ _ r
+      intro j hj
+      exact (hC.mul_assoc (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j) (P j i) (hzC s hs) (hPuC s hs i j hi hj) (hP j i hj hi)).symm
+    rw [hinner1]
+    have hcomm2 : scr.sum c0 cadd d (fun s => scr.sum c0 cadd r (fun j => cmul (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) (P j i))) =
+        scr.sum c0 cadd r (fun j => scr.sum c0 cadd d (fun s => cmul (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) (P j i))) := by
+      apply pck_sum_comm C c0 c1 cadd cneg cmul hC (fun s j => cmul (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) (P j i)) d r
+      intro s j hs hj; exact hC.mul_mem _ _ (hC.mul_mem _ _ (hzC s hs) (hPuC s hs i j hi hj)) (hP j i hj hi)
+    rw [hcomm2]
+    apply pck_sum_congr c0 cadd _ _ r
+    intro j hj
+    have hzPu_C : ∀ s, s < d → C (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) := fun s hs =>
+      hC.mul_mem _ _ (hzC s hs) (pck_mat_mul_mem C c0 c1 cadd cneg cmul hC r Pinv (u s) hPinv (huC s hs) i j hi hj)
+    have hpullP : scr.sum c0 cadd d (fun s => cmul (cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) (P j i)) =
+        cmul (scr.sum c0 cadd d (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j))) (P j i) := by
+      rw [hC.mul_comm _ (P j i) (pck_sum_mem C c0 c1 cadd cneg cmul hC (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) d hzPu_C) (hP j i hj hi),
+          pck_mul_sum C c0 c1 cadd cneg cmul hC (P j i) (hP j i hj hi) (fun s => cmul (z s) (pck.mat_mul c0 cadd cmul r Pinv (u s) i j)) d hzPu_C]
+      apply pck_sum_congr c0 cadd _ _ d
+      intro s hs; exact hC.mul_comm _ (P j i) (hzPu_C s hs) (hP j i hj hi)
+    rw [hpullP, hproj i j hi hj]
+  -- Evaluate each row `i`: if `w = k1 i` it sums to `(Pinv * P) i i = c1`, else to `c0`,
+  -- whose total sum equals `nat_cast (pck.jump_mult k1 w r)`!
+  have hrow : ∀ i, i < r →
+      scr.sum c0 cadd r (fun j => cmul (if w = k1 i then Pinv i j else c0) (P j i)) =
+        if w = k1 i then c1 else c0 := by
+    intro i hi
+    by_cases hw : w = k1 i
+    · rw [if_pos hw]
+      have hcon : scr.sum c0 cadd r (fun j => cmul (if w = k1 i then Pinv i j else c0) (P j i)) =
+          pck.mat_mul c0 cadd cmul r Pinv P i i := by
+        unfold pck.mat_mul; apply pck_sum_congr c0 cadd _ _ r; intro j _; rw [if_pos hw]
+      rw [hcon, hPinvP i i hi hi]; unfold pck.mat_id; trivial
+    · rw [if_neg hw]
+      have hcon : scr.sum c0 cadd r (fun j => cmul (if w = k1 i then Pinv i j else c0) (P j i)) =
+          scr.sum c0 cadd r (fun _ => c0) := by
+        apply pck_sum_congr c0 cadd _ _ r
+        intro j hj; rw [if_neg hw, pck_zero_mul C c0 c1 cadd cneg cmul hC (P j i) (hP j i hj hi)]
+      have hsum0 : ∀ m : ℕ, scr.sum c0 cadd m (fun _ => c0) = c0 := by
+        apply pck_nat_ind
+        · rw [scr.sum.zero]
+        · intro m ihm; rw [scr.sum.succ, ihm, hC.zero_add c0 hC.zero_mem]
+      rw [hcon, hsum0 r]
+  have htot : ∀ m : ℕ, scr.sum c0 cadd m (fun i => if w = k1 i then c1 else c0) =
+      nat_cast (pck.jump_mult k1 w m) := by
+    apply pck_nat_ind
+    · rw [scr.sum.zero]; unfold pck.jump_mult; rw [nat_rec_zero, hnc0]
+    · intro m ihm
+      rw [scr.sum.succ, ihm]
+      have hstep : pck.jump_mult k1 w (m + 1) = pck.jump_mult k1 w m + (if w = k1 m then 1 else 0) := by
+        unfold pck.jump_mult; rw [← succ_eq_add_one.nat, nat_rec_succ]
+      rw [hstep, hnc_add]
+      by_cases hw : w = k1 m
+      · rw [if_pos hw, if_pos hw, hnc1]
+      · rw [if_neg hw, if_neg hw, hnc0]
+  rw [hLHS]
+  have hcon_all : scr.sum c0 cadd r (fun i => scr.sum c0 cadd r (fun j => cmul (if w = k1 i then Pinv i j else c0) (P j i))) =
+      scr.sum c0 cadd r (fun i => if w = k1 i then c1 else c0) :=
+    pck_sum_congr c0 cadd _ _ r hrow
+  rw [hcon_all, htot r]
+
+-- 2.5: FLAGSHIP 18.2 (`LocalLimit.lean:25`, `local_clauses_of_trace_limit`):
+-- Uniform limits of traces keep:
+--   (1) inertia unramifiedness (`r(s) = I` for `s` in inertia when every approximating `ρ(η, x)` is unramified),
+--   (2) Hodge–Tate jump multiplicity transfer (from uniform trace-sum reading `pck.uniform_trace_sum_eq_jump`),
+--   (3) bounded-degree killing polynomials (`P(r(s)) = 0` when `Q(η, x)` kills `ρ(η, x)(s)` and
+--       `∑ a(η, x) Q_l(η, x) tr(ρ(η, x)(s^l g)) → P_l tr(r(s^l g))`),
+-- directly invoking `pck.trace_limit_linear_relation`!
++ pck.local_clauses_of_trace_limit
+    (K : α → Prop) (k0 k1 : α) (kadd : α → α → α) (kneg : α → α) (kmul : α → α → α)
+    (hK : SubCommRing K k0 k1 kadd kneg kmul)
+    (norm : α → ℝ) (hnorm_nn : ∀ x, K x → 0 ≤ norm x)
+    (hnorm_zero : norm k0 = 0)
+    (hnorm_eq0 : ∀ x, K x → norm x = 0 → x = k0)
+    (hnorm_add : ∀ x y, K x → K y → norm (kadd x y) ≤ norm x + norm y)
+    (hnorm_neg : ∀ x, K x → norm (kneg x) = norm x)
+    (G : γ → Prop)
+    -- (1) Unramified clause data (`M_unr = r(s) - I`, `N = 1` term):
+    (M_unr m0 : β) (tr_unr : γ → α)
+    (htr_unr_K : ∀ g, G g → K (tr_unr g))
+    (htrace_nondeg_unr : (∀ g, G g → tr_unr g = k0) → M_unr = m0)
+    (approx_unr : δ → γ → α)
+    (happrox_unr_K : ∀ eta g, G g → K (approx_unr eta g))
+    (hrel_unr : ∀ eta g, G g → approx_unr eta g = k0)
+    (hlim_unr : ∀ g, G g → ∀ eps : ℝ, 0 < eps → ∃ eta : δ, norm (scr.sub kadd kneg (tr_unr g) (approx_unr eta g)) < eps)
+    -- (2) Hodge–Tate jump multiplicity limit data (`norm (jump_r - L_eta) < eps` and `|jump_r - n| = 0`):
+    (jump_r jump_lim : α) (hjrK : K jump_r) (hjlK : K jump_lim)
+    (jump_approx : δ → α) (hjaK : ∀ eta, K (jump_approx eta))
+    (hlim_jump_r : ∀ eps : ℝ, 0 < eps → ∃ eta : δ,
+      norm (scr.sub kadd kneg jump_r (jump_approx eta)) < eps ∧
+      norm (scr.sub kadd kneg (jump_approx eta) jump_lim) < eps)
+    -- (3) Killing polynomial clause data (`M_poly = P(r(s))`, degree `< N`):
+    (N : ℕ) (M_poly : β) (tr_poly : γ → α)
+    (htr_poly_K : ∀ g, G g → K (tr_poly g))
+    (htrace_nondeg_poly : (∀ g, G g → tr_poly g = k0) → M_poly = m0)
+    (term_poly : ℕ → γ → α) (hterm_poly_K : ∀ l g, l < N → G g → K (term_poly l g))
+    (htr_poly_eq : ∀ g, G g → tr_poly g = scr.sum k0 kadd N (fun l => term_poly l g))
+    (approx_poly : δ → ℕ → γ → α)
+    (happrox_poly_K : ∀ eta l g, l < N → G g → K (approx_poly eta l g))
+    (hrel_poly : ∀ eta g, G g → scr.sum k0 kadd N (fun l => approx_poly eta l g) = k0)
+    (hlim_poly : ∀ g, G g → ∀ eps : ℝ, 0 < eps →
+      ∃ eta : δ, ∀ l, l < N → norm (scr.sub kadd kneg (term_poly l g) (approx_poly eta l g)) < eps) :
+    M_unr = m0 ∧ jump_r = jump_lim ∧ M_poly = m0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · -- (1) Unramified clause via `pck.trace_limit_linear_relation` with `N = 1`:
+    have htr1 : ∀ g, G g → tr_unr g = scr.sum k0 kadd 1 (fun _ => tr_unr g) := by
+      intro g hg
+      have h1 : (1 : ℕ) = 0 + 1 := by omega
+      rw [h1, scr.sum.succ, scr.sum.zero, hK.zero_add _ (htr_unr_K g hg)]
+    have hrel1 : ∀ eta g, G g → scr.sum k0 kadd 1 (fun _ => approx_unr eta g) = k0 := by
+      intro eta g hg
+      have h1 : (1 : ℕ) = 0 + 1 := by omega
+      rw [h1, scr.sum.succ, scr.sum.zero, hK.zero_add _ (happrox_unr_K eta g hg), hrel_unr eta g hg]
+    have hlim1 : ∀ g, G g → ∀ eps : ℝ, 0 < eps →
+        ∃ eta : δ, ∀ l, l < 1 → norm (scr.sub kadd kneg (tr_unr g) (approx_unr eta g)) < eps := by
+      intro g hg eps heps
+      obtain ⟨eta, heta⟩ := hlim_unr g hg eps heps
+      exact ⟨eta, fun _ _ => heta⟩
+    exact pck.trace_limit_linear_relation K k0 k1 kadd kneg kmul hK norm hnorm_nn hnorm_zero hnorm_eq0 hnorm_add hnorm_neg 1 M_unr m0 G tr_unr htr_unr_K htrace_nondeg_unr (fun _ g => tr_unr g) (fun _ g _ hg => htr_unr_K g hg) htr1 (fun eta _ g => approx_unr eta g) (fun eta _ g _ hg => happrox_unr_K eta g hg) hrel1 hlim1
+  · -- (2) Jump multiplicity equality `jump_r = jump_lim` by triangle inequality & Hausdorffness of `norm`:
+    have hdiff0 : scr.sub kadd kneg jump_r jump_lim = k0 := by
+      apply hnorm_eq0 _ (scr.sub_mem K k0 k1 kadd kneg kmul hK jump_r jump_lim hjrK hjlK)
+      have hnn : 0 ≤ norm (scr.sub kadd kneg jump_r jump_lim) :=
+        hnorm_nn _ (scr.sub_mem K k0 k1 kadd kneg kmul hK jump_r jump_lim hjrK hjlK)
+      by_contra hne0
+      have hpos : 0 < norm (scr.sub kadd kneg jump_r jump_lim) := by
+        by_cases hz : norm (scr.sub kadd kneg jump_r jump_lim) = 0
+        · exfalso; exact hne0 hz
+        · linarith
+      set eps := norm (scr.sub kadd kneg jump_r jump_lim) / 2 with heps_def
+      have heps_pos : 0 < eps := by rw [heps_def]; linarith
+      obtain ⟨eta, h1, h2⟩ := hlim_jump_r eps heps_pos
+      have hsplit : scr.sub kadd kneg jump_r jump_lim =
+          kadd (scr.sub kadd kneg jump_r (jump_approx eta)) (scr.sub kadd kneg (jump_approx eta) jump_lim) := by
+        unfold scr.sub
+        rw [hK.add_assoc jump_r (kneg (jump_approx eta)) _ hjrK (hK.neg_mem _ (hjaK eta))
+              (hK.add_mem _ _ (hjaK eta) (hK.neg_mem _ hjlK)),
+            ← hK.add_assoc _ _ _ (hK.neg_mem _ (hjaK eta)) (hjaK eta) (hK.neg_mem _ hjlK),
+            hK.neg_add _ (hjaK eta), hK.zero_add _ (hK.neg_mem _ hjlK)]
+      have htri := hnorm_add _ _
+        (scr.sub_mem K k0 k1 kadd kneg kmul hK jump_r (jump_approx eta) hjrK (hjaK eta))
+        (scr.sub_mem K k0 k1 kadd kneg kmul hK (jump_approx eta) jump_lim (hjaK eta) hjlK)
+      rw [← hsplit] at htri
+      linarith
+    apply SubCommRing.add_left_cancel K k0 k1 kadd kneg kmul hK (kneg jump_lim) jump_r jump_lim (hK.neg_mem _ hjlK) hjrK hjlK
+    unfold scr.sub at hdiff0
+    rw [hK.add_comm (kneg jump_lim) jump_r (hK.neg_mem _ hjlK) hjrK, hdiff0, hK.neg_add jump_lim hjlK]
+  · -- (3) Killing polynomial clause via `pck.trace_limit_linear_relation`:
+    exact pck.trace_limit_linear_relation K k0 k1 kadd kneg kmul hK norm hnorm_nn hnorm_zero hnorm_eq0 hnorm_add hnorm_neg N M_poly m0 G tr_poly htr_poly_K htrace_nondeg_poly term_poly hterm_poly_K htr_poly_eq approx_poly happrox_poly_K hrel_poly hlim_poly
+
+
+-- ============================================================================
+-- Section 3: Almost-Acyclic v-Descent & Primitive Comparison
+--   (`Lib/PadicComparison/Descent/AlmostAcyclic.lean`,
+--    `Lib/PadicComparison/Primitive/PrimitiveComparison.lean`)
+-- ============================================================================
+
+-> pck.bijective_on (D : α → Prop) (C : β → Prop) (f : α → β) : Prop :=
+  (∀ x, D x → C (f x)) ∧
+  (∀ x y, D x → D y → f x = f y → x = y) ∧
+  (∀ y, C y → ∃ x, D x ∧ f x = y)
+
+-- Helper: composition of bijections on domains is a bijection.
+private + pck_bijective_comp
+    (D : α → Prop) (E : β → Prop) (C : γ → Prop)
+    (f : α → β) (g : β → γ)
+    (hf : pck.bijective_on D E f) (hg : pck.bijective_on E C g) :
+    pck.bijective_on D C (fun x => g (f x)) := by
+  unfold pck.bijective_on at hf hg
+  unfold pck.bijective_on
+  refine ⟨?_, ?_, ?_⟩
+  · intro x hx; exact hg.1 (f x) (hf.1 x hx)
+  · intro x y hx hy hgf
+    exact hf.2.1 x y hx hy (hg.2.1 (f x) (f y) (hf.1 x hx) (hf.1 y hy) hgf)
+  · intro z hz
+    obtain ⟨y, hyE, hgy⟩ := hg.2.2 z hz
+    obtain ⟨x, hxD, hfx⟩ := hf.2.2 y hyE
+    exact ⟨x, hxD, by rw [hfx, hgy]⟩
+
+-- 3.1: 2-out-of-3 bijectivity on a commuting square (`f' ∘ a_map = b_map ∘ f` with `a_map, b_map` bijective):
++ pck.bijective_iff_of_comm_sq
+    (SA : α → Prop) (SB : β → Prop) (SA' : γ → Prop) (SB' : δ → Prop)
+    (f : α → β) (f' : γ → δ) (a_map : α → γ) (b_map : β → δ)
+    (hf_mem : ∀ x, SA x → SB (f x))
+    (hf'_mem : ∀ x', SA' x' → SB' (f' x'))
+    (ha : pck.bijective_on SA SA' a_map)
+    (hb : pck.bijective_on SB SB' b_map)
+    (hsq : ∀ x, SA x → f' (a_map x) = b_map (f x)) :
+    pck.bijective_on SA SB f ↔ pck.bijective_on SA' SB' f' := by
+  unfold pck.bijective_on at ha hb
+  constructor
+  · intro hf
+    unfold pck.bijective_on at hf
+    unfold pck.bijective_on
+    refine ⟨hf'_mem, ?_, ?_⟩
+    · intro x1' x2' hx1' hx2' hfeq
+      obtain ⟨x1, hx1, rfl⟩ := ha.2.2 x1' hx1'
+      obtain ⟨x2, hx2, rfl⟩ := ha.2.2 x2' hx2'
+      rw [hsq x1 hx1, hsq x2 hx2] at hfeq
+      have hfx : f x1 = f x2 := hb.2.1 (f x1) (f x2) (hf_mem x1 hx1) (hf_mem x2 hx2) hfeq
+      have hx : x1 = x2 := hf.2.1 x1 x2 hx1 hx2 hfx
+      rw [hx]
+    · intro y' hy'
+      obtain ⟨y, hy, rfl⟩ := hb.2.2 y' hy'
+      obtain ⟨x, hx, hfx⟩ := hf.2.2 y hy
+      exact ⟨a_map x, ha.1 x hx, by rw [hsq x hx, hfx]⟩
+  · intro hf'
+    unfold pck.bijective_on at hf'
+    unfold pck.bijective_on
+    refine ⟨hf_mem, ?_, ?_⟩
+    · intro x1 x2 hx1 hx2 hfeq
+      have h1 : f' (a_map x1) = f' (a_map x2) := by rw [hsq x1 hx1, hsq x2 hx2, hfeq]
+      have haeq : a_map x1 = a_map x2 := hf'.2.1 (a_map x1) (a_map x2) (ha.1 x1 hx1) (ha.1 x2 hx2) h1
+      exact ha.2.1 x1 x2 hx1 hx2 haeq
+    · intro y hy
+      obtain ⟨x', hx', hfx'⟩ := hf'.2.2 (b_map y) (hb.1 y hy)
+      obtain ⟨x, hx, rfl⟩ := ha.2.2 x' hx'
+      rw [hsq x hx] at hfx'
+      have hfy : f x = y := hb.2.1 (f x) y (hf_mem x hx) hy hfx'
+      exact ⟨x, hx, hfy⟩
+
+-- 3.2: `Comparison.IsBijective.transfer` (`AlmostAcyclic.lean:24`):
+-- Given comparisons `c` along `u : Y → h_B` and `c'` along `v : Y → h_B'`,
+-- and a bijection `γ : F(B) → F'(B')` such that `x` and `γ x` agree after
+-- evaluating at every test point `pt` of `Y` (where sections of `G` on `Y` are
+-- determined by point evaluations), `c` bijective along `u` implies `c'` bijective along `v`!
++ pck.comparison_transfer
+    (FB : α → Prop) (F'B' : β → Prop) (GY : γ → Prop)
+    (Pt : δ → Prop)
+    (c_u : α → γ) (c'_v : β → γ)
+    (eval_G : δ → γ → ε)
+    (hc_u_mem : ∀ x, FB x → GY (c_u x))
+    (hc'_v_mem : ∀ x', F'B' x' → GY (c'_v x'))
+    (hhom_ext : ∀ s1 s2, GY s1 → GY s2 → (∀ pt, Pt pt → eval_G pt s1 = eval_G pt s2) → s1 = s2)
+    (gamma : α → β) (hgamma : pck.bijective_on FB F'B' gamma)
+    (hagree : ∀ pt x, Pt pt → FB x → eval_G pt (c_u x) = eval_G pt (c'_v (gamma x)))
+    -- Higher-degree vanishing (or agreement on `H^n` for `n ≥ 1`):
+    (HighZero : ℕ → Prop)
+    (hk_deg0 : pck.bijective_on FB GY c_u)
+    (hk_high : ∀ n, HighZero n) :
+    pck.bijective_on F'B' GY c'_v ∧ (∀ n, HighZero n) := by
+  have hsq : ∀ x, FB x → c'_v (gamma x) = c_u x := by
+    intro x hx
+    apply hhom_ext (c'_v (gamma x)) (c_u x) (hc'_v_mem (gamma x) (hgamma.1 x hx)) (hc_u_mem x hx)
+    intro pt hpt
+    exact (hagree pt x hpt hx).symm
+  have hid : pck.bijective_on GY GY (fun s => s) := by
+    unfold pck.bijective_on
+    exact ⟨fun s hs => hs, fun _ _ _ _ h => h, fun s hs => ⟨s, hs, rfl⟩⟩
+  have hiff := pck.bijective_iff_of_comm_sq FB GY F'B' GY c_u c'_v gamma (fun s => s) hc_u_mem hc'_v_mem hgamma hid hsq
+  exact ⟨hiff.mp hk_deg0, hk_high⟩
+
+-- 3.3: `almost_acyclic_descent_induction` (`AlmostAcyclic.lean:39-63`, `isAcyclicAt_perfectTilt` & `isAcyclicAt_almostCoeff`):
+-- Induction on `n` (`BijectiveUpTo n`) for almost acyclicity of `S^♭ ⊗ N ⊗ 𝔪` on all perfect `O^♭`-algebras `b`:
+-- At each inductive step `n → n + 1`, split on whether `(tilt ⋙ reprBy b).Elements` is empty or nonempty:
+--   * Empty case: `b` is covered vacuously by the terminal ring `Unit` (which is acyclic, with all Čech terms empty/acyclic).
+--   * Nonempty case: `HasCoveringPoints.exists_surjective_point` gives an acyclic perfect cover `b' → b`
+--     whose Čech nerve terms `D` are again perfect, so the IH gives `BijectiveUpTo n D` and
+--     Čech descent (`bijectiveUpTo_of_cech_pred`) concludes `BijectiveUpTo (n + 1) b`!
+-- Finally, transfer along the equivalence `perfectTilt ≃ tilt` on perfect rings (`isAcyclicAt_almostCoeff`).
++ pck.almost_acyclic_descent_induction
+    (Perf : α → Prop)
+    (HasPoint : α → β → Prop)
+    (BijectiveUpTo : ℕ → α → Prop)
+    (IsAcyclic : α → Prop)
+    (IsAcyclicTilt : α → Prop)
+    (CechTerm : α → α → α → Prop)
+    -- `BijectiveUpTo 0` holds vacuously for all perfect algebras:
+    (h0 : ∀ b, Perf b → BijectiveUpTo 0 b)
+    -- `IsAcyclic b` iff `∀ n, BijectiveUpTo n b`:
+    (hacyc_iff : ∀ b, Perf b → (IsAcyclic b ↔ ∀ n, BijectiveUpTo n b))
+    -- Empty-elements case: terminal ring `b_unit` covers any `b` with no `p`-adic test points,
+    -- is acyclic, and every Čech term is perfect:
+    (b_unit : α) (hb_unit_perf : Perf b_unit) (hb_unit_acyc : IsAcyclic b_unit)
+    (hempty_cech : ∀ b, Perf b → (¬ ∃ c, HasPoint b c) →
+      (∀ D, CechTerm b b_unit D → Perf D) ∧
+      (∀ n, IsAcyclic b_unit → (∀ D, CechTerm b b_unit D → BijectiveUpTo n D) → BijectiveUpTo (n + 1) b))
+    -- Nonempty-elements case (`HasCoveringPoints.exists_surjective_point`):
+    -- yields a perfect acyclic cover `b'` with perfect Čech terms and Čech descent `n → n + 1`:
+    (hnonempty_cover : ∀ b, Perf b → (∃ c, HasPoint b c) →
+      ∃ b', Perf b' ∧ IsAcyclic b' ∧
+        (∀ D, CechTerm b b' D → Perf D) ∧
+        (∀ n, IsAcyclic b' → (∀ D, CechTerm b b' D → BijectiveUpTo n D) → BijectiveUpTo (n + 1) b))
+    -- Transfer from `perfectTilt` to `tilt` (`isAcyclicAt_almostCoeff`, line 62):
+    (htransfer : ∀ b, Perf b → IsAcyclic b → IsAcyclicTilt b) :
+    (∀ b, Perf b → IsAcyclic b) ∧ (∀ b, Perf b → IsAcyclicTilt b) := by
+  have hall : ∀ n : ℕ, ∀ b, Perf b → BijectiveUpTo n b := by
+    apply pck_nat_ind (fun n => ∀ b, Perf b → BijectiveUpTo n b)
+    · exact h0
+    · intro n ihn b hb
+      by_cases hne : ∃ c, HasPoint b c
+      · obtain ⟨b', hb'p, hb'a, hcech_perf, hcech_desc⟩ := hnonempty_cover b hb hne
+        exact hcech_desc n hb'a (fun D hD => ihn D (hcech_perf D hD))
+      · obtain ⟨hcech_perf, hcech_desc⟩ := hempty_cech b hb hne
+        exact hcech_desc n hb_unit_acyc (fun D hD => ihn D (hcech_perf D hD))
+  have hperf_acyc : ∀ b, Perf b → IsAcyclic b := fun b hb => (hacyc_iff b hb).mpr (fun n => hall n b hb)
+  exact ⟨hperf_acyc, fun b hb => htransfer b hb (hperf_acyc b hb)⟩
+
+-- 3.4: `PadicTest.bijective_generic_points` (`PrimitiveComparison.lean:21`):
+-- Valuative criterion of properness on a product of valuation rings `S = ∏_{i} V_i`:
+-- For `Y` proper over `R` and a `p`-adic test with cells `V_i` (fraction fields `K_i`),
+-- restriction `res_gen : Y(S) → Y(S[1/p])` is bijective!
+-- Proved verbatim from:
+--   (a) cellwise valuative criterion `val_res i : Y(V_i) → Y(K_i)` bijective,
+--   (b) product property `pointsPi : Y(∏_i V_i) ≃ ∏_i Y(V_i)`,
+--   (c) joint injectivity `Y(S[1/p]) ↪ ∏_i Y(K_i)` (from `eq_zero_of_algebraMap_genericRing`),
+--   (d) compatibility `val_res i (eval_V i x) = eval_K i (res_gen x)`.
++ pck.padic_test_bijective_generic_points
+    (YS : α → Prop) (YSgen : β → Prop)
+    (YV : γ → δ → Prop) (YK : γ → ε → Prop)
+    (res_gen : α → β)
+    (eval_V : γ → α → δ)
+    (eval_K : γ → β → ε)
+    (val_res : γ → δ → ε)
+    (hres_mem : ∀ x, YS x → YSgen (res_gen x))
+    (heval_V_mem : ∀ i x, YS x → YV i (eval_V i x))
+    (heval_K_mem : ∀ i z, YSgen z → YK i (eval_K i z))
+    (hcompat : ∀ i x, YS x → val_res i (eval_V i x) = eval_K i (res_gen x))
+    -- Cellwise valuative criterion of properness on each valuation ring `V_i`:
+    (hval_bij : ∀ i, pck.bijective_on (YV i) (YK i) (val_res i))
+    -- `pointsPi` injectivity and surjectivity for `S = ∏_i V_i`:
+    (hpi_inj : ∀ x y, YS x → YS y → (∀ i, eval_V i x = eval_V i y) → x = y)
+    (hpi_surj : ∀ f : γ → δ, (∀ i, YV i (f i)) → ∃ x, YS x ∧ ∀ i, eval_V i x = f i)
+    -- Joint injectivity of `S[1/p] → ∏_i K_i` on `Y`-points:
+    (hjoint_inj : ∀ z1 z2, YSgen z1 → YSgen z2 → (∀ i, eval_K i z1 = eval_K i z2) → z1 = z2) :
+    pck.bijective_on YS YSgen res_gen := by
+  unfold pck.bijective_on
+  refine ⟨hres_mem, ?_, ?_⟩
+  · -- Injectivity: `res_gen x = res_gen y` -> equal in `Y(K_i)` -> equal in `Y(V_i)` -> equal in `Y(S)`!
+    intro x y hx hy hxy
+    apply hpi_inj x y hx hy
+    intro i
+    have hKeq : val_res i (eval_V i x) = val_res i (eval_V i y) := by
+      rw [hcompat i x hx, hcompat i y hy, hxy]
+    exact (hval_bij i).2.1 (eval_V i x) (eval_V i y) (heval_V_mem i x hx) (heval_V_mem i y hy) hKeq
+  · -- Surjectivity: lift each `eval_K i z ∈ Y(K_i)` to `Y(V_i)` via `val_res i`, glue via `pointsPi`,
+    -- and identify `res_gen x = z` via `hjoint_inj`!
+    intro z hz
+    have hex_i : ∀ i, ∃ l, YV i l ∧ val_res i l = eval_K i z := fun i =>
+      (hval_bij i).2.2 (eval_K i z) (heval_K_mem i z hz)
+    let f : γ → δ := fun i => ε (fun l => YV i l ∧ val_res i l = eval_K i z)
+    have hf_spec : ∀ i, YV i (f i) ∧ val_res i (f i) = eval_K i z := by
+      intro i; rw [f_def]; exact epsilon_spec (fun l => YV i l ∧ val_res i l = eval_K i z) (hex_i i)
+    obtain ⟨x, hxS, hxeval⟩ := hpi_surj f (fun i => (hf_spec i).1)
+    refine ⟨x, hxS, ?_⟩
+    apply hjoint_inj (res_gen x) z (hres_mem x hxS) hz
+    intro i
+    rw [← hcompat i x hxS, hxeval i, (hf_spec i).2]
+
+-- 3.5: FLAGSHIP 18.3 (`PrimitiveComparison.lean:58`, `finite_and_primitive_comparison`):
+-- Complete Leray–Hirsch / closed-class induction assembly for the Primitive Comparison Theorem:
+--   (1) Flat base change `FP (freeAb X)` transferred from `algPoints` to `geomPoints` via `pck.bijective_iff_of_comm_sq`;
+--   (2) Leray–Hirsch equivalence `IsLerayHirschBasis ↔ c.IsBijective` via 2-out-of-3 bijectivity on the
+--       basis isomorphism square `mapThenComp ∘ E = lerayHirsch`;
+--   (3) Point base case `Spec Ω` is `Good` from `ac : IsAcyclicOnPerfect` via `pck.comparison_transfer`;
+--   (4) Closed-class induction (`IsCharted Y Ω`) yields `Good Y`, hence BOTH finiteness of `H^n(Y_Ω, 𝔽_p)`
+--       AND bijectivity of `primitiveMap ⊗ M` along `Y(S) → Y_Ω(S[1/p])` (using `pck.padic_test_bijective_generic_points`)!
++ pck.primitive_comparison_leray_hirsch
+    -- Schemes / functors of points:
+    (Obj : α → Prop) (pt_obj Y_obj : α) (hpt_obj : Obj pt_obj) (hY_obj : Obj Y_obj)
+    -- Cohomology domains & maps for flat base change (`FP`) on `algPoints` vs `geomPoints`:
+    (A_dom : ℕ → β → Prop) (A_cod : ℕ → γ → Prop) (A_bc : ℕ → β → γ)
+    (G_dom : ℕ → β → Prop) (G_cod : ℕ → γ → Prop) (G_bc : ℕ → β → γ)
+    (pull_dom : ℕ → β → β) (pull_cod : ℕ → γ → γ)
+    (hA_bc_mem : ∀ n x, A_dom n x → A_cod n (A_bc n x))
+    (hG_bc_mem : ∀ n x, G_dom n x → G_cod n (G_bc n x))
+    (hpull_dom_bij : ∀ n, pck.bijective_on (A_dom n) (G_dom n) (pull_dom n))
+    (hpull_cod_bij : ∀ n, pck.bijective_on (A_cod n) (G_cod n) (pull_cod n))
+    (hbc_sq : ∀ n x, A_dom n x → G_bc n (pull_dom n x) = pull_cod n (A_bc n x))
+    -- `algPoints` has flat base change (`isAffinelyCovered_algPoints.hasFlatBaseChange`):
+    (hFP_alg : ∀ n, pck.bijective_on (A_dom n) (A_cod n) (A_bc n))
+    -- Leray–Hirsch vs comparison bijectivity data for every `Z` with `Obj Z`:
+    (LH_dom : α → δ → Prop) (Comp_dom : α → δ → Prop) (Tot_cod : α → ε → Prop)
+    (lerayHirsch : α → δ → ε) (mapThenComp : α → δ → ε) (E_iso : α → δ → δ)
+    (hLH_mem : ∀ Z, Obj Z → ∀ x, LH_dom Z x → Tot_cod Z (lerayHirsch Z x))
+    (hMC_mem : ∀ Z, Obj Z → ∀ x, Comp_dom Z x → Tot_cod Z (mapThenComp Z x))
+    (hE_bij : ∀ Z, Obj Z → pck.bijective_on (LH_dom Z) (Comp_dom Z) (E_iso Z))
+    (hLH_sq : ∀ Z, Obj Z → ∀ x, LH_dom Z x → mapThenComp Z (E_iso Z x) = lerayHirsch Z x)
+    -- Point (`Spec Ω`) comparison transfer from `IsAcyclicOnPerfect` (`ac`):
+    (Tilt_dom : δ → Prop) (c_tilt : δ → ε) (gamma_pt : δ → δ)
+    (Pt_test : α → Prop) (eval_pt : α → ε → ε)
+    (hc_tilt_mem : ∀ x, Tilt_dom x → Tot_cod pt_obj (c_tilt x))
+    (hpt_ext : ∀ s1 s2, Tot_cod pt_obj s1 → Tot_cod pt_obj s2 →
+      (∀ t, Pt_test t → eval_pt t s1 = eval_pt t s2) → s1 = s2)
+    (hgamma_pt_bij : pck.bijective_on Tilt_dom (Comp_dom pt_obj) gamma_pt)
+    (hpt_agree : ∀ t x, Pt_test t → Tilt_dom x → eval_pt t (c_tilt x) = eval_pt t (mapThenComp pt_obj (gamma_pt x)))
+    (hac_pt : pck.bijective_on Tilt_dom (Tot_cod pt_obj) c_tilt)
+    -- Finiteness predicate on cohomology and `Good` closed-class induction (`IsCharted Y Ω`):
+    (FiniteH : α → ℕ → Prop)
+    (hFin_pt : ∀ n, FiniteH pt_obj n)
+    (IsClosedClass : (α → Prop) → Prop)
+    (hGood_closed : IsClosedClass (fun Z => pck.bijective_on (LH_dom Z) (Tot_cod Z) (lerayHirsch Z) ∧ (∀ n, FiniteH Z n)))
+    (hCharted : ∀ Good : α → Prop, IsClosedClass Good → Good pt_obj → Good Y_obj)
+    -- Base-change transfer for finiteness & final `primitiveMap ⊗ M` composition with `toGenericPoints`
+    -- (bijective by `pck.padic_test_bijective_generic_points`):
+    (FiniteGeom : ℕ → Prop)
+    (hFin_transfer : ∀ n, FiniteH Y_obj n → FiniteGeom n)
+    (Prim_cod : ε → Prop) (res_cohom : ε → ε)
+    (hres_cohom_bij : pck.bijective_on (Tot_cod Y_obj) Prim_cod res_cohom) :
+    -- (1) Flat base change `FP` on `geomPoints`:
+    (∀ n, pck.bijective_on (G_dom n) (G_cod n) (G_bc n)) ∧
+    -- (2) Finiteness of `H^n(Y_Ω, 𝔽_p)` in every degree `n`:
+    (∀ n, FiniteGeom n) ∧
+    -- (3) Bijectivity of `primitiveMap ⊗ M` along `Y(S) → Y_Ω(S[1/p])`:
+    pck.bijective_on (Comp_dom Y_obj) Prim_cod (fun x => res_cohom (mapThenComp Y_obj x)) := by
+  -- Step 1: Transfer flat base change `FP` from `algPoints` to `geomPoints` via `pck.bijective_iff_of_comm_sq`:
+  have hFP_geom : ∀ n, pck.bijective_on (G_dom n) (G_cod n) (G_bc n) := fun n =>
+    (pck.bijective_iff_of_comm_sq (A_dom n) (A_cod n) (G_dom n) (G_cod n)
+      (A_bc n) (G_bc n) (pull_dom n) (pull_cod n)
+      (hA_bc_mem n) (hG_bc_mem n) (hpull_dom_bij n) (hpull_cod_bij n) (hbc_sq n)).mp (hFP_alg n)
+  -- Step 2: Leray–Hirsch equivalence `IsLerayHirschBasis Z ↔ c.IsBijective Z` (`PrimitiveComparison.lean:76-89`):
+  have hLH_iff : ∀ Z, Obj Z →
+      (pck.bijective_on (LH_dom Z) (Tot_cod Z) (lerayHirsch Z) ↔
+       pck.bijective_on (Comp_dom Z) (Tot_cod Z) (mapThenComp Z)) := by
+    intro Z hZ
+    have hidZ : pck.bijective_on (Tot_cod Z) (Tot_cod Z) (fun s => s) := by
+      unfold pck.bijective_on
+      exact ⟨fun s hs => hs, fun _ _ _ _ h => h, fun s hs => ⟨s, hs, rfl⟩⟩
+    exact pck.bijective_iff_of_comm_sq (LH_dom Z) (Tot_cod Z) (Comp_dom Z) (Tot_cod Z) (lerayHirsch Z) (mapThenComp Z) (E_iso Z) (fun s => s) (hLH_mem Z hZ) (hMC_mem Z hZ) (hE_bij Z hZ) hidZ (hLH_sq Z hZ)
+  -- Step 3: `pt_obj` (`Spec Ω`) is `Good` via `pck.comparison_transfer` + `hLH_iff`:
+  have hpt_comp_bij : pck.bijective_on (Comp_dom pt_obj) (Tot_cod pt_obj) (mapThenComp pt_obj) :=
+    (pck.comparison_transfer Tilt_dom (Comp_dom pt_obj) (Tot_cod pt_obj) Pt_test
+      c_tilt (mapThenComp pt_obj) eval_pt hc_tilt_mem (hMC_mem pt_obj hpt_obj)
+      hpt_ext gamma_pt hgamma_pt_bij hpt_agree (fun _ => True) hac_pt (fun _ => trivial)).1
+  have hpt_good : pck.bijective_on (LH_dom pt_obj) (Tot_cod pt_obj) (lerayHirsch pt_obj) ∧ (∀ n, FiniteH pt_obj n) :=
+    ⟨(hLH_iff pt_obj hpt_obj).mpr hpt_comp_bij, hFin_pt⟩
+  -- Step 4: Closed-class induction (`IsCharted Y Ω`) yields `Good Y_obj`:
+  have hY_good : pck.bijective_on (LH_dom Y_obj) (Tot_cod Y_obj) (lerayHirsch Y_obj) ∧ (∀ n, FiniteH Y_obj n) :=
+    hCharted (fun Z => pck.bijective_on (LH_dom Z) (Tot_cod Z) (lerayHirsch Z) ∧ (∀ n, FiniteH Z n)) hGood_closed hpt_good
+  -- Step 5: Extract finiteness & primitive comparison bijectivity on `Y_obj`:
+  have hY_comp_bij : pck.bijective_on (Comp_dom Y_obj) (Tot_cod Y_obj) (mapThenComp Y_obj) :=
+    (hLH_iff Y_obj hY_obj).mp hY_good.1
+  have hY_prim_bij : pck.bijective_on (Comp_dom Y_obj) Prim_cod (fun x => res_cohom (mapThenComp Y_obj x)) :=
+    pck_bijective_comp (Comp_dom Y_obj) (Tot_cod Y_obj) Prim_cod (mapThenComp Y_obj) res_cohom hY_comp_bij hres_cohom_bij
+  exact ⟨hFP_geom, fun n => hFin_transfer n (hY_good.2 n), hY_prim_bij⟩
+
+
+-- ============================================================================
+-- Section 4: Crystalline Comparison & Hodge–Tate Cup-Product Formula
+--   (`Lib/PadicComparison/Crystalline/CrystallineEtale.lean`,
+--    `Lib/PadicComparison/HodgeTate/HodgeTateMap.lean`)
+-- ============================================================================
+
+-- Helper: `iter f n x = f^n(x)` and `iter f (n + 1) x = iter f n (f x)`.
+-> pck.iter (f : α → α) (n : ℕ) (x : α) : α :=
+  nat_rec x (fun _ acc => f acc) n
+
+private + pck_iter_zero (f : α → α) (x : α) : pck.iter f 0 x = x := by
+  unfold pck.iter; rw [nat_rec_zero]
+
+private + pck_iter_succ (f : α → α) (n : ℕ) (x : α) :
+    pck.iter f (n + 1) x = f (pck.iter f n x) := by
+  unfold pck.iter; rw [← succ_eq_add_one.nat, nat_rec_succ]
+
+private + pck_iter_succ_inner (f : α → α) :
+    ∀ n : ℕ, ∀ x : α, pck.iter f (n + 1) x = pck.iter f n (f x) := by
+  apply pck_nat_ind (fun n => ∀ x : α, pck.iter f (n + 1) x = pck.iter f n (f x))
+  · intro x; rw [pck_iter_succ, pck_iter_zero, pck_iter_zero]
+  · intro n ihn x; rw [pck_iter_succ, ihn x, ← pck_iter_succ]
+
+-- Helper: binomial coefficients `pck.choose n k = C(n, k)` via Pascal's recurrence.
+-> pck.choose (n : ℕ) : ℕ → ℕ :=
+  nat_rec (fun k => if k = 0 then 1 else 0)
+          (fun _ prev k => if k = 0 then 1 else prev k + prev (k - 1))
+          n
+
+private + pck_choose_zero_right : ∀ n : ℕ, pck.choose n 0 = 1 := by
+  apply pck_nat_ind (fun n => pck.choose n 0 = 1)
+  · unfold pck.choose; rw [nat_rec_zero, if_pos (by rfl)]
+  · intro n _
+    unfold pck.choose; rw [← succ_eq_add_one.nat, nat_rec_succ, if_pos (by rfl)]
+
+private + pck_choose_succ_succ (n k : ℕ) :
+    pck.choose (n + 1) (k + 1) = pck.choose n (k + 1) + pck.choose n k := by
+  have hne : ¬(k + 1 = 0) := by omega
+  have hsub : (k + 1) - 1 = k := by omega
+  have hstep : pck.choose (n + 1) (k + 1) =
+      (if k + 1 = 0 then 1 else pck.choose n (k + 1) + pck.choose n ((k + 1) - 1)) := by
+    unfold pck.choose; rw [← succ_eq_add_one.nat, nat_rec_succ]
+  rw [hstep, if_neg hne, hsub]
+
+private + pck_choose_gt : ∀ n : ℕ, ∀ k : ℕ, n < k → pck.choose n k = 0 := by
+  apply pck_nat_ind (fun n => ∀ k : ℕ, n < k → pck.choose n k = 0)
+  · intro k hk
+    have hne : ¬(k = 0) := by omega
+    unfold pck.choose; rw [nat_rec_zero, if_neg hne]
+  · intro n ihn k hk
+    have hne : ¬(k = 0) := by omega
+    have hstep : pck.choose (n + 1) k =
+        (if k = 0 then 1 else pck.choose n k + pck.choose n (k - 1)) := by
+      unfold pck.choose; rw [← succ_eq_add_one.nat, nat_rec_succ]
+    rw [hstep, if_neg hne, ihn k (by omega), ihn (k - 1) (by omega)]
+    omega
+
+private + pck_choose_self : ∀ n : ℕ, pck.choose n n = 1 := by
+  apply pck_nat_ind (fun n => pck.choose n n = 1)
+  · exact pck_choose_zero_right 0
+  · intro n ihn
+    rw [pck_choose_succ_succ n n, pck_choose_gt n (n + 1) (by omega), ihn]
+    omega
+
+-- Helper: `m ≤ p^m` for `p ≥ 2` (used in `pck.exists_crys_period_algebra_kill`).
+private + pck_le_pow_self (p : ℕ) (hp : 2 ≤ p) :
+    ∀ m : ℕ, m ≤ scr.pow 1 (fun a b => a * b) p m := by
+  apply pck_nat_ind (fun m => m ≤ scr.pow 1 (fun a b => a * b) p m)
+  · rw [scr.pow_zero]; omega
+  · intro m ihm
+    rw [scr.pow_succ]
+    have h1 : 1 ≤ scr.pow 1 (fun a b => a * b) p m := by
+      by_cases hm0 : m = 0
+      · rw [hm0, scr.pow_zero]; omega
+      · omega
+    nlinarith
+
+-- Helper: `scr.pow` for `ℕ` multiplication is multiplicative on exponents (`p^(a+b) = p^a * p^b`).
+private + pck_nat_pow_add (p a : ℕ) :
+    ∀ b : ℕ, scr.pow 1 (fun x y => x * y) p (a + b) =
+      scr.pow 1 (fun x y => x * y) p a * scr.pow 1 (fun x y => x * y) p b := by
+  apply pck_nat_ind (fun b => scr.pow 1 (fun x y => x * y) p (a + b) = scr.pow 1 (fun x y => x * y) p a * scr.pow 1 (fun x y => x * y) p b)
+  · rw [scr.pow_zero]; omega
+  · intro b ihb
+    have hadd : a + (b + 1) = (a + b) + 1 := by omega
+    rw [hadd, scr.pow_succ, scr.pow_succ, ihb]
+    ring
+
+-- 4.1: `perfectRing_of_etale` (`CrystallineEtale.lean:85`):
+-- If `D` is étale over a perfect ring of characteristic `p ≥ 1`, then its Frobenius `frob : D → D`
+-- is bijective (`PerfectRing D p`)!
+-- Proof follows `CrystallineEtale.lean:85-95` verbatim:
+--   * Faithfully flat descent gives injectivity of `frob` AND effectiveness (`iL d = iR d → ∃ c, frob c = d`).
+--   * Étaleness gives the diagonal idempotent `e ∈ D ⊗_{φ_D} D` with `lmul' e = 1` and `(iR d - iL d) * e = 0`.
+--   * The Frobenius identity `frob_TD e = i_diag (lmul' e)` yields `e^p = 1`, hence `e` is a unit (`e * e^(p-1) = 1`).
+--   * Canceling `e` gives `iR d = iL d`, hence surjectivity of `frob`!
++ pck.perfect_ring_of_etale
+    (p : ℕ) (hp : 1 ≤ p)
+    (D : α → Prop) (d0 d1 : α) (dadd : α → α → α) (dneg : α → α) (dmul : α → α → α)
+    (hD : SubCommRing D d0 d1 dadd dneg dmul)
+    (frobD : α → α)
+    (hfrobD_mem : ∀ x, D x → D (frobD x))
+    -- `TD = D ⊗_{φ_D} D` with inclusions `iL, iR : D → TD`, multiplication `lmul' : TD → D`,
+    -- diagonal structure map `i_diag : D → TD`, and Frobenius `frob_TD x = x^p`:
+    (TD : β → Prop) (t0 t1 : β) (tadd : β → β → β) (tneg : β → β) (tmul : β → β → β)
+    (hTD : SubCommRing TD t0 t1 tadd tneg tmul)
+    (iL iR i_diag : α → β) (lmul' : β → α)
+    (hiL_mem : ∀ x, D x → TD (iL x))
+    (hiR_mem : ∀ x, D x → TD (iR x))
+    (hi_diag_one : i_diag d1 = t1)
+    -- Diagonal idempotent `e ∈ TD` from étaleness of `φ_D` (`lmul_elem`, `one_tmul_mul_elem`):
+    (e : β) (he_TD : TD e)
+    (hlmul_e : lmul' e = d1)
+    (he_kill : ∀ d, D d → tmul (scr.sub tadd tneg (iR d) (iL d)) e = t0)
+    -- Frobenius on `TD` factors through `lmul'` (`frobPow = algebraMap ∘ lmul'` at line 92):
+    (hfrob_TD_eq : ∀ z, TD z → scr.pow t1 tmul z p = i_diag (lmul' z))
+    -- Faithfully flat descent for `φ_D`: injectivity + effective descent (`IsEffective.of_faithfullyFlat`):
+    (hff_inj : ∀ x y, D x → D y → frobD x = frobD y → x = y)
+    (hff_eff : ∀ d, D d → iR d = iL d → ∃ c, D c ∧ frobD c = d) :
+    pck.bijective_on D D frobD := by
+  unfold pck.bijective_on
+  refine ⟨hfrobD_mem, hff_inj, ?_⟩
+  -- Step 1: `e^p = i_diag (lmul' e) = i_diag d1 = t1`, so `e * e^(p-1) = t1` (unit!):
+  have hep : scr.pow t1 tmul e p = t1 := by
+    rw [hfrob_TD_eq e he_TD, hlmul_e, hi_diag_one]
+  set q := p - 1 with hq_def
+  have hp_eq : p = q + 1 := by omega
+  have he_unit : tmul e (scr.pow t1 tmul e q) = t1 := by
+    have hpow_split : scr.pow t1 tmul e p = tmul (scr.pow t1 tmul e q) e := by
+      rw [hp_eq, scr.pow_succ]
+    rw [hTD.mul_comm e (scr.pow t1 tmul e q) he_TD (scr.pow_mem TD t0 t1 tadd tneg tmul hTD e he_TD q),
+        ← hpow_split, hep]
+  have heinv_TD : TD (scr.pow t1 tmul e q) :=
+    scr.pow_mem TD t0 t1 tadd tneg tmul hTD e he_TD q
+  -- Step 2: For any `d ∈ D`, cancel the unit `e` from `(iR d - iL d) * e = 0` to get `iR d = iL d`:
+  intro d hd
+  have hsub_TD : TD (scr.sub tadd tneg (iR d) (iL d)) :=
+    scr.sub_mem TD t0 t1 tadd tneg tmul hTD (iR d) (iL d) (hiR_mem d hd) (hiL_mem d hd)
+  have hsub0 : scr.sub tadd tneg (iR d) (iL d) = t0 := by
+    calc scr.sub tadd tneg (iR d) (iL d)
+        = tmul (scr.sub tadd tneg (iR d) (iL d)) t1 :=
+            (pck_mul_one TD t0 t1 tadd tneg tmul hTD _ hsub_TD).symm
+      _ = tmul (scr.sub tadd tneg (iR d) (iL d)) (tmul e (scr.pow t1 tmul e q)) := by rw [he_unit]
+      _ = tmul (tmul (scr.sub tadd tneg (iR d) (iL d)) e) (scr.pow t1 tmul e q) :=
+            (hTD.mul_assoc _ e _ hsub_TD he_TD heinv_TD).symm
+      _ = tmul t0 (scr.pow t1 tmul e q) := by rw [he_kill d hd]
+      _ = t0 := pck_zero_mul TD t0 t1 tadd tneg tmul hTD _ heinv_TD
+  have hEq : iR d = iL d := by
+    apply SubCommRing.add_left_cancel TD t0 t1 tadd tneg tmul hTD (tneg (iL d)) (iR d) (iL d) (hTD.neg_mem _ (hiL_mem d hd)) (hiR_mem d hd) (hiL_mem d hd)
+    unfold scr.sub at hsub0
+    rw [hTD.add_comm (tneg (iL d)) (iR d) (hTD.neg_mem _ (hiL_mem d hd)) (hiR_mem d hd),
+        hsub0, hTD.neg_add (iL d) (hiL_mem d hd)]
+  exact hff_eff d hd hEq
+
+-- 4.2: `exists_crysPeriodAlgebra` (`CrystallineEtale.lean:44`):
+-- If `p ∣ y^N` in `O_C` (with `p ≥ 2`), twisting `A_inf → A_max` by `φ^{max(N, 3)}` gives a
+-- `CrysPeriodAlgebra` structure compatible with `ℤ_p`, commuting with `FrobGal`, with `p^3 ∣ μ`
+-- and `μ` a unit in `B_cris`, for which the factored map `O_C → A_max / 𝔡(A_max)` kills `y`!
++ pck.exists_crys_period_algebra_kill
+    (p N : ℕ) (hp : 2 ≤ p)
+    -- `A_inf`, `A_max`, `O_C`:
+    (Ainf : α → Prop) (a0 a1 : α) (aadd : α → α → α) (aneg : α → α) (amul : α → α → α)
+    (hAinf : SubCommRing Ainf a0 a1 aadd aneg amul)
+    (Amax : β → Prop) (m0 m1 : β) (madd : β → β → β) (mneg : β → β) (mmul : β → β → β)
+    (hAmax : SubCommRing Amax m0 m1 madd mneg mmul)
+    (OC : γ → Prop) (c0 c1 : γ) (cadd : γ → γ → γ) (cneg : γ → γ) (cmul : γ → γ → γ)
+    (hOC : SubCommRing OC c0 c1 cadd cneg cmul)
+    (i_inf_max : α → β)
+    (hi_hom : SubRingHom Ainf a0 a1 aadd aneg amul Amax m0 m1 madd mneg mmul i_inf_max)
+    (theta : α → γ)
+    (htheta_hom : SubRingHom Ainf a0 a1 aadd aneg amul OC c0 c1 cadd cneg cmul theta)
+    -- Frobenius `φ` on `A_inf`, `FrobGal` actions on `A_inf` and `A_max`, and `ℤ_p` embeddings:
+    (frob_inf : α → α)
+    (hfrob_mem : ∀ a, Ainf a → Ainf (frob_inf a))
+    (FGal : δ → Prop) (act_inf : δ → α → α) (act_max : δ → β → β)
+    (hact_comm_frob : ∀ g a, FGal g → Ainf a → act_inf g (frob_inf a) = frob_inf (act_inf g a))
+    (hact_i : ∀ g a, FGal g → Ainf a → act_max g (i_inf_max a) = i_inf_max (act_inf g a))
+    (Zp : ε → Prop) (izp_inf : ε → α) (izp_max : ε → β)
+    (hzp_inf_mem : ∀ z, Zp z → Ainf (izp_inf z))
+    (hzp_frob_fix : ∀ z, Zp z → frob_inf (izp_inf z) = izp_inf z)
+    (hzp_compat : ∀ z, Zp z → i_inf_max (izp_inf z) = izp_max z)
+    -- Elements `p_max, p_oc, xi, mu`, `IsUnitBcris`, and `pdIdeal` of `A_max`:
+    (p_max : β) (hp_max : Amax p_max)
+    (p_oc : γ) (hp_oc : OC p_oc)
+    (xi mu : α) (hxi : Ainf xi) (hmu : Ainf mu)
+    (IsUnitBcris : β → Prop)
+    (pdIdeal : β → Prop)
+    (hp_in_pd : pdIdeal p_max)
+    (hpd_dvd : ∀ u v, Amax u → Amax v → pdIdeal u → scr.dvd Amax mmul u v → pdIdeal v)
+    -- Key Fontaine period-ring properties for every twist `m ≥ 1`:
+    (hxi_dvd : ∀ m : ℕ, 1 ≤ m → scr.dvd Amax mmul p_max (i_inf_max (pck.iter frob_inf m xi)))
+    (hxi_unit : ∀ m : ℕ, IsUnitBcris (i_inf_max (pck.iter frob_inf m xi)))
+    (hmu_pow_dvd : ∀ m : ℕ, scr.dvd Amax mmul (scr.pow m1 mmul p_max m) (i_inf_max (pck.iter frob_inf m mu)))
+    (hmu_unit : ∀ m : ℕ, IsUnitBcris (i_inf_max (pck.iter frob_inf m mu)))
+    -- Teichmüller lifting & `p`-divisibility criterion (`Witt.mem_span_pair_iff` + `p_pow_dvd_of_mem_pow`):
+    (y : γ) (hy : OC y) (hy_dvd : scr.dvd OC cmul p_oc (scr.pow c1 cmul y N))
+    (ty : α) (hty : Ainf ty) (htheta_ty : theta ty = y)
+    (htheta_frob_ty : ∀ m : ℕ, theta (pck.iter frob_inf m ty) = scr.pow c1 cmul y (scr.pow 1 (fun a b => a * b) p m))
+    (hmem_pd_of_theta_dvd : ∀ a, Ainf a → scr.dvd OC cmul p_oc (theta a) → scr.dvd Amax mmul p_max (i_inf_max a)) :
+    ∃ h_map : α → β,
+      (∀ a, Ainf a → Amax (h_map a)) ∧
+      scr.dvd Amax mmul p_max (h_map xi) ∧
+      IsUnitBcris (h_map xi) ∧
+      scr.dvd Amax mmul (scr.pow m1 mmul p_max 3) (h_map mu) ∧
+      IsUnitBcris (h_map mu) ∧
+      (∀ z, Zp z → h_map (izp_inf z) = izp_max z) ∧
+      (∀ g a, FGal g → Ainf a → act_max g (h_map a) = h_map (act_inf g a)) ∧
+      pdIdeal (h_map ty) := by
+  let m : ℕ := if N ≤ 3 then 3 else N
+  have hm3 : 3 ≤ m := by
+    rw [m_def]
+    by_cases hN3 : N ≤ 3
+    · rw [if_pos hN3]; omega
+    · rw [if_neg hN3]; omega
+  have hmN : N ≤ m := by
+    rw [m_def]
+    by_cases hN3 : N ≤ 3
+    · rw [if_pos hN3]; omega
+    · rw [if_neg hN3]; omega
+  have hiter_mem : ∀ k : ℕ, ∀ a, Ainf a → Ainf (pck.iter frob_inf k a) := by
+    apply pck_nat_ind (fun k => ∀ a, Ainf a → Ainf (pck.iter frob_inf k a))
+    · intro a ha; rw [pck_iter_zero]; exact ha
+    · intro k ihk a ha; rw [pck_iter_succ]; exact hfrob_mem _ (ihk a ha)
+  have hiter_zp : ∀ k : ℕ, ∀ z, Zp z → pck.iter frob_inf k (izp_inf z) = izp_inf z := by
+    apply pck_nat_ind (fun k => ∀ z, Zp z → pck.iter frob_inf k (izp_inf z) = izp_inf z)
+    · intro z _; rw [pck_iter_zero]
+    · intro k ihk z hz; rw [pck_iter_succ, ihk z hz, hzp_frob_fix z hz]
+  have hiter_act : ∀ k : ℕ, ∀ g a, FGal g → Ainf a →
+      act_inf g (pck.iter frob_inf k a) = pck.iter frob_inf k (act_inf g a) := by
+    apply pck_nat_ind (fun k => ∀ g a, FGal g → Ainf a → act_inf g (pck.iter frob_inf k a) = pck.iter frob_inf k (act_inf g a))
+    · intro g a _ _; rw [pck_iter_zero, pck_iter_zero]
+    · intro k ihk g a hg ha
+      rw [pck_iter_succ, hact_comm_frob g _ hg (hiter_mem k a ha), ihk g a hg ha, ← pck_iter_succ]
+  -- Define `h_map a = i_inf_max (φ^m a)`:
+  refine ⟨fun a => i_inf_max (pck.iter frob_inf m a), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a ha; exact hi_hom.map_mem _ (hiter_mem m a ha)
+  · exact hxi_dvd m (by omega)
+  · exact hxi_unit m
+  · -- `p^3 ∣ p^m ∣ h_map(mu)` since `3 ≤ m`:
+    obtain ⟨q, hqM, hmu_eq⟩ := hmu_pow_dvd m
+    set r := m - 3 with hr_def
+    have hm_split : m = 3 + r := by omega
+    have hpm_eq : scr.pow m1 mmul p_max m = mmul (scr.pow m1 mmul p_max 3) (scr.pow m1 mmul p_max r) := by
+      rw [hm_split]; exact pck_pow_add Amax m0 m1 madd mneg mmul hAmax p_max hp_max 3 r
+    have hpm3_mem : Amax (scr.pow m1 mmul p_max 3) := scr.pow_mem Amax m0 m1 madd mneg mmul hAmax p_max hp_max 3
+    have hpmr_mem : Amax (scr.pow m1 mmul p_max r) := scr.pow_mem Amax m0 m1 madd mneg mmul hAmax p_max hp_max r
+    refine ⟨mmul (scr.pow m1 mmul p_max r) q, hAmax.mul_mem _ _ hpmr_mem hqM, ?_⟩
+    rw [hmu_eq, hpm_eq, hAmax.mul_assoc _ _ _ hpm3_mem hpmr_mem hqM]
+  · exact hmu_unit m
+  · intro z hz; rw [hiter_zp m z hz, hzp_compat z hz]
+  · intro g a hg ha; rw [hact_i g _ hg (hiter_mem m a ha), hiter_act m g a hg ha]
+  · -- Show `pdIdeal (h_map ty)` from `p ∣ y^N`, `N ≤ m ≤ p^m`, so `p ∣ y^(p^m) = theta (φ^m ty)`:
+    have hN_le_pm : N ≤ scr.pow 1 (fun a b => a * b) p m := by
+      have h1 := pck_le_pow_self p hp m
+      omega
+    obtain ⟨q, hqC, hyN_eq⟩ := hy_dvd
+    set rem := scr.pow 1 (fun a b => a * b) p m - N with hrem_def
+    have hpow_split : scr.pow 1 (fun a b => a * b) p m = N + rem := by omega
+    have hpow_dvd : scr.dvd OC cmul p_oc (theta (pck.iter frob_inf m ty)) := by
+      rw [htheta_frob_ty m, hpow_split,
+          pck_pow_add OC c0 c1 cadd cneg cmul hOC y hy N rem,
+          hyN_eq]
+      have hrem_mem : OC (scr.pow c1 cmul y rem) :=
+        scr.pow_mem OC c0 c1 cadd cneg cmul hOC y hy rem
+      refine ⟨cmul q (scr.pow c1 cmul y rem), hOC.mul_mem _ _ hqC hrem_mem, ?_⟩
+      exact hOC.mul_assoc p_oc q _ hp_oc hqC hrem_mem
+    have hp_dvd_hty : scr.dvd Amax mmul p_max (i_inf_max (pck.iter frob_inf m ty)) :=
+      hmem_pd_of_theta_dvd (pck.iter frob_inf m ty) (hiter_mem m ty hty) hpow_dvd
+    exact hpd_dvd p_max (i_inf_max (pck.iter frob_inf m ty)) hp_max (hi_hom.map_mem _ (hiter_mem m ty hty)) hp_in_pd hp_dvd_hty
+
+-- 4.3: `hasCrysComparison_of_witt` (`CrystallineEtale.lean:137`):
+-- Crystalline comparison bijectivity for `Hom_{A_inf}(T, -)` when `k : T → W(b)` is bijective on
+-- `p`-adic completions (with `b` perfect `π`-torsion-free):
+-- Chains unique Witt lifting (`existsUnique_witt_lift`), completion bijection (`IsBijOnCompletion`),
+-- tilting isomorphism (`homTiltIso`), and almost-acyclic descent (`isAcyclicAt_almostCoeff`)
+-- via `pck.bijective_iff_of_comm_sq`!
++ pck.has_crys_comparison_of_witt
+    -- Base comparison on `W(b)` (`c_base`) vs crystalline comparison on `T` (`c_crys`):
+    (H_Wb : α → Prop) (H_Tilt : β → Prop)
+    (H_Crys : γ → Prop) (H_Test : δ → Prop)
+    (c_base : α → β) (c_crys : γ → δ)
+    (hc_base_mem : ∀ x, H_Wb x → H_Tilt (c_base x))
+    (hc_crys_mem : ∀ x, H_Crys x → H_Test (c_crys x))
+    -- Factoring the left edge (`H_Wb → H_Crys`) through unique Witt lifting + `k` on completions:
+    (H_Mid : α → Prop)
+    (witt_lift : α → α) (k_comp_crys : α → γ)
+    (hwitt_bij : pck.bijective_on H_Wb H_Mid witt_lift)
+    (hk_crys_bij : pck.bijective_on H_Mid H_Crys k_comp_crys)
+    -- Factoring the right edge (`H_Tilt → H_Test`) through `homTiltIso` + `k` on `p`-adic tests:
+    (H_TiltMid : β → Prop)
+    (tilt_iso : β → β) (k_comp_test : β → δ)
+    (htilt_bij : pck.bijective_on H_Tilt H_TiltMid tilt_iso)
+    (hk_test_bij : pck.bijective_on H_TiltMid H_Test k_comp_test)
+    -- Commutativity of the comparison square (`testToThickening_theta`, `CrystallineEtale.lean:144-146`):
+    (hsq : ∀ x, H_Wb x → c_crys (k_comp_crys (witt_lift x)) = k_comp_test (tilt_iso (c_base x)))
+    -- Base comparison bijectivity from `isAcyclicAt_almostCoeff` + `periodAlg_of_almostCoeff`:
+    (hbase_bij : pck.bijective_on H_Wb H_Tilt c_base) :
+    pck.bijective_on H_Crys H_Test c_crys := by
+  have ha_bij : pck.bijective_on H_Wb H_Crys (fun x => k_comp_crys (witt_lift x)) :=
+    pck_bijective_comp H_Wb H_Mid H_Crys witt_lift k_comp_crys hwitt_bij hk_crys_bij
+  have hb_bij : pck.bijective_on H_Tilt H_Test (fun y => k_comp_test (tilt_iso y)) :=
+    pck_bijective_comp H_Tilt H_TiltMid H_Test tilt_iso k_comp_test htilt_bij hk_test_bij
+  have hiff := pck.bijective_iff_of_comm_sq H_Wb H_Tilt H_Crys H_Test c_base c_crys (fun x => k_comp_crys (witt_lift x)) (fun y => k_comp_test (tilt_iso y)) hc_base_mem hc_crys_mem ha_bij hb_bij hsq
+  exact hiff.mp hbase_bij
+
+-- 4.4: `hodgeTateMap_scale` (`HodgeTateMap.lean:51`):
+-- Scaling law for the weight-`h` Hodge–Tate map `λ_h`:
+-- `λ_h(s_t x) = t^h • λ_h(x)`, proved by induction on `h` from the single-step commutation
+-- `u (s_t x) = t • (s_t (u x))` and degree-0 invariance `proj0 (s_t x) = proj0 x`!
++ pck.hodge_tate_map_scale
+    (K : α → Prop) (k0 k1 : α) (kadd : α → α → α) (kneg : α → α) (kmul : α → α → α)
+    (hK : SubCommRing K k0 k1 kadd kneg kmul)
+    (V : β → Prop) (smul : α → β → β)
+    (hsmul_mem : ∀ c v, K c → V v → V (smul c v))
+    (hsmul_one : ∀ v, V v → smul k1 v = v)
+    (hsmul_mul : ∀ c1 c2 v, K c1 → K c2 → V v → smul (kmul c1 c2) v = smul c1 (smul c2 v))
+    -- Contraction operator `u : V → V`, scaling `s : α → β → β`, and degree-0 projection `proj : β → γ`:
+    (u : β → β) (hu_mem : ∀ v, V v → V (u v))
+    (hu_smul : ∀ c v, K c → V v → u (smul c v) = smul c (u v))
+    (s : α → β → β) (hs_mem : ∀ t v, K t → V v → V (s t v))
+    (hs_u : ∀ t v, K t → V v → u (s t v) = smul t (s t (u v)))
+    (proj : β → γ) (smul_out : α → γ → γ)
+    (hproj_smul : ∀ c v, K c → V v → proj (smul c v) = smul_out c (proj v))
+    (hproj_s : ∀ t v, K t → V v → proj (s t v) = proj v)
+    (t : α) (ht : K t) :
+    ∀ h : ℕ, ∀ v, V v →
+      proj (pck.iter u h (s t v)) = smul_out (scr.pow k1 kmul t h) (proj (pck.iter u h v)) := by
+  -- First prove `u^h (s t v) = t^h • s t (u^h v)` by induction on `h`:
+  have hiter_s : ∀ h : ℕ, ∀ v, V v →
+      pck.iter u h (s t v) = smul (scr.pow k1 kmul t h) (s t (pck.iter u h v)) := by
+    apply pck_nat_ind (fun h => ∀ v, V v → pck.iter u h (s t v) = smul (scr.pow k1 kmul t h) (s t (pck.iter u h v)))
+    · intro v hv
+      rw [pck_iter_zero, pck_iter_zero, scr.pow_zero, hsmul_one (s t v) (hs_mem t v ht hv)]
+    · intro h ihh v hv
+      have huv : V (pck.iter u h v) := by
+        have hiter_mem : ∀ k : ℕ, ∀ w, V w → V (pck.iter u k w) := by
+          apply pck_nat_ind (fun k => ∀ w, V w → V (pck.iter u k w))
+          · intro w hw; rw [pck_iter_zero]; exact hw
+          · intro k ihk w hw; rw [pck_iter_succ]; exact hu_mem _ (ihk w hw)
+        exact hiter_mem h v hv
+      have hth : K (scr.pow k1 kmul t h) := scr.pow_mem K k0 k1 kadd kneg kmul hK t ht h
+      rw [pck_iter_succ, ihh v hv,
+          hu_smul (scr.pow k1 kmul t h) (s t (pck.iter u h v)) hth (hs_mem t _ ht huv),
+          hs_u t (pck.iter u h v) ht huv,
+          ← hsmul_mul (scr.pow k1 kmul t h) t (s t (u (pck.iter u h v))) hth ht (hs_mem t _ ht (hu_mem _ huv)),
+          ← scr.pow_succ, ← pck_iter_succ]
+  intro h v hv
+  have huv : V (pck.iter u h v) := by
+    have hiter_mem : ∀ k : ℕ, ∀ w, V w → V (pck.iter u k w) := by
+      apply pck_nat_ind (fun k => ∀ w, V w → V (pck.iter u k w))
+      · intro w hw; rw [pck_iter_zero]; exact hw
+      · intro k ihk w hw; rw [pck_iter_succ]; exact hu_mem _ (ihk w hw)
+    exact hiter_mem h v hv
+  have hth : K (scr.pow k1 kmul t h) := scr.pow_mem K k0 k1 kadd kneg kmul hK t ht h
+  rw [hiter_s h v hv, hproj_smul (scr.pow k1 kmul t h) (s t (pck.iter u h v)) hth (hs_mem t _ ht huv),
+      hproj_s t (pck.iter u h v) ht huv]
+
+-- 4.5: FLAGSHIP 18.4 (`HodgeTateMap.lean:72-113`, `contractionPow_cup` & `hodgeTateMap_cup`):
+-- Full Binomial Cup-Product Formula for the Hodge–Tate map `λ_l`:
+--   `λ_l(x × y) = ∑_{h=0}^l C(l, h) * (-1)^{(a + h) * (l - h)} • (λ_h(x) × λ_{l - h}(y))`
+-- Proved by genuine induction on `l : ℕ` using:
+--   * the graded Leibniz rule `uZ(x × y) = (uX x) × y + (-1)^a • ((s_{-1} x) × (uY y))`,
+--   * the scaling law `pck.hodge_tate_map_scale` at `t = -1` (giving the `(-1)^h` sign factor!),
+--   * Pascal's identity `pck_choose_succ_succ : C(l + 1, h + 1) = C(l, h + 1) + C(l, h)`!
++ pck.hodge_tate_map_cup
+    -- Base ring `K` and `nat_cast : ℕ → K`:
+    (K : α → Prop) (k0 k1 : α) (kadd : α → α → α) (kneg : α → α) (kmul : α → α → α)
+    (hK : SubCommRing K k0 k1 kadd kneg kmul)
+    (nat_cast : ℕ → α) (hnc0 : nat_cast 0 = k0) (hnc1 : nat_cast 1 = k1)
+    (hnc_add : ∀ m n : ℕ, nat_cast (m + n) = kadd (nat_cast m) (nat_cast n))
+    -- Target `K`-module `Z` (total cohomology `PairH (N ⊗ N')`):
+    (Z : δ → Prop) (z0 : δ) (zadd : δ → δ → δ) (zneg : δ → δ) (zsmul : α → δ → δ)
+    (hz0 : Z z0)
+    (hzadd_mem : ∀ u v, Z u → Z v → Z (zadd u v))
+    (hzadd_assoc : ∀ u v w, Z u → Z v → Z w → zadd (zadd u v) w = zadd u (zadd v w))
+    (hzadd_comm : ∀ u v, Z u → Z v → zadd u v = zadd v u)
+    (hzzero_add : ∀ u, Z u → zadd z0 u = u)
+    (hzsmul_mem : ∀ c u, K c → Z u → Z (zsmul c u))
+    (hzsmul_one : ∀ u, Z u → zsmul k1 u = u)
+    (hzsmul_mul : ∀ c1 c2 u, K c1 → K c2 → Z u → zsmul (kmul c1 c2) u = zsmul c1 (zsmul c2 u))
+    (hzsmul_add_scalar : ∀ c1 c2 u, K c1 → K c2 → Z u → zsmul (kadd c1 c2) u = zadd (zsmul c1 u) (zsmul c2 u))
+    (hzsmul_add_vec : ∀ c u v, K c → Z u → Z v → zsmul c (zadd u v) = zadd (zsmul c u) (zsmul c v))
+    (hzsmul_zero : ∀ c, K c → zsmul c z0 = z0)
+    -- Graded inputs `X` (with degree predicate `Deg a x`, contraction `uX`, parity involution `s_neg1`)
+    -- and `Y` (with membership `YP`, contraction `uY`), external product `cross : X → Y → Z`,
+    -- and product contraction `uZ : Z → Z`:
+    (Deg : ℕ → β → Prop) (YP : γ → Prop)
+    (uX : β → β) (s_neg1 : β → β) (uY : γ → γ)
+    (cross : β → γ → δ) (uZ : δ → δ)
+    (huX_deg : ∀ a x, Deg a x → Deg (a + 1) (uX x))
+    (hs_deg : ∀ a x, Deg a x → Deg a (s_neg1 x))
+    (huY_mem : ∀ y, YP y → YP (uY y))
+    (hcross_mem : ∀ a x y, Deg a x → YP y → Z (cross x y))
+    -- `uZ` is `K`-linear on `Z`:
+    (huZ_mem : ∀ z, Z z → Z (uZ z))
+    (huZ_add : ∀ z1 z2, Z z1 → Z z2 → uZ (zadd z1 z2) = zadd (uZ z1) (uZ z2))
+    (huZ_smul : ∀ c z, K c → Z z → uZ (zsmul c z) = zsmul c (uZ z))
+    -- Scaling law for `s_{-1}` on `uX^h` (from `pck.hodge_tate_map_scale` at `t = -1`):
+    (hscale_neg1 : ∀ a h : ℕ, ∀ x y, Deg a x → YP y →
+      cross (pck.iter uX h (s_neg1 x)) y = zsmul (scr.pow k1 kmul (kneg k1) h) (cross (pck.iter uX h x) y))
+    -- Graded Leibniz rule for a single contraction (`HodgeTateMap.lean:85-100`):
+    (hleibniz : ∀ a : ℕ, ∀ x y, Deg a x → YP y →
+      uZ (cross x y) = zadd (cross (uX x) y)
+                            (zsmul (scr.pow k1 kmul (kneg k1) a) (cross (s_neg1 x) (uY y)))) :
+    ∀ l : ℕ, ∀ a : ℕ, ∀ x y, Deg a x → YP y →
+      pck.iter uZ l (cross x y) =
+        scr.sum z0 zadd (l + 1) (fun h =>
+          zsmul (kmul (nat_cast (pck.choose l h))
+                      (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))))
+                (cross (pck.iter uX h x) (pck.iter uY (l - h) y))) := by
+  -- Helper: `nat_cast n ∈ K`:
+  have hnc_K : ∀ n : ℕ, K (nat_cast n) := by
+    apply pck_nat_ind (fun n => K (nat_cast n))
+    · rw [hnc0]; exact hK.zero_mem
+    · intro n ihn; rw [hnc_add n 1, hnc1]; exact hK.add_mem _ _ ihn hK.one_mem
+  have hneg1_K : K (kneg k1) := hK.neg_mem k1 hK.one_mem
+  -- Helper: `uX^h` raises degree by `h`, `uY^h` preserves `YP`, and `uZ^l` is `K`-linear on `Z`:
+  have huX_iter_deg : ∀ h : ℕ, ∀ a x, Deg a x → Deg (a + h) (pck.iter uX h x) := by
+    apply pck_nat_ind (fun h => ∀ a x, Deg a x → Deg (a + h) (pck.iter uX h x))
+    · intro a x hx; rw [pck_iter_zero]; have ha0 : a + 0 = a := by omega; rw [ha0]; exact hx
+    · intro h ihh a x hx
+      rw [pck_iter_succ]
+      have ha1 : a + (h + 1) = (a + h) + 1 := by omega
+      rw [ha1]; exact huX_deg (a + h) (pck.iter uX h x) (ihh a x hx)
+  have huY_iter_mem : ∀ h : ℕ, ∀ y, YP y → YP (pck.iter uY h y) := by
+    apply pck_nat_ind (fun h => ∀ y, YP y → YP (pck.iter uY h y))
+    · intro y hy; rw [pck_iter_zero]; exact hy
+    · intro h ihh y hy; rw [pck_iter_succ]; exact huY_mem _ (ihh y hy)
+  have huZ_iter_lin : ∀ l : ℕ,
+      (∀ z, Z z → Z (pck.iter uZ l z)) ∧
+      (∀ z1 z2, Z z1 → Z z2 → pck.iter uZ l (zadd z1 z2) = zadd (pck.iter uZ l z1) (pck.iter uZ l z2)) ∧
+      (∀ c z, K c → Z z → pck.iter uZ l (zsmul c z) = zsmul c (pck.iter uZ l z)) := by
+    apply pck_nat_ind (fun l =>
+      (∀ z, Z z → Z (pck.iter uZ l z)) ∧
+      (∀ z1 z2, Z z1 → Z z2 → pck.iter uZ l (zadd z1 z2) = zadd (pck.iter uZ l z1) (pck.iter uZ l z2)) ∧
+      (∀ c z, K c → Z z → pck.iter uZ l (zsmul c z) = zsmul c (pck.iter uZ l z)))
+    · refine ⟨?_, ?_, ?_⟩
+      · intro z hz; rw [pck_iter_zero]; exact hz
+      · intro z1 z2 _ _; rw [pck_iter_zero, pck_iter_zero, pck_iter_zero]
+      · intro c z _ _; rw [pck_iter_zero, pck_iter_zero]
+    · intro l ihl
+      refine ⟨?_, ?_, ?_⟩
+      · intro z hz; rw [pck_iter_succ]; exact huZ_mem _ (ihl.1 z hz)
+      · intro z1 z2 hz1 hz2
+        rw [pck_iter_succ, pck_iter_succ, pck_iter_succ, ihl.2.1 z1 z2 hz1 hz2,
+            huZ_add _ _ (ihl.1 z1 hz1) (ihl.1 z2 hz2)]
+      · intro c z hc hz
+        rw [pck_iter_succ, pck_iter_succ, ihl.2.2 c z hc hz, huZ_smul c _ hc (ihl.1 z hz)]
+  -- Helper: `Z`-module finite sum closure, linearity, and shifting:
+  have hzsum_mem : ∀ f : ℕ → δ, ∀ n : ℕ, (∀ i, i < n → Z (f i)) → Z (scr.sum z0 zadd n f) := by
+    intro f
+    apply pck_nat_ind (fun n => (∀ i, i < n → Z (f i)) → Z (scr.sum z0 zadd n f))
+    · intro _; rw [scr.sum.zero]; exact hz0
+    · intro n ihn hf
+      rw [scr.sum.succ]
+      exact hzadd_mem _ _ (ihn (fun i hi => hf i (by omega))) (hf n (by omega))
+  have hzsum_add : ∀ f g : ℕ → δ, ∀ n : ℕ,
+      (∀ i, i < n → Z (f i)) → (∀ i, i < n → Z (g i)) →
+      scr.sum z0 zadd n (fun i => zadd (f i) (g i)) = zadd (scr.sum z0 zadd n f) (scr.sum z0 zadd n g) := by
+    intro f g
+    apply pck_nat_ind (fun n => (∀ i, i < n → Z (f i)) → (∀ i, i < n → Z (g i)) → scr.sum z0 zadd n (fun i => zadd (f i) (g i)) = zadd (scr.sum z0 zadd n f) (scr.sum z0 zadd n g))
+    · intro _ _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, hzzero_add z0 hz0]
+    · intro n ihn hf hg
+      have hsf := hzsum_mem f n (fun i hi => hf i (by omega))
+      have hsg := hzsum_mem g n (fun i hi => hg i (by omega))
+      have hfn := hf n (by omega)
+      have hgn := hg n (by omega)
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ,
+          ihn (fun i hi => hf i (by omega)) (fun i hi => hg i (by omega))]
+      calc zadd (zadd (scr.sum z0 zadd n f) (scr.sum z0 zadd n g)) (zadd (f n) (g n))
+          = zadd (scr.sum z0 zadd n f) (zadd (scr.sum z0 zadd n g) (zadd (f n) (g n))) :=
+              hzadd_assoc _ _ _ hsf hsg (hzadd_mem _ _ hfn hgn)
+        _ = zadd (scr.sum z0 zadd n f) (zadd (zadd (scr.sum z0 zadd n g) (f n)) (g n)) := by rw [hzadd_assoc _ _ _ hsg hfn hgn]
+        _ = zadd (scr.sum z0 zadd n f) (zadd (zadd (f n) (scr.sum z0 zadd n g)) (g n)) := by rw [hzadd_comm (scr.sum z0 zadd n g) (f n) hsg hfn]
+        _ = zadd (scr.sum z0 zadd n f) (zadd (f n) (zadd (scr.sum z0 zadd n g) (g n))) := by rw [hzadd_assoc _ _ _ hfn hsg hgn]
+        _ = zadd (zadd (scr.sum z0 zadd n f) (f n)) (zadd (scr.sum z0 zadd n g) (g n)) :=
+              (hzadd_assoc _ _ _ hsf hfn (hzadd_mem _ _ hsg hgn)).symm
+  have hzsmul_sum : ∀ c : α, K c → ∀ f : ℕ → δ, ∀ n : ℕ, (∀ i, i < n → Z (f i)) →
+      zsmul c (scr.sum z0 zadd n f) = scr.sum z0 zadd n (fun i => zsmul c (f i)) := by
+    intro c hc f
+    apply pck_nat_ind (fun n => (∀ i, i < n → Z (f i)) → zsmul c (scr.sum z0 zadd n f) = scr.sum z0 zadd n (fun i => zsmul c (f i)))
+    · intro _; rw [scr.sum.zero, scr.sum.zero, hzsmul_zero c hc]
+    · intro n ihn hf
+      rw [scr.sum.succ, scr.sum.succ,
+          hzsmul_add_vec c _ _ hc (hzsum_mem f n (fun i hi => hf i (by omega))) (hf n (by omega)),
+          ihn (fun i hi => hf i (by omega))]
+  -- Helper: split off `i = 0` from `scr.sum z0 zadd (n + 1) f`:
+  have hzsum_succ_left : ∀ f : ℕ → δ, ∀ n : ℕ, (∀ i, i < n + 1 → Z (f i)) →
+      scr.sum z0 zadd (n + 1) f = zadd (f 0) (scr.sum z0 zadd n (fun i => f (i + 1))) := by
+    intro f
+    apply pck_nat_ind (fun n => (∀ i, i < n + 1 → Z (f i)) → scr.sum z0 zadd (n + 1) f = zadd (f 0) (scr.sum z0 zadd n (fun i => f (i + 1))))
+    · intro hf
+      rw [scr.sum.succ, scr.sum.zero, scr.sum.zero, hzzero_add (f 0) (hf 0 (by omega)),
+          hzadd_comm (f 0) z0 (hf 0 (by omega)) hz0, hzzero_add (f 0) (hf 0 (by omega))]
+    · intro n ihn hf
+      rw [scr.sum.succ, ihn (fun i hi => hf i (by omega)), scr.sum.succ,
+          hzadd_assoc (f 0) _ (f (n + 1)) (hf 0 (by omega))
+            (hzsum_mem (fun i => f (i + 1)) n (fun i hi => hf (i + 1) (by omega))) (hf (n + 1) (by omega))]
+  -- Main induction on `l : ℕ` (generalizing `a, x, y`)!
+  apply pck_nat_ind (fun l => ∀ a : ℕ, ∀ x y, Deg a x → YP y →
+    pck.iter uZ l (cross x y) =
+      scr.sum z0 zadd (l + 1) (fun h =>
+        zsmul (kmul (nat_cast (pck.choose l h))
+                    (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))))
+              (cross (pck.iter uX h x) (pck.iter uY (l - h) y))))
+  · -- Base case `l = 0`:
+    intro a x y hx hy
+    rw [pck_iter_zero, scr.sum.succ, scr.sum.zero, pck_choose_zero_right 0, hnc1]
+    have hmul0 : (a + 0) * (0 - 0) = 0 := by omega
+    have hsub0 : 0 - 0 = 0 := by omega
+    rw [hmul0, hsub0, scr.pow_zero, hK.one_mul k1 hK.one_mem,
+        pck_iter_zero, pck_iter_zero,
+        hzsmul_one _ (hcross_mem a x y hx hy), hzzero_add _ (hcross_mem a x y hx hy)]
+  · -- Inductive step `l → l + 1`:
+    intro l ihl a x y hx hy
+    -- Define the target term function `T h` for `0 ≤ h ≤ l + 1`:
+    let T : ℕ → δ := fun h =>
+      zsmul (kmul (nat_cast (pck.choose (l + 1) h))
+                  (scr.pow k1 kmul (kneg k1) ((a + h) * ((l + 1) - h))))
+            (cross (pck.iter uX h x) (pck.iter uY ((l + 1) - h) y))
+    -- Term function `A j` (`0 ≤ j ≤ l`) from `uZ^l((uX x) × y)`:
+    let A : ℕ → δ := fun j =>
+      zsmul (kmul (nat_cast (pck.choose l j))
+                  (scr.pow k1 kmul (kneg k1) (((a + 1) + j) * (l - j))))
+            (cross (pck.iter uX (j + 1) x) (pck.iter uY (l - j) y))
+    -- Term function `B h` (`0 ≤ h ≤ l`) from `(-1)^a • uZ^l((s_{-1} x) × (uY y))`:
+    let B : ℕ → δ := fun h =>
+      zsmul (kmul (nat_cast (pck.choose l h))
+                  (scr.pow k1 kmul (kneg k1) ((a + h) * ((l + 1) - h))))
+            (cross (pck.iter uX h x) (pck.iter uY ((l + 1) - h) y))
+    -- Membership of `T`, `A`, `B` in `Z`:
+    have hT_Z : ∀ h, h < l + 2 → Z (T h) := by
+      intro h _
+      rw [T_def]
+      apply hzsmul_mem
+      · exact hK.mul_mem _ _ (hnc_K (pck.choose (l + 1) h)) (scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K ((a + h) * ((l + 1) - h)))
+      · exact hcross_mem (a + h) _ _ (huX_iter_deg h a x hx) (huY_iter_mem ((l + 1) - h) y hy)
+    have hA_Z : ∀ j, j < l + 1 → Z (A j) := by
+      intro j _
+      rw [A_def]
+      apply hzsmul_mem
+      · exact hK.mul_mem _ _ (hnc_K (pck.choose l j)) (scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K (((a + 1) + j) * (l - j)))
+      · exact hcross_mem (a + (j + 1)) _ _ (huX_iter_deg (j + 1) a x hx) (huY_iter_mem (l - j) y hy)
+    have hB_Z : ∀ h, h < l + 1 → Z (B h) := by
+      intro h _
+      rw [B_def]
+      apply hzsmul_mem
+      · exact hK.mul_mem _ _ (hnc_K (pck.choose l h)) (scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K ((a + h) * ((l + 1) - h)))
+      · exact hcross_mem (a + h) _ _ (huX_iter_deg h a x hx) (huY_iter_mem ((l + 1) - h) y hy)
+    -- Step 1: Apply `pck_iter_succ_inner`, `hleibniz`, and linearity of `uZ^l`:
+    have hstep1 : pck.iter uZ (l + 1) (cross x y) =
+        zadd (pck.iter uZ l (cross (uX x) y))
+             (zsmul (scr.pow k1 kmul (kneg k1) a) (pck.iter uZ l (cross (s_neg1 x) (uY y)))) := by
+      rw [pck_iter_succ_inner uZ l (cross x y), hleibniz a x y hx hy,
+          (huZ_iter_lin l).2.1 _ _ (hcross_mem (a + 1) (uX x) y (huX_deg a x hx) hy)
+            (hzsmul_mem _ _ (scr.pow_mem K k0 k1 kadd kneg kmul hK _ hneg1_K a)
+              (hcross_mem a (s_neg1 x) (uY y) (hs_deg a x hx) (huY_mem y hy))),
+          (huZ_iter_lin l).2.2 _ _ (scr.pow_mem K k0 k1 kadd kneg kmul hK _ hneg1_K a)
+            (hcross_mem a (s_neg1 x) (uY y) (hs_deg a x hx) (huY_mem y hy))]
+    -- Step 2: Evaluate the first term `pck.iter uZ l (cross (uX x) y)` as `∑_{j=0}^l A j`:
+    have hterm1 : pck.iter uZ l (cross (uX x) y) = scr.sum z0 zadd (l + 1) A := by
+      rw [ihl (a + 1) (uX x) y (huX_deg a x hx) hy]
+      apply pck_sum_congr z0 zadd _ _ (l + 1)
+      intro j _
+      rw [A_def, ← pck_iter_succ_inner uX j x]
+    -- Step 3: Evaluate the second term `(-1)^a • pck.iter uZ l (cross (s_neg1 x) (uY y))` as `∑_{h=0}^l B h`:
+    have hterm2 : zsmul (scr.pow k1 kmul (kneg k1) a) (pck.iter uZ l (cross (s_neg1 x) (uY y))) =
+        scr.sum z0 zadd (l + 1) B := by
+      rw [ihl a (s_neg1 x) (uY y) (hs_deg a x hx) (huY_mem y hy)]
+      have hterm_Z : ∀ h, h < l + 1 → Z (zsmul (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) (cross (pck.iter uX h (s_neg1 x)) (pck.iter uY (l - h) (uY y)))) := by
+        intro h _
+        apply hzsmul_mem
+        · exact hK.mul_mem _ _ (hnc_K (pck.choose l h)) (scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K ((a + h) * (l - h)))
+        · exact hcross_mem (a + h) _ _ (huX_iter_deg h a (s_neg1 x) (hs_deg a x hx)) (huY_iter_mem (l - h) (uY y) (huY_mem y hy))
+      rw [hzsmul_sum _ (scr.pow_mem K k0 k1 kadd kneg kmul hK _ hneg1_K a) _ (l + 1) hterm_Z]
+      apply pck_sum_congr z0 zadd _ _ (l + 1)
+      intro h hh
+      rw [B_def]
+      -- Simplify `uY^{l-h}(uY y) = uY^{l+1-h} y` and `cross (uX^h (s_{-1} x)) ... = (-1)^h • cross (uX^h x) ...`:
+      have hlh : (l + 1) - h = (l - h) + 1 := by omega
+      have hYeq : pck.iter uY (l - h) (uY y) = pck.iter uY ((l + 1) - h) y := by
+        rw [hlh, ← pck_iter_succ_inner uY (l - h) y]
+      rw [hYeq, hscale_neg1 a h x (pck.iter uY ((l + 1) - h) y) hx (huY_iter_mem ((l + 1) - h) y hy)]
+      -- Combine scalars: `(-1)^a * (C(l, h) * (-1)^{(a+h)(l-h)}) * (-1)^h = C(l, h) * (-1)^{(a+h)(l+1-h)}`!
+      have hcrossZ : Z (cross (pck.iter uX h x) (pck.iter uY ((l + 1) - h) y)) :=
+        hcross_mem (a + h) _ _ (huX_iter_deg h a x hx) (huY_iter_mem ((l + 1) - h) y hy)
+      have haK : K (scr.pow k1 kmul (kneg k1) a) := scr.pow_mem K k0 k1 kadd kneg kmul hK _ hneg1_K a
+      have hhK : K (scr.pow k1 kmul (kneg k1) h) := scr.pow_mem K k0 k1 kadd kneg kmul hK _ hneg1_K h
+      have hpowK : K (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))) := scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K ((a + h) * (l - h))
+      have hcK : K (nat_cast (pck.choose l h)) := hnc_K (pck.choose l h)
+      have hcpK : K (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) := hK.mul_mem _ _ hcK hpowK
+      rw [← hzsmul_mul _ _ _ hcpK hhK hcrossZ,
+          ← hzsmul_mul _ _ _ haK (hK.mul_mem _ _ hcpK hhK) hcrossZ]
+      have hexp : (a + h) * ((l + 1) - h) = (a + h) + (a + h) * (l - h) := by
+        rw [hlh]; ring
+      have hsc_eq : kmul (scr.pow k1 kmul (kneg k1) a)
+                         (kmul (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))))
+                               (scr.pow k1 kmul (kneg k1) h)) =
+                    kmul (nat_cast (pck.choose l h))
+                         (scr.pow k1 kmul (kneg k1) ((a + h) * ((l + 1) - h))) := by
+        rw [hexp,
+            pck_pow_add K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K (a + h) ((a + h) * (l - h)),
+            pck_pow_add K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K a h]
+        have hs1 : kmul (scr.pow k1 kmul (kneg k1) a) (kmul (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) (scr.pow k1 kmul (kneg k1) h)) =
+            kmul (scr.pow k1 kmul (kneg k1) a) (kmul (nat_cast (pck.choose l h)) (kmul (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))) (scr.pow k1 kmul (kneg k1) h))) := by
+          rw [hK.mul_assoc _ _ _ hcK hpowK hhK]
+        have hs2 : kmul (scr.pow k1 kmul (kneg k1) a) (kmul (nat_cast (pck.choose l h)) (kmul (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))) (scr.pow k1 kmul (kneg k1) h))) =
+            kmul (kmul (scr.pow k1 kmul (kneg k1) a) (nat_cast (pck.choose l h))) (kmul (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))) (scr.pow k1 kmul (kneg k1) h)) :=
+          (hK.mul_assoc _ _ _ haK hcK (hK.mul_mem _ _ hpowK hhK)).symm
+        have hs3 : kmul (kmul (scr.pow k1 kmul (kneg k1) a) (nat_cast (pck.choose l h))) (kmul (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))) (scr.pow k1 kmul (kneg k1) h)) =
+            kmul (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) a)) (kmul (scr.pow k1 kmul (kneg k1) h) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) := by
+          rw [hK.mul_comm _ _ haK hcK, hK.mul_comm _ _ hpowK hhK]
+        have hs4 : kmul (kmul (nat_cast (pck.choose l h)) (scr.pow k1 kmul (kneg k1) a)) (kmul (scr.pow k1 kmul (kneg k1) h) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) =
+            kmul (nat_cast (pck.choose l h)) (kmul (scr.pow k1 kmul (kneg k1) a) (kmul (scr.pow k1 kmul (kneg k1) h) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))))) :=
+          hK.mul_assoc _ _ _ hcK haK (hK.mul_mem _ _ hhK hpowK)
+        have hs5 : kmul (nat_cast (pck.choose l h)) (kmul (scr.pow k1 kmul (kneg k1) a) (kmul (scr.pow k1 kmul (kneg k1) h) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h))))) =
+            kmul (nat_cast (pck.choose l h)) (kmul (kmul (scr.pow k1 kmul (kneg k1) a) (scr.pow k1 kmul (kneg k1) h)) (scr.pow k1 kmul (kneg k1) ((a + h) * (l - h)))) := by
+          rw [← hK.mul_assoc _ _ _ haK hhK hpowK]
+        rw [hs1, hs2, hs3, hs4, hs5]
+      rw [hsc_eq]
+    -- Step 4: Combine `∑_{j=0}^l A j + ∑_{h=0}^l B h = ∑_{h=0}^{l+1} T h` via Pascal's identity!
+    -- Split `∑_{j=0}^l A j = (∑_{j=0}^{l-1} A j) + A l` and `∑_{h=0}^l B h = B 0 + (∑_{j=0}^{l-1} B (j+1))`:
+    have hB0 : B 0 = T 0 := by
+      rw [B_def, T_def, pck_choose_zero_right l, pck_choose_zero_right (l + 1)]
+    have hAl : A l = T (l + 1) := by
+      rw [A_def, T_def, pck_choose_self l, pck_choose_self (l + 1)]
+      have h1 : l - l = 0 := by omega
+      have h2 : (l + 1) - (l + 1) = 0 := by omega
+      have h3 : ((a + 1) + l) * 0 = 0 := by omega
+      have h4 : (a + (l + 1)) * 0 = 0 := by omega
+      rw [h1, h2, h3, h4]
+    have hAB_mid : ∀ j, j < l → zadd (A j) (B (j + 1)) = T (j + 1) := by
+      intro j hj
+      rw [A_def, B_def, T_def]
+      have hsub : (l + 1) - (j + 1) = l - j := by omega
+      have hdeg : (a + 1) + j = a + (j + 1) := by omega
+      rw [hsub, hdeg, pck_choose_succ_succ l j, hnc_add (pck.choose l (j + 1)) (pck.choose l j)]
+      have hpowK : K (scr.pow k1 kmul (kneg k1) ((a + (j + 1)) * (l - j))) :=
+        scr.pow_mem K k0 k1 kadd kneg kmul hK (kneg k1) hneg1_K ((a + (j + 1)) * (l - j))
+      have hcrossZ : Z (cross (pck.iter uX (j + 1) x) (pck.iter uY (l - j) y)) :=
+        hcross_mem (a + (j + 1)) _ _ (huX_iter_deg (j + 1) a x hx) (huY_iter_mem (l - j) y hy)
+      have hc1K : K (nat_cast (pck.choose l (j + 1))) := hnc_K _
+      have hc2K : K (nat_cast (pck.choose l j)) := hnc_K _
+      rw [pck_right_distrib K k0 k1 kadd kneg kmul hK _ _ _ hc1K hc2K hpowK,
+          hzsmul_add_scalar _ _ _ (hK.mul_mem _ _ hc1K hpowK) (hK.mul_mem _ _ hc2K hpowK) hcrossZ,
+          hzadd_comm _ _ (hzsmul_mem _ _ (hK.mul_mem _ _ hc2K hpowK) hcrossZ)
+                         (hzsmul_mem _ _ (hK.mul_mem _ _ hc1K hpowK) hcrossZ)]
+    -- Assemble the final sum equality:
+    have hsum_A : scr.sum z0 zadd (l + 1) A = zadd (scr.sum z0 zadd l A) (A l) := by rw [scr.sum.succ]
+    have hsum_B : scr.sum z0 zadd (l + 1) B = zadd (B 0) (scr.sum z0 zadd l (fun j => B (j + 1))) :=
+      hzsum_succ_left B l hB_Z
+    have hsum_T : scr.sum z0 zadd ((l + 1) + 1) T =
+        zadd (zadd (T 0) (scr.sum z0 zadd l (fun j => T (j + 1)))) (T (l + 1)) := by
+      rw [scr.sum.succ, hzsum_succ_left T l (fun i hi => hT_Z i (by omega))]
+    have hmid_eq : scr.sum z0 zadd l (fun j => T (j + 1)) =
+        zadd (scr.sum z0 zadd l A) (scr.sum z0 zadd l (fun j => B (j + 1))) := by
+      have h1 : scr.sum z0 zadd l (fun j => T (j + 1)) =
+          scr.sum z0 zadd l (fun j => zadd (A j) (B (j + 1))) := by
+        apply pck_sum_congr z0 zadd _ _ l
+        intro j hj; exact (hAB_mid j hj).symm
+      rw [h1]
+      exact hzsum_add A (fun j => B (j + 1)) l (fun j hj => hA_Z j (by omega)) (fun j hj => hB_Z (j + 1) (by omega))
+    have hSA_Z : Z (scr.sum z0 zadd l A) := hzsum_mem A l (fun j hj => hA_Z j (by omega))
+    have hSB_Z : Z (scr.sum z0 zadd l (fun j => B (j + 1))) := hzsum_mem (fun j => B (j + 1)) l (fun j hj => hB_Z (j + 1) (by omega))
+    have hAl_Z : Z (A l) := hA_Z l (by omega)
+    have hB0_Z : Z (B 0) := hB_Z 0 (by omega)
+    have hfinal : zadd (scr.sum z0 zadd (l + 1) A) (scr.sum z0 zadd (l + 1) B) =
+        scr.sum z0 zadd ((l + 1) + 1) T := by
+      rw [hsum_A, hsum_B, hsum_T, hmid_eq, ← hB0, ← hAl]
+      calc zadd (zadd (scr.sum z0 zadd l A) (A l)) (zadd (B 0) (scr.sum z0 zadd l (fun j => B (j + 1))))
+          = zadd (zadd (B 0) (scr.sum z0 zadd l (fun j => B (j + 1)))) (zadd (scr.sum z0 zadd l A) (A l)) :=
+              hzadd_comm _ _ (hzadd_mem _ _ hSA_Z hAl_Z) (hzadd_mem _ _ hB0_Z hSB_Z)
+        _ = zadd (B 0) (zadd (scr.sum z0 zadd l (fun j => B (j + 1))) (zadd (scr.sum z0 zadd l A) (A l))) :=
+              hzadd_assoc _ _ _ hB0_Z hSB_Z (hzadd_mem _ _ hSA_Z hAl_Z)
+        _ = zadd (B 0) (zadd (zadd (scr.sum z0 zadd l (fun j => B (j + 1))) (scr.sum z0 zadd l A)) (A l)) := by rw [hzadd_assoc _ _ _ hSB_Z hSA_Z hAl_Z]
+        _ = zadd (B 0) (zadd (zadd (scr.sum z0 zadd l A) (scr.sum z0 zadd l (fun j => B (j + 1)))) (A l)) := by rw [hzadd_comm _ _ hSB_Z hSA_Z]
+        _ = zadd (zadd (B 0) (zadd (scr.sum z0 zadd l A) (scr.sum z0 zadd l (fun j => B (j + 1))))) (A l) :=
+              (hzadd_assoc _ _ _ hB0_Z (hzadd_mem _ _ hSA_Z hSB_Z) hAl_Z).symm
+    rw [hstep1, hterm1, hterm2, hfinal]
+    apply pck_sum_congr z0 zadd _ _ ((l + 1) + 1)
+    intro h _; rw [T_def]

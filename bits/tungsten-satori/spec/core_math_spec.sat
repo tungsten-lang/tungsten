@@ -457,6 +457,7 @@ import algebra.greenberg_wiles_selmer
 import algebra.local_duality_cft
 import algebra.selmer_twist_bound
 import algebra.padic_hodge_rings
+import algebra.padic_comparison_kisin
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6708,3 +6709,24 @@ import algebra.projected_period_columns
 #axioms phr.bloch_kato_finrank_eq
 #axioms phr.is_pot_crys_exists_coboundary_eq_smul
 #axioms phr.crys_cocycles_apply_eq_zero_of_cyclotomic
+#axioms pck.equivariant_iff_basis_values
+#axioms pck.tau_mul_z_pow_dvd
+#axioms pck.dwork_power_series_approx
+#axioms pck.dwork_radius_span
+#axioms pck.uniform_period_bound
+#axioms pck.kisin_frame_theorem
+#axioms pck.ker_reduced_cocycle
+#axioms pck.crys_holds_corestrictions
+#axioms pck.trace_limit_linear_relation
+#axioms pck.uniform_trace_sum_eq_jump
+#axioms pck.local_clauses_of_trace_limit
+#axioms pck.bijective_iff_of_comm_sq
+#axioms pck.comparison_transfer
+#axioms pck.almost_acyclic_descent_induction
+#axioms pck.padic_test_bijective_generic_points
+#axioms pck.primitive_comparison_leray_hirsch
+#axioms pck.perfect_ring_of_etale
+#axioms pck.exists_crys_period_algebra_kill
+#axioms pck.has_crys_comparison_of_witt
+#axioms pck.hodge_tate_map_scale
+#axioms pck.hodge_tate_map_cup

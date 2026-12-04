@@ -1,0 +1,625 @@
+-- The determinant-character twist that makes the Hecke stages compose across lifts (risk R8 of THEOREM_A_CM_MAP §5).  Conventions of
+-- modular/cm_hecke_stage.sat (chst.), modular/cm_exact_equivariance.sat (cxeq.), modular/cm_split_pairing.sat (cspa.),
+-- modular/cm_hecke_transfer.sat (chtr.), modular/cm_theta_chain.sat (ctch.); U(1) Hecke characters of number_theory/hecke_u1.sat.
+-- Lean (compact edition): stage forms carry the weight (κ, lastEntry j) (New/Curve/LiveSum.lean `lastEntry`,
+-- New/Columns/ColumnDefs.lean `Stage`) and each lift kernel is twisted by a character (New/Seesaw/IndexTypes.lean `liftChar`,
+-- New/Exchange/LValueRatio.lean `chainChar`, New/Seesaw/NamesAtSplitLevel.lean `detCharAt` = χ ∘ det).
+--
+-- THE PROBLEM (R8).  cxeq: J_e(γ g, ε h) ρ_(e*)(Φ(γ̄)) = ρ_0(Φ(ε̄)) J_e(g, h), e*_τ = det_exp(rk e, rk(e+1), κ_τ).  The stage-e operators
+-- A_e are the TARGET operators of lift e − 1 (weights ρ_0(Φ(ε̄))) and the SOURCE operators of lift e (weights ρ_(e*)(Φ(m̄ ε))); for the
+-- same decompositions these differ by the character ∏_τ det Φ_τ(m̄ ε)^(e*_τ) ≠ 1 when e* ≠ 0, so chst.htr_all's hA (lift e − 1) and
+-- hAs (lift e) cannot both hold.
+--
+-- THE FIX (brief's option (a); it is the same as (b) at the class level, see `ctws.glue`).  Twist lift e in its SOURCE variable by
+-- χ_e ∘ det, χ_e a U(1) Hecke character of infinity type e*:  J'_e(g, h) = χ_e(det g) · J_e(g, h)  (`ctws.twJ`, xs e g = χ_e(det g)).
+-- Why the weights compose (paper): ρ_(e*)(G) = ∏_τ det(G_τ)^(e*_τ) · ρ_0(G) (`ctws.wrf_shift`), and automorphy of χ_e on rational
+-- points gives χ_e(det γ g) = χ_e,fin(det γ) χ_e(det g) with χ_e,fin(det γ) = χ_e,∞(det γ)⁻¹ = ∏_τ τ(det γ)^(−e*_τ) =
+-- ∏_τ det Φ_τ(γ̄)^(e*_τ) (γ unitary).  Hence J'_e(γ g, ε h) ρ_0(Φ(γ̄)) = ρ_0(Φ(ε̄)) J'_e(g, h): BOTH weights are 0 for every lift, so
+-- the target weight of lift e − 1 and the source weight of lift e agree.  On the class model (forms = values on class reps R_e k) the
+-- twist is the diagonal rescaling M_χ (M_χ F)(k) = χ(R_e k) F(k): L_(χJ) F = L_J(M_χ F) (`ctws.lift_tw`), and the source coset
+-- operator B_b of lift e (weights ρ_(e*)(Φ(m̄ ε)), decompositions R_k β_(b,t) = ε R_σ w) satisfies, since χ(R_k) χ(x_b⁻¹) = χ(ε) χ(R_σ),
+--   M_χ⁻¹ B_b M_χ = ζ^b · (weight-0 coset operator) = ζ^b · A_(e,b),   ζ^b = χ(x_b⁻¹) = χ_w(ϖ)^(−b).
+-- Rank-1 check: n = 1, Γ = E¹ acting by u: χ(u) = ∏_τ τ(ū)^(e*_τ) = χ_∞(u)⁻¹ (`ctws.rank1_auto`), which is the finite part of a U(1)
+-- Hecke character of weight e* by reciprocity (`ctws.hecke_auto`); the source weight ρ_(e*)(Φ(ū)) = χ(u) ρ_0(Φ(ū)) and the twist removes
+-- exactly χ(u).
+--
+-- This module proves (0 custom axioms):
+--   1. TRANSFER.  `ctws.lift_tw(_fun)`, `ctws.lift_smul`; `ctws.stage_transfer`: chtr.stage for (J, A1) with A1 (e + 1) = A (e + 1) and
+--      A1_(e,b)(M_χ F) = χ(R_e k) ζ^b A_(e,b) F  ⇒  chtr.stage for (χJ, A) with the same Q and λ' = λ ζ.  `ctws.chain_succ_tw`.
+--   2. GLUE.  `ctws.wrf_shift`, `ctws.char_ok` (the twist as a character X of cspa's abstract group: multiplicative, trivial on Kl,
+--      X(δ) = ∏_τ det Φ_τ(m̄ δ)^(e*_τ) on Γ, X(x_b⁻¹) = ζ^b), `ctws.char_beta`, `ctws.glue`: the conjugated source coset operators of lift e
+--      are ζ^b times the target coset operators of lift e − 1 for the SAME decompositions (σP = σs, WP = ρ_0(Φ(m̄ ε))).
+--   3. ONE TWISTED LIFT.  `ctws.lift_ok` (chst.lift_ok's class data with the source operators Bs, the twist character and the
+--      same-decomposition clause), `ctws.stage_twisted`: chtr.stage for χJ (J e = ccjd.Jm of the lattice vacuum) with the stage
+--      operators A at BOTH ends (chst.stage + ctws.glue + ctws.stage_transfer).
+--   4. HEADLINE `ctws.htr_all`: cmko's hc1/htr for the TWISTED chain at every marked split prime and every stage, with ONE family of
+--      stage operators (target coset forms σT, WT; stage 0 given by hA0) — the weight-glue hypothesis of chst.htr_all is discharged
+--      (hA of lift e − 1 and the source form of lift e are the same decompositions).  Hecke scalars: the transfer parameter p^(rk e) μ and
+--      Q_e are unchanged; λ' = λ ζ (`ctws.lam1`), integral when v(ζ) ≤ 1 (`ctws.lam1_int`).
+--   5. GOAL 2.  `ctws.exact_twisted`: J'(γ g, h) ρ_0(Φ(γ̄)) = J'(g, h) (source weight 0, unit 1) from θ-invariance and the automorphy of
+--      the twist at points; `ctws.exact_pair_twisted`: J'(γ g, ε h) ρ_0(Φ(γ̄)) = ρ_0(Φ(ε̄)) J'(g, h).  `ctws.hecke_auto`: for a U(1) Hecke
+--      character, ∏_j ν_(w_j)(u) = ∏_τ τ(u)^(−e_τ) (χ_fin = χ_∞⁻¹ on U(1)(E)); `ctws.rank1_auto`, `ctws.det_one`.
+--
+-- DEVIATIONS / FINDINGS.
+--   (a) χ ∘ det IS NOT A SATORI OBJECT ON ADELIC POINTS: `checke_u1` records local components only on U(1)(E) (dense subgroup), so
+--       χ_fin(det g) for a place family g cannot be evaluated.  The twist enters as a scalar function xs e on points (headline: only its
+--       values on class reps, xs e (R e k) = X(r k)) and a character X of the abstract group with the automorphy on Γ as a hypothesis
+--       (`ctws.char_ok`); `ctws.hecke_auto` + `ctws.rank1_auto` show that a U(1) Hecke character of weight e* has exactly this
+--       automorphy (in rank 1, and for det δ in general modulo identifying the CM type of `checke_u1` with the ctp.emb embeddings).
+--   (b) EARLIER RESULTS APPLY VERBATIM to the untwisted J (ccjd., csof.hop, cspa., cxeq., chst.stage); the twist enters only through
+--       `ctws.stage_transfer` (twisting by a character of det is the scalar χ(R_k) on each class/coset).  What changes downstream: every
+--       consumer of the chain now sees ctch.chain with ctws.twJ xs J (`ctws.chain_succ_tw`: C'_(j+1) = L_J(M_χ C'_j)); bounds on the
+--       chain (v-adic integrality, sizes) need |χ(R_k)| bounds (archimedean |χ| = 1; v-adic: an input).
+--   (c) Two operator families per lift: the stage operators A (target coset forms, weight 0, at every stage) and the UNTWISTED source
+--       operators Bs (weight e*), which are conjugate to ζ^b A by the twist.  The stage-0 operators are given by their coset form hA0.
+--   (d) κ per lift: the same-decomposition clause states WP = ρ_0 with κ e, while lift e − 1's target weights use κ (e − 1); jointly
+--       satisfiable when κ (e − 1) = κ e (Theorem A's κ = cdac.kappa is one κ for all lifts) and εt = m ε.
+--   (e) ζ = X(x_1⁻¹) = χ_e,w(ϖ)⁻¹ and X(x_b⁻¹) = ζ^b (x_b = diag(ϖ 1_b, 1), det x_b = ϖ^b) are inputs; v(ζ) ≤ 1 is an input.  Paper:
+--       when p0 ≠ pr n, reciprocity for a uniformizing u ∈ U(1)(E) at w gives ν_w(u) = ∏_τ τ(u)^(−e*_τ) · (tame values on units), all
+--       v-units (u is a unit above p0, τ permutes the places above p0, residue characters take roots of unity), so ζ is a v-unit and
+--       v(λ') = v(λ).  Not formalised.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_hecke_stage
+
+-- ====================================================================================
+-- SECTION 1: TWISTING A JET FAMILY BY A SCALAR OF THE SOURCE POINT
+-- ====================================================================================
+
+-- The twisted jet family J'_e(g, h) = χ_e(g) · J_e(g, h): xs e g plays χ_e(det g) (a Hecke character of U(1) composed with det,
+-- evaluated at the source point g of lift e).
+-> ctws.twJ (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (e : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  complex.mul (xs e g) (J e g h x y)
+
+-- Multiplication of a form on classes by the scalars c k (the twist M_c on stage forms).
+-> ctws.sc (c : ℕ → ℂ) (F : ℕ → ℕ → ℂ) (k y : ℕ) : ℂ := complex.mul (c k) (F k y)
+
++ ctws.twJ_eq (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (e : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ctws.twJ xs J e g h x y = complex.mul (xs e g) (J e g h x y) := by rfl
+
++ ctws.sc_eq (c : ℕ → ℂ) (F : ℕ → ℕ → ℂ) (k y : ℕ) : ctws.sc c F k y = complex.mul (c k) (F k y) := by rfl
+
+-- A scalar on the vector comes out of cmat.apply.
++ ctws.apply_smul (D : ℕ) (W : ℕ → ℕ → ℂ) (c : ℂ) (f : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D W (fun y => complex.mul c (f y)) a = complex.mul c (cmat.apply D W f a)
+  unfold cmat.apply
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  ring
+
+-- A scalar on the matrix comes out of cmat.apply.
++ ctws.apply_smul_mat (D : ℕ) (W : ℕ → ℕ → ℂ) (c : ℂ) (f : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D (fun x y => complex.mul c (W x y)) f a = complex.mul c (cmat.apply D W f a)
+  unfold cmat.apply
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  ring
+
+-- The lift of the twisted family is the lift of the twisted form: L_(χJ) F = L_J (M_χ F), (M_χ F)(k) = χ(R_s k) F(k).
++ ctws.lift_tw (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ) (F : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt (ctws.twJ xs J e) F l a = ctch.lift D C aut Rs Rt (J e) (ctws.sc (fun k => xs e (Rs k)) F) l a
+  rw [ctch.lift_eq, ctch.lift_eq]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step
+  have e1 : ctws.twJ xs J e (Rs k) (Rt l) = (fun x y => complex.mul (xs e (Rs k)) (J e (Rs k) (Rt l) x y)) := by rfl
+  have e2 : ctws.sc (fun k2 => xs e (Rs k2)) F k = (fun y => complex.mul (xs e (Rs k)) (F k y))
+    funext y
+    rw [ctws.sc_eq]
+  rw [e1, e2, ctws.apply_smul_mat, ctws.apply_smul]
+
++ ctws.lift_tw_fun (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ) (F : ℕ → ℕ → ℂ) :
+    ctch.lift D C aut Rs Rt (ctws.twJ xs J e) F = ctch.lift D C aut Rs Rt (J e) (ctws.sc (fun k => xs e (Rs k)) F)
+  funext l
+  funext a
+  exact ctws.lift_tw D C aut Rs Rt xs J e F l a
+
+-- The lift is linear in a scalar on the form.
++ ctws.lift_smul (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (c : ℂ) (F : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J (fun k y => complex.mul c (F k y)) l a = complex.mul c (ctch.lift D C aut Rs Rt J F l a)
+  rw [ctch.lift_eq, ctch.lift_eq, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step
+  have e2 : (fun y => complex.mul c (F k y)) = (fun y => complex.mul c ((F k) y)) := by rfl
+  rw [ctws.apply_smul]
+  ring
+
+#axioms ctws.lift_tw
+#axioms ctws.lift_smul
+
+-- ====================================================================================
+-- SECTION 2: THE TRANSFER LEMMA — chtr.stage FOR THE TWISTED FAMILY
+-- ====================================================================================
+
+-- TRANSFER.  If lift e of J satisfies chtr.stage with a family A1 (A1 (e + 1) = A (e + 1): the TARGET operators are untouched) and
+-- the source operators A1 e are, after conjugation by the twist M_χ, the stage operators A e up to ζ^b,
+--   A1_(e,b)(M_χ F)(k) = χ(R_e k) ζ^b A_(e,b) F(k)      (k < C e, y < D e),
+-- then lift e of the TWISTED family χJ satisfies chtr.stage with the operators A and the scaling λ' = λ ζ (same transfer polynomial Q).
++ ctws.stage_transfer (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (A A1 : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (lam lam2 : ℕ → ℂ) (K e : ℕ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℂ) (hT : chtr.stage D C aut R J A1 Q lam K e)
+    (hup : A1 (e + 1) = A (e + 1)) (hlam2 : lam2 e = complex.mul (lam e) ζ)
+    (hG : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e,
+      A1 e b (ctws.sc (fun k2 => xs e (R e k2)) F) k y = complex.mul (xs e (R e k)) (complex.mul (cpow_nat ζ b) (A e b F k y))) :
+    chtr.stage D C aut R (ctws.twJ xs J) A Q lam2 K e
+  intro F i hi l hl a ha
+  rw [ctws.lift_tw_fun (D e) (C e) (aut e) (R e) (R (e + 1)) xs J e F, ← hup]
+  rw [hT (ctws.sc (fun k => xs e (R e k)) F) i hi l hl a ha]
+  apply csum.congr
+  intro b hb
+  rw [ctws.lift_tw (D e) (C e) (aut e) (R e) (R (e + 1)) xs J e (A e b F) l a]
+  have c1 : ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A1 e b (ctws.sc (fun k => xs e (R e k)) F)) l a =
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (fun k y => complex.mul (cpow_nat ζ b) (ctws.sc (fun k2 => xs e (R e k2)) (A e b F) k y)) l a
+    apply ctch.lift_congr
+    intro k hk y hy
+    rw [hG b hb F k hk y hy, ctws.sc_eq]
+    ring
+  rw [c1, ctws.lift_smul, hlam2, cpow_nat.mul_dist]
+  ring
+
+#axioms ctws.stage_transfer
+
+-- The per-lift operator family: the source operators B at stage e, the stage operators A elsewhere.
+-> ctws.patch (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ) (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ :=
+  if j = e then B else A j
+
++ ctws.patch_self (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ) (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : ctws.patch A e B e = B
+  unfold ctws.patch
+  trivial
+
++ ctws.patch_succ (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ) (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : ctws.patch A e B (e + 1) = A (e + 1)
+  have ne : ¬ (e + 1 = e) := by omega
+  unfold ctws.patch
+  rw [if_neg ne]
+
+#axioms ctws.patch_succ
+
+-- ====================================================================================
+-- SECTION 3: THE GLUE — THE TWISTED SOURCE OPERATORS OF LIFT e ARE THE TARGET OPERATORS OF LIFT e − 1
+-- ====================================================================================
+
+-- Weight shift: ρ_e(G) = ∏_τ det(G_τ)^(e_τ) · ρ_0(G) on the Schur range.
++ ctws.wrf_shift (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (ew : ℕ → ℤ) (G : ℕ → ℕ → ℕ → ℂ) (y z : ℕ)
+    (hy : y < schur.fam_dim nP (fun _ => n) κ) (hz : z < schur.fam_dim nP (fun _ => n) κ) :
+    schur.weyl_rep_fam nP (fun _ => n) κ ew G y z = complex.mul (cwtq.dpow nP n ew G) (schur.weyl_rep_fam nP (fun _ => n) κ (fun _ => 0) G y z)
+  rw [ckg.fam_dim_eq n κ nP] at hy
+  rw [ckg.fam_dim_eq n κ nP] at hz
+  rw [cwtq.wrf_SA nP n κ ew G y z hy hz, cwtq.wrf_SA nP n κ (fun _ => 0) G y z hy hz, cxeq.dpow_zero, complex.one_mul]
+
+#axioms ctws.wrf_shift
+
+-- The twist character on the abstract group (Γ \ G / Kl data of cspa): multiplicative on Gc, trivial on the level Kl, equal on Γ to
+-- the infinity-type factor ∏_τ det Φ_τ(m̄ δ)^(e*_τ) (AUTOMORPHY: χ(det δ) = 1 for rational δ, i.e. χ_fin(det δ) = χ_∞(det δ)⁻¹), and
+-- with value ζ^b on the inverse double-coset representative x_b⁻¹ (χ_w(ϖ)^(−b) for x_b = diag(ϖ 1_b, 1)).
+-> ctws.char_ok (nP n : ℕ) (we : ℕ → ℤ) (d N1 : ℕ) (Gc Γ Kl : α → Prop) (mul : α → α → α) (inv : α → α) (m : α → ℕ → ℕ → ℂ) (K : ℕ) (x : ℕ → α)
+    (ζ : ℂ) (X : α → ℂ) : Prop :=
+  (∀ a b : α, Gc a → Gc b → X (mul a b) = complex.mul (X a) (X b)) ∧ (∀ u : α, Kl u → X u = complex.one) ∧
+    (∀ δ : α, Γ δ → X δ = cwtq.dpow nP n we (ckgp.emb_fam d N1 (cmat.map complex.conj (m δ)))) ∧ (∀ b < K, X (inv (x b)) = cpow_nat ζ b)
+
+-- The character is constant on each coset representative of Kl x_b⁻¹ Kl: χ(β_(b,t)) = χ(x_b⁻¹) = ζ^b.
++ ctws.char_beta (Gc Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (hKl : cspa.sub Gc Kl one mul inv)
+    (X : α → ℂ) (hXm : ∀ a b : α, Gc a → Gc b → X (mul a b) = complex.mul (X a) (X b)) (hXK : ∀ u : α, Kl u → X u = complex.one)
+    (y : α) (hy : Gc y) (M : ℕ) (β : ℕ → α) (hβ : cspa.dreps Gc Kl mul inv y M β) : ∀ t < M, X (β t) = X y
+  intro t ht
+  have ex := hβ.2.1 t ht
+  obtain ⟨a1, b1, ka, kb, eq⟩ := ex
+  have ga := hKl.le a1 ka
+  have gb := hKl.le b1 kb
+  have gay := hG.mul_in a1 y ga hy
+  rw [eq, hXm (mul a1 y) b1 gay gb, hXm a1 y ga hy, hXK a1 ka, hXK b1 kb, complex.one_mul, complex.mul_one]
+
+#axioms ctws.char_beta
+
+-- THE GLUE (one Hecke index b, one class k).  Source decomposition of lift e: R_k β_(b,t) = ε R_(σ k t) w (cspa), source weights
+-- Ws = ρ_(e*)(Φ(m̄ ε)); the same decompositions read as target decompositions of lift e − 1 give the class maps σP = σs and the
+-- weight-0 weights WP = ρ_0(Φ(m̄ ε)).  With χ a twist character (`ctws.char_ok`), χ(R_k) ζ^b = χ(ε) χ(R_σ) term by term, so
+--   B_(e,b)(M_χ F)(k) = χ(R_k) ζ^b A_(e,b) F(k)        (B: source coset form, A: target coset form of the previous lift).
++ ctws.glue (N0 d s p n N : ℕ) (κ : ℕ → ℕ → ℕ) (D C : ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (K e : ℕ)
+    (Ae Bs : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (xs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℂ)
+    (σP σs : ℕ → ℕ → ℕ → ℕ) (WP Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r)
+    (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (β : ℕ → ℕ → α) (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (csof.mt p n b) (β b)) (ε : ℕ → ℕ → ℕ → α)
+    (hdec : ∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w3 : α, Kl w3 ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w3)
+    (ρ : α → ℕ → ℕ → ℂ) (hW : ∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z) (m : α → ℕ → ℕ → ℂ)
+    (hρ : ∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m δ))))
+    (X : α → ℂ) (hX : ctws.char_ok (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) d (cm_N1 N0 s) Gc Γ Kl mul inv m K x ζ X)
+    (hxs : ∀ k < C e, xs (R e k) = X (r k))
+    (hsame : ∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σP b k t = σs b k t ∧
+      WP b k t = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t)))))
+    (hDs : D e = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ)
+    (hBs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, Bs b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (hAe : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, Ae b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σP b) (fun _ => WP b) F k y)) :
+    ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, Bs b (ctws.sc (fun k2 => xs (R e k2)) F) k y = complex.mul (xs (R e k)) (complex.mul (cpow_nat ζ b) (Ae b F k y))
+  obtain ⟨hXm, hXK, hXΓ, hXx⟩ := hX
+  intro b hb F k hk y hy
+  rw [hBs b hb (ctws.sc (fun k2 => xs (R e k2)) F) k hk y hy, hAe b hb F k hk y hy, chtr.hk_one, chtr.hk_one]
+  have term : ∀ t < csof.mt p n b, cmat.apply (D e) (Ws b k t) (ctws.sc (fun k2 => xs (R e k2)) F (σs b k t)) y =
+      complex.mul (complex.mul (xs (R e k)) (cpow_nat ζ b)) (cmat.apply (D e) (WP b k t) (F (σP b k t)) y)
+    intro t ht
+    have dc := hdec b hb k hk t ht
+    obtain ⟨hσ, hΓε, w3, hw3, heq⟩ := dc
+    have sm := hsame b hb k hk t ht
+    obtain ⟨sσ, sW⟩ := sm
+    rw [sσ, sW]
+    have v1 : ctws.sc (fun k2 => xs (R e k2)) F (σs b k t) = (fun y2 => complex.mul (xs (R e (σs b k t))) (F (σs b k t) y2))
+      funext y2
+      rw [ctws.sc_eq]
+    rw [v1, ctws.apply_smul]
+    have mat : ∀ j < D e, Ws b k t y j = (fun y3 z3 => complex.mul (X (ε b k t)) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t)))) y3 z3)) y j
+      intro j hj
+      have hy2 := hy
+      have hj2 := hj
+      rw [hDs] at hy2
+      rw [hDs] at hj2
+      rw [hW b hb k hk t ht y hy j hj, hρ (ε b k t) hΓε, hXΓ (ε b k t) hΓε]
+      exact ctws.wrf_shift (euler_totient (cm_N1 N0 s)) n κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t)))) y j hy2 hj2
+    have same : ∀ j < D e, F (σs b k t) j = F (σs b k t) j
+      intro j hj
+      rfl
+    rw [ckgp.apply_congr (D e) (Ws b k t) _ (F (σs b k t)) (F (σs b k t)) y mat same, ctws.apply_smul_mat]
+    have gr := hcl.1 k hk
+    have gσ := hcl.1 (σs b k t) hσ
+    have gβ := (hβ b hb).1 t ht
+    have gε := hΓ.le (ε b k t) hΓε
+    have gw := hKl.le w3 hw3
+    have gix := hG.inv_in (x b) (hx b hb)
+    have xb := ctws.char_beta Gc Kl one mul inv hG hKl X hXm hXK (inv (x b)) gix (csof.mt p n b) (β b) (hβ b hb) t ht
+    have lhs : X (mul (r k) (β b t)) = complex.mul (X (r k)) (cpow_nat ζ b)
+      rw [hXm (r k) (β b t) gr gβ, xb, hXx b hb]
+    have rhs : X (mul (mul (ε b k t) (r (σs b k t))) w3) = complex.mul (X (ε b k t)) (X (r (σs b k t)))
+      rw [hXm (mul (ε b k t) (r (σs b k t))) w3 (hG.mul_in (ε b k t) (r (σs b k t)) gε gσ) gw, hXK w3 hw3, complex.mul_one, hXm (ε b k t) (r (σs b k t)) gε gσ]
+    rw [heq, rhs] at lhs
+    rw [hxs (σs b k t) hσ, hxs k hk]
+    have key : complex.mul (X (r (σs b k t))) (complex.mul (X (ε b k t)) (cmat.apply (D e) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t))))) (F (σs b k t)) y)) =
+        complex.mul (complex.mul (X (ε b k t)) (X (r (σs b k t)))) (cmat.apply (D e) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t))))) (F (σs b k t)) y) := by ring
+    rw [key, lhs]
+  rw [csum.congr (csof.mt p n b) _ _ term, csum.scale_left]
+  ring
+
+#axioms ctws.glue
+
+-- ====================================================================================
+-- SECTION 4: ONE TWISTED LIFT — chtr.stage FOR χJ WITH THE STAGE OPERATORS A AT BOTH ENDS
+-- ====================================================================================
+
+-- The class data of one TWISTED lift e (source rank n, target rank N) at the split prime p, place w: `chst.lift_ok`'s data with
+--   * the target coset form hA of the stage-(e + 1) operators A (e + 1) (class maps σt, weights Wt = ρ_0(Φ(ε̄t))),
+--   * the source coset form of the UNTWISTED source operators Bs (class maps σs, weights Ws = ρ(ε) = ρ_(e*)(Φ(m̄ ε))),
+-- and the twist: a character X of the abstract group (`ctws.char_ok`: multiplicative, trivial on Kl, automorphic on Γ with the
+-- infinity type e*, X(x_b⁻¹) = ζ^b), read on the class representatives as xs (R e k) = X(r k), and THE SAME DECOMPOSITIONS for
+-- the stage-e operators A e (target form of lift e − 1, data σP, WP): σP = σs and WP = ρ_0(Φ(m̄ ε)).
+-> ctws.lift_ok (N0 d s p : ℕ) (w : ℂ → ℝ) (N n : ℕ) (κ : ℕ → ℕ → ℕ) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (K e : ℕ) (σP : ℕ → ℕ → ℕ → ℕ) (WP : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Bs : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (xs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℂ)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) : Prop :=
+  ∃ (εt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (ut : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (r : ℕ → α) (Dl : ℕ) (x : ℕ → α)
+      (g β : ℕ → ℕ → α) (ε : ℕ → ℕ → ℕ → α) (ρ : α → ℕ → ℕ → ℂ) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (m : α → ℕ → ℕ → ℂ) (X : α → ℂ),
+    (∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l)) ∧
+    (∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one i) (cmko.hk (D (e + 1)) 1 (fun _ => csof.mt p N i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, σt i l t < C (e + 1)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, cmat.is_unitary N cmat.id (εt i l t)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, ∀ a < N, ∀ b < N, cm_field d (cm_N1 N0 s) (εt i l t a b)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, cwct.ok d (cm_N1 N0 s) N (ut i l t)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, ∀ w2 : ℂ → ℝ, cfin_place w2 → cmat.is_val_gl w2 N (ut i l t w2)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, ∀ w2 : ℂ → ℝ,
+      cmat.eq_on N (cmko.rmul N (R (e + 1) l) (csof.beta_pt d (cm_N1 N0 s) p w (csof.U p N i t)) w2) (ckgp.lmul N (εt i l t) (cmko.rmul N (R (e + 1) (σt i l t)) (ut i l t)) w2)) ∧
+    (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, Wt i l t = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (εt i l t)))) ∧
+    (∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, Bs b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)) ∧
+    cspa.grp Gc one mul inv ∧ cspa.sub Gc Γ one mul inv ∧ cspa.sub Gc Kl one mul inv ∧ cspa.classes Gc Γ Kl mul (C e) r ∧
+    2 * n < Dl * Dl * Dl ∧ (∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k)) ∧
+    (∀ b < K, Gc (x b)) ∧ (∀ b < K, cspa.dreps Gc Kl mul inv (x b) (csof.mt p n b) (g b)) ∧ (∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (csof.mt p n b) (β b)) ∧
+    (∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w3 : α, Kl w3 ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w3) ∧
+    (∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z) ∧
+    (∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y)) ∧
+    (∀ y y2 : α, Gc y → Gc y2 → ∀ w2 : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w2) (cmat.mul n (ι y w2) (ι y2 w2))) ∧
+    (∀ k < C e, R e k = ι (r k)) ∧ (∀ b < K, ∀ t < csof.mt p n b, csof.gamma_pt d (cm_N1 N0 s) p w (csof.U p n b t) = ι (g b t)) ∧
+    (∀ u : α, Kl u → ∀ w2 : ℂ → ℝ, cfin_place w2 → cmat.is_val_gl w2 n (ι u w2)) ∧
+    (∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ)) ∧
+    (∀ δ y : α, Γ δ → Gc y → ∀ w2 : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w2) (ckgp.lmul n (m δ) (ι y) w2)) ∧
+    (∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m δ)))) ∧
+    ctws.char_ok (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) d (cm_N1 N0 s) Gc Γ Kl mul inv m K x ζ X ∧
+    (∀ k < C e, xs (R e k) = X (r k)) ∧
+    (∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σP b k t = σs b k t ∧
+      WP b k t = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m (ε b k t)))))
+
+-- ONE TWISTED LIFT.  `chtr.stage` for the twisted family χJ (J e = ccjd.Jm of the lattice vacuum) with the SAME operators A at both
+-- ends: A (e + 1) (target coset form of lift e) and A e (target coset form of lift e − 1, hAe); the scaling becomes λ' = λ ζ and the
+-- transfer polynomial Q is unchanged.  (`chst.stage` for the untwisted lift with source operators Bs, then `ctws.glue` and
+-- `ctws.stage_transfer`.)
++ ctws.stage_twisted (N0 d s p N n kk : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w) (hn : 0 < n) (hN : N = n + kk)
+    (κ : ℕ → ℕ → ℕ) (c : ℂ) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam lam2 : ℕ → ℂ) (K e : ℕ)
+    (hQ : Q e = chtr.th (complex.of_real (p : ℝ)) (complex.mul (cpow_nat (complex.of_real (p : ℝ)) n) (csof.mu N0 d s p w n)) kk) (hlam : lam e = csof.lam N0 d s p w N n)
+    (hJ : J e = ccjd.Jm N0 d s N n κ c (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)))
+    (σP : ℕ → ℕ → ℕ → ℕ) (WP : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Bs : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℂ) (hlam2 : lam2 e = complex.mul (lam e) ζ)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (hok : ctws.lift_ok N0 d s p w N n κ D C aut R A K e σP WP σt Wt Bs (xs e) ζ Gc Γ Kl one mul inv)
+    (hAe : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σP b) (fun _ => WP b) F k y))
+    (hDs : D e = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (hDt : D (e + 1) = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (hinv : cwee.theta_inv N0 d s (N * n)) :
+    chtr.stage D C aut R (ctws.twJ xs J) A Q lam2 K e
+  obtain ⟨εt, ut, σs, Ws, r, Dl, x, g, β, ε, ρ, ι, m, X, hRt, hA, hσt, hεu, hεE, hut, hutc, hdecT, hWt, hAs, hG, hΓ, hKl, hcl, hdeep, hautl, hx, hg, hβ, hdec, hW, hιok, hιmul, hRι, hγι, hKc, hm, hιl, hρ, hX, hxs, hsame⟩ := hok
+  have hA2 : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), ctws.patch A e Bs (e + 1) i ψ l a = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one i) (cmko.hk (D (e + 1)) 1 (fun _ => csof.mt p N i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a)
+    rw [ctws.patch_succ A e Bs]
+    exact hA
+  have hAs2 : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, ctws.patch A e Bs e b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)
+    rw [ctws.patch_self A e Bs]
+    exact hAs
+  have st := chst.stage (N0 := N0) (d := d) (s := s) (p := p) (N := N) (n := n) (kk := kk) (hP := hP) (split := split) (w := w) (pw := pw) (hn := hn) (hN := hN)
+      (κ := κ) (c := c) (D := D) (C := C) (aut := aut) (R := R) (J := J) (A := ctws.patch A e Bs) (Q := Q) (lam := lam) (K := K) (e := e) (hQ := hQ) (hlam := hlam) (hJ := hJ) (hRt := hRt)
+      (σt := σt) (Wt := Wt) (hA := hA2) (εt := εt) (ut := ut) (hσt := hσt) (hεu := hεu) (hεE := hεE) (hut := hut) (hutc := hutc) (hdecT := hdecT) (hWt := hWt)
+      (σs := σs) (Ws := Ws) (hAs := hAs2) (Gc := Gc) (Γ := Γ) (Kl := Kl) (one := one) (mul := mul) (inv := inv) (hG := hG) (hΓ := hΓ) (hKl := hKl) (r := r) (hcl := hcl)
+      (Dl := Dl) (hdeep := hdeep) (hautl := hautl) (x := x) (hx := hx) (g := g) (β := β) (hg := hg) (hβ := hβ) (ε := ε) (hdec := hdec) (ρ := ρ) (hW := hW)
+      (ι := ι) (hιok := hιok) (hιmul := hιmul) (hRι := hRι) (hγι := hγι) (hKc := hKc) (hDs := hDs) (hDt := hDt) (hκ := hκ) (hinv := hinv) (m := m) (hm := hm) (hιl := hιl) (hρ := hρ)
+  have gl := ctws.glue N0 d s p n N κ D C R K e (A e) Bs (xs e) ζ σP σs WP Ws Gc Γ Kl one mul inv hG hΓ hKl r hcl x hx β hβ ε hdec ρ hW m hρ X hX hxs hsame hDs hAs hAe
+  have hG2 : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e,
+      ctws.patch A e Bs e b (ctws.sc (fun k2 => xs e (R e k2)) F) k y = complex.mul (xs e (R e k)) (complex.mul (cpow_nat ζ b) (A e b F k y))
+    rw [ctws.patch_self A e Bs]
+    exact gl
+  exact ctws.stage_transfer D C aut R J A (ctws.patch A e Bs) Q lam lam2 K e xs ζ st (ctws.patch_succ A e Bs) hlam2 hG2
+
+#axioms ctws.stage_twisted
+
+-- The target coset form hA read off the twisted class data.
++ ctws.ok_hA (N0 d s p : ℕ) (w : ℂ → ℝ) (N n : ℕ) (κ : ℕ → ℕ → ℕ) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (K e : ℕ) (σP : ℕ → ℕ → ℕ → ℕ) (WP : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Bs : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (xs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℂ)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hok : ctws.lift_ok N0 d s p w N n κ D C aut R A K e σP WP σt Wt Bs xs ζ Gc Γ Kl one mul inv) :
+    ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one i) (cmko.hk (D (e + 1)) 1 (fun _ => csof.mt p N i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a)
+  obtain ⟨εt, ut, σs, Ws, r, Dl, x, g, β, ε, ρ, ι, m, X, hRt, hA, rest⟩ := hok
+  exact hA
+
+-- ====================================================================================
+-- SECTION 5: THE HEADLINE — cmko's hc1/htr FOR THE TWISTED CHAIN, WEIGHT GLUE DISCHARGED
+-- ====================================================================================
+
+-- The twisted scaling at marked prime n and lift e: λ'_(n,e) = λ_(n,e) ζ_(n,e) (ζ_(n,e) = χ_e(x_1⁻¹) at the split place of pr n).
+-> ctws.lam1 (N0 d s : ℕ) (pr : ℕ → ℕ) (wp : ℕ → ℂ → ℝ) (rk : ℕ → ℕ) (ζ : ℕ → ℕ → ℂ) (n e : ℕ) : ℂ :=
+  complex.mul (chst.lam0 N0 d s pr wp rk n e) (ζ n e)
+
+-- Integrality of the twisted scaling: v(λ ζ) ≤ 1 from v(λ) ≤ 1 and v(ζ) ≤ 1.
++ ctws.lam1_int (N0 d s p0 : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p0 v) (pr : ℕ → ℕ) (wp : ℕ → ℂ → ℝ) (rk : ℕ → ℕ) (ζ : ℕ → ℕ → ℂ) (n e : ℕ)
+    (hl : v (chst.lam0 N0 d s pr wp rk n e) ≤ 1) (hζ : v (ζ n e) ≤ 1) : v (ctws.lam1 N0 d s pr wp rk ζ n e) ≤ 1
+  unfold ctws.lam1
+  exact nfres.mul_le_one p0 v hv (chst.lam0 N0 d s pr wp rk n e) (ζ n e) hl hζ
+
+-- HEADLINE `ctws.htr_all`: cmko's `hc1` and `htr` VERBATIM for all stages j < m and all marked split primes n < nL, for the TWISTED
+-- chain C' (jet data J'_e = χ_e · ccjd.Jm of the lattice vacuum, `ctws.twJ`), with ONE family of stage operators A n j at every stage:
+-- the target coset operators of lift j − 1 (data σT n j, WT n j; for j = 0 the given stage-0 form hA0), which by the twist glue are also
+-- the (twisted) source operators of lift j.  Per lift the inputs are `ctws.lift_ok`: the class data of `chst.lift_ok` with the source
+-- operators Bs (untwisted, weight e*), a twist character with automorphy on Γ, and the SAME decompositions for the source of lift e
+-- and the target of lift e − 1.  Effect on the Hecke scalars: the transfer parameter p^(rk e) μ is unchanged, the scaling becomes
+-- λ' = λ ζ (`ctws.lam1`), integral when v(ζ) ≤ 1:
+--   ∃ c, (∀ j n r, v (c j n r) ≤ 1) ∧ ∀ j n φ l a, ∑_r c_(j,n,r) T_r (C'_(j+1) φ) = zδ_n · C'_(j+1)(H_n φ).
++ ctws.htr_all (N0 d s : ℕ) (hP : cm_params N0 d) (p0 : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p0 v)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (m nL : ℕ) (rr : ℕ → ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (pr : ℕ → ℕ) (wp : ℕ → ℂ → ℝ)
+    (hsplit : ∀ n < nL, pr n % (cm_N1 N0 s * d) = 1) (hpw : ∀ n < nL, cpadic_place (pr n) (wp n))
+    (hrk : ∀ e < m, 0 < rk e ∧ rk e ≤ rk (e + 1))
+    (hJ : ∀ e < m, J e = ccjd.Jm N0 d s (rk (e + 1)) (rk e) (κ e) (cc e) (cm_adelic.vacuum d (cm_N1 N0 s) (rk (e + 1) * rk e)))
+    (hDs : ∀ e < m, D e = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => rk e) (κ e))
+    (hDt : ∀ e < m, D (e + 1) = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => rk (e + 1)) (κ e))
+    (hκ : ∀ e < m, ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks (rk e) (rk (e + 1)) (κ e τ))
+    (hinv : ∀ e < m, cwee.theta_inv N0 d s (rk (e + 1) * rk e))
+    (A : ℕ → ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Bs : ℕ → ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (σT : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ) (WT : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ζ : ℕ → ℕ → ℂ)
+    (Gc Γ Kl : ℕ → ℕ → α → Prop) (one : ℕ → ℕ → α) (mul : ℕ → ℕ → α → α → α) (inv : ℕ → ℕ → α → α)
+    (hA0 : ∀ n < nL, ∀ b < rr n + 1, ∀ F : ℕ → ℕ → ℂ, ∀ k < C 0, ∀ y < D 0, A n 0 b F k y = complex.mul (cshv.sg (complex.of_real (pr n : ℝ)) complex.one b) (cmko.hk (D 0) 1 (fun _ => csof.mt (pr n) (rk 0) b) (fun _ => complex.one) (fun _ => σT n 0 b) (fun _ => WT n 0 b) F k y))
+    (hok : ∀ n < nL, ∀ e < m, ctws.lift_ok N0 d s (pr n) (wp n) (rk (e + 1)) (rk e) (κ e) D C aut R (A n) (rr n + 1) e (σT n e) (WT n e) (σT n (e + 1)) (WT n (e + 1))
+      (Bs n e) (xs e) (ζ n e) (Gc n e) (Γ n e) (Kl n e) (one n e) (mul n e) (inv n e))
+    (hμ : ∀ n < nL, ∀ e < m, v (chst.mu0 N0 d s pr wp rk n e) ≤ 1) (hl : ∀ n < nL, ∀ e < m, v (chst.lam0 N0 d s pr wp rk n e) ≤ 1) (hζ : ∀ n < nL, ∀ e < m, v (ζ n e) ≤ 1)
+    (s0 : ℕ → ℂ) (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hH : ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, A n 0 (rr n) φ = (fun k b => complex.mul (s0 n) (H n φ k b)))
+    (kap : ℕ → ℕ → ℂ) (zδ : ℕ → ℂ) (hkap : ∀ j < m, ∀ n < nL, complex.mul (kap j n) (complex.mul (cpow_nat (chtr.lp (ctws.lam1 N0 d s pr wp rk ζ n) (j + 1)) (rr n)) (s0 n)) = zδ n)
+    (hδ : ∀ j < m, ∀ n < nL, ∀ i < rr n + 1, v (complex.mul (kap j n) (cshv.sg (complex.of_real (pr n : ℝ)) complex.one i)) ≤ 1) :
+    ∃ c : ℕ → ℕ → ℕ → ℂ, (∀ j < m, ∀ n < nL, ∀ r < rr n + 1, v (c j n r) ≤ 1) ∧
+      ∀ j < m, ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+        cmko.hk (D (j + 1)) (rr n + 1) (fun i => csof.mt (pr n) (rk (j + 1)) i) (c j n) (σT n (j + 1)) (WT n (j + 1)) (ctch.chain D C aut R (ctws.twJ xs J) φ (j + 1)) l a =
+          complex.mul (zδ n) (ctch.chain D C aut R (ctws.twJ xs J) (H n φ) (j + 1) l a)
+  have hq : ∀ n < nL, ∀ e < m, v (chst.q0 pr n e) ≤ 1
+    intro n hn e he
+    unfold chst.q0
+    exact cpadic_place.nat_le_one p0 v hv (pr n)
+  have hl2 : ∀ n < nL, ∀ e < m, v (ctws.lam1 N0 d s pr wp rk ζ n e) ≤ 1
+    intro n hn e he
+    exact ctws.lam1_int N0 d s p0 v hv pr wp rk ζ n e (hl n hn e he) (hζ n hn e he)
+  have hAe : ∀ n < nL, ∀ e < m, ∀ b < rr n + 1, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A n e b F k y = complex.mul (cshv.sg (complex.of_real (pr n : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt (pr n) (rk e) b) (fun _ => complex.one) (fun _ => σT n e b) (fun _ => WT n e b) F k y)
+    intro n hn e he
+    by_cases h0 : e = 0
+    · rw [h0]
+      exact hA0 n hn
+    · have ex : ∃ e2 : ℕ, e = e2 + 1
+        use e - 1
+        omega
+      obtain ⟨e2, he2⟩ := ex
+      have he2m : e2 < m := by omega
+      rw [he2]
+      exact ctws.ok_hA N0 d s (pr n) (wp n) (rk (e2 + 1)) (rk e2) (κ e2) D C aut R (A n) (rr n + 1) e2 (σT n e2) (WT n e2) (σT n (e2 + 1)) (WT n (e2 + 1)) (Bs n e2) (xs e2) (ζ n e2) (Gc n e2) (Γ n e2) (Kl n e2) (one n e2) (mul n e2) (inv n e2) (hok n hn e2 he2m)
+  have hT : ∀ n < nL, ∀ e < m, chtr.stage D C aut R (ctws.twJ xs J) (A n) (fun e2 => chtr.th (chst.q0 pr n e2) (chst.mu0 N0 d s pr wp rk n e2) (chst.k0 rk n e2)) (ctws.lam1 N0 d s pr wp rk ζ n) (rr n + 1) e
+    intro n hn e he
+    have hQ : chtr.th (chst.q0 pr n e) (chst.mu0 N0 d s pr wp rk n e) (chst.k0 rk n e) = chtr.th (complex.of_real (pr n : ℝ)) (complex.mul (cpow_nat (complex.of_real (pr n : ℝ)) (rk e)) (csof.mu N0 d s (pr n) (wp n) (rk e))) (rk (e + 1) - rk e)
+      unfold chst.q0 chst.mu0 chst.k0
+      trivial
+    have hlam : chst.lam0 N0 d s pr wp rk n e = csof.lam N0 d s (pr n) (wp n) (rk (e + 1)) (rk e)
+      unfold chst.lam0
+      trivial
+    have hlam2 : ctws.lam1 N0 d s pr wp rk ζ n e = complex.mul (chst.lam0 N0 d s pr wp rk n e) (ζ n e)
+      unfold ctws.lam1
+      trivial
+    have hr := hrk e he
+    have hN : rk (e + 1) = rk e + (rk (e + 1) - rk e) := by omega
+    have key := ctws.stage_twisted (N0 := N0) (d := d) (s := s) (p := pr n) (N := rk (e + 1)) (n := rk e) (kk := rk (e + 1) - rk e) (hP := hP) (split := hsplit n hn) (w := wp n) (pw := hpw n hn)
+        (hn := hr.1) (hN := hN) (κ := κ e) (c := cc e) (D := D) (C := C) (aut := aut) (R := R) (J := J) (A := A n)
+        (Q := fun e2 => chtr.th (chst.q0 pr n e2) (chst.mu0 N0 d s pr wp rk n e2) (chst.k0 rk n e2)) (lam := chst.lam0 N0 d s pr wp rk n) (lam2 := ctws.lam1 N0 d s pr wp rk ζ n)
+        (K := rr n + 1) (e := e) (hQ := hQ) (hlam := hlam) (hJ := hJ e he) (σP := σT n e) (WP := WT n e) (σt := σT n (e + 1)) (Wt := WT n (e + 1)) (Bs := Bs n e) (xs := xs) (ζ := ζ n e)
+        (hlam2 := hlam2) (Gc := Gc n e) (Γ := Γ n e) (Kl := Kl n e) (one := one n e) (mul := mul n e) (inv := inv n e) (hok := hok n hn e he) (hAe := hAe n hn e he)
+        (hDs := hDs e he) (hDt := hDt e he) (hκ := hκ e he) (hinv := hinv e he)
+    exact key
+  have hA : ∀ n < nL, ∀ j < m, ∀ i < rr n + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), A n (j + 1) i ψ l a = complex.mul (cshv.sg (complex.of_real (pr n : ℝ)) complex.one i) (cmko.hk (D (j + 1)) 1 (fun _ => csof.mt (pr n) (rk (j + 1)) i) (fun _ => complex.one) (fun _ => σT n (j + 1) i) (fun _ => WT n (j + 1) i) ψ l a)
+    intro n hn j hj
+    exact ctws.ok_hA N0 d s (pr n) (wp n) (rk (j + 1)) (rk j) (κ j) D C aut R (A n) (rr n + 1) j (σT n j) (WT n j) (σT n (j + 1)) (WT n (j + 1)) (Bs n j) (xs j) (ζ n j) (Gc n j) (Γ n j) (Kl n j) (one n j) (mul n j) (inv n j) (hok n hn j hj)
+  exact chst.htr_all_of_stage p0 v hv D C aut R (ctws.twJ xs J) m nL rr A (chst.q0 pr) (chst.mu0 N0 d s pr wp rk) (ctws.lam1 N0 d s pr wp rk ζ) (chst.k0 rk) hq hμ hl2 hT
+      (fun n j i => csof.mt (pr n) (rk (j + 1)) i) (fun n j => σT n (j + 1)) (fun n j => WT n (j + 1)) (fun n j i => cshv.sg (complex.of_real (pr n : ℝ)) complex.one i) hA s0 H hH kap zδ hkap hδ
+
+#axioms ctws.htr_all
+
+-- ====================================================================================
+-- SECTION 6: TWISTED EXACT EQUIVARIANCE AT POINTS (THE SOURCE WEIGHT BECOMES 0) AND THE AUTOMORPHY OF A U(1) HECKE CHARACTER
+-- ====================================================================================
+
+-- On vectors: ρ_e(G) ξ = ∏_τ det(G_τ)^(e_τ) · ρ_0(G) ξ on the Schur range.
++ ctws.apply_shift (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (ew : ℕ → ℤ) (G : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (j : ℕ) (hj : j < schur.fam_dim nP (fun _ => n) κ) :
+    cmat.apply (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_rep_fam nP (fun _ => n) κ ew G) ξ j =
+      complex.mul (cwtq.dpow nP n ew G) (cmat.apply (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_rep_fam nP (fun _ => n) κ (fun _ => 0) G) ξ j)
+  have row : ∀ y < schur.fam_dim nP (fun _ => n) κ, schur.weyl_rep_fam nP (fun _ => n) κ ew G j y = (fun x y2 => complex.mul (cwtq.dpow nP n ew G) (schur.weyl_rep_fam nP (fun _ => n) κ (fun _ => 0) G x y2)) j y
+    intro y hy
+    exact ctws.wrf_shift nP n κ ew G j y hj hy
+  have same : ∀ y < schur.fam_dim nP (fun _ => n) κ, ξ y = ξ y
+    intro y hy
+    rfl
+  rw [ckgp.apply_congr (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_rep_fam nP (fun _ => n) κ ew G) _ ξ ξ j row same, ctws.apply_smul_mat]
+
+-- A matrix applied to a vector that agrees with c · u on the range is c times the matrix applied to u.
++ ctws.apply_vec_shift (D : ℕ) (M : ℕ → ℕ → ℂ) (v u : ℕ → ℂ) (c : ℂ) (a : ℕ) (h : ∀ j < D, v j = complex.mul c (u j)) :
+    cmat.apply D M v a = complex.mul c (cmat.apply D M u a)
+  have row : ∀ y < D, M a y = M a y
+    intro y hy
+    rfl
+  have vec : ∀ y < D, v y = (fun z => complex.mul c (u z)) y
+    intro y hy
+    exact h y hy
+  rw [ckgp.apply_congr D M M v (fun z => complex.mul c (u z)) a row vec, ctws.apply_smul]
+
+-- GOAL 2, `ctws.exact_twisted`: TWISTED EXACT SOURCE EQUIVARIANCE, WEIGHT 0.  Let xs be a twist of the source point with automorphy
+--   xs(γ g) = ∏_τ det Φ_τ(γ̄)^(e*_τ) · xs(g)   for rational unitary γ   (xs = χ ∘ det, χ a U(1) Hecke character of infinity type e*:
+--   χ_fin(det γ) = χ_∞(det γ)⁻¹ = ∏_τ τ(det γ)^(−e*_τ) = ∏_τ det Φ_τ(γ̄)^(e*_τ), `ctws.hecke_auto`).
+-- Then θ-invariance gives, for J' = xs · ccjd.Jm Φ:   J'(γ g, h) · ρ_0(Φ(γ̄)) = J'(g, h)   (unit 1, source weight 0).
++ ctws.exact_twisted (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (xs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (haut : ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) → cmat.is_unitary n cmat.id γ → ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g →
+      xs (ckgp.lmul n γ g) = complex.mul (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) (xs g)) :
+    ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) → cmat.is_unitary n cmat.id γ →
+    ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → ∀ ξ : ℕ → ℂ,
+    ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (fun x y => complex.mul (xs (ckgp.lmul n γ g)) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) h x y))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ) a =
+        cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (fun x y => complex.mul (xs g) (ccjd.Jm N0 d s N n κ c Φ g h x y)) ξ a
+  intro γ hγE hγu g h og oh ξ a ha
+  have ex := cxeq.exact_of_theta_inv N0 d s N n hP hNn κ hκ c hinv Φ hΦ
+  have e1 := ex γ hγE hγu g h og oh ξ a ha
+  have vec : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ j =
+        complex.mul (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ j)
+    intro j hj
+    exact ctws.apply_shift (euler_totient (cm_N1 N0 s)) n κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)) ξ j hj
+  have sh := ctws.apply_vec_shift (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) h)
+    (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ)
+    (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ)
+    (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) a vec
+  rw [sh] at e1
+  rw [ctws.apply_smul_mat, ctws.apply_smul_mat, ← e1, haut γ hγE hγu g og]
+  ring
+
+#axioms ctws.exact_twisted
+
+-- The pair form: J'(γ g, ε h) · ρ_0(Φ(γ̄)) = ρ_0(Φ(ε̄)) · J'(g, h)   (both weights 0, unit 1), J' = xs · ccjd.Jm Φ.
++ ctws.exact_pair_twisted (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (xs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (haut : ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) → cmat.is_unitary n cmat.id γ → ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g →
+      xs (ckgp.lmul n γ g) = complex.mul (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) (xs g))
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (γ ε : ℕ → ℕ → ℂ) (hγu : cmat.is_unitary n cmat.id γ) (hγE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hεu : cmat.is_unitary N cmat.id ε) (hεE : ∀ i < N, ∀ j < N, cm_field d (cm_N1 N0 s) (ε i j)) :
+    ∀ ξ : ℕ → ℂ, ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (fun x y => complex.mul (xs (ckgp.lmul n γ g)) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h) x y))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ) a =
+        cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε)))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (fun x y => complex.mul (xs g) (ccjd.Jm N0 d s N n κ c Φ g h x y)) ξ) a
+  intro ξ a ha
+  have e1 := cxeq.exact_pair N0 d s N n hP hNn κ hκ c hinv Φ hΦ g h og oh γ ε hγu hγE hεu hεE ξ a ha
+  have vec : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ j =
+        complex.mul (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ j)
+    intro j hj
+    exact ctws.apply_shift (euler_totient (cm_N1 N0 s)) n κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)) ξ j hj
+  have sh := ctws.apply_vec_shift (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h))
+    (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ)
+    (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ)
+    (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) a vec
+  rw [sh] at e1
+  have inner : cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (fun x y => complex.mul (xs g) (ccjd.Jm N0 d s N n κ c Φ g h x y)) ξ =
+      (fun x => complex.mul (xs g) (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h) ξ x))
+    funext x
+    exact ctws.apply_smul_mat (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h) (xs g) ξ x
+  rw [inner, ctws.apply_smul, ctws.apply_smul_mat, ← e1, haut γ hγE hγu g og]
+  ring
+
+#axioms ctws.exact_pair_twisted
+
+-- AUTOMORPHY OF A U(1) HECKE CHARACTER (the input `char_ok`/`haut` encodes): for u ∈ U(1)(E) and a family of places covering the
+-- ramification and the support of u, the product of the local components is the inverse infinity type,
+--   ∏_j ν_(w_j)(u) = ∏_τ τ(u)^(−e_τ)       (χ_fin(u) = χ_∞(u)⁻¹, from χ(u) = 1 on rational points).
++ ctws.hecke_auto (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hχ : checke_u1 E r J phi e C nu psi) (hcm : ccm_type E r J phi) (u : ℂ) (hu : cu1 E u) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_family E M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → (C v ∨ v u ≠ 1) → ∃ j < M, cplace_rel E v (w j)) :
+    cprod_c M (fun j => nu (w j) u) = cweight_prod r J phi (fun j => -(e j)) u
+  have rc := hχ.recip u hu M w hw hcov
+  have rc2 : complex.mul (cweight_prod r J phi e u) (cprod_c M (fun j => nu (w j) u)) = complex.one
+    rw [complex.mul_comm]
+    exact rc
+  rw [cweight_prod.neg E r J phi hcm e u hu]
+  exact (complex.inv_unique (cweight_prod r J phi e u) (cprod_c M (fun j => nu (w j) u)) rc2).symm
+
+#axioms ctws.hecke_auto
+
+-- ====================================================================================
+-- SECTION 7: THE RANK-1 EXAMPLE
+-- ====================================================================================
+
++ ctws.det_one (A : ℕ → ℕ → ℂ) : cmat.det 1 A = A 0 0
+  have h := cmat.det_succ_eq 0 A
+  have z : (0 : ℕ) + 1 = 1 := by omega
+  rw [z, ctch.csum_one, cmat.det_zero_eq] at h
+  rw [h]
+  unfold csign
+  have o : complex.mk 1 0 = complex.one := by rfl
+  rw [o, complex.mul_one, complex.one_mul]
+
+-- RANK-1 CHECK.  For n = 1 and the rational unitary δ = (u) (u ∈ E, u ū = 1) the automorphy factor of `ctws.char_ok` is
+--   ∏_τ det Φ_τ(δ̄)^(e_τ) = ∏_τ τ(u)‾^(e_τ) = ∏_τ τ(u)^(−e_τ) = χ_∞(u)⁻¹   (χ of infinity type e),
+-- i.e. exactly the finite part χ_fin(u) of a U(1) Hecke character of weight e (`ctws.hecke_auto`).
++ ctws.rank1_auto (N0 d s : ℕ) (hP : cm_params N0 d) (e : ℕ → ℤ) (u : ℂ) (hu : cm_field d (cm_N1 N0 s) u) :
+    cwtq.dpow (euler_totient (cm_N1 N0 s)) 1 e (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (fun _ _ => u))) =
+      cprod_c (euler_totient (cm_N1 N0 s)) (fun τ => cpow_int (complex.conj (ctp.emb d (cm_N1 N0 s) τ u)) (e τ))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  unfold cwtq.dpow
+  apply cprod_c.congr
+  intro τ hτ
+  rw [ctws.det_one]
+  have q : ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (fun _ _ => u)) τ 0 0 = ctp.emb d (cm_N1 N0 s) τ (complex.conj u) := by rfl
+  rw [q, clus.emb_conj d (cm_N1 N0 s) τ hF hτ u hu]
+
+#axioms ctws.rank1_auto
+
+-- For downstream consumers of the chain: one step of the TWISTED chain is the untwisted lift of the stage form rescaled by
+-- χ_j(R_j k) on each class:  C'_(j+1) φ = L_(J_j)(M_(χ_j) C'_j φ).
++ ctws.chain_succ_tw (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (xs : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (j : ℕ) :
+    ctch.chain D C aut R (ctws.twJ xs J) φ (j + 1) =
+      ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) (ctws.sc (fun k => xs j (R j k)) (ctch.chain D C aut R (ctws.twJ xs J) φ j))
+  rw [ctch.chain_succ, ctws.lift_tw_fun]
+
+#axioms ctws.chain_succ_tw

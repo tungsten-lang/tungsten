@@ -636,6 +636,7 @@ import modular.cm_exact_equivariance
 import modular.cm_split_operator_full
 import modular.cm_hecke_stage
 import modular.cm_lift_law
+import modular.cm_twisted_stage
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7681,3 +7682,17 @@ import algebra.projected_period_columns
 #axioms cllw.law_of_lifts
 #axioms cllw.law_of_Jm
 #axioms cllw.chain2_of_Jm
+#axioms ctws.lift_tw
+#axioms ctws.lift_smul
+#axioms ctws.stage_transfer
+#axioms ctws.patch_succ
+#axioms ctws.wrf_shift
+#axioms ctws.char_beta
+#axioms ctws.glue
+#axioms ctws.stage_twisted
+#axioms ctws.htr_all
+#axioms ctws.exact_twisted
+#axioms ctws.exact_pair_twisted
+#axioms ctws.hecke_auto
+#axioms ctws.rank1_auto
+#axioms ctws.chain_succ_tw

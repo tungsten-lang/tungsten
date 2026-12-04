@@ -627,6 +627,7 @@ import modular.cm_short_basis
 import modular.cm_split_weil_name
 import modular.cm_split_vacuum_sum
 import modular.cm_split_operator_transfer
+import modular.cm_short_basis_constants
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7550,3 +7551,11 @@ import algebra.projected_period_columns
 #axioms csot.stage_full
 #axioms csot.sg_shift
 #axioms csot.coeff_rank
+#axioms csbk.comb_ok_explicit
+#axioms csbk.det_abs_le
+#axioms csbk.det_lower
+#axioms csbk.hs_le
+#axioms csbk.coeff_ok_explicit
+#axioms csbk.class_count_gen
+#axioms csbk.class_count_explicit
+#axioms csbk.log_B_le

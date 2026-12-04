@@ -467,6 +467,7 @@ import algebra.galois_rep_attachment
 import algebra.adelic_reduction_cuspforms
 import algebra.gln_schur_hecke_l
 import algebra.curve_data_discrete_series
+import analysis.complex_gaussian_integral
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6978,3 +6979,22 @@ import algebra.projected_period_columns
 #axioms cds.three_lines_zero_density_step
 #axioms cds.aux_prime_cauchy_weight
 #axioms cds.polar_landau_abscissa_contradiction
+#axioms cgi.csqrt_re_pos
+#axioms cgi.csqrt_sq
+#axioms cgi.csqrt_ne_zero
+#axioms cgi.csqrt_of_real
+#axioms cgi.csqrt_norm_sq
+#axioms cgi.csqrt_unique_re_pos
+#axioms cgi.csqrt_deriv_im
+#axioms cgi.cint_eq_of_has_cint
+#axioms cgi.real_gauss_1d
+#axioms cgi.sq_gauss_eq_cexp
+#axioms cgi.squeezed_gauss_1d_bound
+#axioms cgi.squeezed_gauss_1d
+#axioms cgi.shift_gauss_eq_cexp
+#axioms cgi.complex_gauss_1d
+#axioms cgi.has_cint_const_mul
+#axioms cgi.cint_const_mul
+#axioms cgi.complex_gauss_1d_cexp
+#axioms cgi.complex_gauss_1d_fourier
+#axioms cgi.complex_gauss_1d_complete_sq

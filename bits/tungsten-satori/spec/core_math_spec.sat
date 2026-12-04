@@ -463,6 +463,7 @@ import algebra.endgame_heights_rows
 import algebra.filling_seesaw_columns
 import algebra.cohomology_shimura_lift
 import algebra.siegel_weil_rallis
+import algebra.galois_rep_attachment
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6927,3 +6928,14 @@ import algebra.projected_period_columns
 #axioms swr.descents_vanish_of_reflection_sum
 #axioms swr.eq_zero_of_hecke_poly_op_eq_zero
 #axioms swr.descents_vanish_add_planes
+#axioms gra.aeval_cocharacter_eq_zero
+#axioms gra.poly_kills_of_coprime_mul
+#axioms gra.spherical_compat_all_ranks
+#axioms gra.gluing_odd_rank_descent_rep
+#axioms gra.weak_base_change_attached_descent
+#axioms gra.avatar_compat_of_rank_one_twist
+#axioms gra.trace_hecke_on_good_eq
+#axioms gra.det_and_eigenpart_transfer_of_trace_eq
+#axioms gra.label_rigidity_from_parahoric
+#axioms gra.exists_common_hecke_rallis
+#axioms gra.seed_rep_hodge_tate_jumps_eq

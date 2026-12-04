@@ -408,6 +408,7 @@ import algebra.local_trace_comparison
 import algebra.minors_polar_and_exp
 import algebra.polynomial_fermat
 import algebra.positive_type_sieve
+import algebra.finfield_singular_minor
 import algebra.schur_weyl_module
 import algebra.shintani_lifting
 import algebra.smith_hecke
@@ -7317,3 +7318,7 @@ import algebra.projected_period_columns
 #axioms ckch.generated_zero
 #axioms ckch.theta_inv_every_rank
 #axioms ckch.kappa_one_of_theta_inv
+#axioms fsv.exists_prim_add_char
+#axioms fsv.sum_add_char_dot
+#axioms fsv.card_mul_sum_det_le
+#axioms fsv.exists_extend_basis_of_span_eq_top

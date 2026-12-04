@@ -1,0 +1,1558 @@
+-- Finite-Field Primitive Additive Characters, Concrete Positive-Type Singular-Minor
+-- Avoidance (`card_mul_sum_det_le`), and Finite-Dimensional Complex Basis Extension
+-- from a Spanning Set (`exists_extend_basis_of_span_eq_top`).
+--
+-- Ports the concrete finite-field and basis-extension engines of
+-- `New/Heights/OneDeterminant.lean` not already covered by `algebra.positive_type_sieve`
+-- (`pos_type.`) or `algebra.dyad_spread` (`cmat.` / `spread.`):
+--   * `fsv.exists_prim_add_char`, `fsv.sum_add_char_dot` (primitive additive character
+--     on any abstract `FinField` via `galg.exists_irred_basis` + abelian Schur `dim = 1`),
+--   * `fsv.card_mul_sum_det_le` (`New/Heights/OneDeterminant.lean:28-54`, concrete
+--     `FinField` + `fmat.det` + `FinGroup` singular-minor avoidance),
+--   * `fsv.exists_extend_basis_of_span_eq_top` (`New/Heights/OneDeterminant.lean:115-122`,
+--     extending `n` linearly independent vectors in `ℂ^d` to a basis from any spanning set).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import algebra.fin_group_characters
+import algebra.finite_field_lin_alg
+import number_theory.one_determinant
+
+-- ====================================================================================
+-- SECTION 1: FINITE-FIELD ADDITIVE CHARACTERS & POSITIVE-TYPE SINGULAR-MINOR AVOIDANCE
+-- (`New/Heights/OneDeterminant.lean:28-54`, `card_mul_sum_det_le`)
+-- ====================================================================================
+
+-- 1.1 Every finite field admits a primitive additive character `ψ : ℕ → ℂ`:
+--   ψ(0) = 1, ψ(a + b) = ψ(a) ψ(b), ψ(-a) = conj(ψ(a)), |ψ(a)|² = 1,
+--   and for every c ≠ 0, ∑_{x < q} ψ(c · x) = 0.
+
+def fsv.is_prim_add_char (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (ψ : ℕ → ℂ) : Prop :=
+  ψ 0 = complex.one ∧
+  (∀ a < q, ∀ b < q, ψ (fadd a b) = complex.mul (ψ a) (ψ b)) ∧
+  (∀ a < q, ψ (fneg a) = complex.conj (ψ a)) ∧
+  (∀ a < q, complex.norm_sq (ψ a) = 1) ∧
+  (∀ c < q, c ≠ 0 → csum q (fun x => ψ (fmul c x)) = complex.zero)
+
+private theorem fsv_csum_one (f : ℕ → ℂ) : csum 1 f = f 0 := by
+  have h1 : (1 : ℕ) = 0 + 1 := by omega
+  rw [h1, csum.succ, csum.zero]; ring
+
+private theorem fsv_mod_of_lt (a q : ℕ) (ha : a < q) : a % q = a := by
+  have hu := div_mod_unique.nat a q 0 a (by ring) ha
+  exact hu.2.symm
+
+private theorem fsv_nat_rpos (k : ℕ) (hk : 0 < k) : (0 : ℝ) < (k : ℝ) := by
+  have hk' : k = (k - 1) + 1 := by omega
+  rw [hk', cast_add.real, cast_one.real]
+  linarith [cast_nonneg.real (k - 1)]
+
+private theorem fsv_sum_zero (K : ℕ) : (∑ _ < K, (0 : ℝ)) = 0 := by
+  induction K with t iht
+  · exact sum_below_zero _
+  · rw [succ_eq_add_one.nat, sum_below_succ, iht]; ring
+
+private theorem fsv_sum_le (K : ℕ) (f g : ℕ → ℝ) (h : ∀ i < K, f i ≤ g i) :
+    (∑ i < K, f i) ≤ ∑ i < K, g i := by
+  induction K with h r ihr h
+  · rw [sum_below_zero, sum_below_zero]; linarith
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ, sum_below_succ]
+    linarith [ihr (fun i hi => h i (by omega)), h r (by omega)]
+
+private theorem fsv_sum_congr (K : ℕ) (f g : ℕ → ℝ) (h : ∀ i < K, f i = g i) :
+    (∑ i < K, f i) = ∑ i < K, g i := by
+  induction K with h r ihr h
+  · rw [sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ, sum_below_succ, ihr (fun i hi => h i (by omega)), h r (by omega)]
+
+private theorem fsv_sum_add (K : ℕ) (f g : ℕ → ℝ) :
+    (∑ i < K, (f i + g i)) = (∑ i < K, f i) + (∑ i < K, g i) := by
+  induction K with r ihr
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ihr]; ring
+
+private theorem fsv_sum_sub (K : ℕ) (f g : ℕ → ℝ) :
+    (∑ i < K, (f i - g i)) = (∑ i < K, f i) - (∑ i < K, g i) := by
+  induction K with r ihr
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ihr]; ring
+
+private theorem fsv_sum_swap (M N : ℕ) (F : ℕ → ℕ → ℝ) :
+    (∑ i < M, ∑ j < N, F i j) = ∑ j < N, ∑ i < M, F i j := by
+  induction M with r ihr
+  · rw [sum_below_zero]
+    have hz : (∑ j < N, ∑ i < 0, F i j) = 0 := by
+      induction N with s ihs
+      · exact sum_below_zero _
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_zero, ihs]; ring
+    exact hz.symm
+  · rw [succ_eq_add_one.nat, sum_below_succ, ihr]
+    have hcon : (∑ j < N, ∑ i < r + 1, F i j) = ∑ j < N, ((∑ i < r, F i j) + F r j) := by
+      apply fsv_sum_congr; intro j _; exact sum_below_succ _ _
+    rw [hcon, fsv_sum_add]
+
+theorem fsv.exists_prim_add_char (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
+    (hf : FinField q fadd fneg fmul finv) :
+    ∃ ψ : ℕ → ℂ, fsv.is_prim_add_char q fadd fneg fmul ψ := by
+  have hq2 : 2 ≤ q := hf.two_le
+  have hq0 : 0 < q := by omega
+  have h1q : 1 < q := by omega
+  have hadd_grp : FinGroup q 0 fadd fneg :=
+    ⟨hq0, hf.add_lt, hf.neg_lt, hf.add_assoc, hf.zero_add,
+     fun a ha => FinField.add_zero q fadd fneg fmul finv hf a ha,
+     hf.neg_add,
+     fun a ha => FinField.add_neg q fadd fneg fmul finv hf a ha⟩
+  obtain ⟨M, dims, reps, hirr, _, hexp, _⟩ := galg.exists_irred_basis q 0 fadd fneg hadd_grp
+  -- Every irreducible representation of the abelian group `(𝔽_q, +)` has dimension 1:
+  have hdim1 : ∀ i < M, dims i = 1 := by
+    intro i hi
+    have hρ := hirr i hi
+    have hsc : ∀ a < q, ∃ c : ℂ, ∀ r < dims i, ∀ s < dims i, reps i a r s = complex.mul c (cmat.id r s) := by
+      intro a ha
+      apply hρ.2.2 (reps i a)
+      intro g hg r hr s hs
+      rw [← hρ.1.1.map_mul a ha g hg r hr s hs, hf.add_comm a ha g hg, hρ.1.1.map_mul g hg a ha r hr s hs]
+    by_contra hne
+    have hd2 : 2 ≤ dims i := by have := hρ.2.1; omega
+    let E00 : ℕ → ℕ → ℂ := fun r s => if r = 0 ∧ s = 0 then complex.one else complex.zero
+    have hE00_comm : ∀ g < q, ∀ r < dims i, ∀ s < dims i,
+        cmat.mul (dims i) E00 (reps i g) r s = cmat.mul (dims i) (reps i g) E00 r s := by
+      intro g hg r hr s hs
+      obtain ⟨c, hc⟩ := hsc g hg
+      have hL : cmat.mul (dims i) E00 (reps i g) r s = complex.mul c (E00 r s) := by
+        unfold cmat.mul
+        have hcon : ∀ k < dims i, complex.mul (E00 r k) (reps i g k s) = if k = s then complex.mul c (E00 r s) else complex.zero := by
+          intro k hk; rw [hc k hk s hs]; unfold cmat.id
+          by_cases hks : k = s
+          · rw [if_pos hks, if_pos hks, hks]; ring
+          · rw [if_neg hks, if_neg hks]; ring
+        rw [csum.congr (dims i) _ _ hcon, csum.single (dims i) s _ hs]
+      have hR : cmat.mul (dims i) (reps i g) E00 r s = complex.mul c (E00 r s) := by
+        unfold cmat.mul
+        have hcon : ∀ k < dims i, complex.mul (reps i g r k) (E00 k s) = if k = r then complex.mul c (E00 r s) else complex.zero := by
+          intro k hk; rw [hc r hr k hk]; unfold cmat.id
+          by_cases hkr : k = r
+          · rw [if_pos hkr, if_pos hkr.symm, hkr]; ring
+          · rw [if_neg hkr, if_neg (by omega)]; ring
+        rw [csum.congr (dims i) _ _ hcon, csum.single (dims i) r _ hr]
+      rw [hL, hR]
+    obtain ⟨c, hc⟩ := hρ.2.2 E00 hE00_comm
+    have h00 := hc 0 (by omega) 0 (by omega)
+    have h11 := hc 1 (by omega) 1 (by omega)
+    rw [E00_def] at h00 h11; unfold cmat.id at h00 h11
+    have h00' : complex.one = complex.mul c complex.one := by simpa using h00
+    have h11' : complex.zero = complex.mul c complex.one := by simpa using h11
+    rw [← h00'] at h11'; exact complex.one_ne_zero h11'.symm
+  -- Some `i < M` must have nontrivial character (otherwise `δ_0` would be constant):
+  have hex_nt : ∃ i < M, ∃ a < q, reps i a 0 0 ≠ complex.one := by
+    by_contra hall
+    let δ0 : ℕ → ℂ := fun x => if x = 0 then complex.one else complex.zero
+    have hδ0_cl : galg.is_class_fn q fadd fneg δ0 := by
+      intro a ha b hb; rw [δ0_def]
+      have hconj : fadd (fadd a b) (fneg a) = b := by
+        rw [hf.add_comm a ha b hb, hf.add_assoc b hb a ha (fneg a) (hf.neg_lt a ha),
+            FinField.add_neg q fadd fneg fmul finv hf a ha,
+            FinField.add_zero q fadd fneg fmul finv hf b hb]
+      rw [hconj]
+    have hch1 : ∀ i < M, ∀ x < q, galg.char (dims i) (reps i) x = complex.one := by
+      intro i hi x hx
+      unfold galg.char cmat.trace; rw [hdim1 i hi, fsv_csum_one]
+      by_contra hne; exact hall ⟨i, hi, x, hx, hne⟩
+    have h0 := hexp δ0 hδ0_cl 0 hq0
+    have h1 := hexp δ0 hδ0_cl 1 h1q
+    have hsum_eq : csum M (fun i => complex.mul (galg.class_inner q (galg.char (dims i) (reps i)) δ0) (galg.char (dims i) (reps i) 0))
+        = csum M (fun i => complex.mul (galg.class_inner q (galg.char (dims i) (reps i)) δ0) (galg.char (dims i) (reps i) 1)) := by
+      apply csum.congr; intro i hi
+      rw [hch1 i hi 0 hq0, hch1 i hi 1 h1q]
+    rw [hsum_eq, ← h1] at h0
+    rw [δ0_def] at h0
+    have h10 : ¬ ((1 : ℕ) = 0) := by omega
+    rw [if_pos (by rfl : (0 : ℕ) = 0), if_neg h10] at h0
+    exact complex.one_ne_zero h0
+  obtain ⟨i, hi, a0, ha0_lt, ha0_ne⟩ := hex_nt
+  let ψ : ℕ → ℂ := fun x => reps i x 0 0
+  have hd : dims i = 1 := hdim1 i hi
+  have hρ := (hirr i hi).1
+  have hψ0 : ψ 0 = complex.one := by
+    rw [ψ_def]; have h := hρ.1.map_one 0 (by omega) 0 (by omega); unfold cmat.id at h; simpa using h
+  have hψ_add : ∀ a < q, ∀ b < q, ψ (fadd a b) = complex.mul (ψ a) (ψ b) := by
+    intro a ha b hb; rw [ψ_def]
+    have h := hρ.1.map_mul a ha b hb 0 (by omega) 0 (by omega)
+    unfold cmat.mul at h; rw [hd, fsv_csum_one] at h; exact h
+  have hψ_neg : ∀ a < q, ψ (fneg a) = complex.conj (ψ a) := by
+    intro a ha; rw [ψ_def]
+    have h := galg.unitary_rep_inv_eq_adj q 0 fadd fneg (dims i) hadd_grp (reps i) hρ a ha 0 (by omega) 0 (by omega)
+    unfold cmat.adj at h; exact h
+  have hψ_nsq : ∀ a < q, complex.norm_sq (ψ a) = 1 := by
+    intro a ha
+    have h1 : complex.mul (ψ a) (complex.conj (ψ a)) = complex.one := by
+      rw [← hψ_neg a ha, ← hψ_add a ha (fneg a) (hf.neg_lt a ha), FinField.add_neg q fadd fneg fmul finv hf a ha, hψ0]
+    rw [complex.mul_conj] at h1
+    have hre : complex.re (complex.of_real (complex.norm_sq (ψ a))) = complex.re complex.one := by rw [h1]
+    unfold complex.of_real complex.one at hre; simp at hre; exact hre
+  have hψ_sum : ∀ c < q, c ≠ 0 → csum q (fun x => ψ (fmul c x)) = complex.zero := by
+    intro c hc hc0
+    let y0 : ℕ := fmul (finv c) a0
+    have hy0_lt : y0 < q := by rw [y0_def]; exact hf.mul_lt (finv c) (hf.inv_lt c hc) a0 ha0_lt
+    have hcy0 : fmul c y0 = a0 := by
+      rw [y0_def, ← hf.mul_assoc c hc (finv c) (hf.inv_lt c hc) a0 ha0_lt, hf.mul_inv c hc hc0, hf.one_mul a0 ha0_lt]
+    -- Shift `x ↦ fadd x y0` in the sum: `ψ(a0) · S = S`:
+    let S := csum q (fun x => ψ (fmul c x))
+    have hshift : complex.mul (ψ a0) S = S := by
+      rw [S_def, ← csum.scale_left]
+      have hcon : ∀ x < q, complex.mul (ψ a0) (ψ (fmul c x)) = ψ (fmul c (fadd y0 x)) := by
+        intro x hx
+        rw [hf.left_distrib c hc y0 hy0_lt x hx, hcy0, hψ_add a0 ha0_lt (fmul c x) (hf.mul_lt c hc x hx)]
+      rw [csum.congr q _ _ hcon]
+      apply csum.bij q (fun x => fadd y0 x) (fun x => fadd (fneg y0) x) (fun z => ψ (fmul c z))
+      · intro x hx; exact hf.add_lt y0 hy0_lt x hx
+      · intro x hx; exact hf.add_lt (fneg y0) (hf.neg_lt y0 hy0_lt) x hx
+      · intro x hx; rw [← hf.add_assoc (fneg y0) (hf.neg_lt y0 hy0_lt) y0 hy0_lt x hx, hf.neg_add y0 hy0_lt, hf.zero_add x hx]
+      · intro x hx; rw [← hf.add_assoc y0 hy0_lt (fneg y0) (hf.neg_lt y0 hy0_lt) x hx, FinField.add_neg q fadd fneg fmul finv hf y0 hy0_lt, hf.zero_add x hx]
+    have hfac : complex.mul (complex.sub (ψ a0) complex.one) S = complex.zero := by
+      have hr : complex.mul (complex.sub (ψ a0) complex.one) S = complex.sub (complex.mul (ψ a0) S) S := by ring
+      rw [hr, hshift]; ring
+    have hne : complex.sub (ψ a0) complex.one ≠ complex.zero := by
+      intro h0; apply ha0_ne
+      have hr : ψ a0 = complex.add (complex.sub (ψ a0) complex.one) complex.one := by ring
+      rw [ψ_def] at hr h0; rw [hr, h0]; ring
+    have hinv := complex.inv_mul_cancel (complex.sub (ψ a0) complex.one) hne
+    rw [← S_def]
+    calc S = complex.mul complex.one S := by ring
+      _ = complex.mul (complex.mul (complex.inv (complex.sub (ψ a0) complex.one)) (complex.sub (ψ a0) complex.one)) S := by rw [hinv]
+      _ = complex.mul (complex.inv (complex.sub (ψ a0) complex.one)) (complex.mul (complex.sub (ψ a0) complex.one) S) := by ring
+      _ = complex.zero := by rw [hfac]; ring
+  exact ⟨ψ, hψ0, hψ_add, hψ_neg, hψ_nsq, hψ_sum⟩
+
+-- 1.2 Additive character orthogonality over `k^m` (`fvec.dot` & `fvec.decode`):
+--   ∑_{z < q^m} ψ(⟨u, decode z⟩) = if (∀ i < m, u i = 0) then q^m else 0.
+
+private theorem fsv_decode_split (q d a r : ℕ) (hq : 0 < q) (ha : a < q) (hr : r < q ^ d) :
+    ff.base_decode q (a * q ^ d + r) d = a ∧
+    (∀ i < d, ff.base_decode q (a * q ^ d + r) i = ff.base_decode q r i) := by
+  have hqd_pos : 0 < q ^ d := pow_pos.nat q d hq
+  constructor
+  · unfold ff.base_decode
+    have hu := div_mod_unique.nat (a * q ^ d + r) (q ^ d) a r (by ring) hr
+    rw [← hu.1, fsv_mod_of_lt a q ha]
+  · intro i hi
+    unfold ff.base_decode
+    have hdiv_d : q ^ d = q ^ (d - i) * q ^ i := by
+      rw [← pow_add.nat]; congr 1; omega
+    have hsplit : q ^ (d - i) = q * q ^ (d - i - 1) := by
+      let t : ℕ := d - i - 1
+      rw [← t_def]
+      have h1 : d - i = t + 1 := by rw [t_def]; omega
+      rw [h1, pow_succ.nat]; ring
+    have hqi_pos : 0 < q ^ i := pow_pos.nat q i hq
+    have hdm_eq : a * q ^ d + r = q ^ i * (a * q ^ (d - i) + r / q ^ i) + r % q ^ i := by
+      have hdm := div_add_mod.nat r (q ^ i)
+      have h1 : q ^ i * (a * q ^ (d - i) + r / q ^ i) + r % q ^ i = a * (q ^ (d - i) * q ^ i) + (q ^ i * (r / q ^ i) + r % q ^ i) := by ring
+      rw [h1, ← hdiv_d, hdm]
+    have hu := div_mod_unique.nat (a * q ^ d + r) (q ^ i) (a * q ^ (d - i) + r / q ^ i) (r % q ^ i) hdm_eq (mod_lt.nat r (q ^ i) hqi_pos)
+    rw [← hu.1, hsplit]
+    have hrew : a * (q * q ^ (d - i - 1)) + r / q ^ i = (a * q ^ (d - i - 1)) * q + r / q ^ i := by ring
+    rw [hrew]
+    have hmod_add : ∀ (x y : ℕ), (x * q + y) % q = y % q := by
+      intro x y
+      have hdm := div_add_mod.nat y q
+      have h2 : x * q + y = q * (x + y / q) + y % q := by
+        have h1 : q * (x + y / q) + y % q = x * q + (q * (y / q) + y % q) := by ring
+        rw [h1, hdm]
+      have hu2 := div_mod_unique.nat (x * q + y) q (x + y / q) (y % q) h2 (mod_lt.nat y q hq)
+      exact hu2.2.symm
+    exact hmod_add (a * q ^ (d - i - 1)) (r / q ^ i)
+
+private theorem fsv_csum_add_len (m k : ℕ) (f : ℕ → ℂ) :
+    csum (m + k) f = complex.add (csum m f) (csum k (fun j => f (m + j))) := by
+  induction k with r ihr
+  · have hz : m + 0 = m := by omega
+    rw [hz, csum.zero]; ring
+  · have hs : m + succ r = succ (m + r) := by rw [succ_eq_add_one.nat]; omega
+    rw [hs, succ_eq_add_one.nat, succ_eq_add_one.nat, csum.succ, csum.succ, ihr]; ring
+
+private theorem fsv_csum_rect (A B : ℕ) (f : ℕ → ℂ) :
+    csum (A * B) f = csum A (fun a => csum B (fun r => f (a * B + r))) := by
+  induction A with k ihk
+  · have hz : 0 * B = 0 := by omega
+    rw [hz, csum.zero, csum.zero]
+  · have hs : succ k * B = k * B + B := by rw [succ_eq_add_one.nat]; ring
+    rw [hs, succ_eq_add_one.nat, fsv_csum_add_len, csum.succ, ihk]
+
+theorem fsv.sum_add_char_dot (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
+    (hf : FinField q fadd fneg fmul finv) (ψ : ℕ → ℂ) (hψ : fsv.is_prim_add_char q fadd fneg fmul ψ)
+    (m : ℕ) (u : ℕ → ℕ) (hu : fvec.valid q m u) :
+    csum (q ^ m) (fun z => ψ (fvec.dot fadd fmul m u (fvec.decode q m z))) =
+      if (∀ i < m, u i = 0) then complex.of_real ((q ^ m : ℕ) : ℝ) else complex.zero := by
+  have hq0 : 0 < q := by have := hf.two_le; omega
+  induction m with hu r ihr hu
+  · rw [pow_zero.nat, fsv_csum_one]
+    have h0 : ∀ i < 0, u i = 0 := by intro i hi; omega
+    rw [if_pos h0]; unfold fvec.dot; rw [ff.sum.zero, hψ.1, complex.of_real_one]
+  · rw [succ_eq_add_one.nat] at hu ⊢
+    have hpow : q ^ (r + 1) = q * q ^ r := by rw [pow_succ.nat]; ring
+    rw [hpow, fsv_csum_rect q (q ^ r)]
+    have hinner : ∀ a < q,
+        csum (q ^ r) (fun z => ψ (fvec.dot fadd fmul (r + 1) u (fvec.decode q (r + 1) (a * q ^ r + z))))
+        = complex.mul (ψ (fmul (u r) a)) (csum (q ^ r) (fun z => ψ (fvec.dot fadd fmul r u (fvec.decode q r z)))) := by
+      intro a ha
+      rw [← csum.scale_left]
+      apply csum.congr; intro z hz
+      have hsp := fsv_decode_split q r a z hq0 ha hz
+      unfold fvec.dot; rw [ff.sum.succ]
+      have htop : fvec.decode q (r + 1) (a * q ^ r + z) r = a := by
+        unfold fvec.decode; rw [if_pos (by omega)]; exact hsp.1
+      have hlo : ff.sum fadd r (fun i => fmul (u i) (fvec.decode q (r + 1) (a * q ^ r + z) i))
+          = ff.sum fadd r (fun i => fmul (u i) (fvec.decode q r z i)) := by
+        apply FinField.sum_congr; intro i hi
+        unfold fvec.decode; rw [if_pos (by omega), if_pos hi, hsp.2 i hi]
+      rw [htop, hlo]
+      have hlt_lo : ff.sum fadd r (fun i => fmul (u i) (fvec.decode q r z i)) < q := by
+        apply FinField.sum_lt q fadd fneg fmul finv hf r
+        intro i hi; exact hf.mul_lt _ (hu i (by omega)) _ (fvec.decode_valid q r z hq0 i hi)
+      have hlt_hi : fmul (u r) a < q := hf.mul_lt _ (hu r (by omega)) a ha
+      rw [hψ.2.1 _ hlt_lo _ hlt_hi]; ring
+    rw [csum.congr q _ _ hinner, csum.scale_right]
+    rw [ihr (fun i hi => hu i (by omega))]
+    by_cases hall : ∀ i < r + 1, u i = 0
+    · have hr0 : ∀ i < r, u i = 0 := fun i hi => hall i (by omega)
+      have hur0 : u r = 0 := hall r (by omega)
+      rw [if_pos hall, if_pos hr0, hur0]
+      have hconst : ∀ a < q, ψ (fmul 0 a) = complex.one := by
+        intro a ha; rw [FinField.zero_mul q fadd fneg fmul finv hf a ha, hψ.1]
+      rw [csum.congr q _ _ hconst, csum.const]
+      unfold complex.smul complex.one complex.of_real; apply complex.ext <;> simp <;> ring
+    · rw [if_neg hall]
+      by_cases hur0 : u r = 0
+      · have hnr : ¬ (∀ i < r, u i = 0) := by
+          intro h; apply hall; intro i hi
+          by_cases hir : i < r
+          · exact h i hir
+          · have : i = r := by omega
+            rw [this]; exact hur0
+        rw [if_neg hnr, complex.mul_zero]
+      · rw [hψ.2.2.2.2 (u r) (hu r (by omega)) hur0, complex.zero_mul]
+
+-- 1.3 Rectangular finite-field matrix application & transpose/bilinear helpers:
+
+def fsv.apply_rect (fadd fmul : ℕ → ℕ → ℕ) (m : ℕ) (A : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (i : ℕ) : ℕ :=
+  ff.sum fadd m (fun j => fmul (A i j) (v j))
+
+def fsv.mul_rect (fadd fmul : ℕ → ℕ → ℕ) (k : ℕ) (A B : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ :=
+  ff.sum fadd k (fun r => fmul (A i r) (B r j))
+
+private theorem fsv_apply_rect_valid (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n m : ℕ) (A : ℕ → ℕ → ℕ) (hA : ∀ i < n, ∀ j < m, A i j < q) (v : ℕ → ℕ) (hv : fvec.valid q m v) :
+    fvec.valid q n (fsv.apply_rect fadd fmul m A v) := by
+  intro i hi; unfold fsv.apply_rect
+  apply FinField.sum_lt q fadd fneg fmul finv hf m
+  intro j hj; exact hf.mul_lt (A i j) (hA i hi j hj) (v j) (hv j hj)
+
+private theorem fsv_dot_apply_rect (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n m : ℕ) (A1 : ℕ → ℕ → ℕ) (hA1 : ∀ i < n, ∀ j < m, A1 i j < q)
+    (P : ℕ → ℕ → ℕ) (hP : fmat.valid q n P)
+    (A0 : ℕ → ℕ → ℕ) (hA0 : ∀ i < n, ∀ j < m, A0 i j < q)
+    (y v : ℕ → ℕ) (hy : fvec.valid q m y) (hv : fvec.valid q m v) :
+    fvec.dot fadd fmul m y (fmat.apply fadd fmul m (fsv.mul_rect fadd fmul n (fmat.transpose A1) (fsv.mul_rect fadd fmul n P A0)) v)
+      = fvec.dot fadd fmul n (fsv.apply_rect fadd fmul m A1 y) (fmat.apply fadd fmul n P (fsv.apply_rect fadd fmul m A0 v)) := by
+  have hPA0 : ∀ r < n, ∀ c < m, fsv.mul_rect fadd fmul n P A0 r c < q := by
+    intro r hr c hc; unfold fsv.mul_rect
+    apply FinField.sum_lt q fadd fneg fmul finv hf n
+    intro k hk; exact hf.mul_lt (P r k) (hP r hr k hk) (A0 k c) (hA0 k hk c hc)
+  have hPA0_lt : ∀ r < n, ∀ c < m, ff.sum fadd n (fun k => fmul (P r k) (A0 k c)) < q := hPA0
+  -- Expand LHS = ∑_{j<m} y_j ∑_{c<m} (∑_{r<n} A1_{rj} (PA0)_{rc}) v_c
+  --            = ∑_{r<n} (∑_{j<m} A1_{rj} y_j) (∑_{c<m} (PA0)_{rc} v_c):
+  have hL : fvec.dot fadd fmul m y (fmat.apply fadd fmul m (fsv.mul_rect fadd fmul n (fmat.transpose A1) (fsv.mul_rect fadd fmul n P A0)) v)
+      = fvec.dot fadd fmul n (fsv.apply_rect fadd fmul m A1 y) (fsv.apply_rect fadd fmul m (fsv.mul_rect fadd fmul n P A0) v) := by
+    unfold fvec.dot fmat.apply fsv.mul_rect fmat.transpose rmat.transpose fsv.apply_rect
+    have h1 : ff.sum fadd m (fun j => fmul (y j) (ff.sum fadd m (fun c => fmul (ff.sum fadd n (fun r => fmul (A1 r j) (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))))) (v c))))
+        = ff.sum fadd m (fun j => ff.sum fadd m (fun c => ff.sum fadd n (fun r => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))))) := by
+      apply FinField.sum_congr; intro j hj
+      have hlt_c : ∀ c < m, fmul (ff.sum fadd n (fun r => fmul (A1 r j) (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))))) (v c) < q := by
+        intro c hc
+        have hlt_r : ff.sum fadd n (fun r => fmul (A1 r j) (ff.sum fadd n (fun k => fmul (P r k) (A0 k c)))) < q := by
+          apply FinField.sum_lt q fadd fneg fmul finv hf n
+          intro r hr; exact hf.mul_lt _ (hA1 r hr j hj) _ (hPA0_lt r hr c hc)
+        exact hf.mul_lt _ hlt_r _ (hv c hc)
+      rw [FinField.sum_mul_left q fadd fneg fmul finv hf (y j) (hy j hj) m _ hlt_c]
+      apply FinField.sum_congr; intro c hc
+      have hlt_r1 : ∀ r < n, fmul (A1 r j) (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) < q :=
+        fun r hr => hf.mul_lt _ (hA1 r hr j hj) _ (hPA0_lt r hr c hc)
+      rw [FinField.sum_mul_right q fadd fneg fmul finv hf (v c) (hv c hc) n _ hlt_r1]
+      have hlt_r2 : ∀ r < n, fmul (fmul (A1 r j) (ff.sum fadd n (fun k => fmul (P r k) (A0 k c)))) (v c) < q :=
+        fun r hr => hf.mul_lt _ (hlt_r1 r hr) _ (hv c hc)
+      rw [FinField.sum_mul_left q fadd fneg fmul finv hf (y j) (hy j hj) n _ hlt_r2]
+      apply FinField.sum_congr; intro r hr
+      have ha := hA1 r hr j hj; have hp := hPA0_lt r hr c hc; have hyj := hy j hj; have hvc := hv c hc
+      rw [← hf.mul_assoc _ hyj _ (hf.mul_lt _ ha _ hp) _ hvc,
+          ← hf.mul_assoc _ hyj _ ha _ hp, hf.mul_comm _ hyj _ ha,
+          hf.mul_assoc _ (hf.mul_lt _ ha _ hyj) _ hp _ hvc]
+    have h2 : ff.sum fadd n (fun r => fmul (ff.sum fadd m (fun j => fmul (A1 r j) (y j))) (ff.sum fadd m (fun c => fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))))
+        = ff.sum fadd m (fun j => ff.sum fadd m (fun c => ff.sum fadd n (fun r => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))))) := by
+      have hs1 : ff.sum fadd n (fun r => fmul (ff.sum fadd m (fun j => fmul (A1 r j) (y j))) (ff.sum fadd m (fun c => fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))))
+          = ff.sum fadd n (fun r => ff.sum fadd m (fun j => ff.sum fadd m (fun c => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))))) := by
+        apply FinField.sum_congr; intro r hr
+        have hlt_c2 : ff.sum fadd m (fun c => fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c)) < q := by
+          apply FinField.sum_lt q fadd fneg fmul finv hf m
+          intro c hc; exact hf.mul_lt _ (hPA0_lt r hr c hc) _ (hv c hc)
+        have hlt_j2 : ∀ j < m, fmul (A1 r j) (y j) < q := fun j hj => hf.mul_lt _ (hA1 r hr j hj) _ (hy j hj)
+        rw [FinField.sum_mul_right q fadd fneg fmul finv hf _ hlt_c2 m _ hlt_j2]
+        apply FinField.sum_congr; intro j hj
+        have hlt_c3 : ∀ c < m, fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c) < q :=
+          fun c hc => hf.mul_lt _ (hPA0_lt r hr c hc) _ (hv c hc)
+        rw [FinField.sum_mul_left q fadd fneg fmul finv hf _ (hlt_j2 j hj) m _ hlt_c3]
+      have hsw1 : ∀ r < n, ∀ j < m, ff.sum fadd m (fun c => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))) < q := by
+        intro r hr j hj; apply FinField.sum_lt q fadd fneg fmul finv hf m
+        intro c hc; exact hf.mul_lt _ (hf.mul_lt _ (hA1 r hr j hj) _ (hy j hj)) _ (hf.mul_lt _ (hPA0_lt r hr c hc) _ (hv c hc))
+      rw [hs1, FinField.sum_swap q fadd fneg fmul finv hf n m (fun r j => ff.sum fadd m (fun c => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c)))) hsw1]
+      apply FinField.sum_congr; intro j hj
+      have hsw2 : ∀ r < n, ∀ c < m, fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c)) < q :=
+        fun r hr c hc => hf.mul_lt _ (hf.mul_lt _ (hA1 r hr j hj) _ (hy j hj)) _ (hf.mul_lt _ (hPA0_lt r hr c hc) _ (hv c hc))
+      exact FinField.sum_swap q fadd fneg fmul finv hf n m (fun r c => fmul (fmul (A1 r j) (y j)) (fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))) hsw2
+    rw [h1, ← h2]
+  -- Also `(PA0) v = P (A0 v)` componentwise on `< n`:
+  have hR : ∀ r < n, fsv.apply_rect fadd fmul m (fsv.mul_rect fadd fmul n P A0) v r = fmat.apply fadd fmul n P (fsv.apply_rect fadd fmul m A0 v) r := by
+    intro r hr; unfold fsv.apply_rect fsv.mul_rect fmat.apply
+    have h1 : ff.sum fadd m (fun c => fmul (ff.sum fadd n (fun k => fmul (P r k) (A0 k c))) (v c))
+        = ff.sum fadd m (fun c => ff.sum fadd n (fun k => fmul (P r k) (fmul (A0 k c) (v c)))) := by
+      apply FinField.sum_congr; intro c hc
+      have hlt_k : ∀ k < n, fmul (P r k) (A0 k c) < q := fun k hk => hf.mul_lt _ (hP r hr k hk) _ (hA0 k hk c hc)
+      rw [FinField.sum_mul_right q fadd fneg fmul finv hf (v c) (hv c hc) n _ hlt_k]
+      apply FinField.sum_congr; intro k hk
+      exact hf.mul_assoc _ (hP r hr k hk) _ (hA0 k hk c hc) _ (hv c hc)
+    have hsw3 : ∀ c < m, ∀ k < n, fmul (P r k) (fmul (A0 k c) (v c)) < q :=
+      fun c hc k hk => hf.mul_lt _ (hP r hr k hk) _ (hf.mul_lt _ (hA0 k hk c hc) _ (hv c hc))
+    rw [h1, FinField.sum_swap q fadd fneg fmul finv hf m n (fun c k => fmul (P r k) (fmul (A0 k c) (v c))) hsw3]
+    apply FinField.sum_congr; intro k hk
+    have hlt_c4 : ∀ c < m, fmul (A0 k c) (v c) < q := fun c hc => hf.mul_lt _ (hA0 k hk c hc) _ (hv c hc)
+    rw [FinField.sum_mul_left q fadd fneg fmul finv hf (P r k) (hP r hr k hk) m _ hlt_c4]
+  rw [hL]; unfold fvec.dot; apply FinField.sum_congr; intro r hr; rw [hR r hr]
+
+-- Contragredient pairing: `⟨P^T x, w⟩ = ⟨x, P w⟩`:
+private theorem fsv_dot_transpose_apply (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n : ℕ) (P : ℕ → ℕ → ℕ) (hP : fmat.valid q n P) (x w : ℕ → ℕ) (hx : fvec.valid q n x) (hw : fvec.valid q n w) :
+    fvec.dot fadd fmul n (fmat.apply fadd fmul n (fmat.transpose P) x) w
+      = fvec.dot fadd fmul n x (fmat.apply fadd fmul n P w) := by
+  unfold fvec.dot fmat.apply fmat.transpose rmat.transpose
+  have hL : ff.sum fadd n (fun i => fmul (ff.sum fadd n (fun j => fmul (P j i) (x j))) (w i))
+      = ff.sum fadd n (fun i => ff.sum fadd n (fun j => fmul (x j) (fmul (P j i) (w i)))) := by
+    apply FinField.sum_congr; intro i hi
+    have hlt_j : ∀ j < n, fmul (P j i) (x j) < q := fun j hj => hf.mul_lt _ (hP j hj i hi) _ (hx j hj)
+    rw [FinField.sum_mul_right q fadd fneg fmul finv hf (w i) (hw i hi) n _ hlt_j]
+    apply FinField.sum_congr; intro j hj
+    rw [hf.mul_comm _ (hP j hj i hi) _ (hx j hj), hf.mul_assoc _ (hx j hj) _ (hP j hj i hi) _ (hw i hi)]
+  have hsw : ∀ i < n, ∀ j < n, fmul (x j) (fmul (P j i) (w i)) < q :=
+    fun i hi j hj => hf.mul_lt _ (hx j hj) _ (hf.mul_lt _ (hP j hj i hi) _ (hw i hi))
+  rw [hL, FinField.sum_swap q fadd fneg fmul finv hf n n (fun i j => fmul (x j) (fmul (P j i) (w i))) hsw]
+  apply FinField.sum_congr; intro j hj
+  have hlt_i : ∀ i < n, fmul (P j i) (w i) < q := fun i hi => hf.mul_lt _ (hP j hj i hi) _ (hw i hi)
+  rw [FinField.sum_mul_left q fadd fneg fmul finv hf (x j) (hx j hj) n _ hlt_i]
+
+-- If `det M = 0` for an `m × m` matrix `M` over `𝔽_q`, then `#{v < q^m : M v = 0} ≥ q`:
+private theorem fsv_sum_single (N a : ℕ) (ha : a < N) (c : ℝ) :
+    (∑ v < N, if v = a then c else 0) = c := by
+  induction N with ha t iht ha
+  · omega
+  · rw [succ_eq_add_one.nat] at ha ⊢
+    rw [sum_below_succ]
+    by_cases hat : a = t
+    · rw [hat, if_pos (by rfl : t = t)]
+      have hz : (∑ v < t, if v = t then c else 0) = ∑ _ < t, (0 : ℝ) := by
+        apply fsv_sum_congr; intro v hv; rw [if_neg (by omega)]
+      rw [hz, fsv_sum_zero]; ring
+    · rw [if_neg (by omega), iht (by omega)]; ring
+
+private theorem fsv_fmat_mul_congr (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (A1 A2 B1 B2 : ℕ → ℕ → ℕ) (i j : ℕ)
+    (hA : ∀ k < n, A1 i k = A2 i k) (hB : ∀ k < n, B1 k j = B2 k j) :
+    fmat.mul fadd fmul n A1 B1 i j = fmat.mul fadd fmul n A2 B2 i j := by
+  unfold fmat.mul rmat.mul; rw [← fmat.sum_eq_scr_sum, ← fmat.sum_eq_scr_sum]
+  apply FinField.sum_congr; intro k hk; rw [hA k hk, hB k hk]
+
+private theorem fsv_ker_count_ge_q (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (M : ℕ → ℕ → ℕ) (hM : fmat.valid q m M) (hdet : fmat.det fadd fneg fmul m M = 0) :
+    (q : ℝ) ≤ ∑ v < q ^ m, if (∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m v) i = 0) then (1 : ℝ) else 0 := by
+  have hq0 : 0 < q := by have := hf.two_le; omega
+  have hnot_inv : ¬ fmat.is_inv q fadd fmul m M := by
+    intro hinv; exact (fmat.is_inv_iff_det_ne_zero q fadd fneg fmul finv hf m M hM).mp hinv hdet
+  have hnot_inj : ¬ (∀ v : ℕ → ℕ, fvec.valid q m v → (∀ i < m, fmat.apply fadd fmul m M v i = 0) → ∀ i < m, v i = 0) := by
+    intro hinj; exact hnot_inv ((fmat.is_inv_iff_inj q fadd fneg fmul finv hf m M hM).mpr hinj)
+  have hex : ∃ v0 : ℕ → ℕ, fvec.valid q m v0 ∧ (∀ i < m, fmat.apply fadd fmul m M v0 i = 0) ∧ ∃ j0 < m, v0 j0 ≠ 0 := by
+    by_contra hno
+    apply hnot_inj; intro v hv hMv i hi
+    by_contra hvi; exact hno ⟨v, hv, hMv, i, hi, hvi⟩
+  obtain ⟨v0, hv0, hMv0, j0, hj0_lt, hv0j0_ne⟩ := hex
+  -- The `q` scalar multiples `c · v0` (`c < q`) encode to distinct elements of `< q^m` in `ker M`:
+  let enc : ℕ → ℕ := fun c => fvec.encode q m (fvec.scale fmul c v0)
+  have henc_lt : ∀ c < q, enc c < q ^ m := by
+    intro c hc; rw [enc_def]
+    exact fvec.encode_lt q m hq0 (fvec.scale fmul c v0) (fun i hi => hf.mul_lt c hc (v0 i) (hv0 i hi))
+  have henc_inj : ∀ c1 < q, ∀ c2 < q, enc c1 = enc c2 → c1 = c2 := by
+    intro c1 hc1 c2 hc2 heq
+    have h1 := fvec.decode_encode q m hq0 (fvec.scale fmul c1 v0) (fun i hi => hf.mul_lt c1 hc1 (v0 i) (hv0 i hi)) j0 hj0_lt
+    have h2 := fvec.decode_encode q m hq0 (fvec.scale fmul c2 v0) (fun i hi => hf.mul_lt c2 hc2 (v0 i) (hv0 i hi)) j0 hj0_lt
+    rw [enc_def] at heq; rw [heq] at h1
+    have hmul : fmul c1 (v0 j0) = fmul c2 (v0 j0) := by
+      unfold fvec.scale at h1 h2; rw [← h1, h2]
+    have hmul' : fmul (v0 j0) c1 = fmul (v0 j0) c2 := by
+      rw [hf.mul_comm (v0 j0) (hv0 j0 hj0_lt) c1 hc1, hf.mul_comm (v0 j0) (hv0 j0 hj0_lt) c2 hc2]; exact hmul
+    exact FinField.mul_left_cancel q fadd fneg fmul finv hf (v0 j0) c1 c2 (hv0 j0 hj0_lt) hc1 hc2 hv0j0_ne hmul'
+  have henc_ker : ∀ c < q, ∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m (enc c)) i = 0 := by
+    intro c hc i hi
+    have hdec := fvec.decode_encode q m hq0 (fvec.scale fmul c v0) (fun j hj => hf.mul_lt c hc (v0 j) (hv0 j hj))
+    unfold fmat.apply
+    have hcon : ∀ j < m, fmul (M i j) (fvec.decode q m (enc c) j) = fmul c (fmul (M i j) (v0 j)) := by
+      intro j hj; rw [enc_def, hdec j hj]; unfold fvec.scale
+      rw [← hf.mul_assoc _ (hM i hi j hj) c hc _ (hv0 j hj),
+          hf.mul_comm _ (hM i hi j hj) c hc,
+          hf.mul_assoc c hc _ (hM i hi j hj) _ (hv0 j hj)]
+    have hlt_j : ∀ j < m, fmul (M i j) (v0 j) < q := fun j hj => hf.mul_lt _ (hM i hi j hj) _ (hv0 j hj)
+    rw [FinField.sum_congr fadd m _ _ hcon,
+        ← FinField.sum_mul_left q fadd fneg fmul finv hf c hc m _ hlt_j]
+    have h0 := hMv0 i hi; unfold fmat.apply at h0; rw [h0]
+    exact FinField.mul_zero q fadd fneg fmul finv hf c hc
+  -- Prove by induction on `k ≤ q` that `∑_{v < q^m} [ker v] ≥ k` via indicator of `{enc c : c < k}`:
+  have hind : ∀ k : ℕ, k ≤ q →
+      (k : ℝ) ≤ ∑ v < q ^ m, if (∃ c < k, enc c = v) then (1 : ℝ) else 0 := by
+    intro k; induction k with hk r ihr hk
+    · simp only [cast_zero.real]
+      have hnn : ∀ v < q ^ m, (0 : ℝ) ≤ if (∃ c < 0, enc c = v) then (1 : ℝ) else 0 := by
+        intro v _; by_cases h : ∃ c < 0, enc c = v <;> simp [h]
+      have hle := fsv_sum_le (q ^ m) (fun _ => (0 : ℝ)) _ hnn
+      have hz := fsv_sum_zero (q ^ m)
+      linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have hprev := ihr (by omega)
+      have hsplit : (∑ v < q ^ m, if (∃ c < r + 1, enc c = v) then (1 : ℝ) else 0)
+          = (∑ v < q ^ m, if (∃ c < r, enc c = v) then (1 : ℝ) else 0) +
+            (∑ v < q ^ m, if v = enc r then (1 : ℝ) else 0) := by
+        rw [← fsv_sum_add]
+        apply fsv_sum_congr; intro v _
+        by_cases hvr : v = enc r
+        · have hnot : ¬ (∃ c < r, enc c = v) := by
+            intro ⟨c, hcr, hcv⟩
+            have heq := henc_inj c (by omega) r (by omega) (by rw [hcv, hvr])
+            omega
+          have hyes : ∃ c < r + 1, enc c = v := ⟨r, by omega, hvr.symm⟩
+          rw [if_pos hyes, if_neg hnot, if_pos hvr]; ring
+        · rw [if_neg hvr]
+          by_cases hexr : ∃ c < r, enc c = v
+          · obtain ⟨c, hcr, hcv⟩ := hexr
+            have hyes : ∃ c < r + 1, enc c = v := ⟨c, by omega, hcv⟩
+            rw [if_pos hyes, if_pos hexr]; ring
+          · have hno : ¬ (∃ c < r + 1, enc c = v) := by
+              intro ⟨c, hcr, hcv⟩
+              by_cases hlt : c < r
+              · exact hexr ⟨c, hlt, hcv⟩
+              · have hcr' : c = r := by omega
+                rw [hcr'] at hcv; exact hvr hcv.symm
+            rw [if_neg hno, if_neg hexr]; ring
+      have h1 : (∑ v < q ^ m, if v = enc r then (1 : ℝ) else 0) = 1 :=
+        fsv_sum_single (q ^ m) (enc r) (henc_lt r (by omega)) 1
+      rw [cast_add.real, cast_one.real, hsplit, h1]; linarith
+  have hq_le := hind q (by omega)
+  have hmono : (∑ v < q ^ m, if (∃ c < q, enc c = v) then (1 : ℝ) else 0)
+      ≤ ∑ v < q ^ m, if (∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m v) i = 0) then (1 : ℝ) else 0 := by
+    apply fsv_sum_le; intro v _
+    by_cases hex : ∃ c < q, enc c = v
+    · obtain ⟨c, hc, hcv⟩ := hex
+      have hyes : ∃ c < q, enc c = v := ⟨c, hc, hcv⟩
+      have hker : ∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m v) i = 0 := by rw [← hcv]; exact henc_ker c hc
+      rw [if_pos hyes, if_pos hker]; linarith
+    · rw [if_neg hex]
+      by_cases hker : ∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m v) i = 0
+      · rw [if_pos hker]; linarith
+      · rw [if_neg hker]; linarith
+  linarith
+
+-- 1.4 MAIN THEOREM OF SECTION 1: POSITIVE-TYPE SINGULAR-MINOR AVOIDANCE
+-- (`New/Heights/OneDeterminant.lean:28-54`, `card_mul_sum_det_le`):
+--   q · ∑_{s : det(A1^T π(s) A0) = 0} Θ(s) ≤ 2 · ∑_{s < G} Θ(s) + q^m · √(q^n) · Y
+
+theorem fsv.card_mul_sum_det_le
+    (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (hg : FinGroup G one mul inv)
+    (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
+    (hf : FinField q fadd fneg fmul finv)
+    (n m : ℕ) (π πinv : ℕ → ℕ → ℕ → ℕ)
+    (hπ_val : ∀ s < G, fmat.valid q n (π s))
+    (hπinv_val : ∀ s < G, fmat.valid q n (πinv s))
+    (hπ_one : ∀ i < n, ∀ j < n, π one i j = fmat.id i j)
+    (hπ_mul : ∀ a < G, ∀ b < G, ∀ i < n, ∀ j < n, π (mul a b) i j = fmat.mul fadd fmul n (π a) (π b) i j)
+    (hπ_linv : ∀ s < G, ∀ i < n, ∀ j < n, fmat.mul fadd fmul n (πinv s) (π s) i j = fmat.id i j)
+    (hπ_rinv : ∀ s < G, ∀ i < n, ∀ j < n, fmat.mul fadd fmul n (π s) (πinv s) i j = fmat.id i j)
+    (A0 A1 : ℕ → ℕ → ℕ)
+    (hA0 : ∀ i < n, ∀ j < m, A0 i j < q)
+    (hA1 : ∀ i < n, ∀ j < m, A1 i j < q)
+    (N : ℕ) (u : ℕ → ℕ → ℂ) (Θ : ℕ → ℝ)
+    (hΘ_nn : ∀ s < G, 0 ≤ Θ s)
+    (hpos : ∀ a < G, ∀ b < G, cdot N (u a) (u b) = complex.of_real (Θ (mul (inv a) b)))
+    (Y : ℝ) (hY : 0 ≤ Y)
+    (hfix0 : ∀ v : ℕ → ℕ, fvec.valid q m v → (∃ j < m, v j ≠ 0) →
+      (∑ s < G, if (∀ i < n, fsv.apply_rect fadd fmul m A0 v i = fmat.apply fadd fmul n (π s) (fsv.apply_rect fadd fmul m A0 v) i) then Θ s else 0) ≤ Y)
+    (hfix1 : ∀ v : ℕ → ℕ, fvec.valid q m v → (∃ j < m, v j ≠ 0) →
+      (∑ s < G, if (∀ i < n, fsv.apply_rect fadd fmul m A1 v i = fmat.apply fadd fmul n (fmat.transpose (πinv s)) (fsv.apply_rect fadd fmul m A1 v) i) then Θ s else 0) ≤ Y) :
+    (q : ℝ) * (∑ s < G, if fmat.det fadd fneg fmul m (fsv.mul_rect fadd fmul n (fmat.transpose A1) (fsv.mul_rect fadd fmul n (π s) A0)) = 0 then Θ s else 0)
+      ≤ 2 * (∑ s < G, Θ s) + ((q ^ m : ℕ) : ℝ) * sqrt ((q ^ n : ℕ) : ℝ) * Y := by
+  have hG_pos : 0 < G := FinGroup.pos G one mul inv hg
+  have hG_rpos : (0 : ℝ) < (G : ℝ) := fsv_nat_rpos G hG_pos
+  have hq0 : 0 < q := by have := hf.two_le; omega
+  have hqm_pos : 0 < q ^ m := pow_pos.nat q m hq0
+  have hqn_pos : 0 < q ^ n := pow_pos.nat q n hq0
+  have hqm_rpos : (0 : ℝ) < ((q ^ m : ℕ) : ℝ) := fsv_nat_rpos (q ^ m) hqm_pos
+  have hqn_rpos : (0 : ℝ) < ((q ^ n : ℕ) : ℝ) := fsv_nat_rpos (q ^ n) hqn_pos
+  let r : ℝ := sqrt ((q ^ n : ℕ) : ℝ)
+  have hr_pos : 0 < r := by rw [r_def]; exact sqrt_pos ((q ^ n : ℕ) : ℝ) hqn_rpos
+  have hr_sq : r * r = ((q ^ n : ℕ) : ℝ) := by rw [r_def]; exact (sqrt_spec ((q ^ n : ℕ) : ℝ) (by linarith)).2
+  have hr_ne : r ≠ 0 := by linarith
+  obtain ⟨ψ, hψ⟩ := fsv.exists_prim_add_char q fadd fneg fmul finv hf
+  -- Helper: `π(a⁻¹) = πinv a` on `< n` and `π'(a⁻¹ b) = π'(a)⁻¹ π'(b)`:
+  have hπ_inv_eq : ∀ a < G, ∀ i < n, ∀ j < n, π (inv a) i j = πinv a i j := by
+    intro a ha i hi j hj
+    have hm1 : fmat.mul fadd fmul n (πinv a) (fmat.mul fadd fmul n (π a) (π (inv a))) i j
+        = fmat.mul fadd fmul n (πinv a) fmat.id i j := by
+      apply fsv_fmat_mul_congr fadd fmul n (πinv a) (πinv a) _ fmat.id i j (fun _ _ => rfl)
+      intro k hk; rw [← hπ_mul a ha (inv a) (hg.inv_lt a ha) k hk j hj, hg.mul_inv a ha, hπ_one k hk j hj]
+    rw [fmat.mul_id q fadd fneg fmul finv hf n (πinv a) (hπinv_val a ha) i hi j hj,
+        ← fmat.mul_assoc q fadd fneg fmul finv hf n (πinv a) (π a) (π (inv a)) (hπinv_val a ha) (hπ_val a ha) (hπ_val (inv a) (hg.inv_lt a ha)) i hi j hj] at hm1
+    have hm2 : fmat.mul fadd fmul n (fmat.mul fadd fmul n (πinv a) (π a)) (π (inv a)) i j
+        = fmat.mul fadd fmul n fmat.id (π (inv a)) i j := by
+      apply fsv_fmat_mul_congr fadd fmul n _ fmat.id (π (inv a)) (π (inv a)) i j
+      · intro k hk; exact hπ_linv a ha i hi k hk
+      · intro _ _; rfl
+    rw [hm2, fmat.id_mul q fadd fneg fmul finv hf n (π (inv a)) (hπ_val (inv a) (hg.inv_lt a ha)) i hi j hj] at hm1
+    exact hm1
+  have hπinv_mul : ∀ a < G, ∀ b < G, ∀ i < n, ∀ j < n,
+      πinv (mul (inv a) b) i j = fmat.mul fadd fmul n (πinv b) (π a) i j := by
+    intro a ha b hb i hi j hj
+    have hinv_ab : inv (mul (inv a) b) = mul (inv b) a := by
+      have hab_lt : mul (inv a) b < G := hg.mul_lt _ (hg.inv_lt a ha) b hb
+      have hba_lt : mul (inv b) a < G := hg.mul_lt _ (hg.inv_lt b hb) a ha
+      have hprod : mul (mul (inv b) a) (mul (inv a) b) = one := by
+        rw [hg.mul_assoc (inv b) (hg.inv_lt b hb) a ha _ hab_lt,
+            ← hg.mul_assoc a ha (inv a) (hg.inv_lt a ha) b hb,
+            hg.mul_inv a ha, hg.one_mul b hb, hg.inv_mul b hb]
+      calc inv (mul (inv a) b) = mul one (inv (mul (inv a) b)) := (hg.one_mul _ (hg.inv_lt _ hab_lt)).symm
+        _ = mul (mul (mul (inv b) a) (mul (inv a) b)) (inv (mul (inv a) b)) := by rw [hprod]
+        _ = mul (mul (inv b) a) (mul (mul (inv a) b) (inv (mul (inv a) b))) := hg.mul_assoc _ hba_lt _ hab_lt _ (hg.inv_lt _ hab_lt)
+        _ = mul (inv b) a := by rw [hg.mul_inv _ hab_lt, hg.mul_one _ hba_lt]
+    rw [← hπ_inv_eq (mul (inv a) b) (hg.mul_lt _ (hg.inv_lt a ha) b hb) i hi j hj,
+        hinv_ab, hπ_mul (inv b) (hg.inv_lt b hb) a ha i hi j hj]
+    apply fsv_fmat_mul_congr fadd fmul n _ _ (π a) (π a) i j
+    · intro k hk; exact hπ_inv_eq b hb i hi k hk
+    · intro _ _; rfl
+  -- Define `M(s) = A1^T · π(s) · A0` (`m × m`) and `W(y, v, s) = ψ(⟨A1 y, π(s) (A0 v)⟩) · Θ(s)`:
+  let M : ℕ → ℕ → ℕ → ℕ := fun s => fsv.mul_rect fadd fmul n (fmat.transpose A1) (fsv.mul_rect fadd fmul n (π s) A0)
+  let W : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℂ := fun y v s =>
+    complex.mul (ψ (fvec.dot fadd fmul n (fsv.apply_rect fadd fmul m A1 y) (fmat.apply fadd fmul n (π s) (fsv.apply_rect fadd fmul m A0 v))))
+                (complex.of_real (Θ s))
+  -- Step 1: Pointwise bound for every `y, v ∈ k^m`:
+  --   Re (∑_{s < G} W y v s) ≤ (if y = 0 then ∑ Θ else 0) + (if v = 0 then ∑ Θ else 0) + r * Y
+  have hW_bound : ∀ (y v : ℕ → ℕ), fvec.valid q m y → fvec.valid q m v →
+      complex.re (csum G (fun s => W y v s))
+        ≤ (if (∀ j < m, y j = 0) then ∑ s < G, Θ s else 0) +
+          (if (∀ j < m, v j = 0) then ∑ s < G, Θ s else 0) +
+          r * Y := by
+    intro y v hy hv
+    have hsum_nn : 0 ≤ ∑ s < G, Θ s := by
+      have h0 := fsv_sum_zero G
+      linarith [fsv_sum_le G (fun _ => (0 : ℝ)) Θ hΘ_nn]
+    by_cases hy0 : ∀ j < m, y j = 0
+    · -- `y = 0` ⇒ `A1 y = 0`, `W(0, v, s) = Θ s`:
+      have hA1y : ∀ i < n, fsv.apply_rect fadd fmul m A1 y i = 0 := by
+        intro i hi; unfold fsv.apply_rect
+        rw [fmat.sum_eq_scr_sum]
+        apply scr.sum_zero_all (fun a => a < q) 0 1 fadd fneg fmul (FinField.to_sub_comm_ring q fadd fneg fmul finv hf)
+        intro j hj; rw [hy0 j hj]; exact FinField.mul_zero q fadd fneg fmul finv hf _ (hA1 i hi j hj)
+      have hW_eq : ∀ s < G, W y v s = complex.of_real (Θ s) := by
+        intro s hs; rw [W_def]
+        have hd0 : fvec.dot fadd fmul n (fsv.apply_rect fadd fmul m A1 y) (fmat.apply fadd fmul n (π s) (fsv.apply_rect fadd fmul m A0 v)) = 0 := by
+          unfold fvec.dot; rw [fmat.sum_eq_scr_sum]
+          apply scr.sum_zero_all (fun a => a < q) 0 1 fadd fneg fmul (FinField.to_sub_comm_ring q fadd fneg fmul finv hf)
+          intro i hi; rw [hA1y i hi]
+          exact FinField.zero_mul q fadd fneg fmul finv hf _ (fmat.apply_valid q fadd fneg fmul finv hf n (π s) _ (hπ_val s hs) (fsv_apply_rect_valid q fadd fneg fmul finv hf n m A0 hA0 v hv) i hi)
+        rw [hd0, hψ.1, complex.one_mul]
+      have hre : (∑ i < G, complex.re (complex.of_real (Θ i))) = ∑ i < G, Θ i := by
+        apply fsv_sum_congr; intro i _; exact complex.of_real_re (Θ i)
+      rw [csum.congr G _ _ hW_eq, csum.re, hre, if_pos hy0]
+      have h2_nn : 0 ≤ (if (∀ j < m, v j = 0) then ∑ s < G, Θ s else 0) := by
+        by_cases hv0 : ∀ j < m, v j = 0
+        · rw [if_pos hv0]; exact hsum_nn
+        · rw [if_neg hv0]; linarith
+      nlinarith
+    · by_cases hv0 : ∀ j < m, v j = 0
+      · -- `v = 0` ⇒ `A0 v = 0`, `W(y, 0, s) = Θ s`:
+        have hA0v : ∀ i < n, fsv.apply_rect fadd fmul m A0 v i = 0 := by
+          intro i hi; unfold fsv.apply_rect; rw [fmat.sum_eq_scr_sum]
+          apply scr.sum_zero_all (fun a => a < q) 0 1 fadd fneg fmul (FinField.to_sub_comm_ring q fadd fneg fmul finv hf)
+          intro j hj; rw [hv0 j hj]; exact FinField.mul_zero q fadd fneg fmul finv hf _ (hA0 i hi j hj)
+        have hW_eq : ∀ s < G, W y v s = complex.of_real (Θ s) := by
+          intro s hs; rw [W_def]
+          have hp0 : ∀ i < n, fmat.apply fadd fmul n (π s) (fsv.apply_rect fadd fmul m A0 v) i = 0 := by
+            intro i hi; unfold fmat.apply; rw [fmat.sum_eq_scr_sum]
+            apply scr.sum_zero_all (fun a => a < q) 0 1 fadd fneg fmul (FinField.to_sub_comm_ring q fadd fneg fmul finv hf)
+            intro j hj; rw [hA0v j hj]; exact FinField.mul_zero q fadd fneg fmul finv hf _ (hπ_val s hs i hi j hj)
+          have hd0 : fvec.dot fadd fmul n (fsv.apply_rect fadd fmul m A1 y) (fmat.apply fadd fmul n (π s) (fsv.apply_rect fadd fmul m A0 v)) = 0 := by
+            unfold fvec.dot; rw [fmat.sum_eq_scr_sum]
+            apply scr.sum_zero_all (fun a => a < q) 0 1 fadd fneg fmul (FinField.to_sub_comm_ring q fadd fneg fmul finv hf)
+            intro i hi; rw [hp0 i hi]
+            exact FinField.mul_zero q fadd fneg fmul finv hf _ (fsv_apply_rect_valid q fadd fneg fmul finv hf n m A1 hA1 y hy i hi)
+          rw [hd0, hψ.1, complex.one_mul]
+        have hre : (∑ i < G, complex.re (complex.of_real (Θ i))) = ∑ i < G, Θ i := by
+          apply fsv_sum_congr; intro i _; exact complex.of_real_re (Θ i)
+        rw [csum.congr G _ _ hW_eq, csum.re, hre, if_neg hy0, if_pos hv0]
+        nlinarith
+      · -- Both `y ≠ 0` and `v ≠ 0`: build `L, R ∈ ℂ^{q^n * N}` and apply `2 Re ⟨L, R⟩ ≤ ‖L‖² + ‖R‖²`!
+        rw [if_neg hy0, if_neg hv0]
+        have hy_ex : ∃ j < m, y j ≠ 0 := by by_contra h; exact hy0 (fun j hj => by by_contra hne; exact h ⟨j, hj, hne⟩)
+        have hv_ex : ∃ j < m, v j ≠ 0 := by by_contra h; exact hv0 (fun j hj => by by_contra hne; exact h ⟨j, hj, hne⟩)
+        let x1 : ℕ → ℕ := fsv.apply_rect fadd fmul m A1 y
+        let x0 : ℕ → ℕ := fsv.apply_rect fadd fmul m A0 v
+        have hx1_val : fvec.valid q n x1 := by rw [x1_def]; exact fsv_apply_rect_valid q fadd fneg fmul finv hf n m A1 hA1 y hy
+        have hx0_val : fvec.valid q n x0 := by rw [x0_def]; exact fsv_apply_rect_valid q fadd fneg fmul finv hf n m A0 hA0 v hv
+        -- Basis vectors on `q^n`: `cF(w)(ζ) = ψ(-⟨w, decode ζ⟩) / r`, `eB(w)(ζ) = [encode w = ζ]`:
+        let cF : (ℕ → ℕ) → ℕ → ℂ := fun w ζ =>
+          complex.mul (complex.of_real (1 / r)) (ψ (fneg (fvec.dot fadd fmul n w (fvec.decode q n ζ))))
+        let eB : (ℕ → ℕ) → ℕ → ℂ := fun w ζ =>
+          if ζ = fvec.encode q n w then complex.one else complex.zero
+        -- Tensor vectors `U1 a, U0 b ∈ ℂ^{q^n * N}` via index `p = ζ * N + t`:
+        let U1 : ℕ → ℕ → ℂ := fun a p =>
+          complex.mul (cF (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) (p / N)) (u a (p % N))
+        let U0 : ℕ → ℕ → ℂ := fun b p =>
+          complex.mul (eB (fmat.apply fadd fmul n (π b) x0) (p / N)) (u b (p % N))
+        -- Factor `cdot (q^n * N) (f ⊗ u_a) (g ⊗ u_b) = cdot (q^n) f g * cdot N (u_a) (u_b)`:
+        have hkron_dot : ∀ (f g : ℕ → ℂ) (a b : ℕ),
+            cdot (q ^ n * N) (fun p => complex.mul (f (p / N)) (u a (p % N))) (fun p => complex.mul (g (p / N)) (u b (p % N)))
+              = complex.mul (cdot (q ^ n) f g) (cdot N (u a) (u b)) := by
+          intro f g a b
+          by_cases hN0 : N = 0
+          · rw [hN0]; have hm0 : q ^ n * 0 = 0 := by omega
+            rw [hm0]; unfold cdot; rw [csum.zero, csum.zero, complex.mul_zero]
+          · have hNp : 0 < N := by omega
+            unfold cdot; rw [fsv_csum_rect (q ^ n) N, ← csum.scale_right]
+            apply csum.congr; intro ζ _
+            rw [← csum.scale_left]; apply csum.congr; intro t ht
+            have hu := div_mod_unique.nat (ζ * N + t) N ζ t (by ring) ht
+            rw [← hu.1, ← hu.2, complex.conj_mul]; ring
+        -- Compute `cdot (q^n) (cF w1) (cF w2) = [w1 = w2 on < n]`:
+        have hcF_orth : ∀ (w1 w2 : ℕ → ℕ), fvec.valid q n w1 → fvec.valid q n w2 →
+            cdot (q ^ n) (cF w1) (cF w2) = if (∀ i < n, w1 i = w2 i) then complex.one else complex.zero := by
+          intro w1 w2 hw1 hw2
+          unfold cdot; rw [cF_def]
+          have hcon : ∀ ζ < q ^ n,
+              complex.mul (complex.conj (complex.mul (complex.of_real (1 / r)) (ψ (fneg (fvec.dot fadd fmul n w1 (fvec.decode q n ζ))))))
+                          (complex.mul (complex.of_real (1 / r)) (ψ (fneg (fvec.dot fadd fmul n w2 (fvec.decode q n ζ)))))
+              = complex.mul (complex.of_real (1 / ((q ^ n : ℕ) : ℝ)))
+                  (ψ (fvec.dot fadd fmul n (fun i => fadd (w1 i) (fneg (w2 i))) (fvec.decode q n ζ))) := by
+            intro ζ hζ
+            have ht1 : ∀ i < n, fmul (w1 i) (fvec.decode q n ζ i) < q := fun i hi => hf.mul_lt _ (hw1 i hi) _ (fvec.decode_valid q n ζ hq0 i hi)
+            have ht2 : ∀ i < n, fmul (w2 i) (fvec.decode q n ζ i) < q := fun i hi => hf.mul_lt _ (hw2 i hi) _ (fvec.decode_valid q n ζ hq0 i hi)
+            have ht2n : ∀ i < n, fneg (fmul (w2 i) (fvec.decode q n ζ i)) < q := fun i hi => hf.neg_lt _ (ht2 i hi)
+            have hd1 : fvec.dot fadd fmul n w1 (fvec.decode q n ζ) < q :=
+              FinField.sum_lt q fadd fneg fmul finv hf n _ ht1
+            have hd2 : fvec.dot fadd fmul n w2 (fvec.decode q n ζ) < q :=
+              FinField.sum_lt q fadd fneg fmul finv hf n _ ht2
+            rw [complex.conj_mul, complex.conj_of_real, ← hψ.2.2.1 _ (hf.neg_lt _ hd1), FinField.neg_neg q fadd fneg fmul finv hf _ hd1]
+            have hmul_r : complex.mul (complex.of_real (1 / r)) (complex.of_real (1 / r)) = complex.of_real (1 / ((q ^ n : ℕ) : ℝ)) := by
+              rw [← complex.of_real_mul]; congr 1
+              have h1 : (1 / r) * (1 / r) = 1 / (r * r) := by field_simp
+              rw [h1, hr_sq]
+            have hdot_sub : fadd (fvec.dot fadd fmul n w1 (fvec.decode q n ζ)) (fneg (fvec.dot fadd fmul n w2 (fvec.decode q n ζ)))
+                = fvec.dot fadd fmul n (fun i => fadd (w1 i) (fneg (w2 i))) (fvec.decode q n ζ) := by
+              unfold fvec.dot
+              rw [FinField.sum_neg q fadd fneg fmul finv hf n _ ht2,
+                  ← FinField.sum_add q fadd fneg fmul finv hf n _ _ ht1 ht2n]
+              apply FinField.sum_congr; intro i hi
+              rw [← FinField.neg_mul q fadd fneg fmul finv hf _ _ (hw2 i hi) (fvec.decode_valid q n ζ hq0 i hi),
+                  ← FinField.right_distrib q fadd fneg fmul finv hf _ _ _ (hw1 i hi) (hf.neg_lt _ (hw2 i hi)) (fvec.decode_valid q n ζ hq0 i hi)]
+            have hrw : complex.mul (complex.mul (complex.of_real (1 / r)) (ψ (fvec.dot fadd fmul n w1 (fvec.decode q n ζ))))
+                  (complex.mul (complex.of_real (1 / r)) (ψ (fneg (fvec.dot fadd fmul n w2 (fvec.decode q n ζ)))))
+                = complex.mul (complex.mul (complex.of_real (1 / r)) (complex.of_real (1 / r)))
+                    (complex.mul (ψ (fvec.dot fadd fmul n w1 (fvec.decode q n ζ))) (ψ (fneg (fvec.dot fadd fmul n w2 (fvec.decode q n ζ))))) := by ring
+            rw [hrw, hmul_r, ← hψ.2.1 _ hd1 _ (hf.neg_lt _ hd2), hdot_sub]
+          rw [csum.congr (q ^ n) _ _ hcon, csum.scale_left]
+          have hsub_val : fvec.valid q n (fun i => fadd (w1 i) (fneg (w2 i))) :=
+            fun i hi => hf.add_lt _ (hw1 i hi) _ (hf.neg_lt _ (hw2 i hi))
+          rw [fsv.sum_add_char_dot q fadd fneg fmul finv hf ψ hψ n _ hsub_val]
+          have hiff : (∀ i < n, fadd (w1 i) (fneg (w2 i)) = 0) ↔ (∀ i < n, w1 i = w2 i) := by
+            constructor
+            · intro h i hi
+              have h1 := h i hi
+              have h2 := FinField.add_zero q fadd fneg fmul finv hf (w1 i) (hw1 i hi)
+              calc w1 i = fadd (w1 i) 0 := h2.symm
+                _ = fadd (w1 i) (fadd (fneg (w2 i)) (w2 i)) := by rw [hf.neg_add (w2 i) (hw2 i hi)]
+                _ = fadd (fadd (w1 i) (fneg (w2 i))) (w2 i) := (hf.add_assoc _ (hw1 i hi) _ (hf.neg_lt _ (hw2 i hi)) _ (hw2 i hi)).symm
+                _ = w2 i := by rw [h1, hf.zero_add _ (hw2 i hi)]
+            · intro h i hi; rw [h i hi]; exact FinField.add_neg q fadd fneg fmul finv hf _ (hw2 i hi)
+          by_cases heq : ∀ i < n, w1 i = w2 i
+          · rw [if_pos (hiff.mpr heq), if_pos heq, ← complex.of_real_mul]
+            have h1 : (1 / ((q ^ n : ℕ) : ℝ)) * ((q ^ n : ℕ) : ℝ) = 1 := by field_simp
+            rw [h1, complex.of_real_one]
+          · have hno : ¬ (∀ i < n, fadd (w1 i) (fneg (w2 i)) = 0) := by intro h; exact heq (hiff.mp h)
+            rw [if_neg hno, if_neg heq, complex.mul_zero]
+        -- Compute `cdot (q^n) (eB w1) (eB w2) = [w1 = w2 on < n]`:
+        have heB_orth : ∀ (w1 w2 : ℕ → ℕ), fvec.valid q n w1 → fvec.valid q n w2 →
+            cdot (q ^ n) (eB w1) (eB w2) = if (∀ i < n, w1 i = w2 i) then complex.one else complex.zero := by
+          intro w1 w2 hw1 hw2
+          unfold cdot; rw [eB_def]
+          have hcon : ∀ ζ < q ^ n,
+              complex.mul (complex.conj (if ζ = fvec.encode q n w1 then complex.one else complex.zero))
+                          (if ζ = fvec.encode q n w2 then complex.one else complex.zero)
+              = if ζ = fvec.encode q n w1 then (if fvec.encode q n w1 = fvec.encode q n w2 then complex.one else complex.zero) else complex.zero := by
+            intro ζ _
+            by_cases h1 : ζ = fvec.encode q n w1
+            · rw [if_pos h1, if_pos h1, h1, complex.conj_one, complex.one_mul]
+            · rw [if_neg h1, if_neg h1, ← complex.of_real_zero, complex.conj_of_real, complex.of_real_zero, complex.zero_mul]
+          rw [csum.congr (q ^ n) _ _ hcon, csum.single (q ^ n) (fvec.encode q n w1) _ (fvec.encode_lt q n hq0 w1 hw1)]
+          by_cases heq : ∀ i < n, w1 i = w2 i
+          · rw [if_pos heq, if_pos (fvec.encode_congr q n w1 w2 heq)]
+          · have hne : fvec.encode q n w1 ≠ fvec.encode q n w2 := by
+              intro henc; apply heq; intro i hi
+              have hd1 := fvec.decode_encode q n hq0 w1 hw1 i hi
+              have hd2 := fvec.decode_encode q n hq0 w2 hw2 i hi
+              rw [henc] at hd1; rw [← hd1, hd2]
+            rw [if_neg heq, if_neg hne]
+        -- Compute `cdot (q^n) (cF w1) (eB w2) = (1 / r) * ψ(⟨w1, w2⟩)`:
+        have hcFeB_dot : ∀ (w1 w2 : ℕ → ℕ), fvec.valid q n w1 → fvec.valid q n w2 →
+            cdot (q ^ n) (cF w1) (eB w2) = complex.mul (complex.of_real (1 / r)) (ψ (fvec.dot fadd fmul n w1 w2)) := by
+          intro w1 w2 hw1 hw2
+          unfold cdot; rw [cF_def, eB_def]
+          have hcon : ∀ ζ < q ^ n,
+              complex.mul (complex.conj (complex.mul (complex.of_real (1 / r)) (ψ (fneg (fvec.dot fadd fmul n w1 (fvec.decode q n ζ))))))
+                          (if ζ = fvec.encode q n w2 then complex.one else complex.zero)
+              = if ζ = fvec.encode q n w2 then complex.mul (complex.of_real (1 / r)) (ψ (fvec.dot fadd fmul n w1 w2)) else complex.zero := by
+            intro ζ _
+            by_cases h2 : ζ = fvec.encode q n w2
+            · rw [if_pos h2, if_pos h2, h2, complex.mul_one, complex.conj_mul, complex.conj_of_real]
+              have hdec : fvec.dot fadd fmul n w1 (fvec.decode q n (fvec.encode q n w2)) = fvec.dot fadd fmul n w1 w2 := by
+                unfold fvec.dot; apply FinField.sum_congr; intro i hi
+                rw [fvec.decode_encode q n hq0 w2 hw2 i hi]
+              rw [hdec]
+              have htw : ∀ i < n, fmul (w1 i) (w2 i) < q := fun i hi => hf.mul_lt _ (hw1 i hi) _ (hw2 i hi)
+              have hlt : fvec.dot fadd fmul n w1 w2 < q :=
+                FinField.sum_lt q fadd fneg fmul finv hf n _ htw
+              rw [← hψ.2.2.1 _ (hf.neg_lt _ hlt), FinField.neg_neg q fadd fneg fmul finv hf _ hlt]
+            · rw [if_neg h2, if_neg h2, complex.mul_zero]
+          rw [csum.congr (q ^ n) _ _ hcon, csum.single (q ^ n) (fvec.encode q n w2) _ (fvec.encode_lt q n hq0 w2 hw2)]
+        -- Group-shift correlation formulas for `(U1, U0)`, `(U1, U1)`, `(U0, U0)`:
+        have hshift_lt : ∀ a < G, ∀ b < G, mul (inv a) b < G := fun a ha b hb => hg.mul_lt _ (hg.inv_lt a ha) b hb
+        have hinv_sh_lt : ∀ a < G, ∀ b < G, mul a b < G := fun a ha b hb => hg.mul_lt a ha b hb
+        have hsh_left : ∀ a < G, ∀ b < G, mul a (mul (inv a) b) = b := fun a ha b hb => by
+          rw [← hg.mul_assoc a ha (inv a) (hg.inv_lt a ha) b hb, hg.mul_inv a ha, hg.one_mul b hb]
+        have hsh_right : ∀ a < G, ∀ b < G, mul (inv a) (mul a b) = b := fun a ha b hb => by
+          rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha b hb, hg.inv_mul a ha, hg.one_mul b hb]
+        -- 1) `⟨∑ U1, ∑ U0⟩ = G · (1/r) · ∑_s W y v s`:
+        have hL_R : cdot (q ^ n * N) (fun p => csum G (fun a => U1 a p)) (fun p => csum G (fun b => U0 b p))
+            = complex.mul (complex.of_real ((G : ℝ) / r)) (csum G (fun s => W y v s)) := by
+          have hcorr : ∀ a < G, ∀ b < G,
+              cdot (q ^ n * N) (U1 a) (U0 b) = complex.mul (complex.of_real (1 / r)) (W y v (mul (inv a) b)) := by
+            intro a ha b hb
+            rw [U1_def, U0_def, hkron_dot, hpos a ha b hb]
+            have ht_a : fmat.valid q n (fmat.transpose (πinv a)) := fun i hi j hj => hπinv_val a ha j hj i hi
+            have hw1 : fvec.valid q n (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) :=
+              fmat.apply_valid q fadd fneg fmul finv hf n _ x1 ht_a hx1_val
+            have hw2 : fvec.valid q n (fmat.apply fadd fmul n (π b) x0) :=
+              fmat.apply_valid q fadd fneg fmul finv hf n _ x0 (hπ_val b hb) hx0_val
+            rw [hcFeB_dot _ _ hw1 hw2, fsv_dot_transpose_apply q fadd fneg fmul finv hf n (πinv a) (hπinv_val a ha) x1 _ hx1_val hw2]
+            have happ : ∀ i < n, fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π b) x0) i
+                = fmat.apply fadd fmul n (π (mul (inv a) b)) x0 i := by
+              intro i hi
+              rw [← fmat.apply_mul q fadd fneg fmul finv hf n (πinv a) (π b) x0 (hπinv_val a ha) (hπ_val b hb) hx0_val i hi]
+              unfold fmat.apply; apply FinField.sum_congr; intro j hj; congr 1
+              rw [hπ_mul (inv a) (hg.inv_lt a ha) b hb i hi j hj]
+              apply fsv_fmat_mul_congr
+              · intro k hk; exact (hπ_inv_eq a ha i hi k hk).symm
+              · intro _ _; rfl
+            have hdot_eq : fvec.dot fadd fmul n x1 (fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π b) x0))
+                = fvec.dot fadd fmul n x1 (fmat.apply fadd fmul n (π (mul (inv a) b)) x0) := by
+              unfold fvec.dot; apply FinField.sum_congr; intro i hi; rw [happ i hi]
+            rw [hdot_eq, W_def, x1_def, x0_def]; ring
+          rw [cdot.sum_group_shift_eq (q ^ n * N) G U1 U0 (fun s => complex.mul (complex.of_real (1 / r)) (W y v s))
+              (fun a b => mul (inv a) b) mul hshift_lt hinv_sh_lt hsh_left hsh_right hcorr]
+          rw [csum.scale_left, ← complex.mul_assoc, ← complex.of_real_mul]
+          have hdiv : (G : ℝ) * (1 / r) = (G : ℝ) / r := by field_simp
+          rw [hdiv]
+        -- 2) `‖∑ U1‖² = G · ∑_s [π'(s) x1 = x1] Θ s ≤ G · Y`:
+        have hL_L : complex.re (cdot (q ^ n * N) (fun p => csum G (fun a => U1 a p)) (fun p => csum G (fun b => U1 b p)))
+            ≤ (G : ℝ) * Y := by
+          have hcorr : ∀ a < G, ∀ b < G,
+              cdot (q ^ n * N) (U1 a) (U1 b) =
+                complex.of_real (if (∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv (mul (inv a) b))) x1 i) then Θ (mul (inv a) b) else 0) := by
+            intro a ha b hb
+            rw [U1_def, hkron_dot, hpos a ha b hb]
+            have ht_a : fmat.valid q n (fmat.transpose (πinv a)) := fun i hi j hj => hπinv_val a ha j hj i hi
+            have ht_b : fmat.valid q n (fmat.transpose (πinv b)) := fun i hi j hj => hπinv_val b hb j hj i hi
+            have hw1 : fvec.valid q n (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) := fmat.apply_valid q fadd fneg fmul finv hf n _ x1 ht_a hx1_val
+            have hw2 : fvec.valid q n (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) := fmat.apply_valid q fadd fneg fmul finv hf n _ x1 ht_b hx1_val
+            rw [hcF_orth _ _ hw1 hw2]
+            -- `π'(a) x1 = π'(b) x1 ↔ x1 = π'(a⁻¹ b) x1` (multiply by `π(a)^T`!):
+            have hiff : (∀ i < n, fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1 i)
+                ↔ (∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv (mul (inv a) b))) x1 i) := by
+              have hpa_t : fmat.valid q n (fmat.transpose (π a)) := fun i hi j hj => hπ_val a ha j hj i hi
+              have hmul_ab : ∀ i < n, ∀ j < n,
+                  fmat.mul fadd fmul n (fmat.transpose (π a)) (fmat.transpose (πinv b)) i j
+                  = fmat.transpose (πinv (mul (inv a) b)) i j := by
+                intro i hi j hj
+                rw [← fmat.transpose_mul q fadd fneg fmul finv hf n (πinv b) (π a) (hπinv_val b hb) (hπ_val a ha) i hi j hj]
+                unfold fmat.transpose rmat.transpose; exact (hπinv_mul a ha b hb j hj i hi).symm
+              have hmul_id1 : ∀ i < n, ∀ j < n,
+                  fmat.mul fadd fmul n (fmat.transpose (π a)) (fmat.transpose (πinv a)) i j = fmat.id i j := by
+                intro i hi j hj
+                rw [← fmat.transpose_mul q fadd fneg fmul finv hf n (πinv a) (π a) (hπinv_val a ha) (hπ_val a ha) i hi j hj]
+                unfold fmat.transpose rmat.transpose; rw [hπ_linv a ha j hj i hi]
+                unfold fmat.id rmat.id; by_cases hij : j = i
+                · rw [if_pos hij, if_pos hij.symm]
+                · rw [if_neg hij, if_neg (by omega)]
+              have hmul_id2 : ∀ i < n, ∀ j < n,
+                  fmat.mul fadd fmul n (fmat.transpose (πinv a)) (fmat.transpose (π a)) i j = fmat.id i j := by
+                intro i hi j hj
+                rw [← fmat.transpose_mul q fadd fneg fmul finv hf n (π a) (πinv a) (hπ_val a ha) (hπinv_val a ha) i hi j hj]
+                unfold fmat.transpose rmat.transpose; rw [hπ_rinv a ha j hj i hi]
+                unfold fmat.id rmat.id; by_cases hij : j = i
+                · rw [if_pos hij, if_pos hij.symm]
+                · rw [if_neg hij, if_neg (by omega)]
+              constructor
+              · intro heq i hi
+                have hL1 : x1 i = fmat.apply fadd fmul n (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) i := by
+                  rw [← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x1 hpa_t ht_a hx1_val i hi]
+                  have hc : fmat.apply fadd fmul n (fmat.mul fadd fmul n (fmat.transpose (π a)) (fmat.transpose (πinv a))) x1 i
+                      = fmat.apply fadd fmul n fmat.id x1 i := by
+                    unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hmul_id1 i hi k hk]
+                  rw [hc, fmat.apply_id q fadd fneg fmul finv hf n x1 hx1_val i hi]
+                have heq_on : fvec.eq_on n (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) := heq
+                have hR1 : fmat.apply fadd fmul n (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1) i
+                    = fmat.apply fadd fmul n (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) i :=
+                  fmat.apply_congr_vec fadd fmul n (fmat.transpose (π a)) _ _ heq_on i hi
+                rw [hL1, hR1, ← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x1 hpa_t ht_b hx1_val i hi]
+                unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hmul_ab i hi k hk]
+              · intro heq i hi
+                have heq' : fvec.eq_on n x1 (fmat.apply fadd fmul n (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1)) := by
+                  intro k hk
+                  rw [heq k hk, ← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x1 hpa_t ht_b hx1_val k hk]
+                  unfold fmat.apply; apply FinField.sum_congr; intro l hl; rw [hmul_ab k hk l hl]
+                have hR1 : fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1 i
+                    = fmat.apply fadd fmul n (fmat.transpose (πinv a)) (fmat.apply fadd fmul n (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1)) i :=
+                  fmat.apply_congr_vec fadd fmul n (fmat.transpose (πinv a)) _ _ heq' i hi
+                rw [hR1, ← fmat.apply_mul q fadd fneg fmul finv hf n (fmat.transpose (πinv a)) (fmat.transpose (π a)) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) ht_a hpa_t hw2 i hi]
+                have hc : fmat.apply fadd fmul n (fmat.mul fadd fmul n (fmat.transpose (πinv a)) (fmat.transpose (π a))) (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) i
+                    = fmat.apply fadd fmul n fmat.id (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) i := by
+                  unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hmul_id2 i hi k hk]
+                rw [hc, fmat.apply_id q fadd fneg fmul finv hf n (fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1) hw2 i hi]
+            by_cases h1 : ∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv (mul (inv a) b))) x1 i
+            · rw [if_pos (hiff.mpr h1), if_pos h1, complex.one_mul]
+            · have hno : ¬ (∀ i < n, fmat.apply fadd fmul n (fmat.transpose (πinv a)) x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv b)) x1 i) := by intro h; exact h1 (hiff.mp h)
+              rw [if_neg hno, if_neg h1, complex.zero_mul, complex.of_real_zero]
+          rw [cdot.sum_group_shift_eq (q ^ n * N) G U1 U1 (fun s => complex.of_real (if (∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv s)) x1 i) then Θ s else 0)) (fun a b => mul (inv a) b) mul hshift_lt hinv_sh_lt hsh_left hsh_right hcorr]
+          have hre_mul : complex.re (complex.mul (complex.of_real (G : ℝ)) (csum G (fun s => complex.of_real (if (∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv s)) x1 i) then Θ s else 0))))
+              = (G : ℝ) * (∑ s < G, if (∀ i < n, x1 i = fmat.apply fadd fmul n (fmat.transpose (πinv s)) x1 i) then Θ s else 0) := by
+            have hof : ∀ (K : ℕ) (f : ℕ → ℝ), csum K (fun s => complex.of_real (f s)) = complex.of_real (∑ s < K, f s) := by
+              intro K f; induction K with t iht
+              · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+              · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, iht, complex.of_real_add]
+            rw [hof G _, ← complex.of_real_mul, complex.of_real_re]
+          rw [hre_mul, x1_def]
+          exact mul_le_mul_of_nonneg_left.real _ Y (G : ℝ) (hfix1 y hy hy_ex) (by linarith)
+        -- 3) `‖∑ U0‖² = G · ∑_s [π(s) x0 = x0] Θ s ≤ G · Y`:
+        have hR_R : complex.re (cdot (q ^ n * N) (fun p => csum G (fun a => U0 a p)) (fun p => csum G (fun b => U0 b p)))
+            ≤ (G : ℝ) * Y := by
+          have hcorr : ∀ a < G, ∀ b < G,
+              cdot (q ^ n * N) (U0 a) (U0 b) =
+                complex.of_real (if (∀ i < n, x0 i = fmat.apply fadd fmul n (π (mul (inv a) b)) x0 i) then Θ (mul (inv a) b) else 0) := by
+            intro a ha b hb
+            rw [U0_def, hkron_dot, hpos a ha b hb]
+            have hw1 : fvec.valid q n (fmat.apply fadd fmul n (π a) x0) := fmat.apply_valid q fadd fneg fmul finv hf n _ x0 (hπ_val a ha) hx0_val
+            have hw2 : fvec.valid q n (fmat.apply fadd fmul n (π b) x0) := fmat.apply_valid q fadd fneg fmul finv hf n _ x0 (hπ_val b hb) hx0_val
+            rw [heB_orth _ _ hw1 hw2]
+            have hiff : (∀ i < n, fmat.apply fadd fmul n (π a) x0 i = fmat.apply fadd fmul n (π b) x0 i)
+                ↔ (∀ i < n, x0 i = fmat.apply fadd fmul n (π (mul (inv a) b)) x0 i) := by
+              have hmul_ab : ∀ i < n, ∀ j < n, fmat.mul fadd fmul n (πinv a) (π b) i j = π (mul (inv a) b) i j := by
+                intro i hi j hj
+                rw [hπ_mul (inv a) (hg.inv_lt a ha) b hb i hi j hj]
+                apply fsv_fmat_mul_congr
+                · intro k hk; exact (hπ_inv_eq a ha i hi k hk).symm
+                · intro _ _; rfl
+              constructor
+              · intro heq i hi
+                have hL1 : x0 i = fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π a) x0) i := by
+                  rw [← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x0 (hπinv_val a ha) (hπ_val a ha) hx0_val i hi]
+                  have hc : fmat.apply fadd fmul n (fmat.mul fadd fmul n (πinv a) (π a)) x0 i = fmat.apply fadd fmul n fmat.id x0 i := by
+                    unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hπ_linv a ha i hi k hk]
+                  rw [hc, fmat.apply_id q fadd fneg fmul finv hf n x0 hx0_val i hi]
+                have heq_on : fvec.eq_on n (fmat.apply fadd fmul n (π a) x0) (fmat.apply fadd fmul n (π b) x0) := heq
+                have hR1 : fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π a) x0) i
+                    = fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π b) x0) i :=
+                  fmat.apply_congr_vec fadd fmul n (πinv a) _ _ heq_on i hi
+                rw [hL1, hR1, ← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x0 (hπinv_val a ha) (hπ_val b hb) hx0_val i hi]
+                unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hmul_ab i hi k hk]
+              · intro heq i hi
+                have heq' : fvec.eq_on n x0 (fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π b) x0)) := by
+                  intro k hk
+                  rw [heq k hk, ← fmat.apply_mul q fadd fneg fmul finv hf n _ _ x0 (hπinv_val a ha) (hπ_val b hb) hx0_val k hk]
+                  unfold fmat.apply; apply FinField.sum_congr; intro l hl; rw [hmul_ab k hk l hl]
+                have hR1 : fmat.apply fadd fmul n (π a) x0 i
+                    = fmat.apply fadd fmul n (π a) (fmat.apply fadd fmul n (πinv a) (fmat.apply fadd fmul n (π b) x0)) i :=
+                  fmat.apply_congr_vec fadd fmul n (π a) _ _ heq' i hi
+                rw [hR1, ← fmat.apply_mul q fadd fneg fmul finv hf n (π a) (πinv a) (fmat.apply fadd fmul n (π b) x0) (hπ_val a ha) (hπinv_val a ha) hw2 i hi]
+                have hc : fmat.apply fadd fmul n (fmat.mul fadd fmul n (π a) (πinv a)) (fmat.apply fadd fmul n (π b) x0) i = fmat.apply fadd fmul n fmat.id (fmat.apply fadd fmul n (π b) x0) i := by
+                  unfold fmat.apply; apply FinField.sum_congr; intro k hk; rw [hπ_rinv a ha i hi k hk]
+                rw [hc, fmat.apply_id q fadd fneg fmul finv hf n (fmat.apply fadd fmul n (π b) x0) hw2 i hi]
+            by_cases h1 : ∀ i < n, x0 i = fmat.apply fadd fmul n (π (mul (inv a) b)) x0 i
+            · rw [if_pos (hiff.mpr h1), if_pos h1, complex.one_mul]
+            · have hno : ¬ (∀ i < n, fmat.apply fadd fmul n (π a) x0 i = fmat.apply fadd fmul n (π b) x0 i) := by intro h; exact h1 (hiff.mp h)
+              rw [if_neg hno, if_neg h1, complex.zero_mul, complex.of_real_zero]
+          rw [cdot.sum_group_shift_eq (q ^ n * N) G U0 U0 (fun s => complex.of_real (if (∀ i < n, x0 i = fmat.apply fadd fmul n (π s) x0 i) then Θ s else 0)) (fun a b => mul (inv a) b) mul hshift_lt hinv_sh_lt hsh_left hsh_right hcorr]
+          have hre_mul : complex.re (complex.mul (complex.of_real (G : ℝ)) (csum G (fun s => complex.of_real (if (∀ i < n, x0 i = fmat.apply fadd fmul n (π s) x0 i) then Θ s else 0))))
+              = (G : ℝ) * (∑ s < G, if (∀ i < n, x0 i = fmat.apply fadd fmul n (π s) x0 i) then Θ s else 0) := by
+            have hof : ∀ (K : ℕ) (f : ℕ → ℝ), csum K (fun s => complex.of_real (f s)) = complex.of_real (∑ s < K, f s) := by
+              intro K f; induction K with t iht
+              · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+              · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, iht, complex.of_real_add]
+            rw [hof G _, ← complex.of_real_mul, complex.of_real_re]
+          rw [hre_mul, x0_def]
+          exact mul_le_mul_of_nonneg_left.real _ Y (G : ℝ) (hfix0 v hv hv_ex) (by linarith)
+        -- 4) `0 ≤ ‖L - R‖² = ‖L‖² + ‖R‖² - 2 Re ⟨L, R⟩` gives `2 (G/r) Re(∑ W) ≤ 2 G Y`!
+        let vL : ℕ → ℂ := fun p => csum G (fun a => U1 a p)
+        let vR : ℕ → ℂ := fun p => csum G (fun b => U0 b p)
+        have hdiff_nn : 0 ≤ complex.re (cdot (q ^ n * N) (fun p => complex.sub (vL p) (vR p)) (fun p => complex.sub (vL p) (vR p))) := by
+          unfold cdot; rw [csum.re]
+          have h0 := fsv_sum_zero (q ^ n * N)
+          have hnn_diff : ∀ p < q ^ n * N, (0 : ℝ) ≤ complex.re (complex.mul (complex.conj (complex.sub (vL p) (vR p))) (complex.sub (vL p) (vR p))) := by
+            intro p _; rw [complex.mul_comm, complex.mul_conj, complex.of_real_re]
+            exact complex.norm_sq_nonneg _
+          have hle := fsv_sum_le (q ^ n * N) (fun _ => (0 : ℝ)) _ hnn_diff
+          linarith
+        have hexp_diff : complex.re (cdot (q ^ n * N) (fun p => complex.sub (vL p) (vR p)) (fun p => complex.sub (vL p) (vR p)))
+            = complex.re (cdot (q ^ n * N) vL vL) + complex.re (cdot (q ^ n * N) vR vR) - 2 * complex.re (cdot (q ^ n * N) vL vR) := by
+          unfold cdot; rw [csum.re, csum.re, csum.re, csum.re]
+          have h2s : 2 * (∑ p < q ^ n * N, complex.re (complex.mul (complex.conj (vL p)) (vR p)))
+              = ∑ p < q ^ n * N, 2 * complex.re (complex.mul (complex.conj (vL p)) (vR p)) := by
+            have hp : ∀ (K : ℕ) (f : ℕ → ℝ), 2 * (∑ p < K, f p) = ∑ p < K, 2 * f p := by
+              intro K f; induction K with t iht
+              · rw [sum_below_zero, sum_below_zero]; ring
+              · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ← iht]; ring
+            exact hp (q ^ n * N) _
+          rw [h2s, ← fsv_sum_add, ← fsv_sum_sub]
+          apply fsv_sum_congr; intro p _
+          unfold complex.sub complex.mul complex.conj; simp; ring
+        rw [hexp_diff, vL_def, vR_def, hL_R] at hdiff_nn
+        have hre_LR : complex.re (complex.mul (complex.of_real ((G : ℝ) / r)) (csum G (fun s => W y v s)))
+            = ((G : ℝ) / r) * complex.re (csum G (fun s => W y v s)) := by
+          unfold complex.of_real complex.mul; simp; ring
+        rw [hre_LR] at hdiff_nn
+        have hGr_pos : 0 < (G : ℝ) / r := div_pos.real (G : ℝ) r hG_rpos hr_pos
+        have hkey : ((G : ℝ) / r) * complex.re (csum G (fun s => W y v s)) ≤ (G : ℝ) * Y := by linarith
+        have hkey2 : ((G : ℝ) / r) * (r * Y) = (G : ℝ) * Y := by field_simp
+        rw [← hkey2] at hkey
+        have hfin : complex.re (csum G (fun s => W y v s)) ≤ r * Y := by nlinarith
+        linarith
+  -- Step 2: Sum `hW_bound` over all `y < q^m` and `v < q^m`!
+  -- First evaluate LHS = `q^m * ∑_{s < G} Θ(s) * #{v < q^m : M(s) v = 0}`:
+  have hLHS : (∑ yc < q ^ m, ∑ vc < q ^ m, complex.re (csum G (fun s => W (fvec.decode q m yc) (fvec.decode q m vc) s)))
+      = ((q ^ m : ℕ) : ℝ) * (∑ s < G, Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0)) := by
+    have hre_W : ∀ yc < q ^ m, ∀ vc < q ^ m,
+        complex.re (csum G (fun s => W (fvec.decode q m yc) (fvec.decode q m vc) s))
+        = ∑ s < G, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s) := by
+      intro yc _ vc _; exact csum.re G _
+    have h1 : (∑ yc < q ^ m, ∑ vc < q ^ m, complex.re (csum G (fun s => W (fvec.decode q m yc) (fvec.decode q m vc) s)))
+        = ∑ yc < q ^ m, ∑ vc < q ^ m, ∑ s < G, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s) := by
+      apply fsv_sum_congr; intro yc hyc; apply fsv_sum_congr; intro vc hvc; exact hre_W yc hyc vc hvc
+    -- Swap sums so `s` is outer, `vc` middle, `yc` inner:
+    have hswap1 : (∑ yc < q ^ m, ∑ vc < q ^ m, ∑ s < G, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s))
+        = ∑ s < G, ∑ vc < q ^ m, ∑ yc < q ^ m, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s) := by
+      rw [fsv_sum_swap (q ^ m) (q ^ m)]
+      have hsw_in : ∀ vc < q ^ m,
+          (∑ yc < q ^ m, ∑ s < G, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s))
+          = ∑ s < G, ∑ yc < q ^ m, complex.re (W (fvec.decode q m yc) (fvec.decode q m vc) s) :=
+        fun vc _ => fsv_sum_swap (q ^ m) G _
+      rw [fsv_sum_congr (q ^ m) _ _ hsw_in, fsv_sum_swap (q ^ m) G]
+    rw [h1, hswap1]
+    have hscale : ((q ^ m : ℕ) : ℝ) * (∑ s < G, Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0))
+        = ∑ s < G, ((q ^ m : ℕ) : ℝ) * (Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0)) := by
+      have hp : ∀ (K : ℕ) (c : ℝ) (f : ℕ → ℝ), c * (∑ j < K, f j) = ∑ j < K, c * f j := by
+        intro K c f; induction K with t iht
+        · rw [sum_below_zero, sum_below_zero]; ring
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ← iht]; ring
+      exact hp G _ _
+    rw [hscale]; apply fsv_sum_congr; intro s hs
+    have hmul_in : ((q ^ m : ℕ) : ℝ) * (Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0))
+        = ∑ vc < q ^ m, ((q ^ m : ℕ) : ℝ) * Θ s * (if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0) := by
+      have hpull : ∀ (K : ℕ) (c : ℝ) (f : ℕ → ℝ), c * (∑ j < K, f j) = ∑ j < K, c * f j := by
+        intro K c f; induction K with t iht
+        · rw [sum_below_zero, sum_below_zero]; ring
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ← iht]; ring
+      rw [← mul_assoc.real, hpull (q ^ m) (((q ^ m : ℕ) : ℝ) * Θ s) _]
+    rw [hmul_in]; apply fsv_sum_congr; intro vc _
+    rw [← csum.re]
+    -- Evaluate `∑_{yc < q^m} W(decode yc, decode vc, s) = Θ s * ∑_{yc} ψ(⟨decode yc, M(s) decode vc⟩)`:
+    have hM_val : fmat.valid q m (M s) := by
+      intro i hi j hj; rw [M_def]; unfold fsv.mul_rect fmat.transpose rmat.transpose
+      have hterm : ∀ r < n, fmul (A1 r i) (ff.sum fadd n (fun k => fmul (π s r k) (A0 k j))) < q := by
+        intro r hr
+        have htk : ∀ k < n, fmul (π s r k) (A0 k j) < q := fun k hk => hf.mul_lt _ (hπ_val s hs r hr k hk) _ (hA0 k hk j hj)
+        exact hf.mul_lt _ (hA1 r hr i hi) _ (FinField.sum_lt q fadd fneg fmul finv hf n _ htk)
+      exact FinField.sum_lt q fadd fneg fmul finv hf n _ hterm
+    have hMv_val : fvec.valid q m (fmat.apply fadd fmul m (M s) (fvec.decode q m vc)) :=
+      fmat.apply_valid q fadd fneg fmul finv hf m (M s) _ hM_val (fvec.decode_valid q m vc hq0)
+    have hcon_yc : ∀ yc < q ^ m,
+        W (fvec.decode q m yc) (fvec.decode q m vc) s
+        = complex.mul (complex.of_real (Θ s)) (ψ (fvec.dot fadd fmul m (fmat.apply fadd fmul m (M s) (fvec.decode q m vc)) (fvec.decode q m yc))) := by
+      intro yc _
+      have hMs : M s = fsv.mul_rect fadd fmul n (fmat.transpose A1) (fsv.mul_rect fadd fmul n (π s) A0) := by rw [M_def]
+      rw [W_def, ← fsv_dot_apply_rect q fadd fneg fmul finv hf n m A1 hA1 (π s) (hπ_val s hs) A0 hA0
+            (fvec.decode q m yc) (fvec.decode q m vc) (fvec.decode_valid q m yc hq0) (fvec.decode_valid q m vc hq0),
+          ← hMs]
+      have hcomm_dot : fvec.dot fadd fmul m (fvec.decode q m yc) (fmat.apply fadd fmul m (M s) (fvec.decode q m vc))
+          = fvec.dot fadd fmul m (fmat.apply fadd fmul m (M s) (fvec.decode q m vc)) (fvec.decode q m yc) := by
+        unfold fvec.dot; apply FinField.sum_congr; intro i hi
+        exact hf.mul_comm _ (fvec.decode_valid q m yc hq0 i hi) _ (hMv_val i hi)
+      rw [hcomm_dot]; ring
+    rw [csum.congr (q ^ m) _ _ hcon_yc, csum.scale_left,
+        fsv.sum_add_char_dot q fadd fneg fmul finv hf ψ hψ m _ hMv_val]
+    by_cases hker : ∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0
+    · rw [if_pos hker, if_pos hker, ← complex.of_real_mul, complex.of_real_re]; ring
+    · rw [if_neg hker, if_neg hker, complex.mul_zero]; unfold complex.zero; simp
+  -- Evaluate RHS of double sum = `q^m * (2 * ∑ Θ + q^m * r * Y)`:
+  have hRHS : (∑ yc < q ^ m, ∑ vc < q ^ m,
+        ((if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0) +
+          (if (∀ j < m, fvec.decode q m vc j = 0) then ∑ s < G, Θ s else 0) +
+          r * Y))
+      = ((q ^ m : ℕ) : ℝ) * (2 * (∑ s < G, Θ s) + ((q ^ m : ℕ) : ℝ) * r * Y) := by
+    have hsum_const : ∀ (K : ℕ) (c : ℝ), (∑ _ < K, c) = (K : ℝ) * c := by
+      intro K c; induction K with t iht
+      · rw [sum_below_zero, cast_zero.real]; ring
+      · rw [succ_eq_add_one.nat, sum_below_succ, iht, cast_add.real, cast_one.real]; ring
+    have hdec_zero : ∀ z < q ^ m, (∀ j < m, fvec.decode q m z j = 0) ↔ z = 0 := by
+      intro z hz; constructor
+      · intro h0
+        have he := fvec.encode_decode q m hq0 hz
+        have h0_on : fvec.eq_on m (fvec.decode q m z) fvec.zero := h0
+        have h0_enc : fvec.encode q m (fvec.decode q m z) = fvec.encode q m fvec.zero :=
+          fvec.encode_congr q m _ _ h0_on
+        have hzero_enc : ∀ k : ℕ, fvec.encode q k fvec.zero = 0 := by
+          intro k; unfold fvec.encode fvec.zero
+          induction k with t iht
+          · exact ff.base_encode.zero q _
+          · rw [succ_eq_add_one.nat, ff.base_encode.succ, iht]; ring
+        rw [← he, h0_enc, hzero_enc m]
+      · intro hz0 j hj; rw [hz0]; unfold fvec.decode ff.base_decode; rw [if_pos hj]
+        have h0d : 0 / q ^ j = 0 := (div_mod_unique.nat 0 (q ^ j) 0 0 (by ring) (pow_pos.nat q j hq0)).1.symm
+        rw [h0d, fsv_mod_of_lt 0 q hq0]
+    have hind_zero : ∀ (c : ℝ), (∑ z < q ^ m, if (∀ j < m, fvec.decode q m z j = 0) then c else 0) = c := by
+      intro c
+      have hcon : (∑ z < q ^ m, if (∀ j < m, fvec.decode q m z j = 0) then c else 0)
+          = ∑ z < q ^ m, if z = 0 then c else 0 := by
+        apply fsv_sum_congr; intro z hz
+        by_cases h0 : z = 0
+        · rw [if_pos ((hdec_zero z hz).mpr h0), if_pos h0]
+        · have hno : ¬ (∀ j < m, fvec.decode q m z j = 0) := by intro h; exact h0 ((hdec_zero z hz).mp h)
+          rw [if_neg hno, if_neg h0]
+      rw [hcon]; exact fsv_sum_single (q ^ m) 0 hqm_pos c
+    have hinner : ∀ yc < q ^ m,
+        (∑ vc < q ^ m,
+          ((if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0) +
+            (if (∀ j < m, fvec.decode q m vc j = 0) then ∑ s < G, Θ s else 0) +
+            r * Y))
+        = ((q ^ m : ℕ) : ℝ) * (if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0) +
+          (∑ s < G, Θ s) + ((q ^ m : ℕ) : ℝ) * (r * Y) := by
+      intro yc _
+      rw [fsv_sum_add, fsv_sum_add, hsum_const, hsum_const, hind_zero]
+    rw [fsv_sum_congr (q ^ m) _ _ hinner, fsv_sum_add, fsv_sum_add, hsum_const, hsum_const]
+    have hpull : (∑ yc < q ^ m, ((q ^ m : ℕ) : ℝ) * (if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0))
+        = ((q ^ m : ℕ) : ℝ) * (∑ yc < q ^ m, if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0) := by
+      have hp : ∀ (K : ℕ) (c : ℝ) (f : ℕ → ℝ), (∑ j < K, c * f j) = c * (∑ j < K, f j) := by
+        intro K c f; induction K with t iht
+        · rw [sum_below_zero, sum_below_zero]; ring
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, iht]; ring
+      exact hp (q ^ m) _ _
+    rw [hpull, hind_zero]; ring
+  -- Combine `hLHS ≤ hRHS` and lower-bound `hLHS` by `q^m * q * ∑_{det M(s) = 0} Θ s` via `fsv_ker_count_ge_q`!
+  have hle_tot : (∑ yc < q ^ m, ∑ vc < q ^ m, complex.re (csum G (fun s => W (fvec.decode q m yc) (fvec.decode q m vc) s)))
+      ≤ ∑ yc < q ^ m, ∑ vc < q ^ m,
+          ((if (∀ j < m, fvec.decode q m yc j = 0) then ∑ s < G, Θ s else 0) +
+            (if (∀ j < m, fvec.decode q m vc j = 0) then ∑ s < G, Θ s else 0) +
+            r * Y) := by
+    apply fsv_sum_le; intro yc _; apply fsv_sum_le; intro vc _
+    exact hW_bound _ _ (fvec.decode_valid q m yc hq0) (fvec.decode_valid q m vc hq0)
+  rw [hLHS, hRHS] at hle_tot
+  have hcancel : (∑ s < G, Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0))
+      ≤ 2 * (∑ s < G, Θ s) + ((q ^ m : ℕ) : ℝ) * r * Y := by nlinarith
+  have hlow : (q : ℝ) * (∑ s < G, if fmat.det fadd fneg fmul m (M s) = 0 then Θ s else 0)
+      ≤ ∑ s < G, Θ s * (∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0) := by
+    have hpull : (q : ℝ) * (∑ s < G, if fmat.det fadd fneg fmul m (M s) = 0 then Θ s else 0)
+        = ∑ s < G, (q : ℝ) * (if fmat.det fadd fneg fmul m (M s) = 0 then Θ s else 0) := by
+      have hp : ∀ (K : ℕ) (c : ℝ) (f : ℕ → ℝ), c * (∑ j < K, f j) = ∑ j < K, c * f j := by
+        intro K c f; induction K with t iht
+        · rw [sum_below_zero, sum_below_zero]; ring
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ← iht]; ring
+      exact hp G _ _
+    rw [hpull]; apply fsv_sum_le; intro s hs
+    have hM_val : fmat.valid q m (M s) := by
+      intro i hi j hj; rw [M_def]; unfold fsv.mul_rect fmat.transpose rmat.transpose
+      have hterm : ∀ r < n, fmul (A1 r i) (ff.sum fadd n (fun k => fmul (π s r k) (A0 k j))) < q := by
+        intro r hr
+        have htk : ∀ k < n, fmul (π s r k) (A0 k j) < q := fun k hk => hf.mul_lt _ (hπ_val s hs r hr k hk) _ (hA0 k hk j hj)
+        exact hf.mul_lt _ (hA1 r hr i hi) _ (FinField.sum_lt q fadd fneg fmul finv hf n _ htk)
+      exact FinField.sum_lt q fadd fneg fmul finv hf n _ hterm
+    by_cases hdet : fmat.det fadd fneg fmul m (M s) = 0
+    · rw [if_pos hdet]
+      have hker := fsv_ker_count_ge_q q fadd fneg fmul finv hf m (M s) hM_val hdet
+      have hmul := mul_le_mul_of_nonneg_left.real _ _ (Θ s) hker (hΘ_nn s hs)
+      linarith
+    · rw [if_neg hdet]
+      have hker_nn : 0 ≤ ∑ vc < q ^ m, if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0 := by
+        have h0 := fsv_sum_zero (q ^ m)
+        have hnn : ∀ vc < q ^ m, (0 : ℝ) ≤ if (∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0) then (1 : ℝ) else 0 := by
+          intro vc _; by_cases h : ∀ i < m, fmat.apply fadd fmul m (M s) (fvec.decode q m vc) i = 0
+          · rw [if_pos h]; linarith
+          · rw [if_neg h]; linarith
+        linarith [fsv_sum_le (q ^ m) (fun _ => (0 : ℝ)) _ hnn]
+      nlinarith [hΘ_nn s hs]
+  rw [M_def] at hlow; rw [r_def, M_def] at hcancel
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: COMPLEX BASIS EXTENSION FROM A SPANNING SET
+-- (`New/Heights/OneDeterminant.lean:115-122`, `exists_extend_basis_of_span_eq_top`)
+-- ====================================================================================
+
+def fsv.cvec_lin_indep (d k : ℕ) (v : ℕ → ℕ → ℂ) : Prop :=
+  ∀ c : ℕ → ℂ, (∀ i < d, csum k (fun j => complex.mul (c j) (v j i)) = complex.zero) →
+    ∀ j < k, c j = complex.zero
+
+def fsv.cvec_in_span (d k : ℕ) (v : ℕ → ℕ → ℂ) (w : ℕ → ℂ) : Prop :=
+  ∃ c : ℕ → ℂ, ∀ i < d, w i = csum k (fun j => complex.mul (c j) (v j i))
+
+def fsv.cvec_spans_all (d : ℕ) (S : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ w : ℕ → ℂ, ∃ (m : ℕ) (u : ℕ → ℕ → ℂ), (∀ r < m, S (u r)) ∧ fsv.cvec_in_span d m u w
+
+def fsv.vconcat (n : ℕ) (y z : ℕ → ℕ → ℂ) (j : ℕ) : ℕ → ℂ :=
+  if j < n then y j else z (j - n)
+
+private theorem fsv_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) (n : ℕ) : P n := by
+  induction n with t iht
+  · exact h0
+  · rw [succ_eq_add_one.nat]; exact hs t iht
+
+private theorem fsv_fin_choice (P : ℕ → (ℕ → ℂ) → Prop) (m : ℕ)
+    (h : ∀ r < m, ∃ c : ℕ → ℂ, P r c) :
+    ∃ A : ℕ → ℕ → ℂ, ∀ r < m, P r (A r) := by
+  have hind : ∀ k : ℕ, (∀ r < k, ∃ c : ℕ → ℂ, P r c) → ∃ A : ℕ → ℕ → ℂ, ∀ r < k, P r (A r) := by
+    intro k; apply fsv_nat_ind (fun k => (∀ r < k, ∃ c : ℕ → ℂ, P r c) → ∃ A : ℕ → ℕ → ℂ, ∀ r < k, P r (A r))
+    · intro _; exact ⟨fun _ _ => complex.zero, fun r hr => by omega⟩
+    · intro t iht ht
+      obtain ⟨A, hA⟩ := iht (fun r hr => ht r (by omega))
+      obtain ⟨c, hc⟩ := ht t (by omega)
+      refine ⟨fun r => if r < t then A r else c, ?_⟩
+      intro r hr; by_cases hlt : r < t
+      · rw [if_pos hlt]; exact hA r hlt
+      · have hrt : r = t := by omega
+        rw [if_neg hlt, hrt]; exact hc
+  exact hind m h
+
+-- Steinitz exchange / dimension bound: if `m` vectors in `ℂ^d` are linearly independent
+-- and each lies in the span of `k` vectors `v_0, …, v_{k-1}`, then `m ≤ k`.
+private theorem fsv_steinitz_le (d : ℕ) :
+    ∀ (k m : ℕ) (v u : ℕ → ℕ → ℂ),
+      fsv.cvec_lin_indep d m u →
+      (∀ r < m, fsv.cvec_in_span d k v (u r)) →
+      m ≤ k := by
+  intro k; apply fsv_nat_ind (fun k => ∀ (m : ℕ) (v u : ℕ → ℕ → ℂ),
+      fsv.cvec_lin_indep d m u → (∀ r < m, fsv.cvec_in_span d k v (u r)) → m ≤ k)
+  · intro m v u hu hsp
+    by_cases hm : m = 0
+    · omega
+    · have h0 : 0 < m := by omega
+      obtain ⟨c, hc⟩ := hsp 0 h0
+      have hu0 : ∀ i < d, u 0 i = complex.zero := by
+        intro i hi; rw [hc i hi, csum.zero]
+      have hcoef : ∀ i < d, csum m (fun j => complex.mul (if j = 0 then complex.one else complex.zero) (u j i)) = complex.zero := by
+        intro i hi
+        have hcon : ∀ j < m, complex.mul (if j = 0 then complex.one else complex.zero) (u j i)
+            = if j = 0 then complex.zero else complex.zero := by
+          intro j _; by_cases hj : j = 0
+          · rw [if_pos hj, if_pos hj, hj, hu0 i hi, complex.mul_zero]
+          · rw [if_neg hj, if_neg hj, complex.zero_mul]
+        rw [csum.congr m _ _ hcon]
+        apply csum.zero_of_all_zero; intro j _; by_cases hj : j = 0
+        · rw [if_pos hj]
+        · rw [if_neg hj]
+      have hc0 := hu (fun j => if j = 0 then complex.one else complex.zero) hcoef 0 h0
+      rw [if_pos (by rfl)] at hc0
+      exfalso; exact complex.one_ne_zero hc0
+  · intro t iht m v u hu hsp
+    -- Pick coefficients `A r j` expressing `u r = ∑_{j < t+1} A r j * v j`:
+    have hex : ∀ r < m, ∃ c : ℕ → ℂ, ∀ i < d, u r i = csum (t + 1) (fun j => complex.mul (c j) (v j i)) := by
+      intro r hr; exact hsp r hr
+    obtain ⟨A, hA⟩ := fsv_fin_choice (fun r c => ∀ i < d, u r i = csum (t + 1) (fun j => complex.mul (c j) (v j i))) m hex
+    -- Split by whether any `u r` uses `v t` (`A r t ≠ 0`):
+    by_cases huse : ∃ r0 < m, A r0 t ≠ complex.zero
+    · obtain ⟨r0, hr0, hAt0⟩ := huse
+      -- Eliminate `v t` from the remaining `m - 1` vectors!
+      have hm1 : 1 ≤ m := by omega
+      let idx : ℕ → ℕ := fun p => if p < r0 then p else p + 1
+      have hidx_lt : ∀ p < m - 1, idx p < m := by
+        intro p hp; rw [idx_def]; by_cases hlt : p < r0
+        · rw [if_pos hlt]; omega
+        · rw [if_neg hlt]; omega
+      have hidx_ne : ∀ p < m - 1, idx p ≠ r0 := by
+        intro p _; rw [idx_def]; by_cases hlt : p < r0
+        · rw [if_pos hlt]; omega
+        · rw [if_neg hlt]; omega
+      let lam : ℕ → ℂ := fun p => complex.mul (A (idx p) t) (complex.inv (A r0 t))
+      let w : ℕ → ℕ → ℂ := fun p i => complex.sub (u (idx p) i) (complex.mul (lam p) (u r0 i))
+      -- Every `w p` lies in `span(v_0, …, v_{t-1})`:
+      have hw_sp : ∀ p < m - 1, fsv.cvec_in_span d t v (w p) := by
+        intro p hp
+        refine ⟨fun j => complex.sub (A (idx p) j) (complex.mul (lam p) (A r0 j)), ?_⟩
+        intro i hi
+        rw [w_def, hA (idx p) (hidx_lt p hp) i hi, hA r0 hr0 i hi,
+            csum.succ, csum.succ]
+        have hcan : complex.mul (lam p) (complex.mul (A r0 t) (v t i)) = complex.mul (A (idx p) t) (v t i) := by
+          rw [lam_def]
+          calc complex.mul (complex.mul (A (idx p) t) (complex.inv (A r0 t))) (complex.mul (A r0 t) (v t i))
+              = complex.mul (A (idx p) t) (complex.mul (complex.mul (complex.inv (A r0 t)) (A r0 t)) (v t i)) := by ring
+            _ = complex.mul (A (idx p) t) (complex.mul complex.one (v t i)) := by rw [complex.mul_comm (complex.inv (A r0 t)) (A r0 t), complex.mul_inv_cancel (A r0 t) hAt0]
+            _ = complex.mul (A (idx p) t) (v t i) := by rw [complex.one_mul]
+        have hsub : complex.sub (complex.add (csum t (fun j => complex.mul (A (idx p) j) (v j i))) (complex.mul (A (idx p) t) (v t i)))
+            (complex.add (complex.mul (lam p) (csum t (fun j => complex.mul (A r0 j) (v j i)))) (complex.mul (lam p) (complex.mul (A r0 t) (v t i))))
+            = complex.sub (csum t (fun j => complex.mul (A (idx p) j) (v j i))) (complex.mul (lam p) (csum t (fun j => complex.mul (A r0 j) (v j i)))) := by
+          rw [hcan]; ring
+        have hmul_add : complex.mul (lam p) (complex.add (csum t (fun j => complex.mul (A r0 j) (v j i))) (complex.mul (A r0 t) (v t i)))
+            = complex.add (complex.mul (lam p) (csum t (fun j => complex.mul (A r0 j) (v j i)))) (complex.mul (lam p) (complex.mul (A r0 t) (v t i))) := by ring
+        rw [hmul_add, hsub, ← csum.scale_left, ← csum.sub]
+        apply csum.congr; intro j _; ring
+      -- `w_0, …, w_{m-2}` are linearly independent:
+      have hw_li : fsv.cvec_lin_indep d (m - 1) w := by
+        intro c hc
+        let d_coef : ℕ → ℂ := fun r =>
+          if r = r0 then complex.neg (csum (m - 1) (fun p => complex.mul (c p) (lam p)))
+          else if r < r0 then c r else c (r - 1)
+        have hsum_d : ∀ i < d, csum m (fun r => complex.mul (d_coef r) (u r i)) = complex.zero := by
+          intro i hi
+          have hsplit : csum m (fun r => complex.mul (d_coef r) (u r i))
+              = complex.add (complex.mul (d_coef r0) (u r0 i)) (csum (m - 1) (fun p => complex.mul (c p) (u (idx p) i))) := by
+            have hm_eq : m = r0 + 1 + (m - 1 - r0) := by omega
+            have hm1_eq : m - 1 = r0 + (m - 1 - r0) := by omega
+            have hL := fsv_csum_add_len (r0 + 1) (m - 1 - r0) (fun r => complex.mul (d_coef r) (u r i))
+            rw [← hm_eq] at hL
+            rw [hL, csum.succ]
+            have hR := fsv_csum_add_len r0 (m - 1 - r0) (fun p => complex.mul (c p) (u (idx p) i))
+            rw [← hm1_eq] at hR
+            rw [hR]
+            have h1 : csum r0 (fun r => complex.mul (d_coef r) (u r i)) = csum r0 (fun p => complex.mul (c p) (u (idx p) i)) := by
+              apply csum.congr; intro p hp
+              rw [d_coef_def, idx_def, if_neg (by omega), if_pos hp, if_pos hp]
+            have h2 : csum (m - 1 - r0) (fun j => complex.mul (d_coef (r0 + 1 + j)) (u (r0 + 1 + j) i))
+                = csum (m - 1 - r0) (fun j => complex.mul (c (r0 + j)) (u (idx (r0 + j)) i)) := by
+              apply csum.congr; intro j _
+              have hne : r0 + 1 + j ≠ r0 := by omega
+              have hlt1 : ¬ (r0 + 1 + j < r0) := by omega
+              have hlt2 : ¬ (r0 + j < r0) := by omega
+              have hsub1 : r0 + 1 + j - 1 = r0 + j := by omega
+              have hadd1 : r0 + j + 1 = r0 + 1 + j := by omega
+              rw [d_coef_def, idx_def, if_neg hne, if_neg hlt1, hsub1, if_neg hlt2, hadd1]
+            rw [h1, h2]; ring
+          rw [hsplit, d_coef_def, if_pos (by rfl)]
+          have hwc := hc i hi
+          rw [w_def] at hwc
+          have hexp : csum (m - 1) (fun p => complex.mul (c p) (complex.sub (u (idx p) i) (complex.mul (lam p) (u r0 i))))
+              = complex.add (complex.mul (complex.neg (csum (m - 1) (fun p => complex.mul (c p) (lam p)))) (u r0 i))
+                            (csum (m - 1) (fun p => complex.mul (c p) (u (idx p) i))) := by
+            have hcon : ∀ p < m - 1, complex.mul (c p) (complex.sub (u (idx p) i) (complex.mul (lam p) (u r0 i)))
+                = complex.sub (complex.mul (c p) (u (idx p) i)) (complex.mul (complex.mul (c p) (lam p)) (u r0 i)) := by
+              intro p _; ring
+            rw [csum.congr (m - 1) _ _ hcon, csum.sub, csum.scale_right]; ring
+          rw [← hexp]; exact hwc
+        have hd0 := hu d_coef hsum_d
+        intro p hp
+        have h1 := hd0 (idx p) (hidx_lt p hp)
+        rw [d_coef_def, if_neg (hidx_ne p hp)] at h1
+        rw [idx_def] at h1
+        by_cases hlt : p < r0
+        · rw [if_pos hlt, if_pos hlt] at h1; exact h1
+        · have hge : ¬ (p + 1 < r0) := by omega
+          have hsub : p + 1 - 1 = p := by omega
+          rw [if_neg hlt, if_neg hge, hsub] at h1; exact h1
+      have hle := iht (m - 1) v w hw_li hw_sp
+      omega
+    · -- No `u r` uses `v t` (`A r t = 0` for all `r < m`), so every `u r` lies in `span(v_0, …, v_{t-1})`!
+      have hsp_t : ∀ r < m, fsv.cvec_in_span d t v (u r) := by
+        intro r hr
+        have hAt0 : A r t = complex.zero := by
+          by_contra hne; exact huse ⟨r, hr, hne⟩
+        refine ⟨A r, ?_⟩; intro i hi
+        rw [hA r hr i hi, csum.succ, hAt0, complex.zero_mul, complex.add_zero]
+      have hle := iht m v u hu hsp_t
+      omega
+
+-- Appending a vector outside `span(v_0, …, v_{k-1})` preserves linear independence.
+private theorem fsv_lin_indep_snoc (d k : ℕ) (v : ℕ → ℕ → ℂ) (w : ℕ → ℂ)
+    (hv : fsv.cvec_lin_indep d k v) (hw : ¬ fsv.cvec_in_span d k v w) :
+    fsv.cvec_lin_indep d (k + 1) (fun j => if j < k then v j else w) := by
+  intro c hc
+  have hc_k : c k = complex.zero := by
+    by_contra hne
+    apply hw
+    refine ⟨fun j => complex.neg (complex.mul (c j) (complex.inv (c k))), ?_⟩
+    intro i hi
+    have h1 := hc i hi
+    rw [csum.succ, if_neg (by omega)] at h1
+    have hcon : ∀ j < k, complex.mul (c j) ((if j < k then v j else w) i) = complex.mul (c j) (v j i) := by
+      intro j hj; rw [if_pos hj]
+    rw [csum.congr k _ _ hcon] at h1
+    have hmul : complex.mul (complex.inv (c k)) (complex.add (csum k (fun j => complex.mul (c j) (v j i))) (complex.mul (c k) (w i)))
+        = complex.mul (complex.inv (c k)) complex.zero := by rw [h1]
+    rw [complex.mul_zero] at hmul
+    have hwi : w i = complex.neg (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) := by
+      have h2 : complex.add (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) (w i) = complex.zero := by
+        have h3 : complex.mul (complex.inv (c k)) (complex.mul (c k) (w i)) = w i := by
+          calc complex.mul (complex.inv (c k)) (complex.mul (c k) (w i))
+              = complex.mul (complex.mul (complex.inv (c k)) (c k)) (w i) := by ring
+            _ = complex.mul complex.one (w i) := by rw [complex.mul_comm (complex.inv (c k)) (c k), complex.mul_inv_cancel (c k) hne]
+            _ = w i := complex.one_mul (w i)
+        have h4 : complex.mul (complex.inv (c k)) (complex.add (csum k (fun j => complex.mul (c j) (v j i))) (complex.mul (c k) (w i)))
+            = complex.add (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) (complex.mul (complex.inv (c k)) (complex.mul (c k) (w i))) := by ring
+        rw [h4, h3] at hmul; exact hmul
+      calc w i = complex.sub (complex.add (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) (w i)) (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) := by ring
+        _ = complex.sub complex.zero (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) := by rw [h2]
+        _ = complex.neg (complex.mul (complex.inv (c k)) (csum k (fun j => complex.mul (c j) (v j i)))) := by ring
+    rw [hwi, ← csum.scale_left, ← csum.neg]
+    apply csum.congr; intro j _; ring
+  have hck0 : ∀ i < d, csum k (fun j => complex.mul (c j) (v j i)) = complex.zero := by
+    intro i hi
+    have h1 := hc i hi
+    rw [csum.succ, if_neg (by omega), hc_k, complex.zero_mul, complex.add_zero] at h1
+    have hcon : ∀ j < k, complex.mul (c j) ((if j < k then v j else w) i) = complex.mul (c j) (v j i) := by
+      intro j hj; rw [if_pos hj]
+    rw [csum.congr k _ _ hcon] at h1; exact h1
+  have hcj := hv c hck0
+  intro j hj
+  by_cases hlt : j < k
+  · exact hcj j hlt
+  · have hjk : j = k := by omega
+    rw [hjk]; exact hc_k
+
+-- Standard basis `e_r(i) = [i = r]` in `ℂ^d`: linearly independent and spans every vector.
+private theorem fsv_std_basis_li (d : ℕ) :
+    fsv.cvec_lin_indep d d (fun r i => if i = r then complex.one else complex.zero) := by
+  intro c hc r hr
+  have h1 := hc r hr
+  have hcon : ∀ j < d, complex.mul (c j) (if r = j then complex.one else complex.zero)
+      = if j = r then c r else complex.zero := by
+    intro j _; by_cases hj : j = r
+    · rw [if_pos hj.symm, if_pos hj, hj, complex.mul_one]
+    · rw [if_neg (by omega), if_neg hj, complex.mul_zero]
+  rw [csum.congr d _ _ hcon, csum.single d r (fun _ => c r) hr] at h1
+  exact h1
+
+private theorem fsv_std_basis_span (d : ℕ) (w : ℕ → ℂ) :
+    fsv.cvec_in_span d d (fun r i => if i = r then complex.one else complex.zero) w := by
+  refine ⟨w, ?_⟩; intro i hi
+  have hcon : ∀ j < d, complex.mul (w j) (if i = j then complex.one else complex.zero)
+      = if j = i then w i else complex.zero := by
+    intro j _; by_cases hj : j = i
+    · rw [if_pos hj.symm, if_pos hj, hj, complex.mul_one]
+    · rw [if_neg (by omega), if_neg hj, complex.mul_zero]
+  rw [csum.congr d _ _ hcon, csum.single d i (fun _ => w i) hi]
+
+-- If `v_0, …, v_{k-1}` is linearly independent with `k < d` and `S` spans `ℂ^d`,
+-- then some `s ∈ S` lies outside `span(v_0, …, v_{k-1})`.
+private theorem fsv_exists_outside_span (d k : ℕ) (v : ℕ → ℕ → ℂ) (S : (ℕ → ℂ) → Prop)
+    (hk : k < d) (hS : fsv.cvec_spans_all d S) :
+    ∃ s : ℕ → ℂ, S s ∧ ¬ fsv.cvec_in_span d k v s := by
+  -- First some standard basis vector `e_r` (`r < d`) is outside `span(v)`:
+  have hex_e : ∃ r < d, ¬ fsv.cvec_in_span d k v (fun i => if i = r then complex.one else complex.zero) := by
+    by_contra hall
+    have hsp_all : ∀ r < d, fsv.cvec_in_span d k v (fun i => if i = r then complex.one else complex.zero) := by
+      intro r hr; by_contra hno; exact hall ⟨r, hr, hno⟩
+    have hle := fsv_steinitz_le d k d v (fun r i => if i = r then complex.one else complex.zero) (fsv_std_basis_li d) hsp_all
+    omega
+  obtain ⟨r0, _, he_out⟩ := hex_e
+  obtain ⟨m, u, huS, ⟨a, ha⟩⟩ := hS (fun i => if i = r0 then complex.one else complex.zero)
+  -- Some `u r` (`r < m`) must lie outside `span(v)`:
+  by_contra hno
+  apply he_out
+  have hall_u : ∀ r < m, fsv.cvec_in_span d k v (u r) := by
+    intro r hr; by_contra hnot; exact hno ⟨u r, huS r hr, hnot⟩
+  -- Express each `u r` in terms of `v` and combine!
+  obtain ⟨B, hB⟩ := fsv_fin_choice (fun r c => ∀ i < d, u r i = csum k (fun j => complex.mul (c j) (v j i))) m hall_u
+  refine ⟨fun j => csum m (fun r => complex.mul (a r) (B r j)), ?_⟩
+  intro i hi
+  rw [ha i hi]
+  have hcon1 : ∀ r < m, complex.mul (a r) (u r i) = csum k (fun j => complex.mul (complex.mul (a r) (B r j)) (v j i)) := by
+    intro r hr; rw [hB r hr i hi, ← csum.scale_left]
+    apply csum.congr; intro j _; ring
+  rw [csum.congr m _ _ hcon1, csum.swap]
+  apply csum.congr; intro j _
+  rw [csum.scale_right]
+
+-- MAIN THEOREM OF SECTION 2 (`New/Heights/OneDeterminant.lean:115-122`):
+-- Any `n` linearly independent vectors `y` in `ℂ^d` extend to a basis of size `d = n + k`
+-- by adjoining `k` vectors `z_0, …, z_{k-1}` from any spanning set `S`.
+theorem fsv.exists_extend_basis_of_span_eq_top (d n : ℕ) (y : ℕ → ℕ → ℂ) (S : (ℕ → ℂ) → Prop)
+    (hy : fsv.cvec_lin_indep d n y) (hS : fsv.cvec_spans_all d S) :
+    ∃ (k : ℕ) (z : ℕ → ℕ → ℂ),
+      (∀ a < k, S (z a)) ∧
+      fsv.cvec_lin_indep d (n + k) (fsv.vconcat n y z) ∧
+      d = n + k := by
+  have hn_le : n ≤ d :=
+    fsv_steinitz_le d d n (fun r i => if i = r then complex.one else complex.zero) y hy
+      (fun r _ => fsv_std_basis_span d (y r))
+  -- Build by induction on `k = d - n`!
+  have hbuild : ∀ (k : ℕ), n + k ≤ d →
+      ∃ z : ℕ → ℕ → ℂ, (∀ a < k, S (z a)) ∧ fsv.cvec_lin_indep d (n + k) (fsv.vconcat n y z) := by
+    intro k; apply fsv_nat_ind (fun k => n + k ≤ d → ∃ z : ℕ → ℕ → ℂ, (∀ a < k, S (z a)) ∧ fsv.cvec_lin_indep d (n + k) (fsv.vconcat n y z))
+    · intro _
+      refine ⟨fun _ _ => complex.zero, fun a ha => by omega, ?_⟩
+      intro c hc j hj
+      have hj' : j < n := by omega
+      have hcon : ∀ i < d, csum n (fun r => complex.mul (c r) (y r i)) = complex.zero := by
+        intro i hi
+        have h1 := hc i hi
+        have hn0 : n + 0 = n := by omega
+        rw [hn0] at h1
+        have h2 : ∀ r < n, complex.mul (c r) (fsv.vconcat n y (fun _ _ => complex.zero) r i) = complex.mul (c r) (y r i) := by
+          intro r hr; unfold fsv.vconcat; rw [if_pos hr]
+        rw [csum.congr n _ _ h2] at h1; exact h1
+      exact hy c hcon j hj'
+    · intro t iht hle
+      have hle_t : n + t ≤ d := by omega
+      obtain ⟨z, hzS, hz_li⟩ := iht hle_t
+      have hlt_t : n + t < d := by omega
+      obtain ⟨s, hsS, hs_out⟩ := fsv_exists_outside_span d (n + t) (fsv.vconcat n y z) S hlt_t hS
+      let z' : ℕ → ℕ → ℂ := fun a => if a < t then z a else s
+      refine ⟨z', ?_, ?_⟩
+      · intro a ha
+        rw [z'_def]; by_cases hlt : a < t
+        · rw [if_pos hlt]; exact hzS a hlt
+        · rw [if_neg hlt]; exact hsS
+      · have hsnoc := fsv_lin_indep_snoc d (n + t) (fsv.vconcat n y z) s hz_li hs_out
+        intro c hc
+        have hnt1 : n + (t + 1) = (n + t) + 1 := by omega
+        have hhc : ∀ i < d, csum (n + t + 1) (fun j => complex.mul (c j) ((if j < n + t then fsv.vconcat n y z j else s) i)) = complex.zero := by
+          intro i hi
+          have h1 := hc i hi
+          rw [hnt1] at h1
+          have hcon : ∀ j < n + t + 1, complex.mul (c j) (fsv.vconcat n y z' j i)
+              = complex.mul (c j) ((if j < n + t then fsv.vconcat n y z j else s) i) := by
+            intro j hj; unfold fsv.vconcat
+            by_cases hjn : j < n
+            · have hjnt : j < n + t := by omega
+              rw [if_pos hjn, if_pos hjnt, if_pos hjn]
+            · rw [if_neg hjn, z'_def]
+              by_cases hjt : j < n + t
+              · have hsub : j - n < t := by omega
+                rw [if_pos hsub, if_pos hjt, if_neg hjn]
+              · have hsub : ¬ (j - n < t) := by omega
+                rw [if_neg hsub, if_neg hjt]
+          rw [csum.congr (n + t + 1) _ _ hcon] at h1; exact h1
+        intro j hj
+        rw [hnt1] at hj
+        exact hsnoc c hhc j hj
+  obtain ⟨z, hzS, hz_li⟩ := hbuild (d - n) (by omega)
+  exact ⟨d - n, z, hzS, hz_li, by omega⟩
+
+#axioms fsv.exists_prim_add_char
+#axioms fsv.sum_add_char_dot
+#axioms fsv.card_mul_sum_det_le
+#axioms fsv.exists_extend_basis_of_span_eq_top

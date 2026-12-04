@@ -633,6 +633,7 @@ import modular.cm_short_basis_poly
 import modular.cm_split_pairing
 import modular.cm_exact_equivariance
 import modular.cm_split_operator_full
+import modular.cm_hecke_stage
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7648,3 +7649,16 @@ import algebra.projected_period_columns
 #axioms csof.hop
 #axioms csof.stage_full
 #axioms csof.cswn_support_false
+#axioms chst.om_vac_compact
+#axioms chst.ws_vac
+#axioms chst.wt_vac
+#axioms chst.compact_of_level
+#axioms chst.ws_vac_level
+#axioms chst.wt_vac_level
+#axioms chst.stage
+#axioms chst.rho_glue
+#axioms chst.hA_of_hAs
+#axioms chst.htr_of_stage
+#axioms chst.htr_all_of_stage
+#axioms chst.stage_of_ok
+#axioms chst.htr_all

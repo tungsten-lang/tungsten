@@ -458,6 +458,7 @@ import algebra.local_duality_cft
 import algebra.selmer_twist_bound
 import algebra.padic_hodge_rings
 import algebra.padic_comparison_kisin
+import algebra.exchange_theta_triangle
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6730,3 +6731,26 @@ import algebra.projected_period_columns
 #axioms pck.has_crys_comparison_of_witt
 #axioms pck.hodge_tate_map_scale
 #axioms pck.hodge_tate_map_cup
+#axioms exch.costs_squares_one
+#axioms exch.costs_squares_mul
+#axioms exch.costs_squares_of_norm_sq_eq_card_zpow
+#axioms exch.costs_squares_of_lvalue_prod
+#axioms exch.partner_block
+#axioms exch.graph_kernel_sum_mul
+#axioms exch.square_law_sum_eq_next_datum
+#axioms exch.apply_eq_mul_of_form_rep_one
+#axioms exch.triangle_weighted_chain_descent
+#axioms exch.triangle_eq_zero_of_weighted_chain
+#axioms exch.triangle_inner_weighted_chain_eq
+#axioms exch.iota_at_level_injective
+#axioms exch.std_level_index_last_res_level_eq
+#axioms exch.descent_past_grid_path
+#axioms exch.grid_period_climb
+#axioms exch.grid_level_forms_surj_iota_plus
+#axioms exch.eq_zero_of_halving_bound
+#axioms exch.crude_rows
+#axioms exch.std_exchange_removing_planes
+#axioms exch.equal_rank_theta_ratio_const
+#axioms exch.exchange_theorem
+#axioms exch.one_square_law
+#axioms exch.log_norm_trivial_lift_conjugate

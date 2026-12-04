@@ -615,6 +615,7 @@ import modular.cm_short_span
 import modular.cm_hom_weil_pair
 import modular.cm_unitary_commutators
 import modular.cm_kron_index
+import modular.cm_hecke_transfer
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7373,3 +7374,19 @@ import algebra.projected_period_columns
 #axioms ckix.index_pt_exp
 #axioms ckix.hT_index
 #axioms ckix.hT
+#axioms chtr.cv_mul
+#axioms chtr.chain_transfer
+#axioms chtr.extract
+#axioms chtr.inv_exists
+#axioms chtr.rp_int
+#axioms chtr.hecke_transfer
+#axioms chtr.th_int
+#axioms chtr.stage_of_local
+#axioms chtr.htr_of_local
+#axioms chtr.htr_all
+#axioms chtr.th_ev
+#axioms chtr.poly_zero
+#axioms chtr.coeffs_of_eval
+#axioms chtr.stage_of_eval
+#axioms chtr.th_sum
+#axioms chtr.htr_of_eval

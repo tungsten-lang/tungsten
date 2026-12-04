@@ -1,0 +1,2220 @@
+-- Archimedean Fock-to-Y-Model Partial Fourier Intertwiner, Exact Mixed-Model Plancherel Isometry,
+-- Heisenberg & Parabolic (cawp.) Intertwining, and X-Slice Lattice Poisson Summation.
+--
+-- Directly bridges our unconditional multivariable analytic libraries (`cgi.`, `mg.`, `fszt.`, `mpoi.`)
+-- to Satori's CM doubling & Weil representation stack (`cswt.arch_W`, `cthl.kernel`, `fock.heis_phase`,
+-- `cawp.levi_op`, `cawp.unip_op`, `cmsl.` items (M1), (M2), (M4), and `cawp.` item (iii)):
+--   Section 1: Scalar-Hermitian ℂ^m Gaussian integral (`fyi.gauss_cm_scalar`), split Bargmann-Fock kernel
+--     `fyi.arch_kernel` matching `cswt.arch_W`, Heisenberg phase `fyi.heis_phase_W` matching `fock.heis_phase`
+--     on W = V ⊕ V⁻, and exact Fock-to-Y-model partial Fourier intertwiner `fyi.intertwine_arch_kernel`.
+--   Section 2: Exact mixed-model Plancherel / isometry identity between L²(Y) and L²(W) on Bargmann coherent
+--     states and all finite linear combinations (`fyi.y_kernel_inner`, `fyi.arch_kernel_inner`,
+--     `fyi.plancherel_coherent`, `fyi.plancherel_lincomb`, `fyi.y_kernel_norm_sq_pos`).
+--   Section 3: Exact Heisenberg X-invariance & Y-translation covariance, L²(Y) unitarity of `cawp.unip_op`
+--     and `cawp.levi_op`, and exact parabolic intertwining on Y-model / Fock-model tests.
+--   Section 4: Archimedean X-slice lattice Poisson summation over any real lattice L = A ℤ^{2X} ⊂ X(ℝ)^Φ
+--     whose zero-frequency term is identically |det A|⁻¹ · fyi.y_kernel (`fyi.slice_poisson_arch`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import analysis.multivariable_poisson
+import modular.cm_arch_weil_parabolic
+import modular.cm_signed_weil_tests
+
+-- ====================================================================================
+-- SECTION 1: SCALAR ℂ^m GAUSSIAN INTEGRAL & ARCHIMEDEAN FOCK-TO-Y-MODEL INTERTWINER
+-- ====================================================================================
+
+-- 1.1 Linearity of `mg.has_int` (addition, zero, finite `csum`)
+
+private theorem fyi_has_cint_add (f g : ℝ → ℂ) (a b : ℝ) (Vf Vg : ℂ)
+    (hf : cgi.has_cint f a b Vf) (hg : cgi.has_cint g a b Vg) :
+    cgi.has_cint (fun t => complex.add (f t) (g t)) a b (complex.add Vf Vg) := by
+  unfold cgi.has_cint at hf hg ⊢
+  refine ⟨?_, ?_⟩
+  · have hre : (fun t => complex.re (complex.add (f t) (g t))) = (fun t => complex.re (f t) + complex.re (g t)) := by
+      funext t; simp
+    rw [hre, complex.add_re]; exact darboux.add _ _ a b _ _ hf.1 hg.1
+  · have him : (fun t => complex.im (complex.add (f t) (g t))) = (fun t => complex.im (f t) + complex.im (g t)) := by
+      funext t; simp
+    rw [him, complex.add_im]; exact darboux.add _ _ a b _ _ hf.2 hg.2
+
+private theorem fyi_has_cint_zero (a b : ℝ) (hab : a ≤ b) :
+    cgi.has_cint (fun _ => complex.zero) a b complex.zero := by
+  unfold cgi.has_cint
+  have hre : darboux.has_integral (fun _ => (0 : ℝ)) a b 0 := by
+    have hc := darboux.const a b 0 hab
+    have h00 : 0 * (b - a) = 0 := by ring
+    rw [h00] at hc; exact hc
+  refine ⟨?_, ?_⟩
+  · have hf : (fun _ : ℝ => complex.re complex.zero) = (fun _ => (0 : ℝ)) := by funext _; simp
+    rw [hf]; simp; exact hre
+  · have hf : (fun _ : ℝ => complex.im complex.zero) = (fun _ => (0 : ℝ)) := by funext _; simp
+    rw [hf]; simp; exact hre
+
+theorem fyi.has_int_add (n : ℕ) :
+    ∀ (f g : (ℕ → ℝ) → ℂ) (Vf Vg : ℂ),
+      mg.has_int n f Vf → mg.has_int n g Vg →
+      mg.has_int n (fun x => complex.add (f x) (g x)) (complex.add Vf Vg) := by
+  induction n with f g Vf Vg hf hg m ihm f g Vf Vg hf hg
+  · rw [mg.has_int_zero] at hf hg ⊢; rw [hf, hg]
+  · rw [succ_eq_add_one.nat, mg.has_int_succ] at hf hg ⊢
+    obtain ⟨hf_g, hf_ci, hf_lim, hf_int⟩ := hf
+    obtain ⟨hg_g, hg_ci, hg_lim, hg_int⟩ := hg
+    refine ⟨fun y => complex.add (hf_g y) (hg_g y), ?_, ?_, ihm hf_g hg_g Vf Vg hf_int hg_int⟩
+    · intro y N
+      have hadd := fyi_has_cint_add (fun x => f (mg.snoc m y x)) (fun x => g (mg.snoc m y x))
+        (-(N : ℝ)) (N : ℝ) _ _ (hf_ci y N) (hg_ci y N)
+      have heq := cgi.cint_eq_of_has_cint (fun x => complex.add (f (mg.snoc m y x)) (g (mg.snoc m y x)))
+        (-(N : ℝ)) (N : ℝ) _ hadd
+      rw [heq]; exact hadd
+    · intro y
+      have hlim := ctends_to.add _ _ (hf_g y) (hg_g y) (hf_lim y) (hg_lim y)
+      have hseq : (fun N : ℕ => complex.add (cgi.cint (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ))
+          (cgi.cint (fun x => g (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ)))
+          = (fun N : ℕ => cgi.cint (fun x => complex.add (f (mg.snoc m y x)) (g (mg.snoc m y x))) (-(N : ℝ)) (N : ℝ)) := by
+        funext N
+        have hadd := fyi_has_cint_add (fun x => f (mg.snoc m y x)) (fun x => g (mg.snoc m y x))
+          (-(N : ℝ)) (N : ℝ) _ _ (hf_ci y N) (hg_ci y N)
+        exact (cgi.cint_eq_of_has_cint _ (-(N : ℝ)) (N : ℝ) _ hadd).symm
+      rw [hseq] at hlim
+      exact hlim
+
+theorem fyi.has_int_zero_fn (n : ℕ) :
+    mg.has_int n (fun _ => complex.zero) complex.zero := by
+  induction n with m ihm
+  · rw [mg.has_int_zero]
+  · rw [succ_eq_add_one.nat, mg.has_int_succ]
+    refine ⟨fun _ => complex.zero, ?_, ?_, ihm⟩
+    · intro y N
+      have hz := fyi_has_cint_zero (-(N : ℝ)) (N : ℝ) (by linarith [cast_nonneg.real N])
+      have heq := cgi.cint_eq_of_has_cint (fun _ => complex.zero) (-(N : ℝ)) (N : ℝ) complex.zero hz
+      rw [heq]; exact hz
+    · intro y
+      have hseq : (fun N : ℕ => cgi.cint (fun _ => complex.zero) (-(N : ℝ)) (N : ℝ)) = (fun _ => complex.zero) := by
+        funext N
+        have hz := fyi_has_cint_zero (-(N : ℝ)) (N : ℝ) (by linarith [cast_nonneg.real N])
+        exact cgi.cint_eq_of_has_cint (fun _ => complex.zero) (-(N : ℝ)) (N : ℝ) complex.zero hz
+      rw [hseq]
+      exact ctends_to.const complex.zero
+
+theorem fyi.has_int_csum (n K : ℕ) (F : ℕ → (ℕ → ℝ) → ℂ) (V : ℕ → ℂ)
+    (hF : ∀ k < K, mg.has_int n (F k) (V k)) :
+    mg.has_int n (fun x => csum K (fun k => F k x)) (csum K V) := by
+  induction K with r ihr
+  · rw [csum.zero]
+    have hfn : (fun x => csum 0 (fun k => F k x)) = (fun _ => complex.zero) := by
+      funext x; exact csum.zero _
+    rw [hfn]; exact fyi.has_int_zero_fn n
+  · rw [succ_eq_add_one.nat] at hF ⊢
+    rw [csum.succ]
+    have h1 := ihr (fun k hk => hF k (by omega))
+    have h2 := hF r (by omega)
+    have hadd := fyi.has_int_add n (fun x => csum r (fun k => F k x)) (F r) (csum r V) (V r) h1 h2
+    apply mg.has_int_congr n _ _ _ _ hadd
+    intro x; rw [csum.succ]
+
+-- 1.2 Scalar-Hermitian ℂ^m Gaussian integral:
+--   ∫_{z ∈ ℂ^m} exp(-α ⟨z, z⟩ + u^T z + v^T z̄) dx dy = (π / α)^m · exp(α⁻¹ · u^T v)
+
+theorem fyi.gauss_cm_scalar (m : ℕ) (α : ℝ) (hα : 0 < α) (u v : ℕ → ℂ) :
+    mg.has_int (2 * m)
+      (fun x => complex.exp (complex.add
+        (complex.neg (complex.mul (complex.of_real α) (cdot m (fszt.pack_c m x) (fszt.pack_c m x))))
+        (complex.add (mg.dot m u (fszt.pack_c m x)) (mg.dot m v (fun j => complex.conj (fszt.pack_c m x j))))))
+      (complex.mul (fszt.cpow (complex.of_real (pi / α)) m)
+        (complex.exp (complex.mul (complex.of_real (1 / α)) (mg.dot m u v)))) := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hpi_ne : pi ≠ 0 := by linarith
+  have hα_ne : α ≠ 0 := by linarith
+  let c : ℝ := α / pi
+  have hc : 0 < c := by rw [c_def]; exact div_pos.real α pi hα hpi
+  let M : ℕ → ℕ → ℂ := fun i j => complex.mul (complex.of_real c) (cmat.id i j)
+  -- Helper: hform m M z z = c * cdot m z z
+  have hM_form : ∀ z : ℕ → ℂ, fszt.hform m M z z = complex.mul (complex.of_real c) (cdot m z z) := by
+    intro z
+    unfold fszt.hform cdot
+    rw [← csum.scale_left]
+    apply csum.congr; intro i hi
+    have hin : csum m (fun j => complex.mul (complex.conj (z i)) (complex.mul (M i j) (z j)))
+        = csum m (fun j => if j = i then complex.mul (complex.of_real c) (complex.mul (complex.conj (z i)) (z i)) else complex.zero) := by
+      apply csum.congr; intro j _
+      rw [M_def]; unfold cmat.id
+      by_cases hji : j = i
+      · rw [if_pos hji.symm, if_pos hji, hji]; ring
+      · have hij : i ≠ j := by omega
+        rw [if_neg hij, if_neg hji]; ring
+    rw [hin, mg.csum_ite_eq m i hi _]
+  have hM_acc : fszt.is_accretive m M := by
+    intro z hz
+    rw [hM_form]
+    have hre : complex.re (complex.mul (complex.of_real c) (cdot m z z)) = c * (∑ i < m, complex.norm_sq (z i)) := by
+      have h1 : complex.re (complex.mul (complex.of_real c) (cdot m z z)) = c * complex.re (cdot m z z) := by simp; ring
+      rw [h1, cdot.self_re]
+    rw [hre]
+    obtain ⟨i0, hi0, hzi0⟩ := hz
+    have hns_pos : 0 < complex.norm_sq (z i0) := by
+      have hnn := complex.norm_sq_nonneg (z i0)
+      by_cases h0 : complex.norm_sq (z i0) = 0
+      · exfalso; exact hzi0 ((complex.norm_sq_eq_zero (z i0)).mp h0)
+      · linarith
+    have hsum_ge : complex.norm_sq (z i0) ≤ ∑ i < m, complex.norm_sq (z i) := by
+      have hrec : ∀ N : ℕ, i0 < N → complex.norm_sq (z i0) ≤ ∑ i < N, complex.norm_sq (z i) := by
+        intro N; induction N with hi00 r ihr hi0r
+        · omega
+        · rw [succ_eq_add_one.nat, sum_below_succ]
+          by_cases hlt : i0 < r
+          · linarith [ihr hlt, complex.norm_sq_nonneg (z r)]
+          · have heq : i0 = r := by omega
+            rw [heq]
+            have hnn_s : ∀ K : ℕ, 0 ≤ ∑ i < K, complex.norm_sq (z i) := by
+              intro K; induction K with s ihs
+              · rw [sum_below_zero]; linarith
+              · rw [succ_eq_add_one.nat, sum_below_succ]; linarith [complex.norm_sq_nonneg (z s)]
+            linarith [hnn_s r]
+      exact hrec m hi0
+    exact mul_pos.real c _ hc (by linarith)
+  -- Determinant of M = c^m, so (det M)⁻¹ = (pi / α)^m:
+  have hdet_M : cmat.det m M = fszt.cpow (complex.of_real c) m := by
+    have hsc := fszt.det_cscale m (complex.of_real c) cmat.id
+    have hcon : cmat.det m M = cmat.det m (fun i j => complex.mul (complex.of_real c) (cmat.id i j)) := by
+      apply cmat.det_congr; intro i _ j _; rw [M_def]
+    rw [hcon, hsc, cmat.det_id, complex.mul_one]
+  have hinv_det_M : complex.inv (cmat.det m M) = fszt.cpow (complex.of_real (pi / α)) m := by
+    rw [hdet_M]
+    have hmul : complex.mul (fszt.cpow (complex.of_real c) m) (fszt.cpow (complex.of_real (pi / α)) m) = complex.one := by
+      rw [← fszt.cpow_mul, ← complex.of_real_mul]
+      have h1 : c * (pi / α) = 1 := by rw [c_def]; field_simp
+      rw [h1, complex.of_real_one, fszt.cpow_one]
+    have hne : fszt.cpow (complex.of_real c) m ≠ complex.zero := by
+      apply fszt.cpow_ne_zero
+      intro h0; have hr : complex.re (complex.of_real c) = complex.re complex.zero := by rw [h0]
+      unfold complex.of_real complex.zero at hr; simp at hr; linarith
+    have hcanc := complex.mul_inv_cancel (fszt.cpow (complex.of_real c) m) hne
+    have hstep : complex.inv (fszt.cpow (complex.of_real c) m)
+        = complex.mul (complex.inv (fszt.cpow (complex.of_real c) m))
+            (complex.mul (fszt.cpow (complex.of_real c) m) (fszt.cpow (complex.of_real (pi / α)) m)) := by
+      rw [hmul, complex.mul_one]
+    have hstep2 : complex.mul (complex.inv (fszt.cpow (complex.of_real c) m))
+        (complex.mul (fszt.cpow (complex.of_real c) m) (fszt.cpow (complex.of_real (pi / α)) m))
+        = complex.mul (complex.mul (fszt.cpow (complex.of_real c) m) (complex.inv (fszt.cpow (complex.of_real c) m)))
+            (fszt.cpow (complex.of_real (pi / α)) m) := by ring
+    rw [hstep, hstep2, hcanc, complex.one_mul]
+  -- Inverse matrix cmat.inv m M = (1/c) * I on < m:
+  have hMinv : ∀ i < m, ∀ j < m, cmat.inv m M i j = complex.mul (complex.of_real (pi / α)) (cmat.id i j) := by
+    have hdet_ne : cmat.det m M ≠ complex.zero := fszt.accretive_det_ne_zero m M hM_acc
+    let P : ℕ → ℕ → ℂ := fun i j => complex.mul (complex.of_real (pi / α)) (cmat.id i j)
+    have hPM : ∀ i < m, ∀ j < m, cmat.mul m P M i j = cmat.id i j := by
+      intro i hi j hj
+      unfold cmat.mul
+      have hcon : csum m (fun k => complex.mul (P i k) (M k j))
+          = csum m (fun k => if k = i then complex.mul (complex.of_real ((pi / α) * c)) (cmat.id i j) else complex.zero) := by
+        apply csum.congr; intro k _
+        rw [P_def, M_def]; unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki.symm, if_pos hki, hki, complex.of_real_mul]; ring
+        · have hik : i ≠ k := by omega
+          rw [if_neg hik, if_neg hki]; ring
+      rw [hcon, mg.csum_ite_eq m i hi _]
+      have h1 : (pi / α) * c = 1 := by rw [c_def]; field_simp
+      rw [h1, complex.of_real_one, complex.one_mul]
+    intro i hi j hj
+    have hass := cmat.mul_assoc m P M (cmat.inv m M) i j
+    have hL : cmat.mul m (cmat.mul m P M) (cmat.inv m M) i j = cmat.inv m M i j := by
+      let A := cmat.mul m P M
+      have hdef : cmat.mul m (cmat.mul m P M) (cmat.inv m M) i j = cmat.mul m A (cmat.inv m M) i j := by rw [A_def]
+      rw [hdef]; unfold cmat.mul
+      have hcon : csum m (fun k => complex.mul (A i k) (cmat.inv m M k j))
+          = csum m (fun k => if k = i then cmat.inv m M i j else complex.zero) := by
+        apply csum.congr; intro k hk
+        rw [A_def, hPM i hi k hk]; unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki.symm, if_pos hki, hki, complex.one_mul]
+        · have hik : i ≠ k := by omega
+          rw [if_neg hik, if_neg hki, complex.zero_mul]
+      rw [hcon, mg.csum_ite_eq m i hi _]
+    have hR : cmat.mul m P (cmat.mul m M (cmat.inv m M)) i j = P i j := by
+      let B := cmat.mul m M (cmat.inv m M)
+      have hdef : cmat.mul m P (cmat.mul m M (cmat.inv m M)) i j = cmat.mul m P B i j := by rw [B_def]
+      rw [hdef]; unfold cmat.mul
+      have hcon : csum m (fun k => complex.mul (P i k) (B k j))
+          = csum m (fun k => if k = j then P i j else complex.zero) := by
+        apply csum.congr; intro k hk
+        rw [B_def, cmat.mul_inv_eq_id m M hdet_ne k hk j hj]; unfold cmat.id
+        by_cases hkj : k = j
+        · rw [if_pos hkj, if_pos hkj, hkj, complex.mul_one]
+        · rw [if_neg hkj, if_neg hkj, complex.mul_zero]
+      rw [hcon, mg.csum_ite_eq m j hj _]
+    rw [← hL, hass, hR, P_def]
+  -- Rescale u, v by (2 * pi)⁻¹:
+  let s : ℝ := 1 / (2 * pi)
+  let u' : ℕ → ℂ := fun j => complex.mul (complex.of_real s) (u j)
+  let v' : ℕ → ℂ := fun j => complex.mul (complex.of_real s) (v j)
+  have hmain := fszt.accretive_gauss_cm m M u' v' hM_acc
+  -- Simplify value on RHS:
+  have hval : complex.mul (complex.inv (cmat.det m M))
+        (complex.exp (complex.mul (complex.of_real (4 * pi)) (mg.bilin_form m (cmat.inv m M) u' v')))
+      = complex.mul (fszt.cpow (complex.of_real (pi / α)) m)
+          (complex.exp (complex.mul (complex.of_real (1 / α)) (mg.dot m u v))) := by
+    rw [hinv_det_M]
+    congr 2
+    unfold mg.bilin_form mg.dot
+    have hbil : csum m (fun i => csum m (fun j => complex.mul (u' i) (complex.mul (cmat.inv m M i j) (v' j))))
+        = complex.mul (complex.of_real (s * s * (pi / α))) (csum m (fun i => complex.mul (u i) (v i))) := by
+      rw [← csum.scale_left]
+      apply csum.congr; intro i hi
+      have hin : csum m (fun j => complex.mul (u' i) (complex.mul (cmat.inv m M i j) (v' j)))
+          = csum m (fun j => if j = i then complex.mul (complex.of_real (s * s * (pi / α))) (complex.mul (u i) (v i)) else complex.zero) := by
+        apply csum.congr; intro j hj
+        rw [hMinv i hi j hj, u'_def, v'_def]; unfold cmat.id
+        by_cases hji : j = i
+        · rw [if_pos hji.symm, if_pos hji, hji, complex.of_real_mul, complex.of_real_mul]; ring
+        · have hij : i ≠ j := by omega
+          rw [if_neg hij, if_neg hji]; ring
+      rw [hin, mg.csum_ite_eq m i hi _]
+    rw [hbil, ← complex.mul_assoc, ← complex.of_real_mul]
+    have hcoeff : (4 * pi) * (s * s * (pi / α)) = 1 / α := by rw [s_def]; field_simp
+    rw [hcoeff]
+  rw [hval] at hmain
+  apply mg.has_int_congr (2 * m) _ _ _ _ hmain
+  intro x
+  congr 1
+  rw [hM_form, ← complex.mul_assoc, ← complex.of_real_mul]
+  have hpi_c : pi * c = α := by rw [c_def]; field_simp
+  have hu_dot : complex.mul (complex.of_real (2 * pi)) (mg.dot m u' (fszt.pack_c m x)) = mg.dot m u (fszt.pack_c m x) := by
+    unfold mg.dot; rw [← csum.scale_left]; apply csum.congr; intro j _
+    rw [u'_def, ← complex.mul_assoc, ← complex.mul_assoc, ← complex.of_real_mul]
+    have h1 : (2 * pi) * s = 1 := by rw [s_def]; field_simp
+    rw [h1, complex.of_real_one, complex.one_mul]
+  have hv_dot : complex.mul (complex.of_real (2 * pi)) (mg.dot m v' (fun j => complex.conj (fszt.pack_c m x j)))
+      = mg.dot m v (fun j => complex.conj (fszt.pack_c m x j)) := by
+    unfold mg.dot; rw [← csum.scale_left]; apply csum.congr; intro j _
+    rw [v'_def, ← complex.mul_assoc, ← complex.mul_assoc, ← complex.of_real_mul]
+    have h1 : (2 * pi) * s = 1 := by rw [s_def]; field_simp
+    rw [h1, complex.of_real_one, complex.one_mul]
+  have hma : ∀ p q r : ℂ, complex.mul p (complex.add q r) = complex.add (complex.mul p q) (complex.mul p r) := by
+    intro p q r; ring
+  rw [hpi_c, hma, hu_dot, hv_dot]
+
+-- 1.3 Split Bargmann-Fock kernel on W = V ⊕ V⁻ matching `cswt.arch_W`
+
+def fyi.arch_kernel (X : ℕ) (y y' w1 w2 : ℕ → ℂ) : ℂ :=
+  complex.mul (cthl.kernel X y w1) (complex.conj (cthl.kernel X y' w2))
+
+theorem fyi.arch_W_eq_arch_kernel (d N n : ℕ) (y y' g : ℕ → ℂ) :
+    cswt.arch_W d N n y y' g
+      = fyi.arch_kernel (euler_totient N * n) y y' (ctd.real_image d N n g) (ctd.real_image d N n (cswt.vtail n g)) := by
+  unfold cswt.arch_W fyi.arch_kernel; trivial
+
+-- Heisenberg phase on W = V ⊕ V⁻ between X = {(a, a)} and Y = {(b, -b)}:
+--   exp(⟨b, a⟩ - ⟨a, b⟩) = fock.heis_phase V (-b) a * fock.heis_phase V⁻ b a
+def fyi.heis_phase_W (X : ℕ) (a b : ℕ → ℂ) : ℂ :=
+  complex.exp (complex.sub (cdot X b a) (cdot X a b))
+
+theorem fyi.heis_phase_W_eq_fock (X : ℕ) (a b : ℕ → ℂ) :
+    fyi.heis_phase_W X a b
+      = complex.mul
+          (fock.heis_phase X (fun _ => False) (fun i => complex.neg (b i)) a)
+          (fock.heis_phase X (fun _ => True) b a) := by
+  unfold fyi.heis_phase_W fock.heis_phase
+  rw [← complex.exp_add]
+  congr 1
+  unfold cdot
+  rw [← csum.sub, ← csum.add]
+  apply csum.congr; intro i _
+  unfold fock.phase_term
+  have hre_rec : ∀ z : ℂ, complex_rec (fun f0 _ => f0) z = complex.re z := by intro z; unfold complex.re; trivial
+  have him_rec : ∀ z : ℂ, complex_rec (fun _ f1 => f1) z = complex.im z := by intro z; unfold complex.im; trivial
+  apply complex.ext <;> simp [hre_rec, him_rec] <;> ring
+
+private theorem fyi_conj_exp (z : ℂ) :
+    complex.conj (complex.exp z) = complex.exp (complex.conj z) := by
+  apply complex.ext
+  · unfold complex.conj complex.exp; simp
+    have h0 : 0 - complex.im z = -complex.im z := by ring
+    rw [h0, cos_neg]
+  · unfold complex.conj complex.exp; simp
+    have h0 : 0 - complex.im z = -complex.im z := by ring
+    rw [h0, sin_neg]; ring
+
+theorem fyi.heis_phase_W_norm_one (X : ℕ) (a b : ℕ → ℂ) :
+    complex.mul (fyi.heis_phase_W X a b) (complex.conj (fyi.heis_phase_W X a b)) = complex.one := by
+  unfold fyi.heis_phase_W
+  rw [fyi_conj_exp, ← complex.exp_add, complex.conj_sub, cdot.conj_symm, cdot.conj_symm]
+  have hz : complex.add (complex.sub (cdot X b a) (cdot X a b)) (complex.sub (cdot X a b) (cdot X b a)) = complex.zero := by ring
+  rw [hz, complex.exp_zero]
+
+-- The Fock-to-Y-model partial Fourier intertwiner integrand along X(ℝ)^Φ ≅ ℂ^X:
+--   (ℐ Φ)(b) = ∫_{a ∈ ℂ^X} exp(⟨b, a⟩ - ⟨a, b⟩) · Φ(a + b, a - b) da
+def fyi.intertwine_integrand (X : ℕ) (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (v : ℕ → ℝ) : ℂ :=
+  let a := fszt.pack_c X v in
+  complex.mul (fyi.heis_phase_W X a b)
+    (Φ (fun i => complex.add (a i) (b i)) (fun i => complex.sub (a i) (b i)))
+
+-- Closed-form Y-model Gaussian image of `fyi.arch_kernel X y y'`:
+--   (ℐ (arch_kernel X y y'))(b) = π^X · exp(⟨y', y⟩ - 2 |b|² + 2 ⟨b, y⟩ - 2 ⟨y', b⟩)
+def fyi.y_kernel (X : ℕ) (y y' b : ℕ → ℂ) : ℂ :=
+  complex.mul (fszt.cpow (complex.of_real pi) X)
+    (complex.exp (complex.add
+      (complex.add (cdot X y' y) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+      (complex.sub (complex.mul (complex.of_real 2) (cdot X b y))
+                   (complex.mul (complex.of_real 2) (cdot X y' b)))))
+
+-- Helper: cdot X (a + b) (a + b) + cdot X (a - b) (a - b) = 2 * cdot X a a + 2 * cdot X b b
+private theorem fyi_parallelogram_re (X : ℕ) (a b : ℕ → ℂ) :
+    complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i))) +
+      complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))
+    = 2 * complex.re (cdot X a a) + 2 * complex.re (cdot X b b) := by
+  rw [cdot.self_re, cdot.self_re, cdot.self_re, cdot.self_re]
+  induction X with m ihm
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ]
+    have hpt : complex.norm_sq (complex.add (a m) (b m)) + complex.norm_sq (complex.sub (a m) (b m))
+        = 2 * complex.norm_sq (a m) + 2 * complex.norm_sq (b m) := by
+      unfold complex.norm_sq; simp; ring
+    linarith
+
+private theorem fyi_cdot_self_eq_of_real (X : ℕ) (z : ℕ → ℂ) :
+    cdot X z z = complex.of_real (complex.re (cdot X z z)) := by
+  apply complex.eq_of_real_of_im_zero
+  unfold cdot
+  induction X with m ihm
+  · rw [csum.zero]; simp
+  · rw [succ_eq_add_one.nat, csum.succ, complex.add_im, ihm]
+    unfold complex.conj; simp; ring
+
+private theorem fyi_cdot_add_left (X : ℕ) (a b y : ℕ → ℂ) :
+    cdot X (fun i => complex.add (a i) (b i)) y = complex.add (cdot X a y) (cdot X b y) := by
+  unfold cdot; rw [← csum.add]; apply csum.congr; intro i _; rw [complex.conj_add]; ring
+
+private theorem fyi_cdot_sub_right (X : ℕ) (y a b : ℕ → ℂ) :
+    cdot X y (fun i => complex.sub (a i) (b i)) = complex.sub (cdot X y a) (cdot X y b) := by
+  unfold cdot; rw [← csum.sub]; apply csum.congr; intro i _; ring
+
+private theorem fyi_cexp_of_real (r : ℝ) : complex.exp (complex.of_real r) = complex.of_real (exp r) := by
+  apply complex.ext <;> simp [complex.exp, complex.of_real, cos_zero, sin_zero]
+
+-- 1.4 MAIN THEOREM OF SECTION 1: EXACT ARCHIMEDEAN FOCK-TO-Y-MODEL INTERTWINER!
+theorem fyi.intertwine_arch_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
+    mg.has_int (2 * X) (fyi.intertwine_integrand X (fyi.arch_kernel X y y') b) (fyi.y_kernel X y y' b) := by
+  let u : ℕ → ℂ := fun j => complex.conj (complex.add (y' j) (b j))
+  let v : ℕ → ℂ := fun j => complex.sub (y j) (b j)
+  let C : ℂ := complex.exp (complex.add
+    (complex.of_real (-(complex.re (cdot X b b))))
+    (complex.sub (cdot X b y) (cdot X y' b)))
+  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 1 (by linarith) u v)
+  -- Simplify value C * (pi / 1)^X * exp(1⁻¹ * dot u v) = y_kernel X y y' b:
+  have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 1)) X)
+        (complex.exp (complex.mul (complex.of_real (1 / 1)) (mg.dot X u v))))
+      = fyi.y_kernel X y y' b := by
+    unfold fyi.y_kernel
+    have hpi1 : pi / 1 = pi := by ring
+    rw [hpi1, complex.of_real_one, complex.one_mul, C_def]
+    have hre : complex.mul (complex.exp (complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.sub (cdot X b y) (cdot X y' b))))
+        (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (mg.dot X u v)))
+        = complex.mul (fszt.cpow (complex.of_real pi) X)
+            (complex.exp (complex.add
+              (complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.sub (cdot X b y) (cdot X y' b)))
+              (mg.dot X u v))) := by
+      rw [← complex.mul_assoc, complex.mul_comm _ (fszt.cpow (complex.of_real pi) X), complex.mul_assoc, ← complex.exp_add]
+    rw [hre]
+    congr 2
+    have hdot_uv : mg.dot X u v = complex.add (complex.sub (complex.add (cdot X y' y) (cdot X b y)) (cdot X y' b)) (complex.of_real (-(complex.re (cdot X b b)))) := by
+      have h1 : mg.dot X u v = cdot X (fun j => complex.add (y' j) (b j)) (fun j => complex.sub (y j) (b j)) := by
+        unfold mg.dot cdot; apply csum.congr; intro j _; rw [u_def, v_def]
+      rw [h1, fyi_cdot_add_left, fyi_cdot_sub_right, fyi_cdot_sub_right, fyi_cdot_self_eq_of_real X b, complex.of_real_re]
+      have hneg : complex.neg (complex.of_real (complex.re (cdot X b b))) = complex.of_real (-(complex.re (cdot X b b))) := by
+        unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+      rw [← hneg]; ring
+    rw [hdot_uv]
+    have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+      rw [← complex.of_real_one, ← complex.of_real_add]; apply complex.ext <;> simp <;> ring
+    have h2b : complex.of_real (-(2 * complex.re (cdot X b b)))
+        = complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.of_real (-(complex.re (cdot X b b)))) := by
+      rw [← complex.of_real_add]; congr 1; ring
+    rw [h2, h2b]; ring
+  rw [hval] at hsc
+  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  intro x
+  let a := fszt.pack_c X x
+  unfold fyi.intertwine_integrand fyi.arch_kernel fyi.heis_phase_W cthl.kernel fock.vacuum
+  rw [← a_def, C_def, ← complex.exp_add]
+  -- Simplify RHS = exp(heis + vac(a+b) + ⟨a+b, y⟩ + vac(a-b) + ⟨y', a-b⟩):
+  rw [complex.conj_mul, complex.conj_of_real, fyi_conj_exp, cdot.conj_symm]
+  rw [← fyi_cexp_of_real, ← fyi_cexp_of_real]
+  -- Combine all 5 exponentials on the RHS:
+  have hcomb : complex.mul (complex.exp (complex.sub (cdot X b a) (cdot X a b)))
+      (complex.mul
+        (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2)))
+                     (complex.exp (cdot X (fun i => complex.add (a i) (b i)) y)))
+        (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2)))
+                     (complex.exp (cdot X y' (fun i => complex.sub (a i) (b i))))))
+      = complex.exp (complex.add
+          (complex.sub (cdot X b a) (cdot X a b))
+          (complex.add
+            (complex.add (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2))
+                         (cdot X (fun i => complex.add (a i) (b i)) y))
+            (complex.add (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2))
+                         (cdot X y' (fun i => complex.sub (a i) (b i)))))) := by
+    rw [← complex.exp_add, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add]
+  rw [hcomb]
+  congr 1
+  -- Match exponents using parallelogram law!
+  have hpara : complex.add
+      (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2))
+      (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2))
+      = complex.add (complex.neg (cdot X a a)) (complex.of_real (-(complex.re (cdot X b b)))) := by
+    rw [← complex.of_real_add, fyi_cdot_self_eq_of_real X a]
+    have hneg : complex.neg (complex.of_real (complex.re (cdot X a a))) = complex.of_real (-(complex.re (cdot X a a))) := by
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    rw [hneg, ← complex.of_real_add]
+    congr 1
+    have hp := fyi_parallelogram_re X a b
+    linarith
+  have hu_a : mg.dot X u a = complex.add (cdot X y' a) (cdot X b a) := by
+    unfold mg.dot cdot; rw [← csum.add]; apply csum.congr; intro j _
+    rw [u_def, complex.conj_add]; ring
+  have hv_a : mg.dot X v (fun j => complex.conj (a j)) = complex.sub (cdot X a y) (cdot X a b) := by
+    unfold mg.dot cdot; rw [← csum.sub]; apply csum.congr; intro j _
+    rw [v_def]; ring
+  let A1 := complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2)
+  let A2 := complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2)
+  rw [← A1_def, ← A2_def] at hpara ⊢
+  rw [fyi_cdot_add_left, fyi_cdot_sub_right, hu_a, hv_a, complex.of_real_one, complex.one_mul]
+  have hre_rhs : complex.add (complex.sub (cdot X b a) (cdot X a b))
+      (complex.add (complex.add A1 (complex.add (cdot X a y) (cdot X b y)))
+                   (complex.add A2 (complex.sub (cdot X y' a) (cdot X y' b))))
+      = complex.add (complex.add A1 A2)
+          (complex.add (complex.sub (cdot X b a) (cdot X a b))
+            (complex.add (complex.add (cdot X a y) (cdot X b y)) (complex.sub (cdot X y' a) (cdot X y' b)))) := by ring
+  rw [hre_rhs, hpara]; ring
+
+-- ====================================================================================
+-- SECTION 2: EXACT MIXED-MODEL PLANCHEREL ISOMETRY BETWEEN L²(Y) AND L²(W)
+-- ====================================================================================
+
+-- 2.1 L²(Y) inner product of two Y-model coherent states:
+--   ∫_{b ∈ ℂ^X} y_kernel(y1, y1'; b) · conj(y_kernel(y2, y2'; b)) db
+--     = (π^3 / 4)^X · exp(⟨y2, y1⟩ + ⟨y1', y2'⟩)
+
+theorem fyi.y_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
+    mg.has_int (2 * X)
+      (fun x => complex.mul (fyi.y_kernel X y1 y1' (fszt.pack_c X x))
+                            (complex.conj (fyi.y_kernel X y2 y2' (fszt.pack_c X x))))
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+        (complex.exp (complex.add (cdot X y2 y1) (cdot X y1' y2')))) := by
+  let u : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (complex.conj (complex.sub (y2 j) (y1' j)))
+  let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (complex.sub (y1 j) (y2' j))
+  let C : ℂ := complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+    (complex.exp (complex.add (cdot X y1' y1) (cdot X y2 y2')))
+  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 4 (by linarith) u v)
+  have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 4)) X)
+        (complex.exp (complex.mul (complex.of_real (1 / 4)) (mg.dot X u v))))
+      = complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+          (complex.exp (complex.add (cdot X y2 y1) (cdot X y1' y2'))) := by
+    rw [C_def]
+    have hre : complex.mul
+        (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X) (complex.exp (complex.add (cdot X y1' y1) (cdot X y2 y2'))))
+        (complex.mul (fszt.cpow (complex.of_real (pi / 4)) X) (complex.exp (complex.mul (complex.of_real (1 / 4)) (mg.dot X u v))))
+        = complex.mul
+            (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X) (fszt.cpow (complex.of_real (pi / 4)) X))
+            (complex.exp (complex.add (complex.add (cdot X y1' y1) (cdot X y2 y2')) (complex.mul (complex.of_real (1 / 4)) (mg.dot X u v)))) := by
+      let P1 := fszt.cpow (complex.of_real (pi * pi)) X
+      let P2 := fszt.cpow (complex.of_real (pi / 4)) X
+      let E1 := complex.exp (complex.add (cdot X y1' y1) (cdot X y2 y2'))
+      let E2 := complex.exp (complex.mul (complex.of_real (1 / 4)) (mg.dot X u v))
+      rw [← P1_def, ← P2_def, ← E1_def, ← E2_def]
+      have h1 : complex.mul (complex.mul P1 E1) (complex.mul P2 E2) = complex.mul (complex.mul P1 P2) (complex.mul E1 E2) := by ring
+      rw [h1, E1_def, E2_def, ← complex.exp_add]
+    rw [hre, ← fszt.cpow_mul, ← complex.of_real_mul]
+    have hpi3 : (pi * pi) * (pi / 4) = pi * pi * pi / 4 := by ring
+    rw [hpi3]
+    congr 2
+    have hdot_uv : complex.mul (complex.of_real (1 / 4)) (mg.dot X u v)
+        = complex.add (complex.sub (cdot X y2 y1) (cdot X y2 y2')) (complex.sub (cdot X y1' y2') (cdot X y1' y1)) := by
+      have h1 : complex.mul (complex.of_real (1 / 4)) (mg.dot X u v)
+          = cdot X (fun j => complex.sub (y2 j) (y1' j)) (fun j => complex.sub (y1 j) (y2' j)) := by
+        unfold mg.dot cdot
+        rw [← csum.scale_left]
+        apply csum.congr; intro j _
+        rw [u_def, v_def]
+        have h4 : complex.mul (complex.of_real (1/4)) (complex.mul (complex.of_real 2) (complex.of_real 2)) = complex.one := by
+          rw [← complex.of_real_mul, ← complex.of_real_mul]
+          have h : (1/4 : ℝ) * (2 * 2) = 1 := by ring
+          rw [h, complex.of_real_one]
+        have hr : complex.mul (complex.of_real (1/4))
+            (complex.mul (complex.mul (complex.of_real 2) (complex.conj (complex.sub (y2 j) (y1' j))))
+                         (complex.mul (complex.of_real 2) (complex.sub (y1 j) (y2' j))))
+            = complex.mul (complex.mul (complex.of_real (1/4)) (complex.mul (complex.of_real 2) (complex.of_real 2)))
+                (complex.mul (complex.conj (complex.sub (y2 j) (y1' j))) (complex.sub (y1 j) (y2' j))) := by ring
+        rw [hr, h4, complex.one_mul]
+      rw [h1]
+      unfold cdot; rw [← csum.sub, ← csum.sub, ← csum.add]
+      apply csum.congr; intro j _; rw [complex.conj_sub]; ring
+    rw [hdot_uv]; ring
+  rw [hval] at hsc
+  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  intro x
+  let b := fszt.pack_c X x
+  unfold fyi.y_kernel
+  rw [← b_def, C_def]
+  have hcpow_conj : ∀ K : ℕ, complex.conj (fszt.cpow (complex.of_real pi) K) = fszt.cpow (complex.of_real pi) K := by
+    intro K; induction K with k ihk
+    · rw [fszt.cpow_zero]; unfold complex.one complex.conj; apply complex.ext <;> simp
+    · rw [succ_eq_add_one.nat, fszt.cpow_succ, complex.conj_mul, ihk, complex.conj_of_real]
+  have hcpow_sq : complex.mul (fszt.cpow (complex.of_real pi) X) (fszt.cpow (complex.of_real pi) X)
+      = fszt.cpow (complex.of_real (pi * pi)) X := by
+    rw [← fszt.cpow_mul, ← complex.of_real_mul]
+  rw [complex.conj_mul, hcpow_conj X, fyi_conj_exp]
+  -- Combine prefactors and exponentials on both sides:
+  have hL : complex.mul
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X) (complex.exp (complex.add (cdot X y1' y1) (cdot X y2 y2'))))
+      (complex.exp (complex.add (complex.neg (complex.mul (complex.of_real 4) (cdot X b b))) (complex.add (mg.dot X u b) (mg.dot X v (fun j => complex.conj (b j))))))
+      = complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+          (complex.exp (complex.add
+            (complex.add (cdot X y1' y1) (cdot X y2 y2'))
+            (complex.add (complex.neg (complex.mul (complex.of_real 4) (cdot X b b))) (complex.add (mg.dot X u b) (mg.dot X v (fun j => complex.conj (b j))))))) := by
+    rw [complex.mul_assoc, ← complex.exp_add]
+  have hR : complex.mul
+      (complex.mul (fszt.cpow (complex.of_real pi) X)
+        (complex.exp (complex.add (complex.add (cdot X y1' y1) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+          (complex.sub (complex.mul (complex.of_real 2) (cdot X b y1)) (complex.mul (complex.of_real 2) (cdot X y1' b))))))
+      (complex.mul (fszt.cpow (complex.of_real pi) X)
+        (complex.exp (complex.conj (complex.add (complex.add (cdot X y2' y2) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+          (complex.sub (complex.mul (complex.of_real 2) (cdot X b y2)) (complex.mul (complex.of_real 2) (cdot X y2' b)))))))
+      = complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+          (complex.exp (complex.add
+            (complex.add (complex.add (cdot X y1' y1) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+              (complex.sub (complex.mul (complex.of_real 2) (cdot X b y1)) (complex.mul (complex.of_real 2) (cdot X y1' b))))
+            (complex.conj (complex.add (complex.add (cdot X y2' y2) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+              (complex.sub (complex.mul (complex.of_real 2) (cdot X b y2)) (complex.mul (complex.of_real 2) (cdot X y2' b))))))) := by
+    let P := fszt.cpow (complex.of_real pi) X
+    let E1 := complex.exp (complex.add (complex.add (cdot X y1' y1) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+      (complex.sub (complex.mul (complex.of_real 2) (cdot X b y1)) (complex.mul (complex.of_real 2) (cdot X y1' b))))
+    let E2 := complex.exp (complex.conj (complex.add (complex.add (cdot X y2' y2) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+      (complex.sub (complex.mul (complex.of_real 2) (cdot X b y2)) (complex.mul (complex.of_real 2) (cdot X y2' b)))))
+    rw [← P_def, ← E1_def, ← E2_def]
+    have hr : complex.mul (complex.mul P E1) (complex.mul P E2) = complex.mul (complex.mul P P) (complex.mul E1 E2) := by ring
+    rw [hr, P_def, hcpow_sq, E1_def, E2_def, ← complex.exp_add]
+  rw [hL, hR]
+  congr 2
+  rw [complex.conj_add, complex.conj_add, complex.conj_sub, complex.conj_mul, complex.conj_mul]
+  rw [complex.conj_of_real, complex.conj_of_real, cdot.conj_symm, cdot.conj_symm, cdot.conj_symm]
+  have hu_b : mg.dot X u b = complex.sub (complex.mul (complex.of_real 2) (cdot X y2 b)) (complex.mul (complex.of_real 2) (cdot X y1' b)) := by
+    unfold mg.dot cdot; rw [← csum.scale_left, ← csum.scale_left, ← csum.sub]
+    apply csum.congr; intro j _; rw [u_def, complex.conj_sub]; ring
+  have hv_b : mg.dot X v (fun j => complex.conj (b j))
+      = complex.sub (complex.mul (complex.of_real 2) (cdot X b y1)) (complex.mul (complex.of_real 2) (cdot X b y2')) := by
+    unfold mg.dot cdot; rw [← csum.scale_left, ← csum.scale_left, ← csum.sub]
+    apply csum.congr; intro j _; rw [v_def]; ring
+  have h4b : complex.neg (complex.mul (complex.of_real 4) (cdot X b b))
+      = complex.add (complex.of_real (-(2 * complex.re (cdot X b b)))) (complex.of_real (-(2 * complex.re (cdot X b b)))) := by
+    rw [fyi_cdot_self_eq_of_real X b, ← complex.of_real_mul, ← complex.of_real_add]
+    unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+  rw [hu_b, hv_b, h4b]; ring
+
+-- Positivity of L²(Y) norm-squared of a coherent state (ZeroTermLaw.lean:82!):
+theorem fyi.y_kernel_norm_sq_pos (X : ℕ) (y y' : ℕ → ℂ) :
+    0 < complex.re (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+      (complex.exp (complex.add (cdot X y y) (cdot X y' y')))) := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hbase_pos : 0 < pi * pi * pi / 4 := by
+    have h1 : 0 < pi * pi := mul_pos.real pi pi hpi hpi
+    have h2 : 0 < pi * pi * pi := mul_pos.real (pi * pi) pi h1 hpi
+    linarith
+  have hcpow_real : ∀ (r : ℝ) (k : ℕ), fszt.cpow (complex.of_real r) k = complex.of_real (r ^ k) := by
+    intro r k; induction k with s ihs
+    · rw [fszt.cpow_zero, pow_zero.real, complex.of_real_one]
+    · rw [succ_eq_add_one.nat, fszt.cpow_succ, pow_succ.real, ihs, ← complex.of_real_mul]
+  have hpow_pos : ∀ (r : ℝ) (k : ℕ), 0 < r → 0 < r ^ k := by
+    intro r k hr; induction k with s ihs
+    · rw [pow_zero.real]; linarith
+    · rw [succ_eq_add_one.nat, pow_succ.real]; exact mul_pos.real (r ^ s) r ihs hr
+  rw [hcpow_real, fyi_cdot_self_eq_of_real X y, fyi_cdot_self_eq_of_real X y', ← complex.of_real_add, fyi_cexp_of_real, ← complex.of_real_mul]
+  simp
+  exact mul_pos.real _ _ (hpow_pos (pi * pi * pi / 4) X hbase_pos) (exp_pos (complex.re (cdot X y y) + complex.re (cdot X y' y')))
+
+-- 2.2 Fock L²(V) inner product of two `cthl.kernel X` coherent states:
+--   ∫_{w ∈ ℂ^X} cthl.kernel X y1 w · conj(cthl.kernel X y2 w) dw = π^X · exp(⟨y2, y1⟩)
+
+theorem fyi.cthl_kernel_inner (X : ℕ) (y1 y2 : ℕ → ℂ) :
+    mg.has_int (2 * X)
+      (fun x => complex.mul (cthl.kernel X y1 (fszt.pack_c X x))
+                            (complex.conj (cthl.kernel X y2 (fszt.pack_c X x))))
+      (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y2 y1))) := by
+  let u : ℕ → ℂ := fun j => complex.conj (y2 j)
+  let v : ℕ → ℂ := fun j => y1 j
+  have hmain := fyi.gauss_cm_scalar X 1 (by linarith) u v
+  have hval : complex.mul (fszt.cpow (complex.of_real (pi / 1)) X)
+        (complex.exp (complex.mul (complex.of_real (1 / 1)) (mg.dot X u v)))
+      = complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y2 y1)) := by
+    have hpi1 : pi / 1 = pi := by ring
+    have h11 : (1 / 1 : ℝ) = 1 := by ring
+    rw [hpi1, h11, complex.of_real_one, complex.one_mul]
+    congr 2; unfold mg.dot cdot; apply csum.congr; intro j _; rw [u_def, v_def]
+  rw [hval] at hmain
+  apply mg.has_int_congr (2 * X) _ _ _ _ hmain
+  intro x
+  let w := fszt.pack_c X x
+  unfold cthl.kernel fock.vacuum
+  rw [← w_def, complex.conj_mul, complex.conj_of_real, fyi_conj_exp, cdot.conj_symm]
+  rw [← fyi_cexp_of_real]
+  have hcomb : complex.mul
+      (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X w w)) / 2))) (complex.exp (cdot X w y1)))
+      (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X w w)) / 2))) (complex.exp (cdot X y2 w)))
+      = complex.exp (complex.add
+          (complex.add (complex.of_real (-(complex.re (cdot X w w)) / 2)) (complex.of_real (-(complex.re (cdot X w w)) / 2)))
+          (complex.add (cdot X y2 w) (cdot X w y1))) := by
+    let E1 := complex.exp (complex.of_real (-(complex.re (cdot X w w)) / 2))
+    let E2 := complex.exp (cdot X w y1)
+    let E3 := complex.exp (cdot X y2 w)
+    rw [← E1_def, ← E2_def, ← E3_def]
+    have h1 : complex.mul (complex.mul E1 E2) (complex.mul E1 E3) = complex.mul (complex.mul E1 E1) (complex.mul E3 E2) := by ring
+    rw [h1, E1_def, E2_def, E3_def, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add]
+  rw [hcomb]
+  congr 1
+  have hself : complex.add (complex.of_real (-(complex.re (cdot X w w)) / 2)) (complex.of_real (-(complex.re (cdot X w w)) / 2))
+      = complex.neg (complex.mul (complex.of_real 1) (cdot X w w)) := by
+    rw [← complex.of_real_add, complex.of_real_one, complex.one_mul, fyi_cdot_self_eq_of_real X w]
+    unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+  have hu_w : mg.dot X u w = cdot X y2 w := by unfold mg.dot cdot; apply csum.congr; intro j _; rw [u_def]
+  have hv_w : mg.dot X v (fun j => complex.conj (w j)) = cdot X w y1 := by
+    unfold mg.dot cdot; apply csum.congr; intro j _; rw [v_def]; ring
+  rw [hself, hu_w, hv_w]
+
+-- 2.3 Fock L²(W) inner product of two `fyi.arch_kernel X` coherent states (iterated over V then V⁻):
+--   ∫_{w1 ∈ ℂ^X} (∫_{w2 ∈ ℂ^X} arch_kernel(y1,y1';w1,w2) · conj(arch_kernel(y2,y2';w1,w2)) dw2) dw1
+--     = π^{2X} · exp(⟨y2, y1⟩ + ⟨y1', y2'⟩)
+
+theorem fyi.arch_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
+    (∀ x1 : ℕ → ℝ, mg.has_int (2 * X)
+      (fun x2 => complex.mul
+        (fyi.arch_kernel X y1 y1' (fszt.pack_c X x1) (fszt.pack_c X x2))
+        (complex.conj (fyi.arch_kernel X y2 y2' (fszt.pack_c X x1) (fszt.pack_c X x2))))
+      (complex.mul
+        (complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1))))
+        (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))))) ∧
+    mg.has_int (2 * X)
+      (fun x1 => complex.mul
+        (complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1))))
+        (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))))
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+        (complex.exp (complex.add (cdot X y2 y1) (cdot X y1' y2')))) := by
+  constructor
+  · intro x1
+    let C1 := complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1)))
+    have h2 := mg.has_int_const_mul (2 * X) C1 _ _ (fyi.cthl_kernel_inner X y2' y1')
+    rw [← C1_def]
+    apply mg.has_int_congr (2 * X) _ _ _ _ h2
+    intro x2
+    unfold fyi.arch_kernel
+    rw [C1_def, complex.conj_mul, complex.conj_conj]; ring
+  · let C2 := complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))
+    have h1 := mg.has_int_const_mul (2 * X) C2 _ _ (fyi.cthl_kernel_inner X y1 y2)
+    have hval : complex.mul C2 (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y2 y1)))
+        = complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+            (complex.exp (complex.add (cdot X y2 y1) (cdot X y1' y2'))) := by
+      rw [C2_def]
+      let P := fszt.cpow (complex.of_real pi) X
+      let E1 := complex.exp (cdot X y1' y2')
+      let E2 := complex.exp (cdot X y2 y1)
+      rw [← P_def, ← E1_def, ← E2_def]
+      have hr : complex.mul (complex.mul P E1) (complex.mul P E2) = complex.mul (complex.mul P P) (complex.mul E2 E1) := by ring
+      rw [hr, P_def, ← fszt.cpow_mul, ← complex.of_real_mul, E1_def, E2_def, ← complex.exp_add]
+    rw [hval] at h1
+    apply mg.has_int_congr (2 * X) _ _ _ _ h1
+    intro x1; rw [C2_def]; ring
+
+-- 2.4 EXACT MIXED-MODEL PLANCHEREL IDENTITY ON ALL FINITE LINEAR COMBINATIONS OF COHERENT STATES!
+-- For Φ₁ = ∑_{j<K1} c_j · arch_kernel(y1_j, y1'_j), Φ₂ = ∑_{k<K2} d_k · arch_kernel(y2_k, y2'_k):
+--   ⟨ℐ(Φ₁), ℐ(Φ₂)⟩_{L²(Y)} = (π / 4)^X · ⟨Φ₁, Φ₂⟩_{L²(W)}
+
+theorem fyi.plancherel_lincomb (X K1 K2 : ℕ)
+    (c : ℕ → ℂ) (y1 y1' : ℕ → ℕ → ℂ)
+    (d : ℕ → ℂ) (y2 y2' : ℕ → ℕ → ℂ) :
+    let Y1 : (ℕ → ℂ) → ℂ := fun b => csum K1 (fun j => complex.mul (c j) (fyi.y_kernel X (y1 j) (y1' j) b)) in
+    let Y2 : (ℕ → ℂ) → ℂ := fun b => csum K2 (fun k => complex.mul (d k) (fyi.y_kernel X (y2 k) (y2' k) b)) in
+    let I_fock : ℂ := csum K1 (fun j => csum K2 (fun k =>
+      complex.mul (complex.mul (c j) (complex.conj (d k)))
+        (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+          (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))) in
+    mg.has_int (2 * X)
+      (fun x => complex.mul (Y1 (fszt.pack_c X x)) (complex.conj (Y2 (fszt.pack_c X x))))
+      (complex.mul (fszt.cpow (complex.of_real (pi / 4)) X) I_fock) := by
+  -- Expand Y1(b) * conj(Y2(b)) as double finite sum over j < K1, k < K2:
+  have hterm : ∀ j < K1, mg.has_int (2 * X)
+      (fun x => csum K2 (fun k =>
+        complex.mul (complex.mul (c j) (complex.conj (d k)))
+          (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x))
+                       (complex.conj (fyi.y_kernel X (y2 k) (y2' k) (fszt.pack_c X x))))))
+      (csum K2 (fun k =>
+        complex.mul (complex.mul (c j) (complex.conj (d k)))
+          (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+            (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))) := by
+    intro j _
+    let Fk : ℕ → (ℕ → ℝ) → ℂ := fun k x => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x)) (complex.conj (fyi.y_kernel X (y2 k) (y2' k) (fszt.pack_c X x))))
+    let Vk : ℕ → ℂ := fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X) (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k)))))
+    have hFk : ∀ k < K2, mg.has_int (2 * X) (Fk k) (Vk k) := by
+      intro k _
+      rw [Fk_def, Vk_def]
+      exact mg.has_int_const_mul (2 * X) (complex.mul (c j) (complex.conj (d k))) _ _ (fyi.y_kernel_inner X (y1 j) (y1' j) (y2 k) (y2' k))
+    have hcs := fyi.has_int_csum (2 * X) K2 Fk Vk hFk
+    rw [Fk_def, Vk_def] at hcs
+    exact hcs
+  let Fj : ℕ → (ℕ → ℝ) → ℂ := fun j x => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x)) (complex.conj (fyi.y_kernel X (y2 k) (y2' k) (fszt.pack_c X x)))))
+  let Vj : ℕ → ℂ := fun j => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X) (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))
+  have hterm' : ∀ j < K1, mg.has_int (2 * X) (Fj j) (Vj j) := by
+    intro j hj; rw [Fj_def, Vj_def]; exact hterm j hj
+  have hsum := fyi.has_int_csum (2 * X) K1 Fj Vj hterm'
+  rw [Fj_def, Vj_def] at hsum
+  have hval : csum K1 (fun j => csum K2 (fun k =>
+        complex.mul (complex.mul (c j) (complex.conj (d k)))
+          (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+            (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k)))))))
+      = complex.mul (fszt.cpow (complex.of_real (pi / 4)) X)
+          (csum K1 (fun j => csum K2 (fun k =>
+            complex.mul (complex.mul (c j) (complex.conj (d k)))
+              (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
+                (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k)))))))) := by
+    rw [← csum.scale_left]
+    apply csum.congr; intro j _
+    rw [← csum.scale_left]
+    apply csum.congr; intro k _
+    have hpow : fszt.cpow (complex.of_real (pi * pi * pi / 4)) X
+        = complex.mul (fszt.cpow (complex.of_real (pi / 4)) X) (fszt.cpow (complex.of_real (pi * pi)) X) := by
+      rw [← fszt.cpow_mul, ← complex.of_real_mul]; congr 2; ring
+    rw [hpow]; ring
+  rw [hval] at hsum
+  apply mg.has_int_congr (2 * X) _ _ _ _ hsum
+  intro x
+  let b := fszt.pack_c X x
+  rw [← b_def, csum.conj]
+  -- Expand (∑_j c_j y1_j) * (∑_k conj(d_k y2_k)) = ∑_j ∑_k (c_j conj d_k) (y1_j conj y2_k):
+  rw [← csum.scale_right]
+  apply csum.congr; intro j _
+  rw [← csum.scale_left]
+  apply csum.congr; intro k _
+  rw [complex.conj_mul]; ring
+
+
+-- ====================================================================================
+-- SECTION 3: HEISENBERG COVARIANCE & ARCHIMEDEAN PARABOLIC (`cawp.`) UNITARITY / LEVI LAW
+-- ====================================================================================
+
+-- 3.1 Exact Heisenberg group action on W = V ⊕ V⁻ and covariance of the Fock-to-Y intertwiner
+
+def fyi.heis_W_act (X : ℕ) (z1 z2 : ℕ → ℂ) (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (w1 w2 : ℕ → ℂ) : ℂ :=
+  complex.mul
+    (complex.mul (fock.heis_phase X (fun _ => False) z1 w1)
+                 (fock.heis_phase X (fun _ => True) z2 w2))
+    (Φ (fun i => complex.sub (w1 i) (z1 i)) (fun i => complex.sub (w2 i) (z2 i)))
+
+-- Helper: exact Heisenberg phase of (z, w) on V (negative = False) and V⁻ (negative = True)
+private theorem fyi_heis_phase_V (X : ℕ) (z w : ℕ → ℂ) :
+    fock.heis_phase X (fun _ => False) z w
+      = complex.exp (complex.mul (complex.of_real (1/2)) (complex.sub (cdot X w z) (cdot X z w))) := by
+  unfold fock.heis_phase; congr 1
+  unfold cdot; rw [← csum.sub, ← csum.scale_left]
+  apply csum.congr; intro i _
+  unfold fock.phase_term
+  have hre_rec : ∀ u : ℂ, complex_rec (fun f0 _ => f0) u = complex.re u := by intro u; unfold complex.re; trivial
+  have him_rec : ∀ u : ℂ, complex_rec (fun _ f1 => f1) u = complex.im u := by intro u; unfold complex.im; trivial
+  apply complex.ext <;> simp [hre_rec, him_rec] <;> ring
+
+private theorem fyi_heis_phase_Vneg (X : ℕ) (z w : ℕ → ℂ) :
+    fock.heis_phase X (fun _ => True) z w
+      = complex.exp (complex.mul (complex.of_real (1/2)) (complex.sub (cdot X z w) (cdot X w z))) := by
+  unfold fock.heis_phase; congr 1
+  unfold cdot; rw [← csum.sub, ← csum.scale_left]
+  apply csum.congr; intro i _
+  unfold fock.phase_term
+  have hre_rec : ∀ u : ℂ, complex_rec (fun f0 _ => f0) u = complex.re u := by intro u; unfold complex.re; trivial
+  have him_rec : ∀ u : ℂ, complex_rec (fun _ f1 => f1) u = complex.im u := by intro u; unfold complex.im; trivial
+  apply complex.ext <;> simp [hre_rec, him_rec] <;> ring
+
+private theorem fyi_cdot_sub_self (X : ℕ) (w z : ℕ → ℂ) :
+    complex.of_real (-(complex.re (cdot X (fun i => complex.sub (w i) (z i)) (fun i => complex.sub (w i) (z i)))) / 2)
+      = complex.add
+          (complex.add (complex.of_real (-(complex.re (cdot X w w)) / 2))
+                       (complex.of_real (-(complex.re (cdot X z z)) / 2)))
+          (complex.mul (complex.of_real (1/2)) (complex.add (cdot X w z) (cdot X z w))) := by
+  have hsum : cdot X (fun i => complex.sub (w i) (z i)) (fun i => complex.sub (w i) (z i))
+      = complex.sub (complex.add (cdot X w w) (cdot X z z)) (complex.add (cdot X w z) (cdot X z w)) := by
+    unfold cdot; rw [← csum.add, ← csum.add, ← csum.sub]
+    apply csum.congr; intro i _; rw [complex.conj_sub]; ring
+  have hre_self : complex.of_real (-(complex.re (cdot X (fun i => complex.sub (w i) (z i)) (fun i => complex.sub (w i) (z i)))) / 2)
+      = complex.mul (complex.of_real (-(1/2 : ℝ))) (cdot X (fun i => complex.sub (w i) (z i)) (fun i => complex.sub (w i) (z i))) := by
+    rw [fyi_cdot_self_eq_of_real X (fun i => complex.sub (w i) (z i)), ← complex.of_real_mul]; congr 1; ring
+  have hw_eq : complex.of_real (-(complex.re (cdot X w w)) / 2)
+      = complex.mul (complex.of_real (-(1/2 : ℝ))) (cdot X w w) := by
+    rw [fyi_cdot_self_eq_of_real X w, ← complex.of_real_mul]; congr 1; ring
+  have hz_eq : complex.of_real (-(complex.re (cdot X z z)) / 2)
+      = complex.mul (complex.of_real (-(1/2 : ℝ))) (cdot X z z) := by
+    rw [fyi_cdot_self_eq_of_real X z, ← complex.of_real_mul]; congr 1; ring
+  have hneg_half : complex.of_real (-(1/2 : ℝ)) = complex.neg (complex.of_real (1/2)) := by
+    unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+  rw [hre_self, hw_eq, hz_eq, hsum, hneg_half]; ring
+
+private theorem fyi_cdot_sub_left (X : ℕ) (a b y : ℕ → ℂ) :
+    cdot X (fun i => complex.sub (a i) (b i)) y = complex.sub (cdot X a y) (cdot X b y) := by
+  unfold cdot; rw [← csum.sub]; apply csum.congr; intro i _; rw [complex.conj_sub]; ring
+
+private theorem fyi_cdot_add_right (X : ℕ) (y a b : ℕ → ℂ) :
+    cdot X y (fun i => complex.add (a i) (b i)) = complex.add (cdot X y a) (cdot X y b) := by
+  unfold cdot; rw [← csum.add]; apply csum.congr; intro i _; ring
+
+-- Exact Heisenberg action on Bargmann-Fock coherent state kernel `fyi.arch_kernel X y y'`:
+--   (ϱ_W(z1, z2) arch_kernel(y, y'))(w1, w2)
+--     = exp(-(|z1|²+|z2|²)/2 - ⟨z1, y⟩ - ⟨y', z2⟩) · arch_kernel(y + z1, y' + z2)(w1, w2)
+theorem fyi.heis_W_act_arch_kernel (X : ℕ) (z1 z2 y y' w1 w2 : ℕ → ℂ) :
+    fyi.heis_W_act X z1 z2 (fyi.arch_kernel X y y') w1 w2
+      = complex.mul
+          (complex.exp (complex.sub
+            (complex.add (complex.of_real (-(complex.re (cdot X z1 z1)) / 2))
+                         (complex.of_real (-(complex.re (cdot X z2 z2)) / 2)))
+            (complex.add (cdot X z1 y) (cdot X y' z2))))
+          (fyi.arch_kernel X (fun i => complex.add (y i) (z1 i)) (fun i => complex.add (y' i) (z2 i)) w1 w2) := by
+  -- Prove V-factor and V⁻-factor separately, then multiply!
+  have hV : complex.mul (fock.heis_phase X (fun _ => False) z1 w1)
+        (cthl.kernel X y (fun i => complex.sub (w1 i) (z1 i)))
+      = complex.mul
+          (complex.exp (complex.sub (complex.of_real (-(complex.re (cdot X z1 z1)) / 2)) (cdot X z1 y)))
+          (cthl.kernel X (fun i => complex.add (y i) (z1 i)) w1) := by
+    rw [fyi_heis_phase_V]
+    unfold cthl.kernel fock.vacuum
+    rw [← fyi_cexp_of_real, ← fyi_cexp_of_real, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add]
+    congr 1
+    rw [fyi_cdot_sub_self X w1 z1, fyi_cdot_sub_left X w1 z1 y, fyi_cdot_add_right X w1 y z1]
+    have h12 : complex.add (complex.of_real (1/2)) (complex.of_real (1/2)) = complex.one := by
+      rw [← complex.of_real_add]; have h : (1/2 : ℝ) + 1/2 = 1 := by ring
+      rw [h, complex.of_real_one]
+    have halg : complex.add (complex.mul (complex.of_real (1/2)) (complex.sub (cdot X w1 z1) (cdot X z1 w1)))
+          (complex.mul (complex.of_real (1/2)) (complex.add (cdot X w1 z1) (cdot X z1 w1)))
+        = complex.mul (complex.add (complex.of_real (1/2)) (complex.of_real (1/2))) (cdot X w1 z1) := by ring
+    let P1 := complex.mul (complex.of_real (1/2)) (complex.sub (cdot X w1 z1) (cdot X z1 w1))
+    let P2 := complex.mul (complex.of_real (1/2)) (complex.add (cdot X w1 z1) (cdot X z1 w1))
+    let W := complex.of_real (-(complex.re (cdot X w1 w1)) / 2)
+    let Z := complex.of_real (-(complex.re (cdot X z1 z1)) / 2)
+    rw [← P1_def, ← P2_def] at halg
+    rw [← P1_def, ← P2_def, ← W_def, ← Z_def]
+    have hr : complex.add P1 (complex.add (complex.add (complex.add W Z) P2) (complex.sub (cdot X w1 y) (cdot X z1 y)))
+        = complex.add (complex.add P1 P2) (complex.add (complex.sub Z (cdot X z1 y)) (complex.add W (cdot X w1 y))) := by ring
+    rw [hr, halg, h12, complex.one_mul]; ring
+  have hVn : complex.mul (fock.heis_phase X (fun _ => True) z2 w2)
+        (complex.conj (cthl.kernel X y' (fun i => complex.sub (w2 i) (z2 i))))
+      = complex.mul
+          (complex.exp (complex.sub (complex.of_real (-(complex.re (cdot X z2 z2)) / 2)) (cdot X y' z2)))
+          (complex.conj (cthl.kernel X (fun i => complex.add (y' i) (z2 i)) w2)) := by
+    rw [fyi_heis_phase_Vneg]
+    unfold cthl.kernel fock.vacuum
+    rw [complex.conj_mul, complex.conj_mul, complex.conj_of_real, complex.conj_of_real, fyi_conj_exp, fyi_conj_exp]
+    rw [cdot.conj_symm, cdot.conj_symm]
+    rw [← fyi_cexp_of_real, ← fyi_cexp_of_real, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add]
+    congr 1
+    rw [fyi_cdot_sub_self X w2 z2, fyi_cdot_sub_right X y' w2 z2, fyi_cdot_add_left X y' z2 w2]
+    have h12 : complex.add (complex.of_real (1/2)) (complex.of_real (1/2)) = complex.one := by
+      rw [← complex.of_real_add]; have h : (1/2 : ℝ) + 1/2 = 1 := by ring
+      rw [h, complex.of_real_one]
+    have halg : complex.add (complex.mul (complex.of_real (1/2)) (complex.sub (cdot X z2 w2) (cdot X w2 z2)))
+          (complex.mul (complex.of_real (1/2)) (complex.add (cdot X w2 z2) (cdot X z2 w2)))
+        = complex.mul (complex.add (complex.of_real (1/2)) (complex.of_real (1/2))) (cdot X z2 w2) := by ring
+    let P1 := complex.mul (complex.of_real (1/2)) (complex.sub (cdot X z2 w2) (cdot X w2 z2))
+    let P2 := complex.mul (complex.of_real (1/2)) (complex.add (cdot X w2 z2) (cdot X z2 w2))
+    let W := complex.of_real (-(complex.re (cdot X w2 w2)) / 2)
+    let Z := complex.of_real (-(complex.re (cdot X z2 z2)) / 2)
+    rw [← P1_def, ← P2_def] at halg
+    rw [← P1_def, ← P2_def, ← W_def, ← Z_def]
+    have hr : complex.add P1 (complex.add (complex.add (complex.add W Z) P2) (complex.sub (cdot X y' w2) (cdot X y' z2)))
+        = complex.add (complex.add P1 P2) (complex.add (complex.sub Z (cdot X y' z2)) (complex.add W (cdot X y' w2))) := by ring
+    rw [hr, halg, h12, complex.one_mul]; ring
+  unfold fyi.heis_W_act fyi.arch_kernel
+  have hprod : complex.mul (complex.mul (fock.heis_phase X (fun _ => False) z1 w1) (fock.heis_phase X (fun _ => True) z2 w2))
+        (complex.mul (cthl.kernel X y (fun i => complex.sub (w1 i) (z1 i))) (complex.conj (cthl.kernel X y' (fun i => complex.sub (w2 i) (z2 i)))))
+      = complex.mul
+          (complex.mul (fock.heis_phase X (fun _ => False) z1 w1) (cthl.kernel X y (fun i => complex.sub (w1 i) (z1 i))))
+          (complex.mul (fock.heis_phase X (fun _ => True) z2 w2) (complex.conj (cthl.kernel X y' (fun i => complex.sub (w2 i) (z2 i))))) := by ring
+  rw [hprod, hV, hVn]
+  let E1 := complex.exp (complex.sub (complex.of_real (-(complex.re (cdot X z1 z1)) / 2)) (cdot X z1 y))
+  let E2 := complex.exp (complex.sub (complex.of_real (-(complex.re (cdot X z2 z2)) / 2)) (cdot X y' z2))
+  let K1 := cthl.kernel X (fun i => complex.add (y i) (z1 i)) w1
+  let K2 := complex.conj (cthl.kernel X (fun i => complex.add (y' i) (z2 i)) w2)
+  rw [← E1_def, ← E2_def, ← K1_def, ← K2_def]
+  have hcomb : complex.mul (complex.mul E1 K1) (complex.mul E2 K2)
+      = complex.mul (complex.mul E1 E2) (complex.mul K1 K2) := by ring
+  rw [hcomb, E1_def, E2_def, ← complex.exp_add]
+  congr 2; ring
+
+-- EXACT X-COVARIANCE OF THE FOCK-TO-Y INTERTWINER ON `arch_kernel`:
+--   (ℐ (ϱ_W(c, c) arch_kernel(y, y')))(b) = exp(2(⟨b, c⟩ - ⟨c, b⟩)) · y_kernel(y, y')(b)
+theorem fyi.intertwine_heis_X (X : ℕ) (c y y' b : ℕ → ℂ) :
+    mg.has_int (2 * X)
+      (fyi.intertwine_integrand X (fyi.heis_W_act X c c (fyi.arch_kernel X y y')) b)
+      (complex.mul (fyi.heis_phase_W X c b)
+        (complex.mul (fyi.heis_phase_W X c b) (fyi.y_kernel X y y' b))) := by
+  let C : ℂ := complex.exp (complex.sub
+    (complex.add (complex.of_real (-(complex.re (cdot X c c)) / 2))
+                 (complex.of_real (-(complex.re (cdot X c c)) / 2)))
+    (complex.add (cdot X c y) (cdot X y' c)))
+  have hbase := fyi.intertwine_arch_kernel X (fun i => complex.add (y i) (c i)) (fun i => complex.add (y' i) (c i)) b
+  have hsc := mg.has_int_const_mul (2 * X) C _ _ hbase
+  have hval : complex.mul C (fyi.y_kernel X (fun i => complex.add (y i) (c i)) (fun i => complex.add (y' i) (c i)) b)
+      = complex.mul (fyi.heis_phase_W X c b)
+          (complex.mul (fyi.heis_phase_W X c b) (fyi.y_kernel X y y' b)) := by
+    unfold fyi.y_kernel fyi.heis_phase_W
+    rw [C_def]
+    let P := fszt.cpow (complex.of_real pi) X
+    rw [← P_def]
+    have hL : complex.mul
+        (complex.exp (complex.sub (complex.add (complex.of_real (-(complex.re (cdot X c c)) / 2)) (complex.of_real (-(complex.re (cdot X c c)) / 2))) (complex.add (cdot X c y) (cdot X y' c))))
+        (complex.mul P (complex.exp (complex.add
+          (complex.add (cdot X (fun i => complex.add (y' i) (c i)) (fun i => complex.add (y i) (c i))) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+          (complex.sub (complex.mul (complex.of_real 2) (cdot X b (fun i => complex.add (y i) (c i)))) (complex.mul (complex.of_real 2) (cdot X (fun i => complex.add (y' i) (c i)) b))))))
+        = complex.mul P (complex.exp (complex.add
+            (complex.sub (complex.add (complex.of_real (-(complex.re (cdot X c c)) / 2)) (complex.of_real (-(complex.re (cdot X c c)) / 2))) (complex.add (cdot X c y) (cdot X y' c)))
+            (complex.add
+              (complex.add (cdot X (fun i => complex.add (y' i) (c i)) (fun i => complex.add (y i) (c i))) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+              (complex.sub (complex.mul (complex.of_real 2) (cdot X b (fun i => complex.add (y i) (c i)))) (complex.mul (complex.of_real 2) (cdot X (fun i => complex.add (y' i) (c i)) b)))))) := by
+      rw [← complex.mul_assoc, complex.mul_comm _ P, complex.mul_assoc, ← complex.exp_add]
+    have hR : complex.mul (complex.exp (complex.sub (cdot X b c) (cdot X c b)))
+        (complex.mul (complex.exp (complex.sub (cdot X b c) (cdot X c b)))
+          (complex.mul P (complex.exp (complex.add
+            (complex.add (cdot X y' y) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+            (complex.sub (complex.mul (complex.of_real 2) (cdot X b y)) (complex.mul (complex.of_real 2) (cdot X y' b)))))))
+        = complex.mul P (complex.exp (complex.add
+            (complex.add (complex.sub (cdot X b c) (cdot X c b)) (complex.sub (cdot X b c) (cdot X c b)))
+            (complex.add
+              (complex.add (cdot X y' y) (complex.of_real (-(2 * complex.re (cdot X b b)))))
+              (complex.sub (complex.mul (complex.of_real 2) (cdot X b y)) (complex.mul (complex.of_real 2) (cdot X y' b)))))) := by
+      let E0 := complex.exp (complex.sub (cdot X b c) (cdot X c b))
+      let E1 := complex.exp (complex.add (complex.add (cdot X y' y) (complex.of_real (-(2 * complex.re (cdot X b b))))) (complex.sub (complex.mul (complex.of_real 2) (cdot X b y)) (complex.mul (complex.of_real 2) (cdot X y' b))))
+      rw [← E0_def, ← E1_def]
+      have h1 : complex.mul E0 (complex.mul E0 (complex.mul P E1)) = complex.mul P (complex.mul (complex.mul E0 E0) E1) := by ring
+      rw [h1, E0_def, E1_def, ← complex.exp_add, ← complex.exp_add]
+    rw [hL, hR]
+    congr 2
+    have hcc : complex.add (complex.of_real (-(complex.re (cdot X c c)) / 2)) (complex.of_real (-(complex.re (cdot X c c)) / 2))
+        = complex.neg (cdot X c c) := by
+      rw [← complex.of_real_add, fyi_cdot_self_eq_of_real X c]
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+      rw [← complex.of_real_one, ← complex.of_real_add]; apply complex.ext <;> simp <;> ring
+    rw [hcc, fyi_cdot_add_left X y' c (fun i => complex.add (y i) (c i)),
+        fyi_cdot_add_right X y' y c, fyi_cdot_add_right X c y c,
+        fyi_cdot_add_right X b y c, fyi_cdot_add_left X y' c b, h2]; ring
+  rw [hval] at hsc
+  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  intro v
+  unfold fyi.intertwine_integrand
+  rw [fyi.heis_W_act_arch_kernel, C_def]; ring
+
+private theorem fyi_csum_zero (n : ℕ) : csum n (fun _ => complex.zero) = complex.zero := by
+  induction n with r ihr
+  · exact csum.zero _
+  · rw [succ_eq_add_one.nat, csum.succ, ihr]; ring
+
+-- EXACT X-INVARIANCE AT b = 0 (ZERO TERM): ZT_∞(ϱ_W(c, c) Φ; 0) = ZT_∞(Φ; 0)
+theorem fyi.intertwine_heis_X_zero (X : ℕ) (c y y' : ℕ → ℂ) :
+    mg.has_int (2 * X)
+      (fyi.intertwine_integrand X (fyi.heis_W_act X c c (fyi.arch_kernel X y y')) (fun _ => complex.zero))
+      (fyi.y_kernel X y y' (fun _ => complex.zero)) := by
+  have h := fyi.intertwine_heis_X X c y y' (fun _ => complex.zero)
+  have hp : fyi.heis_phase_W X c (fun _ => complex.zero) = complex.one := by
+    unfold fyi.heis_phase_W cdot
+    have hz1 : csum X (fun i => complex.mul (complex.conj complex.zero) (c i)) = complex.zero := by
+      have h0 : complex.conj complex.zero = complex.zero := by unfold complex.conj complex.zero; apply complex.ext <;> simp
+      have hfn : csum X (fun i => complex.mul (complex.conj complex.zero) (c i)) = csum X (fun _ => complex.zero) := by
+        apply csum.congr; intro i _; rw [h0]; ring
+      rw [hfn, fyi_csum_zero]
+    have hz2 : csum X (fun i => complex.mul (complex.conj (c i)) complex.zero) = complex.zero := by
+      have hfn : csum X (fun i => complex.mul (complex.conj (c i)) complex.zero) = csum X (fun _ => complex.zero) := by
+        apply csum.congr; intro i _; ring
+      rw [hfn, fyi_csum_zero]
+    rw [hz1, hz2]
+    have h00 : complex.sub complex.zero complex.zero = complex.zero := by ring
+    rw [h00, complex.exp_zero]
+  rw [hp, complex.one_mul, complex.one_mul] at h
+  exact h
+
+-- EXACT Y-TRANSLATION COVARIANCE FOR EVERY FUNCTION Φ (POINTWISE IN a!):
+--   intertwine_integrand X (ϱ_W(d, -d) Φ) b v = intertwine_integrand X Φ (b - d) v
+theorem fyi.intertwine_heis_Y_ptwise (X : ℕ) (d : ℕ → ℂ)
+    (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (v : ℕ → ℝ) :
+    fyi.intertwine_integrand X (fyi.heis_W_act X d (fun i => complex.neg (d i)) Φ) b v
+      = fyi.intertwine_integrand X Φ (fun i => complex.sub (b i) (d i)) v := by
+  let a := fszt.pack_c X v
+  unfold fyi.intertwine_integrand fyi.heis_W_act
+  rw [← a_def]
+  have hw1 : (fun i => complex.sub (complex.add (a i) (b i)) (d i)) = (fun i => complex.add (a i) (complex.sub (b i) (d i))) := by
+    funext i; ring
+  have hw2 : (fun i => complex.sub (complex.sub (a i) (b i)) (complex.neg (d i))) = (fun i => complex.sub (a i) (complex.sub (b i) (d i))) := by
+    funext i; ring
+  rw [hw1, hw2, ← complex.mul_assoc]
+  congr 1
+  unfold fyi.heis_phase_W
+  rw [fyi_heis_phase_V, fyi_heis_phase_Vneg, ← complex.exp_add, ← complex.exp_add]
+  congr 1
+  have hneg_r : ∀ (u w : ℕ → ℂ), cdot X u (fun i => complex.neg (w i)) = complex.neg (cdot X u w) := by
+    intro u w; unfold cdot; rw [← csum.neg]; apply csum.congr; intro i _; ring
+  have hneg_l : ∀ (u w : ℕ → ℂ), cdot X (fun i => complex.neg (u i)) w = complex.neg (cdot X u w) := by
+    intro u w; unfold cdot; rw [← csum.neg]; apply csum.congr; intro i _
+    have hcn : complex.conj (complex.neg (u i)) = complex.neg (complex.conj (u i)) := by
+      unfold complex.conj complex.neg; apply complex.ext <;> simp
+    rw [hcn]; ring
+  rw [hneg_l, hneg_r, fyi_cdot_add_left, fyi_cdot_add_right, fyi_cdot_sub_left, fyi_cdot_sub_right,
+      fyi_cdot_sub_left X b d a, fyi_cdot_sub_right X a b d]
+  have h12 : complex.add (complex.of_real (1/2)) (complex.of_real (1/2)) = complex.one := by
+    rw [← complex.of_real_add]; have h : (1/2 : ℝ) + 1/2 = 1 := by ring
+    rw [h, complex.of_real_one]
+  let E1 := complex.sub (cdot X a d) (cdot X d a)
+  have hcomb : complex.add
+      (complex.mul (complex.of_real (1/2)) (complex.sub (complex.add (cdot X a d) (cdot X b d)) (complex.add (cdot X d a) (cdot X d b))))
+      (complex.mul (complex.of_real (1/2)) (complex.sub (complex.neg (complex.sub (cdot X d a) (cdot X d b))) (complex.neg (complex.sub (cdot X a d) (cdot X b d)))))
+      = complex.mul (complex.add (complex.of_real (1/2)) (complex.of_real (1/2))) (complex.sub (cdot X a d) (cdot X d a)) := by ring
+  rw [hcomb, h12, complex.one_mul]; ring
+
+theorem fyi.intertwine_heis_Y (X : ℕ) (d : ℕ → ℂ)
+    (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (V : ℂ)
+    (hV : mg.has_int (2 * X) (fyi.intertwine_integrand X Φ (fun i => complex.sub (b i) (d i))) V) :
+    mg.has_int (2 * X) (fyi.intertwine_integrand X (fyi.heis_W_act X d (fun i => complex.neg (d i)) Φ) b) V := by
+  apply mg.has_int_congr (2 * X) _ _ _ _ hV
+  intro v; exact (fyi.intertwine_heis_Y_ptwise X d Φ b v).symm
+
+-- 3.2 Exact L²(Y) unitarity of `cawp.unip_op` for ALL functions
+
+theorem fyi.cawp_psi_inf_norm_one (z : ℂ) :
+    complex.mul (cawp.psi_inf z) (complex.conj (cawp.psi_inf z)) = complex.one := by
+  unfold cawp.psi_inf pfr.e
+  rw [fyi_conj_exp, ← complex.exp_add, complex.conj_mul]
+  have harg : complex.add
+      (complex.mul (complex.mk 0 (2 * pi)) (complex.neg (complex.add z (complex.conj z))))
+      (complex.mul (complex.conj (complex.mk 0 (2 * pi))) (complex.conj (complex.neg (complex.add z (complex.conj z)))))
+      = complex.zero := by
+    have h1 : complex.conj (complex.mk 0 (2 * pi)) = complex.neg (complex.mk 0 (2 * pi)) := by
+      unfold complex.conj complex.neg; apply complex.ext <;> simp <;> ring
+    have h2 : complex.conj (complex.neg (complex.add z (complex.conj z))) = complex.neg (complex.add z (complex.conj z)) := by
+      unfold complex.conj complex.neg complex.add; apply complex.ext <;> simp <;> ring
+    rw [h1, h2]; ring
+  rw [harg, complex.exp_zero]
+
+theorem fyi.cawp_unip_op_unitary (n S : ℕ) (B : ℕ → ℕ → ℕ → ℂ)
+    (phi1 phi2 : (ℕ → ℂ) → ℂ) (V : ℂ)
+    (hV : mg.has_int (2 * (S * n))
+      (fun x => complex.mul (phi1 (fszt.pack_c (S * n) x)) (complex.conj (phi2 (fszt.pack_c (S * n) x)))) V) :
+    mg.has_int (2 * (S * n))
+      (fun x => complex.mul (cawp.unip_op n S B phi1 (fszt.pack_c (S * n) x))
+                            (complex.conj (cawp.unip_op n S B phi2 (fszt.pack_c (S * n) x)))) V := by
+  apply mg.has_int_congr (2 * (S * n)) _ _ _ _ hV
+  intro x
+  unfold cawp.unip_op
+  rw [complex.conj_mul]
+  have hr : complex.mul (complex.mul (cawp.psi_inf (cawp.qform n S B (fszt.pack_c (S * n) x))) (phi1 (fszt.pack_c (S * n) x)))
+        (complex.mul (complex.conj (cawp.psi_inf (cawp.qform n S B (fszt.pack_c (S * n) x)))) (complex.conj (phi2 (fszt.pack_c (S * n) x))))
+      = complex.mul
+          (complex.mul (cawp.psi_inf (cawp.qform n S B (fszt.pack_c (S * n) x)))
+                       (complex.conj (cawp.psi_inf (cawp.qform n S B (fszt.pack_c (S * n) x)))))
+          (complex.mul (phi1 (fszt.pack_c (S * n) x)) (complex.conj (phi2 (fszt.pack_c (S * n) x)))) := by ring
+  rw [hr, fyi.cawp_psi_inf_norm_one, complex.one_mul]
+
+-- 3.3 Block-diagonal matrix embedding of `cawp.bact` and `cawp.lmult`, and `fszt.sq_state` bridge
+
+def fyi.block_mat (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (p q : ℕ) : ℂ :=
+  if n > 0 ∧ p < S * n ∧ q < S * n ∧ p / n = q / n then A (p / n) (p % n) (q % n) else complex.zero
+
+private theorem fyi_csum_add_len (a b : ℕ) (f : ℕ → ℂ) :
+    csum (a + b) f = complex.add (csum a f) (csum b (fun i => f (a + i))) := by
+  induction b with r ihr
+  · have h0 : a + 0 = a := by omega
+    rw [h0, csum.zero]; ring
+  · have h1 : a + succ r = succ (a + r) := by rw [succ_eq_add_one.nat]; omega
+    rw [h1, succ_eq_add_one.nat, succ_eq_add_one.nat, csum.succ, csum.succ, ihr]; ring
+
+private theorem fyi_divmod_lt (s i n : ℕ) (hi : i < n) :
+    (s * n + i) / n = s ∧ (s * n + i) % n = i := by
+  have hn : 0 < n := by omega
+  have e : s * n + i = i + n * s := by ring
+  have dm := div_mod_of_lt.nat i n hi
+  rw [e, add_mul_div.nat i s n hn, add_mul_mod.nat i s n, dm.1, dm.2]
+  constructor
+  · omega
+  · trivial
+
+private theorem fyi_split_block (p S n : ℕ) (hp : p < S * n) :
+    0 < n ∧ p / n < S ∧ p % n < n ∧ (p / n) * n + (p % n) = p := by
+  have hn : 0 < n := by
+    by_cases h0 : n = 0
+    · rw [h0, mul_zero.nat] at hp; omega
+    · omega
+  have h1 := div_add_mod.nat p n
+  have h2 := mod_lt.nat p n hn
+  have hc : n * (p / n) = p / n * n := by ring
+  have hq : p / n < S := by
+    by_contra hge
+    have hge' : S ≤ p / n := by omega
+    have hmul : S * n ≤ (p / n) * n := mul_le_mul_right.nat n S (p / n) hge'
+    omega
+  refine ⟨hn, hq, h2, ?_⟩
+  omega
+
+theorem fyi.block_mat_apply (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (p : ℕ) (hp : p < S * n) :
+    cmat.apply (S * n) (fyi.block_mat n S A) x p = cawp.bact n S A x p := by
+  obtain ⟨hn, hqs, hrm, hrec⟩ := fyi_split_block p S n hp
+  let s := p / n
+  let i := p % n
+  rw [← s_def] at hqs
+  rw [← i_def] at hrm
+  have hpeq : p = s * n + i := by rw [s_def, i_def]; exact hrec.symm
+  rw [hpeq, cawp.bact_at n S A x s i hqs hrm]
+  unfold cmat.apply
+  -- Split csum (S * n) into blocks; only block s contributes!
+  have hsum_blk : ∀ K : ℕ, csum (K * n) (fun q => complex.mul (fyi.block_mat n S A (s * n + i) q) (x q))
+      = if s < K then csum n (fun k => complex.mul (A s i k) (x (s * n + k))) else complex.zero := by
+    intro K; induction K with r ihr
+    · have h0 : 0 * n = 0 := by ring
+      have hns : ¬ (s < 0) := by omega
+      rw [h0, csum.zero, if_neg hns]
+    · have hsr : succ r * n = r * n + n := by rw [succ_eq_add_one.nat]; ring
+      rw [hsr, fyi_csum_add_len, ihr]
+      have hdm_p := fyi_divmod_lt s i n hrm
+      by_cases hslt : s < r
+      · have hsr_lt : s < succ r := by omega
+        rw [if_pos hslt, if_pos hsr_lt]
+        have htail : csum n (fun k => complex.mul (fyi.block_mat n S A (s * n + i) (r * n + k)) (x (r * n + k))) = complex.zero := by
+          have hfn : csum n (fun k => complex.mul (fyi.block_mat n S A (s * n + i) (r * n + k)) (x (r * n + k))) = csum n (fun _ => complex.zero) := by
+            apply csum.congr; intro k hk
+            have hdm_q := fyi_divmod_lt r k n hk
+            unfold fyi.block_mat
+            have hneq : ¬ (n > 0 ∧ s * n + i < S * n ∧ r * n + k < S * n ∧ (s * n + i) / n = (r * n + k) / n) := by
+              intro h; rw [hdm_p.1, hdm_q.1] at h; omega
+            rw [if_neg hneq]; ring
+          rw [hfn, fyi_csum_zero]
+        rw [htail]; ring
+      · rw [if_neg hslt]
+        by_cases hseq : s = r
+        · have hsr_lt : s < succ r := by omega
+          rw [if_pos hsr_lt, complex.zero_add]
+          apply csum.congr; intro k hk
+          have hdm_q := fyi_divmod_lt r k n hk
+          unfold fyi.block_mat
+          have hcond : n > 0 ∧ s * n + i < S * n ∧ r * n + k < S * n ∧ (s * n + i) / n = (r * n + k) / n := by
+            have h1 : s * n + i < S * n := by rw [← hpeq]; exact hp
+            have h2 : r * n + k < S * n := by
+              have hle : r + 1 ≤ S := by omega
+              have hmul : (r + 1) * n ≤ S * n := mul_le_mul_right.nat n (r + 1) S hle
+              have he : (r + 1) * n = r * n + n := by ring
+              omega
+            refine ⟨hn, h1, h2, ?_⟩
+            rw [hdm_p.1, hdm_q.1]; exact hseq
+          rw [if_pos hcond, hdm_p.1, hdm_p.2, hdm_q.2, hseq]
+        · have hnsr : ¬ (s < succ r) := by omega
+          rw [if_neg hnsr, complex.zero_add]
+          have hfn : csum n (fun k => complex.mul (fyi.block_mat n S A (s * n + i) (r * n + k)) (x (r * n + k))) = csum n (fun _ => complex.zero) := by
+            apply csum.congr; intro k hk
+            have hdm_q := fyi_divmod_lt r k n hk
+            unfold fyi.block_mat
+            have hneq : ¬ (n > 0 ∧ s * n + i < S * n ∧ r * n + k < S * n ∧ (s * n + i) / n = (r * n + k) / n) := by
+              intro h; rw [hdm_p.1, hdm_q.1] at h; omega
+            rw [if_neg hneq]; ring
+          rw [hfn, fyi_csum_zero]
+  rw [hsum_blk S, if_pos hqs]
+
+theorem fyi.block_mat_adj (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (p q : ℕ) :
+    cmat.adj (fyi.block_mat n S A) p q = fyi.block_mat n S (cawp.fadj A) p q := by
+  unfold cmat.adj fyi.block_mat cawp.fadj
+  by_cases hc : n > 0 ∧ p < S * n ∧ q < S * n ∧ p / n = q / n
+  · have hc' : n > 0 ∧ q < S * n ∧ p < S * n ∧ q / n = p / n := ⟨hc.1, hc.2.2.1, hc.2.1, hc.2.2.2.symm⟩
+    rw [if_pos hc', if_pos hc, hc.2.2.2]
+  · have hc' : ¬ (n > 0 ∧ q < S * n ∧ p < S * n ∧ q / n = p / n) := by
+      intro h; exact hc ⟨h.1, h.2.2.1, h.2.1, h.2.2.2.symm⟩
+    rw [if_neg hc', if_neg hc]
+    unfold complex.conj complex.zero; apply complex.ext <;> simp
+
+-- Determinant of the (S*n) × (S*n) block-diagonal matrix equals ∏_{s<S} det(A s)!
+theorem fyi.det_block_mat (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) :
+    cmat.det (S * n) (fyi.block_mat n S A) = cprod_c S (fun s => cmat.det n (A s)) := by
+  induction S with r ihr
+  · have h0 : 0 * n = 0 := by ring
+    rw [h0, cmat.det_zero_eq, cprod_c.zero_eq]
+  · have hsr : succ r * n = r * n + n := by rw [succ_eq_add_one.nat]; ring
+    rw [hsr, succ_eq_add_one.nat, cprod_c.succ_eq]
+    have hcongr : cmat.det (r * n + n) (fyi.block_mat n (r + 1) A)
+        = cmat.det (r * n + n) (fszt.blk_diag (r * n) (fyi.block_mat n r A) (A r)) := by
+      apply cmat.det_congr
+      intro p hp q hq
+      unfold fszt.blk_diag fyi.block_mat
+      by_cases hpr : p < r * n
+      · by_cases hqr : q < r * n
+        · rw [if_pos hpr, if_pos hqr]
+          by_cases hn : n > 0
+          · have hpr1 : p < (r + 1) * n := by nlinarith
+            have hqr1 : q < (r + 1) * n := by nlinarith
+            by_cases hdiv : p / n = q / n
+            · rw [if_pos ⟨hn, hpr1, hqr1, hdiv⟩, if_pos ⟨hn, hpr, hqr, hdiv⟩]
+            · have hneg1 : ¬ (n > 0 ∧ p < (r + 1) * n ∧ q < (r + 1) * n ∧ p / n = q / n) := by intro h; exact hdiv h.2.2.2
+              have hneg2 : ¬ (n > 0 ∧ p < r * n ∧ q < r * n ∧ p / n = q / n) := by intro h; exact hdiv h.2.2.2
+              rw [if_neg hneg1, if_neg hneg2]
+          · have hneg1 : ¬ (n > 0 ∧ p < (r + 1) * n ∧ q < (r + 1) * n ∧ p / n = q / n) := by intro h; exact hn h.1
+            have hneg2 : ¬ (n > 0 ∧ p < r * n ∧ q < r * n ∧ p / n = q / n) := by intro h; exact hn h.1
+            rw [if_neg hneg1, if_neg hneg2]
+        · rw [if_pos hpr, if_neg hqr]
+          have hneg : ¬ (n > 0 ∧ p < (r + 1) * n ∧ q < (r + 1) * n ∧ p / n = q / n) := by
+            intro h
+            have hsp := fyi_split_block p r n hpr
+            have hdm := fyi_divmod_lt r (q - r * n) n (by omega)
+            have hqeq : r * n + (q - r * n) = q := by omega
+            rw [← hqeq, hdm.1] at h
+            omega
+          rw [if_neg hneg]
+      · by_cases hqr : q < r * n
+        · rw [if_neg hpr, if_pos hqr]
+          have hneg : ¬ (n > 0 ∧ p < (r + 1) * n ∧ q < (r + 1) * n ∧ p / n = q / n) := by
+            intro h
+            have hsq := fyi_split_block q r n hqr
+            have hdm := fyi_divmod_lt r (p - r * n) n (by omega)
+            have hpeq : r * n + (p - r * n) = p := by omega
+            rw [← hpeq, hdm.1] at h
+            omega
+          rw [if_neg hneg]
+        · rw [if_neg hpr, if_neg hqr]
+          have hn : n > 0 := by
+            by_cases h0 : n = 0
+            · rw [h0] at hp; omega
+            · omega
+          have hdm_p := fyi_divmod_lt r (p - r * n) n (by omega)
+          have hdm_q := fyi_divmod_lt r (q - r * n) n (by omega)
+          have hpeq : r * n + (p - r * n) = p := by omega
+          have hqeq : r * n + (q - r * n) = q := by omega
+          have hcond : n > 0 ∧ p < (r + 1) * n ∧ q < (r + 1) * n ∧ p / n = q / n := by
+            refine ⟨hn, by nlinarith, by nlinarith, ?_⟩
+            rw [← hpeq, ← hqeq, hdm_p.1, hdm_q.1]
+          rw [if_pos hcond]
+          have hpdiv : p / n = r := by have h := hdm_p.1; rw [hpeq] at h; exact h
+          have hpmod : p % n = p - r * n := by have h := hdm_p.2; rw [hpeq] at h; exact h
+          have hqmod : q % n = q - r * n := by have h := hdm_q.2; rw [hqeq] at h; exact h
+          rw [hpdiv, hpmod, hqmod]
+    rw [hcongr, fszt.det_blk_diag, ihr]
+
+theorem fyi.lmult_eq_conj_det_block_mat (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) :
+    cawp.lmult n S A = complex.conj (cmat.det (S * n) (fyi.block_mat n S A)) := by
+  rw [fyi.det_block_mat]
+  unfold cawp.lmult cawp.ymult
+  induction S with r ihr
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq]
+    unfold complex.one complex.conj; apply complex.ext <;> simp
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, complex.conj_mul, ihr]
+
+theorem fyi.det_block_mat_ne_zero (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (hdet : ∀ s < S, cmat.det n (A s) ≠ complex.zero) :
+    cmat.det (S * n) (fyi.block_mat n S A) ≠ complex.zero := by
+  rw [fyi.det_block_mat]
+  exact cprod_c.ne_zero S (fun s => cmat.det n (A s)) hdet
+
+-- Bridge: scalar ℂ^m Gaussian C · exp(-α |z|² + u^T z + v^T z̄) = fszt.sq_state m Q β C x!
+def fyi.scalar_Q (α : ℝ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (α / pi)) (cmat.id i j)
+
+def fyi.scalar_beta (m : ℕ) (u v : ℕ → ℂ) (k : ℕ) : ℂ :=
+  if k < m then
+    complex.mul (complex.of_real (1 / (2 * pi))) (complex.add (u k) (v k))
+  else
+    complex.mul (complex.of_real (1 / (2 * pi))) (complex.mul complex.I (complex.sub (u (k - m)) (v (k - m))))
+
+theorem fyi.scalar_Q_sym (n : ℕ) (α : ℝ) : mg.is_sym n (fyi.scalar_Q α) := by
+  intro i _ j _
+  unfold fyi.scalar_Q cmat.id
+  by_cases hij : i = j
+  · rw [if_pos hij, if_pos hij.symm]
+  · have hji : j ≠ i := by omega
+    rw [if_neg hij, if_neg hji]
+
+theorem fyi.scalar_Q_pd_re (n : ℕ) (α : ℝ) (hα : 0 < α) : mg.is_pd_re n (fyi.scalar_Q α) := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hc : 0 < α / pi := div_pos.real α pi hα hpi
+  intro x hx
+  have hq : mg.quad_form n (fyi.scalar_Q α) (mg.of_real_vec x)
+      = complex.mul (complex.of_real (α / pi)) (csum n (fun i => complex.of_real (x i * x i))) := by
+    unfold mg.quad_form mg.bilin_form
+    rw [← csum.scale_left]
+    apply csum.congr; intro i hi
+    have hin : csum n (fun j => complex.mul (mg.of_real_vec x i) (complex.mul (fyi.scalar_Q α i j) (mg.of_real_vec x j)))
+        = csum n (fun j => if j = i then complex.mul (complex.of_real (α / pi)) (complex.of_real (x i * x i)) else complex.zero) := by
+      apply csum.congr; intro j _
+      unfold fyi.scalar_Q cmat.id mg.of_real_vec
+      by_cases hji : j = i
+      · rw [if_pos hji.symm, if_pos hji, hji, complex.of_real_mul]; ring
+      · have hij : i ≠ j := by omega
+        rw [if_neg hij, if_neg hji]; ring
+    rw [hin, mg.csum_ite_eq n i hi _]
+  have hcsum_re : ∀ (K : ℕ) (f : ℕ → ℝ), complex.re (csum K (fun i => complex.of_real (f i))) = ∑ i < K, f i := by
+    intro K f; induction K with r ihr
+    · rw [csum.zero, sum_below_zero]; unfold complex.zero; simp
+    · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_re, ihr, complex.of_real_re]
+  rw [hq]
+  have hre : complex.re (complex.mul (complex.of_real (α / pi)) (csum n (fun i => complex.of_real (x i * x i))))
+      = (α / pi) * (∑ i < n, x i * x i) := by
+    have h1 : complex.re (complex.mul (complex.of_real (α / pi)) (csum n (fun i => complex.of_real (x i * x i))))
+        = (α / pi) * complex.re (csum n (fun i => complex.of_real (x i * x i))) := by simp; ring
+    rw [h1, hcsum_re]
+  rw [hre]
+  obtain ⟨i0, hi0, hxi0⟩ := hx
+  have hsq_pos : 0 < x i0 * x i0 := by
+    by_cases hpos : 0 < x i0
+    · exact mul_pos.real _ _ hpos hpos
+    · have hneg : 0 < -x i0 := by
+        have hne : x i0 ≠ 0 := hxi0
+        linarith
+      have heq : x i0 * x i0 = (-x i0) * (-x i0) := by ring
+      rw [heq]; exact mul_pos.real _ _ hneg hneg
+  have hsum_ge : ∀ K : ℕ, i0 < K → x i0 * x i0 ≤ ∑ i < K, x i * x i := by
+    intro K; induction K with _ r ihr h1
+    · omega
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      have hsq_nn : ∀ t : ℝ, 0 ≤ t * t := by
+        intro t; by_cases ht : 0 ≤ t
+        · exact mul_nonneg.real t t ht ht
+        · have heq : t * t = (-t) * (-t) := by ring
+          rw [heq]; exact mul_nonneg.real (-t) (-t) (by linarith) (by linarith)
+      by_cases hlt : i0 < r
+      · linarith [ihr hlt, hsq_nn (x r)]
+      · have heq : i0 = r := by omega
+        rw [heq]
+        have hnn_s : ∀ M : ℕ, 0 ≤ ∑ i < M, x i * x i := by
+          intro M; induction M with s ihs
+          · rw [sum_below_zero]; linarith
+          · rw [succ_eq_add_one.nat, sum_below_succ]; linarith [hsq_nn (x s)]
+        linarith [hnn_s r]
+  exact mul_pos.real (α / pi) _ hc (by linarith [hsum_ge n hi0])
+
+theorem fyi.scalar_cm_eq_sq_state (m : ℕ) (α : ℝ) (u v : ℕ → ℂ) (C : ℂ) (x : ℕ → ℝ) :
+    complex.mul C (complex.exp (complex.add
+      (complex.neg (complex.mul (complex.of_real α) (cdot m (fszt.pack_c m x) (fszt.pack_c m x))))
+      (complex.add (mg.dot m u (fszt.pack_c m x)) (mg.dot m v (fun j => complex.conj (fszt.pack_c m x j))))))
+      = fszt.sq_state m (fyi.scalar_Q α) (fyi.scalar_beta m u v) C x := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hpi_ne : pi ≠ 0 := by linarith
+  unfold fszt.sq_state
+  congr 2
+  -- Match quadratic term: π * quad_form (2*m) (scalar_Q α) x = α * cdot m (pack_c m x) (pack_c m x)
+  have hquad : complex.mul (complex.of_real pi) (mg.quad_form (2 * m) (fyi.scalar_Q α) (mg.of_real_vec x))
+      = complex.mul (complex.of_real α) (cdot m (fszt.pack_c m x) (fszt.pack_c m x)) := by
+    have hq1 : mg.quad_form (2 * m) (fyi.scalar_Q α) (mg.of_real_vec x)
+        = complex.mul (complex.of_real (α / pi)) (csum (2 * m) (fun k => complex.of_real (x k * x k))) := by
+      unfold mg.quad_form mg.bilin_form
+      rw [← csum.scale_left]
+      apply csum.congr; intro i hi
+      have hin : csum (2 * m) (fun j => complex.mul (mg.of_real_vec x i) (complex.mul (fyi.scalar_Q α i j) (mg.of_real_vec x j)))
+          = csum (2 * m) (fun j => if j = i then complex.mul (complex.of_real (α / pi)) (complex.of_real (x i * x i)) else complex.zero) := by
+        apply csum.congr; intro j _
+        unfold fyi.scalar_Q cmat.id mg.of_real_vec
+        by_cases hji : j = i
+        · rw [if_pos hji.symm, if_pos hji, hji, complex.of_real_mul]; ring
+        · have hij : i ≠ j := by omega
+          rw [if_neg hij, if_neg hji]; ring
+      rw [hin, mg.csum_ite_eq (2 * m) i hi _]
+    have h2m : 2 * m = m + m := by ring
+    have hsplit : csum (2 * m) (fun k => complex.of_real (x k * x k)) = cdot m (fszt.pack_c m x) (fszt.pack_c m x) := by
+      rw [h2m, fyi_csum_add_len]; unfold cdot; rw [← csum.add]
+      apply csum.congr; intro j _
+      unfold fszt.pack_c complex.of_real complex.conj; apply complex.ext <;> simp <;> ring
+    rw [hq1, hsplit, ← complex.mul_assoc, ← complex.of_real_mul]
+    have hpa : pi * (α / pi) = α := by field_simp
+    rw [hpa]
+  -- Match linear term: 2π * dot (2*m) (scalar_beta m u v) x = dot m u z + dot m v z̄
+  have hlin : complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * m) (fyi.scalar_beta m u v) (mg.of_real_vec x))
+      = complex.add (mg.dot m u (fszt.pack_c m x)) (mg.dot m v (fun j => complex.conj (fszt.pack_c m x j))) := by
+    unfold mg.dot
+    have h2m : 2 * m = m + m := by ring
+    rw [h2m, fyi_csum_add_len, ← csum.add, ← csum.scale_left, ← csum.add]
+    apply csum.congr; intro j hj
+    unfold fyi.scalar_beta mg.of_real_vec
+    have hnot : ¬ (m + j < m) := by omega
+    have hsub : m + j - m = j := by omega
+    rw [if_pos hj, if_neg hnot, hsub]
+    have h2pi_inv : complex.mul (complex.of_real (2 * pi)) (complex.of_real (1 / (2 * pi))) = complex.one := by
+      rw [← complex.of_real_mul]; have h1 : (2 * pi) * (1 / (2 * pi)) = 1 := by field_simp
+      rw [h1, complex.of_real_one]
+    have hpack : fszt.pack_c m x j = complex.add (complex.of_real (x j)) (complex.mul complex.I (complex.of_real (x (m + j)))) := by
+      unfold fszt.pack_c complex.of_real complex.I; apply complex.ext <;> simp <;> ring
+    have hcpack : complex.conj (fszt.pack_c m x j) = complex.sub (complex.of_real (x j)) (complex.mul complex.I (complex.of_real (x (m + j)))) := by
+      unfold fszt.pack_c complex.conj complex.of_real complex.I; apply complex.ext <;> simp <;> ring
+    rw [hcpack, hpack]
+    let S1 := complex.of_real (2 * pi)
+    let S2 := complex.of_real (1 / (2 * pi))
+    rw [← S1_def, ← S2_def] at h2pi_inv ⊢
+    have hr : complex.mul S1 (complex.add
+          (complex.mul (complex.mul S2 (complex.add (u j) (v j))) (complex.of_real (x j)))
+          (complex.mul (complex.mul S2 (complex.mul complex.I (complex.sub (u j) (v j)))) (complex.of_real (x (m + j)))))
+        = complex.mul (complex.mul S1 S2)
+            (complex.add
+              (complex.mul (u j) (complex.add (complex.of_real (x j)) (complex.mul complex.I (complex.of_real (x (m + j))))))
+              (complex.mul (v j) (complex.sub (complex.of_real (x j)) (complex.mul complex.I (complex.of_real (x (m + j))))))) := by ring
+    rw [hr, h2pi_inv, complex.one_mul]
+  rw [hquad, hlin]
+
+-- Helper: `cawp.bact n S (cawp.fadj A) (pack_c (S*n) v)` agrees on `< S*n` with `pack_c (S*n) (R(M_A†) v)`
+private theorem fyi_bact_fadj_eq_real_lin (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℝ) (p : ℕ) (hp : p < S * n) :
+    cawp.bact n S (cawp.fadj A) (fszt.pack_c (S * n) v) p
+      = fszt.pack_c (S * n) (fun k => ∑ j < 2 * (S * n), fszt.real_lin_mat (S * n) (cmat.adj (fyi.block_mat n S A)) k j * v j) p := by
+  rw [← fyi.block_mat_apply n S (cawp.fadj A) (fszt.pack_c (S * n) v) p hp]
+  rw [fszt.pack_c_real_lin (S * n) (cmat.adj (fyi.block_mat n S A)) v p hp]
+  unfold cmat.apply
+  apply csum.congr; intro q hq
+  rw [fyi.block_mat_adj]
+
+-- Helper: `y_kernel X y y' b` depends only on `b p` for `p < X`
+private theorem fyi_y_kernel_congr_b (X : ℕ) (y y' b1 b2 : ℕ → ℂ)
+    (hb : ∀ p < X, b1 p = b2 p) :
+    fyi.y_kernel X y y' b1 = fyi.y_kernel X y y' b2 := by
+  unfold fyi.y_kernel
+  have h1 : cdot X b1 b1 = cdot X b2 b2 := by
+    unfold cdot; apply csum.congr; intro p hp; rw [hb p hp]
+  have h2 : cdot X b1 y = cdot X b2 y := by
+    unfold cdot; apply csum.congr; intro p hp; rw [hb p hp]
+  have h3 : cdot X y' b1 = cdot X y' b2 := by
+    unfold cdot; apply csum.congr; intro p hp; rw [hb p hp]
+  rw [h1, h2, h3]
+
+-- 3.4 EXACT ARCHIMEDEAN ZERO-TERM LEVI LAW & L²(Y) UNITARITY FOR `cawp.levi_op`!
+
+-- Zero-term value of `y_kernel X y y'`:
+--   ∫_{b ∈ ℂ^X} y_kernel X y y' b db = (π² / 2)^X · exp(⟨y', y⟩ - 2 ⟨y', y⟩) = (π² / 2)^X · exp(-⟨y', y⟩)
+theorem fyi.y_kernel_zt_inf (X : ℕ) (y y' : ℕ → ℂ) :
+    mg.has_int (2 * X) (fun x => fyi.y_kernel X y y' (fszt.pack_c X x))
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) X)
+        (complex.exp (complex.neg (cdot X y' y)))) := by
+  let u : ℕ → ℂ := fun j => complex.mul (complex.of_real (-2 : ℝ)) (complex.conj (y' j))
+  let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (y j)
+  let C : ℂ := complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y' y))
+  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 2 (by linarith) u v)
+  have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 2)) X)
+        (complex.exp (complex.mul (complex.of_real (1 / 2)) (mg.dot X u v))))
+      = complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) X)
+          (complex.exp (complex.neg (cdot X y' y))) := by
+    rw [C_def]
+    let P1 := fszt.cpow (complex.of_real pi) X
+    let P2 := fszt.cpow (complex.of_real (pi / 2)) X
+    let E1 := complex.exp (cdot X y' y)
+    let E2 := complex.exp (complex.mul (complex.of_real (1 / 2)) (mg.dot X u v))
+    rw [← P1_def, ← P2_def, ← E1_def, ← E2_def]
+    have hre : complex.mul (complex.mul P1 E1) (complex.mul P2 E2)
+        = complex.mul (complex.mul P1 P2) (complex.mul E1 E2) := by ring
+    rw [hre, P1_def, P2_def, ← fszt.cpow_mul, ← complex.of_real_mul, E1_def, E2_def, ← complex.exp_add]
+    have hpi2 : pi * (pi / 2) = pi * pi / 2 := by ring
+    rw [hpi2]
+    congr 2
+    have h12 : (1 / 2 : ℝ) = 1/2 := by ring
+    rw [h12]
+    have hdot : complex.mul (complex.of_real (1/2)) (mg.dot X u v)
+        = complex.mul (complex.of_real (-2 : ℝ)) (cdot X y' y) := by
+      unfold mg.dot cdot
+      rw [← csum.scale_left, ← csum.scale_left]
+      apply csum.congr; intro j _
+      rw [u_def, v_def]
+      have hc : complex.mul (complex.of_real (1/2)) (complex.mul (complex.of_real (-2 : ℝ)) (complex.of_real 2))
+          = complex.of_real (-2 : ℝ) := by
+        rw [← complex.of_real_mul, ← complex.of_real_mul]; congr 1; ring
+      have hr : complex.mul (complex.of_real (1/2))
+            (complex.mul (complex.mul (complex.of_real (-2 : ℝ)) (complex.conj (y' j))) (complex.mul (complex.of_real 2) (y j)))
+          = complex.mul (complex.mul (complex.of_real (1/2)) (complex.mul (complex.of_real (-2 : ℝ)) (complex.of_real 2)))
+              (complex.mul (complex.conj (y' j)) (y j)) := by ring
+      rw [hr, hc]; congr 2; ring
+    rw [hdot]
+    have hm2 : complex.of_real (-2 : ℝ) = complex.neg (complex.add complex.one complex.one) := by
+      unfold complex.of_real complex.neg complex.add complex.one; apply complex.ext <;> simp <;> ring
+    rw [hm2]; ring
+  rw [hval] at hsc
+  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  intro x
+  let b := fszt.pack_c X x
+  unfold fyi.y_kernel
+  rw [← b_def, C_def, complex.mul_assoc, ← complex.exp_add]
+  congr 2
+  have hu : mg.dot X u b = complex.neg (complex.mul (complex.of_real 2) (cdot X y' b)) := by
+    unfold mg.dot cdot; rw [← csum.scale_left, ← csum.neg]
+    apply csum.congr; intro j _; rw [u_def]
+    have hm2 : complex.of_real (-2 : ℝ) = complex.neg (complex.of_real 2) := by
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    rw [hm2]; ring
+  have hv : mg.dot X v (fun j => complex.conj (b j)) = complex.mul (complex.of_real 2) (cdot X b y) := by
+    unfold mg.dot cdot; rw [← csum.scale_left]
+    apply csum.congr; intro j _; rw [v_def]; ring
+  have h2b : complex.neg (complex.mul (complex.of_real 2) (cdot X b b))
+      = complex.of_real (-(2 * complex.re (cdot X b b))) := by
+    rw [fyi_cdot_self_eq_of_real X b, ← complex.of_real_mul]
+    unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+  rw [hu, hv, h2b]; ring
+
+-- EXACT `cawp.levi_op` ZERO-TERM LAW ON `y_kernel`:
+--   ∫_{b ∈ ℂ^{Sn}} cawp.levi_op n S A (y_kernel (S*n) y y') b db
+--     = (∏_{s<S} det(A s))⁻¹ · ∫_{b ∈ ℂ^{Sn}} y_kernel (S*n) y y' b db
+theorem fyi.cawp_levi_op_zt_inf (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (hdet : ∀ s < S, cmat.det n (A s) ≠ complex.zero) (y y' : ℕ → ℂ) :
+    mg.has_int (2 * (S * n))
+      (fun x => cawp.levi_op n S A (fyi.y_kernel (S * n) y y') (fszt.pack_c (S * n) x))
+      (complex.mul (complex.inv (cprod_c S (fun s => cmat.det n (A s))))
+        (complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) (S * n))
+          (complex.exp (complex.neg (cdot (S * n) y' y))))) := by
+  let M := fyi.block_mat n S A
+  let u : ℕ → ℂ := fun j => complex.mul (complex.of_real (-2 : ℝ)) (complex.conj (y' j))
+  let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (y j)
+  let C : ℂ := complex.mul (fszt.cpow (complex.of_real pi) (S * n)) (complex.exp (cdot (S * n) y' y))
+  have hsq_eq : ∀ x : ℕ → ℝ, fyi.y_kernel (S * n) y y' (fszt.pack_c (S * n) x)
+      = fszt.sq_state (S * n) (fyi.scalar_Q 2) (fyi.scalar_beta (S * n) u v) C x := by
+    intro x
+    rw [← fyi.scalar_cm_eq_sq_state (S * n) 2 u v C x]
+    let b := fszt.pack_c (S * n) x
+    unfold fyi.y_kernel; rw [← b_def, C_def, complex.mul_assoc, ← complex.exp_add]
+    congr 2
+    have hu : mg.dot (S * n) u b = complex.neg (complex.mul (complex.of_real 2) (cdot (S * n) y' b)) := by
+      unfold mg.dot cdot; rw [← csum.scale_left, ← csum.neg]
+      apply csum.congr; intro j _; rw [u_def]
+      have hm2 : complex.of_real (-2 : ℝ) = complex.neg (complex.of_real 2) := by
+        unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+      rw [hm2]; ring
+    have hv : mg.dot (S * n) v (fun j => complex.conj (b j)) = complex.mul (complex.of_real 2) (cdot (S * n) b y) := by
+      unfold mg.dot cdot; rw [← csum.scale_left]
+      apply csum.congr; intro j _; rw [v_def]; ring
+    have h2b : complex.neg (complex.mul (complex.of_real 2) (cdot (S * n) b b))
+        = complex.of_real (-(2 * complex.re (cdot (S * n) b b))) := by
+      rw [fyi_cdot_self_eq_of_real (S * n) b, ← complex.of_real_mul]
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    rw [hu, hv, h2b]; ring
+  have hV_sq : mg.has_int (2 * (S * n)) (fszt.sq_state (S * n) (fyi.scalar_Q 2) (fyi.scalar_beta (S * n) u v) C)
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) (S * n))
+        (complex.exp (complex.neg (cdot (S * n) y' y)))) :=
+    mg.has_int_congr (2 * (S * n)) _ _ _ hsq_eq (fyi.y_kernel_zt_inf (S * n) y y')
+  have hM_det_ne : cmat.det (S * n) M ≠ complex.zero := by
+    rw [M_def]; exact fyi.det_block_mat_ne_zero n S A hdet
+  have hlevi := fszt.zt_inf_levi (S * n) M (fyi.scalar_Q 2) (fyi.scalar_beta (S * n) u v) C _
+    (fyi.scalar_Q_sym (2 * (S * n)) 2) (fyi.scalar_Q_pd_re (2 * (S * n)) 2 (by linarith)) hM_det_ne hV_sq
+  have hdet_eq : cmat.det (S * n) M = cprod_c S (fun s => cmat.det n (A s)) := by
+    rw [M_def]; exact fyi.det_block_mat n S A
+  rw [hdet_eq] at hlevi
+  apply mg.has_int_congr (2 * (S * n)) _ _ _ _ hlevi
+  intro x
+  unfold fszt.levi_op1 cawp.levi_op
+  rw [← hsq_eq, fyi.lmult_eq_conj_det_block_mat n S A, ← M_def]
+  congr 1
+  apply fyi_y_kernel_congr_b (S * n) y y'
+  intro p hp
+  rw [M_def]; exact (fyi_bact_fadj_eq_real_lin n S A x p hp).symm
+
+-- EXACT L²(Y) UNITARITY OF `cawp.levi_op` ON TWO Y-MODEL COHERENT STATES:
+--   ∫_{b ∈ ℂ^{Sn}} (cawp.levi_op n S A (y_kernel y1 y1'))(b) · conj((cawp.levi_op n S A (y_kernel y2 y2'))(b)) db
+--     = (π³ / 4)^{Sn} · exp(⟨y2, y1⟩ + ⟨y1', y2'⟩)
+theorem fyi.cawp_levi_op_unitary_kernel (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (hdet : ∀ s < S, cmat.det n (A s) ≠ complex.zero) (y1 y1' y2 y2' : ℕ → ℂ) :
+    mg.has_int (2 * (S * n))
+      (fun x => complex.mul
+        (cawp.levi_op n S A (fyi.y_kernel (S * n) y1 y1') (fszt.pack_c (S * n) x))
+        (complex.conj (cawp.levi_op n S A (fyi.y_kernel (S * n) y2 y2') (fszt.pack_c (S * n) x))))
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n))
+        (complex.exp (complex.add (cdot (S * n) y2 y1) (cdot (S * n) y1' y2')))) := by
+  let M := fyi.block_mat n S A
+  let u : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (complex.conj (complex.sub (y2 j) (y1' j)))
+  let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (complex.sub (y1 j) (y2' j))
+  let C : ℂ := complex.mul (fszt.cpow (complex.of_real (pi * pi)) (S * n))
+    (complex.exp (complex.add (cdot (S * n) y1' y1) (cdot (S * n) y2 y2')))
+  -- Express y_kernel(y1, y1') · conj(y_kernel(y2, y2')) as fszt.sq_state with Q = (4/π) I:
+  have hprod_eq : ∀ x : ℕ → ℝ,
+      complex.mul (fyi.y_kernel (S * n) y1 y1' (fszt.pack_c (S * n) x))
+                  (complex.conj (fyi.y_kernel (S * n) y2 y2' (fszt.pack_c (S * n) x)))
+      = fszt.sq_state (S * n) (fyi.scalar_Q 4) (fyi.scalar_beta (S * n) u v) C x := by
+    intro x
+    rw [← fyi.scalar_cm_eq_sq_state (S * n) 4 u v C x]
+    let b := fszt.pack_c (S * n) x
+    unfold fyi.y_kernel
+    rw [← b_def, C_def]
+    have hcpow_conj : ∀ K : ℕ, complex.conj (fszt.cpow (complex.of_real pi) K) = fszt.cpow (complex.of_real pi) K := by
+      intro K; induction K with k ihk
+      · rw [fszt.cpow_zero]; unfold complex.one complex.conj; apply complex.ext <;> simp
+      · rw [succ_eq_add_one.nat, fszt.cpow_succ, complex.conj_mul, ihk, complex.conj_of_real]
+    have hcpow_sq : complex.mul (fszt.cpow (complex.of_real pi) (S * n)) (fszt.cpow (complex.of_real pi) (S * n))
+        = fszt.cpow (complex.of_real (pi * pi)) (S * n) := by
+      rw [← fszt.cpow_mul, ← complex.of_real_mul]
+    rw [complex.conj_mul, hcpow_conj (S * n), fyi_conj_exp]
+    have hL : complex.mul
+        (complex.mul (fszt.cpow (complex.of_real (pi * pi)) (S * n)) (complex.exp (complex.add (cdot (S * n) y1' y1) (cdot (S * n) y2 y2'))))
+        (complex.exp (complex.add (complex.neg (complex.mul (complex.of_real 4) (cdot (S * n) b b))) (complex.add (mg.dot (S * n) u b) (mg.dot (S * n) v (fun j => complex.conj (b j))))))
+        = complex.mul (fszt.cpow (complex.of_real (pi * pi)) (S * n))
+            (complex.exp (complex.add
+              (complex.add (cdot (S * n) y1' y1) (cdot (S * n) y2 y2'))
+              (complex.add (complex.neg (complex.mul (complex.of_real 4) (cdot (S * n) b b))) (complex.add (mg.dot (S * n) u b) (mg.dot (S * n) v (fun j => complex.conj (b j))))))) := by
+      rw [complex.mul_assoc, ← complex.exp_add]
+    have hR : complex.mul
+        (complex.mul (fszt.cpow (complex.of_real pi) (S * n))
+          (complex.exp (complex.add (complex.add (cdot (S * n) y1' y1) (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))))
+            (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y1)) (complex.mul (complex.of_real 2) (cdot (S * n) y1' b))))))
+        (complex.mul (fszt.cpow (complex.of_real pi) (S * n))
+          (complex.exp (complex.conj (complex.add (complex.add (cdot (S * n) y2' y2) (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))))
+            (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y2)) (complex.mul (complex.of_real 2) (cdot (S * n) y2' b)))))))
+        = complex.mul (fszt.cpow (complex.of_real (pi * pi)) (S * n))
+            (complex.exp (complex.add
+              (complex.add (complex.add (cdot (S * n) y1' y1) (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))))
+                (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y1)) (complex.mul (complex.of_real 2) (cdot (S * n) y1' b))))
+              (complex.conj (complex.add (complex.add (cdot (S * n) y2' y2) (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))))
+                (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y2)) (complex.mul (complex.of_real 2) (cdot (S * n) y2' b))))))) := by
+      let P := fszt.cpow (complex.of_real pi) (S * n)
+      let E1 := complex.exp (complex.add (complex.add (cdot (S * n) y1' y1) (complex.of_real (-(2 * complex.re (cdot (S * n) b b))))) (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y1)) (complex.mul (complex.of_real 2) (cdot (S * n) y1' b))))
+      let E2 := complex.exp (complex.conj (complex.add (complex.add (cdot (S * n) y2' y2) (complex.of_real (-(2 * complex.re (cdot (S * n) b b))))) (complex.sub (complex.mul (complex.of_real 2) (cdot (S * n) b y2)) (complex.mul (complex.of_real 2) (cdot (S * n) y2' b)))))
+      rw [← P_def, ← E1_def, ← E2_def]
+      have h1 : complex.mul (complex.mul P E1) (complex.mul P E2) = complex.mul (complex.mul P P) (complex.mul E1 E2) := by ring
+      rw [h1, P_def, hcpow_sq, E1_def, E2_def, ← complex.exp_add]
+    rw [hL, hR]
+    congr 2
+    rw [complex.conj_add, complex.conj_add, complex.conj_sub, complex.conj_mul, complex.conj_mul,
+        complex.conj_of_real, complex.conj_of_real, cdot.conj_symm, cdot.conj_symm, cdot.conj_symm]
+    have hu_b : mg.dot (S * n) u b = complex.mul (complex.of_real 2) (complex.sub (cdot (S * n) y2 b) (cdot (S * n) y1' b)) := by
+      unfold mg.dot cdot; rw [← csum.sub, ← csum.scale_left]; apply csum.congr; intro j _
+      rw [u_def, complex.conj_sub]; ring
+    have hv_b : mg.dot (S * n) v (fun j => complex.conj (b j))
+        = complex.mul (complex.of_real 2) (complex.sub (cdot (S * n) b y1) (cdot (S * n) b y2')) := by
+      unfold mg.dot cdot; rw [← csum.sub, ← csum.scale_left]; apply csum.congr; intro j _
+      rw [v_def]; ring
+    have h4b : complex.neg (complex.mul (complex.of_real 4) (cdot (S * n) b b))
+        = complex.add (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))) (complex.of_real (-(2 * complex.re (cdot (S * n) b b)))) := by
+      rw [fyi_cdot_self_eq_of_real (S * n) b, ← complex.of_real_mul, ← complex.of_real_add]
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    rw [hu_b, hv_b, h4b]; ring
+  have hV_sq : mg.has_int (2 * (S * n)) (fszt.sq_state (S * n) (fyi.scalar_Q 4) (fyi.scalar_beta (S * n) u v) C)
+      (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n))
+        (complex.exp (complex.add (cdot (S * n) y2 y1) (cdot (S * n) y1' y2')))) :=
+    mg.has_int_congr (2 * (S * n)) _ _ _ hprod_eq (fyi.y_kernel_inner (S * n) y1 y1' y2 y2')
+  have hM_det_ne : cmat.det (S * n) M ≠ complex.zero := by
+    rw [M_def]; exact fyi.det_block_mat_ne_zero n S A hdet
+  -- Apply fszt.zt_inf_levi (factor (det M)⁻¹), then multiply by det M: det M · (det M)⁻¹ = 1!
+  have hlevi := fszt.zt_inf_levi (S * n) M (fyi.scalar_Q 4) (fyi.scalar_beta (S * n) u v) C _
+    (fyi.scalar_Q_sym (2 * (S * n)) 4) (fyi.scalar_Q_pd_re (2 * (S * n)) 4 (by linarith)) hM_det_ne hV_sq
+  have hsc := mg.has_int_const_mul (2 * (S * n)) (cmat.det (S * n) M) _ _ hlevi
+  have hcancel : complex.mul (cmat.det (S * n) M)
+        (complex.mul (complex.inv (cmat.det (S * n) M))
+          (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n))
+            (complex.exp (complex.add (cdot (S * n) y2 y1) (cdot (S * n) y1' y2')))))
+      = complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n))
+          (complex.exp (complex.add (cdot (S * n) y2 y1) (cdot (S * n) y1' y2'))) := by
+    rw [← complex.mul_assoc, complex.mul_inv_cancel _ hM_det_ne, complex.one_mul]
+  rw [hcancel] at hsc
+  apply mg.has_int_congr (2 * (S * n)) _ _ _ _ hsc
+  intro x
+  unfold fszt.levi_op1 cawp.levi_op
+  rw [← hprod_eq, complex.conj_mul, fyi.lmult_eq_conj_det_block_mat n S A, complex.conj_conj, ← M_def]
+  have hkb1 : fyi.y_kernel (S * n) y1 y1' (cawp.bact n S (cawp.fadj A) (fszt.pack_c (S * n) x))
+      = fyi.y_kernel (S * n) y1 y1' (fszt.pack_c (S * n) (fun k => ∑ j < 2 * (S * n), fszt.real_lin_mat (S * n) (cmat.adj M) k j * x j)) := by
+    apply fyi_y_kernel_congr_b (S * n) y1 y1'
+    intro p hp; rw [M_def]; exact fyi_bact_fadj_eq_real_lin n S A x p hp
+  have hkb2 : fyi.y_kernel (S * n) y2 y2' (cawp.bact n S (cawp.fadj A) (fszt.pack_c (S * n) x))
+      = fyi.y_kernel (S * n) y2 y2' (fszt.pack_c (S * n) (fun k => ∑ j < 2 * (S * n), fszt.real_lin_mat (S * n) (cmat.adj M) k j * x j)) := by
+    apply fyi_y_kernel_congr_b (S * n) y2 y2'
+    intro p hp; rw [M_def]; exact fyi_bact_fadj_eq_real_lin n S A x p hp
+  rw [hkb1, hkb2]; ring
+
+-- EXACT L²(Y) UNITARITY OF `cawp.levi_op` ON ALL FINITE LINEAR COMBINATIONS OF `y_kernel`!
+theorem fyi.cawp_levi_op_unitary_lincomb (n S K1 K2 : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (hdet : ∀ s < S, cmat.det n (A s) ≠ complex.zero)
+    (c : ℕ → ℂ) (y1 y1' : ℕ → ℕ → ℂ)
+    (d : ℕ → ℂ) (y2 y2' : ℕ → ℕ → ℂ) :
+    let X := S * n in
+    let Y1 := fun b => csum K1 (fun j => complex.mul (c j) (fyi.y_kernel X (y1 j) (y1' j) b)) in
+    let Y2 := fun b => csum K2 (fun k => complex.mul (d k) (fyi.y_kernel X (y2 k) (y2' k) b)) in
+    let I_Y := csum K1 (fun j => csum K2 (fun k =>
+      complex.mul (complex.mul (c j) (complex.conj (d k)))
+        (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
+          (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))) in
+    mg.has_int (2 * X)
+      (fun x => complex.mul (cawp.levi_op n S A Y1 (fszt.pack_c X x))
+                            (complex.conj (cawp.levi_op n S A Y2 (fszt.pack_c X x))))
+      I_Y := by
+  have hterm : ∀ j < K1, mg.has_int (2 * (S * n))
+      (fun x => csum K2 (fun k =>
+        complex.mul (complex.mul (c j) (complex.conj (d k)))
+          (complex.mul (cawp.levi_op n S A (fyi.y_kernel (S * n) (y1 j) (y1' j)) (fszt.pack_c (S * n) x))
+                       (complex.conj (cawp.levi_op n S A (fyi.y_kernel (S * n) (y2 k) (y2' k)) (fszt.pack_c (S * n) x))))))
+      (csum K2 (fun k =>
+        complex.mul (complex.mul (c j) (complex.conj (d k)))
+          (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n))
+            (complex.exp (complex.add (cdot (S * n) (y2 k) (y1 j)) (cdot (S * n) (y1' j) (y2' k))))))) := by
+    intro j _
+    let Fk : ℕ → (ℕ → ℝ) → ℂ := fun k x => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (cawp.levi_op n S A (fyi.y_kernel (S * n) (y1 j) (y1' j)) (fszt.pack_c (S * n) x)) (complex.conj (cawp.levi_op n S A (fyi.y_kernel (S * n) (y2 k) (y2' k)) (fszt.pack_c (S * n) x))))
+    let Vk : ℕ → ℂ := fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n)) (complex.exp (complex.add (cdot (S * n) (y2 k) (y1 j)) (cdot (S * n) (y1' j) (y2' k)))))
+    have hFk : ∀ k < K2, mg.has_int (2 * (S * n)) (Fk k) (Vk k) := by
+      intro k _; rw [Fk_def, Vk_def]
+      exact mg.has_int_const_mul (2 * (S * n)) (complex.mul (c j) (complex.conj (d k))) _ _ (fyi.cawp_levi_op_unitary_kernel n S A hdet (y1 j) (y1' j) (y2 k) (y2' k))
+    have hcs := fyi.has_int_csum (2 * (S * n)) K2 Fk Vk hFk
+    rw [Fk_def, Vk_def] at hcs; exact hcs
+  let Fj : ℕ → (ℕ → ℝ) → ℂ := fun j x => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (cawp.levi_op n S A (fyi.y_kernel (S * n) (y1 j) (y1' j)) (fszt.pack_c (S * n) x)) (complex.conj (cawp.levi_op n S A (fyi.y_kernel (S * n) (y2 k) (y2' k)) (fszt.pack_c (S * n) x)))))
+  let Vj : ℕ → ℂ := fun j => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) (S * n)) (complex.exp (complex.add (cdot (S * n) (y2 k) (y1 j)) (cdot (S * n) (y1' j) (y2' k))))))
+  have hterm' : ∀ j < K1, mg.has_int (2 * (S * n)) (Fj j) (Vj j) := by
+    intro j hj; rw [Fj_def, Vj_def]; exact hterm j hj
+  have hsum := fyi.has_int_csum (2 * (S * n)) K1 Fj Vj hterm'
+  rw [Fj_def, Vj_def] at hsum
+  apply mg.has_int_congr (2 * (S * n)) _ _ _ _ hsum
+  intro x
+  unfold cawp.levi_op
+  rw [complex.conj_mul, csum.conj]
+  rw [← csum.scale_left, ← csum.scale_left, ← csum.scale_right]
+  apply csum.congr; intro j _
+  rw [← csum.scale_left]
+  apply csum.congr; intro k _
+  rw [complex.conj_mul, complex.conj_mul]; ring
+
+
+-- ====================================================================================
+-- SECTION 4: ARCHIMEDEAN X-SLICE LATTICE POISSON SUMMATION & EXACT ZERO-TERM IDENTITY
+-- ====================================================================================
+
+-- 4.1 Inverse of `fyi.scalar_Q α` and exact `mg.sqrt_det` evaluation
+
+def fyi.scalar_Qinv (α : ℝ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (pi / α)) (cmat.id i j)
+
+theorem fyi.scalar_Q_mul_Qinv (n : ℕ) (α : ℝ) (hα : 0 < α) :
+    ∀ i < n, ∀ j < n, cmat.mul n (fyi.scalar_Q α) (fyi.scalar_Qinv α) i j = cmat.id i j := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hpi_ne : pi ≠ 0 := by linarith
+  have hα_ne : α ≠ 0 := by linarith
+  intro i hi j hj
+  unfold cmat.mul
+  have hin : csum n (fun k => complex.mul (fyi.scalar_Q α i k) (fyi.scalar_Qinv α k j))
+      = csum n (fun k => if k = i then complex.mul (complex.of_real (α / pi)) (complex.mul (complex.of_real (pi / α)) (cmat.id i j)) else complex.zero) := by
+    apply csum.congr; intro k _
+    unfold fyi.scalar_Q fyi.scalar_Qinv cmat.id
+    by_cases hki : k = i
+    · rw [if_pos hki.symm, if_pos hki, hki]; ring
+    · have hik : i ≠ k := by omega
+      rw [if_neg hik, if_neg hki]; ring
+  rw [hin, mg.csum_ite_eq n i hi _, ← complex.mul_assoc, ← complex.of_real_mul]
+  have h1 : (α / pi) * (pi / α) = 1 := by field_simp
+  rw [h1, complex.of_real_one, complex.one_mul]
+
+theorem fyi.inv_sqrt_det_scalar_Q (X : ℕ) (α : ℝ) (hα : 0 < α) :
+    complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)) = fszt.cpow (complex.of_real (pi / α)) X := by
+  -- Compare mg.gauss_nd (with β = 0) and fyi.gauss_cm_scalar (with u = v = 0) via mg.has_int_unique!
+  have h1 := mg.gauss_nd_inv (2 * X) (fyi.scalar_Q α) (fyi.scalar_Q_sym (2 * X) α) (fyi.scalar_Q_pd_re (2 * X) α hα) (fun _ => complex.zero)
+  have h2 := fyi.gauss_cm_scalar X α hα (fun _ => complex.zero) (fun _ => complex.zero)
+  have hdot0 : ∀ (M : ℕ) (w : ℕ → ℂ), mg.dot M (fun _ => complex.zero) w = complex.zero := by
+    intro M w; unfold mg.dot
+    have hfn : csum M (fun i => complex.mul complex.zero (w i)) = csum M (fun _ => complex.zero) := by
+      apply csum.congr; intro i _; ring
+    rw [hfn, fyi_csum_zero]
+  have hbil0 : mg.bilin_form (2 * X) (cmat.inv (2 * X) (fyi.scalar_Q α)) (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
+    unfold mg.bilin_form
+    have hfn : csum (2 * X) (fun i => csum (2 * X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2 * X) (fyi.scalar_Q α) i j) complex.zero)))
+        = csum (2 * X) (fun _ => complex.zero) := by
+      apply csum.congr; intro i _
+      have hin : csum (2 * X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2 * X) (fyi.scalar_Q α) i j) complex.zero))
+          = csum (2 * X) (fun _ => complex.zero) := by
+        apply csum.congr; intro j _; ring
+      rw [hin, fyi_csum_zero]
+    rw [hfn, fyi_csum_zero]
+  have hv1 : complex.mul (complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)))
+        (complex.exp (complex.mul (complex.of_real pi) (mg.quad_form (2 * X) (cmat.inv (2 * X) (fyi.scalar_Q α)) (fun _ => complex.zero))))
+      = complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)) := by
+    unfold mg.quad_form; rw [hbil0, complex.mul_zero, complex.exp_zero, complex.mul_one]
+  have hv2 : complex.mul (fszt.cpow (complex.of_real (pi / α)) X)
+        (complex.exp (complex.mul (complex.of_real (1 / α)) (mg.dot X (fun _ => complex.zero) (fun _ => complex.zero))))
+      = fszt.cpow (complex.of_real (pi / α)) X := by
+    rw [hdot0, complex.mul_zero, complex.exp_zero, complex.mul_one]
+  rw [hv1] at h1; rw [hv2] at h2
+  have h2' : mg.has_int (2 * X)
+      (fun x => complex.exp (complex.add
+        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * X) (fyi.scalar_Q α) (mg.of_real_vec x))))
+        (complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * X) (fun _ => complex.zero) (mg.of_real_vec x)))))
+      (fszt.cpow (complex.of_real (pi / α)) X) := by
+    apply mg.has_int_congr (2 * X) _ _ _ _ h2
+    intro x
+    have hsq := fyi.scalar_cm_eq_sq_state X α (fun _ => complex.zero) (fun _ => complex.zero) complex.one x
+    unfold fszt.sq_state at hsq
+    rw [complex.one_mul, complex.one_mul] at hsq
+    rw [hsq]
+    congr 2
+    have hβ0 : ∀ k < 2 * X, fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k = complex.zero := by
+      intro k _; unfold fyi.scalar_beta
+      by_cases hk : k < X
+      · rw [if_pos hk]; ring
+      · rw [if_neg hk]; ring
+    have hdb : mg.dot (2 * X) (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero)) (mg.of_real_vec x) = complex.zero := by
+      unfold mg.dot
+      have hfn : csum (2 * X) (fun k => complex.mul (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k) (mg.of_real_vec x k))
+          = csum (2 * X) (fun _ => complex.zero) := by
+        apply csum.congr; intro k hk; rw [hβ0 k hk]; ring
+      rw [hfn, fyi_csum_zero]
+    rw [hdb, hdot0]
+  exact mg.has_int_unique (2 * X) _ _ _ h1 h2'
+
+-- 4.2 Archimedean X-slice lattice Poisson summation definitions
+
+def fyi.slice_u (y' b : ℕ → ℂ) (j : ℕ) : ℂ :=
+  complex.conj (complex.add (y' j) (b j))
+
+def fyi.slice_v (y b : ℕ → ℂ) (j : ℕ) : ℂ :=
+  complex.sub (y j) (b j)
+
+def fyi.slice_C (X : ℕ) (y y' b : ℕ → ℂ) : ℂ :=
+  complex.exp (complex.add
+    (complex.of_real (-(complex.re (cdot X b b))))
+    (complex.sub (cdot X b y) (cdot X y' b)))
+
+def fyi.slice_xi (X : ℕ) (y y' b : ℕ → ℂ) (k : ℕ) : ℂ :=
+  complex.mul (complex.neg complex.I) (fyi.scalar_beta X (fyi.slice_u y' b) (fyi.slice_v y b) k)
+
+-- Primal X-slice lattice term at k ∈ ℤ^{2X}:
+--   intertwine_integrand X (arch_kernel X y y') b (A k)
+def fyi.slice_primal (X : ℕ) (A : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (k : ℕ → ℤ) : ℂ :=
+  fyi.intertwine_integrand X (fyi.arch_kernel X y y') b
+    (fun i => ∑ j < 2 * X, A i j * ((k j : ℤ) : ℝ))
+
+-- Dual X-slice lattice term at m ∈ ℤ^{2X} (general real lattice L = A ℤ^{2X}):
+def fyi.slice_dual (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (m : ℕ → ℤ) : ℂ :=
+  complex.mul (fyi.slice_C X y y' b)
+    (mpoi.glat_dual (2 * X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+      (fun _ => complex.zero) (fyi.slice_xi X y y' b) m)
+
+-- Dual X-slice lattice term for CM-lattice A = real_lin_mat X a (covolume |det_ℂ a|⁻²):
+def fyi.slice_dual_cm (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) (m : ℕ → ℤ) : ℂ :=
+  complex.mul (fyi.slice_C X y y' b)
+    (mpoi.gcm_lin_dual X a ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+      (fun _ => complex.zero) (fyi.slice_xi X y y' b) m)
+
+-- Helper: pointwise equality between `fyi.slice_primal` and `C · mpoi.glat_primal`
+private theorem fyi_slice_primal_eq_glat (X : ℕ) (A : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (k : ℕ → ℤ) :
+    fyi.slice_primal X A y y' b k
+      = complex.mul (fyi.slice_C X y y' b)
+          (mpoi.glat_primal (2 * X) A (fyi.scalar_Q 1) (fun _ => complex.zero) (fyi.slice_xi X y y' b) k) := by
+  let x : ℕ → ℝ := fun i => ∑ j < 2 * X, A i j * ((k j : ℤ) : ℝ)
+  let a := fszt.pack_c X x
+  let u := fyi.slice_u y' b
+  let v := fyi.slice_v y b
+  -- Step 1: intertwine_integrand X (arch_kernel X y y') b x = slice_C * exp(-|a|² + u^T a + v^T ā)
+  have hstep1 : fyi.intertwine_integrand X (fyi.arch_kernel X y y') b x
+      = complex.mul (fyi.slice_C X y y' b)
+          (complex.exp (complex.add
+            (complex.neg (complex.mul (complex.of_real 1) (cdot X a a)))
+            (complex.add (mg.dot X u a) (mg.dot X v (fun j => complex.conj (a j)))))) := by
+    unfold fyi.intertwine_integrand fyi.arch_kernel fyi.heis_phase_W cthl.kernel fock.vacuum fyi.slice_C
+    rw [← a_def, ← complex.exp_add, complex.conj_mul, complex.conj_of_real, fyi_conj_exp, cdot.conj_symm]
+    rw [← fyi_cexp_of_real, ← fyi_cexp_of_real]
+    have hcomb : complex.mul (complex.exp (complex.sub (cdot X b a) (cdot X a b)))
+        (complex.mul
+          (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2)))
+                       (complex.exp (cdot X (fun i => complex.add (a i) (b i)) y)))
+          (complex.mul (complex.exp (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2)))
+                       (complex.exp (cdot X y' (fun i => complex.sub (a i) (b i))))))
+        = complex.exp (complex.add
+            (complex.sub (cdot X b a) (cdot X a b))
+            (complex.add
+              (complex.add (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2))
+                           (cdot X (fun i => complex.add (a i) (b i)) y))
+              (complex.add (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2))
+                           (cdot X y' (fun i => complex.sub (a i) (b i)))))) := by
+      rw [← complex.exp_add, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add]
+    rw [hcomb]
+    congr 1
+    have hpara : complex.add
+        (complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2))
+        (complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2))
+        = complex.add (complex.neg (cdot X a a)) (complex.of_real (-(complex.re (cdot X b b)))) := by
+      rw [← complex.of_real_add, fyi_cdot_self_eq_of_real X a]
+      have hneg : complex.neg (complex.of_real (complex.re (cdot X a a))) = complex.of_real (-(complex.re (cdot X a a))) := by
+        unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+      rw [hneg, ← complex.of_real_add]
+      congr 1; linarith [fyi_parallelogram_re X a b]
+    have hu_a : mg.dot X u a = complex.add (cdot X y' a) (cdot X b a) := by
+      unfold mg.dot cdot; rw [← csum.add]; apply csum.congr; intro j _
+      rw [u_def]; unfold fyi.slice_u; rw [complex.conj_add]; ring
+    have hv_a : mg.dot X v (fun j => complex.conj (a j)) = complex.sub (cdot X a y) (cdot X a b) := by
+      unfold mg.dot cdot; rw [← csum.sub]; apply csum.congr; intro j _
+      rw [v_def]; unfold fyi.slice_v; ring
+    let A1 := complex.of_real (-(complex.re (cdot X (fun i => complex.add (a i) (b i)) (fun i => complex.add (a i) (b i)))) / 2)
+    let A2 := complex.of_real (-(complex.re (cdot X (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i)))) / 2)
+    rw [← A1_def, ← A2_def] at hpara ⊢
+    rw [fyi_cdot_add_left, fyi_cdot_sub_right, hu_a, hv_a, complex.of_real_one, complex.one_mul]
+    have hre_rhs : complex.add (complex.sub (cdot X b a) (cdot X a b))
+        (complex.add (complex.add A1 (complex.add (cdot X a y) (cdot X b y)))
+                     (complex.add A2 (complex.sub (cdot X y' a) (cdot X y' b))))
+        = complex.add (complex.add A1 A2)
+            (complex.add (complex.sub (cdot X b a) (cdot X a b))
+              (complex.add (complex.add (cdot X a y) (cdot X b y)) (complex.sub (cdot X y' a) (cdot X y' b)))) := by ring
+    rw [hre_rhs, hpara]; ring
+  -- Step 2: rewrite via fyi.scalar_cm_eq_sq_state to mpoi.glat_primal!
+  unfold fyi.slice_primal
+  rw [← x_def, hstep1, a_def, fyi.scalar_cm_eq_sq_state X 1 u v (fyi.slice_C X y y' b) x]
+  unfold fszt.sq_state mpoi.glat_primal
+  congr 2
+  -- Show cmat.apply (2*X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i = mg.of_real_vec x i:
+  have hAk : ∀ i < 2 * X, cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i = mg.of_real_vec x i := by
+    intro i _
+    rw [x_def]; unfold cmat.apply mg.of_real_mat mpoi.zvec_to_c mg.of_real_vec
+    have hcsum_of_real : ∀ (K : ℕ) (f : ℕ → ℝ), csum K (fun j => complex.of_real (f j)) = complex.of_real (∑ j < K, f j) := by
+      intro K f; induction K with r ihr
+      · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihr, ← complex.of_real_add]
+    rw [← hcsum_of_real]
+    apply csum.congr; intro j _
+    unfold c_of_int; rw [← complex.of_real_mul]
+  have hq : mg.quad_form (2 * X) (fyi.scalar_Q 1) (mg.of_real_vec x)
+      = mg.quad_form (2 * X) (fyi.scalar_Q 1) (fun i => complex.add (cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) complex.zero) := by
+    unfold mg.quad_form mg.bilin_form
+    apply csum.congr; intro i hi; apply csum.congr; intro j hj
+    rw [hAk i hi, hAk j hj, complex.add_zero, complex.add_zero]
+  have hl : complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * X) (fyi.scalar_beta X u v) (mg.of_real_vec x))
+      = complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2 * X) (fyi.slice_xi X y y' b) (cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k))) := by
+    unfold mg.dot
+    rw [← csum.scale_left, ← csum.scale_left]
+    apply csum.congr; intro i hi
+    rw [hAk i hi]; unfold fyi.slice_xi
+    rw [← u_def, ← v_def]
+    have hcoeff : complex.mul (complex.mk 0 (2 * pi)) (complex.neg complex.I) = complex.of_real (2 * pi) := by
+      unfold complex.neg complex.I complex.of_real; apply complex.ext <;> simp <;> ring
+    have hr : complex.mul (complex.mk 0 (2 * pi)) (complex.mul (complex.mul (complex.neg complex.I) (fyi.scalar_beta X u v i)) (mg.of_real_vec x i))
+        = complex.mul (complex.mul (complex.mk 0 (2 * pi)) (complex.neg complex.I)) (complex.mul (fyi.scalar_beta X u v i) (mg.of_real_vec x i)) := by ring
+    rw [hr, hcoeff]
+  rw [hq, hl]
+
+-- Helper: core exponent identity at m = 0:
+--   -π · quad_form (2*X) (scalar_Qinv 1) (-slice_xi X y y' b) = mg.dot X (slice_u y' b) (slice_v y b)
+private theorem fyi_slice_dual_exp_zero (X : ℕ) (y y' b : ℕ → ℂ) :
+    complex.neg (complex.mul (complex.of_real pi)
+      (mg.quad_form (2 * X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))))
+      = mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b) := by
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hpi_ne : pi ≠ 0 := by linarith
+  have hpi1 : pi / 1 = pi := by ring
+  -- Evaluate quad_form (2*X) (scalar_Qinv 1) (-xi) = pi * ∑_{i<2X} xi_i²:
+  have hq : mg.quad_form (2 * X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))
+      = complex.mul (complex.of_real pi) (csum (2 * X) (fun i => complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i))) := by
+    unfold mg.quad_form mg.bilin_form
+    rw [← csum.scale_left]
+    apply csum.congr; intro i hi
+    have hin : csum (2 * X) (fun j => complex.mul (complex.sub complex.zero (fyi.slice_xi X y y' b i))
+          (complex.mul (fyi.scalar_Qinv 1 i j) (complex.sub complex.zero (fyi.slice_xi X y y' b j))))
+        = csum (2 * X) (fun j => if j = i then complex.mul (complex.of_real pi) (complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i)) else complex.zero) := by
+      apply csum.congr; intro j _
+      unfold fyi.scalar_Qinv cmat.id
+      by_cases hji : j = i
+      · rw [if_pos hji.symm, if_pos hji, hji, hpi1]; ring
+      · have hij : i ≠ j := by omega
+        rw [if_neg hij, if_neg hji]; ring
+    rw [hin, mg.csum_ite_eq (2 * X) i hi _]
+  rw [hq, ← complex.mul_assoc, ← complex.of_real_mul]
+  -- Split csum (2*X) into first X and second X:
+  have h2X : 2 * X = X + X := by ring
+  rw [h2X, fyi_csum_add_len, ← csum.add]
+  unfold mg.dot
+  rw [← csum.scale_left, ← csum.neg]
+  apply csum.congr; intro j hj
+  unfold fyi.slice_xi fyi.scalar_beta
+  have hnot : ¬ (X + j < X) := by omega
+  have hsub : X + j - X = j := by omega
+  rw [if_pos hj, if_neg hnot, hsub]
+  have hI2 : complex.mul complex.I complex.I = complex.neg complex.one := by
+    unfold complex.I complex.neg complex.one; apply complex.ext <;> simp <;> ring
+  have hcoeff : complex.mul (complex.of_real (pi * pi))
+      (complex.mul (complex.of_real (1 / (2 * pi))) (complex.of_real (1 / (2 * pi))))
+      = complex.of_real (1/4) := by
+    rw [← complex.of_real_mul, ← complex.of_real_mul]
+    congr 1; field_simp; ring
+  have h4 : complex.mul (complex.of_real (1/4)) (complex.of_real 4) = complex.one := by
+    rw [← complex.of_real_mul]; have h : (1/4 : ℝ) * 4 = 1 := by ring
+    rw [h, complex.of_real_one]
+  have h4_eq : complex.of_real 4 = complex.add (complex.add complex.one complex.one) (complex.add complex.one complex.one) := by
+    unfold complex.of_real complex.add complex.one; apply complex.ext <;> simp <;> ring
+  let s := complex.of_real (1 / (2 * pi))
+  let uj := fyi.slice_u y' b j
+  let vj := fyi.slice_v y b j
+  rw [← s_def] at hcoeff
+  rw [← s_def, ← uj_def, ← vj_def]
+  -- First term: (-i s (u+v))² = (-1) s² (u+v)²
+  -- Second term: (-i s i (u-v))² = (s (u-v))² = s² (u-v)²
+  -- Sum: s² ((u-v)² - (u+v)²) = -4 s² u v
+  -- Multiply by -(pi*pi): +(pi*pi * s²) * 4 * u * v = (1/4) * 4 * u * v = u * v!
+  have ht1 : complex.mul (complex.mul (complex.neg complex.I) (complex.mul s (complex.add uj vj)))
+        (complex.mul (complex.neg complex.I) (complex.mul s (complex.add uj vj)))
+      = complex.mul (complex.mul complex.I complex.I)
+          (complex.mul (complex.mul s s) (complex.mul (complex.add uj vj) (complex.add uj vj))) := by ring
+  have hmi : complex.mul (complex.neg complex.I) (complex.mul s (complex.mul complex.I (complex.sub uj vj)))
+      = complex.mul (complex.neg (complex.mul complex.I complex.I)) (complex.mul s (complex.sub uj vj)) := by ring
+  rw [ht1, hmi, hI2]
+  have hcomb : complex.neg (complex.mul (complex.of_real (pi * pi))
+        (complex.add
+          (complex.mul (complex.neg complex.one) (complex.mul (complex.mul s s) (complex.mul (complex.add uj vj) (complex.add uj vj))))
+          (complex.mul (complex.mul (complex.neg (complex.neg complex.one)) (complex.mul s (complex.sub uj vj)))
+                       (complex.mul (complex.neg (complex.neg complex.one)) (complex.mul s (complex.sub uj vj))))))
+      = complex.mul
+          (complex.mul (complex.mul (complex.of_real (pi * pi)) (complex.mul s s))
+            (complex.add (complex.add complex.one complex.one) (complex.add complex.one complex.one)))
+          (complex.mul uj vj) := by ring
+  rw [hcomb, hcoeff, ← h4_eq, h4, complex.one_mul]
+
+-- Helper: C * π^X * exp(dot X u v) = fyi.y_kernel X y y' b
+private theorem fyi_slice_zero_eq_y_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
+    complex.mul (fyi.slice_C X y y' b)
+      (complex.mul (fszt.cpow (complex.of_real pi) X)
+        (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))
+      = fyi.y_kernel X y y' b := by
+  unfold fyi.slice_C fyi.y_kernel
+  let P := fszt.cpow (complex.of_real pi) X
+  rw [← P_def]
+  have hre : complex.mul
+      (complex.exp (complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.sub (cdot X b y) (cdot X y' b))))
+      (complex.mul P (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))
+      = complex.mul P (complex.exp (complex.add
+          (complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.sub (cdot X b y) (cdot X y' b)))
+          (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b)))) := by
+    rw [← complex.mul_assoc, complex.mul_comm _ P, complex.mul_assoc, ← complex.exp_add]
+  rw [hre]; congr 2
+  have hdot_uv : mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b)
+      = complex.add (complex.sub (complex.add (cdot X y' y) (cdot X b y)) (cdot X y' b)) (complex.of_real (-(complex.re (cdot X b b)))) := by
+    have h1 : mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b) = cdot X (fun j => complex.add (y' j) (b j)) (fun j => complex.sub (y j) (b j)) := by
+      unfold mg.dot cdot fyi.slice_u fyi.slice_v; trivial
+    rw [h1, fyi_cdot_add_left, fyi_cdot_sub_right, fyi_cdot_sub_right, fyi_cdot_self_eq_of_real X b, complex.of_real_re]
+    have hneg : complex.neg (complex.of_real (complex.re (cdot X b b))) = complex.of_real (-(complex.re (cdot X b b))) := by
+      unfold complex.of_real complex.neg; apply complex.ext <;> simp <;> ring
+    rw [← hneg]; ring
+  rw [hdot_uv]
+  have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+    rw [← complex.of_real_one, ← complex.of_real_add]; apply complex.ext <;> simp <;> ring
+  have h2b : complex.of_real (-(2 * complex.re (cdot X b b)))
+      = complex.add (complex.of_real (-(complex.re (cdot X b b)))) (complex.of_real (-(complex.re (cdot X b b)))) := by
+    rw [← complex.of_real_add]; congr 1; ring
+  rw [h2, h2b]; ring
+
+-- 4.3 MAIN THEOREM OF SECTION 4: ARCHIMEDEAN X-SLICE LATTICE POISSON SUMMATION & ZERO TERM!
+
+theorem fyi.slice_poisson_arch (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ)
+    (hAAinv : ∀ i < 2 * X, ∀ j < 2 * X, cmat.mul (2 * X) (mg.of_real_mat A) (mg.of_real_mat Ainv) i j = cmat.id i j)
+    (hAinvA : ∀ i < 2 * X, ∀ j < 2 * X, cmat.mul (2 * X) (mg.of_real_mat Ainv) (mg.of_real_mat A) i j = cmat.id i j) :
+    ∃ V : ℂ,
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_primal X A y y' b) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_dual X A Ainv y y' b) B2) ∧
+      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_primal X A y y' b) V ∧
+      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_dual X A Ainv y y' b) V := by
+  have hp := mpoi.poisson_lattice (2 * X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+    (fun _ => complex.zero) (fyi.slice_xi X y y' b) hAAinv hAinvA
+    (fyi.scalar_Q_sym (2 * X) 1) (fyi.scalar_Q_pd_re (2 * X) 1 (by linarith))
+    (fyi.scalar_Q_mul_Qinv (2 * X) 1 (by linarith))
+  obtain ⟨V0, ⟨B1, hB1⟩, ⟨B2, hB2⟩, hS1, hS2⟩ := hp
+  let C := fyi.slice_C X y y' b
+  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2 * X) k ↔ mpoi.is_zvec (2 * X) k := by
+    intro k; exact ⟨fun h => h, fun h => h⟩
+  refine ⟨complex.mul C V0, ?_, ?_, ?_, ?_⟩
+  · refine ⟨complex.abs C * B1, ?_⟩
+    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B1 C hB1
+    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X A y y' b k).symm
+  · refine ⟨complex.abs C * B2, ?_⟩
+    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B2 C hB2
+    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    intro m _; unfold fyi.slice_dual; rw [C_def]
+  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS1
+    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X A y y' b k).symm
+  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS2
+    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    intro m _; unfold fyi.slice_dual; rw [C_def]
+
+-- EXACT ZERO TERM (m = 0) OF THE ARCHIMEDEAN X-SLICE POISSON DUAL SUM:
+--   slice_dual X A Ainv y y' b 0 = |det A|⁻¹ · y_kernel X y y' b
+theorem fyi.slice_poisson_zero_term (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) :
+    fyi.slice_dual X A Ainv y y' b (fun _ => (0 : ℤ))
+      = complex.mul
+          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|))
+          (fyi.y_kernel X y y' b) := by
+  unfold fyi.slice_dual mpoi.glat_dual
+  have hBm : ∀ i : ℕ, cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
+    intro i; unfold cmat.apply mpoi.zvec_to_c
+    have hfn : csum (2 * X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat Ainv) i j) (c_of_int 0))
+        = csum (2 * X) (fun _ => complex.zero) := by
+      apply csum.congr; intro j _
+      have hz : c_of_int 0 = complex.zero := by unfold c_of_int; exact complex.of_real_zero
+      rw [hz]; ring
+    rw [hfn, fyi_csum_zero]
+  have hBm_fn : (fun i => complex.sub (cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
+      = (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) := by
+    funext i; rw [hBm i]
+  have hdot0 : mg.dot (2 * X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
+    unfold mg.dot
+    have hfn : csum (2 * X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
+        = csum (2 * X) (fun _ => complex.zero) := by
+      apply csum.congr; intro i _; ring
+    rw [hfn, fyi_csum_zero]
+  rw [hBm_fn, hdot0, complex.mul_zero, complex.add_zero, fyi_slice_dual_exp_zero, fyi.inv_sqrt_det_scalar_Q X 1 (by linarith)]
+  have hpi1 : pi / 1 = pi := by ring
+  rw [hpi1]
+  have hr : complex.mul (fyi.slice_C X y y' b)
+        (complex.mul
+          (complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|)) (fszt.cpow (complex.of_real pi) X))
+          (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))
+      = complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|))
+          (complex.mul (fyi.slice_C X y y' b)
+            (complex.mul (fszt.cpow (complex.of_real pi) X)
+              (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))) := by ring
+  rw [hr, fyi_slice_zero_eq_y_kernel]
+
+-- 4.4 CM-LATTICE SPECIALIZATION: L = real_lin_mat X a (covolume |det_ℂ a|⁻²)
+
+theorem fyi.slice_poisson_cm (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ)
+    (ha_inv : ∀ i < X, ∀ j < X, cmat.mul X a ainv i j = cmat.id i j)
+    (hainv_a : ∀ i < X, ∀ j < X, cmat.mul X ainv a i j = cmat.id i j) :
+    ∃ V : ℂ,
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_dual_cm X a ainv y y' b) B2) ∧
+      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) V ∧
+      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_dual_cm X a ainv y y' b) V := by
+  have hp := mpoi.poisson_cm_lin X a ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+    (fun _ => complex.zero) (fyi.slice_xi X y y' b) ha_inv hainv_a
+    (fyi.scalar_Q_sym (2 * X) 1) (fyi.scalar_Q_pd_re (2 * X) 1 (by linarith))
+    (fyi.scalar_Q_mul_Qinv (2 * X) 1 (by linarith))
+  obtain ⟨V0, ⟨B1, hB1⟩, ⟨B2, hB2⟩, hS1, hS2⟩ := hp
+  let C := fyi.slice_C X y y' b
+  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2 * X) k ↔ mpoi.is_zvec (2 * X) k := by
+    intro k; exact ⟨fun h => h, fun h => h⟩
+  refine ⟨complex.mul C V0, ?_, ?_, ?_, ?_⟩
+  · refine ⟨complex.abs C * B1, ?_⟩
+    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B1 C hB1
+    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X (fszt.real_lin_mat X a) y y' b k).symm
+  · refine ⟨complex.abs C * B2, ?_⟩
+    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B2 C hB2
+    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    intro m _; unfold fyi.slice_dual_cm; rw [C_def]
+  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS1
+    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X (fszt.real_lin_mat X a) y y' b k).symm
+  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS2
+    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    intro m _; unfold fyi.slice_dual_cm; rw [C_def]
+
+theorem fyi.slice_poisson_cm_zero_term (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) :
+    fyi.slice_dual_cm X a ainv y y' b (fun _ => (0 : ℤ))
+      = complex.mul
+          (complex.inv (complex.of_real (complex.norm_sq (cmat.det X a))))
+          (fyi.y_kernel X y y' b) := by
+  unfold fyi.slice_dual_cm mpoi.gcm_lin_dual
+  have hBm : ∀ i : ℕ, cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
+    intro i; unfold cmat.apply mpoi.zvec_to_c
+    have hfn : csum (2 * X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv)) i j) (c_of_int 0))
+        = csum (2 * X) (fun _ => complex.zero) := by
+      apply csum.congr; intro j _
+      have hz : c_of_int 0 = complex.zero := by unfold c_of_int; exact complex.of_real_zero
+      rw [hz]; ring
+    rw [hfn, fyi_csum_zero]
+  have hBm_fn : (fun i => complex.sub (cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
+      = (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) := by
+    funext i; rw [hBm i]
+  have hdot0 : mg.dot (2 * X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
+    unfold mg.dot
+    have hfn : csum (2 * X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
+        = csum (2 * X) (fun _ => complex.zero) := by
+      apply csum.congr; intro i _; ring
+    rw [hfn, fyi_csum_zero]
+  rw [hBm_fn, hdot0, complex.mul_zero, complex.add_zero, fyi_slice_dual_exp_zero, fyi.inv_sqrt_det_scalar_Q X 1 (by linarith)]
+  have hpi1 : pi / 1 = pi := by ring
+  rw [hpi1]
+  have hr : complex.mul (fyi.slice_C X y y' b)
+        (complex.mul
+          (complex.mul (complex.inv (complex.of_real (complex.norm_sq (cmat.det X a)))) (fszt.cpow (complex.of_real pi) X))
+          (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))
+      = complex.mul (complex.inv (complex.of_real (complex.norm_sq (cmat.det X a))))
+          (complex.mul (fyi.slice_C X y y' b)
+            (complex.mul (fszt.cpow (complex.of_real pi) X)
+              (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))) := by ring
+  rw [hr, fyi_slice_zero_eq_y_kernel]

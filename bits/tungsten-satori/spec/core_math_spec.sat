@@ -614,6 +614,7 @@ import modular.cm_kappa_character
 import modular.cm_short_span
 import modular.cm_hom_weil_pair
 import modular.cm_unitary_commutators
+import modular.cm_kron_index
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7359,3 +7360,16 @@ import algebra.projected_period_columns
 #axioms cucm.phi_comm
 #axioms cucm.generated_iff
 #axioms cucm.not_gen_eisenstein
+#axioms ckix.kron_diag
+#axioms ckix.cap_mul
+#axioms ckix.rp_rect
+#axioms ckix.sdv_kron
+#axioms ckix.ord_le_of_sdv
+#axioms ckix.ord_kron
+#axioms ckix.G_pt
+#axioms ckix.common_list
+#axioms ckix.prod_pow_le
+#axioms ckix.index_pt
+#axioms ckix.index_pt_exp
+#axioms ckix.hT_index
+#axioms ckix.hT

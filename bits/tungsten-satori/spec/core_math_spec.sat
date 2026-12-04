@@ -631,6 +631,7 @@ import modular.cm_short_basis_constants
 import modular.cm_short_basis_exists
 import modular.cm_short_basis_poly
 import modular.cm_split_pairing
+import modular.cm_exact_equivariance
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7610,3 +7611,19 @@ import algebra.projected_period_columns
 #axioms cspa.stage_full
 #axioms cspa.jeq_of_exact
 #axioms cspa.stage_full_exact
+#axioms cxeq.ru_conj
+#axioms cxeq.pt_const
+#axioms cxeq.cls_Om
+#axioms cxeq.theta_pair
+#axioms cxeq.jet_move
+#axioms cxeq.unit_one
+#axioms cxeq.exact_pair
+#axioms cxeq.wrf_id
+#axioms cxeq.exact_of_theta_inv
+#axioms cxeq.jeq
+#axioms cxeq.Jm_kinv_t
+#axioms cxeq.target_step
+#axioms cxeq.heq_of_theta_inv
+#axioms cxeq.neat
+#axioms cxeq.weight_one
+#axioms cxeq.stage_full

@@ -613,6 +613,7 @@ import modular.cm_mark_operator_type
 import modular.cm_kappa_character
 import modular.cm_short_span
 import modular.cm_hom_weil_pair
+import modular.cm_unitary_commutators
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7351,3 +7352,10 @@ import algebra.projected_period_columns
 #axioms chwp.int_tests
 #axioms chwp.std_sources
 #axioms chwp.tw_sources
+#axioms cucm.descent
+#axioms cucm.qi
+#axioms cucm.col_split
+#axioms cucm.phi_mul
+#axioms cucm.phi_comm
+#axioms cucm.generated_iff
+#axioms cucm.not_gen_eisenstein

@@ -621,6 +621,7 @@ import modular.cm_kron_index
 import modular.cm_hecke_transfer
 import modular.cm_split_hecke_vacuum
 import modular.cm_small_reps
+import modular.cm_concrete_jet_datum
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7457,3 +7458,19 @@ import algebra.projected_period_columns
 #axioms csrp.den_of_index
 #axioms csrp.index_bound_of_reduction
 #axioms csrp.reduction_of_index_bound
+#axioms ccjd.js_in
+#axioms ccjd.loc_r
+#axioms ccjd.js_moved_r
+#axioms ccjd.adj_r
+#axioms ccjd.stage_full_r
+#axioms ccjd.Jm_congr
+#axioms ccjd.om_lin
+#axioms ccjd.om_charted
+#axioms ccjd.hlin
+#axioms ccjd.hgrp
+#axioms ccjd.hgrps
+#axioms ccjd.wt_fin
+#axioms ccjd.ws_fin
+#axioms ccjd.loc
+#axioms ccjd.stage_full
+#axioms ccjd.jets_eq

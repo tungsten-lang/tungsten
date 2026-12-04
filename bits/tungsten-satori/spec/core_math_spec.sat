@@ -460,6 +460,7 @@ import algebra.padic_hodge_rings
 import algebra.padic_comparison_kisin
 import algebra.exchange_theta_triangle
 import algebra.endgame_heights_rows
+import algebra.filling_seesaw_columns
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6784,6 +6785,22 @@ import algebra.projected_period_columns
 #axioms ehr.star_inequality
 #axioms ehr.prime_error_le_rpow_of_star_window
 #axioms ehr.grh_and_rh_of_prime_error_criterion
+#axioms fil.energy_add_le
+#axioms fil.sum_le_of_positive_type
+#axioms fil.exists_translate_finrank_comap_le
+#axioms fil.ramified_columns_fill_rows_and_ne_zero
+#axioms fil.admissible_comb_single
+#axioms fil.admissible_comb_add
+#axioms fil.admissible_comb_bind
+#axioms fil.exists_is_admissible_comb_unfolding
+#axioms fil.seesaw_theorem
+#axioms fil.jet_size_le_add
+#axioms fil.mul_collision_sum_le_loss
+#axioms fil.gauge_le_marked_and_jet_ceil
+#axioms fil.exists_index_dvd_bmu_divisible
+#axioms fil.is_polar_exists_window_sub_mul_le
+#axioms fil.exists_mul_principal
+#axioms fil.behrend_sphere_equation_free
 #axioms cwls.nnr_csum
 #axioms cwls.vac_lz
 #axioms cwls.ker_lz

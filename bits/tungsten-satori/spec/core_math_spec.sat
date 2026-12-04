@@ -630,6 +630,7 @@ import modular.cm_split_operator_transfer
 import modular.cm_short_basis_constants
 import modular.cm_short_basis_exists
 import modular.cm_short_basis_poly
+import modular.cm_split_pairing
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7595,3 +7596,17 @@ import algebra.projected_period_columns
 #axioms csbp.log_c_le
 #axioms csbp.log_B_poly
 #axioms csbp.log_class_count_le
+#axioms cspa.relw_symm
+#axioms cspa.rel_total
+#axioms cspa.rel_unique
+#axioms cspa.bij
+#axioms cspa.pairing
+#axioms cspa.unimodular
+#axioms cspa.inputs
+#axioms cspa.Jm_agree
+#axioms cspa.Jm_kinv
+#axioms cspa.Jm_real
+#axioms cspa.adj
+#axioms cspa.stage_full
+#axioms cspa.jeq_of_exact
+#axioms cspa.stage_full_exact

@@ -465,6 +465,7 @@ import algebra.cohomology_shimura_lift
 import algebra.siegel_weil_rallis
 import algebra.galois_rep_attachment
 import algebra.adelic_reduction_cuspforms
+import algebra.gln_schur_hecke_l
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -6952,3 +6953,12 @@ import algebra.projected_period_columns
 #axioms arc.packing_card_le_of_separated
 #axioms arc.separated_inv_pow_sum_le
 #axioms arc.class_sum_ultrametric_and_norm_bound
+#axioms gsl.hook_number_le_pow_cube
+#axioms gsl.tableau_weight_majorization
+#axioms gsl.weyl_dual_isometry_of_schur_comm
+#axioms gsl.chebotarev_frob_in_open
+#axioms gsl.most_frobenii_filter_and_dense
+#axioms gsl.grunwald_prime_exponent_extension
+#axioms gsl.splitting_char_from_unit_norm
+#axioms gsl.hecke_char_unitary_of_finite_index
+#axioms gsl.hecke_euler_prod_ne_zero

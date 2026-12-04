@@ -606,6 +606,7 @@ import modular.cm_cartan_double_coset
 import modular.cm_level_prime_trade
 import modular.cm_weil_inert_sign
 import modular.cm_mark_operator
+import modular.cm_inert_residue
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -7237,3 +7238,16 @@ import algebra.projected_period_columns
 #axioms cmko.gauge_le_mark_pow
 #axioms cmko.gauge_le_mark_pow_moved
 #axioms cmko.raises_hecke
+#axioms cirs.norm_sq
+#axioms cirs.two_sq
+#axioms cirs.eps
+#axioms cirs.vac_flip
+#axioms cirs.ker_flip
+#axioms cirs.sources
+#axioms cirs.tm_flip
+#axioms cirs.T_real
+#axioms cirs.norm_sq
+#axioms cirs.T_real
+#axioms cirs.inert_pos
+#axioms cirs.sigma_one
+#axioms cirs.omega_mul_exact

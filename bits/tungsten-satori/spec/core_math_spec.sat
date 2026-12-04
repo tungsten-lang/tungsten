@@ -585,6 +585,7 @@ import modular.cm_mixed_zero_term
 import modular.cm_weil_unitarity
 import modular.cm_split_weil_operator
 import modular.cm_weil_local_sign
+import modular.cm_zero_term_law
 import modular.packet_fourier_dictionary
 import modular.block_packet_period
 import modular.cm_packet_lattice_representatives
@@ -6773,3 +6774,14 @@ import algebra.projected_period_columns
 #axioms cwls.pair_pos_of_inert
 #axioms cwls.sigma_one_of_inert
 #axioms cwls.omega_mul_exact_of_inert
+#axioms cztl.rt_law
+#axioms cztl.theta_heis
+#axioms cztl.zs_rl
+#axioms cztl.zs_rk
+#axioms cztl.zs_scale
+#axioms cztl.zs_rep
+#axioms cztl.zs_exp
+#axioms cztl.theta_W_nplus_slice
+#axioms cztl.theta_W_levi_slice
+#axioms cztl.theta_delta
+#axioms cztl.geometric_forces_composition

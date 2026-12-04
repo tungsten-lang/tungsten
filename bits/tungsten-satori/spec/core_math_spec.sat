@@ -58,6 +58,7 @@ import modular.cm_packet_theta_jets
 import modular.relative_class_support
 import modular.packet_class_transport
 import modular.target_stabilizer_average
+import modular.cm_exact_packet_action
 import modular.divided_vacuum_profile
 import modular.rational_vacuum_packet
 import modular.divided_vacuum_orbit
@@ -4030,6 +4031,8 @@ import algebra.projected_period_columns
 #axioms csum.mean_abs_le
 #axioms AdelicStabilizerList.character_projected_weight.bound
 #axioms AdelicStabilizerList.character_projected_weight.period
+#axioms FiniteVacuumPacket.finite_weil_test
+#axioms cwop.omega.compose_scaled
 #axioms complex.weil_index_row
 #axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
 #axioms complex.indexed_multipliers_agree

@@ -716,6 +716,7 @@ import number_theory.hecke_tame_finite
 import number_theory.hecke_twists
 import number_theory.hecke_u1
 import number_theory.hecke_u1_ops
+import number_theory.hecke_padic_valuation
 import number_theory.height_product_formula
 import number_theory.minkowski_lattice
 import number_theory.nf_approx

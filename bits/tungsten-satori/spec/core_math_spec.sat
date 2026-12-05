@@ -482,6 +482,7 @@ import analysis.fock_cm_zero_term
 import analysis.fock_cm_split_cocycle
 import analysis.fock_cm_theta_invariance
 import analysis.real_lattice_transference
+import analysis.cm_banaszczyk_short_basis
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle

@@ -443,6 +443,7 @@ import algebra.discrete_series_casimir_growth
 import algebra.discrete_series_rigidity
 import algebra.weyl_cartan_branching
 import algebra.weyl_cartan_products
+import algebra.weyl_gram_cholesky
 import algebra.zeros_cost_and_twisting
 import algebra.roots_of_unity_valuation
 import algebra.roots_of_unity_multivariate

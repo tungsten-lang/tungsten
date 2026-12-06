@@ -904,6 +904,7 @@ loader_toolchain_state = {split_checked: false}
     mmap_missing = defined["Mmap"] != true && registry["Mmap"] != nil && @autoload_loaded["Mmap"] != true
     big_array_missing = defined["BigArray"] != true && registry["BigArray"] != nil && @autoload_loaded["BigArray"] != true
     @mmap_typed_view_unresolved = mmap_missing || big_array_missing
+    @big_array_view_unresolved = big_array_missing
     seen = {}
     pending = []
     i = start
@@ -1232,6 +1233,13 @@ loader_toolchain_state = {split_checked: false}
         consider_autoload_name("Mmap", defined, registry, seen, pending)
         consider_autoload_name("BigArray", defined, registry, seen, pending)
         @mmap_typed_view_unresolved = false
+
+      # The native view_at returns the same BigArray as the as_* leaves, so its result class must be loaded too
+      # (2026-12-06: `.size` on a view raised "undefined method 'size' for BigArray" in a program that never called
+      # as_*). Mmap's source class is not loaded for it: view_at stays a native boundary.
+      if @big_array_view_unresolved && call_name == "view_at"
+        consider_autoload_name("BigArray", defined, registry, seen, pending)
+        @big_array_view_unresolved = false
 
       # Int/Integer leaf methods commonly receive literals or locals, which
       # carry no explicit class reference. The to_i spelling is shared with

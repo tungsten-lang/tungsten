@@ -1189,24 +1189,29 @@ wire_call_kind_table = init_wire_call_kind_table()
               arr_reg = wire_sequence_get(cargs, 0)
               eb_suffix = ":" + wire_sequence_get(cargs, 1) + ":" + wire_sequence_get(cargs, 2)
               eb_key = arr_reg + eb_suffix
-              if checked_ebits != nil && checked_ebits[eb_key] == true
+              # A repeated check is replaced by the FIRST check's result, not by its input: for a BigArray (Mmap#view_at,
+              # as_f32 …) w_check_array_ebits returns a typed-array view of it, and the input itself is not a typed array
+              # (2026-12-06: the second typed call with the same mmap view read "typed array of size 0").
+              if checked_ebits != nil && checked_ebits[eb_key] != nil
                 temp = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP)
-                subst[temp] = arr_reg
+                subst[temp] = checked_ebits[eb_key]
                 subst_count += 1
                 if global_subst != nil
-                  global_subst[temp] = arr_reg
+                  global_subst[temp] = checked_ebits[eb_key]
                 i += 1
                 next
               if checked_ebits == nil
                 checked_ebits = {}
-              checked_ebits[eb_key] = true
-              checked_ebits[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP) + eb_suffix] = true
+              ck_temp = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP)
+              checked_ebits[eb_key] = ck_temp
+              checked_ebits[ck_temp + eb_suffix] = ck_temp
           elsif cname == "w_array_zeros" || cname == "w_array_new_uninit" || cname == "w_array_new_uninit_sized" || cname == "w_bytes_new"
             spec = wire_array_alloc_ebits_spec(cname, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARGS))
             if spec != nil
               if checked_ebits == nil
                 checked_ebits = {}
-              checked_ebits[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP) + spec] = true
+              al_temp = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP)
+              checked_ebits[al_temp + spec] = al_temp
         if has_known && (kid == WIRE_KIND_STORE_PTR || (kid > 0 && kid <= WIRE_KIND_MAX && wire_call_kind_table[kid] == true))
           if fn_has_setjmp || fn_escaped == nil
             # Conservative under setjmp (or standalone cse_block without fn_escaped):

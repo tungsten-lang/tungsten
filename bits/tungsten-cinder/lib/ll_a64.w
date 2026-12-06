@@ -243,6 +243,7 @@ use ./par
       g_cands = []
       f_cands = []
       g_all_cands = []
+      f_slot_n = 0
       off = ((@fn_ir.alloca_bytes + 15) / 16) * 16
       while off < @fn_ir.phi_stage_off
         kind_fp = @fn_ir.slot_is_fp[off]
@@ -251,9 +252,11 @@ use ./par
           g_all_cands.push([off, su])
           if fast_map == nil || fast_map[off] == nil
             g_cands.push([off, su]) if su >= 3
-        elsif kind_fp == true && !@has_inline_asm
-          su = @fn_ir.slot_uses[off]
-          f_cands.push([off, su]) if su >= 3
+        elsif kind_fp == true
+          f_slot_n += 1
+          if !@has_inline_asm
+            su = @fn_ir.slot_uses[off]
+            f_cands.push([off, su]) if su >= 3
         off += 8
       # `g_all_cands` is read only by the leaf path below, which needs at most 4 of them.
       lla64_sort_slot_candidates(g_all_cands) if g_all_cands.size() <= 4
@@ -261,7 +264,10 @@ use ./par
       lla64_sort_slot_candidates(f_cands)
 
       # Zero-frame pure 64-bit leaf fast path (`R_X12..R_X15`, zero `stp fp, lr`, zero `sp` adjustment!)
-      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@has_inline_asm && !@fn_ir.uses_ic && !@has_wide128 && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0 && g_all_cands.size() <= 4 && f_cands.size() == 0
+      # Every slot must then live in a register: with no frame, a slot left in memory is addressed at
+      # [sp + off], which is the caller's frame (its stack_alloc buffers start at its sp). So any f64/f32
+      # slot, promoted or not (`f_cands` holds only those used 3+ times), disqualifies the leaf path.
+      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@has_inline_asm && !@fn_ir.uses_ic && !@has_wide128 && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0 && g_all_cands.size() <= 4 && f_slot_n == 0
       if can_leaf
         leaf_regs = [R_X12, R_X13, R_X14, R_X15]
         li = 0

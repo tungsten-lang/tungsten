@@ -9105,6 +9105,9 @@ fn __abox_flatten_edits(trak, movie_ts, strict, err_out) (i64, i64, i64, i64) i6
     return -1
   mrb = raw_load_i64(mdhd, 8)
   mv1 = raw_load_u8(mrb, 8) == 1 ? 1 : 0
+  if mv1 != 0 && raw_load_i64(mdhd, 16) < 44
+    raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("missing mdhd")) ## u64)
+    return -1
   media_ts = ((__qm_get_be32(mrb, mv1 != 0 ? 28 : 20) ## u64) & 0xFFFF_FFFF) ## i64
   media_dur = mv1 != 0 ? __qm_get_be64(mrb, 32) : (((__qm_get_be32(mrb, 24) ## u64) & 0xFFFF_FFFF) ## i64)
   if video == 0 && (off != 0 || (dur ## i128) * (media_ts ## i128) != (media_dur ## i128) * (movie_ts ## i128))
@@ -9120,6 +9123,18 @@ fn __abox_flatten_edits(trak, movie_ts, strict, err_out) (i64, i64, i64, i64) i6
     crb = raw_load_i64(ctts, 8)
     cnt = ((__qm_get_be32(crb, 12) ## u64) & 0xFFFF_FFFF) ## i64
     cv1 = raw_load_u8(crb, 8) != 0 ? 1 : 0
+    # The C runtime's checks before rewriting: a known ctts version, a count that fits the box, and every shifted
+    # offset still a signed 32-bit value (nothing is changed unless all of them are).
+    bad = raw_load_u8(crb, 8) > 1 || cnt > (raw_load_i64(ctts, 16) - 16) / 8 ? 1 : 0
+    i = 0
+    while bad == 0 && i < cnt
+      rv = __qm_get_be32(crb, 20 + 8 * i)
+      val = (cv1 != 0 ? __qm_sext32(rv) : (((rv ## u64) & 0xFFFF_FFFF) ## i64)) - off
+      bad = 1 if val < -2147483648 || val > 2147483647
+      i += 1
+    if bad != 0
+      raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("cannot move this video edit into ctts offsets")) ## u64)
+      return -1
     i = 0
     while i < cnt
       rv = __qm_get_be32(crb, 20 + 8 * i)
@@ -9249,7 +9264,9 @@ fn __abox_patch_moov(src_cstr, dst_cstr, o, err_out) (i64, i64, i64, i64) i64
   fled = raw_load_i32(o, 72) ## i64
   if fled != 0
     i = 0
-    while i < raw_load_i32(moov, 32) ## i64
+    # The bound in parentheses: `while i < raw_load_i32(moov, 32) ## i64` casts the whole comparison, so it was
+    # always true and the loop read past moov's boxes (SIGBUS in Mux#close with edit_lists, 2026-12-06).
+    while i < (raw_load_i32(moov, 32) ## i64)
       t = raw_load_i64(moov, 24) + i * 40
       if (raw_load_u32(t, 0) ## u64) == 0x7472616B
         if __abox_flatten_edits(t, movie_ts, fled == 2 ? 1 : 0, err_out) != 0

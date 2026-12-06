@@ -239,6 +239,22 @@ rv = MediaVerify.check(rmp4, rate: [24, 1], frames: 79, audio: false)
 << MediaVerify.format(rv)
 check("a reordered master starting with a 1-frame segment verifies (DTS delay reserved, edit list applied)", rv[:ok])
 
+# edit_lists: "audio" (studio mux's default) and false move the video edit into signed ctts offsets after
+# AVAssetWriter finishes. The pure-Tungsten moov patcher once looped over moov's boxes with
+# `while i < raw_load_i32(moov, 32) ## i64`; `##` takes the whole comparison, so the bound was always
+# true and the loop read past the box array (SIGBUS in Mux#close).
+# "audio" removes the video track's edit only (the timecode track keeps its own); false removes every edit.
+[["audio", "audio", 1], [false, "false", 0]].each ->(em)
+  epath = TMP + "/reorder_edits_" + em[1] + ".mp4"
+  emux = Mux.new(epath, rate: [24, 1], edit_lists: em[0])
+  emux.append(rsegs[1])
+  emux.append(rsegs[0])
+  emux.append(rsegs[2])
+  eres = emux.close
+  ev = MediaVerify.check(epath, rate: [24, 1], frames: 79, audio: false)
+  ef = MediaVerify.facts(epath)
+  check("edit_lists: " + em[1] + " muxes a reordered master that verifies (" + eres[:frames].to_s + " frames, " + ef[:edit_lists].to_s + " edts left)", eres[:frames] == 79 && ev[:ok] && ef[:edit_lists] == em[2])
+
 # A segment file whose header sets flag bit 0 loads back (studio's 1080p HEVC segments do). The
 # pure-Tungsten loader once wrote its unknown-flags test as `(flags & (~1)) != 0`; `~1` is 1 in
 # Tungsten, so it refused exactly the files with bit 0 set ("invalid lengths, dimensions or clock").

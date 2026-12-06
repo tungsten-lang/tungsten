@@ -69,6 +69,15 @@ if grep -nE "\"$variadic\"" "$ROOT"/core/runtime/*.w >"$TMP/variadic"; then
 fi
 pass "no variadic Objective-C selector goes through the fixed-arity message helpers"
 
+# 4c. No condition whose comparison gets a trailing `## type`: `while i < f(x) ## i64` casts the whole comparison
+#     (a boxed true or false, both nonzero as a raw i64), so the condition is always true. The moov patcher's
+#     edit-list loop did this and read past its box array (SIGBUS in Mux#close, 2026-12-06). Write `i < (f(x) ## i64)`.
+cmpcast='^[[:space:]]*(while|if|elsif|unless|until) .*( < | > | <= | >= | == | != ).*## (i64|u64|i32|u32|i16|u16|i8|u8|f64|f32)[[:space:]]*$'
+if grep -nE "$cmpcast" "$ROOT"/core/runtime/*.w | grep -vE '\([^()]*## [a-z0-9]+\)[[:space:]]*$' >"$TMP/cmpcast"; then
+  fail "a condition casts its comparison with ##: $(head -1 "$TMP/cmpcast")"
+fi
+pass "no condition casts its comparison result with ##"
+
 # 5. Zero-C compilation smoke check (`<< 7.prime?`).
 if [ ! -x "$COMPILER" ]; then
   printf 'skip compiler checks: no %s\n' "$COMPILER"

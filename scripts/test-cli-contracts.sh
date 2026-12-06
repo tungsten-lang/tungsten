@@ -291,6 +291,28 @@ if "$TUNGSTEN" gpu-bench --backend bogus >"$TMP/gpu-bench-error.out" 2>&1; then
 fi
 grep -q "unsupported backend 'bogus'" "$TMP/gpu-bench-error.out"
 
+# `-o` takes a path with spaces ("/Volumes/2TB NAS/..."), through the Cinder linker and through clang
+# (TUNGSTEN_BACKEND=clang, and every build where bits/tungsten-cinder/bin/cinder is absent): the clang
+# link command once took the path unquoted and clang read "/Volumes/2TB" and "NAS/..." as two inputs.
+mkdir -p "$TMP/out dir"
+for backend in default clang; do
+  out="$TMP/out dir/exit 7 $backend"
+  if [[ "$backend" == clang ]]; then
+    TUNGSTEN_BACKEND=clang TUNGSTEN_LINK_CACHE=0 "$TUNGSTEN" -o "$out" "$EXIT_7" >"$TMP/space-$backend.out" 2>&1
+  else
+    TUNGSTEN_LINK_CACHE=0 "$TUNGSTEN" -o "$out" "$EXIT_7" >"$TMP/space-$backend.out" 2>&1
+  fi
+  [[ -x "$out" ]]
+  set +e
+  "$out"
+  space_status=$?
+  set -e
+  if [[ "$space_status" -ne 7 ]]; then
+    printf -- '-o with a space in the path (%s backend): exit %s, expected 7\n' "$backend" "$space_status" >&2
+    exit 1
+  fi
+done
+
 "$TUNGSTEN" debug --help >"$TMP/debug-help.out"
 grep -q '^Usage: tungsten debug' "$TMP/debug-help.out"
 set +e
@@ -308,4 +330,4 @@ if [[ "$debug_child_status" -ne 7 ]]; then
   exit 1
 fi
 
-printf 'CLI check, GPU preflight, use-cycle, debug, explain, gpu-bench, and exit-status contracts: ok\n'
+printf 'CLI check, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'

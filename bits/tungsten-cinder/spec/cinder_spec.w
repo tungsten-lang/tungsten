@@ -1109,6 +1109,85 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(system("'" + reg_o0_bin + "'")).to eq(true)
     expect(system("'" + reg_o2_bin + "'")).to eq(true)
 
+  # (2026-12-06) The frameless leaf path promoted only f64 slots used 3+ times into registers; a leaf
+  # whose f64 temporaries were each used twice (the runtime's `__media_fixc`: llround(v * 2^22)) kept
+  # them in memory at [sp + off] with no frame of its own, so it wrote into its caller's frame, where
+  # the caller's allocas (stack_alloc buffers) start at sp. The media converter's chroma tap table was
+  # overwritten that way and every RGB -> Y'CbCr band ran off the end of its thread's stack (SIGBUS).
+  it "keeps a leaf's f64 slots out of its caller's frame (no frameless leaf with stack f64 slots)" ->
+    lf_ir = <<~LLVM
+      declare double @llvm.floor.f64(double)
+      declare double @llvm.fma.f64(double, double, double)
+
+      ; Three f64 slots (v, a, f), each stored once and loaded once: none reaches the 3-use promotion.
+      define internal i64 @fixc_leaf(double %v) #0 {
+      entry:
+        %a = call double @llvm.fma.f64(double %v, double 4194304.0, double 0.5)
+        %f = call double @llvm.floor.f64(double %a)
+        %i = fptosi double %f to i64
+        %r = and i64 %i, 4294967295
+        ret i64 %r
+      }
+
+      ; The table is read through a call, so no optimizer can forward main's stores past the leaf calls.
+      define internal i64 @table_ok(ptr %p) #0 {
+      entry:
+        %p1 = getelementptr inbounds i64, ptr %p, i64 1
+        %p2 = getelementptr inbounds i64, ptr %p, i64 2
+        %p3 = getelementptr inbounds i64, ptr %p, i64 3
+        %b0 = load i64, ptr %p, align 8
+        %b1 = load i64, ptr %p1, align 8
+        %b2 = load i64, ptr %p2, align 8
+        %b3 = load i64, ptr %p3, align 8
+        %ok0 = icmp eq i64 %b0, 3
+        %ok1 = icmp eq i64 %b1, 4294967295
+        %ok2 = icmp eq i64 %b2, 1
+        %ok3 = icmp eq i64 %b3, 2
+        %a01 = and i1 %ok0, %ok1
+        %a23 = and i1 %ok2, %ok3
+        %all = and i1 %a01, %a23
+        %r = zext i1 %all to i64
+        ret i64 %r
+      }
+
+      ; Like a stack_alloc'd tap table: main's alloca sits at the bottom of its frame (sp + 0).
+      define i32 @main(i32 %argc, ptr %argv) {
+      entry:
+        %buf = alloca [4 x i64], align 16
+        %p1 = getelementptr inbounds [4 x i64], ptr %buf, i64 0, i64 1
+        %p2 = getelementptr inbounds [4 x i64], ptr %buf, i64 0, i64 2
+        %p3 = getelementptr inbounds [4 x i64], ptr %buf, i64 0, i64 3
+        store i64 3, ptr %buf, align 16
+        store i64 4294967295, ptr %p1, align 8
+        store i64 1, ptr %p2, align 8
+        store i64 2, ptr %p3, align 8
+        ; argc is 1 when run bare, so the arguments are not compile-time constants.
+        %n = sitofp i32 %argc to double
+        %v1 = fmul double %n, 128.5
+        %v2 = fmul double %n, 0.2126
+        ; 128.5 * 2^22 = 538968064; 0.2126 * 2^22 + 0.5 = 891709.53, floored
+        %x = call i64 @fixc_leaf(double %v1)
+        %y = call i64 @fixc_leaf(double %v2)
+        %tok = call i64 @table_ok(ptr %buf)
+        %okt = icmp eq i64 %tok, 1
+        %okx = icmp eq i64 %x, 538968064
+        %oky = icmp eq i64 %y, 891709
+        %axy = and i1 %okx, %oky
+        %all = and i1 %axy, %okt
+        %rc = select i1 %all, i32 0, i32 78
+        ret i32 %rc
+      }
+
+      attributes #0 = { noinline nounwind }
+    LLVM
+
+    lf_ll_p = CINDER_SPEC_TMP + "/leaf_fp_slots.ll"
+    write_file(lf_ll_p, lf_ir)
+    [0, 2, 3].each ->(lvl)
+      lf_bin = CINDER_SPEC_TMP + "/leaf_fp_slots_O" + lvl.to_s()
+      expect(cinder_compile_inputs([lf_ll_p], lf_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
+      expect(system("'" + lf_bin + "'")).to eq(true)
+
   # (2026-12-01) hand-written IR (~/studio flac.w's FLAC decoder) wrote `switch ... [ i64 1, label %a` with `]` after the
   # last case: the first case was dropped and the parser read on past `]` ("undefined method 'strip' for nil").
   it "parses switch cases on the switch line, several to a line, and a `]` that closes a case line" ->

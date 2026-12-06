@@ -4034,12 +4034,15 @@ fn w_range_pow_sum_w(lo_wv, hi_wv, power_wv, parity_wv) (i64 i64 i64 i64) i64
 fn __nt_range_imm_try(start, stop, excl) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   ex = excl != 0 ? 1 : 0
+  # Base = W_TAG_PACKED | Location (7) << 45 | mode 11 << 43 = 0xFFFE_F800_0000_0000, the encoding the dispatch key
+  # (type 0x08, Range) and the type name decode. The port first wrote 0xFFFE_C000_..., which is packed subtype 6
+  # (an AST body reference): every `lo..hi` with a computed bound reported Array and had no Range methods (2026-12-06).
   # Mode 0: start in {0, 1}, end in [0, 2^40 - 1] (0xFFFF_FFFFFF)
   if (start == 0 || start == 1) && stop >= 0 && stop <= 0xFF_FFFF_FFFF
-    return (0xFFFE_C000_0000_0000 ## i64) | ((start & 1) << 41) | (stop << 1) | ex
-  # Mode 1: signed 20-bit start [-524288, 524287] and signed 21-bit end [-1048576, 1048575]
+    return (0xFFFE_F800_0000_0000 ## i64) | ((start & 1) << 41) | (stop << 1) | ex
+  # Mode 1 (bit 42): signed 20-bit start [-524288, 524287] and signed 21-bit end [-1048576, 1048575]
   if start >= -524288 && start <= 524287 && stop >= -1048576 && stop <= 1048575
-    return (0xFFFE_C400_0000_0000 ## i64) | ((start & 0xF_FFFF) << 22) | ((stop & 0x1F_FFFF) << 1) | ex
+    return (0xFFFE_FC00_0000_0000 ## i64) | ((start & 0xF_FFFF) << 22) | ((stop & 0x1F_FFFF) << 1) | ex
   0
 
 fn w_range_imm_try_w(lo_wv, hi_wv, excl_wv) (i64 i64 i64) i64

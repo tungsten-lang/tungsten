@@ -9,7 +9,8 @@
 # input, every 8-bit RGB triple); a segment starts with an IDR and B-frames
 # stay inside it; two encoders with
 # equal settings emit byte-identical parameter sets, so their segments share
-# one sample description; segment files round-trip; masters at 24, 24000/1001
+# one sample description; segment files round-trip (also with header flag
+# bit 0 set); the source hash is the file's SHA-256; masters at 24, 24000/1001
 # and 30000/1001 (drop-frame tmcd) in MP4/AAC and MOV/PCM pass every
 # MediaVerify check, including the flash/click sync test (+-1 sample, 0
 # frames) and the colour bars (BT.709, not BT.601); a segment from other
@@ -237,6 +238,22 @@ mux.close
 rv = MediaVerify.check(rmp4, rate: [24, 1], frames: 79, audio: false)
 << MediaVerify.format(rv)
 check("a reordered master starting with a 1-frame segment verifies (DTS delay reserved, edit list applied)", rv[:ok])
+
+# A segment file whose header sets flag bit 0 loads back (studio's 1080p HEVC segments do). The
+# pure-Tungsten loader once wrote its unknown-flags test as `(flags & (~1)) != 0`; `~1` is 1 in
+# Tungsten, so it refused exactly the files with bit 0 set ("invalid lengths, dimensions or clock").
+fpath = TMP + "/seg_flag.hevc"
+rsegs[0].save(fpath)
+fhdr = File.read_bytes(fpath)
+fback = VideoSegment.load(fpath)
+check("a segment file with header flag bit 0 set round-trips", fhdr[52] == 1 && fback.frames == 48 && fback.bytes == rsegs[0].bytes && fback.pts == rsegs[0].pts)
+fback.release
+
+# The source hash (studio's asset cache key) is the file's SHA-256, also past one 64 KB read and for
+# a length that is no multiple of 64. It once used a K table written as a "\x.." string literal
+# (Tungsten keeps \x escapes as text) and rebuilt that 1 KB string for every round of every block.
+check("w_media_source_hash is the file's SHA-256 (segment file)", ccall("w_media_source_hash", fpath) == Crypto.sha256(fhdr).to_s)
+check("w_media_source_hash is the file's SHA-256 (master, " + File.size(rmp4).to_s + " bytes)", ccall("w_media_source_hash", rmp4) == Crypto.sha256(File.read_bytes(rmp4)).to_s)
 rsegs.each ->(s)
   s.release
 

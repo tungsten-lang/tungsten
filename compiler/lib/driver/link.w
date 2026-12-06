@@ -758,7 +758,7 @@
     clang_cmd << parallel_objs
     clang_cmd << " "
   else
-    clang_cmd << ll_path
+    clang_cmd << dev_runtime_shell_quote(ll_path)
     clang_cmd << " "
 
   if runtime_objs != nil
@@ -828,7 +828,8 @@
       clang_cmd << " -lopenblas"
 
   clang_cmd << " -o "
-  clang_cmd << out_path
+  # Quoted: `-o "/Volumes/2TB NAS/..."` was split at the space (the Cinder link path already quotes it).
+  clang_cmd << dev_runtime_shell_quote(out_path)
   result = system(clang_cmd.to_s())
   if g_incremental[:temp_shard_dir] != nil
     system("rm -rf " + dev_runtime_shell_quote(g_incremental[:temp_shard_dir]))

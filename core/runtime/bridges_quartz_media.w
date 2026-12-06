@@ -3491,6 +3491,58 @@ fn w_cg_glyphs(hv, cpsv, xyv, countv, famv, sizev, fillv) (i64, i64, i64, i64, i
 #   [40] u64 mtime_ns, [48] u64 file_size
 #   [56] i64 space_wv
 #   [64] u64 byte_est
+#   [72] i64 last use (CLOCK_UPTIME_RAW ns): set when registered and on each load_image cache hit
+
+# Decoded pixels the path cache may hold before it drops its least recently used path images:
+# 4 GiB, as the C runtime's g_image_budget did (the port to Tungsten had lost that, so a program
+# loading frame after frame, e.g. studio's render workers, filled all 4096 slots and failed).
+fn __cg_img_budget() () i64
+  Tungsten.alwaysinline!
+  4_294_967_296
+
+# CLOCK_UPTIME_RAW in ns, for the entries' last-use stamps (the same clock as __qm_now_ns, which
+# is defined further down this file).
+fn __cg_img_now() () i64
+  ll <<~IR
+    entry:
+      %ts = alloca [2 x i64], align 8
+      %r = call i32 @clock_gettime(i32 8, ptr %ts)
+      %s = load i64, ptr %ts, align 8
+      %np = getelementptr inbounds [2 x i64], ptr %ts, i64 0, i64 1
+      %ns = load i64, ptr %np, align 8
+      %m = mul i64 %s, 1000000000
+      %t = add i64 %m, %ns
+      ret i64 %t
+  IR
+
+# Drop entry `i` from the table (reg_lock held).
+fn __cg_img_drop_locked(st, arr, i) (i64, i64, i64) i64
+  e = raw_load_u64(arr, i * 8) ## i64
+  __qm_atomic_store_i64(arr + i * 8, 0)
+  raw_store_u64(st, 232, raw_load_u64(st, 232) - 1)
+  raw_store_u64(st, 240, raw_load_u64(st, 240) - raw_load_u64(e, 64))
+  __qm_cfrelease(raw_load_u64(e, 8) ## i64)
+  if raw_load_u64(e, 32) != 0
+    raw_free(raw_load_u64(e, 32) ## i64)
+  raw_free(e)
+  0
+
+# The least recently used path-cached image other than `keep`, or -1 (reg_lock held). Only images
+# loaded by path are dropped: Canvas.load_image decodes the file again, while a snapshot or an image
+# made from pixels has no source to come back from. A dropped image's handle goes stale.
+fn __cg_img_lru_path_locked(arr, keep) (i64, i64) i64
+  best = -1
+  best_t = 0
+  i = 0
+  while i < 4096
+    e = raw_load_u64(arr, i * 8) ## i64
+    if i != keep && e != 0 && raw_load_i32(e, 4) != 0
+      t = raw_load_i64(e, 72)
+      if best < 0 || t < best_t
+        best = i
+        best_t = t
+    i += 1
+  best
 
 fn __cg_img_register(cgimg, w, h, path_cstr, mtime_ns, fsize, space_wv) (i64, i64, i64, i64, i64, i64, i64) i64
   st = __qm_init()
@@ -3505,6 +3557,11 @@ fn __cg_img_register(cgimg, w, h, path_cstr, mtime_ns, fsize, space_wv) (i64, i6
       slot = i
       break
     i += 1
+  if slot < 0
+    # Every slot taken: make room by dropping the least recently used path image.
+    slot = __cg_img_lru_path_locked(arr, -1)
+    if slot >= 0
+      __cg_img_drop_locked(st, arr, slot)
   if slot < 0
     pthread_mutex_unlock(mtx)
     __qm_cfrelease(cgimg)
@@ -3525,9 +3582,16 @@ fn __cg_img_register(cgimg, w, h, path_cstr, mtime_ns, fsize, space_wv) (i64, i6
   raw_store_u64(e, 56, space_wv ## u64)
   best = w * h * 4
   raw_store_u64(e, 64, best ## u64)
+  raw_store_u64(e, 72, __cg_img_now() ## u64)
   __qm_atomic_store_i64(arr + slot * 8, e)
   raw_store_u64(st, 232, raw_load_u64(st, 232) + 1)
   raw_store_u64(st, 240, raw_load_u64(st, 240) + (best ## u64))
+  # Over budget: drop least recently used path images (never this one) until under it.
+  while (raw_load_u64(st, 240) ## i64) > __cg_img_budget()
+    victim = __cg_img_lru_path_locked(arr, slot)
+    if victim < 0
+      break
+    __cg_img_drop_locked(st, arr, victim)
   pthread_mutex_unlock(mtx)
   __wv_box_int(((gen ## i64) << 16) | (slot + 1))
 
@@ -3545,6 +3609,9 @@ fn __cg_img_get(ihv, fn_wv) (i64, i64) i64
   e = __qm_atomic_load_i64(arr + slot * 8)
   if e == 0 || (raw_load_u32(e, 0) ## i64) != gen
     w_raise(w_str_concat(wvalue_bits("Canvas."), w_str_concat(fn_wv, wvalue_bits(": the image has been released"))))
+  # A use keeps the image recent, so the budget drops images nobody draws (a still drawn on every
+  # frame stays; frames drawn once go).
+  raw_store_u64(e, 72, __cg_img_now() ## u64)
   e
 
 fn w_cg_image_load(pathv) (i64) i64
@@ -3570,6 +3637,7 @@ fn w_cg_image_load(pathv) (i64) i64
     if e != 0 && raw_load_u64(e, 32) != 0
       if strcmp(raw_load_u64(e, 32) ## i64, pb) == 0 && (raw_load_u64(e, 40) ## i64) == mtime_ns && (raw_load_u64(e, 48) ## i64) == fsize
         gen = raw_load_u32(e, 0) ## i64
+        raw_store_u64(e, 72, __cg_img_now() ## u64)
         pthread_mutex_unlock(mtx)
         return __wv_box_int((gen << 16) | (i + 1))
     i += 1
@@ -4648,65 +4716,23 @@ fn __qm_sha256_init(ctx) (i64) i64
   raw_store_u32(ctx, 28, 0x5be0cd19)
   0
 
-fn __qm_sha256_k(i) (i64) u64
-  ks = "\x42\x8a\x2f\x98\x71\x37\x44\x91\xb5\xc0\xfb\xcf\xe9\xb5\xdb\xa5\x39\x56\xc2\x5b\x59\xf1\x11\xf1\x92\x3f\x82\xa4\xab\x1c\x5e\xd5\xd8\x07\xaa\x98\x12\x83\x5b\x01\x24\x31\x85\xbe\x55\x0c\x7d\xc3\x72\xbe\x5d\x74\x80\xde\xb1\xfe\x9b\xdc\x06\xa7\xc1\x9b\xf1\x74\xe4\x9b\x69\xc1\xef\xbe\x47\x86\x0f\xc1\x9d\xc6\x24\x0c\xa1\xcc\x2d\xe9\x2c\x6f\x4a\x74\x84\xaa\x5c\xb0\xa9\xdc\x76\xf9\x88\xda\x98\x3e\x51\x52\xa8\x31\xc6\x6d\xb0\x03\x27\xc8\xbf\x59\x7f\xc7\xc6\xe0\x0b\xf3\xd5\xa7\x91\x47\x06\xca\x63\x51\x14\x29\x29\x67\x27\xb7\x0a\x85\x2e\x1b\x21\x38\x4d\x2c\x6d\xfc\x53\x38\x0d\x13\x65\x0a\x73\x54\x76\x6a\x0a\xbb\x81\xc2\xc9\x2e\x92\x72\x2c\x85\xa2\xbf\xe8\xa1\xa8\x1a\x66\x4b\xc2\x4b\x8b\x70\xc7\x6c\x51\xa3\xd1\x92\xe8\x19\xd6\x99\x06\x24\xf4\x0e\x35\x85\x10\x6a\xa0\x70\x19\xa4\xc1\x16\x1e\x37\x6c\x08\x27\x48\x77\x4c\x34\xb0\xbc\xb5\x39\x1c\x0c\xb3\x4e\xd8\xaa\x4a\x5b\x9c\xca\x4f\x68\x2e\x6f\xf3\x74\x8f\x82\xee\x78\xa5\x63\x6f\x84\xc8\x78\x14\x8c\xc7\x02\x08\x90\xbe\xff\xfa\xa4\x50\x6c\xeb\xbe\xf9\xa3\xf7\xc6\x71\x78\xf2"
-  p = __qm_cstr(wvalue_bits(ks)) + i * 4
-  (((raw_load_u8(p, 0) ## u64) << 24) | ((raw_load_u8(p, 1) ## u64) << 16) | ((raw_load_u8(p, 2) ## u64) << 8) | (raw_load_u8(p, 3) ## u64))
-
+# One 64-byte block into ctx's state (8 native u32 at ctx + 0), through the runtime's SHA-256
+# compressor (crypto_algebra.w; its K table is decoded once). This file used to carry its own copy
+# with K as a "\x42\x8a..." string literal: Tungsten does not decode \x escapes (the 64 constants
+# were the ASCII text of the escapes, so every digest was wrong), and the 1 KB literal was built
+# afresh on each of the 64 lookups per block (about 1.3 GB of memory per MB hashed).
 fn __qm_sha256_block(ctx, blk) (i64, i64) i64
-  w = stack_alloc(256)
-  i = 0
-  while i < 16
-    p = blk + i * 4
-    v = (((raw_load_u8(p, 0) ## u64) << 24) | ((raw_load_u8(p, 1) ## u64) << 16) | ((raw_load_u8(p, 2) ## u64) << 8) | (raw_load_u8(p, 3) ## u64))
-    raw_store_u32(w, i * 4, v ## u32)
-    i += 1
-  while i < 64
-    w15 = raw_load_u32(w, (i - 15) * 4) ## u64
-    w2 = raw_load_u32(w, (i - 2) * 4) ## u64
-    s0 = __qm_rotr32(w15, 7) ^ __qm_rotr32(w15, 18) ^ (w15 >> 3)
-    s1 = __qm_rotr32(w2, 17) ^ __qm_rotr32(w2, 19) ^ (w2 >> 10)
-    nv = ((raw_load_u32(w, (i - 16) * 4) ## u64) + s0 + (raw_load_u32(w, (i - 7) * 4) ## u64) + s1) & 0xFFFF_FFFF
-    raw_store_u32(w, i * 4, nv ## u32)
-    i += 1
-  a = raw_load_u32(ctx, 0) ## u64
-  b = raw_load_u32(ctx, 4) ## u64
-  c = raw_load_u32(ctx, 8) ## u64
-  d = raw_load_u32(ctx, 12) ## u64
-  e = raw_load_u32(ctx, 16) ## u64
-  f = raw_load_u32(ctx, 20) ## u64
-  g = raw_load_u32(ctx, 24) ## u64
-  h = raw_load_u32(ctx, 28) ## u64
-  i = 0
-  while i < 64
-    s1 = __qm_rotr32(e, 6) ^ __qm_rotr32(e, 11) ^ __qm_rotr32(e, 25)
-    ch = (e & f) ^ ((e ^ 0xFFFF_FFFF) & g)
-    t1 = (h + s1 + ch + __qm_sha256_k(i) + (raw_load_u32(w, i * 4) ## u64)) & 0xFFFF_FFFF
-    s0 = __qm_rotr32(a, 2) ^ __qm_rotr32(a, 13) ^ __qm_rotr32(a, 22)
-    maj = (a & b) ^ (a & c) ^ (b & c)
-    t2 = (s0 + maj) & 0xFFFF_FFFF
-    h = g
-    g = f
-    f = e
-    e = (d + t1) & 0xFFFF_FFFF
-    d = c
-    c = b
-    b = a
-    a = (t1 + t2) & 0xFFFF_FFFF
-    i += 1
-  raw_store_u32(ctx, 0, (((raw_load_u32(ctx, 0) ## u64) + a) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 4, (((raw_load_u32(ctx, 4) ## u64) + b) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 8, (((raw_load_u32(ctx, 8) ## u64) + c) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 12, (((raw_load_u32(ctx, 12) ## u64) + d) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 16, (((raw_load_u32(ctx, 16) ## u64) + e) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 20, (((raw_load_u32(ctx, 20) ## u64) + f) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 24, (((raw_load_u32(ctx, 24) ## u64) + g) & 0xFFFF_FFFF) ## u32)
-  raw_store_u32(ctx, 28, (((raw_load_u32(ctx, 28) ## u64) + h) & 0xFFFF_FFFF) ## u32)
-  0
+  __cry_sha256_sw_compress(ctx, blk, 1)
 
 fn __qm_sha256_update(ctx, data, len) (i64, i64, i64) i64
   bl = raw_load_u32(ctx, 40) ## i64
   off = 0
+  # Whole blocks straight from the caller's buffer when nothing is pending.
+  if bl == 0 && len >= 64
+    nb = len >> 6
+    __cry_sha256_sw_compress(ctx, data, nb)
+    raw_store_u64(ctx, 32, raw_load_u64(ctx, 32) + ((nb * 512) ## u64))
+    off = nb << 6
   while off < len
     take = 64 - bl
     if take > len - off
@@ -8209,7 +8235,10 @@ fn __media_seg_load(cpath, err_out) (i64, i64) i64
   num = __qm_sext32(__qm_get_le32(hdr, 24))
   den = __qm_sext32(__qm_get_le32(hdr, 28))
   flags = (__qm_get_le32(hdr, 52) ## u64) & 0xFFFF_FFFF
-  if (hsz ## i64) < 64 || (n ## i64) <= 0 || (n ## i64) > 16_777_216 || (flen ## i64) > 16_777_216 || dlen <= 0 || req != fsz || w <= 0 || h <= 0 || w > 16384 || h > 16384 || num <= 0 || den <= 0 || num > 1_000_000 || den > 1_000_000 || (flags & (~1)) != 0 || fseeko(f, hsz ## i64, 0) != 0
+  # flags: bit 0 is the only defined bit (the encoder segment's flag, set by w_media_encoder_segment);
+  # any other bit is unknown. Spelled as a mask: `~1` is the integer 1 in Tungsten, not C's complement,
+  # and as `(flags & (~1)) != 0` it rejected every segment with bit 0 set (studio's 1080p HEVC segments).
+  if (hsz ## i64) < 64 || (n ## i64) <= 0 || (n ## i64) > 16_777_216 || (flen ## i64) > 16_777_216 || dlen <= 0 || req != fsz || w <= 0 || h <= 0 || w > 16384 || h > 16384 || num <= 0 || den <= 0 || num > 1_000_000 || den > 1_000_000 || (flags & 0xFFFF_FFFE) != 0 || fseeko(f, hsz ## i64, 0) != 0
     fclose(f)
     raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("segment has invalid lengths, dimensions or clock")) ## u64)
     return 0
@@ -12010,7 +12039,10 @@ fn w_media_probe(pathv, samplesv, audiov) (i64, i64, i64) i64
     empty_a = __qm_msg0(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("array"))
     grps = __qm_msg2(asset, wvalue_bits("chapterMetadataGroupsWithTitleLocale:containingItemsWithCommonKeys:"), __qm_msg0(locs, wvalue_bits("firstObject")), empty_a)
   if grps == 0 || __qm_msg0(grps, wvalue_bits("count")) == 0
-    langs = __qm_msg2(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("arrayWithObjects:"), __qm_nsstr(__qm_cstr(wvalue_bits("und"))), 0)
+    # arrayWithObject:, not the variadic arrayWithObjects:: on arm64 Apple a variadic method reads its arguments from
+    # the stack, but __qm_msg2 passes them in registers, so arrayWithObjects: read whatever was on the stack and
+    # crashed MediaVerify.facts (objc_retain in __NSArrayI_new) when the stack held something else (2026-12-06).
+    langs = __qm_msg1(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("arrayWithObject:"), __qm_nsstr(__qm_cstr(wvalue_bits("und"))))
     grps = __qm_msg1(asset, wvalue_bits("chapterMetadataGroupsBestMatchingPreferredLanguages:"), langs)
   g_cnt = grps != 0 ? __qm_msg0(grps, wvalue_bits("count")) : 0
   gi = 0

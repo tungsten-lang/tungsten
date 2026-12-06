@@ -5850,9 +5850,8 @@ fn w_rt_domain_to_s(v) (i64) i64
     if sub == 7
       lmode = (v >> 43) & 3
       if lmode == 3
-        tc_r = WRtCoreState.at(__rt_state())$type_class_ptr ## i64
-        if tc_r != 0 && ptr_load_u16(tc_r, 8 << 1) != 0
-          return 4
+        # Formatted here whether or not core/range is loaded, as the C runtime's w_to_s did: core/range.w has no
+        # to_s, so deferring to the Range class gave "<object>" for "[lo..hi]" (2026-12-06).
         rsub = (v >> 42) & 1
         rstart = rsub != 0 ? ((((v >> 22) & 0xF_FFFF) << 44) >> 44) : ((v >> 41) & 1)
         rend = rsub != 0 ? ((((v >> 1) & 0x1F_FFFF) << 43) >> 43) : ((v >> 1) & 0xFF_FFFF_FFFF)

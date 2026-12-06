@@ -59,6 +59,16 @@ for f in compiler/lib/driver/link.w compiler/lib/driver/pipeline.w compiler/lib/
 done
 pass "no build path keeps a retired C runtime source list"
 
+# 4b. No variadic Objective-C method through the fixed-arity message helpers (__qm_msgN, __mg_msgN, ffi_call_N):
+#     on arm64 Apple a variadic method reads its variadic arguments from the stack, while the helpers pass every
+#     argument in registers. MediaVerify.facts once sent arrayWithObjects: this way and crashed whenever the stack
+#     held something else (2026-12-06). Use the fixed-arity form (arrayWithObject:, arrayWithObjects:count:, ...).
+variadic='(arrayWithObjects|setWithObjects|orderedSetWithObjects|initWithObjects|dictionaryWithObjectsAndKeys|initWithObjectsAndKeys|stringWithFormat|initWithFormat|localizedStringWithFormat|stringByAppendingFormat|appendFormat|predicateWithFormat|raise:format):'
+if grep -nE "\"$variadic\"" "$ROOT"/core/runtime/*.w >"$TMP/variadic"; then
+  fail "variadic Objective-C selector sent with fixed-arity arguments: $(head -1 "$TMP/variadic")"
+fi
+pass "no variadic Objective-C selector goes through the fixed-arity message helpers"
+
 # 5. Zero-C compilation smoke check (`<< 7.prime?`).
 if [ ! -x "$COMPILER" ]; then
   printf 'skip compiler checks: no %s\n' "$COMPILER"

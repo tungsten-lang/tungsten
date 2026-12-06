@@ -12039,7 +12039,10 @@ fn w_media_probe(pathv, samplesv, audiov) (i64, i64, i64) i64
     empty_a = __qm_msg0(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("array"))
     grps = __qm_msg2(asset, wvalue_bits("chapterMetadataGroupsWithTitleLocale:containingItemsWithCommonKeys:"), __qm_msg0(locs, wvalue_bits("firstObject")), empty_a)
   if grps == 0 || __qm_msg0(grps, wvalue_bits("count")) == 0
-    langs = __qm_msg2(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("arrayWithObjects:"), __qm_nsstr(__qm_cstr(wvalue_bits("und"))), 0)
+    # arrayWithObject:, not the variadic arrayWithObjects:: on arm64 Apple a variadic method reads its arguments from
+    # the stack, but __qm_msg2 passes them in registers, so arrayWithObjects: read whatever was on the stack and
+    # crashed MediaVerify.facts (objc_retain in __NSArrayI_new) when the stack held something else (2026-12-06).
+    langs = __qm_msg1(__qm_cls(wvalue_bits("NSArray")), wvalue_bits("arrayWithObject:"), __qm_nsstr(__qm_cstr(wvalue_bits("und"))))
     grps = __qm_msg1(asset, wvalue_bits("chapterMetadataGroupsBestMatchingPreferredLanguages:"), langs)
   g_cnt = grps != 0 ? __qm_msg0(grps, wvalue_bits("count")) : 0
   gi = 0

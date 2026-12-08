@@ -1,0 +1,16 @@
+import plane_quadratic
+
+-- The quarter turn is (−a2, a1), not (a2, a1) with a sign error in the trace.
++ wrong_trace_sign (h11 h12 h22 a1 a2 : ℚ) :
+    plane_form.rat h11 h12 h22 a1 a2 + plane_form.rat h11 h12 h22 (0 - a2) a1 = (a1 * a1 + a2 * a2) * (h11 - h22)
+  rw [plane_form.quarter_turn_trace.rat]
+-- Positive trace alone does not make the unweighted test positive in the divergence form without the |a|² weight.
++ missing_weight (h11 h12 h22 a1 a2 : ℚ) :
+    plane_form.rat h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.rat h11 h12 h22 (0 - a2) a1 =
+    (1 + a1 * a1 + a2 * a2) * (h11 + h22) - plane_form.rat h11 h12 h22 a1 a2
+  unfold plane_form.rat
+  ring
+-- A negative semidefinite form does not force failure: H = 0 gives 0, not < 0.
++ semidefinite_not_enough (a1 a2 : ℝ) (ha : a1 ≠ 0) : plane_form.real 0 0 0 a1 a2 + plane_form.real 0 0 0 (0 - a2) a1 < 0
+  unfold plane_form.real
+  nlinarith

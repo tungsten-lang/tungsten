@@ -1,0 +1,17 @@
+import plane_quadratic
+
+-- The identity at a concrete form and vector: H = diag(1, 3), a = (1, 2): H(a, a) = 13, H(a⊥, a⊥) = 7, |a|² tr H = 20.
++ quarter_turn_example : plane_form.rat 1 0 3 1 2 + plane_form.rat 1 0 3 (0 - 2) 1 = 20
+  rw [plane_form.quarter_turn_trace.rat]
+  norm_num
++ trace_zero_balances (h11 h12 a1 a2 : ℚ) :
+    plane_form.rat h11 h12 (0 - h11) a1 a2 + plane_form.rat h11 h12 (0 - h11) (0 - a2) a1 = 0
+  rw [plane_form.quarter_turn_trace.rat]
+  ring
++ strict_from_trace (h11 h12 h22 a1 a2 : ℝ) (ht : 0 < h11 + h22) (hq : 0 ≤ plane_form.real h11 h12 h22 (0 - a2) a1)
+    (ha : 0 < a1 * a1 + a2 * a2) :
+    0 < (a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 (0 - a2) a1
+  rw [plane_form.strict_trace.real]
+  have s : 0 < (a1 * a1 + a2 * a2) * (a1 * a1 + a2 * a2) := by nlinarith
+  have p : 0 < (a1 * a1 + a2 * a2) * (a1 * a1 + a2 * a2) * (h11 + h22) := by nlinarith
+  linarith

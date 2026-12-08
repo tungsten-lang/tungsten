@@ -819,6 +819,11 @@ Optional:
   `a² + s i (a+d)`. The step must hold for every starting value `a`.
   `sum_below.index` and `index_squares` give the familiar sums of `i`
   and `i*i` directly, with `.rat/.real` variants.
+* `import plane_quadratic`: `plane_form.rat/.real h11 h12 h22 x y` is the symmetric form
+  h11 x² + 2h12 xy + h22 y². `plane_form.quarter_turn_trace` gives H(a, a) + H(a⊥, a⊥) = |a|² tr H
+  for a⊥ = (−a2, a1); `plane_form.strict_trace` and `plane_form.strict_divergence` are the two
+  weighted forms of the strictness test H(a, a) + H(b, b), b ⊥ a, |b|² = 1 + |a|² (the second is the
+  algebra behind its divergence form). See `spec/plane_quadratic.sat`.
 * `import sequence_order`: `sequence.monotone` and `sequence.antitone` lift
   adjacent inequalities to any two ordered natural indices.
   Their `_on` variants need the step inequality only for `a ≤ i < b`.

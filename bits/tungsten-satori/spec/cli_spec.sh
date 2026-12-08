@@ -1117,6 +1117,13 @@ if "$bin" check --no-cache bits/tungsten-satori/spec/sequence_order_failure.sat 
   exit 1
 fi
 grep -q 'FAILED (11)' "$out"
+"$bin" check --no-cache bits/tungsten-satori/spec/plane_quadratic.sat >"$out"
+test "$(grep -c '^✓ ' "$out")" -eq 3
+if "$bin" check --no-cache bits/tungsten-satori/spec/plane_quadratic_failure.sat >"$out"; then
+  echo "plane quadratic forms accepted a wrong trace sign, a missing weight or a semidefinite form" >&2
+  exit 1
+fi
+grep -q 'FAILED (3)' "$out"
 "$bin" check --no-cache bits/tungsten-satori/spec/amortized.sat >"$out"
 for name in allowed_equivalent final_equivalent total_equivalent; do
   grep -q "^$name depends only on the foundational kernel$" "$out"

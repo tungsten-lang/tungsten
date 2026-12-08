@@ -1,0 +1,43 @@
+-- Symmetric quadratic forms on the plane, evaluated on a vector and on its quarter turn.
+--
+-- For H = [[h11, h12], [h12, h22]], a = (a1, a2) and a⊥ = (−a2, a1): H(a, a) + H(a⊥, a⊥) = |a|² tr H.
+-- The weighted forms below are the algebra of the strictness test for complex waves under an envelope e^{nφ}: with
+-- a = ∇φ and b ⊥ a, |b|² = 1 + |a|² (in the plane b = ±√(1 + |a|²) a⊥/|a|), the test T = H(a, a) + H(b, b) satisfies
+-- |a|² T = |a|⁴ tr H + H(a⊥, a⊥) and also |a|² T = |a|²(1 + |a|²) tr H − H(a, a), which is the divergence form
+-- T = |a|√(1 + |a|²) div(√(1 + |a|²) a/|a|) once the chain rule is applied (not formalized here). Hence a periodic planar
+-- gradient field cannot pass the test everywhere. (Harvested from the 350 nodal ladder, 2026-12-08.)
+
+-> plane_form.rat (h11 h12 h22 x y : ℚ) : ℚ := h11 * x * x + 2 * h12 * x * y + h22 * y * y
+-> plane_form.real (h11 h12 h22 x y : ℝ) : ℝ := h11 * x * x + 2 * h12 * x * y + h22 * y * y
+
++ plane_form.quarter_turn_trace.rat (h11 h12 h22 a1 a2 : ℚ) :
+    plane_form.rat h11 h12 h22 a1 a2 + plane_form.rat h11 h12 h22 (0 - a2) a1 = (a1 * a1 + a2 * a2) * (h11 + h22)
+  unfold plane_form.rat
+  ring
++ plane_form.quarter_turn_trace.real (h11 h12 h22 a1 a2 : ℝ) :
+    plane_form.real h11 h12 h22 a1 a2 + plane_form.real h11 h12 h22 (0 - a2) a1 = (a1 * a1 + a2 * a2) * (h11 + h22)
+  unfold plane_form.real
+  ring
+
++ plane_form.strict_trace.rat (h11 h12 h22 a1 a2 : ℚ) :
+    (a1 * a1 + a2 * a2) * plane_form.rat h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.rat h11 h12 h22 (0 - a2) a1 =
+    (a1 * a1 + a2 * a2) * (a1 * a1 + a2 * a2) * (h11 + h22) + plane_form.rat h11 h12 h22 (0 - a2) a1
+  unfold plane_form.rat
+  ring
++ plane_form.strict_trace.real (h11 h12 h22 a1 a2 : ℝ) :
+    (a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 (0 - a2) a1 =
+    (a1 * a1 + a2 * a2) * (a1 * a1 + a2 * a2) * (h11 + h22) + plane_form.real h11 h12 h22 (0 - a2) a1
+  unfold plane_form.real
+  ring
+
++ plane_form.strict_divergence.rat (h11 h12 h22 a1 a2 : ℚ) :
+    (a1 * a1 + a2 * a2) * plane_form.rat h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.rat h11 h12 h22 (0 - a2) a1 =
+    (a1 * a1 + a2 * a2) * (1 + a1 * a1 + a2 * a2) * (h11 + h22) - plane_form.rat h11 h12 h22 a1 a2
+  unfold plane_form.rat
+  ring
++ plane_form.strict_divergence.real (h11 h12 h22 a1 a2 : ℝ) :
+    (a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 a1 a2 + (1 + a1 * a1 + a2 * a2) * plane_form.real h11 h12 h22 (0 - a2) a1 =
+    (a1 * a1 + a2 * a2) * (1 + a1 * a1 + a2 * a2) * (h11 + h22) - plane_form.real h11 h12 h22 a1 a2
+  unfold plane_form.real
+  ring
+

@@ -50,3 +50,10 @@ import arith
   constructor
   · linear_combination J0 * hcs
   · ring
+
+-- (round 6, Fable) where the two-harmonic density of a small arc stays positive: for r = h/A, x = cos t, the small-A limit
+-- ρ = 1 − 2rx + 4r²(2x² − 1) satisfies 8ρ = (8rx − 1)² + 7 − 32r², so ρ > 0 for every x when 32r² < 7 (|r| < √(7/32) = 0.4677).
++ corrugation.density_small_arc_pos (r x : ℝ) (hr : 32 * (r * r) < 7) : 0 < 1 - 2 * r * x + 4 * (r * r) * (2 * (x * x) - 1)
+  have e : 8 * (1 - 2 * r * x + 4 * (r * r) * (2 * (x * x) - 1)) = (8 * r * x - 1) * (8 * r * x - 1) + (7 - 32 * (r * r)) := by ring
+  have h : 0 ≤ (8 * r * x - 1) * (8 * r * x - 1) := by nlinarith
+  linarith

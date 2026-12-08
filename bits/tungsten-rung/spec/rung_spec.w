@@ -114,6 +114,31 @@ FAKE_REGISTRY = <<~EOT
 
   [models."share:*"]
   command = "sleep 1; printf 'IMPROVE by share:%s\\n' {model}"
+
+  [providers.pool]
+  api_key_env = "RUNG_SPEC_API_KEY"
+  api_credits_first = true
+  api_fallback = true
+  api_keys = ["spec-key-1-empty", "spec-key-2-good"]
+
+  [models.pooled]
+  provider = "pool"
+  api_flags = "--api-mode"
+  fallback_flags = "--sub-mode"
+  staged_tools = "Read,Glob,Grep"
+  command = "printf '%s|%s|%s\\n' \"${RUNG_SPEC_API_KEY:-UNSET}\" {auth_flags} {tools} >> {{DIR}}/pool.trace; case \"$RUNG_SPEC_API_KEY\" in *-empty) echo 'API Error: 400 Your credit balance is too low to access the Anthropic API.' >&2; exit 1 ;; esac; echo \"IMPROVE by pooled\""
+
+  [providers.exhaust]
+  api_key_envs = ["RUNG_SPEC_API_KEY", "RUNG_SPEC_API_KEY_ALT"]
+  api_credits_first = true
+  api_fallback = true
+  api_keys = ["spec-key-a-empty", "spec-key-b-monthly"]
+
+  [models.fallbacker]
+  provider = "exhaust"
+  api_flags = "--api-mode"
+  fallback_flags = "--sub-mode"
+  command = "printf '%s|%s|%s\\n' \"${RUNG_SPEC_API_KEY:-UNSET}\" \"${RUNG_SPEC_API_KEY_ALT:-UNSET}\" {auth_flags} >> {{DIR}}/fallback.trace; if [ \"$RUNG_SPEC_API_KEY\" = 'spec-key-a-empty' ]; then echo 'Your credit balance is too low' >&2; exit 1; elif [ \"$RUNG_SPEC_API_KEY\" = 'spec-key-b-monthly' ]; then echo 'no monthly credits remaining' >&2; exit 1; elif [ -n \"$RUNG_SPEC_API_KEY\" ] || [ -n \"$RUNG_SPEC_API_KEY_ALT\" ]; then echo 'unexpected key' >&2; exit 1; fi; echo 'IMPROVE by fallbacker'"
 EOT
 
 rung_write(SPEC_DIR + "/fake_integrator.sh", FAKE_INTEGRATOR)
@@ -290,7 +315,66 @@ describe "rung registry" ->
     expect(msg.index("unknown model 'gpt-nobody'") != nil).to eq(true)
 
   it "finds unknown placeholders" ->
-    expect(rung_unknown_placeholders("x {prompt_file} {promt} ${HOME} {model}")).to eq(["promt"])
+    expect(rung_unknown_placeholders("x {prompt_file} {promt} ${HOME} {model} {auth_flags} {tools}")).to eq(["promt"])
+
+  it "renders token-efficient Claude flags for API and fallback modes, and redacts keys in rung config" ->
+    reg = rung_builtin_registry
+    e = rung_resolve_model(reg, "claude")
+    cmd_api = rung_render_command(e, {"prompt_file" => "/r/p.md", "workdir" => "/r/w", "answer_file" => "/r/a.md", "timeout" => 60, "auth_flags" => e["api_flags"], "tools" => ""})
+    expect(cmd_api.index("claude --bare -p") != nil).to eq(true)
+    expect(cmd_api.index("--no-session-persistence") != nil).to eq(true)
+    expect(cmd_api.index("--disable-slash-commands") != nil).to eq(true)
+    expect(cmd_api.index("--exclude-dynamic-system-prompt-sections") != nil).to eq(true)
+    expect(cmd_api.index("--tools ''") != nil).to eq(true)
+    cmd_sub = rung_render_command(e, {"prompt_file" => "/r/p.md", "workdir" => "/r/w", "answer_file" => "/r/a.md", "timeout" => 60, "auth_flags" => e["fallback_flags"], "tools" => e["staged_tools"]})
+    expect(cmd_sub.index("claude --strict-mcp-config -p") != nil).to eq(true)
+    expect(cmd_sub.index("--bare") == nil).to eq(true)
+    expect(cmd_sub.index("--tools 'Read,Glob,Grep'") != nil).to eq(true)
+    # key file + inline key pool + redaction in rung config
+    kf = SPEC_DIR + "/test.keys"
+    rung_write(kf, "# comment\n\nfile-key-1\nfile-key-2\n")
+    rung_merge_registry(reg, rung_toml_parse("\[providers.claude\]\napi_keys = \[\"secret-inline-1\", \"secret-inline-2\"\]\napi_key_file = \"" + kf + "\"\n\[providers.codex\]\napi_keys = \[\"openai-secret-1\"\]\n"))
+    auth = rung_provider_auth(reg, "claude")
+    expect(auth["env"]).to eq("ANTHROPIC_API_KEY")
+    expect(auth["envs"]).to eq(["ANTHROPIC_API_KEY"])
+    expect(auth["keys"]).to eq(["secret-inline-1", "secret-inline-2", "file-key-1", "file-key-2"])
+    expect(auth["fallback"]).to eq(true)
+    cauth = rung_provider_auth(reg, "codex")
+    expect(cauth["envs"]).to eq(["CODEX_API_KEY", "OPENAI_API_KEY"])
+    expect(cauth["keys"]).to eq(["openai-secret-1"])
+    dumped = rung_registry_toml(reg)
+    expect(dumped.index("secret-inline-1") == nil).to eq(true)
+    expect(dumped.index("secret-inline-2") == nil).to eq(true)
+    expect(dumped.index("openai-secret-1") == nil).to eq(true)
+    expect(dumped.index("2 inline keys configured (redacted)") != nil).to eq(true)
+    expect(dumped.index("1 inline key configured (redacted)") != nil).to eq(true)
+
+  it "layers local user API keys underneath an explicit -c project config unless builtins = false" ->
+    xdg = SPEC_DIR + "/xdg-test"
+    user_cfg = xdg + "/rung/models.toml"
+    rung_write(user_cfg, "\[providers.claude\]\napi_keys = \[\"local-ant-1\", \"local-ant-2\"\]\n\[providers.codex\]\napi_keys = \[\"local-oai-1\"\]\n")
+    proj_cfg = SPEC_DIR + "/project-models.toml"
+    rung_write(proj_cfg, "\[defaults\]\nmodels = \[\"codex\", \"claude\"\]\n\[models.codex\]\ntimeout = 777\n")
+    had_xdg = Env.key?("XDG_CONFIG_HOME")
+    prev_xdg = had_xdg ? Env.get("XDG_CONFIG_HOME") : nil
+    begin
+      Env.set("XDG_CONFIG_HOME", xdg)
+      loaded = rung_load_registry(proj_cfg)
+      reg = loaded["registry"]
+      expect(loaded["user_config"]).to eq(user_cfg)
+      expect(rung_default(reg, "models")).to eq(["codex", "claude"])
+      expect(rung_resolve_model(reg, "codex")["timeout"]).to eq(777)
+      expect(rung_provider_auth(reg, "claude")["keys"]).to eq(["local-ant-1", "local-ant-2"])
+      expect(rung_provider_auth(reg, "codex")["keys"]).to eq(["local-oai-1"])
+      # builtins = false must stay completely isolated from user_cfg
+      isolated = rung_load_registry(SPEC_CONFIG)
+      expect(isolated["user_config"]).to eq("")
+      expect(rung_provider_auth(isolated["registry"], "claude")).to be_nil
+    ensure
+      if had_xdg
+        Env.set("XDG_CONFIG_HOME", prev_xdg)
+      else
+        Env.delete("XDG_CONFIG_HOME")
 
 # ---- staging -----------------------------------------------------------------------------
 
@@ -529,9 +613,119 @@ describe "rung ladders" ->
     expect(spec_count_lines(SPEC_DIR + "/delta.count")).to eq(1)
     expect(rung_read(out + "/state.md")).to eq("accepted delta\n")
 
+  it "tries API keys in pool order, skips exhausted keys on later rounds, and never writes keys to disk" ->
+    rung_rm_rf(SPEC_DIR + "/pool.trace")
+    p = spec_prompt("pool.md", "---\nmodels: pooled\nmax_rounds: 2\n---\nTask pool.\n")
+    out = SPEC_DIR + "/run-pool"
+    expect(spec_run([p, "--out", out])).to eq(0)
+    s1 = spec_step(out, "r01-s01-pooled")["calls"][0]
+    expect(s1["status"]).to eq("ok")
+    expect(s1["attempts"]).to eq(2)
+    m1 = rung_json_read(out + "/steps/r01-s01-pooled/calls/pooled/meta.json")
+    expect(m1["auth"]).to eq("api #2")
+    # round 2 skips exhausted key #1 and goes straight to key #2
+    s2 = spec_step(out, "r02-s01-pooled")["calls"][0]
+    expect(s2["status"]).to eq("ok")
+    expect(s2["attempts"]).to eq(1)
+    m2 = rung_json_read(out + "/steps/r02-s01-pooled/calls/pooled/meta.json")
+    expect(m2["auth"]).to eq("api #2")
+    trace = rung_lines(rung_read(SPEC_DIR + "/pool.trace"))
+    expect(trace).to eq(["spec-key-1-empty|--api-mode|", "spec-key-2-good|--api-mode|", "spec-key-2-good|--api-mode|"])
+    # secrets must never leak into rung.json or cmd.sh
+    rjson = rung_read(out + "/rung.json")
+    cmdsh = rung_read(out + "/steps/r01-s01-pooled/calls/pooled/cmd.sh")
+    expect(rjson.index("spec-key-1-empty") == nil).to eq(true)
+    expect(rjson.index("spec-key-2-good") == nil).to eq(true)
+    expect(cmdsh.index("spec-key-1-empty") == nil).to eq(true)
+    expect(cmdsh.index("spec-key-2-good") == nil).to eq(true)
+    report = rung_read(out + "/report.md")
+    expect(report.index("api #1: usage limit: API Error: 400 Your credit balance is too low") != nil).to eq(true)
+    expect(report.index("trying api #2") != nil).to eq(true)
+
+  it "falls back to subscription with api_key_env unset when every key in the pool is exhausted" ->
+    rung_rm_rf(SPEC_DIR + "/fallback.trace")
+    Env.set("RUNG_SPEC_API_KEY", "ambient-parent-key")
+    Env.set("RUNG_SPEC_API_KEY_ALT", "ambient-parent-alt")
+    p = spec_prompt("fallback.md", "---\nmodels: fallbacker\nmax_rounds: 2\n---\nTask fallback.\n")
+    out = SPEC_DIR + "/run-fallback"
+    expect(spec_run([p, "--out", out])).to eq(0)
+    # parent env must be restored untouched
+    expect(Env.get("RUNG_SPEC_API_KEY")).to eq("ambient-parent-key")
+    expect(Env.get("RUNG_SPEC_API_KEY_ALT")).to eq("ambient-parent-alt")
+    Env.delete("RUNG_SPEC_API_KEY")
+    Env.delete("RUNG_SPEC_API_KEY_ALT")
+    s1 = spec_step(out, "r01-s01-fallbacker")["calls"][0]
+    expect(s1["status"]).to eq("ok")
+    expect(s1["attempts"]).to eq(3)
+    m1 = rung_json_read(out + "/steps/r01-s01-fallbacker/calls/fallbacker/meta.json")
+    expect(m1["auth"]).to eq("subscription")
+    # round 2 skips both exhausted keys and starts directly in subscription mode
+    s2 = spec_step(out, "r02-s01-fallbacker")["calls"][0]
+    expect(s2["status"]).to eq("ok")
+    expect(s2["attempts"]).to eq(1)
+    trace = rung_lines(rung_read(SPEC_DIR + "/fallback.trace"))
+    expect(trace).to eq(["spec-key-a-empty|spec-key-a-empty|--api-mode", "spec-key-b-monthly|spec-key-b-monthly|--api-mode", "UNSET|UNSET|--sub-mode", "UNSET|UNSET|--sub-mode"])
+    report = rung_read(out + "/report.md")
+    expect(report.index("fell back to subscription") != nil).to eq(true)
+
   it "refuses to reuse a non-empty run directory" ->
     p = SPEC_DIR + "/plateau.md"
     expect(spec_run([p, "--out", SPEC_DIR + "/run-plateau"])).to eq(1)
+
+describe "rung batch" ->
+  it "builds Anthropic and OpenAI batch payloads, inlines staged files, and parses results" ->
+    bd = SPEC_DIR + "/batch-src"
+    rung_write(bd + "/notes.md", "Source passage alpha.\n")
+    p1 = bd + "/t1.md"
+    rung_write(p1, "---\nstage: \[notes.md\]\ndeliverable: Return a short critique.\n---\n# Check passage\n\nReview the notes.\n")
+    # dry-run Anthropic batch from prompt file
+    ant_out = SPEC_DIR + "/batch-ant"
+    expect(spec_run(["batch", "submit", "--provider", "claude", "--model", "claude-opus-5-5", "-o", ant_out, "--dry-run", p1])).to eq(0)
+    m_ant = rung_json_read(ant_out + "/manifest.json")
+    expect(m_ant["provider"]).to eq("claude")
+    expect(m_ant["model"]).to eq("claude-opus-5-5")
+    expect(m_ant["status"]).to eq("planned")
+    req_ant = rung_json_read(ant_out + "/requests.json")
+    expect(req_ant["requests"].size).to eq(1)
+    expect(req_ant["requests"][0]["custom_id"]).to eq("t1")
+    ucontent = req_ant["requests"][0]["params"]["messages"][0]["content"]
+    expect(ucontent.index("Review the notes.") != nil).to eq(true)
+    expect(ucontent.index("Source passage alpha.") != nil).to eq(true)
+    expect(ucontent.index("Return a short critique.") != nil).to eq(true)
+    # dry-run OpenAI batch from --jobs JSON with system prompt and reasoning effort
+    jfile = bd + "/jobs.json"
+    jout = SPEC_DIR + "/batch-custom-out/q1.md"
+    rung_write(jfile, JSON.encode([{"key" => "q1", "out" => jout, "prompt" => "Translate line 1.", "system" => "Be literal.", "files" => ["notes.md"]}]))
+    oai_out = SPEC_DIR + "/batch-oai"
+    expect(spec_run(["batch", "submit", "--provider", "codex", "--model", "gpt-6.1-sol", "--effort", "high", "--jobs", jfile, "-o", oai_out, "--dry-run"])).to eq(0)
+    jl = rung_lines(rung_read(oai_out + "/input.jsonl"))
+    expect(jl.size).to eq(1)
+    row = JSON.parse(jl[0])
+    expect(row["url"]).to eq("/v1/responses")
+    expect(row["body"]["model"]).to eq("gpt-6.1-sol")
+    expect(row["body"]["instructions"]).to eq("Be literal.")
+    expect(row["body"]["reasoning"]["effort"]).to eq("high")
+    expect(row["body"]["input"].index("Source passage alpha.") != nil).to eq(true)
+    # Anthropic system prompt cache_control
+    ap = rung_batch_anthropic_payload([{"key" => "k1", "prompt" => "hi", "system" => "sys"}], "claude-opus-5-5", 1024)
+    expect(ap["requests"][0]["params"]["system"][0]["cache_control"]["type"]).to eq("ephemeral")
+    # parse Anthropic and OpenAI result lines + write results
+    ar = rung_batch_parse_anthropic_line(JSON.encode({"custom_id" => "t1", "result" => {"type" => "succeeded", "message" => {"content" => [{"type" => "text", "text" => "Anthropic reply"}], "usage" => {"input_tokens" => 100, "output_tokens" => 25, "cache_read_input_tokens" => 40}}}}))
+    expect(ar["status"]).to eq("ok")
+    expect(ar["text"]).to eq("Anthropic reply")
+    expect(ar["usage"]["cache_read_input_tokens"]).to eq(40)
+    or_ok = rung_batch_parse_openai_line(JSON.encode({"custom_id" => "q1", "response" => {"status_code" => 200, "body" => {"output" => [{"type" => "message", "content" => [{"type" => "output_text", "text" => "OpenAI reply"}]}], "usage" => {"input_tokens" => 80, "output_tokens" => 15, "input_tokens_details" => {"cached_tokens" => 30}}}}}))
+    expect(or_ok["status"]).to eq("ok")
+    expect(or_ok["text"]).to eq("OpenAI reply")
+    m_oai = rung_json_read(oai_out + "/manifest.json")
+    m_oai["batch_id"] = "batch_fake"
+    m_oai["key_index"] = 0
+    sum = rung_batch_write_results(m_oai, oai_out + "/manifest.json", [or_ok])
+    expect(sum["ok"]).to eq(1)
+    expect(sum["cache_read"]).to eq(30)
+    expect(rung_read(jout)).to eq("OpenAI reply\n")
+    expect(File.exist?(oai_out + "/usage.jsonl")).to eq(true)
+    expect(File.exist?(oai_out + "/report.md")).to eq(true)
 
 rung_rm_rf(SPEC_DIR)
 

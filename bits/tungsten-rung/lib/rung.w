@@ -17,6 +17,7 @@ use stage
 use runner
 use prompts
 use ladder
+use batch
 
 # Argon reads this text as the parser's schema: an "(default: X)" in an
 # option's description becomes that option's value, so say defaults in words.
@@ -37,6 +38,7 @@ RUNG_MANPAGE = <<~EOT
 
       Commands:
           FILE.md          run the ladder on a prompt file
+          batch SUB ...    submit/status/fetch 50%-off Anthropic or OpenAI API batches
           models           list the registry: installed? signed in?
           check [FILE.md]  validate the registry, the guard and a prompt file
           config           print the effective registry as TOML
@@ -74,6 +76,24 @@ RUNG_MANPAGE = <<~EOT
       -q, --quiet
           Print only the final summary.
 
+      --provider NAME
+          Batch provider: claude (Anthropic) or codex (OpenAI).
+
+      --model MODEL
+          Batch model ID (e.g. claude-opus-5-5, claude-fable-5-2, gpt-6.1-sol).
+
+      --jobs FILE
+          JSON list of batch jobs (key, out, prompt or prompt_file, system, files).
+
+      --effort LEVEL
+          Reasoning effort for OpenAI batch requests (low, medium, high, xhigh, none).
+
+      --max-tokens N
+          Max output tokens per batch request.
+
+      --wait
+          Wait for a submitted batch to finish and fetch its results.
+
       -h, --help
           Show this help.
 
@@ -98,6 +118,7 @@ EOT
     "dry_run" => o.flag?("dry_run"),
     "no_guard" => o.flag?("no_guard"),
     "quiet" => o.flag?("quiet"),
+    "wait" => o.flag?("wait"),
     "models" => models,
     "integrator" => o.get("integrator"),
     "max_rounds" => o.get("max_rounds"),
@@ -105,6 +126,11 @@ EOT
     "out" => o.get("out"),
     "resume" => o.get("resume"),
     "config" => o.get("config"),
+    "provider" => o.get("provider"),
+    "model" => o.get("model"),
+    "jobs" => o.get("jobs"),
+    "effort" => o.get("effort"),
+    "max_tokens" => o.get("max_tokens"),
     "args" => o.args
   }
   opts
@@ -138,6 +164,9 @@ EOT
       return rung_cmd_config(opts)
     if cmd == "check"
       return rung_cmd_check(opts, pos.size > 1 ? pos[1] : nil)
+    if cmd == "batch"
+      rest = pos.size > 1 ? pos.slice(1, pos.size - 1) : []
+      return rung_cmd_batch(opts, rest)
     if !rung_blank?(opts["resume"])
       return rung_cmd_resume(opts)
     if cmd == ""
@@ -158,13 +187,16 @@ EOT
   if opts["dry_run"]
     << rung_dry_run(run_dir).strip
     return 0
-  rung_go(run_dir, {})
+  over = {}
+  over["config"] = opts["config"] if opts["config"] != nil
+  rung_go(run_dir, over)
 
 -> rung_cmd_resume(opts)
   run_dir = rung_abs(opts["resume"])
   rung_load_manifest(run_dir)
   over = {}
   over["max_rounds"] = opts["max_rounds"] if opts["max_rounds"] != nil
+  over["config"] = opts["config"] if opts["config"] != nil
   rung_go(run_dir, over)
 
 -> rung_go(run_dir, over)
@@ -203,9 +235,16 @@ EOT
     rescue e
       entries.push({"name" => n, "error" => "[e]"})
   checks = []
+  envs = []
   entries.each -> (e)
-    checks.push(e["error"] == nil && rung_installed?(e["bin"]) ? e["check"] : "")
-  codes = rung_run_checks(checks, 20000)
+    if e["error"] == nil && rung_installed?(e["bin"])
+      checks.push(e["check"])
+      auth = rung_provider_auth(reg, e["provider"])
+      envs.push(auth == nil ? nil : [auth["envs"], auth["keys"][0]])
+    else
+      checks.push("")
+      envs.push(nil)
+  codes = rung_run_checks(checks, 20000, envs)
   rows = []
   i = 0
   while i < entries.size
@@ -235,6 +274,13 @@ EOT
       << rung_pad(r["name"], 18) + rung_pad(r["provider"], 10) + rung_pad(r["cap"].to_s, 9) + rung_pad(r["installed"], 11) + rung_pad(r["signed"], 11) + r["timeout"].to_s + " s"
   nil
 
+-> rung_auth_summary_line(reg)
+  all = rung_all_provider_auth(reg)
+  parts = []
+  rung_sorted(all.keys).each -> (p)
+    parts.push(p + " (" + rung_provider_auth_summary(all[p]) + ")")
+  parts.size == 0 ? "" : "api credits first: " + parts.join("; ")
+
 -> rung_cmd_models(opts)
   loaded = rung_load_registry(opts["config"])
   reg = loaded["registry"]
@@ -257,7 +303,10 @@ EOT
   rung_print_rows(rows)
   << ""
   << "default ladder: " + rung_ladder_text(rung_parse_ladder(rung_default(reg, "models"))) + "; integrator " + rung_default(reg, "integrator").to_s
-  << "config: " + loaded["path"] + (loaded["loaded"] ? "" : " (not found: built-in defaults)")
+  cfg_extra = rung_blank?(loaded["user_config"]) ? "" : " (+ " + loaded["user_config"] + ")"
+  << "config: " + loaded["path"] + (loaded["loaded"] ? cfg_extra : " (not found: built-in defaults)")
+  aline = rung_auth_summary_line(reg)
+  << aline if aline != ""
   g = rung_guard_path(reg, nil, opts["no_guard"] == true)
   << "guard: " + (g == "" ? "off" : g + " (" + rung_default(reg, "guard_mem_mb").to_s + " MB per call)")
   << "signed in: the model's check command exits 0 (? = no check configured)"
@@ -275,7 +324,25 @@ EOT
     rung_warn("rung check: registry: [e]")
     return 1
   reg = loaded["registry"]
-  notes.push("registry: " + loaded["path"] + (loaded["loaded"] ? "" : " (not found: built-in defaults)"))
+  cfg_extra = rung_blank?(loaded["user_config"]) ? "" : " (+ " + loaded["user_config"] + ")"
+  notes.push("registry: " + loaded["path"] + (loaded["loaded"] ? cfg_extra : " (not found: built-in defaults)"))
+  aline = rung_auth_summary_line(reg)
+  notes.push(aline) if aline != ""
+  if reg["providers"] != nil
+    rung_sorted(reg["providers"].keys).each -> (p)
+      ph = reg["providers"][p]
+      kfiles = []
+      kfiles.push(ph["api_key_file"]) if !rung_blank?(ph["api_key_file"])
+      if ph["api_key_files"] != nil
+        fl = ph["api_key_files"].is_a?(Array) ? ph["api_key_files"] : [ph["api_key_files"]]
+        fl.each -> (f)
+          kfiles.push(f) if !rung_blank?(f)
+      kfiles.each -> (kf)
+        full = rung_abs(kf.to_s.strip)
+        if !File.file?(full)
+          problems.push("provider " + p + " api_key_file not found: " + full)
+        elsif rung_read_key_file(full).size == 0
+          problems.push("provider " + p + " api_key_file has no keys: " + full)
   rung_model_names(reg).each -> (n)
     cmd = reg["models"][n]["command"]
     if rung_blank?(cmd)

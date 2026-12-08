@@ -15,9 +15,92 @@
 
 RUNG_KILL_GRACE_MS = 10000
 
-# Process-wide state: the calls running now (killed on Ctrl-C or error)
-# and whether progress lines are printed.
-RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
+# Process-wide state: the calls running now (killed on Ctrl-C or error),
+# whether progress lines are printed, models exhausted for this run, and
+# in-memory API key pools / exhausted key indices (never written to disk).
+RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}, "provider_auth" => {}, "api_exhausted" => {}}
+
+-> rung_reset_run_state(reg)
+  RUNG_RT["exhausted"] = {}
+  RUNG_RT["api_exhausted"] = {}
+  RUNG_RT["provider_auth"] = reg == nil ? {} : rung_all_provider_auth(reg)
+  nil
+
+-> rung_auth_for(provider)
+  RUNG_RT["provider_auth"][provider]
+
+-> rung_next_api_key_index(provider, tried_keys)
+  auth = rung_auth_for(provider)
+  return -1 if auth == nil
+  spent = RUNG_RT["api_exhausted"][provider]
+  keys = auth["keys"]
+  i = 0
+  while i < keys.size
+    if (spent == nil || spent[i.to_s] == nil) && (tried_keys == nil || !rung_contains?(tried_keys, i))
+      return i
+    i += 1
+  -1
+
+-> rung_auth_label(call)
+  if call["auth"] == "api"
+    auth = rung_auth_for(call["entry"]["provider"])
+    if auth != nil && auth["keys"].size > 1
+      return "api #" + (call["auth_key_index"] + 1).to_s
+    return "api"
+  return "subscription" if call["auth"] == "subscription"
+  ""
+
+# Select (or advance) a call's auth mode right before starting an attempt.
+# Returns true when the call can run, false when all keys are exhausted and
+# api_fallback is disabled.
+-> rung_prepare_call_auth(call)
+  prov = call["entry"]["provider"]
+  auth = rung_auth_for(prov)
+  if auth == nil
+    call["auth"] = ""
+    call["auth_key_index"] = -1
+    return true
+  return true if call["auth"] == "subscription"
+  spent = RUNG_RT["api_exhausted"][prov]
+  if call["auth"] == "api" && call["auth_key_index"] >= 0
+    if spent == nil || spent[call["auth_key_index"].to_s] == nil
+      return true
+  idx = rung_next_api_key_index(prov, call["tried_keys"])
+  if idx >= 0
+    call["auth"] = "api"
+    call["auth_key_index"] = idx
+    return true
+  if auth["fallback"] == true
+    call["auth"] = "subscription"
+    call["auth_key_index"] = -1
+    return true
+  call["status"] = "failed"
+  call["reason"] = "usage limit (earlier in this run): all api keys exhausted"
+  false
+
+# Spawn argv with one or more env vars temporarily set (or unset when
+# env_val == nil), restoring the parent process environment immediately.
+-> rung_spawn_with_envs(argv, env_vars, env_val, touch_env)
+  return Process.spawn(argv) if !touch_env || env_vars == nil || env_vars.size == 0
+  saved = []
+  env_vars.each -> (name)
+    had = Env.key?(name)
+    saved.push([name, had, had ? Env.get(name) : nil])
+  proc = nil
+  begin
+    env_vars.each -> (name)
+      if env_val == nil
+        Env.delete(name)
+      else
+        Env.set(name, env_val)
+    proc = Process.spawn(argv)
+  ensure
+    saved.each -> (item)
+      if item[1]
+        Env.set(item[0], item[2])
+      else
+        Env.delete(item[0])
+  proc
 
 -> rung_say(s)
   return nil if RUNG_RT["quiet"]
@@ -49,6 +132,11 @@ RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
     "run_dir" => settings["run_dir"],
     "status" => "pending",
     "attempts" => 0,
+    "auth_attempts" => 0,
+    "auth" => "",
+    "auth_key_index" => -1,
+    "tried_keys" => [],
+    "failover_msg" => "",
     "reason" => "",
     "exit" => nil,
     "ms" => 0,
@@ -63,21 +151,29 @@ RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
   call
 
 # The shell script for one attempt (saved as cmd.sh beside the answer).
+# API keys are never written into cmd.sh; they are passed via child env.
 -> rung_call_script(call)
   entry = call["entry"]
+  auth_flags = call["auth"] == "api" ? entry["api_flags"] : entry["fallback_flags"]
+  has_stage = call["stage"] != nil && call["stage"].size > 0
+  tools = has_stage ? entry["staged_tools"] : ""
   vars = {
     "prompt_file" => call["prompt_file"],
     "workdir" => call["workdir"],
     "answer_file" => call["answer_file"],
-    "timeout" => call["timeout"]
+    "timeout" => call["timeout"],
+    "auth_flags" => auth_flags == nil ? "" : auth_flags,
+    "tools" => tools == nil ? "" : tools
   }
   cmd = rung_render_command(entry, vars)
   inner = "/bin/sh -c " + rung_shq(cmd)
   if !rung_blank?(call["guard"])
     secs = call["timeout"] + 120
     inner = rung_shq(call["guard"]) + " " + entry["guard_mem_mb"].to_s + " " + secs.to_s + " " + inner
+  alabel = rung_auth_label(call)
+  ainfo = alabel == "" ? "" : ", auth " + alabel
   s = "#!/bin/sh\n"
-  s = s + "# rung: " + call["kind"] + " call to " + entry["name"] + " (timeout " + call["timeout"].to_s + " s)\n"
+  s = s + "# rung: " + call["kind"] + " call to " + entry["name"] + " (timeout " + call["timeout"].to_s + " s" + ainfo + ")\n"
   s = s + "cd " + rung_shq(call["workdir"]) + " || exit 97\n"
   s = s + "exec " + inner + " < /dev/null > " + rung_shq(call["stdout_file"]) + " 2> " + rung_shq(call["log_file"]) + "\n"
   s
@@ -100,6 +196,7 @@ RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
 
 -> rung_start_attempt(call)
   call["attempts"] = call["attempts"] + 1
+  call["auth_attempts"] = call["auth_attempts"] + 1
   n = call["attempts"]
   # keep the previous attempt's output for diagnosis
   if n > 1
@@ -115,8 +212,22 @@ RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
   call["killed_at"] = nil
   call["started"] = rung_ms
   call["status"] = "running"
+  env_vars = nil
+  env_val = nil
+  touch_env = false
+  auth = rung_auth_for(call["entry"]["provider"])
+  if auth != nil && call["auth"] == "api"
+    idx = call["auth_key_index"]
+    rung_uniq_push(call["tried_keys"], idx)
+    env_vars = auth["envs"]
+    env_val = auth["keys"][idx]
+    touch_env = true
+  elsif auth != nil && call["auth"] == "subscription"
+    env_vars = auth["envs"]
+    env_val = nil
+    touch_env = true
   begin
-    call["process"] = Process.spawn(["/bin/sh", call["dir"] + "/cmd.sh"])
+    call["process"] = rung_spawn_with_envs(["/bin/sh", call["dir"] + "/cmd.sh"], env_vars, env_val, touch_env)
   rescue e
     call["process"] = nil
     call["status"] = "failed"
@@ -141,16 +252,16 @@ RUNG_RT = {"running" => [], "quiet" => false, "exhausted" => {}}
 #   rate limited  a transient 429 / too many requests / overloaded: retried
 #   model unavailable  retired or unknown: not retried, skipped for the run
 #   not signed in not retried
-RUNG_SIGNIN_WORDS = ["not signed in", "not logged in", "please log in", "please sign in", "please run /login", "login required", "unauthorized", "invalid api key", "authentication failed"]
-RUNG_QUOTA_WORDS = ["usage limit", "weekly limit", "daily limit", "monthly limit", "session limit", "hourly limit", "hit your limit", "limit reached", "quota", "out of credits", "insufficient credits", "usage credits", "upgrade for higher limits"]
+RUNG_SIGNIN_WORDS = ["not signed in", "not logged in", "please log in", "please sign in", "please run /login", "login required", "unauthorized", "invalid api key", "incorrect api key", "invalid x-api-key", "authentication failed", "authentication_error"]
+RUNG_QUOTA_WORDS = ["usage limit", "weekly limit", "daily limit", "monthly limit", "session limit", "hourly limit", "hit your limit", "limit reached", "spending limit", "hard limit", "monthly budget", "billing_hard_limit_reached", "quota", "insufficient_quota", "out of credits", "insufficient credits", "no monthly credits", "usage credits", "credit balance", "purchase credits", "budget exceeded", "out of extra usage", "upgrade for higher limits"]
 RUNG_RATE_WORDS = ["rate limit", "rate-limit", "ratelimit", "too many requests", "resource_exhausted", "overloaded", "429", "try again later"]
 RUNG_GONE_WORDS = ["was retired", "model not found", "no such model", "does not exist", "not_found_error", "unknown model", "invalid model"]
 # Lines CLIs print on every run that say nothing about why one failed.
-RUNG_NOISE_WORDS = ["doesn't recognize the model", "claude-code:unrecognized_model", "claude_code_auto_compact_window", "error: exit status"]
+RUNG_NOISE_WORDS = ["doesn't recognize the model", "claude-code:unrecognized_model", "claude_code_auto_compact_window", "claude.ai connectors are disabled", "error: exit status"]
 # Stricter lists for a short answer on exit 0: a CLI that prints its refusal
 # as the answer (a real answer may well mention "429" or "quota").
-RUNG_SIGNIN_ANSWER_WORDS = ["not signed in", "not logged in", "please log in", "please sign in", "please run /login"]
-RUNG_QUOTA_ANSWER_WORDS = ["usage limit", "weekly limit", "daily limit", "monthly limit", "session limit", "hit your limit", "limit reached"]
+RUNG_SIGNIN_ANSWER_WORDS = ["not signed in", "not logged in", "please log in", "please sign in", "please run /login", "invalid api key", "incorrect api key", "invalid x-api-key"]
+RUNG_QUOTA_ANSWER_WORDS = ["usage limit", "weekly limit", "daily limit", "monthly limit", "session limit", "hit your limit", "limit reached", "spending limit", "hard limit", "credit balance is too low", "out of credits", "insufficient credits", "no monthly credits", "out of extra usage"]
 RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
 
 # The first line of text that mentions one of the words, trimmed for a report.
@@ -243,6 +354,7 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
     "kind" => call["kind"],
     "model" => call["entry"]["name"],
     "provider" => call["entry"]["provider"],
+    "auth" => rung_auth_label(call),
     "status" => call["status"],
     "reason" => call["reason"],
     "failure" => call["status"] == "ok" ? "" : rung_failure_class(call["reason"]),
@@ -256,6 +368,31 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
   }
   rung_json_write(rung_call_meta_path(call), meta)
 
+# Move a failed API-key call to the next unexhausted key in the pool, or to
+# subscription fallback (with api_key_env unset). Returns true on failover.
+-> rung_try_api_failover(call, prov, auth, alabel, why, now)
+  next_idx = rung_next_api_key_index(prov, call["tried_keys"])
+  if next_idx >= 0
+    next_label = auth != nil && auth["keys"].size > 1 ? "api #" + (next_idx + 1).to_s : "api"
+    call["notes"].push(alabel + ": " + why + "; trying " + next_label)
+    call["failover_msg"] = alabel + " unavailable (" + why + "); trying " + next_label
+    call["auth"] = "api"
+    call["auth_key_index"] = next_idx
+    call["auth_attempts"] = 0
+    call["status"] = "pending"
+    call["not_before"] = now
+    return true
+  if auth != nil && auth["fallback"] == true
+    call["notes"].push(alabel + ": " + why + "; fell back to subscription")
+    call["failover_msg"] = alabel + " unavailable (" + why + "); falling back to subscription"
+    call["auth"] = "subscription"
+    call["auth_key_index"] = -1
+    call["auth_attempts"] = 0
+    call["status"] = "pending"
+    call["not_before"] = now
+    return true
+  false
+
 -> rung_finish_attempt(call, code, now)
   rung_release_slot(call)
   call["exit"] = code
@@ -268,7 +405,37 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
     rung_write_call_meta(call)
     return "done"
   call["reason"] = why
-  if rung_retryable?(why) && call["attempts"] <= call["retries"]
+  cls = rung_failure_class(why)
+  if call["auth"] == "api"
+    prov = call["entry"]["provider"]
+    auth = rung_auth_for(prov)
+    idx = call["auth_key_index"]
+    alabel = rung_auth_label(call)
+    if cls == "usage-limit" || cls == "signin"
+      if RUNG_RT["api_exhausted"][prov] == nil
+        RUNG_RT["api_exhausted"][prov] = {}
+      RUNG_RT["api_exhausted"][prov][idx.to_s] = why
+      return "failover" if rung_try_api_failover(call, prov, auth, alabel, why, now)
+      call["status"] = "failed"
+      rung_write_call_meta(call)
+      return "done"
+    if cls == "unavailable"
+      # model ID may exist on subscription even if unavailable on this API key
+      return "failover" if rung_try_api_failover(call, prov, auth, alabel, why, now)
+      call["status"] = "failed"
+      rung_write_call_meta(call)
+      return "done"
+    if rung_retryable?(why) && call["auth_attempts"] <= call["retries"]
+      call["status"] = "pending"
+      call["not_before"] = now + call["retry_wait"] * 1000
+      call["notes"].push("attempt " + call["attempts"].to_s + ": " + why)
+      return "retry"
+    if cls == "rate-limited"
+      return "failover" if rung_try_api_failover(call, prov, auth, alabel, why, now)
+    call["status"] = "failed"
+    rung_write_call_meta(call)
+    return "done"
+  if rung_retryable?(why) && call["auth_attempts"] <= call["retries"]
     call["status"] = "pending"
     call["not_before"] = now + call["retry_wait"] * 1000
     call["notes"].push("attempt " + call["attempts"].to_s + ": " + why)
@@ -386,15 +553,24 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
             c["waiting"] = true
       if ready
         c["waiting"] = false
-        rung_start_attempt(c)
-        if c["status"] == "failed"
+        if !rung_prepare_call_auth(c)
           rung_release_slot(c)
           rung_write_call_meta(c)
           rung_say("    " + c["label"] + ": " + c["reason"])
         else
-          extra = c["attempts"] > 1 ? " (attempt " + c["attempts"].to_s + ")" : ""
-          rung_say("    " + c["label"] + ": started" + extra)
-          running.push(c)
+          rung_start_attempt(c)
+          if c["status"] == "failed"
+            rung_release_slot(c)
+            rung_write_call_meta(c)
+            rung_say("    " + c["label"] + ": " + c["reason"])
+          else
+            alabel = rung_auth_label(c)
+            tags = []
+            tags.push(alabel) if alabel != ""
+            tags.push("attempt " + c["attempts"].to_s) if c["attempts"] > 1
+            extra = tags.size > 0 ? " (" + tags.join(", ") + ")" : ""
+            rung_say("    " + c["label"] + ": started" + extra)
+            running.push(c)
       else
         still.push(c)
     pending = still
@@ -412,11 +588,16 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
         keep.push(c)
       else
         what = rung_finish_attempt(c, r, now)
-        if what == "retry"
-          rung_say("    " + c["label"] + ": " + c["reason"] + "; retry " + c["attempts"].to_s + "/" + c["retries"].to_s + " in " + c["retry_wait"].to_s + " s")
+        if what == "failover"
+          rung_say("    " + c["label"] + ": " + c["failover_msg"])
+          pending.push(c)
+        elsif what == "retry"
+          rung_say("    " + c["label"] + ": " + c["reason"] + "; retry " + c["auth_attempts"].to_s + "/" + c["retries"].to_s + " in " + c["retry_wait"].to_s + " s")
           pending.push(c)
         elsif c["status"] == "ok"
-          rung_say("    " + c["label"] + ": ok (" + rung_secs(c["ms"]) + ")")
+          alabel = rung_auth_label(c)
+          via = alabel == "" ? "" : ", " + alabel
+          rung_say("    " + c["label"] + ": ok (" + rung_secs(c["ms"]) + via + ")")
         else
           rung_say("    " + c["label"] + ": failed, " + c["reason"] + " (" + c["attempts"].to_s + " attempt" + (c["attempts"] == 1 ? "" : "s") + ")")
     running = keep
@@ -430,13 +611,21 @@ RUNG_RATE_ANSWER_WORDS = ["rate limit", "too many requests"]
 
 # Run shell checks concurrently, each with a time limit; returns exit codes
 # (nil when it timed out). The commands are registry text, never model text.
--> rung_run_checks(cmds, limit_ms)
+# envs is an optional array parallel to cmds of [env_vars_array, env_val] or nil.
+-> rung_run_checks(cmds, limit_ms, envs = nil)
   procs = []
-  cmds.each -> (c)
+  ci = 0
+  while ci < cmds.size
+    c = cmds[ci]
     if rung_blank?(c)
       procs.push(nil)
     else
-      procs.push(Process.spawn(["/bin/sh", "-c", "exec >/dev/null 2>&1 </dev/null; " + c]))
+      ev = envs != nil && ci < envs.size ? envs[ci] : nil
+      if ev != nil
+        procs.push(rung_spawn_with_envs(["/bin/sh", "-c", "exec >/dev/null 2>&1 </dev/null; " + c], ev[0], ev[1], true))
+      else
+        procs.push(Process.spawn(["/bin/sh", "-c", "exec >/dev/null 2>&1 </dev/null; " + c]))
+    ci += 1
   codes = []
   procs.each -> (p)
     codes.push(nil)

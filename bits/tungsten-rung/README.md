@@ -88,10 +88,17 @@ The built-in registry matches the standing ladder, with read-only modes on:
 | `agy` | `agy -p "$(cat {prompt_file})" --model gemini-4-argon-high --print-timeout {timeout}s` | stdout |
 | `grok` | `grok --prompt-file {prompt_file} -m grok-4.7 --reasoning-effort high --permission-mode dontAsk --no-subagents` | stdout |
 | `carbon` | `agy -p "$(cat {prompt_file})" --model gemini-4-carbon-high --print-timeout {timeout}s` | stdout |
-| `fable` | `claude -p --model claude-fable-5-2 --effort high --permission-mode plan < {prompt_file}` | stdout |
+| `fable` | `claude {auth_flags} -p --model claude-fable-5-2 --effort high --permission-mode plan … --tools {tools} < {prompt_file}` | stdout |
 | `muse` | `muse exec --model muse-wonder-full-1.0 --reasoning-effort xhigh --workspace {workdir} --prompt-file {prompt_file}` | stdout |
-| `claude` | `claude -p --permission-mode plan < {prompt_file}` | stdout |
+| `claude` | `claude {auth_flags} -p --permission-mode plan … --tools {tools} < {prompt_file}` | stdout |
 | `ollama:<model>` | `ollama launch claude --model <model>:cloud -- -p --permission-mode plan < {prompt_file}` | stdout |
+
+Claude and Fable run with `--no-session-persistence`, `--disable-slash-commands`,
+`--exclude-dynamic-system-prompt-sections`, and `--tools` restricted to
+`Read,Glob,Grep` when files are staged (or `""` when no files are staged) to
+avoid prompt-overhead bloat; API-key calls also pass `--bare` (skipping hooks,
+plugins, CLAUDE.md discovery, and keychain auth), while subscription fallback
+calls pass `--strict-mcp-config`.
 
 To change or add models, put entries in `~/.config/rung/models.toml` (or pass
 `--config`). The file is merged over the built-ins key by key:
@@ -110,16 +117,69 @@ command = 'llm -m local-model < {prompt_file}'
 timeout = 600
 check = 'llm models'               # exit 0 means "signed in" for rung models
 
+[providers.claude]
+api_key_env = "ANTHROPIC_API_KEY"  # built-in default for claude (covers claude & fable)
+api_credits_first = true           # try API keys in order before subscription login
+api_fallback = true                # unset api_key_env(s) and fall back when all keys run out
+api_keys = ["sk-ant-...", "sk-ant-..."]
+# or: api_key_file = "~/.config/rung/anthropic.key"  (one key per line)
+
+[providers.codex]
+api_key_envs = ["CODEX_API_KEY", "OPENAI_API_KEY"]  # built-in default for codex
+api_keys = ["sk-proj-..."]
+
 [providers.ollama]
 concurrency = 3                    # at most three ollama calls at once
 shared = true                      # ... counted across every rung on the machine
 ```
 
+### API credits first & key pools
+
+When `[providers.<name>]` has `api_key_env` and one or more keys (via `api_keys`,
+`api_key`, `api_key_file`, `api_key_files`, or an inherited environment variable),
+rung tries the keys in order first. If a key hits a credit, monthly/usage limit,
+or invalid-key error, rung marks that key exhausted for the rest of the run and
+immediately moves to the next key in the pool. Once every key in the pool is
+exhausted (and `api_fallback = true`), rung unsets `api_key_env` for the child
+process and falls back to the CLI's subscription login.
+
+Keys are kept in memory only and injected into each child's environment at spawn
+time; they are never written to `rung.json`, `cmd.sh`, or `rung config` output.
+When you pass a project registry with `-c` (such as
+`~/videos/tools/rung/models.toml`) that does not set `builtins = false`, rung
+automatically layers `~/.config/rung/models.toml` underneath it so shared
+registries inherit your local API key pools without storing secrets in shared
+directories.
+
+### 50%-off API batches (`rung batch`)
+
+For single-shot text jobs that do not need local tool execution (blind
+translation checks, pre-production sensitivity reviews, script audits across
+multiple films), `rung batch` submits jobs directly to Anthropic
+(`/v1/messages/batches`) or OpenAI (`/v1/batches` via `/v1/responses`) at 50%
+off standard API pricing, using the same key pools and automatic failover:
+
+```sh
+# Submit prompt files (staged files are inlined automatically)
+rung batch submit --provider claude --model claude-opus-5-5 -o review/batch1 task1.md task2.md
+rung batch submit --provider codex --model gpt-6.1-sol --effort high --jobs jobs.json -o review/batch2 --wait
+
+# Check status or fetch later (survives restarts via manifest.json)
+rung batch status review/batch1
+rung batch fetch review/batch1
+```
+
+`--jobs FILE` takes a JSON array of `{"key", "out", "prompt" | "prompt_file",
+"system", "files"}` objects (Anthropic `system` blocks are marked ephemeral for
+prompt caching on top of the 50% batch discount). `--dry-run` builds the exact
+request payload and `manifest.json` without hitting the network.
+
 The placeholders are `{prompt_file}`, `{workdir}`, `{answer_file}`, `{model}` (an
-`ollama:*`-style name without its prefix) and `{timeout}`. Paths are substituted
-shell-quoted. `answer = "file"` means the command writes `{answer_file}` itself.
-Otherwise the answer is the command's stdout. A top-level `builtins = false` drops
-the built-in models, which is useful for test registries.
+`ollama:*`-style name without its prefix), `{timeout}`, `{auth_flags}`, and
+`{tools}`. Paths and `{tools}` are substituted shell-quoted. `answer = "file"`
+means the command writes `{answer_file}` itself. Otherwise the answer is the
+command's stdout. A top-level `builtins = false` drops the built-in models,
+which is useful for test registries.
 
 ## Parallel steps
 

@@ -333,10 +333,17 @@
     s[k] = extra[k]
   rung_json_write(run_dir + "/status.json", s)
 
-# Run (or continue) the ladder in run_dir. overrides: max_rounds.
+-> rung_load_auth_registry(m, explicit)
+  cfg = explicit
+  if rung_blank?(cfg) && m != nil && !rung_blank?(m["config"])
+    cfg = m["config"] if File.file?(m["config"])
+  rung_load_registry(cfg)["registry"]
+
+# Run (or continue) the ladder in run_dir. overrides: max_rounds, config.
 # Returns {"stop" => reason, "rounds" => n, "steps" => [...]}.
 -> rung_run_ladder(run_dir, overrides)
   m = rung_load_manifest(run_dir)
+  rung_reset_run_state(rung_load_auth_registry(m, rung_opt(overrides, "config")))
   mr = rung_opt(overrides, "max_rounds")
   if mr != nil
     m["max_rounds"] = rung_int(mr, "max_rounds")
@@ -415,6 +422,7 @@
 # anything, and describe the plan. `rung --resume RUN` then runs it.
 -> rung_dry_run(run_dir)
   m = rung_load_manifest(run_dir)
+  rung_reset_run_state(rung_load_auth_registry(m, nil))
   task = File.read(run_dir + "/task.md")
   group = m["ladder"][0]
   sdir = rung_step_dir(run_dir, 1, 1, group)
@@ -437,13 +445,18 @@
   names = rung_ladder_models(m["ladder"])
   names.each -> (n)
     e = m["entries"][n]
-    out.push("- " + n + ": timeout " + e["timeout"].to_s + " s, provider " + e["provider"] + " (" + e["concurrency"].to_s + " at a time), answer on " + e["answer"])
+    auth = rung_auth_for(e["provider"])
+    auth_text = auth == nil ? "" : ", api credits first (" + rung_provider_auth_summary(auth) + ")"
+    out.push("- " + n + ": timeout " + e["timeout"].to_s + " s, provider " + e["provider"] + " (" + e["concurrency"].to_s + " at a time), answer on " + e["answer"] + auth_text)
   ie = m["integrator_entry"]
-  out.push("- integrator " + ie["name"] + ": timeout " + ie["timeout"].to_s + " s")
+  iauth = rung_auth_for(ie["provider"])
+  iauth_text = iauth == nil ? "" : ", api credits first (" + rung_provider_auth_summary(iauth) + ")"
+  out.push("- integrator " + ie["name"] + ": timeout " + ie["timeout"].to_s + " s" + iauth_text)
   out.push("")
   out.push("## Round 1, step 1")
   out.push("")
   calls.each -> (c)
+    rung_prepare_call_auth(c)
     rung_make_workdir(run_dir, m["staged"], c["workdir"])
     rung_write(c["dir"] + "/cmd.sh", rung_call_script(c))
     out.push("- " + c["label"] + ": prompt " + c["prompt_file"] + ", script " + c["dir"] + "/cmd.sh")
@@ -531,7 +544,8 @@
   steps.each -> (s)
     s["calls"].each -> (c)
       c["notes"].each -> (n)
-        problems.push("- round " + s["round"].to_s + ", step " + s["slot"].to_s + ", " + c["model"] + ": " + n + " (retried)")
+        suffix = n.starts_with?("attempt ") ? " (retried)" : ""
+        problems.push("- round " + s["round"].to_s + ", step " + s["slot"].to_s + ", " + c["model"] + ": " + n + suffix)
       if c["status"] != "ok"
         cls = rung_failure_class(c["reason"])
         until_when = (cls == "usage-limit" || cls == "unavailable") ? "skipped for the rest of this run" : "skipped this round"

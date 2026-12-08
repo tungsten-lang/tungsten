@@ -1,0 +1,52 @@
+-- The velocity loop of an oscillatory metric addition (corrugation): the covariance closure of its periodic corrector and the
+-- density of the shifted turn loop.  Added 2026-12-08 from the OpenAI-family ladder 333, round 6 (smooth isometric immersions
+-- of closed surfaces into R^4: the preprint's eq:covariance-solve, eq:covariance-positive and the turn loop of its
+-- velocity-loop section).  Companion of second_form (corrugation.* there: Gram identity, three conditions, leading metric).
+--
+-- covariance_pointwise: for V in a plane with |V|² = R², any m and h₁ = r₀ + (V − v)·m/R², W = (V h₁ − m)/R² has
+--   V·W = r₀ − v·m/R² at every point, so Π(V·W) = Π r₀ (Π removes the mean).
+-- covariance_mean: with ⟨V⟩ = v and Σ = ⟨(V − v) ⊗ (V − v)⟩, linearity of the mean gives ⟨V h₁⟩ = ⟨V r₀⟩ + Σm/R²; if m solves
+--   (Id − Σ/R²) m = ⟨V r₀⟩ then ⟨V h₁⟩ = m, i.e. ⟨W⟩ = (⟨V h₁⟩ − m)/R² = 0.
+-- covariance_form, covariance_pointwise_bound: for a unit q, R²⟨(Id − Σ/R²)q, q⟩ = ⟨R² − (q·V)²⟩ + (q·v)² with (q·V)² ≤ R²
+--   pointwise, so Id − Σ/R² is positive semidefinite.
+-- shifted_density_mean: the turn loop α = h + A cos t keeps its mean J₀(A) with the density 1 + c₁ cos t + c₂ cos 2t,
+--   c₁ = −J₀ sin h/J₁, c₂ = J₀(1 − cos h)/J₂: (J₀ − c₂J₂ + i c₁J₁)e^{ih} = J₀ (the Bessel averages are classical).
+
+import arith
+
++ corrugation.covariance_pointwise (V1 V2 v1 v2 m1 m2 r0 R : ℝ) (hR : R ≠ 0) (hV : V1 * V1 + V2 * V2 = R * R) :
+    V1 * ((V1 * (r0 + ((V1 - v1) * m1 + (V2 - v2) * m2) / (R * R)) - m1) / (R * R)) +
+    V2 * ((V2 * (r0 + ((V1 - v1) * m1 + (V2 - v2) * m2) / (R * R)) - m2) / (R * R)) =
+    r0 - (v1 * m1 + v2 * m2) / (R * R)
+  field_simp
+  linear_combination (r0 * (R * R) + ((V1 - v1) * m1 + (V2 - v2) * m2)) * (R * R) * hV
+
++ corrugation.covariance_mean (b1 b2 s11 s12 s22 m1 m2 R q1 q2 : ℝ)
+    (a1 : q1 = b1 + (s11 * m1 + s12 * m2) / (R * R)) (a2 : q2 = b2 + (s12 * m1 + s22 * m2) / (R * R))
+    (hm1 : m1 - (s11 * m1 + s12 * m2) / (R * R) = b1) (hm2 : m2 - (s12 * m1 + s22 * m2) / (R * R) = b2) :
+    q1 = m1 ∧ q2 = m2
+  constructor
+  · linarith
+  · linarith
+
++ corrugation.covariance_form (R s qv : ℝ) (hR : R ≠ 0) :
+    R * R * (1 - (s - qv * qv) / (R * R)) = (R * R - s) + qv * qv
+  field_simp
+
++ corrugation.covariance_pointwise_bound (q1 q2 V1 V2 R : ℝ) (hq : q1 * q1 + q2 * q2 = 1) (hV : V1 * V1 + V2 * V2 = R * R) :
+    (q1 * V1 + q2 * V2) * (q1 * V1 + q2 * V2) ≤ R * R
+  have h0 : (q1 * V1 + q2 * V2) * (q1 * V1 + q2 * V2) + (q1 * V2 - q2 * V1) * (q1 * V2 - q2 * V1) =
+      (q1 * q1 + q2 * q2) * (V1 * V1 + V2 * V2) := by ring
+  rw [hq, hV] at h0
+  have h2 : 0 ≤ (q1 * V2 - q2 * V1) * (q1 * V2 - q2 * V1) := by nlinarith [sq_nonneg.real (q1 * V2 - q2 * V1)]
+  linarith
+
++ corrugation.shifted_density_mean (J0 J1 J2 c s : ℝ) (h1 : J1 ≠ 0) (h2 : J2 ≠ 0) (hcs : c * c + s * s = 1) :
+    (J0 - (J0 * (1 - c) / J2) * J2) * c - ((-(J0 * s) / J1) * J1) * s = J0 ∧
+    (J0 - (J0 * (1 - c) / J2) * J2) * s + ((-(J0 * s) / J1) * J1) * c = 0
+  have e2 : (J0 * (1 - c) / J2) * J2 = J0 * (1 - c) := by field_simp
+  have e1 : (-(J0 * s) / J1) * J1 = -(J0 * s) := by field_simp
+  rw [e2, e1]
+  constructor
+  · linear_combination J0 * hcs
+  · ring

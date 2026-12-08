@@ -566,3 +566,84 @@
 
   -> .lambertw(x)
     Special.lambert_w(x)
+
+  # ---- Bessel J_n of integer order, and the inverse of J0 on its first arc ----
+  # (added 2026-12-08 from the OpenAI-family ladder 333, where the corrugation loop's arc A solves J0(A) = |v|/R0)
+  #
+  # bessel_jn: Miller's backward recurrence J_{k-1} = (2k/x) J_k − J_{k+1}, normalised by J0 + 2(J2 + J4 + …) = 1.
+  # Relative accuracy about 1e-15 for |x| ≤ 1000 and any integer n (J_{−n} = (−1)^n J_n, J_n(−x) = (−1)^n J_n(x)).
+  # Unlike the rational fits .j0/.j1 above, it is accurate on the whole axis.
+
+  -> .bessel_jn(n, x)
+    nn = n
+    sg = ~1.0
+    if nn < 0
+      nn = 0 - nn
+      if nn % 2 == 1
+        sg = ~0.0 - sg
+    ax = x
+    if ax < ~0.0
+      ax = ~0.0 - ax
+      if nn % 2 == 1
+        sg = ~0.0 - sg
+    if ax == ~0.0
+      return nn == 0 ? sg : ~0.0
+    top = nn
+    if ax > top
+      top = ax.to_i
+    m = 2 * ((top + 20 + Math.sqrt(~40.0 * (top + 1)).to_i) / 2)
+    jp = ~0.0
+    jc = ~1.0e-30
+    total = ~0.0
+    want = ~0.0
+    k = m
+    while k > 0
+      jm = (~2.0 * k / ax) * jc - jp
+      jp = jc
+      jc = jm
+      if k - 1 == nn
+        want = jc
+      if (k - 1) % 2 == 0 && k - 1 > 0
+        total = total + ~2.0 * jc
+      if jc > ~1.0e250 || jc < ~-1.0e250
+        jc = jc * ~1.0e-250
+        jp = jp * ~1.0e-250
+        total = total * ~1.0e-250
+        want = want * ~1.0e-250
+      k -= 1
+    total = total + jc
+    if nn == 0
+      want = jc
+    sg * want / total
+
+  # the first positive zero of J0
+  -> .bessel_j0_zero1
+    ~2.404825557695773
+
+  # bessel_j0_inverse(y), 0 ≤ y ≤ 1: the A in [0, j0,1] with J0(A) = y (J0 decreases there from 1 to 0).
+  # Newton from 2√(1 − y) (J0(A) = 1 − A²/4 + …), kept inside the bracket by bisection.
+  -> .bessel_j0_inverse(y)
+    return ~0.0 if y >= ~1.0
+    zero = Special.bessel_j0_zero1
+    return zero if y <= ~0.0
+    lo = ~0.0
+    hi = zero
+    a = ~2.0 * Math.sqrt(~1.0 - y)
+    a = ~0.5 * zero if a >= zero
+    iterations = 0
+    while iterations < 100
+      f = Special.bessel_jn(0, a) - y
+      if f > ~0.0
+        lo = a
+      else
+        hi = a
+      d = ~0.0 - Special.bessel_jn(1, a)
+      step = d == ~0.0 ? ~0.0 : f / d
+      cand = a - step
+      cand = ~0.5 * (lo + hi) if d == ~0.0 || cand <= lo || cand >= hi
+      error = cand - a
+      error = ~0.0 - error if error < ~0.0
+      a = cand
+      return a if error <= ~1.0e-15 * (~1.0 + a)
+      iterations += 1
+    a

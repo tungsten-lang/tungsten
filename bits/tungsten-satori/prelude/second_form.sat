@@ -1,0 +1,148 @@
+-- Second fundamental form of a surface in R^4 in a normal frame adapted to B(∂y, ∂y), and the pointwise algebra of an
+-- oscillatory metric addition (corrugation).  Added 2026-12-08 from the OpenAI-family ladder 333 (smooth isometric immersions
+-- of closed surfaces into R^4); the family files import this module.
+--
+-- second_form.*: orthonormal normal frame (n*, m*) with B_yy = (S, 0), B_xy = (D, N), B_xx = (b, L).  Gauss in this frame is
+--   S b − D² − N² = k  (k = K det g).  Consequences: the n*-part of B is definite iff k + N² > 0 (pure_direction_n); for a mixed
+--   and a pure vector at two slopes, Z − P = (t_l − t_i)(D + S t_i, N); the symbol determinant of B on a line of normal
+--   frames with B_yy·n = 0 is ≤ −u₁²(κ b₂ − q²); and the crossing invariant of a unit Â.
+-- corrugation.*: the Gram identity det Gram(αY + βC + V, Y, C) = |V|² det Gram(Y, C) for V ⊥ Y, C (the three pointwise
+--   corrector conditions are solvable), and the leading-metric identities of a loop V on |V|² = |v|² + a² in span(Y, C)^⊥.
+
+-> second_form.dot4 (a1 a2 a3 a4 b1 b2 b3 b4 : ℝ) : ℝ := a1 * b1 + a2 * b2 + a3 * b3 + a4 * b4
+
+-- ---------------------------------------------------------------- the exact second form ----
+-- Gauss fixes the n*-component of B_xx: S b = k + D² + N², so S b − D² = k + N²
++ second_form.gauss_n_component (S D N b k : ℝ) (hk : S * b - D * D - N * N = k) : S * b - D * D = k + N * N
+  linarith
+
+-- the n*-component of B(u, u), u = u_x ∂x + u_y ∂y:  S <B(u, u), n*> = (D u_x + S u_y)² + (k + N²) u_x²
++ second_form.pure_direction_n (S D N b k ux uy : ℝ) (hk : S * b - D * D - N * N = k) :
+    S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) = (D * ux + S * uy) * (D * ux + S * uy) + (k + N * N) * (ux * ux)
+  have hb : S * b = k + D * D + N * N := by linarith
+  have e : S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) = (S * b) * (ux * ux) + 2 * S * D * ux * uy + S * S * uy * uy := by ring
+  rw [e, hb]
+  ring
+
+-- so if S > 0 and k + N² > 0, every pure vector with u_x ≠ 0 has a positive n*-component
++ second_form.pure_direction_n_pos (S D N b k ux uy : ℝ) (hk : S * b - D * D - N * N = k) (hS : 0 < S) (hq : 0 < k + N * N)
+    (hu : 0 < ux * ux) : 0 < b * ux * ux + 2 * D * ux * uy + S * uy * uy
+  have e := second_form.pure_direction_n S D N b k ux uy hk
+  have h1 : 0 ≤ (D * ux + S * uy) * (D * ux + S * uy) := by nlinarith
+  have h2 : 0 < (k + N * N) * (ux * ux) := by nlinarith
+  have h3 : 0 < S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) := by linarith
+  nlinarith
+
+-- mixed minus pure at slopes t_i, t_l (u = ∂x + t ∂y): Z − P_i = (t_l − t_i)(D + S t_i, N), componentwise
++ second_form.mixed_pure_difference_n (S D b ti tl : ℝ) :
+    (b + D * (ti + tl) + S * ti * tl) - (b + 2 * D * ti + S * ti * ti) = (tl - ti) * (D + S * ti)
+  ring
++ second_form.mixed_pure_difference_m (N L ti tl : ℝ) : (L + N * (ti + tl)) - (L + 2 * N * ti) = (tl - ti) * N
+  ring
+
+-- the symbol determinant of B on the normal frame (n, m) with B_yy·n = 0: B_xx = (u0, b2), B_xy = (u1, q), B_yy = (0, κ)
+--   D = (u1 κ)(u0 q − b2 u1) − ¼(u0 κ)² = −¼(κ u0 − 2 q u1)² − u1²(κ b2 − q²)
++ second_form.symbol_det (u0 u1 b2 q ka : ℝ) :
+    (u1 * ka - q * 0) * (u0 * q - b2 * u1) - (1 / 4) * ((u0 * ka - b2 * 0) * (u0 * ka - b2 * 0)) =
+      0 - (1 / 4) * ((ka * u0 - 2 * q * u1) * (ka * u0 - 2 * q * u1)) - u1 * u1 * (ka * b2 - q * q)
+  ring
+-- hence D ≤ −u1²(κ b2 − q²), with equality at κ u0 = 2 q u1: D changes sign along u0 iff u1 ≠ 0 and κ b2 − q² < 0
++ second_form.symbol_det_le (u0 u1 b2 q ka : ℝ) :
+    (u1 * ka - q * 0) * (u0 * q - b2 * u1) - (1 / 4) * ((u0 * ka - b2 * 0) * (u0 * ka - b2 * 0)) ≤ 0 - u1 * u1 * (ka * b2 - q * q)
+  rw [second_form.symbol_det u0 u1 b2 q ka]
+  nlinarith
+
+-- the crossing invariant: normal plane R², Â = (c1, c2) a unit vector, Z = (z1, z2), g = <A_i, A_l>; Gauss K|Y_i ∧ Y_l|² = g − |Z|²
+--   Q = <Z, Â>² + K|Y_i ∧ Y_l|² = <A_i, A_l> − |Z − <Z, Â>Â|²
++ second_form.crossing_invariant (z1 z2 c1 c2 g : ℝ) (hc : c1 * c1 + c2 * c2 = 1) :
+    (z1 * c1 + z2 * c2) * (z1 * c1 + z2 * c2) + (g - (z1 * z1 + z2 * z2)) =
+    g - ((z1 - (z1 * c1 + z2 * c2) * c1) * (z1 - (z1 * c1 + z2 * c2) * c1) + (z2 - (z1 * c1 + z2 * c2) * c2) * (z2 - (z1 * c1 + z2 * c2) * c2))
+  have e : (z1 - (z1 * c1 + z2 * c2) * c1) * (z1 - (z1 * c1 + z2 * c2) * c1) + (z2 - (z1 * c1 + z2 * c2) * c2) * (z2 - (z1 * c1 + z2 * c2) * c2) =
+      (z1 * z1 + z2 * z2) - (z1 * c1 + z2 * c2) * (z1 * c1 + z2 * c2) * (2 - (c1 * c1 + c2 * c2)) := by ring
+  rw [hc] at e
+  linarith
+
+-- ---------------------------------------------------------------- the Gram identity of the corrector conditions ----
+-> corrugation.gram3 (xx xy xc yy yc cc : ℝ) : ℝ := xx * (yy * cc - yc * yc) - xy * (xy * cc - yc * xc) + xc * (xy * yc - yy * xc)
+
+-- with the dot products as variables: X·X, X·Y, X·C for X = αY + βC + V, V ⊥ Y, V ⊥ C
++ corrugation.gram_core (al be yy yc cc vy vc vv : ℝ) (hy : vy = 0) (hc : vc = 0) :
+    corrugation.gram3 (al * al * yy + 2 * al * be * yc + be * be * cc + 2 * al * vy + 2 * be * vc + vv) (al * yy + be * yc + vy)
+      (al * yc + be * cc + vc) yy yc cc = vv * (yy * cc - yc * yc)
+  rw [hy, hc]
+  unfold corrugation.gram3
+  ring
+
++ corrugation.dot_xx (al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 : ℝ) :
+    second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4)
+      (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) =
+    al * al * second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4 + 2 * al * be * second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4 +
+      be * be * second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4 + 2 * al * second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4 +
+      2 * be * second_form.dot4 v1 v2 v3 v4 c1 c2 c3 c4 + second_form.dot4 v1 v2 v3 v4 v1 v2 v3 v4
+  unfold second_form.dot4
+  ring
++ corrugation.dot_xy (al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 : ℝ) :
+    second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) y1 y2 y3 y4 =
+    al * second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4 + be * second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4 + second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4
+  unfold second_form.dot4
+  ring
++ corrugation.dot_xc (al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 : ℝ) :
+    second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) c1 c2 c3 c4 =
+    al * second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4 + be * second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4 + second_form.dot4 v1 v2 v3 v4 c1 c2 c3 c4
+  unfold second_form.dot4
+  ring
+
+-- in components: det Gram(X, Y, C) = |V|² det Gram(Y, C) when V ⊥ Y, V ⊥ C
++ corrugation.three_conditions_gram (al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 : ℝ)
+    (hy : second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4 = 0) (hc : second_form.dot4 v1 v2 v3 v4 c1 c2 c3 c4 = 0) :
+    corrugation.gram3 (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4)
+        (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4))
+      (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) y1 y2 y3 y4)
+      (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) c1 c2 c3 c4)
+      (second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4) (second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4) (second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4) =
+    second_form.dot4 v1 v2 v3 v4 v1 v2 v3 v4 * (second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4 * second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4 -
+      second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4 * second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4)
+  rw [corrugation.dot_xx al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4, corrugation.dot_xy al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4,
+    corrugation.dot_xc al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4]
+  exact corrugation.gram_core al be (second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4) (second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4) (second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4) (second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4) (second_form.dot4 v1 v2 v3 v4 c1 c2 c3 c4) (second_form.dot4 v1 v2 v3 v4 v1 v2 v3 v4) hy hc
+
+-- ---------------------------------------------------------------- the leading metric of a loop ----
+-- G_x = u + v with v the part in P = span(Y, C)^⊥; replacing v by V ∈ P with |V|² = |v|² + a² adds exactly a²dx² and keeps X·Y
++ corrugation.leading_xx (u1 u2 u3 u4 v1 v2 v3 v4 w1 w2 w3 w4 a : ℝ)
+    (huv : second_form.dot4 u1 u2 u3 u4 v1 v2 v3 v4 = 0) (huw : second_form.dot4 u1 u2 u3 u4 w1 w2 w3 w4 = 0)
+    (hr : second_form.dot4 w1 w2 w3 w4 w1 w2 w3 w4 = second_form.dot4 v1 v2 v3 v4 v1 v2 v3 v4 + a * a) :
+    second_form.dot4 (u1 + w1) (u2 + w2) (u3 + w3) (u4 + w4) (u1 + w1) (u2 + w2) (u3 + w3) (u4 + w4) =
+    second_form.dot4 (u1 + v1) (u2 + v2) (u3 + v3) (u4 + v4) (u1 + v1) (u2 + v2) (u3 + v3) (u4 + v4) + a * a
+  unfold second_form.dot4
+  unfold second_form.dot4 at huv
+  unfold second_form.dot4 at huw
+  unfold second_form.dot4 at hr
+  have e1 : (u1 + w1) * (u1 + w1) + (u2 + w2) * (u2 + w2) + (u3 + w3) * (u3 + w3) + (u4 + w4) * (u4 + w4) =
+      (u1 * u1 + u2 * u2 + u3 * u3 + u4 * u4) + 2 * (u1 * w1 + u2 * w2 + u3 * w3 + u4 * w4) + (w1 * w1 + w2 * w2 + w3 * w3 + w4 * w4) := by ring
+  have e2 : (u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2) + (u3 + v3) * (u3 + v3) + (u4 + v4) * (u4 + v4) =
+      (u1 * u1 + u2 * u2 + u3 * u3 + u4 * u4) + 2 * (u1 * v1 + u2 * v2 + u3 * v3 + u4 * v4) + (v1 * v1 + v2 * v2 + v3 * v3 + v4 * v4) := by ring
+  linarith
++ corrugation.leading_xy (u1 u2 u3 u4 v1 v2 v3 v4 w1 w2 w3 w4 y1 y2 y3 y4 : ℝ)
+    (hv : second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4 = 0) (hw : second_form.dot4 w1 w2 w3 w4 y1 y2 y3 y4 = 0) :
+    second_form.dot4 (u1 + w1) (u2 + w2) (u3 + w3) (u4 + w4) y1 y2 y3 y4 = second_form.dot4 (u1 + v1) (u2 + v2) (u3 + v3) (u4 + v4) y1 y2 y3 y4
+  unfold second_form.dot4
+  unfold second_form.dot4 at hv
+  unfold second_form.dot4 at hw
+  have e1 : (u1 + w1) * y1 + (u2 + w2) * y2 + (u3 + w3) * y3 + (u4 + w4) * y4 =
+      (u1 * y1 + u2 * y2 + u3 * y3 + u4 * y4) + (w1 * y1 + w2 * y2 + w3 * y3 + w4 * y4) := by ring
+  have e2 : (u1 + v1) * y1 + (u2 + v2) * y2 + (u3 + v3) * y3 + (u4 + v4) * y4 =
+      (u1 * y1 + u2 * y2 + u3 * y3 + u4 * y4) + (v1 * y1 + v2 * y2 + v3 * y3 + v4 * y4) := by ring
+  linarith
+
+-- so the three pointwise conditions (X·Ψ, Y·Ψ, C·Ψ prescribed) are solvable whenever V ≠ 0 and Y, C are independent
++ corrugation.three_conditions_solvable (al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 : ℝ)
+    (hy : second_form.dot4 v1 v2 v3 v4 y1 y2 y3 y4 = 0) (hc : second_form.dot4 v1 v2 v3 v4 c1 c2 c3 c4 = 0)
+    (hv : 0 < second_form.dot4 v1 v2 v3 v4 v1 v2 v3 v4)
+    (hyc : 0 < second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4 * second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4 - second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4 * second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4) :
+    0 < corrugation.gram3 (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4)
+        (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4))
+      (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) y1 y2 y3 y4)
+      (second_form.dot4 (al * y1 + be * c1 + v1) (al * y2 + be * c2 + v2) (al * y3 + be * c3 + v3) (al * y4 + be * c4 + v4) c1 c2 c3 c4)
+      (second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4) (second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4) (second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4)
+  rw [corrugation.three_conditions_gram al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 hy hc]
+  nlinarith

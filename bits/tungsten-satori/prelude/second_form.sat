@@ -146,3 +146,25 @@
       (second_form.dot4 y1 y2 y3 y4 y1 y2 y3 y4) (second_form.dot4 y1 y2 y3 y4 c1 c2 c3 c4) (second_form.dot4 c1 c2 c3 c4 c1 c2 c3 c4)
   rw [corrugation.three_conditions_gram al be y1 y2 y3 y4 c1 c2 c3 c4 v1 v2 v3 v4 hy hc]
   nlinarith
+
+-- (round 6 of the 333 ladder) definiteness without u_x ≠ 0: once S > 0 and k + N² > 0, every nonzero u = (u_x, u_y) has a
+-- positive n*-component of B(u, u) (the step from the preprint's eq:opposite-ray-failure to eq:disk-ray-avoidance at a turn).
+-- With w = D u_x + S u_y and q = k + N², the three-square certificate (Cayley–Hamilton for [[D² + q, DS], [DS, S²]]) is
+--   (D² + S² + q)(w² + q u_x²) = (D w + q u_x)² + (S w)² + q S² (u_x² + u_y²);
+-- so ⟨B(u, u), n*⟩ ≥ q S |u|² / (D² + S² + q).
++ second_form.pure_direction_n_definite (S D N b k ux uy : ℝ) (hk : S * b - D * D - N * N = k) (hS : 0 < S)
+    (hq : 0 < k + N * N) (hu : 0 < ux * ux + uy * uy) : 0 < b * ux * ux + 2 * D * ux * uy + S * uy * uy
+  have e := second_form.pure_direction_n S D N b k ux uy hk
+  have id : (D * D + S * S + (k + N * N)) * ((D * ux + S * uy) * (D * ux + S * uy) + (k + N * N) * (ux * ux)) =
+      (D * (D * ux + S * uy) + (k + N * N) * ux) * (D * (D * ux + S * uy) + (k + N * N) * ux) +
+      (S * (D * ux + S * uy)) * (S * (D * ux + S * uy)) + (k + N * N) * (S * S) * (ux * ux + uy * uy) := by ring
+  have h1 : 0 ≤ (D * (D * ux + S * uy) + (k + N * N) * ux) * (D * (D * ux + S * uy) + (k + N * N) * ux) := by nlinarith
+  have h2 : 0 ≤ (S * (D * ux + S * uy)) * (S * (D * ux + S * uy)) := by nlinarith
+  have hS2 : 0 < S * S := by nlinarith
+  have hqS : 0 < (k + N * N) * (S * S) := by nlinarith
+  have h3 : 0 < (k + N * N) * (S * S) * (ux * ux + uy * uy) := by nlinarith
+  have hD : 0 ≤ D * D := by nlinarith
+  have hM0 : 0 < D * D + S * S + (k + N * N) := by linarith
+  have hP : 0 < (D * ux + S * uy) * (D * ux + S * uy) + (k + N * N) * (ux * ux) := by nlinarith
+  have hQ : 0 < S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) := by linarith
+  nlinarith

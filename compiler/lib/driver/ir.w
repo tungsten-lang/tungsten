@@ -250,6 +250,132 @@ driver_probe_memo = {}
 -> tls_requested?
   env("TLS") != nil || env("TUNGSTEN_TLS") != nil
 
+# ---- OpenSSL for a TLS=1 build: one version, found one way ----
+#
+# A TLS=1 program is linked against libssl and libcrypto, which its runtime
+# slice (core/runtime/tls_openssl.w) calls directly. Which OpenSSL that is
+# gets decided here and nowhere else in the compiler; the parts of the
+# toolchain written in shell or Ruby ask `bin/commands/toolchain.sh openssl`,
+# the same rule, and scripts/test-tls-openssl.sh keeps the two in step.
+#
+# The rule (the first that holds; OpenSSL 4 before OpenSSL 3, nothing older):
+#   1. TUNGSTEN_TLS_LDFLAGS (with TUNGSTEN_TLS_CFLAGS): explicit link flags,
+#      used as given;
+#   2. TUNGSTEN_TLS_PREFIX: an install prefix, which must hold OpenSSL 3 or 4;
+#   3. pkg-config's `openssl`, when it is version 4 or newer;
+#   4. Homebrew's openssl@4;
+#   5. pkg-config's `openssl`, when it is version 3;
+#   6. Homebrew's openssl@3;
+#   7. /usr, when its headers say version 3 or newer.
+# With none of them the compile fails: a TLS build never falls back to the
+# stub. core/crypto/openssl.w, which loads libcrypto at run time, takes the
+# libcrypto a TLS build already linked, so one process never holds two majors.
+
+# "4.1.1" from <prefix>/include/openssl/opensslv.h; "" when it cannot be read.
+-> openssl_prefix_version(prefix)
+  text = read_file(prefix + "/include/openssl/opensslv.h")
+  return "" if text == nil
+  out = ""
+  names = ["OPENSSL_VERSION_MAJOR", "OPENSSL_VERSION_MINOR", "OPENSSL_VERSION_PATCH"]
+  ni = 0
+  while ni < names.size()
+    at = text.index("define " + names[ni] + " ")
+    return "" if at == nil
+    pos = at + 8 + names[ni].size()
+    while pos < text.size() && text.byte_at(pos) == 32
+      pos += 1
+    digits = ""
+    while pos < text.size() && text.byte_at(pos) >= 48 && text.byte_at(pos) <= 57
+      digits = digits + text.slice(pos, 1)
+      pos += 1
+    return "" if digits == ""
+    out = ni == 0 ? digits : out + "." + digits
+    ni += 1
+  out
+
+-> openssl_version_major(version)
+  dot = version.index(".")
+  head = dot == nil ? version : version.slice(0, dot)
+  head == "" ? 0 : head.to_i()
+
+# The directory of <prefix> that holds libssl; "" when there is none.
+-> openssl_prefix_libdir(prefix)
+  dirs = ["/lib", "/lib64"]
+  di = 0
+  while di < dirs.size()
+    d = prefix + dirs[di]
+    if file?(d + "/libssl.dylib") || file?(d + "/libssl.so") || file?(d + "/libssl.a")
+      return d
+    di += 1
+  ""
+
+# The record for an install prefix, or nil when it holds no OpenSSL 3+.
+-> openssl_prefix_record(source, prefix)
+  return nil if prefix == nil || prefix == ""
+  version = openssl_prefix_version(prefix)
+  return nil if openssl_version_major(version) < 3
+  libdir = openssl_prefix_libdir(prefix)
+  if prefix == "/usr"
+    # The system's own: on the default search paths, wherever its libdir is.
+    return { source: source, prefix: prefix, version: version, libdir: libdir, cflags: "", ldflags: "-lssl -lcrypto" }
+  return nil if libdir == ""
+  { source: source, prefix: prefix, version: version, libdir: libdir, cflags: "-I" + prefix + "/include", ldflags: "-L" + libdir + " -lssl -lcrypto" }
+
+-> openssl_pkg_config_record
+  memo = driver_probe_memo[:openssl_pkg_config]
+  if memo != nil
+    return memo == false ? nil : memo
+  rec = nil
+  out = capture("pkg-config --modversion openssl 2>/dev/null && pkg-config --variable=prefix openssl && pkg-config --variable=libdir openssl && pkg-config --cflags openssl && pkg-config --libs openssl")
+  lines = out.split("\n")
+  if lines.size() >= 5 && openssl_version_major(lines[0].strip()) >= 3 && lines[4].strip() != ""
+    rec = { source: "pkg-config", prefix: lines[1].strip(), version: lines[0].strip(), libdir: lines[2].strip(), cflags: lines[3].strip(), ldflags: lines[4].strip() }
+  driver_probe_memo[:openssl_pkg_config] = rec == nil ? false : rec
+  rec
+
+-> openssl_homebrew_record(formula)
+  brew = driver_homebrew_prefix("")
+  return nil if brew == ""
+  openssl_prefix_record("Homebrew " + formula, brew + "/opt/" + formula)
+
+-> openssl_lookup
+  memo = driver_probe_memo[:openssl]
+  return memo if memo != nil
+  rec = nil
+  explicit = env("TUNGSTEN_TLS_LDFLAGS")
+  pinned = env("TUNGSTEN_TLS_PREFIX")
+  if explicit != nil && explicit != ""
+    cf = env("TUNGSTEN_TLS_CFLAGS")
+    libdir = ""
+    toks = explicit.split(" ")
+    ti = 0
+    while ti < toks.size() && libdir == ""
+      if toks[ti].starts_with?("-L") && toks[ti].size() > 2
+        libdir = toks[ti].slice(2, toks[ti].size() - 2)
+      ti += 1
+    version = libdir == "" ? "" : openssl_prefix_version(libdir + "/..")
+    rec = { source: "TUNGSTEN_TLS_LDFLAGS", prefix: "", version: version, libdir: libdir, cflags: cf == nil ? "" : cf, ldflags: explicit }
+  elsif pinned != nil && pinned != ""
+    rec = openssl_prefix_record("TUNGSTEN_TLS_PREFIX", pinned)
+    if rec == nil
+      raise "TLS requested, but TUNGSTEN_TLS_PREFIX=" + pinned + " holds no OpenSSL 3 or 4 (it needs include/openssl/opensslv.h and lib/libssl)"
+  else
+    pc = openssl_pkg_config_record()
+    if pc != nil && openssl_version_major(pc[:version]) >= 4
+      rec = pc
+    if rec == nil
+      rec = openssl_homebrew_record("openssl@4")
+    if rec == nil && pc != nil
+      rec = pc
+    if rec == nil
+      rec = openssl_homebrew_record("openssl@3")
+    if rec == nil
+      rec = openssl_prefix_record("/usr", "/usr")
+    if rec == nil
+      raise "TLS requested, but no OpenSSL 4 or 3 was found (tried pkg-config openssl, Homebrew openssl@4 and openssl@3, /usr): install one (brew install openssl@4) or set TUNGSTEN_TLS_PREFIX"
+  driver_probe_memo[:openssl] = rec
+  rec
+
 -> tls_cflags
   return "" if !tls_requested?()
   if cross_target != ""
@@ -257,18 +383,8 @@ driver_probe_memo = {}
     if flags == nil || flags == ""
       raise "TLS cross-compilation requires TUNGSTEN_CROSS_TLS_CFLAGS"
     return flags + " -DTUNGSTEN_TLS"
-  cached = env("TUNGSTEN_TLS_CFLAGS")
-  if cached != nil && cached != ""
-    return cached + " -DTUNGSTEN_TLS"
-  flags = capture("pkg-config --cflags openssl 2>/dev/null").strip()
-  if flags != ""
-    return flags + " -DTUNGSTEN_TLS"
-  prefix = driver_homebrew_prefix("openssl@3")
-  if prefix != "" && file?(prefix + "/include/openssl/ssl.h")
-    return "-I" + prefix + "/include -DTUNGSTEN_TLS"
-  if file?("/usr/include/openssl/ssl.h")
-    return "-DTUNGSTEN_TLS"
-  raise "TLS requested but OpenSSL headers were not found"
+  flags = openssl_lookup()[:cflags]
+  flags == "" ? "-DTUNGSTEN_TLS" : flags + " -DTUNGSTEN_TLS"
 
 -> tls_ldflags
   return "" if !tls_requested?()
@@ -277,16 +393,7 @@ driver_probe_memo = {}
     if flags == nil || flags == ""
       raise "TLS cross-compilation requires TUNGSTEN_CROSS_TLS_LDFLAGS"
     return flags
-  cached = env("TUNGSTEN_TLS_LDFLAGS")
-  if cached != nil && cached != ""
-    return cached
-  flags = capture("pkg-config --libs openssl 2>/dev/null").strip()
-  if flags != ""
-    return flags
-  prefix = driver_homebrew_prefix("openssl@3")
-  if prefix != "" && file?(prefix + "/lib/libssl.dylib")
-    return "-L" + prefix + "/lib -lssl -lcrypto"
-  "-lssl -lcrypto"
+  openssl_lookup()[:ldflags]
 
 # mimalloc for compiled binaries — OPT-IN via TUNGSTEN_MIMALLOC=1. The
 # runtime is malloc-heavy and mimalloc measured -15.5% on new_string /

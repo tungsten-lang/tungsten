@@ -321,9 +321,30 @@
   owner_root = compiler_image_owner_root()
   owner_root != nil && owner_root != "" && file?(owner_root + "/core/runtime/program_slice.w")
 
+# The runtime slice a program is built on: core/runtime/program_slice_tls.w
+# (OpenSSL TLS, core/runtime/tls_openssl.w) for a TLS=1 build, otherwise
+# core/runtime/program_slice.w (the TLS stub). Cinder applies the same rule
+# (cinder_native_rt_slice); both name a TLS archive `runtime-w-…-tls-…`.
+-> native_w_runtime_slice
+  tls_requested?() ? "core/runtime/program_slice_tls.w" : "core/runtime/program_slice.w"
+
+# A TLS=1 link must never get the stub. An archive this toolchain built says
+# which slice it is in its name; one handed in from outside is read for the
+# OpenSSL calls the TLS slice makes. Returns the reason it cannot be used,
+# or nil.
+-> tls_runtime_archive_problem(archive)
+  return nil if !tls_requested?() || archive == nil || archive == ""
+  name = archive.split("/").last()
+  return nil if name.starts_with?("runtime-w-") && name.index("-tls-") != nil
+  bytes = read_file(archive)
+  return nil if bytes != nil && bytes.index("SSL_CTX_new") != nil
+  "TLS requested, but the runtime archive " + archive + " was built without TLS (its TLS entry points are the stub)"
+
 -> native_w_runtime_archive_for_clang(verbose = false)
   owner_root = compiler_image_owner_root()
   return nil if owner_root == nil || owner_root == ""
+  slice = native_w_runtime_slice()
+  return nil if !file?(owner_root + "/" + slice)
   cinder_bin = cinder_executable_path()
   exe = runtime_identity() == "compiled-runtime" ? ccall("w_executable_path") : nil
   if cinder_bin != nil && cross_target == ""
@@ -347,6 +368,8 @@
   wfiles = wfiles.sort()
   sig = StringBuffer(wfiles.size() * 48 + 256)
   sig << "runtime-w-clang-v2|"
+  if tls_requested?()
+    sig << "tls|"
   sig << cross_target
   sig << "|"
   sig << host_c_compiler()
@@ -362,7 +385,7 @@
     sig << u64_hex(fd)
     sig << "\n"
     wi += 1
-  ar_path = cache_dir + "/runtime-w-clang-" + wyhash64_hex_string(sig.to_s()) + ".a"
+  ar_path = cache_dir + "/runtime-w-clang-" + (tls_requested?() ? "tls-" : "") + wyhash64_hex_string(sig.to_s()) + ".a"
   return ar_path if file?(ar_path)
   if verbose
     << "Building pure-Tungsten runtime archive for clang (one-time)..."
@@ -374,7 +397,7 @@
   un_env = ""
   if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(owner_root + "/data/unit_names.txt")
     un_env = "TUNGSTEN_UNIT_NAMES=" + dev_runtime_shell_quote(owner_root + "/data/unit_names.txt") + " "
-  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
+  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " " + slice + " --out " + dev_runtime_shell_quote(tmp_o)
   if system(emit_cmd) != true || !file?(tmp_ll)
     ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
     return nil
@@ -438,6 +461,11 @@
   # scripts/test-compile-profiles.sh pins the flags of each profile.
   use_cinder = cinder_backend_selected?()
   use_native_w_rt = native_w_runtime_available?()
+  # An explicit --runtime archive, before either backend is given it.
+  tls_problem = tls_runtime_archive_problem(runtime_objs)
+  if tls_problem != nil
+    ccall("w_eputs", tls_problem)
+    return false
   cinder_lto = (release_mode || explicit_lto || full_lto) && !no_lto && use_cinder
   doing_lto = (release_mode || explicit_lto || full_lto) && !no_lto && !use_cinder && !use_native_w_rt
   full_runtime_lto = doing_lto
@@ -511,6 +539,17 @@
     if cross_target != ""
       cinder_cmd << " --target "
       cinder_cmd << dev_runtime_shell_quote(cross_target)
+    # A TLS=1 program's runtime slice calls OpenSSL: hand Cinder the libraries
+    # this driver's lookup chose (it raises here when there are none).
+    tlf_c = tls_ldflags()
+    if tlf_c != ""
+      tl_toks = tlf_c.split(" ")
+      tli = 0
+      while tli < tl_toks.size()
+        if tl_toks[tli] != ""
+          cinder_cmd << " "
+          cinder_cmd << dev_runtime_shell_quote(tl_toks[tli])
+        tli += 1
     cinder_cmd << " "
     cinder_cmd << dev_runtime_shell_quote(ll_path)
     cinder_cmd << " -o "
@@ -538,6 +577,10 @@
     runtime_objs = dev_runtime_archive(verbose, needs_zstd, needs_gc)
     if runtime_objs != nil
       store_entries.push(runtime_objs)
+  tls_problem = tls_runtime_archive_problem(runtime_objs)
+  if tls_problem != nil
+    ccall("w_eputs", tls_problem)
+    return false
   clang_opt = env("TUNGSTEN_CLANG_OPT")
   if clang_opt == nil || clang_opt == ""
     clang_opt = profile_opt_flag()
@@ -792,10 +835,11 @@
       clang_cmd << " "
       clang_cmd << h2lf
 
-    tlf = tls_ldflags
-    if tlf != ""
-      clang_cmd << " "
-      clang_cmd << tlf
+  # TLS=1: the TLS runtime slice (or the legacy C tls.c) calls OpenSSL.
+  tlf = tls_ldflags
+  if tlf != ""
+    clang_cmd << " "
+    clang_cmd << tlf
 
   if cross_target == ""
     mif = mimalloc_link_flags()

@@ -87,7 +87,7 @@ echo "    archive: $ARCHIVE"
 
 # ── 2. Compile-check env-gated network sources (no runtime exercise) ─────
 echo "==> Compile-checking env-gated network sources"
-openssl_prefix="$(tungsten_homebrew_prefix openssl@3 || true)"
+openssl_prefix="$(bash "$ROOT/bin/commands/toolchain.sh" openssl prefix 2>/dev/null || true)"
 nghttp2_prefix="$(tungsten_homebrew_prefix libnghttp2 || true)"
 if [[ -f "$openssl_prefix/include/openssl/ssl.h" ]]; then
   for src in tls.c http2.c http3.c; do

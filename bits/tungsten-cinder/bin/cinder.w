@@ -178,6 +178,17 @@ if cmd == "build-runtime"
 
 extra_link_args = extra_link_parts.join(" ")
 
+# A TLS=1 link is never given a runtime without TLS (the message says which).
+if cmd != "build-runtime" && !cinder_tls_archive_ok?(env("TUNGSTEN_RUNTIME_ARCHIVE"))
+  exit 1
+
+# A TLS=1 link calls OpenSSL from its runtime slice. The compiler passes the
+# libraries it looked up; a link given none gets the same lookup's answer.
+if cinder_tls_requested?() && !emit_obj && extra_link_args.index("-lssl") == nil
+  tls_link_args = cinder_tls_link_args(cinder_tungsten_root())
+  if tls_link_args != ""
+    extra_link_args = extra_link_args == "" ? tls_link_args : extra_link_args + " " + tls_link_args
+
 if in_paths.size() == 0
   if opt_cfg.print_passes
     << opt_cfg.summary()

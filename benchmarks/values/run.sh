@@ -16,7 +16,7 @@ OPENSSL_PREFIX=""
 TLS_FLAGS=""
 TLS_SRCS=("$RUNTIME_DIR/tls_stub.c")
 if [ -n "$TLS_ENABLED" ]; then
-  OPENSSL_PREFIX="$(brew --prefix openssl@3 2>/dev/null || true)"
+  OPENSSL_PREFIX="$(bash "$ROOT/bin/commands/toolchain.sh" openssl prefix 2>/dev/null || true)"
   if [ -n "$OPENSSL_PREFIX" ]; then
     TLS_FLAGS="-DTUNGSTEN_TLS -I$OPENSSL_PREFIX/include -L$OPENSSL_PREFIX/lib -lssl -lcrypto"
     TLS_SRCS+=("$RUNTIME_DIR/tls.c")

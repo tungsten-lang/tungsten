@@ -5,9 +5,15 @@
 # (`runtime-w-<digest>.a`) consumed by Cinder Direct Linker and `--clang`.
 #
 # All optional frameworks (Metal, AppKit, CoreGraphics, VideoToolbox,
-# AVFoundation, Accelerate, OpenBLAS, OpenSSL, zstd, nghttp2, libobjc) are
+# AVFoundation, Accelerate, OpenBLAS, zstd, nghttp2, libobjc) are
 # resolved lazily via `dlopen`/`dlsym`, so this runtime links cleanly against
 # only `libSystem` (macOS) or `libc`/`libm`/`libpthread`/`libdl` (Linux).
+#
+# TLS is the one exception. This slice carries ./tls_stub, whose entry points
+# raise "TLS: not compiled in". A TLS=1 build compiles program_slice_tls.w
+# instead: this list with ./tls_openssl for ./tls_stub, linked against
+# libssl and libcrypto. Keep the two lists identical but for that line
+# (scripts/test-runtime-sources.sh checks it).
 
 use ./sys
 use ./wvalue
@@ -24,6 +30,8 @@ use ./sched
 use ./os
 use ./terminal_input
 use ./net_tls_zstd
+use ./tls_stub
+use ./zstd_slab
 use ./bigint_rt
 use ./bigint_div_fft_gmp
 use ./numtheory_aks

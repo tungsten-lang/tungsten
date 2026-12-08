@@ -2,8 +2,10 @@
 # Verify the retired C runtime contract and the pure-Tungsten runtime slice:
 #   1. Zero stray `.c`/`.m` runtime sources exist in runtime/ outside runtime/sources.txt
 #      (and every listed file exists);
-#   2. Every `core/runtime/*.w` module (other than program_slice.w) is imported by
-#      `core/runtime/program_slice.w`;
+#   2. Every `core/runtime/*.w` module (other than the slices themselves) is imported by
+#      `core/runtime/program_slice.w`, or is `tls_openssl`, which `program_slice_tls.w`
+#      (the slice of a TLS=1 build) imports where program_slice.w imports `tls_stub`:
+#      the two slices' import lists differ in that one line and nothing else;
 #   3. `runtime/sources.sh` handles empty retired sets cleanly and rejects invalid usage;
 #   4. No build path keeps a hand-written list of retired C runtime sources;
 #   5. When `bin/tungsten-compiler` is built, compiling a program (`<< 7.prime?`)
@@ -34,7 +36,7 @@ pass "runtime/ matches runtime/sources.txt ($(wc -l <"$listed" | tr -d ' ') C/Ob
 # 2. Pure-Tungsten runtime slice coverage (`core/runtime/*.w`).
 SLICE="$ROOT/core/runtime/program_slice.w"
 [ -f "$SLICE" ] || fail "missing core/runtime/program_slice.w"
-(cd "$ROOT/core/runtime" && find . -maxdepth 1 -type f -name '*.w' ! -name 'program_slice.w' ! -name 'objc_ffi.w' -print) |
+(cd "$ROOT/core/runtime" && find . -maxdepth 1 -type f -name '*.w' ! -name 'program_slice.w' ! -name 'program_slice_tls.w' ! -name 'tls_openssl.w' ! -name 'objc_ffi.w' -print) |
   sed 's|^\./||; s|\.w$||' | LC_ALL=C sort -u >"$TMP/rt_w_tree"
 grep -E '^[[:space:]]*use[[:space:]]+' "$SLICE" |
   awk '{print $2}' | sed 's|^\./||' | LC_ALL=C sort -u >"$TMP/rt_w_used"
@@ -43,6 +45,23 @@ rt_missing="$(comm -23 "$TMP/rt_w_tree" "$TMP/rt_w_used" | tr '\n' ' ')"
 rt_stale="$(comm -13 "$TMP/rt_w_tree" "$TMP/rt_w_used" | tr '\n' ' ')"
 [ -z "$rt_stale" ] || fail "core/runtime/program_slice.w imports nonexistent modules: $rt_stale"
 pass "core/runtime/program_slice.w covers all $(wc -l <"$TMP/rt_w_tree" | tr -d ' ') pure-Tungsten runtime modules"
+
+# The TLS slice is the same list, in the same order, with tls_openssl for tls_stub.
+TLS_SLICE="$ROOT/core/runtime/program_slice_tls.w"
+[ -f "$TLS_SLICE" ] || fail "missing core/runtime/program_slice_tls.w"
+[ -f "$ROOT/core/runtime/tls_openssl.w" ] || fail "missing core/runtime/tls_openssl.w"
+grep -E '^[[:space:]]*use[[:space:]]+' "$SLICE" | sed 's|^use ./tls_stub$|use ./tls_openssl|' >"$TMP/slice_uses"
+grep -E '^[[:space:]]*use[[:space:]]+' "$TLS_SLICE" >"$TMP/tls_slice_uses"
+grep -q '^use ./tls_openssl$' "$TMP/tls_slice_uses" || fail "program_slice_tls.w does not import tls_openssl"
+cmp -s "$TMP/slice_uses" "$TMP/tls_slice_uses" ||
+  fail "program_slice_tls.w must be program_slice.w with ./tls_openssl for ./tls_stub: $(diff "$TMP/slice_uses" "$TMP/tls_slice_uses" | head -n 4 | tr '\n' ' ')"
+# Both define the same exported surface, so a caller links against either.
+for f in tls_stub tls_openssl; do
+  sed -n 's/^[[:space:]]*Tungsten\.export!("\([^"]*\)".*/\1/p' "$ROOT/core/runtime/$f.w" | grep -v '^__w_tls_' | LC_ALL=C sort -u >"$TMP/exports_$f"
+done
+cmp -s "$TMP/exports_tls_stub" "$TMP/exports_tls_openssl" ||
+  fail "tls_stub.w and tls_openssl.w export different entry points: $(diff "$TMP/exports_tls_stub" "$TMP/exports_tls_openssl" | grep '^[<>]' | tr '\n' ' ')"
+pass "program_slice_tls.w is program_slice.w with tls_openssl for tls_stub ($(wc -l <"$TMP/exports_tls_stub" | tr -d ' ') shared entry points)"
 
 # 3. Shell reader sanity.
 [ -z "$(sh "$SOURCES" darwin program event tls-stub)" ] || fail "expected empty C source list after migration"

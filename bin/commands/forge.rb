@@ -3,6 +3,7 @@ require "tmpdir"
 require "stringio"
 require "net/http"
 require "fileutils"
+require "shellwords"
 require File.join(ROOT, "implementations/ruby/lib/tungsten/system_dependencies")
 
 # ── Compile infrastructure (mirrors compile.rb) ──────────────────
@@ -35,21 +36,20 @@ def find_header(*paths)
   nil
 end
 
+# Which OpenSSL a TLS=1 build uses is one rule: bin/commands/toolchain.sh
+# openssl, the compiler's own lookup (compiler/lib/driver/ir.w) in shell.
+# It prints nothing and fails when there is none, and then so does this.
 TLS_ENABLED = ENV["TLS"] || ENV["TUNGSTEN_TLS"]
-OPENSSL_PREFIX = if TLS_ENABLED
-                   find_header(
-                     "/usr/include/openssl/ssl.h",
-                     Tungsten::SystemDependencies.brew_header("openssl@3", "openssl/ssl.h"),
-                   )
-                 end
-TLS_FLAGS = if TLS_ENABLED && OPENSSL_PREFIX
-              f = ["-DTUNGSTEN_TLS"]
-              f += ["-I#{OPENSSL_PREFIX}/include", "-L#{OPENSSL_PREFIX}/lib"] unless OPENSSL_PREFIX == "/usr"
-              f + ["-lssl", "-lcrypto"]
+TLS_FLAGS = if TLS_ENABLED
+              toolchain = File.expand_path("toolchain.sh", __dir__)
+              cflags = `bash #{Shellwords.escape(toolchain)} openssl cflags`
+              cflags_ok = $?.success?
+              ldflags = `bash #{Shellwords.escape(toolchain)} openssl ldflags`
+              raise "TLS requested but no OpenSSL 4 or 3 was found" unless cflags_ok && $?.success? && !ldflags.strip.empty?
+              ["-DTUNGSTEN_TLS", *cflags.split, *ldflags.split]
             else
               []
             end
-raise "TLS requested but OpenSSL headers were not found" if TLS_ENABLED && !OPENSSL_PREFIX
 
 HTTP2_ENABLED = ENV["HTTP2"] || ENV["TUNGSTEN_HTTP2"]
 NGHTTP2_PREFIX = if HTTP2_ENABLED

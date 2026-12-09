@@ -1,8 +1,9 @@
 -- 2D second-order PDE multiplier identities, sharp hyperbolic energy-flux bounds,
--- coercivity / Schur-complement margins, and 2x2 Darboux / Hessian algebraic identities.
+-- coercivity / Schur-complement margins, causal resolvent accretivity & drift symbols,
+-- weighted/asymmetric Young absorption, and 1D Chaplygin / 2x2 Darboux algebraic identities.
 --
 -- Harvested from OpenAI family 334 (smooth metric with no local isometric immersion in R^3,
--- ladder round 1, 2026-12-09). All declarations are family-independent and axiom-free
+-- ladder rounds 1–2, 2026-12-09). All declarations are family-independent and axiom-free
 -- (verified over the Satori kernel with oracle:ring / oracle:arith only).
 --
 -- Trust boundary on divergence identities: mixed_hyperbolic_div and elliptic_zero_order_div
@@ -170,3 +171,116 @@ import quadratic_form
     h22 * (h11 * a * a + 2 * h12 * a * b + h22 * b * b) =
       (h12 * a + h22 * b) * (h12 * a + h22 * b) + (h11 * h22 - h12 * h12) * a * a
   ring
+
+-- ---------------------------------------------------------------- 5. Causal resolvent accretivity & drift symbols ----
+
+-- Pointwise weighted accretivity identity for the 1D causal resolvent (1 + eps ∂_s) h = g
+-- against a weight w with derivative ws:
+--   w * g * h = w * h^2 + (eps/2) * (-ws) * h^2 + ∂_s((eps/2) * w * h^2).
++ pde_multiplier.causal_resolvent_accretivity_id (w ws h hs eps : ℝ) :
+    w * (h + eps * hs) * h =
+      w * h * h + (eps / 2) * (0 - ws) * h * h + (eps / 2) * (ws * h * h + 2 * w * h * hs)
+  ring
+
+-- Weighted accretivity / L^2(w) contraction lower bound for any nonincreasing weight (ws <= 0) and eps >= 0.
++ pde_multiplier.causal_resolvent_accretive_lower (w ws h hs eps : ℝ)
+    (hws : ws ≤ 0) (heps : 0 ≤ eps) :
+    w * h * h ≤ w * (h + eps * hs) * h - (eps / 2) * (ws * h * h + 2 * w * h * hs)
+  have h1 : 0 ≤ (eps / 2) * (0 - ws) := mul_nonneg.real (eps / 2) (0 - ws) (by linarith) (by linarith)
+  have h2 : 0 ≤ ((eps / 2) * (0 - ws)) * (h * h) := mul_nonneg.real ((eps / 2) * (0 - ws)) (h * h) h1 (sq_nonneg.real h)
+  have id := pde_multiplier.causal_resolvent_accretivity_id w ws h hs eps
+  have heq : (eps / 2) * (0 - ws) * h * h = ((eps / 2) * (0 - ws)) * (h * h) := by ring
+  linarith
+
+-- Exact Fourier-symbol drift identity for the second-order causal resolvent T_eps^2 = (1 + eps ∂_s)^{-2}:
+--   (l + 1/2) - 2 z^2 / (1 + z^2) = (l - 3/2) + 2 / (1 + z^2).
++ pde_multiplier.causal_resolvent2_drift_id (l z : ℝ) :
+    (l + 1 / 2) * (1 + z * z) - 2 * z * z = (l - 3 / 2) * (1 + z * z) + 2
+  ring
+
+-- Uniform frequency-independent drift lower bound for T_eps^2 at any induction order l >= l0.
++ pde_multiplier.causal_resolvent2_drift_floor (l l0 z : ℝ) (hl : l0 ≤ l) :
+    (l0 - 3 / 2) * (1 + z * z) + 2 ≤ (l + 1 / 2) * (1 + z * z) - 2 * z * z
+  have h1 : 0 ≤ (l - l0) * (z * z) := mul_nonneg.real (l - l0) (z * z) (by linarith) (sq_nonneg.real z)
+  have id := pde_multiplier.causal_resolvent2_drift_id l z
+  have hdiff : ((l - 3 / 2) * (1 + z * z) + 2) - ((l0 - 3 / 2) * (1 + z * z) + 2) =
+      (l - l0) + (l - l0) * (z * z) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 6. Localized Schur coercivity & weighted/asymmetric Young ----
+
+-- Denominator-free 2x2 Schur coercivity for a split cross-term J = J1 + J2 against a baseline floor
+-- plus a favorable negative-region margin (H0 / 2) * negA (used for localized tangential multipliers).
++ pde_multiplier.schur_localized_coercive (H0 T S0 J1 J2 c_floor negA : ℝ)
+    (hH0 : 0 ≤ H0) (hc : 0 ≤ c_floor) (hnegA : 0 ≤ negA) (hT : H0 ≤ 4 * T)
+    (hS : c_floor + (H0 / 2) * negA ≤ S0)
+    (hJ1 : 2 * J1 * J1 ≤ (c_floor / 2) * H0)
+    (hJ2 : 2 * J2 * J2 ≤ (H0 / 4) * (H0 * negA)) :
+    (c_floor / 2) * (4 * T) + (J1 + J2) * (J1 + J2) ≤ 4 * T * S0
+  have hjm : 0 ≤ (J1 - J2) * (J1 - J2) := sq_nonneg.real (J1 - J2)
+  have hHnA : 0 ≤ H0 * negA := mul_nonneg.real H0 negA hH0 hnegA
+  have hH2nA : 0 ≤ H0 * (H0 * negA) := mul_nonneg.real H0 (H0 * negA) hH0 hHnA
+  have hmid : (H0 / 2) * negA = (H0 * negA) / 2 := by ring
+  have hp1 : 0 ≤ (4 * T - H0) * (c_floor / 2 + (H0 / 2) * negA) :=
+    mul_nonneg.real (4 * T - H0) (c_floor / 2 + (H0 / 2) * negA) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (4 * T) * (S0 - c_floor - (H0 / 2) * negA) :=
+    mul_nonneg.real (4 * T) (S0 - c_floor - (H0 / 2) * negA) (by linarith) (by linarith)
+  have id : 4 * T * S0 - ((c_floor / 2) * (4 * T) + (J1 + J2) * (J1 + J2)) =
+      (4 * T) * (S0 - c_floor - (H0 / 2) * negA) +
+      (4 * T - H0) * (c_floor / 2 + (H0 / 2) * negA) +
+      ((c_floor / 2) * H0 - 2 * J1 * J1) +
+      ((H0 / 4) * (H0 * negA) - 2 * J2 * J2) +
+      (H0 * (H0 * negA)) / 4 +
+      (J1 - J2) * (J1 - J2) := by ring
+  linarith
+
+-- Denominator-free weighted source / nonlocal-drift Young absorption, valid even at weight zeros W = 0:
+--   -v * w * F <= (K_src / 2) * w^2 + (W / 2) * F^2  whenever v^2 <= K_src * W.
++ pde_multiplier.weighted_source_young_absorb (v W w F K_src : ℝ)
+    (hW : 0 ≤ W) (hK : 0 ≤ K_src) (hvw : v * v ≤ K_src * W) :
+    0 - v * w * F ≤ (K_src / 2) * w * w + (W / 2) * F * F
+  have q := quadratic_form.nonneg.real (K_src / 2) (v / 2) (W / 2) w F (by linarith) (by linarith) (by linarith)
+  have id : ((K_src / 2) * w * w + (W / 2) * F * F) - (0 - v * w * F) =
+      (K_src / 2) * w * w + 2 * (v / 2) * w * F + (W / 2) * F * F := by ring
+  linarith
+
+-- Asymmetric weighted Young inequality: -2 M x y <= P x^2 + Q y^2 whenever M^2 <= P Q (P, Q >= 0).
++ pde_multiplier.asym_young_absorb (M P Q x y : ℝ)
+    (hP : 0 ≤ P) (hQ : 0 ≤ Q) (hM : M * M ≤ P * Q) :
+    0 - 2 * M * x * y ≤ P * x * x + Q * y * y
+  have q := quadratic_form.nonneg.real P M Q x y hP hQ (by linarith)
+  have id : (P * x * x + Q * y * y) - (0 - 2 * M * x * y) = P * x * x + 2 * M * x * y + Q * y * y := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 7. 1D Chaplygin / Darboux p-system algebra ----
+
+-- Characteristic polynomial factorization for the 1D Chaplygin / Darboux p-system at K = -c^2 <= 0.
++ pde_multiplier.chaplygin_psystem_char_factor (h q c lam : ℝ) :
+    h * h * lam * lam + 2 * h * q * lam + (q * q - c * c) =
+      (h * lam + q - c) * (h * lam + q + c)
+  ring
+
+-- Elliptic impossibility: no real characteristic speeds exist when K > 0.
++ pde_multiplier.psystem_elliptic_no_real_char (h q K lam : ℝ) (hK : 0 < K) :
+    0 < h * h * lam * lam + 2 * h * q * lam + (q * q + K)
+  have hsq : 0 ≤ (h * lam + q) * (h * lam + q) := sq_nonneg.real (h * lam + q)
+  have id : h * h * lam * lam + 2 * h * q * lam + (q * q + K) =
+      (h * lam + q) * (h * lam + q) + K := by ring
+  linarith
+
+-- Algebraic density recovery (Rp - Rm) * h = 2 c from the exact Chaplygin Riemann invariants Rp, Rm.
++ pde_multiplier.chaplygin_riemann_recovery (h q c Rp Rm : ℝ)
+    (hRp : Rp * h = q + c) (hRm : Rm * h = q - c) :
+    (Rp - Rm) * h = 2 * c
+  have id : (Rp - Rm) * h = Rp * h - Rm * h := by ring
+  linarith
+
+-- Quantitative repulsive crest barrier: if hxx * hyy = KE <= -cbar < 0 with hxx >= 0 and hyy >= -Mth,
+-- then cbar <= Mth * hxx (forcing hxx strictly away from zero on any finite-H_thetatheta trajectory).
++ pde_multiplier.darboux_crest_barrier (hxx hyy KE cbar Mth : ℝ)
+    (hdet : hxx * hyy = KE) (hKE : KE ≤ 0 - cbar)
+    (hhxx : 0 ≤ hxx) (hhyy : 0 - Mth ≤ hyy) :
+    cbar ≤ Mth * hxx
+  have hp : 0 ≤ hxx * (hyy + Mth) := mul_nonneg.real hxx (hyy + Mth) hhxx (by linarith)
+  have id : hxx * (hyy + Mth) = hxx * hyy + Mth * hxx := by ring
+  linarith

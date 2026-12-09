@@ -31,3 +31,33 @@ import pde_multiplier
 + spec_margin_boundary (x y : ℝ) :
     (1 / 4) * (x * x + y * y) ≤ (1 / 4) * x * x + (1 / 4) * y * y + 0 * x * y
   exact pde_multiplier.quad_form_coercive_margin_le (1 / 4) (1 / 4) 0 (1 / 4) x y (by linarith) (by linarith) (by linarith)
+
+-- Causal resolvent accretivity at decreasing weight w = 1, ws = -6, eps = 1/10
++ spec_causal_resolvent_decreasing (h hs : ℝ) :
+    1 * h * h ≤ 1 * (h + (1 / 10) * hs) * h - ((1 / 10) / 2) * ((0 - 6) * h * h + 2 * 1 * h * hs)
+  exact pde_multiplier.causal_resolvent_accretive_lower 1 (0 - 6) h hs (1 / 10) (by linarith) (by linarith)
+
+-- Second-order causal resolvent T_eps^2 drift floor at l = 5 across all z
++ spec_resolvent2_drift_l5 (z : ℝ) :
+    (5 - 3 / 2) * (1 + z * z) + 2 ≤ (5 + 1 / 2) * (1 + z * z) - 2 * z * z
+  exact pde_multiplier.causal_resolvent2_drift_floor 5 5 z (by linarith)
+
+-- Localized Schur coercivity at concrete values H0 = 100, T = 30, S0 = 52, J1 = 2, J2 = 5, c_floor = 2, negA = 1
++ spec_schur_localized_concrete :
+    (2 / 2) * (4 * 30) + (2 + 5) * (2 + 5) ≤ 4 * 30 * 52
+  exact pde_multiplier.schur_localized_coercive 100 30 52 2 5 2 1 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- Weighted source Young absorption at edge zero W = 0, v = 0, K_src = 1
++ spec_weighted_source_at_zero (w F : ℝ) :
+    0 - 0 * w * F ≤ (1 / 2) * w * w + (0 / 2) * F * F
+  exact pde_multiplier.weighted_source_young_absorb 0 0 w F 1 (by linarith) (by linarith) (by linarith)
+
+-- Asymmetric weighted Young with M = 3, P = 36, Q = 1/4 (M^2 = 9 = P*Q)
++ spec_asym_young_tight (x y : ℝ) :
+    0 - 2 * 3 * x * y ≤ 36 * x * x + (1 / 4) * y * y
+  exact pde_multiplier.asym_young_absorb 3 36 (1 / 4) x y (by linarith) (by linarith) (by linarith)
+
+-- Repulsive crest barrier at K * E = -1, Mth = 2
++ spec_darboux_crest_barrier (hxx hyy : ℝ) (hdet : hxx * hyy = 0 - 1) (hhxx : 0 ≤ hxx) (hhyy : 0 - 2 ≤ hyy) :
+    1 ≤ 2 * hxx
+  exact pde_multiplier.darboux_crest_barrier hxx hyy (0 - 1) 1 2 hdet (by linarith) hhxx hhyy

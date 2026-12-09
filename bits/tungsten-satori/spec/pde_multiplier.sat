@@ -137,3 +137,95 @@ import pde_multiplier
   have hdisj : (0 : ℝ) ≤ (1 / 3 : ℝ) - 1 / 4 ∨ (1 / 3 : ℝ) + 1 / 4 ≤ 0 := by left; linarith
   have hiff := pde_multiplier.post_exit_fold_riemann_iff (1 / 4 : ℝ) (1 / 3 : ℝ) (by linarith)
   exact hiff.mpr hdisj
+
+
+-- Round 4 specs: Original-coordinate eq:pre-flow & causal difference-quotient algebra
+
+-- 1. div_D cancellation at concrete m = -1, Dm = 0, my = 5, qy = 2
++ spec_orig_div_D_cancel (vy Dv D2v dyDv : ℝ) :
+    (0 - 1) * vy * D2v - (0 * vy * Dv + (0 - 1) * (dyDv + 2 * vy) * Dv + (0 - 1) * vy * D2v - 2 * (0 - 1) * vy * Dv) +
+      ((5 / 2) * Dv * Dv + (0 - 1) * Dv * dyDv) = (5 / 2) * Dv * Dv - 0 * vy * Dv
+  exact pde_multiplier.orig_div_D_ibp_cancel (0 - 1) 0 5 2 vy Dv D2v dyDv (dyDv + 2 * vy) rfl
+
+-- 2. Full original-coordinate multiplier quadratic form specialized to Dm = 0, n = 0
++ spec_orig_multiplier_zero_n (Dv vy D2v dyDv vyy a ay qy B Ct m my : ℝ) :
+    (D2v + a * vyy + B * Dv + Ct * vy) * (m * vy + 0 * Dv) =
+      (0 * vy * Dv + m * (dyDv + qy * vy) * Dv + m * vy * D2v + (0 / 2) * Dv * Dv + 0 * Dv * D2v -
+        ((0 * 0 + a * 0) / 2) * vy * vy - a * 0 * vy * (dyDv + qy * vy) -
+        qy * (m * vy * Dv + (0 / 2) * Dv * Dv - (a * 0 / 2) * vy * vy)) +
+      ((0 - my / 2) * Dv * Dv - m * Dv * dyDv +
+        ((ay * m + a * my) / 2) * vy * vy + a * m * vy * vyy +
+        (ay * 0 + a * 0) * vy * Dv + a * 0 * vyy * Dv + a * 0 * vy * dyDv) +
+      ((my - 0 + qy * 0) / 2 + B * 0) * Dv * Dv +
+      (((0 - (ay * m + a * my)) + (0 * 0 + a * 0) + qy * a * 0) / 2 + Ct * m) * vy * vy +
+      ((0 - 0) + B * m - (ay * 0 + a * 0) + Ct * 0) * Dv * vy
+  exact pde_multiplier.orig_multiplier_quad_identity Dv vy D2v dyDv (dyDv + qy * vy) vyy a 0 ay qy B Ct m 0 my 0 0 0 rfl
+
+-- 3. Repaired I = 0 drift floor at K = 0 (transition boundary), l = 3
++ spec_orig_zero_I_drift_K0 (x q qy G Gx Gy W sy H0 eps kap C0 Ky : ℝ) :
+    ((0 - ((Ky * G + 0 * Gy) * (0 - W) + (0 * G) * (sy * H0 * W))) +
+        (((2 * kap * x - q * Ky) * G + 0 * (Gx - q * Gy)) * (eps * x * W) + (0 * G) * (eps * W)) +
+        qy * (0 * G) * (eps * x * W)) / 2 +
+      ((3 + 1) * G * Ky + 0 * C0) * (0 - W) =
+      W * ((3 + 1 / 2 + (1 / 2) * eps * q * x) * G * (0 - Ky) +
+        eps * kap * G * x * x - (1 / 2) * sy * H0 * 0 * G +
+        0 * ((1 / 2) * Gy + (1 / 2) * eps * ((Gx - q * Gy) * x + G) +
+          (1 / 2) * eps * qy * G * x - C0))
+  exact pde_multiplier.orig_zero_I_drift_floor x q qy G Gx Gy W sy H0 eps kap 3 C0 0 (2 * kap * x) Ky (0 * G) ((2 * kap * x - q * Ky) * G + 0 * (Gx - q * Gy)) (Ky * G + 0 * Gy) (0 - W) (sy * H0 * W) (eps * x * W) (eps * W) ((3 + 1) * G * Ky + 0 * C0) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+-- 4. D^2 (1 + eps d_y)^2 commutator + D q_yy divergence identity at concrete q = 1/2, qy = 2, qyy = 3, qxyy = 5, qyyy = 4
++ spec_comm_D_resolvent_sq (eps qxy Dqy vy vyy dyDv dyyDv D2v dyD2v dyyD2v : ℝ) :
+    (D2v + 2 * eps * (dyD2v + 2 * 2 * dyDv + (Dqy + 2 * 2) * vy) +
+        eps * eps * (dyyD2v + 4 * 2 * dyyDv + 2 * 3 * dyDv +
+          2 * (Dqy + 2 * 2 * 2) * vyy + ((5 - (1 / 2 : ℝ) * 4) + 3 * 2 * 3) * vy)) -
+      (D2v + 2 * eps * dyD2v + eps * eps * dyyD2v) =
+      4 * eps * (2 * dyDv + eps * (3 * dyDv + 2 * dyyDv)) -
+      2 * eps * eps * 3 * dyDv +
+      2 * eps * ((Dqy + 2 * 2) * vy + eps * (((5 - (1 / 2 : ℝ) * 4) + 2 * 3) * vy + (Dqy + 2 * 2) * vyy)) +
+      2 * eps * eps * (2 * 3 * vy + 2 * 2 * vyy) -
+      eps * eps * ((5 - (1 / 2 : ℝ) * 4) + 2 * 3) * vy ∧
+    (5 - (1 / 2 : ℝ) * 4) + 2 * 3 = (5 - 2 * 3 - (1 / 2 : ℝ) * 4) + 2 * 2 * 3
+  have h := pde_multiplier.comm_D_resolvent_poly_sq eps (1 / 2 : ℝ) 2 3 qxy 5 4 Dqy (5 - (1 / 2 : ℝ) * 4) (5 - 2 * 3 - (1 / 2 : ℝ) * 4) vy vyy dyDv dyyDv D2v dyD2v dyyD2v (dyD2v + 2 * 2 * dyDv + (Dqy + 2 * 2) * vy) (dyyD2v + 4 * 2 * dyyDv + 2 * 3 * dyDv + 2 * (Dqy + 2 * 2 * 2) * vyy + ((5 - (1 / 2 : ℝ) * 4) + 3 * 2 * 3) * vy) rfl rfl rfl rfl
+  exact ⟨h.1, h.2⟩
+
+-- 5. [D^2, a d_y^2] w rearrangement at concrete qy = 1, qyy = 2, atilde = 3, Datilde = 5, btilde = 7, Dbtilde = 11
++ spec_comm_J_delta_a_yy (wy wyy Dwy Dwyy : ℝ) :
+    (5 * wyy + 3 * Dwyy) + (11 * wy + 7 * Dwy) + 3 * (Dwyy - 2 * 1 * wyy - 2 * wy) + 7 * (Dwy - 1 * wy) =
+      2 * (5 * wyy + 3 * Dwyy) + (11 * wy + 7 * Dwy) - (5 + 2 * 3 * 1) * wyy -
+        (3 * 2 + 7 * 1) * wy + 7 * Dwy
+  exact pde_multiplier.comm_J_delta_D_a_yy 1 2 3 5 7 11 wy wyy Dwy Dwyy (5 * wyy + 3 * Dwyy) (11 * wy + 7 * Dwy) rfl rfl
+
+-- 6. Weighted T_eps contraction at W = 2, Wy = -5, eps = 1/10
++ spec_weighted_T_eps_contraction (g gy : ℝ) :
+    2 * g * g + 2 * ((g + (1 / 10) * gy) - g) * ((g + (1 / 10) * gy) - g) + (1 / 10) * ((0 - 5) * g * g + 2 * 2 * g * gy) ≤ 2 * (g + (1 / 10) * gy) * (g + (1 / 10) * gy) ∧
+    2 * g * g + (1 / 10) * ((0 - 5) * g * g + 2 * 2 * g * gy) ≤ 2 * (g + (1 / 10) * gy) * (g + (1 / 10) * gy) ∧
+    2 * ((g + (1 / 10) * gy) - g) * ((g + (1 / 10) * gy) - g) + (1 / 10) * ((0 - 5) * g * g + 2 * 2 * g * gy) ≤ 2 * (g + (1 / 10) * gy) * (g + (1 / 10) * gy)
+  exact pde_multiplier.weighted_T_eps_contraction 2 (0 - 5) (g + (1 / 10) * gy) g gy (1 / 10) (by linarith) (by linarith) (by linarith) rfl
+
+-- 7. Weighted T_h phi accretivity at W = 2, Wy = -4, phi = 3, phiy = 1, Lphi = 2, h = 1/5
++ spec_weighted_T_h_phi_accretivity (psi psiy : ℝ) :
+    2 * 3 * psi * psi - ((1 / 5) / 2) * 2 * 2 * psi * psi ≤
+      2 * 3 * (psi + (1 / 5) * psiy) * psi - ((1 / 5) / 2) * ((0 - 4) * 3 * psi * psi + 2 * 1 * psi * psi + 2 * 2 * 3 * psi * psiy)
+  exact pde_multiplier.weighted_T_h_phi_accretivity 2 (0 - 4) 3 1 2 (1 / 5) (psi + (1 / 5) * psiy) psi psiy (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) rfl
+
+-- 8. Exact nested cancellation in [I - T_h, D^2] f
++ spec_comm_diff_quotient_D_sq (T_qyDu T_qyTqyAf T_Dqy_u T_qy2_u : ℝ) :
+    (0 - T_qyDu + T_qyTqyAf) + (0 - T_Dqy_u - T_qyDu + T_qy2_u - T_qyTqyAf) =
+      0 - 2 * T_qyDu + (T_qy2_u - T_Dqy_u)
+  exact pde_multiplier.comm_diff_quotient_D_sq_cancel (0 - T_qyDu + T_qyTqyAf) (0 - T_Dqy_u - T_qyDu + T_qy2_u - T_qyTqyAf) T_qyDu T_qyTqyAf T_Dqy_u T_qy2_u rfl rfl
+
+-- 9. Stage 1 Schur coercivity & Option 2 circular-K_0 margin at l = 3, T = 16, S0 = 3/2, Jbound = 4, x2 = 99/100
++ spec_stage1_schur_and_opt2 (J u v : ℝ) (hJ1 : 0 - 4 ≤ J) (hJ2 : J ≤ 4) :
+    ((3 / 2 : ℝ) / 2) * v * v ≤ 16 * u * u + (3 / 2 : ℝ) * v * v + J * u * v ∧
+    (7 / 100 : ℝ) * (3 + 1) < ((3 + 2) / 10) * (99 / 100) - (3 + 3 / 2) * (202 / 10000)
+  have h := pde_multiplier.orig_stage1_schur_and_opt2_margin 16 (3 / 2 : ℝ) J 4 (3 / 2 : ℝ) u v 3 (99 / 100 : ℝ) (by linarith) (by linarith) hJ1 hJ2 (by linarith) (by linarith) (by linarith)
+  exact ⟨h.1, h.2⟩
+
+-- 10. Dyadic anisotropic Sobolev Young inequalities at u = 2, v = 3 (covers s = 3/8, 7/8, 7/16)
++ spec_anisotropic_sobolev_young_concrete :
+    8 * (2 * 2 * 2 * 3 * 3 * 3 * 3 * 3) ≤ 3 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 2) + 5 * (3 * 3 * 3 * 3 * 3 * 3 * 3 * 3) ∧
+    8 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 3) ≤ 7 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 2) + (3 * 3 * 3 * 3 * 3 * 3 * 3 * 3) ∧
+    16 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3) ≤
+      7 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2) +
+      9 * (3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3)
+  exact pde_multiplier.anisotropic_sobolev_young_dyadic 2 3

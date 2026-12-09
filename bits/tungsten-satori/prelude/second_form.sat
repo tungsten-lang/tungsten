@@ -214,3 +214,66 @@
   have hN : 0 < (aj * (aj + dn) + L * L + dm * L) * (aj * (aj + dn) + L * L + dm * L) - (tau * tau) * (aj * aj + L * L) := by nlinarith
   have hkR : 0 ≤ (k_dt2 + tau * tau) * (aj * aj + L * L) := by nlinarith
   linarith
+
+-- (round 9 of the 333 ladder, Neon/Fable) sharp pure-direction curve-avoidance sufficiency without Δ_t = k + N² > 0:
+--   once S ≥ 0 and Gauss holds, Q_i = (D u_x + S u_y)² + (k + N²) u_x² > 0 alone implies ⟨B(u, u), n*⟩ > 0
+--   (hence A_i ≠ 0 and A_i/|A_i| ≠ −n*, even when k + N² < 0; generalizes pure_direction_n_definite with minimal hypotheses).
++ second_form.pure_direction_q_pos (S D N b k ux uy : ℝ) (hk : S * b - D * D - N * N = k) (hS : 0 ≤ S)
+    (hQ : 0 < (D * ux + S * uy) * (D * ux + S * uy) + (k + N * N) * (ux * ux)) :
+    0 < b * ux * ux + 2 * D * ux * uy + S * uy * uy
+  have e := second_form.pure_direction_n S D N b k ux uy hk
+  have hpos : 0 < S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) := by linarith
+  nlinarith
+
+-- (round 9 of the 333 ladder, Neon/Fable/Claude) unconditional crossing positivity for k > 0 (pure polynomial form):
+--   needs ONLY 0 < k (no S > 0, no Gauss hypothesis, no t₁ ≠ t₂!). Helper proves (R + u c)² + k u² R > 0 for R > 0, k > 0
+--   via the case-free SOS identity (c² + k R)((R + u c)² + k u² R) = ((c² + k R) u + c R)² + k R³ > 0.
++ second_form.crossing_k_pos_sos (R c u k : ℝ) (hR : 0 < R) (hk : 0 < k) :
+    0 < (R + u * c) * (R + u * c) + k * (u * u) * R
+  have hkR : 0 < k * R := by nlinarith
+  have hR2 : 0 < R * R := by nlinarith
+  have hkR3 : 0 < k * R * R * R := by nlinarith
+  have hc2 : 0 ≤ c * c := by nlinarith
+  have hM : 0 < c * c + k * R := by linarith
+  have hsq : 0 ≤ ((c * c + k * R) * u + c * R) * ((c * c + k * R) * u + c * R) := by nlinarith
+  have hid : (c * c + k * R) * ((R + u * c) * (R + u * c) + k * (u * u) * R) =
+      ((c * c + k * R) * u + c * R) * ((c * c + k * R) * u + c * R) + k * R * R * R := by ring
+  have hprod : 0 < (c * c + k * R) * ((R + u * c) * (R + u * c) + k * (u * u) * R) := by linarith
+  nlinarith
+
++ second_form.crossing_k_pos_uncond (S D N L k t1 t2 : ℝ) (hkpos : 0 < k) :
+    0 < (((D + S * t1) * (D + S * t2) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + N * (t1 + t2)) * (L + 2 * N * t1)) *
+        (((D + S * t1) * (D + S * t2) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + N * (t1 + t2)) * (L + 2 * N * t1)) +
+        S * S * k * (t1 - t2) * (t1 - t2) *
+        (((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + 2 * N * t1) * (L + 2 * N * t1))
+  have hsa : 0 < (D + S * t1) * (D + S * t1) + k + N * N := by nlinarith
+  have hsa2 : 0 < ((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) := by nlinarith
+  have hsm2 : 0 ≤ (S * (L + 2 * N * t1)) * (S * (L + 2 * N * t1)) := by nlinarith
+  have hsm_eq : S * S * (L + 2 * N * t1) * (L + 2 * N * t1) = (S * (L + 2 * N * t1)) * (S * (L + 2 * N * t1)) := by ring
+  have hR : 0 < ((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+      S * S * (L + 2 * N * t1) * (L + 2 * N * t1) := by linarith
+  have hsos := second_form.crossing_k_pos_sos
+      (((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+        S * S * (L + 2 * N * t1) * (L + 2 * N * t1))
+      ((D + S * t1) * ((D + S * t1) * (D + S * t1) + k + N * N) + S * N * (L + 2 * N * t1))
+      (S * (t2 - t1)) k hR hkpos
+  have heq : (((D + S * t1) * (D + S * t2) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + N * (t1 + t2)) * (L + 2 * N * t1)) *
+        (((D + S * t1) * (D + S * t2) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + N * (t1 + t2)) * (L + 2 * N * t1)) +
+        S * S * k * (t1 - t2) * (t1 - t2) *
+        (((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + 2 * N * t1) * (L + 2 * N * t1)) =
+      ((((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + 2 * N * t1) * (L + 2 * N * t1)) +
+        (S * (t2 - t1)) * ((D + S * t1) * ((D + S * t1) * (D + S * t1) + k + N * N) + S * N * (L + 2 * N * t1))) *
+      ((((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+          S * S * (L + 2 * N * t1) * (L + 2 * N * t1)) +
+        (S * (t2 - t1)) * ((D + S * t1) * ((D + S * t1) * (D + S * t1) + k + N * N) + S * N * (L + 2 * N * t1))) +
+      k * ((S * (t2 - t1)) * (S * (t2 - t1))) *
+      (((D + S * t1) * (D + S * t1) + k + N * N) * ((D + S * t1) * (D + S * t1) + k + N * N) +
+        S * S * (L + 2 * N * t1) * (L + 2 * N * t1)) := by ring
+  linarith

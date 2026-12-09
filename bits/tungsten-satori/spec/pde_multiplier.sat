@@ -61,3 +61,79 @@ import pde_multiplier
 + spec_darboux_crest_barrier (hxx hyy : ℝ) (hdet : hxx * hyy = 0 - 1) (hhxx : 0 ≤ hxx) (hhyy : 0 - 2 ≤ hyy) :
     1 ≤ 2 * hxx
   exact pde_multiplier.darboux_crest_barrier hxx hyy (0 - 1) 1 2 hdet (by linarith) hhxx hhyy
+
+
+-- Round 3 specs: Besov resolvent commutators, Step-1b repair, 6-exponent wedge, quartic Young, Riemann-Riccati & post-exit fold
+
+-- Exact T_eps^2 commutator split at unit As = 1
++ spec_resolvent2_comm_split (ws tws c1_ues c1_ws c2_us c2_ues : ℝ) :
+    0 - ((1 * ws + c1_ues) - (1 * tws + c1_ws)) - ((1 * ws + c2_us) - (1 * tws + c2_ues)) =
+      0 - 2 * 1 * ws + 2 * 1 * tws - c1_ues + c1_ws - c2_us + c2_ues
+  exact pde_multiplier.resolvent2_second_order_comm_split 1 ws tws (1 * ws + c1_ues) (1 * tws + c1_ws) (1 * ws + c2_us) (1 * tws + c2_ues) c1_ues c1_ws c2_us c2_ues rfl rfl rfl rfl
+
+-- Causal derivative commutator IBP identity at concrete eps = 1/10, b = 3, v = 5, T_v = 4, T_bv = 11, T_bsv = 2
++ spec_causal_deriv_comm_concrete :
+    (1 / 10) * (((3 * 5 - 11) * 10 - 2) - 3 * ((5 - 4) * 10)) = 0 - (11 - 3 * 4) - (1 / 10) * 2
+  exact pde_multiplier.causal_resolvent_deriv_comm_id (1 / 10) 3 5 4 ((5 - 4) * 10) 11 ((3 * 5 - 11) * 10) 2 ((3 * 5 - 11) * 10 - 2) rfl (by ring) (by ring)
+
+-- Fable's Step-1b causal difference counterexample check (h = 1, A = s = 2, As = 1, u = s^3 => uss = 12,
+--   Th_uss = 6, vh_s = 6, Th_vhs = 0, comm_As_vhs = 6 => A*uss - Th_A_uss = 24 - 12 = 12 = 2*6 + 1*0 + 0?
+--   Wait: for A = s, u = s^3, uss = 6s, (I - T_h)(6s^2) = 12hs - 12h^2, matching A*vh_ss + As*Th_vhs + comm_As_vhs!)
++ spec_causal_diff_step1b (h A As uss Th_uss Th_As_Th_uss Th_vhs comm_As_vhs : ℝ)
+    (hsub : h * Th_As_Th_uss = As * Th_vhs + comm_As_vhs) :
+    A * uss - (A * Th_uss - h * Th_As_Th_uss) = A * (uss - Th_uss) + As * Th_vhs + comm_As_vhs
+  exact pde_multiplier.causal_diff_second_order_comm_id h A As uss Th_uss (uss - Th_uss) (h * Th_uss) Th_vhs (A * Th_uss - h * Th_As_Th_uss) Th_As_Th_uss (As * Th_vhs + comm_As_vhs) comm_As_vhs rfl rfl rfl hsub rfl
+
+-- Symmetric J_delta^(t) commutator at delta = 1/4, B = 2, Bt = 3, Btt = 5, Jg = 7, Jgt = 11, Jgtt = 13
++ spec_tangential_resolvent_comm :
+    2 * (7 - (1 / 4) * (1 / 4) * 13) - (2 * 7 - (1 / 4) * (1 / 4) * (5 * 7 + 2 * 3 * 11 + 2 * 13)) =
+      (1 / 4) * (1 / 4) * ((5 * 7 + 3 * 11) + 3 * 11)
+  exact pde_multiplier.tangential_resolvent_symmetric_comm_id 2 3 5 (7 - (1 / 4) * (1 / 4) * 13) 7 11 13 (5 * 7 + 3 * 11) (5 * 7 + 2 * 3 * 11 + 2 * 13) (1 / 4) rfl rfl rfl
+
+-- Nonnegative sqrt accretivity split at W = 2, sp = 3 (Pplus = 9), W_s = -4, eta = 1/2 (eta_inv = 2), eps = 1/10
++ spec_sqrt_accretivity_concrete (ws h hs tws : ℝ) (hres : 3 * ws = h + (1 / 10) * hs) :
+    2 * h * h + ((1 / 10) / 2) * ((0 - 4) * h * h + 2 * 2 * h * hs) -
+      ((1 / 2) / 2) * 2 * (3 * ws) * (3 * ws) -
+      (2 / 2) * 2 * (3 * tws - h) * (3 * tws - h) ≤
+      2 * 9 * tws * ws
+  exact pde_multiplier.nonnegative_sqrt_accretivity_split 2 9 3 ws h hs tws (1 / 10) (0 - 4) (1 / 2) 2 (by ring) (by linarith) (by linarith) (by linarith) (by ring) hres (by linarith)
+
+-- Step-2 6-exponent wedge at a = 3/5 > 1/2
++ spec_step2_wedge_060 :
+    (0 : ℝ) < (3 / 5 : ℝ) + 1 / 2 - 1 ∧
+    (0 : ℝ) < (3 + 3 / 5) / 2 - (2 - 1 / 2) ∧
+    (0 : ℝ) < 1 + 3 / 5 + 1 / 2 - (3 + 3 / 5) / 2 ∧
+    (0 : ℝ) < 1 + ((3 + 3 / 5) / 2) * (3 / 5 + 1 / 2 - 1) ∧
+    (0 : ℝ) < ((3 + 3 / 5) / 2) * (1 / 2) ∧
+    (0 : ℝ) < ((3 + 3 / 5) / 2) * (3 / 5) + 1 / 2 - 1
+  exact pde_multiplier.step2_six_exponent_wedge_half (3 / 5 : ℝ) (by linarith)
+
+-- Quartic Young interpolation at xs = 2, xt = 3
++ spec_quartic_young_concrete :
+    4 * (2 * 2 * 2 * 3) ≤ 3 * (2 * 2 * 2 * 2) + 3 * 3 * 3 * 3 ∧
+    2 * (2 * 3 * 3 * 3) ≤ 2 * 2 * 3 * 3 + 3 * 3 * 3 * 3 ∧
+    2 * (2 * 2 * 3) ≤ 2 * 2 * 2 + 2 * 3 * 3
+  exact pde_multiplier.quartic_young_interpolation 2 3 (by linarith) (by linarith)
+
+-- Exact Riemann-Riccati identity at simple-wave state V = c*P (w_+ = 0, cu = 0 => D_+ w_+ = 0)
++ spec_riemann_simple_wave (P Pm Vm c cX : ℝ) :
+    ((c * c * Pm + 2 * c * cX * P * P) + c * Vm - c * (Vm + c * Pm) - (0 + cX * (c * P) + c * cX * P) * P =
+      0 - cX * P * (c * P - c * P) - 0 * P) ∧
+    ((c * c * Pm + 2 * c * cX * P * P) - c * Vm + c * (Vm - c * Pm) + (0 + cX * (c * P) - c * cX * P) * P =
+      cX * P * (c * P + c * P) + 0 * P) ∧
+    ((0 + cX * (c * P) + c * cX * P) * (c * P - c * P) +
+      2 * c * (0 - cX * P * (c * P - c * P) - 0 * P) =
+      cX * (c * P - c * P) * (c * P - c * P) + 0 * (c * P - 3 * c * P)) ∧
+    ((0 + cX * (c * P) - c * cX * P) * (c * P + c * P) +
+      2 * c * (cX * P * (c * P + c * P) + 0 * P) =
+      cX * (c * P + c * P) * (c * P + c * P) + 0 * (c * P + 3 * c * P)) ∧
+    ((c * P) * (c * c * Pm + 2 * c * cX * P * P) + c * c * P * Vm + c * (0 + cX * (c * P)) * P * P -
+      (c * c * Pm * (c * P) + 2 * c * cX * P * P * (c * P) + c * c * P * Vm) =
+      c * cX * (c * P) * P * P + c * 0 * P * P)
+  exact pde_multiplier.lagrangian_wave_riemann_riccati P (c * P) Vm Vm (c * c * Pm + 2 * c * cX * P * P) Pm c cX 0 rfl rfl
+
+-- Post-exit fold equivalence at concrete exit state P = 1/4, V = 1/3 (w_+ = 1/12 >= 0 => fold!)
++ spec_post_exit_fold_concrete : (1 / 4 : ℝ) * (1 / 4) ≤ (1 / 3 : ℝ) * (1 / 3)
+  have hdisj : (0 : ℝ) ≤ (1 / 3 : ℝ) - 1 / 4 ∨ (1 / 3 : ℝ) + 1 / 4 ≤ 0 := by left; linarith
+  have hiff := pde_multiplier.post_exit_fold_riemann_iff (1 / 4 : ℝ) (1 / 3 : ℝ) (by linarith)
+  exact hiff.mpr hdisj

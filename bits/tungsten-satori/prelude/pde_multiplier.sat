@@ -1,0 +1,172 @@
+-- 2D second-order PDE multiplier identities, sharp hyperbolic energy-flux bounds,
+-- coercivity / Schur-complement margins, and 2x2 Darboux / Hessian algebraic identities.
+--
+-- Harvested from OpenAI family 334 (smooth metric with no local isometric immersion in R^3,
+-- ladder round 1, 2026-12-09). All declarations are family-independent and axiom-free
+-- (verified over the Satori kernel with oracle:ring / oracle:arith only).
+--
+-- Trust boundary on divergence identities: mixed_hyperbolic_div and elliptic_zero_order_div
+-- certify the exact pointwise polynomial identities once the product-rule expansions of
+-- ∂_t F_t and ∂_s F_s are written in jet variables; they do not formalize calculus itself.
+
+import quadratic_form
+
+-- ---------------------------------------------------------------- 1. 2D multiplier divergence identities ----
+
+-- Unified 2D second-order multiplier identity for L u = u_tt - P u_ts + A u_ss + B u_t + C u_s
+-- tested against m u_s + n u_t:
+--   (L u)(m u_s + n u_t) = ∂_t F_t + ∂_s F_s + T u_t^2 + S0 u_s^2 + J u_t u_s,
+--   F_t = (n/2) u_t^2 + m u_t u_s - ((A n + P m)/2) u_s^2,
+--   F_s = -((m + P n)/2) u_t^2 + (A m/2) u_s^2 + A n u_t u_s,
+--   T   = (m_s - n_t + (P n)_s)/2 + B n,
+--   S0  = (-(A m)_s + (A n)_t + (P m)_t)/2 + C m,
+--   J   = -m_t + B m - (A n)_s + C n.
+-- Specializes to mixed-type directed multipliers (P = 0) and hyperbolic energy (A = -S1, m = 0, n = 1).
++ pde_multiplier.mixed_hyperbolic_div
+    (ut us utt uts uss P Pt Ps A At As B C m mt ms n nt ns : ℝ) :
+    (utt - P * uts + A * uss + B * ut + C * us) * (m * us + n * ut) =
+      (nt / 2 * ut * ut + n * ut * utt + mt * ut * us + m * utt * us + m * ut * uts -
+        ((At * n + A * nt + Pt * m + P * mt) / 2) * us * us - (A * n + P * m) * us * uts) +
+      ((0 - (ms + Ps * n + P * ns)) / 2 * ut * ut - (m + P * n) * ut * uts +
+        ((As * m + A * ms) / 2) * us * us + A * m * us * uss +
+        (As * n + A * ns) * ut * us + A * n * uts * us + A * n * ut * uss) +
+      ((ms - nt + Ps * n + P * ns) / 2 + B * n) * ut * ut +
+      (((0 - (As * m + A * ms)) + (At * n + A * nt) + (Pt * m + P * mt)) / 2 + C * m) * us * us +
+      ((0 - mt) + B * m - (As * n + A * ns) + C * n) * ut * us
+  ring
+
+-- Zero-order weighted elliptic divergence identity for (-v u)(L u):
+--   (-v u)(L u) = ∂_t(-v u u_t + (P/2) v u u_s) + ∂_s(-A v u u_s + (P/2) v u u_t)
+--                 + v (u_t^2 - P u_t u_s + A u_s^2)
+--                 + u ((v_t - v B - (P v)_s/2) u_t + ((A v)_s - v C - (P v)_t/2) u_s).
++ pde_multiplier.elliptic_zero_order_div
+    (u ut us utt uts uss P Pt Ps A As B C v vt vs : ℝ) :
+    (0 - v * u) * (utt - P * uts + A * uss + B * ut + C * us) =
+      ((0 - (vt * u * ut + v * ut * ut + v * u * utt)) +
+        ((Pt * v + P * vt) * u * us + P * v * ut * us + P * v * u * uts) / 2) +
+      ((0 - ((As * v + A * vs) * u * us + A * v * us * us + A * v * u * uss)) +
+        ((Ps * v + P * vs) * u * ut + P * v * us * ut + P * v * u * uts) / 2) +
+      v * (ut * ut - P * ut * us + A * us * us) +
+      u * ((vt - v * B - (Ps * v + P * vs) / 2) * ut +
+        ((As * v + A * vs) - v * C - (Pt * v + P * vt) / 2) * us)
+  ring
+
+-- Denominator-free Young absorption for weighted elliptic errors, valid even at cutoff zeros v = 0 or A = 0.
++ pde_multiplier.elliptic_young_absorb (v A u ut us et es Kt Ks : ℝ)
+    (hv : 0 ≤ v) (hA : 0 ≤ A) (hKt : 0 ≤ Kt) (hKs : 0 ≤ Ks)
+    (het : et * et ≤ Kt * v) (hes : es * es ≤ Ks * (v * A)) :
+    (v / 2) * (ut * ut + A * us * us) - ((Kt + Ks) / 2) * u * u ≤
+      v * (ut * ut + A * us * us) + u * (et * ut + es * us)
+  have hvA : 0 ≤ v * A := mul_nonneg.real v A hv hA
+  have q1 : 0 ≤ (v / 2) * ut * ut + 2 * (et / 2) * ut * u + (Kt / 2) * u * u :=
+    quadratic_form.nonneg.real (v / 2) (et / 2) (Kt / 2) ut u (by linarith) (by linarith) (by linarith)
+  have q2 : 0 ≤ ((v * A) / 2) * us * us + 2 * (es / 2) * us * u + (Ks / 2) * u * u :=
+    quadratic_form.nonneg.real ((v * A) / 2) (es / 2) (Ks / 2) us u (by linarith) (by linarith) (by linarith)
+  have id : (v * (ut * ut + A * us * us) + u * (et * ut + es * us)) -
+      ((v / 2) * (ut * ut + A * us * us) - ((Kt + Ks) / 2) * u * u) =
+      ((v / 2) * ut * ut + 2 * (et / 2) * ut * u + (Kt / 2) * u * u) +
+      (((v * A) / 2) * us * us + 2 * (es / 2) * us * u + (Ks / 2) * u * u) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 2. Hyperbolic energy-flux bounds ----
+
+-- Standard flux bound j <= (|P| + s) e for e = (u_t^2 + s^2 u_s^2)/2, j = (P/2) u_t^2 + s^2 u_t u_s.
++ pde_multiplier.hyperbolic_flux_bound_upper (P p s ut us : ℝ)
+    (hp : P ≤ p) (hp0 : 0 ≤ p) (hs : 0 ≤ s) :
+    P * ut * ut / 2 + s * s * ut * us ≤ (p + s) * ((ut * ut + s * s * us * us) / 2)
+  have id : (p + s) * ((ut * ut + s * s * us * us) / 2) - (P * ut * ut / 2 + s * s * ut * us) =
+      ((p - P) / 2) * (ut * ut) + (p / 2) * ((s * us) * (s * us)) + (s / 2) * ((ut - s * us) * (ut - s * us)) := by ring
+  have h1 : 0 ≤ ((p - P) / 2) * (ut * ut) := mul_nonneg.real ((p - P) / 2) (ut * ut) (by linarith) (sq_nonneg.real ut)
+  have h2 : 0 ≤ (p / 2) * ((s * us) * (s * us)) := mul_nonneg.real (p / 2) ((s * us) * (s * us)) (by linarith) (sq_nonneg.real (s * us))
+  have h3 : 0 ≤ (s / 2) * ((ut - s * us) * (ut - s * us)) := mul_nonneg.real (s / 2) ((ut - s * us) * (ut - s * us)) (by linarith) (sq_nonneg.real (ut - s * us))
+  linarith
+
++ pde_multiplier.hyperbolic_flux_bound_lower (P p s ut us : ℝ)
+    (hp : 0 - p ≤ P) (hp0 : 0 ≤ p) (hs : 0 ≤ s) :
+    (0 - (p + s)) * ((ut * ut + s * s * us * us) / 2) ≤ P * ut * ut / 2 + s * s * ut * us
+  have id : (P * ut * ut / 2 + s * s * ut * us) - (0 - (p + s)) * ((ut * ut + s * s * us * us) / 2) =
+      ((p + P) / 2) * (ut * ut) + (p / 2) * ((s * us) * (s * us)) + (s / 2) * ((ut + s * us) * (ut + s * us)) := by ring
+  have h1 : 0 ≤ ((p + P) / 2) * (ut * ut) := mul_nonneg.real ((p + P) / 2) (ut * ut) (by linarith) (sq_nonneg.real ut)
+  have h2 : 0 ≤ (p / 2) * ((s * us) * (s * us)) := mul_nonneg.real (p / 2) ((s * us) * (s * us)) (by linarith) (sq_nonneg.real (s * us))
+  have h3 : 0 ≤ (s / 2) * ((ut + s * us) * (ut + s * us)) := mul_nonneg.real (s / 2) ((ut + s * us) * (ut + s * us)) (by linarith) (sq_nonneg.real (ut + s * us))
+  linarith
+
+-- Sharp characteristic-speed flux identities and bounds c_- e <= j <= c_+ e,
+-- where P = c_+ + c_- and S = -c_+ c_- >= 0 (with c_- <= 0 <= c_+).
++ pde_multiplier.flux_sharp_upper_id (cp cm ut us : ℝ) :
+    cp * ((ut * ut - cp * cm * us * us) / 2) - ((cp + cm) * ut * ut / 2 - cp * cm * ut * us) =
+      ((0 - cm) / 2) * ((ut - cp * us) * (ut - cp * us))
+  ring
+
++ pde_multiplier.flux_sharp_lower_id (cp cm ut us : ℝ) :
+    ((cp + cm) * ut * ut / 2 - cp * cm * ut * us) - cm * ((ut * ut - cp * cm * us * us) / 2) =
+      (cp / 2) * ((ut - cm * us) * (ut - cm * us))
+  ring
+
++ pde_multiplier.hyperbolic_flux_sharp_upper (cp cm ut us : ℝ) (hcm : cm ≤ 0) :
+    (cp + cm) * ut * ut / 2 - cp * cm * ut * us ≤ cp * ((ut * ut - cp * cm * us * us) / 2)
+  have id := pde_multiplier.flux_sharp_upper_id cp cm ut us
+  have hsq : 0 ≤ ((0 - cm) / 2) * ((ut - cp * us) * (ut - cp * us)) :=
+    mul_nonneg.real ((0 - cm) / 2) ((ut - cp * us) * (ut - cp * us)) (by linarith) (sq_nonneg.real (ut - cp * us))
+  linarith
+
++ pde_multiplier.hyperbolic_flux_sharp_lower (cp cm ut us : ℝ) (hcp : 0 ≤ cp) :
+    cm * ((ut * ut - cp * cm * us * us) / 2) ≤ (cp + cm) * ut * ut / 2 - cp * cm * ut * us
+  have id := pde_multiplier.flux_sharp_lower_id cp cm ut us
+  have hsq : 0 ≤ (cp / 2) * ((ut - cm * us) * (ut - cm * us)) :=
+    mul_nonneg.real (cp / 2) ((ut - cm * us) * (ut - cm * us)) (by linarith) (sq_nonneg.real (ut - cm * us))
+  linarith
+
+-- ---------------------------------------------------------------- 3. Schur coercivity margins ----
+
++ pde_multiplier.quad_form_schur_id (T S0 J x y : ℝ) :
+    4 * T * (T * x * x + S0 * y * y + J * x * y) =
+      (2 * T * x + J * y) * (2 * T * x + J * y) + (4 * T * S0 - J * J) * y * y
+  ring
+
++ pde_multiplier.quad_form_coercive_margin (T S0 J c x y : ℝ)
+    (hT : c < T) (hdet : J * J ≤ 4 * (T - c) * (S0 - c)) :
+    c * (x * x + y * y) ≤ T * x * x + S0 * y * y + J * x * y
+  have q := quadratic_form.nonneg_of_pos.real (T - c) (J / 2) (S0 - c) x y (by linarith) (by linarith)
+  have id : (T * x * x + S0 * y * y + J * x * y) - c * (x * x + y * y) =
+      (T - c) * x * x + 2 * (J / 2) * x * y + (S0 - c) * y * y := by ring
+  linarith
+
++ pde_multiplier.quad_form_coercive_margin_le (T S0 J c x y : ℝ)
+    (hT : c ≤ T) (hS : c ≤ S0) (hdet : J * J ≤ 4 * (T - c) * (S0 - c)) :
+    c * (x * x + y * y) ≤ T * x * x + S0 * y * y + J * x * y
+  have q := quadratic_form.nonneg.real (T - c) (J / 2) (S0 - c) x y (by linarith) (by linarith) (by linarith)
+  have id : (T * x * x + S0 * y * y + J * x * y) - c * (x * x + y * y) =
+      (T - c) * x * x + 2 * (J / 2) * x * y + (S0 - c) * y * y := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 4. Transport & 2x2 Darboux/Hessian identities ----
+
+-- Constant-coefficient characteristic transport factorization: (∂_t - c_+ ∂_s)(∂_t - c_- ∂_s) u.
++ pde_multiplier.transport_factorization (utt uts uss cp cm : ℝ) :
+    utt - (cp + cm) * uts + cp * cm * uss = (utt - cm * uts) - cp * (uts - cm * uss)
+  ring
+
+-- Determinant invariance of a symmetric 2x2 Hessian under linear shear (xi = x, theta = y + q0 x).
++ pde_multiplier.hessian_shear_det_invariant (hxx hxy hyy q0 : ℝ) :
+    (hxx - 2 * q0 * hxy + q0 * q0 * hyy) * hyy - (hxy - q0 * hyy) * (hxy - q0 * hyy) =
+      hxx * hyy - hxy * hxy
+  ring
+
+-- Exact midpoint linearization of the 2x2 Monge-Ampere / Darboux determinant difference.
++ pde_multiplier.darboux_midpoint_linearization (h11 h12 h22 k11 k12 k22 : ℝ) :
+    (h11 * h22 - h12 * h12) - (k11 * k22 - k12 * k12) =
+      ((h22 + k22) / 2) * (h11 - k11) - (h12 + k12) * (h12 - k12) + ((h11 + k11) / 2) * (h22 - k22)
+  ring
+
+-- Exact quadratic expansion of det(H + W) - det(H).
++ pde_multiplier.darboux_quadratic_expansion (h11 h12 h22 w11 w12 w22 : ℝ) :
+    ((h11 + w11) * (h22 + w22) - (h12 + w12) * (h12 + w12)) - (h11 * h22 - h12 * h12) =
+      h22 * w11 - 2 * h12 * w12 + h11 * w22 + (w11 * w22 - w12 * w12)
+  ring
+
+-- Completion of the square for any symmetric 2x2 form (specializes to rank-one factorization at det = 0).
++ pde_multiplier.rank_one_completion (h11 h12 h22 a b : ℝ) :
+    h22 * (h11 * a * a + 2 * h12 * a * b + h22 * b * b) =
+      (h12 * a + h22 * b) * (h12 * a + h22 * b) + (h11 * h22 - h12 * h12) * a * a
+  ring

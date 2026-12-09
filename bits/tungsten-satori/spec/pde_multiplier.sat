@@ -1,0 +1,33 @@
+-- Spec exercising prelude/pde_multiplier.sat (positive instantiations).
+import pde_multiplier
+
+-- Specialize mixed_hyperbolic_div to P = 0 (mixed-type cap multiplier)
++ spec_cap_div_zero_P (ut us utt uts uss A At As B C m mt ms n nt ns : ℝ) :
+    (utt - 0 * uts + A * uss + B * ut + C * us) * (m * us + n * ut) =
+      (nt / 2 * ut * ut + n * ut * utt + mt * ut * us + m * utt * us + m * ut * uts -
+        ((At * n + A * nt + 0 * m + 0 * mt) / 2) * us * us - (A * n + 0 * m) * us * uts) +
+      ((0 - (ms + 0 * n + 0 * ns)) / 2 * ut * ut - (m + 0 * n) * ut * uts +
+        ((As * m + A * ms) / 2) * us * us + A * m * us * uss +
+        (As * n + A * ns) * ut * us + A * n * uts * us + A * n * ut * uss) +
+      ((ms - nt + 0 * n + 0 * ns) / 2 + B * n) * ut * ut +
+      (((0 - (As * m + A * ms)) + (At * n + A * nt) + (0 * m + 0 * mt)) / 2 + C * m) * us * us +
+      ((0 - mt) + B * m - (As * n + A * ns) + C * n) * ut * us
+  exact pde_multiplier.mixed_hyperbolic_div ut us utt uts uss 0 0 0 A At As B C m mt ms n nt ns
+
+-- Specialize elliptic_young_absorb at a cutoff zero v = 0 (et = 0, es = 0)
++ spec_elliptic_young_at_zero (A u ut us Kt Ks : ℝ) (hA : 0 ≤ A) (hKt : 0 ≤ Kt) (hKs : 0 ≤ Ks) :
+    (0 / 2) * (ut * ut + A * us * us) - ((Kt + Ks) / 2) * u * u ≤
+      0 * (ut * ut + A * us * us) + u * (0 * ut + 0 * us)
+  exact pde_multiplier.elliptic_young_absorb 0 A u ut us 0 0 Kt Ks (by linarith) hA hKt hKs (by linarith) (by linarith)
+
+-- Sharp characteristic flux bounds for concrete asymmetric speeds cp = 4, cm = -4/3 (P = 8/3, S = 16/3)
++ spec_sharp_flux_asymmetric (ut us : ℝ) :
+    (0 - 4 / 3) * ((ut * ut - 4 * (0 - 4 / 3) * us * us) / 2) ≤ (4 + (0 - 4 / 3)) * ut * ut / 2 - 4 * (0 - 4 / 3) * ut * us ∧
+    (4 + (0 - 4 / 3)) * ut * ut / 2 - 4 * (0 - 4 / 3) * ut * us ≤ 4 * ((ut * ut - 4 * (0 - 4 / 3) * us * us) / 2)
+  exact ⟨pde_multiplier.hyperbolic_flux_sharp_lower 4 (0 - 4 / 3) ut us (by linarith),
+    pde_multiplier.hyperbolic_flux_sharp_upper 4 (0 - 4 / 3) ut us (by linarith)⟩
+
+-- Non-strict coercivity margin at boundary T = c = 1/4, J = 0, S0 = 1/4
++ spec_margin_boundary (x y : ℝ) :
+    (1 / 4) * (x * x + y * y) ≤ (1 / 4) * x * x + (1 / 4) * y * y + 0 * x * y
+  exact pde_multiplier.quad_form_coercive_margin_le (1 / 4) (1 / 4) 0 (1 / 4) x y (by linarith) (by linarith) (by linarith)

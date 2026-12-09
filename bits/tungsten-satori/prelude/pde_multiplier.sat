@@ -681,3 +681,162 @@ import quadratic_form
       2 * ((u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v) ^ 2) +
       7 * ((u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v) ^ 2) := by ring
   exact ⟨by linarith, by linarith, by linarith⟩
+
+-- ============================================================================
+-- Round 5 additions (coordinate-free collar, Option 2 kill, resolvent Leibniz
+-- & 2-line split, V^(h) gradient recovery, defect positivity, Phi-absorption,
+-- double-resolvent principal expansion, and 2-scale anisotropic optimization)
+-- ============================================================================
+
+-- 1. Exact original-(x,y) elliptic collar integration-by-parts identity for
+--    (D^2 u + a u_yy + B D u + Ct u_y) * (-v u), with div_D(F) = D F - q_y F
+--    and ZERO s_yy terms (repaired signs: Dv - qy*v - B*v and ay*v + a*vy - Ct*v).
++ pde_multiplier.orig_xy_collar_identity
+    (u Du uy D2u uyy a ay qy B Ct v Dv vy : ℝ) :
+    (0 - (D2u + a * uyy + B * Du + Ct * uy) * (v * u)) +
+      ((Dv * u * Du + v * Du * Du + v * u * D2u) - qy * (v * u * Du)) +
+      (ay * v * u * uy + a * vy * u * uy + a * v * uy * uy + a * v * u * uyy) =
+      v * (Du * Du + a * uy * uy) +
+      u * Du * (Dv - qy * v - B * v) +
+      u * uy * (ay * v + a * vy - Ct * v)
+  ring
+
+-- 2. Option 2 (fixed-y edge W = (b-y)^p e^{-lam y}) indefiniteness at {a = 0, q != 0}:
+--    DW = q H0 W adds +q H0 W to J, giving Q(X, Y) = (H0/2) X^2 + S0 Y^2 + q H0 X Y < 0
+--    at (X, Y) = (-q, 1) whenever q^2 H0 > 2 S0.
++ pde_multiplier.option2_indefinite_discriminant
+    (H0 q S0 : ℝ) (hdisc : 2 * S0 < q * q * H0) :
+    (H0 / 2) * ((0 - q) * (0 - q)) + S0 * (1 * 1) + q * H0 * (0 - q) * 1 < 0
+  have hid : (H0 / 2) * ((0 - q) * (0 - q)) + S0 * (1 * 1) + q * H0 * (0 - q) * 1 =
+      (2 * S0 - q * q * H0) / 2 := by ring
+  linarith
+
+-- 3. Universal causal-resolvent Leibniz identity: if (1 + h d_y) V = phi and
+--    (1 + h d_y) R = B_y V (with (1 + h d_y) V_y = phi_y), then
+--    (1 + h d_y)(B V_y + R) = d_y(B phi) = B phi_y + B_y phi.
++ pde_multiplier.resolvent_leibniz_product
+    (h B By V Vy Vyy phi phiy R Ry : ℝ)
+    (hV : V + h * Vy = phi) (hVy : Vy + h * Vyy = phiy) (hR : R + h * Ry = By * V) :
+    (B * Vy + R) + h * (By * Vy + B * Vyy + Ry) = B * phiy + By * phi
+  have h1 : (B * Vy + R) + h * (By * Vy + B * Vyy + Ry) =
+      B * (Vy + h * Vyy) + By * (V + h * Vy) + ((R + h * Ry) - By * V) := by ring
+  rw [h1, hV, hVy, hR]
+  ring
+
+-- 4. Exact 2-line fractional-resolvent product split (denominator-free):
+--    if h (T_h B)_y = B_diff and (1 + h d_y) R = B_diff V_y, then
+--    (1 + h d_y)(B_diff V - h R) = h B_y V, i.e. T_h(B_y V) = h^{-1} B_diff V - T_h(B_diff V_y).
++ pde_multiplier.resolvent_two_line_split
+    (h By ThBy Bdiff V Vy R Ry : ℝ)
+    (hTB : h * ThBy = Bdiff) (hR : R + h * Ry = Bdiff * Vy) :
+    (Bdiff * V - h * R) + h * ((By - ThBy) * V + Bdiff * Vy - h * Ry) = h * (By * V)
+  have h1 : (Bdiff * V - h * R) + h * ((By - ThBy) * V + Bdiff * Vy - h * Ry) =
+      h * (By * V) + (Bdiff - h * ThBy) * V + h * (Bdiff * Vy - (R + h * Ry)) := by ring
+  rw [h1, hTB, hR]
+  ring
+
+-- 5a. Exact Identity 3 for T_h(a f_yy): if (1 + h d_y) u = f_y, (1 + h d_y) u_y = f_yy,
+--     and (1 + h d_y) R_a = a_y (f_y - u), then (1 + h d_y)(a u_y - R_a) = a f_yy.
++ pde_multiplier.resolvent_a_fyy_identity
+    (h a ay u uy uyy fy fyy Ra Ray : ℝ)
+    (hu : u + h * uy = fy) (huy : uy + h * uyy = fyy) (hRa : Ra + h * Ray = ay * (fy - u)) :
+    (a * uy - Ra) + h * (ay * uy + a * uyy - Ray) = a * fyy
+  have h1 : (a * uy - Ra) + h * (ay * uy + a * uyy - Ray) =
+      a * (uy + h * uyy) + ay * ((u + h * uy) - fy) + (ay * (fy - u) - (Ra + h * Ray)) := by ring
+  rw [h1, hu, huy, hRa]
+  ring
+
+-- 5b. Exact Identity 2 for V^(h) = T_h(D f):
+--     if D^2 f = D V + h D(V_y) and D(V_y) = (D V)_y + q_y V_y, then (1 + h d_y)(D V) = D^2 f - h q_y V_y.
++ pde_multiplier.resolvent_transport_DV
+    (h qy DV dyDV Vy DVy D2f : ℝ)
+    (hcomm : DVy = dyDV + qy * Vy) (hD2f : D2f = DV + h * DVy) :
+    DV + h * dyDV = D2f - h * qy * Vy
+  rw [hD2f, hcomm]
+  ring
+
+-- 6. Monotone-weight defect positivity for (I - T_h): if g = v + h v_y, W >= 0, W_y <= 0, h >= 0,
+--    then W g (g - v) - (h/2) d_y(W v^2) = W (g - v)^2 + (h/2)(-W_y) v^2 >= W (g - v)^2 >= 0.
++ pde_multiplier.monotone_weight_defect_positivity
+    (W Wy h g v vy : ℝ)
+    (hW : 0 ≤ W) (hWy : Wy ≤ 0) (hh : 0 ≤ h) (hres : g = v + h * vy) :
+    W * (g - v) * (g - v) ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy) ∧
+    0 ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy)
+  have hid : W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy) - W * (g - v) * (g - v) =
+      (h / 2) * ((0 - Wy) * (v * v)) := by
+    rw [hres]
+    ring
+  have h1 : 0 ≤ (h / 2) * ((0 - Wy) * (v * v)) :=
+    mul_nonneg.real (h / 2) ((0 - Wy) * (v * v)) (by linarith)
+      (mul_nonneg.real (0 - Wy) (v * v) (by linarith) (sq_nonneg.real v))
+  have h2 : 0 ≤ W * ((g - v) * (g - v)) := mul_nonneg.real W ((g - v) * (g - v)) hW (sq_nonneg.real (g - v))
+  have id2 : W * (g - v) * (g - v) = W * ((g - v) * (g - v)) := by ring
+  exact ⟨by linarith, by linarith⟩
+
+-- 7. Monotone-weight Phi-absorption (denominator-free): for Phi = sqrt(mu^2 + gam^2), ag = |gam|,
+--    W >= 0, Phi > 0, mu > 0, ag >= 0, proves:
+--      (a) pointwise Cauchy-Schwarz: +- 2 Phi W u v <= W Phi^2 u^2 + W v^2,
+--      (b) Phi-envelope bound: W (Phi^2 + gam^2) u^2 <= 2 Phi W (ag + mu/2) u^2,
+--      (c) monotonicity of W Phi^{-1}: Phi Wy - W Phiy <= 0 when Wy = -sy H0 W and -Phiy <= sy H0 Phi.
++ pde_multiplier.monotone_weight_phi_absorption
+    (W Wy sy H0 Phi Phiy mu gam ag u v : ℝ)
+    (hW : 0 ≤ W) (hPhi : 0 ≤ Phi) (hmu : 0 ≤ mu) (hag : 0 ≤ ag)
+    (hPhi2 : Phi * Phi = mu * mu + gam * gam) (hag2 : ag * ag = gam * gam)
+    (hWy : Wy = 0 - sy * H0 * W) (hmono : 0 - Phiy ≤ sy * H0 * Phi) :
+    2 * Phi * (W * u * v) ≤ W * (Phi * Phi) * (u * u) + W * (v * v) ∧
+    W * (Phi * Phi + gam * gam) * (u * u) ≤ 2 * Phi * W * (ag + mu / 2) * (u * u) ∧
+    Phi * Wy - W * Phiy ≤ 0
+  have hcs_id : W * (Phi * Phi) * (u * u) + W * (v * v) - 2 * Phi * (W * u * v) =
+      W * ((Phi * u - v) * (Phi * u - v)) := by ring
+  have hcs_nn : 0 ≤ W * ((Phi * u - v) * (Phi * u - v)) :=
+    mul_nonneg.real W ((Phi * u - v) * (Phi * u - v)) hW (sq_nonneg.real (Phi * u - v))
+  have hPag : ag ≤ Phi := by
+    by_contra hlt
+    have hd : 0 < (ag - Phi) * (ag + Phi) := mul_pos.real (ag - Phi) (ag + Phi) (by linarith) (by linarith)
+    have hmu2 : 0 ≤ mu * mu := sq_nonneg.real mu
+    have id1 : (ag - Phi) * (ag + Phi) = ag * ag - Phi * Phi := by ring
+    linarith
+  have hPmu : mu ≤ Phi := by
+    by_contra hlt
+    have hd : 0 < (mu - Phi) * (mu + Phi) := mul_pos.real (mu - Phi) (mu + Phi) (by linarith) (by linarith)
+    have hgam2 : 0 ≤ gam * gam := sq_nonneg.real gam
+    have id2 : (mu - Phi) * (mu + Phi) = mu * mu - Phi * Phi := by ring
+    linarith
+  have henv_id : 2 * Phi * W * (ag + mu / 2) * (u * u) - W * (Phi * Phi + gam * gam) * (u * u) =
+      (2 * (ag * (Phi - ag)) + mu * (Phi - mu)) * (W * (u * u)) := by
+    have hge : gam * gam = ag * ag := by linarith
+    rw [hPhi2, hge]
+    ring
+  have hterm1 : 0 ≤ ag * (Phi - ag) := mul_nonneg.real ag (Phi - ag) hag (by linarith)
+  have hterm2 : 0 ≤ mu * (Phi - mu) := mul_nonneg.real mu (Phi - mu) hmu (by linarith)
+  have hWu2 : 0 ≤ W * (u * u) := mul_nonneg.real W (u * u) hW (sq_nonneg.real u)
+  have henv_nn : 0 ≤ (2 * (ag * (Phi - ag)) + mu * (Phi - mu)) * (W * (u * u)) :=
+    mul_nonneg.real (2 * (ag * (Phi - ag)) + mu * (Phi - mu)) (W * (u * u)) (by linarith) hWu2
+  have hmon_id : 0 - (Phi * Wy - W * Phiy) = W * (sy * H0 * Phi + Phiy) := by
+    rw [hWy]
+    ring
+  have hmon_nn : 0 ≤ W * (sy * H0 * Phi + Phiy) := mul_nonneg.real W (sy * H0 * Phi + Phiy) hW (by linarith)
+  exact ⟨by linarith, by linarith, by linarith⟩
+
+-- 8. Exact Tier 3A double-resolvent principal expansion (Neon line 117 / Fable Sec. 3A):
+--    cancellation of +/- 4 q q_y (I - T) w_y between -2 T^2(q f_xy) and T^2((q^2 + a) f_yy),
+--    leaving +4 q_y (I - T)(D w) - 2 a_y (I - T) w_y - 4 q_y [T, q] w_y.
++ pde_multiplier.double_resolvent_principal_expansion
+    (q qy ay wx wy Twx Twy Tqwy : ℝ) :
+    4 * qy * (wx - Twx) - 2 * (2 * q * qy + ay) * (wy - Twy) =
+      4 * qy * ((wx - q * wy) - (Twx - Tqwy)) -
+      2 * ay * (wy - Twy) -
+      4 * qy * (Tqwy - q * Twy)
+  ring
+
+-- 9. Exact 2-scale anisotropic mollification threshold identities (Tier 3A & 3B):
+--    optimizing gamma between (E1: a*gam - 1, non-even: gam + a - 2, even: gam*(1+a) - 2)
+--    and (E7: a - gam*(1 - a)).
++ pde_multiplier.anisotropic_mollifier_thresholds (a : ℝ) :
+    (a * (1 + a) - 1 = a * a + a - 1 ∧
+     a - (1 + a) * (1 - a) = a * a + a - 1) ∧
+    ((a * (2 - a) - 2 * (1 - a) = 0 - a * a + 4 * a - 2) ∧
+     (2 + (a - 2) * (2 - a) = 0 - a * a + 4 * a - 2)) ∧
+    (((1 + a / 2) * (1 + a) - 2 = (a * a + 3 * a - 2) / 2) ∧
+     (a - (1 + a / 2) * (1 - a) = (a * a + 3 * a - 2) / 2))
+  exact ⟨⟨by ring, by ring⟩, ⟨by ring, by ring⟩, ⟨by ring, by ring⟩⟩

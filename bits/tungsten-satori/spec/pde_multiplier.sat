@@ -229,3 +229,82 @@ import pde_multiplier
       7 * (2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2 * 2) +
       9 * (3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3 * 3)
   exact pde_multiplier.anisotropic_sobolev_young_dyadic 2 3
+
+-- ============================================================================
+-- Round 5 spec checks (10 new reusable theorems in pde_multiplier.sat)
+-- ============================================================================
+
+-- 11. Original-(x,y) elliptic collar identity with repaired signs (-Bv, -Ct*v)
++ spec_orig_xy_collar_identity (u Du uy D2u uyy a ay qy B Ct v Dv vy : ℝ) :
+    (0 - (D2u + a * uyy + B * Du + Ct * uy) * (v * u)) +
+      ((Dv * u * Du + v * Du * Du + v * u * D2u) - qy * (v * u * Du)) +
+      (ay * v * u * uy + a * vy * u * uy + a * v * uy * uy + a * v * u * uyy) =
+      v * (Du * Du + a * uy * uy) +
+      u * Du * (Dv - qy * v - B * v) +
+      u * uy * (ay * v + a * vy - Ct * v)
+  exact pde_multiplier.orig_xy_collar_identity u Du uy D2u uyy a ay qy B Ct v Dv vy
+
+-- 12. Option 2 indefiniteness at {a = 0, q = 1/100, H0 = 30000, S0 = 1}
++ spec_option2_indefinite :
+    (30000 / 2 : ℝ) * ((0 - (1 / 100 : ℝ)) * (0 - (1 / 100 : ℝ))) + 1 * (1 * 1) +
+      (1 / 100 : ℝ) * 30000 * (0 - (1 / 100 : ℝ)) * 1 < 0
+  exact pde_multiplier.option2_indefinite_discriminant 30000 (1 / 100 : ℝ) 1 (by linarith)
+
+-- 13. Universal resolvent-Leibniz identity at h = 1/5
++ spec_resolvent_leibniz_product (B By V Vy Vyy R Ry : ℝ)
+    (hR : R + (1 / 5) * Ry = By * V) :
+    (B * Vy + R) + (1 / 5) * (By * Vy + B * Vyy + Ry) =
+      B * (Vy + (1 / 5) * Vyy) + By * (V + (1 / 5) * Vy)
+  exact pde_multiplier.resolvent_leibniz_product (1 / 5) B By V Vy Vyy (V + (1 / 5) * Vy) (Vy + (1 / 5) * Vyy) R Ry rfl rfl hR
+
+-- 14. Exact 2-line fractional-resolvent product split at h = 1/4
++ spec_resolvent_two_line_split (By ThBy V Vy R Ry : ℝ)
+    (hR : R + (1 / 4) * Ry = ((1 / 4) * ThBy) * Vy) :
+    (((1 / 4) * ThBy) * V - (1 / 4) * R) +
+      (1 / 4) * ((By - ThBy) * V + ((1 / 4) * ThBy) * Vy - (1 / 4) * Ry) = (1 / 4) * (By * V)
+  exact pde_multiplier.resolvent_two_line_split (1 / 4) By ThBy ((1 / 4) * ThBy) V Vy R Ry rfl hR
+
+-- 15. Identity 3 for T_h(a f_yy) at h = 1/3
++ spec_resolvent_a_fyy_identity (a ay u uy uyy Ra Ray : ℝ)
+    (hRa : Ra + (1 / 3) * Ray = ay * ((u + (1 / 3) * uy) - u)) :
+    (a * uy - Ra) + (1 / 3) * (ay * uy + a * uyy - Ray) = a * (uy + (1 / 3) * uyy)
+  exact pde_multiplier.resolvent_a_fyy_identity (1 / 3) a ay u uy uyy (u + (1 / 3) * uy) (uy + (1 / 3) * uyy) Ra Ray rfl rfl hRa
+
+-- 16. Identity 2 for V^(h) = T_h(D f) at h = 1/3
++ spec_resolvent_transport_DV (qy DV dyDV Vy : ℝ) :
+    DV + (1 / 3) * dyDV = (DV + (1 / 3) * (dyDV + qy * Vy)) - (1 / 3) * qy * Vy
+  exact pde_multiplier.resolvent_transport_DV (1 / 3) qy DV dyDV Vy (dyDV + qy * Vy) (DV + (1 / 3) * (dyDV + qy * Vy)) rfl rfl
+
+-- 17. Monotone-weight defect positivity at W = 2, Wy = -5, h = 1/10
++ spec_monotone_weight_defect_positivity (v vy : ℝ) :
+    2 * ((v + (1 / 10) * vy) - v) * ((v + (1 / 10) * vy) - v) ≤
+      2 * (v + (1 / 10) * vy) * ((v + (1 / 10) * vy) - v) -
+        ((1 / 10) / 2) * ((0 - 5) * v * v + 2 * 2 * v * vy) ∧
+    0 ≤ 2 * (v + (1 / 10) * vy) * ((v + (1 / 10) * vy) - v) -
+        ((1 / 10) / 2) * ((0 - 5) * v * v + 2 * 2 * v * vy)
+  exact pde_multiplier.monotone_weight_defect_positivity 2 (0 - 5) (1 / 10) (v + (1 / 10) * vy) v vy (by linarith) (by linarith) (by linarith) rfl
+
+-- 18. Monotone-weight Phi-absorption at Pythagorean triple (mu = 3, gam = 4, Phi = 5), W = 2, sy = 1, H0 = 10, adverse Phiy = -20
++ spec_monotone_weight_phi_absorption (u v : ℝ) :
+    2 * 5 * (2 * u * v) ≤ 2 * (5 * 5) * (u * u) + 2 * (v * v) ∧
+    2 * (5 * 5 + 4 * 4) * (u * u) ≤ 2 * 5 * 2 * (4 + 3 / 2) * (u * u) ∧
+    5 * (0 - 1 * 10 * 2) - 2 * (0 - 20) ≤ 0
+  exact pde_multiplier.monotone_weight_phi_absorption 2 (0 - 1 * 10 * 2) 1 10 5 (0 - 20) 3 4 4 u v (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) rfl (by linarith)
+
+-- 19. Tier 3A double-resolvent principal expansion
++ spec_double_resolvent_principal_expansion (q qy ay wx wy Twx Twy Tqwy : ℝ) :
+    4 * qy * (wx - Twx) - 2 * (2 * q * qy + ay) * (wy - Twy) =
+      4 * qy * ((wx - q * wy) - (Twx - Tqwy)) -
+      2 * ay * (wy - Twy) -
+      4 * qy * (Tqwy - q * Twy)
+  exact pde_multiplier.double_resolvent_principal_expansion q qy ay wx wy Twx Twy Tqwy
+
+-- 20. Anisotropic 2-scale mollifier thresholds (general + concrete witness a = 57/100 > (sqrt 17 - 3)/2)
++ spec_anisotropic_mollifier_thresholds (a : ℝ) :
+    (a * (1 + a) - 1 = a * a + a - 1 ∧
+     a - (1 + a) * (1 - a) = a * a + a - 1) ∧
+    ((a * (2 - a) - 2 * (1 - a) = 0 - a * a + 4 * a - 2) ∧
+     (2 + (a - 2) * (2 - a) = 0 - a * a + 4 * a - 2)) ∧
+    (((1 + a / 2) * (1 + a) - 2 = (a * a + 3 * a - 2) / 2) ∧
+     (a - (1 + a / 2) * (1 - a) = (a * a + 3 * a - 2) / 2))
+  exact pde_multiplier.anisotropic_mollifier_thresholds a

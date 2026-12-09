@@ -457,3 +457,227 @@ import quadratic_form
     · have hp : 0 ≤ (P - V) * (0 - (V + P)) := mul_nonneg.real (P - V) (0 - (V + P)) (by linarith) (by linarith)
       have hid : (P - V) * (0 - (V + P)) = V * V - P * P := by ring
       linarith
+
+
+-- ---------------------------------------------------------------- 10. Original-coordinate eq:pre-flow & causal difference-quotient algebra ----
+
+-- Exact div_D(F) = D F - q_y F integration-by-parts identity for m * v_y * D^2 v:
+-- proves exact cancellation of the +/- q_y * m * v_y * Dv terms (using D(v_y) = d_y(Dv) + q_y * v_y).
++ pde_multiplier.orig_div_D_ibp_cancel (m Dm my qy vy Dv D2v dyDv Dvy : ℝ)
+    (hcomm : Dvy = dyDv + qy * vy) :
+    m * vy * D2v - (Dm * vy * Dv + m * Dvy * Dv + m * vy * D2v - qy * m * vy * Dv) +
+      ((my / 2) * Dv * Dv + m * Dv * dyDv) =
+      (my / 2) * Dv * Dv - Dm * vy * Dv
+  rw [hcomm]
+  ring
+
+-- Full exact original-coordinate multiplier quadratic form identity in dx dy for
+--   L_orig v = D^2 v + a v_yy + B Dv + C_tilde v_y  tested against  m v_y + n D v,
+-- expressed via div_D(F^D) + d_y(F^y) with F^D = m v_y Dv + (n/2)(Dv)^2 - (a n/2) v_y^2
+-- and F^y = -(m/2)(Dv)^2 + (a m/2) v_y^2 + a n v_y Dv. Note T_orig explicitly carries +(q_y * n)/2 from div_D.
++ pde_multiplier.orig_multiplier_quad_identity
+    (Dv vy D2v dyDv Dvy vyy a Da ay qy B Ct m Dm my n Dn ny : ℝ)
+    (hcomm : Dvy = dyDv + qy * vy) :
+    (D2v + a * vyy + B * Dv + Ct * vy) * (m * vy + n * Dv) =
+      (Dm * vy * Dv + m * Dvy * Dv + m * vy * D2v + (Dn / 2) * Dv * Dv + n * Dv * D2v -
+        ((Da * n + a * Dn) / 2) * vy * vy - a * n * vy * Dvy -
+        qy * (m * vy * Dv + (n / 2) * Dv * Dv - (a * n / 2) * vy * vy)) +
+      ((0 - my / 2) * Dv * Dv - m * Dv * dyDv +
+        ((ay * m + a * my) / 2) * vy * vy + a * m * vy * vyy +
+        (ay * n + a * ny) * vy * Dv + a * n * vyy * Dv + a * n * vy * dyDv) +
+      ((my - Dn + qy * n) / 2 + B * n) * Dv * Dv +
+      (((0 - (ay * m + a * my)) + (Da * n + a * Dn) + qy * a * n) / 2 + Ct * m) * vy * vy +
+      ((0 - Dm) + B * m - (ay * n + a * ny) + Ct * n) * Dv * vy
+  rw [hcomm]
+  ring
+
+-- Exact original-coordinate drift reduction at I = 0 (DW = 0, Dm = 0, zero order-4 W derivatives!)
+-- with m = -W, m_y = s_y H_0 W, n = eps x W, D n = eps W, K_x = 2 kap x, a = K G, C_tilde = (l+1) G K_y + K C0:
+-- isolates the s_yy-free drift (l + 1/2 + (1/2) eps q x) G (-K_y) + eps kap G x^2 - (1/2) s_y H_0 K G + O(K).
++ pde_multiplier.orig_zero_I_drift_floor
+    (x q qy G Gx Gy W sy H0 eps kap l C0 K Kx Ky a Da ay m my n Dn Ct : ℝ)
+    (hKx : Kx = 2 * kap * x) (ha : a = K * G) (hay : ay = Ky * G + K * Gy)
+    (hDa : Da = (Kx - q * Ky) * G + K * (Gx - q * Gy))
+    (hm : m = 0 - W) (hmy : my = sy * H0 * W)
+    (hn : n = eps * x * W) (hDn : Dn = eps * W)
+    (hCt : Ct = (l + 1) * G * Ky + K * C0) :
+    ((0 - (ay * m + a * my)) + (Da * n + a * Dn) + qy * a * n) / 2 + Ct * m =
+      W * ((l + 1 / 2 + (1 / 2) * eps * q * x) * G * (0 - Ky) +
+        eps * kap * G * x * x - (1 / 2) * sy * H0 * K * G +
+        K * ((1 / 2) * Gy + (1 / 2) * eps * ((Gx - q * Gy) * x + G) +
+          (1 / 2) * eps * qy * G * x - C0))
+  rw [ha, hay, hDa, hKx, hm, hmy, hn, hDn, hCt]
+  ring
+
+-- Exact D^2 (1 + eps d_y)^2 commutator algebra (using [D, d_y] = q_y d_y) paired with the
+-- exact divergence rewrite D q_yy + q_y q_yy = d_y(D q_y + q_y^2) eliminating 5th-order D q_yy.
++ pde_multiplier.comm_D_resolvent_poly_sq
+    (eps q qy qyy qxy qxyy qyyy Dqy Dqyy dyDqy
+      vy vyy dyDv dyyDv D2v dyD2v dyyD2v D2_vy D2_vyy : ℝ)
+    (hD2vy : D2_vy = dyD2v + 2 * qy * dyDv + (Dqy + qy * qy) * vy)
+    (hD2vyy : D2_vyy = dyyD2v + 4 * qy * dyyDv + 2 * qyy * dyDv +
+        2 * (Dqy + 2 * qy * qy) * vyy + (Dqyy + 3 * qy * qyy) * vy)
+    (hDqyy : Dqyy = qxyy - q * qyyy)
+    (hdyDqy : dyDqy = qxyy - qy * qyy - q * qyyy) :
+    (D2v + 2 * eps * D2_vy + eps * eps * D2_vyy) -
+      (D2v + 2 * eps * dyD2v + eps * eps * dyyD2v) =
+      4 * eps * (qy * dyDv + eps * (qyy * dyDv + qy * dyyDv)) -
+      2 * eps * eps * qyy * dyDv +
+      2 * eps * ((Dqy + qy * qy) * vy + eps * ((Dqyy + qy * qyy) * vy + (Dqy + qy * qy) * vyy)) +
+      2 * eps * eps * (qy * qyy * vy + qy * qy * vyy) -
+      eps * eps * (Dqyy + qy * qyy) * vy ∧
+    Dqyy + qy * qyy = dyDqy + 2 * qy * qyy
+  rw [hD2vy, hD2vyy, hDqyy, hdyDqy]
+  exact ⟨by ring, by ring⟩
+
+-- Exact [D^2, a d_y^2] w rearrangement keeping outer D on the left next to delta^2 J_delta^(D):
+--   using (Dw)_y = D(w_y) - q_y w_y and (Dw)_yy = D(w_yy) - 2 q_y w_yy - q_yy w_y,
+--   [D^2, a d_y^2] w = 2 D(atilde w_yy) + D(btilde w_y) - (D atilde + 2 atilde q_y) w_yy
+--                      - (atilde q_yy + btilde q_y) w_y + btilde D w_y,  atilde = Da + 2 a q_y, btilde = a q_yy.
++ pde_multiplier.comm_J_delta_D_a_yy
+    (qy qyy atilde Datilde btilde Dbtilde wy wyy Dwy Dwyy D_atwyy D_btwy : ℝ)
+    (h1 : D_atwyy = Datilde * wyy + atilde * Dwyy)
+    (h2 : D_btwy = Dbtilde * wy + btilde * Dwy) :
+    D_atwyy + D_btwy + atilde * (Dwyy - 2 * qy * wyy - qyy * wy) + btilde * (Dwy - qy * wy) =
+      2 * D_atwyy + D_btwy - (Datilde + 2 * atilde * qy) * wyy -
+        (atilde * qyy + btilde * qy) * wy + btilde * Dwy
+  rw [h1, h2]
+  ring
+
+-- Hypothesis-complete weighted L^2(W) contraction for T_eps (f = g + eps g_y) with W >= 0, W_y <= 0, eps >= 0:
+-- proves W g^2 + W (f - g)^2 + d_y(eps W g^2) <= W f^2, giving BOTH ||T_eps f||_W <= ||f||_W and ||(I-T_eps)f||_W <= ||f||_W.
++ pde_multiplier.weighted_T_eps_contraction (W Wy f g gy eps : ℝ)
+    (hW : 0 ≤ W) (hWy : Wy ≤ 0) (heps : 0 ≤ eps) (hres : f = g + eps * gy) :
+    W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f ∧
+    W * g * g + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f ∧
+    W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f
+  have h1 : W * f * f - (W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy)) =
+      eps * ((0 - Wy) * (g * g)) := by
+    rw [hres]
+    ring
+  have hnegWy : 0 ≤ (0 - Wy) * (g * g) := mul_nonneg.real (0 - Wy) (g * g) (by linarith) (sq_nonneg.real g)
+  have hterm : 0 ≤ eps * ((0 - Wy) * (g * g)) := mul_nonneg.real eps ((0 - Wy) * (g * g)) heps hnegWy
+  have hg2 : 0 ≤ W * (g * g) := mul_nonneg.real W (g * g) hW (sq_nonneg.real g)
+  have hfg2 : 0 ≤ W * ((f - g) * (f - g)) := mul_nonneg.real W ((f - g) * (f - g)) hW (sq_nonneg.real (f - g))
+  have idg : W * g * g = W * (g * g) := by ring
+  have idfg : W * (f - g) * (f - g) = W * ((f - g) * (f - g)) := by ring
+  exact ⟨by linarith, by linarith, by linarith⟩
+
+-- Hypothesis-complete weighted accretivity for +a_y T_h u_y with Lipschitz phi >= 0 (phi_y <= Lphi),
+-- W >= 0, W_y <= 0, h >= 0, g = psi + h psi_y:
+-- proves W phi psi^2 - (h/2) Lphi W psi^2 <= W phi g psi - d_y((h/2) W phi psi^2).
++ pde_multiplier.weighted_T_h_phi_accretivity (W Wy phi phiy Lphi h g psi psiy : ℝ)
+    (hW : 0 ≤ W) (hWy : Wy ≤ 0) (hphi : 0 ≤ phi) (hh : 0 ≤ h)
+    (hLip : phiy ≤ Lphi) (hres : g = psi + h * psiy) :
+    W * phi * psi * psi - (h / 2) * Lphi * W * psi * psi ≤
+      W * phi * g * psi - (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2 * W * phi * psi * psiy)
+  have hid : W * phi * g * psi -
+      (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2 * W * phi * psi * psiy) -
+      (W * phi * psi * psi - (h / 2) * Lphi * W * psi * psi) =
+      (h / 2) * ((0 - Wy) * (phi * (psi * psi))) + (h / 2) * ((Lphi - phiy) * (W * (psi * psi))) := by
+    rw [hres]
+    ring
+  have hp1 : 0 ≤ phi * (psi * psi) := mul_nonneg.real phi (psi * psi) hphi (sq_nonneg.real psi)
+  have ht1 : 0 ≤ (h / 2) * ((0 - Wy) * (phi * (psi * psi))) :=
+    mul_nonneg.real (h / 2) ((0 - Wy) * (phi * (psi * psi))) (by linarith)
+      (mul_nonneg.real (0 - Wy) (phi * (psi * psi)) (by linarith) hp1)
+  have hp2 : 0 ≤ W * (psi * psi) := mul_nonneg.real W (psi * psi) hW (sq_nonneg.real psi)
+  have ht2 : 0 ≤ (h / 2) * ((Lphi - phiy) * (W * (psi * psi))) :=
+    mul_nonneg.real (h / 2) ((Lphi - phiy) * (W * (psi * psi))) (by linarith)
+      (mul_nonneg.real (Lphi - phiy) (W * (psi * psi)) (by linarith) hp2)
+  linarith
+
+-- Exact algebraic cancellation of nested +/- T_h(q_y T_h(q_y A f)) in [I - T_h, D^2] f:
+-- yields (I - T_h)(D^2 f) - D^2 u = -2 T_h(q_y D u) + T_h((q_y^2 - D q_y) u) with zero q_yy or D q_yy.
++ pde_multiplier.comm_diff_quotient_D_sq_cancel
+    (commAD_Df D_commADf T_qyDu T_qyTqyAf T_Dqy_u T_qy2_u : ℝ)
+    (h1 : commAD_Df = 0 - T_qyDu + T_qyTqyAf)
+    (h2 : D_commADf = 0 - T_Dqy_u - T_qyDu + T_qy2_u - T_qyTqyAf) :
+    commAD_Df + D_commADf = 0 - 2 * T_qyDu + (T_qy2_u - T_Dqy_u)
+  rw [h1, h2]
+  ring
+
+-- Stage 1 Schur coercivity with the +2|q_y| cross term (giving (c_dr/2) v^2 <= T u^2 + S0 v^2 + J u v)
+-- paired with Fable's corrected Option 2 circular-K_0 drift margin on 0 < y <= 0.0101, x^2 >= 99/100 for l >= 3.
++ pde_multiplier.orig_stage1_schur_and_opt2_margin
+    (T S0 J Jbound cdr u v l x2 : ℝ)
+    (hT : 0 < T) (hS0 : cdr ≤ S0) (hJ1 : 0 - Jbound ≤ J) (hJ2 : J ≤ Jbound)
+    (hSchur : Jbound * Jbound ≤ 2 * T * cdr)
+    (hl : 3 ≤ l) (hx2 : 99 / 100 ≤ x2) :
+    (cdr / 2) * v * v ≤ T * u * u + S0 * v * v + J * u * v ∧
+    (7 / 100) * (l + 1) < ((l + 2) / 10) * x2 - (l + 3 / 2) * (202 / 10000)
+  have hJsq : J * J ≤ Jbound * Jbound := by
+    have hp : 0 ≤ (Jbound - J) * (Jbound + J) := mul_nonneg.real (Jbound - J) (Jbound + J) (by linarith) (by linarith)
+    have idj : (Jbound - J) * (Jbound + J) = Jbound * Jbound - J * J := by ring
+    linarith
+  have hdisc : J * J ≤ 4 * T * (S0 - cdr / 2) := by
+    have h1 : 2 * T * cdr ≤ 4 * T * (S0 - cdr / 2) := by
+      have hp : 0 ≤ 4 * T * (S0 - cdr) := mul_nonneg.real (4 * T) (S0 - cdr) (by linarith) (by linarith)
+      have id1 : 4 * T * (S0 - cdr) = 4 * T * (S0 - cdr / 2) - 2 * T * cdr := by ring
+      linarith
+    linarith
+  have hS0m : 0 ≤ S0 - cdr / 2 := by
+    have hnn : 0 ≤ J * J := sq_nonneg.real J
+    have h4 : 0 ≤ 4 * T * (S0 - cdr / 2) := by linarith
+    by_contra hneg
+    have hlt : 4 * T * (S0 - cdr / 2) < 0 := by
+      have hp : 0 < (4 * T) * (0 - (S0 - cdr / 2)) := mul_pos.real (4 * T) (0 - (S0 - cdr / 2)) (by linarith) (by linarith)
+      have idn : (4 * T) * (0 - (S0 - cdr / 2)) = 0 - 4 * T * (S0 - cdr / 2) := by ring
+      linarith
+    linarith
+  have hq : 0 ≤ T * u * u + (S0 - cdr / 2) * v * v + J * u * v := by
+    have q := quadratic_form.nonneg.real T (J / 2) (S0 - cdr / 2) u v (by linarith) hS0m (by linarith)
+    have idq : T * u * u + (S0 - cdr / 2) * v * v + J * u * v =
+        T * u * u + 2 * (J / 2) * u * v + (S0 - cdr / 2) * v * v := by ring
+    linarith
+  have hmargin : (7 / 100) * (l + 1) < ((l + 2) / 10) * x2 - (l + 3 / 2) * (202 / 10000) := by
+    have hl2 : 0 ≤ (l + 2) / 10 := by linarith
+    have hxm : ((l + 2) / 10) * (99 / 100) ≤ ((l + 2) / 10) * x2 := by
+      have hp : 0 ≤ ((l + 2) / 10) * (x2 - 99 / 100) := mul_nonneg.real ((l + 2) / 10) (x2 - 99 / 100) hl2 (by linarith)
+      have idx : ((l + 2) / 10) * (x2 - 99 / 100) = ((l + 2) / 10) * x2 - ((l + 2) / 10) * (99 / 100) := by ring
+      linarith
+    linarith
+  exact ⟨by linarith, hmargin⟩
+
+-- Dyadic anisotropic Sobolev Young inequalities covering ALL Round 4 interpolation exponents:
+--   (1) s = 3/8  (Stage 3 H^5 -> H^{5+3/8}): 8 u^3 v^5 <= 3 u^8 + 5 v^8,
+--   (2) s = 7/8  (Stage 2 H^{7/8}):          8 u^7 v   <= 7 u^8 + v^8,
+--   (3) s = 7/16 (Morrey H^{7/16}_x H^{7/16}_y -> L^{16}): 16 u^7 v^9 <= 7 u^{16} + 9 v^{16}.
++ pde_multiplier.anisotropic_sobolev_young_dyadic (u v : ℝ) :
+    8 * (u * u * u * v * v * v * v * v) ≤ 3 * (u * u * u * u * u * u * u * u) + 5 * (v * v * v * v * v * v * v * v) ∧
+    8 * (u * u * u * u * u * u * u * v) ≤ 7 * (u * u * u * u * u * u * u * u) + (v * v * v * v * v * v * v * v) ∧
+    16 * (u * u * u * u * u * u * u * v * v * v * v * v * v * v * v * v) ≤
+      7 * (u * u * u * u * u * u * u * u * u * u * u * u * u * u * u * u) +
+      9 * (v * v * v * v * v * v * v * v * v * v * v * v * v * v * v * v)
+  have h1 : 0 ≤ (u * v * v * v - u * u * v * v) * (u * v * v * v - u * u * v * v) :=
+    sq_nonneg.real (u * v * v * v - u * u * v * v)
+  have h2 : 0 ≤ (u * u * v * v - v * v * v * v) * (u * u * v * v - v * v * v * v) :=
+    sq_nonneg.real (u * u * v * v - v * v * v * v)
+  have h3 : 0 ≤ (u * u * u * u - v * v * v * v) * (u * u * u * u - v * v * v * v) :=
+    sq_nonneg.real (u * u * u * u - v * v * v * v)
+  have id38 : 3 * (u * u * u * u * u * u * u * u) + 5 * (v * v * v * v * v * v * v * v) -
+      8 * (u * u * u * v * v * v * v * v) =
+      4 * ((u * v * v * v - u * u * v * v) * (u * v * v * v - u * u * v * v)) +
+      2 * ((u * u * v * v - v * v * v * v) * (u * u * v * v - v * v * v * v)) +
+      3 * ((u * u * u * u - v * v * v * v) * (u * u * u * u - v * v * v * v)) := by ring
+  have h4 : 0 ≤ (u * u * u * u - u * u * u * v) * (u * u * u * u - u * u * u * v) :=
+    sq_nonneg.real (u * u * u * u - u * u * u * v)
+  have h5 : 0 ≤ (u * u * u * u - u * u * v * v) * (u * u * u * u - u * u * v * v) :=
+    sq_nonneg.real (u * u * u * u - u * u * v * v)
+  have id78 : 7 * (u * u * u * u * u * u * u * u) + (v * v * v * v * v * v * v * v) -
+      8 * (u * u * u * u * u * u * u * v) =
+      4 * ((u * u * u * u - u * u * u * v) * (u * u * u * u - u * u * u * v)) +
+      2 * ((u * u * u * u - u * u * v * v) * (u * u * u * u - u * u * v * v)) +
+      1 * ((u * u * u * u - v * v * v * v) * (u * u * u * u - v * v * v * v)) := by ring
+  have h6 : 0 ≤ (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v)
+  have h7 : 0 ≤ (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v)
+  have h8 : 0 ≤ (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v)
+  have h9 : 0 ≤ (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v)
+  have id716 : 7 * (u * u * u * u * u * u * u * u * u * u * u * u * u * u * u * u) +
+      9 * (v * v * v * v * v * v * v * v * v * v * v * v * v * v * v * v) -
+      16 * (u * u * u * u * u * u * u * v * v * v * v * v * v * v * v * v) =
+      8 * ((u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2) +
+      4 * ((u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2) +
+      2 * ((u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v) ^ 2) +
+      7 * ((u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v) ^ 2) := by ring
+  exact ⟨by linarith, by linarith, by linarith⟩

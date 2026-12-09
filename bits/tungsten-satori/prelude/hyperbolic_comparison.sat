@@ -1,0 +1,129 @@
+-- Algebraic comparison identities for Cartan–Hadamard isoperimetry and CAT(κ) (κ ≤ 0) integral fillings.
+--
+-- Harvested from OpenAI family 337 (Cartan–Hadamard isoperimetry & CAT(0) fillings, ladder round 1, 2026-12-09).
+-- All declarations are family-independent, division-free, and axiom-free (verified over the Satori kernel with
+-- oracle:ring / oracle:arith only).
+--
+-- Contents:
+--   1. Stereographic comparison-map identities (double-angle radial ODE, balancing difference, reciprocal inversion).
+--   2. Square-root-free quadratic optimization attainment (witness_quadratic_bound: 2aW ≤ a²X + Y at aX = W ⇒ W² ≤ XY).
+--   3. Hyperbolic radial square completions (unit_split_square / unit_split_le for CR_H, star_h_pointwise / le for ★_H+).
+--   4. Critical Sobolev / Hölder (3, 3/2) exponents and hyperbolic Yamabe subthreshold bound.
+
+-- ---------------------------------------------------------------- 1. Stereographic comparison maps ----
+
+-- Radial double-angle identity for D = 1 + A*t, A = a² + b², t = sn_b(r/2)²:
+--   b² D² + a² + ¼ A² sn_b(r)² = A cs_b(r) D, where sn_b(r)² = 4t(1 + b²t) and cs_b(r) = 1 + 2b²t.
++ hyperbolic_comparison.stereo_double_angle (a b t : ℝ) :
+    b * b * (1 + (a * a + b * b) * t) * (1 + (a * a + b * b) * t) + a * a +
+      (a * a + b * b) * (a * a + b * b) * t * (1 + b * b * t) =
+    (a * a + b * b) * (1 + 2 * b * b * t) * (1 + (a * a + b * b) * t)
+  ring
+
+-- Division-free balancing identity for z = a * sn_b(r/2)/cs_b(r/2):
+--   clearing a²(1 + z²)² from f² − ((u')² − b²) = ((a² + b²)/a) f w_{n+1}.
++ hyperbolic_comparison.stereo_balance (a b z : ℝ) :
+    (a * a - b * b * z * z) * (a * a - b * b * z * z) -
+      (a * a + b * b) * (a * a + b * b) * z * z +
+      a * a * b * b * (1 + z * z) * (1 + z * z) =
+    (a * a + b * b) * (a * a - b * b * z * z) * (1 - z * z)
+  ring
+
+-- Reciprocal-radius difference f(z) − f(1/z) = ((a² + b²)/a) w_{n+1}(z), cleared of a(1 + z²).
++ hyperbolic_comparison.stereo_inversion (a b z : ℝ) :
+    (a * a - b * b * z * z) - (a * a * z * z - b * b) = (a * a + b * b) * (1 - z * z)
+  ring
+
+-- ---------------------------------------------------------------- 2. Square-root-free quadratic bound ----
+
+-- Attainment for min_{a > 0} (a X + Y / a) without square roots:
+--   choosing a with a X = W turns 2 a W ≤ a² X + Y directly into W² ≤ X Y.
++ hyperbolic_comparison.witness_quadratic_bound (X Y W a : ℝ)
+    (hX : 0 < X) (ha : a * X = W) (hb : 2 * a * W ≤ a * a * X + Y) : W * W ≤ X * Y
+  have h1 : X * (2 * a * W) ≤ X * (a * a * X + Y) := by nlinarith
+  have e1 : X * (2 * a * W) = 2 * (a * X) * W := by ring
+  have e2 : X * (a * a * X + Y) = (a * X) * (a * X) + X * Y := by ring
+  rw [e1, e2, ha] at h1
+  linarith
+
+-- ---------------------------------------------------------------- 3. Hyperbolic radial square completions ----
+
+-- Exact pointwise split for CAT(-1) completed radial inequality (CR_H), with c = cosh(r/2), s = sinh(r/2),
+-- d = |Dr|, X = √(1 - |Dr|²): no c² - s² = 1 assumption is needed.
++ hyperbolic_comparison.unit_split_square (c s h X d : ℝ) (hu : X * X + d * d = 1) :
+    c * c * d * d - (h * h - 1) * s * s + (c * X - h * s) * (c * X - h * s) =
+      c * c + s * s - 2 * h * s * c * X
+  have e : c * c * d * d - (h * h - 1) * s * s + (c * X - h * s) * (c * X - h * s) =
+      c * c * (X * X + d * d) + s * s - 2 * h * s * c * X := by ring
+  rw [e, hu]
+  ring
+
++ hyperbolic_comparison.unit_split_le (c s h X d : ℝ) (hu : X * X + d * d = 1) :
+    c * c * d * d - (h * h - 1) * s * s ≤ c * c + s * s - 2 * h * s * c * X
+  have e := hyperbolic_comparison.unit_split_square c s h X d hu
+  have sq : 0 ≤ (c * X - h * s) * (c * X - h * s) := by nlinarith
+  linarith
+
+-- Exact pointwise algebraic identity behind the singular CAT(-1) geometric square estimate (★_H+):
+--   Q_hyp(v) − [n f² v² + n(h + u' X)² v² + c |Dv − α v Du|²] = R_rhs − R_lhs,
+-- where dv2 = |Dv|², dvdu = <Dv, Du>, |Du|² = (u')² d², X² + d² = 1, c α = 2, c α² = n − 2.
++ hyperbolic_comparison.star_h_pointwise (n c al f up h X d dv2 dvdu v : ℝ)
+    (hcal : c * al = 2) (hcal2 : c * al * al = n - 2) (hu : X * X + d * d = 1) :
+    (c * dv2 + n * (h * h - 1) * v * v) -
+      (n * f * f * v * v + n * (h + up * X) * (h + up * X) * v * v +
+        c * (dv2 - 2 * al * v * dvdu + al * al * v * v * up * up * d * d)) =
+    2 * n * h * (0 - up) * X * v * v -
+      (n * (1 + f * f + up * up) * v * v - 4 * v * dvdu - 2 * up * up * d * d * v * v)
+  have e1 : (c * dv2 + n * (h * h - 1) * v * v) -
+      (n * f * f * v * v + n * (h + up * X) * (h + up * X) * v * v +
+        c * (dv2 - 2 * al * v * dvdu + al * al * v * v * up * up * d * d)) =
+      2 * (c * al) * v * dvdu - n * v * v - n * f * f * v * v -
+      2 * n * h * up * X * v * v - n * up * up * X * X * v * v -
+      (c * al * al) * v * v * up * up * d * d := by ring
+  rw [e1, hcal2, hcal]
+  have e2 : 2 * 2 * v * dvdu - n * v * v - n * f * f * v * v -
+      2 * n * h * up * X * v * v - n * up * up * X * X * v * v -
+      (n - 2) * v * v * up * up * d * d =
+      2 * n * h * (0 - up) * X * v * v -
+      (n * (1 + f * f + up * up * (X * X + d * d)) * v * v - 4 * v * dvdu - 2 * up * up * d * d * v * v) := by ring
+  rw [e2, hu]
+  ring
+
++ hyperbolic_comparison.star_h_pointwise_le (n c al f up h X d dv2 dvdu v : ℝ)
+    (hcal : c * al = 2) (hcal2 : c * al * al = n - 2) (hu : X * X + d * d = 1)
+    (hr : n * (1 + f * f + up * up) * v * v - 4 * v * dvdu - 2 * up * up * d * d * v * v ≤
+          2 * n * h * (0 - up) * X * v * v) :
+    n * f * f * v * v + n * (h + up * X) * (h + up * X) * v * v +
+      c * (dv2 - 2 * al * v * dvdu + al * al * v * v * up * up * d * d) ≤
+    c * dv2 + n * (h * h - 1) * v * v
+  have e := hyperbolic_comparison.star_h_pointwise n c al f up h X d dv2 dvdu v hcal hcal2 hu
+  linarith
+
+-- ---------------------------------------------------------------- 4. Critical Sobolev exponents & subthreshold ----
+
+-- Critical Sobolev / Hölder (3, 3/2) exponent relations for n > 2, β = 1/(n − 2), p = 2n/(n − 2):
+--   p = 2 + 4β,   3p = 2 + 2p + 4β (so v^p = (f² v²)^{1/3} (f⁻¹ v^{p+2β})^{2/3}),   1 + 2β = nβ.
++ hyperbolic_comparison.critical_exponents (n b p : ℝ)
+    (hn : 2 < n) (hb : b * (n - 2) = 1) (hp : p * (n - 2) = 2 * n) :
+    p = 2 + 4 * b ∧ 3 * p = 2 + 2 * p + 4 * b ∧ 1 + 2 * b = n * b
+  have hpos : 0 < n - 2 := by linarith
+  have e1 : (n - 2) * (p - (2 + 4 * b)) = 0
+    have k : (n - 2) * (p - (2 + 4 * b)) = (p * (n - 2)) - 2 * (n - 2) - 4 * (b * (n - 2)) := by ring
+    rw [k, hp, hb]
+    ring
+  have hp1 : p = 2 + 4 * b := by nlinarith
+  have e3 : (n - 2) * ((1 + 2 * b) - n * b) = 0
+    have k : (n - 2) * ((1 + 2 * b) - n * b) = (n - 2) - (n - 2) * (b * (n - 2)) := by ring
+    rw [k, hb]
+    ring
+  have hb3 : 1 + 2 * b = n * b := by nlinarith
+  have hp2 : 3 * p = 2 + 2 * p + 4 * b := by linarith
+  exact ⟨hp1, hp2, hb3⟩
+
+-- Hyperbolic Yamabe subthreshold inequality: h < coth(R) = c/s with c² - s² = 1 forces (h² - 1) s² < 1.
++ hyperbolic_comparison.hyp_subthreshold (c s h : ℝ)
+    (hcs : c * c - s * s = 1) (hs : 0 < s) (hh : 0 < h) (hlt : h * s < c) :
+    (h * h - 1) * s * s < 1
+  have h1 : 0 < h * s := by nlinarith
+  have h2 : (h * s) * (h * s) < c * c := by nlinarith
+  nlinarith

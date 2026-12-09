@@ -57,3 +57,45 @@ import arith
   have e : 8 * (1 - 2 * r * x + 4 * (r * r) * (2 * (x * x) - 1)) = (8 * r * x - 1) * (8 * r * x - 1) + (7 - 32 * (r * r)) := by ring
   have h : 0 ≤ (8 * r * x - 1) * (8 * r * x - 1) := by nlinarith
   linarith
+
+-- (round 8 of the 333 ladder, Neon/Carbon/Fable) 1/ρ-free t-space weighted covariance closure:
+--   with |V|² = R², ρ-weighted h̃₁ = r̃₀ + ρ (V − v)·m / R², and W̃ = (V h̃₁ − ρ m) / R² (density-scaled Ψ̃₂ = ρ Ψ₂):
+--   V·W̃ = r̃₀ − ρ (v·m) / R² pointwise (so Π_θ(V·W) = Π_θ r₀ without dividing by ρ), and if ⟨V h̃₁⟩_t = b + Σ_ρ m / R²
+--   with (Id − Σ_ρ/R²) m = b, then ⟨W̃⟩_t = (⟨V h̃₁⟩_t − m)/R² = 0 (since ⟨ρ⟩_t = 1).
++ corrugation.tspace_covariance_pointwise (V1 V2 v1 v2 m1 m2 r0t rho R : ℝ) (hR : R ≠ 0) (hV : V1 * V1 + V2 * V2 = R * R) :
+    V1 * ((V1 * (r0t + rho * ((V1 - v1) * m1 + (V2 - v2) * m2) / (R * R)) - rho * m1) / (R * R)) +
+    V2 * ((V2 * (r0t + rho * ((V1 - v1) * m1 + (V2 - v2) * m2) / (R * R)) - rho * m2) / (R * R)) =
+    r0t - rho * (v1 * m1 + v2 * m2) / (R * R)
+  field_simp
+  linear_combination (r0t * (R * R) + rho * ((V1 - v1) * m1 + (V2 - v2) * m2)) * (R * R) * hV
+
++ corrugation.tspace_covariance_mean (b1 b2 s11 s12 s22 m1 m2 R q1 q2 M_rho : ℝ) (hMr : M_rho = 1)
+    (a1 : q1 = b1 + (s11 * m1 + s12 * m2) / (R * R)) (a2 : q2 = b2 + (s12 * m1 + s22 * m2) / (R * R))
+    (hm1 : m1 - (s11 * m1 + s12 * m2) / (R * R) = b1) (hm2 : m2 - (s12 * m1 + s22 * m2) / (R * R) = b2) :
+    q1 - M_rho * m1 = 0 ∧ q2 - M_rho * m2 = 0
+  rw [hMr]
+  constructor
+  · linarith
+  · linarith
+
+-- (round 8 of the 333 ladder, agy/Carbon/Fable) at a turn (p_t·m₀* = 0), U_{2,θθ}(t₀)·m₀* = 0 identically for both the
+-- three-condition solve (m = 0) and covariance closure (m constant in t), even for non-even densities (ρ_t ≠ 0):
+-- cleared-denominator form ρ³ R² u2 = ρ (R² Ψ̃_{2,t}) − ρ_t (R² Ψ̃₂) where R² Ψ̃₂ = ρ (R² (a_T Y + b_T C) + R p h₁ − m).
++ corrugation.turn_u2tt_ortho (rho rhot R aT bT aTt bTt h1 h1t y_m c_m p_m pt_m m_m psi_m psit_m u2_m : ℝ)
+    (h_rho : 0 < rho) (h_R : 0 < R)
+    (hy : y_m = 0) (hc : c_m = 0) (hp : p_m = 0) (hpt : pt_m = 0)
+    (hpsi : R * R * psi_m = rho * (R * R * (aT * y_m + bT * c_m) + R * p_m * h1 - m_m))
+    (hpsit : R * R * psit_m = rhot * (R * R * (aT * y_m + bT * c_m) + R * p_m * h1 - m_m) +
+      rho * (R * R * (aTt * y_m + bTt * c_m) + R * (pt_m * h1 + p_m * h1t)))
+    (hu2 : rho * rho * rho * (R * R) * u2_m = rho * (R * R * psit_m) - rhot * (R * R * psi_m)) :
+    u2_m = 0
+  rw [hy, hc, hp] at hpsi
+  rw [hy, hc, hp, hpt] at hpsit
+  have h1z : rho * (R * R * psit_m) - rhot * (R * R * psi_m) = 0 := by linear_combination rho * hpsit - rhot * hpsi
+  have h2z : rho * rho * rho * (R * R) * u2_m = 0 := by linarith
+  have hpos : 0 < rho * rho * rho * (R * R) := by
+    have hr2 : 0 < rho * rho := by nlinarith
+    have hr3 : 0 < rho * rho * rho := by nlinarith
+    have hR2 : 0 < R * R := by nlinarith
+    nlinarith
+  nlinarith

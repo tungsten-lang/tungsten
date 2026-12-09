@@ -168,3 +168,49 @@
   have hP : 0 < (D * ux + S * uy) * (D * ux + S * uy) + (k + N * N) * (ux * ux) := by nlinarith
   have hQ : 0 < S * (b * ux * ux + 2 * D * ux * uy + S * uy * uy) := by linarith
   nlinarith
+
+-- (round 8 of the 333 ladder) exact plateau condition for min_{L ∈ ℝ} Q_{jl}(L) = k(t_j − t_l)² (when a_j ≠ 0):
+--   (∃ L ∈ ℝ, L² + d_m L + a_j(a_j + d_n) ≤ 0) ⟺ 4 a_j(a_j + d_n) ≤ d_m².
++ second_form.crossing_plateau_iff (aj dn dm : ℝ) :
+    (∃ L : ℝ, L * L + dm * L + aj * (aj + dn) ≤ 0) ↔ 4 * aj * (aj + dn) ≤ dm * dm
+  constructor
+  · intro h
+    obtain ⟨L, hL⟩ := h
+    have id : (2 * L + dm) * (2 * L + dm) = 4 * (L * L + dm * L + aj * (aj + dn)) + (dm * dm - 4 * aj * (aj + dn)) := by ring
+    have hsq : 0 ≤ (2 * L + dm) * (2 * L + dm) := by nlinarith
+    linarith
+  · intro h
+    refine ⟨-(dm / 2), ?_⟩
+    have id : (-(dm / 2)) * (-(dm / 2)) + dm * (-(dm / 2)) + aj * (aj + dn) = (4 * aj * (aj + dn) - dm * dm) / 4 := by ring
+    linarith
+
+-- (round 8 of the 333 ladder, Carbon/Fable) exact minimax polynomial crossing certificate for inf_{L ∈ ℝ} Q_{jl}(L) > 0:
+--   by √(a_j² + L²) = inf_{M > 0} (a_j² + L² + M²)/(2M), any M > τ/2 satisfying the strict discriminant inequality certifies
+--   (a_j(a_j + d_n) + L² + d_m L)² + k Δt² (a_j² + L²) > 0 for every L ∈ ℝ (without sqrt or axioms; setting M = a_j recovers
+--   the triangle bound a_j − |δ_j| > τ, and M = √(a_j max(a_j, d_n) + (9/16) d_m²) is 1.0000× sharp as k → −∞ and Δt → ∞).
++ second_form.crossing_quad_cert (aj dn dm tau k_dt2 M L : ℝ) (ht : 0 ≤ tau) (hM : tau < 2 * M) (hk : -(tau * tau) ≤ k_dt2)
+    (hdisc : M * M * (dm * dm) < (2 * M - tau) * (2 * M * aj * (aj + dn) - tau * (aj * aj + M * M))) :
+    0 < (aj * (aj + dn) + L * L + dm * L) * (aj * (aj + dn) + L * L + dm * L) + k_dt2 * (aj * aj + L * L)
+  have hMpos : 0 < M := by linarith
+  have h2M : 0 < 2 * M - tau := by linarith
+  have hM2 : 0 < M * M := by nlinarith
+  have hR : 0 ≤ aj * aj + L * L := by nlinarith
+  have hid1 : (2 * M - tau) * (2 * M * (aj * (aj + dn) + L * L + dm * L) - tau * (aj * aj + L * L + M * M)) =
+      ((2 * M - tau) * L + M * dm) * ((2 * M - tau) * L + M * dm) +
+      ((2 * M - tau) * (2 * M * aj * (aj + dn) - tau * (aj * aj + M * M)) - M * M * (dm * dm)) := by ring
+  have hsq1 : 0 ≤ ((2 * M - tau) * L + M * dm) * ((2 * M - tau) * L + M * dm) := by nlinarith
+  have hpr : 0 < (2 * M - tau) * (2 * M * (aj * (aj + dn) + L * L + dm * L) - tau * (aj * aj + L * L + M * M)) := by linarith
+  have hX : 0 < 2 * M * (aj * (aj + dn) + L * L + dm * L) - tau * (aj * aj + L * L + M * M) := by nlinarith
+  have hnn : 0 ≤ tau * (aj * aj + L * L + M * M) := by nlinarith
+  have hY : 0 < 2 * M * (aj * (aj + dn) + L * L + dm * L) + tau * (aj * aj + L * L + M * M) := by linarith
+  have hXY : 0 < (2 * M * (aj * (aj + dn) + L * L + dm * L) - tau * (aj * aj + L * L + M * M)) *
+      (2 * M * (aj * (aj + dn) + L * L + dm * L) + tau * (aj * aj + L * L + M * M)) := by nlinarith
+  have hid2 : 4 * (M * M) * ((aj * (aj + dn) + L * L + dm * L) * (aj * (aj + dn) + L * L + dm * L) - (tau * tau) * (aj * aj + L * L)) =
+      (2 * M * (aj * (aj + dn) + L * L + dm * L) - tau * (aj * aj + L * L + M * M)) *
+      (2 * M * (aj * (aj + dn) + L * L + dm * L) + tau * (aj * aj + L * L + M * M)) +
+      (tau * (aj * aj + L * L - M * M)) * (tau * (aj * aj + L * L - M * M)) := by ring
+  have hsq2 : 0 ≤ (tau * (aj * aj + L * L - M * M)) * (tau * (aj * aj + L * L - M * M)) := by nlinarith
+  have h4N : 0 < 4 * (M * M) * ((aj * (aj + dn) + L * L + dm * L) * (aj * (aj + dn) + L * L + dm * L) - (tau * tau) * (aj * aj + L * L)) := by linarith
+  have hN : 0 < (aj * (aj + dn) + L * L + dm * L) * (aj * (aj + dn) + L * L + dm * L) - (tau * tau) * (aj * aj + L * L) := by nlinarith
+  have hkR : 0 ≤ (k_dt2 + tau * tau) * (aj * aj + L * L) := by nlinarith
+  linarith

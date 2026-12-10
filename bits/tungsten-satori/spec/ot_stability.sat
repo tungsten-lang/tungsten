@@ -90,6 +90,50 @@ import ot_stability
     (130189 / 100000 : ℝ) ^ 6 < 27 * (5 * s - 11)
   exact ot_stability.golden_wedge_beats_130189 s hs hspos
 
+-- 9. Concrete witnesses for Round 2 theorems (strongly log-concave, 2D Bochner-Reilly, bathtub, superadditivity, chords, 1D wedge)
++ spec_strongly_logconcave_cell :
+    (1 : ℝ) * 2 * ((5 / 2) + 2) * 1 ≤ 8 * ((5 / 2) + 2) * (3 - 5 / 2) + 2 * ((4 - 1) * (4 - 1))
+  exact ot_stability.strongly_logconcave_barycenter_cell 4 1 (5 / 2) 2 3 1 1 (by ring) (by ring) (by linarith) (by linarith) (by linarith)
+
++ spec_bochner_trace_sh_2d :
+    (0 : ℝ) ≤ (2 * 3 + 1 * 1) * (2 * 3 + 1 * 1) + 2 * (2 * 1 + 1 * 2) * (1 * 3 + (0 - 1) * 1) + (1 * 1 + (0 - 1) * 2) * (1 * 1 + (0 - 1) * 2)
+  exact ot_stability.bochner_trace_sh_2d_nonneg 2 1 (0 - 1) 3 1 2 (by linarith) (by linarith)
+
++ spec_bathtub_moment :
+    12 * ((2 : ℝ) * 2) * (2 * 2 * (3 ^ 3)) = 3 * ((12 : ℝ) ^ 3)
+  exact ot_stability.bathtub_moment_identity 2 3 12 (by ring)
+
++ spec_bathtub_l2_const :
+    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ) ^ 3 * 24
+  exact ot_stability.bathtub_l2_constant_identity
+
+-- Tight witness for 2-sliver superadditivity (two equal edge slivers c1 = c2 = 4 -> (4 + 4)^2 = 64!)
++ spec_sliver_superadditivity_tie :
+    ((4 : ℝ) + 4) ^ 3 ≤ (4 + 4) * (4 + 4) * (4 + 4)
+  exact ot_stability.sliver_superadditivity 4 4 4 4 4 4 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_median_chord_triangle :
+    ((3 : ℝ) + 0) * (3 + 0) + (4 + 5) * (4 + 5) ≤ (5 + 5) * (5 + 5)
+  exact ot_stability.median_chord_triangle_2d 3 4 0 5 5 5 (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_titu_two_term :
+    ((2 : ℝ) + 3) ^ 2 * (1 * 4) ≤ (1 + 4) * (2 ^ 2 * 4 + 3 ^ 2 * 1)
+  exact ot_stability.titu_two_term 2 3 1 4 (by linarith) (by linarith)
+
++ spec_wedge_regime1_monotone :
+    (0 : ℝ) < (4 * (3 / 2) * (3 / 2) + 2 * (1 / 2)) * (2 * (3 / 2) - 1 - 2 * (1 / 2)) - 6 * (1 / 2) * ((3 / 2) * (3 / 2) - 2 * (1 / 2))
+  exact ot_stability.wedge_regime1_p_monotone (3 / 2) (1 / 2) (by linarith) (by linarith) (by linarith)
+
++ spec_wedge_regime4_quad_pos : (0 : ℝ) < 6 * (1 : ℝ) * 1 - 10 * 1 + 5
+  exact ot_stability.wedge_regime4_quad_pos 1
+
++ spec_wedge_regime5_samesign_tight :
+    3125 * ((2 / 3 : ℝ) ^ 4) * (1 - 2 / 3) ≤ 16 * ((1 + 2 / 3) ^ 5)
+  exact ot_stability.wedge_regime5_samesign_bound (2 / 3) (by linarith)
+
++ spec_wedge_prefactor_quarter : (4 : ℝ) * (1 / 2) * (1 - 1 / 2) ≤ 1
+  exact ot_stability.wedge_prefactor_quarter (1 / 2)
+
 #axioms ot_stability.sq_nonneg
 #axioms ot_stability.weighted_parallelogram
 #axioms ot_stability.weighted_parallelogram_2d
@@ -108,3 +152,15 @@ import ot_stability
 #axioms ot_stability.golden_wedge_attained
 #axioms ot_stability.golden_wedge_unpinched_bound
 #axioms ot_stability.golden_wedge_beats_130189
+#axioms ot_stability.strongly_logconcave_barycenter_cell
+#axioms ot_stability.bochner_trace_sh_2d_identity
+#axioms ot_stability.bochner_trace_sh_2d_nonneg
+#axioms ot_stability.bathtub_moment_identity
+#axioms ot_stability.bathtub_l2_constant_identity
+#axioms ot_stability.sliver_superadditivity
+#axioms ot_stability.median_chord_triangle_2d
+#axioms ot_stability.titu_two_term
+#axioms ot_stability.wedge_regime1_p_monotone
+#axioms ot_stability.wedge_regime4_quad_pos
+#axioms ot_stability.wedge_regime5_samesign_bound
+#axioms ot_stability.wedge_prefactor_quarter

@@ -2,7 +2,7 @@
 -- in unit round spheres S^{m+1}, Clifford products, Lorentz–Möbius projective boosts,
 -- Perdomo–Brendle two-point reflection frames, and trace-free Newton–Maclaurin determinant bounds.
 --
--- Harvested from OpenAI family 349 (The Solomon–Yau least-volume theorem, ladder round 1, 2026-12-10).
+-- Harvested from OpenAI family 349 (The Solomon–Yau least-volume theorem, ladder rounds 1–2, 2026-12-10).
 -- All declarations are family-independent, division-free, and axiom-free (verified over the Satori
 -- kernel with oracle:ring / oracle:arith only).
 --
@@ -22,6 +22,10 @@
 --   6. Division-free cubic Bernoulli inequality & all-n step-2 Clifford volume monotonicity
 --      (`cubic_bernoulli_poly`, `cubic_bernoulli_step`, `cubic_bernoulli_le`,
 --      `clifford_step2_poly_pos`, `clifford_step2_ratio_gt`).
+--   7. Lorentz–Möbius sharp two-value determinant bounds & all-m domination over Newton–Maclaurin
+--      (`maclaurin_m4_sos`, `maclaurin_m4_core`, `maclaurin_m4_bound`, `trace_free_cubic_disc`,
+--      `trace_free_cubic_disc_le`, `sharp_m3_cubic_eq`, `sharp_m3_cubic_bound`,
+--      `sharp_vs_maclaurin_{m3,m4,m5,m6,core,all_m,even_core,even_all}`).
 
 -- ---------------------------------------------------------------- 1. Clifford curvature algebra ----
 
@@ -766,3 +770,391 @@
         spherical_minimal.clifford_f_den (n + k + 1) *
           (spherical_minimal.clifford_f_num ((n + k + 1) + 1) * spherical_minimal.clifford_f_den n) := by linarith
     nlinarith
+
+-- ---------------------------------------------------------------- 7. Round 2 Lorentz–Möbius determinant & sharp two-value bounds ----
+-- Zero-axiom, import-free, division-free algebraic cores added in Family 349 Round 2:
+--   - Exact 9-term m = 4 Newton–Maclaurin SOS identity & trace-free wrapper `maclaurin_m4_bound`
+--   - Trace-free cubic discriminant `P³ − 54 e₃² = 2 ∏ (λ_i − λ_j)²`
+--   - Exact m = 3 sharp two-value determinant bound (without `(·)_+` and without `x_i ≥ 0`!)
+--   - Exact polynomial factorizations & ALL-m (even AND odd, m ≥ 2) domination of the sharp two-value
+--     bound `(1 − u)^{m − 1}(1 + (m − 1)u)` over Newton–Maclaurin `(1 − u²)^{m/2}` on `0 ≤ u ≤ 1`.
+
+-- Exact 9-term SOS identity for m = 4 Newton–Maclaurin (e₂² − 36 e₄):
+--   e₂² − 36 e₄ = ∑_{3 matchings} (x_i x_j − x_k x_l)² + 2 ∑_{6 pairs} x_k x_l (x_i − x_j)².
++ spherical_minimal.maclaurin_m4_sos (x1 x2 x3 x4 : ℝ) :
+    (x1 * x2 + x1 * x3 + x1 * x4 + x2 * x3 + x2 * x4 + x3 * x4) *
+    (x1 * x2 + x1 * x3 + x1 * x4 + x2 * x3 + x2 * x4 + x3 * x4) -
+    36 * (x1 * x2 * x3 * x4) =
+    (x1 * x2 - x3 * x4) * (x1 * x2 - x3 * x4) +
+    (x1 * x3 - x2 * x4) * (x1 * x3 - x2 * x4) +
+    (x1 * x4 - x2 * x3) * (x1 * x4 - x2 * x3) +
+    2 * (x3 * x4 * ((x1 - x2) * (x1 - x2)) +
+         x2 * x4 * ((x1 - x3) * (x1 - x3)) +
+         x2 * x3 * ((x1 - x4) * (x1 - x4)) +
+         x1 * x4 * ((x2 - x3) * (x2 - x3)) +
+         x1 * x3 * ((x2 - x4) * (x2 - x4)) +
+         x1 * x2 * ((x3 - x4) * (x3 - x4)))
+  ring
+
+-- Core m = 4 Newton–Maclaurin inequality under the six pairwise nonnegativity conditions x_i x_j ≥ 0
+-- (strictly weaker than all x_i ≥ 0, also covering all x_i ≤ 0; fails without them e.g. at x = (−1, −1, 3, 3)).
++ spherical_minimal.maclaurin_m4_core (x1 x2 x3 x4 : ℝ)
+    (h12 : 0 ≤ x1 * x2) (h13 : 0 ≤ x1 * x3) (h14 : 0 ≤ x1 * x4)
+    (h23 : 0 ≤ x2 * x3) (h24 : 0 ≤ x2 * x4) (h34 : 0 ≤ x3 * x4) :
+    36 * (x1 * x2 * x3 * x4) ≤
+    (x1 * x2 + x1 * x3 + x1 * x4 + x2 * x3 + x2 * x4 + x3 * x4) *
+    (x1 * x2 + x1 * x3 + x1 * x4 + x2 * x3 + x2 * x4 + x3 * x4)
+  have hsos := spherical_minimal.maclaurin_m4_sos x1 x2 x3 x4
+  have m1 : 0 ≤ (x1 * x2 - x3 * x4) * (x1 * x2 - x3 * x4) := by nlinarith
+  have m2 : 0 ≤ (x1 * x3 - x2 * x4) * (x1 * x3 - x2 * x4) := by nlinarith
+  have m3 : 0 ≤ (x1 * x4 - x2 * x3) * (x1 * x4 - x2 * x3) := by nlinarith
+  have d12 : 0 ≤ (x1 - x2) * (x1 - x2) := by nlinarith
+  have d13 : 0 ≤ (x1 - x3) * (x1 - x3) := by nlinarith
+  have d14 : 0 ≤ (x1 - x4) * (x1 - x4) := by nlinarith
+  have d23 : 0 ≤ (x2 - x3) * (x2 - x3) := by nlinarith
+  have d24 : 0 ≤ (x2 - x4) * (x2 - x4) := by nlinarith
+  have d34 : 0 ≤ (x3 - x4) * (x3 - x4) := by nlinarith
+  have w1 : 0 ≤ x3 * x4 * ((x1 - x2) * (x1 - x2)) := by nlinarith
+  have w2 : 0 ≤ x2 * x4 * ((x1 - x3) * (x1 - x3)) := by nlinarith
+  have w3 : 0 ≤ x2 * x3 * ((x1 - x4) * (x1 - x4)) := by nlinarith
+  have w4 : 0 ≤ x1 * x4 * ((x2 - x3) * (x2 - x3)) := by nlinarith
+  have w5 : 0 ≤ x1 * x3 * ((x2 - x4) * (x2 - x4)) := by nlinarith
+  have w6 : 0 ≤ x1 * x2 * ((x3 - x4) * (x3 - x4)) := by nlinarith
+  linarith
+
+-- Trace-free m = 4 Newton–Maclaurin determinant wrapper:
+--   ∑ λ_i = 0, r − h λ_i ≥ 0  ⇒  144 ∏(r − h λ_i) ≤ (12 r² − h² ∑ λ_i²)².
++ spherical_minimal.maclaurin_m4_bound (r h lam1 lam2 lam3 lam4 : ℝ)
+    (htr : lam1 + lam2 + lam3 + lam4 = 0)
+    (h1 : 0 ≤ r - h * lam1) (h2 : 0 ≤ r - h * lam2)
+    (h3 : 0 ≤ r - h * lam3) (h4 : 0 ≤ r - h * lam4) :
+    144 * ((r - h * lam1) * (r - h * lam2) * (r - h * lam3) * (r - h * lam4)) ≤
+    (12 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3 + lam4 * lam4)) *
+    (12 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3 + lam4 * lam4))
+  have e2id :
+      2 * ((r - h * lam1) * (r - h * lam2) + (r - h * lam1) * (r - h * lam3) +
+           (r - h * lam1) * (r - h * lam4) + (r - h * lam2) * (r - h * lam3) +
+           (r - h * lam2) * (r - h * lam4) + (r - h * lam3) * (r - h * lam4)) =
+      12 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3 + lam4 * lam4)
+    have h4eq : lam4 = 0 - lam1 - lam2 - lam3 := by linarith
+    rw [h4eq]
+    ring
+  have h12 : 0 ≤ (r - h * lam1) * (r - h * lam2) := by nlinarith
+  have h13 : 0 ≤ (r - h * lam1) * (r - h * lam3) := by nlinarith
+  have h14 : 0 ≤ (r - h * lam1) * (r - h * lam4) := by nlinarith
+  have h23 : 0 ≤ (r - h * lam2) * (r - h * lam3) := by nlinarith
+  have h24 : 0 ≤ (r - h * lam2) * (r - h * lam4) := by nlinarith
+  have h34 : 0 ≤ (r - h * lam3) * (r - h * lam4) := by nlinarith
+  have hcore := spherical_minimal.maclaurin_m4_core
+    (r - h * lam1) (r - h * lam2) (r - h * lam3) (r - h * lam4) h12 h13 h14 h23 h24 h34
+  have erhs :
+      (12 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3 + lam4 * lam4)) *
+      (12 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3 + lam4 * lam4)) =
+      4 * (((r - h * lam1) * (r - h * lam2) + (r - h * lam1) * (r - h * lam3) +
+            (r - h * lam1) * (r - h * lam4) + (r - h * lam2) * (r - h * lam3) +
+            (r - h * lam2) * (r - h * lam4) + (r - h * lam3) * (r - h * lam4)) *
+           ((r - h * lam1) * (r - h * lam2) + (r - h * lam1) * (r - h * lam3) +
+            (r - h * lam1) * (r - h * lam4) + (r - h * lam2) * (r - h * lam3) +
+            (r - h * lam2) * (r - h * lam4) + (r - h * lam3) * (r - h * lam4)))
+    rw [← e2id]
+    ring
+  linarith
+
+-- Trace-free cubic discriminant identity:
+--   λ₁ + λ₂ + λ₃ = 0  ⇒  (λ₁² + λ₂² + λ₃²)³ − 54 (λ₁ λ₂ λ₃)² = 2 (λ₁ − λ₂)² (λ₂ − λ₃)² (λ₃ − λ₁)².
++ spherical_minimal.trace_free_cubic_disc (lam1 lam2 lam3 : ℝ)
+    (htr : lam1 + lam2 + lam3 = 0) :
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) -
+    54 * ((lam1 * lam2 * lam3) * (lam1 * lam2 * lam3)) =
+    2 * ((lam1 - lam2) * (lam1 - lam2)) *
+        ((lam2 - lam3) * (lam2 - lam3)) *
+        ((lam3 - lam1) * (lam3 - lam1))
+  have h3eq : lam3 = 0 - lam1 - lam2 := by linarith
+  rw [h3eq]
+  ring
+
++ spherical_minimal.trace_free_cubic_disc_le (lam1 lam2 lam3 : ℝ)
+    (htr : lam1 + lam2 + lam3 = 0) :
+    54 * ((lam1 * lam2 * lam3) * (lam1 * lam2 * lam3)) ≤
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+    (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)
+  have hdisc := spherical_minimal.trace_free_cubic_disc lam1 lam2 lam3 htr
+  have s1 : 0 ≤ (lam1 - lam2) * (lam1 - lam2) := by nlinarith
+  have s2 : 0 ≤ (lam2 - lam3) * (lam2 - lam3) := by nlinarith
+  have s3 : 0 ≤ (lam3 - lam1) * (lam3 - lam1) := by nlinarith
+  have p1 : 0 ≤ 2 * ((lam1 - lam2) * (lam1 - lam2)) := by linarith
+  have p12 : 0 ≤ 2 * ((lam1 - lam2) * (lam1 - lam2)) * ((lam2 - lam3) * (lam2 - lam3)) := by nlinarith
+  have p123 : 0 ≤ 2 * ((lam1 - lam2) * (lam1 - lam2)) * ((lam2 - lam3) * (lam2 - lam3)) * ((lam3 - lam1) * (lam3 - lam1)) := by nlinarith
+  linarith
+
+-- Division-free sharp m = 3 cubic bound identity:
+--   Under λ₁ + λ₂ + λ₃ = 0 and h² P = 6 r² u²:
+--   54 [(2 r³ u³)² − (h³ λ₁ λ₂ λ₃)²] = 2 h⁶ (λ₁ − λ₂)² (λ₂ − λ₃)² (λ₃ − λ₁)².
++ spherical_minimal.sharp_m3_cubic_eq (r h u lam1 lam2 lam3 : ℝ)
+    (htr : lam1 + lam2 + lam3 = 0)
+    (hP : h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) = 6 * r * r * u * u) :
+    54 * ((2 * r * r * r * u * u * u) * (2 * r * r * r * u * u * u) -
+          (h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3)) =
+    2 * (h * h * h * h * h * h) *
+        ((lam1 - lam2) * (lam1 - lam2)) *
+        ((lam2 - lam3) * (lam2 - lam3)) *
+        ((lam3 - lam1) * (lam3 - lam1))
+  have hdisc := spherical_minimal.trace_free_cubic_disc lam1 lam2 lam3 htr
+  have hmul :
+      (h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+      (h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+      (h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) -
+      54 * ((h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3)) =
+      (h * h * h * h * h * h) *
+      ((lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+       (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) *
+       (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) -
+       54 * ((lam1 * lam2 * lam3) * (lam1 * lam2 * lam3))) := by ring
+  rw [hdisc] at hmul
+  rw [hP] at hmul
+  have hlhs :
+      54 * ((2 * r * r * r * u * u * u) * (2 * r * r * r * u * u * u) -
+            (h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3)) =
+      (6 * r * r * u * u) * (6 * r * r * u * u) * (6 * r * r * u * u) -
+      54 * ((h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3)) := by ring
+  have hrhs :
+      (h * h * h * h * h * h) *
+      (2 * ((lam1 - lam2) * (lam1 - lam2)) *
+           ((lam2 - lam3) * (lam2 - lam3)) *
+           ((lam3 - lam1) * (lam3 - lam1))) =
+      2 * (h * h * h * h * h * h) *
+          ((lam1 - lam2) * (lam1 - lam2)) *
+          ((lam2 - lam3) * (lam2 - lam3)) *
+          ((lam3 - lam1) * (lam3 - lam1)) := by ring
+  linarith
+
+-- Sharp m = 3 determinant upper bound (holds for ALL r ≥ 0, u ≥ 0 with NO `(·)_+` and NO `r − h λ_i ≥ 0`!):
++ spherical_minimal.sharp_m3_cubic_bound (r h u lam1 lam2 lam3 : ℝ)
+    (htr : lam1 + lam2 + lam3 = 0)
+    (hr : 0 ≤ r) (hu : 0 ≤ u)
+    (hP : h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) = 6 * r * r * u * u) :
+    (r - h * lam1) * (r - h * lam2) * (r - h * lam3) ≤
+    r * r * r * (1 - u) * (1 - u) * (1 + 2 * u)
+  have hdet :
+      2 * (r * r * r * (1 - u) * (1 - u) * (1 + 2 * u) -
+           (r - h * lam1) * (r - h * lam2) * (r - h * lam3)) =
+      r * (h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3) - 6 * r * r * u * u) +
+      2 * (2 * r * r * r * u * u * u + h * h * h * lam1 * lam2 * lam3)
+    have h3eq : lam3 = 0 - lam1 - lam2 := by linarith
+    rw [h3eq]
+    ring
+  rw [hP] at hdet
+  have hz : r * (6 * r * r * u * u - 6 * r * r * u * u) = 0 := by ring
+  rw [hz] at hdet
+  have heq := spherical_minimal.sharp_m3_cubic_eq r h u lam1 lam2 lam3 htr hP
+  have h6 : 0 ≤ h * h * h * h * h * h
+    have h2 : 0 ≤ h * h := by nlinarith
+    have h4 : 0 ≤ (h * h) * (h * h) := by nlinarith
+    have e : h * h * h * h * h * h = ((h * h) * (h * h)) * (h * h) := by ring
+    rw [e]
+    nlinarith
+  have s1 : 0 ≤ (lam1 - lam2) * (lam1 - lam2) := by nlinarith
+  have s2 : 0 ≤ (lam2 - lam3) * (lam2 - lam3) := by nlinarith
+  have s3 : 0 ≤ (lam3 - lam1) * (lam3 - lam1) := by nlinarith
+  have p0 : 0 ≤ 2 * (h * h * h * h * h * h) := by linarith
+  have p1 : 0 ≤ 2 * (h * h * h * h * h * h) * ((lam1 - lam2) * (lam1 - lam2)) := by nlinarith
+  have p2 : 0 ≤ 2 * (h * h * h * h * h * h) * ((lam1 - lam2) * (lam1 - lam2)) * ((lam2 - lam3) * (lam2 - lam3)) := by nlinarith
+  have p3 : 0 ≤ 2 * (h * h * h * h * h * h) * ((lam1 - lam2) * (lam1 - lam2)) * ((lam2 - lam3) * (lam2 - lam3)) * ((lam3 - lam1) * (lam3 - lam1)) := by nlinarith
+  have hsq :
+      (h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3) ≤
+      (2 * r * r * r * u * u * u) * (2 * r * r * r * u * u * u) := by linarith
+  have hA : 0 ≤ 2 * r * r * r * u * u * u
+    have r2 : 0 ≤ r * r := by nlinarith
+    have r3 : 0 ≤ r * r * r := by nlinarith
+    have u2 : 0 ≤ u * u := by nlinarith
+    have u3 : 0 ≤ u * u * u := by nlinarith
+    have ru : 0 ≤ (r * r * r) * (u * u * u) := by nlinarith
+    have er : 2 * r * r * r * u * u * u = 2 * ((r * r * r) * (u * u * u)) := by ring
+    linarith
+  have hsum : 0 ≤ 2 * r * r * r * u * u * u + h * h * h * lam1 * lam2 * lam3
+    by_contra hc
+    have hlt : 2 * r * r * r * u * u * u + h * h * h * lam1 * lam2 * lam3 < 0 := by linarith
+    have hdiff : 0 < 2 * r * r * r * u * u * u - h * h * h * lam1 * lam2 * lam3 := by linarith
+    have hprod :
+        (2 * r * r * r * u * u * u + h * h * h * lam1 * lam2 * lam3) *
+        (2 * r * r * r * u * u * u - h * h * h * lam1 * lam2 * lam3) < 0 := by nlinarith
+    have eprod :
+        (2 * r * r * r * u * u * u + h * h * h * lam1 * lam2 * lam3) *
+        (2 * r * r * r * u * u * u - h * h * h * lam1 * lam2 * lam3) =
+        (2 * r * r * r * u * u * u) * (2 * r * r * r * u * u * u) -
+        (h * h * h * lam1 * lam2 * lam3) * (h * h * h * lam1 * lam2 * lam3) := by ring
+    linarith
+  linarith
+
+-- Explicit sharp-vs-Newton–Maclaurin factorizations for m = 3, 4, 5, 6:
++ spherical_minimal.sharp_vs_maclaurin_m3 (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ 4 * ((1 + 2 * u) * (1 + 2 * u)) ≤ (1 - u * u) ^ 3
+  have id : (1 - u * u) ^ 3 - (1 - u) ^ 4 * ((1 + 2 * u) * (1 + 2 * u)) =
+            (u * u) * (3 + 5 * u) * ((1 - u) ^ 3) := by ring
+  have hu2 : 0 ≤ u * u := by nlinarith
+  have h1 : 0 ≤ 3 + 5 * u := by linarith
+  have h1u : 0 ≤ 1 - u := by linarith
+  have h1u3 : 0 ≤ (1 - u) ^ 3 := spherical_minimal.real_pow_nonneg (1 - u) 3 h1u
+  have p1 : 0 ≤ (u * u) * (3 + 5 * u) := by nlinarith
+  have p2 : 0 ≤ (u * u) * (3 + 5 * u) * ((1 - u) ^ 3) := by nlinarith
+  linarith
+
++ spherical_minimal.sharp_vs_maclaurin_m4 (u : ℝ) :
+    (1 - u) ^ 3 * (1 + 3 * u) ≤ (1 - u * u) * (1 - u * u)
+  have id : (1 - u * u) * (1 - u * u) - (1 - u) ^ 3 * (1 + 3 * u) =
+            4 * (u * u) * ((1 - u) * (1 - u)) := by ring
+  have hu2 : 0 ≤ u * u := by nlinarith
+  have h1u2 : 0 ≤ (1 - u) * (1 - u) := by nlinarith
+  nlinarith
+
++ spherical_minimal.sharp_vs_maclaurin_m5 (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ 8 * ((1 + 4 * u) * (1 + 4 * u)) ≤ (1 - u * u) ^ 5
+  have id : (1 - u * u) ^ 5 - (1 - u) ^ 8 * ((1 + 4 * u) * (1 + 4 * u)) =
+            (u * u) * ((1 - u) ^ 5) * (15 + 35 * u * (1 - u) + 17 * (u * u * u)) := by ring
+  have hu2 : 0 ≤ u * u := by nlinarith
+  have hu3 : 0 ≤ u * u * u := by nlinarith
+  have h1u : 0 ≤ 1 - u := by linarith
+  have h1u5 : 0 ≤ (1 - u) ^ 5 := spherical_minimal.real_pow_nonneg (1 - u) 5 h1u
+  have h35u : 0 ≤ 35 * u := by linarith
+  have hu1u : 0 ≤ 35 * u * (1 - u) := by nlinarith
+  have hq : 0 ≤ 15 + 35 * u * (1 - u) + 17 * (u * u * u) := by linarith
+  have p1 : 0 ≤ (u * u) * ((1 - u) ^ 5) := by nlinarith
+  have p2 : 0 ≤ (u * u) * ((1 - u) ^ 5) * (15 + 35 * u * (1 - u) + 17 * (u * u * u)) := by nlinarith
+  linarith
+
++ spherical_minimal.sharp_vs_maclaurin_m6 (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ 5 * (1 + 5 * u) ≤ (1 - u * u) ^ 3
+  have id : (1 - u * u) ^ 3 - (1 - u) ^ 5 * (1 + 5 * u) =
+            4 * (u * u) * (3 - u) * ((1 - u) ^ 3) := by ring
+  have hu2 : 0 ≤ u * u := by nlinarith
+  have h4u2 : 0 ≤ 4 * (u * u) := by linarith
+  have h3 : 0 ≤ 3 - u := by linarith
+  have h1u : 0 ≤ 1 - u := by linarith
+  have h1u3 : 0 ≤ (1 - u) ^ 3 := spherical_minimal.real_pow_nonneg (1 - u) 3 h1u
+  have p1 : 0 ≤ 4 * (u * u) * (3 - u) := by nlinarith
+  have p2 : 0 ≤ 4 * (u * u) * (3 - u) * ((1 - u) ^ 3) := by nlinarith
+  linarith
+
+-- Unified ALL-m (every integer m = n + 2 ≥ 2, BOTH even and odd!) algebraic induction proving
+--   [(1 − u)^{m − 1}(1 + (m − 1)u)]² ≤ (1 − u²)^m   on 0 ≤ u ≤ 1,  WITHOUT derivatives or calculus!
++ spherical_minimal.sharp_vs_maclaurin_core (n : ℕ) (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ n * ((1 + ((n : ℝ) + 1) * u) * (1 + ((n : ℝ) + 1) * u)) ≤ (1 + u) ^ (n + 2)
+  induction n with k ih
+  · have hc0 : ((0 : ℕ) : ℝ) = 0 := by simp
+    have e2 : (0 : ℕ) + 2 = 2 := by omega
+    rw [hc0, e2, pow_zero.real]
+    have e : (1 + u) ^ 2 = 1 * ((1 + (0 + 1) * u) * (1 + (0 + 1) * u)) := by ring
+    linarith
+  · have hcast : ((succ k : ℕ) : ℝ) = (k : ℝ) + 1 := by simp
+    have hs1 : succ k + 2 = (k + 2) + 1 := by omega
+    rw [hcast, hs1, succ_eq_add_one.nat, pow_succ.real, pow_succ.real]
+    have h1pu : 0 ≤ 1 + u := by linarith
+    have hstep1 :
+        (1 - u) ^ k * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u)) * (1 + u) ≤
+        (1 + u) ^ (k + 2) * (1 + u) := by nlinarith
+    have hdiff :
+        (1 + u) * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u)) -
+        (1 - u) * ((1 + (((k : ℝ) + 1) + 1) * u) * (1 + (((k : ℝ) + 1) + 1) * u)) =
+        (2 * (k : ℝ) + 3) * (u * u) +
+        (((k : ℝ) + 1) * ((k : ℝ) + 1) + ((k : ℝ) + 2) * ((k : ℝ) + 2)) * (u * u * u) := by ring
+    have hk0 : (0 : ℝ) ≤ (k : ℝ) := spherical_minimal.nat_cast_nonneg k
+    have hu2 : 0 ≤ u * u := by nlinarith
+    have hu3 : 0 ≤ u * u * u := by nlinarith
+    have hpos1 : 0 ≤ (2 * (k : ℝ) + 3) * (u * u) := by nlinarith
+    have hpos2 : 0 ≤ ((k : ℝ) + 1) * ((k : ℝ) + 1) + ((k : ℝ) + 2) * ((k : ℝ) + 2) := by nlinarith
+    have hpos3 : 0 ≤ (((k : ℝ) + 1) * ((k : ℝ) + 1) + ((k : ℝ) + 2) * ((k : ℝ) + 2)) * (u * u * u) := by nlinarith
+    have hineq :
+        (1 - u) * ((1 + (((k : ℝ) + 1) + 1) * u) * (1 + (((k : ℝ) + 1) + 1) * u)) ≤
+        (1 + u) * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u)) := by linarith
+    have h1u : 0 ≤ 1 - u := by linarith
+    have h1uk : 0 ≤ (1 - u) ^ k := spherical_minimal.real_pow_nonneg (1 - u) k h1u
+    have hstep2 :
+        (1 - u) ^ k * ((1 - u) * ((1 + (((k : ℝ) + 1) + 1) * u) * (1 + (((k : ℝ) + 1) + 1) * u))) ≤
+        (1 - u) ^ k * ((1 + u) * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u))) := by nlinarith
+    have eL :
+        (1 - u) ^ k * (1 - u) * ((1 + (((k : ℝ) + 1) + 1) * u) * (1 + (((k : ℝ) + 1) + 1) * u)) =
+        (1 - u) ^ k * ((1 - u) * ((1 + (((k : ℝ) + 1) + 1) * u) * (1 + (((k : ℝ) + 1) + 1) * u))) := by ring
+    have eM :
+        (1 - u) ^ k * ((1 + u) * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u))) =
+        (1 - u) ^ k * ((1 + ((k : ℝ) + 1) * u) * (1 + ((k : ℝ) + 1) * u)) * (1 + u) := by ring
+    linarith
+
++ spherical_minimal.sharp_vs_maclaurin_all_m (n : ℕ) (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ (2 * n + 2) * ((1 + ((n : ℝ) + 1) * u) * (1 + ((n : ℝ) + 1) * u)) ≤
+    (1 - u * u) ^ (n + 2)
+  have hcore := spherical_minimal.sharp_vs_maclaurin_core n u hu0 hu1
+  have h1u : 0 ≤ 1 - u := by linarith
+  have hpow : 0 ≤ (1 - u) ^ (n + 2) := spherical_minimal.real_pow_nonneg (1 - u) (n + 2) h1u
+  have hmul :
+      (1 - u) ^ (n + 2) * ((1 - u) ^ n * ((1 + ((n : ℝ) + 1) * u) * (1 + ((n : ℝ) + 1) * u))) ≤
+      (1 - u) ^ (n + 2) * ((1 + u) ^ (n + 2)) := by nlinarith
+  have eL :
+      (1 - u) ^ (n + 2) * ((1 - u) ^ n * ((1 + ((n : ℝ) + 1) * u) * (1 + ((n : ℝ) + 1) * u))) =
+      ((1 - u) ^ (n + 2) * (1 - u) ^ n) * ((1 + ((n : ℝ) + 1) * u) * (1 + ((n : ℝ) + 1) * u)) := by ring
+  have eadd : (n + 2) + n = 2 * n + 2 := by omega
+  rw [eL, ← spherical_minimal.real_pow_add (1 - u) (n + 2) n, eadd] at hmul
+  rw [← spherical_minimal.real_mul_pow (1 - u) (1 + u) (n + 2)] at hmul
+  have emul : (1 - u) * (1 + u) = 1 - u * u := by ring
+  rw [emul] at hmul
+  exact hmul
+
+-- Non-squared ALL-EVEN (m = 2(k + 1) ≥ 2) domination:
+--   (1 − u)^{2k + 1}(1 + (2k + 1)u) ≤ (1 − u²)^{k + 1}  on 0 ≤ u ≤ 1, by direct induction.
++ spherical_minimal.sharp_vs_maclaurin_even_core (k : ℕ) (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ k * (1 + (2 * (k : ℝ) + 1) * u) ≤ (1 + u) ^ (k + 1)
+  induction k with j ih
+  · have hc0 : ((0 : ℕ) : ℝ) = 0 := by simp
+    have e1 : (0 : ℕ) + 1 = 1 := by omega
+    rw [hc0, e1, pow_zero.real]
+    have e : (1 + u) ^ 1 = 1 * (1 + (2 * 0 + 1) * u) := by ring
+    linarith
+  · have hcast : ((succ j : ℕ) : ℝ) = (j : ℝ) + 1 := by simp
+    have hs1 : succ j + 1 = (j + 1) + 1 := by omega
+    rw [hcast, hs1, succ_eq_add_one.nat, pow_succ.real, pow_succ.real]
+    have h1pu : 0 ≤ 1 + u := by linarith
+    have hstep1 :
+        (1 - u) ^ j * (1 + (2 * (j : ℝ) + 1) * u) * (1 + u) ≤
+        (1 + u) ^ (j + 1) * (1 + u) := by nlinarith
+    have hdiff :
+        (1 + u) * (1 + (2 * (j : ℝ) + 1) * u) -
+        (1 - u) * (1 + (2 * ((j : ℝ) + 1) + 1) * u) =
+        4 * ((j : ℝ) + 1) * (u * u) := by ring
+    have hj0 : (0 : ℝ) ≤ (j : ℝ) := spherical_minimal.nat_cast_nonneg j
+    have hu2 : 0 ≤ u * u := by nlinarith
+    have hpos : 0 ≤ 4 * ((j : ℝ) + 1) * (u * u) := by nlinarith
+    have hineq :
+        (1 - u) * (1 + (2 * ((j : ℝ) + 1) + 1) * u) ≤
+        (1 + u) * (1 + (2 * (j : ℝ) + 1) * u) := by linarith
+    have h1u : 0 ≤ 1 - u := by linarith
+    have h1uj : 0 ≤ (1 - u) ^ j := spherical_minimal.real_pow_nonneg (1 - u) j h1u
+    have hstep2 :
+        (1 - u) ^ j * ((1 - u) * (1 + (2 * ((j : ℝ) + 1) + 1) * u)) ≤
+        (1 - u) ^ j * ((1 + u) * (1 + (2 * (j : ℝ) + 1) * u)) := by nlinarith
+    have eL :
+        (1 - u) ^ j * (1 - u) * (1 + (2 * ((j : ℝ) + 1) + 1) * u) =
+        (1 - u) ^ j * ((1 - u) * (1 + (2 * ((j : ℝ) + 1) + 1) * u)) := by ring
+    have eM :
+        (1 - u) ^ j * ((1 + u) * (1 + (2 * (j : ℝ) + 1) * u)) =
+        (1 - u) ^ j * (1 + (2 * (j : ℝ) + 1) * u) * (1 + u) := by ring
+    linarith
+
++ spherical_minimal.sharp_vs_maclaurin_even_all (k : ℕ) (u : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
+    (1 - u) ^ (2 * k + 1) * (1 + (2 * (k : ℝ) + 1) * u) ≤ (1 - u * u) ^ (k + 1)
+  have hcore := spherical_minimal.sharp_vs_maclaurin_even_core k u hu0 hu1
+  have h1u : 0 ≤ 1 - u := by linarith
+  have hpow : 0 ≤ (1 - u) ^ (k + 1) := spherical_minimal.real_pow_nonneg (1 - u) (k + 1) h1u
+  have hmul :
+      (1 - u) ^ (k + 1) * ((1 - u) ^ k * (1 + (2 * (k : ℝ) + 1) * u)) ≤
+      (1 - u) ^ (k + 1) * ((1 + u) ^ (k + 1)) := by nlinarith
+  have eL :
+      (1 - u) ^ (k + 1) * ((1 - u) ^ k * (1 + (2 * (k : ℝ) + 1) * u)) =
+      ((1 - u) ^ (k + 1) * (1 - u) ^ k) * (1 + (2 * (k : ℝ) + 1) * u) := by ring
+  have eadd : (k + 1) + k = 2 * k + 1 := by omega
+  rw [eL, ← spherical_minimal.real_pow_add (1 - u) (k + 1) k, eadd] at hmul
+  rw [← spherical_minimal.real_mul_pow (1 - u) (1 + u) (k + 1)] at hmul
+  have emul : (1 - u) * (1 + u) = 1 - u * u := by ring
+  rw [emul] at hmul
+  exact hmul

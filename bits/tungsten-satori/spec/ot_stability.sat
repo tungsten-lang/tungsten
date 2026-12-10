@@ -186,6 +186,169 @@ import ot_stability
     (1 / 2) * (4 - 2) * (1 - 3) + (1 / 2) * (6 - 2) * (2 - 4)
   exact ot_stability.bregman_monotone_2cell (1 / 2) (1 / 2) 5 2 1 3 1 4 2 6 2 1 3 2 4
 
+-- Section 8 witnesses (8 new general finite-N sharp moment & layer-cake theorems):
++ spec_deficit_weight_div_eq :
+    4 * ((5 / 2 : ℝ) - 2) * (((5 / 2) * 9 + 2 * 1) / (5 / 2)) =
+    (((5 / 2) * 9 + 2 * 1) / ((5 / 2) * ((5 / 2) + 2))) * ((4 - 1) * (4 - 1))
+  exact ot_stability.deficit_weight_div_eq 4 1 (5 / 2) 2 9 1 (by ring) (by ring) (by linarith) (by linarith)
+
++ spec_sum_midpoint_moment_refined :
+    (∑ i < 1, ((9 : ℝ) / (5 / 2))) ≤
+    ∑ i < 1, ((((5 / 2 : ℝ) * 9 + 2 * 1) / ((5 / 2) * ((5 / 2) + 2))) * ((4 - 1) * (4 - 1)))
+  exact ot_stability.sum_midpoint_moment_refined 1
+      (fun _ => 4) (fun _ => 1) (fun _ => 5 / 2) (fun _ => 2)
+      (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 9) 9
+      (by intro i hi; ring) (by intro i hi; ring) (by intro i hi; linarith) (by intro i hi; linarith)
+      (by intro i hi; norm_num) (by simp; norm_num)
+
++ spec_sum_midpoint_moment_cellwise :
+    (∑ i < 1, ((9 : ℝ) / (5 / 2))) ≤
+    ∑ i < 1, ((((5 / 2 : ℝ) * 9 + 2 * 1) / ((5 / 2) * ((5 / 2) + 2))) * ((4 - 1) * (4 - 1)))
+  exact ot_stability.sum_midpoint_moment_cellwise 1
+      (fun _ => 4) (fun _ => 1) (fun _ => 5 / 2) (fun _ => 2) (fun _ => 2) (fun _ => 1)
+      (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 9) 9
+      (by intro i hi; ring) (by intro i hi; ring) (by intro i hi; linarith) (by intro i hi; linarith)
+      (by intro i hi; linarith) (by intro i hi; norm_num) (by simp; norm_num)
+
++ spec_sum_midpoint_moment_sharp_c0_one :
+    (∑ i < 1, ((9 : ℝ) / (5 / 2))) ≤ 9 * (∑ i < 1, (((4 : ℝ) - 1) * (4 - 1)) / (5 / 2))
+  exact ot_stability.sum_midpoint_moment_sharp_c0_one 1
+      (fun _ => 4) (fun _ => 1) (fun _ => 5 / 2) (fun _ => 2)
+      (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 9) 9
+      (by intro i hi; ring) (by intro i hi; ring) (by intro i hi; linarith) (by intro i hi; linarith)
+      (by intro i hi; linarith) (by intro i hi; norm_num) (by simp; norm_num)
+
++ spec_sum_intercept_energy_from_moment :
+    (∑ i < 1, (1 : ℝ) * (2 * 2)) ≤ 1 * 4 * (∑ i < 1, (1 : ℝ) * (2 * 2))
+  exact ot_stability.sum_intercept_energy_from_moment 1
+      (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 2) 1 4
+      (by linarith) (by linarith) (by intro i hi; linarith) (by simp; norm_num) (by simp; norm_num)
+
++ spec_potential_velocity_two_rcirc : (4 : ℝ) ≤ 4 * (1 ^ 2) * 1
+  exact ot_stability.potential_velocity_two_rcirc 4 1 1 1 1 (by linarith) (by linarith) (by linarith) (by linarith) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_circumcenter_shift_invariance_2d :
+    (((5 : ℝ) - 1) * 2 + (7 - 3) * 4) + (9 + (1 * 2 + 3 * 4)) = 5 * 2 + 7 * 4 + 9
+  exact ot_stability.circumcenter_shift_invariance_2d 5 7 1 3 2 4 9
+
++ spec_layer_cake_sum_interpolation :
+    (∑ k < 1, (1 : ℝ) * 10) ≤ (48 * 2 * 1 + 28 * 1 * 1 * 1) * 1
+  exact ot_stability.layer_cake_sum_interpolation 1
+      (fun _ => 1) (fun _ => 10) (fun _ => 1) (fun _ => 1) 2 1 1 1 1 1 1
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      (by intro k hk; linarith) (by intro k hk; linarith) (by intro k hk; norm_num)
+      (by rw [sum_const.real]; norm_num) (by simp [sum_const.real]; norm_num) (by norm_num)
+
+-- Section 9 witnesses (6 new finite-N Entropy-Midpoint, strongly log-concave, & 3.751 Gaussian theorems):
++ spec_sum_kl_nonneg :
+    (0 : ℝ) ≤ ∑ i < 2, (1 / 2 : ℝ) * (log (1 / 2) - log (1 / 2))
+  exact ot_stability.sum_kl_nonneg 2 (fun _ => 1 / 2) (fun _ => 1 / 2)
+      (by intro i hi; linarith) (by intro i hi; linarith) (by rfl)
+
++ spec_sum_entropy_midpoint_kl :
+    (1 / 8 : ℝ) * (∑ i < 1, (1 : ℝ) * 0) + (∑ i < 1, (1 : ℝ) * (log 1 - log 1)) ≤
+    ((∑ i < 1, (1 : ℝ) * 1) + (∑ i < 1, (1 : ℝ) * 1)) / 2
+  exact ot_stability.sum_entropy_midpoint_kl 1 1 (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 1)
+      (by intro i hi; linarith) (by intro i hi; linarith)
+
++ spec_sum_entropy_midpoint_w2 :
+    (1 / 8 : ℝ) * (∑ i < 1, (1 : ℝ) * 0) ≤
+    ((∑ i < 1, (1 : ℝ) * 1) + (∑ i < 1, (1 : ℝ) * 1)) / 2
+  exact ot_stability.sum_entropy_midpoint_w2 1 1 (fun _ => 1) (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 1)
+      (by intro i hi; linarith) (by intro i hi; linarith) (by rfl) (by intro i hi; linarith)
+
++ spec_entropy_midpoint_potvel_step :
+    (1 : ℝ) * (2 ^ 2) ≤ (∑ i < 1, (1 : ℝ) * (2 * 2)) * 1
+  exact ot_stability.entropy_midpoint_potvel_step 1 (fun _ => 1) (fun _ => 2) (fun _ => 1) 1 2 1
+      (by linarith) (by intro i hi; linarith)
+      (by rw [abs_of_nonneg.real 2 (by linarith)]; simp [sum_const.real]; norm_num) (by simp [sum_const.real]; norm_num)
+
++ spec_sum_strongly_logconcave_barycenter :
+    (1 : ℝ) * (∑ i < 1, (2 : ℝ) * 1) ≤ 2 * (∑ i < 1, (((4 : ℝ) - 1) * (4 - 1)) / ((5 / 2) + 2))
+  exact ot_stability.sum_strongly_logconcave_barycenter 1 1
+      (fun _ => 4) (fun _ => 1) (fun _ => 5 / 2) (fun _ => 2) (fun _ => 5 / 2) (fun _ => 1)
+      (by intro i hi; ring) (by intro i hi; ring) (by intro i hi; linarith) (by intro i hi; linarith)
+      (by rfl) (by intro i hi; norm_num)
+
++ spec_gaussian_bathtub_const_lt_3751 : ((9 : ℝ) ^ 3) * (12 / pi) < (3751 / 1000 : ℝ) ^ 6
+  exact ot_stability.gaussian_bathtub_const_lt_3751
+
+-- Section 10 witnesses (11 new general N-term superadditivity, Carleman, tree Perim/4, All-N budget, & (L^p, W_q) theorems):
++ spec_sum_sliver_superadditivity :
+    (∑ i < 2, (4 : ℝ)) ^ 3 ≤ (∑ i < 2, (4 : ℝ)) * (∑ i < 2, (4 : ℝ)) * (∑ i < 2, (4 : ℝ))
+  exact ot_stability.sum_sliver_superadditivity 2 (fun _ => 4) (fun _ => 4) (fun _ => 4)
+      (by intro i hi; linarith) (by intro i hi; linarith) (by intro i hi; linarith) (by intro i hi; norm_num)
+
++ spec_sum_sq_le_sq_sum :
+    (∑ i < 2, (3 : ℝ) * 3) ≤ (∑ i < 2, (3 : ℝ)) * (∑ i < 2, (3 : ℝ))
+  exact ot_stability.sum_sq_le_sq_sum 2 (fun _ => 3) (by intro i hi; linarith)
+
++ spec_carleman_cauchy_general :
+    (∑ j < 3 + 1, (2 : ℝ) * 2) ^ 2 ≤ ((3 + 1 : ℕ) : ℝ) * (∑ j < 3 + 1, ((2 : ℝ) * 2) * (2 * 2))
+  exact ot_stability.carleman_cauchy_general 3 (fun _ => 2)
+
++ spec_chord_midpoint_step_2d :
+    sqrt ((((2 : ℝ) + 4) / 2 - (0 + 0) / 2) ^ 2 + ((0 + 0) / 2 - (0 + 0) / 2) ^ 2) ≤
+    (1 / 2) * (sqrt ((2 - 0) ^ 2 + (0 - 0) ^ 2) + sqrt ((4 - 0) ^ 2 + (0 - 0) ^ 2))
+  exact ot_stability.chord_midpoint_step_2d 0 0 0 0 2 0 4 0
+
++ spec_sum_chord_midpoint_path :
+    (1 / 2 : ℝ) * (1 + (∑ k < 1, sqrt ((((0 : ℝ) + 0) / 2 - (0 + 0) / 2) ^ 2 + ((0 + 0) / 2 - (0 + 0) / 2) ^ 2)) + 1) ≤ 8 / 4
+  exact ot_stability.sum_chord_midpoint_path 1 (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0)
+      (fun _ => 1) (fun _ => 1) 1 1 2 2 8
+      (by intro k hk; simp [sqrt_zero]; linarith) (by intro k hk; simp [sqrt_zero]; linarith)
+      (by linarith) (by linarith) (by simp; norm_num)
+
++ spec_sum_sliver_budget_cap :
+    (1 / 8 : ℝ) * (∑ i < 1, (4 : ℝ) * 4) +
+    (1 / 4) * ((∑ i < 1, (4 : ℝ) * 4) + (∑ i < 0, (0 : ℝ) * 0) + (∑ i < 0, (0 : ℝ) * 0) + (∑ i < 0, (0 : ℝ) * 0)) ≤
+    8 - (1 / 8) * (∑ i < 1, (4 : ℝ)) * (8 - ∑ i < 1, (4 : ℝ)) ∧
+    8 - (1 / 8) * (∑ i < 1, (4 : ℝ)) * (8 - ∑ i < 1, (4 : ℝ)) ≤ 8
+  exact ot_stability.sum_sliver_budget_cap 1 1 0 0 0 (fun _ => 4) (fun _ => 4) (fun _ => 0) (fun _ => 0) (fun _ => 0)
+      (by intro i hi; linarith) (by intro i hi; linarith) (by intro i hi; omega) (by intro i hi; omega) (by intro i hi; omega)
+      (by rw [sum_const.real]; norm_num) (by simp) (by simp) (by simp) (by simp [sum_const.real]; norm_num)
+
++ spec_p_star_q2 : ot_stability.p_star 2 = 4 / 3
+  exact ot_stability.p_star_q2
+
++ spec_p_star_bounds : 1 ≤ ot_stability.p_star 3 ∧ ot_stability.p_star 3 < 2
+  exact ot_stability.p_star_bounds 3 (by linarith)
+
++ spec_alpha_pq_below_kink : ot_stability.alpha_pq 1 2 = 1 / 2
+  exact ot_stability.alpha_pq_below_kink 1 2 (by linarith) (by linarith) (by rw [ot_stability.p_star_q2]; linarith)
+
++ spec_alpha_pq_above_kink : ot_stability.alpha_pq 2 2 = 2 / (2 * (2 + 1))
+  exact ot_stability.alpha_pq_above_kink 2 2 (by linarith) (by linarith) (by rw [ot_stability.p_star_q2]; linarith)
+
++ spec_p_star_stopping_identity : ot_stability.p_star 2 * (1 + 1 / 2) - 1 = 1
+  exact ot_stability.p_star_stopping_identity 2 (by linarith)
+
+-- Section 11 witnesses (5 new variance shift, Section-Monotonicity, convex hull diameter, & facet conductance theorems):
++ spec_sum_weighted_var_shift :
+    (∑ i < 1, (1 : ℝ) * ((3 - 1) * (3 - 1))) =
+    (∑ i < 1, (1 : ℝ) * ((3 - 3) * (3 - 3))) + (∑ i < 1, (1 : ℝ)) * ((3 - 1) * (3 - 1))
+  exact ot_stability.sum_weighted_var_shift 1 (fun _ => 1) (fun _ => 3) 3 1 (by simp [sum_const.real]; norm_num)
+
++ spec_section_monotonicity_var_ratio :
+    ((∑ i < 1, (1 : ℝ) * ((3 - 3) * (3 - 3))) / 1) / (2 / 1) ≤
+    ((∑ i < 1, (1 : ℝ) * ((3 - 1) * (3 - 1))) + 1) / 2
+  exact ot_stability.section_monotonicity_var_ratio 1 (fun _ => 1) (fun _ => 3) 1 3 1 1 2
+      (by intro i hi; linarith) (by rw [sum_const.real]; norm_num) (by linarith) (by simp [sum_const.real]; norm_num) (by linarith) (by linarith)
+
++ spec_conv_hull_diam_sq_le :
+    ((∑ a < 1, (1 : ℝ) * 0) - (∑ b < 1, (1 : ℝ) * 0)) ^ 2 +
+    ((∑ a < 1, (1 : ℝ) * 0) - (∑ b < 1, (1 : ℝ) * 0)) ^ 2 ≤ 1
+  exact ot_stability.conv_hull_diam_sq_le 1 (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 1) 1
+      (by intro a ha; linarith) (by intro b hb; linarith) (by rw [sum_const.real]; norm_num) (by rw [sum_const.real]; norm_num) (by intro a ha b hb; norm_num)
+
++ spec_orth_facet_conductance_exact :
+    sqrt (((0 : ℝ) - 0) ^ 2 + (6 - 0) ^ 2) / sqrt ((3 : ℝ) ^ 2 + 0 ^ 2) = 2
+  exact ot_stability.orth_facet_conductance_exact 0 0 0 6 3 0 2 (by norm_num) (by ring) (by ring) (by linarith)
+
++ spec_var_between_le_total :
+    (3 : ℝ) / 1 ≤ 4 / 1 ∧ 4 / 1 - 1 ≤ 3 / 1
+  exact ot_stability.var_between_le_total 4 1 3 1 1 (by linarith) (by ring) (by linarith) (by linarith)
+
 #axioms ot_stability.sq_nonneg
 #axioms ot_stability.weighted_parallelogram
 #axioms ot_stability.weighted_parallelogram_2d
@@ -229,3 +392,33 @@ import ot_stability
 #axioms ot_stability.jmax_rational_kernel
 #axioms ot_stability.sliver_cdf_parabola_cap
 #axioms ot_stability.bregman_monotone_2cell
+#axioms ot_stability.deficit_weight_div_eq
+#axioms ot_stability.sum_midpoint_moment_refined
+#axioms ot_stability.sum_midpoint_moment_cellwise
+#axioms ot_stability.sum_midpoint_moment_sharp_c0_one
+#axioms ot_stability.sum_intercept_energy_from_moment
+#axioms ot_stability.potential_velocity_two_rcirc
+#axioms ot_stability.circumcenter_shift_invariance_2d
+#axioms ot_stability.layer_cake_sum_interpolation
+#axioms ot_stability.sum_kl_nonneg
+#axioms ot_stability.sum_entropy_midpoint_kl
+#axioms ot_stability.sum_entropy_midpoint_w2
+#axioms ot_stability.entropy_midpoint_potvel_step
+#axioms ot_stability.sum_strongly_logconcave_barycenter
+#axioms ot_stability.gaussian_bathtub_const_lt_3751
+#axioms ot_stability.sum_sliver_superadditivity
+#axioms ot_stability.sum_sq_le_sq_sum
+#axioms ot_stability.carleman_cauchy_general
+#axioms ot_stability.chord_midpoint_step_2d
+#axioms ot_stability.sum_chord_midpoint_path
+#axioms ot_stability.sum_sliver_budget_cap
+#axioms ot_stability.p_star_q2
+#axioms ot_stability.p_star_bounds
+#axioms ot_stability.alpha_pq_below_kink
+#axioms ot_stability.alpha_pq_above_kink
+#axioms ot_stability.p_star_stopping_identity
+#axioms ot_stability.sum_weighted_var_shift
+#axioms ot_stability.section_monotonicity_var_ratio
+#axioms ot_stability.conv_hull_diam_sq_le
+#axioms ot_stability.orth_facet_conductance_exact
+#axioms ot_stability.var_between_le_total

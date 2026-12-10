@@ -663,3 +663,199 @@
   have hsq : 0 ≤ (2 * s - 1) ^ 2 := ot_stability.sq_nonneg _
   have e : 1 - 4 * s * (1 - s) = (2 * s - 1) ^ 2 := by ring
   linarith
+
+-- =============================================================================
+-- Round 3 general additions: 2D saddle curvature (Beckenbach-Rado-Carleman),
+-- Laguerre midpoint & cyclical-monotonicity distinctness, finite-partition KL,
+-- orthogonal-facet bypass resistance, Bregman monotonicity, & J_max kernel.
+-- =============================================================================
+
+-- 2D saddle curvature lemma (basis-free): for any 2x2 SPD matrix A = [[a11, a12], [a12, a22]]
+-- (a11 > 0, det A > 0) and any symmetric S = [[s11, s12], [s12, s22]] with tr(A S) = 0,
+-- we have det(S) = s11*s22 - s12^2 <= 0 (so the graph (x, lam*psi(x)) has K <= 0 everywhere).
++ ot_stability.saddle_trace_det_nonpos
+    (a11 a12 a22 s11 s12 s22 : ℝ)
+    (ha11 : 0 < a11) (hdetA : 0 < a11 * a22 - a12 * a12)
+    (htr : a11 * s11 + 2 * a12 * s12 + a22 * s22 = 0) :
+    s11 * s22 - s12 * s12 ≤ 0
+  have hsq1 : 0 ≤ (a11 * s12 + a12 * s22) ^ 2 := ot_stability.sq_nonneg _
+  have hsq2 : 0 ≤ s22 ^ 2 := ot_stability.sq_nonneg s22
+  have hterm2 : 0 ≤ (a11 * a22 - a12 * a12) * (s22 ^ 2) :=
+    mul_nonneg.real (a11 * a22 - a12 * a12) (s22 ^ 2) (by linarith) hsq2
+  have hid : (a11 * a11) * (s11 * s22 - s12 * s12) =
+      a11 * s22 * (a11 * s11 + 2 * a12 * s12 + a22 * s22) -
+      (a11 * s12 + a12 * s22) ^ 2 - (a11 * a22 - a12 * a12) * (s22 ^ 2) := by ring
+  rw [htr] at hid
+  have hneg : (a11 * a11) * (s11 * s22 - s12 * s12) ≤ 0 := by linarith
+  by_contra hpos
+  have ha2 : 0 < a11 * a11 := mul_pos.real a11 a11 ha11 ha11
+  have hp := mul_pos.real (a11 * a11) (s11 * s22 - s12 * s12) ha2 (by linarith)
+  linarith
+
+-- 2D 90-degree rotation-cofactor identity: (R v)^T M (R w) = v^T cof(M) w
+-- for R = [[0, -1], [1, 0]] (R(x,y) = (-y, x)) and symmetric M = [[a, b], [b, d]].
++ ot_stability.rot90_cofactor_bilinear (a b d v1 v2 w1 w2 : ℝ) :
+    (0 - v2) * (a * (0 - w2) + b * w1) + v1 * (b * (0 - w2) + d * w1) =
+    v1 * (d * w1 - b * w2) + v2 * (a * w2 - b * w1)
+  ring
+
+-- Carleman-Cauchy-Schwarz convolution kernel (2-term and 3-term):
+--   (a + b)^2 <= 2*(a^2 + b^2) and (a + b + c)^2 <= 3*(a^2 + b^2 + c^2).
++ ot_stability.carleman_cauchy_3 (a b c : ℝ) :
+    (a + b + c) ^ 2 ≤ 3 * (a ^ 2 + b ^ 2 + c ^ 2)
+  have h1 : 0 ≤ (a - b) ^ 2 := ot_stability.sq_nonneg _
+  have h2 : 0 ≤ (b - c) ^ 2 := ot_stability.sq_nonneg _
+  have h3 : 0 ≤ (c - a) ^ 2 := ot_stability.sq_nonneg _
+  have e : 3 * (a ^ 2 + b ^ 2 + c ^ 2) - (a + b + c) ^ 2 =
+      (a - b) ^ 2 + (b - c) ^ 2 + (c - a) ^ 2 := by ring
+  linarith
+
+-- Isoperimetric lambda-optimization step: (P + T * lam)^2 >= 4 * P * T * lam (equality at T * lam = P).
++ ot_stability.isoperimetric_lambda_opt (P T lam : ℝ) :
+    4 * P * T * lam ≤ (P + T * lam) ^ 2
+  have hsq : 0 ≤ (P - T * lam) ^ 2 := ot_stability.sq_nonneg _
+  have e : (P + T * lam) ^ 2 - 4 * P * T * lam = (P - T * lam) ^ 2 := by ring
+  linarith
+
+-- Power-cell / Laguerre midpoint inclusion (2D; applies coordinatewise in any R^d):
+--   if x in P_i(c) and z in P_i(c'), then (x + z)/2 in P_i((c + c')/2).
++ ot_stability.power_cell_midpoint_inclusion
+    (x1 x2 z1 z2 yi1 yi2 yj1 yj2 ci cj cip cjp : ℝ)
+    (hx : x1 * yi1 + x2 * yi2 + ci ≥ x1 * yj1 + x2 * yj2 + cj)
+    (hz : z1 * yi1 + z2 * yi2 + cip ≥ z1 * yj1 + z2 * yj2 + cjp) :
+    ((x1 + z1) / 2) * yi1 + ((x2 + z2) / 2) * yi2 + (ci + cip) / 2 ≥
+    ((x1 + z1) / 2) * yj1 + ((x2 + z2) / 2) * yj2 + (cj + cjp) / 2
+  linarith
+
+-- Cyclical-monotonicity distinctness along W_2 geodesics on (0, 1) (2D vector form):
+--   if (x1 - x2).(y1 - y2) >= 0 and (1 - t)*x1 + t*y1 = (1 - t)*x2 + t*y2 for 0 < t < 1,
+--   then |x1 - x2|^2 + |y1 - y2|^2 = 0 (so x1 = x2 and y1 = y2).
++ ot_stability.cyclical_monotone_distinct_2d
+    (dx1 dx2 dy1 dy2 t : ℝ)
+    (ht0 : 0 < t) (ht1 : t < 1)
+    (hcm : dx1 * dy1 + dx2 * dy2 ≥ 0)
+    (heq1 : (1 - t) * dx1 + t * dy1 = 0)
+    (heq2 : (1 - t) * dx2 + t * dy2 = 0) :
+    dx1 * dx1 + dx2 * dx2 = 0 ∧ dy1 * dy1 + dy2 * dy2 = 0
+  have hid : ((1 - t) * dx1 + t * dy1) ^ 2 + ((1 - t) * dx2 + t * dy2) ^ 2 =
+      (1 - t) ^ 2 * (dx1 * dx1 + dx2 * dx2) + t ^ 2 * (dy1 * dy1 + dy2 * dy2) +
+      2 * (t * (1 - t)) * (dx1 * dy1 + dx2 * dy2) := by ring
+  rw [heq1, heq2] at hid
+  have h1t : 0 < 1 - t := by linarith
+  have ht1t : 0 < t * (1 - t) := mul_pos.real t (1 - t) ht0 h1t
+  have hcross : 0 ≤ 2 * (t * (1 - t)) * (dx1 * dy1 + dx2 * dy2) :=
+    mul_nonneg.real (2 * (t * (1 - t))) (dx1 * dy1 + dx2 * dy2) (by linarith) hcm
+  have hx_nn : 0 ≤ dx1 * dx1 + dx2 * dx2
+    have h1 : 0 ≤ dx1 ^ 2 := ot_stability.sq_nonneg dx1
+    have h2 : 0 ≤ dx2 ^ 2 := ot_stability.sq_nonneg dx2
+    have e : dx1 * dx1 + dx2 * dx2 = dx1 ^ 2 + dx2 ^ 2 := by ring
+    linarith
+  have hy_nn : 0 ≤ dy1 * dy1 + dy2 * dy2
+    have h1 : 0 ≤ dy1 ^ 2 := ot_stability.sq_nonneg dy1
+    have h2 : 0 ≤ dy2 ^ 2 := ot_stability.sq_nonneg dy2
+    have e : dy1 * dy1 + dy2 * dy2 = dy1 ^ 2 + dy2 ^ 2 := by ring
+    linarith
+  have h1t2 : 0 < (1 - t) ^ 2
+    have e : (1 - t) ^ 2 = (1 - t) * (1 - t) := by ring
+    rw [e]
+    exact mul_pos.real (1 - t) (1 - t) h1t h1t
+  have ht2 : 0 < t ^ 2
+    have e : t ^ 2 = t * t := by ring
+    rw [e]
+    exact mul_pos.real t t ht0 ht0
+  have hx_term : 0 ≤ (1 - t) ^ 2 * (dx1 * dx1 + dx2 * dx2) :=
+    mul_nonneg.real ((1 - t) ^ 2) (dx1 * dx1 + dx2 * dx2) (by linarith) hx_nn
+  have hy_term : 0 ≤ t ^ 2 * (dy1 * dy1 + dy2 * dy2) :=
+    mul_nonneg.real (t ^ 2) (dy1 * dy1 + dy2 * dy2) (by linarith) hy_nn
+  have hx0 : dx1 * dx1 + dx2 * dx2 = 0
+    by_contra hne
+    have hpos : 0 < dx1 * dx1 + dx2 * dx2 := by linarith
+    have hp := mul_pos.real ((1 - t) ^ 2) (dx1 * dx1 + dx2 * dx2) h1t2 hpos
+    linarith
+  have hy0 : dy1 * dy1 + dy2 * dy2 = 0
+    by_contra hne
+    have hpos : 0 < dy1 * dy1 + dy2 * dy2 := by linarith
+    have hp := mul_pos.real (t ^ 2) (dy1 * dy1 + dy2 * dy2) ht2 hpos
+    linarith
+  exact ⟨hx0, hy0⟩
+
+-- Finite-partition entropy-midpoint KL aggregation (2-cell template; extends inductively to N cells):
+--   combining cellwise McCann inequalities -log_mid_i <= (H+_i + H-_i)/2 - kw_i with mixture splitting
+--   H+-_i = h+-_i - log_m_i yields weighted kw + KL(m || m_mid) <= (avg H+ + avg H-)/2.
++ ot_stability.entropy_midpoint_kl_step
+    (m1 m2 kw1 kw2 lm1 lm2 lmid1 lmid2 hp1 hp2 hm1 hm2 : ℝ)
+    (hm1_nn : 0 ≤ m1) (hm2_nn : 0 ≤ m2)
+    (hc1 : kw1 - lmid1 ≤ (hp1 - lm1 + (hm1 - lm1)) / 2)
+    (hc2 : kw2 - lmid2 ≤ (hp2 - lm2 + (hm2 - lm2)) / 2) :
+    (m1 * kw1 + m2 * kw2) + (m1 * (lm1 - lmid1) + m2 * (lm2 - lmid2)) ≤
+    (m1 * hp1 + m2 * hp2 + (m1 * hm1 + m2 * hm2)) / 2
+  have h1 := mul_nonneg.real m1 ((hp1 - lm1 + (hm1 - lm1)) / 2 - (kw1 - lmid1)) hm1_nn (by linarith)
+  have h2 := mul_nonneg.real m2 ((hp2 - lm2 + (hm2 - lm2)) / 2 - (kw2 - lmid2)) hm2_nn (by linarith)
+  have e : (m1 * hp1 + m2 * hp2 + (m1 * hm1 + m2 * hm2)) / 2 -
+      ((m1 * kw1 + m2 * kw2) + (m1 * (lm1 - lmid1) + m2 * (lm2 - lmid2))) =
+      m1 * ((hp1 - lm1 + (hm1 - lm1)) / 2 - (kw1 - lmid1)) +
+      m2 * ((hp2 - lm2 + (hm2 - lm2)) / 2 - (kw2 - lmid2)) := by ring
+  linarith
+
+-- Discrete orthogonal-facet resistance identity (for e perp dy in 2D):
+--   |dy|^2 * e2^2 = dy1^2 * |e|^2  (i.e. R = |dy|/|e| = |dy1|/|e2|, independent of edge slant).
++ ot_stability.orth_facet_resistance_2d (e1 e2 dy1 dy2 : ℝ) (horth : e1 * dy1 + e2 * dy2 = 0) :
+    (dy1 * dy1 + dy2 * dy2) * (e2 * e2) = (dy1 * dy1) * (e1 * e1 + e2 * e2)
+  have e : (dy1 * dy1 + dy2 * dy2) * (e2 * e2) - (dy1 * dy1) * (e1 * e1 + e2 * e2) =
+      (e2 * dy2 - e1 * dy1) * (e1 * dy1 + e2 * dy2) := by ring
+  rw [horth] at e
+  linarith
+
+-- Quadratic-linear conservation cap (exact deficit form):
+--   for 0 <= A <= M, A^2 + M*(M - A) <= M^2 (i.e. A^2/M + (M - A) = M - A*(M - A)/M <= M).
++ ot_stability.quad_linear_budget_cap (A M : ℝ) (hA0 : 0 ≤ A) (hAM : A ≤ M) :
+    A * A + M * (M - A) ≤ M * M
+  have hprod : 0 ≤ A * (M - A) := mul_nonneg.real A (M - A) hA0 (by linarith)
+  have e : M * M - (A * A + M * (M - A)) = A * (M - A) := by ring
+  linarith
+
+-- Weighted two-term Cauchy-Schwarz: (d1*a + d2*b)^2 <= (d1 + d2) * (d1*a^2 + d2*b^2) for d1, d2 >= 0.
++ ot_stability.weighted_two_term_cs (d1 d2 a b : ℝ) (hd1 : 0 ≤ d1) (hd2 : 0 ≤ d2) :
+    (d1 * a + d2 * b) ^ 2 ≤ (d1 + d2) * (d1 * a ^ 2 + d2 * b ^ 2)
+  have hsq : 0 ≤ (a - b) ^ 2 := ot_stability.sq_nonneg _
+  have hd : 0 ≤ d1 * d2 := mul_nonneg.real d1 d2 hd1 hd2
+  have hprod : 0 ≤ (d1 * d2) * ((a - b) ^ 2) := mul_nonneg.real (d1 * d2) ((a - b) ^ 2) hd hsq
+  have e : (d1 + d2) * (d1 * a ^ 2 + d2 * b ^ 2) - (d1 * a + d2 * b) ^ 2 =
+      (d1 * d2) * ((a - b) ^ 2) := by ring
+  linarith
+
+-- Exact Euler-Lagrange rational kernel for J_max = (7 + 4*sqrt(3))/192:
+--   for s > 0 with s^2 = 3 and any real k, 6*(4 + k)*(3 + k) <= (3 + 2*s)*(12 + 6*k + k^2),
+--   with exact equality iff k = 2*s = 2*sqrt(3).
++ ot_stability.jmax_rational_kernel (k s : ℝ) (hs0 : 0 < s) (hs : s * s = 3) :
+    6 * (4 + k) * (3 + k) ≤ (3 + 2 * s) * (12 + 6 * k + k * k)
+  have h2s3 : 0 < 2 * s - 3
+    by_contra hle
+    have hp := mul_nonneg.real (3 - 2 * s) (3 + 2 * s) (by linarith) (by linarith)
+    have e : (3 - 2 * s) * (3 + 2 * s) = 9 - 4 * (s * s) := by ring
+    rw [e, hs] at hp
+    linarith
+  have hsq : 0 ≤ (k - 2 * s) ^ 2 := ot_stability.sq_nonneg _
+  have hprod : 0 ≤ (2 * s - 3) * ((k - 2 * s) ^ 2) :=
+    mul_nonneg.real (2 * s - 3) ((k - 2 * s) ^ 2) (by linarith) hsq
+  have e : (3 + 2 * s) * (12 + 6 * k + k * k) - 6 * (4 + k) * (3 + k) -
+      (2 * s - 3) * ((k - 2 * s) ^ 2) =
+      (8 * k - 8 * s + 12) * (s * s - 3) := by ring
+  rw [hs] at e
+  linarith
+
+-- Sliver / CDF derivative parabola cap: 4 * y * (w - y) <= w^2 for all real y, w.
++ ot_stability.sliver_cdf_parabola_cap (y w : ℝ) :
+    4 * y * (w - y) ≤ w ^ 2
+  have hsq : 0 ≤ (2 * y - w) ^ 2 := ot_stability.sq_nonneg _
+  have e : w ^ 2 - 4 * y * (w - y) = (2 * y - w) ^ 2 := by ring
+  linarith
+
+-- Semi-discrete Bregman monotonicity identity (2-cell finite-sum cancellation):
+--   summing opposite-direction Bregman gaps eliminates potentials u and intercepts c identically.
++ ot_stability.bregman_monotone_2cell
+    (m1 m2 u_mn c1m c1n c2m c2n e1m e1n e2m e2n t1m t1n t2m t2n : ℝ) :
+    (u_mn + m1 * (c1m - c1n) + m2 * (c2m - c2n) + m1 * (e1m - e1n) * t1m + m2 * (e2m - e2n) * t2m) +
+    ((0 - u_mn) + m1 * (c1n - c1m) + m2 * (c2n - c2m) + m1 * (e1n - e1m) * t1n + m2 * (e2n - e2m) * t2n) =
+    m1 * (e1m - e1n) * (t1m - t1n) + m2 * (e2m - e2n) * (t2m - t2n)
+  ring

@@ -1,0 +1,142 @@
+-- Spec exercising prelude/warped_lichnerowicz.sat with concrete satisfiable witnesses
+-- (confirming zero vacuous hypotheses and zero custom axioms).
+import warped_lichnerowicz
+
+-- 0. Helpers
++ spec_sq_nonneg : (0 : ℝ) ≤ (-3 : ℝ) * (-3)
+  exact warped_lichnerowicz.sq_nonneg (-3)
+
++ spec_mul_nonneg : (0 : ℝ) ≤ (2 : ℝ) * 5
+  exact warped_lichnerowicz.mul_nonneg 2 5 (by linarith) (by linarith)
+
++ spec_mul_pos : (0 : ℝ) < (2 : ℝ) * 5
+  exact warped_lichnerowicz.mul_pos 2 5 (by linarith) (by linarith)
+
+-- 1. Covariant cone spectrum on C(S^4(A) x S^9(B)) (p = 4, q = 9, sp = 2, sq = 3, m = 13, B^2 = 8/12 = 2/3)
++ spec_cone_covariant_eig_trace :
+    (2 / 3 : ℝ) * ((0 - (4 + 9)) * 1 + 2 * 2 + 3 * 3) = 0 ∧
+    (2 / 3 : ℝ) * (2 * 1 + (9 - 1) * 2 - 2 * 3 * 3) = 0 ∧
+    (2 / 3 : ℝ) * (3 * 1 - 2 * 3 * 2 + (4 - 1) * 3) = 0
+  exact warped_lichnerowicz.cone_covariant_eig_trace 4 9 2 3 (2 / 3) (by ring) (by ring)
+
++ spec_cone_covariant_eig_fiber :
+    (2 / 3 : ℝ) * ((0 - (4 + 9)) * 0 + 2 * 3 + 3 * (0 - 2)) = (9 - 1) * 0 ∧
+    (2 / 3 : ℝ) * (2 * 0 + (9 - 1) * 3 - 2 * 3 * (0 - 2)) = (9 - 1) * 3 ∧
+    (2 / 3 : ℝ) * (3 * 0 - 2 * 3 * 3 + (4 - 1) * (0 - 2)) = (9 - 1) * (0 - 2)
+  exact warped_lichnerowicz.cone_covariant_eig_fiber 4 9 2 3 (2 / 3) (by ring) (by ring) (by ring)
+
++ spec_cone_covariant_eig_radial :
+    (2 / 3 : ℝ) * ((0 - (4 + 9)) * (0 - (4 + 9)) + 2 * 2 + 3 * 3) = (0 - (4 + 9 + 1) * (2 / 3)) * (0 - (4 + 9)) ∧
+    (2 / 3 : ℝ) * (2 * (0 - (4 + 9)) + (9 - 1) * 2 - 2 * 3 * 3) = (0 - (4 + 9 + 1) * (2 / 3)) * 2 ∧
+    (2 / 3 : ℝ) * (3 * (0 - (4 + 9)) - 2 * 3 * 2 + (4 - 1) * 3) = (0 - (4 + 9 + 1) * (2 / 3)) * 3
+  exact warped_lichnerowicz.cone_covariant_eig_radial 4 9 2 3 (2 / 3) (by ring) (by ring)
+
+-- Cone barrier-indicial identities at m = 9, q = 7, B^2 = 6/8 = 3/4, a = 4 (double root of a^2 - 8a + 16)
++ spec_cone_covariant_barrier_m9 :
+    ((9 : ℝ) - 1) * (4 * (7 - 1 - 4 * (3 / 4)) - 2 * (7 - 1)) = (0 - (7 - 1)) * (4 * 4 - (9 - 1) * 4 + 2 * (9 - 1))
+  exact warped_lichnerowicz.cone_covariant_barrier_id 9 7 (3 / 4) 4 (by ring)
+
++ spec_cone_raw_kato_barrier_m9 :
+    ((9 : ℝ) - 1) * (4 * (7 - 1 - 4 * (3 / 4)) - 2 * 9 * (3 / 4)) = (0 - (7 - 1)) * (4 * 4 - (9 - 1) * 4 + 2 * 9)
+  exact warped_lichnerowicz.cone_raw_kato_barrier_id 9 7 (3 / 4) 4 (by ring)
+
+-- 2. General 3x3 covariant Schur complement (p = 4, q = 9, sp = 2, sq = 3, z = 1, f = 1/2, del1 = 1, hq = 0, rfr = 1, eps = 1)
++ spec_warped_covariant_bottom_block :
+    ((9 : ℝ) - 1) * (1 * 1 + 2 * 2) -
+      ((5 - 4 * 1 * (1 / 2) * (1 / 2)) * 1 * 1 - 2 * 2 * 3 * 1 * (1 / 2) * 1 * 2 + (9 - 1 - 9 * 1) * 2 * 2) =
+    (9 - 1 - 5) * 1 * 1 + 1 * (2 * (1 / 2) * 1 + 3 * 2) * (2 * (1 / 2) * 1 + 3 * 2)
+  exact warped_lichnerowicz.warped_covariant_bottom_block 4 9 2 3 1 (1 / 2) 5 1 2 (by ring) (by ring)
+
++ spec_warped_covariant_schur_id :
+    (1 : ℝ) * (
+      ((9 - 1 + 1) + (4 * (1 / 2) * (1 / 2) + 9) * 1) * 1 * 1 +
+      (1 + 1 + 4 * 1 * (1 / 2) * (1 / 2)) * 2 * 2 +
+      (1 + 9 * 1) * 3 * 3 -
+      2 * 2 * ((0 - 1 * 1 + 1 * (1 / 2) * (1 - 1 / 2) + (1 / 2) * 0) + 1 * (1 / 2) * (1 / 2)) * 1 * 2 -
+      2 * 3 * (0 + 1) * 1 * 3 +
+      2 * 2 * 3 * 1 * (1 / 2) * 2 * 3) =
+      (1 * (2 * (1 / 2) * 2 + 3 * 3 - 1) - 0 * 1) * (1 * (2 * (1 / 2) * 2 + 3 * 3 - 1) - 0 * 1) +
+      1 * 1 * 3 * 3 +
+      1 * 1 * 2 * 2 +
+      (1 * (9 - 1 + 1 + 4 * 1 * (1 / 2) * (1 / 2) + 9 * 1) - (0 + 1) * (0 + 1)) * 1 * 1 +
+      2 * 2 * 1 * 1 * 1 * 1 * 2 +
+      1 * 1 * 2 * 2
+  exact warped_lichnerowicz.warped_covariant_schur_id 4 9 2 3 1 (1 / 2) 1 0 1 1 1 2 3 (by ring) (by ring)
+
++ spec_warped_covariant_schur_nonneg :
+    (0 : ℝ) ≤
+      ((9 - 1 + 1) + (4 * (1 / 2) * (1 / 2) + 9) * 1) * 1 * 1 +
+      (1 + 1 + 4 * 1 * (1 / 2) * (1 / 2)) * 2 * 2 +
+      (1 + 9 * 1) * 3 * 3 -
+      2 * 2 * ((0 - 1 * 1 + 1 * (1 / 2) * (1 - 1 / 2) + (1 / 2) * 0) + 1 * (1 / 2) * (1 / 2)) * 1 * 2 -
+      2 * 3 * (0 + 1) * 1 * 3 +
+      2 * 2 * 3 * 1 * (1 / 2) * 2 * 3
+  exact warped_lichnerowicz.warped_covariant_schur_nonneg 4 9 2 3 1 (1 / 2) 1 0 1 1 1 2 3 (by ring) (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 3. Böhm Ricci-flat cap invariant Möbius lens (p = 5, q = 4, m = 9, s = 1/4, gam = 1, f = 1/2)
++ spec_bohm_D_factor_id :
+    (5 * (5 - 1) * (1 / 2 : ℝ) * (1 / 2) + 2 * 5 * 4 * (1 / 2) + 4 * (4 - 1)) -
+      (4 + 5 * (1 / 2)) * (4 - 1 + 5 * (1 / 2)) =
+    5 * (1 / 2) * (1 - 1 / 2)
+  exact warped_lichnerowicz.bohm_D_factor_id 5 4 (1 / 2)
+
++ spec_bohm_lens_separation_id :
+    ((4 : ℝ) - 1) * ((1 - (1 / 4) * (1 / 2)) * (4 - 1 + 5 * (1 / 2)) - (4 - 1) * (1 + 1 * (1 / 2))) =
+      (4 - 1) * (1 / 4) * 5 * (1 / 2) * (1 - 1 / 2)
+  exact warped_lichnerowicz.bohm_lens_separation_id 5 4 (1 / 4) 1 (1 / 2) (by ring) (by ring)
+
++ spec_bohm_lens_phi_nonpos :
+    (0 - 2 * (1 / 4 : ℝ) * (4 - 1) * (1 + 1 * (1 / 2)) * (1 - (1 / 4) * (1 / 2))) +
+      (1 - 1 / 4) * (1 + 4 * (1 / 4) + (5 - 1) * (1 / 4) * (1 / 2)) ≤ 0
+  exact warped_lichnerowicz.bohm_lens_phi_nonpos 5 4 (1 / 4) 1 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring) (by linarith) (by linarith)
+
++ spec_bohm_lens_q_eq_pm1_entry :
+    (4 : ℝ) * (4 + 3) * (4 * (130 / 112) - 5) = 0 - 5 * (4 - 2)
+  exact warped_lichnerowicz.bohm_lens_q_eq_pm1_entry 5 4 (130 / 112) (by ring) (by ring)
+
+-- 4. Böhm cap Q positivity and strict concavity on the lens (m = 9, p = 5, q = 4, f = 1/2)
++ spec_bohm_lens_upper_margin :
+    (0 : ℝ) < 81 * (9 - 6) * (9 - 3) * (2 * 9 + 1) - 256 * (9 + 1) * (9 + 1)
+  exact warped_lichnerowicz.bohm_lens_upper_margin 9 (by linarith)
+
++ spec_bohm_lens_lower_margin :
+    (0 : ℝ) < 27 * (3 * 9 + 2) - 32 * (9 + 1)
+  exact warped_lichnerowicz.bohm_lens_lower_margin 9 (by linarith)
+
++ spec_bohm_Q_concave_coeff :
+    (0 : ℝ) < (5 + 4 + 1) * (5 * (5 - 1) * (1 / 2) * (1 / 2) + 2 * 5 * 4 * (1 / 2) + 4 * (4 - 1)) *
+      (5 * (1 / 2) * (1 / 2) + 4 + (5 * (5 - 1) * (1 / 2) * (1 / 2) + 2 * 5 * 4 * (1 / 2) + 4 * (4 - 1)) +
+        2 * 5 * (5 * (1 / 2) + 4) * (1 - 1 / 2) + 5 * 5 * (1 - 1 / 2) * (1 - 1 / 2))
+  exact warped_lichnerowicz.bohm_Q_concave_coeff 5 4 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 5. Coupled Bernstein rational-weight identity and Hessian square completion
++ spec_bernstein_inv_weight_id :
+    2 * (7 / 20 : ℝ) * ((5 / 2) + 3 * (1 / 2) * (1 / 2)) * (7 / 20) -
+      2 * (2 * (7 / 20) * (1 / 2)) * (2 * (7 / 20) * (1 / 2)) =
+    2 * (7 / 20) * (7 / 20) * ((5 / 2) - (1 / 2) * (1 / 2))
+  exact warped_lichnerowicz.bernstein_inv_weight_id (7 / 20) (5 / 2) (1 / 2)
+
++ spec_bernstein_hessian_complete_sq :
+    (4 / 5 : ℝ) * (1 / 5) * ((0 - 2 * (4 / 5) * (1 / 5) * 3 * 3) + 4 * 2 * 3) ≤ 2 * 2 * 2
+  exact warped_lichnerowicz.bernstein_hessian_complete_sq (4 / 5) (1 / 5) 2 3 (by linarith) (by linarith)
+
+#axioms warped_lichnerowicz.sq_nonneg
+#axioms warped_lichnerowicz.mul_nonneg
+#axioms warped_lichnerowicz.mul_pos
+#axioms warped_lichnerowicz.cone_covariant_eig_trace
+#axioms warped_lichnerowicz.cone_covariant_eig_fiber
+#axioms warped_lichnerowicz.cone_covariant_eig_radial
+#axioms warped_lichnerowicz.cone_covariant_barrier_id
+#axioms warped_lichnerowicz.cone_raw_kato_barrier_id
+#axioms warped_lichnerowicz.warped_covariant_bottom_block
+#axioms warped_lichnerowicz.warped_covariant_schur_id
+#axioms warped_lichnerowicz.warped_covariant_schur_nonneg
+#axioms warped_lichnerowicz.bohm_D_factor_id
+#axioms warped_lichnerowicz.bohm_lens_separation_id
+#axioms warped_lichnerowicz.bohm_lens_phi_nonpos
+#axioms warped_lichnerowicz.bohm_lens_q_eq_pm1_entry
+#axioms warped_lichnerowicz.bohm_lens_upper_margin
+#axioms warped_lichnerowicz.bohm_lens_lower_margin
+#axioms warped_lichnerowicz.bohm_Q_concave_coeff
+#axioms warped_lichnerowicz.bernstein_inv_weight_id
+#axioms warped_lichnerowicz.bernstein_hessian_complete_sq

@@ -12,6 +12,15 @@ import warped_lichnerowicz
 + spec_mul_pos : (0 : ℝ) < (2 : ℝ) * 5
   exact warped_lichnerowicz.mul_pos 2 5 (by linarith) (by linarith)
 
++ spec_pos_of_mul_pos : (0 : ℝ) < 5
+  exact warped_lichnerowicz.pos_of_mul_pos 2 5 (by linarith) (by linarith)
+
++ spec_nonneg_of_mul_nonneg : (0 : ℝ) ≤ 5
+  exact warped_lichnerowicz.nonneg_of_mul_nonneg 2 5 (by linarith) (by linarith)
+
++ spec_eq_zero_of_mul_eq_zero : (0 : ℝ) = 0
+  exact warped_lichnerowicz.eq_zero_of_mul_eq_zero 2 0 (by linarith) (by ring)
+
 -- 1. Covariant cone spectrum on C(S^4(A) x S^9(B)) (p = 4, q = 9, sp = 2, sq = 3, m = 13, B^2 = 8/12 = 2/3)
 + spec_cone_covariant_eig_trace :
     (2 / 3 : ℝ) * ((0 - (4 + 9)) * 1 + 2 * 2 + 3 * 3) = 0 ∧
@@ -120,9 +129,203 @@ import warped_lichnerowicz
     (4 / 5 : ℝ) * (1 / 5) * ((0 - 2 * (4 / 5) * (1 / 5) * 3 * 3) + 4 * 2 * 3) ≤ 2 * 2 * 2
   exact warped_lichnerowicz.bernstein_hessian_complete_sq (4 / 5) (1 / 5) 2 3 (by linarith) (by linarith)
 
+-- 6. Round 2 reusable lemmas (3-point Lagrange, affine cone, Kato coeff 1, shifted weight)
++ spec_quad_pos_of_nonpos_at_zero :
+    (0 : ℝ) < (0 - 1) + 4 * (3 / 2) - 1 * (3 / 2) * (3 / 2)
+  have h := warped_lichnerowicz.quad_pos_of_nonpos_at_zero (0 - 1) 4 (0 - 1) 1 2 (3 / 2)
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+  linarith
+
++ spec_affine_quad_form_nonneg : (0 : ℝ) ≤ (1 - 1 / 3) * 2 + (1 / 3) * 5
+  exact warped_lichnerowicz.affine_quad_form_nonneg 2 5 (1 / 3) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_affine_quad_form_pos : (0 : ℝ) < (1 - 1 / 3) * 2 + (1 / 3) * 5
+  exact warped_lichnerowicz.affine_quad_form_pos 2 5 (1 / 3) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_warped_kato_coeff_one : (0 - 2 * ((5 : ℝ) + 3)) + 4 * 7 + 2 * 4 ≤ 2 * (2 * 7 - 3)
+  exact warped_lichnerowicz.warped_kato_coeff_one 7 5 3 4 (by linarith)
+
++ spec_bernstein_shifted_weight_id :
+    2 * (2 : ℝ) * (2 + 3 * (1 / 2 - 1) * (1 / 2 - 1)) * 2 -
+      2 * (2 * 2 * (1 / 2 - 1)) * (2 * 2 * (1 / 2 - 1)) =
+    2 * 2 * 2 * (2 - (1 / 2 - 1) * (1 / 2 - 1))
+  exact warped_lichnerowicz.bernstein_shifted_weight_id 2 2 (1 / 2) 1
+
+-- 7. Universal Böhm cap Hardy critical boost theorem (concrete witness at p = 4, q = 9, sp = 2, sq = 3, f = 1/2:
+--    Z_1(1/2) = 8/10 = 4/5, Z_{-s}(1/2) = 8*11 / (12*9) = 22/27, midpoint z = 4/5, D(1/2) = 3 + 36 + 72 = 111,
+--    rho = (111*(4/5) - 72)/4 = 21/5, c = 42/5 - 12*(4/5)*(1/4) = 6)
++ spec_bohm_covariant_kernel_vec :
+    (0 - (4 * (1 / 2 : ℝ) * (1 / 2) + 9) * (4 / 5)) * 1 +
+        2 * ((4 * (1 / 2) + 9) * (4 / 5) * (1 / 2) - 21 / 5) * 2 +
+        3 * ((4 * (1 / 2) + 9) * (4 / 5) - (9 - 1)) * 3 = 0 ∧
+    (2 : ℝ) * ((4 * (1 / 2) + 9) * (4 / 5) * (1 / 2) - 21 / 5) * 1 +
+        (21 / 5 - 4 * (4 / 5) * (1 / 2) * (1 / 2)) * 2 +
+        (0 - 2 * 3 * (4 / 5) * (1 / 2)) * 3 = 0 ∧
+    (3 : ℝ) * ((4 * (1 / 2) + 9) * (4 / 5) - (9 - 1)) * 1 +
+        (0 - 2 * 3 * (4 / 5) * (1 / 2)) * 2 +
+        ((9 - 1) - 9 * (4 / 5)) * 3 = 0
+  exact warped_lichnerowicz.bohm_covariant_kernel_vec 4 9 2 3 (1 / 2) (4 / 5) (21 / 5) (by ring) (by ring) (by ring)
+
++ spec_sym3_kernel_congruence :
+    ((13 : ℝ) * 1 * 1 + 1 * 2 * 2 + 1 * 3 * 3 + 2 * (0 - 2) * 1 * 2 + 2 * (0 - 3) * 1 * 3 + 2 * 0 * 2 * 3) =
+      1 * ((2 * 1 - 2) * (2 * 1 - 2)) + 2 * 0 * (2 * 1 - 2) * (3 * 1 - 3) + 1 * ((3 * 1 - 3) * (3 * 1 - 3))
+  exact warped_lichnerowicz.sym3_kernel_congruence 2 3 13 1 1 (0 - 2) (0 - 3) 0 1 2 3 (by ring) (by ring) (by ring)
+
++ spec_bohm_hardy_c_h22_pos :
+    (0 : ℝ) < 2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2) ∧
+    (0 : ℝ) < (4 + 1) * (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) - (4 + 9 + 1) * (9 - 1 - 9 * (4 / 5))
+  exact warped_lichnerowicz.bohm_hardy_c_h22_pos 4 9 (1 / 2) (4 / 5) (21 / 5) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)
+
++ spec_bohm_hardy_at_zero_neg :
+    (0 - 2 * (9 : ℝ) * (9 - 1)) * ((0 - 2 * 9 * (9 - 1)) - (4 - 9) * (9 - 1)) -
+      4 * (4 + 9 + 1) * 9 * (9 - 1) * (9 - 1) < 0
+  exact warped_lichnerowicz.bohm_hardy_at_zero_neg 4 9 (by linarith) (by linarith)
+
++ spec_bohm_hardy_on_Z1_pos :
+    (0 : ℝ) < (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) *
+        (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) -
+        (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) *
+        (21 / 5 + (9 - 1) - 2 * (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) +
+        (4 + 9 + 1) * ((21 / 5) * (9 - 1 - 9 * (4 / 5)) - 4 * (9 - 1) * (4 / 5) * (1 / 2) * (1 / 2))
+  exact warped_lichnerowicz.bohm_hardy_on_Z1_pos 4 9 (1 / 2) (4 / 5) (21 / 5) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring)
+
++ spec_bohm_hardy_3x3_sos_id :
+    (4 + 9 + 1 : ℝ) * ((4 + 1) * 6 - (4 + 9 + 1) * (9 - 1 - 9 * (4 / 5))) * (
+      (6 + (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) * 1 * 1 +
+      (6 - 21 / 5 + 4 * (4 / 5) * (1 / 2) * (1 / 2)) * 2 * 2 +
+      (6 - (9 - 1) + 9 * (4 / 5)) * 3 * 3 -
+      2 * 2 * ((4 * (1 / 2) + 9) * (4 / 5) * (1 / 2) - 21 / 5) * 1 * 2 -
+      2 * 3 * ((4 * (1 / 2) + 9) * (4 / 5) - (9 - 1)) * 1 * 3 +
+      2 * 2 * 3 * (4 / 5) * (1 / 2) * 2 * 3) =
+    6 * ((4 + 1) * 6 - (4 + 9 + 1) * (9 - 1 - 9 * (4 / 5))) *
+        ((1 + 2 * 2 + 3 * 3) * (1 + 2 * 2 + 3 * 3)) +
+    (((4 + 1) * 6 - (4 + 9 + 1) * (9 - 1 - 9 * (4 / 5))) * (3 * 1 - 3) +
+        (2 * 3 * ((4 + 9 + 1) * (4 / 5) * (1 / 2) - 6)) * (2 * 1 - 2)) *
+    (((4 + 1) * 6 - (4 + 9 + 1) * (9 - 1 - 9 * (4 / 5))) * (3 * 1 - 3) +
+        (2 * 3 * ((4 + 9 + 1) * (4 / 5) * (1 / 2) - 6)) * (2 * 1 - 2)) +
+    (4 + 9 + 1) *
+        (6 * 6 - 6 * (21 / 5 + (9 - 1) - 2 * (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) +
+            (4 + 9 + 1) * ((21 / 5) * (9 - 1 - 9 * (4 / 5)) - 4 * (9 - 1) * (4 / 5) * (1 / 2) * (1 / 2))) *
+        ((2 * 1 - 2) * (2 * 1 - 2))
+  exact warped_lichnerowicz.bohm_hardy_3x3_sos_id 4 9 2 3 (1 / 2) (4 / 5) (21 / 5) 6 1 2 3 (by ring) (by ring) (by ring)
+
++ spec_bohm_hardy_3x3_pos :
+    (0 : ℝ) ≤
+      (6 + (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) * 1 * 1 +
+      (6 - 21 / 5 + 4 * (4 / 5) * (1 / 2) * (1 / 2)) * 2 * 2 +
+      (6 - (9 - 1) + 9 * (4 / 5)) * 3 * 3 -
+      2 * 2 * ((4 * (1 / 2) + 9) * (4 / 5) * (1 / 2) - 21 / 5) * 1 * 2 -
+      2 * 3 * ((4 * (1 / 2) + 9) * (4 / 5) - (9 - 1)) * 1 * 3 +
+      2 * 2 * 3 * (4 / 5) * (1 / 2) * 2 * 3
+  exact warped_lichnerowicz.bohm_hardy_3x3_pos 4 9 2 3 (1 / 2) (4 / 5) (21 / 5) 6 1 2 3 (by linarith) (by linarith) (by ring) (by ring) (by ring) (by linarith) (by linarith) (by linarith)
+
++ spec_bohm_hardy_Zs_bernstein_id :
+    (((0 : ℝ) + 6 + 1) * (2 * 0 + 6 + 4) * 6 * ((1 - 1 / 2) * (1 - 1 / 2)) +
+        (2 * 0 + 6 + 2) * ((0 + 6 + 1) * 6 + 2 * (0 + 2)) * ((1 - 1 / 2) * (1 / 2)) +
+        2 * (0 + 2) * (2 * 0 + 6) * ((1 / 2) * (1 / 2))) *
+    ((2 * 0 + 6 + 4) * (2 * 0 + 6 + 2) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 - 1 / 2)) +
+        (2 * 0 + 6 + 4) * ((0 + 2) * 6 + 10 * (0 + 2) + 5 * 6 - 10) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 / 2)) +
+        (2 * (0 + 2) * (0 + 2) * 6 + (0 + 2) * 6 * 6 + 20 * (0 + 2) * (0 + 2) +
+            20 * (0 + 2) * 6 + 6 * 6 * 6 - 28 * (0 + 2) - 20 * 6 + 8) * ((1 - 1 / 2) * ((1 / 2) * (1 / 2))) +
+        2 * (0 + 6 + 1) * (2 * 0 + 6) * ((1 / 2) * (1 / 2) * (1 / 2))) -
+    (0 + 2) * (0 + 6 + 1) * (1 / 2) *
+        ((0 - (2 * 0 + 6 + 4) * 6) * ((1 - 1 / 2) * (1 - 1 / 2)) +
+            (2 * (2 * 0 + 6) - (2 * 0 + 6 + 2) * 6) * ((1 - 1 / 2) * (1 / 2)) +
+            2 * (2 * 0 + 6) * ((1 / 2) * (1 / 2))) *
+        ((0 - (2 * 0 + 6 + 4) * 6) * ((1 - 1 / 2) * (1 - 1 / 2)) +
+            (2 * (2 * 0 + 6) - (2 * 0 + 6 + 2) * 6) * ((1 - 1 / 2) * (1 / 2)) +
+            2 * (2 * 0 + 6) * ((1 / 2) * (1 / 2))) =
+    (2 * 0 + 6 + 4) * (1 - 1 / 2) * (
+      (8 * 6 + 20 * 0 * 6 + 16 * 0 * 0 * 6 + 4 * 0 * 0 * 0 * 6 +
+          14 * 6 * 6 + 22 * 0 * 6 * 6 + 8 * 0 * 0 * 6 * 6 +
+          7 * 6 * 6 * 6 + 5 * 0 * 6 * 6 * 6 + 6 * 6 * 6 * 6) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 - 1 / 2) * (1 - 1 / 2)) +
+      (16 + 40 * 0 + 32 * 0 * 0 + 8 * 0 * 0 * 0 +
+          60 * 6 + 136 * 0 * 6 + 100 * 0 * 0 * 6 + 24 * 0 * 0 * 0 * 6 +
+          82 * 6 * 6 + 128 * 0 * 6 * 6 + 48 * 0 * 0 * 6 * 6 +
+          40 * 6 * 6 * 6 + 30 * 0 * 6 * 6 * 6 + 6 * 6 * 6 * 6 * 6) * ((1 / 2) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 - 1 / 2))) +
+      (80 + 216 * 0 + 184 * 0 * 0 + 48 * 0 * 0 * 0 +
+          156 * 6 + 332 * 0 * 6 + 224 * 0 * 0 * 6 + 52 * 0 * 0 * 0 * 6 +
+          136 * 6 * 6 + 226 * 0 * 6 * 6 + 96 * 0 * 0 * 6 * 6 +
+          63 * 6 * 6 * 6 + 57 * 0 * 6 * 6 * 6 + 11 * 6 * 6 * 6 * 6) * (((1 / 2) * (1 / 2)) * ((1 - 1 / 2) * (1 - 1 / 2))) +
+      (64 + 248 * 0 + 256 * 0 * 0 + 72 * 0 * 0 * 0 +
+          128 * 6 + 316 * 0 * 6 + 204 * 0 * 0 * 6 + 48 * 0 * 0 * 0 * 6 +
+          98 * 6 * 6 + 160 * 0 * 6 * 6 + 80 * 0 * 0 * 6 * 6 +
+          38 * 6 * 6 * 6 + 44 * 0 * 6 * 6 * 6 + 8 * 6 * 6 * 6 * 6) * (((1 / 2) * (1 / 2) * (1 / 2)) * (1 - 1 / 2)) +
+      (72 * 0 + 104 * 0 * 0 + 32 * 0 * 0 * 0 +
+          36 * 6 + 104 * 0 * 6 + 64 * 0 * 0 * 6 + 16 * 0 * 0 * 0 * 6 +
+          26 * 6 * 6 + 40 * 0 * 6 * 6 + 24 * 0 * 0 * 6 * 6 +
+          8 * 6 * 6 * 6 + 12 * 0 * 6 * 6 * 6 + 2 * 6 * 6 * 6 * 6) * ((1 / 2) * (1 / 2) * (1 / 2) * (1 / 2)))
+  exact warped_lichnerowicz.bohm_hardy_Zs_bernstein_id 0 6 (1 / 2)
+
++ spec_bohm_hardy_Zs_bernstein_pos :
+    (0 : ℝ) < (((0 : ℝ) + 6 + 1) * (2 * 0 + 6 + 4) * 6 * ((1 - 1 / 2) * (1 - 1 / 2)) +
+        (2 * 0 + 6 + 2) * ((0 + 6 + 1) * 6 + 2 * (0 + 2)) * ((1 - 1 / 2) * (1 / 2)) +
+        2 * (0 + 2) * (2 * 0 + 6) * ((1 / 2) * (1 / 2))) *
+    ((2 * 0 + 6 + 4) * (2 * 0 + 6 + 2) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 - 1 / 2)) +
+        (2 * 0 + 6 + 4) * ((0 + 2) * 6 + 10 * (0 + 2) + 5 * 6 - 10) * ((1 - 1 / 2) * (1 - 1 / 2) * (1 / 2)) +
+        (2 * (0 + 2) * (0 + 2) * 6 + (0 + 2) * 6 * 6 + 20 * (0 + 2) * (0 + 2) +
+            20 * (0 + 2) * 6 + 6 * 6 * 6 - 28 * (0 + 2) - 20 * 6 + 8) * ((1 - 1 / 2) * ((1 / 2) * (1 / 2))) +
+        2 * (0 + 6 + 1) * (2 * 0 + 6) * ((1 / 2) * (1 / 2) * (1 / 2))) -
+    (0 + 2) * (0 + 6 + 1) * (1 / 2) *
+        ((0 - (2 * 0 + 6 + 4) * 6) * ((1 - 1 / 2) * (1 - 1 / 2)) +
+            (2 * (2 * 0 + 6) - (2 * 0 + 6 + 2) * 6) * ((1 - 1 / 2) * (1 / 2)) +
+            2 * (2 * 0 + 6) * ((1 / 2) * (1 / 2))) *
+        ((0 - (2 * 0 + 6 + 4) * 6) * ((1 - 1 / 2) * (1 - 1 / 2)) +
+            (2 * (2 * 0 + 6) - (2 * 0 + 6 + 2) * 6) * ((1 - 1 / 2) * (1 / 2)) +
+            2 * (2 * 0 + 6) * ((1 / 2) * (1 / 2)))
+  exact warped_lichnerowicz.bohm_hardy_Zs_bernstein_pos 0 6 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_bohm_hardy_on_Zs_quad_pos :
+    (0 : ℝ) < ((0 - 2 * 9 * (9 - 1)) * ((0 - 2 * 9 * (9 - 1)) - (4 - 9) * (9 - 1)) -
+          4 * (4 + 9 + 1) * 9 * (9 - 1) * (9 - 1)) +
+        ((0 - 2 * 9 * (9 - 1)) * ((4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1)) +
+              4 * (2 * 9 + (4 - 9 + 1) * (1 / 2) * (1 / 2))) +
+          (2 * (4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1)) - 4 * (4 + 9 - 1) * (1 / 2) * (1 / 2)) *
+              ((0 - 2 * 9 * (9 - 1)) - (4 - 9) * (9 - 1)) +
+          4 * (4 + 9 + 1) * ((4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1)) * (9 - 1) +
+              9 * 9 * (9 - 1) - 4 * 4 * (9 - 1) * (1 / 2) * (1 / 2))) * (22 / 27) +
+        ((2 * (4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1)) - 4 * (4 + 9 - 1) * (1 / 2) * (1 / 2)) *
+              ((4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1)) + 4 * (2 * 9 + (4 - 9 + 1) * (1 / 2) * (1 / 2))) -
+          4 * (4 + 9 + 1) * 9 * (4 * (4 - 1) * (1 / 2) * (1 / 2) + 2 * 4 * 9 * (1 / 2) + 9 * (9 - 1))) * (22 / 27) * (22 / 27)
+  exact warped_lichnerowicz.bohm_hardy_on_Zs_quad_pos 4 9 (1 / 2) (22 / 27) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)
+
++ spec_bohm_hardy_on_Zs_pos :
+    (0 : ℝ) < (2 * (83 / 18) - (4 + 9 - 1) * (22 / 27) * (1 / 2) * (1 / 2)) *
+        (2 * (83 / 18) - (4 + 9 - 1) * (22 / 27) * (1 / 2) * (1 / 2)) -
+        (2 * (83 / 18) - (4 + 9 - 1) * (22 / 27) * (1 / 2) * (1 / 2)) *
+        (83 / 18 + (9 - 1) - 2 * (4 * (1 / 2) * (1 / 2) + 9) * (22 / 27)) +
+        (4 + 9 + 1) * ((83 / 18) * (9 - 1 - 9 * (22 / 27)) - 4 * (9 - 1) * (22 / 27) * (1 / 2) * (1 / 2))
+  exact warped_lichnerowicz.bohm_hardy_on_Zs_pos 4 9 (1 / 2) (22 / 27) (83 / 18) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring)
+
++ spec_bohm_hardy_det_lens_pos :
+    (0 : ℝ) < (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) *
+        (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) -
+        (2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) *
+        (21 / 5 + (9 - 1) - 2 * (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) +
+        (4 + 9 + 1) * ((21 / 5) * (9 - 1 - 9 * (4 / 5)) - 4 * (9 - 1) * (4 / 5) * (1 / 2) * (1 / 2))
+  exact warped_lichnerowicz.bohm_hardy_det_lens_pos 4 9 (1 / 2) (4 / 5) (22 / 27) (4 / 5) (21 / 5) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring) (by linarith) (by linarith) (by ring)
+
++ spec_bohm_hardy_global_nonneg :
+    (0 : ℝ) ≤
+      ((2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) + (4 * (1 / 2) * (1 / 2) + 9) * (4 / 5)) * 1 * 1 +
+      ((2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) - 21 / 5 + 4 * (4 / 5) * (1 / 2) * (1 / 2)) * 2 * 2 +
+      ((2 * (21 / 5) - (4 + 9 - 1) * (4 / 5) * (1 / 2) * (1 / 2)) - (9 - 1) + 9 * (4 / 5)) * 3 * 3 -
+      2 * 2 * ((4 * (1 / 2) + 9) * (4 / 5) * (1 / 2) - 21 / 5) * 1 * 2 -
+      2 * 3 * ((4 * (1 / 2) + 9) * (4 / 5) - (9 - 1)) * 1 * 3 +
+      2 * 2 * 3 * (4 / 5) * (1 / 2) * 2 * 3
+  exact warped_lichnerowicz.bohm_hardy_global_nonneg 4 9 2 3 (1 / 2) (4 / 5) (22 / 27) (4 / 5) (21 / 5) 1 2 3
+      (by linarith) (by linarith) (by linarith) (by ring) (by ring) (by linarith) (by linarith) (by ring) (by ring) (by linarith) (by linarith) (by ring)
+
++ spec_bohm_hardy_pole_ratio :
+    (5 : ℝ) * (4 + 1) - 5 * (4 + 1) = 0 ∧ (5 : ℝ) + (4 + 1) = 5 + 4 + 1 ∧ 2 * ((4 : ℝ) + 1) - (5 + 4 + 1) = 4 - 5 + 1
+  exact warped_lichnerowicz.bohm_hardy_pole_ratio 5 4
+
 #axioms warped_lichnerowicz.sq_nonneg
 #axioms warped_lichnerowicz.mul_nonneg
 #axioms warped_lichnerowicz.mul_pos
+#axioms warped_lichnerowicz.pos_of_mul_pos
+#axioms warped_lichnerowicz.nonneg_of_mul_nonneg
+#axioms warped_lichnerowicz.eq_zero_of_mul_eq_zero
 #axioms warped_lichnerowicz.cone_covariant_eig_trace
 #axioms warped_lichnerowicz.cone_covariant_eig_fiber
 #axioms warped_lichnerowicz.cone_covariant_eig_radial
@@ -140,3 +343,22 @@ import warped_lichnerowicz
 #axioms warped_lichnerowicz.bohm_Q_concave_coeff
 #axioms warped_lichnerowicz.bernstein_inv_weight_id
 #axioms warped_lichnerowicz.bernstein_hessian_complete_sq
+#axioms warped_lichnerowicz.quad_pos_of_nonpos_at_zero
+#axioms warped_lichnerowicz.affine_quad_form_nonneg
+#axioms warped_lichnerowicz.affine_quad_form_pos
+#axioms warped_lichnerowicz.warped_kato_coeff_one
+#axioms warped_lichnerowicz.bernstein_shifted_weight_id
+#axioms warped_lichnerowicz.bohm_covariant_kernel_vec
+#axioms warped_lichnerowicz.sym3_kernel_congruence
+#axioms warped_lichnerowicz.bohm_hardy_3x3_sos_id
+#axioms warped_lichnerowicz.bohm_hardy_3x3_pos
+#axioms warped_lichnerowicz.bohm_hardy_c_h22_pos
+#axioms warped_lichnerowicz.bohm_hardy_at_zero_neg
+#axioms warped_lichnerowicz.bohm_hardy_on_Z1_pos
+#axioms warped_lichnerowicz.bohm_hardy_Zs_bernstein_id
+#axioms warped_lichnerowicz.bohm_hardy_Zs_bernstein_pos
+#axioms warped_lichnerowicz.bohm_hardy_on_Zs_quad_pos
+#axioms warped_lichnerowicz.bohm_hardy_on_Zs_pos
+#axioms warped_lichnerowicz.bohm_hardy_det_lens_pos
+#axioms warped_lichnerowicz.bohm_hardy_global_nonneg
+#axioms warped_lichnerowicz.bohm_hardy_pole_ratio

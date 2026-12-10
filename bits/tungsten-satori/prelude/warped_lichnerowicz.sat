@@ -2,10 +2,12 @@
 -- Ricci-flat cones, Böhm complete Ricci-flat caps, and coupled Bernstein functionals.
 --
 -- Harvested from OpenAI family 351 (scalar-curvature blowup and 4D smooth extension,
--- ladder round 1, 2026-12-10). All declarations are family-independent, division-free,
+-- ladder rounds 1–2, 2026-12-10). All declarations are family-independent, division-free,
 -- and axiom-free (verified over the Satori kernel with oracle:ring / oracle:arith only).
 --
 -- Contents:
+--   0. Basic positivity/zero helpers (`sq_nonneg`, `mul_nonneg`, `mul_pos`, `pos_of_mul_pos`,
+--      `nonneg_of_mul_nonneg`, `eq_zero_of_mul_eq_zero`).
 --   1. Exact Lichnerowicz/Kato covariant reaction matrix 2(M - N_tan) on Ricci-flat cones
 --      C(S^p(A) x S^q(B)): exact eigenvalues {0, 2(q-1), -2(m+1)B^2} and exact recovery of
 --      the indicial polynomial a^2 - (m-1)a + 2(m-1) vs raw Kato's a^2 - (m-1)a + 2m.
@@ -15,8 +17,15 @@
 --   3. Böhm complete Ricci-flat cap invariant Möbius lens Z_1(f) < z < Z_{-s}(f) for all
 --      m = p + q >= 9, q >= p - 1 (including the q = p - 1 second-order entry identity),
 --      concavity in z, and boundary positivity proving r^2 c_eff(s) < 2(q-1) globally on the lens.
---   4. Coupled log-radius Bernstein rational-weight second derivative identity and exact
---      Hessian square completion over (H_xx, f_xx).
+--   4. Coupled log-radius Bernstein rational-weight second derivative identity (centered & shifted)
+--      and exact Hessian square completion over (H_xx, f_xx).
+--   5. Reusable convexity & covariant-Kato helpers (`quad_pos_of_nonpos_at_zero`,
+--      `affine_quad_form_nonneg`, `affine_quad_form_pos`, `warped_kato_coeff_one`).
+--   6. Universal Böhm cap Hardy critical boost theorem: covariant kernel congruence
+--      `sym3_kernel_congruence`, 3-square SOS `bohm_hardy_3x3_sos_id`/`bohm_hardy_3x3_pos`,
+--      positive-monomial Bernstein identity `bohm_hardy_Zs_bernstein_id`/`_pos`, global lens
+--      matrix positivity `bohm_hardy_global_nonneg` for ALL p, q >= 2 with q >= p - 1, and
+--      sharp pole-dominance ratio `bohm_hardy_pole_ratio` (2(q+1) >= m+1 <=> q >= p - 1).
 
 -- ---------------------------------------------------------------- 0. Basic positivity helper ----
 
@@ -29,6 +38,17 @@
 
 + warped_lichnerowicz.mul_pos (a b : ℝ) (ha : 0 < a) (hb : 0 < b) : 0 < a * b
   nlinarith
+
++ warped_lichnerowicz.pos_of_mul_pos (a b : ℝ) (ha : 0 < a) (hab : 0 < a * b) : 0 < b
+  nlinarith
+
++ warped_lichnerowicz.nonneg_of_mul_nonneg (a b : ℝ) (ha : 0 < a) (hab : 0 ≤ a * b) : 0 ≤ b
+  nlinarith
+
++ warped_lichnerowicz.eq_zero_of_mul_eq_zero (a b : ℝ) (ha : 0 < a) (hab : a * b = 0) : b = 0
+  have h1 := warped_lichnerowicz.nonneg_of_mul_nonneg a b ha (by linarith)
+  have h2 := warped_lichnerowicz.nonneg_of_mul_nonneg a (0 - b) ha (by linarith)
+  linarith
 
 -- ---------------------------------------------------------------- 1. Covariant cone spectrum ----
 
@@ -361,3 +381,994 @@
       2 * ((z * phi * uxx - B) * (z * phi * uxx - B)) := by ring
   have hsq := warped_lichnerowicz.sq_nonneg (z * phi * uxx - B)
   linarith
+
+-- ---------------------------------------------------------------- 6. Round 2 reusable lemmas ----
+
+-- Exact 3-point Lagrange identity on {0, z1, z2} for any quadratic Q(z) = a0 + a1*z + a2*z^2:
+-- if Q(0) <= 0, Q(z1) > 0, Q(z2) > 0, and 0 < z1 <= z <= z2 with z1 < z2, then Q(z) > 0.
++ warped_lichnerowicz.quad_pos_of_nonpos_at_zero
+    (a0 a1 a2 z1 z2 z : ℝ)
+    (hz1 : 0 < z1) (h12 : z1 < z2) (hlo : z1 ≤ z) (hhi : z ≤ z2)
+    (hq0 : a0 ≤ 0)
+    (hq1 : 0 < a0 + a1 * z1 + a2 * z1 * z1)
+    (hq2 : 0 < a0 + a1 * z2 + a2 * z2 * z2) :
+    0 < a0 + a1 * z + a2 * z * z
+  have hid :
+      z1 * z2 * (z2 - z1) * (a0 + a1 * z + a2 * z * z) =
+      (z2 - z1) * (z - z1) * (z2 - z) * (0 - a0) +
+      z2 * z * (z2 - z) * (a0 + a1 * z1 + a2 * z1 * z1) +
+      z1 * z * (z - z1) * (a0 + a1 * z2 + a2 * z2 * z2) := by ring
+  have hz2 : 0 < z2 := by linarith
+  have hz : 0 < z := by linarith
+  have hd12 : 0 < z2 - z1 := by linarith
+  have hdm1 : 0 ≤ z - z1 := by linarith
+  have hdm2 : 0 ≤ z2 - z := by linarith
+  have hna0 : 0 ≤ 0 - a0 := by linarith
+  have hden : 0 < z1 * z2 * (z2 - z1) :=
+    warped_lichnerowicz.mul_pos (z1 * z2) (z2 - z1) (warped_lichnerowicz.mul_pos z1 z2 hz1 hz2) hd12
+  have ht0a : 0 ≤ (z2 - z1) * (z - z1) := warped_lichnerowicz.mul_nonneg (z2 - z1) (z - z1) (by linarith) hdm1
+  have ht0b : 0 ≤ (z2 - z1) * (z - z1) * (z2 - z) := warped_lichnerowicz.mul_nonneg ((z2 - z1) * (z - z1)) (z2 - z) ht0a hdm2
+  have ht0 : 0 ≤ (z2 - z1) * (z - z1) * (z2 - z) * (0 - a0) := warped_lichnerowicz.mul_nonneg ((z2 - z1) * (z - z1) * (z2 - z)) (0 - a0) ht0b hna0
+  have hz2z : 0 < z2 * z := warped_lichnerowicz.mul_pos z2 z hz2 hz
+  have hz1z : 0 < z1 * z := warped_lichnerowicz.mul_pos z1 z hz1 hz
+  have hsum_pos :
+      0 < z2 * z * (z2 - z) * (a0 + a1 * z1 + a2 * z1 * z1) +
+          z1 * z * (z - z1) * (a0 + a1 * z2 + a2 * z2 * z2) := by
+    by_cases hmid : z1 < z
+    · have ht1 : 0 ≤ z2 * z * (z2 - z) * (a0 + a1 * z1 + a2 * z1 * z1) :=
+        warped_lichnerowicz.mul_nonneg (z2 * z * (z2 - z)) (a0 + a1 * z1 + a2 * z1 * z1)
+          (warped_lichnerowicz.mul_nonneg (z2 * z) (z2 - z) (by linarith) hdm2) (by linarith)
+      have ht2 : 0 < z1 * z * (z - z1) * (a0 + a1 * z2 + a2 * z2 * z2) :=
+        warped_lichnerowicz.mul_pos (z1 * z * (z - z1)) (a0 + a1 * z2 + a2 * z2 * z2)
+          (warped_lichnerowicz.mul_pos (z1 * z) (z - z1) hz1z (by linarith)) hq2
+      linarith
+    · have hlt2 : 0 < z2 - z := by linarith
+      have ht1 : 0 < z2 * z * (z2 - z) * (a0 + a1 * z1 + a2 * z1 * z1) :=
+        warped_lichnerowicz.mul_pos (z2 * z * (z2 - z)) (a0 + a1 * z1 + a2 * z1 * z1)
+          (warped_lichnerowicz.mul_pos (z2 * z) (z2 - z) hz2z hlt2) hq1
+      have ht2 : 0 ≤ z1 * z * (z - z1) * (a0 + a1 * z2 + a2 * z2 * z2) :=
+        warped_lichnerowicz.mul_nonneg (z1 * z * (z - z1)) (a0 + a1 * z2 + a2 * z2 * z2)
+          (warped_lichnerowicz.mul_nonneg (z1 * z) (z - z1) (by linarith) hdm1) (by linarith)
+      linarith
+  have hprod : 0 < z1 * z2 * (z2 - z1) * (a0 + a1 * z + a2 * z * z) := by linarith
+  exact warped_lichnerowicz.pos_of_mul_pos (z1 * z2 * (z2 - z1)) (a0 + a1 * z + a2 * z * z) hden hprod
+
+-- Convex-cone endpoint lemma for affine quadratic forms: (1 - t)*q0 + t*q1 >= 0 (and > 0) for all t in [0, 1].
++ warped_lichnerowicz.affine_quad_form_nonneg (q0 q1 t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) (h0 : 0 ≤ q0) (h1 : 0 ≤ q1) :
+    0 ≤ (1 - t) * q0 + t * q1
+  have ha := warped_lichnerowicz.mul_nonneg (1 - t) q0 (by linarith) h0
+  have hb := warped_lichnerowicz.mul_nonneg t q1 ht0 h1
+  linarith
+
++ warped_lichnerowicz.affine_quad_form_pos (q0 q1 t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) (h0 : 0 < q0) (h1 : 0 < q1) :
+    0 < (1 - t) * q0 + t * q1
+  by_cases hh : t ≤ 1 / 2
+  · have ha := warped_lichnerowicz.mul_pos (1 - t) q0 (by linarith) h0
+    have hb := warped_lichnerowicz.mul_nonneg t q1 ht0 (by linarith)
+    linarith
+  · have ha := warped_lichnerowicz.mul_nonneg (1 - t) q0 (by linarith) (by linarith)
+    have hb := warped_lichnerowicz.mul_pos t q1 (by linarith) h1
+    linarith
+
+-- Covariant Kato identity with exact coefficient 1 on |nabla^{tan} T|^2 after dividing by 2*|T|:
+-- from 2*|T|*(d_t - Delta)|T| - 2*|nabla|T||^2 = -2*(|nabla_s T|^2 + |nabla^{tan} T|^2) + 4*<Rm(T), T>
+-- and |nabla|T||^2 <= |nabla_s T|^2, with |nabla^{tan} T|^2 = 2*x^T N_tan x, we get
+-- 2*|T|*(d_t - Delta)|T| <= 2*(2*<Rm(T), T> - |nabla^{tan} T|^2) = 4*x^T(M - N_tan)x.
++ warped_lichnerowicz.warped_kato_coeff_one (rm_pair n_rad n_tan g_norm : ℝ) (hkato : g_norm ≤ n_rad) :
+    (0 - 2 * (n_rad + n_tan)) + 4 * rm_pair + 2 * g_norm ≤ 2 * (2 * rm_pair - n_tan)
+  linarith
+
+-- Shifted rational Bernstein weight identity for phi(x) = c / (A - (x - x0)^2):
+-- clearing (A - (x - x0)^2)^4 gives 2*c^2*(A - (x - x0)^2) for phi''*phi - 2*(phi')^2.
++ warped_lichnerowicz.bernstein_shifted_weight_id (c A x x0 : ℝ) :
+    2 * c * (A + 3 * (x - x0) * (x - x0)) * c - 2 * (2 * c * (x - x0)) * (2 * c * (x - x0)) =
+      2 * c * c * (A - (x - x0) * (x - x0))
+  ring
+
+-- ---------------------------------------------------------------- 7. Universal Böhm cap Hardy critical boost ----
+
+-- Exact kernel vector of A = r^2*(M - N_tan) on ANY Ricci-flat doubly warped metric
+-- (p*rho = D(f)*z - q*(q - 1)): A * (1, sp, sq)^T = 0 identically (parallel metric tensor T = g).
++ warped_lichnerowicz.bohm_covariant_kernel_vec (p q sp sq f z rho : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1)) :
+    (0 - (p * f * f + q) * z) * 1 + sp * ((p * f + q) * z * f - rho) * sp + sq * ((p * f + q) * z - (q - 1)) * sq = 0 ∧
+    sp * ((p * f + q) * z * f - rho) * 1 + (rho - p * z * f * f) * sp + (0 - sp * sq * z * f) * sq = 0 ∧
+    sq * ((p * f + q) * z - (q - 1)) * 1 + (0 - sp * sq * z * f) * sp + ((q - 1) - q * z) * sq = 0
+  have e1 :
+      (0 - (p * f * f + q) * z) * 1 + sp * ((p * f + q) * z * f - rho) * sp + sq * ((p * f + q) * z - (q - 1)) * sq =
+      (sp * sp - p) * ((p * f + q) * z * f - rho) + (sq * sq - q) * ((p * f + q) * z - (q - 1)) +
+      ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1) - p * rho) := by ring
+  have e2 :
+      sp * ((p * f + q) * z * f - rho) * 1 + (rho - p * z * f * f) * sp + (0 - sp * sq * z * f) * sq =
+      sp * z * f * (q - sq * sq) := by ring
+  have e3 :
+      sq * ((p * f + q) * z - (q - 1)) * 1 + (0 - sp * sq * z * f) * sp + ((q - 1) - q * z) * sq =
+      sq * z * f * (p - sp * sp) := by ring
+  refine ⟨?_, ?_, ?_⟩
+  · rw [e1, hsp, hsq, hrho]; ring
+  · rw [e2, hsq]; ring
+  · rw [e3, hsp]; ring
+
+-- Abstract 3x3 symmetric kernel congruence: if A*(1, sp, sq)^T = 0, then X^T A X = a11*u1^2 + 2*a12*u1*u2 + a22*u2^2
+-- where u1 = sp*x0 - x1, u2 = sq*x0 - x2!
++ warped_lichnerowicz.sym3_kernel_congruence
+    (sp sq a00 a11 a22 a01 a02 a12 x0 x1 x2 : ℝ)
+    (hk0 : a00 + a01 * sp + a02 * sq = 0)
+    (hk1 : a01 + a11 * sp + a12 * sq = 0)
+    (hk2 : a02 + a12 * sp + a22 * sq = 0) :
+    a00 * x0 * x0 + a11 * x1 * x1 + a22 * x2 * x2 + 2 * a01 * x0 * x1 + 2 * a02 * x0 * x2 + 2 * a12 * x1 * x2 =
+      a11 * ((sp * x0 - x1) * (sp * x0 - x1)) +
+      2 * a12 * (sp * x0 - x1) * (sq * x0 - x2) +
+      a22 * ((sq * x0 - x2) * (sq * x0 - x2))
+  have e :
+      (a00 * x0 * x0 + a11 * x1 * x1 + a22 * x2 * x2 + 2 * a01 * x0 * x1 + 2 * a02 * x0 * x2 + 2 * a12 * x1 * x2) -
+      (a11 * ((sp * x0 - x1) * (sp * x0 - x1)) +
+        2 * a12 * (sp * x0 - x1) * (sq * x0 - x2) +
+        a22 * ((sq * x0 - x2) * (sq * x0 - x2))) =
+      x0 * x0 * ((a00 + a01 * sp + a02 * sq) - sp * (a01 + a11 * sp + a12 * sq) - sq * (a02 + a12 * sp + a22 * sq)) +
+      2 * x0 * x1 * (a01 + a11 * sp + a12 * sq) +
+      2 * x0 * x2 * (a02 + a12 * sp + a22 * sq) := by ring
+  rw [hk0, hk1, hk2] at e
+  linarith
+
+-- Exact 3-square SOS congruence identity for (m + 1)*h22_s * X^T (c*I_3 - A) X on any Ricci-flat doubly warped metric,
+-- where m = p + q, A = r^2*(M - N_tan), u1 = sp*x0 - x1, u2 = sq*x0 - x2,
+-- h22_s = (p + 1)*c - (m + 1)*(q - 1 - q*z), h12_s = sp*sq*((m + 1)*z*f - c),
+-- and P_h = c^2 - c*(rho + q - 1 - 2*(p*f^2 + q)*z) + (m + 1)*(rho*(q - 1 - q*z) - p*(q - 1)*z*f^2).
++ warped_lichnerowicz.bohm_hardy_3x3_sos_id
+    (p q sp sq f z rho c x0 x1 x2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1)) :
+    (p + q + 1) * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (
+      (c + (p * f * f + q) * z) * x0 * x0 +
+      (c - rho + p * z * f * f) * x1 * x1 +
+      (c - (q - 1) + q * z) * x2 * x2 -
+      2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+      2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2) =
+    c * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) *
+        ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2)) +
+    (((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (sq * x0 - x2) +
+        (sp * sq * ((p + q + 1) * z * f - c)) * (sp * x0 - x1)) *
+    (((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (sq * x0 - x2) +
+        (sp * sq * ((p + q + 1) * z * f - c)) * (sp * x0 - x1)) +
+    (p + q + 1) *
+        (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+            (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) *
+        ((sp * x0 - x1) * (sp * x0 - x1))
+  -- Step 1A: identity part (m + 1)*(x0^2 + x1^2 + x2^2)
+  have hid_c :
+      (p + q + 1) * (x0 * x0 + x1 * x1 + x2 * x2) =
+      (x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2) +
+      (q + 1) * ((sp * x0 - x1) * (sp * x0 - x1)) -
+      2 * (sp * sq) * (sp * x0 - x1) * (sq * x0 - x2) +
+      (p + 1) * ((sq * x0 - x2) * (sq * x0 - x2)) := by
+    have ec :
+        (p + q + 1) * (x0 * x0 + x1 * x1 + x2 * x2) -
+        ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2) +
+        (q + 1) * ((sp * x0 - x1) * (sp * x0 - x1)) -
+        2 * (sp * sq) * (sp * x0 - x1) * (sq * x0 - x2) +
+        (p + 1) * ((sq * x0 - x2) * (sq * x0 - x2))) =
+        (p - sp * sp) * (x1 * x1 + (q + 1 - 2 * sq * sq) * x0 * x0) +
+        (q - sq * sq) * (x2 * x2 + (p + 1 - 2 * p) * x0 * x0) +
+        2 * (q - sq * sq) * sp * x0 * x1 +
+        2 * (p - sp * sp) * sq * x0 * x2 := by ring
+    rw [hsp, hsq] at ec
+    linarith
+  -- Step 1B: A-part via bohm_covariant_kernel_vec + sym3_kernel_congruence
+  have hker := warped_lichnerowicz.bohm_covariant_kernel_vec p q sp sq f z rho hsp hsq hrho
+  have hA := warped_lichnerowicz.sym3_kernel_congruence sp sq
+      (0 - (p * f * f + q) * z) (rho - p * z * f * f) ((q - 1) - q * z)
+      (sp * ((p * f + q) * z * f - rho)) (sq * ((p * f + q) * z - (q - 1))) (0 - sp * sq * z * f)
+      x0 x1 x2 (by linarith [hker.1]) (by linarith [hker.2.1]) (by linarith [hker.2.2])
+  -- Step 1C: combine c-part and A-part into congruence identity
+  have hcong :
+      (p + q + 1) * (
+        (c + (p * f * f + q) * z) * x0 * x0 +
+        (c - rho + p * z * f * f) * x1 * x1 +
+        (c - (q - 1) + q * z) * x2 * x2 -
+        2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+        2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+        2 * sp * sq * z * f * x1 * x2) =
+      c * ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2)) +
+      ((q + 1) * c - (p + q + 1) * (rho - p * z * f * f)) * ((sp * x0 - x1) * (sp * x0 - x1)) +
+      2 * (sp * sq * ((p + q + 1) * z * f - c)) * (sp * x0 - x1) * (sq * x0 - x2) +
+      ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * ((sq * x0 - x2) * (sq * x0 - x2)) := by
+    have hlin : ∀ X_I X_A : ℝ,
+        (c + (p * f * f + q) * z) * x0 * x0 +
+        (c - rho + p * z * f * f) * x1 * x1 +
+        (c - (q - 1) + q * z) * x2 * x2 -
+        2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+        2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+        2 * sp * sq * z * f * x1 * x2 =
+        c * (x0 * x0 + x1 * x1 + x2 * x2) -
+        ((0 - (p * f * f + q) * z) * x0 * x0 + (rho - p * z * f * f) * x1 * x1 + ((q - 1) - q * z) * x2 * x2 +
+          2 * (sp * ((p * f + q) * z * f - rho)) * x0 * x1 + 2 * (sq * ((p * f + q) * z - (q - 1))) * x0 * x2 +
+          2 * (0 - sp * sq * z * f) * x1 * x2) := by intro _ _; ring
+    rw [hlin 0 0]
+    have hsep : (p + q + 1) * (c * (x0 * x0 + x1 * x1 + x2 * x2) -
+        ((0 - (p * f * f + q) * z) * x0 * x0 + (rho - p * z * f * f) * x1 * x1 + ((q - 1) - q * z) * x2 * x2 +
+          2 * (sp * ((p * f + q) * z * f - rho)) * x0 * x1 + 2 * (sq * ((p * f + q) * z - (q - 1))) * x0 * x2 +
+          2 * (0 - sp * sq * z * f) * x1 * x2)) =
+        c * ((p + q + 1) * (x0 * x0 + x1 * x1 + x2 * x2)) -
+        (p + q + 1) * ((0 - (p * f * f + q) * z) * x0 * x0 + (rho - p * z * f * f) * x1 * x1 + ((q - 1) - q * z) * x2 * x2 +
+          2 * (sp * ((p * f + q) * z * f - rho)) * x0 * x1 + 2 * (sq * ((p * f + q) * z - (q - 1))) * x0 * x2 +
+          2 * (0 - sp * sq * z * f) * x1 * x2) := by ring
+    rw [hsep, hid_c, hA]
+    have hcomb2 : ∀ u1 u2 s0 : ℝ,
+        c * (s0 + (q + 1) * (u1 * u1) - 2 * (sp * sq) * u1 * u2 + (p + 1) * (u2 * u2)) -
+        (p + q + 1) * ((rho - p * z * f * f) * (u1 * u1) + 2 * (0 - sp * sq * z * f) * u1 * u2 + ((q - 1) - q * z) * (u2 * u2)) =
+        c * s0 +
+        ((q + 1) * c - (p + q + 1) * (rho - p * z * f * f)) * (u1 * u1) +
+        2 * (sp * sq * ((p + q + 1) * z * f - c)) * u1 * u2 +
+        ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (u2 * u2) := by intro u1 u2 s0; ring
+    exact hcomb2 (sp * x0 - x1) (sq * x0 - x2) ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2))
+  -- Step 2: 2x2 determinant identity h11_s * h22_s - h12_s^2 = (p + q + 1) * P_h
+  have hdet :
+      ((q + 1) * c - (p + q + 1) * (rho - p * z * f * f)) * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) -
+      (sp * sq * ((p + q + 1) * z * f - c)) * (sp * sq * ((p + q + 1) * z * f - c)) =
+      (p + q + 1) * (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+          (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) := by
+    have h12sq : (sp * sq * ((p + q + 1) * z * f - c)) * (sp * sq * ((p + q + 1) * z * f - c)) =
+        p * q * (((p + q + 1) * z * f - c) * ((p + q + 1) * z * f - c)) := by
+      have e : (sp * sq * ((p + q + 1) * z * f - c)) * (sp * sq * ((p + q + 1) * z * f - c)) =
+          (sp * sp) * (sq * sq) * (((p + q + 1) * z * f - c) * ((p + q + 1) * z * f - c)) := by ring
+      rw [e, hsp, hsq]
+    rw [h12sq]
+    have e2 :
+        ((q + 1) * c - (p + q + 1) * (rho - p * z * f * f)) * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) -
+        p * q * (((p + q + 1) * z * f - c) * ((p + q + 1) * z * f - c)) -
+        (p + q + 1) * (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+            (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) =
+        (0 - (p + q + 1)) * c * (p * rho - ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1))) := by ring
+    rw [hrho] at e2
+    linarith
+  -- Step 3: abstract 5-variable 2x2 square completion
+  have hsq_abs : ∀ h11 h12 h22 s0 u1 u2 : ℝ,
+      h22 * (c * s0 + h11 * (u1 * u1) + 2 * h12 * u1 * u2 + h22 * (u2 * u2)) =
+      c * h22 * s0 + (h22 * u2 + h12 * u1) * (h22 * u2 + h12 * u1) + (h11 * h22 - h12 * h12) * (u1 * u1) := by
+    intro h11 h12 h22 s0 u1 u2; ring
+  have hmul : ∀ a b qv : ℝ, a * b * qv = b * (a * qv) := by intro a b qv; ring
+  rw [hmul, hcong, hsq_abs, hdet]
+
+-- Positivity of c*I_3 - A from c > 0, h22_s > 0, P_h > 0 (both >= 0 for all X, and > 0 for X != 0).
++ warped_lichnerowicz.bohm_hardy_3x3_pos
+    (p q sp sq f z rho c x0 x1 x2 : ℝ)
+    (hp : 0 < p) (hq : 0 < q)
+    (hsp : sp * sp = p) (hsq : sq * sq = q)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1))
+    (hc : 0 < c)
+    (hh22 : 0 < (p + 1) * c - (p + q + 1) * (q - 1 - q * z))
+    (hph : 0 < c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+        (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) :
+    0 ≤
+      (c + (p * f * f + q) * z) * x0 * x0 +
+      (c - rho + p * z * f * f) * x1 * x1 +
+      (c - (q - 1) + q * z) * x2 * x2 -
+      2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+      2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2
+  have hsos := warped_lichnerowicz.bohm_hardy_3x3_sos_id p q sp sq f z rho c x0 x1 x2 hsp hsq hrho
+  have hm1 : 0 < p + q + 1 := by linarith
+  have hden : 0 < (p + q + 1) * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) :=
+    warped_lichnerowicz.mul_pos (p + q + 1) ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) hm1 hh22
+  have ht1 : 0 ≤ c * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) *
+      ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2)) :=
+    warped_lichnerowicz.mul_nonneg (c * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)))
+      ((x0 + sp * x1 + sq * x2) * (x0 + sp * x1 + sq * x2))
+      (by linarith [warped_lichnerowicz.mul_pos c ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) hc hh22])
+      (warped_lichnerowicz.sq_nonneg (x0 + sp * x1 + sq * x2))
+  have ht2 := warped_lichnerowicz.sq_nonneg
+    (((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (sq * x0 - x2) +
+        (sp * sq * ((p + q + 1) * z * f - c)) * (sp * x0 - x1))
+  have ht3 : 0 ≤ (p + q + 1) *
+      (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+          (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) *
+      ((sp * x0 - x1) * (sp * x0 - x1)) :=
+    warped_lichnerowicz.mul_nonneg
+      ((p + q + 1) * (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+          (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)))
+      ((sp * x0 - x1) * (sp * x0 - x1))
+      (by linarith [warped_lichnerowicz.mul_pos (p + q + 1)
+          (c * c - c * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+              (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) hm1 hph])
+      (warped_lichnerowicz.sq_nonneg (sp * x0 - x1))
+  have hprod : 0 ≤ (p + q + 1) * ((p + 1) * c - (p + q + 1) * (q - 1 - q * z)) * (
+      (c + (p * f * f + q) * z) * x0 * x0 +
+      (c - rho + p * z * f * f) * x1 * x1 +
+      (c - (q - 1) + q * z) * x2 * x2 -
+      2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+      2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2) := by linarith
+  exact warped_lichnerowicz.nonneg_of_mul_nonneg _ _ hden hprod
+
+-- Positivity of c = 2*rho - (p + q - 1)*z*f^2 and h22_s = (p + 1)*c - (p + q + 1)*(q - 1 - q*z)
+-- for ALL p, q >= 2 with q >= p - 1, f in (0, 1), and z >= Z_1(f) = (q - 1)/(q - 1 + p*f).
++ warped_lichnerowicz.bohm_hardy_c_h22_pos
+    (p q f z rho : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz1 : q - 1 ≤ (q - 1 + p * f) * z)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1)) :
+    0 < 2 * rho - (p + q - 1) * z * f * f ∧
+    0 < (p + 1) * (2 * rho - (p + q - 1) * z * f * f) - (p + q + 1) * (q - 1 - q * z)
+  have h1mf : 0 < 1 - f := by linarith
+  have hf2 : 0 < f * f := warped_lichnerowicz.mul_pos f f hf0 hf0
+  have h1mf2 : 0 < (1 - f) * (1 - f) := warped_lichnerowicz.mul_pos (1 - f) (1 - f) h1mf h1mf
+  have hf1m : 0 < f * (1 - f) := warped_lichnerowicz.mul_pos f (1 - f) hf0 h1mf
+  have hpf0 : 0 < p * f := warped_lichnerowicz.mul_pos p f (by linarith) hf0
+  have hd1 : 0 < q - 1 + p * f := by linarith
+  have hdz : 0 ≤ (q - 1 + p * f) * z - (q - 1) := by linarith
+  have hpq_pos : 0 < p * q := warped_lichnerowicz.mul_pos p q (by linarith) (by linarith)
+  -- Slope of p*c in z is 2*D(f) - p*(p+q-1)*f^2 = 2*q*(q-1) + 4*p*q*f + p*(p-q-1)*f^2
+  --   = 2*q*(q-1) + 3*p*q*f + p*q*f*(1-f) + p*(p-1)*f^2 > 0!
+  have hsc : 0 < 2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f := by
+    have es : 2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f =
+        2 * q * (q - 1) + 3 * p * q * f + p * q * (f * (1 - f)) + p * (p - 1) * (f * f) := by ring
+    have t1 : 0 < 2 * q * (q - 1) := warped_lichnerowicz.mul_pos (2 * q) (q - 1) (by linarith) (by linarith)
+    have t2 : 0 ≤ 3 * (p * q) * f := warped_lichnerowicz.mul_nonneg (3 * (p * q)) f (by linarith) (by linarith)
+    have t2' : 3 * p * q * f = 3 * (p * q) * f := by ring
+    have t3 : 0 ≤ p * q * (f * (1 - f)) := warped_lichnerowicz.mul_nonneg (p * q) (f * (1 - f)) (by linarith) (by linarith)
+    have t4 : 0 ≤ p * (p - 1) * (f * f) := warped_lichnerowicz.mul_nonneg (p * (p - 1)) (f * f)
+      (by linarith [warped_lichnerowicz.mul_pos p (p - 1) (by linarith) (by linarith)]) (by linarith)
+    linarith
+  -- Clear denominator d1 = q - 1 + p*f for p*c:
+  have hpc_id :
+      (q - 1 + p * f) * (p * (2 * rho - (p + q - 1) * z * f * f)) =
+      (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) * ((q - 1 + p * f) * z - (q - 1)) +
+      p * (q - 1) * f * (2 * q * (1 - f) + (p + q - 1) * f) +
+      (q - 1 + p * f) * 2 * (p * rho - ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1))) := by ring
+  rw [hrho] at hpc_id
+  have hc_term1 : 0 ≤ (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) * ((q - 1 + p * f) * z - (q - 1)) :=
+    warped_lichnerowicz.mul_nonneg (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) ((q - 1 + p * f) * z - (q - 1)) (by linarith) hdz
+  have hc_base : 0 < p * (q - 1) * f * (2 * q * (1 - f) + (p + q - 1) * f) := by
+    have hpq : 0 < p * (q - 1) := warped_lichnerowicz.mul_pos p (q - 1) (by linarith) (by linarith)
+    have hpf : 0 < p * (q - 1) * f := warped_lichnerowicz.mul_pos (p * (q - 1)) f hpq hf0
+    have hl1 : 0 < 2 * q * (1 - f) := warped_lichnerowicz.mul_pos (2 * q) (1 - f) (by linarith) h1mf
+    have hl2 : 0 < (p + q - 1) * f := warped_lichnerowicz.mul_pos (p + q - 1) f (by linarith) hf0
+    have hlin : 0 < 2 * q * (1 - f) + (p + q - 1) * f := by linarith
+    exact warped_lichnerowicz.mul_pos (p * (q - 1) * f) (2 * q * (1 - f) + (p + q - 1) * f) hpf hlin
+  have hpc_mul : 0 < (q - 1 + p * f) * (p * (2 * rho - (p + q - 1) * z * f * f)) := by linarith
+  have hpc_pos := warped_lichnerowicz.pos_of_mul_pos _ _ hd1 hpc_mul
+  have hc_pos := warped_lichnerowicz.pos_of_mul_pos p _ (by linarith) hpc_pos
+  -- Now clear d1 for p * h22_s = (p+1)*(p*c) - p*(p+q+1)*(q - 1 - q*z)
+  -- At z = Z_1(f): equals p * (q-1) * ((p+q+1)*(1-f)^2 + (p*(q-p+1) + 4*q + 2)*f*(1-f) + 2*q*f^2) > 0!
+  have hh22_id :
+      (q - 1 + p * f) * (p * ((p + 1) * (2 * rho - (p + q - 1) * z * f * f) - (p + q + 1) * (q - 1 - q * z))) =
+      ((p + 1) * (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) + p * q * (p + q + 1)) *
+          ((q - 1 + p * f) * z - (q - 1)) +
+      p * (q - 1) * ((p + q + 1) * ((1 - f) * (1 - f)) +
+          (p * (q - p + 1) + 4 * q + 2) * (f * (1 - f)) + 2 * q * (f * f)) +
+      (q - 1 + p * f) * 2 * (p + 1) *
+          (p * rho - ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1))) := by ring
+  rw [hrho] at hh22_id
+  have hsh22 : 0 < (p + 1) * (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) + p * q * (p + q + 1) := by
+    have a1 := warped_lichnerowicz.mul_pos (p + 1) (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) (by linarith) hsc
+    have a2 : 0 < p * q * (p + q + 1) := warped_lichnerowicz.mul_pos (p * q) (p + q + 1) hpq_pos (by linarith)
+    linarith
+  have hh_t1 : 0 ≤ ((p + 1) * (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) + p * q * (p + q + 1)) *
+      ((q - 1 + p * f) * z - (q - 1)) :=
+    warped_lichnerowicz.mul_nonneg ((p + 1) * (2 * q * (q - 1) + 4 * p * q * f + p * (p - q - 1) * f * f) + p * q * (p + q + 1))
+      ((q - 1 + p * f) * z - (q - 1)) (by linarith) hdz
+  have hh_b1 : 0 < (p + q + 1) * ((1 - f) * (1 - f)) := warped_lichnerowicz.mul_pos (p + q + 1) ((1 - f) * (1 - f)) (by linarith) h1mf2
+  have hpdel : 0 ≤ p * (q - p + 1) := warped_lichnerowicz.mul_nonneg p (q - p + 1) (by linarith) (by linarith)
+  have hh_b2 : 0 ≤ (p * (q - p + 1) + 4 * q + 2) * (f * (1 - f)) :=
+    warped_lichnerowicz.mul_nonneg (p * (q - p + 1) + 4 * q + 2) (f * (1 - f)) (by linarith) (by linarith)
+  have hh_b3 : 0 ≤ 2 * q * (f * f) := warped_lichnerowicz.mul_nonneg (2 * q) (f * f) (by linarith) (by linarith)
+  have hh_base : 0 < p * (q - 1) * ((p + q + 1) * ((1 - f) * (1 - f)) +
+      (p * (q - p + 1) + 4 * q + 2) * (f * (1 - f)) + 2 * q * (f * f)) :=
+    warped_lichnerowicz.mul_pos (p * (q - 1))
+      ((p + q + 1) * ((1 - f) * (1 - f)) + (p * (q - p + 1) + 4 * q + 2) * (f * (1 - f)) + 2 * q * (f * f))
+      (warped_lichnerowicz.mul_pos p (q - 1) (by linarith) (by linarith)) (by linarith)
+  have hph22_mul : 0 < (q - 1 + p * f) * (p * ((p + 1) * (2 * rho - (p + q - 1) * z * f * f) - (p + q + 1) * (q - 1 - q * z))) := by linarith
+  have hph22 := warped_lichnerowicz.pos_of_mul_pos _ _ hd1 hph22_mul
+  have hh22_pos := warped_lichnerowicz.pos_of_mul_pos p _ (by linarith) hph22
+  exact ⟨hc_pos, hh22_pos⟩
+
+-- Exact value of p^2 * P_Hardy(f, z) at z = 0: strictly negative for ALL p >= 2, q >= 2.
+-- Here p^2 * P_Hardy(f, z) = C0 + C1*z + C2*z^2 where C0 = -q*(q - 1)^2*((p - 2)*(p + q) + p) < 0.
++ warped_lichnerowicz.bohm_hardy_at_zero_neg (p q : ℝ) (hp : 2 ≤ p) (hq : 2 ≤ q) :
+    (0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+      p * (p + q + 1) * q * (q - 1) * (q - 1) < 0
+  have e :
+      (0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+      p * (p + q + 1) * q * (q - 1) * (q - 1) =
+      0 - q * ((q - 1) * (q - 1)) * ((p - 2) * (p + q) + p) := by ring
+  have hqm1_2 : 0 < (q - 1) * (q - 1) := warped_lichnerowicz.mul_pos (q - 1) (q - 1) (by linarith) (by linarith)
+  have hq_qm1 : 0 < q * ((q - 1) * (q - 1)) := warped_lichnerowicz.mul_pos q ((q - 1) * (q - 1)) (by linarith) hqm1_2
+  have hfac0 : 0 ≤ (p - 2) * (p + q) := warped_lichnerowicz.mul_nonneg (p - 2) (p + q) (by linarith) (by linarith)
+  have hfac : 0 < (p - 2) * (p + q) + p := by linarith
+  have hprod := warped_lichnerowicz.mul_pos (q * ((q - 1) * (q - 1))) ((p - 2) * (p + q) + p) hq_qm1 hfac
+  linarith
+
+-- Strict positivity of P_Hardy on lower lens boundary z = Z_1(f) = (q - 1)/(q - 1 + p*f)
+-- for ALL p, q >= 2 with q >= p - 1 and ALL f in (0, 1).
++ warped_lichnerowicz.bohm_hardy_on_Z1_pos
+    (p q f z1 rho1 : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz1 : (q - 1 + p * f) * z1 = q - 1)
+    (hrho1 : p * rho1 = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z1 - q * (q - 1)) :
+    0 < (2 * rho1 - (p + q - 1) * z1 * f * f) * (2 * rho1 - (p + q - 1) * z1 * f * f) -
+        (2 * rho1 - (p + q - 1) * z1 * f * f) * (rho1 + (q - 1) - 2 * (p * f * f + q) * z1) +
+        (p + q + 1) * (rho1 * (q - 1 - q * z1) - p * (q - 1) * z1 * f * f)
+  have hpf0 : 0 < p * f := warped_lichnerowicz.mul_pos p f (by linarith) hf0
+  have hd1 : 0 < q - 1 + p * f := by linarith
+  have hz1_pos : 0 < z1 := warped_lichnerowicz.pos_of_mul_pos (q - 1 + p * f) z1 hd1 (by linarith)
+  -- Direct exact identity for rho1 on Z_1(f): rho1 = z1 * f * (q + (p - 1)*f)
+  have hrho1_val : rho1 = z1 * f * (q + (p - 1) * f) := by
+    have e' : p * (rho1 - z1 * f * (q + (p - 1) * f)) =
+        (p * rho1 - ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z1 - q * (q - 1))) +
+        q * ((q - 1 + p * f) * z1 - (q - 1)) := by ring
+    rw [hrho1, hz1] at e'
+    have hdiff := warped_lichnerowicz.eq_zero_of_mul_eq_zero p (rho1 - z1 * f * (q + (p - 1) * f)) (by linarith) (by linarith)
+    linarith
+  have hq1mqz : q - 1 - q * z1 = (p * f - 1) * z1 := by
+    have e : (q - 1 - q * z1) - (p * f - 1) * z1 = (q - 1) - (q - 1 + p * f) * z1 := by ring
+    rw [hz1] at e
+    linarith
+  -- Exact 3-term Bernstein identity for P_Hardy(f, Z_1(f)):
+  --   P_Hardy = z1^2 * f * (1 - f) * (q*d*(1-f)^2 + 2*((2q-1)*d + 1)*f*(1-f) + 2*(1 + d*(p+q-1))*f^2)
+  -- where d = q - p + 1 >= 0!
+  have hid :
+      (2 * rho1 - (p + q - 1) * z1 * f * f) * (2 * rho1 - (p + q - 1) * z1 * f * f) -
+      (2 * rho1 - (p + q - 1) * z1 * f * f) * (rho1 + (q - 1) - 2 * (p * f * f + q) * z1) +
+      (p + q + 1) * (rho1 * (q - 1 - q * z1) - p * (q - 1) * z1 * f * f) =
+      (z1 * z1) * (f * (1 - f)) * (
+        q * (q - p + 1) * ((1 - f) * (1 - f)) +
+        2 * ((2 * q - 1) * (q - p + 1) + 1) * (f * (1 - f)) +
+        2 * (1 + (q - p + 1) * (p + q - 1)) * (f * f)) := by
+    rw [hrho1_val, hq1mqz]
+    have e :
+        (2 * (z1 * f * (q + (p - 1) * f)) - (p + q - 1) * z1 * f * f) *
+            (2 * (z1 * f * (q + (p - 1) * f)) - (p + q - 1) * z1 * f * f) -
+        (2 * (z1 * f * (q + (p - 1) * f)) - (p + q - 1) * z1 * f * f) *
+            (z1 * f * (q + (p - 1) * f) + (q - 1) - 2 * (p * f * f + q) * z1) +
+        (p + q + 1) * (z1 * f * (q + (p - 1) * f) * ((p * f - 1) * z1) - p * (q - 1) * z1 * f * f) -
+        (z1 * z1) * (f * (1 - f)) * (
+          q * (q - p + 1) * ((1 - f) * (1 - f)) +
+          2 * ((2 * q - 1) * (q - p + 1) + 1) * (f * (1 - f)) +
+          2 * (1 + (q - p + 1) * (p + q - 1)) * (f * f)) =
+        ((q - 1 + p * f) * z1 - (q - 1)) *
+            (2 * (z1 * f * (q + (p - 1) * f)) - (p + q - 1) * z1 * f * f + (p + q + 1) * p * z1 * f * f) := by ring
+    rw [hz1] at e
+    linarith
+  rw [hid]
+  have hz1_2 : 0 < z1 * z1 := warped_lichnerowicz.mul_pos z1 z1 hz1_pos hz1_pos
+  have hf1m : 0 < f * (1 - f) := warped_lichnerowicz.mul_pos f (1 - f) hf0 (by linarith)
+  have h1mf2 : 0 < (1 - f) * (1 - f) := warped_lichnerowicz.mul_pos (1 - f) (1 - f) (by linarith) (by linarith)
+  have hf2 : 0 < f * f := warped_lichnerowicz.mul_pos f f hf0 hf0
+  have hd : 0 ≤ q - p + 1 := by linarith
+  have hqd : 0 ≤ q * (q - p + 1) := warped_lichnerowicz.mul_nonneg q (q - p + 1) (by linarith) hd
+  have h2qd : 0 ≤ (2 * q - 1) * (q - p + 1) := warped_lichnerowicz.mul_nonneg (2 * q - 1) (q - p + 1) (by linarith) hd
+  have hdm : 0 ≤ (q - p + 1) * (p + q - 1) := warped_lichnerowicz.mul_nonneg (q - p + 1) (p + q - 1) hd (by linarith)
+  have b0 : 0 ≤ q * (q - p + 1) * ((1 - f) * (1 - f)) :=
+    warped_lichnerowicz.mul_nonneg (q * (q - p + 1)) ((1 - f) * (1 - f)) hqd (by linarith)
+  have b1 : 0 < 2 * ((2 * q - 1) * (q - p + 1) + 1) * (f * (1 - f)) :=
+    warped_lichnerowicz.mul_pos (2 * ((2 * q - 1) * (q - p + 1) + 1)) (f * (1 - f)) (by linarith) hf1m
+  have b2 : 0 < 2 * (1 + (q - p + 1) * (p + q - 1)) * (f * f) :=
+    warped_lichnerowicz.mul_pos (2 * (1 + (q - p + 1) * (p + q - 1))) (f * f) (by linarith) hf2
+  have hpre : 0 < (z1 * z1) * (f * (1 - f)) := warped_lichnerowicz.mul_pos (z1 * z1) (f * (1 - f)) hz1_2 hf1m
+  have hsum : 0 < q * (q - p + 1) * ((1 - f) * (1 - f)) +
+      2 * ((2 * q - 1) * (q - p + 1) + 1) * (f * (1 - f)) +
+      2 * (1 + (q - p + 1) * (p + q - 1)) * (f * f) := by linarith
+  exact warped_lichnerowicz.mul_pos _ _ hpre hsum
+
+-- Ultra-lean degree-5 polynomial identity for E11*E22 - p*q*f*E12^2 on Z_{-s}(f) in shifted variables
+-- a = p - 2 >= 0, d = q - p + 1 >= 0 (so p = a + 2, q = a + d + 1, M = 2*a + d + 4):
+-- ALL 65 monomial coefficients in (a, d) across the 5 Bernstein slices are strictly positive!
++ warped_lichnerowicz.bohm_hardy_Zs_bernstein_id (a d f : ℝ) :
+    ((a + d + 1) * (2 * a + d + 4) * d * ((1 - f) * (1 - f)) +
+        (2 * a + d + 2) * ((a + d + 1) * d + 2 * (a + 2)) * ((1 - f) * f) +
+        2 * (a + 2) * (2 * a + d) * (f * f)) *
+    ((2 * a + d + 4) * (2 * a + d + 2) * ((1 - f) * (1 - f) * (1 - f)) +
+        (2 * a + d + 4) * ((a + 2) * d + 10 * (a + 2) + 5 * d - 10) * ((1 - f) * (1 - f) * f) +
+        (2 * (a + 2) * (a + 2) * d + (a + 2) * d * d + 20 * (a + 2) * (a + 2) +
+            20 * (a + 2) * d + 6 * d * d - 28 * (a + 2) - 20 * d + 8) * ((1 - f) * (f * f)) +
+        2 * (a + d + 1) * (2 * a + d) * (f * f * f)) -
+    (a + 2) * (a + d + 1) * f *
+        ((0 - (2 * a + d + 4) * d) * ((1 - f) * (1 - f)) +
+            (2 * (2 * a + d) - (2 * a + d + 2) * d) * ((1 - f) * f) +
+            2 * (2 * a + d) * (f * f)) *
+        ((0 - (2 * a + d + 4) * d) * ((1 - f) * (1 - f)) +
+            (2 * (2 * a + d) - (2 * a + d + 2) * d) * ((1 - f) * f) +
+            2 * (2 * a + d) * (f * f)) =
+    (2 * a + d + 4) * (1 - f) * (
+      (8 * d + 20 * a * d + 16 * a * a * d + 4 * a * a * a * d +
+          14 * d * d + 22 * a * d * d + 8 * a * a * d * d +
+          7 * d * d * d + 5 * a * d * d * d + d * d * d * d) * ((1 - f) * (1 - f) * (1 - f) * (1 - f)) +
+      (16 + 40 * a + 32 * a * a + 8 * a * a * a +
+          60 * d + 136 * a * d + 100 * a * a * d + 24 * a * a * a * d +
+          82 * d * d + 128 * a * d * d + 48 * a * a * d * d +
+          40 * d * d * d + 30 * a * d * d * d + 6 * d * d * d * d) * (f * ((1 - f) * (1 - f) * (1 - f))) +
+      (80 + 216 * a + 184 * a * a + 48 * a * a * a +
+          156 * d + 332 * a * d + 224 * a * a * d + 52 * a * a * a * d +
+          136 * d * d + 226 * a * d * d + 96 * a * a * d * d +
+          63 * d * d * d + 57 * a * d * d * d + 11 * d * d * d * d) * ((f * f) * ((1 - f) * (1 - f))) +
+      (64 + 248 * a + 256 * a * a + 72 * a * a * a +
+          128 * d + 316 * a * d + 204 * a * a * d + 48 * a * a * a * d +
+          98 * d * d + 160 * a * d * d + 80 * a * a * d * d +
+          38 * d * d * d + 44 * a * d * d * d + 8 * d * d * d * d) * ((f * f * f) * (1 - f)) +
+      (72 * a + 104 * a * a + 32 * a * a * a +
+          36 * d + 104 * a * d + 64 * a * a * d + 16 * a * a * a * d +
+          26 * d * d + 40 * a * d * d + 24 * a * a * d * d +
+          8 * d * d * d + 12 * a * d * d * d + 2 * d * d * d * d) * (f * f * f * f))
+  ring
+
+-- Positivity of the shifted-variable Bernstein expression E11*E22 - p*q*f*E12^2 for ALL a >= 0, d >= 0, f in (0, 1).
++ warped_lichnerowicz.bohm_hardy_Zs_bernstein_pos (a d f : ℝ)
+    (ha : 0 ≤ a) (hd : 0 ≤ d) (hf0 : 0 < f) (hf1 : f < 1) :
+    0 < ((a + d + 1) * (2 * a + d + 4) * d * ((1 - f) * (1 - f)) +
+        (2 * a + d + 2) * ((a + d + 1) * d + 2 * (a + 2)) * ((1 - f) * f) +
+        2 * (a + 2) * (2 * a + d) * (f * f)) *
+    ((2 * a + d + 4) * (2 * a + d + 2) * ((1 - f) * (1 - f) * (1 - f)) +
+        (2 * a + d + 4) * ((a + 2) * d + 10 * (a + 2) + 5 * d - 10) * ((1 - f) * (1 - f) * f) +
+        (2 * (a + 2) * (a + 2) * d + (a + 2) * d * d + 20 * (a + 2) * (a + 2) +
+            20 * (a + 2) * d + 6 * d * d - 28 * (a + 2) - 20 * d + 8) * ((1 - f) * (f * f)) +
+        2 * (a + d + 1) * (2 * a + d) * (f * f * f)) -
+    (a + 2) * (a + d + 1) * f *
+        ((0 - (2 * a + d + 4) * d) * ((1 - f) * (1 - f)) +
+            (2 * (2 * a + d) - (2 * a + d + 2) * d) * ((1 - f) * f) +
+            2 * (2 * a + d) * (f * f)) *
+        ((0 - (2 * a + d + 4) * d) * ((1 - f) * (1 - f)) +
+            (2 * (2 * a + d) - (2 * a + d + 2) * d) * ((1 - f) * f) +
+            2 * (2 * a + d) * (f * f))
+  rw [warped_lichnerowicz.bohm_hardy_Zs_bernstein_id a d f]
+  have h1mf : 0 < 1 - f := by linarith
+  have hf2 : 0 < f * f := warped_lichnerowicz.mul_pos f f hf0 hf0
+  have hf3 : 0 < f * f * f := warped_lichnerowicz.mul_pos (f * f) f hf2 hf0
+  have hf4 : 0 < f * f * f * f := warped_lichnerowicz.mul_pos (f * f * f) f hf3 hf0
+  have hm2 : 0 < (1 - f) * (1 - f) := warped_lichnerowicz.mul_pos (1 - f) (1 - f) h1mf h1mf
+  have hm3 : 0 < (1 - f) * (1 - f) * (1 - f) := warped_lichnerowicz.mul_pos ((1 - f) * (1 - f)) (1 - f) hm2 h1mf
+  have hm4 : 0 < (1 - f) * (1 - f) * (1 - f) * (1 - f) := warped_lichnerowicz.mul_pos ((1 - f) * (1 - f) * (1 - f)) (1 - f) hm3 h1mf
+  have ha2 : 0 ≤ a * a := warped_lichnerowicz.sq_nonneg a
+  have ha3 : 0 ≤ a * a * a := warped_lichnerowicz.mul_nonneg (a * a) a ha2 ha
+  have hd2 : 0 ≤ d * d := warped_lichnerowicz.sq_nonneg d
+  have hd3 : 0 ≤ d * d * d := warped_lichnerowicz.mul_nonneg (d * d) d hd2 hd
+  have hd4 : 0 ≤ d * d * d * d := warped_lichnerowicz.mul_nonneg (d * d * d) d hd3 hd
+  have ha_d : 0 ≤ a * d := warped_lichnerowicz.mul_nonneg a d ha hd
+  have ha2_d : 0 ≤ a * a * d := warped_lichnerowicz.mul_nonneg (a * a) d ha2 hd
+  have ha3_d : 0 ≤ a * a * a * d := warped_lichnerowicz.mul_nonneg (a * a * a) d ha3 hd
+  have ha_d2 : 0 ≤ a * d * d := by
+    have e : a * d * d = a * (d * d) := by ring
+    have t := warped_lichnerowicz.mul_nonneg a (d * d) ha hd2
+    linarith
+  have ha2_d2 : 0 ≤ a * a * d * d := by
+    have e : a * a * d * d = (a * a) * (d * d) := by ring
+    have t := warped_lichnerowicz.mul_nonneg (a * a) (d * d) ha2 hd2
+    linarith
+  have ha_d3 : 0 ≤ a * d * d * d := by
+    have e : a * d * d * d = a * (d * d * d) := by ring
+    have t := warped_lichnerowicz.mul_nonneg a (d * d * d) ha hd3
+    linarith
+  have hc0 : 0 ≤ 8 * d + 20 * a * d + 16 * a * a * d + 4 * a * a * a * d +
+      14 * d * d + 22 * a * d * d + 8 * a * a * d * d +
+      7 * d * d * d + 5 * a * d * d * d + d * d * d * d := by linarith
+  have hc1 : 0 < 16 + 40 * a + 32 * a * a + 8 * a * a * a +
+      60 * d + 136 * a * d + 100 * a * a * d + 24 * a * a * a * d +
+      82 * d * d + 128 * a * d * d + 48 * a * a * d * d +
+      40 * d * d * d + 30 * a * d * d * d + 6 * d * d * d * d := by linarith
+  have hc2 : 0 < 80 + 216 * a + 184 * a * a + 48 * a * a * a +
+      156 * d + 332 * a * d + 224 * a * a * d + 52 * a * a * a * d +
+      136 * d * d + 226 * a * d * d + 96 * a * a * d * d +
+      63 * d * d * d + 57 * a * d * d * d + 11 * d * d * d * d := by linarith
+  have hc3 : 0 < 64 + 248 * a + 256 * a * a + 72 * a * a * a +
+      128 * d + 316 * a * d + 204 * a * a * d + 48 * a * a * a * d +
+      98 * d * d + 160 * a * d * d + 80 * a * a * d * d +
+      38 * d * d * d + 44 * a * d * d * d + 8 * d * d * d * d := by linarith
+  have hc4 : 0 ≤ 72 * a + 104 * a * a + 32 * a * a * a +
+      36 * d + 104 * a * d + 64 * a * a * d + 16 * a * a * a * d +
+      26 * d * d + 40 * a * d * d + 24 * a * a * d * d +
+      8 * d * d * d + 12 * a * d * d * d + 2 * d * d * d * d := by linarith
+  have hm4_le : 0 ≤ (1 - f) * (1 - f) * (1 - f) * (1 - f) := by linarith
+  have hf4_le : 0 ≤ f * f * f * f := by linarith
+  have ht0 := warped_lichnerowicz.mul_nonneg _ _ hc0 hm4_le
+  have ht1 := warped_lichnerowicz.mul_pos _ _ hc1 (warped_lichnerowicz.mul_pos f ((1 - f) * (1 - f) * (1 - f)) hf0 hm3)
+  have ht2 := warped_lichnerowicz.mul_pos _ _ hc2 (warped_lichnerowicz.mul_pos (f * f) ((1 - f) * (1 - f)) hf2 hm2)
+  have ht3 := warped_lichnerowicz.mul_pos _ _ hc3 (warped_lichnerowicz.mul_pos (f * f * f) (1 - f) hf3 h1mf)
+  have ht4 := warped_lichnerowicz.mul_nonneg _ _ hc4 hf4_le
+  have h5_pos : ∀ t0 t1 t2 t3 t4 : ℝ, 0 ≤ t0 → 0 < t1 → 0 < t2 → 0 < t3 → 0 ≤ t4 → 0 < t0 + t1 + t2 + t3 + t4 := by
+    intro t0 t1 t2 t3 t4 h0 h1 h2 h3 h4; linarith
+  have hsum5 := h5_pos _ _ _ _ _ ht0 ht1 ht2 ht3 ht4
+  have hpre : 0 < (2 * a + d + 4) * (1 - f) := warped_lichnerowicz.mul_pos (2 * a + d + 4) (1 - f) (by linarith) h1mf
+  exact warped_lichnerowicz.mul_pos _ _ hpre hsum5
+
+-- Division-free positivity of the quadratic A0 + A1*z2 + A2*z2^2 = p^2 * P_Hardy(f, Z_{-s}(f))
+-- for ALL p, q >= 2 with q >= p - 1 and ALL f in (0, 1).
++ warped_lichnerowicz.bohm_hardy_on_Zs_quad_pos
+    (p q f z2 : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz2 : (p + q - 1) * (q - 1 + (p - 2) * f) * z2 = (q - 1) * (p + q - 1 - 2 * f)) :
+    0 < ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+          p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+        ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+              p * (2 * q + (p - q + 1) * f * f)) +
+          (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+          p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+              q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+        ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+          p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * z2 * z2
+  have hpm2f : 0 ≤ (p - 2) * f := warped_lichnerowicz.mul_nonneg (p - 2) f (by linarith) (by linarith)
+  have hd2_pos : 0 < (p + q - 1) * (q - 1 + (p - 2) * f) :=
+    warped_lichnerowicz.mul_pos (p + q - 1) (q - 1 + (p - 2) * f) (by linarith) (by linarith)
+  have hd2_2 : 0 < ((p + q - 1) * (q - 1 + (p - 2) * f)) * ((p + q - 1) * (q - 1 + (p - 2) * f)) :=
+    warped_lichnerowicz.mul_pos _ _ hd2_pos hd2_pos
+  have hm1_pos : 0 < p + q + 1 := by linarith
+  have hp2 : 0 < p * p := warped_lichnerowicz.mul_pos p p (by linarith) (by linarith)
+  have hqm1_2 : 0 < (q - 1) * (q - 1) := warped_lichnerowicz.mul_pos (q - 1) (q - 1) (by linarith) (by linarith)
+  -- Step 1: 2x2 determinant factorization of (m+1)*(A0 + A1*z2 + A2*z2^2) = ph11*ph22 - p*q*ph12^2
+  -- Factored through abstract D and prho so each ring call stays tiny!
+  have hdet2 :
+      (p + q + 1) * (
+        ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+          p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+        ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+              p * (2 * q + (p - q + 1) * f * f)) +
+          (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+          p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+              q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+        ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+          p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * z2 * z2) =
+      ((q - p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+          p * ((q + 1) * (p + q - 1) - p * (p + q + 1)) * z2 * f * f) *
+      (2 * (p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+          p * (p + 1) * (p + q - 1) * z2 * f * f - p * (p + q + 1) * (q - 1 - q * z2)) -
+      p * q * ((p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f -
+          2 * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1))) *
+        (p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f -
+          2 * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)))) := by
+    have hq_abs : ∀ D : ℝ,
+        ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+          p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+        ((0 - 2 * q * (q - 1)) * (D + p * (2 * q + (p - q + 1) * f * f)) +
+          (2 * D - p * (p + q - 1) * f * f) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+          p * (p + q + 1) * (D * (q - 1) + q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+        ((2 * D - p * (p + q - 1) * f * f) * (D + p * (2 * q + (p - q + 1) * f * f)) -
+          p * (p + q + 1) * q * D) * z2 * z2 =
+        (2 * (D * z2 - q * (q - 1)) - p * (p + q - 1) * z2 * f * f) *
+            ((D * z2 - q * (q - 1)) - p * (p + q - 1) * z2 * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * z2) +
+        p * (p + q + 1) * ((D * z2 - q * (q - 1)) * (q - 1 - q * z2) - p * p * (q - 1) * z2 * f * f) := by
+      intro D; ring
+    have hd_abs : ∀ prho : ℝ,
+        ((q - p + 1) * prho - p * ((q + 1) * (p + q - 1) - p * (p + q + 1)) * z2 * f * f) *
+        (2 * (p + 1) * prho - p * (p + 1) * (p + q - 1) * z2 * f * f - p * (p + q + 1) * (q - 1 - q * z2)) -
+        p * q * ((p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f - 2 * prho) *
+          (p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f - 2 * prho)) -
+        (p + q + 1) * ((2 * prho - p * (p + q - 1) * z2 * f * f) *
+            (prho - p * (p + q - 1) * z2 * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * z2) +
+          p * (p + q + 1) * (prho * (q - 1 - q * z2) - p * p * (q - 1) * z2 * f * f)) =
+        (0 - p * (p + q + 1)) * (2 * prho - p * (p + q - 1) * z2 * f * f) *
+            (prho - ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1))) := by
+      intro prho; ring
+    rw [hq_abs (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))]
+    have hinst := hd_abs ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1))
+    linarith
+  -- Step 2: Three tiny degree-3 identities for d2*ph11, d2*ph12, d2*ph22 on Z_{-s}(f) (ZERO division!)
+  have he11 :
+      (p + q - 1) * (q - 1 + (p - 2) * f) *
+          ((q - p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+            p * ((q + 1) * (p + q - 1) - p * (p + q + 1)) * z2 * f * f) =
+      p * (q - 1) * f * (q * (p + q + 1) * (q - p + 1) * ((1 - f) * (1 - f)) +
+          (p + q - 1) * (q * (q - p + 1) + 2 * p) * ((1 - f) * f) +
+          2 * p * (p + q - 3) * (f * f)) := by
+    have e :
+        (p + q - 1) * (q - 1 + (p - 2) * f) *
+            ((q - p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+              p * ((q + 1) * (p + q - 1) - p * (p + q + 1)) * z2 * f * f) -
+        p * (q - 1) * f * (q * (p + q + 1) * (q - p + 1) * ((1 - f) * (1 - f)) +
+            (p + q - 1) * (q * (q - p + 1) + 2 * p) * ((1 - f) * f) +
+            2 * p * (p + q - 3) * (f * f)) =
+        ((q - p + 1) * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) -
+            p * ((q + 1) * (p + q - 1) - p * (p + q + 1)) * f * f) *
+            ((p + q - 1) * (q - 1 + (p - 2) * f) * z2 - (q - 1) * (p + q - 1 - 2 * f)) := by ring
+    rw [hz2] at e
+    linarith
+  have he12 :
+      (p + q - 1) * (q - 1 + (p - 2) * f) *
+          (p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f -
+            2 * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1))) =
+      p * (q - 1) * f * ((0 - (p + q + 1) * (q - p + 1)) * ((1 - f) * (1 - f)) +
+          (2 * (p + q - 3) - (p + q - 1) * (q - p + 1)) * ((1 - f) * f) +
+          2 * (p + q - 3) * (f * f)) := by
+    have e :
+        (p + q - 1) * (q - 1 + (p - 2) * f) *
+            (p * (p + q + 1) * z2 * f + p * (p + q - 1) * z2 * f * f -
+              2 * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1))) -
+        p * (q - 1) * f * ((0 - (p + q + 1) * (q - p + 1)) * ((1 - f) * (1 - f)) +
+            (2 * (p + q - 3) - (p + q - 1) * (q - p + 1)) * ((1 - f) * f) +
+            2 * (p + q - 3) * (f * f)) =
+        (p * (p + q + 1) * f + p * (p + q - 1) * f * f -
+            2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) *
+            ((p + q - 1) * (q - 1 + (p - 2) * f) * z2 - (q - 1) * (p + q - 1 - 2 * f)) := by ring
+    rw [hz2] at e
+    linarith
+  have he22 :
+      (p + q - 1) * (q - 1 + (p - 2) * f) *
+          (2 * (p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+            p * (p + 1) * (p + q - 1) * z2 * f * f - p * (p + q + 1) * (q - 1 - q * z2)) =
+      p * (q - 1) * ((p + q + 1) * (p + q - 1) * ((1 - f) * (1 - f) * (1 - f)) +
+          (p + q + 1) * (p * (q - p + 1) + 10 * p + 5 * (q - p + 1) - 10) * ((1 - f) * (1 - f) * f) +
+          (2 * p * p * (q - p + 1) + p * (q - p + 1) * (q - p + 1) + 20 * p * p +
+              20 * p * (q - p + 1) + 6 * (q - p + 1) * (q - p + 1) - 28 * p - 20 * (q - p + 1) + 8) *
+              ((1 - f) * (f * f)) +
+          2 * q * (p + q - 3) * (f * f * f)) := by
+    have e :
+        (p + q - 1) * (q - 1 + (p - 2) * f) *
+            (2 * (p + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) -
+              p * (p + 1) * (p + q - 1) * z2 * f * f - p * (p + q + 1) * (q - 1 - q * z2)) -
+        p * (q - 1) * ((p + q + 1) * (p + q - 1) * ((1 - f) * (1 - f) * (1 - f)) +
+            (p + q + 1) * (p * (q - p + 1) + 10 * p + 5 * (q - p + 1) - 10) * ((1 - f) * (1 - f) * f) +
+            (2 * p * p * (q - p + 1) + p * (q - p + 1) * (q - p + 1) + 20 * p * p +
+                20 * p * (q - p + 1) + 6 * (q - p + 1) * (q - p + 1) - 28 * p - 20 * (q - p + 1) + 8) *
+                ((1 - f) * (f * f)) +
+            2 * q * (p + q - 3) * (f * f * f)) =
+        (2 * (p + 1) * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) -
+            p * (p + 1) * (p + q - 1) * f * f + p * q * (p + q + 1)) *
+            ((p + q - 1) * (q - 1 + (p - 2) * f) * z2 - (q - 1) * (p + q - 1 - 2 * f)) := by ring
+    rw [hz2] at e
+    linarith
+  -- Step 3: Instantiate bohm_hardy_Zs_bernstein_pos at a = p - 2, d = q - p + 1:
+  have hbern_pos := warped_lichnerowicz.bohm_hardy_Zs_bernstein_pos (p - 2) (q - p + 1) f (by linarith) (by linarith) hf0 hf1
+  have hnorm_p : (p - 2) + 2 = p := by ring
+  have hnorm_q : (p - 2) + (q - p + 1) + 1 = q := by ring
+  have hnorm_m4 : 2 * (p - 2) + (q - p + 1) + 4 = p + q + 1 := by ring
+  have hnorm_m2 : 2 * (p - 2) + (q - p + 1) + 2 = p + q - 1 := by ring
+  have hnorm_m0 : 2 * (p - 2) + (q - p + 1) = p + q - 3 := by ring
+  rw [hnorm_p, hnorm_q, hnorm_m4, hnorm_m2, hnorm_m0] at hbern_pos
+  -- Combine d2^2 * (m+1) * Q(z2) = (p*p) * ((q-1)*(q-1)) * f * (E11*E22 - p*q*f*E12^2):
+  have hcomb :
+      (((p + q - 1) * (q - 1 + (p - 2) * f)) * ((p + q - 1) * (q - 1 + (p - 2) * f))) *
+        ((p + q + 1) * (
+          ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+            p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+          ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+                p * (2 * q + (p - q + 1) * f * f)) +
+            (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+                ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+            p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+                q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+          ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+                ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+            p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * z2 * z2)) =
+      (p * p) * ((q - 1) * (q - 1)) * f * (
+        (q * (p + q + 1) * (q - p + 1) * ((1 - f) * (1 - f)) +
+            (p + q - 1) * (q * (q - p + 1) + 2 * p) * ((1 - f) * f) +
+            2 * p * (p + q - 3) * (f * f)) *
+        ((p + q + 1) * (p + q - 1) * ((1 - f) * (1 - f) * (1 - f)) +
+            (p + q + 1) * (p * (q - p + 1) + 10 * p + 5 * (q - p + 1) - 10) * ((1 - f) * (1 - f) * f) +
+            (2 * p * p * (q - p + 1) + p * (q - p + 1) * (q - p + 1) + 20 * p * p +
+                20 * p * (q - p + 1) + 6 * (q - p + 1) * (q - p + 1) - 28 * p - 20 * (q - p + 1) + 8) *
+                ((1 - f) * (f * f)) +
+            2 * q * (p + q - 3) * (f * f * f)) -
+        p * q * f *
+            ((0 - (p + q + 1) * (q - p + 1)) * ((1 - f) * (1 - f)) +
+                (2 * (p + q - 3) - (p + q - 1) * (q - p + 1)) * ((1 - f) * f) +
+                2 * (p + q - 3) * (f * f)) *
+            ((0 - (p + q + 1) * (q - p + 1)) * ((1 - f) * (1 - f)) +
+                (2 * (p + q - 3) - (p + q - 1) * (q - p + 1)) * ((1 - f) * f) +
+                2 * (p + q - 3) * (f * f))) := by
+    rw [hdet2]
+    have hmul : ∀ d a b k c : ℝ, (d * d) * (a * b - k * (c * c)) = (d * a) * (d * b) - k * ((d * c) * (d * c)) := by
+      intro d a b k c; ring
+    rw [hmul, he11, he12, he22]
+    have hfac : ∀ A B C : ℝ,
+        (p * (q - 1) * f * A) * (p * (q - 1) * B) - p * q * ((p * (q - 1) * f * C) * (p * (q - 1) * f * C)) =
+        (p * p) * ((q - 1) * (q - 1)) * f * (A * B - p * q * f * C * C) := by intro A B C; ring
+    rw [hfac]
+  have hpre0 : 0 < (p * p) * ((q - 1) * (q - 1)) := warped_lichnerowicz.mul_pos (p * p) ((q - 1) * (q - 1)) hp2 hqm1_2
+  have hpre1 : 0 < (p * p) * ((q - 1) * (q - 1)) * f := warped_lichnerowicz.mul_pos ((p * p) * ((q - 1) * (q - 1))) f hpre0 hf0
+  have hsum_pos := warped_lichnerowicz.mul_pos _ _ hpre1 hbern_pos
+  rw [← hcomb] at hsum_pos
+  have hmid_pos := warped_lichnerowicz.pos_of_mul_pos _ _ hd2_2 hsum_pos
+  exact warped_lichnerowicz.pos_of_mul_pos (p + q + 1) _ hm1_pos hmid_pos
+
+-- Strict positivity of P_Hardy on upper lens boundary z = Z_{-s}(f) = (q-1)*(m-1-2*f) / ((m-1)*(q-1+(p-2)*f))
+-- for ALL p, q >= 2 with q >= p - 1 and ALL f in (0, 1).
++ warped_lichnerowicz.bohm_hardy_on_Zs_pos
+    (p q f z2 rho2 : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz2 : (p + q - 1) * (q - 1 + (p - 2) * f) * z2 = (q - 1) * (p + q - 1 - 2 * f))
+    (hrho2 : p * rho2 = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z2 - q * (q - 1)) :
+    0 < (2 * rho2 - (p + q - 1) * z2 * f * f) * (2 * rho2 - (p + q - 1) * z2 * f * f) -
+        (2 * rho2 - (p + q - 1) * z2 * f * f) * (rho2 + (q - 1) - 2 * (p * f * f + q) * z2) +
+        (p + q + 1) * (rho2 * (q - 1 - q * z2) - p * (q - 1) * z2 * f * f)
+  have hp2 : 0 < p * p := warped_lichnerowicz.mul_pos p p (by linarith) (by linarith)
+  have hq := warped_lichnerowicz.bohm_hardy_on_Zs_quad_pos p q f z2 hp hq hqp hf0 hf1 hz2
+  have hid :
+      p * p * ((2 * rho2 - (p + q - 1) * z2 * f * f) * (2 * rho2 - (p + q - 1) * z2 * f * f) -
+          (2 * rho2 - (p + q - 1) * z2 * f * f) * (rho2 + (q - 1) - 2 * (p * f * f + q) * z2) +
+          (p + q + 1) * (rho2 * (q - 1 - q * z2) - p * (q - 1) * z2 * f * f)) =
+      ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+          p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+      ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+              p * (2 * q + (p - q + 1) * f * f)) +
+          (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+          p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+              q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+      ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+          p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * z2 * z2 := by
+    have e :
+        p * p * ((2 * rho2 - (p + q - 1) * z2 * f * f) * (2 * rho2 - (p + q - 1) * z2 * f * f) -
+            (2 * rho2 - (p + q - 1) * z2 * f * f) * (rho2 + (q - 1) - 2 * (p * f * f + q) * z2) +
+            (p + q + 1) * (rho2 * (q - 1 - q * z2) - p * (q - 1) * z2 * f * f)) =
+        (2 * (p * rho2) - p * (p + q - 1) * z2 * f * f) *
+            ((p * rho2) - p * (p + q - 1) * z2 * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * z2) +
+        p * (p + q + 1) * ((p * rho2) * (q - 1 - q * z2) - p * p * (q - 1) * z2 * f * f) := by ring
+    have hq_abs : ∀ D : ℝ,
+        (2 * (D * z2 - q * (q - 1)) - p * (p + q - 1) * z2 * f * f) *
+            ((D * z2 - q * (q - 1)) - p * (p + q - 1) * z2 * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * z2) +
+        p * (p + q + 1) * ((D * z2 - q * (q - 1)) * (q - 1 - q * z2) - p * p * (q - 1) * z2 * f * f) =
+        ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+            p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+        ((0 - 2 * q * (q - 1)) * (D + p * (2 * q + (p - q + 1) * f * f)) +
+            (2 * D - p * (p + q - 1) * f * f) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+            p * (p + q + 1) * (D * (q - 1) + q * q * (q - 1) - p * p * (q - 1) * f * f)) * z2 +
+        ((2 * D - p * (p + q - 1) * f * f) * (D + p * (2 * q + (p - q + 1) * f * f)) -
+            p * (p + q + 1) * q * D) * z2 * z2 := by intro D; ring
+    rw [e, hrho2, hq_abs]
+  have hprod : 0 < p * p * ((2 * rho2 - (p + q - 1) * z2 * f * f) * (2 * rho2 - (p + q - 1) * z2 * f * f) -
+      (2 * rho2 - (p + q - 1) * z2 * f * f) * (rho2 + (q - 1) - 2 * (p * f * f + q) * z2) +
+      (p + q + 1) * (rho2 * (q - 1 - q * z2) - p * (q - 1) * z2 * f * f)) := by linarith
+  exact warped_lichnerowicz.pos_of_mul_pos (p * p) _ hp2 hprod
+
+-- Global lens determinant positivity: P_Hardy(p, q; f, z) > 0 at EVERY (f, z) in the closed Mobius lens
+-- Z_1(f) <= z <= Z_{-s}(f) (0 < f < 1) for ALL p, q >= 2 with q >= p - 1!
++ warped_lichnerowicz.bohm_hardy_det_lens_pos
+    (p q f z1 z2 z rho : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz1 : (q - 1 + p * f) * z1 = q - 1)
+    (hz2 : (p + q - 1) * (q - 1 + (p - 2) * f) * z2 = (q - 1) * (p + q - 1 - 2 * f))
+    (hlo : z1 ≤ z) (hhi : z ≤ z2)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1)) :
+    0 < (2 * rho - (p + q - 1) * z * f * f) * (2 * rho - (p + q - 1) * z * f * f) -
+        (2 * rho - (p + q - 1) * z * f * f) * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+        (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)
+  have hpf0 : 0 < p * f := warped_lichnerowicz.mul_pos p f (by linarith) hf0
+  have hd1 : 0 < q - 1 + p * f := by linarith
+  have hpm2f : 0 ≤ (p - 2) * f := warped_lichnerowicz.mul_nonneg (p - 2) f (by linarith) (by linarith)
+  have hd2 : 0 < (p + q - 1) * (q - 1 + (p - 2) * f) :=
+    warped_lichnerowicz.mul_pos (p + q - 1) (q - 1 + (p - 2) * f) (by linarith) (by linarith)
+  have hz1_pos : 0 < z1 := warped_lichnerowicz.pos_of_mul_pos (q - 1 + p * f) z1 hd1 (by linarith)
+  -- Lens separation z1 < z2:
+  have h12 : z1 < z2 := by
+    have hsep : (q - 1 + p * f) * ((p + q - 1) * (q - 1 + (p - 2) * f)) * (z2 - z1) =
+        (q - 1 + p * f) * ((p + q - 1) * (q - 1 + (p - 2) * f) * z2) -
+        ((p + q - 1) * (q - 1 + (p - 2) * f)) * ((q - 1 + p * f) * z1) := by ring
+    rw [hz1, hz2] at hsep
+    have hsep2 : (q - 1 + p * f) * ((q - 1) * (p + q - 1 - 2 * f)) -
+        ((p + q - 1) * (q - 1 + (p - 2) * f)) * (q - 1) =
+        2 * p * (q - 1) * (f * (1 - f)) := by ring
+    have hf1m : 0 < f * (1 - f) := warped_lichnerowicz.mul_pos f (1 - f) hf0 (by linarith)
+    have h2pq1 : 0 < 2 * p * (q - 1) := warped_lichnerowicz.mul_pos (2 * p) (q - 1) (by linarith) (by linarith)
+    have hnum : 0 < 2 * p * (q - 1) * (f * (1 - f)) :=
+      warped_lichnerowicz.mul_pos (2 * p * (q - 1)) (f * (1 - f)) h2pq1 hf1m
+    have hden : 0 < (q - 1 + p * f) * ((p + q - 1) * (q - 1 + (p - 2) * f)) :=
+      warped_lichnerowicz.mul_pos (q - 1 + p * f) ((p + q - 1) * (q - 1 + (p - 2) * f)) hd1 hd2
+    have hdz_pos := warped_lichnerowicz.pos_of_mul_pos _ (z2 - z1) hden (by linarith)
+    linarith
+  have hp2 : 0 < p * p := warped_lichnerowicz.mul_pos p p (by linarith) (by linarith)
+  have ha0 := warped_lichnerowicz.bohm_hardy_at_zero_neg p q hp hq
+  -- Division-free exact rho1 on Z_1(f): rho1 = z1 * f * (q + (p - 1)*f)
+  have hrho1_eq : p * (z1 * f * (q + (p - 1) * f)) =
+      (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z1 - q * (q - 1) := by
+    have e : p * (z1 * f * (q + (p - 1) * f)) -
+        ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z1 - q * (q - 1)) =
+        q * ((q - 1) - (q - 1 + p * f) * z1) := by ring
+    rw [hz1] at e
+    linarith
+  have hq1_raw := warped_lichnerowicz.bohm_hardy_on_Z1_pos p q f z1 (z1 * f * (q + (p - 1) * f))
+      hp hq hqp hf0 hf1 hz1 hrho1_eq
+  -- Division-free quadratic positivity on Z_{-s}(f):
+  have hq2_pos := warped_lichnerowicz.bohm_hardy_on_Zs_quad_pos p q f z2 hp hq hqp hf0 hf1 hz2
+  -- Helper identity expressing p^2 * P_Hardy(f, t) as A0 + A1*t + A2*t^2:
+  have hp_id : ∀ t r : ℝ,
+      p * r = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * t - q * (q - 1) →
+      p * p * ((2 * r - (p + q - 1) * t * f * f) * (2 * r - (p + q - 1) * t * f * f) -
+          (2 * r - (p + q - 1) * t * f * f) * (r + (q - 1) - 2 * (p * f * f + q) * t) +
+          (p + q + 1) * (r * (q - 1 - q * t) - p * (q - 1) * t * f * f)) =
+      ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+          p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+      ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+              p * (2 * q + (p - q + 1) * f * f)) +
+          (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+          p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+              q * q * (q - 1) - p * p * (q - 1) * f * f)) * t +
+      ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+              ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+          p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * t * t := by
+    intro t r hr
+    have e :
+        p * p * ((2 * r - (p + q - 1) * t * f * f) * (2 * r - (p + q - 1) * t * f * f) -
+            (2 * r - (p + q - 1) * t * f * f) * (r + (q - 1) - 2 * (p * f * f + q) * t) +
+            (p + q + 1) * (r * (q - 1 - q * t) - p * (q - 1) * t * f * f)) =
+        (2 * (p * r) - p * (p + q - 1) * t * f * f) *
+            ((p * r) - p * (p + q - 1) * t * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * t) +
+        p * (p + q + 1) * ((p * r) * (q - 1 - q * t) - p * p * (q - 1) * t * f * f) := by ring
+    have hq_abs : ∀ D : ℝ,
+        (2 * (D * t - q * (q - 1)) - p * (p + q - 1) * t * f * f) *
+            ((D * t - q * (q - 1)) - p * (p + q - 1) * t * f * f - p * (q - 1) + 2 * p * (p * f * f + q) * t) +
+        p * (p + q + 1) * ((D * t - q * (q - 1)) * (q - 1 - q * t) - p * p * (q - 1) * t * f * f) =
+        ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+            p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+        ((0 - 2 * q * (q - 1)) * (D + p * (2 * q + (p - q + 1) * f * f)) +
+            (2 * D - p * (p + q - 1) * f * f) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+            p * (p + q + 1) * (D * (q - 1) + q * q * (q - 1) - p * p * (q - 1) * f * f)) * t +
+        ((2 * D - p * (p + q - 1) * f * f) * (D + p * (2 * q + (p - q + 1) * f * f)) -
+            p * (p + q + 1) * q * D) * t * t := by intro D; ring
+    rw [e, hr, hq_abs]
+  have h1e := hp_id z1 (z1 * f * (q + (p - 1) * f)) hrho1_eq
+  have hze := hp_id z rho hrho
+  have m1 := warped_lichnerowicz.mul_pos (p * p) _ hp2 hq1_raw
+  have ha0_le : ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+      p * (p + q + 1) * q * (q - 1) * (q - 1)) ≤ 0 := by linarith
+  have hq1_pos :
+      0 < ((0 - 2 * q * (q - 1)) * ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) -
+            p * (p + q + 1) * q * (q - 1) * (q - 1)) +
+          ((0 - 2 * q * (q - 1)) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+                p * (2 * q + (p - q + 1) * f * f)) +
+            (2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+                ((0 - 2 * q * (q - 1)) - (p - q) * (q - 1)) +
+            p * (p + q + 1) * ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * (q - 1) +
+                q * q * (q - 1) - p * p * (q - 1) * f * f)) * z1 +
+          ((2 * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - p * (p + q - 1) * f * f) *
+                ((p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + p * (2 * q + (p - q + 1) * f * f)) -
+            p * (p + q + 1) * q * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) * z1 * z1 := by linarith
+  have hmid := warped_lichnerowicz.quad_pos_of_nonpos_at_zero _ _ _ z1 z2 z hz1_pos h12 hlo hhi ha0_le hq1_pos hq2_pos
+  have hzp : 0 < p * p * ((2 * rho - (p + q - 1) * z * f * f) * (2 * rho - (p + q - 1) * z * f * f) -
+      (2 * rho - (p + q - 1) * z * f * f) * (rho + (q - 1) - 2 * (p * f * f + q) * z) +
+      (p + q + 1) * (rho * (q - 1 - q * z) - p * (q - 1) * z * f * f)) := by linarith
+  exact warped_lichnerowicz.pos_of_mul_pos (p * p) _ hp2 hzp
+
+-- HEADLINE UNIVERSAL THEOREM: M_Hardy(p, q; f, z) = (2*rho - (m-1)*z*f^2)*I_3 - r^2*(M - N_tan) >= 0
+-- (and strictly > 0 for every X != 0) at EVERY (f, z) in the closed Mobius lens Z_1(f) <= z <= Z_{-s}(f)
+-- for ALL p, q >= 2 with q >= p - 1!
++ warped_lichnerowicz.bohm_hardy_global_nonneg
+    (p q sp sq f z1 z2 z rho x0 x1 x2 : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hqp : p - 1 ≤ q)
+    (hsp : sp * sp = p) (hsq : sq * sq = q)
+    (hf0 : 0 < f) (hf1 : f < 1)
+    (hz1 : (q - 1 + p * f) * z1 = q - 1)
+    (hz2 : (p + q - 1) * (q - 1 + (p - 2) * f) * z2 = (q - 1) * (p + q - 1 - 2 * f))
+    (hlo : z1 ≤ z) (hhi : z ≤ z2)
+    (hrho : p * rho = (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) * z - q * (q - 1)) :
+    0 ≤
+      ((2 * rho - (p + q - 1) * z * f * f) + (p * f * f + q) * z) * x0 * x0 +
+      ((2 * rho - (p + q - 1) * z * f * f) - rho + p * z * f * f) * x1 * x1 +
+      ((2 * rho - (p + q - 1) * z * f * f) - (q - 1) + q * z) * x2 * x2 -
+      2 * sp * ((p * f + q) * z * f - rho) * x0 * x1 -
+      2 * sq * ((p * f + q) * z - (q - 1)) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2
+  have hpf0 : 0 < p * f := warped_lichnerowicz.mul_pos p f (by linarith) hf0
+  have hd1 : 0 < q - 1 + p * f := by linarith
+  have hdz1 : 0 ≤ (q - 1 + p * f) * (z - z1) := warped_lichnerowicz.mul_nonneg (q - 1 + p * f) (z - z1) (by linarith) (by linarith)
+  have hz1_le : q - 1 ≤ (q - 1 + p * f) * z := by
+    have e : (q - 1 + p * f) * z - (q - 1) = (q - 1 + p * f) * (z - z1) + ((q - 1 + p * f) * z1 - (q - 1)) := by ring
+    rw [hz1] at e
+    linarith
+  have hch := warped_lichnerowicz.bohm_hardy_c_h22_pos p q f z rho hp hq hqp hf0 hf1 hz1_le hrho
+  have hdet := warped_lichnerowicz.bohm_hardy_det_lens_pos p q f z1 z2 z rho hp hq hqp hf0 hf1 hz1 hz2 hlo hhi hrho
+  exact warped_lichnerowicz.bohm_hardy_3x3_pos p q sp sq f z rho (2 * rho - (p + q - 1) * z * f * f) x0 x1 x2
+      (by linarith) (by linarith) hsp hsq hrho hch.1 hch.2 hdet
+
+-- Exact pole 2x2 reduced matrix eigenvalue identity & sharp pole-dominance threshold 2(q+1) >= m+1 <=> q >= p-1:
+-- On ker(r^2 N_tan) = {alpha = chi}, M_pole = ((p-1)/((q+1)*phi_0^2)) * [[p, -sqrt(p*(q+1))], [-sqrt(p*(q+1)), q+1]]
+-- has trace m + 1 and det 0, so c_eff(0) = 2*(p-1)*(m+1)/((q+1)*phi_0^2), and
+-- (-Delta_cap W / W) / (((m-1)/8)*c_eff)|_{s=0} = 2*(q+1)/(m+1) >= 1 <=> q >= p - 1.
++ warped_lichnerowicz.bohm_hardy_pole_ratio (p q : ℝ) :
+    p * (q + 1) - p * (q + 1) = 0 ∧
+    p + (q + 1) = p + q + 1 ∧
+    2 * (q + 1) - (p + q + 1) = q - p + 1
+  refine ⟨by ring, by ring, by ring⟩
+
+

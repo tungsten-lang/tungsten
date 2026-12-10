@@ -1,0 +1,238 @@
+-- Concrete non-vacuous witness specs & #axioms audit for `prelude/allen_cahn.sat`.
+-- Staged for `bits/tungsten-satori/spec/allen_cahn.sat` (Family 375 Round 1, 2026-12-10).
+-- Every single one of the 30 theorems in `allen_cahn` is exercised and audited with `#axioms`.
+
+import allen_cahn
+
+-- 1. Core heteroclinic & double-well identities (10 specs)
+
++ spec_heteroclinic_ode (c : ℝ) (hc : 2 * c * c = 1) :
+    0 - 2 * c * (1 / 2) * (c * (1 - (1 / 2) * (1 / 2))) = (1 / 2) * (1 / 2) * (1 / 2) - (1 / 2)
+  exact allen_cahn.heteroclinic_ode c (1 / 2) (c * (1 - (1 / 2) * (1 / 2))) (0 - 2 * c * (1 / 2) * (c * (1 - (1 / 2) * (1 / 2)))) hc (by ring) (by ring)
+
++ spec_equipartition (c : ℝ) (hc : 2 * c * c = 1) :
+    2 * ((c * (1 - (1 / 2) * (1 / 2))) * (c * (1 - (1 / 2) * (1 / 2)))) =
+    (1 - (1 / 2) * (1 / 2)) * (1 - (1 / 2) * (1 / 2))
+  exact allen_cahn.equipartition c (1 / 2) (c * (1 - (1 / 2) * (1 / 2))) hc (by ring)
+
++ spec_modica_energy_decomposition :
+    ((3 / 4 : ℝ) * (3 / 4) - 2 * (9 / 64) = (3 / 4) * (3 / 4) * (1 / 2)) ∧
+    (2 * (9 / 64 : ℝ) + (3 / 4) * (3 / 4) = (3 / 4) * (3 / 4) * (2 - 1 / 2))
+  exact allen_cahn.modica_energy_decomposition (1 / 2) (3 / 4) (9 / 64) (1 / 2) (1 / 2) (by ring) (by ring) (by ring)
+
++ spec_concave_potential_stability_identity :
+    (0 - ((0 - 3 / 10 : ℝ) * (6 / 5) * (6 / 5) * (1 / 2) + (4 / 5) * (4 / 5) * (6 / 5))) +
+      ((4 / 5) * (4 / 5) + (6 / 5) * (0 - 3 / 10)) * (6 / 5) =
+    (6 / 5) * (6 / 5) * (0 - 3 / 10) * (1 / 2)
+  exact allen_cahn.concave_potential_stability_identity (6 / 5) (4 / 5) (0 - 3 / 10) ((4 / 5) * (4 / 5) + (6 / 5) * (0 - 3 / 10)) ((0 - 3 / 10) * (6 / 5) * (6 / 5) * (1 / 2) + (4 / 5) * (4 / 5) * (6 / 5)) (1 / 2) (1 / 2) (by ring) (by ring) (by ring)
+
++ spec_sine_gordon_vlim_const :
+    (4 / 5 : ℝ) * (4 / 5) - (6 / 5) * (0 - 3 / 10) = 1
+  exact allen_cahn.sine_gordon_vlim_const (3 / 5) (4 / 5) (6 / 5) (4 / 5) (0 - 3 / 10) (by ring) (by ring) (by ring) (by ring)
+
++ spec_concave_w_identity :
+    ((6 / 5 : ℝ) * (6 / 5) * (0 - 3 / 10) * (1 - 1 / 2) =
+      2 * (6 / 5) * (0 - 3 / 10) * (12 / 25) - (6 / 5) * (6 / 5) * (0 - 3 / 10) * (1 / 2 - 2 * (3 / 5) + 1)) ∧
+    ((6 / 5 : ℝ) * (6 / 5) * (0 - 3 / 10) * (1 - 1 / 2) - 2 * (6 / 5) * (0 - 3 / 10) * (12 / 25) =
+      (6 / 5) * (6 / 5) * (0 - (0 - 3 / 10)) * (1 / 2 - 2 * (3 / 5) + 1))
+  exact allen_cahn.concave_w_identity (6 / 5) (0 - 3 / 10) (1 / 2) (3 / 5) (12 / 25) (by ring)
+
++ spec_eq_L6_nonnegative_source :
+    (2 * (3 / 10 : ℝ) - (3 / 4) * (1 / 2) = (3 / 4) * (3 / 10)) ∧
+    (3 * (3 / 4 : ℝ) * (3 / 10) - (3 / 4) * (3 / 4) * (1 / 2) =
+      (3 / 4) * (3 / 10) + (3 / 4) * (3 / 4) * (3 / 10)) ∧
+    (2 * (6 / 5 : ℝ) * (6 / 5) * (12 / 25) - (6 / 5) * (6 / 5) * (6 / 5) * (1 / 2) =
+      (6 / 5) * (6 / 5) * (6 / 5) * (3 / 10)) ∧
+    (0 ≤ (3 / 4 : ℝ) * (3 / 4) * (3 / 10)) ∧
+    (0 ≤ (6 / 5 : ℝ) * (6 / 5) * (6 / 5) * (3 / 10))
+  exact allen_cahn.eq_L6_nonnegative_source (3 / 4) (6 / 5) (1 / 2) (3 / 5) (1 / 2) (3 / 10) (12 / 25) (3 / 10) (by ring) (by ring) (by ring) (by ring) (by linarith) (by linarith) (by linarith)
+
++ spec_f2_plus_ode_identity :
+    ((9 : ℝ) = 4 * (2 * 2 - 2 * (1 / 2) - 3 / 4)) ∧
+    ((15 : ℝ) + 2 * (3 / 4) * 6 - 2 * 2 * 6 = 0)
+  exact allen_cahn.f2_plus_ode_identity 2 4 8 16 (1 / 2) (3 / 4) (0 - 3 / 4) (3 / 4) 6 9 15 (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
++ spec_w_odd_wronskian_identity :
+    ((257 / 32 : ℝ) + 4 * (17 / 8) + 3 = 8 * ((5 / 4) * (5 / 4) * (5 / 4) * (5 / 4))) ∧
+    ((1 / 2 : ℝ) = (2 - 3 * (1 / 2)) * 1) ∧
+    ((1 / 2 : ℝ) * (5 / 2) - (1 / 4) * 1 = 1)
+  exact allen_cahn.w_odd_wronskian_identity (5 / 4) (3 / 4) (17 / 8) (15 / 8) (257 / 32) (1 / 2) (1 / 4) (1 / 4) 2 4 (0 - 4) 1 1 (5 / 2) (1 / 2) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
++ spec_toda_mass_integral (s2 sigma : ℝ) (hsig : 3 * sigma = 4 * s2) :
+    (2 * (3 / 4 : ℝ) * (3 * (1 - 3 / 4)) * (2 - 1 / 2) =
+      8 * (3 / 4) * (3 / 4) * (3 - 2 * (3 / 4)) * (1 - 3 / 4)) ∧
+    (allen_cahn.toda_antideriv 1 - allen_cahn.toda_antideriv 0 = 1) ∧
+    (48 * sigma = 16 * (4 * s2))
+  exact allen_cahn.toda_mass_integral (3 / 4) (1 / 2) (3 / 4) 3 sigma s2 (by ring) (by ring) (by ring) hsig
+
+-- 2. Diffuse & Sine-Gordon tangent bounds (2 specs)
+
++ spec_diffuse_tangent_bound :
+    (3 * (3 / 2 : ℝ) * (3 * (3 / 2) - 2) - 8 * ((3 / 2) * (3 / 2) - 1) = (3 / 2 - 2) * (3 / 2 - 4)) ∧
+    (4 * ((3 / 2 : ℝ) * (3 / 2) - 1) ≤ 3 * (3 / 2) * (5 / 4))
+  exact allen_cahn.diffuse_tangent_bound (3 / 2) (5 / 4) (by linarith) (by linarith) (by linarith)
+
++ spec_sine_gordon_tangent_bound :
+    (((1 / 2 : ℝ) + 1) - 2 * (1 / 2) = 1 - 1 / 2) ∧
+    (2 * (1 / 2 : ℝ) ≤ 3 / 2)
+  exact allen_cahn.sine_gordon_tangent_bound (1 / 2) (3 / 2) (by linarith) (by linarith) (by linarith)
+
+-- 3. Simons cone & reach/growth algebra (8 specs)
+
++ spec_simons_cone_curvature_split_invariant :
+    ((3 : ℝ) - 1) * (3 - 1) * (5 - 1) + (5 - 1) * (5 - 1) * (3 - 1) =
+    (3 - 1) * (5 - 1) * (3 + 5 - 2)
+  exact allen_cahn.simons_cone_curvature_split_invariant 3 5
+
++ spec_indicial_square :
+    4 * allen_cahn.indicial 8 (0 - 2) =
+    (2 * (0 - 2) + 8 - 3) * (2 * (0 - 2) + 8 - 3) - (8 * 8 - 10 * 8 + 17)
+  exact allen_cahn.indicial_square 8 (0 - 2)
+
++ spec_cone_disc_ge8 :
+    (0 : ℝ) < 8 * 8 - 10 * 8 + 17
+  exact allen_cahn.cone_disc_ge8 8 (by linarith)
+
++ spec_poisson_exponent_negative (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    (2 : ℝ) < 1 + 1 * s2
+  have h8 : (1 : ℝ) < 8 * (1 * 1)
+    have e : (8 : ℝ) * (1 * 1) = 8 := by ring
+    linarith
+  exact allen_cahn.poisson_exponent_negative s2 2 1 hs2_pos hs2 (by linarith) (by ring) (by linarith) h8
+
++ spec_gluing_variance_cancellation :
+    (((2 : ℝ) * (4 / 5) * (4 / 5) + 5 * (3 / 5) * (3 / 5)) *
+      (2 * (3 / 5) * (3 / 5) + 5 * (4 / 5) * (4 / 5)) - 2 * 5 =
+      (3 / 5) * (3 / 5) * (4 / 5) * (4 / 5) * ((2 - 5) * (2 - 5))) ∧
+    (0 ≤ ((2 : ℝ) * (4 / 5) * (4 / 5) + 5 * (3 / 5) * (3 / 5)) *
+      (2 * (3 / 5) * (3 / 5) + 5 * (4 / 5) * (4 / 5)) - 2 * 5)
+  exact allen_cahn.gluing_variance_cancellation (3 / 5) (4 / 5) 2 5 (by ring)
+
++ spec_unmodified_reach_gradient_coeff :
+    0 ≤ 2 * (1 + (1 / 2 : ℝ)) - 2 ∧ 2 * (1 + (1 / 2 : ℝ)) - 2 ≤ 1 + (1 / 2 : ℝ)
+  exact allen_cahn.unmodified_reach_gradient_coeff (1 / 2) (by linarith) (by linarith)
+
++ spec_multiplier_tangent_sharpness :
+    ((2 * (1 / 2 : ℝ) * 1 - 1 * 1) + 2 * (3 / 4) * (1 - 2 * (3 / 4)) =
+      (0 - 2 * (3 / 4 - 1 / 2) * 1) - (1 - 2 * (3 / 4)) * (1 - 2 * (3 / 4))) ∧
+    ((2 * (1 / 2 : ℝ) * 1 - 1 * 1) + 2 * (3 / 4) * (1 - 2 * (3 / 4)) ≤ 0)
+  exact allen_cahn.multiplier_tangent_sharpness (3 / 4) (1 / 2) 1 (by linarith) (by linarith)
+
++ spec_growth_bridge_constant :
+    ((153 : ℝ) * 153 < 77 * 305) ∧
+    ((1001 : ℝ) * 23409 < 23485000) ∧
+    ((30130000 : ℝ) < 999 * (35936 - 5000)) ∧
+    ((22000 : ℝ) < 49950 - 27027) ∧
+    (4 * (30500 : ℝ) < 4 * (153 * 153) + 30500)
+  exact allen_cahn.growth_bridge_constant
+
+-- 4. Radial switching & dimension ceilings (5 specs)
+
++ spec_switching_cubic_sos :
+    (4 - 27 * (1 / 3 : ℝ) * (1 - 1 / 3) * (1 - 1 / 3) =
+      (1 - 3 * (1 / 3)) * (1 - 3 * (1 / 3)) * (4 - 3 * (1 / 3))) ∧
+    (0 ≤ 4 - 27 * (1 / 3 : ℝ) * (1 - 1 / 3) * (1 - 1 / 3))
+  exact allen_cahn.switching_cubic_sos (1 / 3) (by linarith)
+
++ spec_two_sided_switching_sos (s17 : ℝ) (hs17_pos : 0 < s17) (hs17 : s17 * s17 = 17) :
+    (4 * (71 - 17 * s17) * (1 + (1 / 2 : ℝ)) - 32 * (1 / 2) * (1 - 1 / 2) * (1 - 1 / 2) =
+      (4 * (1 / 2) + 3 - s17) * (4 * (1 / 2) + 3 - s17) * (7 - s17 - 2 * (1 / 2))) ∧
+    (8 * (1 / 2 : ℝ) * (1 - 1 / 2) * (1 - 1 / 2) ≤ (71 - 17 * s17) * (1 + 1 / 2))
+  exact allen_cahn.two_sided_switching_sos s17 (1 / 2) hs17_pos hs17 (by linarith) (by linarith)
+
++ spec_radial_test_sharp_dimension_limit (th1 th2 th3 s17 : ℝ)
+    (h1 : 9 * th1 = 8) (h2 : 27 * th2 = 25) (h3 : 16 * th3 = 17 * s17 - 55)
+    (hs17_pos : 0 < s17) (hs17 : s17 * s17 = 17) :
+    ((7 : ℝ) < 2 + 6 * th1 ↔ 3 * 7 < 22) ∧
+    ((7 : ℝ) < 2 + 6 * th2 ↔ 9 * 7 < 68) ∧
+    ((7 : ℝ) < 2 + 6 * th3 ↔ 8 * 7 < 51 * s17 - 149) ∧
+    ((3 : ℝ) * 7 < 22 ∧ (9 : ℝ) * 7 < 68 ∧ 8 * 7 < 51 * s17 - 149) ∧
+    ((22 : ℝ) < 3 * 8 ∧ (68 : ℝ) < 9 * 8 ∧ 51 * s17 - 149 < 8 * 8)
+  exact allen_cahn.radial_test_sharp_dimension_limit 7 th1 th2 th3 s17 h1 h2 h3 hs17_pos hs17
+
++ spec_radial_coefficient_comparison_m6 :
+    ((895 : ℝ) < 998 - 100) ∧
+    ((73 : ℝ) * 1005 * 10 < 820 * 895) ∧
+    ((835 : ℝ) * 103 * 33 < 4 * 720000) ∧
+    ((835 : ℝ) * 4 < 3440) ∧
+    ((50000 : ℝ) < 240000 - 835 * 8 * 22)
+  exact allen_cahn.radial_coefficient_comparison_m6
+
++ spec_radial_coefficient_comparison_m7_two_sided_48 (s2 : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    ((625 : ℝ) * 797 < 509700) ∧
+    ((625 : ℝ) * 797 < 509950) ∧
+    ((28 : ℝ) * 797 < 40000) ∧
+    ((797 : ℝ) * 1125 * 28 < 35000000) ∧
+    (2 * s2 < 3) ∧
+    (28 < 20 * s2) ∧
+    (3856 < 2800 * s2)
+  exact allen_cahn.radial_coefficient_comparison_m7_two_sided_48 s2 hs2_pos hs2
+
+-- 5. Saddle Ψ0-barriers (5 specs)
+
++ spec_saddle_tail_domination_general_n :
+    (((12 : ℝ) + 7) + (9 - 12) * ((9 / 10) * (9 / 10))) * (4 - (12 - 5) * (9 / 10)) -
+      8 * (9 - 12) * ((9 / 10) * (9 / 10)) * (1 + 9 / 10) =
+    (1 - 9 / 10) * (4 * (12 + 7) + (9 - 12) * (12 + 7) * (9 / 10) +
+      (9 - 12) * (12 + 3) * ((9 / 10) * (9 / 10)))
+  exact allen_cahn.saddle_tail_domination_general_n 12 (9 / 10)
+
++ spec_saddle_tail_domination_n8 :
+    ((((8 : ℝ) + 7) + (9 - 8) * ((1 / 2) * (1 / 2))) * (4 - (8 - 5) * (1 / 2)) -
+      8 * (9 - 8) * ((1 / 2) * (1 / 2)) * (1 + 1 / 2) =
+      (1 - 1 / 2) * (60 + 15 * (1 / 2) + 11 * ((1 / 2) * (1 / 2)))) ∧
+    (0 < (1 - 1 / 2 : ℝ) * (60 + 15 * (1 / 2) + 11 * ((1 / 2) * (1 / 2))))
+  exact allen_cahn.saddle_tail_domination_n8 (1 / 2) (by linarith) (by linarith)
+
++ spec_saddle_tail_domination_n10 :
+    ((((10 : ℝ) + 7) + (9 - 10) * ((9 / 10) * (9 / 10))) * (4 - (10 - 5) * (9 / 10)) -
+      8 * (9 - 10) * ((9 / 10) * (9 / 10)) * (1 + 9 / 10) =
+      (1 - 9 / 10) * (68 - 17 * (9 / 10) - 13 * ((9 / 10) * (9 / 10)))) ∧
+    (0 < (1 - 9 / 10 : ℝ) * (68 - 17 * (9 / 10) - 13 * ((9 / 10) * (9 / 10))))
+  exact allen_cahn.saddle_tail_domination_n10 (9 / 10) (by linarith) (by linarith)
+
++ spec_b3_n8_exact_core_identity :
+    (4 : ℝ) * 4 * (8 * (4 * 4) + 16 * (6 * 6)) -
+      4 * (1 / 2) * (2 * (4 * 4) + 6 * 6) * (4 * 4 + 6 * 6) =
+    4 * (6 * 6) * (4 * 4 - 6 * 6) +
+      4 * (1 - 1 / 2) * (2 * (4 * 4) + 6 * 6) * (4 * 4 + 6 * 6)
+  exact allen_cahn.b3_n8_exact_core_identity 4 6 (1 / 2)
+
++ spec_b3_origin_threshold :
+    (4 * (4 : ℝ) * (4 + 2) - 2 * (6 * 6) = 2 * (2 * 4 * (4 + 2) - 6 * 6)) ∧
+    (0 < 4 * (4 : ℝ) * (4 + 2) - 2 * (6 * 6) ↔ (6 : ℝ) * 6 < 48)
+  exact allen_cahn.b3_origin_threshold 4 6
+
+-- 6. Zero-axiom audit on all 30 theorems
+
+#axioms allen_cahn.heteroclinic_ode
+#axioms allen_cahn.equipartition
+#axioms allen_cahn.modica_energy_decomposition
+#axioms allen_cahn.concave_potential_stability_identity
+#axioms allen_cahn.sine_gordon_vlim_const
+#axioms allen_cahn.concave_w_identity
+#axioms allen_cahn.eq_L6_nonnegative_source
+#axioms allen_cahn.f2_plus_ode_identity
+#axioms allen_cahn.w_odd_wronskian_identity
+#axioms allen_cahn.toda_mass_integral
+#axioms allen_cahn.diffuse_tangent_bound
+#axioms allen_cahn.sine_gordon_tangent_bound
+#axioms allen_cahn.simons_cone_curvature_split_invariant
+#axioms allen_cahn.indicial_square
+#axioms allen_cahn.cone_disc_ge8
+#axioms allen_cahn.poisson_exponent_negative
+#axioms allen_cahn.gluing_variance_cancellation
+#axioms allen_cahn.unmodified_reach_gradient_coeff
+#axioms allen_cahn.multiplier_tangent_sharpness
+#axioms allen_cahn.growth_bridge_constant
+#axioms allen_cahn.switching_cubic_sos
+#axioms allen_cahn.two_sided_switching_sos
+#axioms allen_cahn.radial_test_sharp_dimension_limit
+#axioms allen_cahn.radial_coefficient_comparison_m6
+#axioms allen_cahn.radial_coefficient_comparison_m7_two_sided_48
+#axioms allen_cahn.saddle_tail_domination_general_n
+#axioms allen_cahn.saddle_tail_domination_n8
+#axioms allen_cahn.saddle_tail_domination_n10
+#axioms allen_cahn.b3_n8_exact_core_identity
+#axioms allen_cahn.b3_origin_threshold

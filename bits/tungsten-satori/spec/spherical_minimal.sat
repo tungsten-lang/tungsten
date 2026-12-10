@@ -153,3 +153,72 @@ import spherical_minimal
 #axioms spherical_minimal.cubic_bernoulli_le
 #axioms spherical_minimal.clifford_step2_ratio_gt
 #axioms spherical_minimal.clifford_f_lt_of_add
+
+-- 7. Round 2 Lorentz–Möbius determinant & sharp two-value bounds (concrete non-vacuous witnesses)
++ spec_maclaurin_m4_core :
+    36 * ((1 : ℝ) * 2 * 3 * 4) ≤
+    (1 * 2 + 1 * 3 + 1 * 4 + 2 * 3 + 2 * 4 + 3 * 4) *
+    (1 * 2 + 1 * 3 + 1 * 4 + 2 * 3 + 2 * 4 + 3 * 4)
+  exact spherical_minimal.maclaurin_m4_core 1 2 3 4 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- Unbalanced C_{1,3} eigenvalues (1, 1, 1, -3) at r = 4, h = 1:
++ spec_maclaurin_m4_bound :
+    144 * (((4 : ℝ) - 1 * 1) * (4 - 1 * 1) * (4 - 1 * 1) * (4 - 1 * (0 - 3))) ≤
+    (12 * 4 * 4 - 1 * 1 * (1 * 1 + 1 * 1 + 1 * 1 + (0 - 3) * (0 - 3))) *
+    (12 * 4 * 4 - 1 * 1 * (1 * 1 + 1 * 1 + 1 * 1 + (0 - 3) * (0 - 3)))
+  exact spherical_minimal.maclaurin_m4_bound 4 1 1 1 1 (0 - 3) (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- Trace-free cubic discriminant witness λ = (3, -1, -2): P = 14, e₃ = 6, 54*36 = 1944 ≤ 2744:
++ spec_trace_free_cubic_disc :
+    54 * (((3 : ℝ) * (0 - 1) * (0 - 2)) * (3 * (0 - 1) * (0 - 2))) ≤
+    (3 * 3 + (0 - 1) * (0 - 1) + (0 - 2) * (0 - 2)) *
+    (3 * 3 + (0 - 1) * (0 - 1) + (0 - 2) * (0 - 2)) *
+    (3 * 3 + (0 - 1) * (0 - 1) + (0 - 2) * (0 - 2))
+  exact spherical_minimal.trace_free_cubic_disc_le 3 (0 - 1) (0 - 2) (by ring)
+
+-- Sharp m = 3 cubic bound witness on C_{1,2} eigenvalues (1, 1, -2) at r = 1, h = 2, u = 2 (even with u > 1, NO x_i ≥ 0!):
++ spec_sharp_m3_cubic_bound :
+    ((1 : ℝ) - 2 * 1) * (1 - 2 * 1) * (1 - 2 * (0 - 2)) ≤
+    1 * 1 * 1 * (1 - 2) * (1 - 2) * (1 + 2 * 2)
+  exact spherical_minimal.sharp_m3_cubic_bound 1 2 2 1 1 (0 - 2) (by ring) (by linarith) (by linarith) (by ring)
+
+-- Sharp vs Newton–Maclaurin domination witnesses (m = 3, 4, 5, 6, plus all-m at n = 7 -> m = 9, all-even at k = 4 -> m = 10):
++ spec_sharp_vs_maclaurin_m3 :
+    (1 - (1 / 2 : ℝ)) ^ 4 * ((1 + 2 * (1 / 2)) * (1 + 2 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2)) ^ 3
+  exact spherical_minimal.sharp_vs_maclaurin_m3 (1 / 2) (by linarith) (by linarith)
+
++ spec_sharp_vs_maclaurin_m4 :
+    (1 - (1 / 2 : ℝ)) ^ 3 * (1 + 3 * (1 / 2)) ≤ (1 - (1 / 2) * (1 / 2)) * (1 - (1 / 2) * (1 / 2))
+  exact spherical_minimal.sharp_vs_maclaurin_m4 (1 / 2)
+
++ spec_sharp_vs_maclaurin_m5 :
+    (1 - (1 / 2 : ℝ)) ^ 8 * ((1 + 4 * (1 / 2)) * (1 + 4 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2)) ^ 5
+  exact spherical_minimal.sharp_vs_maclaurin_m5 (1 / 2) (by linarith) (by linarith)
+
++ spec_sharp_vs_maclaurin_m6 :
+    (1 - (1 / 2 : ℝ)) ^ 5 * (1 + 5 * (1 / 2)) ≤ (1 - (1 / 2) * (1 / 2)) ^ 3
+  exact spherical_minimal.sharp_vs_maclaurin_m6 (1 / 2) (by linarith) (by linarith)
+
++ spec_sharp_vs_maclaurin_all_m_9 :
+    (1 - (1 / 3 : ℝ)) ^ (2 * 7 + 2) * ((1 + (((7 : ℕ) : ℝ) + 1) * (1 / 3)) * (1 + (((7 : ℕ) : ℝ) + 1) * (1 / 3))) ≤
+    (1 - (1 / 3) * (1 / 3)) ^ (7 + 2)
+  exact spherical_minimal.sharp_vs_maclaurin_all_m 7 (1 / 3) (by linarith) (by linarith)
+
++ spec_sharp_vs_maclaurin_even_all_10 :
+    (1 - (1 / 3 : ℝ)) ^ (2 * 4 + 1) * (1 + (2 * ((4 : ℕ) : ℝ) + 1) * (1 / 3)) ≤
+    (1 - (1 / 3) * (1 / 3)) ^ (4 + 1)
+  exact spherical_minimal.sharp_vs_maclaurin_even_all 4 (1 / 3) (by linarith) (by linarith)
+
+#axioms spherical_minimal.maclaurin_m4_sos
+#axioms spherical_minimal.maclaurin_m4_core
+#axioms spherical_minimal.maclaurin_m4_bound
+#axioms spherical_minimal.trace_free_cubic_disc
+#axioms spherical_minimal.trace_free_cubic_disc_le
+#axioms spherical_minimal.sharp_m3_cubic_eq
+#axioms spherical_minimal.sharp_m3_cubic_bound
+#axioms spherical_minimal.sharp_vs_maclaurin_m3
+#axioms spherical_minimal.sharp_vs_maclaurin_m4
+#axioms spherical_minimal.sharp_vs_maclaurin_m5
+#axioms spherical_minimal.sharp_vs_maclaurin_m6
+#axioms spherical_minimal.sharp_vs_maclaurin_all_m
+#axioms spherical_minimal.sharp_vs_maclaurin_even_all

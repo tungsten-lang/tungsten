@@ -1,6 +1,6 @@
 -- Algebraic identities and sharp comparison inequalities for optimal transport map stability.
 --
--- Harvested from OpenAI family 374 (Sharp one-third stability of Brenier maps, ladder round 1, 2026-12-09).
+-- Harvested from OpenAI family 374 (Sharp one-third stability of Brenier maps, ladder rounds 1-2, 2026-12-09..10).
 -- All declarations are family-independent, division-free, and axiom-free (verified over the Satori kernel with
 -- oracle:ring / oracle:arith only).
 --
@@ -13,6 +13,9 @@
 --   4. General 3-atom symmetric orthogonal tilt Kantorovich duality (exact W_2^2 = 4 a tau^2 for tau^2 <= D^2).
 --   5. Golden-ratio wedge global sum-of-squares optimality (2(1 + 2r - r^2)^3 <= 27(5 sqrt(5) - 11)(1 + r)^2
 --      for all r in R, attained at r = (sqrt(5) - 1)/2, plus unpinched r >= 1 comparison).
+--   6. Strongly log-concave midpoint-Talagrand cell step & 2D Bochner-Reilly trace positivity tr((SH)^2) >= 0.
+--   7. Bathtub rearrangement moment/constant identities, 2-sliver superadditivity, 2D chord-midpoint triangle
+--      inequality (tree-graph Perim/4 bound), Titu's lemma, and 1D 5-regime wedge algebraic closures.
 
 -- ---------------------------------------------------------------- 1. Weighted parallelogram & sharp C_0 = 1 ----
 
@@ -474,4 +477,189 @@
   have e : (297 + (130189 / 100000 : ℝ) ^ 6 - 135 * s) * (297 + (130189 / 100000 : ℝ) ^ 6 + 135 * s) =
       (297 + (130189 / 100000 : ℝ) ^ 6) ^ 2 - 18225 * (s * s) := by ring
   rw [e, hs] at sq
+  linarith
+
+-- ---------------------------------------------------------------- 6. Strongly log-concave & 2D Bochner-Reilly ----
+
+-- Finite-step midpoint-Talagrand cellwise bound for kappa-strongly log-concave measures:
+--   from g*(8 + kappa*w2) <= 8*M, 2*m = al + be, g^2 = al*be, m + g > 0, deduce the exact division-free bound
+--   kappa*g*(m + g)*w2 <= 8*(m + g)*(M - m) + 2*(al - be)^2.
++ ot_stability.strongly_logconcave_barycenter_cell (al be m g M kap w2 : ℝ)
+    (hm : 2 * m = al + be) (hg : g * g = al * be)
+    (hm_pos : 0 < m) (hg_nn : 0 ≤ g)
+    (htal : g * (8 + kap * w2) ≤ 8 * M) :
+    kap * g * (m + g) * w2 ≤ 8 * (m + g) * (M - m) + 2 * ((al - be) * (al - be))
+  have h1 : kap * g * w2 ≤ 8 * (M - g) := by linarith
+  have hmg : 0 ≤ m + g := by linarith
+  have h2 := mul_nonneg.real (m + g) (8 * (M - g) - kap * g * w2) hmg (by linarith)
+  have hfac := ot_stability.am_gm_deficit_factor al be m g hm hg
+  have e : (m + g) * (8 * (M - g) - kap * g * w2) =
+      8 * (m + g) * (M - m) + 2 * (4 * (m - g) * (m + g)) - kap * g * (m + g) * w2 := by ring
+  rw [e, hfac] at h2
+  linarith
+
+-- 2D Bochner-Reilly exact sum-of-squares identity for tr((S H)^2) with S symmetric and H symmetric:
+--   p^2 * ((a*p + b*q)^2 + 2*(a*q + b*r)*(b*p + c*q) + (b*q + c*r)^2)
+--     = (a*p^2 + 2*b*p*q + c*q^2)^2 + 2*(p*r - q^2)*(b*p + c*q)^2 + (p*r - q^2)^2 * c^2.
++ ot_stability.bochner_trace_sh_2d_identity (a b c p q r : ℝ) :
+    p * p * ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)) =
+      (a * p * p + 2 * b * p * q + c * q * q) ^ 2 +
+      2 * (p * r - q * q) * (b * p + c * q) ^ 2 +
+      (p * r - q * q) ^ 2 * (c ^ 2)
+  ring
+
+-- 2D Bochner-Reilly positivity: for any symmetric S and PSD H (p > 0, det(H) = p*r - q^2 >= 0), tr((S H)^2) >= 0.
++ ot_stability.bochner_trace_sh_2d_nonneg (a b c p q r : ℝ)
+    (hp : 0 < p) (hdet : 0 ≤ p * r - q * q) :
+    0 ≤ (a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)
+  have hid := ot_stability.bochner_trace_sh_2d_identity a b c p q r
+  have s1 : 0 ≤ (a * p * p + 2 * b * p * q + c * q * q) ^ 2 := ot_stability.sq_nonneg _
+  have s2 : 0 ≤ (b * p + c * q) ^ 2 := ot_stability.sq_nonneg _
+  have s3 : 0 ≤ (p * r - q * q) ^ 2 := ot_stability.sq_nonneg _
+  have s4 : 0 ≤ c ^ 2 := ot_stability.sq_nonneg c
+  have t2 := mul_nonneg.real (2 * (p * r - q * q)) ((b * p + c * q) ^ 2) (by linarith) s2
+  have t3 := mul_nonneg.real ((p * r - q * q) ^ 2) (c ^ 2) s3 s4
+  have hprod : 0 ≤ p * p * ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)) := by linarith
+  by_contra hlt
+  have hp2 : 0 < p * p := mul_pos.real p p hp hp
+  have hneg := mul_pos.real (p * p) (0 - ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r))) hp2 (by linarith)
+  have e : p * p * (0 - ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r))) =
+      0 - p * p * ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 7. Bathtub, superadditivity, chords & 1D wedge ----
+
+-- Bathtub rearrangement moment identity on [-h, h] with height M and mass m = 2*M*h:
+--   12 * M^2 * (2 * M * h^3 / 3) = m^3 (division-free: 12 * M^2 * (2 * M * h^3) = 3 * m^3).
++ ot_stability.bathtub_moment_identity (M h m : ℝ) (hm : m = 2 * M * h) :
+    12 * (M * M) * (2 * M * (h ^ 3)) = 3 * (m ^ 3)
+  rw [hm]
+  ring
+
+-- Exact bathtub L^2 slice constant identity: (2 * (9 / 4))^3 * 12 * 16 = 9^3 * 24 (confirming 9 * 24^(1/3)).
++ ot_stability.bathtub_l2_constant_identity :
+    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ) ^ 3 * 24
+  ring
+
+-- Exact 2-sliver superadditivity: if a1^3 <= c1^2 * b1 and a2^3 <= c2^2 * b2 (a1, a2, b1, b2 >= 0; c1, c2 > 0),
+-- then (a1 + a2)^3 <= (c1 + c2)^2 * (b1 + b2).
++ ot_stability.sliver_superadditivity (a1 a2 b1 b2 c1 c2 : ℝ)
+    (ha1 : 0 ≤ a1) (ha2 : 0 ≤ a2) (hc1 : 0 < c1) (hc2 : 0 < c2)
+    (h1 : a1 ^ 3 ≤ c1 * c1 * b1) (h2 : a2 ^ 3 ≤ c2 * c2 * b2) :
+    (a1 + a2) ^ 3 ≤ (c1 + c2) * (c1 + c2) * (b1 + b2)
+  have hc1_nn : 0 ≤ c1 := by linarith
+  have hc2_nn : 0 ≤ c2 := by linarith
+  have hc12_pos : 0 < c1 * c1 * (c2 * c2)
+    have p1 := mul_pos.real c1 c1 hc1 hc1
+    have p2 := mul_pos.real c2 c2 hc2 hc2
+    exact mul_pos.real (c1 * c1) (c2 * c2) p1 p2
+  have hsum : c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3) ≤ c1 * c1 * (c2 * c2) * (b1 + b2)
+    have p1 := mul_nonneg.real (c2 * c2) (c1 * c1 * b1 - a1 ^ 3) (mul_nonneg.real c2 c2 hc2_nn hc2_nn) (by linarith)
+    have p2 := mul_nonneg.real (c1 * c1) (c2 * c2 * b2 - a2 ^ 3) (mul_nonneg.real c1 c1 hc1_nn hc1_nn) (by linarith)
+    have e : c2 * c2 * (c1 * c1 * b1 - a1 ^ 3) + c1 * c1 * (c2 * c2 * b2 - a2 ^ 3) =
+        c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) := by ring
+    linarith
+  have hcubic : (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) -
+      c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) =
+      (c2 * a1 - c1 * a2) ^ 2 * (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) := by ring
+  have hsq : 0 ≤ (c2 * a1 - c1 * a2) ^ 2 := ot_stability.sq_nonneg _
+  have hx : 0 ≤ c2 * a1 := mul_nonneg.real c2 a1 hc2_nn ha1
+  have hy : 0 ≤ c1 * a2 := mul_nonneg.real c1 a2 hc1_nn ha2
+  have hlin1 := mul_nonneg.real c1 (2 * c2 * a1 + c1 * a2) hc1_nn (by linarith)
+  have hlin2 := mul_nonneg.real c2 (c2 * a1 + 2 * c1 * a2) hc2_nn (by linarith)
+  have hgap := mul_nonneg.real ((c2 * a1 - c1 * a2) ^ 2) (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) hsq (by linarith)
+  have hstep : c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) ≤
+      (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2))
+    have hc12sq : 0 ≤ (c1 + c2) * (c1 + c2) := mul_nonneg.real (c1 + c2) (c1 + c2) (by linarith) (by linarith)
+    have q := mul_nonneg.real ((c1 + c2) * (c1 + c2)) (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3))) hc12sq (by linarith)
+    have e : (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3))) =
+        (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) - (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) := by ring
+    linarith
+  by_contra hlt
+  have hpos := mul_pos.real (c1 * c1 * (c2 * c2)) ((a1 + a2) ^ 3 - (c1 + c2) * (c1 + c2) * (b1 + b2)) hc12_pos (by linarith)
+  have e : c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3 - (c1 + c2) * (c1 + c2) * (b1 + b2)) =
+      c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) - (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) := by ring
+  linarith
+
+-- 2D Euclidean triangle inequality in squared form (powers both chord-midpoint & endpoint-median Perim/4 steps):
+--   if u1^2 + u2^2 <= r^2 and v1^2 + v2^2 <= s^2 with r, s >= 0, then (u1 + v1)^2 + (u2 + v2)^2 <= (r + s)^2.
++ ot_stability.median_chord_triangle_2d (u1 u2 v1 v2 r s : ℝ)
+    (hr : 0 ≤ r) (hs : 0 ≤ s)
+    (hu : u1 * u1 + u2 * u2 ≤ r * r) (hv : v1 * v1 + v2 * v2 ≤ s * s) :
+    (u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2) ≤ (r + s) * (r + s)
+  have hcs : (u1 * v1 + u2 * v2) * (u1 * v1 + u2 * v2) ≤ (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2)
+    have hsq : 0 ≤ (u1 * v2 - u2 * v1) ^ 2 := ot_stability.sq_nonneg _
+    have e : (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2) - (u1 * v1 + u2 * v2) * (u1 * v1 + u2 * v2) =
+        (u1 * v2 - u2 * v1) ^ 2 := by ring
+    linarith
+  have hu_nn : 0 ≤ u1 * u1 + u2 * u2 := by nlinarith
+  have hv_nn : 0 ≤ v1 * v1 + v2 * v2 := by nlinarith
+  have hprod : (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2) ≤ (r * r) * (s * s)
+    have p1 := mul_nonneg.real (r * r - (u1 * u1 + u2 * u2)) (v1 * v1 + v2 * v2) (by linarith) hv_nn
+    have p2 := mul_nonneg.real (r * r) (s * s - (v1 * v1 + v2 * v2)) (mul_nonneg.real r r hr hr) (by linarith)
+    have e : (r * r - (u1 * u1 + u2 * u2)) * (v1 * v1 + v2 * v2) + r * r * (s * s - (v1 * v1 + v2 * v2)) =
+        (r * r) * (s * s) - (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2) := by ring
+    linarith
+  have hdot : u1 * v1 + u2 * v2 ≤ r * s
+    by_contra hlt
+    have hrs : 0 ≤ r * s := mul_nonneg.real r s hr hs
+    have p := mul_pos.real (u1 * v1 + u2 * v2 - r * s) (u1 * v1 + u2 * v2 + r * s) (by linarith) (by linarith)
+    have e : (u1 * v1 + u2 * v2 - r * s) * (u1 * v1 + u2 * v2 + r * s) =
+        (u1 * v1 + u2 * v2) * (u1 * v1 + u2 * v2) - (r * r) * (s * s) := by ring
+    linarith
+  have e : (r + s) * (r + s) - ((u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2)) =
+      (r * r - (u1 * u1 + u2 * u2)) + (s * s - (v1 * v1 + v2 * v2)) + 2 * (r * s - (u1 * v1 + u2 * v2)) := by ring
+  linarith
+
+-- Titu's lemma (division-free Cauchy-Schwarz for 2 terms): (a + b)^2 * x * y <= (x + y) * (a^2 * y + b^2 * x).
++ ot_stability.titu_two_term (a b x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
+    (a + b) ^ 2 * (x * y) ≤ (x + y) * (a ^ 2 * y + b ^ 2 * x)
+  have hsq : 0 ≤ (a * y - b * x) ^ 2 := ot_stability.sq_nonneg _
+  have e : (x + y) * (a ^ 2 * y + b ^ 2 * x) - (a + b) ^ 2 * (x * y) = (a * y - b * x) ^ 2 := by ring
+  linarith
+
+-- Regime 1 (two overlapping opposite triangles) exact rational SOS monotonicity:
+--   for 1 <= u <= 2 and 4*p <= u^2, (4*u^2 + 2*p)*(2*u - 1 - 2*p) - 6*p*(u^2 - 2*p) > 0.
++ ot_stability.wedge_regime1_p_monotone (u p : ℝ) (hu1 : 1 ≤ u) (hu2 : u ≤ 2) (hp : 4 * p ≤ u * u) :
+    0 < (4 * u * u + 2 * p) * (2 * u - 1 - 2 * p) - 6 * p * (u * u - 2 * p)
+  have e : (4 * u * u + 2 * p) * (2 * u - 1 - 2 * p) - 6 * p * (u * u - 2 * p) =
+      (3 / 2) * (u * u) * (2 * (u - 1) * (2 - u) + 1) +
+      ((2 * u - 1) ^ 2 + 6 * (u * u) + 1) * (u * u / 4 - p) +
+      8 * (u * u / 4 - p) ^ 2 := by ring
+  have hprod : 0 ≤ (u - 1) * (2 - u) := mul_nonneg.real (u - 1) (2 - u) (by linarith) (by linarith)
+  have hu2_pos : 0 < u * u := mul_pos.real u u (by linarith) (by linarith)
+  have ht1 : 0 < (3 / 2) * (u * u) * (2 * (u - 1) * (2 - u) + 1) :=
+    mul_pos.real ((3 / 2) * (u * u)) (2 * (u - 1) * (2 - u) + 1) (by linarith) (by linarith)
+  have hsq1 : 0 ≤ (2 * u - 1) ^ 2 := ot_stability.sq_nonneg _
+  have hcoef : 0 ≤ (2 * u - 1) ^ 2 + 6 * (u * u) + 1 := by linarith
+  have ht2 := mul_nonneg.real ((2 * u - 1) ^ 2 + 6 * (u * u) + 1) (u * u / 4 - p) hcoef (by linarith)
+  have hsq2 : 0 ≤ (u * u / 4 - p) ^ 2 := ot_stability.sq_nonneg _
+  linarith
+
+-- Regime 4 & 5 quadratic positivity: 6*x^2 - 10*x + 5 = 6*(x - 5/6)^2 + 5/6 > 0 for all x.
++ ot_stability.wedge_regime4_quad_pos (x : ℝ) : 0 < 6 * x * x - 10 * x + 5
+  have hsq : 0 ≤ (x - 5 / 6) ^ 2 := ot_stability.sq_nonneg _
+  have e : 6 * x * x - 10 * x + 5 = 6 * (x - 5 / 6) ^ 2 + 5 / 6 := by ring
+  linarith
+
+-- Regime 5 (same-sign triangles) exact sharp upper bound:
+--   3125 * t^4 * (1 - t) <= 16 * (1 + t)^5 for all t >= 0 (attained at t = 2/3, value 2048/3125).
++ ot_stability.wedge_regime5_samesign_bound (t : ℝ) (ht : 0 ≤ t) :
+    3125 * (t ^ 4) * (1 - t) ≤ 16 * ((1 + t) ^ 5)
+  have e : 16 * ((1 + t) ^ 5) - 3125 * (t ^ 4) * (1 - t) =
+      (3 * t - 2) ^ 2 * (349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4) := by ring
+  have hsq : 0 ≤ (3 * t - 2) ^ 2 := ot_stability.sq_nonneg _
+  have ht2 : 0 ≤ t ^ 2 := ot_stability.sq_nonneg t
+  have ht3 : 0 ≤ t ^ 3
+    have e3 : t ^ 3 = t * (t ^ 2) := by ring
+    rw [e3]
+    exact mul_nonneg.real t (t ^ 2) ht ht2
+  have hpoly : 0 ≤ 349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4 := by linarith
+  have hprod := mul_nonneg.real ((3 * t - 2) ^ 2) (349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4) hsq hpoly
+  linarith
+
+-- Interior-sliver prefactor optimization: 4 * s * (1 - s) <= 1 for all real s (attained at s = 1/2).
++ ot_stability.wedge_prefactor_quarter (s : ℝ) : 4 * s * (1 - s) ≤ 1
+  have hsq : 0 ≤ (2 * s - 1) ^ 2 := ot_stability.sq_nonneg _
+  have e : 1 - 4 * s * (1 - s) = (2 * s - 1) ^ 2 := by ring
   linarith

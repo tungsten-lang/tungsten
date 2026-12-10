@@ -1,0 +1,363 @@
+-- Algebraic identities and sharp stability inequalities for doubly warped Ricci flows,
+-- Ricci-flat cones, Böhm complete Ricci-flat caps, and coupled Bernstein functionals.
+--
+-- Harvested from OpenAI family 351 (scalar-curvature blowup and 4D smooth extension,
+-- ladder round 1, 2026-12-10). All declarations are family-independent, division-free,
+-- and axiom-free (verified over the Satori kernel with oracle:ring / oracle:arith only).
+--
+-- Contents:
+--   1. Exact Lichnerowicz/Kato covariant reaction matrix 2(M - N_tan) on Ricci-flat cones
+--      C(S^p(A) x S^q(B)): exact eigenvalues {0, 2(q-1), -2(m+1)B^2} and exact recovery of
+--      the indicial polynomial a^2 - (m-1)a + 2(m-1) vs raw Kato's a^2 - (m-1)a + 2m.
+--   2. Exact 3x3 covariant Schur-complement identity for (q-1+E)I_3 - r^2(M - N_tan) on any
+--      doubly warped metric, showing the exact cancellation A_01 = sqrt(p) z (r f_r) and
+--      the pointwise bottom-right rank-1 bound B_{2x2} <= (q-1) I_2 whenever phi/r >= A/B.
+--   3. Böhm complete Ricci-flat cap invariant Möbius lens Z_1(f) < z < Z_{-s}(f) for all
+--      m = p + q >= 9, q >= p - 1 (including the q = p - 1 second-order entry identity),
+--      concavity in z, and boundary positivity proving r^2 c_eff(s) < 2(q-1) globally on the lens.
+--   4. Coupled log-radius Bernstein rational-weight second derivative identity and exact
+--      Hessian square completion over (H_xx, f_xx).
+
+-- ---------------------------------------------------------------- 0. Basic positivity helper ----
+
+-- Helpers: real square / product positivity (keeps callers free of nlinarith blowup).
++ warped_lichnerowicz.sq_nonneg (x : ℝ) : 0 ≤ x * x
+  nlinarith
+
++ warped_lichnerowicz.mul_nonneg (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a * b
+  nlinarith
+
++ warped_lichnerowicz.mul_pos (a b : ℝ) (ha : 0 < a) (hb : 0 < b) : 0 < a * b
+  nlinarith
+
+-- ---------------------------------------------------------------- 1. Covariant cone spectrum ----
+
+-- On the Ricci-flat cone C(S^p(A) x S^q(B)) with m = p + q and (m-1) B^2 = q - 1,
+-- the covariant matrix A = r^2(M_cone - N_tan_cone) has entries:
+--   B^2 * [[-m, sp, sq], [sp, q-1, -sp*sq], [sq, -sp*sq, p-1]],
+-- where sp^2 = p and sq^2 = q.
+-- Eigenvector 1: metric trace vector (1, sp, sq) has exact eigenvalue 0.
++ warped_lichnerowicz.cone_covariant_eig_trace (p q sp sq b2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q) :
+    b2 * ((0 - (p + q)) * 1 + sp * sp + sq * sq) = 0 ∧
+    b2 * (sp * 1 + (q - 1) * sp - sp * sq * sq) = 0 ∧
+    b2 * (sq * 1 - sp * sq * sp + (p - 1) * sq) = 0
+  have e1 : (0 - (p + q)) * 1 + sp * sp + sq * sq = (sp * sp - p) + (sq * sq - q) := by ring
+  have e2 : sp * 1 + (q - 1) * sp - sp * sq * sq = sp * (q - sq * sq) := by ring
+  have e3 : sq * 1 - sp * sq * sp + (p - 1) * sq = sq * (p - sp * sp) := by ring
+  refine ⟨?_, ?_, ?_⟩
+  · rw [e1, hsp, hsq]; ring
+  · rw [e2, hsq]; ring
+  · rw [e3, hsp]; ring
+
+-- Eigenvector 2: traceless fiber-ratio mode (0, sq, -sp) has exact eigenvalue (m-1) B^2 = q - 1.
++ warped_lichnerowicz.cone_covariant_eig_fiber (p q sp sq b2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q) (hb2 : (p + q - 1) * b2 = q - 1) :
+    b2 * ((0 - (p + q)) * 0 + sp * sq + sq * (0 - sp)) = (q - 1) * 0 ∧
+    b2 * (sp * 0 + (q - 1) * sq - sp * sq * (0 - sp)) = (q - 1) * sq ∧
+    b2 * (sq * 0 - sp * sq * sq + (p - 1) * (0 - sp)) = (q - 1) * (0 - sp)
+  have e2 : b2 * (sp * 0 + (q - 1) * sq - sp * sq * (0 - sp)) =
+      ((q - 1) + sp * sp) * b2 * sq := by ring
+  have e3 : b2 * (sq * 0 - sp * sq * sq + (p - 1) * (0 - sp)) =
+      (0 - ((p - 1) + sq * sq) * b2) * sp := by ring
+  refine ⟨?_, ?_, ?_⟩
+  · ring
+  · rw [e2, hsp]
+    have e2' : (q - 1 + p) * b2 * sq = ((p + q - 1) * b2) * sq := by ring
+    rw [e2', hb2]
+  · rw [e3, hsq]
+    have e3' : (0 - (p - 1 + q) * b2) * sp = (0 - (p + q - 1) * b2) * sp := by ring
+    rw [e3', hb2]
+    ring
+
+-- Eigenvector 3: traceless radial mode (-m, sp, sq) has exact eigenvalue -(m+1) B^2.
++ warped_lichnerowicz.cone_covariant_eig_radial (p q sp sq b2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q) :
+    b2 * ((0 - (p + q)) * (0 - (p + q)) + sp * sp + sq * sq) = (0 - (p + q + 1) * b2) * (0 - (p + q)) ∧
+    b2 * (sp * (0 - (p + q)) + (q - 1) * sp - sp * sq * sq) = (0 - (p + q + 1) * b2) * sp ∧
+    b2 * (sq * (0 - (p + q)) - sp * sq * sp + (p - 1) * sq) = (0 - (p + q + 1) * b2) * sq
+  have e1 : (0 - (p + q)) * (0 - (p + q)) + sp * sp + sq * sq =
+      (p + q) * (p + q) + (sp * sp) + (sq * sq) := by ring
+  have e2 : sp * (0 - (p + q)) + (q - 1) * sp - sp * sq * sq =
+      sp * (0 - p - 1 - sq * sq) := by ring
+  have e3 : sq * (0 - (p + q)) - sp * sq * sp + (p - 1) * sq =
+      sq * (0 - q - 1 - sp * sp) := by ring
+  refine ⟨?_, ?_, ?_⟩
+  · rw [e1, hsp, hsq]; ring
+  · rw [e2, hsq]; ring
+  · rw [e3, hsp]; ring
+
+-- Exact cone barrier-indicial identity: radial diffusion of r^{-a} minus covariant reaction 2(q-1)
+-- recovers the exact indicial polynomial a^2 - (m-1)a + 2(m-1).
++ warped_lichnerowicz.cone_covariant_barrier_id (m q b2 a : ℝ) (hb2 : (m - 1) * b2 = q - 1) :
+    (m - 1) * (a * (q - 1 - a * b2) - 2 * (q - 1)) =
+      (0 - (q - 1)) * (a * a - (m - 1) * a + 2 * (m - 1))
+  have e : (m - 1) * (a * (q - 1 - a * b2) - 2 * (q - 1)) =
+      (m - 1) * (a - 2) * (q - 1) - a * a * ((m - 1) * b2) := by ring
+  rw [e, hb2]
+  ring
+
+-- Exact comparison with raw Kato (discarding N_tan, top reaction 2*m*B^2):
+-- gives a^2 - (m-1)a + 2m, which fails at m = 9 and touches d+1 = 4 with zero width at m = 10.
++ warped_lichnerowicz.cone_raw_kato_barrier_id (m q b2 a : ℝ) (hb2 : (m - 1) * b2 = q - 1) :
+    (m - 1) * (a * (q - 1 - a * b2) - 2 * m * b2) =
+      (0 - (q - 1)) * (a * a - (m - 1) * a + 2 * m)
+  have e : (m - 1) * (a * (q - 1 - a * b2) - 2 * m * b2) =
+      (m - 1) * a * (q - 1) - (a * a + 2 * m) * ((m - 1) * b2) := by ring
+  rw [e, hb2]
+  ring
+
+-- ---------------------------------------------------------------- 2. General 3x3 covariant Schur complement ----
+
+-- Pointwise bottom-right 2x2 rank-1 identity on any doubly warped metric:
+-- whenever rho = (p-1)(r/phi)^2 <= q-1 (i.e. phi/r >= A/B) and z >= 0, B_{2x2} <= (q-1) I_2.
++ warped_lichnerowicz.warped_covariant_bottom_block (p q sp sq z f rho x1 x2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q) :
+    (q - 1) * (x1 * x1 + x2 * x2) -
+      ((rho - p * z * f * f) * x1 * x1 - 2 * sp * sq * z * f * x1 * x2 + (q - 1 - q * z) * x2 * x2) =
+    (q - 1 - rho) * x1 * x1 + z * (sp * f * x1 + sq * x2) * (sp * f * x1 + sq * x2)
+  have e : z * (sp * f * x1 + sq * x2) * (sp * f * x1 + sq * x2) =
+      z * (sp * sp) * f * f * x1 * x1 + 2 * sp * sq * z * f * x1 * x2 + z * (sq * sq) * x2 * x2 := by ring
+  rw [e, hsp, hsq]
+  ring
+
+-- Full 3x3 exact Schur-complement identity for z * X^T [(q-1+E) I_3 - r^2(M - N_tan)] X
+-- substituting the exact radial curvature identity H_p = -z*(r f_r) + z*f*(1-f) + f*H_q.
+-- Both z*f*(1-f) and f*H_q cancel identically from the (x0, x1) cross term, leaving A_01 = sp * z^2 * (r f_r).
++ warped_lichnerowicz.warped_covariant_schur_id
+    (p q sp sq z f del1 hq rfr eps x0 x1 x2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q) :
+    z * (
+      ((q - 1 + eps) + (p * f * f + q) * z) * x0 * x0 +
+      (del1 + eps + p * z * f * f) * x1 * x1 +
+      (eps + q * z) * x2 * x2 -
+      2 * sp * ((0 - z * rfr + z * f * (1 - f) + f * hq) + z * f * f) * x0 * x1 -
+      2 * sq * (hq + z) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2) =
+      (z * (sp * f * x1 + sq * x2 - x0) - hq * x0) * (z * (sp * f * x1 + sq * x2 - x0) - hq * x0) +
+      z * eps * x2 * x2 +
+      z * del1 * x1 * x1 +
+      (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) * x0 * x0 +
+      2 * sp * z * z * rfr * x0 * x1 +
+      z * eps * x1 * x1
+  have e1 : (z * (sp * f * x1 + sq * x2 - x0) - hq * x0) * (z * (sp * f * x1 + sq * x2 - x0) - hq * x0) =
+      z * z * (sp * sp) * f * f * x1 * x1 + z * z * (sq * sq) * x2 * x2 +
+      2 * sp * sq * z * z * f * x1 * x2 -
+      2 * sp * z * (z + hq) * f * x0 * x1 -
+      2 * sq * z * (z + hq) * x0 * x2 +
+      (z + hq) * (z + hq) * x0 * x0 := by ring
+  rw [e1, hsp, hsq]
+  ring
+
+-- Division-free 3x3 matrix positivity criterion:
+-- if z > 0, eps > 0, del1 >= 0, and eps * [z*(q-1+eps+p*z*f^2+q*z) - (hq+z)^2] >= p * z^3 * rfr^2,
+-- then X^T [(q-1+eps)I_3 - r^2(M - N_tan)] X >= 0 for every X = (x0, x1, x2).
++ warped_lichnerowicz.warped_covariant_schur_nonneg
+    (p q sp sq z f del1 hq rfr eps x0 x1 x2 : ℝ)
+    (hsp : sp * sp = p) (hsq : sq * sq = q)
+    (hz : 0 < z) (heps : 0 < eps) (hdel : 0 ≤ del1)
+    (hschur : p * z * z * z * rfr * rfr ≤
+      eps * (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z))) :
+    0 ≤
+      ((q - 1 + eps) + (p * f * f + q) * z) * x0 * x0 +
+      (del1 + eps + p * z * f * f) * x1 * x1 +
+      (eps + q * z) * x2 * x2 -
+      2 * sp * ((0 - z * rfr + z * f * (1 - f) + f * hq) + z * f * f) * x0 * x1 -
+      2 * sq * (hq + z) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2
+  have hid := warped_lichnerowicz.warped_covariant_schur_id p q sp sq z f del1 hq rfr eps x0 x1 x2 hsp hsq
+  have hze : 0 < z * eps := by nlinarith
+  have h2x2 : 0 ≤ z * eps *
+      ((z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) * x0 * x0 +
+        2 * sp * z * z * rfr * x0 * x1 + z * eps * x1 * x1)
+    have hsq_id : z * eps *
+        ((z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) * x0 * x0 +
+          2 * sp * z * z * rfr * x0 * x1 + z * eps * x1 * x1) =
+        (z * eps * x1 + sp * z * z * rfr * x0) * (z * eps * x1 + sp * z * z * rfr * x0) +
+        z * (eps * (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) -
+          (sp * sp) * z * z * z * rfr * rfr) * x0 * x0 := by ring
+    rw [hsq_id, hsp]
+    have ht1 := warped_lichnerowicz.sq_nonneg (z * eps * x1 + sp * z * z * rfr * x0)
+    have ht2 : 0 ≤ eps * (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) -
+        p * z * z * z * rfr * rfr := by linarith
+    have ht3 : 0 ≤ z * (eps * (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) -
+        p * z * z * z * rfr * rfr) := by nlinarith
+    have ht4 := warped_lichnerowicz.sq_nonneg x0
+    nlinarith
+  have h2x2_div : 0 ≤ (z * (q - 1 + eps + p * z * f * f + q * z) - (hq + z) * (hq + z)) * x0 * x0 +
+      2 * sp * z * z * rfr * x0 * x1 + z * eps * x1 * x1 := by nlinarith
+  have h1 := warped_lichnerowicz.sq_nonneg (z * (sp * f * x1 + sq * x2 - x0) - hq * x0)
+  have hx2 : 0 ≤ x2 * x2 := warped_lichnerowicz.sq_nonneg x2
+  have hx1 : 0 ≤ x1 * x1 := warped_lichnerowicz.sq_nonneg x1
+  have h2 : 0 ≤ z * eps * x2 * x2 := by nlinarith
+  have hzd : 0 ≤ z * del1 := by nlinarith
+  have h3 : 0 ≤ z * del1 * x1 * x1 := by nlinarith
+  have hzq : 0 ≤ z * (
+      ((q - 1 + eps) + (p * f * f + q) * z) * x0 * x0 +
+      (del1 + eps + p * z * f * f) * x1 * x1 +
+      (eps + q * z) * x2 * x2 -
+      2 * sp * ((0 - z * rfr + z * f * (1 - f) + f * hq) + z * f * f) * x0 * x1 -
+      2 * sq * (hq + z) * x0 * x2 +
+      2 * sp * sq * z * f * x1 * x2) := by linarith
+  nlinarith
+
+-- ---------------------------------------------------------------- 3. Böhm Ricci-flat cap invariant Möbius lens ----
+
+-- Böhm cap constraint identity: D(f) = p(p-1)f^2 + 2pqf + q(q-1) satisfies
+-- D(f) - (q + p*f)*(q - 1 + p*f) = p*f*(1 - f).
++ warped_lichnerowicz.bohm_D_factor_id (p q f : ℝ) :
+    (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) - (q + p * f) * (q - 1 + p * f) =
+      p * f * (1 - f)
+  ring
+
+-- Lens separation Z_{-s}(f) - Z_1(f) > 0 on (0, 1):
+-- clearing (1 + gamma*f)*(q - 1 + p*f) with (q-1)*gamma = p-2 and (p+q-1)*s = 2 gives
+-- (q-1)*s*p*f*(1-f) > 0.
++ warped_lichnerowicz.bohm_lens_separation_id (p q s gam f : ℝ)
+    (hgam : (q - 1) * gam = p - 2) (hs : (p + q - 1) * s = 2) :
+    (q - 1) * ((1 - s * f) * (q - 1 + p * f) - (q - 1) * (1 + gam * f)) =
+      (q - 1) * s * p * f * (1 - f)
+  have e3 : (q - 1) * ((1 - s * f) * (q - 1 + p * f) - (q - 1) * (1 + gam * f)) -
+      (q - 1) * s * p * f * (1 - f) =
+      (q - 1) * f * ((p - (q - 1) * gam) - (p + q - 1) * s) := by ring
+  rw [hgam, hs] at e3
+  linarith
+
+-- Invariant Möbius upper boundary polynomial Phi_s(f) <= 0 on f in [0, 1]
+-- for all p, q >= 2 with m = p + q >= 9 and q >= p - 1:
+-- Phi_s(f) = -2*s*(q-1)*(1+gam*f)*(1-s*f) + (1-s)*(1 + q*s + (p-1)*s*f)
+-- is convex in f (coeff of f^2 is 2*s^2*(p-2) >= 0) with endpoints Phi_s(0) <= 0, Phi_s(1) <= 0.
++ warped_lichnerowicz.bohm_lens_phi_nonpos (p q s gam f : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hm : 9 ≤ p + q) (hqp : p - 1 ≤ q)
+    (hgam : (q - 1) * gam = p - 2) (hs : (p + q - 1) * s = 2)
+    (hf0 : 0 ≤ f) (hf1 : f ≤ 1) :
+    (0 - 2 * s * (q - 1) * (1 + gam * f) * (1 - s * f)) +
+      (1 - s) * (1 + q * s + (p - 1) * s * f) ≤ 0
+  have hconv :
+      ((0 - 2 * s * (q - 1) * (1 + gam * f) * (1 - s * f)) + (1 - s) * (1 + q * s + (p - 1) * s * f)) =
+      (1 - f) * ((0 - 2 * s * (q - 1)) + (1 - s) * (1 + q * s)) +
+      f * ((0 - 2 * s * (q - 1) * (1 + gam) * (1 - s)) + (1 - s) * (1 + q * s + (p - 1) * s)) -
+      2 * s * s * ((q - 1) * gam) * f * (1 - f) := by ring
+  rw [hconv, hgam]
+  have hs_pos : 0 < s := by nlinarith
+  have hs_le : s ≤ 1 / 4 := by nlinarith
+  have hphi0 : (0 - 2 * s * (q - 1)) + (1 - s) * (1 + q * s) ≤ 0
+    have e0'' : (0 - 2 * s * (q - 1)) + (1 - s) * (1 + q * s) = (1 + s) * (1 - q * s) := by ring
+    rw [e0'']
+    have h1mqs : (p + q - 1) * (1 - q * s) = (p + q - 1) - q * ((p + q - 1) * s) := by ring
+    rw [hs] at h1mqs
+    have h1mqs_le : 1 - q * s ≤ 0 := by nlinarith
+    nlinarith
+  have hphi1 : (0 - 2 * s * (q - 1) * (1 + gam) * (1 - s)) + (1 - s) * (1 + q * s + (p - 1) * s) ≤ 0
+    have e1 : (0 - 2 * s * (q - 1) * (1 + gam) * (1 - s)) + (1 - s) * (1 + q * s + (p - 1) * s) =
+        (1 - s) * (1 + (p + q - 1) * s - 2 * s * ((q - 1) + (q - 1) * gam)) := by ring
+    rw [e1, hgam, hs]
+    have e1' : 1 + 2 - 2 * s * (q - 1 + (p - 2)) = 3 - 2 * s * (p + q - 3) := by ring
+    rw [e1']
+    have h3 : (p + q - 1) * (3 - 2 * s * (p + q - 3)) =
+        3 * (p + q - 1) - 2 * ((p + q - 1) * s) * (p + q - 3) := by ring
+    rw [hs] at h3
+    have h3_le : 3 - 2 * s * (p + q - 3) ≤ 0 := by nlinarith
+    nlinarith
+  have hs2 : 0 ≤ s * s := warped_lichnerowicz.sq_nonneg s
+  have hc1 : 0 ≤ 2 * s * s * (p - 2) := by nlinarith
+  have hf1m : 0 ≤ f * (1 - f) := by nlinarith
+  have hcurv : 0 ≤ 2 * s * s * (p - 2) * f * (1 - f) := by nlinarith
+  have hterm0 : (1 - f) * ((0 - 2 * s * (q - 1)) + (1 - s) * (1 + q * s)) ≤ 0 := by nlinarith
+  have hterm1 : f * ((0 - 2 * s * (q - 1) * (1 + gam) * (1 - s)) + (1 - s) * (1 + q * s + (p - 1) * s)) ≤ 0 := by nlinarith
+  linarith
+
+-- Boundary case q = p - 1 second-order entry identity (division-free):
+-- z_cap(f) = 1 - (p/q)f + c2*f^2 + O(f^3) vs Z_{-1/q}(f) = 1 - (p/q)f + (p/q)f^2 + O(f^3)
+-- satisfies q*(q+3)*(q*c2 - p) = -p*(q-2) < 0 whenever q^2*(q+3)*c2 = p*(2p^2 - qp - q) and p = q + 1.
++ warped_lichnerowicz.bohm_lens_q_eq_pm1_entry (p q c2 : ℝ)
+    (hpq : p = q + 1)
+    (hode : q * q * (q + 3) * c2 = p * (2 * p * p - q * p - q)) :
+    q * (q + 3) * (q * c2 - p) = 0 - p * (q - 2)
+  have e : q * (q + 3) * (q * c2 - p) = q * q * (q + 3) * c2 - p * q * (q + 3) := by ring
+  rw [e, hode, hpq]
+  ring
+
+-- ---------------------------------------------------------------- 4. Böhm cap Q positivity on the lens ----
+
+-- Universal cubic margin for Q > 0 on the upper lens boundary Z_{-s}(f) for ALL m >= 9:
+--   81*(m-6)*(m-3)*(2m+1) - 256*(m+1)^2 > 0 for all m >= 9 (at m = 9: 27702 - 25600 = 2102 > 0).
++ warped_lichnerowicz.bohm_lens_upper_margin (m : ℝ) (hm : 9 ≤ m) :
+    0 < 81 * (m - 6) * (m - 3) * (2 * m + 1) - 256 * (m + 1) * (m + 1)
+  have e : 81 * (m - 6) * (m - 3) * (2 * m + 1) - 256 * (m + 1) * (m + 1) =
+      2102 + 11647 * (m - 9) + 2741 * (m - 9) * (m - 9) + 162 * (m - 9) * (m - 9) * (m - 9) := by ring
+  rw [e]
+  have hd : 0 ≤ m - 9 := by linarith
+  have hd2 : 0 ≤ (m - 9) * (m - 9) := warped_lichnerowicz.sq_nonneg (m - 9)
+  have hd3 : 0 ≤ (m - 9) * (m - 9) * (m - 9) := by nlinarith
+  linarith
+
+-- Lower lens boundary Z_1(f) margin for Q > 0 for ALL m >= 9:
+--   27*(3m + 2) - 32*(m + 1) = 49*m + 22 > 0.
++ warped_lichnerowicz.bohm_lens_lower_margin (m : ℝ) (hm : 9 ≤ m) :
+    0 < 27 * (3 * m + 2) - 32 * (m + 1)
+  linarith
+
+-- Exact strict concavity of Q(f, z) in z: writing Q(f, z) = c0 + c1*z + c2*z^2,
+-- the leading coefficient satisfies p * c2 = -(m+1) * D * (p*f^2 + q + D + 2*p*(p*f+q)*(1-f) + p^2*(1-f)^2) < 0.
++ warped_lichnerowicz.bohm_Q_concave_coeff (p q f : ℝ)
+    (hp : 2 ≤ p) (hq : 2 ≤ q) (hf0 : 0 ≤ f) (hf1 : f ≤ 1) :
+    0 < (p + q + 1) * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) *
+        (p * f * f + q + (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+          2 * p * (p * f + q) * (1 - f) + p * p * (1 - f) * (1 - f))
+  have h1 : 0 < p + q + 1 := by linarith
+  have hp0 : 0 < p := by linarith
+  have hpm1 : 0 < p - 1 := by linarith
+  have hq0 : 0 < q := by linarith
+  have hqm1 : 0 < q - 1 := by linarith
+  have h1mf : 0 ≤ 1 - f := by linarith
+  have hf2 : 0 ≤ f * f := warped_lichnerowicz.sq_nonneg f
+  have h1mf2 : 0 ≤ (1 - f) * (1 - f) := warped_lichnerowicz.sq_nonneg (1 - f)
+  have hp1 : 0 < p * (p - 1) := warped_lichnerowicz.mul_pos p (p - 1) hp0 hpm1
+  have hp1f2 : 0 ≤ p * (p - 1) * (f * f) := warped_lichnerowicz.mul_nonneg (p * (p - 1)) (f * f) (by linarith) hf2
+  have hp1f2' : 0 ≤ p * (p - 1) * f * f := by
+    have e : p * (p - 1) * f * f = p * (p - 1) * (f * f) := by ring
+    linarith
+  have h2pq : 0 < (2 * p) * q := warped_lichnerowicz.mul_pos (2 * p) q (by linarith) hq0
+  have h2pqf : 0 ≤ ((2 * p) * q) * f := warped_lichnerowicz.mul_nonneg ((2 * p) * q) f (by linarith) hf0
+  have h2pqf' : 0 ≤ 2 * p * q * f := by
+    have e : 2 * p * q * f = ((2 * p) * q) * f := by ring
+    linarith
+  have hq1 : 0 < q * (q - 1) := warped_lichnerowicz.mul_pos q (q - 1) hq0 hqm1
+  have h2 : 0 < p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1) := by linarith
+  have hpf2 : 0 ≤ p * (f * f) := warped_lichnerowicz.mul_nonneg p (f * f) (by linarith) hf2
+  have hpf2' : 0 ≤ p * f * f := by
+    have e : p * f * f = p * (f * f) := by ring
+    linarith
+  have hpf : 0 ≤ p * f := warped_lichnerowicz.mul_nonneg p f (by linarith) hf0
+  have h2pfq : 0 < (2 * p) * (p * f + q) := warped_lichnerowicz.mul_pos (2 * p) (p * f + q) (by linarith) (by linarith)
+  have hcross : 0 ≤ ((2 * p) * (p * f + q)) * (1 - f) := warped_lichnerowicz.mul_nonneg ((2 * p) * (p * f + q)) (1 - f) (by linarith) h1mf
+  have hcross' : 0 ≤ 2 * p * (p * f + q) * (1 - f) := by
+    have e : 2 * p * (p * f + q) * (1 - f) = ((2 * p) * (p * f + q)) * (1 - f) := by ring
+    linarith
+  have hp2 : 0 < p * p := warped_lichnerowicz.mul_pos p p hp0 hp0
+  have hpp1mf : 0 ≤ (p * p) * ((1 - f) * (1 - f)) := warped_lichnerowicz.mul_nonneg (p * p) ((1 - f) * (1 - f)) (by linarith) h1mf2
+  have hpp1mf' : 0 ≤ p * p * (1 - f) * (1 - f) := by
+    have e : p * p * (1 - f) * (1 - f) = (p * p) * ((1 - f) * (1 - f)) := by ring
+    linarith
+  have h3 : 0 < p * f * f + q + (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) +
+      2 * p * (p * f + q) * (1 - f) + p * p * (1 - f) * (1 - f) := by linarith
+  have h12 : 0 < (p + q + 1) * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) := warped_lichnerowicz.mul_pos (p + q + 1) (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) h1 h2
+  exact warped_lichnerowicz.mul_pos ((p + q + 1) * (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1))) (p * f * f + q + (p * (p - 1) * f * f + 2 * p * q * f + q * (q - 1)) + 2 * p * (p * f + q) * (1 - f) + p * p * (1 - f) * (1 - f)) h12 h3
+
+-- ---------------------------------------------------------------- 5. Coupled Bernstein Hessian completion ----
+
+-- Exact rational-weight identity: for phi(s) = c / (A - s^2), clearing (A - s^2)^4 gives
+--   d^4 * (phi'' * phi - 2 * (phi')^2) = 2*c^2*(A + 3*s^2) - 8*c^2*s^2 = 2*c^2*(A - s^2).
++ warped_lichnerowicz.bernstein_inv_weight_id (c A s : ℝ) :
+    2 * c * (A + 3 * s * s) * c - 2 * (2 * c * s) * (2 * c * s) = 2 * c * c * (A - s * s)
+  ring
+
+-- Exact division-free completion of squares over H_xx and f_xx for coupled Bernstein functional Q = P + R:
+--   -2*z*phi1*Hxx^2 + 4*B_H*Hxx <= 2*B_H^2 / (z*phi1)   (cleared by z*phi1 > 0)
++ warped_lichnerowicz.bernstein_hessian_complete_sq (z phi B uxx : ℝ) (hz : 0 < z) (hphi : 0 < phi) :
+    z * phi * ((0 - 2 * z * phi * uxx * uxx) + 4 * B * uxx) ≤ 2 * B * B
+  have e : 2 * B * B - z * phi * ((0 - 2 * z * phi * uxx * uxx) + 4 * B * uxx) =
+      2 * ((z * phi * uxx - B) * (z * phi * uxx - B)) := by ring
+  have hsq := warped_lichnerowicz.sq_nonneg (z * phi * uxx - B)
+  linarith

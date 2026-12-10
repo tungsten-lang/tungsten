@@ -1,0 +1,598 @@
+-- Allen–Cahn, Simons-cone, diffuse-stability, and saddle-barrier algebraic cores.
+-- Staged for `bits/tungsten-satori/prelude/allen_cahn.sat` (Family 375 Round 1, 2026-12-10).
+-- Zero imports, zero custom axioms, 100% division-free polynomial & real-order proofs.
+-- All 30 theorems (+ 2 helper definitions) are prefixed `allen_cahn.`.
+
+-- ---------------------------------------------------------------- 1. Core heteroclinic & double-well identities ----
+
++ allen_cahn.heteroclinic_ode (c g gp gpp : ℝ)
+    (hc : 2 * c * c = 1)
+    (h1 : gp = c * (1 - g * g))
+    (h2 : gpp = 0 - 2 * c * g * gp) :
+    gpp = g * g * g - g
+  rw [h2, h1]
+  have e : 0 - 2 * c * g * (c * (1 - g * g)) = (2 * c * c) * (g * g * g - g) := by ring
+  rw [e, hc]
+  ring
+
++ allen_cahn.equipartition (c g gp : ℝ)
+    (hc : 2 * c * c = 1)
+    (h1 : gp = c * (1 - g * g)) :
+    2 * (gp * gp) = (1 - g * g) * (1 - g * g)
+  rw [h1]
+  have e : 2 * (c * (1 - g * g) * (c * (1 - g * g))) = (2 * c * c) * ((1 - g * g) * (1 - g * g)) := by ring
+  rw [e, hc]
+  ring
+
++ allen_cahn.modica_energy_decomposition (u q gsq psq D : ℝ)
+    (hq : q = 1 - u * u)
+    (hg : 2 * gsq = q * q * psq)
+    (hD : D = 1 - psq) :
+    (q * q - 2 * gsq = q * q * D) ∧
+    (2 * gsq + q * q = q * q * (2 - D))
+  have h1 : q * q - 2 * gsq = q * q * D
+    rw [hg, hD]
+    ring
+  have h2 : 2 * gsq + q * q = q * q * (2 - D)
+    rw [hg, hD]
+    ring
+  exact ⟨h1, h2⟩
+
++ allen_cahn.concave_potential_stability_identity (phi phip phipp wpp lap_phi psq D : ℝ)
+    (hwpp : wpp = phip * phip + phi * phipp)
+    (hlap : lap_phi = phipp * phi * phi * psq + phip * phip * phi)
+    (hD : D = 1 - psq) :
+    (0 - lap_phi) + wpp * phi = phi * phi * phipp * D
+  rw [hwpp, hlap, hD]
+  ring
+
++ allen_cahn.sine_gordon_vlim_const (s c phi phip phipp : ℝ)
+    (htrig : s * s + c * c = 1)
+    (hphi : phi = 2 * s)
+    (hphip : phip = c)
+    (hphipp : 4 * phipp = 0 - phi) :
+    phip * phip - phi * phipp = 1
+  have h4 : 4 * (phip * phip - phi * phipp) = 4 * (phip * phip) - phi * (4 * phipp) := by ring
+  rw [hphip, hphipp, hphi] at h4
+  have e : 4 * (c * c) - 2 * s * (0 - 2 * s) = 4 * (s * s + c * c) := by ring
+  rw [e, htrig] at h4
+  rw [hphip, hphi]
+  linarith
+
+-- General concave-Φ source identity for w = Φ(1 - p·n0):
+--   (-Δ + V_lim) w = Φ²(-Φ'')(P - 2c + 1) = Φ²(-Φ'')|p - n0|² ≥ 0.
++ allen_cahn.concave_w_identity (phi phipp P c w : ℝ)
+    (hw : w = phi * (1 - c)) :
+    (phi * phi * phipp * (1 - P) =
+      2 * phi * phipp * w - phi * phi * phipp * (P - 2 * c + 1)) ∧
+    (phi * phi * phipp * (1 - P) - 2 * phi * phipp * w =
+      phi * phi * (0 - phipp) * (P - 2 * c + 1))
+  have h1 :
+      phi * phi * phipp * (1 - P) =
+      2 * phi * phipp * w - phi * phi * phipp * (P - 2 * c + 1)
+    rw [hw]
+    ring
+  have h2 :
+      phi * phi * phipp * (1 - P) - 2 * phi * phipp * w =
+      phi * phi * (0 - phipp) * (P - 2 * c + 1)
+    rw [hw]
+    ring
+  exact ⟨h1, h2⟩
+
+-- Exact nonnegative-source form of eq:L6 (quartic and Sine-Gordon cleared by 4).
++ allen_cahn.eq_L6_nonnegative_source (q phi P c D wq wsg dsq : ℝ)
+    (hD : D = 1 - P)
+    (hwq : wq = q * (1 - c))
+    (hwsg : wsg = phi * (1 - c))
+    (hdsq : dsq = P - 2 * c + 1)
+    (hq : 0 ≤ q)
+    (hphi : 0 ≤ phi)
+    (hd : 0 ≤ dsq) :
+    (2 * wq - q * D = q * dsq) ∧
+    (3 * q * wq - q * q * D = q * wq + q * q * dsq) ∧
+    (2 * phi * phi * wsg - phi * phi * phi * D = phi * phi * phi * dsq) ∧
+    (0 ≤ q * q * dsq) ∧
+    (0 ≤ phi * phi * phi * dsq)
+  have h1 : 2 * wq - q * D = q * dsq
+    rw [hwq, hD, hdsq]
+    ring
+  have h2 : 3 * q * wq - q * q * D = q * wq + q * q * dsq
+    rw [hwq, hD, hdsq]
+    ring
+  have h3 : 2 * phi * phi * wsg - phi * phi * phi * D = phi * phi * phi * dsq
+    rw [hwsg, hD, hdsq]
+    ring
+  have hq2 : 0 ≤ q * q := by nlinarith
+  have h4 : 0 ≤ q * q * dsq := mul_nonneg.real (q * q) dsq hq2 hd
+  have hphi2 : 0 ≤ phi * phi := by nlinarith
+  have hphi3 : 0 ≤ phi * phi * phi := mul_nonneg.real (phi * phi) phi hphi2 hphi
+  have h5 : 0 ≤ phi * phi * phi * dsq := mul_nonneg.real (phi * phi * phi) dsq hphi3 hd
+  exact ⟨h1, h2, h3, h4, h5⟩
+
+-- Exact ODE for f_a(y) = e^{ay}(a - tanh y): f'' + 2 sech²(y) f - a² f = 0.
++ allen_cahn.f2_plus_ode_identity (a E Ep Epp t tp tpp s f fp fpp : ℝ)
+    (hEp : Ep = a * E)
+    (hEpp : Epp = a * Ep)
+    (htp : tp = s)
+    (htpp : tpp = 0 - 2 * t * s)
+    (hf : f = E * (a - t))
+    (hfp : fp = Ep * (a - t) - E * tp)
+    (hfpp : fpp = Epp * (a - t) - 2 * Ep * tp - E * tpp) :
+    (fp = E * (a * a - a * t - s)) ∧
+    (fpp + 2 * s * f - a * a * f = 0)
+  have h1 : fp = E * (a * a - a * t - s)
+    rw [hfp, hEp, htp]
+    ring
+  have h2 : fpp + 2 * s * f - a * a * f = 0
+    rw [hfpp, hEpp, hEp, htp, htpp, hf]
+    ring
+  exact ⟨h1, h2⟩
+
+-- Hyperbolic quadruple-angle cosh⁴ identity and Wronskian reduction of order for w_odd = G u.
++ allen_cahn.w_odd_wronskian_identity
+    (ch sh c2 s2 c4 G Gp Gpp u up upp k w wp wpp : ℝ)
+    (hhyp : ch * ch - sh * sh = 1)
+    (hc2 : c2 = ch * ch + sh * sh)
+    (hs2 : s2 = 2 * sh * ch)
+    (hc4 : c4 = c2 * c2 + s2 * s2)
+    (hGpp : Gpp = (2 - 3 * G) * G)
+    (hup : G * G * up = k)
+    (hred : 2 * Gp * up + G * upp = 0)
+    (hw : w = G * u)
+    (hwp : wp = Gp * u + G * up)
+    (hwpp : wpp = Gpp * u + 2 * Gp * up + G * upp) :
+    (c4 + 4 * c2 + 3 = 8 * (ch * ch * ch * ch)) ∧
+    (wpp = (2 - 3 * G) * w) ∧
+    (G * wp - Gp * w = k)
+  have h1 : c4 + 4 * c2 + 3 = 8 * (ch * ch * ch * ch)
+    have hsh : sh * sh = ch * ch - 1 := by linarith
+    have ec2 : c2 = 2 * (ch * ch) - 1
+      rw [hc2, hsh]
+      ring
+    have es2 : s2 * s2 = 4 * (ch * ch) * (ch * ch - 1)
+      have ea : s2 * s2 = 4 * (ch * ch) * (sh * sh)
+        rw [hs2]
+        ring
+      rw [hsh] at ea
+      exact ea
+    have ec4 : c4 = 8 * (ch * ch * ch * ch) - 8 * (ch * ch) + 1
+      rw [hc4, ec2, es2]
+      ring
+    rw [ec4, ec2]
+    ring
+  have h2 : wpp = (2 - 3 * G) * w
+    rw [hwpp, hGpp, hw]
+    have e : (2 - 3 * G) * G * u + 2 * Gp * up + G * upp =
+        (2 - 3 * G) * (G * u) + (2 * Gp * up + G * upp) := by ring
+    rw [e, hred]
+    ring
+  have h3 : G * wp - Gp * w = k
+    rw [hwp, hw]
+    have e : G * (Gp * u + G * up) - Gp * (G * u) = G * G * up := by ring
+    rw [e, hup]
+  exact ⟨h1, h2, h3⟩
+
+-- Exact Toda mass integral ∫₀¹ (3t² - 2t³) dt = 1/2 (cleared by 2: F(t) = 2t³ - t⁴), yielding 48 = 16·3.
+-> allen_cahn.toda_antideriv (t : ℝ) : ℝ := 2 * t * t * t - t * t * t * t
+
++ allen_cahn.toda_mass_integral (t th s e2y sigma s2 : ℝ)
+    (hth : th = 2 * t - 1)
+    (hs : s = 1 - th * th)
+    (he : e2y * (1 - t) = t)
+    (hsig : 3 * sigma = 4 * s2) :
+    (2 * s * (e2y * (1 - t)) * (2 - th) = 8 * t * t * (3 - 2 * t) * (1 - t)) ∧
+    (allen_cahn.toda_antideriv 1 - allen_cahn.toda_antideriv 0 = 1) ∧
+    (48 * sigma = 16 * (4 * s2))
+  have h1 : 2 * s * (e2y * (1 - t)) * (2 - th) = 8 * t * t * (3 - 2 * t) * (1 - t)
+    rw [he, hs, hth]
+    ring
+  have h2 : allen_cahn.toda_antideriv 1 - allen_cahn.toda_antideriv 0 = 1
+    unfold allen_cahn.toda_antideriv
+    norm_num
+  have h3 : 48 * sigma = 16 * (4 * s2)
+    have e : 48 * sigma = 16 * (3 * sigma) := by ring
+    rw [e, hsig]
+  exact ⟨h1, h2, h3⟩
+
+-- ---------------------------------------------------------------- 2. Diffuse & Sine-Gordon tangent bounds ----
+
+-- Convexity of M at a = 2 with M(2) = 2, M'(2) = 3/2 (cleared: 3a - 2 ≤ 2M) implies 4(a² - 1) ≤ 3aM on [1, 2].
++ allen_cahn.diffuse_tangent_bound (a M : ℝ)
+    (ha1 : 1 ≤ a)
+    (ha2 : a ≤ 2)
+    (hconv : 3 * a - 2 ≤ 2 * M) :
+    (3 * a * (3 * a - 2) - 8 * (a * a - 1) = (a - 2) * (a - 4)) ∧
+    (4 * (a * a - 1) ≤ 3 * a * M)
+  have h1 : 3 * a * (3 * a - 2) - 8 * (a * a - 1) = (a - 2) * (a - 4) := by ring
+  have h2 : 4 * (a * a - 1) ≤ 3 * a * M
+    have hdiff : 0 ≤ 2 * M - (3 * a - 2) := by linarith
+    have ha0 : 0 ≤ 3 * a := by linarith
+    have hp1 : 0 ≤ (3 * a) * (2 * M - (3 * a - 2)) := mul_nonneg.real (3 * a) (2 * M - (3 * a - 2)) ha0 hdiff
+    have hp2 : 0 ≤ (2 - a) * (4 - a) := mul_nonneg.real (2 - a) (4 - a) (by linarith) (by linarith)
+    have e :
+        2 * (3 * a * M - 4 * (a * a - 1)) =
+        (3 * a) * (2 * M - (3 * a - 2)) + (2 - a) * (4 - a) := by ring
+    linarith
+  exact ⟨h1, h2⟩
+
+-- Convexity of J_∞ at a = 1 with J_∞(1) = 2, J_∞'(1) = 1 (a + 1 ≤ J) implies 2a ≤ J on [0, 1].
++ allen_cahn.sine_gordon_tangent_bound (a J : ℝ)
+    (ha0 : 0 ≤ a)
+    (ha1 : a ≤ 1)
+    (hconv : a + 1 ≤ J) :
+    ((a + 1) - 2 * a = 1 - a) ∧
+    (2 * a ≤ J)
+  have h1 : (a + 1) - 2 * a = 1 - a := by ring
+  have h2 : 2 * a ≤ J := by linarith
+  exact ⟨h1, h2⟩
+
+-- ---------------------------------------------------------------- 3. Simons cone & reach/growth algebra ----
+
++ allen_cahn.simons_cone_curvature_split_invariant (p q : ℝ) :
+    (p - 1) * (p - 1) * (q - 1) + (q - 1) * (q - 1) * (p - 1) =
+    (p - 1) * (q - 1) * (p + q - 2)
+  ring
+
+-> allen_cahn.indicial (n α : ℝ) : ℝ := α * (α - 1) + (n - 2) * α + (n - 2)
+
++ allen_cahn.indicial_square (n α : ℝ) :
+    4 * allen_cahn.indicial n α =
+    (2 * α + n - 3) * (2 * α + n - 3) - (n * n - 10 * n + 17)
+  unfold allen_cahn.indicial
+  ring
+
++ allen_cahn.cone_disc_ge8 (n : ℝ) (hn : 8 ≤ n) :
+    0 < n * n - 10 * n + 17
+  have m := mul_nonneg.real (n - 8) (n - 2) (by linarith) (by linarith)
+  have e : (n - 8) * (n - 2) = n * n - 10 * n + 16 := by ring
+  linarith
+
+-- Lem 7.6 Poisson exponent: 8θ² > 1 implies √(2(1 + θ²)) < 1 + θ√2.
++ allen_cahn.poisson_exponent_negative (s2 r θ : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
+    (hr_pos : 0 < r) (hr : r * r = 2 * (1 + θ * θ))
+    (hθ_pos : 0 < θ) (h8 : 1 < 8 * (θ * θ)) :
+    r < 1 + θ * s2
+  have h2ts_pos : 0 < 2 * θ * s2 := mul_pos.real (2 * θ) s2 (by linarith) hs2_pos
+  have h2ts_gt1 : 1 < 2 * θ * s2
+    by_contra hc
+    have hle : 0 ≤ 1 - 2 * θ * s2 := by linarith
+    have hsum : 0 < 1 + 2 * θ * s2 := by linarith
+    have hm : 0 ≤ (1 - 2 * θ * s2) * (1 + 2 * θ * s2) :=
+      mul_nonneg.real (1 - 2 * θ * s2) (1 + 2 * θ * s2) hle (by linarith)
+    have e : (1 - 2 * θ * s2) * (1 + 2 * θ * s2) = 1 - 4 * (θ * θ) * (s2 * s2) := by ring
+    rw [e, hs2] at hm
+    have e2 : 1 - 4 * (θ * θ) * 2 = 1 - 8 * (θ * θ) := by ring
+    linarith
+  have hsq_gap : r * r < (1 + θ * s2) * (1 + θ * s2)
+    have e : (1 + θ * s2) * (1 + θ * s2) = 1 + 2 * θ * s2 + (θ * θ) * (s2 * s2) := by ring
+    rw [hs2] at e
+    have e2 : 1 + 2 * θ * s2 + (θ * θ) * 2 - 2 * (1 + θ * θ) = 2 * θ * s2 - 1 := by ring
+    linarith
+  have hrhs_pos : 0 < 1 + θ * s2 := by linarith
+  by_contra hc
+  have hgap : 0 ≤ r - (1 + θ * s2) := by linarith
+  have hsum : 0 < r + (1 + θ * s2) := by linarith
+  have hm : 0 ≤ (r - (1 + θ * s2)) * (r + (1 + θ * s2)) :=
+    mul_nonneg.real (r - (1 + θ * s2)) (r + (1 + θ * s2)) hgap (by linarith)
+  have e : (r - (1 + θ * s2)) * (r + (1 + θ * s2)) = r * r - (1 + θ * s2) * (1 + θ * s2) := by ring
+  rw [e] at hm
+  linarith
+
+-- §9 Lem 9.3 Claim 3 variance-cancellation identity.
++ allen_cahn.gluing_variance_cancellation (a0 b A B : ℝ)
+    (hunit : a0 * a0 + b * b = 1) :
+    ((A * b * b + B * a0 * a0) * (A * a0 * a0 + B * b * b) - A * B =
+      a0 * a0 * b * b * ((A - B) * (A - B))) ∧
+    (0 ≤ (A * b * b + B * a0 * a0) * (A * a0 * a0 + B * b * b) - A * B)
+  have hid :
+      (A * b * b + B * a0 * a0) * (A * a0 * a0 + B * b * b) -
+      A * B * ((a0 * a0 + b * b) * (a0 * a0 + b * b)) =
+      a0 * a0 * b * b * ((A - B) * (A - B)) := by ring
+  rw [hunit] at hid
+  have e1 : A * B * (1 * 1) = A * B := by ring
+  rw [e1] at hid
+  have hsq1 : 0 ≤ (a0 * b) * (a0 * b) := by nlinarith
+  have hsq2 : 0 ≤ (A - B) * (A - B) := by nlinarith
+  have hprod : 0 ≤ ((a0 * b) * (a0 * b)) * ((A - B) * (A - B)) :=
+    mul_nonneg.real ((a0 * b) * (a0 * b)) ((A - B) * (A - B)) hsq1 hsq2
+  have e2 : ((a0 * b) * (a0 * b)) * ((A - B) * (A - B)) =
+      a0 * a0 * b * b * ((A - B) * (A - B)) := by ring
+  have hnn : 0 ≤ (A * b * b + B * a0 * a0) * (A * a0 * a0 + B * b * b) - A * B := by linarith
+  exact ⟨hid, hnn⟩
+
++ allen_cahn.unmodified_reach_gradient_coeff (x : ℝ)
+    (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    0 ≤ 2 * (1 + x) - 2 ∧ 2 * (1 + x) - 2 ≤ 1 + x
+  constructor
+  · linarith
+  · linarith
+
+-- Neon's 3-line variational sharpness core for §9 Lem 9.4 (A > 3/4 unbeatable under (M6)).
++ allen_cahn.multiplier_tangent_sharpness (A Q v : ℝ)
+    (hQ : Q ≤ A) (hv : 0 ≤ v) :
+    ((2 * Q * v - v * v) + 2 * A * (v - 2 * A) =
+      (0 - 2 * (A - Q) * v) - (v - 2 * A) * (v - 2 * A)) ∧
+    ((2 * Q * v - v * v) + 2 * A * (v - 2 * A) ≤ 0)
+  have h1 :
+      (2 * Q * v - v * v) + 2 * A * (v - 2 * A) =
+      (0 - 2 * (A - Q) * v) - (v - 2 * A) * (v - 2 * A) := by ring
+  have hlin : 0 ≤ (A - Q) * v := mul_nonneg.real (A - Q) v (by linarith) hv
+  have hsq : 0 ≤ (v - 2 * A) * (v - 2 * A) := by nlinarith
+  have h2 : (2 * Q * v - v * v) + 2 * A * (v - 2 * A) ≤ 0 := by linarith
+  exact ⟨h1, h2⟩
+
+-- §9 Lem 9.4 bridge constants (repaired per Fable §3.1) + growth-margin integers + multiplicity-2 failure.
++ allen_cahn.growth_bridge_constant :
+    ((153 : ℝ) * 153 < 77 * 305) ∧
+    ((1001 : ℝ) * 23409 < 23485000) ∧
+    ((30130000 : ℝ) < 999 * (35936 - 5000)) ∧
+    ((22000 : ℝ) < 49950 - 27027) ∧
+    (4 * (30500 : ℝ) < 4 * (153 * 153) + 30500)
+  have h1 : (153 : ℝ) * 153 < 77 * 305
+    have el : (153 : ℝ) * 153 = 23409 := by ring
+    have er : (77 : ℝ) * 305 = 23485 := by ring
+    linarith
+  have h2 : (1001 : ℝ) * 23409 < 23485000
+    have el : (1001 : ℝ) * 23409 = 23432409 := by ring
+    linarith
+  have h3 : (30130000 : ℝ) < 999 * (35936 - 5000)
+    have er : (999 : ℝ) * (35936 - 5000) = 30905064 := by ring
+    linarith
+  have h4 : (22000 : ℝ) < 49950 - 27027 := by linarith
+  have h5 : 4 * (30500 : ℝ) < 4 * (153 * 153) + 30500
+    have el : 4 * (30500 : ℝ) = 122000 := by ring
+    have er : 4 * ((153 : ℝ) * 153) + 30500 = 124136 := by ring
+    linarith
+  exact ⟨h1, h2, h3, h4, h5⟩
+
+-- ---------------------------------------------------------------- 4. Radial switching & dimension ceilings ----
+
++ allen_cahn.switching_cubic_sos (x : ℝ) (hx : 3 * x ≤ 4) :
+    (4 - 27 * x * (1 - x) * (1 - x) = (1 - 3 * x) * (1 - 3 * x) * (4 - 3 * x)) ∧
+    (0 ≤ 4 - 27 * x * (1 - x) * (1 - x))
+  have h1 : 4 - 27 * x * (1 - x) * (1 - x) = (1 - 3 * x) * (1 - 3 * x) * (4 - 3 * x) := by ring
+  have hsq : 0 ≤ (1 - 3 * x) * (1 - 3 * x) := by nlinarith
+  have hlin : 0 ≤ 4 - 3 * x := by linarith
+  have hnn : 0 ≤ (1 - 3 * x) * (1 - 3 * x) * (4 - 3 * x) :=
+    mul_nonneg.real ((1 - 3 * x) * (1 - 3 * x)) (4 - 3 * x) hsq hlin
+  have h2 : 0 ≤ 4 - 27 * x * (1 - x) * (1 - x) := by linarith
+  exact ⟨h1, h2⟩
+
+-- Exact two-sided switching SOS bound (cleared by 32):
+--   M(1 + x) - x(1 - x)² = (x - x0)²((7 - √17)/2 - x) ≥ 0 on [0, 1],
+--   where M = (71 - 17√17)/8 (so C_sw = M/2 = (71 - 17√17)/16) and x0 = (√17 - 3)/4.
++ allen_cahn.two_sided_switching_sos (s17 x : ℝ)
+    (hs17_pos : 0 < s17) (hs17 : s17 * s17 = 17)
+    (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    (4 * (71 - 17 * s17) * (1 + x) - 32 * x * (1 - x) * (1 - x) =
+      (4 * x + 3 - s17) * (4 * x + 3 - s17) * (7 - s17 - 2 * x)) ∧
+    (8 * x * (1 - x) * (1 - x) ≤ (71 - 17 * s17) * (1 + x))
+  have h1 :
+      4 * (71 - 17 * s17) * (1 + x) - 32 * x * (1 - x) * (1 - x) =
+      (4 * x + 3 - s17) * (4 * x + 3 - s17) * (7 - s17 - 2 * x)
+    have hid :
+        4 * (71 - 17 * s17) * (1 + x) - 32 * x * (1 - x) * (1 - x) -
+        (4 * x + 3 - s17) * (4 * x + 3 - s17) * (7 - s17 - 2 * x) =
+        (s17 * s17 - 17) * (s17 - 13 - 6 * x) := by ring
+    rw [hs17] at hid
+    have ez : ((17 : ℝ) - 17) * (s17 - 13 - 6 * x) = 0 := by ring
+    linarith
+  have hs17_lt5 : s17 < 5
+    by_contra hc
+    have hgap : 0 ≤ s17 - 5 := by linarith
+    have hsum : 0 < s17 + 5 := by linarith
+    have hm : 0 ≤ (s17 - 5) * (s17 + 5) :=
+      mul_nonneg.real (s17 - 5) (s17 + 5) hgap (by linarith)
+    have e : (s17 - 5) * (s17 + 5) = s17 * s17 - 25 := by ring
+    rw [e, hs17] at hm
+    linarith
+  have hsq : 0 ≤ (4 * x + 3 - s17) * (4 * x + 3 - s17) := by nlinarith
+  have hfac : 0 ≤ 7 - s17 - 2 * x := by linarith
+  have hnn : 0 ≤ (4 * x + 3 - s17) * (4 * x + 3 - s17) * (7 - s17 - 2 * x) :=
+    mul_nonneg.real ((4 * x + 3 - s17) * (4 * x + 3 - s17)) (7 - s17 - 2 * x) hsq hfac
+  have h2 : 8 * x * (1 - x) * (1 - x) ≤ (71 - 17 * s17) * (1 + x) := by linarith
+  exact ⟨h1, h2⟩
+
+-- All three valid §10 sharp dimension ceilings (32 -> 22/3, 48 1-sided -> 68/9, 48 2-sided -> (51√17 - 149)/8).
+-- Note: m = 7 passes all three; m = 8 closes under all three.
++ allen_cahn.radial_test_sharp_dimension_limit (m th1 th2 th3 s17 : ℝ)
+    (h1 : 9 * th1 = 8)
+    (h2 : 27 * th2 = 25)
+    (h3 : 16 * th3 = 17 * s17 - 55)
+    (hs17_pos : 0 < s17) (hs17 : s17 * s17 = 17) :
+    (m < 2 + 6 * th1 ↔ 3 * m < 22) ∧
+    (m < 2 + 6 * th2 ↔ 9 * m < 68) ∧
+    (m < 2 + 6 * th3 ↔ 8 * m < 51 * s17 - 149) ∧
+    ((3 : ℝ) * 7 < 22 ∧ (9 : ℝ) * 7 < 68 ∧ 8 * 7 < 51 * s17 - 149) ∧
+    ((22 : ℝ) < 3 * 8 ∧ (68 : ℝ) < 9 * 8 ∧ 51 * s17 - 149 < 8 * 8)
+  have hc1 : m < 2 + 6 * th1 ↔ 3 * m < 22
+    constructor
+    · intro hlt
+      linarith
+    · intro hlt
+      linarith
+  have hc2 : m < 2 + 6 * th2 ↔ 9 * m < 68
+    constructor
+    · intro hlt
+      linarith
+    · intro hlt
+      linarith
+  have hc3 : m < 2 + 6 * th3 ↔ 8 * m < 51 * s17 - 149
+    constructor
+    · intro hlt
+      linarith
+    · intro hlt
+      linarith
+  have hlo : 205 < 51 * s17
+    have hsum : 0 < 51 * s17 + 205 := by linarith
+    have e : (51 * s17 - 205) * (51 * s17 + 205) = 2601 * (s17 * s17) - 42025 := by ring
+    rw [hs17] at e
+    have ev : (2601 : ℝ) * 17 - 42025 = 2192 := by ring
+    by_contra hc
+    have hle : 0 ≤ 205 - 51 * s17 := by linarith
+    have hm : 0 ≤ (205 - 51 * s17) * (51 * s17 + 205) :=
+      mul_nonneg.real (205 - 51 * s17) (51 * s17 + 205) hle (by linarith)
+    have en : (205 - 51 * s17) * (51 * s17 + 205) = 0 - (51 * s17 - 205) * (51 * s17 + 205) := by ring
+    linarith
+  have hhi : 51 * s17 < 213
+    have hsum : 0 < 213 + 51 * s17 := by linarith
+    have e : (213 - 51 * s17) * (213 + 51 * s17) = 45369 - 2601 * (s17 * s17) := by ring
+    rw [hs17] at e
+    have ev : (45369 : ℝ) - 2601 * 17 = 1152 := by ring
+    by_contra hc
+    have hle : 0 ≤ 51 * s17 - 213 := by linarith
+    have hm : 0 ≤ (51 * s17 - 213) * (213 + 51 * s17) :=
+      mul_nonneg.real (51 * s17 - 213) (213 + 51 * s17) hle (by linarith)
+    have en : (51 * s17 - 213) * (213 + 51 * s17) = 0 - (213 - 51 * s17) * (213 + 51 * s17) := by ring
+    linarith
+  have e37 : (3 : ℝ) * 7 = 21 := by ring
+  have e97 : (9 : ℝ) * 7 = 63 := by ring
+  have e87 : (8 : ℝ) * 7 = 56 := by ring
+  have e38 : (3 : ℝ) * 8 = 24 := by ring
+  have e98 : (9 : ℝ) * 8 = 72 := by ring
+  have e88 : (8 : ℝ) * 8 = 64 := by ring
+  have hm7 : (3 : ℝ) * 7 < 22 ∧ (9 : ℝ) * 7 < 68 ∧ 8 * 7 < 51 * s17 - 149
+    exact ⟨by linarith, by linarith, by linarith⟩
+  have hm8 : (22 : ℝ) < 3 * 8 ∧ (68 : ℝ) < 9 * 8 ∧ 51 * s17 - 149 < 8 * 8
+    exact ⟨by linarith, by linarith, by linarith⟩
+  exact ⟨hc1, hc2, hc3, hm7, hm8⟩
+
+-- Verbatim §10 coefficient comparisons at m = 6 ((q_*, c) = (2.2, 0.87), γ_eff = 0.835).
++ allen_cahn.radial_coefficient_comparison_m6 :
+    ((895 : ℝ) < 998 - 100) ∧
+    ((73 : ℝ) * 1005 * 10 < 820 * 895) ∧
+    ((835 : ℝ) * 103 * 33 < 4 * 720000) ∧
+    ((835 : ℝ) * 4 < 3440) ∧
+    ((50000 : ℝ) < 240000 - 835 * 8 * 22)
+  have h1 : (895 : ℝ) < 998 - 100 := by linarith
+  have h2 : (73 : ℝ) * 1005 * 10 < 820 * 895
+    have el : (73 : ℝ) * 1005 * 10 = 733650 := by ring
+    have er : (820 : ℝ) * 895 = 733900 := by ring
+    linarith
+  have h3 : (835 : ℝ) * 103 * 33 < 4 * 720000
+    have el : (835 : ℝ) * 103 * 33 = 2838165 := by ring
+    have er : 4 * (720000 : ℝ) = 2880000 := by ring
+    linarith
+  have h4 : (835 : ℝ) * 4 < 3440
+    have el : (835 : ℝ) * 4 = 3340 := by ring
+    linarith
+  have h5 : (50000 : ℝ) < 240000 - 835 * 8 * 22
+    have er : (240000 : ℝ) - 835 * 8 * 22 = 93040 := by ring
+    linarith
+  exact ⟨h1, h2, h3, h4, h5⟩
+
+-- Explicit rational tolerance ledger at m = 7 ((q_*, c, c') = (2.8, 1.02, 1.00), ϑ = 0.02, γ_eff = 0.797)
+-- under the two-sided 48 bound (Fable §2.3 & §3.1 repair).
++ allen_cahn.radial_coefficient_comparison_m7_two_sided_48 (s2 : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    ((625 : ℝ) * 797 < 509700) ∧
+    ((625 : ℝ) * 797 < 509950) ∧
+    ((28 : ℝ) * 797 < 40000) ∧
+    ((797 : ℝ) * 1125 * 28 < 35000000) ∧
+    (2 * s2 < 3) ∧
+    (28 < 20 * s2) ∧
+    (3856 < 2800 * s2)
+  have h1 : (625 : ℝ) * 797 < 509700
+    have el : (625 : ℝ) * 797 = 498125 := by ring
+    linarith
+  have h2 : (625 : ℝ) * 797 < 509950 := by linarith
+  have h3 : (28 : ℝ) * 797 < 40000
+    have el : (28 : ℝ) * 797 = 22316 := by ring
+    linarith
+  have h4 : (797 : ℝ) * 1125 * 28 < 35000000
+    have el : (797 : ℝ) * 1125 * 28 = 25105500 := by ring
+    linarith
+  have h5 : 2 * s2 < 3
+    have hsum : 0 < 3 + 2 * s2 := by linarith
+    have e : (3 - 2 * s2) * (3 + 2 * s2) = 9 - 4 * (s2 * s2) := by ring
+    rw [hs2] at e
+    have ev : (9 : ℝ) - 4 * 2 = 1 := by ring
+    by_contra hc
+    have hle : 0 ≤ 2 * s2 - 3 := by linarith
+    have hm : 0 ≤ (2 * s2 - 3) * (3 + 2 * s2) :=
+      mul_nonneg.real (2 * s2 - 3) (3 + 2 * s2) hle (by linarith)
+    have en : (2 * s2 - 3) * (3 + 2 * s2) = 0 - (3 - 2 * s2) * (3 + 2 * s2) := by ring
+    linarith
+  have h6 : 28 < 20 * s2
+    have hsum : 0 < 20 * s2 + 28 := by linarith
+    have e : (20 * s2 - 28) * (20 * s2 + 28) = 400 * (s2 * s2) - 784 := by ring
+    rw [hs2] at e
+    have ev : (400 : ℝ) * 2 - 784 = 16 := by ring
+    by_contra hc
+    have hle : 0 ≤ 28 - 20 * s2 := by linarith
+    have hm : 0 ≤ (28 - 20 * s2) * (20 * s2 + 28) :=
+      mul_nonneg.real (28 - 20 * s2) (20 * s2 + 28) hle (by linarith)
+    have en : (28 - 20 * s2) * (20 * s2 + 28) = 0 - (20 * s2 - 28) * (20 * s2 + 28) := by ring
+    linarith
+  have h7 : 3856 < 2800 * s2
+    have hsum : 0 < 2800 * s2 + 3856 := by linarith
+    have e : (2800 * s2 - 3856) * (2800 * s2 + 3856) = 7840000 * (s2 * s2) - 14868736 := by ring
+    rw [hs2] at e
+    have ev : (7840000 : ℝ) * 2 - 14868736 = 811264 := by ring
+    by_contra hc
+    have hle : 0 ≤ 3856 - 2800 * s2 := by linarith
+    have hm : 0 ≤ (3856 - 2800 * s2) * (2800 * s2 + 3856) :=
+      mul_nonneg.real (3856 - 2800 * s2) (2800 * s2 + 3856) hle (by linarith)
+    have en : (3856 - 2800 * s2) * (2800 * s2 + 3856) = 0 - (2800 * s2 - 3856) * (2800 * s2 + 3856) := by ring
+    linarith
+  exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
+
+-- ---------------------------------------------------------------- 5. Saddle Ψ0-barriers (certified 1/64 factor) ----
+
+-- Exact general-n off-cone tail polynomial (64 · P_tail(w; (n-5)/2, (9-n)/16)).
++ allen_cahn.saddle_tail_domination_general_n (n w : ℝ) :
+    ((n + 7) + (9 - n) * (w * w)) * (4 - (n - 5) * w) - 8 * (9 - n) * (w * w) * (1 + w) =
+    (1 - w) * (4 * (n + 7) + (9 - n) * (n + 7) * w + (9 - n) * (n + 3) * (w * w))
+  ring
+
++ allen_cahn.saddle_tail_domination_n8 (w : ℝ)
+    (hw0 : 0 ≤ w) (hw1 : w < 1) :
+    (((8 : ℝ) + 7) + (9 - 8) * (w * w)) * (4 - (8 - 5) * w) - 8 * (9 - 8) * (w * w) * (1 + w) =
+      (1 - w) * (60 + 15 * w + 11 * (w * w)) ∧
+    0 < (1 - w) * (60 + 15 * w + 11 * (w * w))
+  have h1 :
+      (((8 : ℝ) + 7) + (9 - 8) * (w * w)) * (4 - (8 - 5) * w) - 8 * (9 - 8) * (w * w) * (1 + w) =
+      (1 - w) * (60 + 15 * w + 11 * (w * w)) := by ring
+  have hw2 : 0 ≤ w * w := by nlinarith
+  have hfac : 0 < 60 + 15 * w + 11 * (w * w) := by linarith
+  have hpos : 0 < (1 - w) * (60 + 15 * w + 11 * (w * w)) :=
+    mul_pos.real (1 - w) (60 + 15 * w + 11 * (w * w)) (by linarith) hfac
+  exact ⟨h1, hpos⟩
+
++ allen_cahn.saddle_tail_domination_n10 (w : ℝ)
+    (hw0 : 0 ≤ w) (hw1 : w < 1) :
+    (((10 : ℝ) + 7) + (9 - 10) * (w * w)) * (4 - (10 - 5) * w) - 8 * (9 - 10) * (w * w) * (1 + w) =
+      (1 - w) * (68 - 17 * w - 13 * (w * w)) ∧
+    0 < (1 - w) * (68 - 17 * w - 13 * (w * w))
+  have h1 :
+      (((10 : ℝ) + 7) + (9 - 10) * (w * w)) * (4 - (10 - 5) * w) - 8 * (9 - 10) * (w * w) * (1 + w) =
+      (1 - w) * (68 - 17 * w - 13 * (w * w)) := by ring
+  have hq : 68 - 17 * w - 13 * (w * w) = 38 + 17 * (1 - w) + 13 * ((1 - w) * (1 + w)) := by ring
+  have hprod : 0 < (1 - w) * (1 + w) := mul_pos.real (1 - w) (1 + w) (by linarith) (by linarith)
+  have hfac : 0 < 68 - 17 * w - 13 * (w * w) := by linarith
+  have hpos : 0 < (1 - w) * (68 - 17 * w - 13 * (w * w)) :=
+    mul_pos.real (1 - w) (68 - 17 * w - 13 * (w * w)) (by linarith) hfac
+  exact ⟨h1, hpos⟩
+
+-- Exact all-r cone identity for B3_g2 at n = 8 (exposes core stabilization for β = 1 - sφ'/φ < 1).
++ allen_cahn.b3_n8_exact_core_identity (r R0 beta : ℝ) :
+    r * r * (8 * (r * r) + 16 * (R0 * R0)) -
+      4 * beta * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0) =
+    4 * (R0 * R0) * (r * r - R0 * R0) +
+      4 * (1 - beta) * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0)
+  ring
+
+-- Exact B3_g2 origin value numerator 4m(m + 2) - 2 R0² and n = 8 (m = 4) threshold R0² < 48 (R0 < 4√3).
++ allen_cahn.b3_origin_threshold (m R0 : ℝ) :
+    (4 * m * (m + 2) - 2 * (R0 * R0) = 2 * (2 * m * (m + 2) - R0 * R0)) ∧
+    (0 < 4 * (4 : ℝ) * (4 + 2) - 2 * (R0 * R0) ↔ R0 * R0 < 48)
+  have h1 : 4 * m * (m + 2) - 2 * (R0 * R0) = 2 * (2 * m * (m + 2) - R0 * R0) := by ring
+  have h2 : 0 < 4 * (4 : ℝ) * (4 + 2) - 2 * (R0 * R0) ↔ R0 * R0 < 48
+    have e : 4 * (4 : ℝ) * (4 + 2) - 2 * (R0 * R0) = 96 - 2 * (R0 * R0) := by ring
+    constructor
+    · intro h
+      linarith
+    · intro h
+      linarith
+  exact ⟨h1, h2⟩

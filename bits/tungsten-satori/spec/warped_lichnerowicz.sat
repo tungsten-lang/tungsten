@@ -320,6 +320,124 @@ import warped_lichnerowicz
     (5 : ℝ) * (4 + 1) - 5 * (4 + 1) = 0 ∧ (5 : ℝ) + (4 + 1) = 5 + 4 + 1 ∧ 2 * ((4 : ℝ) + 1) - (5 + 4 + 1) = 4 - 5 + 1
   exact warped_lichnerowicz.bohm_hardy_pole_ratio 5 4
 
++ spec_sym3_pos_of_sylvester :
+    (0 : ℝ) ≤ 4 * 1 * 1 + 3 * 2 * 2 + 5 * 3 * 3 + 2 * 1 * 1 * 2 + 2 * 1 * 1 * 3 + 2 * 1 * 2 * 3
+  exact warped_lichnerowicz.sym3_pos_of_sylvester 4 3 5 1 1 1 1 2 3 (by linarith) (by linarith) (by linarith)
+
++ spec_hyp_concave_laws :
+    (1 + (1 + (1 / 25 : ℝ)) * 40 * (1 / 40)) - (1 + 40 * (1 / 40)) = (1 / 25) * 40 * (1 / 40) ∧
+    (1 + 40 * (1 / 40)) * (0 - 1 * (1 + (1 / 25)) * 40) - (1 + (1 + (1 / 25)) * 40 * (1 / 40)) * (0 - 1 * 40) = 0 - 1 * (1 / 25) * 40 ∧
+    2 * ((1 + 40 * (1 / 40)) * (0 - 1 * (1 + (1 / 25)) * 40) - (1 + (1 + (1 / 25)) * 40 * (1 / 40)) * (0 - 1 * 40)) * (0 - 1 * 40) =
+      2 * (1 * 1) * (1 / 25) * (40 * 40)
+  exact warped_lichnerowicz.hyp_concave_laws 1 (1 / 25) 40 (1 / 40)
+
++ spec_hyp_concave_signs :
+    (1 : ℝ) ≤ 1 + 40 * (1 / 40) ∧
+    1 + 40 * (1 / 40) ≤ 1 + (1 + (1 / 25)) * 40 * (1 / 40) ∧
+    (1 + 40 * (1 / 40)) * (0 - 2 * (1 + (1 / 25)) * 40) - (1 + (1 + (1 / 25)) * 40 * (1 / 40)) * (0 - 2 * 40) ≤ 0 ∧
+    0 ≤ 2 * ((1 + 40 * (1 / 40)) * (0 - 2 * (1 + (1 / 25)) * 40) - (1 + (1 + (1 / 25)) * 40 * (1 / 40)) * (0 - 2 * 40)) * (0 - 2 * 40)
+  exact warped_lichnerowicz.hyp_concave_signs 2 (1 / 25) 40 (1 / 40) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_be_2x2_covariant_spectral_bounds :
+    (((1 : ℝ) + 4 * (4 + 1) * 1) * ((2 * 4 + 1) * 1 - 2 * (4 + 1) * (3 / 4) + 4 * (4 + 1) * 1) -
+        (4 + 1) * (4 + 1) * (1 - (3 / 4) + 4 * 1) * (1 - (3 / 4) + 4 * 1) =
+      0 - (4 * 1 - (4 + 1) * (3 / 4)) * (4 * 1 - (4 + 1) * (3 / 4))) ∧
+    ((0 - (4 : ℝ) * 4 * 1) * 1 * 1 + 2 * (2 * (1 - (3 / 4) + 4 * 1)) * 1 * 2 + (2 * (3 / 4) - 1 - 4 * 1) * 2 * 2 = 4 * 1) ∧
+    (2 * (1 : ℝ) * (1 - (3 / 4)) - 4 * (1 - (3 / 4)) * (1 - (3 / 4)) = (1 - (3 / 4)) * (4 * (3 / 4) - (4 - 2) * 1)) ∧
+    ((1 : ℝ) + 2 * (1 - (3 / 4)) = 3 * 1 - 2 * (3 / 4)) ∧
+    ((4 : ℝ) * ((4 - 1) + 4 * (1 / 2)) * (4 * (1 / 2)) - (1 + 4 * (1 / 2)) * (1 + 4 * (1 / 2)) =
+      4 * 4 * (1 / 2) * (4 * (1 / 2) + 4 - 1) - (1 + 4 * (1 / 2)) * (1 + 4 * (1 / 2)))
+  exact warped_lichnerowicz.be_2x2_covariant_spectral_bounds 4 2 1 (3 / 4) 1 (1 / 2) 1 (by ring)
+
++ spec_be_2x2_covariant_upper_quad :
+    (0 : ℝ) ≤ (1 + 4 * 4 * 1) * 1 * 1 - 2 * 2 * (1 - (3 / 4) + 4 * 1) * 1 * 2 + (2 * (1 - (3 / 4)) + 4 * 1) * 2 * 2
+  exact warped_lichnerowicz.be_2x2_covariant_upper_quad 4 2 1 (3 / 4) 1 1 2 (by linarith) (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_be_2x2_thmB_quad_nonneg :
+    (0 : ℝ) ≤ 4 * ((4 - 1) + 4 * (1 / 2)) * 1 * 1 - 2 * 2 * (1 + 4 * (1 / 2)) * 1 * 2 + 4 * 4 * (1 / 2) * 2 * 2
+  exact warped_lichnerowicz.be_2x2_thmB_quad_nonneg 4 2 (1 / 2) 1 1 2 (by linarith) (by ring) (by linarith) (by linarith)
+
++ spec_ricci_flat_M_charpoly :
+    (5 : ℝ) * (5 - 4 * (1 + (1 / 4))) * (5 - 9 * (1 - (1 / 4))) -
+      5 * (9 * 4) -
+      (5 - 4 * (1 + (1 / 4))) * (9 * 9 * 4 * (1 / 4) * (1 / 4)) -
+      (5 - 9 * (1 - (1 / 4))) * (9 * 4 * 4 * (1 / 4) * (1 / 4)) -
+      2 * 9 * 9 * 4 * 4 * (1 / 4) * (1 / 4) =
+    5 * (5 * 5 - (9 + 4 + (4 - 9) * (1 / 4)) * 5 - 9 * 4 * (9 + 4 + 1) * (1 / 4) * (1 / 4))
+  exact warped_lichnerowicz.ricci_flat_M_charpoly 9 4 (1 / 4) 5
+
++ spec_ricci_flat_M_null_vec :
+    ((0 : ℝ) * 1 + (0 - 3 * 4 * (1 / 4)) * 3 + (9 * 2 * (1 / 4)) * 2 = 0) ∧
+    ((0 - (3 : ℝ) * 4 * (1 / 4)) * 1 + 4 * (1 + (1 / 4)) * 3 + (0 - 3 * 2) * 2 = 0) ∧
+    (((9 : ℝ) * 2 * (1 / 4)) * 1 + (0 - 3 * 2) * 3 + 9 * (1 - (1 / 4)) * 2 = 0)
+  exact warped_lichnerowicz.ricci_flat_M_null_vec 9 4 3 2 (1 / 4) (by ring) (by ring)
+
++ spec_ricci_flat_M_pole_charpoly :
+    (4 : ℝ) * (14 * 14 - (9 + 4 + (4 - 9) * (1 / 4)) * 14 - 9 * 4 * (9 + 4 + 1) * (1 / 4) * (1 / 4)) =
+      (4 * 14 + 9) * (14 - (9 + 4 + 1))
+  exact warped_lichnerowicz.ricci_flat_M_pole_charpoly 9 4 (1 / 4) 14 (by ring)
+
++ spec_m9_slice_eigenvector_tensor :
+    ((0 - 2 * ((2 : ℝ) + 7) * (3 / 4)) * 0 + 2 * (2 * (3 / 4) - (1 / 5)) * 7 + 7 * (2 * (3 / 4) - (1 / 5)) * (0 - 2) = 2 * (7 - 1) * 0) ∧
+    ((2 * (3 / 4) - (1 / 5)) * 0 + (2 * (7 - 1) - 2 * 2 * (3 / 4)) * 7 - 2 * 7 * (3 / 4) * (0 - 2) = 2 * (7 - 1) * 7) ∧
+    ((2 * (3 / 4) - (1 / 5)) * 0 - 2 * 2 * (3 / 4) * 7 + (2 * (7 - 1) - 2 * 7 * (3 / 4)) * (0 - 2) = 2 * (7 - 1) * (0 - 2))
+  exact warped_lichnerowicz.m9_slice_eigenvector_tensor 2 7 (3 / 4) (1 / 5)
+
++ spec_m9_slice_eigenvector_ortho :
+    ((0 - 2 * ((4 : ℝ) + 4) * (1 / 2)) * 0 + 2 * (2 * (1 / 2) - (1 / 5)) * 2 + 2 * (2 * (1 / 2) - (1 / 5)) * (0 - 2) = 2 * (4 - 1) * 0) ∧
+    (2 * (2 * (1 / 2) - (1 / 5)) * 0 + (2 * (4 - 1) - 2 * 4 * (1 / 2)) * 2 - 2 * 2 * 2 * (1 / 2) * (0 - 2) = 2 * (4 - 1) * 2) ∧
+    (2 * (2 * (1 / 2) - (1 / 5)) * 0 - 2 * 2 * 2 * (1 / 2) * 2 + (2 * (4 - 1) - 2 * 4 * (1 / 2)) * (0 - 2) = 2 * (4 - 1) * (0 - 2))
+  exact warped_lichnerowicz.m9_slice_eigenvector_ortho 4 4 2 2 (1 / 2) (1 / 5) (by ring) (by ring)
+
++ spec_m9_indicial_farkas :
+    (8 * ((4 : ℝ) * (7 - 1) - 2 * (7 - 1)) - 4 * 4 * (7 - 1) = (0 - (7 - 1)) * ((4 - 4) * (4 - 4))) ∧
+    (2 * (4 : ℝ) * (3 / 4) - (7 - 1) = 0) ∧
+    (8 * ((4 : ℝ) * (7 - 1) - 4 * 4 * ((3 / 4) + (1 / 10)) - 2 * (7 - 1)) +
+        (0 - 2) * (16 * (7 - 1) * ((3 / 4) + (1 / 10)) * (1 - ((3 / 4) + (1 / 10))) - 16 * 2 * ((3 / 4) + (1 / 10)) * ((3 / 4) + (1 / 10)) +
+            16 * (4 - 1) * ((3 / 4) + (1 / 10)) * (1 / 5) - 4 * (1 / 5) * (1 / 5)) -
+        8 * 1 * ((3 / 4) + (1 / 10)) * (1 / 5) * (1 / 5) =
+      (0 - (7 - 1)) * ((4 - 4) * (4 - 4)) - 8 * 4 * 4 * (1 / 10) - 128 * ((3 / 4) + (1 / 10)) * (1 / 10) * (0 - 2) +
+        16 * (4 - 1) * ((3 / 4) + (1 / 10)) * (0 - 2) * (1 / 5) - (4 * (0 - 2) + 8 * ((3 / 4) + (1 / 10)) * 1) * (1 / 5) * (1 / 5))
+  exact warped_lichnerowicz.m9_indicial_farkas 2 7 (3 / 4) 4 (1 / 10) (1 / 5) (0 - 2) 1 (by linarith) (by ring)
+
++ spec_bohm_fw_lower_ray_id :
+    (3 : ℝ) * 3 * (2 * (3 - 1 + 6 * (1 / 3)) * ((1 / 2) - (1 / 3))) -
+      3 * (3 - 1) * ((1 / 2) * (1 - (1 / 2)) + (3 + 6 * (1 / 2)) * ((1 / 2) - (1 / 3))) =
+    (3 - 1) * (6 + 3) * ((1 / 2) * (1 / 2))
+  exact warped_lichnerowicz.bohm_fw_lower_ray_id 6 3 (1 / 2) (1 / 3) (by ring)
+
++ spec_bohm_fw_quadratic_lens_id :
+    2 * ((3 : ℝ) - 1 + 6 * ((1 / 2) - (1 / 3) * (1 / 2) * (1 - (1 / 2)))) * ((1 / 3) * (1 / 2) * (1 - (1 / 2))) -
+      (1 - (1 / 3) + 2 * (1 / 3) * (1 / 2)) * ((1 / 2) * (1 - (1 / 2)) + (3 + 6 * (1 / 2)) * ((1 / 3) * (1 / 2) * (1 - (1 / 2)))) =
+    (1 / 2) * (1 - (1 / 2)) * ((1 - (1 / 2)) * ((1 / 3) * 3 - 1) * ((1 / 3) + 1) +
+      (1 / 2) * ((0 - (6 + 3)) * (1 / 3) * (1 / 3) + (6 + 3 - 3) * (1 / 3) - 1))
+  exact warped_lichnerowicz.bohm_fw_quadratic_lens_id 6 3 (1 / 3) (1 / 2)
+
++ spec_bohm_fw_exact_invariant_curve :
+    2 * ((3 : ℝ) - 1 + 6 * ((1 / 2) - (1 / 3) * (1 / 2) * (1 - (1 / 2)))) * ((1 / 3) * (1 / 2) * (1 - (1 / 2))) -
+      (1 - (1 / 3) + 2 * (1 / 3) * (1 / 2)) * ((1 / 2) * (1 - (1 / 2)) + (3 + 6 * (1 / 2)) * ((1 / 3) * (1 / 2) * (1 - (1 / 2)))) = 0
+  exact warped_lichnerowicz.bohm_fw_exact_invariant_curve 6 3 (1 / 3) (1 / 2) (by ring) (by ring) (by linarith)
+
++ spec_bohm_th_nullcline_id :
+    (1 - (1 / 4 : ℝ)) * ((1 / 2) * (1 - (1 / 2)) + (3 + 6 * (1 / 2)) * ((1 / 4) * (1 / 2))) -
+      2 * (3 - 1 + 6 * ((1 - (1 / 4)) * (1 / 2))) * ((1 / 4) * (1 / 2)) =
+    (1 / 2) * ((1 - 3 * (1 / 4)) * (1 + (1 / 4)) - (1 / 2) * (1 - (1 / 4)) * (1 + 6 * (1 / 4)))
+  exact warped_lichnerowicz.bohm_th_nullcline_id 6 3 (1 / 2) (1 / 4)
+
++ spec_bohm_zw_wcrit_eval_id :
+    ((1 : ℝ) * (3 * 3 * (3 - 1) * (1 / 3) * (1 - (1 / 3)) - 3 * (3 - 3) * (1 / 3) * (3 * (1 - (1 / 3))) -
+          (3 * (1 - (1 / 3))) * (3 * (1 - (1 / 3))) - 3 * (3 - 1) * (1 - (1 / 3)) * (3 * (1 - (1 / 3)))) +
+      3 * (1 / 3) * (3 * (1 - (1 / 3))) * (2 * 3 * (1 / 3) + 3 - 1 - 2 * 1) =
+      3 * 3 * (3 - 1) * (1 / 3) * (2 * 1 - (3 - 1) * ((1 / 3) + 1))) ∧
+    ((2 * 1 - (3 - 1) * ((1 / 3) + 1)) * (2 * 1 + (3 - 1) * ((1 / 3) + 1)) =
+      (0 - (3 * 3 - 6 * 3 + 1)) * (1 / 3) * (1 / 3) - 2 * (3 - 1) * (3 - 3) * (1 / 3) - (3 - 1) * (3 - 1))
+  exact warped_lichnerowicz.bohm_zw_wcrit_eval_id 3 (1 / 3) 1 (by ring)
+
++ spec_bohm_zw_upper_ray_dom :
+    ((3 : ℝ) * (1 - (1 / 2)) + 3 * (1 / 2)) * (3 * (1 - (1 / 2)) + 3 * (1 / 2)) - 3 * 3 * (1 / 2) * (3 * (1 / 2) + 3 - 1) =
+      (0 - 3 * 3) * (3 * (1 / 2) - 1) * ((1 / 2) + 1)
+  exact warped_lichnerowicz.bohm_zw_upper_ray_dom 3 (1 / 2)
+
 #axioms warped_lichnerowicz.sq_nonneg
 #axioms warped_lichnerowicz.mul_nonneg
 #axioms warped_lichnerowicz.mul_pos
@@ -362,3 +480,21 @@ import warped_lichnerowicz
 #axioms warped_lichnerowicz.bohm_hardy_det_lens_pos
 #axioms warped_lichnerowicz.bohm_hardy_global_nonneg
 #axioms warped_lichnerowicz.bohm_hardy_pole_ratio
+#axioms warped_lichnerowicz.sym3_pos_of_sylvester
+#axioms warped_lichnerowicz.hyp_concave_laws
+#axioms warped_lichnerowicz.hyp_concave_signs
+#axioms warped_lichnerowicz.be_2x2_covariant_spectral_bounds
+#axioms warped_lichnerowicz.be_2x2_covariant_upper_quad
+#axioms warped_lichnerowicz.be_2x2_thmB_quad_nonneg
+#axioms warped_lichnerowicz.ricci_flat_M_charpoly
+#axioms warped_lichnerowicz.ricci_flat_M_null_vec
+#axioms warped_lichnerowicz.ricci_flat_M_pole_charpoly
+#axioms warped_lichnerowicz.m9_slice_eigenvector_tensor
+#axioms warped_lichnerowicz.m9_slice_eigenvector_ortho
+#axioms warped_lichnerowicz.m9_indicial_farkas
+#axioms warped_lichnerowicz.bohm_fw_lower_ray_id
+#axioms warped_lichnerowicz.bohm_fw_quadratic_lens_id
+#axioms warped_lichnerowicz.bohm_fw_exact_invariant_curve
+#axioms warped_lichnerowicz.bohm_th_nullcline_id
+#axioms warped_lichnerowicz.bohm_zw_wcrit_eval_id
+#axioms warped_lichnerowicz.bohm_zw_upper_ray_dom

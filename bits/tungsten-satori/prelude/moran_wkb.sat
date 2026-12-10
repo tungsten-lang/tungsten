@@ -1,0 +1,1293 @@
+-- Multiscale Moran/Hutchinson branching, Collatz–Wielandt lower bounds, parametric WKB
+-- exponent-LP feasibility/duality, curved-metric strictness perturbations, quadratic-straightening
+-- & SOS `#3` / 4-stage cutoff / Hat-Box / Weierstrass kernels, FCC packing separation & collar
+-- volume bounds, and total-variation discretization margin transfer.
+--
+-- Harvested from OpenAI family 350 (explicit curved S^4 x S^1 lower bounds on Yau's nodal volume
+-- exponent eps_0, 2026-12-10). All declarations are family-independent and 0-custom-axiom
+-- (verified over Satori's foundational kernel + oracle:ring / oracle:arith only).
+
+import sum_range
+import sum_support
+import quadratic_form
+import plane_quadratic
+import realx
+import convex
+
+-- =============================================================================
+-- 1. ARBITRARY-`sum_below` ABEL SUMMATION, MORAN BRANCHING, & COLLATZ–WIELANDT
+-- =============================================================================
+
+-- 1.1 Finite double-sum commutation (Fubini swap for arbitrary M, N : ℕ).
++ moran_wkb.sum_below_comm (M N : ℕ) (f : ℕ → ℕ → ℝ) :
+    (∑ i < M, ∑ j < N, f i j) = ∑ j < N, ∑ i < M, f i j
+  induction M with M ih
+  · rw [sum_below_zero]
+    have hz : (∑ j < N, ∑ i < 0, f i j) = ∑ j < N, (0 : ℝ)
+      apply sum_below.congr
+      intro j hj
+      rw [sum_below_zero]
+    rw [hz, sum_const.real]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    have hsplit : (∑ j < N, ∑ i < M + 1, f i j) =
+        (∑ j < N, ∑ i < M, f i j) + ∑ j < N, f M j
+      rw [← sum_add.real]
+      apply sum_below.congr
+      intro j hj
+      rw [sum_below_succ]
+    rw [hsplit]
+
+-- 1.2 Arbitrary-N Abel summation by parts for decreasing weights w_0 ≥ w_1 ≥ ... ≥ w_N ≥ 0.
++ moran_wkb.sum_abel_decreasing_id (N : ℕ) (V w : ℕ → ℝ) :
+    (∑ j < N + 1, (V j - V (j + 1)) * w j) =
+      V 0 * w 0 - (∑ j < N, V (j + 1) * (w j - w (j + 1))) - V (N + 1) * w N
+  induction N with N ih
+  · rw [sum_below_succ, sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, sum_below_succ]
+    ring
+
+-- 1.3 Arbitrary-N Abel monotonicity for decreasing weights:
+--     replacing V_0 by lower bound L_0 ≤ V_0 and V_{j+1} by upper bounds V_{j+1} ≤ U_{j+1}
+--     yields a conservative lower bound on ∑ (V_j - V_{j+1}) w_j.
++ moran_wkb.sum_abel_decreasing_lower (N : ℕ) (V U w : ℕ → ℝ) (L0 : ℝ)
+    (hwN : 0 ≤ w N)
+    (hw_dec : ∀ j < N, w (j + 1) ≤ w j)
+    (hL0 : L0 ≤ V 0)
+    (hU : ∀ j < N + 1, V (j + 1) ≤ U (j + 1)) :
+    L0 * w 0 - (∑ j < N, U (j + 1) * (w j - w (j + 1))) - U (N + 1) * w N ≤
+      ∑ j < N + 1, (V j - V (j + 1)) * w j
+  rw [moran_wkb.sum_abel_decreasing_id N V w]
+  have hw0 : 0 ≤ w 0
+    have hge : ∀ k : ℕ, k ≤ N → w N ≤ w k
+      intro k hk
+      have hd : ∀ d : ℕ, d ≤ N → w N ≤ w (N - d)
+        intro d
+        induction d with hd d ih hd
+        · have e : N - 0 = N := by omega
+          rw [e]; linarith
+        · simp only [succ_eq_add_one.nat] at hd
+          have hprev := ih (by omega)
+          have hidx : N - (d + 1) + 1 = N - d := by omega
+          have hstep := hw_dec (N - (d + 1)) (by omega)
+          rw [hidx] at hstep
+          linarith
+      have hsub := hd (N - k) (by omega)
+      have e : N - (N - k) = k := by omega
+      rw [e] at hsub
+      exact hsub
+    have h0 := hge 0 (by omega)
+    linarith
+  have p0 : 0 ≤ (V 0 - L0) * w 0 := mul_nonneg.real (V 0 - L0) (w 0) (by linarith) hw0
+  have pN : 0 ≤ (U (N + 1) - V (N + 1)) * w N :=
+    mul_nonneg.real (U (N + 1) - V (N + 1)) (w N) (by linarith [hU N (by omega)]) hwN
+  have psum : (∑ j < N, V (j + 1) * (w j - w (j + 1))) ≤
+      ∑ j < N, U (j + 1) * (w j - w (j + 1))
+    apply sum_le.real
+    intro j hj
+    have hUj := hU j (by omega)
+    have hdw : 0 ≤ w j - w (j + 1) := by linarith [hw_dec j hj]
+    exact mul_le_mul_of_nonneg_right.real (V (j + 1)) (U (j + 1)) (w j - w (j + 1)) hUj hdw
+  linarith
+
+-- 1.4 Arbitrary-N telescoped Abel identity for increasing shell boosts g_0 ≤ g_1 ≤ ... ≤ g_N.
++ moran_wkb.sum_abel_increasing_id (N : ℕ) (U g : ℕ → ℝ) :
+    (∑ m < N, (U m - U (m + 1)) * g m) + U N * g N =
+      U 0 * g 0 + ∑ m < N, U (m + 1) * (g (m + 1) - g m)
+  induction N with N ih
+  · rw [sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    linarith
+
+-- 1.5 Arbitrary-N nested-shell Abel monotonicity (K_m ≤ U_m and 0 ≤ g_0 ≤ ... ≤ g_N).
++ moran_wkb.sum_abel_increasing_lower (N : ℕ) (U K g : ℕ → ℝ)
+    (hg0 : 0 ≤ g 0)
+    (hg_inc : ∀ m < N, g m ≤ g (m + 1))
+    (hK : ∀ m < N + 1, K m ≤ U m) :
+    K 0 * g 0 + (∑ m < N, K (m + 1) * (g (m + 1) - g m)) ≤
+      (∑ m < N, (U m - U (m + 1)) * g m) + U N * g N
+  rw [moran_wkb.sum_abel_increasing_id N U g]
+  have p0 : K 0 * g 0 ≤ U 0 * g 0 :=
+    mul_le_mul_of_nonneg_right.real (K 0) (U 0) (g 0) (hK 0 (by omega)) hg0
+  have psum : (∑ m < N, K (m + 1) * (g (m + 1) - g m)) ≤
+      ∑ m < N, U (m + 1) * (g (m + 1) - g m)
+    apply sum_le.real
+    intro m hm
+    have hKm := hK (m + 1) (by omega)
+    have hdg : 0 ≤ g (m + 1) - g m := by linarith [hg_inc m hm]
+    exact mul_le_mul_of_nonneg_right.real (K (m + 1)) (U (m + 1)) (g (m + 1) - g m) hKm hdg
+  linarith
+
+-- 1.6 Arbitrary-K layer-cake Abel identity for decreasing slice densities S_0 ≥ S_1 ≥ ... ≥ S_K ≥ 0.
++ moran_wkb.sum_abel_layer_cake_id (K : ℕ) (S V : ℕ → ℝ) :
+    S 0 * V 0 + (∑ j < K, S (j + 1) * (V (j + 1) - V j)) =
+      (∑ j < K, (S j - S (j + 1)) * V j) + S K * V K
+  induction K with K ih
+  · rw [sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    linarith
+
+-- 1.7 Arbitrary-K layer-cake monotonicity lower bound (Vlb_j ≤ V_j for all j ≤ K).
++ moran_wkb.sum_abel_layer_cake_lower (K : ℕ) (S V Vlb : ℕ → ℝ)
+    (hSK : 0 ≤ S K)
+    (hS_dec : ∀ j < K, S (j + 1) ≤ S j)
+    (hV : ∀ j < K + 1, Vlb j ≤ V j) :
+    (∑ j < K, (S j - S (j + 1)) * Vlb j) + S K * Vlb K ≤
+      S 0 * V 0 + ∑ j < K, S (j + 1) * (V (j + 1) - V j)
+  rw [moran_wkb.sum_abel_layer_cake_id K S V]
+  have pK : S K * Vlb K ≤ S K * V K :=
+    mul_le_mul_of_nonneg_left.real (Vlb K) (V K) (S K) (hV K (by omega)) hSK
+  have psum : (∑ j < K, (S j - S (j + 1)) * Vlb j) ≤ ∑ j < K, (S j - S (j + 1)) * V j
+    apply sum_le.real
+    intro j hj
+    exact mul_le_mul_of_nonneg_left.real (Vlb j) (V j) (S j - S (j + 1)) (hV j (by omega)) (by linarith [hS_dec j hj])
+  linarith
+
+-- 1.8 Arbitrary-N positive-potential excess-mass drop (0 ≤ Phi_i and wlb_i ≤ w_i).
++ moran_wkb.sum_excess_mass_drop (N : ℕ) (Phi w wlb : ℕ → ℝ)
+    (hPhi : ∀ i < N, 0 ≤ Phi i)
+    (hw : ∀ i < N, wlb i ≤ w i) :
+    (∑ i < N, Phi i * wlb i) ≤ ∑ i < N, Phi i * w i
+  apply sum_le.real
+  intro i hi
+  exact mul_le_mul_of_nonneg_left.real (wlb i) (w i) (Phi i) (hw i hi) (hPhi i hi)
+
+-- 1.9 Arbitrary-L Moran stopping-tree leaf mass lower bound:
+--     if each leaf has 0 ≤ M_i, 0 ≤ Phi_i ≤ 1, 0 < S_i ≤ L_star, gamma ≥ 0,
+--     and ∑ Phi_i M_i exp(gamma log S_i) ≥ C0, then ∑ M_i ≥ C0 exp(-gamma log L_star).
++ moran_wkb.sum_moran_stopping_lower (L : ℕ) (Phi M S : ℕ → ℝ) (Lstar gam C0 : ℝ)
+    (hLstar : 0 < Lstar) (hgam : 0 ≤ gam)
+    (hM : ∀ i < L, 0 ≤ M i)
+    (hPhi0 : ∀ i < L, 0 ≤ Phi i) (hPhi1 : ∀ i < L, Phi i ≤ 1)
+    (hS0 : ∀ i < L, 0 < S i) (hSL : ∀ i < L, S i ≤ Lstar)
+    (hC0 : C0 ≤ ∑ i < L, Phi i * M i * exp (gam * log (S i))) :
+    C0 * exp (0 - gam * log Lstar) ≤ ∑ i < L, M i
+  have hterm : ∀ i < L, Phi i * M i * exp (gam * log (S i)) ≤ M i * exp (gam * log Lstar)
+    intro i hi
+    have hlog : log (S i) ≤ log Lstar := (log_le_log (S i) Lstar (hS0 i hi) hLstar).mpr (hSL i hi)
+    have hgl : gam * log (S i) ≤ gam * log Lstar :=
+      mul_le_mul_of_nonneg_left.real (log (S i)) (log Lstar) gam hlog hgam
+    have hexp : exp (gam * log (S i)) ≤ exp (gam * log Lstar) := (exp_le_exp _ _).mpr hgl
+    have hPM : Phi i * M i ≤ M i
+      have p := mul_le_mul_of_nonneg_right.real (Phi i) 1 (M i) (hPhi1 i hi) (hM i hi)
+      linarith
+    have hPM_nn : 0 ≤ Phi i * M i := mul_nonneg.real (Phi i) (M i) (hPhi0 i hi) (hM i hi)
+    have h1 := mul_le_mul_of_nonneg_left.real (exp (gam * log (S i))) (exp (gam * log Lstar)) (Phi i * M i) hexp hPM_nn
+    have h2 := mul_le_mul_of_nonneg_right.real (Phi i * M i) (M i) (exp (gam * log Lstar)) hPM (exp_nonneg _)
+    linarith
+  have hsum := sum_le.real _ _ L hterm
+  rw [sum_mul_const.real] at hsum
+  have hC1 : C0 ≤ (∑ i < L, M i) * exp (gam * log Lstar) := by linarith
+  have hmul := mul_le_mul_of_nonneg_right.real C0 ((∑ i < L, M i) * exp (gam * log Lstar))
+      (exp (0 - gam * log Lstar)) hC1 (exp_nonneg _)
+  have hcan : (∑ i < L, M i) * exp (gam * log Lstar) * exp (0 - gam * log Lstar) = ∑ i < L, M i
+    have e1 : (∑ i < L, M i) * exp (gam * log Lstar) * exp (0 - gam * log Lstar) =
+        (∑ i < L, M i) * (exp (gam * log Lstar) * exp (0 - gam * log Lstar)) := by ring
+    rw [e1, exp_neg_mul]
+    ring
+  linarith
+
+-- 1.10 Power-scale conversion at L_star = exp(-theta * log k): exp(-gam * log L_star) = exp(theta * gam * log k).
++ moran_wkb.moran_stopping_power_scale (k th gam : ℝ) :
+    exp (0 - gam * log (exp (0 - th * log k))) = exp (th * gam * log k)
+  rw [log_exp]
+  have e : 0 - gam * (0 - th * log k) = th * gam * log k := by ring
+  rw [e]
+
+-- 1.11 Discrete branching-tree depth induction: T(d+1) ≥ f * T(d) with f ≥ 1, T(0) ≥ 0 => T(d) ≥ T(0) * f^d ≥ T(0).
++ moran_wkb.moran_depth_induction (T : ℕ → ℝ) (f : ℝ)
+    (hT0 : 0 ≤ T 0) (hf : 1 ≤ f) (hstep : ∀ d : ℕ, f * T d ≤ T (d + 1)) :
+    ∀ d : ℕ, T 0 * f ^ d ≤ T d ∧ T 0 ≤ T d
+  intro d
+  induction d with d ih
+  · rw [pow_zero.real]
+    exact ⟨by linarith, by linarith⟩
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have hs := hstep d
+    have hmul := mul_le_mul_of_nonneg_left.real (T 0 * f ^ d) (T d) f ih.1 (by linarith)
+    have e1 : f * (T 0 * f ^ d) = T 0 * (f ^ d * f) := by ring
+    have hpow : 1 ≤ f ^ d := one_le_pow.real f d hf
+    have h1f : T 0 ≤ T 0 * (f ^ d * f) := by nlinarith [mul_le_mul_of_nonneg_left.real 1 f (f ^ d) hf (by linarith)]
+    exact ⟨by linarith, by linarith⟩
+
+-- 1.12 Finite-matrix Collatz–Wielandt single-step lower bound over arbitrary K : ℕ:
+--      for nonnegative A_{ij} ≥ 0, state x_i ≥ 0, positive weight v_j > 0,
+--      if ∀ i < K, rho * v_i ≤ ∑_{j < K} A_{ij} v_j, then rho * ∑ x_i v_i ≤ ∑_j (∑_i x_i A_{ij}) v_j.
++ moran_wkb.collatz_wielandt_step (K : ℕ) (A : ℕ → ℕ → ℝ) (v x : ℕ → ℝ) (rho : ℝ)
+    (hx : ∀ i < K, 0 ≤ x i)
+    (hAv : ∀ i < K, rho * v i ≤ ∑ j < K, A i j * v j) :
+    rho * (∑ i < K, x i * v i) ≤ ∑ j < K, (∑ i < K, x i * A i j) * v j
+  have h1 : rho * (∑ i < K, x i * v i) = ∑ i < K, x i * (rho * v i)
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    ring
+  have h2 : (∑ i < K, x i * (rho * v i)) ≤ ∑ i < K, x i * (∑ j < K, A i j * v j)
+    apply sum_le.real
+    intro i hi
+    exact mul_le_mul_of_nonneg_left.real (rho * v i) (∑ j < K, A i j * v j) (x i) (hAv i hi) (hx i hi)
+  have h3 : (∑ i < K, x i * (∑ j < K, A i j * v j)) = ∑ i < K, ∑ j < K, x i * A i j * v j
+    apply sum_below.congr
+    intro i hi
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro j hj
+    ring
+  have h4 : (∑ i < K, ∑ j < K, x i * A i j * v j) = ∑ j < K, ∑ i < K, x i * A i j * v j :=
+    moran_wkb.sum_below_comm K K (fun i j => x i * A i j * v j)
+  have h5 : (∑ j < K, ∑ i < K, x i * A i j * v j) = ∑ j < K, (∑ i < K, x i * A i j) * v j
+    apply sum_below.congr
+    intro j hj
+    rw [← sum_mul_const.real]
+  linarith
+
+-- 1.13 Collatz–Wielandt ratio form: rho ≤ (∑_j A_{ij} v_j) / v_i for all i < K (with v_i > 0).
++ moran_wkb.collatz_wielandt_min_ratio (K : ℕ) (A : ℕ → ℕ → ℝ) (v x : ℕ → ℝ) (rho : ℝ)
+    (hv : ∀ i < K, 0 < v i)
+    (hx : ∀ i < K, 0 ≤ x i)
+    (hratio : ∀ i < K, rho ≤ (∑ j < K, A i j * v j) / v i) :
+    rho * (∑ i < K, x i * v i) ≤ ∑ j < K, (∑ i < K, x i * A i j) * v j
+  apply moran_wkb.collatz_wielandt_step K A v x rho hx
+  intro i hi
+  exact (le_div_iff.real rho (∑ j < K, A i j * v j) (v i) (hv i hi)).mp (hratio i hi)
+
+-- 1.14 Multi-step Collatz–Wielandt iteration + unweighted mass lower bound (v_min ≤ v_i ≤ v_max).
++ moran_wkb.collatz_wielandt_iter (K : ℕ) (A : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (X : ℕ → ℕ → ℝ)
+    (rho vmin vmax : ℝ)
+    (hrho : 0 ≤ rho) (hvmin : 0 < vmin) (hvmax : 0 < vmax)
+    (hv_lo : ∀ i < K, vmin ≤ v i) (hv_hi : ∀ i < K, v i ≤ vmax)
+    (hX_nn : ∀ t : ℕ, ∀ i < K, 0 ≤ X t i)
+    (hX_step : ∀ t : ℕ, ∀ j < K, (∑ i < K, X t i * A i j) ≤ X (t + 1) j)
+    (hAv : ∀ i < K, rho * v i ≤ ∑ j < K, A i j * v j) :
+    ∀ d : ℕ,
+      rho ^ d * (∑ i < K, X 0 i * v i) ≤ (∑ i < K, X d i * v i) ∧
+      (vmin / vmax) * rho ^ d * (∑ i < K, X 0 i) ≤ ∑ i < K, X d i
+  have hmain : ∀ d : ℕ, rho ^ d * (∑ i < K, X 0 i * v i) ≤ ∑ i < K, X d i * v i
+    intro d
+    induction d with d ih
+    · rw [pow_zero.real]; linarith
+    · rw [succ_eq_add_one.nat, pow_succ.real]
+      have hstep := moran_wkb.collatz_wielandt_step K A v (X d) rho (hX_nn d) hAv
+      have hmono : (∑ j < K, (∑ i < K, X d i * A i j) * v j) ≤ ∑ j < K, X (d + 1) j * v j
+        apply sum_le.real
+        intro j hj
+        have hvj : 0 ≤ v j := by linarith [hv_lo j hj]
+        exact mul_le_mul_of_nonneg_right.real _ (X (d + 1) j) (v j) (hX_step d j hj) hvj
+      have hmul := mul_le_mul_of_nonneg_right.real (rho ^ d * (∑ i < K, X 0 i * v i))
+          (∑ i < K, X d i * v i) rho ih hrho
+      have e1 : rho ^ d * (∑ i < K, X 0 i * v i) * rho = rho ^ d * rho * (∑ i < K, X 0 i * v i) := by ring
+      linarith
+  intro d
+  have hm := hmain d
+  have hlo0 : vmin * (∑ i < K, X 0 i) ≤ ∑ i < K, X 0 i * v i
+    rw [← sum_const_mul.real]
+    apply sum_le.real
+    intro i hi
+    have h1 := mul_le_mul_of_nonneg_left.real vmin (v i) (X 0 i) (hv_lo i hi) (hX_nn 0 i hi)
+    linarith
+  have hhid : (∑ i < K, X d i * v i) ≤ vmax * (∑ i < K, X d i)
+    rw [← sum_const_mul.real]
+    apply sum_le.real
+    intro i hi
+    have h1 := mul_le_mul_of_nonneg_left.real (v i) vmax (X d i) (hv_hi i hi) (hX_nn d i hi)
+    linarith
+  have hrp : 0 ≤ rho ^ d := pow_nonneg.real rho d hrho
+  have hcomb : vmin * rho ^ d * (∑ i < K, X 0 i) ≤ vmax * (∑ i < K, X d i)
+    have p1 := mul_le_mul_of_nonneg_left.real (vmin * (∑ i < K, X 0 i)) (∑ i < K, X 0 i * v i) (rho ^ d) hlo0 hrp
+    have e1 : rho ^ d * (vmin * (∑ i < K, X 0 i)) = vmin * rho ^ d * (∑ i < K, X 0 i) := by ring
+    linarith
+  have hdiv := (div_le_iff.real (vmin * rho ^ d * (∑ i < K, X 0 i)) (∑ i < K, X d i) vmax hvmax).mpr (by linarith)
+  have e2 : vmin * rho ^ d * (∑ i < K, X 0 i) / vmax = (vmin / vmax) * rho ^ d * (∑ i < K, X 0 i)
+    rw [div_def.real (vmin * rho ^ d * (∑ i < K, X 0 i)) vmax, div_def.real vmin vmax]
+    ring
+  exact ⟨hm, by linarith⟩
+
+-- 1.15 Direction-typed Moran single-step factorization (Lemma 7.3):
+--      with Phi(u) = 1 - kdir * u, cancelling Phi(u_P) cleanly.
++ moran_wkb.direction_typed_moran_step (N : ℕ) (u w : ℕ → ℝ) (kdir Lstar Sbase Spack rpow uP MP : ℝ)
+    (hkdir : 0 ≤ kdir)
+    (hLstar : 0 ≤ 1 - kdir * Lstar)
+    (hW_lb : Sbase * (1 - kdir * uP) * Spack * rpow * MP ≤ ∑ i < N, w i)
+    (havg : (∑ i < N, u i * w i) ≤ Lstar * (∑ i < N, w i)) :
+    (Sbase * (1 - kdir * Lstar) * Spack * rpow) * ((1 - kdir * uP) * MP) ≤
+      ∑ i < N, (1 - kdir * u i) * w i
+  have hsplit : (∑ i < N, (1 - kdir * u i) * w i) = (∑ i < N, w i) - kdir * (∑ i < N, u i * w i)
+    rw [← sum_const_mul.real, ← sum_sub.real]
+    apply sum_below.congr
+    intro i hi
+    ring
+  have h1 : (1 - kdir * Lstar) * (∑ i < N, w i) ≤ ∑ i < N, (1 - kdir * u i) * w i
+    have hmul := mul_le_mul_of_nonneg_left.real (∑ i < N, u i * w i) (Lstar * (∑ i < N, w i)) kdir havg hkdir
+    have e : (1 - kdir * Lstar) * (∑ i < N, w i) = (∑ i < N, w i) - kdir * (Lstar * (∑ i < N, w i)) := by ring
+    linarith
+  have h2 := mul_le_mul_of_nonneg_left.real (Sbase * (1 - kdir * uP) * Spack * rpow * MP)
+      (∑ i < N, w i) (1 - kdir * Lstar) hW_lb hLstar
+  have e2 : (1 - kdir * Lstar) * (Sbase * (1 - kdir * uP) * Spack * rpow * MP) =
+      (Sbase * (1 - kdir * Lstar) * Spack * rpow) * ((1 - kdir * uP) * MP) := by ring
+  linarith
+
+-- 1.16 Per-level upper slope exponent transfer (Lemma 16B):
+--      log beta <= -e1p * log rm and 0 < s <= rm < 1 with e1p >= 0 => beta <= exp(-e1p * log s).
++ moran_wkb.per_level_upper_exponent_transfer (beta rm s e1p : ℝ)
+    (hbeta : 0 < beta) (hs : 0 < s) (hsr : s ≤ rm) (he1 : 0 ≤ e1p)
+    (hlog : log beta ≤ 0 - e1p * log rm) :
+    beta ≤ exp (0 - e1p * log s)
+  have hls : log s ≤ log rm := (log_le_log s rm hs (by linarith)).mpr hsr
+  have hm := mul_le_mul_of_nonneg_left.real (log s) (log rm) e1p hls he1
+  have hle : log beta ≤ 0 - e1p * log s := by linarith
+  have hexp := (exp_le_exp (log beta) (0 - e1p * log s)).mpr hle
+  rw [exp_log beta hbeta] at hexp
+  exact hexp
+
+-- 1.17 Per-level lower slope exponent transfer (Lemma 16B):
+--      -log alpha <= -eJp * log rm and 0 < s <= rm with eJp >= 0 => exp(eJp * log s) <= alpha.
++ moran_wkb.per_level_lower_exponent_transfer (alpha rm s eJp : ℝ)
+    (halpha : 0 < alpha) (hs : 0 < s) (hsr : s ≤ rm) (heJ : 0 ≤ eJp)
+    (hlog : 0 - log alpha ≤ 0 - eJp * log rm) :
+    exp (eJp * log s) ≤ alpha
+  have hls : log s ≤ log rm := (log_le_log s rm hs (by linarith)).mpr hsr
+  have hm := mul_le_mul_of_nonneg_left.real (log s) (log rm) eJp hls heJ
+  have hle : eJp * log s ≤ log alpha := by linarith
+  have hexp := (exp_le_exp (eJp * log s) (log alpha)).mpr hle
+  rw [exp_log alpha halpha] at hexp
+  exact hexp
+
+-- 1.18 Exact rational interval-to-lower-bound exponent ratio transfer.
++ moran_wkb.exponent_ratio_transfer_strict (gam_lo gam D D_hi target : ℝ)
+    (hD : 0 < D) (hDD : D ≤ D_hi) (hg : gam_lo ≤ gam) (ht : 0 ≤ target)
+    (hcert : target * D_hi < gam_lo) :
+    target < gam / D
+  have h1 : target * D ≤ target * D_hi := mul_le_mul_of_nonneg_left.real D D_hi target hDD ht
+  exact (lt_div_iff.real target gam D hD).mpr (by linarith)
+
+-- =============================================================================
+-- 2. PARAMETRIC MULTISCALE WKB EXPONENT-LP FEASIBILITY, DUALITY, & TIGHTENING
+-- =============================================================================
+
+-- 2.1 Global-r_0 `kept` 12-constraint LP dual upper bound (Proposition 8.0, certificate 1 using m_b):
+--     forces BOTH 4a + 3 q_Q + 3 m_G < 1 AND th * (8 + 11 e1p + 7 eJp) < 1.
++ moran_wkb.kept_lp_dual_upper (th e1p eJp qQ mH mJ mG mb mK mU a cw eta_an : ℝ)
+    (h1 : th * e1p ≤ qQ) (h2 : th * (1 + e1p) ≤ mH) (h3 : th * eJp ≤ mJ)
+    (h8 : mJ < mG) (h9 : mH + mb < mU) (h11 : mJ < 2 * mb - mK)
+    (h12 : mJ < mK - 2 * mH) (h15 : mU ≤ a)
+    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2 * a - qQ - mG)
+    (h21 : 0 < eta_an) :
+    4 * a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
+  have h_elim : 4 * a + 3 * qQ + 3 * mG < 1 := by linarith
+  have h_id : th * (8 + 11 * e1p + 7 * eJp) = 8 * (th * (1 + e1p)) + 3 * (th * e1p) + 7 * (th * eJp) := by ring
+  exact ⟨h_elim, by linarith⟩
+
+-- 2.2 Alternative non-unique optimal dual certificate (using m_U > m_K, NEVER touching m_b!):
+--     proves relaxing the m_b rows (h9, h11) alone cannot move the 8 + 11 e1' + 7 eJ' wall.
++ moran_wkb.kept_lp_dual_upper_alt (th e1p eJp qQ mH mJ mG mK mU a cw eta_an : ℝ)
+    (h1 : th * e1p ≤ qQ) (h2 : th * (1 + e1p) ≤ mH) (h3 : th * eJp ≤ mJ)
+    (h8 : mJ < mG) (h12 : mJ < mK - 2 * mH) (h13 : mK < mU) (h15 : mU ≤ a)
+    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2 * a - qQ - mG)
+    (h21 : 0 < eta_an) :
+    4 * a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
+  have h_elim : 4 * a + 3 * qQ + 3 * mG < 1 := by linarith
+  have h_id : th * (8 + 11 * e1p + 7 * eJp) = 8 * (th * (1 + e1p)) + 3 * (th * e1p) + 7 * (th * eJp) := by ring
+  exact ⟨h_elim, by linarith⟩
+
+-- 2.3 Global-r_0 `kept` LP primal feasibility witness with ALL 12 core constraints + ALL 5 side conditions
+--     of Proposition 8.0 (a < 1/4, m_eta < 3/4, m_H < a + c_w < 1, m_H < 1, th + q_Q < a).
++ moran_wkb.kept_lp_primal_witness (th e1p eJp eps qQ mH mJ mG mb mK mU mEta a cw : ℝ)
+    (hth : 0 < th) (he1 : 0 ≤ e1p) (heJ : 0 ≤ eJp)
+    (hcap : th * (8 + 11 * e1p + 7 * eJp) < 1)
+    (heps : eps = (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100)
+    (hqQ : qQ = th * e1p)
+    (hmH : mH = th * (1 + e1p))
+    (hmJ : mJ = th * eJp)
+    (hmG : mG = mJ + eps)
+    (hmb : mb = mH + mJ + 2 * eps)
+    (hmK : mK = 2 * mH + mJ + 2 * eps)
+    (hmU : mU = 2 * mH + mJ + 3 * eps)
+    (hmEta : mEta = mH + mJ + eps)
+    (ha : a = 2 * mH + mJ + 3 * eps)
+    (hcw : cw = 2 * mH + qQ + 2 * mJ + 6 * eps) :
+    (0 < eps) ∧
+    (th * e1p ≤ qQ ∧ th * (1 + e1p) ≤ mH ∧ th * eJp ≤ mJ) ∧
+    (mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a) ∧
+    (a + qQ + mG < cw ∧ eps < 1 - 2 * cw - 2 * a - qQ - mG) ∧
+    (a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ th + qQ < a)
+  have he1_nn : 0 ≤ th * e1p := mul_nonneg.real th e1p (by linarith) he1
+  have heJ_nn : 0 ≤ th * eJp := mul_nonneg.real th eJp (by linarith) heJ
+  have h_id : th * (8 + 11 * e1p + 7 * eJp) = 8 * th + 11 * (th * e1p) + 7 * (th * eJp) := by ring
+  have heps_pos : 0 < eps := by linarith
+  refine ⟨heps_pos, ⟨by linarith, by linarith, by linarith⟩,
+    ⟨by linarith, by linarith, by linarith, by linarith, by linarith, by linarith⟩,
+    ⟨by linarith, by linarith⟩,
+    ⟨by linarith, by linarith, by linarith, by linarith, by linarith, by linarith, by linarith⟩⟩
+
+-- 2.4 Existential packaging of Proposition 8.0 (`kept` LP feasibility for any th < 1 / (8 + 11 e1' + 7 eJ')).
++ moran_wkb.kept_lp_exists_feasible (th e1p eJp : ℝ)
+    (hth : 0 < th) (he1 : 0 ≤ e1p) (heJ : 0 ≤ eJp)
+    (hcap : th * (8 + 11 * e1p + 7 * eJp) < 1) :
+    ∃ qQ mH mJ mG mb mK mU mEta a cw eta_an : ℝ,
+      0 < eta_an ∧
+      th * e1p ≤ qQ ∧ th * (1 + e1p) ≤ mH ∧ th * eJp ≤ mJ ∧
+      mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a ∧
+      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2 * a - qQ - mG ∧
+      a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ th + qQ < a
+  have hw := moran_wkb.kept_lp_primal_witness th e1p eJp
+      ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100)
+      (th * e1p) (th * (1 + e1p)) (th * eJp)
+      (th * eJp + (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100)
+      (th * (1 + e1p) + th * eJp + 2 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100))
+      (2 * (th * (1 + e1p)) + th * eJp + 2 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100))
+      (2 * (th * (1 + e1p)) + th * eJp + 3 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100))
+      (th * (1 + e1p) + th * eJp + (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100)
+      (2 * (th * (1 + e1p)) + th * eJp + 3 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100))
+      (2 * (th * (1 + e1p)) + th * e1p + 2 * (th * eJp) + 6 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100))
+      hth he1 heJ hcap rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  exact ⟨th * e1p, th * (1 + e1p), th * eJp,
+    th * eJp + (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100,
+    th * (1 + e1p) + th * eJp + 2 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100),
+    2 * (th * (1 + e1p)) + th * eJp + 2 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100),
+    2 * (th * (1 + e1p)) + th * eJp + 3 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100),
+    th * (1 + e1p) + th * eJp + (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100,
+    2 * (th * (1 + e1p)) + th * eJp + 3 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100),
+    2 * (th * (1 + e1p)) + th * e1p + 2 * (th * eJp) + 6 * ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100),
+    (1 - th * (8 + 11 * e1p + 7 * eJp)) / 100,
+    hw.1, hw.2.1.1, hw.2.1.2.1, hw.2.1.2.2,
+    hw.2.2.1.1, hw.2.2.1.2.1, hw.2.2.1.2.2.1, hw.2.2.1.2.2.2.1, hw.2.2.1.2.2.2.2.1, hw.2.2.1.2.2.2.2.2,
+    hw.2.2.2.1.1, hw.2.2.2.1.2,
+    hw.2.2.2.2.1, hw.2.2.2.2.2.1, hw.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.1,
+    hw.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.1, hw.2.2.2.2.2.2.2.2.2.2⟩
+
+-- 2.5 Localized `M/2` kappa_z-scaled local-ancestor LP exact equivalence (Proposition 8.1):
+--     cubic absorption & annulus decay (1 - th)/3 > th * eJ' iff th * (1 + 3 * eJ') < 1.
++ moran_wkb.m2_lp_iff (th eJp : ℝ) :
+    th * eJp < (1 - th) / 3 ↔ th * (1 + 3 * eJp) < 1
+  have e : th * (1 + 3 * eJp) = th + 3 * (th * eJp) := by ring
+  constructor <;> intro h <;> linarith
+
+-- 2.6 Full Proposition 8.1 & Lemma 8.2 exponent feasibility for localized `M/2` packets:
+--     proves th < 1, positive annulus tail exponent eps1, jet-span preservation (3/4)(1 + e1) < 1,
+--     global.tex:71 (1 + e1 < 2), and existence of finite Taylor/transport orders (T, s).
++ moran_wkb.m2_lp_feasible_all (th e1p eJp M_ord J_ord : ℝ)
+    (hth : 0 < th) (he1_0 : 0 ≤ e1p) (he1_lt : e1p < 1 / 3) (heJ : 0 ≤ eJp)
+    (hcap : th * (1 + 3 * eJp) < 1) :
+    th < 1 ∧
+    (∃ eps1 : ℝ, 0 < eps1 ∧ eps1 < (1 - th) / 3 - th * eJp) ∧
+    th * e1p < 1 / 3 ∧
+    (3 / 4) * (1 + th * e1p) < 1 ∧
+    1 + th * e1p < 2 ∧
+    1 + th * e1p - 10 < 0 - 1 ∧
+    (∃ T s : ℕ, 3 * (2 + (M_ord + 2 * th + (1 + th * e1p) * J_ord) / (1 - th)) < (T : ℝ) ∧
+                (M_ord + 2 * th + (1 + th * e1p) * J_ord) / (1 - th) < (s : ℝ))
+  have hpJ : 0 ≤ th * eJp := mul_nonneg.real th eJp (by linarith) heJ
+  have hid : th * (1 + 3 * eJp) = th + 3 * (th * eJp) := by ring
+  have hth1 : th < 1 := by linarith
+  have hgap : 0 < (1 - th) / 3 - th * eJp := by linarith
+  have he1 : th * e1p < 1 / 3
+    have h1 := mul_lt_mul_of_pos_left.real e1p (1 / 3) th he1_lt hth
+    linarith
+  obtain ⟨T, hT⟩ := exists_nat_gt.real (3 * (2 + (M_ord + 2 * th + (1 + th * e1p) * J_ord) / (1 - th)))
+  obtain ⟨s, hs⟩ := exists_nat_gt.real ((M_ord + 2 * th + (1 + th * e1p) * J_ord) / (1 - th))
+  exact ⟨hth1, ⟨((1 - th) / 3 - th * eJp) / 2, by linarith, by linarith⟩,
+    he1, by linarith, by linarith, by linarith, ⟨T, s, hT, hs⟩⟩
+
+-- 2.7 Lemma 8.1a (Scaled Phase-Hessian Lemma, Case 2 Schur complement):
+--     K = 8 C_H^2 / c_1 + 2 C_H + 1 ensures K - C_H > 0, C_H^2 / (K - C_H) <= c_1 / 8,
+--     and c_1 - b^2 C_H - b^2 K - C_H^2 / (K - C_H) >= c_1 / 4.
++ moran_wkb.m2_scaled_phase_hessian_case2 (CH c1 b K : ℝ)
+    (hCH : 0 ≤ CH) (hc1 : 0 < c1)
+    (hK : K = 8 * CH * CH / c1 + 2 * CH + 1)
+    (hb1 : b * b * CH ≤ c1 / 8)
+    (hb2 : b * b * K ≤ c1 / 8) :
+    0 < K - CH ∧
+    CH * CH / (K - CH) ≤ c1 / 8 ∧
+    c1 / 4 ≤ c1 - b * b * CH - b * b * K - CH * CH / (K - CH)
+  have hCH2 : 0 ≤ CH * CH := sq_nonneg.real CH
+  have hfrac_nn : 0 ≤ 8 * CH * CH / c1 := div_nonneg.real (8 * CH * CH) c1 (by linarith) (by linarith)
+  have hKmC_pos : 0 < K - CH := by linarith
+  have hschur : CH * CH / (K - CH) ≤ c1 / 8
+    apply (div_le_iff.real (CH * CH) (c1 / 8) (K - CH) hKmC_pos).mpr
+    have hmul : (c1 / 8) * (8 * CH * CH / c1) = CH * CH
+      have hne : c1 ≠ 0 := by linarith
+      have hcan := mul_div_cancel.real (8 * CH * CH) c1 hne
+      rw [div_def.real c1 8]
+      have e : c1 * (1 / 8) * (8 * CH * CH / c1) = (1 / 8) * (8 * CH * CH / c1 * c1) := by ring
+      rw [e, hcan]; ring
+    have hrem : 0 ≤ (c1 / 8) * (CH + 1) := mul_nonneg.real (c1 / 8) (CH + 1) (by linarith) (by linarith)
+    have e2 : (c1 / 8) * (K - CH) = (c1 / 8) * (8 * CH * CH / c1) + (c1 / 8) * (CH + 1)
+      rw [hK]; ring
+    linarith
+  exact ⟨hKmC_pos, hschur, by linarith⟩
+
+-- 2.8 Diagonal-limit tightening (§8.3, global.tex:734/762):
+--     for EVERY eps0 < gam_M / (2 * D), constructs exact (th_star, eta_st) achieving
+--     0 < th_star, D * th_star < 1, 0 < eta_st < 1, and ((1 - eta_st) / 2) * (th_star * gam_M) = eps0!
++ moran_wkb.diagonal_limit_half_strict (eps0 gamM D : ℝ)
+    (heps : 0 < eps0) (hgam : 0 < gamM) (hD : 0 < D)
+    (hlt : eps0 < gamM / (2 * D)) :
+    ∃ th eta_st : ℝ,
+      0 < th ∧ th * D < 1 ∧ 0 < eta_st ∧ eta_st < 1 ∧
+      ((1 - eta_st) / 2) * (th * gamM) = eps0
+  have h2De : 2 * D * eps0 < gamM := by
+    have h := (lt_div_iff.real eps0 gamM (2 * D) (by linarith)).mp hlt
+    linarith
+  have hlow_mul : 2 * eps0 < 1 / D * gamM
+    have hcan := mul_inv_cancel.real D (by linarith)
+    have hm := mul_lt_mul_of_pos_right.real (2 * D * eps0) gamM (1 / D) h2De (one_div_pos.real D hD)
+    have e : 2 * D * eps0 * (1 / D) = 2 * eps0 * (D * (1 / D)) := by ring
+    rw [e, hcan] at hm
+    linarith
+  have hlow : 2 * eps0 / gamM < 1 / D :=
+    (div_lt_iff.real (2 * eps0) (1 / D) gamM hgam).mpr hlow_mul
+  set th := (2 * eps0 / gamM + 1 / D) / 2 with hth_def
+  have hth_pos : 0 < th := by
+    have p1 := div_pos.real (2 * eps0) gamM (by linarith) hgam
+    have p2 := one_div_pos.real D hD
+    linarith
+  have hth_lo : 2 * eps0 / gamM < th := by linarith
+  have hth_hi : th < 1 / D := by linarith
+  have hthD : th * D < 1
+    have h1 := mul_lt_mul_of_pos_right.real th (1 / D) D hth_hi hD
+    have hcan := mul_inv_cancel.real D (by linarith)
+    linarith
+  have hgam_gt : 2 * eps0 < th * gamM := (div_lt_iff.real (2 * eps0) th gamM hgam).mp hth_lo
+  have htg_pos : 0 < th * gamM := mul_pos.real th gamM hth_pos hgam
+  set eta_st := 1 - 2 * eps0 / (th * gamM) with heta_def
+  have heta_pos : 0 < eta_st
+    have h1 := (div_lt_iff.real (2 * eps0) 1 (th * gamM) htg_pos).mpr (by linarith)
+    linarith
+  have heta_lt1 : eta_st < 1
+    have h1 := div_pos.real (2 * eps0) (th * gamM) (by linarith) htg_pos
+    linarith
+  have heq : ((1 - eta_st) / 2) * (th * gamM) = eps0
+    have hcan := mul_div_cancel.real (2 * eps0) (th * gamM) (by linarith)
+    have e : ((1 - (1 - 2 * eps0 / (th * gamM))) / 2) * (th * gamM) =
+        (2 * eps0 / (th * gamM) * (th * gamM)) / 2 := by ring
+    rw [heta_def, e, hcan]
+    ring
+  exact ⟨th, eta_st, hth_pos, hthD, heta_pos, heta_lt1, heq⟩
+
+-- 2.9 Literal global.tex:725-905 quarter-exponent realization (eps0 = th * gam_M / 4):
++ moran_wkb.diagonal_limit_quarter (eps0 gamM D : ℝ)
+    (heps : 0 < eps0) (hgam : 0 < gamM) (hD : 0 < D)
+    (hlt : eps0 < gamM / (4 * D)) :
+    ∃ th : ℝ, 0 < th ∧ th * D < 1 ∧ (th * gamM) / 4 = eps0
+  have h4De : 4 * D * eps0 < gamM := by
+    have h := (lt_div_iff.real eps0 gamM (4 * D) (by linarith)).mp hlt
+    linarith
+  set th := 4 * eps0 / gamM with hth_def
+  have hth_pos : 0 < th
+    rw [hth_def]
+    exact div_pos.real (4 * eps0) gamM (by linarith) hgam
+  have hthD : th * D < 1
+    have h1 : 4 * eps0 / gamM * D = 4 * D * eps0 / gamM
+      rw [div_def.real (4 * eps0) gamM, div_def.real (4 * D * eps0) gamM]; ring
+    rw [hth_def, h1]
+    exact (div_lt_iff.real (4 * D * eps0) 1 gamM hgam).mpr (by linarith)
+  have heq : (th * gamM) / 4 = eps0
+    rw [hth_def, mul_div_cancel.real (4 * eps0) gamM (by linarith)]
+    ring
+  exact ⟨th, hth_pos, hthD, heq⟩
+
+-- =============================================================================
+-- 3. CURVED-METRIC J_h(e) PERTURBATION & SEED GEOMETRY BOUNDS
+-- =============================================================================
+
+-- 3.1 Curved-metric J_h(e) = (g^2 / (1 + g^2)) * H_dd + H_ee perturbation lower bound:
+--     uses g^2 / (1 + g^2) <= g^2 so |grad|^2 * ||Hess|| bounds the gradient-Hessian coupling.
++ moran_wkb.j_functional_perturbation (g Gmax Hdd Hee MH lam0 err : ℝ)
+    (hg0 : 0 ≤ g) (hg : g ≤ Gmax) (hMH : 0 ≤ MH)
+    (hHdd : 0 - MH ≤ Hdd) (hHee : lam0 ≤ Hee) :
+    lam0 - Gmax * Gmax * MH - err ≤ (g * g / (1 + g * g)) * Hdd + Hee - err
+  have hg2_nn : 0 ≤ g * g := sq_nonneg.real g
+  have hden_pos : 0 < 1 + g * g := by linarith
+  have hfrac_le : g * g / (1 + g * g) ≤ g * g
+    apply (div_le_iff.real (g * g) (g * g) (1 + g * g) hden_pos).mpr
+    have p := mul_nonneg.real (g * g) (g * g) hg2_nn hg2_nn
+    nlinarith
+  have hfrac_nn : 0 ≤ g * g / (1 + g * g) := div_nonneg.real (g * g) (1 + g * g) hg2_nn (by linarith)
+  have hg2_ub : g * g ≤ Gmax * Gmax
+    have p := mul_nonneg.real (Gmax - g) (Gmax + g) (by linarith) (by linarith)
+    nlinarith
+  have h1 : (0 - MH) * (g * g / (1 + g * g)) ≤ Hdd * (g * g / (1 + g * g)) :=
+    mul_le_mul_of_nonneg_right.real (0 - MH) Hdd (g * g / (1 + g * g)) hHdd hfrac_nn
+  have h2 : MH * (g * g / (1 + g * g)) ≤ MH * (Gmax * Gmax) :=
+    mul_le_mul_of_nonneg_left.real (g * g / (1 + g * g)) (Gmax * Gmax) MH (by linarith) hMH
+  linarith
+
+-- 3.2 Monotonicity of positive gradient-Hessian boost g^2/(1 + g^2) * H_dd for H_dd >= 0.
++ moran_wkb.j_functional_pos_boost_mono (g0 g Hdd : ℝ)
+    (hg0 : 0 ≤ g0) (hg : g0 ≤ g) (hH : 0 ≤ Hdd) :
+    (g0 * g0 / (1 + g0 * g0)) * Hdd ≤ (g * g / (1 + g * g)) * Hdd
+  have hg02 : 0 ≤ g0 * g0 := sq_nonneg.real g0
+  have hg2 : 0 ≤ g * g := sq_nonneg.real g
+  have hdiff : g0 * g0 ≤ g * g
+    have p := mul_nonneg.real (g - g0) (g + g0) (by linarith) (by linarith)
+    nlinarith
+  have h1 : g0 * g0 / (1 + g0 * g0) ≤ g * g / (1 + g * g)
+    have hden0 : 0 < 1 + g0 * g0 := by linarith
+    have hden : 0 < 1 + g * g := by linarith
+    have hcross : g0 * g0 * (1 + g * g) ≤ g * g * (1 + g0 * g0) := by nlinarith
+    have hstep_rhs : g0 * g0 ≤ g * g / (1 + g * g) * (1 + g0 * g0)
+      have hs := (le_div_iff.real (g0 * g0) (g * g * (1 + g0 * g0)) (1 + g * g) hden).mpr (by linarith)
+      have e : g * g * (1 + g0 * g0) / (1 + g * g) = g * g / (1 + g * g) * (1 + g0 * g0)
+        rw [div_def.real (g * g * (1 + g0 * g0)), div_def.real (g * g)]; ring
+      linarith
+    exact (div_le_iff.real (g0 * g0) (g * g / (1 + g * g)) (1 + g0 * g0) hden0).mpr hstep_rhs
+  exact mul_le_mul_of_nonneg_right.real _ _ Hdd h1 hH
+
+-- 3.3 Exact seed second-derivative product-rule bound for f(r) = (1/2) * eps * r^2 * chi(r) (Lemma 3.1).
++ moran_wkb.seed_second_deriv_bound (eps r r2 ws chi dchi ddchi : ℝ)
+    (heps : 0 ≤ eps) (hr0 : 0 ≤ r) (hr2 : r ≤ r2) (hws : 0 < ws)
+    (hchi : |chi| ≤ 1) (hdchi : |dchi| ≤ 2) (hddchi : |ddchi| ≤ 18) :
+    |eps * (chi + 2 * (r / ws) * dchi + ((r * r) / (2 * ws * ws)) * ddchi)| ≤
+      eps * (1 + 4 * (r2 / ws) + 9 * ((r2 * r2) / (ws * ws)))
+  have h1 : |chi + 2 * (r / ws) * dchi + ((r * r) / (2 * ws * ws)) * ddchi| ≤
+      |chi| + |2 * (r / ws) * dchi| + |((r * r) / (2 * ws * ws)) * ddchi|
+    have a1 := abs_add.real (chi + 2 * (r / ws) * dchi) (((r * r) / (2 * ws * ws)) * ddchi)
+    have a2 := abs_add.real chi (2 * (r / ws) * dchi)
+    linarith
+  have hrw_nn : 0 ≤ r / ws := div_nonneg.real r ws hr0 (by linarith)
+  have hrw_le : r / ws ≤ r2 / ws := div_le_div_of_nonneg_right.real r r2 ws hr2 (by linarith)
+  have hrr_nn : 0 ≤ (r * r) / (2 * ws * ws) :=
+    div_nonneg.real (r * r) (2 * ws * ws) (sq_nonneg.real r) (by nlinarith)
+  have hrr_le : (r * r) / (2 * ws * ws) ≤ (r2 * r2) / (2 * ws * ws)
+    have hr2sq : r * r ≤ r2 * r2 := by
+      have p := mul_nonneg.real (r2 - r) (r2 + r) (by linarith) (by linarith); nlinarith
+    exact div_le_div_of_nonneg_right.real (r * r) (r2 * r2) (2 * ws * ws) hr2sq (by nlinarith)
+  have ha2 : |2 * (r / ws) * dchi| ≤ 4 * (r2 / ws)
+    rw [abs_mul.real, abs_of_nonneg.real (2 * (r / ws)) (by linarith)]
+    have p1 := mul_le_mul_of_nonneg_left.real (|dchi|) 2 (2 * (r / ws)) hdchi (by linarith)
+    linarith
+  have ha3 : |((r * r) / (2 * ws * ws)) * ddchi| ≤ 9 * ((r2 * r2) / (ws * ws))
+    rw [abs_mul.real, abs_of_nonneg.real ((r * r) / (2 * ws * ws)) hrr_nn]
+    have p1 := mul_le_mul_of_nonneg_left.real (|ddchi|) 18 ((r * r) / (2 * ws * ws)) hddchi hrr_nn
+    have e : (r2 * r2) / (2 * ws * ws) * 18 = 9 * ((r2 * r2) / (ws * ws))
+      have hws2 : ws * ws ≠ 0 := by nlinarith
+      have h2ws2 : 2 * ws * ws ≠ 0 := by nlinarith
+      have hinv1 := mul_inv_cancel.real (ws * ws) hws2
+      have hinv2 := mul_inv_cancel.real (2 * ws * ws) h2ws2
+      have hrel : 2 * (1 / (2 * ws * ws)) = 1 / (ws * ws)
+        have hzero : (2 * ws * ws) * (2 * (1 / (2 * ws * ws)) - 1 / (ws * ws)) = 0
+          linear_combination 2 * hinv2 - 2 * hinv1
+        obtain z | z := (mul_eq_zero.real (2 * ws * ws) _).mp hzero
+        · exfalso; exact h2ws2 z
+        · linarith
+      rw [div_def.real (r2 * r2) (2 * ws * ws), div_def.real (r2 * r2) (ws * ws)]
+      linear_combination (9 * (r2 * r2)) * hrel
+    linarith
+  rw [abs_mul.real, abs_of_nonneg.real eps heps]
+  exact mul_le_mul_of_nonneg_left.real _ _ eps (by linarith) heps
+
+-- 3.4 Exact trigonometric doubling & elementary cosine lower bounds from Satori's foundational sin/cos laws.
++ moran_wkb.cos_double_identities (x : ℝ) :
+    cos (2 * x) = 2 * cos x * cos x - 1 ∧ cos (2 * x) = 1 - 2 * sin x * sin x
+  have e : 2 * x = x + x := by ring
+  rw [e, cos_add]
+  have hsc := sin_sq_add_cos_sq x
+  exact ⟨by linarith, by linarith⟩
+
++ moran_wkb.cos_double_lower_of_sin_abs (x : ℝ) :
+    1 - 2 * x * x ≤ cos (2 * x)
+  have h := (moran_wkb.cos_double_identities x).2
+  have hs := sin_abs_le x
+  have hsq : sin x * sin x ≤ x * x
+    have e1 := abs_sq.real (sin x)
+    have e2 := abs_sq.real x
+    have p1 := abs_nonneg.real (sin x)
+    have p2 := abs_nonneg.real x
+    nlinarith
+  linarith
+
++ moran_wkb.cos_double_step_mono (x c0 : ℝ) (hc0 : 0 ≤ c0) (h : c0 ≤ cos x) :
+    2 * c0 * c0 - 1 ≤ cos (2 * x)
+  have hd := (moran_wkb.cos_double_identities x).1
+  have hsq : c0 * c0 ≤ cos x * cos x := by nlinarith
+  linarith
+
+-- 3.4b Exact sine doubling and Taylor-cubic sine bracket on [0, ∞) from foundational sin_abs_le / sin_sub_abs_le.
++ moran_wkb.sin_double_identity (x : ℝ) :
+    sin (2 * x) = 2 * sin x * cos x
+  have e : 2 * x = x + x := by ring
+  rw [e, sin_add]
+  ring
+
++ moran_wkb.sin_nonneg_bracket (x : ℝ) (hx : 0 ≤ x) :
+    x - x * x * x / 6 ≤ sin x ∧ sin x ≤ x
+  have h1 := sin_sub_abs_le x
+  have h2 := sin_abs_le x
+  have habs_x : |x| = x := abs_of_nonneg.real x hx
+  rw [habs_x] at h1 h2
+  have hl := neg_le_abs.real (sin x - x)
+  have hu := le_abs_self.real (sin x)
+  exact ⟨by linarith, by linarith⟩
+
++ moran_wkb.cos_sq_bracket_of_sin (x s_lo s_hi : ℝ)
+    (hs0 : 0 ≤ s_lo) (hlo : s_lo ≤ sin x) (hhi : sin x ≤ s_hi) :
+    1 - s_hi * s_hi ≤ cos x * cos x ∧ cos x * cos x ≤ 1 - s_lo * s_lo
+  have hsc := sin_sq_add_cos_sq x
+  have h1 : s_lo * s_lo ≤ sin x * sin x := by nlinarith
+  have h2 : sin x * sin x ≤ s_hi * s_hi := by nlinarith
+  exact ⟨by linarith, by linarith⟩
+
+-- 3.5 Neumann-series metric inverse identity & distortion bound (Lemma 3.2).
++ moran_wkb.neumann_metric_inverse (etilde : ℝ) (h0 : 0 ≤ etilde) (h1 : etilde < 1) :
+    (1 - etilde) * (1 + etilde / (1 - etilde)) = 1 ∧ etilde ≤ etilde / (1 - etilde)
+  have hpos : 0 < 1 - etilde := by linarith
+  have hcan := mul_div_cancel.real etilde (1 - etilde) (by linarith)
+  have e1 : (1 - etilde) * (1 + etilde / (1 - etilde)) = 1 - etilde + (etilde / (1 - etilde) * (1 - etilde)) := by ring
+  have h2 : etilde ≤ etilde / (1 - etilde) :=
+    (le_div_iff.real etilde etilde (1 - etilde) hpos).mpr (by nlinarith)
+  exact ⟨by linarith, h2⟩
+
+-- =============================================================================
+-- 4. QUADRATIC STRAIGHTENING, SOS `#3`, 4-STAGE CUTOFF, HAT-BOX, & WEIERSTRASS
+-- =============================================================================
+
+-- 4.1 Non-circular Taylor bootstrap (Section 6.1):
+--     M <= sm * (1 + d1 + d20 * M) with sm * d20 < 1 => M <= sm * (1 + d1) / (1 - sm * d20).
++ moran_wkb.noncircular_taylor_bootstrap (M sm d1 d20 : ℝ)
+    (hsm : 0 < sm) (hd20 : 0 ≤ d20) (hsmall : sm * d20 < 1)
+    (hboot : M ≤ sm * (1 + d1 + d20 * M)) :
+    M ≤ sm * (1 + d1) / (1 - sm * d20) ∧
+    d20 * M ≤ (sm * (1 + d1) / (1 - sm * d20)) * d20
+  have hden : 0 < 1 - sm * d20 := by linarith
+  have h1 : M * (1 - sm * d20) ≤ sm * (1 + d1) := by linarith
+  have hM := (le_div_iff.real M (sm * (1 + d1)) (1 - sm * d20) hden).mpr h1
+  exact ⟨hM, by linarith [mul_le_mul_of_nonneg_right.real M (sm * (1 + d1) / (1 - sm * d20)) d20 hM hd20]⟩
+
+-- 4.2 Exact SOS `#3` identity & complete fraction bound (Lemma 6.1(2)).
++ moran_wkb.sos_3_denom_identity (D0 r y alpha : ℝ) :
+    alpha * ((D0 * r - y) * (D0 * r - y)) - (D0 * D0 * alpha - y * y) * (r * r - alpha) =
+      (y * r - D0 * alpha) * (y * r - D0 * alpha)
+  ring
+
++ moran_wkb.sos_3_main_term_bound (D0 r y y0 Qchi alpha A q qmax N : ℝ)
+    (halpha0 : 0 < alpha) (halpha1 : alpha ≤ 1)
+    (hy : y * y ≤ alpha * (y0 * y0 * Qchi))
+    (hden_pos : 0 < D0 * D0 - y0 * y0 * Qchi)
+    (hDr_pos : 0 < D0 * r - y)
+    (hq0 : 0 ≤ q) (hq1 : q ≤ qmax) (hqm : 1 ≤ qmax)
+    (hr2 : r * r = 1 + (1 - alpha) * A * A * q)
+    (hN : (D0 * r - y) * (D0 * r - y) ≤ N) :
+    (1 + A * A) * (1 - alpha) * (q * q) / N ≤ (qmax * qmax) / (D0 * D0 - y0 * y0 * Qchi)
+  have hN_pos : 0 < N := by nlinarith
+  have hnum_le : (1 + A * A) * (1 - alpha) * (q * q) ≤ (qmax * qmax) * (r * r - alpha)
+    have hchi_nn : 0 ≤ 1 - alpha := by linarith
+    have hA2 : 0 ≤ A * A := sq_nonneg.real A
+    have p1 := mul_nonneg.real (qmax - q) (qmax + q) (by linarith) (by linarith)
+    have p2 := mul_nonneg.real qmax (qmax - 1) (by linarith) (by linarith)
+    have hqA := mul_nonneg.real (A * A) q hA2 hq0
+    have p3 := mul_nonneg.real (A * A * q) (qmax * (qmax - 1) + (qmax - q)) hqA (by linarith)
+    have p4 := mul_nonneg.real (1 - alpha) ((qmax - q) * (qmax + q) + (A * A * q) * (qmax * (qmax - 1) + (qmax - q))) hchi_nn (by linarith)
+    have hid : (qmax * qmax) * ((1 - alpha) * (1 + A * A * q)) - (1 + A * A) * (1 - alpha) * (q * q) =
+        (1 - alpha) * ((qmax - q) * (qmax + q) + (A * A * q) * (qmax * (qmax - 1) + (qmax - q))) := by ring
+    have hr_sub : r * r - alpha = (1 - alpha) * (1 + A * A * q)
+      rw [hr2]; ring
+    rw [hr_sub]; linarith
+  have hsos := moran_wkb.sos_3_denom_identity D0 r y alpha
+  have hsq : 0 ≤ (y * r - D0 * alpha) * (y * r - D0 * alpha) := sq_nonneg.real (y * r - D0 * alpha)
+  have hkey1 : (D0 * D0 * alpha - y * y) * (r * r - alpha) ≤ alpha * ((D0 * r - y) * (D0 * r - y)) := by linarith
+  have hr_sub_nn : 0 ≤ r * r - alpha
+    have hr_sub : r * r - alpha = (1 - alpha) * (1 + A * A * q)
+      rw [hr2]; ring
+    rw [hr_sub]
+    exact mul_nonneg.real (1 - alpha) (1 + A * A * q) (by linarith) (by nlinarith [sq_nonneg.real A])
+  have hkey2 : alpha * (D0 * D0 - y0 * y0 * Qchi) * (r * r - alpha) ≤ alpha * N
+    have hcoeff : alpha * (D0 * D0 - y0 * y0 * Qchi) ≤ D0 * D0 * alpha - y * y := by linarith
+    have p1 := mul_le_mul_of_nonneg_right.real _ _ (r * r - alpha) hcoeff hr_sub_nn
+    have p2 := mul_le_mul_of_nonneg_left.real ((D0 * r - y) * (D0 * r - y)) N alpha hN (by linarith)
+    linarith
+  have hkey3 : (D0 * D0 - y0 * y0 * Qchi) * (r * r - alpha) ≤ N
+    by_contra hbad
+    have p := mul_pos.real alpha ((D0 * D0 - y0 * y0 * Qchi) * (r * r - alpha) - N) halpha0 (by linarith)
+    linarith
+  have hcross : (1 + A * A) * (1 - alpha) * (q * q) * (D0 * D0 - y0 * y0 * Qchi) ≤ (qmax * qmax) * N
+    have p1 := mul_le_mul_of_nonneg_right.real _ _ (D0 * D0 - y0 * y0 * Qchi) hnum_le (by linarith)
+    have p2 := mul_le_mul_of_nonneg_left.real ((D0 * D0 - y0 * y0 * Qchi) * (r * r - alpha)) N (qmax * qmax) hkey3 (sq_nonneg.real qmax)
+    linarith
+  apply (div_le_iff.real ((1 + A * A) * (1 - alpha) * (q * q)) ((qmax * qmax) / (D0 * D0 - y0 * y0 * Qchi)) N hN_pos).mpr
+  have hgoal := (le_div_iff.real ((1 + A * A) * (1 - alpha) * (q * q)) ((qmax * qmax) * N) (D0 * D0 - y0 * y0 * Qchi) hden_pos).mpr hcross
+  have e : (qmax * qmax) * N / (D0 * D0 - y0 * y0 * Qchi) = (qmax * qmax) / (D0 * D0 - y0 * y0 * Qchi) * N
+    rw [div_def.real ((qmax * qmax) * N), div_def.real (qmax * qmax)]; ring
+  linarith
+
+-- 4.3 Lemma 6.1(3) cross-term bound (splitting on A * sqrt q <= 1 vs > 1):
+--     for chi in [0, 1], A > 0, q in [0, qmax], qmax >= 1, sqq >= 0, sqq^2 = q,
+--     vAp >= 0 satisfying vAp / (1 + A^2) <= LF and vAp * A / (1 + A^2) <= c,
+--     we have vAp * chi * q / (1 + chi^2 * A^2 * q) <= max(qmax * LF, sqrt(qmax) * (1 + qmax) / 2 * c).
++ moran_wkb.sos_3_cross_term_bound (chi A q qmax sqq sqqm vAp LF c : ℝ)
+    (hchi0 : 0 ≤ chi) (hchi1 : chi ≤ 1) (hA : 0 < A)
+    (hq0 : 0 ≤ q) (hq1 : q ≤ qmax) (hqm : 1 ≤ qmax)
+    (hsqq0 : 0 ≤ sqq) (hsqq : sqq * sqq = q)
+    (hsqqm0 : 0 ≤ sqqm) (hsqqm : sqqm * sqqm = qmax)
+    (hvAp : 0 ≤ vAp)
+    (hLF : vAp ≤ LF * (1 + A * A))
+    (hc : vAp * A ≤ c * (1 + A * A)) :
+    vAp * chi * q / (1 + chi * chi * A * A * q) ≤ max (qmax * LF) (sqqm * (1 + qmax) / 2 * c)
+  have hden : 0 < 1 + chi * chi * A * A * q := by
+    have p := mul_nonneg.real (chi * chi) (A * A * q) (sq_nonneg.real chi) (mul_nonneg.real (A * A) q (sq_nonneg.real A) hq0)
+    linarith
+  by_cases hbr : A * sqq ≤ 1
+  · have h1 : vAp * chi * q / (1 + chi * chi * A * A * q) ≤ qmax * LF
+      apply (div_le_iff.real _ _ _ hden).mpr
+      have hA2q : A * A * q ≤ 1
+        have e : (A * sqq) * (A * sqq) = A * A * (sqq * sqq) := by ring
+        rw [hsqq] at e
+        have p := mul_nonneg.real (1 - A * sqq) (1 + A * sqq) (by linarith) (by nlinarith)
+        linarith
+      have hchi_le : chi * (1 + A * A * q) ≤ 1 + chi * chi * A * A * q
+        have h1mc : 0 ≤ 1 - chi * (A * A * q)
+          have hm := mul_le_mul_of_nonneg_left.real (A * A * q) 1 chi hA2q hchi0
+          linarith
+        have p1 := mul_nonneg.real (1 - chi) (1 - chi * (A * A * q)) (by linarith) h1mc
+        have id : (1 + chi * chi * A * A * q) - chi * (1 + A * A * q) = (1 - chi) * (1 - chi * (A * A * q)) := by ring
+        linarith
+      have hq_le : q * (1 + A * A) ≤ qmax * (1 + A * A * q)
+        have p1 := mul_nonneg.real (A * A * q) (qmax - 1) (mul_nonneg.real (A * A) q (sq_nonneg.real A) hq0) (by linarith)
+        have id : qmax * (1 + A * A * q) - q * (1 + A * A) = (qmax - q) + (A * A * q) * (qmax - 1) := by ring
+        linarith
+      have hLF_nn : 0 ≤ LF
+        have h1A : 0 < 1 + A * A := by nlinarith
+        nlinarith
+      have s1 : vAp * chi * q ≤ LF * (1 + A * A) * (chi * q)
+        have p := mul_le_mul_of_nonneg_right.real vAp (LF * (1 + A * A)) (chi * q) hLF (mul_nonneg.real chi q hchi0 hq0)
+        linarith
+      have s2 : LF * (1 + A * A) * (chi * q) ≤ LF * (qmax * (chi * (1 + A * A * q)))
+        have p := mul_le_mul_of_nonneg_left.real (q * (1 + A * A)) (qmax * (1 + A * A * q)) (LF * chi) hq_le (mul_nonneg.real LF chi hLF_nn hchi0)
+        linarith
+      have s3 : LF * (qmax * (chi * (1 + A * A * q))) ≤ qmax * LF * (1 + chi * chi * A * A * q)
+        have p := mul_le_mul_of_nonneg_left.real (chi * (1 + A * A * q)) (1 + chi * chi * A * A * q) (qmax * LF) hchi_le (mul_nonneg.real qmax LF (by linarith) hLF_nn)
+        linarith
+      linarith
+    linarith [le_max_left.real (qmax * LF) (sqqm * (1 + qmax) / 2 * c)]
+  · have h2 : vAp * chi * q / (1 + chi * chi * A * A * q) ≤ sqqm * (1 + qmax) / 2 * c
+      apply (div_le_iff.real _ _ _ hden).mpr
+      have hA_sqq_gt : 1 < A * sqq := by linarith
+      have hA2q_gt : 1 < A * A * q
+        have e : (A * sqq) * (A * sqq) = A * A * (sqq * sqq) := by ring
+        rw [hsqq] at e
+        nlinarith
+      have hc_nn : 0 ≤ c
+        have h1A : 0 < 1 + A * A := by nlinarith
+        have hvA : 0 ≤ vAp * A := mul_nonneg.real vAp A hvAp (by linarith)
+        nlinarith
+      have hsq_le : sqq ≤ sqqm
+        by_contra hbad
+        have p := mul_pos.real (sqq - sqqm) (sqq + sqqm) (by linarith) (by linarith)
+        nlinarith
+      have hamgm : 2 * chi * A * sqq ≤ 1 + chi * chi * A * A * q
+        have sq := sq_nonneg.real (1 - chi * A * sqq)
+        have e : (1 - chi * A * sqq) * (1 - chi * A * sqq) = 1 - 2 * chi * A * sqq + chi * chi * A * A * (sqq * sqq) := by ring
+        rw [hsqq] at e
+        linarith
+      have h1plusA2 : 1 + A * A ≤ A * A * (1 + qmax)
+        have p1 := mul_nonneg.real (A * A) (qmax - q) (sq_nonneg.real A) (by linarith)
+        linarith
+      have hstep : vAp * chi * q ≤ sqqm * (1 + qmax) / 2 * c * (2 * chi * A * sqq)
+        have hmul1 : (vAp * A) * (chi * sqq) ≤ (c * (1 + A * A)) * (chi * sqq) :=
+          mul_le_mul_of_nonneg_right.real (vAp * A) (c * (1 + A * A)) (chi * sqq) hc (mul_nonneg.real chi sqq hchi0 hsqq0)
+        have hmul2 : c * (1 + A * A) * (chi * sqq) ≤ c * (A * A * (1 + qmax)) * (chi * sqq)
+          have h2a := mul_le_mul_of_nonneg_left.real (1 + A * A) (A * A * (1 + qmax)) (c * (chi * sqq)) h1plusA2
+            (mul_nonneg.real c (chi * sqq) hc_nn (mul_nonneg.real chi sqq hchi0 hsqq0))
+          linarith
+        have hmul3 : (c * (A * A * (1 + qmax)) * (chi * sqq)) * sqq ≤ (c * (A * A * (1 + qmax)) * (chi * sqq)) * sqqm :=
+          mul_le_mul_of_nonneg_left.real sqq sqqm (c * (A * A * (1 + qmax)) * (chi * sqq)) hsq_le
+            (mul_nonneg.real (c * (A * A * (1 + qmax))) (chi * sqq)
+              (mul_nonneg.real c (A * A * (1 + qmax)) hc_nn (by nlinarith))
+              (mul_nonneg.real chi sqq hchi0 hsqq0))
+        have hLHS_mul : vAp * chi * q * A = (vAp * A) * (chi * sqq) * sqq
+          have e : vAp * chi * (sqq * sqq) * A = (vAp * A) * (chi * sqq) * sqq := by ring
+          rw [← hsqq]; exact e
+        have hRHS_mul : sqqm * (1 + qmax) / 2 * c * (2 * chi * A * sqq) * A = (c * (A * A * (1 + qmax)) * (chi * sqq)) * sqqm := by ring
+        have hA_mul : vAp * chi * q * A ≤ sqqm * (1 + qmax) / 2 * c * (2 * chi * A * sqq) * A
+          have p0 := mul_le_mul_of_nonneg_right.real ((vAp * A) * (chi * sqq)) (c * (1 + A * A) * (chi * sqq)) sqq hmul1 hsqq0
+          have p1 := mul_le_mul_of_nonneg_right.real (c * (1 + A * A) * (chi * sqq)) (c * (A * A * (1 + qmax)) * (chi * sqq)) sqq hmul2 hsqq0
+          linarith
+        by_contra hbad
+        have p := mul_pos.real (vAp * chi * q - sqqm * (1 + qmax) / 2 * c * (2 * chi * A * sqq)) A (by linarith) hA
+        linarith
+      have hcoef_nn : 0 ≤ sqqm * (1 + qmax) / 2 * c :=
+        mul_nonneg.real (sqqm * (1 + qmax) / 2) c (by nlinarith) hc_nn
+      have hstep2 := mul_le_mul_of_nonneg_left.real (2 * chi * A * sqq) (1 + chi * chi * A * A * q)
+          (sqqm * (1 + qmax) / 2 * c) hamgm hcoef_nn
+      linarith
+    linarith [le_max_right.real (qmax * LF) (sqqm * (1 + qmax) / 2 * c)]
+
+-- 4.4 Sharp 4/3 quadratic-straightening drift SOS identity (Cold Audit C1, Section 7.5(3)).
++ moran_wkb.quad_straightening_drift_4_3 (ct st cp sp : ℝ)
+    (ht : ct * ct + st * st = 1) (hp : cp * cp + sp * sp = 1) :
+    (ct * cp + st * sp) * (ct * cp + st * sp) + ct * ct * (sp * sp) ≤ 4 / 3
+  have s1 := sq_nonneg.real (ct - 3 * cp * sp * st)
+  have s2 := sq_nonneg.real ((3 * sp * sp - 2) * st)
+  have hz : 3 * (ct * ct + 3 * sp * sp * st * st) * (1 - (cp * cp + sp * sp)) = 0
+    rw [hp]; ring
+  have id : 4 * (ct * ct + st * st) - 3 * ((ct * cp + st * sp) * (ct * cp + st * sp) + ct * ct * (sp * sp)) =
+      (ct - 3 * cp * sp * st) * (ct - 3 * cp * sp * st) +
+      ((3 * sp * sp - 2) * st) * ((3 * sp * sp - 2) * st) +
+      3 * (ct * ct + 3 * sp * sp * st * st) * (1 - (cp * cp + sp * sp)) := by ring
+  linarith
+
+-- 4.5 Cauchy–Schwarz slope supremum: (X + A Y) / sqrt(1 + A^2) <= sqrt(X^2 + Y^2).
++ moran_wkb.cauchy_schwarz_slope_sup (X Y A : ℝ) :
+    (X + A * Y) * (X + A * Y) ≤ (X * X + Y * Y) * (1 + A * A) ∧
+    (X + A * Y) / sqrt (1 + A * A) ≤ sqrt (X * X + Y * Y)
+  have hsq : (X + A * Y) * (X + A * Y) ≤ (X * X + Y * Y) * (1 + A * A)
+    have s := sq_nonneg.real (A * X - Y)
+    nlinarith
+  refine ⟨hsq, ?_⟩
+  have h1A : 0 < 1 + A * A := by nlinarith
+  have hs1 : 0 < sqrt (1 + A * A) := sqrt_pos (1 + A * A) h1A
+  have hXY : 0 ≤ X * X + Y * Y := by nlinarith [sq_nonneg.real X, sq_nonneg.real Y]
+  apply (div_le_iff.real (X + A * Y) (sqrt (X * X + Y * Y)) (sqrt (1 + A * A)) hs1).mpr
+  have hprod : sqrt (X * X + Y * Y) * sqrt (1 + A * A) = sqrt ((X * X + Y * Y) * (1 + A * A)) :=
+    (sqrt_mul (X * X + Y * Y) (1 + A * A) hXY (by linarith)).symm
+  rw [hprod]
+  by_cases hpos : 0 ≤ X + A * Y
+  · exact (le_sqrt_iff ((X * X + Y * Y) * (1 + A * A)) (X + A * Y) (mul_nonneg.real _ _ hXY (by linarith)) hpos).mpr
+      (by rw [pow_two.real]; exact hsq)
+  · linarith [sqrt_nonneg ((X * X + Y * Y) * (1 + A * A))]
+
+-- 4.6 Unified pointwise Jensen bump envelope for the 4-stage cutoff (Lemma 5.3 Step 2):
+--     covers BOTH Stage 1 (tau + u >= 1/B) AND Stage 2 (tau + u < 1/B, tau - u >= 0).
++ moran_wkb.cutoff_jensen_envelope (B tau u : ℝ)
+    (htau : 0 < tau) (htau_u : 0 < tau + u) (htu_diff : 0 ≤ tau - u) :
+    (1 ≤ B * (tau + u) → 1 / (tau + u) ≤ 1 / tau - u / (tau * tau) + B * (u * u) / (tau * tau)) ∧
+    (B * (tau + u) ≤ 1 → B ≤ 1 / tau - u / (tau * tau) + B * (u * u) / (tau * tau))
+  have ht2 : 0 < tau * tau := mul_pos.real tau tau htau htau
+  have hcomb : 1 / tau - u / (tau * tau) + B * (u * u) / (tau * tau) = (tau - u + B * (u * u)) / (tau * tau)
+    have hinv := mul_inv_cancel.real tau (by linarith)
+    have ht2ne : tau * tau ≠ 0 := by linarith
+    have hinv2 := mul_inv_cancel.real (tau * tau) ht2ne
+    have hrel : 1 / tau = tau * (1 / (tau * tau))
+      have hz : (tau * tau) * (1 / tau - tau * (1 / (tau * tau))) = 0
+        linear_combination tau * hinv - tau * hinv2
+      obtain z | z := (mul_eq_zero.real (tau * tau) _).mp hz
+      · exfalso; exact ht2ne z
+      · linarith
+    rw [div_def.real (tau - u + B * (u * u)), div_def.real u, div_def.real (B * (u * u)), hrel]
+    ring
+  rw [hcomb]
+  constructor
+  · intro hB
+    have hpoly : tau * tau ≤ (tau + u) * (tau - u + B * (u * u))
+      have p := mul_nonneg.real (u * u) (B * (tau + u) - 1) (sq_nonneg.real u) (by linarith)
+      have id : (tau + u) * (tau - u + B * (u * u)) - tau * tau = (u * u) * (B * (tau + u) - 1) := by ring
+      linarith
+    apply (div_le_iff.real 1 ((tau - u + B * (u * u)) / (tau * tau)) (tau + u) htau_u).mpr
+    have hs := (le_div_iff.real 1 ((tau - u + B * (u * u)) * (tau + u)) (tau * tau) ht2).mpr (by linarith)
+    have e : (tau - u + B * (u * u)) * (tau + u) / (tau * tau) =
+        (tau - u + B * (u * u)) / (tau * tau) * (tau + u)
+      rw [div_def.real ((tau - u + B * (u * u)) * (tau + u)), div_def.real (tau - u + B * (u * u))]; ring
+    linarith
+  · intro hB
+    have hpoly : B * (tau * tau) ≤ tau - u + B * (u * u)
+      have p := mul_nonneg.real (tau - u) (1 - B * (tau + u)) htu_diff (by linarith)
+      have id : (tau - u + B * (u * u)) - B * (tau * tau) = (tau - u) * (1 - B * (tau + u)) := by ring
+      linarith
+    exact (le_div_iff.real B (tau - u + B * (u * u)) (tau * tau) ht2).mpr hpoly
+
+-- 4.7 Strict convexity of log Q(s) on (0, 1) (Lemma 5.3 Step 3, endpoint attainment of Q_chi <= K_0).
++ moran_wkb.cutoff_log_q_convex_pos (s cJ : ℝ)
+    (hs0 : 0 < s) (hs1 : s < 1) (hcJ : 0 ≤ cJ) :
+    0 < 2 * cJ * (2 * s + cJ) / (s * s * ((s + cJ) * (s + cJ))) +
+        2 * (1 + s * s) / ((1 - s * s) * (1 - s * s))
+  have h1 : 0 ≤ 2 * cJ * (2 * s + cJ) / (s * s * ((s + cJ) * (s + cJ))) :=
+    div_nonneg.real (2 * cJ * (2 * s + cJ)) (s * s * ((s + cJ) * (s + cJ))) (by nlinarith)
+      (mul_nonneg.real (s * s) ((s + cJ) * (s + cJ)) (sq_nonneg.real s) (sq_nonneg.real (s + cJ)))
+  have hden2 : 0 < (1 - s * s) * (1 - s * s)
+    have h1s : 0 < 1 - s * s := by nlinarith
+    exact mul_pos.real (1 - s * s) (1 - s * s) h1s h1s
+  have h2 : 0 < 2 * (1 + s * s) / ((1 - s * s) * (1 - s * s)) :=
+    div_pos.real (2 * (1 + s * s)) ((1 - s * s) * (1 - s * s)) (by nlinarith [sq_nonneg.real s]) hden2
+  linarith
+
+-- 4.8 Degree-9 SOS polynomial positivity Q(z) > 0 for all z > 0 (Lemma 5.2, |sigma_1''| < 18).
++ moran_wkb.sig1_d2_poly_sos_pos (z : ℝ) (hz : 0 < z) :
+    0 < 324 * (1 + z * (1 + z / 6) * (1 + z / 6)) ^ 3 -
+        (1 / 16) * (1 + z) ^ 2 * (9 + z) ^ 4 * z * (1 + z / 6) ^ 2
+  have hz2 : 0 < z * z := mul_pos.real z z hz hz
+  have hz3 : 0 < z * z * z := mul_pos.real (z * z) z hz2 hz
+  have hz4 : 0 < z * z * z * z := mul_pos.real (z * z * z) z hz3 hz
+  have hz5 : 0 < z * z * z * z * z := mul_pos.real (z * z * z * z) z hz4 hz
+  have hz6 : 0 < z * z * z * z * z * z := mul_pos.real (z * z * z * z * z) z hz5 hz
+  have hz7 : 0 < z * z * z * z * z * z * z := mul_pos.real (z * z * z * z * z * z) z hz6 hz
+  have hz8 : 0 < z * z * z * z * z * z * z * z := mul_pos.real (z * z * z * z * z * z * z) z hz7 hz
+  have hz9 : 0 < z * z * z * z * z * z * z * z * z := mul_pos.real (z * z * z * z * z * z * z * z) z hz8 hz
+  have s1 := sq_nonneg.real (z * z - 76 / 13)
+  have s2 := sq_nonneg.real (z * z - 28 / 9)
+  have p1 := mul_nonneg.real (13 * z) ((z * z - 76 / 13) * (z * z - 76 / 13)) (by linarith) s1
+  have p2 := mul_nonneg.real (9 * z * z) ((z * z - 28 / 9) * (z * z - 28 / 9)) (by linarith) s2
+  have id : 324 * (1 + z * (1 + z / 6) * (1 + z / 6)) ^ 3 -
+      (1 / 16) * (1 + z) ^ 2 * (9 + z) ^ 4 * z * (1 + z / 6) ^ 2 =
+      324 + (13 * z) * ((z * z - 76 / 13) * (z * z - 76 / 13)) +
+      (9 * z * z) * ((z * z - 28 / 9) * (z * z - 28 / 9)) +
+      (24467 / 208) * z + (10055 / 144) * (z * z) + (35 / 64) * (z * z * z) +
+      (19 / 32) * (z * z * z * z) + (61 / 64) * (z * z * z * z * z) +
+      (11 / 12) * (z * z * z * z * z * z) + (1109 / 576) * (z * z * z * z * z * z * z) +
+      (47 / 288) * (z * z * z * z * z * z * z * z) + (1 / 192) * (z * z * z * z * z * z * z * z * z) := by ring
+  linarith
+
+-- 4.9 Lemma 16A unified Regime 1 & Regime 2 linear #5Rot absorption into w5f * ca * X_norm.
++ moran_wkb.lemma16a_linear_rot_absorb (c5p c5d c5b chiA chiA_reg2 rot_reg2_req Cp rmax Rmax ca Xnorm w5f : ℝ)
+    (hc5p : 0 ≤ c5p) (hc5d : 0 ≤ c5d) (hc5b : 0 ≤ c5b)
+    (hCp : 0 ≤ Cp) (hrmax : 0 ≤ rmax) (hX : 0 ≤ Xnorm) (hca : 0 < ca)
+    (hchiA_ub : chiA ≤ Rmax * Xnorm)
+    (hshare : (c5p + c5d + c5b) * Cp * rmax * Rmax ≤ w5f * ca)
+    (hreg2_cover : rot_reg2_req ≤ c5p * chiA_reg2) :
+    ((c5p + c5d + c5b) * Cp * rmax * chiA ≤ w5f * ca * Xnorm) ∧
+    (chiA_reg2 ≤ chiA → (rot_reg2_req + (c5d + c5b) * chiA) * Cp * rmax ≤ w5f * ca * Xnorm)
+  have hCp_rm : 0 ≤ Cp * rmax := mul_nonneg.real Cp rmax hCp hrmax
+  have hc5_nn : 0 ≤ (c5p + c5d + c5b) * Cp * rmax :=
+    mul_nonneg.real ((c5p + c5d + c5b) * Cp) rmax (mul_nonneg.real (c5p + c5d + c5b) Cp (by linarith) hCp) hrmax
+  have hreg1 : (c5p + c5d + c5b) * Cp * rmax * chiA ≤ w5f * ca * Xnorm
+    have p1 := mul_le_mul_of_nonneg_left.real chiA (Rmax * Xnorm) ((c5p + c5d + c5b) * Cp * rmax) hchiA_ub hc5_nn
+    have p2 := mul_le_mul_of_nonneg_right.real ((c5p + c5d + c5b) * Cp * rmax * Rmax) (w5f * ca) Xnorm hshare hX
+    linarith
+  refine ⟨hreg1, ?_⟩
+  intro hge
+  have p0 : rot_reg2_req ≤ c5p * chiA
+    have p := mul_le_mul_of_nonneg_left.real chiA_reg2 chiA c5p hge hc5p
+    linarith
+  have p1 : (rot_reg2_req + (c5d + c5b) * chiA) * (Cp * rmax) ≤ ((c5p + c5d + c5b) * chiA) * (Cp * rmax) :=
+    mul_le_mul_of_nonneg_right.real _ _ (Cp * rmax) (by linarith) hCp_rm
+  linarith
+
+-- 4.10 Arbitrary-d Weierstrass product inequality over `prod_below` and `sum_below`.
++ moran_wkb.weierstrass_prod_lower (d : ℕ) (x : ℕ → ℝ)
+    (hx0 : ∀ i < d, 0 ≤ x i) (hx1 : ∀ i < d, x i ≤ 1) :
+    1 - (∑ i < d, x i) ≤ ∏ i < d, (1 - x i)
+  induction d with hx0 hx1 d ih hx0 hx1
+  · rw [sum_below_zero, prod_below_zero]
+    linarith
+  · simp only [succ_eq_add_one.nat] at hx0 hx1
+    rw [succ_eq_add_one.nat, sum_below_succ, prod_below_succ]
+    have hprev := ih (fun i hi => hx0 i (by omega)) (fun i hi => hx1 i (by omega))
+    have hxd0 := hx0 d (by omega)
+    have hxd1 := hx1 d (by omega)
+    have hsum_nn : 0 ≤ ∑ i < d, x i := sum_nonneg.real x d (fun i hi => hx0 i (by omega))
+    have p1 := mul_le_mul_of_nonneg_right.real (1 - ∑ i < d, x i) (∏ i < d, (1 - x i)) (1 - x d) hprev (by linarith)
+    have p2 := mul_nonneg.real (∑ i < d, x i) (x d) hsum_nn hxd0
+    have id : (1 - ∑ i < d, x i) * (1 - x d) - (1 - ((∑ i < d, x i) + x d)) = (∑ i < d, x i) * x d := by ring
+    linarith
+
+-- 4.10b Scaling a finite product: a^d * prod_{i < d} f i = prod_{i < d} (a * f i).
++ moran_wkb.prod_below_const_mul (d : ℕ) (a : ℝ) (f : ℕ → ℝ) :
+    a ^ d * (∏ i < d, f i) = ∏ i < d, (a * f i)
+  induction d with d ih
+  · rw [pow_zero.real, prod_below_zero, prod_below_zero]; ring
+  · rw [succ_eq_add_one.nat, pow_succ.real, prod_below_succ, prod_below_succ]
+    have e : a ^ d * a * ((∏ i < d, f i) * f d) = (a ^ d * (∏ i < d, f i)) * (a * f d) := by ring
+    rw [e, ih]
+
+-- 4.10c Congruence for finite products over `prod_below`.
++ moran_wkb.prod_below_congr (d : ℕ) (f g : ℕ → ℝ) (h : ∀ i < d, f i = g i) :
+    (∏ i < d, f i) = ∏ i < d, g i
+  induction d with h d ih h
+  · rw [prod_below_zero, prod_below_zero]
+  · simp only [succ_eq_add_one.nat] at h
+    rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ]
+    rw [ih (fun i hi => h i (by omega)), h d (by omega)]
+
+-- 4.11 Arbitrary-(d+1)-dimensional eroded slab volume lower bound (specializes at d = 3 to 4D Lemma 7.3(1)):
+--      prod_{i < d + 1} (a0 - 2 * Lam * tau * u_i) >= a0^(d+1) - 2 * Lam * a0^d * tau * sum_{i < d + 1} u_i.
++ moran_wkb.eroded_slab_volume_lower (d : ℕ) (a0 Lam tau : ℝ) (u : ℕ → ℝ)
+    (ha0 : 0 < a0) (hLam : 0 ≤ Lam) (htau : 0 ≤ tau)
+    (hu0 : ∀ i < d + 1, 0 ≤ u i) (hu1 : ∀ i < d + 1, 2 * Lam * tau * u i ≤ a0) :
+    a0 ^ (d + 1) - 2 * Lam * (a0 ^ d) * tau * (∑ i < d + 1, u i) ≤ ∏ i < d + 1, (a0 - 2 * Lam * tau * u i)
+  set x : ℕ → ℝ := fun i => 2 * Lam * tau * u i / a0 with hx_def
+  have hx0 : ∀ i < d + 1, 0 ≤ x i
+    intro i hi
+    rw [hx_def]
+    exact div_nonneg.real _ a0 (mul_nonneg.real (2 * Lam * tau) (u i) (by nlinarith) (hu0 i hi)) (by linarith)
+  have hx1 : ∀ i < d + 1, x i ≤ 1
+    intro i hi
+    rw [hx_def]
+    exact (div_le_one.real _ a0 ha0).mpr (hu1 i hi)
+  have hw := moran_wkb.weierstrass_prod_lower (d + 1) x hx0 hx1
+  have hmul := mul_le_mul_of_nonneg_left.real _ _ (a0 ^ (d + 1)) hw (pow_nonneg.real a0 (d + 1) (by linarith))
+  have ha0_ne : a0 ≠ 0 := by linarith
+  have hinv := mul_inv_cancel.real a0 ha0_ne
+  have hsum : (∑ i < d + 1, x i) = (2 * Lam * tau / a0) * (∑ i < d + 1, u i)
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    rw [hx_def, div_def.real (2 * Lam * tau * u i) a0, div_def.real (2 * Lam * tau) a0]
+    ring
+  have hL : a0 ^ (d + 1) * (1 - ∑ i < d + 1, x i) = a0 ^ (d + 1) - 2 * Lam * (a0 ^ d) * tau * (∑ i < d + 1, u i)
+    rw [hsum, div_def.real (2 * Lam * tau) a0, pow_succ.real]
+    linear_combination -(2 * Lam * (a0 ^ d) * tau * (∑ i < d + 1, u i)) * hinv
+  have hP : a0 ^ (d + 1) * (∏ i < d + 1, (1 - x i)) = ∏ i < d + 1, (a0 - 2 * Lam * tau * u i)
+    rw [moran_wkb.prod_below_const_mul (d + 1) a0 (fun i => 1 - x i)]
+    apply moran_wkb.prod_below_congr
+    intro i hi
+    rw [hx_def, div_def.real (2 * Lam * tau * u i) a0]
+    linear_combination -(2 * Lam * tau * u i) * hinv
+  linarith
+
+-- 4.12 Arbitrary-d `sum_below` 1D Hat-Box simplex upper bound (Lemma 7.3(2)):
+--      if F_tilde(s) = fbar(s) + (abar/4) * s is nondecreasing on [0, 1], m + abar/4 >= 0,
+--      sum_{i < d} s_i = 1, each s_i lies in [xi(k_i), xi(k_i + 1)], and every grid cell
+--      satisfies fbar(xi(k + 1)) - m * (xi(k) - 1/d) + (abar/4) * (xi(k + 1) - xi(k)) <= Mcert,
+--      then sum_{i < d} fbar(s_i) <= d * Mcert!
++ moran_wkb.hatbox_1d_partition_bound (d N : ℕ) (fbar : ℝ → ℝ) (xi s : ℕ → ℝ) (idx : ℕ → ℕ)
+    (abar m Mcert : ℝ)
+    (hd : 0 < d)
+    (hmono : ∀ x y : ℝ, 0 ≤ x → x ≤ y → y ≤ 1 → fbar x + (abar / 4) * x ≤ fbar y + (abar / 4) * y)
+    (hm_ge : 0 ≤ m + abar / 4)
+    (hxi_lo : ∀ k < N, 0 ≤ xi k)
+    (hxi_hi : ∀ k < N, xi (k + 1) ≤ 1)
+    (hcell : ∀ i < d, idx i < N ∧ xi (idx i) ≤ s i ∧ s i ≤ xi (idx i + 1))
+    (hsum1 : (∑ i < d, s i) = 1)
+    (hcert : ∀ k < N, fbar (xi (k + 1)) - m * (xi k - 1 / (d : ℝ)) + (abar / 4) * (xi (k + 1) - xi k) ≤ Mcert) :
+    (∑ i < d, fbar (s i)) ≤ (d : ℝ) * Mcert
+  have hd_pos : (0 : ℝ) < (d : ℝ)
+    have h1 := (cast_le.real 1 d).mpr (by omega)
+    rw [cast_one.real] at h1
+    linarith
+  have hd_ne : (d : ℝ) ≠ 0 := by linarith
+  have hshift : (∑ i < d, fbar (s i)) = ∑ i < d, (fbar (s i) - m * (s i - 1 / (d : ℝ)))
+    have hzero : (∑ i < d, m * (s i - 1 / (d : ℝ))) = 0
+      have e1 : (∑ i < d, m * (s i - 1 / (d : ℝ))) = m * ((∑ i < d, s i) - (∑ i < d, (1 / (d : ℝ))))
+        rw [← sum_sub.real, ← sum_const_mul.real]
+      rw [e1, hsum1, sum_const.real, mul_inv_cancel.real (d : ℝ) hd_ne]
+      ring
+    have e2 : (∑ i < d, (fbar (s i) - m * (s i - 1 / (d : ℝ)))) =
+        (∑ i < d, fbar (s i)) - (∑ i < d, m * (s i - 1 / (d : ℝ))) := sum_sub.real _ _ d
+    linarith
+  rw [hshift]
+  have hpt : ∀ i < d, fbar (s i) - m * (s i - 1 / (d : ℝ)) ≤ Mcert
+    intro i hi
+    obtain ⟨hk, hlo, hhi⟩ := hcell i hi
+    have hs0 : 0 ≤ s i := by linarith [hxi_lo (idx i) hk]
+    have hF := hmono (s i) (xi (idx i + 1)) hs0 hhi (hxi_hi (idx i) hk)
+    have hm_step : (m + abar / 4) * xi (idx i) ≤ (m + abar / 4) * s i :=
+      mul_le_mul_of_nonneg_left.real (xi (idx i)) (s i) (m + abar / 4) hlo hm_ge
+    have hc := hcert (idx i) hk
+    linarith
+  have hle := sum_le.real _ (fun _ => Mcert) d hpt
+  rw [sum_const.real] at hle
+  exact hle
+
+-- =============================================================================
+-- 5. FCC PACKING PAIRWISE SEPARATION & INWARD/OUTWARD COLLAR VOLUME BOUNDS
+-- =============================================================================
+
+-- 5.1 Euclidean/torus ball separation with explicit positive clearance delta from squared distance.
++ moran_wkb.ball_disjoint_of_sq_dist (r1 r2 delta d : ℝ)
+    (hr1 : 0 ≤ r1) (hr2 : 0 ≤ r2) (hdel : 0 ≤ delta) (hd : 0 ≤ d)
+    (hsq : (r1 + r2 + delta) * (r1 + r2 + delta) ≤ d * d) :
+    r1 + r2 + delta ≤ d
+  by_contra hgt
+  have p := mul_pos.real (r1 + r2 + delta - d) (r1 + r2 + delta + d) (by linarith) (by linarith)
+  nlinarith
+
+-- 5.2 Exact algebraic cancellation of 3 t^2 in the FCC 0d octahedral-pocket tangency equation (Section 4.1).
++ moran_wkb.fcc_macro_tangency_cancel (s3 t dr : ℝ) (hs3 : s3 * s3 = 3) :
+    (s3 * t + dr) * (s3 * t + dr) - (1 / 4 - t + 3 * t * t) =
+      (2 * s3 * dr + 1) * t + dr * dr - 1 / 4
+  linear_combination (t * t) * hs3
+
+-- 5.3 Unconditional inward spherical-shell volume bound (Lemma 4.1(2)) for both delta <= R and R <= delta.
++ moran_wkb.inward_collar_shell_vol (R d : ℝ) (hR : 0 ≤ R) (hd : 0 ≤ d) :
+    (d ≤ R → R ^ 3 - (R - d) ^ 3 ≤ 3 * R ^ 2 * d) ∧
+    (R ≤ d → R ^ 3 ≤ 3 * R ^ 2 * d)
+  constructor
+  · intro hle
+    have p := mul_nonneg.real (3 * R - d) (d * d) (by linarith) (sq_nonneg.real d)
+    have id : 3 * R ^ 2 * d - (R ^ 3 - (R - d) ^ 3) = (3 * R - d) * (d * d) := by ring
+    linarith
+  · intro hge
+    have p := mul_nonneg.real (R * R) (3 * d - R) (sq_nonneg.real R) (by linarith)
+    have id : 3 * R ^ 2 * d - R ^ 3 = (R * R) * (3 * d - R) := by ring
+    linarith
+
+-- 5.4 Exact outward spherical-shell volume factor lambda(D, R) = 1 + D/R + D^2/(3 R^2) (Lemma 4.1(1)).
++ moran_wkb.outward_collar_shell_exact (R D : ℝ) (hR : 0 < R) :
+    (R + D) ^ 3 - R ^ 3 = 3 * R ^ 2 * D * (1 + D / R + D * D / (3 * R * R))
+  have hR_ne : R ≠ 0 := by linarith
+  have h3R2_ne : 3 * R * R ≠ 0 := by nlinarith
+  have hinv1 := mul_inv_cancel.real R hR_ne
+  have hinv2 := mul_inv_cancel.real (3 * R * R) h3R2_ne
+  rw [div_def.real D R, div_def.real (D * D) (3 * R * R)]
+  linear_combination -(3 * R * D * D) * hinv1 - (D * D * D) * hinv2
+
+-- 5.5 FCC void volume recursion step (Lemma 4.1(1)): V_new <= (1 - eta) V + eta B.
++ moran_wkb.fcc_void_recursion_step (V Vsel B Vnew eta : ℝ)
+    (heta : 0 ≤ eta) (hsel : V - B ≤ Vsel) (hnew : Vnew ≤ V - eta * Vsel) :
+    Vnew ≤ (1 - eta) * V + eta * B
+  have p := mul_le_mul_of_nonneg_left.real (V - B) Vsel eta hsel heta
+  linarith
+
+-- =============================================================================
+-- 6. GRID-REFINEMENT & TOTAL-VARIATION DISCRETIZATION MARGIN TRANSFER
+-- =============================================================================
+
+-- 6.1 Certified lower-bound transfer across discretization / quadrature error.
++ moran_wkb.discretization_margin_lower (v_true v_num err bound : ℝ)
+    (herr : |v_true - v_num| ≤ err) (hclear : bound < v_num - err) :
+    bound < v_true
+  have h1 := neg_le_abs.real (v_true - v_num)
+  linarith
+
++ moran_wkb.discretization_margin_lower_le (v_true v_num err bound : ℝ)
+    (herr : |v_true - v_num| ≤ err) (hclear : bound ≤ v_num - err) :
+    bound ≤ v_true
+  have h1 := neg_le_abs.real (v_true - v_num)
+  linarith
+
+-- 6.2 Certified upper-bound transfer across discretization / quadrature error.
++ moran_wkb.discretization_margin_upper (v_true v_num err bound : ℝ)
+    (herr : |v_true - v_num| ≤ err) (hclear : v_num + err < bound) :
+    v_true < bound
+  have h1 := le_abs_self.real (v_true - v_num)
+  linarith
+
+-- 6.3 Arbitrary-N `sum_below` midpoint Riemann-sum TV error bound:
+--     |∑ I_k - ∑ h * m_k| <= (h / 2) * TV whenever |I_k - h * m_k| <= (h / 2) * v_k and ∑ v_k <= TV.
++ moran_wkb.sum_midpoint_tv_discretization (N : ℕ) (I m v : ℕ → ℝ) (h TV : ℝ)
+    (hh : 0 ≤ h)
+    (hcell : ∀ k < N, |I k - h * m k| ≤ (h / 2) * v k)
+    (hTV : (∑ k < N, v k) ≤ TV) :
+    |(∑ k < N, I k) - (∑ k < N, h * m k)| ≤ (h / 2) * TV
+  rw [← sum_sub.real]
+  have htri := abs_sum_le.real (fun k => I k - h * m k) N
+  have hle := sum_le.real (fun k => |I k - h * m k|) (fun k => (h / 2) * v k) N hcell
+  rw [sum_const_mul.real] at hle
+  have hmul := mul_le_mul_of_nonneg_left.real (∑ k < N, v k) TV (h / 2) hTV (by linarith)
+  linarith
+
+-- 6.4 Safety-factor margin clearance: if margin >= m, error <= e, M * e < m with M > 1,
+--     then true value strictly clears threshold 1 (and preserves > (1 - 1/M) * m headroom!).
++ moran_wkb.safety_factor_margin_clear (f_true f_num m e M : ℝ)
+    (hM : 1 < M) (he : 0 ≤ e)
+    (hmargin : 1 + m ≤ f_num)
+    (herr : |f_true - f_num| ≤ e)
+    (hsafe : M * e < m) :
+    1 < f_true ∧ 1 + (1 - 1 / M) * m < f_true
+  have hM_pos : 0 < M := by linarith
+  have hlt : e < m / M := (lt_div_iff.real e m M hM_pos).mpr (by linarith)
+  have h1 := neg_le_abs.real (f_true - f_num)
+  have heq : m - m / M = (1 - 1 / M) * m
+    rw [div_def.real m M, div_def.real 1 M]; ring
+  have hm_pos : 0 < m
+    have p := mul_nonneg.real M e (by linarith) he
+    linarith
+  have hcoeff : 0 < 1 - 1 / M
+    have hinv := (div_lt_iff.real 1 1 M hM_pos).mpr (by linarith)
+    linarith
+  have hprod : 0 < (1 - 1 / M) * m := mul_pos.real (1 - 1 / M) m hcoeff hm_pos
+  exact ⟨by linarith, by linarith⟩
+
+-- 6.5 Local-extremum step vs additive pad clearance with safety factor M > 1.
++ moran_wkb.extremum_pad_clearance (v_num d_loc pad B M : ℝ)
+    (hM : 1 < M) (hd : 0 ≤ d_loc) (hpad : 0 < pad)
+    (hsafe : M * d_loc ≤ pad) (hbd : v_num + pad ≤ B) :
+    v_num + d_loc < B ∧ d_loc < pad
+  have h1 : d_loc < pad := by nlinarith
+  exact ⟨by linarith, h1⟩
+
+-- 6.6 Strict ratio retention bound (e.g. comparing fallback vs primary certified exponents).
++ moran_wkb.retention_ratio_strict (a b r : ℝ) (hb : 0 < b) (h : r * b < a) :
+    r < a / b
+  exact (lt_div_iff.real r a b hb).mpr h

@@ -1,0 +1,358 @@
+-- Concrete witness specs and full #axioms audit for prelude/moran_wkb.sat.
+-- Verifies that every theorem in `moran_wkb` is family-independent and 0-custom-axiom.
+
+import moran_wkb
+
+-- =============================================================================
+-- 1. CONCRETE WITNESSES: ABEL SUMMATION, MORAN BRANCHING, & COLLATZ–WIELANDT
+-- =============================================================================
+
+-- 1.1 Concrete 2x2 Collatz–Wielandt lower bound on A = [[1/2, 1], [1/4, 3/4]] with v = (2, 1), rho = 1.
+--     Row 0: (1/2)*2 + 1*1 = 2 = 1 * v_0. Row 1: (1/4)*2 + (3/4)*1 = 5/4 >= 1 * v_1.
++ spec.collatz_wielandt_2x2_witness (A : ℕ → ℕ → ℝ) (v x : ℕ → ℝ)
+    (hA00 : A 0 0 = 1 / 2) (hA01 : A 0 1 = 1) (hA10 : A 1 0 = 1 / 4) (hA11 : A 1 1 = 3 / 4)
+    (hv0 : v 0 = 2) (hv1 : v 1 = 1) (hx0 : x 0 = 3) (hx1 : x 1 = 5) :
+    (1 : ℝ) * (∑ i < 2, x i * v i) ≤ ∑ j < 2, (∑ i < 2, x i * A i j) * v j
+  apply moran_wkb.collatz_wielandt_min_ratio 2 A v x 1
+  · intro i hi
+    have hcases : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := hcases
+    · rw [h0, hv0]; norm_num
+    · rw [h1, hv1]; norm_num
+  · intro i hi
+    have hcases : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := hcases
+    · rw [h0, hx0]; norm_num
+    · rw [h1, hx1]; norm_num
+  · intro i hi
+    have e2 : (2 : ℕ) = 1 + 1 := by omega
+    have e1 : (1 : ℕ) = 0 + 1 := by omega
+    have hcases : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := hcases
+    · rw [h0, e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hA00, hA01, hv0, hv1]; norm_num
+    · rw [h1, e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hA10, hA11, hv0, hv1]; norm_num
+
+-- 1.2 Concrete 2-leaf Moran stopping-tree lower bound.
++ spec.moran_stopping_2leaf_witness (Phi M S : ℕ → ℝ)
+    (hP0 : Phi 0 = 3 / 4) (hP1 : Phi 1 = 1 / 2)
+    (hM0 : M 0 = 2) (hM1 : M 1 = 4)
+    (hS0 : S 0 = 1 / 4) (hS1 : S 1 = 1 / 2) :
+    (∑ i < 2, Phi i * M i * exp ((1 / 10 : ℝ) * log (S i))) * exp (0 - (1 / 10 : ℝ) * log (1 / 2)) ≤
+      ∑ i < 2, M i
+  apply moran_wkb.sum_moran_stopping_lower 2 Phi M S (1 / 2) (1 / 10)
+      (∑ i < 2, Phi i * M i * exp ((1 / 10 : ℝ) * log (S i)))
+  · norm_num
+  · norm_num
+  · intro i hi; have h : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := h
+    · rw [h0, hM0]; norm_num
+    · rw [h1, hM1]; norm_num
+  · intro i hi; have h : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := h
+    · rw [h0, hP0]; norm_num
+    · rw [h1, hP1]; norm_num
+  · intro i hi; have h : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := h
+    · rw [h0, hP0]; norm_num
+    · rw [h1, hP1]; norm_num
+  · intro i hi; have h : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := h
+    · rw [h0, hS0]; norm_num
+    · rw [h1, hS1]; norm_num
+  · intro i hi; have h : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := h
+    · rw [h0, hS0]; norm_num
+    · rw [h1, hS1]; norm_num
+  · linarith
+
+-- 1.3 Concrete direction-typed Moran single-step witness (2 children, kdir = 1/10, Lstar = 1/2).
++ spec.direction_typed_moran_witness (u w : ℕ → ℝ)
+    (hu0 : u 0 = 1 / 4) (hu1 : u 1 = 3 / 4) (hw0 : w 0 = 3) (hw1 : w 1 = 1) :
+    ((2 : ℝ) * (1 - (1 / 10 : ℝ) * (1 / 2)) * (1 / 2) * (1 / 2)) * ((1 - (1 / 10 : ℝ) * (1 / 2)) * 8) ≤
+      ∑ i < 2, (1 - (1 / 10 : ℝ) * u i) * w i
+  apply moran_wkb.direction_typed_moran_step 2 u w (1 / 10) (1 / 2) 2 (1 / 2) (1 / 2) (1 / 2) 8
+  · norm_num
+  · norm_num
+  · have e2 : (2 : ℕ) = 1 + 1 := by omega
+    have e1 : (1 : ℕ) = 0 + 1 := by omega
+    rw [e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hw0, hw1]; norm_num
+  · have e2 : (2 : ℕ) = 1 + 1 := by omega
+    have e1 : (1 : ℕ) = 0 + 1 := by omega
+    have hw_sum : (∑ i < 2, w i) = 4
+      rw [e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hw0, hw1]; norm_num
+    have huw_sum : (∑ i < 2, u i * w i) = 3 / 2
+      rw [e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hu0, hu1, hw0, hw1]; norm_num
+    rw [hw_sum, huw_sum]; norm_num
+
+-- 1.4 Concrete Abel decreasing-weight monotonicity witness.
++ spec.abel_decreasing_witness (V U w : ℕ → ℝ)
+    (hV0 : V 0 = 1) (hV1 : V 1 = 1 / 2) (hV2 : V 2 = 1 / 3) (hV3 : V 3 = 1 / 4)
+    (hU1 : U 1 = 1 / 2) (hU2 : U 2 = 1 / 2) (hU3 : U 3 = 1 / 4)
+    (hw0 : w 0 = 5) (hw1 : w 1 = 3) (hw2 : w 2 = 1) :
+    (1 : ℝ) * w 0 - (∑ j < 2, U (j + 1) * (w j - w (j + 1))) - U 3 * w 2 ≤
+      ∑ j < 3, (V j - V (j + 1)) * w j
+  have s01 : (0 : ℕ) + 1 = 1 := by omega
+  have s11 : (1 : ℕ) + 1 = 2 := by omega
+  have s21 : (2 : ℕ) + 1 = 3 := by omega
+  have hres := moran_wkb.sum_abel_decreasing_lower 2 V U w 1
+  have hgoal := hres (by rw [hw2]; norm_num)
+  apply hgoal
+  · intro j hj
+    have c : j = 0 ∨ j = 1 := by omega
+    obtain h0 | h1 := c
+    · rw [h0, s01, hw0, hw1]; norm_num
+    · rw [h1, s11, hw1, hw2]; norm_num
+  · rw [hV0]; norm_num
+  · intro j hj
+    have c : j = 0 ∨ j = 1 ∨ j = 2 := by omega
+    obtain h0 | h1 | h2 := c
+    · rw [h0, s01, hV1, hU1]; norm_num
+    · rw [h1, s11, hV2, hU2]; norm_num
+    · rw [h2, s21, hV3, hU3]; norm_num
+
++ spec.exponent_transfer_witness :
+    (1 / 1000 : ℝ) < (1 / 50 : ℝ) / (19 : ℝ)
+  exact moran_wkb.exponent_ratio_transfer_strict (1 / 50) (1 / 50) 19 (195 / 10) (1 / 1000)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- =============================================================================
+-- 2. CONCRETE WITNESSES: PARAMETRIC WKB LP & DIAGONAL-LIMIT TIGHTENING
+-- =============================================================================
+
+-- 2.1 Concrete `kept` LP feasibility at e1' = 1/10, eJ' = 1/100, th = 1/10 (denom = 9.17, th*D = 0.917 < 1).
++ spec.kept_lp_witness :
+    ∃ qQ mH mJ mG mb mK mU mEta a cw eta_an : ℝ,
+      0 < eta_an ∧
+      (1 / 10 : ℝ) * (1 / 10) ≤ qQ ∧ (1 / 10 : ℝ) * (1 + 1 / 10) ≤ mH ∧ (1 / 10 : ℝ) * (1 / 100) ≤ mJ ∧
+      mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a ∧
+      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2 * a - qQ - mG ∧
+      a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ (1 / 10 : ℝ) + qQ < a
+  exact moran_wkb.kept_lp_exists_feasible (1 / 10) (1 / 10) (1 / 100)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 2.2 Concrete `M/2` LP feasibility at e1' = 1/10, eJ' = 1/100, th = 9/10 (denom = 1.03, th*D = 0.927 < 1).
++ spec.m2_lp_witness :
+    (9 / 10 : ℝ) < 1 ∧
+    (∃ eps1 : ℝ, 0 < eps1 ∧ eps1 < (1 - 9 / 10) / 3 - (9 / 10) * (1 / 100)) ∧
+    (9 / 10 : ℝ) * (1 / 10) < 1 / 3 ∧
+    (3 / 4 : ℝ) * (1 + (9 / 10) * (1 / 10)) < 1 ∧
+    1 + (9 / 10 : ℝ) * (1 / 10) < 2 ∧
+    1 + (9 / 10 : ℝ) * (1 / 10) - 10 < 0 - 1 ∧
+    (∃ T s : ℕ, 3 * (2 + (5 + 2 * (9 / 10) + (1 + (9 / 10) * (1 / 10)) * 3) / (1 - 9 / 10)) < (T : ℝ) ∧
+                (5 + 2 * (9 / 10) + (1 + (9 / 10) * (1 / 10)) * 3) / (1 - 9 / 10) < (s : ℝ))
+  exact moran_wkb.m2_lp_feasible_all (9 / 10) (1 / 10) (1 / 100) 5 3
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 2.3 Concrete Schur complement witness (Lemma 8.1a Case 2).
++ spec.m2_schur_witness :
+    0 < (8 * (1 : ℝ) * 1 / 2 + 2 * 1 + 1) - 1 ∧
+    1 * 1 / ((8 * 1 * 1 / 2 + 2 * 1 + 1) - 1) ≤ (2 : ℝ) / 8 ∧
+    (2 : ℝ) / 4 ≤ 2 - (1 / 10) * (1 / 10) * 1 - (1 / 10) * (1 / 10) * (8 * 1 * 1 / 2 + 2 * 1 + 1) -
+      1 * 1 / ((8 * 1 * 1 / 2 + 2 * 1 + 1) - 1)
+  exact moran_wkb.m2_scaled_phase_hessian_case2 1 2 (1 / 10) (8 * 1 * 1 / 2 + 2 * 1 + 1)
+      (by norm_num) (by norm_num) rfl (by norm_num) (by norm_num)
+
+-- 2.4 Concrete diagonal-limit tightening & quarter realization.
++ spec.diagonal_limit_witness :
+    (∃ th eta_st : ℝ, 0 < th ∧ th * 10 < 1 ∧ 0 < eta_st ∧ eta_st < 1 ∧ ((1 - eta_st) / 2) * (th * (1 / 50)) = (9 / 10000 : ℝ)) ∧
+    (∃ th : ℝ, 0 < th ∧ th * 10 < 1 ∧ (th * (1 / 50)) / 4 = (4 / 10000 : ℝ))
+  exact ⟨moran_wkb.diagonal_limit_half_strict (9 / 10000) (1 / 50) 10 (by norm_num) (by norm_num) (by norm_num) (by norm_num),
+         moran_wkb.diagonal_limit_quarter (4 / 10000) (1 / 50) 10 (by norm_num) (by norm_num) (by norm_num) (by norm_num)⟩
+
+-- =============================================================================
+-- 3. CONCRETE WITNESSES: CURVED-METRIC J_h(e) & TRIG BOUNDS
+-- =============================================================================
+
++ spec.j_perturbation_and_trig_witness :
+    (1 / 10 : ℝ) ≤ ((1 / 5 : ℝ) * (1 / 5) / (1 + (1 / 5) * (1 / 5))) * (0 - 1) + (1 / 5) - (1 / 20) ∧
+    (99 / 100 : ℝ) ≤ cos (1 / 10)
+  constructor
+  · have h := moran_wkb.j_functional_perturbation (1 / 5) (1 / 5) (0 - 1) (1 / 5) 1 (1 / 5) (1 / 20)
+        (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    linarith
+  · have h := moran_wkb.cos_double_lower_of_sin_abs (1 / 20)
+    have e : 2 * (1 / 20 : ℝ) = 1 / 10 := by norm_num
+    rw [e] at h
+    linarith
+
++ spec.neumann_inverse_witness :
+    (1 - (1 / 100 : ℝ)) * (1 + (1 / 100) / (1 - (1 / 100))) = 1 ∧ (1 / 100 : ℝ) ≤ (1 / 100) / (1 - (1 / 100))
+  exact moran_wkb.neumann_metric_inverse (1 / 100) (by norm_num) (by norm_num)
+
+-- =============================================================================
+-- 4. CONCRETE WITNESSES: SOS `#3`, 4-STAGE CUTOFF, HAT-BOX, & WEIERSTRASS
+-- =============================================================================
+
++ spec.sos_3_and_drift_witness :
+    (1 + (2 : ℝ) * 2) * (1 - 1 / 2) * ((3 / 2) * (3 / 2)) / ((3 * 2 - 1) * (3 * 2 - 1)) ≤ (2 * 2) / (3 * 3 - 1 * 1 * 2) ∧
+    ((3 / 5 : ℝ) * (4 / 5) + (4 / 5) * (3 / 5)) * ((3 / 5) * (4 / 5) + (4 / 5) * (3 / 5)) +
+      (3 / 5) * (3 / 5) * ((3 / 5) * (3 / 5)) ≤ 4 / 3
+  constructor
+  · exact moran_wkb.sos_3_main_term_bound 3 2 1 1 2 (1 / 2) 2 (3 / 2) 2 ((3 * 2 - 1) * (3 * 2 - 1))
+        (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+        (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  · exact moran_wkb.quad_straightening_drift_4_3 (3 / 5) (4 / 5) (4 / 5) (3 / 5) (by norm_num) (by norm_num)
+
++ spec.cutoff_and_sig1_witness :
+    (1 / (2 + (1 / 2 : ℝ)) ≤ 1 / 2 - (1 / 2) / (2 * 2) + 1 * ((1 / 2) * (1 / 2)) / (2 * 2)) ∧
+    0 < 324 * (1 + (2 : ℝ) * (1 + 2 / 6) * (1 + 2 / 6)) ^ 3 -
+        (1 / 16) * (1 + 2) ^ 2 * (9 + 2) ^ 4 * 2 * (1 + 2 / 6) ^ 2
+  exact ⟨(moran_wkb.cutoff_jensen_envelope 1 2 (1 / 2) (by norm_num) (by norm_num) (by norm_num)).1 (by norm_num),
+         moran_wkb.sig1_d2_poly_sos_pos 2 (by norm_num)⟩
+
+-- 4.3 Concrete 4D eroded-slab volume bound (d = 3 => d + 1 = 4) and 2D Hat-Box simplex partition witness.
++ spec.eroded_slab_4d_witness :
+    (1 : ℝ) ^ 4 - 2 * 1 * ((1 : ℝ) ^ 3) * (1 / 10) * (∑ i < 4, (1 / 4 : ℝ)) ≤
+      ∏ i < 4, (1 - 2 * 1 * (1 / 10) * (1 / 4 : ℝ))
+  exact moran_wkb.eroded_slab_volume_lower 3 1 1 (1 / 10) (fun _ => (1 / 4 : ℝ))
+      (by norm_num) (by norm_num) (by norm_num)
+      (by intro i hi; norm_num) (by intro i hi; norm_num)
+
++ spec.hatbox_2d_simplex_witness (xi s : ℕ → ℝ) (idx : ℕ → ℕ)
+    (hxi0 : xi 0 = 0) (hxi1 : xi 1 = 1 / 2) (hxi2 : xi 2 = 1)
+    (hs0 : s 0 = 1 / 3) (hs1 : s 1 = 2 / 3)
+    (hi0 : idx 0 = 0) (hi1 : idx 1 = 1) :
+    (∑ i < 2, s i) ≤ (2 : ℝ) * 1
+  have s01 : (0 : ℕ) + 1 = 1 := by omega
+  have s11 : (1 : ℕ) + 1 = 2 := by omega
+  have e2 : (2 : ℕ) = 1 + 1 := by omega
+  have e1 : (1 : ℕ) = 0 + 1 := by omega
+  apply moran_wkb.hatbox_1d_partition_bound 2 2 (fun x => x) xi s idx 0 0 1
+  · omega
+  · intro x y _ hxy _; linarith
+  · norm_num
+  · intro k hk
+    have c : k = 0 ∨ k = 1 := by omega
+    obtain h0 | h1 := c
+    · rw [h0, hxi0]; norm_num
+    · rw [h1, hxi1]; norm_num
+  · intro k hk
+    have c : k = 0 ∨ k = 1 := by omega
+    obtain h0 | h1 := c
+    · rw [h0, s01, hxi1]; norm_num
+    · rw [h1, s11, hxi2]; norm_num
+  · intro i hi
+    have c : i = 0 ∨ i = 1 := by omega
+    obtain h0 | h1 := c
+    · rw [h0, hi0, s01, hxi0, hxi1, hs0]; exact ⟨by omega, by norm_num, by norm_num⟩
+    · rw [h1, hi1, s11, hxi1, hxi2, hs1]; exact ⟨by omega, by norm_num, by norm_num⟩
+  · rw [e2, sum_below_succ, e1, sum_below_succ, sum_below_zero, ← e1, hs0, hs1]; norm_num
+  · intro k hk
+    have c : k = 0 ∨ k = 1 := by omega
+    obtain h0 | h1 := c
+    · rw [h0, s01, hxi0, hxi1]; norm_num
+    · rw [h1, s11, hxi1, hxi2]; norm_num
+
+-- =============================================================================
+-- 5. CONCRETE WITNESSES: FCC PACKING & DISCRETIZATION TRANSFER
+-- =============================================================================
+
++ spec.fcc_and_discretization_witness :
+    (3 / 10 : ℝ) + (3 / 10) + (1 / 10) ≤ (1 : ℝ) ∧
+    (1 : ℝ) < (1002 / 1000 : ℝ) ∧
+    (98 / 100 : ℝ) < (9716 : ℝ) / 9905
+  refine ⟨moran_wkb.ball_disjoint_of_sq_dist (3 / 10) (3 / 10) (1 / 10) 1
+            (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num),
+          ?_,
+          moran_wkb.retention_ratio_strict 9716 9905 (98 / 100) (by norm_num) (by norm_num)⟩
+  have hs := moran_wkb.safety_factor_margin_clear (1002 / 1000) (1003 / 1000) (3 / 1000) (1 / 1000) 2
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact hs.1
+
+-- =============================================================================
+-- 6. FULL #axioms AUDIT OF ALL 64 PRELUDE THEOREMS + CONCRETE SPECS
+-- =============================================================================
+
+-- Section 1 (18 theorems)
+#axioms moran_wkb.sum_below_comm
+#axioms moran_wkb.sum_abel_decreasing_id
+#axioms moran_wkb.sum_abel_decreasing_lower
+#axioms moran_wkb.sum_abel_increasing_id
+#axioms moran_wkb.sum_abel_increasing_lower
+#axioms moran_wkb.sum_abel_layer_cake_id
+#axioms moran_wkb.sum_abel_layer_cake_lower
+#axioms moran_wkb.sum_excess_mass_drop
+#axioms moran_wkb.sum_moran_stopping_lower
+#axioms moran_wkb.moran_stopping_power_scale
+#axioms moran_wkb.moran_depth_induction
+#axioms moran_wkb.collatz_wielandt_step
+#axioms moran_wkb.collatz_wielandt_min_ratio
+#axioms moran_wkb.collatz_wielandt_iter
+#axioms moran_wkb.direction_typed_moran_step
+#axioms moran_wkb.per_level_upper_exponent_transfer
+#axioms moran_wkb.per_level_lower_exponent_transfer
+#axioms moran_wkb.exponent_ratio_transfer_strict
+
+-- Section 2 (9 theorems)
+#axioms moran_wkb.kept_lp_dual_upper
+#axioms moran_wkb.kept_lp_dual_upper_alt
+#axioms moran_wkb.kept_lp_primal_witness
+#axioms moran_wkb.kept_lp_exists_feasible
+#axioms moran_wkb.m2_lp_iff
+#axioms moran_wkb.m2_lp_feasible_all
+#axioms moran_wkb.m2_scaled_phase_hessian_case2
+#axioms moran_wkb.diagonal_limit_half_strict
+#axioms moran_wkb.diagonal_limit_quarter
+
+-- Section 3 (10 theorems)
+#axioms moran_wkb.j_functional_perturbation
+#axioms moran_wkb.j_functional_pos_boost_mono
+#axioms moran_wkb.seed_second_deriv_bound
+#axioms moran_wkb.cos_double_identities
+#axioms moran_wkb.cos_double_lower_of_sin_abs
+#axioms moran_wkb.cos_double_step_mono
+#axioms moran_wkb.sin_double_identity
+#axioms moran_wkb.sin_nonneg_bracket
+#axioms moran_wkb.cos_sq_bracket_of_sin
+#axioms moran_wkb.neumann_metric_inverse
+
+-- Section 4 (15 theorems)
+#axioms moran_wkb.noncircular_taylor_bootstrap
+#axioms moran_wkb.sos_3_denom_identity
+#axioms moran_wkb.sos_3_main_term_bound
+#axioms moran_wkb.sos_3_cross_term_bound
+#axioms moran_wkb.quad_straightening_drift_4_3
+#axioms moran_wkb.cauchy_schwarz_slope_sup
+#axioms moran_wkb.cutoff_jensen_envelope
+#axioms moran_wkb.cutoff_log_q_convex_pos
+#axioms moran_wkb.sig1_d2_poly_sos_pos
+#axioms moran_wkb.lemma16a_linear_rot_absorb
+#axioms moran_wkb.weierstrass_prod_lower
+#axioms moran_wkb.prod_below_const_mul
+#axioms moran_wkb.prod_below_congr
+#axioms moran_wkb.eroded_slab_volume_lower
+#axioms moran_wkb.hatbox_1d_partition_bound
+
+-- Section 5 (5 theorems)
+#axioms moran_wkb.ball_disjoint_of_sq_dist
+#axioms moran_wkb.fcc_macro_tangency_cancel
+#axioms moran_wkb.inward_collar_shell_vol
+#axioms moran_wkb.outward_collar_shell_exact
+#axioms moran_wkb.fcc_void_recursion_step
+
+-- Section 6 (7 theorems)
+#axioms moran_wkb.discretization_margin_lower
+#axioms moran_wkb.discretization_margin_lower_le
+#axioms moran_wkb.discretization_margin_upper
+#axioms moran_wkb.sum_midpoint_tv_discretization
+#axioms moran_wkb.safety_factor_margin_clear
+#axioms moran_wkb.extremum_pad_clearance
+#axioms moran_wkb.retention_ratio_strict
+
+-- Spec witnesses
+#axioms spec.collatz_wielandt_2x2_witness
+#axioms spec.moran_stopping_2leaf_witness
+#axioms spec.direction_typed_moran_witness
+#axioms spec.abel_decreasing_witness
+#axioms spec.exponent_transfer_witness
+#axioms spec.kept_lp_witness
+#axioms spec.m2_lp_witness
+#axioms spec.m2_schur_witness
+#axioms spec.diagonal_limit_witness
+#axioms spec.j_perturbation_and_trig_witness
+#axioms spec.neumann_inverse_witness
+#axioms spec.sos_3_and_drift_witness
+#axioms spec.cutoff_and_sig1_witness
+#axioms spec.eroded_slab_4d_witness
+#axioms spec.hatbox_2d_simplex_witness
+#axioms spec.fcc_and_discretization_witness

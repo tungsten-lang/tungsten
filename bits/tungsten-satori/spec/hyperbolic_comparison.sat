@@ -88,6 +88,147 @@ import hyperbolic_comparison
 + spec_cat_neg1_proj_half_chord : (5 / 4 : ℝ) * (5 / 4) * (1 * 1) ≤ 2 * 2
   exact hyperbolic_comparison.cat_neg1_proj_half_chord 9 1 (5 / 4) (5 / 4) 3 (5 / 4) 2 1 (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring) (by linarith)
 
+-- 13. Concrete witnesses for Section 7 analytic hyperbolic identities & tanh
++ spec_tanh_properties :
+    hyperbolic_comparison.tanh 0 = 0 ∧
+    0 < hyperbolic_comparison.tanh 1 ∧
+    hyperbolic_comparison.tanh 1 < 1 ∧
+    hyperbolic_comparison.tanh 1 ^ 2 + 1 / (cosh 1 ^ 2) = 1
+  exact ⟨hyperbolic_comparison.tanh_zero,
+         (hyperbolic_comparison.tanh_pos_iff 1).mpr (by linarith),
+         hyperbolic_comparison.tanh_lt_one 1,
+         hyperbolic_comparison.tanh_sq_add_inv_cosh_sq 1⟩
+
++ spec_sinh_chord_and_stereo_hyp :
+    (2 * sinh (2 / 2 : ℝ)) ^ 2 = 2 * (cosh 2 - 1) ∧
+    (1 + ((3 : ℝ) ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2) / 3 =
+      (3 / 2) * (cosh 2 - 1) + (1 / (2 * 3)) * (cosh 2 + 1) ∧
+    1 + ((3 : ℝ) / (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2)) ^ 2 +
+      (((3 ^ 2 + 1) * sinh 2) / (2 * (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2))) ^ 2 =
+    ((3 ^ 2 + 1) * cosh 2) / (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2)
+  exact ⟨hyperbolic_comparison.sinh_chord_sq 2,
+         hyperbolic_comparison.stereo_inv_decomp 3 2 (by linarith),
+         hyperbolic_comparison.stereo_double_angle_hyp 3 2⟩
+
+-- 14. Concrete witness for Section 8 (3, 3/2)-Hölder (including a zero term!)
++ spec_holder_3_32_with_zero :
+    ((0 : ℝ) + 2) ^ 3 ≤ (1 + 2) * ((0 + 2) ^ 2)
+  exact hyperbolic_comparison.holder_3_32_two 0 2 1 2 0 2 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by norm_num) (by norm_num)
+
++ spec_sum_holder_3_32_n2 :
+    (∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) ^ 3 ≤
+    (∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) * ((∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) ^ 2)
+  apply hyperbolic_comparison.sum_holder_3_32 2 (fun i => if i = 0 then (2 : ℝ) else 1) (fun i => if i = 0 then (2 : ℝ) else 1) (fun i => if i = 0 then (2 : ℝ) else 1)
+  · intro i hi; by_cases h : i = 0 <;> simp [h]
+  · intro i hi; by_cases h : i = 0 <;> simp [h]
+  · intro i hi; by_cases h : i = 0 <;> simp [h]
+  · intro i hi; by_cases h : i = 0 <;> simp [h] <;> norm_num
+
+-- 15. Concrete witness for Section 9 finite-measure Reverse-Minkowski Barycenter (2-point equal-radius sphere r ≡ 1)
++ spec_sum_reverse_minkowski_2pt :
+    (∑ i < 2, (1 : ℝ)) * cosh 1 ≤ (∑ i < 2, (1 : ℝ) * cosh 1) ∧
+    ((∑ i < 2, (1 : ℝ)) * cosh 1 = (∑ i < 2, (1 : ℝ) * cosh 1) →
+      ∀ i < 2, 0 < (1 : ℝ) → (1 : ℝ) = 1 ∧ (1 : ℝ) = 1)
+  apply hyperbolic_comparison.sum_reverse_minkowski_barycenter 2 (fun _ => (1 : ℝ)) (fun _ => (1 : ℝ)) (fun _ => (1 : ℝ)) 1
+  · linarith
+  · intro i hi; linarith
+  · intro i hi; linarith
+  · intro i hi; linarith
+  · intro i hi; linarith
+  · simp only [one_mul.real, mul_one.real, sum_const.real]
+    linarith
+
+-- 16. Concrete non-degenerate witness for Section 10 Mercer-free 3-line trace & rank theorem:
+--     4 antipodal points on S^1 = {±e_1, ±e_2} (n = 1, N = n + 1 = 2, M = 4, ν_y = 1/4, c = 2)!
+-> spec_s1_e (j y : ℕ) : ℝ :=
+  if j = 0 then (if y = 0 then 1 else if y = 1 then -1 else 0)
+  else (if y = 2 then 1 else if y = 3 then -1 else 0)
+
++ spec_sum2 (f : ℕ → ℝ) : (∑ i < 2, f i) = f 0 + f 1
+  have e2 : (2 : ℕ) = 1 + 1 := by rfl
+  have e1 : (1 : ℕ) = 0 + 1 := by rfl
+  rw [e2, sum_below_succ, e1, sum_below_succ, sum_below_zero]
+  ring
+
++ spec_sum4 (f : ℕ → ℝ) : (∑ i < 4, f i) = f 0 + f 1 + f 2 + f 3
+  have e4 : (4 : ℕ) = 3 + 1 := by rfl
+  have e3 : (3 : ℕ) = 2 + 1 := by rfl
+  have e2 : (2 : ℕ) = 1 + 1 := by rfl
+  have e1 : (1 : ℕ) = 0 + 1 := by rfl
+  rw [e4, sum_below_succ, e3, sum_below_succ, e2, sum_below_succ, e1, sum_below_succ, sum_below_zero]
+  ring
+
++ spec_mercer_free_s1_rank_2 : (2 : ℕ) = 1 + 1
+  apply hyperbolic_comparison.rk_mercer_free_rank_nat 4 2 1 (fun _ => (1 / 4 : ℝ)) spec_s1_e
+  · rw [spec_sum4]; norm_num
+  · intro j hj k hk
+    by_cases hj0 : j = 0
+    · by_cases hk0 : k = 0
+      · rw [hj0, hk0, spec_sum4]; unfold spec_s1_e; norm_num
+      · have hk1 : k = 1 := by omega
+        rw [hj0, hk1, spec_sum4]; unfold spec_s1_e; norm_num
+    · have hj1 : j = 1 := by omega
+      by_cases hk0 : k = 0
+      · rw [hj1, hk0, spec_sum4]; unfold spec_s1_e; norm_num
+      · have hk1 : k = 1 := by omega
+        rw [hj1, hk1, spec_sum4]; unfold spec_s1_e; norm_num
+  · intro y hy
+    by_cases hy0 : y = 0
+    · rw [hy0, spec_sum2]; unfold spec_s1_e; norm_num
+    · by_cases hy1 : y = 1
+      · rw [hy1, spec_sum2]; unfold spec_s1_e; norm_num
+      · by_cases hy2 : y = 2
+        · rw [hy2, spec_sum2]; unfold spec_s1_e; norm_num
+        · have hy3 : y = 3 := by omega
+          rw [hy3, spec_sum2]; unfold spec_s1_e; norm_num
+
+-- 17. Concrete witness for Section 10 finite-spectrum idempotent defect
++ spec_idempotent_defect_01 :
+    (∑ j < 3, ((if j < 2 then (1 : ℝ) else 0) ^ 2 - (if j < 2 then (1 : ℝ) else 0)) ^ 2) = 0
+  exact (hyperbolic_comparison.sum_idempotent_defect_zero_iff 3 (fun j => if j < 2 then (1 : ℝ) else 0)).mpr
+      (by intro j hj; by_cases h : j < 2 <;> simp [h])
+
+-- 18. Concrete witnesses for Section 11 Model-Triangle Rigidity & Bonus uniqueness saturation
++ spec_model_triangle_cat0 : (5 : ℝ) = 5
+  exact hyperbolic_comparison.model_triangle_rigidity_cat0 5 5 3 4 0 0 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by norm_num) (by norm_num) (by linarith)
+
++ spec_cos_pi_sub_zero : cos (pi - 0) = -cos 0
+  exact hyperbolic_comparison.cos_pi_sub 0
+
++ spec_bonus_cat_neg1_sat_1pt : (0 : ℝ) = 0 ∧ (1 : ℝ) = 1
+  have h := hyperbolic_comparison.bonus_cat_neg1_mass_saturation 1 3 (by omega)
+      (fun _ => (1 : ℝ)) (fun _ => (0 : ℝ)) (fun _ => (1 : ℝ))
+      (by intro i hi; linarith) (by intro i hi; linarith) (by intro i hi; linarith) (by intro i hi; linarith)
+      (by simp [sum_below_succ, sum_below_zero, cosh_zero]; norm_num)
+  exact h 0 (by omega) (by linarith)
+
+-- 19. Concrete witnesses for Section 12 Smooth Cartan–Hadamard & Sobolev Transfer cores
++ spec_sobolev_transfer_small_set : (1 : ℝ) - (2 * 2 / 4) * 1 * (1 / 2) ≤ 1 / 2
+  exact hyperbolic_comparison.sobolev_transfer_small_set 1 (1 / 2) 4 2 (1 / 2) 3 1 (by linarith) (by norm_num) (by norm_num)
+
++ spec_fermi_inward_curvature :
+    0 < sinh (1 * (2 - 1 : ℝ)) / sinh (1 * 2) ∧
+    sinh (1 * (2 - 2 : ℝ)) / sinh (1 * 2) = 0 ∧
+    0 - 1 * cosh (1 * 2) / sinh (1 * 2) < 1 * cosh (1 * (2 - 1)) / sinh (1 * (2 - 1))
+  exact hyperbolic_comparison.fermi_inward_curvature_contradiction 1 2 1 (by linarith) (by linarith) (by linarith)
+
++ spec_concave_tail_secant_linear :
+    ((fun x : ℝ => 2 * x) 4) - ((fun x : ℝ => 2 * x) (4 - 1)) ≤ (8 / 4) * 1 ∧
+    ((fun x : ℝ => 2 * x) 4) - ((fun x : ℝ => 2 * x) (4 - 1)) ≤ (2 * 8 / 4) * 1
+  have hconc : concave_interval.real 0 4 (fun x => 2 * x)
+    unfold concave_interval.real
+    intro x y z a b hx0 hx1 hy0 hy1 ha hb hab hz
+    linarith
+  exact hyperbolic_comparison.concave_tail_secant_bound (fun x => 2 * x) 4 8 1 (by linarith) (by linarith) (by linarith) (by linarith) hconc (by norm_num) (by norm_num)
+
++ spec_tail_extinction_finite_radius : (5 : ℝ) ≤ 1 + (4 / 2) * 2
+  exact hyperbolic_comparison.tail_extinction_finite_radius 1 5 2 0 2 (by linarith) (by linarith) (by norm_num)
+
++ spec_thm_d_mass_floor_quad : ((fun x : ℝ => x ^ 2) 4) / (3 * 4) ≤ 2
+  have hconv : convex_interval.real 0 4 (fun x => x ^ 2) := convex_interval.square.real 0 4
+  exact hyperbolic_comparison.thm_d_mass_floor (fun x => x ^ 2) 4 2 2 3 (by linarith) (by linarith) (by linarith) (by linarith) hconv (by norm_num) (by norm_num)
+
+-- Complete `#axioms` audit across ALL 72 theorems in `prelude/hyperbolic_comparison.sat` (0 custom axioms):
 #axioms hyperbolic_comparison.stereo_double_angle
 #axioms hyperbolic_comparison.stereo_balance
 #axioms hyperbolic_comparison.stereo_inversion
@@ -103,3 +244,60 @@ import hyperbolic_comparison
 #axioms hyperbolic_comparison.cat0_proj_two_triangle
 #axioms hyperbolic_comparison.cat_neg1_proj_two_triangle
 #axioms hyperbolic_comparison.cat_neg1_proj_half_chord
+#axioms hyperbolic_comparison.sinh_nonneg
+#axioms hyperbolic_comparison.cosh_sub
+#axioms hyperbolic_comparison.sinh_sub
+#axioms hyperbolic_comparison.cosh_double
+#axioms hyperbolic_comparison.sinh_double
+#axioms hyperbolic_comparison.cosh_eq_one_iff
+#axioms hyperbolic_comparison.cosh_sub_cosh
+#axioms hyperbolic_comparison.cosh_strict_mono_nonneg
+#axioms hyperbolic_comparison.cosh_eq_of_nonneg
+#axioms hyperbolic_comparison.sinh_strict_mono
+#axioms hyperbolic_comparison.tanh_zero
+#axioms hyperbolic_comparison.tanh_pos_iff
+#axioms hyperbolic_comparison.tanh_nonneg
+#axioms hyperbolic_comparison.tanh_lt_one
+#axioms hyperbolic_comparison.tanh_sq_add_inv_cosh_sq
+#axioms hyperbolic_comparison.sinh_chord_sq
+#axioms hyperbolic_comparison.stereo_inv_decomp
+#axioms hyperbolic_comparison.stereo_double_angle_hyp
+#axioms hyperbolic_comparison.holder_3_32_two
+#axioms hyperbolic_comparison.sum_holder_3_32
+#axioms hyperbolic_comparison.sum_hyp_opposite_average
+#axioms hyperbolic_comparison.sum_hyp_variance
+#axioms hyperbolic_comparison.sum_avg_chord_lower
+#axioms hyperbolic_comparison.sum_radial_forces_h_gt_one
+#axioms hyperbolic_comparison.sum_reverse_minkowski_id
+#axioms hyperbolic_comparison.sum_reverse_minkowski_ge
+#axioms hyperbolic_comparison.sum_reverse_minkowski_barycenter
+#axioms hyperbolic_comparison.e4_sum_cauchy_schwarz
+#axioms hyperbolic_comparison.e4_sum_delta_monotonicity
+#axioms hyperbolic_comparison.rk_antipode_symmetry
+#axioms hyperbolic_comparison.rk_operator_idempotent
+#axioms hyperbolic_comparison.rk_mercer_free_trace_rank
+#axioms hyperbolic_comparison.rk_mercer_free_rank_nat
+#axioms hyperbolic_comparison.sum_idempotent_defect_zero_iff
+#axioms hyperbolic_comparison.model_triangle_interior_sandwich
+#axioms hyperbolic_comparison.model_triangle_angle_sandwich
+#axioms hyperbolic_comparison.model_triangle_rigidity_cat0
+#axioms hyperbolic_comparison.model_triangle_rigidity_cat_neg1
+#axioms hyperbolic_comparison.sum_variance_sandwich_cat0
+#axioms hyperbolic_comparison.sum_variance_sandwich_cat_neg1
+#axioms hyperbolic_comparison.cos_pi_sub
+#axioms hyperbolic_comparison.sum_unique_antipode
+#axioms hyperbolic_comparison.bonus_cat_neg1_mass_saturation
+#axioms hyperbolic_comparison.bonus_cat0_tanh_stokes_vanishing
+#axioms hyperbolic_comparison.sobolev_transfer_small_set
+#axioms hyperbolic_comparison.bochner_m2_sum_vanishing
+#axioms hyperbolic_comparison.fermi_inward_curvature_contradiction
+#axioms hyperbolic_comparison.thm_a_balancing_forces_w0_zero
+#axioms hyperbolic_comparison.concave_tail_secant_bound
+#axioms hyperbolic_comparison.tail_extinction_ode_step
+#axioms hyperbolic_comparison.tail_extinction_finite_radius
+#axioms hyperbolic_comparison.thm_d_mass_floor
+#axioms hyperbolic_comparison.thm_d_indecomposable
+#axioms hyperbolic_comparison.thm_d_balanced_energy_squeeze
+#axioms hyperbolic_comparison.n2_cat_neg1_contradiction
+#axioms hyperbolic_comparison.bilip_angle_lower_cat_neg1
+#axioms hyperbolic_comparison.bilip_angle_upper_cat_neg1

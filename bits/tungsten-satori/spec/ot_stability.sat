@@ -134,6 +134,58 @@ import ot_stability
 + spec_wedge_prefactor_quarter : (4 : ℝ) * (1 / 2) * (1 - 1 / 2) ≤ 1
   exact ot_stability.wedge_prefactor_quarter (1 / 2)
 
+-- Round 3 witnesses (13 new general zero-axiom theorems):
++ spec_saddle_trace_det_nonpos : (1 : ℝ) * (0 - 4) - 1 * 1 ≤ 0
+  exact ot_stability.saddle_trace_det_nonpos 2 1 1 1 1 (0 - 4) (by linarith) (by linarith) (by linarith)
+
++ spec_rot90_cofactor_bilinear :
+    (0 - (2 : ℝ)) * (3 * (0 - 5) + 1 * 4) + 1 * (1 * (0 - 5) + 2 * 4) =
+    1 * (2 * 4 - 1 * 5) + 2 * (3 * 5 - 1 * 4)
+  exact ot_stability.rot90_cofactor_bilinear 3 1 2 1 2 4 5
+
++ spec_carleman_cauchy_3 : ((1 : ℝ) + 2 + 3) ^ 2 ≤ 3 * (1 ^ 2 + 2 ^ 2 + 3 ^ 2)
+  exact ot_stability.carleman_cauchy_3 1 2 3
+
++ spec_isoperimetric_lambda_opt : (4 : ℝ) * 8 * 2 * 4 ≤ (8 + 2 * 4) ^ 2
+  exact ot_stability.isoperimetric_lambda_opt 8 2 4
+
++ spec_power_cell_midpoint_inclusion :
+    (((1 : ℝ) + 3) / 2) * 2 + ((0 + 2) / 2) * 1 + (1 + 2) / 2 ≥
+    ((1 + 3) / 2) * 1 + ((0 + 2) / 2) * 0 + (0 + 1) / 2
+  exact ot_stability.power_cell_midpoint_inclusion 1 0 3 2 2 1 1 0 1 0 2 1 (by linarith) (by linarith)
+
++ spec_cyclical_monotone_distinct_2d :
+    (0 : ℝ) * 0 + 0 * 0 = 0 ∧ (0 : ℝ) * 0 + 0 * 0 = 0
+  exact ot_stability.cyclical_monotone_distinct_2d 0 0 0 0 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_entropy_midpoint_kl_step :
+    ((1 / 2 : ℝ) * 1 + (1 / 2) * 1) + ((1 / 2) * (0 - 0) + (1 / 2) * (0 - 0)) ≤
+    ((1 / 2) * 1 + (1 / 2) * 1 + ((1 / 2) * 1 + (1 / 2) * 1)) / 2
+  exact ot_stability.entropy_midpoint_kl_step (1 / 2) (1 / 2) 1 1 0 0 0 0 1 1 1 1 (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_orth_facet_resistance_2d :
+    ((3 : ℝ) * 3 + 4 * 4) * (3 * 3) = (3 * 3) * ((0 - 4) * (0 - 4) + 3 * 3)
+  exact ot_stability.orth_facet_resistance_2d (0 - 4) 3 3 4 (by linarith)
+
++ spec_quad_linear_budget_cap : (4 : ℝ) * 4 + 8 * (8 - 4) ≤ 8 * 8
+  exact ot_stability.quad_linear_budget_cap 4 8 (by linarith) (by linarith)
+
++ spec_weighted_two_term_cs : ((1 : ℝ) * 2 + 3 * 4) ^ 2 ≤ (1 + 3) * (1 * 2 ^ 2 + 3 * 4 ^ 2)
+  exact ot_stability.weighted_two_term_cs 1 3 2 4 (by linarith) (by linarith)
+
++ spec_jmax_rational_kernel (s : ℝ) (hs0 : 0 < s) (hs : s * s = 3) :
+    6 * (4 + (3 : ℝ)) * (3 + 3) ≤ (3 + 2 * s) * (12 + 6 * 3 + 3 * 3)
+  exact ot_stability.jmax_rational_kernel 3 s hs0 hs
+
++ spec_sliver_cdf_parabola_cap : (4 : ℝ) * 2 * (4 - 2) ≤ 4 ^ 2
+  exact ot_stability.sliver_cdf_parabola_cap 2 4
+
++ spec_bregman_monotone_2cell :
+    ((5 : ℝ) + (1 / 2) * (2 - 1) + (1 / 2) * (3 - 1) + (1 / 2) * (4 - 2) * 1 + (1 / 2) * (6 - 2) * 2) +
+    ((0 - 5) + (1 / 2) * (1 - 2) + (1 / 2) * (1 - 3) + (1 / 2) * (2 - 4) * 3 + (1 / 2) * (2 - 6) * 4) =
+    (1 / 2) * (4 - 2) * (1 - 3) + (1 / 2) * (6 - 2) * (2 - 4)
+  exact ot_stability.bregman_monotone_2cell (1 / 2) (1 / 2) 5 2 1 3 1 4 2 6 2 1 3 2 4
+
 #axioms ot_stability.sq_nonneg
 #axioms ot_stability.weighted_parallelogram
 #axioms ot_stability.weighted_parallelogram_2d
@@ -164,3 +216,16 @@ import ot_stability
 #axioms ot_stability.wedge_regime4_quad_pos
 #axioms ot_stability.wedge_regime5_samesign_bound
 #axioms ot_stability.wedge_prefactor_quarter
+#axioms ot_stability.saddle_trace_det_nonpos
+#axioms ot_stability.rot90_cofactor_bilinear
+#axioms ot_stability.carleman_cauchy_3
+#axioms ot_stability.isoperimetric_lambda_opt
+#axioms ot_stability.power_cell_midpoint_inclusion
+#axioms ot_stability.cyclical_monotone_distinct_2d
+#axioms ot_stability.entropy_midpoint_kl_step
+#axioms ot_stability.orth_facet_resistance_2d
+#axioms ot_stability.quad_linear_budget_cap
+#axioms ot_stability.weighted_two_term_cs
+#axioms ot_stability.jmax_rational_kernel
+#axioms ot_stability.sliver_cdf_parabola_cap
+#axioms ot_stability.bregman_monotone_2cell

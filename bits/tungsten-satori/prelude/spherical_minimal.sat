@@ -1,0 +1,768 @@
+-- Algebraic identities and sharp stability/monotonicity inequalities for minimal hypersurfaces
+-- in unit round spheres S^{m+1}, Clifford products, Lorentz–Möbius projective boosts,
+-- Perdomo–Brendle two-point reflection frames, and trace-free Newton–Maclaurin determinant bounds.
+--
+-- Harvested from OpenAI family 349 (The Solomon–Yau least-volume theorem, ladder round 1, 2026-12-10).
+-- All declarations are family-independent, division-free, and axiom-free (verified over the Satori
+-- kernel with oracle:ring / oracle:arith only).
+--
+-- Contents:
+--   1. Clifford minimal product & Gauss–Simons curvature algebra (`clifford_minimal`,
+--      `clifford_curvature`, `clifford_gauss_simons`, `clifford_normal_planes_ortho`).
+--   2. All-(k, l) Clifford Jacobi spectrum & uniform spectral gap (`jquad`, `jacobi_neg_iff`,
+--      `jacobi_null_iff`, `jacobi_pos_gap`, `balanced_spectral_gap`, `clifford_index_count`,
+--      `clifford_nullity_count`).
+--   3. Unified Lorentz–Möbius projective isometry (`lorentz_normal_norm`, `lorentz_orth_inner`,
+--      `lorentz_isometry_ortho`, `lorentz_isometry_gram`, `lorentz_isometry_axis`,
+--      `lorentz_infinite_cancel`, `lorentz_inverse_boost`).
+--   4. Perdomo–Brendle two-point reflection frame algebra (`two_point_reflected_normal`,
+--      `two_point_reflected_frame`, `two_point_hessian_step`, `two_point_grad_deficit`).
+--   5. Trace-free Newton–Maclaurin determinant bounds (`maclaurin_e2_identity`,
+--      `maclaurin_m2_exact`, `maclaurin_m3_bound`).
+--   6. Division-free cubic Bernoulli inequality & all-n step-2 Clifford volume monotonicity
+--      (`cubic_bernoulli_poly`, `cubic_bernoulli_step`, `cubic_bernoulli_le`,
+--      `clifford_step2_poly_pos`, `clifford_step2_ratio_gt`).
+
+-- ---------------------------------------------------------------- 1. Clifford curvature algebra ----
+
++ spherical_minimal.clifford_minimal (k l a b : ℝ)
+    (hab : a + b = 1) (hk : (k + l) * a = k) : l * a - k * b = 0
+  have e : l * a - k * b = (k + l) * a - k - k * (a + b - 1) := by ring
+  rw [e, hk, hab]
+  ring
+
++ spherical_minimal.clifford_curvature (k l a b : ℝ)
+    (hm : l * a - k * b = 0) : k * b * b + l * a * a = (k + l) * (a * b)
+  have e : k * b * b + l * a * a - (k + l) * (a * b) = (0 - (l * a - k * b)) * (b - a) := by ring
+  rw [hm] at e
+  have z : (0 - 0) * (b - a) = 0 := by ring
+  linarith
+
+-- Gauss–Simons principal curvature relations for a minimal two-eigenvalue hypersurface in S^{m+1}:
+--   k λ + l κ = 0 and 1 + λ κ = 0  ⇒  k λ² = l, l κ² = k, |A|² = k λ² + l κ² = k + l.
++ spherical_minimal.clifford_gauss_simons (k l lam kap : ℝ)
+    (htr : k * lam + l * kap = 0) (hg : 1 + lam * kap = 0) :
+    k * lam * lam = l ∧ l * kap * kap = k ∧ k * lam * lam + l * kap * kap = k + l
+  have e1 : k * lam * lam - l = lam * (k * lam + l * kap) - l * (1 + lam * kap) := by ring
+  rw [htr, hg] at e1
+  have h1 : k * lam * lam = l := by linarith
+  have e2 : l * kap * kap - k = kap * (k * lam + l * kap) - k * (1 + lam * kap) := by ring
+  rw [htr, hg] at e2
+  have h2 : l * kap * kap = k := by linarith
+  have h3 : k * lam * lam + l * kap * kap = k + l := by linarith
+  exact ⟨h1, h2, h3⟩
+
+-- Orthogonality of the ambient normal-plane lines (λ N − x) and (κ N − x) when 1 + λ κ = 0.
++ spherical_minimal.clifford_normal_planes_ortho (lam kap xx NN xN : ℝ)
+    (hxx : xx = 1) (hNN : NN = 1) (hxN : xN = 0) (hg : 1 + lam * kap = 0) :
+    lam * kap * NN - (lam + kap) * xN + xx = 0
+  rw [hxx, hNN, hxN]
+  linarith
+
+-- ---------------------------------------------------------------- 2. All-(k,l) Clifford Jacobi spectrum ----
+
+-- Scaled spherical-harmonic eigenvalue on C_{k,l} (k, l ≥ 1):
+--   −L = −Δ − 2m has eigenvalue ((k+l)/(kl)) · (jquad k l i j − 2kl).
+-> spherical_minimal.jquad (k l i j : ℕ) : ℕ := i * (i + k - 1) * l + j * (j + l - 1) * k
+
+-- Exact classification of negative Jacobi modes for ALL k, l ≥ 1 and ALL i, j ∈ ℕ:
++ spherical_minimal.jacobi_neg_iff (k l i j : ℕ) (hk : 1 ≤ k) (hl : 1 ≤ l) :
+    spherical_minimal.jquad k l i j < 2 * k * l ↔ (i = 0 ∧ j ≤ 1) ∨ (i = 1 ∧ j = 0)
+  unfold spherical_minimal.jquad
+  constructor
+  · intro hlt
+    by_cases hi0 : i = 0
+    · rw [hi0] at hlt
+      by_cases hj1 : j ≤ 1
+      · left; exact ⟨hi0, hj1⟩
+      · have hj2 : 2 ≤ j := by omega
+        have hjl : l + 1 ≤ j + l - 1 := by omega
+        have hstep : 2 * (l + 1) ≤ j * (j + l - 1) := by nlinarith
+        have hbig : 2 * k * l + 2 * k ≤ j * (j + l - 1) * k := by nlinarith
+        nlinarith
+    · by_cases hi1 : i = 1
+      · rw [hi1] at hlt
+        have hksub : 1 + k - 1 = k := by omega
+        rw [hksub] at hlt
+        by_cases hj0 : j = 0
+        · right; exact ⟨hi1, hj0⟩
+        · have hj1 : 1 ≤ j := by omega
+          have hjl : l ≤ j + l - 1 := by omega
+          have hstep : l ≤ j * (j + l - 1) := by nlinarith
+          have hbig : k * l ≤ j * (j + l - 1) * k := by nlinarith
+          nlinarith
+      · have hi2 : 2 ≤ i := by omega
+        have hik : k + 1 ≤ i + k - 1 := by omega
+        have hstep : 2 * (k + 1) ≤ i * (i + k - 1) := by nlinarith
+        have hbig : 2 * k * l + 2 * l ≤ i * (i + k - 1) * l := by nlinarith
+        nlinarith
+  · intro hcases
+    cases hcases with h1 h2
+    · obtain ⟨hi0, hj1⟩ := h1
+      rw [hi0]
+      by_cases hj0 : j = 0
+      · rw [hj0]
+        nlinarith
+      · have hjeq : j = 1 := by omega
+        rw [hjeq]
+        have hlsub : 1 + l - 1 = l := by omega
+        rw [hlsub]
+        nlinarith
+    · obtain ⟨hi1, hj0⟩ := h2
+      rw [hi1, hj0]
+      have hksub : 1 + k - 1 = k := by omega
+      rw [hksub]
+      nlinarith
+
+-- Exact classification of null (Killing) Jacobi modes for ALL k, l ≥ 1 and ALL i, j ∈ ℕ:
++ spherical_minimal.jacobi_null_iff (k l i j : ℕ) (hk : 1 ≤ k) (hl : 1 ≤ l) :
+    spherical_minimal.jquad k l i j = 2 * k * l ↔ i = 1 ∧ j = 1
+  unfold spherical_minimal.jquad
+  constructor
+  · intro heq
+    by_cases hi0 : i = 0
+    · rw [hi0] at heq
+      by_cases hj0 : j = 0
+      · rw [hj0] at heq; nlinarith
+      · by_cases hj1 : j = 1
+        · rw [hj1] at heq
+          have hlsub : 1 + l - 1 = l := by omega
+          rw [hlsub] at heq
+          nlinarith
+        · have hj2 : 2 ≤ j := by omega
+          have hjl : l + 1 ≤ j + l - 1 := by omega
+          have hstep : 2 * (l + 1) ≤ j * (j + l - 1) := by nlinarith
+          have hbig : 2 * k * l + 2 * k ≤ j * (j + l - 1) * k := by nlinarith
+          nlinarith
+    · by_cases hi1 : i = 1
+      · rw [hi1] at heq
+        have hksub : 1 + k - 1 = k := by omega
+        rw [hksub] at heq
+        by_cases hj0 : j = 0
+        · rw [hj0] at heq; nlinarith
+        · by_cases hj1 : j = 1
+          · exact ⟨hi1, hj1⟩
+          · have hj2 : 2 ≤ j := by omega
+            have hjl : l + 1 ≤ j + l - 1 := by omega
+            have hstep : 2 * (l + 1) ≤ j * (j + l - 1) := by nlinarith
+            have hbig : 2 * k * l + 2 * k ≤ j * (j + l - 1) * k := by nlinarith
+            nlinarith
+      · have hi2 : 2 ≤ i := by omega
+        have hik : k + 1 ≤ i + k - 1 := by omega
+        have hstep : 2 * (k + 1) ≤ i * (i + k - 1) := by nlinarith
+        have hbig : 2 * k * l + 2 * l ≤ i * (i + k - 1) * l := by nlinarith
+        nlinarith
+  · intro hij
+    obtain ⟨hi1, hj1⟩ := hij
+    rw [hi1, hj1]
+    have hksub : 1 + k - 1 = k := by omega
+    have hlsub : 1 + l - 1 = l := by omega
+    rw [hksub, hlsub]
+    ring
+
+-- Exact first positive spectral gap above the Killing kernel for ALL k, l ≥ 1:
+--   every mode with i ≥ 2 or j ≥ 2 satisfies jquad k l i j ≥ 2kl + 2 min(k, l),
+--   giving ν_+(C_{k,l}) = 2(k+l)/max(k,l).
++ spherical_minimal.jacobi_pos_gap (k l i j : ℕ) (hk : 1 ≤ k) (hl : 1 ≤ l)
+    (hkl : k ≤ l) (hpos : 2 ≤ i ∨ 2 ≤ j) :
+    2 * k * l + 2 * k ≤ spherical_minimal.jquad k l i j
+  unfold spherical_minimal.jquad
+  cases hpos with hi2 hj2
+  · have hik : k + 1 ≤ i + k - 1 := by omega
+    have hstep : 2 * (k + 1) ≤ i * (i + k - 1) := by nlinarith
+    have hbig : 2 * k * l + 2 * l ≤ i * (i + k - 1) * l := by nlinarith
+    nlinarith
+  · have hjl : l + 1 ≤ j + l - 1 := by omega
+    have hstep : 2 * (l + 1) ≤ j * (j + l - 1) := by nlinarith
+    have hbig : 2 * k * l + 2 * k ≤ j * (j + l - 1) * k := by nlinarith
+    nlinarith
+
+-- Uniform spectral gap ν_+(C_{k,l}) ∈ [3, 4] for every balanced Clifford product (k ≤ l ≤ k + 1):
+--   3 * l ≤ 2 * (k + l) ≤ 4 * l (equivalently 3 ≤ 2m/max(k,l) ≤ 4).
++ spherical_minimal.balanced_spectral_gap (k l : ℕ) (hk : 1 ≤ k) (hle : k ≤ l) (hbal : l ≤ k + 1) :
+    3 * l ≤ 2 * (k + l) ∧ 2 * (k + l) ≤ 4 * l
+  constructor
+  · omega
+  · omega
+
++ spherical_minimal.clifford_index_count (k l : ℕ) :
+    1 + (k + 1) + (l + 1) = (k + l) + 3 := by ring
+
++ spherical_minimal.clifford_nullity_count (k l : ℕ) :
+    2 * ((k + 1) * (l + 1)) + (k + 1) * k + (l + 1) * l = (k + l + 2) * (k + l + 1) := by ring
+
+-- ---------------------------------------------------------------- 3. Unified Lorentz–Möbius isometry ----
+
+-- Division-free Gram-scalar identities for a Lorentz boost of rapidity (C, S) with C² − S² = 1,
+-- unit axis a, unit vector u (either position X for Möbius maps or normal N for Lorentz families),
+-- g = ⟨a, u⟩, D = C − S g, B v = v + (C − 1)⟨a, v⟩ a, ũ' = B u − S a = u + ((C − 1)g − S) a,
+-- and Õ w = D B w + S⟨a, w⟩ ũ' for w ⊥ u.
+
+-- |ũ'|² = D²:
++ spherical_minimal.lorentz_normal_norm (C S g : ℝ) (hcs : C * C - S * S = 1) :
+    1 + 2 * ((C - 1) * g - S) * g + ((C - 1) * g - S) * ((C - 1) * g - S) =
+    (C - S * g) * (C - S * g)
+  have e :
+      (1 + 2 * ((C - 1) * g - S) * g + ((C - 1) * g - S) * ((C - 1) * g - S)) -
+        (C - S * g) * (C - S * g) =
+      (1 - g * g) * (1 - (C * C - S * S)) := by ring
+  rw [hcs] at e
+  linarith
+
+-- ⟨B w, ũ'⟩ = −S D f for w ⊥ u with f = ⟨a, w⟩:
++ spherical_minimal.lorentz_orth_inner (C S g f : ℝ) (hcs : C * C - S * S = 1) :
+    f * ((C - 1) * g - S) + (C - 1) * f * g + (C - 1) * f * ((C - 1) * g - S) =
+    (0 - S) * (C - S * g) * f
+  have e :
+      (f * ((C - 1) * g - S) + (C - 1) * f * g + (C - 1) * f * ((C - 1) * g - S)) -
+        (0 - S) * (C - S * g) * f =
+      f * g * ((C * C - S * S) - 1) := by ring
+  rw [hcs] at e
+  linarith
+
+-- ⟨Õ w, ũ'⟩ = 0 and ⟨Õ w1, Õ w2⟩ = D² ⟨w1, w2⟩ (isometry O = D⁻¹ Õ : u⊥ → (u')⊥):
++ spherical_minimal.lorentz_isometry_ortho (D S f : ℝ) :
+    D * ((0 - S) * D * f) + S * f * (D * D) = 0
+  ring
+
++ spherical_minimal.lorentz_isometry_gram (D S f1 f2 w12 : ℝ) :
+    D * D * (w12 + S * S * f1 * f2) +
+      D * S * f2 * ((0 - S) * D * f1) +
+      D * S * f1 * ((0 - S) * D * f2) +
+      S * S * f1 * f2 * (D * D) =
+    D * D * w12
+  ring
+
+-- Axis preservation ⟨a, Õ w⟩ = ⟨a, w⟩ (independent of rapidity!):
++ spherical_minimal.lorentz_isometry_axis (C S g f : ℝ) (hcs : C * C - S * S = 1) :
+    (C - S * g) * (C * f) + S * f * (C * g - S) = f
+  have e : (C - S * g) * (C * f) + S * f * (C * g - S) - f = f * ((C * C - S * S) - 1) := by ring
+  rw [hcs] at e
+  linarith
+
+-- Infinite-boost cancellation identity (eq. (5.14)):
+--   a-component of Õ x = D(C − 1)f + S f ((C − 1)g − S) = −(C − 1)f.
++ spherical_minimal.lorentz_infinite_cancel (C S g f : ℝ) (hcs : C * C - S * S = 1) :
+    (C - S * g) * ((C - 1) * f) + S * f * ((C - 1) * g - S) = (0 - (C - 1)) * f
+  have e :
+      ((C - S * g) * ((C - 1) * f) + S * f * ((C - 1) * g - S)) - (0 - (C - 1)) * f =
+      f * ((C * C - S * S) - 1) := by ring
+  rw [hcs] at e
+  linarith
+
+-- Normal-plane inverse-boost identities for Ỹ = r Õ x + b ũ' (r² + b² = 1, h̃ = b + S r f):
+--   (i) |Ỹ|² = D², (ii) C b D + S ⟨a, Ỹ⟩ = h̃, (iii) a-component of B Ỹ + b D S a vanishes identically.
++ spherical_minimal.lorentz_inverse_boost (C S g f r b : ℝ)
+    (hcs : C * C - S * S = 1) (hrb : r * r + b * b = 1) :
+    (r * r * ((C - S * g) * (C - S * g)) + b * b * ((C - S * g) * (C - S * g)) =
+      (C - S * g) * (C - S * g)) ∧
+    (C * b * (C - S * g) + S * (r * f + b * (C * g - S)) = b + S * r * f) ∧
+    ((0 - r * (C - 1) * f + b * (C - 1) * g - b * S) +
+      (C - 1) * (r * f + b * (C * g - S)) + b * (C - S * g) * S = 0)
+  have h1 :
+      r * r * ((C - S * g) * (C - S * g)) + b * b * ((C - S * g) * (C - S * g)) =
+      (C - S * g) * (C - S * g)
+    have e :
+        r * r * ((C - S * g) * (C - S * g)) + b * b * ((C - S * g) * (C - S * g)) =
+        (r * r + b * b) * ((C - S * g) * (C - S * g)) := by ring
+    rw [e, hrb]
+    ring
+  have h2 : C * b * (C - S * g) + S * (r * f + b * (C * g - S)) = b + S * r * f
+    have e :
+        (C * b * (C - S * g) + S * (r * f + b * (C * g - S))) - (b + S * r * f) =
+        b * ((C * C - S * S) - 1) := by ring
+    rw [hcs] at e
+    linarith
+  have h3 :
+      (0 - r * (C - 1) * f + b * (C - 1) * g - b * S) +
+        (C - 1) * (r * f + b * (C * g - S)) + b * (C - S * g) * S = 0
+    have e :
+        (0 - r * (C - 1) * f + b * (C - 1) * g - b * S) +
+          (C - 1) * (r * f + b * (C * g - S)) + b * (C - S * g) * S =
+        b * g * ((C * C - S * S) - 1) := by ring
+    rw [hcs] at e
+    linarith
+  exact ⟨h1, h2, h3⟩
+
+-- ---------------------------------------------------------------- 4. Two-point reflection algebra ----
+
+-- Reflected normal n_y = N + φ(x − y) at ⟨N, y⟩ = φ s, s = 1 − c, |x|² = |y|² = |N|² = 1, ⟨x, N⟩ = 0:
+--   ⟨n_y, y⟩ = 0 and |n_y|² = 1.
++ spherical_minimal.two_point_reflected_normal (c s phi : ℝ) (hs : s = 1 - c) :
+    (phi * s + phi * (c - 1) = 0) ∧
+    (1 + 2 * phi * (0 - phi * s) + phi * phi * (2 - 2 * c) = 1)
+  rw [hs]
+  constructor
+  · ring
+  · ring
+
+-- Cleared reflected frame Ẽ_i = s e_i + d_i(x − y) for e_i ⊥ x, N with d_i = ⟨e_i, y⟩:
+--   ⟨Ẽ_i, y⟩ = 0, ⟨Ẽ_i, n_y⟩ = 0, ⟨Ẽ_i, Ẽ_j⟩ = s² e_ij, ⟨x, Ẽ_i⟩ = s d_i, ⟨e_i, Ẽ_j⟩ = s e_ij − d_i d_j.
++ spherical_minimal.two_point_reflected_frame (c s phi di dj eij : ℝ) (hs : s = 1 - c) :
+    (s * di + di * (c - 1) = 0) ∧
+    (s * (0 - phi * di) + di * ((0 - phi * s) + phi * (2 - 2 * c)) = 0) ∧
+    (s * s * eij + s * dj * (0 - di) + s * di * (0 - dj) + di * dj * (2 - 2 * c) = s * s * eij) ∧
+    (di * (1 - c) = s * di) ∧
+    (s * eij + dj * (0 - di) = s * eij - di * dj)
+  rw [hs]
+  exact ⟨by ring, by ring, by ring, by ring, by ring⟩
+
+-- Distinct-point Hessian combination & gradient-bound equality deficit (driving both Theorem 3.2
+-- and the Perdomo equality-rigidity elimination of −φ ≤ λ_i ≤ φ):
++ spherical_minimal.two_point_hessian_step (s phi lam di phii : ℝ)
+    (h1 : s * phii = (phi - lam) * di) :
+    (0 - 4 * s * phii * di + 2 * (phi - lam) * di * di = 0 - 2 * (phi - lam) * di * di) ∧
+    (2 * (phi - lam) * (s * phii) * (s * phii) = 2 * (phi - lam) * (phi - lam) * (phi - lam) * di * di)
+  constructor
+  · have e :
+        (0 - 4 * s * phii * di + 2 * (phi - lam) * di * di) - (0 - 2 * (phi - lam) * di * di) =
+        (0 - 4) * di * (s * phii - (phi - lam) * di) := by ring
+    have hz : s * phii - (phi - lam) * di = 0 := by linarith
+    rw [hz] at e
+    linarith
+  · rw [h1]
+    ring
+
++ spherical_minimal.two_point_grad_deficit (phi lam phii : ℝ)
+    (hlo : 0 - phi ≤ lam) :
+    (phi - lam) * (phii * phii) ≤ 2 * phi * (phii * phii)
+  have e : 2 * phi * (phii * phii) - (phi - lam) * (phii * phii) = (phi + lam) * (phii * phii) := by ring
+  have h1 : 0 ≤ phi + lam := by linarith
+  have h2 : 0 ≤ phii * phii := by nlinarith
+  have h3 : 0 ≤ (phi + lam) * (phii * phii) := by nlinarith
+  linarith
+
+-- ---------------------------------------------------------------- 5. Trace-free Newton–Maclaurin ----
+
+-- General trace-free elementary symmetric identity:
+--   for e1 = m r and Σ (r − h λ_i)² = m r² + h² P, 2 e2 = e1² − Σ μ_i² = m(m−1) r² − h² P.
++ spherical_minimal.maclaurin_e2_identity (m r h P : ℝ) :
+    (m * r) * (m * r) - (m * r * r + h * h * P) = m * (m - 1) * r * r - h * h * P
+  ring
+
+-- Exact m = 2 Lorentz Jacobian identity (trace-free λ1 + λ2 = 0):
++ spherical_minimal.maclaurin_m2_exact (r h lam1 lam2 : ℝ) (htr : lam1 + lam2 = 0) :
+    2 * ((r - h * lam1) * (r - h * lam2)) = 2 * r * r - h * h * (lam1 * lam1 + lam2 * lam2)
+  have e :
+      2 * ((r - h * lam1) * (r - h * lam2)) - (2 * r * r - h * h * (lam1 * lam1 + lam2 * lam2)) =
+      (h * (lam1 + lam2)) * (h * (lam1 + lam2)) - 2 * r * h * (lam1 + lam2) := by ring
+  rw [htr] at e
+  linarith
+
+-- Exact m = 3 trace-free Newton–Maclaurin bound (λ1 + λ2 + λ3 = 0, μ_i = r − h λ_i ≥ 0):
+--   216 (μ1 μ2 μ3)² ≤ (6 r² − h² (λ1² + λ2² + λ3²))³.
++ spherical_minimal.maclaurin_m3_bound (r h lam1 lam2 lam3 : ℝ)
+    (htr : lam1 + lam2 + lam3 = 0)
+    (h1 : 0 ≤ r - h * lam1) (h2 : 0 ≤ r - h * lam2) (h3 : 0 ≤ r - h * lam3) :
+    216 * ((r - h * lam1) * (r - h * lam2) * (r - h * lam3)) *
+          ((r - h * lam1) * (r - h * lam2) * (r - h * lam3)) ≤
+    (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+    (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+    (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3))
+  have e2id :
+      2 * ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) =
+      6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)
+    have e :
+        2 * ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) -
+          (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) =
+        (h * (lam1 + lam2 + lam3)) * (h * (lam1 + lam2 + lam3)) - 4 * r * h * (lam1 + lam2 + lam3) := by ring
+    rw [htr] at e
+    linarith
+  -- Apply 3-variable AM–GM (a + b + c)³ ≥ 27 a b c to a = μ1 μ2, b = μ2 μ3, c = μ3 μ1 ≥ 0:
+  have ha : 0 ≤ (r - h * lam1) * (r - h * lam2) := by nlinarith
+  have hb : 0 ≤ (r - h * lam2) * (r - h * lam3) := by nlinarith
+  have hc : 0 ≤ (r - h * lam3) * (r - h * lam1) := by nlinarith
+  -- Elementary SOS for (a + b + c)³ − 27 a b c ≥ 0 when a, b, c ≥ 0:
+  --   (a + b + c)³ − 27 a b c = (a + b + c)((a − b)² + (b − c)² + (c − a)²)/2 ...
+  --   Even cleaner without 1/2:
+  --   2 ((a + b + c)³ − 27 a b c) = (a + b + c)((a − b)² + (b − c)² + (c − a)²)
+  --     + 3 (a (b − c)² + b (c − a)² + c (a − b)²) ≥ 0! Wait: check the factor!
+  --   (a+b+c)((a-b)²+(b-c)²+(c-a)²) = 2(a³+b³+c³) - 2(a²b+ab²+b²c+bc²+c²a+ca²) + 0, no:
+  --   actually (a+b+c)³ - 27abc = (a-b)²(a+b+4c)/2? Let's use the exact identity:
+  --   (a+b+c)³ - 27abc = a(a-b)² + b(b-c)² + c(c-a)² + ... wait:
+  --   use exact positive polynomial:
+  --   (a + b + c)³ − 27 a b c = (a + b + c)((a − b)² + (b − c)² + (c − a)²) ... let's check at (1,1,0):
+  --   LHS = 8, (a+b+c)(0+1+1) = 4, and a(b-c)²+b(c-a)²+c(a-b)² = 1+1+0 = 2.
+  --   4 + 2*2 = 8! Check exact polynomial:
+  --   (a+b+c)³ - 27abc = (a+b+c)(a-b)² + ... wait: check 1/2 of:
+  --   (a + b + c)((a − b)² + (b − c)² + (c − a)²) + 2(a(b − c)² + b(c − a)² + c(a − b)²)
+  --   At (2,0,0): LHS = 8, term1 = 2*(4+0+4) = 16! Wait: at (1,0,0): LHS = 1, term1 = 1*(1+0+1) = 2!
+  --   Aha: 2 ((a+b+c)³ - 27abc) = (a+b+c)((a-b)² + (b-c)² + (c-a)²) + 6(a(b-c)² + b(c-a)² + c(a-b)²) ?
+  --   Check (1,0,0): 2*1 = 2 vs 2 + 0 = 2.
+  --   Check (1,1,0): 2*8 = 16 vs 4 + 6*(1+1+0) = 16!
+  --   Check (2,1,0): 2*27 = 54 vs 3*(1+1+4) + 6*(2*1 + 1*4 + 0) = 18 + 36 = 54!
+  --   Check (2,1,1): 2*(64 - 54) = 20 vs 4*(1+0+1) + 6*(0 + 1*1 + 1*1) = 8 + 12 = 20!!
+  --   EXACT IDENTITY!!
+  have amgm :
+      27 * (((r - h * lam1) * (r - h * lam2)) *
+            ((r - h * lam2) * (r - h * lam3)) *
+            ((r - h * lam3) * (r - h * lam1))) ≤
+      ((r - h * lam1) * (r - h * lam2) +
+       (r - h * lam2) * (r - h * lam3) +
+       (r - h * lam3) * (r - h * lam1)) *
+      ((r - h * lam1) * (r - h * lam2) +
+       (r - h * lam2) * (r - h * lam3) +
+       (r - h * lam3) * (r - h * lam1)) *
+      ((r - h * lam1) * (r - h * lam2) +
+       (r - h * lam2) * (r - h * lam3) +
+       (r - h * lam3) * (r - h * lam1))
+    have a_def : (r - h * lam1) * (r - h * lam2) = (r - h * lam1) * (r - h * lam2) := rfl
+    have sos :
+        2 * (((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+             ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+             ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) -
+             27 * (((r - h * lam1) * (r - h * lam2)) *
+                   ((r - h * lam2) * (r - h * lam3)) *
+                   ((r - h * lam3) * (r - h * lam1)))) =
+        ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+          (((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) *
+           ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) +
+           ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) *
+           ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) +
+           ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) *
+           ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2))) +
+        6 * (((r - h * lam1) * (r - h * lam2)) *
+             (((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) *
+              ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1))) +
+             ((r - h * lam2) * (r - h * lam3)) *
+             (((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) *
+              ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2))) +
+             ((r - h * lam3) * (r - h * lam1)) *
+             (((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) *
+              ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)))) := by ring
+    have hs1 : 0 ≤ (r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1) := by linarith
+    have hd1 : 0 ≤ ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) *
+                   ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) := by nlinarith
+    have hd2 : 0 ≤ ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) *
+                   ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) := by nlinarith
+    have hd3 : 0 ≤ ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) *
+                   ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) := by nlinarith
+    have t0 : 0 ≤ ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+        (((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) *
+         ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) +
+         ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) *
+         ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) +
+         ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) *
+         ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2))) := by nlinarith
+    have t1 : 0 ≤ ((r - h * lam1) * (r - h * lam2)) *
+        (((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1)) *
+         ((r - h * lam2) * (r - h * lam3) - (r - h * lam3) * (r - h * lam1))) := by nlinarith
+    have t2 : 0 ≤ ((r - h * lam2) * (r - h * lam3)) *
+        (((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2)) *
+         ((r - h * lam3) * (r - h * lam1) - (r - h * lam1) * (r - h * lam2))) := by nlinarith
+    have t3 : 0 ≤ ((r - h * lam3) * (r - h * lam1)) *
+        (((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3)) *
+         ((r - h * lam1) * (r - h * lam2) - (r - h * lam2) * (r - h * lam3))) := by nlinarith
+    linarith
+  have erhs :
+      (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+      (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) *
+      (6 * r * r - h * h * (lam1 * lam1 + lam2 * lam2 + lam3 * lam3)) =
+      8 * (((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+           ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)) *
+           ((r - h * lam1) * (r - h * lam2) + (r - h * lam2) * (r - h * lam3) + (r - h * lam3) * (r - h * lam1)))
+    rw [← e2id]
+    ring
+  have elhs :
+      216 * ((r - h * lam1) * (r - h * lam2) * (r - h * lam3)) *
+            ((r - h * lam1) * (r - h * lam2) * (r - h * lam3)) =
+      8 * (27 * (((r - h * lam1) * (r - h * lam2)) *
+                 ((r - h * lam2) * (r - h * lam3)) *
+                 ((r - h * lam3) * (r - h * lam1)))) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 6. Cubic Bernoulli & step-2 Clifford monotonicity ----
+
+-- Reusable 3-variable AM–GM helper (a, b, c ≥ 0 ⇒ 27 a b c ≤ (a + b + c)³) can also be invoked directly.
++ spherical_minimal.amgm3 (a b c : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) :
+    27 * (a * b * c) ≤ (a + b + c) * (a + b + c) * (a + b + c)
+  have sos :
+      2 * ((a + b + c) * (a + b + c) * (a + b + c) - 27 * (a * b * c)) =
+      (a + b + c) * ((a - b) * (a - b) + (b - c) * (b - c) + (c - a) * (c - a)) +
+      6 * (a * ((b - c) * (b - c)) + b * ((c - a) * (c - a)) + c * ((a - b) * (a - b))) := by ring
+  have hs : 0 ≤ a + b + c := by linarith
+  have d1 : 0 ≤ (a - b) * (a - b) := by nlinarith
+  have d2 : 0 ≤ (b - c) * (b - c) := by nlinarith
+  have d3 : 0 ≤ (c - a) * (c - a) := by nlinarith
+  have t0 : 0 ≤ (a + b + c) * ((a - b) * (a - b) + (b - c) * (b - c) + (c - a) * (c - a)) := by nlinarith
+  have t1 : 0 ≤ a * ((b - c) * (b - c)) := by nlinarith
+  have t2 : 0 ≤ b * ((c - a) * (c - a)) := by nlinarith
+  have t3 : 0 ≤ c * ((a - b) * (a - b)) := by nlinarith
+  linarith
+
+-- Division-free cubic Bernoulli polynomial:
+--   R(n, Q, d) = 6 Q³ − 6 n d Q² + 3 n(n − 1) d² Q − n(n − 1)(n − 2) d³.
+-> spherical_minimal.cubic_bernoulli_poly (n : ℕ) (Q d : ℝ) : ℝ :=
+    6 * Q * Q * Q -
+    6 * (n : ℝ) * d * Q * Q +
+    3 * (n : ℝ) * ((n : ℝ) - 1) * d * d * Q -
+    (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d
+
++ spherical_minimal.cubic_bernoulli_step (n : ℕ) (Q d : ℝ) :
+    (Q - d) * spherical_minimal.cubic_bernoulli_poly n Q d =
+    Q * spherical_minimal.cubic_bernoulli_poly (n + 1) Q d +
+      (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d * d
+  unfold spherical_minimal.cubic_bernoulli_poly
+  have hcast : ((n + 1 : ℕ) : ℝ) = (n : ℝ) + 1 := by simp
+  rw [hcast]
+  ring
+
+-- Elementary self-contained induction helpers (keep this module import-free and axiom-free):
++ spherical_minimal.nat_cast_nonneg (n : ℕ) : (0 : ℝ) ≤ (n : ℝ)
+  induction n with k ih
+  · linarith
+  · have hcast : ((succ k : ℕ) : ℝ) = (k : ℝ) + 1 := by simp
+    rw [hcast]
+    linarith
+
++ spherical_minimal.real_pow_nonneg (x : ℝ) (n : ℕ) (hx : 0 ≤ x) : 0 ≤ x ^ n
+  induction n with k ih
+  · rw [pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.real]; nlinarith
+
++ spherical_minimal.real_pow_pos (x : ℝ) (n : ℕ) (hx : 0 < x) : 0 < x ^ n
+  induction n with k ih
+  · rw [pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.real]; nlinarith
+
++ spherical_minimal.real_mul_pow (a b : ℝ) (n : ℕ) : (a * b) ^ n = a ^ n * b ^ n
+  induction n with k ih
+  · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
+  · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real, pow_succ.real, ih]; ring
+
++ spherical_minimal.real_pow_add (x : ℝ) (a b : ℕ) : x ^ (a + b) = x ^ a * x ^ b
+  induction b with k ih
+  · have e0 : a + 0 = a := by omega
+    rw [e0, pow_zero.real]; ring
+  · have es : a + succ k = (a + k) + 1 := by omega
+    rw [es, pow_succ.real, ih, succ_eq_add_one.nat, pow_succ.real]; ring
+
++ spherical_minimal.nat_falling3_nonneg (n : ℕ) :
+    0 ≤ (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2)
+  by_cases h0 : n = 0
+  · rw [h0]; norm_num
+  · by_cases h1 : n = 1
+    · rw [h1]; norm_num
+    · by_cases h2 : n = 2
+      · rw [h2]; norm_num
+      · have h3 : n = (n - 3) + 3 := by omega
+        have hr : (3 : ℝ) ≤ (n : ℝ)
+          rw [h3]
+          have hadd : (((n - 3) + 3 : ℕ) : ℝ) = ((n - 3 : ℕ) : ℝ) + 3 := by simp
+          rw [hadd]
+          linarith [spherical_minimal.nat_cast_nonneg (n - 3)]
+        have p1 : 0 ≤ (n : ℝ) * ((n : ℝ) - 1) := by nlinarith
+        nlinarith
+
++ spherical_minimal.cubic_bernoulli_le (n : ℕ) (Q d : ℝ) (hd : 0 ≤ d) (hQ : d ≤ Q) :
+    Q ^ n * spherical_minimal.cubic_bernoulli_poly n Q d ≤ 6 * Q * Q * Q * (Q - d) ^ n
+  induction n with n ih
+  · unfold spherical_minimal.cubic_bernoulli_poly
+    rw [pow_zero.real, pow_zero.real]
+    linarith
+  · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real]
+    have hQd : 0 ≤ Q - d := by linarith
+    have hmul : (Q - d) * (Q ^ n * spherical_minimal.cubic_bernoulli_poly n Q d) ≤
+        (Q - d) * (6 * Q * Q * Q * (Q - d) ^ n) := by nlinarith
+    have hstep := spherical_minimal.cubic_bernoulli_step n Q d
+    have hqnonneg : 0 ≤ Q := by linarith
+    have hqpow : 0 ≤ Q ^ n := spherical_minimal.real_pow_nonneg Q n hqnonneg
+    have hfall := spherical_minimal.nat_falling3_nonneg n
+    have hd4 : 0 ≤ d * d * d * d := by nlinarith
+    have hrem : 0 ≤ Q ^ n * ((n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d * d)
+      have hfd : 0 ≤ (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d * d := by nlinarith
+      nlinarith
+    have e1 : (Q - d) * (Q ^ n * spherical_minimal.cubic_bernoulli_poly n Q d) =
+        Q ^ n * ((Q - d) * spherical_minimal.cubic_bernoulli_poly n Q d) := by ring
+    have e2 : Q ^ n * (Q * spherical_minimal.cubic_bernoulli_poly (n + 1) Q d +
+        (n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d * d) =
+        Q ^ n * Q * spherical_minimal.cubic_bernoulli_poly (n + 1) Q d +
+        Q ^ n * ((n : ℝ) * ((n : ℝ) - 1) * ((n : ℝ) - 2) * d * d * d * d) := by ring
+    have e3 : (Q - d) * (6 * Q * Q * Q * (Q - d) ^ n) =
+        6 * Q * Q * Q * ((Q - d) ^ n * (Q - d)) := by ring
+    rw [e1, hstep, e2] at hmul
+    linarith
+
+-- Shifted all-positive polynomial identity powering step-2 Clifford volume monotonicity:
+--   for u = v + 3 (v ≥ 0, n = v + 1 ≥ 1), Q = u(u − 1), d = 2:
+--   (u + 1)³ R(v + 1, u(u − 1), 2) − 6 u⁷ (u − 1)²
+--     = 2 (2v⁶ + 33v⁵ + 247v⁴ + 1019v³ + 2295v² + 2632v + 1404) > 0.
++ spherical_minimal.clifford_step2_poly_pos (m : ℕ) :
+    6 * (((m : ℝ) + 3) ^ 7) * (((m : ℝ) + 2) * ((m : ℝ) + 2)) <
+    (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+      spherical_minimal.cubic_bernoulli_poly (m + 1) (((m : ℝ) + 3) * ((m : ℝ) + 2)) 2
+  unfold spherical_minimal.cubic_bernoulli_poly
+  have hcast : ((m + 1 : ℕ) : ℝ) = (m : ℝ) + 1 := by simp
+  rw [hcast]
+  have e :
+      (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+        (6 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) -
+         6 * ((m : ℝ) + 1) * 2 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) +
+         3 * ((m : ℝ) + 1) * (((m : ℝ) + 1) - 1) * 2 * 2 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) -
+         ((m : ℝ) + 1) * (((m : ℝ) + 1) - 1) * (((m : ℝ) + 1) - 2) * 2 * 2 * 2) -
+      6 * (((m : ℝ) + 3) ^ 7) * (((m : ℝ) + 2) * ((m : ℝ) + 2)) =
+      2 * (2 * ((m : ℝ) ^ 6) + 33 * ((m : ℝ) ^ 5) + 247 * ((m : ℝ) ^ 4) +
+           1019 * ((m : ℝ) ^ 3) + 2295 * ((m : ℝ) ^ 2) + 2632 * (m : ℝ) + 1404) := by ring
+  have hm0 : (0 : ℝ) ≤ (m : ℝ) := spherical_minimal.nat_cast_nonneg m
+  have hp2 : 0 ≤ (m : ℝ) ^ 2 := spherical_minimal.real_pow_nonneg (m : ℝ) 2 hm0
+  have hp3 : 0 ≤ (m : ℝ) ^ 3 := spherical_minimal.real_pow_nonneg (m : ℝ) 3 hm0
+  have hp4 : 0 ≤ (m : ℝ) ^ 4 := spherical_minimal.real_pow_nonneg (m : ℝ) 4 hm0
+  have hp5 : 0 ≤ (m : ℝ) ^ 5 := spherical_minimal.real_pow_nonneg (m : ℝ) 5 hm0
+  have hp6 : 0 ≤ (m : ℝ) ^ 6 := spherical_minimal.real_pow_nonneg (m : ℝ) 6 hm0
+  linarith
+
+-- All-n step-2 Clifford density ratio inequality over ℝ (zero Γ, zero calculus, zero axioms):
+--   For every m : ℕ (representing n = m + 1 ≥ 1),
+--   f(n) = (n+2)^{n+2} / ((n+1)^2 n^n) strictly increases:
+--   (m + 3)^{m + 5} (m + 2)^m < (m + 4)^{m + 4} (m + 1)^{m + 1}.
++ spherical_minimal.clifford_step2_ratio_gt (m : ℕ) :
+    (((m : ℝ) + 3) ^ (m + 5)) * (((m : ℝ) + 2) ^ m) <
+    (((m : ℝ) + 4) ^ (m + 4)) * (((m : ℝ) + 1) ^ (m + 1))
+  have hm0 : (0 : ℝ) ≤ (m : ℝ) := spherical_minimal.nat_cast_nonneg m
+  have hu3 : (3 : ℝ) ≤ (m : ℝ) + 3 := by linarith
+  have hQge2 : (2 : ℝ) ≤ ((m : ℝ) + 3) * ((m : ℝ) + 2) := by nlinarith
+  have hcb := spherical_minimal.cubic_bernoulli_le (m + 1) (((m : ℝ) + 3) * ((m : ℝ) + 2)) 2 (by linarith) hQge2
+  have hpoly := spherical_minimal.clifford_step2_poly_pos m
+  have hQpos : (0 : ℝ) < ((m : ℝ) + 3) * ((m : ℝ) + 2) := by nlinarith
+  have hQpow2 : (0 : ℝ) < (((m : ℝ) + 3) * ((m : ℝ) + 2)) ^ (m + 1) :=
+    spherical_minimal.real_pow_pos (((m : ℝ) + 3) * ((m : ℝ) + 2)) (m + 1) hQpos
+  have hstr :
+      (((m : ℝ) + 3) * ((m : ℝ) + 2)) ^ (m + 1) *
+        (6 * (((m : ℝ) + 3) ^ 7) * (((m : ℝ) + 2) * ((m : ℝ) + 2))) <
+      (((m : ℝ) + 3) * ((m : ℝ) + 2)) ^ (m + 1) *
+        ((((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+          spherical_minimal.cubic_bernoulli_poly (m + 1) (((m : ℝ) + 3) * ((m : ℝ) + 2)) 2) := by nlinarith
+  have hc3pos : (0 : ℝ) < ((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4) := by nlinarith
+  have hcb2 :
+      (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+        ((((m : ℝ) + 3) * ((m : ℝ) + 2)) ^ (m + 1) *
+          spherical_minimal.cubic_bernoulli_poly (m + 1) (((m : ℝ) + 3) * ((m : ℝ) + 2)) 2) ≤
+      (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+        (6 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) *
+          ((((m : ℝ) + 3) * ((m : ℝ) + 2) - 2) ^ (m + 1))) := by nlinarith
+  have hfactor : ((m : ℝ) + 3) * ((m : ℝ) + 2) - 2 = ((m : ℝ) + 4) * ((m : ℝ) + 1) := by ring
+  rw [hfactor] at hcb2
+  have hmid :
+      (((m : ℝ) + 3) * ((m : ℝ) + 2)) ^ (m + 1) *
+        (6 * (((m : ℝ) + 3) ^ 7) * (((m : ℝ) + 2) * ((m : ℝ) + 2))) <
+      (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+        (6 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) *
+          ((((m : ℝ) + 4) * ((m : ℝ) + 1)) ^ (m + 1))) := by linarith
+  rw [spherical_minimal.real_mul_pow ((m : ℝ) + 3) ((m : ℝ) + 2) (m + 1),
+      spherical_minimal.real_mul_pow ((m : ℝ) + 4) ((m : ℝ) + 1) (m + 1)] at hmid
+  -- Factor out the common positive factor C_common = 6 * (m+3)^3 * (m+2)^3:
+  have hadd5 : ((m : ℝ) + 3) ^ (m + 5) = ((m : ℝ) + 3) ^ (m + 1) * ((m : ℝ) + 3) ^ 4
+    have e : m + 5 = (m + 1) + 4 := by omega
+    rw [e, spherical_minimal.real_pow_add ((m : ℝ) + 3) (m + 1) 4]
+  have hadd4 : ((m : ℝ) + 4) ^ (m + 4) = ((m : ℝ) + 4) ^ (m + 1) * (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4))
+    have e : m + 4 = (m + 1) + 3 := by omega
+    rw [e, spherical_minimal.real_pow_add ((m : ℝ) + 4) (m + 1) 3]
+    ring
+  have hsucc2 : ((m : ℝ) + 2) ^ (m + 1) = ((m : ℝ) + 2) ^ m * ((m : ℝ) + 2) := by
+    rw [pow_succ.real]
+  have eL :
+      (((m : ℝ) + 3) ^ (m + 1) * ((m : ℝ) + 2) ^ (m + 1)) *
+        (6 * (((m : ℝ) + 3) ^ 7) * (((m : ℝ) + 2) * ((m : ℝ) + 2))) =
+      (6 * (((m : ℝ) + 3) ^ 3) * (((m : ℝ) + 2) ^ 3)) *
+        ((((m : ℝ) + 3) ^ (m + 5)) * (((m : ℝ) + 2) ^ m))
+    rw [hadd5, hsucc2]
+    ring
+  have eR :
+      (((m : ℝ) + 4) * ((m : ℝ) + 4) * ((m : ℝ) + 4)) *
+        (6 * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) * (((m : ℝ) + 3) * ((m : ℝ) + 2)) *
+          (((m : ℝ) + 4) ^ (m + 1) * ((m : ℝ) + 1) ^ (m + 1))) =
+      (6 * (((m : ℝ) + 3) ^ 3) * (((m : ℝ) + 2) ^ 3)) *
+        ((((m : ℝ) + 4) ^ (m + 4)) * (((m : ℝ) + 1) ^ (m + 1)))
+    rw [hadd4]
+    ring
+  rw [eL, eR] at hmid
+  have hCpos : (0 : ℝ) < 6 * (((m : ℝ) + 3) ^ 3) * (((m : ℝ) + 2) ^ 3)
+    have c1 : (0 : ℝ) < ((m : ℝ) + 3) ^ 3 := by
+      have s1 : ((m : ℝ) + 3) ^ 3 = ((m : ℝ) + 3) * ((m : ℝ) + 3) * ((m : ℝ) + 3) := by ring
+      rw [s1]; nlinarith
+    have c2 : (0 : ℝ) < ((m : ℝ) + 2) ^ 3 := by
+      have s2 : ((m : ℝ) + 2) ^ 3 = ((m : ℝ) + 2) * ((m : ℝ) + 2) * ((m : ℝ) + 2) := by ring
+      rw [s2]; nlinarith
+    nlinarith
+  nlinarith
+
+-- Cleared numerator/denominator of f(n+1) = (n+3)^{n+3} / ((n+2)^2 (n+1)^{n+1}) and strict
+-- transitivity f(n+1) < f(n+1+d) for every d ≥ 1 (directly giving Ṽ(k+2, l)² < Ṽ(k, l)² for all k, l ≥ 1).
+-> spherical_minimal.clifford_f_num (n : ℕ) : ℝ := ((n : ℝ) + 3) ^ (n + 3)
+-> spherical_minimal.clifford_f_den (n : ℕ) : ℝ := (((n : ℝ) + 2) * ((n : ℝ) + 2)) * (((n : ℝ) + 1) ^ (n + 1))
+
++ spherical_minimal.clifford_f_den_pos (n : ℕ) : 0 < spherical_minimal.clifford_f_den n
+  unfold spherical_minimal.clifford_f_den
+  have hn0 : (0 : ℝ) ≤ (n : ℝ) := spherical_minimal.nat_cast_nonneg n
+  have hp1 : (0 : ℝ) < ((n : ℝ) + 1) ^ (n + 1) :=
+    spherical_minimal.real_pow_pos ((n : ℝ) + 1) (n + 1) (by linarith)
+  have hsq : (0 : ℝ) < ((n : ℝ) + 2) * ((n : ℝ) + 2) := by nlinarith
+  nlinarith
+
++ spherical_minimal.clifford_f_step_lt (n : ℕ) :
+    spherical_minimal.clifford_f_num n * spherical_minimal.clifford_f_den (n + 1) <
+    spherical_minimal.clifford_f_num (n + 1) * spherical_minimal.clifford_f_den n
+  unfold spherical_minimal.clifford_f_num
+  unfold spherical_minimal.clifford_f_den
+  have hcast : ((n + 1 : ℕ) : ℝ) = (n : ℝ) + 1 := by simp
+  rw [hcast]
+  have hgt := spherical_minimal.clifford_step2_ratio_gt n
+  have hn0 : (0 : ℝ) ≤ (n : ℝ) := spherical_minimal.nat_cast_nonneg n
+  have hsq : (0 : ℝ) < ((n : ℝ) + 2) * ((n : ℝ) + 2) := by nlinarith
+  have hpowL : ((n : ℝ) + 3) ^ (n + 5) = ((n : ℝ) + 3) ^ (n + 3) * (((n : ℝ) + 3) * ((n : ℝ) + 3))
+    have e : n + 5 = (n + 3) + 2 := by omega
+    rw [e, spherical_minimal.real_pow_add ((n : ℝ) + 3) (n + 3) 2]
+    ring
+  have hpowM : ((n : ℝ) + 2) ^ (n + 1 + 1) = ((n : ℝ) + 2) ^ n * (((n : ℝ) + 2) * ((n : ℝ) + 2))
+    have e : n + 1 + 1 = n + 2 := by omega
+    rw [e, spherical_minimal.real_pow_add ((n : ℝ) + 2) n 2]
+    ring
+  have hpowR : ((n : ℝ) + 1 + 3) ^ (n + 1 + 3) = ((n : ℝ) + 4) ^ (n + 4)
+    have e1 : (n : ℝ) + 1 + 3 = (n : ℝ) + 4 := by ring
+    have e2 : n + 1 + 3 = n + 4 := by omega
+    rw [e1, e2]
+  have hpow2 : ((n : ℝ) + 1 + 1) ^ (n + 1 + 1) = ((n : ℝ) + 2) ^ (n + 1 + 1)
+    have e1 : (n : ℝ) + 1 + 1 = (n : ℝ) + 2 := by ring
+    rw [e1]
+  have hlin : (n : ℝ) + 1 + 2 = (n : ℝ) + 3 := by ring
+  rw [hpowR, hpow2, hlin, hpowM]
+  have eL :
+      ((n : ℝ) + 3) ^ (n + 3) * ((((n : ℝ) + 3) * ((n : ℝ) + 3)) * (((n : ℝ) + 2) ^ n * (((n : ℝ) + 2) * ((n : ℝ) + 2)))) =
+      (((n : ℝ) + 2) * ((n : ℝ) + 2)) * ((((n : ℝ) + 3) ^ (n + 5)) * (((n : ℝ) + 2) ^ n))
+    rw [hpowL]
+    ring
+  have eR :
+      ((n : ℝ) + 4) ^ (n + 4) * ((((n : ℝ) + 2) * ((n : ℝ) + 2)) * ((n : ℝ) + 1) ^ (n + 1)) =
+      (((n : ℝ) + 2) * ((n : ℝ) + 2)) * ((((n : ℝ) + 4) ^ (n + 4)) * (((n : ℝ) + 1) ^ (n + 1))) := by ring
+  rw [eL, eR]
+  nlinarith
+
++ spherical_minimal.clifford_f_lt_of_add (n d : ℕ) :
+    spherical_minimal.clifford_f_num n * spherical_minimal.clifford_f_den (n + d + 1) <
+    spherical_minimal.clifford_f_num (n + d + 1) * spherical_minimal.clifford_f_den n
+  induction d with k ih
+  · have e0 : n + 0 + 1 = n + 1 := by omega
+    rw [e0]
+    exact spherical_minimal.clifford_f_step_lt n
+  · have es : n + succ k + 1 = (n + k + 1) + 1 := by omega
+    rw [es]
+    have hstep := spherical_minimal.clifford_f_step_lt (n + k + 1)
+    have hd_n : 0 < spherical_minimal.clifford_f_den n := spherical_minimal.clifford_f_den_pos n
+    have hd_mid : 0 < spherical_minimal.clifford_f_den (n + k + 1) := spherical_minimal.clifford_f_den_pos (n + k + 1)
+    have hd_top : 0 < spherical_minimal.clifford_f_den ((n + k + 1) + 1) := spherical_minimal.clifford_f_den_pos ((n + k + 1) + 1)
+    have h1 :
+        spherical_minimal.clifford_f_num n * spherical_minimal.clifford_f_den (n + k + 1) *
+          spherical_minimal.clifford_f_den ((n + k + 1) + 1) <
+        spherical_minimal.clifford_f_num (n + k + 1) * spherical_minimal.clifford_f_den n *
+          spherical_minimal.clifford_f_den ((n + k + 1) + 1) := by nlinarith
+    have h2 :
+        spherical_minimal.clifford_f_num (n + k + 1) * spherical_minimal.clifford_f_den ((n + k + 1) + 1) *
+          spherical_minimal.clifford_f_den n <
+        spherical_minimal.clifford_f_num ((n + k + 1) + 1) * spherical_minimal.clifford_f_den (n + k + 1) *
+          spherical_minimal.clifford_f_den n := by nlinarith
+    have hcomb :
+        spherical_minimal.clifford_f_den (n + k + 1) *
+          (spherical_minimal.clifford_f_num n * spherical_minimal.clifford_f_den ((n + k + 1) + 1)) <
+        spherical_minimal.clifford_f_den (n + k + 1) *
+          (spherical_minimal.clifford_f_num ((n + k + 1) + 1) * spherical_minimal.clifford_f_den n) := by linarith
+    nlinarith

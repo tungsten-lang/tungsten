@@ -1,0 +1,110 @@
+-- Spec exercising prelude/ot_stability.sat with concrete satisfiable witnesses
+-- (confirming zero vacuous hypotheses and zero axioms).
+import ot_stability
+
+-- 1. Concrete witness for weighted_parallelogram (al = 4, be = 1, x = 2, z = 5)
++ spec_weighted_parallelogram :
+    ((1 : ℝ) * 5 - 4 * 2) * (1 * 5 - 4 * 2) + 4 * 1 * (2 + 5) * (2 + 5) =
+      (4 + 1) * (4 * 2 * 2 + 1 * 5 * 5)
+  exact ot_stability.weighted_parallelogram 4 1 2 5
+
+-- 2. Concrete witness for weighted_parallelogram_2d
++ spec_weighted_parallelogram_2d :
+    (((1 : ℝ) * 3 - 4 * 1) * (1 * 3 - 4 * 1) + (1 * 2 - 4 * 5) * (1 * 2 - 4 * 5)) +
+      4 * 1 * ((1 + 3) * (1 + 3) + (5 + 2) * (5 + 2)) =
+    (4 + 1) * (4 * (1 * 1 + 5 * 5) + 1 * (3 * 3 + 2 * 2))
+  exact ot_stability.weighted_parallelogram_2d 4 1 1 5 3 2
+
+-- 3. Concrete witness for am_gm_deficit_factor (al = 4, be = 1, m = 5/2, g = 2)
++ spec_am_gm_deficit_factor :
+    4 * ((5 / 2 : ℝ) - 2) * (5 / 2 + 2) = (4 - 1) * (4 - 1)
+  exact ot_stability.am_gm_deficit_factor 4 1 (5 / 2) 2 (by ring) (by ring)
+
+-- 4. Concrete witnesses for midpoint_moment_cell_identity, refined_bound, and sharp_c0_one
+--    (al = 4, be = 1, m = 5/2, g = 2, R2 = 9, x2 = 1, z2 = 1, u2 = 1, d2 = 9)
++ spec_midpoint_moment_refined :
+    ((5 / 2 : ℝ) + 2) * 9 ≤ ((5 / 2) * 9 + 2 * 1) * ((4 - 1) * (4 - 1))
+  exact ot_stability.midpoint_moment_refined_bound 4 1 (5 / 2) 2 9 1 1 1 9 (by ring) (by ring) (by ring) (by linarith) (by linarith) (by linarith)
+
++ spec_midpoint_moment_sharp_c0_one :
+    (9 : ℝ) ≤ 9 * ((4 - 1) * (4 - 1))
+  exact ot_stability.midpoint_moment_sharp_c0_one 4 1 (5 / 2) 2 9 1 1 1 9 (by ring) (by ring) (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- Tight boundary witness for sharp_c0_one (x2 = z2 = u2 = R2 = 1, al = 4, be = 1, d2 = 9 = 1*(4-1)^2)
++ spec_midpoint_moment_sharp_tight :
+    (9 : ℝ) ≤ 1 * ((4 - 1) * (4 - 1))
+  exact ot_stability.midpoint_moment_sharp_c0_one 4 1 (5 / 2) 2 1 1 1 1 9 (by ring) (by ring) (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 5. Concrete witnesses for barycenter_orthogonal_id & potential_velocity_cancel_id
++ spec_barycenter_orthogonal_id :
+    ((3 : ℝ) * 5 + 2) * (3 * 5 + 2) =
+      (3 * (5 - 4)) * (3 * (5 - 4)) + 2 * (3 * 4 + 2) * 3 * (5 - 4) + (3 * 4 + 2) * (3 * 4 + 2)
+  exact ot_stability.barycenter_orthogonal_id 3 5 4 2
+
++ spec_potential_velocity_cancel_id :
+    ((3 : ℝ) * 5 + 2) * (3 * 5 + 2) =
+      (3 * 5) * (3 * 5) - 2 * 2 + 2 * 2 * (3 * 4 + 2) + 2 * 2 * 3 * (5 - 4)
+  exact ot_stability.potential_velocity_cancel_id 3 5 4 2
+
+-- 6. Concrete witnesses for gn_critical_q2, stopping_interval_geom_mean, l43_linf_to_l2_bridge
++ spec_gn_critical_q2 : (4 / 3 : ℝ) = 4 / 3
+  exact ot_stability.gn_critical_q2 (4 / 3) (by ring)
+
++ spec_stopping_interval_geom_mean : (4 : ℝ) * 4 ≤ 2 * 8
+  exact ot_stability.stopping_interval_geom_mean 4 2 2 8 (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_l43_linf_to_l2_bridge :
+    ((2 : ℝ) * 2 * 2) * (2 * 2 * 2) ≤ (2 * 2 * 4 * 1) * (2 * 2 * 4 * 1)
+  exact ot_stability.l43_linf_to_l2_bridge 2 2 2 4 1 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 7. Concrete witnesses for symmetric_tilt_w2_lower and attained (a = 1/10, D2 = 2, tau = 1/2)
++ spec_symmetric_tilt_w2_lower :
+    4 * (1 / 10 : ℝ) * (1 / 2) * (1 / 2) ≤
+      ot_stability.sym3_cost (9 / 20) 0 0 0 (9 / 20) 0 0 0 (1 / 10) 2 (1 / 2)
+  exact ot_stability.symmetric_tilt_w2_lower (9 / 20) 0 0 0 (9 / 20) 0 0 0 (1 / 10) (1 / 10) 2 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by nlinarith) (by ring) (by ring)
+
++ spec_symmetric_tilt_w2_attained :
+    ot_stability.sym3_cost ((1 - (1 / 10 : ℝ)) / 2) 0 0 0 ((1 - (1 / 10 : ℝ)) / 2) 0 0 0 (1 / 10) 2 (1 / 2) =
+      4 * (1 / 10) * (1 / 2) * (1 / 2)
+  exact ot_stability.symmetric_tilt_w2_attained (1 / 10) 2 (1 / 2)
+
+-- 8. Concrete witnesses for golden_wedge_poly_bound, attained, unpinched_bound, beats_130189
++ spec_golden_wedge_r0 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
+    2 * (1 + 2 * (0 : ℝ) - 0 * 0) ^ 3 ≤ 27 * (5 * s - 11) * (1 + 0) ^ 2
+  exact ot_stability.golden_wedge_poly_bound 0 s hs hspos
+
++ spec_golden_wedge_r1 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
+    2 * (1 + 2 * (1 : ℝ) - 1 * 1) ^ 3 ≤ 27 * (5 * s - 11) * (1 + 1) ^ 2
+  exact ot_stability.golden_wedge_poly_bound 1 s hs hspos
+
++ spec_golden_wedge_attained (s : ℝ) (hs : s * s = 5) :
+    2 * (1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2)) ^ 3 =
+      27 * (5 * s - 11) * (1 + (s - 1) / 2) ^ 2
+  exact ot_stability.golden_wedge_attained ((s - 1) / 2) s hs (by ring)
+
++ spec_golden_wedge_unpinched (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
+    4 ≤ 27 * (5 * s - 11) * (3 / 2 : ℝ)
+  exact ot_stability.golden_wedge_unpinched_bound (3 / 2) s hs hspos (by linarith)
+
++ spec_golden_wedge_beats_130189 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
+    (130189 / 100000 : ℝ) ^ 6 < 27 * (5 * s - 11)
+  exact ot_stability.golden_wedge_beats_130189 s hs hspos
+
+#axioms ot_stability.sq_nonneg
+#axioms ot_stability.weighted_parallelogram
+#axioms ot_stability.weighted_parallelogram_2d
+#axioms ot_stability.am_gm_deficit_factor
+#axioms ot_stability.midpoint_moment_cell_identity
+#axioms ot_stability.midpoint_moment_refined_bound
+#axioms ot_stability.midpoint_moment_sharp_c0_one
+#axioms ot_stability.barycenter_orthogonal_id
+#axioms ot_stability.potential_velocity_cancel_id
+#axioms ot_stability.gn_critical_q2
+#axioms ot_stability.stopping_interval_geom_mean
+#axioms ot_stability.l43_linf_to_l2_bridge
+#axioms ot_stability.symmetric_tilt_w2_lower
+#axioms ot_stability.symmetric_tilt_w2_attained
+#axioms ot_stability.golden_wedge_poly_bound
+#axioms ot_stability.golden_wedge_attained
+#axioms ot_stability.golden_wedge_unpinched_bound
+#axioms ot_stability.golden_wedge_beats_130189

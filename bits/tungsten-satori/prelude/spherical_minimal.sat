@@ -2,7 +2,7 @@
 -- in unit round spheres S^{m+1}, Clifford products, Lorentz–Möbius projective boosts,
 -- Perdomo–Brendle two-point reflection frames, and trace-free Newton–Maclaurin determinant bounds.
 --
--- Harvested from OpenAI family 349 (The Solomon–Yau least-volume theorem, ladder rounds 1–2, 2026-12-10).
+-- Harvested from OpenAI family 349 (The Solomon–Yau least-volume theorem, ladder rounds 1–3, 2026-12-10).
 -- All declarations are family-independent, division-free, and axiom-free (verified over the Satori
 -- kernel with oracle:ring / oracle:arith only).
 --
@@ -26,6 +26,12 @@
 --      (`maclaurin_m4_sos`, `maclaurin_m4_core`, `maclaurin_m4_bound`, `trace_free_cubic_disc`,
 --      `trace_free_cubic_disc_le`, `sharp_m3_cubic_eq`, `sharp_m3_cubic_bound`,
 --      `sharp_vs_maclaurin_{m3,m4,m5,m6,core,all_m,even_core,even_all}`).
+--   8. Space-form HK/Dirichlet filling, 2x2 Sylvester, Platonic cap-disjointness, unimodal 3-way minimax,
+--      and flat-disk L^∞ ∩ BV / convex-band / bent-exit cores (`hk_jacobian_{m2,m3,m4}`, `sym2_both_neg`,
+--      `sym2_negdef_iff`, `octa_2T_edge_circ`, `trunc_cube_2O_circ_edge`, `dodeca_2I_edge_circ`,
+--      `cap_adjacent_AB_2O`, `dirichlet_cap_disjoint_2O`, `hk_spectral_minimax_core`, `hk_fill_unimodal_core`,
+--      `hk_fill_three_way_min`, `sqrt_one_plus_lb`, `disk_sep_sqrt_lb`, `huber_sqrt_lb_k1`,
+--      `young_three_quarters`, `bv_disk_h1_margin_core`, `convex_band_35_45_margin`, `bent_exit_cubic_cancel`).
 
 -- ---------------------------------------------------------------- 1. Clifford curvature algebra ----
 
@@ -1158,3 +1164,540 @@
   have emul : (1 - u) * (1 + u) = 1 - u * u := by ring
   rw [emul] at hmul
   exact hmul
+
+-- ---------------------------------------------------------------- 8. Round 3 space-form HK/Dirichlet, Sylvester, & BV/convex disk cores ----
+-- Zero-axiom, import-free, division-free algebraic cores added in Family 349 Round 3 (2026-12-10):
+--   - Trace-free AM–GM Heintze–Karcher Jacobian cores for m = 2, 3, 4 (`hk_jacobian_{m2,m3,m4}`)
+--   - Exact 2x2 symmetric negative-definite Sylvester criterion (`sym2_both_neg`, `sym2_negdef_iff`)
+--   - Platonic Dirichlet polytope radical & cap-disjointness cores (`octa_2T_edge_circ`,
+--     `trunc_cube_2O_circ_edge`, `dodeca_2I_edge_circ`, `cap_adjacent_AB_2O`, `dirichlet_cap_disjoint_2O`)
+--   - Constant-C HK_edge minimax (`hk_spectral_minimax_core`), Fable's unimodality core (`hk_fill_unimodal_core`),
+--     and Satori-certifiable 3-way-minimax closure (`hk_fill_three_way_min`)
+--   - Flat-disk C^1, L^∞ ∩ BV, corrected H^1 margin c(M), Steiner-centered convex band [3/5, 4/5],
+--     and bent half-disk boundary-exit cancellation (`sqrt_one_plus_lb`, `disk_sep_sqrt_lb`,
+--     `huber_sqrt_lb_k1`, `young_three_quarters`, `bv_disk_h1_margin_core`,
+--     `convex_band_35_45_margin`, `bent_exit_cubic_cancel`).
+
+-- 8.1 Trace-free AM–GM Heintze–Karcher Jacobian cores (m = 2, 3, 4):
++ spherical_minimal.hk_jacobian_m2 (c s k1 k2 : ℝ) (hsum : k1 + k2 = 0) :
+    (c - k1 * s) * (c - k2 * s) ≤ c * c
+  have hk2 : k2 = 0 - k1 := by linarith
+  rw [hk2]
+  have hid : c * c - (c - k1 * s) * (c - (0 - k1) * s) = (k1 * s) * (k1 * s) := by ring
+  have hsq : 0 ≤ (k1 * s) * (k1 * s) := by nlinarith
+  linarith
+
++ spherical_minimal.hk_jacobian_m3 (c s k1 k2 k3 : ℝ)
+    (hsum : k1 + k2 + k3 = 0)
+    (ha1 : 0 ≤ c - k1 * s) (ha2 : 0 ≤ c - k2 * s) (ha3 : 0 ≤ c - k3 * s) :
+    (c - k1 * s) * (c - k2 * s) * (c - k3 * s) ≤ c * c * c
+  have hk3 : k3 = 0 - k1 - k2 := by linarith
+  have h3c : 3 * c = (c - k1 * s) + (c - k2 * s) + (c - k3 * s)
+    rw [hk3]
+    ring
+  have hc : 0 ≤ c := by linarith
+  have hid :
+      18 * (c * c * c - (c - k1 * s) * (c - k2 * s) * (c - k3 * s)) =
+      c * (s * s) * ((k1 - k2) * (k1 - k2) + (k2 - k3) * (k2 - k3) + (k3 - k1) * (k3 - k1)) +
+      2 * (s * s) * ((c - k1 * s) * ((k2 - k3) * (k2 - k3)) +
+                     (c - k2 * s) * ((k3 - k1) * (k3 - k1)) +
+                     (c - k3 * s) * ((k1 - k2) * (k1 - k2)))
+    rw [hk3]
+    ring
+  have hs2 : 0 ≤ s * s := by nlinarith
+  have d12 : 0 ≤ (k1 - k2) * (k1 - k2) := by nlinarith
+  have d23 : 0 ≤ (k2 - k3) * (k2 - k3) := by nlinarith
+  have d31 : 0 ≤ (k3 - k1) * (k3 - k1) := by nlinarith
+  have hdsum : 0 ≤ (k1 - k2) * (k1 - k2) + (k2 - k3) * (k2 - k3) + (k3 - k1) * (k3 - k1) := by linarith
+  have hcs2 : 0 ≤ c * (s * s) := by nlinarith
+  have ht0 : 0 ≤ c * (s * s) * ((k1 - k2) * (k1 - k2) + (k2 - k3) * (k2 - k3) + (k3 - k1) * (k3 - k1)) := by nlinarith
+  have ht1 : 0 ≤ (c - k1 * s) * ((k2 - k3) * (k2 - k3)) := by nlinarith
+  have ht2 : 0 ≤ (c - k2 * s) * ((k3 - k1) * (k3 - k1)) := by nlinarith
+  have ht3 : 0 ≤ (c - k3 * s) * ((k1 - k2) * (k1 - k2)) := by nlinarith
+  have htsum : 0 ≤ (c - k1 * s) * ((k2 - k3) * (k2 - k3)) +
+                   (c - k2 * s) * ((k3 - k1) * (k3 - k1)) +
+                   (c - k3 * s) * ((k1 - k2) * (k1 - k2)) := by linarith
+  have h2s2 : 0 ≤ 2 * (s * s) := by linarith
+  have hts : 0 ≤ 2 * (s * s) * ((c - k1 * s) * ((k2 - k3) * (k2 - k3)) +
+                                (c - k2 * s) * ((k3 - k1) * (k3 - k1)) +
+                                (c - k3 * s) * ((k1 - k2) * (k1 - k2))) := by nlinarith
+  linarith
+
++ spherical_minimal.hk_jacobian_m4 (c a1 a2 a3 a4 : ℝ)
+    (hsum : a1 + a2 + a3 + a4 = 4 * c)
+    (ha1 : 0 ≤ a1) (ha2 : 0 ≤ a2) (ha3 : 0 ≤ a3) (ha4 : 0 ≤ a4) :
+    a1 * a2 * a3 * a4 ≤ c * c * c * c
+  have ha4eq : a4 = 4 * c - a1 - a2 - a3 := by linarith
+  have hid :
+      64 * (c * c * c * c - a1 * a2 * a3 * a4) =
+      (4 * c * c + (a1 + a2) * (a3 + a4)) * (((a1 + a2) - (a3 + a4)) * ((a1 + a2) - (a3 + a4))) +
+      4 * ((a1 + a2) * (a1 + a2)) * ((a3 - a4) * (a3 - a4)) +
+      16 * (a3 * a4) * ((a1 - a2) * (a1 - a2))
+    rw [ha4eq]
+    ring
+  have hc2 : 0 ≤ 4 * c * c := by nlinarith
+  have hu : 0 ≤ a1 + a2 := by linarith
+  have hv : 0 ≤ a3 + a4 := by linarith
+  have huv : 0 ≤ (a1 + a2) * (a3 + a4) := by nlinarith
+  have hcuv : 0 ≤ 4 * c * c + (a1 + a2) * (a3 + a4) := by linarith
+  have hduv : 0 ≤ ((a1 + a2) - (a3 + a4)) * ((a1 + a2) - (a3 + a4)) := by nlinarith
+  have ht1 : 0 ≤ (4 * c * c + (a1 + a2) * (a3 + a4)) * (((a1 + a2) - (a3 + a4)) * ((a1 + a2) - (a3 + a4))) := by nlinarith
+  have hu2 : 0 ≤ 4 * ((a1 + a2) * (a1 + a2)) := by nlinarith
+  have hd34 : 0 ≤ (a3 - a4) * (a3 - a4) := by nlinarith
+  have ht2 : 0 ≤ 4 * ((a1 + a2) * (a1 + a2)) * ((a3 - a4) * (a3 - a4)) := by nlinarith
+  have ha34 : 0 ≤ a3 * a4 := by nlinarith
+  have h16a : 0 ≤ 16 * (a3 * a4) := by linarith
+  have hd12 : 0 ≤ (a1 - a2) * (a1 - a2) := by nlinarith
+  have ht3 : 0 ≤ 16 * (a3 * a4) * ((a1 - a2) * (a1 - a2)) := by nlinarith
+  linarith
+
+-- 8.2 Exact 2x2 symmetric negative-definite Sylvester criterion:
++ spherical_minimal.sym2_both_neg (m11 m12 m22 : ℝ)
+    (htr : m11 + m22 < 0) (hdet : m12 * m12 < m11 * m22) :
+    m11 < 0 ∧ m22 < 0
+  have h12sq : 0 ≤ m12 * m12 := by nlinarith
+  have hprod : 0 < m11 * m22 := by linarith
+  have hm11 : m11 < 0
+    by_contra hc
+    have hge : 0 ≤ m11 := by linarith
+    have hm22p : 0 < 0 - m22 := by linarith
+    have hnn : 0 ≤ m11 * (0 - m22) := by nlinarith
+    have er : m11 * (0 - m22) = 0 - m11 * m22 := by ring
+    linarith
+  have hm22 : m22 < 0
+    by_contra hc
+    have hge : 0 ≤ m22 := by linarith
+    have hm11p : 0 < 0 - m11 := by linarith
+    have hnn : 0 ≤ (0 - m11) * m22 := by nlinarith
+    have er : (0 - m11) * m22 = 0 - m11 * m22 := by ring
+    linarith
+  exact ⟨hm11, hm22⟩
+
++ spherical_minimal.sym2_negdef_iff (m11 m12 m22 : ℝ) :
+    (m11 + m22 < 0 ∧ m12 * m12 < m11 * m22) ↔
+    (∀ x y : ℝ, 0 < x * x + y * y → m11 * x * x + 2 * m12 * x * y + m22 * y * y < 0)
+  constructor
+  · intro h
+    obtain ⟨htr, hdet⟩ := h
+    have hneg := spherical_minimal.sym2_both_neg m11 m12 m22 htr hdet
+    obtain ⟨hm11, hm22⟩ := hneg
+    intro x y hpos
+    have hmp : 0 < 0 - m11 := by linarith
+    by_cases hy : 0 < y * y
+    · have hcs :
+          (0 - m11) * (m11 * x * x + 2 * m12 * x * y + m22 * y * y) =
+          0 - (m11 * x + m12 * y) * (m11 * x + m12 * y) - (m11 * m22 - m12 * m12) * (y * y) := by ring
+      have hd : 0 < m11 * m22 - m12 * m12 := by linarith
+      have hterm : 0 < (m11 * m22 - m12 * m12) * (y * y) := by nlinarith
+      have hsq : 0 ≤ (m11 * x + m12 * y) * (m11 * x + m12 * y) := by nlinarith
+      have hprod : (0 - m11) * (m11 * x * x + 2 * m12 * x * y + m22 * y * y) < 0 := by linarith
+      by_contra hc
+      have hge : 0 ≤ m11 * x * x + 2 * m12 * x * y + m22 * y * y := by linarith
+      have hnn : 0 ≤ (0 - m11) * (m11 * x * x + 2 * m12 * x * y + m22 * y * y) := by nlinarith
+      linarith
+    · have hy2nn : 0 ≤ y * y := by nlinarith
+      have hy2z : y * y = 0 := by linarith
+      have hy0 : y = 0
+        by_cases hyp : 0 < y
+        · have hpos2 : 0 < y * y := by nlinarith
+          linarith
+        · by_cases hyn : y < 0
+          · have hny : 0 < 0 - y := by linarith
+            have hpos2 : 0 < (0 - y) * (0 - y) := by nlinarith
+            have eq2 : (0 - y) * (0 - y) = y * y := by ring
+            linarith
+          · linarith
+      rw [hy0] at hpos
+      have ez : x * x + 0 * 0 = x * x := by ring
+      rw [ez] at hpos
+      rw [hy0]
+      have hq : m11 * x * x + 2 * m12 * x * 0 + m22 * 0 * 0 = m11 * (x * x) := by ring
+      have hnegx : 0 < (0 - m11) * (x * x) := by nlinarith
+      have eqx : (0 - m11) * (x * x) = 0 - m11 * (x * x) := by ring
+      linarith
+  · intro hall
+    have h10p : (0 : ℝ) < 1 * 1 + 0 * 0
+      have e : (1 : ℝ) * 1 + 0 * 0 = 1 := by ring
+      linarith
+    have h10 := hall 1 0 h10p
+    have e10 : m11 * 1 * 1 + 2 * m12 * 1 * 0 + m22 * 0 * 0 = m11 := by ring
+    have hm11 : m11 < 0 := by linarith
+    have h01p : (0 : ℝ) < 0 * 0 + 1 * 1
+      have e : (0 : ℝ) * 0 + 1 * 1 = 1 := by ring
+      linarith
+    have h01 := hall 0 1 h01p
+    have e01 : m11 * 0 * 0 + 2 * m12 * 0 * 1 + m22 * 1 * 1 = m22 := by ring
+    have hm22 : m22 < 0 := by linarith
+    have htr : m11 + m22 < 0 := by linarith
+    have hmp : 0 < 0 - m11 := by linarith
+    have hm11sq : 0 < m11 * m11
+      have hs : 0 < (0 - m11) * (0 - m11) := by nlinarith
+      have es : (0 - m11) * (0 - m11) = m11 * m11 := by ring
+      linarith
+    have hm12sq : 0 ≤ (0 - m12) * (0 - m12) := by nlinarith
+    have hvp : 0 < (0 - m12) * (0 - m12) + m11 * m11 := by linarith
+    have hv := hall (0 - m12) m11 hvp
+    have ev :
+        m11 * (0 - m12) * (0 - m12) + 2 * m12 * (0 - m12) * m11 + m22 * m11 * m11 =
+        m11 * (m11 * m22 - m12 * m12) := by ring
+    rw [ev] at hv
+    have hdet : m12 * m12 < m11 * m22
+      by_contra hc
+      have hle : 0 ≤ 0 - (m11 * m22 - m12 * m12) := by linarith
+      have hnn : 0 ≤ (0 - m11) * (0 - (m11 * m22 - m12 * m12)) := by nlinarith
+      have er : (0 - m11) * (0 - (m11 * m22 - m12 * m12)) = m11 * (m11 * m22 - m12 * m12) := by ring
+      linarith
+    exact ⟨htr, hdet⟩
+
+-- 8.3 Platonic Dirichlet polytope radical & cap-disjointness cores (2T, 2O, 2I):
++ spherical_minimal.octa_2T_edge_circ (ce cc : ℝ)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hce : 3 * ce * ce = 2) (hcc : 2 * cc * cc = 1) :
+    6 * (ce * ce - cc * cc) = 1 ∧ cc < ce
+  have hdiff : 6 * (ce * ce - cc * cc) = 1
+    have e : 6 * (ce * ce - cc * cc) = 2 * (3 * ce * ce) - 3 * (2 * cc * cc) := by ring
+    rw [hce, hcc] at e
+    linarith
+  have hlt : cc < ce
+    by_contra hc
+    have hgap : 0 ≤ cc - ce := by linarith
+    have hsum : 0 < cc + ce := by linarith
+    have hmul : 0 ≤ (cc - ce) * (cc + ce) := by nlinarith
+    have esq : (cc - ce) * (cc + ce) = cc * cc - ce * ce := by ring
+    linarith
+  exact ⟨hdiff, hlt⟩
+
++ spherical_minimal.trunc_cube_2O_circ_edge (s2 ce cc : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hcc : 4 * cc = 2 + s2) (hce : (7 - 4 * s2) * (ce * ce) = 1) :
+    (8 * cc * cc - 8 * cc + 1 = 0) ∧
+    (cc * cc * (24 - 16 * s2) = 1) ∧
+    (17 * (ce * ce) = 7 + 4 * s2) ∧
+    (136 * (ce * ce - cc * cc) = 5 - 2 * s2) ∧
+    (cc < ce)
+  have h8cc : 8 * cc * cc = 3 + 2 * s2
+    have e1 : 16 * cc * cc = (4 * cc) * (4 * cc) := by ring
+    rw [hcc] at e1
+    have e2 : (2 + s2) * (2 + s2) = 4 + 4 * s2 + s2 * s2 := by ring
+    rw [hs2] at e2
+    linarith
+  have h1 : 8 * cc * cc - 8 * cc + 1 = 0 := by linarith
+  have h2 : cc * cc * (24 - 16 * s2) = 1
+    have e : cc * cc * (24 - 16 * s2) = (8 * cc * cc) * (3 - 2 * s2) := by ring
+    rw [h8cc] at e
+    have e2 : (3 + 2 * s2) * (3 - 2 * s2) = 9 - 4 * (s2 * s2) := by ring
+    rw [hs2] at e2
+    linarith
+  have h3 : 17 * (ce * ce) = 7 + 4 * s2
+    have e : (7 + 4 * s2) * ((7 - 4 * s2) * (ce * ce)) = (49 - 16 * (s2 * s2)) * (ce * ce) := by ring
+    rw [hce, hs2] at e
+    have el : (7 + 4 * s2) * 1 = 7 + 4 * s2 := by ring
+    have er : (49 - 16 * 2) * (ce * ce) = 17 * (ce * ce) := by ring
+    linarith
+  have h4 : 136 * (ce * ce - cc * cc) = 5 - 2 * s2
+    have e : 136 * (ce * ce - cc * cc) = 8 * (17 * (ce * ce)) - 17 * (8 * cc * cc) := by ring
+    rw [h3, h8cc] at e
+    linarith
+  have h52 : 0 < 5 - 2 * s2
+    have hpos : 0 < 5 + 2 * s2 := by linarith
+    have e : (5 - 2 * s2) * (5 + 2 * s2) = 25 - 4 * (s2 * s2) := by ring
+    rw [hs2] at e
+    by_contra hc
+    have hle : 0 ≤ 0 - (5 - 2 * s2) := by linarith
+    have hnn : 0 ≤ (0 - (5 - 2 * s2)) * (5 + 2 * s2) := by nlinarith
+    have en : (0 - (5 - 2 * s2)) * (5 + 2 * s2) = 0 - (5 - 2 * s2) * (5 + 2 * s2) := by ring
+    linarith
+  have h5 : cc < ce
+    by_contra hc
+    have hgap : 0 ≤ cc - ce := by linarith
+    have hsum : 0 < cc + ce := by linarith
+    have hmul : 0 ≤ (cc - ce) * (cc + ce) := by nlinarith
+    have esq : (cc - ce) * (cc + ce) = cc * cc - ce * ce := by ring
+    linarith
+  exact ⟨h1, h2, h3, h4, h5⟩
+
++ spherical_minimal.dodeca_2I_edge_circ (s5 ce cc : ℝ)
+    (hs5_pos : 0 < s5) (hs5 : s5 * s5 = 5)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hce : 6 * ce * ce = 3 + s5) (hcc : 16 * cc * cc = 7 + 3 * s5) :
+    48 * (ce * ce - cc * cc) = 3 - s5 ∧ cc < ce
+  have hdiff : 48 * (ce * ce - cc * cc) = 3 - s5
+    have e : 48 * (ce * ce - cc * cc) = 8 * (6 * ce * ce) - 3 * (16 * cc * cc) := by ring
+    rw [hce, hcc] at e
+    linarith
+  have h3s5 : 0 < 3 - s5
+    have hpos : 0 < 3 + s5 := by linarith
+    have e : (3 - s5) * (3 + s5) = 9 - s5 * s5 := by ring
+    rw [hs5] at e
+    by_contra hc
+    have hle : 0 ≤ 0 - (3 - s5) := by linarith
+    have hnn : 0 ≤ (0 - (3 - s5)) * (3 + s5) := by nlinarith
+    have en : (0 - (3 - s5)) * (3 + s5) = 0 - (3 - s5) * (3 + s5) := by ring
+    linarith
+  have hlt : cc < ce
+    by_contra hc
+    have hgap : 0 ≤ cc - ce := by linarith
+    have hsum : 0 < cc + ce := by linarith
+    have hmul : 0 ≤ (cc - ce) * (cc + ce) := by nlinarith
+    have esq : (cc - ce) * (cc + ce) = cc * cc - ce * ce := by ring
+    linarith
+  exact ⟨hdiff, hlt⟩
+
++ spherical_minimal.cap_adjacent_AB_2O (a : ℝ) (ha : a * a + 2 * a - 1 = 0) :
+    3 * a * a + 1 - 2 * a = 4 * a * a
+  have e : (3 * a * a + 1 - 2 * a) - 4 * a * a = 0 - (a * a + 2 * a - 1) := by ring
+  rw [ha] at e
+  linarith
+
++ spherical_minimal.dirichlet_cap_disjoint_2O (s2 : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    2 * (6 - 4 * s2) < 1 ∧ 2 * (23 - 16 * s2) < 1
+  have h1 : 2 * (6 - 4 * s2) < 1
+    have hpos : 0 < 8 * s2 + 11 := by linarith
+    have e : (8 * s2 - 11) * (8 * s2 + 11) = 64 * (s2 * s2) - 121 := by ring
+    rw [hs2] at e
+    by_contra hc
+    have hle : 0 ≤ 0 - (8 * s2 - 11) := by linarith
+    have hnn : 0 ≤ (0 - (8 * s2 - 11)) * (8 * s2 + 11) := by nlinarith
+    have en : (0 - (8 * s2 - 11)) * (8 * s2 + 11) = 0 - (8 * s2 - 11) * (8 * s2 + 11) := by ring
+    linarith
+  have h2 : 2 * (23 - 16 * s2) < 1
+    have hpos : 0 < 32 * s2 + 45 := by linarith
+    have e : (32 * s2 - 45) * (32 * s2 + 45) = 1024 * (s2 * s2) - 2025 := by ring
+    rw [hs2] at e
+    by_contra hc
+    have hle : 0 ≤ 0 - (32 * s2 - 45) := by linarith
+    have hnn : 0 ≤ (0 - (32 * s2 - 45)) * (32 * s2 + 45) := by nlinarith
+    have en : (0 - (32 * s2 - 45)) * (32 * s2 + 45) = 0 - (32 * s2 - 45) * (32 * s2 + 45) := by ring
+    linarith
+  exact ⟨h1, h2⟩
+
+-- 8.4 Spectral & Dirichlet-filling HK minimax cores:
++ spherical_minimal.hk_spectral_minimax_core (x beta : ℝ)
+    (hx : 2 ≤ x) (hb0 : 0 ≤ beta) (hb1 : 2 * beta ≤ 1) :
+    x - 1 ≤ x * (1 - beta) ∨ x - 1 ≤ x * x * beta * (1 - beta)
+  by_cases hbx : beta * x ≤ 1
+  · left
+    have e : x * (1 - beta) - (x - 1) = 1 - beta * x := by ring
+    linarith
+  · right
+    have h1 : 0 < beta * x - 1 := by linarith
+    have h2 : 0 ≤ x - 2 := by linarith
+    have h3 : 0 ≤ 1 - 2 * beta := by linarith
+    have hx0 : 0 ≤ x := by linarith
+    have h4 : 0 ≤ x * (1 - 2 * beta) := by nlinarith
+    have hsum : 0 ≤ (x - 2) + x * (1 - 2 * beta) := by linarith
+    have hprod : 0 ≤ (beta * x - 1) * ((x - 2) + x * (1 - 2 * beta)) := by nlinarith
+    have hid :
+        2 * (x * x * beta * (1 - beta) - (x - 1)) =
+        (beta * x - 1) * ((x - 2) + x * (1 - 2 * beta)) := by ring
+    linarith
+
++ spherical_minimal.hk_fill_unimodal_core (N t T : ℝ)
+    (hN : 5 ≤ N) (ht : 0 < t) (hT : T ≤ N * t) :
+    2 * (N - 2) * t - T = (N - 4) * t + (N * t - T) ∧ T < 2 * (N - 2) * t
+  have hid : 2 * (N - 2) * t - T = (N - 4) * t + (N * t - T) := by ring
+  have hN4 : 0 < N - 4 := by linarith
+  have hp1 : 0 < (N - 4) * t := by nlinarith
+  have hp2 : 0 ≤ N * t - T := by linarith
+  exact ⟨hid, by linarith⟩
+
++ spherical_minimal.hk_fill_three_way_min (A beta f_hat g_hk g_hat g_edge lam M : ℝ)
+    (hlam : 0 ≤ lam) (hf_lo : 1 ≤ 2 * f_hat) (hb_hi : 2 * beta ≤ 1)
+    (hA_hk : g_hk ≤ A) (hA_sp : beta * (1 - beta) * lam ≤ A)
+    (huni : f_hat < 1 - beta → g_hat ≤ g_hk ∨ g_edge ≤ g_hk)
+    (hM1 : M ≤ g_hat) (hM2 : M ≤ g_edge) (hM3 : M ≤ f_hat * (1 - f_hat) * lam) :
+    M ≤ A
+  by_cases hcase : f_hat < 1 - beta
+  · have hge := huni hcase
+    cases hge with h1 h2
+    · linarith
+    · linarith
+  · have hle : 1 - beta ≤ f_hat := by linarith
+    have hf1 : 0 ≤ beta - (1 - f_hat) := by linarith
+    have hf2 : 0 ≤ f_hat - beta := by linarith
+    have hprod : 0 ≤ (beta - (1 - f_hat)) * (f_hat - beta) := by nlinarith
+    have hid : beta * (1 - beta) - f_hat * (1 - f_hat) = (beta - (1 - f_hat)) * (f_hat - beta) := by ring
+    have hpar : 0 ≤ beta * (1 - beta) - f_hat * (1 - f_hat) := by linarith
+    have hdiff : 0 ≤ (beta * (1 - beta) - f_hat * (1 - f_hat)) * lam := by nlinarith
+    have ediff : (beta * (1 - beta) - f_hat * (1 - f_hat)) * lam =
+        beta * (1 - beta) * lam - f_hat * (1 - f_hat) * lam := by ring
+    linarith
+
+-- 8.5 Flat-disk C^1, L^∞ ∩ BV, corrected H^1 margin c(M), Steiner-centered convex band, & bent-exit cores:
++ spherical_minimal.sqrt_one_plus_lb (X y : ℝ) (hy : 0 ≤ y) (hy2 : y * y = 1 + X) :
+    2 + X - X * X ≤ 2 * y
+  have hX : X = y * y - 1 := by linarith
+  rw [hX]
+  have hid :
+      2 * y - (2 + (y * y - 1) - (y * y - 1) * (y * y - 1)) =
+      y * ((y - 1) * (y - 1)) * (y + 2) := by ring
+  have hsq : 0 ≤ (y - 1) * (y - 1) := by nlinarith
+  have hp1 : 0 ≤ y * ((y - 1) * (y - 1)) := by nlinarith
+  have hy2p : 0 ≤ y + 2 := by linarith
+  have hp2 : 0 ≤ y * ((y - 1) * (y - 1)) * (y + 2) := by nlinarith
+  linarith
+
++ spherical_minimal.disk_sep_sqrt_lb (p q w : ℝ)
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hq1 : 1 ≤ q)
+    (hw0 : 0 ≤ w) (hw2 : w * w = p * p + q * q - 1) :
+    p + q - 1 ≤ w
+  have hid : w * w - (p + q - 1) * (p + q - 1) = 2 * (1 - p) * (q - 1)
+    rw [hw2]
+    ring
+  have h1p : 0 ≤ 2 * (1 - p) := by linarith
+  have hq : 0 ≤ q - 1 := by linarith
+  have hnn : 0 ≤ 2 * (1 - p) * (q - 1) := by nlinarith
+  have hsq : (p + q - 1) * (p + q - 1) ≤ w * w := by linarith
+  by_contra hc
+  have hlt : w < p + q - 1 := by linarith
+  have hgap : 0 < (p + q - 1) - w := by linarith
+  have hsum : 0 < (p + q - 1) + w := by linarith
+  have hmul : 0 < ((p + q - 1) - w) * ((p + q - 1) + w) := by nlinarith
+  have esq : ((p + q - 1) - w) * ((p + q - 1) + w) = (p + q - 1) * (p + q - 1) - w * w := by ring
+  linarith
+
++ spherical_minimal.huber_sqrt_lb_k1 (s2 t y : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
+    (ht : 0 ≤ t) (hy0 : 0 ≤ y) (hy2 : y * y = 1 + t * t) :
+    (t ≤ 1 → (s2 - 1) * (t * t) ≤ y - 1) ∧ (1 ≤ t → (s2 - 1) * t ≤ y - 1)
+  have hs2_gt1 : 1 < s2
+    by_contra hc
+    have hgap : 0 ≤ 1 - s2 := by linarith
+    have hsum : 0 < 1 + s2 := by linarith
+    have hmul : 0 ≤ (1 - s2) * (1 + s2) := by nlinarith
+    have e : (1 - s2) * (1 + s2) = 1 - s2 * s2 := by ring
+    linarith
+  constructor
+  · intro ht1
+    have h1t : 0 ≤ 1 - t := by linarith
+    have h1pt : 0 ≤ 1 + t := by linarith
+    have htmul : 0 ≤ (1 - t) * (1 + t) := by nlinarith
+    have et : (1 - t) * (1 + t) = 1 - t * t := by ring
+    have hy_le_s2 : y ≤ s2
+      by_contra hc
+      have hgap : 0 < y - s2 := by linarith
+      have hsum : 0 < y + s2 := by linarith
+      have hmul : 0 < (y - s2) * (y + s2) := by nlinarith
+      have e : (y - s2) * (y + s2) = y * y - s2 * s2 := by ring
+      linarith
+    have hid :
+        (y + 1) * ((y - 1) - (s2 - 1) * (t * t)) - (s2 - 1) * (t * t) * (s2 - y) =
+        (y * y - (1 + t * t)) - (s2 * s2 - 2) * (t * t) := by ring
+    rw [hy2, hs2] at hid
+    have hz : (1 + t * t - (1 + t * t)) - (2 - 2) * (t * t) = 0 := by ring
+    have hs2m1 : 0 ≤ s2 - 1 := by linarith
+    have ht2 : 0 ≤ t * t := by nlinarith
+    have hp1 : 0 ≤ (s2 - 1) * (t * t) := by nlinarith
+    have hsy : 0 ≤ s2 - y := by linarith
+    have hp2 : 0 ≤ (s2 - 1) * (t * t) * (s2 - y) := by nlinarith
+    have hprod : 0 ≤ (y + 1) * ((y - 1) - (s2 - 1) * (t * t)) := by linarith
+    have hy1 : 0 < y + 1 := by linarith
+    by_contra hc
+    have hneg : 0 < 0 - ((y - 1) - (s2 - 1) * (t * t)) := by linarith
+    have hbad : 0 < (y + 1) * (0 - ((y - 1) - (s2 - 1) * (t * t))) := by nlinarith
+    have ebad : (y + 1) * (0 - ((y - 1) - (s2 - 1) * (t * t))) =
+        0 - (y + 1) * ((y - 1) - (s2 - 1) * (t * t)) := by ring
+    linarith
+  · intro ht1
+    have hid :
+        y * y - (1 + (s2 - 1) * t) * (1 + (s2 - 1) * t) - 2 * (s2 - 1) * t * (t - 1) =
+        (y * y - (1 + t * t)) - (s2 * s2 - 2) * (t * t) := by ring
+    rw [hy2, hs2] at hid
+    have hz : (1 + t * t - (1 + t * t)) - (2 - 2) * (t * t) = 0 := by ring
+    have h2s : 0 ≤ 2 * (s2 - 1) := by linarith
+    have hp1 : 0 ≤ 2 * (s2 - 1) * t := by nlinarith
+    have htm1 : 0 ≤ t - 1 := by linarith
+    have hp2 : 0 ≤ 2 * (s2 - 1) * t * (t - 1) := by nlinarith
+    have hsq : (1 + (s2 - 1) * t) * (1 + (s2 - 1) * t) ≤ y * y := by linarith
+    have hlin_nn : 0 ≤ 1 + (s2 - 1) * t
+      have hs2m1 : 0 ≤ s2 - 1 := by linarith
+      have hst : 0 ≤ (s2 - 1) * t := by nlinarith
+      linarith
+    by_contra hc
+    have hgap : 0 < (1 + (s2 - 1) * t) - y := by linarith
+    have hsum : 0 < (1 + (s2 - 1) * t) + y := by linarith
+    have hmul : 0 < ((1 + (s2 - 1) * t) - y) * ((1 + (s2 - 1) * t) + y) := by nlinarith
+    have esq : ((1 + (s2 - 1) * t) - y) * ((1 + (s2 - 1) * t) + y) =
+        (1 + (s2 - 1) * t) * (1 + (s2 - 1) * t) - y * y := by ring
+    linarith
+
++ spherical_minimal.young_three_quarters (A B : ℝ) :
+    3 * A * A - 12 * B * B ≤ 4 * (A - B) * (A - B)
+  have hid : 4 * (A - B) * (A - B) - (3 * A * A - 12 * B * B) = (A - 4 * B) * (A - 4 * B) := by ring
+  have hsq : 0 ≤ (A - 4 * B) * (A - 4 * B) := by nlinarith
+  linarith
+
++ spherical_minimal.bv_disk_h1_margin_core (s M w wM deltaI J2 U G : ℝ)
+    (hw : 0 ≤ w) (hwM : 0 ≤ wM)
+    (hw2 : 3 * w * w = 3 + 5 * s * s) (hwM2 : 3 * wM * wM = 3 + 5 * M * M)
+    (hsM : s * s ≤ M * M)
+    (hI : J2 ≤ 120 * deltaI) (hJ : 5 * G ≤ 3 * (wM + 1) * J2) (hW : U ≤ G) :
+    5 * s * s ≤ 3 * (wM + 1) * (w - 1) ∧
+    G ≤ 72 * (wM + 1) * deltaI ∧
+    U + G ≤ 144 * (wM + 1) * deltaI
+  have hs2 : 0 ≤ s * s := by nlinarith
+  have hw_ge1 : 1 ≤ w
+    by_contra hc
+    have hgap : 0 < 1 - w := by linarith
+    have hsum : 0 < 1 + w := by linarith
+    have hmul : 0 < (1 - w) * (1 + w) := by nlinarith
+    have e : (1 - w) * (1 + w) = 1 - w * w := by ring
+    linarith
+  have hw_le_wM : w ≤ wM
+    by_contra hc
+    have hgap : 0 < w - wM := by linarith
+    have hsum : 0 < w + wM := by linarith
+    have hmul : 0 < (w - wM) * (w + wM) := by nlinarith
+    have e : (w - wM) * (w + wM) = w * w - wM * wM := by ring
+    linarith
+  have hpt : 5 * s * s ≤ 3 * (wM + 1) * (w - 1)
+    have h1 : 0 ≤ 3 * (wM - w) := by linarith
+    have h2 : 0 ≤ w - 1 := by linarith
+    have hp : 0 ≤ 3 * (wM - w) * (w - 1) := by nlinarith
+    have hid :
+        3 * (wM + 1) * (w - 1) - 5 * s * s =
+        3 * (wM - w) * (w - 1) + (3 * w * w - (3 + 5 * s * s)) := by ring
+    rw [hw2] at hid
+    linarith
+  have hG : G ≤ 72 * (wM + 1) * deltaI
+    have h1 : 0 ≤ 3 * (wM + 1) := by linarith
+    have h2 : 0 ≤ 120 * deltaI - J2 := by linarith
+    have hp : 0 ≤ 3 * (wM + 1) * (120 * deltaI - J2) := by nlinarith
+    have hid :
+        3 * (wM + 1) * (120 * deltaI - J2) =
+        5 * (72 * (wM + 1) * deltaI) - 3 * (wM + 1) * J2 := by ring
+    linarith
+  have hH1 : U + G ≤ 144 * (wM + 1) * deltaI := by linarith
+  exact ⟨hpt, hG, hH1⟩
+
++ spherical_minimal.convex_band_35_45_margin (s2 : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    (57 + 40 * s2) * (89 - 60 * s2) = 7 * (39 + 20 * s2) ∧
+    147 - 2 * (39 + 20 * s2) = 69 - 40 * s2 ∧
+    0 < 69 - 40 * s2
+  have h1 : (57 + 40 * s2) * (89 - 60 * s2) = 7 * (39 + 20 * s2)
+    have e : (57 + 40 * s2) * (89 - 60 * s2) - 7 * (39 + 20 * s2) = 2400 * (2 - s2 * s2) := by ring
+    rw [hs2] at e
+    linarith
+  have h2 : 147 - 2 * (39 + 20 * s2) = 69 - 40 * s2 := by ring
+  have h3 : 0 < 69 - 40 * s2
+    have hpos : 0 < 69 + 40 * s2 := by linarith
+    have e : (69 - 40 * s2) * (69 + 40 * s2) = 4761 - 1600 * (s2 * s2) := by ring
+    rw [hs2] at e
+    by_contra hc
+    have hle : 0 ≤ 0 - (69 - 40 * s2) := by linarith
+    have hnn : 0 ≤ (0 - (69 - 40 * s2)) * (69 + 40 * s2) := by nlinarith
+    have en : (0 - (69 - 40 * s2)) * (69 + 40 * s2) = 0 - (69 - 40 * s2) * (69 + 40 * s2) := by ring
+    linarith
+  exact ⟨h1, h2, h3⟩
+
++ spherical_minimal.bent_exit_cubic_cancel (x0 : ℝ) (hx : 0 - 2 ≤ x0) :
+    2 - x0 * (3 - x0 * x0) = (1 - x0) * (1 - x0) * (2 + x0) ∧
+    0 ≤ 2 - x0 * (3 - x0 * x0)
+  have hid : 2 - x0 * (3 - x0 * x0) = (1 - x0) * (1 - x0) * (2 + x0) := by ring
+  have hsq : 0 ≤ (1 - x0) * (1 - x0) := by nlinarith
+  have h2x : 0 ≤ 2 + x0 := by linarith
+  have hnn : 0 ≤ (1 - x0) * (1 - x0) * (2 + x0) := by nlinarith
+  exact ⟨hid, by linarith⟩

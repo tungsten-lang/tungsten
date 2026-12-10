@@ -222,3 +222,151 @@ import spherical_minimal
 #axioms spherical_minimal.sharp_vs_maclaurin_m6
 #axioms spherical_minimal.sharp_vs_maclaurin_all_m
 #axioms spherical_minimal.sharp_vs_maclaurin_even_all
+
+-- 8. Round 3 space-form HK/Dirichlet, Sylvester, & BV/convex disk cores (20 concrete specs + #axioms audit)
++ spec_hk_jacobian_m2 :
+    ((3 : ℝ) - 2 * 1) * (3 - (0 - 2) * 1) ≤ 3 * 3
+  exact spherical_minimal.hk_jacobian_m2 3 1 2 (0 - 2) (by ring)
+
++ spec_hk_jacobian_m3 :
+    ((3 : ℝ) - 1 * 1) * (3 - 1 * 1) * (3 - (0 - 2) * 1) ≤ 3 * 3 * 3
+  exact spherical_minimal.hk_jacobian_m3 3 1 1 1 (0 - 2) (by ring) (by linarith) (by linarith) (by linarith)
+
++ spec_hk_jacobian_m4 :
+    (3 : ℝ) * 1 * 3 * 1 ≤ 2 * 2 * 2 * 2
+  exact spherical_minimal.hk_jacobian_m4 2 3 1 3 1 (by ring) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_sym2_both_neg :
+    (0 - (2 : ℝ)) < 0 ∧ (0 - (3 : ℝ)) < 0
+  have hd : (1 : ℝ) * 1 < (0 - 2) * (0 - 3)
+    have e1 : (1 : ℝ) * 1 = 1 := by ring
+    have e2 : (0 - (2 : ℝ)) * (0 - 3) = 6 := by ring
+    linarith
+  exact spherical_minimal.sym2_both_neg (0 - 2) 1 (0 - 3) (by linarith) hd
+
++ spec_sym2_negdef_iff :
+    (0 - (2 : ℝ)) * 2 * 2 + 2 * 1 * 2 * 1 + (0 - 3) * 1 * 1 < 0
+  have hd : (1 : ℝ) * 1 < (0 - 2) * (0 - 3)
+    have e1 : (1 : ℝ) * 1 = 1 := by ring
+    have e2 : (0 - (2 : ℝ)) * (0 - 3) = 6 := by ring
+    linarith
+  have hp : (0 : ℝ) < 2 * 2 + 1 * 1
+    have e : (2 : ℝ) * 2 + 1 * 1 = 5 := by ring
+    linarith
+  exact (spherical_minimal.sym2_negdef_iff (0 - 2) 1 (0 - 3)).mp ⟨by linarith, hd⟩ 2 1 hp
+
++ spec_octa_2T_edge_circ (ce cc : ℝ)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hce : 3 * ce * ce = 2) (hcc : 2 * cc * cc = 1) :
+    6 * (ce * ce - cc * cc) = 1 ∧ cc < ce
+  exact spherical_minimal.octa_2T_edge_circ ce cc hce_pos hcc_pos hce hcc
+
++ spec_trunc_cube_2O_circ_edge (s2 ce cc : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hcc : 4 * cc = 2 + s2) (hce : (7 - 4 * s2) * (ce * ce) = 1) :
+    (8 * cc * cc - 8 * cc + 1 = 0) ∧
+    (cc * cc * (24 - 16 * s2) = 1) ∧
+    (17 * (ce * ce) = 7 + 4 * s2) ∧
+    (136 * (ce * ce - cc * cc) = 5 - 2 * s2) ∧
+    (cc < ce)
+  exact spherical_minimal.trunc_cube_2O_circ_edge s2 ce cc hs2_pos hs2 hce_pos hcc_pos hcc hce
+
++ spec_dodeca_2I_edge_circ (s5 ce cc : ℝ)
+    (hs5_pos : 0 < s5) (hs5 : s5 * s5 = 5)
+    (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
+    (hce : 6 * ce * ce = 3 + s5) (hcc : 16 * cc * cc = 7 + 3 * s5) :
+    48 * (ce * ce - cc * cc) = 3 - s5 ∧ cc < ce
+  exact spherical_minimal.dodeca_2I_edge_circ s5 ce cc hs5_pos hs5 hce_pos hcc_pos hce hcc
+
++ spec_cap_adjacent_AB_2O (a : ℝ) (ha : a * a + 2 * a - 1 = 0) :
+    3 * a * a + 1 - 2 * a = 4 * a * a
+  exact spherical_minimal.cap_adjacent_AB_2O a ha
+
++ spec_dirichlet_cap_disjoint_2O (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    2 * (6 - 4 * s2) < 1 ∧ 2 * (23 - 16 * s2) < 1
+  exact spherical_minimal.dirichlet_cap_disjoint_2O s2 hs2_pos hs2
+
++ spec_hk_spectral_minimax_core :
+    (4 : ℝ) - 1 ≤ 4 * (1 - 1 / 3) ∨ (4 : ℝ) - 1 ≤ 4 * 4 * (1 / 3) * (1 - 1 / 3)
+  exact spherical_minimal.hk_spectral_minimax_core 4 (1 / 3) (by linarith) (by linarith) (by linarith)
+
++ spec_hk_fill_unimodal_core :
+    2 * ((8 : ℝ) - 2) * 1 - 6 = (8 - 4) * 1 + (8 * 1 - 6) ∧ (6 : ℝ) < 2 * (8 - 2) * 1
+  exact spherical_minimal.hk_fill_unimodal_core 8 1 6 (by linarith) (by linarith) (by linarith)
+
++ spec_hk_fill_three_way_min : (3 / 2 : ℝ) ≤ 2
+  have hsp : (1 / 4 : ℝ) * (1 - 1 / 4) * 8 ≤ 2
+    have e : (1 / 4 : ℝ) * (1 - 1 / 4) * 8 = 3 / 2 := by ring
+    linarith
+  have hm3 : (3 / 2 : ℝ) ≤ (3 / 4) * (1 - 3 / 4) * 8
+    have e : (3 / 4 : ℝ) * (1 - 3 / 4) * 8 = 3 / 2 := by ring
+    linarith
+  have huni : (3 / 4 : ℝ) < 1 - 1 / 4 → (3 / 2 : ℝ) ≤ 2 ∨ (7 / 4 : ℝ) ≤ 2
+    intro hlt
+    left
+    linarith
+  exact spherical_minimal.hk_fill_three_way_min 2 (1 / 4) (3 / 4) 2 (3 / 2) (7 / 4) 8 (3 / 2) (by linarith) (by linarith) (by linarith) (by linarith) hsp huni (by linarith) (by linarith) hm3
+
++ spec_sqrt_one_plus_lb :
+    2 + (3 : ℝ) - 3 * 3 ≤ 2 * 2
+  exact spherical_minimal.sqrt_one_plus_lb 3 2 (by linarith) (by ring)
+
++ spec_disk_sep_sqrt_lb :
+    (3 / 5 : ℝ) + 17 / 10 - 1 ≤ 3 / 2
+  exact spherical_minimal.disk_sep_sqrt_lb (3 / 5) (17 / 10) (3 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)
+
++ spec_huber_sqrt_lb_k1 (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    (s2 - 1) * (((3 / 4 : ℝ)) * (3 / 4)) ≤ (5 / 4 : ℝ) - 1 ∧ (s2 - 1) * (4 / 3 : ℝ) ≤ (5 / 3 : ℝ) - 1
+  have h1 := (spherical_minimal.huber_sqrt_lb_k1 s2 (3 / 4 : ℝ) (5 / 4 : ℝ) hs2_pos hs2 (by linarith) (by linarith) (by ring)).1 (by linarith)
+  have h2 := (spherical_minimal.huber_sqrt_lb_k1 s2 (4 / 3 : ℝ) (5 / 3 : ℝ) hs2_pos hs2 (by linarith) (by linarith) (by ring)).2 (by linarith)
+  exact ⟨h1, h2⟩
+
++ spec_young_three_quarters :
+    3 * (5 : ℝ) * 5 - 12 * 2 * 2 ≤ 4 * (5 - 2) * (5 - 2)
+  exact spherical_minimal.young_three_quarters 5 2
+
++ spec_bv_disk_h1_margin_core :
+    5 * (12 / 17 : ℝ) * (12 / 17) ≤ 3 * ((4 : ℝ) + 1) * ((23 / 17 : ℝ) - 1) ∧
+    (3 : ℝ) ≤ 72 * ((4 : ℝ) + 1) * (1 / 10 : ℝ) ∧
+    (1 : ℝ) + 3 ≤ 144 * ((4 : ℝ) + 1) * (1 / 10 : ℝ)
+  have hsM : (12 / 17 : ℝ) * (12 / 17) ≤ 3 * 3
+    have e1 : (12 / 17 : ℝ) * (12 / 17) = 144 / 289 := by ring
+    have e2 : (3 : ℝ) * 3 = 9 := by ring
+    linarith
+  have hJ : 5 * (3 : ℝ) ≤ 3 * (4 + 1) * 1
+    have e : 3 * ((4 : ℝ) + 1) * 1 = 15 := by ring
+    linarith
+  exact spherical_minimal.bv_disk_h1_margin_core (12 / 17) 3 (23 / 17) 4 (1 / 10) 1 1 3 (by linarith) (by linarith) (by ring) (by ring) hsM (by linarith) hJ (by linarith)
+
++ spec_convex_band_35_45_margin (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
+    (57 + 40 * s2) * (89 - 60 * s2) = 7 * (39 + 20 * s2) ∧
+    147 - 2 * (39 + 20 * s2) = 69 - 40 * s2 ∧
+    0 < 69 - 40 * s2
+  exact spherical_minimal.convex_band_35_45_margin s2 hs2_pos hs2
+
++ spec_bent_exit_cubic_cancel :
+    2 - (1 / 2 : ℝ) * (3 - (1 / 2) * (1 / 2)) = (1 - 1 / 2) * (1 - 1 / 2) * (2 + 1 / 2) ∧
+    0 ≤ 2 - (1 / 2 : ℝ) * (3 - (1 / 2) * (1 / 2))
+  exact spherical_minimal.bent_exit_cubic_cancel (1 / 2) (by linarith)
+
+#axioms spherical_minimal.hk_jacobian_m2
+#axioms spherical_minimal.hk_jacobian_m3
+#axioms spherical_minimal.hk_jacobian_m4
+#axioms spherical_minimal.sym2_both_neg
+#axioms spherical_minimal.sym2_negdef_iff
+#axioms spherical_minimal.octa_2T_edge_circ
+#axioms spherical_minimal.trunc_cube_2O_circ_edge
+#axioms spherical_minimal.dodeca_2I_edge_circ
+#axioms spherical_minimal.cap_adjacent_AB_2O
+#axioms spherical_minimal.dirichlet_cap_disjoint_2O
+#axioms spherical_minimal.hk_spectral_minimax_core
+#axioms spherical_minimal.hk_fill_unimodal_core
+#axioms spherical_minimal.hk_fill_three_way_min
+#axioms spherical_minimal.sqrt_one_plus_lb
+#axioms spherical_minimal.disk_sep_sqrt_lb
+#axioms spherical_minimal.huber_sqrt_lb_k1
+#axioms spherical_minimal.young_three_quarters
+#axioms spherical_minimal.bv_disk_h1_margin_core
+#axioms spherical_minimal.convex_band_35_45_margin
+#axioms spherical_minimal.bent_exit_cubic_cancel

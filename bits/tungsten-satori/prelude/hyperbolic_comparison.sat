@@ -11,6 +11,18 @@
 --   4. Critical Sobolev / Hölder (3, 3/2) exponents and hyperbolic Yamabe subthreshold bound.
 --   5. Hyperbolic barycenter reverse-Minkowski bound & generic quadratic-form perturbation transfer.
 --   6. Nearest-point metric projection two-triangle comparison in CAT(0) and CAT(-1).
+--   7. Analytic hyperbolic identities (sinh/cosh/tanh, double/half-angle, chord transform & stereographic profiles).
+--   8. Arbitrary `sum_below` discrete (3, 3/2)-Hölder, hyperbolic opposite-average, variance, and non-circular h > 1.
+--   9. Arbitrary `sum_below` reverse-Minkowski barycenter inequality with exact equality rigidity.
+--  10. Unified Reproducing-Kernel Projection (E4 discrete CS, δ-monotonicity, antipodal RK, T_G² = T_G, Mercer-free trace).
+--  11. Model-triangle rigidity, CAT(0)/CAT(-1) variance sandwiches, and Bonus uniqueness chart-level mass/tanh-Stokes bounds.
+--  12. Smooth Cartan–Hadamard & Sobolev Transfer cores (small-set bound, Bochner m=2, Fermi curvature, tail extinction, mass floor).
+
+import hyperbolic
+import sum_range
+import sum_support
+import cauchy
+import convex
 
 -- ---------------------------------------------------------------- 1. Stereographic comparison maps ----
 
@@ -267,4 +279,1695 @@
   have hsl : 0 ≤ Sh_l2 * Sh_l2 := by nlinarith
   have h1 : (Ch_rho * Ch_rho) * (2 * (Sh_l2 * Sh_l2)) ≤ (Cha * Chb) * (2 * (Sh_l2 * Sh_l2)) := by nlinarith
   rw [hd, hl] at hcomp
+  linarith
+
+-- ---------------------------------------------------------------- 7. Analytic hyperbolic identities & tanh ----
+
++ hyperbolic_comparison.sinh_nonneg (x : ℝ) (hx : 0 ≤ x) : 0 ≤ sinh x
+  by_cases h0 : x = 0
+  · rw [h0, sinh_zero]; linarith
+  · have hp : 0 < x := by linarith
+    linarith [(sinh_pos_iff x).mpr hp]
+
++ hyperbolic_comparison.cosh_sub (x y : ℝ) :
+    cosh (x - y) = cosh x * cosh y - sinh x * sinh y
+  have e : x - y = x + (-y) := by ring
+  rw [e, cosh_add, cosh_neg, sinh_neg]
+  ring
+
++ hyperbolic_comparison.sinh_sub (x y : ℝ) :
+    sinh (x - y) = sinh x * cosh y - cosh x * sinh y
+  have e : x - y = x + (-y) := by ring
+  rw [e, sinh_add, cosh_neg, sinh_neg]
+  ring
+
++ hyperbolic_comparison.cosh_double (x : ℝ) :
+    cosh (2 * x) = cosh x ^ 2 + sinh x ^ 2 ∧ cosh (2 * x) = 1 + 2 * sinh x ^ 2
+  have e2 : 2 * x = x + x := by ring
+  have h1 : cosh (2 * x) = cosh x ^ 2 + sinh x ^ 2
+    rw [e2, cosh_add]
+    ring
+  have hcs := cosh_sq_sub_sinh_sq x
+  exact ⟨h1, by linarith⟩
+
++ hyperbolic_comparison.sinh_double (x : ℝ) :
+    sinh (2 * x) = 2 * sinh x * cosh x
+  have e2 : 2 * x = x + x := by ring
+  rw [e2, sinh_add]
+  ring
+
++ hyperbolic_comparison.cosh_eq_one_iff (x : ℝ) : cosh x = 1 ↔ x = 0
+  constructor
+  · intro h
+    have hcs := cosh_sq_sub_sinh_sq x
+    rw [h] at hcs
+    have hs2 : sinh x ^ 2 = 0 := by linarith
+    have hs : sinh x = 0 := pow_eq_zero.real (sinh x) 2 hs2
+    exact (sinh_eq_zero x).mp hs
+  · intro h
+    rw [h, cosh_zero]
+
++ hyperbolic_comparison.cosh_sub_cosh (x y : ℝ) :
+    cosh y - cosh x = 2 * sinh ((y + x) / 2) * sinh ((y - x) / 2)
+  have e1 : (y + x) / 2 + (y - x) / 2 = y := by ring
+  have e2 : (y + x) / 2 - (y - x) / 2 = x := by ring
+  have hy := cosh_add ((y + x) / 2) ((y - x) / 2)
+  rw [e1] at hy
+  have hx := hyperbolic_comparison.cosh_sub ((y + x) / 2) ((y - x) / 2)
+  rw [e2] at hx
+  linarith
+
++ hyperbolic_comparison.cosh_strict_mono_nonneg (x y : ℝ) (hx : 0 ≤ x) (hxy : x < y) :
+    cosh x < cosh y
+  have hdiff := hyperbolic_comparison.cosh_sub_cosh x y
+  have hs1 : 0 < sinh ((y + x) / 2) := (sinh_pos_iff ((y + x) / 2)).mpr (by linarith)
+  have hs2 : 0 < sinh ((y - x) / 2) := (sinh_pos_iff ((y - x) / 2)).mpr (by linarith)
+  have hp := mul_pos.real (2 * sinh ((y + x) / 2)) (sinh ((y - x) / 2)) (by linarith) hs2
+  linarith
+
++ hyperbolic_comparison.cosh_eq_of_nonneg (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (heq : cosh x = cosh y) :
+    x = y
+  by_contra hne
+  by_cases hlt : x < y
+  · linarith [hyperbolic_comparison.cosh_strict_mono_nonneg x y hx hlt]
+  · have hgt : y < x := by linarith
+    linarith [hyperbolic_comparison.cosh_strict_mono_nonneg y x hy hgt]
+
++ hyperbolic_comparison.sinh_strict_mono (x y : ℝ) (hxy : x < y) : sinh x < sinh y
+  have e1 : (y + x) / 2 + (y - x) / 2 = y := by ring
+  have e2 : (y + x) / 2 - (y - x) / 2 = x := by ring
+  have hy := sinh_add ((y + x) / 2) ((y - x) / 2)
+  rw [e1] at hy
+  have hx := hyperbolic_comparison.sinh_sub ((y + x) / 2) ((y - x) / 2)
+  rw [e2] at hx
+  have hc := cosh_pos ((y + x) / 2)
+  have hs : 0 < sinh ((y - x) / 2) := (sinh_pos_iff ((y - x) / 2)).mpr (by linarith)
+  have hp := mul_pos.real (cosh ((y + x) / 2)) (sinh ((y - x) / 2)) hc hs
+  linarith
+
+-> hyperbolic_comparison.tanh (x : ℝ) : ℝ := sinh x / cosh x
+
++ hyperbolic_comparison.tanh_zero : hyperbolic_comparison.tanh 0 = 0
+  unfold hyperbolic_comparison.tanh
+  rw [sinh_zero, cosh_zero]
+  norm_num
+
++ hyperbolic_comparison.tanh_pos_iff (x : ℝ) : 0 < hyperbolic_comparison.tanh x ↔ 0 < x
+  unfold hyperbolic_comparison.tanh
+  have hc := cosh_pos x
+  constructor
+  · intro h
+    have hs : 0 < sinh x := by
+      have h1 := (lt_div_iff.real 0 (sinh x) (cosh x) hc).mp h
+      linarith
+    exact (sinh_pos_iff x).mp hs
+  · intro h
+    have hs : 0 < sinh x := (sinh_pos_iff x).mpr h
+    exact div_pos.real (sinh x) (cosh x) hs hc
+
++ hyperbolic_comparison.tanh_nonneg (x : ℝ) (hx : 0 ≤ x) : 0 ≤ hyperbolic_comparison.tanh x
+  unfold hyperbolic_comparison.tanh
+  exact div_nonneg.real (sinh x) (cosh x) (hyperbolic_comparison.sinh_nonneg x hx) (by linarith [cosh_pos x])
+
++ hyperbolic_comparison.tanh_lt_one (x : ℝ) : hyperbolic_comparison.tanh x < 1
+  unfold hyperbolic_comparison.tanh
+  have hc := cosh_pos x
+  exact (div_lt_iff.real (sinh x) 1 (cosh x) hc).mpr (by linarith [sinh_lt_cosh x])
+
++ hyperbolic_comparison.tanh_sq_add_inv_cosh_sq (x : ℝ) :
+    hyperbolic_comparison.tanh x ^ 2 + 1 / (cosh x ^ 2) = 1
+  unfold hyperbolic_comparison.tanh
+  have hc := cosh_pos x
+  have hc2 : 0 < cosh x ^ 2 := pow_pos.real (cosh x) 2 hc
+  have hne : cosh x ^ 2 ≠ 0 := by linarith
+  rw [div_pow.real (sinh x) (cosh x) 2]
+  have hsum : sinh x ^ 2 / cosh x ^ 2 + 1 / cosh x ^ 2 = (sinh x ^ 2 + 1) / cosh x ^ 2
+    rw [add_div.real]
+  rw [hsum]
+  have hcs := cosh_sq_sub_sinh_sq x
+  have hnum : sinh x ^ 2 + 1 = cosh x ^ 2 := by linarith
+  rw [hnum]
+  exact div_self.real (cosh x ^ 2) hne
+
+-- Conformal hyperbolic chord transform square: (2 sinh(r/2))^2 = 2 (cosh r - 1).
++ hyperbolic_comparison.sinh_chord_sq (r : ℝ) :
+    (2 * sinh (r / 2)) ^ 2 = 2 * (cosh r - 1)
+  have hd := (hyperbolic_comparison.cosh_double (r / 2)).2
+  have er : 2 * (r / 2) = r := by ring
+  rw [er] at hd
+  linarith
+
+-- Inverse hyperbolic stereographic profile decomposition:
+--   D_{y,a}(r) / a = (a / 2) * (cosh r - 1) + (1 / (2a)) * (cosh r + 1).
++ hyperbolic_comparison.stereo_inv_decomp (a r : ℝ) (ha : 0 < a) :
+    (1 + (a ^ 2 + 1) * sinh (r / 2) ^ 2) / a =
+      (a / 2) * (cosh r - 1) + (1 / (2 * a)) * (cosh r + 1)
+  have hd := (hyperbolic_comparison.cosh_double (r / 2)).2
+  have er : 2 * (r / 2) = r := by ring
+  rw [er] at hd
+  have hne : a ≠ 0 := by linarith
+  have h2ane : 2 * a ≠ 0 := by linarith
+  have h1 : a * (1 / a) = 1 := mul_inv_cancel.real a hne
+  have h2 : (2 * a) * (1 / (2 * a)) = 1 := mul_inv_cancel.real (2 * a) h2ane
+  have hhalf : 2 * (1 / (2 * a)) = 1 / a
+    have e : a * (2 * (1 / (2 * a)) - 1 / a) = 0 := by linear_combination h2 - h1
+    obtain z | z := (mul_eq_zero.real a _).mp e
+    · exfalso; exact hne z
+    · linarith
+  rw [div_def.real (1 + (a ^ 2 + 1) * sinh (r / 2) ^ 2) a]
+  rw [hd]
+  linear_combination (a * sinh (r / 2) ^ 2) * h1 - (1 + sinh (r / 2) ^ 2) * hhalf
+
+-- Exact analytic hyperbolic double-angle stereographic identity (eq. 1.1):
+--   1 + f_{y,a}(r)^2 + (u'_{y,a}(r))^2 = ((a^2 + 1) * cosh r) / D_{y,a}(r).
++ hyperbolic_comparison.stereo_double_angle_hyp (a r : ℝ) :
+    1 + (a / (1 + (a ^ 2 + 1) * sinh (r / 2) ^ 2)) ^ 2 +
+      (((a ^ 2 + 1) * sinh r) / (2 * (1 + (a ^ 2 + 1) * sinh (r / 2) ^ 2))) ^ 2 =
+    ((a ^ 2 + 1) * cosh r) / (1 + (a ^ 2 + 1) * sinh (r / 2) ^ 2)
+  set t := sinh (r / 2) ^ 2 with ht
+  set D := 1 + (a ^ 2 + 1) * t with hD
+  have ht_nn : 0 ≤ t := by rw [ht]; exact sq_nonneg.real (sinh (r / 2))
+  have ha2_pos : 0 < a ^ 2 + 1 := by linarith [sq_nonneg.real a]
+  have hD_pos : 0 < D := by
+    rw [hD]
+    have p := mul_nonneg.real (a ^ 2 + 1) t (by linarith) ht_nn
+    linarith
+  have hD_ne : D ≠ 0 := by linarith
+  have hD2_ne : D ^ 2 ≠ 0 := by
+    have p := pow_pos.real D 2 hD_pos
+    linarith
+  have h2D_ne : 2 * D ≠ 0 := by linarith
+  have h4D2_ne : 4 * (D ^ 2) ≠ 0 := by
+    have p := pow_pos.real D 2 hD_pos
+    linarith
+  have hcosh : cosh r = 1 + 2 * t
+    have hd := (hyperbolic_comparison.cosh_double (r / 2)).2
+    have er : 2 * (r / 2) = r := by ring
+    rw [er] at hd
+    rw [ht]
+    exact hd
+  have hsinh2 : sinh r ^ 2 = 4 * t * (1 + t)
+    have hs := hyperbolic_comparison.sinh_double (r / 2)
+    have er : 2 * (r / 2) = r := by ring
+    rw [er] at hs
+    have hcs := cosh_sq_sub_sinh_sq (r / 2)
+    rw [hs, ht]
+    have e : (2 * sinh (r / 2) * cosh (r / 2)) ^ 2 = 4 * sinh (r / 2) ^ 2 * cosh (r / 2) ^ 2 := by ring
+    rw [e]
+    have hc : cosh (r / 2) ^ 2 = 1 + sinh (r / 2) ^ 2 := by linarith
+    rw [hc]
+  have hpoly := hyperbolic_comparison.stereo_double_angle a 1 t
+  have hpoly_D : D ^ 2 + a ^ 2 + (a ^ 2 + 1) ^ 2 * t * (1 + t) = (a ^ 2 + 1) * (1 + 2 * t) * D
+    rw [hD]
+    linear_combination hpoly
+  have hnum : D ^ 2 + a ^ 2 + ((a ^ 2 + 1) * sinh r) ^ 2 / 4 = (a ^ 2 + 1) * cosh r * D
+    rw [hcosh]
+    have e : ((a ^ 2 + 1) * sinh r) ^ 2 / 4 = (a ^ 2 + 1) ^ 2 * (sinh r ^ 2) / 4 := by ring
+    rw [e, hsinh2]
+    linear_combination hpoly_D
+  rw [div_pow.real a D 2, div_pow.real ((a ^ 2 + 1) * sinh r) (2 * D) 2]
+  have hinvD : D * (1 / D) = 1 := mul_inv_cancel.real D hD_ne
+  have hinvD2 : (D ^ 2) * (1 / (D ^ 2)) = 1 := mul_inv_cancel.real (D ^ 2) hD2_ne
+  have hinv2D2 : ((2 * D) ^ 2) * (1 / ((2 * D) ^ 2)) = 1 :=
+    mul_inv_cancel.real ((2 * D) ^ 2) (by have p : (2 * D) ^ 2 = 4 * (D ^ 2) := by ring; rw [p]; exact h4D2_ne)
+  have hrel1 : 4 * (1 / ((2 * D) ^ 2)) = 1 / (D ^ 2)
+    have p : (2 * D) ^ 2 = 4 * (D ^ 2) := by ring
+    have e : (D ^ 2) * (4 * (1 / ((2 * D) ^ 2)) - 1 / (D ^ 2)) = 0
+      rw [p]
+      rw [p] at hinv2D2
+      linear_combination hinv2D2 - hinvD2
+    obtain z | z := (mul_eq_zero.real (D ^ 2) _).mp e
+    · exfalso; exact hD2_ne z
+    · linarith
+  have hrel2 : D * (1 / (D ^ 2)) = 1 / D
+    have e : D * (D * (1 / (D ^ 2)) - 1 / D) = 0 := by linear_combination hinvD2 - hinvD
+    obtain z | z := (mul_eq_zero.real D _).mp e
+    · exfalso; exact hD_ne z
+    · linarith
+  rw [div_def.real (a ^ 2) (D ^ 2),
+      div_def.real (((a ^ 2 + 1) * sinh r) ^ 2) ((2 * D) ^ 2),
+      div_def.real ((a ^ 2 + 1) * cosh r) D]
+  linear_combination (1 / (D ^ 2)) * hnum - hinvD2 + (((a ^ 2 + 1) * sinh r) ^ 2 / 4) * hrel1 + ((a ^ 2 + 1) * cosh r) * hrel2
+
+-- ---------------------------------------------------------------- 8. Arbitrary `sum_below` (3, 3/2)-Hölder & C_all ----
+
+-- 2-term (3, 3/2)-Hölder inequality allowing c1 = 0 or c2 = 0:
+--   if a1^3 ≤ b1 * c1^2 and a2^3 ≤ b2 * c2^2 (all ≥ 0), then (a1 + a2)^3 ≤ (b1 + b2) * (c1 + c2)^2.
++ hyperbolic_comparison.holder_3_32_two (a1 a2 b1 b2 c1 c2 : ℝ)
+    (ha1 : 0 ≤ a1) (ha2 : 0 ≤ a2) (hb1 : 0 ≤ b1) (hb2 : 0 ≤ b2) (hc1 : 0 ≤ c1) (hc2 : 0 ≤ c2)
+    (h1 : a1 ^ 3 ≤ b1 * (c1 ^ 2)) (h2 : a2 ^ 3 ≤ b2 * (c2 ^ 2)) :
+    (a1 + a2) ^ 3 ≤ (b1 + b2) * ((c1 + c2) ^ 2)
+  by_cases z1 : c1 = 0
+  · rw [z1] at h1
+    have ha1_3 : a1 ^ 3 ≤ 0 := by linarith
+    have ha1_0 : a1 = 0
+      by_contra hne
+      have hp : 0 < a1 := by linarith
+      linarith [pow_pos.real a1 3 hp]
+    rw [ha1_0, z1]
+    have eL : (0 + a2) ^ 3 = a2 ^ 3 := by ring
+    have eR : (b1 + b2) * ((0 + c2) ^ 2) = b2 * (c2 ^ 2) + b1 * (c2 ^ 2) := by ring
+    have p1 := mul_nonneg.real b1 (c2 ^ 2) hb1 (sq_nonneg.real c2)
+    linarith
+  · by_cases z2 : c2 = 0
+    · rw [z2] at h2
+      have ha2_3 : a2 ^ 3 ≤ 0 := by linarith
+      have ha2_0 : a2 = 0
+        by_contra hne
+        have hp : 0 < a2 := by linarith
+        linarith [pow_pos.real a2 3 hp]
+      rw [ha2_0, z2]
+      have eL : (a1 + 0) ^ 3 = a1 ^ 3 := by ring
+      have eR : (b1 + b2) * ((c1 + 0) ^ 2) = b1 * (c1 ^ 2) + b2 * (c1 ^ 2) := by ring
+      have p2 := mul_nonneg.real b2 (c1 ^ 2) hb2 (sq_nonneg.real c1)
+      linarith
+    · have hc1_pos : 0 < c1 := by linarith
+      have hc2_pos : 0 < c2 := by linarith
+      have hc12_pos : 0 < (c1 ^ 2) * (c2 ^ 2) :=
+        mul_pos.real (c1 ^ 2) (c2 ^ 2) (pow_pos.real c1 2 hc1_pos) (pow_pos.real c2 2 hc2_pos)
+      have hsum : (c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3) ≤ (c1 ^ 2) * (c2 ^ 2) * (b1 + b2)
+        have p1 := mul_nonneg.real (c2 ^ 2) (b1 * (c1 ^ 2) - a1 ^ 3) (sq_nonneg.real c2) (by linarith)
+        have p2 := mul_nonneg.real (c1 ^ 2) (b2 * (c2 ^ 2) - a2 ^ 3) (sq_nonneg.real c1) (by linarith)
+        have e : (c2 ^ 2) * (b1 * (c1 ^ 2) - a1 ^ 3) + (c1 ^ 2) * (b2 * (c2 ^ 2) - a2 ^ 3) =
+            (c1 ^ 2) * (c2 ^ 2) * (b1 + b2) - ((c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3)) := by ring
+        linarith
+      have hcubic : ((c1 + c2) ^ 2) * ((c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3)) -
+          (c1 ^ 2) * (c2 ^ 2) * ((a1 + a2) ^ 3) =
+          (c2 * a1 - c1 * a2) ^ 2 * (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) := by ring
+      have hx : 0 ≤ c2 * a1 := mul_nonneg.real c2 a1 hc2 ha1
+      have hy : 0 ≤ c1 * a2 := mul_nonneg.real c1 a2 hc1 ha2
+      have hlin1 := mul_nonneg.real c1 (2 * c2 * a1 + c1 * a2) hc1 (by linarith)
+      have hlin2 := mul_nonneg.real c2 (c2 * a1 + 2 * c1 * a2) hc2 (by linarith)
+      have hgap := mul_nonneg.real ((c2 * a1 - c1 * a2) ^ 2)
+          (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) (sq_nonneg.real _) (by linarith)
+      have hstep : (c1 ^ 2) * (c2 ^ 2) * ((a1 + a2) ^ 3) ≤
+          ((c1 + c2) ^ 2) * ((c1 ^ 2) * (c2 ^ 2) * (b1 + b2))
+        have q := mul_nonneg.real ((c1 + c2) ^ 2)
+            ((c1 ^ 2) * (c2 ^ 2) * (b1 + b2) - ((c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3)))
+            (sq_nonneg.real (c1 + c2)) (by linarith)
+        have e : ((c1 + c2) ^ 2) * ((c1 ^ 2) * (c2 ^ 2) * (b1 + b2) - ((c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3))) =
+            ((c1 + c2) ^ 2) * ((c1 ^ 2) * (c2 ^ 2) * (b1 + b2)) -
+            ((c1 + c2) ^ 2) * ((c2 ^ 2) * (a1 ^ 3) + (c1 ^ 2) * (a2 ^ 3)) := by ring
+        linarith
+      by_contra hlt
+      have hp := mul_pos.real ((c1 ^ 2) * (c2 ^ 2)) ((a1 + a2) ^ 3 - (b1 + b2) * ((c1 + c2) ^ 2)) hc12_pos (by linarith)
+      have e : (c1 ^ 2) * (c2 ^ 2) * ((a1 + a2) ^ 3 - (b1 + b2) * ((c1 + c2) ^ 2)) =
+          (c1 ^ 2) * (c2 ^ 2) * ((a1 + a2) ^ 3) - ((c1 + c2) ^ 2) * ((c1 ^ 2) * (c2 ^ 2) * (b1 + b2)) := by ring
+      linarith
+
+-- Arbitrary `sum_below` (3, 3/2)-Hölder inequality (allowing zero terms):
+--   if a_i^3 ≤ b_i * c_i^2 for all i < M (all ≥ 0), then (∑ a_i)^3 ≤ (∑ b_i) * (∑ c_i)^2.
++ hyperbolic_comparison.sum_holder_3_32 (M : ℕ) (a b c : ℕ → ℝ)
+    (ha : ∀ i < M, 0 ≤ a i) (hb : ∀ i < M, 0 ≤ b i) (hc : ∀ i < M, 0 ≤ c i)
+    (h : ∀ i < M, a i ^ 3 ≤ b i * (c i ^ 2)) :
+    (∑ i < M, a i) ^ 3 ≤ (∑ i < M, b i) * ((∑ i < M, c i) ^ 2)
+  induction M with ha hb hc h n ih ha hb hc h
+  · simp
+  · simp only [succ_eq_add_one.nat] at ha hb hc h
+    rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ]
+    have ha' : ∀ i < n, 0 ≤ a i := by intro i hi; exact ha i (by omega)
+    have hb' : ∀ i < n, 0 ≤ b i := by intro i hi; exact hb i (by omega)
+    have hc' : ∀ i < n, 0 ≤ c i := by intro i hi; exact hc i (by omega)
+    have h' : ∀ i < n, a i ^ 3 ≤ b i * (c i ^ 2) := by intro i hi; exact h i (by omega)
+    have prev := ih ha' hb' hc' h'
+    exact hyperbolic_comparison.holder_3_32_two (∑ i < n, a i) (a n) (∑ i < n, b i) (b n) (∑ i < n, c i) (c n)
+        (sum_nonneg.real a n ha') (ha n (by omega))
+        (sum_nonneg.real b n hb') (hb n (by omega))
+        (sum_nonneg.real c n hc') (hc n (by omega))
+        prev (h n (by omega))
+
+-- Exact 6-line (3, 3/2)-Hölder hyperbolic opposite-average bound over arbitrary `sum_below` distributions (Lemma 1.6(1)):
+--   from the (★_H+) bound ∑ μ_i f_{y,a}(r_i)^2 v_i^2 ≤ W (∀ a > 0) and critical exponent vp_i^3 = v2_i * vpb_i^2,
+--   conclude W^2 ≤ I_H^2 - B_*^2 with ZERO square roots and ZERO custom axioms.
++ hyperbolic_comparison.sum_hyp_opposite_average
+    (M : ℕ) (mu vp v2 vpb r : ℕ → ℝ)
+    (hmu : ∀ i < M, 0 ≤ mu i)
+    (hvp : ∀ i < M, 0 ≤ vp i)
+    (hv2 : ∀ i < M, 0 ≤ v2 i)
+    (hvpb : ∀ i < M, 0 ≤ vpb i)
+    (hexp : ∀ i < M, vp i ^ 3 = v2 i * (vpb i ^ 2))
+    (hW_pos : 0 < ∑ i < M, mu i * vp i)
+    (hgap : 0 < (∑ i < M, mu i * vpb i * cosh (r i)) - (∑ i < M, mu i * vpb i))
+    (hstar : ∀ a : ℝ, 0 < a →
+      (∑ i < M, mu i * ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) * v2 i) ≤
+      ∑ i < M, mu i * vp i) :
+    (∑ i < M, mu i * vp i) ^ 2 ≤
+    (∑ i < M, mu i * vpb i * cosh (r i)) ^ 2 - (∑ i < M, mu i * vpb i) ^ 2
+  set W := ∑ i < M, mu i * vp i with hW
+  set I := ∑ i < M, mu i * vpb i * cosh (r i) with hI
+  set B := ∑ i < M, mu i * vpb i with hB
+  -- Step 1: For any a > 0, (3, 3/2)-Hölder + (★_H+) gives W ≤ ∑ μ_i f_{y,a}(r_i)^{-1} vpb_i:
+  have hquad : ∀ a : ℝ, 0 < a → 2 * a * W ≤ a * a * (I - B) + (I + B)
+    intro a ha
+    have hD_pos : ∀ i < M, 0 < 1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2
+      intro i hi
+      have p := mul_nonneg.real (a ^ 2 + 1) (sinh (r i / 2) ^ 2) (by linarith [sq_nonneg.real a]) (sq_nonneg.real _)
+      linarith
+    have h_a_nn : ∀ i < M, 0 ≤ mu i * vp i
+      intro i hi
+      exact mul_nonneg.real (mu i) (vp i) (hmu i hi) (hvp i hi)
+    have h_b_nn : ∀ i < M, 0 ≤ mu i * ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) * v2 i
+      intro i hi
+      have p1 := mul_nonneg.real (mu i) ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) (hmu i hi) (sq_nonneg.real _)
+      exact mul_nonneg.real _ (v2 i) p1 (hv2 i hi)
+    have h_c_nn : ∀ i < M, 0 ≤ mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a) * vpb i
+      intro i hi
+      have hd := hD_pos i hi
+      have hq := div_nonneg.real (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) a (by linarith) (by linarith)
+      have p1 := mul_nonneg.real (mu i) _ (hmu i hi) hq
+      exact mul_nonneg.real _ (vpb i) p1 (hvpb i hi)
+    have h_pt : ∀ i < M,
+        (mu i * vp i) ^ 3 ≤
+        (mu i * ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) * v2 i) *
+        ((mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a) * vpb i) ^ 2)
+      intro i hi
+      set Di := 1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2 with hDi
+      have hDi_pos : 0 < Di := by rw [hDi]; exact hD_pos i hi
+      have hDi_ne : Di ≠ 0 := by linarith
+      have ha_ne : a ≠ 0 := by linarith
+      have hcancel : (a / Di) * (Di / a) = 1
+        rw [div_mul_div.real a Di Di a]
+        have e : a * Di = Di * a := by ring
+        rw [e]
+        exact div_self.real (Di * a) (mul_ne_zero.real Di a hDi_ne ha_ne)
+      have hcancel2 : (a / Di) ^ 2 * (Di / a) ^ 2 = 1
+        have e : (a / Di) ^ 2 * (Di / a) ^ 2 = ((a / Di) * (Di / a)) ^ 2 := by ring
+        rw [e, hcancel]; ring
+      have hpt : (mu i * vp i) ^ 3 =
+          (mu i * ((a / Di) ^ 2) * v2 i) * ((mu i * (Di / a) * vpb i) ^ 2)
+        have e1 : (mu i * vp i) ^ 3 = (mu i ^ 3) * (vp i ^ 3) := by ring
+        have e2 : (mu i * ((a / Di) ^ 2) * v2 i) * ((mu i * (Di / a) * vpb i) ^ 2) =
+            (mu i ^ 3) * (v2 i * (vpb i ^ 2)) * ((a / Di) ^ 2 * (Di / a) ^ 2) := by ring
+        rw [e1, e2, hexp i hi, hcancel2]
+        ring
+      linarith
+    have hhold := hyperbolic_comparison.sum_holder_3_32 M
+        (fun i => mu i * vp i)
+        (fun i => mu i * ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) * v2 i)
+        (fun i => mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a) * vpb i)
+        h_a_nn h_b_nn h_c_nn h_pt
+    set C := ∑ i < M, mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a) * vpb i with hC
+    have hC_nn : 0 ≤ C
+      rw [hC]
+      apply sum_nonneg.real
+      intro i hi
+      have hd := hD_pos i hi
+      have hq := div_nonneg.real (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) a (by linarith) (by linarith)
+      exact mul_nonneg.real (mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a)) (vpb i)
+          (mul_nonneg.real (mu i) _ (hmu i hi) hq) (hvpb i hi)
+    have hsb := hstar a ha
+    have hhold' : W ^ 3 ≤ (∑ i < M, mu i * ((a / (1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2)) ^ 2) * v2 i) * (C ^ 2)
+      rw [hW, hC]
+      exact hhold
+    have hW3 : W ^ 3 ≤ W * (C ^ 2)
+      have p := mul_le_mul_of_nonneg_right.real _ W (C ^ 2) hsb (sq_nonneg.real C)
+      linarith
+    have hW2 : W ^ 2 ≤ C ^ 2
+      by_contra hlt
+      have hp := mul_pos.real W (W ^ 2 - C ^ 2) hW_pos (by linarith)
+      have e : W * (W ^ 2 - C ^ 2) = W ^ 3 - W * (C ^ 2) := by ring
+      linarith
+    have hWC : W ≤ C := pow_le_pow_cancel.real W C 2 (by omega) hC_nn hW2
+    -- Step 2: Expand C using stereo_inv_decomp:
+    have hC_eq : C = (a / 2) * (I - B) + (1 / (2 * a)) * (I + B)
+      rw [hC]
+      have hterm : (∑ i < M, mu i * ((1 + (a ^ 2 + 1) * sinh (r i / 2) ^ 2) / a) * vpb i) =
+          ∑ i < M, ((a / 2) * (mu i * vpb i * cosh (r i) - mu i * vpb i) +
+                    (1 / (2 * a)) * (mu i * vpb i * cosh (r i) + mu i * vpb i))
+        apply sum_below.congr
+        intro i hi
+        rw [hyperbolic_comparison.stereo_inv_decomp a (r i) ha]
+        ring
+      rw [hterm, sum_add.real, sum_const_mul.real, sum_const_mul.real, sum_sub.real, sum_add.real]
+      rw [← hI, ← hB]
+    have hmul := mul_le_mul_of_nonneg_left.real W C (2 * a) hWC (by linarith)
+    rw [hC_eq] at hmul
+    have h2a_inv : (2 * a) * (1 / (2 * a)) = 1 := mul_inv_cancel.real (2 * a) (by linarith)
+    have eR : (2 * a) * ((a / 2) * (I - B) + (1 / (2 * a)) * (I + B)) = a * a * (I - B) + (I + B) := by
+      linear_combination (I + B) * h2a_inv
+    linarith
+  -- Step 3: Instantiate at witness a_* = W / (I - B) > 0 via witness_quadratic_bound (zero square roots!):
+  have ha_pos : 0 < W / (I - B) := div_pos.real W (I - B) hW_pos hgap
+  have ha_eq : (W / (I - B)) * (I - B) = W := mul_div_cancel.real W (I - B) (by linarith)
+  have hw := hyperbolic_comparison.witness_quadratic_bound (I - B) (I + B) W (W / (I - B)) hgap ha_eq (hquad (W / (I - B)) ha_pos)
+  have e1 : W ^ 2 = W * W := by ring
+  have e2 : (I - B) * (I + B) = I ^ 2 - B ^ 2 := by ring
+  linarith
+
+-- Arbitrary `sum_below` CAT(-1) hyperbolic variance inequality (Lemma 1.6(2)):
+--   if I_o * cosh(d(o, i)) ≤ I_H(i) = ∑_j nu0_j cosh(d(i, j)) for all i < M, then
+--   I_o^2 ≤ ∑_i ∑_j nu0_i nu0_j cosh(d(i, j)).
++ hyperbolic_comparison.sum_hyp_variance
+    (M : ℕ) (nu0 do : ℕ → ℝ) (d : ℕ → ℕ → ℝ)
+    (hnu : ∀ i < M, 0 ≤ nu0 i)
+    (hmin : ∀ i < M, (∑ j < M, nu0 j * cosh (do j)) * cosh (do i) ≤ ∑ j < M, nu0 j * cosh (d i j)) :
+    (∑ j < M, nu0 j * cosh (do j)) ^ 2 ≤
+    ∑ i < M, ∑ j < M, nu0 i * nu0 j * cosh (d i j)
+  set Io := ∑ j < M, nu0 j * cosh (do j) with hIo
+  have hstep : ∀ i < M, Io * (nu0 i * cosh (do i)) ≤ ∑ j < M, nu0 i * nu0 j * cosh (d i j)
+    intro i hi
+    have hm := mul_le_mul_of_nonneg_left.real (Io * cosh (do i)) (∑ j < M, nu0 j * cosh (d i j)) (nu0 i) (hmin i hi) (hnu i hi)
+    have eR : nu0 i * (∑ j < M, nu0 j * cosh (d i j)) = ∑ j < M, nu0 i * nu0 j * cosh (d i j)
+      rw [← sum_const_mul.real]
+      apply sum_below.congr
+      intro j hj
+      ring
+    linarith
+  have hsum := sum_le.real _ _ M hstep
+  rw [sum_const_mul.real] at hsum
+  rw [← hIo] at hsum
+  have e : Io ^ 2 = Io * Io := by ring
+  linarith
+
+-- Average chord lower bound from opposite-average + hyperbolic variance (Lemma 1.6(3)):
+--   from W^2 ≤ Io^2 - B^2 and Io^2 ≤ DoubleSum, conclude 2 ≤ (2 / W^2) * (DoubleSum - B^2),
+--   and in chord form 2 * W^2 ≤ ∑_i ∑_j nu0_i nu0_j (2 sinh(d_ij / 2))^2.
++ hyperbolic_comparison.sum_avg_chord_lower
+    (M : ℕ) (nu0 : ℕ → ℝ) (d : ℕ → ℕ → ℝ) (W Io : ℝ)
+    (hW : 0 < W)
+    (hopp : W ^ 2 ≤ Io ^ 2 - (∑ i < M, nu0 i) ^ 2)
+    (hvar : Io ^ 2 ≤ ∑ i < M, ∑ j < M, nu0 i * nu0 j * cosh (d i j)) :
+    2 * (W ^ 2) ≤ ∑ i < M, ∑ j < M, nu0 i * nu0 j * ((2 * sinh (d i j / 2)) ^ 2)
+  set B := ∑ i < M, nu0 i with hB
+  have hB2 : B ^ 2 = ∑ i < M, ∑ j < M, nu0 i * nu0 j
+    have h1 : B * B = ∑ i < M, nu0 i * B
+      rw [sum_mul_const.real, ← hB]
+    have h2 : (∑ i < M, nu0 i * B) = ∑ i < M, ∑ j < M, nu0 i * nu0 j
+      apply sum_below.congr
+      intro i hi
+      rw [hB, ← sum_const_mul.real]
+    have e : B ^ 2 = B * B := by ring
+    linarith
+  have hchord : (∑ i < M, ∑ j < M, nu0 i * nu0 j * ((2 * sinh (d i j / 2)) ^ 2)) =
+      2 * ((∑ i < M, ∑ j < M, nu0 i * nu0 j * cosh (d i j)) - B ^ 2)
+    rw [hB2]
+    have e1 : (∑ i < M, ∑ j < M, nu0 i * nu0 j * ((2 * sinh (d i j / 2)) ^ 2)) =
+        2 * (∑ i < M, ∑ j < M, (nu0 i * nu0 j * cosh (d i j) - nu0 i * nu0 j))
+      rw [← sum_const_mul.real]
+      apply sum_below.congr
+      intro i hi
+      rw [← sum_const_mul.real]
+      apply sum_below.congr
+      intro j hj
+      rw [hyperbolic_comparison.sinh_chord_sq (d i j)]
+      ring
+    rw [e1]
+    have e2 : (∑ i < M, ∑ j < M, (nu0 i * nu0 j * cosh (d i j) - nu0 i * nu0 j)) =
+        (∑ i < M, ∑ j < M, nu0 i * nu0 j * cosh (d i j)) - (∑ i < M, ∑ j < M, nu0 i * nu0 j)
+      have es : (∑ i < M, ∑ j < M, (nu0 i * nu0 j * cosh (d i j) - nu0 i * nu0 j)) =
+          ∑ i < M, ((∑ j < M, nu0 i * nu0 j * cosh (d i j)) - (∑ j < M, nu0 i * nu0 j))
+        apply sum_below.congr
+        intro i hi
+        exact sum_sub.real _ _ M
+      rw [es, sum_sub.real]
+    rw [e2]
+  linarith
+
+-- Non-circular forcing of h > 1 from radial first variation (R) at g ≡ 1 over arbitrary `sum_below` (Prop. 1.1):
++ hyperbolic_comparison.sum_radial_forces_h_gt_one
+    (M : ℕ) (mu r X : ℕ → ℝ) (h : ℝ)
+    (hmu : ∀ i < M, 0 ≤ mu i)
+    (hm_pos : 0 < ∑ i < M, mu i)
+    (hr : ∀ i < M, 0 ≤ r i)
+    (hX0 : ∀ i < M, 0 ≤ X i) (hX1 : ∀ i < M, X i ≤ 1)
+    (hR : (∑ i < M, mu i * cosh (r i)) ≤ h * (∑ i < M, mu i * sinh (r i) * X i)) :
+    1 < h
+  obtain ⟨k, hk, hmuk⟩ := (sum_below.pos_iff.real mu M hmu).mp hm_pos
+  have hS_lt_I : (∑ i < M, mu i * sinh (r i) * X i) < ∑ i < M, mu i * cosh (r i)
+    apply sum_below.lt_of_le_of_exists_lt.real
+    · intro i hi
+      have hs := hyperbolic_comparison.sinh_nonneg (r i) (hr i hi)
+      have hsc := sinh_lt_cosh (r i)
+      have h1 : sinh (r i) * X i ≤ sinh (r i)
+        have q := mul_le_mul_of_nonneg_left.real (X i) 1 (sinh (r i)) (hX1 i hi) hs
+        linarith
+      have h2 : mu i * (sinh (r i) * X i) ≤ mu i * cosh (r i) :=
+        mul_le_mul_of_nonneg_left.real (sinh (r i) * X i) (cosh (r i)) (mu i) (by linarith) (hmu i hi)
+      linarith
+    · refine ⟨k, hk, ?_⟩
+      have hs := hyperbolic_comparison.sinh_nonneg (r k) (hr k hk)
+      have hsc := sinh_lt_cosh (r k)
+      have h1 : sinh (r k) * X k ≤ sinh (r k)
+        have q := mul_le_mul_of_nonneg_left.real (X k) 1 (sinh (r k)) (hX1 k hk) hs
+        linarith
+      have h2 := mul_lt_mul_of_pos_left.real (sinh (r k) * X k) (cosh (r k)) (mu k) (by linarith) hmuk
+      linarith
+  have hS_nn : 0 ≤ ∑ i < M, mu i * sinh (r i) * X i
+    apply sum_nonneg.real
+    intro i hi
+    have hs := hyperbolic_comparison.sinh_nonneg (r i) (hr i hi)
+    exact mul_nonneg.real (mu i * sinh (r i)) (X i) (mul_nonneg.real (mu i) (sinh (r i)) (hmu i hi) hs) (hX0 i hi)
+  have hI_pos : 0 < ∑ i < M, mu i * cosh (r i)
+    apply (sum_below.pos_iff.real _ M (by intro i hi; exact mul_nonneg.real (mu i) (cosh (r i)) (hmu i hi) (by linarith [cosh_pos (r i)]))).mpr
+    exact ⟨k, hk, mul_pos.real (mu k) (cosh (r k)) hmuk (cosh_pos (r k))⟩
+  by_contra hle
+  have h1 : h * (∑ i < M, mu i * sinh (r i) * X i) ≤ 1 * (∑ i < M, mu i * sinh (r i) * X i) :=
+    mul_le_mul_of_nonneg_right.real h 1 _ (by linarith) hS_nn
+  linarith
+
+-- ---------------------------------------------------------------- 9. Finite-measure Reverse-Minkowski Barycenter ----
+
+-- Exact double-sum Reverse-Minkowski identity over arbitrary `sum_below` (eq. 3.2):
+--   (∑ μ_i cosh r_i)^2 - (∑ μ_i sinh r_i)^2 = ∑_i ∑_j μ_i μ_j cosh(r_i - r_j).
++ hyperbolic_comparison.sum_reverse_minkowski_id (M : ℕ) (mu r : ℕ → ℝ) :
+    (∑ i < M, mu i * cosh (r i)) ^ 2 - (∑ i < M, mu i * sinh (r i)) ^ 2 =
+    ∑ i < M, ∑ j < M, mu i * mu j * cosh (r i - r j)
+  set I := ∑ i < M, mu i * cosh (r i) with hI
+  set S := ∑ i < M, mu i * sinh (r i) with hS
+  have hI2 : I ^ 2 = ∑ i < M, ∑ j < M, mu i * mu j * (cosh (r i) * cosh (r j))
+    have h1 : I * I = ∑ i < M, (mu i * cosh (r i)) * I
+      rw [sum_mul_const.real, ← hI]
+    have h2 : (∑ i < M, (mu i * cosh (r i)) * I) = ∑ i < M, ∑ j < M, mu i * mu j * (cosh (r i) * cosh (r j))
+      apply sum_below.congr
+      intro i hi
+      rw [hI, ← sum_const_mul.real]
+      apply sum_below.congr
+      intro j hj
+      ring
+    have e : I ^ 2 = I * I := by ring
+    linarith
+  have hS2 : S ^ 2 = ∑ i < M, ∑ j < M, mu i * mu j * (sinh (r i) * sinh (r j))
+    have h1 : S * S = ∑ i < M, (mu i * sinh (r i)) * S
+      rw [sum_mul_const.real, ← hS]
+    have h2 : (∑ i < M, (mu i * sinh (r i)) * S) = ∑ i < M, ∑ j < M, mu i * mu j * (sinh (r i) * sinh (r j))
+      apply sum_below.congr
+      intro i hi
+      rw [hS, ← sum_const_mul.real]
+      apply sum_below.congr
+      intro j hj
+      ring
+    have e : S ^ 2 = S * S := by ring
+    linarith
+  rw [hI2, hS2, ← sum_sub.real]
+  apply sum_below.congr
+  intro i hi
+  rw [← sum_sub.real]
+  apply sum_below.congr
+  intro j hj
+  rw [hyperbolic_comparison.cosh_sub (r i) (r j)]
+  ring
+
+-- Arbitrary `sum_below` Reverse-Minkowski inequality: m^2 + S^2 ≤ I^2.
++ hyperbolic_comparison.sum_reverse_minkowski_ge (M : ℕ) (mu r : ℕ → ℝ) (hmu : ∀ i < M, 0 ≤ mu i) :
+    (∑ i < M, mu i) ^ 2 + (∑ i < M, mu i * sinh (r i)) ^ 2 ≤ (∑ i < M, mu i * cosh (r i)) ^ 2
+  have hid := hyperbolic_comparison.sum_reverse_minkowski_id M mu r
+  set m := ∑ i < M, mu i with hm
+  have hm2 : m ^ 2 = ∑ i < M, ∑ j < M, mu i * mu j
+    have h1 : m * m = ∑ i < M, mu i * m
+      rw [sum_mul_const.real, ← hm]
+    have h2 : (∑ i < M, mu i * m) = ∑ i < M, ∑ j < M, mu i * mu j
+      apply sum_below.congr; intro i hi; rw [hm, ← sum_const_mul.real]
+    have e : m ^ 2 = m * m := by ring
+    linarith
+  have hle : (∑ i < M, ∑ j < M, mu i * mu j) ≤ ∑ i < M, ∑ j < M, mu i * mu j * cosh (r i - r j)
+    apply sum_le.real
+    intro i hi
+    apply sum_le.real
+    intro j hj
+    have hp := mul_nonneg.real (mu i) (mu j) (hmu i hi) (hmu j hj)
+    have hc := one_le_cosh (r i - r j)
+    have q := mul_le_mul_of_nonneg_left.real 1 (cosh (r i - r j)) (mu i * mu j) hc hp
+    linarith
+  linarith
+
+-- Full Finite-Measure Reverse-Minkowski Barycenter Lemma WITH Exact Equality Rigidity (Lemma 3.1):
+--   from radial first variation (R) at g ≡ 1 with h_0 = coth R_0, conclude:
+--   (1) m * cosh R_0 ≤ ∑ μ_i cosh r_i;
+--   (2) if equality holds, then for EVERY support point i < M with μ_i > 0, r_i = R_0 AND X_i = 1 (|Dr| = 0)!
++ hyperbolic_comparison.sum_reverse_minkowski_barycenter
+    (M : ℕ) (mu r X : ℕ → ℝ) (R0 : ℝ)
+    (hR0 : 0 < R0)
+    (hmu : ∀ i < M, 0 ≤ mu i)
+    (hr : ∀ i < M, 0 ≤ r i)
+    (hX0 : ∀ i < M, 0 ≤ X i) (hX1 : ∀ i < M, X i ≤ 1)
+    (hR : sinh R0 * (∑ i < M, mu i * cosh (r i)) ≤ cosh R0 * (∑ i < M, mu i * sinh (r i) * X i)) :
+    (∑ i < M, mu i) * cosh R0 ≤ (∑ i < M, mu i * cosh (r i)) ∧
+    ((∑ i < M, mu i) * cosh R0 = (∑ i < M, mu i * cosh (r i)) →
+      ∀ i < M, 0 < mu i → r i = R0 ∧ X i = 1)
+  set m := ∑ i < M, mu i with hm
+  set I := ∑ i < M, mu i * cosh (r i) with hI
+  set S := ∑ i < M, mu i * sinh (r i) with hS
+  set SX := ∑ i < M, mu i * sinh (r i) * X i with hSX
+  have hm_nn : 0 ≤ m := by rw [hm]; exact sum_nonneg.real mu M hmu
+  have hI_nn : 0 ≤ I := by
+    rw [hI]; apply sum_nonneg.real; intro i hi
+    exact mul_nonneg.real (mu i) (cosh (r i)) (hmu i hi) (by linarith [cosh_pos (r i)])
+  have hS_nn : 0 ≤ S := by
+    rw [hS]; apply sum_nonneg.real; intro i hi
+    exact mul_nonneg.real (mu i) (sinh (r i)) (hmu i hi) (hyperbolic_comparison.sinh_nonneg (r i) (hr i hi))
+  have hSX_le_S : SX ≤ S
+    rw [hSX, hS]
+    apply sum_le.real
+    intro i hi
+    have hms := mul_nonneg.real (mu i) (sinh (r i)) (hmu i hi) (hyperbolic_comparison.sinh_nonneg (r i) (hr i hi))
+    have q := mul_le_mul_of_nonneg_left.real (X i) 1 (mu i * sinh (r i)) (hX1 i hi) hms
+    linarith
+  have hC0_pos : 0 < cosh R0 := cosh_pos R0
+  have hS0_pos : 0 < sinh R0 := (sinh_pos_iff R0).mpr hR0
+  have hR_S : sinh R0 * I ≤ cosh R0 * S
+    have q := mul_le_mul_of_nonneg_left.real SX S (cosh R0) hSX_le_S (by linarith)
+    linarith
+  have hRM := hyperbolic_comparison.sum_reverse_minkowski_ge M mu r hmu
+  rw [← hm, ← hI, ← hS] at hRM
+  have hCS : cosh R0 * cosh R0 - sinh R0 * sinh R0 = 1
+    have h := cosh_sq_sub_sinh_sq R0
+    have e1 : cosh R0 ^ 2 = cosh R0 * cosh R0 := by ring
+    have e2 : sinh R0 ^ 2 = sinh R0 * sinh R0 := by ring
+    linarith
+  have hbar := hyperbolic_comparison.reverse_minkowski_barycenter m (cosh R0) (sinh R0) I S
+      hm_nn (by linarith) (by linarith) hI_nn hS_nn hCS hR_S (by linarith)
+  constructor
+  · exact hbar.2
+  · intro heq i hi hmui
+    have hm_pos : 0 < m := by
+      rw [hm]
+      exact (sum_below.pos_iff.real mu M hmu).mpr ⟨i, hi, hmui⟩
+    -- At equality I = m * cosh R0, both (3.1) and (3.2) are forced to be equalities:
+    have hS_ge : m * sinh R0 ≤ S
+      have h1 : cosh R0 * (m * sinh R0) ≤ cosh R0 * S
+        have e : cosh R0 * (m * sinh R0) = sinh R0 * (m * cosh R0) := by ring
+        rw [e, heq]
+        exact hR_S
+      by_contra hlt
+      have hp := mul_pos.real (cosh R0) (m * sinh R0 - S) hC0_pos (by linarith)
+      linarith
+    have hS_le : S ≤ m * sinh R0
+      have hS2 : S ^ 2 ≤ (m * sinh R0) ^ 2
+        have h1 : m ^ 2 + S ^ 2 ≤ (m * cosh R0) ^ 2 := by rw [heq]; exact hRM
+        have e : (m * cosh R0) ^ 2 - m ^ 2 = (m * sinh R0) ^ 2
+          have h := cosh_sq_sub_sinh_sq R0
+          linear_combination (m ^ 2) * h
+        linarith
+      exact pow_le_pow_cancel.real S (m * sinh R0) 2 (by omega) (mul_nonneg.real m (sinh R0) hm_nn (by linarith)) hS2
+    have hS_eq : S = m * sinh R0 := by linarith
+    -- Equality in (3.2) gives ∑_a ∑_b mu_a mu_b (cosh(r_a - r_b) - 1) = 0:
+    have hdiff_zero : (∑ a < M, ∑ b < M, mu a * mu b * (cosh (r a - r b) - 1)) = 0
+      have hid := hyperbolic_comparison.sum_reverse_minkowski_id M mu r
+      rw [← hI, ← hS] at hid
+      have hm2 : m ^ 2 = ∑ a < M, ∑ b < M, mu a * mu b
+        have h1 : m * m = ∑ a < M, mu a * m
+          rw [sum_mul_const.real, ← hm]
+        have h2 : (∑ a < M, mu a * m) = ∑ a < M, ∑ b < M, mu a * mu b
+          apply sum_below.congr; intro a ha; rw [hm, ← sum_const_mul.real]
+        have e : m ^ 2 = m * m := by ring
+        linarith
+      have e_sum : (∑ a < M, ∑ b < M, mu a * mu b * (cosh (r a - r b) - 1)) =
+          (∑ a < M, ∑ b < M, mu a * mu b * cosh (r a - r b)) - (∑ a < M, ∑ b < M, mu a * mu b)
+        have e1 : (∑ a < M, ∑ b < M, mu a * mu b * (cosh (r a - r b) - 1)) =
+            ∑ a < M, ((∑ b < M, mu a * mu b * cosh (r a - r b)) - (∑ b < M, mu a * mu b))
+          apply sum_below.congr
+          intro a ha
+          rw [← sum_sub.real]
+          apply sum_below.congr
+          intro b hb
+          ring
+        rw [e1, sum_sub.real]
+      have hIS : I ^ 2 - S ^ 2 = m ^ 2
+        rw [← heq, hS_eq]
+        have h := cosh_sq_sub_sinh_sq R0
+        linear_combination (m ^ 2) * h
+      linarith
+    have houter_nn : ∀ a < M, 0 ≤ ∑ b < M, mu a * mu b * (cosh (r a - r b) - 1)
+      intro a ha
+      apply sum_nonneg.real
+      intro b hb
+      exact mul_nonneg.real (mu a * mu b) (cosh (r a - r b) - 1)
+          (mul_nonneg.real (mu a) (mu b) (hmu a ha) (hmu b hb)) (by linarith [one_le_cosh (r a - r b)])
+    have hrow_zero : (∑ b < M, mu i * mu b * (cosh (r i - r b) - 1)) = 0 :=
+      (sum_below.eq_zero_iff.real (fun a => ∑ b < M, mu a * mu b * (cosh (r a - r b) - 1)) M houter_nn).mp hdiff_zero i hi
+    have hinner_nn : ∀ b < M, 0 ≤ mu i * mu b * (cosh (r i - r b) - 1)
+      intro b hb
+      exact mul_nonneg.real (mu i * mu b) (cosh (r i - r b) - 1)
+          (mul_nonneg.real (mu i) (mu b) (hmu i hi) (hmu b hb)) (by linarith [one_le_cosh (r i - r b)])
+    have hpair_zero : ∀ b < M, mu i * mu b * (cosh (r i - r b) - 1) = 0 :=
+      (sum_below.eq_zero_iff.real (fun b => mu i * mu b * (cosh (r i - r b) - 1)) M hinner_nn).mp hrow_zero
+    -- Hence every j with mu j > 0 has r j = r i, so I = m * cosh (r i), forcing r i = R0!
+    have hconst_cosh : I = m * cosh (r i)
+      rw [hI, hm, ← sum_mul_const.real]
+      apply sum_below.congr
+      intro j hj
+      by_cases hmj : mu j = 0
+      · rw [hmj]; ring
+      · have hmj_pos : 0 < mu j := by
+          have h0 := hmu j hj
+          linarith
+        have hpz := hpair_zero j hj
+        have hmij : mu i * mu j ≠ 0 := mul_ne_zero.real (mu i) (mu j) (by linarith) (by linarith)
+        obtain z | z := (mul_eq_zero.real (mu i * mu j) (cosh (r i - r j) - 1)).mp hpz
+        · exfalso; exact hmij z
+        · have hce : cosh (r i - r j) = 1 := by linarith
+          have hre : r i - r j = 0 := (hyperbolic_comparison.cosh_eq_one_iff (r i - r j)).mp hce
+          have hrj : r j = r i := by linarith
+          rw [hrj]
+    have hcosh_eq : cosh (r i) = cosh R0
+      have hme : m * (cosh (r i) - cosh R0) = 0 := by linarith
+      obtain z | z := (mul_eq_zero.real m (cosh (r i) - cosh R0)).mp hme
+      · exfalso; linarith
+      · linarith
+    have hri_eq : r i = R0 := hyperbolic_comparison.cosh_eq_of_nonneg (r i) R0 (hr i hi) (by linarith) hcosh_eq
+    -- Equality in (3.1) gives S = SX, hence ∑ mu_j sinh(r_j) (1 - X_j) = 0, forcing X_i = 1!
+    have hSX_eq : SX = S
+      have h1 : cosh R0 * S ≤ cosh R0 * SX
+        have e : cosh R0 * S = sinh R0 * I
+          rw [hS_eq, ← heq]; ring
+        linarith
+      by_contra hne
+      have hlt : SX < S := by linarith
+      have hp := mul_pos.real (cosh R0) (S - SX) hC0_pos (by linarith)
+      linarith
+    have hgapX : (∑ j < M, mu j * sinh (r j) * (1 - X j)) = 0
+      have e : (∑ j < M, mu j * sinh (r j) * (1 - X j)) = S - SX
+        rw [hS, hSX, ← sum_sub.real]
+        apply sum_below.congr
+        intro j hj
+        ring
+      linarith
+    have hX_nn : ∀ j < M, 0 ≤ mu j * sinh (r j) * (1 - X j)
+      intro j hj
+      have hms := mul_nonneg.real (mu j) (sinh (r j)) (hmu j hj) (hyperbolic_comparison.sinh_nonneg (r j) (hr j hj))
+      exact mul_nonneg.real (mu j * sinh (r j)) (1 - X j) hms (by linarith [hX1 j hj])
+    have hXi_z : mu i * sinh (r i) * (1 - X i) = 0 :=
+      (sum_below.eq_zero_iff.real (fun j => mu j * sinh (r j) * (1 - X j)) M hX_nn).mp hgapX i hi
+    rw [hri_eq] at hXi_z
+    have hms_ne : mu i * sinh R0 ≠ 0 := mul_ne_zero.real (mu i) (sinh R0) (by linarith) (by linarith)
+    obtain z | z := (mul_eq_zero.real (mu i * sinh R0) (1 - X i)).mp hXi_z
+    · exfalso; exact hms_ne z
+    · exact ⟨hri_eq, by linarith⟩
+
+-- ---------------------------------------------------------------- 10. Unified Reproducing-Kernel Projection & Mercer-Free Trace ----
+
+-- Unified discrete `sum_below` Cauchy–Schwarz step of Theorem E Step E4.2 (eq. 3.10), division-free & sqrt-free:
+--   covers BOTH κ = 0 (lhs_w = 1, rad = r, h0 = 1) and κ = -1 (lhs_w = cosh r, rad = sinh r, h0 = coth R0).
+--   With w_mid_i = h_ε^{-(n-1)} ≥ 0, h_inv_i = h_ε^{-1} ≥ 0 (so h_ε^{-n} = w_mid_i * h_inv_i, h_ε^{-(n+1)} = w_mid_i * h_inv_i^2),
+--   and unit radial gradient X_i^2 + d_i^2 = 1:
+--   radial first variation ⇒ (∑ ν_i lhs_w_i h_ε^{-n})^2 ≤ (∑ ν_i rad_i^2 h_ε^{-(n+1)}) * (∑ ν_i (h0^2 h_ε^{-(n-1)} + h_ε^{-(n+1)} g_i^2)).
++ hyperbolic_comparison.e4_sum_cauchy_schwarz
+    (M : ℕ) (nu lhs_w rad w_mid h_inv X d g : ℕ → ℝ) (h0 : ℝ)
+    (hnu : ∀ i < M, 0 ≤ nu i)
+    (hwm : ∀ i < M, 0 ≤ w_mid i)
+    (hu : ∀ i < M, X i ^ 2 + d i ^ 2 = 1)
+    (hA_nn : 0 ≤ ∑ i < M, nu i * lhs_w i * (w_mid i * h_inv i))
+    (hR : (∑ i < M, nu i * lhs_w i * (w_mid i * h_inv i)) ≤
+          ∑ i < M, nu i * rad i * (h0 * X i * (w_mid i * h_inv i) + d i * g i * (w_mid i * h_inv i * h_inv i))) :
+    (∑ i < M, nu i * lhs_w i * (w_mid i * h_inv i)) ^ 2 ≤
+    (∑ i < M, nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2)) *
+    (∑ i < M, nu i * (h0 ^ 2 * w_mid i + (w_mid i * h_inv i ^ 2) * (g i ^ 2)))
+  have hW_nn : ∀ i < M, 0 ≤ nu i * w_mid i
+    intro i hi
+    exact mul_nonneg.real (nu i) (w_mid i) (hnu i hi) (hwm i hi)
+  have hcs := sum_below.weighted_cauchy.real M
+      (fun i => nu i * w_mid i)
+      (fun i => rad i * h_inv i)
+      (fun i => h0 * X i + d i * g i * h_inv i)
+      hW_nn
+  have hcross : (∑ i < M, (nu i * w_mid i) * ((rad i * h_inv i) * (h0 * X i + d i * g i * h_inv i))) =
+      ∑ i < M, nu i * rad i * (h0 * X i * (w_mid i * h_inv i) + d i * g i * (w_mid i * h_inv i * h_inv i))
+    apply sum_below.congr; intro i hi; ring
+  have hF1 : (∑ i < M, (nu i * w_mid i) * ((rad i * h_inv i) * (rad i * h_inv i))) =
+      ∑ i < M, nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2)
+    apply sum_below.congr; intro i hi; ring
+  have hF2_le : (∑ i < M, (nu i * w_mid i) * ((h0 * X i + d i * g i * h_inv i) * (h0 * X i + d i * g i * h_inv i))) ≤
+      ∑ i < M, nu i * (h0 ^ 2 * w_mid i + (w_mid i * h_inv i ^ 2) * (g i ^ 2))
+    apply sum_le.real
+    intro i hi
+    have hpt : (h0 * X i + d i * g i * h_inv i) * (h0 * X i + d i * g i * h_inv i) ≤
+        h0 ^ 2 + (g i * h_inv i) ^ 2
+      have hsq : 0 ≤ (h0 * d i - X i * g i * h_inv i) ^ 2 := sq_nonneg.real _
+      have e : (X i ^ 2 + d i ^ 2) * (h0 ^ 2 + (g i * h_inv i) ^ 2) -
+          (h0 * X i + d i * g i * h_inv i) * (h0 * X i + d i * g i * h_inv i) =
+          (h0 * d i - X i * g i * h_inv i) ^ 2 := by ring
+      rw [hu i hi] at e
+      linarith
+    have hm := mul_le_mul_of_nonneg_left.real _ _ (nu i * w_mid i) hpt (hW_nn i hi)
+    have eR : (nu i * w_mid i) * (h0 ^ 2 + (g i * h_inv i) ^ 2) =
+        nu i * (h0 ^ 2 * w_mid i + (w_mid i * h_inv i ^ 2) * (g i ^ 2)) := by ring
+    linarith
+  have hF1_nn : 0 ≤ ∑ i < M, nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2)
+    apply sum_nonneg.real
+    intro i hi
+    have p1 := mul_nonneg.real (nu i * w_mid i) (rad i ^ 2) (hW_nn i hi) (sq_nonneg.real (rad i))
+    have p2 := mul_nonneg.real _ (h_inv i ^ 2) p1 (sq_nonneg.real (h_inv i))
+    have e : nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2) = (nu i * w_mid i) * (rad i ^ 2) * (h_inv i ^ 2) := by ring
+    linarith
+  have hcs' : (∑ i < M, nu i * rad i * (h0 * X i * (w_mid i * h_inv i) + d i * g i * (w_mid i * h_inv i * h_inv i))) ^ 2 ≤
+      (∑ i < M, nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2)) *
+      (∑ i < M, (nu i * w_mid i) * ((h0 * X i + d i * g i * h_inv i) * (h0 * X i + d i * g i * h_inv i)))
+    rw [← hcross, ← hF1]
+    exact hcs
+  have hsqA : (∑ i < M, nu i * lhs_w i * (w_mid i * h_inv i)) ^ 2 ≤
+      (∑ i < M, nu i * rad i * (h0 * X i * (w_mid i * h_inv i) + d i * g i * (w_mid i * h_inv i * h_inv i))) ^ 2 :=
+    pow_le_pow_left.real _ _ 2 hA_nn hR
+  have hprod := mul_le_mul_of_nonneg_left.real _ _ (∑ i < M, nu i * (rad i ^ 2) * (w_mid i * h_inv i ^ 2)) hF2_le hF1_nn
+  linarith
+
+-- Integrated `sum_below` δ-monotonicity transfer for Step E4.2 (CAT(-1), eq. 3.10 -> c_0):
++ hyperbolic_comparison.e4_sum_delta_monotonicity
+    (M : ℕ) (nu c c0 u wn : ℕ → ℝ) (F2 : ℝ)
+    (hnu : ∀ i < M, 0 ≤ nu i) (hwn : ∀ i < M, 0 ≤ wn i)
+    (hc : ∀ i < M, c i ≤ c0 i)
+    (hbase : (∑ i < M, nu i * c i * wn i) ^ 2 ≤ (∑ i < M, nu i * (c i ^ 2 - 1) * u i * wn i) * F2)
+    (hdom : ∀ i < M,
+      F2 * (c0 i - c i) * u i ≤ 2 * (F2 * c0 i * u i - (∑ j < M, nu j * c0 j * wn j))) :
+    (∑ i < M, nu i * c0 i * wn i) ^ 2 ≤ (∑ i < M, nu i * (c0 i ^ 2 - 1) * u i * wn i) * F2
+  set A := ∑ i < M, nu i * c i * wn i with hA
+  set A0 := ∑ i < M, nu i * c0 i * wn i with hA0
+  set F1 := ∑ i < M, nu i * (c i ^ 2 - 1) * u i * wn i with hF1
+  set F10 := ∑ i < M, nu i * (c0 i ^ 2 - 1) * u i * wn i with hF10
+  have hdiff : 2 * A0 * (A0 - A) ≤ F2 * (F10 - F1)
+    have hpt : ∀ i < M,
+        0 ≤ nu i * (F2 * ((c0 i ^ 2 - 1) * u i * wn i - (c i ^ 2 - 1) * u i * wn i) -
+                    2 * A0 * (c0 i - c i) * wn i)
+      intro i hi
+      have hrew : F2 * ((c0 i ^ 2 - 1) * u i * wn i - (c i ^ 2 - 1) * u i * wn i) -
+          2 * A0 * (c0 i - c i) * wn i =
+          (2 * (F2 * c0 i * u i - A0) - F2 * (c0 i - c i) * u i) * (c0 i - c i) * wn i := by ring
+      rw [hrew]
+      have hd_nn : 0 ≤ c0 i - c i := by linarith [hc i hi]
+      have hfac_nn : 0 ≤ 2 * (F2 * c0 i * u i - A0) - F2 * (c0 i - c i) * u i := by
+        have hd := hdom i hi
+        linarith
+      have p1 := mul_nonneg.real _ (c0 i - c i) hfac_nn hd_nn
+      have p2 := mul_nonneg.real _ (wn i) p1 (hwn i hi)
+      exact mul_nonneg.real (nu i) _ (hnu i hi) p2
+    have hsum := sum_nonneg.real _ M hpt
+    have hexp : (∑ i < M, nu i * (F2 * ((c0 i ^ 2 - 1) * u i * wn i - (c i ^ 2 - 1) * u i * wn i) -
+                  2 * A0 * (c0 i - c i) * wn i)) =
+        F2 * (F10 - F1) - 2 * A0 * (A0 - A)
+      have e1 : (∑ i < M, nu i * (F2 * ((c0 i ^ 2 - 1) * u i * wn i - (c i ^ 2 - 1) * u i * wn i) -
+                    2 * A0 * (c0 i - c i) * wn i)) =
+          (∑ i < M, F2 * (nu i * (c0 i ^ 2 - 1) * u i * wn i - nu i * (c i ^ 2 - 1) * u i * wn i)) -
+          (∑ i < M, (2 * A0) * (nu i * c0 i * wn i - nu i * c i * wn i))
+        rw [← sum_sub.real]
+        apply sum_below.congr; intro i hi; ring
+      rw [e1, sum_const_mul.real, sum_const_mul.real, sum_sub.real, sum_sub.real, ← hF10, ← hF1, ← hA0, ← hA]
+    linarith
+  have hbase' : A * A ≤ F1 * F2
+    have e : A ^ 2 = A * A := by ring
+    linarith
+  have hres := hyperbolic_comparison.quadratic_transfer_monotonicity F10 F1 F2 A0 A hbase' hdiff
+  have e : A0 ^ 2 = A0 * A0 := by ring
+  linarith
+
+-- Step E4.3: Antipodal sign reversal forces exact Reproducing-Kernel idempotence (RK) over arbitrary `sum_below`:
+--   from c * ∑_x ν_x ((G_{y,x} + G_{z,x})/2)^2 ≤ (1 + G_{y,z})/2, c * ∑_x ν_x G_{w,x}^2 = 1, and G_{y, z*} = -G_{y, z},
+--   conclude c * ∑_x ν_x G_{y,x} G_{z,x} = G_{y,z} for EVERY y, z < M!
++ hyperbolic_comparison.rk_antipode_symmetry
+    (M : ℕ) (c : ℝ) (nu : ℕ → ℝ) (G : ℕ → ℕ → ℝ) (ant : ℕ → ℕ)
+    (hnorm : ∀ w < M, c * (∑ x < M, nu x * (G w x * G w x)) = 1)
+    (hant_lt : ∀ z < M, ant z < M)
+    (hant_G : ∀ w < M, ∀ z < M, G w (ant z) = -G w z)
+    (hsym : ∀ y < M, ∀ z < M, G y z = G z y)
+    (heps2 : ∀ y < M, ∀ z < M,
+      c * (∑ x < M, nu x * (((G y x + G z x) / 2) * ((G y x + G z x) / 2))) ≤ (1 + G y z) / 2) :
+    ∀ y < M, ∀ z < M, c * (∑ x < M, nu x * (G y x * G z x)) = G y z
+  have hle : ∀ y < M, ∀ z < M, c * (∑ x < M, nu x * (G y x * G z x)) ≤ G y z
+    intro y hy z hz
+    have h1 := heps2 y hy z hz
+    have hexp : (∑ x < M, nu x * (((G y x + G z x) / 2) * ((G y x + G z x) / 2))) =
+        (1 / 4) * (∑ x < M, nu x * (G y x * G y x)) +
+        (1 / 2) * (∑ x < M, nu x * (G y x * G z x)) +
+        (1 / 4) * (∑ x < M, nu x * (G z x * G z x))
+      rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_const_mul.real, ← sum_add.real, ← sum_add.real]
+      apply sum_below.congr; intro x hx; ring
+    rw [hexp] at h1
+    have hny := hnorm y hy
+    have hnz := hnorm z hz
+    linarith
+  intro y hy z hz
+  have hupper := hle y hy z hz
+  have hrev := hle y hy (ant z) (hant_lt z hz)
+  have hneg_sum : (∑ x < M, nu x * (G y x * G (ant z) x)) = -(∑ x < M, nu x * (G y x * G z x))
+    have e1 : (∑ x < M, nu x * (G y x * G (ant z) x)) = ∑ x < M, (-1 : ℝ) * (nu x * (G y x * G z x))
+      apply sum_below.congr
+      intro x hx
+      rw [hsym (ant z) (hant_lt z hz) x hx, hant_G x hx z hz, hsym x hx z hz]
+      ring
+    rw [e1, sum_const_mul.real]
+    ring
+  rw [hneg_sum, hant_G y hy z hz] at hrev
+  linarith
+
+-- Integral operator (T_G f)(y) = c * ∑_{x < M} ν_x G_{y, x} f_x and exact idempotence T_G^2 = T_G from (RK):
+-> hyperbolic_comparison.rk_op (M : ℕ) (c : ℝ) (nu : ℕ → ℝ) (G : ℕ → ℕ → ℝ) (f : ℕ → ℝ) (y : ℕ) : ℝ :=
+  c * ∑ x < M, nu x * G y x * f x
+
++ hyperbolic_comparison.rk_operator_idempotent
+    (M : ℕ) (c : ℝ) (nu : ℕ → ℝ) (G : ℕ → ℕ → ℝ)
+    (hrk : ∀ y < M, ∀ x < M, c * (∑ w < M, nu w * (G y w * G w x)) = G y x)
+    (f : ℕ → ℝ) (y : ℕ) (hy : y < M) :
+    hyperbolic_comparison.rk_op M c nu G (hyperbolic_comparison.rk_op M c nu G f) y =
+    hyperbolic_comparison.rk_op M c nu G f y
+  unfold hyperbolic_comparison.rk_op
+  have hexp : c * (∑ w < M, nu w * G y w * (c * (∑ x < M, nu x * G w x * f x))) =
+      c * (∑ w < M, (∑ x < M, c * nu w * G y w * (nu x * G w x * f x)))
+    have e : (∑ w < M, nu w * G y w * (c * (∑ x < M, nu x * G w x * f x))) =
+        ∑ w < M, ∑ x < M, c * nu w * G y w * (nu x * G w x * f x)
+      apply sum_below.congr
+      intro w hw
+      have h1 : nu w * G y w * (c * (∑ x < M, nu x * G w x * f x)) =
+          (c * nu w * G y w) * (∑ x < M, nu x * G w x * f x) := by ring
+      rw [h1, ← sum_const_mul.real]
+    rw [e]
+  rw [hexp, sum_below.swap.real]
+  have hinner : (∑ x < M, ∑ w < M, c * nu w * G y w * (nu x * G w x * f x)) =
+      ∑ x < M, nu x * G y x * f x
+    apply sum_below.congr
+    intro x hx
+    have e1 : (∑ w < M, c * nu w * G y w * (nu x * G w x * f x)) =
+        (nu x * f x) * (c * (∑ w < M, nu w * (G y w * G w x)))
+      rw [← sum_const_mul.real, ← sum_const_mul.real]
+      apply sum_below.congr; intro w hw; ring
+    rw [e1, hrk y hy x hx]
+    ring
+  rw [hinner]
+
+-- MERCER-FREE 3-LINE TRACE & RANK THEOREM (Theorem E Step E4.3, 100% Zero Custom Axioms):
+--   For ANY finite probability space (M, ν) (∑ ν = 1), ANY scaling c (in Theorem E: c = n + 1),
+--   and ANY rank-N orthonormal basis {e_0, ..., e_{N-1}} for <f, g>_V = c * ∑ ν_y f_y g_y
+--   whose reproducing kernel G(y, z) = ∑_{j < N} e_j(y) e_j(z) satisfies unit diagonal G(y, y) = 1:
+--     (1) Exact reproducing kernel (RK): c * ∑_x ν_x G(y, x) G(z, x) = G(y, z);
+--     (2) Operator trace tr(T_G) = c * ∑_y ν_y G(y, y) = c;
+--     (3) Frobenius trace tr(T_G^2) = c^2 * ∑_y ∑_z ν_y ν_z G(y, z)^2 = c;
+--     (4) Exact rank N = c (so for c = n + 1, N = n + 1 as a natural number!).
++ hyperbolic_comparison.rk_mercer_free_trace_rank
+    (M N : ℕ) (c : ℝ) (nu : ℕ → ℝ) (e : ℕ → ℕ → ℝ)
+    (hprob : (∑ y < M, nu y) = 1)
+    (horth : ∀ j < N, ∀ k < N, c * (∑ y < M, nu y * (e j y * e k y)) = if j = k then 1 else 0)
+    (hdiag : ∀ y < M, (∑ j < N, e j y * e j y) = 1) :
+    (∀ y < M, ∀ z < M,
+      c * (∑ x < M, nu x * ((∑ j < N, e j y * e j x) * (∑ k < N, e k z * e k x))) =
+        ∑ j < N, e j y * e j z) ∧
+    (c * (∑ y < M, nu y * (∑ j < N, e j y * e j y)) = c) ∧
+    (c * c * (∑ y < M, ∑ z < M, nu y * nu z * ((∑ j < N, e j y * e j z) ^ 2)) = c) ∧
+    ((N : ℝ) = c)
+  -- (1) Exact reproducing kernel (RK):
+  have hrk : ∀ y < M, ∀ z < M,
+      c * (∑ x < M, nu x * ((∑ j < N, e j y * e j x) * (∑ k < N, e k z * e k x))) =
+      ∑ j < N, e j y * e j z
+    intro y hy z hz
+    have hexp : c * (∑ x < M, nu x * ((∑ j < N, e j y * e j x) * (∑ k < N, e k z * e k x))) =
+        ∑ x < M, ∑ j < N, ∑ k < N, c * nu x * (e j y * e j x) * (e k z * e k x)
+      rw [← sum_const_mul.real]
+      apply sum_below.congr
+      intro x hx
+      have h1 : (∑ j < N, e j y * e j x) * (∑ k < N, e k z * e k x) =
+          ∑ j < N, ∑ k < N, (e j y * e j x) * (e k z * e k x)
+        rw [← sum_mul_const.real]
+        apply sum_below.congr; intro j hj; rw [← sum_const_mul.real]
+      rw [h1, ← sum_const_mul.real, ← sum_const_mul.real]
+      apply sum_below.congr
+      intro j hj
+      rw [← sum_const_mul.real, ← sum_const_mul.real]
+      apply sum_below.congr; intro k hk; ring
+    rw [hexp, sum_below.swap.real]
+    have hsw2 : (∑ j < N, ∑ x < M, ∑ k < N, c * nu x * (e j y * e j x) * (e k z * e k x)) =
+        ∑ j < N, ∑ k < N, ∑ x < M, c * nu x * (e j y * e j x) * (e k z * e k x)
+      apply sum_below.congr
+      intro j hj
+      exact sum_below.swap.real _ M N
+    rw [hsw2]
+    apply sum_below.congr
+    intro j hj
+    have hcollapse : (∑ k < N, ∑ x < M, c * nu x * (e j y * e j x) * (e k z * e k x)) =
+        ∑ k < N, (e j y * e k z) * (if k = j then 1 else 0)
+      apply sum_below.congr
+      intro k hk
+      have hfac : (∑ x < M, c * nu x * (e j y * e j x) * (e k z * e k x)) =
+          (e j y * e k z) * (c * (∑ x < M, nu x * (e k x * e j x)))
+        rw [← sum_const_mul.real, ← sum_const_mul.real]
+        apply sum_below.congr; intro x hx; ring
+      rw [hfac, horth k hk j hj]
+    rw [hcollapse]
+    exact sum_below.single.real (fun k => e j y * e k z) N j hj
+  -- (2) Operator trace tr(T_G) = c:
+  have htr : c * (∑ y < M, nu y * (∑ j < N, e j y * e j y)) = c
+    have h1 : (∑ y < M, nu y * (∑ j < N, e j y * e j y)) = ∑ y < M, nu y
+      apply sum_below.congr; intro y hy; rw [hdiag y hy]; ring
+    rw [h1, hprob]; ring
+  -- (3) Frobenius trace tr(T_G^2) = c (using (RK) and tr(T_G) = c):
+  have hfrob : c * c * (∑ y < M, ∑ z < M, nu y * nu z * ((∑ j < N, e j y * e j z) ^ 2)) = c
+    have h1 : c * c * (∑ y < M, ∑ z < M, nu y * nu z * ((∑ j < N, e j y * e j z) ^ 2)) =
+        c * (∑ y < M, nu y * (c * (∑ z < M, nu z * ((∑ j < N, e j y * e j z) * (∑ k < N, e k y * e k z)))))
+      rw [← sum_const_mul.real, ← sum_const_mul.real]
+      apply sum_below.congr
+      intro y hy
+      rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_const_mul.real, ← sum_const_mul.real]
+      apply sum_below.congr; intro z hz; ring
+    have h2 : (∑ y < M, nu y * (c * (∑ z < M, nu z * ((∑ j < N, e j y * e j z) * (∑ k < N, e k y * e k z))))) =
+        ∑ y < M, nu y * (∑ j < N, e j y * e j y)
+      apply sum_below.congr
+      intro y hy
+      rw [hrk y hy y hy]
+    rw [h1, h2, htr]
+  -- (4) Mercer-free 3-line rank proof: N = ∑_{j<N} 1 = ∑_{j<N} c ∑_y ν_y e_j(y)^2 = c ∑_y ν_y (∑_{j<N} e_j(y)^2) = c!
+  have hrank : (N : ℝ) = c
+    have h1 : (N : ℝ) = ∑ j < N, (1 : ℝ)
+      rw [sum_const.real]; ring
+    have h2 : (∑ j < N, (1 : ℝ)) = ∑ j < N, c * (∑ y < M, nu y * (e j y * e j y))
+      apply sum_below.congr
+      intro j hj
+      have hj1 := horth j hj j hj
+      simp at hj1
+      exact hj1.symm
+    have h3 : (∑ j < N, c * (∑ y < M, nu y * (e j y * e j y))) =
+        c * (∑ j < N, ∑ y < M, nu y * (e j y * e j y))
+      rw [← sum_const_mul.real]
+    have h4 : (∑ y < M, ∑ j < N, nu y * (e j y * e j y)) =
+        ∑ y < M, nu y * (∑ j < N, e j y * e j y)
+      apply sum_below.congr; intro y hy; rw [sum_const_mul.real]
+    rw [h1, h2, h3, sum_below.swap.real, h4, htr]
+  exact ⟨hrk, htr, hfrob, hrank⟩
+
++ hyperbolic_comparison.rk_mercer_free_rank_nat
+    (M N n : ℕ) (nu : ℕ → ℝ) (e : ℕ → ℕ → ℝ)
+    (hprob : (∑ y < M, nu y) = 1)
+    (horth : ∀ j < N, ∀ k < N, ((n + 1 : ℕ) : ℝ) * (∑ y < M, nu y * (e j y * e k y)) = if j = k then 1 else 0)
+    (hdiag : ∀ y < M, (∑ j < N, e j y * e j y) = 1) :
+    N = n + 1
+  have h := (hyperbolic_comparison.rk_mercer_free_trace_rank M N ((n + 1 : ℕ) : ℝ) nu e hprob horth hdiag).2.2.2
+  exact (cast_inj.real N (n + 1)).mp h
+
+-- Finite-spectrum Frobenius projection defect: ∑ (λ_j^2 - λ_j)^2 = 0 ↔ ∀ j < r, λ_j = 0 ∨ λ_j = 1.
++ hyperbolic_comparison.sum_idempotent_defect_zero_iff (r : ℕ) (lam : ℕ → ℝ) :
+    (∑ j < r, (lam j ^ 2 - lam j) ^ 2) = 0 ↔ ∀ j < r, lam j = 0 ∨ lam j = 1
+  have hnn : ∀ j < r, 0 ≤ (lam j ^ 2 - lam j) ^ 2 := by intro j hj; exact sq_nonneg.real _
+  constructor
+  · intro hz j hj
+    have hsq := (sum_below.eq_zero_iff.real (fun j => (lam j ^ 2 - lam j) ^ 2) r hnn).mp hz j hj
+    have h0 : lam j ^ 2 - lam j = 0 := pow_eq_zero.real (lam j ^ 2 - lam j) 2 hsq
+    have hfac : lam j * (lam j - 1) = 0 := by linarith
+    obtain z | z := (mul_eq_zero.real (lam j) (lam j - 1)).mp hfac
+    · left; exact z
+    · right; linarith
+  · intro hall
+    apply sum_below.eq_zero.real
+    intro j hj
+    obtain z | z := hall j hj
+    · rw [z]; ring
+    · rw [z]; ring
+
+-- ---------------------------------------------------------------- 11. Model-Triangle Rigidity, Variance Sandwiches & Bonus Uniqueness ----
+
+-- Lemma 3.2 interior intersection sandwich: forces d(y, m_1) = dbar(y, m) and d(m_1, p) = dbar(m, p).
++ hyperbolic_comparison.model_triangle_interior_sandwich
+    (d_ym1 d_m1p dbar_ym dbar_mp dbar_yp : ℝ)
+    (h1 : d_ym1 ≤ dbar_ym) (h2 : d_m1p ≤ dbar_mp)
+    (htri : dbar_yp ≤ d_ym1 + d_m1p) (hseg : dbar_yp = dbar_ym + dbar_mp) :
+    d_ym1 = dbar_ym ∧ d_m1p = dbar_mp
+  exact ⟨by linarith, by linarith⟩
+
+-- Lemma 3.2 Alexandrov angle-sum sandwich: forces tilde_angle(q, p) ≥ bar_angle(q, p).
++ hyperbolic_comparison.model_triangle_angle_sandwich
+    (ang_qp ang_px tilde_qp bar_qp bar_px : ℝ)
+    (htri : pi ≤ ang_qp + ang_px) (hc1 : ang_qp ≤ tilde_qp) (hc2 : ang_px ≤ bar_px)
+    (hsup : bar_qp + bar_px = pi) :
+    bar_qp ≤ tilde_qp
+  linarith
+
+-- Lemma 3.2 cosine-law rigidity in CAT(0) (R^2):
++ hyperbolic_comparison.model_triangle_rigidity_cat0
+    (d dbar a b cos_t cos_b : ℝ)
+    (hd : 0 ≤ d) (hdbar : 0 ≤ dbar) (ha : 0 < a) (hb : 0 < b)
+    (hcat : d ≤ dbar)
+    (hlaw_t : d ^ 2 = a ^ 2 + b ^ 2 - 2 * a * b * cos_t)
+    (hlaw_b : dbar ^ 2 = a ^ 2 + b ^ 2 - 2 * a * b * cos_b)
+    (hcos : cos_t ≤ cos_b) :
+    d = dbar
+  have h2ab : 0 ≤ 2 * a * b := by nlinarith
+  have hmul := mul_le_mul_of_nonneg_left.real cos_t cos_b (2 * a * b) hcos h2ab
+  have hge2 : dbar ^ 2 ≤ d ^ 2 := by linarith
+  have hge : dbar ≤ d := pow_le_pow_cancel.real dbar d 2 (by omega) hd hge2
+  linarith
+
+-- Lemma 3.2 cosine-law rigidity in CAT(-1) (H^2):
++ hyperbolic_comparison.model_triangle_rigidity_cat_neg1
+    (d dbar a b cos_t cos_b : ℝ)
+    (hd : 0 ≤ d) (hdbar : 0 ≤ dbar) (ha : 0 < a) (hb : 0 < b)
+    (hcat : d ≤ dbar)
+    (hlaw_t : cosh d = cosh a * cosh b - sinh a * sinh b * cos_t)
+    (hlaw_b : cosh dbar = cosh a * cosh b - sinh a * sinh b * cos_b)
+    (hcos : cos_t ≤ cos_b) :
+    d = dbar
+  have hsa : 0 < sinh a := (sinh_pos_iff a).mpr ha
+  have hsb : 0 < sinh b := (sinh_pos_iff b).mpr hb
+  have hsab : 0 ≤ sinh a * sinh b := mul_nonneg.real (sinh a) (sinh b) (by linarith) (by linarith)
+  have hmul := mul_le_mul_of_nonneg_left.real cos_t cos_b (sinh a * sinh b) hcos hsab
+  have hge_c : cosh dbar ≤ cosh d := by linarith
+  by_contra hne
+  have hlt : d < dbar := by linarith
+  linarith [hyperbolic_comparison.cosh_strict_mono_nonneg d dbar hd hlt]
+
+-- Step E2.3 Variance Sandwich (CAT(0), R_0 = 1) over arbitrary `sum_below`:
+--   forces exact Euclidean comparison-triangle distance along [o, y] for every support point!
++ hyperbolic_comparison.sum_variance_sandwich_cat0
+    (M : ℕ) (mu do dy dot : ℕ → ℝ) (t : ℝ)
+    (hmu : ∀ i < M, 0 ≤ mu i)
+    (hvar : (∑ i < M, mu i * do i ^ 2) + (∑ i < M, mu i) * t ^ 2 ≤ ∑ i < M, mu i * dot i ^ 2)
+    (hIy : (∑ i < M, mu i * dy i ^ 2) = (∑ i < M, mu i * do i ^ 2) + (∑ i < M, mu i))
+    (hcat : ∀ i < M, dot i ^ 2 ≤ (1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t)) :
+    ∀ i < M, 0 < mu i → dot i ^ 2 = (1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t)
+  have hnn : ∀ i < M, 0 ≤ mu i * ((1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t) - dot i ^ 2)
+    intro i hi
+    exact mul_nonneg.real (mu i) _ (hmu i hi) (by linarith [hcat i hi])
+  have hsum_eq : (∑ i < M, mu i * ((1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t) - dot i ^ 2)) =
+      (1 - t) * (∑ i < M, mu i * do i ^ 2) + t * (∑ i < M, mu i * dy i ^ 2) -
+      t * (1 - t) * (∑ i < M, mu i) - (∑ i < M, mu i * dot i ^ 2)
+    rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_const_mul.real,
+        ← sum_add.real, ← sum_sub.real, ← sum_sub.real]
+    apply sum_below.congr; intro i hi; ring
+  have hsum_nn := sum_nonneg.real _ M hnn
+  have hsum_le0 : (∑ i < M, mu i * ((1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t) - dot i ^ 2)) ≤ 0
+    rw [hsum_eq, hIy]
+    have e : (1 - t) * (∑ i < M, mu i * do i ^ 2) + t * ((∑ i < M, mu i * do i ^ 2) + (∑ i < M, mu i)) -
+        t * (1 - t) * (∑ i < M, mu i) = (∑ i < M, mu i * do i ^ 2) + (∑ i < M, mu i) * t ^ 2 := by ring
+    linarith
+  have hzero : (∑ i < M, mu i * ((1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t) - dot i ^ 2)) = 0 := by linarith
+  intro i hi hmui
+  have hiz := (sum_below.eq_zero_iff.real
+      (fun i => mu i * ((1 - t) * do i ^ 2 + t * dy i ^ 2 - t * (1 - t) - dot i ^ 2)) M hnn).mp hzero i hi
+  obtain z | z := (mul_eq_zero.real (mu i) _).mp hiz
+  · exfalso; linarith
+  · linarith
+
+-- Step E2.3 Variance Sandwich (CAT(-1)) over arbitrary `sum_below`:
+--   uses sinh(R0 - t) + sinh(t) * cosh(R0) = sinh(R0) * cosh(t) to force exact H^2 comparison-triangle distance!
++ hyperbolic_comparison.sum_variance_sandwich_cat_neg1
+    (M : ℕ) (mu do dy dot : ℕ → ℝ) (R0 t : ℝ)
+    (hR0 : 0 < R0)
+    (hmu : ∀ i < M, 0 ≤ mu i)
+    (hvar : (∑ i < M, mu i * cosh (do i)) * cosh t ≤ ∑ i < M, mu i * cosh (dot i))
+    (hIy : (∑ i < M, mu i * cosh (dy i)) = (∑ i < M, mu i * cosh (do i)) * cosh R0)
+    (hcat : ∀ i < M,
+      sinh R0 * cosh (dot i) ≤ sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i)) :
+    ∀ i < M, 0 < mu i →
+      sinh R0 * cosh (dot i) = sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i)
+  have hS0 : 0 < sinh R0 := (sinh_pos_iff R0).mpr hR0
+  have hid_trig : sinh (R0 - t) + sinh t * cosh R0 = sinh R0 * cosh t
+    rw [hyperbolic_comparison.sinh_sub]
+    ring
+  have hnn : ∀ i < M, 0 ≤ mu i * (sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i) - sinh R0 * cosh (dot i))
+    intro i hi
+    exact mul_nonneg.real (mu i) _ (hmu i hi) (by linarith [hcat i hi])
+  have hsum_eq : (∑ i < M, mu i * (sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i) - sinh R0 * cosh (dot i))) =
+      sinh (R0 - t) * (∑ i < M, mu i * cosh (do i)) + sinh t * (∑ i < M, mu i * cosh (dy i)) -
+      sinh R0 * (∑ i < M, mu i * cosh (dot i))
+    rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_const_mul.real, ← sum_add.real, ← sum_sub.real]
+    apply sum_below.congr; intro i hi; ring
+  have hsum_nn := sum_nonneg.real _ M hnn
+  have hsum_le0 : (∑ i < M, mu i * (sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i) - sinh R0 * cosh (dot i))) ≤ 0
+    rw [hsum_eq, hIy]
+    have e1 : sinh (R0 - t) * (∑ i < M, mu i * cosh (do i)) +
+        sinh t * ((∑ i < M, mu i * cosh (do i)) * cosh R0) =
+        (sinh (R0 - t) + sinh t * cosh R0) * (∑ i < M, mu i * cosh (do i)) := by ring
+    rw [e1, hid_trig]
+    have hmul := mul_le_mul_of_nonneg_left.real _ _ (sinh R0) hvar (by linarith)
+    linarith
+  have hzero : (∑ i < M, mu i * (sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i) - sinh R0 * cosh (dot i))) = 0 := by linarith
+  intro i hi hmui
+  have hiz := (sum_below.eq_zero_iff.real
+      (fun i => mu i * (sinh (R0 - t) * cosh (do i) + sinh t * cosh (dy i) - sinh R0 * cosh (dot i))) M hnn).mp hzero i hi
+  obtain z | z := (mul_eq_zero.real (mu i) _).mp hiz
+  · exfalso; linarith
+  · linarith
+
+-- Step E3: cos(pi - theta) = -cos(theta) proved zero-axiom from `real.sat` (`sin_pi_half`, `cos_add`, `sin_sq_add_cos_sq`):
++ hyperbolic_comparison.cos_pi_sub (theta : ℝ) : cos (pi - theta) = -cos theta
+  have hc_half : cos (pi / 2) = 0
+    have h1 := sin_sq_add_cos_sq (pi / 2)
+    rw [sin_pi_half] at h1
+    have h2 : cos (pi / 2) ^ 2 = 0 := by
+      have e : cos (pi / 2) ^ 2 = cos (pi / 2) * cos (pi / 2) := by ring
+      linarith
+    exact pow_eq_zero.real (cos (pi / 2)) 2 h2
+  have hpi : pi = pi / 2 + pi / 2 := by ring
+  have hcos_pi : cos pi = -1
+    have h := cos_add (pi / 2) (pi / 2)
+    rw [← hpi, hc_half, sin_pi_half] at h
+    linarith
+  have hsin_pi : sin pi = 0
+    have h := sin_add (pi / 2) (pi / 2)
+    rw [← hpi, hc_half, sin_pi_half] at h
+    linarith
+  have hneg_c : cos (-theta) = cos theta
+    have h := cos_add theta (-theta)
+    have h0 : theta + (-theta) = 0 := by ring
+    rw [h0, cos_zero] at h
+    have hs := sin_add theta (-theta)
+    rw [h0, sin_zero] at hs
+    have hsc := sin_sq_add_cos_sq theta
+    linear_combination (-cos (-theta)) * hsc - cos theta * h - sin theta * hs
+  have esub : pi - theta = pi + (-theta) := by ring
+  rw [esub, cos_add, hcos_pi, hsin_pi, hneg_c]
+  ring
+
+-- Step E3: Unique antipode angle sum & cosine sign reversal over arbitrary `sum_below`:
++ hyperbolic_comparison.sum_unique_antipode
+    (M : ℕ) (nu : ℕ → ℝ) (dy dys : ℕ → ℝ)
+    (hnu : ∀ x < M, 0 ≤ nu x)
+    (hprob : (∑ x < M, nu x) = 1)
+    (htri : ∀ x < M, pi ≤ dy x + dys x)
+    (hmy : (∑ x < M, nu x * dy x) = pi / 2)
+    (hmys : (∑ x < M, nu x * dys x) = pi / 2) :
+    ∀ x < M, 0 < nu x → dy x + dys x = pi ∧ cos (dys x) = -cos (dy x)
+  have hnn : ∀ x < M, 0 ≤ nu x * (dy x + dys x - pi)
+    intro x hx
+    exact mul_nonneg.real (nu x) _ (hnu x hx) (by linarith [htri x hx])
+  have hzero : (∑ x < M, nu x * (dy x + dys x - pi)) = 0
+    have e : (∑ x < M, nu x * (dy x + dys x - pi)) =
+        (∑ x < M, nu x * dy x) + (∑ x < M, nu x * dys x) - pi * (∑ x < M, nu x)
+      rw [← sum_const_mul.real, ← sum_add.real, ← sum_sub.real]
+      apply sum_below.congr; intro x hx; ring
+    rw [e, hmy, hmys, hprob]
+    ring
+  intro x hx hnux
+  have hxz := (sum_below.eq_zero_iff.real (fun x => nu x * (dy x + dys x - pi)) M hnn).mp hzero x hx
+  obtain z | z := (mul_eq_zero.real (nu x) (dy x + dys x - pi)).mp hxz
+  · exfalso; linarith
+  · have hsum : dy x + dys x = pi := by linarith
+    have heq : dys x = pi - dy x := by linarith
+    rw [heq]
+    exact ⟨by linarith, hyperbolic_comparison.cos_pi_sub (dy x)⟩
+
+-- Bonus Theorem (κ = -1): Chart-level mass saturation forces u = 0 and |Du| = 0 on EVERY positive-weight chart!
++ hyperbolic_comparison.bonus_cat_neg1_mass_saturation
+    (M d : ℕ) (hd : 1 ≤ d) (w u X : ℕ → ℝ)
+    (hw : ∀ i < M, 0 ≤ w i) (hu : ∀ i < M, 0 ≤ u i)
+    (hX0 : ∀ i < M, 0 ≤ X i) (hX1 : ∀ i < M, X i ≤ 1)
+    (hsat : (∑ i < M, w i) ≤ ∑ i < M, w i * (X i / (cosh (u i) ^ d))) :
+    ∀ i < M, 0 < w i → u i = 0 ∧ X i = 1
+  have hterm_le : ∀ i < M, X i / (cosh (u i) ^ d) ≤ 1
+    intro i hi
+    have hc1 := one_le_cosh (u i)
+    have hcd : 1 ≤ cosh (u i) ^ d := one_le_pow.real (cosh (u i)) d hc1
+    exact (div_le_iff.real (X i) 1 (cosh (u i) ^ d) (by linarith)).mpr (by linarith [hX1 i hi])
+  have hnn : ∀ i < M, 0 ≤ w i * (1 - X i / (cosh (u i) ^ d))
+    intro i hi
+    exact mul_nonneg.real (w i) _ (hw i hi) (by linarith [hterm_le i hi])
+  have hzero : (∑ i < M, w i * (1 - X i / (cosh (u i) ^ d))) = 0
+    have e : (∑ i < M, w i * (1 - X i / (cosh (u i) ^ d))) =
+        (∑ i < M, w i) - (∑ i < M, w i * (X i / (cosh (u i) ^ d)))
+      rw [← sum_sub.real]; apply sum_below.congr; intro i hi; ring
+    have hge := sum_nonneg.real _ M hnn
+    linarith
+  intro i hi hwi
+  have hiz := (sum_below.eq_zero_iff.real (fun i => w i * (1 - X i / (cosh (u i) ^ d))) M hnn).mp hzero i hi
+  obtain z | z := (mul_eq_zero.real (w i) _).mp hiz
+  · exfalso; linarith
+  · have hq : X i / (cosh (u i) ^ d) = 1 := by linarith
+    have hc1 := one_le_cosh (u i)
+    have hcd : 1 ≤ cosh (u i) ^ d := one_le_pow.real (cosh (u i)) d hc1
+    have hXe1 := (div_eq_iff.real (X i) 1 (cosh (u i) ^ d) (by linarith)).mp hq
+    have hXe : X i = cosh (u i) ^ d := by linarith
+    have hXeq : X i = 1 := by linarith [hX1 i hi]
+    have hcd1 : cosh (u i) ^ d = 1 := by linarith
+    have hceq : cosh (u i) = 1
+      have h1pow : ∀ m : ℕ, (1 : ℝ) ^ m = 1
+        intro m
+        induction m with k ih
+        · simp
+        · rw [succ_eq_add_one.nat, pow_succ.real, ih]; ring
+      have h1 : cosh (u i) ^ d = (1 : ℝ) ^ d := by rw [hcd1, h1pow d]
+      exact pow_eq_cancel.real (cosh (u i)) 1 d hd (by linarith) (by linarith) h1
+    exact ⟨(hyperbolic_comparison.cosh_eq_one_iff (u i)).mp hceq, hXeq⟩
+
+-- Bonus Theorem (κ = 0): Chart-level mass saturation + constant orientation + bounded tanh(u) Stokes test
+--   forces u = 0, |Du| = 0, AND ε_0 θ_i det D(π̃ ∘ φ_i) = |θ_i| J_i on EVERY positive-weight chart!
++ hyperbolic_comparison.bonus_cat0_tanh_stokes_vanishing
+    (M : ℕ) (eps0 : ℝ) (theta J det u X : ℕ → ℝ)
+    (heps : eps0 ^ 2 = 1)
+    (hJ : ∀ i < M, 0 ≤ J i) (hu : ∀ i < M, 0 ≤ u i)
+    (hX0 : ∀ i < M, 0 ≤ X i) (hX1 : ∀ i < M, X i ≤ 1)
+    (hdet : ∀ i < M, |det i| ≤ J i)
+    (hmass : (∑ i < M, |theta i| * J i) ≤ ∑ i < M, |theta i| * J i * X i)
+    (horient : (∑ i < M, |theta i| * J i) = ∑ i < M, eps0 * theta i * det i)
+    (hstokes : (∑ i < M, theta i * hyperbolic_comparison.tanh (u i) * det i) = 0) :
+    ∀ i < M, 0 < |theta i| * J i → u i = 0 ∧ X i = 1 ∧ eps0 * theta i * det i = |theta i| * J i
+  -- Step 1: X_i = 1 on every positive-weight chart
+  have hX_nn : ∀ i < M, 0 ≤ |theta i| * J i * (1 - X i)
+    intro i hi
+    have hw := mul_nonneg.real (|theta i|) (J i) (abs_nonneg.real _) (hJ i hi)
+    exact mul_nonneg.real (|theta i| * J i) (1 - X i) hw (by linarith [hX1 i hi])
+  have hX_zero : (∑ i < M, |theta i| * J i * (1 - X i)) = 0
+    have e : (∑ i < M, |theta i| * J i * (1 - X i)) =
+        (∑ i < M, |theta i| * J i) - (∑ i < M, |theta i| * J i * X i)
+      rw [← sum_sub.real]; apply sum_below.congr; intro i hi; ring
+    have hge := sum_nonneg.real _ M hX_nn
+    linarith
+  -- Step 2: Orientation alignment eps0 * theta i * det i = |theta i| * J i for all i < M
+  have heps_abs : |eps0| = 1
+    have h := sq_abs.real eps0
+    rw [heps] at h
+    exact pow_eq_cancel.real (|eps0|) 1 2 (by omega) (abs_nonneg.real eps0) (by linarith) (by linarith)
+  have hor_le : ∀ i < M, eps0 * theta i * det i ≤ |theta i| * J i
+    intro i hi
+    have h1 := le_abs_self.real (eps0 * theta i * det i)
+    have h2 : |eps0 * theta i * det i| = |theta i| * |det i|
+      rw [abs_mul.real (eps0 * theta i) (det i), abs_mul.real eps0 (theta i), heps_abs]
+      ring
+    have h3 := mul_le_mul_of_nonneg_left.real (|det i|) (J i) (|theta i|) (hdet i hi) (abs_nonneg.real _)
+    linarith
+  have hor_nn : ∀ i < M, 0 ≤ |theta i| * J i - eps0 * theta i * det i
+    intro i hi; linarith [hor_le i hi]
+  have hor_zero : (∑ i < M, (|theta i| * J i - eps0 * theta i * det i)) = 0
+    rw [sum_sub.real]; linarith
+  have hor_eq : ∀ i < M, eps0 * theta i * det i = |theta i| * J i
+    intro i hi
+    have hz := (sum_below.eq_zero_iff.real (fun i => |theta i| * J i - eps0 * theta i * det i) M hor_nn).mp hor_zero i hi
+    linarith
+  -- Step 3: Multiply Stokes by eps0: 0 = ∑ eps0 * theta_i * tanh(u_i) * det_i = ∑ tanh(u_i) * |theta_i| * J_i!
+  have hstokes_pos : (∑ i < M, hyperbolic_comparison.tanh (u i) * (|theta i| * J i)) = 0
+    have h1 : (∑ i < M, hyperbolic_comparison.tanh (u i) * (|theta i| * J i)) =
+        eps0 * (∑ i < M, theta i * hyperbolic_comparison.tanh (u i) * det i)
+      rw [← sum_const_mul.real]
+      apply sum_below.congr
+      intro i hi
+      rw [← hor_eq i hi]
+      ring
+    rw [h1, hstokes]; ring
+  have htanh_nn : ∀ i < M, 0 ≤ hyperbolic_comparison.tanh (u i) * (|theta i| * J i)
+    intro i hi
+    exact mul_nonneg.real (hyperbolic_comparison.tanh (u i)) (|theta i| * J i)
+        (hyperbolic_comparison.tanh_nonneg (u i) (hu i hi))
+        (mul_nonneg.real (|theta i|) (J i) (abs_nonneg.real (theta i)) (hJ i hi))
+  intro i hi hwi
+  have hXi_z := (sum_below.eq_zero_iff.real (fun i => |theta i| * J i * (1 - X i)) M hX_nn).mp hX_zero i hi
+  have hXi : X i = 1
+    obtain z | z := (mul_eq_zero.real (|theta i| * J i) (1 - X i)).mp hXi_z
+    · exfalso; linarith
+    · linarith
+  have hti_z := (sum_below.eq_zero_iff.real (fun i => hyperbolic_comparison.tanh (u i) * (|theta i| * J i)) M htanh_nn).mp hstokes_pos i hi
+  have hui : u i = 0
+    obtain z | z := (mul_eq_zero.real (hyperbolic_comparison.tanh (u i)) (|theta i| * J i)).mp hti_z
+    · by_contra hne
+      have hup : 0 < u i := by
+        have h0 := hu i hi; linarith
+      have htp := (hyperbolic_comparison.tanh_pos_iff (u i)).mpr hup
+      linarith
+    · exfalso; linarith
+  exact ⟨hui, hXi, hor_eq i hi⟩
+
+-- ---------------------------------------------------------------- 12. Smooth Cartan–Hadamard & Sobolev Transfer Cores ----
+
+-- Lemma 1.2 (Sobolev Transfer): small-set replacement constant C = K_n * 2^{(n+1)/n} / c_0 without rescaling.
++ hyperbolic_comparison.sobolev_transfer_small_set (a d c0 K r Psi_m Psi_B : ℝ)
+    (hc0 : 0 < c0)
+    (hconv : c0 * (a - d) ≤ Psi_m - Psi_B)
+    (hfill : Psi_m - Psi_B ≤ K * (2 * a) * r) :
+    a - (2 * K / c0) * a * r ≤ d
+  have h1 : c0 * (a - d) ≤ 2 * K * a * r := by linarith
+  have hdiv := div_le_div_of_nonneg_right.real (c0 * (a - d)) (2 * K * a * r) c0 h1 (by linarith)
+  have hL : c0 * (a - d) / c0 = a - d := mul_div_cancel_left.real c0 (a - d) (by linarith)
+  have hR : 2 * K * a * r / c0 = (2 * K / c0) * a * r
+    rw [div_def.real (2 * K * a * r) c0, div_def.real (2 * K) c0]
+    ring
+  linarith
+
+-- Theorem A (d = 3, m = 2): Bochner identity at m = 2 has (m - 2)|∇u|^2 = 0, and
+--   from ∑ w_i (f_i^2 + (h0 + Nu_i)^2 + Hdef_i) = 4*pi and ∑ w_i f_i^2 ≥ 4*pi, forces h0 + Nu_i = 0 and Hdef_i = 0!
++ hyperbolic_comparison.bochner_m2_sum_vanishing
+    (M : ℕ) (w f Nu Hdef : ℕ → ℝ) (h0 : ℝ)
+    (hw : ∀ i < M, 0 ≤ w i) (hH : ∀ i < M, 0 ≤ Hdef i)
+    (hboch : (∑ i < M, w i * (f i ^ 2 + (h0 + Nu i) ^ 2 + Hdef i)) = 4 * pi)
+    (hbub : 4 * pi ≤ ∑ i < M, w i * f i ^ 2) :
+    ∀ i < M, 0 < w i → h0 + Nu i = 0 ∧ Hdef i = 0
+  have hnn : ∀ i < M, 0 ≤ w i * ((h0 + Nu i) ^ 2 + Hdef i)
+    intro i hi
+    exact mul_nonneg.real (w i) _ (hw i hi) (by linarith [sq_nonneg.real (h0 + Nu i), hH i hi])
+  have hzero : (∑ i < M, w i * ((h0 + Nu i) ^ 2 + Hdef i)) = 0
+    have e : (∑ i < M, w i * ((h0 + Nu i) ^ 2 + Hdef i)) =
+        (∑ i < M, w i * (f i ^ 2 + (h0 + Nu i) ^ 2 + Hdef i)) - (∑ i < M, w i * f i ^ 2)
+      rw [← sum_sub.real]; apply sum_below.congr; intro i hi; ring
+    have hge := sum_nonneg.real _ M hnn
+    linarith
+  intro i hi hwi
+  have hiz := (sum_below.eq_zero_iff.real (fun i => w i * ((h0 + Nu i) ^ 2 + Hdef i)) M hnn).mp hzero i hi
+  obtain z | z := (mul_eq_zero.real (w i) _).mp hiz
+  · exfalso; linarith
+  · have hsq0 : (h0 + Nu i) ^ 2 = 0 := by linarith [sq_nonneg.real (h0 + Nu i), hH i hi]
+    exact ⟨pow_eq_zero.real (h0 + Nu i) 2 hsq0, by linarith⟩
+
+-- Theorem A (d = 2, m = 1): Inward Fermi metric f(t) = sinh(b*(R - t)) / sinh(b*R) and curvature contradiction:
+--   for 0 < b, 0 < t < R: f(t) > 0, f(R) = 0, and outward parallel-curve curvature +b*coth(b*(R - t)) > 0 > -b*coth(b*R).
++ hyperbolic_comparison.fermi_inward_curvature_contradiction (b R t : ℝ)
+    (hb : 0 < b) (ht : 0 < t) (htR : t < R) :
+    0 < sinh (b * (R - t)) / sinh (b * R) ∧
+    sinh (b * (R - R)) / sinh (b * R) = 0 ∧
+    0 - b * cosh (b * R) / sinh (b * R) < b * cosh (b * (R - t)) / sinh (b * (R - t))
+  have hbR : 0 < b * R := mul_pos.real b R hb (by linarith)
+  have hbRt : 0 < b * (R - t) := mul_pos.real b (R - t) hb (by linarith)
+  have hsR : 0 < sinh (b * R) := (sinh_pos_iff (b * R)).mpr hbR
+  have hsRt : 0 < sinh (b * (R - t)) := (sinh_pos_iff (b * (R - t))).mpr hbRt
+  have hf_pos : 0 < sinh (b * (R - t)) / sinh (b * R) := div_pos.real _ _ hsRt hsR
+  have hf_R : sinh (b * (R - R)) / sinh (b * R) = 0
+    have e : b * (R - R) = 0 := by ring
+    rw [e, sinh_zero, div_def.real]
+    ring
+  have hk_bdy : 0 < b * cosh (b * R) / sinh (b * R) :=
+    div_pos.real (b * cosh (b * R)) (sinh (b * R)) (mul_pos.real b (cosh (b * R)) hb (cosh_pos (b * R))) hsR
+  have hk_cur : 0 < b * cosh (b * (R - t)) / sinh (b * (R - t)) :=
+    div_pos.real (b * cosh (b * (R - t))) (sinh (b * (R - t))) (mul_pos.real b (cosh (b * (R - t))) hb (cosh_pos (b * (R - t)))) hsRt
+  exact ⟨hf_pos, hf_R, by linarith⟩
+
+-- Theorem A (d ≥ 4): Stereographic balancing over arbitrary `sum_below` with two reciprocal radii z_1, 1/z_1
+--   forces W_0 = 0 (hence z ≡ 1 and r_p ≡ R on Σ)!
++ hyperbolic_comparison.thm_a_balancing_forces_w0_zero
+    (M : ℕ) (w f wN : ℕ → ℝ) (a b W0 f1 f2 : ℝ)
+    (ha : 0 < a) (hA_pos : 0 < ∑ i < M, w i)
+    (hw : ∀ i < M, 0 ≤ w i)
+    (hval : ∀ i < M, (wN i = W0 ∧ f i = f1) ∨ (wN i = -W0 ∧ f i = f2))
+    (hinv : f1 - f2 = ((a ^ 2 + b ^ 2) / a) * W0)
+    (hbal1 : (∑ i < M, w i * wN i) = 0)
+    (hbal2 : (∑ i < M, w i * f i * wN i) = 0) :
+    W0 = 0
+  -- Identity: for each i < M, wN i * (2 * f i - (f1 + f2)) = W0 * (f1 - f2) = ((a^2 + b^2)/a) * W0^2!
+  have hpt : ∀ i < M, w i * (2 * f i * wN i - (f1 + f2) * wN i) = w i * (W0 * (f1 - f2))
+    intro i hi
+    obtain ⟨h1, h2⟩ | ⟨h1, h2⟩ := hval i hi
+    · rw [h1, h2]; ring
+    · rw [h1, h2]; ring
+  have hsum : (∑ i < M, w i * (2 * f i * wN i - (f1 + f2) * wN i)) = 0
+    have e : (∑ i < M, w i * (2 * f i * wN i - (f1 + f2) * wN i)) =
+        2 * (∑ i < M, w i * f i * wN i) - (f1 + f2) * (∑ i < M, w i * wN i)
+      rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_sub.real]
+      apply sum_below.congr; intro i hi; ring
+    rw [e, hbal1, hbal2]; ring
+  have hprod : (∑ i < M, w i) * (((a ^ 2 + b ^ 2) / a) * (W0 ^ 2)) = 0
+    have e1 : (∑ i < M, w i * (2 * f i * wN i - (f1 + f2) * wN i)) = (∑ i < M, w i) * (W0 * (f1 - f2))
+      rw [sum_below.congr _ (fun i => w i * (W0 * (f1 - f2))) M hpt, sum_mul_const.real]
+    rw [hinv] at e1
+    have e2 : W0 * (((a ^ 2 + b ^ 2) / a) * W0) = ((a ^ 2 + b ^ 2) / a) * (W0 ^ 2) := by ring
+    rw [e2] at e1
+    linarith
+  have hcoef : 0 < (a ^ 2 + b ^ 2) / a :=
+    div_pos.real (a ^ 2 + b ^ 2) a (by linarith [pow_pos.real a 2 ha, sq_nonneg.real b]) ha
+  obtain z | z := (mul_eq_zero.real (∑ i < M, w i) (((a ^ 2 + b ^ 2) / a) * (W0 ^ 2))).mp hprod
+  · exfalso; linarith
+  · obtain z2 | z2 := (mul_eq_zero.real ((a ^ 2 + b ^ 2) / a) (W0 ^ 2)).mp z
+    · exfalso; linarith
+    · exact pow_eq_zero.real W0 2 z2
+
+-- Theorem B: Concavity secant bound directly from `concave_interval.real 0 V I_b`:
+--   for concave I_b on [0, V] with I_b(0) = 0, I_b(V) = A, and 0 ≤ v ≤ V:
+--   I_b(V) - I_b(V - v) ≤ (A / V) * v (and hence ≤ (2 * A / V) * v when A ≥ 0).
++ hyperbolic_comparison.concave_tail_secant_bound (I_b : ℝ → ℝ) (V A v : ℝ)
+    (hV : 0 < V) (hv0 : 0 ≤ v) (hvV : v ≤ V) (hA : 0 ≤ A)
+    (hconc : concave_interval.real 0 V I_b) (h0 : I_b 0 = 0) (hAV : I_b V = A) :
+    I_b V - I_b (V - v) ≤ (A / V) * v ∧ I_b V - I_b (V - v) ≤ (2 * A / V) * v
+  unfold concave_interval.real at hconc
+  have hc := hconc 0 V (V - v) v (V - v) (by linarith) (by linarith) (by linarith) (by linarith)
+      hv0 (by linarith) (by linarith) (by ring)
+  rw [h0, hAV] at hc
+  have h1 : V * (A - I_b (V - v)) ≤ A * v := by linarith
+  have hdiv := div_le_div_of_nonneg_right.real (V * (A - I_b (V - v))) (A * v) V h1 (by linarith)
+  have hL : V * (A - I_b (V - v)) / V = A - I_b (V - v) := mul_div_cancel_left.real V (A - I_b (V - v)) (by linarith)
+  have hR : A * v / V = (A / V) * v
+    rw [div_def.real (A * v) V, div_def.real A V]; ring
+  have hb1 : I_b V - I_b (V - v) ≤ (A / V) * v := by rw [hAV]; linarith
+  have hAv_nn : 0 ≤ (A / V) * v := mul_nonneg.real (A / V) v (div_nonneg.real A V hA (by linarith)) hv0
+  have e2 : (2 * A / V) * v = 2 * ((A / V) * v)
+    rw [div_def.real (2 * A) V, div_def.real A V]; ring
+  exact ⟨hb1, by linarith⟩
+
+-- Theorem B: Tail-extinction ODE differential inequality & finite-radius extinction bound:
+--   from -2 v' ≥ I_b(v) - (I_b(V) - I_b(V - v)), I_b(v) ≥ d * w * u^{d-1}, (2A/V) * u ≤ (1/2) d w,
+--   and v = u^d, v' = d * u^{d-1} * u' (u > 0, d > 0, w > 0), conclude u' ≤ -(1/4) * w;
+--   integrating over [r1, r2] with u(r2) ≥ 0 gives r2 ≤ r1 + (4 / w) * u(r1).
++ hyperbolic_comparison.tail_extinction_ode_step
+    (d w A V u u' v' Ib_v Ib_diff : ℝ) (dm1 : ℕ)
+    (hd : 0 < d) (hw : 0 < w) (hu : 0 < u) (hV : 0 < V)
+    (hdiff : Ib_v - Ib_diff ≤ 0 - 2 * v')
+    (hiso : d * w * (u ^ dm1) ≤ Ib_v)
+    (hsec : Ib_diff ≤ (2 * A / V) * (u * (u ^ dm1)))
+    (hsmall : (2 * A / V) * u ≤ (1 / 2) * d * w)
+    (hchain : v' = d * (u ^ dm1) * u') :
+    u' ≤ 0 - (1 / 4) * w
+  have hud_pos : 0 < u ^ dm1 := pow_pos.real u dm1 hu
+  have hsec2 : Ib_diff ≤ (1 / 2) * d * w * (u ^ dm1)
+    have h1 := mul_le_mul_of_nonneg_right.real ((2 * A / V) * u) ((1 / 2) * d * w) (u ^ dm1) hsmall (by linarith)
+    have e : ((2 * A / V) * u) * (u ^ dm1) = (2 * A / V) * (u * (u ^ dm1)) := by ring
+    linarith
+  have h2vp : (1 / 2) * d * w * (u ^ dm1) ≤ 0 - 2 * (d * (u ^ dm1) * u') := by
+    rw [← hchain]
+    linarith
+  have hfac_pos : 0 < 2 * d * (u ^ dm1) := mul_pos.real (2 * d) (u ^ dm1) (by linarith) hud_pos
+  by_contra hgt
+  have hbad := mul_pos.real (2 * d * (u ^ dm1)) (u' + (1 / 4) * w) hfac_pos (by linarith)
+  have e : (2 * d * (u ^ dm1)) * (u' + (1 / 4) * w) =
+      2 * (d * (u ^ dm1) * u') + (1 / 2) * d * w * (u ^ dm1) := by ring
+  linarith
+
++ hyperbolic_comparison.tail_extinction_finite_radius (r1 r2 u1 u2 w : ℝ)
+    (hw : 0 < w) (hu2 : 0 ≤ u2)
+    (hint : u2 - u1 ≤ (0 - (1 / 4) * w) * (r2 - r1)) :
+    r2 ≤ r1 + (4 / w) * u1
+  have h1 : w * (r2 - r1) ≤ 4 * u1 := by linarith
+  have hdiv := div_le_div_of_nonneg_right.real (w * (r2 - r1)) (4 * u1) w h1 (by linarith)
+  have hL : w * (r2 - r1) / w = r2 - r1 := mul_div_cancel_left.real w (r2 - r1) (by linarith)
+  have hR : 4 * u1 / w = (4 / w) * u1
+    rw [div_def.real (4 * u1) w, div_def.real 4 w]; ring
+  linarith
+
+-- Theorem D: Convex Ψ uniform mass floor and elementary indecomposability of minimal-mass sub-cycle A_1:
++ hyperbolic_comparison.thm_d_mass_floor (Psi : ℝ → ℝ) (m b b_root K : ℝ)
+    (hm : 0 < m) (hb : 0 < b) (hbm : b ≤ m) (hK : 0 < K)
+    (hconv : convex_interval.real 0 m Psi) (h0 : Psi 0 = 0)
+    (hext : Psi m - Psi (m - b) ≤ K * b * b_root) :
+    Psi m / (K * m) ≤ b_root
+  unfold convex_interval.real at hconv
+  have hc := hconv 0 m (m - b) b (m - b) (by linarith) (by linarith) (by linarith) (by linarith)
+      (by linarith) (by linarith) (by linarith) (by ring)
+  rw [h0] at hc
+  have h1 : Psi m * b ≤ m * (Psi m - Psi (m - b)) := by linarith
+  have h2 := mul_le_mul_of_nonneg_left.real (Psi m - Psi (m - b)) (K * b * b_root) m hext (by linarith)
+  have h3 : b * Psi m ≤ b * (K * m * b_root) := by linarith
+  have h4 : Psi m ≤ (K * m) * b_root
+    by_contra hgt
+    have hp := mul_pos.real b (Psi m - K * m * b_root) hb (by linarith)
+    linarith
+  exact (div_le_iff.real (Psi m) b_root (K * m) (mul_pos.real K m hK hm)).mpr (by linarith)
+
++ hyperbolic_comparison.thm_d_indecomposable (mA1 mB1 mB2 mu0 : ℝ)
+    (hA1 : mA1 < 2 * mu0) (hB1 : mu0 ≤ mB1) (hB2 : mu0 ≤ mB2)
+    (hsplit : mA1 = mB1 + mB2) : False
+  linarith
+
+-- Theorem D: Balanced comparison-map energy squeeze over arbitrary `sum_below`:
+--   combining Y_δ ≤ n ∑ μ_i f_i^2 v_i^2 with (★_H+) ∑ μ_i (n f_i^2 v_i^2 + n (h + u'_i X_i)^2 v_i^2 + c grad_def_i) ≤ Y_δ
+--   forces grad_def_i = 0 (Dv = ((n-2)/2) v Du) and (h + u'_i X_i) v_i = 0 at EVERY positive-weight point!
++ hyperbolic_comparison.thm_d_balanced_energy_squeeze
+    (M : ℕ) (mu f v h_def grad_def : ℕ → ℝ) (n c Yd : ℝ)
+    (hn : 0 < n) (hc : 0 < c)
+    (hmu : ∀ i < M, 0 ≤ mu i) (hg : ∀ i < M, 0 ≤ grad_def i)
+    (hbal : Yd ≤ n * (∑ i < M, mu i * (f i ^ 2) * (v i ^ 2)))
+    (hstar : (∑ i < M, mu i * (n * (f i ^ 2) * (v i ^ 2) + n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)) ≤ Yd) :
+    ∀ i < M, 0 < mu i → grad_def i = 0 ∧ h_def i * v i = 0
+  have hnn : ∀ i < M, 0 ≤ mu i * (n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)
+    intro i hi
+    have h1 := mul_nonneg.real n (h_def i ^ 2) (by linarith) (sq_nonneg.real _)
+    have h2 := mul_nonneg.real (n * (h_def i ^ 2)) (v i ^ 2) h1 (sq_nonneg.real _)
+    have h3 := mul_nonneg.real c (grad_def i) (by linarith) (hg i hi)
+    exact mul_nonneg.real (mu i) _ (hmu i hi) (by linarith)
+  have hzero : (∑ i < M, mu i * (n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)) = 0
+    have e : (∑ i < M, mu i * (n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)) =
+        (∑ i < M, mu i * (n * (f i ^ 2) * (v i ^ 2) + n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)) -
+        n * (∑ i < M, mu i * (f i ^ 2) * (v i ^ 2))
+      rw [← sum_const_mul.real, ← sum_sub.real]
+      apply sum_below.congr; intro i hi; ring
+    have hge := sum_nonneg.real _ M hnn
+    linarith
+  intro i hi hmui
+  have hiz := (sum_below.eq_zero_iff.real (fun i => mu i * (n * (h_def i ^ 2) * (v i ^ 2) + c * grad_def i)) M hnn).mp hzero i hi
+  obtain z | z := (mul_eq_zero.real (mu i) _).mp hiz
+  · exfalso; linarith
+  · have h1 : 0 ≤ n * (h_def i ^ 2) * (v i ^ 2) :=
+      mul_nonneg.real (n * (h_def i ^ 2)) (v i ^ 2) (mul_nonneg.real n (h_def i ^ 2) (by linarith) (sq_nonneg.real _)) (sq_nonneg.real _)
+    have h2 : 0 ≤ c * grad_def i := mul_nonneg.real c (grad_def i) (by linarith) (hg i hi)
+    have hcg : c * grad_def i = 0 := by linarith
+    have hgd : grad_def i = 0
+      obtain a | a := (mul_eq_zero.real c (grad_def i)).mp hcg
+      · exfalso; linarith
+      · exact a
+    have hnv : n * ((h_def i * v i) ^ 2) = 0
+      have e : n * ((h_def i * v i) ^ 2) = n * (h_def i ^ 2) * (v i ^ 2) := by ring
+      linarith
+    have hhv : h_def i * v i = 0
+      obtain a | a := (mul_eq_zero.real n ((h_def i * v i) ^ 2)).mp hnv
+      · exfalso; linarith
+      · exact pow_eq_zero.real (h_def i * v i) 2 a
+    exact ⟨hgd, hhv⟩
+
+-- Theorem C_all (n = 2 CAT(-1) base case): exact discrete `sum_below` radial-cutoff subthreshold contradiction!
+--   from 8*pi ≤ 2*(h^2 - 1)*m, m = 4*pi*sinh(R1)^2, and (h^2 - 1)*sinh(R1)^2 < 1, deduce False!
++ hyperbolic_comparison.n2_cat_neg1_contradiction (R1 h m : ℝ)
+    (hR1 : 0 < R1) (hh : 0 < h)
+    (hm : m = 4 * pi * (sinh R1 ^ 2))
+    (hlt : h * sinh R1 < cosh R1)
+    (hlow : 8 * pi ≤ 2 * (h * h - 1) * m) : False
+  have hs_pos : 0 < sinh R1 := (sinh_pos_iff R1).mpr hR1
+  have hcs : cosh R1 * cosh R1 - sinh R1 * sinh R1 = 1
+    have hc := cosh_sq_sub_sinh_sq R1
+    have e1 : cosh R1 ^ 2 = cosh R1 * cosh R1 := by ring
+    have e2 : sinh R1 ^ 2 = sinh R1 * sinh R1 := by ring
+    linarith
+  have hsub := hyperbolic_comparison.hyp_subthreshold (cosh R1) (sinh R1) h hcs hs_pos hh hlt
+  have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
+  have h8 : 2 * (h * h - 1) * m = 8 * pi * ((h * h - 1) * sinh R1 * sinh R1)
+    rw [hm]; ring
+  have hlt8 := mul_lt_mul_of_pos_left.real ((h * h - 1) * sinh R1 * sinh R1) 1 (8 * pi) hsub (by linarith)
+  linarith
+
+-- Step E3 (eq. 3.6): Lower bi-Lipschitz angle equivalence d_X / sinh(R_0) ≤ d_K (κ = -1) and d_X ≤ d_K (κ = 0)
+--   proved zero-axiom from `self_lt_sinh_iff` and `sin_abs_le`:
++ hyperbolic_comparison.bilip_angle_lower_cat_neg1 (R0 dX dK : ℝ)
+    (hR0 : 0 < R0) (hdX : 0 ≤ dX) (hdK : 0 ≤ dK)
+    (hchord : sinh (dX / 2) = sinh R0 * sin (dK / 2)) :
+    dX / sinh R0 ≤ dK
+  have hsR0 : 0 < sinh R0 := (sinh_pos_iff R0).mpr hR0
+  have hdx_le : dX / 2 ≤ sinh (dX / 2)
+    by_cases z : dX = 0
+    · rw [z]; have e : (0 : ℝ) / 2 = 0 := by ring
+      rw [e, sinh_zero]; linarith
+    · have hp : 0 < dX / 2 := by linarith
+      linarith [(self_lt_sinh_iff (dX / 2)).mpr hp]
+  have hsin_le : sin (dK / 2) ≤ dK / 2
+    have h1 := le_abs_self.real (sin (dK / 2))
+    have h2 := sin_abs_le (dK / 2)
+    have h3 := abs_of_nonneg.real (dK / 2) (by linarith)
+    linarith
+  have hmul := mul_le_mul_of_nonneg_left.real (sin (dK / 2)) (dK / 2) (sinh R0) hsin_le (by linarith)
+  have hd : dX ≤ dK * sinh R0 := by linarith
+  exact (div_le_iff.real dX dK (sinh R0) hsR0).mpr hd
+
+-- Step E3 (eq. 3.6): Upper bi-Lipschitz equivalence d_K ≤ (pi / (2 R_0)) * d_X from Jordan's inequality & convex sinh:
++ hyperbolic_comparison.bilip_angle_upper_cat_neg1 (R0 dX dK : ℝ)
+    (hR0 : 0 < R0)
+    (hchord : sinh (dX / 2) = sinh R0 * sin (dK / 2))
+    (hjordan : dK / pi ≤ sin (dK / 2))
+    (hsinh_ub : sinh (dX / 2) ≤ (sinh R0 / R0) * (dX / 2)) :
+    dK ≤ (pi / (2 * R0)) * dX
+  have hsR0 : 0 < sinh R0 := (sinh_pos_iff R0).mpr hR0
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have h1 : sinh R0 * (dK / pi) ≤ (sinh R0 / R0) * (dX / 2)
+    have hm := mul_le_mul_of_nonneg_left.real (dK / pi) (sin (dK / 2)) (sinh R0) hjordan (by linarith)
+    linarith
+  have h2 : dK / pi ≤ (1 / R0) * (dX / 2)
+    have eR : (sinh R0 / R0) * (dX / 2) = sinh R0 * ((1 / R0) * (dX / 2))
+      rw [div_def.real (sinh R0) R0]; ring
+    rw [eR] at h1
+    by_contra hgt
+    have hp := mul_pos.real (sinh R0) (dK / pi - (1 / R0) * (dX / 2)) hsR0 (by linarith)
+    linarith
+  have h3 := (div_le_iff.real dK ((1 / R0) * (dX / 2)) pi hpi).mp h2
+  have e : (1 / R0) * (dX / 2) * pi = (pi / (2 * R0)) * dX
+    have hR0_ne : R0 ≠ 0 := by linarith
+    have h2R0_ne : 2 * R0 ≠ 0 := by linarith
+    have hi1 : R0 * (1 / R0) = 1 := mul_inv_cancel.real R0 hR0_ne
+    have hi2 : (2 * R0) * (1 / (2 * R0)) = 1 := mul_inv_cancel.real (2 * R0) h2R0_ne
+    have hrel : 2 * (1 / (2 * R0)) = 1 / R0
+      have ek : R0 * (2 * (1 / (2 * R0)) - 1 / R0) = 0 := by linear_combination hi2 - hi1
+      obtain z | z := (mul_eq_zero.real R0 _).mp ek
+      · exfalso; exact hR0_ne z
+      · linarith
+    rw [div_def.real pi (2 * R0)]
+    linear_combination -(pi * dX / 2) * hrel
   linarith

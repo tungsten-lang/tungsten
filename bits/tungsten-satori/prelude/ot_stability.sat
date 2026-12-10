@@ -16,6 +16,19 @@
 --   6. Strongly log-concave midpoint-Talagrand cell step & 2D Bochner-Reilly trace positivity tr((SH)^2) >= 0.
 --   7. Bathtub rearrangement moment/constant identities, 2-sliver superadditivity, 2D chord-midpoint triangle
 --      inequality (tree-graph Perim/4 bound), Titu's lemma, and 1D 5-regime wedge algebraic closures.
+--   8. Full finite-N summed sharp moment bounds (C_0 = 1, cellwise refinement, 2 R_circ potential-velocity,
+--      circumcenter invariance, discrete layer-cake weighted summation).
+--   9. Full finite-N Entropy-Midpoint KL inequality (Gibbs nonnegativity + arbitrary-N McCann aggregation),
+--      arbitrary-N strongly log-concave C_bar <= 1/kappa, and exact < 3.751 Gaussian Bathtub constant.
+--  10. General N-term (3, 3/2)-Holder / sliver superadditivity, arbitrary-k Carleman-Cauchy, arbitrary-path
+--      tree-graph Perim(K)/4 induction, All-N multi-sliver budget conservation (A + B = 8, Q <= 8),
+--      and (L^p, W_q) critical exponent surface algebra.
+--  11. Parallel-axis weighted variance shift, Section-Monotonicity variance ratio, convex-hull diameter
+--      bound, exact rational orthogonal-facet conductance identity, and within/between variance decomposition.
+
+import euclidean
+import entropy
+import sum_range
 
 -- ---------------------------------------------------------------- 1. Weighted parallelogram & sharp C_0 = 1 ----
 
@@ -859,3 +872,794 @@
     ((0 - u_mn) + m1 * (c1n - c1m) + m2 * (c2n - c2m) + m1 * (e1n - e1m) * t1n + m2 * (e2n - e2m) * t2n) =
     m1 * (e1m - e1n) * (t1m - t1n) + m2 * (e2m - e2n) * (t2m - t2n)
   ring
+
+-- =============================================================================
+-- Section 8. Full finite-N summed sharp moment bounds (C_0 = 1, cellwise
+-- refinement, 2 R_circ potential-velocity, circumcenter shift, & layer-cake).
+-- =============================================================================
+
+-- Cellwise finite-N AM-GM deficit algebra in division form:
+--   for 2m = al + be, g^2 = al*be, m > 0, g >= 0:
+--   4*(m - g)*(m*R2 + g*u2)/m = (m*R2 + g*u2)/(m*(m + g)) * (al - be)^2.
++ ot_stability.deficit_weight_div_eq (al be m g R2 u2 : ℝ)
+    (hm : 2 * m = al + be) (hg : g * g = al * be) (hm_pos : 0 < m) (hg_nn : 0 ≤ g) :
+    4 * (m - g) * ((m * R2 + g * u2) / m) =
+    ((m * R2 + g * u2) / (m * (m + g))) * ((al - be) * (al - be))
+  have hfac := ot_stability.am_gm_deficit_factor al be m g hm hg
+  have hmg : m + g ≠ 0 := by linarith
+  have hmne : m ≠ 0 := by linarith
+  have hmmg : m * (m + g) ≠ 0 := mul_ne_zero.real m (m + g) hmne hmg
+  have h1 : m * (1 / m) = 1 := mul_inv_cancel.real m hmne
+  have h2 : (m + g) * (1 / (m + g)) = 1 := mul_inv_cancel.real (m + g) hmg
+  have h3 : (m * (m + g)) * (1 / (m * (m + g))) = 1 := mul_inv_cancel.real (m * (m + g)) hmmg
+  rw [div_def.real (m * R2 + g * u2) m, div_def.real (m * R2 + g * u2) (m * (m + g))]
+  rw [← hfac]
+  have hinv : (m + g) * (1 / (m * (m + g))) = 1 / m
+    have e : m * ((m + g) * (1 / (m * (m + g)))) = 1 := by linear_combination h3
+    have e2 : m * ((m + g) * (1 / (m * (m + g))) - 1 / m) = 0 := by linear_combination e - h1
+    obtain z | z := (mul_eq_zero.real m ((m + g) * (1 / (m * (m + g))) - 1 / m)).mp e2
+    · exfalso; exact hmne z
+    · linarith
+  linear_combination -(4 * (m - g) * (m * R2 + g * u2)) * hinv
+
+-- Full finite-N summed refined moment bound (BRENIER_STABILITY_PROOF.md eq. 2.7):
+--   from cellwise Jensen + weighted parallelogram and the GLOBAL deficit bound
+--   sum (al_i/2 * x2_i + be_i/2 * z2_i) - sum (g_i * u2_i) <= R2 * sum (m_i - g_i),
+--   deduce sum (d2_i / m_i) <= sum ((m_i*R2 + g_i*u2_i)/(m_i*(m_i + g_i)) * (al_i - be_i)^2).
++ ot_stability.sum_midpoint_moment_refined
+    (N : ℕ) (al be m g x2 z2 u2 d2 : ℕ → ℝ) (R2 : ℝ)
+    (hm : ∀ i < N, 2 * m i = al i + be i)
+    (hg : ∀ i < N, g i * g i = al i * be i)
+    (hm_pos : ∀ i < N, 0 < m i)
+    (hg_nn : ∀ i < N, 0 ≤ g i)
+    (hcell : ∀ i < N, d2 i / (4 * m i) + (g i * g i / m i) * u2 i ≤ (al i / 2) * x2 i + (be i / 2) * z2 i)
+    (hdef : (∑ i < N, ((al i / 2) * x2 i + (be i / 2) * z2 i)) - (∑ i < N, g i * u2 i) ≤
+            R2 * (∑ i < N, (m i - g i))) :
+    (∑ i < N, d2 i / m i) ≤
+    ∑ i < N, ((m i * R2 + g i * u2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))
+  have hsum_cell : (∑ i < N, (d2 i / (4 * m i) + (g i * g i / m i) * u2 i)) ≤
+      ∑ i < N, ((al i / 2) * x2 i + (be i / 2) * z2 i) :=
+    sum_le.real _ _ N hcell
+  rw [sum_add.real] at hsum_cell
+  have hstep : (∑ i < N, d2 i / (4 * m i)) ≤
+      R2 * (∑ i < N, (m i - g i)) + (∑ i < N, (g i * u2 i - (g i * g i / m i) * u2 i))
+    have hsub := sum_sub.real (fun i => g i * u2 i) (fun i => (g i * g i / m i) * u2 i) N
+    linarith
+  have hcomb : R2 * (∑ i < N, (m i - g i)) + (∑ i < N, (g i * u2 i - (g i * g i / m i) * u2 i)) =
+      ∑ i < N, ((m i - g i) * ((m i * R2 + g i * u2 i) / m i))
+    rw [← sum_const_mul.real, ← sum_add.real]
+    apply sum_below.congr
+    intro i hi
+    have hmp := hm_pos i hi
+    have hmne : m i ≠ 0 := by linarith
+    have hinv : m i * (1 / m i) = 1 := mul_inv_cancel.real (m i) hmne
+    rw [div_def.real (g i * g i) (m i), div_def.real (m i * R2 + g i * u2 i) (m i)]
+    linear_combination -((m i - g i) * R2 + g i * u2 i) * hinv
+  have hmul4 : (∑ i < N, d2 i / m i) = 4 * (∑ i < N, d2 i / (4 * m i))
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    have hmp := hm_pos i hi
+    have hmne : m i ≠ 0 := by linarith
+    have h4mne : 4 * m i ≠ 0 := by linarith
+    have h1 : m i * (1 / m i) = 1 := mul_inv_cancel.real (m i) hmne
+    have h2 : (4 * m i) * (1 / (4 * m i)) = 1 := mul_inv_cancel.real (4 * m i) h4mne
+    have h4 : 4 * (1 / (4 * m i)) = 1 / m i
+      have e : m i * (4 * (1 / (4 * m i)) - 1 / m i) = 0 := by linear_combination h2 - h1
+      obtain z | z := (mul_eq_zero.real (m i) (4 * (1 / (4 * m i)) - 1 / m i)).mp e
+      · exfalso; exact hmne z
+      · linarith
+    rw [div_def.real (d2 i) (m i), div_def.real (d2 i) (4 * m i)]
+    linear_combination -d2 i * h4
+  have hrhs : 4 * (∑ i < N, ((m i - g i) * ((m i * R2 + g i * u2 i) / m i))) =
+      ∑ i < N, ((m i * R2 + g i * u2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    have hd := ot_stability.deficit_weight_div_eq (al i) (be i) (m i) (g i) R2 (u2 i)
+        (hm i hi) (hg i hi) (hm_pos i hi) (hg_nn i hi)
+    linarith
+  linarith
+
+-- Full finite-N cellwise second-moment refinement (BRENIER_STABILITY_PROOF.md eq. 2.8a):
+--   replacing g_i * u2_i <= M_i * sig2_i yields the cellwise sigma_i^2 bound.
++ ot_stability.sum_midpoint_moment_cellwise
+    (N : ℕ) (al be m g M sig2 x2 z2 u2 d2 : ℕ → ℝ) (R2 : ℝ)
+    (hm : ∀ i < N, 2 * m i = al i + be i)
+    (hg : ∀ i < N, g i * g i = al i * be i)
+    (hm_pos : ∀ i < N, 0 < m i)
+    (hg_nn : ∀ i < N, 0 ≤ g i)
+    (hsig : ∀ i < N, g i * u2 i ≤ M i * sig2 i)
+    (hcell : ∀ i < N, d2 i / (4 * m i) + (g i * g i / m i) * u2 i ≤ (al i / 2) * x2 i + (be i / 2) * z2 i)
+    (hdef : (∑ i < N, ((al i / 2) * x2 i + (be i / 2) * z2 i)) - (∑ i < N, g i * u2 i) ≤
+            R2 * (∑ i < N, (m i - g i))) :
+    (∑ i < N, d2 i / m i) ≤
+    ∑ i < N, ((m i * R2 + M i * sig2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))
+  have href := ot_stability.sum_midpoint_moment_refined N al be m g x2 z2 u2 d2 R2 hm hg hm_pos hg_nn hcell hdef
+  have hle : (∑ i < N, ((m i * R2 + g i * u2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))) ≤
+      ∑ i < N, ((m i * R2 + M i * sig2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))
+    apply sum_le.real
+    intro i hi
+    have hmp := hm_pos i hi
+    have hgn := hg_nn i hi
+    have hden : 0 < m i * (m i + g i) := mul_pos.real (m i) (m i + g i) hmp (by linarith)
+    have hdiv := div_le_div_of_nonneg_right.real (m i * R2 + g i * u2 i) (m i * R2 + M i * sig2 i)
+        (m i * (m i + g i)) (by linarith [hsig i hi]) (by linarith)
+    have hsq : 0 ≤ (al i - be i) * (al i - be i) := by nlinarith
+    exact mul_le_mul_of_nonneg_right.real _ _ ((al i - be i) * (al i - be i)) hdiv hsq
+  linarith
+
+-- Full finite-N sharp C_0 = 1 moment inequality (BRENIER_STABILITY_PROOF.md eq. 2.8b):
+--   sum (d2_i / m_i) <= R^2 * sum ((al_i - be_i)^2 / m_i).
++ ot_stability.sum_midpoint_moment_sharp_c0_one
+    (N : ℕ) (al be m g x2 z2 u2 d2 : ℕ → ℝ) (R2 : ℝ)
+    (hm : ∀ i < N, 2 * m i = al i + be i)
+    (hg : ∀ i < N, g i * g i = al i * be i)
+    (hm_pos : ∀ i < N, 0 < m i)
+    (hg_nn : ∀ i < N, 0 ≤ g i)
+    (hu2 : ∀ i < N, u2 i ≤ R2)
+    (hcell : ∀ i < N, d2 i / (4 * m i) + (g i * g i / m i) * u2 i ≤ (al i / 2) * x2 i + (be i / 2) * z2 i)
+    (hdef : (∑ i < N, ((al i / 2) * x2 i + (be i / 2) * z2 i)) - (∑ i < N, g i * u2 i) ≤
+            R2 * (∑ i < N, (m i - g i))) :
+    (∑ i < N, d2 i / m i) ≤ R2 * (∑ i < N, ((al i - be i) * (al i - be i)) / m i)
+  have href := ot_stability.sum_midpoint_moment_refined N al be m g x2 z2 u2 d2 R2 hm hg hm_pos hg_nn hcell hdef
+  rw [← sum_const_mul.real]
+  have hle : (∑ i < N, ((m i * R2 + g i * u2 i) / (m i * (m i + g i))) * ((al i - be i) * (al i - be i))) ≤
+      ∑ i < N, R2 * (((al i - be i) * (al i - be i)) / m i)
+    apply sum_le.real
+    intro i hi
+    have hmp := hm_pos i hi
+    have hgn := hg_nn i hi
+    have hmg_pos : 0 < m i + g i := by linarith
+    have hden : 0 < m i * (m i + g i) := mul_pos.real (m i) (m i + g i) hmp hmg_pos
+    have hnum : m i * R2 + g i * u2 i ≤ (m i + g i) * R2
+      have p := mul_nonneg.real (g i) (R2 - u2 i) hgn (by linarith [hu2 i hi])
+      linarith
+    have hdiv := div_le_div_of_nonneg_right.real (m i * R2 + g i * u2 i) ((m i + g i) * R2)
+        (m i * (m i + g i)) hnum (by linarith)
+    have hsimp : ((m i + g i) * R2) / (m i * (m i + g i)) = R2 / m i
+      have hmne : m i ≠ 0 := by linarith
+      have hmgne : m i + g i ≠ 0 := by linarith
+      have h1 : m i * (1 / m i) = 1 := mul_inv_cancel.real (m i) hmne
+      have h2 : (m i * (m i + g i)) * (1 / (m i * (m i + g i))) = 1 :=
+        mul_inv_cancel.real (m i * (m i + g i)) (mul_ne_zero.real (m i) (m i + g i) hmne hmgne)
+      rw [div_def.real ((m i + g i) * R2) (m i * (m i + g i)), div_def.real R2 (m i)]
+      have hinv : (m i + g i) * (1 / (m i * (m i + g i))) = 1 / m i
+        have e : m i * ((m i + g i) * (1 / (m i * (m i + g i))) - 1 / m i) = 0 := by linear_combination h2 - h1
+        obtain z | z := (mul_eq_zero.real (m i) ((m i + g i) * (1 / (m i * (m i + g i))) - 1 / m i)).mp e
+        · exfalso; exact hmne z
+        · linarith
+      linear_combination R2 * hinv
+    rw [hsimp] at hdiv
+    have hsq : 0 ≤ (al i - be i) * (al i - be i) := by nlinarith
+    have hmul := mul_le_mul_of_nonneg_right.real _ _ ((al i - be i) * (al i - be i)) hdiv hsq
+    have heq : (R2 / m i) * ((al i - be i) * (al i - be i)) = R2 * (((al i - be i) * (al i - be i)) / m i)
+      rw [div_def.real R2 (m i), div_def.real ((al i - be i) * (al i - be i)) (m i)]
+      ring
+    linarith
+  linarith
+
+-- Full finite-N intercept-energy bound from a C_0 moment bound via weighted Cauchy-Schwarz:
+--   from sum M_i r_i^2 <= sum v_i * db_i and sum db_i^2 / M_i <= C_0 * R^2 * sum M_i r_i^2,
+--   deduce sum M_i r_i^2 <= C_0 * R^2 * sum M_i v_i^2.
++ ot_stability.sum_intercept_energy_from_moment
+    (N : ℕ) (M v_n db_n r : ℕ → ℝ) (C0 R2 : ℝ)
+    (hC0 : 0 ≤ C0) (hR2 : 0 ≤ R2)
+    (hM : ∀ i < N, 0 < M i)
+    (hdual : (∑ i < N, M i * (r i * r i)) ≤ ∑ i < N, v_n i * db_n i)
+    (hmom : (∑ i < N, (db_n i * db_n i) / M i) ≤ C0 * R2 * (∑ i < N, M i * (r i * r i))) :
+    (∑ i < N, M i * (r i * r i)) ≤ C0 * R2 * (∑ i < N, M i * (v_n i * v_n i))
+  set Er := ∑ i < N, M i * (r i * r i) with hEr
+  set Ev := ∑ i < N, M i * (v_n i * v_n i) with hEv
+  have hEr_nn : 0 ≤ Er
+    rw [hEr]
+    apply sum_nonneg.real
+    intro i hi
+    exact mul_nonneg.real (M i) (r i * r i) (by linarith [hM i hi]) (by nlinarith)
+  have hEv_nn : 0 ≤ Ev
+    rw [hEv]
+    apply sum_nonneg.real
+    intro i hi
+    exact mul_nonneg.real (M i) (v_n i * v_n i) (by linarith [hM i hi]) (by nlinarith)
+  by_cases hEr0 : Er = 0
+  · rw [hEr0]
+    exact mul_nonneg.real (C0 * R2) Ev (mul_nonneg.real C0 R2 hC0 hR2) hEv_nn
+  · have hEr_pos : 0 < Er := by
+      by_contra hle
+      have ez : Er = 0 := by linarith
+      exact hEr0 ez
+    have hcs := sum_below.weighted_cauchy.real N M v_n (fun i => db_n i / M i)
+        (by intro i hi; linarith [hM i hi])
+    have hlhs : (∑ i < N, M i * (v_n i * (db_n i / M i))) = ∑ i < N, v_n i * db_n i
+      apply sum_below.congr
+      intro i hi
+      have hne : M i ≠ 0 := by linarith [hM i hi]
+      have hc := mul_div_cancel.real (db_n i) (M i) hne
+      linear_combination v_n i * hc
+    have hrhs : (∑ i < N, M i * ((db_n i / M i) * (db_n i / M i))) = ∑ i < N, (db_n i * db_n i) / M i
+      apply sum_below.congr
+      intro i hi
+      have hne : M i ≠ 0 := by linarith [hM i hi]
+      have h1 : M i * (1 / M i) = 1 := mul_inv_cancel.real (M i) hne
+      rw [div_def.real (db_n i) (M i), div_def.real (db_n i * db_n i) (M i)]
+      linear_combination (db_n i * db_n i * (1 / M i)) * h1
+    rw [hlhs, hrhs] at hcs
+    have hsq : Er * Er ≤ (∑ i < N, v_n i * db_n i) ^ 2
+      have e : Er * Er = Er ^ 2 := by ring
+      rw [e]
+      exact pow_le_pow_left.real Er (∑ i < N, v_n i * db_n i) 2 hEr_nn hdual
+    have hprod : Ev * (∑ i < N, (db_n i * db_n i) / M i) ≤ Ev * (C0 * R2 * Er) :=
+      mul_le_mul_of_nonneg_left.real _ _ Ev hmom hEv_nn
+    have hEr2 : Er * Er ≤ (C0 * R2 * Ev) * Er
+      rw [← hEv] at hcs
+      have e : Ev * (C0 * R2 * Er) = (C0 * R2 * Ev) * Er := by ring
+      linarith
+    by_contra hgt
+    have hbad := mul_pos.real (Er - C0 * R2 * Ev) Er (by linarith) hEr_pos
+    have e : (Er - C0 * R2 * Ev) * Er = Er * Er - (C0 * R2 * Ev) * Er := by ring
+    linarith
+
+-- Potential-velocity 2*R_circ bound (C_0 = 1):
+--   combining Var(dot_u) <= (A + B)^2 with A^2 <= R^2 * E_v and B^2 <= R^2 * E_v gives Var(dot_u) <= 4 * R^2 * E_v.
++ ot_stability.potential_velocity_two_rcirc (var_u A B R Ev : ℝ)
+    (hA : 0 ≤ A) (hB : 0 ≤ B) (hR : 0 ≤ R) (hEv : 0 ≤ Ev)
+    (hmink : var_u ≤ (A + B) ^ 2)
+    (h1 : A ^ 2 ≤ R ^ 2 * Ev) (h2 : B ^ 2 ≤ R ^ 2 * Ev) :
+    var_u ≤ 4 * R ^ 2 * Ev
+  have hAB : 2 * A * B ≤ A ^ 2 + B ^ 2 := two_mul_le_add_sq.real A B
+  have e : (A + B) ^ 2 = A ^ 2 + 2 * A * B + B ^ 2 := by ring
+  linarith
+
+-- Circumcenter origin-shift invariance of affine potential velocity (x - x0) . v + (r + x0 . v) = x . v + r.
++ ot_stability.circumcenter_shift_invariance_2d (x1 x2 x01 x02 v1 v2 r : ℝ) :
+    ((x1 - x01) * v1 + (x2 - x02) * v2) + (r + (x01 * v1 + x02 * v2)) = x1 * v1 + x2 * v2 + r
+  ring
+
+-- Discrete layer-cake weighted summation across K superlevel sets E_k <= K (Theorem 1(3), eq. 2.3):
++ ot_stability.layer_cake_sum_interpolation
+    (K : ℕ) (dl G F P : ℕ → ℝ) (d h L2 PK Winf R2 W2 : ℝ)
+    (hh : 0 < h) (hd : 0 ≤ d) (hL2 : 0 ≤ L2) (hPK_nn : 0 ≤ PK) (hR2 : 0 ≤ R2)
+    (hdl : ∀ k < K, 0 ≤ dl k)
+    (hPK : ∀ k < K, P k ≤ PK)
+    (hlayer : ∀ k < K, G k ≤ (12 * d / (h ^ 2)) * F k + 28 * L2 * P k * h)
+    (hWinf : (∑ k < K, dl k) ≤ Winf)
+    (hpot : (∑ k < K, dl k * F k) ≤ 4 * R2 * (W2 ^ 2))
+    (hbal : W2 ^ 2 = h ^ 3) :
+    (∑ k < K, dl k * G k) ≤ (48 * d * R2 + 28 * L2 * Winf * PK) * h
+  have hterm : ∀ k < K, dl k * G k ≤ (12 * d / (h ^ 2)) * (dl k * F k) + (28 * L2 * PK * h) * dl k
+    intro k hk
+    have h1 := mul_le_mul_of_nonneg_left.real (G k) ((12 * d / (h ^ 2)) * F k + 28 * L2 * P k * h)
+        (dl k) (hlayer k hk) (hdl k hk)
+    have h2 : 28 * L2 * P k * h ≤ 28 * L2 * PK * h
+      have hc : 0 ≤ 28 * L2 * h := mul_nonneg.real (28 * L2) h (by linarith) (by linarith)
+      have p := mul_le_mul_of_nonneg_right.real (P k) PK (28 * L2 * h) (hPK k hk) hc
+      linarith
+    have h3 := mul_le_mul_of_nonneg_left.real (28 * L2 * P k * h) (28 * L2 * PK * h) (dl k) h2 (hdl k hk)
+    linarith
+  have hsum := sum_le.real _ _ K hterm
+  rw [sum_add.real, sum_const_mul.real, sum_const_mul.real] at hsum
+  have hh2_pos : 0 < h ^ 2 := pow_pos.real h 2 hh
+  have hc1 : 0 ≤ 12 * d / (h ^ 2) := div_nonneg.real (12 * d) (h ^ 2) (by linarith) (by linarith)
+  have hb1 := mul_le_mul_of_nonneg_left.real _ (4 * R2 * (W2 ^ 2)) (12 * d / (h ^ 2)) hpot hc1
+  have hcancel : (12 * d / (h ^ 2)) * (4 * R2 * (W2 ^ 2)) = 48 * d * R2 * h
+    rw [hbal, div_def.real (12 * d) (h ^ 2)]
+    have hinv : (h ^ 2) * (1 / (h ^ 2)) = 1 := mul_inv_cancel.real (h ^ 2) (by linarith)
+    have e : h ^ 3 = h * (h ^ 2) := by ring
+    rw [e]
+    linear_combination (48 * d * R2 * h) * hinv
+  have hc2 : 0 ≤ 28 * L2 * PK * h
+    have q1 := mul_nonneg.real (28 * L2) PK (by linarith) hPK_nn
+    exact mul_nonneg.real (28 * L2 * PK) h q1 (by linarith)
+  have hb2 := mul_le_mul_of_nonneg_left.real (∑ k < K, dl k) Winf (28 * L2 * PK * h) hWinf hc2
+  linarith
+
+-- =============================================================================
+-- Section 9. Full finite-N Entropy-Midpoint KL inequality, Midpoint-Talagrand
+-- C_bar <= 1/kappa, and exact < 3.751 Gaussian Bathtub constant (Theorem 2).
+-- =============================================================================
+
+-- Gibbs' inequality for arbitrary N cells (using entropy.mul_log_tangent_le, 0 custom axioms):
+--   sum_{i<N} m_i * (log m_i - log mid_i) >= 0 whenever sum m_i = sum mid_i, m_i >= 0, mid_i > 0.
++ ot_stability.sum_kl_nonneg (N : ℕ) (m mid : ℕ → ℝ)
+    (hm : ∀ i < N, 0 ≤ m i) (hmid : ∀ i < N, 0 < mid i)
+    (hmass : (∑ i < N, m i) = ∑ i < N, mid i) :
+    0 ≤ ∑ i < N, m i * (log (m i) - log (mid i))
+  have hcell : ∀ i < N, m i - mid i ≤ m i * (log (m i) - log (mid i))
+    intro i hi
+    have ht := mul_log_tangent_le (mid i) (m i) (hmid i hi) (hm i hi)
+    linarith
+  have hsum := sum_le.real _ _ N hcell
+  rw [sum_sub.real] at hsum
+  linarith
+
+-- Full N-cell Entropy-Midpoint KL inequality (BRENIER_STABILITY_PROOF.md eq. 3.7):
++ ot_stability.sum_entropy_midpoint_kl (N : ℕ) (kap : ℝ) (m mid w2 hp hm : ℕ → ℝ)
+    (hm_nn : ∀ i < N, 0 ≤ m i)
+    (hcell : ∀ i < N, (kap / 8) * w2 i - log (mid i) ≤ ((hp i - log (m i)) + (hm i - log (m i))) / 2) :
+    (kap / 8) * (∑ i < N, m i * w2 i) + (∑ i < N, m i * (log (m i) - log (mid i))) ≤
+    ((∑ i < N, m i * hp i) + (∑ i < N, m i * hm i)) / 2
+  have hstep : ∀ i < N,
+      (kap / 8) * (m i * w2 i) + m i * (log (m i) - log (mid i)) ≤
+      (m i * hp i + m i * hm i) / 2
+    intro i hi
+    have h1 := mul_nonneg.real (m i)
+        (((hp i - log (m i)) + (hm i - log (m i))) / 2 - ((kap / 8) * w2 i - log (mid i)))
+        (hm_nn i hi) (by linarith [hcell i hi])
+    linarith
+  have hsum := sum_le.real _ _ N hstep
+  rw [sum_add.real, sum_const_mul.real] at hsum
+  have hrhs : (∑ i < N, (m i * hp i + m i * hm i) / 2) =
+      ((∑ i < N, m i * hp i) + (∑ i < N, m i * hm i)) / 2
+    have e : (∑ i < N, (m i * hp i + m i * hm i) / 2) =
+        ∑ i < N, (1 / 2) * (m i * hp i + m i * hm i)
+      apply sum_below.congr; intro i hi; ring
+    rw [e, sum_const_mul.real, sum_add.real]
+    ring
+  linarith
+
+-- Full N-cell Entropy-Midpoint W_2 bound (dropping KL(m || m_mid) >= 0 via sum_kl_nonneg):
++ ot_stability.sum_entropy_midpoint_w2 (N : ℕ) (kap : ℝ) (m mid w2 hp hm : ℕ → ℝ)
+    (hm_nn : ∀ i < N, 0 ≤ m i) (hmid_pos : ∀ i < N, 0 < mid i)
+    (hmass : (∑ i < N, m i) = ∑ i < N, mid i)
+    (hcell : ∀ i < N, (kap / 8) * w2 i - log (mid i) ≤ ((hp i - log (m i)) + (hm i - log (m i))) / 2) :
+    (kap / 8) * (∑ i < N, m i * w2 i) ≤
+    ((∑ i < N, m i * hp i) + (∑ i < N, m i * hm i)) / 2
+  have hkl := ot_stability.sum_kl_nonneg N m mid hm_nn hmid_pos hmass
+  have hall := ot_stability.sum_entropy_midpoint_kl N kap m mid w2 hp hm hm_nn hcell
+  linarith
+
+-- Full N-cell Hilbert adjointness + weighted Cauchy-Schwarz => potvel <= 1/sqrt(kappa):
++ ot_stability.entropy_midpoint_potvel_step (N : ℕ) (m vn xn : ℕ → ℝ) (kap inner H2 : ℝ)
+    (hkap : 0 < kap) (hm_nn : ∀ i < N, 0 ≤ m i)
+    (hadj : |inner| ≤ ∑ i < N, m i * (vn i * xn i))
+    (hent : kap * (∑ i < N, m i * (xn i * xn i)) ≤ H2) :
+    kap * (inner ^ 2) ≤ (∑ i < N, m i * (vn i * vn i)) * H2
+  have hcs := sum_below.weighted_cauchy.real N m vn xn hm_nn
+  have hEv_nn : 0 ≤ ∑ i < N, m i * (vn i * vn i)
+    apply sum_nonneg.real
+    intro i hi
+    exact mul_nonneg.real (m i) (vn i * vn i) (hm_nn i hi) (by nlinarith)
+  have hsq : inner ^ 2 ≤ (∑ i < N, m i * (vn i * xn i)) ^ 2
+    rw [← sq_abs.real inner]
+    exact pow_le_pow_left.real (|inner|) _ 2 (abs_nonneg.real inner) hadj
+  have h1 : inner ^ 2 ≤ (∑ i < N, m i * (vn i * vn i)) * (∑ i < N, m i * (xn i * xn i)) := by linarith
+  have h2 := mul_le_mul_of_nonneg_left.real (inner ^ 2) _ kap h1 (by linarith)
+  have h3 := mul_le_mul_of_nonneg_left.real (kap * (∑ i < N, m i * (xn i * xn i))) H2
+      (∑ i < N, m i * (vn i * vn i)) hent hEv_nn
+  linarith
+
+-- Full N-cell Midpoint-Talagrand strongly log-concave barycenter moment bound (Theorem 2(2), eq. 3.3):
+--   summing over i < N cancels sum (M_i - m_i) = 0 identically!
++ ot_stability.sum_strongly_logconcave_barycenter
+    (N : ℕ) (kap : ℝ) (al be m g M w2 : ℕ → ℝ)
+    (hm : ∀ i < N, 2 * m i = al i + be i)
+    (hg : ∀ i < N, g i * g i = al i * be i)
+    (hm_pos : ∀ i < N, 0 < m i)
+    (hg_nn : ∀ i < N, 0 ≤ g i)
+    (hmass : (∑ i < N, M i) = ∑ i < N, m i)
+    (htal : ∀ i < N, g i * (8 + kap * w2 i) ≤ 8 * M i) :
+    kap * (∑ i < N, g i * w2 i) ≤ 2 * (∑ i < N, ((al i - be i) * (al i - be i)) / (m i + g i))
+  have hcell : ∀ i < N, kap * (g i * w2 i) ≤ 8 * (M i - m i) + 2 * (((al i - be i) * (al i - be i)) / (m i + g i))
+    intro i hi
+    have hmp := hm_pos i hi
+    have hgn := hg_nn i hi
+    have hmg_pos : 0 < m i + g i := by linarith
+    have hc := ot_stability.strongly_logconcave_barycenter_cell (al i) (be i) (m i) (g i) (M i) kap (w2 i)
+        (hm i hi) (hg i hi) hmp hgn (htal i hi)
+    have hdiv := div_le_div_of_nonneg_right.real _ _ (m i + g i) hc (by linarith)
+    have hne : m i + g i ≠ 0 := by linarith
+    have hinv : (m i + g i) * (1 / (m i + g i)) = 1 := mul_inv_cancel.real (m i + g i) hne
+    have eL : (kap * g i * (m i + g i) * w2 i) / (m i + g i) = kap * (g i * w2 i)
+      rw [div_def.real]
+      linear_combination (kap * g i * w2 i) * hinv
+    have eR : (8 * (m i + g i) * (M i - m i) + 2 * ((al i - be i) * (al i - be i))) / (m i + g i) =
+        8 * (M i - m i) + 2 * (((al i - be i) * (al i - be i)) / (m i + g i))
+      rw [div_def.real, div_def.real ((al i - be i) * (al i - be i)) (m i + g i)]
+      linear_combination (8 * (M i - m i)) * hinv
+    linarith
+  have hsum := sum_le.real _ _ N hcell
+  rw [sum_const_mul.real, sum_add.real, sum_const_mul.real, sum_sub.real, sum_const_mul.real] at hsum
+  linarith
+
+-- Exact zero-custom-axiom Gaussian Bathtub constant bound: 9^3 * (12 / pi) < (3751 / 1000)^6!
+--   Uses only foundational pi_bounds (3.1415926 < pi) from real.sat.
++ ot_stability.gaussian_bathtub_const_lt_3751 :
+    ((9 : ℝ) ^ 3) * (12 / pi) < (3751 / 1000 : ℝ) ^ 6
+  have hpi : (31415926 / 10000000 : ℝ) < pi := by linarith [pi_bounds.1]
+  have hpi_pos : 0 < pi := by linarith
+  have hnum : ((9 : ℝ) ^ 3) * 12 < (3751 / 1000 : ℝ) ^ 6 * (31415926 / 10000000) := by norm_num
+  have hmul : (3751 / 1000 : ℝ) ^ 6 * (31415926 / 10000000) < (3751 / 1000 : ℝ) ^ 6 * pi :=
+    mul_lt_mul_of_pos_left.real _ pi ((3751 / 1000 : ℝ) ^ 6) hpi (by norm_num)
+  have hlt : ((9 : ℝ) ^ 3) * 12 < (3751 / 1000 : ℝ) ^ 6 * pi := by linarith
+  have hdiv := div_lt_div_of_pos_right.real (((9 : ℝ) ^ 3) * 12) ((3751 / 1000 : ℝ) ^ 6 * pi) pi hlt hpi_pos
+  have hL : (((9 : ℝ) ^ 3) * 12) / pi = ((9 : ℝ) ^ 3) * (12 / pi)
+    rw [div_def.real (((9 : ℝ) ^ 3) * 12) pi, div_def.real 12 pi]
+    ring
+  have hR : ((3751 / 1000 : ℝ) ^ 6 * pi) / pi = (3751 / 1000 : ℝ) ^ 6 :=
+    mul_div_cancel_right.real ((3751 / 1000 : ℝ) ^ 6) pi (by linarith)
+  linarith
+
+-- =============================================================================
+-- Section 10. General N-term (3, 3/2)-Holder / sliver superadditivity,
+-- arbitrary-k Carleman-Cauchy, finite-path tree Perim(K)/4, All-N multi-sliver
+-- conservation (A + B = 8, Q <= 8), and (L^p, W_q) critical surface algebra.
+-- =============================================================================
+
+-- General N-term sliver superadditivity / discrete (3, 3/2)-Holder inequality:
+--   if a_i^3 <= c_i^2 * b_i for all i < N (a_i, b_i >= 0, c_i > 0), then
+--   (sum_{i<N} a_i)^3 <= (sum_{i<N} c_i)^2 * (sum_{i<N} b_i).
++ ot_stability.sum_sliver_superadditivity (N : ℕ) (a b c : ℕ → ℝ)
+    (ha : ∀ i < N, 0 ≤ a i) (hb : ∀ i < N, 0 ≤ b i) (hc : ∀ i < N, 0 < c i)
+    (h : ∀ i < N, a i ^ 3 ≤ c i * c i * b i) :
+    (∑ i < N, a i) ^ 3 ≤ (∑ i < N, c i) * (∑ i < N, c i) * (∑ i < N, b i)
+  induction N with ha hb hc h n ih ha hb hc h
+  · simp
+  · simp only [succ_eq_add_one.nat] at ha hb hc h
+    rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ]
+    have ha' : ∀ i < n, 0 ≤ a i := by intro i hi; exact ha i (by omega)
+    have hb' : ∀ i < n, 0 ≤ b i := by intro i hi; exact hb i (by omega)
+    have hc' : ∀ i < n, 0 < c i := by intro i hi; exact hc i (by omega)
+    have h' : ∀ i < n, a i ^ 3 ≤ c i * c i * b i := by intro i hi; exact h i (by omega)
+    have prev := ih ha' hb' hc' h'
+    by_cases hn0 : n = 0
+    · rw [hn0]
+      simp only [sum_below_zero]
+      have hlast := h 0 (by omega)
+      linarith
+    · have hcn_pos : 0 < ∑ i < n, c i
+        have hpos := sum_below.const_lt.real c 0 n (by omega) hc'
+        linarith
+      have han_nn : 0 ≤ ∑ i < n, a i := sum_nonneg.real a n ha'
+      exact ot_stability.sliver_superadditivity (∑ i < n, a i) (a n) (∑ i < n, b i) (b n)
+          (∑ i < n, c i) (c n) han_nn (ha n (by omega)) hcn_pos (hc n (by omega)) prev (h n (by omega))
+
+-- Sum of squares <= square of sum for nonnegative terms (arbitrary N):
++ ot_stability.sum_sq_le_sq_sum (N : ℕ) (f : ℕ → ℝ) (hf : ∀ i < N, 0 ≤ f i) :
+    (∑ i < N, f i * f i) ≤ (∑ i < N, f i) * (∑ i < N, f i)
+  induction N with hf n ih hf
+  · simp
+  · simp only [succ_eq_add_one.nat] at hf
+    rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    have hf' : ∀ i < n, 0 ≤ f i := by intro i hi; exact hf i (by omega)
+    have prev := ih hf'
+    have hsn : 0 ≤ ∑ i < n, f i := sum_nonneg.real f n hf'
+    have hfn := hf n (by omega)
+    have hcross : 0 ≤ 2 * (∑ i < n, f i) * f n :=
+      mul_nonneg.real (2 * (∑ i < n, f i)) (f n) (by linarith) hfn
+    nlinarith
+
+-- General Carleman-Cauchy-Schwarz convolution bound for ALL k : N (Theorem 4A):
++ ot_stability.carleman_cauchy_general (k : ℕ) (c : ℕ → ℝ) :
+    (∑ j < k + 1, c j * c (k - j)) ^ 2 ≤
+    ((k + 1 : ℕ) : ℝ) * (∑ j < k + 1, (c j * c (k - j)) * (c j * c (k - j)))
+  have hcs := sum_below.cauchy.real (k + 1) (fun _ => (1 : ℝ)) (fun j => c j * c (k - j))
+  have h1 : (∑ j < k + 1, (1 : ℝ) * (c j * c (k - j))) = ∑ j < k + 1, c j * c (k - j)
+    apply sum_below.congr; intro j hj; ring
+  have h2 : (∑ j < k + 1, (1 : ℝ) * 1) = ((k + 1 : ℕ) : ℝ)
+    have e : (∑ j < k + 1, (1 : ℝ) * 1) = ∑ j < k + 1, (1 : ℝ) := by
+      apply sum_below.congr; intro j hj; ring
+    rw [e, sum_const.real]
+    ring
+  rw [h1, h2] at hcs
+  exact hcs
+
+-- Single chord-midpoint step using euclidean.norm2.add_le:
++ ot_stability.chord_midpoint_step_2d (a1 a2 b1 b2 a1' a2' b1' b2' : ℝ) :
+    sqrt (((a1' + b1') / 2 - (a1 + b1) / 2) ^ 2 + ((a2' + b2') / 2 - (a2 + b2) / 2) ^ 2) ≤
+    (1 / 2) * (sqrt ((a1' - a1) ^ 2 + (a2' - a2) ^ 2) + sqrt ((b1' - b1) ^ 2 + (b2' - b2) ^ 2))
+  have htri := norm2.add_le ((a1' - a1) / 2) ((a2' - a2) / 2) ((b1' - b1) / 2) ((b2' - b2) / 2)
+  have e1 : (a1' - a1) / 2 + (b1' - b1) / 2 = (a1' + b1') / 2 - (a1 + b1) / 2 := by ring
+  have e2 : (a2' - a2) / 2 + (b2' - b2) / 2 = (a2' + b2') / 2 - (a2 + b2) / 2 := by ring
+  rw [e1, e2] at htri
+  have hhalf : ∀ u v : ℝ, sqrt ((u / 2) ^ 2 + (v / 2) ^ 2) = (1 / 2) * sqrt (u ^ 2 + v ^ 2)
+    intro u v
+    have hnn : 0 ≤ u ^ 2 + v ^ 2 := by nlinarith [sq_nonneg.real u, sq_nonneg.real v]
+    have hsq : ((1 / 2) * sqrt (u ^ 2 + v ^ 2)) * ((1 / 2) * sqrt (u ^ 2 + v ^ 2)) = (u / 2) ^ 2 + (v / 2) ^ 2
+      have s := (sqrt_spec (u ^ 2 + v ^ 2) hnn).2
+      linear_combination (1 / 4) * s
+    exact sqrt_eq_of_mul_self ((u / 2) ^ 2 + (v / 2) ^ 2) ((1 / 2) * sqrt (u ^ 2 + v ^ 2))
+        (by linarith [sqrt_nonneg (u ^ 2 + v ^ 2)]) hsq
+  rw [hhalf (a1' - a1) (a2' - a2), hhalf (b1' - b1) (b2' - b2)] at htri
+  linarith
+
+-- Full arbitrary-length tree-graph path Perim(K)/4 bound (Theorem 4C):
++ ot_stability.sum_chord_midpoint_path
+    (m : ℕ) (a1 a2 b1 b2 arc_a arc_b : ℕ → ℝ) (dp dq gp gq P : ℝ)
+    (harc_a : ∀ k < m, sqrt ((a1 (k + 1) - a1 k) ^ 2 + (a2 (k + 1) - a2 k) ^ 2) ≤ arc_a k)
+    (harc_b : ∀ k < m, sqrt ((b1 (k + 1) - b1 k) ^ 2 + (b2 (k + 1) - b2 k) ^ 2) ≤ arc_b k)
+    (hcap_p : 2 * dp ≤ gp) (hcap_q : 2 * dq ≤ gq)
+    (hperim : gp + (∑ k < m, (arc_a k + arc_b k)) + gq ≤ P) :
+    (1 / 2) * (dp + (∑ k < m,
+      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2) ^ 2 +
+            ((a2 (k + 1) + b2 (k + 1)) / 2 - (a2 k + b2 k) / 2) ^ 2)) + dq) ≤ P / 4
+  have hstep : ∀ k < m,
+      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2) ^ 2 +
+            ((a2 (k + 1) + b2 (k + 1)) / 2 - (a2 k + b2 k) / 2) ^ 2) ≤
+      (1 / 2) * (arc_a k + arc_b k)
+    intro k hk
+    have hc := ot_stability.chord_midpoint_step_2d (a1 k) (a2 k) (b1 k) (b2 k)
+        (a1 (k + 1)) (a2 (k + 1)) (b1 (k + 1)) (b2 (k + 1))
+    linarith [harc_a k hk, harc_b k hk]
+  have hsum := sum_le.real _ _ m hstep
+  rw [sum_const_mul.real] at hsum
+  linarith
+
+-- Full All-N Multi-Sliver Budget Conservation Cap on [-1,1]^2 (Theorem 5D, eq. 6.4):
+--   arbitrary Nint interior facets + arbitrary N0, N1, N2, N3 boundary segments on the 4 sides!
++ ot_stability.sum_sliver_budget_cap
+    (Nint N0 N1 N2 N3 : ℕ) (A_e B0 B1 B2 B3 : ℕ → ℝ)
+    (hA_nn : ∀ i < Nint, 0 ≤ A_e i)
+    (hB0_nn : ∀ i < N0, 0 ≤ B0 i) (hB1_nn : ∀ i < N1, 0 ≤ B1 i)
+    (hB2_nn : ∀ i < N2, 0 ≤ B2 i) (hB3_nn : ∀ i < N3, 0 ≤ B3 i)
+    (hS0 : (∑ i < N0, B0 i) ≤ 4) (hS1 : (∑ i < N1, B1 i) ≤ 4)
+    (hS2 : (∑ i < N2, B2 i) ≤ 4) (hS3 : (∑ i < N3, B3 i) ≤ 4)
+    (hcons : (∑ i < Nint, A_e i) +
+      ((∑ i < N0, B0 i) + (∑ i < N1, B1 i) + (∑ i < N2, B2 i) + (∑ i < N3, B3 i)) = 8) :
+    (1 / 8) * (∑ i < Nint, A_e i * A_e i) +
+    (1 / 4) * ((∑ i < N0, B0 i * B0 i) + (∑ i < N1, B1 i * B1 i) +
+               (∑ i < N2, B2 i * B2 i) + (∑ i < N3, B3 i * B3 i)) ≤
+    8 - (1 / 8) * (∑ i < Nint, A_e i) * (8 - ∑ i < Nint, A_e i) ∧
+    8 - (1 / 8) * (∑ i < Nint, A_e i) * (8 - ∑ i < Nint, A_e i) ≤ 8
+  set A := ∑ i < Nint, A_e i with hA
+  set s0 := ∑ i < N0, B0 i with hs0
+  set s1 := ∑ i < N1, B1 i with hs1
+  set s2 := ∑ i < N2, B2 i with hs2
+  set s3 := ∑ i < N3, B3 i with hs3
+  have hA0 : 0 ≤ A := by rw [hA]; exact sum_nonneg.real A_e Nint hA_nn
+  have hs0_nn : 0 ≤ s0 := by rw [hs0]; exact sum_nonneg.real B0 N0 hB0_nn
+  have hs1_nn : 0 ≤ s1 := by rw [hs1]; exact sum_nonneg.real B1 N1 hB1_nn
+  have hs2_nn : 0 ≤ s2 := by rw [hs2]; exact sum_nonneg.real B2 N2 hB2_nn
+  have hs3_nn : 0 ≤ s3 := by rw [hs3]; exact sum_nonneg.real B3 N3 hB3_nn
+  have hA8 : A ≤ 8 := by linarith
+  have hAsq : (∑ i < Nint, A_e i * A_e i) ≤ A * A := by rw [hA]; exact ot_stability.sum_sq_le_sq_sum Nint A_e hA_nn
+  have hB0sq : (∑ i < N0, B0 i * B0 i) ≤ 4 * s0
+    have h1 : (∑ i < N0, B0 i * B0 i) ≤ s0 * s0 := by rw [hs0]; exact ot_stability.sum_sq_le_sq_sum N0 B0 hB0_nn
+    have h2 : s0 * s0 ≤ 4 * s0 := mul_le_mul_of_nonneg_right.real s0 4 s0 hS0 hs0_nn
+    linarith
+  have hB1sq : (∑ i < N1, B1 i * B1 i) ≤ 4 * s1
+    have h1 : (∑ i < N1, B1 i * B1 i) ≤ s1 * s1 := by rw [hs1]; exact ot_stability.sum_sq_le_sq_sum N1 B1 hB1_nn
+    have h2 : s1 * s1 ≤ 4 * s1 := mul_le_mul_of_nonneg_right.real s1 4 s1 hS1 hs1_nn
+    linarith
+  have hB2sq : (∑ i < N2, B2 i * B2 i) ≤ 4 * s2
+    have h1 : (∑ i < N2, B2 i * B2 i) ≤ s2 * s2 := by rw [hs2]; exact ot_stability.sum_sq_le_sq_sum N2 B2 hB2_nn
+    have h2 : s2 * s2 ≤ 4 * s2 := mul_le_mul_of_nonneg_right.real s2 4 s2 hS2 hs2_nn
+    linarith
+  have hB3sq : (∑ i < N3, B3 i * B3 i) ≤ 4 * s3
+    have h1 : (∑ i < N3, B3 i * B3 i) ≤ s3 * s3 := by rw [hs3]; exact ot_stability.sum_sq_le_sq_sum N3 B3 hB3_nn
+    have h2 : s3 * s3 ≤ 4 * s3 := mul_le_mul_of_nonneg_right.real s3 4 s3 hS3 hs3_nn
+    linarith
+  have hcap := ot_stability.quad_linear_budget_cap A 8 hA0 hA8
+  have hprod : 0 ≤ A * (8 - A) := mul_nonneg.real A (8 - A) hA0 (by linarith)
+  constructor
+  · have e : (1 / 8) * (A * A) + (8 - A) = 8 - (1 / 8) * A * (8 - A) := by ring
+    linarith
+  · linarith
+
+-- Critical (L^p, W_q) phase boundary p*(q) = 2q/(q+1) and exponent surface alpha(p,q) = min(1/2, q/(p*(q+1))):
+-> ot_stability.p_star (q : ℝ) : ℝ := 2 * q / (q + 1)
+-> ot_stability.alpha_pq (p q : ℝ) : ℝ := min (1 / 2) (q / (p * (q + 1)))
+
++ ot_stability.p_star_q2 : ot_stability.p_star 2 = 4 / 3
+  unfold ot_stability.p_star
+  norm_num
+
++ ot_stability.p_star_bounds (q : ℝ) (hq : 1 ≤ q) :
+    1 ≤ ot_stability.p_star q ∧ ot_stability.p_star q < 2
+  unfold ot_stability.p_star
+  have hq1 : 0 < q + 1 := by linarith
+  constructor
+  · exact (le_div_iff.real 1 (2 * q) (q + 1) hq1).mpr (by linarith)
+  · exact (div_lt_iff.real (2 * q) 2 (q + 1) hq1).mpr (by linarith)
+
++ ot_stability.alpha_pq_below_kink (p q : ℝ) (hp : 0 < p) (hq : 0 < q)
+    (hle : p ≤ ot_stability.p_star q) :
+    ot_stability.alpha_pq p q = 1 / 2
+  unfold ot_stability.alpha_pq
+  unfold ot_stability.p_star at hle
+  have hq1 : 0 < q + 1 := by linarith
+  have h1 : p * (q + 1) ≤ 2 * q := (le_div_iff.real p (2 * q) (q + 1) hq1).mp hle
+  have hden : 0 < p * (q + 1) := mul_pos.real p (q + 1) hp hq1
+  have h2 : (1 / 2 : ℝ) ≤ q / (p * (q + 1)) := (le_div_iff.real (1 / 2) q (p * (q + 1)) hden).mpr (by linarith)
+  exact min_eq_left.real (1 / 2) (q / (p * (q + 1))) h2
+
++ ot_stability.alpha_pq_above_kink (p q : ℝ) (hp : 0 < p) (hq : 0 < q)
+    (hge : ot_stability.p_star q ≤ p) :
+    ot_stability.alpha_pq p q = q / (p * (q + 1))
+  unfold ot_stability.alpha_pq
+  unfold ot_stability.p_star at hge
+  have hq1 : 0 < q + 1 := by linarith
+  have h1 : 2 * q ≤ p * (q + 1) := (div_le_iff.real (2 * q) p (q + 1) hq1).mp hge
+  have hden : 0 < p * (q + 1) := mul_pos.real p (q + 1) hp hq1
+  have h2 : q / (p * (q + 1)) ≤ 1 / 2 := (div_le_iff.real q (1 / 2) (p * (q + 1)) hden).mpr (by linarith)
+  exact min_eq_right.real (1 / 2) (q / (p * (q + 1))) h2
+
++ ot_stability.p_star_stopping_identity (q : ℝ) (hq : 0 < q) :
+    ot_stability.p_star q * (1 + 1 / q) - 1 = 1
+  unfold ot_stability.p_star
+  have hqne : q ≠ 0 := by linarith
+  have hq1ne : q + 1 ≠ 0 := by linarith
+  have h1 : q * (1 / q) = 1 := mul_inv_cancel.real q hqne
+  have h2 : (q + 1) * (1 / (q + 1)) = 1 := mul_inv_cancel.real (q + 1) hq1ne
+  rw [div_def.real (2 * q) (q + 1)]
+  linear_combination 2 * (1 / (q + 1)) * h1 + 2 * h2
+
+-- =============================================================================
+-- Section 11. Weighted variance shift, Section-Monotonicity ratio, convex-hull
+-- diameter bound, and exact rational orthogonal-facet conductance identity.
+-- =============================================================================
+
+-- Parallel-axis / weighted variance shift identity:
+--   sum m_i (u_i - c)^2 = sum m_i (u_i - ubar)^2 + (sum m_i) * (ubar - c)^2.
++ ot_stability.sum_weighted_var_shift (N : ℕ) (m u : ℕ → ℝ) (ubar c : ℝ)
+    (hmean : (∑ i < N, m i * u i) = (∑ i < N, m i) * ubar) :
+    (∑ i < N, m i * ((u i - c) * (u i - c))) =
+    (∑ i < N, m i * ((u i - ubar) * (u i - ubar))) + (∑ i < N, m i) * ((ubar - c) * (ubar - c))
+  have hexp : (∑ i < N, m i * ((u i - c) * (u i - c))) =
+      (∑ i < N, m i * ((u i - ubar) * (u i - ubar))) +
+      (2 * (ubar - c)) * (∑ i < N, (m i * u i - m i * ubar)) +
+      ((ubar - c) * (ubar - c)) * (∑ i < N, m i)
+    rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_add.real, ← sum_add.real]
+    apply sum_below.congr
+    intro i hi
+    ring
+  have hzero : (∑ i < N, (m i * u i - m i * ubar)) = 0
+    rw [sum_sub.real, sum_mul_const.real]
+    linarith
+  rw [hzero] at hexp
+  linarith
+
+-- Law of total variance / Section-Monotonicity ratio inequality (Theorem 5B):
+--   slab variance normalized by rhoS divided by (Eslab / rhoS) <= (Var_K) / Eslab.
++ ot_stability.section_monotonicity_var_ratio
+    (N : ℕ) (m u : ℕ → ℝ) (rhoS uS uAll Vcap Eslab : ℝ)
+    (hm : ∀ i < N, 0 ≤ m i) (hrho : (∑ i < N, m i) = rhoS) (hrho_pos : 0 < rhoS)
+    (hmean : (∑ i < N, m i * u i) = rhoS * uS)
+    (hcap : 0 ≤ Vcap) (hE : 0 < Eslab) :
+    ((∑ i < N, m i * ((u i - uS) * (u i - uS))) / rhoS) / (Eslab / rhoS) ≤
+    ((∑ i < N, m i * ((u i - uAll) * (u i - uAll))) + Vcap) / Eslab
+  have hsh := ot_stability.sum_weighted_var_shift N m u uS uAll (by rw [hrho]; exact hmean)
+  rw [hrho] at hsh
+  have hsq : 0 ≤ (uS - uAll) * (uS - uAll) := by nlinarith
+  have hshift_nn : 0 ≤ rhoS * ((uS - uAll) * (uS - uAll)) := mul_nonneg.real rhoS _ (by linarith) hsq
+  have hle : (∑ i < N, m i * ((u i - uS) * (u i - uS))) ≤
+      (∑ i < N, m i * ((u i - uAll) * (u i - uAll))) + Vcap := by linarith
+  have hcancel : ((∑ i < N, m i * ((u i - uS) * (u i - uS))) / rhoS) / (Eslab / rhoS) =
+      (∑ i < N, m i * ((u i - uS) * (u i - uS))) / Eslab
+    have hrne : rhoS ≠ 0 := by linarith
+    have hEne : Eslab ≠ 0 := by linarith
+    have hEr_pos : 0 < Eslab / rhoS := div_pos.real Eslab rhoS hE hrho_pos
+    have hErne : Eslab / rhoS ≠ 0 := by linarith
+    have h1 : rhoS * (1 / rhoS) = 1 := mul_inv_cancel.real rhoS hrne
+    have h2 : Eslab * (1 / Eslab) = 1 := mul_inv_cancel.real Eslab hEne
+    have h3 : (Eslab * (1 / rhoS)) * (1 / (Eslab / rhoS)) = 1
+      rw [← div_def.real Eslab rhoS]
+      exact mul_inv_cancel.real (Eslab / rhoS) hErne
+    rw [div_def.real (∑ i < N, m i * ((u i - uS) * (u i - uS))) rhoS,
+        div_def.real _ (Eslab / rhoS),
+        div_def.real (∑ i < N, m i * ((u i - uS) * (u i - uS))) Eslab]
+    have hinv : (1 / rhoS) * (1 / (Eslab / rhoS)) = 1 / Eslab
+      have he : Eslab * ((1 / rhoS) * (1 / (Eslab / rhoS))) = 1 := by linear_combination h3
+      have he2 : Eslab * ((1 / rhoS) * (1 / (Eslab / rhoS)) - 1 / Eslab) = 0 := by linear_combination he - h2
+      obtain z | z := (mul_eq_zero.real Eslab ((1 / rhoS) * (1 / (Eslab / rhoS)) - 1 / Eslab)).mp he2
+      · exfalso; exact hEne z
+      · linarith
+    linear_combination (∑ i < N, m i * ((u i - uS) * (u i - uS))) * hinv
+  rw [hcancel]
+  exact div_le_div_of_nonneg_right.real _ _ Eslab hle (by linarith)
+
+-- Convex-hull diameter bound in R^2: if every pair of vertices satisfies |v_a - v_b|^2 <= D^2,
+-- then EVERY pair of points in conv(v_0, ..., v_{M-1}) satisfies |p - q|^2 <= D^2.
++ ot_stability.conv_hull_diam_sq_le
+    (M : ℕ) (vx vy al be : ℕ → ℝ) (D2 : ℝ)
+    (hal : ∀ a < M, 0 ≤ al a) (hbe : ∀ b < M, 0 ≤ be b)
+    (hsum_al : (∑ a < M, al a) = 1) (hsum_be : (∑ b < M, be b) = 1)
+    (hdiam : ∀ a < M, ∀ b < M, (vx a - vx b) ^ 2 + (vy a - vy b) ^ 2 ≤ D2) :
+    ((∑ a < M, al a * vx a) - (∑ b < M, be b * vx b)) ^ 2 +
+    ((∑ a < M, al a * vy a) - (∑ b < M, be b * vy b)) ^ 2 ≤ D2
+  set px := ∑ a < M, al a * vx a with hpx
+  set py := ∑ a < M, al a * vy a with hpy
+  have hstep1 : (px - (∑ b < M, be b * vx b)) ^ 2 + (py - (∑ b < M, be b * vy b)) ^ 2 ≤
+      ∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)
+    have hcsx := sum_below.weighted_cauchy.real M be (fun _ => (1 : ℝ)) (fun b => px - vx b) hbe
+    have hcsy := sum_below.weighted_cauchy.real M be (fun _ => (1 : ℝ)) (fun b => py - vy b) hbe
+    have h1 : (∑ b < M, be b * (1 * 1)) = 1
+      have e : (∑ b < M, be b * (1 * 1)) = ∑ b < M, be b := by apply sum_below.congr; intro b hb; ring
+      rw [e, hsum_be]
+    have hx : (∑ b < M, be b * (1 * (px - vx b))) = px - ∑ b < M, be b * vx b
+      have e : (∑ b < M, be b * (1 * (px - vx b))) = ∑ b < M, (be b * px - be b * vx b) := by
+        apply sum_below.congr; intro b hb; ring
+      rw [e, sum_sub.real, sum_mul_const.real, hsum_be]
+      ring
+    have hy : (∑ b < M, be b * (1 * (py - vy b))) = py - ∑ b < M, be b * vy b
+      have e : (∑ b < M, be b * (1 * (py - vy b))) = ∑ b < M, (be b * py - be b * vy b) := by
+        apply sum_below.congr; intro b hb; ring
+      rw [e, sum_sub.real, sum_mul_const.real, hsum_be]
+      ring
+    rw [h1, hx] at hcsx
+    rw [h1, hy] at hcsy
+    have hcomb : (∑ b < M, be b * ((px - vx b) * (px - vx b))) +
+        (∑ b < M, be b * ((py - vy b) * (py - vy b))) =
+        ∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)
+      rw [← sum_add.real]
+      apply sum_below.congr; intro b hb; ring
+    linarith
+  have hstep2 : ∀ b < M, (px - vx b) ^ 2 + (py - vy b) ^ 2 ≤ D2
+    intro b hb
+    have hcsx := sum_below.weighted_cauchy.real M al (fun _ => (1 : ℝ)) (fun a => vx a - vx b) hal
+    have hcsy := sum_below.weighted_cauchy.real M al (fun _ => (1 : ℝ)) (fun a => vy a - vy b) hal
+    have h1 : (∑ a < M, al a * (1 * 1)) = 1
+      have e : (∑ a < M, al a * (1 * 1)) = ∑ a < M, al a := by apply sum_below.congr; intro a ha; ring
+      rw [e, hsum_al]
+    have hx : (∑ a < M, al a * (1 * (vx a - vx b))) = px - vx b
+      have e : (∑ a < M, al a * (1 * (vx a - vx b))) = ∑ a < M, (al a * vx a - al a * vx b) := by
+        apply sum_below.congr; intro a ha; ring
+      rw [e, sum_sub.real, sum_mul_const.real, hsum_al, ← hpx]
+      ring
+    have hy : (∑ a < M, al a * (1 * (vy a - vy b))) = py - vy b
+      have e : (∑ a < M, al a * (1 * (vy a - vy b))) = ∑ a < M, (al a * vy a - al a * vy b) := by
+        apply sum_below.congr; intro a ha; ring
+      rw [e, sum_sub.real, sum_mul_const.real, hsum_al, ← hpy]
+      ring
+    rw [h1, hx] at hcsx
+    rw [h1, hy] at hcsy
+    have hcomb : (∑ a < M, al a * ((vx a - vx b) * (vx a - vx b))) +
+        (∑ a < M, al a * ((vy a - vy b) * (vy a - vy b))) =
+        ∑ a < M, al a * ((vx a - vx b) ^ 2 + (vy a - vy b) ^ 2)
+      rw [← sum_add.real]
+      apply sum_below.congr; intro a ha; ring
+    have hbd : (∑ a < M, al a * ((vx a - vx b) ^ 2 + (vy a - vy b) ^ 2)) ≤ ∑ a < M, al a * D2
+      apply sum_le.real
+      intro a ha
+      exact mul_le_mul_of_nonneg_left.real _ D2 (al a) (hdiam a ha b hb) (hal a ha)
+    rw [sum_mul_const.real, hsum_al] at hbd
+    linarith
+  have hsum2 : (∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)) ≤ ∑ b < M, be b * D2
+    apply sum_le.real
+    intro b hb
+    exact mul_le_mul_of_nonneg_left.real _ D2 (be b) (hstep2 b hb) (hbe b hb)
+  rw [sum_mul_const.real, hsum_be] at hsum2
+  linarith
+
+-- Exact rational orthogonal-facet conductance identity:
+--   for any Laguerre facet [p, q] orthogonal to site difference (dx, dy),
+--   the conductance factor |q - p| / |y_i - y_j| equals the exact rational t >= 0 with ZERO square roots!
++ ot_stability.orth_facet_conductance_exact (px py qx qy dx dy t : ℝ)
+    (hd : 0 < dx * dx + dy * dy)
+    (horth : dx * (qx - px) + dy * (qy - py) = 0)
+    (ht : t * (dx * dx + dy * dy) = dx * (qy - py) - dy * (qx - px))
+    (ht_nn : 0 ≤ t) :
+    sqrt ((qx - px) ^ 2 + (qy - py) ^ 2) / sqrt (dx ^ 2 + dy ^ 2) = t
+  have hlag : ((qx - px) ^ 2 + (qy - py) ^ 2) * (dx * dx + dy * dy) =
+      (dx * (qx - px) + dy * (qy - py)) ^ 2 + (dx * (qy - py) - dy * (qx - px)) ^ 2 := by ring
+  rw [horth, ← ht] at hlag
+  have hlen_sq : (qx - px) ^ 2 + (qy - py) ^ 2 = (t * t) * (dx ^ 2 + dy ^ 2)
+    have hdiff : ((qx - px) ^ 2 + (qy - py) ^ 2 - (t * t) * (dx ^ 2 + dy ^ 2)) * (dx * dx + dy * dy) = 0 := by
+      linear_combination hlag
+    obtain z | z := (mul_eq_zero.real _ (dx * dx + dy * dy)).mp hdiff
+    · linarith
+    · exfalso; linarith
+  have hd_eq : dx ^ 2 + dy ^ 2 = dx * dx + dy * dy := by ring
+  have hd2 : 0 < dx ^ 2 + dy ^ 2 := by linarith
+  have hs_pos : 0 < sqrt (dx ^ 2 + dy ^ 2) := sqrt_pos (dx ^ 2 + dy ^ 2) hd2
+  have hs_sq : sqrt (dx ^ 2 + dy ^ 2) * sqrt (dx ^ 2 + dy ^ 2) = dx ^ 2 + dy ^ 2 :=
+    (sqrt_spec (dx ^ 2 + dy ^ 2) (by linarith)).2
+  have hnum : sqrt ((qx - px) ^ 2 + (qy - py) ^ 2) = t * sqrt (dx ^ 2 + dy ^ 2)
+    apply sqrt_eq_of_mul_self
+    · exact mul_nonneg.real t (sqrt (dx ^ 2 + dy ^ 2)) ht_nn (by linarith)
+    · linear_combination (t * t) * hs_sq - hlen_sq
+  rw [hnum]
+  exact mul_div_cancel_right.real t (sqrt (dx ^ 2 + dy ^ 2)) (by linarith)
+
+-- Within-cell + between-cell variance inequality (Theorem 5A: C_bar <= potvel^2 and quantitative split):
++ ot_stability.var_between_le_total (var_u term1 term2 E_v eps : ℝ)
+    (hE : 0 < E_v) (hdecomp : var_u = term1 + term2) (ht1_nn : 0 ≤ term1) (ht1_ub : term1 ≤ eps * E_v) :
+    term2 / E_v ≤ var_u / E_v ∧ var_u / E_v - eps ≤ term2 / E_v
+  constructor
+  · exact div_le_div_of_nonneg_right.real term2 var_u E_v (by linarith) (by linarith)
+  · have hdiv := div_le_div_of_nonneg_right.real (var_u - eps * E_v) term2 E_v (by linarith) (by linarith)
+    have hEne : E_v ≠ 0 := by linarith
+    have hsub : (var_u - eps * E_v) / E_v = var_u / E_v - eps
+      have h1 : E_v * (1 / E_v) = 1 := mul_inv_cancel.real E_v hEne
+      rw [div_def.real (var_u - eps * E_v) E_v, div_def.real var_u E_v]
+      linear_combination -eps * h1
+    linarith

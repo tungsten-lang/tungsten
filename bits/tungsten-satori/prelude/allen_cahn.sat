@@ -596,3 +596,466 @@
     · intro h
       linarith
   exact ⟨h1, h2⟩
+-- ---------------------------------------------------------------- 6. Round 2: Concave-Φ gate, quartic cubic, Bernoulli-50 & m = 7 single chain ----
+-- Staged additions for `bits/tungsten-satori/prelude/allen_cahn.sat` (Family 375 Round 2, 2026-12-11).
+-- Zero imports, zero custom axioms, 100% division-free polynomial & real-order proofs.
+-- All 15 theorems (+ 3 helper definitions) are prefixed `allen_cahn.`.
+
+-> allen_cahn.sq (x : ℝ) : ℝ := x * x
+
+-> allen_cahn.pow50 (x : ℝ) : ℝ :=
+  allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq x)))) *
+  allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq x))) *
+  allen_cahn.sq x
+
+-> allen_cahn.phi_half_quad_antideriv (u : ℝ) : ℝ :=
+  0 - 31 * u + 57 * (u * u) - 25 * (u * u * u)
+
+-- Fable §1.1 two-line quartic global b = 0 extremality cubic:
+-- With sin(πμ/2) ≤ (π/2)(2 - μ), λ₀ R_W(β) ≤ 8(μ² - 1)/(3μ²(2 + μ)) ≤ 1/2 on [1, 2].
++ allen_cahn.quartic_global_b0_cubic (mu : ℝ) (h1 : 1 ≤ mu) (h2 : mu ≤ 2) :
+    (3 * (mu * mu * mu) - 10 * (mu * mu) + 16 = (mu - 2) * (3 * (mu * mu) - 4 * mu - 8)) ∧
+    (0 ≤ 3 * (mu * mu * mu) - 10 * (mu * mu) + 16) ∧
+    (16 * (mu * mu - 1) ≤ 3 * (mu * mu) * (2 + mu))
+  have hf : 3 * (mu * mu * mu) - 10 * (mu * mu) + 16 = (mu - 2) * (3 * (mu * mu) - 4 * mu - 8) := by ring
+  have hinner_id : 8 + 4 * mu - 3 * (mu * mu) = 4 + (2 - mu) * (3 * mu + 2) := by ring
+  have hinner_prod : 0 ≤ (2 - mu) * (3 * mu + 2) := mul_nonneg.real (2 - mu) (3 * mu + 2) (by linarith) (by linarith)
+  have hinner_nn : 0 ≤ 8 + 4 * mu - 3 * (mu * mu) := by linarith
+  have hprod : 0 ≤ (2 - mu) * (8 + 4 * mu - 3 * (mu * mu)) := mul_nonneg.real (2 - mu) (8 + 4 * mu - 3 * (mu * mu)) (by linarith) hinner_nn
+  have hpos_id : (2 - mu) * (8 + 4 * mu - 3 * (mu * mu)) = 3 * (mu * mu * mu) - 10 * (mu * mu) + 16 := by ring
+  have hnn : 0 ≤ 3 * (mu * mu * mu) - 10 * (mu * mu) + 16 := by linarith
+  have hgap : 3 * (mu * mu) * (2 + mu) - 16 * (mu * mu - 1) = 3 * (mu * mu * mu) - 10 * (mu * mu) + 16 := by ring
+  have hle : 16 * (mu * mu - 1) ≤ 3 * (mu * mu) * (2 + mu) := by linarith
+  exact ⟨hf, hnn, hle⟩
+
+-- Zero-transcendental polynomial counterexample to universal b = 0 extremality:
+-- Φ_{1/2}(u) = (1 - u²)(1 + u²/2) has -Φ'' = 1 + 6u² ≥ 1, 2 V_lim = 2 + 13u² + u⁴ + 2u⁶ ≥ 2,
+-- and initial slope integrand bounded below by -31 + 114u - 75u² with ∫₀¹ = 1 > 0.
++ allen_cahn.concave_phi_half_counterexample_sos (u : ℝ) (hu : 0 ≤ u) :
+    (1 ≤ 1 + 6 * (u * u)) ∧
+    (2 * ((u + 2 * (u * u * u)) * (u + 2 * (u * u * u))) +
+      (2 - u * u - u * u * u * u) * (1 + 6 * (u * u)) =
+      2 + 13 * (u * u) + u * u * u * u + 2 * (u * u * u * u * u * u)) ∧
+    (2 * u * (30 - 5 * (u * u) - 3 * (u * u * u * u)) *
+        (22 + 14 * u + 6 * (u * u) + 3 * (u * u * u)) -
+      55 * ((1 + u) * (1 + u)) * ((2 + u * u) * (2 + u * u)) =
+      (1 - u) * ((0 - 220) + 660 * u + 1060 * (u * u) + 760 * (u * u * u) +
+        525 * (u * u * u * u) + 223 * (u * u * u * u * u) +
+        54 * (u * u * u * u * u * u) + 18 * (u * u * u * u * u * u * u))) ∧
+    (0 < ((0 - 220) + 660 * u + 1060 * (u * u) + 760 * (u * u * u) +
+        525 * (u * u * u * u) + 223 * (u * u * u * u * u) +
+        54 * (u * u * u * u * u * u) + 18 * (u * u * u * u * u * u * u)) -
+      ((0 - 31) + 114 * u - 75 * (u * u)) *
+        ((1 + u) * (1 + u) * (1 + u)) * ((2 + u * u) * (2 + u * u) * (2 + u * u))) ∧
+    (allen_cahn.phi_half_quad_antideriv 1 - allen_cahn.phi_half_quad_antideriv 0 = 1)
+  have hu2 : 0 ≤ u * u := mul_nonneg.real u u hu hu
+  have hu3 : 0 ≤ u * u * u := mul_nonneg.real (u * u) u hu2 hu
+  have hu4 : 0 ≤ u * u * u * u := mul_nonneg.real (u * u * u) u hu3 hu
+  have hu5 : 0 ≤ u * u * u * u * u := mul_nonneg.real (u * u * u * u) u hu4 hu
+  have hu6 : 0 ≤ u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u) u hu5 hu
+  have hu7 : 0 ≤ u * u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u * u) u hu6 hu
+  have hu8 : 0 ≤ u * u * u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u * u * u) u hu7 hu
+  have hu9 : 0 ≤ u * u * u * u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u * u * u * u) u hu8 hu
+  have hu10 : 0 ≤ u * u * u * u * u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u * u * u * u * u) u hu9 hu
+  have hu11 : 0 ≤ u * u * u * u * u * u * u * u * u * u * u := mul_nonneg.real (u * u * u * u * u * u * u * u * u * u) u hu10 hu
+  have h1 : 1 ≤ 1 + 6 * (u * u) := by linarith
+  have h2 :
+      2 * ((u + 2 * (u * u * u)) * (u + 2 * (u * u * u))) +
+        (2 - u * u - u * u * u * u) * (1 + 6 * (u * u)) =
+      2 + 13 * (u * u) + u * u * u * u + 2 * (u * u * u * u * u * u) := by ring
+  have h3 :
+      2 * u * (30 - 5 * (u * u) - 3 * (u * u * u * u)) *
+        (22 + 14 * u + 6 * (u * u) + 3 * (u * u * u)) -
+      55 * ((1 + u) * (1 + u)) * ((2 + u * u) * (2 + u * u)) =
+      (1 - u) * ((0 - 220) + 660 * u + 1060 * (u * u) + 760 * (u * u * u) +
+        525 * (u * u * u * u) + 223 * (u * u * u * u * u) +
+        54 * (u * u * u * u * u * u) + 18 * (u * u * u * u * u * u * u)) := by ring
+  have hs1 : 0 ≤ (5 - 18 * (u * u * u)) * (5 - 18 * (u * u * u)) := by nlinarith
+  have hs2a : 0 ≤ (13 - 19 * (u * u * u)) * (13 - 19 * (u * u * u)) := by nlinarith
+  have hs2 : 0 ≤ u * ((13 - 19 * (u * u * u)) * (13 - 19 * (u * u * u))) := mul_nonneg.real u ((13 - 19 * (u * u * u)) * (13 - 19 * (u * u * u))) hu hs2a
+  have hs3a : 0 ≤ (10 - 17 * (u * u * u * u)) * (10 - 17 * (u * u * u * u)) := by nlinarith
+  have hs3 : 0 ≤ u * ((10 - 17 * (u * u * u * u)) * (10 - 17 * (u * u * u * u))) := mul_nonneg.real u ((10 - 17 * (u * u * u * u)) * (10 - 17 * (u * u * u * u))) hu hs3a
+  have hsos :
+      ((0 - 220) + 660 * u + 1060 * (u * u) + 760 * (u * u * u) +
+        525 * (u * u * u * u) + 223 * (u * u * u * u * u) +
+        54 * (u * u * u * u * u * u) + 18 * (u * u * u * u * u * u * u)) -
+      ((0 - 31) + 114 * u - 75 * (u * u)) *
+        ((1 + u) * (1 + u) * (1 + u)) * ((2 + u * u) * (2 + u * u) * (2 + u * u)) =
+      (5 - 18 * (u * u * u)) * (5 - 18 * (u * u * u)) +
+      u * ((13 - 19 * (u * u * u)) * (13 - 19 * (u * u * u))) +
+      u * ((10 - 17 * (u * u * u * u)) * (10 - 17 * (u * u * u * u))) +
+      3 + 223 * u + 40 * (u * u) + 5 * (u * u * u * u) + 5 * (u * u * u * u * u) +
+      49 * (u * u * u * u * u * u) + 20 * (u * u * u * u * u * u * u) +
+      492 * (u * u * u * u * u * u * u * u) + 75 * (u * u * u * u * u * u * u * u * u) +
+      111 * (u * u * u * u * u * u * u * u * u * u) +
+      75 * (u * u * u * u * u * u * u * u * u * u * u) := by ring
+  have h4 :
+      0 < ((0 - 220) + 660 * u + 1060 * (u * u) + 760 * (u * u * u) +
+        525 * (u * u * u * u) + 223 * (u * u * u * u * u) +
+        54 * (u * u * u * u * u * u) + 18 * (u * u * u * u * u * u * u)) -
+      ((0 - 31) + 114 * u - 75 * (u * u)) *
+        ((1 + u) * (1 + u) * (1 + u)) * ((2 + u * u) * (2 + u * u) * (2 + u * u)) := by linarith
+  have h5 : allen_cahn.phi_half_quad_antideriv 1 - allen_cahn.phi_half_quad_antideriv 0 = 1
+    unfold allen_cahn.phi_half_quad_antideriv
+    trivial
+  exact ⟨h1, h2, h3, h4, h5⟩
+
+-- Pointwise nonpositivity of 4 λ₀ I₀ I₁ - σ_W Φ² for Sine-Gordon and the tent limit.
++ allen_cahn.concave_slope0_integrand_sg_tent (s c u : ℝ) (htrig : s * s + c * c = 1) :
+    (2 * s * (1 - s) - c * c ≤ 0) ∧
+    (u * (2 - u) * ((1 - u) * (1 - u)) - (1 - u) * (1 - u) ≤ 0)
+  have h1id : 2 * s * (1 - s) - c * c = (1 - (s * s + c * c)) - (1 - s) * (1 - s) := by ring
+  rw [htrig] at h1id
+  have hsq1 : 0 ≤ (1 - s) * (1 - s) := by nlinarith
+  have h1 : 2 * s * (1 - s) - c * c ≤ 0 := by linarith
+  have h2id :
+      u * (2 - u) * ((1 - u) * (1 - u)) - (1 - u) * (1 - u) =
+      0 - ((1 - u) * (1 - u)) * ((1 - u) * (1 - u)) := by ring
+  have hsq2 : 0 ≤ ((1 - u) * (1 - u)) * ((1 - u) * (1 - u)) := by nlinarith
+  have h2 : u * (2 - u) * ((1 - u) * (1 - u)) - (1 - u) * (1 - u) ≤ 0 := by linarith
+  exact ⟨h1, h2⟩
+
+-- Atomic squaring & 50th-power algebra (all ring steps degree ≤ 4).
++ allen_cahn.sq_mul (x y : ℝ) :
+    allen_cahn.sq (x * y) = allen_cahn.sq x * allen_cahn.sq y
+  unfold allen_cahn.sq
+  ring
+
++ allen_cahn.pow50_mul (x y : ℝ) :
+    allen_cahn.pow50 (x * y) = allen_cahn.pow50 x * allen_cahn.pow50 y
+  unfold allen_cahn.pow50
+  rw [allen_cahn.sq_mul x y]
+  rw [allen_cahn.sq_mul (allen_cahn.sq x) (allen_cahn.sq y)]
+  rw [allen_cahn.sq_mul (allen_cahn.sq (allen_cahn.sq x)) (allen_cahn.sq (allen_cahn.sq y))]
+  rw [allen_cahn.sq_mul (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq x))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq y)))]
+  rw [allen_cahn.sq_mul (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq x)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq y))))]
+  ring
+
++ allen_cahn.sq_strict_mono (a b : ℝ) (ha : 0 ≤ a) (hab : a < b) :
+    0 ≤ allen_cahn.sq a ∧ allen_cahn.sq a < allen_cahn.sq b
+  have hnn : 0 ≤ allen_cahn.sq a
+    unfold allen_cahn.sq
+    exact mul_nonneg.real a a ha ha
+  have hlt : allen_cahn.sq a < allen_cahn.sq b
+    unfold allen_cahn.sq
+    have hm := mul_pos.real (b - a) (b + a) (by linarith) (by linarith)
+    have e : (b - a) * (b + a) = b * b - a * a := by ring
+    linarith
+  exact ⟨hnn, hlt⟩
+
++ allen_cahn.pow50_strict_mono (a b : ℝ) (ha : 0 ≤ a) (hab : a < b) :
+    allen_cahn.pow50 a < allen_cahn.pow50 b
+  obtain ⟨ha2, h2⟩ := allen_cahn.sq_strict_mono a b ha hab
+  obtain ⟨ha4, h4⟩ := allen_cahn.sq_strict_mono (allen_cahn.sq a) (allen_cahn.sq b) ha2 h2
+  obtain ⟨ha8, h8⟩ := allen_cahn.sq_strict_mono (allen_cahn.sq (allen_cahn.sq a)) (allen_cahn.sq (allen_cahn.sq b)) ha4 h4
+  obtain ⟨ha16, h16⟩ := allen_cahn.sq_strict_mono (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) ha8 h8
+  obtain ⟨ha32, h32⟩ := allen_cahn.sq_strict_mono (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) ha16 h16
+  have ha48 : 0 ≤ allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) := mul_nonneg.real (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) ha32 ha16
+  have hm1a := mul_pos.real (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) (by linarith) (by linarith)
+  have hm1b := mul_nonneg.real (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) ha32 (by linarith)
+  have e48 : (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) + allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) := by ring
+  have h48 : allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) < allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) := by linarith
+  have hm2a := mul_pos.real (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) (allen_cahn.sq b) (by linarith) (by linarith)
+  have hm2b := mul_nonneg.real (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) (allen_cahn.sq b - allen_cahn.sq a) ha48 (by linarith)
+  have e50 : (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq b + allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) * (allen_cahn.sq b - allen_cahn.sq a) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq b))) * allen_cahn.sq b - allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq a))) * allen_cahn.sq a := by ring
+  unfold allen_cahn.pow50
+  linarith
+
+-- Degree-≤4 binary-doubling step for homogeneous Bernoulli B^{n-1}(B + n d) ≤ (B + d)^n.
++ allen_cahn.bern_combine (B d Bn1 Bm1 An Am n m : ℝ)
+    (hB : 0 ≤ B) (hd : 0 ≤ d) (hn : 0 ≤ n) (hm : 0 ≤ m)
+    (hBn : 0 ≤ Bn1) (hBm : 0 ≤ Bm1)
+    (h1 : Bn1 * (B + n * d) ≤ An) (h2 : Bm1 * (B + m * d) ≤ Am) :
+    (0 ≤ Bn1 * Bm1 * B) ∧ ((Bn1 * Bm1 * B) * (B + (n + m) * d) ≤ An * Am)
+  have hnd : 0 ≤ n * d := mul_nonneg.real n d hn hd
+  have hmd : 0 ≤ m * d := mul_nonneg.real m d hm hd
+  have hL1 : 0 ≤ Bn1 * (B + n * d) := mul_nonneg.real Bn1 (B + n * d) hBn (by linarith)
+  have hL2 : 0 ≤ Bm1 * (B + m * d) := mul_nonneg.real Bm1 (B + m * d) hBm (by linarith)
+  have hp1 : 0 ≤ (An - Bn1 * (B + n * d)) * Am := mul_nonneg.real (An - Bn1 * (B + n * d)) Am (by linarith) (by linarith)
+  have hp2 : 0 ≤ (Bn1 * (B + n * d)) * (Am - Bm1 * (B + m * d)) := mul_nonneg.real (Bn1 * (B + n * d)) (Am - Bm1 * (B + m * d)) hL1 (by linarith)
+  have hprod_id :
+      An * Am - (Bn1 * (B + n * d)) * (Bm1 * (B + m * d)) =
+      (An - Bn1 * (B + n * d)) * Am + (Bn1 * (B + n * d)) * (Am - Bm1 * (B + m * d)) := by ring
+  have hBnBm : 0 ≤ Bn1 * Bm1 := mul_nonneg.real Bn1 Bm1 hBn hBm
+  have hBnBmB : 0 ≤ Bn1 * Bm1 * B := mul_nonneg.real (Bn1 * Bm1) B hBnBm hB
+  have hnm : 0 ≤ n * m := mul_nonneg.real n m hn hm
+  have hd2 : 0 ≤ d * d := mul_nonneg.real d d hd hd
+  have hex : 0 ≤ (Bn1 * Bm1) * (n * m) * (d * d) := mul_nonneg.real ((Bn1 * Bm1) * (n * m)) (d * d) (mul_nonneg.real (Bn1 * Bm1) (n * m) hBnBm hnm) hd2
+  have hex_id :
+      (Bn1 * (B + n * d)) * (Bm1 * (B + m * d)) =
+      (Bn1 * Bm1 * B) * (B + (n + m) * d) + (Bn1 * Bm1) * (n * m) * (d * d) := by ring
+  exact ⟨hBnBmB, by linarith⟩
+
+-- Atomic existential wrapper keeping M_{n-1} atomic across binary doubling (ring never exceeds degree 4).
++ allen_cahn.bern_step (B d M1 M2 P1 P2 A1 A2 n m : ℝ)
+    (hB : 0 ≤ B) (hd : 0 ≤ d) (hn : 0 ≤ n) (hm : 0 ≤ m)
+    (hM1 : 0 ≤ M1) (hM2 : 0 ≤ M2)
+    (hP1 : M1 * B = P1) (hP2 : M2 * B = P2)
+    (hb1 : M1 * (B + n * d) ≤ A1) (hb2 : M2 * (B + m * d) ≤ A2) :
+    ∃ M : ℝ, 0 ≤ M ∧ M * B = P1 * P2 ∧ M * (B + (n + m) * d) ≤ A1 * A2
+  obtain ⟨hnn, hle⟩ := allen_cahn.bern_combine B d M1 M2 A1 A2 n m hB hd hn hm hM1 hM2 hb1 hb2
+  have heq : (M1 * M2 * B) * B = P1 * P2
+    have e : (M1 * M2 * B) * B = (M1 * B) * (M2 * B) := by ring
+    rw [e, hP1, hP2]
+  use M1 * M2 * B
+  exact ⟨hnn, heq, hle⟩
+
+-- Atomic homogeneous Bernoulli at degree 50: ∃ M ≥ 0, M * B = pow50 B ∧ M * (B + 50 d) ≤ pow50 (B + d).
++ allen_cahn.bernoulli_50_atomic (B d : ℝ) (hB : 0 ≤ B) (hd : 0 ≤ d) :
+    ∃ M : ℝ, 0 ≤ M ∧ M * B = allen_cahn.pow50 B ∧ M * (B + 50 * d) ≤ allen_cahn.pow50 (B + d)
+  have hp1 : (1 : ℝ) * B = B := by ring
+  have hb1 : (1 : ℝ) * (B + 1 * d) ≤ B + d := by linarith
+  obtain ⟨M2, hM2, eP2, hb2⟩ := allen_cahn.bern_step B d 1 1 B B (B + d) (B + d) 1 1 hB hd (by linarith) (by linarith) (by linarith) (by linarith) hp1 hp1 hb1 hb1
+  have e2n : (1 : ℝ) + 1 = 2 := by ring
+  have eqB2 : B * B = allen_cahn.sq B := rfl
+  have eqA2 : (B + d) * (B + d) = allen_cahn.sq (B + d) := rfl
+  rw [eqB2] at eP2
+  rw [e2n, eqA2] at hb2
+  obtain ⟨M4, hM4, eP4, hb4⟩ := allen_cahn.bern_step B d M2 M2 (allen_cahn.sq B) (allen_cahn.sq B) (allen_cahn.sq (B + d)) (allen_cahn.sq (B + d)) 2 2 hB hd (by linarith) (by linarith) hM2 hM2 eP2 eP2 hb2 hb2
+  have e4n : (2 : ℝ) + 2 = 4 := by ring
+  have eqB4 : allen_cahn.sq B * allen_cahn.sq B = allen_cahn.sq (allen_cahn.sq B) := rfl
+  have eqA4 : allen_cahn.sq (B + d) * allen_cahn.sq (B + d) = allen_cahn.sq (allen_cahn.sq (B + d)) := rfl
+  rw [eqB4] at eP4
+  rw [e4n, eqA4] at hb4
+  obtain ⟨M8, hM8, eP8, hb8⟩ := allen_cahn.bern_step B d M4 M4 (allen_cahn.sq (allen_cahn.sq B)) (allen_cahn.sq (allen_cahn.sq B)) (allen_cahn.sq (allen_cahn.sq (B + d))) (allen_cahn.sq (allen_cahn.sq (B + d))) 4 4 hB hd (by linarith) (by linarith) hM4 hM4 eP4 eP4 hb4 hb4
+  have e8n : (4 : ℝ) + 4 = 8 := by ring
+  have eqB8 : allen_cahn.sq (allen_cahn.sq B) * allen_cahn.sq (allen_cahn.sq B) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)) := rfl
+  have eqA8 : allen_cahn.sq (allen_cahn.sq (B + d)) * allen_cahn.sq (allen_cahn.sq (B + d)) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))) := rfl
+  rw [eqB8] at eP8
+  rw [e8n, eqA8] at hb8
+  obtain ⟨M16, hM16, eP16, hb16⟩ := allen_cahn.bern_step B d M8 M8 (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))) 8 8 hB hd (by linarith) (by linarith) hM8 hM8 eP8 eP8 hb8 hb8
+  have e16n : (8 : ℝ) + 8 = 16 := by ring
+  have eqB16 : allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))) := rfl
+  have eqA16 : allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))) := rfl
+  rw [eqB16] at eP16
+  rw [e16n, eqA16] at hb16
+  obtain ⟨M32, hM32, eP32, hb32⟩ := allen_cahn.bern_step B d M16 M16 (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) 16 16 hB hd (by linarith) (by linarith) hM16 hM16 eP16 eP16 hb16 hb16
+  have e32n : (16 : ℝ) + 16 = 32 := by ring
+  have eqB32 : allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) := rfl
+  have eqA32 : allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))) = allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) := rfl
+  rw [eqB32] at eP32
+  rw [e32n, eqA32] at hb32
+  obtain ⟨M48, hM48, eP48, hb48⟩ := allen_cahn.bern_step B d M32 M16 (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d)))))) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) 32 16 hB hd (by linarith) (by linarith) hM32 hM16 eP32 eP16 hb32 hb16
+  have e48n : (32 : ℝ) + 16 = 48 := by ring
+  rw [e48n] at hb48
+  obtain ⟨M50, hM50, eP50, hb50⟩ := allen_cahn.bern_step B d M48 M2 (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq B)))) (allen_cahn.sq B) (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) * allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (allen_cahn.sq (B + d))))) (allen_cahn.sq (B + d)) 48 2 hB hd (by linarith) (by linarith) hM48 hM2 eP48 eP2 hb48 hb2
+  have e50n : (48 : ℝ) + 2 = 50 := by ring
+  rw [e50n] at hb50
+  have eB50 : M50 * B = allen_cahn.pow50 B
+    unfold allen_cahn.pow50
+    exact eP50
+  have eA50 : M50 * (B + 50 * d) ≤ allen_cahn.pow50 (B + d)
+    unfold allen_cahn.pow50
+    exact hb50
+  use M50
+  exact ⟨hM50, eB50, eA50⟩
+
+-- Exact zero-transcendental 50th-power bound: c * pow50(44c + c') ≤ pow50(45c) * c'.
++ allen_cahn.bernoulli_p50_lower_bound (c cp : ℝ)
+    (hcp : 0 ≤ cp) (hle : cp ≤ c) (hgap : 49 * (c - cp) ≤ 5 * c) :
+    c * allen_cahn.pow50 (44 * c + cp) ≤ allen_cahn.pow50 (45 * c) * cp
+  have hB : 0 ≤ 44 * c + cp := by linarith
+  have hd : 0 ≤ c - cp := by linarith
+  obtain ⟨M, hM_nn, hM_eq, hM_le⟩ := allen_cahn.bernoulli_50_atomic (44 * c + cp) (c - cp) hB hd
+  have e45 : (44 * c + cp) + (c - cp) = 45 * c := by ring
+  rw [e45] at hM_le
+  have hquad_nn : 0 ≤ (c - cp) * (5 * c - 49 * (c - cp)) := mul_nonneg.real (c - cp) (5 * c - 49 * (c - cp)) hd (by linarith)
+  have hquad_id :
+      cp * ((44 * c + cp) + 50 * (c - cp)) - c * (44 * c + cp) =
+      (c - cp) * (5 * c - 49 * (c - cp)) := by ring
+  have hm_cp := mul_nonneg.real (allen_cahn.pow50 (45 * c) - M * ((44 * c + cp) + 50 * (c - cp))) cp (by linarith) hcp
+  have ecp :
+      (allen_cahn.pow50 (45 * c) - M * ((44 * c + cp) + 50 * (c - cp))) * cp =
+      allen_cahn.pow50 (45 * c) * cp - M * (cp * ((44 * c + cp) + 50 * (c - cp))) := by ring
+  have hm_M := mul_nonneg.real M (cp * ((44 * c + cp) + 50 * (c - cp)) - c * (44 * c + cp)) hM_nn (by linarith)
+  have eM :
+      M * (cp * ((44 * c + cp) + 50 * (c - cp)) - c * (44 * c + cp)) =
+      M * (cp * ((44 * c + cp) + 50 * (c - cp))) - c * (M * (44 * c + cp)) := by ring
+  rw [hM_eq] at eM
+  linarith
+
+-- Algebraic 50th-root bridge: for y ≥ 0 with c * y^50 = c', 44c + c' ≤ 45 c y (i.e. (44c + c')/45 ≤ c (c'/c)^{1/50}).
++ allen_cahn.bernoulli_p50_root_bridge (c cp y : ℝ)
+    (hcp : 0 ≤ cp) (hle : cp ≤ c) (hgap : 49 * (c - cp) ≤ 5 * c)
+    (hy : 0 ≤ y) (hypow : c * allen_cahn.pow50 y = cp) :
+    44 * c + cp ≤ 45 * c * y
+  have h50 := allen_cahn.bernoulli_p50_lower_bound c cp hcp hle hgap
+  by_cases hc0 : 0 < c
+  · have hrhs : allen_cahn.pow50 (45 * c) * cp = c * allen_cahn.pow50 (45 * c * y)
+      rw [← hypow, allen_cahn.pow50_mul (45 * c) y]
+      ring
+    rw [hrhs] at h50
+    by_contra hlt
+    have h45cy : 0 ≤ 45 * c * y := mul_nonneg.real (45 * c) y (by linarith) hy
+    have hstr := allen_cahn.pow50_strict_mono (45 * c * y) (44 * c + cp) h45cy (by linarith)
+    have hcm := mul_pos.real c (allen_cahn.pow50 (44 * c + cp) - allen_cahn.pow50 (45 * c * y)) hc0 (by linarith)
+    have ec : c * (allen_cahn.pow50 (44 * c + cp) - allen_cahn.pow50 (45 * c * y)) = c * allen_cahn.pow50 (44 * c + cp) - c * allen_cahn.pow50 (45 * c * y) := by ring
+    linarith
+  · have hcz : c = 0 := by linarith
+    have hcpz : cp = 0 := by linarith
+    rw [hcz, hcpz]
+    have e0 : (44 : ℝ) * 0 + 0 = 0 := by ring
+    have e1 : (45 : ℝ) * 0 * y = 0 := by ring
+    linarith
+
+-- Derives t3 < 1 and 2000 < 2001 * t3 directly from 4001 < exp6 and exp6 * (1 - t3) = 1 + t3.
++ allen_cahn.tanh_3sqrt2_exp_bridge (exp6 t3 : ℝ)
+    (hexp : 4001 < exp6) (htanh : exp6 * (1 - t3) = 1 + t3) :
+    (t3 < 1) ∧ (2000 < 2001 * t3)
+  have hlt1 : t3 < 1
+    by_contra hc
+    have hge : 0 ≤ t3 - 1 := by linarith
+    have hm := mul_nonneg.real exp6 (t3 - 1) (by linarith) hge
+    have e : exp6 * (t3 - 1) = 0 - exp6 * (1 - t3) := by ring
+    linarith
+  have hm := mul_pos.real (exp6 - 4001) (1 - t3) (by linarith) (by linarith)
+  have e : (exp6 - 4001) * (1 - t3) = exp6 * (1 - t3) - 4001 * (1 - t3) := by ring
+  exact ⟨hlt1, by linarith⟩
+
+-- Single-chain m = 7 two-sided 48 §10 theorem (Fable §4.2 repaired):
+-- certifies all §10 inequalities at optimal (q_*, c, c') = (113/40, 257/250, 1) AND
+-- full Panel B (14/5, 51/50, 1) (constant, gradient, T_r, q_* G_1 < 2√2, p < 2, ε' > 0, 2c'κ < 3).
++ allen_cahn.m7_two_sided_48_single_chain
+    (s2 s17 exp6 t3 x csw amp th_lit g_eff : ℝ)
+    (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
+    (hs17_pos : 0 < s17) (hs17 : s17 * s17 = 17)
+    (hexp : 4001 < exp6) (htanh : exp6 * (1 - t3) = 1 + t3)
+    (hx0 : 0 ≤ x) (hx1 : x ≤ 1)
+    (hcsw_nn : 0 ≤ csw)
+    (hcsw_def : 16 * csw * (1 + x) = 8 * x * (1 - x) * (1 - x))
+    (hamp_nn : 0 ≤ amp) (hamp : amp ≤ 1007)
+    (hth : t3 * (1000 * th_lit) = 994 * t3 - amp * csw)
+    (hgam_nn : 0 ≤ g_eff)
+    (hgam : 3280000 * th_lit * g_eff = 2450391) :
+    (2000 < 2001 * t3) ∧
+    (16000 * csw < 909) ∧
+    (936 < 1000 * th_lit) ∧
+    (1000 * g_eff < 799) ∧
+    -- Optimal operating point (q_*, c, c') = (113/40, 257/250, 1):
+    (5 * (1000 * g_eff) * 45000 < 4000 * 46223) ∧
+    (5 * (1000 * g_eff) * 10 < 4 * 10279) ∧
+    (113 * (1000 * g_eff) < 160000) ∧
+    (9 * 113 * (1000 * g_eff) < 1120000) ∧
+    (113 * 1001 < 80000 * s2 ∧ 113 < 80 * s2) ∧
+    (39041 < 28250 * s2) ∧
+    (2 * s2 < 3) ∧
+    -- Full Panel B operating point (q_*, c, c') = (14/5, 51/50, 1):
+    ((5 * (1000 * g_eff) * 45000 < 4000 * 45871) ∧
+      (7 * (1000 * g_eff) < 10000) ∧
+      (9 * (1000 * g_eff) < 10000) ∧
+      (7 * 1001 < 5000 * s2 ∧ 7 < 5 * s2) ∧
+      (241 < 175 * s2))
+  obtain ⟨ht3_lt1, ht3_lo⟩ := allen_cahn.tanh_3sqrt2_exp_bridge exp6 t3 hexp htanh
+  obtain ⟨hsos_id, hsos_le⟩ := allen_cahn.two_sided_switching_sos s17 x hs17_pos hs17 hx0 hx1
+  have hs17_lo : 4123 < 1000 * s17
+    by_contra hc
+    have hm := mul_nonneg.real (4123 - 1000 * s17) (4123 + 1000 * s17) (by linarith) (by linarith)
+    have e : (4123 - 1000 * s17) * (4123 + 1000 * s17) = 16999129 - 1000000 * (s17 * s17) := by ring
+    rw [e, hs17] at hm
+    have ev : (16999129 : ℝ) - 1000000 * 17 = 0 - 871 := by ring
+    linarith
+  have hcsw16 : 16 * csw ≤ 71 - 17 * s17
+    by_contra hc
+    have hm := mul_pos.real (16 * csw - (71 - 17 * s17)) (1 + x) (by linarith) (by linarith)
+    have e : (16 * csw - (71 - 17 * s17)) * (1 + x) = 16 * csw * (1 + x) - (71 - 17 * s17) * (1 + x) := by ring
+    linarith
+  have hcsw_bd : 16000 * csw < 909 := by linarith
+  have hamp_csw : amp * csw ≤ 1007 * csw
+    have hm := mul_nonneg.real (1007 - amp) csw (by linarith) hcsw_nn
+    have e : (1007 - amp) * csw = 1007 * csw - amp * csw := by ring
+    linarith
+  have hbud : amp * csw < 58 * t3
+    have e1 : (1007 : ℝ) * 909 = 915363 := by ring
+    have e2 : (2000 : ℝ) * 915363 = 1830726000 := by ring
+    have e3 : (2001 : ℝ) * 915363 = 1831641363 := by ring
+    have e4 : (32000000 : ℝ) * 58 = 1856000000 := by ring
+    have h1 : 32000000 * (amp * csw) < 1830726000 := by linarith
+    have h2 : 1830726000 < 1831641363 * t3 := by linarith
+    linarith
+  have hth_lo : 936 < 1000 * th_lit
+    by_contra hc
+    have hm := mul_nonneg.real t3 (936 - 1000 * th_lit) (by linarith) (by linarith)
+    have e : t3 * (936 - 1000 * th_lit) = 936 * t3 - t3 * (1000 * th_lit) := by ring
+    linarith
+  have hgam_hi : 1000 * g_eff < 799
+    have hm := mul_nonneg.real (1000 * th_lit - 936) g_eff (by linarith) hgam_nn
+    have e : (1000 * th_lit - 936) * g_eff = 1000 * (th_lit * g_eff) - 936 * g_eff := by ring
+    have e2 : 3280 * (1000 * (th_lit * g_eff)) = 3280000 * th_lit * g_eff := by ring
+    have e3 : (3280 : ℝ) * 936 * 799 = 2452993920 := by ring
+    have e4 : (1000 : ℝ) * 2450391 = 2450391000 := by ring
+    linarith
+  have hq1 : 113 * 1001 < 80000 * s2
+    by_contra hc
+    have eq113 : (113 : ℝ) * 1001 = 113113 := by ring
+    have hm := mul_nonneg.real (113113 - 80000 * s2) (113113 + 80000 * s2) (by linarith) (by linarith)
+    have e : (113113 - 80000 * s2) * (113113 + 80000 * s2) = 12794550769 - 6400000000 * (s2 * s2) := by ring
+    rw [e, hs2] at hm
+    have ev : (12794550769 : ℝ) - 6400000000 * 2 = 0 - 5449231 := by ring
+    linarith
+  have hq2 : 113 < 80 * s2 := by linarith
+  have hceil : 39041 < 28250 * s2
+    by_contra hc
+    have hm := mul_nonneg.real (39041 - 28250 * s2) (39041 + 28250 * s2) (by linarith) (by linarith)
+    have e : (39041 - 28250 * s2) * (39041 + 28250 * s2) = 1524199681 - 798062500 * (s2 * s2) := by ring
+    rw [e, hs2] at hm
+    have ev : (1524199681 : ℝ) - 798062500 * 2 = 0 - 71925319 := by ring
+    linarith
+  have hkap : 2 * s2 < 3
+    by_contra hc
+    have hm := mul_nonneg.real (2 * s2 - 3) (2 * s2 + 3) (by linarith) (by linarith)
+    have e : (2 * s2 - 3) * (2 * s2 + 3) = 4 * (s2 * s2) - 9 := by ring
+    rw [e, hs2] at hm
+    have ev : (4 : ℝ) * 2 - 9 = 0 - 1 := by ring
+    linarith
+  have hpb_ceil : 241 < 175 * s2
+    by_contra hc
+    have hm := mul_nonneg.real (241 - 175 * s2) (241 + 175 * s2) (by linarith) (by linarith)
+    have e : (241 - 175 * s2) * (241 + 175 * s2) = 58081 - 30625 * (s2 * s2) := by ring
+    rw [e, hs2] at hm
+    have ev : (58081 : ℝ) - 30625 * 2 = 0 - 3169 := by ring
+    linarith
+  have ho1 : 5 * (1000 * g_eff) * 45000 < 4000 * 46223
+    have el : 5 * (1000 * g_eff) * 45000 = 225000 * (1000 * g_eff) := by ring
+    have e1 : (4000 : ℝ) * 46223 = 184892000 := by ring
+    have e2 : (225000 : ℝ) * 799 = 179775000 := by ring
+    linarith
+  have ho2 : 5 * (1000 * g_eff) * 10 < 4 * 10279
+    have el : 5 * (1000 * g_eff) * 10 = 50 * (1000 * g_eff) := by ring
+    have e1 : (4 : ℝ) * 10279 = 41116 := by ring
+    have e2 : (50 : ℝ) * 799 = 39950 := by ring
+    linarith
+  have ho3 : 113 * (1000 * g_eff) < 160000
+    have e1 : (113 : ℝ) * 799 = 90287 := by ring
+    linarith
+  have ho4 : 9 * 113 * (1000 * g_eff) < 1120000
+    have el : 9 * 113 * (1000 * g_eff) = 1017 * (1000 * g_eff) := by ring
+    have e1 : (1017 : ℝ) * 799 = 812583 := by ring
+    linarith
+  have hpb1 : 5 * (1000 * g_eff) * 45000 < 4000 * 45871
+    have el : 5 * (1000 * g_eff) * 45000 = 225000 * (1000 * g_eff) := by ring
+    have e1 : (4000 : ℝ) * 45871 = 183484000 := by ring
+    have e2 : (225000 : ℝ) * 799 = 179775000 := by ring
+    linarith
+  have hpb2 : 7 * (1000 * g_eff) < 10000 := by linarith
+  have hpb3 : 9 * (1000 * g_eff) < 10000 := by linarith
+  have hpb4a : 7 * 1001 < 5000 * s2
+    have e1 : (7 : ℝ) * 1001 * 16 = 112112 := by ring
+    have e2 : (113 : ℝ) * 1001 = 113113 := by ring
+    linarith
+  have hpb4b : 7 < 5 * s2 := by linarith
+  have hpb : (5 * (1000 * g_eff) * 45000 < 4000 * 45871) ∧ (7 * (1000 * g_eff) < 10000) ∧ (9 * (1000 * g_eff) < 10000) ∧ (7 * 1001 < 5000 * s2 ∧ 7 < 5 * s2) ∧ (241 < 175 * s2)
+    exact ⟨hpb1, hpb2, hpb3, ⟨hpb4a, hpb4b⟩, hpb_ceil⟩
+  exact ⟨ht3_lo, hcsw_bd, hth_lo, hgam_hi, ho1, ho2, ho3, ho4, ⟨hq1, hq2⟩, hceil, hkap, hpb⟩
+
+-- General-m B3_g2 cone identity numerator (specializes to b3_n8_exact_core_identity at m = 4) & n = 10 (m = 5) R0 = 4 check.
++ allen_cahn.b3_general_cone_identity_num (m r R0 beta : ℝ) :
+    (r * r * ((4 * m - 8) * (r * r) + 4 * m * (R0 * R0)) -
+      4 * beta * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0) =
+    4 * ((m - 4) * (r * r) * (r * r) + (m - 3) * (R0 * R0) * (r * r) - (R0 * R0) * (R0 * R0)) +
+      4 * (1 - beta) * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0)) ∧
+    (0 < 4 * (5 : ℝ) * (5 + 2) - 2 * ((4 : ℝ) * 4))
+  have h1 : r * r * ((4 * m - 8) * (r * r) + 4 * m * (R0 * R0)) - 4 * beta * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0) = 4 * ((m - 4) * (r * r) * (r * r) + (m - 3) * (R0 * R0) * (r * r) - (R0 * R0) * (R0 * R0)) + 4 * (1 - beta) * (2 * (r * r) + R0 * R0) * (r * r + R0 * R0) := by ring
+  have h2 : 0 < 4 * (5 : ℝ) * (5 + 2) - 2 * ((4 : ℝ) * 4)
+    have e : 4 * (5 : ℝ) * (5 + 2) - 2 * ((4 : ℝ) * 4) = 108 := by ring
+    linarith
+  exact ⟨h1, h2⟩

@@ -1,0 +1,205 @@
+-- Concrete non-vacuous witness specs & #axioms audit for `prelude/scalar_simplicial.sat`.
+-- Family 335 Round 1 (2026-12-11). Exercises all 32 theorems in `scalar_simplicial`.
+
+import scalar_simplicial
+
+-- §1 specs (1-8)
++ spec_conformal_exponent : (0 : ℝ) - 4 * (4 + 2) + 4 * 4 = 0 - 4 * (4 - 2)
+  exact scalar_simplicial.conformal_exponent 4
+
++ spec_deficit_coefficient : (4 : ℝ) * (4 * (4 - 1)) = 2 * (2 * 4 * (4 - 1))
+  exact scalar_simplicial.deficit_coefficient 4
+
++ spec_dirichlet_conformal_weight : (0 : ℝ) - (4 * 6 - 4) + 2 * 6 = 0 - 2 * (6 - 2)
+  exact scalar_simplicial.dirichlet_conformal_weight 6
+
++ spec_pos_part_bernoulli_all_p :
+    1 + (4 : ℝ) * (0 - 1 / 2) ≤ scalar_simplicial.pos_pow 4 (0 - 1 / 2)
+  simpa using scalar_simplicial.pos_part_bernoulli_all_p (0 - 1 / 2) 4 (by decide)
+
++ spec_bregman_recursion_p3 :
+    ((3 : ℝ) ^ 3 - 2 ^ 3 - 3 * 2 ^ 2 * (3 - 2) = 2 * 2 * (3 - 2) ^ 2 + 3 * (3 - 2) ^ 2) ∧
+    (2 * 2 * (3 - 2) ^ 2 ≤ (3 : ℝ) ^ 3 - 2 ^ 3 - 3 * 2 ^ 2 * (3 - 2))
+  exact scalar_simplicial.bregman_recursion_p3 3 2 (by linarith) (by linarith)
+
++ spec_bregman_recursion_p4 :
+    ((3 : ℝ) ^ 4 - 2 ^ 4 - 4 * 2 ^ 3 * (3 - 2) = 3 * 2 ^ 2 * (3 - 2) ^ 2 + 3 * (3 ^ 3 - 2 ^ 3 - 3 * 2 ^ 2 * (3 - 2))) ∧
+    (3 * 2 ^ 2 * (3 - 2) ^ 2 ≤ (3 : ℝ) ^ 4 - 2 ^ 4 - 4 * 2 ^ 3 * (3 - 2))
+  exact scalar_simplicial.bregman_recursion_p4 3 2 (by linarith) (by linarith)
+
++ spec_bregman_superadd_p3 :
+    (((1 : ℝ) - 2) ^ 3 ≤ 1 ^ 3 - 2 ^ 3 - 3 * 2 ^ 2 * (1 - 2)) ∧
+    (((2 : ℝ) - 1) ^ 3 ≤ 1 ^ 3 - 2 ^ 3 - 3 * 2 ^ 2 * (1 - 2))
+  exact scalar_simplicial.bregman_superadd_p3 1 2 (by linarith) (by linarith)
+
++ spec_support_bernoulli_boost_p3 :
+    (1 - (1 / 2 : ℝ) ^ 2 * (3 - 2 * (1 / 2)) = (1 - 1 / 2) ^ 2 * (1 + 2 * (1 / 2))) ∧
+    ((1 / 2 : ℝ) ^ 2 * (1 + 2 * (1 - 1 / 2)) ≤ 1)
+  exact scalar_simplicial.support_bernoulli_boost_p3 (1 / 2) (by linarith)
+
+-- §2 specs (9-13)
++ spec_d32_factorization :
+    (2 * (3 : ℝ) ^ 3 + 2 ^ 3 - 3 * 3 ^ 2 * 2 = (3 - 2) ^ 2 * (2 * 3 + 2)) ∧
+    (0 ≤ 2 * (3 : ℝ) ^ 3 + 2 ^ 3 - 3 * 3 ^ 2 * 2)
+  exact scalar_simplicial.d32_factorization 3 2 (by linarith) (by linarith)
+
++ spec_d32_sos_lower :
+    (((3 : ℝ) + 2) * (2 * 3 ^ 3 + 2 ^ 3 - 3 * 3 ^ 2 * 2) - (3 ^ 2 - 2 ^ 2) ^ 2 = 3 * (3 + 2) * (3 - 2) ^ 2) ∧
+    (((3 : ℝ) ^ 2 - 2 ^ 2) ^ 2 ≤ (3 + 2) * (2 * 3 ^ 3 + 2 ^ 3 - 3 * 3 ^ 2 * 2))
+  exact scalar_simplicial.d32_sos_lower 3 2 (by linarith) (by linarith)
+
++ spec_d32_l1_sharp :
+    ((2 * (1 / 2 : ℝ) ^ 2 + 10) * (2 * (1 / 2) + 1) - 9 * (1 / 2 + 1) ^ 2 = (1 / 2 - 1) ^ 2 * (4 * (1 / 2) + 1)) ∧
+    (9 * ((1 / 2 : ℝ) + 1) ^ 2 ≤ (2 * (1 / 2) ^ 2 + 10) * (2 * (1 / 2) + 1))
+  exact scalar_simplicial.d32_l1_sharp (1 / 2) (by linarith)
+
++ spec_d32_l32_degree6_sharp :
+    ((2 * (1 : ℝ) + 1) ^ 3 * (54 * 1 ^ 3 + 431 * 1 ^ 2 + 539) - 432 * (1 + 1) ^ 6 =
+      (1 - 1) ^ 2 * (1504 * 1 ^ 3 + 2024 * 1 ^ 2 + 856 * 1 + 107)) ∧
+    (432 * ((1 : ℝ) + 1) ^ 6 ≤ (2 * 1 + 1) ^ 3 * (54 * 1 ^ 3 + 431 * 1 ^ 2 + 539))
+  exact scalar_simplicial.d32_l32_degree6_sharp 1 (by linarith)
+
++ spec_d32_explicit_inversion : (1 : ℝ) ^ 4 ≤ 1 * 2
+  exact scalar_simplicial.d32_explicit_inversion 1 7 2 1 (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by linarith)
+
+-- §3 specs (14-18)
++ spec_edge_green_pair : (3 : ℝ) * (3 - 2) + 2 * (2 - 3) = (2 - 3) ^ 2
+  exact scalar_simplicial.edge_green_pair 2 3
+
++ spec_green_c3_weighted :
+    ((1 * (2 - 1) + 2 * (3 - 1)) * (2 * 3) + (1 * (1 - 2) + 3 * (3 - 2)) * (1 * 3) + (3 * (2 - 3) + 2 * (1 - 3)) * (1 * 2) =
+      (1 : ℝ) * 3 * (1 - 2) ^ 2 + 3 * 1 * (2 - 3) ^ 2 + 2 * 2 * (1 - 3) ^ 2) ∧
+    (0 ≤ ((1 : ℝ) * (2 - 1) + 2 * (3 - 1)) * (2 * 3) + (1 * (1 - 2) + 3 * (3 - 2)) * (1 * 3) + (3 * (2 - 3) + 2 * (1 - 3)) * (1 * 2))
+  exact scalar_simplicial.green_c3_weighted 1 2 3 1 3 2 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_discrete_covariance_n3 :
+    (1 : ℝ) * (3 * 1 - 6) * (3 * 3 - 9 / 2) + 1 * (3 * 2 - 6) * (3 * (3 / 2) - 9 / 2) + 1 * (3 * 3 - 6) * (3 * 0 - 9 / 2) =
+    0 - 3 * 6 * (9 / 2 - 3)
+  exact scalar_simplicial.discrete_covariance_n3 1 1 1 1 2 3 3 (3 / 2) 0 3 6 (9 / 2) (by ring) (by ring) (by ring) (by ring)
+
++ spec_discrete_variance_id_3 :
+    (((1 : ℝ) + 2 + 1) * (1 * 1 ^ 2 + 2 * 2 ^ 2 + 1 * 4 ^ 2) - (1 * 1 + 2 * 2 + 1 * 4) ^ 2 =
+      1 * 2 * (1 - 2) ^ 2 + 1 * 1 * (1 - 4) ^ 2 + 2 * 1 * (2 - 4) ^ 2) ∧
+    (((1 : ℝ) * 1 + 2 * 2 + 1 * 4) ^ 2 ≤ (1 + 2 + 1) * (1 * 1 ^ 2 + 2 * 2 ^ 2 + 1 * 4 ^ 2))
+  exact scalar_simplicial.discrete_variance_id_3 1 2 1 1 2 4 (by linarith) (by linarith) (by linarith)
+
++ spec_discrete_conformal_jensen_p2 :
+    ((3 : ℚ) + 2 + (0 - 3 / 2) + 1) ^ 2 ≤ 3 * (scalar_simplicial.posq 2 + scalar_simplicial.posq (0 - 3 / 2) + scalar_simplicial.posq 1) ∧
+    3 * (3 + 2 * (2 + (0 - 3 / 2) + 1)) ≤ ((3 : ℚ) + 2 + (0 - 3 / 2) + 1) ^ 2
+  exact scalar_simplicial.discrete_conformal_jensen_p2 2 (0 - 3 / 2) 1 (by linarith)
+
+-- §4 specs (19-24)
++ spec_demicube_volumes_5_6 :
+    (16 + 5 * 16 + 10 * 2 + 4 = 120) ∧ (16 + 5 * 8 + 10 + 1 = 67) ∧
+    (32 + 6 * 104 + 20 * 2 + 6 * 4 = 720) ∧ (32 + 6 * 51 + 26 = 364)
+  exact scalar_simplicial.demicube_volumes_5_6
+
++ spec_balanced_join_identity :
+    (2 * (2 : ℝ) * 2 + 2 * (2 + 1) + 2 * (2 + 1) = (2 + 2) * (2 + 2 + 1)) ∧
+    (2 * ((2 : ℝ) * 2 + 2 * (2 + 1) + 2 * (2 + 1)) = 2 * (2 + 2) * (2 + 2 + 1) - 2 * 2 * 2)
+  exact scalar_simplicial.balanced_join_identity 2 2
+
++ spec_cup_product_weights :
+    (20 * 3 = 30 * 2) ∧ (36 * 5 = 60 * 3) ∧ (63 * 5 = 105 * 3) ∧
+    (2 * 720 = 32 * 45) ∧ (2 * 40320 = 256 * 315)
+  exact scalar_simplicial.cup_product_weights
+
++ spec_extremal_cocycle_w_delta5 :
+    ((1 : ℤ) - (-1) + 0 - 1 + (-1) = 0) ∧
+    ((1 : ℤ) - 1 + (-1) - 0 + 1 = 0) ∧
+    (((-1) : ℤ) - 1 + 1 - (-1) + 0 = 0) ∧
+    ((0 : ℤ) - (-1) + 1 - 1 + (-1) = 0) ∧
+    ((1 : ℤ) - 0 + (-1) - 1 + 1 = 0) ∧
+    (((-1) : ℤ) - 1 + 0 - (-1) + 1 = 0) ∧
+    (5 * 4 + 4 * 2 + 3 * 0 + 2 * 2 + 1 * 4 = 36)
+  exact scalar_simplicial.extremal_cocycle_w_delta5
+
++ spec_schlafli_v6_v8_rational_cert :
+    scalar_simplicial.u4_0 < 273 / 1000 ∧
+    scalar_simplicial.u6_0 < 2 * scalar_simplicial.pi_lo ^ 3 / 5625 ∧
+    scalar_simplicial.u8_0 < 2 * scalar_simplicial.pi_lo ^ 4 / 756315
+  exact scalar_simplicial.schlafli_v6_v8_rational_cert
+
++ spec_four_dim_geometries :
+    (144 : ℚ) * (269 / 1000) < 4 * (31415 / 10000) * (31415 / 10000) ∧
+    4 * (31416 / 10000) * (31416 / 10000) < 32 * (31415 / 10000) * (31415 / 10000) / 3
+  exact scalar_simplicial.four_dim_geometries
+
+-- §5 specs (25-32)
++ spec_sweep_mean_identity :
+    (((1 / 2 + (1 / 32 : ℝ)) * (1 - 2) + 1 / 2) ^ 2 +
+      1 * (2 * (1 / 2 + 1 / 32) - 4 * (1 / 2 + 1 / 32) ^ 2 + 2 * (1 / 2 + 1 / 32) * 2 - 1) =
+      ((1 / 2 + 1 / 32) * (1 - 2) - 1 / 2) ^ 2 - 4 * (1 / 32) ^ 2 * 1) ∧
+    (3 * (1 / 2 + (1 / 32 : ℝ)) - 4 * (1 / 2 + 1 / 32) ^ 2 = 2 * (1 / 2 + 1 / 32) * (1 / 2 - 2 * (1 / 32))) ∧
+    (7 * (1 / 32 : ℝ) ≤ 4 * (1 / 4 - (1 / 2 - 2 * (1 / 32)) ^ 2))
+  exact scalar_simplicial.sweep_mean_identity (1 / 32) 2 1 (by linarith) (by linarith)
+
++ spec_bootstrap_sum_identity :
+    (1 / 2 : ℝ) * ((1 / 2) * (1 - 2) + 3 * 1 / 2) +
+    (1 / 4 : ℝ) * ((1 / 2) * (2 - 2) + 3 * 2 / 2) +
+    (1 / 4 : ℝ) * ((1 / 2) * (0 - 2) + 3 * 0 / 2) =
+    ((1 / 2) * (1 - 2) - 1 / 2) + 2 * 1
+  exact scalar_simplicial.bootstrap_sum_identity (1 / 2) 2 1 (1 / 2) (1 / 4) (1 / 4) 1 2 0 1 2 0 (by ring) (by ring) (by ring)
+
++ spec_coercivity_min_square :
+    (((4 : ℝ) + 2) * ((4 + 1) * 1 ^ 2 + (2 * 1 + 1) ^ 2) - 4 * (4 + 1) * 1 ^ 2 = ((4 + 2) * 1 + 2 * 1) ^ 2) ∧
+    (4 * ((4 : ℝ) + 1) * 1 ^ 2 ≤ (4 + 2) * ((4 + 1) * 1 ^ 2 + (2 * 1 + 1) ^ 2))
+  exact scalar_simplicial.coercivity_min_square 4 1 1
+
++ spec_bootstrap_reset_uniqueness :
+    (4 * ((4 : ℝ) - 1) ^ 2 - 4 * (4 - 1) * (4 - 2) = 4 * (4 - 1)) ∧
+    (2 * (4 : ℝ) ≤ 3 * (4 - 1)) ∧
+    (2 * ((1 : ℝ) * 1) * (2 * 4 * (1 / 4) * (1 / 2)) ≤ ((1 : ℝ) * 1) ^ 2 + (2 * 4 * (1 / 4) * (1 / 2)) ^ 2)
+  exact scalar_simplicial.bootstrap_reset_uniqueness 4 1 1 2 (1 / 4) (1 / 2) (by linarith)
+
++ spec_transfer_threshold_minus_one :
+    (2 * (1 : ℝ) * 3 * 2 - 3 ^ 2 - 2 * 2 ≤ 2 * (1 ^ 2 * 3 - 2)) ∧
+    (2 * (1 : ℝ) * 3 * 2 - 3 ^ 2 - 2 * 2 ≤ (if 0 ≤ 4 * ((1 : ℝ) ^ 2 * 3 - 2) then 4 * (1 ^ 2 * 3 - 2) else 0))
+  exact scalar_simplicial.transfer_threshold_minus_one 1 3 2 3 2 4 (by linarith) (by linarith) (by linarith)
+
++ spec_beta_moment_factor : (16 : ℝ) * (4 + 2 * 3) ≤ (16 + 2 * 3) * (4 + 2 * 3)
+  exact scalar_simplicial.beta_moment_factor 16 4 3 (by linarith) (by linarith)
+
++ spec_maclaurin_e2_e3 :
+    (2 * ((1 : ℝ) * 2 + 1 * 3 + 2 * 3) ≤ (1 + 2 + 3) ^ 2) ∧
+    (6 * ((1 : ℝ) * 2 * 3 + 1 * 2 * 4 + 1 * 3 * 4 + 2 * 3 * 4) ≤ (1 + 2 + 3 + 4) ^ 3)
+  exact scalar_simplicial.maclaurin_e2_e3 1 2 3 4 (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_wick_n3_curvature_core :
+    (2 * ((1 : ℝ) * (0 - (0 - 3)) + 2 * (0 - 1) + (0 - 3) * (0 - 2)) = 1 ^ 2 + 2 ^ 2 + (0 - 3) ^ 2) ∧
+    (3 * (12 : ℝ) + 18 * 4 + 6 * 2 ≤ 10 * 12)
+  exact scalar_simplicial.wick_n3_curvature_core 1 2 (0 - 3) 12 4 2 (by ring) (by linarith) (by linarith)
+
+-- #axioms audit of all 32 prelude theorems (must be zero custom axioms!)
+#axioms scalar_simplicial.conformal_exponent
+#axioms scalar_simplicial.deficit_coefficient
+#axioms scalar_simplicial.dirichlet_conformal_weight
+#axioms scalar_simplicial.pos_part_bernoulli_all_p
+#axioms scalar_simplicial.bregman_recursion_p3
+#axioms scalar_simplicial.bregman_recursion_p4
+#axioms scalar_simplicial.bregman_superadd_p3
+#axioms scalar_simplicial.support_bernoulli_boost_p3
+#axioms scalar_simplicial.d32_factorization
+#axioms scalar_simplicial.d32_sos_lower
+#axioms scalar_simplicial.d32_l1_sharp
+#axioms scalar_simplicial.d32_l32_degree6_sharp
+#axioms scalar_simplicial.d32_explicit_inversion
+#axioms scalar_simplicial.edge_green_pair
+#axioms scalar_simplicial.green_c3_weighted
+#axioms scalar_simplicial.discrete_covariance_n3
+#axioms scalar_simplicial.discrete_variance_id_3
+#axioms scalar_simplicial.discrete_conformal_jensen_p2
+#axioms scalar_simplicial.demicube_volumes_5_6
+#axioms scalar_simplicial.balanced_join_identity
+#axioms scalar_simplicial.cup_product_weights
+#axioms scalar_simplicial.extremal_cocycle_w_delta5
+#axioms scalar_simplicial.schlafli_v6_v8_rational_cert
+#axioms scalar_simplicial.four_dim_geometries
+#axioms scalar_simplicial.sweep_mean_identity
+#axioms scalar_simplicial.bootstrap_sum_identity
+#axioms scalar_simplicial.coercivity_min_square
+#axioms scalar_simplicial.bootstrap_reset_uniqueness
+#axioms scalar_simplicial.transfer_threshold_minus_one
+#axioms scalar_simplicial.beta_moment_factor
+#axioms scalar_simplicial.maclaurin_e2_e3
+#axioms scalar_simplicial.wick_n3_curvature_core

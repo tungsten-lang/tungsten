@@ -522,7 +522,7 @@ CSPs are where it matters: frb80-14-1, which neither this solver nor the
 references solve in a minute, takes about a second.
 
 Lanes that used to hide behind the MDP recognizer's miss now live in their
-own files (`sdp`, `backdoor`, `sgi`, `schooltt`, `symmetry_fix`, `vdwb`)
+own files (`sdp`, `backdoor`, `grouped_cover`, `sgi`, `schooltt`, `symmetry_fix`, `vdwb`)
 behind a fingerprint-gated registry in `lib/specialists.w`, which records
 the winning lane's name in a `c lane:` line for per-lane accounting in the
 SC2026 harness. The same registry admits the early pair-affine and partition
@@ -530,24 +530,99 @@ model searches, each with a 50 ms budget. In proof mode the registry skips
 the uncertified McSplit refutation. Attempts to certify a school timetable
 refutation count against `--conflicts` even when ordinary search takes over.
 
-Use `WASSAT_BACKDOOR_TABLES=0` to disable stored assignments, including the
-two seeded lucky dives. The experimental `WASSAT_BACKDOOR_SEARCH=1` picks
+The early affine circuit search reduces primary choices by parity elimination
+and tests the free inputs in batches of 64. It can recover gate numbering
+from first appearances. The sorting-network search merges partially ordered
+wire blocks and runs a shorter search on the distinct patterns that remain.
+Both paths check their models against the original clauses.
+
+Wassat no longer ships per-instance assignment tables. The
+[retirement report](docs/assignment-retirement.md) records the cost and
+the results of replacing them with search.
+
+When a raw CDCL race or windmill search has a third regular worker, that
+worker can initialize its branching phases from signed Jeroslow–Wang
+scores. A second pass through the clauses changes the least certain free
+variable in each uncovered clause. Root assignments stay fixed. The
+scores only steer search. Set `WASSAT_CLAUSE_PHASES=0` to disable this step.
+
+The experimental `WASSAT_BACKDOOR_SEARCH=1` picks
 variables that cover the most remaining all-positive clauses, then tries
 unit propagation and a negative-polarity dive. It handles up to 63 positive
 clauses and 32 seeds, with a two-million watch visit budget. A miss falls
-through to ordinary search. See the [table audit](docs/backdoor-tables-audit-2026-10-27.md).
+through to ordinary search.
 
-To compare stored seeds, neither method, and input-derived seeds on the
-same files, run the following from the repository root.
+The default `grouped_cover` lane searches for sparse assignments.
+It compresses positive clauses that each omit one variable from a common
+set. Choosing a variable shared by all the clauses or any two from the set
+covers the whole group. Negative pairs and triples rule out choices during
+search. The lane checks a complete model against the CNF and falls through
+on any miss. The limits are 640 variables, 32 groups, 1.5 million clauses,
+five million search nodes and 1.5 seconds. Set `WASSAT_GROUPED_COVER=0`
+to measure the effect of this lane alone.
+
+`cover_walk` covers positive rows by inserting a variable and evicting
+every conflicting neighbor. It increases the penalty on rows that stay
+uncovered. `paired_walk` treats bits that always occur together as one
+four-valued variable and updates only the affected forbidden tuples.
+Pairs must be adjacent within each clause. Their order during search
+comes from the clauses, so renumbering variables preserves the walk.
+Disable them with `WASSAT_COVER_WALK=0` or `WASSAT_PAIRED_WALK=0`.
+
+The circular labeling search reads both ordinary and compact DIMACS arrays.
+It reconstructs the distance graph from implications and exclusions, tries
+a bipartite ordering, then anneals permutations with the same swap kernel
+used for linear labels. The common-net worker can grow four-square rings
+inward from two end caps before its general walk. Use
+`WASSAT_BOX_NET_STRIP=0` to measure the walk alone. All of these searches
+only propose SAT models. A failed proposal leaves the formula undecided.
+
+To fetch and verify the full SC2026 main track, run these commands from
+the repository root. The download is about 2.2 GB compressed. Keep the
+expanded formulas and published scores together under the ignored build
+directory. A second fetch reuses completed files.
 
 ```sh
-python3 bits/tungsten-wassat/benchmarks/sc2026.py run --dir /path/to/track \
-  --compare-backdoors --timeout 60 > backdoors.csv
+export SATBENCH_2026="$PWD/build/benchmarks/sc2026/main"
+export SC2026_CACHE="$PWD/build/benchmarks/sc2026/metadata"
+harness=bits/tungsten-wassat/benchmarks/sc2026.py
+python3 "$harness" fetch --all
+python3 "$harness" verify --deep
+```
+
+To recheck the 84 formulas previously targeted by stored assignments,
+pass `--cohort bits/tungsten-wassat/docs/sc2026-retired.csv` to `run`.
+The harness matches the full GBD IDs and reports missing files before
+starting the run. The [retirement report](docs/assignment-retirement.md)
+also gives commands for generated and renumbered inputs.
+
+Deep verification streams each formula, checks its DIMACS counts and
+literal ranges, and recomputes the GBD identifier from the clause tokens.
+To compare experimental greedy seeding on and off, use a release binary
+and a common time limit. Both configurations enable grouped cover.
+
+```sh
+python3 "$harness" run --compare-backdoors --timeout 60 > "$SC2026_CACHE/backdoors.csv"
+python3 "$harness" compare "$SC2026_CACHE/backdoors.csv"
 ```
 
 The harness rotates the order per instance. It reports solved counts, wrong
-answers, mean PAR-2, and gains and losses relative to the run without seeds.
-Each configuration has its own solver ID in the CSV.
+answers, mean PAR-2, and gains and losses relative to the run without the greedy dive.
+Each configuration has its own solver ID in the CSV. SAT models are checked
+against the input. Fast UNSAT results count only when they agree with a
+verified published verdict. An unresolved UNSAT claim incurs the same
+penalty as a timeout, twice the time limit.
+The [original SC2026 comparison](docs/sc2026-seeds-2026-12-12.md)
+measures the contribution of the stored assignments and describes the
+first six removals. To check fresh grids, shuffle those six formulas,
+and renumber former lookup cases from four other families,
+run the following from the repository root with a release build.
+
+```sh
+python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --generated
+python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --seeds 17 31 101
+python3 bits/tungsten-wassat/benchmarks/assignment_regression_test.py
+```
 
 The subgraph-isomorphism lane (`lib/sgi.w`) reads the direct encoding with
 one variable per (pattern vertex, host vertex) over 30 host vertices and

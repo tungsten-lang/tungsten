@@ -32,6 +32,8 @@
 #
 # Fast mode only: the appended clauses carry no proof steps.
 
+use solver
+
 # The wall limit is a backstop: extraction runs on tick allowances, and a
 # limit close to the usual cost (0.4 s for half a million gates) made the
 # lane come back empty whenever the machine was busy.
@@ -59,6 +61,9 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
 #  8 AND gates     9 XOR gates     10 ITE gates           11 ticks
 # 12 installs     13 nbinary       14 indexed clauses     15 deadline polls
 # 16 units out    17 equivalences out  18 gates  19 arena used
+# 20 clauses out  21 literals out      22 rewrite units  23 passes
+# 24 occupied entries inspected during clause deduplication
+WASSAT_GC_WORK_SIZE = 25
 
 -> wassat_gc_find(rep, c) (i64[] i64) i64
   v = c >> 1 ## i64
@@ -1267,7 +1272,7 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
   if counts[1] == 0 && counts[2] < 2 && !can_xi
     z = ccall("w_value_free_w", counts)
     return nil
-  st = i64[24]
+  st = i64[WASSAT_GC_WORK_SIZE]
   rep = i64[nv + 4]
   ga = [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]
   gmeta = i64[4]
@@ -1586,6 +1591,7 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
   heads = i64[hcap]
   nextc = i64[c + 1]
   hval = i64[c + 1]
+  probes = 0 ## i64
   q = 0 ## i64
   wp = 0 ## i64
   ci = 0
@@ -1633,12 +1639,16 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
             x = out[o + j] ## i64
             code = x > 0 ? x << 1 : ((0 - x) << 1) | 1 ## i64
             mark[code] = stamp
-            h = (h + (code * 2654435761)) & 4611686018427387903
+            # A linear key sends every clause with the same literal sum
+            # down one chain. Mix each literal before the commutative sum.
+            # The mark check below still decides exact set equality.
+            h = (h + wassat_subst_lit_hash(code)) & 4611686018427387903
             j += 1
           hb = (h ^ (h >> 16)) & hmask ## i64
           dup = 0 ## i64
           e = heads[hb] ## i64
           while e != 0 && dup == 0
+            probes += 1
             k = e - 1 ## i64
             if hval[k] == h && len[k] == m
               same = 1 ## i64
@@ -1666,6 +1676,7 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
           else
             st[16] += 1
     ci += 1
+  st[24] += probes
   z = ccall("w_value_free_w", hval)
   z = ccall("w_value_free_w", nextc)
   z = ccall("w_value_free_w", heads)
@@ -1864,7 +1875,7 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
     z = ccall("w_value_free_w", counts)
     return nil
 
-  st = i64[24]
+  st = i64[WASSAT_GC_WORK_SIZE]
   rep = i64[nv + 4]
   ga = [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]
   gmeta = i64[4]
@@ -1903,9 +1914,9 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
     z = ccall("w_value_free_w", rep)
     return res_app
 
-  first = i64[24]
+  first = i64[WASSAT_GC_WORK_SIZE]
   i = 0
-  while i < 24
+  while i < WASSAT_GC_WORK_SIZE
     first[i] = st[i]
     i += 1
   hist = i64[4 * WASSAT_GATE_CLOSURE_ROUNDS + 4]

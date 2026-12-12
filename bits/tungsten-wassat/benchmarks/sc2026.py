@@ -10,7 +10,7 @@ https://satcompetition.github.io/2026/):
       it does NOT run solvers. ``--select`` below re-runs it.
   downloads/scores.csv
       instance-wise results: one row per (solver, instance) with runtime and
-      status for all 31 entrants, CaDiCaL 3 and Kissat among them.
+      status for all entrants, CaDiCaL 3 and Kissat among them.
   https://benchmark-database.de/file/<instanceid>
       the instance itself, xz-compressed.
 
@@ -24,22 +24,23 @@ Subcommands
 
 Deviations from the official configuration are printed by ``run`` and must
 travel with any number taken from it: the competition allows 5000s per
-instance on a dedicated cloud node, this runs a short timeout on a shared
-laptop over a subset chosen to be tractable.
+instance on a dedicated node. Local measurements use a shared machine
+and the selected time limit.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import time
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 SITE = "https://satcompetition.github.io/2026"
@@ -57,7 +58,7 @@ CACHE = Path(os.environ.get("SC2026_CACHE", "/tmp/sc2026"))
 
 
 def curl(url: str, dest: Path | None = None, head: bool = False) -> str:
-    cmd = ["curl", "-fsSL", "--max-time", "900"]
+    cmd = ["curl", "-fsSL", "--retry", "3", "--connect-timeout", "20", "--max-time", "900"]
     if head:
         cmd.append("-I")
     if dest:
@@ -76,7 +77,9 @@ def scores_csv() -> Path:
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / "scores.csv"
     if not path.is_file() or path.stat().st_size == 0:
-        curl(f"{SITE}/downloads/scores.csv", path)
+        partial = path.with_suffix(".partial")
+        curl(f"{SITE}/downloads/scores.csv", partial)
+        partial.replace(path)
     return path
 
 
@@ -114,9 +117,11 @@ def instance_meta(hashes: list[str], jobs: int = 12) -> dict[str, tuple[int, str
 
     def probe(h):
         out = curl(f"{FILE_API}/{h}", head=True).replace("\r", "")
-        size = re.findall(r"(?im)^content-length:\s*(\d+)", out)
+        # A redirect's content length describes the redirect body.
+        headers = out.strip().split("\n\n")[-1]
+        size = re.findall(r"(?im)^content-length:\s*(\d+)", headers)
         name = re.findall(
-            r'(?im)^content-disposition:.*filename="?([^";\s]+)"?', out
+            r'(?im)^content-disposition:.*filename="?([^";\s]+)"?', headers
         )
         return h, int(size[-1]) if size else 0, name[-1] if name else "unknown"
 
@@ -140,18 +145,22 @@ def stem(filename: str) -> str:
 # fetch
 
 
+def has_dimacs_header(path: Path) -> bool:
+    with path.open("rb") as stream:
+        return bool(re.search(rb"(?m)^p[ \t]+cnf[ \t]+\d+[ \t]+\d+[ \t]*\r?$",
+                              stream.read(1 << 20)))
+
+
 def cmd_fetch(args) -> None:
     field = published()
-    meta = instance_meta(sorted(field))
+    meta = instance_meta(sorted(field), jobs=args.jobs)
     picks = []
     for h, f in field.items():
         size, name = meta.get(h, (0, "unknown"))
-        if not size:
-            continue
         if args.all:
             picks.append((h, stem(name), size, f["best"], f["verdict"]))
             continue
-        if size > args.max_bytes or f["verdict"] not in ("sat", "unsat"):
+        if not size or size > args.max_bytes or f["verdict"] not in ("sat", "unsat"):
             continue
         best = f["best"]
         if best is None or not (args.min_field_seconds <= best <= args.max_field_seconds):
@@ -186,17 +195,18 @@ def cmd_fetch(args) -> None:
         if args.all:
             local = f"{local}--{h[:12]}"
         out = args.dir / f"{local}.cnf"
-        if out.is_file() and out.stat().st_size:
+        if out.is_file() and has_dimacs_header(out):
             return "skip", out.stem, h, _best, _verdict
         downloaded = args.dir / f".{h}.download"
-        materialized = args.dir / f".{h}.cnf"
+        materialized = args.dir / f".{h}.partial"
         try:
             downloaded.unlink(missing_ok=True)
             materialized.unlink(missing_ok=True)
             curl(f"{FILE_API}/{h}", downloaded)
-            compressed = subprocess.run(
-                ["xz", "-t", str(downloaded)], capture_output=True, check=False
-            ).returncode == 0
+            # Detect the format by its signature. A failed integrity test
+            # on damaged XZ data must never turn it into a plain-text CNF.
+            with downloaded.open("rb") as source:
+                compressed = source.read(6) == b"\xfd7zXZ\x00"
             if compressed:
                 with materialized.open("wb") as fh:
                     result = subprocess.run(
@@ -213,6 +223,8 @@ def cmd_fetch(args) -> None:
                     )
             else:
                 downloaded.replace(materialized)
+            if not has_dimacs_header(materialized):
+                raise RuntimeError(f"missing DIMACS header in benchmark {h}")
             # Publish only a complete materialization. A killed fetch leaves a
             # dotfile that the next invocation removes; it can never satisfy
             # the ordinary `out.is_file()` resume check.
@@ -222,8 +234,21 @@ def cmd_fetch(args) -> None:
             materialized.unlink(missing_ok=True)
         return "ok", out.stem, h, _best, _verdict
 
+    got = []
+    failures = []
     with ThreadPoolExecutor(max_workers=args.jobs) as ex:
-        got = list(ex.map(get, chosen))
+        futures = {ex.submit(get, item): item[0] for item in chosen}
+        for done, future in enumerate(as_completed(futures), 1):
+            try:
+                got.append(future.result())
+            except (OSError, RuntimeError) as error:
+                failures.append(futures[future])
+                print(f"ERROR: {error}", file=sys.stderr)
+            if done % 25 == 0:
+                print(f"processed {done}/{len(chosen)}, failed {len(failures)}", file=sys.stderr)
+    if failures:
+        raise SystemExit(f"failed to fetch {len(failures)} benchmarks, retry to resume: "
+                         + ", ".join(failures))
     index_path = args.dir / "index.json"
     # A complete fetch is also an exact manifest refresh.  Earlier subset
     # fetches may have materialized the same official hash under a different
@@ -236,7 +261,9 @@ def cmd_fetch(args) -> None:
         index = json.loads(index_path.read_text())
     index.update({local: {"hash": h, "field_best": best, "verdict": verdict}
                   for _status, local, h, best, verdict in got})
-    index_path.write_text(json.dumps(index, indent=1, sort_keys=True))
+    partial = index_path.with_suffix(".partial")
+    partial.write_text(json.dumps(index, indent=1, sort_keys=True))
+    partial.replace(index_path)
     statuses = [item[0] for item in got]
     print(f"downloaded {statuses.count('ok')}, already present {statuses.count('skip')} -> {args.dir}")
 
@@ -245,8 +272,9 @@ def cmd_fetch(args) -> None:
 # local-corpus verification
 
 
-def dimacs_integrity(path: Path) -> str | None:
-    """Return a full-file DIMACS error, or None for a well-formed instance."""
+def dimacs_integrity(path: Path, expected_id: str | None = None) -> str | None:
+    """Validate DIMACS and optionally recompute its GBD instance identifier."""
+    digest = hashlib.md5(usedforsecurity=False) if expected_id is not None else None
     header: tuple[int, int] | None = None
     clauses = 0
     pending = False
@@ -270,8 +298,16 @@ def dimacs_integrity(path: Path) -> str | None:
                     continue
                 if header is None:
                     return f"line {line_number}: clause precedes header"
+                # GBD hashes the clause tokens, with a single space between
+                # tokens and no leading or trailing whitespace. A complete
+                # DIMACS file already contains the required final zero.
+                tokens = line.split()
+                if digest is not None:
+                    if pending or clauses:
+                        digest.update(b" ")
+                    digest.update(" ".join(tokens).encode("ascii"))
                 try:
-                    for token in line.split():
+                    for token in tokens:
                         literal = int(token)
                         if literal == 0:
                             clauses += 1
@@ -299,11 +335,14 @@ def dimacs_integrity(path: Path) -> str | None:
             f"declares {header[0]} variables but largest appearing identifier "
             f"is {max_variable}"
         )
+    if digest is not None and digest.hexdigest() != expected_id:
+        return f"GBD ID {digest.hexdigest()} differs from published ID {expected_id}"
     return None
 
 
 def cmd_verify(args) -> None:
-    expected = set(published())
+    field = published()
+    expected = set(field)
     index_path = args.dir / "index.json"
     if not index_path.is_file():
         raise SystemExit(f"missing corpus index: {index_path}")
@@ -328,16 +367,17 @@ def cmd_verify(args) -> None:
         if entry is None:
             errors.append(f"unindexed file: {path.name}")
             continue
+        instance = entry.get("hash")
+        if instance in field and entry.get("verdict") != field[instance]["verdict"]:
+            errors.append(f"indexed verdict differs from published verdict: {path.name}")
         if path.stat().st_size == 0:
             errors.append(f"empty file: {path.name}")
             continue
-        with path.open("rb") as stream:
-            prefix = stream.read(1 << 20)
-        if not re.search(rb"(?m)^p cnf [0-9]+ [0-9]+[ \t]*\r?$", prefix):
+        if not has_dimacs_header(path):
             errors.append(f"no DIMACS header in first MiB: {path.name}")
             continue
         if args.deep:
-            error = dimacs_integrity(path)
+            error = dimacs_integrity(path, instance)
             if error is not None:
                 errors.append(f"invalid DIMACS {path.name}: {error}")
             if file_number % 25 == 0:
@@ -359,7 +399,7 @@ def cmd_verify(args) -> None:
         if len(errors) > 20:
             print(f"ERROR: {len(errors) - 20} more", file=sys.stderr)
         raise SystemExit(1)
-    depth = " and full DIMACS integrity" if args.deep else " coverage"
+    depth = ", DIMACS integrity and GBD IDs" if args.deep else " coverage"
     print(
         f"verified complete published SC2026 main corpus{depth} "
         f"({len(expected)} instances)"
@@ -487,20 +527,40 @@ def model_satisfies(path: Path, assignment: dict[int, bool]) -> bool:
 
 def backdoor_runs(files, solverid, paired):
     """Rotate the first configuration so that one variant does not always warm the cache."""
-    variants = (("tables", "1", "0"), ("off", "0", "0"), ("search", "0", "1"))
+    variants = (("off", "0"), ("search", "1"))
     for i, path in enumerate(files):
         if not paired:
             yield path, solverid, None, None
             continue
         start = i % len(variants)
-        for name, tables, search in variants[start:] + variants[:start]:
-            env = dict(os.environ, WASSAT_BACKDOOR_TABLES=tables, WASSAT_BACKDOOR_SEARCH=search)
+        for name, search in variants[start:] + variants[:start]:
+            env = dict(os.environ, WASSAT_BACKDOOR_SEARCH=search)
             yield path, f"{solverid}/{name}", name, env
+
+
+def select_cohort(files, index, csv_path):
+    """Select by full GBD ID so a missing or renamed input cannot skew a rerun."""
+    with csv_path.open() as stream:
+        rows = csv.DictReader(line for line in stream if not line.startswith("#"))
+        if "instanceid" not in (rows.fieldnames or []):
+            raise SystemExit(f"{csv_path} needs an instanceid column")
+        wanted = {row["instanceid"] for row in rows}
+    if not wanted:
+        raise SystemExit(f"Empty cohort in {csv_path}")
+    selected = [path for path in files if index.get(path.stem, {}).get("hash") in wanted]
+    missing = wanted - {index[path.stem]["hash"] for path in selected}
+    if missing:
+        raise SystemExit(f"Missing {len(missing)} cohort inputs, including {min(missing)}")
+    if len(selected) != len(wanted):
+        raise SystemExit("Duplicate cohort input in the local index")
+    return selected
 
 
 def cmd_run(args) -> None:
     index = json.loads((args.dir / "index.json").read_text()) if (args.dir / "index.json").is_file() else {}
     files = sorted(p for p in args.dir.glob("*.cnf"))
+    if args.cohort:
+        files = select_cohort(files, index, args.cohort)
     if args.verdict != "any":
         files = [
             path for path in files
@@ -531,7 +591,7 @@ def cmd_run(args) -> None:
     print(f"#   selection    {selection}")
     paired = getattr(args, "compare_backdoors", False)
     if paired:
-        print("# /tables = stored seeds, /off = neither, /search = input-derived seeds only")
+        print("# /off and /search disable and enable the greedy positive-cover dive")
     print("solverid,instanceid,runtime,status,score,vresult,lane")
     writer = csv.writer(sys.stdout)
     solved = defaultdict(set)
@@ -623,37 +683,22 @@ def cmd_compare(args) -> None:
 
 
 def compare_rows(field, mine):
-    print(f"{'instance':46s} {'ours':>9s} {'cadical3*':>10s} {'kissat*':>9s} {'field best*':>12s}  verdict")
-    faster = slower = missing = 0
+    counts = Counter(r["status"] for r in mine)
+    solved = counts["sat"] + counts["unsat"]
+    penalty = sum(float(r["score"]) for r in mine)
+    print(f"solved={solved}/{len(mine)} mean_PAR2={penalty / len(mine):.6f}s "
+          + " ".join(f"{s}={counts[s]}" for s in sorted(counts)))
+    print(f"{'instance':46s} {'ours':>9s} {'cadical3*':>10s} {'kissat*':>9s} {'field best*':>12s}  status")
+
+    def fmt(x):
+        return "-" if x is None else f"{x:.2f}"
+
     for r in mine:
-        f = field.get(r["instanceid"])
-        if not f:
-            missing += 1
-            continue
+        f = field.get(r["instanceid"], {})
         ours = float(r["runtime"])
-        solved = r["status"] in ("sat", "unsat")
-        best = f["best"]
-        mark = ""
-        if solved and best is not None:
-            if ours < best:
-                faster += 1
-                if ours > 0:
-                    mark = f"  {best / ours:.1f}x faster than field best"
-            else:
-                slower += 1
-                if best > 0:
-                    mark = f"  {ours / best:.1f}x off field best"
-        elif not solved:
-            slower += 1
-            mark = "  UNSOLVED here"
-        def fmt(x):
-            return "  -" if x is None else f"{x:.2f}"
-        print(f"{r['instanceid'][:46]:46s} {ours:9.2f} {fmt(f['cadical3']):>10s} {fmt(f['kissat']):>9s} "
-              f"{fmt(f['best']):>12s}  {r['vresult'] or '-'}{mark}")
-    print(f"\n* published SC2026 runtimes: different hardware, 5000s budget — "
-          f"treat as an ordering, not a ratio.")
-    print(f"ahead of the published field best on {faster}, behind on {slower}, "
-          f"no published row for {missing}")
+        print(f"{r['instanceid'][:46]:46s} {ours:9.2f} {fmt(f.get('cadical3')):>10s} "
+              f"{fmt(f.get('kissat')):>9s} {fmt(f.get('best')):>12s}  {r['status']}")
+    print("\n* Published SC2026 runtimes used different hardware and a 5000s limit.")
     lanes = {}
     for r in mine:
         if r["status"] in ("sat", "unsat"):
@@ -701,17 +746,18 @@ def main() -> None:
     v.add_argument(
         "--deep",
         action="store_true",
-        help="also stream every token and verify complete DIMACS counts/ranges",
+        help="also check DIMACS counts, literal ranges and GBD instance IDs",
     )
     v.set_defaults(func=cmd_verify)
 
     r = sub.add_parser("run", help="run a solver, emit competition-format rows")
     r.add_argument("--dir", type=Path, default=DEFAULT_DIR)
+    r.add_argument("--cohort", type=Path, help="select indexed inputs by the instanceid column in a CSV")
     r.add_argument("--solver", nargs="+", default=[str(Path(__file__).resolve().parents[1] / "bin" / "wassat")])
     r.add_argument("--solver-args", nargs="*", default=["--fast"])
     r.add_argument("--solverid", default="tungsten_wassat[local]")
     r.add_argument("--compare-backdoors", action="store_true",
-                   help="run stored seeds, no seeds, and input-derived search on each instance")
+                   help="run each instance with the greedy positive-cover dive off and on")
     r.add_argument("--timeout", type=float, default=60.0)
     r.add_argument("--verdict", choices=("any", "sat", "unsat", "unknown"), default="any",
                    help="run only rows with this published verdict")

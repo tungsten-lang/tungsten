@@ -3,6 +3,7 @@
 # The inferred distance graph is a heuristic only: publication requires a
 # completed assignment satisfying every original clause. Never refute here.
 use atomic_stop
+use label_swaps
 
 WASSAT_PERM_MAX_N = 256
 WASSAT_PERM_RESTARTS = 32
@@ -222,6 +223,43 @@ WASSAT_PERM_MAX_CLAUSES = 500000
   m[5] = counters[1]
   width
 
+# Wide exclusions heavily constrain the labels near the middle. A short
+# annealing pass can rearrange a whole neighborhood through uphill swaps
+# before falling back to the more expensive exhaustive target scoring.
+-> wassat_perm_anneal(n, width, matrix, perm, ne, m, stop, deadline)
+  heads = i32[n+1]
+  adj = i32[2*ne]
+  cost = i32[n]
+  v = 0
+  while v < n
+    cost[v] = wassat_perm_cost(0,v,width)
+    i = heads[v]
+    u = 0
+    while u < n
+      if matrix[v*n+u] != 0
+        adj[i] = u
+        i += 1
+      u += 1
+    heads[v+1] = i
+    v += 1
+  trial = i32[n]
+  at = i32[n]
+  rng = i64[1]
+  rng[0] = 1
+  round = 0
+  while round < 6
+    score = wassat_label_swaps(n,heads,adj,trial,cost,at,rng,500000,width*~0.2,stop,deadline,m)
+    return 0 if score < 0
+    m[6] += 1
+    if score == 0
+      v = 0
+      while v < n
+        perm[v] = trial[v]
+        v += 1
+      return 1
+    round += 1
+  0
+
 -> wassat_perm_search(formula, art, n, m, stop, res, base, deadline,
                        restarts = WASSAT_PERM_RESTARTS, steps = WASSAT_PERM_STEPS)
   return 0 if n < 4 || n > WASSAT_PERM_MAX_N || wassat_perm_stop(m, stop, deadline) != 0
@@ -286,8 +324,12 @@ WASSAT_PERM_MAX_CLAUSES = 500000
   rng[0] = 1
   t1 = clock_ms()
   m[19] = t1 - m[17]
-  hit = wassat_perm_trial(n, ne, width, left, right, heads, occ, perm, tabu,
-    weights, penalty, bad, rng, m, stop, deadline, restarts, steps)
+  hit = 0
+  if n >= 16 && 3*width > n && restarts == WASSAT_PERM_RESTARTS && steps == WASSAT_PERM_STEPS
+    hit = wassat_perm_anneal(n,width,matrix,perm,ne,m,stop,deadline)
+  if hit == 0
+    hit = wassat_perm_trial(n, ne, width, left, right, heads, occ, perm, tabu,
+      weights, penalty, bad, rng, m, stop, deadline, restarts, steps)
   m[20] = clock_ms() - t1
   return 0 if hit == 0 || wassat_perm_stop(m, stop, deadline) != 0
   # Reversal preserves all inferred distances. Choose the orientation that
@@ -330,7 +372,7 @@ WASSAT_PERM_MAX_CLAUSES = 500000
 # Additional buffers beyond the private propagation solver, including model
 # replay and the largest simple graph. Fixed buffers are reused on restarts.
 -> wassat_perm_bytes(nv, n) (i64 i64) i64
-  24 * (nv + 1) + 64 * n * n + 128 * n + 4096
+  24 * (nv + 1) + 68 * n * n + 144 * n + 4096
 
 # Cheap admission at both ends: encoders often append their long clauses.
 # Full matrix validation and graph decoding happen on the worker. Declining

@@ -30,6 +30,7 @@ fail=0
 echo "### router tooling"
 python3 bits/tungsten-wassat/benchmarks/router_tools_test.py || fail=1
 python3 bits/tungsten-wassat/benchmarks/parallel_h2h_test.py || fail=1
+python3 bits/tungsten-wassat/benchmarks/sc2026_test.py || fail=1
 python3 bits/tungsten-wassat/competition/check_output_test.py || fail=1
 
 echo "### smoke"
@@ -55,6 +56,9 @@ WASSAT="$WASSAT_BIN" python3 bits/tungsten-wassat/benchmarks/cover_split_test.py
 echo "### gate congruence closure, exhaustive models"
 WASSAT="$WASSAT_BIN" python3 bits/tungsten-wassat/benchmarks/gate_closure_test.py || fail=1
 
+echo "### grouped cover, generated grids"
+python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --generated --solver "$WASSAT_BIN" || fail=1
+
 echo "### bounded variable addition, exhaustive models"
 WASSAT="$WASSAT_BIN" python3 bits/tungsten-wassat/benchmarks/bva_test.py || fail=1
 
@@ -72,7 +76,7 @@ else
 fi
 
 echo "### library specs"
-for spec in solver kissat_search phase_snapshot shrink_scan ordered_scan heap_sift backjump_cursor clause_alive arena_growth lucky_watch_capacity parser_capacity parser_mmap input_empty inprocess inprocess_cancel flat_units vivification structural_pruning windmill cli cover_split gate_closure counting_lanes preprocess bve_index bve_storage preprocess_scc preprocess_graph congruence_scratch congruence_reuse congruence_capacity congruence_adaptive binary_membership subst_hash incremental sls sls_stop domain_walk domain_walk_native reconfiguration reconfiguration_native scout_walk trim explain portfolio multiplier aig_capacity circuit_certificate par32_units fermat sum_of_three_cubes mdp sgi arithmetic_coloring arithmetic_symmetry arithmetic_scan arithmetic_shape arithmetic_budget ramsey_lex ramsey_bound automata_sync ternary_affine ais coloring coloring_mask coloring_choice covering directed_kernel edge_matching sliding_puzzle stedman hantzsche_wendt knight_tour path_cover local_core latin_csp algebra_certificate router_trainer; do
+for spec in solver kissat_search phase_snapshot shrink_scan ordered_scan heap_sift backjump_cursor clause_alive arena_growth lucky_watch_capacity parser_capacity parser_mmap input_empty inprocess inprocess_cancel flat_units vivification structural_pruning windmill cli cover_split gate_closure grouped_cover cover_walk paired_walk permutation_walk cyclic_walk cyclic_proposal box_net_completion specialist_dispatch affine_circuit sorting_network counting_lanes preprocess bve_index bve_storage preprocess_scc preprocess_graph congruence_scratch congruence_reuse congruence_capacity congruence_adaptive binary_membership subst_hash incremental sls sls_stop domain_walk domain_walk_native reconfiguration reconfiguration_native scout_walk trim explain portfolio multiplier aig_capacity circuit_certificate par32_units fermat sum_of_three_cubes mdp sgi arithmetic_coloring arithmetic_symmetry arithmetic_scan arithmetic_shape arithmetic_budget ramsey_lex ramsey_bound automata_sync ternary_affine ais coloring coloring_mask coloring_choice covering directed_kernel edge_matching sliding_puzzle stedman hantzsche_wendt knight_tour path_cover local_core latin_csp algebra_certificate router_trainer; do
   path="bits/tungsten-wassat/spec/${spec}_spec.w"
   if [[ "$spec" == "router_trainer" ]]; then
     path="bits/tungsten-wassat/benchmarks/router_trainer_spec.w"

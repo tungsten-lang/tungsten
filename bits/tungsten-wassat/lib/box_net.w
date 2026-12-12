@@ -2,6 +2,7 @@
 # A geometry candidate is never a verdict: complete it against the original
 # clauses, replay every clause, then publish the model through the race slot.
 use box_net_decode
+use box_net_rings
 
 WASSAT_BOX_NET_WALL_MS = 60000
 WASSAT_BOX_NET_FIRST_STEPS = 20000000
@@ -104,7 +105,12 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
     rng = u64[3]
     rng[0] = 712837
     started = clock_ms()
-    candidate = wassat_box_net_search(g,state,m,rng,stop,deadline,WASSAT_BOX_NET_FIRST_STEPS)
+    candidate = 0
+    if env("WASSAT_BOX_NET_STRIP") != "0" && wassat_box_net_strip(g,state,m,stop,started+900)
+      candidate = 1
+    p[31] = m[31]
+    if candidate == 0
+      candidate = wassat_box_net_search(g,state,m,rng,stop,deadline,WASSAT_BOX_NET_FIRST_STEPS)
     p[13] = m[8]
     if candidate == 0 && m[25] == 0 && m[8] == WASSAT_BOX_NET_FIRST_STEPS
       rng[0] = 853171
@@ -145,4 +151,4 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
   0
 
 -> wassat_box_net_profile(p)
-  wassat_prof_note("race.box_net status=[p[0]] squares=[p[1]] decode_stage=[p[23]] clause_scans=[p[24]] rotation_clauses=[p[25]] coherence_clauses=[p[26]] steps=[p[13]] evaluations=[p[14]] restarts=[p[15]] fresh_period=[p[28]] path_attempts=[p[16]] path_nodes=[p[17]] path_lookups=[p[29]] path_probes=[p[30]] moves=[p[18]] rejected_moves=[p[19]] best=[p[20]] connected=[p[21]] polls=[p[22]] candidates=[p[8]] repair_conflicts=[p[9]] replay_clauses=[p[10]] replay_literals=[p[11]] stopped=[p[12]] decode_ms=[p[4]] search_ms=[p[5]] repair_ms=[p[6]] replay_ms=[p[7]] scratch_bytes=[p[27]] worker_ms=[p[3]-p[2]]")
+  wassat_prof_note("race.box_net status=[p[0]] squares=[p[1]] decode_stage=[p[23]] clause_scans=[p[24]] rotation_clauses=[p[25]] coherence_clauses=[p[26]] strip_nodes=[p[31]] steps=[p[13]] evaluations=[p[14]] restarts=[p[15]] fresh_period=[p[28]] path_attempts=[p[16]] path_nodes=[p[17]] path_lookups=[p[29]] path_probes=[p[30]] moves=[p[18]] rejected_moves=[p[19]] best=[p[20]] connected=[p[21]] polls=[p[22]] candidates=[p[8]] repair_conflicts=[p[9]] replay_clauses=[p[10]] replay_literals=[p[11]] stopped=[p[12]] decode_ms=[p[4]] search_ms=[p[5]] repair_ms=[p[6]] replay_ms=[p[7]] scratch_bytes=[p[27]] worker_ms=[p[3]-p[2]]")

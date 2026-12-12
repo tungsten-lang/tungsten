@@ -12,6 +12,26 @@ use box_net_support
   state
 
 describe "Wassat common-net original-formula completion" ->
+  it "enumerates rooted four-cycle forests and respects cancellation" ->
+    expect(wassat_net_forests(i64[405])).to eq(45*5)
+    f = box_net_fixture_flat(box_net_fixture_clauses,true)
+    stop = i64[2]
+    decoded = wassat_box_net_decode(f,stop,0,i64[32])
+    m = decoded["state"]
+    g = decoded["geometry"]
+    expect(wassat_net_rings(g,10,2,i64[10],i64[8],i64[160],i64[10])).to eq(true)
+    wassat_stop_cancel(stop)
+    expect(wassat_box_net_strip(g,i64[4096],m,stop,clock_ms()+1000)).to eq(false)
+    expect(m[31]).to eq(1)
+
+  it "rejects strips with a broken rail or a closed belt" ->
+    f = box_net_fixture_flat(box_net_fixture_clauses,false)
+    decoded = wassat_box_net_decode(f,i64[2],0,i64[32])
+    g = decoded["geometry"]
+    g[2*48+6] = 0
+    expect(wassat_box_net_strip(g,i64[4096],decoded["state"],i64[2],clock_ms()+1000)).to eq(false)
+    expect(wassat_net_links(15,1,-1,1)).to eq(false)
+
   it "completes the proposal and checks all original clauses before copying a model" ->
     f = box_net_fixture_flat(box_net_fixture_clauses,false)
     stop = i64[2]

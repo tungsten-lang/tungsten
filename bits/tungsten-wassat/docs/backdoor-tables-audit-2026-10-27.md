@@ -1,5 +1,8 @@
 # Are the variable-count-keyed backdoor tables worth it? — 2026-10-27
 
+Historical audit. The [retirement report](assignment-retirement.md)
+supersedes the recommendation and environment controls below.
+
 ## What exists
 
 Counted in `lib/mdp.w` at the current tree (including the uncommitted batch):

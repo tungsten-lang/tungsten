@@ -29,7 +29,7 @@ TMP = tempfile.mkdtemp(prefix='relay-count-')
 rng = random.Random(SEED)
 # The covering bound of threshold_cover.w answers some of these first; it has
 # its own test, so it is switched off here.
-env = dict(os.environ, WASSAT_BACKDOOR_TABLES='0', WASSAT_THRESHOLD_COVER='0')
+env = dict(os.environ, WASSAT_THRESHOLD_COVER='0')
 
 def gen():
     P = rng.randint(2, 5)

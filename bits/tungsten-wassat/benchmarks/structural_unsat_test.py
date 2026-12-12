@@ -207,19 +207,18 @@ def main() -> None:
                 " ".join(map(str, clause)) + " 0\n" for clause in clauses))
             assert model_satisfies(source, planted), "fixture model failed original CNF replay"
 
-            for tables, mode in (("0", "fast"), ("1", "fast"), ("0", "drat")):
-                env["WASSAT_BACKDOOR_TABLES"] = tables
+            for mode in ("fast", "drat"):
                 proof = root / "out.drat"
                 args = ["--fast"] if mode == "fast" else ["--drat", str(proof)]
                 result = subprocess.run([*command, str(source), *args], env=env,
                                         capture_output=True, text=True, timeout=60)
                 assert result.returncode == 10, (
-                    name, tables, mode, result.returncode, result.stdout, result.stderr)
+                    name, mode, result.returncode, result.stdout, result.stderr)
                 verdict, model, error = competition_output(result.stdout)
                 assert error is None and verdict == "sat", (error, result.stdout)
                 assert model_satisfies(source, model), "solver model failed original CNF replay"
                 assert not proof.exists(), "SAT left an UNSAT certificate"
-                print(f"{name}: tables={tables} mode={mode} SAT/model checked")
+                print(f"{name}: mode={mode} SAT/model checked")
 
         for binary in (False, True):
             name = "sgi-log-unsat" if binary else "sgi-onehot-unsat"
@@ -227,7 +226,6 @@ def main() -> None:
             source = root / (name + ".cnf")
             source.write_text(f"p cnf {nvars} {len(clauses)}\n" + "".join(
                 " ".join(map(str, clause)) + " 0\n" for clause in clauses))
-            env["WASSAT_BACKDOOR_TABLES"] = "0"
             proof = root / (name + ".drat")
             for args in (["--fast"], ["--drat", str(proof)]):
                 result = subprocess.run([*command, str(source), *args], env=env,

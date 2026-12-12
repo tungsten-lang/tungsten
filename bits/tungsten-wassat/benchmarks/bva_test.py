@@ -25,7 +25,7 @@ W = os.environ.get('WASSAT') or sys.exit('set WASSAT=<binary>')
 N = int(os.environ.get('CASES', '300')); SEED = int(os.environ.get('SEED', '1'))
 TMP = tempfile.mkdtemp(prefix='bva-')
 rng = random.Random(SEED)
-env = dict(os.environ, WASSAT_BACKDOOR_TABLES='0', WASSAT_BVA_DUMP='1')
+env = dict(os.environ, WASSAT_BVA_DUMP='1')
 
 def gen():
     # Two regimes. Dense: many overlapping products, few or no models (the

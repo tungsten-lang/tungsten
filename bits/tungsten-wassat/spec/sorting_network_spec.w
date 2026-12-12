@@ -96,6 +96,47 @@ use ../lib/wassat
   pattern
 
 describe "Input-derived comparator search" ->
+  it "merges interleaved blocks and sorts every input through the reconstructed network" ->
+    n = 8
+    depth = 5
+    # A fixed first layer compares the two halves in opposite order.
+    # Its output has four partial orders, each on two distant wires.
+    prefix = i8[n]
+    i = 0
+    while i < n
+      prefix[i] = n-1-i
+      i += 1
+    vectors = i32[256]
+    i = 0
+    while i < 256
+      vectors[i] = sorting_scalar(i, prefix, n, 1)
+      i += 1
+    m = i64[32]
+    m[0] = n; m[1] = depth; m[4] = 256
+    mate = i8[n*depth]
+    found = wassat_sorting_merge(sorting_test_arrays(n,depth), vectors, mate, m, i64[2], clock_ms()+10000)
+    expect(found).to eq(1)
+    expect(m[25] > 0 && m[25] < 81).to eq(true)
+    ok = true
+    i = 0
+    while i < 256
+      target = ((1 << popcount(i))-1) << (n-popcount(i))
+      ok = false if sorting_scalar(vectors[i], mate, n, depth) != target
+      i += 1
+    expect(ok).to eq(true)
+
+  it "rejects vectors without a block order and honors cancellation" ->
+    vectors = i32[16]; i = 0
+    while i < 16
+      vectors[i] = i
+      i += 1
+    expect(wassat_sorting_blocks(vectors, 16, 4, i32[4])).to eq(0)
+    m = i64[32]; m[0] = 4; m[1] = 3; m[4] = 16
+    stop = i64[2]
+    z = wassat_stop_cancel(stop)
+    expect(wassat_sorting_merge(sorting_test_arrays(4,3), vectors, i8[12], m, stop, clock_ms()+1000)).to eq(0)
+    expect(m[10]).to eq(1)
+
   it "bounds the total arena reservation by RAM and the process envelope" ->
     expect(wassat_sorting_memory_allowed(6442450944,25769803776)).to eq(1)
     expect(wassat_sorting_memory_allowed(6442450945,25769803776)).to eq(0)

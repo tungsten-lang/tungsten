@@ -86,6 +86,9 @@
   m[10]
 
 -> wassat_sorting_search(allowed, vectors, mate, m, stop, deadline, max_steps) (i32[] i32[] i8[] i64[] i64[] i64 i64) i64
+  wassat_sorting_walk(allowed, vectors, mate, m, stop, deadline, max_steps, 65536, ~12.0)
+
+-> wassat_sorting_walk(allowed, vectors, mate, m, stop, deadline, max_steps, period, heat) (i32[] i32[] i8[] i64[] i64[] i64 i64 i64 f64) i64
   return 0 if wassat_sorting_poll(m,stop,deadline) != 0
   n = m[0] ## i64
   depth = m[1] ## i64
@@ -146,7 +149,7 @@
   while m[6] < max_steps
     step = m[6] ## i64
     return 0 if (step & 1023) == 0 && wassat_sorting_poll(m,stop,deadline) != 0
-    if (step & 65535) == 0 && step != 0
+    if (step & (period-1)) == 0 && step != 0
       m[8] += 1
       if wassat_sorting_rand(rng)%4 != 0
         i = 0
@@ -170,8 +173,8 @@
     m[12] += 1
     take = candidate <= cost
     unless take
-      f = (step & 65535)/~65536.0 ## f64
-      temp = ~0.15+~12.0*(~1.0-f)*(~1.0-f) ## f64
+      f = (step & (period-1))/(period*~1.0) ## f64
+      temp = ~0.15+heat*(~1.0-f)*(~1.0-f) ## f64
       draw = (wassat_sorting_rand(rng)+~0.5)/~4294967296.0 ## f64
       take = draw < Math.exp((cost-candidate) / temp)
     if take

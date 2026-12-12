@@ -2372,6 +2372,9 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
                                art["config"].use_vmtf(is_raw),
                                defer_simplify,
                                already_simplified)
+      # Keep the matrix seed for ties on one fresh raw arm.
+      if a == 2 && is_raw && !specialist && env("WASSAT_CLAUSE_PHASES") != "0"
+        s.seed_clause_phases
     s.enable_fixed_caps
     if prune_info != nil && !continued
       # Share all pruned unit and binary clauses with every arm, and specialize

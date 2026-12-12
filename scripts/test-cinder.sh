@@ -29,6 +29,66 @@ bin/cinder run "$work/exit.w" || status=$?
 [[ $status == 42 ]] || { echo "expected exit 42, got $status" >&2; exit 1; }
 bin/cinder verify-stages "$fixtures/operations.ll"
 
+# Force the executable driver to relink one large module. Keep the padding
+# inside a function so it survives LTO without additional machine code.
+check_lto_cache() (
+  local cinder="$PWD/bits/tungsten-cinder/bin/cinder" expected=0
+  export TUNGSTEN_ROOT="$PWD" BIT_HOME="$PWD/bits"
+  export TUNGSTEN_CACHE_DIR="$work/cache" TUNGSTEN_SHARD_CACHE=1 CINDER_PROFILE=1
+  mkdir -p "$TUNGSTEN_CACHE_DIR"
+  write_main() {
+    {
+      printf '%s\n' "${2:-}" 'define i32 @main() {' 'entry:'
+      printf ';%0262144d\n' 0
+      printf '%s\n' "$1" '}'
+    } > "$work/cache.ll"
+  }
+  write_main '  ret i32 0'
+  compile_one() {
+    "$cinder" compile -O3 --lto --no-debug "$@" "$work/cache.ll" -o "$work/prog" 2>"$work/profile" ||
+      { cat "$work/profile"; exit 1; }
+    local status=0
+    "$work/prog" || status=$?
+    [[ $status == "$expected" ]]
+  }
+  expect_miss() {
+    if grep -q 'reused LTO object' "$work/profile"; then
+      echo "unexpected Cinder object cache hit" >&2
+      exit 1
+    fi
+  }
+  compile_one
+  expect_miss
+  compile_one
+  grep -q 'reused LTO object' "$work/profile"
+  for file in "$TUNGSTEN_CACHE_DIR"/irshard-cinder-*.bin; do
+    [[ -f "$file" ]]
+    printf 'damaged' | dd of="$file" conv=notrunc 2>/dev/null
+  done
+  compile_one
+  expect_miss
+  compile_one
+  grep -q 'reused LTO object' "$work/profile"
+  compile_one --frame-pointers
+  expect_miss
+  TUNGSTEN_SHARD_CACHE=0 compile_one
+  expect_miss
+  write_main '  ret i32 7'
+  expected=7 compile_one
+  expect_miss
+
+  # A native-only input participates in each link, even on a cache hit.
+  write_main '  %v = call i32 @provided()
+  ret i32 %v' 'declare i32 @provided()'
+  export TUNGSTEN_C_INCLUDES="$work/input.o"
+  for expected in 3 9; do
+    echo "int provided(void) { return $expected; }" | "$cc" -x c -O3 -c -o "$work/input.o" -
+    compile_one
+  done
+  grep -q 'reused LTO object' "$work/profile"
+)
+check_lto_cache
+
 cat > "$work/unknown.ll" <<'LLVM'
 define i64 @unsupported(i64 %v) {
 entry:

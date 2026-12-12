@@ -233,7 +233,11 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 -> cinder_backend_digest(root)
   cinder_exe = ccall("w_executable_path")
   if cinder_exe != nil && file?(cinder_exe)
-    return cinder_hash_file_content(cinder_exe)
+    # Both the runtime archive and the module object need this fingerprint.
+    key = "backend|" + cinder_exe
+    if G_CINDER_LINK_MEMO[key] == nil
+      G_CINDER_LINK_MEMO[key] = cinder_hash_file_content(cinder_exe)
+    return G_CINDER_LINK_MEMO[key]
   d = cinder_dir_w_digest(root + "/bits/tungsten-cinder/lib", "cinder_lib_digest")
   d != "" ? d : "no-cn"
 
@@ -961,6 +965,82 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cmd << " -o " + cinder_shq(out_path)
   system(cmd.to_s())
 
+# The final LTO object depends on all IR inputs in merge order. Native
+# libraries, companion objects and linker options are applied afterwards.
+# Reuse only large release modules. Standalone -c and pass timing always
+# compile, and TUNGSTEN_SHARD_CACHE=0 bypasses both reads and writes.
+-> cinder_module_object_path(root, modules, tgt, cfg)
+  return "" if !cfg.lto_enabled?() || cfg.debug || cfg.print_passes || cfg.opt_level < 2
+  return "" if cinder_blen(modules[0]) < 262144 || env("TUNGSTEN_SHARD_CACHE") == "0"
+  backend = cinder_backend_digest(root)
+  return "" if backend == "missing" || backend == "no-cn"
+  cpu = cfg.cpu()
+  flags = [backend, tgt, cfg.os_version, cpu.chip(), cpu.feature_list().join(","),
+           cfg.inline_threshold().to_s(), LL_FAST_PARSE.to_s(), cfg.to_cli_args().join("\n"),
+           env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" ? "export" : "internal"]
+  size = 1024
+  modules.each ->(ir)
+    size += cinder_blen(ir) + 8
+  key = ByteBuf.new(size)
+  flags.each ->(flag)
+    key.put_u32_le(cinder_blen(flag))
+    key.put_ascii(flag)
+  modules.each ->(ir)
+    key.put_u64_le(cinder_blen(ir))
+    key.put_ascii(ir)
+  hash = cinder_object_checksum(key)
+  name = ""
+  i = 0
+  while i < 32
+    name += cinder_u64_hex(hash.read_u64_le(i))
+    i += 8
+  cinder_comp_cache_dir(root) + "/irshard-cinder-v1-" + name + ".bin"
+
+-> cinder_object_checksum(bb)
+  digest = ByteBuf.new(32)
+  macho_sha256_chunk_into(digest.raw_ptr(), bb.raw_ptr(), bb.len, u32[8], u8[128])
+  digest.len = 32
+  digest
+
+# One atomic file holds the object, its link requirements, their byte
+# length and a SHA-256 over all of the preceding bytes.
+# A truncated or damaged entry is a miss, never input to the linker.
+-> cinder_read_module_object(path)
+  bb = cinder_read_raw_file_buf(path)
+  return nil if bb == nil || bb.len <= 36
+  bb.len -= 32
+  hash = cinder_object_checksum(bb)
+  i = 0
+  while i < 32
+    return nil if bb.read_u64_le(bb.len + i) != hash.read_u64_le(i)
+    i += 8
+  n = bb.read_u32_le(bb.len - 4)
+  return nil if n >= bb.len - 4
+  info = bb.slice_ascii(bb.len - 4 - n, n)
+  bb.len -= n + 4
+  needs = cinder_detect_ll_link_needs("")
+  needs.keys.each ->(k)
+    needs[k] = info.index("|" + k.to_s() + "|") != nil
+  file_touch(path)
+  [bb, needs, info.index("|runtime|") != nil]
+
+-> cinder_write_module_object(root, path, bb, needs, uses_rt)
+  ccall("__w_mkdir_p", cinder_comp_cache_dir(root))
+  tmp = file_temp_for(path)
+  return nil if tmp == nil
+  obj_len = bb.len
+  bb.put_ascii(uses_rt ? "|runtime|" : "|")
+  needs.keys.each ->(k)
+    bb.put_ascii(k.to_s() + "|") if needs[k]
+  bb.put_u32_le(bb.len - obj_len)
+  hash = cinder_object_checksum(bb)
+  bb.put_raw_ptr(hash.raw_ptr(), 32)
+  ok = bb.write_file(tmp)
+  bb.len = obj_len
+  file_rename(tmp, path) if ok
+  cinder_fast_unlink(tmp)
+  nil
+
 # Link an in-memory `.ll` module string all the way to a native executable via Cinder Direct Linker (or `--system-ld` fallback)!
 -> cinder_link_ll_str_to_exe(src, label_for_err, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "")
   t0 = clock
@@ -976,9 +1056,8 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   tmp_c_objs = []
   c_inc_raw = env("TUNGSTEN_C_INCLUDES")
   lto_mods = [src]
-  needs_pre = cinder_detect_ll_link_needs(src)
-
   if c_inc_raw != nil && c_inc_raw != ""
+    needs_pre = cinder_detect_ll_link_needs(src)
     c_parts = c_inc_raw.split(":")
     cpi = 0
     while cpi < c_parts.size()
@@ -1038,12 +1117,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       rt_hot_o = cinder_ensure_rt_hot_lto_obj(root, use_native_ic)
       rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir(use_native_ic)
       lto_mods.push(rt_hot_ir) if rt_hot_ir != nil
-    eff_src = cinder_lto_merge_modules(lto_mods, true, cfg)
-  elsif lto_mods.size() > 1
-    eff_src = cinder_lto_merge_modules(lto_mods, false, cfg)
-  t_lto1 = clock
 
-  needs = cinder_detect_ll_link_needs(eff_src)
   tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
   is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
   is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
@@ -1051,12 +1125,26 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   keep_obj = env("CINDER_KEEP_OBJ") == "1"
   obj_path = out_path + ".cinder.o"
 
+  cache_path = cinder_module_object_path(root, lto_mods, tgt, cfg)
+  cached = cache_path != "" ? cinder_read_module_object(cache_path) : nil
+  if cached == nil && (cfg.lto_enabled?() || lto_mods.size() > 1)
+    eff_src = cinder_lto_merge_modules(lto_mods, cfg.lto_enabled?(), cfg)
+  t_lto1 = clock
+
+  needs = cached != nil ? cached[1] : cinder_detect_ll_link_needs(eff_src)
+  uses_rt = cached != nil ? cached[2] : cinder_ll_uses_tungsten_runtime?(eff_src)
   tb0 = clock
   bb_o = nil
-  if is_x64
-    bb_o = cinder_compile_ll_x64(eff_src, cfg).build_bytes()
+  if cached != nil
+    bb_o = cached[0]
+    ccall("w_eputs", "\[cinder-profile\] reused LTO object") if prof
   else
-    bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg).build_bytes()
+    if is_x64
+      bb_o = cinder_compile_ll_x64(eff_src, cfg).build_bytes()
+    else
+      bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg).build_bytes()
+    if cache_path != "" && bb_o != nil && bb_o.len > 0
+      cinder_write_module_object(root, cache_path, bb_o, needs, uses_rt)
   tb1 = clock
   if bb_o == nil || bb_o.len == 0
     ccall("w_eputs", "cinder: object emission failed for " + label_for_err)
@@ -1067,7 +1155,6 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     ccall("w_eputs", "\[cinder-profile\] obj_emit (ms): lto_merge=" + ms_lm.to_s() + " build_bytes=" + ms_bb.to_s() + " obj_bytes=" + bb_o.len.to_s())
 
   t_codegen = clock
-  uses_rt = cinder_ll_uses_tungsten_runtime?(eff_src)
   try_direct = (cfg.link_mode != :system_ld) || is_cross
   ok_ld = false
   used_direct = false

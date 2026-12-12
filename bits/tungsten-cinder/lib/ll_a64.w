@@ -659,7 +659,7 @@ use ./par
     # Otherwise choose Z so the first result is preserved.
     when_rhs = both.op == :and ? cc : (cc ^ 1)
     @a.ccmp_xr(R_X10, R_X11, when_rhs == CC_NE ? 4 : 0, when_rhs)
-    branch_on_flags(bid, br, cc, bid)
+    emit_conditional_edge(bid, br, cc)
     true
 
   # A SUBS can also supply a later CMP of the same operands. Only cross
@@ -693,7 +693,7 @@ use ./par
       user = insts[i]
       return 0 if user.k0 != LLOP_VAL || user.v0 != dst
       if neg == nil && count == 1 && user.op == :cond_br
-        branch_on_flags(bid, user, cc, bid)
+        emit_conditional_edge(bid, user, cc)
         return 1
       return 0 if user.op != :select || user.ty != LLTY_I64 || user.k1 == LLOP_SYM || user.k2 == LLOP_SYM
       if neg != nil && user.k1 == LLOP_VAL && user.k2 == LLOP_VAL
@@ -734,19 +734,29 @@ use ./par
       @a.cmp_i(r0, cmp.v1)
     else
       @a.cmp_r(r0, reg_op64(R_X10, cmp.k1, cmp.v1))
-    branch_on_flags(hdr, br, lla64_icmp_cc(cmp.pred), tail)
+    emit_conditional_edge(hdr, br, lla64_icmp_cc(cmp.pred))
     true
 
-  -> branch_on_flags(bid, cbr, cc, physical_bid)
-    next_lbl = (physical_bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[physical_bid + 1] : -1
+  # Keep copies for the fallthrough edge directly after the conditional
+  # branch. The branch must skip them, and other predecessors must land
+  # after them. A rotated latch still selects PHI inputs from the header.
+  -> emit_conditional_edge(bid, cbr, cc, test_reg = -1)
+    invert = cbr.v1 == @fallthrough_bid
+    taken = invert ? cbr.v2 : cbr.v1
+    other = invert ? cbr.v1 : cbr.v2
+    cond = invert ? (cc ^ 1) : cc
+    target = branch_target_label(bid, taken)
     near_br = @fn_ir.blocks.size() < 2000
-    lt = branch_target_label(bid, cbr.v1)
-    lf = branch_target_label(bid, cbr.v2)
-    if lt == next_lbl
-      near_br ? @a.b_cond(cc ^ 1, lf) : @a.b_cond_far(cc ^ 1, lf)
+    if test_reg == -1
+      near_br ? @a.b_cond(cond, target) : @a.b_cond_far(cond, target)
+    elsif cond == CC_EQ
+      near_br ? @a.cbz_x(test_reg, target) : @a.cbz_x_far(test_reg, target)
     else
-      near_br ? @a.b_cond(cc, lt) : @a.b_cond_far(cc, lt)
-      @a.b(lf) if lf != next_lbl
+      near_br ? @a.cbnz_x(test_reg, target) : @a.cbnz_x_far(test_reg, target)
+    if other == @fallthrough_bid
+      emit_phi_moves_for_edge(bid, other) if @fn_ir.blocks[other].phis.size() > 0
+    else
+      @a.b(branch_target_label(bid, other))
     nil
 
   # Emit parallel PHI copy moves for edge `pred_bid -> succ_bid` (used both inline on `:br` and in edge thunks!)
@@ -1736,28 +1746,7 @@ use ./par
             r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
             cbr = insts[ii]
             ii += 1
-            next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
-            near_br = @fn_ir.blocks.size() < 2000
-            lt = branch_target_label(bid, cbr.v1)
-            lf = branch_target_label(bid, cbr.v2)
-            # If pred == :eq, `true` means `r0 == 0` (`cbz`); if pred == :ne, `true` means `r0 != 0` (`cbnz`)
-            br_z_t = (ins.pred == :eq)
-            if lt == next_lbl
-              if br_z_t
-                near_br ? a.cbnz_x(r0, lf) : a.cbnz_x_far(r0, lf)
-              else
-                near_br ? a.cbz_x(r0, lf) : a.cbz_x_far(r0, lf)
-            elsif lf == next_lbl
-              if br_z_t
-                near_br ? a.cbz_x(r0, lt) : a.cbz_x_far(r0, lt)
-              else
-                near_br ? a.cbnz_x(r0, lt) : a.cbnz_x_far(r0, lt)
-            else
-              if br_z_t
-                near_br ? a.cbz_x(r0, lt) : a.cbz_x_far(r0, lt)
-              else
-                near_br ? a.cbnz_x(r0, lt) : a.cbnz_x_far(r0, lt)
-              a.b(lf)
+            emit_conditional_edge(bid, cbr, ins.pred == :eq ? CC_EQ : CC_NE, r0)
             next
           r0 = (ty == LLTY_I32) ? reg_op_raw(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k0, ins.v0, ty)
           if @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
@@ -2562,22 +2551,10 @@ use ./par
         succ_bid = ins.v0
         emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0
         next if @do_peephole && succ_bid < bid && try_rotate_latch?(bid, succ_bid)
-        next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
-        lt = @blk_labels[succ_bid]
-        a.b(lt) if lt != next_lbl
+        a.b(@blk_labels[succ_bid]) if succ_bid != @fallthrough_bid
       elsif op == :cond_br
         rc = reg_op_i1(R_X9, ins.k0, ins.v0)
-        next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
-        near_br = @fn_ir.blocks.size() < 2000
-        lt = branch_target_label(bid, ins.v1)
-        lf = branch_target_label(bid, ins.v2)
-        if lt == next_lbl
-          near_br ? a.cbz_x(rc, lf) : a.cbz_x_far(rc, lf)
-        elsif lf == next_lbl
-          near_br ? a.cbnz_x(rc, lt) : a.cbnz_x_far(rc, lt)
-        else
-          near_br ? a.cbnz_x(rc, lt) : a.cbnz_x_far(rc, lt)
-          a.b(lf)
+        emit_conditional_edge(bid, ins, CC_NE, rc)
       elsif op == :switch
         load_op64(R_X9, ins.k0, ins.v0, ins.ty)
         a.uxtb_x(R_X9, R_X9) if ins.ty == LLTY_I8
@@ -2656,6 +2633,31 @@ use ./par
     @a.b_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
     true
 
+  -> branches_to_pair?(block, x, y)
+    insts = block.insts
+    return false if insts.size() == 0
+    br = insts[insts.size() - 1]
+    br.op == :cond_br && ((br.v1 == x && br.v2 == y) || (br.v1 == y && br.v2 == x))
+
+  # In a loop with a break the source order is often body, exit, latch.
+  # Emit body, latch, exit so continuing costs just the loop backedge.
+  # Leave logical block IDs intact for liveness, PHIs and vector matching.
+  -> loop_layout
+    blocks = @fn_ir.blocks
+    order = nil
+    i = 1
+    while i + 2 < blocks.size()
+      if branches_to_pair?(blocks[i], i + 1, i + 2)
+        tail = blocks[i + 2].insts
+        back = tail.size() > 0 ? tail[tail.size() - 1] : nil
+        if back != nil && back.op == :br && back.v0 < i && branches_to_pair?(blocks[back.v0], i, i + 1)
+          order = {} if order == nil
+          order[i + 1] = i + 2
+          order[i + 2] = i + 1
+          i += 2
+      i += 1
+    order
+
   -> compile
     return @a if try_emit_tail_wrapper?()
     compute_layout()
@@ -2668,8 +2670,12 @@ use ./par
     pred_count = nil
     skipped = nil
     allow_vectors = @do_simd && (@opt_cfg.cpu().arch != "arm64" || @opt_cfg.cpu().has?("neon"))
-    bi = 0
-    while bi < @fn_ir.blocks.size()
+    layout = @do_peephole ? loop_layout() : nil
+    pos = 0
+    while pos < @fn_ir.blocks.size()
+      bi = layout != nil && layout[pos] != nil ? layout[pos] : pos
+      pos += 1
+      @fallthrough_bid = layout != nil && layout[pos] != nil ? layout[pos] : pos
       blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
       if allow_vectors && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
@@ -2679,10 +2685,8 @@ use ./par
           kernel.emit()
           skipped = {} if skipped == nil
           skipped[kernel.body.id] = true
-          bi += 1
           next
       emit_block(bi, blk) if skipped == nil || !skipped[bi]
-      bi += 1
     emit_phi_edge_thunks()
     emit_epilogue()
     if !@a.patch_fixups()

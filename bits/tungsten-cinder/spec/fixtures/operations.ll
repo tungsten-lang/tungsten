@@ -330,3 +330,24 @@ join:
   %v = phi i64 [ 99, %cold ], [ %a, %first ], [ %b, %second ], [ %z, %other ]
   ret i64 %v
 }
+
+; Exit via the header on exhaustion or the body on a match. After ARM64
+; latch rotation the exit PHI still has to select the logical predecessor.
+define i64 @stop_at(i64 %n, i64 %target) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %exit
+body:
+  %found = icmp eq i64 %i, %target
+  %hit = sub i64 -1, %i
+  br i1 %found, label %exit, label %latch
+exit:
+  %which = phi i64 [ %i, %test ], [ %hit, %body ]
+  ret i64 %which
+latch:
+  %next = add i64 %i, 1
+  br label %test
+}

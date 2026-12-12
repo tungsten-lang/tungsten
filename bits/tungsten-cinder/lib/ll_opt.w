@@ -805,6 +805,21 @@ LL_IPA_SC = i64[4]
   return false if nm == nil
   nm.index("slow") != nil || nm.index("cold") != nil || nm.index("raise") != nil || nm.index("panic") != nil || nm.index("collect") != nil || nm.index("abort") != nil || nm.index("flush") != nil
 
+# Expose a box's consumers before always-inline expansion splits the
+# latch. Only one small, single-call-site helper per original backedge
+# can use this allowance in a caller above the usual size threshold.
+-> ll_box_wrapper?(ctx, user, boxed, threshold)
+  return false if user.op != :call || user.k0 != LLOP_SYM || user.extra == nil
+  return false if ctx.call_counts[user.v0] != 1
+  consumed = false
+  user.extra.each ->(arg)
+    consumed = true if arg[1] == LLOP_VAL && arg[2] == boxed
+  return false if !consumed
+  cal = ctx.get_callee(user.v0, false)
+  return false if cal == nil || !cal.is_internal || cal.blocks.size() != 1
+  return false if cal.blocks[0].insts.size() > 16 || ll_is_cold_callee_name?(cal.name)
+  ll_estimate_inline_cost(cal, user) <= threshold
+
 -> ll_pass_inline(fn_ir, inl_ctx, opt_cfg)
   return nil if fn_ir == nil || inl_ctx == nil
   allow_always = opt_cfg == nil || opt_cfg.pass_enabled?("always-inline")
@@ -818,6 +833,11 @@ LL_IPA_SC = i64[4]
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur
   use_sccp = opt_cfg != nil && opt_cfg.pass_enabled?("ipa-sccp")
+  box = nil
+  if allow_heur && allow_always && opt_cfg.opt_level >= 3 && inl_ctx.mod_info != nil
+    box = inl_ctx.mod_info.sym_to_id["__w_int_fast"]
+  orig_n = fn_ir.blocks.size()
+  deferred = false
   round = 0
   changed = true
   while changed && round < 4
@@ -834,6 +854,9 @@ LL_IPA_SC = i64[4]
       # copy of the whole block per inlined call.
       src_insts = blk.insts
       n_src = src_insts.size()
+      latch = round == 1 && bi < orig_n && box != nil && n_src > 1
+      latch = src_insts[n_src - 1].op == :br && src_insts[n_src - 1].v0 <= bi if latch
+      wrapper = nil
       pend = Array.new(n_src, nil)
       ki = 0
       while ki < n_src
@@ -844,6 +867,15 @@ LL_IPA_SC = i64[4]
       while pend.size() > 0
         ins = pend[pend.size() - 1]
         if ins.op == :call && ins.k0 == LLOP_SYM
+          if latch && ins.v0 == box && ins.dst >= 0 && pend.size() > 1
+            user = pend[pend.size() - 2]
+            if ll_box_wrapper?(inl_ctx, user, ins.dst, thresh)
+              wrapper = user
+              deferred = true
+              changed = true
+              latch = false
+              done.push(pend.pop())
+              next
           res_sid = inl_ctx.resolve_sym_id(ins.v0)
           cret = use_sccp ? inl_ctx.const_ret_map[res_sid] : nil
           if cret != nil && ll_types_inline_compat?(ins.ty, cret[0])
@@ -858,6 +890,8 @@ LL_IPA_SC = i64[4]
           if callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
             do_inl = false
             if callee.inline_hint == :always && allow_always
+              do_inl = true
+            elsif wrapper != nil && ins == wrapper
               do_inl = true
             elsif allow_heur && caller_insts < 500 && !ll_is_cold_callee_name?(callee.name)
               # Do not duplicate multi-block bodies into thin exported forwarding wrappers (A64 emits 1-inst tail jump `b`!)
@@ -923,10 +957,16 @@ LL_IPA_SC = i64[4]
                   rop = ll_remap_inline_op(cterm.k0, cterm.v0, param_ops, val_remap)
                   body.push(ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1]))
                 pend.pop()
-                ci = body.size() - 1
-                while ci >= 0
-                  pend.push(body[ci])
-                  ci -= 1
+                if wrapper != nil && ins == wrapper
+                  # Keep the wrapper body together for the raw-operand
+                  # rewrite. Its nested calls inline in the next round.
+                  body.each ->(op)
+                    done.push(op)
+                else
+                  ci = body.size() - 1
+                  while ci >= 0
+                    pend.push(body[ci])
+                    ci -= 1
                 caller_insts += cb0.insts.size()
                 changed = true
                 next
@@ -1009,6 +1049,7 @@ LL_IPA_SC = i64[4]
         done.push(pend.pop())
       blk.insts = done if !split_blk
       bi += 1
+    ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info) if deferred && round == 1
   nil
 
 # ---- Pass 2: Scalar `alloca` Store->Load Forwarding & Dead `alloca` SROA ----

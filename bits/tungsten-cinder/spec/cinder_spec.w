@@ -2209,6 +2209,52 @@ describe "Cinder scalar loop optimizations" ->
     expect(body[0].v0).to eq(fn_ir.val_map["sq"])
     expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
 
+  it "counts box users after expanding a small loop helper" ->
+    ir = <<~LLVM
+      declare i64 @__w_band_fast(i64, i64)
+      declare i64 @__cinder_band_raw_lhs(i64, i64)
+      declare void @observe(i64)
+      define i64 @caller(i64 %x, i1 %more) {
+      entry:
+        br label %test
+      test:
+        br i1 %more, label %body, label %exit
+      body:
+        %box = call i64 @__w_int_fast(i64 %x)
+        %r = call i64 @helper(i64 %box)
+        call void @observe(i64 %r)
+        br label %test
+      exit:
+        ret i64 %x
+      }
+      define internal i64 @helper(i64 %v) {
+      entry:
+        %lo = call i64 @__w_band_fast(i64 %v, i64 -1688849860263921)
+        ret i64 %lo
+      }
+      define internal i64 @__w_int_fast(i64 %x) alwaysinline {
+      entry:
+        %tagged = or i64 %x, -1688849860263936
+        ret i64 %tagged
+      }
+    LLVM
+    shared = ir.gsub("ret i64 %lo", "call void @observe(i64 %v)\n  ret i64 %lo")
+    [ir, shared].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      cfg = CinderOptConfig.new(3)
+      ctx = LLInlineContext.new(input, src, info, cfg)
+      ll_build_ipa_summaries(input, src, info, ctx, cfg)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_inline(fn_ir, ctx, cfg)
+      calls = []
+      # IPA can supply a cloned parse without the parser's name maps.
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          calls.push(info.sym_list[ins.v0]) if ins.op == :call
+      expect(calls[0]).to eq(input == ir ? "__cinder_band_raw_lhs" : "__w_band_fast")
+      expect(calls.size()).to eq(input == ir ? 2 : 3)
+
   it "specializes dynamic indexing on a loop backedge and respects local implementations" ->
     ir = <<~LLVM
       declare i64 @w_fast_idx_get(i64, i64, ptr)

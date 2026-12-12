@@ -2234,6 +2234,46 @@ LL_IPA_SC = i64[4]
     ci += 1
   -1
 
+# Share the address of the first element of a group. In particular, turn
+# slots[start + (index + k)] into a byte displacement from slots[start + index].
+# Only split full-width sums. A narrower add can wrap before extension.
+-> ll_number_address(ins, adds, addresses)
+  steps = ins.extra
+  return nil if ins.k0 != LLOP_VAL || ins.v1 != 0 || steps.size() != 1
+  step = steps[0]
+  return nil if step[0] != LLOP_VAL
+  stride = step[2]
+  return nil if stride != 1 && stride != 2 && stride != 4 && stride != 8
+  x = step[1]
+  y = -1
+  bias = 0
+  sum = adds[x]
+  if sum != nil && sum.k0 == LLOP_VAL && sum.k1 == LLOP_VAL
+    x = sum.v0
+    y = sum.v1
+    dy = adds[y]
+    if dy != nil && dy.k0 == LLOP_VAL && dy.k1 == LLOP_IMM && dy.v1 >= -256 && dy.v1 <= 255
+      y = dy.v0
+      bias = dy.v1
+  dx = adds[x]
+  if dx != nil && dx.k0 == LLOP_VAL && dx.k1 == LLOP_IMM && dx.v1 >= -256 && dx.v1 <= 255
+    x = dx.v0
+    bias += dx.v1
+  if y >= 0 && x > y
+    tmp = x; x = y; y = tmp
+  # A collision only misses a reuse. Compare all four fields before rewriting.
+  h = (ins.v0 << 19) ^ (x << 7) ^ (y << 3) ^ stride
+  prior = addresses[h]
+  if prior == nil
+    addresses[h] = [ins.v0, x, y, stride, bias, ins.dst]
+  elsif prior[0] == ins.v0 && prior[1] == x && prior[2] == y && prior[3] == stride
+    delta = (bias - prior[4]) * stride
+    if delta >= -256 && delta <= 4095
+      ins.v0 = prior[5]
+      ins.v1 = delta
+      ins.extra = nil
+  nil
+
 -> ll_pass_gvn(fn_ir, across_edges = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
   # A sole predecessor dominates its successor. Reuse its pure expressions
@@ -2243,6 +2283,7 @@ LL_IPA_SC = i64[4]
   if across_edges && fn_ir.blocks.size() > 2
     incoming = ll_incoming_counts(fn_ir.blocks)
     available = Array.new(fn_ir.blocks.size(), nil)
+  adds = across_edges ? Array.new(fn_ir.n_vals, nil) : nil
   entry_tbl = {}
   entry_more = nil
   subst = {}
@@ -2257,6 +2298,7 @@ LL_IPA_SC = i64[4]
     local_more = nil
     mem_tbl = nil
     headers = nil
+    addresses = nil
     kept = nil
     ii = 0
     while ii < insts.size()
@@ -2265,6 +2307,12 @@ LL_IPA_SC = i64[4]
 
       drop = false
       op = ins.op
+      if adds != nil
+        if op == :add && ins.ty == LLTY_I64 && ins.dst >= 0
+          adds[ins.dst] = ins
+        elsif op == :gep && ins.extra != nil && ins.dst >= 0
+          addresses = {} if addresses == nil
+          ll_number_address(ins, adds, addresses)
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = nil
         headers = nil

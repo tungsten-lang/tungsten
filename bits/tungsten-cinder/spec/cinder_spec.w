@@ -2368,6 +2368,65 @@ describe "Cinder scalar loop optimizations" ->
         off += 4
       expect(found).to eq(input == ir)
 
+  it "shares element addresses only within a block and for identical scaled bases" ->
+    ir = <<~LLVM
+      define i64 @neighbors(ptr %a, ptr %b, i64 %i, i64 %j) {
+      entry:
+        %index = add i64 %i, %j
+        %p = getelementptr i64, ptr %a, i64 %index
+        %x = load i64, ptr %p, align 8
+        %next = add i64 %i, -2
+        %other = add i64 %j, %next
+        %q = getelementptr i64, ptr %a, i64 %other
+        %y = load i64, ptr %q, align 8
+        %s = add i64 %x, %y
+        ret i64 %s
+      }
+    LLVM
+    base = ir.gsub("ptr %a, i64 %other", "ptr %b, i64 %other")
+    scale = ir.gsub("%q = getelementptr i64", "%q = getelementptr i32")
+    index = ir.gsub("%j, %next", "%i, %next")
+    block = ir.gsub("%next =", "br label %more\nmore:\n  %next =")
+    [ir, base, scale, index, block].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_gvn(fn_ir, true)
+      geps = []
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          geps.push(ins) if ins.op == :gep
+      expect(geps.size()).to eq(2)
+      if input == ir
+        expect(geps[1].extra).to eq(nil)
+        expect(geps[1].v0).to eq(geps[0].dst)
+        expect(geps[1].v1).to eq(-16)
+      else
+        expect(geps[1].extra != nil).to eq(true)
+
+  it "uses caller-saved FP registers only when all values in the slot stay clear of calls" ->
+    ir = <<~LLVM
+      declare void @touch()
+      define double @twice(double %x, double %y) {
+      entry:
+        %sum = fadd double %x, %y
+        %twice = fmul double %sum, %sum
+        ret double %twice
+      }
+    LLVM
+    call = ir.gsub("%twice =", "call void @touch()\n  %twice =")
+    reuse = ir.gsub("ret double %twice", "%diff = fsub double %x, %y\n  call void @touch()\n  %out = fadd double %twice, %diff\n  ret double %out")
+    [ir, call, reuse].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_assign_stack_slots(fn_ir)
+      fc = LLA64FuncCompiler.new(fn_ir, info, true, CinderOptConfig.new(3))
+      fc.compute_layout()
+      slot = fn_ir.val_slot[fn_ir.blocks[0].insts[0].dst]
+      reg = fc.slot_reg_f[slot]
+      expect(reg != nil && reg >= R_D25 && reg <= R_D31).to eq(input == ir)
+
   it "forwards array headers only across stores with compatible element metadata" ->
     ir = <<~LLVM
       declare void @touch()

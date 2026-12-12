@@ -102,7 +102,7 @@ use ./par
 + LLA64FuncCompiler
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
-  rw :has_inline_asm, :has_any_call, :has_returns_twice, :has_wide128, :omit_frame
+  rw :has_inline_asm, :has_any_call, :has_tls_call, :has_returns_twice, :has_wide128, :omit_frame
   rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
@@ -117,6 +117,7 @@ use ./par
     @body_frame_bytes = 0
     @has_inline_asm = false
     @has_any_call = false
+    @has_tls_call = false
     @has_returns_twice = false
     @has_wide128 = false
     @omit_frame = false
@@ -138,7 +139,9 @@ use ./par
     k == LLOP_SYM && @mod_info.sym_kind[v] == LLSYM_TLS && !(v == @fn_ir.ic_sym_id && @fn_ir.uses_ic)
 
   -> check_sym_tls_call(k, v)
-    @has_any_call = true if is_sym_tls_call?(k, v)
+    if is_sym_tls_call?(k, v)
+      @has_any_call = true
+      @has_tls_call = true
     nil
 
   -> compute_layout
@@ -244,6 +247,10 @@ use ./par
     # Promote hottest scalar slots into hardware registers when `-freg-promote` is active!
     if @opt_cfg.pass_enabled?("reg-promote") && !@fn_ir.is_preserve_most && !@has_returns_twice && @fn_ir.slot_is_fp != nil
       fast_map = @fn_ir.fast_slots
+      # v16 is a scratch register, v16..v24 are used by vector loops
+      # and wide SSA values can occupy the entire vector register pool.
+      fast_fp = @has_wide128 || @has_tls_call ? nil : @fn_ir.fast_fp_slots
+      next_fp = R_D25
       g_cands = []
       f_cands = []
       g_all_cands = []
@@ -260,7 +267,11 @@ use ./par
           f_slot_n += 1
           if !@has_inline_asm
             su = @fn_ir.slot_uses[off]
-            f_cands.push([off, su]) if su >= 3
+            if fast_fp != nil && next_fp <= R_D31 && fast_fp[off] == true
+              @slot_reg_f[off] = next_fp
+              next_fp += 1
+            elsif su >= 3
+              f_cands.push([off, su])
         off += 8
       # `g_all_cands` is read only by the leaf path below, which needs at most 4 of them.
       lla64_sort_slot_candidates(g_all_cands) if g_all_cands.size() <= 4

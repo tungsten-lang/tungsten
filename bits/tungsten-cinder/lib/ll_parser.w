@@ -1078,7 +1078,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :val_map, :val_tys, :n_vals, :val_uses
   rw :blocks, :blk_map
   rw :uses_ic, :ic_sym_id, :has_returns_twice
-  rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :n_scalar_slots
+  rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
   rw :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
   rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
@@ -1099,6 +1099,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @slot_is_fp = nil
     @slot_uses = nil
     @fast_slots = nil
+    @fast_fp_slots = nil
     @n_scalar_slots = 0
     @alloca_bytes = 0
     @frame_slots_bytes = 0
@@ -4172,6 +4173,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fast_pool_g = []
   pool_slots_g = []
   pool_slots_f = []
+  fast_fp = nil
   c_pref = [0]   # reused across blocks; entries past this block's `n_in` are never read
   bi = 0
   while bi < nb
@@ -4224,6 +4226,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             pool_slots_f.push(sl)
             slot_is_fp[sl] = true
             slot_uses[sl] = 0
+            fast_fp = {} if fast_fp == nil
+            fast_fp[sl] = true
+          # The slot can be reused in other blocks. Every live range
+          # assigned to it must be safe in a caller-saved register.
+          if lu > ii && c_pref[lu + 1] != c_pref[ii + 1]
+            fast_fp.delete(sl)
           slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
           slots[d] = sl
           if lu < 0 || lu <= ii
@@ -4317,6 +4325,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     back_edges.each ->(edge)
       ll_coalesce_latch(fn_ir, edge[0], edge[1], blk_w[edge[0]], w_uses, ubuf)
   fn_ir.fast_slots = fast_slots
+  fn_ir.fast_fp_slots = fast_fp
   fn_ir.n_scalar_slots = slot_uses.size()
   fn_ir.frame_slots_bytes = ((cur_off + 15) / 16) * 16
   nil

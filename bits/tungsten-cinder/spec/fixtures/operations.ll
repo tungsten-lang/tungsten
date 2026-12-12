@@ -331,6 +331,19 @@ join:
   ret i64 %v
 }
 
+define i64 @replace_neighbor(ptr %a, i64 %i, i64 %start) {
+entry:
+  %idx = add i64 %start, %i
+  %p = getelementptr i64, ptr %a, i64 %idx
+  %x = load i64, ptr %p, align 8
+  %j = add i64 %i, -1
+  %idy = add i64 %j, %start
+  %q = getelementptr i64, ptr %a, i64 %idy
+  %y = load i64, ptr %q, align 8
+  store i64 %x, ptr %q, align 8
+  ret i64 %y
+}
+
 define double @copy_bits(ptr %out, ptr %src, i64 %i, i64 %j) {
 entry:
   %p = getelementptr i64, ptr %src, i64 %i

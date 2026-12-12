@@ -27,6 +27,7 @@ extern int32_t narrow_remainder(int16_t, int16_t);
 extern void choose_wide(uint64_t *, int8_t, int32_t);
 extern int64_t switch_join(int64_t);
 extern int64_t sum_before(int64_t);
+extern uint64_t replace_neighbor(uint64_t *, uint64_t, uint64_t);
 extern double copy_bits(uint64_t *, const uint64_t *, int64_t, int64_t);
 extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
@@ -113,6 +114,10 @@ int main(void) {
     assert(switch_join(7) == 14 && switch_join(9) == 19 && switch_join(0) == -1);
     assert(sum_before(-1) == -1 && sum_before(0) == 0);
     assert(sum_before(1) == 0 && sum_before(101) == 5050);
+    uint64_t neighbors[] = {7, 11, 13, 17};
+    assert(replace_neighbor(neighbors, 1, 2) == 13 && neighbors[2] == 17);
+    assert(replace_neighbor(neighbors, UINT64_C(0x8000000000000000), UINT64_C(0x8000000000000001)) == 7);
+    assert(neighbors[0] == 11 && neighbors[1] == 11 && neighbors[3] == 17);
     const uint64_t bits[] = {0, UINT64_C(0x8000000000000000), UINT64_C(0x7ff800000000cafe), 1};
     uint64_t dest[4] = {0};
     for (int i = 0; i < 4; i++) {

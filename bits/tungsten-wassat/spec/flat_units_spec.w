@@ -36,6 +36,88 @@ FLAT_DUPLICATE_UNSAT = "p cnf 1 7\n1 0\n1 0\n1 0\n1 0\n1 0\n1 0\n-1 0\n"
   f = flat_units_formula(text)
   wassat_raw_artifact(f, f["nvars"])
 
+describe "Dense model proposals" ->
+  it "keeps duplicate and late units across both polarities" ->
+    f = flat_units_formula("p cnf 3 4\n-1 0\n2 -3 0\n-1 0\n3 0\n")
+    units = wassat_unit_phases(f, 3)
+    model = i64[3]
+    wassat_complete_phases(units, model, -1)
+    expect(wassat_model_satisfies?(f, model)).to eq(false)
+    wassat_complete_phases(units, model, 1)
+    expect(wassat_model_satisfies?(f, model)).to eq(true)
+    expect(wassat_unit_phases(flat_units_formula(FLAT_DUPLICATE_UNSAT), 7)).to eq(nil)
+
+  it "reads the last unit from compact sentinel offsets" ->
+    lits = i32[3]
+    lits[0] = 1
+    lits[1] = -2
+    lits[2] = 2
+    offs = i32[3]
+    offs[1] = 2
+    offs[2] = 3
+    f = {"nvars": 2, "flat_lits": lits, "flat_offs": offs, "flat_lens": i32[0],
+         "flat_ncl": 2, "flat_lits_bits": 32, "offs_sentinel": true}
+    units = wassat_unit_phases(f, 1)
+    expect(units[0]).to eq(0)
+    expect(units[1]).to eq(2)
+    model = i64[2]
+    wassat_complete_phases(units, model, 1)
+    expect(wassat_model_satisfies?(f, model)).to eq(true)
+
+  it "covers overlapping rows across bitset words and honors later exclusions" ->
+    f = flat_units_formula("p cnf 128 6\n1 64 0\n64 65 0\n65 127 128 0\n-65 -64 0\n-128 -128 0\n-1 0\n")
+    model = i64[128]
+    expect(wassat_dense_cover(f["flat_lits"], f["flat_offs"], f["flat_lens"], 6, 128, model)).to eq(true)
+    expect(wassat_model_satisfies?(f, model)).to eq(true)
+    expect(model[63]).to eq(64)
+    expect(model[126]).to eq(127)
+
+  it "declines blocked rows and mixed signs without modifying the input" ->
+    ["-1 -2 0", "1 -2 0", "-1 2 0", "-1 -2 -3 0"].each -> (extra)
+      f = flat_units_formula("p cnf 3 3\n1 0\n2 0\n[extra]\n")
+      before = f["flat_lits"].to_s
+      expect(wassat_dense_cover(f["flat_lits"], f["flat_offs"], f["flat_lens"], 3, 3, i64[3])).to eq(false)
+      expect(f["flat_lits"].to_s).to eq(before)
+
+describe "Periodic extensions of compact dives" ->
+  it "discovers a period after a transient and requires the entire continuation to pass" ->
+    lits = i32[192]
+    offs = i32[193]
+    i = 0
+    while i < 192
+      v = i+1
+      lits[i] = v <= 7 || v%5 == 1 ? v : 0-v
+      offs[v] = v
+      i += 1
+    lens = i32[0]
+    f = {"nvars": 192, "flat_lits": lits, "flat_offs": offs, "flat_lens": lens,
+         "flat_ncl": 192, "flat_lits_bits": 32, "offs_sentinel": true}
+    sign = wassat_lucky_periodic_candidate(f, 48)
+    expect(wassat_lucky_period(sign, 13, 24)).to eq(5)
+    expect(wassat_verify_flat32_lasg(lits, offs, lens, sign, 192)).to eq(1)
+    lits[191] = 192
+    proposal = wassat_lucky_periodic_candidate(f, 48)
+    expect(wassat_verify_flat32_lasg(lits, offs, lens, proposal, 192)).to eq(0)
+
+  it "declines a short coincidence and leaves a boundary clause out of the prefix" ->
+    signs = i8[36]
+    i = 1
+    while i <= 16
+      signs[2*i] = i%7 == 0 ? 1 : -1
+      i += 1
+    expect(wassat_lucky_period(signs, 1, 16)).to eq(0)
+    lits = i32[4]
+    lits[0] = 1
+    lits[1] = 2
+    lits[2] = -9
+    lits[3] = 3
+    offs = i32[4]
+    offs[1] = 1
+    offs[2] = 3
+    offs[3] = 4
+    expect(wassat_lucky_prefix(lits, offs, i32[4], 8, 3)).to eq(1)
+    expect(wassat_lucky_prefix(lits, offs, i32[2], 9, 3)).to eq(1)
+
 describe "Wassat duplicate input units" ->
   it "keeps a late variable assignment in ordinary flat loading" ->
     s = Wassat.from_flat(2, flat_units_artifact(FLAT_DUPLICATE_SAT), 0)

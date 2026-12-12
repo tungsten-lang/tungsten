@@ -6,7 +6,7 @@ use ../lib/cnf
   lits = i64[32]
   offs = i64[16]
   lens = i64[16]
-  hdr = i64[8]
+  hdr = i64[16]
   if count_only
     z = ccall("__w_parse_dimacs", source, nil, nil, nil, hdr)
   else
@@ -33,6 +33,55 @@ use ../lib/cnf
   ensure
     mapping.close
     File.unlink(path)
+
+-> mmap_check_chunks(text, workers)
+  path = "/tmp/wassat-mmap-chunks.cnf"
+  raise "write failed" unless write_file(path, text)
+  mapping = File.mmap(path)
+  begin
+    data = mapping.as_u8
+    hdr = i64[16]
+    plan = wassat_plain_plan(data, workers, hdr)
+    return false if plan == nil
+    ref = mmap_raw_scan(mapping, false)
+    raise "shape differs" unless ref[0].to_s == hdr.to_s
+    lits = i64[hdr[3]+1]
+    offs = i64[hdr[2]+2]
+    lens = i64[hdr[2]+2]
+    small = i32[hdr[3]+1]
+    starts = i32[hdr[2]+2]
+    raise "full fill failed" unless wassat_plain_pass(data, hdr[0], plan, 64, lits, offs, lens, i32[0], i32[0])
+    raise "compact fill failed" unless wassat_plain_pass(data, hdr[0], plan, 32, i64[0], i64[0], i64[0], small, starts)
+    i = 0
+    while i < hdr[3]
+      raise "literal differs" unless ref[1][i] == lits[i] && lits[i] == small[i]
+      i += 1
+    i = 0
+    while i < hdr[2]
+      raise "offset differs" unless ref[2][i] == offs[i] && offs[i] == starts[i]
+      raise "length differs" unless ref[3][i] == lens[i]
+      i += 1
+    # Simulate one fewer literal counted in the first worker. That worker
+    # must fail before touching its neighbor's output slice.
+    plan[5] -= 1
+    !wassat_plain_pass(data, hdr[0], plan, 64, lits, offs, lens, i32[0], i32[0])
+  ensure
+    mapping.close
+    File.unlink(path)
+
+describe "Parallel plain DIMACS input" ->
+  it "matches the scanner's shape, signed literals and offsets for both layouts" ->
+    text = "p cnf 123456 9\n1 -2 0\n-123456 0\n1 -2 3 0\n1 2 3 4 0\n1 2 3 4 5 0\n0\n0\n1 2 3 4 5 -6 0\n7 0\n"
+    expect(mmap_check_chunks(text, 2)).to eq(true)
+    expect(mmap_check_chunks(text, 3)).to eq(true)
+
+  it "defers irregular syntax and malformed or truncated rows to the strict scanner" ->
+    prefix = "p cnf 2 4\n1 2 0\n-1 -2 0\n1 0\n"
+    ["0", "1", "00\n", "-0\n", "3 0\n", "1 0\n0\n", "1x 0\n", "999999999999999999 0\n",
+     "c comment\n0\n", "+2 0\n", "1\n0\n", "2  0\n", "2 0\r\n"].each -> (suffix)
+      expect(mmap_check_chunks(prefix + suffix, 2)).to eq(false)
+    expect(mmap_check_chunks(prefix, 2)).to eq(false)
+    expect(mmap_check_chunks(prefix + "0\n", 100)).to eq(false)
 
 describe "Mapped native DIMACS input" ->
   it "keeps exact counts and contents for comments, empty clauses and a trailer" ->

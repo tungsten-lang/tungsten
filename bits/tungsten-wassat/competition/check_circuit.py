@@ -2,6 +2,8 @@
 """Check an exhaustive circuit refutation directly against its DIMACS input."""
 
 import argparse
+import subprocess
+import tempfile
 from pathlib import Path
 
 from check_output import parse_cnf
@@ -87,7 +89,60 @@ def polynomial(args, table):
     return f"({left} ^ {term})"
 
 
-def verify(inputs, fixed, gates, root):
+def verify_native(low, high, values, mask, fixed, stages, root):
+    """Run the same binary enumeration in 512-bit vectors with Clang."""
+    def vector(bits):
+        words = [(bits >> shift) & ((1 << 64) - 1) for shift in range(0, 512, 64)]
+        return "{" + ", ".join(f"{word}ULL" for word in words) + "}"
+
+    # Only checked integer IDs, generated masks and our polynomial()
+    # expressions enter this translation unit. No CNF or certificate text
+    # is copied into C or passed to a shell.
+    lines = [
+        "#include <stdint.h>",
+        "#include <stdio.h>",
+        "typedef uint64_t Word __attribute__((vector_size(64)));",
+        "int main(void) {",
+        "Word zero = {0}, ones = ~zero, hits = zero;",
+        f"Word active = {vector(mask)};",
+        "unsigned long long blocks = 0;",
+    ]
+    for v, bits in zip(low, values):
+        lines.append(f"Word v{v} = {vector(bits)};")
+    for v, bit in fixed.items():
+        lines.append(f"Word v{v} = {'ones' if bit else 'zero'};")
+    for i, assignments in enumerate(stages):
+        if i:
+            v = high[i-1]
+            lines.append(f"for (uint64_t b{v} = 0; b{v} < 2; ++b{v}) {{")
+            lines.append(f"Word v{v} = ones * b{v};")
+        for v, expr in assignments:
+            if expr in ("0", "-1"):
+                expr = "zero" if expr == "0" else "ones"
+            lines.append(f"Word v{v} = {expr};")
+    lines.extend([
+        f"hits |= v{root};",
+        "++blocks;",
+        "}" * len(high),
+        "hits &= active;",
+        "for (int j = 0; j < 8; ++j) if (hits[j]) return 1;",
+        'printf("%llu\\n", blocks);',
+        "return 0;",
+        "}",
+    ])
+    with tempfile.TemporaryDirectory(prefix="wassat-circuit-") as tmp:
+        checker = Path(tmp) / "check"
+        build = subprocess.run(
+            ["clang", "-std=c11", "-O3", "-fno-unroll-loops", "-x", "c", "-", "-o", checker],
+            input="\n".join(lines), text=True)
+        require(build.returncode == 0, "could not compile native checker")
+        result = subprocess.run([checker], stdout=subprocess.PIPE, text=True)
+    require(result.returncode != 1, "an assignment permits the asserted output")
+    require(result.returncode == 0 and result.stdout == f"{1 << len(high)}\n",
+            "native checker did not complete enumeration")
+
+
+def verify(inputs, fixed, gates, root, *, native=False):
     # Place frequently used inputs in the packed word. Other inputs form
     # ordinary nested binary loops. A gate is evaluated at the first scope
     # where all its inputs are bound, independently of the solver's Gray walk.
@@ -99,7 +154,7 @@ def verify(inputs, fixed, gates, root):
         for a in deps[v]:
             usage[a] += 1
     order = sorted(inputs, key=usage.get, reverse=True)
-    low = min(len(order), 16)
+    low = min(len(order), 9 if native else 16)
     width = 1 << low
     mask = (1 << width) - 1
     values = [mask // ((1 << (1 << i)) + 1) << (1 << i) for i in range(low)]
@@ -108,7 +163,10 @@ def verify(inputs, fixed, gates, root):
     stages = [[] for _ in range(len(high) + 1)]
     for v, args, table in gates:
         stage = max((level.get(a, 0) for a in deps[v]), default=0)
-        stages[stage].append(f"v{v} = {polynomial(args, table)}")
+        stages[stage].append((v, polynomial(args, table)))
+
+    if native:
+        return verify_native(order[:low], high, values, mask, fixed, stages, root)
 
     params = ", ".join(["mask"] + [f"v{v}" for v in order[:low]])
     lines = [f"def check({params}):"]
@@ -119,7 +177,7 @@ def verify(inputs, fixed, gates, root):
         if i:
             lines.append(f"{indent}for v{high[i-1]} in (0, -1):")
             indent += " "
-        lines.extend(indent + assignment for assignment in assignments)
+        lines.extend(f"{indent}v{v} = {expr}" for v, expr in assignments)
     lines.append(f"{indent}if v{root} & mask: return False")
     lines.append(" return True")
     # Source is constructed exclusively from checked integer wire IDs and
@@ -131,12 +189,14 @@ def verify(inputs, fixed, gates, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native", action="store_true",
+                        help="compile exhaustive replay with Clang in a temporary directory")
     parser.add_argument("cnf", type=Path)
     parser.add_argument("certificate", type=Path)
     args = parser.parse_args()
     variables, clauses = parse_cnf(args.cnf)
     inputs, fixed, gates, root = read_certificate(args.certificate, variables, clauses)
-    verify(inputs, fixed, gates, root)
+    verify(inputs, fixed, gates, root, native=args.native)
     print(f"s VERIFIED UNSAT ({len(gates)} gates, {1 << len(inputs)} assignments)")
 
 

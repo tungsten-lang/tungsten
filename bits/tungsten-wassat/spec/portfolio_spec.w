@@ -481,6 +481,36 @@ describe "Wassat portfolio (process race)" ->
       plan = wassat_xs32_circuit_plan(formula["nvars"], formula)
       expect(plan == nil).to eq(true)
 
+    it "groups distinct inputs with identical low output bits even across carries" ->
+      [2, 14, 20].each -> (folds)
+        table = u32[(folds+1)*WASSAT_XS32_BLOCK]
+        free_mask = wassat_xs32_columns(table, folds)
+        expect(popcount(free_mask)).to eq(8)
+        seen = {}
+        base = 0xabcdefff
+        adds = 0x7b53a
+        low = wassat_xs32_fold(base, adds, folds) & 3
+        i = 0
+        while i < WASSAT_XS32_BLOCK
+          x = table[i]
+          seen[x & free_mask] = true
+          expect(wassat_xs32_fold(base ^ x, adds, folds) & 3).to eq(low)
+          i += 1
+        expect(seen.size).to eq(WASSAT_XS32_BLOCK)
+
+    it "respects unaligned worker intervals including the last unsigned input" ->
+      [0, 1, 257, 65535, 4294967295].each -> (x)
+        found = i64[1]
+        target = wassat_xs32_fold(x, 3, 2)
+        hit = wassat_xs32_partition(target, 3, 2, x, x+1, i64[2], i64[2], found, 0)
+        expect(hit).to eq(1)
+        expect(found[0]).to eq(x+1)
+      found = i64[1]
+      stop = i64[2]
+      wassat_stop_cancel(stop)
+      expect(wassat_xs32_partition(0, 0, 2, 0, 1, stop, i64[2], found, 0)).to eq(0)
+      expect(found[0]).to eq(0)
+
     it "leaves an exhausted bounded xorshift partition non-decisive" ->
       # The AX fixture target is not reached by input zero. A finite partition
       # miss writes neither the local nor the race stop cell and can never be

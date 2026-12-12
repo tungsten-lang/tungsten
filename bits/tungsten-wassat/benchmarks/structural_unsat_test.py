@@ -162,6 +162,23 @@ def gray_miter_collision(kind: int) -> tuple[int, list[list[int]], dict[int, boo
     return 500, clauses, planted
 
 
+def cube_miter(target: int, negative: bool) -> tuple[int, list[list[int]], dict[int, bool]]:
+    """A single satisfying input among 2**32, with either assertion polarity."""
+    nvars = 532
+    planted = {v: bool(target & (1 << (v - 1))) for v in range(1, 33)}
+    inputs = [v if planted[v] else -v for v in range(1, 33)]
+    clauses = []
+    for gate in range(33, nvars + 1):
+        left = inputs[0] if gate == 33 else gate - 1
+        # Reuse the first literal once the conjunction includes every input.
+        right = inputs[gate - 32] if gate <= 63 else inputs[0]
+        out = -gate if negative and gate == nvars else gate
+        planted[gate] = out > 0
+        clauses.extend([[-out, left], [-out, right], [out, -left, -right]])
+    clauses.append([-nvars if negative else nvars])
+    return nvars, clauses, planted
+
+
 def covering_collision() -> tuple[int, list[list[int]], dict[int, bool]]:
     """Positive-row incidence does not imply a negative binary conflict.
 
@@ -198,6 +215,8 @@ def main() -> None:
                          *circuit_relation_collision(ascon)))
     for kind, name in enumerate(("gray-output-positive", "gray-output-negative", "gray-repeated-output")):
         fixtures.append((name, *gray_miter_collision(kind)))
+    fixtures.append(("cube-last-prefix", *cube_miter(0xFFFFFFFF, False)))
+    fixtures.append(("cube-negative-output", *cube_miter(0x8251A796, True)))
     fixtures.append(("covering-invented-conflicts", *covering_collision()))
     with tempfile.TemporaryDirectory(prefix="wassat-unsat-soundness-") as tmp:
         root = Path(tmp)
@@ -206,6 +225,16 @@ def main() -> None:
             source.write_text(f"p cnf {nvars} {len(clauses)}\n" + "".join(
                 " ".join(map(str, clause)) + " 0\n" for clause in clauses))
             assert model_satisfies(source, planted), "fixture model failed original CNF replay"
+
+            if name.startswith("cube-"):
+                certificate = root / (name + ".cert")
+                result = subprocess.run([*command, "certify", str(source), "--circuit", str(certificate)],
+                                        env=dict(env, WASSAT_PROFILE="1"), capture_output=True,
+                                        text=True, timeout=60)
+                assert result.returncode == 0 and "s UNKNOWN" in result.stdout, (
+                    name, result.returncode, result.stdout, result.stderr)
+                assert "circuit.cubes complete=0" in result.stdout + result.stderr
+                assert not certificate.exists(), "unique SAT input received a refutation"
 
             for mode in ("fast", "drat"):
                 proof = root / "out.drat"
@@ -219,6 +248,28 @@ def main() -> None:
                 assert model_satisfies(source, model), "solver model failed original CNF replay"
                 assert not proof.exists(), "SAT left an UNSAT certificate"
                 print(f"{name}: mode={mode} SAT/model checked")
+
+        # The previous gate requires every input to be true. Contradict
+        # one of them at the output, testing both ends of the input order.
+        checker = Path(__file__).resolve().parents[1] / "competition/check_circuit.py"
+        for wire in (1, 32):
+            nvars, clauses, _ = cube_miter(0xFFFFFFFF, False)
+            clauses[-3:] = [[-nvars, -wire], [nvars, -(nvars - 1), wire], [nvars]]
+            source = root / f"cube-contradiction-{wire}.cnf"
+            source.write_text(f"p cnf {nvars} {len(clauses)}\n" + "".join(
+                " ".join(map(str, clause)) + " 0\n" for clause in clauses))
+            certificate = source.with_suffix(".cert")
+            result = subprocess.run([*command, "certify", str(source), "--circuit", str(certificate)],
+                                    env=dict(env, WASSAT_PROFILE="1"), capture_output=True,
+                                    text=True, timeout=60)
+            assert result.returncode == 20, (result.stdout, result.stderr)
+            assert any("circuit.cubes" in line and "complete=1" in line
+                       for line in (result.stdout + result.stderr).splitlines())
+            checked = subprocess.run([sys.executable, "-B", checker, str(source), str(certificate)],
+                                     capture_output=True, text=True, timeout=60)
+            assert checked.returncode == 0 and "s VERIFIED UNSAT" in checked.stdout, (
+                checked.stdout, checked.stderr)
+            print(f"{source.stem}: exhaustive circuit certificate checked")
 
         for binary in (False, True):
             name = "sgi-log-unsat" if binary else "sgi-onehot-unsat"

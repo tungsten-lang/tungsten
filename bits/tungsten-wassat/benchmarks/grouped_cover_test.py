@@ -120,7 +120,7 @@ def main():
                     raise RuntimeError(f"Invalid geometry on {path.name}")
                 print(f"grid {n} verified {len(points)} points in {seconds:.3f}s")
             return
-        for size in (33, 34, 35, 36, 37, 40):
+        for size in (33, 34, 35, 36, 37, 38, 39, 40, 42, 46):
             name = f"ntil-90d-{size}"
             matches = list(args.dir.glob(f"{name}--*.cnf"))
             if len(matches) != 1:

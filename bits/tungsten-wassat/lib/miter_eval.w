@@ -398,9 +398,18 @@
   values[32 * pv10 + 29] = -1
   values[32 * pv10 + 30] = -1
   values[32 * pv10 + 31] = -1
+  wassat_miter32_walk(values, gray_pis, 21, topo, n_gates, cone_off, cone_len, ctz_tab,
+                      gates, program, g_cl_off, g_cl_cnt, cl_l_off, cl_l_len, cl_lits,
+                      out_var, any_sat, b_lo, b_hi)
+
+# The packed inputs can be a full truth table or an arbitrary set of
+# surviving partial assignments. Sweep every completion in Gray order.
+-> wassat_miter32_walk(values, gray_pis, n_gray, topo, n_gates, cone_off, cone_len, ctz_tab,
+                       gates, program, g_cl_off, g_cl_cnt, cl_l_off, cl_l_len, cl_lits,
+                       out_var, any_sat, b_lo, b_hi) (i64[] i64[] i64 i64[] i64 i64[] i64[] i8[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64[] i64 i64) i64
   gcode = b_lo ^ (b_lo >> 1)
   k = 0
-  while k < 21
+  while k < n_gray
     gv_val = ((gcode >> k) & 1) != 0 ? -1 : 0
     pv = gray_pis[k]
     values[32 * pv + 0] = gv_val; values[32 * pv + 1] = gv_val; values[32 * pv + 2] = gv_val; values[32 * pv + 3] = gv_val

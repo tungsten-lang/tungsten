@@ -5,6 +5,8 @@
 # only one member, so the second choice always finishes the group.
 # The grouping need not be unique. We only ever return a checked model.
 
+use atomic_stop
+
 WASSAT_GROUPED_MAX_VARS = 640
 WASSAT_GROUPED_MAX_GROUPS = 32
 WASSAT_GROUPED_MAX_CLAUSES = 1500000
@@ -187,19 +189,60 @@ fn wassat_grouped_ban(ban, base, v) (i64[] i64 i64) i64
     i += 1
   twice
 
+# The same exclusions apply when replaying part of a previous branch.
+-> wassat_grouped_place(nv, words, ban, live, path, depth, v) (i64 i64 i64[] i64[] i64[] i64 i64) i64
+  base = depth*words
+  path[depth] = v
+  # Exclude v from all later siblings, avoiding duplicate subsets.
+  k = base+(v >> 6)
+  live[k] = live[k] ^ (1 << (v & 63))
+  child = base+words
+  offset = v*(nv+1)*words
+  w = 0
+  while w < words
+    live[child+w] = ban[offset+nv*words+w]
+    w += 1
+  p = 0
+  while p+1 < depth
+    first = offset+path[p]*words
+    second = offset+path[p+1]*words
+    w = 0
+    while w < words
+      live[child+w] = live[child+w] | ban[first+w] | ban[second+w]
+      w += 1
+    p += 2
+  if p < depth
+    pair = offset+path[p]*words
+    w = 0
+    while w < words
+      live[child+w] = live[child+w] | ban[pair+w]
+      w += 1
+  w = 0
+  while w < words
+    live[child+w] = live[base+w] & (live[child+w] ^ -1)
+    w += 1
+  0
+
 # need marks unfinished groups. twice marks those that still need either
 # a shared member or two hits. Every step removes at least one demand,
 # so the stack has at most two levels per group. Work records visited
 # nodes, the restart limit, the deadline and the resulting path length.
--> wassat_grouped_visit(nv, words, rows, hit, single, priority, shortcut, ban, rank, live, choices, path, work, need, twice, depth) (i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64) bool
+-> wassat_grouped_visit(nv, words, rows, hit, single, priority, shortcut, ban, rank, live, choices, path, work, stop, need, twice, depth) (i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64) bool
   if need == 0
     work[3] = depth
     return true
   work[0] += 1
   return false if work[0] >= work[1]
-  if (work[0] & 2047) == 0 && clock_ms() >= work[2]
+  if (work[0] & 2047) == 0 && (clock_ms() >= work[2] || wassat_stop_load(stop) != 0)
     work[1] = work[0]
     return false
+  # A repair worker saves its deepest consistent prefix in work[5..].
+  if depth > work[4]
+    work[4] = depth
+    j = 0
+    while j < depth
+      work[5+j] = path[j]
+      j += 1
   base = depth*words
   best = 0
   least = 64
@@ -240,76 +283,127 @@ fn wassat_grouped_ban(ban, base, v) (i64[] i64 i64) i64
       j += 1
     v = choices[pick]
     choices[pick] = choices[i]
-    path[depth] = v
-    # Exclude v from all later siblings, avoiding duplicate subsets.
-    k = base+(v >> 6)
-    live[k] = live[k] ^ (1 << (v & 63))
-    child = base+words
-    offset = v*(nv+1)*words
-    w = 0
-    while w < words
-      live[child+w] = ban[offset+nv*words+w]
-      w += 1
-    p = 0
-    while p+1 < depth
-      first = offset+path[p]*words
-      second = offset+path[p+1]*words
-      w = 0
-      while w < words
-        live[child+w] = live[child+w] | ban[first+w] | ban[second+w]
-        w += 1
-      p += 2
-    if p < depth
-      pair = offset+path[p]*words
-      w = 0
-      while w < words
-        live[child+w] = live[child+w] | ban[pair+w]
-        w += 1
-    w = 0
-    while w < words
-      live[child+w] = live[base+w] & (live[child+w] ^ -1)
-      w += 1
+    wassat_grouped_place(nv, words, ban, live, path, depth, v)
     more = twice & (hit[v] ^ -1)
     left = need & ((hit[v] ^ -1) | (twice & (single[v] ^ -1)))
     return true if wassat_grouped_visit(
       nv, words, rows, hit, single, priority, shortcut, ban, rank,
-      live, choices, path, work, left, more, depth+1
+      live, choices, path, work, stop, left, more, depth+1
     )
     return false if work[0] >= work[1]
     i += 1
   false
 
--> wassat_grouped_search(nv, words, groups, rows, hit, single, priority, shortcut, ban, order, pairs, path, work, twice, limit) (i64 i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64) bool
+# Jump ahead by composing affine maps modulo 2^32. A worker can claim
+# any restart and reproduce the corresponding serial shuffle directly.
+-> wassat_grouped_skip(draws) (i64) i64
+  state = 123 ## i64
+  a = 1664525 ## i64
+  b = 1013904223 ## i64
+  while draws > 0
+    state = (state*a+b) & 4294967295 if (draws & 1) != 0
+    b = (b*(a+1)) & 4294967295
+    a = (a*a) & 4294967295
+    draws = draws >> 1
+  state
+
+# A repair round keeps a random subset of the previous best prefix.
+# Start again from the full domain, since omitting even one selection
+# can make many of its excluded triples legal again.
+-> wassat_grouped_search(nv, words, groups, rows, hit, single, priority, shortcut, ban,
+                         order, pairs, triples, twice, limit, deadline, mode, stop, answer)
   live = i64[(2*groups+1)*words]
   choices = i64[2*groups*64]
   rank = i64[nv]
+  path = i64[2*groups]
+  prior = i64[2*groups]
+  work = i64[5+2*groups]
+  work[2] = deadline
   need = (1 << groups)-1
-  # Cycle through three doubling restart lengths. With no ordinary
-  # single-hit row to start from, explore more of each opening pair
-  # and bias alternate restarts toward fewer binary conflicts.
+  saved = 0
+  repair = mode == 1 || mode == 2
+  # Preserve the full restart schedule on the first worker. Shorter
+  # repair rounds favor fewer pair conflicts. The second repair policy
+  # also tries high-incidence variables early, before triples accumulate.
   opening = twice == need ? 4096 : 1024
-  seed = 123
+  opening = 512 if mode == 1
+  opening = 256 if mode == 2
+  seed = 123 ## i64
   attempt = 0
-  while work[0] < limit && clock_ms() < work[2]
+  while work[0] < limit && clock_ms() < deadline && wassat_stop_load(stop) == 0
+    budget = opening << (attempt % 3)
+    if mode == 3
+      # Interleave many cheap starts with progressively deeper searches.
+      # Every eighth shuffle gets the largest budget.
+      ticket = ccall("__w_arr_fetch_add", stop, 2, 1) ## i64
+      seed = wassat_grouped_skip(nv*ticket)
+      budget = 256 << ctz((ticket+1) | 8)
     i = 0
     while i < nv
       v = order[i]
       w = v >> 6
-      live[w] = live[w] | (1 << (v & 63))
+      live[w] |= 1 << (v & 63)
       seed = (seed*1664525+1013904223) & 4294967295
       key = seed >> 17
-      key += 1000*pairs[v] if twice == need && (attempt & 1) != 0
+      if mode == 0
+        key += 1000*pairs[v] if twice == need && (attempt & 1) != 0
+      elsif mode == 2
+        # Bucket triple incidence in tens so ties follow structural order.
+        key += 4000*pairs[v] - 10*(triples[v] / 10)
+      else
+        key += 1800*pairs[v]
       rank[v] = key*1024+i
       i += 1
-    work[1] = work[0] + (opening << (attempt % 3))
+    work[1] = work[0] + budget
     work[1] = limit if work[1] > limit
-    return true if wassat_grouped_visit(
-      nv, words, rows, hit, single, priority, shortcut, ban, rank,
-      live, choices, path, work, need, twice, 0
-    )
-    return false if work[0] < work[1]
+    work[4] = repair ? 0 : 2*groups
+    left = need
+    more = twice
+    depth = 0
+    if saved > 6 && attempt%256 != 0
+      seed = (seed*1664525+1013904223) & 4294967295
+      keep = saved-3-(seed >> 17)%(2+(saved >> 1))
+      i = 0
+      while i < keep
+        seed = (seed*1664525+1013904223) & 4294967295
+        j = i+(seed >> 17)%(saved-i)
+        v = prior[j]
+        prior[j] = prior[i]
+        prior[i] = v
+        if (left & hit[v]) != 0
+          wassat_grouped_place(nv, words, ban, live, path, depth, v)
+          left &= (hit[v] ^ -1) | (more & (single[v] ^ -1))
+          more &= hit[v] ^ -1
+          depth += 1
+        i += 1
+    else
+      saved = 0
+    if wassat_grouped_visit(nv, words, rows, hit, single, priority, shortcut, ban, rank,
+                            live, choices, path, work, stop, left, more, depth)
+      if wassat_stop_publish(stop,1) == 1
+        answer[0] = work[0]
+        answer[1] = work[3]
+        answer[2] = mode
+        i = 0
+        while i < work[3]
+          answer[3+i] = path[i]
+          i += 1
+      return 0
+    return 0 if depth == 0 && work[0] < work[1]
+    if repair
+      # Occasionally accept a one-step retreat to leave a local optimum.
+      take = work[4] >= saved
+      if work[4] == saved-1
+        seed = (seed*1664525+1013904223) & 4294967295
+        take = ((seed >> 17) & 7) == 0
+      if take
+        saved = work[4]
+        i = 0
+        while i < saved
+          prior[i] = work[5+i]
+          i += 1
     attempt += 1
-  false
+  0
 
 -> wassat_grouped_cover(formula, result, deadline, limit = WASSAT_GROUPED_NODES)
   nv = formula["nvars"]
@@ -336,17 +430,28 @@ fn wassat_grouped_ban(ban, base, v) (i64[] i64 i64) i64
   return result unless wassat_grouped_index(lits, offs, lens, nc, nv, words, ban, deadline)
   order = i64[nv]
   wassat_grouped_order(nv, words, pairs, triples, ban, order)
-  path = i64[2*groups]
-  work = i64[4]
-  work[2] = deadline
-  return result unless wassat_grouped_search(
-    nv, words, groups, rows, hit, single, priority, shortcut, ban, order,
-    pairs, path, work, twice, limit
-  )
+  stop = i64[3]
+  answer = i64[3+2*groups]
+  # Only the immutable decoded constraints and the publication slot
+  # are shared. Join every worker before reading or checking a proposal.
+  workers = []
+  if groups >= 8 && limit == WASSAT_GROUPED_NODES && !wassat_sequential? && env("WASSAT_GROUPED_REPAIR") != "0"
+    count = System.cpu_count
+    count = 8 if count > 8
+    i = 1
+    while i < count
+      mode = i <= 2 ? i : 3
+      workers.push(wassat_grouped_start(nv,words,groups,rows,hit,single,priority,shortcut,ban,
+        order,pairs,triples,twice,limit,deadline,mode,stop,answer))
+      i += 1
+  wassat_grouped_search(nv,words,groups,rows,hit,single,priority,shortcut,ban,
+    order,pairs,triples,twice,limit,deadline,0,stop,answer)
+  workers.each -> (worker) worker.join
+  return result unless wassat_stop_status(stop) == 1
   selected = i8[nv]
   i = 0
-  while i < work[3]
-    selected[path[i]] = 1
+  while i < answer[1]
+    selected[answer[3+i]] = 1
     i += 1
   model = []
   v = 1
@@ -357,7 +462,13 @@ fn wassat_grouped_ban(ban, base, v) (i64[] i64 i64) i64
   result["model"] = model
   result["status"] = 1
   result["recognized"] = true
-  result["bits"] = work[3]
+  result["bits"] = answer[1]
   result["samples"] = groups
-  result["trials"] = work[0]
+  result["trials"] = answer[0]
+  wassat_prof_note("grouped_cover winning_policy=[answer[2]]") if env("WASSAT_PROFILE") == "1"
   result
+
+-> wassat_grouped_start(nv, words, groups, rows, hit, single, priority, shortcut, ban,
+                        order, pairs, triples, twice, limit, deadline, mode, stop, answer)
+  Thread.new -> wassat_grouped_search(nv,words,groups,rows,hit,single,priority,shortcut,ban,
+    order,pairs,triples,twice,limit,deadline,mode,stop,answer)

@@ -13652,6 +13652,97 @@ WASSAT_VALUE_LINE_MAX = 4096
   st[2] = st[1]
   1
 
+# Dense implication systems can have a model at a uniform polarity once
+# the units are fixed. Scan only as far as the last unit. No watches or
+# incidence lists are needed. The caller must check the whole formula.
+-> wassat_unit_phases(formula, units)
+  nv = formula["nvars"]
+  model = i64[nv]
+  return model if units == 0
+  lits = formula["flat_lits"]
+  offs = formula["flat_offs"]
+  lens = formula["flat_lens"]
+  nc = formula["flat_ncl"]
+  sentinel = lens.size < nc
+  ci = 0
+  while ci < nc && units > 0
+    width = sentinel ? offs[ci+1]-offs[ci] : lens[ci]
+    if width == 1
+      lit = lits[offs[ci]]
+      v = lit < 0 ? -lit : lit
+      return nil if model[v-1] == -lit
+      model[v-1] = lit
+      units -= 1
+    ci += 1
+  model
+
+-> wassat_complete_phases(units, model, polarity) (i64[] i64[] i64) i64
+  i = 0
+  while i < units.size
+    model[i] = units[i] == 0 ? polarity*(i+1) : units[i]
+    i += 1
+  0
+
+# Greedily cover positive clauses subject to negative pair exclusions.
+# With a dense conflict graph a bit matrix is much smaller than watch
+# lists. Each choice costs one row union. A blocked row is only a miss.
+-> wassat_dense_cover(lits, offs, lens, nc, nv, model) (i64[] i64[] i64[] i64 i64 i64[]) bool
+  return false if nv < 1 || nv > 8192
+  words = (nv+63) >> 6
+  bans = i64[nv*words]
+  blocked = i64[words]
+  rows = i64[2*nv]
+  count = 0
+  i = 0
+  while i < nc
+    pos = offs[i]
+    len = lens[i]
+    return false if len == 0
+    a = -lits[pos]-1
+    if a < 0
+      return false if count == rows.size
+      rows[count] = i
+      count += 1
+    elsif len == 1
+      blocked[a >> 6] |= 1 << (a & 63)
+    elsif len == 2
+      b = -lits[pos+1]-1
+      return false if b < 0
+      if a == b
+        blocked[a >> 6] |= 1 << (a & 63)
+      else
+        bans[a*words+(b >> 6)] |= 1 << (b & 63)
+        bans[b*words+(a >> 6)] |= 1 << (a & 63)
+    else
+      return false
+    i += 1
+  i = 0
+  while i < nv
+    model[i] = 0-i-1
+    i += 1
+  i = 0
+  while i < count
+    row = rows[i]
+    pos = offs[row]
+    last = pos+lens[row]
+    pick = -1
+    covered = false
+    while pos < last
+      v = lits[pos]-1
+      return false if v < 0
+      covered = true if model[v] > 0
+      pick = v if (blocked[v >> 6] & (1 << (v & 63))) == 0
+      pos += 1
+    unless covered
+      return false if pick < 0
+      model[pick] = pick+1
+      w = 0
+      while w < words
+        blocked[w] |= bans[pick*words+w]
+        w += 1
+    i += 1
+  true
+
 # Both watch identifiers (2*clause + slot) and signed trail literals must
 # fit i32. The variable bound also keeps the two-polarity directory's
 # length in that range. Check before allocating or entering native kernels.
@@ -14045,6 +14136,69 @@ WASSAT_VALUE_LINE_MAX = 4096
     i += 1
   1
 
+# Unrolled circuits can settle into a repeating assignment. Solve a
+# bounded initial segment, find the shortest period of an interior window
+# with the KMP prefix function, then propose the continuation. Nothing
+# about the remaining clauses is assumed. The caller must replay them.
+-> wassat_lucky_period(sign, start, size) (i8[] i64 i64) i64
+  return 0 if size < 3
+  border = i32[size]
+  k = 0
+  i = 1
+  while i < size
+    value = sign[2*(start+i)]
+    while k > 0 && sign[2*(start+k)] != value
+      k = border[k-1]
+    k += 1 if sign[2*(start+k)] == value
+    border[i] = k
+    i += 1
+  period = size-k
+  period*3 <= size ? period : 0
+
+-> wassat_lucky_extend(prefix, count, period, nv) (i8[] i64 i64 i64) i8[]
+  sign = i8[2*nv+4]
+  i = 2
+  while i < 2*(count+1)
+    sign[i] = prefix[i]
+    i += 1
+  while i < 2*(nv+1)
+    sign[i] = sign[i-2*period]
+    i += 1
+  sign
+
+# Keep the partial dive's watch swaps private. Stop before the first
+# clause that mentions a variable outside the prefix.
+-> wassat_lucky_prefix(lits, offs, copy, limit, nc) (i32[] i32[] i32[] i64 i64) i64
+  i = 0
+  ci = 0
+  while ci < nc && ci < copy.size && offs[ci+1] <= copy.size
+    while i < offs[ci+1]
+      lit = lits[i]
+      return ci if lit > limit || lit < 0-limit
+      copy[i] = lit
+      i += 1
+    ci += 1
+  ci
+
+-> wassat_lucky_periodic_candidate(formula, limit = 131072)
+  nv = formula["nvars"]
+  nc = formula["flat_ncl"]
+  offs = formula["flat_offs"]
+  return i8[0] unless limit >= 8 && nv >= 4*limit && nc <= 3*nv
+  return i8[0] unless offs.size > nc && formula["offs_sentinel"] == true && formula["flat_lens"].size == 0
+  copy = i32[8*limit]
+  count = wassat_lucky_prefix(formula["flat_lits"], offs, copy, limit, nc)
+  return i8[0] if count < limit
+  prefix = wassat_flat_lucky32_search(copy, offs, formula["flat_lens"], count, limit, 0, false)
+  return i8[0] if prefix.size == 0
+  # Ignore start-up transients and the unfinished last piece of the circuit.
+  start = limit/4+1
+  size = limit/2
+  period = wassat_lucky_period(prefix, start, size)
+  return i8[0] if period == 0
+  wassat_prof_note("flat_lucky.periodic period=[period] prefix_clauses=[count]") if env("WASSAT_PROFILE") == "1"
+  wassat_lucky_extend(prefix, start+size-1, period, nv)
+
 -> wassat_flat_lucky32_run_lasg(formula, verify_model)
   ncl = formula["flat_ncl"]
   nv = formula["nvars"]
@@ -14057,6 +14211,9 @@ WASSAT_VALUE_LINE_MAX = 4096
   return i8[0] unless wassat_flat_lucky_dive_eligible?(ncl, nv)
   cfg = formula.has_key?("config") ? formula["config"] : nil
   skip_units = (cfg != nil && cfg.empty_clause_count == 0 && cfg.units == 0) ? 1 : 0
+  wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model)
+
+-> wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model)
   lasg = i8[2 * nv + 4]
   trail = i32[nv + 2]
   bhead = i32[2 * nv + 5]

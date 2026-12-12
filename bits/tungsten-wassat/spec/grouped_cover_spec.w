@@ -17,6 +17,28 @@ use ../lib/wassat
   wassat_parse_cnf_native(text + extra)
 
 describe "Grouped positive cover" ->
+  it "gives distributed restarts exactly the serial shuffle stream" ->
+    state = 123
+    n = 0
+    [0, 1, 2, 3, 64, 511, 8193, 65535].each -> (target)
+      while n < target
+        state = (state*1664525+1013904223) & 4294967295
+        n += 1
+      expect(wassat_grouped_skip(target)).to eq(state)
+
+  it "releases triple exclusions when a repair drops a prior choice" ->
+    ban = i64[12]
+    wassat_grouped_ban(ban, 4, 2)
+    live = i64[4]
+    live[0] = 7
+    path = i64[3]
+    wassat_grouped_place(3, 1, ban, live, path, 0, 0)
+    wassat_grouped_place(3, 1, ban, live, path, 1, 1)
+    expect(live[2]).to eq(0)
+    live[0] = 7
+    wassat_grouped_place(3, 1, ban, live, path, 0, 1)
+    expect(live[1]).to eq(5)
+
   it "recovers both types of demand and verifies the resulting sparse model" ->
     f = grouped_cover_fixture("-6 -4 -1 0\n")
     res = wassat_specialists_solve(f, {"status": 0})

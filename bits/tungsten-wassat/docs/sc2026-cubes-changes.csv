@@ -1,0 +1,21 @@
+instanceid,instance,previous_status,previous_sec,status,solve_sec,lane,exact_assignments,native_check_sec
+de8c42d50f1dbf43a731f1916dc6bf01,16_16_booth_dadda_mapped_and_and_wallace_origin_bit28,solver-timeout,2.000000,unsat,0.808077,exhaustive circuit evaluation,124442048,2.7290
+fac2035ba83ac2d0c2d67509d3f82b94,16_16_booth_dadda_origin_and_default_mapped_ultra_bit29,solver-timeout,2.000000,unsat,1.192881,exhaustive circuit evaluation,200153152,2.1732
+2563ea83d8508d635cc034d80014cd72,1x1x13_1x3x6_pair_2_1_1_4_2_0,sat,1.966443,solver-timeout,2.000000,,,
+3e7d8073c795d263ed862db64cf9f0fb,bdmbwm_28_94,solver-timeout,2.000000,unsat,0.480065,exhaustive circuit evaluation,164288832,2.4837
+a80a252b748882980d9a80ddea8c5cff,bdmdm_28_1,solver-timeout,2.000000,unsat,0.878185,exhaustive circuit evaluation,254041664,2.8930
+c7449e5bc5ef75a69f8a454c13d371de,bdoawm_28_4,solver-timeout,2.000000,unsat,0.761159,exhaustive circuit evaluation,217226368,2.4488
+5f81a94799858590a2bc96db917bf894,bdobwm_28_54,solver-timeout,2.000000,unsat,0.718773,exhaustive circuit evaluation,218746944,2.4073
+932e2329dd1efeafe7151a0ebf3a343f,bdodo_28_6,solver-timeout,2.000000,unsat,0.694094,exhaustive circuit evaluation,211437504,2.4330
+a08d0fcc98fe0ce9c53b2fd0c69ccc4b,bwmdm_28_2,solver-timeout,2.000000,unsat,0.601173,exhaustive circuit evaluation,161399616,2.5942
+20ae1404784ed226a1e3e4c9b2d61a41,bwoadm_28_5,solver-timeout,2.000000,unsat,0.903074,exhaustive circuit evaluation,221271680,2.4588
+7ac164a9d153f0a2d9bf54a98d429636,bwoawm_28_5,solver-timeout,2.000000,unsat,0.919390,exhaustive circuit evaluation,224202368,2.3447
+8e5da99e8323af36e983a99b4df03b92,bwobdm_28_56,solver-timeout,2.000000,unsat,0.758837,exhaustive circuit evaluation,228466368,2.6936
+a4f816482e853dfad9a685ac1459e66d,bwodm_28_5,solver-timeout,2.000000,unsat,0.848183,exhaustive circuit evaluation,222175744,2.4535
+991aec61a2751602d6d7b3e838035610,bwodo_28_7,solver-timeout,2.000000,unsat,0.774527,exhaustive circuit evaluation,215521152,2.5145
+5ab5ac8d66c7e375037f12a536baf721,sbdp4_136_2,solver-timeout,2.000000,unsat,0.925427,exhaustive circuit evaluation,258957824,2.8306
+12535b3264a9c88bac14522171b497ef,sbdp4_138,solver-timeout,2.000000,unsat,0.942890,exhaustive circuit evaluation,317939264,2.6855
+2a38c5d48846ee1c35c4c40938082a16,sbdp4_138_2,solver-timeout,2.000000,unsat,1.035386,exhaustive circuit evaluation,258955392,2.7270
+e685a5d96e1ee9e051f191eca84b0d88,sbdp4_140_2,solver-timeout,2.000000,unsat,1.127180,exhaustive circuit evaluation,289296064,2.7970
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,sat,1.964469,solver-timeout,2.000000,,,
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,sat,1.210349,solver-timeout,2.000000,,,

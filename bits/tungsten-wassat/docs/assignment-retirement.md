@@ -5,6 +5,9 @@ sweep solved **195 of 400**, up from **170** when the previous release ran
 without its stored answers. The old default solved **242**, leaving a
 gap of 47 solves.
 
+The [follow-up sweep](sc2026-search.md) tracks the subsequent improvements
+against this 195-solve baseline.
+
 ## What changed
 
 The original two-second SC2026 comparison is in

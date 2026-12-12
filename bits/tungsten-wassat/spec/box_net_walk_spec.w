@@ -3,6 +3,43 @@ use ../lib/box_net_decode
 use box_net_support
 
 describe "Wassat common-net scratch reuse" ->
+  it "skips a block already at its target without changing the proposal stream" ->
+    f = box_net_fixture_flat(box_net_fixture_clauses,false)
+    decoded = wassat_box_net_decode(f,i64[2],0,i64[32])
+    g = decoded["geometry"]
+    m = decoded["state"]
+    s = i64[4096]
+    rng = u64[3]
+    rng[0] = 29
+    i = 0
+    while i < m[0]
+      s[i] = i
+      i += 1
+    wassat_box_net_inverse(s,m[0])
+    expect(wassat_box_net_block(g,s,m,rng,3,3,0,4)).to eq(0)
+    expect(rng[0]).to eq(29)
+    expect(s[3]).to eq(3)
+    expect(s[67]).to eq(0)
+
+  it "keeps the initial best layout and recognizes a complete starting layout" ->
+    m = i64[32]
+    m[0] = 10
+    m[9] = 1000000
+    m[18] = 2
+    s = i64[4096]
+    s[2] = 7
+    s[66] = 3
+    expect(wassat_box_net_record(s,m,80)).to eq(false)
+    expect(m[9]).to eq(80)
+    s[2] = 9
+    expect(wassat_box_net_record(s,m,100)).to eq(false)
+    expect(s[194]).to eq(7)
+    expect(s[258]).to eq(3)
+    m[18] = 1
+    expect(wassat_box_net_record(s,m,11)).to eq(true)
+    expect(s[194]).to eq(9)
+    expect(m[24]).to eq(1)
+
   it "preserves the bijection and both anchors while constructing fresh paths" ->
     formula = box_net_fixture_flat(box_net_fixture_clauses,false)
     stop = i64[2]

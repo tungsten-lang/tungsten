@@ -21,17 +21,26 @@ complemented aliases, and unused gate inputs before comparing the functions.
 When all mismatch outputs simplify to false, it emits a structural refutation.
 [Goldberg circuit and certificate](docs/sc2026-goldb-heqc-k2mul.md)
 
-For the 28- and 32-input Gray-code circuit lane, `certify --circuit`
-writes a gate certificate with original DIMACS clause references. The
-standalone checker rederives the local tables and evaluates the full input
-space. This is a separate proof format from the competition DRAT stream.
+For 32-input circuits Wassat first tests partial assignments with a
+three-valued simulation. It discards a group only when the asserted output
+is impossible for every completion. It checks the remaining assignments
+in Gray order. Set `WASSAT_MITER_CUBES=0` to use the original full walk.
+The 28-input evaluator always uses the full walk.
+
+For both widths, `certify --circuit` writes a gate certificate with
+original DIMACS clause references. The standalone checker rederives the
+local tables and evaluates every input independently. Use `--native` to
+compile the checker's Boolean expressions with Clang in a temporary
+directory. The default checker needs only Python. This certificate format
+is separate from the competition DRAT stream.
 
 ```sh
 bits/tungsten-wassat/bin/wassat certify problem.cnf --circuit problem.cert
 python3 bits/tungsten-wassat/competition/check_circuit.py problem.cnf problem.cert
+python3 bits/tungsten-wassat/competition/check_circuit.py --native problem.cnf problem.cert
 ```
 
-[SBDP profile and checked results](docs/sc2026-sbdp-circuit.md)
+[SBDP profile](docs/sc2026-sbdp-circuit.md) · [32-input results and independent replay](docs/sc2026-cubes.md)
 
 ## Build
 
@@ -371,8 +380,9 @@ against every original clause. A failed proposal never publishes UNSAT.
 
 This worker preserves existing arms, requires a spare CPU and memory for a
 completion arena, and limits search to 60 seconds and completion to 4,096
-conflicts, with cooperative cancellation. Recognition supports 8--64 squares;
-automatic admission starts at 58 because smaller controls did not establish a benefit. Set
+conflicts, with cooperative cancellation. Recognition supports 8–64 squares.
+Automatic admission starts at 54. The walk records its initial layout and
+skips swaps, rotations and block moves that would leave it unchanged. Set
 `WASSAT_BOX_NET=0` to disable it or `=1` to opt into smaller supported shapes
 and pinned-arm experiments. Rounded and aggregate-budget races bypass it.
 `WASSAT_BOX_NET_FRESH_PERIOD=4` restores the older restart schedule for
@@ -537,8 +547,21 @@ wire blocks and runs a shorter search on the distinct patterns that remain.
 Both paths check their models against the original clauses.
 
 Wassat no longer ships per-instance assignment tables. The
-[retirement report](docs/assignment-retirement.md) records the cost and
-the results of replacing them with search.
+[retirement report](docs/assignment-retirement.md) records the initial
+results. The [SAT search sweep](docs/sc2026-search.md) and
+[circuit sweep](docs/sc2026-cubes.md) compare later releases on all 400 inputs.
+
+On large, dense formulas dominated by binary clauses, `unit_phases`
+fixes the original units and tries each uniform polarity for free variables.
+If neither works, `dense_cover` can cover positive rows greedily, using
+a bit matrix for negative pair exclusions on up to 8,192 variables.
+
+On sparse circuits in the compact 32-bit layout, `periodic_dive` solves a
+prefix of up to 131,072 variables. It looks for at least three repetitions
+in the middle half of that assignment and continues the shortest period.
+A failed replay falls through to the full polarity dives. All three shortcuts
+require a check of the original clauses. `WASSAT_LUCKY=0` disables them
+along with the regular polarity dives.
 
 When a raw CDCL race or windmill search has a third regular worker, that
 worker can initialize its branching phases from signed Jeroslow–Wang
@@ -558,8 +581,12 @@ set. Choosing a variable shared by all the clauses or any two from the set
 covers the whole group. Negative pairs and triples rule out choices during
 search. The lane checks a complete model against the CNF and falls through
 on any miss. The limits are 640 variables, 32 groups, 1.5 million clauses,
-five million search nodes and 1.5 seconds. Set `WASSAT_GROUPED_COVER=0`
-to measure the effect of this lane alone.
+five million search nodes per worker and a shared 1.5-second deadline.
+With eight or more groups, up to eight workers explore the original search,
+repairs of deep partial solutions and independent restarts. Repairs rebuild
+the exclusions after dropping choices. `--sequential` or
+`WASSAT_GROUPED_REPAIR=0` keeps only the original search.
+`WASSAT_GROUPED_COVER=0` disables the whole lane.
 
 `cover_walk` covers positive rows by inserting a variable and evicting
 every conflicting neighbor. It increases the penalty on rows that stay
@@ -614,13 +641,13 @@ verified published verdict. An unresolved UNSAT claim incurs the same
 penalty as a timeout, twice the time limit.
 The [original SC2026 comparison](docs/sc2026-seeds-2026-12-12.md)
 measures the contribution of the stored assignments and describes the
-first six removals. To check fresh grids, shuffle those six formulas,
+first six removals. To check fresh grids, shuffle ten solved formulas,
 and renumber former lookup cases from four other families,
 run the following from the repository root with a release build.
 
 ```sh
 python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --generated
-python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --seeds 17 31 101
+python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --seeds 17 31 101 --timeout 5
 python3 bits/tungsten-wassat/benchmarks/assignment_regression_test.py
 ```
 
@@ -646,9 +673,13 @@ xorshift/fold circuit: variables 1--32 are its sole inputs, every later
 variable has the expected XOR/AND/OR definition, and exactly one accumulator
 word is pinned by trailing units. Wassat reconstructs the exact sequence of
 word XORs and ripple additions, then partitions the bounded 2^32 input
-domain across native workers. This lane is model-only: a preimage is replayed
-through every gate and checked against the original CNF before SAT publication,
-while domain exhaustion publishes no verdict.
+domain across native workers. Linear elimination groups 256 inputs at a
+time that agree in the low bit of every state and in the XOR of their
+second bits. This fixes all carries into bit one, so the first candidate
+can rule out a whole group by its two lowest output bits. Surviving groups
+share a table of state differences computed from the circuit. A preimage
+is replayed through every gate and checked against the original CNF.
+Domain exhaustion publishes no verdict.
 
 Additional model-only lanes recognize canonical fixed-width Fermat circuits;
 the public 4--60-bit sum-of-three-cubes layout, under a strict operand,
@@ -712,6 +743,13 @@ race arms, a preprocessing refutation, `sls`, and both halves of `portfolio`.
 The CLI accepts strict DIMACS CNF. It rejects malformed or duplicate headers,
 wrong clause counts, unterminated clauses, non-integer tokens, overflowing
 counts and literals, out-of-range variables, and native XNF/XOR syntax.
+
+For mappings from 16 MiB to just under 2 GiB, up to twelve workers can
+scan plain DIMACS with one clause per line. The first pass counts literals
+and clauses independently in each chunk. The second fills disjoint slices
+of the exact sizes found. Comments, unusual whitespace, split clauses and
+syntax errors go through the general scanner. Use `--sequential` or
+`WASSAT_PARALLEL_PARSE=0` to use that scanner throughout.
 
 Before publishing SAT, Wassat checks the assignment against the original
 clauses. It removes auxiliary variables and reconstructs OR and XOR pairs

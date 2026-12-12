@@ -717,7 +717,7 @@ WASSAT_XS32_DOMAIN = 4294967296
 WASSAT_XS32_MAX_FOLDS = 20
 WASSAT_XS32_MAX_WORKERS = 10
 
--> wassat_xs32_step(x) (i64) i64
+fn wassat_xs32_step(x) (i64) i64
   y = x & WASSAT_XS32_MASK ## i64
   y = (y ^ (y << 13)) & WASSAT_XS32_MASK
   y = y ^ (y >> 17)
@@ -1168,36 +1168,117 @@ WASSAT_XS32_MAX_WORKERS = 10
     "nxor": nxor, "nand": nand, "nor": nor
   }
 
-# One allocation-free contiguous partition of the 32-bit preimage domain.
-# `found[slot]` stores candidate+1 before the private stop cell is published.
+# Xorshift is linear over GF(2). Group inputs whose state words agree
+# in bit zero at every step, including the input itself. Then every carry
+# into bit one agrees too. If the XOR of all state words agrees in bit one,
+# the low two bits of the final accumulator are identical across the group.
+#
+# Eliminate the nfolds+2 linear constraints on input differences. With at
+# most 20 folds we always have at least eight independent free columns.
+# Each new dependency has its own highest bit. Representatives with all
+# those bits clear partition the domain without omission or duplication.
+WASSAT_XS32_BLOCK = 256
+
+-> wassat_xs32_columns(table, nfolds) (u32[] i64) i64
+  pivots = i64[nfolds+2]
+  origins = i64[nfolds+2]
+  free_mask = 0 ## i64
+  size = 1
+  bit = 1 ## i64
+  while size < WASSAT_XS32_BLOCK
+    x = bit
+    state = x
+    key = 0 ## i64
+    parity = 0 ## i64
+    i = 0
+    while i <= nfolds
+      key |= (state & 1) << i
+      parity ^= state
+      state = wassat_xs32_step(state)
+      i += 1
+    key |= (parity & 2) << nfolds
+    while key != 0
+      p = ctz(key)
+      if pivots[p] == 0
+        pivots[p] = key
+        origins[p] = x
+        break
+      key ^= pivots[p]
+      x ^= origins[p]
+    if key == 0
+      free_mask |= bit
+      j = 0
+      while j < size
+        table[size+j] = table[j] ^ x
+        j += 1
+      size *= 2
+    bit <<= 1
+  i = WASSAT_XS32_BLOCK
+  while i < table.size
+    table[i] = wassat_xs32_step(table[i-WASSAT_XS32_BLOCK])
+    i += 1
+  free_mask
+
+# Each row contains the state differences for one fold. Evaluate one
+# representative, reject the entire block on a low-bit mismatch, and
+# fold the surviving columns in bulk. The accumulator is nonlinear.
 -> wassat_xs32_partition(target, add_mask, nfolds, lo, hi,
                          race_stop, local_stop, found, slot) (i64 i64 i64 i64 i64 i64[] i64[] i64[] i64) i64
-  x = lo ## i64
-  while x < hi
-    if (x & 4095) == 0
-      return 0 if wassat_stop_requested?(race_stop)
-      return 0 if wassat_stop_requested?(local_stop)
-    # Keep the hot 2^32-candidate kernel in one typed function. Tungsten's
-    # current native pipeline does not inline the helper chain even under
-    # release LTO; spelling out the fold here avoids one call per candidate
-    # and one xorshift-step call per fold.
-    state = x & WASSAT_XS32_MASK ## i64
-    accumulator = state ## i64
+  return 0 if nfolds < 0 || nfolds > WASSAT_XS32_MAX_FOLDS || lo >= hi
+  return 0 if wassat_stop_requested?(race_stop) || wassat_stop_requested?(local_stop)
+  table = u32[(nfolds+1)*WASSAT_XS32_BLOCK]
+  free_mask = wassat_xs32_columns(table, nfolds) ## i64
+  acc = u32[WASSAT_XS32_BLOCK]
+  states = u32[nfolds]
+  # All differences fit below span. The representative is the smallest
+  # input in its block since the highest changed bit was clear. Round lo
+  # down for the first partial span and check the interval on a hit.
+  span = 1 ## i64
+  while span <= free_mask
+    span *= 2
+  high = lo & (0-span) ## i64
+  while high < hi
+    return 0 if wassat_stop_requested?(race_stop) || wassat_stop_requested?(local_stop)
+    state = high ## i64
+    value = high ## i64
     fold = 0 ## i64
     while fold < nfolds
-      y = (state ^ (state << 13)) & WASSAT_XS32_MASK ## i64
-      y = y ^ (y >> 17)
-      state = (y ^ (y << 5)) & WASSAT_XS32_MASK
+      state = wassat_xs32_step(state)
+      states[fold] = state
       if ((add_mask >> fold) & 1) == 1
-        accumulator = (accumulator + state) & WASSAT_XS32_MASK
+        value += state
       else
-        accumulator = accumulator ^ state
+        value ^= state
       fold += 1
-    if accumulator == target
-      found[slot] = x + 1
-      won = wassat_stop_publish(local_stop, 1)
-      return 1
-    x += 1
+    if ((value ^ target) & 3) == 0
+      j = 0 ## i64
+      while j < WASSAT_XS32_BLOCK
+        acc[j] = high ^ table[j]
+        j += 1
+      fold = 0
+      while fold < nfolds
+        state = states[fold]
+        row = (fold+1)*WASSAT_XS32_BLOCK ## i64
+        j = 0
+        if ((add_mask >> fold) & 1) == 1
+          while j < WASSAT_XS32_BLOCK
+            acc[j] = (acc[j] + (state ^ table[row+j])) & WASSAT_XS32_MASK
+            j += 1
+        else
+          while j < WASSAT_XS32_BLOCK
+            acc[j] = acc[j] ^ state ^ table[row+j]
+            j += 1
+        fold += 1
+      j = 0
+      while j < WASSAT_XS32_BLOCK
+        if acc[j] == target
+          x = high ^ table[j] ## i64
+          if x >= lo && x < hi
+            found[slot] = x + 1
+            won = wassat_stop_publish(local_stop, 1)
+            return 1
+        j += 1
+    high = ((high | free_mask)+1) & (free_mask ^ -1)
   0
 
 -> wassat_xs32_circuit_arm_body(nv, formula, plan, res, base, stop,

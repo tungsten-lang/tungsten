@@ -90,6 +90,12 @@ discarded. The reports include:
   and generic fallback operations. Each word evaluates 64 assignments. The
   Gray-code counters include completed prefixes when a worker stops early;
   `complete=1` means exhaustive evaluation found no satisfying assignment.
+- On a filtered 32-input circuit, `circuit.cubes` reports the number of
+  23-input prefixes tested, the number of 26-input assignments that
+  survived both filters, and the number of distinct full assignments
+  checked by the Gray walk. This last count excludes padding in a worker's
+  final pack. A cancelled or incomplete walk reports `complete=0`.
+  Set `WASSAT_MITER_CUBES=0` to profile the unfiltered Gray walk.
 
 Congruence timers include scratch preparation, extraction, and insertion of
 new binary clauses. The substitution timer includes SCC discovery, rewriting,

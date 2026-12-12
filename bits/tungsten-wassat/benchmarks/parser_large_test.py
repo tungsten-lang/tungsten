@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Native CLI regression for sparse DIMACS inputs beyond String's 2 GiB limit."""
+"""Exercise both the chunked DIMACS path and mappings beyond 2 GiB."""
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+
+from sc2026 import competition_output, lane_of
 
 
 def main():
@@ -67,6 +69,38 @@ def main():
         assert "cannot read input formula" in p.stdout, p.stdout
         assert proof.read_text() == "keep on missing input\n"
         assert {p.name for p in root.iterdir()} == {source.name, proof.name}
+
+        # Reach the chunked scanner with a compact fixture. The last few
+        # clauses determine the model, so a dropped final chunk is visible.
+        dense = root / "dense.cnf"
+        copies = 1 << 21
+
+        def fixture(rows):
+            with dense.open("w", encoding="ascii") as stream:
+                print("p cnf 3", copies + len(rows), file=stream)
+                stream.write("-1 -2 0\n" * copies)
+                for row in rows:
+                    print(row, "0", file=stream)
+            assert dense.stat().st_size >= 1 << 24
+
+        for rows, lane in [(["1", "-2", "-1 3"], "unit_phases"),
+                           (["1 2", "1 3"], "dense_cover")]:
+            fixture(rows)
+            for args in (["--fast"], ["--sequential", "--fast"], ["--drat", proof]):
+                proof.write_text("stale certificate\n")
+                p = run(dense, args, 10)
+                verdict, model, error = competition_output(p.stdout)
+                assert not error and verdict == "sat" and lane_of(p.stdout) == lane, p.stdout
+                assert not (model[1] and model[2])
+                for row in rows:
+                    assert any(model[abs(v)] == (v > 0) for v in map(int, row.split()))
+                if "--drat" in args:
+                    assert not proof.exists()
+
+        fixture(["1", "-2", "4"])
+        p = run(dense, ["--fast"], 1)
+        assert "literal exceeds declared variable count" in p.stdout, p.stdout
+        assert "s SATISFIABLE" not in p.stdout
     print("large input CLI: SAT/model, proof cleanup, alias and read-error checks passed")
 
 

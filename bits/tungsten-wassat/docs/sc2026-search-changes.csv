@@ -1,0 +1,34 @@
+instanceid,instance,former_target,baseline,followup,runtime,lane
+9c5dd2eb0a40a150c686459a118c720a,1,0,solver-timeout,sat,0.331500,periodic_dive
+9a4671d8bb658361162976c0f06cc47e,10,0,solver-timeout,sat,0.897050,periodic_dive
+a789d0722f1aa0d44c5a38b374719c69,13.normalised,0,solver-timeout,sat,1.786623,lucky phases
+2563ea83d8508d635cc034d80014cd72,1x1x13_1x3x6_pair_2_1_1_4_2_0,1,solver-timeout,sat,1.966443,"raw cdcl race, verified common-net model"
+c3bc9b01e5f804723b74715508941bf2,2,0,solver-timeout,sat,0.611846,periodic_dive
+57f6bbfc8be5a981322fe9991209aa33,3,0,solver-timeout,sat,0.728635,periodic_dive
+f554b55356a5e0ed39dbf8c1030ebce0,4,0,solver-timeout,sat,0.830039,periodic_dive
+bbcfd33f07cbf6fefa950d8254aa34ce,5,0,solver-timeout,sat,0.911690,periodic_dive
+ee8c86d39745aea1c1731d4f34bcaed7,6,0,solver-timeout,sat,0.776371,periodic_dive
+bb8db7af8ede49391a66d4442d91c10b,7,0,solver-timeout,sat,1.132211,periodic_dive
+5babccd4bf9b270acf0568bba32313bd,8,0,solver-timeout,sat,1.233125,periodic_dive
+4e0de894799790b06e8d6c3efd109ade,9,0,solver-timeout,sat,1.399452,periodic_dive
+34360a677fc854189c982294853e6891,Large-result_b23.af_303,0,solver-timeout,sat,0.225983,unit_phases
+80bb5209e88def5643bf5593320b104f,Large-result_b24.af_2238,0,solver-timeout,sat,0.527091,unit_phases
+8db998d5fd64f85a1847115208f73873,Medium-result_b14.af_285,0,solver-timeout,sat,0.706222,dense_cover
+e1292f8d651e022362630d34fef69312,Medium-result_b30.af_80,0,solver-timeout,sat,0.145401,dense_cover
+44196693d2cfdb787ba578eef4272f74,crusti_g2io_350_0.5_255_12.af_290,0,solver-timeout,sat,0.941285,unit_phases
+d699355595398f0765c5f51c9d0ad852,crusti_g2io_350_0.5_255_21.af_299,0,solver-timeout,sat,0.959498,unit_phases
+f15a3ce898e0c66f309bf07d73744adf,crusti_g2io_350_0.5_255_42.af_264,0,solver-timeout,sat,0.987516,unit_phases
+87dbc3302b82c09e19c55059fb943191,ntil-90d-38,1,solver-timeout,sat,0.065933,grouped_cover
+0e06895600b5cd0b6fadb87e17bf8145,ntil-90d-39,1,solver-timeout,sat,0.323273,grouped_cover
+fd1e0ce3662b9b25d23eb01c6e53a425,ntil-90d-42,1,solver-timeout,sat,0.279073,grouped_cover
+553b056f2651fdc182ca74174aa8ea10,ntil-90d-46,1,solver-timeout,sat,1.094092,grouped_cover
+d737aeb8e2eb9baed7f007056b3874af,scc_7216_12_0.5_0.2_11.af,0,solver-timeout,sat,0.162205,unit_phases
+218f0eccbff400e06c9736bd759c1d3a,scc_9630_26_0.3_0.1_17.af_76,0,solver-timeout,sat,0.127678,unit_phases
+af8248aa34c4803bfc0add954cf2e620,sembuster_4200.af_72,0,solver-timeout,sat,0.095337,unit_phases
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,1,solver-timeout,sat,1.964469,"raw cdcl race, heavy-preprocessed arm"
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,0,solver-timeout,sat,1.210349,"raw cdcl race, arm 4"
+231f3a169120d3cda9f8feea88a20d85,xorshift_r14_42,0,solver-timeout,sat,0.445184,"xorshift circuit model, 1741 gates"
+a110c13186ef5785df8da4bfa2ce9a6d,xorshift_r14_7,0,solver-timeout,sat,0.627361,"xorshift circuit model, 2840 gates"
+d10b8bcd1bb5977c5ffe2d1859e4335f,xorshift_r15_175,0,solver-timeout,sat,0.380105,"xorshift circuit model, 2933 gates"
+1707c4c24e66b2cfe6c03955b638bebf,xorshift_r16_119,0,solver-timeout,sat,0.594645,"xorshift circuit model, 2241 gates"
+ca7f7824a958b98512a0c96d73251f8b,xorshift_r16_180,0,solver-timeout,sat,1.205528,"xorshift circuit model, 2712 gates"

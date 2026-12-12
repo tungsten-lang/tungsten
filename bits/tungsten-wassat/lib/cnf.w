@@ -6,6 +6,8 @@
 # make both agree on a formula that is not the one on disk.  The duplication
 # is the feature.
 
+use cnf_parallel
+
 # Phase profiling for the speed campaign: WASSAT_PROFILE=1 prints per-phase
 # wall times to stderr (stderr so `s ` verdict parsing stays clean). Returns
 # the current clock so call sites chain: t = wassat_prof("phase", t).
@@ -313,7 +315,17 @@
   started = wassat_prof_clock
   hdr = i64[16]
   plan = i64[64]
-  parallel_ok = ccall("__w_dimacs_plan", mapping, hdr, plan)
+  chunks = nil
+  bytes = nil
+  # Larger mappings use BigArray, which cannot be passed to u8[] workers.
+  if mapping.size <= 2147483647 && env("WASSAT_SEQUENTIAL") != "1" && env("WASSAT_PARALLEL_PARSE") != "0"
+    count = System.cpu_count
+    count = 12 if count > 12
+    if count >= 2
+      bytes = mapping.as_u8
+      chunks = wassat_plain_plan(bytes,count,hdr)
+  parallel_ok = 1
+  parallel_ok = ccall("__w_dimacs_plan", mapping, hdr, plan) if chunks == nil
   wassat_parse_cnf_check_header(hdr)
   z = wassat_prof("parse.count bytes=[mapping.size] literals=[hdr[3]] clauses=[hdr[2]] parallel=[parallel_ok]", started) if started != 0
   nvars = hdr[0]
@@ -327,7 +339,12 @@
     lits32 = i32[cap_l]
     offs32 = i32[cap_c]
     lens32 = i32[0]
-    z = ccall("__w_dimacs_fill_plan", mapping, lits32, offs32, nil, hdr, plan, 32)
+    if chunks == nil
+      z = ccall("__w_dimacs_fill_plan", mapping, lits32, offs32, nil, hdr, plan, 32)
+    else
+      unless wassat_plain_pass(bytes,nvars,chunks,32,i64[0],i64[0],i64[0],lits32,offs32)
+        raise "DIMACS input changed during parsing"
+      offs32[ncl] = nlits
     z = ccall("w_value_free_w", plan)
     if env("WASSAT_PROFILE") == "1"
       z = wassat_prof("parse.native", fill_started)
@@ -340,7 +357,12 @@
   lits64 = i64[cap_l]
   offs64 = i64[cap_c]
   lens64 = i64[cap_c]
-  z = ccall("__w_dimacs_fill_plan", mapping, lits64, offs64, lens64, hdr, plan, 64)
+  if chunks == nil
+    z = ccall("__w_dimacs_fill_plan", mapping, lits64, offs64, lens64, hdr, plan, 64)
+  else
+    unless wassat_plain_pass(bytes,nvars,chunks,64,lits64,offs64,lens64,i32[0],i32[0])
+      raise "DIMACS input changed during parsing"
+    offs64[ncl] = nlits
   z = ccall("w_value_free_w", plan)
   if env("WASSAT_PROFILE") == "1"
     z = wassat_prof("parse.native", fill_started)

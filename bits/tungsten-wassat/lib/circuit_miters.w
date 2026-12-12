@@ -1,4 +1,5 @@
 use miter_eval
+use miter_cubes
 use klieber_local
 use circuit_certificate
 use word_sort_certificate
@@ -1888,13 +1889,14 @@ WASSAT_AIG_NO_NODE = 400001
   g_in0 = i64[nv + 1]
   g_in1 = i64[nv + 1]
   g_in2 = i64[nv + 1]
-  g_in3 = i64[nv + 1]
   g_inva = i64[nv + 1]
   g_invb = i64[nv + 1]
   g_invo = i64[nv + 1]
   g_cl_off = i64[nv + 1]
   g_cl_cnt = i64[nv + 1]
   g_inv_res = i64[nv + 1]
+  filter = p == 32 && env("WASSAT_MITER_CUBES") != "0"
+  cube_code = i64[filter ? 6 * n_gates : 0]
   # The output acceptance relation can require up to sixteen truth-table
   # minterms, independently of how many original output clauses there are.
   cl_l_off = i64[ncl + 17]
@@ -1927,7 +1929,6 @@ WASSAT_AIG_NO_NODE = 400001
     g_in0[gv] = ins0[0]
     g_in1[gv] = ins0[1] if k0 >= 2
     g_in2[gv] = ins0[2] if k0 >= 3
-    g_in3[gv] = ins0[3] if k0 >= 4
 
     n_masks = 1 << k0
     tt = 0 ## i64
@@ -2079,6 +2080,8 @@ WASSAT_AIG_NO_NODE = 400001
             cnt_cl += 1
           ci = next_cl[ci]
       g_cl_cnt[gv] = cnt_cl
+    if filter
+      wassat_cube_gate(cube_code, gi, gv, ins0, k0, tt, g_op[gv], g_inva[gv], g_invb[gv], g_invo[gv])
     gi += 1
   return false if ready[out_var] == 0
 
@@ -2096,19 +2099,21 @@ WASSAT_AIG_NO_NODE = 400001
     i += 1
   i = 1
   while i < p
-    kc = f_cnt[i]
     ki = f_idx[i]
+    kc = f_cnt[ki]
     j = i - 1
-    while j >= 0 && f_cnt[j] > kc
-      f_cnt[j + 1] = f_cnt[j]
+    while j >= 0 && f_cnt[f_idx[j]] > kc
       f_idx[j + 1] = f_idx[j]
       j -= 1
-    f_cnt[j + 1] = kc
     f_idx[j + 1] = ki
     i += 1
 
+  cubes = nil
+  if filter
+    cubes = wassat_cube_plan(nv, pis, f_idx, cube_code, out_var)
   n_simd = p == 28 ? 6 : 11
   n_gray = p - n_simd
+  n_gray = WASSAT_CUBE_FREE if cubes != nil
   gray_pis = i64[24]
   simd_pis = i64[11]
   cone_off = i64[25]
@@ -2118,11 +2123,11 @@ WASSAT_AIG_NO_NODE = 400001
   while k < n_gray
     gray_pis[k] = pis[f_idx[k]]
     cone_off[k] = total_cone_gates
-    cone_len[k] = f_cnt[k]
-    total_cone_gates += f_cnt[k]
+    cone_len[k] = f_cnt[f_idx[k]]
+    total_cone_gates += cone_len[k]
     k += 1
   i = 0
-  while i < n_simd
+  while cubes == nil && i < n_simd
     simd_pis[i] = pis[f_idx[n_gray + i]]
     i += 1
   cone_gates = i64[total_cone_gates + 1]
@@ -2137,6 +2142,7 @@ WASSAT_AIG_NO_NODE = 400001
         cone_gates[pos] = gv
         pos += 1
       gi += 1
+    return false unless pos == cone_off[k] + cone_len[k]
     k += 1
 
   ctz_tab = i8[4096]
@@ -2177,6 +2183,9 @@ WASSAT_AIG_NO_NODE = 400001
   if p == 32
     program = i64[8 * total_cone_gates]
     wassat_miter_pack_cones(cone_gates, gates, program, total_cone_gates)
+    if cubes != nil
+      return wassat_cube_refute(cubes, nv, out_var, p_masks, gray_pis, topo, n_gates,
+        cone_off, cone_len, ctz_tab, gates, program, g_cl_off, g_cl_cnt, cl_l_off, cl_l_len, cl_lits)
   n_batches = 1 << n_gray
   any_sat = i64[1]
   n_workers = 8

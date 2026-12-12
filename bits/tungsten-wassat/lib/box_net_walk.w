@@ -179,6 +179,9 @@ use atomic_stop
   anchor_penalty + 32*(n-m[23]) + 2*n-m[16] + 8*m[17] + 4*(m[18]-1) + 32*m[19] + 64*m[20] + 32*m[21] + 64*m[22]
 
 -> wassat_box_net_block(g, s, m, rng, start, target, orientation, limit) (i64[] i64[] i64[] u64[] i64 i64 i64 i64) i64
+  # The flood follows only edges that already agree on both surfaces.
+  # An unchanged root therefore reproduces the entire current block.
+  return 0 if s[start] == target && s[64+start] == orientation
   n = m[0] ## i64
   i = 0 ## i64
   while i < n
@@ -380,6 +383,16 @@ use atomic_stop
   z = wassat_box_net_inverse(s,n)
   1
 
+# Record the seed too, since an identity move no longer evaluates it again.
+-> wassat_box_net_record(s, m, score) (i64[] i64[] i64) bool
+  complete = m[18] == 1 && m[19]+m[20]+m[21]+m[22] == 0
+  if score < m[9] || complete
+    m[9] = score if score < m[9]
+    z = wassat_box_net_copy(s,192,0,m[0]) ## i64
+    z = wassat_box_net_copy(s,256,64,m[0])
+  m[24] += 1 if complete
+  complete
+
 -> wassat_box_net_search(g, s, m, rng, stop, deadline, max_steps) (i64[] i64[] i64[] u64[] i64[] i64 i64) i64
   n = m[0] ## i64
   fresh_period = m[30] > 0 ? m[30] : 1 ## i64
@@ -423,6 +436,7 @@ use atomic_stop
     ready = wassat_box_net_seed(g,s,m,rng,stop,deadline) if restart%fresh_period == 0 || m[9] == 1000000
     if ready != 0
       cur = wassat_box_net_evaluate(g,s,m) ## i64
+      return 1 if wassat_box_net_record(s,m,cur)
       iter = 0 ## i64
       while iter < 100000
         return 0 if max_steps > 0 && m[8] >= max_steps
@@ -448,15 +462,18 @@ use atomic_stop
           y = wassat_box_net_step(1,s[u],s[64+u],d)
           a = g[x]
           b = s[128+g[y]]
-          if a < 2 || b < 2
+          rotation = (g[y+1]-g[x+1]+4)&3 ## i64
+          if a < 2 || b < 2 || (a == b && s[64+a] == rotation)
             moved = 0
           else
             z = wassat_box_net_swap(s,a,b)
-            s[64+a] = (g[y+1]-g[x+1]+4)&3
+            s[64+a] = rotation
             s[64+b] = wassat_box_net_rand(rng,4) if a != b
         else
           a = 1+wassat_box_net_rand(rng,n-1)
-          s[64+a] = wassat_box_net_rand(rng,4)
+          rotation = wassat_box_net_rand(rng,4)
+          moved = 0 if s[64+a] == rotation
+          s[64+a] = rotation
         if moved != 0
           m[27] += 1
           z = wassat_box_net_inverse(s,n)
@@ -468,14 +485,7 @@ use atomic_stop
             accept = trial < Math.exp((cur-next_score) / temp)
           if accept
             cur = next_score
-            if cur < m[9]
-              m[9] = cur
-              z = wassat_box_net_copy(s,192,0,n)
-              z = wassat_box_net_copy(s,256,64,n)
-            if m[18] == 1 && m[19] == 0 && m[20] == 0 && m[21] == 0 && m[22] == 0
-              z = wassat_box_net_copy(s,192,0,n)
-              z = wassat_box_net_copy(s,256,64,n)
-              m[24] += 1
+            if wassat_box_net_record(s,m,cur)
               m[8] += 1
               return 1
           else

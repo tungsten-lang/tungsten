@@ -355,6 +355,22 @@ use cover_split
     wassat_print_sat_model(checked, @quiet)
     true
 
+  # Try cheap completions before building millions of binary watches.
+  # Only emit a proposal that passes the original-formula check above.
+  -> try_dense(formula, config, flat32_raw)
+    units = wassat_unit_phases(formula, config.units)
+    return nil if units == nil
+    candidate = i64[config.nvars]
+    wassat_complete_phases(units, candidate, -1)
+    return "unit_phases" if self.emit(candidate, true)
+    wassat_complete_phases(units, candidate, 1)
+    return "unit_phases" if self.emit(candidate, true)
+    return nil if flat32_raw || config.nclauses-config.binary > 2*config.nvars
+    if wassat_dense_cover(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
+                          config.nclauses, config.nvars, candidate)
+      return "dense_cover" if self.emit(candidate, true)
+    nil
+
   # The giant 32-bit path never rewrites its input. Keep verification and
   # rendering on the sign buffer to avoid allocating a second full model.
   -> emit_lucky32(sign)
@@ -668,6 +684,20 @@ use cover_split
     print(wtext) if wrat_final == "-"
     print("0\n") if drat_final == "-"
     exit(20)
+
+  if (
+    pair_quotient == nil && config.nclauses >= 65536 && config.nvars <= 2000000 &&
+    config.nclauses >= 32*config.nvars && config.binary*10 >= 9*config.nclauses &&
+    env("WASSAT_LUCKY") != "0"
+  )
+    lane = output.try_dense(formula, config, flat32_raw)
+    if lane != nil
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      wassat_status(quiet, "c lane: [lane]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      wassat_cli_exit(10)
+    tprof = wassat_prof("cli.dense", tprof)
 
   if !flat32_raw && pair_quotient == nil && config.max_clause_size >= 17 && (options["conflicts"] == 0 || budget_used < options["conflicts"])
     summle_cap = wassat_stage_conflict_cap(options["conflicts"], budget_used, WASSAT_SUMMLE_CONFLICT_CAP)
@@ -1109,6 +1139,16 @@ use cover_split
       exit(20)
   if formula["flat_ncl"] >= 1500000 && env("WASSAT_LUCKY") != "0"
     if flat32_raw
+      if config.units > 0 && wassat_flat_lucky_dive_eligible?(config.nclauses, config.nvars)
+        periodic = wassat_lucky_periodic_candidate(formula)
+        if periodic.size > 0 && output.emit_lucky32(periodic)
+          wassat_discard_output(wrat_out, wrat_final)
+          wassat_discard_output(drat_out, drat_final)
+          wassat_status(quiet, "c lane: periodic_dive")
+          wassat_status(quiet, "c conflicts: [budget_used]")
+          wassat_cli_exit(10)
+        z = ccall("w_value_free_w", periodic)
+        tprof = wassat_prof("cli.periodic_dive", tprof)
       lucky_lasg = wassat_flat_lucky32_run_lasg(formula, false)
       tprof = wassat_prof("cli.flat_lucky", tprof)
       lucky32_ok = false

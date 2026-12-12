@@ -53,11 +53,12 @@
   nil
 
 # One declaration can reach the same comparison problem from several tactics
-# or diagnostics. Only cache the search result. Replay it against the current
-# proofs, whose assumptions and trust tags may differ even for identical rows.
+# or diagnostics. Cache polynomials and certificates, never proofs. Replay
+# against the current assumptions and trust tags even for identical rows.
 + ArithmeticCache
   -> new
     @entries = {}
+    @rows = nil
     @remaining = 4096
 
   -> search(thms, kind, integer = false)
@@ -71,44 +72,63 @@
         i += 1
       if i == thms.size
         return entry[3]
-    # nil means this deterministic search failed, including reaching its
-    # limits. Other solvers and strengthened row sets still get their turn.
-    result = integer ? int_fm_certificate(thms, kind) : fm_certificate(thms, kind)
+    if @rows == nil || @rows.kind != kind || @rows.full?()
+      @rows = ArithmeticRows.new(kind)
+    # nil includes reaching the search limits. Other solvers and strengthened
+    # row sets still get their turn.
+    result = integer ? int_fm_certificate(thms, kind, @rows) : fm_certificate(thms, kind, @rows)
     cost = 1 + thms.size + (result == nil ? 0 : result.size)
     if cost <= @remaining && @entries.size < 512
       @remaining -= cost
       @entries[key] = [kind, integer, thms.map(-> (th) th.concl), result]
     result
 
-# Normalize each side in the same monomial context. Accumulate directly
-# into the sparse row, separating the constant coefficient at index zero.
--> fm_row(th, kind, ctx, i, integer)
-  cmp = dest_cmp_rel(th.concl)
-  lhs = ring_norm(cmp[1], kind, ctx)
-  rhs = ring_norm(cmp[2], kind, ctx)
-  coef = {}
-  poly_add_scaled!(coef, rhs, Q_ONE)
-  poly_add_scaled!(coef, lhs, Q_NEG_ONE)
-  c0 = coef[0]
-  if c0 == nil
-    c0 = Q_ZERO
-  else
-    coef.delete(0)
-  rel = cmp[0] == "<" ? :gt : (cmp[0] == "=" ? :eq : :ge)
-  if integer
-    return IntCon.new(coef, c0, rel, i)
-  deriv = {}
-  deriv[i] = Q_ONE
-  LinCon.new(coef, c0, rel, deriv)
+# Different searches in one theorem often share most of their comparisons.
+# Keep the sparse polynomials and their monomial ids together. Row numbers
+# and derivations belong to the current search and must always be fresh.
++ ArithmeticRows
+  ro :kind
+  -> new(@kind)
+    @ctx = RingCtx.new(@kind)
+    @normalized = {}
+    @remaining = 4096
+
+  # Rotate only between searches. A single matrix must use one context.
+  -> full?
+    @remaining <= 0 || @ctx.monos.size > 2048
+
+  -> row(th, i, integer)
+    term = th.concl
+    entry = @normalized[term.h]
+    if entry == nil || !tm_eq(entry[0], term)
+      cmp = dest_cmp_rel(term)
+      lhs = ring_norm(cmp[1], @kind, @ctx)
+      rhs = ring_norm(cmp[2], @kind, @ctx)
+      coef = {}
+      poly_add_scaled!(coef, rhs, Q_ONE)
+      poly_add_scaled!(coef, lhs, Q_NEG_ONE)
+      c0 = coef[0] || Q_ZERO
+      coef.delete(0)
+      rel = cmp[0] == "<" ? :gt : (cmp[0] == "=" ? :eq : :ge)
+      entry = [term, coef, c0, rel]
+      if @remaining > 0
+        @remaining -= 1 + coef.size
+        @normalized[term.h] = entry
+    if integer
+      return IntCon.new(entry[1], entry[2], entry[3], i)
+    deriv = {}
+    deriv[i] = Q_ONE
+    LinCon.new(entry[1], entry[2], entry[3], deriv)
 
 # thms: comparison theorems at one type. Returns coefficient array or nil.
--> fm_certificate(thms, kind)
-  ctx = RingCtx.new("rat")
+-> fm_certificate(thms, kind, rows = nil)
+  if rows == nil
+    rows = ArithmeticRows.new(kind)
   n = thms.size
   cons = Array.new(n)
   i = 0
   while i < n
-    cons[i] = fm_row(thms[i], kind, ctx, i, false)
+    cons[i] = rows.row(thms[i], i, false)
     i += 1
   res = fm_solve(cons, 0)
   if res == :limit
@@ -132,11 +152,50 @@
       j += 1
   out
 
+# In a long chain, independent links can be eliminated in the same round.
+# Use only unit pivots occurring in exactly two short rows. Each merge
+# replaces two rows with at most one equally short row and preserves the
+# integer lattice. Do not use either input in another merge this round.
+-> fm_contract_pairs(cons, columns, nth, steps)
+  first = {}
+  used = {}
+  merged = []
+  cons.each_with_index -> (row, i)
+    if row.coef.size <= 2
+      row.coef.each -> (v, q)
+        col = columns[v]
+        if !used[i] && col[0] + col[1] == 2 && q[0].abs == q[1]
+          j = first[v]
+          if j == nil
+            first[v] = i
+          elsif !used[j]
+            other = cons[j]
+            a = Q_ONE
+            b = Q_ONE
+            if (q[0] > 0) == (other.coef[v][0] > 0)
+              # Only an equality can be subtracted.
+              if row.rel == :eq
+                a = Q_NEG_ONE
+              elsif other.rel == :eq
+                b = Q_NEG_ONE
+              else
+                next
+            merged.push(lin_combine(row, a, other, b, nth, steps))
+            used[i] = true
+            used[j] = true
+  if merged.empty?()
+    return nil
+  cons.each_with_index -> (row, i)
+    if !used[i]
+      merged.push(row)
+  merged
+
 # Both elimination procedures use the same sparse columns. An atom that
 # only has lower bounds (or only upper bounds) can satisfy all those rows
 # simultaneously. No nonnegative combination can cancel its coefficient,
 # so remove the rows in one pass. An equality always permits both signs.
--> fm_choice(cons, integer)
+-> fm_choice(cons, rounds, nth, steps)
+  integer = steps != nil
   columns = {}
   cons.each -> (row)
     row.coef.each -> (v, q)
@@ -147,13 +206,14 @@
       if row.rel == :eq
         if col[2] == nil || (integer && q[0].abs < col[2].coef[v][0].abs)
           col[2] = row
-      elsif q[0] > 0
+      if q[0] > 0
         col[0] += 1
       else
         col[1] += 1
   best = nil
   best_cost = 0
   one_sided = nil
+  # Break ties in matrix order, independent of the monomial cache history.
   columns.each -> (v, col)
     eq = col[2]
     if eq == nil && (col[0] == 0 || col[1] == 0)
@@ -164,7 +224,7 @@
       cost = col[0] * col[1]
       if eq != nil
         cost = integer ? eq.coef[v][0].abs - 1000000 : -1
-      if best == nil || cost < best_cost || (cost == best_cost && v < best)
+      if best == nil || cost < best_cost
         best = v
         best_cost = cost
   if best == nil
@@ -181,6 +241,10 @@
     # Removing a row can expose another one-sided column. Recount before
     # choosing a pivot. Retain original row ids and proof derivations.
     return [nil, kept]
+  if columns.size + rounds > 12
+    contracted = fm_contract_pairs(cons, columns, nth, steps)
+    if contracted != nil
+      return [nil, contracted]
   [best, columns[best][2]]
 
 # A contradictory row carries its derivation. No variables left means
@@ -196,7 +260,7 @@
     ci += 1
   if rounds > 12 || (rounds > 0 && nc > limit)
     return :limit
-  choice = fm_choice(cons, integer)
+  choice = fm_choice(cons, rounds, nth, steps)
   if choice == nil
     return nil
   v = choice[0]
@@ -207,6 +271,10 @@
   out = []
   eqc = choice[1]
   if eqc != nil
+    if integer && eqc.coef.size == 2 && eqc.coef[v][0].abs > 1
+      pivot = int_unit_pivot(cons, eqc, v)
+      cons = pivot[0]
+      eqc = pivot[1]
     a = eqc.coef[v]
     ci = 0
     while ci < nc
@@ -460,7 +528,7 @@
     cons[ci].coef.each -> (v, _qv)
       atoms[v] = true
     ci += 1
-  vlist = atoms.keys.sort
+  vlist = atoms.keys
   # columns: one per ≥/> constraint, two (y⁺, y⁻) per equality
   colcon = []
   colsign = []
@@ -546,6 +614,42 @@
 # Integer Chvátal-Gomory cutting-plane search for ℕ and ℤ.
 # Emits a DAG of [:comb, ...] and [:div, ...] steps checked by KKernel.int_farkas.
 
+# Solving a*x + b*y = k for x by division would lose the condition
+# b*y ≡ k (mod a). Tightening made a,b coprime. Choose a*u + b*v = 1
+# and change coordinates to X = a*x + b*y, Y = -v*x + u*y. This gives
+# a unit pivot and preserves coefficient gcds (determinant 1), so every
+# combination and division replays on the original rows in the kernel.
+-> int_unit_pivot(cons, eqc, x)
+  ids = eqc.coef.keys
+  y = ids[0] == x ? ids[1] : ids[0]
+  a = eqc.coef[x][0]
+  b = eqc.coef[y][0]
+  u = a.invmod(b.abs)
+  v = int_fdiv(zsub(1, zmul(a, u)), b)
+  out = []
+  pivot = nil
+  cons.each -> (row)
+    if row.coef[x] == nil && row.coef[y] == nil
+      out.push(row)
+    else
+      r = (row.coef[x] || Q_ZERO)[0]
+      s = (row.coef[y] || Q_ZERO)[0]
+      cx = zadd(zmul(r, u), zmul(s, v))
+      cy = zsub(zmul(s, a), zmul(r, b))
+      coef = {}
+      row.coef.each -> (id, q)
+        if id != x && id != y
+          coef[id] = q
+      if cx != 0
+        coef[x] = [cx, 1]
+      if cy != 0
+        coef[y] = [cy, 1]
+      changed = IntCon.new(coef, row.c0, row.rel, row.row_id)
+      if row == eqc
+        pivot = changed
+      out.push(changed)
+  [out, pivot]
+
 -> int_con_tighten(c, nth, steps)
   if c.coef.size == 0
     return c
@@ -590,16 +694,17 @@
     return IntCon.new(dcoef, dc0, :ge, nth + steps.size - 1)
   cur
 
--> int_fm_certificate(thms, kind)
+-> int_fm_certificate(thms, kind, rows = nil)
   if !(kind == "nat" || kind == "int")
     return nil
-  ctx = RingCtx.new("int")
+  if rows == nil
+    rows = ArithmeticRows.new(kind)
   nth = thms.size
   steps = []
   cons = Array.new(nth)
   i = 0
   while i < nth
-    raw = fm_row(thms[i], kind, ctx, i, true)
+    raw = rows.row(thms[i], i, true)
     cons[i] = int_con_tighten(raw, nth, steps)
     if lin_contradiction?(cons[i])
       res0 = cons[i]

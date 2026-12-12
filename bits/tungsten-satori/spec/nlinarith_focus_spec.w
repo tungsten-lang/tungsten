@@ -54,4 +54,15 @@ if scaled == nil || scaled.hyps.size != 0 || scaled.tags != ["axiom:balance", "o
 s.run_source("+ wrong_sign (a x y z : ℚ) (h : x+y ≤ z) : a*x+a*y ≤ a*z := by nlinarith\n")
 if s.failures != 3 || s.theorems["wrong_sign"] != nil
   raise "scaled an inequality without knowing the sign"
+
+# The first equation makes y odd, the second forces y ≡ 2 (mod 3).
+# Both restrictions must survive successive non-unit integer pivots.
+links = " (x y z : ℤ) (h : 2*x - 3*y = 1) (k : 2*y + 3*z = 1) (lo : 0 ≤ y)"
+s.run_source("+ linked" + links + " : 5 ≤ y := by omega\n")
+linked = s.theorems["linked"]
+if linked == nil || linked.hyps.size != 0 || linked.tags != ["oracle:arith"]
+  raise "integer elimination lost a congruence"
+s.run_source("+ too_far" + links + " : 6 ≤ y := by omega\n")
+if s.failures != 4 || s.theorems["too_far"] != nil
+  raise "integer elimination contradicted x = 8, y = 5, z = -3"
 << "Focused nonlinear arithmetic passed"

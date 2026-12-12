@@ -548,13 +548,18 @@ and `calc` retain their existing proof blocks.
   Each conjunct uses the same hypotheses. A failure identifies the first unproved conjunct.
 * `linarith` runs Fourier–Motzkin and hands the kernel a Farkas certificate.
   Each pass removes bounds on variables that have only lower bounds or only
-  upper bounds. An equality counts in both directions. If the rational search
-  exceeds 12 rounds or 600 constraints, an exact two-phase simplex searches
+  upper bounds. An equality counts in both directions. For long chains, one
+  round can eliminate several independent links with coefficients ±1.
+  If the rational search exceeds 12 rounds or 600 constraints, an exact two-phase simplex searches
   for the multipliers. For ℕ and ℤ it uses nonnegativity (of variables and of products of non-literal factors) and
   `a < b ↔ a + 1 ≤ b`. For `x / k` and `x % k` with a literal k > 0 it adds `k * (x / k) + x % k = x` and `0 ≤ x % k < k`.
-  Within a theorem, repeated searches on identical ordered comparisons can reuse
-  a certificate or skip a previously failed search. The kernel checks each
-  reused certificate against the current branch's proofs.
+  Within a theorem, searches that share comparisons reuse their normalized
+  polynomials. An identical ordered list can also reuse a certificate or skip
+  a previously failed search. The kernel checks each reused certificate
+  against the current branch's proofs.
+  For integer equations in two variables, a change of coordinates preserves
+  divisibility during elimination. For example, from `2*x - 3*y = 1`,
+  `2*y + 3*z = 1` and `0 ≤ y` over ℤ, `by omega` proves `5 ≤ y`.
 * `nlinarith` forms pairwise products from up to 32 signed factors or 24 natural factors.
   In a crowded context it first tries a smaller set of comparisons connected to
   the goal. If too many bounds share a goal variable, the focused search sets

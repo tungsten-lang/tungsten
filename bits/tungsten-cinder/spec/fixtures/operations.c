@@ -24,6 +24,8 @@ extern int32_t select_slots(int32_t);
 extern int32_t narrow_quotient(int8_t, int8_t);
 extern int32_t narrow_remainder(int16_t, int16_t);
 extern void choose_wide(uint64_t *, int8_t, int32_t);
+extern int64_t sum_before(int64_t);
+extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
 extern uint64_t weighted_distance(uint64_t, uint64_t);
 extern uint64_t load_or_zero(uint64_t *);
@@ -103,6 +105,9 @@ int main(void) {
     choose_wide(wide, -77, 0);
     assert(wide[0] == UINT16_MAX && wide[1] == 0);
 
+    assert(sum_before(-1) == -1 && sum_before(0) == 0);
+    assert(sum_before(1) == 0 && sum_before(101) == 5050);
+    assert(scaled_square(-1.5) == 0.75 && isnan(scaled_square(NAN)));
     assert(rotate_sum(2.0, 5.0, 0) == -5.0);
     assert(rotate_sum(2.0, 5.0, 3) == 16.0);
     assert(rotate_sum(2.0, 5.0, 4) == 23.0);

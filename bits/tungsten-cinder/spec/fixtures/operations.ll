@@ -276,3 +276,31 @@ done:
   %answer = add i64 %acc, %i
   ret i64 %answer
 }
+
+; The exit PHI must be selected by the header even after loop rotation.
+; Reading i after computing next prevents these two values sharing a slot.
+define i64 @sum_before(i64 %n) {
+entry:
+  %neg = icmp slt i64 %n, 0
+  br i1 %neg, label %done, label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %total = phi i64 [ 0, %entry ], [ %sum, %body ]
+  %stop = icmp eq i64 %i, %n
+  br i1 %stop, label %done, label %body
+body:
+  %next = add i64 %i, 1
+  %sum = add i64 %total, %i
+  br label %test
+done:
+  %answer = phi i64 [ -1, %entry ], [ %total, %test ]
+  ret i64 %answer
+}
+
+define double @scaled_square(double %x) {
+entry:
+  %square = fmul double %x, %x
+  %scaled = fmul double 2.0, %square
+  %ret = fadd double %scaled, -3.75
+  ret double %ret
+}

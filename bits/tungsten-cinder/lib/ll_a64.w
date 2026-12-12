@@ -535,7 +535,9 @@ use ./par
         @a.fmov_d(dd, pr) if dd != pr
       else
         @a.ldr_d(dd, R_SP, @local_base + raw_sl, R_X17)
-    else
+    elsif val == 0
+      @a.fmov_d_x(dd, R_XZR)
+    elsif !@a.try_fmov_imm?(dd, val, false)
       @a.mov_imm64(R_X16, val)
       @a.fmov_d_x(dd, R_X16)
     nil
@@ -549,7 +551,9 @@ use ./par
         @a.fmov_s(sd, pr) if sd != pr
       else
         @a.ldr_d(sd, R_SP, @local_base + raw_sl, R_X17)
-    else
+    elsif val == 0
+      @a.fmov_s_w(sd, R_XZR)
+    elsif !@a.try_fmov_imm?(sd, val, true)
       @a.mov_imm64(R_X16, val)
       @a.fmov_d_x(R_D16, R_X16)
       @a.fcvt_s_d(sd, R_D16)
@@ -634,7 +638,7 @@ use ./par
       user = insts[i]
       return 0 if user.k0 != LLOP_VAL || user.v0 != dst
       if count == 1 && user.op == :cond_br
-        branch_on_flags(bid, user, cc)
+        branch_on_flags(bid, user, cc, bid)
         return 1
       return 0 if user.op != :select || user.ty != LLTY_I64 || user.k1 == LLOP_SYM || user.k2 == LLOP_SYM
       i += 1
@@ -649,8 +653,30 @@ use ./par
       i += 1
     count
 
-  -> branch_on_flags(bid, cbr, cc)
-    next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
+  # After the latch's PHI copies we have exactly the header's input state.
+  # Repeat a side-effect-free, single-use test here to avoid an unconditional
+  # branch per trip. Edges still belong to the header for successor PHIs.
+  -> try_rotate_latch?(tail, hdr)
+    insts = @fn_ir.blocks[hdr].insts
+    return false if insts.size() != 2 || @fn_ir.val_uses == nil
+    cmp = insts[0]
+    br = insts[1]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || br.op != :cond_br
+    return false if br.k0 != LLOP_VAL || br.v0 != cmp.dst || @fn_ir.val_uses[cmp.dst] != 1
+    return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
+    in_true = br.v1 > hdr && br.v1 <= tail
+    in_false = br.v2 > hdr && br.v2 <= tail
+    return false if in_true == in_false
+    r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
+    if cmp.k1 == LLOP_IMM && cmp.v1 >= 0 && cmp.v1 <= 4095
+      @a.cmp_i(r0, cmp.v1)
+    else
+      @a.cmp_r(r0, reg_op64(R_X10, cmp.k1, cmp.v1))
+    branch_on_flags(hdr, br, lla64_icmp_cc(cmp.pred), tail)
+    true
+
+  -> branch_on_flags(bid, cbr, cc, physical_bid)
+    next_lbl = (physical_bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[physical_bid + 1] : -1
     near_br = @fn_ir.blocks.size() < 2000
     lt = branch_target_label(bid, cbr.v1)
     lf = branch_target_label(bid, cbr.v2)
@@ -2435,6 +2461,7 @@ use ./par
       elsif op == :br
         succ_bid = ins.v0
         emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0
+        next if @do_peephole && succ_bid < bid && try_rotate_latch?(bid, succ_bid)
         next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
         lt = @blk_labels[succ_bid]
         a.b(lt) if lt != next_lbl

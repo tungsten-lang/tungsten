@@ -2003,8 +2003,15 @@ LL_IPA_SC = i64[4]
     ci += 1
   -1
 
--> ll_pass_gvn(fn_ir)
+-> ll_pass_gvn(fn_ir, across_edges = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
+  # A sole predecessor dominates its successor. Reuse its pure expressions
+  # without ever carrying the memory forwarding table across a branch.
+  incoming = nil
+  available = nil
+  if across_edges && fn_ir.blocks.size() > 2
+    incoming = ll_incoming_counts(fn_ir.blocks)
+    available = Array.new(fn_ir.blocks.size(), nil)
   entry_tbl = {}
   entry_more = nil
   subst = {}
@@ -2013,6 +2020,7 @@ LL_IPA_SC = i64[4]
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
     insts = blk.insts
+    parent = available != nil ? available[bi] : nil
     # Tables are created on first use and `kept` on the first removed instruction: most blocks need neither.
     local_tbl = nil
     local_more = nil
@@ -2058,6 +2066,8 @@ LL_IPA_SC = i64[4]
               tk = k0; tv = v0; k0 = k1; v0 = v1; k1 = tk; v1 = tv
         h = (v0 & 0xFFFFF) ^ ((v1 & 0xFFFFF) << 13) ^ ((ty & 0xFF) << 26) ^ (k0 << 34) ^ (k1 << 36)
         dom_hit = ll_gvn_find(entry_tbl, entry_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+        if dom_hit < 0 && parent != nil
+          dom_hit = ll_gvn_find(parent[0], parent[1], h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
         loc_hit = dom_hit < 0 ? ll_gvn_find(local_tbl, local_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2) : -1
         if dom_hit >= 0
           subst[ins.dst] = [LLOP_VAL, dom_hit]
@@ -2091,6 +2101,15 @@ LL_IPA_SC = i64[4]
         kept.push(ins)
       ii += 1
     blk.insts = kept if kept != nil
+    if available != nil && local_tbl != nil
+      term = insts[insts.size() - 1]
+      si = 0
+      succ = term.succ_at(si)
+      while succ >= 0
+        if succ > bi && incoming[succ] == 1
+          available[succ] = [local_tbl, local_more]
+        si += 1
+        succ = term.succ_at(si)
     bi += 1
 
   ll_apply_subst_to_func(fn_ir, subst)
@@ -2563,7 +2582,16 @@ LL_IPA_SC = i64[4]
       ty = ins.ty
       replaced = false
 
-      if (ty == LLTY_I64 || ty == LLTY_I32) && op == :mul
+      # A floating-point double can use one add with identical rounding.
+      # LL float literals are represented as binary64 bits even for f32.
+      if (ty == LLTY_F64 || ty == LLTY_F32) && op == :fmul
+        if ins.k1 == LLOP_IMM && ins.v1 == 0x4000000000000000 && ins.k0 == LLOP_VAL
+          ins.op = :fadd
+          ins.k1 = LLOP_VAL; ins.v1 = ins.v0
+        elsif ins.k0 == LLOP_IMM && ins.v0 == 0x4000000000000000 && ins.k1 == LLOP_VAL
+          ins.op = :fadd
+          ins.k0 = LLOP_VAL; ins.v0 = ins.v1
+      elsif (ty == LLTY_I64 || ty == LLTY_I32) && op == :mul
         if ins.k1 == LLOP_IMM && ins.v1 > 1 && ll_is_pow2_pos?(ins.v1)
           ins.op = :shl
           ins.v1 = ll_ctz_pow2(ins.v1)
@@ -2801,11 +2829,11 @@ LL_IPA_SC = i64[4]
     if cfg.pass_enabled?("jump-threading")
       ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir))
     if cfg.pass_enabled?("gvn")
-      ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir))
+      ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
-  ll_assign_stack_slots(fn_ir)
+  ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
   fn_ir

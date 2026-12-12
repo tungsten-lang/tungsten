@@ -2181,3 +2181,67 @@ describe "Cinder ARM64 array loops" ->
     cfg.disable_pass("simd")
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
+
+describe "Cinder scalar loop optimizations" ->
+  it "reuses a pure expression on a sole incoming edge and keeps the computation at a join" ->
+    ir = <<~LLVM
+      define double @square(double %x, i1 %skip) {
+      entry:
+        br i1 %skip, label %join, label %test
+      test:
+        %sq = fmul double %x, %x
+        %ok = fcmp olt double %sq, 4.0
+        br i1 %ok, label %body, label %join
+      body:
+        %repeat = fmul double %x, %x
+        ret double %repeat
+      join:
+        %again = fmul double %x, %x
+        ret double %again
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_gvn(fn_ir, true)
+    body = fn_ir.blocks[fn_ir.blk_map["body"]].insts
+    expect(body.size()).to eq(1)
+    expect(body[0].v0).to eq(fn_ir.val_map["sq"])
+    expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
+
+  it "coalesces a loop update only when the old value has no later readers" ->
+    ir = <<~LLVM
+      define i64 @series(i64 %n) {
+      entry:
+        br label %test
+      test:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %total = phi i64 [ 0, %entry ], [ %sum, %body ]
+        %more = icmp ult i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %next = add i64 %i, 1
+        %sum = add i64 %total, %i
+        br label %test
+      done:
+        ret i64 %total
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir, true)
+    ids = fn_ir.val_map
+    slots = fn_ir.val_slot
+    expect(slots[ids["i"]] == slots[ids["next"]]).to eq(false)
+    expect(slots[ids["total"]] == slots[ids["sum"]]).to eq(true)
+    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    # Conditional branch with a negative displacement back to the body.
+    expect(cinder_spec_has_insn?(obj.text, 0x54800000, 0xFF800010)).to eq(true)
+
+  it "uses exact scalar floating immediates and rejects rounded values" ->
+    a = CinderA64.new(64)
+    expect(a.try_fmov_imm?(0, 0x4010000000000000, false)).to eq(true)
+    expect(a.try_fmov_imm?(1, 0x3FC0000000000000, true)).to eq(true)
+    expect(a.try_fmov_imm?(2, 0x4000000000000001, false)).to eq(false)
+    expect(a.try_fmov_imm?(3, 0x4040000000000000, true)).to eq(false)

@@ -736,6 +736,17 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
 
   # ---- Scalar Floating-Point ----
 
+  # ARM scalar FMOV immediates encode sign, exponent -3..4 and four
+  # fraction bits. The input is the original binary64 literal in either mode.
+  -> try_fmov_imm?(rd, bits, single)
+    return false if (bits & 0xFFFFFFFFFFFF) != 0
+    top = (bits >> 48) & 0xFFFF
+    exp = (top >> 4) & 0x7FF
+    return false if exp < 1020 || exp > 1027
+    imm8 = ((top >> 8) & 0x80) | (top & 0x7F)
+    emit((single ? 0x1E201000 : 0x1E601000) | (imm8 << 13) | rd)
+    true
+
   -> fmov_d_x(dd, rn)
     emit(0x9E670000 | (rn << 5) | dd)
   -> fmov_x_d(rd, dn)

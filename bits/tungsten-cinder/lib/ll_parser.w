@@ -3779,12 +3779,64 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       st_c.pop()
   [tin, tout]
 
+# Let the update at the end of a loop write directly into its header PHI.
+# Pinned slots have block-level live ranges. Both values must already be live
+# in the latch, and only the PHI edge may use the result outside that block.
+-> ll_coalesce_latch(fn_ir, tail, hdr, blk_weight, w_uses, buf)
+  insts = fn_ir.blocks[tail].insts
+  phis = fn_ir.blocks[hdr].phis
+  n = insts.size()
+  return nil if tail == hdr || n < 2 || n > 48 || insts[n - 1].op != :br || phis.size() == 0 || phis.size() > 4
+  incoming = {}
+  on_edge = {}
+  phis.each ->(ph)
+    ph.extra.each ->(pr)
+      if pr[0] == tail && pr[1] == LLOP_VAL
+        incoming[ph.dst] = pr[2]
+        on_edge[pr[2]] = true
+
+  slots = fn_ir.val_slot
+  pi = 0
+  while pi < phis.size()
+    ph = phis[pi]
+    pi += 1
+    old = ph.dst
+    id = incoming[old]
+    # An old value used as another PHI input must survive the parallel copy.
+    next if id == nil || on_edge[old] || slots[id] == slots[old]
+    next if ph.ty != LLTY_I64 && ph.ty != LLTY_F64 && ph.ty != LLTY_F32
+    next if fn_ir.val_tys[id] != ph.ty
+    last = -1
+    def_at = -1
+    local_reads = 0
+    ii = 0
+    while ii < n - 1
+      ins = insts[ii]
+      if ins.dst == id
+        op = ins.op
+        if op == :add || op == :sub || op == :mul || op == :shl || op == :lshr || op == :ashr || op == :and || op == :or || op == :xor || op == :select || op == :fadd || op == :fsub || op == :fmul || op == :fdiv || (op == :intrinsic && (ins.pred == "fmuladd.f64" || ins.pred == "fma.f64"))
+          def_at = ii
+      count = ins.collect_val_uses(buf, -1)
+      j = 0
+      while j < count
+        last = ii if buf[j] == old
+        local_reads += 1 if buf[j] == id
+        j += 1
+      ii += 1
+    next if last < 0 || last > def_at || local_reads + 1 != fn_ir.val_uses[id]
+    score = blk_weight + w_uses[id]
+    weights = fn_ir.slot_uses
+    weights[slots[id]] -= score
+    weights[slots[old]] += score
+    slots[id] = slots[old]
+  nil
+
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
 #     tracking exact per-slot dynamic/static use counts so backends can promote the hottest scalar slots
 #     directly into hardware registers (`R_X19..R_X26` / `R_D8..R_D15` on ARM64, `RBX, R12..R14` on x86_64)!
--> ll_assign_stack_slots(fn_ir)
+-> ll_assign_stack_slots(fn_ir, coalesce_latches = false)
   nv = fn_ir.n_vals
   blocks = fn_ir.blocks
   val_tys = fn_ir.val_tys
@@ -4235,6 +4287,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fn_ir.val_slot = slots
   fn_ir.slot_is_fp = slot_is_fp
   fn_ir.slot_uses = slot_uses
+  if coalesce_latches && !fn_ir.has_returns_twice
+    back_edges.each ->(edge)
+      ll_coalesce_latch(fn_ir, edge[0], edge[1], blk_w[edge[0]], w_uses, ubuf)
   fn_ir.fast_slots = fast_slots
   fn_ir.n_scalar_slots = slot_uses.size()
   fn_ir.frame_slots_bytes = ((cur_off + 15) / 16) * 16

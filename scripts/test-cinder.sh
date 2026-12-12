@@ -15,6 +15,13 @@ for backend in --cinder --clang; do
   done
 done
 
+# The dynamic indexing fast path is only enabled in optimized LTO builds.
+for backend in cinder clang; do
+  bin/tungsten --release "--$backend" -o "$work/reads-$backend" "$fixtures/loop_reads.w"
+  "$work/reads-$backend" > "$work/reads-$backend.txt"
+done
+diff -u "$work/reads-clang.txt" "$work/reads-cinder.txt"
+
 for level in -O0 -O2 -O3; do
   bin/cinder compile "$level" -c "$fixtures/operations.ll" -o "$work/operations.o"
   "$cc" -O2 -pthread "$fixtures/operations.c" "$work/operations.o" -o "$work/operations"

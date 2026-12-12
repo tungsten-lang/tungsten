@@ -965,7 +965,7 @@ LTO_SC = i64[4]
 
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
   return false if ll_text == nil
-  return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil
+  return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
   if cinder_host_os() != "macos"
     return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
@@ -1186,6 +1186,69 @@ LTO_SC = i64[4]
   sb << raw_band
 
   return sb.to_s() if !include_native_ic
+
+  # Mirror the WArrayMetaView header and __slots_load_decoded. Negative
+  # indices, other slot encodings and non-array receivers keep the full
+  # runtime dispatch and its original inline cache.
+  indexed = <<~LLVM
+    declare i64 @w_fast_idx_get(i64, i64, ptr)
+    define i64 @__cinder_loop_idx_get(i64 %recv, i64 %key, ptr %cache) alwaysinline {
+    entry:
+      %tag = lshr i64 %recv, 48
+      %isarr = icmp eq i64 %tag, 65524
+      %ktag = lshr i64 %key, 48
+      %isint = icmp eq i64 %ktag, 65530
+      %ok = and i1 %isarr, %isint
+      br i1 %ok, label %bounds, label %slow
+    bounds:
+      %bits = and i64 %recv, 140737488355312
+      %arr = inttoptr i64 %bits to ptr
+      %np = getelementptr i8, ptr %arr, i64 8
+      %len = load i32, ptr %np, align 4
+      %n = zext i32 %len to i64
+      %i = and i64 %key, 281474976710655
+      %valid = icmp ult i64 %i, %n
+      br i1 %valid, label %slots, label %slow
+    slots:
+      %ep = getelementptr i8, ptr %arr, i64 1
+      %ebits = load i8, ptr %ep, align 1
+      %offp = getelementptr i8, ptr %arr, i64 4
+      %start32 = load i32, ptr %offp, align 4
+      %start = sext i32 %start32 to i64
+      %pos = add i64 %i, %start
+      %pp = getelementptr i8, ptr %arr, i64 16
+      %data = load ptr, ptr %pp, align 8
+      %boxed = icmp eq i8 %ebits, 65
+      br i1 %boxed, label %values, label %packed
+    values:
+      %vp = getelementptr i64, ptr %data, i64 %pos
+      %v = load i64, ptr %vp, align 8
+      ret i64 %v
+    packed:
+      %isword = icmp eq i8 %ebits, 32
+      br i1 %isword, label %words, label %checkbyte
+    words:
+      %wp = getelementptr i32, ptr %data, i64 %pos
+      %word = load i32, ptr %wp, align 4
+      %w64 = zext i32 %word to i64
+      %w = or i64 %w64, -1688849860263936
+      ret i64 %w
+    checkbyte:
+      %isbyte = icmp eq i8 %ebits, 8
+      br i1 %isbyte, label %bytes, label %slow
+    bytes:
+      %bp = getelementptr i8, ptr %data, i64 %pos
+      %byte = load i8, ptr %bp, align 1
+      %b64 = zext i8 %byte to i64
+      %b = or i64 %b64, -1688849860263936
+      ret i64 %b
+    slow:
+      %other = call i64 @w_fast_idx_get(i64 %recv, i64 %key, ptr %cache)
+      ret i64 %other
+    }
+
+  LLVM
+  sb << indexed
 
   # 8. Monomorphic Inline Cache (`w_method_call_cached_0/1/1_any/2/2_any`) & `w_fast_sym_get/set` hot paths!
   tag_mask_s = (0xFFFF_0000_0000_000F ## i64).to_s()

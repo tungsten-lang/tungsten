@@ -2209,6 +2209,38 @@ describe "Cinder scalar loop optimizations" ->
     expect(body[0].v0).to eq(fn_ir.val_map["sq"])
     expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
 
+  it "specializes dynamic indexing on a loop backedge and respects local implementations" ->
+    ir = <<~LLVM
+      declare i64 @w_fast_idx_get(i64, i64, ptr)
+      define i64 @read(i64 %a, i64 %i) {
+      entry:
+        %first = call i64 @w_fast_idx_get(i64 %a, i64 %i, ptr null)
+        br label %head
+      head:
+        %done = icmp eq i64 %i, 0
+        br i1 %done, label %exit, label %body
+      body:
+        %item = call i64 @w_fast_idx_get(i64 %a, i64 %i, ptr null)
+        br label %head
+      exit:
+        ret i64 %first
+      }
+      define i64 @__cinder_loop_idx_get(i64 %a, i64 %k, ptr %ic) {
+      entry:
+        ret i64 %k
+      }
+    LLVM
+    local = ir.gsub("declare i64 @w_fast_idx_get(i64, i64, ptr)", "") + "define i64 @w_fast_idx_get(i64 %a, i64 %i, ptr %ic) {\nentry:\n  ret i64 %i\n}\n"
+    [ir, local].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ctx = LLInlineContext.new(input, src, info, CinderOptConfig.new(3))
+      ll_specialize_loop_reads(fn_ir, ctx)
+      expect(fn_ir.blocks[0].insts[0].v0).to eq(info.sym_to_id["w_fast_idx_get"])
+      expected = input == ir ? "__cinder_loop_idx_get" : "w_fast_idx_get"
+      expect(fn_ir.blocks[fn_ir.blk_map["body"]].insts[0].v0).to eq(info.sym_to_id[expected])
+
   it "combines a raw integer with its mask only for an adjacent, single-use box" ->
     ir = <<~LLVM
       declare i64 @__w_int_fast(i64)

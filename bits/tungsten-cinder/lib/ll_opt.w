@@ -768,6 +768,28 @@ LL_IPA_SC = i64[4]
     bi += 1
   nil
 
+# Restrict dynamic indexing to the original loop backedges. Inlining
+# introduces backward jumps of its own, including the fallback call.
+-> ll_specialize_loop_reads(fn_ir, inl_ctx)
+  info = inl_ctx.mod_info
+  return nil if info == nil
+  get = info.sym_to_id["w_fast_idx_get"]
+  fast = info.sym_to_id["__cinder_loop_idx_get"]
+  return nil if get == nil || fast == nil || info.fn_span_by_sym_id[fast] == nil
+  return nil if info.fn_span_by_sym_id[get] != nil || inl_ctx.alias_sym_id[get] != nil
+  fn_ir.blocks.each ->(blk)
+    insts = blk.insts
+    next if insts.size() < 2
+    last = insts[insts.size() - 1]
+    next if last.op != :br || last.v0 > blk.id
+    insts.each ->(ins)
+      next if ins.op != :call || ins.k0 != LLOP_SYM || ins.v0 != get || ins.ty != LLTY_I64
+      args = ins.extra
+      next if args == nil || args.size() != 3 || args[1][1] != LLOP_VAL
+      if args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64 && args[2][0] == LLTY_PTR
+        ins.v0 = fast
+  nil
+
 -> ll_is_cold_callee_name?(nm)
   return false if nm == nil
   nm.index("slow") != nil || nm.index("cold") != nil || nm.index("raise") != nil || nm.index("panic") != nil || nm.index("collect") != nil || nm.index("abort") != nil || nm.index("flush") != nil
@@ -779,6 +801,8 @@ LL_IPA_SC = i64[4]
   return nil if !allow_always && !allow_heur
   if opt_cfg == nil || opt_cfg.opt_level >= 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
+  if allow_always && allow_heur && opt_cfg.opt_level >= 3
+    ll_specialize_loop_reads(fn_ir, inl_ctx)
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur

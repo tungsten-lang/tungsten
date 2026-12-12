@@ -965,7 +965,7 @@ LTO_SC = i64[4]
 
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
   return false if ll_text == nil
-  return true if ll_text.index("_finish_raw(") != nil
+  return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
   if cinder_host_os() != "macos"
     return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
@@ -1161,6 +1161,29 @@ LTO_SC = i64[4]
   sb << "  %sv = call i64 @w_lt(i64 %bx, i64 %b)\n"
   sb << "  ret i64 %sv\n"
   sb << "}\n\n"
+
+  # A non-negative Fixnum mask keeps only bits 0..46, even when the
+  # raw left operand needs a BigInt. AND retains a subset of the tag
+  # bits, so OR can restore the tag without another payload mask.
+  raw_band = <<~LLVM
+    declare i64 @w_bit_and(i64, i64)
+    define i64 @__cinder_band_raw_lhs(i64 %x, i64 %b) alwaysinline {
+    entry:
+      %field = lshr i64 %b, 47
+      %ok = icmp eq i64 %field, 131060
+      br i1 %ok, label %fast, label %slow
+    fast:
+      %payload = and i64 %x, %b
+      %result = or i64 %payload, -1688849860263936
+      ret i64 %result
+    slow:
+      %boxed = call i64 @w_int(i64 %x)
+      %fallback = call i64 @w_bit_and(i64 %boxed, i64 %b)
+      ret i64 %fallback
+    }
+
+  LLVM
+  sb << raw_band
 
   return sb.to_s() if !include_native_ic
 

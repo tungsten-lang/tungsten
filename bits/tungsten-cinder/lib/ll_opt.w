@@ -736,27 +736,32 @@ LL_IPA_SC = i64[4]
     fi += 1
   nil
 
--> ll_rewrite_raw_box_lt(fn_ir, mod_info)
+-> ll_rewrite_raw_box_lhs(fn_ir, mod_info)
   return nil if fn_ir == nil || mod_info == nil
   raw_lt_sid = mod_info.sym_to_id["__cinder_lt_raw_lhs"]
   int_fast_sid = mod_info.sym_to_id["__w_int_fast"]
   lt_fast_sid = mod_info.sym_to_id["__w_lt_fast"]
-  return nil if raw_lt_sid == nil || int_fast_sid == nil || lt_fast_sid == nil
+  raw_band_sid = mod_info.sym_to_id["__cinder_band_raw_lhs"]
+  band_fast_sid = mod_info.sym_to_id["__w_band_fast"]
+  can_lt = raw_lt_sid != nil && lt_fast_sid != nil
+  can_band = raw_band_sid != nil && band_fast_sid != nil
+  return nil if int_fast_sid == nil || (!can_lt && !can_band)
   uses = ll_count_uses(fn_ir)
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    box_def = {}
+    box_def = nil
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
       if ins.op == :call && ins.k0 == LLOP_SYM && ins.dst >= 0 && ins.extra != nil
         if ins.v0 == int_fast_sid && ins.extra.size() == 1 && uses[ins.dst] == 1
+          box_def = {} if box_def == nil
           box_def[ins.dst] = [ii, ins.extra[0][1], ins.extra[0][2]]
-        elsif ins.v0 == lt_fast_sid && ins.extra.size() == 2 && ins.extra[0][1] == LLOP_VAL
+        elsif box_def != nil && ins.extra.size() == 2 && ins.extra[0][1] == LLOP_VAL
           bd = box_def[ins.extra[0][2]]
-          if bd != nil
-            ins.v0 = raw_lt_sid
+          if bd != nil && ((can_lt && ins.v0 == lt_fast_sid) || (can_band && ins.v0 == band_fast_sid && bd[0] == ii - 1))
+            ins.v0 = ins.v0 == lt_fast_sid ? raw_lt_sid : raw_band_sid
             ins.extra[0] = [LLTY_I64, bd[1], bd[2]]
             blk.insts[bd[0]] = ll_make_copy_inst(blk.insts[bd[0]].dst, LLTY_I64, LLOP_IMM, 0)
       ii += 1
@@ -773,7 +778,7 @@ LL_IPA_SC = i64[4]
   allow_heur = opt_cfg != nil && opt_cfg.pass_enabled?("inline")
   return nil if !allow_always && !allow_heur
   if opt_cfg == nil || opt_cfg.opt_level >= 1
-    ll_rewrite_raw_box_lt(fn_ir, inl_ctx.mod_info)
+    ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur

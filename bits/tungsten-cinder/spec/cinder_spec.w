@@ -2209,6 +2209,31 @@ describe "Cinder scalar loop optimizations" ->
     expect(body[0].v0).to eq(fn_ir.val_map["sq"])
     expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
 
+  it "combines a raw integer with its mask only for an adjacent, single-use box" ->
+    ir = <<~LLVM
+      declare i64 @__w_int_fast(i64)
+      declare i64 @__w_band_fast(i64, i64)
+      declare i64 @__cinder_band_raw_lhs(i64, i64)
+      define i64 @masked(i64 %x, i64 %mask) {
+      entry:
+        %boxed = call i64 @__w_int_fast(i64 %x)
+        %result = call i64 @__w_band_fast(i64 %boxed, i64 %mask)
+        ret i64 %result
+      }
+    LLVM
+    multiple = ir.gsub("ret i64 %result", "%sum = add i64 %boxed, %result\n  ret i64 %sum")
+    separate = ir.gsub("%result = call", "%extra = add i64 %x, 1\n  %result = call")
+    [ir, multiple, separate].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_rewrite_raw_box_lhs(fn_ir, info)
+      active = input == ir
+      call = fn_ir.blocks[0].insts[input == separate ? 2 : 1]
+      expect(call.v0).to eq(info.sym_to_id[active ? "__cinder_band_raw_lhs" : "__w_band_fast"])
+      expect(call.extra[0][2]).to eq(fn_ir.val_map[active ? "x" : "boxed"])
+      expect(call.extra[1][2]).to eq(fn_ir.val_map["mask"])
+
   it "coalesces a loop update only when the old value has no later readers" ->
     ir = <<~LLVM
       define i64 @series(i64 %n) {

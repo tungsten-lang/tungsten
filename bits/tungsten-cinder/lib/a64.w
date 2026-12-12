@@ -1232,6 +1232,8 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
 
   -> cnt_8b(vd, vn)
     emit(0x0E205800 | (vn << 5) | vd)
+  -> addv_8b(bd, vn)
+    emit(0x0E31B800 | (vn << 5) | bd)
   -> uaddlv_8b(hd, vn)
     emit(0x2E303800 | (vn << 5) | hd)
 

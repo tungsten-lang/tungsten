@@ -1468,6 +1468,21 @@ LL_IPA_SC = i64[4]
   return BitOps.trailing_zeros_u32((v | 256) ## u32) if name == "cttz.i8"
   nil
 
+# Conservative bound on the number of low bits that may be set. Look
+# only at direct producers, so a query is independent of the depth of SSA.
+-> ll_unsigned_width(defs, id)
+  d = defs[id]
+  return 64 if d == nil
+  return d.ty2 if d.op == :zext && d.ty2 > 0 && d.ty2 < 64
+  if d.op == :and && d.k1 == LLOP_IMM
+    return 64 - BitOps.leading_zeros_u64(d.v1 ## u64)
+  if d.op == :intrinsic
+    name = d.pred
+    return 7 if name == "ctpop.i64" || name == "cttz.i64" || name == "ctlz.i64"
+    return 6 if name == "ctpop.i32" || name == "cttz.i32" || name == "ctlz.i32"
+    return 4 if name == "cttz.i8"
+  64
+
 -> ll_pass_const_fold(fn_ir, opt_cfg)
   return nil if fn_ir == nil
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
@@ -1554,12 +1569,29 @@ LL_IPA_SC = i64[4]
         elsif op == :and
           if (ins.k0 == LLOP_IMM && ins.v0 == 0) || (ins.k1 == LLOP_IMM && ins.v1 == 0)
             subst[ins.dst] = [LLOP_IMM, 0]; folded = true
+          elsif ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && ins.v1 > 0 && (ins.v1 & (ins.v1 + 1)) == 0 && ll_unsigned_width(defs, ins.v0) <= 64 - BitOps.leading_zeros_u64(ins.v1 ## u64)
+            subst[ins.dst] = [LLOP_VAL, ins.v0]; folded = true
           elsif ins.k1 == LLOP_IMM && (ins.v1 == -1 || (ty == LLTY_I1 && (ins.v1 & 1) == 1))
             subst[ins.dst] = [ins.k0, ins.v0]; folded = true
           elsif ins.k0 == LLOP_IMM && (ins.v0 == -1 || (ty == LLTY_I1 && (ins.v0 & 1) == 1))
             subst[ins.dst] = [ins.k1, ins.v1]; folded = true
         elsif (op == :shl || op == :lshr || op == :ashr) && ins.k1 == LLOP_IMM && ins.v1 == 0
           subst[ins.dst] = [ins.k0, ins.v0]; folded = true
+        elsif ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && ins.v1 > 0 && ins.v1 < 64
+          src = defs[ins.v0]
+          if src != nil && src.k0 == LLOP_VAL && src.k1 == LLOP_IMM
+            shift = ins.v1
+            if (op == :ashr || op == :lshr) && src.op == :shl && src.v1 == shift
+              # An arithmetic shift also needs the sign bit to stay clear.
+              limit = 64 - shift - (op == :ashr ? 1 : 0)
+              if ll_unsigned_width(defs, src.v0) <= limit
+                subst[ins.dst] = [LLOP_VAL, src.v0]
+                folded = true
+            elsif op == :lshr && src.op == :or && ll_unsigned_width(defs, src.v0) <= shift
+              subst[ins.dst] = [LLOP_IMM, ll_zext_ty(src.v1, LLTY_I64) >> shift]
+              folded = true
+            elsif op == :shl && src.op == :or && ll_wrap_i64(src.v1 << shift) == 0
+              ins.v0 = src.v0
       elsif op == :intrinsic && ins.dst >= 0
         count = ll_fold_bit_count(ins)
         if count != nil
@@ -1611,6 +1643,14 @@ LL_IPA_SC = i64[4]
       elsif op == :trunc && ins.k0 == LLOP_IMM && ins.ty2 != LLTY_I128
         subst[ins.dst] = [LLOP_IMM, ll_wrap_i64(ll_zext_ty(ins.v0, ins.ty))]
         folded = true
+      elsif op == :trunc && ins.k0 == LLOP_VAL && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_I32)
+        # Extending a field with paired shifts does not affect the low
+        # bits if truncation discards the entire extended portion.
+        right = defs[ins.v0]
+        if right != nil && (right.op == :ashr || right.op == :lshr) && right.k0 == LLOP_VAL && right.k1 == LLOP_IMM && right.v1 >= 0 && right.v1 <= ins.ty2 - ty
+          left = defs[right.v0]
+          if left != nil && left.op == :shl && left.k0 == LLOP_VAL && left.k1 == LLOP_IMM && left.v1 == right.v1
+            ins.v0 = left.v0
       elsif op == :trunc && ins.ty == LLTY_I64 && ins.ty2 == LLTY_I128 && ins.k0 == LLOP_VAL
         # Scalarize packed `i128` (`or (shl hi128, 64), (zext i64 lo)`) from inlined `alwaysinline` helpers!
         src_d = defs[ins.v0]

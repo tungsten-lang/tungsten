@@ -627,6 +627,41 @@ use ./par
     @edge_list.push([pred_bid, succ_bid, el])
     el
 
+  # Match two high-field tests feeding one branch, common in tagged value
+  # checks. CMP can shift its second operand. CCMP combines the second
+  # comparison with the first without materializing either Boolean.
+  -> try_field_branch?(bid, first, insts, ii)
+    uses = @fn_ir.val_uses
+    return false if uses == nil || ii + 5 > insts.size()
+    c1 = insts[ii]
+    return false if c1.op != :icmp || c1.ty != LLTY_I64 || (c1.pred != :eq && c1.pred != :ne)
+    second = insts[ii + 1]
+    c2 = insts[ii + 2]
+    both = insts[ii + 3]
+    br = insts[ii + 4]
+    return false if second.op != :lshr || second.ty != LLTY_I64 || c2.op != :icmp || c2.ty != LLTY_I64 || c2.pred != c1.pred
+    return false if first.k0 != LLOP_VAL || first.k1 != LLOP_IMM || first.v1 < 1 || first.v1 > 63
+    return false if second.k0 != LLOP_VAL || second.k1 != LLOP_IMM || second.v1 < 1 || second.v1 > 63
+    return false if c1.k0 != LLOP_VAL || c1.v0 != first.dst || c1.k1 != LLOP_IMM
+    return false if c2.k0 != LLOP_VAL || c2.v0 != second.dst || c2.k1 != LLOP_IMM || c2.v1 != c1.v1
+    return false if both.ty != LLTY_I1 || (both.op != :and && both.op != :or) || both.k0 != LLOP_VAL || both.k1 != LLOP_VAL
+    return false if !((both.v0 == c1.dst && both.v1 == c2.dst) || (both.v0 == c2.dst && both.v1 == c1.dst))
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != both.dst
+    return false if uses[first.dst] != 1 || uses[second.dst] != 1 || uses[c1.dst] != 1 || uses[c2.dst] != 1 || uses[both.dst] != 1
+
+    r0 = reg_op64(R_X9, first.k0, first.v0)
+    r1 = reg_op64(R_X10, second.k0, second.v0)
+    @a.mov_imm64(R_X11, c1.v1)
+    @a.lsr_xi(R_X10, r1, second.v1)
+    @a.cmp_r(R_X11, r0, first.v1, 1)
+    cc = lla64_icmp_cc(c1.pred)
+    # Evaluate the RHS when AND's first test succeeds or OR's fails.
+    # Otherwise choose Z so the first result is preserved.
+    when_rhs = both.op == :and ? cc : (cc ^ 1)
+    @a.ccmp_xr(R_X10, R_X11, when_rhs == CC_NE ? 4 : 0, when_rhs)
+    branch_on_flags(bid, br, cc, bid)
+    true
+
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
   -> sub_flag_target(insts, ii, sub)
@@ -1292,6 +1327,9 @@ use ./par
             store_val64(ins.dst, R_X9)
       elsif op == :add || op == :sub || op == :mul || op == :sdiv || op == :udiv || op == :srem || op == :urem || op == :and || op == :or || op == :xor || op == :shl || op == :ashr || op == :lshr
         ty = ins.ty
+        if @do_peephole && op == :lshr && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
+          ii += 5
+          next
         if ty == LLTY_V2I64 && @do_simd && (op == :and || op == :or || op == :xor) && ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL && (@vec_reg_q[ins.v0] != nil || (slot_sp_off(ins.v0) <= 65520 && (slot_sp_off(ins.v0) & 15) == 0)) && (@vec_reg_q[ins.v1] != nil || (slot_sp_off(ins.v1) <= 65520 && (slot_sp_off(ins.v1) & 15) == 0)) && (@vec_reg_q[ins.dst] != nil || (slot_sp_off(ins.dst) <= 65520 && (slot_sp_off(ins.dst) & 15) == 0))
           q0 = @vec_reg_q[ins.v0]
           if q0 == nil
@@ -2177,16 +2215,27 @@ use ./par
             a.lsr_xi(R_X9, R_X9, 16) if intr == "bswap.i16"
           store_val64(ins.dst, R_X9)
         elsif intr == "ctpop.i64" || intr == "ctpop.i32"
-          load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
-          a.uxtw(R_X9, R_X9) if intr == "ctpop.i32"
+          narrow = intr == "ctpop.i32"
+          dst = ins.dst
+          if narrow && @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[dst] == 1
+            ext = insts[ii]
+            if ext.op == :zext && ext.ty == LLTY_I64 && ext.ty2 == LLTY_I32 && ext.k0 == LLOP_VAL && ext.v0 == dst
+              dst = ext.dst
+              ii += 1
+          rn = reg_op_raw(R_X9, cargs[0][1], cargs[0][2])
+          rd = dst_reg64(dst)
           if @has_cssc
-            a.cnt_x(R_X9, R_X9)
+            if narrow
+              a.uxtw(rd, rn)
+              rn = rd
+            a.cnt_x(rd, rn)
           else
-            a.fmov_d_x(R_D0, R_X9)
+            # FMOV to S clears the upper bits. The lane sum is at most 64.
+            narrow ? a.fmov_s_w(R_D0, rn) : a.fmov_d_x(R_D0, rn)
             a.cnt_8b(R_D0, R_D0)
-            a.uaddlv_8b(R_D0, R_D0)
-            a.fmov_x_d(R_X9, R_D0)
-          store_val64(ins.dst, R_X9)
+            a.addv_8b(R_D0, R_D0)
+            a.fmov_w_s(rd, R_D0)
+          commit_dst64(dst, rd)
         elsif intr == "fshl.i32" || intr == "fshr.i32"
           load_op64(R_X9,  cargs[0][1], cargs[0][2], LLTY_I32)
           load_op64(R_X10, cargs[1][1], cargs[1][2], LLTY_I32)

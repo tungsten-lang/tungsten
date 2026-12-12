@@ -2292,3 +2292,44 @@ describe "Cinder scalar loop optimizations" ->
     LLVM
     obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
     expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE00C00)).to eq(true)
+
+  it "combines two single-use field checks but keeps a field that is also returned" ->
+    ir = <<~LLVM
+      define i64 @same_tag(i64 %x, i64 %y) {
+      entry:
+        %a = lshr i64 %x, 48
+        %p = icmp eq i64 %a, 65530
+        %b = lshr i64 %y, 48
+        %q = icmp eq i64 %b, 65530
+        %both = and i1 %q, %p
+        br i1 %both, label %yes, label %no
+      yes:
+        ret i64 %x
+      no:
+        ret i64 %y
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    live = cinder_compile_ll_a64(ir.gsub("ret i64 %x", "ret i64 %a"), true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xFA400000, 0xFFE00C10)).to eq(true)
+    expect(cinder_spec_has_insn?(live.text, 0xFA400000, 0xFFE00C10)).to eq(false)
+
+  it "preserves the sign bit at the boundary of a zero-extended field" ->
+    ir = <<~LLVM
+      define i64 @field(i32 %n) {
+      entry:
+        %v = zext i32 %n to i64
+        %l = shl i64 %v, 32
+        %r = ashr i64 %l, 32
+        ret i64 %r
+      }
+    LLVM
+    [32, 31].each ->(shift)
+      input = ir.gsub(", 32", ", " + shift.to_s())
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      insts = fn_ir.blocks[0].insts
+      expect(insts[insts.size() - 1].v0).to eq(fn_ir.val_map[shift == 32 ? "r" : "v"])

@@ -6411,6 +6411,9 @@ SATORI_GOAL_ELAB = {}
       int_steps = certificates.search(ts2, ty.name, true)
       if int_steps != nil
         return @k.int_farkas(ts2, int_steps)
+      if @omega_mode && !@nl_mode && ts2.size <= 64
+        intervals = IntIntervalSearch.new(self, ty)
+        return intervals.refute(ts2, certificates.rows_for(ty.name))
     nil
 
   # Check the goal given to the tactic. A failed speculative refinement may

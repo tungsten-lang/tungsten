@@ -49,6 +49,33 @@ proof = k.farkas(rows, fm_certificate(rows, "rat"))
 if proof.hyps.size != 2
   raise "one-sided elimination dropped an equality pivot"
 
+# Strictness breaks ties, but a tighter weak bound beats a loose strict
+# one. The proof must refer only to the two winning input rows.
+plus = k.mk_const("+", ty_funs([ty_rat, ty_rat], ty_rat))
+forward = k.assume(mk_apps(le, [first, prev]))
+back = k.assume(mk_apps(le, [prev, first]))
+bounds = [forward]
+i = 20
+while i > 0
+  loose = mk_apps(plus, [first, mk_lit([i, 1], ty_rat)])
+  bounds.push(k.assume(mk_apps(lt, [prev, loose])))
+  i -= 1
+bounds.push(back)
+if fm_certificate(bounds, "rat") != nil
+  raise "weaker strict bounds excluded equality"
+bounds.push(strict)
+proof = k.farkas(bounds, fm_certificate(bounds, "rat"))
+if proof.hyps.size != 2 || !hyps_has?(proof.hyps, back.concl) || !hyps_has?(proof.hyps, strict.concl)
+  raise "discarded bounds leaked into the certificate"
+
+# Same numerator and monomial, different denominators. The two rows
+# share a hash bucket and must still be compared by exact coefficients.
+unit = LinCon.new({1: Q_ONE}, Q_ZERO, :ge, {})
+half = LinCon.new({1: [1, 2]}, Q_ZERO, :gt, {})
+distinct = fm_bounds([unit, half, unit], false)[0]
+if distinct.size != 2 || distinct[0] != unit || distinct[1] != half
+  raise "bound pruning confused colliding coefficient vectors"
+
 cache = ArithmeticCache.new
 # The strict row moves from index zero to one in a different search.
 if cache.search([strict], "rat") != nil
@@ -82,6 +109,19 @@ if cache.search(rows, "nat") != nil
 proof = k.int_farkas(rows, cache.search(rows, "nat", true))
 if !tm_eq(proof.concl, k.false_tm) || proof.hyps.size != 1 || proof.tags != ["oracle:arith"]
   raise "integer search reused the rational failure"
+
+# Only rows 8, 9 and 10 lead to the contradiction. Renumber references
+# through both kinds of step while keeping the original hypothesis ids.
+steps = []
+while steps.size < 6
+  steps.push([:comb, [[1, Q_ONE]]])
+steps.push([:comb, [[0, Q_ONE]]])
+steps.push([:div, 8])
+steps.push([:comb, [[9, Q_ONE]]])
+compact = int_trim_steps(steps, 2)
+proof = k.int_farkas(rows + supplied, compact)
+if compact.size != 3 || proof.tags != ["oracle:arith"] || !hyps_has?(proof.hyps, rows[0].concl)
+  raise "pruning intermediate rows lost a dependency or retained the unused axiom"
 
 # Eliminating x by rational substitution leaves y = 0 possible, but
 # 2*x + 3*y = 1 has no nonnegative integer solution. The nearby sum

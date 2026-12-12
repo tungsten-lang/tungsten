@@ -61,6 +61,11 @@
     @rows = nil
     @remaining = 4096
 
+  -> rows_for(kind)
+    if @rows == nil || @rows.kind != kind || @rows.full?()
+      @rows = ArithmeticRows.new(kind)
+    @rows
+
   -> search(thms, kind, integer = false)
     key = integer ? 1 : 0
     thms.each -> (th)
@@ -72,11 +77,10 @@
         i += 1
       if i == thms.size
         return entry[3]
-    if @rows == nil || @rows.kind != kind || @rows.full?()
-      @rows = ArithmeticRows.new(kind)
+    rows = rows_for(kind)
     # nil includes reaching the search limits. Other solvers and strengthened
     # row sets still get their turn.
-    result = integer ? int_fm_certificate(thms, kind, @rows) : fm_certificate(thms, kind, @rows)
+    result = integer ? int_fm_certificate(thms, kind, rows) : fm_certificate(thms, kind, rows)
     cost = 1 + thms.size + (result == nil ? 0 : result.size)
     if cost <= @remaining && @entries.size < 512
       @remaining -= cost
@@ -96,6 +100,16 @@
   # Rotate only between searches. A single matrix must use one context.
   -> full?
     @remaining <= 0 || @ctx.monos.size > 2048
+
+  # A normalized unit bound can have a constant on either side, e.g.
+  # x + 1 ≤ 4. Recover the actual atom for a proof by cases on x.
+  -> fill_atoms(terms)
+    @ctx.atoms.each -> (_hash, bucket)
+      bucket.each -> (pair)
+        term = pair[0]
+        v = @ctx.atom_mono(term)
+        if terms.has_key?(v)
+          terms[v] = term
 
   -> row(th, i, integer)
     term = th.concl
@@ -212,6 +226,7 @@
         col[1] += 1
   best = nil
   best_cost = 0
+  has_pivot = false
   one_sided = nil
   # Break ties in matrix order, independent of the monomial cache history.
   columns.each -> (v, col)
@@ -220,13 +235,17 @@
       if one_sided == nil
         one_sided = {}
       one_sided[v] = true
-    else
-      cost = col[0] * col[1]
-      if eq != nil
-        cost = integer ? eq.coef[v][0].abs - 1000000 : -1
-      if best == nil || cost < best_cost
+    elsif eq != nil
+      # Substitute equations before projecting inequalities, even for
+      # coefficients larger than any plausible matrix size.
+      cost = integer ? eq.coef[v][0].abs : 0
+      if !has_pivot || cost < best_cost
+        has_pivot = true
         best = v
         best_cost = cost
+    elsif !has_pivot && (best == nil || col[0] * col[1] < best_cost)
+      best = v
+      best_cost = col[0] * col[1]
   if best == nil
     return nil
   if one_sided != nil
@@ -245,7 +264,72 @@
     contracted = fm_contract_pairs(cons, columns, nth, steps)
     if contracted != nil
       return [nil, contracted]
-  [best, columns[best][2]]
+  [best, columns[best][2], columns]
+
+# A hash hit is only a candidate. Coefficients are reduced rationals and
+# the sparse rows need not list their variables in the same order.
+-> fm_same_terms(a, b, opposite)
+  if a.size != b.size
+    return false
+  a.each -> (v, q)
+    r = b[v]
+    if r == nil || q[1] != r[1] || q[0] != (opposite ? zsub(0, r[0]) : r[0])
+      return false
+  true
+
+# Keep the strongest bound per coefficient vector before forming products
+# of upper and lower bounds. Smaller constants are stronger in p + c ≥ 0.
+# Always keep an original row, including its proof and strictness.
+-> fm_bounds(cons, integer)
+  kept = []
+  index = {}
+  has_eq = false
+  cons.each -> (row)
+    if row.coef.empty?()
+      next
+    if row.rel == :eq
+      has_eq = true
+      kept.push(row)
+      next
+    # Commutative in the entries, with opposite rows in opposite slots.
+    h = 0
+    row.coef.each -> (v, q)
+      h = (h + ((v * v + 31) % HASH_MOD) * (q[0] % HASH_MOD)) % HASH_MOD
+    if h < 0
+      h += HASH_MOD
+    bucket = index[h]
+    if bucket == nil
+      bucket = []
+      index[h] = bucket
+    i = nil
+    bucket.each -> (candidate)
+      if fm_same_terms(kept[candidate].coef, row.coef, false)
+        i = candidate
+        break
+    if i != nil
+      cmp = q_cmp(row.c0, kept[i].c0)
+      if cmp < 0 || (cmp == 0 && row.rel == :gt && kept[i].rel != :gt)
+        kept[i] = row
+    else
+      bucket.push(kept.size)
+      kept.push(row)
+  # Opposite primitive integer rows either conflict immediately or fix
+  # an expression when their constants sum to zero. Keep both proofs.
+  if integer && !has_eq
+    fixed = nil
+    index.each -> (h, bucket)
+      opposite = index[h == 0 ? 0 : HASH_MOD - h]
+      if opposite != nil
+        bucket.each -> (i)
+          opposite.each -> (j)
+            if i < j && fm_same_terms(kept[i].coef, kept[j].coef, true)
+              gap = zadd(kept[i].c0[0], kept[j].c0[0])
+              if gap < 0
+                return [kept, [i, j]]
+              if gap == 0 && fixed == nil
+                fixed = [i, j]
+    return [kept, fixed]
+  [kept, nil]
 
 # A contradictory row carries its derivation. No variables left means
 # the rational constraints are feasible. Only a cutoff needs simplex.
@@ -260,6 +344,14 @@
     ci += 1
   if rounds > 12 || (rounds > 0 && nc > limit)
     return :limit
+  fixed = nil
+  if nc >= 16 || integer
+    bounds = fm_bounds(cons, integer)
+    cons = bounds[0]
+    fixed = bounds[1]
+    nc = cons.size
+    if fixed != nil && zadd(cons[fixed[0]].c0[0], cons[fixed[1]].c0[0]) < 0
+      return lin_combine(cons[fixed[0]], Q_ONE, cons[fixed[1]], Q_ONE, nth, steps)
   choice = fm_choice(cons, rounds, nth, steps)
   if choice == nil
     return nil
@@ -268,23 +360,30 @@
     return fm_solve(choice[1], rounds + 1, nth, steps)
   if nc > limit
     return :limit
-  out = []
   eqc = choice[1]
+  if fixed != nil
+    eqc = cons[fixed[0]]
+    v = eqc.coef.keys[0]
   if eqc != nil
-    if integer && eqc.coef.size == 2 && eqc.coef[v][0].abs > 1
+    out = []
+    if integer && eqc.coef[v][0].abs > 1
       pivot = int_unit_pivot(cons, eqc, v)
       cons = pivot[0]
       eqc = pivot[1]
+    reverse = fixed == nil ? nil : cons[fixed[1]]
     a = eqc.coef[v]
     ci = 0
     while ci < nc
       c = cons[ci]
-      if !(c == eqc)
+      if c != eqc && c != reverse
         cv = c.coef[v]
         if cv != nil
           # c - (c_v / a) * eqc
           q = q_neg(q_div(cv, a))
-          comb = lin_combine(c, Q_ONE, eqc, q, nth, steps)
+          if reverse != nil && q[0] < 0
+            comb = lin_combine(c, Q_ONE, reverse, q_neg(q), nth, steps)
+          else
+            comb = lin_combine(c, Q_ONE, eqc, q, nth, steps)
           if lin_contradiction?(comb)
             return comb
           out.push(comb)
@@ -292,8 +391,24 @@
           out.push(c)
       ci += 1
     return fm_solve(out, rounds + 1, nth, steps)
+  mark = integer ? steps.size : 0
+  projected = fm_project(cons, v, nth, steps, limit)
+  if projected == nil
+    return :limit
+  result = fm_solve(projected, rounds + 1, nth, steps)
+  if result == nil && integer && choice[2].size == 2 && nc <= 32
+    # Discard only the speculative proof steps from this projection.
+    while steps.size > mark
+      steps.pop
+    ids = choice[2].keys
+    return int_plane_cut(cons, ids[0], ids[1], nth, steps)
+  result
+
+-> fm_project(cons, v, nth, steps, limit = nil)
+  out = []
   pos = []
   neg = []
+  nc = cons.size
   ci = 0
   while ci < nc
     c = cons[ci]
@@ -308,6 +423,11 @@
     ci += 1
   np = pos.size
   nn = neg.size
+  # The next round cannot use an oversized projection. Integer rows
+  # are primitive, so fm_bounds already checked every pair that could
+  # cancel to a constant. The rational solver can go straight to simplex.
+  if limit != nil && np * nn + out.size > limit
+    return nil
   pi = 0
   while pi < np
     p = pos[pi]
@@ -317,11 +437,11 @@
       n = neg[ni]
       comb = lin_combine(p, q_neg(n.coef[v]), n, pv, nth, steps)
       if lin_contradiction?(comb)
-        return comb
+        return [comb]
       out.push(comb)
       ni += 1
     pi += 1
-  fm_solve(out, rounds + 1, nth, steps)
+  out
 
 # ---------------------------------------------------------------------------
 # Complete fallback: the Farkas multipliers as a linear program, solved by an exact two-phase simplex (Bland's rule).
@@ -614,28 +734,126 @@
 # Integer Chvátal-Gomory cutting-plane search for ℕ and ℤ.
 # Emits a DAG of [:comb, ...] and [:div, ...] steps checked by KKernel.int_farkas.
 
-# Solving a*x + b*y = k for x by division would lose the condition
-# b*y ≡ k (mod a). Tightening made a,b coprime. Choose a*u + b*v = 1
-# and change coordinates to X = a*x + b*y, Y = -v*x + u*y. This gives
-# a unit pivot and preserves coefficient gcds (determinant 1), so every
-# combination and division replays on the original rows in the kernel.
+# A thin feasible strip can miss every lattice point even when its
+# projections onto both axes contain integers. Try a direction with small
+# coefficients across the rows. Lagrange reduction needs only the three
+# dot products of the two columns and keeps the basis unimodular.
+-> int_plane_cut(cons, x, y, nth, steps)
+  a = 0
+  b = 0
+  c = 0
+  cons.each -> (row)
+    r = (row.coef[x] || Q_ZERO)[0]
+    s = (row.coef[y] || Q_ZERO)[0]
+    a = zadd(a, zmul(r, r))
+    b = zadd(b, zmul(r, s))
+    c = zadd(c, zmul(s, s))
+  u = [1, 0]
+  v = [0, 1]
+  i = 0
+  while i < 16
+    if c < a
+      a, c = c, a
+      u, v = v, u
+    if a == 0 || zmul(2, b.abs) <= a
+      break
+    m = int_fdiv(zadd(zmul(2, b), a), zmul(2, a))
+    v = [zsub(v[0], zmul(m, u[0])), zsub(v[1], zmul(m, u[1]))]
+    # Replace the longer column V by V - m*U.
+    next_b = zsub(b, zmul(m, a))
+    c = zsub(c, zmul(m, zadd(b, next_b)))
+    b = next_b
+    i += 1
+  rotated = int_change_basis(cons, x, y, u, v)
+  # Project along the short direction first. Feed the rounded bounds
+  # on the remaining coordinate into the next projection, then try the
+  # first direction once more. Each pass adds at most two unit bounds.
+  cuts = []
+  [x, y, x].each -> (col)
+    projected = fm_project(rotated + cuts, col, nth, steps)
+    if projected.size == 1 && lin_contradiction?(projected[0])
+      return projected[0]
+    cuts = fm_bounds(projected, false)[0]
+    if cuts.size == 2
+      width = zadd(cuts[0].c0[0], cuts[1].c0[0])
+      if width < 0
+        return lin_combine(cuts[0], Q_ONE, cuts[1], Q_ONE, nth, steps)
+      if width < 8
+        other = col == x ? y : x
+        return int_strip_cut(rotated, col, other, cuts, nth, steps)
+  nil
+
+# At the lower endpoint y = k, find the tightest integer bounds on ±x.
+# If they conflict, turn them into a stronger lower bound on y. Each
+# iteration eliminates at least one value, even when projecting the two
+# axes independently would leave both ranges unchanged.
+-> int_strip_cut(cons, x, y, cuts, nth, steps)
+  i = cuts[0].coef[y][0] > 0 ? 0 : 1
+  lower = cuts[i]
+  upper = cuts[1 - i]
+  while zadd(lower.c0[0], upper.c0[0]) >= 0
+    best = [nil, nil]
+    rows = [nil, nil]
+    cons.each -> (row)
+      if row.coef[x] != nil
+        a = row.coef[x][0]
+        b = (row.coef[y] || Q_ZERO)[0]
+        bound = int_fdiv(zsub(row.c0[0], zmul(b, lower.c0[0])), a.abs)
+        side = a > 0 ? 0 : 1
+        if best[side] == nil || bound < best[side]
+          best[side] = bound
+          rows[side] = row
+    if best[0] == nil || best[1] == nil || zadd(best[0], best[1]) >= 0
+      return nil
+    # Add m*(y-k) so |a| divides both coefficients. Rounding then
+    # gives exactly the computed bound at k, and is valid for all y ≥ k.
+    rows.each_with_index -> (row, j)
+      b = (row.coef[y] || Q_ZERO)[0]
+      m = int_fmod(zsub(0, b), row.coef[x][0].abs)
+      if m > 0
+        rows[j] = lin_combine(row, Q_ONE, lower, [m, 1], nth, steps)
+    cut = lin_combine(rows[0], Q_ONE, rows[1], Q_ONE, nth, steps)
+    if cut.coef.empty?()
+      return cut
+    if cut.coef[y][0] < 0
+      return lin_combine(cut, Q_ONE, lower, Q_ONE, nth, steps)
+    lower = cut
+  lin_combine(lower, Q_ONE, upper, Q_ONE, nth, steps)
+
+# Solving a*x + rest = k for x by division loses rest ≡ k (mod a).
+# Combine columns until the pivot is the gcd of the whole row, which
+# tightening made 1. Only rotate when the gcd strictly decreases.
 -> int_unit_pivot(cons, eqc, x)
-  ids = eqc.coef.keys
-  y = ids[0] == x ? ids[1] : ids[0]
-  a = eqc.coef[x][0]
-  b = eqc.coef[y][0]
-  u = a.invmod(b.abs)
-  v = int_fdiv(zsub(1, zmul(a, u)), b)
+  pivot = cons.index(eqc)
+  eqc.coef.keys.each -> (y)
+    a = eqc.coef[x][0]
+    if a.abs == 1
+      break
+    if y != x
+      b = eqc.coef[y][0]
+      g = int_gcd(a, b)
+      if g < a.abs
+        # The reduced pair is coprime. Choose a*u + b*v = 1.
+        a = int_fdiv(a, g)
+        b = int_fdiv(b, g)
+        u = a.invmod(b.abs)
+        v = int_fdiv(zsub(1, zmul(a, u)), b)
+        cons = int_change_basis(cons, x, y, [u, v], [zsub(0, b), a])
+        eqc = cons[pivot]
+  [cons, eqc]
+
+# Both callers supply columns with determinant ±1. This preserves
+# coefficient gcds, so every step replays on the original kernel rows.
+-> int_change_basis(cons, x, y, u, v)
   out = []
-  pivot = nil
   cons.each -> (row)
     if row.coef[x] == nil && row.coef[y] == nil
       out.push(row)
     else
       r = (row.coef[x] || Q_ZERO)[0]
       s = (row.coef[y] || Q_ZERO)[0]
-      cx = zadd(zmul(r, u), zmul(s, v))
-      cy = zsub(zmul(s, a), zmul(r, b))
+      cx = zadd(zmul(r, u[0]), zmul(s, u[1]))
+      cy = zadd(zmul(r, v[0]), zmul(s, v[1]))
       coef = {}
       row.coef.each -> (id, q)
         if id != x && id != y
@@ -644,11 +862,8 @@
         coef[x] = [cx, 1]
       if cy != 0
         coef[y] = [cy, 1]
-      changed = IntCon.new(coef, row.c0, row.rel, row.row_id)
-      if row == eqc
-        pivot = changed
-      out.push(changed)
-  [out, pivot]
+      out.push(IntCon.new(coef, row.c0, row.rel, row.row_id))
+  out
 
 -> int_con_tighten(c, nth, steps)
   if c.coef.size == 0
@@ -694,6 +909,37 @@
     return IntCon.new(dcoef, dc0, :ge, nth + steps.size - 1)
   cur
 
+# Elimination can derive thousands of inequalities before two of them
+# conflict. Only the ancestors of the final row belong in the certificate.
+# Hypothesis ids stay fixed. Renumber the surviving steps in proof order.
+-> int_trim_steps(steps, nth)
+  if steps.size < 8
+    return steps
+  needed = Array.new(nth + steps.size, false)
+  needed[nth + steps.size - 1] = true
+  i = steps.size - 1
+  while i >= 0
+    if needed[nth + i]
+      step = steps[i]
+      if step[0] == :div
+        needed[step[1]] = true
+      else
+        step[1].each -> (pair) needed[pair[0]] = true
+    i -= 1
+  out = []
+  steps.each_with_index -> (step, j)
+    if needed[nth + j]
+      needed[nth + j] = nth + out.size
+      if step[0] == :div
+        if step[1] >= nth
+          step[1] = needed[step[1]]
+      else
+        step[1].each -> (pair)
+          if pair[0] >= nth
+            pair[0] = needed[pair[0]]
+      out.push(step)
+  out
+
 -> int_fm_certificate(thms, kind, rows = nil)
   if !(kind == "nat" || kind == "int")
     return nil
@@ -711,7 +957,7 @@
       if res0.row_id < nth
         w0 = (res0.rel == :eq && res0.c0[0] > 0) ? Q_NEG_ONE : Q_ONE
         steps.push([:comb, [[res0.row_id, w0]]])
-      return steps
+      return int_trim_steps(steps, nth)
     i += 1
   res = fm_solve(cons, 0, nth, steps)
   if res == nil || res == :limit
@@ -721,4 +967,4 @@
     steps.push([:comb, [[res.row_id, w]]])
   elsif res.row_id != nth + steps.size - 1
     steps.push([:comb, [[res.row_id, Q_ONE]]])
-  steps
+  int_trim_steps(steps, nth)

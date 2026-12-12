@@ -550,6 +550,8 @@ and `calc` retain their existing proof blocks.
   Each pass removes bounds on variables that have only lower bounds or only
   upper bounds. An equality counts in both directions. For long chains, one
   round can eliminate several independent links with coefficients ±1.
+  When many inequalities have the same coefficients, the solver keeps the
+  strongest bound. At equal values it keeps the strict inequality.
   If the rational search exceeds 12 rounds or 600 constraints, an exact two-phase simplex searches
   for the multipliers. For ℕ and ℤ it uses nonnegativity (of variables and of products of non-literal factors) and
   `a < b ↔ a + 1 ≤ b`. For `x / k` and `x % k` with a literal k > 0 it adds `k * (x / k) + x % k = x` and `0 ≤ x % k < k`.
@@ -557,9 +559,27 @@ and `calc` retain their existing proof blocks.
   polynomials. An identical ordered list can also reuse a certificate or skip
   a previously failed search. The kernel checks each reused certificate
   against the current branch's proofs.
-  For integer equations in two variables, a change of coordinates preserves
-  divisibility during elimination. For example, from `2*x - 3*y = 1`,
-  `2*y + 3*z = 1` and `0 ≤ y` over ℤ, `by omega` proves `5 ≤ y`.
+  For integer equations, changes of coordinates preserve divisibility
+  during elimination. For example, from `6*x + 10*y + 15*z = 1` and
+  `0 ≤ y` over ℤ, `by omega` proves `1 ≤ y`. Matching lower and upper
+  bounds can also fix an expression. Over ℕ, `1 ≤ 2*x + 3*y` suffices
+  to prove `2 ≤ 2*x + 3*y`.
+  If two integer variables remain with at most 32 constraints, a failed
+  projection can retry in a reduced lattice basis. When one coordinate
+  has at most eight possible values, the solver checks the other coordinate
+  at the lower endpoint. Conflicting bounds there yield a rounding cut
+  that removes at least that endpoint.
+* For bounded ℕ and ℤ problems, `omega` can also split an interval and
+  prove both cases. For example, if `x`, `y` and `z` are naturals at most
+  one, `10 ≤ 6*x+9*y+13*z` implies `13 ≤ 6*x+9*y+13*z`. The search tightens
+  bounds before splitting and checks whether an equation is possible
+  modulo small integers. It needs lower and upper bounds on each atom
+  in the remaining constraints. Natural variables get zero as a lower
+  bound automatically.
+  The fallback considers up to 64 comparisons after normalization, with
+  a depth limit of 32 and a budget of 8,192 constraint visits. Integer
+  search remains incomplete. The kernel checks the case splits and each
+  arithmetic certificate against the original comparisons.
 * `nlinarith` forms pairwise products from up to 32 signed factors or 24 natural factors.
   In a crowded context it first tries a smaller set of comparisons connected to
   the goal. If too many bounds share a goal variable, the focused search sets

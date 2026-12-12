@@ -16,6 +16,7 @@ use elab
 use shape
 use simp
 use arith
+use integer_intervals
 use congruence
 use satbridge
 use transfer

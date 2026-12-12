@@ -1091,8 +1091,12 @@ LL_IPA_SC = i64[4]
 -> ll_pass_sroa(fn_ir)
   return nil if fn_ir == nil || fn_ir.alloca_bytes == 0
   # Identify non-escaping scalar `alloca` SSA values (used ONLY as pointer in `:load` / `:store` of one scalar type!)
-  alloca_ty = {}
-  escaped = {}
+  # SSA IDs already form a dense index. Keep only the alloca IDs for
+  # iteration and use tables for the per-operand membership checks.
+  nv = fn_ir.n_vals
+  aks = []
+  alloca_ty = Array.new(nv, nil)
+  escaped = Array.new(nv, false)
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
@@ -1109,6 +1113,7 @@ LL_IPA_SC = i64[4]
       ins = blk.insts[ii]
       op = ins.op
       if op == :alloca && ins.dst >= 0
+        aks.push(ins.dst)
         alloca_ty[ins.dst] = 0
       elsif op == :load
         escaped[ins.v0] = true if ins.guarded_access?() && ins.k0 == LLOP_VAL
@@ -1149,19 +1154,21 @@ LL_IPA_SC = i64[4]
       ii += 1
     bi += 1
 
-  promotable = {}
-  aks = alloca_ty.keys
+  return nil if aks.size() == 0
+  promotable = Array.new(nv, false)
+  pks = []
   ki = 0
   while ki < aks.size()
     aid = aks[ki]
     ty = alloca_ty[aid]
     if !escaped[aid] && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
       promotable[aid] = true
+      pks.push(aid)
     ki += 1
-  return nil if promotable.size() == 0
+  return nil if pks.size() == 0
 
   # Track surviving loads while forwarding within each block.
-  has_load = {}
+  has_load = Array.new(nv, false)
   subst = {}
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -1194,7 +1201,6 @@ LL_IPA_SC = i64[4]
 
   # Only slots with a surviving load need SSA construction.
   rem_allocas = []
-  pks = promotable.keys
   ki = 0
   while ki < pks.size()
     aid = pks[ki]
@@ -1260,7 +1266,7 @@ LL_IPA_SC = i64[4]
     # store in each block (flat `[bid, value, bid, value, ...]` lists in block order). Promoting an
     # alloca below only adds PHIs, never changes an instruction, so this equals a rescan per alloca.
     n_rem = rem_allocas.size()
-    rem_idx = {}
+    rem_idx = Array.new(nv, nil)
     ri = 0
     while ri < n_rem
       rem_idx[rem_allocas[ri]] = ri
@@ -1466,7 +1472,7 @@ LL_IPA_SC = i64[4]
   return nil if fn_ir == nil
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
   uses = fast_fp ? ll_count_uses(fn_ir) : nil
-  defs = {}
+  defs = Array.new(fn_ir.n_vals, nil)
   subst = {}
 
   bi = 0
@@ -1722,6 +1728,48 @@ LL_IPA_SC = i64[4]
     pi += 1
   nil
 
+# Keep reachable blocks in their original order. Once the dead PHI inputs
+# are gone, every remaining edge has a new ID. The parser's name map is
+# no longer used after parsing (inlined blocks have no map entry).
+-> ll_compact_blocks(fn_ir, reach)
+  blocks = fn_ir.blocks
+  ids = Array.new(blocks.size(), -1)
+  live = []
+  bi = 0
+  while bi < blocks.size()
+    if reach[bi]
+      ids[bi] = live.size()
+      live.push(blocks[bi])
+    bi += 1
+  bi = 0
+  while bi < live.size()
+    blk = live[bi]
+    blk.id = bi
+    pi = 0
+    while pi < blk.phis.size()
+      edges = blk.phis[pi].extra
+      i = 0
+      while i < edges.size()
+        edges[i][0] = ids[edges[i][0]]
+        i += 1
+      pi += 1
+    if blk.insts.size() > 0
+      t = blk.insts[blk.insts.size() - 1]
+      if t.op == :br
+        t.v0 = ids[t.v0]
+      elsif t.op == :cond_br
+        t.v1 = ids[t.v1]
+        t.v2 = ids[t.v2]
+      elsif t.op == :switch
+        t.v1 = ids[t.v1]
+        i = 0
+        while i < t.extra.size()
+          t.extra[i][1] = ids[t.extra[i][1]]
+          i += 1
+    bi += 1
+  fn_ir.blocks = live
+  nil
+
 -> ll_pass_jump_threading(fn_ir)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
 
@@ -1778,18 +1826,11 @@ LL_IPA_SC = i64[4]
   #     When block `mid` has 1 PHI `%p` feeding `%cond = icmp %p, K; br i1 %cond, T, F` (no other uses),
   #     and predecessor `pred` ends with `br mid` supplying either a constant or `select %c, C1, C2`,
   #     rewire `pred` directly to `T`/`F` (turning `while i < n` into direct `cmp; b.ge exit`!).
-  jt_uses = Array.new(fn_ir.n_vals, 0)
-  jt_def_blk = Array.new(fn_ir.n_vals, -1)
-  jt_defs = Array.new(fn_ir.n_vals, nil)
-  jt_blocks = fn_ir.blocks
-  jt_nb = jt_blocks.size()
-  bi = 0
-  while bi < jt_nb
-    blk = jt_blocks[bi]
-    blk.add_uses(jt_uses)
-    blk.note_defs(bi, jt_def_blk, jt_defs)
-    bi += 1
-
+  # Most functions have no matching PHI. Build use counts and definitions
+  # only on the first plausible candidate.
+  jt_uses = nil
+  jt_def_blk = nil
+  jt_defs = nil
   mid = 1
   while mid < fn_ir.blocks.size()
     mblk = fn_ir.blocks[mid]
@@ -1797,7 +1838,20 @@ LL_IPA_SC = i64[4]
       ph = mblk.phis[0]
       i0 = mblk.insts[0]
       i1 = mblk.insts[1]
-      if i0.op == :icmp && i0.ty != LLTY_I128 && i0.k0 == LLOP_VAL && i0.v0 == ph.dst && i0.k1 == LLOP_IMM && i1.op == :cond_br && i1.k0 == LLOP_VAL && i1.v0 == i0.dst && jt_uses[ph.dst] == 1 && jt_uses[i0.dst] == 1
+      if i0.op == :icmp && i0.ty != LLTY_I128 && i0.k0 == LLOP_VAL && i0.v0 == ph.dst && i0.k1 == LLOP_IMM && i1.op == :cond_br && i1.k0 == LLOP_VAL && i1.v0 == i0.dst
+        if jt_uses == nil
+          jt_uses = Array.new(fn_ir.n_vals, 0)
+          jt_def_blk = Array.new(fn_ir.n_vals, -1)
+          jt_defs = Array.new(fn_ir.n_vals, nil)
+          bi = 0
+          while bi < fn_ir.blocks.size()
+            blk = fn_ir.blocks[bi]
+            blk.add_uses(jt_uses)
+            blk.note_defs(bi, jt_def_blk, jt_defs)
+            bi += 1
+        if jt_uses[ph.dst] != 1 || jt_uses[i0.dst] != 1
+          mid += 1
+          next
         t_true = i1.v1
         t_false = i1.v2
         kept_prs = []
@@ -1876,10 +1930,7 @@ LL_IPA_SC = i64[4]
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    if !reach[bi]
-      blk.phis = []
-      blk.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
-    elsif blk.phis.size() > 0
+    if reach[bi] && blk.phis.size() > 0
       kept_phis = []
       pi = 0
       while pi < blk.phis.size()
@@ -1903,6 +1954,7 @@ LL_IPA_SC = i64[4]
       blk.phis = kept_phis
     bi += 1
 
+  ll_compact_blocks(fn_ir, reach) if wl.size() != fn_ir.blocks.size()
   ll_apply_subst_to_func(fn_ir, subst)
   ll_remove_trivial_phis(fn_ir)
   nil

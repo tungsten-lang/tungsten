@@ -304,3 +304,29 @@ entry:
   %ret = fadd double %scaled, -3.75
   ret double %ret
 }
+
+; Folding the first branch removes a predecessor and changes the block
+; numbers of the switch, its cases, and the PHI at the join.
+define i64 @switch_join(i64 %x) {
+entry:
+  br i1 false, label %cold, label %dispatch
+cold:
+  br label %join
+dispatch:
+  switch i64 %x, label %other [
+    i64 7, label %first
+    i64 9, label %second
+  ]
+first:
+  %a = mul i64 %x, 2
+  br label %join
+second:
+  %b = add i64 %x, 10
+  br label %join
+other:
+  %z = sub i64 %x, 1
+  br label %join
+join:
+  %v = phi i64 [ 99, %cold ], [ %a, %first ], [ %b, %second ], [ %z, %other ]
+  ret i64 %v
+}

@@ -518,6 +518,13 @@ CREL_X64_TPOFF32  = 23
     shift_ri(5, rd, sh, true)
   -> sar_ri(rd, sh)
     shift_ri(7, rd, sh, true)
+  # SHLD/SHRD use CL modulo the operand width, matching LLVM funnel shifts.
+  -> funnel_cl(rd, rs, left, bits)
+    emit_rex(bits == 64, rs, 0, rd)
+    @buf.put_u8(0x0F)
+    @buf.put_u8(left ? 0xA5 : 0xAD)
+    emit_modrm_rr(rs, rd)
+
   -> shl_cl(rd)
     shift_cl(4, rd, true)
   -> shr_cl(rd)
@@ -549,6 +556,27 @@ CREL_X64_TPOFF32  = 23
     emit_rex(false, rd, 0, rs); @buf.put_u8(0x0F); @buf.put_u8(0xB7); emit_modrm_rr(rd, rs)
   -> movzx_8_64(rd, rs)
     emit_rex(false, rd, 0, rs, rs >= 4); @buf.put_u8(0x0F); @buf.put_u8(0xB6); emit_modrm_rr(rd, rs)
+
+  -> bswap_r(rd, bits)
+    emit_rex(bits == 64, 0, 0, rd)
+    @buf.put_u8(0x0F)
+    @buf.put_u8(0xC8 | (rd & 7))
+    shr_ri32(rd, 16) if bits == 16
+
+  -> mfence
+    @buf.put_u8(0x0F)
+    @buf.put_u8(0xAE)
+    @buf.put_u8(0xF0)
+
+  # Memory XCHG is implicitly locked. XADD and CMPXCHG require LOCK.
+  -> atomic_mem(op, reg, base, bits)
+    @buf.put_u8(0xF0) if op != :xchg
+    @buf.put_u8(0x66) if bits == 16
+    emit_rex(bits == 64, reg, 0, base, bits == 8 && reg >= 4)
+    @buf.put_u8(0x0F) if op != :xchg
+    opcode = op == :xchg ? 0x86 : (op == :xadd ? 0xC0 : 0xB0)
+    @buf.put_u8(bits == 8 ? opcode : opcode + 1)
+    emit_modrm_mem(reg, base, 0)
 
   # Baseline x86_64-v1 bit scans (BSF/BSR work on EVERY x86_64 CPU!)
   -> bsf_r(rd, rs)
@@ -628,6 +656,16 @@ CREL_X64_TPOFF32  = 23
     sse_op_rr(0x66, 0x56, xd, xs)
   -> andpd_rr(xd, xs)
     sse_op_rr(0x66, 0x54, xd, xs)
+  -> addss_rr(xd, xs)
+    sse_op_rr(0xF3, 0x58, xd, xs)
+  -> subss_rr(xd, xs)
+    sse_op_rr(0xF3, 0x5C, xd, xs)
+  -> mulss_rr(xd, xs)
+    sse_op_rr(0xF3, 0x59, xd, xs)
+  -> divss_rr(xd, xs)
+    sse_op_rr(0xF3, 0x5E, xd, xs)
+  -> cvtsi2ss_x_r64(xd, rs)
+    sse_op_rr(0xF3, 0x2A, xd, rs, true)
   -> addsd_rr(xd, xs)
     sse_op_rr(0xF2, 0x58, xd, xs)
   -> subsd_rr(xd, xs)

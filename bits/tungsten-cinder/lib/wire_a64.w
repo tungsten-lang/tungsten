@@ -39,7 +39,7 @@ use ./opt_config
   rw :frame_size, :has_calls, :const_i64
   rw :has_cssc, :has_faminmax, :abs_fused, :abs_skip
 
-  -> new(@wf, @tier = 2, @opt_cfg = nil, @wmod = nil)
+  -> new(@wf, @tier = 2, @opt_cfg = nil, @wmod = nil, @module_offsets = nil)
     @opt_cfg = cinder_opt_for_tier(@tier) if @opt_cfg == nil
     cpu = @opt_cfg.cpu()
     @has_cssc = cpu.has?("cssc")
@@ -921,11 +921,14 @@ use ./opt_config
       dr = dst_f(ins.dst, R_D6)
       a.cmp_i(rc, 0); a.fcsel_d(dr, rt, rf, CC_NE); write_f(ins.dst, dr)
     elsif op == :call_c_f64 || op == :call_direct_i64
-      addr = wire_lookup_jit_sym(ins.sym)
-      addr = cinder_resolve_c_sym(ins.sym) if addr == 0
-      if addr == 0
-        a.failed = true
-        return false
+      local_call = @module_offsets != nil && @module_offsets[ins.sym] != nil
+      addr = 0
+      if !local_call
+        addr = wire_lookup_jit_sym(ins.sym)
+        addr = cinder_resolve_c_sym(ins.sym) if addr == 0
+        if addr == 0
+          a.failed = true
+          return false
       gi = 0; fi = 0
       if ins.args != nil
         ai = 0
@@ -940,7 +943,10 @@ use ./opt_config
             a.mov_r(gi, vr) if vr != gi
             gi += 1
           ai += 1
-      a.call_abs(R_X16, addr)
+      if local_call
+        a.bl_sym(ins.sym)
+      else
+        a.call_abs(R_X16, addr)
       if ins.dst >= 0
         if op == :call_c_f64
           write_f(ins.dst, R_D0)

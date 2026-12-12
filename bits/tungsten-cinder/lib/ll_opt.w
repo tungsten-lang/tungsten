@@ -55,6 +55,7 @@ use ./opt_config
     return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
     if op == :intrinsic
       intr = @pred
+      return true if intr == "ctpop.i32" || intr == "bswap.i16" || intr == "bswap.i32" || intr == "bswap.i64"
       return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "cttz.i32" || intr == "ctlz.i32" || intr == "cttz.i8"
       return true if intr == "sqrt.f64" || intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64" || intr == "minimum.f64" || intr == "maximum.f64"
       return true if intr == "sqrt.f32" || intr == "fmuladd.f32" || intr == "fma.f32" || intr == "fabs.f32" || intr == "ceil.f32" || intr == "floor.f32" || intr == "trunc.f32" || intr == "round.f32" || intr == "roundeven.f32" || intr == "minimum.f32" || intr == "maximum.f32"
@@ -972,35 +973,34 @@ LL_IPA_SC = i64[4]
 # ---- Pass 2: Scalar `alloca` Store->Load Forwarding & Dead `alloca` SROA ----
 
 # Top-level iterative Braun et al. (CC 2013) entry resolver for `ll_pass_sroa` (avoids non-local `return` inside lambda!)
--> ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, created_phis, start_b)
+-> ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, start_b)
   return entry_memo[start_b] if entry_memo[start_b] != nil
-  chain = []
+  first = touched.size()
   cur = start_b
   res = nil
   while res == nil
     if entry_memo[cur] != nil
       res = entry_memo[cur]
     elsif cur == 0 || preds[cur].size() == 0
+      touched.push(cur)
       res = [LLOP_IMM, 0]
     elsif preds[cur].size() == 1
       p0 = preds[cur][0]
+      touched.push(cur)
       if last_store[p0] != nil
         res = last_store[p0]
       else
-        chain.push(cur)
         cur = p0
     else
       ph = LLInst.new(:phi, fn_ir.alloc_anon_val(aty), aty)
       ph.extra = []
       fn_ir.blocks[cur].phis.push(ph)
       res = [LLOP_VAL, ph.dst]
-      entry_memo[cur] = res
+      touched.push(cur)
       created_phis.push([cur, ph])
-  ci2 = 0
-  while ci2 < chain.size()
-    entry_memo[chain[ci2]] = res
-    ci2 += 1
-  entry_memo[start_b] = res
+  while first < touched.size()
+    entry_memo[touched[first]] = res
+    first += 1
   res
 
 # Iterative Braun et al. trivial-PHI removal: collapses any `phi [v, b1], [v, b2], ...` (ignoring self-refs) to `v`!
@@ -1110,6 +1110,7 @@ LL_IPA_SC = i64[4]
       if op == :alloca && ins.dst >= 0
         alloca_ty[ins.dst] = 0
       elsif op == :load
+        escaped[ins.v0] = true if ins.guarded_access?() && ins.k0 == LLOP_VAL
         if ins.k0 == LLOP_VAL && alloca_ty[ins.v0] != nil
           prev = alloca_ty[ins.v0]
           if prev == 0 || prev == ins.ty
@@ -1117,6 +1118,7 @@ LL_IPA_SC = i64[4]
           else
             escaped[ins.v0] = true
       elsif op == :store
+        escaped[ins.v1] = true if ins.guarded_access?() && ins.k1 == LLOP_VAL
         escaped[ins.v0] = true if ins.k0 == LLOP_VAL && alloca_ty[ins.v0] != nil
         if ins.k1 == LLOP_VAL && alloca_ty[ins.v1] != nil
           prev = alloca_ty[ins.v1]
@@ -1157,7 +1159,8 @@ LL_IPA_SC = i64[4]
     ki += 1
   return nil if promotable.size() == 0
 
-  # Step 1: Intra-block store->load and load->load forwarding on promotable `alloca`s
+  # Track surviving loads while forwarding within each block.
+  has_load = {}
   subst = {}
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -1177,6 +1180,7 @@ LL_IPA_SC = i64[4]
         if known != nil
           subst[ins.dst] = known
         else
+          has_load[ins.v0] = true
           cur_mem[ins.v0] = [LLOP_VAL, ins.dst]
           kept.push(ins)
       else
@@ -1187,18 +1191,7 @@ LL_IPA_SC = i64[4]
 
   ll_apply_subst_to_func(fn_ir, subst)
 
-  # Step 2: Eliminate any promotable `alloca` (and all stores to it) that now has ZERO loads!
-  has_load = {}
-  bi = 0
-  while bi < fn_ir.blocks.size()
-    blk = fn_ir.blocks[bi]
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      has_load[ins.v0] = true if ins.op == :load && ins.k0 == LLOP_VAL && promotable[ins.v0]
-      ii += 1
-    bi += 1
-
+  # Only slots with a surviving load need SSA construction.
   rem_allocas = []
   pks = promotable.keys
   ki = 0
@@ -1207,7 +1200,7 @@ LL_IPA_SC = i64[4]
     rem_allocas.push(aid) if has_load[aid] == true && alloca_ty[aid] != 0
     ki += 1
 
-  # Step 3: Multi-block SSA `mem2reg` (Braun et al., CC 2013) for remaining scalar `alloca`s!
+  # Promote remaining scalar slots to SSA across blocks (Braun et al., CC 2013).
   if rem_allocas.size() > 0 && fn_ir.blocks.size() > 1
     nb = fn_ir.blocks.size()
     reach = Array.new(nb, false)
@@ -1309,12 +1302,15 @@ LL_IPA_SC = i64[4]
       bi += 1
 
     subst2 = {}
-    promoted_done = {}
+    # Reuse the two block-indexed tables across slots. Store lists already
+    # identify the entries to reset. The resolver records its own writes.
+    last_store = Array.new(nb, nil)
+    entry_memo = Array.new(nb, nil)
+    touched = []
     ri = 0
     while ri < n_rem
       aid = rem_allocas[ri]
       aty = alloca_ty[aid]
-      last_store = Array.new(nb, nil)
       lst = st_lists[ri]
       if lst != nil
         li = 0
@@ -1322,7 +1318,6 @@ LL_IPA_SC = i64[4]
           last_store[lst[li]] = lst[li + 1]
           li += 2
 
-      entry_memo = Array.new(nb, nil)
       created_phis = []
 
       lst = ld_lists[ri]
@@ -1331,7 +1326,7 @@ LL_IPA_SC = i64[4]
         while li < lst.size()
           ld_dst = lst[li + 1]
           if ld_dst >= 0
-            subst2[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, created_phis, lst[li])
+            subst2[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, lst[li])
           li += 2
 
       qi = 0
@@ -1344,11 +1339,18 @@ LL_IPA_SC = i64[4]
         pi2 = 0
         while pi2 < ps.size()
           pr_b = ps[pi2]
-          pv = last_store[pr_b] != nil ? last_store[pr_b] : ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, created_phis, pr_b)
+          pv = last_store[pr_b] != nil ? last_store[pr_b] : ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, pr_b)
           ph.extra.push([pr_b, pv[0], pv[1]])
           pi2 += 1
 
-      promoted_done[aid] = true
+      while touched.size() > 0
+        entry_memo[touched.pop()] = nil
+      lst = st_lists[ri]
+      if lst != nil
+        li = 0
+        while li < lst.size()
+          last_store[lst[li]] = nil
+          li += 2
       has_load[aid] = false
       ri += 1
 
@@ -1929,6 +1931,8 @@ LL_IPA_SC = i64[4]
       op = ins.op
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = nil
+      elsif (op == :load || op == :store) && ins.guarded_access?()
+        mem_tbl = nil
       elsif op == :store
         mem_tbl = nil
         if ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k1 == LLOP_VAL || ins.k1 == LLOP_SYM)
@@ -2058,10 +2062,10 @@ LL_IPA_SC = i64[4]
       if raw_to_obj[ins.dst] != nil || gep_to_field[ins.dst] != nil
         nil
       elsif op == :load && ins.k0 == LLOP_VAL && gep_to_field[ins.v0] != nil
-        escaped_obj[gep_to_field[ins.v0][0]] = true if ins.ty != LLTY_I64
+        escaped_obj[gep_to_field[ins.v0][0]] = true if ins.ty != LLTY_I64 || ins.guarded_access?()
       elsif op == :store && ins.k1 == LLOP_VAL && gep_to_field[ins.v1] != nil
         mark_esc_op.call(ins.k0, ins.v0)
-        escaped_obj[gep_to_field[ins.v1][0]] = true if ins.ty != LLTY_I64
+        escaped_obj[gep_to_field[ins.v1][0]] = true if ins.ty != LLTY_I64 || ins.guarded_access?()
       elsif op == :call && ins.k0 == LLOP_SYM && recyc_sid != nil && ins.v0 == recyc_sid && ins.dst < 0 && ins.extra != nil && ins.extra.size() == 1 && ins.extra[0][1] == LLOP_VAL && obj_alloc_site[ins.extra[0][2]] != nil
         nil
       else
@@ -2366,11 +2370,17 @@ LL_IPA_SC = i64[4]
     if arr_vals.size() > 0
       lb = 0
       while lb < nb
+        break if arr_vals.size() == 0
         if in_l[lb]
           lblk = fn_ir.blocks[lb]
           lii = 0
           while lii < lblk.insts.size()
             lins = lblk.insts[lii]
+            # An array header can be published by another thread. Do not
+            # move its read before an acquire or a synchronization barrier.
+            if lins.ordering == :acquire || lins.ordering == :seq_cst || lins.op == :fence || lins.op == :atomicrmw || lins.op == :cmpxchg
+              arr_vals = {}
+              break
             if lins.op == :call || lins.op == :call_asm
               cargs = lins.op == :call ? lins.extra : lins.extra[1]
               if cargs != nil
@@ -2399,7 +2409,7 @@ LL_IPA_SC = i64[4]
             ins = lblk.insts[lii]
             op = ins.op
             safe_op = (op == :gep || op == :icmp || op == :select || op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr || op == :zext || op == :sext || op == :trunc) && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64
-            can_hoist_load = (op == :load && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
+            can_hoist_load = (op == :load && !ins.guarded_access?() && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
             if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
               def_blk[ins.dst] = pre
               if op == :and && ins.k0 == LLOP_VAL && arr_vals[ins.v0] == true && ins.k1 == LLOP_IMM && ins.v1 == 140737488355312

@@ -894,22 +894,28 @@ LLSYM_TLS      = 4
     id
 
 + LLInst
-  rw :op, :dst, :ty, :ty2, :pred
+  rw :op, :dst, :ty, :ty2, :pred, :ordering
   rw :k0, :v0, :k1, :v1, :k2, :v2
   rw :extra   # nil, or call args [[ty_tag, op_kind, op_val], ...], or GEP steps, or switch cases, or phi pairs, or inline_asm
 
   -> new(@op, @dst = -1, @ty = 64)
     @ty2 = 64
     @pred = nil
+    @ordering = nil
     @k0 = 0; @v0 = 0
     @k1 = 0; @v1 = 0
     @k2 = 0; @v2 = 0
     @extra = nil
 
+  # A volatile or atomic load/store must survive forwarding and promotion.
+  -> guarded_access?
+    @ordering != nil || @pred == "volatile"
+
   -> clone
     cp = LLInst.new(@op, @dst, @ty)
     cp.ty2 = @ty2
     cp.pred = @pred
+    cp.ordering = @ordering
     cp.k0 = @k0; cp.v0 = @v0
     cp.k1 = @k1; cp.v1 = @v1
     cp.k2 = @k2; cp.v2 = @v2
@@ -1701,9 +1707,30 @@ LLSYM_TLS      = 4
     k += 1
   slot_off + 2
 
+# Ordering is independent of volatility. Treat narrower synchronization
+# scopes conservatively as system scope.
+-> ll_access_ordering(s, is_load)
+  t = s.strip()
+  return :seq_cst if t.ends_with?(" seq_cst")
+  return :acquire if is_load && t.ends_with?(" acquire")
+  return :release if !is_load && t.ends_with?(" release")
+  return :monotonic if t.ends_with?(" monotonic")
+  return :unordered if t.ends_with?(" unordered")
+  raise "Cinder: invalid atomic ordering in " + t
+
+-> ll_atomic_bits(ty)
+  return 64 if ty == LLTY_PTR || ty == LLTY_F64
+  return 32 if ty == LLTY_F32
+  return ty if ty == LLTY_I8 || ty == LLTY_I16 || ty == LLTY_I32 || ty == LLTY_I64
+  raise "Cinder: unsupported atomic type " + ty.to_s()
+
+# These are compiler hints. No runtime instructions or result are required.
+-> ll_hint_intrinsic?(intr)
+  intr.starts_with?("lifetime.start.") || intr.starts_with?("lifetime.end.") || intr.starts_with?("dbg.") || intr.starts_with?("prefetch.") || intr == "assume" || intr == "experimental.noalias.scope.decl"
+
 -> ll_strip_mem_ordering(s)
   t = s.strip()
-  ords = [" seq_cst", " acq_rel", " acquire", " release", " monotonic", " unordered"]
+  ords = [" syncscope(", " seq_cst", " acq_rel", " acquire", " release", " monotonic", " unordered"]
   oi = 0
   while oi < ords.size()
     idx = t.index(ords[oi])
@@ -2007,7 +2034,7 @@ LLSYM_TLS      = 4
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
   r_vinfo = ll_parse_vec_type(c_ret_s)
-  return nil if r_vinfo == nil
+  raise "Cinder: unsupported vector intrinsic llvm." + intr if r_vinfo == nil
   cnt = r_vinfo[0]; ety = r_vinfo[1]
   dot_v = intr.index(".v")
   base_nm = dot_v != nil ? intr.slice(0, dot_v) : intr
@@ -2982,11 +3009,16 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       ins.v0 = off
       cur_blk.insts.push(ins)
     elsif op_str == "load"
-      rest = rest.slice(7, rest.size() - 7).strip() if rest.starts_with?("atomic ")
-      rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("volatile ")
+      atomic_load = rest.starts_with?("atomic ")
+      rest = rest.slice(7, rest.size() - 7).strip() if atomic_load
+      # The emitter marks locals that survive a longjmp. Keep the qualifier
+      # on the access so inlining and scalar replacement see it too.
+      volatile_load = rest.starts_with?("volatile ")
+      rest = rest.slice(9, rest.size() - 9).strip() if volatile_load
       parts = ll_split_top_commas(rest)
       p1_s = ll_strip_mem_ordering(parts[1])
       pop = ll_parse_typed_operand(fn_ir, mod_info, p1_s)
+      raise "Cinder: unsupported atomic vector load" if atomic_load && parts[0].strip().starts_with?("<")
       vinfo_ld = scalarize_vecs ? ll_parse_vec_type(parts[0]) : nil
       if vinfo_ld != nil
         cnt = vinfo_ld[0]; ety = vinfo_ld[1]; esz = vinfo_ld[2]
@@ -3011,15 +3043,22 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         l_ty = ll_type_tag(parts[0])
         fn_ir.val_tys[dst_id] = l_ty
         ins = LLInst.new(:load, dst_id, l_ty)
+        ins.pred = "volatile" if volatile_load
+        if atomic_load
+          ll_atomic_bits(ins.ty)
+          ins.ordering = ll_access_ordering(parts[1], true)
         ins.k0 = pop[1]; ins.v0 = pop[2]
         cur_blk.insts.push(ins)
     elsif op_str == "store"
-      rest = rest.slice(7, rest.size() - 7).strip() if rest.starts_with?("atomic ")
-      rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("volatile ")
+      atomic_store = rest.starts_with?("atomic ")
+      rest = rest.slice(7, rest.size() - 7).strip() if atomic_store
+      volatile_store = rest.starts_with?("volatile ")
+      rest = rest.slice(9, rest.size() - 9).strip() if volatile_store
       parts = ll_split_top_commas(rest)
       p0_s = parts[0].strip()
       p1_s = ll_strip_mem_ordering(parts[1])
       pop = ll_parse_typed_operand(fn_ir, mod_info, p1_s)
+      raise "Cinder: unsupported atomic vector store" if atomic_store && p0_s.starts_with?("<")
       va_st = scalarize_vecs ? ll_split_vec_typed_arg(p0_s) : nil
       zi_idx = (p0_s.starts_with?("\[") || p0_s.starts_with?("{") || p0_s.starts_with?("%")) ? p0_s.index(" zeroinitializer") : nil
       if va_st != nil
@@ -3049,6 +3088,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       else
         vop = ll_parse_typed_operand(fn_ir, mod_info, p0_s)
         ins = LLInst.new(:store, -1, vop[0])
+        ins.pred = "volatile" if volatile_store
+        if atomic_store
+          ll_atomic_bits(ins.ty)
+          ins.ordering = ll_access_ordering(parts[1], false)
         ins.k0 = vop[1]; ins.v0 = vop[2]
         ins.k1 = pop[1]; ins.v1 = pop[2]
         cur_blk.insts.push(ins)
@@ -3056,11 +3099,15 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("volatile ")
       sp_a = rest.index(" ")
       rmw_op = rest.slice(0, sp_a).strip()
+      if !(rmw_op in ("xchg" "add" "sub" "and" "or" "xor"))
+        raise "Cinder: unsupported atomicrmw " + rmw_op
       rem_a = rest.slice(sp_a + 1, rest.size() - sp_a - 1).strip()
       parts = ll_split_top_commas(rem_a)
       pop = ll_parse_typed_operand(fn_ir, mod_info, parts[0])
       vop = ll_parse_typed_operand(fn_ir, mod_info, ll_strip_mem_ordering(parts[1]))
       aty = vop[0]
+      ll_atomic_bits(aty)
+      raise "Cinder: unsupported floating-point atomicrmw" if aty < 0
       fn_ir.val_tys[dst_id] = aty if dst_id >= 0
       ins = LLInst.new(:atomicrmw, dst_id, aty)
       ins.pred = rmw_op
@@ -3075,6 +3122,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       eop = ll_parse_typed_operand(fn_ir, mod_info, parts[1])
       nop = ll_parse_typed_operand(fn_ir, mod_info, ll_strip_mem_ordering(parts[2]))
       aty = eop[0]
+      ll_atomic_bits(aty)
       fn_ir.val_tys[dst_id] = LLTY_OV64 if dst_id >= 0
       ins = LLInst.new(:cmpxchg, dst_id, LLTY_OV64)
       ins.ty2 = aty

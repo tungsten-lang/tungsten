@@ -337,6 +337,7 @@ namespace :spec do
   desc "Run every tracked bit spec, with specialized Wassat/Wrat execution"
   task :bits do
     run_command "bash", File.join(ROOT, "scripts/test-bit-specs.sh")
+    run_command "bash", File.join(ROOT, "scripts/test-cinder.sh")
   end
 end
 

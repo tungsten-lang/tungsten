@@ -1984,3 +1984,107 @@ describe "Cinder FP8 typed arrays (FEAT_FP8 lowering)" ->
           expect(hw_out.size() > 0).to eq(true)
           expect(hw_out).to eq(sw_out)
     system("rm -rf '" + dir + "'")
+
+describe "Cinder module-local JIT calls" ->
+  it "resolves forward calls against the current module and keeps earlier callers intact" ->
+    src = <<~WIRE
+      function local_caller(x:i64) -> i64
+        __entry:
+          %v = call_direct_i64 @local_later %x
+          ret_i64 %v
+
+      function local_later(y:i64) -> i64 noinline
+        __entry:
+          %delta = const_i64 DELTA
+          %r = add_i64 %y %delta
+          ret_i64 %r
+    WIRE
+    callers = []
+    [10, 20].each ->(n)
+      m = wire_parse_text(src.gsub("DELTA", n.to_s()))
+      m.functions.each ->(f) f.abi = :wvalue_ret_i64
+      result = wire_compile_module_opt(m, CinderOptConfig.new(2))
+      fp = result["local_caller"][0]
+      expect(fp != 0).to eq(true)
+      expect(cinder_raw_call1(fp, 5)).to eq(5 + n)
+      callers.push(fp)
+    expect(cinder_raw_call1(callers[0], 5)).to eq(15)
+
+    # An unresolved external in a replacement leaves the previous module live.
+    broken = wire_parse_text(src.gsub("DELTA", "30").gsub("@local_later", "@missing_cinder_spec_func"))
+    broken.functions.each ->(f) f.abi = :wvalue_ret_i64
+    failed = wire_compile_module_opt(broken, CinderOptConfig.new(0))
+    expect(failed["local_caller"][0]).to eq(0)
+    expect(failed["local_later"][0]).to eq(0)
+    expect(wire_lookup_jit_sym("local_caller")).to eq(callers[1])
+
+  it "links mutually recursive functions in either direction" ->
+    m = wire_parse_text(<<~WIRE
+      function local_even(n:i64) -> i64 noinline
+        __entry:
+          %zero = const_i64 0
+          %one = const_i64 1
+          %done = icmp_i64 eq %n %zero
+          cond_br %done %base %step
+        base:
+          ret_i64 %one
+        step:
+          %next = sub_i64 %n %one
+          %result = call_direct_i64 @local_odd %next
+          ret_i64 %result
+
+      function local_odd(n:i64) -> i64 noinline
+        __entry:
+          %zero = const_i64 0
+          %one = const_i64 1
+          %done = icmp_i64 eq %n %zero
+          cond_br %done %base %step
+        base:
+          ret_i64 %zero
+        step:
+          %next = sub_i64 %n %one
+          %result = call_direct_i64 @local_even %next
+          ret_i64 %result
+    WIRE
+    )
+    m.functions.each ->(f) f.abi = :wvalue_ret_i64
+    result = wire_compile_module_opt(m, CinderOptConfig.new(2))
+    even = result["local_even"][0]
+    odd = result["local_odd"][0]
+    expect(even != 0 && odd != 0).to eq(true)
+    expect(cinder_raw_call1(even, 10)).to eq(1)
+    expect(cinder_raw_call1(odd, 10)).to eq(0)
+    expect(cinder_raw_call1(even, 7)).to eq(0)
+
+describe "Cinder ordered memory access" ->
+  it "preserves repeated acquire reads and ordered GEP accesses at all integer widths" ->
+    ir = <<~LLVM
+      define WIDTH @access(ptr %base, ptr %sink, WIDTH %v) {
+      entry:
+        %out = getelementptr WIDTH, ptr %sink, i64 1
+        store atomic WIDTH %v, ptr %out release, align ALIGN
+        %p = getelementptr WIDTH, ptr %base, i64 1
+        %a = load atomic WIDTH, ptr %p acquire, align ALIGN
+        %b = load atomic WIDTH, ptr %base acquire, align ALIGN
+        %c = load atomic WIDTH, ptr %base acquire, align ALIGN
+        %d = load atomic volatile WIDTH, ptr %base acquire, align ALIGN
+        %delta = sub WIDTH %b, %a
+        %diff = sub WIDTH %d, %c
+        %sum = add WIDTH %delta, %diff
+        ret WIDTH %sum
+      }
+    LLVM
+    ["i8", "i16", "i32", "i64"].each_with_index ->(ty, size)
+      src = ir.gsub("WIDTH", ty).gsub("ALIGN", (1 << size).to_s())
+      obj = cinder_compile_ll_a64(src, true, CinderOptConfig.new(2))
+      buf = obj.text
+      reads = 0
+      writes = 0
+      off = 0
+      while off + 4 <= buf.len
+        opcode = buf.read_u32_le(off) & 0xFFFFFC00
+        reads += 1 if opcode == (0x08DFFC00 | (size << 30))
+        writes += 1 if opcode == (0x089FFC00 | (size << 30))
+        off += 4
+      expect(reads).to eq(4)
+      expect(writes).to eq(1)

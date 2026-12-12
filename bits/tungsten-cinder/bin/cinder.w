@@ -193,15 +193,13 @@ if cmd == "run"
   tmp_bin = "/tmp/cinder_run_" + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
   if !cinder_compile_inputs(in_paths, tmp_bin, false, target_triple, verbose, opt_cfg, extra_link_args)
     exit 1
-  exec_cmd = cinder_shq(tmp_bin)
-  ri = 0
-  while ri < run_args.size()
-    exec_cmd = exec_cmd + " " + cinder_shq(run_args[ri])
-    ri += 1
-  ok = system(exec_cmd)
+  status = ccall("w_run_argv", [tmp_bin] + run_args)
   cinder_fast_unlink(tmp_bin)
   cinder_fast_unlink(tmp_bin + ".sidemap")
-  exit(ok ? 0 : 1)
+  if status < 0
+    ccall("w_eputs", "cinder: could not execute " + tmp_bin)
+    exit 1
+  exit(status >= 256 ? 128 + (status - 256) : status)
 
 if out_path == nil
   base = in_paths[0]

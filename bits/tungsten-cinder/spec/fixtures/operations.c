@@ -1,0 +1,89 @@
+/* Run Cinder-generated functions from independent threads and check the ABI. */
+#include <assert.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <unistd.h>
+
+extern uint64_t fetch_inc(uint64_t *);
+extern int try_replace(uint32_t *, uint32_t, uint32_t, uint32_t *);
+extern uint64_t replace64(uint64_t *, uint64_t, uint64_t);
+extern uint16_t exchange16(uint16_t *, uint16_t);
+extern uint8_t subtract8(uint8_t *, uint8_t);
+extern uint64_t toggle(uint64_t *, uint64_t);
+extern uint32_t set_bits(uint32_t *, uint32_t);
+extern uint32_t keep_bits(uint32_t *, uint32_t);
+extern void publish(uint32_t *, uint32_t);
+extern uint32_t receive(uint32_t *);
+extern uint32_t ready(uint32_t *);
+extern void put_float(float *, double);
+extern double get_float(float *);
+extern float compute(float, float);
+extern int32_t convert(int32_t);
+extern int32_t select_slots(int32_t);
+
+enum { THREADS = 4, ITERATIONS = 10000 };
+static uint64_t count, parity;
+static uint32_t replaced, message[2];
+
+static void *increment(void *arg) {
+    uint64_t sum = 0;
+    uint32_t expected = 0, seen;
+    for (int i = 0; i < ITERATIONS; i++) {
+        sum += fetch_inc(&count);
+        toggle(&parity, 1);
+        while (!try_replace(&replaced, expected, expected + 1, &seen)) {
+            assert(seen != expected);
+            expected = seen;
+        }
+        assert(seen == expected);
+        expected++;
+    }
+    *(uint64_t *)arg = sum;
+    return NULL;
+}
+
+static void *send_messages(void *unused) {
+    (void)unused;
+    for (uint32_t i = 1; i <= ITERATIONS; i++) {
+        while (ready(message)) {}
+        publish(message, i);
+    }
+    return NULL;
+}
+
+int main(void) {
+    alarm(30);  /* Bound retries if the generated loop stops making progress. */
+    pthread_t threads[THREADS];
+    uint64_t sums[THREADS], total = 0;
+    for (int i = 0; i < THREADS; i++)
+        assert(!pthread_create(&threads[i], NULL, increment, &sums[i]));
+    for (int i = 0; i < THREADS; i++) {
+        assert(!pthread_join(threads[i], NULL));
+        total += sums[i];
+    }
+    assert(count == THREADS * ITERATIONS && count == replaced);
+    assert(total == count * (count - 1) / 2 && parity == 0);
+    assert(replace64(&count, 0, 1) == THREADS * ITERATIONS);
+    assert(replace64(&count, THREADS * ITERATIONS, 42) == THREADS * ITERATIONS);
+    assert(count == 42 && toggle(&count, 3) == 42 && count == 41);
+    uint32_t word = 0xf0;
+    assert(set_bits(&word, 0x0f) == 0xf0 && keep_bits(&word, 0x55) == 0xff && word == 0x55);
+    uint16_t halves[] = {0xffff, 0xaaaa};
+    assert(exchange16(halves, 123) == 0xffff && halves[0] == 123 && halves[1] == 0xaaaa);
+    uint8_t bytes[] = {2, 99};
+    assert(subtract8(bytes, 3) == 2 && bytes[0] == 255 && bytes[1] == 99);
+
+    assert(!pthread_create(&threads[0], NULL, send_messages, NULL));
+    for (uint32_t i = 1; i <= ITERATIONS; i++)
+        assert(receive(message) == i);
+    assert(!pthread_join(threads[0], NULL));
+
+    float values[] = {71.0f, 0.0f, -23.0f};
+    put_float(&values[1], 1.1);
+    assert(values[0] == 71.0f && values[1] == 1.1f && values[2] == -23.0f);
+    assert(get_float(&values[1]) == (double)1.1f);
+    assert(compute(1.25f, 2.5f) == 2.8125f);
+    assert(convert(-16777217) == -16777216);
+    assert(select_slots(0) == 13 && select_slots(1) == 38);
+    return 0;
+}

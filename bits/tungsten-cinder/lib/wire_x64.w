@@ -174,7 +174,7 @@ use ./opt_config
   rw :wf, :tier, :opt_cfg, :wmod, :a, :blk_labels, :l_epi
   rw :slot_loc, :vreg_loc, :used_gprs, :spill_bytes, :frame_size, :has_calls, :const_i64
 
-  -> new(@wf, @tier = 2, @opt_cfg = nil, @wmod = nil)
+  -> new(@wf, @tier = 2, @opt_cfg = nil, @wmod = nil, @module_offsets = nil)
     @opt_cfg = cinder_opt_for_tier(@tier) if @opt_cfg == nil
     @a = CinderX64.new(512)
     @blk_labels = []
@@ -1230,11 +1230,14 @@ use ./opt_config
       a.bind(l_sel_t)
       write_f(ins.dst, X64_XMM6)
     elsif op == :call_c_f64 || op == :call_direct_i64
-      addr = wire_lookup_jit_sym(ins.sym)
-      addr = cinder_resolve_c_sym(ins.sym) if addr == 0
-      if addr == 0
-        a.failed = true
-        return false
+      local_call = @module_offsets != nil && @module_offsets[ins.sym] != nil
+      addr = 0
+      if !local_call
+        addr = wire_lookup_jit_sym(ins.sym)
+        addr = cinder_resolve_c_sym(ins.sym) if addr == 0
+        if addr == 0
+          a.failed = true
+          return false
       sysv_g = [X64_RDI, X64_RSI, X64_RDX, X64_RCX, X64_R8, X64_R9]
       gi = 0; fi = 0
       if ins.args != nil
@@ -1250,7 +1253,10 @@ use ./opt_config
             a.mov_rr(sysv_g[gi], vr) if vr != sysv_g[gi]
             gi += 1
           ai += 1
-      a.call_abs(X64_RAX, addr)
+      if local_call
+        a.call_sym(ins.sym)
+      else
+        a.call_abs(X64_RAX, addr)
       if ins.dst >= 0
         if op == :call_c_f64
           write_f(ins.dst, X64_XMM0)

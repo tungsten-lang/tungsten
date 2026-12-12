@@ -199,15 +199,23 @@ use ./ll_opt
     @a.store64(rs_hi, X64_RSP, off + 8)
     nil
 
-  -> load_op_f64(xd, kind, val)
+  # FP slots hold raw bits at the value's own width. The parser encodes
+  # float literals as doubles, so only immediates need narrowing here.
+  -> load_op_fp(xd, kind, val, ty = LLTY_F64)
     if kind == LLOP_VAL
       @a.movsd_load(xd, X64_RSP, slot_sp_off(val))
     else
       @a.mov_imm64(X64_R11, val)
       @a.movq_x_r(xd, X64_R11)
+      @a.cvtsd2ss_rr(xd, xd) if ty == LLTY_F32
     nil
 
-  -> store_val_f64(val_id, xs)
+  -> load_as_double(xd, kind, val, ty)
+    load_op_fp(xd, kind, val, ty)
+    @a.cvtss2sd_rr(xd, xd) if ty == LLTY_F32
+    nil
+
+  -> store_val_fp(val_id, xs)
     @a.movsd_store(xs, X64_RSP, slot_sp_off(val_id))
     nil
 
@@ -248,7 +256,7 @@ use ./ll_opt
           @a.store64(X64_RAX, X64_RSP, stage_base + pi * 16)
           @a.store64(X64_RDX, X64_RSP, stage_base + pi * 16 + 8)
         elsif ph.ty == LLTY_F64 || ph.ty == LLTY_F32
-          load_op_f64(X64_XMM0, pk, pv)
+          load_op_fp(X64_XMM0, pk, pv, ph.ty)
           @a.movsd_store(X64_XMM0, X64_RSP, stage_base + pi * 16)
         else
           load_op64(X64_RAX, pk, pv, ph.ty)
@@ -263,7 +271,7 @@ use ./ll_opt
           store_val128(ph.dst, X64_RAX, X64_RDX)
         elsif ph.ty == LLTY_F64 || ph.ty == LLTY_F32
           @a.movsd_load(X64_XMM0, X64_RSP, stage_base + pi * 16)
-          store_val_f64(ph.dst, X64_XMM0)
+          store_val_fp(ph.dst, X64_XMM0)
         else
           @a.load64(X64_RAX, X64_RSP, stage_base + pi * 16)
           store_val64(ph.dst, X64_RAX)
@@ -291,11 +299,11 @@ use ./ll_opt
       pty = @fn_ir.param_tys[pi]
       if pty == LLTY_F64 || pty == LLTY_F32
         if fi < 8
-          store_val_f64(pi, fi)
+          store_val_fp(pi, fi)
           fi += 1
         else
           a.movsd_load(X64_XMM7, X64_RBP, 16 + st_idx * 8)
-          store_val_f64(pi, X64_XMM7)
+          store_val_fp(pi, X64_XMM7)
           st_idx += 1
       else
         if gi < 6
@@ -388,6 +396,51 @@ use ./ll_opt
     a.bind(l_done)
     nil
 
+  -> emit_atomic(ins)
+    a = @a
+    load_op64(X64_RDI, ins.k0, ins.v0, LLTY_PTR)
+    if ins.op == :cmpxchg
+      bits = ll_atomic_bits(ins.ty2)
+      load_op64(X64_RAX, ins.k1, ins.v1, ins.ty2)
+      load_op64(X64_RDX, ins.k2, ins.v2, ins.ty2)
+      a.atomic_mem(:cmpxchg, X64_RDX, X64_RDI, bits)
+      a.setcc_zext(XCC_E, X64_RCX)
+    else
+      bits = ll_atomic_bits(ins.ty)
+      op = ins.pred
+      if op == "xchg" || op == "add" || op == "sub"
+        load_op64(X64_RAX, ins.k1, ins.v1, ins.ty)
+        a.neg_r(X64_RAX) if op == "sub"
+        a.atomic_mem(op == "xchg" ? :xchg : :xadd, X64_RAX, X64_RDI, bits)
+      else
+        # CMPXCHG leaves the observed value in the accumulator on failure.
+        load_op64(X64_RCX, ins.k1, ins.v1, ins.ty)
+        if bits == 8
+          a.load8_zext(X64_RAX, X64_RDI)
+        elsif bits == 16
+          a.load16_zext(X64_RAX, X64_RDI)
+        elsif bits == 32
+          a.load32_zext(X64_RAX, X64_RDI)
+        else
+          a.load64(X64_RAX, X64_RDI)
+        retry_lbl = a.new_label()
+        a.bind(retry_lbl)
+        a.mov_rr(X64_RDX, X64_RAX)
+        a.and_rr(X64_RDX, X64_RCX) if op == "and"
+        a.or_rr(X64_RDX, X64_RCX) if op == "or"
+        a.xor_rr(X64_RDX, X64_RCX) if op == "xor"
+        a.atomic_mem(:cmpxchg, X64_RDX, X64_RDI, bits)
+        a.jcc(XCC_NE, retry_lbl)
+    return nil if ins.dst < 0
+    a.movzx_8_64(X64_RAX, X64_RAX) if bits == 8
+    a.movzx_16_64(X64_RAX, X64_RAX) if bits == 16
+    a.mov_rr32(X64_RAX, X64_RAX) if bits == 32
+    if ins.op == :cmpxchg
+      store_val128(ins.dst, X64_RAX, X64_RCX)
+    else
+      store_val64(ins.dst, X64_RAX)
+    nil
+
   -> emit_block(bid, blk)
     a = @a
     insts = blk.insts
@@ -403,8 +456,8 @@ use ./ll_opt
           load_op128(X64_RAX, X64_RDX, ins.k0, ins.v0)
           store_val128(ins.dst, X64_RAX, X64_RDX)
         elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32
-          load_op_f64(X64_XMM0, ins.k0, ins.v0)
-          store_val_f64(ins.dst, X64_XMM0)
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty)
+          store_val_fp(ins.dst, X64_XMM0)
         else
           load_op64(X64_RAX, ins.k0, ins.v0, ins.ty)
           store_val64(ins.dst, X64_RAX)
@@ -431,9 +484,12 @@ use ./ll_opt
         elsif ty == LLTY_I8 || ty == LLTY_I1
           a.load8_zext(X64_RAX, X64_RCX, 0)
           store_val64(ins.dst, X64_RAX)
+        elsif ty == LLTY_F32
+          a.movss_load(X64_XMM0, X64_RCX)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif ty == LLTY_F64
           a.movsd_load(X64_XMM0, X64_RCX, 0)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif ty == LLTY_V2I64 && @do_simd
           a.movups_load(X64_XMM0, X64_RCX, 0)
           a.movups_store(X64_XMM0, X64_RSP, slot_sp_off(ins.dst))
@@ -441,10 +497,21 @@ use ./ll_opt
           a.load64(X64_RAX, X64_RCX, 0)
           a.load64(X64_RDX, X64_RCX, 8)
           store_val128(ins.dst, X64_RAX, X64_RDX)
+        else
+          raise "Cinder x86_64: unsupported load type " + ty.to_s()
       elsif op == :store
         load_op64(X64_RCX, ins.k1, ins.v1, LLTY_PTR)
         ty = ins.ty
-        if ty == LLTY_I64 || ty == LLTY_PTR
+        # TSO supplies acquire/release for natural-width accesses. SC stores
+        # additionally need StoreLoad ordering, provided by memory XCHG.
+        if ins.ordering == :seq_cst
+          if ty == LLTY_F32 || ty == LLTY_F64
+            load_op_fp(X64_XMM0, ins.k0, ins.v0, ty)
+            a.movq_r_x(X64_RAX, X64_XMM0)
+          else
+            load_op64(X64_RAX, ins.k0, ins.v0, ty)
+          a.atomic_mem(:xchg, X64_RAX, X64_RCX, ll_atomic_bits(ty))
+        elsif ty == LLTY_I64 || ty == LLTY_PTR
           load_op64(X64_RAX, ins.k0, ins.v0, ty)
           a.store64(X64_RAX, X64_RCX, 0)
         elsif ty == LLTY_I32
@@ -456,8 +523,11 @@ use ./ll_opt
         elsif ty == LLTY_I8 || ty == LLTY_I1
           load_op64(X64_RAX, ins.k0, ins.v0, ty)
           a.store8(X64_RAX, X64_RCX, 0)
+        elsif ty == LLTY_F32
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, ty)
+          a.movss_store(X64_XMM0, X64_RCX)
         elsif ty == LLTY_F64
-          load_op_f64(X64_XMM0, ins.k0, ins.v0)
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty)
           a.movsd_store(X64_XMM0, X64_RCX, 0)
         elsif ty == LLTY_V2I64 && @do_simd && ins.k0 == LLOP_VAL
           a.movups_load(X64_XMM0, X64_RSP, slot_sp_off(ins.v0))
@@ -466,6 +536,8 @@ use ./ll_opt
           load_op128(X64_RAX, X64_RDX, ins.k0, ins.v0)
           a.store64(X64_RAX, X64_RCX, 0)
           a.store64(X64_RDX, X64_RCX, 8)
+        else
+          raise "Cinder x86_64: unsupported store type " + ty.to_s()
       elsif op == :gep
         if ins.k0 == LLOP_SYM && x64_fits_i32?(ins.v1)
           load_sym_addr(X64_RAX, ins.v0, ins.v1)
@@ -679,20 +751,26 @@ use ./ll_opt
             a.movzx_8_64(X64_RAX, X64_RAX)   if ty == LLTY_I8
             a.movzx_16_64(X64_RAX, X64_RAX)  if ty == LLTY_I16
           store_val64(ins.dst, X64_RAX)
-      elsif op == :fadd || op == :fsub || op == :fmul || op == :fdiv
-        load_op_f64(X64_XMM0, ins.k0, ins.v0)
-        load_op_f64(X64_XMM1, ins.k1, ins.v1)
-        a.addsd_rr(X64_XMM0, X64_XMM1) if op == :fadd
-        a.subsd_rr(X64_XMM0, X64_XMM1) if op == :fsub
-        a.mulsd_rr(X64_XMM0, X64_XMM1) if op == :fmul
-        a.divsd_rr(X64_XMM0, X64_XMM1) if op == :fdiv
-        store_val_f64(ins.dst, X64_XMM0)
-      elsif op == :frem
-        load_op_f64(X64_XMM0, ins.k0, ins.v0)
-        load_op_f64(X64_XMM1, ins.k1, ins.v1)
-        @mod_info.intern_sym("fmod", LLSYM_EXT_FN)
-        a.call_sym("fmod")
-        store_val_f64(ins.dst, X64_XMM0)
+      elsif op == :fadd || op == :fsub || op == :fmul || op == :fdiv || op == :frem
+        load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty)
+        load_op_fp(X64_XMM1, ins.k1, ins.v1, ins.ty)
+        if op == :frem
+          fn = ins.ty == LLTY_F32 ? "fmodf" : "fmod"
+          @mod_info.intern_sym(fn, LLSYM_EXT_FN)
+          a.call_sym(fn)
+        elsif ins.ty == LLTY_F32
+          a.addss_rr(X64_XMM0, X64_XMM1) if op == :fadd
+          a.subss_rr(X64_XMM0, X64_XMM1) if op == :fsub
+          a.mulss_rr(X64_XMM0, X64_XMM1) if op == :fmul
+          a.divss_rr(X64_XMM0, X64_XMM1) if op == :fdiv
+        elsif ins.ty == LLTY_F64
+          a.addsd_rr(X64_XMM0, X64_XMM1) if op == :fadd
+          a.subsd_rr(X64_XMM0, X64_XMM1) if op == :fsub
+          a.mulsd_rr(X64_XMM0, X64_XMM1) if op == :fmul
+          a.divsd_rr(X64_XMM0, X64_XMM1) if op == :fdiv
+        else
+          raise "Cinder x86_64: unsupported arithmetic type " + ins.ty.to_s()
+        store_val_fp(ins.dst, X64_XMM0)
       elsif op == :icmp
         ty = ins.ty
         if ty == LLTY_I128
@@ -756,42 +834,55 @@ use ./ll_opt
             a.setcc_zext(cc, X64_RAX)
             store_val64(ins.dst, X64_RAX)
       elsif op == :fcmp
-        load_op_f64(X64_XMM0, ins.k0, ins.v0)
-        load_op_f64(X64_XMM1, ins.k1, ins.v1)
+        load_as_double(X64_XMM0, ins.k0, ins.v0, ins.ty)
+        load_as_double(X64_XMM1, ins.k1, ins.v1, ins.ty)
         p = ins.pred
-        if p == :olt
-          a.ucomisd_rr(X64_XMM1, X64_XMM0); a.setcc_zext(XCC_A, X64_RAX)
-        elsif p == :ole
-          a.ucomisd_rr(X64_XMM1, X64_XMM0); a.setcc_zext(XCC_AE, X64_RAX)
-        elsif p == :ogt
-          a.ucomisd_rr(X64_XMM0, X64_XMM1); a.setcc_zext(XCC_A, X64_RAX)
-        elsif p == :oge
-          a.ucomisd_rr(X64_XMM0, X64_XMM1); a.setcc_zext(XCC_AE, X64_RAX)
-        elsif p == :oeq
-          a.ucomisd_rr(X64_XMM0, X64_XMM1)
-          a.setcc_zext(XCC_E, X64_RAX); a.setcc_zext(XCC_NP, X64_RCX); a.and_rr(X64_RAX, X64_RCX)
-        elsif p == :one
-          a.ucomisd_rr(X64_XMM0, X64_XMM1)
-          a.setcc_zext(XCC_NE, X64_RAX); a.setcc_zext(XCC_NP, X64_RCX); a.and_rr(X64_RAX, X64_RCX)
-        elsif p == :ord
-          a.ucomisd_rr(X64_XMM0, X64_XMM1); a.setcc_zext(XCC_NP, X64_RAX)
-        elsif p == :uno
-          a.ucomisd_rr(X64_XMM0, X64_XMM1); a.setcc_zext(XCC_P, X64_RAX)
+        # Unordered sets ZF, CF and PF. Reverse operands to use the predicates
+        # that include or exclude unordered without a second comparison.
+        if p == :olt || p == :ole || p == :ugt || p == :uge
+          a.ucomisd_rr(X64_XMM1, X64_XMM0)
         else
           a.ucomisd_rr(X64_XMM0, X64_XMM1)
-          a.setcc_zext(XCC_NE, X64_RAX); a.setcc_zext(XCC_P, X64_RCX); a.or_rr(X64_RAX, X64_RCX)
+        if p == :olt || p == :ogt
+          a.setcc_zext(XCC_A, X64_RAX)
+        elsif p == :ole || p == :oge
+          a.setcc_zext(XCC_AE, X64_RAX)
+        elsif p == :ult || p == :ugt
+          a.setcc_zext(XCC_B, X64_RAX)
+        elsif p == :ule || p == :uge
+          a.setcc_zext(XCC_BE, X64_RAX)
+        elsif p == :oeq
+          a.setcc_zext(XCC_E, X64_RAX)
+          a.setcc_zext(XCC_NP, X64_RCX)
+          a.and_rr(X64_RAX, X64_RCX)
+        elsif p == :une
+          a.setcc_zext(XCC_NE, X64_RAX)
+          a.setcc_zext(XCC_P, X64_RCX)
+          a.or_rr(X64_RAX, X64_RCX)
+        elsif p == :ueq
+          a.setcc_zext(XCC_E, X64_RAX)
+        elsif p == :one
+          a.setcc_zext(XCC_NE, X64_RAX)
+        elsif p == :ord
+          a.setcc_zext(XCC_NP, X64_RAX)
+        elsif p == :uno
+          a.setcc_zext(XCC_P, X64_RAX)
+        elsif p == :true || p == :false
+          a.mov_imm64(X64_RAX, p == :true ? 1 : 0)
+        else
+          raise "Cinder x86_64: unsupported fcmp " + p.to_s()
         store_val64(ins.dst, X64_RAX)
       elsif op == :select
         load_op64(X64_RDX, ins.k0, ins.v0, LLTY_I1)
         if ins.ty == LLTY_F64 || ins.ty == LLTY_F32
-          load_op_f64(X64_XMM0, ins.k1, ins.v1)
-          load_op_f64(X64_XMM1, ins.k2, ins.v2)
+          load_op_fp(X64_XMM0, ins.k1, ins.v1, ins.ty)
+          load_op_fp(X64_XMM1, ins.k2, ins.v2, ins.ty)
           l_st = a.new_label()
           a.cmp_ri(X64_RDX, 0)
           a.jcc(XCC_NE, l_st)
           a.movsd_rr(X64_XMM0, X64_XMM1)
           a.bind(l_st)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         else
           load_op64(X64_RAX, ins.k1, ins.v1, ins.ty)
           load_op64(X64_RCX, ins.k2, ins.v2, ins.ty)
@@ -869,49 +960,67 @@ use ./ll_opt
       elsif op == :inttoptr || op == :ptrtoint
         load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)
         store_val64(ins.dst, X64_RAX)
+      elsif op == :fptrunc || op == :fpext
+        load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty2)
+        if ins.ty2 == LLTY_F64 && ins.ty == LLTY_F32
+          a.cvtsd2ss_rr(X64_XMM0, X64_XMM0)
+        elsif ins.ty2 == LLTY_F32 && ins.ty == LLTY_F64
+          a.cvtss2sd_rr(X64_XMM0, X64_XMM0)
+        else
+          raise "Cinder x86_64: unsupported " + op.to_s() + " from " + ins.ty2.to_s() + " to " + ins.ty.to_s()
+        store_val_fp(ins.dst, X64_XMM0)
       elsif op == :bitcast
-        if ins.ty == LLTY_F64 && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_PTR)
+        if ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32
+          load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I32)
+          a.movd_x_r(X64_XMM0, X64_RAX)
+          store_val_fp(ins.dst, X64_XMM0)
+        elsif ins.ty == LLTY_I32 && ins.ty2 == LLTY_F32
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, LLTY_F32)
+          a.movd_r_x(X64_RAX, X64_XMM0)
+          store_val64(ins.dst, X64_RAX)
+        elsif ins.ty == LLTY_F64 && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_PTR)
           load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)
           a.movq_x_r(X64_XMM0, X64_RAX)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif (ins.ty == LLTY_I64 || ins.ty == LLTY_PTR) && ins.ty2 == LLTY_F64
-          load_op_f64(X64_XMM0, ins.k0, ins.v0)
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty2)
           a.movq_r_x(X64_RAX, X64_XMM0)
           store_val64(ins.dst, X64_RAX)
         else
           load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)
           store_val64(ins.dst, X64_RAX)
-      elsif op == :sitofp
+      elsif op == :sitofp || op == :uitofp
         load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-        ins.ty2 == LLTY_I32 ? a.cvtsi2sd_x_r32(X64_XMM0, X64_RAX) : a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
-        store_val_f64(ins.dst, X64_XMM0)
-      elsif op == :uitofp
-        load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-        if ins.ty2 == LLTY_I32
-          a.mov_rr32(X64_RAX, X64_RAX)
-          a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
-        else
-          l_hi = a.new_label(); l_ud = a.new_label()
+        single = ins.ty == LLTY_F32
+        if ins.ty2 < 64
+          shift = 64 - ins.ty2
+          a.shl_ri(X64_RAX, shift)
+          op == :sitofp ? a.sar_ri(X64_RAX, shift) : a.shr_ri(X64_RAX, shift)
+        if op == :uitofp && ins.ty2 == LLTY_I64
+          # Halve with a sticky bit, convert directly at the requested precision,
+          # and double the result when the high bit was set.
+          l_low = a.new_label()
+          l_done = a.new_label()
           a.test_rr(X64_RAX, X64_RAX)
-          a.jcc(XCC_S, l_hi)
-          a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
-          a.jmp(l_ud)
-          a.bind(l_hi)
+          a.jcc(XCC_NS, l_low)
           a.mov_rr(X64_RCX, X64_RAX)
           a.shr_ri(X64_RAX, 1)
           a.and_ri(X64_RCX, 1)
           a.or_rr(X64_RAX, X64_RCX)
-          a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
-          a.addsd_rr(X64_XMM0, X64_XMM0)
-          a.bind(l_ud)
-        store_val_f64(ins.dst, X64_XMM0)
+          single ? a.cvtsi2ss_x_r64(X64_XMM0, X64_RAX) : a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
+          single ? a.addss_rr(X64_XMM0, X64_XMM0) : a.addsd_rr(X64_XMM0, X64_XMM0)
+          a.jmp(l_done)
+          a.bind(l_low)
+        single ? a.cvtsi2ss_x_r64(X64_XMM0, X64_RAX) : a.cvtsi2sd_x_r64(X64_XMM0, X64_RAX)
+        a.bind(l_done) if op == :uitofp && ins.ty2 == LLTY_I64
+        store_val_fp(ins.dst, X64_XMM0)
       elsif op == :fptosi
-        load_op_f64(X64_XMM0, ins.k0, ins.v0)
+        load_as_double(X64_XMM0, ins.k0, ins.v0, ins.ty2)
         ins.ty == LLTY_I32 ? a.cvttsd2si_r32_x(X64_RAX, X64_XMM0) : a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
         store_val64(ins.dst, X64_RAX)
       elsif op == :fptoui
         # Handle unsigned 64-bit doubles >= 2^63 cleanly!
-        load_op_f64(X64_XMM0, ins.k0, ins.v0)
+        load_as_double(X64_XMM0, ins.k0, ins.v0, ins.ty2)
         if ins.ty == LLTY_I32
           a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
           a.mov_rr32(X64_RAX, X64_RAX)
@@ -939,110 +1048,72 @@ use ./ll_opt
         a.load64(X64_RAX, X64_RSP, off)
         store_val64(ins.dst, X64_RAX)
       elsif op == :fence
-        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
-      elsif op == :atomicrmw
-        load_op64(X64_RDI, ins.k0, ins.v0, LLTY_PTR)
-        load_op64(X64_RCX, ins.k1, ins.v1, ins.ty)
-        aty = ins.ty
-        if aty == LLTY_I8
-          a.load8_z(X64_RAX, X64_RDI, 0)
-        elsif aty == LLTY_I16
-          a.load16_z(X64_RAX, X64_RDI, 0)
-        elsif aty == LLTY_I32
-          a.load32_z(X64_RAX, X64_RDI, 0)
-        else
-          a.load64(X64_RAX, X64_RDI, 0)
-        a.mov_rr(X64_RDX, X64_RAX)
-        rmw_op = ins.pred
-        if rmw_op == "xchg"
-          a.mov_rr(X64_RDX, X64_RCX)
-        elsif rmw_op == "add"
-          a.add_rr(X64_RDX, X64_RCX)
-        elsif rmw_op == "sub"
-          a.sub_rr(X64_RDX, X64_RCX)
-        elsif rmw_op == "and"
-          a.and_rr(X64_RDX, X64_RCX)
-        elsif rmw_op == "or"
-          a.or_rr(X64_RDX, X64_RCX)
-        elsif rmw_op == "xor"
-          a.xor_rr(X64_RDX, X64_RCX)
-        if aty == LLTY_I8
-          a.store8(X64_RDX, X64_RDI, 0)
-        elsif aty == LLTY_I16
-          a.store16(X64_RDX, X64_RDI, 0)
-        elsif aty == LLTY_I32
-          a.store32(X64_RDX, X64_RDI, 0)
-        else
-          a.store64(X64_RDX, X64_RDI, 0)
-        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
-        store_val64(ins.dst, X64_RAX) if ins.dst >= 0
-      elsif op == :cmpxchg
-        load_op64(X64_RDI, ins.k0, ins.v0, LLTY_PTR)
-        load_op64(X64_RCX, ins.k1, ins.v1, ins.ty2)
-        load_op64(X64_RDX, ins.k2, ins.v2, ins.ty2)
-        aty = ins.ty2
-        if aty == LLTY_I8
-          a.load8_z(X64_RAX, X64_RDI, 0)
-          a.movzx_8_64(X64_RCX, X64_RCX)
-        elsif aty == LLTY_I16
-          a.load16_z(X64_RAX, X64_RDI, 0)
-          a.movzx_16_64(X64_RCX, X64_RCX)
-        elsif aty == LLTY_I32
-          a.load32_z(X64_RAX, X64_RDI, 0)
-          a.mov_rr32(X64_RCX, X64_RCX)
-        else
-          a.load64(X64_RAX, X64_RDI, 0)
-        l_ne = a.new_label(); l_dn = a.new_label()
-        a.cmp_rr(X64_RAX, X64_RCX)
-        a.jcc(XCC_NE, l_ne)
-        if aty == LLTY_I8
-          a.store8(X64_RDX, X64_RDI, 0)
-        elsif aty == LLTY_I16
-          a.store16(X64_RDX, X64_RDI, 0)
-        elsif aty == LLTY_I32
-          a.store32(X64_RDX, X64_RDI, 0)
-        else
-          a.store64(X64_RDX, X64_RDI, 0)
-        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
-        a.mov_imm64(X64_RCX, 1)
-        a.jmp(l_dn)
-        a.bind(l_ne)
-        a.mov_imm64(X64_RCX, 0)
-        a.bind(l_dn)
-        store_val128(ins.dst, X64_RAX, X64_RCX) if ins.dst >= 0
+        a.mfence()
+      elsif op == :atomicrmw || op == :cmpxchg
+        emit_atomic(ins)
       elsif op == :intrinsic
         intr = ins.pred
         cargs = ins.extra
-        if intr == "smul.with.overflow.i64"
+        if intr == "smul.with.overflow.i64" || intr == "sadd.with.overflow.i64" || intr == "ssub.with.overflow.i64"
           load_op64(X64_RAX, cargs[0][1], cargs[0][2], LLTY_I64)
           load_op64(X64_RCX, cargs[1][1], cargs[1][2], LLTY_I64)
-          a.imul1_r(X64_RCX)
+          a.imul1_r(X64_RCX) if intr == "smul.with.overflow.i64"
+          a.add_rr(X64_RAX, X64_RCX) if intr == "sadd.with.overflow.i64"
+          a.sub_rr(X64_RAX, X64_RCX) if intr == "ssub.with.overflow.i64"
           a.setcc_zext(XCC_O, X64_RCX)
           store_val128(ins.dst, X64_RAX, X64_RCX)
-        elsif intr == "cttz.i64"
-          # Baseline x86_64-v1 safe: BSF + 64-on-zero!
+        elsif intr == "fshl.i64" || intr == "fshr.i64" || intr == "fshl.i32" || intr == "fshr.i32"
+          left = intr.starts_with?("fshl.")
+          hi = cargs[left ? 0 : 1]
+          lo = cargs[left ? 1 : 0]
+          load_op64(X64_RAX, hi[1], hi[2], ins.ty)
+          load_op64(X64_RDX, lo[1], lo[2], ins.ty)
+          load_op64(X64_RCX, cargs[2][1], cargs[2][2], ins.ty)
+          a.funnel_cl(X64_RAX, X64_RDX, left, ins.ty)
+          store_val64(ins.dst, X64_RAX)
+        elsif intr == "fptosi.sat.i32.f64" || intr == "fptosi.sat.i32.f32"
+          load_as_double(X64_XMM0, cargs[0][1], cargs[0][2], cargs[0][0])
+          # CVTTSD2SI already returns INT_MIN for negative overflow. Clamp
+          # positive overflow to INT_MAX and override unordered with zero.
+          a.cvttsd2si_r32_x(X64_RAX, X64_XMM0)
+          a.mov_imm64(X64_RCX, 2147483647)
+          a.cvtsi2sd_x_r64(X64_XMM1, X64_RCX)
+          a.mov_imm64(X64_RDX, 0)
+          a.ucomisd_rr(X64_XMM0, X64_XMM1)
+          a.cmovcc(XCC_A, X64_RAX, X64_RCX)
+          a.cmovcc(XCC_P, X64_RAX, X64_RDX)
+          store_val64(ins.dst, X64_RAX)
+        elsif intr == "bswap.i16" || intr == "bswap.i32" || intr == "bswap.i64"
+          load_op64(X64_RAX, cargs[0][1], cargs[0][2], LLTY_I64)
+          a.bswap_r(X64_RAX, ins.ty)
+          store_val64(ins.dst, X64_RAX)
+        elsif intr == "cttz.i64" || intr == "cttz.i32" || intr == "cttz.i8"
+          # BSF leaves the destination undefined on zero. Select the width.
           load_op64(X64_RCX, cargs[0][1], cargs[0][2], LLTY_I64)
-          a.mov_imm64(X64_RDX, 64)
+          a.mov_rr32(X64_RCX, X64_RCX) if ins.ty == LLTY_I32
+          a.movzx_8_64(X64_RCX, X64_RCX) if ins.ty == LLTY_I8
+          a.mov_imm64(X64_RDX, ins.ty)
           a.bsf_r(X64_RAX, X64_RCX)
           a.test_rr(X64_RCX, X64_RCX)
           a.cmovcc(XCC_E, X64_RAX, X64_RDX)
           store_val64(ins.dst, X64_RAX)
-        elsif intr == "ctlz.i64"
-          # Baseline x86_64-v1 safe: BSR ^ 63, or 64 when 0!
+        elsif intr == "ctlz.i64" || intr == "ctlz.i32"
           load_op64(X64_RCX, cargs[0][1], cargs[0][2], LLTY_I64)
+          a.mov_rr32(X64_RCX, X64_RCX) if ins.ty == LLTY_I32
           l_z = a.new_label(); l_dn = a.new_label()
           a.test_rr(X64_RCX, X64_RCX)
           a.jcc(XCC_E, l_z)
           a.bsr_r(X64_RAX, X64_RCX)
-          a.xor_ri(X64_RAX, 63)
+          a.xor_ri(X64_RAX, ins.ty - 1)
           a.jmp(l_dn)
           a.bind(l_z)
-          a.mov_imm64(X64_RAX, 64)
+          a.mov_imm64(X64_RAX, ins.ty)
           a.bind(l_dn)
           store_val64(ins.dst, X64_RAX)
-        elsif intr == "ctpop.i64"
+        elsif intr == "ctpop.i64" || intr == "ctpop.i32"
           # SWAR 64-bit popcount (100% baseline x86_64-v1 compatible!)
           load_op64(X64_RAX, cargs[0][1], cargs[0][2], LLTY_I64)
+          a.mov_rr32(X64_RAX, X64_RAX) if ins.ty == LLTY_I32
           a.mov_rr(X64_RCX, X64_RAX); a.shr_ri(X64_RCX, 1)
           a.mov_imm64(X64_RDX, 0x5555555555555555); a.and_rr(X64_RCX, X64_RDX); a.sub_rr(X64_RAX, X64_RCX)
           a.mov_imm64(X64_RDX, 0x3333333333333333)
@@ -1052,16 +1123,16 @@ use ./ll_opt
           a.mov_imm64(X64_RDX, 0x0101010101010101); a.imul_rr(X64_RAX, X64_RDX); a.shr_ri(X64_RAX, 56)
           store_val64(ins.dst, X64_RAX)
         elsif intr == "sqrt.f64"
-          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
           a.sqrtsd_rr(X64_XMM0, X64_XMM0)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "fmuladd.f64" || intr == "fma.f64"
-          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
-          load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
-          load_op_f64(X64_XMM2, cargs[2][1], cargs[2][2])
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_fp(X64_XMM1, cargs[1][1], cargs[1][2])
+          load_op_fp(X64_XMM2, cargs[2][1], cargs[2][2])
           a.mulsd_rr(X64_XMM0, X64_XMM1)
           a.addsd_rr(X64_XMM0, X64_XMM2)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "frameaddress.p0"
           a.mov_rr(X64_RAX, X64_RBP)
           store_val64(ins.dst, X64_RAX)
@@ -1069,24 +1140,24 @@ use ./ll_opt
           load_op64(X64_RAX, cargs[0][1], cargs[0][2], LLTY_PTR)
           store_val64(ins.dst, X64_RAX)
         elsif intr == "sin.f64" || intr == "cos.f64" || intr == "tan.f64" || intr == "exp.f64" || intr == "log.f64" || intr == "floor.f64" || intr == "ceil.f64" || intr == "round.f64" || intr == "trunc.f64" || intr == "fabs.f64"
-          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
           fn_m = intr.slice(0, intr.size() - 4)
           @mod_info.intern_sym(fn_m, LLSYM_EXT_FN)
           a.call_sym(fn_m)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "pow.f64"
-          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
-          load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_fp(X64_XMM1, cargs[1][1], cargs[1][2])
           @mod_info.intern_sym("pow", LLSYM_EXT_FN)
           a.call_sym("pow")
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "minimum.f64" || intr == "minnum.f64" || intr == "minimumnum.f64" || intr == "maximum.f64" || intr == "maxnum.f64" || intr == "maximumnum.f64"
-          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
-          load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_fp(X64_XMM1, cargs[1][1], cargs[1][2])
           fn_mm = intr.starts_with?("min") ? "fmin" : "fmax"
           @mod_info.intern_sym(fn_mm, LLSYM_EXT_FN)
           a.call_sym(fn_mm)
-          store_val_f64(ins.dst, X64_XMM0)
+          store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "memcpy.p0.p0.i64" || intr == "memmove.p0.p0.i64"
           load_op64(X64_RDI, cargs[0][1], cargs[0][2], LLTY_PTR)
           load_op64(X64_RSI, cargs[1][1], cargs[1][2], LLTY_PTR)
@@ -1101,6 +1172,10 @@ use ./ll_opt
           load_op64(X64_RDX, cargs[2][1], cargs[2][2], LLTY_I64)
           @mod_info.intern_sym("memset", LLSYM_EXT_FN)
           a.call_sym("memset")
+        elsif intr == "trap" || intr == "debugtrap"
+          a.ud2()
+        elsif !ll_hint_intrinsic?(intr)
+          raise "Cinder x86_64: unsupported intrinsic llvm." + intr + " in " + @fn_ir.name
       elsif op == :call
         cargs = ins.extra
         slab_puts_off = -1
@@ -1123,7 +1198,7 @@ use ./ll_opt
               if reg_f_ops.size() < 8
                 reg_f_ops.push(ca)
               else
-                load_op_f64(X64_XMM7, ca[1], ca[2])
+                load_op_fp(X64_XMM7, ca[1], ca[2], aty)
                 a.movsd_store(X64_XMM7, X64_RSP, st_idx * 8)
                 st_idx += 1
             else
@@ -1141,7 +1216,7 @@ use ./ll_opt
 
           fi = 0
           while fi < reg_f_ops.size()
-            load_op_f64(fi, reg_f_ops[fi][1], reg_f_ops[fi][2])
+            load_op_fp(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
             fi += 1
 
           gi = reg_g_ops.size() - 1
@@ -1166,7 +1241,7 @@ use ./ll_opt
               a.movsd_store(X64_XMM0, X64_RSP, off_h)
               a.movsd_store(X64_XMM1, X64_RSP, off_h + 8)
             elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32
-              store_val_f64(ins.dst, X64_XMM0)
+              store_val_fp(ins.dst, X64_XMM0)
             else
               store_val64(ins.dst, X64_RAX)
       elsif op == :br
@@ -1197,12 +1272,19 @@ use ./ll_opt
         if ins.ty == LLTY_I128
           load_op128(X64_RAX, X64_RDX, ins.k0, ins.v0)
         elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32
-          load_op_f64(X64_XMM0, ins.k0, ins.v0)
+          load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty)
         else
           load_op64(X64_RAX, ins.k0, ins.v0, ins.ty)
         a.jmp(@l_epi)
       elsif op == :unreachable
         a.ud2()
+      elsif op == :call_asm && ins.extra[0] == ""
+        if ins.dst >= 0 && ins.extra[1].size() > 0
+          arg = ins.extra[1][0]
+          load_op64(X64_RAX, arg[1], arg[2], arg[0])
+          store_val64(ins.dst, X64_RAX)
+      else
+        raise "Cinder x86_64: unsupported instruction " + op.to_s() + " in " + @fn_ir.name
     nil
 
   -> compile

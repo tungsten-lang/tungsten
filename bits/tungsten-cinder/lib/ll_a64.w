@@ -954,7 +954,14 @@ use ./par
       elsif op == :load
         rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
         ty = ins.ty
-        if ty == LLTY_I64 || ty == LLTY_PTR
+        if ins.ordering == :acquire || ins.ordering == :seq_cst
+          a.ldar(R_X9, rbase, ll_atomic_bits(ty))
+          if ty == LLTY_F32 || ty == LLTY_F64
+            a.fmov_d_x(R_D0, R_X9)
+            store_val_f64(ins.dst, R_D0)
+          else
+            store_val64(ins.dst, R_X9)
+        elsif ty == LLTY_I64 || ty == LLTY_PTR
           rd = dst_reg64(ins.dst, R_X9)
           a.ldr_x(rd, rbase, 0)
           commit_dst64(ins.dst, rd)
@@ -989,10 +996,19 @@ use ./par
           a.ldr_x(R_X9, rbase, 0)
           a.ldr_x(R_X11, rbase, 8)
           store_val128(ins.dst, R_X9, R_X11)
+        else
+          raise "Cinder arm64: unsupported load type " + ty.to_s()
       elsif op == :store
         rbase = reg_op64(R_X10, ins.k1, ins.v1, LLTY_PTR)
         ty = ins.ty
-        if ty == LLTY_I64 || ty == LLTY_PTR
+        if ins.ordering == :release || ins.ordering == :seq_cst
+          if ty == LLTY_F32 || ty == LLTY_F64
+            load_op_fp_any(R_D0, ins.k0, ins.v0, ty)
+            a.fmov_x_d(R_X9, R_D0)
+          else
+            load_op64(R_X9, ins.k0, ins.v0, ty)
+          a.stlr(R_X9, rbase, ll_atomic_bits(ty))
+        elsif ty == LLTY_I64 || ty == LLTY_PTR
           rv = (ins.k0 == LLOP_IMM && ins.v0 == 0) ? R_XZR : reg_op64(R_X9, ins.k0, ins.v0, ty)
           a.str_x(rv, rbase, 0)
         elsif ty == LLTY_I32
@@ -1025,6 +1041,8 @@ use ./par
           load_op128(R_X9, R_X11, ins.k0, ins.v0)
           a.str_x(R_X9, rbase, 0)
           a.str_x(R_X11, rbase, 8)
+        else
+          raise "Cinder arm64: unsupported store type " + ty.to_s()
       elsif op == :gep
         # Collapse single constant-index `extra` (`gep i8, ptr %p, i64 0/8/16`) into `const_off`!
         gep_is_const = ins.extra == nil
@@ -1037,7 +1055,7 @@ use ./par
         if @do_peephole && ins.k0 != LLOP_SYM && gep_is_const && gep_off >= 0 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
           nxt = insts[ii]
           goff = gep_off
-          if nxt.op == :load && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
+          if nxt.op == :load && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
             lty = nxt.ty
             if (lty == LLTY_I64 || lty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
@@ -1069,7 +1087,7 @@ use ./par
               a.ldr_d(R_D0, rbase, goff)
               store_val_f64(nxt.dst, R_D0)
               ii += 1; folded_gep = true
-          elsif nxt.op == :store && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
+          elsif nxt.op == :store && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
             sty = nxt.ty
             if (sty == LLTY_I64 || sty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
@@ -1890,8 +1908,6 @@ use ./par
           a.orr_r(R_X11, R_X10, R_X12)
         elsif rmw_op == "xor"
           a.eor_r(R_X11, R_X10, R_X12)
-        else
-          a.mov_r(R_X11, R_X12)
         if aty == LLTY_I8
           a.stlxr_b(R_X16, R_X11, R_X9)
         elsif aty == LLTY_I16
@@ -2001,8 +2017,17 @@ use ./par
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I32)
           a.clz_w(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
-        elsif intr == "ctpop.i64"
+        elsif intr == "bswap.i16" || intr == "bswap.i32" || intr == "bswap.i64"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
+          if intr == "bswap.i64"
+            a.rev_x(R_X9, R_X9)
+          else
+            a.rev_w(R_X9, R_X9)
+            a.lsr_xi(R_X9, R_X9, 16) if intr == "bswap.i16"
+          store_val64(ins.dst, R_X9)
+        elsif intr == "ctpop.i64" || intr == "ctpop.i32"
+          load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
+          a.uxtw(R_X9, R_X9) if intr == "ctpop.i32"
           if @has_cssc
             a.cnt_x(R_X9, R_X9)
           else
@@ -2171,6 +2196,10 @@ use ./par
             load_op64(R_X2, cargs[2][1], cargs[2][2], LLTY_I64)
             @mod_info.intern_sym("memset", LLSYM_EXT_FN)
             a.bl_sym(@is_macho ? "_memset" : "memset")
+        elsif intr == "trap" || intr == "debugtrap"
+          a.brk(1)
+        elsif !ll_hint_intrinsic?(intr)
+          raise "Cinder arm64: unsupported intrinsic llvm." + intr + " in " + @fn_ir.name
       elsif op == :call_asm
         tmpl = ins.extra[0]
         aargs = ins.extra[1]
@@ -2381,6 +2410,8 @@ use ./par
         a.b(@l_epi)
       elsif op == :unreachable
         a.brk(1)
+      else
+        raise "Cinder arm64: unsupported instruction " + op.to_s() + " in " + @fn_ir.name
     nil
 
   # 1-instruction tail-call fast path (`b _callee`) for pure forwarding wrappers (saves 15 insts + frame on 1,500+ runtime exports!)

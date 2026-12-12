@@ -1209,8 +1209,8 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       while ei < lim
         b = expr.byte_at(ei)
         return :fallback if b == 34
-        if b == 35 && ei + 1 < lim && expr.byte_at(ei + 1) == 123
-          return :fallback
+        # Let the frontend parse interpolation, including nested expressions.
+        return :fallback if b == 91
         if b == 92
           return :fallback if ei + 1 >= lim
           nb = expr.byte_at(ei + 1)
@@ -1714,7 +1714,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       return false
     i += 1
 
-  << "VERIFIED stage 1 .o == stage 2 .o (" + n.to_s() + " bytes, target=" + tgt + ", -O" + cfg.opt_level.to_s() + (cfg.lto_enabled?() ? ", lto=" + cfg.lto_mode.to_s() : "") + ")" if verbose
+  << "VERIFIED stage 1 .o == stage 2 .o (" + n.to_s() + " bytes, target=" + pt[2] + ", -O" + cfg.opt_level.to_s() + (cfg.lto_enabled?() ? ", lto=" + cfg.lto_mode.to_s() : "") + ")" if verbose
   true
 
 -> cinder_verify_stage_determinism(in_path, opt_cfg = nil, target_triple = "", verbose = false)

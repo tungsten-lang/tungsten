@@ -2245,3 +2245,50 @@ describe "Cinder scalar loop optimizations" ->
     expect(a.try_fmov_imm?(1, 0x3FC0000000000000, true)).to eq(true)
     expect(a.try_fmov_imm?(2, 0x4000000000000001, false)).to eq(false)
     expect(a.try_fmov_imm?(3, 0x4040000000000000, true)).to eq(false)
+
+  it "folds constant bit counts at their declared widths, including defined zero inputs" ->
+    ir = <<~LLVM
+      declare i64 @llvm.cttz.i64(i64, i1 immarg)
+      declare i32 @llvm.ctlz.i32(i32, i1 immarg)
+      declare i64 @llvm.ctpop.i64(i64)
+      declare i32 @llvm.ctpop.i32(i32)
+      declare i8 @llvm.cttz.i8(i8, i1 immarg)
+      define i64 @counts() {
+      entry:
+        %a = call i64 @llvm.cttz.i64(i64 -9223372036854775808, i1 false)
+        %b = call i32 @llvm.ctlz.i32(i32 0, i1 false)
+        %c = call i64 @llvm.ctpop.i64(i64 -1)
+        %d = call i32 @llvm.ctpop.i32(i32 -1)
+        %e = call i8 @llvm.cttz.i8(i8 0, i1 false)
+        %bf = zext i32 %b to i64
+        %df = zext i32 %d to i64
+        %ef = zext i8 %e to i64
+        %s = add i64 %a, %bf
+        %t = add i64 %s, %c
+        %u = add i64 %t, %df
+        %v = add i64 %u, %ef
+        ret i64 %v
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+    insts = fn_ir.blocks[0].insts
+    expect(insts.size()).to eq(1)
+    expect(insts[0].k0).to eq(LLOP_IMM)
+    expect(insts[0].v0).to eq(199)
+
+  it "uses subtraction flags and folds a single-use negation into a conditional negate" ->
+    ir = <<~LLVM
+      define i64 @distance(i64 %x, i64 %y) {
+      entry:
+        %d = sub i64 %x, %y
+        %neg = sub i64 0, %d
+        %lt = icmp ult i64 %x, %y
+        %result = select i1 %lt, i64 %neg, i64 %d
+        ret i64 %result
+      }
+    LLVM
+    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE00C00)).to eq(true)

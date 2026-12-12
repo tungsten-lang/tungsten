@@ -627,28 +627,55 @@ use ./par
     @edge_list.push([pred_bid, succ_bid, el])
     el
 
+  # A SUBS can also supply a later CMP of the same operands. Only cross
+  # instructions known to preserve NZCV, including their operand loads.
+  -> sub_flag_target(insts, ii, sub)
+    return -1 if sub.k0 != LLOP_VAL || sub.k1 != LLOP_VAL
+    i = ii
+    while i < insts.size() && i <= ii + 2
+      other = insts[i]
+      if other.op == :icmp && other.ty == LLTY_I64
+        return i if other.k0 == LLOP_VAL && other.v0 == sub.v0 && other.k1 == LLOP_VAL && other.v1 == sub.v1
+        return -1
+      if other.op == :intrinsic && (other.pred == "cttz.i64" || other.pred == "ctlz.i64")
+        return -1 if other.extra[0][1] != LLOP_VAL
+      elsif other.op != :sub || other.ty != LLTY_I64 || other.k0 != LLOP_IMM || other.v0 != 0 || other.k1 != LLOP_VAL
+        return -1
+      i += 1
+    -1
+
   # Consume the comparison flags directly when every use is a branch or
   # adjacent scalar selects. A symbol load can call a TLS resolver and lose NZCV.
-  -> emit_flag_users(bid, dst, insts, ii, cc)
+  -> emit_flag_users(bid, dst, insts, ii, cc, neg = nil)
     return 0 if !@do_peephole || @fn_ir.val_uses == nil
     count = @fn_ir.val_uses[dst]
     return 0 if count < 1 || ii + count > insts.size()
+    # A pending negation can be folded only if a select reads both x and
+    # -x. The use of x keeps its original register live up to the select.
+    negate_at = -1
     i = ii
     while i < ii + count
       user = insts[i]
       return 0 if user.k0 != LLOP_VAL || user.v0 != dst
-      if count == 1 && user.op == :cond_br
+      if neg == nil && count == 1 && user.op == :cond_br
         branch_on_flags(bid, user, cc, bid)
         return 1
       return 0 if user.op != :select || user.ty != LLTY_I64 || user.k1 == LLOP_SYM || user.k2 == LLOP_SYM
+      if neg != nil && user.k1 == LLOP_VAL && user.k2 == LLOP_VAL
+        negate_at = i if (user.v1 == neg.dst && user.v2 == neg.v1) || (user.v2 == neg.dst && user.v1 == neg.v1)
       i += 1
+    return 0 if neg != nil && negate_at < 0
     i = ii
     while i < ii + count
       user = insts[i]
-      r1 = reg_op64(R_X9, user.k1, user.v1)
-      r2 = reg_op64(R_X10, user.k2, user.v2)
       rd = dst_reg64(user.dst)
-      @a.csel_x(rd, r1, r2, cc)
+      if i == negate_at
+        rn = reg_op64(R_X9, neg.k1, neg.v1)
+        @a.cneg_x(rd, rn, user.v1 == neg.dst ? cc : (cc ^ 1))
+      else
+        r1 = reg_op64(R_X9, user.k1, user.v1)
+        r2 = reg_op64(R_X10, user.k2, user.v2)
+        @a.csel_x(rd, r1, r2, cc)
       commit_dst64(user.dst, rd)
       i += 1
     count
@@ -666,7 +693,7 @@ use ./par
     return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
     in_true = br.v1 > hdr && br.v1 <= tail
     in_false = br.v2 > hdr && br.v2 <= tail
-    return false if in_true == in_false
+    return false if !in_true && !in_false
     r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
     if cmp.k1 == LLOP_IMM && cmp.v1 >= 0 && cmp.v1 <= 4095
       @a.cmp_i(r0, cmp.v1)
@@ -731,7 +758,13 @@ use ./par
             j += 1
           rd = (mv[3] ? R_D0 : R_X9) + mi if rd == nil
           if mv[3]
-            load_op_fp_any(rd, mv[1], mv[2], ph.ty)
+            # A full register move is eligible for move elimination on Apple
+            # cores. Only the scalar low bits of a PHI are live here.
+            src = mv[1] == LLOP_VAL ? regs[@fn_ir.val_slot[mv[2]]] : nil
+            if src != nil && @do_simd && @opt_cfg.cpu().has?("neon")
+              @a.orr_16b(rd, src, src) if rd != src
+            else
+              load_op_fp_any(rd, mv[1], mv[2], ph.ty)
           else
             load_op64(rd, mv[1], mv[2], ph.ty)
           mv.push(rd)
@@ -1018,6 +1051,7 @@ use ./par
 
   -> emit_block(bid, blk)
     a = @a
+    flag_idx = -1
     insts = blk.insts
     ii = 0
     n = insts.size()
@@ -1456,6 +1490,12 @@ use ./par
           a.add_r(rd, rbase, ridx, ins.v1)
           commit_dst64(add_ins.dst, rd)
         elsif @do_peephole && op == :sub && ty == LLTY_I64 && ins.k0 == LLOP_IMM && ins.v0 == 0
+          if flag_idx == ii && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
+            cmp = insts[ii]
+            consumed = emit_flag_users(bid, cmp.dst, insts, ii + 1, lla64_icmp_cc(cmp.pred), ins)
+            if consumed > 0
+              ii += consumed + 1
+              next
           r1 = reg_op64(R_X9, ins.k1, ins.v1)
           rd = dst_reg64(ins.dst)
           a.neg_x(rd, r1)
@@ -1502,7 +1542,9 @@ use ./par
           r1 = reg_op64(R_X10, ins.k1, ins.v1, ty)
           rd = dst_reg64(ins.dst, R_X9)
           a.add_r(rd, r0, r1)  if op == :add
-          a.sub_r(rd, r0, r1)  if op == :sub
+          if op == :sub
+            flag_idx = (@do_peephole && ty == LLTY_I64) ? sub_flag_target(insts, ii, ins) : -1
+            flag_idx < 0 ? a.sub_r(rd, r0, r1) : a.subs_r(rd, r0, r1)
           a.mul_x(rd, r0, r1)  if op == :mul
           a.sdiv_x(rd, r0, r1) if op == :sdiv
           a.udiv_x(rd, r0, r1) if op == :udiv
@@ -1614,7 +1656,16 @@ use ./par
           store_val_f64(ins.dst, R_D0)
       elsif op == :icmp
         ty = ins.ty
-        if ty == LLTY_I128
+        if flag_idx == ii - 1
+          cc = lla64_icmp_cc(ins.pred)
+          consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
+          if consumed > 0
+            ii += consumed
+          else
+            rd = dst_reg64(ins.dst)
+            a.cset(rd, cc)
+            commit_dst64(ins.dst, rd)
+        elsif ty == LLTY_I128
           load_op128(R_X9, R_X10, ins.k0, ins.v0)
           load_op128(R_X11, R_X12, ins.k1, ins.v1)
           p = ins.pred

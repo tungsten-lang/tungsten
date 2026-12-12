@@ -1442,6 +1442,26 @@ LL_IPA_SC = i64[4]
 -> ll_f64_to_bits(fv)
   (wvalue_bits(fv) ## i64) - 281474976710656
 
+# LLVM integer literals may be signed or wider than a boxed fixnum.
+# Convert to the declared width before counting bits.
+-> ll_fold_bit_count(ins)
+  args = ins.extra
+  return nil if args == nil || args.size() == 0 || args[0][1] != LLOP_IMM
+  name = ins.pred
+  v = args[0][2]
+  return BitOps.count_ones_u64(v ## u64) if name == "ctpop.i64"
+  return BitOps.count_ones_u32(v ## u32) if name == "ctpop.i32"
+  return nil if args.size() != 2 || args[1][1] != LLOP_IMM
+  # Do not replace a poison zero input with a defined constant.
+  if args[1][2] != 0
+    return nil if (ins.ty == LLTY_I64 && v == 0) || (ins.ty == LLTY_I32 && (v & 0xFFFFFFFF) == 0) || (ins.ty == LLTY_I8 && (v & 255) == 0)
+  return BitOps.trailing_zeros_u64(v ## u64) if name == "cttz.i64"
+  return BitOps.leading_zeros_u64(v ## u64) if name == "ctlz.i64"
+  return BitOps.trailing_zeros_u32(v ## u32) if name == "cttz.i32"
+  return BitOps.leading_zeros_u32(v ## u32) if name == "ctlz.i32"
+  return BitOps.trailing_zeros_u32((v | 256) ## u32) if name == "cttz.i8"
+  nil
+
 -> ll_pass_const_fold(fn_ir, opt_cfg)
   return nil if fn_ir == nil
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
@@ -1534,9 +1554,20 @@ LL_IPA_SC = i64[4]
             subst[ins.dst] = [ins.k1, ins.v1]; folded = true
         elsif (op == :shl || op == :lshr || op == :ashr) && ins.k1 == LLOP_IMM && ins.v1 == 0
           subst[ins.dst] = [ins.k0, ins.v0]; folded = true
+      elsif op == :intrinsic && ins.dst >= 0
+        count = ll_fold_bit_count(ins)
+        if count != nil
+          subst[ins.dst] = [LLOP_IMM, count]
+          folded = true
       elsif op == :icmp && ty != LLTY_I128
         if ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM
           subst[ins.dst] = [LLOP_IMM, ll_eval_icmp_imm(ins.pred, ins.v0, ins.v1, ty)]
+          folded = true
+        elsif ins.k1 == LLOP_IMM && ins.v1 == 0 && (ins.pred == :ult || ins.pred == :uge)
+          subst[ins.dst] = [LLOP_IMM, ins.pred == :uge ? 1 : 0]
+          folded = true
+        elsif ins.k0 == LLOP_IMM && ins.v0 == 0 && (ins.pred == :ugt || ins.pred == :ule)
+          subst[ins.dst] = [LLOP_IMM, ins.pred == :ule ? 1 : 0]
           folded = true
         elsif ins.k0 == ins.k1 && ins.v0 == ins.v1
           p = ins.pred

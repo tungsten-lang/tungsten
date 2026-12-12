@@ -3034,6 +3034,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             pk = [LLOP_VAL, gp_id]
           ld_id = fn_ir.alloc_anon_val(ety)
           li = LLInst.new(:load, ld_id, ety)
+          li.pred = "volatile" if volatile_load
           li.k0 = pk[0]; li.v0 = pk[1]
           cur_blk.insts.push(li)
           lanes_ld.push([LLOP_VAL, ld_id])
@@ -3074,6 +3075,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             cur_blk.insts.push(gi)
             pk = [LLOP_VAL, gp_id]
           si = LLInst.new(:store, -1, ety)
+          si.pred = "volatile" if volatile_store
           si.k0 = lanes_st[k][0]; si.v0 = lanes_st[k][1]
           si.k1 = pk[0]; si.v1 = pk[1]
           cur_blk.insts.push(si)
@@ -3083,7 +3085,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         sa_z = ll_type_size_align(agg_ty)
         ins = LLInst.new(:intrinsic, -1, LLTY_VOID)
         ins.pred = "memset.p0.i64"
-        ins.extra = [[LLTY_PTR, pop[1], pop[2]], [LLTY_I8, LLOP_IMM, 0], [LLTY_I64, LLOP_IMM, sa_z[0]], [LLTY_I1, LLOP_IMM, 0]]
+        ins.extra = [[LLTY_PTR, pop[1], pop[2]], [LLTY_I8, LLOP_IMM, 0], [LLTY_I64, LLOP_IMM, sa_z[0]], [LLTY_I1, LLOP_IMM, volatile_store ? 1 : 0]]
         cur_blk.insts.push(ins)
       else
         vop = ll_parse_typed_operand(fn_ir, mod_info, p0_s)

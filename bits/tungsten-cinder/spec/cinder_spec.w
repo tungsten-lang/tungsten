@@ -547,6 +547,26 @@ describe "Cinder binary object writers & AOT native compiler" ->
     expect(capture("'" + ll_bin + "'; echo $?").strip()).to eq("0")
 
 describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining & stage determinism" ->
+  it "keeps the latest volatile local across a rescue edge" ->
+    src_path = CINDER_SPEC_TMP + "/rescue_slot.w"
+    bin_path = CINDER_SPEC_TMP + "/rescue_slot"
+    prog = <<~WPROG
+      -> fail_branch
+        raise "next"
+      -> recover(xs)
+        saved = []
+        begin
+          saved = xs
+          fail_branch()
+        rescue e
+          return saved
+        []
+      << recover([42])
+    WPROG
+    write_file(src_path, prog)
+    expect(cinder_compile_input(src_path, bin_path, false, "", false)).to eq(true)
+    expect(capture("'" + bin_path + "'").strip()).to eq("\[42]")
+
   it "parses -O0..-O3, -Ofast, --fast, --strict-math, --\[no-\]debug, and -f\[no-\]<pass> toggles" ->
     c0 = CinderOptConfig.new(0)
     expect(c0.opt_level).to eq(0)

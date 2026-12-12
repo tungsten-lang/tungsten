@@ -236,3 +236,43 @@ join:
   %result = phi i64 [ %x, %test ], [ %next, %inc ]
   ret i64 %result
 }
+
+; Dynamic bounds and nonzero offsets exercise full groups and scalar tails.
+define i64 @fill_range(ptr %base, i64 %offset, i64 %limit, i64 %start) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %limit
+  br i1 %more, label %body, label %done
+body:
+  %delta = mul i64 %i, -17
+  %item = add i64 %start, %delta
+  %index = add i64 %i, %offset
+  %ptr = getelementptr i64, ptr %base, i64 %index
+  store i64 %item, ptr %ptr, align 8
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
+define i64 @fold_range(ptr %base, i64 %limit, i64 %bias, i64 %seed) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %acc = phi i64 [ %combined, %body ], [ %seed, %entry ]
+  %more = icmp slt i64 %i, %limit
+  br i1 %more, label %body, label %done
+body:
+  %ptr = getelementptr i64, ptr %base, i64 %i
+  %val = load i64, ptr %ptr, align 8
+  %biased = add i64 %bias, %val
+  %combined = xor i64 %biased, %acc
+  %next = add i64 %i, 1
+  br label %test
+done:
+  %answer = add i64 %acc, %i
+  ret i64 %answer
+}

@@ -11,6 +11,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./ll_a64_loops
 use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
@@ -2537,10 +2538,23 @@ use ./par
       bi += 1
     @l_epi = @a.new_label()
     emit_prologue()
+    pred_count = nil
+    skipped = nil
+    allow_vectors = @do_simd && (@opt_cfg.cpu().arch != "arm64" || @opt_cfg.cpu().has?("neon"))
     bi = 0
     while bi < @fn_ir.blocks.size()
+      blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
-      emit_block(bi, @fn_ir.blocks[bi])
+      if allow_vectors && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
+        pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
+        kernel = LLA64ArrayLoop.new(self, blk)
+        if kernel.match?(pred_count)
+          kernel.emit()
+          skipped = {} if skipped == nil
+          skipped[kernel.body.id] = true
+          bi += 1
+          next
+      emit_block(bi, blk) if skipped == nil || !skipped[bi]
       bi += 1
     emit_phi_edge_thunks()
     emit_epilogue()

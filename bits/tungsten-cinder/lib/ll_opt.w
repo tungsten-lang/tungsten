@@ -1931,11 +1931,9 @@ LL_IPA_SC = i64[4]
   join.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
   nil
 
--> ll_pass_if_conversion(fn_ir)
-  blocks = fn_ir.blocks
-  return nil if blocks.size() < 3
-  # Count all edges, including switch arms. Each conversion removes exactly
-  # the body and join. The remaining blocks keep their incoming edge counts.
+# Include switch destinations and repeated edges, even if a block can also
+# be reached by a simple branch.
+-> ll_incoming_counts(blocks)
   incoming = Array.new(blocks.size(), 0)
   blocks.each ->(blk)
     if blk.insts.size() > 0
@@ -1946,7 +1944,14 @@ LL_IPA_SC = i64[4]
         incoming[succ] += 1
         i += 1
         succ = term.succ_at(i)
+  incoming
 
+-> ll_pass_if_conversion(fn_ir)
+  blocks = fn_ir.blocks
+  return nil if blocks.size() < 3
+  # Each conversion removes exactly the body and join. The remaining blocks
+  # keep their incoming edge counts.
+  incoming = ll_incoming_counts(blocks)
   blocks.each ->(head)
     if head.insts.size() > 0
       term = head.insts[head.insts.size() - 1]

@@ -2143,3 +2143,41 @@ describe "Cinder ordered memory access" ->
         off += 4
       expect(reads).to eq(4)
       expect(writes).to eq(1)
+
+describe "Cinder ARM64 array loops" ->
+  it "vectorizes ordinary reductions and respects stride, ordered loads and SIMD settings" ->
+    ir = <<~LLVM
+      define i64 @sum(ptr %base, i64 %limit) {
+      entry:
+        br label %test
+      test:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %total = phi i64 [ 9, %entry ], [ %sum, %body ]
+        %more = icmp ult i64 %i, %limit
+        br i1 %more, label %body, label %done
+      body:
+        %p = getelementptr i64, ptr %base, i64 %i
+        %val = load i64, ptr %p, align 8
+        %sum = add i64 %total, %val
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        ret i64 %total
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    # ADD Vd.2D, Vn.2D, Vm.2D
+    opcode = 0x4EE08400
+    mask = 0xFFE0FC00
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, opcode, mask)).to eq(true)
+    guarded = ir.gsub("load i64, ptr %p,", "load atomic i64, ptr %p acquire,")
+    volatile_ir = ir.gsub("load i64", "load volatile i64")
+    stepped = ir.gsub("add i64 %i, 1", "add i64 %i, 2")
+    dependent = ir.gsub("ptr %base, i64 %i", "ptr %base, i64 %total")
+    [guarded, volatile_ir, stepped, dependent].each ->(src)
+      scalar = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
+    cfg.disable_pass("simd")
+    scalar = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)

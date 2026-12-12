@@ -1224,6 +1224,10 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> uaddlv_8b(hd, vn)
     emit(0x2E303800 | (vn << 5) | hd)
 
+  -> ins_d_lane1_x(vd, rn)
+    emit(0x4E181C00 | (rn << 5) | vd)
+  -> add_2d(vd, vn, vm)
+    emit(0x4EE08400 | (vm << 16) | (vn << 5) | vd)
   -> neg_2d(vd, vn)
     emit(0x6EE0B800 | (vn << 5) | vd)
   -> orr_16b(vd, vn, vm)

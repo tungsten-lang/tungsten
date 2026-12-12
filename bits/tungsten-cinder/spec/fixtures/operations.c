@@ -28,6 +28,8 @@ extern double rotate_sum(double, double, uint64_t);
 extern uint64_t weighted_distance(uint64_t, uint64_t);
 extern uint64_t load_or_zero(uint64_t *);
 extern uint64_t shared_arm(uint64_t);
+extern uint64_t fill_range(uint64_t *, uint64_t, int64_t, uint64_t);
+extern uint64_t fold_range(const uint64_t *, int64_t, uint64_t, uint64_t);
 
 enum { THREADS = 4, ITERATIONS = 10000 };
 static uint64_t count, parity;
@@ -110,5 +112,19 @@ int main(void) {
     assert(weighted_distance(0, UINT64_MAX) == UINT64_MAX - 4);
     assert(load_or_zero(NULL) == 0 && load_or_zero(wide) == UINT16_MAX);
     assert(shared_arm(2) == 3 && shared_arm(5) == 5 && shared_arm(7) == 8);
+
+    const uint64_t seed = UINT64_C(0x9382baae33231122);
+    assert(fill_range(NULL, 1, -1, 7) == 0 && fold_range(NULL, 0, 3, seed) == seed);
+    for (uint64_t n = 0; n <= 65; n++) {
+        uint64_t buf[67], expected = seed;
+        buf[0] = buf[n + 1] = 42;
+        assert(fill_range(buf, 1, n, 7) == n);
+        assert(buf[0] == 42 && buf[n + 1] == 42);
+        for (uint64_t i = 0; i < n; i++) {
+            assert(buf[i + 1] == 7 - 17 * i);
+            expected ^= buf[i + 1] + 33;
+        }
+        assert(fold_range(buf + 1, n, 33, seed) == expected + n);
+    }
     return 0;
 }

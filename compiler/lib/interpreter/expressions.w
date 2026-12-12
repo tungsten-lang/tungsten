@@ -1323,13 +1323,15 @@ INTERPRETER_I64_MAX = 9223372036854775807
           result = dispatch_method(recv, method_name, args, call_block, env)
         ensure
           recv[:active_type_args] = previous_type_args
+      elsif call_block != nil && method_name == "each" && args.empty?()
+        result = dispatch_each(recv, call_block, env)
       else
         result = dispatch_method(recv, method_name, args, call_block, env)
       if ast_kind(ast_get(node, :receiver)) == :var && type(recv) == "String"
         if method_name in ("concat" "append" "prepend" "<<" "<</1")
           env.set(ast_get(ast_get(node, :receiver), :name), result)
       if passthrough
-        return dispatch_method(result, "each", [], block, env)
+        return dispatch_each(result, block, env)
       return result
 
     # A native lambda bound as a global (a host-defined function) takes the
@@ -1339,8 +1341,22 @@ INTERPRETER_I64_MAX = 9223372036854775807
       call_block = block
     result = dispatch_bare_call(method_name, args, call_block, env)
     if passthrough
-      return dispatch_method(result, "each", [], block, env)
+      return dispatch_each(result, block, env)
     result
+
+  # Array#each returns the receiver on break. Catch it at the iterator
+  # boundary, after the yielded block and method frames have unwound.
+  # Explicit and implicit iteration must stop at the same boundary.
+  -> dispatch_each(recv, block, env)
+    if type(recv) != "Array" || !block_can_break?(block)
+      return dispatch_method(recv, "each", [], block, env)
+    begin
+      return dispatch_method(recv, "each", [], block, env)
+    rescue err
+      if err == "__SIGNAL__" && @signal[:type] == :break
+        @signal[:type] = nil
+        return recv
+      raise err
 
   # Trailing block on a method that declares no block of its own iterates
   # the call's RESULT (implicit `.each`). Mirrors lowering's

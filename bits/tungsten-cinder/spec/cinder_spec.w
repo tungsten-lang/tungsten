@@ -2333,3 +2333,34 @@ describe "Cinder scalar loop optimizations" ->
       ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
       insts = fn_ir.blocks[0].insts
       expect(insts[insts.size() - 1].v0).to eq(fn_ir.val_map[shift == 32 ? "r" : "v"])
+
+  it "merges linear chains and remaps PHI predecessor IDs after the join" ->
+    ir = <<~LLVM
+      define i64 @chain(i64 %x, i1 %cond) {
+      entry:
+        br i1 %cond, label %left, label %right
+      left:
+        %a = mul i64 %x, 9
+        br label %tail
+      right:
+        %b = sub i64 %x, 1
+        br label %join
+      tail:
+        %c = add i64 %a, 1
+        br label %join
+      join:
+        %v = phi i64 [ %b, %right ], [ %c, %tail ]
+        ret i64 %v
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_jump_threading(fn_ir, true)
+    expect(fn_ir.blocks.size()).to eq(4)
+    branch = fn_ir.blocks[0].insts[0]
+    left = fn_ir.blocks[branch.v1]
+    expect(left.insts[1].op).to eq(:add)
+    join = fn_ir.blocks[left.insts[2].v0]
+    expect(join.phis[0].extra[0][0]).to eq(branch.v2)
+    expect(join.phis[0].extra[1][0]).to eq(branch.v1)

@@ -1771,14 +1771,41 @@ LL_IPA_SC = i64[4]
 # Keep reachable blocks in their original order. Once the dead PHI inputs
 # are gone, every remaining edge has a new ID. The parser's name map is
 # no longer used after parsing (inlined blocks have no map entry).
--> ll_compact_blocks(fn_ir, reach)
+-> ll_compact_blocks(fn_ir, reach, merge_linear)
   blocks = fn_ir.blocks
+  # A branch into a sole-predecessor block without PHIs can disappear.
+  # Mark chain interiors first, so each instruction moves at most once,
+  # regardless of the order of inlined blocks. Entry always starts a chain.
+  interior = nil
+  if merge_linear
+    incoming = ll_incoming_counts(blocks)
+    bi = 0
+    while bi < blocks.size()
+      insts = blocks[bi].insts
+      if reach[bi] && insts.size() > 0
+        t = insts[insts.size() - 1]
+        if t.op == :br && t.v0 > 0 && t.v0 != bi && incoming[t.v0] == 1 && blocks[t.v0].phis.size() == 0
+          interior = Array.new(blocks.size(), false) if interior == nil
+          interior[t.v0] = true
+      bi += 1
+  return nil if interior == nil && merge_linear && !reach.include?(false)
   ids = Array.new(blocks.size(), -1)
   live = []
   bi = 0
   while bi < blocks.size()
-    if reach[bi]
+    if reach[bi] && (interior == nil || !interior[bi])
       ids[bi] = live.size()
+      insts = blocks[bi].insts
+      while interior != nil && insts.size() > 0
+        t = insts[insts.size() - 1]
+        break if t.op != :br || !interior[t.v0]
+        ids[t.v0] = live.size()
+        insts.pop()
+        more = blocks[t.v0].insts
+        j = 0
+        while j < more.size()
+          insts.push(more[j])
+          j += 1
       live.push(blocks[bi])
     bi += 1
   bi = 0
@@ -1810,7 +1837,7 @@ LL_IPA_SC = i64[4]
   fn_ir.blocks = live
   nil
 
--> ll_pass_jump_threading(fn_ir)
+-> ll_pass_jump_threading(fn_ir, merge_linear = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
 
   # 1. Fold constant `cond_br` and `t_true == t_false` `cond_br`
@@ -1994,7 +2021,7 @@ LL_IPA_SC = i64[4]
       blk.phis = kept_phis
     bi += 1
 
-  ll_compact_blocks(fn_ir, reach) if wl.size() != fn_ir.blocks.size()
+  ll_compact_blocks(fn_ir, reach, merge_linear) if merge_linear || wl.size() != fn_ir.blocks.size()
   ll_apply_subst_to_func(fn_ir, subst)
   ll_remove_trivial_phis(fn_ir)
   nil
@@ -2950,7 +2977,7 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "dce", ->() ll_pass_dce(fn_ir))
   if cfg.opt_level >= 3
     if cfg.pass_enabled?("jump-threading")
-      ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir))
+      ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir, true))
     if cfg.pass_enabled?("gvn")
       ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
     if cfg.pass_enabled?("dce")

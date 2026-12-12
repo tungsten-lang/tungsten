@@ -1291,6 +1291,26 @@
     collection = binding[1]
     name = var_node.name
 
+    info = {
+      name: name,
+      pre_label: next_label(wfn, "with.pre"),
+      header_label: next_label(wfn, "with.hdr"),
+      body_label: next_label(wfn, "with.body"),
+      inc_label: next_label(wfn, "with.inc"),
+      exit_label: next_label(wfn, "with.exit")
+    }
+    binding_info.push(info)
+
+    # Only a range literal has bounds. Save any other source once, before
+    # entering the product, and use the induction variable as its index.
+    if ast_kind(collection) != :range
+      info[:source] = ensure_i64_value(wfn, lower_expression(ctx, collection))
+      info[:start_raw] = "0"
+      info[:cmp_op] = "slt"
+      ensure_var_slot(wfn, name, "i64")
+      i += 1
+      next
+
     # Evaluate range bounds. Right-unbounded ranges (`1..`, `1...`) have
     # collection.to == nil and iterate forever until a `break` exits.
     #
@@ -1338,31 +1358,15 @@
     if collection.exclusive == true
       cmp_op = "slt"
 
-    pre_label = next_label(wfn, "with.pre")
-    header_label = next_label(wfn, "with.hdr")
-    body_label = next_label(wfn, "with.body")
-    inc_label = next_label(wfn, "with.inc")
-    exit_label = next_label(wfn, "with.exit")
     slot_type = "i64"
     if is_machine_int_type(from_type)
       slot_type = machine_slot_type(from_type)
-
-    # Ensure variable has a slot
     ensure_var_slot(wfn, name, slot_type)
-
-    binding_info.push({
-      name: name,
-      start_raw: start_raw,
-      end_raw: end_raw,
-      cmp_op: cmp_op,
-      unbounded: unbounded,
-      from_type: from_type,
-      pre_label: pre_label,
-      header_label: header_label,
-      body_label: body_label,
-      inc_label: inc_label,
-      exit_label: exit_label
-    })
+    info[:start_raw] = start_raw
+    info[:end_raw] = end_raw
+    info[:cmp_op] = cmp_op
+    info[:unbounded] = unbounded
+    info[:from_type] = from_type
     i += 1
 
   # Emit nested loop headers (outer to inner)
@@ -1373,7 +1377,7 @@
   i = 0
   while i < binding_info.size()
     info = binding_info[i]
-    if with_var_types.has_key?(info[:name])
+    if info[:source] == nil && with_var_types.has_key?(info[:name])
       with_saved_types.push(with_var_types[info[:name]])
     else
       with_saved_types.push(with_absent)
@@ -1400,14 +1404,28 @@
     if info[:unbounded] == true
       emit_wire_br(wfn, info[:body_label], nil, nil)
     else
+      limit = info[:end_raw]
+      if info[:source] != nil
+        # Read the live length on every test, as in the interpreter. Both
+        # helpers also dispatch to Range methods for a stored range value.
+        wire_record_dynamic_method_call(wfn, "size", 0)
+        size_box = next_temp(wfn)
+        emit_wire_call_direct_i64(wfn, ["i64", "ptr"], [info[:source], "null"], nil, nil, "w_fast_size", nil, nil, size_box)
+        limit = nanunbox_int_emit(wfn, size_box)
       cmp_reg = next_temp(wfn)
-      emit_wire_icmp_i64(wfn, phi_reg, info[:cmp_op], info[:end_raw], cmp_reg)
+      emit_wire_icmp_i64(wfn, phi_reg, info[:cmp_op], limit, cmp_reg)
       emit_wire_cond_br(wfn, cmp_reg, info[:exit_label], nil, info[:body_label])
 
-    # Body entry: store counter to var slot, clear stale binding
+    # Bind the element for indexed sources and the counter for literal ranges.
     start_block(wfn, info[:body_label])
     slot = wfn[:var_slots][info[:name]]
-    if is_machine_int_type(info[:from_type])
+    if info[:source] != nil
+      wire_record_dynamic_method_call(wfn, "\[]", 1)
+      elem = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [info[:source], phi_reg], nil, nil, "w_array_get_i64", nil, nil, elem)
+      emit_wire_store_i64(wfn, slot, elem)
+      with_var_types.delete(info[:name])
+    elsif is_machine_int_type(info[:from_type])
       emit_machine_store(wfn, info[:from_type], slot, phi_reg)
     else
       boxed_tv = nanbox_int_emit(wfn, phi_reg)

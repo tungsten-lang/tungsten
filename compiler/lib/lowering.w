@@ -1145,7 +1145,7 @@ use lowering/definitions
   mod[:functions].push(main_fn)
 
   var_types = {}
-  main_assign_counts = local_assignment_counts(ast.expressions)
+  main_assign_counts = local_assignment_counts(ast.expressions, main_fn)
   main_raw_cands = raw_int_candidate_map(ast.expressions, var_types, mod, false, true)
   ctx = {
     mod: mod,

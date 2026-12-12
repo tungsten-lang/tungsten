@@ -760,7 +760,7 @@
     bindings: {},
     unboxed_vars: {},
     fn_body: block.body,
-    local_assignment_counts: local_assignment_counts(block.body),
+    local_assignment_counts: local_assignment_counts(block.body, new_fn),
     straight_line_local_assignments: straight_line_local_assignments(block.body),
     verbose: ctx[:verbose],
     is_class_method: ctx[:is_class_method],

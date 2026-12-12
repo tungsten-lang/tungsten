@@ -892,6 +892,11 @@
       wfn[:sa_size][name] = sa_size
       return typed_value(sa_sym, sa_ptr)
 
+  # A collection can rebind this local to an arbitrary element. Keep
+  # the same boxed slot on paths where the loop is skipped or empty.
+  with_element = wfn[:with_elements] != nil && wfn[:with_elements][name] == true
+  if with_element
+    ensure_var_slot(wfn, name)
   target_type = ctx[:var_types][name]
   hint_array_etype = nil
   if node.type_hint != nil
@@ -1014,6 +1019,12 @@
       raw_val = ensure_raw_f32(wfn, val)
     else
       raw_val = ensure_raw_f64(wfn, val)
+    if with_element
+      boxed = ensure_i64_value(wfn, typed_value(raw_float_value_type(target_type), raw_val))
+      emit_wire_store_i64(wfn, wfn[:var_slots][name], boxed)
+      if wfn[:name] == "main"
+        emit_store_global_unless_const(wfn, ctx, name, boxed)
+      return typed_value(:i64, boxed)
     ctx[:var_types][name] = target_type
     ctx[:bindings][name] = nil
     ptr = ensure_var_slot(wfn, name, float_slot_type(target_type))

@@ -190,6 +190,18 @@
   emit_wire_select_i64(new_fn, is_nil, input, result, default_reg)
   result
 
+# A parameter also used as a collection binding needs a boxed entry
+# value: an empty loop leaves the original parameter in that same slot.
+-> bind_with_element_param(ctx, name, input, raw_abi)
+  wfn = ctx[:func]
+  pt = ctx[:var_types][name]
+  if raw_abi && is_raw_int_storage_type(pt)
+    input = ensure_i64_value(wfn, typed_value(raw_machine_value_type(pt), input))
+  elsif raw_abi && is_machine_float_type(pt)
+    input = ensure_i64_value(wfn, typed_value(raw_float_value_type(pt), input))
+  ctx[:bindings][name] = input
+  ctx[:var_types].delete(name)
+
 -> method_lowering_analysis(node)
   cached = ast_analysis_get(node)
   if cached != nil
@@ -1341,7 +1353,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     bindings: {},
     unboxed_vars: {},
     fn_body: body,
-    local_assignment_counts: local_assignment_counts(body),
+    local_assignment_counts: local_assignment_counts(body, new_fn),
     straight_line_local_assignments: straight_line_local_assignments(body),
     verbose: ctx[:verbose],
     is_class_method: ctx[:is_class_method],
@@ -1466,7 +1478,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     pname = param_runtime_name(p)
     pt = child_var_types[pname]
     input = defaulted_param_input(child_ctx, new_fn, p)
-    if is_raw_int_storage_type(pt)
+    if new_fn[:with_elements] != nil && new_fn[:with_elements][pname] == true
+      bind_with_element_param(child_ctx, pname, input, raw_i64_sig || raw_int_sig || raw_float_sig)
+    elsif is_raw_int_storage_type(pt)
       if raw_i64_sig || raw_int_sig || raw_float_sig
         child_ctx[:bindings][pname] = llvm_param_reg(pname)
       elsif pt in (:i64 :u64 :i128 :u128)
@@ -2682,7 +2696,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     bindings: {},
     unboxed_vars: {},
     fn_body: body,
-    local_assignment_counts: local_assignment_counts(body),
+    local_assignment_counts: local_assignment_counts(body, new_fn),
     straight_line_local_assignments: straight_line_local_assignments(body),
     verbose: ctx[:verbose],
     is_class_method: node.is_class_method == true,
@@ -2806,7 +2820,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     input = defaulted_param_input(child_ctx, new_fn, p)
     if p.ivar_assign == true
       lower_ivar_set_expr(child_ctx, "@" + p.name, typed_value(:i64, input))
-    if is_raw_int_storage_type(pt)
+    if new_fn[:with_elements] != nil && new_fn[:with_elements][pname] == true
+      bind_with_element_param(child_ctx, pname, input, raw_abi)
+    elsif is_raw_int_storage_type(pt)
       if raw_abi && is_machine_int64_type(pt)
         child_ctx[:bindings][pname] = llvm_param_reg(pname)
       elsif pt in (:i64 :u64 :i128 :u128)

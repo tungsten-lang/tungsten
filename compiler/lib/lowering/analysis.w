@@ -1948,6 +1948,10 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
           if old == nil
             old = 0
           counts[wname] = old + 1
+          if ast_kind(wb[1]) != :range
+            if counts[:with_elements] == nil
+              counts[:with_elements] = {}
+            counts[:with_elements][wname] = true
         wi += 1
     count_local_assignments(wbindings, counts)
     count_local_assignments(node.body, counts)
@@ -1984,9 +1988,15 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     i += 1
   result
 
--> local_assignment_counts(body)
+-> local_assignment_counts(body, wfn = nil)
   counts = {}
   count_local_assignments(body, counts)
+  # Keep the collection-binding names found by the same scope walk out
+  # of the string-keyed write counts used for dataflow and alias analysis.
+  if counts[:with_elements] != nil
+    if wfn != nil
+      wfn[:with_elements] = counts[:with_elements]
+    counts.delete(:with_elements)
   counts
 
 # Eligible seed type, or nil. Typed arrays pass through unchanged; floats

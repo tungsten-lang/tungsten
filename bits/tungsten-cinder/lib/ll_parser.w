@@ -1026,6 +1026,13 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     ty = @ty
     ty == LLTY_I128 || ty == LLTY_V2I64 || ty == LLTY_OV64 || ty == LLTY_HFA2D || ty == LLTY_HFA4D
 
+  # These intrinsics lower to scalar instructions on ARM64. Their
+  # arguments and results can stay in the caller-saved FP pool.
+  -> clobbers_fp_scratch?
+    return clobbers_scratch_regs?() if @op != :intrinsic
+    p = @pred
+    !(p == "fmuladd.f64" || p == "fmuladd.f32" || p == "fma.f64" || p == "fma.f32" || p == "sqrt.f64" || p == "sqrt.f32" || p == "fabs.f64" || p == "fabs.f32")
+
   # As the last use of a temporary: does this instruction clobber those registers before it reads its operands?
   -> clobbers_operand_regs?
     @ty == LLTY_I128 || @op == :call_asm || (@op == :call && @k0 != LLOP_SYM)
@@ -4173,6 +4180,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fast_pool_g = []
   pool_slots_g = []
   pool_slots_f = []
+  # A value live over a call must not disqualify an unrelated hot
+  # temporary that happens to reuse the same stack offset.
+  across_calls = []
+  fp_pref = nil
   fast_fp = nil
   c_pref = [0]   # reused across blocks; entries past this block's `n_in` are never read
   bi = 0
@@ -4203,6 +4214,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     free_f = []
     f_base = 0
     f_lim = pool_slots_f.size()
+    slow_f = nil
+    slow_base = 0
+    slow_lim = across_calls.size()
+    fp_ready = false
     release_fg = nil
     release_g = nil
     release_f = nil
@@ -4214,28 +4229,47 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         is_f = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         lu = last_use[d]
         if is_f
+          crosses = false
+          if lu > ii && c_pref[lu + 1] != c_pref[ii + 1]
+            # Build this prefix only for blocks where the general
+            # clobber set would force a floating value out of a register.
+            if !fp_ready
+              fp_pref = [0] if fp_pref == nil
+              while fp_pref.size() <= n_in
+                fp_pref.push(0)
+              pi = 0
+              while pi < n_in
+                fp_pref[pi + 1] = fp_pref[pi] + (insts[pi].clobbers_fp_scratch?() ? 1 : 0)
+                pi += 1
+              fp_ready = true
+            crosses = fp_pref[lu + 1] != fp_pref[ii + 1]
+          if crosses
+            slow_f = [] if slow_f == nil
+          free_pool = crosses ? slow_f : free_f
           sl = 0
-          if free_f.size() > 0
-            sl = free_f.pop()
-          elsif f_base < f_lim
+          if free_pool.size() > 0
+            sl = free_pool.pop()
+          elsif crosses && slow_base < slow_lim
+            sl = across_calls[slow_base]
+            slow_base += 1
+          elsif !crosses && f_base < f_lim
             sl = pool_slots_f[f_base]
             f_base += 1
           else
             sl = cur_off
             cur_off += 8
-            pool_slots_f.push(sl)
+            if crosses
+              across_calls.push(sl)
+            else
+              pool_slots_f.push(sl)
+              fast_fp = {} if fast_fp == nil
+              fast_fp[sl] = true
             slot_is_fp[sl] = true
             slot_uses[sl] = 0
-            fast_fp = {} if fast_fp == nil
-            fast_fp[sl] = true
-          # The slot can be reused in other blocks. Every live range
-          # assigned to it must be safe in a caller-saved register.
-          if lu > ii && c_pref[lu + 1] != c_pref[ii + 1]
-            fast_fp.delete(sl)
           slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
           slots[d] = sl
           if lu < 0 || lu <= ii
-            free_f.push(sl)
+            free_pool.push(sl)
           else
             release_f = {} if release_f == nil
             arr = release_f[lu]
@@ -4309,7 +4343,11 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       if rel_f != nil
         ri = 0
         while ri < rel_f.size()
-          free_f.push(rel_f[ri])
+          released = rel_f[ri]
+          if slow_f != nil && (fast_fp == nil || fast_fp[released] == nil)
+            slow_f.push(released)
+          else
+            free_f.push(released)
           ri += 1
       ii += 1
     bi += 1

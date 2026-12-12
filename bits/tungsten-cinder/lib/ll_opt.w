@@ -2274,6 +2274,44 @@ LL_IPA_SC = i64[4]
       ins.extra = nil
   nil
 
+# Compare byte ranges only relative to a common SSA base. A different
+# pointer may alias either range. Keep offsets small so both endpoints
+# are representable even when a GEP has a wrapping 64-bit index.
+-> ll_disjoint_bytes?(base, off, size, other, delta, width)
+  return false if base != other || size > 8 || width > 8
+  return false if off < -2147483648 || off > 2147483647 || delta < -2147483648 || delta > 2147483647
+  off + size <= delta || delta + width <= off
+
+# Retain a bounded number of memory facts across an ordinary scalar
+# store. Large tables and unknown addresses fall back to invalidation.
+-> ll_gvn_after_store(tbl, geps, store)
+  return nil if tbl == nil || geps == nil || store.k1 != LLOP_VAL || tbl.size() > 12
+  size = ll_simple_ty_size(store.ty)
+  return nil if size > 8
+  base = store.v1
+  off = 0
+  addr = geps[base]
+  if addr != nil
+    base = addr.v0
+    off = addr.v1
+  keys = tbl.keys()
+  i = 0
+  while i < keys.size()
+    key = keys[i]
+    # Reverse the (kind, id, type) key used by ll_pass_gvn.
+    keep = false
+    if ((key >> 9) & 3) == LLOP_VAL
+      other = key >> 11
+      delta = 0
+      addr = geps[other]
+      if addr != nil
+        other = addr.v0
+        delta = addr.v1
+      keep = ll_disjoint_bytes?(base, off, size, other, delta, ll_simple_ty_size((key & 511) - 256))
+    tbl.delete(key) if !keep
+    i += 1
+  tbl
+
 -> ll_pass_gvn(fn_ir, across_edges = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
   # A sole predecessor dominates its successor. Reuse its pure expressions
@@ -2299,6 +2337,7 @@ LL_IPA_SC = i64[4]
     mem_tbl = nil
     headers = nil
     addresses = nil
+    geps = nil
     kept = nil
     ii = 0
     while ii < insts.size()
@@ -2310,9 +2349,13 @@ LL_IPA_SC = i64[4]
       if adds != nil
         if op == :add && ins.ty == LLTY_I64 && ins.dst >= 0
           adds[ins.dst] = ins
-        elsif op == :gep && ins.extra != nil && ins.dst >= 0
-          addresses = {} if addresses == nil
-          ll_number_address(ins, adds, addresses)
+        elsif op == :gep && ins.dst >= 0
+          if ins.extra != nil
+            addresses = {} if addresses == nil
+            ll_number_address(ins, adds, addresses)
+          if ins.extra == nil && ins.k0 == LLOP_VAL
+            geps = {} if geps == nil
+            geps[ins.dst] = ins
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = nil
         headers = nil
@@ -2320,14 +2363,14 @@ LL_IPA_SC = i64[4]
         mem_tbl = nil
         headers = nil
       elsif op == :store
-        mem_tbl = nil
+        mem_tbl = geps == nil ? nil : ll_gvn_after_store(mem_tbl, geps, ins)
         # Element writes cannot change an array header. Unknown stores,
         # calls, atomic operations and barriers invalidate both tables.
         headers = nil if ins.pred != :array_data
         if ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k1 == LLOP_VAL || ins.k1 == LLOP_SYM)
           # `(k, id, ty)` packed one-to-one: k is VAL or SYM, ids are >= 0, and every type tag is in -256..255
           mkey = (((ins.v1 << 2) | ins.k1) << 9) | (ins.ty + 256)
-          mem_tbl = {}
+          mem_tbl = {} if mem_tbl == nil
           mem_tbl[mkey] = [ins.k0, ins.v0]
       elsif op == :load && ins.dst >= 0 && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k0 == LLOP_VAL || ins.k0 == LLOP_SYM)
         mkey = (((ins.v0 << 2) | ins.k0) << 9) | (ins.ty + 256)
@@ -3087,6 +3130,7 @@ LL_IPA_SC = i64[4]
     insts = blk.insts
     stores = nil
     writes = nil
+    reads = nil
     dropped = nil
     i = insts.size() - 1
     while i >= 0
@@ -3094,10 +3138,13 @@ LL_IPA_SC = i64[4]
       # Fold a shared address into both memory operands before allocating
       # registers. The base stays live until the write. v2 is the byte
       # displacement on a scalar FP load/store (zero on ordinary accesses).
-      if writes != nil && ins.op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && ins.v1 >= -256 && ins.v1 <= 255 && i + 1 < insts.size()
-        load = insts[i + 1]
+      if writes != nil && ins.op == :load && ins.k0 == LLOP_VAL && writes[ins.v0] != nil && !ins.guarded_access?()
+        reads = {} if reads == nil
+        reads[ins.v0] = ins
+      if reads != nil && ins.op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && ins.v1 >= -256 && ins.v1 <= 255
+        load = reads[ins.dst]
         store = writes[ins.dst]
-        if store != nil && (store.ty == LLTY_F64 || store.ty == LLTY_F32) && load.op == :load && load.k0 == LLOP_VAL && load.v0 == ins.dst && load.ty == store.ty && !load.guarded_access?()
+        if load != nil && load.ty == store.ty
           uses = ll_count_uses(fn_ir) if uses == nil
           if uses[ins.dst] == 2
             load.v0 = ins.v0

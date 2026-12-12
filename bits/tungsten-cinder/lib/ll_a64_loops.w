@@ -1,6 +1,6 @@
-# Lower unit-stride integer fills and reductions after SSA optimization.
-# A successful match accounts for the entire loop. No memory dependence
-# analysis is necessary for a loop with just one ordinary load or store.
+# Lower unit-stride integer fills, reductions and floating-point maps
+# after SSA optimization. Account for every operation in the loop and
+# guard dependencies at runtime when the array bases can alias.
 use ./ll_parser
 use ./a64
 
@@ -12,6 +12,8 @@ use ./a64
     @a = @fc.a
     @body = nil
     @iv = nil
+    @inc = nil
+    @inc_refs = 1
     @acc = nil
     @cmp = nil
     @defs = {}
@@ -22,12 +24,17 @@ use ./a64
     @scale = 1
     @map = nil
     @reduce = nil
+    @fp_steps = nil
+    @fp_single = false
+    @in_place = false
+    @dst_base = nil
+    @dst_offset = nil
 
-  # A body temporary may have exactly one consumer inside the matched tree
+  # Require the exact number of consumers inside the matched tree
   # (including a PHI backedge). The header PHIs themselves may be live out.
-  -> take(id)
+  -> take(id, refs = 1)
     ins = @defs[id]
-    return nil if ins == nil || @ir.val_uses[id] != 1
+    return nil if ins == nil || @ir.val_uses[id] != refs
     @matched += 1
     ins
 
@@ -51,14 +58,19 @@ use ./a64
     return -1 if ph.dst == @iv.dst && (init[1] != LLOP_IMM || init[2] != 0)
     edge[2]
 
-  -> match_address?(id)
-    gep = take(id)
+  -> match_address?(id, stride = 8, refs = 1)
+    @offset = nil
+    gep = take(id, refs)
     return false if gep == nil || gep.op != :gep || gep.k0 != LLOP_VAL || !invariant?(gep.k0, gep.v0)
     return false if gep.v1 != 0 || gep.extra == nil || gep.extra.size() != 1
     st = gep.extra[0]
-    return false if st[0] != LLOP_VAL || st[2] != 8
+    return false if st[0] != LLOP_VAL || st[2] != stride
     @base = gep.v0
-    if st[1] != @iv.dst
+    if st[1] == @inc.dst
+      # GVN may share i + 1 with the backedge of the induction PHI.
+      @inc_refs += 1
+      @offset = [LLOP_IMM, 1]
+    elsif st[1] != @iv.dst
       add = take(st[1])
       return false if add == nil || add.op != :add || add.ty != LLTY_I64
       @offset = other(add, @iv.dst)
@@ -121,6 +133,52 @@ use ./a64
         return false
     load != nil && load.op == :load && load.k0 == LLOP_VAL && match_address?(load.v0)
 
+  # Walk backwards from a scalar store to the only load. Each stage
+  # must use its predecessor exactly once. Keep the original operand
+  # order, including on subtraction and the multiplicands of FMA.
+  -> match_float_map?(store)
+    return false if @fc.opt_cfg.opt_level < 3 || store.k0 != LLOP_VAL || store.k1 != LLOP_VAL || store.v2 != 0
+    @fp_single = store.ty == LLTY_F32
+    @fp_steps = []
+    op = take(store.v0)
+    while op != nil && op.op != :load
+      return false if op.ty != store.ty || @fp_steps.size() >= 2
+      addend = nil
+      if op.op == :intrinsic
+        name = op.pred
+        return false if @fp_steps.size() != 0
+        if @fp_single
+          return false if name != "fma.f32" && name != "fmuladd.f32"
+        else
+          return false if name != "fma.f64" && name != "fmuladd.f64"
+        args = op.extra
+        return false if args.size() != 3 || !invariant?(args[2][1], args[2][2])
+        addend = args[2]
+        lk = args[0][1]; lv = args[0][2]
+        rk = args[1][1]; rv = args[1][2]
+      else
+        return false if op.op != :fmul && op.op != :fadd && op.op != :fsub
+        lk = op.k0; lv = op.v0
+        rk = op.k1; rv = op.v1
+      if lk == LLOP_VAL && invariant?(rk, rv)
+        @fp_steps.push([op.op, rk, rv, false, addend])
+        op = take(lv)
+      elsif rk == LLOP_VAL && invariant?(lk, lv)
+        @fp_steps.push([op.op, lk, lv, true, addend])
+        op = take(rv)
+      else
+        return false
+      return false if addend != nil && (op == nil || op.op != :load)
+    return false if @fp_steps.size() == 0 || op == nil || op.ty != store.ty || op.k0 != LLOP_VAL || op.v2 != 0
+    stride = @fp_single ? 4 : 8
+    @in_place = op.v0 == store.v1
+    if !@in_place
+      return false if !match_address?(store.v1, stride)
+      @dst_base = @base
+      @dst_offset = @offset
+    match_address?(op.v0, stride, @in_place ? 2 : 1)
+
+
   -> match?(pred_count)
     br = @head.insts[1]
     @cmp = @head.insts[0]
@@ -129,7 +187,7 @@ use ./a64
     return false if br.v1 <= @head.id || br.v2 == @head.id || pred_count[br.v1] != 1 || pred_count[@head.id] != 2
     @body = @ir.blocks[br.v1]
     n = @body.insts.size()
-    return false if n < 4 || n > 8 || @body.phis.size() != 0
+    return false if n < 4 || n > 10 || @body.phis.size() != 0
     tail = @body.insts[n - 1]
     return false if tail.op != :br || tail.v0 != @head.id
     @head.phis.each ->(ph)
@@ -139,10 +197,15 @@ use ./a64
         @acc = ph
     return false if @iv == nil
     store = nil
+    fp = false
     i = 0
     while i < n - 1
       ins = @body.insts[i]
-      return false if ins.guarded_access?() || (ins.ty != LLTY_I64 && ins.op != :gep)
+      return false if ins.guarded_access?()
+      if ins.ty == LLTY_F32 || ins.ty == LLTY_F64
+        fp = true
+      elsif ins.ty != LLTY_I64 && ins.op != :gep
+        return false
       if ins.op == :store
         return false if store != nil
         store = ins
@@ -152,15 +215,17 @@ use ./a64
       i += 1
     return false if !invariant?(@cmp.k1, @cmp.v1)
     return false if @cmp.k1 == LLOP_IMM && @cmp.v1 < 16
-    inc = take(back_value(@iv))
-    return false if inc == nil || inc.op != :add
-    step = other(inc, @iv.dst)
+    @inc = @defs[back_value(@iv)]
+    return false if @inc == nil || @inc.op != :add || @inc.ty != LLTY_I64
+    step = other(@inc, @iv.dst)
     return false if step == nil || step[0] != LLOP_IMM || step[1] != 1
-    if @acc == nil
+    if fp
+      return false if @acc != nil || store == nil || (store.ty != LLTY_F32 && store.ty != LLTY_F64) || !match_float_map?(store)
+    elsif @acc == nil
       return false if !@fc.opt_cfg.pass_enabled?("unroll-loops") || !match_fill?(store)
     else
       return false if store != nil || !match_reduction?()
-    @matched == @defs.size()
+    take(@inc.dst, @inc_refs) != nil && @matched == @defs.size()
 
   -> vector_op(op, dst, left, right)
     @a.add_2d(dst, left, right) if op == :add
@@ -284,6 +349,116 @@ use ./a64
       @a.bind(done)
     nil
 
+  # D4 and D5 hold the broadcast factors, D6 the explicit FMA
+  # addend. Scalar iterations use the low lanes of the same registers.
+  -> fp_step(step, r, factor, vector)
+    op = step[0]
+    left = step[3] ? factor : r
+    right = step[3] ? r : factor
+    if vector
+      if op == :intrinsic
+        # FMLA overwrites the addend. Store each accumulator directly
+        # instead of copying the result back into the input register.
+        dst = R_D16 + r
+        @a.orr_16b(dst, R_D6, R_D6)
+        @fp_single ? @a.fmla_4s(dst, left, right) : @a.fmla_2d(dst, left, right)
+      elsif op == :fmul
+        @fp_single ? @a.fmul_4s(r, left, right) : @a.fmul_2d(r, left, right)
+      elsif op == :fadd
+        @fp_single ? @a.fadd_4s(r, left, right) : @a.fadd_2d(r, left, right)
+      else
+        @fp_single ? @a.fsub_4s(r, left, right) : @a.fsub_2d(r, left, right)
+    elsif op == :intrinsic
+      @fp_single ? @a.fmadd_s(r, left, right, R_D6) : @a.fmadd_d(r, left, right, R_D6)
+    elsif op == :fmul
+      @fp_single ? @a.fmul_s(r, left, right) : @a.fmul_d(r, left, right)
+    elsif op == :fadd
+      @fp_single ? @a.fadd_s(r, left, right) : @a.fadd_d(r, left, right)
+    else
+      @fp_single ? @a.fsub_s(r, left, right) : @a.fsub_d(r, left, right)
+    nil
+
+  -> broadcast(reg, arg)
+    @fc.load_op_fp_any(reg, arg[1], arg[2], @fp_single ? LLTY_F32 : LLTY_F64)
+    @fp_single ? @a.dup_4s_elt0(reg, reg) : @a.dup_2d_elt0(reg, reg)
+    nil
+
+  -> emit_float_map
+    stride = @fp_single ? 4 : 8
+    if @in_place
+      @a.mov_r(R_X12, R_X9)
+    else
+      @fc.load_op64(R_X12, LLOP_VAL, @dst_base, LLTY_PTR)
+      if @dst_offset != nil
+        @fc.load_op64(R_X11, @dst_offset[0], @dst_offset[1])
+        @a.add_r(R_X12, R_X12, R_X11, @fp_single ? 2 : 3)
+    i = 0
+    while i < @fp_steps.size()
+      step = @fp_steps[i]
+      broadcast(R_D4 + i, step)
+      broadcast(R_D6, step[4]) if step[4] != nil
+      i += 1
+
+    width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
+    shift = (@fp_single ? 2 : 1) + (width == 4 ? 2 : 0)
+    batch = @a.new_label()
+    tail = @a.new_label()
+    scalar = @a.new_label()
+    done = @a.new_label()
+    if !@in_place
+      # All loads in a group precede all stores. A write ahead of the
+      # source by less than a group might feed a later lane. Run the
+      # original scalar order in that case, even for byte overlaps.
+      # Ignore the top byte when comparing potentially tagged addresses.
+      safe = @a.new_label()
+      @a.sub_r(R_X16, R_X12, R_X9)
+      @a.and_xi(R_X16, R_X16, 0x00FFFFFFFFFFFFFF)
+      @a.cbz_x(R_X16, safe)
+      @a.mov_r(R_X11, R_X10)
+      @a.cmp_i(R_X16, width * 16)
+      @a.b_cond(CC_LO, scalar)
+      @a.bind(safe)
+    @a.lsr_xi(R_X11, R_X10, shift)
+    @a.cbz_x(R_X11, tail)
+    @a.bind(batch)
+    if width == 4
+      @a.ldp_q(R_D2, R_D3, R_X9, 32)
+      @a.ldp_q_post(R_D0, R_D1, R_X9, 64)
+    else
+      @a.ldr_q_post(R_D0, R_X9, 16)
+    i = @fp_steps.size() - 1
+    while i >= 0
+      lane = 0
+      while lane < width
+        fp_step(@fp_steps[i], lane, R_D4 + i, true)
+        lane += 1
+      i -= 1
+    first = @fp_steps[0][0] == :intrinsic ? R_D16 : R_D0
+    if width == 4
+      @a.stp_q(first + 2, first + 3, R_X12, 32)
+      @a.stp_q_post(first, first + 1, R_X12, 64)
+    else
+      @a.str_q_post(first, R_X12, 16)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, batch)
+    @a.bind(tail)
+    @a.and_xi(R_X11, R_X10, (1 << shift) - 1)
+    @a.cbz_x(R_X11, done)
+    @a.bind(scalar)
+    @fp_single ? @a.ldr_s(R_D0, R_X9) : @a.ldr_d(R_D0, R_X9)
+    i = @fp_steps.size() - 1
+    while i >= 0
+      fp_step(@fp_steps[i], R_D0, R_D4 + i, false)
+      i -= 1
+    @fp_single ? @a.str_s(R_D0, R_X12) : @a.str_d(R_D0, R_X12)
+    @a.add_i(R_X9, R_X9, stride)
+    @a.add_i(R_X12, R_X12, stride)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, scalar)
+    @a.bind(done)
+    nil
+
+
   -> emit
     done = @fc.branch_target_label(@head.id, @head.insts[1].v2)
     @fc.load_op64(R_X10, @cmp.k1, @cmp.v1)
@@ -293,15 +468,18 @@ use ./a64
     @fc.load_op64(R_X9, LLOP_VAL, @base, LLTY_PTR)
     if @offset != nil
       @fc.load_op64(R_X11, @offset[0], @offset[1])
-      @a.add_r(R_X9, R_X9, R_X11, 3)
-    if @bias != nil
-      @fc.load_op64(R_X12, @bias[0], @bias[1])
-    elsif @acc == nil
-      @a.movz_x(R_X12, 0)
-    if @acc == nil
-      emit_fill()
+      @a.add_r(R_X9, R_X9, R_X11, @fp_single ? 2 : 3)
+    if @fp_steps != nil
+      emit_float_map()
     else
-      emit_reduction()
+      if @bias != nil
+        @fc.load_op64(R_X12, @bias[0], @bias[1])
+      elsif @acc == nil
+        @a.movz_x(R_X12, 0)
+      if @acc == nil
+        emit_fill()
+      else
+        emit_reduction()
     @fc.commit_dst64(@iv.dst, R_X10)
     @a.b(done)
     nil

@@ -2182,6 +2182,83 @@ describe "Cinder ARM64 array loops" ->
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
 
+  it "packs independent adjacent FP updates and keeps escaping or ordered values scalar" ->
+    ir = <<~LLVM
+      define void @pair(ptr %p, double %a, double %b, double %k) {
+      entry:
+        %q = getelementptr double, ptr %p, i64 1
+        %v0 = load double, ptr %p, align 1
+        %t0 = fmul double %v0, %k
+        %z0 = fsub double %t0, %a
+        store double %z0, ptr %p, align 1
+        %v1 = load double, ptr %q, align 1
+        %t1 = fmul double %v1, %k
+        %z1 = fsub double %t1, %b
+        store double %z1, ptr %q, align 1
+        ret void
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    mask = 0xFFE0FC00
+    sub = 0x4EE0D400
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, sub, mask)).to eq(true)
+    ordered = ir.gsub("store double %z0", "store volatile double %z0")
+    escape = ir.gsub("define void", "define double").gsub("ret void", "ret double %v0")
+    gap = ir.gsub("i64 1", "i64 2")
+    dependent = ir.gsub("double %t1, %b", "double %t1, %z0")
+    [ordered, escape, gap, dependent].each ->(src)
+      scalar = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(scalar.text, sub, mask)).to eq(false)
+    cfg.disable_pass("simd")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, sub, mask)).to eq(false)
+
+  it "vectorizes unit-stride FP maps without contracting separate operations" ->
+    ir = <<~LLVM
+      define i64 @affine(ptr %src, ptr %dst, i64 %n, double %k, double %b) {
+      entry:
+        br label %test
+      test:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %p = getelementptr double, ptr %src, i64 %i
+        %x = load double, ptr %p, align 1
+        %prod = fmul double %x, %k
+        %sum = fadd double %prod, %b
+        %q = getelementptr double, ptr %dst, i64 %i
+        store double %sum, ptr %q, align 1
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        ret i64 %i
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    mask = 0xFFE0FC00
+    mul = 0x6E60DC00
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x4E60D400, mask)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x4E60CC00, mask)).to eq(false)
+    single = ir.gsub("double", "float")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(single, true, cfg).text, 0x6E20DC00, mask)).to eq(true)
+    fused = "declare double @llvm.fma.f64(double, double, double)\n" + ir.gsub("fadd double %prod, %b", "call double @llvm.fma.f64(double %x, double %k, double %b)")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(fused, true, cfg).text, 0x4E60CC00, mask)).to eq(true)
+    ordered = ir.gsub("load double", "load volatile double")
+    stepped = ir.gsub("add i64 %i, 1", "add i64 %i, 2")
+    wide = ir.gsub("getelementptr double, ptr %dst", "getelementptr i128, ptr %dst")
+    extra = ir.gsub("%next = add", "store volatile double %b, ptr %p, align 1\n  %next = add")
+    [ordered, stepped, wide, extra].each ->(src)
+      scalar = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(scalar.text, mul, mask)).to eq(false)
+    cfg.parse_flag("-mattr=-neon")
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, mul, mask)).to eq(false)
+
 describe "Cinder scalar loop optimizations" ->
   it "reuses a pure expression on a sole incoming edge and keeps the computation at a join" ->
     ir = <<~LLVM
@@ -2404,7 +2481,36 @@ describe "Cinder scalar loop optimizations" ->
       else
         expect(geps[1].extra != nil).to eq(true)
 
-  it "uses caller-saved FP registers only when all values in the slot stay clear of calls" ->
+  it "forwards scalar loads only across proven disjoint byte ranges" ->
+    ir = <<~LLVM
+      define i64 @read_twice(ptr %p, ptr %other, i64 %n) {
+      entry:
+        %q = getelementptr i8, ptr %p, i64 8
+        %x = load i64, ptr %p, align 1
+        store i32 3, ptr %q, align 1
+        %y = load i64, ptr %p, align 1
+        %sum = add i64 %x, %y
+        ret i64 %sum
+      }
+    LLVM
+    before = ir.gsub("i64 8", "i64 -4")
+    left = ir.gsub("i64 8", "i64 -3")
+    right = ir.gsub("i64 8", "i64 7")
+    unknown = ir.gsub("ptr %p, i64 8", "ptr %other, i64 8")
+    indexed = ir.gsub("i64 8", "i64 %n")
+    volatile_ir = ir.gsub("store i32", "store volatile i32")
+    fence = ir.gsub("%y = load", "fence acquire\n  %y = load")
+    [ir, before, left, right, unknown, indexed, volatile_ir, fence].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_gvn(fn_ir, true)
+      loads = 0
+      fn_ir.blocks[0].insts.each ->(ins)
+        loads += 1 if ins.op == :load
+      expect(loads).to eq(input == ir || input == before ? 1 : 2)
+
+  it "separates call-crossing FP intervals from local values and instruction intrinsics" ->
     ir = <<~LLVM
       declare void @touch()
       define double @twice(double %x, double %y) {
@@ -2416,7 +2522,8 @@ describe "Cinder scalar loop optimizations" ->
     LLVM
     call = ir.gsub("%twice =", "call void @touch()\n  %twice =")
     reuse = ir.gsub("ret double %twice", "%diff = fsub double %x, %y\n  call void @touch()\n  %out = fadd double %twice, %diff\n  ret double %out")
-    [ir, call, reuse].each ->(input)
+    fused = "declare double @llvm.fma.f64(double, double, double)\n" + ir.gsub("fmul double %sum, %sum", "call double @llvm.fma.f64(double %sum, double %x, double %y)")
+    [ir, call, reuse, fused].each ->(input)
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
@@ -2425,7 +2532,16 @@ describe "Cinder scalar loop optimizations" ->
       fc.compute_layout()
       slot = fn_ir.val_slot[fn_ir.blocks[0].insts[0].dst]
       reg = fc.slot_reg_f[slot]
-      expect(reg != nil && reg >= R_D25 && reg <= R_D31).to eq(input == ir)
+      expect(reg != nil && reg >= R_D17 && reg <= R_D31).to eq(input != call)
+      if input == reuse
+        [1, 2].each ->(idx)
+          other = fn_ir.val_slot[fn_ir.blocks[0].insts[idx].dst]
+          expect(other != slot).to eq(true)
+          saved = fc.slot_reg_f[other]
+          expect(saved == nil || (saved >= R_D8 && saved <= R_D15)).to eq(true)
+      if input == ir
+        param = fc.slot_reg_f[fn_ir.val_slot[0]]
+        expect(param != nil && param >= R_D25 && param <= R_D31).to eq(true)
 
   it "forwards array headers only across stores with compatible element metadata" ->
     ir = <<~LLVM

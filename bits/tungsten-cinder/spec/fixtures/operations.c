@@ -70,7 +70,42 @@ static void *send_messages(void *unused) {
     return NULL;
 }
 
+extern int64_t affine(void *, void *, int64_t, double, double);
+extern int64_t inplace(float *, float *, int64_t, float, float);
+extern void pair(double *, double, double, double);
+
+static void check_maps(void) {
+    const int shifts[] = {-64, -8, -1, 0, 1, 7, 8, 15, 16, 56, 63, 64, 80};
+    unsigned char src[512], ref[512];
+    for (int n = -1; n <= 35; ++n) {
+        for (unsigned j = 0; j < sizeof shifts / sizeof shifts[0]; ++j) {
+            int delta = shifts[j];
+            for (unsigned i = 0; i < sizeof src; ++i)
+                src[i] = (unsigned char)(i * 37 + 9);
+            memcpy(ref, src, sizeof src);
+            for (int i = 0; i < n; ++i) {
+                double x;
+                memcpy(&x, ref + 80 + i * 8, 8);
+                volatile double product = x * 1.125;
+                x = product - 0.75;
+                memcpy(ref + 80 + i * 8 + delta, &x, 8);
+            }
+            assert(affine(src + 80, src + 80 + delta, n, 1.125, -0.75) == (n > 0 ? n : 0));
+            assert(memcmp(src, ref, sizeof src) == 0);
+        }
+        float items[36];
+        for (int i = 0; i < 36; ++i) items[i] = i - 0.25f;
+        assert(inplace(items, NULL, n, 0, 2.0f) == (n > 0 ? n : 0));
+        for (int i = 0; i < 36; ++i)
+            assert(items[i] == (i < n ? 2.25f - i : i - 0.25f));
+    }
+    double two[] = {1.25, -0.5};
+    pair(two, 0.75, 0.5, -2.0);
+    assert(two[0] == -3.25 && two[1] == 0.5);
+}
+
 int main(void) {
+    check_maps();
     alarm(30);  /* Bound retries if the generated loop stops making progress. */
     pthread_t threads[THREADS];
     uint64_t sums[THREADS], total = 0;

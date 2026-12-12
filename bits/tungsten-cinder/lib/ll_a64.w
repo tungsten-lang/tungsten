@@ -12,6 +12,7 @@ use ./ll_parser
 use ./opt_config
 use ./ll_opt
 use ./ll_a64_loops
+use ./ll_a64_pairs
 use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
@@ -122,7 +123,9 @@ use ./par
     @has_wide128 = false
     @omit_frame = false
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
-    @do_simd = @opt_cfg.pass_enabled?("simd")
+    cpu = @opt_cfg.cpu()
+    @do_simd = @opt_cfg.pass_enabled?("simd") && (cpu.arch != "arm64" || cpu.has?("neon"))
+    @pair_fp = @do_simd && @opt_cfg.opt_level >= 3
     @has_cssc = @opt_cfg.cpu().has?("cssc")
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @slot_reg_g = {}
@@ -247,10 +250,12 @@ use ./par
     # Promote hottest scalar slots into hardware registers when `-freg-promote` is active!
     if @opt_cfg.pass_enabled?("reg-promote") && !@fn_ir.is_preserve_most && !@has_returns_twice && @fn_ir.slot_is_fp != nil
       fast_map = @fn_ir.fast_slots
-      # v16 is a scratch register, v16..v24 are used by vector loops
-      # and wide SSA values can occupy the entire vector register pool.
-      fast_fp = @has_wide128 || @has_tls_call ? nil : @fn_ir.fast_fp_slots
-      next_fp = R_D25
+      # v16 is scratch. Vector loops use v17..v24, so these
+      # registers are available only for temporaries confined to one
+      # block. v25..v31 can also hold parameters and PHIs in a leaf.
+      # Wide SSA values may occupy the entire vector register pool.
+      caller_fp = !@has_wide128 && !@has_tls_call
+      local_fp = @fn_ir.fast_fp_slots
       g_cands = []
       f_cands = []
       g_all_cands = []
@@ -267,10 +272,7 @@ use ./par
           f_slot_n += 1
           if !@has_inline_asm
             su = @fn_ir.slot_uses[off]
-            if fast_fp != nil && next_fp <= R_D31 && fast_fp[off] == true
-              @slot_reg_f[off] = next_fp
-              next_fp += 1
-            elsif su >= 3
+            if su >= 3 || (su > 0 && caller_fp && (!@has_any_call || (local_fp != nil && local_fp[off] == true)))
               f_cands.push([off, su])
         off += 8
       # `g_all_cands` is read only by the leaf path below, which needs at most 4 of them.
@@ -310,18 +312,31 @@ use ./par
           fki += 1
 
       cs_g_pool = @fn_ir.uses_ic ? [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27] : [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27, R_X28]
-      cs_f_pool = [R_D8, R_D9, R_D10, R_D11, R_D12, R_D13, R_D14, R_D15]
       gi = 0
       while gi < g_cands.size() && gi < cs_g_pool.size()
         r = cs_g_pool[gi]
         @slot_reg_g[g_cands[gi][0]] = r
         @used_cs_g.push(r)
         gi += 1
+      # Assign the hottest live ranges first, using the most restricted
+      # compatible register class before paying for a callee save.
+      next_local = R_D17
+      next_leaf = R_D25
+      next_saved = R_D8
       fi = 0
-      while fi < f_cands.size() && fi < cs_f_pool.size()
-        r = cs_f_pool[fi]
-        @slot_reg_f[f_cands[fi][0]] = r
-        @used_cs_f.push(r)
+      while fi < f_cands.size()
+        off = f_cands[fi][0]
+        local = local_fp != nil && local_fp[off] == true
+        if caller_fp && local && next_local <= R_D24
+          @slot_reg_f[off] = next_local
+          next_local += 1
+        elsif caller_fp && (local || !@has_any_call) && next_leaf <= R_D31
+          @slot_reg_f[off] = next_leaf
+          next_leaf += 1
+        elsif next_saved <= R_D15 && f_cands[fi][1] >= 3
+          @slot_reg_f[off] = next_saved
+          @used_cs_f.push(next_saved)
+          next_saved += 1
         fi += 1
 
     # Promote intra-block call-free `<2 x i64>` (`LLTY_V2I64`) SSA vectors directly to NEON `v16..v31`!
@@ -605,7 +620,7 @@ use ./par
       load_op_f64(rd, kind, val)
     nil
 
-  # Promoted scalars live in d8..d15. Leave d0..d2 for constants and spills.
+  # Promoted scalars live in d8..d15 or d17..d31. Leave d0..d7 for scratch.
   -> reg_op_fp(scratch, kind, val, ty)
     if kind == LLOP_VAL
       pr = @slot_reg_f[@fn_ir.val_slot[val]]
@@ -1153,6 +1168,12 @@ use ./par
       ins = insts[ii]
       ii += 1
       op = ins.op
+
+      if @pair_fp && op == :load && ins.ty == LLTY_F64 && ii + 5 <= n && @fn_ir.val_uses[ins.dst] == 1
+        pair = LLA64FPPair.new(self, insts, ii - 1)
+        if pair.match?()
+          ii += pair.emit() - 1
+          next
 
       if op == :copy
         if ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64
@@ -2332,25 +2353,27 @@ use ./par
           a.bind(l_fdn)
           store_val64(ins.dst, R_X9)
         elsif intr == "sqrt.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64"
-          load_op_f64(R_D0, cargs[0][1], cargs[0][2])
-          a.fsqrt_d(R_D0, R_D0)  if intr == "sqrt.f64"
-          a.fabs_d(R_D0, R_D0)   if intr == "fabs.f64"
-          a.frintp_d(R_D0, R_D0) if intr == "ceil.f64"
-          a.frintm_d(R_D0, R_D0) if intr == "floor.f64"
-          a.frintz_d(R_D0, R_D0) if intr == "trunc.f64"
-          a.frinta_d(R_D0, R_D0) if intr == "round.f64"
-          a.frintn_d(R_D0, R_D0) if intr == "roundeven.f64"
-          store_val_f64(ins.dst, R_D0)
+          r0 = reg_op_fp(R_D0, cargs[0][1], cargs[0][2], LLTY_F64)
+          rd = dst_reg_fp(ins.dst)
+          a.fsqrt_d(rd, r0)  if intr == "sqrt.f64"
+          a.fabs_d(rd, r0)   if intr == "fabs.f64"
+          a.frintp_d(rd, r0) if intr == "ceil.f64"
+          a.frintm_d(rd, r0) if intr == "floor.f64"
+          a.frintz_d(rd, r0) if intr == "trunc.f64"
+          a.frinta_d(rd, r0) if intr == "round.f64"
+          a.frintn_d(rd, r0) if intr == "roundeven.f64"
+          store_val_f64(ins.dst, rd)
         elsif intr == "sqrt.f32" || intr == "fabs.f32" || intr == "ceil.f32" || intr == "floor.f32" || intr == "trunc.f32" || intr == "round.f32" || intr == "roundeven.f32"
-          load_op_f32(R_D0, cargs[0][1], cargs[0][2])
-          a.fsqrt_s(R_D0, R_D0)  if intr == "sqrt.f32"
-          a.fabs_s(R_D0, R_D0)   if intr == "fabs.f32"
-          a.frintp_s(R_D0, R_D0) if intr == "ceil.f32"
-          a.frintm_s(R_D0, R_D0) if intr == "floor.f32"
-          a.frintz_s(R_D0, R_D0) if intr == "trunc.f32"
-          a.frinta_s(R_D0, R_D0) if intr == "round.f32"
-          a.frintn_s(R_D0, R_D0) if intr == "roundeven.f32"
-          store_val_f64(ins.dst, R_D0)
+          r0 = reg_op_fp(R_D0, cargs[0][1], cargs[0][2], LLTY_F32)
+          rd = dst_reg_fp(ins.dst)
+          a.fsqrt_s(rd, r0)  if intr == "sqrt.f32"
+          a.fabs_s(rd, r0)   if intr == "fabs.f32"
+          a.frintp_s(rd, r0) if intr == "ceil.f32"
+          a.frintm_s(rd, r0) if intr == "floor.f32"
+          a.frintz_s(rd, r0) if intr == "trunc.f32"
+          a.frinta_s(rd, r0) if intr == "round.f32"
+          a.frintn_s(rd, r0) if intr == "roundeven.f32"
+          store_val_f64(ins.dst, rd)
         elsif intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fmuladd.f32" || intr == "fma.f32"
           ty = cargs[0][0]
           r0 = reg_op_fp(R_D0, cargs[0][1], cargs[0][2], ty)
@@ -2737,7 +2760,6 @@ use ./par
     emit_prologue()
     pred_count = nil
     skipped = nil
-    allow_vectors = @do_simd && (@opt_cfg.cpu().arch != "arm64" || @opt_cfg.cpu().has?("neon"))
     layout = @do_peephole ? loop_layout() : nil
     pos = 0
     while pos < @fn_ir.blocks.size()
@@ -2746,7 +2768,7 @@ use ./par
       @fallthrough_bid = layout != nil && layout[pos] != nil ? layout[pos] : pos
       blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
-      if allow_vectors && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
+      if @do_simd && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
         kernel = LLA64ArrayLoop.new(self, blk)
         if kernel.match?(pred_count)

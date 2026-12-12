@@ -81,6 +81,27 @@ reuse or `CINDER_PROFILE=1` to see hits.
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
 
+### Floating-point optimization in the LLVM IR backend
+
+On ARM64 Cinder ranks floating-point live ranges by loop-weighted use.
+Block-local temporaries can use caller-saved registers between calls.
+Values live across calls use saved registers or stack slots. Leaf functions
+can also keep arguments and loop variables in caller-saved registers.
+
+At `-O3`, Cinder can combine two adjacent double-precision updates and
+vectorize unit-stride float and double loops with invariant factors.
+A loop can load and store the same array or use two pointers. When a
+forward store might feed another load in the vector group, generated code
+runs the original scalar loop. Short tails run in scalar order too.
+Separate multiplies and adds stay separate. Explicit fused operations use
+FMA, and floating-point reductions keep their original evaluation order.
+
+`-fno-simd` disables both transformations. `-fno-unroll-loops` limits
+floating-point maps to one vector per iteration. The optimizer also
+forwards scalar loads past stores to nonoverlapping byte ranges relative
+to the same pointer. Unknown aliases, volatile accesses and atomic
+operations invalidate those memory facts.
+
 ## CLI Usage
 
 ```bash

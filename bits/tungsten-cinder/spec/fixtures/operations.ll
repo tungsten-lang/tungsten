@@ -392,3 +392,56 @@ latch:
   %next = add i64 %i, 1
   br label %test
 }
+
+; Floating maps and adjacent scalar updates. Both pointers may alias.
+define i64 @affine(ptr %src, ptr %dst, i64 %n, double %k, double %b) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr double, ptr %src, i64 %i
+  %x = load double, ptr %p, align 1
+  %prod = fmul double %x, %k
+  %sum = fadd double %prod, %b
+  %q = getelementptr double, ptr %dst, i64 %i
+  store double %sum, ptr %q, align 1
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
+define i64 @inplace(ptr %src, ptr %dst, i64 %n, float %k, float %b) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr float, ptr %src, i64 %i
+  %x = load float, ptr %p, align 1
+  %sum = fsub float %b, %x
+  store float %sum, ptr %p, align 1
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
+define void @pair(ptr %p, double %a, double %b, double %k) {
+entry:
+  %q = getelementptr double, ptr %p, i64 1
+  %v0 = load double, ptr %p, align 1
+  %t0 = fmul double %v0, %k
+  %z0 = fsub double %t0, %a
+  store double %z0, ptr %p, align 1
+  %v1 = load double, ptr %q, align 1
+  %t1 = fmul double %v1, %k
+  %z1 = fsub double %t1, %b
+  store double %z1, ptr %q, align 1
+  ret void
+}

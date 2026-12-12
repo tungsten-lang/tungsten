@@ -437,7 +437,8 @@ use ./par
       elsif ty == LLTY_I32
         @a.uxtw(rd, rd)
     elsif kind == LLOP_IMM
-      @a.mov_imm64(rd, val)
+      # A negative literal has the same low bits as a value read from a slot.
+      @a.mov_imm64(rd, ty > 0 && ty < 64 ? ll_zext_ty(val, ty) : val)
     elsif kind == LLOP_SYM
       load_sym_addr(rd, val, 0)
     else
@@ -1589,7 +1590,7 @@ use ./par
               a.cmp_w(r0, r1)
             else
               a.cmp_r(r0, r1)
-          cc = lla64_icmp_cc(ins.pred)
+          cc = lla64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
           if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :cond_br && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst
             cbr = insts[ii]
             ii += 1
@@ -1647,7 +1648,15 @@ use ./par
           a.cset(R_X9, cc)
         store_val64(ins.dst, R_X9)
       elsif op == :select
-        if ins.ty == LLTY_F32
+        if ins.ty == LLTY_I128
+          load_op128(R_X9, R_X10, ins.k1, ins.v1)
+          load_op128(R_X11, R_X12, ins.k2, ins.v2)
+          rc = reg_op_i1(R_X16, ins.k0, ins.v0)
+          a.cmp_i(rc, 0)
+          a.csel_x(R_X9, R_X9, R_X11, CC_NE)
+          a.csel_x(R_X10, R_X10, R_X12, CC_NE)
+          store_val128(ins.dst, R_X9, R_X10)
+        elsif ins.ty == LLTY_F32
           load_op_f32(R_D0, ins.k1, ins.v1)
           load_op_f32(R_D1, ins.k2, ins.v2)
           load_op64(R_X11, ins.k0, ins.v0, LLTY_I1)
@@ -1670,26 +1679,24 @@ use ./par
           a.csel_x(rd, r1, r2, CC_NE)
           commit_dst64(ins.dst, rd)
       elsif op == :sext
-        if ins.ty == LLTY_I128
-          load_op64(R_X9, ins.k0, ins.v0, ins.ty2)
-          a.sxtw(R_X9, R_X9) if ins.ty2 == LLTY_I32
-          a.asr_xi(R_X10, R_X9, 63)
-          store_val128(ins.dst, R_X9, R_X10)
+        r0 = reg_op_raw(R_X9, ins.k0, ins.v0)
+        rd = ins.ty == LLTY_I128 ? R_X9 : dst_reg64(ins.dst, R_X9)
+        if ins.ty2 == LLTY_I1
+          a.and_xi(rd, r0, 1)
+          a.neg_x(rd, rd)
+        elsif ins.ty2 == LLTY_I8
+          a.sxtb_x(rd, r0)
+        elsif ins.ty2 == LLTY_I16
+          a.sxth_x(rd, r0)
         elsif ins.ty2 == LLTY_I32
-          r0 = reg_op_raw(R_X9, ins.k0, ins.v0)
-          rd = dst_reg64(ins.dst, R_X9)
           a.sxtw(rd, r0)
-          commit_dst64(ins.dst, rd)
         else
-          load_op64(R_X9, ins.k0, ins.v0, ins.ty2)
-          if ins.ty2 == LLTY_I1
-            a.and_xi(R_X9, R_X9, 1)
-            a.neg_x(R_X9, R_X9)
-          elsif ins.ty2 == LLTY_I8
-            a.sxtb_x(R_X9, R_X9)
-          elsif ins.ty2 == LLTY_I16
-            a.sxth_x(R_X9, R_X9)
-          store_val64(ins.dst, R_X9)
+          a.mov_r(rd, r0) if rd != r0
+        if ins.ty == LLTY_I128
+          a.asr_xi(R_X10, rd, 63)
+          store_val128(ins.dst, rd, R_X10)
+        else
+          commit_dst64(ins.dst, rd)
       elsif op == :zext
         if @do_peephole && @fn_ir.val_uses != nil && ins.ty == LLTY_I128 && ins.ty2 == LLTY_I64 && ii + 3 < n
           i1 = insts[ii]; i2 = insts[ii + 1]; i3 = insts[ii + 2]; i4 = insts[ii + 3]
@@ -1721,8 +1728,6 @@ use ./par
             next
         if ins.ty == LLTY_I128
           load_op64(R_X9, ins.k0, ins.v0, ins.ty2)
-          a.and_xi(R_X9, R_X9, 1) if ins.ty2 == LLTY_I1
-          a.uxtw(R_X9, R_X9)      if ins.ty2 == LLTY_I32
           a.movz_x(R_X10, 0)
           store_val128(ins.dst, R_X9, R_X10)
         elsif ins.ty2 == LLTY_I32

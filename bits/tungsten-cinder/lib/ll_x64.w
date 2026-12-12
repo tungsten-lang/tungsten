@@ -161,11 +161,27 @@ use ./ll_opt
       elsif ty == LLTY_I32
         @a.mov_rr32(rd, rd)
     elsif kind == LLOP_IMM
-      @a.mov_imm64(rd, val)
+      # A negative literal has the same low bits as a value read from a slot.
+      @a.mov_imm64(rd, ty > 0 && ty < 64 ? ll_zext_ty(val, ty) : val)
     elsif kind == LLOP_SYM
       load_sym_addr(rd, val, 0)
     else
       @a.mov_imm64(rd, 0)
+    nil
+
+  # Sign-extend from the declared source width before doing signed work
+  # in a full register. For i1 the two possible values are 0 and -1.
+  -> load_signed64(rd, kind, val, ty)
+    load_op64(rd, kind, val)
+    if ty == LLTY_I1
+      @a.and_ri(rd, 1)
+      @a.neg_r(rd)
+    elsif ty == LLTY_I8
+      @a.movsx_8_64(rd, rd)
+    elsif ty == LLTY_I16
+      @a.movsx_16_64(rd, rd)
+    elsif ty == LLTY_I32
+      @a.movsxd_32_64(rd, rd)
     nil
 
   -> store_val64(val_id, rs)
@@ -682,6 +698,23 @@ use ./ll_opt
           a.shr_ri(X64_RAX, ins.v1) if op == :lshr
           a.sar_ri(X64_RAX, ins.v1) if op == :ashr
           store_val64(ins.dst, X64_RAX)
+        elsif op == :sdiv || op == :srem || op == :udiv || op == :urem
+          if op == :sdiv || op == :srem
+            load_signed64(X64_RAX, ins.k0, ins.v0, ty)
+            load_signed64(X64_RCX, ins.k1, ins.v1, ty)
+            a.cqo()
+            a.idiv_r(X64_RCX)
+          else
+            load_op64(X64_RAX, ins.k0, ins.v0, ty)
+            load_op64(X64_RCX, ins.k1, ins.v1, ty)
+            a.mov_imm64(X64_RDX, 0)
+            a.div_r(X64_RCX)
+          result = (op == :srem || op == :urem) ? X64_RDX : X64_RAX
+          a.and_ri(result, 1) if ty == LLTY_I1
+          a.movzx_8_64(result, result) if ty == LLTY_I8
+          a.movzx_16_64(result, result) if ty == LLTY_I16
+          a.mov_rr32(result, result) if ty == LLTY_I32
+          store_val64(ins.dst, result)
         else
           load_op64(X64_RAX, ins.k0, ins.v0, ty)
           load_op64(X64_RCX, ins.k1, ins.v1, ty)
@@ -692,17 +725,6 @@ use ./ll_opt
               a.sub_rr32(X64_RAX, X64_RCX)
             elsif op == :mul
               a.imul_rr32(X64_RAX, X64_RCX)
-            elsif op == :sdiv || op == :srem
-              a.movsxd_32_64(X64_RAX, X64_RAX)
-              a.movsxd_32_64(X64_RCX, X64_RCX)
-              a.cqo(); a.idiv_r(X64_RCX)
-              a.mov_rr(X64_RAX, X64_RDX) if op == :srem
-              a.mov_rr32(X64_RAX, X64_RAX)
-            elsif op == :udiv || op == :urem
-              a.mov_rr32(X64_RAX, X64_RAX); a.mov_rr32(X64_RCX, X64_RCX)
-              a.mov_imm64(X64_RDX, 0); a.div_r(X64_RCX)
-              a.mov_rr(X64_RAX, X64_RDX) if op == :urem
-              a.mov_rr32(X64_RAX, X64_RAX)
             elsif op == :and
               a.and_rr32(X64_RAX, X64_RCX)
             elsif op == :or
@@ -722,12 +744,6 @@ use ./ll_opt
               a.sub_rr(X64_RAX, X64_RCX)
             elsif op == :mul
               a.imul_rr(X64_RAX, X64_RCX)
-            elsif op == :sdiv || op == :srem
-              a.cqo(); a.idiv_r(X64_RCX)
-              a.mov_rr(X64_RAX, X64_RDX) if op == :srem
-            elsif op == :udiv || op == :urem
-              a.mov_imm64(X64_RDX, 0); a.div_r(X64_RCX)
-              a.mov_rr(X64_RAX, X64_RDX) if op == :urem
             elsif op == :and
               a.and_rr(X64_RAX, X64_RCX)
             elsif op == :or
@@ -824,7 +840,7 @@ use ./ll_opt
               a.cmp_rr32(X64_RAX, X64_RCX)
             else
               a.cmp_rr(X64_RAX, X64_RCX)
-          cc = llx64_icmp_cc(ins.pred)
+          cc = llx64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
           if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :cond_br && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst
             cbr = insts[ii]
             ii += 1
@@ -874,7 +890,14 @@ use ./ll_opt
         store_val64(ins.dst, X64_RAX)
       elsif op == :select
         load_op64(X64_RDX, ins.k0, ins.v0, LLTY_I1)
-        if ins.ty == LLTY_F64 || ins.ty == LLTY_F32
+        if ins.ty == LLTY_I128
+          load_op128(X64_R8, X64_R9, ins.k1, ins.v1)
+          load_op128(X64_R10, X64_R11, ins.k2, ins.v2)
+          a.test_rr(X64_RDX, X64_RDX)
+          a.cmovcc(XCC_E, X64_R8, X64_R10)
+          a.cmovcc(XCC_E, X64_R9, X64_R11)
+          store_val128(ins.dst, X64_R8, X64_R9)
+        elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32
           load_op_fp(X64_XMM0, ins.k1, ins.v1, ins.ty)
           load_op_fp(X64_XMM1, ins.k2, ins.v2, ins.ty)
           l_st = a.new_label()
@@ -890,21 +913,11 @@ use ./ll_opt
           a.cmovcc(XCC_E, X64_RAX, X64_RCX)
           store_val64(ins.dst, X64_RAX)
       elsif op == :sext
+        load_signed64(X64_RAX, ins.k0, ins.v0, ins.ty2)
         if ins.ty == LLTY_I128
-          load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-          a.movsxd_32_64(X64_RAX, X64_RAX) if ins.ty2 == LLTY_I32
           a.cqo()
           store_val128(ins.dst, X64_RAX, X64_RDX)
         else
-          load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-          if ins.ty2 == LLTY_I1
-            a.and_ri(X64_RAX, 1); a.neg_r(X64_RAX)
-          elsif ins.ty2 == LLTY_I8
-            a.movsx_8_64(X64_RAX, X64_RAX)
-          elsif ins.ty2 == LLTY_I16
-            a.movsx_16_64(X64_RAX, X64_RAX)
-          elsif ins.ty2 == LLTY_I32
-            a.movsxd_32_64(X64_RAX, X64_RAX)
           store_val64(ins.dst, X64_RAX)
       elsif op == :zext
         if @do_peephole && @fn_ir.val_uses != nil && ins.ty == LLTY_I128 && ins.ty2 == LLTY_I64 && ii + 3 < n
@@ -934,18 +947,11 @@ use ./ll_opt
             store_val128(i2.dst, X64_RAX, X64_RDX)
             ii += 2
             next
+        load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
         if ins.ty == LLTY_I128
-          load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-          a.and_ri(X64_RAX, 1)            if ins.ty2 == LLTY_I1
-          a.mov_rr32(X64_RAX, X64_RAX)    if ins.ty2 == LLTY_I32
           a.mov_imm64(X64_RDX, 0)
           store_val128(ins.dst, X64_RAX, X64_RDX)
         else
-          load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
-          a.and_ri(X64_RAX, 1)            if ins.ty2 == LLTY_I1
-          a.movzx_8_64(X64_RAX, X64_RAX)  if ins.ty2 == LLTY_I8
-          a.movzx_16_64(X64_RAX, X64_RAX) if ins.ty2 == LLTY_I16
-          a.mov_rr32(X64_RAX, X64_RAX)    if ins.ty2 == LLTY_I32
           store_val64(ins.dst, X64_RAX)
       elsif op == :trunc
         if ins.ty2 == LLTY_I128
@@ -990,12 +996,11 @@ use ./ll_opt
           load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)
           store_val64(ins.dst, X64_RAX)
       elsif op == :sitofp || op == :uitofp
-        load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
+        if op == :sitofp
+          load_signed64(X64_RAX, ins.k0, ins.v0, ins.ty2)
+        else
+          load_op64(X64_RAX, ins.k0, ins.v0, ins.ty2)
         single = ins.ty == LLTY_F32
-        if ins.ty2 < 64
-          shift = 64 - ins.ty2
-          a.shl_ri(X64_RAX, shift)
-          op == :sitofp ? a.sar_ri(X64_RAX, shift) : a.shr_ri(X64_RAX, shift)
         if op == :uitofp && ins.ty2 == LLTY_I64
           # Halve with a sticky bit, convert directly at the requested precision,
           # and double the result when the high bit was set.

@@ -1409,6 +1409,15 @@ LL_IPA_SC = i64[4]
   return x & 0xFFFFFFFF if ty == LLTY_I32
   x & 0xFFFFFFFFFFFFFFFF
 
+# Both backends hold an i1 as 0 or 1. Signed i1 instead orders true (-1)
+# before false (0), so reverse the relational comparisons on those bits.
+-> ll_i1_icmp_pred(pred)
+  return :ugt if pred == :slt
+  return :uge if pred == :sle
+  return :ult if pred == :sgt
+  return :ule if pred == :sge
+  pred
+
 -> ll_eval_icmp_imm(pred, a, b, ty)
   ua = ll_zext_ty(a, ty)
   ub = ll_zext_ty(b, ty)

@@ -20,6 +20,9 @@ extern double get_float(float *);
 extern float compute(float, float);
 extern int32_t convert(int32_t);
 extern int32_t select_slots(int32_t);
+extern int32_t narrow_quotient(int8_t, int8_t);
+extern int32_t narrow_remainder(int16_t, int16_t);
+extern void choose_wide(uint64_t *, int8_t, int32_t);
 
 enum { THREADS = 4, ITERATIONS = 10000 };
 static uint64_t count, parity;
@@ -85,5 +88,12 @@ int main(void) {
     assert(compute(1.25f, 2.5f) == 2.8125f);
     assert(convert(-16777217) == -16777216);
     assert(select_slots(0) == 13 && select_slots(1) == 38);
+    assert(narrow_quotient(-127, 3) == -42 && narrow_quotient(90, -7) == -12);
+    assert(narrow_remainder(-32767, 3) == -1 && narrow_remainder(90, -7) == 6);
+    uint64_t wide[2] = {0, 0};
+    choose_wide(wide, -77, 1);
+    assert(wide[0] == (uint64_t)-77 && wide[1] == UINT64_MAX);
+    choose_wide(wide, -77, 0);
+    assert(wide[0] == UINT16_MAX && wide[1] == 0);
     return 0;
 }

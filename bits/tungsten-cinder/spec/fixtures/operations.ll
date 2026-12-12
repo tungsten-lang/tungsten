@@ -135,3 +135,30 @@ merge:
   %result = add i32 %x, %y
   ret i32 %result
 }
+
+; Both results use signed arguments. The caller observes full-width results.
+define i32 @narrow_quotient(i8 %a, i8 %b) {
+entry:
+  %q = sdiv i8 %a, %b
+  %r = sext i8 %q to i32
+  ret i32 %r
+}
+
+define i32 @narrow_remainder(i16 %a, i16 %b) {
+entry:
+  %rem = srem i16 %a, %b
+  %r = sext i16 %rem to i32
+  ret i32 %r
+}
+
+; Signed i1 true is -1. Select between values differing in both halves.
+define void @choose_wide(ptr %out, i8 %x, i32 %flag) {
+entry:
+  %bit = trunc i32 %flag to i1
+  %negative = icmp slt i1 %bit, false
+  %signed = sext i8 %x to i128
+  %unsigned = zext i16 -1 to i128
+  %v = select i1 %negative, i128 %signed, i128 %unsigned
+  store i128 %v, ptr %out, align 8
+  ret void
+}

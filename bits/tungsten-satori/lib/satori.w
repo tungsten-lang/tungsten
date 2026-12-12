@@ -16,6 +16,7 @@ use elab
 use shape
 use simp
 use arith
+use congruence
 use satbridge
 use transfer
 use polynomial

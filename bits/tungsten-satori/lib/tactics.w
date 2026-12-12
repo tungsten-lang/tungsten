@@ -51,6 +51,9 @@
     lines.push("  ⊢ " + tm_show(@concl))
     lines.join("\n")
 
+NL_FACTOR_LIMIT = 32
+NL_NAT_FACTOR_LIMIT = 24
+
 # A variable the declaration bound with a dimension-carrying type is shown
 # with it: `A : Mat m n` rather than the erased `A : ℕ → ℕ → complex`.
 SATORI_GOAL_ELAB = {}
@@ -3098,6 +3101,11 @@ SATORI_GOAL_ELAB = {}
         revp.each -> (h)
           if dest_binop(cur.goal.concl, "⇒") != nil
             cur = intro1(cur, h[0])
+        # Restoring dependent hypotheses can expose further binders in
+        # the induction target, just as on the ordinary introduction path.
+        if use_ih
+          while intro_able?(cur.goal.concl)
+            cur = intro1(cur, "_")
       else
         while intro_able?(cur.goal.concl)
           nm = "_"
@@ -5523,12 +5531,20 @@ SATORI_GOAL_ELAB = {}
     begin
       return linarith_proof(goal, extra)
     rescue e
-      if !with_casts
-        raise e
-      proof = cast_arithmetic_proof(goal, extra)
-      if proof == nil
-        raise e
-      return proof
+      if with_casts
+        proof = cast_arithmetic_proof(goal, extra)
+        if proof != nil
+          return proof
+      # Like auto, explicit nlinarith can scale affine equalities by
+      # factors in the target. The multiplier need not have a known sign.
+      if @nl_mode && comparison?(goal.concl)
+        comparisons = []
+        goal.hyps.each -> (h) normalize_comparisons(@k.assume(h[1]), comparisons)
+        extra.each -> (th) normalize_comparisons(th, comparisons)
+        products = equality_products(goal, comparisons, [64])
+        if products.size > 0
+          return linarith_proof(goal, extra + products)
+      raise e
 
   # Put comparisons in a common domain already present in the problem.
   # Every transport is a checked equivalence. In particular a natural
@@ -6346,43 +6362,56 @@ SATORI_GOAL_ELAB = {}
       arr.push(t)
     by_type.each -> (_tid, ts)
       ty = type_of(first_side(ts[0]))
-      cast_nn = ty == TY_NAT_SINGLETON ? [] : cast_nat_nonneg(ts, ty)
-      ts2 = ty == TY_NAT_SINGLETON ? (ts + nat_nonneg(ts)) : (ts + cast_nn)
-      if @nl_mode && ty != TY_NAT_SINGLETON
-        ts2 = ts2 + nl_products(ts + cast_nn, ty)
-      if @nl_mode && ty == TY_NAT_SINGLETON
-        # Products need the derived 0 ≤ n facts too, including factors that
-        # occur only in the goal. Otherwise a ≤ b cannot be scaled by n.
-        ts2 = ts2 + nl_products_nat(integer_strengthen(ts2, ty))
-      if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
-        ts2 = integer_strengthen(ts2, ty)
-      coeffs = fm_certificate(ts2, ty.name)
-      if coeffs == nil && @nl_mode && ty != TY_NAT_SINGLETON
-        unified = nl_unify_variables(ts)
-        cross_input = unified
-        if with_squares
-          unified = unified + nl_square_facts(unified, ty)
-        unified = unified + cast_nn
-        ts3 = unified + nl_products(unified, ty) + nl_products(unified, ty, true)
-        coeffs = fm_certificate(ts3, ty.name)
-        if coeffs == nil && with_squares
-          # Try completed squares last, without multiplying them pairwise.
-          ts3 = ts3 + nl_square_facts(cross_input, ty, true)
-          coeffs = fm_certificate(ts3, ty.name)
-        ts2 = ts3
-      if coeffs != nil
-        f = @k.farkas(ts2, coeffs)
-        if neg == nil
-          return f
-        return classical_by_contra(c, f)
-      if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
-        int_steps = int_fm_certificate(ts2, ty.name)
-        if int_steps != nil
-          f = @k.int_farkas(ts2, int_steps)
-          if neg == nil
-            return f
-          return classical_by_contra(c, f)
+      # Factor limits apply after relevance selection. A small component
+      # can prove the goal even when unrelated hypotheses fill every slot.
+      # Retain the full attempt for casts, higher degrees and contradictions
+      # in disconnected components.
+      f = nil
+      target = @nl_mode && ts.size > 12 ? dest_cmp_rel(c) : nil
+      if target != nil && ty_eq(ty, type_of(target[1]))
+        limit = ty == TY_NAT_SINGLETON ? NL_NAT_FACTOR_LIMIT : NL_FACTOR_LIMIT
+        focused = auto_relevant_comparisons(goal, ts, [], limit)
+        if !focused.empty?() && focused.size <= limit && (focused.size * 2 <= ts.size || ts.size > limit)
+          f = arithmetic_refutation(focused, ty, with_squares)
+      if f == nil
+        f = arithmetic_refutation(ts, ty, with_squares)
+      if f != nil
+        return neg == nil ? f : classical_by_contra(c, f)
     fail("linarith failed")
+
+  -> arithmetic_refutation(ts, ty, with_squares)
+    cast_nn = ty == TY_NAT_SINGLETON ? [] : cast_nat_nonneg(ts, ty)
+    ts2 = ty == TY_NAT_SINGLETON ? (ts + nat_nonneg(ts)) : (ts + cast_nn)
+    if @nl_mode && ty != TY_NAT_SINGLETON
+      ts2 = ts2 + nl_products(ts + cast_nn, ty)
+    if @nl_mode && ty == TY_NAT_SINGLETON
+      # Products need the derived 0 ≤ n facts too, including factors that
+      # occur only in the goal. Otherwise a ≤ b cannot be scaled by n.
+      ts2 = ts2 + nl_products_nat(integer_strengthen(ts2, ty))
+    if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
+      ts2 = integer_strengthen(ts2, ty)
+    certificates = @session.certificates || ArithmeticCache.new
+    coeffs = certificates.search(ts2, ty.name)
+    if coeffs == nil && @nl_mode && ty != TY_NAT_SINGLETON
+      unified = nl_unify_variables(ts)
+      cross_input = unified
+      if with_squares
+        unified = unified + nl_square_facts(unified, ty)
+      unified = unified + cast_nn
+      ts3 = unified + nl_products(unified, ty) + nl_products(unified, ty, true)
+      coeffs = certificates.search(ts3, ty.name)
+      if coeffs == nil && with_squares
+        # Try completed squares last, without multiplying them pairwise.
+        ts3 = ts3 + nl_square_facts(cross_input, ty, true)
+        coeffs = certificates.search(ts3, ty.name)
+      ts2 = ts3
+    if coeffs != nil
+      return @k.farkas(ts2, coeffs)
+    if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
+      int_steps = certificates.search(ts2, ty.name, true)
+      if int_steps != nil
+        return @k.int_farkas(ts2, int_steps)
+    nil
 
   # Check the goal given to the tactic. A failed speculative refinement may
   # be false even when its parent is true.
@@ -6523,7 +6552,7 @@ SATORI_GOAL_ELAB = {}
     saved = @nl_mode
     @nl_mode = false
     ts.each -> (t)
-      if terms.size < 32
+      if terms.size < NL_FACTOR_LIMIT
         d = dest_binop(t.concl, "≤")
         strict = false
         if d == nil
@@ -6738,7 +6767,7 @@ SATORI_GOAL_ELAB = {}
       return []
     les = []
     ts.each -> (t)
-      if les.size < 24 && dest_binop(t.concl, "≤") != nil
+      if les.size < NL_NAT_FACTOR_LIMIT && dest_binop(t.concl, "≤") != nil
         les.push(t)
     out = []
     i = 0
@@ -6981,50 +7010,17 @@ SATORI_GOAL_ELAB = {}
     elsif t.tag == :lam
       auto_collect_terms(t.b, terms)
 
-  # Index a fixed fact set once. Hash collisions still require full term
-  # equality, and every edge retains the theorem that justifies it.
+  # false is a known empty graph. nil means the caller has no index yet.
   -> auto_equality_graph(facts)
-    graph = {}
+    graph = false
     facts.each -> (th)
       eq = @k.dest_eq(th.concl)
       if eq != nil
-        [false, true].each -> (reverse)
-          source = eq[reverse ? 1 : 0]
-          target = eq[reverse ? 0 : 1]
-          bucket = graph[source.h]
-          if bucket == nil
-            bucket = []
-            graph[source.h] = bucket
-          bucket.push([source, target, th, reverse])
+        if !graph
+          graph = CongruenceClosure.new(@k)
+        graph.add(eq[0], eq[1], th)
     graph
 
-  -> auto_equality_path(left, right, graph)
-    nodes = [left]
-    paths = [nil]
-    visited = {}
-    tm_set_add?(visited, left)
-    i = 0
-    while i < nodes.size && nodes.size < 128
-      node = nodes[i]
-      edges = graph[node.h]
-      if edges != nil
-        edges.each -> (edge)
-          if tm_eq(edge[0], node)
-            next_term = edge[1]
-            found = tm_eq(next_term, right)
-            if found || (!tm_set_has?(visited, next_term) && nodes.size < 128)
-              step = edge[3] ? @k.sym(edge[2]) : edge[2]
-              path = i == 0 ? step : @k.trans(paths[i], step)
-              if found
-                return path
-              tm_set_add?(visited, next_term)
-              nodes.push(next_term)
-              paths.push(path)
-      i += 1
-    nil
-
-  # Search the known equality graph, then compare applications structurally.
-  # Reuse the index through congruence; allocate proofs only for new paths.
   -> auto_equal(left, right, facts, depth, graph = nil)
     if tm_eq(left, right)
       return @k.refl(left)
@@ -7032,23 +7028,7 @@ SATORI_GOAL_ELAB = {}
       return nil
     if graph == nil
       graph = auto_equality_graph(facts)
-    if graph.size == 0
-      return nil
-    # Every equality contributes both endpoints. A path needs an edge at each.
-    if graph[left.h] != nil && graph[right.h] != nil
-      path = auto_equality_path(left, right, graph)
-      if path != nil
-        return path
-    if left.tag == :app && right.tag == :app
-      if tm_eq(left.a, right.a)
-        arg_eq = auto_equal(left.b, right.b, facts, depth - 1, graph)
-        return arg_eq == nil ? nil : @k.mk_comb(@k.refl(left.a), arg_eq)
-      fn_eq = auto_equal(left.a, right.a, facts, depth - 1, graph)
-      if fn_eq != nil
-        arg_eq = auto_equal(left.b, right.b, facts, depth - 1, graph)
-        if arg_eq != nil
-          return @k.mk_comb(fn_eq, arg_eq)
-    nil
+    graph ? graph.prove(left, right, depth) : nil
 
   # Arithmetic equalities between existing arguments can be lifted through
   # applications. No new terms or backwards rules are searched here.
@@ -7079,29 +7059,20 @@ SATORI_GOAL_ELAB = {}
           0
     nil
 
-  # Congruence preserves the head unless an equality can rewrite the
-  # term or a function on its spine. Hash collisions only admit extra matches.
-  -> auto_fixed_head(term, graph)
-    while graph[term.h] == nil
-      if term.tag != :app
-        return term.h
-      term = term.a
-    nil
-
   # Derive one new consequence using an equality to match a premise. Processing
   # the new fact before searching again also handles chained implications.
   -> auto_equal_mp(facts)
     if facts.size >= 128
       return false
     graph = auto_equality_graph(facts)
-    if graph.size == 0
+    if !graph
       return false
-    heads = facts.map(-> (th) auto_fixed_head(th.concl, graph))
+    heads = facts.map(-> (th) graph.fixed_head(th.concl))
     facts.each -> (rule)
       imp = dest_binop(rule.concl, "⇒")
       guard = imp == nil ? dest_unop(rule.concl, "¬") : imp[0]
       if guard != nil && (imp == nil || !facts.any?(-> (th) tm_eq(th.concl, imp[1])))
-        head = auto_fixed_head(guard, graph)
+        head = graph.fixed_head(guard)
         j = 0
         while j < facts.size
           premise = facts[j]
@@ -9917,7 +9888,7 @@ SATORI_GOAL_ELAB = {}
   # Keep the connected arithmetic component of the goal. Quantified hints
   # may also specialize at incidental terms such as partially applied powers.
   # Conjunctive facts can repeat a comparison; count each conclusion once.
-  -> auto_relevant_comparisons(goal, comparisons, additional = [])
+  -> auto_relevant_comparisons(goal, comparisons, additional = [], limit = 8)
     atoms = []
     scan = [64]
     ([goal.concl] + additional).each -> (term)
@@ -9925,21 +9896,44 @@ SATORI_GOAL_ELAB = {}
       auto_quadratic_degree(cmp[1], scan, atoms)
       auto_quadratic_degree(cmp[2], scan, atoms)
     candidates = []
+    seen = {}
     comparisons.each -> (th)
+      if !tm_set_add?(seen, th.concl)
+        next
       sides = dest_cmp_rel(th.concl)
       found = []
       scan = [64]
       left = auto_quadratic_degree(sides[1], scan, found)
       right = auto_quadratic_degree(sides[2], scan, found)
-      if scan[0] >= 0 && left >= 0 && left <= 2 && right >= 0 && right <= 2 && !candidates.any?(-> (entry) tm_eq(entry[0].concl, th.concl))
+      if scan[0] >= 0 && left >= 0 && left <= 2 && right >= 0 && right <= 2
         candidates.push([th, found])
+    connected = connected_comparisons(candidates, atoms + [], limit)
+    if connected.size <= limit
+      return connected
+    # Many bounds can touch the same goal variable, e.g. c ≤ xᵢ. When
+    # the component is too large, set aside comparisons with an atom
+    # occurring nowhere else. Keep bridges such as 0 ≤ t and t ≤ c.
+    # Hash collisions only retain more candidates in this heuristic.
+    counts = {}
+    atoms.each -> (atom) counts[atom.h] = 1
+    candidates.each -> (entry)
+      entry[1].each -> (atom) counts[atom.h] = (counts[atom.h] || 0) + 1
+    reduced = candidates.select -> (entry)
+      entry[1].all?(-> (atom) counts[atom.h] > 1)
+    if reduced.size == candidates.size
+      return connected
+    connected_comparisons(reduced, atoms, limit)
+
+  -> connected_comparisons(candidates, atoms, limit)
     out = []
     changed = true
-    while changed && out.size <= 8
+    while changed
       changed = false
       candidates.each -> (entry)
         if !out.include?(entry[0]) && entry[1].any?(-> (atom) atoms.any?(-> (old) tm_eq(old, atom)))
           out.push(entry[0])
+          if out.size > limit
+            return out
           entry[1].each -> (atom)
             if !atoms.any?(-> (old) tm_eq(old, atom))
               atoms.push(atom)
@@ -10475,20 +10469,22 @@ SATORI_GOAL_ELAB = {}
       0
     if budget[1] <= 0
       return nil
-    enriched = auto_equality_products(goal, comparisons, nodes)
-    if enriched.size == comparisons.size
+    products = equality_products(goal, comparisons, nodes)
+    if products.size == 0
       return nil
     budget[1] -= 1
     begin
       worker = Prover.new(@session)
-      worker.quadratic_premise_proof(goal, enriched, disequalities)
+      worker.quadratic_premise_proof(goal, comparisons + products, disequalities)
     rescue e
       nil
 
   # Multiplying an affine equality by a goal factor is ordinary congruence,
   # with no sign assumption. Keep the first arithmetic attempt unchanged;
   # this bounded retry supplies at most four degree-two equality consequences.
-  -> auto_equality_products(goal, comparisons, nodes)
+  -> equality_products(goal, comparisons, nodes)
+    if !comparisons.any?(-> (th) @k.dest_eq(th.concl) != nil)
+      return []
     ty = type_of(dest_cmp_rel(goal.concl)[1])
     terms = []
     auto_collect_terms(goal.concl, terms)
@@ -10509,11 +10505,11 @@ SATORI_GOAL_ELAB = {}
         degree_right = auto_quadratic_degree(eq[1], [32])
         if degree_left >= 0 && degree_left <= 1 && degree_right >= 0 && degree_right <= 1
           equalities.push(known)
-    out = comparisons + []
+    out = []
     mul = @k.mk_const("*", ty_funs([ty, ty], ty))
     factors.each -> (factor)
       equalities.each -> (known)
-        if out.size < comparisons.size + 4 && nodes[0] > 0
+        if out.size < 4 && nodes[0] > 0
           eq = @k.dest_eq(known.concl)
           multiplier = mk_app(mul, factor)
           left = mk_app(multiplier, eq[0])
@@ -10521,7 +10517,9 @@ SATORI_GOAL_ELAB = {}
           left_degree = auto_quadratic_degree(left, nodes)
           right_degree = auto_quadratic_degree(right, nodes)
           if nodes[0] >= 0 && left_degree <= 2 && right_degree <= 2
-            auto_add_fact(out, @k.mk_comb(@k.refl(multiplier), known))
+            product_eq = @k.mk_comb(@k.refl(multiplier), known)
+            if !comparisons.any?(-> (th) tm_eq(th.concl, product_eq.concl))
+              auto_add_fact(out, product_eq)
     out
 
   # Squared bounds often hide an order fact needed by a later product bound.

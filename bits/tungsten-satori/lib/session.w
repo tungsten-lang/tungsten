@@ -5,7 +5,7 @@ SATC_TOOLCHAIN_CACHE = {}
 
 SATC_LIB_FILES = [
   "term.w", "printer.w", "checkers.w", "eval.w", "kernel.w", "derived.w",
-  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "satbridge.w",
+  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "congruence.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "tactics.w", "pattern.w",
   "session.w", "satori.w", "find.w"
 ]
@@ -602,23 +602,58 @@ SATC_LIB_FILES = [
   elsif term.tag == :lam
     premise_symbols(term.b, symbols, fuel)
 
--> premise_conclusion(term)
+-> premise_conclusion(term, guards = nil)
   while true
     binder = dest_unop(term, "∀")
     if binder != nil && binder.tag == :lam
       term = binder.b
     elsif term.tag == :app && term.a.tag == :app && is_const?(term.a.a, "⇒")
+      if guards != nil && guards.size < 8
+        guards.push(term.a.b)
       term = term.b
     else
       return term
 
+# Frequent symbols need a second index. A declaration has one key, while a
+# lookup also visits the wildcard slots for bound arguments and type variables.
+# These are retrieval hints only. Application must still match the entire term.
+-> premise_patterns(term, lookup)
+  head = term
+  while head.tag == :app
+    head = head.a
+  if head.tag != :const
+    return ["*"]
+  arg = "*"
+  if term.tag == :app
+    t = term.b
+    while t.tag == :app
+      t = t.a
+    if t.tag == :const
+      arg = "c" + t.name
+    elsif t.tag == :lit
+      arg = "l" + t.h.to_s
+  prefix = head.name + "/"
+  ty = head.ty.has_var ? "*" : head.ty.id.to_s
+  keys = [prefix + ty + "/" + arg]
+  if lookup
+    if arg != "*"
+      keys.push(prefix + ty + "/*")
+    if ty != "*"
+      keys.push(prefix + "*/" + arg)
+      if arg != "*"
+        keys.push(prefix + "*/*")
+    keys.push("*")
+  keys
+
 + Session
   ro :k, :d, :elab, :theorems, :simp_rules, :simp_by_head, :simp_general, :messages, :stats, :root, :failures, :auto_rules, :auto_rule_version
   ro :premise_retry, :split_premises
+  ro :certificates
   ro :auto_default_names, :hyp_names
   rw :prelude_mode, :quiet, :only, :no_cache, :keep_messages, :auto_rule_index, :auto_default_index, :suppress_stdout, :current_dir, :in_subbuild
 
   -> new(@root)
+    @certificates = nil
     @k = KKernel.new
     kernel_bootstrap(@k)
     @d = Derived.new(@k)
@@ -633,6 +668,7 @@ SATC_LIB_FILES = [
     @auto_rule_index = nil
     @auto_rule_version = 0
     @premise_index = {}
+    @premise_patterns = {}
     @pending_premises = []
     @unknown_symbols = {}
     @split_premises = {}
@@ -749,7 +785,7 @@ SATC_LIB_FILES = [
     @order.push(name)
     if proved && th.hyps.size == 0 && th.concl.cl && tm_closed_bound?(th.concl) && !name.ends_with?(".def")
       if auto_registration_error(th.tags, @only != nil) == nil
-        @pending_premises.push([name, th, nil])
+        @pending_premises.push([name, th, nil, nil])
     if @auto_default_index != nil && @auto_default_names.has_key?(name)
       @auto_default_index = nil
     th
@@ -777,8 +813,25 @@ SATC_LIB_FILES = [
         else
           if @premise_index[key] == nil
             @premise_index[key] = []
-          @premise_index[key].push(entry)
+          bucket = @premise_index[key]
+          bucket.push(entry)
+          if key != th.concl.h && bucket.size > 64
+            if bucket.size == 65
+              @premise_patterns[key] = {}
+              bucket.each -> (item) index_premise_pattern(@premise_patterns[key], item)
+            else
+              index_premise_pattern(@premise_patterns[key], entry)
     @pending_premises = []
+
+  -> index_premise_pattern(index, entry)
+    guards = []
+    conclusion = premise_conclusion(entry[1].concl, guards)
+    pattern = premise_patterns(conclusion, false)[0]
+    if index[pattern] == nil
+      index[pattern] = []
+    index[pattern].push(entry)
+    if entry[3] == nil
+      entry[3] = guards.map -> (guard) premise_patterns(guard, false)[0]
 
   # Exact conclusions share the selection index and its trust and replay policy.
   # Integer term hashes occupy a separate key space from symbol names.
@@ -806,17 +859,37 @@ SATC_LIB_FILES = [
     fuel = [128]
     goal.hyps.each -> (hyp) premise_symbols(hyp[1], context, fuel)
     scores = {}
+    patterns = nil
+    local_guards = nil
     keys.each -> (key)
       if @unknown_symbols.has_key?(key)
         @unknown_symbols[key].each -> (id, _) @premise_retry[id] = true
       bucket = @premise_index[key]
-      if bucket != nil && bucket.size <= 64
+      if bucket != nil
         weight = 1024 / bucket.size
+        if weight < 1
+          weight = 1
+        index = @premise_patterns[key]
+        if index != nil
+          if patterns == nil
+            patterns = premise_patterns(goal.concl, true)
+          bucket = []
+          patterns.each -> (pattern)
+            if index[pattern] != nil
+              bucket = bucket + index[pattern]
         bucket.each -> (entry)
           name = entry[0]
           if @theorems[name] == entry[1]
             if !scores.has_key?(name)
               scores[name] = 0
+              if entry[3] != nil && entry[3].size > 0 && goal.hyps.size > 0
+                if local_guards == nil
+                  local_guards = {}
+                  goal.hyps.each -> (hyp)
+                    premise_patterns(hyp[1], true).each -> (pattern) local_guards[pattern] = true
+                entry[3].each -> (guard)
+                  if guard != "*" && local_guards.has_key?(guard)
+                    scores[name] += 2
               if context.size > 0
                 if entry[2] == nil
                   features = []
@@ -1434,7 +1507,12 @@ SATC_LIB_FILES = [
         say("✓ opaque " + c.name + " : " + ty_show(ty))
     when :theorem
       c.name = resolve_decl_name(c.name, c.is_private)
-      exec_theorem(c)
+      previous = @certificates
+      @certificates = ArithmeticCache.new
+      begin
+        exec_theorem(c)
+      ensure
+        @certificates = previous
     when :hash
       if @rec != nil && c.name != "axioms"
         @rec.abort!

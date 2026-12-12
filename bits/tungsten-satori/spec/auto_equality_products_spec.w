@@ -15,8 +15,11 @@ examples.each -> (name)
   expected = ["oracle:arith"]
   if name == "coupling_nat"
     expected = ["oracle:arith", "oracle:ring"]
-  if name == "explicit_balance"
-    expected = ["axiom:supplied_balance", "oracle:arith"]
+  # auto reaches polynomial reduction before the nonlinear inequality search.
+  elsif ["distribute", "right_factor", "negative_factor", "affine_factor", "two_equalities"].include?(name)
+    expected = ["oracle:ring"]
+  elsif name == "explicit_balance"
+    expected = ["axiom:supplied_balance", "oracle:ring"]
   if th == nil || th.hyps.size != 0 || th.tags != expected
     raise "equality product missing, open or has unexpected trust: " + name
 bad = ["wrong_constant", "inequality_as_equality", "unknown_sign", "negative_sign", "missing_equality", "wrong_factor", "branch_leak", "natural_truncation", "wrong_coupling", "missing_coupling_sign", "weak_strict", "no_global_balance"]

@@ -334,9 +334,12 @@ and `calc` retain their existing proof blocks.
 * `auto` derives consequences of local hypotheses, including conjunction projections,
   implication chains and contradictions, with bounded forward reasoning. It specializes
   universal facts at in-scope variables and terms already present in the goal or hypotheses.
-  It also chains equalities, applies congruence and substitutes in propositions,
-  including when matching implication premises and contradictory facts, and handles bounded case splits
-  on disjunctions. It can choose a witness already in scope or extract one from an
+  It combines equalities with congruence on applications in the current branch.
+  For example, `a = b` and `f a = c` suffice to prove `g (f b) = g c`.
+  The same reasoning matches implication premises and contradictory facts.
+  Each congruence search tracks up to 1,024 terms and leaves binders intact.
+  It also handles bounded case splits on disjunctions.
+  It can choose a witness already in scope or extract one from an
   existential hypothesis. A witness can also refute a negated existential when
   its guards hold. The search works backwards through implications to construct their premises,
   introducing variables and assumptions where needed. A bounded classical case search
@@ -488,8 +491,11 @@ and `calc` retain their existing proof blocks.
 
   Bare `auto` also tries up to eight previously proved lemmas that share a
   distinctive constant with the goal. Rare constants rank higher, and symbols
-  from local hypotheses help choose between candidates. Satori instantiates
-  each lemma and proves its premises. For example, after `import arith`,
+  from local hypotheses help choose between candidates. For constants shared by
+  more than 64 lemmas, Satori also indexes the conclusion by type and argument
+  shape. It includes generic patterns and gives priority to guards that match
+  local hypotheses. Satori instantiates each lemma and proves its premises.
+  For example, after `import arith`,
   `+ parity (n : ℤ) : even n ∨ odd n := by auto` finds the library's parity
   theorem. The [premise selection example](examples/premise_selection.sat)
   also uses an ordinary user lemma proved by induction.
@@ -540,16 +546,30 @@ and `calc` retain their existing proof blocks.
 * `linarith`, `arith`, `nlinarith`, `omega` and `positivity` also prove conjunctions.
   For example, from `a ≤ x` and `x ≤ b`, `by linarith` closes `2*a ≤ 2*x ∧ 2*x ≤ 2*b`.
   Each conjunct uses the same hypotheses. A failure identifies the first unproved conjunct.
-* `linarith` runs Fourier–Motzkin and hands the kernel a Farkas certificate. When elimination gets large (more than 12
-  rounds or 600 constraints), an exact two-phase simplex over the Farkas multipliers takes over, which is complete for linear
-  arithmetic. For ℕ and ℤ it uses nonnegativity (of variables and of products of non-literal factors) and
+* `linarith` runs Fourier–Motzkin and hands the kernel a Farkas certificate.
+  Each pass removes bounds on variables that have only lower bounds or only
+  upper bounds. An equality counts in both directions. If the rational search
+  exceeds 12 rounds or 600 constraints, an exact two-phase simplex searches
+  for the multipliers. For ℕ and ℤ it uses nonnegativity (of variables and of products of non-literal factors) and
   `a < b ↔ a + 1 ≤ b`. For `x / k` and `x % k` with a literal k > 0 it adds `k * (x / k) + x % k = x` and `0 ≤ x % k < k`.
-* `nlinarith` is `linarith` plus, for every pair of hypotheses `a ≤ b`, `c ≤ d` (including the negated goal), the product
+  Within a theorem, repeated searches on identical ordered comparisons can reuse
+  a certificate or skip a previously failed search. The kernel checks each
+  reused certificate against the current branch's proofs.
+* `nlinarith` forms pairwise products from up to 32 signed factors or 24 natural factors.
+  In a crowded context it first tries a smaller set of comparisons connected to
+  the goal. If too many bounds share a goal variable, the focused search sets
+  aside bounds containing a term used nowhere else. It retries with the full
+  context if needed, so unrelated contradictions can still close the goal.
+  Each selected pair `a ≤ b`, `c ≤ d` (including the negated goal) gives the product
   fact `0 ≤ (b - a) * (d - c)` (`0 <` for strict pairs), each proved with `mul_nonneg` / `mul_pos`. Over ℕ, where `b - a`
   truncates, it uses `a * d + b * c ≤ a * c + b * d` instead (the prelude lemma `nl_cross.nat`).
   Natural factors' nonnegativity is included automatically: from `h : a ≤ b`,
   `by nlinarith` proves `c * a ≤ c * b` for `c : ℕ`, including function-valued
-  weights such as `w x`. Signed factors still need a sign hypothesis. `linarith` also knows that the
+  weights such as `w x`. Scaling an inequality by a signed factor needs a sign
+  hypothesis. An affine equality can be multiplied by any goal factor of degree
+  one. For example, from `x+y = z`, `nlinarith` can prove `a*x+a*y = a*z`
+  for any rational `a`. This retry adds at most four checked equalities.
+  `linarith` also knows that the
   monomials of an expanded ℕ power such as `(k + 1) ^ 2` are ≥ 0.
   If the signed search fails, a bounded fallback substitutes equal local
   variables and combines up to eight affine sign bounds in triples. These

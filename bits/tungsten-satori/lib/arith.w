@@ -6,37 +6,29 @@
   ro :coef, :c0, :rel, :deriv
   -> new(@coef, @c0, @rel, @deriv)
 
--> lin_combine(a, qa, b, qb)
++ IntCon
+  ro :coef, :c0, :rel, :row_id
+  -> new(@coef, @c0, @rel, @row_id)
+
+# The same elimination builds either sparse rational multipliers or a
+# sequence of integer cuts. The latter must round after each combination.
+-> lin_combine(a, qa, b, qb, nth, steps)
   coef = {}
-  a.coef.each -> (v, cv)
-    coef[v] = q_mul(cv, qa)
-  b.coef.each -> (v, cv)
-    x = q_mul(cv, qb)
-    prev = coef[v]
-    if prev != nil
-      s = q_add(prev, x)
-      if s[0] == 0
-        coef.delete(v)
-      else
-        coef[v] = s
-    elsif x[0] != 0
-      coef[v] = x
+  poly_add_scaled!(coef, a.coef, qa)
+  poly_add_scaled!(coef, b.coef, qb)
   c0 = q_add(q_mul(a.c0, qa), q_mul(b.c0, qb))
-  deriv = {}
-  a.deriv.each -> (i, dv)
-    deriv[i] = q_mul(dv, qa)
-  b.deriv.each -> (i, dv)
-    x = q_mul(dv, qb)
-    prev_d = deriv[i]
-    if prev_d != nil
-      deriv[i] = q_add(prev_d, x)
-    else
-      deriv[i] = x
   rel = :ge
   if (a.rel == :gt && qa[0] > 0) || (b.rel == :gt && qb[0] > 0)
     rel = :gt
   if a.rel == :eq && b.rel == :eq
     rel = :eq
+  if steps != nil
+    steps.push([:comb, [[a.row_id, qa], [b.row_id, qb]]])
+    raw = IntCon.new(coef, c0, rel, nth + steps.size - 1)
+    return int_con_tighten(raw, nth, steps)
+  deriv = {}
+  poly_add_scaled!(deriv, a.deriv, qa)
+  poly_add_scaled!(deriv, b.deriv, qb)
   LinCon.new(coef, c0, rel, deriv)
 
 -> lin_contradiction?(c)
@@ -60,6 +52,55 @@
       return ["=", t.a.b, t.b]
   nil
 
+# One declaration can reach the same comparison problem from several tactics
+# or diagnostics. Only cache the search result. Replay it against the current
+# proofs, whose assumptions and trust tags may differ even for identical rows.
++ ArithmeticCache
+  -> new
+    @entries = {}
+    @remaining = 4096
+
+  -> search(thms, kind, integer = false)
+    key = integer ? 1 : 0
+    thms.each -> (th)
+      key = (key * 31 + th.concl.h) % HASH_MOD
+    entry = @entries[key]
+    if entry != nil && entry[0] == kind && entry[1] == integer && entry[2].size == thms.size
+      i = 0
+      while i < thms.size && tm_eq(entry[2][i], thms[i].concl)
+        i += 1
+      if i == thms.size
+        return entry[3]
+    # nil means this deterministic search failed, including reaching its
+    # limits. Other solvers and strengthened row sets still get their turn.
+    result = integer ? int_fm_certificate(thms, kind) : fm_certificate(thms, kind)
+    cost = 1 + thms.size + (result == nil ? 0 : result.size)
+    if cost <= @remaining && @entries.size < 512
+      @remaining -= cost
+      @entries[key] = [kind, integer, thms.map(-> (th) th.concl), result]
+    result
+
+# Normalize each side in the same monomial context. Accumulate directly
+# into the sparse row, separating the constant coefficient at index zero.
+-> fm_row(th, kind, ctx, i, integer)
+  cmp = dest_cmp_rel(th.concl)
+  lhs = ring_norm(cmp[1], kind, ctx)
+  rhs = ring_norm(cmp[2], kind, ctx)
+  coef = {}
+  poly_add_scaled!(coef, rhs, Q_ONE)
+  poly_add_scaled!(coef, lhs, Q_NEG_ONE)
+  c0 = coef[0]
+  if c0 == nil
+    c0 = Q_ZERO
+  else
+    coef.delete(0)
+  rel = cmp[0] == "<" ? :gt : (cmp[0] == "=" ? :eq : :ge)
+  if integer
+    return IntCon.new(coef, c0, rel, i)
+  deriv = {}
+  deriv[i] = Q_ONE
+  LinCon.new(coef, c0, rel, deriv)
+
 # thms: comparison theorems at one type. Returns coefficient array or nil.
 -> fm_certificate(thms, kind)
   ctx = RingCtx.new("rat")
@@ -67,27 +108,7 @@
   cons = Array.new(n)
   i = 0
   while i < n
-    th = thms[i]
-    cmp = dest_cmp_rel(th.concl)
-    rel = cmp[0]
-    pa = ring_norm(cmp[1], kind, ctx)
-    pb = ring_norm(cmp[2], kind, ctx)
-    diff = poly_add(pb, poly_scale(pa, Q_NEG_ONE))
-    coef = {}
-    c0 = Q_ZERO
-    diff.each -> (m, qv)
-      if m == 0
-        c0 = qv
-      else
-        coef[m] = qv
-    deriv = {}
-    deriv[i] = Q_ONE
-    r = :ge
-    if rel == "<"
-      r = :gt
-    elsif rel == "="
-      r = :eq
-    cons[i] = LinCon.new(coef, c0, r, deriv)
+    cons[i] = fm_row(thms[i], kind, ctx, i, false)
     i += 1
   res = fm_solve(cons, 0)
   if res == :limit
@@ -111,70 +132,80 @@
       j += 1
   out
 
+# Both elimination procedures use the same sparse columns. An atom that
+# only has lower bounds (or only upper bounds) can satisfy all those rows
+# simultaneously. No nonnegative combination can cancel its coefficient,
+# so remove the rows in one pass. An equality always permits both signs.
+-> fm_choice(cons, integer)
+  columns = {}
+  cons.each -> (row)
+    row.coef.each -> (v, q)
+      col = columns[v]
+      if col == nil
+        col = [0, 0, nil]
+        columns[v] = col
+      if row.rel == :eq
+        if col[2] == nil || (integer && q[0].abs < col[2].coef[v][0].abs)
+          col[2] = row
+      elsif q[0] > 0
+        col[0] += 1
+      else
+        col[1] += 1
+  best = nil
+  best_cost = 0
+  one_sided = nil
+  columns.each -> (v, col)
+    eq = col[2]
+    if eq == nil && (col[0] == 0 || col[1] == 0)
+      if one_sided == nil
+        one_sided = {}
+      one_sided[v] = true
+    else
+      cost = col[0] * col[1]
+      if eq != nil
+        cost = integer ? eq.coef[v][0].abs - 1000000 : -1
+      if best == nil || cost < best_cost || (cost == best_cost && v < best)
+        best = v
+        best_cost = cost
+  if best == nil
+    return nil
+  if one_sided != nil
+    kept = []
+    cons.each -> (row)
+      discard = false
+      row.coef.each -> (v, _q)
+        if one_sided[v]
+          discard = true
+      if !discard
+        kept.push(row)
+    # Removing a row can expose another one-sided column. Recount before
+    # choosing a pivot. Retain original row ids and proof derivations.
+    return [nil, kept]
+  [best, columns[best][2]]
+
 # A contradictory row carries its derivation. No variables left means
 # the rational constraints are feasible. Only a cutoff needs simplex.
--> fm_solve(cons, rounds)
+-> fm_solve(cons, rounds, nth = 0, steps = nil)
+  integer = steps != nil
+  limit = integer ? 400 : 600
   nc = cons.size
   ci = 0
   while ci < nc
     if lin_contradiction?(cons[ci])
       return cons[ci]
     ci += 1
-  if rounds > 12 || nc > 600
+  if rounds > 12 || (rounds > 0 && nc > limit)
     return :limit
-  # Single pass over sparse nonzeros to count pos/neg/equality occurrences per variable.
-  pos_cnt = {}
-  neg_cnt = {}
-  eq_vars = {}
-  vars = {}
-  ci = 0
-  while ci < nc
-    c = cons[ci]
-    is_eq = c.rel == :eq
-    c.coef.each -> (v, qv)
-      vars[v] = true
-      if is_eq
-        eq_vars[v] = true
-      if qv[0] > 0
-        p = pos_cnt[v]
-        pos_cnt[v] = p == nil ? 1 : p + 1
-      else
-        ng = neg_cnt[v]
-        neg_cnt[v] = ng == nil ? 1 : ng + 1
-    ci += 1
-  if vars.size == 0
+  choice = fm_choice(cons, integer)
+  if choice == nil
     return nil
-  best = nil
-  best_cost = 0
-  vkeys = vars.keys.sort
-  vk_len = vkeys.size
-  vi = 0
-  while vi < vk_len
-    v = vkeys[vi]
-    cost = 0
-    if eq_vars.has_key?(v)
-      cost = -1
-    else
-      pc = pos_cnt[v] || 0
-      nc2 = neg_cnt[v] || 0
-      cost = pc * nc2
-    if best == nil || cost < best_cost
-      best = v
-      best_cost = cost
-      if cost == -1
-        break
-    vi += 1
-  v = best
-  eqc = nil
-  if eq_vars.has_key?(v)
-    ci = 0
-    while ci < nc
-      c = cons[ci]
-      if c.rel == :eq && c.coef.has_key?(v)
-        eqc = c
-        break
-      ci += 1
+  v = choice[0]
+  if v == nil
+    return fm_solve(choice[1], rounds + 1, nth, steps)
+  if nc > limit
+    return :limit
   out = []
+  eqc = choice[1]
   if eqc != nil
     a = eqc.coef[v]
     ci = 0
@@ -185,11 +216,14 @@
         if cv != nil
           # c - (c_v / a) * eqc
           q = q_neg(q_div(cv, a))
-          out.push(lin_combine(c, Q_ONE, eqc, q))
+          comb = lin_combine(c, Q_ONE, eqc, q, nth, steps)
+          if lin_contradiction?(comb)
+            return comb
+          out.push(comb)
         else
           out.push(c)
       ci += 1
-    return fm_solve(out, rounds + 1)
+    return fm_solve(out, rounds + 1, nth, steps)
   pos = []
   neg = []
   ci = 0
@@ -213,10 +247,13 @@
     ni = 0
     while ni < nn
       n = neg[ni]
-      out.push(lin_combine(p, q_neg(n.coef[v]), n, pv))
+      comb = lin_combine(p, q_neg(n.coef[v]), n, pv, nth, steps)
+      if lin_contradiction?(comb)
+        return comb
+      out.push(comb)
       ni += 1
     pi += 1
-  fm_solve(out, rounds + 1)
+  fm_solve(out, rounds + 1, nth, steps)
 
 # ---------------------------------------------------------------------------
 # Complete fallback: the Farkas multipliers as a linear program, solved by an exact two-phase simplex (Bland's rule).
@@ -469,20 +506,31 @@
   if res == nil
     return nil
   y = res[0]
-  if res[1][0] >= 0
-    # constant can only reach 0: maximise the weight on strict constraints with Σ y c0 = 0
-    rows2 = rows + [c0]
-    b2 = b + [Q_ZERO]
+  if res[1][0] > 0
+    return nil
+  if res[1][0] == 0
+    # At zero the certificate needs positive weight on a strict row. Only
+    # optimize a second time if such a row exists and the first optimum
+    # did not already use one.
+    strict = false
+    used = false
     cg = Array.new(nv, Q_ZERO)
     j = 0
     while j < nv
       if cons[colcon[j]].rel == :gt
+        strict = true
         cg[j] = Q_NEG_ONE
+        if y[j][0] > 0
+          used = true
+          break
       j += 1
-    res2 = simplex_min(rows2, b2, cg, nv)
-    if res2 == nil || res2[1][0] >= 0
+    if !strict
       return nil
-    y = res2[0]
+    if !used
+      res2 = simplex_min(rows + [c0], b + [Q_ZERO], cg, nv)
+      if res2 == nil || res2[1][0] >= 0
+        return nil
+      y = res2[0]
   w = Array.new(nc, Q_ZERO)
   j = 0
   while j < nv
@@ -497,19 +545,6 @@
 # ---------------------------------------------------------------------------
 # Integer Chvátal-Gomory cutting-plane search for ℕ and ℤ.
 # Emits a DAG of [:comb, ...] and [:div, ...] steps checked by KKernel.int_farkas.
-
-+ IntCon
-  ro :coef, :c0, :rel, :row_id
-  -> new(@coef, @c0, @rel, @row_id)
-
--> int_con_contradiction?(c)
-  if c.coef.size > 0
-    return false
-  if c.rel == :eq
-    return c.c0[0] != 0
-  if c.rel == :gt
-    return c.c0[0] <= 0
-  c.c0[0] < 0
 
 -> int_con_tighten(c, nth, steps)
   if c.coef.size == 0
@@ -555,130 +590,6 @@
     return IntCon.new(dcoef, dc0, :ge, nth + steps.size - 1)
   cur
 
--> int_con_combine(a, qa, b, qb, nth, steps)
-  coef = {}
-  a.coef.each -> (v, cv)
-    x = q_mul(cv, qa)
-    if x[0] != 0
-      coef[v] = x
-  b.coef.each -> (v, cv)
-    x = q_mul(cv, qb)
-    prev = coef[v]
-    if prev != nil
-      s = q_add(prev, x)
-      if s[0] == 0
-        coef.delete(v)
-      else
-        coef[v] = s
-    elsif x[0] != 0
-      coef[v] = x
-  c0 = q_add(q_mul(a.c0, qa), q_mul(b.c0, qb))
-  rel = :ge
-  if (a.rel == :gt && qa[0] > 0) || (b.rel == :gt && qb[0] > 0)
-    rel = :gt
-  if a.rel == :eq && b.rel == :eq
-    rel = :eq
-  steps.push([:comb, [[a.row_id, qa], [b.row_id, qb]]])
-  raw = IntCon.new(coef, c0, rel, nth + steps.size - 1)
-  int_con_tighten(raw, nth, steps)
-
--> int_fm_solve(cons, rounds, nth, steps)
-  nc = cons.size
-  ci = 0
-  while ci < nc
-    if int_con_contradiction?(cons[ci])
-      return cons[ci]
-    ci += 1
-  if rounds > 12 || nc > 400
-    return nil
-  pos_cnt = {}
-  neg_cnt = {}
-  eq_vars = {}
-  vars = {}
-  ci = 0
-  while ci < nc
-    c = cons[ci]
-    is_eq = c.rel == :eq
-    c.coef.each -> (v, qv)
-      vars[v] = true
-      if is_eq && (eq_vars[v] == nil || qv[0].abs < eq_vars[v])
-        eq_vars[v] = qv[0].abs
-      if qv[0] > 0
-        p = pos_cnt[v]
-        pos_cnt[v] = p == nil ? 1 : p + 1
-      else
-        ng = neg_cnt[v]
-        neg_cnt[v] = ng == nil ? 1 : ng + 1
-    ci += 1
-  if vars.size == 0
-    return nil
-  best = nil
-  best_cost = 0
-  vkeys = vars.keys.sort
-  vi = 0
-  while vi < vkeys.size
-    v = vkeys[vi]
-    cost = eq_vars.has_key?(v) ? (0 - 1000000 + eq_vars[v]) : ((pos_cnt[v] || 0) * (neg_cnt[v] || 0))
-    if best == nil || cost < best_cost
-      best = v
-      best_cost = cost
-    vi += 1
-  v = best
-  if eq_vars.has_key?(v)
-    eqc = nil
-    ci = 0
-    while ci < nc
-      c = cons[ci]
-      if c.rel == :eq && c.coef.has_key?(v) && (eqc == nil || c.coef[v][0].abs < eqc.coef[v][0].abs)
-        eqc = c
-      ci += 1
-    a = eqc.coef[v]
-    out = []
-    ci = 0
-    while ci < nc
-      c = cons[ci]
-      if !(c == eqc)
-        cv = c.coef[v]
-        if cv != nil
-          q = q_neg(q_div(cv, a))
-          comb = int_con_combine(c, Q_ONE, eqc, q, nth, steps)
-          if int_con_contradiction?(comb)
-            return comb
-          out.push(comb)
-        else
-          out.push(c)
-      ci += 1
-    return int_fm_solve(out, rounds + 1, nth, steps)
-  pos = []
-  neg = []
-  out = []
-  ci = 0
-  while ci < nc
-    c = cons[ci]
-    cv = c.coef[v]
-    if cv != nil
-      if cv[0] > 0
-        pos.push(c)
-      else
-        neg.push(c)
-    else
-      out.push(c)
-    ci += 1
-  pi = 0
-  while pi < pos.size
-    p = pos[pi]
-    pv = p.coef[v]
-    ni = 0
-    while ni < neg.size
-      n = neg[ni]
-      comb = int_con_combine(p, q_neg(n.coef[v]), n, pv, nth, steps)
-      if int_con_contradiction?(comb)
-        return comb
-      out.push(comb)
-      ni += 1
-    pi += 1
-  int_fm_solve(out, rounds + 1, nth, steps)
-
 -> int_fm_certificate(thms, kind)
   if !(kind == "nat" || kind == "int")
     return nil
@@ -688,30 +599,17 @@
   cons = Array.new(nth)
   i = 0
   while i < nth
-    th = thms[i]
-    cmp = dest_cmp_rel(th.concl)
-    pa = ring_norm(cmp[1], kind, ctx)
-    pb = ring_norm(cmp[2], kind, ctx)
-    diff = poly_add(pb, poly_scale(pa, Q_NEG_ONE))
-    coef = {}
-    c0 = Q_ZERO
-    diff.each -> (m, qv)
-      if m == 0
-        c0 = qv
-      else
-        coef[m] = qv
-    r = cmp[0] == "<" ? :gt : (cmp[0] == "=" ? :eq : :ge)
-    raw = IntCon.new(coef, c0, r, i)
+    raw = fm_row(thms[i], kind, ctx, i, true)
     cons[i] = int_con_tighten(raw, nth, steps)
-    if int_con_contradiction?(cons[i])
+    if lin_contradiction?(cons[i])
       res0 = cons[i]
       if res0.row_id < nth
         w0 = (res0.rel == :eq && res0.c0[0] > 0) ? Q_NEG_ONE : Q_ONE
         steps.push([:comb, [[res0.row_id, w0]]])
       return steps
     i += 1
-  res = int_fm_solve(cons, 0, nth, steps)
-  if res == nil
+  res = fm_solve(cons, 0, nth, steps)
+  if res == nil || res == :limit
     return nil
   if res.row_id < nth
     w = (res.rel == :eq && res.c0[0] > 0) ? Q_NEG_ONE : Q_ONE

@@ -16,6 +16,10 @@ f = mk_var("f", ty_fun(ty_nat, ty_nat))
 congruent = prover.auto_equal(mk_app(f, a), mk_app(f, c), facts, 16, graph)
 if congruent == nil || congruent.hyps.size != 2 || !tm_eq(congruent.concl, k.eq_tm(mk_app(f, a), mk_app(f, c)))
   raise "indexed equality failed application congruence"
+direct = k.assume(k.eq_tm(a, c))
+shortcut = prover.auto_equal(mk_app(f, a), mk_app(f, c), facts + [direct], 16)
+if shortcut == nil || shortcut.hyps.size != 1 || !tm_eq(shortcut.hyps[0], direct.concl)
+  raise "a redundant class merge hid a shorter proof"
 # Aa and BB collide under the term-name hash; their edges must stay distinct.
 x = mk_var("Aa", ty_nat)
 y = mk_var("BB", ty_nat)
@@ -27,6 +31,21 @@ if prover.auto_equal(x, b, collisions, 16, collision_graph) != nil || prover.aut
   raise "indexed equality confused colliding terms"
 if prover.auto_equal(a, c, [], 16) != nil || prover.auto_equal(a, c, facts, 0, graph) != nil
   raise "indexed equality leaked facts or ignored its depth limit"
+# Two successive merges must reindex the applications that depend on them.
+g = mk_var("g", f.ty)
+h = mk_var("h", f.ty)
+d = mk_var("d", ty_nat)
+mixed = [facts[0], k.assume(k.eq_tm(mk_app(f, a), c)), k.assume(k.eq_tm(mk_app(g, c), d)), k.assume(k.eq_tm(x, d))]
+closure = prover.auto_equality_graph(mixed)
+left = mk_app(h, mk_app(g, mk_app(f, b)))
+right = mk_app(h, d)
+if prover.auto_equal(left, mk_app(h, a), mixed, 16, closure) != nil
+  raise "congruence merged unrelated classes"
+proof = prover.auto_equal(left, right, mixed, 16, closure)
+if proof == nil || !tm_eq(proof.concl, k.eq_tm(left, right)) || proof.hyps.size != 3 || proof.tags != []
+  raise "nested congruence lost an edge or included an irrelevant hypothesis"
+if prover.auto_equal(left, right, [mixed[1], mixed[2]], 16) != nil
+  raise "congruence escaped into a branch without the argument equality"
 # A partial application can change the head of a proposition.
 pred_ty = ty_fun(ty_nat, ty_bool)
 p = mk_var("P", ty_fun(ty_nat, pred_ty))
@@ -41,4 +60,7 @@ result = mk_var("result", ty_bool)
   expected = dest_unop(rule, "¬") == nil ? result : k.false_tm
   if !prover.auto_equal_mp(context) || !tm_eq(context[3].concl, expected) || context[3].hyps.size != 3 || context[3].tags != []
     raise "equality matching skipped a rule with a rewritable function head"
+context = [k.assume(mk_app(mk_app(p, b), b)), facts[0], equal, k.assume(k.bin("⇒", guard, result))]
+if !prover.auto_equal_mp(context) || !tm_eq(context[4].concl, result) || context[4].hyps.size != 4
+  raise "congruence failed to rewrite the head of a guard after an argument merge"
 << "Indexed equality graph checks passed"

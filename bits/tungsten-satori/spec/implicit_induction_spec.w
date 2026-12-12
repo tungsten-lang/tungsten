@@ -8,7 +8,7 @@ session.run_import("core")
 session.run_source(File.read("bits/tungsten-satori/spec/implicit_induction.sat"))
 if session.failures != 0
   raise "implicit induction setup failed"
-["named_nat", "named_cases", "earlier_binder", "preceding_guard", "step_guard", "increasing", "already_local", "local_priority", "list_identity", "earlier_list_parameter", "bullet_compat"].each -> (name)
+["named_nat", "named_cases", "earlier_binder", "preceding_guard", "step_guard", "dependent_guard", "increasing", "already_local", "local_priority", "list_identity", "earlier_list_parameter", "bullet_compat"].each -> (name)
   expected = []
   if name == "earlier_binder"
     expected = ["oracle:ring"]

@@ -8,6 +8,7 @@
 + equality_chain (a b c : α) (h : a = b ∧ b = c) : a = c := by auto
 + equality_symmetry (a b : α) (h : a = b ∧ True) : b = a := by auto
 + equality_congruence (f : α → α) (a b : α) (h : a = b ∧ True) : f a = f b := by auto
++ nested_congruence (f g : α → α) (a b c : α) (ab : a = b) (fac : f a = c) : g (f b) = g c := by auto
 + equality_substitution (P : α → Prop) (a b : α) (h : a = b ∧ P a) : P b := by auto
 + equality_apply (P : α → Prop) (a b : α) (q : Prop) (h : a = b ∧ P a) (k : P b → q) : q := by auto
 + equality_apply_chain (P Q : α → Prop) (a b : α) (h : a = b ∧ P a) (k : P b → Q b) : Q a := by auto
@@ -15,6 +16,7 @@
 + cases (p q r : Prop) (h : p ∨ q) (hp : p → r) (hq : q → r) : r := by auto
 + nested_cases (p q r s : Prop) (h : (p ∨ q) ∧ (p → r)) (hq : q → r) (k : r → s) : s := by auto
 + or_swap (p q : Prop) (h : p ∨ q) : q ∨ p := by auto
++ choose_right (p : Prop) (x : ℕ) : p ∨ x + 1 = 1 + x := by auto
 + two_cases (p q r s t : Prop) (h : p ∨ q) (k : r ∨ s)
     (pr : p → r → t) (ps : p → s → t) (qr : q → r → t) (qs : q → s → t) : t := by auto
 + exists_local (P : α → Prop) (x : α) (h : P x) : ∃ y : α, P y := by auto

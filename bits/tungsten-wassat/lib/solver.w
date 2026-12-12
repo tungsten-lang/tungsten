@@ -4184,7 +4184,12 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
         @obuf[m] = l
         m += 1
       i += 1
-    return -1 if m == 0
+    # A helper may have derived a clause falsified by our root trail.
+    # Its derivation is absent from our proof. Only a local propagation
+    # conflict (above) can justify logging the empty clause here.
+    if m == 0
+      @share_filtered += 1
+      return 0
     if @fixed_caps && (@aused + m + 4 > @acap || @ncl + 2 >= @ccap)
       @share_dropped += 1
       return 0
@@ -12919,8 +12924,40 @@ WASSAT_VALUE_LINE_MAX = 4096
     j += 1
   0
 
+# Convert the written prefix explicitly. Appending a ByteArray to a
+# StringBuffer renders its object description, corrupting a DIMACS stream.
+-> wassat_dimacs_text(bytes, n)
+  return "" if bytes == nil || n <= 0
+  view = bytes[0...n]
+  text = ccall("w_string_from_byte_array", view)
+  z = ccall("w_value_free_w", view)
+  text
+
+# With a proof on stdout, render the model to stderr in bounded chunks.
+# A positive stride denotes a sign buffer, zero a signed-literal model.
+-> wassat_model_to_stderr(source, nv, stride)
+  state = i64[3]
+  m = i32[4096]
+  buf = u8[65536]
+  offset = 0
+  while offset < nv || state[2] == 0
+    count = nv - offset
+    count = 4096 if count > 4096
+    state[1] = 1 if offset + count == nv
+    if stride > 0
+      wassat_fill_sign_model_chunk(source, stride, offset, count, m)
+    else
+      j = 0
+      while j < count
+        m[j] = source[offset + j]
+        j += 1
+    len = wassat_format_model_chunk(m, count, buf, state)
+    z = ccall("__w_eprint", wassat_dimacs_text(buf, len))
+    offset += count
+  0
+
 -> wassat_print_sat_model_sign(sign, nv, stride, quiet = false)
-  return 0 if quiet
+  return wassat_model_to_stderr(sign, nv, stride) if quiet
   if nv > 4096
     begin
       ccall("__w_write_dimacs_model", sign, 0, nv, stride)
@@ -12936,7 +12973,7 @@ WASSAT_VALUE_LINE_MAX = 4096
   0
 
 -> wassat_print_sat_model(model, quiet = false)
-  return 0 if quiet
+  return wassat_model_to_stderr(model, model.size, 0) if quiet
   n = model.size
   if n > 4096
     begin
@@ -14228,7 +14265,11 @@ WASSAT_VALUE_LINE_MAX = 4096
     while mi < mn
       l = model[mi]
       v = l < 0 ? 0 - l : l
-      sign[v] = l > 0 ? 1 : -1 if v >= 1 && v <= nv2
+      value = l > 0 ? 1 : -1
+      if v < 1 || v > nv2 || sign[v] == 0 - value
+        z = ccall("w_value_free_w", sign)
+        return false
+      sign[v] = value
       mi += 1
     pm = i64[2]
     pm[1] = formula["flat_ncl"]
@@ -14244,9 +14285,14 @@ WASSAT_VALUE_LINE_MAX = 4096
     return res_ok
   nv = formula["nvars"]
   sign = i64[nv + 1]
-  model.each -> (l)
+  mi = 0
+  while mi < model.size
+    l = model[mi]
     v = l.abs
-    sign[v] = l > 0 ? 1 : -1 if v >= 1 && v <= nv
+    value = l > 0 ? 1 : -1
+    return false if v < 1 || v > nv || sign[v] == 0 - value
+    sign[v] = value
+    mi += 1
   ok = true
   formula["clauses"].each -> (c)
     hit = false

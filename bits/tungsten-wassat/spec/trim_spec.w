@@ -70,6 +70,15 @@ describe "Wassat proof trimming" ->
       malformed.each -> (text)
         expect(-> () wassat_trim_hinted(text)).to raise_error
 
+    it "rejects an option in place of either destination" ->
+      ["--out", "--drat"].each -> (flag)
+        message = ""
+        begin
+          wassat_run_trim(["proof.wrat", flag, "--other"])
+        rescue e
+          message = "[e]"
+        expect(message.index("missing value after " + flag) != nil).to eq(true)
+
     it "rejects duplicate addition ids" ->
       expect(-> () wassat_trim_hinted("5 1 0 1 0\n5 0 1 0\n")).to raise_error
       expect(-> () wassat_trim_to_drat("wrat nope\n5 0 1 0\n")).to raise_error

@@ -227,6 +227,17 @@ describe "Wassat focused/stable mode split, target-phase protection, and structu
       expect(det["witness_phases"].include?(5)).to eq(true)
 
   context "Clue / Sudoku bitmask truth-table pruning and cross-arm clause sharing" ->
+    it "only installs original consequences over surviving variables" ->
+      f = spec_flat_formula("p cnf 3 5\n1 2 3 0\n1 2 -3 0\n1 -2 3 0\n1 -2 -3 0\n-1 -2 -3 0\n")
+      # This forces 1 and excludes the pair (2, 3). Eliminating either
+      # member must drop the whole binary, without losing the live unit.
+      [1, 2, 3].each -> (v)
+        gone = i8[5]
+        gone[v] = 1
+        info = wassat_artifact_pruning(3, f, { "raw": false, "gone": gone })
+        expect(info["units"].include?(1)).to eq(v != 1)
+        expect(info["binaries"].include?([-3, -2])).to eq(v == 1)
+
     it "projects forced units and pairwise Clue exclusions and shares them across arms via the ring" ->
       # Cluster {1, 2, 3}:
       # Clauses:

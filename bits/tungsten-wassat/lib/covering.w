@@ -741,10 +741,10 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
 # attack clause [-v, -a] and the positive defence clause [a, b_1, ..., b_m]
 # are already present in the formula.
 -> wassat_try_strip_af_resolvents(formula)
-  return false unless formula.has_key?("flat_ncl")
+  return nil unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
-  return false if nv < 32 || nv > 2048 || ncl <= nv * 3 || ncl > 250000
+  return nil if nv < 32 || nv > 2048 || ncl <= nv * 3 || ncl > 250000
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
@@ -755,7 +755,7 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
   while ci < ncl
     off = fcs[ci]
     n = fcl[ci]
-    return false if n < 1
+    return nil if n < 1
     if n == 2 && fla[off] < 0 && fla[off + 1] < 0
       n_bin_neg += 1
     else
@@ -769,9 +769,9 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
       elsif neg_cnt == 1 && n >= 2
         n_mixed += 1
       else
-        return false
+        return nil
     ci += 1
-  return false unless n_pos == nv && n_bin_neg >= nv && n_mixed >= nv
+  return nil unless n_pos == nv && n_bin_neg >= nv && n_mixed >= nv
 
   stride = nv + 1
   bin_adj = i8[stride * stride]
@@ -798,7 +798,7 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
         j += 1
       if neg_cnt == 0
         a = fla[off]
-        return false if a < 1 || a > nv || pos_ci[a] != 0
+        return nil if a < 1 || a > nv || pos_ci[a] != 0
         pos_ci[a] = ci + 1
         pos_tail_len[a] = n - 1
         tsum = 0
@@ -859,7 +859,7 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
           drop[ci] = 1
           ndropped += 1
     ci += 1
-  return false if ndropped == 0
+  return nil if ndropped == 0
 
   new_ncl = ncl - ndropped
   new_offs = i64[new_ncl]
@@ -886,12 +886,4 @@ fn wassat_af_bitset_dfs(dom, out_att, conf, und_stack, need_stack, in_stack,
         j += 1
       wi += 1
     ci += 1
-  formula["clauses"] = []
-  formula["boxed"] = false
-  formula["nclauses"] = new_ncl
-  formula["flat_lits"] = new_lits
-  formula["flat_offs"] = new_offs
-  formula["flat_lens"] = new_lens
-  formula["flat_ncl"] = new_ncl
-  formula["flat_nlits"] = new_nlits
-  true
+  wassat_rewritten_cnf(nv, new_lits, new_offs, new_lens, new_ncl, new_nlits)

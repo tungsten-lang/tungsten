@@ -14,6 +14,35 @@
 # Order is the historical mdp.w miss order and is load-bearing where lanes
 # overlap (backdoor tables first, generic block lanes after).
 
+# Early SAT-only lanes run before the MDP recognizer in both proof and fast
+# modes. Each gets its own deadline and returns a candidate for the common
+# projection and replay step. A miss or a timeout carries no UNSAT claim.
+-> wassat_specialist_model(formula, max_width)
+  tprof = wassat_prof_clock
+  if (
+    max_width >= 4 && max_width <= 6 &&
+    formula["nvars"] <= 1024 && formula["flat_ncl"] <= 32768 &&
+    env("WASSAT_PAIR_AFFINE") != "0"
+  )
+    pair_model = wassat_pair_affine_model(formula, i64[2], clock_ms() + 50)
+    tprof = wassat_prof("cli.pair_affine", tprof)
+    if pair_model != nil
+      am = pair_model["meta"]
+      wassat_prof_note("pair_affine blocks=[am[1]] columns=[am[2]] pairs=[am[3]] rank=[am[4]] grouped_clauses=[am[5]] anf_xors=[am[6]] row_xors=[am[7]] word_xors=[am[8]] checked_literals=[am[9]] stop=[am[10]]") if tprof != 0
+      if am[0] == 1
+        pair_model["lane"] = "pair_affine"
+        return pair_model
+  if wassat_partition_primary(formula) != 0 && env("WASSAT_PARTITION_CIRCUIT") != "0"
+    partition = wassat_partition_model(formula, i64[2], clock_ms() + 50)
+    tprof = wassat_prof("cli.partition_circuit", tprof)
+    if partition != nil
+      pm = partition["meta"]
+      wassat_prof_note("partition inputs=[pm[1]] gates=[pm[2]] bits=[pm[3]] clause_visits=[pm[4]] truth_candidates=[pm[5]] gate_evals=[pm[6]] pair_inserts=[pm[7]] pair_probes=[pm[8]] verified_clauses=[pm[9]] models=[pm[10]] stop=[pm[11]]") if tprof != 0
+      if pm[0] == 1
+        partition["lane"] = "partition_circuit"
+        return partition
+  nil
+
 # out: 0 max clause length, 1 units, 2 binaries, 3 ternaries,
 #      4 all-positive clauses of length >= 3, 5 total literals
 -> wassat_fingerprint_scan(fla, fcs, fcl, ncl, out) (i64[] i64[] i64[] i64 i64[])
@@ -56,12 +85,13 @@
   searched = wassat_local_core_search(
     formula, candidate, proof_mode, cap, dual_drat
   )
+  # Even a failed proof attempt spends the caller's conflict budget.
+  res["conflicts"] += searched["conflicts"]
+  res["decisions"] += searched["decisions"]
+  res["props"] += searched["props"]
   if searched["status"] == -1
     res["proof"] = searched["proof"]
     res["drat"] = searched["drat"]
-    res["conflicts"] = searched["conflicts"]
-    res["decisions"] = searched["decisions"]
-    res["props"] = searched["props"]
   else
     res["status"] = 0
   res
@@ -74,6 +104,9 @@
   mask = mask | 2 if nv >= 100 && nv <= 40000 && ncl >= 500 && ncl <= 1200000
   mask = mask | 4 if windmill_enabled && nv >= 20000 && nv <= 2000000 && ncl >= 100000 && ncl <= 20000000
   mask
+
+-> wassat_sgi_header?(nv, ncl) (i64 i64) bool
+  (nv % 30 == 0 && nv >= 120 && nv <= 660 && ncl >= 1000 && ncl <= 120000) || (nv == 105 && ncl >= 40000 && ncl <= 45000)
 
 -> wassat_specialists_solve(formula, result, proof_mode = 0, conflict_cap = 0, dual_drat = false, total_budget = 0, max_width = -1)
   return result unless formula.has_key?("flat_ncl")
@@ -122,7 +155,8 @@
       if res["status"] != 0
         res["lane"] = "schooltt"
         return res
-    if (nv % 30 == 0 && nv >= 120 && nv <= 660 && ncl >= 1000 && ncl <= 120000) || (nv == 105 && ncl >= 40000 && ncl <= 45000)
+    # McSplit only produces an uncertified refutation.
+    if proof_mode == 0 && wassat_sgi_header?(nv, ncl)
       res = wassat_sgi_mcsplit_solve(formula, result)
       tprof = wassat_prof("lane.sgi_mcsplit", tprof)
       if res["status"] != 0
@@ -140,6 +174,13 @@
     if res["status"] != 0
       res["lane"] = "ntil_tables"
       return res
+  # Opt-in until paired corpus runs justify paying for a seed on a miss.
+  if env("WASSAT_BACKDOOR_SEARCH") == "1"
+    res = wassat_backdoor_search(formula, result)
+    tprof = wassat_prof("lane.backdoor_search", tprof)
+    if res["status"] == 1
+      res["lane"] = "backdoor_search"
+      return res
   if nv >= 50 && nv <= 5000 && ncl >= 500 && ncl <= 3000000
     res = wassat_vdwb_solve(formula, result)
     tprof = wassat_prof("lane.vdwb", tprof)
@@ -147,7 +188,11 @@
       res["lane"] = "vdwb"
       return res
   if (mask & 4) != 0 && fp[0] <= 64
-    res = wassat_windmill_solve(formula, result, total_budget)
+    remaining = total_budget
+    if total_budget > 0
+      remaining -= result["conflicts"]
+      return result if remaining <= 0
+    res = wassat_windmill_solve(formula, result, remaining)
     tprof = wassat_prof("lane.windmill", tprof)
     if res["status"] == 1
       res["conflicts"] += result["conflicts"]

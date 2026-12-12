@@ -17,6 +17,9 @@
 -> wassat_stop_requested?(cell)
   cell != nil && wassat_stop_load(cell) != 0
 
+-> wassat_deadline_reached?(deadline)
+  deadline > 0 && ccall("__w_clock_ms") >= deadline
+
 -> wassat_stop_status(cell)
   return 0 if cell == nil
   ccall("__w_arr_load_acq", cell, 1)

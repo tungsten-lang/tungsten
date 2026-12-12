@@ -237,7 +237,7 @@ use atomic_stop
 # Returns the CPU engine's result shape; "flips" is the per-walker bound.
 # stop_cell: optional shared i64[] — between dispatches the host loop breaks
 # when another engine has answered (nil = run to the chunk budget).
--> wassat_sls_gpu_solve(formula, walkers, max_flips, seed, noise, metal_path, stop_cell = nil)
+-> wassat_sls_gpu_solve(formula, walkers, max_flips, seed, noise, metal_path, stop_cell = nil, deadline = 0)
   nv = formula["nvars"]
   norm = wassat_sls_gpu_normalize(wassat_formula_clauses(formula))
   if norm["impossible"]
@@ -310,7 +310,7 @@ use atomic_stop
   done = 0
   chunk_flips = 200000
   while done < max_flips && !found
-    if wassat_stop_requested?(stop_cell)
+    if wassat_stop_requested?(stop_cell) || wassat_deadline_reached?(deadline)
       max_flips = done
     else
       this_chunk = chunk_flips

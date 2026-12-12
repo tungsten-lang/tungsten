@@ -255,11 +255,75 @@ describe "Tungsten Wassat CLI" ->
       expect(WassatConfig.new(100, clauses).use_vivification).to eq(false)
 
   context "certificate destinations" ->
+    it "rejects two names for a fresh certificate in the same directory" ->
+      input = "/tmp/wassat-cli-new-alias.cnf"
+      dest = "/tmp/wassat-cli-new-alias.proof"
+      z = write_file(input, "p cnf 1 2\n1 0\n-1 0\n")
+      File.unlink(dest) if File.exist?(dest)
+      cmd = cli_test_bin + " " + input + " --proof " + dest + " --drat /tmp/./wassat-cli-new-alias.proof"
+      expect(cli_exits(cmd + " > /dev/null", 1)).to eq(true)
+      expect(File.exist?(dest)).to eq(false)
+
+    it "checks fresh certificate names using the destination filesystem's case rules" ->
+      input = "/tmp/wassat-cli-case.cnf"
+      first = "/tmp/wassat-cli-case.cert"
+      second = "/tmp/wassat-cli-CASE.cert"
+      text = "p cnf 1 2\n1 0\n-1 0\n"
+      z = write_file(input, text)
+      File.unlink(second) if File.exist?(second)
+      z = write_file(first, "probe")
+      aliases = File.exist?(second)
+      File.unlink(first)
+      cmd = cli_test_bin + " " + input + " --proof " + first + " --drat " + second
+      expect(cli_exits(cmd + " > /dev/null", aliases ? 1 : 20)).to eq(true)
+      if aliases
+        expect(File.exist?(first)).to eq(false)
+      else
+        expect(wrat_verify(text, read_file(first))["verified"]).to eq(true)
+        expect(wrat_verify(text, read_file(second))["verified"]).to eq(true)
+
+    it "cleans up reserved certificates on a solver error" ->
+      input = "/tmp/wassat-cli-late-error.cnf"
+      proof = "/tmp/wassat-cli-late-error.drat"
+      z = write_file(input, cli_php_cnf(8, 7))
+      cmd = "WASSAT_PRE_MAX_CLAUSES=bad " + cli_test_bin + " " + input + " --drat " + proof
+      expect(cli_exits(cmd + " > /dev/null", 1)).to eq(true)
+      expect(File.exist?(proof)).to eq(false)
+      pending = Dir.entries("/tmp").select -> (name) name.starts_with?("wassat-cli-late-error.drat.tmp.")
+      expect(pending.empty?).to eq(true)
+
+    it "keeps a malformed formula's diagnostics off the proof stream" ->
+      input = "/tmp/wassat-cli-bad-stream.cnf"
+      z = write_file(input, "p cnf 1 1\n1\n")
+      ["--proof", "--lrat", "--drat"].each -> (flag)
+        cmd = cli_test_bin + " " + input + " " + flag + " - > " + input + ".out 2> " + input + ".err"
+        expect(cli_exits(cmd, 1)).to eq(true)
+        expect(read_file(input + ".out")).to eq("")
+        expect(read_file(input + ".err").index("s UNKNOWN") != nil).to eq(true)
+
     it "leaves stdout available as a certificate destination" ->
       expect(wassat_prepare_output("-", "/tmp/input.cnf", "WRAT")).to eq(0)
 
+    it "sends the checked SAT model to stderr when stdout is reserved for a proof" ->
+      input = "/tmp/wassat-cli-sat-stream.cnf"
+      z = write_file(input, "p cnf 2 2\n1 0\n-2 0\n")
+      cmd = cli_test_bin + " " + input + " --drat - > " + input + ".out 2> " + input + ".err"
+      expect(cli_exits(cmd, 10)).to eq(true)
+      expect(read_file(input + ".out")).to eq("")
+      expect(read_file(input + ".err").index("s SATISFIABLE\nv 1 -2 0\n") != nil).to eq(true)
+
     it "never permits a certificate to overwrite its input" ->
       expect(-> () wassat_prepare_output("/tmp/input.cnf", "/tmp/input.cnf", "WRAT")).to raise_error
+
+    it "checks both destinations before removing either old certificate" ->
+      input = "/tmp/wassat-cli-pair-input.cnf"
+      proof = "/tmp/wassat-cli-pair-output.wrat"
+      z = write_file(input, "p cnf 1 1\n1 0\n")
+      z = write_file(proof, "previous certificate\n")
+      cmd = cli_test_bin + " " + input + " --proof " + proof + " --drat " + input
+      expect(cli_exits(cmd + " > /dev/null", 1)).to eq(true)
+      expect(read_file(proof)).to eq("previous certificate\n")
+      expect(read_file(input)).to eq("p cnf 1 1\n1 0\n")
 
     it "reports a missing input before DIMACS parsing" ->
       expect(-> () wassat_run_file_checked(["/tmp/wassat-file-that-does-not-exist-9e31", "--fast"])).to raise_error
@@ -400,17 +464,18 @@ describe "Tungsten Wassat CLI" ->
       check = wrat_verify(text, read_file(proof))
       expect(check["verified"]).to eq(true)
 
-    it "streams a proof to stdout with `--proof -`" ->
+    it "streams checkable hinted and plain proofs to stdout" ->
       bin = cli_test_bin
       text = cli_php_cnf(4, 3)
       cnf = "/tmp/wassat-cli-smoke-stdout.cnf"
       expect(write_file(cnf, text)).to eq(true)
       # verdict + comments go to stderr in quiet mode; the proof is on stdout
-      expect(cli_exits(bin + " " + cnf + " --proof - > /tmp/wassat-cli-stdout.proof 2>/dev/null", 20)).to eq(true)
-      proof_text = read_file("/tmp/wassat-cli-stdout.proof")
-      expect(proof_text != nil && proof_text != "").to eq(true)
-      check = wrat_verify(text, proof_text)
-      expect(check["verified"]).to eq(true)
+      ["--proof", "--drat"].each -> (flag)
+        expect(cli_exits(bin + " " + cnf + " " + flag + " - > /tmp/wassat-cli-stdout.proof 2>/dev/null", 20)).to eq(true)
+        proof_text = read_file("/tmp/wassat-cli-stdout.proof")
+        expect(proof_text != nil && proof_text != "").to eq(true)
+        check = wrat_verify(text, proof_text)
+        expect(check["verified"]).to eq(true)
 
     it "certifies an original empty clause in every proof dialect" ->
       bin = cli_test_bin

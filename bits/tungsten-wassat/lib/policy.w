@@ -288,7 +288,7 @@ WASSAT_LOOKAHEAD_CHOICE_DENSITY = 8
   return wassat_decimal_in_range("WASSAT_REALLOC_EVERY", env("WASSAT_REALLOC_EVERY"), 1, 1000000) if env("WASSAT_REALLOC_EVERY") != nil
   4
 
-# Which progress signal scores an arm. All five were measured over 37 finished
+# Which progress signal scores an arm. The first five were measured over 37 finished
 # races by ranking each raw arm at the first barrier and recording where the
 # EVENTUAL WINNER sat in that ranking; all five came back at chance. The table
 # is under wassat_race_round1_conflicts and the per-metric reasoning is at
@@ -298,8 +298,9 @@ WASSAT_LOOKAHEAD_CHOICE_DENSITY = 8
 #   2  propagations per conflict, higher is better
 #   3  sharing credit: clauses this arm authored that OTHER arms installed
 #   4  live learned-clause count
+#   5  propagations per tick of watch-list work (experimental)
 -> wassat_race_reward_metric
-  return wassat_decimal_in_range("WASSAT_REWARD", env("WASSAT_REWARD"), 0, 4) if env("WASSAT_REWARD") != nil
+  return wassat_decimal_in_range("WASSAT_REWARD", env("WASSAT_REWARD"), 0, 5) if env("WASSAT_REWARD") != nil
   1
 
 # Per-round arm telemetry to stderr, for the reward-signal study.

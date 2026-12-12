@@ -1,11 +1,55 @@
 #!/usr/bin/env python3
-"""Check the CLI aggregate cap while the final solver resumes its scout."""
+"""Check aggregate conflict budgets and portfolio wall-clock deadlines."""
 import argparse
+from itertools import combinations, product
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+
+
+def check_portfolio_deadlines(binary, directory, env):
+    # A short preprocessing pass and a hard search force a timeout while
+    # workers are live. A separate watchdog catches a stuck polling loop.
+    holes = 11
+    pigeons = range(holes + 1)
+    rows = [[p * holes + j + 1 for j in range(holes)] for p in pigeons]
+    rows += [[-(p * holes + j + 1), -(q * holes + j + 1)]
+             for p, q in combinations(pigeons, 2) for j in range(holes)]
+    path = directory / "php1211.cnf"
+    path.write_text(f"p cnf {len(pigeons) * holes} {len(rows)}\n"
+                    + "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
+    proof = directory / "answer.wrat"
+    jobs = directory / "workers"
+    for mode in (["--proof", proof, "--dir", jobs], ["--fast", "--threads", "2"]):
+        result = subprocess.run(
+            [binary, "portfolio", path, *mode, "--timeout-ms", "50"],
+            env=env, text=True, capture_output=True, timeout=5,
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert "s UNKNOWN" in result.stdout and "winner: deadline" in result.stdout, result.stdout
+        assert not list(directory.glob("answer.wrat*")) and not list(jobs.iterdir())
+    print("PASS: proof and fast portfolio timeouts, worker cleanup")
+
+
+def check_bva_budget(binary, directory, env):
+    # This dense product factors to 160 clauses. The disjoint seven-variable
+    # cube then needs search, so an exhausted BVA slice must leave no scout
+    # or final-solver allowance.
+    rows = list(product(range(1, 81), range(81, 161)))
+    rows.extend(product(*[(v, -v) for v in range(161, 168)]))
+    path = directory / "bva-budget.cnf"
+    path.write_text(f"p cnf 167 {len(rows)}\n"
+                    + "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
+    result = subprocess.run(
+        [binary, path, "--fast", "--conflicts", "1"], env=env,
+        text=True, capture_output=True, timeout=10,
+    )
+    assert "bva solve status=0 conflicts=1 " in result.stderr, result.stderr
+    assert result.returncode == 0 and "s UNKNOWN" in result.stdout, result.stdout
+    assert "c conflicts: 1," in result.stdout and "cli.scout.search" not in result.stderr
+    print("PASS: bounded variable addition charges the aggregate budget")
 
 
 def main():
@@ -27,6 +71,8 @@ def main():
                WASSAT_RAW_AT="0", WASSAT_PROBE_CONFLICTS="2", WASSAT_OTFS="0",
                TUNGSTEN_ALLOC_PROFILE="0")
     with tempfile.TemporaryDirectory(prefix="wassat-budget-") as temp:
+        check_portfolio_deadlines(args.binary.resolve(), Path(temp), env)
+        check_bva_budget(args.binary.resolve(), Path(temp), env)
         path = Path(temp) / "cube.cnf"
         path.write_text(cnf)
         for budget in (1, 2, 10):

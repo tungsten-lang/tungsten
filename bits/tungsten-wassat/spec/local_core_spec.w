@@ -152,6 +152,15 @@ describe "Wassat bounded original-clause local core" ->
       expect(wrat_verify(LOCAL_CORE_FULL, wrat_text)["verified"]).to eq(true)
       expect(wassat_star_candidate(formula, [])["recognized"]).to eq(false)
 
+    it "charges the conflict spent on an inconclusive specialist proof" ->
+      formula = wassat_parse_cnf_native(LOCAL_CORE_FULL)
+      res = {"status": -1, "witness_vars": [7, 8], "conflicts": 0,
+        "decisions": 0, "props": 0}
+      attempted = wassat_specialist_prove(formula, res, WASSAT_PROOF_WRAT, 1, true)
+      expect(attempted["status"]).to eq(0)
+      expect(attempted["conflicts"]).to eq(1)
+      expect(attempted.has_key?("proof")).to eq(false)
+
     it "treats subset SAT and budget UNKNOWN as fallthrough-only results" ->
       formula = wassat_parse_cnf_native(LOCAL_CORE_FULL)
       sat_candidate = local_core_manual_candidate([[7, 8]], [2], 8)

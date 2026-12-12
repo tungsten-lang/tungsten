@@ -144,14 +144,13 @@ WASSAT_ARM_SLS = 2             # local search, models only
     @arm_kind.each -> (k)
       live_cdcl += 1 unless k == WASSAT_ARM_SLS
     arms_report = []
-    race_started = portfolio_started
     timed_out = false
     while winner < 0
       done_any = false
-      if @timeout_ms > 0 && ccall("__w_clock_ms") - race_started >= @timeout_ms
+      if @timeout_ms > 0 && ccall("__w_clock_ms") - portfolio_started >= @timeout_ms
         timed_out = true
         arms_report.push("deadline reached after [@timeout_ms]ms")
-        winner = 0 - 2
+        break
       else
         i = 0
         while i < @procs.size && winner < 0
@@ -170,23 +169,14 @@ WASSAT_ARM_SLS = 2             # local search, models only
                 arms_report.push("[@arm_label[i]] failed rc=[rc]")
                 raise "portfolio degraded: no prover arms remain" if live_cdcl == 0
           i += 1
-      z = ccall("__w_sleep_ms", 20) unless done_any || winner >= 0
+      unless done_any || winner >= 0
+        delay = 20
+        if @timeout_ms > 0
+          remaining = @timeout_ms - (ccall("__w_clock_ms") - portfolio_started)
+          delay = remaining if remaining < delay
+        z = ccall("__w_sleep_ms", delay) if delay > 0
 
-    # kill the losers (TERM, then KILL for anything stubborn); all status
-    # goes through the Process wrapper so its exit-code cache stays coherent
-    i = 0
-    while i < @procs.size
-      p = @procs[i]
-      unless p == nil
-        z = p.kill
-        rc = p.poll
-        if rc == nil
-          z = ccall("__w_sleep_ms", 50)
-          rc = p.poll
-          if rc == nil
-            z = p.kill(9)
-            rc = p.wait
-      i += 1
+    self.stop_workers
 
     if timed_out
       wassat_discard_output(proof_tmp_out, proof_out)
@@ -221,16 +211,28 @@ WASSAT_ARM_SLS = 2             # local search, models only
       { "verdict": "UNSAT", "model": [], "proof_path": proof_out,
         "winner": win_label, "arms": arms_report }
 
-  -> cleanup
+  # All outstanding groups get the same grace period. Reap them even
+  # when the coordinator is unwinding a partial launch or failed race.
+  -> stop_workers
     @procs.each -> (proc)
-      unless proc == nil
-        rc = proc.poll
-        if rc == nil
-          z = proc.kill
-          z = ccall("__w_sleep_ms", 20)
-          rc = proc.poll
-          z = proc.kill(9) if rc == nil
-          rc = proc.wait if rc == nil
+      if proc != nil && proc.poll == nil
+        z = proc.kill
+    until_ms = ccall("__w_clock_ms") + 50
+    i = 0
+    while i < @procs.size
+      proc = @procs[i]
+      if proc != nil
+        while proc.poll == nil && ccall("__w_clock_ms") < until_ms
+          z = ccall("__w_sleep_ms", 1)
+        if proc.poll == nil
+          z = proc.kill(9)
+          z = proc.wait
+        @procs[i] = nil
+      i += 1
+    0
+
+  -> cleanup
+    self.stop_workers
     @out_paths.each -> (path)
       z = ccall("__w_unlink", path)
     @proof_paths.each -> (path)
@@ -2188,7 +2190,7 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
   # every arm in the race.
   prune_info = nil
   if formula != nil && env("WASSAT_STRUCTURAL_PRUNE") != "0" && nv <= 100000 && art["fncl"] <= 800000
-    prune_info = wassat_structural_prune(nv, formula)
+    prune_info = wassat_artifact_pruning(nv, formula, art)
   wassat_keychart_prepare(keychart_plan, art, stop) if keychart_plan != nil
   solvers = []
   defer_simplify = prune_info == nil
@@ -2245,6 +2247,8 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
   elsif n_fresh >= 2
     # Single flat intake scan: build one plain prototype first, then clone
     # Kissat-schedule and simplified prototypes from its already-built tables.
+    # The last plain arm may precede a Kissat arm in any group. Keep the
+    # prototype available for cloning until the entire group is assigned.
     proto_plain = Wassat.from_flat(nv, art, 0)
     dedup_subst = is_raw && sync_simp_leaders && n_simp1 >= 2
     dedup_cong = is_raw && sync_simp_leaders && n_simp2 >= 2
@@ -2268,11 +2272,10 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
             solvers[a] = Wassat.from_flat_clone(nv, art, proto_kissat, true)
         elsif a == last_unsimp_plain
           solvers[a] = proto_plain
-          proto_plain = nil
         else
           solvers[a] = Wassat.from_flat_clone(nv, art, proto_plain, false)
       a += 1
-    proto_plain.release_arenas if proto_plain != nil
+    proto_plain.release_arenas if last_unsimp_plain < 0
     proto_plain = nil
     # Deduplicate Round-0 simplify_raw_mode(0) and simplify_raw_mode(1) into at
     # most two leader prototypes before cloning their worker arms. While the
@@ -2307,11 +2310,10 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
         if solvers[a] == nil && arm_simp[a] == 1
           if a == last_subst_plain
             solvers[a] = proto_subst
-            proto_subst = nil
           else
             solvers[a] = Wassat.from_flat_clone(nv, art, proto_subst, arm_kraw[a] == 1)
         a += 1
-      proto_subst.release_arenas if proto_subst != nil
+      proto_subst.release_arenas if last_subst_plain < 0
     if dedup_cong
       last_cong_plain = -1
       a = 0
@@ -2323,11 +2325,10 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
         if solvers[a] == nil && arm_simp[a] == 2
           if a == last_cong_plain
             solvers[a] = proto_cong
-            proto_cong = nil
           else
             solvers[a] = Wassat.from_flat_clone(nv, art, proto_cong, arm_kraw[a] == 1)
         a += 1
-      proto_cong.release_arenas if proto_cong != nil
+      proto_cong.release_arenas if last_cong_plain < 0
   exported_subst_units = false
   exported_cong_units = false
   probe_ok = [0]
@@ -2825,7 +2826,7 @@ WASSAT_TEL_STRIDE = 8
 # when there is nothing left to allocate. Everything below is therefore scored
 # from telemetry an UNFINISHED arm produces, which is the whole difficulty.
 #
-# All five were MEASURED against the only question that matters — where does
+# Metrics 0 through 4 were MEASURED against the question — where does
 # the arm that goes on to win sit in this metric's ranking at a barrier — and
 # all five came back at chance. The numbers are under
 # wassat_race_round1_conflicts. They are kept selectable rather than reduced to
@@ -2849,6 +2850,8 @@ WASSAT_TEL_STRIDE = 8
 #   4 live learned-clause count. The only metric to clear chance (0.320 +-
 #     0.097) and the only one with no mechanism behind it, on one sample, out of
 #     ten tried. Treated as noise until someone reproduces it.
+#   5 propagations per tick of watch-list work. Experimental. Uses the
+#     deterministic work counter already maintained for sequential turns.
 #
 # Returned in milli-units, and normalised by the round's best arm before it is
 # banked, so a banked reward is always 0..1000 whatever the instance or the
@@ -2856,8 +2859,11 @@ WASSAT_TEL_STRIDE = 8
 # a raw arm's — it is solving a smaller formula, so its conflict rate and trail
 # depth are on a different scale — which is why only raw arms are ranked
 # against each other.
--> wassat_race_arm_score(metric, dconf, dms, dprop, dcredit, learnt, fast_lbd) (i64 i64 i64 i64 i64 i64 i64) i64
+-> wassat_race_arm_score(metric, dconf, dms, dprop, dcredit, learnt, fast_lbd, dticks = 0) (i64 i64 i64 i64 i64 i64 i64 i64) i64
   return 0 if dconf <= 0
+  if metric == 5
+    return 0 if dticks <= 0
+    return (dprop * 1000000) / dticks
   # A sub-millisecond slice is charged one millisecond rather than scored zero:
   # an arm that answered its slice too fast to time is the LAST one to call a
   # loser, and a zero here would name it worst and respawn it.
@@ -3173,6 +3179,7 @@ WASSAT_AXIS_SLOTS = 10
   slice = i64[cap]
   spent = i64[cap]
   pcredit = i64[cap]
+  pticks = i64[cap]
   prev = i64[cap * WASSAT_TEL_STRIDE]
   score = i64[cap]
   sorted = i64[cap]
@@ -3187,6 +3194,7 @@ WASSAT_AXIS_SLOTS = 10
   if incumbent_index >= 0
     tb = incumbent_index * WASSAT_TEL_STRIDE
     solvers[incumbent_index].export_telemetry(tel, tb)
+    pticks[incumbent_index] = solvers[incumbent_index].ticks
     k = 0
     while k < WASSAT_TEL_STRIDE
       prev[tb + k] = tel[tb + k]
@@ -3500,11 +3508,17 @@ WASSAT_AXIS_SLOTS = 10
             dprop = tel[tb + 2] - prev[tb + 2]
             cur_cred = credit[a * 16]
             dcredit = cur_cred - pcredit[a]
+            dticks = 0
+            if a < matrix_threads && (metric == 5 || trace)
+              ticks = solvers[a].ticks
+              dticks = ticks - pticks[a]
+              pticks[a] = ticks
             spent[a] = spent[a] + dconf
-            score[a] = wassat_race_arm_score(metric, dconf, dms, dprop, dcredit, tel[tb + 6], tel[tb + 3])
+            score[a] = wassat_race_arm_score(metric, dconf, dms, dprop, dcredit, tel[tb + 6], tel[tb + 3], dticks)
             best = score[a] if a < matrix_threads && score[a] > best
             if trace
-              z = ccall("__w_eprint", "c trace r[round] arm[a] conf=[tel[tb]] d=[dconf] ms=[dms] lbdf=[tel[tb + 3] >> 16] lbds=[tel[tb + 4] >> 16] trail=[tel[tb + 5] >> 16] learnt=[tel[tb + 6]] dec=[tel[tb + 1]] prop=[tel[tb + 2]] credit=[cur_cred] score=[score[a]]\n")
+              rb = a * (nv + 8) + nv
+              z = ccall("__w_eprint", "c trace r[round] arm[a] conf=[tel[tb]] d=[dconf] ms=[dms] lbdf=[tel[tb + 3] >> 16] lbds=[tel[tb + 4] >> 16] trail=[tel[tb + 5] >> 16] learnt=[tel[tb + 6]] dec=[tel[tb + 1]] prop=[tel[tb + 2]] credit=[cur_cred] score=[score[a]] dprop=[dprop] dticks=[dticks] dcredit=[dcredit] exports=[res[rb + 1]] imports=[res[rb + 2]] filtered=[res[rb + 7]]\n")
             pcredit[a] = cur_cred
             live[a] = 0 if res[a * (nv + 8)] == 2
             live[a] = 0 if dconf <= 0
@@ -3612,6 +3626,7 @@ WASSAT_AXIS_SLOTS = 10
             # aggregate --conflicts cap counts work the race did, not work any
             # one solver object remembers doing.
             tb = worst * WASSAT_TEL_STRIDE
+            pticks[worst] = 0
             k = 0
             while k < WASSAT_TEL_STRIDE
               tel[tb + k] = 0
@@ -3921,7 +3936,16 @@ WASSAT_AXIS_SLOTS = 10
     "sls_repair_won": winner == sls_idx && res[sls_base + nv + 1] == 1,
     "sls_repair_conflicts": repair_conflicts }
 
--> wassat_run_fast_portfolio(input, threads, share, gpu)
+-> wassat_fast_portfolio_timeout
+  << "s UNKNOWN"
+  << "c mode: fast-portfolio"
+  << "c winner: deadline"
+  0
+
+# One absolute deadline covers preparation and all workers. Cancellation
+# is cooperative and every worker must be joined before returning.
+-> wassat_run_fast_portfolio(input, threads, share, gpu, timeout_ms = 0)
+  deadline = timeout_ms > 0 ? ccall("__w_clock_ms") + timeout_ms : 0
   cnf_text = read_file(input)
   raise "cannot read input formula '[input]'" if cnf_text == nil
   # the NATIVE parser: run_light_flat and wassat_raw_artifact both consume
@@ -3937,14 +3961,21 @@ WASSAT_AXIS_SLOTS = 10
   # without this the race started from a light-only kernel and lost to
   # `--fast` on uuf250-01 (2.10s against 1.53s) before diversity even had a
   # chance to pay.
-  config = WassatConfig.from_lens(nv, formula["flat_lens"], formula["flat_ncl"])
-  pre = WassatPreprocess.new(nv, [], WASSAT_PROOF_NONE, formula)
+  return wassat_fast_portfolio_timeout if wassat_deadline_reached?(deadline)
+  config = WassatConfig.from_formula(formula)
   art = nil
   if config.raw_kernel?
     art = wassat_raw_artifact(formula, nv)
   else
+    pre = WassatPreprocess.new(nv, [], WASSAT_PROOF_NONE, formula)
+    if deadline > 0
+      remaining = deadline - ccall("__w_clock_ms")
+      return wassat_fast_portfolio_timeout if remaining <= 0
+      pre.set_deadline_ms(remaining)
     art = pre.run_light_flat(formula)
+    return wassat_fast_portfolio_timeout if wassat_deadline_reached?(deadline)
     art = pre.run_heavy if art["status"] == 0
+  return wassat_fast_portfolio_timeout if wassat_deadline_reached?(deadline)
   if art["status"] == -1
     << "s UNSATISFIABLE"
     << "c mode: fast-portfolio (preprocessing refuted)"
@@ -3995,12 +4026,13 @@ WASSAT_AXIS_SLOTS = 10
 
   prune_info = nil
   if env("WASSAT_STRUCTURAL_PRUNE") != "0" && nv <= 100000 && art["fncl"] <= 800000
-    prune_info = wassat_structural_prune(nv, formula)
+    prune_info = wassat_artifact_pruning(nv, formula, art)
 
   solvers = []
   proto = nil
   a = 0
   while a < threads
+    return wassat_fast_portfolio_timeout if wassat_deadline_reached?(deadline)
     s = nil
     if proto == nil
       s = Wassat.from_flat(nv, art, 0)
@@ -4044,6 +4076,7 @@ WASSAT_AXIS_SLOTS = 10
   # Materialize before any worker starts; the helper handles both raw and
   # lazily boxed preprocessed artifacts.
   gpu_formula = gpu ? wassat_gpu_formula(art, nv) : nil
+  return wassat_fast_portfolio_timeout if wassat_deadline_reached?(deadline)
 
   handles = []
   a = 0
@@ -4062,15 +4095,22 @@ WASSAT_AXIS_SLOTS = 10
   if gpu
     metal_path = wassat_metal_path
     begin
-      gr = wassat_sls_gpu_solve(gpu_formula, 512, 2000000000, 9001, 48, metal_path, stop)
-      if gr["sat"]
+      gr = wassat_sls_gpu_solve(gpu_formula, 512, 2000000000, 9001, 48, metal_path, stop, deadline)
+      if gr["sat"] && !wassat_deadline_reached?(deadline)
         gpu_model = gr["model"]
         won = wassat_stop_publish(stop, 1)
     rescue e
       << "c arm gpu-sls unavailable: [e]"
 
+  timed_out = false
   handles.each -> (h)
+    if deadline > 0 && !wassat_stop_requested?(stop)
+      remaining = deadline - ccall("__w_clock_ms")
+      if remaining <= 0 || !h.join(remaining)
+        timed_out = wassat_stop_status(stop) == 0
+        z = wassat_stop_cancel(stop)
     z = h.join
+  return wassat_fast_portfolio_timeout if timed_out
 
   # collect: any UNSAT wins (trusted by the --fast contract); else any SAT
   # model is reconstructed through the elimination stack and must satisfy
@@ -4105,9 +4145,7 @@ WASSAT_AXIS_SLOTS = 10
         reduced_model.push(res[base + v] == 1 ? v : 0 - v)
         v += 1
     model = wassat_reconstruct_model(art["stack"], reduced_model, nv)
-    unless wassat_model_satisfies?(formula, model)
-      raise "internal error: winning arm's model does not satisfy the original formula"
-    wassat_print_sat_model(model, false)
+    WassatModelOutput.new(formula, false).emit(model)
   elsif verdict == "UNSAT"
     << "s UNSATISFIABLE"
   else
@@ -4173,6 +4211,7 @@ WASSAT_AXIS_SLOTS = 10
       raise "duplicate portfolio option: [flag]" if seen[flag] == true
       seen[flag] = true
       raise "missing value after [flag]" if i + 1 >= args.size
+      raise "missing value after [flag]" if args[i + 1].starts_with?("--")
       if flag == "--proof"
         proof_out = args[i + 1]
       elsif flag == "--threads"
@@ -4208,7 +4247,8 @@ WASSAT_AXIS_SLOTS = 10
   raise "missing input formula" if input == nil
   raise "--fast forgoes certificates; drop --fast or --proof" if fast && proof_out != nil
   raise "--gpu requires --fast (the GPU arm returns models, not proofs)" if gpu && !fast
-  return wassat_run_fast_portfolio(input, threads, share, gpu) if fast
+  if fast
+    return wassat_run_fast_portfolio(input, threads, share, gpu, seen["--timeout-ms"] == true ? timeout_ms : 0)
   raise "portfolio proof mode requires --proof <path>" if proof_out == nil
   raise "portfolio proof must be written to a file, not stdout" if proof_out == "-"
   if race_dir == nil

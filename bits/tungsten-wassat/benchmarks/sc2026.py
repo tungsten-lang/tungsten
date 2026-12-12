@@ -485,6 +485,19 @@ def model_satisfies(path: Path, assignment: dict[int, bool]) -> bool:
     return all(1 <= variable <= header[0] for variable in assignment)
 
 
+def backdoor_runs(files, solverid, paired):
+    """Rotate the first configuration so that one variant does not always warm the cache."""
+    variants = (("tables", "1", "0"), ("off", "0", "0"), ("search", "0", "1"))
+    for i, path in enumerate(files):
+        if not paired:
+            yield path, solverid, None, None
+            continue
+        start = i % len(variants)
+        for name, tables, search in variants[start:] + variants[:start]:
+            env = dict(os.environ, WASSAT_BACKDOOR_TABLES=tables, WASSAT_BACKDOOR_SEARCH=search)
+            yield path, f"{solverid}/{name}", name, env
+
+
 def cmd_run(args) -> None:
     index = json.loads((args.dir / "index.json").read_text()) if (args.dir / "index.json").is_file() else {}
     files = sorted(p for p in args.dir.glob("*.cnf"))
@@ -512,16 +525,24 @@ def cmd_run(args) -> None:
     print(f"#   timeout      {args.timeout:g}s per instance (official: {OFFICIAL_TIMEOUT:g}s)")
     print(f"#   instances    {len(files)} (official main track: 400)")
     print(f"#   machine      shared developer laptop (official: NHR competition node)")
-    selection = "complete published track" if len(files) == len(published()) else "developer subset"
+    hashes = {index.get(path.stem, {}).get("hash", path.stem) for path in files}
+    complete = len(files) == 400 and hashes == set(published())
+    selection = "complete published track" if complete else "developer subset"
     print(f"#   selection    {selection}")
+    paired = getattr(args, "compare_backdoors", False)
+    if paired:
+        print("# /tables = stored seeds, /off = neither, /search = input-derived seeds only")
     print("solverid,instanceid,runtime,status,score,vresult,lane")
     writer = csv.writer(sys.stdout)
-    for path in files:
+    solved = defaultdict(set)
+    penalties = defaultdict(float)
+    wrong = defaultdict(int)
+    for path, solverid, variant, env in backdoor_runs(files, args.solverid, paired):
         entry = index.get(path.stem, {})
         t0 = time.perf_counter()
         try:
             proc = subprocess.run(args.solver + [str(path)] + args.solver_args,
-                                  capture_output=True, text=True, timeout=args.timeout, check=False)
+                                  capture_output=True, text=True, timeout=args.timeout, check=False, env=env)
             elapsed = time.perf_counter() - t0
             code, out = proc.returncode, proc.stdout
         except subprocess.TimeoutExpired:
@@ -569,9 +590,20 @@ def cmd_run(args) -> None:
                 status = "unknown"
         # PAR-2 charges twice the timeout to every unsolved or invalid row.
         score = elapsed if status in ("sat", "unsat") else 2 * args.timeout
-        writer.writerow([args.solverid, entry.get("hash", path.stem), f"{elapsed:.2f}", status,
-                         f"{score:.2f}", vresult, lane])
+        writer.writerow([solverid, entry.get("hash", path.stem), f"{elapsed:.6f}", status,
+                         f"{score:.6f}", vresult, lane])
         sys.stdout.flush()
+        if paired:
+            penalties[variant] += score
+            wrong[variant] += status == "wrong"
+            if status in ("sat", "unsat"):
+                solved[variant].add(path)
+    for name in sorted(penalties):
+        gained = solved[name] - solved["off"]
+        lost = solved["off"] - solved[name]
+        print(f"# {name} solved={len(solved[name])}/{len(files)} wrong={wrong[name]} "
+              f"mean_PAR2={penalties[name] / len(files):.6f}s "
+              f"gained_vs_off={len(gained)} lost_vs_off={len(lost)}")
 
 
 # --------------------------------------------------------------------------
@@ -580,7 +612,17 @@ def cmd_run(args) -> None:
 
 def cmd_compare(args) -> None:
     field = published()
-    mine = [r for r in csv.DictReader(l for l in args.results.open() if not l.startswith("#"))]
+    runs = defaultdict(list)
+    with args.results.open() as stream:
+        for row in csv.DictReader(line for line in stream if not line.startswith("#")):
+            runs[row["solverid"]].append(row)
+    for solverid, rows in runs.items():
+        if len(runs) > 1:
+            print(f"\n{solverid}")
+        compare_rows(field, rows)
+
+
+def compare_rows(field, mine):
     print(f"{'instance':46s} {'ours':>9s} {'cadical3*':>10s} {'kissat*':>9s} {'field best*':>12s}  verdict")
     faster = slower = missing = 0
     for r in mine:
@@ -595,10 +637,12 @@ def cmd_compare(args) -> None:
         if solved and best is not None:
             if ours < best:
                 faster += 1
-                mark = f"  {best / ours:.1f}x faster than field best"
+                if ours > 0:
+                    mark = f"  {best / ours:.1f}x faster than field best"
             else:
                 slower += 1
-                mark = f"  {ours / best:.1f}x off field best"
+                if best > 0:
+                    mark = f"  {ours / best:.1f}x off field best"
         elif not solved:
             slower += 1
             mark = "  UNSOLVED here"
@@ -666,6 +710,8 @@ def main() -> None:
     r.add_argument("--solver", nargs="+", default=[str(Path(__file__).resolve().parents[1] / "bin" / "wassat")])
     r.add_argument("--solver-args", nargs="*", default=["--fast"])
     r.add_argument("--solverid", default="tungsten_wassat[local]")
+    r.add_argument("--compare-backdoors", action="store_true",
+                   help="run stored seeds, no seeds, and input-derived search on each instance")
     r.add_argument("--timeout", type=float, default=60.0)
     r.add_argument("--verdict", choices=("any", "sat", "unsat", "unknown"), default="any",
                    help="run only rows with this published verdict")

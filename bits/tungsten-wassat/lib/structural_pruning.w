@@ -2632,6 +2632,26 @@
     "tt_phases": tt["phase_hints"]
   }
 
+# The recognizers see the original CNF. An arm over a reduced formula can
+# use its consequences only on surviving variables. Eliminated variables
+# may be parked at false until reconstruction, which is not a logical unit.
+# Drop the entire clause if either literal is gone, before any arm installs
+# or exports it. This also covers replacement arms that reuse the same list.
+-> wassat_artifact_pruning(nv, formula, art)
+  info = wassat_structural_prune(nv, formula)
+  return info if art["raw"] == true
+  gone = art["gone"]
+  units = []
+  bins = []
+  info["units"].each -> (lit)
+    units.push(lit) if gone[lit.abs] == 0
+  info["binaries"].each -> (pair)
+    if gone[pair[0].abs] == 0 && gone[pair[1].abs] == 0
+      bins.push(pair)
+  info["units"] = units
+  info["binaries"] = bins
+  info
+
 # Apply shared pruning clauses (units & binaries) to a solver `s`, and
 # optionally configure `s` as the DETOUR arm (mode == 1), the Clue/Sudoku
 # Truth-Table arm (mode == 2), the Control-Inverted Focused arm (mode == 3),

@@ -547,6 +547,13 @@
 
   { "nvars": nvars, "clauses": clauses }
 
+# Rewrites own their new buffers. Keep the parser's buffers available for
+# model replay, and never inherit cached shape counts from the old clauses.
+-> wassat_rewritten_cnf(nv, lits, offs, lens, ncl, nlits)
+  { "nvars": nv, "nclauses": ncl, "clauses": [], "boxed": false,
+    "flat_lits": lits, "flat_offs": offs, "flat_lens": lens,
+    "flat_ncl": ncl, "flat_nlits": nlits }
+
 # Exact equisatisfiable quotient for formulas built by substituting 2-variable
 # OR gadgets (g_p = x_{2p-1} | x_{2p}) or XOR gadgets (g_p = x_{2p-1} ^ x_{2p})
 # into a base CNF and expanding each clause into its consecutive 2^t block.
@@ -567,13 +574,13 @@
   total_lits = 0
   while ci < ncl
     n0 = fcl[ci]
-    return 0 if n0 < 2 || n0 > 16
+    return nil if n0 < 2 || n0 > 16
     off0 = fcs[ci]
     j = 0
     np = 0
     t = 0
     while j < n0
-      return 0 if np >= 16
+      return nil if np >= 16
       l1 = fla[off0 + j]
       v1 = l1 < 0 ? 0 - l1 : l1
       p1 = (v1 + 1) / 2
@@ -583,24 +590,24 @@
         v2 = l2 < 0 ? 0 - l2 : l2
         same_p = (v2 + 1) / 2 == p1
       if same_p
-        return 0 unless l1 == 2 * p1 - 1 && fla[off0 + j + 1] == 2 * p1
+        return nil unless l1 == 2 * p1 - 1 && fla[off0 + j + 1] == 2 * p1
         pair_p[np] = p1
         pair_k[np] = 1
         np += 1
         j += 2
       else
-        return 0 unless l1 == 0 - (2 * p1 - 1)
+        return nil unless l1 == 0 - (2 * p1 - 1)
         pair_p[np] = p1
         pair_k[np] = 2
         np += 1
         t += 1
         j += 1
     span = 1 << t
-    return 0 if t == 0 && ci == 0 && (ci + 1 >= ncl || fcl[ci + 1] == n0)
-    return 0 if ci + span > ncl
+    return nil if t == 0 && ci == 0 && (ci + 1 >= ncl || fcl[ci + 1] == n0)
+    return nil if ci + span > ncl
     m = 0
     while m < span
-      return 0 unless fcl[ci + m] == n0
+      return nil unless fcl[ci + m] == n0
       offm = fcs[ci + m]
       pos = 0
       bit_idx = t - 1
@@ -608,20 +615,20 @@
       while pi < np
         p = pair_p[pi]
         if pair_k[pi] == 1
-          return 0 unless fla[offm + pos] == 2 * p - 1 && fla[offm + pos + 1] == 2 * p
+          return nil unless fla[offm + pos] == 2 * p - 1 && fla[offm + pos + 1] == 2 * p
           pos += 2
         else
           b = (m >> bit_idx) & 1
           bit_idx -= 1
           want = b == 1 ? 0 - (2 * p) : 0 - (2 * p - 1)
-          return 0 unless fla[offm + pos] == want
+          return nil unless fla[offm + pos] == want
           pos += 1
         pi += 1
       m += 1
     ci += span
     blocks += 1
     total_lits += np
-  return 0 if blocks < 4 || blocks >= ncl
+  return nil if blocks < 4 || blocks >= ncl
 
   # Pass 2: emit the collapsed quotient clauses
   out_lits = i64[total_lits]
@@ -660,12 +667,7 @@
     out_lens[bi] = np
     bi += 1
     ci += (1 << t)
-  formula["flat_lits"] = out_lits
-  formula["flat_offs"] = out_offs
-  formula["flat_lens"] = out_lens
-  formula["flat_ncl"] = blocks
-  formula["flat_nlits"] = lpos
-  1
+  wassat_rewritten_cnf(nv, out_lits, out_offs, out_lens, blocks, lpos)
 
 -> wassat_try_xor_gadget_quotient(formula)
   nv = formula["nvars"]
@@ -681,7 +683,7 @@
   total_lits = 0
   while ci < ncl
     n0 = fcl[ci]
-    return 0 if n0 < 4 || n0 > 16 || (n0 & 1) != 0
+    return nil if n0 < 4 || n0 > 16 || (n0 & 1) != 0
     t = n0 / 2
     off0 = fcs[ci]
     j = 0
@@ -691,28 +693,28 @@
       v1 = l1 < 0 ? 0 - l1 : l1
       v2 = l2 < 0 ? 0 - l2 : l2
       p = (v1 + 1) / 2
-      return 0 unless v1 == 2 * p - 1 && v2 == 2 * p
+      return nil unless v1 == 2 * p - 1 && v2 == 2 * p
       pair_l1[j] = l1
       pair_l2[j] = l2
       j += 1
     span = 1 << t
-    return 0 if ci + span > ncl
+    return nil if ci + span > ncl
     m = 0
     while m < span
-      return 0 unless fcl[ci + m] == n0
+      return nil unless fcl[ci + m] == n0
       offm = fcs[ci + m]
       j = 0
       while j < t
         b = (m >> (t - 1 - j)) & 1
         w1 = b == 0 ? pair_l1[j] : 0 - pair_l1[j]
         w2 = b == 0 ? pair_l2[j] : 0 - pair_l2[j]
-        return 0 unless fla[offm + 2 * j] == w1 && fla[offm + 2 * j + 1] == w2
+        return nil unless fla[offm + 2 * j] == w1 && fla[offm + 2 * j + 1] == w2
         j += 1
       m += 1
     ci += span
     blocks += 1
     total_lits += t
-  return 0 if blocks < 4 || blocks >= ncl
+  return nil if blocks < 4 || blocks >= ncl
 
   out_lits = i64[total_lits]
   out_offs = i64[blocks]
@@ -735,21 +737,16 @@
       j += 1
     bi += 1
     ci += (1 << t)
-  formula["flat_lits"] = out_lits
-  formula["flat_offs"] = out_offs
-  formula["flat_lens"] = out_lens
-  formula["flat_ncl"] = blocks
-  formula["flat_nlits"] = lpos
-  1
+  wassat_rewritten_cnf(nv, out_lits, out_offs, out_lens, blocks, lpos)
 
--> wassat_apply_pair_gadget_quotient(formula)
-  return 0 if formula.has_key?("flat_lits_bits") && formula["flat_lits_bits"] == 32
+-> wassat_pair_gadget_quotient(formula)
+  return nil if formula.has_key?("flat_lits_bits") && formula["flat_lits_bits"] == 32
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
-  return 0 if nv < 8 || (nv & 1) != 0 || ncl < 8 || ncl > 600000
+  return nil if nv < 8 || (nv & 1) != 0 || ncl < 8 || ncl > 600000
   fcl = formula["flat_lens"] ## i64[]
   n0 = fcl[0]
-  return 0 if n0 < 2 || n0 > 16
-  return 1 if wassat_try_or_gadget_quotient(formula) == 1
-  return 1 if wassat_try_xor_gadget_quotient(formula) == 1
-  0
+  return nil if n0 < 2 || n0 > 16
+  quotient = wassat_try_or_gadget_quotient(formula)
+  return quotient unless quotient == nil
+  wassat_try_xor_gadget_quotient(formula)

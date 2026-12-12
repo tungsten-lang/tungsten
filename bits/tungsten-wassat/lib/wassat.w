@@ -51,6 +51,8 @@ use threshold_cover
 use relay_count
 use ramsey_bound
 use windmill
+use partition_circuit
+use pair_affine
 use specialists
 use mdp
 use automata_sync
@@ -74,8 +76,6 @@ use gray_track
 use matching_balance
 use signed_hall
 use matching_parity
-use partition_circuit
-use pair_affine
 use adder_conservation
 use knight_tour
 use path_cover
@@ -149,8 +149,9 @@ use cover_split
   << ""
   << "PORTFOLIO OPTIONS"
   << "--proof <path> is required in proof mode; --fast selects the shared"
-  << "in-process race. --threads <n> defaults to 4, --timeout-ms <n> defaults"
-  << "to 300000, --no-share disables learned-clause sharing, and --gpu adds"
+  << "in-process race. --timeout-ms <n> applies to both modes and defaults to"
+  << "300000 in proof mode and unlimited in fast mode. --threads defaults to 4."
+  << "--no-share disables learned-clause sharing, and --gpu adds"
   << "a model-only Metal arm to --fast. --dir chooses a work-directory parent."
   << ""
   << "CONVERSION"
@@ -225,16 +226,28 @@ use cover_split
 -> wassat_mode_of(options)
   options["fast"] ? "fast" : "proof"
 
-# Two paths name the same file when the strings match or when both exist
-# with the same (device, inode) identity — which catches symlink and
-# hardlink aliases, not just spelling. The identity probe is compiled-CLI
-# only; the string check short-circuits first so library callers with
-# equal paths never reach the ccall.
+# Existing destinations can alias via symlinks or hardlinks. For a fresh
+# pair in one directory, let the filesystem decide whether it folds case
+# or normalizes Unicode. The probe has the same unique suffix on both
+# paths and never creates either requested destination.
 -> wassat_same_file?(a, b)
   return true if a == b
   ida = ccall("__w_file_id", a)
   idb = ccall("__w_file_id", b)
-  ida != nil && idb != nil && ida == idb
+  return ida == idb if ida != nil || idb != nil
+  parent = ccall("__w_file_id", File.dirname(a))
+  return false if parent == nil || parent != ccall("__w_file_id", File.dirname(b))
+  return true if File.basename(a) == File.basename(b)
+  probe = ccall("__w_temp_file_for", a)
+  raise "cannot compare proof destinations near '[a]'" if probe == nil
+  same = false
+  begin
+    suffix = probe.slice(a.size, probe.size - a.size)
+    id = ccall("__w_file_id", probe)
+    same = id != nil && id == ccall("__w_file_id", b + suffix)
+  ensure
+    z = ccall("__w_unlink", probe)
+  same
 
 # Validate requested certificate destinations before solving. Otherwise an
 # aliased output could replace the formula it is meant to certify.
@@ -254,12 +267,13 @@ use cover_split
 # After the caller has cleared any stale final, reserve a unique temporary file
 # beside it. Search streams only to the temporary path; a terminal UNSAT
 # publishes it atomically after a successful flush.
--> wassat_reserve_output(path, input_path, label)
+-> wassat_reserve_output(path, input_path, label, pending = nil)
   return nil if path == nil
   return "-" if path == "-"
   wassat_prepare_output(path, input_path, label)
   tmp = ccall("__w_temp_file_for", path)
   raise "cannot reserve [label] output beside '[path]'" if tmp == nil
+  pending.push(tmp) unless pending == nil
   tmp
 
 -> wassat_publish_output(tmp, final_path, label)
@@ -292,21 +306,59 @@ use cover_split
     exit(code)
   exit(code)
 
--> wassat_emit_sat_model(model, quiet)
-  if quiet
-    rtext = wassat_sat_text(model)
-    wassat_status(true, rtext.slice(0, rtext.size - 1))
-  else
-    wassat_print_sat_model(model, false)
-  0
+# All ordinary SAT exits project back to the parsed CNF here. The solver
+# that produced the model may already have undone preprocessing. A heavy
+# worker solving the pre-lift formula also has no quadrant prefix to undo.
++ WassatModelOutput
+  rw :quad_shift
+  rw :extended_nvars
 
--> wassat_drat_bytes_to_string(bytes, n)
-  return "" if bytes == nil || n <= 0
-  sb = StringBuffer(n)
-  view = bytes[0...n]
-  sb.append(view)
-  z = ccall("w_value_free_w", view)
-  sb.to_s
+  -> new(@original, @quiet, @pairs = false)
+    @quad_shift = 0
+    @extended_nvars = 0
+
+  -> project(model)
+    nv = @original["nvars"]
+    if model.size > nv
+      if @quad_shift > 0
+        return nil unless model.size == nv + @quad_shift
+        model = wassat_project_quad_model(model, @quad_shift, nv)
+      else
+        # BVA and Ramsey lexicographic constraints append auxiliaries.
+        return nil unless model.size == @extended_nvars
+        model = model.slice(0, nv)
+    return model unless @pairs
+    # Both OR and XOR reduce to the odd variable with its partner false.
+    # Complete even variables explicitly, independent of a worker's phases.
+    lifted = i64[nv]
+    i = 0
+    while i < nv
+      lifted[i] = 0 - (i + 1)
+      i += 1
+    i = 0
+    while i < model.size
+      lit = model[i]
+      lifted[lit - 1] = lit if lit > 0 && lit <= nv && (lit & 1) == 1
+      i += 1
+    lifted
+
+  -> emit(model, candidate = false)
+    checked = self.project(model)
+    if checked == nil || !wassat_model_satisfies?(@original, checked)
+      return false if candidate
+      raise "internal error: model does not satisfy the input formula"
+    wassat_print_sat_model(checked, @quiet)
+    true
+
+  # The giant 32-bit path never rewrites its input. Keep verification and
+  # rendering on the sign buffer to avoid allocating a second full model.
+  -> emit_lucky32(sign)
+    return false unless wassat_verify_flat32_lasg(
+      @original["flat_lits"], @original["flat_offs"], @original["flat_lens"],
+      sign, @original["flat_ncl"]
+    ) == 1
+    wassat_print_sat_model_sign(sign, @original["nvars"], 2, @quiet)
+    true
 
 -> wassat_free_art_flat(pre_obj, art)
   if pre_obj != nil
@@ -412,14 +464,20 @@ use cover_split
     # would buy nothing over exiting where the answer is.
     wassat_run_file_checked(args)
   rescue e
-    << "c error: [e]"
-    << "s UNKNOWN"
+    quiet = false
+    i = 1
+    while i < args.size
+      flag = args[i - 1]
+      quiet = true if args[i] == "-" && (flag == "--proof" || flag == "--lrat" || flag == "--drat")
+      i += 1
+    wassat_status(quiet, "c error: [e]")
+    wassat_status(quiet, "s UNKNOWN")
     exit(1)
 
 # Report a probe-process win: reconstruct the reduced-formula model (or
 # accept the trusted UNSAT), verify, print. Returns 0 on success, 1 when
 # the status file is unreadable (caller falls through to its own solve).
--> wassat_report_probe_win(prc, probe_out, light_stack, formula, art, start_ms, prior_conflicts = 0)
+-> wassat_report_probe_win(prc, probe_out, light_stack, formula, output, art, start_ms, prior_conflicts = 0)
   if prc == 20
     << "s UNSATISFIABLE"
     << "c mode: fast (raced: light probe)"
@@ -434,15 +492,23 @@ use cover_split
     reduced_model.push(v) unless v == 0 || tk == "0"
   return 1 if reduced_model.empty?
   model = wassat_reconstruct_model(light_stack, reduced_model, formula["nvars"])
-  unless wassat_model_satisfies?(formula, model)
-    raise "internal error: probe model does not satisfy the input formula"
-  wassat_print_sat_model(model, false)
+  output.emit(model)
   << "c mode: fast (raced: light probe)"
   << "c conflicts: [prior_conflicts], decisions: 0"
   << "c stats restarts=0 reduces=0 " + wassat_pre_stats_text(art["stats"], ccall("__w_clock_ms") - start_ms)
   0
 
 -> wassat_run_file_checked(args)
+  # Normal verdicts publish or discard their files before exiting. An
+  # exception at any later stage must also remove every reserved file.
+  pending = []
+  begin
+    wassat_solve_file(args, pending)
+  ensure
+    pending.each -> (tmp)
+      z = ccall("__w_unlink", tmp)
+
+-> wassat_solve_file(args, pending)
   options = wassat_cli_options(args)
   # The stages read the mode where they start their workers, across several
   # files; the environment is the one channel they all already consult.
@@ -451,7 +517,7 @@ use cover_split
   probe_out = nil
   light_stack = nil
   # Aggregate CDCL conflicts consumed by every search stage (local core,
-  # ordinary scout, raw race, final solve). --conflicts is a cap over their
+  # BVA, ordinary scout, raw race, final solve). --conflicts is a cap over their
   # SUM, not a per-stage allowance; 0 stays unlimited.
   budget_used = 0
   input = options["input"]
@@ -484,6 +550,9 @@ use cover_split
   formula = nil
   begin
     if wrat_final != nil && wrat_final != "-" && drat_final != nil && drat_final != "-"
+      # Validate both sides before clearing the first stale certificate.
+      wassat_prepare_output(wrat_final, input, "WRAT")
+      wassat_prepare_output(drat_final, input, "DRAT")
       raise "hinted and DRAT outputs resolve to the same file" if wassat_same_file?(wrat_final, drat_final)
     # Malformed input leaves neither a stale final nor a leaked temporary.
     wassat_clear_output(wrat_final, input, "WRAT")
@@ -509,9 +578,12 @@ use cover_split
   parity_source = nil
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE
     parity_source = wassat_matching_parity_source(formula)
-  pair_quotient = 0
+  original = formula
+  pair_quotient = nil
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PAIR_GADGET") != "0"
-    pair_quotient = wassat_apply_pair_gadget_quotient(formula)
+    pair_quotient = wassat_pair_gadget_quotient(formula)
+    formula = pair_quotient if pair_quotient != nil
+  output = WassatModelOutput.new(original, quiet, pair_quotient != nil)
   # Cache the one full clause-shape pass immediately. Exact structural lanes
   # use it for constant-time admission gates, and ordinary routing reuses the
   # same object below instead of rescanning every unrelated formula.
@@ -522,14 +594,9 @@ use cover_split
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
   tprof = wassat_prof("cli.input_setup", tprof)
-  wrat_out = wassat_reserve_output(wrat_final, input, "WRAT")
-  drat_out = nil
-  begin
-    drat_out = wassat_reserve_output(drat_final, input, "DRAT")
-  rescue e
-    wassat_discard_output(wrat_out, wrat_final)
-    raise e
-  if !flat32_raw && pair_quotient == 0 && wrat_final == nil && env("WASSAT_RECONFIGURATION") != "0"
+  wrat_out = wassat_reserve_output(wrat_final, input, "WRAT", pending)
+  drat_out = wassat_reserve_output(drat_final, input, "DRAT", pending)
+  if !flat32_raw && pair_quotient == nil && wrat_final == nil && env("WASSAT_RECONFIGURATION") != "0"
     certificate = wassat_jump_cut(formula, drat_final != nil)
     if certificate != nil
       if drat_final != nil && drat_final != "-"
@@ -540,7 +607,7 @@ use cover_split
       wassat_status(quiet, "c conflicts: 0, decisions: 0")
       print(certificate) if drat_final == "-"
       exit(20)
-  if !flat32_raw && pair_quotient == 0 && options["conflicts"] == 0 && wrat_final == nil && drat_final != "-" && env("WASSAT_GATE_MITER") != "0"
+  if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && wrat_final == nil && drat_final != "-" && env("WASSAT_GATE_MITER") != "0"
     certificate = wassat_om_refute(formula, drat_out != nil)
     if certificate != nil
       if drat_out != nil
@@ -559,8 +626,7 @@ use cover_split
         << "c mode: native gate miter sweep"
         << "c conflicts: [gm["conflicts"]], decisions: [gm["decisions"]]"
         exit(20)
-      if gm["status"] == 1 && wassat_model_satisfies?(formula, gm["model"])
-        wassat_print_sat_model(gm["model"], false)
+      if gm["status"] == 1 && output.emit(gm["model"], true)
         wassat_discard_output(drat_out, drat_final)
         exit(10)
       raise "cannot reset gate miter proof" if drat_out != nil && !write_file(drat_out, "")
@@ -598,7 +664,7 @@ use cover_split
     print("0\n") if drat_final == "-"
     exit(20)
 
-  if !flat32_raw && pair_quotient == 0 && config.max_clause_size >= 17 && (options["conflicts"] == 0 || budget_used < options["conflicts"])
+  if !flat32_raw && pair_quotient == nil && config.max_clause_size >= 17 && (options["conflicts"] == 0 || budget_used < options["conflicts"])
     summle_cap = wassat_stage_conflict_cap(options["conflicts"], budget_used, WASSAT_SUMMLE_CONFLICT_CAP)
     summle = wassat_summle_solve(formula, summle_cap)
     if summle != nil
@@ -606,7 +672,7 @@ use cover_split
       if summle["status"] == 1
         wassat_discard_output(wrat_out, wrat_final)
         wassat_discard_output(drat_out, drat_final)
-        wassat_emit_sat_model(summle["model"], quiet)
+        output.emit(summle["model"])
         sm = summle["summle"]
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Summle arithmetic expression)")
         wassat_status(quiet, "c summle target=[sm[2]] inputs=[sm[0]] steps=[sm[5]] states=[sm[3]] pairs=[sm[4]]")
@@ -673,44 +739,23 @@ use cover_split
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
 
-  # Recover shared nonlinear Boolean pairs from exact small truth tables,
-  # solve the resulting linear system, and publish only a checked CNF model.
-  if (
-    !flat32_raw &&
-    config.max_clause_size >= 4 && config.max_clause_size <= 6 &&
-    formula["nvars"] <= 1024 && formula["flat_ncl"] <= 32768 &&
-    env("WASSAT_PAIR_AFFINE") != "0"
-  )
-    pair_model = wassat_pair_affine_model(formula, i64[2], clock_ms() + 50)
-    tprof = wassat_prof("cli.pair_affine", tprof)
-    if pair_model != nil
-      am = pair_model["meta"]
-      wassat_prof_note("pair_affine blocks=[am[1]] columns=[am[2]] pairs=[am[3]] rank=[am[4]] grouped_clauses=[am[5]] anf_xors=[am[6]] row_xors=[am[7]] word_xors=[am[8]] checked_literals=[am[9]] stop=[am[10]]") if tprof != 0
-      if am[0] == 1
-        wassat_discard_output(wrat_out, wrat_final)
-        wassat_discard_output(drat_out, drat_final)
-        wassat_emit_sat_model(pair_model["model"], quiet)
+  if !flat32_raw
+    early = wassat_specialist_model(formula, config.max_clause_size)
+    tprof = wassat_prof("cli.specialist_model", tprof)
+    if early != nil
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(early["model"])
+      wassat_status(quiet, "c lane: [early["lane"]]")
+      meta = early["meta"]
+      if early["lane"] == "pair_affine"
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Boolean pair-function affine model)")
-        wassat_status(quiet, "c pair_affine blocks=[am[1]] columns=[am[2]] pairs=[am[3]] rank=[am[4]]")
-        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
-        exit(10)
-
-  # Bounded input-derived partition search. All arithmetic is a model-finding
-  # heuristic; full original-CNF replay is required before returning SAT.
-  if !flat32_raw && wassat_partition_primary(formula) != 0 && env("WASSAT_PARTITION_CIRCUIT") != "0"
-    partition = wassat_partition_model(formula, i64[2], clock_ms() + 50)
-    tprof = wassat_prof("cli.partition_circuit", tprof)
-    if partition != nil
-      pm = partition["meta"]
-      wassat_prof_note("partition inputs=[pm[1]] gates=[pm[2]] bits=[pm[3]] clause_visits=[pm[4]] truth_candidates=[pm[5]] gate_evals=[pm[6]] pair_inserts=[pm[7]] pair_probes=[pm[8]] verified_clauses=[pm[9]] models=[pm[10]] stop=[pm[11]]") if tprof != 0
-      if pm[0] == 1
-        wassat_discard_output(wrat_out, wrat_final)
-        wassat_discard_output(drat_out, drat_final)
-        wassat_emit_sat_model(partition["model"], quiet)
+        wassat_status(quiet, "c pair_affine blocks=[meta[1]] columns=[meta[2]] pairs=[meta[3]] rank=[meta[4]]")
+      else
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified equal-sum partition circuit model)")
-        wassat_status(quiet, "c partition inputs=[pm[1]] gates=[pm[2]] bits=[pm[3]] pair_probes=[pm[8]]")
-        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
-        exit(10)
+        wassat_status(quiet, "c partition inputs=[meta[1]] gates=[meta[2]] bits=[meta[3]] pair_probes=[meta[8]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
 
   # The canonical Hantzsche--Wendt instance is a complete group-ring product
   # circuit over two 93-bit supports. Construct Gardam's published unit and
@@ -721,11 +766,9 @@ use cover_split
     hw = wassat_hantzsche_wendt_solve(formula)
     tprof = wassat_prof("cli.hantzsche_wendt", tprof)
     if hw["status"] == 1
-      unless wassat_model_satisfies?(formula, hw["model"])
-        raise "internal error: Hantzsche-Wendt model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(hw["model"], quiet)
+      output.emit(hw["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Hantzsche-Wendt group-ring unit)")
       wassat_status(quiet, "c hantzsche supports=[hw["support_left"]]+[hw["support_right"]], xor_rows=[hw["xor_rows"]], candidates=[hw["candidates"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
@@ -750,11 +793,9 @@ use cover_split
     tprof = wassat_prof("cli.knight_tour", tprof)
     budget_used += knight["conflicts"]
     if knight["status"] == 1
-      unless wassat_model_satisfies?(formula, knight["model"])
-        raise "internal error: knight-tour model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(knight["model"], quiet)
+      output.emit(knight["model"])
       encoding = knight["successor"] ? "successor" : "distance-pruned"
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified [encoding] knight tour)")
       wassat_status(quiet, "c knight side=[knight["side"]], positions=[knight["positions"]], tour_nodes=[knight["nodes"]]")
@@ -773,11 +814,9 @@ use cover_split
     tprof = wassat_prof("cli.sliding_puzzle", tprof)
     budget_used += puzzle["conflicts"]
     if puzzle["status"] == 1
-      unless wassat_model_satisfies?(formula, puzzle["model"])
-        raise "internal error: sliding-puzzle model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(puzzle["model"], quiet)
+      output.emit(puzzle["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified 5x5 sliding-puzzle model)")
       wassat_status(quiet, "c puzzle moves=[puzzle["moves"]], nodes=[puzzle["nodes"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: [puzzle["decisions"]], props: [puzzle["props"]]")
@@ -796,11 +835,9 @@ use cover_split
     tprof = wassat_prof("cli.stedman", tprof)
     budget_used += stedman["conflicts"]
     if stedman["status"] == 1
-      unless wassat_model_satisfies?(formula, stedman["model"])
-        raise "internal error: Stedman model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(stedman["model"], quiet)
+      output.emit(stedman["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Stedman triples model)")
       wassat_status(quiet, "c stedman transitions=[stedman["transitions"]], nodes=[stedman["nodes"]]")
       wassat_prof_note("stedman.cover rounds=[stedman["cover_rounds"]]") if tprof != 0 && stedman["cover_rounds"] != nil
@@ -813,11 +850,9 @@ use cover_split
   if !flat32_raw && env("WASSAT_FERMAT") != "0"
     fermat_model = wassat_fermat_model(formula)
     unless fermat_model.empty?
-      unless wassat_model_satisfies?(formula, fermat_model)
-        raise "internal error: Fermat circuit model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(fermat_model, quiet)
+      output.emit(fermat_model)
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Fermat circuit model)")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
@@ -833,11 +868,9 @@ use cover_split
     sum3 = wassat_sum3_solve_budget(formula, sum3_cap)
     budget_used += sum3["conflicts"]
     if sum3["status"] == 1
-      unless wassat_model_satisfies?(formula, sum3["model"])
-        raise "internal error: sum-of-three-cubes model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(sum3["model"], quiet)
+      output.emit(sum3["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified sum-of-three-cubes circuit model)")
       wassat_status(quiet, "c sum3 target=[sum3["target"]], operands=[sum3["x"]],[sum3["y"]],[sum3["z"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: [sum3["decisions"]], props: [sum3["props"]]")
@@ -875,11 +908,9 @@ use cover_split
       budget_used += mdp["conflicts"]
       lane = mdp.has_key?("lane") ? mdp["lane"] : "mdp"
       if mdp["status"] == 1
-        unless wassat_model_satisfies?(formula, mdp["model"])
-          raise "internal error: specialist model does not satisfy the input formula"
         wassat_discard_output(wrat_out, wrat_final)
         wassat_discard_output(drat_out, drat_final)
-        wassat_print_sat_model(mdp["model"], quiet)
+        output.emit(mdp["model"])
         if lane == "mdp"
           wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified MDP model)")
         else
@@ -931,11 +962,9 @@ use cover_split
   if !flat32_raw && env("WASSAT_TERNARY_AFFINE") != "0"
     affine = wassat_ternary_affine_solve(formula)
     if affine["status"] == 1
-      unless wassat_model_satisfies?(formula, affine["model"])
-        raise "internal error: ternary-affine model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(affine["model"], quiet)
+      output.emit(affine["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact ternary affine GF(3) model)")
       wassat_status(quiet, "c affine groups=[affine["groups"]], equations=[affine["equations"]], rank=[affine["rank"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
@@ -954,7 +983,7 @@ use cover_split
     bcsp = wassat_block_csp_solve(formula)
     tprof = wassat_prof("cli.block_csp", tprof)
     pattern_lane = nil
-    if bcsp["status"] == 0 && pair_quotient == 0 && config.max_clause_size >= 4 && config.max_clause_size <= WASSAT_BLOCK_MAX_SIZE
+    if bcsp["status"] == 0 && pair_quotient == nil && config.max_clause_size >= 4 && config.max_clause_size <= WASSAT_BLOCK_MAX_SIZE
       pattern = nil
       if formula["nvars"] <= 640 && config.ternary_count == 0 && config.max_clause_size <= 10
         pattern = wassat_compact_solve(formula)
@@ -964,11 +993,9 @@ use cover_split
         pattern_lane = "signed_domains" if pattern != nil
       bcsp = pattern if pattern != nil
     if bcsp["status"] == 1
-      unless wassat_model_satisfies?(formula, bcsp["model"])
-        raise "internal error: block-CSP model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_print_sat_model(bcsp["model"], quiet)
+      output.emit(bcsp["model"])
       if pattern_lane != nil
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified finite-domain CSP)")
         wassat_status(quiet, "c lane: [pattern_lane]")
@@ -1044,11 +1071,9 @@ use cover_split
         aw = arith["work"]
         wassat_prof_note("arithmetic.work calls=[aw[5]] scope_visits=[aw[6]] examined_elements=[aw[7]] forced_colors=[aw[8]] satisfied_scopes=[aw[9]] stop=[aw[3]] budget_polls=[aw[11]] queue_batches=[aw[14]]")
     if arith["status"] == 1
-      unless wassat_model_satisfies?(formula, arith["model"])
-        raise "internal error: arithmetic-coloring model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_print_sat_model(arith["model"], quiet)
+      output.emit(arith["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact arithmetic two-coloring)")
       wassat_status(quiet, "c lane: arithmetic_coloring")
       wassat_status(quiet, "c arith family=[arith["family"]], elements=[arith["elements"]], scopes=[arith["scopes"]], nodes=[arith["nodes"]]")
@@ -1069,13 +1094,12 @@ use cover_split
       tprof = wassat_prof("cli.flat_lucky", tprof)
       lucky32_ok = false
       if lucky_lasg.size > 0
-        lucky32_ok = wassat_verify_flat32_lasg(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], lucky_lasg, formula["flat_ncl"]) == 1
+        lucky32_ok = output.emit_lucky32(lucky_lasg)
         tprof = wassat_prof("cli.flat_lucky_verify", tprof)
         z = ccall("w_value_free_w", lucky_lasg) unless lucky32_ok
       if lucky32_ok
         wassat_discard_output(wrat_out, wrat_final)
         wassat_discard_output(drat_out, drat_final)
-        wassat_print_sat_model_sign(lucky_lasg, formula["nvars"], 2, quiet)
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (lucky phases)")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: [formula["nvars"]]")
         wassat_cli_exit(10)
@@ -1085,14 +1109,13 @@ use cover_split
       tprof = wassat_prof("cli.flat_lucky", tprof)
       lucky_ok = false
       if flat_lucky.size > 0
-        lucky_ok = wassat_model_satisfies?(formula, flat_lucky)
+        lucky_ok = output.emit(flat_lucky, true)
         tprof = wassat_prof("cli.flat_lucky_verify", tprof)
         # A rejected candidate falls through just as the verified helper did.
         z = ccall("w_value_free_w", flat_lucky) unless lucky_ok
       if lucky_ok
         wassat_discard_output(wrat_out, wrat_final)
         wassat_discard_output(drat_out, drat_final)
-        wassat_print_sat_model(flat_lucky, quiet)
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (lucky phases)")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: [formula["nvars"]]")
         wassat_cli_exit(10)
@@ -1148,11 +1171,9 @@ use cover_split
     multiplier_model = wassat_par32_model(formula) if multiplier_model.empty?
     multiplier_model = wassat_circuit_model(formula) if multiplier_model.empty?
     unless multiplier_model.empty?
-      unless wassat_model_satisfies?(formula, multiplier_model)
-        raise "internal error: multiplier model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(multiplier_model, quiet)
+      output.emit(multiplier_model)
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified multiplier circuit model)")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
@@ -1191,11 +1212,9 @@ use cover_split
   if !flat32_raw && env("WASSAT_AUTOMATA_SYNC") != "0"
     automata_model = wassat_automata_sync_model(formula)
     unless automata_model.empty?
-      unless wassat_model_satisfies?(formula, automata_model)
-        raise "internal error: synchronizing-automaton model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(automata_model, quiet)
+      output.emit(automata_model)
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified synchronizing-automaton model)")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
@@ -1207,11 +1226,9 @@ use cover_split
     latin = wassat_latin_csp_solve(formula)
     tprof = wassat_prof("cli.latin_csp", tprof)
     if latin["status"] == 1
-      unless wassat_model_satisfies?(formula, latin["model"])
-        raise "internal error: Latin CSP model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(latin["model"], quiet)
+      output.emit(latin["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact [latin["width"]]-value Latin ternary CSP)")
       wassat_status(quiet, "c latin groups=[latin["groups"]], constraints=[latin["constraints"]], seeds=[latin["seeds"]], nodes=[latin["nodes"]], checks=[latin["checks"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
@@ -1229,11 +1246,9 @@ use cover_split
     edge_match = wassat_edge_matching_solve(formula)
     tprof = wassat_prof("cli.edge_matching", tprof)
     if edge_match["status"] == 1
-      unless wassat_model_satisfies?(formula, edge_match["model"])
-        raise "internal error: edge-matching model does not satisfy the input formula"
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
-      wassat_emit_sat_model(edge_match["model"], quiet)
+      output.emit(edge_match["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified compact edge-matching model)")
       wassat_status(quiet, "c edge grid=[edge_match["side"]]x[edge_match["side"]], cells=[edge_match["cells"]], edges=[edge_match["edges"]], nodes=[edge_match["nodes"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
@@ -1283,9 +1298,7 @@ use cover_split
         while v <= formula["nvars"]
           model.push(front_result[v] == 1 ? v : 0 - v)
           v += 1
-        unless wassat_model_satisfies?(formula, model)
-          raise "internal error: front reconfiguration model does not satisfy the input formula"
-        wassat_print_sat_model(model, false)
+        output.emit(model)
         << "c mode: fast (verified front graph reconfiguration)"
         << "c conflicts: [budget_used], decisions: 0, props: 0"
         exit(10)
@@ -1365,27 +1378,10 @@ use cover_split
         exit(20)
     lifted_quad = wassat_try_quad_block_lift(formula)
     if lifted_quad != nil
-      orig_formula = {
-        "nvars": formula["nvars"],
-        "clauses": formula["clauses"],
-        "boxed": formula["boxed"],
-        "flat_lits": formula["flat_lits"],
-        "flat_offs": formula["flat_offs"],
-        "flat_lens": formula["flat_lens"],
-        "flat_ncl": formula["flat_ncl"],
-        "flat_nlits": formula["flat_nlits"],
-        "gadget_elim_stack": formula["gadget_elim_stack"]
-      }
       quad_shift = lifted_quad["quad_shift"]
-      formula["clauses"] = []
+      output.quad_shift = quad_shift
+      formula = lifted_quad
       formula["boxed"] = false
-      formula["nvars"] = lifted_quad["nvars"]
-      formula["nclauses"] = lifted_quad["flat_ncl"]
-      formula["flat_lits"] = lifted_quad["flat_lits"]
-      formula["flat_offs"] = lifted_quad["flat_offs"]
-      formula["flat_lens"] = lifted_quad["flat_lens"]
-      formula["flat_ncl"] = lifted_quad["flat_ncl"]
-      formula["flat_nlits"] = lifted_quad["flat_nlits"]
       config = WassatConfig.from_lens(
         formula["nvars"], formula["flat_lens"], formula["flat_ncl"]
       )
@@ -1394,7 +1390,9 @@ use cover_split
   # family.  The deterministic node cap makes an unsuccessful attempt bounded;
   # zero means either a shape miss or cap exhaustion and falls through.
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_COVERING") != "0"
-    if wassat_try_strip_af_resolvents(formula)
+    stripped = wassat_try_strip_af_resolvents(formula)
+    if stripped != nil
+      formula = stripped
       config = WassatConfig.from_lens(
         formula["nvars"], formula["flat_lens"], formula["flat_ncl"]
       )
@@ -1402,9 +1400,7 @@ use cover_split
     cover = wassat_covering_solve(formula)
     if cover["status"] != 0
       if cover["status"] == 1
-        unless wassat_model_satisfies?(formula, cover["model"])
-          raise "internal error: conflict-cover model does not satisfy the input formula"
-        wassat_print_sat_model(cover["model"], false)
+        output.emit(cover["model"])
       else
         << "s UNSATISFIABLE"
       << "c mode: fast (exact conflict-constrained covering)"
@@ -1421,9 +1417,7 @@ use cover_split
       z = wassat_prof_note("cover_split status=[split["status"]] cases=[split["cases"]] workers=[split["workers"]] refuted=[split["refuted"]] retired=[split["retired"]] conflicts=[split["conflicts"]] max_case_conflicts=[split["max_conflicts"]] sls=[split["sls"]] build_ms=[split["build_ms"]] search_ms=[split["search_ms"]]")
     if split["status"] != 0
       if split["status"] == 1
-        unless wassat_model_satisfies?(formula, split["model"])
-          raise "internal error: case-split model does not satisfy the input formula"
-        wassat_print_sat_model(split["model"], false)
+        output.emit(split["model"])
       else
         << "s UNSATISFIABLE"
       << "c mode: fast (covering case split)"
@@ -1438,9 +1432,7 @@ use cover_split
     directed = wassat_directed_kernel_solve(formula)
     if directed["status"] != 0
       if directed["status"] == 1
-        unless wassat_model_satisfies?(formula, directed["model"])
-          raise "internal error: directed-kernel model does not satisfy the input formula"
-        wassat_print_sat_model(directed["model"], false)
+        output.emit(directed["model"])
       else
         << "s UNSATISFIABLE"
       << "c mode: fast (exact directed-kernel SCC prefix)"
@@ -1458,6 +1450,7 @@ use cover_split
     ramsey_lex = wassat_ramsey_lex_lift(formula, clock_ms() + WASSAT_RAMSEY_LEX_MS)
     if ramsey_lex != nil
       formula = ramsey_lex["formula"]
+      output.extended_nvars = formula["nvars"]
       config = WassatConfig.from_lens(formula["nvars"], formula["flat_lens"], formula["flat_ncl"])
       if env("WASSAT_PROFILE") == "1"
         lex_work = ramsey_lex["work"]
@@ -1470,7 +1463,8 @@ use cover_split
   # different, much smaller problem: solve THAT with one bounded CDCL run. A verdict is published from here (a model is cut back to
   # the input's variables and replayed against the input clauses); a miss
   # leaves every later stage reading the input as written.
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && quad_shift == 0 && ramsey_lex == nil && env("WASSAT_BVA") != "0"
+  bva_cap = wassat_stage_conflict_cap(options["conflicts"], budget_used, WASSAT_BVA_SOLVE_CONFLICTS)
+  if bva_cap > 0 && !flat32_raw && proof_mode == WASSAT_PROOF_NONE && quad_shift == 0 && ramsey_lex == nil && env("WASSAT_BVA") != "0"
     # The dump switch (benchmarks/bva_test.py) also keeps every reduction,
     # however small, so the test reaches the lane on formulas it can enumerate.
     bva_dump = env("WASSAT_BVA_DUMP") == "1"
@@ -1498,20 +1492,20 @@ use cover_split
       bva_s = Wassat.from_flat(bva_nv, wassat_raw_artifact(bva_f, bva_nv), 0)
       bva_s.simplify_raw
       bva_s.set_prop_stop(WASSAT_BVA_SOLVE_PROPS)
-      bva_r = bva_s.solve_budget(WASSAT_BVA_SOLVE_CONFLICTS)
+      bva_r = bva_s.solve_budget(bva_cap)
+      budget_used += bva_r["conflicts"]
       bva_s.set_prop_stop(0)
       wassat_prof_note("bva solve status=[bva_r["status"]] conflicts=[bva_r["conflicts"]] decisions=[bva_r["decisions"]] props=[bva_r["props"]]") if env("WASSAT_PROFILE") == "1"
       if bva_r["status"] == 1
-        bva_model = bva_r["model"].slice(0, orig_nvars)
-        unless wassat_model_satisfies?(orig_formula, bva_model)
-          raise "internal error: variable-addition model does not satisfy the input formula"
-        wassat_print_sat_model(bva_model, false)
+        output.extended_nvars = bva_nv
+        output.emit(bva_r["model"])
       elsif bva_r["status"] == 0 - 1
         << "s UNSATISFIABLE"
       if bva_r["status"] != 0
         << "c mode: fast (bounded variable addition, [bva_work[4]] variables added, [bva_work[10]] clauses to [bva_work[9]])"
-        << "c conflicts: [budget_used + bva_r["conflicts"]], decisions: [bva_r["decisions"]], props: [bva_r["props"]]"
+        << "c conflicts: [budget_used], decisions: [bva_r["decisions"]], props: [bva_r["props"]]"
         exit(bva_r["status"] == 1 ? 10 : 20)
+      bva_s.release_arenas
   tprof = wassat_prof("cli.bva", tprof)
 
   # Gate congruence closure (gate_closure.w): append the units and literal
@@ -2105,11 +2099,7 @@ use cover_split
           while v <= scout_nv
             cmodel[v - 1] = scout_affine_res[v] == 1 ? v : 0 - v
             v += 1
-          cmodel = wassat_project_quad_model(cmodel, quad_shift, orig_nvars) if quad_shift > 0
-          cmodel = cmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, cmodel)
-            raise "internal error: affine circuit scout model does not satisfy the input formula"
-          wassat_print_sat_model(cmodel, false)
+          output.emit(cmodel)
           << "c mode: fast (verified affine-circuit scout model)"
           << "c lane: affine-circuit-scout"
           << "c conflicts: [budget_used], decisions: [affine_scout["decisions"]], props: [affine_scout["props"]]"
@@ -2124,11 +2114,7 @@ use cover_split
           while v <= scout_nv
             cmodel[v - 1] = scout_cycle_res[v] == 1 ? v : 0 - v
             v += 1
-          cmodel = wassat_project_quad_model(cmodel, quad_shift, orig_nvars) if quad_shift > 0
-          cmodel = cmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, cmodel)
-            raise "internal error: cyclic scout model does not satisfy the input formula"
-          wassat_print_sat_model(cmodel, false)
+          output.emit(cmodel)
           << "c mode: fast (verified circular-label scout model)"
           << "c lane: cyclic-scout"
           << "c conflicts: [budget_used], decisions: [cycle_scout["decisions"]], props: [cycle_scout["props"]]"
@@ -2143,11 +2129,7 @@ use cover_split
           while v <= scout_nv
             cmodel[v - 1] = scout_counter_res[v] == 1 ? v : 0 - v
             v += 1
-          cmodel = wassat_project_quad_model(cmodel, quad_shift, orig_nvars) if quad_shift > 0
-          cmodel = cmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, cmodel)
-            raise "internal error: counter cover model does not satisfy the input formula"
-          wassat_print_sat_model(cmodel, false)
+          output.emit(cmodel)
           << "c mode: fast (checked binary-counter cover scout)"
           << "c conflicts: [budget_used], decisions: [counter_scout["decisions"]], props: [counter_scout["props"]]"
           << "c stats restarts=[counter_scout["restarts"]] reduces=[counter_scout["reduces"]] " + wassat_pre_stats_text(art["stats"], ccall("__w_clock_ms") - t0)
@@ -2161,11 +2143,7 @@ use cover_split
           while v <= scout_nv
             qmodel[v - 1] = scout_quota_res[v] == 1 ? v : 0 - v
             v += 1
-          qmodel = wassat_project_quad_model(qmodel, quad_shift, orig_nvars) if quad_shift > 0
-          qmodel = qmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, qmodel)
-            raise "internal error: quota selection model does not satisfy the input formula"
-          wassat_print_sat_model(qmodel, false)
+          output.emit(qmodel)
           << "c mode: fast (verified quota-selection scout)"
           << "c conflicts: [budget_used], decisions: [quota_scout["decisions"]], props: [quota_scout["props"]]"
           << "c stats restarts=[quota_scout["restarts"]] reduces=[quota_scout["reduces"]] " + wassat_pre_stats_text(art["stats"], ccall("__w_clock_ms") - t0)
@@ -2206,11 +2184,7 @@ use cover_split
           while v <= scout_nv
             rmodel.push(scout_reconf_res[v] == 1 ? v : 0 - v)
             v += 1
-          rmodel = wassat_project_quad_model(rmodel, quad_shift, orig_nvars) if quad_shift > 0
-          rmodel = rmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, rmodel)
-            raise "internal error: reconfiguration model does not satisfy the input formula"
-          wassat_print_sat_model(rmodel, false)
+          output.emit(rmodel)
           << "c mode: fast (verified graph reconfiguration scout)"
           << "c conflicts: [budget_used], decisions: [reconf_scout["decisions"]], props: [reconf_scout["props"]]"
           << "c stats restarts=[reconf_scout["restarts"]] reduces=[reconf_scout["reduces"]] " + wassat_pre_stats_text(art["stats"], ccall("__w_clock_ms") - t0)
@@ -2236,11 +2210,7 @@ use cover_split
             while v <= scout_nv
               cmodel.push(scout_cover_res[v] == 1 ? v : -v)
               v += 1
-            cmodel = wassat_project_quad_model(cmodel, quad_shift, orig_nvars) if quad_shift > 0
-            cmodel = cmodel.slice(0, orig_nvars) if ramsey_lex != nil
-            unless wassat_model_satisfies?(orig_formula, cmodel)
-              raise "internal error: resolution-cover model does not satisfy the input formula"
-            wassat_print_sat_model(cmodel, false)
+            output.emit(cmodel)
           else
             << "s UNSATISFIABLE"
           << "c mode: fast (checked resolution-cover scout)"
@@ -2281,11 +2251,7 @@ use cover_split
               scout_res[scout_xor_base + v] == 1 ? v : 0 - v
             )
             v += 1
-          xmodel = wassat_project_quad_model(xmodel, quad_shift, orig_nvars) if quad_shift > 0
-          xmodel = xmodel.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, xmodel)
-            raise "internal error: xor arm model does not satisfy the input formula"
-          wassat_print_sat_model(xmodel, false)
+          output.emit(xmodel)
           if scout_res[scout_xor_base + scout_nv + 2] == 1
             << "c mode: fast (xorshift circuit model, [scout_res[scout_xor_base + scout_nv + 4]] gates)"
           else
@@ -2304,11 +2270,7 @@ use cover_split
             wmodel.push(scout_res[scout_sls_base + v] == 1 ? v : 0 - v)
             v += 1
           model = wassat_reconstruct_model(light_stack, wmodel, scout_nv)
-          model = wassat_project_quad_model(model, quad_shift, orig_nvars) if quad_shift > 0
-          model = model.slice(0, orig_nvars) if ramsey_lex != nil
-          unless wassat_model_satisfies?(orig_formula, model)
-            raise "internal error: sls arm model does not satisfy the input formula"
-          wassat_print_sat_model(model, false)
+          output.emit(model)
           smode = "sls arm"
           smode = "sls frozen-fringe repair" if scout_res[scout_sls_base + scout_nv + 1] == 1
           << "c mode: fast ([smode])"
@@ -2329,11 +2291,7 @@ use cover_split
               lmodel.push(scout_res[v] == 1 ? v : 0 - v)
               v += 1
             model = wassat_reconstruct_model(light_stack, lmodel, scout_nv)
-            model = wassat_project_quad_model(model, quad_shift, orig_nvars) if quad_shift > 0
-            model = model.slice(0, orig_nvars) if ramsey_lex != nil
-            unless wassat_model_satisfies?(orig_formula, model)
-              raise "internal error: lucky model does not satisfy the input formula"
-            wassat_print_sat_model(model, false)
+            output.emit(model)
           else
             << "s UNSATISFIABLE"
           << "c mode: fast (lucky phases)"
@@ -2350,13 +2308,8 @@ use cover_split
           if spr["status"] == 1
             model = wassat_reconstruct_model(light_stack, spr["model"], formula["nvars"])
             tprof = wassat_prof("cli.reconstruct", tprof)
-            model = wassat_project_quad_model(model, quad_shift, orig_nvars) if quad_shift > 0
-            model = model.slice(0, orig_nvars) if ramsey_lex != nil
-            unless wassat_model_satisfies?(orig_formula, model)
-              raise "internal error: light-probe model does not satisfy the input formula"
-            tprof = wassat_prof("cli.verify", tprof)
-            wassat_print_sat_model(model, false)
-            tprof = wassat_prof("cli.vline", tprof)
+            output.emit(model)
+            tprof = wassat_prof("cli.verify_and_print", tprof)
           else
             << "s UNSATISFIABLE"
           mode_tag = art["raw"] == true ? "raw cdcl" : "light+cdcl probe"
@@ -2561,11 +2514,7 @@ use cover_split
               model = wassat_reconstruct_model(won_stack, rr["model"].slice(0, orig_nvars), orig_nvars)
             else
               model = wassat_reconstruct_model(won_stack, rr["model"], formula["nvars"])
-              model = wassat_project_quad_model(model, quad_shift, orig_nvars) if quad_shift > 0
-              model = model.slice(0, orig_nvars) if ramsey_lex != nil
-            unless wassat_model_satisfies?(orig_formula, model)
-              raise "internal error: race arm's model does not satisfy the input formula"
-            wassat_print_sat_model(model, false)
+            output.emit(model)
           else
             << "s UNSATISFIABLE"
           << "c mode: fast (raw cdcl race, [arm_tag])"
@@ -2591,7 +2540,7 @@ use cover_split
       if probe_p != nil
         prc = probe_p.poll
         if prc != nil && (prc == 10 || prc == 20)
-          r2 = wassat_report_probe_win(prc, probe_out, light_stack, formula, art, t0, budget_used)
+          r2 = wassat_report_probe_win(prc, probe_out, light_stack, formula, output, art, t0, budget_used)
           if r2 == 0
             exit(prc == 20 ? 20 : 10)
           probe_p = nil
@@ -2629,7 +2578,7 @@ use cover_split
       has_dbytes = art.has_key?("drat_bpos") && art["drat_bpos"] > 0 && art["drat_bytes"] != nil
       if drat_final == "-"
         if has_dbytes
-          dtext = wassat_drat_bytes_to_string(art["drat_bytes"], art["drat_bpos"])
+          dtext = wassat_dimacs_text(art["drat_bytes"], art["drat_bpos"])
         else
           dtext = art["drat"].empty? ? "" : art["drat"].join("\n") + "\n"
       else
@@ -2778,7 +2727,7 @@ use cover_split
     if result["status"] == 0
       prc = probe_p.poll
       if prc != nil && (prc == 10 || prc == 20)
-        r2 = wassat_report_probe_win(prc, probe_out, light_stack, formula, art, t0, budget_used)
+        r2 = wassat_report_probe_win(prc, probe_out, light_stack, formula, output, art, t0, budget_used)
         if r2 == 0
           exit(prc == 20 ? 20 : 10)
     z = probe_p.kill
@@ -2802,10 +2751,6 @@ use cover_split
   if result["status"] == 1
     result["model"] = wassat_reconstruct_model(art["stack"], result["model"], formula["nvars"]) unless result["raw_model"] == true
     tprof = wassat_prof("cli.reconstruct", tprof)
-    result["model"] = wassat_project_quad_model(result["model"], quad_shift, orig_nvars) if quad_shift > 0
-    result["model"] = result["model"].slice(0, orig_nvars) if ramsey_lex != nil
-    unless wassat_model_satisfies?(orig_formula, result["model"])
-      raise "internal error: model does not satisfy the input formula"
 
   # On UNSAT the certificate is flushed to durable storage BEFORE the
   # verdict is announced: a failed flush raises here and the run reports an
@@ -2821,7 +2766,7 @@ use cover_split
   # wassat_status appends its own.
   agg_conflicts = result["conflicts"] + budget_used
   if result["status"] == 1
-    wassat_emit_sat_model(result["model"], quiet)
+    output.emit(result["model"])
   else
     rtext = wassat_result_text(result)
     wassat_status(quiet, rtext.slice(0, rtext.size - 1))
@@ -2838,7 +2783,7 @@ use cover_split
     unless drat_final == nil
       if drat_final == "-"
         if art.has_key?("drat_bpos") && art["drat_bpos"] > 0 && art["drat_bytes"] != nil
-          print(wassat_drat_bytes_to_string(art["drat_bytes"], art["drat_bpos"]))
+          print(wassat_dimacs_text(art["drat_bytes"], art["drat_bpos"]))
           z = ccall("w_value_free_w", art["drat_bytes"])
           art["drat_bytes"] = nil
           art["drat_bpos"] = 0
@@ -2936,9 +2881,7 @@ use cover_split
   if r["sat"]
     # same output-integrity bar as every other engine: verify against the
     # ORIGINAL formula before reporting
-    unless wassat_model_satisfies?(formula, r["model"])
-      raise "internal error: SLS model does not satisfy the input formula"
-    wassat_print_sat_model(r["model"], false)
+    WassatModelOutput.new(formula, false).emit(r["model"])
   else
     << "s UNKNOWN"
   << "c mode: sls"

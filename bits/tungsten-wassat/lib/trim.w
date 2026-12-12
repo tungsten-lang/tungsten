@@ -198,6 +198,7 @@
       raise "duplicate wassat trim option: [flag]" if seen[flag] == true
       seen[flag] = true
       raise "missing value after [flag]" if i + 1 >= args.size
+      raise "missing value after [flag]" if args[i + 1].starts_with?("--")
       if flag == "--out"
         out_path = args[i + 1]
       else
@@ -212,9 +213,9 @@
   raise "missing input proof" if input == nil
   raise "missing --out destination" if out_path == nil
   raise "trim outputs must be files, not stdout" if out_path == "-" || drat_path == "-"
-  raise "trim output must not overwrite the input proof" if wassat_same_file?(out_path, input)
   text = read_file(input)
   raise "cannot read proof '[input]'" if text == nil
+  raise "trim output must not overwrite the input proof" if wassat_same_file?(out_path, input)
   unless drat_path == nil
     raise "trim output must not overwrite the input proof" if wassat_same_file?(drat_path, input)
     raise "trim outputs need different destinations" if wassat_same_file?(out_path, drat_path)
@@ -226,19 +227,13 @@
   drat_tmp = nil
   begin
     drat_tmp = wassat_reserve_output(drat_path, input, "trimmed DRAT")
-  rescue e
-    wassat_discard_output(out_tmp, out_path)
-    raise e
-  unless write_file(out_tmp, r["text"])
+    raise "trim write failed at '[out_path]'" unless write_file(out_tmp, r["text"])
+    unless drat_path == nil
+      raise "trim write failed at '[drat_path]'" unless write_file(drat_tmp, wassat_trim_to_drat(r["text"]))
+    wassat_publish_output(out_tmp, out_path, "trimmed proof")
+    wassat_publish_output(drat_tmp, drat_path, "trimmed DRAT") unless drat_path == nil
+  ensure
     wassat_discard_output(out_tmp, out_path)
     wassat_discard_output(drat_tmp, drat_path)
-    raise "trim write failed at '[out_path]'"
-  unless drat_path == nil
-    unless write_file(drat_tmp, wassat_trim_to_drat(r["text"]))
-      wassat_discard_output(out_tmp, out_path)
-      wassat_discard_output(drat_tmp, drat_path)
-      raise "trim write failed at '[drat_path]'"
-  wassat_publish_output(out_tmp, out_path, "trimmed proof")
-  wassat_publish_output(drat_tmp, drat_path, "trimmed DRAT") unless drat_path == nil
   << "c trim: kept [r["kept"]] of [r["total"]] additions"
   0

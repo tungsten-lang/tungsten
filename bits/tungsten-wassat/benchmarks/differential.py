@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+from itertools import product
 import os
 from pathlib import Path
 import random
 import shutil
 import subprocess
 import tempfile
+
+from sc2026 import competition_output, model_satisfies
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,27 +20,110 @@ WASSAT = os.environ.get("WASSAT", str(ROOT / "bin" / "wassat"))
 WRAT = os.environ.get("WRAT", str(REPO / "bits" / "tungsten-wrat" / "bin" / "wrat"))
 CADICAL = os.environ.get("CADICAL", shutil.which("cadical") or "")
 CASES = int(os.environ.get("CASES", "200"))
+SMALL_CASES = int(os.environ.get("SMALL_CASES", "64"))
 SEED = int(os.environ.get("SEED", "20260721"))
 TIMEOUT = float(os.environ.get("TIMEOUT", "20"))
 
 
-def verdict(output: str) -> str:
-    for line in output.splitlines():
-        if line.startswith("s "):
-            return line[2:].strip()
-    return ""
+def exhaustive_verdict(nvars, clauses):
+    for bits in product((False, True), repeat=nvars):
+        if all(any(bits[abs(v) - 1] == (v > 0) for v in row) for row in clauses):
+            return "sat"
+    return "unsat"
 
 
-def model(output: str) -> set[int]:
-    values: set[int] = set()
-    for line in output.splitlines():
-        if line.startswith("v "):
-            values.update(int(token) for token in line[2:].split() if token != "0")
-    return values
+def small_cases():
+    # Minimized false UNSATs from applying original pruning clauses to
+    # variables eliminated by the portfolio's shared preprocessor.
+    for n, rows in [
+        (3, [[-2, 3], [2, 1], [-1, -2]]),
+        (6, [[1, -2], [-3, -4], [3, -2], [5, 6], [-2, -6]]),
+    ]:
+        yield f"pruning-{n}", n, rows, exhaustive_verdict(n, rows)
+
+    # Sample with replacement to include duplicate literals and tautologies.
+    # Keep a separate RNG so changing SMALL_CASES never shifts the CaDiCaL set.
+    rng = random.Random(SEED)
+    for i in range(SMALL_CASES):
+        n = rng.randint(1, 9)
+        rows = [[rng.choice((-1, 1)) * rng.randint(1, n) for _ in range(rng.randint(2, 5))]
+                for _ in range(rng.randint(2 * n, 6 * n))]
+        if i % 4 == 0:
+            a, b = rng.randint(1, n), rng.randint(1, n)
+            rows.extend([[x, y] for x in (a, -a) for y in (b, -b)])
+            rng.shuffle(rows)
+        yield f"small-{i:04d}", n, rows, exhaustive_verdict(n, rows)
 
 
-def satisfies(clauses: list[list[int]], assignment: set[int]) -> bool:
-    return all(any(literal in assignment for literal in clause) for clause in clauses)
+def transformed_cases():
+    """Exhaustive small oracles, including the OR and XOR projection failures."""
+    bases = [
+        [[-1, -2], [1], [3], [4], [2, 3]],
+        [[-1, -2], [-3, -4], [1, 2], [3, 4]],
+        [[1, 2], [1, -2], [-1, 2], [-1, -2], [3, 4]],
+    ]
+    for i, base in enumerate(bases):
+        expected = exhaustive_verdict(4, base)
+        for name, clauses in [
+            ("original", base),
+            ("reordered", [row[::-1] for row in reversed(base)]),
+            ("renumbered", [[(5 - abs(v)) * (1 if v > 0 else -1) for v in row] for row in base]),
+            ("inverted", [[-v for v in row] for row in base]),
+        ]:
+            yield f"base-{i}-{name}", 4, clauses, expected
+        for gate in ("or", "xor"):
+            # Both substitutions map onto both truth values. Distribute
+            # each disjunction over the CNFs encoding its signed literals.
+            def expand(v):
+                a, b = 2 * abs(v) - 1, 2 * abs(v)
+                if gate == "or":
+                    return [[a, b]] if v > 0 else [[-a], [-b]]
+                return [[a, b], [-a, -b]] if v > 0 else [[-a, b], [a, -b]]
+
+            expanded = [sum(parts, []) for row in base
+                        for parts in product(*(expand(v) for v in row))]
+            yield f"base-{i}-{gate}", 8, expanded, expected
+
+
+def check_run(cnf, expected, args, proofs=()):
+    run = subprocess.run([WASSAT, *args], capture_output=True, text=True, timeout=TIMEOUT)
+    status, assignment, error = competition_output(run.stdout)
+    if error or status != expected or run.returncode != {"sat": 10, "unsat": 20}[expected]:
+        raise SystemExit(f"{run.args}: expected {expected}, got {run.returncode} "
+                         f"{error or run.stdout} {run.stderr}")
+    if status == "sat":
+        if not model_satisfies(cnf, assignment):
+            raise SystemExit(f"invalid Wassat model: {run.args}")
+        if any(proof.exists() for proof in proofs):
+            raise SystemExit(f"SAT run left a certificate: {run.args}")
+        return
+    for proof in proofs:
+        checked = subprocess.run([WRAT, cnf, proof], capture_output=True, text=True, timeout=TIMEOUT)
+        if checked.returncode != 0 or "s VERIFIED" not in checked.stdout.splitlines():
+            raise SystemExit(f"proof failed independent checking: {proof} {checked.stdout} {checked.stderr}")
+
+
+def check_case(root, name, nvars, clauses, expected=None):
+    cnf = root / f"{name}.cnf"
+    cnf.write_text(
+        f"p cnf {nvars} {len(clauses)}\n"
+        + "".join(" ".join(map(str, clause)) + " 0\n" for clause in clauses)
+    )
+    small = expected is not None
+    if not small:
+        reference = subprocess.run([CADICAL, cnf], capture_output=True, text=True, timeout=TIMEOUT)
+        expected = {10: "sat", 20: "unsat"}.get(reference.returncode)
+        if not expected:
+            raise SystemExit(f"CaDiCaL did not decide {cnf}: {reference.stderr}")
+    check_run(cnf, expected, [cnf, "--fast"])
+    drat = cnf.with_suffix(".drat")
+    if small or expected == "unsat":
+        check_run(cnf, expected, [cnf, "--drat", drat], [drat])
+    if small:
+        hinted = cnf.with_suffix(".wrat")
+        check_run(cnf, expected, ["portfolio", cnf, "--fast", "--threads", "2"])
+        check_run(cnf, expected, ["portfolio", cnf, "--proof", hinted], [hinted])
+    return expected
 
 
 if not Path(WASSAT).is_file():
@@ -46,16 +132,19 @@ if not Path(WRAT).is_file():
     raise SystemExit(
         f"tungsten-wrat binary not found: {WRAT}; certificate checking is mandatory"
     )
-if not CADICAL:
+if CASES and not CADICAL:
     raise SystemExit("CaDiCaL not found; set CADICAL to run the differential test")
 
 rng = random.Random(SEED)
-sat_count = 0
-unsat_count = 0
-proof_count = 0
+counts = {"sat": 0, "unsat": 0}
 
 with tempfile.TemporaryDirectory(prefix="wassat-differential-") as directory:
     root = Path(directory)
+    # CASES=0 runs only the self-contained checks.
+    for fixture in small_cases():
+        counts[check_case(root, *fixture)] += 1
+    for fixture in transformed_cases():
+        counts[check_case(root, *fixture)] += 1
     for case in range(CASES):
         clauses: list[list[int]] = []
         if case % 3 == 0:
@@ -103,52 +192,7 @@ with tempfile.TemporaryDirectory(prefix="wassat-differential-") as directory:
             tautology = rng.randint(1, nvars)
             clauses.append([tautology, -tautology])
 
-        cnf = root / f"case-{case:04d}.cnf"
-        cnf.write_text(
-            f"p cnf {nvars} {len(clauses)}\n"
-            + "".join(" ".join(map(str, clause)) + " 0\n" for clause in clauses)
-        )
-        ours = subprocess.run(
-            [WASSAT, str(cnf), "--fast"], capture_output=True, text=True, timeout=TIMEOUT, check=False
-        )
-        reference = subprocess.run(
-            [CADICAL, str(cnf)], capture_output=True, text=True, timeout=TIMEOUT, check=False
-        )
-        ours_verdict = verdict(ours.stdout)
-        reference_verdict = verdict(reference.stdout)
-        if ours_verdict != reference_verdict:
-            raise SystemExit(
-                f"verdict mismatch on {cnf}: Wassat={ours_verdict}, CaDiCaL={reference_verdict}"
-            )
-        if ours_verdict == "SATISFIABLE":
-            sat_count += 1
-            if not satisfies(clauses, model(ours.stdout)):
-                raise SystemExit(f"invalid Wassat model on {cnf}")
-        elif ours_verdict == "UNSATISFIABLE":
-            unsat_count += 1
-            proof = root / f"case-{case:04d}.drat"
-            produced = subprocess.run(
-                [WASSAT, str(cnf), "--drat", str(proof)],
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-                check=False,
-            )
-            checked = subprocess.run(
-                [WRAT, str(cnf), str(proof)],
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUT,
-                check=False,
-            )
-            # 10/20 are the SAT-competition verdict exit codes, not failures.
-            if produced.returncode not in (0, 10, 20) or "s VERIFIED" not in checked.stdout:
-                raise SystemExit(f"raw proof failed independent checking on {cnf}")
-            proof_count += 1
-        else:
-            raise SystemExit(f"missing Wassat verdict on {cnf}: {ours.stdout}{ours.stderr}")
+        counts[check_case(root, f"case-{case:04d}", nvars, clauses)] += 1
 
-print(
-    f"OK: {CASES} deterministic cases, {sat_count} SAT models, "
-    f"{unsat_count} UNSAT verdicts, {proof_count} independently checked raw proofs"
-)
+print(f"OK: {sum(counts.values())} deterministic cases, {counts['sat']} SAT, "
+      f"{counts['unsat']} UNSAT, all models and certificates checked")

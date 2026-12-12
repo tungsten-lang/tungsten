@@ -96,6 +96,50 @@ EMPTY_CLAUSE = "p cnf 1 1\n0\n"
   0
 
 describe "Tungsten Wassat" ->
+  context "DRAT clause sharing" ->
+    it "skips an unproved helper unit contradicted by the root trail" ->
+      # The helper can derive -1 by resolving the four guarded clauses.
+      # The receiver has 1 at root but needs search to refute the square.
+      clauses = [[1], [-1, 2, 3], [-1, -2, 3], [-1, 2, -3], [-1, -2, -3]]
+      receiver = Wassat.new(3, clauses, WASSAT_PROOF_DRAT)
+      receiver.prepare_drat_rup_import
+      ring = i64[19]
+      ring[0] = 1
+      ring[16] = 1
+      ring[17] = 1
+      ring[18] = -1
+      receiver.enable_unit_sharing(ring, 1)
+      expect(receiver.share_unit_import).to eq(0)
+      answer = receiver.solve_budget(0)
+      expect(answer["status"]).to eq(-1)
+      expect(answer["drat"].size > 1).to eq(true)
+
+  context "pair gadget model reconstruction" ->
+    it "rejects malformed assignments and projects only known auxiliaries" ->
+      f = wassat_parse_cnf_native("p cnf 2 1\n1 0\n")
+      output = WassatModelOutput.new(f, false)
+      expect(output.emit([-1, 1], true)).to eq(false)
+      expect(output.emit([1, 0], true)).to eq(false)
+      expect(output.emit([1, 3], true)).to eq(false)
+      expect(output.project([1, -2, 3])).to eq(nil)
+      output.extended_nvars = 3
+      expect(output.project([1, -2, 3])).to eq([1, -2])
+
+    it "retains the original clauses and undoes OR and XOR substitutions" ->
+      cases = [
+        ["p cnf 8 8\n-1 -3 0\n-1 -4 0\n-2 -3 0\n-2 -4 0\n1 2 0\n5 6 0\n7 8 0\n3 4 5 6 0\n",
+         [1, -2, -3, 4, 5, 6, 7, -8]],
+        ["p cnf 8 16\n-1 2 -3 4 0\n-1 2 3 -4 0\n1 -2 -3 4 0\n1 -2 3 -4 0\n-5 6 -7 8 0\n-5 6 7 -8 0\n5 -6 -7 8 0\n5 -6 7 -8 0\n1 2 3 4 0\n1 2 -3 -4 0\n-1 -2 3 4 0\n-1 -2 -3 -4 0\n5 6 7 8 0\n5 6 -7 -8 0\n-5 -6 7 8 0\n-5 -6 -7 -8 0\n",
+         [-1, -2, 3, 4, -5, 6, 7, -8]]
+      ]
+      cases.each -> (fixture)
+        original = wassat_parse_cnf_native(fixture[0])
+        quotient = wassat_pair_gadget_quotient(original)
+        expect(quotient != nil).to eq(true)
+        expect(wassat_model_satisfies?(quotient, fixture[1])).to eq(true)
+        expect(wassat_model_satisfies?(original, fixture[1])).to eq(false)
+        lifted = WassatModelOutput.new(original, false, true).project(fixture[1])
+        expect(satisfies?(fixture[0], lifted)).to eq(true)
 
   context "unsatisfiable formulas" ->
     it "refutes a unit contradiction" ->

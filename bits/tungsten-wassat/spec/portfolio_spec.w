@@ -152,6 +152,11 @@ PORT_SLS_UNSAT = "p cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
 
 describe "Wassat portfolio (process race)" ->
 
+  it "scores propagation work with round deltas and no reward for idle arms" ->
+    expect(wassat_race_arm_score(5, 1, 1, 300, 0, 0, 0, 600)).to eq(500000)
+    expect(wassat_race_arm_score(5, 1, 1, 300, 0, 0, 0, 0)).to eq(0)
+    expect(wassat_race_arm_score(5, 0, 1, 300, 0, 0, 0, 600)).to eq(0)
+
   context "UNSAT: the spliced certificate is the answer" ->
     it "wins a hermetic search formula and the splice verifies independently" ->
       cnf_path = "/tmp/pspec_search_unsat.cnf"
@@ -194,6 +199,17 @@ describe "Wassat portfolio (process race)" ->
       expect(wassat_model_satisfies?(f, model)).to eq(true)
 
   context "threaded --fast race" ->
+    it "keeps original clauses over eliminated variables out of the reduced race" ->
+      path = "/tmp/pspec_projected_pruning.cnf"
+      # The input implies (1 or 3). Both can be parked at false in the
+      # reduced problem. Reconstruction can set 1 true and 2 false.
+      text = "p cnf 3 3\n-2 3 0\n2 1 0\n-1 -2 0\n"
+      z = write_file(path, text)
+      ["--threads 1 --no-share", "--threads 2"].each -> (flags)
+        cmd = PORT_BIN + " portfolio " + path + " --fast " + flags
+        expect(port_exit_code(cmd + " > " + path + ".out 2>&1")).to eq(10)
+        expect(read_file(path + ".out").index("s SATISFIABLE") != nil).to eq(true)
+
     it "returns before constructing a policy-disabled lucky solver" ->
       counts = i64[8]
       counts[4] = 199027
@@ -505,6 +521,14 @@ describe "Wassat portfolio (process race)" ->
       expect(gpu_formula["clauses"].size).to eq(3)
       expect(gpu_formula["clauses"][0]).to eq([1])
 
+    it "clones the second arm after assigning the plain prototype to the first" ->
+      f = wassat_parse_cnf_native(PORT_SLS_UNSAT)
+      art = wassat_raw_artifact(f, f["nvars"])
+      race = wassat_race_build(f["nvars"], art, 2, f)
+      expect(race["matrix_threads"]).to eq(2)
+      result = wassat_race_run(race, 0)
+      expect(result["status"]).to eq(-1)
+
     it "retires a 200M-flip SLS arm when bounded CDCL work is exhausted" ->
       f = wassat_parse_cnf_native(PORT_SLS_UNSAT)
       art = wassat_raw_artifact(f, f["nvars"])
@@ -629,6 +653,15 @@ describe "Wassat portfolio (process race)" ->
       expect(wassat_model_satisfies?(big, result["model"])).to eq(true)
 
   context "deadline" ->
+    it "stops a bounded fast portfolio with UNKNOWN" ->
+      cnf_path = "/tmp/pspec_deadline_fast.cnf"
+      z = write_file(cnf_path, port_search_unsat)
+      cmd = PORT_BIN + " portfolio " + cnf_path + " --fast --threads 1 --timeout-ms 1"
+      expect(port_exit_code(cmd + " > /tmp/pspec_deadline_fast.out 2>&1")).to eq(0)
+      text = read_file("/tmp/pspec_deadline_fast.out")
+      expect(text.index("s UNKNOWN") != nil).to eq(true)
+      expect(text.index("deadline") != nil).to eq(true)
+
     it "returns UNKNOWN and publishes no partial proof" ->
       cnf_path = "/tmp/pspec_deadline.cnf"
       proof_path = "/tmp/pspec_deadline.wrat"

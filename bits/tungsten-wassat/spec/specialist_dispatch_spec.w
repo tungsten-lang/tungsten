@@ -24,4 +24,22 @@ describe "Specialist registry without a fingerprint" ->
     expect(res["lane"]).to eq("vdwb")
     expect(wassat_model_satisfies?(formula, res["model"])).to eq(true)
 
+describe "Input-derived sparse backdoors" ->
+  it "covers two rows with one seed despite a repeated literal" ->
+    f = wassat_parse_cnf_native("p cnf 4 3\n1 1 1 3 0\n2 3 0\n-3 4 0\n")
+    res = wassat_backdoor_search(f, {"status": 0})
+    expect(res["status"]).to eq(1)
+    expect(res["bits"]).to eq(1)
+    expect(wassat_model_satisfies?(f, res["model"])).to eq(true)
+
+  it "falls through when the greedy seed contradicts a root unit" ->
+    f = wassat_parse_cnf_native("p cnf 3 3\n1 3 0\n2 3 0\n-3 0\n")
+    res = wassat_backdoor_search(f, {"status": 0})
+    expect(res["status"]).to eq(0)
+
+  it "stops before overflowing the row mask" ->
+    f = wassat_parse_cnf_native("p cnf 2 64\n" + ("1 2 0\n" * 64))
+    res = wassat_backdoor_search(f, {"status": 0})
+    expect(res["status"]).to eq(0)
+
 spec_summary

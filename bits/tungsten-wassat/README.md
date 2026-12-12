@@ -5,9 +5,8 @@ trusted answers or emit independently checkable WRAT, LRAT, and DRAT
 refutations. [`tungsten-wrat`](../tungsten-wrat) deliberately has its own
 DIMACS parser and proof checker, so it does not share Wassat's trust boundary.
 
-Wassat 0.1 selects its search policy automatically from the parsed formula.
-There are no environment-variable or command-line switches for choosing
-branching, restart, probing, vivification, or portfolio-arm strategies.
+Wassat selects its search policy automatically from the parsed formula.
+The environment variables below support controlled experiments.
 
 The native gate-miter sweep runs automatically in unrestricted `--fast` and
 standalone `--drat FILE` solves. It recognizes grouped gate definitions feeding
@@ -84,13 +83,13 @@ time, and several stages keep their wall-clock deadlines, so runs are
 single-core but not yet reproducible to the conflict.
 
 `--fast` enables the full trusted engine. Proof modes use only transformations
-whose certificate obligations are implemented. `--conflicts` is a resource
-limit, not a strategy knob: it caps the *aggregate* conflicts across every
-CDCL stage (the scout probe, the raw-kernel race, and the final solve), so no
-stage can push the total past the requested budget. `--conflicts 0` is
-unlimited; a positive budget that is exhausted returns `s UNKNOWN` (unless
-preprocessing or root propagation decides the formula with no search conflict),
-and the reported conflict count is the aggregate.
+whose certificate obligations are implemented. `--conflicts` caps the
+*aggregate* conflicts across all CDCL stages, including local core search,
+bounded variable addition, the scout probe, the raw-kernel race, and the
+final solve. `--conflicts 0` is unlimited. Once a positive budget runs out,
+Wassat returns `s UNKNOWN` unless preprocessing or root propagation can
+decide the formula without another search conflict. The reported conflict
+count covers all stages.
 
 With experimental `WASSAT_CIRCUIT_CONES=1`, plain DRAT mode also races a bounded
 comparison-circuit specialist beside its final search when the original clauses
@@ -526,10 +525,29 @@ Lanes that used to hide behind the MDP recognizer's miss now live in their
 own files (`sdp`, `backdoor`, `sgi`, `schooltt`, `symmetry_fix`, `vdwb`)
 behind a fingerprint-gated registry in `lib/specialists.w`, which records
 the winning lane's name in a `c lane:` line for per-lane accounting in the
-SC2026 harness. The per-instance SAT backdoor tables in `lib/backdoor.w`
-are measured (not assumed) value: `WASSAT_BACKDOOR_TABLES=0` disables
-exactly them for on/off corpus comparison, per
-`docs/backdoor-tables-audit-2026-10-27.md`.
+SC2026 harness. The same registry admits the early pair-affine and partition
+model searches, each with a 50 ms budget. In proof mode the registry skips
+the uncertified McSplit refutation. Attempts to certify a school timetable
+refutation count against `--conflicts` even when ordinary search takes over.
+
+Use `WASSAT_BACKDOOR_TABLES=0` to disable stored assignments, including the
+two seeded lucky dives. The experimental `WASSAT_BACKDOOR_SEARCH=1` picks
+variables that cover the most remaining all-positive clauses, then tries
+unit propagation and a negative-polarity dive. It handles up to 63 positive
+clauses and 32 seeds, with a two-million watch visit budget. A miss falls
+through to ordinary search. See the [table audit](docs/backdoor-tables-audit-2026-10-27.md).
+
+To compare stored seeds, neither method, and input-derived seeds on the
+same files, run the following from the repository root.
+
+```sh
+python3 bits/tungsten-wassat/benchmarks/sc2026.py run --dir /path/to/track \
+  --compare-backdoors --timeout 60 > backdoors.csv
+```
+
+The harness rotates the order per instance. It reports solved counts, wrong
+answers, mean PAR-2, and gains and losses relative to the run without seeds.
+Each configuration has its own solver ID in the CSV.
 
 The subgraph-isomorphism lane (`lib/sgi.w`) reads the direct encoding with
 one variable per (pattern vertex, host vertex) over 30 host vertices and
@@ -620,6 +638,10 @@ The CLI accepts strict DIMACS CNF. It rejects malformed or duplicate headers,
 wrong clause counts, unterminated clauses, non-integer tokens, overflowing
 counts and literals, out-of-range variables, and native XNF/XOR syntax.
 
+Before publishing SAT, Wassat checks the assignment against the original
+clauses. It removes auxiliary variables and reconstructs OR and XOR pairs
+by setting the even member of each pair false.
+
 ### DIMACS with XOR clauses
 
 Use the explicit converter for CryptoMiniSat-style parity input:
@@ -643,11 +665,13 @@ Solve and check refutations against the emitted CNF. A proof for that CNF must
 not be handed to WRAT together with the unexpanded XOR input. General XNF and
 OPB/pseudo-Boolean input are not supported by this converter.
 
-Certificate destinations never alias the input or each other, including
-symlink and hardlink aliases. A stale final certificate is removed before a
-run. Search writes to a unique temporary file beside the destination; only a
-completed UNSAT proof is flushed, renamed into place, and followed by a parent
-directory flush. SAT, UNKNOWN, and malformed input leave no final proof.
+Wassat checks both certificate paths for aliases of the input and each
+other before clearing stale certificates. This includes symlinks, hardlinks,
+and new names that differ only in case or Unicode spelling on filesystems
+that treat those names as equal. Search writes to a unique temporary file
+beside each destination. Wassat flushes and renames a completed UNSAT proof,
+then flushes its parent directory. SAT, UNKNOWN, and malformed input leave
+no final proof.
 
 Proofs written to `-` go to stdout; status and model text then go to stderr so
 the proof stream stays standalone.
@@ -712,11 +736,24 @@ Trusted portfolio mode uses in-process CDCL arms with learned-clause sharing:
 
 ```sh
 wassat portfolio problem.cnf --fast --threads 4
+wassat portfolio problem.cnf --fast --threads 4 --timeout-ms 60000
 wassat portfolio problem.cnf --fast --threads 4 --no-share
 wassat portfolio problem.cnf --fast --threads 4 --gpu
 ```
 
+When preprocessing eliminates a variable, the portfolio skips any pruning
+clause that mentions it. The variable gets its value during reconstruction.
+
+Fast portfolio mode runs without a deadline unless given `--timeout-ms`.
+Cancellation is cooperative. The coordinator joins all threads before it
+returns, and the optional GPU arm checks the deadline between dispatches.
 The GPU arm returns models only and is therefore available only with `--fast`.
+
+For experiments with the automatic multi-arm race in a regular `--fast`
+solve, set `WASSAT_ROUND1` to a positive conflict count and
+`WASSAT_RACE_TRACE=1` to report per-round propagation work and shared-clause
+traffic on stderr. `WASSAT_REWARD=5` scores raw arms by propagations per
+tick of watch-list work. The default scoring policy is unchanged.
 
 ## Stochastic local search
 
@@ -853,10 +890,17 @@ independent `tungsten-wrat` checker spec runs in the same gate:
 scripts/test-specs.sh
 ```
 
-For randomized comparison with CaDiCaL, every generated UNSAT case must also
-pass the separately built `tungsten-wrat` checker:
+The differential test checks small formulas by exhaustive search. It runs
+ordinary and portfolio solves in both fast and proof modes, checks every
+model against the original formula, and replays each UNSAT certificate with
+`tungsten-wrat`. The fixed cases cover preprocessing, renumbering, clause and
+literal reordering, polarity reversal, and OR and XOR expansion. Set
+`SMALL_CASES` to vary the number of additional random formulas (default 64).
+`CASES=0` runs these checks offline. Positive values add comparisons with
+CaDiCaL on larger formulas.
 
 ```sh
+CASES=0 python3 bits/tungsten-wassat/benchmarks/differential.py
 CASES=300 WASSAT=/path/to/wassat WRAT=/path/to/wrat \
   CADICAL=/path/to/cadical python3 bits/tungsten-wassat/benchmarks/differential.py
 ```

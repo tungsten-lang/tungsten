@@ -34,6 +34,7 @@ python3 bits/tungsten-wassat/competition/check_output_test.py || fail=1
 
 echo "### smoke"
 "$WASSAT_BIN" --version || { echo "FATAL: --version"; exit 2; }
+python3 bits/tungsten-wassat/spec/conflict_budget_test.py --binary "$WASSAT_BIN" || fail=1
 
 if [[ ! -x "$WRAT_BIN" ]]; then
   echo "### building wrat (proof checker)"

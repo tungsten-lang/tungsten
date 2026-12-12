@@ -1,5 +1,6 @@
 /* Run Cinder-generated functions from independent threads and check the ABI. */
 #include <assert.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <unistd.h>
@@ -23,6 +24,10 @@ extern int32_t select_slots(int32_t);
 extern int32_t narrow_quotient(int8_t, int8_t);
 extern int32_t narrow_remainder(int16_t, int16_t);
 extern void choose_wide(uint64_t *, int8_t, int32_t);
+extern double rotate_sum(double, double, uint64_t);
+extern uint64_t weighted_distance(uint64_t, uint64_t);
+extern uint64_t load_or_zero(uint64_t *);
+extern uint64_t shared_arm(uint64_t);
 
 enum { THREADS = 4, ITERATIONS = 10000 };
 static uint64_t count, parity;
@@ -95,5 +100,15 @@ int main(void) {
     assert(wide[0] == (uint64_t)-77 && wide[1] == UINT64_MAX);
     choose_wide(wide, -77, 0);
     assert(wide[0] == UINT16_MAX && wide[1] == 0);
+
+    assert(rotate_sum(2.0, 5.0, 0) == -5.0);
+    assert(rotate_sum(2.0, 5.0, 3) == 16.0);
+    assert(rotate_sum(2.0, 5.0, 4) == 23.0);
+    assert(rotate_sum(NAN, 5.0, 1) == -1.0);
+    assert(weighted_distance(3, 7) == 29 && weighted_distance(7, 3) == 29);
+    assert(weighted_distance(2, 2) == 6);
+    assert(weighted_distance(0, UINT64_MAX) == UINT64_MAX - 4);
+    assert(load_or_zero(NULL) == 0 && load_or_zero(wide) == UINT16_MAX);
+    assert(shared_arm(2) == 3 && shared_arm(5) == 5 && shared_arm(7) == 8);
     return 0;
 }

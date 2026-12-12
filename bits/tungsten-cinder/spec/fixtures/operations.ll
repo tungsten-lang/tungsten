@@ -162,3 +162,77 @@ entry:
   store i128 %v, ptr %out, align 8
   ret void
 }
+
+; All four PHIs must observe the previous iteration, including a cyclic FP swap.
+declare double @llvm.fmuladd.f64(double, double, double)
+define double @rotate_sum(double %x, double %y, i64 %count) {
+entry:
+  br label %loop
+loop:
+  %a = phi double [ %x, %entry ], [ %b, %step ]
+  %b = phi double [ %y, %entry ], [ %a, %step ]
+  %n = phi i64 [ %count, %entry ], [ %dec, %step ]
+  %total = phi double [ 0.0, %entry ], [ %sum, %step ]
+  %done = icmp eq i64 %n, 0
+  br i1 %done, label %exit, label %step
+step:
+  %sum = call double @llvm.fmuladd.f64(double %a, double 2.0, double %total)
+  %dec = sub i64 %n, 1
+  br label %loop
+exit:
+  %valid = fcmp ord double %total, %b
+  br i1 %valid, label %finish, label %invalid
+finish:
+  %result = fsub double %total, %b
+  ret double %result
+invalid:
+  ret double -1.0
+}
+
+; The true arm goes straight to the join. The PHIs list edges in opposite orders.
+define i64 @weighted_distance(i64 %x, i64 %y) {
+entry:
+  %d = sub i64 %x, %y
+  %ge = icmp uge i64 %x, %y
+  br i1 %ge, label %join, label %reverse
+reverse:
+  %neg = sub i64 0, %d
+  br label %join
+join:
+  %min = phi i64 [ %x, %reverse ], [ %y, %entry ]
+  %abs = phi i64 [ %d, %entry ], [ %neg, %reverse ]
+  %first = mul i64 3, %min
+  %second = mul i64 %abs, 5
+  %result = add i64 %first, %second
+  ret i64 %result
+}
+
+; The load cannot be speculated when the pointer is null.
+define i64 @load_or_zero(ptr %ptr) {
+entry:
+  %ok = icmp ne ptr %ptr, null
+  br i1 %ok, label %read, label %join
+read:
+  %val = load i64, ptr %ptr
+  br label %join
+join:
+  %result = phi i64 [ 0, %entry ], [ %val, %read ]
+  ret i64 %result
+}
+
+; The switch has a second incoming edge into the candidate body.
+define i64 @shared_arm(i64 %x) {
+entry:
+  switch i64 %x, label %test [
+    i64 7, label %inc
+  ]
+test:
+  %lt = icmp ult i64 %x, 4
+  br i1 %lt, label %inc, label %join
+inc:
+  %next = add i64 %x, 1
+  br label %join
+join:
+  %result = phi i64 [ %x, %test ], [ %next, %inc ]
+  ret i64 %result
+}

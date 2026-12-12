@@ -17,6 +17,7 @@
 #   7. `ll_pass_strength_reduce`: Power-of-2 shift/mask strength reduction + Granlund & Montgomery
 #      (PLDI 1994) 64-bit unsigned division/modulo by arbitrary constants via `:umulh`.
 #   8. `ll_pass_dce`: Iterative dead pure SSA & dead PHI elimination.
+#   9. `ll_pass_if_conversion`: Replace short integer branches with selects.
 
 use ./ll_parser
 use ./opt_config
@@ -1875,6 +1876,87 @@ LL_IPA_SC = i64[4]
   ll_remove_trivial_phis(fn_ir)
   nil
 
+# A short triangle (head -> body -> join, head -> join) can become straight-line
+# code. Only speculate a single cheap, non-trapping operation on plain integers.
+-> ll_convert_triangle(fn_ir, head, term, body, join)
+  n = body.insts.size()
+  return nil if n < 1 || n > 2 || body.phis.size() != 0
+  tail = body.insts[n - 1]
+  return nil if tail.op != :br || tail.v0 != join.id
+  if n == 2
+    ins = body.insts[0]
+    return nil if ins.ty != LLTY_I64 || !(ins.op == :add || ins.op == :sub || ins.op == :and || ins.op == :or || ins.op == :xor)
+    return nil if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+
+  phis = join.phis
+  return nil if phis.size() < 1 || phis.size() > 2
+  selects = []
+  pi = 0
+  while pi < phis.size()
+    ph = phis[pi]
+    return nil if ph.ty != LLTY_I64 || ph.extra.size() != 2
+    a = ph.extra[0]
+    b = ph.extra[1]
+    return nil if a[1] == LLOP_SYM || b[1] == LLOP_SYM
+    return nil if !((a[0] == head.id && b[0] == body.id) || (b[0] == head.id && a[0] == body.id))
+    # Taking the direct edge supplies the incoming value from head itself.
+    from_true = term.v1 == body.id ? body.id : head.id
+    t = a[0] == from_true ? a : b
+    f = a[0] == from_true ? b : a
+    sel = LLInst.new(:select, ph.dst, ph.ty)
+    sel.k0 = term.k0; sel.v0 = term.v0
+    sel.k1 = t[1]; sel.v1 = t[2]
+    sel.k2 = f[1]; sel.v2 = f[2]
+    selects.push(sel)
+    pi += 1
+
+  head.insts.pop()
+  if n == 2
+    # Keep the comparison adjacent to its selects. The moved i64 arithmetic
+    # cannot use the i1 result of the comparison.
+    last = head.insts.size() - 1
+    if last >= 0 && head.insts[last].op == :icmp && head.insts[last].dst == term.v0
+      cmp = head.insts.pop()
+      head.insts.push(body.insts[0])
+      head.insts.push(cmp)
+    else
+      head.insts.push(body.insts[0])
+  selects.each ->(sel)
+    head.insts.push(sel)
+  ll_repair_split_succ_phis(fn_ir, join, join.id, head.id)
+  join.insts.each ->(ins)
+    head.insts.push(ins)
+  join.phis = []
+  body.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+  join.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+  nil
+
+-> ll_pass_if_conversion(fn_ir)
+  blocks = fn_ir.blocks
+  return nil if blocks.size() < 3
+  # Count all edges, including switch arms. Each conversion removes exactly
+  # the body and join. The remaining blocks keep their incoming edge counts.
+  incoming = Array.new(blocks.size(), 0)
+  blocks.each ->(blk)
+    if blk.insts.size() > 0
+      term = blk.insts[blk.insts.size() - 1]
+      i = 0
+      succ = term.succ_at(i)
+      while succ >= 0
+        incoming[succ] += 1
+        i += 1
+        succ = term.succ_at(i)
+
+  blocks.each ->(head)
+    if head.insts.size() > 0
+      term = head.insts[head.insts.size() - 1]
+      if term.op == :cond_br && term.k0 == LLOP_VAL && term.v1 > 0 && term.v2 > 0 && term.v1 != head.id && term.v2 != head.id
+        if incoming[term.v1] == 1 && incoming[term.v2] == 2
+          ll_convert_triangle(fn_ir, head, term, blocks[term.v1], blocks[term.v2])
+        elsif incoming[term.v2] == 1 && incoming[term.v1] == 2
+          ll_convert_triangle(fn_ir, head, term, blocks[term.v2], blocks[term.v1])
+  nil
+
 # ---- Pass 5: Hash-Based Value Numbering (GVN / CSE) ----
 
 # GVN expression identity. Two pure instructions are one expression iff their fields below agree, with the
@@ -2718,5 +2800,7 @@ LL_IPA_SC = i64[4]
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
 
+  if cfg.pass_enabled?("if-conversion")
+    ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
   ll_assign_stack_slots(fn_ir)
   fn_ir

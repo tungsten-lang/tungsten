@@ -25,6 +25,9 @@ use ./par
     w += 1
   w <= 63 ? w : 0
 
+-> lla64_shifted_mul?(kind, value)
+  kind == LLOP_IMM && value >= 3 && ll_is_pow2_pos?(value - 1)
+
 -> lla64_icmp_cc(pred)
   return CC_EQ if pred == :eq
   return CC_NE if pred == :ne
@@ -586,6 +589,18 @@ use ./par
       load_op_f64(rd, kind, val)
     nil
 
+  # Promoted scalars live in d8..d15. Leave d0..d2 for constants and spills.
+  -> reg_op_fp(scratch, kind, val, ty)
+    if kind == LLOP_VAL
+      pr = @slot_reg_f[@fn_ir.val_slot[val]]
+      return pr if pr != nil
+    load_op_fp_any(scratch, kind, val, ty)
+    scratch
+
+  -> dst_reg_fp(val_id)
+    pr = @slot_reg_f[@fn_ir.val_slot[val_id]]
+    pr != nil ? pr : R_D0
+
   -> store_val_f64(val_id, ds)
     raw_sl = @fn_ir.val_slot[val_id]
     pr = @slot_reg_f[raw_sl]
@@ -607,51 +622,103 @@ use ./par
     @edge_list.push([pred_bid, succ_bid, el])
     el
 
+  # Consume the comparison flags directly when every use is a branch or
+  # adjacent scalar selects. A symbol load can call a TLS resolver and lose NZCV.
+  -> emit_flag_users(bid, dst, insts, ii, cc)
+    return 0 if !@do_peephole || @fn_ir.val_uses == nil
+    count = @fn_ir.val_uses[dst]
+    return 0 if count < 1 || ii + count > insts.size()
+    i = ii
+    while i < ii + count
+      user = insts[i]
+      return 0 if user.k0 != LLOP_VAL || user.v0 != dst
+      if count == 1 && user.op == :cond_br
+        branch_on_flags(bid, user, cc)
+        return 1
+      return 0 if user.op != :select || user.ty != LLTY_I64 || user.k1 == LLOP_SYM || user.k2 == LLOP_SYM
+      i += 1
+    i = ii
+    while i < ii + count
+      user = insts[i]
+      r1 = reg_op64(R_X9, user.k1, user.v1)
+      r2 = reg_op64(R_X10, user.k2, user.v2)
+      rd = dst_reg64(user.dst)
+      @a.csel_x(rd, r1, r2, cc)
+      commit_dst64(user.dst, rd)
+      i += 1
+    count
+
+  -> branch_on_flags(bid, cbr, cc)
+    next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
+    near_br = @fn_ir.blocks.size() < 2000
+    lt = branch_target_label(bid, cbr.v1)
+    lf = branch_target_label(bid, cbr.v2)
+    if lt == next_lbl
+      near_br ? @a.b_cond(cc ^ 1, lf) : @a.b_cond_far(cc ^ 1, lf)
+    else
+      near_br ? @a.b_cond(cc, lt) : @a.b_cond_far(cc, lt)
+      @a.b(lf) if lf != next_lbl
+    nil
+
   # Emit parallel PHI copy moves for edge `pred_bid -> succ_bid` (used both inline on `:br` and in edge thunks!)
   -> emit_phi_moves_for_edge(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
     phis = succ.phis
     return nil if phis.size() == 0
 
-    all_gpr64 = phis.size() <= 4
-    pi = 0
-    while all_gpr64 && pi < phis.size()
-      pty = phis[pi].ty
-      all_gpr64 = false if pty == LLTY_I128 || pty == LLTY_V2I64 || pty == LLTY_OV64 || pty == LLTY_F64 || pty == LLTY_F32 || pty == LLTY_F16
-      pi += 1
-
-    if all_gpr64
+    if phis.size() <= 4
       moves = []
+      scalar = true
       pi = 0
-      while pi < phis.size()
+      while scalar && pi < phis.size()
         ph = phis[pi]
-        prs = ph.extra
         pk = LLOP_IMM; pv = 0
         j = 0
-        while j < prs.size()
-          if prs[j][0] == pred_bid
-            pk = prs[j][1]; pv = prs[j][2]
-            j = prs.size()
+        while j < ph.extra.size()
+          pr = ph.extra[j]
+          if pr[0] == pred_bid
+            pk = pr[1]; pv = pr[2]
+            break
           j += 1
-        same_sl = pk == LLOP_VAL && (ph.ty == LLTY_I64 || ph.ty == LLTY_PTR) && @fn_ir.val_slot[pv] == @fn_ir.val_slot[ph.dst]
-        moves.push([ph.dst, pk, pv, ph.ty]) if !same_sl
+        # A TLS resolver uses x12. Keep those edges on the stack path.
+        scalar = ph.ty <= LLTY_PTR && !is_sym_tls_call?(pk, pv)
+        fp = ph.ty == LLTY_F64 || ph.ty == LLTY_F32 || ph.ty == LLTY_F16
+        same_sl = pk == LLOP_VAL && (fp || ph.ty == LLTY_I64 || ph.ty == LLTY_PTR) && @fn_ir.val_slot[pv] == @fn_ir.val_slot[ph.dst]
+        moves.push([ph, pk, pv, fp]) if !same_sl
         pi += 1
-      if moves.size() == 1
-        mv = moves[0]
-        rd = dst_reg64(mv[0], R_X12)
-        load_op64(rd, mv[1], mv[2], mv[3])
-        commit_dst64(mv[0], rd)
-      elsif moves.size() > 1
+      if scalar
+        # x13..x15 may hold live SSA values. x9..x12 and d0..d3 are scratch
+        # on PHI edges (the frameless leaf path requires zero PHIs).
         mi = 0
         while mi < moves.size()
           mv = moves[mi]
-          load_op64(R_X12 + mi, mv[1], mv[2], mv[3])
+          ph = mv[0]
+          regs = mv[3] ? @slot_reg_f : @slot_reg_g
+          rd = regs[@fn_ir.val_slot[ph.dst]]
+          # Copy directly unless doing so destroys a later source (e.g. a swap).
+          j = mi + 1
+          while rd != nil && j < moves.size()
+            other = moves[j]
+            if other[3] == mv[3] && other[1] == LLOP_VAL && regs[@fn_ir.val_slot[other[2]]] == rd
+              rd = nil
+            j += 1
+          rd = (mv[3] ? R_D0 : R_X9) + mi if rd == nil
+          if mv[3]
+            load_op_fp_any(rd, mv[1], mv[2], ph.ty)
+          else
+            load_op64(rd, mv[1], mv[2], ph.ty)
+          mv.push(rd)
           mi += 1
+        # Commit spills and staged copies only after every read.
         mi = 0
         while mi < moves.size()
-          commit_dst64(moves[mi][0], R_X12 + mi)
+          mv = moves[mi]
+          if mv[3]
+            store_val_f64(mv[0].dst, mv[4])
+          else
+            commit_dst64(mv[0].dst, mv[4])
           mi += 1
-      return nil
+        return nil
 
     stage_base = @local_base + @fn_ir.phi_stage_off
     pi = 0
@@ -1361,6 +1428,19 @@ use ./par
           rd = dst_reg64(add_ins.dst, R_X9)
           a.add_r(rd, rbase, ridx, ins.v1)
           commit_dst64(add_ins.dst, rd)
+        elsif @do_peephole && op == :sub && ty == LLTY_I64 && ins.k0 == LLOP_IMM && ins.v0 == 0
+          r1 = reg_op64(R_X9, ins.k1, ins.v1)
+          rd = dst_reg64(ins.dst)
+          a.neg_x(rd, r1)
+          commit_dst64(ins.dst, rd)
+        elsif @do_peephole && op == :mul && ty == LLTY_I64 && (lla64_shifted_mul?(ins.k0, ins.v0) || lla64_shifted_mul?(ins.k1, ins.v1))
+          # x * (1 + 2^k) fits in one shifted add, with the same wrapping result.
+          left = lla64_shifted_mul?(ins.k0, ins.v0)
+          sh = ll_ctz_pow2((left ? ins.v0 : ins.v1) - 1)
+          r0 = left ? reg_op64(R_X9, ins.k1, ins.v1) : reg_op64(R_X9, ins.k0, ins.v0)
+          rd = dst_reg64(ins.dst)
+          a.add_r(rd, r0, r0, sh)
+          commit_dst64(ins.dst, rd)
         elsif (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :shl || op == :lshr) && (ins.v1 >= 64 || ins.v1 < 0)
           rd = dst_reg64(ins.dst, R_X9)
           a.movz_x(rd, 0)
@@ -1478,22 +1558,20 @@ use ./par
             a.and_xi(R_X9, R_X9, 1) if ty == LLTY_I1
           store_val64(ins.dst, R_X9)
       elsif op == :fadd || op == :fsub || op == :fmul || op == :fdiv
+        r0 = reg_op_fp(R_D0, ins.k0, ins.v0, ins.ty)
+        r1 = reg_op_fp(R_D1, ins.k1, ins.v1, ins.ty)
+        rd = dst_reg_fp(ins.dst)
         if ins.ty == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          load_op_f32(R_D1, ins.k1, ins.v1)
-          a.fadd_s(R_D0, R_D0, R_D1) if op == :fadd
-          a.fsub_s(R_D0, R_D0, R_D1) if op == :fsub
-          a.fmul_s(R_D0, R_D0, R_D1) if op == :fmul
-          a.fdiv_s(R_D0, R_D0, R_D1) if op == :fdiv
-          store_val_f64(ins.dst, R_D0)
+          a.fadd_s(rd, r0, r1) if op == :fadd
+          a.fsub_s(rd, r0, r1) if op == :fsub
+          a.fmul_s(rd, r0, r1) if op == :fmul
+          a.fdiv_s(rd, r0, r1) if op == :fdiv
         else
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          load_op_f64(R_D1, ins.k1, ins.v1)
-          a.fadd_d(R_D0, R_D0, R_D1) if op == :fadd
-          a.fsub_d(R_D0, R_D0, R_D1) if op == :fsub
-          a.fmul_d(R_D0, R_D0, R_D1) if op == :fmul
-          a.fdiv_d(R_D0, R_D0, R_D1) if op == :fdiv
-          store_val_f64(ins.dst, R_D0)
+          a.fadd_d(rd, r0, r1) if op == :fadd
+          a.fsub_d(rd, r0, r1) if op == :fsub
+          a.fmul_d(rd, r0, r1) if op == :fmul
+          a.fdiv_d(rd, r0, r1) if op == :fdiv
+        store_val_f64(ins.dst, rd)
       elsif op == :frem
         if ins.ty == LLTY_F32
           load_op_f32(R_D0, ins.k0, ins.v0)
@@ -1591,33 +1669,20 @@ use ./par
             else
               a.cmp_r(r0, r1)
           cc = lla64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
-          if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :cond_br && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst
-            cbr = insts[ii]
-            ii += 1
-            next_lbl = (bid + 1 < @fn_ir.blocks.size()) ? @blk_labels[bid + 1] : -1
-            near_br = @fn_ir.blocks.size() < 2000
-            lt = branch_target_label(bid, cbr.v1)
-            lf = branch_target_label(bid, cbr.v2)
-            if lt == next_lbl
-              near_br ? a.b_cond(cc ^ 1, lf) : a.b_cond_far(cc ^ 1, lf)
-            elsif lf == next_lbl
-              near_br ? a.b_cond(cc, lt) : a.b_cond_far(cc, lt)
-            else
-              near_br ? a.b_cond(cc, lt) : a.b_cond_far(cc, lt)
-              a.b(lf)
+          consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
+          if consumed > 0
+            ii += consumed
           else
             rd = dst_reg64(ins.dst, R_X9)
             a.cset(rd, cc)
             commit_dst64(ins.dst, rd)
       elsif op == :fcmp
+        r0 = reg_op_fp(R_D0, ins.k0, ins.v0, ins.ty)
+        r1 = reg_op_fp(R_D1, ins.k1, ins.v1, ins.ty)
         if ins.ty == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          load_op_f32(R_D1, ins.k1, ins.v1)
-          a.fcmp_s(R_D0, R_D1)
+          a.fcmp_s(r0, r1)
         else
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          load_op_f64(R_D1, ins.k1, ins.v1)
-          a.fcmp_d(R_D0, R_D1)
+          a.fcmp_d(r0, r1)
         p = ins.pred
         if p == :false
           a.movz_x(R_X9, 0)
@@ -1645,6 +1710,10 @@ use ./par
           cc = CC_LE if p == :ule
           cc = CC_HI if p == :ugt
           cc = CC_PL if p == :uge
+          consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
+          if consumed > 0
+            ii += consumed
+            next
           a.cset(R_X9, cc)
         store_val64(ins.dst, R_X9)
       elsif op == :select
@@ -1995,14 +2064,17 @@ use ./par
           a.subs_r(R_X11, R_X9, R_X10)
           a.cset(R_X12, intr == "ssub.with.overflow.i64" ? CC_VS : CC_LO)
           store_val128(ins.dst, R_X11, R_X12)
-        elsif intr == "cttz.i64"
-          load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
-          if @has_cssc
-            a.ctz_x(R_X9, R_X9)
+        elsif intr == "cttz.i64" || intr == "ctlz.i64"
+          r0 = reg_op64(R_X9, cargs[0][1], cargs[0][2])
+          rd = dst_reg64(ins.dst)
+          if intr == "ctlz.i64"
+            a.clz_x(rd, r0)
+          elsif @has_cssc
+            a.ctz_x(rd, r0)
           else
-            a.rbit_x(R_X9, R_X9)
-            a.clz_x(R_X9, R_X9)
-          store_val64(ins.dst, R_X9)
+            a.rbit_x(rd, r0)
+            a.clz_x(rd, rd)
+          commit_dst64(ins.dst, rd)
         elsif intr == "cttz.i32"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I32)
           a.rbit_w(R_X9, R_X9)
@@ -2012,10 +2084,6 @@ use ./par
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I8)
           a.orr_xi(R_X9, R_X9, 256)
           a.rbit_x(R_X9, R_X9)
-          a.clz_x(R_X9, R_X9)
-          store_val64(ins.dst, R_X9)
-        elsif intr == "ctlz.i64"
-          load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
           a.clz_x(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "ctlz.i32"
@@ -2099,18 +2167,17 @@ use ./par
           a.frinta_s(R_D0, R_D0) if intr == "round.f32"
           a.frintn_s(R_D0, R_D0) if intr == "roundeven.f32"
           store_val_f64(ins.dst, R_D0)
-        elsif intr == "fmuladd.f64" || intr == "fma.f64"
-          load_op_f64(R_D0, cargs[0][1], cargs[0][2])
-          load_op_f64(R_D1, cargs[1][1], cargs[1][2])
-          load_op_f64(R_D2, cargs[2][1], cargs[2][2])
-          a.fmadd_d(R_D0, R_D0, R_D1, R_D2)
-          store_val_f64(ins.dst, R_D0)
-        elsif intr == "fmuladd.f32" || intr == "fma.f32"
-          load_op_f32(R_D0, cargs[0][1], cargs[0][2])
-          load_op_f32(R_D1, cargs[1][1], cargs[1][2])
-          load_op_f32(R_D2, cargs[2][1], cargs[2][2])
-          a.fmadd_s(R_D0, R_D0, R_D1, R_D2)
-          store_val_f64(ins.dst, R_D0)
+        elsif intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fmuladd.f32" || intr == "fma.f32"
+          ty = cargs[0][0]
+          r0 = reg_op_fp(R_D0, cargs[0][1], cargs[0][2], ty)
+          r1 = reg_op_fp(R_D1, cargs[1][1], cargs[1][2], ty)
+          r2 = reg_op_fp(R_D2, cargs[2][1], cargs[2][2], ty)
+          rd = dst_reg_fp(ins.dst)
+          if ty == LLTY_F32
+            a.fmadd_s(rd, r0, r1, r2)
+          else
+            a.fmadd_d(rd, r0, r1, r2)
+          store_val_f64(ins.dst, rd)
         elsif intr == "minimum.f64" || intr == "maximum.f64" || intr == "minnum.f64" || intr == "maxnum.f64" || intr == "minimumnum.f64" || intr == "maximumnum.f64"
           load_op_f64(R_D0, cargs[0][1], cargs[0][2])
           load_op_f64(R_D1, cargs[1][1], cargs[1][2])

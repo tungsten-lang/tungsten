@@ -31,6 +31,7 @@ CINDER_CANON_PASS_MEMO = {}
   return "const-fold"      if s == "const-fold" || s == "constprop" || s == "sccp"
   return "sroa"            if s == "sroa" || s == "mem2reg" || s == "slot-sroa"
   return "jump-threading"  if s == "jump-threading" || s == "simplify-cfg" || s == "cfg"
+  return "if-conversion"   if s == "if-conversion"
   return "gvn"             if s == "gvn" || s == "cse" || s == "gvn-cse"
   return "licm"            if s == "licm" || s == "loop-invariant-code-motion"
   return "strength-reduce" if s == "strength-reduce" || s == "strength-reduction" || s == "div-magic"
@@ -54,6 +55,7 @@ CINDER_ALL_PASSES = [
   "const-fold",
   "sroa",
   "jump-threading",
+  "if-conversion",
   "gvn",
   "licm",
   "strength-reduce",

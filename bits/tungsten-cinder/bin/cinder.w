@@ -25,7 +25,7 @@ use ../lib/cinder
   << "  --\[no-\]frame-pointers, -f\[no-\]omit-frame-pointer"
   << "  -f<pass>, -fno-<pass>  Enable or disable individual optimization passes:"
   << "                         always-inline, inline, lto-internalize, ipa-sccp, const-fold,"
-  << "                         sroa, jump-threading, gvn, licm, strength-reduce, carry-chains,"
+  << "                         sroa, jump-threading, if-conversion, gvn, licm, strength-reduce, carry-chains,"
   << "                         simd, unroll-loops, dce, lto-dce, peephole, reg-promote, leaf-frame-elim"
   << "  --opt-passes=LIST    Comma-separated explicit pass list or +/-pass overrides"
   << "  --print-passes       Print enabled pass pipeline and per-pass transformation counts"

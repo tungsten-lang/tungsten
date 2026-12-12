@@ -573,12 +573,16 @@ describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining
     expect(c0.pass_enabled?("always-inline")).to eq(true)
     expect(c0.pass_enabled?("inline")).to eq(false)
     expect(c0.pass_enabled?("gvn")).to eq(false)
+    expect(c0.pass_enabled?("if-conversion")).to eq(false)
 
     c2 = CinderOptConfig.new(0)
     expect(c2.apply_arg("-O2")).to eq(true)
     expect(c2.pass_enabled?("inline")).to eq(true)
     expect(c2.pass_enabled?("gvn")).to eq(true)
     expect(c2.pass_enabled?("licm")).to eq(true)
+    expect(c2.pass_enabled?("if-conversion")).to eq(true)
+    expect(c2.apply_arg("-fno-if-conversion")).to eq(true)
+    expect(c2.pass_enabled?("if-conversion")).to eq(false)
     expect(c2.apply_arg("-fno-inline")).to eq(true)
     expect(c2.pass_enabled?("inline")).to eq(false)
     expect(c2.apply_arg("--fast")).to eq(true)
@@ -664,6 +668,37 @@ describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining
     expect(cinder_raw_call2(res_o2["caller_fn"][0], 5, 40)).to eq(25)
     expect(cinder_raw_call2(res_noinl["caller_fn"][0], 5, 40)).to eq(25)
 
+  it "converts a short integer branch to a select, repairs its successor PHI and leaves division guarded" ->
+    ir = <<~LLVM
+      define i64 @step(i64 %x, i64 %y) {
+      entry:
+        %ok = icmp ne i64 %y, 0
+        br i1 %ok, label %body, label %join
+      body:
+        %v = sub i64 %x, %y
+        br label %join
+      join:
+        %r = phi i64 [ %v, %body ], [ %x, %entry ]
+        br label %exit
+      exit:
+        %out = phi i64 [ %r, %join ]
+        ret i64 %out
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    safe = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    guarded = safe.clone_parsed()
+    guarded.blocks[safe.blk_map["body"]].insts[0].op = :sdiv
+    ll_pass_if_conversion(safe)
+    ll_pass_if_conversion(guarded)
+    head = safe.blocks[0].insts
+    expect(head[2].op).to eq(:select)
+    expect(head[2].v1).to eq(safe.val_map["v"])
+    expect(head[2].v2).to eq(safe.val_map["x"])
+    expect(safe.blocks[safe.blk_map["exit"]].phis[0].extra[0][0]).to eq(0)
+    expect(guarded.blocks[0].insts[1].op).to eq(:cond_br)
+
   it "inlines .ll functions (u128 bignum sumcarry, multi-block PHI repair), drops dead helpers, and lowers <2 x i64> SIMD" ->
     inl_ll = <<~LLVM
       define private i128 @__helper_sumcarry(i64 %a, i64 %b) #0 {
@@ -707,7 +742,7 @@ describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining
         %cval = call i64 @clamp_pos(i64 %lo)
         br label %join
       join:
-        %phi_v = phi i64 \[ %cval, %entry \]
+        %phi_v = phi i64 [ %cval, %entry ]
         %ool = call i64 @keep_out_of_line(i64 %phi_v)
         %ans = add i64 %ool, %hi
         ret i64 %ans

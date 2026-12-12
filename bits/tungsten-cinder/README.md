@@ -2,6 +2,35 @@
 
 **Cinder** is a pure-Tungsten native code-generation backend, in-process JIT, and direct binary object emitter (`Mach-O 64` and `ELF64`) designed as a zero-Clang alternative for both interactive JIT workloads and ahead-of-time Tungsten compilation.
 
+## Where WIRE and LLVM IR fit
+
+For a normal native build, `bin/tungsten` lowers the program to WIRE and
+emits textual LLVM IR (`.ll`). The backend choice takes effect after that step.
+
+```text
+.w → WIRE → .ll ┬─ --cinder → Cinder parser → LLFunc → Cinder optimizer and machine code
+                └─ --clang  → Clang and LLVM → machine code
+
+WireFunc → Cinder in-process JIT → executable memory
+```
+
+Cinder implements its own reader for the LLVM IR that Tungsten emits. Its
+ahead-of-time path can compile that IR without invoking LLVM. The JIT has a
+separate optimizer and takes WIRE directly. For example, `-fno-if-conversion`
+disables the ahead-of-time pass that replaces short integer branches with
+selects at `-O2` and `-O3`.
+
+To compare code generation on identical input, emit one module and give it
+to both backends. This excludes frontend and linker time. A full
+`bin/tungsten --release` build can also reuse cached objects and the native
+Tungsten runtime, even with `--clang`.
+
+```bash
+bin/tungsten --release --ll benchmarks/collatz/collatz.w > collatz.ll
+bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
+"$(bin/commands/toolchain.sh cc)" -O3 -fmerge-all-constants -c collatz.ll -o clang.o
+```
+
 ## Capabilities
 
 1. **In-Process WIRE JIT (`arm64` & `x86_64`)**

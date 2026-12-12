@@ -104,7 +104,31 @@ static void check_maps(void) {
     assert(two[0] == -3.25 && two[1] == 0.5);
 }
 
+extern uint64_t guarded_sum(const uint64_t *, int64_t, int64_t);
+extern void adjacent(double *);
+extern int64_t signed_at(const int32_t *, int64_t);
+
+static void check_motion(void) {
+    const int32_t words[] = {INT32_MIN, -1, 0, INT32_MAX};
+    for (int i = 0; i < 4; ++i) assert(signed_at(words + 1, i - 1) == words[i]);
+    double data[] = {3.25, 0.5, 1.0, 5.0, -2.75};
+    adjacent(data);
+    assert(data[0] == -1.75 && data[1] == 3.25 && data[2] == 1.0);
+    assert(data[3] == 5.0 && data[4] == -2.75);
+    uint64_t src[65], left = 17, right = 17;
+    assert(guarded_sum(NULL, -1, -1) == 17 && guarded_sum(NULL, 0, 1) == 17);
+    for (int64_t n = 1; n <= 65; ++n) {
+        uint64_t v = n * 31;
+        src[n - 1] = v;
+        left = (left + v) ^ 123;
+        right = (right - v) * 3;
+        assert(guarded_sum(src, n, -1) == left);
+        assert(guarded_sum(src, n, 1) == right);
+    }
+}
+
 int main(void) {
+    check_motion();
     check_maps();
     alarm(30);  /* Bound retries if the generated loop stops making progress. */
     pthread_t threads[THREADS];

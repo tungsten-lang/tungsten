@@ -102,6 +102,22 @@ forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic
 operations invalidate those memory facts.
 
+### Loop unswitching and address selection
+
+At `-O3`, Cinder can test a repeated entry predicate once before a
+loop nest. Each version keeps only its own branch of the repeated
+test. This lets the optimizer reuse loads on paths that avoid calls.
+The pass requires a comparison already computed at entry or an
+argument, and limits cloning to one predicate in a small function.
+Use `-fno-unswitch-loops` to disable it.
+
+The ARM64 backend can combine a signed byte, halfword or word load
+with its only sign extension to 64 bits. It can also pack two streams
+of double-precision reads into adjacent updates when neither second-lane
+load overlaps the first store. Both native backends fold short chains
+of constant byte offsets into floating-point accesses when every use
+of the address permits it.
+
 ## CLI Usage
 
 ```bash

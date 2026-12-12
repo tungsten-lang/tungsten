@@ -2259,6 +2259,125 @@ describe "Cinder ARM64 array loops" ->
     expect(cfg.bind_target("arm64", false)).to eq(true)
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, mul, mask)).to eq(false)
 
+  it "uses signed indexed loads for a private extension with the right scale" ->
+    ir = <<~LLVM
+      define i64 @signed_at(ptr %base, i64 %i) {
+      entry:
+        %p = getelementptr i32, ptr %base, i64 %i
+        %v = load i32, ptr %p, align 1
+        %out = sext i32 %v to i64
+        ret i64 %out
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    mask = 0xFFE0FC00
+    cases = [[8, 0x38A06800], [16, 0x78A07800], [32, 0xB8A07800]]
+    cases.each ->(item)
+      ty = "i" + item[0].to_s()
+      input = ir.gsub("i32", ty)
+      shared = input.gsub("ret i64 %out", "%also = zext " + ty + " %v to i64\n  %sum = add i64 %out, %also\n  ret i64 %sum")
+      volatile_ir = input.gsub("load " + ty, "load volatile " + ty)
+      wide = input.gsub("getelementptr " + ty, "getelementptr i64")
+      [input, shared, volatile_ir, wide].each ->(src)
+        obj = cinder_compile_ll_a64(src, true, cfg)
+        expect(cinder_spec_has_insn?(obj.text, item[1], mask)).to eq(src == input)
+
+  it "folds two FP load streams only when both are independent of the earlier store" ->
+    ir = <<~LLVM
+      define void @adjacent(ptr %base) {
+      entry:
+        %a = getelementptr i8, ptr %base, i64 24
+        %b = getelementptr i8, ptr %a, i64 -24
+        %x = load double, ptr %b, align 1
+        %y = load double, ptr %a, align 1
+        %lo = fsub double %x, %y
+        store double %lo, ptr %b, align 1
+        %c = getelementptr i8, ptr %a, i64 8
+        %d = getelementptr i8, ptr %c, i64 -24
+        %z = load double, ptr %d, align 1
+        %w = load double, ptr %c, align 1
+        %hi = fsub double %z, %w
+        store double %hi, ptr %d, align 1
+        ret void
+      }
+    LLVM
+    # Move the second load stream to base - 4. Its upper lane now
+    # partially overlaps the lower lane's store at base.
+    overlap = ir.gsub("i64 24", "i64 -4").gsub("i64 -24", "i64 4")
+    ordered = ir.gsub("%w = load double", "%w = load volatile double")
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    [ir, overlap, ordered].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0x4EE0D400, 0xFFE0FC00)).to eq(input == ir)
+
+describe "Cinder scalar promotion and loop specialization" ->
+  it "keeps an escaping alloca even when its user appears first in block order" ->
+    ir = <<~LLVM
+      declare void @touch(ptr)
+      define i64 @late_def() {
+      entry:
+        br label %prepare
+      user:
+        call void @touch(ptr %slot)
+        %x = load i64, ptr %slot, align 8
+        ret i64 %x
+      create:
+        %slot = alloca i64, align 8
+        store i64 17, ptr %slot, align 8
+        br label %user
+      prepare:
+        br label %create
+      }
+    LLVM
+    plain = ir.gsub("call void @touch(ptr %slot)", "")
+    mixed = ir.gsub("call void @touch(ptr %slot)", "store i32 4, ptr %slot")
+    [ir, plain, mixed].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_sroa(fn_ir)
+      expect(fn_ir.alloca_bytes == 0).to eq(input == plain)
+
+  it "distinguishes an entry predicate from a loop-dependent comparison" ->
+    ir = <<~LLVM
+      define i64 @choose(i64 %mode, i64 %limit) {
+      entry:
+        %flag = icmp eq i64 %mode, 0
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+        %more = icmp slt i64 %i, %limit
+        br i1 %more, label %body, label %done
+      body:
+        br i1 %flag, label %yes, label %join
+      yes:
+        %plus = add i64 %i, 1
+        br label %join
+      join:
+        %step = phi i64 [ %plus, %yes ], [ %i, %body ]
+        br i1 %flag, label %latch, label %more_work
+      more_work:
+        %inc = add i64 %step, 2
+        br label %latch
+      latch:
+        %next = phi i64 [ %step, %join ], [ %inc, %more_work ]
+        br label %head
+      done:
+        ret i64 %i
+      }
+    LLVM
+    varying = ir.gsub("%flag = icmp eq i64 %mode, 0", "").gsub("body:\n", "body:\n  %flag = icmp eq i64 %i, 0\n")
+    [ir, varying].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_unswitch_entry_guard(fn_ir)).to eq(input == ir)
+      returns = 0
+      fn_ir.blocks.each ->(blk)
+        returns += 1 if blk.insts[blk.insts.size() - 1].op == :ret
+      expect(returns).to eq(input == ir ? 2 : 1)
+
 describe "Cinder scalar loop optimizations" ->
   it "reuses a pure expression on a sole incoming edge and keeps the computation at a join" ->
     ir = <<~LLVM
@@ -2574,7 +2693,7 @@ describe "Cinder scalar loop optimizations" ->
         loads += 1 if ins.op == :load
       expect(loads).to eq(input == good || input == merged ? 1 : 2)
 
-  it "folds signed offsets on an FP read and write only when they own the address" ->
+  it "folds signed offsets when every address use is an ordinary FP access" ->
     ir = <<~LLVM
       define double @replace(ptr %base, double %f) {
       entry:
@@ -2588,15 +2707,19 @@ describe "Cinder scalar loop optimizations" ->
     atomic = ir.gsub("store double %f, ptr %p", "store atomic double %f, ptr %p release")
     volatile = ir.gsub("load double", "load volatile double")
     shared = ir.gsub("ret double", "store double %x, ptr %p, align 8\n  ret double")
+    escaped = ir.gsub("ret double", "store ptr %p, ptr %base, align 8\n  ret double")
     far = ir.gsub("-24", "-264")
-    [ir, single, atomic, volatile, shared, far].each ->(input)
+    [ir, single, atomic, volatile, shared, escaped, far].each ->(input)
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
       ll_fold_fp_memory(fn_ir)
       insts = fn_ir.blocks[0].insts
-      if input == ir || input == single
-        expect(insts.size()).to eq(3)
+      if input == ir || input == single || input == shared
+        expect(insts.size()).to eq(input == shared ? 4 : 3)
+        if input == shared
+          expect(insts[2].v1).to eq(0)
+          expect(insts[2].v2).to eq(-24)
         expect(insts[0].v0).to eq(0)
         expect(insts[1].v1).to eq(0)
         expect(insts[0].v2).to eq(-24)

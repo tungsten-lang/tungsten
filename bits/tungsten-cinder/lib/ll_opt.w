@@ -1177,17 +1177,16 @@ LL_IPA_SC = i64[4]
   nv = fn_ir.n_vals
   aks = []
   alloca_ty = Array.new(nv, nil)
-  escaped = Array.new(nv, false)
+  # A use can precede the block that defines its alloca in file order.
+  # Count escapes independently of discovery, and remember the access
+  # type even when the definition hasn't been visited yet.
+  escaped = Array.new(nv, 0)
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
     pi = 0
     while pi < blk.phis.size()
-      prs = blk.phis[pi].extra
-      j = 0
-      while j < prs.size()
-        escaped[prs[j][2]] = true if prs[j][1] == LLOP_VAL
-        j += 1
+      blk.phis[pi].add_phi_uses(escaped)
       pi += 1
     ii = 0
     while ii < blk.insts.size()
@@ -1195,43 +1194,21 @@ LL_IPA_SC = i64[4]
       op = ins.op
       if op == :alloca && ins.dst >= 0
         aks.push(ins.dst)
-        alloca_ty[ins.dst] = 0
-      elsif op == :load
-        escaped[ins.v0] = true if ins.guarded_access?() && ins.k0 == LLOP_VAL
-        if ins.k0 == LLOP_VAL && alloca_ty[ins.v0] != nil
-          prev = alloca_ty[ins.v0]
-          if prev == 0 || prev == ins.ty
-            alloca_ty[ins.v0] = ins.ty
+        alloca_ty[ins.dst] = 0 if alloca_ty[ins.dst] == nil
+      elsif op == :load || op == :store
+        if op == :store
+          escaped[ins.v0] = 1 if ins.k0 == LLOP_VAL
+          ptr = ins.k1 == LLOP_VAL ? ins.v1 : -1
+        else
+          ptr = ins.k0 == LLOP_VAL ? ins.v0 : -1
+        if ptr >= 0
+          prev = alloca_ty[ptr]
+          if ins.guarded_access?() || (prev != nil && prev != 0 && prev != ins.ty)
+            escaped[ptr] = 1
           else
-            escaped[ins.v0] = true
-      elsif op == :store
-        escaped[ins.v1] = true if ins.guarded_access?() && ins.k1 == LLOP_VAL
-        escaped[ins.v0] = true if ins.k0 == LLOP_VAL && alloca_ty[ins.v0] != nil
-        if ins.k1 == LLOP_VAL && alloca_ty[ins.v1] != nil
-          prev = alloca_ty[ins.v1]
-          if prev == 0 || prev == ins.ty
-            alloca_ty[ins.v1] = ins.ty
-          else
-            escaped[ins.v1] = true
+            alloca_ty[ptr] = ins.ty
       else
-        escaped[ins.v0] = true if ins.k0 == LLOP_VAL && alloca_ty[ins.v0] != nil
-        escaped[ins.v1] = true if ins.k1 == LLOP_VAL && alloca_ty[ins.v1] != nil
-        escaped[ins.v2] = true if ins.k2 == LLOP_VAL && alloca_ty[ins.v2] != nil
-        if ins.extra != nil
-          if op == :call || op == :intrinsic || op == :call_asm
-            cas = op == :call_asm ? ins.extra[1] : ins.extra
-            ai = 0
-            while ai < cas.size()
-              ca = cas[ai]
-              escaped[ca[2]] = true if ca[1] == LLOP_VAL && alloca_ty[ca[2]] != nil
-              ai += 1
-          elsif op == :gep
-            sts = ins.extra
-            ai = 0
-            while ai < sts.size()
-              st = sts[ai]
-              escaped[st[1]] = true if st[0] == LLOP_VAL && alloca_ty[st[1]] != nil
-              ai += 1
+        ins.add_uses(escaped)
       ii += 1
     bi += 1
 
@@ -1242,55 +1219,94 @@ LL_IPA_SC = i64[4]
   while ki < aks.size()
     aid = aks[ki]
     ty = alloca_ty[aid]
-    if !escaped[aid] && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
+    if escaped[aid] == 0 && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
       promotable[aid] = true
       pks.push(aid)
     ki += 1
   return nil if pks.size() == 0
 
-  # Track surviving loads while forwarding within each block.
-  has_load = Array.new(nv, false)
+  # Collect block inputs and outputs while forwarding local values.
+  # A slot needs at most one incoming load and its last outgoing store
+  # per block. Both lists are flat pairs [block, value, ...]. Defer
+  # rewriting operands until all the cross-block values are known.
+  nb = fn_ir.blocks.size()
+  ld_lists = Array.new(nv, nil)
+  st_lists = Array.new(nv, nil)
   subst = {}
   bi = 0
-  while bi < fn_ir.blocks.size()
+  while bi < nb
     blk = fn_ir.blocks[bi]
-    cur_mem = {}
-    kept = []
+    kept = nil
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
+      drop = false
       if ins.op == :store && ins.k1 == LLOP_VAL && promotable[ins.v1]
-        r_val = ll_resolve_val_subst(subst, ins.k0, ins.v0)
-        ins.k0 = r_val[0]; ins.v0 = r_val[1]
-        cur_mem[ins.v1] = r_val
-        kept.push(ins)
-      elsif ins.op == :load && ins.k0 == LLOP_VAL && promotable[ins.v0]
-        known = cur_mem[ins.v0]
-        if known != nil
-          subst[ins.dst] = known
+        aid = ins.v1
+        last = st_lists[aid]
+        value = [ins.k0, ins.v0]
+        if last == nil
+          st_lists[aid] = [bi, value]
+        elsif last[last.size() - 2] == bi
+          last[last.size() - 1] = value
         else
-          has_load[ins.v0] = true
-          cur_mem[ins.v0] = [LLOP_VAL, ins.dst]
-          kept.push(ins)
-      else
+          last.push(bi)
+          last.push(value)
+        drop = nb > 1
+      elsif ins.op == :load && ins.k0 == LLOP_VAL && promotable[ins.v0]
+        aid = ins.v0
+        st = st_lists[aid]
+        ld = ld_lists[aid]
+        drop = true
+        if st != nil && st[st.size() - 2] == bi
+          subst[ins.dst] = st[st.size() - 1]
+        elsif ld != nil && ld[ld.size() - 2] == bi
+          subst[ins.dst] = [LLOP_VAL, ld[ld.size() - 1]]
+        else
+          if ld == nil
+            ld_lists[aid] = [bi, ins.dst]
+          else
+            ld.push(bi)
+            ld.push(ins.dst)
+          drop = nb > 1
+      elsif ins.op == :alloca && promotable[ins.dst]
+        drop = nb > 1
+      if drop
+        if kept == nil
+          kept = []
+          ki = 0
+          while ki < ii
+            kept.push(blk.insts[ki])
+            ki += 1
+      elsif kept != nil
         kept.push(ins)
       ii += 1
-    blk.insts = kept
+    blk.insts = kept if kept != nil
     bi += 1
 
-  ll_apply_subst_to_func(fn_ir, subst)
+  # A single block has no predecessors. As before, keep any slot
+  # loaded before its first store, along with that load and its stores.
+  if nb == 1
+    kept = []
+    fn_ir.blocks[0].insts.each ->(ins)
+      if ins.op == :alloca && promotable[ins.dst] && ld_lists[ins.dst] == nil
+        next
+      if ins.op == :store && ins.k1 == LLOP_VAL && promotable[ins.v1] && ld_lists[ins.v1] == nil
+        next
+      kept.push(ins)
+    fn_ir.blocks[0].insts = kept
 
-  # Only slots with a surviving load need SSA construction.
   rem_allocas = []
   ki = 0
   while ki < pks.size()
     aid = pks[ki]
-    rem_allocas.push(aid) if has_load[aid] == true && alloca_ty[aid] != 0
+    rem_allocas.push(aid) if ld_lists[aid] != nil
     ki += 1
+  if pks.size() == aks.size() && (nb > 1 || rem_allocas.size() == 0)
+    fn_ir.alloca_bytes = 0
 
   # Promote remaining scalar slots to SSA across blocks (Braun et al., CC 2013).
-  if rem_allocas.size() > 0 && fn_ir.blocks.size() > 1
-    nb = fn_ir.blocks.size()
+  if rem_allocas.size() > 0 && nb > 1
     reach = Array.new(nb, false)
     reach[0] = true
     wl = [0]
@@ -1343,55 +1359,8 @@ LL_IPA_SC = i64[4]
               ci += 1
       bi += 1
 
-    # One scan of the reachable blocks records, for every remaining alloca, the last load and the last
-    # store in each block (flat `[bid, value, bid, value, ...]` lists in block order). Promoting an
-    # alloca below only adds PHIs, never changes an instruction, so this equals a rescan per alloca.
     n_rem = rem_allocas.size()
-    rem_idx = Array.new(nv, nil)
-    ri = 0
-    while ri < n_rem
-      rem_idx[rem_allocas[ri]] = ri
-      ri += 1
-    ld_lists = Array.new(n_rem, nil)
-    st_lists = Array.new(n_rem, nil)
-    bi = 0
-    while bi < nb
-      if reach[bi]
-        blk = fn_ir.blocks[bi]
-        ii = 0
-        while ii < blk.insts.size()
-          ins = blk.insts[ii]
-          op = ins.op
-          if op == :load
-            if ins.k0 == LLOP_VAL
-              rx = rem_idx[ins.v0]
-              if rx != nil
-                lst = ld_lists[rx]
-                if lst == nil
-                  ld_lists[rx] = [bi, ins.dst]
-                elsif lst[lst.size() - 2] == bi
-                  lst[lst.size() - 1] = ins.dst
-                else
-                  lst.push(bi)
-                  lst.push(ins.dst)
-          elsif op == :store
-            if ins.k1 == LLOP_VAL
-              rx = rem_idx[ins.v1]
-              if rx != nil
-                lst = st_lists[rx]
-                if lst == nil
-                  st_lists[rx] = [bi, [ins.k0, ins.v0]]
-                elsif lst[lst.size() - 2] == bi
-                  lst[lst.size() - 1] = [ins.k0, ins.v0]
-                else
-                  lst.push(bi)
-                  lst.push([ins.k0, ins.v0])
-          ii += 1
-      bi += 1
-
-    subst2 = {}
-    # Reuse the two block-indexed tables across slots. Store lists already
-    # identify the entries to reset. The resolver records its own writes.
+    dom = nil
     last_store = Array.new(nb, nil)
     entry_memo = Array.new(nb, nil)
     touched = []
@@ -1399,7 +1368,31 @@ LL_IPA_SC = i64[4]
     while ri < n_rem
       aid = rem_allocas[ri]
       aty = alloca_ty[aid]
-      lst = st_lists[ri]
+      lst = st_lists[aid]
+      # One writing block suffices when it strictly dominates every
+      # incoming read. A read in that block itself precedes the store,
+      # so it must use the normal predecessor/PHI resolver.
+      if lst != nil && lst.size() == 2
+        writer = lst[0]
+        loads = ld_lists[aid]
+        direct = reach[writer]
+        li = 0
+        while direct && li < loads.size()
+          reader = loads[li]
+          li += 2
+          next if !reach[reader]
+          if reader == writer
+            direct = false
+          elsif writer != 0
+            dom = ll_dom_tree_intervals(fn_ir, preds) if dom == nil
+            direct = dom[0][writer] < dom[0][reader] && dom[1][reader] < dom[1][writer]
+        if direct
+          li = 0
+          while li < loads.size()
+            subst[loads[li + 1]] = lst[1] if reach[loads[li]]
+            li += 2
+          ri += 1
+          next
       if lst != nil
         li = 0
         while li < lst.size()
@@ -1408,13 +1401,13 @@ LL_IPA_SC = i64[4]
 
       created_phis = []
 
-      lst = ld_lists[ri]
+      lst = ld_lists[aid]
       if lst != nil
         li = 0
         while li < lst.size()
           ld_dst = lst[li + 1]
-          if ld_dst >= 0
-            subst2[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, lst[li])
+          if ld_dst >= 0 && reach[lst[li]]
+            subst[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, lst[li])
           li += 2
 
       qi = 0
@@ -1433,38 +1426,16 @@ LL_IPA_SC = i64[4]
 
       while touched.size() > 0
         entry_memo[touched.pop()] = nil
-      lst = st_lists[ri]
+      lst = st_lists[aid]
       if lst != nil
         li = 0
         while li < lst.size()
           last_store[lst[li]] = nil
           li += 2
-      has_load[aid] = false
       ri += 1
 
-    ll_apply_subst_to_func(fn_ir, subst2)
-    ll_remove_trivial_phis(fn_ir)
-
-  any_alloca_left = false
-  bi = 0
-  while bi < fn_ir.blocks.size()
-    blk = fn_ir.blocks[bi]
-    kept = []
-    ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
-      drop = false
-      if ins.op == :alloca && promotable[ins.dst] && !has_load[ins.dst]
-        drop = true
-      elsif (ins.op == :store && ins.k1 == LLOP_VAL && promotable[ins.v1] && !has_load[ins.v1]) || (ins.op == :load && ins.k0 == LLOP_VAL && promotable[ins.v0] && !has_load[ins.v0])
-        drop = true
-      if !drop
-        any_alloca_left = true if ins.op == :alloca
-        kept.push(ins)
-      ii += 1
-    blk.insts = kept
-    bi += 1
-  fn_ir.alloca_bytes = 0 if !any_alloca_left
+  ll_apply_subst_to_func(fn_ir, subst)
+  ll_remove_trivial_phis(fn_ir) if rem_allocas.size() > 0 && nb > 1
   nil
 
 # ---- Pass 3: Constant Folding, Copy Propagation, `i128` Pack/Unpack & `--fast` FP ----
@@ -2721,6 +2692,7 @@ LL_IPA_SC = i64[4]
   dtin = dom_iv[0]
   dtout = dom_iv[1]
   loops = []
+  in_l = Array.new(nb, false)
   hdrs = back_edges.keys
   hdi = 0
   while hdi < hdrs.size()
@@ -2734,7 +2706,6 @@ LL_IPA_SC = i64[4]
       dom_ok = false if lt != hdr && !(dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
       li0 += 1
     next if !dom_ok
-    in_l = Array.new(nb, false)
     in_l[hdr] = true
     lcnt = 1
     lwl = []
@@ -2760,7 +2731,13 @@ LL_IPA_SC = i64[4]
           in_l[pb] = true; lcnt += 1; lwl.push(pb)
         pi0 += 1
       break if bad_loop
-    loops.push([lcnt, hdr, in_l]) if !bad_loop
+    # The reverse walk closed every member except the header over its
+    # predecessors. Reaching entry would already have rejected the loop.
+    # Store only the members and reuse a single membership bitmap.
+    lwl.push(hdr)
+    lwl.each ->(member)
+      in_l[member] = false
+    loops.push([lcnt, hdr, lwl.sort()]) if !bad_loop
 
   # Sort loops ascending by size (`lcnt`) so innermost loops hoist first
   li_s = 0
@@ -2772,10 +2749,15 @@ LL_IPA_SC = i64[4]
       lj_s += 1
     li_s += 1
 
+  members = []
   li = 0
   while li < loops.size()
     hdr = loops[li][1]
-    in_l = loops[li][2]
+    members.each ->(member)
+      in_l[member] = false
+    members = loops[li][2]
+    members.each ->(member)
+      in_l[member] = true
     li += 1
 
     # Verify `hdr` has a unique external predecessor `pre` ending in `:br hdr`, and no other external entry into `in_l`!
@@ -2792,21 +2774,6 @@ LL_IPA_SC = i64[4]
     pre_term = pre_blk.insts[pre_blk.insts.size() - 1]
     next if pre_term.op != :br || pre_term.v0 != hdr
 
-    # Verify every other block in `in_l` has NO predecessor outside `in_l`
-    single_entry = true
-    lb_chk = 0
-    while lb_chk < nb && single_entry
-      if in_l[lb_chk] && lb_chk != hdr
-        cps = preds[lb_chk]
-        cpi = 0
-        while cpi < cps.size()
-          if !in_l[cps[cpi]]
-            single_entry = false
-            break
-          cpi += 1
-      lb_chk += 1
-    next if !single_entry
-
     n_params = fn_ir.n_params
     arr_vals = {}
     adi = 0
@@ -2815,28 +2782,28 @@ LL_IPA_SC = i64[4]
       adi += 2
 
     if arr_vals.size() > 0
-      lb = 0
-      while lb < nb
+      mi = 0
+      while mi < members.size()
+        lb = members[mi]
+        mi += 1
         break if arr_vals.size() == 0
-        if in_l[lb]
-          lblk = fn_ir.blocks[lb]
-          lii = 0
-          while lii < lblk.insts.size()
-            lins = lblk.insts[lii]
-            # An array header can be published by another thread. Do not
-            # move its read before an acquire or a synchronization barrier.
-            if lins.ordering == :acquire || lins.ordering == :seq_cst || lins.op == :fence || lins.op == :atomicrmw || lins.op == :cmpxchg
-              arr_vals = {}
-              break
-            if lins.op == :call || lins.op == :call_asm
-              cargs = lins.op == :call ? lins.extra : lins.extra[1]
-              if cargs != nil
-                cai = 0
-                while cai < cargs.size()
-                  arr_vals.delete(cargs[cai][2]) if cargs[cai][1] == LLOP_VAL && arr_vals[cargs[cai][2]] != nil
-                  cai += 1
-            lii += 1
-        lb += 1
+        lblk = fn_ir.blocks[lb]
+        lii = 0
+        while lii < lblk.insts.size()
+          lins = lblk.insts[lii]
+          # An array header can be published by another thread. Do not
+          # move its read before an acquire or a synchronization barrier.
+          if lins.ordering == :acquire || lins.ordering == :seq_cst || lins.op == :fence || lins.op == :atomicrmw || lins.op == :cmpxchg
+            arr_vals = {}
+            break
+          if lins.op == :call || lins.op == :call_asm
+            cargs = lins.op == :call ? lins.extra : lins.extra[1]
+            if cargs != nil
+              cai = 0
+              while cai < cargs.size()
+                arr_vals.delete(cargs[cai][2]) if cargs[cai][1] == LLOP_VAL && arr_vals[cargs[cai][2]] != nil
+                cai += 1
+          lii += 1
 
     arr_ptrs = {}
     arr_hdr_geps = {}
@@ -2846,30 +2813,39 @@ LL_IPA_SC = i64[4]
     while lpass < 2
       lpass += 1
       any_h = false
-      lb = 0
-      while lb < nb
-        if in_l[lb]
-          lblk = fn_ir.blocks[lb]
-          kept = []
-          lii = 0
-          while lii < lblk.insts.size()
-            ins = lblk.insts[lii]
-            op = ins.op
-            safe_op = (op == :gep || op == :icmp || op == :select || op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr || op == :zext || op == :sext || op == :trunc) && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64
-            can_hoist_load = (op == :load && !ins.guarded_access?() && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
-            if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
-              def_blk[ins.dst] = pre
-              if op == :and && ins.k0 == LLOP_VAL && arr_vals[ins.v0] == true && ins.k1 == LLOP_IMM && ins.v1 == 140737488355312
-                arr_ptrs[ins.dst] = true
-              elsif op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && arr_ptrs[ins.v0] == true && (ins.v1 == 4 || ins.v1 == 16)
-                arr_hdr_geps[ins.dst] = true
-              hoisted.push(ins)
-              any_h = true
-            else
-              kept.push(ins)
-            lii += 1
-          lblk.insts = kept
-        lb += 1
+      mi = 0
+      while mi < members.size()
+        lb = members[mi]
+        mi += 1
+        lblk = fn_ir.blocks[lb]
+        kept = nil
+        lii = 0
+        while lii < lblk.insts.size()
+          ins = lblk.insts[lii]
+          op = ins.op
+          safe_op = (op == :gep || op == :icmp || op == :select || op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr || op == :zext || op == :sext || op == :trunc) && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64
+          # Reinterpreting a scalar payload does not round, trap or read memory.
+          if op == :bitcast && (ins.ty == LLTY_F64 || ins.ty == LLTY_F32)
+            safe_op = true
+          can_hoist_load = (op == :load && !ins.guarded_access?() && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
+          if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+            def_blk[ins.dst] = pre
+            if op == :and && ins.k0 == LLOP_VAL && arr_vals[ins.v0] == true && ins.k1 == LLOP_IMM && ins.v1 == 140737488355312
+              arr_ptrs[ins.dst] = true
+            elsif op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && arr_ptrs[ins.v0] == true && (ins.v1 == 4 || ins.v1 == 16)
+              arr_hdr_geps[ins.dst] = true
+            if kept == nil
+              kept = []
+              ki = 0
+              while ki < lii
+                kept.push(lblk.insts[ki])
+                ki += 1
+            hoisted.push(ins)
+            any_h = true
+          elsif kept != nil
+            kept.push(ins)
+          lii += 1
+        lblk.insts = kept if kept != nil
       break if !any_h
 
     if hoisted.size() > 0
@@ -3120,6 +3096,43 @@ LL_IPA_SC = i64[4]
     fn_cb.call()
   nil
 
+# Track the scalar FP memory uses of a pointer while walking the block
+# backwards. If a mixed or escaping use exists, keep its address intact.
+-> ll_note_fp_access(refs, id, mem)
+  refs = {} if refs == nil
+  list = refs[id]
+  if list == nil
+    refs[id] = [mem]
+  else
+    list.push(mem)
+  refs
+
+# Peel constant GEPs from the leaves inwards. The signed displacement
+# fits both ARM64 unscaled accesses and x86-64 base-relative accesses.
+# Bound the work for long chains with many consumers.
+-> ll_fold_fp_offset?(gep, refs, uses)
+  list = refs[gep.dst]
+  n = list.size()
+  return false if n != uses[gep.dst] || n > 12
+  j = 0
+  while j < n
+    delta = list[j].v2 + gep.v1
+    return false if delta < -256 || delta > 255
+    j += 1
+  j = 0
+  while j < n
+    mem = list[j]
+    if mem.op == :load
+      mem.v0 = gep.v0
+    else
+      mem.v1 = gep.v0
+    mem.k2 = LLOP_IMM
+    mem.v2 += gep.v1
+    ll_note_fp_access(refs, gep.v0, mem)
+    j += 1
+  uses[gep.v0] = uses[gep.v0] + n - 1
+  true
+
 # A typed array may be read as an integer and immediately reinterpreted
 # as floating point. Keep the memory operation in place and remove only
 # the single-use bitcast. Match stores backwards so intervening address
@@ -3129,37 +3142,20 @@ LL_IPA_SC = i64[4]
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     stores = nil
-    writes = nil
-    reads = nil
+    has_offset = false
+    has_fp = false
     dropped = nil
     i = insts.size() - 1
     while i >= 0
       ins = insts[i]
-      # Fold a shared address into both memory operands before allocating
-      # registers. The base stays live until the write. v2 is the byte
-      # displacement on a scalar FP load/store (zero on ordinary accesses).
-      if writes != nil && ins.op == :load && ins.k0 == LLOP_VAL && writes[ins.v0] != nil && !ins.guarded_access?()
-        reads = {} if reads == nil
-        reads[ins.v0] = ins
-      if reads != nil && ins.op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && ins.v1 >= -256 && ins.v1 <= 255
-        load = reads[ins.dst]
-        store = writes[ins.dst]
-        if load != nil && load.ty == store.ty
-          uses = ll_count_uses(fn_ir) if uses == nil
-          if uses[ins.dst] == 2
-            load.v0 = ins.v0
-            store.v1 = ins.v0
-            load.k2 = LLOP_IMM; load.v2 = ins.v1
-            store.k2 = LLOP_IMM; store.v2 = ins.v1
-            dropped = {} if dropped == nil
-            dropped[i] = true
-      if ins.op == :store && !ins.guarded_access?()
-        if ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32)
+      if ins.op == :gep && ins.extra == nil
+        has_offset = true
+      elsif ins.op == :store || ins.op == :load
+        if ins.ty == LLTY_F64 || ins.ty == LLTY_F32
+          has_fp = true
+        elsif ins.op == :store && ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32) && !ins.guarded_access?()
           stores = {} if stores == nil
           stores[ins.v0] = ins
-        elsif ins.k1 == LLOP_VAL && (ins.ty == LLTY_F64 || ins.ty == LLTY_F32)
-          writes = {} if writes == nil
-          writes[ins.v1] = ins
       elsif ins.op == :bitcast && ins.k0 == LLOP_VAL
         changed = false
         if i > 0 && ((ins.ty == LLTY_F64 && ins.ty2 == LLTY_I64) || (ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32))
@@ -3177,14 +3173,31 @@ LL_IPA_SC = i64[4]
             if uses[ins.dst] == 1
               store.ty = ins.ty2
               store.v0 = ins.v0
-              if store.k1 == LLOP_VAL
-                writes = {} if writes == nil
-                writes[store.v1] = store
               changed = true
         if changed
+          has_fp = true
           dropped = {} if dropped == nil
           dropped[i] = true
       i -= 1
+    # An address can occur between a bitcast and its store. Finish
+    # normalizing the types before considering the address chain.
+    if has_offset && has_fp
+      refs = nil
+      i = insts.size() - 1
+      while i >= 0
+        ins = insts[i]
+        if ins.op == :load || ins.op == :store
+          if (ins.ty == LLTY_F64 || ins.ty == LLTY_F32) && !ins.guarded_access?()
+            if ins.op == :load && ins.k0 == LLOP_VAL
+              refs = ll_note_fp_access(refs, ins.v0, ins)
+            elsif ins.op == :store && ins.k1 == LLOP_VAL
+              refs = ll_note_fp_access(refs, ins.v1, ins)
+        elsif refs != nil && ins.op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && ins.v1 >= -256 && ins.v1 <= 255 && refs[ins.dst] != nil
+          uses = ll_count_uses(fn_ir) if uses == nil
+          if ll_fold_fp_offset?(ins, refs, uses)
+            dropped = {} if dropped == nil
+            dropped[i] = true
+        i -= 1
     if dropped != nil
       kept = []
       i = 0
@@ -3193,6 +3206,115 @@ LL_IPA_SC = i64[4]
         i += 1
       blk.insts = kept
   nil
+
+# A backward edge in block order alone need not be a loop (inlining
+# changes layout). Only duplicate a test reachable from its own successor.
+-> ll_guard_in_cycle?(blocks, start)
+  queue = [start]
+  seen = Array.new(blocks.size(), false)
+  pos = 0
+  while pos < queue.size()
+    insts = blocks[queue[pos]].insts
+    pos += 1
+    term = insts[insts.size() - 1]
+    i = 0
+    next_id = term.succ_at(i)
+    while next_id >= 0
+      return true if next_id == start
+      if !seen[next_id]
+        seen[next_id] = true
+        queue.push(next_id)
+      i += 1
+      next_id = term.succ_at(i)
+  false
+
+# Unswitch one repeated predicate in a small loop nest. Copy the region
+# down to its returns, including exits, so there are no new live-out
+# PHIs. Never duplicate the entry or its effects.
+-> ll_unswitch_entry_guard(fn_ir)
+  blocks = fn_ir.blocks
+  n = blocks.size()
+  return false if n < 5 || n > 32 || fn_ir.has_returns_twice || fn_ir.n_vals > 1024
+  entry = blocks[0].insts
+  jump = entry[entry.size() - 1]
+  return false if jump.op != :br || jump.v0 == 0
+  count = 0
+  hits = nil
+  guard = -1
+  bi = 1
+  while bi < n
+    insts = blocks[bi].insts
+    count += insts.size() + blocks[bi].phis.size()
+    return false if count > 192
+    term = insts[insts.size() - 1]
+    if guard < 0 && term.op == :cond_br && term.k0 == LLOP_VAL
+      hits = {} if hits == nil
+      prev = hits[term.v0]
+      if prev != nil
+        # Accept a parameter or a comparison already available at entry.
+        # No computations, especially loads, are speculated on zero trips.
+        available = term.v0 < fn_ir.n_params
+        entry.each ->(ins)
+          available = true if ins.dst == term.v0 && ins.op == :icmp
+        if available && (ll_guard_in_cycle?(blocks, prev) || ll_guard_in_cycle?(blocks, bi))
+          guard = term.v0
+      else
+        hits[term.v0] = bi
+    bi += 1
+  return false if guard < 0
+
+  # The two versions are mutually exclusive. Entry definitions and
+  # parameters dominate both. Every other definition gets a fresh ID.
+  bi = 1
+  while bi < n
+    insts = blocks[bi].insts
+    term = insts[insts.size() - 1]
+    si = 0
+    while term.succ_at(si) >= 0
+      return false if term.succ_at(si) == 0
+      si += 1
+    ii = 0
+    while ii < insts.size()
+      op = insts[ii].op
+      return false if op == :call_asm || op == :alloca
+      ii += 1
+    bi += 1
+  ids = [0]
+  values = Array.new(fn_ir.n_vals, nil)
+  bi = 1
+  while bi < n
+    ids.push(fn_ir.alloc_anon_block())
+    blk = blocks[bi]
+    blk.phis.each ->(ph)
+      values[ph.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ph.dst])
+    blk.insts.each ->(ins)
+      values[ins.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ins.dst]) if ins.dst >= 0
+    bi += 1
+  maps = [[], values, ids]
+  bi = 1
+  while bi < n
+    orig = blocks[bi]
+    copy = blocks[ids[bi]]
+    orig.phis.each ->(ph)
+      copy.phis.push(ph.clone().remap_for_inline(maps, 0))
+    orig.insts.each ->(ins)
+      dup = ins.clone().remap_for_inline(maps, 0)
+      if ins.op == :cond_br && ins.k0 == LLOP_VAL && ins.v0 == guard
+        ins.k0 = LLOP_IMM; ins.v0 = 1
+        dup.k0 = LLOP_IMM; dup.v0 = 0
+      copy.insts.push(dup)
+    bi += 1
+  choice = LLInst.new(:cond_br, -1, LLTY_I1)
+  choice.k0 = LLOP_VAL; choice.v0 = guard
+  choice.v1 = jump.v0; choice.v2 = ids[jump.v0]
+  entry[entry.size() - 1] = choice
+  # Prune dead edges and their PHI inputs before merging the newly
+  # linear paths and forwarding loads across the former joins.
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_gvn(fn_ir, true)
+  ll_pass_dce(fn_ir)
+  true
 
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
@@ -3221,7 +3343,9 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "jump-threading", ->() ll_pass_jump_threading(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("sroa") && minfo != nil
     ll_run_pass_timed(fn_ir, cfg, "obj-sroa", ->() ll_pass_obj_sroa(fn_ir, minfo))
-  if cfg.pass_enabled?("gvn")
+  # At -O3 the later GVN sees the simplified CFG and can also forward
+  # across edges. Avoid a third full numbering pass over the same IR.
+  if cfg.opt_level < 3 && cfg.pass_enabled?("gvn")
     ll_run_pass_timed(fn_ir, cfg, "gvn", ->() ll_pass_gvn(fn_ir))
   if cfg.pass_enabled?("licm")
     ll_run_pass_timed(fn_ir, cfg, "licm", ->() ll_pass_licm(fn_ir, minfo))
@@ -3238,6 +3362,8 @@ LL_IPA_SC = i64[4]
       ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
+      if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
+        ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))

@@ -1158,6 +1158,36 @@ use ./par
     a.bind(l_dn)
     nil
 
+  # Fold a single-use scalar load followed by sext into one signed
+  # load. Addressing can be direct, scaled constant or scaled register.
+  -> emit_signed_load?(load, insts, pos, base, offset, index, stride)
+    return false if pos >= insts.size() || load.op != :load || load.guarded_access?()
+    ext = insts[pos]
+    return false if ext.op != :sext || ext.k0 != LLOP_VAL || ext.v0 != load.dst || ext.ty != LLTY_I64
+    return false if ext.ty2 != load.ty || @fn_ir.val_uses[load.dst] != 1
+    ty = load.ty
+    return false if ty != LLTY_I8 && ty != LLTY_I16 && ty != LLTY_I32
+    size = ty == LLTY_I8 ? 1 : (ty == LLTY_I16 ? 2 : 4)
+    rd = dst_reg64(ext.dst, R_X9)
+    if index >= 0
+      return false if size != stride
+      if size == 4
+        @a.ldrsw_idx(rd, base, index)
+      elsif size == 2
+        @a.ldrsh_x_idx(rd, base, index)
+      else
+        @a.ldrsb_x_idx(rd, base, index)
+    else
+      return false if offset < 0 || (offset & (size - 1)) != 0 || offset >= (4096 * size)
+      if size == 4
+        @a.ldrsw(rd, base, offset)
+      elsif size == 2
+        @a.ldrsh_x(rd, base, offset)
+      else
+        @a.ldrsb_x(rd, base, offset)
+    commit_dst64(ext.dst, rd)
+    true
+
   -> emit_block(bid, blk)
     a = @a
     flag_idx = -1
@@ -1198,6 +1228,9 @@ use ./par
       elsif op == :load
         rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
         ty = ins.ty
+        if @do_peephole && (ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8) && emit_signed_load?(ins, insts, ii, rbase, 0, -1, 0)
+          ii += 1
+          next
         if ins.ordering == :acquire || ins.ordering == :seq_cst
           a.ldar(R_X9, rbase, ll_atomic_bits(ty))
           if ty == LLTY_F32 || ty == LLTY_F64
@@ -1299,8 +1332,13 @@ use ./par
         if @do_peephole && ins.k0 != LLOP_SYM && gep_is_const && gep_off >= 0 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
           nxt = insts[ii]
           goff = gep_off
-          if nxt.op == :load && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
+          if nxt.op == :load && nxt.v2 == 0 && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
             lty = nxt.ty
+            if ii + 1 < n && insts[ii + 1].op == :sext
+              rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
+              if emit_signed_load?(nxt, insts, ii + 1, rbase, goff, -1, 0)
+                ii += 2
+                next
             if (lty == LLTY_I64 || lty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
               rd = dst_reg64(nxt.dst, R_X9)
@@ -1332,7 +1370,7 @@ use ./par
               a.ldr_d(rd, rbase, goff)
               store_val_f64(nxt.dst, rd)
               ii += 1; folded_gep = true
-          elsif nxt.op == :store && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
+          elsif nxt.op == :store && nxt.v2 == 0 && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
             sty = nxt.ty
             if (sty == LLTY_I64 || sty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
@@ -1380,7 +1418,10 @@ use ./par
             sh_s = stride == 1 ? 0 : (stride == 2 ? 1 : (stride == 4 ? 2 : 3))
             if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
               mem = insts[ii]
-              if ((mem.ty == LLTY_F64 && stride == 8) || (mem.ty == LLTY_F32 && stride == 4)) && !mem.guarded_access?()
+              if mem.k0 == LLOP_VAL && mem.v0 == ins.dst && emit_signed_load?(mem, insts, ii + 1, rbase, 0, ridx, stride)
+                ii += 2
+                next
+              if mem.v2 == 0 && ((mem.ty == LLTY_F64 && stride == 8) || (mem.ty == LLTY_F32 && stride == 4)) && !mem.guarded_access?()
                 if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst
                   fd = dst_reg_fp(mem.dst)
                   mem.ty == LLTY_F64 ? a.ldr_d_idx(fd, rbase, ridx) : a.ldr_s_idx(fd, rbase, ridx)
@@ -2040,22 +2081,16 @@ use ./par
         r0 = reg_op64(R_X9, ins.k0, ins.v0, LLTY_I64)
         commit_dst64(ins.dst, r0)
       elsif op == :bitcast
-        if ins.ty == LLTY_F64 && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_PTR)
-          load_op64(R_X9, ins.k0, ins.v0, LLTY_I64)
-          a.fmov_d_x(R_D0, R_X9)
-          store_val_f64(ins.dst, R_D0)
-        elsif (ins.ty == LLTY_I64 || ins.ty == LLTY_PTR) && ins.ty2 == LLTY_F64
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          a.fmov_x_d(R_X9, R_D0)
-          store_val64(ins.dst, R_X9)
-        elsif ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32
-          load_op64(R_X9, ins.k0, ins.v0, LLTY_I32)
-          a.fmov_s_w(R_D0, R_X9)
-          store_val_f64(ins.dst, R_D0)
-        elsif ins.ty == LLTY_I32 && ins.ty2 == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          a.fmov_w_s(R_X9, R_D0)
-          store_val64(ins.dst, R_X9)
+        if (ins.ty == LLTY_F64 && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_PTR)) || (ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32)
+          r0 = reg_op_raw(R_X9, ins.k0, ins.v0)
+          rd = dst_reg_fp(ins.dst)
+          ins.ty == LLTY_F64 ? a.fmov_d_x(rd, r0) : a.fmov_s_w(rd, r0)
+          store_val_f64(ins.dst, rd)
+        elsif ((ins.ty == LLTY_I64 || ins.ty == LLTY_PTR) && ins.ty2 == LLTY_F64) || (ins.ty == LLTY_I32 && ins.ty2 == LLTY_F32)
+          r0 = reg_op_fp(R_D0, ins.k0, ins.v0, ins.ty2)
+          rd = dst_reg64(ins.dst, R_X9)
+          ins.ty2 == LLTY_F64 ? a.fmov_x_d(rd, r0) : a.fmov_w_s(rd, r0)
+          commit_dst64(ins.dst, rd)
         elsif ins.ty == LLTY_F16 && ins.ty2 == LLTY_I16
           load_op64(R_X9, ins.k0, ins.v0, LLTY_I16)
           a.uxth_x(R_X9, R_X9)

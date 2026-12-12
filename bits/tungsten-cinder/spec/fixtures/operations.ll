@@ -445,3 +445,65 @@ entry:
   store double %z1, ptr %q, align 1
   ret void
 }
+
+; A repeated loop-invariant choice and two pairs of chained FP addresses.
+define i64 @guarded_sum(ptr %src, i64 %n, i64 %mode) {
+entry:
+  %flag = icmp slt i64 %mode, 0
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %sum = phi i64 [ 17, %entry ], [ %out, %latch ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr i64, ptr %src, i64 %i
+  %v = load i64, ptr %p, align 8
+  br i1 %flag, label %add, label %sub
+add:
+  %a = add i64 %sum, %v
+  br label %join
+sub:
+  %s = sub i64 %sum, %v
+  br label %join
+join:
+  %m = phi i64 [ %a, %add ], [ %s, %sub ]
+  br i1 %flag, label %left, label %right
+left:
+  %l = xor i64 %m, 123
+  br label %latch
+right:
+  %r = mul i64 %m, 3
+  br label %latch
+latch:
+  %out = phi i64 [ %l, %left ], [ %r, %right ]
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %sum
+}
+
+define void @adjacent(ptr %base) {
+entry:
+  %a = getelementptr i8, ptr %base, i64 24
+  %b = getelementptr i8, ptr %a, i64 -24
+  %x = load double, ptr %b, align 1
+  %y = load double, ptr %a, align 1
+  %lo = fsub double %x, %y
+  store double %lo, ptr %b, align 1
+  %c = getelementptr i8, ptr %a, i64 8
+  %d = getelementptr i8, ptr %c, i64 -24
+  %z = load double, ptr %d, align 1
+  %w = load double, ptr %c, align 1
+  %hi = fsub double %z, %w
+  store double %hi, ptr %d, align 1
+  ret void
+}
+
+define i64 @signed_at(ptr %base, i64 %i) {
+entry:
+  %p = getelementptr i32, ptr %base, i64 %i
+  %v = load i32, ptr %p, align 1
+  %out = sext i32 %v to i64
+  ret i64 %out
+}

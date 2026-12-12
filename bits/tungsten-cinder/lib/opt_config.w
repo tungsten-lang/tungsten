@@ -37,6 +37,7 @@ CINDER_CANON_PASS_MEMO = {}
   return "strength-reduce" if s == "strength-reduce" || s == "strength-reduction" || s == "div-magic"
   return "carry-chains"    if s == "carry-chains" || s == "carry"
   return "simd"            if s == "simd" || s == "vectorize" || s == "tree-vectorize" || s == "loop-vectorize"
+  return "unswitch-loops"  if s == "unswitch-loops" || s == "loop-unswitch"
   return "unroll-loops"    if s == "unroll-loops" || s == "unroll"
   return "dce"             if s == "dce" || s == "adce" || s == "dead-code-elim"
   return "peephole"        if s == "peephole" || s == "instcombine"
@@ -62,6 +63,7 @@ CINDER_ALL_PASSES = [
   "carry-chains",
   "simd",
   "unroll-loops",
+  "unswitch-loops",
   "dce",
   "lto-dce",
   "peephole",
@@ -198,7 +200,7 @@ cinder_fill_canon_pass_memo()
       return false
     # -O2 defaults: full second-pass optimizer (inlining, GVN, LICM, SIMD, magic div, carry loops)
     if @opt_level == 2
-      return false if cn == "unroll-loops"
+      return false if cn == "unroll-loops" || cn == "unswitch-loops"
       return (!@debug && !@frame_pointers) if cn == "leaf-frame-elim"
       return true
     # -O3 defaults: all passes including aggressive inlining and loop unrolling

@@ -1,6 +1,6 @@
 # Pack two adjacent scalar updates into one NEON operation. Each lane
-# starts with a load, contains one to three FP instructions and ends
-# with a store. All intermediate results must be private to that lane.
+# starts with one or two loads, computes in FP and ends with a store.
+# All intermediate results must be private to that lane.
 # The matcher runs after allocation. External inputs are live at entry
 # and the replacement writes only scratch registers and the output.
 use ./ll_opt
@@ -39,15 +39,17 @@ use ./a64
     [k, x, y]
 
   -> match?
-    # Find the first write. Stop at any intervening memory operation,
-    # control transfer or instruction without a lane-wise lowering.
+    # Allow one additional load before arithmetic. Reject intervening
+    # calls, control transfers and instructions with no packed lowering.
     @width = 1
     while @width <= 4
       return false if @start + 2 * (@width + 1) > @insts.size()
       ins = @insts[@start + @width]
       break if ins.op == :store
       return false if ins.ty != LLTY_F64
-      if ins.op == :intrinsic
+      if ins.op == :load
+        return false if @width != 1
+      elsif ins.op == :intrinsic
         return false if ins.pred != "fmuladd.f64" && ins.pred != "fma.f64"
       elsif ins.op != :fadd && ins.op != :fsub && ins.op != :fmul
         return false
@@ -61,8 +63,8 @@ use ./a64
     last = @insts[mid + @width - 1]
     return false if high.op != :load || last.op != :store
     return false if !adjacent?(@load, high, false) || !adjacent?(@store, last, true)
-    # The only order reversal is the second load crossing the first
-    # store. Reject even a partial overlap or an unknown alias.
+    # Every second-lane load moves above the first store. Even a
+    # partial overlap or an unknown alias prevents this transformation.
     return false if !ll_disjoint_bytes?(@store.v1, @store.v2, 8, high.v0, high.v2, 8)
     return false if @store.k0 != LLOP_VAL || last.k0 != LLOP_VAL
     return false if @store.v0 != @insts[mid - 2].dst || last.v0 != @insts[mid + @width - 2].dst
@@ -72,6 +74,12 @@ use ./a64
       lo = @insts[@start + j]
       hi = @insts[mid + j]
       return false if lo.op != hi.op || hi.ty != LLTY_F64 || @uses[lo.dst] != 1 || @uses[hi.dst] != 1
+      if lo.op == :load
+        return false if !adjacent?(lo, hi, false)
+        return false if !ll_disjoint_bytes?(@store.v1, @store.v2, 8, hi.v0, hi.v2, 8)
+        @ops.push([:load, lo])
+        j += 1
+        next
       z = nil
       if lo.op == :intrinsic
         return false if hi.pred != lo.pred || lo.extra.size() != 3 || hi.extra.size() != 3
@@ -104,6 +112,12 @@ use ./a64
     @a.ldur_q(R_D0, addr, @load.v2)
     @ops.each ->(step)
       op = step[0]
+      if op == :load
+        load = step[1]
+        ptr = @fc.reg_op64(R_X9, LLOP_VAL, load.v0, LLTY_PTR)
+        @a.ldur_q(@regs.size(), ptr, load.v2)
+        @regs.push(@regs.size())
+        next
       x = vector(step[1], R_D5)
       right = step[2]
       scalar = (op == :fmul || op == :intrinsic) && right.size() == 3 && right[1] == right[2]

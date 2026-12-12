@@ -1078,6 +1078,16 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x7C607800 | (rm << 16) | (rn << 5) | ht)
   -> str_h_idx(ht, rn, rm)
     emit(0x7C207800 | (rm << 16) | (rn << 5) | ht)
+  # Sign extend to X registers. The byte/halfword immediate must
+  # already fit the corresponding unsigned scaled 12-bit field.
+  -> ldrsb_x(rt, rn, off)
+    emit(0x39800000 | (off << 10) | (rn << 5) | rt)
+  -> ldrsh_x(rt, rn, off)
+    emit(0x79800000 | ((off >> 1) << 10) | (rn << 5) | rt)
+  -> ldrsb_x_idx(rt, rn, rm)
+    emit(0x38A06800 | (rm << 16) | (rn << 5) | rt)
+  -> ldrsh_x_idx(rt, rn, rm)
+    emit(0x78A07800 | (rm << 16) | (rn << 5) | rt)
   -> ldrsw_idx(rt, rn, rm)
     emit(0xB8A07800 | (rm << 16) | (rn << 5) | rt)
   -> ldr_w_idx(rt, rn, rm)

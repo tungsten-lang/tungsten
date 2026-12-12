@@ -1203,11 +1203,11 @@ use ./par
           commit_dst64(ins.dst, rd)
         elsif ty == LLTY_F64
           rd = dst_reg_fp(ins.dst)
-          a.ldr_d(rd, rbase, 0)
+          a.ldr_d(rd, rbase, ins.v2)
           store_val_f64(ins.dst, rd)
         elsif ty == LLTY_F32
           rd = dst_reg_fp(ins.dst)
-          a.ldr_s(rd, rbase, 0)
+          a.ldr_s(rd, rbase, ins.v2)
           store_val_f64(ins.dst, rd)
         elsif ty == LLTY_F16
           a.ldr_h_fp(R_D0, rbase, 0)
@@ -1249,9 +1249,9 @@ use ./par
           rv = (ins.k0 == LLOP_IMM && ins.v0 == 0) ? R_XZR : reg_op64(R_X9, ins.k0, ins.v0, ty)
           a.strb(rv, rbase, 0)
         elsif ty == LLTY_F64
-          a.str_d(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, 0)
+          a.str_d(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, ins.v2)
         elsif ty == LLTY_F32
-          a.str_s(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, 0)
+          a.str_s(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, ins.v2)
         elsif ty == LLTY_F16
           load_op_f16(R_D0, ins.k0, ins.v0)
           a.str_h_fp(R_D0, rbase, 0)

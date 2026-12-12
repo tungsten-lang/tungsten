@@ -501,10 +501,10 @@ use ./ll_opt
           a.load8_zext(X64_RAX, X64_RCX, 0)
           store_val64(ins.dst, X64_RAX)
         elsif ty == LLTY_F32
-          a.movss_load(X64_XMM0, X64_RCX)
+          a.movss_load(X64_XMM0, X64_RCX, ins.v2)
           store_val_fp(ins.dst, X64_XMM0)
         elsif ty == LLTY_F64
-          a.movsd_load(X64_XMM0, X64_RCX, 0)
+          a.movsd_load(X64_XMM0, X64_RCX, ins.v2)
           store_val_fp(ins.dst, X64_XMM0)
         elsif ty == LLTY_V2I64 && @do_simd
           a.movups_load(X64_XMM0, X64_RCX, 0)
@@ -541,10 +541,10 @@ use ./ll_opt
           a.store8(X64_RAX, X64_RCX, 0)
         elsif ty == LLTY_F32
           load_op_fp(X64_XMM0, ins.k0, ins.v0, ty)
-          a.movss_store(X64_XMM0, X64_RCX)
+          a.movss_store(X64_XMM0, X64_RCX, ins.v2)
         elsif ty == LLTY_F64
           load_op_fp(X64_XMM0, ins.k0, ins.v0, ins.ty)
-          a.movsd_store(X64_XMM0, X64_RCX, 0)
+          a.movsd_store(X64_XMM0, X64_RCX, ins.v2)
         elsif ty == LLTY_V2I64 && @do_simd && ins.k0 == LLOP_VAL
           a.movups_load(X64_XMM0, X64_RSP, slot_sp_off(ins.v0))
           a.movups_store(X64_XMM0, X64_RCX, 0)

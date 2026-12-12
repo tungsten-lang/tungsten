@@ -2458,6 +2458,36 @@ describe "Cinder scalar loop optimizations" ->
         loads += 1 if ins.op == :load
       expect(loads).to eq(input == good || input == merged ? 1 : 2)
 
+  it "folds signed offsets on an FP read and write only when they own the address" ->
+    ir = <<~LLVM
+      define double @replace(ptr %base, double %f) {
+      entry:
+        %p = getelementptr i8, ptr %base, i64 -24
+        %x = load double, ptr %p, align 8
+        store double %f, ptr %p, align 8
+        ret double %x
+      }
+    LLVM
+    single = ir.gsub("double", "float")
+    atomic = ir.gsub("store double %f, ptr %p", "store atomic double %f, ptr %p release")
+    volatile = ir.gsub("load double", "load volatile double")
+    shared = ir.gsub("ret double", "store double %x, ptr %p, align 8\n  ret double")
+    far = ir.gsub("-24", "-264")
+    [ir, single, atomic, volatile, shared, far].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_fold_fp_memory(fn_ir)
+      insts = fn_ir.blocks[0].insts
+      if input == ir || input == single
+        expect(insts.size()).to eq(3)
+        expect(insts[0].v0).to eq(0)
+        expect(insts[1].v1).to eq(0)
+        expect(insts[0].v2).to eq(-24)
+        expect(insts[1].v2).to eq(-24)
+      else
+        expect(insts[0].op).to eq(:gep)
+
   it "folds plain floating memory bitcasts without changing guarded or shared integer accesses" ->
     ir = <<~LLVM
       define float @bits(ptr %p, ptr %q) {

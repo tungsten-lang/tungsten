@@ -344,6 +344,14 @@ entry:
   ret i64 %y
 }
 
+define double @replace_previous(ptr %base, double %f) {
+entry:
+  %p = getelementptr double, ptr %base, i64 -1
+  %x = load double, ptr %p, align 8
+  store double %f, ptr %p, align 8
+  ret double %x
+}
+
 define double @copy_bits(ptr %out, ptr %src, i64 %i, i64 %j) {
 entry:
   %p = getelementptr i64, ptr %src, i64 %i

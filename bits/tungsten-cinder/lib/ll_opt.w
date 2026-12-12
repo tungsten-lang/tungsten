@@ -3086,13 +3086,33 @@ LL_IPA_SC = i64[4]
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     stores = nil
+    writes = nil
     dropped = nil
     i = insts.size() - 1
     while i >= 0
       ins = insts[i]
-      if ins.op == :store && ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32) && !ins.guarded_access?()
-        stores = {} if stores == nil
-        stores[ins.v0] = ins
+      # Fold a shared address into both memory operands before allocating
+      # registers. The base stays live until the write. v2 is the byte
+      # displacement on a scalar FP load/store (zero on ordinary accesses).
+      if writes != nil && ins.op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && ins.v1 >= -256 && ins.v1 <= 255 && i + 1 < insts.size()
+        load = insts[i + 1]
+        store = writes[ins.dst]
+        if store != nil && (store.ty == LLTY_F64 || store.ty == LLTY_F32) && load.op == :load && load.k0 == LLOP_VAL && load.v0 == ins.dst && load.ty == store.ty && !load.guarded_access?()
+          uses = ll_count_uses(fn_ir) if uses == nil
+          if uses[ins.dst] == 2
+            load.v0 = ins.v0
+            store.v1 = ins.v0
+            load.k2 = LLOP_IMM; load.v2 = ins.v1
+            store.k2 = LLOP_IMM; store.v2 = ins.v1
+            dropped = {} if dropped == nil
+            dropped[i] = true
+      if ins.op == :store && !ins.guarded_access?()
+        if ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32)
+          stores = {} if stores == nil
+          stores[ins.v0] = ins
+        elsif ins.k1 == LLOP_VAL && (ins.ty == LLTY_F64 || ins.ty == LLTY_F32)
+          writes = {} if writes == nil
+          writes[ins.v1] = ins
       elsif ins.op == :bitcast && ins.k0 == LLOP_VAL
         changed = false
         if i > 0 && ((ins.ty == LLTY_F64 && ins.ty2 == LLTY_I64) || (ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32))
@@ -3110,6 +3130,9 @@ LL_IPA_SC = i64[4]
             if uses[ins.dst] == 1
               store.ty = ins.ty2
               store.v0 = ins.v0
+              if store.k1 == LLOP_VAL
+                writes = {} if writes == nil
+                writes[store.v1] = store
               changed = true
         if changed
           dropped = {} if dropped == nil

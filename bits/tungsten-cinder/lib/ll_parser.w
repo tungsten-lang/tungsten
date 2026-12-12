@@ -851,10 +851,27 @@ LLSYM_DEF_DATA = 2
 LLSYM_EXT_DATA = 3
 LLSYM_TLS      = 4
 
+# The fixed TBAA nodes from emitter/analysis.w describe disjoint header
+# and element storage. A numeric metadata ID alone has no such meaning.
+LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
+                 "!31415 = !{!\"warray_data\", !31414}\n" +
+                 "!31418 = !{!\"warray_header\", !31414}\n" +
+                 "!31416 = !{!31418, !31418, i64 0}\n" +
+                 "!31417 = !{!31415, !31415, i64 0}\n"
+
+# Accept the emitter's first metadata attachment only. The caller passes
+# the end of the parsed instruction, outside quotes and before comments.
+-> ll_array_tbaa(src, pos, limit)
+  return nil if pos + 14 > limit || (pos + 14 < limit && src.byte_at(pos + 14) != 44)
+  tag = src.slice(pos, 14)
+  return :array_header if tag == ", !tbaa !31416"
+  return :array_data if tag == ", !tbaa !31417"
+  nil
+
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
   rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :named_types, :vararg_fixed
-  rw :parsed_stash, :callee_stash
+  rw :parsed_stash, :callee_stash, :array_tbaa
 
   -> new
     @sym_list = []
@@ -1226,6 +1243,7 @@ LLSYM_TLS      = 4
 # (`MachO64Writer` or `Elf64Writer`, selected by `is_macho`), and record function byte spans!
 -> ll_scan_module_and_emit_globals(src, writer, is_macho)
   mod = LLModuleInfo.new()
+  mod.array_tbaa = src.index(LL_WARRAY_TBAA) != nil
   src = src + "                        " if cinder_blen(src) <= 16
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
   limit = cinder_blen(src)
@@ -2932,7 +2950,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             cur_blk = fn_ir.blocks[cur_blk_id]
           next
         has_explicit_first_label = true
-        cur_blk.insts.push(ll_build_scanned_inst(fn_ir, mod_info, src, src_ptr, cls))
+        ins = ll_build_scanned_inst(fn_ir, mod_info, src, src_ptr, cls)
+        if (cls == LLSC_LOAD || cls == LLSC_STORE) && mod_info.array_tbaa
+          ins.pred = ll_array_tbaa(src, LL_SC[1], nl)
+        cur_blk.insts.push(ins)
         next
     nl = ll_find_nl(src_ptr, pos, b_end)
     llen = nl - pos
@@ -2952,6 +2973,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     if s == "" || s.starts_with?(";") || s.starts_with?("#") || s == "}"
       next
     # Strip trailing `; comment` and `, !metadata` (`!llvm.loop`, `!prof`, `!range`, `!tbaa`, etc.) outside quotes
+    full_line = s
     s = ll_strip_line_tail(s)
     if s == ""
       next
@@ -3048,6 +3070,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         if atomic_load
           ll_atomic_bits(ins.ty)
           ins.ordering = ll_access_ordering(parts[1], true)
+        if mod_info.array_tbaa && !ins.guarded_access?()
+          ins.pred = ll_array_tbaa(full_line, cinder_blen(s), cinder_blen(full_line))
         ins.k0 = pop[1]; ins.v0 = pop[2]
         cur_blk.insts.push(ins)
     elsif op_str == "store"
@@ -3094,6 +3118,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         if atomic_store
           ll_atomic_bits(ins.ty)
           ins.ordering = ll_access_ordering(parts[1], false)
+        if mod_info.array_tbaa && !ins.guarded_access?()
+          ins.pred = ll_array_tbaa(full_line, cinder_blen(s), cinder_blen(full_line))
         ins.k0 = vop[1]; ins.v0 = vop[2]
         ins.k1 = pop[1]; ins.v1 = pop[2]
         cur_blk.insts.push(ins)

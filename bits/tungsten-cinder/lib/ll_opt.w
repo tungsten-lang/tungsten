@@ -2215,6 +2215,7 @@ LL_IPA_SC = i64[4]
     local_tbl = nil
     local_more = nil
     mem_tbl = nil
+    headers = nil
     kept = nil
     ii = 0
     while ii < insts.size()
@@ -2225,10 +2226,15 @@ LL_IPA_SC = i64[4]
       op = ins.op
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = nil
+        headers = nil
       elsif (op == :load || op == :store) && ins.guarded_access?()
         mem_tbl = nil
+        headers = nil
       elsif op == :store
         mem_tbl = nil
+        # Element writes cannot change an array header. Unknown stores,
+        # calls, atomic operations and barriers invalidate both tables.
+        headers = nil if ins.pred != :array_data
         if ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k1 == LLOP_VAL || ins.k1 == LLOP_SYM)
           # `(k, id, ty)` packed one-to-one: k is VAL or SYM, ids are >= 0, and every type tag is in -256..255
           mkey = (((ins.v1 << 2) | ins.k1) << 9) | (ins.ty + 256)
@@ -2237,6 +2243,10 @@ LL_IPA_SC = i64[4]
       elsif op == :load && ins.dst >= 0 && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k0 == LLOP_VAL || ins.k0 == LLOP_SYM)
         mkey = (((ins.v0 << 2) | ins.k0) << 9) | (ins.ty + 256)
         mhit = mem_tbl != nil ? mem_tbl[mkey] : nil
+        if ins.pred == :array_header
+          headers = {} if headers == nil
+          mhit = headers[mkey] if mhit == nil
+          headers[mkey] = [LLOP_VAL, ins.dst] if mhit == nil
         if mhit != nil
           subst[ins.dst] = mhit
           drop = true

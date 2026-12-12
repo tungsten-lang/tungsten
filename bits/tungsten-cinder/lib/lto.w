@@ -955,6 +955,18 @@ LTO_SC = i64[4]
     ai += 1
 
   out_sb << all_fns_text
+  # Metadata numbers are local to each input. Preserve the array tags
+  # only if every module attaching TBAA agrees on both definitions.
+  if ir_modules[0].index(LL_WARRAY_TBAA) != nil
+    compatible = true
+    mi = 1
+    while mi < n_mods
+      src = ir_modules[mi]
+      if src.index("!tbaa ") != nil && src.index(LL_WARRAY_TBAA) == nil
+        compatible = false
+        break
+      mi += 1
+    out_sb << LL_WARRAY_TBAA if compatible
   out_sb.to_s()
 
 # ---- 3. Runtime Hot-Boundary Fat-LTO Module (`cinder-rt-lto-v1`) ----

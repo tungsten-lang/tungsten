@@ -2322,6 +2322,37 @@ describe "Cinder scalar loop optimizations" ->
         off += 4
       expect(found).to eq(input == ir)
 
+  it "forwards array headers only across stores with compatible element metadata" ->
+    ir = <<~LLVM
+      declare void @touch()
+      define i64 @headers(ptr %h, ptr %p) {
+      entry:
+        %a = load i64, ptr %h, align 8, !tbaa !31416
+        store i64 42, ptr %p, align 8, !tbaa !31417
+        %b = load i64, ptr %h, align 8, !tbaa !31416
+        %sum = add i64 %a, %b
+        ret i64 %sum
+      }
+    LLVM
+    good = ir + LL_WARRAY_TBAA
+    unknown = good.gsub(", !tbaa !31417", "")
+    guarded = good.gsub("store i64", "store volatile i64")
+    barrier = good.gsub("%b = load", "fence acquire\n  %b = load")
+    call = good.gsub("%b = load", "call void @touch()\n  %b = load")
+    cfg = CinderOptConfig.new(3)
+    other = "define void @other(ptr %p) {\nentry:\n  store i64 1, ptr %p, !tbaa !31417\n  ret void\n}\n"
+    merged = cinder_lto_merge_modules([good, "declare void @unused()\n"], false, cfg)
+    conflict = cinder_lto_merge_modules([good, other], false, cfg)
+    [good, merged, ir, unknown, guarded, barrier, call, conflict].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_gvn(fn_ir)
+      loads = 0
+      fn_ir.blocks[0].insts.each ->(ins)
+        loads += 1 if ins.op == :load
+      expect(loads).to eq(input == good || input == merged ? 1 : 2)
+
   it "folds plain floating memory bitcasts without changing guarded or shared integer accesses" ->
     ir = <<~LLVM
       define float @bits(ptr %p, ptr %q) {

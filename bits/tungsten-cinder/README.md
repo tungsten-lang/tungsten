@@ -31,6 +31,42 @@ bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
 "$(bin/commands/toolchain.sh cc)" -O3 -fmerge-all-constants -c collatz.ll -o clang.o
 ```
 
+## Comparing release performance
+
+Run the paired benchmark from a checkout with a built compiler. The default
+covers nine programs. Supply names to select a subset.
+
+```bash
+ruby bits/tungsten-cinder/bench/compare.rb --samples 6 > comparison.json
+ruby bits/tungsten-cinder/bench/compare.rb --samples 12 collatz gcd array_get > loops.json
+```
+
+Each phase has one warmup pair. Measured pairs alternate which backend goes
+first. Progress on stderr shows the two medians in milliseconds and the
+number of pairs Cinder won. JSON includes every timing, IR and compiler
+fingerprints, binary sizes, and checked program output. A median ratio below
+one favors Cinder.
+
+| Phase | Measurement |
+| --- | --- |
+| `object` | Compile the same release `.ll` bytes to a fresh object at `-O3`. |
+| `no_reuse` | Build an executable with `bin/tungsten --release` and shard reuse disabled. Frontend caches and runtime archives can still be warm. |
+| `warm` | Repeat the release build with normal shard reuse. |
+| `run` | Run the resulting release executables, including process startup. |
+
+Both build phases disable whole-program incremental and link cache hits.
+The runner checks results from both build phases and every measured run.
+Very short programs are sensitive to process launch noise. Inspect the paired
+samples before drawing conclusions from a small difference.
+
+For non-debug LTO executable builds at `-O2` or higher, Cinder can reuse the
+merged object when the main IR module is at least 256 KiB. The key includes
+the ordered IR inputs, backend, target, CPU features and optimizer settings.
+Changing any input IR recompiles the module. Native objects and libraries
+participate in every link. A damaged entry is rebuilt. Standalone `-c` and
+`--print-passes` always compile. Set `TUNGSTEN_SHARD_CACHE=0` to bypass object
+reuse or `CINDER_PROFILE=1` to see hits.
+
 ## Capabilities
 
 1. **In-Process WIRE JIT (`arm64` & `x86_64`)**

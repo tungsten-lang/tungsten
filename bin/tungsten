@@ -112,7 +112,8 @@ export TUNGSTEN_ROOT="$ROOT"
 # compiler is newer than bin/commands/build. A failure shows why: the
 # compiler's output is kept in a per-process log and its tail is printed.
 tungsten_compile_build_driver() {
-  local verb="$1" build_w="$ROOT/bin/commands/build.w" build_bin="$ROOT/bin/commands/build" log
+  local verb="$1" build_w="$ROOT/bin/commands/build.w" build_bin="$ROOT/bin/commands/build" log hint
+  shift
   if [ -x "$build_bin" ] && [ ! "$build_w" -nt "$build_bin" ] && [ ! "$COMPILER" -nt "$build_bin" ]; then
     return 0
   fi
@@ -121,6 +122,15 @@ tungsten_compile_build_driver() {
       "$COMPILER" compile "$build_w" --out "$build_bin" --no-lto >"$log" 2>&1; then
     tail -n 40 "$log" >&2
     echo "tungsten $verb: failed to compile bin/commands/build.w (full output: $log)" >&2
+    # The driver is compiled by the installed compiler, not the one this
+    # checkout's sources would build. After a large pull that compiler can
+    # predate syntax build.w now uses, and the error above then points at
+    # valid code. Bootstrap rebuilds from stage 0 and needs no installed one.
+    case " $verb $* " in
+      *" install "*|*" --install "*) hint="bin/tungsten bootstrap --install" ;;
+      *) hint="bin/tungsten bootstrap" ;;
+    esac
+    echo "  if bin/tungsten-compiler is older than this checkout, run: $hint" >&2
     exit 1
   fi
   rm -f "$log"
@@ -226,7 +236,7 @@ case "$1" in
       echo "tungsten build: no compiler at bin/tungsten-compiler — run bin/tungsten bootstrap first" >&2
       exit 1
     fi
-    tungsten_compile_build_driver build
+    tungsten_compile_build_driver build "$@"
     exec "$ROOT/bin/commands/build" "$@"
     ;;
   install)

@@ -3228,6 +3228,12 @@ LL_IPA_SC = i64[4]
       next_id = term.succ_at(i)
   false
 
+-> ll_reserve_clone_values(fn_ir, blk, values)
+  blk.phis.each ->(ph)
+    values[ph.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ph.dst])
+  blk.insts.each ->(ins)
+    values[ins.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ins.dst]) if ins.dst >= 0
+
 # Unswitch one repeated predicate in a small loop nest. Copy the region
 # down to its returns, including exits, so there are no new live-out
 # PHIs. Never duplicate the entry or its effects.
@@ -3285,10 +3291,7 @@ LL_IPA_SC = i64[4]
   while bi < n
     ids.push(fn_ir.alloc_anon_block())
     blk = blocks[bi]
-    blk.phis.each ->(ph)
-      values[ph.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ph.dst])
-    blk.insts.each ->(ins)
-      values[ins.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ins.dst]) if ins.dst >= 0
+    ll_reserve_clone_values(fn_ir, blk, values)
     bi += 1
   maps = [[], values, ids]
   bi = 1
@@ -3315,6 +3318,147 @@ LL_IPA_SC = i64[4]
   ll_pass_gvn(fn_ir, true)
   ll_pass_dce(fn_ir)
   true
+
+-> ll_increments?(ins, id)
+  ins.op == :add && ins.ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.v0 == id && ins.k1 == LLOP_IMM && ins.v1 == 1
+
+# Return the initial PHI edge of an i64 loop with a strict constant
+# upper bound and a single increment on its back edge.
+-> ll_counted_init(head, latch, limit)
+  return nil if head.phis.size() != 1 || head.insts.size() != 2
+  iv = head.phis[0]
+  cmp = head.insts[0]
+  br = head.insts[1]
+  return nil if iv.ty != LLTY_I64 || iv.extra.size() != 2
+  return nil if cmp.op != :icmp || (cmp.pred != :slt && cmp.pred != :ult) || cmp.ty != LLTY_I64
+  return nil if cmp.k0 != LLOP_VAL || cmp.v0 != iv.dst || cmp.k1 != LLOP_IMM || cmp.v1 != limit
+  return nil if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+  n = latch.insts.size()
+  return nil if n < 2 || latch.insts[n - 1].op != :br || latch.insts[n - 1].v0 != head.id
+  step = latch.insts[n - 2]
+  return nil if !ll_increments?(step, iv.dst)
+  idx = iv.extra[0][0] == latch.id ? 0 : 1
+  rec = iv.extra[idx]
+  return nil if rec[0] != latch.id || rec[1] != LLOP_VAL || rec[2] != step.dst
+  iv.extra[1 - idx]
+
+# Unroll only the outer loop of i = 0 .. N-1, j = i+1 .. N-1.
+# Keep each inner loop intact. Even overlapping reads and writes
+# execute in exactly the original order. Follow edges, since block
+# IDs need not appear in source order after parsing or inlining.
+-> ll_unroll_triangle(fn_ir, head, limit, cfg)
+  blocks = fn_ir.blocks
+  outer = head.insts[1]
+  setup = blocks[outer.v1]
+  finish = blocks[outer.v2]
+  n = setup.insts.size()
+  return false if n < 2 || setup.insts[n - 1].op != :br
+  inner = blocks[setup.insts[n - 1].v0]
+  return false if inner.insts.size() != 2 || inner.insts[1].op != :cond_br
+  body = blocks[inner.insts[1].v1]
+  latch = blocks[inner.insts[1].v2]
+  return false if latch.insts.size() != 2 || setup.phis.size() != 0 || body.phis.size() != 0 || latch.phis.size() != 0
+  # Charge for the extra copies, including the inner PHI and test.
+  return false if (n + body.insts.size() + 3) * (limit - 2) > 360
+  init = ll_counted_init(head, latch, limit)
+  start = ll_counted_init(inner, body, limit)
+  return false if init == nil || init[1] != LLOP_IMM || init[2] != 0
+  return false if start == nil || start[0] != setup.id || start[1] != LLOP_VAL
+  seen = [0]
+  region = [head, setup, inner, body, latch, finish]
+  ii = 0
+  while ii < region.size()
+    id = region[ii].id
+    return false if seen.include?(id)
+    seen.push(id)
+    ii += 1
+  incoming = ll_incoming_counts(blocks)
+  return false if incoming[head.id] != 2 || incoming[inner.id] != 2
+  return false if incoming[setup.id] != 1 || incoming[body.id] != 1 || incoming[latch.id] != 1
+
+  # At i = N-1 the inner loop has no trips. Dropping this last
+  # setup is safe only if it has no observable effects.
+  iv = head.phis[0]
+  found = false
+  ii = 0
+  while ii < n - 1
+    ins = setup.insts[ii]
+    op = ins.op
+    return false if op != :add && op != :mul && op != :sub && op != :shl && op != :gep
+    found = ll_increments?(ins, iv.dst) if ins.dst == start[2]
+    ii += 1
+  return false if !found
+  ii = 0
+  while ii < body.insts.size() - 1
+    ins = body.insts[ii]
+    if ins.op == :load || ins.op == :store
+      return false if ins.guarded_access?()
+    elsif ins.op == :alloca || !ll_is_pure_inst?(ins)
+      return false
+    ii += 1
+
+  # The only entry is through head. Reuse it for the first branch,
+  # and chain the false edge of each inner test to the next setup.
+  cmp = head.insts[0]
+  target = LLInst.new(:br, -1, LLTY_VOID)
+  head.phis = []
+  head.insts = [target]
+  vals = Array.new(fn_ir.n_vals, nil)
+  ids = Array.new(blocks.size(), nil)
+  ids[latch.id] = latch.id
+  maps = [[], vals, ids]
+  subst = {}
+  subst[cmp.dst] = [LLOP_IMM, 1]
+  group = [setup, inner, body]
+  iter = 0
+  while iter < limit - 1
+    subst[iv.dst] = [LLOP_IMM, iter]
+    group.each ->(blk)
+      ids[blk.id] = fn_ir.alloc_anon_block()
+      ll_reserve_clone_values(fn_ir, blk, vals)
+    if iter == 0
+      target.v0 = ids[setup.id]
+    else
+      target.v2 = ids[setup.id]
+    group.each ->(blk)
+      dup = blocks[ids[blk.id]]
+      blk.phis.each ->(ph)
+        dup.phis.push(ph.clone().remap_for_inline(maps, 0))
+      blk.insts.each ->(ins)
+        copy = ins.clone().remap_for_inline(maps, 0)
+        copy.apply_subst(subst, [], 0)
+        dup.insts.push(copy)
+    target = blocks[ids[inner.id]].insts[1]
+    iter += 1
+
+  # Only the outer PHI and test can be live at the exit. Define
+  # their final values on the old latch and repair any bypass PHIs.
+  leave = LLInst.new(:br, -1, LLTY_VOID)
+  leave.v0 = finish.id
+  latch.insts = [ll_make_copy_inst(iv.dst, LLTY_I64, LLOP_IMM, limit), ll_make_copy_inst(cmp.dst, LLTY_I1, LLOP_IMM, 0), leave]
+  finish.phis.each ->(ph)
+    ph.extra.each ->(pr)
+      pr[0] = latch.id if pr[0] == head.id
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_const_fold(fn_ir, cfg)
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_gvn(fn_ir, true)
+  ll_pass_dce(fn_ir)
+  true
+
+# Bound growth to one small nest per function.
+-> ll_unroll_small_nest(fn_ir, cfg)
+  blocks = fn_ir.blocks
+  return false if blocks.size() < 7 || blocks.size() > 48 || fn_ir.has_returns_twice || fn_ir.n_vals > 1500
+  i = 1
+  while i < blocks.size()
+    head = blocks[i]
+    if head.phis.size() == 1 && head.insts.size() == 2 && head.insts[1].op == :cond_br
+      cmp = head.insts[0]
+      if cmp.op == :icmp && cmp.k1 == LLOP_IMM && cmp.v1 >= 3 && cmp.v1 <= 6
+        return true if ll_unroll_triangle(fn_ir, head, cmp.v1, cfg)
+    i += 1
+  false
 
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
@@ -3364,6 +3508,8 @@ LL_IPA_SC = i64[4]
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
       if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
+      if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
+        ll_run_pass_timed(fn_ir, cfg, "unroll-loops", ->() ll_unroll_small_nest(fn_ir, cfg))
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))

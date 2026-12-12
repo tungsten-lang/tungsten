@@ -127,8 +127,28 @@ static void check_motion(void) {
     }
 }
 
+extern int64_t triangle(double *, double *, _Bool);
+
+static void check_triangle(void) {
+    assert(triangle(NULL, NULL, 1) == -1);
+    for (int offset = -5; offset <= 5; ++offset) {
+        double a[15], expected[15];
+        for (int k = 0; k < 15; ++k) a[k] = expected[k] = k + 0.25;
+        for (int i = 0; i < 5; ++i) {
+            for (int j = i + 1; j < 5; ++j) {
+                double y = expected[5 + offset + j];
+                expected[5 + i] -= y;
+                expected[5 + offset + j] = expected[5 + i] + y;
+            }
+        }
+        assert(triangle(a + 5, a + 5 + offset, 0) == 5);
+        assert(memcmp(expected, a, sizeof a) == 0);
+    }
+}
+
 int main(void) {
     check_motion();
+    check_triangle();
     check_maps();
     alarm(30);  /* Bound retries if the generated loop stops making progress. */
     pthread_t threads[THREADS];

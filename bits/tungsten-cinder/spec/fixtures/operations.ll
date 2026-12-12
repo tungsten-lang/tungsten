@@ -500,6 +500,39 @@ entry:
   ret void
 }
 
+define i64 @triangle(ptr %a, ptr %b, i1 %skip) {
+entry:
+  br i1 %skip, label %exit, label %outer
+outer:
+  %i = phi i64 [ 0, %entry ], [ %inc, %latch ]
+  %more = icmp slt i64 %i, 5
+  br i1 %more, label %setup, label %exit
+setup:
+  %start = add i64 %i, 1
+  br label %inner
+inner:
+  %j = phi i64 [ %start, %setup ], [ %next, %body ]
+  %again = icmp ult i64 %j, 5
+  br i1 %again, label %body, label %latch
+body:
+  %p = getelementptr double, ptr %a, i64 %i
+  %q = getelementptr double, ptr %b, i64 %j
+  %x = load double, ptr %p, align 8
+  %y = load double, ptr %q, align 8
+  %diff = fsub double %x, %y
+  store double %diff, ptr %p, align 8
+  %sum = fadd double %diff, %y
+  store double %sum, ptr %q, align 8
+  %next = add i64 %j, 1
+  br label %inner
+latch:
+  %inc = add i64 %i, 1
+  br label %outer
+exit:
+  %done = phi i64 [ -1, %entry ], [ %i, %outer ]
+  ret i64 %done
+}
+
 define i64 @signed_at(ptr %base, i64 %i) {
 entry:
   %p = getelementptr i32, ptr %base, i64 %i

@@ -2379,6 +2379,67 @@ describe "Cinder scalar promotion and loop specialization" ->
       expect(returns).to eq(input == ir ? 2 : 1)
 
 describe "Cinder scalar loop optimizations" ->
+  it "unrolls bounded triangular loops only when the final setup can be skipped" ->
+    ir = <<~LLVM
+      define i64 @triangle(ptr %a, ptr %b, i1 %skip) {
+      entry:
+        br i1 %skip, label %exit, label %outer
+      outer:
+        %i = phi i64 [ 0, %entry ], [ %inc, %latch ]
+        %more = icmp slt i64 %i, 5
+        br i1 %more, label %setup, label %exit
+      setup:
+        %start = add i64 %i, 1
+        br label %inner
+      inner:
+        %j = phi i64 [ %start, %setup ], [ %next, %body ]
+        %again = icmp ult i64 %j, 5
+        br i1 %again, label %body, label %latch
+      body:
+        %p = getelementptr double, ptr %a, i64 %i
+        %q = getelementptr double, ptr %b, i64 %j
+        %x = load double, ptr %p, align 8
+        %y = load double, ptr %q, align 8
+        %diff = fsub double %x, %y
+        store double %diff, ptr %p, align 8
+        %sum = fadd double %diff, %y
+        store double %sum, ptr %q, align 8
+        %next = add i64 %j, 1
+        br label %inner
+      latch:
+        %inc = add i64 %i, 1
+        br label %outer
+      exit:
+        %done = phi i64 [ -1, %entry ], [ %i, %outer ]
+        ret i64 %done
+      }
+    LLVM
+    guarded = ir.gsub("load double", "load volatile double")
+    effect = ir.gsub("setup:\n", "setup:\n  store double 0.0, ptr %a\n")
+    step = ir.gsub("add i64 %j, 1", "add i64 %j, 2")
+    start = ir.gsub("%start = add i64 %i, 1", "%start = add i64 %i, 0")
+    wider = ir.gsub(", 5\n", ", 7\n")
+    inclusive = ir.gsub("icmp ult", "icmp ule")
+    [ir, guarded, effect, step, start, wider, inclusive].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_unroll_small_nest(fn_ir, CinderOptConfig.new(3))).to eq(input == ir)
+
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    off = CinderOptConfig.new(3)
+    off.disable_pass("unroll-loops")
+    on = CinderOptConfig.new(3)
+    [CinderOptConfig.new(2), off, on].each ->(cfg)
+      fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+      ll_opt_function(fn_ir, nil, cfg)
+      stores = 0
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          stores += 1 if ins.op == :store
+      expect(stores).to eq(cfg == on ? 8 : 2)
+
   it "reuses a pure expression on a sole incoming edge and keeps the computation at a join" ->
     ir = <<~LLVM
       define double @square(double %x, i1 %skip) {

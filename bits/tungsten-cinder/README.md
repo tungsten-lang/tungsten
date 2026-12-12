@@ -111,6 +111,14 @@ The pass requires a comparison already computed at entry or an
 argument, and limits cloning to one predicate in a small function.
 Use `-fno-unswitch-loops` to disable it.
 
+At `-O3`, Cinder can unroll the outer loop of a small triangular
+iteration space where `0 <= i < j < N` and N is a constant from 3 to 6.
+Each inner loop runs in the original order, even when pointers overlap.
+The pass requires unit steps, a single inner body and no observable
+effects in the final empty iteration. It adds at most 360 IR instructions
+in extra copies and expands at most one nest per function.
+Use `-fno-unroll-loops` to disable this expansion.
+
 The ARM64 backend can combine a signed byte, halfword or word load
 with its only sign extension to 64 bits. It can also pack two streams
 of double-precision reads into adjacent updates when neither second-lane

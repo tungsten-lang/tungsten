@@ -120,6 +120,12 @@
           args = []
         expr = Tungsten:AST:SafeNav.new(expr, name, args, block, name_loc, make_end_loc())
       elsif t == TOK_MAP
+        # In `x/r[i]` a bound r starts the divisor. Leave the slash for
+        # parse_multiplication so powers and other postfixes bind normally.
+        # An unbound method in `xs/sq[i]` still maps before indexing.
+        if @pos + 2 < @token_count && parser_tok_type(@packed_tokens[@pos + 2]) == TOK_LBRACKET && bound_name?(@values[@pos + 1])
+          @current_type = TOK_SLASH
+          return expr
         map_loc = make_loc_here()
         advance()
         stage_name = expect_method_name_value()
@@ -592,7 +598,7 @@
     # variable instead: parse_var_or_call returns Var so the postfix loop
     # parses `u1[1]` as an index, while `string(x)` parses as a Call.
     if t == TOK_TYPE
-      if peek_type() == TOK_LBRACKET && !bound_type_name?(current_value())
+      if peek_type() == TOK_LBRACKET && !bound_name?(current_value())
         type_name = advance_value()
         expect_type(TOK_LBRACKET)
         size = parse_expression()
@@ -1588,9 +1594,7 @@
       else
         cont = false
 
-    skip_newlines()
-    body = parse_body()
-    Tungsten:AST:With.new(bindings, body)
+    Tungsten:AST:With.new(bindings, parse_with_body(bindings))
 
   -> parse_parallel_with
     expect_kw("parallel")
@@ -1600,9 +1604,19 @@
     collection = parse_message_chain()
     if @current_type == TOK_COMMA
       raise compile_error_at(:E_PARSE_PARALLEL_WITH_SINGLE_BINDING, "parallel with supports only a single binding")
+    bindings = [[var, collection]]
+    Tungsten:AST:ParallelWith.new(bindings, parse_with_body(bindings))
+
+  -> parse_with_body(bindings)
     skip_newlines()
+    push_name_scope()
+    i = 0
+    while i < bindings.size()
+      bind_name(bindings[i][0].name)
+      i += 1
     body = parse_body()
-    Tungsten:AST:ParallelWith.new([[var, collection]], body)
+    pop_name_scope()
+    body
 
   # extern lib "name" ->
   #   fn_name(Type, Type) -> ReturnType

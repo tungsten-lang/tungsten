@@ -41,9 +41,8 @@
     # listed here are struct references, NOT class references; downstream
     # passes can use this set to distinguish them once they need to.
     @struct_names = {}
-    # Locals and parameters spelled like a type name (`u1`, `i8`, `f64`),
-    # one scope per method/fn body (see bind_type_name).
-    @bound_type_names = [{}]
+    # Locals in scope for ambiguous indexing (see bound_name?).
+    @bound_names = [{}]
     # Register this file's per-codepoint line/col tables (already
     # built by the lexer) under a small file_id, so FileOffset
     # locations constructed below can be resolved back to line/col
@@ -60,33 +59,43 @@
   -> struct_name?(name)
     @struct_names[name] == true
 
-  # A local or parameter may be spelled like a type name (`u1 = [...]`, a
-  # parameter `u8`). From its binding on it is a variable, so `u1[i]` indexes
-  # it instead of allocating a `u1[i]` typed array (parse_primary). Only
-  # type-spelled names are recorded. A method/fn body opens a scope; blocks
-  # and lambdas bind into the enclosing one, and lookups see every enclosing
-  # scope, since bodies read top-level variables.
-  -> bind_type_name(name)
-    @bound_type_names[@bound_type_names.size() - 1][name] = true
+  # A bound name makes `u1[i]` an index instead of a typed allocation,
+  # and `x/r[i]` division instead of indexing the result of a /r map.
+  # Bodies can read enclosing bindings, including top-level variables.
+  -> bind_name(name)
+    @bound_names[@bound_names.size() - 1][name] = true
 
-  -> bound_type_name?(name)
-    i = @bound_type_names.size() - 1
+  -> bound_name?(name)
+    i = @bound_names.size() - 1
     while i >= 0
-      if @bound_type_names[i][name] == true
+      if @bound_names[i][name] == true
         return true
       i -= 1
     false
 
-  -> push_type_name_scope
-    @bound_type_names.push({})
+  -> push_name_scope
+    @bound_names.push({})
 
-  -> pop_type_name_scope
-    @bound_type_names.pop()
+  -> pop_name_scope
+    @bound_names.pop()
 
-  # Record the target of an assignment whose first token was a type name.
-  -> bind_type_spelled_target(type_spelled, target)
-    if type_spelled && ast_kind(target) == :var
-      bind_type_name(target.name)
+  -> inherit_names(scopes)
+    @bound_names = []
+    i = 0
+    while i < scopes.size()
+      @bound_names.push(scopes[i])
+      i += 1
+    push_name_scope()
+
+  -> bind_target(target)
+    if ast_kind(target) == :var
+      bind_name(target.name)
+    elsif ast_kind(target) == :multi_assign
+      targets = target.targets
+      i = 0
+      while i < targets.size()
+        bind_target(targets[i])
+        i += 1
 
   # Raw accessors for packed token descriptors. Production values fit the
   # inline-Int payload. Normalize once so the helpers also accept tagged Token
@@ -1155,9 +1164,6 @@
       multi = try_parse_multi_assign(nil)
       if multi != nil
         return multi
-    # A target spelled like a type name (`u1 = [...]`) binds it as a local;
-    # read the first token before parse_ternary consumes it.
-    type_spelled = @current_type == TOK_TYPE
     left = parse_ternary()
     t = @current_type
     if t < 90 && t != TOK_COMMA && t != TOK_TYPE_HINT
@@ -1228,7 +1234,7 @@
             axis_part = axis_part.slice(1, axis_part.size() - 1)
           axis_name = axis_part
       target = to_assign_target(left)
-      bind_type_spelled_target(type_spelled, target)
+      bind_target(target)
       result = Tungsten:AST:Assign.new(target, value, hint)
       if axis_name != nil
         result.axis_name = axis_name
@@ -1314,7 +1320,7 @@
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      bind_type_spelled_target(type_spelled, target)
+      bind_target(target)
       return Tungsten:AST:Assign.new(target, Tungsten:AST:Or.new(left, value))
 
     # Swap: `a <> b` exchanges two variables. Desugars to the same
@@ -1352,7 +1358,7 @@
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      bind_type_spelled_target(type_spelled, target)
+      bind_target(target)
       return Tungsten:AST:Assign.new(target, value, hint)
 
     left
@@ -1425,6 +1431,7 @@
         advance()
         values.push(parse_assign_value())
       value = Tungsten:AST:Array.new(values)
+    bind_target(pattern)
     node = Tungsten:AST:MultiAssign.new(pattern.targets, value)
     splat = ast_get(pattern, :splat_index)
     if splat != nil

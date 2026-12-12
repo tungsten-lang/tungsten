@@ -347,7 +347,14 @@ Expressions form a precedence hierarchy. From lowest binding power to highest (s
 | Tight postfix | `expr!`, `expr#`, `.name`, indexing |
 | Primary | literals, `self`, `super`, groups, collections, calls |
 
-Infix operators **must** be surrounded by whitespace (see _Lexical Analysis_ §2.3). Juxtaposition without spaces is reserved for quantity and unit forms (`10m/s`).
+A tight `/name` introduces a map stage. When `name` is a parameter or a
+previously bound local in scope and an index follows immediately, `x/name[i]`
+parses as `x / name[i]` at division precedence. With no such binding,
+`xs/sq[i]` indexes the result of mapping `sq`. Parenthesize `(xs/sq)[i]`
+to force that reading even if a local named `sq` exists. The bare form
+`x/name` still maps. Write `x / name` for division.
+
+Other infix operators follow the whitespace rules in _Lexical Analysis_ §2.3. Juxtaposition without spaces is reserved for quantity and unit forms (`10m/s`).
 
 ### 3.7.1 Assignment
 

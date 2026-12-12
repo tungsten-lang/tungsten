@@ -259,6 +259,20 @@ RSpec.describe Tungsten::Interpreter do
     expect(run("a, *rest, b = [1, 2]\nb")).to eq(2)
   end
 
+  it "divides by a bound indexed name at multiplication precedence" do
+    expect(run("r = [2]\n(6 + 2)/r[0]")).to eq(4)
+    expect(run("-> quotient(x, sq)\n  x/sq[0] ** 2\nquotient(36, [3])")).to eq(4)
+    expect(run("nums, den = [24], [2, 3]\nnums[0]/den[0]/den[1]")).to eq(4)
+    expect(run("den = [3]\n\"[24/den[0]]\"")).to eq("8")
+    expect(run("[[3]].map ->(den) 12/den[0]")).to eq([4])
+    expect(output("with den in [[2]]\n  << 12/den[0]")).to eq("6")
+  end
+
+  it "keeps indexed /method results when the method name is unbound" do
+    expect(run("-> quotient(sq)\n  12/sq[0]\nxs = [2, 3]\nxs/sq[1]")).to eq(9)
+    expect(run("sq = [2]\n([2, 3]/sq)[0]")).to eq(4)
+  end
+
   it "maps with /method" do
     expect(run("[1, 2, 3]/sq")).to eq([1, 4, 9])
     expect(run("[1, 2, 3]/add(1)")).to eq([2, 3, 4])

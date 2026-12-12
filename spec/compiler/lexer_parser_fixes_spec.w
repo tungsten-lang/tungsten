@@ -95,3 +95,26 @@ begin
 rescue err
   pipe_raised = true
 check("non-collection /ident pipeline raises cleanly", pipe_raised)
+
+# 5. A tight /name[index] divides by a bound variable, with normal precedence.
+-> quotient(x) (f64) f64
+  r = f64[1]
+  r[0] = ~0.5
+  Math.sqrt(x)/r[0]
+
+-> indexed_divisor(x, sq)
+  x/sq[0] ** 2
+
+check("float call over indexed local", quotient(~4.0) == ~4.0)
+check("power binds inside divisor", indexed_divisor(36, [3]) == 4)
+nums, den = [24], [2, 3]
+check("multiple assignment and chaining", nums[0]/den[0]/den[1] == 4)
+check("interpolated divisor", "[nums[0]/den[1]]" == "8")
+check("index after map outside parameter scope", [2, 3]/sq[1] == 9)
+mapped = [[3]].map ->(sq) 12/sq[0]
+check("indexed block parameter", mapped[0] == 4)
+check("index after block scope", [2, 3]/sq[0] == 4)
+with i in 0...2
+  check("indexed division in loop", 12/den[i] == 12 / den[i])
+sq = [2]
+check("explicit map then index", ([2, 3]/sq)[0] == 4)

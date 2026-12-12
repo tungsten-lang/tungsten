@@ -59,7 +59,7 @@
         arity = advance_value().to_i()
 
     params = []
-    push_type_name_scope()
+    push_name_scope()
 
     if name_tok_type == TOK_BLOCK_CALL
       # `&(`'s paren is part of the fused token — parse the param list
@@ -200,7 +200,7 @@
         bfi += 1
       body_with_fallthrough.push(fallthrough)
       body = body_with_fallthrough.finish()
-    pop_type_name_scope()
+    pop_name_scope()
 
     result = Tungsten:AST:MethodDef.new(base_name, params, body, type_hints, is_class_method, make_loc_offset(method_off), make_end_loc())
     if param_types != nil
@@ -314,7 +314,7 @@
     params = []
     param_types = nil
     return_type = nil
-    push_type_name_scope()
+    push_name_scope()
 
     if @current_type == TOK_LPAREN
       advance()
@@ -350,7 +350,7 @@
     else
       @method_sig_end_pos = @pos
       body = [parse_expression()]
-    pop_type_name_scope()
+    pop_name_scope()
 
     # Inside a class body, `fn` is an alias for `->` — produce a
     # method_def so the class machinery registers it as an instance
@@ -389,7 +389,7 @@
     expect_kw("fn")
     name = expect_type_value(TOK_ID)
     params = []
-    push_type_name_scope()
+    push_name_scope()
     if @current_type == TOK_LPAREN
       advance()
       while @current_type != TOK_RPAREN
@@ -405,7 +405,7 @@
     else
       @method_sig_end_pos = @pos
       body = [parse_expression()]
-    pop_type_name_scope()
+    pop_name_scope()
     result = Tungsten:AST:GpuKernelDef.new(name, params, body, "gpu", type_hints, make_loc_offset(attr_off), make_end_loc())
     result
 
@@ -475,6 +475,11 @@
     result
 
   -> parse_method_param
+    param = parse_param_binding()
+    bind_name(param.name)
+    param
+
+  -> parse_param_binding
     # &block parameter (named: &block, anonymous: &)
     if @current_type == TOK_AMPERSAND
       advance()
@@ -514,10 +519,7 @@
       param_name = ivar.slice(1, ivar.size() - 1)
       ivar_assign = true
     else
-      type_spelled = @current_type == TOK_TYPE
       param_name = expect_identifier_name_value()
-      if type_spelled
-        bind_type_name(param_name)
 
     # Keyword param: name: or name: default
     if @current_type == TOK_COLON
@@ -1008,22 +1010,20 @@
 
   -> parse_lambda
     expect_type(TOK_ARROW)
+    push_name_scope()
     params = []
     if @current_type == TOK_LPAREN
       advance()
       while @current_type != TOK_RPAREN
         if @current_type == TOK_POW
           advance()
-          params.push(expect_identifier_name_value())
         elsif @current_type == TOK_STAR
           advance()
           if @current_type == TOK_STAR
             advance()
-          params.push(expect_identifier_name_value())
-        else
-          if @current_type == TOK_TYPE
-            bind_type_name(current_value())
-          params.push(expect_identifier_name_value())
+        name = expect_identifier_name_value()
+        bind_name(name)
+        params.push(name)
         match_type?(TOK_COMMA)
       expect_type(TOK_RPAREN)
     fold_hint = nil
@@ -1056,6 +1056,7 @@
       @no_multi_assign = false
       body = [parse_expression(false)]
       @no_multi_assign = prev_no_multi
+    pop_name_scope()
     block = Tungsten:AST:Block.new(params, body)
     if fold_hint != nil
       return Tungsten:AST:TypeAscription.new(block, fold_hint)
@@ -1256,13 +1257,14 @@
       return nil
     advance()
     params = []
+    push_name_scope()
 
     if @current_type == TOK_PIPE
       advance()
       while @current_type != TOK_PIPE
-        if @current_type == TOK_TYPE
-          bind_type_name(current_value())
-        params.push(expect_identifier_name_value())
+        name = expect_identifier_name_value()
+        bind_name(name)
+        params.push(name)
         match_type?(TOK_COMMA)
       expect_type(TOK_PIPE)
 
@@ -1275,7 +1277,7 @@
       skip_block_whitespace()
     @no_multi_assign = prev_no_multi
     expect_type(TOK_RBRACE)
-
+    pop_name_scope()
     Tungsten:AST:Block.new(params, body)
 
   -> parse_array_literal
@@ -1371,6 +1373,7 @@
         expr_lexer = Lexer.new(expr_source, "<interp>")
         expr_count = expr_lexer.tokenize()
         expr_parser = Parser.new(expr_count, expr_lexer.packed_tokens, expr_source, expr_lexer.values, expr_lexer.line_at, expr_lexer.col_at, expr_lexer.file).set_chars(expr_lexer.chars)
+        expr_parser.inherit_names(@bound_names)
         expr_parser.skip_newlines()
         expr_ast = expr_parser.parse_expression()
         parts.push([:expr, expr_ast])

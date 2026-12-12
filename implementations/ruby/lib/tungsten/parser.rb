@@ -38,11 +38,12 @@ module Tungsten
     # which reads a single parse_expression from the fragment source, so
     # literal-bracket text like "[generator, exponent]" degrades the same
     # way in both engines instead of erroring at statement level.
-    def self.parse_expression_fragment(str)
-      new(str).parse_fragment_expression
+    def self.parse_expression_fragment(str, scopes = [])
+      new(str).parse_fragment_expression(scopes)
     end
 
-    def parse_fragment_expression
+    def parse_fragment_expression(scopes = [])
+      @scopes = scopes + @scopes
       skip_indent
       next_token
       parse_expression.set_parents!
@@ -1186,6 +1187,14 @@ module Tungsten
                    end
           atomic.set_location(name_file, name_row, name_col)
         when :MAP
+          # A bound denominator in x/r[i] belongs to parse_mul_or_div.
+          # Without a binding, xs/sq[i] indexes the mapped result.
+          divisor = check(/[\p{L}\p{N}_]+[?!]?(?=\[)/)
+          if divisor && @scopes.any? { |scope| scope.include?(divisor) }
+            @token.type = :/
+            break
+          end
+
           # /method     → .map { |__x| __x.method }
           # /method(a)  → .map { |__x| __x.method(a) }
           # /method:op  → .map { |__x| __x.method }.reduce { |__a, __x| __a op __x }
@@ -1348,7 +1357,7 @@ module Tungsten
           if type == :str
             StringLiteral.new(val)
           else
-            Tungsten::Parser.parse_expression_fragment(val)
+            Tungsten::Parser.parse_expression_fragment(val, @scopes)
           end
         end
         node_and_next_token StringInterpolation.new(parts)
@@ -1782,7 +1791,10 @@ module Tungsten
       end
 
       skip_statement_end
-      body = with_indent { parse_body }
+      body = with_lexical_scope do
+        bindings.each { |var, _| push_var(var) }
+        with_indent { parse_body }
+      end
       node = With.new(bindings, body)
       node.set_location(loc_file, loc_row, loc_col)
       node
@@ -3362,9 +3374,9 @@ module Tungsten
         # If same_line is given, only parse { as block if on the same line.
         # A { on a later line after dedent is a hash literal, not a block.
         return nil if same_line && @token.row != same_line
-        parse_block_inline
+        with_lexical_scope { parse_block_inline }
       elsif @token.type?(:"->")
-        parse_block_multiline
+        with_lexical_scope { parse_block_multiline }
       end
     end
 
@@ -3406,7 +3418,7 @@ module Tungsten
           end
           unexpected unless identifier_name_token?
 
-          args << Arg.new(@token.value)
+          args << push_var(Arg.new(@token.value))
 
           next_token_skip_space
           next_token_skip_space if @token.comma?

@@ -113,7 +113,9 @@ One or more spaces (`U+0020 SPACE`) are collapsed into a single `SP` token. In m
 
 Example: `10m/s^2` is a decimal literal defining an amount of acceleration, `10m/s ^ 2` means the _2nd power of 10m/s_.
 
-Infix operators must be surrounded by whitespace characters.
+Infix operators normally take spaces on both sides. In `x/r[i]` the lexer
+emits a map token for the slash, and the parser treats the slash as division
+when `r` is bound in scope (see _Grammar_ §3.7).
 
 Tab characters (`U+0009 CHARACTER TABULATION`) are only allowed within string literals.
 

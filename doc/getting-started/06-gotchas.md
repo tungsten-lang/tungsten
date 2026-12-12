@@ -71,6 +71,10 @@ Lexer rule: `/` immediately followed by an **identifier start** is the **MAP**
 operator. Always space division when the right-hand side is a bare name:
 `total / count`.
 
+For an indexed denominator already in scope, `total/counts[i]` and
+`total / counts[i]` both divide. With no variable named `sq`, `xs/sq[i]`
+indexes the mapped array. Write `(xs/sq)[i]` to make that explicit.
+
 ---
 
 ## 3½. `[` interpolates — except right after ESC

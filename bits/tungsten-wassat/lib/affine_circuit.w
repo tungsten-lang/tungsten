@@ -13,7 +13,7 @@ use model_circuit
     return 1
   0
 
--> wassat_affine_circuit_primary(formula)
+-> wassat_affine_circuit_primary(formula, ordered = true)
   return 0 if formula == nil || formula["flat_ncl"] == nil || formula["flat_ncl"] < 1
   nv = formula["nvars"]; nc = formula["flat_ncl"]; nl = formula["flat_nlits"]
   return 0 if nv < 1 || nv > 1000000 || nc > 4000000 || nl < 4 || nl > 16000000
@@ -23,9 +23,35 @@ use model_circuit
   return 0 if np < 4 || np > 60 || np >= nv || o < 0 || o > nl - np
   i = 0
   while i < np
-    return 0 if lits[o + i] != -i - 1
+    return 0 if lits[o + i] >= 0 || (ordered && lits[o + i] != -i - 1)
     i += 1
   np
+
+# Recover topological numbering after a variable permutation when the
+# encoder lists the primary inputs first and emits each gate in order.
+-> wassat_affine_first_seen(lits, offs, lens, nc, nv, renamed, ids, deadline) (i64[] i64[] i64[] i64 i64 i64[] i32[] i64) bool
+  count = 0
+  ci = 0
+  at = 0
+  while ci < nc
+    return false if (ci & 4095) == 0 && clock_ms() >= deadline
+    return false if offs[ci] != at || lens[ci] <= 0 || at + lens[ci] > renamed.size
+    last = at + lens[ci]
+    before = count
+    while at < last
+      lit = lits[at]
+      v = lit < 0 ? -lit : lit
+      return false if v < 1 || v > nv
+      if ids[v] == 0
+        count += 1
+        return false if ci > 0 && count > before + 1
+        ids[v] = count
+      elsif ci == 0
+        return false
+      renamed[at] = lit > 0 ? ids[v] : 0 - ids[v]
+      at += 1
+    ci += 1
+  count == nv && at == renamed.size
 
 # An affine expression is a bit mask: bit 0 is its constant, bit i the
 # coefficient of primary i. -1 means unknown, never a guessed zero.
@@ -214,6 +240,41 @@ use model_circuit
   m[21] = clock_ms() - start; m[0] = hit
   return i64[0] if hit == 0 || wassat_affine_circuit_poll(m, stop, deadline) != 0
   selected
+
+# Try circuits with a wide primary disjunction before expensive whole-CNF
+# passes. A deadline miss leaves the longer portfolio attempt available.
+-> wassat_affine_circuit_early(formula, width, deadline)
+  return nil if width <= 4 || width > 60
+  mode = env("WASSAT_AFFINE_CIRCUIT")
+  return nil if mode == "0" || (env("WASSAT_ARMS") != nil && mode != "1")
+  return nil if wassat_affine_circuit_primary(formula, false) != width
+  nv = formula["nvars"]
+  nc = formula["flat_ncl"]
+  nl = formula["flat_nlits"]
+  ordered = wassat_affine_circuit_primary(formula) == width
+  ids = i32[ordered ? 0 : nv + 1]
+  input = formula
+  unless ordered
+    renamed = i64[nl]
+    return nil unless wassat_affine_first_seen(
+      formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], nc, nv, renamed, ids, deadline
+    )
+    input = { "nvars": nv, "flat_ncl": nc, "flat_nlits": nl,
+      "flat_lits": renamed, "flat_offs": formula["flat_offs"], "flat_lens": formula["flat_lens"] }
+  m = i64[32]
+  start = clock_ms()
+  model = wassat_affine_circuit_model(input, m, i64[2], deadline)
+  m[22] = clock_ms() - start
+  wassat_affine_circuit_profile(m, "early.affine_circuit") if env("WASSAT_PROFILE") == "1"
+  return nil unless model.size == nv
+  unless ordered
+    restored = i64[nv]
+    v = 1
+    while v <= nv
+      restored[v-1] = model[ids[v]-1] > 0 ? v : -v
+      v += 1
+    model = restored
+  { "model": model, "meta": m, "lane": "affine_circuit" }
 
 -> wassat_affine_circuit_plan(formula, workers, cdcl, sls, pre, extra)
   mode = env("WASSAT_AFFINE_CIRCUIT")

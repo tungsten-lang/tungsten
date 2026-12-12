@@ -77,6 +77,23 @@ use ../lib/wassat
   found
 
 describe "Wassat gate congruence closure" ->
+  it "deduplicates permutations without clustering distinct equal-sum clauses" ->
+    lines = []
+    i = 1
+    while i <= 256
+      j = 513 - i
+      lines.push("[i] [j] 0")
+      lines.push("[j] [i] 0")
+      i += 1
+    # The separate root unit triggers a rewrite without changing any pair.
+    r = wassat_gate_closure_reduce(gc_formula(513, [lines, ["513 0"]]))
+    expect(r != nil).to eq(true)
+    expect(r["clauses_out"]).to eq(257)
+    expect(r["work"][16]).to eq(256)
+    # A linear literal hash makes 32,640 probes just to insert the distinct
+    # pairs. Count occupied slots so this stays independent of CPU speed.
+    expect(r["work"][24] >= 256 && r["work"][24] < 1024).to eq(true)
+
   it "merges equal AND gates and walks the merge up a layer" ->
     f = gc_formula(8, [gc_and(5, 1, 2), gc_and(6, 2, 1), gc_and(7, 5, 3), gc_and(8, 3, 6)])
     r = wassat_gate_closure_lift(f)

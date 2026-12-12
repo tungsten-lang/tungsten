@@ -35,7 +35,6 @@ FORCED = {
     "WASSAT_KSEARCH": "1",
     "WASSAT_KSTRESS": "50",
     "WASSAT_INPROCESS": "150",
-    "WASSAT_BACKDOOR_TABLES": "0",
 }
 
 

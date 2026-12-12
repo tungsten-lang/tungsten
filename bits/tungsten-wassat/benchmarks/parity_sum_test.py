@@ -21,7 +21,7 @@ W = os.environ.get('WASSAT') or sys.exit('set WASSAT=<binary>')
 N = int(os.environ.get('CASES', '600')); SEED = int(os.environ.get('SEED', '1'))
 TMP = tempfile.mkdtemp(prefix='parity-sum-')
 rng = random.Random(SEED)
-env = dict(os.environ, WASSAT_BACKDOOR_TABLES='0')
+env = os.environ.copy()
 
 def xor_clauses(vs, rhs):
     """sum(vs) = rhs (mod 2): forbid every assignment of the other parity."""

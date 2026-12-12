@@ -2,6 +2,9 @@ use spec
 use ../lib/solver
 
 + PhaseSnapshotFixture < Wassat
+  -> test_hint(v)
+    [@phase[v], @bphase[v], @best_phase[v], @assign[v]]
+
   -> prepare_snapshot_test
     @lucky_pending = false
     @pending_simplify = -1
@@ -60,6 +63,28 @@ use ../lib/solver
   s
 
 describe "Wassat incremental phase snapshots" ->
+  it "derives all three phase buffers from clause signs without making decisions" ->
+    pos = PhaseSnapshotFixture.new(2, [[1, 2], [1, -2]], WASSAT_PROOF_NONE)
+    neg = PhaseSnapshotFixture.new(2, [[-1, 2], [-1, -2]], WASSAT_PROOF_NONE)
+    pos.seed_clause_phases
+    neg.seed_clause_phases
+    expect(pos.test_hint(1)).to eq([1, 1, 1, 0])
+    expect(neg.test_hint(1)).to eq([-1, -1, -1, 0])
+
+  it "repairs an uncovered clause without overriding a forced variable" ->
+    s = PhaseSnapshotFixture.new(5, [[-1], [-2, 4], [-2, 5], [-3, 4], [1, 2, 3]], WASSAT_PROOF_NONE)
+    s.seed_clause_phases
+    expect(s.test_hint(1)[3]).to eq(-1)
+    expect(s.test_hint(2)).to eq([-1, -1, -1, 0])
+    expect(s.test_hint(3)).to eq([1, 1, 1, 0])
+    expect(s.solve_budget(0)["sat"]).to eq(true)
+
+  it "leaves contradictory requirements for search to refute" ->
+    s = PhaseSnapshotFixture.new(2, [[1, 2], [1, -2], [-1, 2], [-1, -2]], WASSAT_PROOF_NONE)
+    s.seed_clause_phases
+    expect(s.test_hint(1)[3]).to eq(0)
+    expect(s.solve_budget(0)["sat"]).to eq(false)
+
   it "copies each assignment once on an uninterrupted descent" ->
     s = PhaseSnapshotFixture.new(64, [], WASSAT_PROOF_NONE)
     s.prepare_snapshot_test

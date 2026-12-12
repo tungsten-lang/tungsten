@@ -35,6 +35,10 @@ use circuit_cone_parallel
 use sdp
 use vdwb
 use backdoor
+use grouped_cover
+use cover_walk
+use paired_walk
+use cyclic_proposal
 use sgi
 use schooltt
 use symmetry_fix
@@ -52,6 +56,7 @@ use relay_count
 use ramsey_bound
 use windmill
 use partition_circuit
+use affine_circuit
 use pair_affine
 use specialists
 use mdp
@@ -739,8 +744,14 @@ use cover_split
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
 
-  if !flat32_raw
-    early = wassat_specialist_model(formula, config.max_clause_size)
+  cycle_width = config.max_clause_size
+  try_cycle = cycle_width >= 32 && cycle_width <= WASSAT_CYCLE_MAX_N && formula["nvars"] >= cycle_width*cycle_width && env("WASSAT_CYCLIC_WALK") != "0"
+  if !flat32_raw || try_cycle
+    early = nil
+    if try_cycle
+      early = wassat_cycle_proposal(formula, cycle_width, clock_ms() + 1400)
+      tprof = wassat_prof("cli.cyclic_proposal", tprof)
+    early = wassat_specialist_model(formula, config.max_clause_size) if early == nil && !flat32_raw
     tprof = wassat_prof("cli.specialist_model", tprof)
     if early != nil
       wassat_discard_output(wrat_out, wrat_final)
@@ -748,9 +759,17 @@ use cover_split
       output.emit(early["model"])
       wassat_status(quiet, "c lane: [early["lane"]]")
       meta = early["meta"]
-      if early["lane"] == "pair_affine"
+      if early["lane"] == "cyclic_proposal"
+        wassat_status(quiet, "c cyclic_proposal vertices=[meta[1]] edges=[meta[2]] width=[meta[3]] steps=[meta[7]]")
+      elsif early["lane"] == "pair_affine"
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Boolean pair-function affine model)")
         wassat_status(quiet, "c pair_affine blocks=[meta[1]] columns=[meta[2]] pairs=[meta[3]] rank=[meta[4]]")
+      elsif early["lane"] == "affine_circuit"
+        wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified affine circuit model)")
+        wassat_status(quiet, "c affine_circuit inputs=[meta[1]] rank=[meta[12]] free=[meta[13]] candidates=[meta[10]]")
+      elsif early["lane"] == "sorting_merge"
+        wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified comparator network)")
+        wassat_status(quiet, "c sorting_merge width=[meta[0]] depth=[meta[1]] patterns=[meta[4]] images=[meta[25]] steps=[meta[6]]")
       else
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified equal-sum partition circuit model)")
         wassat_status(quiet, "c partition inputs=[meta[1]] gates=[meta[2]] bits=[meta[3]] pair_probes=[meta[8]]")
@@ -1546,6 +1565,7 @@ use cover_split
       << "c gate closure: [gate_closure["units"]] units, [gate_closure["clauses_in"]] clauses rewritten to [gate_closure["clauses_out"]] in [gate_closure["rounds"]] rounds, [gc_work[18]] gates"
       wassat_prof_note("gate_closure rewritten rounds=[gate_closure["rounds"]] units=[gate_closure["units"]] clauses_in=[gate_closure["clauses_in"]] clauses_out=[gate_closure["clauses_out"]] refuted=[gate_closure["refuted"]] merges=[gc_work[0]] and=[gc_work[8]] xor=[gc_work[9]] ite=[gc_work[10]] gates=[gc_work[18]] installs=[gc_work[12]] ticks=[gc_work[11]] stopped=[gc_work[5]] rewrite_units=[gc_work[22]] passes=[gc_work[23]]") if env("WASSAT_PROFILE") == "1"
       if env("WASSAT_PROFILE") == "1"
+        wassat_prof_note("gate_closure first_round_duplicate_probes=[gc_work[24]]")
         gc_h = gate_closure["history"]
         gc_i = 0
         while gc_i < gate_closure["rounds"]

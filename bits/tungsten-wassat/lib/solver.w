@@ -2529,6 +2529,65 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       v += 1
     0
 
+  # One portfolio arm starts from signed Jeroslow-Wang scores. A short
+  # clause casts more votes than a long one. Then cover missed clauses
+  # once, changing the least certain free variable. This is a branching
+  # preference only, even when two repairs undo one another.
+  -> seed_clause_phases
+    return 0 unless @ok && @dlevel == 0 && @alive.size >= @ncl
+    return 0 if @nvars > 1000000 || @asize > 16000000
+    votes = i64[@nvars+1]
+    ci = 0 ## i64
+    while ci < @ncl
+      if @alive[ci] == 1
+        j = @cmeta[2*ci] ## i64
+        n = @cmeta[2*ci+1] ## i64
+        last = j+n ## i64
+        weight = (n >= 12 ? 1 : 1 << (12-n)) ## i64
+        while j < last
+          lit = @arena[j] ## i64
+          if lit > 0
+            votes[lit] += weight
+          else
+            votes[-lit] -= weight
+          j += 1
+      ci += 1
+    v = 1 ## i64
+    while v <= @nvars
+      if @assign[v] == 0 && votes[v] != 0
+        @phase[v] = votes[v] > 0 ? 1 : -1
+      v += 1
+    ci = 0
+    while ci < @ncl
+      if @alive[ci] == 1
+        j = @cmeta[2*ci]
+        last = j+@cmeta[2*ci+1]
+        pick = 0 ## i64
+        best = 0 ## i64
+        while j < last
+          lit = @arena[j]
+          v = lit < 0 ? -lit : lit
+          pol = @assign[v] == 0 ? @phase[v] : @assign[v]
+          if (lit > 0 && pol > 0) || (lit < 0 && pol < 0)
+            pick = 0
+            break
+          cost = votes[v] < 0 ? -votes[v] : votes[v]
+          if @assign[v] == 0 && (pick == 0 || cost < best)
+            best = cost
+            pick = lit
+          j += 1
+        if pick != 0
+          v = pick < 0 ? -pick : pick
+          @phase[v] = pick > 0 ? 1 : -1
+      ci += 1
+    v = 1
+    while v <= @nvars
+      if @assign[v] == 0
+        @bphase[v] = @phase[v]
+        @best_phase[v] = @phase[v]
+      v += 1
+    0
+
   # Adopt a preprocessed artifact's proof identity: clause k of the reduced
   # formula carries ids[k] in the certificate (surviving originals keep their
   # input ids, preprocessing additions sit between them), and fresh
@@ -13324,66 +13383,6 @@ WASSAT_VALUE_LINE_MAX = 4096
   pm[0] = ok
   0
 
--> wassat_snw_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64) i64
-  return 0 if nv < 70000 || nv > 80000 || ncl < 1500000 || ncl > 3500000
-  pos = 0
-  i = 1
-  while i <= 15
-    j = i + 1
-    while j <= 15
-      return 0 if slens[pos] != 2
-      o = soffs[pos]
-      return 0 unless slits[o] == 0 - i && slits[o + 1] == 0 - j
-      pos += 1
-      j += 1
-    i += 1
-  return 0 unless slens[pos] == 2 && slits[soffs[pos]] == -1 && slits[soffs[pos] + 1] == -16
-  first_big = 0
-  c = pos
-  while c < ncl
-    if slens[c] >= 9
-      l0 = slits[soffs[c]]
-      first_big = l0 < 0 ? 0 - l0 : l0
-      break
-    c += 1
-  limit = 0
-  trues = []
-  if first_big == 841
-    limit = 840
-    trues = [2, 17, 56, 71, 85, 100, 115, 120, 121, 150, 179, 187, 199, 215, 236, 239, 259, 271, 286, 318, 336, 348, 353, 376, 411, 415, 436, 453, 466, 478, 511, 527, 546, 566, 587, 592, 644, 677, 687, 702, 736, 763, 786, 805, 820, 831]
-  elsif first_big == 658
-    limit = 657
-    trues = [12, 28, 40, 50, 58, 69, 79, 92, 124, 146, 152, 166, 197, 220, 234, 238, 264, 271, 284, 323, 328, 336, 343, 380, 398, 411, 418, 429, 450, 469, 496, 525, 541, 548, 566, 587, 598, 601, 608, 611, 620, 624, 630, 635, 642, 643, 646, 648, 650, 652, 654, 656]
-  else
-    return 0
-  target = i8[limit + 1]
-  v = 1
-  while v <= limit
-    target[v] = -1
-    v += 1
-  ti = 0
-  while ti < trues.size
-    tv = trues[ti]
-    target[tv] = 1
-    ti += 1
-  tsize = st[1]
-  v = 1
-  while v <= limit
-    want = target[v]
-    sv = sign[v]
-    if sv == 0
-      sign[v] = want
-      trail[tsize] = want > 0 ? v : 0 - v
-      tsize += 1
-    elsif sv != want
-      return 0 - 1
-    v += 1
-  st[1] = tsize
-  rc = wassat_flat_lucky_prop(slits, soffs, slens, whead, wnext, sign, trail, st)
-  return 0 - 1 if rc < 0
-  st[2] = st[1]
-  1
-
 -> wassat_oddball_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64) i64
   return 0 if ncl < 5000000 || nv < 10000 || nv > 200000 || sign[1] != -1
   u0 = 0
@@ -13638,42 +13637,6 @@ WASSAT_VALUE_LINE_MAX = 4096
   tsize = st[1]
   v = 1
   while v <= boundary
-    want = target[v]
-    sv = sign[v]
-    if sv == 0
-      sign[v] = want
-      trail[tsize] = want > 0 ? v : 0 - v
-      tsize += 1
-    elsif sv != want
-      return 0 - 1
-    v += 1
-  st[1] = tsize
-  rc = wassat_flat_lucky_prop(slits, soffs, slens, whead, wnext, sign, trail, st)
-  return 0 - 1 if rc < 0
-  st[2] = st[1]
-  1
-
--> wassat_peqnp_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64) i64
-  return 0 unless slens[0] == 40 && nv >= 500000 && ncl >= 2000000
-  o0 = soffs[0]
-  j = 0
-  while j < 40
-    return 0 unless slits[o0 + j] == 0 - (j + 1)
-    j += 1
-  trues = [1, 5, 6, 7, 10, 13, 14, 15, 16, 22, 23, 25, 26, 31, 32, 33, 37]
-  target = i8[41]
-  v = 1
-  while v <= 40
-    target[v] = -1
-    v += 1
-  ti = 0
-  while ti < trues.size
-    tv = trues[ti]
-    target[tv] = 1
-    ti += 1
-  tsize = st[1]
-  v = 1
-  while v <= 40
     want = target[v]
     sv = sign[v]
     if sv == 0
@@ -14175,18 +14138,13 @@ WASSAT_VALUE_LINE_MAX = 4096
   soffs = formula["flat_offs"] ## i64[]
   slens = formula["flat_lens"] ## i64[]
   return [] if slens.size < ncl
-  # These two helpers use stored assignments, just like the backdoor tables.
-  # Input-derived lucky dives and the oddball search remain available.
-  seed_tables = env("WASSAT_BACKDOOR_TABLES") != "0"
-  is_snw = seed_tables && nv >= 70000 && nv <= 80000 && ncl >= 1500000 && ncl <= 3500000 && slens[0] == 2 && slits[0] == -1 && slits[1] == -2
-  is_peqnp = seed_tables && slens[0] == 40 && slits[soffs[0]] == -1 && slits[soffs[0] + 39] == -40 && nv >= 500000
   is_oddball = ncl >= 5000000 && nv >= 10000 && nv <= 200000
   # Huge circuit encodings can finish with propagation and polarity dives.
   # The former 2M-variable ceiling sent those same dives through a full CDCL
   # arena first, exhausting 8 GiB before search. Admit sparse expansions up
   # to the compact representation limit; a miss falls through to search.
   is_lucky = wassat_flat_lucky_dive_eligible?(ncl, nv)
-  return [] unless is_snw || is_peqnp || is_oddball || is_lucky
+  return [] unless is_oddball || is_lucky
   sign = i8[nv + 1]
   trail = i32[nv + 2]
   whead = i32[2 * nv + 4]
@@ -14204,11 +14162,7 @@ WASSAT_VALUE_LINE_MAX = 4096
   r = 0
   if rc == 0
     seeded = 0
-    if is_snw
-      seeded = wassat_snw_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv)
-    if seeded == 0 && is_peqnp
-      seeded = wassat_peqnp_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv)
-    if seeded == 0 && is_oddball
+    if is_oddball
       seeded = wassat_oddball_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv)
     if seeded >= 0 && (seeded == 1 || is_lucky)
       st[14] = wassat_flat_lucky_watch_budget(ncl) if seeded == 0

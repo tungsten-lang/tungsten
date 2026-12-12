@@ -86,7 +86,7 @@ use cyclic_repair
 
 -> wassat_cycle_trial_mode(n, ne, width, left, right, heads, occ, perm, tabu,
                       weights, penalty, bad, rng, m, stop, deadline,
-                      restarts, steps, allow_repair, repair) (i64 i64 i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i64[] i64[] i64[] i64 i64 i64 i64 i64[]) i64
+                      restarts, steps, allow_repair, repair, warm = 0) (i64 i64 i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i64[] i64[] i64[] i64 i64 i64 i64 i64[] i64) i64
   # The optional bound verifier has finished using slot 23 as a poll cursor.
   m[23] = 0
   return 0 if wassat_perm_stop(m, stop, deadline) != 0
@@ -120,11 +120,11 @@ use cyclic_repair
     m[6] += 1
     v = 0
     while v < n
-      perm[v] = v
+      perm[v] = v if restart > 0 || warm == 0
       tabu[v] = 0
       v += 1
     v = n - 1
-    while v > 0
+    while v > 0 && (restart > 0 || warm == 0)
       j = (wassat_perm_rand(rng, v + 1)) ## i64
       tmp = (perm[v]) ## i64
       perm[v] = perm[j]

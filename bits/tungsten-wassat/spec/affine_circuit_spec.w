@@ -15,6 +15,25 @@ use affine_circuit_support
   f
 
 describe "Affine constraints in model-only circuits" ->
+  it "restores the original variable numbers after first-appearance ordering" ->
+    f = affine_small_fixture.flat
+    i = 0
+    while i < f["flat_nlits"]
+      lit = f["flat_lits"][i]
+      f["flat_lits"][i] = lit > 0 ? f["nvars"] + 1 - lit : -f["nvars"] - 1 - lit
+      i += 1
+    expect(wassat_affine_circuit_primary(f)).to eq(0)
+    answer = wassat_affine_circuit_early(f, 8, clock_ms() + 1000)
+    expect(answer["lane"]).to eq("affine_circuit")
+    expect(answer["meta"][12]).to eq(4)
+    expect(affine_fixture_checked(f, answer["model"])).to eq(true)
+
+  it "declines a repeated primary or an expired early attempt" ->
+    f = affine_small_fixture.flat
+    expect(wassat_affine_circuit_early(f, 8, clock_ms() - 1)).to eq(nil)
+    f["flat_lits"][1] = -1
+    expect(wassat_affine_circuit_early(f, 8, clock_ms() + 1000)).to eq(nil)
+
   it "reduces free inputs and replays every original clause" ->
     f = affine_small_fixture.flat; m = i64[32]
     model = wassat_affine_circuit_model(f, m, i64[2])

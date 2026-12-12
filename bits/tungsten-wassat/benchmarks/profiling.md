@@ -1,7 +1,6 @@
 # Profiling Wassat
 
 Use a frozen `--release` binary and record its source and compiler hashes.
-For table-free runs, set `WASSAT_BACKDOOR_TABLES=0`.
 
 The [propagation study](../docs/propagation-profile-2026-11-18.md) includes
 a counter build for long-watch blocker hits and replacement-scan lengths,
@@ -68,7 +67,7 @@ when collecting build statistics and check that the output contains counts.
 Solver diagnostics:
 
 ```sh
-WASSAT_BACKDOOR_TABLES=0 WASSAT_PROFILE=1 \
+WASSAT_PROFILE=1 \
   TUNGSTEN_ALLOC_PROFILE=1 TUNGSTEN_POOL_STATS=1 \
   /path/to/wassat-profile instance.cnf --fast
 ```

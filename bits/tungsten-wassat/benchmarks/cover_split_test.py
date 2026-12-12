@@ -105,7 +105,6 @@ def run(cmd: list[str], env: dict[str, str]) -> subprocess.CompletedProcess:
 
 
 base_env = {k: v for k, v in os.environ.items() if not k.startswith("WASSAT_")}
-base_env["WASSAT_BACKDOOR_TABLES"] = "0"
 rng = random.Random(SEED)
 sat = unsat = truncated = 0
 with tempfile.TemporaryDirectory(prefix="wassat-cover-split-") as directory:

@@ -2,6 +2,7 @@
 # The candidate is completed against a private copy of the original CNF;
 # every original clause must pass before the worker can publish SAT.
 use sorting_decode
+use sorting_merge
 
 WASSAT_SORTING_WALL_MS = 60000
 WASSAT_SORTING_STEPS = 100000000
@@ -19,16 +20,52 @@ WASSAT_SORTING_STEPS = 100000000
   budget = 6442450944 if budget > 6442450944
   estimate <= budget ? 1 : 0
 
+-> wassat_sorting_shape?(formula, width)
+  return false if width < 8 || width > 16
+  nv = formula["nvars"]; nc = formula["flat_ncl"]
+  return false if nv < 16 || nv > 250000 || nc < 16 || nc > 10000000
+  lens = formula["flat_lens"]; lits = formula["flat_lits"]; offs = formula["flat_offs"]
+  lens[0] == 2 && lits[offs[0]] < 0 && lits[offs[0]+1] < 0
+
+# A merge proposal fixes every comparator. The polarity dive only has to
+# complete the auxiliary signals. Leave residual CDCL to the race worker.
+-> wassat_sorting_merge_model(formula, width)
+  return nil unless wassat_sorting_shape?(formula, width)
+  mode = env("WASSAT_SORTING")
+  return nil if mode == "0" || (env("WASSAT_ARMS") != nil && mode != "1")
+  m = i64[32]
+  stop = i64[2]
+  deadline = clock_ms() + 1000
+  decoded = wassat_sorting_decode(formula, m, stop, deadline)
+  return nil if decoded == nil
+  allowed = decoded["allowed"]
+  n = m[0]
+  mate = i8[n*m[1]]
+  found = wassat_sorting_merge(allowed, decoded["vectors"], mate, m, stop, deadline)
+  return nil if found == 0 || clock_ms() >= deadline
+  selected = []
+  layer = 0
+  while layer < m[1]
+    a = 0
+    while a < n
+      b = mate[layer*n+a]
+      if b > a
+        v = allowed[(layer*n+a)*n+b]
+        return nil if v <= 0 || v > m[2]
+        selected.push(v)
+      a += 1
+    layer += 1
+  answer = wassat_pos_backdoor_finish(formula, {"status": 0}, selected, m[2], 8*formula["flat_ncl"]+65536)
+  return nil unless answer["status"] == 1
+  { "lane": "sorting_merge", "model": answer["model"], "meta": m }
+
 -> wassat_sorting_plan(formula, config, workers, cdcl, sls, pre, extra)
   mode = env("WASSAT_SORTING")
   return nil if mode == "0" || System.cpu_count <= workers || System.physical_memory_bytes <= 0
   return nil if env("WASSAT_ARMS") != nil && mode != "1"
   return nil if wassat_race_round1_conflicts != 0
   nv = formula["nvars"]; nc = formula["flat_ncl"]
-  return nil if nv < 16 || nv > 250000 || nc < 16 || nc > 10000000
-  return nil if config.max_clause_size < 8 || config.max_clause_size > 16
-  lens = formula["flat_lens"]; lits = formula["flat_lits"]; offs = formula["flat_offs"]
-  return nil if lens[0] != 2 || lits[offs[0]] >= 0 || lits[offs[0]+1] >= 0
+  return nil unless wassat_sorting_shape?(formula, config.max_clause_size)
   scratch = wassat_sorting_bytes(nv,nc,formula["flat_nlits"])
   estimate = cdcl*wassat_cdcl_arena_bytes(formula) + sls*wassat_sls_arena_bytes(formula)
   estimate += pre*wassat_preprocess_arena_bytes(formula) + extra + scratch

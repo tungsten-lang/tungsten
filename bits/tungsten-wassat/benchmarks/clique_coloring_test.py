@@ -25,7 +25,7 @@ REF = shutil.which(os.environ.get('REF', 'cadical')) or sys.exit('reference solv
 N = int(os.environ.get('CASES', '300')); SEED = int(os.environ.get('SEED', '1'))
 TMP = tempfile.mkdtemp(prefix='clique-coloring-')
 rng = random.Random(SEED)
-env = dict(os.environ, WASSAT_BACKDOOR_TABLES='0')
+env = os.environ.copy()
 
 def formula(n, k, c):
     nv = 0

@@ -12,7 +12,6 @@ def main():
     binary = str(Path(sys.argv[1]).resolve())
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("WASSAT_", "TUNGSTEN_"))}
-    env["WASSAT_BACKDOOR_TABLES"] = "0"
     with tempfile.TemporaryDirectory(prefix="wassat-large-parser-") as tmp:
         root = Path(tmp)
         source = root / "large.cnf"

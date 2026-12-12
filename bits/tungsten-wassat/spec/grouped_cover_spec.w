@@ -1,0 +1,54 @@
+# spec: compiled -- native DIMACS buffers and model replay
+use spec
+use ../lib/wassat
+
+# The first five rows require two of 1..5. All pairs except {1,2}
+# conflict. The next four rows share variable 6. Choosing two of 7..10
+# would also cover them, but 6..10 conflict pairwise.
+-> grouped_cover_fixture(extra = "")
+  n = extra == "" ? 28 : 29
+  text = "p cnf 10 [n]\n"
+  text += "2 3 4 5 0\n1 3 4 5 0\n1 2 4 5 0\n1 2 3 5 0\n1 2 3 4 0\n"
+  text += "6 8 9 10 0\n7 6 9 10 0\n7 8 6 10 0\n7 8 9 6 0\n"
+  text += "-1 -3 0\n-1 -4 0\n-1 -5 0\n-2 -3 0\n-2 -4 0\n-2 -5 0\n"
+  text += "-3 -4 0\n-3 -5 0\n-4 -5 0\n-7 -8 0\n-7 -9 0\n-7 -10 0\n"
+  text += "-6 -7 0\n-6 -8 0\n-6 -9 0\n-6 -10 0\n"
+  text += "-8 -9 0\n-8 -10 0\n-9 -10 0\n"
+  wassat_parse_cnf_native(text + extra)
+
+describe "Grouped positive cover" ->
+  it "recovers both types of demand and verifies the resulting sparse model" ->
+    f = grouped_cover_fixture("-6 -4 -1 0\n")
+    res = wassat_specialists_solve(f, {"status": 0})
+    expect(res["lane"]).to eq("grouped_cover")
+    expect(res["samples"]).to eq(2)
+    expect(res["bits"]).to eq(3)
+    expect(res["model"]).to eq([1, 2, -3, -4, -5, 6, -7, -8, -9, -10])
+    expect(wassat_model_satisfies?(f, res["model"])).to eq(true)
+
+  it "handles overlaps, isolated variables, the sign bit and a second word" ->
+    text = "p cnf 128 9\n"
+    text += "64 65 3 4 0\n64 65 3 5 0\n64 65 4 5 0\n64 3 4 5 0\n65 3 4 5 0\n"
+    text += "64 65 127 128 0\n-3 -4 0\n-3 -5 0\n-5 -4 0\n"
+    f = wassat_parse_cnf_native(text)
+    res = wassat_grouped_cover(f, {"status": 0}, clock_ms()+1000)
+    expect(res["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, res["model"])).to eq(true)
+
+  it "makes no refutation when a triple rules out the only cover" ->
+    f = grouped_cover_fixture("-2 -6 -1 0\n")
+    res = wassat_grouped_cover(f, {"status": 0}, clock_ms()+1000)
+    expect(res["status"]).to eq(0)
+    expect(res.has_key?("model")).to eq(false)
+
+  it "leaves unsupported clauses and repeated literals to general search" ->
+    ["-2 3 0\n", "2 3 4 0\n", "1 2 3 3 0\n", "-1 -2 -2 0\n"].each -> (extra)
+      res = wassat_grouped_cover(grouped_cover_fixture(extra), {"status": 0}, clock_ms()+1000)
+      expect(res["status"]).to eq(0)
+
+  it "respects a spent deadline and a one-node cap" ->
+    f = grouped_cover_fixture
+    expect(wassat_grouped_cover(f, {"status": 0}, clock_ms()-1)["status"]).to eq(0)
+    expect(wassat_grouped_cover(f, {"status": 0}, clock_ms()+1000, 1)["status"]).to eq(0)
+
+spec_summary

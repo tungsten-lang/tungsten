@@ -20,7 +20,7 @@ describe "Wassat early reconfiguration CLI" ->
     expect(write_file(cnf, "p cnf 64 1000\n" + clauses.join("\n") + "\n")).to eq(true)
     bin = front_cli_bin
     out = "/tmp/wassat-cli-front-reconfiguration.out"
-    cmd = "WASSAT_BACKDOOR_TABLES=0 WASSAT_PROFILE=1 " + bin + " " + cnf
+    cmd = "WASSAT_PROFILE=1 " + bin + " " + cnf
     expect(front_cli_exits(cmd + " --fast > " + out + " 2>&1", 10)).to eq(true)
     text = read_file(out)
     expect(text.index("c mode: fast (verified front graph reconfiguration)") != nil).to eq(true)

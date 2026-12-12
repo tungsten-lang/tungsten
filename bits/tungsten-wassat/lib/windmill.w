@@ -2006,6 +2006,7 @@ WASSAT_WINDMILL_ROUND_SLICE = 200000
       s.install_pruning_clause(global_cuts[ci], false, true)
       ci += 1
     wassat_windmill_configure_arm(s, a, orders, 0)
+    s.seed_clause_phases if a == 2 && env("WASSAT_CLAUSE_PHASES") != "0"
     if a == 3 && coord != nil && !coord["survivor_pt"].empty?
       s.set_phases(coord["survivor_pt"])
     s.enable_fixed_caps

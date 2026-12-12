@@ -66,7 +66,7 @@ def main():
     )
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("WASSAT_", "STUDY_"))}
-    env.update(WASSAT_BACKDOOR_TABLES="0", WASSAT_PROFILE="1",
+    env.update(WASSAT_PROFILE="1",
                WASSAT_ARMS="1", WASSAT_PRE_ARMS="0", WASSAT_SLS_FLIPS="0",
                WASSAT_RAW_AT="0", WASSAT_PROBE_CONFLICTS="2", WASSAT_OTFS="0",
                TUNGSTEN_ALLOC_PROFILE="0")

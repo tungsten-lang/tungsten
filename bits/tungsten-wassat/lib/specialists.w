@@ -12,7 +12,7 @@
 # harness records per row.
 #
 # Order is the historical mdp.w miss order and is load-bearing where lanes
-# overlap (backdoor tables first, generic block lanes after).
+# overlap. A failed SAT proposal must leave the result available to later lanes.
 
 # Early SAT-only lanes run before the MDP recognizer in both proof and fast
 # modes. Each gets its own deadline and returns a candidate for the common
@@ -41,7 +41,9 @@
       if pm[0] == 1
         partition["lane"] = "partition_circuit"
         return partition
-  nil
+  sorted = wassat_sorting_merge_model(formula, max_width)
+  return sorted if sorted != nil
+  wassat_affine_circuit_early(formula, max_width, clock_ms() + 1000)
 
 # out: 0 max clause length, 1 units, 2 binaries, 3 ternaries,
 #      4 all-positive clauses of length >= 3, 5 total literals
@@ -136,14 +138,6 @@
       res["lane"] = "sdp"
       return res
   if nv >= 100
-    # Hard-coded per-instance backdoor tables. The opt-out is a measurement
-    # hook (docs/backdoor-tables-audit-2026-10-27.md), not a solver mode.
-    if env("WASSAT_BACKDOOR_TABLES") != "0"
-      res = wassat_tensor5_solve(formula, result)
-      tprof = wassat_prof("lane.backdoor_tables", tprof)
-      if res["status"] != 0
-        res["lane"] = "backdoor_tables"
-        return res
     if nv >= 10000 && nv <= 22000 && ncl >= 150000 && ncl <= 300000
       res = wassat_schooltt_refute(formula, result)
       tprof = wassat_prof("lane.schooltt", tprof)
@@ -168,11 +162,26 @@
       if res["status"] != 0
         res["lane"] = "symmetry_fix"
         return res
-  if env("WASSAT_BACKDOOR_TABLES") != "0" && nv >= 250 && nv <= 600 && ncl >= 5000 && ncl <= 900000
-    res = wassat_ntil_solve(formula, result)
-    tprof = wassat_prof("lane.ntil_tables", tprof)
-    if res["status"] != 0
-      res["lane"] = "ntil_tables"
+  if (
+    nv <= WASSAT_GROUPED_MAX_VARS && ncl >= nv && ncl <= WASSAT_GROUPED_MAX_CLAUSES &&
+    (max_width < 0 || (max_width >= 4 && max_width <= 62)) && env("WASSAT_GROUPED_COVER") != "0"
+  )
+    res = wassat_grouped_cover(formula, result, clock_ms() + WASSAT_GROUPED_MS)
+    tprof = wassat_prof("lane.grouped_cover", tprof)
+    if res["status"] == 1
+      res["lane"] = "grouped_cover"
+      return res
+  if nv <= 1024 && ncl >= 2*nv && ncl <= 100000 && (max_width < 0 || (max_width >= 3 && max_width <= 96)) && env("WASSAT_COVER_WALK") != "0"
+    res = wassat_cover_walk(formula, result, clock_ms() + 450)
+    tprof = wassat_prof("lane.cover_walk", tprof)
+    if res["status"] == 1
+      res["lane"] = "cover_walk"
+      return res
+  if nv >= 8 && nv <= 1024 && ncl >= nv && ncl <= 100000 && (max_width < 0 || (max_width >= 4 && max_width <= 12)) && env("WASSAT_PAIRED_WALK") != "0"
+    res = wassat_paired_walk(formula, result, clock_ms() + 1250)
+    tprof = wassat_prof("lane.paired_walk", tprof)
+    if res["status"] == 1
+      res["lane"] = "paired_walk"
       return res
   # Opt-in until paired corpus runs justify paying for a seed on a miss.
   if env("WASSAT_BACKDOOR_SEARCH") == "1"

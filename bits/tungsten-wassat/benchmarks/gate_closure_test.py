@@ -26,7 +26,7 @@ W = os.environ.get('WASSAT') or sys.exit('set WASSAT=<binary>')
 N = int(os.environ.get('CASES', '600')); SEED = int(os.environ.get('SEED', '1'))
 TMP = tempfile.mkdtemp(prefix='gate-closure-')
 rng = random.Random(SEED)
-env = dict(os.environ, WASSAT_BACKDOOR_TABLES='0', WASSAT_GATE_CLOSURE_DUMP='1')
+env = dict(os.environ, WASSAT_GATE_CLOSURE_DUMP='1')
 if os.environ.get('REWRITE') == '0': env['WASSAT_GATE_CLOSURE_REWRITE'] = '0'
 def gen():
     nin = rng.randint(2, 5); nv = nin; cl = []

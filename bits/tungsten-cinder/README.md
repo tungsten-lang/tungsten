@@ -96,7 +96,13 @@ runs the original scalar loop. Short tails run in scalar order too.
 Separate multiplies and adds stay separate. Explicit fused operations use
 FMA, and floating-point reductions keep their original evaluation order.
 
-`-fno-simd` disables both transformations. `-fno-unroll-loops` limits
+Two adjacent pairs of loads can also stay in a NEON register after
+addition, subtraction or multiplication. Cinder keeps both scalar
+values available. When the next operation sums their squares, it
+can use a vector multiply and pairwise addition in the original
+order. A call ends reuse of the packed value.
+
+`-fno-simd` disables these transformations. `-fno-unroll-loops` limits
 floating-point maps to one vector per iteration. The optimizer also
 forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic

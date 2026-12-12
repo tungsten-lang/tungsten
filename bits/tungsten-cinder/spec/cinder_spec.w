@@ -2311,6 +2311,43 @@ describe "Cinder ARM64 array loops" ->
       obj = cinder_compile_ll_a64(input, true, cfg)
       expect(cinder_spec_has_insn?(obj.text, 0x4EE0D400, 0xFFE0FC00)).to eq(input == ir)
 
+  it "keeps both scalar differences and packs only ordered private squares" ->
+    ir = <<~LLVM
+      define double @paired_norm(ptr %a, ptr %b, ptr %out) {
+      entry:
+        %x = load double, ptr %a, align 1
+        %y = load double, ptr %b, align 1
+        %dx = fsub double %x, %y
+        %ap = getelementptr i8, ptr %a, i64 8
+        %bp = getelementptr i8, ptr %b, i64 8
+        %z = load double, ptr %ap, align 1
+        %w = load double, ptr %bp, align 1
+        %dy = fsub double %z, %w
+        %xx = fmul double %dx, %dx
+        %yy = fmul double %dy, %dy
+        %norm = fadd double %xx, %yy
+        store double %dx, ptr %out, align 1
+        %op = getelementptr i8, ptr %out, i64 8
+        store double %dy, ptr %op, align 1
+        ret double %norm
+      }
+    LLVM
+    shared = ir.gsub("store double %dx", "store double %xx")
+    reversed = ir.gsub("%xx, %yy", "%yy, %xx")
+    gap = ir.gsub("i64 8", "i64 16")
+    ordered = ir.gsub("%w = load double", "%w = load volatile double")
+    clobber = "declare void @opaque()\n" + ir.gsub("%xx = fmul", "call void @opaque()\n  %xx = fmul")
+    [ir, shared, reversed, gap, ordered, clobber].each ->(input)
+      cfg = CinderOptConfig.new(3)
+      expect(cfg.bind_target("arm64", false)).to eq(true)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0x7E70D800, 0xFFFFFC00)).to eq(input == ir)
+    off = CinderOptConfig.new(3)
+    expect(off.bind_target("arm64", false)).to eq(true)
+    off.disable_pass("simd")
+    obj = cinder_compile_ll_a64(ir, true, off)
+    expect(cinder_spec_has_insn?(obj.text, 0x4EE0D400, 0xFFE0FC00)).to eq(false)
+
 describe "Cinder scalar promotion and loop specialization" ->
   it "keeps an escaping alloca even when its user appears first in block order" ->
     ir = <<~LLVM

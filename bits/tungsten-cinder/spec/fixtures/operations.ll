@@ -500,6 +500,25 @@ entry:
   ret void
 }
 
+define double @paired_norm(ptr %a, ptr %b, ptr %out) {
+entry:
+  %x = load double, ptr %a, align 1
+  %y = load double, ptr %b, align 1
+  %dx = fsub double %x, %y
+  %ap = getelementptr i8, ptr %a, i64 8
+  %bp = getelementptr i8, ptr %b, i64 8
+  %z = load double, ptr %ap, align 1
+  %w = load double, ptr %bp, align 1
+  %dy = fsub double %z, %w
+  %xx = fmul double %dx, %dx
+  %yy = fmul double %dy, %dy
+  %norm = fadd double %xx, %yy
+  store double %dx, ptr %out, align 1
+  %op = getelementptr i8, ptr %out, i64 8
+  store double %dy, ptr %op, align 1
+  ret double %norm
+}
+
 define i64 @triangle(ptr %a, ptr %b, i1 %skip) {
 entry:
   br i1 %skip, label %exit, label %outer

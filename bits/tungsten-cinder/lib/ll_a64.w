@@ -1191,6 +1191,8 @@ use ./par
   -> emit_block(bid, blk)
     a = @a
     flag_idx = -1
+    pending = nil
+    packed = nil
     insts = blk.insts
     ii = 0
     n = insts.size()
@@ -1199,10 +1201,29 @@ use ./par
       ii += 1
       op = ins.op
 
+      if pending != nil && ii - 1 == pending.right_at
+        packed = pending
+        pending = nil
+        packed.emit_values()
+        ii += 4
+        next
+
+      # The low scalar's lifetime protects its register, including
+      # the high lane, until a call or other wide clobber.
+      if packed != nil
+        if ins.clobbers_fp_scratch?()
+          packed = nil
+        elsif op == :fmul && packed.emit_squares?(ii - 1)
+          ii += 2
+          next
+
       if @pair_fp && op == :load && ins.ty == LLTY_F64 && ii + 5 <= n && @fn_ir.val_uses[ins.dst] == 1
         pair = LLA64FPPair.new(self, insts, ii - 1)
         if pair.match?()
-          ii += pair.emit() - 1
+          ii += pair.emit(packed) - 1
+          next
+        if pair.match_values?()
+          pending = pair
           next
 
       if op == :copy

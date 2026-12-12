@@ -146,9 +146,21 @@ static void check_triangle(void) {
     }
 }
 
+extern double paired_norm(const double *, const double *, double *);
+
+static void check_paired_norm(void) {
+    double a[] = {3.0, -4.0, 8.0}, b[] = {6.0, -8.0};
+    assert(paired_norm(a, b, a + 1) == 25.0);
+    assert(a[1] == -3.0 && a[2] == 4.0);
+    const double x[] = {-0.0, INFINITY}, y[] = {0.0, INFINITY};
+    assert(isnan(paired_norm(x, y, a)));
+    assert(signbit(a[0]) && a[0] == 0.0 && isnan(a[1]));
+}
+
 int main(void) {
     check_motion();
     check_triangle();
+    check_paired_norm();
     check_maps();
     alarm(30);  /* Bound retries if the generated loop stops making progress. */
     pthread_t threads[THREADS];

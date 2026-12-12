@@ -34,18 +34,23 @@ bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
 ## Comparing release performance
 
 Run the paired benchmark from a checkout with a built compiler. The default
-covers nine programs. Supply names to select a subset.
+covers nine programs. Supply names to select a subset or use `--all` to
+include eight more workloads covering integer operations, hash lookup,
+method calls, heap arrays, Julia sets, n-body simulation and string scanning.
 
 ```bash
 ruby bits/tungsten-cinder/bench/compare.rb --samples 6 > comparison.json
 ruby bits/tungsten-cinder/bench/compare.rb --samples 12 collatz gcd array_get > loops.json
+ruby bits/tungsten-cinder/bench/compare.rb --all --samples 4 --run-samples 12 > extended.json
 ```
 
 Each phase has one warmup pair. Measured pairs alternate which backend goes
 first. Progress on stderr shows the two medians in milliseconds and the
 number of pairs Cinder won. JSON includes every timing, IR and compiler
 fingerprints, binary sizes, and checked program output. A median ratio below
-one favors Cinder.
+one favors Cinder. Each phase's summary weights programs equally in the
+geometric mean and reports both the number of faster medians and the number
+of faster individual samples.
 
 | Phase | Measurement |
 | --- | --- |

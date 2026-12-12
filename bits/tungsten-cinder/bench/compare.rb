@@ -19,6 +19,17 @@ PROGRAMS = {
   "array_sort" => ["suite/array_sort"],
   "fib" => ["fib/fib"]
 }.freeze
+ADDITIONAL = {
+  "int_mul" => ["primitives/int_mul", "100000000"],
+  "int_bitops" => ["primitives/int_bitops", "100000000"],
+  "hash_get" => ["primitives/hash_get", "8000000"],
+  "method_call" => ["primitives/method_call", "10000000"],
+  "array_get_heap" => ["primitives/array_get_heap", "200000000"],
+  "julia" => ["suite/julia"],
+  "nbody" => ["suite/nbody"],
+  "string_scan" => ["suite/string_scan"]
+}.freeze
+ALL_PROGRAMS = PROGRAMS.merge(ADDITIONAL).freeze
 BACKENDS = %w[cinder clang].freeze
 CINDER = "bits/tungsten-cinder/bin/cinder"
 
@@ -63,14 +74,20 @@ def measure(name, phase, samples)
 end
 
 samples = 6
+run_samples = nil
+all = false
 options = OptionParser.new do |opts|
-  opts.banner = "Usage: ruby #{__FILE__} [--samples N] [#{PROGRAMS.keys.join(' ')}]"
+  opts.banner = "Usage: ruby #{__FILE__} [options] [#{ALL_PROGRAMS.keys.join(' ')}]"
+  opts.on("--all", "Include all #{ALL_PROGRAMS.size} programs (default #{PROGRAMS.size})") { all = true }
+  opts.on("--run-samples N", Integer, "Override the sample count for binary execution") { |n| run_samples = n }
   opts.on("--samples N", Integer, "Measured pairs per phase (default 6)") { |n| samples = n }
 end
 options.parse!
-abort "Expected a positive sample count" unless samples.positive?
-names = ARGV.empty? ? PROGRAMS.keys : ARGV.uniq
-abort options.to_s unless (names - PROGRAMS.keys).empty?
+run_samples ||= samples
+abort "Expected positive sample counts" unless samples.positive? && run_samples.positive?
+abort options.to_s if all && !ARGV.empty?
+names = all ? ALL_PROGRAMS.keys : (ARGV.empty? ? PROGRAMS.keys : ARGV.uniq)
+abort options.to_s unless (names - ALL_PROGRAMS.keys).empty?
 
 ENV.update("TUNGSTEN_ROOT" => Dir.pwd, "BIT_HOME" => File.expand_path("bits"),
            "TUNGSTEN_INCREMENTAL" => "0", "TUNGSTEN_LINK_CACHE" => "0")
@@ -80,11 +97,11 @@ cc = timed("bin/commands/toolchain.sh", "cc").last.strip
 timed("bin/cinder", "info")
 report = { clang: timed(cc, "--version").last.lines.first.strip, cinder_sha256: Digest::SHA256.file(CINDER).hexdigest,
            compiler_sha256: Digest::SHA256.file("bin/tungsten-compiler").hexdigest,
-           host: RUBY_PLATFORM, samples: samples, programs: {} }
+           host: RUBY_PLATFORM, samples: samples, run_samples: run_samples, programs: {} }
 warn "Medians in Cinder / Clang order, followed by pairs won by Cinder"
 Dir.mktmpdir("cinder-compare-") do |dir|
   names.each do |name|
-    path, iterations, args = PROGRAMS.fetch(name)
+    path, iterations, args = ALL_PROGRAMS.fetch(name)
     source = "benchmarks/#{path}.w"
     ir = File.join(dir, "#{name}.ll")
     File.binwrite(ir, timed("bin/tungsten", "--release", "--ll", source).last)
@@ -114,7 +131,17 @@ Dir.mktmpdir("cinder-compare-") do |dir|
       BACKENDS.each { |backend| run.call(backend) }
     end
     record[:size_bytes] = binaries.transform_values { |file| File.size(file) }
-    record[:run] = measure(name, "run", samples, &run)
+    record[:run] = measure(name, "run", run_samples, &run)
   end
+end
+# Give programs equal weight so a single slow compilation cannot dominate.
+report[:summary] = %i[object no_reuse warm run].to_h do |phase|
+  rows = report[:programs].values.map { |program| program.fetch(phase) }
+  pairs = rows.sum { |row| row[:ms].fetch("cinder").size }
+  wins = rows.sum { |row| row[:cinder_wins] }
+  faster = rows.count { |row| row[:median_ratio] < 1 }
+  ratio = Math.exp(rows.sum { |row| Math.log(row[:median_ratio]) } / rows.size)
+  warn format("%-10s ratio %.3f, Cinder faster on %d/%d medians and %d/%d pairs", phase, ratio, faster, rows.size, wins, pairs)
+  [phase, { geometric_mean_ratio: ratio, faster_medians: faster, cinder_wins: wins, pairs: pairs }]
 end
 puts JSON.pretty_generate(report)

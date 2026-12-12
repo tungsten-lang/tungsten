@@ -966,6 +966,7 @@ LTO_SC = i64[4]
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
   return false if ll_text == nil
   return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
+  return true if ll_text.index("@w_index_raw_i64(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
   if cinder_host_os() != "macos"
     return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
@@ -1190,6 +1191,8 @@ LTO_SC = i64[4]
   # Mirror the WArrayMetaView header and __slots_load_decoded. Negative
   # indices, other slot encodings and non-array receivers keep the full
   # runtime dispatch and its original inline cache.
+  # In integer context w_index_raw_i64 converts the result of w_hash_get.
+  # Use that same lookup once and keep w_to_i64 for every non-Fixnum.
   indexed = <<~LLVM
     declare i64 @w_fast_idx_get(i64, i64, ptr)
     define i64 @__cinder_loop_idx_get(i64 %recv, i64 %key, ptr %cache) alwaysinline {
@@ -1244,6 +1247,31 @@ LTO_SC = i64[4]
       ret i64 %b
     slow:
       %other = call i64 @w_fast_idx_get(i64 %recv, i64 %key, ptr %cache)
+      ret i64 %other
+    }
+
+
+    declare i64 @w_to_i64(i64)
+    declare i64 @w_index_raw_i64(i64, i64)
+    define i64 @__cinder_loop_index_i64(i64 %recv, i64 %key) alwaysinline {
+    entry:
+      %tag = and i64 %recv, -281474976710641
+      %hash = icmp eq i64 %tag, 5
+      br i1 %hash, label %lookup, label %slow
+    lookup:
+      %value = call i64 @w_hash_get(i64 %recv, i64 %key)
+      %kind = lshr i64 %value, 48
+      %fix = icmp eq i64 %kind, 65530
+      br i1 %fix, label %unbox, label %convert
+    unbox:
+      %left = shl i64 %value, 16
+      %right = ashr i64 %left, 16
+      ret i64 %right
+    convert:
+      %raw = call i64 @w_to_i64(i64 %value)
+      ret i64 %raw
+    slow:
+      %other = call i64 @w_index_raw_i64(i64 %recv, i64 %key)
       ret i64 %other
     }
 

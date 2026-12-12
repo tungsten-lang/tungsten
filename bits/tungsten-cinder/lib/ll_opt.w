@@ -768,26 +768,37 @@ LL_IPA_SC = i64[4]
     bi += 1
   nil
 
+# Keep a program's own definition or alias of a runtime function intact.
+-> ll_loop_read_target(ctx, original, name)
+  info = ctx.mod_info
+  return nil if original == nil || info.fn_span_by_sym_id[original] != nil || ctx.alias_sym_id[original] != nil
+  target = info.sym_to_id[name]
+  target != nil && info.fn_span_by_sym_id[target] != nil ? target : nil
+
 # Restrict dynamic indexing to the original loop backedges. Inlining
 # introduces backward jumps of its own, including the fallback call.
 -> ll_specialize_loop_reads(fn_ir, inl_ctx)
   info = inl_ctx.mod_info
   return nil if info == nil
   get = info.sym_to_id["w_fast_idx_get"]
-  fast = info.sym_to_id["__cinder_loop_idx_get"]
-  return nil if get == nil || fast == nil || info.fn_span_by_sym_id[fast] == nil
-  return nil if info.fn_span_by_sym_id[get] != nil || inl_ctx.alias_sym_id[get] != nil
+  raw = info.sym_to_id["w_index_raw_i64"]
+  fast = ll_loop_read_target(inl_ctx, get, "__cinder_loop_idx_get")
+  hash_get = ll_loop_read_target(inl_ctx, raw, "__cinder_loop_index_i64")
+  return nil if fast == nil && hash_get == nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     next if insts.size() < 2
     last = insts[insts.size() - 1]
     next if last.op != :br || last.v0 > blk.id
     insts.each ->(ins)
-      next if ins.op != :call || ins.k0 != LLOP_SYM || ins.v0 != get || ins.ty != LLTY_I64
+      next if ins.op != :call || ins.k0 != LLOP_SYM || ins.ty != LLTY_I64
       args = ins.extra
-      next if args == nil || args.size() != 3 || args[1][1] != LLOP_VAL
-      if args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64 && args[2][0] == LLTY_PTR
+      next if args == nil || args.size() < 2 || args[1][1] != LLOP_VAL
+      next if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64
+      if fast != nil && ins.v0 == get && args.size() == 3 && args[2][0] == LLTY_PTR
         ins.v0 = fast
+      elsif hash_get != nil && ins.v0 == raw && args.size() == 2
+        ins.v0 = hash_get
   nil
 
 -> ll_is_cold_callee_name?(nm)

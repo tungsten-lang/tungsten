@@ -627,6 +627,44 @@ use ./par
     @edge_list.push([pred_bid, succ_bid, el])
     el
 
+  # MADD and MSUB have the same modulo-2^64 semantics as the individual
+  # operations. A mask on the product can also disappear if the only use
+  # of the sum retains a low field wholly preserved by that mask.
+  -> emit_mul_accumulate(mul, insts, ii)
+    uses = @fn_ir.val_uses
+    return 0 if uses == nil || uses[mul.dst] != 1 || ii >= insts.size()
+    product = mul
+    masked = insts[ii].op == :and
+    if masked
+      product = insts[ii]
+      return 0 if ii + 2 >= insts.size() || product.ty != LLTY_I64 || uses[product.dst] != 1
+      return 0 if product.k0 != LLOP_VAL || product.v0 != mul.dst || product.k1 != LLOP_IMM
+    add = insts[masked ? ii + 1 : ii]
+    return 0 if add.ty != LLTY_I64 || (add.op != :add && add.op != :sub)
+    left = add.k0 == LLOP_VAL && add.v0 == product.dst
+    return 0 if left && add.op == :sub
+    return 0 if !left && (add.k1 != LLOP_VAL || add.v1 != product.dst)
+    if masked
+      keep = insts[ii + 2]
+      return 0 if uses[add.dst] != 1 || keep.op != :and || keep.ty != LLTY_I64
+      return 0 if keep.k0 != LLOP_VAL || keep.v0 != add.dst || keep.k1 != LLOP_IMM
+      return 0 if lla64_low_ones_width(keep.v1) <= 0 || (product.v1 & keep.v1) != keep.v1
+    if !masked && (lla64_shifted_mul?(mul.k0, mul.v0) || lla64_shifted_mul?(mul.k1, mul.v1))
+      return 0
+    k = left ? add.k1 : add.k0
+    v = left ? add.v1 : add.v0
+    return 0 if mul.k0 == LLOP_SYM || mul.k1 == LLOP_SYM || k == LLOP_SYM
+    x = reg_op64(R_X9, mul.k0, mul.v0)
+    y = reg_op64(R_X10, mul.k1, mul.v1)
+    z = reg_op64(R_X11, k, v)
+    rd = dst_reg64(add.dst)
+    if add.op == :add
+      @a.madd_x(rd, x, y, z)
+    else
+      @a.msub_x(rd, x, y, z)
+    commit_dst64(add.dst, rd)
+    masked ? 2 : 1
+
   # Match two high-field tests feeding one branch, common in tagged value
   # checks. CMP can shift its second operand. CCMP combines the second
   # comparison with the first without materializing either Boolean.
@@ -1337,6 +1375,11 @@ use ./par
             store_val64(ins.dst, R_X9)
       elsif op == :add || op == :sub || op == :mul || op == :sdiv || op == :udiv || op == :srem || op == :urem || op == :and || op == :or || op == :xor || op == :shl || op == :ashr || op == :lshr
         ty = ins.ty
+        if @do_peephole && op == :mul && ty == LLTY_I64
+          consumed = emit_mul_accumulate(ins, insts, ii)
+          if consumed > 0
+            ii += consumed
+            next
         if @do_peephole && op == :lshr && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5
           next

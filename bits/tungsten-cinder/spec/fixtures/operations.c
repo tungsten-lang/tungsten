@@ -26,6 +26,7 @@ extern int32_t narrow_remainder(int16_t, int16_t);
 extern void choose_wide(uint64_t *, int8_t, int32_t);
 extern int64_t switch_join(int64_t);
 extern int64_t sum_before(int64_t);
+extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
@@ -110,6 +111,8 @@ int main(void) {
     assert(switch_join(7) == 14 && switch_join(9) == 19 && switch_join(0) == -1);
     assert(sum_before(-1) == -1 && sum_before(0) == 0);
     assert(sum_before(1) == 0 && sum_before(101) == 5050);
+    assert(multiply_both(4, 7, 3) == 10);
+    assert(multiply_both(UINT64_MAX, 3, 5) == UINT64_MAX - 12);
     assert(stop_at(0, 0) == 0 && stop_at(10, 11) == 10);
     assert(stop_at(10, 0) == -1 && stop_at(10, 9) == -10);
     assert(scaled_square(-1.5) == 0.75 && isnan(scaled_square(NAN)));

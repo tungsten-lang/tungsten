@@ -2296,6 +2296,32 @@ describe "Cinder scalar loop optimizations" ->
     # Conditional branch with a negative displacement back to the body.
     expect(cinder_spec_has_insn?(obj.text, 0x54800000, 0xFF800010)).to eq(true)
 
+  it "combines a masked product only when all retained bits survive and the sum is private" ->
+    ir = <<~LLVM
+      define i64 @mix(i64 %x, i64 %y, i64 %z) {
+      entry:
+        %product = mul i64 %x, %y
+        %part = and i64 %product, 4294967295
+        %sum = add i64 %part, %z
+        %result = and i64 %sum, 2147483647
+        ret i64 %result
+      }
+    LLVM
+    narrow = ir.gsub("4294967295", "65535")
+    shared = ir.gsub("ret i64 %result", "%extra = xor i64 %result, %sum\n  ret i64 %extra")
+    [ir, narrow, shared].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, CinderOptConfig.new(3))
+      # MUL has the MADD encoding with xzr as accumulator. A fused
+      # operation has a real third operand.
+      found = false
+      off = 0
+      while off + 4 <= obj.text.len
+        word = obj.text.read_u32_le(off)
+        if (word & 0xFFE08000) == 0x9B000000 && (word & 0x7C00) != 0x7C00
+          found = true
+        off += 4
+      expect(found).to eq(input == ir)
+
   it "uses exact scalar floating immediates and rejects rounded values" ->
     a = CinderA64.new(64)
     expect(a.try_fmov_imm?(0, 0x4010000000000000, false)).to eq(true)

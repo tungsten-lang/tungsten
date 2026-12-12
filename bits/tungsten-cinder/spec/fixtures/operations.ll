@@ -331,6 +331,15 @@ join:
   ret i64 %v
 }
 
+define i64 @multiply_both(i64 %a, i64 %b, i64 %c) {
+entry:
+  %p = mul i64 %a, %b
+  %sum = add i64 %c, %p
+  %q = mul i64 %b, %c
+  %diff = sub i64 %sum, %q
+  ret i64 %diff
+}
+
 ; Exit via the header on exhaustion or the body on a match. After ARM64
 ; latch rotation the exit PHI still has to select the logical predecessor.
 define i64 @stop_at(i64 %n, i64 %target) {

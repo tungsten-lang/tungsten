@@ -2978,6 +2978,53 @@ LL_IPA_SC = i64[4]
     fn_cb.call()
   nil
 
+# A typed array may be read as an integer and immediately reinterpreted
+# as floating point. Keep the memory operation in place and remove only
+# the single-use bitcast. Match stores backwards so intervening address
+# calculations stay in their original order.
+-> ll_fold_fp_memory(fn_ir)
+  uses = nil
+  fn_ir.blocks.each ->(blk)
+    insts = blk.insts
+    stores = nil
+    dropped = nil
+    i = insts.size() - 1
+    while i >= 0
+      ins = insts[i]
+      if ins.op == :store && ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32) && !ins.guarded_access?()
+        stores = {} if stores == nil
+        stores[ins.v0] = ins
+      elsif ins.op == :bitcast && ins.k0 == LLOP_VAL
+        changed = false
+        if i > 0 && ((ins.ty == LLTY_F64 && ins.ty2 == LLTY_I64) || (ins.ty == LLTY_F32 && ins.ty2 == LLTY_I32))
+          load = insts[i - 1]
+          if load.op == :load && load.dst == ins.v0 && load.ty == ins.ty2 && !load.guarded_access?()
+            uses = ll_count_uses(fn_ir) if uses == nil
+            if uses[ins.v0] == 1
+              load.ty = ins.ty
+              load.dst = ins.dst
+              changed = true
+        elsif stores != nil && ((ins.ty == LLTY_I64 && ins.ty2 == LLTY_F64) || (ins.ty == LLTY_I32 && ins.ty2 == LLTY_F32))
+          store = stores[ins.dst]
+          if store != nil && store.ty == ins.ty
+            uses = ll_count_uses(fn_ir) if uses == nil
+            if uses[ins.dst] == 1
+              store.ty = ins.ty2
+              store.v0 = ins.v0
+              changed = true
+        if changed
+          dropped = {} if dropped == nil
+          dropped[i] = true
+      i -= 1
+    if dropped != nil
+      kept = []
+      i = 0
+      while i < insts.size()
+        kept.push(insts[i]) if dropped[i] == nil
+        i += 1
+      blk.insts = kept
+  nil
+
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
 
@@ -3025,5 +3072,7 @@ LL_IPA_SC = i64[4]
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
+  if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
+    ll_fold_fp_memory(fn_ir)
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
   fn_ir

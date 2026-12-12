@@ -331,6 +331,17 @@ join:
   ret i64 %v
 }
 
+define double @copy_bits(ptr %out, ptr %src, i64 %i, i64 %j) {
+entry:
+  %p = getelementptr i64, ptr %src, i64 %i
+  %bits = load i64, ptr %p, align 8
+  %f = bitcast i64 %bits to double
+  %copy = bitcast double %f to i64
+  %dst = getelementptr i64, ptr %out, i64 %j
+  store i64 %copy, ptr %dst, align 8
+  ret double %f
+}
+
 define i64 @multiply_both(i64 %a, i64 %b, i64 %c) {
 entry:
   %p = mul i64 %a, %b

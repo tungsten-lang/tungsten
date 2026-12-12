@@ -2322,6 +2322,35 @@ describe "Cinder scalar loop optimizations" ->
         off += 4
       expect(found).to eq(input == ir)
 
+  it "folds plain floating memory bitcasts without changing guarded or shared integer accesses" ->
+    ir = <<~LLVM
+      define float @bits(ptr %p, ptr %q) {
+      entry:
+        %x = load i32, ptr %p, align 4
+        %f = bitcast i32 %x to float
+        %y = bitcast float %f to i32
+        store i32 %y, ptr %q, align 4
+        ret float %f
+      }
+    LLVM
+    guarded = ir.gsub("load i32", "load volatile i32").gsub("store i32 %y, ptr %q", "store atomic i32 %y, ptr %q release")
+    shared = ir.gsub("ret float %f", "store i32 %x, ptr %q\n  store i32 %y, ptr %p\n  ret float %f")
+    [ir, guarded, shared].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_fold_fp_memory(fn_ir)
+      insts = fn_ir.blocks[0].insts
+      if input == ir
+        expect(insts.size()).to eq(3)
+        expect(insts[0].ty).to eq(LLTY_F32)
+        expect(insts[1].ty).to eq(LLTY_F32)
+        expect(insts[1].v0).to eq(insts[0].dst)
+      else
+        expect(insts[0].ty).to eq(LLTY_I32)
+        expect(insts[1].op).to eq(:bitcast)
+        expect(insts[2].op).to eq(:bitcast)
+
   it "uses exact scalar floating immediates and rejects rounded values" ->
     a = CinderA64.new(64)
     expect(a.try_fmov_imm?(0, 0x4010000000000000, false)).to eq(true)

@@ -1191,11 +1191,13 @@ use ./par
           a.and_xi(rd, rd, 1) if ty == LLTY_I1
           commit_dst64(ins.dst, rd)
         elsif ty == LLTY_F64
-          a.ldr_d(R_D0, rbase, 0)
-          store_val_f64(ins.dst, R_D0)
+          rd = dst_reg_fp(ins.dst)
+          a.ldr_d(rd, rbase, 0)
+          store_val_f64(ins.dst, rd)
         elsif ty == LLTY_F32
-          a.ldr_s(R_D0, rbase, 0)
-          store_val_f64(ins.dst, R_D0)
+          rd = dst_reg_fp(ins.dst)
+          a.ldr_s(rd, rbase, 0)
+          store_val_f64(ins.dst, rd)
         elsif ty == LLTY_F16
           a.ldr_h_fp(R_D0, rbase, 0)
           store_val_f64(ins.dst, R_D0)
@@ -1236,11 +1238,9 @@ use ./par
           rv = (ins.k0 == LLOP_IMM && ins.v0 == 0) ? R_XZR : reg_op64(R_X9, ins.k0, ins.v0, ty)
           a.strb(rv, rbase, 0)
         elsif ty == LLTY_F64
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          a.str_d(R_D0, rbase, 0)
+          a.str_d(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, 0)
         elsif ty == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          a.str_s(R_D0, rbase, 0)
+          a.str_s(reg_op_fp(R_D0, ins.k0, ins.v0, ty), rbase, 0)
         elsif ty == LLTY_F16
           load_op_f16(R_D0, ins.k0, ins.v0)
           a.str_h_fp(R_D0, rbase, 0)
@@ -1296,8 +1296,9 @@ use ./par
               ii += 1; folded_gep = true
             elsif lty == LLTY_F64 && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              a.ldr_d(R_D0, rbase, goff)
-              store_val_f64(nxt.dst, R_D0)
+              rd = dst_reg_fp(nxt.dst)
+              a.ldr_d(rd, rbase, goff)
+              store_val_f64(nxt.dst, rd)
               ii += 1; folded_gep = true
           elsif nxt.op == :store && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
             sty = nxt.ty
@@ -1323,8 +1324,7 @@ use ./par
               ii += 1; folded_gep = true
             elsif sty == LLTY_F64 && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              load_op_f64(R_D0, nxt.k0, nxt.v0)
-              a.str_d(R_D0, rbase, goff)
+              a.str_d(reg_op_fp(R_D0, nxt.k0, nxt.v0, sty), rbase, goff)
               ii += 1; folded_gep = true
         if !folded_gep
           if ins.k0 == LLOP_SYM && gep_is_const
@@ -1346,6 +1346,20 @@ use ./par
             rd = dst_reg64(ins.dst, R_X9)
             stride = st[2]
             sh_s = stride == 1 ? 0 : (stride == 2 ? 1 : (stride == 4 ? 2 : 3))
+            if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
+              mem = insts[ii]
+              if ((mem.ty == LLTY_F64 && stride == 8) || (mem.ty == LLTY_F32 && stride == 4)) && !mem.guarded_access?()
+                if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst
+                  fd = dst_reg_fp(mem.dst)
+                  mem.ty == LLTY_F64 ? a.ldr_d_idx(fd, rbase, ridx) : a.ldr_s_idx(fd, rbase, ridx)
+                  store_val_f64(mem.dst, fd)
+                  ii += 1
+                  next
+                elsif mem.op == :store && mem.k1 == LLOP_VAL && mem.v1 == ins.dst
+                  fs = reg_op_fp(R_D0, mem.k0, mem.v0, mem.ty)
+                  mem.ty == LLTY_F64 ? a.str_d_idx(fs, rbase, ridx) : a.str_s_idx(fs, rbase, ridx)
+                  ii += 1
+                  next
             a.add_r(rd, rbase, ridx, sh_s)
             commit_dst64(ins.dst, rd)
           else

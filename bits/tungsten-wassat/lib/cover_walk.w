@@ -4,10 +4,30 @@
 # once. Mixed clauses are left for replay, so misses cannot refute the CNF.
 use backdoor
 
+# A positive row is a star when one member conflicts with every other
+# member. Choosing that center settles the row with a single witness.
+# Ambiguous rows keep the ordinary score. Read the exclusion matrix
+# before it is compacted into adjacency lists.
+-> wassat_cover_center(lits, off, width, adj, stride) (i64[] i64 i64 i32[] i64) i64
+  return 0 if width < 3
+  found = 0 ## i64
+  i = 0 ## i64
+  while i < width
+    v = lits[off+i] ## i64
+    j = 0 ## i64
+    while j < width
+      break if i != j && adj[v*stride+lits[off+j]] == 0
+      j += 1
+    if j == width
+      return 0 if found != 0
+      found = v
+    i += 1
+  found
+
 # hits and adj store fixed-width incidence lists. The first entry in each
 # list gives its length. During decoding the adjacency lists are bitmaps,
-# compacted in place in ascending order after duplicate edges are removed.
--> wassat_cover_walk_decode(lits, offs, lens, nv, nc, rows, hits, adj, stride, m) (i64[] i64[] i64[] i64 i64 i32[] i32[] i32[] i64 i64[]) bool
+# compacted after duplicate edges are removed.
+-> wassat_cover_walk_decode(lits, offs, lens, nv, nc, rows, hits, adj, stride, centers, m) (i64[] i64[] i64[] i64 i64 i32[] i32[] i32[] i64 i32[] i64[]) bool
   g = 0 ## i64
   ci = 0 ## i64
   while ci < nc
@@ -45,15 +65,40 @@ use backdoor
         j += 1
     ci += 1
   return false if g != nv || m[1] < nv || m[2] < 3*nv
+  order = i32[stride]
+  row_order = false
+  if m[2] < 16*nv
+    # In closed-neighborhood encodings each vertex heads one row. Evict
+    # neighbors in row order when possible so renumbering the variables
+    # doesn't change which neighbor gets which random tabu tenure.
+    seen = i8[stride]
+    distinct = true
+    g = 1
+    while g <= nv
+      ci = rows[g]
+      centers[g] = wassat_cover_center(lits,offs[ci],lens[ci],adj,stride)
+      m[4] += 1 if centers[g] != 0
+      head = lits[offs[ci]] ## i64
+      distinct = false if seen[head] != 0
+      seen[head] = 1
+      order[g] = head
+      g += 1
+    row_order = distinct && 2*m[4] > nv
+  neighbors = i32[stride]
   v = 1 ## i64
   while v <= nv
     base = v*stride ## i64
     j = 1 ## i64
     num = 0 ## i64
     while j <= nv
-      if adj[base+j] != 0
+      w = row_order ? order[j] : j ## i64
+      if adj[base+w] != 0
         num += 1
-        adj[base+num] = j
+        neighbors[num] = w
+      j += 1
+    j = 1
+    while j <= num
+      adj[base+j] = neighbors[j]
       j += 1
     adj[base] = num
     v += 1
@@ -112,7 +157,7 @@ use backdoor
     j += 1
   size
 
--> wassat_cover_walk_trial(lits, offs, lens, nv, rows, hits, adj, stride, selected, m, deadline) (i64[] i64[] i64[] i64 i32[] i32[] i32[] i64 i8[] i64[] i64) bool
+-> wassat_cover_walk_trial(lits, offs, lens, nv, rows, hits, adj, stride, selected, centers, m, deadline) (i64[] i64[] i64[] i64 i32[] i32[] i32[] i64 i8[] i32[] i64[] i64) bool
   counts = i32[stride]
   bad = i32[stride]
   index = i32[stride]
@@ -162,10 +207,18 @@ use backdoor
   # Lengthen the ban on reinsertion as the average row gets wider.
   tenure = 1 + m[2] / (16*nv) ## i64
   interval = tenure + 3 ## i64
+  # On sparse stars, the alternatives can evict several witnesses.
+  # Prefer the center, discourage immediate reversals and let the walk
+  # make up to a sweep before increasing the penalties on uncovered rows.
+  stars = 2*m[4] > nv
+  if stars
+    tenure = 3
+    interval = nv < 500 ? nv : 500
   step = 1 ## i64
   while size > 0 && step <= 250000
     return false if (step & 127) == 1 && clock_ms() >= deadline
-    ci = rows[bad[1+wassat_xorshift32(rng)%size]] ## i64
+    row = bad[1+wassat_xorshift32(rng)%size] ## i64
+    ci = rows[row] ## i64
     off = offs[ci] ## i64
     best = 1000000000 ## i64
     ties = 0 ## i64
@@ -175,6 +228,7 @@ use backdoor
       v = lits[off+j] ## i64
       if tabu[v] <= step
         delta = wassat_cover_walk_score(v,stride,hits,adj,selected,counts,weight,evict) ## i64
+        delta -= 2*weight[row] if stars && v == centers[row]
         if delta < best
           best = delta
           ties = 0
@@ -215,13 +269,14 @@ use backdoor
   rows = i32[stride]
   hits = i32[stride*stride]
   adj = i32[stride*stride]
-  m = i64[4]
+  centers = i32[stride]
+  m = i64[5]
   lits = formula["flat_lits"]
   offs = formula["flat_offs"]
   lens = formula["flat_lens"]
-  return result unless wassat_cover_walk_decode(lits,offs,lens,nv,nc,rows,hits,adj,stride,m)
+  return result unless wassat_cover_walk_decode(lits,offs,lens,nv,nc,rows,hits,adj,stride,centers,m)
   selected = i8[stride]
-  return result unless wassat_cover_walk_trial(lits,offs,lens,nv,rows,hits,adj,stride,selected,m,deadline)
+  return result unless wassat_cover_walk_trial(lits,offs,lens,nv,rows,hits,adj,stride,selected,centers,m,deadline)
   model = i64[nv]
   v = 1
   while v <= nv

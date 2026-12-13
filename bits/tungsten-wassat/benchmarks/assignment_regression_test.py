@@ -13,8 +13,11 @@ from sc2026 import DEFAULT_DIR, competition_output, lane_of, model_satisfies
 # Keep literal order where it describes a matrix column or paired scope.
 # Gate discovery and timetable decoding also allow shuffled literals.
 CASES = {
+    "1x1x13_1x3x6_pair_4_2_0_2_0_0": "verified common-net model",
+    "1x1x14_1x2x9_pair_2_4_0_3_1_0": "verified common-net model",
     "1x1x14_1x2x9_pair_2_2_0_3_2_1": "verified common-net model",
     "p160_1": "paired_walk",
+    "st_540_25_12_12_9.af": "cover_walk",
     "01-integer-programming-20-30-40": "affine_circuit",
     "cabp-V-nos6.mtx.rnd-k274": "cyclic_proposal",
     "41-119494": "verified sparse-domain model",

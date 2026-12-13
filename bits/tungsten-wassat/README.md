@@ -372,9 +372,12 @@ existing arms.
 
 The raw race can also construct a common unfolding net for two surfaces.
 It recovers their transitions, mapping variables, relative rotations and two
-anchors directly from the CNF. Search first connects the anchors, then grows
-the mapping with permutation-preserving moves. Fresh anchor paths avoid
-repeatedly mutating a nearly complete layout with incompatible topology.
+anchors directly from the CNF. For up to 62 squares the worker spends up
+to one second growing a connected patch. A shortest-path table bounds
+how far the two surfaces must travel together to reach the second anchor.
+Each repair frees blocked squares, keeps the component containing both
+anchors and grows it again. If needed, the worker then tries four-square
+rings on thin boxes and a permutation walk on the full mapping.
 Every candidate is completed by original-CNF assumption solving and checked
 against every original clause. A failed proposal never publishes UNSAT.
 
@@ -385,8 +388,10 @@ Automatic admission starts at 54. The walk records its initial layout and
 skips swaps, rotations and block moves that would leave it unchanged. Set
 `WASSAT_BOX_NET=0` to disable it or `=1` to opt into smaller supported shapes
 and pinned-arm experiments. Rounded and aggregate-budget races bypass it.
+`WASSAT_BOX_NET_REGROW=0` skips patch growth. Also set
+`WASSAT_BOX_NET_STRIP=0` to measure the permutation walk alone.
 `WASSAT_BOX_NET_FRESH_PERIOD=4` restores the older restart schedule for
-comparisons; the default is 1. Profiling reports clause scans, path nodes,
+the walk. The default is 1. Profiling reports clause scans, path nodes,
 moves, evaluations, restarts, repair conflicts, replay work and stage times.
 Search reuses fixed scratch arrays without allocating on each move.
 
@@ -562,7 +567,9 @@ results. The [SAT search sweep](docs/sc2026-search.md),
 [circuit sweep](docs/sc2026-cubes.md),
 [finite-domain reductions](docs/sc2026-reductions.md) and
 [timetable results](docs/sc2026-schedules.md) compare later
-releases on all 400 inputs.
+releases on all 400 inputs. The
+[common-net and cover results](docs/sc2026-regrowth.md) compare search
+on the 84 former lookup targets.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many
@@ -617,7 +624,9 @@ the exclusions after dropping choices. `--sequential` or
 
 `cover_walk` covers positive rows by inserting a variable and evicting
 every conflicting neighbor. It increases the penalty on rows that stay
-uncovered. `paired_walk` treats bits that always occur together as one
+uncovered. On sparse covers where most rows have a unique variable that
+excludes every other member, the walk favors that variable and delays
+penalty increases. `paired_walk` treats bits that always occur together as one
 four-valued variable and updates only the affected forbidden tuples.
 Pairs must be adjacent within each clause. Their order during search
 comes from the clauses, so renumbering variables preserves the walk.
@@ -626,10 +635,8 @@ Disable them with `WASSAT_COVER_WALK=0` or `WASSAT_PAIRED_WALK=0`.
 The circular labeling search reads both ordinary and compact DIMACS arrays.
 It reconstructs the distance graph from implications and exclusions, tries
 a bipartite ordering, then anneals permutations with the same swap kernel
-used for linear labels. The common-net worker can grow four-square rings
-inward from two end caps before its general walk. Use
-`WASSAT_BOX_NET_STRIP=0` to measure the walk alone. All of these searches
-only propose SAT models. A failed proposal leaves the formula undecided.
+used for linear labels. All of these searches only propose SAT models.
+A failed proposal leaves the formula undecided.
 
 To fetch and verify the full SC2026 main track, run these commands from
 the repository root. The download is about 2.2 GB compressed. Keep the

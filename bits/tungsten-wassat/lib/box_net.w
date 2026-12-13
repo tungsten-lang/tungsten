@@ -3,6 +3,7 @@
 # clauses, replay every clause, then publish the model through the race slot.
 use box_net_decode
 use box_net_rings
+use box_net_regrow
 
 WASSAT_BOX_NET_WALL_MS = 60000
 WASSAT_BOX_NET_FIRST_STEPS = 20000000
@@ -20,7 +21,9 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
   1
 
 -> wassat_box_net_bytes(nv, nc) (i64 i64) i64
-  64*(nv+1)+32*nc+262144
+  # Reserve an additional 128 KiB for the two distance tables (queue
+  # and labels at four rotations per pair) and the two patch layouts.
+  64*(nv+1)+32*nc+262144+131072
 
 -> wassat_box_net_plan(formula, config, workers, cdcl, sls, pre, extra)
   mode = env("WASSAT_BOX_NET")
@@ -40,7 +43,7 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
   fresh_period = 1
   if env("WASSAT_BOX_NET_FRESH_PERIOD") != nil
     fresh_period = wassat_decimal_in_range("WASSAT_BOX_NET_FRESH_PERIOD",env("WASSAT_BOX_NET_FRESH_PERIOD"),1,64)
-  {"box_net": true, "meta": i64[32], "decode_meta": i64[32], "scratch": scratch, "fresh_period": fresh_period}
+  {"box_net": true, "meta": i64[33], "decode_meta": i64[32], "scratch": scratch, "fresh_period": fresh_period}
 
 -> wassat_box_net_complete(formula, decoded, state, p, stop, res, base, deadline)
   n = decoded["state"][0]
@@ -106,7 +109,12 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
     rng[0] = 712837
     started = clock_ms()
     candidate = 0
-    if env("WASSAT_BOX_NET_STRIP") != "0" && wassat_box_net_strip(g,state,m,stop,started+900)
+    if env("WASSAT_BOX_NET_REGROW") != "0" && wassat_box_net_regrow(g,state,m,stop,started+1000)
+      candidate = 1
+    # The permutation walk has its own step limit.
+    p[32] = m[8]
+    m[8] = 0
+    if candidate == 0 && env("WASSAT_BOX_NET_STRIP") != "0" && wassat_box_net_strip(g,state,m,stop,clock_ms()+900)
       candidate = 1
     p[31] = m[31]
     if candidate == 0
@@ -151,4 +159,4 @@ WASSAT_BOX_NET_AUTO_MIN_SQUARES = 54
   0
 
 -> wassat_box_net_profile(p)
-  wassat_prof_note("race.box_net status=[p[0]] squares=[p[1]] decode_stage=[p[23]] clause_scans=[p[24]] rotation_clauses=[p[25]] coherence_clauses=[p[26]] strip_nodes=[p[31]] steps=[p[13]] evaluations=[p[14]] restarts=[p[15]] fresh_period=[p[28]] path_attempts=[p[16]] path_nodes=[p[17]] path_lookups=[p[29]] path_probes=[p[30]] moves=[p[18]] rejected_moves=[p[19]] best=[p[20]] connected=[p[21]] polls=[p[22]] candidates=[p[8]] repair_conflicts=[p[9]] replay_clauses=[p[10]] replay_literals=[p[11]] stopped=[p[12]] decode_ms=[p[4]] search_ms=[p[5]] repair_ms=[p[6]] replay_ms=[p[7]] scratch_bytes=[p[27]] worker_ms=[p[3]-p[2]]")
+  wassat_prof_note("race.box_net status=[p[0]] squares=[p[1]] decode_stage=[p[23]] clause_scans=[p[24]] rotation_clauses=[p[25]] coherence_clauses=[p[26]] regrow_moves=[p[32]] strip_nodes=[p[31]] steps=[p[13]] evaluations=[p[14]] restarts=[p[15]] fresh_period=[p[28]] path_attempts=[p[16]] path_nodes=[p[17]] path_lookups=[p[29]] path_probes=[p[30]] moves=[p[18]] rejected_moves=[p[19]] best=[p[20]] connected=[p[21]] polls=[p[22]] candidates=[p[8]] repair_conflicts=[p[9]] replay_clauses=[p[10]] replay_literals=[p[11]] stopped=[p[12]] decode_ms=[p[4]] search_ms=[p[5]] repair_ms=[p[6]] replay_ms=[p[7]] scratch_bytes=[p[27]] worker_ms=[p[3]-p[2]]")

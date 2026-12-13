@@ -1,8 +1,59 @@
 use spec
 use ../lib/box_net_decode
+use ../lib/box_net_regrow
 use box_net_support
 
 describe "Wassat common-net scratch reuse" ->
+  it "bounds a path between the two anchors using both surfaces" ->
+    f = box_net_fixture_flat(box_net_fixture_clauses,true)
+    decoded = wassat_box_net_decode(f,i64[2],0,i64[32])
+    dist = i32[400]
+    expect(wassat_patch_distances(decoded["geometry"],decoded["state"],dist)).to eq(4)
+    # Distance one encodes the goal. The wrong mate for an anchor is unreachable.
+    expect(dist[44]).to eq(1)
+    expect(dist[40]).to eq(0)
+    expect(dist[4]).to eq(0)
+
+  it "extends a shortest anchor path without reusing squares" ->
+    f = box_net_fixture_flat(box_net_fixture_clauses,true)
+    decoded = wassat_box_net_decode(f,i64[2],0,i64[32])
+    g = decoded["geometry"]
+    m = decoded["state"]
+    dist = i32[400]
+    length = wassat_patch_distances(g,m,dist)-1
+    p = i64[WASSAT_PATCH_WORDS]
+    rng = u64[1]
+    rng[0] = 23
+    expect(wassat_patch_add(g,p,0,4*m[1],0)).to eq(true)
+    expect(wassat_patch_path(g,p,m,dist,rng,0,length)).to eq(true)
+    expect(popcount(p[384])).to eq(length+1)
+    expect(p[65] >> 2).to eq(m[2])
+    path = p[384]
+    size = wassat_patch_grow(g,p,rng)
+    expect(size > length+1).to eq(true)
+    expect(p[384] & path).to eq(path)
+    expect(popcount(p[385])).to eq(size)
+
+  it "removes both incidences, the planar position and all kept links on backtracking" ->
+    f = box_net_fixture_flat(box_net_fixture_clauses,false)
+    g = wassat_box_net_decode(f,i64[2],0,i64[32])["geometry"]
+    p = i64[WASSAT_PATCH_WORDS]
+    expect(wassat_patch_add(g,p,0,0,0)).to eq(true)
+    u = wassat_patch_step(g,0,0,0)
+    expect(wassat_patch_add(g,p,u,u,0)).to eq(false)
+    expect(wassat_patch_add(g,p,u,u,2)).to eq(false)
+    expect(wassat_patch_add(g,p,u,u,1)).to eq(true)
+    bit = 1 << (u >> 2)
+    expect(p[256]).to eq(bit)
+    expect(wassat_patch_force(g,p,0,u,1)).to eq(false)
+    expect(wassat_patch_at(p,1)).to eq(bit)
+    wassat_patch_remove(p,bit)
+    expect(p[384]).to eq(1)
+    expect(p[385]).to eq(1)
+    expect(p[256]).to eq(0)
+    expect(wassat_patch_at(p,1)).to eq(0)
+    expect(wassat_patch_add(g,p,u,u,1)).to eq(true)
+
   it "skips a block already at its target without changing the proposal stream" ->
     f = box_net_fixture_flat(box_net_fixture_clauses,false)
     decoded = wassat_box_net_decode(f,i64[2],0,i64[32])

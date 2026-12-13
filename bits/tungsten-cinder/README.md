@@ -65,6 +65,31 @@ The runner checks results from both build phases and every measured run.
 Very short programs are sensitive to process launch noise. Inspect the paired
 samples before drawing conclusions from a small difference.
 
+### Repeating the runtime comparison
+
+To compare execution across both starting orders, build each release
+binary once with shard reuse disabled and run two batches on those same
+binaries. Use a previous report with known-good outputs as a reference.
+
+```bash
+ruby bits/tungsten-cinder/bench/compare.rb --all --run-only --reference extended.json > repeated.json
+```
+
+The first measured pair starts with Clang in `run` and Cinder in
+`run_reversed`. Each batch has a warmup and defaults to 16 measured
+pairs per program. A consistent winner needs a median more than 1%
+lower and at least 13 wins per 16 pairs in **both** batches. Ties count
+for neither compiler. The JSON reports mixed results separately and
+marks batches below 16 pairs as insufficient for this comparison.
+
+`--reference` works with either mode. It matches the source path,
+arguments, iteration count and source hash when available. Every run
+must match the saved result, including warmups. Without a reference,
+the first output sets the expected result. The report records hashes
+of both executables and any reference file used.
+
+### Object reuse
+
 For non-debug LTO executable builds at `-O2` or higher, Cinder can reuse the
 merged object when the main IR module is at least 256 KiB. The key includes
 the ordered IR inputs, backend, target, CPU features and optimizer settings.

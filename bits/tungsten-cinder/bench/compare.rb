@@ -7,7 +7,6 @@ require "open3"
 require "optparse"
 require "tmpdir"
 
-Dir.chdir(File.expand_path("../../..", __dir__))
 PROGRAMS = {
   "collatz" => ["collatz/collatz"],
   "gcd" => ["gcd/gcd"],
@@ -65,11 +64,11 @@ def median(values)
   (sorted[(values.size - 1) / 2] + sorted[values.size / 2]) / 2.0
 end
 
-def measure(name, phase, samples)
+def measure(name, phase, samples, order: BACKENDS)
   times = BACKENDS.to_h { |backend| [backend, []] }
   # Untimed warmup for this phase, then alternate which compiler goes first.
   (0..samples).each do |i|
-    (i.even? ? BACKENDS : BACKENDS.reverse).each do |backend|
+    (i.even? ? order : order.reverse).each do |backend|
       ms = yield backend
       times[backend] << ms if i.positive?
     end
@@ -77,25 +76,74 @@ def measure(name, phase, samples)
   a, b = BACKENDS.map { |backend| times.fetch(backend) }
   wins = a.zip(b).count { |x, y| x < y }
   warn format("%-12s %-10s %8.2f / %8.2f ms   %d/%d", name, phase, median(a), median(b), wins, samples)
-  { ms: times, cinder_wins: wins, median_ratio: median(a) / median(b) }
+  { ms: times, first_measured: order.last, cinder_wins: wins, median_ratio: median(a) / median(b) }
 end
+
+# Require the same lead in both orders. A tie counts for neither side.
+def consistent_winner(first, second)
+  counts = [first, second].flat_map { |batch| batch[:ms].values.map(&:size) }
+  return "insufficient" if counts.min < 16 || counts.uniq.size != 1
+
+  BACKENDS.each do |backend|
+    other = (BACKENDS - [backend]).first
+    ahead = [first, second].all? do |batch|
+      a, b = batch[:ms].values_at(backend, other)
+      median(a) < 0.99 * median(b) && a.zip(b).count { |x, y| x < y } * 16 >= 13 * a.size
+    end
+    return backend if ahead
+  end
+  "mixed"
+end
+
+def reference_result(programs, name, input)
+  matches = programs.select do |row|
+    row["source"] == input[:source] && row["iterations"] == input[:iterations] && row["args"] == input[:args]
+  end
+  abort "Expected one reference for #{name} with matching inputs" unless matches.size == 1
+  row = matches.first
+  if row["source_sha256"] && row["source_sha256"] != input[:source_sha256]
+    abort "Benchmark source changed for #{name}"
+  end
+  value = row["result"]
+  abort "Missing reference output for #{name}" unless value.is_a?(String) && !value.empty?
+  value
+end
+
+return unless $PROGRAM_NAME == __FILE__
 
 samples = 6
 run_samples = nil
+run_only = false
+reference = nil
 all = false
 options = OptionParser.new do |opts|
   opts.banner = "Usage: ruby #{__FILE__} [options] [#{ALL_PROGRAMS.keys.join(' ')}]"
   opts.on("--all", "Include all #{ALL_PROGRAMS.size} programs (default #{PROGRAMS.size})") { all = true }
+  opts.on("--run-only", "Build once, then time two opposite-order batches (default 16 pairs each)") { run_only = true }
+  opts.on("--reference FILE", "Check outputs against an earlier JSON report") { |file| reference = file }
   opts.on("--run-samples N", Integer, "Override the sample count for binary execution") { |n| run_samples = n }
   opts.on("--samples N", Integer, "Measured pairs per phase (default 6)") { |n| samples = n }
 end
 options.parse!
-run_samples ||= samples
+run_samples ||= run_only ? 16 : samples
 abort "Expected positive sample counts" unless samples.positive? && run_samples.positive?
 abort options.to_s if all && !ARGV.empty?
 names = all ? ALL_PROGRAMS.keys : (ARGV.empty? ? PROGRAMS.keys : ARGV.uniq)
 abort options.to_s unless (names - ALL_PROGRAMS.keys).empty?
 
+# Resolve the reference relative to the caller, benchmark paths relative to the checkout.
+if reference
+  begin
+    reference_data = File.binread(reference)
+    document = JSON.parse(reference_data)
+    rows = document["programs"] if document.is_a?(Hash)
+    abort "Invalid reference report #{reference}" unless rows.is_a?(Hash) && rows.values.all?(Hash)
+    expected = rows.values
+  rescue JSON::ParserError, SystemCallError => e
+    abort "Cannot read reference #{reference}: #{e.message}"
+  end
+end
+Dir.chdir(File.expand_path("../../..", __dir__))
 ENV.update("TUNGSTEN_ROOT" => Dir.pwd, "BIT_HOME" => File.expand_path("bits"),
            "TUNGSTEN_INCREMENTAL" => "0", "TUNGSTEN_LINK_CACHE" => "0")
 %w[TUNGSTEN_BACKEND TUNGSTEN_SHARD_CACHE TUNGSTEN_CLANG_OPT TUNGSTEN_LL_DIR TUNGSTEN_LL_PATH
@@ -104,21 +152,27 @@ cc = timed("bin/commands/toolchain.sh", "cc").last.strip
 timed("bin/cinder", "info")
 report = { clang: timed(cc, "--version").last.lines.first.strip, cinder_sha256: Digest::SHA256.file(CINDER).hexdigest,
            compiler_sha256: Digest::SHA256.file("bin/tungsten-compiler").hexdigest,
-           host: RUBY_PLATFORM, samples: samples, run_samples: run_samples, programs: {} }
+           host: RUBY_PLATFORM, samples: run_only ? 0 : samples, run_samples: run_samples, programs: {} }
+report[:reference_sha256] = Digest::SHA256.hexdigest(reference_data) if reference
 warn "Medians in Cinder / Clang order, followed by pairs won by Cinder"
 Dir.mktmpdir("cinder-compare-") do |dir|
+  runners = {}
   names.each do |name|
     path, iterations, args = ALL_PROGRAMS.fetch(name)
     source = "benchmarks/#{path}.w"
-    ir = File.join(dir, "#{name}.ll")
-    File.binwrite(ir, timed("bin/tungsten", "--release", "--ll", source).last)
     record = report[:programs][name] = {
-      source: source, iterations: iterations, args: args || [], ir_sha256: Digest::SHA256.file(ir).hexdigest
+      source: source, iterations: iterations, args: args || [], source_sha256: Digest::SHA256.file(source).hexdigest
     }
-    record[:object] = measure(name, "object", samples) do |backend|
-      command = backend == "cinder" ? [CINDER, "compile", "-O3", "--no-lto", "--no-debug"] :
-                                     [cc, "-O3", "-fmerge-all-constants"]
-      timed(*command, "-c", ir, "-o", File.join(dir, "#{backend}.o")).first
+    record[:result] = reference_result(expected, name, record) if expected
+    unless run_only
+      ir = File.join(dir, "#{name}.ll")
+      File.binwrite(ir, timed("bin/tungsten", "--release", "--ll", source).last)
+      record[:ir_sha256] = Digest::SHA256.file(ir).hexdigest
+      record[:object] = measure(name, "object", samples) do |backend|
+        command = backend == "cinder" ? [CINDER, "compile", "-O3", "--no-lto", "--no-debug"] :
+                                       [cc, "-O3", "-fmerge-all-constants"]
+        timed(*command, "-c", ir, "-o", File.join(dir, "#{backend}.o")).first
+      end
     end
     binaries = BACKENDS.to_h { |backend| [backend, File.join(dir, "#{name}-#{backend}")] }
     run = lambda do |backend|
@@ -130,19 +184,40 @@ Dir.mktmpdir("cinder-compare-") do |dir|
       end
       ms
     end
-    %i[no_reuse warm].each do |phase|
-      env = { "TUNGSTEN_SHARD_CACHE" => phase == :warm ? nil : "0" }
-      record[phase] = measure(name, phase, samples) do |backend|
-        timed("bin/tungsten", "--release", "--#{backend}", "-o", binaries.fetch(backend), source, env: env).first
+    build = lambda do |backend, shard_cache|
+      timed("bin/tungsten", "--release", "--#{backend}", "-o", binaries.fetch(backend), source,
+            env: { "TUNGSTEN_SHARD_CACHE" => shard_cache }).first
+    end
+    if run_only
+      BACKENDS.each { |backend| build.call(backend, "0") }
+      runners[name] = run
+    else
+      %i[no_reuse warm].each do |phase|
+        record[phase] = measure(name, phase, samples) { |backend| build.call(backend, phase == :warm ? nil : "0") }
+        BACKENDS.each { |backend| run.call(backend) }
       end
-      BACKENDS.each { |backend| run.call(backend) }
+      record[:run] = measure(name, "run", run_samples, &run)
     end
     record[:size_bytes] = binaries.transform_values { |file| File.size(file) }
-    record[:run] = measure(name, "run", run_samples, &run)
+    record[:binary_sha256] = binaries.transform_values { |file| Digest::SHA256.file(file).hexdigest }
+  end
+  # Finish all builds before timing either batch. The same executables, arguments
+  # and reference outputs are used for both, including the warmup pairs.
+  if run_only
+    { run: BACKENDS, run_reversed: BACKENDS.reverse }.each do |phase, order|
+      runners.each do |name, run|
+        report[:programs][name][phase] = measure(name, phase, run_samples, order: order, &run)
+      end
+    end
+    report[:consistency] = report[:programs].transform_values do |row|
+      consistent_winner(row[:run], row[:run_reversed])
+    end
+    warn "Consistent leads across both orders #{report[:consistency].values.tally}"
   end
 end
 # Give programs equal weight so a single slow compilation cannot dominate.
-report[:summary] = %i[object no_reuse warm run].to_h do |phase|
+phases = run_only ? %i[run run_reversed] : %i[object no_reuse warm run]
+report[:summary] = phases.to_h do |phase|
   rows = report[:programs].values.map { |program| program.fetch(phase) }
   pairs = rows.sum { |row| row[:ms].fetch("cinder").size }
   wins = rows.sum { |row| row[:cinder_wins] }

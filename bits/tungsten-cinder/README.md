@@ -111,6 +111,11 @@ handles the append. Use `-fno-peephole` to disable this path.
 
 ### Floating-point optimization in the LLVM IR backend
 
+On x86-64 the LLVM IR backend shares WIRE’s software conversions between
+binary16 and binary64. Narrowing a double rounds directly to half, with
+ties to even. Conversions between half and float use an exact widening
+step. These paths work without F16C.
+
 On x86-64 the LLVM IR backend uses scalar FMA3 for float and double
 when the target enables both AVX and FMA. Without those features,
 `llvm.fma` calls `fmaf` or `fma` in the math library for one rounding.

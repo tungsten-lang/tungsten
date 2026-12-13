@@ -174,6 +174,9 @@ CREL_X64_TPOFF32  = 23
     @buf.put_u8(0xC3)
   -> ud2
     @buf.put_u8(0x0F); @buf.put_u8(0x0B)
+  -> pause
+    @buf.put_u8(0xF3)
+    @buf.put_u8(0x90)
   -> nop
     @buf.put_u8(0x90)
 

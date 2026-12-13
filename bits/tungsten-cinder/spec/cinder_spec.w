@@ -1868,6 +1868,30 @@ describe "Cinder target CPU: chip, features, OS version & tuning" ->
     expect(cinder_apple_variant("Apple M6 Pro")).to eq("pro")
     expect(cinder_apple_generation("Intel(R) Core(TM) i9")).to eq(0)
 
+  it "emits x86 pause for the runtime spin loop and handles binary16 without F16C" ->
+    ir = <<~LLVM
+      define double @rounded(double %d) {
+      entry:
+        %h = fptrunc double %d to half
+        %v = fpext half %h to double
+        ret double %v
+      }
+      define void @spin_hint() {
+      entry:
+        call void asm sideeffect "pause", "~{memory}"()
+        ret void
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("x86_64", false)).to eq(true)
+    obj = cinder_compile_ll_x64(ir, cfg)
+    expect(obj.text_rel_sym.size()).to eq(0)
+    hint = CinderX64.new()
+    hint.pause()
+    expect(hint.buf.len).to eq(2)
+    expect(hint.buf.read_u8(0)).to eq(0xF3)
+    expect(hint.buf.read_u8(1)).to eq(0x90)
+
   it "honors required FMA rounding and uses x86 FMA3 only with both AVX and FMA" ->
     ir = <<~LLVM
       declare double @llvm.fma.f64(double, double, double)

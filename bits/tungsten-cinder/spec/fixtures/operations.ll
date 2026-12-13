@@ -862,3 +862,40 @@ entry:
   %r = call float @llvm.fma.f32(float %x, float %y, float %z)
   ret float %r
 }
+
+define i16 @pack_double(double %d) {
+entry:
+  %h = fptrunc double %d to half
+  %u = bitcast half %h to i16
+  ret i16 %u
+}
+
+define i16 @pack_float(float %f) {
+entry:
+  %h = fptrunc float %f to half
+  %u = bitcast half %h to i16
+  ret i16 %u
+}
+
+define double @unpack_double(i16 %u) {
+entry:
+  %h = bitcast i16 %u to half
+  %d = fpext half %h to double
+  ret double %d
+}
+
+define float @unpack_float(i16 %u) {
+entry:
+  %h = bitcast i16 %u to half
+  %f = fpext half %h to float
+  ret float %f
+}
+
+define double @half_memory(ptr %out, double %d) {
+entry:
+  %h = fptrunc double %d to half
+  store half %h, ptr %out, align 2
+  %v = load half, ptr %out, align 2
+  %r = fpext half %v to double
+  ret double %r
+}

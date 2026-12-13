@@ -171,7 +171,36 @@ static void check_paired_norm(void) {
 extern double fma_f64(double, double, double);
 extern float fma_f32(float, float, float);
 
+extern uint16_t pack_double(double);
+extern uint16_t pack_float(float);
+extern double unpack_double(uint16_t);
+extern float unpack_float(uint16_t);
+extern double half_memory(uint16_t *, double);
+
+static void check_half(void) {
+    uint16_t slots[] = {17, 0, 23};
+    /* A round via binary32 would give the even neighbor instead. */
+    assert(pack_double(1.0 + 0x1p-11 + 0x1p-40) == 0x3c01);
+    assert(pack_double(1.0 + 0x1p-11) == 0x3c00);
+    assert(pack_float(1.0f + 3 * 0x1p-11f) == 0x3c02);
+    assert(pack_double(-0x1p-25) == 0x8000);
+    assert(pack_double(65520.0) == 0x7c00);
+    assert(half_memory(slots + 1, -0x1p-24) == -0x1p-24);
+    assert(slots[0] == 17 && slots[1] == 0x8001 && slots[2] == 23);
+    for (unsigned i = 0; i <= UINT16_MAX; ++i) {
+        float f = unpack_float(i);
+        double d = unpack_double(i);
+        if ((i & 0x7fff) > 0x7c00) {
+            assert(isnan(f) && isnan(d));
+        } else {
+            assert((double)f == d);
+            assert(pack_double(d) == i && pack_float(f) == i);
+        }
+    }
+}
+
 int main(void) {
+    check_half();
     /* Separate rounding would produce zero in both cases. */
     assert(fma_f64(1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0) == -0x1p-54);
     assert(fma_f32(1.0f + 0x1p-13f, 1.0f - 0x1p-13f, -1.0f) == -0x1p-26f);

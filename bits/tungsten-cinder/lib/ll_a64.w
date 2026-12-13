@@ -102,6 +102,21 @@ use ./par
       i += 1
   cands
 
+# Mark only external native runtime imports after LTO has resolved
+# definitions and aliases. Standalone object builds have no such promise.
+-> lla64_native_calls(ctx)
+  info = ctx.mod_info
+  calls = {}
+  entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
+             ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
+             ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  entries.each ->(pair)
+    sid = info.sym_to_id[pair[0]]
+    next if sid == nil || info.sym_kind[sid] != LLSYM_EXT_FN
+    next if info.fn_span_by_sym_id[sid] != nil || ctx.alias_sym_id[sid] != nil
+    calls[sid] = pair[1]
+  calls
+
 + LLA64FuncCompiler
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
@@ -1298,6 +1313,93 @@ use ./par
         @a.ldrsb_x(rd, base, offset)
     commit_dst64(ext.dst, rd)
     true
+
+  # x0 holds the receiver, followed by the method name or index if
+  # present. The cache is last. Keep all arguments intact on misses.
+  -> try_native_call?(ins, sym, kind)
+    return false if ins.ty != LLTY_I64
+    args = ins.extra
+    cache = kind == :size ? 1 : (kind == :index ? 2 : kind + 2)
+    return false if ins.ty2 >= 0 && ins.ty2 <= cache
+    return false if args.size() != cache + 1 || args[cache][0] != LLTY_PTR
+    i = 0
+    while i < cache
+      return false if args[i][0] != LLTY_I64
+      i += 1
+    a = @a
+    fallback = a.new_label()
+    done = a.new_label()
+    if kind == :index
+      emit_boxed_index(fallback)
+    elsif kind == :size
+      # Arrays store their length as a nonnegative i32 at offset 8.
+      a.asr_xi(R_X9, R_X0, 48)
+      a.cmn_i(R_X9, 12)
+      a.b_cond(CC_NE, fallback)
+      a.and_xi(R_X9, R_X0, 0x0000_7FFF_FFFF_FFF0)
+      a.ldr_w(R_X10, R_X9, 8)
+      a.movz_x(R_X0, 0xFFFA, 3)
+      a.orr_r(R_X0, R_X0, R_X10)
+    else
+      emit_cached_method(cache, kind, fallback)
+    a.b(done)
+    a.bind(fallback)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
+  # Match w_method_call_cached_{0,1,2} in core/runtime/objects.w.
+  # Subtracting the instance tag yields an aligned, nonzero pointer
+  # exactly when the low nibble was 4 and the receiver was >= 16.
+  -> emit_cached_method(cache, arity, fallback)
+    a = @a
+    a.sub_i(R_X9, R_X0, 4)
+    a.and_xi(R_X10, R_X9, (0xFFFF_0000_0000_000F ## i64))
+    a.cbnz_x(R_X10, fallback)
+    a.cbz_x(R_X9, fallback)
+    a.cbz_x(cache, fallback)
+    a.ldrh(R_X10, R_X9)
+    a.ldar(R_X11, cache, 64)
+    a.orr_xi(R_X10, R_X10, 4294967296)
+    a.cmp_r(R_X11, R_X10)
+    a.b_cond(CC_NE, fallback)
+    # Recheck the publication key after acquiring both payload fields.
+    a.add_i(R_X12, cache, 8)
+    a.add_i(R_X13, cache, 16)
+    a.ldar(R_X12, R_X12, 32)
+    a.ldar(R_X16, R_X13, 64)
+    a.ldar(R_X11, cache, 64)
+    a.cbz_x(R_X16, fallback)
+    a.cmp_r(R_X11, R_X10)
+    a.ccmp_xi(R_X12, arity, 0, CC_EQ)
+    a.b_cond(CC_NE, fallback)
+    a.mov_r(R_X1, R_X2) if arity >= 1
+    a.mov_r(R_X2, R_X3) if arity >= 2
+    a.blr(R_X16)
+
+  # w_fast_idx_get for a boxed array with a nonnegative small integer
+  # index. Unsigned bounds reject negative 48-bit indices. Packed arrays,
+  # hashes, bodies and other receivers use the full runtime operation.
+  -> emit_boxed_index(fallback)
+    a = @a
+    a.asr_xi(R_X9, R_X0, 48)
+    a.asr_xi(R_X10, R_X1, 48)
+    a.cmn_i(R_X9, 12)
+    a.b_cond(CC_NE, fallback)
+    a.cmn_i(R_X10, 6)
+    a.b_cond(CC_NE, fallback)
+    a.and_xi(R_X9, R_X0, 0x0000_7FFF_FFFF_FFF0)
+    a.and_xi(R_X10, R_X1, 0xFFFF_FFFF_FFFF)
+    a.ldr_w(R_X11, R_X9, 8)
+    a.ldrb(R_X12, R_X9, 1)
+    a.cmp_r(R_X10, R_X11)
+    a.b_cond(CC_HS, fallback)
+    a.cmp_i(R_X12, 65)
+    a.b_cond(CC_NE, fallback)
+    a.ldrsw(R_X11, R_X9, 4)
+    a.ldr_x(R_X12, R_X9, 16)
+    a.add_r(R_X10, R_X10, R_X11)
+    a.ldr_x_idx(R_X0, R_X12, R_X10)
 
   # After argument setup x0 is the StringBuffer and x1 the literal.
   # Keep both intact for growth in w_strbuf_append. The fast path
@@ -2883,7 +2985,10 @@ use ./par
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
             sym = @is_macho ? ("_" + cal_nm) : cal_nm
-            if !@do_peephole || cal_nm != "w_strbuf_append" || !try_append_literal?(ins, sym)
+            native = @mod_info.native_calls
+            kind = native != nil ? native[ins.v0] : nil
+            handled = kind != nil && try_native_call?(ins, sym, kind)
+            if !handled && (!@do_peephole || cal_nm != "w_strbuf_append" || !try_append_literal?(ins, sym))
               a.bl_sym(sym)
           else
             a.blr(R_X16)
@@ -3514,7 +3619,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   nil
 
 # Compile an entire `.ll` text string into `MachO64Writer` (`is_macho = true`) or `Elf64Writer` (`is_macho = false`)!
--> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil)
+-> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil, compact_calls = false)
   prof = env("CINDER_PROFILE") == "1"
   t_p = [clock, ~0.0, ~0.0, ~0.0]
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
@@ -3524,6 +3629,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   t_p[1] = clock
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
   inl_ctx = LLInlineContext.new(src, src_ptr, mod_info, cfg)
+  mod_info.native_calls = lla64_native_calls(inl_ctx) if compact_calls
   if cfg.opt_level >= 1 && (cfg.pass_enabled?("ipa-sccp") || cfg.lto_enabled?())
     ll_build_ipa_summaries(src, src_ptr, mod_info, inl_ctx, cfg)
   t_p[2] = clock

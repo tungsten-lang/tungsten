@@ -984,8 +984,21 @@ LTO_SC = i64[4]
 # boundary functions in `runtime/runtime.c` so `--cinder --lto` / `cinder compile -flto` inlines
 # them directly into `.w` callers AND hoists `&w_bigint_pool_state` out of loops via LICM!
 
+# The compiler itself embeds this header in @__static_slab. Only a
+# definition at the start of a line identifies the runtime module.
+-> lto_defines_hot_allocator?(src)
+  marker = "define i64 @w_bigint_alloc_hot("
+  pos = src.index(marker)
+  while pos != nil
+    i = pos
+    while i > 0 && (src.byte_at(i - 1) == 32 || src.byte_at(i - 1) == 9)
+      i -= 1
+    return true if i == 0 || src.byte_at(i - 1) == 10
+    pos = src.index(marker, pos + 1)
+  false
+
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
-  return false if ll_text == nil
+  return false if ll_text == nil || lto_defines_hot_allocator?(ll_text)
   return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
   return true if ll_text.index("@w_index_raw_i64(") != nil || ll_text.index("@w_fast_idx_set(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
@@ -1088,7 +1101,7 @@ LTO_SC = i64[4]
   sb << "}\n\n"
   nil
 
--> cinder_runtime_hot_lto_ir(include_native_ic = true)
+-> cinder_runtime_hot_lto_ir(include_native_ic = true, compact_calls = false)
   sb = StringBuffer(8192)
   cinder_emit_elf_tls_hot_lto_ir(sb) if cinder_host_os() != "macos"
 
@@ -1381,8 +1394,10 @@ LTO_SC = i64[4]
   # Mirror __ic_publish and the runtime's w_method_call_cached_*.
   # A caller may pass no cache. On a hit acquire the published key,
   # then recheck it after reading the payload in case a writer raced us.
+  # ARM64 can emit these checks after register allocation. Keep the
+  # original runtime entry points available for misses and tail calls.
   ici = 0
-  while ici < ic_defs.size()
+  while !compact_calls && ici < ic_defs.size()
     icd = ic_defs[ici]
     sb << "define i64 @" + icd[0] + "(" + icd[2] + ") alwaysinline {\n"
     sb << "entry:\n"
@@ -1656,68 +1671,7 @@ LTO_SC = i64[4]
   str_mask_s = (0xFFFF_0000_0000_0001 ## i64).to_s()
   str_tag_s  = (0xFFF9_0000_0000_0000 ## i64).to_s()
   fix_tag_s  = (0xFFFA_0000_0000_0000 ## i64).to_s()
-  ptr_mask_s = (0x0000_FFFF_FFFF_FFF0 ## i64).to_s()
-
-  sb << "define i64 @w_fast_size(i64 %recv, ptr %cache) alwaysinline {\n"
-  sb << "entry:\n"
-  sb << "  %sm0 = and i64 %recv, " + str_mask_s + "\n"
-  sb << "  %isstr = icmp eq i64 %sm0, " + str_tag_s + "\n"
-  sb << "  br i1 %isstr, label %strp, label %chkarr\n"
-  sb << "strp:\n"
-  sb << "  %m1 = lshr i64 %recv, 1\n"
-  sb << "  %mode = and i64 %m1, 7\n"
-  sb << "  %isso = icmp ule i64 %mode, 5\n"
-  sb << "  br i1 %isso, label %retsso, label %chkheap\n"
-  sb << "retsso:\n"
-  sb << "  %bs = or i64 %mode, " + fix_tag_s + "\n"
-  sb << "  ret i64 %bs\n"
-  sb << "chkheap:\n"
-  sb << "  %ishs = icmp eq i64 %mode, 7\n"
-  sb << "  br i1 %ishs, label %heaps, label %chkslab\n"
-  sb << "heaps:\n"
-  sb << "  %wsi = and i64 %recv, " + ptr_mask_s + "\n"
-  sb << "  %ws = inttoptr i64 %wsi to ptr\n"
-  sb << "  %lp = getelementptr i8, ptr %ws, i64 8\n"
-  sb << "  %lf = load i32, ptr %lp, align 4\n"
-  sb << "  %l32 = and i32 %lf, 2147483647\n"
-  sb << "  %l64 = zext i32 %l32 to i64\n"
-  sb << "  %bh = or i64 %l64, " + fix_tag_s + "\n"
-  sb << "  ret i64 %bh\n"
-  sb << "chkslab:\n"
-  sb << "  %sc1 = lshr i64 %recv, 28\n"
-  sb << "  %sc = and i64 %sc1, 63\n"
-  sb << "  %scnz = icmp ne i64 %sc, 0\n"
-  sb << "  br i1 %scnz, label %retslab, label %slow\n"
-  sb << "retslab:\n"
-  sb << "  %bsl = or i64 %sc, " + fix_tag_s + "\n"
-  sb << "  ret i64 %bsl\n"
-  sb << "chkarr:\n"
-  sb << "  %hi = lshr i64 %recv, 48\n"
-  sb << "  %isarr = icmp eq i64 %hi, 65524\n"
-  sb << "  br i1 %isarr, label %arrp, label %chkh\n"
-  sb << "arrp:\n"
-  sb << "  %api = and i64 %recv, " + ptr_mask_s + "\n"
-  sb << "  %ap = inttoptr i64 %api to ptr\n"
-  sb << "  %azp = getelementptr i8, ptr %ap, i64 8\n"
-  sb << "  %az32 = load i32, ptr %azp, align 4\n"
-  sb << "  %az64 = zext i32 %az32 to i64\n"
-  sb << "  %ba = or i64 %az64, " + fix_tag_s + "\n"
-  sb << "  ret i64 %ba\n"
-  sb << "chkh:\n"
-  sb << "  %hm = and i64 %recv, " + tag_mask_s + "\n"
-  sb << "  %ish = icmp eq i64 %hm, 5\n"
-  sb << "  br i1 %ish, label %hp_ok, label %slow\n"
-  sb << "hp_ok:\n"
-  sb << "  %hpi = and i64 %recv, -16\n"
-  sb << "  %hp = inttoptr i64 %hpi to ptr\n"
-  sb << "  %hc32 = load i32, ptr %hp, align 4\n"
-  sb << "  %hc64 = zext i32 %hc32 to i64\n"
-  sb << "  %bha = or i64 %hc64, " + fix_tag_s + "\n"
-  sb << "  ret i64 %bha\n"
-  sb << "slow:\n"
-  sb << "  %sv = call i64 @__fast_size_slow(i64 %recv, ptr %cache)\n"
-  sb << "  ret i64 %sv\n"
-  sb << "}\n\n"
+  cinder_emit_fast_size(sb, str_mask_s, str_tag_s, fix_tag_s, tag_mask_s) if !compact_calls
 
   sb << "define i64 @w_fast_to_s(i64 %recv, ptr %cache) alwaysinline {\n"
   sb << "entry:\n"
@@ -1788,3 +1742,69 @@ LTO_SC = i64[4]
   sb << "}\n\n"
 
   sb.to_s()
+
+-> cinder_emit_fast_size(sb, str_mask_s, str_tag_s, fix_tag_s, tag_mask_s)
+  str_ptr_mask = (0x0000_FFFF_FFFF_FFF0 ## i64).to_s()
+
+  sb << "define i64 @w_fast_size(i64 %recv, ptr %cache) alwaysinline {\n"
+  sb << "entry:\n"
+  sb << "  %sm0 = and i64 %recv, " + str_mask_s + "\n"
+  sb << "  %isstr = icmp eq i64 %sm0, " + str_tag_s + "\n"
+  sb << "  br i1 %isstr, label %strp, label %chkarr\n"
+  sb << "strp:\n"
+  sb << "  %m1 = lshr i64 %recv, 1\n"
+  sb << "  %mode = and i64 %m1, 7\n"
+  sb << "  %isso = icmp ule i64 %mode, 5\n"
+  sb << "  br i1 %isso, label %retsso, label %chkheap\n"
+  sb << "retsso:\n"
+  sb << "  %bs = or i64 %mode, " + fix_tag_s + "\n"
+  sb << "  ret i64 %bs\n"
+  sb << "chkheap:\n"
+  sb << "  %ishs = icmp eq i64 %mode, 7\n"
+  sb << "  br i1 %ishs, label %heaps, label %chkslab\n"
+  sb << "heaps:\n"
+  sb << "  %wsi = and i64 %recv, " + str_ptr_mask + "\n"
+  sb << "  %ws = inttoptr i64 %wsi to ptr\n"
+  sb << "  %lp = getelementptr i8, ptr %ws, i64 8\n"
+  sb << "  %lf = load i32, ptr %lp, align 4\n"
+  sb << "  %l32 = and i32 %lf, 2147483647\n"
+  sb << "  %l64 = zext i32 %l32 to i64\n"
+  sb << "  %bh = or i64 %l64, " + fix_tag_s + "\n"
+  sb << "  ret i64 %bh\n"
+  sb << "chkslab:\n"
+  sb << "  %sc1 = lshr i64 %recv, 28\n"
+  sb << "  %sc = and i64 %sc1, 63\n"
+  sb << "  %scnz = icmp ne i64 %sc, 0\n"
+  sb << "  br i1 %scnz, label %retslab, label %slow\n"
+  sb << "retslab:\n"
+  sb << "  %bsl = or i64 %sc, " + fix_tag_s + "\n"
+  sb << "  ret i64 %bsl\n"
+  sb << "chkarr:\n"
+  sb << "  %hi = lshr i64 %recv, 48\n"
+  sb << "  %isarr = icmp eq i64 %hi, 65524\n"
+  sb << "  br i1 %isarr, label %arrp, label %chkh\n"
+  sb << "arrp:\n"
+  # Array pointers exclude bit 47, unlike heap string pointers.
+  sb << "  %api = and i64 %recv, 140737488355312\n"
+  sb << "  %ap = inttoptr i64 %api to ptr\n"
+  sb << "  %azp = getelementptr i8, ptr %ap, i64 8\n"
+  sb << "  %az32 = load i32, ptr %azp, align 4\n"
+  sb << "  %az64 = zext i32 %az32 to i64\n"
+  sb << "  %ba = or i64 %az64, " + fix_tag_s + "\n"
+  sb << "  ret i64 %ba\n"
+  sb << "chkh:\n"
+  sb << "  %hm = and i64 %recv, " + tag_mask_s + "\n"
+  sb << "  %ish = icmp eq i64 %hm, 5\n"
+  sb << "  br i1 %ish, label %hp_ok, label %slow\n"
+  sb << "hp_ok:\n"
+  sb << "  %hpi = and i64 %recv, -16\n"
+  sb << "  %hp = inttoptr i64 %hpi to ptr\n"
+  sb << "  %hc32 = load i32, ptr %hp, align 4\n"
+  sb << "  %hc64 = zext i32 %hc32 to i64\n"
+  sb << "  %bha = or i64 %hc64, " + fix_tag_s + "\n"
+  sb << "  ret i64 %bha\n"
+  sb << "slow:\n"
+  sb << "  %sv = call i64 @__fast_size_slow(i64 %recv, ptr %cache)\n"
+  sb << "  ret i64 %sv\n"
+  sb << "}\n\n"
+  nil

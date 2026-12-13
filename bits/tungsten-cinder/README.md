@@ -121,6 +121,21 @@ function. A named function at offset zero follows the same reachability
 rules as any later function. Set `CINDER_NO_DEAD_STRIP=1` to disable
 dead stripping during direct linking.
 
+### Runtime calls on ARM64
+
+At `-O3` with native runtime LTO, Cinder emits short checks at call sites
+after allocating registers. For a cached instance method with zero, one
+or two arguments, it checks the class key and arity, loads the target
+and checks the published key again before calling it. A null cache or
+a miss leaves the receiver, method name and arguments intact for the
+runtime.
+
+The same pass reads an array's size and handles in-bounds, nonnegative
+integer reads from boxed arrays, including views with a nonzero start.
+Other cases use the original runtime operation. Local definitions and
+aliases keep their own behavior. Standalone object compilation skips
+these checks. Use `-fno-peephole` to select the portable LTO helpers.
+
 ### Array stores in the LLVM IR backend
 
 At `-O3` with runtime LTO, Cinder can inline a dynamic indexed assignment

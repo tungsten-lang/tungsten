@@ -60,3 +60,38 @@ fill_slots(f64[4], input)
 fill_slots([0, 1, 2, 3], ["A", "B", "C", "D"])
 fill_slots([0], [8, 9, 10, 11])
 fill_slots({3 => "end"}, [7, 8, 9, 10])
+
+# Alternate two classes at the same three call sites. Repeated receivers
+# give cache hits, and each change must preserve the name and arguments.
++ ReadLeft
+  ro :value
+  -> new(@value)
+    nil
+  -> shift_by(x)
+    @value + x
+  -> combine(x, y)
+    @value + 10 * x + y
+
++ ReadRight
+  ro :value
+  -> new(@value)
+    nil
+  -> shift_by(x)
+    @value - x
+  -> combine(x, y)
+    @value - 10 * x - y
+
+-> show_record(items, index)
+  item = items[index]
+  << item.value
+  << item.shift_by(3)
+  << item.combine(2, 7)
+
+left = ReadLeft.new(100)
+right = ReadRight.new(200)
+records = [left, right, right, left, left]
+i = 0
+while i < records.size()
+  show_record(records, i)
+  i += 1
+show_record(records, -1)

@@ -1110,13 +1110,15 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
   prof = env("CINDER_PROFILE") == "1"
   t_lto0 = clock
-  if cfg.lto_enabled?()
-    if cinder_ll_needs_rt_hot_lto?(src) && src.index("define i64 @w_bigint_alloc_hot(") == nil
-      rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
-      use_native_ic = (rt_env_ov != nil && rt_env_ov != "") || file?(root + "/core/runtime/program_slice.w")
-      rt_hot_o = cinder_ensure_rt_hot_lto_obj(root, use_native_ic)
-      rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir(use_native_ic)
-      lto_mods.push(rt_hot_ir) if rt_hot_ir != nil
+  compact_calls = false
+  if cfg.lto_enabled?() && cinder_ll_needs_rt_hot_lto?(src)
+    rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
+    use_native_ic = (rt_env_ov != nil && rt_env_ov != "") || file?(root + "/core/runtime/program_slice.w")
+    if use_native_ic && pt[0] == "arm64" && cfg.opt_level >= 3 && env("CINDER_LEGACY_C_RT") != "1"
+      compact_calls = cfg.pass_enabled?("always-inline") && cfg.pass_enabled?("peephole")
+    rt_hot_o = cinder_ensure_rt_hot_lto_obj(root, use_native_ic, compact_calls)
+    rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir(use_native_ic, compact_calls)
+    lto_mods.push(rt_hot_ir) if rt_hot_ir != nil
 
   tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
   is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
@@ -1142,7 +1144,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     if is_x64
       bb_o = cinder_compile_ll_x64(eff_src, cfg).build_bytes()
     else
-      bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg).build_bytes()
+      bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg, compact_calls).build_bytes()
     if cache_path != "" && bb_o != nil && bb_o.len > 0
       cinder_write_module_object(root, cache_path, bb_o, needs, uses_rt)
   tb1 = clock
@@ -1212,9 +1214,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
 # Build (once, content-addressed) and return a cached Fat-LTO `.o` (`cinder-rt-lto-v1-<hash>.o` in `<store>/compile/`)
 # containing the hot BigInt allocator/release/finisher inlineable boundaries!
--> cinder_ensure_rt_hot_lto_obj(root, include_native_ic = true)
+-> cinder_ensure_rt_hot_lto_obj(root, include_native_ic = true, compact_calls = false)
   comp_dir = cinder_comp_cache_dir(root)
-  ir_txt = cinder_runtime_hot_lto_ir(include_native_ic)
+  ir_txt = cinder_runtime_hot_lto_ir(include_native_ic, compact_calls)
   obj_path = comp_dir + "/cinder-rt-lto-v1-" + cinder_fnv64_hex(ir_txt + "|" + cinder_default_target()) + ".o"
   return obj_path if file?(obj_path)
   ccall("__w_mkdir_p", comp_dir)

@@ -3440,6 +3440,89 @@ describe "Cinder scalar loop optimizations" ->
     expect(ret.k0).to eq(LLOP_IMM)
     expect(ret.v0).to eq(1)
 
+  it "ignores quoted runtime headers when deciding whether to add hot LTO definitions" ->
+    marker = "define i64 @w_bigint_alloc_hot("
+    literal = "@s = private constant \[31 x i8] c\"" + marker + "\"\n"
+    user = "declare i64 @w_fast_idx_get(i64, i64, ptr)\n"
+    real = marker + "i64 %n) {\nentry:\n  ret i64 %n\n}\n"
+    expect(cinder_ll_needs_rt_hot_lto?(literal + user)).to eq(true)
+    expect(cinder_ll_needs_rt_hot_lto?("; " + marker + "\n" + user)).to eq(true)
+    expect(cinder_ll_needs_rt_hot_lto?(real + user)).to eq(false)
+    expect(cinder_ll_needs_rt_hot_lto?(literal + user + "  " + real)).to eq(false)
+
+  it "emits compact ARM64 cache probes only for native imports of the expected type" ->
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    hot = cinder_runtime_hot_lto_ir(true, true)
+    expect(hot.index("define i64 @w_method_call_cached_0(")).to eq(nil)
+    ["0", "1", "1_any", "2", "2_any"].each ->(suffix)
+      name = "w_method_call_cached_" + suffix
+      types = "i64, i64"
+      types += ", i64" if suffix != "0"
+      types += ", i64" if suffix.starts_with?("2")
+      args = "i64 %recv, i64 17"
+      args += ", i64 19" if suffix != "0"
+      args += ", i64 23" if suffix.starts_with?("2")
+      call = "  %v = call i64 @" + name + "(" + args + ", ptr %cache)\n"
+      body = "define i64 @test(i64 %recv, ptr %cache) {\nentry:\n" + call + "  %r = add i64 %v, 1\n  ret i64 %r\n}\n"
+      ir = "declare i64 @" + name + "(" + types + ", ptr)\n" + body
+      obj = cinder_compile_ll_a64(ir, true, cfg, true)
+      # Key, arity, target, then the publication key again.
+      loads = []
+      off = 0
+      while off < obj.text.len
+        word = obj.text.read_u32_le(off) & 0xFFFFFC00
+        loads.push(word) if word == 0xC8DFFC00 || word == 0x88DFFC00
+        off += 4
+      expect(loads).to eq([0xC8DFFC00, 0x88DFFC00, 0xC8DFFC00, 0xC8DFFC00])
+      expect(cinder_spec_has_insn?(obj.text, 0xD63F0200)).to eq(true)
+      expect(obj.text_rel_sym.include?("_" + name)).to eq(true)
+      plain = cinder_compile_ll_a64(ir, true, cfg)
+      expect(cinder_spec_has_insn?(plain.text, 0xD63F0200)).to eq(false)
+      wrong = cinder_compile_ll_a64(ir.gsub("ptr", "i64"), true, cfg, true)
+      expect(cinder_spec_has_insn?(wrong.text, 0xD63F0200)).to eq(false)
+
+  it "uses the runtime array pointer mask and preserves non-array fallbacks" ->
+    hot = cinder_runtime_hot_lto_ir()
+    expect(hot.index("%api = and i64 %recv, 140737488355312") != nil).to eq(true)
+    ir = <<~LLVM
+      declare i64 @w_fast_size(i64, ptr)
+      declare i64 @w_fast_idx_get(i64, i64, ptr)
+      define i64 @both(i64 %recv, i64 %key, ptr %cache) {
+      entry:
+        %item = call i64 @w_fast_idx_get(i64 %recv, i64 %key, ptr %cache)
+        %size = call i64 @w_fast_size(i64 %recv, ptr %cache)
+        %sum = add i64 %item, %size
+        ret i64 %sum
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    [true, false].each ->(compact)
+      obj = cinder_compile_ll_a64(ir, true, cfg, compact)
+      expect(obj.text_rel_sym.include?("_w_fast_idx_get")).to eq(true)
+      expect(obj.text_rel_sym.include?("_w_fast_size")).to eq(true)
+      # ldr x0, [x12, x10, lsl #3] reads a boxed slot after the checks.
+      expect(cinder_spec_has_insn?(obj.text, 0xF86A7980)).to eq(compact)
+
+  it "keeps local methods and aliases out of ARM64 runtime lowering" ->
+    ir = <<~LLVM
+      declare i64 @w_method_call_cached_0(i64, i64, ptr)
+      declare i64 @w_fast_idx_get(i64, i64, ptr)
+      define i64 @local(i64 %a, i64 %i, ptr %cache) {
+      entry:
+        ret i64 %i
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    local = ir.gsub("declare i64 @w_method_call_cached_0(i64, i64, ptr)", "").gsub("@local", "@w_method_call_cached_0")
+    alias_ir = ir.gsub("declare i64 @w_fast_idx_get(i64, i64, ptr)", "@w_fast_idx_get = alias i64 (i64, i64, ptr), ptr @local")
+    [ir, local, alias_ir].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      calls = lla64_native_calls(LLInlineContext.new(input, src, info, cfg))
+      expect(calls[info.sym_to_id["w_method_call_cached_0"]]).to eq(input == local ? nil : 0)
+      expect(calls[info.sym_to_id["w_fast_idx_get"]]).to eq(input == alias_ir ? nil : :index)
+
   it "inlines method caches with a null fallback and revalidates published keys" ->
     hot = cinder_runtime_hot_lto_ir()
     ["0", "1", "1_any", "2", "2_any"].each ->(suffix)

@@ -871,9 +871,10 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
   rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :slab_buf, :named_types, :vararg_fixed
-  rw :parsed_stash, :callee_stash, :array_tbaa, :local_storage_bytes
+  rw :parsed_stash, :callee_stash, :array_tbaa, :local_storage_bytes, :native_calls
 
   -> new
+    @native_calls = nil
     @sym_list = []
     @sym_to_id = {}
     @sym_kind = []

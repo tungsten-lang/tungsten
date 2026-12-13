@@ -582,7 +582,40 @@ entry:
   ret i64 %c
 }
 
+define i64 @leaf_mix(i64 %a, double %x, i64 %b, double %y, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h, double %z, double %v, double %w) {
+entry:
+  %ab = add i64 %a, %b
+  %cd = xor i64 %c, %d
+  %ef = sub i64 %e, %f
+  %gh = mul i64 %g, %h
+  %left = xor i64 %ab, %cd
+  %right = add i64 %ef, %gh
+  %sum = sub i64 %left, %right
+  %xy = fmul double %x, %y
+  %xyz = fadd double %xy, %z
+  %prod = fmul double %xyz, %v
+  %final = fsub double %prod, %w
+  %bits = bitcast double %final to i64
+  %answer = xor i64 %sum, %bits
+  ret i64 %answer
+}
+
 declare i64 @step_word(i64)
+define i64 @step_xor(i64 %x, i64 %y) {
+entry:
+  %v = xor i64 %x, %y
+  %r = call i64 @step_word(i64 %v)
+  ret i64 %r
+}
+
+; Materializing the first operand needs scratch space while %x is live.
+define double @leaf_constant(double %x, double %y) {
+entry:
+  %tmp = fsub double 3.000000e+00, %y
+  %r = fmul double %tmp, %x
+  ret double %r
+}
+
 declare i64 @combine_args(i64, double, double, double, double, double, double, double, double, double)
 define i64 @call_chain(i64 %n, double %x) {
 entry:

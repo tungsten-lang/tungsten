@@ -149,6 +149,25 @@ use ./par
       @has_tls_call = true
     nil
 
+  # All operands of scalar arithmetic here already have registers.
+  # Immediate loads, conversions and other lowerings can overwrite
+  # d0..d7 while a parameter is still live, so keep them out.
+  -> leaf_fp_args_in_place?()
+    return false if @fn_ir.blocks.size() != 1
+    insts = @fn_ir.blocks[0].insts
+    i = 0
+    while i < insts.size()
+      ins = insts[i]; op = ins.op
+      if op == :fadd || op == :fsub || op == :fmul || op == :fdiv
+        return false if ins.k0 != LLOP_VAL || ins.k1 != LLOP_VAL
+      elsif op == :bitcast
+        return false if ins.k0 != LLOP_VAL
+        return false if !(ins.ty2 == LLTY_F64 && ins.ty == LLTY_I64) && !(ins.ty2 == LLTY_F32 && ins.ty == LLTY_I32)
+      elsif op != :add && op != :sub && op != :mul && op != :xor && op != :or && op != :and && op != :ret
+        return false
+      i += 1
+    true
+
   -> compute_layout
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
     max_stack_args = 0
@@ -180,6 +199,8 @@ use ./par
         check_sym_tls_call(ins.k1, ins.v1)
         check_sym_tls_call(ins.k2, ins.v2)
         if op == :call_asm
+          # Even an empty template may stage arguments in x0..x7.
+          needs_frame = true
           @has_inline_asm = true if ins.extra[0] != ""
           if ins.extra[1] != nil
             ai_t = 0
@@ -260,14 +281,14 @@ use ./par
       local_fp = @fn_ir.fast_fp_slots
       g_cands = []
       f_cands = []
-      g_all_cands = []
+      g_slot_n = 0
       f_slot_n = 0
       off = ((@fn_ir.alloca_bytes + 15) / 16) * 16
       while off < @fn_ir.phi_stage_off
         kind_fp = @fn_ir.slot_is_fp[off]
         if kind_fp == false
           su = @fn_ir.slot_uses[off]
-          g_all_cands.push([off, su])
+          g_slot_n += 1
           if fast_map == nil || fast_map[off] == nil
             g_cands.push([off, su]) if su >= 3
         elsif kind_fp == true
@@ -277,22 +298,26 @@ use ./par
             if su >= 3 || (su > 0 && caller_fp && (!@has_any_call || (local_fp != nil && local_fp[off] == true)))
               f_cands.push([off, su])
         off += 8
-      # `g_all_cands` is read only by the leaf path below, which needs at most 4 of them.
-      lla64_sort_slot_candidates(g_all_cands) if g_all_cands.size() <= 4
-      lla64_sort_slot_candidates(g_cands)
-      lla64_sort_slot_candidates(f_cands)
-
-      # Zero-frame pure 64-bit leaf fast path (`R_X12..R_X15`, zero `stp fp, lr`, zero `sp` adjustment!)
-      # Every slot must then live in a register: with no frame, a slot left in memory is addressed at
-      # [sp + off], which is the caller's frame (its stack_alloc buffers start at its sp). So any f64/f32
-      # slot, promoted or not (`f_cands` holds only those used 3+ times), disqualifies the leaf path.
-      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@has_inline_asm && !@fn_ir.uses_ic && !@has_wide128 && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0 && g_all_cands.size() <= 4 && f_slot_n == 0
-      if can_leaf
-        leaf_regs = [R_X12, R_X13, R_X14, R_X15]
-        li = 0
-        while li < g_all_cands.size()
-          @slot_reg_g[g_all_cands[li][0]] = leaf_regs[li]
-          li += 1
+      # A frameless leaf must give every scalar slot a register, including
+      # cold FP slots. Any spill at [sp + off] would overwrite its caller.
+      # With no PHIs or calls, x0..x8 and x12..x15 are free throughout
+      # the body. Keep x9..x11 and x16..x17 available for instruction selection.
+      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@fn_ir.uses_ic && !@has_wide128 && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0
+      if can_leaf && g_slot_n <= 13 && f_slot_n <= 7
+        # The allocator pins parameters in declaration order before all
+        # other slots. Walking in that order leaves GPR arguments in place.
+        direct_fp = pf > 0 && leaf_fp_args_in_place?()
+        gi = R_X0; fi = 0; off = 0
+        while off < @fn_ir.phi_stage_off
+          kind_fp = @fn_ir.slot_is_fp[off]
+          if kind_fp == true
+            @slot_reg_f[off] = direct_fp && fi < pf ? fi : R_D25 + fi
+            fi += 1
+          elsif kind_fp == false
+            gi = R_X12 if gi == R_X9
+            @slot_reg_g[off] = gi
+            gi += 1
+          off += 8
         @omit_frame = true
         @out_arg_bytes = 0
         @local_base = 0
@@ -301,6 +326,9 @@ use ./par
         @asm_spill_off = 0
         @body_frame_bytes = 0
         return nil
+
+      lla64_sort_slot_candidates(g_cands)
+      lla64_sort_slot_candidates(f_cands)
 
       # Map call-free intra-block GPR temporaries directly to zero-save caller-saved `R_X13..R_X15, R_X8`!
       if fast_map != nil && !@has_inline_asm
@@ -622,7 +650,7 @@ use ./par
       load_op_f64(rd, kind, val)
     nil
 
-  # Promoted scalars live in d8..d15 or d17..d31. Leave d0..d7 for scratch.
+  # Only leaves proven free of FP scratch uses can retain incoming d0..d7.
   -> reg_op_fp(scratch, kind, val, ty)
     if kind == LLOP_VAL
       pr = @slot_reg_f[@fn_ir.val_slot[val]]
@@ -1130,9 +1158,7 @@ use ./par
   -> emit_epilogue
     a = @a
     a.bind(@l_epi)
-    if @omit_frame
-      a.ret()
-      return nil
+    return nil if @omit_frame
     so = @save_off
     if @fn_ir.is_preserve_most
       a.ldr_x(R_X1,  R_SP, so + 0);   a.ldr_x(R_X2,  R_SP, so + 8)
@@ -1907,7 +1933,8 @@ use ./par
         elsif ty == LLTY_I64 || ty == LLTY_PTR
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           r1 = reg_op64(R_X10, ins.k1, ins.v1, ty)
-          rd = dst_reg64(ins.dst, R_X9)
+          forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
+          rd = forwarded ? R_X0 : dst_reg64(ins.dst, R_X9)
           a.add_r(rd, r0, r1)  if op == :add
           if op == :sub
             flag_idx = (@do_peephole && ty == LLTY_I64) ? sub_flag_target(insts, ii, ins) : -1
@@ -1925,7 +1952,7 @@ use ./par
           a.lsl_x(rd, r0, r1) if op == :shl
           a.asr_x(rd, r0, r1) if op == :ashr
           a.lsr_x(rd, r0, r1) if op == :lshr
-          commit_dst64(ins.dst, rd)
+          commit_dst64(ins.dst, rd) if !forwarded
         else
           load_op64(R_X9, ins.k0, ins.v0, ty)
           load_op64(R_X10, ins.k1, ins.v1, ty)
@@ -2909,10 +2936,10 @@ use ./par
           ci += 1
         a.b(branch_target_label(bid, ins.v1))
       elsif op == :ret_void
-        a.b(@l_epi)
+        @omit_frame ? a.ret() : a.b(@l_epi)
       elsif op == :ret
         if forwarded
-          a.b(@l_epi)
+          @omit_frame ? a.ret() : a.b(@l_epi)
           return nil
         if ins.ty == LLTY_I128
           load_op128(R_X0, R_X1, ins.k0, ins.v0)
@@ -2920,7 +2947,7 @@ use ./par
           load_op_fp_any(R_D0, ins.k0, ins.v0, ins.ty)
         else
           load_op64(R_X0, ins.k0, ins.v0, ins.ty)
-        a.b(@l_epi)
+        @omit_frame ? a.ret() : a.b(@l_epi)
       elsif op == :unreachable
         a.brk(1)
       else

@@ -1164,6 +1164,47 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(system("'" + reg_o0_bin + "'")).to eq(true)
     expect(system("'" + reg_o2_bin + "'")).to eq(true)
 
+  it "keeps mixed ARM64 leaf arguments and temporaries in registers only when every slot fits" ->
+    ir = <<~LLVM
+      define i64 @leaf_mix(i64 %a, double %x, i64 %b, double %y, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h, double %z, double %v, double %w) {
+      entry:
+        %ab = add i64 %a, %b
+        %cd = xor i64 %c, %d
+        %ef = sub i64 %e, %f
+        %gh = mul i64 %g, %h
+        %left = xor i64 %ab, %cd
+        %right = add i64 %ef, %gh
+        %sum = sub i64 %left, %right
+        %xy = fmul double %x, %y
+        %xyz = fadd double %xy, %z
+        %prod = fmul double %xyz, %v
+        %final = fsub double %prod, %w
+        %bits = bitcast double %final to i64
+        %answer = xor i64 %sum, %bits
+        ret i64 %answer
+      }
+    LLVM
+    pressure = ir.gsub("%left = xor", "%more = add i64 %a, %c\n  %left = xor").gsub("%sum, %bits", "%more, %bits")
+    extra = ir.gsub("double %w)", "double %w, double %cold)")
+    [ir, pressure, extra].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_assign_stack_slots(fn_ir)
+      cfg = CinderOptConfig.new(3)
+      fc = LLA64FuncCompiler.new(fn_ir, info, true, cfg)
+      fc.compute_layout()
+      expect(fc.omit_frame).to eq(input == ir)
+      if input == ir
+        expect(fc.slot_reg_g.size()).to eq(13)
+        expect(fc.slot_reg_f.size()).to eq(7)
+        expect(fc.slot_reg_f[fn_ir.val_slot[fn_ir.val_map["w"]]]).to eq(R_D4)
+        expect(fc.slot_reg_g[fn_ir.val_slot[fn_ir.val_map["h"]]]).to eq(R_X7)
+        cfg.frame_pointers = true
+        framed = LLA64FuncCompiler.new(fn_ir, info, true, cfg)
+        framed.compute_layout()
+        expect(framed.omit_frame).to eq(false)
+
   # (2026-12-06) The frameless leaf path promoted only f64 slots used 3+ times into registers; a leaf
   # whose f64 temporaries were each used twice (the runtime's `__media_fixc`: llround(v * 2^22)) kept
   # them in memory at [sp + off] with no frame of its own, so it wrote into its caller's frame, where
@@ -3762,7 +3803,8 @@ describe "Cinder scalar loop optimizations" ->
     call = ir.gsub("%twice =", "call void @touch()\n  %twice =")
     reuse = ir.gsub("ret double %twice", "%diff = fsub double %x, %y\n  call void @touch()\n  %out = fadd double %twice, %diff\n  ret double %out")
     fused = "declare double @llvm.fma.f64(double, double, double)\n" + ir.gsub("fmul double %sum, %sum", "call double @llvm.fma.f64(double %sum, double %x, double %y)")
-    [ir, call, reuse, fused].each ->(input)
+    immediate = ir.gsub("fadd double %x, %y", "fadd double 1.0, %y")
+    [ir, call, reuse, fused, immediate].each ->(input)
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
@@ -3779,6 +3821,8 @@ describe "Cinder scalar loop optimizations" ->
           saved = fc.slot_reg_f[other]
           expect(saved == nil || (saved >= R_D8 && saved <= R_D15)).to eq(true)
       if input == ir
+        expect(fc.slot_reg_f[fn_ir.val_slot[0]]).to eq(R_D0)
+      elsif input == fused || input == immediate
         param = fc.slot_reg_f[fn_ir.val_slot[0]]
         expect(param != nil && param >= R_D25 && param <= R_D31).to eq(true)
 

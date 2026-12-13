@@ -154,6 +154,24 @@ static void check_series(void) {
     assert(case_irregular(INT64_MIN) == 3 && case_irregular(INT64_MAX) == 8);
 }
 
+extern uint64_t leaf_mix(uint64_t, double, uint64_t, double, uint64_t,
+                         uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, double, double, double);
+
+extern double leaf_constant(double, double);
+extern uint64_t step_xor(uint64_t, uint64_t);
+
+static void check_leaf(void) {
+    for (uint64_t i = 1; i <= 256; ++i) {
+        assert(leaf_constant(i, 0.25) == 2.75 * i);
+        assert(step_xor(i, 47) == (i ^ 47) * 13 + 117);
+        uint64_t sum = ((i + 9) ^ (i ^ 29)) - ((i - 3) + 13 * i);
+        double value = ((double)i * 0.5 + 3.25) * -1.5 - 0.75;
+        uint64_t bits;
+        memcpy(&bits, &value, sizeof(bits));
+        assert(leaf_mix(i, i, 9, 0.5, i, 29, i, 3, 13, i, 3.25, -1.5, 0.75) == (sum ^ bits));
+    }
+}
+
 extern double fp_chain(uint64_t, double);
 double step_fp(double x) { return x + 1.25; }
 
@@ -275,6 +293,7 @@ int main(void) {
         assert(call_chain(i, (double)i) == x + step_word(x) + 11 * i + 2);
     }
     check_series();
+    check_leaf();
     check_half();
     /* Separate rounding would produce zero in both cases. */
     assert(fma_f64(1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0) == -0x1p-54);

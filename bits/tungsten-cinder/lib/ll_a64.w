@@ -1331,7 +1331,22 @@ use ./par
     a.bind(done)
     true
 
+  # x0 or v0 is both the scalar return register and the first argument
+  # of its class. Keep it live only across this instruction boundary.
+  -> forward_scalar?(producer, user)
+    return false if user.op != :call && user.op != :ret
+    ty = producer.ty
+    return false if ty != LLTY_I64 && ty != LLTY_PTR && ty != LLTY_F64 && ty != LLTY_F32
+    return false if @fn_ir.val_uses[producer.dst] != 1
+    if user.op == :ret
+      return user.ty == ty && user.k0 == LLOP_VAL && user.v0 == producer.dst
+    return false if user.k0 != LLOP_SYM || user.ty2 >= 0 || user.extra.size() != 1
+    arg = user.extra[0]
+    return false if arg[0] != ty || arg[1] != LLOP_VAL || arg[2] != producer.dst
+    !@has_fp8 || ll_fp8_converter_kind(@mod_info.sym_list[user.v0]) == 0
+
   -> emit_block(bid, blk)
+    forwarded = false
     a = @a
     flag_idx = -1
     pending = nil
@@ -1981,7 +1996,8 @@ use ./par
       elsif op == :fadd || op == :fsub || op == :fmul || op == :fdiv
         r0 = reg_op_fp(R_D0, ins.k0, ins.v0, ins.ty)
         r1 = reg_op_fp(R_D1, ins.k1, ins.v1, ins.ty)
-        rd = dst_reg_fp(ins.dst)
+        forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
+        rd = forwarded ? R_D0 : dst_reg_fp(ins.dst)
         if ins.ty == LLTY_F32
           a.fadd_s(rd, r0, r1) if op == :fadd
           a.fsub_s(rd, r0, r1) if op == :fsub
@@ -1992,7 +2008,7 @@ use ./par
           a.fsub_d(rd, r0, r1) if op == :fsub
           a.fmul_d(rd, r0, r1) if op == :fmul
           a.fdiv_d(rd, r0, r1) if op == :fdiv
-        store_val_f64(ins.dst, rd)
+        store_val_f64(ins.dst, rd) if !forwarded
       elsif op == :frem
         if ins.ty == LLTY_F32
           load_op_f32(R_D0, ins.k0, ins.v0)
@@ -2762,7 +2778,9 @@ use ./par
           reg_f_ops = []
           sret_op = nil
           st_off = 0
-          ai = 0
+          # A forwarded call has exactly one argument, already in place.
+          ai = forwarded ? 1 : 0
+          forwarded = false
           while ai < cargs.size()
             ca = cargs[ai]
             aty = ca[0]
@@ -2833,6 +2851,8 @@ use ./par
             a.blr(R_X16)
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
+            forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
+            next if forwarded
             if ins.ty == LLTY_I128
               store_val128(ins.dst, R_X0, R_X1)
             elsif ins.ty == LLTY_HFA2D
@@ -2880,6 +2900,9 @@ use ./par
       elsif op == :ret_void
         a.b(@l_epi)
       elsif op == :ret
+        if forwarded
+          a.b(@l_epi)
+          return nil
         if ins.ty == LLTY_I128
           load_op128(R_X0, R_X1, ins.k0, ins.v0)
         elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || ins.ty == LLTY_F16

@@ -3856,7 +3856,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       ins = insts[ii]
       if ins.dst == id
         op = ins.op
-        if op == :add || op == :sub || op == :mul || op == :shl || op == :lshr || op == :ashr || op == :and || op == :or || op == :xor || op == :select || op == :fadd || op == :fsub || op == :fmul || op == :fdiv || (op == :intrinsic && (ins.pred == "fmuladd.f64" || ins.pred == "fma.f64"))
+        # A scalar call returns after all of its arguments have been read.
+        if op == :call || op == :add || op == :sub || op == :mul || op == :shl || op == :lshr || op == :ashr || op == :and || op == :or || op == :xor || op == :select || op == :fadd || op == :fsub || op == :fmul || op == :fdiv || (op == :intrinsic && (ins.pred == "fmuladd.f64" || ins.pred == "fma.f64"))
           def_at = ii
       count = ins.collect_val_uses(buf, -1)
       j = 0
@@ -4096,7 +4097,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   cur_off = ((fn_ir.alloca_bytes + 15) / 16) * 16
   slot_is_fp = {}     # byte_offset -> bool (`true` = f64/f32 scalar, `false` = 64-bit GPR scalar; nil = 16-byte wide)
   slot_uses = {}      # byte_offset -> loop-weighted score (1 + w_uses)
-  fast_slots = {}     # byte_offset -> 0..2 caller-saved intra-block temp slot (`R_X13..R_X15` on ARM64!)
+  fast_slots = {}     # byte_offset -> 0..3 caller-saved temporary (x13..x15, x8 on ARM64)
 
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
   # Live-block sets are bitsets, 32 blocks per word (coalescing runs only for nb <= 400).
@@ -4183,7 +4184,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     vi += 1
 
   # 2. Intra-block linear-scan reuse:
-  #    - Call-free 8-byte GPR temps get up to 3 ZERO-SPILL caller-saved `fast_slots` (`R_X13..R_X15` on A64)!
+  #    - Call-free 8-byte GPR temps get up to four caller-saved registers (x13..x15, x8 on A64).
   #    - Temps crossing calls/i128/asm use callee-saved candidate `pool_slots_g` / `pool_slots_f`.
   fast_pool_g = []
   pool_slots_g = []
@@ -4238,7 +4239,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         lu = last_use[d]
         if is_f
           crosses = false
-          if lu > ii && c_pref[lu + 1] != c_pref[ii + 1]
+          # The call consumes all arguments before overwriting the FP pool.
+          end_pos = lu > ii && insts[lu].op == :call ? lu : lu + 1
+          if lu > ii && c_pref[end_pos] != c_pref[ii + 1]
             # Build this prefix only for blocks where the general
             # clobber set would force a floating value out of a register.
             if !fp_ready
@@ -4250,7 +4253,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
                 fp_pref[pi + 1] = fp_pref[pi] + (insts[pi].clobbers_fp_scratch?() ? 1 : 0)
                 pi += 1
               fp_ready = true
-            crosses = fp_pref[lu + 1] != fp_pref[ii + 1]
+            crosses = fp_pref[end_pos] != fp_pref[ii + 1]
           if crosses
             slow_f = [] if slow_f == nil
           free_pool = crosses ? slow_f : free_f
@@ -4286,7 +4289,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             arr.push(sl)
         else
           # Can `d` live in a zero-cost caller-saved `fast_pool_g` register (`R_X13..R_X15, R_X8`)?
-          def_clob = (c_pref[ii + 1] > c_pref[ii])
+          # A call writes its result after it has clobbered scratch registers.
+          # Only an intervening call can invalidate the returned value.
+          def_clob = c_pref[ii + 1] > c_pref[ii] && insts[ii].op != :call
           mid_clob = (lu > ii + 1) ? (c_pref[lu] > c_pref[ii + 1]) : false
           end_clob = (lu > ii && lu < n_in) ? insts[lu].clobbers_operand_regs?() : false
           use_fast = !def_clob && !mid_clob && !end_clob && (free_fg.size() > 0 || fast_pool_g.size() < 4)

@@ -189,8 +189,11 @@ The optional `llvm.fmuladd` can instead use a separate multiply and add.
 
 On ARM64 Cinder ranks floating-point live ranges by loop-weighted use.
 Block-local temporaries can use caller-saved registers between calls.
-Values live across calls use saved registers or stack slots. Leaf functions
-can also keep arguments and loop variables in caller-saved registers.
+ARM64 can pass a single-use scalar call result straight to a return
+or to the next direct call as its only argument. Floating-point arithmetic
+can write directly to the same argument register. Values live across calls
+use saved registers or stack slots. Leaf functions can also keep arguments
+and loop variables in caller-saved registers.
 
 At `-O3`, Cinder can combine two adjacent double-precision updates and
 vectorize unit-stride float and double loops with invariant factors.

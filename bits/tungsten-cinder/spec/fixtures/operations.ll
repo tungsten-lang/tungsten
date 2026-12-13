@@ -512,6 +512,38 @@ entry:
 
 ; The last update is visible after the loop. A zero-trip loop preserves
 ; the previous global, including when reached after a nonempty call.
+declare i64 @step_word(i64)
+declare i64 @combine_args(i64, double, double, double, double, double, double, double, double, double)
+define i64 @call_chain(i64 %n, double %x) {
+entry:
+  %keep = call i64 @step_word(i64 %n)
+  %across = fadd double %x, 1.0
+  %tmp = call i64 @step_word(i64 %keep)
+  %arg = fadd double %across, %x
+  %out = call i64 @combine_args(i64 %tmp, double %arg, double %x, double %x, double %x, double %x, double %x, double %x, double %x, double %arg)
+  %sum = add i64 %out, %keep
+  ret i64 %sum
+}
+
+declare double @step_fp(double)
+define double @fp_chain(i64 %n, double %seed) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %x = phi double [ %seed, %entry ], [ %s, %body ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %a = fadd double %x, 5.000000e-01
+  %b = call double @step_fp(double %a)
+  %s = call double @step_fp(double %b)
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret double %x
+}
+
 @published = global i64 17
 define i64 @publish_bits(i64 %n, double %initial, double %delta) {
 entry:

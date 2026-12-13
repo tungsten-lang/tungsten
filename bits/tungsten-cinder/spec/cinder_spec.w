@@ -3701,6 +3701,54 @@ describe "Cinder scalar loop optimizations" ->
         loads += 1 if ins.op == :load
       expect(loads).to eq(input == ir || input == before ? 1 : 2)
 
+  it "keeps returned words and final FP arguments in scratch registers only until the next clobber" ->
+    ir = <<~LLVM
+      declare i64 @step_word(i64)
+      declare i64 @consume(i64, double)
+      define i64 @chain(i64 %n, double %x) {
+      entry:
+        %keep = call i64 @step_word(i64 %n)
+        %across = fadd double %x, 1.0
+        %tmp = call i64 @step_word(i64 %keep)
+        %arg = fadd double %across, %x
+        %out = call i64 @consume(i64 %tmp, double %arg)
+        %sum = add i64 %out, %keep
+        ret i64 %sum
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir)
+    fc = LLA64FuncCompiler.new(fn_ir, info, true, CinderOptConfig.new(3))
+    fc.compute_layout()
+    ids = fn_ir.val_map
+    slots = fn_ir.val_slot
+    ["keep", "tmp", "out"].each ->(name)
+      reg = fc.slot_reg_g[slots[ids[name]]]
+      expect([R_X8, R_X13, R_X14, R_X15].include?(reg)).to eq(name != "keep")
+    ["across", "arg"].each ->(name)
+      reg = fc.slot_reg_f[slots[ids[name]]]
+      expect(reg != nil && reg >= R_D17 && reg <= R_D31).to eq(name == "arg")
+
+  it "forwards a single-use scalar between adjacent calls in the ARM64 ABI register" ->
+    ir = <<~LLVM
+      declare i64 @step_word(i64)
+      define i64 @twice(i64 %n) {
+      entry:
+        %first = call i64 @step_word(i64 %n)
+        %out = call i64 @step_word(i64 %first)
+        ret i64 %out
+      }
+    LLVM
+    reuse = ir.gsub("ret i64 %out", "%sum = add i64 %first, %out\n  ret i64 %sum")
+    [ir, reuse].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, CinderOptConfig.new(3))
+      # No moves between the two branch-and-link instructions.
+      offsets = obj.text_rel_off
+      expect(offsets.size()).to eq(2)
+      expect((offsets[1] - offsets[0]).abs() == 4).to eq(input == ir)
+
   it "separates call-crossing FP intervals from local values and instruction intrinsics" ->
     ir = <<~LLVM
       declare void @touch()

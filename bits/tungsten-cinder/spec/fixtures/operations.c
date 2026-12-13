@@ -135,6 +135,18 @@ static void check_maps(void) {
 extern uint64_t guarded_sum(const uint64_t *, int64_t, int64_t);
 extern void adjacent(double *);
 extern int64_t signed_at(const int32_t *, int64_t);
+extern double fp_chain(uint64_t, double);
+double step_fp(double x) { return x + 1.25; }
+
+extern uint64_t call_chain(uint64_t, double);
+
+uint64_t step_word(uint64_t x) { return x * 13 + 117; }
+
+uint64_t combine_args(uint64_t n, double first, double b, double c, double d, double e,
+                      double f, double g, double h, double last) {
+    return n + (uint64_t)(first + b + c + d + e + f + g + h + last);
+}
+
 extern uint64_t publish_bits(int64_t, double, double);
 extern uint64_t publish_mix(int64_t, uint64_t, uint64_t, uint64_t);
 extern uint64_t published;
@@ -238,6 +250,11 @@ static void check_half(void) {
 }
 
 int main(void) {
+    for (uint64_t i = 0; i < 64; ++i) {
+        uint64_t x = step_word(i);
+        assert(fp_chain(i, 0.25) == 0.25 + i * 3.0);
+        assert(call_chain(i, (double)i) == x + step_word(x) + 11 * i + 2);
+    }
     check_half();
     /* Separate rounding would produce zero in both cases. */
     assert(fma_f64(1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0) == -0x1p-54);

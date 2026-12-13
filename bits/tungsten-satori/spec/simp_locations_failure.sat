@@ -34,3 +34,6 @@ import logic
 + plain_no_progress (p q : Prop) (h : p) (k : q) : q ∧ p
   simp only []
   auto
+
++ missing_guard (x : ℕ) (f g : ℕ → ℕ) (p : Prop) (h : p → g x = f (g x)) : f (f (g x)) = g x
+  simp_all

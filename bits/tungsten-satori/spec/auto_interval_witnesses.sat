@@ -15,3 +15,18 @@ axiom guarded_gap (i : ℕ) : 2 < i → f i < g i
     ∃ x, a < x ∧ b ≤ x ∧ x ≤ c ∧ x < d := by auto
 + hinted (i : ℕ) : ∃ x, f i < 3*x ∧ 3*x < g i := by auto [gap]
 + guarded (i : ℕ) (h : 3 < i) : ∃ x, f i < 3*x ∧ 3*x < g i := by auto [guarded_gap]
+
+-- Discrete intervals need an integral endpoint, including at strict bounds.
++ nat_interior (a b : ℕ) (h : a+2 ≤ b) : ∃ x, a < x ∧ x < b := by auto
++ int_below (a b : ℤ) : ∃ x, x < a ∧ x < b := by auto
++ int_intersection (a b c : ℤ) (ha : a+1 < c) (hb : b < c) : ∃ x, a < x ∧ b ≤ x ∧ x < c := by auto
++ nat_shift (a : ℕ) (h : 5 ≤ a) : ∃ x, x+5 = a ∧ x ≤ a := by auto
++ int_double (a : ℤ) : ∃ x : ℤ, a < x+x := by auto
++ int_floor (a k : ℤ) (h : 0 < k) : ∃ q, k*q ≤ a ∧ a < k*(q+1) := by auto
++ nat_floor (a k : ℕ) (h : 0 < k) : ∃ q, a < (q+1)*k ∧ q*k ≤ a := by auto
++ nat_ceil (a k : ℕ) (h : 0 < k) : ∃ q, a ≤ k*q ∧ k*q < a+k := by auto
++ int_scale (a b k : ℤ) (h : 0 < k) : ∃ q, a < k*q ∧ b < k*q := by auto
+
+opaque width : ℤ
+axiom positive_width : 0 < width
++ hinted_floor (a : ℤ) : ∃ q, q*width ≤ a ∧ a < (q+1)*width := by auto [positive_width]

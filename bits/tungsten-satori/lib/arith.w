@@ -1,6 +1,8 @@
 # Linear arithmetic by Fourier-Motzkin elimination. Untrusted search; the
 # result is a Farkas certificate checked by KKernel.farkas.
 
+use core/blas
+
 + LinCon
   # Σ coef[v] * v + c0  (rel)  0   where rel ∈ :ge, :gt, :eq
   ro :coef, :c0, :rel, :deriv
@@ -32,13 +34,24 @@
   LinCon.new(coef, c0, rel, deriv)
 
 -> lin_contradiction?(c)
-  if c.coef.size > 0
-    return false
+  c.coef.empty?() && lin_excludes_zero?(c)
+
+-> lin_excludes_zero?(c)
   if c.rel == :eq
     return c.c0[0] != 0
   if c.rel == :gt
     return c.c0[0] <= 0
   c.c0[0] < 0
+
+# Assigning zero to every monomial can rule out a certificate in this
+# linear relaxation. It says nothing about the original nonlinear goal.
+-> lin_zero_feasible?(cons)
+  i = 0
+  while i < cons.size
+    if lin_excludes_zero?(cons[i])
+      return false
+    i += 1
+  true
 
 # Extracts [rel_str, lhs, rhs] for <, ≤, = without intermediate arrays.
 -> dest_cmp_rel(t)
@@ -134,6 +147,73 @@
     deriv[i] = Q_ONE
     LinCon.new(entry[1], entry[2], entry[3], deriv)
 
+# A dense system can have a unique way to cancel the final comparison.
+# Fix its multiplier at one and ask LAPACK for the other columns' weights.
+# A floating-point result is a proposal only. Require exact cancellation
+# before returning it, so a rounding error never displaces exact search.
+-> dense_certificate(cons)
+  n = cons.size - 1
+  nonzero = 0
+  cons.each -> (row) nonzero += row.coef.size
+  if nonzero < 4 * n
+    return nil
+  atoms = {}
+  cons.each -> (row)
+    row.coef.each -> (v, q)
+      if q[0].abs > 4503599627370496 || q[1] > 4503599627370496
+        return nil
+      if !atoms.has_key?(v)
+        if atoms.size >= 4 * n
+          return nil
+        atoms[v] = atoms.size
+  m = atoms.size
+  if m < n || 8 * nonzero < m * n
+    return nil
+  begin
+    # DGELSY expects column-major storage and overwrites both buffers.
+    a = f64_array(m * n)
+    b = f64_array(m)
+    cons.each_with_index -> (row, j)
+      row.coef.each -> (v, q)
+        value = q[0].to_f / q[1].to_f
+        if j == n
+          b[atoms[v]] = -value
+        else
+          a[j*m + atoms[v]] = value
+    if lapack_least_squares(a, b, m, n) != n
+      return nil
+    weights = []
+    total = {}
+    constant = Q_ZERO
+    strict = false
+    cons.each_with_index -> (row, j)
+      weight = j == n ? Q_ONE : small_rational_weight(b[j])
+      if weight == nil || (weight[0] < 0 && row.rel != :eq)
+        return nil
+      weights.push(weight)
+      if weight[0] != 0
+        poly_add_scaled!(total, row.coef, weight)
+        constant = q_add(constant, q_mul(weight, row.c0))
+        if row.rel == :gt
+          strict = true
+    if total.empty?() && (constant[0] < 0 || (constant[0] == 0 && strict))
+      return weights
+  rescue unavailable
+    return nil
+  nil
+
+-> small_rational_weight(x)
+  if !(x >= ~-1000000.0 && x <= ~1000000.0)
+    return nil
+  d = 1
+  while d <= 32
+    scaled = x * d.to_f
+    num = scaled.round
+    if (scaled - num.to_f).abs < ~0.0000001
+      return q_make(num, d)
+    d += 1
+  nil
+
 # thms: comparison theorems at one type. Returns coefficient array or nil.
 -> fm_certificate(thms, kind, rows = nil)
   if rows == nil
@@ -144,6 +224,12 @@
   while i < n
     cons[i] = rows.row(thms[i], i, false)
     i += 1
+  if lin_zero_feasible?(cons)
+    return nil
+  if n >= 13 && n <= 257
+    direct = dense_certificate(cons)
+    if direct != nil
+      return direct
   res = fm_solve(cons, 0)
   if res == :limit
     return lp_certificate(cons)
@@ -959,6 +1045,8 @@
         steps.push([:comb, [[res0.row_id, w0]]])
       return int_trim_steps(steps, nth)
     i += 1
+  if lin_zero_feasible?(cons)
+    return nil
   res = fm_solve(cons, 0, nth, steps)
   if res == nil || res == :limit
     return nil

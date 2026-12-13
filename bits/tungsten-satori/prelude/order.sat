@@ -98,3 +98,7 @@ import core
   have q := left_distrib.nat k (b - a) a
   rw [e] at q
   linarith [zero_le.nat (k * (b - a))]
+
+-- The additive witness supplies the lower bound for truncated subtraction.
++ eq_sub_of_add_eq.nat (a b c : ℕ) (h : a+c = b) : a = b-c
+  linarith [sub_add_cancel.nat b c (by linarith)]

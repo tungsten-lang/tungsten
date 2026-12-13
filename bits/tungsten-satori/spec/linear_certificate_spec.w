@@ -76,6 +76,33 @@ distinct = fm_bounds([unit, half, unit], false)[0]
 if distinct.size != 2 || distinct[0] != unit || distinct[1] != half
   raise "bound pruning confused colliding coefficient vectors"
 
+# The columns of 2(I + J), with the first column negated, sum to
+# 13 in every coordinate at weights (-1/2, 1/2, ..., 1/2).
+dense = []
+target = {}
+i = 0
+while i < 12
+  col = {}
+  j = 0
+  while j < 12
+    v = i == j ? 4 : 2
+    col[j] = [i == 0 ? -v : v, 1]
+    j += 1
+  dense.push(LinCon.new(col, Q_ZERO, i == 0 ? :eq : :ge, {}))
+  target[i] = [-13, 1]
+  i += 1
+dense.push(LinCon.new(target, Q_ZERO, :gt, {}))
+weights = dense_certificate(dense)
+if weights == nil || weights[0] != [-1, 2] || weights[1] != [1, 2] || weights[12] != Q_ONE
+  raise "failed to recover rational weights for a dense contradiction"
+target[0] = [-130000000001, 10000000000]
+if dense_certificate(dense) != nil
+  raise "a tiny nonzero residual survived exact replay"
+target[0] = [-13, 1]
+dense[0] = LinCon.new(dense[0].coef, Q_ZERO, :ge, {})
+if dense_certificate(dense) != nil
+  raise "an inequality received a negative multiplier"
+
 cache = ArithmeticCache.new
 # The strict row moves from index zero to one in a different search.
 if cache.search([strict], "rat") != nil

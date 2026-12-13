@@ -3421,6 +3421,15 @@ SATORI_GOAL_ELAB = {}
     rule.literal_patterns = true
     rule
 
+  # An equation like a = f a reintroduces its own redex on every descent.
+  # Orient automatically collected equations toward the contained term.
+  # Explicit rewrites keep the direction the user supplied.
+  -> automatic_simp_rule(th, name, rewrite_head = true)
+    rule = make_rule(@d, th, name, rewrite_head)
+    if rule.is_eq && !tm_eq(rule.rhs, rule.lhs) && tm_contains?(rule.rhs, rule.lhs)
+      return make_rule(@d, sym_rule(th), name, rewrite_head)
+    rule
+
   -> simp_extra_rules_from(goal, toks)
     rules = []
     if toks.size > 0
@@ -3431,7 +3440,7 @@ SATORI_GOAL_ELAB = {}
         if r.size > 0
           if r[0].text == "*"
             goal.hyps.each -> (h)
-              rules.push(make_rule(@d, @k.assume(h[1]), h[0]))
+              rules.push(automatic_simp_rule(@k.assume(h[1]), h[0]))
           else
             rev = false
             if r[0].text == "←"
@@ -3461,7 +3470,7 @@ SATORI_GOAL_ELAB = {}
     rules = simp_extra_rules_from(goal, rs)
     if all
       goal.hyps.each -> (h)
-        rules.push(make_rule(@d, @k.assume(h[1]), h[0]))
+        rules.push(automatic_simp_rule(@k.assume(h[1]), h[0]))
     s = only ? Simp.new(@d, rules) : Simp.new(@d, rules, @session.simp_by_head, @session.simp_general)
     s.hyp_rules = hyp_thms(goal)
     prover = self
@@ -3655,6 +3664,13 @@ SATORI_GOAL_ELAB = {}
 
   -> tac_decide(g)
     c = g.goal.concl
+    lam = dest_unop_op(c, OP_EX)
+    if lam != nil
+      witness = residue_witness(lam)
+      if witness != nil
+        checked = @k.compute(tm_instantiate(lam.b, witness, 0))
+        if is_const?(checked.concl.b, "⊤")
+          return close(g, @k.exists_intro(c, witness, @d.eqt_elim(checked)))
     th = @k.compute(c)
     r = dest_binop(th.concl, "=")[1]
     if !is_const?(r, "⊤")
@@ -5213,7 +5229,7 @@ SATORI_GOAL_ELAB = {}
     goal.hyps.each -> (h)
       eq = dest_binop(h[1], "=")
       if eq != nil && (eq[0].tag == :var || (eq[0].tag == :const && @session.k.defs.has_key?(eq[0].name))) && !tm_free_in?(v, eq[0])
-        set_rules.push(make_rule(@d, @k.assume(h[1]), "local_eq", false))
+        set_rules.push(automatic_simp_rule(@k.assume(h[1]), "local_eq", false))
     prover = self
     s_fb = Simp.new(@d, set_rules, @session.simp_by_head, @session.simp_general)
     s_fb.hyp_rules = hyp_thms(goal)
@@ -5528,6 +5544,12 @@ SATORI_GOAL_ELAB = {}
     close(g, prove_conjuncts(goal.concl, solve))
 
   -> linarith_leaf(goal, extra, with_casts)
+    # If a cast law alone transports a known fact, keep that proof instead
+    # of asking the arithmetic checker to rediscover it by normalization.
+    if goal.concl.has_widening_cast? && !@nl_mode && !@omega_mode
+      direct = cast_arithmetic_proof(goal, extra, true)
+      if direct != nil
+        return direct
     begin
       return linarith_proof(goal, extra)
     rescue e
@@ -5549,20 +5571,30 @@ SATORI_GOAL_ELAB = {}
   # Put comparisons in a common domain already present in the problem.
   # Every transport is a checked equivalence. In particular a natural
   # subtraction remains inside its cast and a rational need never be rounded.
-  -> cast_arithmetic_proof(goal, extra)
+  -> cast_arithmetic_proof(goal, extra, direct = false)
     if !goal.concl.has_widening_cast? && !goal.hyps.any?(-> (h) h[1].has_widening_cast?)
       if !extra.any?(-> (th) th.concl.has_widening_cast?)
         return nil
     negated = dest_unop(goal.concl, "¬")
     if negated != nil
+      if direct
+        return nil
       refutation = cast_arithmetic_proof(goal.with_concl(@k.false_tm), extra + [@k.assume(negated)])
       return refutation == nil ? nil : @k.not_intro(negated, refutation)
     target = dest_cmp_rel(goal.concl)
     if goal.concl.op != OP_FALSE && (target == nil || !numeric_type?(type_of(target[1])))
       return nil
     facts = []
+    if direct && target != nil && target[0] == "≤" && target[1].tag == :lit
+      n = field_extract_nat_cast(target[2])
+      if n != nil && q_zero?(ring_lit_q(target[1], target[1].ty.name))
+        nonneg = @session.theorems["zero_le.nat"]
+        if nonneg != nil && nonneg.tags.empty?()
+          facts.push(@k.spec(n, nonneg))
     goal.hyps.each -> (h) normalize_comparisons(@k.assume(h[1]), facts, true)
     extra.each -> (th) normalize_comparisons(th, facts, true)
+    if direct && facts.empty?()
+      return nil
     domain = target == nil ? TY_NAT_SINGLETON : type_of(target[1])
     facts.each -> (th)
       cmp = th.concl.a.op == OP_NOT ? th.concl.b : th.concl
@@ -5606,7 +5638,7 @@ SATORI_GOAL_ELAB = {}
           if tm_eq(fact.concl, conclusion)
             return @k.eq_mp(@k.sym(eq), fact)
           lifted.push(fact)
-      if !changed
+      if direct || !changed
         return nil
       th = Prover.new(@session).linarith_proof(Goal.new(goal.fixes, [], conclusion), lifted)
       return @k.eq_mp(@k.sym(eq), th)
@@ -5873,7 +5905,7 @@ SATORI_GOAL_ELAB = {}
           ensure
             @split_sub.pop
           return @k.disj_cases(@k.excluded_middle(cond_tm), t1, t2)
-    arith_prove_core(goal, extra + divmod_facts(goal, extra))
+    arith_prove_with_divmod(goal, extra)
 
   -> prioritize_goal_terms(goal, extra)
     gvars = {}
@@ -5983,22 +6015,63 @@ SATORI_GOAL_ELAB = {}
         r = nat_sub_in(a)
     r
 
-  # x / k and x % k with a literal k > 0 (ℕ, ℤ): k * (x / k) + x % k = x, 0 ≤ x % k < k
-  -> divmod_facts(goal, extra)
+  # Check an explicit guard before invoking linear arithmetic. Use the
+  # core solver directly so proving the guard cannot collect the same
+  # quotient again, even when k itself contains a division.
+  -> divisor_positive(goal, extra, ty, k)
+    if k.tag == :lit && k.val <= 0
+      return nil
+    lt = @k.mk_const("<", ty_funs([ty, ty], TY_BOOL_SINGLETON))
+    pos = mk_apps(lt, [mk_lit(0, ty), k])
+    if k.tag == :lit
+      return arith_prove_core(Goal.new([], [], pos), [])
+    goal.hyps.each -> (h)
+      if tm_eq(h[1], pos)
+        return @k.assume(pos)
+    extra.each -> (th)
+      if tm_eq(th.concl, pos)
+        return th
+    begin
+      Prover.new(@session).arith_prove_core(goal.with_concl(pos), extra)
+    rescue e
+      nil
+
+  # Every divisor has the reconstruction identity. A positive divisor
+  # also gives a bounded remainder. Share one sign proof across dividends.
+  -> arith_prove_with_divmod(goal, extra)
     seen = {}
+    terms = []
+    collect_divmod(goal.concl, seen, terms)
+    goal.hyps.each -> (h) collect_divmod(h[1], seen, terms)
+    extra.each -> (t) collect_divmod(t.concl, seen, terms)
+    if terms.empty?()
+      return arith_prove_core(goal, extra)
+    # A division-free target often follows from the original comparisons
+    # alone. Avoid proving a sign and adding three rows per unrelated pair.
+    if (goal.concl.search_ops & TERM_DIVMOD) == 0
+      begin
+        return arith_prove_core(goal, extra)
+      rescue direct_error
+        0
     out = []
-    collect_divmod(goal.concl, seen, out)
-    nh = goal.hyps.size
-    i = 0
-    while i < nh
-      collect_divmod(goal.hyps[i][1], seen, out)
-      i += 1
-    ne = extra.size
-    i = 0
-    while i < ne
-      collect_divmod(extra[i].concl, seen, out)
-      i += 1
-    out
+    signs = {}
+    terms.each -> (quot)
+      ty = type_of(quot)
+      k = quot.b
+      x = quot.a.b
+      dam = @session.lemma_at("div_add_mod", ty)
+      if dam != nil
+        out.push(@k.spec(k, @k.spec(x, dam)))
+      guard = signs[k.h]
+      if guard == nil || !tm_eq(guard[0], k)
+        guard = [k, divisor_positive(goal, extra, ty, k)]
+        signs[k.h] = guard
+      if guard[1] != nil
+        ["mod_nonneg", "mod_lt"].each -> (name)
+          lemma = @session.lemma_at(name, ty)
+          if lemma != nil
+            out.push(@k.mp(@k.spec(k, @k.spec(x, lemma)), guard[1]))
+    arith_prove_core(goal, extra + out)
 
   # Orient a literal remainder equation. For odd/even, unfold only the head
   # so the dividend keeps exactly the spelling it has in the branch fact.
@@ -6279,20 +6352,10 @@ SATORI_GOAL_ELAB = {}
         ty = type_of(t)
         k = t.b
         x = t.a.b
-        if (ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON) && k.tag == :lit && k.val > 0
-          canon = mk_app_raw(mk_app_raw(mk_const_raw("/", ty_fun(ty, ty_fun(ty, ty))), x), k)
+        if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
+          canon = op == OP_DIV ? t : mk_app_raw(mk_app_raw(mk_const_raw("/", ty_fun(ty, ty_fun(ty, ty))), x), k)
           if tm_set_add?(seen, canon)
-            begin
-              dam = @session.lemma_at("div_add_mod", ty)
-              mnn = @session.lemma_at("mod_nonneg", ty)
-              mlt = @session.lemma_at("mod_lt", ty)
-              lt = mk_const_raw("<", ty_fun(ty, ty_fun(ty, TY_BOOL_SINGLETON)))
-              kpos = arith_prove_core(Goal.new([], [], mk_apps(lt, [mk_lit(0, ty), k])), [])
-              out.push(@k.spec(k, @k.spec(x, dam)))
-              out.push(@k.mp(@k.spec(k, @k.spec(x, mnn)), kpos))
-              out.push(@k.mp(@k.spec(k, @k.spec(x, mlt)), kpos))
-            rescue e
-              0
+            out.push(canon)
     0
 
   -> arith_prove_core(goal, extra, with_squares = true)
@@ -7591,6 +7654,242 @@ SATORI_GOAL_ELAB = {}
         return @k.disch(implication_goal[0], proof)
     nil
 
+  # A concrete assignment can rule out a comparison before auto starts
+  # applying lemmas backwards. Only evaluate small, first-order arithmetic
+  # expressions. Never unfold definitions or evaluate arbitrary powers.
+  -> small_model_term?(t, fuel)
+    fuel[0] -= 1
+    if fuel[0] < 0
+      return false
+    if t.tag == :var || t.tag == :lit
+      return numeric_type?(t.ty)
+    if t.tag != :app
+      return false
+    case t.a.op
+    when OP_NEG, OP_ABS, OP_NOT, OP_INT_OF_NAT, OP_RAT_OF_INT, OP_REAL_OF_RAT, OP_NAT_OF_INT, OP_FLOOR
+      return small_model_term?(t.b, fuel)
+    if t.a.tag != :app
+      return false
+    case t.a.a.op
+    when OP_POW
+      t.b.tag == :lit && t.b.val == 2 && (t.a.b.search_ops & TERM_POWER) == 0 && small_model_term?(t.a.b, fuel)
+    when OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_LT, OP_LE, OP_EQ, OP_AND, OP_OR, OP_IMP
+      small_model_term?(t.a.b, fuel) && small_model_term?(t.b, fuel)
+    else
+      false
+
+  # Propose an integral endpoint for x, x + d, x * k or x / k. The quotient
+  # formulas suggest a value for positive k. Callers always check the
+  # original comparisons, including any sign and truncation effects.
+  -> integer_endpoint(cmp, v)
+    lower = tm_free_in?(v, cmp[2])
+    lhs = lower ? cmp[2] : cmp[1]
+    rhs = lower ? cmp[1] : cmp[2]
+    if tm_free_in?(v, rhs)
+      return nil
+    shift = nil
+    scale = nil
+    if !tm_eq(lhs, v)
+      # For positive k the quotient q occupies [q*k, (q+1)*k).
+      # Equality supplies a lower endpoint, since x need not equal q*k.
+      quotient = dest_binop(lhs, "/")
+      if quotient != nil && tm_eq(quotient[0], v) && !tm_free_in?(v, quotient[1])
+        ops = ty_funs([v.ty, v.ty], v.ty)
+        one = mk_lit(1, v.ty)
+        if cmp[0] == "="
+          lower = true
+        elsif (lower && cmp[0] == "<") || (!lower && cmp[0] == "≤")
+          rhs = mk_apps(@k.mk_const("+", ops), [rhs, one])
+        edge = mk_apps(@k.mk_const("*", ops), [rhs, quotient[1]])
+        if lower
+          return [:lower, edge]
+        return [:upper, mk_apps(@k.mk_const("-", ops), [edge, one])]
+      if lhs.tag != :app || lhs.a.tag != :app || (lhs.a.a.op != OP_ADD && lhs.a.a.op != OP_MUL)
+        return nil
+      if tm_eq(lhs.a.b, v)
+        other = lhs.b
+      elsif tm_eq(lhs.b, v)
+        other = lhs.a.b
+      else
+        return nil
+      if lhs.a.a.op == OP_ADD && tm_eq(other, v)
+        scale = mk_lit(2, v.ty)
+      elsif tm_free_in?(v, other)
+        return nil
+      elsif lhs.a.a.op == OP_MUL
+        scale = other
+      else
+        shift = other
+    ops = ty_funs([v.ty, v.ty], v.ty)
+    one = mk_lit(1, v.ty)
+    # For k > 0, k*x < a rounds down from (a-1)/k, while a < k*x
+    # rounds up to a/k + 1. A weak lower bound uses ceiling division.
+    if cmp[0] == "<" && !lower
+      rhs = mk_apps(@k.mk_const("-", ops), [rhs, one])
+    if scale != nil
+      if lower && cmp[0] == "≤"
+        rhs = mk_apps(@k.mk_const("+", ops), [rhs, mk_apps(@k.mk_const("-", ops), [scale, one])])
+      rhs = mk_apps(@k.mk_const("/", ops), [rhs, scale])
+    if cmp[0] == "<" && lower
+      rhs = mk_apps(@k.mk_const("+", ops), [rhs, one])
+    if shift != nil
+      rhs = mk_apps(@k.mk_const("-", ops), [rhs, shift])
+    [cmp[0] == "=" ? :fixed : (lower ? :lower : :upper), rhs]
+
+  # Try at most 6³ assignments. A miss leaves the search budget intact.
+  # A hit requires every hypothesis and hint to hold at the same point
+  # where the kernel evaluator reduces the conclusion to false.
+  -> auto_numeric_counterexample(goal, hints)
+    fuel = [48]
+    if goal.hyps.size + hints.size > 8 || !small_model_term?(goal.concl, fuel)
+      return false
+    vars = []
+    seen = {}
+    tests = []
+    anchors = Array.new(3)
+    premises = goal.hyps.map(-> (h) h[1]) + hints.map(-> (th) th.concl)
+    # Give constant bounds priority over constraints between variables.
+    if premises.size > 1
+      premises = premises.sort_by -> (p)
+        p.tag == :app && p.a.tag == :app && (p.a.b.cl || p.b.cl) ? 0 : 1
+    (premises + [goal.concl]).each -> (t)
+      target = tests.size == premises.size
+      if !target && !small_model_term?(t, fuel)
+        return false
+      negated = t.tag == :app && t.a.op == OP_NOT
+      cmp = dest_cmp_rel(negated ? t.b : t)
+      # Bind dependencies first, so an endpoint like a = k*b can use
+      # the actual values chosen for k and b.
+      if cmp != nil && cmp[1].tag == :var
+        tm_frees_into(cmp[2], vars, seen)
+      tm_frees_into(t, vars, seen)
+      if vars.size > 7
+        return false
+      if cmp != nil && vars.size > 0 && vars.size <= 3
+        model_bound(anchors, vars, cmp, target != negated)
+      # Bind once. The most recently assigned variable is at index zero
+      # in the evaluator's environment when we test this comparison.
+      body = bind_model_term(t, vars, vars.size)
+      expected = target ? OP_FALSE : OP_TRUE
+      tests.push([body, vars.size, expected])
+    begin
+      numeric_model?(tests, vars, anchors, nil, 0, 0, KEval.new(@k))
+    rescue e
+      false
+
+  -> bind_model_term(t, vars, n)
+    i = n - 1
+    while i >= 0
+      t = tm_abstract(t, vars[i], n - 1 - i)
+      i -= 1
+    t
+
+  # A negated comparison (or the conclusion we want to falsify) gives
+  # the opposite bound.
+  -> model_bound(anchors, vars, cmp, reverse)
+    unequal = reverse && cmp[0] == "="
+    if reverse && !unequal
+      cmp = [cmp[0] == "<" ? "≤" : "<", cmp[2], cmp[1]]
+    i = vars.size - 1
+    # Other premises may have introduced unrelated variables between the
+    # two ends of an interval. Use the last variable in this comparison.
+    while i >= 0 && !tm_free_in?(vars[i], cmp[1]) && !tm_free_in?(vars[i], cmp[2])
+      i -= 1
+    if i < 0
+      return
+    v = vars[i]
+    if v.ty == TY_NAT_SINGLETON || v.ty == TY_INT_SINGLETON
+      anchor = anchors[i]
+      if anchor == nil && !unequal
+        endpoint = integer_endpoint(cmp, v)
+        if endpoint != nil
+          anchors[i] = [endpoint[0], bind_model_term(endpoint[1], vars, i)]
+      elsif unequal && anchor != nil && anchor[0] != :fixed && anchor.size == 2
+        # A boundary sample can land exactly on a tie. Also try the
+        # strict side pointing into the interval, e.g. x = 258 for
+        # 257 ≤ x and x ≠ 257, or x = 7*(b+1) for b*7 < x and b ≠ x/7.
+        same_direction = tm_free_in?(v, cmp[2]) == (anchor[0] == :lower)
+        strict = same_direction ? ["<", cmp[1], cmp[2]] : ["<", cmp[2], cmp[1]]
+        endpoint = integer_endpoint(strict, v)
+        if endpoint != nil
+          anchor.push(bind_model_term(endpoint[1], vars, i))
+      return
+    if unequal
+      return
+    lower = tm_eq(cmp[2], v)
+    if !lower && !tm_eq(cmp[1], v)
+      return
+    rhs = lower ? cmp[1] : cmp[2]
+    if tm_free_in?(v, rhs)
+      return
+    if anchors[i] == nil
+      anchors[i] = []
+    kind = cmp[0] == "=" ? :fixed : (lower ? :lower : :upper)
+    anchors[i].push([kind, bind_model_term(rhs, vars, i)])
+
+  # Rational samples work for both fields. Between two strict bounds the
+  # midpoint is interior even when the gap is smaller than any fixed step.
+  -> field_model_samples(bounds, env, evaluator)
+    lo = nil
+    hi = nil
+    bounds.each -> (bound)
+      point = evaluator.ev(bound[1], env).val
+      if bound[0] == :fixed
+        return [point]
+      if bound[0] == :lower
+        if lo == nil || q_cmp(point, lo) > 0
+          lo = point
+      elsif hi == nil || q_cmp(point, hi) < 0
+        hi = point
+    if lo != nil && hi != nil
+      if q_cmp(lo, hi) >= 0
+        return [lo]
+      return [lo, hi, q_mul(q_add(lo, hi), [1, 2])]
+    edge = lo == nil ? hi : lo
+    step = lo == nil ? Q_NEG_ONE : Q_ONE
+    samples = [edge, q_add(edge, step), q_add(edge, [step[0], 2])]
+    # For a one-sided bound such as x < 1/17 also try the interval
+    # toward zero. The other side may be implicit in a cast or product.
+    q_zero?(edge) ? samples : samples + [Q_ZERO, q_mul(edge, [1, 2]), step]
+
+  # Variables appear in premise order. Test each premise as soon as its
+  # last variable has a value, pruning the rest of that branch on a miss.
+  -> numeric_model?(tests, vars, anchors, env, i, at, evaluator)
+    while at < tests.size && tests[at][1] == i
+      if evaluator.ev(tests[at][0], env).op != tests[at][2]
+        return false
+      at += 1
+    if at == tests.size
+      return true
+    v = vars[i]
+    field = v.ty == TY_RAT_SINGLETON || v.ty == TY_REAL_SINGLETON
+    # Above three variables restrict the grid to the corners of the unit cube.
+    if vars.size > 3
+      samples = field ? [Q_ZERO, Q_ONE] : [0, 1]
+    elsif field
+      if anchors[i] != nil
+        samples = field_model_samples(anchors[i], env, evaluator)
+      else
+        samples = vars.size == 3 ? [Q_ZERO, Q_ONE, Q_NEG_ONE] : [Q_ZERO, Q_ONE, Q_NEG_ONE, [1, 2], [-1, 2]]
+    else
+      samples = v.ty == TY_NAT_SINGLETON ? [0, 1, 2] : [0, 1, -1, 2, -2]
+      anchor = anchors[i]
+      if anchor != nil
+        point = evaluator.ev(anchor[1], env)
+        if point.tag == :lit && !samples.include?(point.val)
+          samples = [point.val] + samples
+        if anchor.size == 3
+          inner = evaluator.ev(anchor[2], env)
+          if inner.tag == :lit && !samples.include?(inner.val)
+            if samples.size == 6
+              samples.pop
+            samples = [inner.val] + samples
+    samples.each -> (n)
+      child = KEnv.new(mk_lit(n, v.ty), env)
+      if numeric_model?(tests, vars, anchors, child, i + 1, at, evaluator)
+        return true
+    false
+
   # Quantified bounds can generate a Cartesian product of instances. Before
   # saturating, try the origin and signed coordinate unit vectors. An assignment
   # prunes this forward search only when it satisfies every supplied fact and
@@ -8487,6 +8786,16 @@ SATORI_GOAL_ELAB = {}
           "pow_lt_pow_right"].each -> (prefix)
           names.push(prefix + "." + suffix)
       division_order = []
+      ["nat", "int"].each -> (suffix)
+        ["div_mul_le", "lt_mul_div_succ", "mod_lt", "mod_nonneg",
+          "div_le_div_right", "add_mul_div", "div_self", "mul_div_cancel_left",
+          "mul_div_cancel_right", "mul_mod_right", "mul_mod_left", "mod_mod", "mod_self", "add_div_right"].each -> (prefix)
+          names.push(prefix + "." + suffix)
+        ["div_le_iff_lt_succ_mul", "lt_div_iff_succ_mul_le", "div_eq_iff"].each -> (prefix)
+          name = prefix + "." + suffix
+          division_order.push(name)
+          names.push(name)
+      names = names + ["div_le_self.nat", "mod_le.nat", "mod_zero.nat", "mod_zero.int", "eq_sub_of_add_eq.nat"]
       ["rat", "real"].each -> (suffix)
         ["one_div_pos", "one_div_nonneg", "one_div_neg", "div_pos", "div_nonneg",
           "div_le_div_of_nonneg_right", "div_lt_div_of_pos_right",
@@ -10286,9 +10595,9 @@ SATORI_GOAL_ELAB = {}
     rescue e
       nil
 
-  # Specialize a loaded field lemma only when its sign or nonzero premise
+  # Specialize a loaded arithmetic lemma only when its sign or nonzero premise
   # follows from the original facts. Keep the proof of that premise.
-  -> auto_guarded_field_rule(name, args, goal, facts)
+  -> auto_guarded_arithmetic_rule(name, args, goal, facts)
     rule = auto_loaded_rule(name + "." + type_of(args[0]).name)
     if rule == nil
       return nil
@@ -10402,7 +10711,7 @@ SATORI_GOAL_ELAB = {}
         return nil
       enriched = comparisons + []
       quotients.each -> (quot)
-        cancel = auto_guarded_field_rule("mul_div_cancel", [quot.a.b, quot.b], goal, facts)
+        cancel = auto_guarded_arithmetic_rule("mul_div_cancel", [quot.a.b, quot.b], goal, facts)
         if cancel != nil
           auto_add_fact(enriched, cancel)
       comparisons.each -> (th)
@@ -10413,7 +10722,7 @@ SATORI_GOAL_ELAB = {}
           if quotients.any?(-> (quot) tm_eq(quot, q))
             args = i == 1 ? [q.a.b, sides[2], q.b] : [sides[1], q.a.b, q.b]
             lemma = i == 1 ? "div_" + op + "_iff" : op + "_div_iff"
-            iff = auto_guarded_field_rule(lemma, args, goal, facts)
+            iff = auto_guarded_arithmetic_rule(lemma, args, goal, facts)
             if iff != nil
               auto_add_fact(enriched, @k.eq_mp(iff, th))
       if enriched.size == comparisons.size || enriched.size > 10
@@ -11131,7 +11440,7 @@ SATORI_GOAL_ELAB = {}
     probe.registered_search = @registered_search
     probe.goals = [ref]
     begin
-      probe.tac_auto(ref, 3, hints, [24, 4], [])
+      probe.tac_auto(ref, 3, hints, [24, 4], [], true)
       if ref.thm == nil || probe.goals.size != 0
         return nil
       probe.fit(ref, ref.thm)
@@ -11389,10 +11698,11 @@ SATORI_GOAL_ELAB = {}
       return fields.join("\t") + "   \[" + deps.join(", ") + "]"
     partial_proof_note(proved, need, witness)
 
-  # Isolate the quantified variable over a dense ordered field. Endpoints are
-  # suggestions: the checker proves each original conjunct at the chosen value.
+  # Treat endpoints as suggestions. Prove every original conjunct at
+  # the same witness, including comparisons that supplied no endpoint.
   -> auto_interval_witness(goal, ex, known)
-    if (ex.ty != TY_RAT_SINGLETON && ex.ty != TY_REAL_SINGLETON) || !auto_small_term?(ex.b, [128])
+    discrete = ex.ty == TY_NAT_SINGLETON || ex.ty == TY_INT_SINGLETON
+    if (!discrete && ex.ty != TY_RAT_SINGLETON && ex.ty != TY_REAL_SINGLETON) || !auto_small_term?(ex.b, [128])
       return nil
     parts = witness_components(ex.b)
     if parts.size > 6
@@ -11412,6 +11722,17 @@ SATORI_GOAL_ELAB = {}
         if cmp == nil || !ty_eq(type_of(cmp[1]), ty)
           return nil
         if occurs_bnd(part, 0)
+          if discrete
+            endpoint = integer_endpoint(cmp, v)
+            if endpoint == nil
+              next
+            if endpoint[0] == :fixed
+              fixed = endpoint[1]
+            else
+              bounds = endpoint[0] == :lower ? lower : upper
+              if !bounds.any?(-> (other) tm_eq(other, endpoint[1]))
+                bounds.push(endpoint[1])
+            next
           difference = mk_apps(minus, [cmp[2], cmp[1]])
           poly = recurrence_atom_coefficients(@k, difference, v, v)
           if poly[0] == 0
@@ -11437,9 +11758,12 @@ SATORI_GOAL_ELAB = {}
             bounds = slope.val[0] > 0 ? lower : upper
             if !bounds.any?(-> (other) tm_eq(other, bound))
               bounds.push(bound)
-      # With no surviving coefficient the obligation is independent of x.
+      # The greatest inclusive lower endpoint already gives an integer
+      # candidate. With no lower bounds, use the least upper endpoint.
+      if discrete && !lower.empty?()
+        upper = []
       if lower.size + upper.size == 0 && fixed == nil && symbolic.size == 0
-        fixed = mk_lit(Q_ZERO, ty)
+        fixed = mk_lit(discrete ? 0 : Q_ZERO, ty)
       facts = []
       known.each -> (th)
         # Root saturation already projected conjunctions and discharged guards.
@@ -11460,6 +11784,13 @@ SATORI_GOAL_ELAB = {}
             return nil
       if fixed != nil
         return checked_interval_witness(goal, ex, fixed, facts)
+      if ty == TY_NAT_SINGLETON && lower.empty?() && (ex.b.search_ops & TERM_DIVMOD) != 0
+        # Zero can satisfy every upper bound without forming a truncated
+        # predecessor such as a*k-1. Retain the upper endpoint on a miss.
+        begin
+          return checked_interval_witness(goal, ex, mk_lit(0, ty), facts)
+        rescue e
+          0
       if symbolic.size > 0
         return interval_at_endpoint(goal, ex, lower, upper, symbolic, facts)
       interval_extremes(ty, lower, upper, facts, [16], -> (w, bounds) checked_interval_witness(goal, ex, w, bounds))
@@ -11545,7 +11876,9 @@ SATORI_GOAL_ELAB = {}
         branches.push(interval_extremes(ty, lows, highs, facts + [@k.assume(cases[side])], fuel, verify))
       return @k.disj_cases(total, branches[0], branches[1])
     plus = @k.mk_const("+", ty_funs([ty, ty], ty))
-    if lower.size == 0
+    if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
+      w = lower.empty?() ? upper[0] : lower[0]
+    elsif lower.size == 0
       w = mk_apps(plus, [upper[0], mk_lit(Q_NEG_ONE, ty)])
     elsif upper.size == 0
       w = mk_apps(plus, [lower[0], mk_lit(Q_ONE, ty)])
@@ -11559,6 +11892,40 @@ SATORI_GOAL_ELAB = {}
     body = tm_instantiate(ex.b, w, 0)
     @k.exists_intro(goal.concl, w, interval_body_proof(goal, body, facts))
 
+  # Turn a quotient comparison at the candidate into a product comparison.
+  # A symbolic divisor needs a proof of positivity before this is valid.
+  -> interval_quotient_proof(goal, facts)
+    cmp = dest_cmp_rel(goal.concl)
+    if cmp == nil
+      return nil
+    left = dest_binop(cmp[1], "/")
+    quot = left == nil ? dest_binop(cmp[2], "/") : left
+    if quot == nil || quot[1].tag == :lit
+      return nil
+    if left != nil && type_of(left[0]) == TY_NAT_SINGLETON && left[0].tag == :lit && left[0].val == 0
+      # Even at k = 0, 0/k ≤ 0 holds over the naturals.
+      bound = auto_loaded_rule("div_le_self.nat")
+      if bound != nil
+        return auto_arithmetic_proof(goal, facts + [@k.spec(left[1], @k.spec(left[0], bound))], [1])
+    if cmp[0] == "="
+      rule = "div_eq_iff"
+      args = [quot[0], left == nil ? cmp[1] : cmp[2], quot[1]]
+    elsif left != nil
+      rule = cmp[0] == "<" ? "div_lt_iff_lt_mul" : "div_le_iff_lt_succ_mul"
+      args = [quot[0], cmp[2], quot[1]]
+    else
+      rule = cmp[0] == "<" ? "lt_div_iff_succ_mul_le" : "le_div_iff_mul_le"
+      args = [cmp[1], quot[0], quot[1]]
+    begin
+      iff = auto_guarded_arithmetic_rule(rule, args, goal, facts)
+      if iff == nil
+        return nil
+      proof = prove_conjuncts(iff.concl.b, -> (c) linarith_proof(goal.with_concl(c), facts))
+      result = @k.eq_mp(@k.sym(iff), proof)
+      cmp[0] == "=" && left == nil ? @k.sym(result) : result
+    rescue e
+      nil
+
   -> interval_body_proof(goal, body, facts)
     pair = dest_binop(body, "∧")
     if pair != nil
@@ -11567,7 +11934,26 @@ SATORI_GOAL_ELAB = {}
     ty = type_of(body.a.b).name
     recurrence_ring_cost(body.a.b, ty, nodes)
     recurrence_ring_cost(body.b, ty, nodes)
-    linarith_proof(Goal.new(goal.fixes, [], body), facts)
+    target = Goal.new(goal.fixes, [], body)
+    begin
+      return linarith_proof(target, facts)
+    rescue linear_failure
+      if (ty == "nat" || ty == "int") && (body.search_ops & TERM_DIVMOD) != 0
+        proof = interval_quotient_proof(target, facts)
+        if proof != nil
+          return proof
+      if ty == "nat" && nat_sub_in(body) != nil && facts.size <= 8
+        # Shifting or rounding a natural endpoint can introduce truncated
+        # subtraction. Let omega prove the side of each split it needs.
+        if ["le_total.nat", "sub_add_cancel.nat", "sub_eq_zero.nat"].all?(-> (name) auto_loaded_rule(name) != nil)
+          return Prover.new(@session).natural_arithmetic_proof(target, facts)
+      if (ty == "nat" || ty == "int") && (body.search_ops & TERM_DIVMOD) != 0
+        # Ordering two quotient candidates can require scaling the branch
+        # inequality by the positive divisor.
+        proof = auto_nonlinear_direct(target, [1, 1], facts)
+        if proof != nil
+          return proof
+      raise linear_failure
 
   -> witness_components(term)
     pair = dest_binop(term, "∧")
@@ -11792,7 +12178,7 @@ SATORI_GOAL_ELAB = {}
       dest_binop(body, "=") != nil
     auto_hint_proof(goal, rules, [], [12, 0], [])
 
-  -> tac_auto(g, depth, hints, budget, seen)
+  -> tac_auto(g, depth, hints, budget, seen, diagnostic = false)
     if depth <= 0
       fail("auto: depth exhausted")
     th = find_assumption(g.goal)
@@ -11910,6 +12296,7 @@ SATORI_GOAL_ELAB = {}
         # search depth for choices; an equivalence still costs a level.
         tac_auto(r, pq != nil ? depth : depth - 1, hints, budget, seen)
       return 0
+    refuted = nil
     attempts = [:rfl, :decide, :simp, :linarith, :contradiction]
     attempts.each -> (a)
       begin
@@ -11930,11 +12317,23 @@ SATORI_GOAL_ELAB = {}
               0
           @goals = saved
         when :linarith
-          return tac_linarith(g, [], false)
+          # A diagnostic often tests a tie that does not hold. Sample it
+          # after user simp rules, before paying for both linear proofs.
+          # Ordinary equalities keep the cheaper proof-first order.
+          if diagnostic && sides != nil
+            refuted = auto_numeric_counterexample(g.goal, hints)
+          if !refuted
+            return tac_linarith(g, [], false)
         when :contradiction
           return tac_contradiction(g)
       rescue e
         0
+    if seen.empty?() && (refuted == nil ? auto_numeric_counterexample(g.goal, hints) : refuted)
+      # Preserve the open-case diagnostic for a bounded variable.
+      proof = auto_interval_cases(g.goal, hints)
+      if proof != nil
+        return close(g, fit(g, proof))
+      fail("auto failed")
     alternatives = dest_binop(g.goal.concl, "∨")
     if alternatives != nil
       cases = auto_polynomial_cases(g.goal, alternatives, hints)

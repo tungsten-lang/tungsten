@@ -12,7 +12,7 @@
 -- Sections: big-operator steps and induction from m · abs · min/max · products and order · powers ·
 -- ℕ/ℤ division and remainder · field division · casts · factorial and binomial coefficients · sums ·
 -- then (added for the round-3 like-for-like benchmark, each with its Mathlib counterpart named above it) negation and
--- signs · more powers, min/max, field division · ℕ division · products over a range · sum shifting and the binomial
+-- signs · more powers, min/max, field division · products over a range · sum shifting and the binomial
 -- theorem · Int.toNat and Euclid's lemma · lists.
 -- Exponential, logarithm, square root and the Archimedean property of ℝ are in realx (import realx).
 import quadratic
@@ -913,33 +913,7 @@ import finite_sum
 + div_eq_zero_of_den_eq_zero.real (a b : ℝ) (h : b = 0) : a / b = 0 := by simp [h]
 
 -- ---- division and remainder on ℕ and ℤ -------------------------------------------------------------------------
--- ℕ: n % 0 = n and n / 0 = 0, as in core's div_add_mod.nat and div_zero.nat
-+ mod_zero.nat (n : ℕ) : n % 0 = n
-  linarith [div_add_mod.nat n 0]
-+ mod_le.nat (n k : ℕ) : n % k ≤ n
-  linarith [div_add_mod.nat n k, zero_le.nat (k * (n / k))]
-+ div_mul_le.nat (n k : ℕ) : k * (n / k) ≤ n
-  linarith [div_add_mod.nat n k]
-+ lt_mul_div_succ.nat (n k : ℕ) (hk : 0 < k) : n < k * (n / k + 1)
-  linarith [div_add_mod.nat n k, mod_lt.nat n k hk, left_distrib.nat k (n / k) 1]
-+ add_mul_div.nat (a b k : ℕ) (hk : 0 < k) : (a + k * b) / k = a / k + b
-  have u := div_mod_unique.nat (a + k * b) k (a / k + b) (a % k) (by linarith [div_add_mod.nat a k, left_distrib.nat k (a / k) b]) (mod_lt.nat a k hk)
-  exact u.1.symm
-+ mul_div_cancel_left.nat (k n : ℕ) (hk : 0 < k) : k * n / k = n
-  have u := div_mod_unique.nat (k * n) k n 0 (by linarith) hk
-  exact u.1.symm
-+ mul_mod_right.nat (k n : ℕ) : k * n % k = 0
-  have e := add_mul_mod.nat 0 n k
-  rw [zero_add.nat] at e
-  rw [e]
-  by_cases hk : k = 0
-  · rw [hk]
-    decide
-  · exact (div_mod_unique.nat 0 k 0 0 (by linarith) (by linarith)).2.symm
-+ mod_mod.nat (n k : ℕ) : n % k % k = n % k
-  by_cases hk : k = 0
-  · rw [hk, mod_zero.nat, mod_zero.nat]
-  · exact (div_mod_unique.nat (n % k) k 0 (n % k) (by linarith) (mod_lt.nat n k (by linarith))).2.symm
+-- divmod supplies quotient order, cancellation and remainder bounds.
 + add_mod_mod.nat (a b k : ℕ) : (a + b % k) % k = (a + b) % k
   rw [add_mod.nat a (b % k) k, mod_mod.nat, ← add_mod.nat a b k]
 + mod_ne_of_lt_of_lt_add.nat (x y p : ℕ) (hxy : x < y) (hyp : y < x + p) : x % p ≠ y % p
@@ -960,20 +934,6 @@ import finite_sum
   unfold even odd
   exact mod_two_cases.nat n
 
--- ℤ: Euclidean division by a positive divisor
-+ div_mul_le.int (n k : ℤ) (hk : 0 < k) : k * (n / k) ≤ n
-  linarith [div_add_mod.int n k, mod_nonneg.int n k hk]
-+ lt_mul_div_succ.int (n k : ℤ) (hk : 0 < k) : n < k * (n / k + 1)
-  linarith [div_add_mod.int n k, mod_lt.int n k hk, left_distrib.int k (n / k) 1]
-+ add_mul_div.int (a b k : ℤ) (hk : 0 < k) : (a + k * b) / k = a / k + b
-  have u := div_mod_unique.int (a + k * b) k (a / k + b) (a % k) (by linarith [div_add_mod.int a k, left_distrib.int k (a / k) b]) (mod_nonneg.int a k hk) (mod_lt.int a k hk)
-  exact u.1.symm
-+ mul_div_cancel_left.int (k n : ℤ) (hk : 0 < k) : k * n / k = n
-  exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).1.symm
-+ mul_mod_right.int (k n : ℤ) (hk : 0 < k) : k * n % k = 0
-  exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).2.symm
-+ mod_mod.int (n k : ℤ) (hk : 0 < k) : n % k % k = n % k
-  exact (div_mod_unique.int (n % k) k 0 (n % k) (by linarith) (mod_nonneg.int n k hk) (mod_lt.int n k hk)).2.symm
 + even_or_odd.int (n : ℤ) : even n ∨ odd n
   unfold even odd
   exact mod_two_cases.int n
@@ -2003,42 +1963,6 @@ import finite_sum
 + zero_ne_add_one.nat (n : ℕ) : 0 ≠ n + 1
   intro h
   linarith
-
--- ---- ℕ division ---------------------------------------------------------------------------------------------------
--- Mathlib: Nat.div_le_div_right
-+ div_le_div_right.nat (a b c : ℕ) (h : a ≤ b) : a / c ≤ b / c
-  by_cases hc : c = 0
-  · rw [hc, div_zero.nat, div_zero.nat]
-    linarith
-  · by_contra k
-    linarith [mul_le_mul_left.nat c (b / c + 1) (a / c) (by linarith), div_add_mod.nat a c, div_add_mod.nat b c, mod_lt.nat b c (by omega), mod_nonneg.nat a c (by omega)]
--- Mathlib: Nat.div_lt_iff_lt_mul
-+ div_lt_iff_lt_mul.nat (a b c : ℕ) (hc : 0 < c) : a / c < b ↔ a < b * c
-  constructor
-  · intro h
-    linarith [mul_le_mul_left.nat c (a / c + 1) b (by linarith), div_add_mod.nat a c, mod_lt.nat a c hc]
-  · intro h
-    by_contra k
-    linarith [mul_le_mul_left.nat c b (a / c) (by linarith), div_add_mod.nat a c, mod_nonneg.nat a c hc]
--- Mathlib: Nat.le_div_iff_mul_le
-+ le_div_iff_mul_le.nat (a b c : ℕ) (hc : 0 < c) : a ≤ b / c ↔ a * c ≤ b
-  constructor
-  · intro h
-    linarith [mul_le_mul_left.nat c a (b / c) h, div_add_mod.nat b c, mod_nonneg.nat b c hc]
-  · intro h
-    by_contra k
-    linarith [mul_le_mul_left.nat c (b / c + 1) a (by linarith), div_add_mod.nat b c, mod_lt.nat b c hc]
--- Mathlib: Nat.add_div_right
-+ add_div_right.nat (a c : ℕ) (hc : 0 < c) : (a + c) / c = a / c + 1
-  have e := add_mul_div.nat a 1 c hc
-  rw [mul_one.nat] at e
-  exact e
--- Mathlib: Nat.div_le_self
-+ div_le_self.nat (n k : ℕ) : n / k ≤ n
-  by_cases hk : k = 0
-  · rw [hk, div_zero.nat]
-    linarith
-  · linarith [div_mul_le.nat n k, mul_le_mul_right.nat (n / k) 1 k (by omega)]
 
 -- ---- products over a range (∏ i < n, f i) ------------------------------------------------------------------------
 -- Mathlib: Finset.prod_eq_zero

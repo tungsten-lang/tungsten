@@ -6,7 +6,7 @@ SATC_TOOLCHAIN_CACHE = {}
 SATC_LIB_FILES = [
   "term.w", "printer.w", "checkers.w", "eval.w", "kernel.w", "derived.w",
   "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "congruence.w", "satbridge.w",
-  "transfer.w", "polynomial.w", "polynomial_sign.w", "tactics.w", "pattern.w",
+  "transfer.w", "polynomial.w", "polynomial_sign.w", "residue_search.w", "tactics.w", "pattern.w",
   "session.w", "satori.w", "find.w"
 ]
 

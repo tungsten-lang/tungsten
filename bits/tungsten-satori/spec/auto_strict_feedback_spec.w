@@ -5,7 +5,7 @@ session.quiet = true
 session.no_cache = true
 session.run_import("order")
 proved = {"squares" => "b ^ 2 ≤ d", "reversed" => "y ≤ x", "supplied" => "score x ≤ x", "focused" => "x ≤ y"}
-ordinary = ["no_bound", "wrong_direction", "unrelated", "alternative", "implicit_tie"]
+ordinary = ["no_bound", "wrong_direction", "unrelated", "alternative", "implicit_tie", "supplied_tie"]
 proved["padded"] = "x + 0 ≤ y"
 proved["guarded"] = "score x ≤ score y"
 commands = parse_program(File.read("bits/tungsten-satori/spec/auto_strict_feedback.sat"))

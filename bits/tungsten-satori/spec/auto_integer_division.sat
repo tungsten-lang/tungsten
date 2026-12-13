@@ -1,0 +1,43 @@
+-- Only the default prelude is available. Check all four comparisons
+-- and both presentations of the half-open interval for a quotient.
++ lower (a b k : ℕ) (hk : 0 < k) (h : a*k ≤ b) : a ≤ b/k := by auto
++ strict_lower (a b k : ℤ) (hk : 0 < k) (h : (a+1)*k ≤ b) : a < b/k := by auto
++ upper (a b k : ℤ) (hk : 0 < k) (h : a < (b+1)*k) : a/k ≤ b := by auto
++ strict_upper (a b k : ℕ) (hk : 0 < k) (h : a < b*k) : a/k < b := by auto
++ exact_nat (a q k : ℕ) (hk : 1 ≤ k) (lo : k*q ≤ a) (hi : a < k*q+k) : a/k = q := by auto
++ exact_int (a q k : ℤ) (hk : 0 < k) (lo : k*q ≤ a) (hi : a < (q+1)*k) : q = a/k := by auto
++ negative (a k : ℤ) (hk : 0 < k) (lo : -k ≤ a) (hi : a < 0) : a/k = -1 := by auto
++ back (a b k : ℤ) (hk : 0 < k) (h : a/k < b) : a < b*k := by auto
++ nested (a b c d : ℕ) (hc : 0 < c) (hd : 0 < d) (h : a ≤ b*d*c) : a/c/d ≤ b := by auto
++ monotone (a b k : ℕ) (h : a ≤ b) : a/k ≤ b/k := by auto
++ signed_mono (a b k : ℤ) (hk : 0 < k) (h : a ≤ b) : a/k ≤ b/k := by auto
++ shift (a b k : ℤ) (hk : 0 < k) : (a+k*b)/k = a/k+b := by auto
++ cancel (a k : ℕ) (hk : 0 < k) : a*k/k = a := by auto
++ signed_cancel (a k : ℤ) (hk : 0 < k) : k*a/k = a := by auto
++ product_mod (a k : ℤ) (hk : 0 < k) : a*k%k = 0 := by auto
++ repeat_mod (a k : ℕ) : a%k%k = a%k := by auto
++ recover (a q k : ℕ) (h : a/k = q) : a%k = a-k*q := by auto
+
+-- Reconstruction holds even at zero. Only a positive divisor bounds
+-- the remainder. Repeated divisors may share a proof within the goal.
++ reconstruct (a k : ℤ) : k*(a/k)+a%k = a := by linarith
++ mod_zero (a : ℤ) : a%0 = a := by auto
++ consecutive (a k : ℕ) : a%(k+1) ≤ k := by omega
++ two_bounds (a b k : ℤ) (hk : 2 ≤ k) : a%k + b%k ≤ 2*k-2 := by omega
++ nested_guard (a b : ℕ) : a%(b/2+1) ≤ b/2 := by omega
+
+opaque divisor : ℤ
+axiom supplied_positive : 0 < divisor
++ guarded (a : ℤ) : a % divisor < divisor := by linarith [supplied_positive]
++ cancel_hint (a : ℤ) : a*divisor/divisor = a := by auto [supplied_positive]
+
+-- Construct the dividend, then prove the original bounds on its quotient.
++ next_block (q : ℕ) : ∃ x : ℕ, q < x/257 := by auto
++ previous_block (q k : ℤ) (hk : 0 < k) : ∃ x : ℤ, x/k < q := by auto
++ upper_block (q k : ℤ) (hk : 0 < k) : ∃ x : ℤ, x/k ≤ q := by auto
++ exact_block (q k : ℕ) (hk : 0 < k) : ∃ x : ℕ, x/k = q := by auto
++ hinted_block (q : ℤ) : ∃ x : ℤ, q = x/divisor := by auto [supplied_positive]
++ inner_block (q k : ℤ) (hk : 2 ≤ k) : ∃ x : ℤ, q*k < x ∧ x/k = q := by auto
++ narrow_block (q k : ℕ) (hk : 0 < k) : ∃ x : ℕ, q < x/k ∧ x/k < q+2 := by auto
++ closed_block (q k : ℕ) (hk : 0 < k) : ∃ x : ℕ, q ≤ x/k ∧ x/k ≤ q := by auto
++ zero_block (q k : ℕ) (hq : 0 < q) : ∃ x : ℕ, x/k < q := by auto

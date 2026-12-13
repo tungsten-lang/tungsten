@@ -64,6 +64,18 @@ the following diagnostic.
   need ready k
 ```
 
+Over ℕ and ℤ, `auto` can construct a witness from integer endpoints.
+For example, `a+2 ≤ b` lets it choose `a+1` for `∃ x, a < x ∧ x < b`.
+For `0 < k`, it can choose `a/k` for `∃ q, q*k ≤ a ∧ a < (q+1)*k`.
+It can also construct the dividend. The integers with quotient `q` run
+from `q*k` through `(q+1)*k-1`, so `∃ x, q < x/k` has witness `(q+1)*k`.
+For a symbolic divisor, the quotient rules require a proof of `0 < k`.
+See the [division proofs](spec/auto_integer_division.sat).
+When several bounds compete, it compares the candidate endpoints by cases.
+It proves every original conjunct at the same witness, including any
+conditions involving rounding or truncated subtraction.
+See the [interval witnesses](spec/auto_interval_witnesses.sat).
+
 Over ℚ and ℝ, `auto` can construct a witness for simultaneous linear bounds.
 For example, `a < b` suffices for `∃ x : ℚ, a < 3*x ∧ 3*x < b`.
 Given only `a ≤ b`, the diagnostic reports `proved a ≤ b` and `need a ≠ b`.
@@ -329,6 +341,15 @@ and `calc` retain their existing proof blocks.
   A single `∀ i < n, P i := by decide` checks the whole range. During the
   check, repeated numeric calls and recursive subproblems can reuse values
   already computed by the kernel.
+  For goals like `∃ x < 65536, (x*x + 3*x + 7) % 1000000007 = 294246407`,
+  `decide` can search for a witness first. It handles small natural
+  polynomials of degree at most eight with a literal modulus from 1024
+  through 2³¹ − 1. Linear congruences use a modular inverse. For higher
+  degrees, the Satori bit uses Clang to vectorize the CPU search with NEON
+  on Apple silicon. Large searches can use Metal after a short CPU scan.
+  Set `SATORI_METAL=0` to keep them on the CPU. The kernel checks both the
+  bound and the original equation at the candidate. A miss falls back to
+  ordinary evaluation and cannot establish that no witness exists.
 * From `∀ i ∈ S, P i ∧ Q i`, `auto` can supply `∀ i ∈ S, Q i` as a lemma
   premise. The projection preserves nested binders and their guards. [Examples](spec/pointwise_conjunct.sat)
 * `auto` derives consequences of local hypotheses, including conjunction projections,
@@ -402,6 +423,9 @@ and `calc` retain their existing proof blocks.
   `simpa using h` transports equality and strict or weak order in either
   direction. For bounds involving literals or arithmetic in several domains,
   `linarith` can widen the hypotheses and combine them in a common domain.
+  When the cast laws alone carry a known bound to the goal, `auto` and
+  `linarith` reuse that proof without an arithmetic certificate. This includes
+  `0 ≤ (n : ℝ)` for a natural number `n`.
   See [numeric cast proofs](examples/compact_numeric_casts.sat).
   Rational and real quotient bounds, reciprocal order and cancellation also
   use loaded `arith` rules. `auto` proves the denominator conditions before
@@ -447,6 +471,9 @@ and `calc` retain their existing proof blocks.
   `simp [definitions] at *` simplifies all local hypotheses and the goal,
   so unfolding needs no generated hypothesis names. See
   [compact simplification](examples/compact_simp_locations.sat).
+  When `simp_all` or `simp [*]` collects a hypothesis such as `x = f x`,
+  it reduces `f x` to `x` to avoid expanding the same term forever.
+  An explicit `rw [h]` still uses the stated direction of `h`.
   Equal indices also feed arithmetic: `i = k` lets `auto` combine bounds
   on `f i` and `f k` without a separate rewrite. Nested applications and
   several arguments work too. Linear index calculations such as
@@ -546,7 +573,11 @@ and `calc` retain their existing proof blocks.
 * `linarith`, `arith`, `nlinarith`, `omega` and `positivity` also prove conjunctions.
   For example, from `a ≤ x` and `x ≤ b`, `by linarith` closes `2*a ≤ 2*x ∧ 2*x ≤ 2*b`.
   Each conjunct uses the same hypotheses. A failure identifies the first unproved conjunct.
-* `linarith` runs Fourier–Motzkin and hands the kernel a Farkas certificate.
+* `linarith` hands the kernel a Farkas certificate. For dense systems it
+  first tries to recover rational multipliers from a LAPACK least-squares
+  solve (Accelerate on macOS). It verifies the signs, cancellation and
+  contradiction with exact arithmetic. If this fails or the system is
+  unsuitable, it runs Fourier–Motzkin elimination.
   Each pass removes bounds on variables that have only lower bounds or only
   upper bounds. An equality counts in both directions. For long chains, one
   round can eliminate several independent links with coefficients ±1.
@@ -554,7 +585,10 @@ and `calc` retain their existing proof blocks.
   strongest bound. At equal values it keeps the strict inequality.
   If the rational search exceeds 12 rounds or 600 constraints, an exact two-phase simplex searches
   for the multipliers. For ℕ and ℤ it uses nonnegativity (of variables and of products of non-literal factors) and
-  `a < b ↔ a + 1 ≤ b`. For `x / k` and `x % k` with a literal k > 0 it adds `k * (x / k) + x % k = x` and `0 ≤ x % k < k`.
+  `a < b ↔ a + 1 ≤ b`. For `x / k` and `x % k` it adds
+  `k * (x / k) + x % k = x`, even for symbolic divisors. Once it proves
+  `0 < k`, it also adds `0 ≤ x % k < k`. The sign proof is shared across
+  uses of the same divisor within the goal.
   Within a theorem, searches that share comparisons reuse their normalized
   polynomials. An identical ordered list can also reuse a certificate or skip
   a previously failed search. The kernel checks each reused certificate
@@ -645,6 +679,21 @@ and `calc` retain their existing proof blocks.
   gives `x = 0 ∨ y = 0`, or just `x = 0` when `y ≠ 0` is known.
   Nonzero facts can be local hypotheses or explicitly supplied proofs.
   See [compact_arithmetic_cases.sat](examples/compact_arithmetic_cases.sat).
+* For small arithmetic goals, `auto` tries to find a counterexample before
+  applying lemmas backwards. One assignment must satisfy every hypothesis
+  and explicit hint and falsify the entire goal in the kernel evaluator.
+  For example, a counterexample to `x < y ∨ y < x` needs a tie. The search
+  also handles squares, casts, floors and division by zero.
+  With up to three variables, it tries small integers and values suggested
+  by the bounds. For `k = 257` and `a = (b+1)*k`, it can test `b = 0` and
+  `a = 257`. When testing whether equality is forced, it also tries the
+  strict side of a bound. For example, `257 ≤ x` permits both `x = 257`
+  and `x = 258`. The latter rules out a forced tie. For `7 < x` and
+  `x/7 = 1`, the quotient first changes at `x = 14`.
+  Over ℚ and ℝ it uses exact fractions, including midpoints
+  such as `1/34` for `0 < x < 1/17`. With four through seven variables,
+  it tries only 0 and 1. The check tries at most 216 assignments and never
+  proves a goal. A miss leaves the full proof search budget available.
 * `auto [formula]` can rewrite small arithmetic goals and their hypotheses
   with the supplied formula before checking the result. Conditional formulas
   require their guards; local formulas and their dependencies are preserved.
@@ -727,8 +776,22 @@ Always loaded: `core` (axioms, generated) · `logic` (de Morgan, quantifier dual
 strong and bounded reverse induction, least witnesses, infinite descent,
 `dvd even odd prime gcd min max`) · `list` (`length append map sum range iota filter all`,
 `sum_below prod_below sum_list prod_list`) · `function` (`function.iterate` and
-proved fixed-point, composition, preservation and commutation lemmas for repeated application).
+proved fixed-point, composition, preservation and commutation lemmas for repeated application) ·
+`fold` (list folds) · `order` (comparisons and casts) · `divmod` (integer quotients and remainders).
 `function.iterate_invariant` propagates any property preserved by one step.
+
+For ℕ and ℤ, `auto` uses the exact bounds for division by a positive `k`.
+The lower endpoint is included and the upper endpoint is excluded. For example,
+
+```text
++ bucket (n q k : ℤ) (hk : 0 < k) (lo : q*k ≤ n) (hi : n < (q+1)*k) : n/k = q := by auto
+```
+
+Use `div_eq_iff.int n q k hk` to rewrite the equality as those two bounds.
+`le_div_iff_mul_le` and `div_lt_iff_lt_mul` compare a quotient with a bound
+directly. For the other two comparisons, `lt_div_iff_succ_mul_le` and
+`div_le_iff_lt_succ_mul` account for rounding by adding one to the bound.
+Each has `.nat` and `.int` versions. [More division examples](spec/auto_integer_division.sat)
 
 `nat.exists_least_of P n hn` turns a witness `hn : P n` into
 `∃ m, P m ∧ ∀ k < m, ¬ P k`; `nat.exists_least P h` takes an existential

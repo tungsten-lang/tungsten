@@ -93,6 +93,12 @@ for kind in nat int rat real; do
 done
 "$bin" check --no-cache bits/tungsten-satori/examples/compact_minmax.sat >/dev/null
 
+"$bin" check --no-cache bits/tungsten-satori/spec/auto_integer_division.sat >/dev/null
+if "$bin" check --no-cache bits/tungsten-satori/spec/auto_integer_division_failure.sat >/dev/null; then
+  echo "auto accepted an invalid integer quotient or remainder" >&2
+  exit 1
+fi
+
 for kind in rat real; do
   "$bin" check --no-cache "bits/tungsten-satori/spec/auto_division_${kind}.sat" >/dev/null
   if "$bin" check --no-cache "bits/tungsten-satori/spec/auto_division_${kind}_failure.sat" >/dev/null; then

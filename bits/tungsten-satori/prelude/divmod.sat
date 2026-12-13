@@ -171,3 +171,189 @@ import nat
   · have e : n = (n - 1) + 1 := by omega
     rw [e]
     exact step (n - 1)
+
+-- Natural quotients include division by zero where the conclusion permits it.
++ mod_zero.nat (n : ℕ) : n % 0 = n
+  linarith [div_add_mod.nat n 0]
+
++ mod_le.nat (n k : ℕ) : n % k ≤ n
+  linarith [div_add_mod.nat n k, zero_le.nat (k * (n / k))]
+
++ div_mul_le.nat (n k : ℕ) : k * (n / k) ≤ n
+  linarith [div_add_mod.nat n k]
+
++ lt_mul_div_succ.nat (n k : ℕ) (hk : 0 < k) : n < k * (n / k + 1)
+  linarith [div_add_mod.nat n k, mod_lt.nat n k hk, left_distrib.nat k (n / k) 1]
+
++ add_mul_div.nat (a b k : ℕ) (hk : 0 < k) : (a + k * b) / k = a / k + b
+  have u := div_mod_unique.nat (a + k * b) k (a / k + b) (a % k) (by linarith [div_add_mod.nat a k, left_distrib.nat k (a / k) b]) (mod_lt.nat a k hk)
+  exact u.1.symm
+
++ add_div_right.nat (a c : ℕ) (hc : 0 < c) : (a + c) / c = a / c + 1
+  simpa using add_mul_div.nat a 1 c hc
+
++ mul_div_cancel_left.nat (k n : ℕ) (hk : 0 < k) : k * n / k = n
+  have u := div_mod_unique.nat (k * n) k n 0 (by linarith) hk
+  exact u.1.symm
+
++ mul_div_cancel_right.nat (a k : ℕ) (hk : 0 < k) : a*k/k = a
+  rw [mul_comm.nat a k, mul_div_cancel_left.nat k a hk]
+
++ div_self.nat (k : ℕ) (hk : 0 < k) : k/k = 1
+  simpa using mul_div_cancel_left.nat k 1 hk
+
++ mul_mod_right.nat (k n : ℕ) : k * n % k = 0
+  have e := add_mul_mod.nat 0 n k
+  rw [zero_add.nat] at e
+  rw [e]
+  by_cases hk : k = 0
+  · rw [hk]
+    decide
+  · exact (div_mod_unique.nat 0 k 0 0 (by linarith) (by linarith)).2.symm
+
++ mul_mod_left.nat (a k : ℕ) : a*k % k = 0
+  rw [mul_comm.nat a k, mul_mod_right.nat]
+
++ mod_self.nat (k : ℕ) : k % k = 0
+  simpa using mul_mod_right.nat k 1
+
++ mod_mod.nat (n k : ℕ) : n % k % k = n % k
+  by_cases hk : k = 0
+  · rw [hk, mod_zero.nat, mod_zero.nat]
+  · exact (div_mod_unique.nat (n % k) k 0 (n % k) (by linarith) (mod_lt.nat n k (by linarith))).2.symm
+
+-- The quotient q is characterized by q*k ≤ n < (q+1)*k.
+@[auto] + le_div_iff_mul_le.nat (a b c : ℕ) (hc : 0 < c) : a ≤ b / c ↔ a * c ≤ b
+  constructor
+  · intro h
+    linarith [mul_le_mul_left.nat c a (b / c) h, div_add_mod.nat b c, mod_nonneg.nat b c hc]
+  · intro h
+    by_contra k
+    linarith [mul_le_mul_left.nat c (b / c + 1) a (by linarith), div_add_mod.nat b c, mod_lt.nat b c hc]
+
+@[auto] + div_lt_iff_lt_mul.nat (a b c : ℕ) (hc : 0 < c) : a / c < b ↔ a < b * c
+  constructor
+  · intro h
+    by_contra k
+    linarith [(le_div_iff_mul_le.nat b a c hc).mpr (by linarith)]
+  · intro h
+    by_contra k
+    linarith [(le_div_iff_mul_le.nat b a c hc).mp (by linarith)]
+
++ div_le_iff_lt_succ_mul.nat (a b c : ℕ) (hc : 0 < c) : a / c ≤ b ↔ a < (b+1)*c
+  constructor
+  · intro h
+    exact (div_lt_iff_lt_mul.nat a (b+1) c hc).mp (by linarith)
+  · intro h
+    linarith [(div_lt_iff_lt_mul.nat a (b+1) c hc).mpr h]
+
++ lt_div_iff_succ_mul_le.nat (a b c : ℕ) (hc : 0 < c) : a < b / c ↔ (a+1)*c ≤ b
+  rw [lt_iff_add_one_le.nat, le_div_iff_mul_le.nat (a+1) b c hc]
+
++ div_eq_iff.nat (a b c : ℕ) (hc : 0 < c) : a / c = b ↔ b*c ≤ a ∧ a < (b+1)*c
+  constructor
+  · intro h
+    exact ⟨(le_div_iff_mul_le.nat b a c hc).mp (by linarith),
+      (div_le_iff_lt_succ_mul.nat a b c hc).mp (by linarith)⟩
+  · intro h
+    apply le_antisymm.nat
+    · exact (div_le_iff_lt_succ_mul.nat a b c hc).mpr h.2
+    · exact (le_div_iff_mul_le.nat b a c hc).mpr h.1
+
+@[auto] + div_le_of_le_mul.nat (a b c : ℕ) (hc : 0 < c) (h : a ≤ b*c) : a/c ≤ b
+  exact (div_le_iff_lt_succ_mul.nat a b c hc).mpr (by linarith)
+
++ div_le_div_right.nat (a b c : ℕ) (h : a ≤ b) : a / c ≤ b / c
+  by_cases hc : c = 0
+  · simp [hc]
+  · have pos : 0 < c := by linarith
+    exact (le_div_iff_mul_le.nat (a/c) b c pos).mpr (by linarith [div_mul_le.nat a c])
+
++ div_le_self.nat (n k : ℕ) : n / k ≤ n
+  by_cases hk : k = 0
+  · rw [hk, div_zero.nat]
+    linarith
+  · linarith [div_mul_le.nat n k, mul_le_mul_left.nat (n / k) 1 k (by omega)]
+
+-- For signed quotients only the divisor needs to be positive.
++ mod_zero.int (n : ℤ) : n % 0 = n
+  linarith [div_add_mod.int n 0]
+
++ div_mul_le.int (n k : ℤ) (hk : 0 < k) : k * (n / k) ≤ n
+  linarith [div_add_mod.int n k, mod_nonneg.int n k hk]
+
++ lt_mul_div_succ.int (n k : ℤ) (hk : 0 < k) : n < k * (n / k + 1)
+  linarith [div_add_mod.int n k, mod_lt.int n k hk, left_distrib.int k (n / k) 1]
+
++ add_mul_div.int (a b k : ℤ) (hk : 0 < k) : (a + k * b) / k = a / k + b
+  have u := div_mod_unique.int (a + k * b) k (a / k + b) (a % k) (by linarith [div_add_mod.int a k, left_distrib.int k (a / k) b]) (mod_nonneg.int a k hk) (mod_lt.int a k hk)
+  exact u.1.symm
+
++ add_div_right.int (a c : ℤ) (hc : 0 < c) : (a + c) / c = a / c + 1
+  simpa using add_mul_div.int a 1 c hc
+
++ mul_div_cancel_left.int (k n : ℤ) (hk : 0 < k) : k * n / k = n
+  exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).1.symm
+
++ mul_div_cancel_right.int (a k : ℤ) (hk : 0 < k) : a*k/k = a
+  rw [mul_comm.int a k, mul_div_cancel_left.int k a hk]
+
++ div_self.int (k : ℤ) (hk : 0 < k) : k/k = 1
+  simpa using mul_div_cancel_left.int k 1 hk
+
++ mul_mod_right.int (k n : ℤ) (hk : 0 < k) : k * n % k = 0
+  exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).2.symm
+
++ mul_mod_left.int (a k : ℤ) (hk : 0 < k) : a*k % k = 0
+  rw [mul_comm.int a k, mul_mod_right.int k a hk]
+
++ mod_self.int (k : ℤ) (hk : 0 < k) : k % k = 0
+  simpa using mul_mod_right.int k 1 hk
+
++ mod_mod.int (n k : ℤ) (hk : 0 < k) : n % k % k = n % k
+  exact (div_mod_unique.int (n % k) k 0 (n % k) (by linarith) (mod_nonneg.int n k hk) (mod_lt.int n k hk)).2.symm
+
+-- The quotient q is characterized by q*k ≤ n < (q+1)*k.
+@[auto] + le_div_iff_mul_le.int (a b c : ℤ) (hc : 0 < c) : a ≤ b / c ↔ a * c ≤ b
+  constructor
+  · intro h
+    nlinarith [div_mul_le.int b c hc]
+  · intro h
+    by_contra k
+    have h1 : b / c + 1 ≤ a := by linarith
+    nlinarith [lt_mul_div_succ.int b c hc]
+
+@[auto] + div_lt_iff_lt_mul.int (a b c : ℤ) (hc : 0 < c) : a / c < b ↔ a < b * c
+  constructor
+  · intro h
+    by_contra k
+    linarith [(le_div_iff_mul_le.int b a c hc).mpr (by linarith)]
+  · intro h
+    by_contra k
+    linarith [(le_div_iff_mul_le.int b a c hc).mp (by linarith)]
+
++ div_le_iff_lt_succ_mul.int (a b c : ℤ) (hc : 0 < c) : a / c ≤ b ↔ a < (b+1)*c
+  constructor
+  · intro h
+    exact (div_lt_iff_lt_mul.int a (b+1) c hc).mp (by linarith)
+  · intro h
+    linarith [(div_lt_iff_lt_mul.int a (b+1) c hc).mpr h]
+
++ lt_div_iff_succ_mul_le.int (a b c : ℤ) (hc : 0 < c) : a < b / c ↔ (a+1)*c ≤ b
+  rw [lt_iff_add_one_le.int, le_div_iff_mul_le.int (a+1) b c hc]
+
++ div_eq_iff.int (a b c : ℤ) (hc : 0 < c) : a / c = b ↔ b*c ≤ a ∧ a < (b+1)*c
+  constructor
+  · intro h
+    exact ⟨(le_div_iff_mul_le.int b a c hc).mp (by linarith),
+      (div_le_iff_lt_succ_mul.int a b c hc).mp (by linarith)⟩
+  · intro h
+    apply le_antisymm.int
+    · exact (div_le_iff_lt_succ_mul.int a b c hc).mpr h.2
+    · exact (le_div_iff_mul_le.int b a c hc).mpr h.1
+
+@[auto] + div_le_of_le_mul.int (a b c : ℤ) (hc : 0 < c) (h : a ≤ b*c) : a/c ≤ b
+  exact (div_le_iff_lt_succ_mul.int a b c hc).mpr (by linarith)
+
++ div_le_div_right.int (a b c : ℤ) (hc : 0 < c) (h : a ≤ b) : a / c ≤ b / c
+  exact (le_div_iff_mul_le.int (a/c) b c hc).mpr (by linarith [div_mul_le.int a c hc])

@@ -22,6 +22,7 @@ use satbridge
 use transfer
 use polynomial
 use polynomial_sign
+use residue_search
 use tactics
 use pattern
 use session
@@ -51,6 +52,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   << "    SATORI_SOLVER     external SAT solver emitting LRAT (default: wassat)"
   << "    SATORI_CACHE_DIR  .satc/split/LRAT cache directory (default: ~/.tungsten/cache/satori)"
   << "    SATORI_NO_CACHE   set to 1 to bypass .satc verified module cache"
+  << "    SATORI_METAL      set to 0 to use CPU-only modular witness search"
 
 -> satori_digits?(s)
   if s.size == 0

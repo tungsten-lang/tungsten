@@ -6,3 +6,12 @@
 + opaque_range (f : ℚ → ℚ) (a : ℚ) : ∃ x, f x = a := by auto
 + different_index (i j : ℕ) : ∃ x, f i < 3*x ∧ 3*x < g j := by auto [gap]
 + missing_guard (i : ℕ) : ∃ x, f i < 3*x ∧ 3*x < g i := by auto [guarded_gap]
+
++ nat_adjacent (a : ℕ) : ∃ x, a < x ∧ x < a+1 := by auto
++ nat_empty : ∃ x : ℕ, x < 0 := by auto
++ nat_truncation (a : ℕ) : ∃ x, x+5 = a := by auto
++ int_missing_bound (a b c : ℤ) (ha : a+1 < c) : ∃ x, a < x ∧ b ≤ x ∧ x < c := by auto
++ nat_scale_zero (a k : ℕ) : ∃ q, a ≤ k*q ∧ k*q < a+k := by auto
++ int_scale_negative (a k : ℤ) (h : k < 0) : ∃ q, q*k ≤ a ∧ a < (q+1)*k := by auto
++ missing_width (a : ℤ) : ∃ q, q*width ≤ a ∧ a < (q+1)*width := by auto
++ empty_multiple (a : ℤ) : ∃ x, a < 7*x ∧ 7*x < a+1 := by auto

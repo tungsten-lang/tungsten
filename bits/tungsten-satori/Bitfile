@@ -10,4 +10,5 @@ authors     ["Tungsten Language Project"]
 bit "tungsten-wassat", local: true
 bit "tungsten-wrat", local: true
 
-executable  "satori", source: "bin/satori.w"
+# Clang vectorizes the modular finite-difference loop on Apple silicon.
+executable  "satori", source: "bin/satori.w", backend: "clang"

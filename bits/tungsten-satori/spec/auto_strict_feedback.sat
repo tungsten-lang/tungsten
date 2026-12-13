@@ -38,3 +38,7 @@ axiom score_bound (x : ℤ) : score x ≤ x
 opaque mirror : ℤ → ℤ
 @[simp] axiom mirror_score (x : ℤ) : mirror x = score x
 + implicit_tie (x : ℤ) (h : mirror x ≤ score x) : mirror x < score x := by auto
+
+-- A model of the local arithmetic alone misses this extra simp axiom.
+@[simp] axiom numeric_tie (x : ℤ) : x+1 = x+x
++ supplied_tie (x : ℤ) (h : x+1 ≤ x+x) : x+1 < x+x := by auto

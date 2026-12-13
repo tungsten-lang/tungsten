@@ -1,0 +1,19 @@
+-- Counterexamples at zero, at a negative divisor, or at an endpoint.
++ zero_scale (a k : ℕ) : a*k/k = a := by auto
++ weak_scale (k : ℤ) (hk : 0 ≤ k) : k/k = 1 := by auto
++ zero_lower (a b k : ℕ) (h : a*k ≤ b) : a ≤ b/k := by auto
++ negative_order (a b k : ℤ) (hk : k < 0) (h : a ≤ b) : a/k ≤ b/k := by auto
++ negative_mod (a k : ℤ) (hk : k < 0) : 0 ≤ a%k := by omega
++ unguarded (a k : ℤ) : a%k < k := by linarith
++ zero_remainder (a : ℕ) : a%0 = 0 := by auto
++ upper_endpoint (a q k : ℕ) (hk : 0 < k) (lo : q*k ≤ a) (hi : a ≤ (q+1)*k) : a/k = q := by auto
++ missing_lower (a q k : ℤ) (hk : 0 < k) (hi : a < (q+1)*k) : q = a/k := by auto
++ rounded_down (a b k : ℕ) (hk : 0 < k) (h : a*k < b) : a < b/k := by auto
++ strict_at_equality (a b k : ℤ) (hk : 0 < k) (h : a ≤ b*k) : a/k < b := by auto
++ other_divisor (a k d : ℤ) (hk : 0 < k) : a%d < d := by omega
++ truncated (a b c : ℕ) (h : a = b-c) : a+c = b := by auto
++ unguarded_block (q k : ℕ) : ∃ x : ℕ, x/k = q := by auto
++ empty_block (q k : ℤ) (hk : 0 < k) : ∃ x : ℤ, q < x/k ∧ x/k < q+1 := by auto
++ too_small (q k : ℕ) (hk : 0 < k) : ∃ x : ℕ, x < q*k ∧ x/k = q := by auto
++ below_zero (k : ℕ) (hk : 0 < k) : ∃ x : ℕ, x/k < 0 := by auto
++ zero_width (q : ℤ) : ∃ x : ℤ, x/0 = q := by auto

@@ -538,9 +538,8 @@ use core/blas
 -> q1()
   Q_ONE
 
--> simplex_init_rc(t, basis, cost, ncol)
+-> simplex_init_rc(t, basis, cost, ncol, rc)
   m = t.size
-  rc = Array.new(ncol)
   j = 0
   while j < ncol
     rc[j] = cost[j]
@@ -569,8 +568,12 @@ use core/blas
   ncol = nv + m
   t = Array.new(m)
   rhs = Array.new(m)
-  basis = Array.new(m)
-  in_basis = Array.new(ncol, false)
+  # Only the column numbers and membership flags are machine values.
+  # Reuse the same pivot list and reduced costs through both phases.
+  basis = u32[m]
+  in_basis = bool[ncol]
+  nz = u32[ncol]
+  rc = Array.new(ncol)
   i = 0
   while i < m
     row = Array.new(ncol, Q_ZERO)
@@ -585,17 +588,17 @@ use core/blas
     basis[i] = nv + i
     in_basis[nv + i] = true
     i += 1
-  cost1 = Array.new(ncol, Q_ZERO)
+  cost = Array.new(ncol, Q_ZERO)
   j = nv
   while j < ncol
-    cost1[j] = Q_ONE
+    cost[j] = Q_ONE
     j += 1
-  if !simplex_run(t, rhs, basis, in_basis, cost1, ncol, ncol)
+  if !simplex_run(t, rhs, basis, in_basis, cost, ncol, ncol, rc, nz)
     return nil
   v1 = Q_ZERO
   i = 0
   while i < m
-    v1 = q_add(v1, q_mul(cost1[basis[i]], rhs[i]))
+    v1 = q_add(v1, q_mul(cost[basis[i]], rhs[i]))
     i += 1
   if v1[0] > 0
     return nil
@@ -607,16 +610,15 @@ use core/blas
       j = 0
       while j < nv
         if row_i[j][0] != 0
-          simplex_pivot(t, rhs, basis, in_basis, nil, i, j, ncol)
+          simplex_pivot(t, rhs, basis, in_basis, nil, i, j, ncol, nz)
           break
         j += 1
     i += 1
-  cost2 = Array.new(ncol, Q_ZERO)
   j = 0
-  while j < nv
-    cost2[j] = c[j]
+  while j < ncol
+    cost[j] = j < nv ? c[j] : Q_ZERO
     j += 1
-  if !simplex_run(t, rhs, basis, in_basis, cost2, ncol, nv)
+  if !simplex_run(t, rhs, basis, in_basis, cost, ncol, nv, rc, nz)
     return nil
   x = Array.new(nv, Q_ZERO)
   val = Q_ZERO
@@ -629,33 +631,25 @@ use core/blas
     i += 1
   [x, val]
 
--> simplex_pivot(t, rhs, basis, in_basis, rc, r, j, ncol)
+-> simplex_pivot(t, rhs, basis, in_basis, rc, r, j, ncol, nz)
   row_r = t[r]
   p = row_r[j]
-  nz_k = []
-  nz_v = []
-  if !(p[0] == 1 && p[1] == 1)
-    inv_p = q_div(Q_ONE, p)
-    k = 0
-    while k < ncol
-      rk = row_r[k]
-      if rk[0] != 0
-        nv = q_mul(rk, inv_p)
-        row_r[k] = nv
-        nz_k.push(k)
-        nz_v.push(nv)
-      k += 1
-    if rhs[r][0] != 0
-      rhs[r] = q_mul(rhs[r], inv_p)
-  else
-    k = 0
-    while k < ncol
-      rk = row_r[k]
-      if rk[0] != 0
-        nz_k.push(k)
-        nz_v.push(rk)
-      k += 1
-  nnz = nz_k.size
+  # The normalized pivot row stays unchanged while eliminating the other
+  # rows. Read its coefficients directly instead of copying them per pivot.
+  nnz = 0
+  unit_pivot = p[0] == 1 && p[1] == 1
+  inv_p = unit_pivot ? nil : q_div(Q_ONE, p)
+  k = 0
+  while k < ncol
+    rk = row_r[k]
+    if rk[0] != 0
+      if !unit_pivot
+        row_r[k] = q_mul(rk, inv_p)
+      nz[nnz] = k
+      nnz += 1
+    k += 1
+  if !unit_pivot && rhs[r][0] != 0
+    rhs[r] = q_mul(rhs[r], inv_p)
   rhs_r = rhs[r]
   rhs_r_nz = rhs_r[0] != 0
   m = t.size
@@ -667,8 +661,8 @@ use core/blas
       if f[0] != 0
         idx = 0
         while idx < nnz
-          col = nz_k[idx]
-          row_i[col] = q_sub(row_i[col], q_mul(f, nz_v[idx]))
+          col = nz[idx]
+          row_i[col] = q_sub(row_i[col], q_mul(f, row_r[col]))
           idx += 1
         if rhs_r_nz
           rhs[i] = q_sub(rhs[i], q_mul(f, rhs_r))
@@ -678,8 +672,8 @@ use core/blas
     if rcj[0] != 0
       idx = 0
       while idx < nnz
-        col = nz_k[idx]
-        rc[col] = q_sub(rc[col], q_mul(rcj, nz_v[idx]))
+        col = nz[idx]
+        rc[col] = q_sub(rc[col], q_mul(rcj, row_r[col]))
         idx += 1
       rc[j] = Q_ZERO
   old_b = basis[r]
@@ -689,9 +683,9 @@ use core/blas
   0
 
 # Bland's rule; columns ≥ allowed may not enter. Returns false when unbounded or out of pivots.
--> simplex_run(t, rhs, basis, in_basis, cost, ncol, allowed)
+-> simplex_run(t, rhs, basis, in_basis, cost, ncol, allowed, rc, nz)
   m = t.size
-  rc = simplex_init_rc(t, basis, cost, ncol)
+  simplex_init_rc(t, basis, cost, ncol, rc)
   iter = 0
   while iter < 5000
     iter += 1
@@ -722,7 +716,7 @@ use core/blas
       i += 1
     if leave < 0
       return false
-    simplex_pivot(t, rhs, basis, in_basis, rc, leave, enter, ncol)
+    simplex_pivot(t, rhs, basis, in_basis, rc, leave, enter, ncol, nz)
   false
 
 # cons: LinCon list. Returns per-constraint weights or nil.
@@ -736,8 +730,8 @@ use core/blas
     ci += 1
   vlist = atoms.keys
   # columns: one per ≥/> constraint, two (y⁺, y⁻) per equality
-  colcon = []
-  colsign = []
+  colcon = u32[0]
+  colsign = i8[0]
   i = 0
   while i < nc
     colcon.push(i)
@@ -1001,28 +995,33 @@ use core/blas
 -> int_trim_steps(steps, nth)
   if steps.size < 8
     return steps
-  needed = Array.new(nth + steps.size, false)
-  needed[nth + steps.size - 1] = true
+  # Initial hypotheses need no entry. A nonzero mark becomes the
+  # one-based output position once its step has been emitted.
+  needed = u32[steps.size]
+  needed[steps.size - 1] = 1
   i = steps.size - 1
   while i >= 0
-    if needed[nth + i]
+    if needed[i] != 0
       step = steps[i]
       if step[0] == :div
-        needed[step[1]] = true
-      else
-        step[1].each -> (pair) needed[pair[0]] = true
-    i -= 1
-  out = []
-  steps.each_with_index -> (step, j)
-    if needed[nth + j]
-      needed[nth + j] = nth + out.size
-      if step[0] == :div
         if step[1] >= nth
-          step[1] = needed[step[1]]
+          needed[step[1] - nth] = 1
       else
         step[1].each -> (pair)
           if pair[0] >= nth
-            pair[0] = needed[pair[0]]
+            needed[pair[0] - nth] = 1
+    i -= 1
+  out = []
+  steps.each_with_index -> (step, j)
+    if needed[j] != 0
+      needed[j] = out.size + 1
+      if step[0] == :div
+        if step[1] >= nth
+          step[1] = nth + needed[step[1] - nth] - 1
+      else
+        step[1].each -> (pair)
+          if pair[0] >= nth
+            pair[0] = nth + needed[pair[0] - nth] - 1
       out.push(step)
   out
 

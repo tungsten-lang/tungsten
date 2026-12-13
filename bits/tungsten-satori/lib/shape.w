@@ -198,14 +198,14 @@
       ids.each -> (n)
         if own.has_key?(n) || named_const(n) == nil
           vars[n] = true
-    dim = []
-    acc = []
+    dim = bool[params.size]
+    acc = bool[params.size]
     i = 0
     while i < params.size
       p = params[i]
       d = p[1] == nil && vars.has_key?(p[0])
-      dim.push(d)
-      acc.push(p[1] != nil || (!d && (accepts == nil || accepts[i])))
+      dim[i] = d
+      acc[i] = p[1] != nil || (!d && (accepts == nil || accepts[i]))
       i += 1
     ShapeSig.new(params, dim, result, vars, acc)
 
@@ -235,7 +235,7 @@
       key = "lit:" + e.s
     else
       raise "shape " + cname + ": the notation must be an operator applied to its parameters, or a numeral"
-    idxs = []
+    idxs = u32[0]
     names.each -> (n)
       found = -1
       i = 0
@@ -432,12 +432,12 @@
     omitted = force_omitted || shape_dims_omitted?(sig, args)
     bind = {}
     if !omitted
-      holes = []
+      has_holes = false
       i = 0
       while i < np && i < args.size
         if sig.dim[i]
           if shape_wild?(args[i])
-            holes.push(i)
+            has_holes = true
           else
             bind[sig.params[i][0]] = args[i]
         i += 1
@@ -450,7 +450,7 @@
             shape_match(cname, sig.params[i][0], psh, ash, sig.vars, bind)
         i += 1
       out = args
-      if holes.size > 0
+      if has_holes
         out = []
         i = 0
         while i < args.size

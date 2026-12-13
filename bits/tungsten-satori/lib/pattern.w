@@ -81,7 +81,7 @@
         fail("overlapping variable patterns")
       return compile_simple(params, arg_tys, res_ty, full_ty)
     rty = arg_tys[r]
-    others = []
+    others = u32[0]
     i = 0
     while i < nargs
       if i != r
@@ -238,7 +238,7 @@
       ys.push(mk_var(nm, cargs[i]))
       i += 1
     ihs = []
-    rec_idx = []
+    rec_idx = u32[0]
     i = 0
     while i < cargs.size
       if ty_eq(cargs[i], rty)
@@ -292,9 +292,7 @@
           k += 1
       rows.push(row)
       envs.push(env)
-    split = []
-    cols.each -> (c)
-      split.push(false)
+    split = bool[cols.size]
     body = match_tree(eqs, rows, envs, cols, ctys, split, fvar, params, motive, other_tys, 0)
     # replace recursive calls  F params.. args..  with  ih_j others..
     body = replace_rec(body, fvar, params, r, others, ys, rec_idx, ihs)
@@ -367,18 +365,17 @@
         k += 1
       cols2 = []
       ctys2 = []
-      split2 = []
+      split2 = bool[cols.size + zs.size]
       j = 0
       while j < cols.size
         cols2.push(cols[j])
         ctys2.push(ctys[j])
-        split2.push(split[j] || j == col)
+        split2[j] = split[j] || j == col
         j += 1
       i = 0
       while i < zs.size
         cols2.push(zs[i])
         ctys2.push(ct[1][i])
-        split2.push(false)
         i += 1
       sub = match_tree(eqs2, rows2, envs2, cols2, ctys2, split2, fvar, params, motive, other_tys, depth + 1)
       cases.push(mk_lams(zs + zihs, sub))
@@ -770,7 +767,7 @@
         rty = rty_i
       elsif !ty_eq(rty, rty_i)
         fail("all mutually recursive functions must recurse on the same type (" + ty_show(rty) + " vs " + ty_show(rty_i) + ")")
-      others = []
+      others = u32[0]
       other_tys = []
       i = 0
       while i < nargs
@@ -805,7 +802,7 @@
         ys.push(mk_var("§my" + i.to_s, cargs[i]))
         i += 1
       ihs = []
-      rec_idx = []
+      rec_idx = u32[0]
       i = 0
       while i < cargs.size
         if ty_eq(cargs[i], rty)
@@ -872,9 +869,7 @@
               ci += 1
           rows.push(row)
           envs.push(env)
-        split = []
-        cols.each -> (_)
-          split.push(false)
+        split = bool[cols.size]
         body = mutual_match_tree(eqs, rows, envs, cols, ctys, split, ppats, raw_names, full_names, fvars, motives[fi], other_tys, 0)
         body = replace_mutual_rec(body, fvars, rs, others_list, motives, ys, rec_idx, ihs)
         mj = 0
@@ -978,15 +973,11 @@
         k += 1
       cols2 = cols + zs
       ctys2 = ctys + ct[1]
-      split2 = []
+      split2 = bool[cols.size + zs.size]
       j = 0
       while j < cols.size
-        split2.push(split[j] || j == col)
+        split2[j] = split[j] || j == col
         j += 1
-      i = 0
-      while i < zs.size
-        split2.push(false)
-        i += 1
       sub = mutual_match_tree(eqs2, rows2, envs2, cols2, ctys2, split2, ppats, raw_names, full_names, fvars, motive, other_tys, depth + 1)
       cases.push(mk_lams(zs + zihs, sub))
     rec2 = recursor(cty, res_ty)

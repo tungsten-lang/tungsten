@@ -7,30 +7,31 @@ use ../../tungsten-wrat/lib/dimacs
   rows = witness["clauses"]
   raise "expected source guards, target guards, and assignment" unless rows.size == 3
   raise "wrong variable domain" unless witness["nvars"] == n
-  setting = Array.new(n + 1, 0)
+  setting = i8[n + 1]
   rows[2].each -> (lit)
     raise "duplicate substitution variable" unless setting[lit.abs] == 0
-    setting[lit.abs] = lit
+    setting[lit.abs] = lit > 0 ? 1 : -1
   clauses = original["clauses"].dup
   rows[0].each -> (lit)
     clauses.push([lit])
   # A fresh selector witnesses one false clause after substitution. Unchanged
   # original clauses already hold in every candidate source model.
-  bad = []
+  bad = i64[0]
   goals = original["clauses"].dup
   rows[1].each -> (lit)
     goals.push([lit])
-  exclude_source = []
+  exclude_source = i64[0]
   rows[0].each -> (lit)
     exclude_source.push(0 - lit)
   goals.push(exclude_source)
+  remainder = i64[0]
   i = 0
   while i < goals.size
-    remainder = []
+    remainder.clear
     satisfied = false
     goals[i].each -> (lit)
       value = setting[lit.abs]
-      if value == lit
+      if value == (lit > 0 ? 1 : -1)
         satisfied = true
       elsif value == 0
         remainder.push(lit)

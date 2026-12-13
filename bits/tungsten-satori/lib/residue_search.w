@@ -2,34 +2,65 @@
 # discharge the original guard and equation at the proposed witness.
 use core/metal
 
-# Bound normalization before expanding any powers. Allow only polynomials
-# in the bound natural, so it is sufficient to search one period modulo p.
--> residue_degree(t, fuel)
+# Evaluate the syntax directly in (Z/pZ)[x]. Array length tracks the
+# syntactic degree bound even if the leading coefficient becomes zero.
+# Each recursive result is private, so addition can reuse the longer one.
+-> residue_coefficients(t, p, fuel)
   fuel[0] -= 1
   if fuel[0] < 0
-    return -1
+    return nil
   if t.tag == :bnd && t.idx == 0
-    return 1
+    x = i64[2]
+    x[1] = 1
+    return x
   if t.tag == :lit && t.val <= 2147483647
-    return 0
+    c = i64[1]
+    c[0] = t.val % p
+    return c
   if t.tag != :app || t.a.tag != :app || t.a.a.tag != :const
-    return -1
+    return nil
   op = t.a.a.op
   if op != OP_ADD && op != OP_MUL && op != OP_POW
-    return -1
-  left = residue_degree(t.a.b, fuel)
-  if left < 0 || left > 8
-    return -1
+    return nil
+  left = residue_coefficients(t.a.b, p, fuel)
+  if left == nil
+    return nil
   if op == OP_POW
-    if left == 0 || t.b.tag != :lit || t.b.val < 1 || t.b.val > 8
-      return -1
-    return left * t.b.val
-  right = residue_degree(t.b, fuel)
-  if right < 0
-    return -1
-  if op == OP_ADD
-    return left > right ? left : right
-  left + right
+    if left.size == 1 || t.b.tag != :lit || t.b.val < 1 || t.b.val > 8 || (left.size - 1) * t.b.val > 8
+      return nil
+    power = left
+    e = 1
+    while e < t.b.val
+      power = residue_product(power, left, p)
+      e += 1
+    return power
+  right = residue_coefficients(t.b, p, fuel)
+  if right == nil
+    return nil
+  if op == OP_MUL
+    if left.size + right.size > 10
+      return nil
+    return residue_product(left, right, p)
+  if left.size < right.size
+    left, right = right, left
+  i = 0
+  while i < right.size
+    left[i] = (left[i] + right[i]) % p
+    i += 1
+  left
+
+# Reduce each product before accumulating the next. With p < 2^31
+# the product plus one residue fits in 62 bits, including for powers.
+-> residue_product(a, b, p) (i64[] i64[] i64) i64[]
+  out = i64[a.size + b.size - 1]
+  i = 0
+  while i < a.size
+    j = 0
+    while j < b.size
+      out[i+j] = (out[i+j] + a[i]*b[j]) % p
+      j += 1
+    i += 1
+  out
 
 -> residue_witness(lam)
   if lam.tag != :lam || lam.ty != TY_NAT_SINGLETON
@@ -58,18 +89,17 @@ use core/metal
     return nil
   if limit > p
     limit = p
-  deg = residue_degree(mod[0], [48])
-  if deg < 1 || deg > 8
+  a = residue_coefficients(mod[0], p, [48])
+  if a == nil || a.size == 1
     return nil
-  ctx = RingCtx.new("nat")
-  poly = ring_norm(mod[0], "nat", ctx)
-  a = i64[deg + 1]
-  poly.each -> (mid, q)
-    power = mid == 0 ? 0 : ctx.monos[mid][1]
-    a[power] = int_fmod(q[0], p)
+  deg = a.size - 1
+  while deg > 0 && a[deg] == 0
+    deg -= 1
   a[0] = int_fmod(zsub(a[0], rhs.val), p)
   if a[0] == 0
     return mk_nat(0)
+  if deg == 0
+    return nil
   if deg == 1
     # Divide out gcd(a₁,p) before inverting, including composite moduli.
     g = int_gcd(a[1], p)
@@ -79,25 +109,61 @@ use core/metal
     inverse = (a[1] / g).invmod(modulus)
     x = int_fmod(zmul((p - a[0]) / g, inverse), modulus)
     return x < limit ? mk_nat(x) : nil
-  if deg == 2 && p % 4 == 3
+  if deg == 2
     x = residue_quadratic(a, p)
     if x != nil && x < limit
       return mk_nat(x)
   x = residue_search(a, p, limit)
   x >= 0 && x < limit ? mk_nat(x) : nil
 
+# A bounded Tonelli-Shanks search for odd moduli. For primes, p-1 =
+# q*2^s with q odd and a nonresidue generates the needed 2-power group.
+# For composites neither property is assumed. Bound the generator search,
+# strictly decrease s and let the caller verify the square in every case.
+-> residue_sqrt(y, p)
+  if y == 0 || y == 1
+    return y
+  if p % 4 == 3
+    return y.modpow((p + 1) / 4, p)
+  q = p - 1
+  s = 0
+  while q % 2 == 0
+    q = q / 2
+    s += 1
+  z = 2
+  while z <= 32 && z.modpow((p - 1) / 2, p) != p - 1
+    z += 1
+  if z > 32
+    return nil
+  c = z.modpow(q, p)
+  t = y.modpow(q, p)
+  root = y.modpow((q + 1) / 2, p)
+  while t != 1
+    power = t
+    i = 0
+    while power != 1 && i < s
+      power = int_fmod(zmul(power, power), p)
+      i += 1
+    if i >= s
+      return nil
+    b = c.modpow(1 << (s - i - 1), p)
+    root = int_fmod(zmul(root, b), p)
+    c = int_fmod(zmul(b, b), p)
+    t = int_fmod(zmul(t, c), p)
+    s = i
+  root
+
 # Complete the square: (x - h)^2 = h^2 - c/a with h = -b/(2a).
-# For primes 3 mod 4 a square root is given by the (p+1)/4 power.
 # Never assume primality. Check the square and fall back to the scan
 # on a miss, including when a composite has more than two roots.
 -> residue_quadratic(a, p)
-  if int_gcd(a[2], p) != 1
+  if p % 2 == 0 || int_gcd(a[2], p) != 1
     return nil
   inverse = (2 * a[2]).invmod(p)
   h = int_fmod(zmul(p - a[1], inverse), p)
   square = int_fmod(zsub(zmul(h, h), zmul(2 * a[0], inverse)), p)
-  root = square.modpow((p + 1) / 4, p)
-  if int_fmod(zmul(root, root), p) != square
+  root = residue_sqrt(square, p)
+  if root == nil || int_fmod(zmul(root, root), p) != square
     return nil
   left = int_fmod(h - root, p)
   right = (h + root) % p

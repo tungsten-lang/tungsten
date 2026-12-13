@@ -34,11 +34,14 @@
   -> new(@kind)
     @atoms = {}
     @atom_count = 0
-    # monos[0] = [] (constant 1); monos[id] = [aid0, exp0, ...]
+    # monos[0] is the constant 1. Keep the [atom, exponent, ...] vectors
+    # exact for unbounded exponents. Only table indices use u32.
     @monos = [[]]
+    @mono_next = u32[1]
+    @merged = nil
     @mono_buckets = {}
     @mul_cache = {}
-    @atom_monos = [0]
+    @atom_monos = u32[1]
 
   -> atom(t)
     bucket = @atoms[t.h]
@@ -73,30 +76,28 @@
     while i < n
       h = (h * 131 + vec[i]) % HASH_MOD
       i += 1
-    bucket = @mono_buckets[h]
-    if bucket != nil
-      nb = bucket.size
-      bi = 0
-      while bi < nb
-        mid = bucket[bi]
-        cand = @monos[mid]
-        if cand.size == n
-          same = true
-          k = 0
-          while k < n
-            if cand[k] != vec[k]
-              same = false
-              break
-            k += 1
-          if same
-            return mid
-        bi += 1
-    else
-      bucket = []
-      @mono_buckets[h] = bucket
+    intern_hashed(vec, h)
+
+  -> intern_hashed(vec, h)
+    n = vec.size
+    # Zero is the constant monomial, never in a collision chain.
+    head = @mono_buckets[h]
+    if head == nil
+      head = 0
+    mid = head
+    while mid != 0
+      cand = @monos[mid]
+      if cand.size == n
+        k = 0
+        while k < n && cand[k] == vec[k]
+          k += 1
+        if k == n
+          return mid
+      mid = @mono_next[mid]
     mid = @monos.size
     @monos.push(vec)
-    bucket.push(mid)
+    @mono_next.push(head)
+    @mono_buckets[h] = mid
     mid
 
   -> mono_mul(a, b)
@@ -109,43 +110,56 @@
     if lo > hi
       lo = b
       hi = a
+    # Only pack ids that fit their field in the cache key.
     ck = (lo << 20) + hi
-    cached = @mul_cache[ck]
-    if cached != nil
-      return cached
+    if hi < 1048576
+      cached = @mul_cache[ck]
+      if cached != nil
+        return cached
     va = @monos[a]
     vb = @monos[b]
     na = va.size
     nb = vb.size
     ia = 0
     ib = 0
-    merged = []
-    while ia < na && ib < nb
-      ka = va[ia]
-      kb = vb[ib]
-      if ka < kb
-        merged.push(ka)
-        merged.push(va[ia + 1])
+    # An intern hit leaves the temporary vector available for the next
+    # product. On a miss the monomial table takes ownership of it.
+    merged = @merged
+    if merged == nil
+      merged = []
+    else
+      merged.clear
+    # Hash each pair as it is emitted, using the same two base-131
+    # digits as intern_mono. No second traversal of the product.
+    h = 17
+    # Atom ids start at one, so zero marks an exhausted input.
+    ka = va[0]
+    kb = vb[0]
+    while ka != 0 || kb != 0
+      if kb == 0 || (ka != 0 && ka < kb)
+        key = ka
+        power = va[ia + 1]
         ia += 2
-      elsif kb < ka
-        merged.push(kb)
-        merged.push(vb[ib + 1])
+        ka = ia < na ? va[ia] : 0
+      elsif ka == 0 || kb < ka
+        key = kb
+        power = vb[ib + 1]
         ib += 2
+        kb = ib < nb ? vb[ib] : 0
       else
-        merged.push(ka)
-        merged.push(va[ia + 1] + vb[ib + 1])
+        key = ka
+        power = zadd(va[ia + 1], vb[ib + 1])
         ia += 2
         ib += 2
-    while ia < na
-      merged.push(va[ia])
-      merged.push(va[ia + 1])
-      ia += 2
-    while ib < nb
-      merged.push(vb[ib])
-      merged.push(vb[ib + 1])
-      ib += 2
-    res = intern_mono(merged)
-    if @mul_cache.size < 65536
+        ka = ia < na ? va[ia] : 0
+        kb = ib < nb ? vb[ib] : 0
+      merged.push(key)
+      merged.push(power)
+      h = ((h * 131 + key) * 131 + power) % HASH_MOD
+    next_id = @monos.size
+    res = intern_hashed(merged, h)
+    @merged = res == next_id ? nil : merged
+    if hi < 1048576 && @mul_cache.size < 65536
       @mul_cache[ck] = res
     res
 
@@ -375,6 +389,9 @@
 # Single-pass byte scanner + flat clause array + generation-stamped assignment
 # array (zero String#split or per-clause Hash allocations).
 
+# Two polarity slots and room for growth must fit WArray's signed size.
+LRAT_MAX_VAR = 1073741790  # 2 * v + 2 + 64 <= 2^31 - 1
+
 -> lrat_lit_idx(l)
   if l > 0
     l * 2
@@ -450,13 +467,17 @@
         max_v = v
       j += 1
     i += 1
+  if max_v > LRAT_MAX_VAR
+    return false
   db = Array.new(m + 256)
   i = 0
   while i < m
     db[i + 1] = clauses[i]
     i += 1
-  stamp = Array.new(max_v * 2 + 64, 0)
-  hints = []
+  # Each generation consumes at least one byte of the proof string.
+  stamp = u32[max_v * 2 + 64]
+  hints = u32[0]
+  recycled = []
   gen = 0
   n = text.size
   pos = 0
@@ -534,10 +555,20 @@
                 pos += 1
               break
             if did > 0 && did < db.size
+              # Never recycle caller-owned input clauses. Limit retention
+              # to a small batch of short, deleted learned clauses.
+              if did > m && db[did] != nil && recycled.size < 64 && db[did].size <= 256
+                recycled.push(db[did])
               db[did] = nil
         else
           # RUP addition line: `<id> <lits...> 0 <hints...> 0`
-          lits = []
+          if id <= 0 || id > 2147483647 - 257
+            return false
+          if recycled.size > 0
+            lits = recycled.pop
+            lits.clear
+          else
+            lits = i32[0]
           while pos < n
             while pos < n && (text.byte_at(pos) == 32 || text.byte_at(pos) == 9 || text.byte_at(pos) == 13)
               pos += 1
@@ -559,6 +590,8 @@
                 break
             if !lh
               break
+            if lv > LRAT_MAX_VAR
+              return false
             if lneg
               lv = 0 - lv
             if lv == 0
@@ -592,7 +625,9 @@
               while pos < n && text.byte_at(pos) != 10
                 pos += 1
               break
-            hints.push(hv)
+            # Zero is never a valid hint. Preserve the RUP checker's
+            # early conflict exit even if an unused hint is out of range.
+            hints.push(hv > 0 && hv < db.size ? hv : 0)
           gen += 1
           if !lrat_rup_fast(db, lits, hints, stamp, gen)
             return false

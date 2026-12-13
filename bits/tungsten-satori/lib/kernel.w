@@ -560,7 +560,7 @@
       decl = ctors[ci][1]
       if decl.size > 0
         is_enum = false
-      rp = []
+      rp = u32[0]
       dj = 0
       while dj < decl.size
         if ty_eq(decl[dj], self_ty)

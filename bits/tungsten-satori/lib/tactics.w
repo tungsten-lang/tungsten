@@ -1265,11 +1265,17 @@ SATORI_GOAL_ELAB = {}
   # A complete match takes precedence. If the witnesses are spread across
   # relational premises, combine unique partial matches without backtracking.
   -> infer_from_premises(goal, steps, mt, hints)
-    missing = steps.select(-> (step) step[0] == :all && !mt.tm.has_key?(step[1].vkey)).map -> (step) step[1]
+    missing = []
+    steps.each -> (step)
+      missing.push(step[1]) if step[0] == :all && !mt.tm.has_key?(step[1].vkey)
     if missing.empty?()
       return mt
-    facts = (goal.hyps.map -> (h) h[1]) + (hints.map -> (th) th.concl)
-    premises = steps.select(-> (step) step[0] != :all).map -> (step) step[1]
+    facts = goal.hyps.map -> (h) h[1]
+    hints.each -> (th)
+      facts.push(th.concl)
+    premises = []
+    steps.each -> (step)
+      premises.push(step[1]) if step[0] != :all
     agreed = nil
     premises.each -> (prem)
       if !missing.all?(-> (v) tm_free_in?(v, prem))
@@ -1402,20 +1408,23 @@ SATORI_GOAL_ELAB = {}
     si = 0
     # ∀-steps filled out of order: Satori hoists every ∀ binder to the front of a statement, so in
     # `thm L a ha u hu` (declared (L a) (ha) (u) (hu)) the term u arrives while the next step is the premise of ha's kind
-    filled = {}
+    # The same mask reserves named arguments, including deferred proofs.
+    claimed = bool[steps.size]
     has_hole = false
     maxused = -1
     # Named arguments `(x := t)` and `(h := proof)`. Named terms are placed
     # first; the other arguments then fill the binders that were not named, in
     # order; named proofs come last, when their premises are known.
     all_args = args
-    where = []
-    reserved = {}
-    named = []
+    where = nil
+    named = nil
     args.each -> (a0)
       if a0.kind == :named
+        if named == nil
+          named = []
         named.push(a0)
-    if named.size > 0
+    if named != nil
+      where = u32[0]
       plain = []
       args.each -> (a0)
         if a0.kind != :named
@@ -1433,8 +1442,9 @@ SATORI_GOAL_ELAB = {}
           if exposed != nil
             return instantiate_to(goal, exposed, all_args, target, allow_open, hints, match_result, deferred_rw_by, hyp_names)
           fail("no argument named " + na.s + named_argument_hint(snames))
-        if where.include?(idx)
+        if claimed[idx]
           fail("argument " + na.s + " is given twice")
+        claimed[idx] = true
         where.push(idx)
       ni = 0
       while ni < named.size
@@ -1449,13 +1459,9 @@ SATORI_GOAL_ELAB = {}
           term = elab_term_ast(goal, named[ni].kids[0], ty_subst(vt, inferred_named))
           if !mt.m(v, term, 0)
             fail("argument " + named[ni].s + " has the wrong type")
-          filled[idx] = true
           if idx > maxused
             maxused = idx
         ni += 1
-      where.each -> (idx)
-        if steps[idx][0] != :all
-          reserved[idx] = true
     while ai < args.size
       a = args[ai]
       a_is_hole = a.kind == :hole || (a.kind == :id && a.s == "_")
@@ -1470,7 +1476,7 @@ SATORI_GOAL_ELAB = {}
               if dict != nil
                 mt.m(st[1], dict, 0)
       while si < steps.size
-        if filled.has_key?(si) || (steps[si][0] == :all && isproof) || reserved.has_key?(si)
+        if claimed[si] || (steps[si][0] == :all && isproof)
           si += 1
         elsif isproof && steps[si][0] == :imp && !proofs.has_key?(si) && !deferred_by.has_key?(si)
           prem_auto = closed_or_nil(tm_subst(steps[si][1], mt.tm), pvars)
@@ -1504,14 +1510,14 @@ SATORI_GOAL_ELAB = {}
         # the earliest ∀ binder still unbound (skipping leading typeclass dictionaries unless explicitly passed)
         j = 0
         while j < steps.size
-          if steps[j][0] == :all && !filled.has_key?(j) && !mt.tm.has_key?(var_key(steps[j][1]))
+          if steps[j][0] == :all && !claimed[j] && !mt.tm.has_key?(var_key(steps[j][1]))
             sty = steps[j][1].ty
             if !@session.elab.is_class_ty?(sty) || (arg_class_name != nil && sty.tag == :c && sty.name == arg_class_name)
               break
           j += 1
         if j >= steps.size
           j = 0
-          while j < steps.size && !(steps[j][0] == :all && !filled.has_key?(j) && !mt.tm.has_key?(var_key(steps[j][1])))
+          while j < steps.size && !(steps[j][0] == :all && !claimed[j] && !mt.tm.has_key?(var_key(steps[j][1])))
             j += 1
         if j < steps.size
           tstep = j
@@ -1520,7 +1526,10 @@ SATORI_GOAL_ELAB = {}
           # Instantiating a predicate may expose more logical arguments.
           # Replay the supplied prefix, then continue from its checked beta
           # conversion. Each retry consumes at least one source argument.
-          prefix = instantiate_to(goal, th, named + arr_sub(args, 0, ai), nil, false, [], false, nil, hyp_names)
+          prefix_args = arr_sub(args, 0, ai)
+          if named != nil
+            prefix_args = named + prefix_args
+          prefix = instantiate_to(goal, th, prefix_args, nil, false, [], false, nil, hyp_names)
           resumed = @d.beta_norm_thm(prefix[0])
           return instantiate_to(goal, resumed, arr_sub(args, ai, args.size - ai), target, allow_open, hints, match_result, deferred_rw_by)
         # The remaining arguments belong to a telescope behind a definition.
@@ -1535,7 +1544,7 @@ SATORI_GOAL_ELAB = {}
             maxused = tstep
           if tstep == si
             si += 1
-          filled[tstep] = true
+          claimed[tstep] = true
         else
           v = steps[tstep][1]
           vt = ty_subst(v.ty, mt.ty)
@@ -1554,7 +1563,7 @@ SATORI_GOAL_ELAB = {}
           if tstep == si
             si += 1
           else
-            filled[tstep] = true
+            claimed[tstep] = true
       else
         if a_is_hole && allow_open
           if si > maxused
@@ -1604,7 +1613,7 @@ SATORI_GOAL_ELAB = {}
             proofs[si] = pth
             si += 1
       ai += 1
-    if named.size > 0
+    if named != nil
       ni = 0
       while ni < named.size
         idx = where[ni]
@@ -1641,7 +1650,7 @@ SATORI_GOAL_ELAB = {}
       # expanding them can duplicate every definition in a large theorem.
       cmp = match_result ? dest_cmp_rel(target) : nil
       start = cmp != nil && numeric_type?(type_of(cmp[1])) ? steps.size : si
-      if named.size > 0 && start < maxused + 1
+      if named != nil && start < maxused + 1
         # the goal is matched after the last binder a named argument reached
         start = maxused + 1
       found = -1
@@ -3026,7 +3035,7 @@ SATORI_GOAL_ELAB = {}
     m = {}
     q0 = dest_unop(th.concl, "∀")
     # Count constructor + IH binders per branch from the raw induction principle before instantiating P.
-    ctor_ih_counts = []
+    ctor_ih_counts = u32[0]
     total_ctor_ih = 0
     if q0 != nil && q0.tag == :lam
       p_var = mk_var("__ind_P", q0.ty)
@@ -6653,7 +6662,7 @@ SATORI_GOAL_ELAB = {}
     if cubic
       # Bound the fallback to eight affine factors (at most 120 triples).
       # Every generated fact is an application of existing multiplication rules.
-      eligible = []
+      eligible = u32[0]
       terms.each_with_index -> (term, index)
         if eligible.size < 8 && nl_affine_degree(term) <= 1
           eligible.push(index)
@@ -7902,7 +7911,9 @@ SATORI_GOAL_ELAB = {}
     nodes = [1024]
     if !auto_small_term?(goal.concl, nodes) || !facts.all?(-> (th) auto_small_term?(th.concl, nodes))
       return false
-    vars = goal.fixes.map(-> (entry) entry[1]).select(-> (v) numeric_type?(v.ty))
+    vars = []
+    goal.fixes.each -> (entry)
+      vars.push(entry[1]) if numeric_type?(entry[1].ty)
     assignment = {}
     vars.each -> (v) assignment[v.vkey] = model_integer(v.ty, 0)
     begin
@@ -11470,8 +11481,13 @@ SATORI_GOAL_ELAB = {}
       if key != nil
         entries = @session.auto_rule_index[key]
         if entries != nil
-          direct = entries.select(-> (entry) @session.theorems[entry[0]] == entry[1]).map -> (entry) entry[2]
-          note = direct_rule_feedback(goal, arr_sub(direct, 0, 4), hints)
+          direct = []
+          i = 0
+          while i < entries.size && direct.size < 4
+            entry = entries[i]
+            direct.push(entry[2]) if @session.theorems[entry[0]] == entry[1]
+            i += 1
+          note = direct_rule_feedback(goal, direct, hints)
       if note == nil
         note = auto_quantified_bound(goal, hints, true)
       if note == nil
@@ -12970,7 +12986,7 @@ SATORI_GOAL_ELAB = {}
     if !tm_eq(hl, hr) || al.size != ar.size || al.size == 0
       fail("congr: heads do not match: " + tm_show(lhs) + " vs " + tm_show(rhs))
     # Build subgoals for each differing argument position
-    diff_idx = []
+    diff_idx = u32[0]
     subgoals = []
     i = 0
     while i < al.size

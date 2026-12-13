@@ -181,7 +181,7 @@ SATC_LIB_FILES = [
       @ty_sb.append("\n")
       return idx
     na = t.args.size
-    a_ids = Array.new(na)
+    a_ids = u32[na]
     i = 0
     while i < na
       a_ids[i] = enc_ty(t.args[i])
@@ -311,7 +311,7 @@ SATC_LIB_FILES = [
     ci = 0
     while ci < ctors.size
       atys = ctors[ci][1]
-      aids = Array.new(atys.size)
+      aids = u32[atys.size]
       j = 0
       while j < atys.size
         aids[j] = enc_ty(atys[j])
@@ -396,7 +396,7 @@ SATC_LIB_FILES = [
 
   -> add_instance(inst_name, class_name, target_ty, dep_tys)
     tid = enc_ty(target_ty)
-    dids = Array.new(dep_tys.size)
+    dids = u32[dep_tys.size]
     i = 0
     while i < dep_tys.size
       dids[i] = enc_ty(dep_tys[i])
@@ -456,7 +456,7 @@ SATC_LIB_FILES = [
     @op_sb.append("\n")
 
   -> add_eqns(name, eqs)
-    ids = Array.new(eqs.size)
+    ids = u32[eqs.size]
     i = 0
     while i < eqs.size
       ids[i] = enc_tm(eqs[i].concl)
@@ -1351,10 +1351,10 @@ SATC_LIB_FILES = [
             while j < np
               sparams.push([flds[3 + 2 * j], shape_from_text(flds[4 + 2 * j])])
               j += 1
-            sacc = []
+            sacc = bool[np]
             j = 0
             while j < np
-              sacc.push(flds[3 + 2 * np + j] == "1")
+              sacc[j] = flds[3 + 2 * np + j] == "1"
               j += 1
             svars = []
             j = 4 + 3 * np
@@ -1367,10 +1367,13 @@ SATC_LIB_FILES = [
             else
               @elab.register_shape_thm(flds[1], ssig)
           elsif tag == "O_SHAPEOP"
-            sidx = []
+            sidx = u32[0]
             j = 3
             while j < flds.size
-              sidx.push(flds[j].to_i)
+              idx = flds[j].to_i
+              if idx < 0 || idx > 2147483647
+                raise "invalid cached shape operand index"
+              sidx.push(idx)
               j += 1
             @elab.add_shape_op(flds[1], flds[2], sidx)
           elsif tag == "O_SAY"
@@ -1994,9 +1997,9 @@ SATC_LIB_FILES = [
       @elab.unify(@elab.tyof(@elab.const_inst(c.name)), ft)
     rescue err
       raise "shape " + c.name + " does not fit its type " + ty_show(@k.const_type(c.name))
-    acc = []
-    ptys.each -> (pt)
-      acc.push(@elab.shape_accepting_type?(pt))
+    acc = bool[ptys.size]
+    ptys.each_with_index -> (pt, i)
+      acc[i] = @elab.shape_accepting_type?(pt)
     sig = @elab.make_shape_sig(params, res, acc)
     @elab.register_shape_sig(c.name, sig)
     if @rec != nil
@@ -2105,10 +2108,10 @@ SATC_LIB_FILES = [
       return
     kinds = shape_binder_kinds(c.binders)
     params = []
-    acc = []
-    names.each -> (n)
+    acc = bool[names.size]
+    names.each_with_index -> (n, i)
       params.push([n, shapes.has_key?(n) ? shapes[n] : nil])
-      acc.push(kinds.has_key?(n) ? kinds[n] : !n.ends_with?("_valid"))
+      acc[i] = kinds.has_key?(n) ? kinds[n] : !n.ends_with?("_valid")
     sig = @elab.make_shape_sig(params, nil, acc)
     if sig.first_dim < 0
       return
@@ -2150,9 +2153,9 @@ SATC_LIB_FILES = [
     if !any && res == nil
       return
     kinds = shape_binder_kinds(binders)
-    acc = []
-    binders.each -> (b)
-      acc.push(kinds[b.name])
+    acc = bool[binders.size]
+    binders.each_with_index -> (b, i)
+      acc[i] = kinds[b.name]
     sig = @elab.make_shape_sig(params, res, acc)
     @elab.register_shape_sig(c.name, sig)
     if @rec != nil

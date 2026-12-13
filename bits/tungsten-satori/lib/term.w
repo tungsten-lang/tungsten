@@ -1034,9 +1034,29 @@ LAM_TM_MASK = 8191
 # ---------------------------------------------------------------------------
 # Rationals over arbitrary-precision Int: [num, den], den > 0, reduced.
 
-Q_ZERO = [0, 1]
-Q_ONE = [1, 1]
-Q_NEG_ONE = [-1, 1]
+# Coefficients are immutable throughout the kernel. Share small pairs
+# without retaining arbitrary input values or mutable proof state.
+-> small_q_pairs
+  pairs = []
+  d = 1
+  while d <= 8
+    n = -16
+    while n <= 16
+      pairs.push([n, d])
+      n += 1
+    d += 1
+  pairs
+
+Q_SMALL = small_q_pairs()
+Q_ZERO = Q_SMALL[16]
+Q_ONE = Q_SMALL[17]
+Q_NEG_ONE = Q_SMALL[15]
+
+# Both inputs are exact integers, already reduced with positive denominator.
+-> q_pair(n, d)
+  if d <= 8 && n >= -16 && n <= 16
+    return Q_SMALL[(d - 1) * 33 + n + 16]
+  [n, d]
 
 # The mathematical integers promote at every width. Use the boxed arithmetic
 # operations even when both operands happen to fit a machine register.
@@ -1069,16 +1089,12 @@ Q_NEG_ONE = [-1, 1]
     n = zsub(0, n)
     d = zsub(0, d)
   if d == 1
-    if n == 1
-      return Q_ONE
-    if n == -1
-      return Q_NEG_ONE
-    return [n, 1]
+    return q_pair(n, 1)
   g = int_gcd(n, d)
   if g > 1
     n = n / g
     d = d / g
-  [n, d]
+  q_pair(n, d)
 
 -> q_add(x, y)
   yn = y[0]
@@ -1091,13 +1107,7 @@ Q_NEG_ONE = [-1, 1]
   yd = y[1]
   if xd == 1 && yd == 1
     s = zadd(xn, yn)
-    if s == 0
-      return Q_ZERO
-    if s == 1
-      return Q_ONE
-    if s == -1
-      return Q_NEG_ONE
-    return [s, 1]
+    return q_pair(s, 1)
   if xd == yd
     return q_make(zadd(xn, yn), xd)
   q_make(zadd(zmul(xn, yd), zmul(yn, xd)), zmul(xd, yd))
@@ -1108,18 +1118,12 @@ Q_NEG_ONE = [-1, 1]
     return x
   xn = x[0]
   if xn == 0
-    return [zsub(0, yn), y[1]]
+    return q_pair(zsub(0, yn), y[1])
   xd = x[1]
   yd = y[1]
   if xd == 1 && yd == 1
     s = zsub(xn, yn)
-    if s == 0
-      return Q_ZERO
-    if s == 1
-      return Q_ONE
-    if s == -1
-      return Q_NEG_ONE
-    return [s, 1]
+    return q_pair(s, 1)
   if xd == yd
     return q_make(zsub(xn, yn), xd)
   q_make(zsub(zmul(xn, yd), zmul(yn, xd)), zmul(xd, yd))
@@ -1137,14 +1141,14 @@ Q_NEG_ONE = [-1, 1]
     if xn == 1
       return y
     if xn == -1
-      return [zsub(0, yn), yd]
+      return q_pair(zsub(0, yn), yd)
   if yd == 1
     if yn == 1
       return x
     if yn == -1
-      return [zsub(0, xn), xd]
+      return q_pair(zsub(0, xn), xd)
   if xd == 1 && yd == 1
-    return [zmul(xn, yn), 1]
+    return q_pair(zmul(xn, yn), 1)
   g1 = (yd == 1 || xn == 1 || xn == -1) ? 1 : int_gcd(xn, yd)
   g2 = (xd == 1 || yn == 1 || yn == -1) ? 1 : int_gcd(yn, xd)
   n1 = g1 > 1 ? xn / g1 : xn
@@ -1153,27 +1157,26 @@ Q_NEG_ONE = [-1, 1]
   d1 = g2 > 1 ? xd / g2 : xd
   n = zmul(n1, n2)
   d = zmul(d1, d2)
-  if d == 1
-    if n == 1
-      return Q_ONE
-    if n == -1
-      return Q_NEG_ONE
-    return [n, 1]
-  [n, d]
+  q_pair(n, d)
 
 -> q_div(x, y)
   if y[0] == 0
     raise "rational with zero denominator"
   if x[0] == 0
     return Q_ZERO
+  if y[1] == 1
+    if y[0] == 1
+      return x
+    if y[0] == -1
+      return q_neg(x)
   if y[0] < 0
-    return q_mul(x, [zsub(0, y[1]), zsub(0, y[0])])
-  q_mul(x, [y[1], y[0]])
+    return q_mul(x, q_pair(zsub(0, y[1]), zsub(0, y[0])))
+  q_mul(x, q_pair(y[1], y[0]))
 
 -> q_neg(x)
   if x[0] == 0
     return Q_ZERO
-  [zsub(0, x[0]), x[1]]
+  q_pair(zsub(0, x[0]), x[1])
 
 -> q_cmp(x, y)
   if x[1] == y[1]

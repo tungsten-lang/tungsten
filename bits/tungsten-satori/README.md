@@ -344,9 +344,12 @@ and `calc` retain their existing proof blocks.
   For goals like `∃ x < 65536, (x*x + 3*x + 7) % 1000000007 = 294246407`,
   `decide` can search for a witness first. It handles small natural
   polynomials of degree at most eight with a literal modulus from 1024
-  through 2³¹ − 1. Linear congruences use a modular inverse. For quadratics
-  with a modulus congruent to 3 modulo 4, Satori tries completing the
-  square and checks the proposed square root. Remaining cases use a
+  through 2³¹ − 1. It computes coefficients directly modulo the given
+  number, so a polynomial can reduce to a lower degree. Linear congruences
+  use a modular inverse. For quadratics with an odd modulus, Satori tries
+  completing the square. It uses a single power for moduli congruent to
+  3 modulo 4 and a bounded Tonelli–Shanks search otherwise. It checks
+  the square even when the modulus could be composite. Remaining cases use a
   finite-difference scan. On Apple silicon the default Cinder release
   build uses NEON for that scan. Large searches can use Metal after a
   short CPU scan.

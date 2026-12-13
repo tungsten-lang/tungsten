@@ -9,39 +9,56 @@ CONGRUENCE_NODE_LIMIT = 1024
     @initialized = false
     @buckets = {}
     @terms = []
-    @parent = []
-    @sizes = []
+    # Node ids and class sizes are bounded by CONGRUENCE_NODE_LIMIT.
+    @parent = u16[0]
+    @sizes = u16[0]
+    @next = u16[0]
     @edges = []
-    @children = {}
+    @functions = u16[0]
+    @arguments = u16[0]
     @uses = []
     @signatures = {}
-    @pending = []
+    @pending = u16[0]
+    @queue = u16[0]
+    @previous = u16[0]
+    @via = []
 
   # Hashes select candidates only. The node id is unique even on collisions.
   -> node(t)
-    bucket = @buckets[t.h]
-    if bucket != nil
-      bucket.each -> (i)
-        if tm_eq(@terms[i], t)
-          return i
+    head = @buckets[t.h]
+    if head == nil
+      head = CONGRUENCE_NODE_LIMIT
+    i = head
+    while i != CONGRUENCE_NODE_LIMIT
+      if tm_eq(@terms[i], t)
+        return i
+      i = @next[i]
     if @terms.size >= CONGRUENCE_NODE_LIMIT
       return nil
     i = @terms.size
-    if bucket == nil
-      @buckets[t.h] = [i]
-    else
-      bucket.push(i)
+    @next.push(head)
+    @buckets[t.h] = i
     @terms.push(t)
     @parent.push(i)
     @sizes.push(1)
     @edges.push([])
-    @uses.push([])
+    @uses.push(nil)
+    @functions.push(0)
+    @arguments.push(0)
+    @previous.push(0)
+    @via.push(nil)
     i
 
   -> root(i)
     while @parent[i] != i
+      @parent[i] = @parent[@parent[i]]
       i = @parent[i]
     i
+
+  -> add_use(rep, app)
+    if @uses[rep] == nil
+      @uses[rep] = u16[0]
+    @uses[rep].push(app)
 
   # Store edges at their original endpoints, independent of union direction.
   # Only applications using the losing representative need a new signature.
@@ -62,10 +79,16 @@ CONGRUENCE_NODE_LIMIT = 1024
       y = tmp
     @parent[y] = x
     @sizes[x] += @sizes[y]
-    @uses[y].each -> (app)
-      @uses[x].push(app)
-      @pending.push(app)
-    @uses[y] = []
+    losing = @uses[y]
+    if losing != nil
+      @uses[y] = nil
+      winning = @uses[x]
+      if winning == nil
+        @uses[x] = losing
+      losing.each -> (app)
+        if winning != nil
+          winning.push(app)
+        @pending.push(app)
 
   -> add(left, right, th)
     a = node(left)
@@ -89,15 +112,17 @@ CONGRUENCE_NODE_LIMIT = 1024
   # an equation or a query, including partially applied function terms.
   -> track(i, depth)
     t = @terms[i]
-    if depth <= 0 || t.tag != :app || @children[i] != nil
+    if depth <= 0 || t.tag != :app || @functions[i] != 0
       return
     fn_id = node(t.a)
     arg_id = node(t.b)
     if fn_id == nil || arg_id == nil
       return
-    @children[i] = [fn_id, arg_id]
-    @uses[root(fn_id)].push(i)
-    @uses[root(arg_id)].push(i)
+    # Store one-based function ids so zero means untracked.
+    @functions[i] = fn_id + 1
+    @arguments[i] = arg_id
+    add_use(root(fn_id), i)
+    add_use(root(arg_id), i)
     @pending.push(i)
     track(fn_id, depth - 1)
     track(arg_id, depth - 1)
@@ -105,16 +130,16 @@ CONGRUENCE_NODE_LIMIT = 1024
   -> saturate
     while @pending.size > 0
       i = @pending.pop
-      pair = @children[i]
+      fn_id = @functions[i] - 1
+      arg_id = @arguments[i]
       # Node ids are below the limit. A key containing a retired representative
       # cannot match again because representatives are never recycled.
-      key = root(pair[0]) * CONGRUENCE_NODE_LIMIT + root(pair[1])
+      key = root(fn_id) * CONGRUENCE_NODE_LIMIT + root(arg_id)
       j = @signatures[key]
       if j == nil
         @signatures[key] = i
       elsif root(i) != root(j)
-        other = @children[j]
-        proof = @k.mk_comb(path(pair[0], other[0]), path(pair[1], other[1]))
+        proof = @k.mk_comb(path(fn_id, @functions[j] - 1), path(arg_id, @arguments[j]))
         merge(i, j, proof)
 
   # Follow only the proof path, so unrelated hypotheses and oracle tags
@@ -122,25 +147,29 @@ CONGRUENCE_NODE_LIMIT = 1024
   -> path(a, b)
     if a == b
       return @k.refl(@terms[a])
-    queue = [a]
-    previous = {}
-    previous[a] = true
+    # The queue doubles as a list of visited nodes to reset. The edge
+    # references already belong to this closure and are read only if marked.
+    @queue.each -> (v)
+      @previous[v] = 0
+    @queue.clear
+    @queue.push(a)
+    @previous[a] = a + 1
     i = 0
-    while i < queue.size && previous[b] == nil
-      src = queue[i]
+    while i < @queue.size && @previous[b] == 0
+      src = @queue[i]
       @edges[src].each -> (edge)
         dst = edge[0]
-        if previous[dst] == nil
-          previous[dst] = [src, edge]
-          queue.push(dst)
+        if @previous[dst] == 0
+          @previous[dst] = src + 1
+          @via[dst] = edge
+          @queue.push(dst)
       i += 1
     proof = nil
     while b != a
-      step = previous[b]
-      edge = step[1]
+      edge = @via[b]
       th = edge[2] ? @k.sym(edge[1]) : edge[1]
       proof = proof == nil ? th : @k.trans(th, proof)
-      b = step[0]
+      b = @previous[b] - 1
     proof
 
   -> prove(left, right, depth)

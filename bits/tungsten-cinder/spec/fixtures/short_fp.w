@@ -46,3 +46,20 @@ i = 0
 while i < 16
   << a[i]
   i += 1
+
+# x' = (1 + x) * (1 - x) alternates between zero and one.
+# Check zero trips, a remainder after skipping and a nonperiodic prefix.
+-> recurrence(seed, n)
+  x = seed ## f64
+  limit = n ## i64
+  i = 0 ## i64
+  while i < limit
+    x = (~1.0 + x) * (~1.0 - x)
+    i += 1
+  << x
+  << i
+
+recurrence(~-0.0, 0 ## i64)
+recurrence(~0.0, 10000 ## i64)
+recurrence(~0.0, 10001 ## i64)
+recurrence(~0.4375, 17 ## i64)

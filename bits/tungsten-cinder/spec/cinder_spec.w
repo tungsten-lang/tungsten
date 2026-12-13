@@ -2826,6 +2826,54 @@ describe "Cinder ARM64 array loops" ->
         expect(insts[1].extra[1][2]).to eq(insts[2].extra[1][2])
       expect(info.sym_list[insts[insts.size() - 2].v0]).to eq("w_int_temp_release")
 
+  it "limits ARM64 limb addition to proven integer updates with an external allocator" ->
+    ir = <<~LLVM
+      @__static_slab = private constant [4 x i8] c"\00\00\00\00"
+      declare void @w_slab_init_static(ptr, i32)
+      declare void @w_int_result_seal(i64, i64, i64)
+      declare i64 @w_add(i64, i64)
+      declare i64 @w_bigint_alloc_hot(i64)
+      define i64 @advance(i64 %n, i64 %seed) {
+      entry:
+        call void @w_slab_init_static(ptr @__static_slab, i32 0)
+        br label %head
+      head:
+        %a = phi i64 [ u0xfffa000000000001, %entry ], [ %b, %step ]
+        %b = phi i64 [ u0xfffa000000000002, %entry ], [ %next, %step ]
+        %i = phi i64 [ 0, %entry ], [ %inc, %step ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %step, label %exit
+      step:
+        %next = call i64 @w_add(i64 %a, i64 %b)
+        call void @w_int_result_seal(i64 %next, i64 %a, i64 %b)
+        %inc = add i64 %i, 1
+        br label %head
+      exit:
+        ret i64 %b
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    name = "___cinder_bigint_add"
+    obj = cinder_compile_ll_a64(ir, true, cfg, true)
+    expect(obj.text_rel_sym.include?(name)).to eq(true)
+    expect(obj.text_rel_sym.include?("_w_bigint_alloc_hot")).to eq(true)
+    typed = ir.gsub("call void @w_int_result_seal(i64 %next, i64 %a, i64 %b)", "")
+    expect(cinder_compile_ll_a64(typed, true, cfg, true).text_rel_sym.include?(name)).to eq(true)
+    expect(obj.text_rel_sym.include?("_w_add")).to eq(true)
+    expect(cinder_compile_ll_a64(ir, true, cfg).text_rel_sym.include?(name)).to eq(false)
+    alloc = "declare i64 @w_bigint_alloc_hot(i64)"
+    impl = "define i64 @w_bigint_alloc_hot(i64 %n) {\nentry:\n  ret i64 4\n}\n"
+    shadow = ir.gsub(alloc, impl)
+    alias_ir = ir.gsub(alloc, "@w_bigint_alloc_hot = alias i64 (i64), ptr @alloc") + impl.gsub("@w_bigint_alloc_hot", "@alloc")
+    unknown = ir.gsub("u0xfffa000000000001", "%seed")
+    conflict = ir + "\ndeclare i64 @__cinder_bigint_add(i64, i64)\n"
+    asm = "module asm \"_w_add:\"\n" + ir
+    constant = typed.gsub("@w_add(i64 %a, i64 %b)", "@w_add(i64 %a, i64 u0xfffa000000000001)")
+    outside = typed.gsub("%next, %step", "%a, %step")
+    [shadow, alias_ir, unknown, conflict, constant, outside, asm, ir.gsub(alloc, "")].each ->(input)
+      expect(cinder_compile_ll_a64(input, true, cfg, true).text_rel_sym.include?(name)).to eq(false)
+
   it "folds only known literal queries and keeps the repeat and global write" ->
     ir = <<~LLVM
       @__static_slab = private constant [64 x i8] c"\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\09\06ababa!\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"
@@ -2952,6 +3000,52 @@ describe "Cinder ARM64 array loops" ->
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
       expect(ll_try_affine_loop(fn_ir, fn_ir.blocks[1])).to eq(input == ir || input == unsigned)
+
+  it "skips exact periods only in autonomous scalar FP loops on ARM64" ->
+    ir = <<~LLVM
+      define double @rec(double %start, double %a, double %b, i64 %n, ptr %out) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %inc, %body ]
+        %x = phi double [ %start, %entry ], [ %next, %body ]
+        %cmp = icmp slt i64 %i, %n
+        br i1 %cmp, label %body, label %exit
+      body:
+        %left = fmul double %a, %x
+        %right = fsub double %b, %x
+        %next = fmul double %left, %right
+        %inc = add i64 %i, 1
+        br label %head
+      exit:
+        store i64 %i, ptr %out
+        ret double %x
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    # UDIV x17, x17, x11 computes the number of complete periods left.
+    skip = 0x9ACB0A31
+    single = ir.gsub("double", "float").gsub("slt", "ult")
+    decl = "declare double @llvm.fma.f64(double, double, double)\n"
+    fused = decl + ir.gsub("%left = fmul double %a, %x", "").gsub("%next = fmul double %left, %right", "%next = call double @llvm.fma.f64(double %a, double %right, double %x)")
+    fused32 = fused.gsub("double", "float").gsub("fma.f64", "fmuladd.f32")
+    [ir, single, fused, fused32].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, skip)).to eq(true)
+    depends = ir.gsub("%right = fsub double %b", "%t = uitofp i64 %i to double\n  %right = fsub double %t")
+    stores = ir.gsub("%inc = add", "store volatile double %next, ptr %out\n  %inc = add")
+    loaded = ir.gsub("%right = fsub double %b", "%t = load volatile double, ptr %out\n  %right = fsub double %t")
+    other = ir.gsub("%i = phi", "%y = phi double \[ %a, %entry ], \[ %x, %body ]\n  %i = phi").gsub("%b, %x", "%y, %x")
+    stepped = ir.gsub("%i, 1", "%i, 2")
+    [depends, stores, loaded, other, stepped].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, skip)).to eq(false)
+    strict = CinderOptConfig.new(3)
+    strict.strict_math = true
+    off = CinderOptConfig.new(3)
+    off.disable_pass("strength-reduce")
+    [strict, off, CinderOptConfig.new(2)].each ->(config)
+      expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, config).text, skip)).to eq(false)
 
   it "masks independent bounded FP searches and preserves ordered and dependent loops" ->
     ir = <<~LLVM

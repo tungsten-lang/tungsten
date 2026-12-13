@@ -42,3 +42,17 @@ check_gcd(0 - (base - 1), base - 1 - 4294967295, 4294967295)
 check_gcd(base, base + 4294967296, 4294967296)
 # The low limbs differ by three, but the true difference is 2^128 + 3.
 check_gcd(base + 2, base + (2 ** 128) + 5, 1)
+
+# Equal inputs may alias. Verify a carry across every limb boundary,
+# leaving the previous value intact for the following iteration.
+v = 1 ## int
+previous = 0 ## int
+k = 0
+while k < 2049
+  previous = v
+  v = v + v
+  k += 1
+raise "doubling changed a source" if previous != 2 ** 2048
+raise "incorrect carry" if v != 2 ** 2049
+<< y
+<< v

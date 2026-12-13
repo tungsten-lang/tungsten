@@ -14,6 +14,7 @@ use ./ll_opt
 use ./ll_a64_loops
 use ./ll_a64_count
 use ./ll_a64_gcd
+use ./ll_a64_add
 use ./ll_a64_short
 use ./ll_a64_pairs
 use ./par
@@ -125,6 +126,11 @@ use ./par
     # The full runtime LTO module supplies both. A standalone declaration
     # must not acquire new link dependencies.
     calls[:hash_slow] = lla64_runtime_import?(ctx, "__hash_get_slow") && lla64_runtime_import?(ctx, "w_to_i64")
+  if lla64_runtime_import?(ctx, "w_add") && lla64_runtime_import?(ctx, "w_bigint_alloc_hot") && info.sym_to_id[LLA64_ADD_NAME] == nil
+    conflict = false
+    info.mod_asm_lines.each ->(line)
+      conflict = true if line.index(LLA64_ADD_NAME) != nil
+    calls[info.sym_to_id["w_add"]] = :integer_add if !conflict
   if info.sym_to_id["w_bigint_gcd"] != nil && info.sym_to_id[LLA64_GCD_NAME] == nil
     conflict = false
     info.mod_asm_lines.each ->(line)
@@ -1454,6 +1460,10 @@ use ./par
     if kind == :index_i64
       return false if ins.pred != :loop_index || !lla64_binary_i64_signature?(ins)
       emit_hash_index_i64(sym)
+      return true
+    if kind == :integer_add
+      return false if ins.pred != :integer_add || !lla64_binary_i64_signature?(ins)
+      @a.bl_sym(@is_macho ? ("_" + LLA64_ADD_NAME) : LLA64_ADD_NAME)
       return true
     if kind == :gcd
       return false if !lla64_binary_i64_signature?(ins)
@@ -3946,6 +3956,10 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   if mod_info.native_calls != nil && gcd_sid != nil && mod_info.native_calls[gcd_sid] == :gcd && ref_syms[LLA64_GCD_NAME] == true
     helper = LLFunc.new(LLA64_GCD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
     lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_gcd(is_macho), fn_offsets, ref_syms)
+  add_sid = mod_info.sym_to_id["w_add"]
+  if mod_info.native_calls != nil && add_sid != nil && mod_info.native_calls[add_sid] == :integer_add && ref_syms[LLA64_ADD_NAME] == true
+    helper = LLFunc.new(LLA64_ADD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
+    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_add(is_macho), fn_offsets, ref_syms)
   n_cached = inl_ctx.callee_cache.keys.size()
   if par != nil
     t_par2 = clock

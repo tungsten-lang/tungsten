@@ -154,6 +154,14 @@ require runtime equality use the runtime hash lookup. Boxed arrays
 share the bounds and view checks above. Other receivers and values that
 need conversion retain the runtime semantics.
 
+For addition in a proven integer recurrence, Cinder can share one
+local ARM64 helper when the runtime exports both `w_add` and
+`w_bigint_alloc_hot`. For two positive BigInts of the same length
+from 2 through 4,097 limbs it allocates a new result and propagates
+carry in registers. Neither input changes, even when both arguments
+refer to the same object. Different lengths, negative operands and
+small values use the original runtime call.
+
 For a native `w_bigint_gcd` import the same pass can share one local
 Lehmer GCD routine across ordinary and tail calls. It works on private
 copies of two magnitudes of 2–128 limbs whose lengths differ by at most
@@ -291,6 +299,17 @@ floating-point maps to one vector per iteration. The optimizer also
 forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic
 operations invalidate those memory facts.
+
+For a scalar ARM64 loop whose only changing inputs are the trip counter
+and a single `float` or `double`, Cinder can skip complete periods of the
+floating-point state at `-O3`. The arithmetic must be independent of the
+counter, with no calls, memory accesses or other effects in the loop.
+The generated code compares the entire bit pattern, including the
+sign of zero and NaN payloads, against two checkpoints at powers of
+two. A match permits skipping whole periods. A saved midpoint can
+also cover part of the remaining period. Other steps execute in
+order, including any fused multiply-adds. Strict math, `-fno-strength-reduce`
+and `-fno-simd` disable this optimization.
 
 For repeated fills of an invariant range of 64-bit integers, a single
 indexed read between fills may be the only observer of the intermediate

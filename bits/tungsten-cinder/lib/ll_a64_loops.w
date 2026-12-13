@@ -29,6 +29,7 @@ use ./a64
     @header = false
     @ahead = nil
     @fp_steps = nil
+    @cycle_ops = nil
     @peer = nil
     @peer_address = nil
     @peer_is_dst = false
@@ -57,8 +58,8 @@ use ./a64
     return [ins.k0, ins.v0] if ins.k1 == LLOP_VAL && ins.v1 == id
     nil
 
-  -> back_value(ph)
-    return -1 if ph.ty != LLTY_I64 || ph.extra.size() != 2
+  -> back_value(ph, ty = LLTY_I64)
+    return -1 if ph.ty != ty || ph.extra.size() != 2
     a = ph.extra[0]
     b = ph.extra[1]
     edge = a[0] == @body.id ? a : b
@@ -217,14 +218,8 @@ use ./a64
       return false if op.ty != store.ty || @fp_steps.size() >= 2
       addend = nil
       if op.op == :intrinsic
-        name = op.pred
-        return false if @fp_steps.size() != 0
-        if @fp_single
-          return false if name != "fma.f32" && name != "fmuladd.f32"
-        else
-          return false if name != "fma.f64" && name != "fmuladd.f64"
+        return false if @fp_steps.size() != 0 || !op.fp_multiply_add?()
         args = op.extra
-        return false if args.size() != 3
         addend = args[2]
         if !invariant?(addend[1], addend[2])
           return false if addend[1] != LLOP_VAL
@@ -399,6 +394,8 @@ use ./a64
     return false if @inc == nil || @inc.op != :add || @inc.ty != LLTY_I64
     step = other(@inc, @iv.dst)
     return false if step == nil || step[0] != LLOP_IMM || step[1] != 1
+    if fp && @acc != nil && store == nil
+      return match_fp_cycle?()
     if fp
       return false if @acc != nil || store == nil || (store.ty != LLTY_F32 && store.ty != LLTY_F64) || !match_float_map?(store)
     elsif @acc == nil && store != nil && word_input
@@ -412,6 +409,179 @@ use ./a64
     return false if take(@inc.dst, @inc_refs) == nil || @matched != @defs.size()
     @repeats = @header ? nil : repeated_bound(pred_count)
     true
+
+  # A deterministic scalar recurrence x' = F(x) can skip whole periods
+  # after seeing an identical bit pattern. Reserve d0 for the state and
+  # d1..d7 for its expression. No input may depend on the trip counter.
+  -> cycle_operand(kind, value, regs, uses)
+    if kind == LLOP_VAL && regs[value] != nil
+      uses[value] = uses[value] + 1
+      return regs[value]
+    return -1 if !invariant?(kind, value)
+    reg = @cycle_ops.size() + @cycle_inputs.size() + 1
+    @cycle_inputs.push([reg, kind, value])
+    reg
+
+  -> match_fp_cycle?()
+    cfg = @fc.opt_cfg
+    return false if cfg.opt_level < 3 || cfg.strict_math || !cfg.pass_enabled?("strength-reduce")
+    return false if @acc.ty != LLTY_F32 && @acc.ty != LLTY_F64
+    return false if @cmp.k1 == LLOP_IMM && @cmp.v1 < 256
+    return false if @ir.val_uses[@inc.dst] != 1 || @defs.size() < 3 || @defs.size() > 8
+    update = back_value(@acc, @acc.ty)
+    return false if update < 0
+    @fp_single = @acc.ty == LLTY_F32
+    @cycle_ops = []
+    @cycle_inputs = []
+    regs = {}
+    uses = {}
+    regs[@acc.dst] = R_D0
+    uses[@acc.dst] = 0
+    product = false
+    fp_ops = 0
+    i = 0
+    while i < @body.insts.size() - 1
+      ins = @body.insts[i]
+      i += 1
+      next if ins.dst == @inc.dst
+      return false if ins.ty != @acc.ty
+      addend = nil
+      if ins.op == :intrinsic
+        return false if !ins.fp_multiply_add?()
+        args = ins.extra
+        left = cycle_operand(args[0][1], args[0][2], regs, uses)
+        right = cycle_operand(args[1][1], args[1][2], regs, uses)
+        addend = cycle_operand(args[2][1], args[2][2], regs, uses)
+        return false if addend < 0 || addend > R_D7
+        product = true
+        fp_ops += 2
+      else
+        return false if ins.op != :fadd && ins.op != :fsub && ins.op != :fmul && ins.op != :fdiv
+        product = true if ins.op == :fmul
+        left = cycle_operand(ins.k0, ins.v0, regs, uses)
+        right = cycle_operand(ins.k1, ins.v1, regs, uses)
+        fp_ops += 1
+      return false if left < 0 || right < 0
+      dst = @cycle_ops.size() + @cycle_inputs.size() + 1
+      if ins.dst == update
+        return false if @cycle_ops.size() + 2 != @defs.size()
+        dst = R_D0
+      return false if left > R_D7 || right > R_D7 || dst > R_D7
+      regs[ins.dst] = dst
+      uses[ins.dst] = 0
+      @cycle_ops.push([ins.op, dst, left, right, addend])
+    return false if fp_ops < 3 || !product || uses[@acc.dst] == 0 || regs[update] != R_D0
+    uses[update] = uses[update] + 1
+    # Only the PHIs may be live on exit. Account for every use of
+    # every intermediate, including the update on the backedge.
+    uses.keys.each ->(id)
+      return false if id != @acc.dst && @ir.val_uses[id] != uses[id]
+    true
+
+  -> cycle_bits(reg)
+    if @fp_single
+      @a.fmov_w_s(reg, R_D0)
+    else
+      @a.fmov_x_d(reg, R_D0)
+
+  -> emit_cycle_step
+    @cycle_ops.each ->(op)
+      if op[0] == :intrinsic
+        @fp_single ? @a.fmadd_s(op[1], op[2], op[3], op[4]) : @a.fmadd_d(op[1], op[2], op[3], op[4])
+      else
+        fp_scalar(op[0], op[1], op[2], op[3])
+
+  -> emit_fp_cycle
+    a = @a
+    again = a.new_label()
+    save = a.new_label()
+    middle = a.new_label()
+    check = a.new_label()
+    repeat = a.new_label()
+    skip = a.new_label()
+    rest = a.new_label()
+    tail = a.new_label()
+    finish = a.new_label()
+    @fc.load_op_fp_any(R_D0, LLOP_VAL, @acc.dst, @acc.ty)
+    @cycle_inputs.each ->(arg)
+      @fc.load_op_fp_any(arg[0], arg[1], arg[2], @acc.ty)
+    # Keep the latest power of two P in x12. x9, x0, x1 hold the
+    # exact bits at P, P/2 and P/4, initially all at iteration zero.
+    # Comparing both P and P/4 catches periods longer than P/2.
+    cycle_bits(R_X9)
+    a.mov_r(R_X0, R_X9)
+    a.mov_r(R_X1, R_X9)
+    a.mov_r(R_X3, R_X9)
+    a.mov_r(R_X4, R_X9)
+    a.movz_x(R_X5, 1)
+    a.movz_x(R_X11, 0)
+    a.movz_x(R_X12, 0)
+    a.bind(again)
+    emit_cycle_step()
+    a.add_i(R_X16, R_X11, 1)
+    cycle_bits(R_X17)
+    a.cmp_r(R_X17, R_X9)
+    a.ccmp_xr(R_X17, R_X1, 4, CC_NE)
+    a.b_cond(CC_EQ, repeat)
+    a.cmp_r(R_X16, R_X5)
+    a.b_cond(CC_EQ, save)
+    a.bind(check)
+    a.mov_r(R_X11, R_X16)
+    a.cmp_r(R_X11, R_X10)
+    a.b_cond(CC_NE, again)
+    a.b(finish)
+
+    # Rotate checkpoints only at powers of two. Between them save a
+    # midpoint at P + ceil(P/2). The next power may wrap to zero, which
+    # cannot be reached before the unsigned trip count is exhausted.
+    a.bind(save)
+    a.tst_r(R_X16, R_X11)
+    a.b_cond(CC_NE, middle)
+    a.mov_r(R_X1, R_X0)
+    a.mov_r(R_X0, R_X9)
+    a.mov_r(R_X9, R_X17)
+    a.mov_r(R_X2, R_X3)
+    a.mov_r(R_X3, R_X4)
+    a.mov_r(R_X12, R_X16)
+    a.add_i(R_X5, R_X16, 1)
+    a.add_r(R_X5, R_X16, R_X5, 1, 1)
+    a.b(check)
+    a.bind(middle)
+    a.mov_r(R_X4, R_X17)
+    a.add_r(R_X5, R_X12, R_X12)
+    a.b(check)
+
+    # On an older match, x2 is the already computed state P/8 steps
+    # later, at 3P/8. It can shorten even a partial final period.
+    a.bind(repeat)
+    a.movz_x(R_X6, 0)
+    a.cmp_r(R_X17, R_X9)
+    a.b_cond(CC_EQ, skip)
+    a.lsr_xi(R_X12, R_X12, 2)
+    a.lsr_xi(R_X6, R_X12, 1)
+    a.bind(skip)
+    # period = i - checkpoint > 0. Jump to n - ((n - i) % period)
+    # without rounding any FP value or overflowing the trip counter.
+    a.sub_r(R_X11, R_X16, R_X12)
+    a.sub_r(R_X17, R_X10, R_X16)
+    a.udiv_x(R_X17, R_X17, R_X11)
+    a.madd_x(R_X11, R_X17, R_X11, R_X16)
+    a.cbz_x(R_X6, rest)
+    a.sub_r(R_X17, R_X10, R_X11)
+    a.cmp_r(R_X17, R_X6)
+    a.b_cond(CC_LO, rest)
+    @fp_single ? a.fmov_s_w(R_D0, R_X2) : a.fmov_d_x(R_D0, R_X2)
+    a.add_r(R_X11, R_X11, R_X6)
+    a.bind(rest)
+    a.cmp_r(R_X11, R_X10)
+    a.b_cond(CC_EQ, finish)
+    a.bind(tail)
+    emit_cycle_step()
+    a.add_i(R_X11, R_X11, 1)
+    a.cmp_r(R_X11, R_X10)
+    a.b_cond(CC_NE, tail)
+    a.bind(finish)
+    @fc.store_val_f64(@acc.dst, R_D0)
 
   -> vector_op(op, dst, left, right)
     @a.add_2d(dst, left, right) if op == :add
@@ -701,13 +871,19 @@ use ./a64
     elsif op == :intrinsic
       acc = @peer == nil ? R_D6 : R_D4
       @fp_single ? @a.fmadd_s(r, left, right, acc) : @a.fmadd_d(r, left, right, acc)
-    elsif op == :fmul
-      @fp_single ? @a.fmul_s(r, left, right) : @a.fmul_d(r, left, right)
-    elsif op == :fadd
-      @fp_single ? @a.fadd_s(r, left, right) : @a.fadd_d(r, left, right)
     else
-      @fp_single ? @a.fsub_s(r, left, right) : @a.fsub_d(r, left, right)
+      fp_scalar(op, r, left, right)
     nil
+
+  -> fp_scalar(op, dst, left, right)
+    if op == :fmul
+      @fp_single ? @a.fmul_s(dst, left, right) : @a.fmul_d(dst, left, right)
+    elsif op == :fadd
+      @fp_single ? @a.fadd_s(dst, left, right) : @a.fadd_d(dst, left, right)
+    elsif op == :fsub
+      @fp_single ? @a.fsub_s(dst, left, right) : @a.fsub_d(dst, left, right)
+    else
+      @fp_single ? @a.fdiv_s(dst, left, right) : @a.fdiv_d(dst, left, right)
 
   -> broadcast(reg, arg)
     @fc.load_op_fp_any(reg, arg[1], arg[2], @fp_single ? LLTY_F32 : LLTY_F64)
@@ -847,8 +1023,10 @@ use ./a64
     if @cmp.k1 != LLOP_IMM
       @a.cmp_i(R_X10, 0)
       @a.b_cond_far(@cmp.pred == :slt ? CC_LE : CC_EQ, done)
-    load_address(R_X9, @base, @offset, @header)
-    if @stream
+    load_address(R_X9, @base, @offset, @header) if @cycle_ops == nil
+    if @cycle_ops != nil
+      emit_fp_cycle()
+    elsif @stream
       emit_stream()
     elsif @fp_steps != nil
       emit_float_map()

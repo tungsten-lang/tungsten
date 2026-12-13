@@ -354,7 +354,26 @@ static void check_half(void) {
     }
 }
 
+extern double iterate_product(double, double, int64_t, int64_t *);
+extern double relax(double, double, double, int64_t);
+
+static void check_fp_cycles(void) {
+    // The first sequence has period 16. Iteration 20 matches iteration 4,
+    // so a tail of at least two steps can resume from iteration 6.
+    double seed = 0.5194965911760729, factor = 3.535107499999996;
+    double x = seed, y = 23.25;
+    for (int64_t n = 0; n <= 512; ++n) {
+        int64_t count = -1;
+        double actual = iterate_product(seed, factor, n, &count);
+        assert(count == n && memcmp(&actual, &x, sizeof x) == 0);
+        assert(relax(23.25, 0.125, 19.1, n) == y);
+        x = (factor * x) * (1.0 - x);
+        y = fma(0.125, 19.1 - y, y);
+    }
+}
+
 int main(void) {
+    check_fp_cycles();
     /* The read can be inside the fill, outside, or through a shifted alias. */
     for (int shift = -1; shift <= 1; ++shift) {
         for (int start = -4; start <= 28; ++start) {

@@ -47,6 +47,16 @@ use ./opt_config
   name == "abs.i64" || name == "abs.i32" || name == "abs.i16" || name == "abs.i8" || name == "abs.i1"
 
 + LLInst
+  -> fp_multiply_add?
+    return false if @op != :intrinsic || @extra == nil || @extra.size() != 3
+    if @ty == LLTY_F32
+      return false if @pred != "fma.f32" && @pred != "fmuladd.f32"
+    elsif @ty == LLTY_F64
+      return false if @pred != "fma.f64" && @pred != "fmuladd.f64"
+    else
+      return false
+    @extra[0][0] == @ty && @extra[1][0] == @ty && @extra[2][0] == @ty
+
   # No side effect and no dependence on memory: safe to drop when unused, to hoist, to merge with an equal one.
   -> pure?
     op = @op
@@ -1704,7 +1714,13 @@ LL_IPA_SC = i64[4]
   args = ins.extra
   return false if ins.ty != LLTY_VOID || ins.ty2 >= 0 || args == nil || args.size() != 3
   return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
-  pending = [args[1], args[2]]
+  ll_integer_inputs?(args[1], args[2], defs, info)
+
+# Seals need integer operands. To specialize an addition, also require
+# that its result flows back through a PHI to at least one input.
+-> ll_integer_inputs?(left, right, defs, info, update = -1)
+  pending = [left, right]
+  recurrent = update < 0
   seen = {}
   # Bound work per call even on large PHI webs.
   limit = 96
@@ -1722,6 +1738,7 @@ LL_IPA_SC = i64[4]
     return false if item[1] != LLOP_VAL
     next if seen[v]
     seen[v] = true
+    recurrent = true if v == update
     prod = defs[v]
     return false if prod == nil || prod.ty != LLTY_I64
     if prod.op == :or && prod.k0 == LLOP_VAL && prod.k1 == LLOP_IMM && prod.v1 == ll_wrap_i64(0xFFFA000000000000)
@@ -1743,7 +1760,7 @@ LL_IPA_SC = i64[4]
       pending.push(inputs[1])
     else
       return false
-  grounded
+  grounded && recurrent
 
 -> ll_prune_integer_seals(insts, seal_id, defs, info)
   read = 0
@@ -1785,11 +1802,16 @@ LL_IPA_SC = i64[4]
   length_id = nil
   seal_id = nil
   seal_blocks = nil
+  add_id = nil
+  adds = nil
   # Call arguments have their substitutions applied at the end of a
   # folding pass. Inspect them on the second pass in Tungsten modules.
   if info != nil && info.slab_buf != nil
     count_id = info.sym_to_id["w_string_count"]
     length_id = info.sym_to_id["w_string_byte_length"]
+    if info.native_calls != nil
+      sid = info.sym_to_id["w_add"]
+      add_id = sid if sid != nil && info.native_calls[sid] == :integer_add
     seal_id = info.sym_to_id["w_int_result_seal"]
     seal_id = nil if seal_id != nil && info.sym_kind[seal_id] != LLSYM_EXT_FN
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
@@ -1827,6 +1849,13 @@ LL_IPA_SC = i64[4]
         if ins.v0 == seal_id
           seal_blocks = [] if seal_blocks == nil
           seal_blocks.push(blk) if seal_blocks.size() == 0 || seal_blocks[seal_blocks.size() - 1] != blk
+        elsif ins.v0 == add_id && ins.pred == nil && ins.dst >= 0 && ty == LLTY_I64 && ins.ty2 < 0
+          # An immediate operand cannot be a heap BigInt. Keep small
+          # counter increments on their ordinary overflow path.
+          args = ins.extra
+          if args != nil && args.size() == 2 && args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64 && args[0][1] == LLOP_VAL && args[1][1] == LLOP_VAL
+            adds = [] if adds == nil
+            adds.push(ins)
         elsif ins.v0 == count_id || ins.v0 == length_id
           answer = ll_literal_query(info, ins, kept == nil ? insts : kept, kept == nil ? ii : kept.size(), ins.v0 == length_id)
           if answer != nil
@@ -2078,6 +2107,10 @@ LL_IPA_SC = i64[4]
   if seal_blocks != nil
     seal_blocks.each ->(block)
       ll_prune_integer_seals(block.insts, seal_id, defs, info)
+  if adds != nil
+    adds.each ->(add)
+      pair = add.extra
+      add.pred = :integer_add if ll_integer_inputs?(pair[0], pair[1], defs, info, add.dst)
   nil
 
 # ---- Pass 4: Jump Threading & Constant Branch Simplification ----
@@ -4209,6 +4242,9 @@ LL_IPA_SC = i64[4]
     op = ops[i].op
     fp_ops += 1 if op == :fadd || op == :fsub || op == :fmul || op == :fdiv
     product = true if op == :fmul
+    if op == :intrinsic && ops[i].fp_multiply_add?()
+      fp_ops += 2
+      product = true
     i += 1
   state = head.phis[head.phis[0].dst == iv.dst ? 1 : 0]
   # On Apple silicon short FP recurrences, especially chains of adds,
@@ -4315,8 +4351,7 @@ LL_IPA_SC = i64[4]
       elsif op == :bitcast || op == :fmul || op == :fadd || op == :fsub
         stay = true
       elsif op == :intrinsic
-        name = ins.pred
-        return false if name != "fma.f32" && name != "fma.f64" && name != "fmuladd.f32" && name != "fmuladd.f64"
+        return false if !ins.fp_multiply_add?()
         stay = true
       elsif op != :add && op != :sub && op != :mul && op != :and && op != :or && op != :xor
         return false if op != :gep && op != :sext && op != :zext && op != :trunc

@@ -1378,6 +1378,42 @@ entry:
   ret i64 %z
 }
 
+define double @iterate_product(double %seed, double %factor, i64 %n, ptr %count) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %inc, %step ]
+  %x = phi double [ %seed, %entry ], [ %next, %step ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %step, label %exit
+step:
+  %left = fmul double %factor, %x
+  %right = fsub double 1.0, %x
+  %next = fmul double %left, %right
+  %inc = add i64 %i, 1
+  br label %head
+exit:
+  store i64 %i, ptr %count
+  ret double %x
+}
+
+define double @relax(double %seed, double %factor, double %target, i64 %n) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %inc, %step ]
+  %x = phi double [ %seed, %entry ], [ %next, %step ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %step, label %exit
+step:
+  %delta = fsub double %target, %x
+  %next = call double @llvm.fma.f64(double %factor, double %delta, double %x)
+  %inc = add i64 %i, 1
+  br label %head
+exit:
+  ret double %x
+}
+
 define i64 @magnitude64(i64 %x) {
 entry:
   %m = call i64 @llvm.abs.i64(i64 %x, i1 false)

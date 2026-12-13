@@ -4122,6 +4122,75 @@ describe "Cinder scalar loop optimizations" ->
       expect(call.extra[0][2]).to eq(fn_ir.val_map[active ? "x" : "boxed"])
       expect(call.extra[1][2]).to eq(fn_ir.val_map["mask"])
 
+  it "keeps a private PHI input live through the jump and pins shared inputs" ->
+    ir = <<~LLVM
+      define i64 @choose(i64 %x, i1 %c) {
+      entry:
+        br i1 %c, label %left, label %right
+      left:
+        %a = add i64 %x, 5
+        br label %join
+      right:
+        %b = sub i64 %x, 9
+        br label %join
+      join:
+        %u = phi i64 [ %a, %left ], [ %b, %right ]
+        %v = phi i64 [ %a, %left ], [ %x, %right ]
+        %r = xor i64 %u, %v
+        ret i64 %r
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir, true)
+    ids = fn_ir.val_map
+    slots = fn_ir.val_slot
+    expect(fn_ir.fast_slots[slots[ids["b"]]] != nil).to eq(true)
+    expect(fn_ir.fast_slots[slots[ids["a"]]]).to eq(nil)
+    expect(fn_ir.fast_slots[slots[ids["u"]]]).to eq(nil)
+    expect(slots[ids["u"]] == slots[ids["v"]]).to eq(false)
+    fn_ir.has_returns_twice = true
+    ll_assign_stack_slots(fn_ir, true)
+    expect(fn_ir.fast_slots[fn_ir.val_slot[ids["b"]]]).to eq(nil)
+
+  it "reuses disjoint hot slots after inlining leaves many unused value IDs" ->
+    ir = <<~LLVM
+      define i64 @loops(i64 %n) {
+      entry:
+        br label %one
+      one:
+        %i = phi i64 [ 0, %entry ], [ %inc, %body ]
+        %more = icmp ult i64 %i, %n
+        br i1 %more, label %body, label %two
+      body:
+        %inc = add i64 %i, 1
+        br label %one
+      two:
+        %j = phi i64 [ 0, %one ], [ %step, %again ]
+        %test = icmp ult i64 %j, %n
+        br i1 %test, label %again, label %exit
+      again:
+        %step = add i64 %j, 3
+        br label %two
+      exit:
+        ret i64 %j
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    while fn_ir.n_vals < 2100
+      fn_ir.alloc_anon_val(LLTY_I64)
+    ids = fn_ir.val_map
+    ll_assign_stack_slots(fn_ir, true)
+    slots = fn_ir.val_slot
+    expect(slots[ids["i"]] == slots[ids["j"]]).to eq(true)
+    expect(slots[ids["i"]] == slots[ids["n"]]).to eq(false)
+    fn_ir.has_returns_twice = true
+    ll_assign_stack_slots(fn_ir, true)
+    expect(fn_ir.val_slot[ids["i"]] == fn_ir.val_slot[ids["j"]]).to eq(false)
+
   it "coalesces a loop update only when the old value has no later readers" ->
     ir = <<~LLVM
       define i64 @series(i64 %n) {

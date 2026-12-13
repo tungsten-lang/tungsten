@@ -3875,6 +3875,24 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slots[id] = slots[old]
   nil
 
+# A PHI reads its incoming value on the predecessor edge. If the last
+# instruction before an unconditional jump produces a value exclusively
+# for that edge, it needs a register only until the PHI copies run.
+-> ll_local_phi_inputs(blocks, uses, pinned, last_use)
+  blocks.each ->(block)
+    block.phis.each ->(ph)
+      next if ph.ty != LLTY_I64 && ph.ty != LLTY_F32 && ph.ty != LLTY_F64
+      ph.extra.each ->(edge)
+        next if edge[1] != LLOP_VAL || uses[edge[2]] != 1
+        insts = blocks[edge[0]].insts
+        jump = insts.size() - 1
+        next if jump < 1 || insts[jump].op != :br
+        producer = insts[jump - 1]
+        next if producer.dst != edge[2] || producer.ty != ph.ty
+        pinned[producer.dst] = false
+        last_use[producer.dst] = jump
+  nil
+
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
@@ -4017,7 +4035,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # Never coalesce stack slots across implicit `setjmp`/`longjmp` exception edges:
   # error blocks ending in `w_raise` -> `unreachable` have no explicit CFG edge back to
   # the `setjmp`/`rescue` block, so backward-walk liveness would reuse slots live after rescue!
-  do_coal = !fn_ir.has_returns_twice && (nb <= 400 && nv <= 2000)
+  # Inlining can leave many dead value IDs. In large functions reserve
+  # exact liveness for loop values, keeping the small-function limits on
+  # both candidate count and total bitset storage (400 blocks = 13 words).
+  large = nb > 400 || nv > 2000
+  hot_only = large && coalesce_latches && back_edges.size() > 0 && nb <= 1600 && nv <= 32000
+  do_coal = !fn_ir.has_returns_twice && (!large || hot_only)
   use_blks = do_coal ? Array.new(nv, nil) : nil
   ic_sid = fn_ir.ic_sym_id
   ic_live = false
@@ -4092,6 +4115,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       ii += 1
     bi += 1
 
+  if coalesce_latches && !fn_ir.has_returns_twice && max_phis_in_blk > 0
+    ll_local_phi_inputs(blocks, uses, pinned, last_use)
   fn_ir.uses_ic = (ic_sid >= 0 && ic_live)
   fn_ir.val_uses = uses
   slots = Array.new(nv, -1)
@@ -4101,10 +4126,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fast_slots = {}     # byte_offset -> 0..3 caller-saved temporary (x13..x15, x8 on ARM64)
 
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
-  # Live-block sets are bitsets, 32 blocks per word (coalescing runs only for nb <= 400).
+  # Live-block sets are bitsets, 32 blocks per word.
   coal_g_slots = []   # [slot_off, live_blks_bits]
   coal_f_slots = []   # [slot_off, live_blks_bits]
   n_lw = (nb + 31) >> 5
+  word_cost = n_lw > 13 ? n_lw : 13
+  remaining_words = 2000 * 13
   vi = 0
   while vi < nv
     if pinned[vi]
@@ -4118,7 +4145,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         is_fp_v = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         reused = -1
         db = def_blk[vi]
-        if do_coal && db >= 0
+        if do_coal && db >= 0 && (!hot_only || (w_uses[vi] >= 32 && remaining_words >= word_cost))
+          remaining_words -= word_cost if hot_only
           # Compute exact set of blocks where `vi` is live by backward walk from uses to `def_blk[vi]`.
           lbits = Array.new(n_lw, 0)
           lbits[db >> 5] = lbits[db >> 5] | (1 << (db & 31))

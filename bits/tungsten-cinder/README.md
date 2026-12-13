@@ -251,6 +251,14 @@ scratch registers can also keep floating-point arguments in place.
 Cinder omits the frame only when all scalar slots fit, including
 floating-point slots with a single use.
 
+At `-O2` and above, register promotion treats a single-use scalar
+computed just before an unconditional jump as local to that block
+when it feeds a PHI on the outgoing edge. In large functions the
+allocator can also share slots between loop values whose live blocks
+do not overlap. The search is limited to 2,000 candidates and 26,000
+words of liveness bitsets per function. Functions with calls that can
+return twice keep separate slots across implicit control transfers.
+
 At `-O3`, ARM64 Cinder can combine two adjacent double-precision
 updates and vectorize unit-stride float and double loops. Maps can
 read one or two streams and write either input or a separate output.

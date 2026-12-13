@@ -1,9 +1,12 @@
-# SAT-only circular labelling before the general solver allocates its arenas.
+# Circular labelling before the general solver allocates its arenas.
 # The compact parser has no length vector. Read either representation once,
 # keeping implications at the front and exclusions at the back of one buffer.
 # Columns in encounter order also give a matrix after variable renumbering.
 use cyclic_decode
 use label_swaps
+use cyclic_hubs
+use cyclic_coloring
+use cyclic_quarters
 
 -> wassat_cycle_collect(lits, offs, lens, short_lits, short_offs, n, nv, nc,
                         cells, pairs, m, deadline) (i64[] i64[] i64[] i32[] i32[] i64 i64 i64 i32[] i32[] i64[] i64) bool
@@ -118,7 +121,7 @@ use label_swaps
   m[3] = width
   ne > 0 && ne <= 32*n && width >= 2 && width <= n / 2
 
--> wassat_cycle_anneal(n, width, left, right, heads, occ, perm, m, deadline, stop, worker) (i64 i64 i32[] i32[] i32[] i32[] i32[] i64[] i64 i64[] i64) bool
+-> wassat_cycle_anneal(n, width, left, right, heads, occ, perm, m, deadline, stop, worker, project) (i64 i64 i32[] i32[] i32[] i32[] i32[] i64[] i64 i64[] i64 bool) bool
   adj = i32[occ.size]
   cost = i32[n]
   at = i32[n]
@@ -133,6 +136,10 @@ use label_swaps
       adj[t] = left[e] ^ right[e] ^ u
       t += 1
     u += 1
+  if worker == 0 && n >= 128 && wassat_hub_order(n,width,heads,adj,perm,cost,at,stop,deadline,m)
+    return true
+  if project && n >= 128 && wassat_cycle_color_refine(n,width,left,right,heads,adj,perm,cost,at,stop,deadline,m)
+    return true
   steps = 3000000*(1+worker) ## i64
   heat = (width*10 < n ? ~0.15 : ~0.25) * width ## f64
   colored = worker == 0 && width*10 >= n
@@ -157,10 +164,10 @@ use label_swaps
 
 # Each trajectory owns its permutation and counters. Only the winner
 # copies its labels, and the coordinator waits for every join before lift.
--> wassat_cycle_trajectory(n, width, left, right, heads, occ, perm, m, deadline, stop, worker)
+-> wassat_cycle_trajectory(n, width, left, right, heads, occ, perm, m, deadline, stop, worker, project)
   trial = i32[n]
   stats = i64[24]
-  if wassat_cycle_anneal(n,width,left,right,heads,occ,trial,stats,deadline,stop,worker)
+  if wassat_cycle_anneal(n,width,left,right,heads,occ,trial,stats,deadline,stop,worker,project)
     if wassat_stop_publish(stop,1) == 1
       i = 0
       while i < n
@@ -170,16 +177,135 @@ use label_swaps
       m[8] = stats[8]
   0
 
--> wassat_cycle_trajectories(n, width, left, right, heads, occ, perm, m, deadline)
+-> wassat_cycle_trajectories(n, width, left, right, heads, occ, perm, m, deadline, project)
   stop = i64[2]
   if System.cpu_count < 2 || wassat_sequential?
-    return wassat_cycle_anneal(n,width,left,right,heads,occ,perm,m,deadline,stop,0)
-  long = Thread.new -> wassat_cycle_trajectory(n,width,left,right,heads,occ,perm,m,deadline,stop,1)
-  wassat_cycle_trajectory(n,width,left,right,heads,occ,perm,m,deadline,stop,0)
+    return wassat_cycle_anneal(n,width,left,right,heads,occ,perm,m,deadline,stop,0,project)
+  long = Thread.new -> wassat_cycle_trajectory(n,width,left,right,heads,occ,perm,m,deadline,stop,1,false)
+  wassat_cycle_trajectory(n,width,left,right,heads,occ,perm,m,deadline,stop,0,project)
   z = long.join
   wassat_stop_status(stop) == 1
 
--> wassat_cycle_proposal(formula, n, deadline)
+# Every bit starts at a literal in a checked positive column. Propagate
+# only through original (-a,b) clauses. One pass in clause order can miss
+# implications but never invents one. Span endpoints do not enter the proof.
+-> wassat_cycle_gathered_bound(n,k,owner,cells,pairs,front,back,needed,proof,stop,deadline) (i64 i64 i32[] i32[] i32[] i64 i64 i8[] i64[] i64[] i64) i64
+  words = (n+63) / 64 ## i64
+  nv = owner.size-1 ## i64
+  support = i64[(nv+1)*words]
+  # Number each row's flags locally so one small table can serve every
+  # pair of rows. Reserve the first n slots for the primary variables.
+  slot = i32[nv+1]
+  counts = i32[n]
+  links = i32[pairs.size / 2]
+  arrows = i32[n]
+  groups = i32[n*n]
+  one = 1 ## i64
+  i = 0 ## i64
+  while i < n*n
+    v = cells[i] ## i64
+    return 0 if owner[v] != i / n + 1
+    col = i%n ## i64
+    slot[v] = col+1
+    support[v*words+col/64] = one << (col & 63)
+    i += 1
+  largest = n ## i64
+  v = 1
+  while v <= nv
+    return 0 if (v & 65535) == 0 && wassat_cycle_bound_poll(proof,stop,deadline) != 0
+    x = owner[v]-1 ## i64
+    if x >= 0 && slot[v] == 0
+      counts[x] += 1
+      slot[v] = n+counts[x]
+      largest = slot[v] if slot[v] > largest
+    v += 1
+  return 0 if largest > 32*n
+  i = 0
+  while i < front
+    return 0 if (i & 8191) == 0 && wassat_cycle_bound_poll(proof,stop,deadline) != 0
+    a = pairs[i] ## i64
+    b = pairs[i+1] ## i64
+    if owner[a] > 0 && owner[a] == owner[b]
+      x = owner[a]-1
+      links[i / 2] = arrows[x]
+      arrows[x] = i+1
+      w = 0 ## i64
+      while w < words
+        support[b*words+w] |= support[a*words+w]
+        w += 1
+      proof[14] += words; proof[15] += words
+    i += 2
+  i = back
+  while i < pairs.size
+    return 0 if (i & 8191) == 0 && wassat_cycle_bound_poll(proof,stop,deadline) != 0
+    x = owner[pairs[i]]-1
+    y = owner[pairs[i+1]]-1 ## i64
+    if x >= 0 && y >= 0
+      key = (x < y ? x*n+y : y*n+x) ## i64
+      if x == y || needed[key] != 0
+        links[i / 2] = groups[key]
+        groups[key] = i+1
+    i += 2
+
+  # (-a,-b) excludes all labels reaching b whenever a holds. Propagate
+  # those exclusions backwards over (-p,a) once per flag, instead of
+  # expanding the Cartesian product of the flags' label sets.
+  cover = i64[largest*words]
+  required = i64[n*words]
+  wassat_cycle_bound_close(n,k,words,required)
+  x = 0
+  while x < n
+    y = x
+    while y < n
+      if x == y || needed[x*n+y] != 0
+        return 0 if wassat_cycle_bound_poll(proof,stop,deadline) != 0
+        i = 0
+        while i < (n+counts[x])*words
+          cover[i] = 0
+          i += 1
+        i = groups[x*n+y]-1
+        while i >= 0
+          a = pairs[i]; b = pairs[i+1]
+          if owner[a] > owner[b]
+            tmp = a ## i64
+            a = b; b = tmp
+          base = (slot[a]-1)*words ## i64
+          w = 0
+          while w < words
+            cover[base+w] |= support[b*words+w]
+            w += 1
+          if x == y
+            base = (slot[b]-1)*words
+            w = 0
+            while w < words
+              cover[base+w] |= support[a*words+w]
+              w += 1
+          proof[14] += words
+          return 0 if proof[14] >= proof[23] && wassat_cycle_bound_poll(proof,stop,deadline) != 0
+          i = links[i / 2]-1
+        i = arrows[x]-1
+        while i >= 0
+          dst = (slot[pairs[i]]-1)*words ## i64
+          src = (slot[pairs[i+1]]-1)*words ## i64
+          w = 0
+          while w < words
+            cover[dst+w] |= cover[src+w]
+            w += 1
+          proof[14] += words
+          return 0 if proof[14] >= proof[23] && wassat_cycle_bound_poll(proof,stop,deadline) != 0
+          i = links[i / 2]-1
+        return 0 unless wassat_cycle_bound_complete(n,words,x==y,cover,required,proof,stop,deadline)
+        if x == y
+          proof[18] += 1
+        else
+          proof[19] += 1
+      y += 1
+    x += 1
+  return 0 if proof[18] != n || proof[19] != proof[5] || wassat_cycle_bound_poll(proof,stop,deadline) != 0
+  proof[0] = -1
+  -1
+
+-> wassat_cycle_proposal(formula, n, deadline, project = true, allow_bound = false)
   return nil if n < 4 || n > WASSAT_CYCLE_MAX_N
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -205,9 +331,26 @@ use label_swaps
   heads = i32[n+1]
   occ = i32[2*ne]
   wassat_cycle_graph(n,matrix,left,right,heads,occ,i32[n])
+  if allow_bound && env("WASSAT_CYCLIC_BOUND") != "0"
+    proof = i64[24]; stop = i64[4]; needed = i8[n*n]
+    candidate = 0
+    if env("WASSAT_CYCLIC_CLIQUE") != "0"
+      candidate = wassat_cycle_bound_clique(n,m[3],matrix,heads,needed,proof,stop,deadline)
+    if candidate == 0 && 2*(n-2*m[3])+1 < n
+      candidate = wassat_cycle_bound_ball(n,m[3],left,right,heads,occ,needed,proof,stop,deadline)
+    if candidate == 0 && env("WASSAT_CYCLIC_QUARTERS") != "0"
+      candidate = wassat_cycle_bound_quarters(n,m[3],left,right,heads,occ,needed,proof,stop,deadline)
+    if candidate == 1
+      words = (n+63)/64
+      extra = (8*words+4)*(nv+1)+4*nc+6*n*n+8*33*n*words+128*n
+      if scratch+extra <= wassat_cycle_memory_limit(env("TUNGSTEN_MEMORY_LIMIT"))/4
+        status = wassat_cycle_gathered_bound(n,m[3],owner,cells,pairs,m[4],m[5],needed,proof,stop,deadline)
+        if env("WASSAT_PROFILE") == "1"
+          wassat_prof_note("early.cyclic_bound status=[status] vertices=[proof[3]] capacity=[proof[4]] row_amos=[proof[18]] edges=[proof[19]] work=[proof[14]] stop=[proof[22]]")
+        return {"lane": "cyclic_bound", "meta": proof} if status == -1
   perm = i32[n]
   if wassat_cycle_order(n,ne,m[3],left,right,heads,matrix,perm,m,i64[8],i64[2],deadline) != 1
-    return nil unless wassat_cycle_trajectories(n,m[3],left,right,heads,occ,perm,m,deadline)
+    return nil unless wassat_cycle_trajectories(n,m[3],left,right,heads,occ,perm,m,deadline,project)
   # Rotate a symmetry-breaking row to the first column. Reconstruct flags
   # by forward implication, then require every original clause to hold.
   shift = 0

@@ -21,9 +21,13 @@ class Formula:
         self.nv += 1
         return self.nv
 
-    def write(self, path, rng):
-        mapping = [0] + [v * rng.choice([-1, 1]) for v in rng.sample(range(1, self.nv + 1), self.nv)]
-        rng.shuffle(self.rows)
+    def write(self, path, rng, signed=True, ordered=False, keep_rows=False):
+        labels = range(1, self.nv + 1)
+        if not ordered:
+            labels = rng.sample(labels, self.nv)
+        mapping = [0] + [v * (rng.choice([-1, 1]) if signed else 1) for v in labels]
+        if not keep_rows:
+            rng.shuffle(self.rows)
         with path.open("w") as out:
             print("p cnf", self.nv, len(self.rows), file=out)
             for row in self.rows:
@@ -62,6 +66,67 @@ def tensor(rng, shape, zero=False):
     return f
 
 
+def union_circuit(width):
+    """Ask for every complement using a shared pool of pairwise unions."""
+    f = Formula()
+    words = [[f.var() for _ in range(width)] for _ in range(2 * width - 6)]
+
+    def equal(x, y):
+        if isinstance(y, bool):
+            return x if y else -x
+        t = f.var()
+        f.rows.extend([(t, x, y), (t, -x, -y), (-t, x, -y), (-t, -x, y)])
+        return t
+
+    def conjunction(bits):
+        t = f.var()
+        f.rows.extend((-t, x) for x in bits)
+        f.rows.append((t, *(-x for x in bits)))
+        return t
+
+    # Compare all pairs in descending order, guarded by equality of
+    # the higher bits. Each comparison has its own asserted output.
+    for left, right in combinations(words, 2):
+        flag = f.var()
+        f.rows.append((flag,))
+        prefix = []
+        for x, y in zip(reversed(left), reversed(right)):
+            f.rows.append((-flag, x, -y, *(-p for p in prefix)))
+            prefix = [conjunction([*prefix, equal(x, y)])]
+
+    def either(x, y):
+        if isinstance(x, bool):
+            return x or y
+        if isinstance(y, bool):
+            return y or x
+        t = f.var()
+        f.rows.extend([(-t, x, y), (t, -x), (t, -y)])
+        return t
+
+    def require(choices):
+        flag = f.var()
+        f.rows.extend([(flag,), (-flag, *choices)])
+
+    # Build all available pairs incrementally. Every internal word must
+    # have a definition, and every requested output must be reachable.
+    pool = []
+    pairs = []
+    for word in [[i == j for j in range(width)] for i in range(width)] + list(reversed(words)):
+        if not isinstance(word[0], bool):
+            require(conjunction([equal(x, y) for x, y in zip(word, pair)]) for pair in pairs)
+        pairs.extend([either(x, y) for x, y in zip(word, other)] for other in pool)
+        pool.append(word)
+    for missing in range(width):
+        choices = []
+        for pair in pairs:
+            if any(isinstance(x, bool) and x != (i != missing) for i, x in enumerate(pair)):
+                continue
+            choices.append(conjunction([x if i != missing else -x for i, x in enumerate(pair)
+                                        if not isinstance(x, bool)]))
+        require(choices)
+    return f
+
+
 def code(bits, value):
     return tuple(x if value & (1 << i) else -x for i, x in enumerate(bits))
 
@@ -95,6 +160,54 @@ def quasigroup(n):
     return f
 
 
+def latin_square(n):
+    f = Formula()
+    cells = {(i, j, k): f.var() for i, j, k in product(range(n), repeat=3)}
+    for i, j in product(range(n), repeat=2):
+        for row in ([cells[i, j, k] for k in range(n)],
+                    [cells[i, k, j] for k in range(n)],
+                    [cells[k, i, j] for k in range(n)]):
+            f.rows.append(row)
+            f.rows.extend((-x, -y) for x, y in combinations(row, 2))
+    return f
+
+
+def timetable():
+    """Two classes, each with two one-period courses over three days."""
+    f = Formula()
+    courses = range(4)
+    rooms = [[f.var() for _ in courses] for _ in courses]
+    teachers = [[f.var() for _ in range(3)] for _ in courses]
+    times = [[f.var() for _ in range(9)] for _ in courses]
+    for row in rooms + teachers + times:
+        f.rows.append(row)
+        f.rows.extend((-x, -y) for x, y in combinations(row, 2))
+
+    teaching = [[f.var() for _ in range(3)] for _ in range(3)]
+    for i in courses:
+        for d in range(3):
+            day, p, q = f.var(), f.var(), f.var()
+            a, b, c = times[i][3*d:3*d+3]
+            f.rows.extend([(-day, a, b, c), (-a, day), (-b, day), (-c, day),
+                           (-a, b, -c), (-day, -a, p), (-day, -p, q), (-day, -b, q),
+                           (-day, -p, -b), (-day, -q, -c)])
+            f.rows.extend((-day, -t, teaching[k][d]) for k, t in enumerate(teachers[i]))
+    for slot in range(9):
+        for room in courses:
+            flags = [f.var() for _ in courses]
+            f.rows.extend((-rooms[i][room], -times[i][slot], flags[i]) for i in courses)
+            f.rows.extend((-x, -y) for x, y in combinations(flags, 2))
+        for i in (0, 2):
+            busy = f.var()
+            x, y = times[i][slot], times[i+1][slot]
+            f.rows.extend([(-x, busy), (-y, busy), (-x, -y)])
+        for i, j in combinations(courses, 2):
+            for k in range(3):
+                f.rows.append((-teaching[k][slot//3], -teachers[i][k], -teachers[j][k],
+                               -times[i][slot], -times[j][slot]))
+    return f
+
+
 def golfers():
     f = Formula()
     players = range(9)
@@ -123,13 +236,230 @@ def golfers():
     return f
 
 
+def split_product(width, target):
+    """Schoolbook multiplication with two independently computed halves."""
+    f = Formula()
+    x, y = ([f.var() for _ in range(width)] for _ in range(2))
+    f.rows.extend([(x[0],), (y[0],), x[1:], y[1:]])
+    zero = f.var()
+    f.rows.append((-x[0], -zero))
+
+    def gate(inputs, function):
+        v = f.var()
+        for bits in product((0, 1), repeat=len(inputs)):
+            row = [(-x if b else x) for x, b in zip(inputs, bits)]
+            f.rows.append(row + [v if function(sum(bits)) else -v])
+        return v
+
+    def add(a, b, carry):
+        result = []
+        for u, v in zip(a, b):
+            inputs = [w for w in (u, v, carry) if w is not None]
+            if len(inputs) < 2:
+                result.append(inputs[0] if inputs else None)
+                carry = None
+            else:
+                result.append(gate(inputs, lambda n: n % 2))
+                carry = gate(inputs, lambda n: n >= 2)
+        return result
+
+    def multiply(half):
+        size = len(half) + width
+        acc = [None] * size
+        for i, bit in enumerate(half):
+            row = [gate((bit, other), lambda n: n == 2) for other in y]
+            acc = add(acc, [None] * i + row + [None] * (size-i-width), None)
+        return acc
+
+    k = width // 2
+    low = [gate((v, zero), lambda n: n % 2) for v in multiply(x[:k])]
+    high = [gate((v,), bool) for v in multiply(x[k:])]
+    result = low[:k] + add(low[k:] + [zero] * k, high, zero)
+    for i, bit in enumerate(result):
+        f.rows.append((zero, bit if target >> i & 1 else -bit))
+    return f
+
+
+def word_sum(rng):
+    """Compare a sum of shifted characters against a free low character."""
+    f = Formula()
+    words = [[f.var() for _ in range(7)] for _ in range(7)]
+    f.rows.extend(words)
+    f.rows.append(sum(words, [])[:32])
+    zero = f.var()
+    f.rows.append((-zero,))
+
+    def xor(a, b):
+        v = f.var()
+        f.rows.extend([(a, b, -v), (-a, -b, -v), (a, -b, v), (-a, b, v)])
+        return v
+
+    shifts = [1, 5, 10, 15, 21, 26]
+    offset = (83 - sum(rng.randrange(64, 128) << shift for shift in shifts)) % (1 << 32)
+    total = [-zero if offset >> i & 1 else zero for i in range(32)]
+    for word, shift in zip(words[1:], shifts):
+        carry = zero
+        for i in range(shift, 32):
+            a = total[i]
+            b = word[i-shift] if i-shift < 7 else zero
+            total[i] = xor(xor(a, b), carry)
+            out = f.var()
+            for u, v in combinations((a, b, carry), 2):
+                f.rows.extend([(-u, -v, out), (u, v, -out)])
+            carry = out
+
+    for i, value in enumerate(total):
+        bit = xor(value, zero)
+        if i < 7:
+            f.rows.extend([(-bit, words[0][i]), (bit, -words[0][i])])
+        else:
+            f.rows.append((-bit,))
+    return f
+
+
+def layered_triples(n):
+    """Require every unordered label triple on concentric square layers."""
+    f = Formula()
+    labels = []
+
+    def new_label():
+        label = [f.var() for _ in range(n-1)]
+        labels.append(label)
+        return label
+
+    grid = [[new_label() for _ in range(n)] for _ in range(n)]
+    cells = []
+    for d in range((n+1)//2):
+        side = range(d, n-d)
+        rows = {i: new_label() for i in side}
+        cols = {i: new_label() for i in side}
+        cells.extend((rows[i], cols[j], grid[i][j]) for i in side for j in side)
+    cover = {}
+    for values in product(range(n), repeat=3):
+        choices = cover.setdefault(tuple(sorted(values)), [])
+        for cell in cells:
+            mismatch = [v if i >= x else -v for x, label in zip(values, cell)
+                        for i, v in enumerate(label)]
+            gate, hit, error = f.var(), f.var(), f.var()
+            choices.append(hit)
+            f.rows.extend((-x, gate) for x in mismatch)
+            f.rows.append(mismatch + [-gate])
+            f.rows.extend([(-error, gate, -hit), (hit, -gate, -error),
+                           (error, -gate, -hit), (hit, error, gate), (-error,)])
+    for label in labels:
+        f.rows.extend((x, -y) for x, y in zip(label, label[1:]))
+    f.rows.extend(cover.values())
+    return f
+
+
+def fault_schedule(rng, n, radius):
+    """Unroll a ring with two bursts of alarms and clipped observation windows."""
+    f = Formula()
+    events = []
+    for source in rng.sample(range(n), 2):
+        receivers = [source, (source-1) % n, (source+1) % n]
+        for event in (2, 3):
+            rng.shuffle(receivers)
+            events.extend((i, event) for i in receivers)
+
+    def exactly_one(row):
+        f.rows.append(row)
+        f.rows.extend((-x, -y) for x, y in combinations(row, 2))
+
+    def states():
+        result = [[f.var() for _ in range(6)] for _ in range(n)]
+        for row in result:
+            exactly_one(row)
+        return result
+
+    before = states()
+    f.rows.extend((row[0],) for row in before)
+    steps = []
+    for _ in range(2*len(events)+1):
+        action = [[f.var() for _ in range(4)] for _ in range(n)]
+        steps.append(action)
+        arcs = [[] for _ in range(n)]
+        for i, (fault, silent, alarm, reset) in enumerate(action):
+            arcs[i].extend([(fault, 0, 4), (silent, 5, 3)])
+            for event, transitions in [(alarm, [(4, 2), (1, 5)]), (reset, [(2, 0), (3, 0)])]:
+                support = []
+                for src, dst in transitions:
+                    x = f.var()
+                    support.append(x)
+                    arcs[i].append((x, src, dst))
+                    f.rows.append((-x, event))
+                f.rows.append([-event] + support)
+            for j in [(i-1) % n, (i+1) % n]:
+                support = []
+                for src, dst in [(0, 1), (5, 1), (2, 2), (3, 3)]:
+                    x = f.var()
+                    support.append(x)
+                    arcs[j].append((x, src, dst))
+                    f.rows.append((-x, fault))
+                f.rows.append([-fault] + support)
+        after = states()
+        for i, moves in enumerate(arcs):
+            for x, src, dst in moves:
+                f.rows.extend([(-x, before[i][src]), (-x, after[i][dst])])
+            for s in range(6):
+                f.rows.append([before[i][s], -after[i][s]] + [x for x, _, dst in moves if dst == s])
+        before = after
+
+    windows = list(enumerate(events))
+    rng.shuffle(windows)
+    for slot, (component, kind) in windows:
+        previous = None
+        for j in range(max(0, slot-radius), min(len(events), slot+radius+1)):
+            prefix, selector = f.var(), f.var()
+            f.rows.extend([(-selector, steps[2*j+1][component][kind]), (-selector, prefix)])
+            if previous:
+                f.rows.extend([(-previous, prefix), (-previous, -selector), (-prefix, previous, selector)])
+            else:
+                f.rows.append((-prefix, selector))
+            previous = prefix
+        f.rows.append((previous,))
+    return f
+
+
+def channels(rng, width, blocks):
+    """Linked cliques of domains, each admitting a random permutation."""
+    f = Formula()
+    groups = []
+    for _ in range(blocks):
+        group = [[f.var() for _ in range(width)] for _ in range(width)]
+        groups.append(group)
+        f.rows.extend(group)
+        for a, b in combinations(group, 2):
+            f.rows.extend((-x, -y) for x, y in zip(a, b))
+    planted = {row[i] for group in groups
+               for row, i in zip(group, rng.sample(range(width), width))}
+    for a, b in zip(groups, groups[1:]):
+        for x, y in zip(a, b):
+            for v, w in zip(x, y):
+                if v not in planted or w not in planted:
+                    f.rows.append((-v, -w))
+    f.rows.extend([f.rows[-1], (-next(v for v in groups[0][0] if v not in planted),)])
+    return f
+
+
 def main():
     solver = os.getenv("WASSAT", str(Path(__file__).resolve().parents[1] / "bin/wassat"))
     rng = random.Random(int(os.getenv("SEED", "1")))
     cases = [("tensor_rank", tensor(rng, shape)) for shape in
              [(2, 2, 2), (2, 3, 4), (3, 4, 2), (4, 4, 4)]]
     cases.extend([("tensor_rank", tensor(rng, (2, 2, 3), zero=True)),
-                  ("quasigroup", quasigroup(5)), ("social_golfer", golfers())])
+                  ("quasigroup", quasigroup(5)), ("social_golfer", golfers()),
+                  ("union_circuit", union_circuit(6)), ("union_circuit", union_circuit(7)),
+                  ("triple_cover", latin_square(4)), ("triple_cover", latin_square(9)),
+                  ("course_blocks", timetable()),
+                  ("split_product", split_product(8, 89 * 113)),
+                  ("split_product", split_product(10, 373 * 643)),
+                  ("word_sum", word_sum(rng))])
+    cases.extend(("fault_schedule", fault_schedule(rng, n, radius))
+                 for n, radius in [(3, 0), (4, 1), (6, 3)])
+    cases.extend(("layered_triples", layered_triples(n)) for n in (3, 5))
+    cases.extend(("channel_cover", channels(rng, width, blocks))
+                 for width, blocks in [(3, 4), (5, 16), (8, 10)])
     counts = Counter()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "case.cnf"
@@ -140,8 +470,14 @@ def main():
                     # Preserve the recognizable circuit and add an inconsistent residual.
                     x, y = formula.var(), formula.var()
                     formula.rows.extend(product((x, -x), (y, -y)))
-                formula.write(path, rng)
-                run = subprocess.run([solver, path, "--fast"], capture_output=True, text=True, timeout=10)
+                # Preserve gate or time-slice numbers while permuting
+                # every clause and its literals independently.
+                ordered = lane in ("split_product", "word_sum", "fault_schedule")
+                keep_rows = lane == "layered_triples"
+                formula.write(path, rng, signed=lane not in ("course_blocks", "channel_cover") and not ordered and not keep_rows,
+                              ordered=ordered, keep_rows=keep_rows)
+                env = dict(os.environ, WASSAT_CHANNEL_MS="2000") if lane == "channel_cover" else None
+                run = subprocess.run([solver, path, "--fast"], env=env, capture_output=True, text=True, timeout=10)
                 status, model, error = competition_output(run.stdout)
                 actual = lane_of(run.stdout)
                 expected = ("unsat", 20) if conflict else ("sat", 10)

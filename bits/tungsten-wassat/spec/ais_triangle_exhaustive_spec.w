@@ -35,6 +35,8 @@ describe "Wassat AIS triangle bound exhaustive oracle" ->
       clique_meta = i64[6]
       clique_bound = wassat_ais_clique_bound(adj, 5, clique_meta)
       expect(clique_bound <= minimum).to eq(true)
+      edge_bound = wassat_ais_edge_bound(adj, 5, clique_meta)
+      expect(edge_bound <= minimum).to eq(true)
       mask += 1
 
 spec_summary

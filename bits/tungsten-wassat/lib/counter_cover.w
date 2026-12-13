@@ -10,7 +10,8 @@ use counter_cover/search
 # replay ms, 16 checked original clauses, 17 model found, 18 total run ms,
 # 20 swaps, 21 best uncovered rows, 22 starts, 23 incidence work, 24 next poll,
 # 25 arm elapsed ms, 26 published model, 27 actual row-term visits,
-# 28 changed-item incidence visits. Cell 23 is a conservative work charge.
+# 28 changed-item incidence visits, 29 strengthened XORs, 30 projected
+# rows. Cell 23 is a conservative work charge.
 # All arrays are fixed and reused.
 -> wassat_counter_cover_plan(formula, workers, cdcl, sls, pre, extra)
   mode = env("WASSAT_COUNTER_COVER")
@@ -29,8 +30,13 @@ use counter_cover/search
       binary += 1 if n == 2; ternary += 1 if n == 3
       quad += 1 if n == 4; wide += 1 if n >= 5
       i += 1
-    return nil if binary < 4 || ternary < 16 || quad < 16 || wide == 0
-  scratch = 268435456 + 64 * (nv + 1) + 64 * nc + 16 * nl
+    return nil if binary < 4 || ternary < 16 || quad < 16
+    # A sample can miss every covering clause in a shuffled network.
+    # Use the already cached maximum before ruling it out.
+    if wide == 0
+      cfg = formula["config"]
+      return nil if cfg == nil || cfg.max_clause_size < 5
+  scratch = 268435456 + 192 * (nv + 1) + 64 * nc + 16 * nl
   return nil unless wassat_race_memory_fits?(formula, cdcl, sls, pre, extra + scratch)
   {"counter_cover": true, "meta": i64[64], "scratch": scratch}
 
@@ -51,4 +57,4 @@ use counter_cover/search
   0
 
 -> wassat_counter_cover_profile(m, label = "race.counter_cover")
-  wassat_prof_note("[label] result=[m[17]] published=[m[26]] ms=[m[25]] inputs=[m[5]] rows=[m[11]] target=[m[10]] aliases=[m[4]] xors=[m[6]] adders=[m[8]] decode_work=[m[3]] swaps=[m[20]] best_uncovered=[m[21]] starts=[m[22]] incidence_work=[m[23]] term_visits=[m[27]] item_visits=[m[28]] original_clauses=[m[16]] decode_ms=[m[13]] search_ms=[m[14]] replay_ms=[m[15]] stop=[m[0]] polls=[m[1]]")
+  wassat_prof_note("[label] result=[m[17]] published=[m[26]] ms=[m[25]] inputs=[m[5]] rows=[m[11]] target=[m[10]] aliases=[m[4]] xors=[m[6]] shortened=[m[29]] projected=[m[30]] adders=[m[8]] decode_work=[m[3]] swaps=[m[20]] best_uncovered=[m[21]] starts=[m[22]] incidence_work=[m[23]] term_visits=[m[27]] item_visits=[m[28]] original_clauses=[m[16]] decode_ms=[m[13]] search_ms=[m[14]] replay_ms=[m[15]] stop=[m[0]] polls=[m[1]]")

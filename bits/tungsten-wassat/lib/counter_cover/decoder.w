@@ -51,6 +51,38 @@ use ../atomic_stop
   h = wassat_counter_cover_slot(a, b, c, d, keys, slots, m)
   h >= 0 && slots[h] != 0 ? 1 : 0
 
+# A clause with one literal removed implies the original truth-table
+# row. The stronger restriction still applies during model replay.
+-> wassat_counter_cover_shorter(a,b,c,d,keys,slots,m) (i64 i64 i64 i64 i64[] i64[] i64[]) bool
+  return true if wassat_counter_cover_has(0,b,c,d,keys,slots,m) == 1
+  return true if wassat_counter_cover_has(a,0,c,d,keys,slots,m) == 1
+  return true if wassat_counter_cover_has(a,b,0,d,keys,slots,m) == 1
+  d != 0 && wassat_counter_cover_has(a,b,c,0,keys,slots,m) == 1
+
+# Every adder maps all zero inputs to zero outputs. A positive clause
+# on those outputs therefore needs at least one selected input in the
+# union of their cones. Walk the adders backwards in topological order
+# and project the clause to one (weaker) covering row.
+-> wassat_counter_cover_project(ops,ns,seen,stamp,inputs,ninputs,rv,start,m,stop) (i64[] i64 i64[] i64 i64[] i64 i64[] i64 i64[] i64[]) i64
+  i = ns
+  while i > 0
+    i -= 1
+    return -1 if (i & 255) == 0 && wassat_counter_cover_poll(m,stop) != 0
+    m[3] += 1
+    base = 6*i
+    if seen[ops[base+4].abs] == stamp || seen[ops[base+5].abs] == stamp
+      j = 1
+      while j <= ops[base]
+        seen[ops[base+j].abs] = stamp
+        j += 1
+  i = 0
+  while i < ninputs
+    if seen[inputs[i].abs] == stamp
+      rv[start] = i
+      start += 1
+    i += 1
+  start
+
 -> wassat_counter_cover_keys(lits, offs, lens, nc, parent, keys, widths, slots, m, stop) (i64[] i64[] i64[] i64 i64[] i64[] i64[] i64[] i64[] i64[]) i64
   h = 0
   while h < slots.size
@@ -155,7 +187,7 @@ use ../atomic_stop
   while v <= nv
     if pol[v] != 0
       inputs[ninputs] = pol[v] * v; ninputs += 1; index[v] = ninputs
-      token[v] = pol[v]; defined[v] = 1
+      token[v] = pol[v]; defined[v] = pol[v]
     v += 1
   m[5] = ninputs
   return nil if ninputs < 5
@@ -180,20 +212,28 @@ use ../atomic_stop
       mask = 0; j = 0
       while j < n
         mask += signs[j] << j; j += 1
-      if mask <= 1
-        good = true; pat = 0
+      # Try the second sign pattern of the same parity if the
+      # canonical one was shortened. Never install an XOR twice.
+      if mask <= 3
+        sign = (mask ^ (mask >> 1)) & 1
+        good = true; pat = 0; shortened = false
         while pat < (1 << n) && good
           parity = (pat ^ (pat >> 1) ^ (pat >> 2) ^ (pat >> 3)) & 1
-          if parity == mask
+          if parity == sign
             a = (pat & 1) != 0 ? 0 - xs[0] : xs[0]
             b = (pat & 2) != 0 ? 0 - xs[1] : xs[1]
             c = (pat & 4) != 0 ? 0 - xs[2] : xs[2]
             d = n == 4 ? xs[3] : 0
             d = 0 - d if (pat & 8) != 0
-            good = false if wassat_counter_cover_has(a, b, c, d, keys, slots, m) == 0
+            if wassat_counter_cover_has(a, b, c, d, keys, slots, m) == 0
+              good = !shortened && wassat_counter_cover_shorter(a,b,c,d,keys,slots,m)
+              shortened = true
+            elsif pat < mask
+              good = false
           pat += 1
         if good
-          xor[6 * nx] = n; xor[6 * nx + 1] = 1 - mask; j = 0
+          m[29] += 1 if shortened
+          xor[6 * nx] = n; xor[6 * nx + 1] = 1 - sign; j = 0
           while j < n
             xor[6 * nx + 2 + j] = xs[j]; j += 1
           nx += 1
@@ -259,7 +299,8 @@ use ../atomic_stop
               token[wassat_counter_cover_abs(ins[j])] = 0; j += 1
             token[wassat_counter_cover_abs(sum)] = sum < 0 ? 0 - weight : weight
             token[wassat_counter_cover_abs(carry)] = carry < 0 ? 0 - 2 * weight : 2 * weight
-            defined[wassat_counter_cover_abs(sum)] = 1; defined[wassat_counter_cover_abs(carry)] = 1
+            defined[wassat_counter_cover_abs(sum)] = sum > 0 ? 1 : -1
+            defined[wassat_counter_cover_abs(carry)] = carry > 0 ? 1 : -1
             steps[6 * ns] = count; steps[6 * ns + 1] = a; steps[6 * ns + 2] = b; steps[6 * ns + 3] = c
             steps[6 * ns + 4] = sum; steps[6 * ns + 5] = carry; ns += 1
       qi += 1
@@ -274,15 +315,28 @@ use ../atomic_stop
     v += 1
   m[9] = remaining; m[10] = target
   return nil if target < 1 || target > ninputs
-  row_offs = i64[nc + 1]; rv = i64[nl]; seen = i64[nv + 1]; nr = 0; terms = 0; ci = 0
+  # Project at most eight internal clauses. The extra rows are only
+  # search guidance. The complete original input remains authoritative.
+  row_offs = i64[nc + 1]; rv = i64[nl+8*ninputs]; seen = i64[nv + 1]; nr = 0; terms = 0; ci = 0
   while ci < nc
     return nil if (ci & 255) == 0 && wassat_counter_cover_poll(m, stop) != 0
-    j = 0; good = true
+    j = 0; good = true; internal = false
     while j < lens[ci] && good
       x = wassat_counter_cover_root(lits[offs[ci] + j], parent); v = wassat_counter_cover_abs(x)
-      good = false if pol[v] == 0 || (x > 0) != (pol[v] > 0)
+      good = false if defined[v] == 0 || (x > 0) != (defined[v] > 0)
+      internal = true if pol[v] == 0
       j += 1
-    if good
+    if good && internal && lens[ci] > 1 && m[30] < 8
+      j = 0
+      while j < lens[ci]
+        x = wassat_counter_cover_root(lits[offs[ci]+j],parent)
+        seen[x.abs] = ci+1
+        j += 1
+      end_at = wassat_counter_cover_project(steps,ns,seen,ci+1,inputs,ninputs,rv,terms,m,stop)
+      return nil if end_at < 0
+      if end_at > terms
+        row_offs[nr] = terms; terms = end_at; nr += 1; m[30] += 1
+    elsif good && !internal
       row_offs[nr] = terms; j = 0
       while j < lens[ci]
         x = wassat_counter_cover_root(lits[offs[ci] + j], parent); v = wassat_counter_cover_abs(x)

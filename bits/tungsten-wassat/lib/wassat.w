@@ -26,6 +26,10 @@ use atomic_stop
 use solver
 use local_core
 use multiplier
+use split_product
+use word_sum
+use word_columns
+use layered_triples
 use circuit_miters
 use crypto_circuits
 use circuit
@@ -42,6 +46,7 @@ use cyclic_proposal
 use sgi
 use schooltt
 use guarded_schedule
+use fault_schedule
 use symmetry_fix
 use block_csp
 use compact_domains
@@ -49,19 +54,29 @@ use arithmetic_coloring
 use ramsey_lex
 use gate_closure
 use gate_miter
+use square_residue
+use signed_product
+use word_reach
 use output_miter
 use bva
 use parity_sum
 use threshold_cover
 use relay_count
 use ramsey_bound
+use ramsey_regular
 use windmill
+use windmill_sequence
 use partition_circuit
 use affine_circuit
 use pair_affine
 use tensor_rank
+use tensor_bound
+use even_cover
 use quasigroup
 use social_golfer
+use union_circuit
+use course_blocks
+use triple_cover
 use specialists
 use mdp
 use automata_sync
@@ -98,6 +113,7 @@ use structural_pruning
 use byte_relations
 use resource_capacity
 use portfolio
+use channel_cover
 use reconfiguration_cut
 use capacity_drat
 use quota_cover
@@ -638,6 +654,55 @@ use cover_split
       wassat_status(quiet, "c conflicts: 0, decisions: 0")
       print(certificate) if drat_final == "-"
       exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 4 && config.units == 0 && env("WASSAT_EVEN_COVER") != "0"
+    ec = i64[6]
+    if wassat_even_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],ec,clock_ms()+5000)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (exhaustive even cover)")
+      wassat_status(quiet, "c lane: even_cover")
+      wassat_status(quiet, "c even_cover vertices=[ec[0]] bound=[ec[1]] leaves=[ec[2]] nodes=[ec[3]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 4 && config.units == 0 && env("WASSAT_TENSOR_BOUND") != "0"
+    tb = i64[6]
+    if wassat_tensor_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],tb)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (verified tensor rank bound)")
+      wassat_status(quiet, "c lane: tensor_bound")
+      wassat_status(quiet, "c tensor_bound shape=[tb[0]]x[tb[1]]x[tb[2]] terms=[tb[3]] rank=[tb[4]] axis=[tb[5]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size <= 4 && env("WASSAT_SQUARE_RESIDUE") != "0"
+    square = i64[3]
+    if wassat_square_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],square)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (verified square nonresidue)")
+      wassat_status(quiet, "c lane: square_residue")
+      wassat_status(quiet, "c square_residue width=[square[0]] prime=[square[1]] target=[square[2]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 3 && env("WASSAT_SIGNED_PRODUCT") != "0"
+    sm = i64[3]
+    signed = wassat_signed_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],sm)
+    wassat_prof_note("signed_product width=[sm[0]] gates=[sm[1]] reductions=[sm[2]]") if tprof != 0
+    if signed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (verified signed multiplication)")
+      wassat_status(quiet, "c lane: signed_product")
+      wassat_status(quiet, "c signed_product width=[sm[0]] gates=[sm[1]] reductions=[sm[2]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 3 && config.units >= 12 && config.units <= 96 && config.units%4 == 0 && env("WASSAT_WORD_CLOSURE") != "0"
+    reach = i64[14]
+    blocked = wassat_reach_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],config.units,reach,clock_ms()+30000)
+    wassat_prof_note("word_closure required=[reach[1]] nodes=[reach[2]] terms=[reach[3]] starts=[reach[6]] reached=[reach[7]] queries=[reach[9]]") if tprof != 0
+    if blocked
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (verified word closure)")
+      wassat_status(quiet, "c lane: word_closure")
+      wassat_status(quiet, "c word_closure required=[reach[1]] starts=[reach[6]] reached=[reach[7]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
   if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && wrat_final == nil && drat_final != "-" && env("WASSAT_GATE_MITER") != "0"
     certificate = wassat_om_refute(formula, drat_out != nil)
     if certificate != nil
@@ -798,11 +863,35 @@ use cover_split
 
   cycle_width = config.max_clause_size
   try_cycle = cycle_width >= 32 && cycle_width <= WASSAT_CYCLE_MAX_N && formula["nvars"] >= cycle_width*cycle_width && env("WASSAT_CYCLIC_WALK") != "0"
-  if !flat32_raw || try_cycle
+  try_order = (
+    (cycle_width == 5 || (cycle_width >= 15 && cycle_width <= 61 && cycle_width%2 == 1) ||
+     (cycle_width >= 63 && cycle_width <= 161 && cycle_width%6 == 3)) &&
+    options["conflicts"] == 0 && env("WASSAT_WINDMILL_ORDER") != "0" &&
+    env("WASSAT_WINDMILL") != "0" && env("WASSAT_WINDMILL_DUMP") == nil
+  )
+  if !flat32_raw || try_cycle || try_order
     early = nil
-    if try_cycle
-      early = wassat_cycle_proposal(formula, cycle_width, clock_ms() + 1400)
+    if !flat32_raw && options["conflicts"] == 0 && cycle_width <= 32 && env("WASSAT_CHANNEL_MS") != nil && env("WASSAT_CHANNEL_MS") != "0"
+      budget = wassat_decimal_in_range("WASSAT_CHANNEL_MS",env("WASSAT_CHANNEL_MS"),1,3600000)
+      early = wassat_channel_cover(formula,i64[32],i64[4],clock_ms()+budget)
+      tprof = wassat_prof("cli.channel_cover",tprof)
+    if try_order && early == nil
+      early = wassat_order_model(formula,cycle_width,clock_ms()+1550)
+      tprof = wassat_prof("cli.windmill_order", tprof)
+    if try_cycle && early == nil
+      check_bound = proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0
+      early = wassat_cycle_proposal(formula, cycle_width, clock_ms() + 1400, options["conflicts"] == 0, check_bound)
       tprof = wassat_prof("cli.cyclic_proposal", tprof)
+      if check_bound && early != nil && early["lane"] == "cyclic_bound"
+        bound = early["meta"]
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c mode: fast (clause-checked circular capacity)")
+        wassat_status(quiet, "c lane: cyclic_bound")
+        wassat_status(quiet, "c cyclic_bound radius=[bound[2]] vertices=[bound[3]] capacity=[bound[4]] rows=[bound[18]] edges=[bound[19]]")
+        if bound[2] == -2
+          wassat_status(quiet, "c cyclic_bound orders=[bound[6]]>[bound[9]] [bound[7]]>[bound[10]] [bound[8]]>[bound[11]]")
+        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+        exit(20)
     early = wassat_specialist_model(formula, config.max_clause_size, options["conflicts"] == 0) if early == nil && !flat32_raw
     tprof = wassat_prof("cli.specialist_model", tprof)
     if early != nil
@@ -811,16 +900,36 @@ use cover_split
       output.emit(early["model"])
       wassat_status(quiet, "c lane: [early["lane"]]")
       meta = early["meta"]
-      if early["lane"] == "guarded_schedule"
+      if early["lane"] == "channel_cover"
+        wassat_status(quiet, "c channel_cover domains=[meta[3]] components=[meta[28]] rows=[meta[29]] steps=[meta[30]]")
+      elsif early["lane"] == "guarded_schedule"
         wassat_status(quiet, "c guarded_schedule lessons=[meta[0]] options=[meta[1]] attempts=[meta[2]] steps=[meta[3]] repacks=[meta[4]]")
       elsif early["lane"] == "cyclic_proposal"
         wassat_status(quiet, "c cyclic_proposal vertices=[meta[1]] edges=[meta[2]] width=[meta[3]] steps=[meta[7]]")
+      elsif early["lane"] == "windmill_order"
+        wassat_status(quiet, "c windmill_order points=[meta[0]] steps=[meta[1]] odd=[meta[2]] nodes=[meta[3]]")
+      elsif early["lane"] == "split_product"
+        wassat_status(quiet, "c split_product widths=[meta[0]],[meta[1]] wires=[meta[2]]")
+      elsif early["lane"] == "word_sum"
+        wassat_status(quiet, "c word_sum words=[meta[0]] candidates=[meta[1]]")
+      elsif early["lane"] == "word_columns"
+        wassat_status(quiet, "c word_columns rounds=[meta[0]] nodes=[meta[1]]")
+      elsif early["lane"] == "layered_triples"
+        wassat_status(quiet, "c layered_triples labels=[meta[0]] placements=[meta[1]] nodes=[meta[2]]")
+      elsif early["lane"] == "fault_schedule"
+        wassat_status(quiet, "c fault_schedule components=[meta[0]] observations=[meta[1]] faults=[meta[2]]")
       elsif early["lane"] == "tensor_rank"
         wassat_status(quiet, "c tensor_rank shape=[meta[3]]x[meta[4]]x[meta[5]] terms=[meta[6]] budget=[meta[0]] bases=[meta[7]]")
       elsif early["lane"] == "quasigroup"
         wassat_status(quiet, "c quasigroup order=[meta[0]] period=[meta[1]] nodes=[meta[2]]")
       elsif early["lane"] == "social_golfer"
         wassat_status(quiet, "c social_golfer players=[meta[0]] size=[meta[1]] weeks=[meta[2]] nodes=[meta[4]]")
+      elsif early["lane"] == "union_circuit"
+        wassat_status(quiet, "c union_circuit width=[meta[0]] sets=[meta[1]]")
+      elsif early["lane"] == "triple_cover"
+        wassat_status(quiet, "c triple_cover rows=[meta[0]] trials=[meta[1]] moves=[meta[2]]")
+      elsif early["lane"] == "course_blocks"
+        wassat_status(quiet, "c course_blocks courses=[meta[0]] rooms=[meta[1]] periods=[meta[2]] days=[meta[3]] attempts=[meta[4]] classes=[meta[5]]")
       elsif early["lane"] == "pair_affine"
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Boolean pair-function affine model)")
         wassat_status(quiet, "c pair_affine blocks=[meta[1]] columns=[meta[2]] pairs=[meta[3]] rank=[meta[4]]")
@@ -1100,6 +1209,16 @@ use cover_split
       exit(20)
   # A recursively derived clique bound can refute a completely verified
   # two-color graph before spending time in bounded coloring search.
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 10 && config.units > 0 && env("WASSAT_RAMSEY_BOUND") != "0"
+    regular = i64[6]
+    regular[0] = clock_ms()+WASSAT_RAMSEY_GLUING_MS
+    if wassat_regular_decode(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],12,regular) && wassat_regular_obstruction(regular)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (regular graph neighborhoods)")
+      wassat_status(quiet, "c lane: ramsey_regular")
+      wassat_status(quiet, "c ramsey_regular counters=[regular[5]] neighborhoods=[regular[1]] degree_matches=[regular[3]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_RAMSEY_BOUND") != "0"
     bound_ms = WASSAT_RAMSEY_BOUND_MS
     # The complete clique check reads every literal. Allow time proportional
@@ -1412,6 +1531,22 @@ use cover_split
         wassat_status(quiet, "c lane: quota_cover")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(10)
+  # Grouped occupancy implications with long choice clauses can be
+  # cheaper to refute directly than to index for parity or congruence.
+  # Keep the race worker available if this shorter search runs out of time.
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size >= 32 && config.max_clause_size <= 65
+    front_resource = wassat_resource_plan(formula,0,0,0,0,0)
+    if front_resource != nil
+      rm = front_resource["meta"]; started = clock_ms()
+      rm[38] = wassat_resource_refute(formula,rm,i64[4],started+600)
+      rm[39] = clock_ms()-started
+      wassat_resource_profile(rm) if env("WASSAT_PROFILE") == "1"
+      if rm[38] == -1
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c mode: fast (clause-checked resource capacity)")
+        wassat_status(quiet, "c resource courses=[rm[7]] demand=[rm[8]] capacity=[rm[9]] checked_pairs=[rm[14]]")
+        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+        exit(20)
   # Parity-sum certificate (parity_sum.w): a connected set of the input's own
   # parity equations whose sum is 0 = 1. One pass over the clauses.
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"

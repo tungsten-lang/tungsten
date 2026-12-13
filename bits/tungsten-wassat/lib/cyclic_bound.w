@@ -12,7 +12,8 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
 # Reuse unused walk-counter slots: 0 certificate status,1 root,2 radius,
 # 3 vertices,4 positions,5 tree edges,14 work,15 support ORs,16 rectangle rows,
 # 17 coverage words,18 checked row AMOs,19 checked edges,20 bytes,21 time.
-# Radius -1 denotes a clique and positions then counts clique capacity.
+# Radius -1 denotes a clique. For -2, slots 6..8 and 9..11 give vertex
+# counts and capacities for the three circular orders of four classes.
 # 12/22 retain the common poll/stop contract;23 is the next work-based poll.
 -> wassat_cycle_bound_poll(m, stop, deadline) (i64[] i64[] i64) i64
   return m[22] if m[22] != 0
@@ -259,6 +260,42 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
   m[14] += rows * nonzero
   0
 
+# Every certified edge has the same forbidden offsets. Compute the
+# masks once, even when the proof uses the entire graph.
+-> wassat_cycle_bound_close(n,k,words,required) (i64 i64 i64 i64[]) i64
+  one = 1 ## i64
+  p = 0
+  while p < n
+    i = 1-k
+    while i < k
+      label = (p+n+i) % n
+      required[p*words+label / 64] |= one << (label & 63)
+      i += 1
+    p += 1
+  0
+
+# Both decoders must exclude every distinct pair within a row and
+# every pair closer than k on each edge used by the certificate.
+-> wassat_cycle_bound_complete(n,words,same,cover,required,m,stop,deadline) (i64 i64 bool i64[] i64[] i64[] i64[] i64) bool
+  one = 1 ## i64
+  full = -1 ## i64
+  last = ((n & 63) == 0 ? full : (one << (n & 63)) - 1) ## i64
+  p = 0
+  while p < n
+    w = 0
+    while w < words
+      mask = required[p*words+w] ## i64
+      if same
+        mask = w+1 == words ? last : full
+        mask &= full ^ (one << (p & 63)) if w == p / 64
+      return false if (mask & (full ^ cover[p*words+w])) != 0
+      w += 1
+    m[14] += words
+    m[17] += words
+    return false if m[14] >= m[23] && wassat_cycle_bound_poll(m,stop,deadline) != 0
+    p += 1
+  true
+
 # The caller has already checked n complete positive matrix columns. Row
 # AMOs then force a bijection by counting: n nonempty columns consume n rows,
 # each of capacity one. Consequently every row/column contains exactly one.
@@ -269,8 +306,9 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
   groups = i32[n * n]
   next_clause = i32[nc]
   cover = i64[n * words]
-  required = i64[words]
-  m[20] = 8 * (nv + 1) * words + 4 * n * n + 4 * nc + 8 * (n + 1) * words
+  required = i64[n*words]
+  wassat_cycle_bound_close(n,k,words,required)
+  m[20] = 8 * (nv + 1) * words + 4 * n * n + 4 * nc + 16 * n * words
   return 0 unless wassat_cycle_bound_support(n, nv, words, owner, heads, dest, support, m, stop, deadline) == 1
   # The implication builder's fill slab is dead scratch now. Cache nonzero
   # support words there: short intervals otherwise OR many zero words into
@@ -307,9 +345,6 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
             next_clause[ci] = groups[key]
             groups[key] = ci + 1
     ci += 1
-  one = 1 ## i64
-  full = -1 ## i64
-  last = ((n & 63) == 0 ? full : (one << (n & 63)) - 1) ## i64
   x = 0
   while x < n
     y = x
@@ -334,28 +369,7 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
           z = wassat_cycle_bound_rectangle(b, a, words, support, masks, cover, m) if x == y
           return 0 if m[14] >= m[23] && wassat_cycle_bound_poll(m, stop, deadline) != 0
           entry = next_clause[ci]
-        p = 0
-        while p < n
-          w = 0
-          while w < words
-            required[w] = w + 1 == words ? last : full
-            w += 1
-          if x == y
-            required[p / 64] = required[p / 64] & (full ^ (one << (p & 63)))
-          else
-            q = k
-            while q <= n - k
-              label = (p + q) % n
-              required[label / 64] = required[label / 64] & (full ^ (one << (label & 63)))
-              q += 1
-          w = 0
-          while w < words
-            return 0 if (required[w] & (full ^ cover[p * words + w])) != 0
-            w += 1
-          m[14] += words
-          m[17] += words
-          return 0 if m[14] >= m[23] && wassat_cycle_bound_poll(m, stop, deadline) != 0
-          p += 1
+        return 0 unless wassat_cycle_bound_complete(n,words,x==y,cover,required,m,stop,deadline)
         if x == y
           m[18] += 1
         else

@@ -63,6 +63,11 @@ use ../lib/wassat
       rows.push([-i]); i += 1
   if mode == "missing"
     rows.delete_at(2 * n)
+  if mode == "short" || mode == "wrong"
+    # Omit the negative literal of the smallest input from the
+    # first full adder's (-14,15,16,17) clause. The remaining
+    # positive wires require a choice among inputs 6, 7 and 8.
+    rows[2*n+2] = [16,15,mode == "short" ? 17 : -17]
   if mode == "contradiction"
     rows.push([1]); rows.push([-1])
   if mode == "rename"
@@ -110,6 +115,17 @@ describe "Cover choices behind binary counters" ->
 
   it "rejects incomplete gate definitions" ->
     expect(wassat_counter_cover_decode(counter_cover_test_formula(3, "missing"), i64[64], i64[2])).to eq(nil)
+
+  it "projects a strengthened sum clause to its inputs and checks the original restriction" ->
+    f = counter_cover_test_formula(2, "short")
+    m = i64[64]
+    model = wassat_counter_cover_run(f,m,i64[4])
+    expect(counter_cover_test_valid(f,model)).to eq(true)
+    expect([m[29],m[30],m[11],m[16]]).to eq([1,1,4,f["flat_ncl"]])
+    expect(model[6] > 0 || model[7] > 0 || model[8] > 0).to eq(true)
+
+  it "does not complete a missing XOR row from a clause with a different sign" ->
+    expect(wassat_counter_cover_decode(counter_cover_test_formula(2, "wrong"),i64[64],i64[4])).to eq(nil)
 
   it "replays additional assertions outside the decoded covering rows" ->
     expect(wassat_counter_cover_run(counter_cover_test_formula(3, "unreplayed"), i64[64], i64[2])).to eq(nil)

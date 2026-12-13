@@ -126,11 +126,17 @@ use cnf
 # safe: every retained assignment is entailed, and only a falsified original
 # clause can publish a refutation. Duplicate literals may hide a unit, never
 # invent one. Wide clauses participate here even though chains ignore them.
--> wassat_cover_propagate(lits, offs, lens, nc, values, passes, m, stop, deadline) (i64[] i64[] i64[] i64 i8[] i64 i64[] i64[] i64) i64
+# Values only accumulate within a sweep. Reuse the caller's index as a
+# compact list of unresolved clauses when it can hold the whole formula.
+-> wassat_cover_propagate(lits, offs, lens, nc, values, passes, pending, m, stop, deadline) (i64[] i64[] i64[] i64 i8[] i64 i32[] i64[] i64[] i64) i64
   pass = 0
+  compact = passes > 1 && nc <= pending.size
+  count = nc
   while pass < passes
-    changed = 0; ci = 0
-    while ci < nc
+    changed = 0; at = 0; kept = 0
+    while at < count
+      ci = compact && pass > 0 ? pending[at] : at
+      at += 1
       return 0 if wassat_cover_tick(m, stop, deadline) != 0
       m[5] += 1
       j = 0; unit = 0; unknown = 0; sat = 0
@@ -155,7 +161,10 @@ use cnf
           values[v] = unit < 0 ? -1 : 1
           m[7] += 1
           changed = 1
-      ci += 1
+        elsif compact
+          pending[kept] = ci
+          kept += 1
+    count = kept if compact
     return 0 if changed == 0
     pass += 1
   0
@@ -255,11 +264,11 @@ use cnf
       values[v] = value
       position[v] = 0
       j += 1
-    if wassat_cover_propagate(lits, offs, lens, nc, values, 1, m, stop, deadline) == -1
+    if wassat_cover_propagate(lits, offs, lens, nc, values, 1, index, m, stop, deadline) == -1
       m[0] = -1
       return -1
     round += 1
-  if wassat_cover_propagate(lits, offs, lens, nc, values, 32, m, stop, deadline) == -1
+  if wassat_cover_propagate(lits, offs, lens, nc, values, 32, index, m, stop, deadline) == -1
     m[0] = -1
     return -1
   0

@@ -177,8 +177,8 @@ graph's two color classes by degree-ordered breadth-first traversal and places
 them on opposite arcs. It tries at most eight roots, reuses fixed native
 buffers, and checks every graph edge before lifting and replaying every
 original CNF clause. An eligible fast-mode scout runs this construction in
-parallel; a miss ends the proposal without repeating the later search. Longer
-walks and checked capacity refutations keep their existing entry point. The
+parallel. A miss ends the proposal without repeating the later search. The
+early circular search can also check capacity bounds against the input. The
 early worker shares cancellation, respects memory admission, and is disabled
 for finite conflict budgets and proof requests. Profiling reports traversal
 visits, roots tried, edge checks, replay, allocations and join times.
@@ -568,9 +568,20 @@ results. The [SAT search sweep](docs/sc2026-search.md),
 [finite-domain reductions](docs/sc2026-reductions.md) and
 [timetable results](docs/sc2026-schedules.md) compare later
 releases on all 400 inputs. The
-[common-net and cover results](docs/sc2026-regrowth.md) and
-[circular labeling, tensor and design results](docs/sc2026-designs.md)
-compare search on the 84 former lookup targets.
+[common-net and cover results](docs/sc2026-regrowth.md),
+[circular labeling, tensor and design results](docs/sc2026-designs.md),
+[timetable, union circuit and exact cover results](docs/sc2026-blocks.md)
+and [crossing, coloring, circuit and fault results](docs/sc2026-crossings.md)
+compare search on the 84 former lookup targets. The
+[layered designs and word columns report](docs/sc2026-layers.md)
+records 75 of 84 at two seconds. [Grid exchanges and channel
+covers](docs/sc2026-exchanges.md) solved the other nine with longer
+budgets. All 84 models were checked against the original clauses.
+The [main-track coverage report](docs/sc2026-coverage.md) records
+305 of 400 scored in one two-second sweep, plus 25 independently
+checked UNSAT answers. Across builds and longer searches, 366 inputs
+have a result. The [per-input table](docs/sc2026-coverage.csv) includes
+the time limits, verification methods and 34 remaining cases.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many
@@ -580,11 +591,38 @@ temporarily forbids returning to a value just left, unless that move would
 set a new low for conflicts. Use `WASSAT_SPARSE_DOMAIN=0` to disable the
 worker or `WASSAT_BVA=1` to retain the original preprocessing density test.
 
+For a longer attempt on disjoint domains with binary exclusions, set
+`WASSAT_CHANNEL_MS` to a positive millisecond limit. The optional
+[channel cover search](docs/sc2026-exchanges.md#station-packing)
+solves connected components separately. It finds groups that must use
+every available channel, merges equivalent choices, and grows a partial
+cover before restoring the domains set aside. It checks every input
+clause and falls through on any miss.
+
 For coverage quotas encoded with aliases and sequential counters, fast
 mode tries a short search before indexing the formula for parity and gate
 closure. A timeout still permits the longer search alongside CDCL.
 `WASSAT_QUOTA_COVER=0` disables both attempts. Wassat checks every
 proposed assignment against the original clauses.
+
+For binary adder trees, `counter_cover` can recover additional cover
+rows when setting a group of inputs to zero would force a contradiction.
+It checks the assignments on the complete input. Set
+`WASSAT_COUNTER_COVER=0` to disable this search.
+
+Three fast-mode bounds also use the structure of cover problems.
+`WASSAT_AIS_CLIQUES=0` disables the clique incidence bound for vertex
+cover. `WASSAT_TENSOR_BOUND=0` disables the binary matrix rank bound
+for sums of products. `WASSAT_EVEN_COVER=0` disables exhaustive search
+for four-element sets with an even partition and a comparator counter.
+These paths leave proof production to the regular proof engines.
+
+For regular Ramsey graphs, the solver checks the degree counters and
+the complete families of forbidden cliques and independent sets. On
+12-regular graphs with 25 vertices, it enumerates the possible local
+graphs and tests if the remaining vertices can supply the missing
+degrees. `WASSAT_RAMSEY_BOUND=0` disables this and the earlier Ramsey
+bounds.
 
 On large, dense formulas dominated by binary clauses, `unit_phases`
 fixes the original units and tries each uniform polarity for free variables.
@@ -618,8 +656,18 @@ search. The lane checks a complete model against the CNF and falls through
 on any miss. The limits are 640 variables, 32 groups, 1.5 million clauses,
 five million search nodes per worker and a shared 1.5-second deadline.
 With eight or more groups, up to eight workers explore the original search,
-repairs of deep partial solutions and independent restarts. Repairs rebuild
-the exclusions after dropping choices. `--sequential` or
+repairs of deep partial solutions and independent restarts. One repair
+worker scores partial solutions by depth and remaining domain sizes,
+then favors choices that leave more options open. Repairs rebuild the
+exclusions after dropping choices.
+
+When every choice supplies one or two hits, an additional worker tries
+to pack the minimum number of choices. It can replace one blocked choice
+with two compatible ones. `WASSAT_GROUPED_MS` sets the shared time limit
+in milliseconds. Above the default of 1500, the tree searches keep their
+usual budget and those workers can spend the remaining time on separate
+exchange walks. [Longer grid runs](docs/sc2026-exchanges.md) use this
+option. `--sequential` or
 `WASSAT_GROUPED_REPAIR=0` keeps only the original search.
 `WASSAT_GROUPED_COVER=0` disables the whole lane.
 
@@ -636,19 +684,86 @@ Disable them with `WASSAT_COVER_WALK=0` or `WASSAT_PAIRED_WALK=0`.
 The circular labeling search reads both ordinary and compact DIMACS arrays.
 It reconstructs the distance graph from implications and exclusions, tries
 a bipartite ordering, then anneals permutations with the same swap kernel
-used for linear labels. For large separation requirements, one worker
-also colors the graph by saturation degree and places each color on a
-consecutive arc before refining the order.
+used for linear labels. For large separation requirements, workers can
+color high-degree neighborhoods or solve a smaller circular coloring
+problem and spread the colors over arcs. A relaxed placement can put
+several vertices in one position. Sorting the vertices restores a
+permutation before swap search. `WASSAT_CYCLIC_WALK=0` disables the lane.
+In unrestricted fast mode, `cyclic_bound` can prove that a clique, an
+even-distance neighborhood or a forced class of a four-coloring exceeds
+its available positions. Each proof checks the original row constraints
+and the required distance edges. Use `WASSAT_CYCLIC_BOUND=0` to skip
+these checks or `WASSAT_CYCLIC_QUARTERS=0` to skip the four-color test.
 
-Three more searches reconstruct variables from the clauses. Binary tensor
+`windmill_order` searches for allowable sequences by tracking the order
+of points through successive block reversals. For threefold symmetry,
+identifying two points also identifies their rotated images. The search
+undoes these identifications on backtracking. For sequences requiring
+intersections two rows apart, a second search joins forced chains into
+point trajectories. It discards trajectories that leave a chain with
+no compatible choice, then chooses a cover where no pair crosses twice.
+Set `WASSAT_WINDMILL_ORDER=0`
+to skip this search or `WASSAT_WINDMILL=0` to skip both windmill searches.
+
+`fault_schedule` infers a repeated network of six-state automata and
+extracts the observable events from selector windows. It searches for
+faults whose neighborhoods explain each alarm once, then propagates
+the schedule through the original constraints. `WASSAT_FAULT_SCHEDULE=0`
+disables it.
+
+For a split multiplier with numbered gates, `split_product` temporarily
+frees an intermediate word to recover the target from a change in the
+product. When the input bits have been reordered, it can also probe the
+two half-sum adders. Toggling one bit or a pair that generates a carry
+recovers the bit weights. The solver relaxes just the adder clauses,
+corrects the product and tries factors on the intact circuit. Disable multiplier
+searches with `WASSAT_MULTIPLIER=0`. For comparisons of 32-bit sums of
+characters, `word_sum` estimates each character's contribution by
+evaluating several inputs in parallel and matches two groups of three
+characters. `WASSAT_WORD_SUM=0` disables this search.
+
+Three more circuit checks run in unrestricted fast mode. `square_residue`
+reduces adder equations to a square congruence and proves the target
+is a nonresidue. `signed_product` checks a signed overflow comparison
+by verifying the product coefficients and the leading-bit test.
+`word_closure` extracts a set of required 12-bit words and checks
+whether any initial value can generate all of them under a relaxation
+of the transition rules. Each check has a separate disable switch,
+`WASSAT_SQUARE_RESIDUE=0`, `WASSAT_SIGNED_PRODUCT=0` and
+`WASSAT_WORD_CLOSURE=0`, respectively. The [coverage report](docs/sc2026-coverage.md)
+includes independent checks for the three arguments.
+
+For reduced SHA-1 circuits with a free input block, `word_columns`
+works backward from the running state to the message words. It solves
+the middle bit positions first, then handles the two ends together
+where rotations wrap around. Set `WASSAT_WORD_COLUMNS=0` to skip this
+search. All of these proposals require a satisfying assignment to the
+original clauses.
+
+For layered squares, `layered_triples` reads unary labels from the
+indicator gates. It tries permutations of labels on each axis and
+solves an exact cover for the cell labels shared across layers. The
+cover uses each unordered triple exactly once. Set
+`WASSAT_LAYERED_TRIPLES=0` to disable this search.
+
+Several searches reconstruct variables from the clauses. Binary tensor
 decomposition shares rank-one corrections across matrix slices. Quasigroup
 search fills the multiplication table in orbits under a cyclic permutation.
 Social golfer search rotates a single partition and relabels players to
-match two fixed rounds. Each search propagates the proposed choices and
-solves any remaining binary clauses. Only a model that passes full replay
-can answer SAT. A miss leaves the formula undecided. Disable individual
-searches with `WASSAT_TENSOR_RANK=0`, `WASSAT_QUASIGROUP=0` or
-`WASSAT_SOCIAL_GOLFER=0`.
+match two fixed rounds. Disable individual searches with
+`WASSAT_TENSOR_RANK=0`, `WASSAT_QUASIGROUP=0` or `WASSAT_SOCIAL_GOLFER=0`.
+
+Course scheduling recovers days, consecutive periods and shared resources
+from the timetable clauses. Union circuit synthesis builds all the sets
+with one missing input by recursively pairing smaller sets. For exact
+covers where each choice meets three requirements, a local search replaces
+conflicting triples until each row is covered once. Their switches are
+`WASSAT_COURSE_BLOCKS=0`, `WASSAT_UNION_CIRCUIT=0` and `WASSAT_TRIPLE_COVER=0`.
+
+These searches propagate their proposed choices and solve any remaining
+binary clauses. Later propagation passes can skip clauses already satisfied
+by fixed values. Only a model that passes replay against every original
+clause can answer SAT. A miss leaves the formula undecided.
 
 To fetch and verify the full SC2026 main track, run these commands from
 the repository root. The download is about 2.2 GB compressed. Keep the

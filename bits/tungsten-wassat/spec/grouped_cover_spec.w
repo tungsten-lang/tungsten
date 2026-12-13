@@ -39,6 +39,76 @@ describe "Grouped positive cover" ->
     wassat_grouped_place(3, 1, ban, live, path, 0, 1)
     expect(live[1]).to eq(5)
 
+  it "scores moves without consuming any of the parent's choices" ->
+    ban = i64[12]
+    wassat_grouped_ban(ban,4,2)
+    live = i64[4]
+    path = i64[3]
+    live[0] = 7
+    wassat_grouped_place(3,1,ban,live,path,0,0)
+    child = wassat_grouped_exclusions(3,1,ban,live,path,1,1)
+    expect(live[child]).to eq(4)
+    expect(live[1]).to eq(6)
+    wassat_grouped_place(3,1,ban,live,path,1,2)
+    expect(live[2]).to eq(2)
+
+  it "lets a shared choice finish a two-hit demand on the guided walk" ->
+    rows = i64[1]
+    rows[0] = 7
+    hit = i64[3]
+    hit[0] = 1
+    hit[1] = 1
+    hit[2] = 1
+    single = i64[3]
+    single[2] = 1
+    shortcut = i64[1]
+    shortcut[0] = 2
+    live = i64[3]
+    live[0] = 4
+    work = i64[7]
+    guide = wassat_grouped_guide
+    work[1] = 10
+    path = i64[2]
+    ok = wassat_grouped_visit(3,1,rows,hit,single,i64[1],shortcut,i64[12],i64[3],
+                              live,i64[128],path,work,i64[3],1,1,0,guide)
+    expect(ok).to eq(true)
+    expect(work[3]).to eq(1)
+    expect(path[0]).to eq(2)
+    live[0] = 1
+    ok = wassat_grouped_visit(3,1,rows,hit,single,i64[1],shortcut,i64[12],i64[3],
+                              live,i64[128],path,work,i64[3],1,1,0,guide)
+    expect(ok).to eq(false)
+
+  it "publishes only complete exchange covers and observes cancellation" ->
+    hit = i64[4]
+    single = i64[4]
+    order = i64[4]
+    i = 0
+    while i < 4
+      hit[i] = (1 << i) | (1 << ((i+1)%4))
+      order[i] = i
+      i += 1
+    ban = i64[20]
+    offsets = i32[21]
+    entries = i16[0]
+    stop = i64[3]
+    answer = i64[12]
+    wassat_exchange_search(4,15,4,hit,single,order,ban,offsets,entries,clock_ms()-1,1,stop,answer)
+    expect(wassat_stop_status(stop)).to eq(0)
+    wassat_exchange_search(4,15,4,hit,single,order,ban,offsets,entries,clock_ms()+1000,1,stop,answer)
+    expect(wassat_stop_status(stop)).to eq(1)
+    expect(answer[1]).to eq(4)
+    expect(answer[2]).to eq(5)
+    mask = 0
+    i = 0
+    while i < 4
+      mask |= 1 << answer[3+i]
+      i += 1
+    expect(mask).to eq(15)
+    answer[1] = 0
+    wassat_exchange_search(4,15,4,hit,single,order,ban,offsets,entries,clock_ms()+1000,1,stop,answer)
+    expect(answer[1]).to eq(0)
+
   it "recovers both types of demand and verifies the resulting sparse model" ->
     f = grouped_cover_fixture("-6 -4 -1 0\n")
     res = wassat_specialists_solve(f, {"status": 0})

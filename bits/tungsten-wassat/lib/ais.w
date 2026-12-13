@@ -165,6 +165,78 @@ WASSAT_AIS_MAX_EDGES = 1000000
   return 0 if meta[2] == 0
   (meta[1] + meta[2] - 1) / meta[2]
 
+# An extra edge can connect two cliques in the neighborhood of a
+# vertex. Try the common neighbors of an edge instead. When they form
+# a clique, both endpoints can be included and the edge belongs to
+# exactly this one maximal clique. Mark all its edges to avoid counting
+# it again. Missing any clique only weakens the resulting certificate.
+# The caller supplies a checked symmetric, loop-free adjacency matrix.
+-> wassat_ais_edge_bound(adj, n, meta, limit = 2000000) (i8[] i64 i64[] i64) i64
+  return 0 if n < 2 || n > WASSAT_AIS_MAX_GRAPH_VARS || adj.size < n*n || meta.size < 6
+  i = 0 ## i64
+  while i < 6
+    meta[i] = 0
+    i += 1
+  covered = i8[n*n]
+  members = i32[n]
+  degree = i32[n]
+  a = 0 ## i64
+  while a < n
+    b = a+1 ## i64
+    while b < n
+      if meta[3] >= limit
+        meta[4] = 1
+        return 0
+      meta[3] += 1
+      if adj[a*n+b] != 0 && covered[a*n+b] == 0
+        members[0] = a; members[1] = b
+        size = 2 ## i64
+        v = 0 ## i64
+        while v < n
+          if meta[3]+2 > limit
+            meta[4] = 1
+            return 0
+          meta[3] += 2
+          if adj[a*n+v] != 0 && adj[b*n+v] != 0
+            members[size] = v
+            size += 1
+          v += 1
+        complete = true
+        i = 2
+        while i < size && complete
+          j = 2 ## i64
+          while j < i
+            if meta[3] >= limit
+              meta[4] = 1
+              return 0
+            meta[3] += 1
+            if adj[members[i]*n+members[j]] == 0
+              complete = false
+              break
+            j += 1
+          i += 1
+        if complete
+          meta[0] += 1
+          meta[1] += size-1
+          i = 0
+          while i < size
+            u = members[i] ## i64
+            degree[u] += 1
+            meta[2] = degree[u] if degree[u] > meta[2]
+            j = 0
+            while j < i
+              v = members[j]
+              covered[u*n+v] = 1
+              covered[v*n+u] = 1
+              j += 1
+            i += 1
+        else
+          meta[5] += 1
+      b += 1
+    a += 1
+  return 0 if meta[2] == 0
+  (meta[1]+meta[2]-1)/meta[2]
+
 # Return status -1 only after reconstructing the exact counter and verifying
 # the clique-cover lower bound.  Status zero is a one-sided fall-through.
 -> wassat_ais_unsat(formula)
@@ -589,6 +661,12 @@ WASSAT_AIS_MAX_EDGES = 1000000
     lower = 0
     if env("WASSAT_AIS_CLIQUES") != "0"
       lower = wassat_ais_clique_bound(adj, ngraph, cm)
+      if lower <= kbound && cm[5] > 0 && cm[4] == 0
+        edge_meta = i64[6]
+        edge_lower = wassat_ais_edge_bound(adj, ngraph, edge_meta)
+        if edge_lower > lower
+          lower = edge_lower
+          cm = edge_meta
     if lower <= kbound && env("WASSAT_AIS_TRIANGLES") != "0"
       triangle_lower = wassat_ais_triangle_bound(adj, ngraph, tm)
       lower = triangle_lower if triangle_lower > lower

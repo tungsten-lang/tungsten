@@ -10,7 +10,7 @@ use resolution_cover
 # Extend a SAT proposal on the 64-bit clause layout. The binary solver
 # checks every clause after assigning residual and unused variables.
 # An inconsistent proposal says nothing about the original formula.
--> wassat_proposal_complete(formula, values, deadline)
+-> wassat_proposal_complete(formula, values, deadline, passes = 64)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   lits = formula["flat_lits"]
@@ -18,8 +18,10 @@ use resolution_cover
   lens = formula["flat_lens"]
   m = i64[20]
   stop = i64[2]
-  return nil if wassat_cover_propagate(lits,offs,lens,nc,values,64,m,stop,deadline) != 0
-  return nil if wassat_cover_binary_model(lits,offs,lens,nv,nc,values,i32[2*nv+2],m,stop,deadline) != 1
+  size = 2*nv+2
+  index = i32[nc > size ? nc : size]
+  return nil if wassat_cover_propagate(lits,offs,lens,nc,values,passes,index,m,stop,deadline) != 0
+  return nil if wassat_cover_binary_model(lits,offs,lens,nv,nc,values,index,m,stop,deadline) != 1
   model = i64[nv]
   v = 1
   while v <= nv

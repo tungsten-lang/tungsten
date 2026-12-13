@@ -1,0 +1,238 @@
+instanceid,instance,run,limit_sec,status,solve_sec,lane,verification,sequential
+166e1e5a9f63fcf94ddae8533fa2a090,mp1-squ_any_s09x07_c27_abix_UNS,even4-grid2,2,unsat,0.235428,even_cover,published UNSAT,0
+93983a1211a506a87907c7e2ffa4e818,shuffling-1-s1719683924-of-bench-sat04-310.used-as.sat04-467,even4-grid2,2,sat,0.521375,checked binary-counter cover scout,model replay,0
+3367ba4c01fe07b385980a14211f250e,shuffling-2-s158913847-of-bench-sat04-306.used-as.sat04-610,even4-grid2,2,sat,1.572179,"raw cdcl race, checked binary-counter cover model",model replay,0
+53e8a231196dfdf1baebfa2f29646f14,shuffling-2-s504782760-of-bench-sat04-312.used-as.sat04-604,even4-grid2,2,sat,0.482722,checked binary-counter cover scout,model replay,0
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,reg2-local2,2,unsat,0.068495,ramsey_regular,published UNSAT,0
+166e1e5a9f63fcf94ddae8533fa2a090,mp1-squ_any_s09x07_c27_abix_UNS,reg2-local2,2,unsat,0.246106,even_cover,published UNSAT,0
+2bbc3327d89b59591b89b5d5a486f037,001,reg2-retired2,2,sat,0.192546,word_columns,model replay,0
+81c36c1f55a6ee8e180f53f140ce05a3,01-integer-programming-20-30-40,reg2-retired2,2,sat,0.477127,affine_circuit,model replay,0
+147ae051ca727d5b2af87223b2299fbe,1x1x13_1x3x6_pair_0_0_0_2_2_1,reg2-retired2,2,sat,1.082854,"raw cdcl race, verified common-net model",model replay,0
+2563ea83d8508d635cc034d80014cd72,1x1x13_1x3x6_pair_2_1_1_4_2_0,reg2-retired2,2,sat,0.535066,"raw cdcl race, verified common-net model",model replay,0
+a4eec7a5fef59547129822f6b513d54c,1x1x13_1x3x6_pair_2_2_1_3_2_0,reg2-retired2,2,sat,0.560281,"raw cdcl race, verified common-net model",model replay,0
+da6fae94ae1b1cedcced7169df02a762,1x1x13_1x3x6_pair_2_2_1_3_4_0,reg2-retired2,2,sat,0.634706,"raw cdcl race, verified common-net model",model replay,0
+44452f4bac1e77157bbc900c5cc0756d,1x1x13_1x3x6_pair_4_1_0_2_3_0,reg2-retired2,2,sat,0.490649,"raw cdcl race, verified common-net model",model replay,0
+aa0eadb6c4935468fd6954e23a550504,1x1x13_1x3x6_pair_4_2_0_2_0_0,reg2-retired2,2,sat,0.571522,"raw cdcl race, verified common-net model",model replay,0
+02a46668243d6dabab4cf74d3811f6b6,1x1x13_1x3x6_pair_4_2_0_2_5_0,reg2-retired2,2,sat,0.569630,"raw cdcl race, verified common-net model",model replay,0
+808d66b11c602eb1d5728f3f8e90aaef,1x1x14_1x2x9_pair_2_0_0_2_1_1,reg2-retired2,2,sat,0.631772,"raw cdcl race, verified common-net model",model replay,0
+c62a1855a4db8ae0b4bd625455332a4c,1x1x14_1x2x9_pair_2_2_0_3_2_1,reg2-retired2,2,sat,0.980589,"raw cdcl race, verified common-net model",model replay,0
+5f729f069a233fa88dfb470bbee7c924,1x1x14_1x2x9_pair_2_4_0_2_2_0,reg2-retired2,2,sat,0.647494,"raw cdcl race, verified common-net model",model replay,0
+e5066e18b03451d92863160ed8166bdf,1x1x14_1x2x9_pair_2_4_0_3_1_0,reg2-retired2,2,sat,0.897243,"raw cdcl race, verified common-net model",model replay,0
+9a4837429c656a71283b8d5bb41c05a7,1x1x14_1x2x9_pair_2_4_0_3_2_0,reg2-retired2,2,sat,0.590358,"raw cdcl race, verified common-net model",model replay,0
+f604f43d1f5525f3dab4090190adbc66,1x1x14_1x2x9_pair_2_4_0_3_3_0,reg2-retired2,2,sat,0.555521,"raw cdcl race, verified common-net model",model replay,0
+8caa9b4b72b5f1782fe4554980978cbc,1x1x14_1x2x9_pair_4_1_0_2_1_0,reg2-retired2,2,sat,0.689417,"raw cdcl race, verified common-net model",model replay,0
+44b7d2c8d08574002ac959e6d1ef30ae,1x1x14_1x2x9_pair_4_2_0_2_3_0,reg2-retired2,2,sat,0.621304,"raw cdcl race, verified common-net model",model replay,0
+2c4491c50d4df86e7c1838083cedc703,1x1x14_1x2x9_pair_4_3_0_2_3_1,reg2-retired2,2,sat,0.751001,"raw cdcl race, verified common-net model",model replay,0
+a2fdd0935df1379c67cf1bb93ef2cfad,54-138766,reg2-retired2,2,solver-timeout,2.000000,,,0
+6793abe982f9d5f9646f6657e13ecc39,55-140792,reg2-retired2,2,solver-timeout,2.000000,,,0
+e2b819680a045a8af67f82fa2f3d945a,59-134241,reg2-retired2,2,solver-timeout,2.000000,,,0
+b2047f327e213b5f14adb8c75ee514fb,60-135969,reg2-retired2,2,solver-timeout,2.000000,,,0
+1f81f7e009f501014cb23a8c2d41836f,ACG-20-10p1,reg2-retired2,2,sat,0.136310,fault_schedule,model replay,0
+a45aefde8bb26edb9634004146d0de89,Circuit_multiplier36,reg2-retired2,2,sat,0.088507,split_product,model replay,0
+ddf6fff9ebbbe9ec2a02f70b3316db6d,QuasiGroup-4-12_c18,reg2-retired2,2,sat,0.057047,quasigroup,model replay,0
+ac6256657058fe65dc7ddaf773ab83bf,SC21_Timetable_C_527_E_71_Cl_35_S_35,reg2-retired2,2,sat,0.375786,course_blocks,model replay,0
+d8225a58e2ca7c2fb93c533f406c02d5,abw-K-dwt__234.mtx-w50,reg2-retired2,2,sat,0.682831,"raw cdcl race, arm 11",model replay,0
+2ae678a4f0b8097615160a440efbe08e,as-p111-l36-o3-rot-II-5680-i,reg2-retired2,2,sat,0.469760,windmill_order,model replay,0
+3732b6ac50b1c3f28d72247de89b00e8,as-p123-l39-o0-rot-II-4680-i,reg2-retired2,2,sat,0.453035,windmill_order,model replay,0
+4430d3502b0b5e6f4ed473437519e609,as-p123-l39-o0-rot-II-4682-i,reg2-retired2,2,sat,0.470461,windmill_order,model replay,0
+4de5b7b3c8bf44b2e8c549128bc936a3,as-p141-l39-o0-rot-rfl-680-i,reg2-retired2,2,sat,0.695805,windmill_order,model replay,0
+0d0fabe0fbca67a8740ebe8b8621d465,as-p147-l51-o0-rot-rfl-68-i,reg2-retired2,2,sat,0.939517,windmill_order,model replay,0
+3b0eeddcabf36da8642c5774ac67680c,as-p153-l57-o0-rot-rfl-II-68-i,reg2-retired2,2,sat,0.805040,windmill_order,model replay,0
+5d02aa18eac7304c705577f1cce07784,as-p41-l15-o10-567,reg2-retired2,2,sat,0.430292,windmill_order,model replay,0
+776ff89b72b0f6290d69af6f95e13182,as-p43-l16-o9-567,reg2-retired2,2,sat,0.787386,windmill_order,model replay,0
+d5949f26c5c5128ef2d4ac4d3b432cc2,as-p51-l19-o8-II-568,reg2-retired2,2,sat,0.124909,windmill_order,model replay,0
+a78606fdfd6cf6ee8358bd35fa833be6,as-p61-l22-o8-II-568,reg2-retired2,2,sat,0.264866,windmill_order,model replay,0
+ca18feb7d2bb6bee7a8ab28673fe1d62,as-p75-l27-o6-rot-4568,reg2-retired2,2,sat,0.134016,windmill_order,model replay,0
+22465e251284b8f3e48bf9a06a94855c,as-p81-l27-o6-rot-568,reg2-retired2,2,sat,0.149023,windmill_order,model replay,0
+aa62e8cb5d38ac1b2d9eeeb8394eadeb,as-p87-l30-o6-rot-II-5678-i,reg2-retired2,2,sat,0.154635,windmill_order,model replay,0
+6f1b15ebd0ac13c05fb052e5b0453f64,as-p93-l27-o6-rot-rfl-5682-i,reg2-retired2,2,sat,0.174552,windmill_order,model replay,0
+ad6bc2d583c43ff9ef00faad7e29a9c2,as-p99-l33-o6-rot-rfl-568-i,reg2-retired2,2,sat,0.215486,windmill_order,model replay,0
+180e6d8b61fe6bab26126b78591e324e,baseballcover11with22_and2positions,reg2-retired2,2,sat,0.419446,quota_cover,model replay,0
+b54b26f38d40a687b6277c49cf85de69,baseballcover11with25_and6positions,reg2-retired2,2,sat,0.430791,quota_cover,model replay,0
+2b35377a7b95f24449a3b607b61fff05,bench_1277.smt2,reg2-retired2,2,sat,0.023753,word_sum,model replay,0
+c8cde50f32ca3f78a4c74a173c63449b,bp5_CSO.normalised,reg2-retired2,2,sat,0.492152,layered_triples,model replay,0
+1b9c308123cb2b48d1894fc6d1848f1e,cabp-M-bcsstk06.mtx.rnd-k33,reg2-retired2,2,sat,0.878740,cyclic_proposal,model replay,0
+31fa00368fc99b15c33c04eb6b257deb,cabp-P-can__445.mtx.rnd-k96,reg2-retired2,2,sat,0.415027,cyclic_proposal,model replay,0
+da34db9ea6b524f13708357f38432bb6,cabp-V-nos6.mtx.rnd-k274,reg2-retired2,2,sat,0.403162,cyclic_proposal,model replay,0
+9541d12f3e3d9201085c13f25145d2f7,cabp-V-nos6.mtx.rnd-k275,reg2-retired2,2,sat,0.391260,cyclic_proposal,model replay,0
+5e1f1759de9bf931a8e26dbe7dd5b212,cabp-V-nos6.mtx.rnd-k290,reg2-retired2,2,sat,0.404098,cyclic_proposal,model replay,0
+ef063cf2e17dd6472f514ab549a5eed5,cabp-V-nos6.mtx.rnd-k297,reg2-retired2,2,sat,0.836743,cyclic_proposal,model replay,0
+9376a4be372c14aa68235831712ff3f9,cabp-X-can__715.mtx.rnd-k102,reg2-retired2,2,sat,0.874879,cyclic_proposal,model replay,0
+3b560b9eafce79a4ac3c1062a9e72028,cabp-X-can__715.mtx.rnd-k108,reg2-retired2,2,sat,0.996388,cyclic_proposal,model replay,0
+49644428681a87666a68fc9380dce072,cabp-X-can__715.mtx.rnd-k116,reg2-retired2,2,sat,0.878535,cyclic_proposal,model replay,0
+8456155de4cd22425ec479f75af089c2,cabp-X-can__715.mtx.rnd-k118,reg2-retired2,2,sat,0.881023,cyclic_proposal,model replay,0
+5cae5c0629ce1c724746af890410cfc1,jkkk-one-one-11-38-sat,reg2-retired2,2,sat,0.026850,union_circuit,model replay,0
+1236c1406a2749b8022b5196e93de589,ntil-90d-33,reg2-retired2,2,sat,0.088586,grouped_cover,model replay,0
+2b8cac8e1f5cad04696004e7fbf5cf2e,ntil-90d-34,reg2-retired2,2,sat,0.096051,grouped_cover,model replay,0
+e305def35c314eec8266087e89a9ab46,ntil-90d-35,reg2-retired2,2,sat,0.373949,grouped_cover,model replay,0
+e8ccbfaa2762cd0fc22b0ab05bacf529,ntil-90d-36,reg2-retired2,2,sat,0.363948,grouped_cover,model replay,0
+09e0775d2b51c49ec1ec4d214ee7c8c8,ntil-90d-37,reg2-retired2,2,sat,0.128306,grouped_cover,model replay,0
+87dbc3302b82c09e19c55059fb943191,ntil-90d-38,reg2-retired2,2,sat,0.082485,grouped_cover,model replay,0
+0e06895600b5cd0b6fadb87e17bf8145,ntil-90d-39,reg2-retired2,2,sat,0.309110,grouped_cover,model replay,0
+3a9dfcbcb56689f1118fd7a2150c3c0c,ntil-90d-40,reg2-retired2,2,sat,0.610404,grouped_cover,model replay,0
+fed1f1b55b33c7e0f8356832d571b0bf,ntil-90d-41,reg2-retired2,2,solver-timeout,2.000000,,,0
+fd1e0ce3662b9b25d23eb01c6e53a425,ntil-90d-42,reg2-retired2,2,sat,0.325774,grouped_cover,model replay,0
+75b23436a531bbc4004f43009cb4546e,ntil-90d-43,reg2-retired2,2,solver-timeout,2.000000,,,0
+2d261a19d2754d92da3ddff04fda23c8,ntil-90d-44,reg2-retired2,2,sat,0.261250,grouped_cover,model replay,0
+46dc5e955b1fb541678d0634389353ac,ntil-90d-45,reg2-retired2,2,solver-timeout,2.000000,,,0
+553b056f2651fdc182ca74174aa8ea10,ntil-90d-46,reg2-retired2,2,sat,1.398669,grouped_cover,model replay,0
+f5bb000a2fb23f3a5c19df2b6613cf77,ntil-90d-47,reg2-retired2,2,solver-timeout,2.000000,,,0
+dc691557cfebca28aefe7360768389e5,ntil-90d-48,reg2-retired2,2,solver-timeout,2.000000,,,0
+83ced7d9ee8058c52c9a68ded7fad0a5,p160_1,reg2-retired2,2,sat,0.544989,paired_walk,model replay,0
+543e67dd5abc272c37775b1b742a1d9a,qwh.60.1728.shuffled-as.sat03-1659,reg2-retired2,2,sat,0.137264,triple_cover,model replay,0
+ba14be209c2fc064726025f017cef17a,schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2,reg2-retired2,2,sat,0.207122,guarded_schedule,model replay,0
+8f5bca645bd8738eb74c2e1dc284774a,sgp_7-4-6.shuffled-as.sat05-2671,reg2-retired2,2,sat,0.053745,social_golfer,model replay,0
+b438fa464c20a19fdb7788a3f0016f32,size_5_5_5_i116_r12,reg2-retired2,2,sat,0.013159,tensor_rank,model replay,0
+626c368587dd880086afc7b3fa1e6f27,snw_16_9_CCSpre,reg2-retired2,2,sat,0.413690,sorting_merge,model replay,0
+67133027ab55906e3b757148ca7011dd,snw_16_9_Encpre,reg2-retired2,2,sat,0.656300,sorting_merge,model replay,0
+c15b09b9a7ceff4d4c8fe705958f92ba,snw_16_9_preOpt_pre,reg2-retired2,2,sat,0.501301,sorting_merge,model replay,0
+2ca47af4ab7a817725138b8b66e9af7f,st_540_25_12_12_9.af,reg2-retired2,2,sat,0.052676,cover_walk,model replay,0
+7b40e39148de4d5f8d9384d6937c287e,stable-400-0.1-12-98765432140012,reg2-retired2,2,sat,0.244187,cover_walk,model replay,0
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,reg2-retired2,2,sat,1.184802,"raw cdcl race, heavy-preprocessed arm",model replay,0
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,reg1-regular2,2,unsat,0.068380,ramsey_regular,published UNSAT,0
+93983a1211a506a87907c7e2ffa4e818,shuffling-1-s1719683924-of-bench-sat04-310.used-as.sat04-467,proj1-project2,2,sat,0.496774,checked binary-counter cover scout,model replay,0
+3367ba4c01fe07b385980a14211f250e,shuffling-2-s158913847-of-bench-sat04-306.used-as.sat04-610,proj1-project2,2,solver-timeout,2.000000,,,0
+53e8a231196dfdf1baebfa2f29646f14,shuffling-2-s504782760-of-bench-sat04-312.used-as.sat04-604,proj1-project2,2,sat,0.640744,checked binary-counter cover scout,model replay,0
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,chan3-frontier,10,solver-timeout,10.000000,,,0
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,chan3-frontier,10,solver-timeout,10.000000,,,0
+12cd0c3196589ac8105653cbfe613fc6,4pipe,chan3-frontier,10,unsat,4.674928,"raw cdcl race, heavy-preprocessed arm",published UNSAT,0
+bb8db7af8ede49391a66d4442d91c10b,7,chan3-frontier,10,sat,1.804602,periodic_dive,model replay,0
+0cab9100cdd8505069301d658d085899,AProVE07-01,chan3-frontier,10,solver-timeout,10.000000,,,0
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,chan3-frontier,10,solver-timeout,10.000000,,,0
+3005623c4df6f5056a41a26d0f173e70,DLTM_twitter634_77_13,chan3-frontier,10,solver-timeout,10.000000,,,0
+ac3e3bb744e258282990aa4307c08cb8,E00X23,chan3-frontier,10,solver-timeout,10.000000,,,0
+b697738cefe9cb2dd62f24653a13b341,EDP3-60000,chan3-frontier,10,solver-timeout,10.000000,,,0
+b6de3c794e223fe515682f52e5d81272,ER_500_50_1.af,chan3-frontier,10,unsat,2.113057,exact conflict-constrained covering,published UNSAT,0
+8d2dfc50c1759dc11a6564d5c368c6df,FmlaImplyChain_3_7_8,chan3-frontier,10,solver-timeout,10.000000,,,0
+08cf53ca00dce11f5bfc02121c9bcd33,GreenTao_2-3-5_528,chan3-frontier,10,solver-timeout,10.000000,,,0
+d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,chan3-frontier,10,solver-timeout,10.000000,,,0
+6cfd9ef85d9f6e62dcbb9a4fd9334c90,GreenTao_2-4-5_4231,chan3-frontier,10,solver-timeout,10.000000,,,0
+ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,chan3-frontier,10,solver-timeout,10.000000,,,0
+324b2441c6f1fa9d5f3cf3a4c8447fc7,SC21_Timetable_C_512_E_66_Cl_34_S_35,chan3-frontier,10,unsat-unverified,4.325689,"raw cdcl race, clause-checked resource capacity",timetable,0
+2b7e863462991fd008f9898eca63ebf4,SC23_Timetable_C_481_E_50_Cl_32_D_6_T_50,chan3-frontier,10,sat,6.900906,"raw cdcl race, arm 2",model replay,0
+920bbe559da4ea37fd636605316a791c,SCPC-500-19,chan3-frontier,10,unsat,6.020487,covering case split,published UNSAT,0
+a957fdb07df865bb4fd24a00ceb49fdb,T90.2.0,chan3-frontier,10,solver-timeout,10.000000,,,0
+59b585a33d30e6b7a476ed52a3f0384d,T92.2.0,chan3-frontier,10,solver-timeout,10.000000,,,0
+30e8b47741a4104c01eeea1d00bbce9e,aes_equiv_encry_3_rounds.debugged,chan3-frontier,10,unsat,6.943183,"raw cdcl race, proved byte-relation congruence",published UNSAT,0
+e55a49d8065d65650f24c0f3ecef30b6,af-synthesis_stb_50_120_4_unsat,chan3-frontier,10,solver-timeout,10.000000,,,0
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,chan3-frontier,10,solver-timeout,10.000000,,,0
+c300445f0f756c8f5d6571ebf0bb6edc,cabp-M-bcsstk06.mtx.rnd-k36,chan3-frontier,10,solver-timeout,10.000000,,,0
+5f9d0127b390a4686171311d38f3fbf8,cabp-M-bcsstk06.mtx.rnd-k37,chan3-frontier,10,solver-timeout,10.000000,,,0
+dbbcaa7797145dfddfa4fe73ce91fdec,cabp-M-bcsstk06.mtx.rnd-k39,chan3-frontier,10,solver-timeout,10.000000,,,0
+af9c2fb7046eb845f185c64cd9dd1006,cabp-T-dwt__592.mtx.rnd-k145,chan3-frontier,10,solver-timeout,10.000000,,,0
+07df5e6f674201e2bf31bcaa8866ba75,cabp-V-nos6.mtx.rnd-k331,chan3-frontier,10,solver-timeout,10.000000,,,0
+aa2e02360b19c83da68e39e39c530923,cabp-V-nos6.mtx.rnd-k333,chan3-frontier,10,solver-timeout,10.000000,,,0
+416e33a8463911546e4cd87d282a7e1e,case10,chan3-frontier,10,solver-timeout,10.000000,,,0
+77bfac6b280653e63013f77d0991484e,case19.normalised,chan3-frontier,10,sat,8.955982,"raw cdcl race, arm 7",model replay,0
+6add7e416c1126607afeb2666af330ac,constraints_16_0.5_1,chan3-frontier,10,solver-timeout,10.000000,,,0
+f8443057c188f6c9cfb711ff3d4aa6ff,constraints_17_0.5_2,chan3-frontier,10,solver-timeout,10.000000,,,0
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,chan3-frontier,10,solver-timeout,10.000000,,,0
+5220b0e01fb49440531004bebbafbc44,coreMQTT_MQTT_ProcessLoop.dimacs,chan3-frontier,10,solver-timeout,10.000000,,,0
+82cad197a0b7919f1f51ec51f7267e6f,ex095_8,chan3-frontier,10,solver-timeout,10.000000,,,0
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,chan3-frontier,10,solver-timeout,10.000000,,,0
+c6487f6dfcc1438eccca1876a33d9a9c,genurq7Sat.shuffled-as.sat03-1513.cnf.mis-135.debugged,chan3-frontier,10,solver-timeout,10.000000,,,0
+3e912cd2a499b8f956246b866e2f9f64,grain-53-80-0s0-seed-125-4-init-35,chan3-frontier,10,unsat,4.441874,"raw cdcl race, exact small-circuit arm",published UNSAT,0
+40ae60a61929b6bfa2ac99ab4b9a0f7e,grs-96-192,chan3-frontier,10,solver-timeout,10.000000,,,0
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,chan3-frontier,10,solver-timeout,10.000000,,,0
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,chan3-frontier,10,solver-timeout,10.000000,,,0
+0359596347daa117da50950748bc06d1,j3037_9_rggt_bm1,chan3-frontier,10,solver-timeout,10.000000,,,0
+372021735d9e46002b862aa2a038a818,j3045_4_rggt_bm1,chan3-frontier,10,solver-timeout,10.000000,,,0
+ae48df6541d190c096b1e5ba22d1b534,korf-17,chan3-frontier,10,solver-timeout,10.000000,,,0
+878bcc11e1e243680f7946bcf428f465,linked_list_swap_contents_safety_unwind45,chan3-frontier,10,solver-timeout,10.000000,,,0
+e85fb114c33f450dc2622c78bc6fa019,lru_7,chan3-frontier,10,sat,6.958365,lucky phases,model replay,0
+90937ed75ba0560158d8fe45f303868a,mp1-Nb7T08,chan3-frontier,10,solver-timeout,10.000000,,,0
+5ee05ef0bcb42cb12bd698978c05178c,mp1-bsat201-707,chan3-frontier,10,solver-timeout,10.000000,,,0
+166e1e5a9f63fcf94ddae8533fa2a090,mp1-squ_any_s09x07_c27_abix_UNS,chan3-frontier,10,solver-timeout,10.000000,,,0
+b023ea0eb9adbd9182c01d7e2d443289,mp1-tri_ali_s11_c35_bail_UNS,chan3-frontier,10,solver-timeout,10.000000,,,0
+09637d3bd641b4d733666a862e8918ea,mrpp_8x8_20_14,chan3-frontier,10,sat,3.981731,"raw cdcl race, arm 6",model replay,0
+3e44926d72e94f5ceccbb69de24033b2,newpol23-4,chan3-frontier,10,solver-timeout,10.000000,,,0
+6e8dba16e06c793a2daca1fa440eeb4f,newpol32-4,chan3-frontier,10,solver-timeout,10.000000,,,0
+2c458ef30d7b670f143d6c6e175e3ee9,oddball_70_5_tto_zp.normalised,chan3-frontier,10,solver-timeout,10.000000,,,0
+f1d1a4fee20e2907c33465a88d1e24f2,openstacks-sequencedstrips-nonadl-nonnegated-os-sequencedstrips-p30_1.035-NOTKNOWN,chan3-frontier,10,solver-timeout,10.000000,,,0
+5314fd6ccb53b6f6af49a594ea68a273,oski15a01b15s_opt,chan3-frontier,10,solver-timeout,10.000000,,,0
+5553fec254b32349e0e48c7ee1e2d6c7,post-cbmc-aes-ee-r2,chan3-frontier,10,unsat,3.195529,"raw cdcl race, proved byte-relation congruence",published UNSAT,0
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,chan3-frontier,10,solver-timeout,10.000000,,,0
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,chan3-frontier,10,solver-timeout,10.000000,,,0
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,chan3-frontier,10,solver-timeout,10.000000,,,0
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,chan3-frontier,10,solver-timeout,10.000000,,,0
+93983a1211a506a87907c7e2ffa4e818,shuffling-1-s1719683924-of-bench-sat04-310.used-as.sat04-467,chan3-frontier,10,solver-timeout,10.000000,,,0
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,chan3-frontier,10,solver-timeout,10.000000,,,0
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,chan3-frontier,10,solver-timeout,10.000000,,,0
+a42230be4432b010789b6f97b090343c,soelberg_unit_223,chan3-frontier,10,solver-timeout,10.000000,,,0
+6e297bdb1c3f957f6333c37804805ecb,spg_200_301,chan3-frontier,10,unsat,4.250161,original-clause local-core refutation,published UNSAT,0
+fbf3b9f8a03a1efedae3da04622fe96e,sqrt-mitern168,chan3-frontier,10,solver-timeout,10.000000,,,0
+62eae28dcf3170b1547fb5db73e6a295,stable-400-0.1-7-9876543214007,chan3-frontier,10,sat,6.355038,covering case split,model replay,0
+7fe153ced2c966dcdeb42b6714b4d6b7,sudoku-N30-11,chan3-frontier,10,unsat,8.191197,"raw cdcl race, clause-checked naked-single progress",published UNSAT,0
+0922feab75c35d04d9b8df69013a6df0,toughsat_22bits_0,chan3-frontier,10,solver-timeout,10.000000,,,0
+996bd6326ca560055b6fe916708dfdaa,vdw_3_13_n160,chan3-frontier,10,solver-timeout,10.000000,,,0
+c14f0c610d59a9d5e8cec328485b916f,vdw_3_13_n161,chan3-frontier,10,solver-timeout,10.000000,,,0
+66204949278cdd9d81e102eace6d4669,vdw_4_7_n109,chan3-frontier,10,solver-timeout,10.000000,,,0
+dc3ac89f98e9c3fc43450e256dce1154,vdw_4_7_n110,chan3-frontier,10,solver-timeout,10.000000,,,0
+7cd6b940be001c46c6294d7cac9aa610,vdw_4_8_n147,chan3-frontier,10,solver-timeout,10.000000,,,0
+a20f076f7fce54172e823c63ea7948f7,vdwb_k5_n260,chan3-frontier,10,unsat,7.455626,"raw cdcl race, exact arithmetic-count arm",published UNSAT,0
+7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,chan3-frontier,10,solver-timeout,10.000000,,,0
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,chan3-frontier,10,solver-timeout,10.000000,,,0
+324b2441c6f1fa9d5f3cf3a4c8447fc7,SC21_Timetable_C_512_E_66_Cl_34_S_35,perm3-short,2,unsat-unverified,0.302860,clause-checked resource capacity,timetable,0
+0922feab75c35d04d9b8df69013a6df0,toughsat_22bits_0,perm3-short,2,sat,0.207391,split_product,model replay,0
+416e33a8463911546e4cd87d282a7e1e,case10,perm3-front60,60,sat,19.735389,"raw cdcl race, arm 4",model replay,0
+6add7e416c1126607afeb2666af330ac,constraints_16_0.5_1,perm3-front60,60,solver-timeout,60.000000,,,0
+f8443057c188f6c9cfb711ff3d4aa6ff,constraints_17_0.5_2,perm3-front60,60,solver-timeout,60.000000,,,0
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,perm3-front60,60,solver-timeout,60.000000,,,0
+5220b0e01fb49440531004bebbafbc44,coreMQTT_MQTT_ProcessLoop.dimacs,perm3-front60,60,solver-timeout,60.000000,,,0
+ae48df6541d190c096b1e5ba22d1b534,korf-17,perm3-front60,60,solver-timeout,60.000000,,,0
+878bcc11e1e243680f7946bcf428f465,linked_list_swap_contents_safety_unwind45,perm3-front60,60,unsat,17.296159,"raw cdcl race, arm 5",published UNSAT,0
+b023ea0eb9adbd9182c01d7e2d443289,mp1-tri_ali_s11_c35_bail_UNS,perm3-front60,60,solver-timeout,60.000000,,,0
+2c458ef30d7b670f143d6c6e175e3ee9,oddball_70_5_tto_zp.normalised,perm3-front60,60,sat,15.556451,"raw cdcl race, arm 4",model replay,0
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,perm3-front60,60,solver-timeout,60.000000,,,0
+324b2441c6f1fa9d5f3cf3a4c8447fc7,SC21_Timetable_C_512_E_66_Cl_34_S_35,ball3-advance,2,unsat-unverified,0.220460,clause-checked resource capacity,timetable,0
+1b9c308123cb2b48d1894fc6d1848f1e,cabp-M-bcsstk06.mtx.rnd-k33,ball3-advance,2,sat,0.793099,cyclic_proposal,model replay,0
+c300445f0f756c8f5d6571ebf0bb6edc,cabp-M-bcsstk06.mtx.rnd-k36,ball3-advance,2,unsat,0.515284,cyclic_bound,published UNSAT,0
+5f9d0127b390a4686171311d38f3fbf8,cabp-M-bcsstk06.mtx.rnd-k37,ball3-advance,2,unsat,0.532181,cyclic_bound,published UNSAT,0
+dbbcaa7797145dfddfa4fe73ce91fdec,cabp-M-bcsstk06.mtx.rnd-k39,ball3-advance,2,unsat,0.508279,cyclic_bound,published UNSAT,0
+ef063cf2e17dd6472f514ab549a5eed5,cabp-V-nos6.mtx.rnd-k297,ball3-advance,2,sat,0.323193,cyclic_proposal,model replay,0
+07df5e6f674201e2bf31bcaa8866ba75,cabp-V-nos6.mtx.rnd-k331,ball3-advance,2,unsat-unverified,1.321836,cyclic_bound,circular distance,0
+aa2e02360b19c83da68e39e39c530923,cabp-V-nos6.mtx.rnd-k333,ball3-advance,2,unsat-unverified,1.182452,cyclic_bound,circular distance,0
+0922feab75c35d04d9b8df69013a6df0,toughsat_22bits_0,ball3-advance,2,sat,0.141788,split_product,model replay,0
+b023ea0eb9adbd9182c01d7e2d443289,mp1-tri_ali_s11_c35_bail_UNS,ball3-retry180,180,unsat,72.118910,"raw cdcl race, arm 7",published UNSAT,0
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,ball3-retry180,180,sat,6.956838,"raw cdcl race, arm 3",model replay,0
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,sqr1-residues,2,unsat-unverified,0.013336,square_residue,square,0
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,sqr1-residues,2,unsat-unverified,0.013848,square_residue,square,0
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,sign3-signed,2,unsat-unverified,0.055524,signed_product,signed product,0
+6add7e416c1126607afeb2666af330ac,constraints_16_0.5_1,sign3-deep240,240,unsat,155.822673,"raw cdcl race, arm 3",published UNSAT,0
+ae48df6541d190c096b1e5ba22d1b534,korf-17,sign3-deep240,240,unsat,200.001549,"raw cdcl race, arm 1",published UNSAT,0
+66204949278cdd9d81e102eace6d4669,vdw_4_7_n109,sign3-deep240,240,solver-timeout,240.000000,,,0
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,reach2-words,10,unsat-unverified,1.173020,word_closure,word closure,0
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,reach2-words,10,unsat-unverified,2.733115,word_closure,word closure,0
+f8443057c188f6c9cfb711ff3d4aa6ff,constraints_17_0.5_2,reach2-extra240,240,unsat,196.627500,"raw cdcl race, arm 7",published UNSAT,0
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,reach2-extra240,240,solver-timeout,240.000000,,,0
+fbf3b9f8a03a1efedae3da04622fe96e,sqrt-mitern168,reach2-miter60,60,solver-timeout,60.000000,,,0
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,reach3-changed2,2,unsat-unverified,0.905936,word_closure,word closure,0
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,reach3-changed2,2,solver-timeout,2.000000,,,0
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,reach3-changed2,2,unsat-unverified,0.025484,square_residue,square,0
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,reach3-changed2,2,unsat-unverified,0.028050,square_residue,square,0
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,reach3-changed2,2,unsat-unverified,0.117036,signed_product,signed product,0
+fbf3b9f8a03a1efedae3da04622fe96e,sqrt-mitern168,reach3-serial120,120,unsat,51.728373,,published UNSAT + LRAT replay,1
+c6487f6dfcc1438eccca1876a33d9a9c,genurq7Sat.shuffled-as.sat03-1513.cnf.mis-135.debugged,edge1-edge2,2,unsat-unverified,0.033444,exact sequential-counter clique-cover certificate,cover,0
+7e21850936d6127540157afaaf912c02,marg6x6.shuffled-as.sat03-1456.cnf.mis-119.debugged,edge1-edge2,2,unsat-unverified,0.027075,exact sequential-counter clique-cover certificate,cover,0
+3a8409393cc1ebae1444a079d216f221,x2_64.shuffled-as.sat03-1603.cnf.mis-125.debugged,edge1-edge2,2,unsat-unverified,0.030506,exact sequential-counter clique-cover certificate,cover,0
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,rank1-closing2,2,unsat-unverified,0.423400,word_closure,word closure,0
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,rank1-closing2,2,unsat-unverified,0.992786,word_closure,word closure,0
+c6487f6dfcc1438eccca1876a33d9a9c,genurq7Sat.shuffled-as.sat03-1513.cnf.mis-135.debugged,rank1-closing2,2,unsat-unverified,0.017441,exact sequential-counter clique-cover certificate,cover,0
+90937ed75ba0560158d8fe45f303868a,mp1-Nb7T08,rank1-closing2,2,unknown,0.006940,,,0
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,rank1-closing2,2,unsat-unverified,0.013592,square_residue,square,0
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,rank1-closing2,2,unsat-unverified,0.013409,square_residue,square,0
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,rank1-closing2,2,unsat-unverified,0.085680,signed_product,signed product,0
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,rank2-confirm2,2,unsat-unverified,0.416023,word_closure,word closure,0
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,rank2-confirm2,2,unsat-unverified,0.907122,word_closure,word closure,0
+c6487f6dfcc1438eccca1876a33d9a9c,genurq7Sat.shuffled-as.sat03-1513.cnf.mis-135.debugged,rank2-confirm2,2,unsat-unverified,0.016835,exact sequential-counter clique-cover certificate,cover,0
+90937ed75ba0560158d8fe45f303868a,mp1-Nb7T08,rank2-confirm2,2,unsat-unverified,0.007111,tensor_bound,tensor,0
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,rank2-confirm2,2,unsat-unverified,0.012275,square_residue,square,0
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,rank2-confirm2,2,unsat-unverified,0.013544,square_residue,square,0
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,rank2-confirm2,2,unsat-unverified,0.068635,signed_product,signed product,0
+3e44926d72e94f5ceccbb69de24033b2,newpol23-4,reg2-serial180,180,unsat,28.253782,,published UNSAT,1
+7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,reg2-serial180,180,solver-timeout,180.000000,,,1
+6e8dba16e06c793a2daca1fa440eeb4f,newpol32-4,reg2-poly240,240,unsat,87.579480,,published UNSAT,1
+5220b0e01fb49440531004bebbafbc44,coreMQTT_MQTT_ProcessLoop.dimacs,reg2-circuit300,300,unsat,296.166888,,published UNSAT,1
+a957fdb07df865bb4fd24a00ceb49fdb,T90.2.0,reg2-t90300,300,solver-timeout,300.000000,,,1
+59b585a33d30e6b7a476ed52a3f0384d,T92.2.0,reg2-t92300,300,solver-timeout,300.000000,,,1
+08cf53ca00dce11f5bfc02121c9bcd33,GreenTao_2-3-5_528,reg2-progression240,240,solver-timeout,240.000000,,,1

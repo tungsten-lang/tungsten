@@ -19,6 +19,26 @@
 # projection and replay step. A miss or a timeout carries no UNSAT claim.
 -> wassat_specialist_model(formula, max_width, allow_schedule = true)
   tprof = wassat_prof_clock
+  if allow_schedule && max_width >= 7 && env("WASSAT_LAYERED_TRIPLES") != "0"
+    layers = wassat_layer_model(formula,clock_ms()+1550)
+    tprof = wassat_prof("cli.layered_triples",tprof)
+    return layers if layers != nil
+  if allow_schedule && max_width == 8 && env("WASSAT_WORD_COLUMNS") != "0"
+    columns = wassat_column_model(formula,clock_ms()+1000)
+    tprof = wassat_prof("cli.word_columns",tprof)
+    return columns if columns != nil
+  if allow_schedule && max_width >= 6 && max_width <= 64 && formula["flat_ncl"] >= 2*formula["nvars"] && env("WASSAT_FAULT_SCHEDULE") != "0"
+    faults = wassat_fault_model(formula,clock_ms()+1150)
+    tprof = wassat_prof("cli.fault_schedule",tprof)
+    return faults if faults != nil
+  if max_width == 32 && env("WASSAT_WORD_SUM") != "0"
+    word = wassat_word_model(formula,clock_ms()+250)
+    tprof = wassat_prof("cli.word_sum",tprof)
+    return word if word != nil
+  if allow_schedule && max_width >= 7 && max_width <= 29 && env("WASSAT_MULTIPLIER") != "0"
+    product = wassat_split_product_model(formula,max_width+1,clock_ms()+800)
+    tprof = wassat_prof("cli.split_product", tprof)
+    return product if product != nil
   if allow_schedule && max_width > WASSAT_SCHEDULE_MAX_SELECTORS && max_width <= 128 && env("WASSAT_GUARDED_SCHEDULE") != "0"
     schedule = wassat_schedule_model(formula, clock_ms() + WASSAT_SCHEDULE_MS)
     tprof = wassat_prof("cli.guarded_schedule", tprof)
@@ -56,6 +76,15 @@
   if max_width >= 9 && max_width <= 48 && env("WASSAT_SOCIAL_GOLFER") != "0"
     golf = wassat_golf_model(formula,max_width,clock_ms()+200)
     return golf if golf != nil
+  if max_width >= 37 && max_width <= 4561 && env("WASSAT_UNION_CIRCUIT") != "0"
+    unions = wassat_union_model(formula,max_width,clock_ms()+100)
+    return unions if unions != nil
+  if allow_schedule && max_width >= 9 && max_width <= 63 && env("WASSAT_COURSE_BLOCKS") != "0"
+    courses = wassat_course_model(formula,clock_ms()+1450)
+    return courses if courses != nil
+  if max_width >= 3 && max_width <= 64 && env("WASSAT_TRIPLE_COVER") != "0"
+    triples = wassat_triple_model(formula,clock_ms()+250)
+    return triples if triples != nil
   wassat_affine_circuit_early(formula, max_width, clock_ms() + 1000)
 
 # out: 0 max clause length, 1 units, 2 binaries, 3 ternaries,
@@ -179,7 +208,10 @@
     nv <= WASSAT_GROUPED_MAX_VARS && ncl >= nv && ncl <= WASSAT_GROUPED_MAX_CLAUSES &&
     (max_width < 0 || (max_width >= 4 && max_width <= 62)) && env("WASSAT_GROUPED_COVER") != "0"
   )
-    res = wassat_grouped_cover(formula, result, clock_ms() + WASSAT_GROUPED_MS)
+    budget = WASSAT_GROUPED_MS
+    if env("WASSAT_GROUPED_MS") != nil
+      budget = wassat_decimal_in_range("WASSAT_GROUPED_MS",env("WASSAT_GROUPED_MS"),1,3600000)
+    res = wassat_grouped_cover(formula, result, clock_ms()+budget)
     tprof = wassat_prof("lane.grouped_cover", tprof)
     if res["status"] == 1
       res["lane"] = "grouped_cover"

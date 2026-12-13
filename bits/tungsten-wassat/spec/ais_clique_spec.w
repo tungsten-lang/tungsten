@@ -28,6 +28,24 @@ describe "Wassat bounded neighborhood clique certificate" ->
     expect(wassat_ais_clique_bound(ais_rook_graph(3, 4), 12, m)).to eq(9)
     expect([m[0], m[1], m[2]]).to eq([7, 17, 2])
 
+  it "recovers the two cliques sharing an edge without joining their other vertices" ->
+    adj = i8[36]
+    a = 0
+    while a < 6
+      b = a+1
+      while b < 6
+        if a < 2 || b < 4 || a >= 4
+          adj[a*6+b] = 1
+          adj[b*6+a] = 1
+        b += 1
+      a += 1
+    m = i64[6]
+    expect(wassat_ais_clique_bound(adj,6,m)).to eq(0)
+    expect(wassat_ais_edge_bound(adj,6,m)).to eq(3)
+    expect([m[0],m[1],m[2],m[5]]).to eq([2,6,2,1])
+    expect(wassat_ais_edge_bound(adj,6,m,35)).to eq(0)
+    expect(m[4]).to eq(1)
+
   it "checks every neighborhood component before using it as a clique" ->
     adj = i8[36]
     a = 0

@@ -126,4 +126,21 @@ describe "Checked resolution-chain cover" ->
     expect(m[0]).to eq(0)
     expect(m[8]).to eq(3)
 
+  it "keeps original conflict indices while dropping resolved clauses between passes" ->
+    # 1 implies 2 implies 3. Both consequences are initially unknown.
+    lits = i64[7]
+    lits[0] = 4
+    lits[1] = -2; lits[2] = 3
+    lits[3] = -1; lits[4] = 2
+    lits[5] = 1
+    lits[6] = -3
+    offs = i64[5]; lens = i64[5]
+    offs[1] = 1; offs[2] = 3; offs[3] = 5; offs[4] = 6
+    lens[0] = 1; lens[1] = 2; lens[2] = 2; lens[3] = 1; lens[4] = 1
+    [1,5].each -> (capacity)
+      m = i64[20]
+      expect(wassat_cover_propagate(lits,offs,lens,5,i8[5],8,i32[capacity],m,i64[2],0)).to eq(-1)
+      expect(m[9]).to eq(3)
+      expect(m[5]).to eq(capacity == 5 ? 7 : 8)
+
 spec_summary

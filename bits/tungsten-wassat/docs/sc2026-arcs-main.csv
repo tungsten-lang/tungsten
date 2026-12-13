@@ -1,0 +1,401 @@
+instanceid,instance,previous_status,previous_sec,status,solve_sec,lane
+2bbc3327d89b59591b89b5d5a486f037,001,solver-timeout,2.000000,sat,0.045292,word_columns
+81c36c1f55a6ee8e180f53f140ce05a3,01-integer-programming-20-30-40,sat,0.376072,sat,0.296788,affine_circuit
+9c5dd2eb0a40a150c686459a118c720a,1,sat,0.747137,sat,0.671650,periodic_dive
+ab2ab3a0651f0f35ba319ad976b1b6fd,1,sat,0.018254,sat,0.023707,exact ternary affine GF(3) model
+744238c5aadea40f8e05db49429da576,10,sat,0.014068,sat,0.017441,exact ternary affine GF(3) model
+9a4671d8bb658361162976c0f06cc47e,10,sat,1.819518,sat,1.947622,periodic_dive
+aca9f4faabeb57a57c678d55f5bbd2f4,12,sat,0.024844,sat,0.027589,exact ternary affine GF(3) model
+b69132879ed9ea0c8af1bc1e478d6ec3,128.smt2,solver-timeout,2.000000,solver-timeout,2.000000,
+9078ea73ff67edf2b6dcd007c9696ca0,13,sat,0.017855,sat,0.017128,exact ternary affine GF(3) model
+a789d0722f1aa0d44c5a38b374719c69,13.normalised,sat,1.913211,sat,1.902831,lucky phases
+511f1794698a8620c18a7cc32cfc7776,14,sat,0.028180,sat,0.022617,exact ternary affine GF(3) model
+8e1cdc28bad48753110be5bd578cb934,15,sat,0.018221,sat,0.017501,exact ternary affine GF(3) model
+247e42e46495f1c4b8707e497af8c93e,16,sat,0.022267,sat,0.015730,exact ternary affine GF(3) model
+04d0ae28e10d4a35ebab62f42f0200e8,168.smt2,solver-timeout,2.000000,solver-timeout,2.000000,
+de8c42d50f1dbf43a731f1916dc6bf01,16_16_booth_dadda_mapped_and_and_wallace_origin_bit28,unsat,0.457163,unsat,0.340652,exhaustive circuit evaluation
+fac2035ba83ac2d0c2d67509d3f82b94,16_16_booth_dadda_origin_and_default_mapped_ultra_bit29,unsat,0.780342,unsat,0.516494,exhaustive circuit evaluation
+8117a2ac08e1acf52f660663efe2a5ca,170225812,sat,0.307400,sat,0.226255,"raw cdcl race, sls arm"
+147ae051ca727d5b2af87223b2299fbe,1x1x13_1x3x6_pair_0_0_0_2_2_1,sat,1.382745,sat,0.851140,"raw cdcl race, verified common-net model"
+2563ea83d8508d635cc034d80014cd72,1x1x13_1x3x6_pair_2_1_1_4_2_0,sat,0.645750,sat,0.500979,"raw cdcl race, verified common-net model"
+a4eec7a5fef59547129822f6b513d54c,1x1x13_1x3x6_pair_2_2_1_3_2_0,sat,0.699058,sat,0.607809,"raw cdcl race, verified common-net model"
+da6fae94ae1b1cedcced7169df02a762,1x1x13_1x3x6_pair_2_2_1_3_4_0,sat,0.743548,sat,0.592853,"raw cdcl race, verified common-net model"
+44452f4bac1e77157bbc900c5cc0756d,1x1x13_1x3x6_pair_4_1_0_2_3_0,sat,0.638728,sat,0.476344,"raw cdcl race, verified common-net model"
+aa0eadb6c4935468fd6954e23a550504,1x1x13_1x3x6_pair_4_2_0_2_0_0,sat,0.566617,sat,0.517818,"raw cdcl race, verified common-net model"
+02a46668243d6dabab4cf74d3811f6b6,1x1x13_1x3x6_pair_4_2_0_2_5_0,sat,0.611134,sat,0.526220,"raw cdcl race, verified common-net model"
+808d66b11c602eb1d5728f3f8e90aaef,1x1x14_1x2x9_pair_2_0_0_2_1_1,sat,0.605757,sat,0.594204,"raw cdcl race, verified common-net model"
+c62a1855a4db8ae0b4bd625455332a4c,1x1x14_1x2x9_pair_2_2_0_3_2_1,sat,0.911958,sat,0.827091,"raw cdcl race, verified common-net model"
+5f729f069a233fa88dfb470bbee7c924,1x1x14_1x2x9_pair_2_4_0_2_2_0,sat,0.620119,sat,0.606805,"raw cdcl race, verified common-net model"
+e5066e18b03451d92863160ed8166bdf,1x1x14_1x2x9_pair_2_4_0_3_1_0,sat,0.824385,sat,0.790786,"raw cdcl race, verified common-net model"
+9a4837429c656a71283b8d5bb41c05a7,1x1x14_1x2x9_pair_2_4_0_3_2_0,sat,0.568917,sat,0.551942,"raw cdcl race, verified common-net model"
+f604f43d1f5525f3dab4090190adbc66,1x1x14_1x2x9_pair_2_4_0_3_3_0,sat,0.549484,sat,0.512801,"raw cdcl race, verified common-net model"
+8caa9b4b72b5f1782fe4554980978cbc,1x1x14_1x2x9_pair_4_1_0_2_1_0,sat,0.646181,sat,0.628844,"raw cdcl race, verified common-net model"
+44b7d2c8d08574002ac959e6d1ef30ae,1x1x14_1x2x9_pair_4_2_0_2_3_0,sat,0.608798,sat,0.564086,"raw cdcl race, verified common-net model"
+2c4491c50d4df86e7c1838083cedc703,1x1x14_1x2x9_pair_4_3_0_2_3_1,sat,0.679854,sat,0.670650,"raw cdcl race, verified common-net model"
+2d89fda1bd6a761ca5e2f4bb89202681,2,sat,0.017608,sat,0.017042,exact ternary affine GF(3) model
+c3bc9b01e5f804723b74715508941bf2,2,sat,0.813513,sat,0.778411,periodic_dive
+f8a3fae231fe11905d91db3fb6c42449,289-unsat-13x32,unsat-unverified,0.347442,unsat-unverified,0.368766,"raw cdcl race, clause-checked rectangle-coloring bound"
+57f6bbfc8be5a981322fe9991209aa33,3,sat,0.916964,sat,0.995580,periodic_dive
+4d84e818a5ab324dde37429dd2455551,4,sat,0.020858,sat,0.019745,exact ternary affine GF(3) model
+f554b55356a5e0ed39dbf8c1030ebce0,4,sat,1.028776,sat,1.091119,periodic_dive
+91860f79f079fede859034c7d76a98a2,41-119494,sat,0.863220,sat,0.897120,"raw cdcl race, verified sparse-domain model"
+12cd0c3196589ac8105653cbfe613fc6,4pipe,solver-timeout,2.000000,solver-timeout,2.000000,
+bbcfd33f07cbf6fefa950d8254aa34ce,5,sat,1.533756,sat,1.428781,periodic_dive
+510df610f94d5d57073a2c3b694dac4c,51-136961,sat,1.623030,sat,1.716100,"raw cdcl race, verified sparse-domain model"
+a2fdd0935df1379c67cf1bb93ef2cfad,54-138766,solver-timeout,2.000000,solver-timeout,2.000000,
+6793abe982f9d5f9646f6657e13ecc39,55-140792,solver-timeout,2.000000,solver-timeout,2.000000,
+5ce7d137442bd97a321a883c425e4634,56-126575,sat,1.203810,sat,1.516745,"raw cdcl race, verified sparse-domain model"
+e2b819680a045a8af67f82fa2f3d945a,59-134241,solver-timeout,2.000000,solver-timeout,2.000000,
+30c6fa5c4f5910029b782b712844c93a,6,sat,0.018288,sat,0.017382,exact ternary affine GF(3) model
+ee8c86d39745aea1c1731d4f34bcaed7,6,sat,1.334408,sat,1.437692,periodic_dive
+b2047f327e213b5f14adb8c75ee514fb,60-135969,solver-timeout,2.000000,solver-timeout,2.000000,
+bb8db7af8ede49391a66d4442d91c10b,7,sat,1.504785,solver-timeout,2.000000,
+5babccd4bf9b270acf0568bba32313bd,8,sat,1.629194,sat,1.852853,periodic_dive
+fed3f8d39738c2e935e8ed13ddeb6967,8,sat,0.026137,sat,0.029397,exact ternary affine GF(3) model
+4e0de894799790b06e8d6c3efd109ade,9,sat,1.851137,sat,1.832342,periodic_dive
+e3a132ecb8108f7d8a46b6686e686b60,9,sat,0.025376,sat,0.026459,exact ternary affine GF(3) model
+1f81f7e009f501014cb23a8c2d41836f,ACG-20-10p1,solver-timeout,2.000000,sat,0.173713,fault_schedule
+0cab9100cdd8505069301d658d085899,AProVE07-01,solver-timeout,2.000000,solver-timeout,2.000000,
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,solver-timeout,2.000000,solver-timeout,2.000000,
+4f09ef861ee74e50dc101765e1ce27fb,BubbleVsPancakeSort_6_7,unsat,0.042133,unsat,0.045720,verified multiplier circuit factorization refutation
+824cd6f379c23cc863e501e397092cb9,BubbleVsPancakeSort_7_7,unsat,0.063344,unsat,0.064071,verified multiplier circuit factorization refutation
+8990b3506e948e87b005d103d1ce6eb8,BubbleVsPancakeSort_8_5,unsat,0.087861,unsat,0.096712,verified multiplier circuit factorization refutation
+6d815089fb4095208754622b4c44a8f7,Carry_Bits_Fast_12,sat,0.013709,sat,0.015628,verified multiplier circuit model
+a45aefde8bb26edb9634004146d0de89,Circuit_multiplier36,solver-timeout,2.000000,sat,0.093167,split_product
+3005623c4df6f5056a41a26d0f173e70,DLTM_twitter634_77_13,solver-timeout,2.000000,solver-timeout,2.000000,
+7372171e2e794a98cda6540676608f32,DSC125.9.25,unsat,0.060342,unsat,0.076179,verified 26-clique / 25-color obstruction
+65bf849f3e86ab275e339934f4d140a0,DSC125.9.30,unsat,0.069946,unsat,0.082372,verified 31-clique / 30-color obstruction
+0c9da400944b002f90fd385d4fdab385,DivS_568_11,sat,0.311161,sat,0.337038,sls arm
+74931e82fd208ed949fa44bccd80df6b,DivS_862_11,sat,0.444195,sat,0.455262,sls arm
+ac3e3bb744e258282990aa4307c08cb8,E00X23,solver-timeout,2.000000,solver-timeout,2.000000,
+b697738cefe9cb2dd62f24653a13b341,EDP3-60000,solver-timeout,2.000000,solver-timeout,2.000000,
+b6de3c794e223fe515682f52e5d81272,ER_500_50_1.af,unsat,1.766212,solver-timeout,2.000000,
+8d2dfc50c1759dc11a6564d5c368c6df,FmlaImplyChain_3_7_8,solver-timeout,2.000000,solver-timeout,2.000000,
+08cf53ca00dce11f5bfc02121c9bcd33,GreenTao_2-3-5_528,solver-timeout,2.000000,solver-timeout,2.000000,
+d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,solver-timeout,2.000000,solver-timeout,2.000000,
+6cfd9ef85d9f6e62dcbb9a4fd9334c90,GreenTao_2-4-5_4231,solver-timeout,2.000000,solver-timeout,2.000000,
+34360a677fc854189c982294853e6891,Large-result_b23.af_303,sat,0.234517,sat,0.247918,unit_phases
+80bb5209e88def5643bf5593320b104f,Large-result_b24.af_2238,sat,0.623947,sat,0.558970,unit_phases
+ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,solver-timeout,2.000000,solver-timeout,2.000000,
+365a02a7d781d655bb2a64d2273a2d0c,Medium-result_b10.af_252,sat,0.156571,sat,0.122506,unit_phases
+8db998d5fd64f85a1847115208f73873,Medium-result_b14.af_285,sat,0.685295,sat,0.667264,dense_cover
+97af3e49faef7cf67794928b6690b67c,Medium-result_b29.af_78,sat,0.157609,sat,0.157453,dense_cover
+2bb63853a9b8b9b9327a142210a9f437,Medium-result_b30.af_61,sat,0.084579,sat,0.072517,unit_phases
+e1292f8d651e022362630d34fef69312,Medium-result_b30.af_80,sat,0.144902,sat,0.142445,dense_cover
+3b608084b3caae2e9517a2d58cdcd275,Medium-result_b9.af_268,sat,0.093795,sat,0.095219,unit_phases
+ddf6fff9ebbbe9ec2a02f70b3316db6d,QuasiGroup-4-12_c18,sat,0.060913,sat,0.060814,quasigroup
+324b2441c6f1fa9d5f3cf3a4c8447fc7,SC21_Timetable_C_512_E_66_Cl_34_S_35,solver-timeout,2.000000,solver-timeout,2.000000,
+ac6256657058fe65dc7ddaf773ab83bf,SC21_Timetable_C_527_E_71_Cl_35_S_35,sat,0.434863,sat,0.379868,course_blocks
+2b7e863462991fd008f9898eca63ebf4,SC23_Timetable_C_481_E_50_Cl_32_D_6_T_50,solver-timeout,2.000000,solver-timeout,2.000000,
+920bbe559da4ea37fd636605316a791c,SCPC-500-19,solver-timeout,2.000000,solver-timeout,2.000000,
+7fa502dfce37c37c1cafd50b3fba263f,SDP_104_15_107,sat,0.102259,sat,0.061223,sdp
+37fa67bd34cc613f3fc6954cdee943c1,SDP_106_15_2616,sat,0.112013,sat,0.069198,sdp
+dd062c307e10ebbb0d5641709ff26a7e,SDP_108_15_6925,sat,0.093919,sat,0.057800,sdp
+a5dc08b83ff806ac2c2c8cc23053fb07,SDP_118_16_5515,sat,0.134770,sat,0.091447,sdp
+1c0fe2ac410f3942e374ea72ec005d76,SDP_120_17_1675,sat,0.149133,sat,0.091373,sdp
+5fb5e437292532efe687ac6f74a9cb76,SDP_126_17_1585,sat,0.131304,sat,0.102864,sdp
+7efc1b160fb755fb1e8b6bcc70bbeb90,SDP_132_18_9892,sat,0.155733,sat,0.110082,sdp
+515511be3905018ae7e6eb7ba7064d72,SDP_134_18_4334,sat,0.165022,sat,0.131569,sdp
+de3440b67769e7af00e58ec9cce9847b,SDP_136_18_712,sat,0.176320,sat,0.151880,sdp
+654241eda3e1283f4b139192d1db055a,SDP_140_19_8786,sat,0.150223,sat,0.127096,sdp
+33c8aca6a52d10e040da959439834d6a,SDP_96_14_3612,sat,0.054294,sat,0.046532,sdp
+a9856534b6ca67123d58dd5fd9c9a1b2,SDP_98_14_7360,sat,0.072280,sat,0.061914,sdp
+5f65b4cceeb01c56e037df144309b29e,SGI_30_70_21_70_7-log.shuffled-as.sat03-153,unsat-unverified,1.234765,unsat-unverified,0.908032,sgi_mcsplit
+3598c10125496ad7218852effc5c711f,SGI_30_70_22_70_7-dir.shuffled-as.sat03-154,solver-timeout,2.000000,unsat,1.602946,sgi_mcsplit
+337ee3de87f824f99508e65faa6e1a0b,SocialGolfers-6-6-7-cp_c18,unsat-unverified,0.478661,unsat-unverified,0.319204,"raw cdcl race, clause-checked affine design obstruction"
+b3c587501567db72e6e66c6930cf15ed,StConn_7_128,unsat,0.085719,unsat,0.062279,verified 7-clique / 6-color obstruction
+a957fdb07df865bb4fd24a00ceb49fdb,T90.2.0,solver-timeout,2.000000,solver-timeout,2.000000,
+59b585a33d30e6b7a476ed52a3f0384d,T92.2.0,solver-timeout,2.000000,solver-timeout,2.000000,
+e67d733d9938c565d6359002333611ff,WS_500_16_70_10.apx_2_DS-ST,sat,1.200313,sat,0.847464,"raw cdcl race, sls arm"
+d8225a58e2ca7c2fb93c533f406c02d5,abw-K-dwt__234.mtx-w50,sat,0.662137,sat,0.604414,"raw cdcl race, arm 11"
+1fac905143027e3bf0932c09f427aa15,adv_gc_n100_k10_UNSAT_s42,unsat,0.015524,unsat,0.017378,verified 11-clique / 10-color obstruction
+fbbfbee9e6cba8bca18fbcfc23dcfcb6,adv_gc_n100_k11_UNSAT_s42,unsat,0.014417,unsat,0.015299,verified 12-clique / 11-color obstruction
+f497bda3018958d7ba2d1cd99da3982e,adv_gc_n100_k12_UNSAT_s42,unsat,0.014651,unsat,0.015558,verified 13-clique / 12-color obstruction
+9fbe200523c648000d71b2c739093aa2,adv_gc_n100_k13_UNSAT_s42,unsat,0.015492,unsat,0.016878,verified 14-clique / 13-color obstruction
+b13ba48e09e575d6a628c02200ac23f7,adv_gc_n100_k14_UNSAT_s42,unsat,0.017303,unsat,0.017522,verified 15-clique / 14-color obstruction
+15e666a42158e3304fc3979de28a5e44,adv_gc_n200_k12_UNSAT_s42,unsat,0.021032,unsat,0.020913,verified 13-clique / 12-color obstruction
+ff706804d01ac07e8b8502de6331f2de,adv_gc_n200_k15_UNSAT_s42,unsat,0.025098,unsat,0.025253,verified 16-clique / 15-color obstruction
+1397d1d4d8d831069a2cdf911321da07,adv_gc_n300_k10_UNSAT_s42,unsat,0.021209,unsat,0.021541,verified 11-clique / 10-color obstruction
+8aa9ffb211d1cba850be2ee9d173b7e1,adv_gc_n300_k12_UNSAT_s42,unsat,0.025216,unsat,0.025849,verified 13-clique / 12-color obstruction
+826a01aaab9f98e8fb6d3fbbf349078b,adv_gc_n300_k13_UNSAT_s42,unsat,0.027290,unsat,0.027943,verified 14-clique / 13-color obstruction
+981b0e855eed536df112bf2e4ff98807,adv_gc_n50_k12_UNSAT_s42,unsat,0.013714,unsat,0.014320,verified 13-clique / 12-color obstruction
+117b99ffa16d21cb4ccb1c66829b0c7e,adv_gc_n50_k14_UNSAT_s42,unsat,0.013681,unsat,0.014832,verified 15-clique / 14-color obstruction
+30e8b47741a4104c01eeea1d00bbce9e,aes_equiv_encry_3_rounds.debugged,solver-timeout,2.000000,solver-timeout,2.000000,
+e55a49d8065d65650f24c0f3ecef30b6,af-synthesis_stb_50_120_4_unsat,solver-timeout,2.000000,solver-timeout,2.000000,
+262a226a47330987f038128579967405,ais8.cnf.mis-97.debugged,unsat,0.017272,unsat,0.016428,exact sequential-counter clique-cover certificate
+9d20bb1bd01838d70177ffd3aa284aeb,ak128modbtbg2msisc,sat,0.992342,sat,0.904143,lucky phases
+011984fd82d62d609e776fbf5de75440,arles_thres20_p10_r7533,unsat,0.035316,unsat,0.036847,lucky phases
+dd5d530ac8bf0019412d023488b075eb,arles_thres20_p20_r4109,unsat,0.039112,unsat,0.040815,lucky phases
+2ae678a4f0b8097615160a440efbe08e,as-p111-l36-o3-rot-II-5680-i,solver-timeout,2.000000,sat,0.459559,windmill_order
+3732b6ac50b1c3f28d72247de89b00e8,as-p123-l39-o0-rot-II-4680-i,solver-timeout,2.000000,sat,0.424461,windmill_order
+4430d3502b0b5e6f4ed473437519e609,as-p123-l39-o0-rot-II-4682-i,solver-timeout,2.000000,sat,0.462769,windmill_order
+4de5b7b3c8bf44b2e8c549128bc936a3,as-p141-l39-o0-rot-rfl-680-i,solver-timeout,2.000000,sat,0.544274,windmill_order
+0d0fabe0fbca67a8740ebe8b8621d465,as-p147-l51-o0-rot-rfl-68-i,solver-timeout,2.000000,sat,0.920045,windmill_order
+3b0eeddcabf36da8642c5774ac67680c,as-p153-l57-o0-rot-rfl-II-68-i,solver-timeout,2.000000,sat,0.766588,windmill_order
+8d0d8518a438d93428257d9a38863c3c,as-p31-l12-o9-56,solver-timeout,2.000000,sat,0.032930,windmill_order
+5d02aa18eac7304c705577f1cce07784,as-p41-l15-o10-567,solver-timeout,2.000000,sat,0.425254,windmill_order
+776ff89b72b0f6290d69af6f95e13182,as-p43-l16-o9-567,solver-timeout,2.000000,sat,0.797597,windmill_order
+d5949f26c5c5128ef2d4ac4d3b432cc2,as-p51-l19-o8-II-568,solver-timeout,2.000000,sat,0.122191,windmill_order
+a78606fdfd6cf6ee8358bd35fa833be6,as-p61-l22-o8-II-568,solver-timeout,2.000000,sat,0.263723,windmill_order
+ca18feb7d2bb6bee7a8ab28673fe1d62,as-p75-l27-o6-rot-4568,solver-timeout,2.000000,sat,0.128060,windmill_order
+22465e251284b8f3e48bf9a06a94855c,as-p81-l27-o6-rot-568,solver-timeout,2.000000,sat,0.171180,windmill_order
+aa62e8cb5d38ac1b2d9eeeb8394eadeb,as-p87-l30-o6-rot-II-5678-i,solver-timeout,2.000000,sat,0.151325,windmill_order
+6f1b15ebd0ac13c05fb052e5b0453f64,as-p93-l27-o6-rot-rfl-5682-i,solver-timeout,2.000000,sat,0.168180,windmill_order
+ad6bc2d583c43ff9ef00faad7e29a9c2,as-p99-l33-o6-rot-rfl-568-i,solver-timeout,2.000000,sat,0.200009,windmill_order
+a8dcaf436bda091dad9ca1ff58de7287,asconhashv12_opt64_H10_M2-BPHqhzNzqi_m5_6_U14.c,unsat,0.268117,unsat,0.251986,verified multiplier circuit factorization refutation
+4989239fbeb6eb40fc0b664d9ba92636,asconhashv12_opt64_H7_M2-K1zfAs8_m0_3_U5.c,unsat,0.188330,unsat,0.165958,verified multiplier circuit factorization refutation
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,solver-timeout,2.000000,solver-timeout,2.000000,
+180e6d8b61fe6bab26126b78591e324e,baseballcover11with22_and2positions,sat,0.526464,sat,0.415128,quota_cover
+b54b26f38d40a687b6277c49cf85de69,baseballcover11with25_and6positions,sat,0.444604,sat,0.408610,quota_cover
+3e7d8073c795d263ed862db64cf9f0fb,bdmbwm_28_94,unsat,0.598333,unsat,0.436222,exhaustive circuit evaluation
+a80a252b748882980d9a80ddea8c5cff,bdmdm_28_1,unsat,1.033797,unsat,0.597522,exhaustive circuit evaluation
+c7449e5bc5ef75a69f8a454c13d371de,bdoawm_28_4,unsat,0.859623,unsat,0.563335,exhaustive circuit evaluation
+5f81a94799858590a2bc96db917bf894,bdobwm_28_54,unsat,0.782532,unsat,0.493626,exhaustive circuit evaluation
+932e2329dd1efeafe7151a0ebf3a343f,bdodo_28_6,unsat,0.764419,unsat,0.553475,exhaustive circuit evaluation
+2b35377a7b95f24449a3b607b61fff05,bench_1277.smt2,solver-timeout,2.000000,sat,0.029482,word_sum
+c8cde50f32ca3f78a4c74a173c63449b,bp5_CSO.normalised,solver-timeout,2.000000,sat,0.607246,layered_triples
+a08d0fcc98fe0ce9c53b2fd0c69ccc4b,bwmdm_28_2,unsat,0.831661,unsat,0.555679,exhaustive circuit evaluation
+20ae1404784ed226a1e3e4c9b2d61a41,bwoadm_28_5,unsat,0.899178,unsat,0.607285,exhaustive circuit evaluation
+7ac164a9d153f0a2d9bf54a98d429636,bwoawm_28_5,unsat,0.902225,unsat,0.878839,exhaustive circuit evaluation
+8e5da99e8323af36e983a99b4df03b92,bwobdm_28_56,unsat,0.851952,unsat,0.636590,exhaustive circuit evaluation
+a4f816482e853dfad9a685ac1459e66d,bwodm_28_5,unsat,0.931619,unsat,0.590296,exhaustive circuit evaluation
+991aec61a2751602d6d7b3e838035610,bwodo_28_7,unsat,0.746071,unsat,0.515666,exhaustive circuit evaluation
+1b9c308123cb2b48d1894fc6d1848f1e,cabp-M-bcsstk06.mtx.rnd-k33,sat,0.975378,sat,0.874875,cyclic_proposal
+c300445f0f756c8f5d6571ebf0bb6edc,cabp-M-bcsstk06.mtx.rnd-k36,solver-timeout,2.000000,solver-timeout,2.000000,
+5f9d0127b390a4686171311d38f3fbf8,cabp-M-bcsstk06.mtx.rnd-k37,solver-timeout,2.000000,solver-timeout,2.000000,
+dbbcaa7797145dfddfa4fe73ce91fdec,cabp-M-bcsstk06.mtx.rnd-k39,solver-timeout,2.000000,solver-timeout,2.000000,
+31fa00368fc99b15c33c04eb6b257deb,cabp-P-can__445.mtx.rnd-k96,solver-timeout,2.000000,sat,0.426730,cyclic_proposal
+af9c2fb7046eb845f185c64cd9dd1006,cabp-T-dwt__592.mtx.rnd-k145,solver-timeout,2.000000,solver-timeout,2.000000,
+da34db9ea6b524f13708357f38432bb6,cabp-V-nos6.mtx.rnd-k274,sat,0.510877,sat,0.415597,cyclic_proposal
+9541d12f3e3d9201085c13f25145d2f7,cabp-V-nos6.mtx.rnd-k275,sat,0.471126,sat,0.417307,cyclic_proposal
+5e1f1759de9bf931a8e26dbe7dd5b212,cabp-V-nos6.mtx.rnd-k290,sat,0.428385,sat,0.444936,cyclic_proposal
+ef063cf2e17dd6472f514ab549a5eed5,cabp-V-nos6.mtx.rnd-k297,sat,0.426566,sat,0.419135,cyclic_proposal
+07df5e6f674201e2bf31bcaa8866ba75,cabp-V-nos6.mtx.rnd-k331,solver-timeout,2.000000,solver-timeout,2.000000,
+aa2e02360b19c83da68e39e39c530923,cabp-V-nos6.mtx.rnd-k333,solver-timeout,2.000000,solver-timeout,2.000000,
+9376a4be372c14aa68235831712ff3f9,cabp-X-can__715.mtx.rnd-k102,sat,0.845235,sat,1.154614,cyclic_proposal
+3b560b9eafce79a4ac3c1062a9e72028,cabp-X-can__715.mtx.rnd-k108,sat,0.959612,sat,1.544646,cyclic_proposal
+49644428681a87666a68fc9380dce072,cabp-X-can__715.mtx.rnd-k116,sat,0.947047,sat,1.506369,cyclic_proposal
+8456155de4cd22425ec479f75af089c2,cabp-X-can__715.mtx.rnd-k118,solver-timeout,2.000000,sat,1.488058,cyclic_proposal
+416e33a8463911546e4cd87d282a7e1e,case10,solver-timeout,2.000000,solver-timeout,2.000000,
+77bfac6b280653e63013f77d0991484e,case19.normalised,solver-timeout,2.000000,solver-timeout,2.000000,
+8fcde459f828e0df9672933e68fa1af2,chnl-020x061,unsat,0.061303,unsat,0.055427,verified 21-clique / 20-color obstruction
+bcdc894819cf050e57849fe84a1e8cc4,chnl-020x101,unsat,0.134208,unsat,0.129001,verified 21-clique / 20-color obstruction
+a95f0373ebf724f474fcc9ccd7197bd9,chnl-030x061,unsat,0.045834,unsat,0.054466,verified 31-clique / 30-color obstruction
+757d64688ac60cba697a980dfbbf5075,chnl-030x091,unsat,0.095138,unsat,0.100349,verified 31-clique / 30-color obstruction
+1fb646d2657b6dd5f0106dbec9fd6c27,chnl-040x041,unsat,0.032708,unsat,0.041026,verified 41-clique / 40-color obstruction
+2027301e88cb029e4b47b747da8a180a,chnl-050x051,unsat,0.046082,unsat,0.052045,verified 51-clique / 50-color obstruction
+cb2e8b7fada420c5046f587ea754d052,clique_n2_k10,unsat,0.047397,unsat,0.053412,verified 10-clique / 9-color obstruction
+15456f0d13b26f0b4b21525ef7d0d711,clique_n5_k10,unsat,0.020408,unsat,0.031437,verified 10-clique / 9-color obstruction
+5d06225b27017e9a703f10cb577cf3bf,clqcl_25_7_6.normalised,unsat,0.022978,unsat,0.035413,verified 7-clique / 6-color obstruction
+4aab4f954196d3277d9ca7b17c52acca,clqcl_25_8_7.normalised,unsat,0.025022,unsat,0.032289,verified 8-clique / 7-color obstruction
+6db4b3f59a1e530ca5309d8a7544f5c3,color-19-4.shuffled-as.sat05-444,unsat-unverified,0.576465,unsat-unverified,0.506248,"raw cdcl race, clause-checked rectangle-coloring bound"
+d0b5d1dc96a5bf33d2c65106c3b179a8,connm-ue-csp-sat-n600-d0.04-s1793042357.used-as.sat04-975,unsat,0.853765,unsat,1.347134,exact 4-value Latin ternary CSP
+6add7e416c1126607afeb2666af330ac,constraints_16_0.5_1,solver-timeout,2.000000,solver-timeout,2.000000,
+f8443057c188f6c9cfb711ff3d4aa6ff,constraints_17_0.5_2,solver-timeout,2.000000,solver-timeout,2.000000,
+dc7817dfa2817916b266c1cfacd2ee66,constraints_25_4_5_12_12_0_0_0,solver-timeout,2.000000,solver-timeout,2.000000,
+5220b0e01fb49440531004bebbafbc44,coreMQTT_MQTT_ProcessLoop.dimacs,solver-timeout,2.000000,solver-timeout,2.000000,
+b0142b06940fb02e2b4ddb7a2101a3d6,count_p2_M21,unsat,0.013686,unsat,0.017287,verified 21-clique / 20-color obstruction
+727ebce936c010888c7f71f00885e643,count_p2_M25,unsat,0.014982,unsat,0.023180,verified 25-clique / 24-color obstruction
+35e0b5a19c88961d98dd806e805759f4,count_p2_M33,unsat,0.017805,unsat,0.022657,verified 33-clique / 32-color obstruction
+58eaf62034046ed4fc52562869569b44,count_p2_M41,unsat,0.023216,unsat,0.043266,verified 41-clique / 40-color obstruction
+fbd9968f5067604694f11f14c07c5527,count_p2_M45,unsat,0.028248,unsat,0.037761,verified 45-clique / 44-color obstruction
+0ec6bf97a96b9840ae84f1d1da4c4dcd,count_p3_M19,unsat,0.104136,unsat,0.120653,verified 19-clique / 18-color obstruction
+b358bf7111086fd6d60b11c2f01465b8,crn_40_1521_s,sat,0.047424,sat,0.058627,verified synchronizing-automaton model
+958fd8bd1936e5bad8cbccae492edd81,crusti_g2io_200_0.1_127_14.af_151,unsat,0.622196,unsat,0.605219,exact directed-kernel SCC prefix
+44196693d2cfdb787ba578eef4272f74,crusti_g2io_350_0.5_255_12.af_290,solver-timeout,2.000000,sat,1.189372,unit_phases
+d699355595398f0765c5f51c9d0ad852,crusti_g2io_350_0.5_255_21.af_299,solver-timeout,2.000000,sat,1.386530,unit_phases
+f15a3ce898e0c66f309bf07d73744adf,crusti_g2io_350_0.5_255_42.af_264,sat,1.320031,sat,1.235472,unit_phases
+6ad453d6174581d982c4e75e37a38d79,dobdm_14_1,unsat,0.154211,unsat,0.102222,exhaustive circuit evaluation
+fca71c20202ef404349136c3a00465eb,em_8_4_5_fbc,sat,0.108532,sat,0.088383,verified compact edge-matching model
+82cad197a0b7919f1f51ec51f7267e6f,ex095_8,solver-timeout,2.000000,solver-timeout,2.000000,
+12ac1c71ff0405cc150c2a2db6c4a255,exam_75_65,unsat,0.194914,unsat,0.087978,verified 66-clique / 65-color obstruction
+aa4e80476e6a6ea1034e303e6b2e46dc,exam_75_70,unsat,0.199073,unsat,0.097374,verified 71-clique / 70-color obstruction
+71849248b47db583f56e77f55f31e525,exam_85_70,unsat,0.163434,unsat,0.110534,verified 71-clique / 70-color obstruction
+92b22042a950db2a9841f08d169d1bb5,exam_90_70,unsat,0.176103,unsat,0.121368,verified 71-clique / 70-color obstruction
+7b9620b5d7da55bda43595fe37867acd,exam_90_80,unsat,0.214624,unsat,0.145901,verified 81-clique / 80-color obstruction
+d27f76623aed2fce608c092b2aafafc5,exam_95_70,unsat,0.208327,unsat,0.133871,verified 71-clique / 70-color obstruction
+ba7732774961fdf7508a998a41bd5366,factorize-1022117,unsat,0.019612,unsat,0.009282,verified multiplier circuit factorization refutation
+3c51a565526faa922fb298a2658440e9,fastlec_cep_14_T27_58,unsat-unverified,0.414346,unsat-unverified,0.231233,exhaustive circuit evaluation
+45a09efb026036ff4b8d19024a7563a9,fermat-931960058139995587,sat,0.047879,sat,0.029774,verified Fermat circuit model
+e5787bb4c8c29aa39b14a5e11387999d,fpsol2.i.2.29,unsat,0.102082,unsat,0.067475,verified 30-clique / 29-color obstruction
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,solver-timeout,2.000000,solver-timeout,2.000000,
+284dec9d0d0404c8b80d8bd8064e4c68,gensys-ukn004.shuffled-as.sat05-3844,unsat,0.709122,unsat,0.363133,"raw cdcl race, clause-checked selector Latin arm"
+c6487f6dfcc1438eccca1876a33d9a9c,genurq7Sat.shuffled-as.sat03-1513.cnf.mis-135.debugged,solver-timeout,2.000000,solver-timeout,2.000000,
+1bb9fe12b4fb50e98903ee87a51d6472,goldb-heqc-k2mul,unsat,0.105420,unsat,0.072714,
+3e912cd2a499b8f956246b866e2f9f64,grain-53-80-0s0-seed-125-4-init-35,solver-timeout,2.000000,solver-timeout,2.000000,
+40ae60a61929b6bfa2ac99ab4b9a0f7e,grs-96-192,solver-timeout,2.000000,solver-timeout,2.000000,
+0aea4286a11d91ee8fa356d5db046373,gus-md5-08,unsat,0.855350,unsat,0.564806,clause-checked dependency circuit scout
+129162378e8ad29b5485a9c53feee4b7,hantzsche_wendt_unit_93,sat,0.034520,sat,0.016739,verified Hantzsche-Wendt group-ring unit
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,solver-timeout,2.000000,solver-timeout,2.000000,
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,solver-timeout,2.000000,solver-timeout,2.000000,
+1890f49a43a94b97828528b68c32b78e,homer11.shuffled,unsat,0.016693,unsat,0.007357,signed_capacity
+3c4ac805726d78a869ff8116ee3533db,homer18.shuffled,unsat,0.017159,unsat,0.007043,signed_capacity
+805a742eb8b4e0df3561ca8e0670670b,homer20.shuffled,unsat,0.017304,unsat,0.007604,signed_capacity
+6ddda96839bb24cd7389d5556d3ab16d,inithx.i.2.30,unsat,0.184690,unsat,0.128361,verified 31-clique / 30-color obstruction
+0359596347daa117da50950748bc06d1,j3037_9_rggt_bm1,solver-timeout,2.000000,solver-timeout,2.000000,
+372021735d9e46002b862aa2a038a818,j3045_4_rggt_bm1,solver-timeout,2.000000,solver-timeout,2.000000,
+5cae5c0629ce1c724746af890410cfc1,jkkk-one-one-11-38-sat,sat,0.047095,sat,0.028064,union_circuit
+4551c996fc6f5fbe62b43076abb25077,knight_18,sat,0.645350,sat,0.319864,verified distance-pruned knight tour
+ae48df6541d190c096b1e5ba22d1b534,korf-17,solver-timeout,2.000000,solver-timeout,2.000000,
+9ba8145e0d02318dea5507fc3ba03472,latin_square_10.15,unsat,0.439544,unsat,0.297619,verified 16-clique / 15-color obstruction
+e91253303b915493090c1f4b59d9e969,lattice-20.19,unsat,0.113110,unsat,0.072270,verified 20-clique / 19-color obstruction
+306a29e966fa6293d407bc7ebbc3ecb1,lattice-25.24,unsat,0.241886,unsat,0.174134,verified 25-clique / 24-color obstruction
+1a3bef9e03bab1ed4e9e34506d72a451,le450_25b.col.25,unsat,0.220533,unsat,0.127580,verified 25-clique / 24-color obstruction
+65ee6b49612eccb7d213e4d950f23677,lightsout_sat_22_unbounded_direct_planted150_4_sat,sat,0.066591,sat,0.028087,"xor model, 484 parity rows"
+0efcbd10294eb001b16b4d126923372f,lightsout_sat_23_unbounded_direct_random50_2_unsat,unsat,0.059286,unsat,0.027944,"xor refutation, 519 parity rows"
+667341ee8c1dea3db613db317e2b2c33,lightsout_sat_23_unbounded_totalizer_corner_0_unsat,unsat,0.136482,unsat,0.088262,"xor refutation, 2267 parity rows"
+80b163b706e0a16702173ec27f3d1331,lightsout_sat_24_unbounded_direct_corner_0_unsat,unsat,0.056039,unsat,0.033026,"xor refutation, 574 parity rows"
+32e344a5ab3af245f982678d2b751c6d,lightsout_sat_24_unbounded_totalizer_corner_0_unsat,unsat,0.162011,unsat,0.100524,"xor refutation, 2473 parity rows"
+01d6fa8efd18ebfecd06af408958477b,lightsout_sat_25_unbounded_direct_planted250_4_sat,sat,0.064431,sat,0.033589,"xor model, 625 parity rows"
+28dcc4119e1bbb5fbd3fdd8f4140f28d,lightsout_sat_25_unbounded_totalizer_planted150_3_sat,sat,0.207751,sat,0.117343,"xor model, 2702 parity rows"
+878bcc11e1e243680f7946bcf428f465,linked_list_swap_contents_safety_unwind45,solver-timeout,2.000000,solver-timeout,2.000000,
+29a27e97790bda6c34808f631dd0418e,linvrinv5.shuffled-as.sat05-564,unsat,0.031816,unsat,0.010809,verified multiplier circuit factorization refutation
+e85fb114c33f450dc2622c78bc6fa019,lru_7,solver-timeout,2.000000,solver-timeout,2.000000,
+c261941bfec8b89d75fee1a66a839169,manthey_single-ordered-initialized-w48-b9,unsat,0.060149,unsat,0.032784,clause-checked cyclic Gray-code counting refutation
+7e21850936d6127540157afaaf912c02,marg6x6.shuffled-as.sat03-1456.cnf.mis-119.debugged,unsat-unverified,0.039710,unsat-unverified,0.014107,exact sequential-counter clique-cover certificate
+62060247cd0ad566a828c30571c2c774,marijn-philips,unsat,0.170189,unsat,0.095651,verified multiplier circuit factorization refutation
+db15a85651e0d941a11bf8640625edd8,mdp-32-11-sat,sat,0.015609,sat,0.009019,mdp
+425c81fc3af7f5124b6282583d80df11,mdp-32-12-unsat,unsat-unverified,0.016153,unsat-unverified,0.007385,mdp
+23daec2c71ce3c1e346e6042f3dc42eb,mdp-32-14-unsat,unsat-unverified,0.016795,unsat-unverified,0.008005,mdp
+16ca57f2cdffd5b0260fc771017e1f04,mdp-36-10-unsat,unsat-unverified,0.017065,unsat-unverified,0.007471,mdp
+c44762c4b177ac64fd0919f37de8382e,mexam_14_12_2,unsat,0.077194,unsat,0.051174,verified 14-clique / 13-color obstruction
+266e890b706cf336378bf148bbda1aff,mexam_15_12_2,unsat,0.100472,unsat,0.056822,verified 15-clique / 14-color obstruction
+860788f93fb766e83e00a29de84180e7,mexam_17_15_2,unsat,0.035525,unsat,0.015686,verified 17-clique / 16-color obstruction
+a7e5d03892a17e51e22b688f51cf0aab,mexam_20_18_2,unsat,0.046054,unsat,0.019994,verified 20-clique / 19-color obstruction
+0d082b8fa36f662217bee5524cd24d3a,mexam_23_20_2,unsat,0.047937,unsat,0.025953,verified 23-clique / 22-color obstruction
+5d8b47745dba3fe50f9c8712be389cd5,mexam_25_20_2,unsat,0.047494,unsat,0.028486,verified 25-clique / 24-color obstruction
+043c91001968a1fbd1ef419540fcb396,miles1500.72,unsat,0.250116,unsat,0.154356,verified 73-clique / 72-color obstruction
+cc436db9fe0278663ce376e068069815,minandmaxor128,unsat,0.702757,unsat,0.399135,verified multiplier circuit factorization refutation
+75429ff7acb5acb597abe01aa745c2a6,mod2-rand3bip-sat-250-3.shuffled-as.sat05-2220,sat,0.024563,sat,0.012330,"xor model, 250 parity rows"
+90937ed75ba0560158d8fe45f303868a,mp1-Nb7T08,solver-timeout,2.000000,solver-timeout,2.000000,
+5ee05ef0bcb42cb12bd698978c05178c,mp1-bsat201-707,solver-timeout,2.000000,solver-timeout,2.000000,
+8390dca257561c53bf4eb6e158a2285f,mp1-klieber2017s-0490-024-t12,sat,0.739524,sat,0.429649,verified multiplier circuit model
+b1c44904cf06682f973b60c8282f45e8,mp1-squ_ali_s10x10_c39_bail_SAT,sat,0.434710,sat,0.252753,"raw cdcl race, sls arm"
+166e1e5a9f63fcf94ddae8533fa2a090,mp1-squ_any_s09x07_c27_abix_UNS,solver-timeout,2.000000,solver-timeout,2.000000,
+b023ea0eb9adbd9182c01d7e2d443289,mp1-tri_ali_s11_c35_bail_UNS,solver-timeout,2.000000,solver-timeout,2.000000,
+09637d3bd641b4d733666a862e8918ea,mrpp_8x8_20_14,solver-timeout,2.000000,solver-timeout,2.000000,
+d1335d8a6a98a1988b54e1f481a64fcf,mulsol.i.1.48,unsat,0.081243,unsat,0.054807,verified 49-clique / 48-color obstruction
+0f1070ba60b55aa62d3a98798a14700e,mulsol.i.2.30,unsat,0.053652,unsat,0.035299,verified 31-clique / 30-color obstruction
+997491c0cbc3e558a3e3266e2a142215,mulsol.i.4.30,unsat,0.057500,unsat,0.035807,verified 31-clique / 30-color obstruction
+5de866bc7ff4dfde3cd682b5aca75894,n320p5q2_n.af_239,sat,0.168742,sat,0.107235,exact conflict-constrained covering
+ee44c3f464238366729bf2cb16eb412a,n384p5q2_vh.af_138,sat,0.379758,sat,0.203541,exact conflict-constrained covering
+3e44926d72e94f5ceccbb69de24033b2,newpol23-4,solver-timeout,2.000000,solver-timeout,2.000000,
+6e8dba16e06c793a2daca1fa440eeb4f,newpol32-4,solver-timeout,2.000000,solver-timeout,2.000000,
+1236c1406a2749b8022b5196e93de589,ntil-90d-33,sat,0.132821,sat,0.086960,grouped_cover
+2b8cac8e1f5cad04696004e7fbf5cf2e,ntil-90d-34,sat,0.134605,sat,0.094552,grouped_cover
+e305def35c314eec8266087e89a9ab46,ntil-90d-35,sat,1.098061,sat,0.494262,grouped_cover
+e8ccbfaa2762cd0fc22b0ab05bacf529,ntil-90d-36,sat,0.765758,sat,0.374712,grouped_cover
+09e0775d2b51c49ec1ec4d214ee7c8c8,ntil-90d-37,sat,0.192035,sat,0.123330,grouped_cover
+87dbc3302b82c09e19c55059fb943191,ntil-90d-38,sat,0.122952,sat,0.076572,grouped_cover
+0e06895600b5cd0b6fadb87e17bf8145,ntil-90d-39,sat,0.738719,sat,0.312230,grouped_cover
+3a9dfcbcb56689f1118fd7a2150c3c0c,ntil-90d-40,sat,1.333116,sat,0.655746,grouped_cover
+fed1f1b55b33c7e0f8356832d571b0bf,ntil-90d-41,solver-timeout,2.000000,solver-timeout,2.000000,
+fd1e0ce3662b9b25d23eb01c6e53a425,ntil-90d-42,sat,0.650777,sat,0.494551,grouped_cover
+75b23436a531bbc4004f43009cb4546e,ntil-90d-43,solver-timeout,2.000000,solver-timeout,2.000000,
+2d261a19d2754d92da3ddff04fda23c8,ntil-90d-44,solver-timeout,2.000000,sat,0.341724,grouped_cover
+46dc5e955b1fb541678d0634389353ac,ntil-90d-45,solver-timeout,2.000000,solver-timeout,2.000000,
+553b056f2651fdc182ca74174aa8ea10,ntil-90d-46,solver-timeout,2.000000,sat,1.433134,grouped_cover
+f5bb000a2fb23f3a5c19df2b6613cf77,ntil-90d-47,solver-timeout,2.000000,solver-timeout,2.000000,
+dc691557cfebca28aefe7360768389e5,ntil-90d-48,solver-timeout,2.000000,solver-timeout,2.000000,
+2c458ef30d7b670f143d6c6e175e3ee9,oddball_70_5_tto_zp.normalised,solver-timeout,2.000000,solver-timeout,2.000000,
+f1d1a4fee20e2907c33465a88d1e24f2,openstacks-sequencedstrips-nonadl-nonnegated-os-sequencedstrips-p30_1.035-NOTKNOWN,solver-timeout,2.000000,solver-timeout,2.000000,
+0be1e12a8e7282d1a4e389bb90f6dbc7,or_randxor_k3_n600_m600,unsat,0.037282,unsat,0.022849,"xor refutation, 553 parity rows"
+965ca988015c9aee5a1a7b2136c1fe5d,os_fwalk_12,unsat,0.016831,unsat,0.008490,verified 13-clique / 12-color obstruction
+5314fd6ccb53b6f6af49a594ea68a273,oski15a01b15s_opt,solver-timeout,2.000000,solver-timeout,2.000000,
+83ced7d9ee8058c52c9a68ded7fad0a5,p160_1,sat,0.780049,sat,0.574256,paired_walk
+61fee64c8fc7f05b97a2bc14c0c2bf41,par32-4-c.shuffled,sat,0.047754,sat,0.030401,verified multiplier circuit model
+1eea3d913d346b900252d77fc0cb25c8,par32-4.shuffled,sat,0.055667,sat,0.038032,verified multiplier circuit model
+43d40ced32b5be08814ef24f97379654,php_sudoku_p15_h14,unsat,0.087031,unsat,0.064270,verified 15-clique / 14-color obstruction
+f83424f869b61931d720f93e5a12df3c,php_sudoku_p20_h19,unsat,0.112709,unsat,0.083491,verified 20-clique / 19-color obstruction
+5553fec254b32349e0e48c7ee1e2d6c7,post-cbmc-aes-ee-r2,solver-timeout,2.000000,solver-timeout,2.000000,
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,solver-timeout,2.000000,solver-timeout,2.000000,
+53d23b2b464a5c041114eb1f00cc4b81,puzzle32_sat,sat,0.046074,sat,0.032525,verified 5x5 sliding-puzzle model
+95f346a183b890307596310fd33b4836,quad_res_r30_m35,solver-timeout,2.000000,solver-timeout,2.000000,
+e4d1892db27b721b88e5ee7e5987649f,quad_res_r33_m36,solver-timeout,2.000000,solver-timeout,2.000000,
+543e67dd5abc272c37775b1b742a1d9a,qwh.60.1728.shuffled-as.sat03-1659,sat,0.145034,sat,0.129207,triple_cover
+3ed56242f55e3653dbceeb4a70221787,rbsat-v945c61409gyes9-sc2009,sat,0.125973,sat,0.121681,signed_domains
+042cdc726a92bf0a2195b3b426f35bce,reconf20_50_grid10_1_6141,unsat-unverified,0.178377,unsat-unverified,0.182771,
+e430acf720b63044e5c825a00a76b0eb,rphp_p25_r25,unsat,0.021243,unsat,0.017481,verified 25-clique / 24-color obstruction
+123c397f55eeae78c45e8d973b8e9dce,rpoc_xits_09_UNSAT,unsat,0.153572,unsat,0.167167,verified 11-clique / 10-color obstruction
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,solver-timeout,2.000000,solver-timeout,2.000000,
+4e64ffc14db014d5591f40865376c32a,satcoin-genesis-UNSAT-7200,unsat,0.467317,unsat,0.458342,verified multiplier circuit factorization refutation
+5ab5ac8d66c7e375037f12a536baf721,sbdp4_136_2,unsat,1.251320,unsat,0.948988,exhaustive circuit evaluation
+12535b3264a9c88bac14522171b497ef,sbdp4_138,unsat,0.940341,unsat,0.775253,exhaustive circuit evaluation
+2a38c5d48846ee1c35c4c40938082a16,sbdp4_138_2,unsat,1.141862,unsat,0.878841,exhaustive circuit evaluation
+e685a5d96e1ee9e051f191eca84b0d88,sbdp4_140_2,unsat,1.322278,unsat,0.982161,exhaustive circuit evaluation
+27495ba0093076d2e39a9b218e521ee2,sbdp4_61_2,unsat,0.166609,unsat,0.128632,exhaustive circuit evaluation
+211b0708454f7901054f5f92f525972e,sbdp4_65,unsat,0.121559,unsat,0.138643,exhaustive circuit evaluation
+bf8c8761003704e761ce36db6665f741,scc_6087_19_0.3_0.1_20.af_130,unsat,1.051503,unsat,1.037720,exact directed-kernel SCC prefix
+d737aeb8e2eb9baed7f007056b3874af,scc_7216_12_0.5_0.2_11.af,sat,0.170777,sat,0.165923,unit_phases
+c557ad9cb79983b9d429c219e3cecbb8,scc_7216_12_0.5_0.2_11.af_463,unsat,1.197198,unsat,1.369622,exact directed-kernel SCC prefix
+f2c6d035d0aa58cc06927af6be7a821f,scc_9630_26_0.3_0.1_17.af_516,unsat,1.088543,unsat,1.085939,exact directed-kernel SCC prefix
+218f0eccbff400e06c9736bd759c1d3a,scc_9630_26_0.3_0.1_17.af_76,sat,0.136704,sat,0.130913,unit_phases
+546a73eef02dda3719018050b09e9392,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed1,unsat,0.123046,unsat,0.054969,schooltt
+48432767076e402d2accbf2da7260885,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed2,unsat,0.105956,unsat,0.047790,schooltt
+9aa85c5c114245c182ed6afbe3d8daed,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed4,unsat,0.078391,unsat,0.036275,schooltt
+47173e8ab499159d3aa301b0101fe170,schooltt-5-3-9-2-4-5-10-0.1-0.1-seed3,unsat,0.116343,unsat,0.058809,schooltt
+ad2247443454da1fbd4543dd1fa5b57c,schooltt-5-3-9-2-4-5-10-0.1-0.2-seed3,unsat,0.139046,unsat,0.064079,schooltt
+b0abaa97c4663edc2048d86de3e2b226,schooltt-5-3-9-2-4-5-10-0.1-0.2-seed4,unsat,0.100915,unsat,0.051400,schooltt
+fa3e27fb7209620b792d5c75a75d669b,schooltt-5-5-10-2-4-5-10-0.1-0.2-seed5,unsat-unverified,0.530989,unsat-unverified,0.367709,verified capacity-clique scout
+03e49a528251af9a7b7e1ca03c33b162,schooltt-5-5-8-2-4-5-10-0.1-0.2-seed2,unsat-unverified,0.274169,unsat-unverified,0.180290,verified capacity-clique scout
+1680176921bab3f01c4f7c33791c8c23,schooltt-5-5-9-2-4-5-10-0.1-0.2-seed2,unsat-unverified,0.318900,unsat-unverified,0.223573,verified capacity-clique scout
+5faba478cb08194407b5ec957ab08599,schooltt-5-7-11-2-4-1.4-2.6-0.8-0.9-seed2,sat,0.433764,sat,0.343289,guarded_schedule
+f52a349677a5b5b5315b5954b3181fe3,schooltt-5-7-12-2-4-1.4-2.6-0.2-0.9-seed2,sat,0.183495,sat,0.189792,guarded_schedule
+ba14be209c2fc064726025f017cef17a,schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2,sat,0.226167,sat,0.225263,guarded_schedule
+af8248aa34c4803bfc0add954cf2e620,sembuster_4200.af_72,sat,0.096359,sat,0.126880,unit_phases
+6cd46641ebd4c840b8f116d14ca17dfd,sembuster_7500.af_74,sat,1.036142,sat,1.034305,dense_cover
+8f5bca645bd8738eb74c2e1dc284774a,sgp_7-4-6.shuffled-as.sat05-2671,sat,0.064491,sat,0.059149,social_golfer
+276c46723eeb15ec37be224fbbd67574,sha1__zeroOut_18__freeIn_22__seed_0,sat,0.201721,sat,0.202722,verified multiplier circuit model
+93983a1211a506a87907c7e2ffa4e818,shuffling-1-s1719683924-of-bench-sat04-310.used-as.sat04-467,solver-timeout,2.000000,solver-timeout,2.000000,
+3367ba4c01fe07b385980a14211f250e,shuffling-2-s158913847-of-bench-sat04-306.used-as.sat04-610,sat,1.529078,sat,1.511389,"raw cdcl race, checked binary-counter cover model"
+53e8a231196dfdf1baebfa2f29646f14,shuffling-2-s504782760-of-bench-sat04-312.used-as.sat04-604,sat,0.457825,sat,0.488588,checked binary-counter cover scout
+2fcd8533eba981967292f1b6e41f7433,simon-r20-0,sat,0.037207,sat,0.034788,lucky phases
+7cbc3ce2052ba7c5b501f75af58ab3c4,simon-r22-1,sat,0.027595,sat,0.023820,lucky phases
+b438fa464c20a19fdb7788a3f0016f32,size_5_5_5_i116_r12,sat,0.017489,sat,0.014983,tensor_rank
+faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,solver-timeout,2.000000,solver-timeout,2.000000,
+626c368587dd880086afc7b3fa1e6f27,snw_16_9_CCSpre,sat,0.465002,sat,0.440238,sorting_merge
+67133027ab55906e3b757148ca7011dd,snw_16_9_Encpre,sat,0.693289,sat,0.687799,sorting_merge
+c15b09b9a7ceff4d4c8fe705958f92ba,snw_16_9_preOpt_pre,sat,0.516979,sat,0.510317,sorting_merge
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,solver-timeout,2.000000,solver-timeout,2.000000,
+a42230be4432b010789b6f97b090343c,soelberg_unit_223,solver-timeout,2.000000,solver-timeout,2.000000,
+6e297bdb1c3f957f6333c37804805ecb,spg_200_301,solver-timeout,2.000000,solver-timeout,2.000000,
+fbf3b9f8a03a1efedae3da04622fe96e,sqrt-mitern168,solver-timeout,2.000000,solver-timeout,2.000000,
+2ca47af4ab7a817725138b8b66e9af7f,st_540_25_12_12_9.af,sat,0.057235,sat,0.053358,cover_walk
+7b40e39148de4d5f8d9384d6937c287e,stable-400-0.1-12-98765432140012,sat,0.249855,sat,0.250753,cover_walk
+db099269d468029b70419bf4a49e99a1,stable-400-0.1-2-9876543214002,sat,1.851914,sat,1.835585,"raw cdcl race, sls arm"
+62eae28dcf3170b1547fb5db73e6a295,stable-400-0.1-7-9876543214007,solver-timeout,2.000000,solver-timeout,2.000000,
+91e0db01b254eb78f6643328045bfeb9,sted5_0x1e3-20,sat,0.040164,sat,0.036044,verified Stedman triples model
+7fe153ced2c966dcdeb42b6714b4d6b7,sudoku-N30-11,solver-timeout,2.000000,solver-timeout,2.000000,
+9ef9243ff051b32795890fccd6c3f6b2,sum_of_3_cubes_50_bits_91,sat,0.056854,sat,0.053932,verified sum-of-three-cubes circuit model
+0922feab75c35d04d9b8df69013a6df0,toughsat_22bits_0,solver-timeout,2.000000,solver-timeout,2.000000,
+8da88a43b4ac226f614dd82d4519d8c6,toughsat_factoring_inf,sat,0.034582,sat,0.025604,verified Fermat circuit model
+7db30d12cb06f0dc2f30abff80d96d6a,two-trees-1023v,sat,0.054509,sat,0.051213,"xor model, 1022 parity rows"
+996bd6326ca560055b6fe916708dfdaa,vdw_3_13_n160,solver-timeout,2.000000,solver-timeout,2.000000,
+c14f0c610d59a9d5e8cec328485b916f,vdw_3_13_n161,solver-timeout,2.000000,solver-timeout,2.000000,
+66204949278cdd9d81e102eace6d4669,vdw_4_7_n109,solver-timeout,2.000000,solver-timeout,2.000000,
+dc3ac89f98e9c3fc43450e256dce1154,vdw_4_7_n110,solver-timeout,2.000000,solver-timeout,2.000000,
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,sat,1.415259,sat,1.586630,"raw cdcl race, heavy-preprocessed arm"
+7cd6b940be001c46c6294d7cac9aa610,vdw_4_8_n147,solver-timeout,2.000000,solver-timeout,2.000000,
+a20f076f7fce54172e823c63ea7948f7,vdwb_k5_n260,solver-timeout,2.000000,solver-timeout,2.000000,
+ab17eed90e4da47767f72f518e3b4a26,vdwb_k6_n250,sat,0.015634,sat,0.009481,vdwb
+782b29d2d691fdc94e0ec5b899390e10,vdwb_k6_n300,sat,0.015019,sat,0.011129,vdwb
+68ef4b1ed6a28c75defea64bb7d53e06,vdwb_k6_n350,sat,0.014690,sat,0.011025,vdwb
+0757e47d262b75171c0040987e6d20ce,vdwb_k6_n400,sat,0.016035,sat,0.012372,vdwb
+fe776dd02d74e0d68a3e3fc3f9d934de,vdwb_k7_n3703,sat,0.156486,sat,0.148017,vdwb
+7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,solver-timeout,2.000000,solver-timeout,2.000000,
+3a8409393cc1ebae1444a079d216f221,x2_64.shuffled-as.sat03-1603.cnf.mis-125.debugged,unsat-unverified,0.023779,unsat-unverified,0.017249,exact sequential-counter clique-cover certificate
+4ae685a11b5cecca76dc3d463481ce92,x9-10032.sat,sat,0.783292,sat,0.778736,"raw cdcl race, light-preprocessed arm"
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,solver-timeout,2.000000,solver-timeout,2.000000,
+22c8d6aa86d51e15ef5ab37479eda22b,xor_op_n40_d3,unsat,0.370571,unsat,0.430983,"raw cdcl race, arm 2"
+a08c17f9a3888841cf7bbc75a807ff7e,xorshift_r14_110,sat,0.068861,sat,0.094601,"xorshift circuit model, 2369 gates"
+43c298c756cac6d547a0457c2da7e468,xorshift_r14_31,sat,0.397786,sat,0.478501,"xorshift circuit model, 1741 gates"
+231f3a169120d3cda9f8feea88a20d85,xorshift_r14_42,sat,0.559170,sat,0.581614,"xorshift circuit model, 1741 gates"
+a110c13186ef5785df8da4bfa2ce9a6d,xorshift_r14_7,sat,0.801965,sat,1.044276,"xorshift circuit model, 2840 gates"
+d418605014fdeb1236bfa720ac460c62,xorshift_r14_85,sat,0.462420,sat,0.486442,"xorshift circuit model, 2055 gates"
+ad5b80bb4d1b60bee12163df25846801,xorshift_r15_104,sat,0.274516,sat,0.287551,"xorshift circuit model, 1834 gates"
+8d2b018a5f8855b6ba1868a3ffff9d2f,xorshift_r15_113,sat,0.182471,sat,0.200642,"xorshift circuit model, 2933 gates"
+d10b8bcd1bb5977c5ffe2d1859e4335f,xorshift_r15_175,sat,0.442504,sat,0.511172,"xorshift circuit model, 2933 gates"
+a60a138325ac9c88ab293ec0c801a95c,xorshift_r15_191,sat,0.420289,sat,0.524843,"xorshift circuit model, 2619 gates"
+1707c4c24e66b2cfe6c03955b638bebf,xorshift_r16_119,sat,0.704738,sat,0.866151,"xorshift circuit model, 2241 gates"
+ca7f7824a958b98512a0c96d73251f8b,xorshift_r16_180,sat,1.415071,sat,1.985705,"xorshift circuit model, 2712 gates"
+16f8b291c8cdedb5ca7210fa0eeb34d9,zeroin.i.3.29,unsat,0.038488,unsat,0.035706,verified 30-clique / 29-color obstruction

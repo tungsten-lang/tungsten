@@ -214,7 +214,7 @@ WASSAT_CYCLE_WALL_MS = 15000
   # Reserve the certificate's larger support table only when it independently
   # fits. Insufficient room disables this check and preserves the model lane.
   words = (n + 63) / 64
-  extra = 8 * (nv + 1) * words + 4 * nc + 5 * n * n + 8 * (n + 1) * words + 80 * n + 4096
+  extra = 8 * (nv + 1) * words + 4 * nc + 5 * n * n + 16 * n * words + 80 * n + 4096
   bound = !scout && env("WASSAT_CYCLIC_BOUND") != "0"
   bound = false if scratch + extra > memory / 64 || scratch + extra > 536870912
   bound = false if (resident + scratch + extra) * 10 > limit * 9 || resident + scratch + extra > memory / 3

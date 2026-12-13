@@ -2554,6 +2554,17 @@ use ./par
             a.uxtw(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "fshl.i64" || intr == "fshr.i64"
+          if @do_peephole && cargs[2][1] == LLOP_IMM
+            shift = cargs[2][2] & 63
+            hi = reg_op64(R_X9, cargs[0][1], cargs[0][2])
+            lo = reg_op64(R_X10, cargs[1][1], cargs[1][2])
+            rd = dst_reg64(ins.dst)
+            if shift == 0
+              a.mov_r(rd, intr == "fshl.i64" ? hi : lo)
+            else
+              a.extr_x(rd, hi, lo, intr == "fshl.i64" ? 64 - shift : shift)
+            commit_dst64(ins.dst, rd)
+            next
           load_op64(R_X9,  cargs[0][1], cargs[0][2], LLTY_I64)
           load_op64(R_X10, cargs[1][1], cargs[1][2], LLTY_I64)
           load_op64(R_X11, cargs[2][1], cargs[2][2], LLTY_I64)

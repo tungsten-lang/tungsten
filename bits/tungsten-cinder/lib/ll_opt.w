@@ -2268,16 +2268,27 @@ LL_IPA_SC = i64[4]
           pbid = pr[0]; pk = pr[1]; pv = pr[2]
           pblk = fn_ir.blocks[pbid]
           threaded = false
-          if pbid != mid && pblk.insts.size() > 0 && pblk.insts[pblk.insts.size() - 1].op == :br && pblk.insts[pblk.insts.size() - 1].v0 == mid
-            if pk == LLOP_IMM
+          if pbid != mid && pblk.insts.size() > 0
+            prev = pblk.insts[pblk.insts.size() - 1]
+            direct = prev.op == :br && prev.v0 == mid
+            # An empty arm can already have been bypassed in step 2.
+            # Thread just that edge, preserving the other destination.
+            split = prev.op == :cond_br && (prev.v1 == mid || prev.v2 == mid)
+            if pk == LLOP_IMM && (direct || split)
               ev = ll_eval_icmp_imm(i0.pred, pv, i0.v1, i0.ty)
               tgt = ev != 0 ? t_true : t_false
               if ll_can_thread_trampoline?(fn_ir, pbid, mid, tgt)
                 ll_add_phi_edge_from_trampoline(fn_ir, pbid, mid, tgt)
-                nb = LLInst.new(:br, -1, LLTY_VOID); nb.v0 = tgt
-                pblk.insts[pblk.insts.size() - 1] = nb
+                if direct
+                  prev.v0 = tgt
+                else
+                  prev.v1 = tgt if prev.v1 == mid
+                  prev.v2 = tgt if prev.v2 == mid
+                  if prev.v1 == prev.v2
+                    nb = LLInst.new(:br, -1, LLTY_VOID); nb.v0 = tgt
+                    pblk.insts[pblk.insts.size() - 1] = nb
                 threaded = true
-            elsif pk == LLOP_VAL && jt_def_blk[pv] == pbid && jt_defs[pv] != nil && jt_defs[pv].op == :select
+            elsif direct && pk == LLOP_VAL && jt_def_blk[pv] == pbid && jt_defs[pv] != nil && jt_defs[pv].op == :select
               sel = jt_defs[pv]
               if sel.k1 == LLOP_IMM && sel.k2 == LLOP_IMM
                 rt = ll_eval_icmp_imm(i0.pred, sel.v1, i0.v1, i0.ty)
@@ -2452,6 +2463,61 @@ LL_IPA_SC = i64[4]
         i += 1
         succ = term.succ_at(i)
   incoming
+
+# A chain of equality tests can repeat a range check before every
+# fallback call. If the constants all lie outside that range, keep
+# the calls in order on one path and the equality tests on the other.
+-> ll_range_guard?(insts)
+  return false if insts.size() != 3
+  offset = insts[0]; cmp = insts[1]; br = insts[2]
+  return false if offset.op != :add || offset.ty != LLTY_I64 || offset.k0 != LLOP_VAL || offset.k1 != LLOP_IMM
+  return false if cmp.op != :icmp || cmp.pred != :ult || cmp.ty != LLTY_I64
+  return false if cmp.k0 != LLOP_VAL || cmp.v0 != offset.dst || cmp.k1 != LLOP_IMM
+  br.op == :cond_br && br.k0 == LLOP_VAL && br.v0 == cmp.dst && br.v1 != br.v2
+
+-> ll_thread_range_guards(fn_ir)
+  blocks = fn_ir.blocks
+  return nil if blocks.size() < 5
+  incoming = nil
+  uses = nil
+  changes = nil
+  blocks.each ->(head)
+    ops = head.insts
+    next if ops.size() != 3 || ops[0].op != :add || !ll_range_guard?(ops)
+    arm = ops[2]
+    slow = blocks[arm.v1]; test = blocks[arm.v2]
+    next if slow.id == 0 || test.id == 0 || test.phis.size() != 0 || test.insts.size() != 2
+    next if slow.insts.size() == 0 || slow.insts[0].op != :call
+    end_slow = slow.insts[slow.insts.size() - 1]
+    next if end_slow.op != :cond_br || end_slow.v2 != test.id || end_slow.v1 == test.id
+    eq = test.insts[0]; br = test.insts[1]
+    next if eq.op != :icmp || eq.ty != LLTY_I64 || eq.pred != :eq || eq.k0 != LLOP_VAL || eq.k1 != LLOP_IMM
+    next if eq.v0 != ops[0].v0 || br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != eq.dst
+    guard = blocks[br.v2]
+    check = guard.insts
+    next if guard.id == 0 || guard.phis.size() != 0 || !ll_range_guard?(check)
+    next if check[0].v0 != eq.v0 || check[0].v1 != ops[0].v1 || check[1].v1 != ops[1].v1
+    next if ll_eval_icmp_imm(:ult, eq.v1 + ops[0].v1, ops[1].v1, LLTY_I64) != 0
+    next if blocks[check[2].v1].phis.size() != 0
+    # No third path may reach either decision. Neither bypassed
+    # comparison nor the offset may supply a value to a later block.
+    incoming = ll_incoming_counts(blocks) if incoming == nil
+    next if incoming[slow.id] != 1 || incoming[test.id] != 2 || incoming[guard.id] != 1
+    uses = ll_count_uses(fn_ir) if uses == nil
+    next if uses[eq.dst] != 1 || uses[check[0].dst] != 1 || uses[check[1].dst] != 1
+    changes = [] if changes == nil
+    changes.push([end_slow, guard])
+
+  return nil if changes == nil
+  # Match the entire chain before rewriting any of its intermediate guards.
+  changes.each ->(pair)
+    slow = pair[0]; guard = pair[1]
+    branch = guard.insts[2]
+    slow.v2 = branch.v1
+    skip = LLInst.new(:br, -1, LLTY_VOID)
+    skip.v0 = branch.v2
+    guard.insts = [skip]
+  ll_pass_jump_threading(fn_ir, true)
 
 -> ll_pass_if_conversion(fn_ir)
   blocks = fn_ir.blocks
@@ -3685,6 +3751,89 @@ LL_IPA_SC = i64[4]
   ins.k1 = kind; ins.v1 = right
   ins
 
+# Replace a sequence of integer cases with a range check when both
+# the keys and the returned values form arithmetic progressions.
+-> ll_case_return(blk)
+  return nil if blk.phis.size() != 0 || blk.insts.size() != 1
+  ret = blk.insts[0]
+  return nil if ret.op != :ret || ret.ty != LLTY_I64 || ret.k0 != LLOP_IMM
+  ret.v0
+
+-> ll_reduce_case_chain(fn_ir, head)
+  blocks = fn_ir.blocks
+  x = head.insts[0].v0
+  first = head.insts[0].v1
+  blk = head
+  initial = 0; stride = 0; step = 0
+  n = 0
+  while blk.insts.size() == 2 && n < 64
+    cmp = blk.insts[0]; br = blk.insts[1]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.pred != :eq
+    return false if cmp.k0 != LLOP_VAL || cmp.v0 != x || cmp.k1 != LLOP_IMM
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    return false if n > 0 && blk.phis.size() != 0
+    result = ll_case_return(blocks[br.v1])
+    return false if result == nil
+    if n == 0
+      initial = result
+    elsif n == 1
+      stride = ll_wrap_i64(cmp.v1 - first)
+      return false if !ll_is_pow2_pos?(stride)
+      step = ll_wrap_i64(result - initial)
+    elsif ll_wrap_i64(cmp.v1 - first) != ll_wrap_i64(n * stride) || ll_wrap_i64(result - initial) != ll_wrap_i64(n * step)
+      return false
+    blk = blocks[br.v2]
+    n += 1
+  return false if n < 4
+  miss = ll_case_return(blk)
+  return false if miss == nil
+  shift = ll_ctz_pow2(stride)
+  # Rotating sends any nonzero remainder above all valid indices.
+  return false if shift > 58 && n > (1 << (64 - shift))
+  out = []
+  index = x
+  if first != 0
+    sub = ll_i64_binary(fn_ir, :sub, x, LLOP_IMM, first)
+    out.push(sub)
+    index = sub.dst
+  if shift > 0
+    rot = LLInst.new(:intrinsic, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+    rot.pred = "fshr.i64"
+    rot.extra = [[LLTY_I64, LLOP_VAL, index], [LLTY_I64, LLOP_VAL, index], [LLTY_I64, LLOP_IMM, shift]]
+    out.push(rot)
+    index = rot.dst
+  ok = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
+  ok.pred = :ult; ok.k0 = LLOP_VAL; ok.v0 = index; ok.k1 = LLOP_IMM; ok.v1 = n
+  select = LLInst.new(:select, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+  select.k0 = LLOP_VAL; select.v0 = ok.dst
+  select.k2 = LLOP_IMM; select.v2 = miss
+  if step == 0
+    select.k1 = LLOP_IMM; select.v1 = initial
+  else
+    value = index
+    if step != 1
+      mul = ll_i64_binary(fn_ir, :mul, value, LLOP_IMM, step)
+      out.push(mul)
+      value = mul.dst
+    if initial != 0
+      add = ll_i64_binary(fn_ir, :add, value, LLOP_IMM, initial)
+      out.push(add)
+      value = add.dst
+    select.k1 = LLOP_VAL; select.v1 = value
+  ret = LLInst.new(:ret, -1, LLTY_I64)
+  ret.k0 = LLOP_VAL; ret.v0 = select.dst
+  head.insts = out + [ok, select, ret]
+  true
+
+-> ll_reduce_case_chains(fn_ir)
+  return nil if fn_ir.blocks.size() < 5
+  changed = false
+  fn_ir.blocks.each ->(blk)
+    if blk.insts.size() == 2 && blk.insts[0].op == :icmp && blk.insts[0].pred == :eq
+      changed = true if ll_reduce_case_chain(fn_ir, blk)
+  ll_pass_jump_threading(fn_ir, true) if changed
+  nil
+
 -> ll_affine_operand(ins, id, local)
   if ins.k0 == LLOP_VAL && ins.v0 == id
     k = ins.k1; v = ins.v1
@@ -4343,6 +4492,8 @@ LL_IPA_SC = i64[4]
       ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
+      ll_thread_range_guards(fn_ir) if cfg.pass_enabled?("jump-threading")
+      ll_reduce_case_chains(fn_ir) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
       if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
       if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")

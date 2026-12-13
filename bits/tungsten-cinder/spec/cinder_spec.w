@@ -3971,6 +3971,144 @@ describe "Cinder scalar loop optimizations" ->
       insts = fn_ir.blocks[0].insts
       expect(insts[insts.size() - 1].v0).to eq(fn_ir.val_map[shift == 32 ? "r" : "v"])
 
+  it "threads either conditional edge through a constant PHI input without losing another value at the destination" ->
+    ir = <<~LLVM
+      define i64 @decide_edge(i64 %n, i64 %x) {
+      entry:
+        %first = icmp slt i64 %n, 0
+        br i1 %first, label %join, label %test
+      test:
+        %more = icmp ne i64 %n, 0
+        br i1 %more, label %calc, label %join
+      calc:
+        %value = add i64 %x, 1
+        br label %join
+      join:
+        %tag = phi i64 [ 2, %entry ], [ 1, %test ], [ %value, %calc ]
+        %yes = icmp eq i64 %tag, 2
+        br i1 %yes, label %hit, label %miss
+      hit:
+        ret i64 17
+      miss:
+        ret i64 23
+      }
+
+      ; Both edges reach hit for negative n, with different incoming values.
+      define i64 @keep_edge(i64 %n, i64 %x) {
+      entry:
+        %first = icmp slt i64 %n, 0
+        br i1 %first, label %test, label %join
+      test:
+        %more = icmp ne i64 %x, 0
+        br i1 %more, label %join, label %hit
+      join:
+        %tag = phi i64 [ %x, %entry ], [ 2, %test ]
+        %yes = icmp eq i64 %tag, 2
+        br i1 %yes, label %hit, label %miss
+      hit:
+        %result = phi i64 [ 17, %join ], [ 31, %test ]
+        ret i64 %result
+      miss:
+        ret i64 23
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_jump_threading(fn_ir)
+    first = fn_ir.blocks[0].insts[1]
+    second = fn_ir.blocks[first.v2].insts[1]
+    expect(fn_ir.blocks[first.v1].insts[0].v0).to eq(17)
+    expect(fn_ir.blocks[second.v2].insts[0].v0).to eq(23)
+    expect(fn_ir.blocks[second.v1].insts[0].op).to eq(:add)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[1], false)
+    ll_pass_jump_threading(fn_ir)
+    test = fn_ir.blocks[fn_ir.blocks[0].insts[1].v1]
+    branch = test.insts[1]
+    expect(branch.op).to eq(:cond_br)
+    expect(fn_ir.blocks[branch.v1].phis[0].extra.size()).to eq(2)
+    expect(fn_ir.blocks[branch.v2].phis[0].extra.size()).to eq(2)
+
+  it "shares a repeated range check only when the next literal lies outside the range" ->
+    ir = <<~LLVM
+      declare i64 @probe(i64)
+      define i64 @check(i64 %x) {
+      entry:
+        %offset = add i64 %x, -16
+        %small = icmp ult i64 %offset, 64
+        br i1 %small, label %slow, label %test
+      slow:
+        %word = call i64 @probe(i64 %x)
+        %ok = icmp eq i64 %word, 2
+        br i1 %ok, label %first, label %test
+      first:
+        ret i64 11
+      test:
+        %exact = icmp eq i64 %x, 80
+        br i1 %exact, label %hit, label %guard
+      guard:
+        %other = add i64 %x, -16
+        %again = icmp ult i64 %other, 64
+        br i1 %again, label %fallback, label %miss
+      fallback:
+        %out = call i64 @probe(i64 %x)
+        ret i64 %out
+      hit:
+        ret i64 12
+      miss:
+        ret i64 13
+      }
+    LLVM
+    inside = ir.gsub("%x, 80", "%x, 79")
+    other = ir.gsub("%other, 64", "%other, 65")
+    live = ir.gsub("ret i64 13", "ret i64 %other")
+    [ir, inside, other, live].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_thread_range_guards(fn_ir)
+      tests = 0
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          tests += 1 if ins.op == :icmp && ins.pred == :ult
+      expect(tests).to eq(input == ir ? 1 : 2)
+
+  it "reduces equally spaced cases and rejects a hole or a different return progression" ->
+    ir = <<~LLVM
+      define i64 @case_series(i64 %x) {
+      entry:
+        %a = icmp eq i64 %x, -9
+        br i1 %a, label %hit0, label %next1
+      hit0:
+        ret i64 17
+      next1:
+        %b = icmp eq i64 %x, -1
+        br i1 %b, label %hit1, label %next2
+      hit1:
+        ret i64 14
+      next2:
+        %c = icmp eq i64 %x, 7
+        br i1 %c, label %hit2, label %next3
+      hit2:
+        ret i64 11
+      next3:
+        %d = icmp eq i64 %x, 15
+        br i1 %d, label %hit3, label %miss
+      hit3:
+        ret i64 8
+      miss:
+        ret i64 42
+      }
+    LLVM
+    hole = ir.gsub("%x, 7", "%x, 8")
+    result = ir.gsub("ret i64 11", "ret i64 10")
+    [ir, hole, result].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_reduce_case_chains(fn_ir)
+      expect(fn_ir.blocks.size() == 1).to eq(input == ir)
+
   it "merges linear chains and remaps PHI predecessor IDs after the join" ->
     ir = <<~LLVM
       define i64 @chain(i64 %x, i1 %cond) {

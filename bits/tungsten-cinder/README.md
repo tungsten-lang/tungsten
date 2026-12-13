@@ -236,6 +236,19 @@ recurrence that Cinder evaluates by repeated squaring. For floating-point
 state, Cinder requires at least three arithmetic operations including a
 multiply. Strict math and `-fno-licm` disable store motion.
 
+### Conditional branches and integer dispatch
+
+Cinder can bypass a comparison at a join when the incoming edge
+determines its result. At `-O3`, a chain of equality tests with the
+same range check can share that check if no matching constant lies
+in the fallback range. Calls on the fallback path retain their order.
+
+Four or more equally spaced integer cases can use one index calculation
+when the key stride is a positive power of two and the returned integers
+form an arithmetic progression. An unsigned bounds check rejects both
+out-of-range inputs and gaps between keys. ARM64 uses a single `extr`
+instruction for nonzero constant 64-bit funnel shifts.
+
 ### Loop unswitching and address selection
 
 At `-O3`, Cinder can test a repeated entry predicate once before a

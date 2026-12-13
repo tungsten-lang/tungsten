@@ -135,6 +135,22 @@ static void check_maps(void) {
 extern uint64_t guarded_sum(const uint64_t *, int64_t, int64_t);
 extern void adjacent(double *);
 extern int64_t signed_at(const int32_t *, int64_t);
+extern int64_t case_series(int64_t);
+extern uint64_t funnel_mix(uint64_t, uint64_t);
+
+static void check_series(void) {
+    for (int64_t i = -64; i <= 64; ++i) {
+        int64_t expected = 42;
+        for (int k = 0; k < 4; ++k)
+            if (i == -9 + 8 * k) expected = 17 - 3 * k;
+        assert(case_series(i) == expected);
+        uint64_t x = (uint64_t)i * UINT64_C(6364136223846793005);
+        uint64_t y = x + 91;
+        assert(funnel_mix(x, y) == (((x << 11) | (y >> 53)) ^ ((x << 59) | (y >> 5))));
+    }
+    assert(case_series(INT64_MIN) == 42 && case_series(INT64_MAX) == 42);
+}
+
 extern double fp_chain(uint64_t, double);
 double step_fp(double x) { return x + 1.25; }
 
@@ -255,6 +271,7 @@ int main(void) {
         assert(fp_chain(i, 0.25) == 0.25 + i * 3.0);
         assert(call_chain(i, (double)i) == x + step_word(x) + 11 * i + 2);
     }
+    check_series();
     check_half();
     /* Separate rounding would produce zero in both cases. */
     assert(fma_f64(1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0) == -0x1p-54);

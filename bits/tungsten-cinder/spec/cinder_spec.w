@@ -3959,6 +3959,40 @@ describe "Cinder scalar loop optimizations" ->
       reg = fc.slot_reg_f[slots[ids[name]]]
       expect(reg != nil && reg >= R_D17 && reg <= R_D31).to eq(name == "arg")
 
+  it "places an early-numbered ARM64 latch between the loop body and the exit" ->
+    ir = <<~LLVM
+      define i64 @find_byte(ptr %p, i64 %n, i8 %target) {
+      entry:
+        br label %header
+      header:
+        %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+        %end = icmp uge i64 %i, %n
+        br i1 %end, label %done, label %body
+      body:
+        %q = getelementptr i8, ptr %p, i64 %i
+        %byte = load i8, ptr %q, align 1
+        %hit = icmp eq i8 %byte, %target
+        br i1 %hit, label %done, label %latch
+      latch:
+        %next = add i64 %i, 1
+        br label %header
+      done:
+        ret i64 %i
+      }
+    LLVM
+    reversed = ir.gsub("icmp uge", "icmp ult").gsub("label %done, label %body", "label %body, label %done")
+    [ir, reversed].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_assign_stack_slots(fn_ir)
+      fc = LLA64FuncCompiler.new(fn_ir, info, true, CinderOptConfig.new(3))
+      order = fc.loop_layout()
+      ids = fn_ir.blk_map
+      expect(order[2]).to eq(ids["body"])
+      expect(order[3]).to eq(ids["latch"])
+      expect(order[4]).to eq(ids["done"])
+
   it "forwards a single-use scalar between adjacent calls in the ARM64 ABI register" ->
     ir = <<~LLVM
       declare i64 @step_word(i64)
@@ -4236,6 +4270,41 @@ describe "Cinder scalar loop optimizations" ->
       ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
       insts = fn_ir.blocks[0].insts
       expect(insts[insts.size() - 1].v0).to eq(fn_ir.val_map[shift == 32 ? "r" : "v"])
+
+  it "chooses only the select arm established by the edge entering a PHI test" ->
+    ir = <<~LLVM
+      define i64 @choose(i1 %ready, i1 %flag, i64 %n) {
+      entry:
+        %value = select i1 %ready, i64 2, i64 1
+        br i1 %ready, label %join, label %calc
+      calc:
+        %more = add i64 %n, 1
+        br label %join
+      join:
+        %tag = phi i64 [ %value, %entry ], [ %more, %calc ]
+        %yes = icmp ugt i64 %tag, 1
+        br i1 %yes, label %hit, label %miss
+      hit:
+        ret i64 17
+      miss:
+        ret i64 23
+      }
+    LLVM
+    other = ir.gsub("br i1 %ready", "br i1 %flag")
+    reversed = ir.gsub("label %join, label %calc", "label %calc, label %join")
+    [ir, reversed, other].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_jump_threading(fn_ir)
+      edge = fn_ir.blocks[0].insts[1]
+      target = fn_ir.blocks[input == reversed ? edge.v2 : edge.v1]
+      if input == other
+        expect(target.phis.size()).to eq(1)
+        expect(target.insts[0].op).to eq(:icmp)
+      else
+        expect(target.insts[0].op).to eq(:ret)
+        expect(target.insts[0].v0).to eq(input == reversed ? 23 : 17)
 
   it "threads either conditional edge through a constant PHI input without losing another value at the destination" ->
     ir = <<~LLVM

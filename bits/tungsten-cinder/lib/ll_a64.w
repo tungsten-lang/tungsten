@@ -932,9 +932,12 @@ use ./par
     return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || br.op != :cond_br
     return false if br.k0 != LLOP_VAL || br.v0 != cmp.dst || @fn_ir.val_uses[cmp.dst] != 1
     return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
+    # When loop_layout moved a PHI's early-numbered latch after the
+    # body, both successors have higher IDs. The exit now falls through.
     in_true = br.v1 > hdr && br.v1 <= tail
     in_false = br.v2 > hdr && br.v2 <= tail
-    return false if !in_true && !in_false
+    reordered = tail == hdr + 1 && br.v1 > tail && br.v2 > tail && (br.v1 == @fallthrough_bid || br.v2 == @fallthrough_bid)
+    return false if !in_true && !in_false && !reordered
     r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
     if cmp.k1 == LLOP_IMM && cmp.v1 >= 0 && cmp.v1 <= 4095
       @a.cmp_i(r0, cmp.v1)
@@ -3211,6 +3214,24 @@ use ./par
     order = nil
     i = 1
     while i + 2 < blocks.size()
+      # A PHI can mention the latch before either branch target. In that
+      # case the parser numbers the latch first, ahead of the loop body.
+      if branches_to_pair?(blocks[i - 1], i + 1, i + 2)
+        tail = blocks[i].insts
+        back = tail.size() > 0 ? tail[tail.size() - 1] : nil
+        if back != nil && back.op == :br && back.v0 == i - 1
+          body = -1
+          if branches_to_pair?(blocks[i + 1], i, i + 2)
+            body = i + 1
+          elsif branches_to_pair?(blocks[i + 2], i, i + 1)
+            body = i + 2
+          if body >= 0
+            order = {} if order == nil
+            order[i] = body
+            order[i + 1] = i
+            order[i + 2] = body == i + 1 ? i + 2 : i + 1
+            i += 3
+            next
       if branches_to_pair?(blocks[i], i + 1, i + 2)
         tail = blocks[i + 2].insts
         back = tail.size() > 0 ? tail[tail.size() - 1] : nil

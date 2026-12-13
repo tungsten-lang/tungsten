@@ -2286,6 +2286,13 @@ LL_IPA_SC = i64[4]
             # An empty arm can already have been bypassed in step 2.
             # Thread just that edge, preserving the other destination.
             split = prev.op == :cond_br && (prev.v1 == mid || prev.v2 == mid)
+            # On a conditional edge the branch has already tested the
+            # select's condition. Only the corresponding arm reaches mid.
+            if split && prev.v1 != prev.v2 && prev.k0 == LLOP_VAL && pk == LLOP_VAL && jt_def_blk[pv] == pbid
+              sel = jt_defs[pv]
+              if sel != nil && sel.op == :select && sel.k0 == LLOP_VAL && sel.v0 == prev.v0
+                pk = prev.v1 == mid ? sel.k1 : sel.k2
+                pv = prev.v1 == mid ? sel.v1 : sel.v2
             if pk == LLOP_IMM && (direct || split)
               ev = ll_eval_icmp_imm(i0.pred, pv, i0.v1, i0.ty)
               tgt = ev != 0 ? t_true : t_false

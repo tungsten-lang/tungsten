@@ -1,5 +1,24 @@
 ; Exercise the native ABI from operations.c. Keep this module self-contained
 ; so both targets can also be checked on the opposite host.
+define i64 @find_byte(ptr %p, i64 %n, i8 %target) {
+entry:
+  br label %header
+header:
+  %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %end = icmp uge i64 %i, %n
+  br i1 %end, label %done, label %body
+body:
+  %q = getelementptr i8, ptr %p, i64 %i
+  %byte = load i8, ptr %q, align 1
+  %hit = icmp eq i8 %byte, %target
+  br i1 %hit, label %done, label %latch
+latch:
+  %next = add i64 %i, 1
+  br label %header
+done:
+  ret i64 %i
+}
+
 define i64 @fetch_inc(ptr %p) {
 entry:
   %old = atomicrmw add ptr %p, i64 1 seq_cst, align 8

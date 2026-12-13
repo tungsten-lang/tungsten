@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 
+extern uint64_t find_byte(const uint8_t *, uint64_t, uint8_t);
 extern uint64_t fetch_inc(uint64_t *);
 extern int try_replace(uint32_t *, uint32_t, uint32_t, uint32_t *);
 extern uint64_t replace64(uint64_t *, uint64_t, uint64_t);
@@ -295,6 +296,14 @@ static void check_half(void) {
 }
 
 int main(void) {
+    const uint8_t needles[] = {0x80, 0xff, 0x00, 0xff, 0x01};
+    assert(find_byte(NULL, 0, 0) == 0);
+    assert(find_byte(needles, 5, 0x80) == 0);
+    assert(find_byte(needles, 5, 0xff) == 1);
+    assert(find_byte(needles, 5, 0x01) == 4);
+    assert(find_byte(needles, 3, 0x01) == 3);
+    assert(find_byte(needles, 5, 0x7f) == 5);
+
     for (uint64_t i = 0; i < 64; ++i) {
         uint64_t x = step_word(i);
         assert(fp_chain(i, 0.25) == 0.25 + i * 3.0);

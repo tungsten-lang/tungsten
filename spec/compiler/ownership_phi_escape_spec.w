@@ -202,3 +202,23 @@ if wire_kind(ordinary_release) != :free_value || wire_get(ordinary_release, :val
   exit(1)
 
 << "PASS ownership object recycler selection"
+
+# A promoted borrow may cross a jump, but a release cannot follow it
+# across a path that might skip or repeat the last read.
+branch_ctx = {cfg: {preds: [[], [0], [0], [1, 2]]}}
+read_at_join = (3 << 20) + 1
+if !owned_slot_protect_read?(branch_ctx, [[0, 0]], 1, read_at_join, {}, false)
+  raise "an earlier store cannot invalidate a borrowed load"
+if owned_slot_protect_read?(branch_ctx, [[1, 0]], 1, read_at_join, {}, false)
+  raise "a store on one arm may invalidate a borrowed load"
+loop_ctx = {cfg: {preds: [[], [0, 1]]}}
+if owned_slot_protect_read?(loop_ctx, [[1, 2]], 1, (1 << 20) + 1, {}, false)
+  raise "a store after the read can precede it on the next iteration"
+delays = {}
+if !owned_slot_protect_read?({}, [[0, 2], [0, 5]], 1, 7, delays, false) || !owned_slot_protect_read?({}, [[0, 2]], 1, 4, delays, false)
+  raise "a local release can follow the last read"
+if delays[2] != 7 || delays[5] != nil
+  raise "only the first overwrite should wait for the last read"
+if owned_slot_protect_read?({}, [[0, 2]], 1, 4, {}, true)
+  raise "a return cannot transfer the value of an overwritten slot"
+<< "PASS ownership borrow lifetimes"

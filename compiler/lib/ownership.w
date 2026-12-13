@@ -2173,7 +2173,8 @@ int_temp_reader_map = init_int_temp_reader_map()
 #     neither stores nor returns that argument.  A load that is returned,
 #     stored, captured or passed anywhere else disqualifies V.
 # The pass then stores nil into V at entry, releases V's old value right
-# after each store, and releases its final value before each return.  An
+# after each store or the last local read of its old value, and releases
+# its final value before each return. An
 # integer stored from a helper is sealed first (__w_int_result_seal, so an
 # alias from non-integer operands carries a mark), and a load read by a
 # helper with operands not known to be integers, or passed to a call, is
@@ -2364,6 +2365,7 @@ int_temp_reader_map = init_int_temp_reader_map()
   after = {}
   sealed = {}
   shared = {}
+  postponed = []
   oi = 0
   while oi < owned.size()
     ptr = owned[oi]
@@ -2401,7 +2403,11 @@ int_temp_reader_map = init_int_temp_reader_map()
           mi += 1
       old = next_temp(func)
       owned_slot_edit(before, key, wire_make_load_i64(ptr, old))
-      owned_slot_edit(after, key, owned_slot_release(old, heap))
+      last = plan[:delayed][key]
+      if last == nil
+        owned_slot_edit(after, key, owned_slot_release(old, heap))
+      else
+        postponed.push([last, owned_slot_release(old, heap)])
     ri = 0
     while ri < rets.size()
       key = rets[ri]
@@ -2415,6 +2421,13 @@ int_temp_reader_map = init_int_temp_reader_map()
       m = plan[:marks][ci]
       ci += 1
       owned_slot_edit(after, m[0], wire_make_call_direct_void(m[1], m[2]))
+
+  # Sharing marks for the last read must run before the release.
+  pi = 0
+  while pi < postponed.size()
+    pair = postponed[pi]
+    owned_slot_edit(after, pair[0], pair[1])
+    pi += 1
 
   bi = 0
   while bi < blocks.size()
@@ -2510,6 +2523,60 @@ int_temp_reader_map = init_int_temp_reader_map()
       j += 1
   false
 
+# A promoted copy can keep using a slot's value after an overwrite.
+# Keep the old value loaded at the store, but defer its release until
+# the last local read. Stores are recorded in block/instruction order.
+-> owned_slot_protect_read?(ctx, stores, origin, reader, delayed, returning)
+  db = origin >> 20
+  ub = reader >> 20
+  if db == ub
+    return true if reader <= origin + 1
+    si = 0
+    while si < stores.size()
+      st = stores[si]
+      si += 1
+      key = (st[0] << 20) + st[1]
+      next if key <= origin
+      break if key >= reader
+      return false if returning
+      delayed[key] = reader if delayed[key] == nil || delayed[key] < reader
+      break
+    return true
+
+  # A release moved across a branch might not execute, or could run
+  # repeatedly. Decline ownership if a path to the read crosses a store.
+  writes = {}
+  si = 0
+  while si < stores.size()
+    st = stores[si]
+    si += 1
+    if st[0] == db
+      return false if st[1] > (origin & 0xFFFFF)
+    else
+      return false if st[0] == ub && st[1] < (reader & 0xFFFFF)
+      writes[st[0]] = true
+  return true if writes.size() == 0
+  if ctx[:cfg] == nil
+    ctx[:cfg] = build_cfg(ctx[:func])
+  preds = ctx[:cfg][:preds]
+  seen = {}
+  seen[ub] = true
+  queue = [ub]
+  qi = 0
+  while qi < queue.size()
+    ps = preds[queue[qi]]
+    qi += 1
+    pi = 0
+    while pi < ps.size()
+      p = ps[pi]
+      pi += 1
+      next if p == db
+      return false if writes[p] == true
+      if seen[p] != true
+        seen[p] = true
+        queue.push(p)
+  true
+
 # nil, or {kind: :int|:heap, seals: {stored temp -> [a, b]}, marks: [[key, inst]],
 # deps: {other cell -> true}, cells_of: {stored temp -> owned stores of it}}
 -> owned_slot_plan(ptr, sl, ll, ctx)
@@ -2524,6 +2591,7 @@ int_temp_reader_map = init_int_temp_reader_map()
   pre_marks = []
   borrowed = []
   transfers = {}
+  delayed = {}
   deps = {}
   cells_of = {}
   si = 0
@@ -2601,6 +2669,7 @@ int_temp_reader_map = init_int_temp_reader_map()
         next
       next if dead_global_store?(uinst, wo)
       return nil if !owned_slot_plain_read?(uinst, v, kind, ctx[:strings], defs, blocks, ctx[:mod])
+      return nil if !owned_slot_protect_read?(ctx, sl, skey, uloc, delayed, false)
       if kind == :int && wire_kind(uinst) == :call_method_i64
         how = int_method_read?(uinst, v, ctx[:mod], ctx[:strings], defs, blocks)
         if how != nil
@@ -2637,6 +2706,10 @@ int_temp_reader_map = init_int_temp_reader_map()
       uinst = blocks[ub][:instructions][uix]
       uk = wire_kind(uinst)
       next if dead_global_store?(uinst, wo)
+      # A copy to another owned slot already acquires its own mark at
+      # the load. Other readers borrow the value from this slot.
+      if uk != :store_i64 && !owned_slot_protect_read?(ctx, sl, defs[l], key, delayed, uk == :ret_i64)
+        return nil
       if uk == :ret_i64 && wire_get(uinst, :value) == l
         # returned: the caller takes the current value over, so that return
         # skips this cell's final release; earlier values are still ours
@@ -2677,7 +2750,7 @@ int_temp_reader_map = init_int_temp_reader_map()
             marks.push([key, [l, how, how], "__w_int_result_seal"])
           if wire_get(uinst, :temp) != nil
             marks.push([key, [l, wire_get(uinst, :temp)], "__w_int_alias_seal"])
-  {kind: kind, seals: seals, marks: marks, pre_marks: pre_marks, deps: deps, cells_of: cells_of, transfers: transfers}
+  {kind: kind, seals: seals, marks: marks, pre_marks: pre_marks, deps: deps, cells_of: cells_of, transfers: transfers, delayed: delayed}
 
 # Does `inst` only read `v` (a value of a slot of `kind`) without keeping it?
 -> owned_slot_plain_read?(inst, v, kind, strings, defs, blocks, mod)

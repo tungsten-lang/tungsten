@@ -34,6 +34,9 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t bounded_product(uint64_t);
+extern uint64_t advance(int64_t, uint64_t, uint64_t, uint64_t);
+extern uint64_t search_count(double, double, uint64_t);
 extern uint64_t weighted_distance(uint64_t, uint64_t);
 extern uint64_t load_or_zero(uint64_t *);
 extern uint64_t shared_arm(uint64_t);
@@ -233,6 +236,27 @@ int main(void) {
     assert(weighted_distance(0, UINT64_MAX) == UINT64_MAX - 4);
     assert(load_or_zero(NULL) == 0 && load_or_zero(wide) == UINT16_MAX);
     assert(shared_arm(2) == 3 && shared_arm(5) == 5 && shared_arm(7) == 8);
+
+    const double bounds[] = {-INFINITY, -1.0, 0.0, 1.5, 7.5, 14.0, INFINITY, NAN};
+    for (size_t k = 0; k < sizeof(bounds) / sizeof(bounds[0]); ++k) {
+        uint64_t count = UINT64_MAX;
+        for (int i = 0; i < 12; ++i) {
+            double v = i - 1.5;
+            for (int j = 0; j < 13 && !(v > bounds[k]); ++j, v += 1.5) ++count;
+        }
+        assert(search_count(-1.5, bounds[k], UINT64_MAX) == count + 12);
+    }
+
+    assert(bounded_product(UINT64_MAX) == ((32767 * UINT64_C(4294967295)) ^ 32768));
+    assert(bounded_product(0) == 32768);
+
+    const uint64_t factor = UINT64_C(0xab739083f13b760e);
+    assert(advance(-1, 25, factor, 7) == 25);
+    for (int64_t n = 0; n < 260; ++n) {
+        uint64_t x = 25;
+        for (int64_t i = 0; i < n; ++i) x = factor * x + 7;
+        assert(advance(n, 25, factor, 7) == (x ^ (uint64_t)n));
+    }
 
     const uint64_t seed = UINT64_C(0x9382baae33231122);
     assert(fill_range(NULL, 1, -1, 7) == 0 && fold_range(NULL, 0, 3, seed) == seed);

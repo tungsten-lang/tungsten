@@ -559,3 +559,73 @@ entry:
   %out = sext i32 %v to i64
   ret i64 %out
 }
+
+declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
+
+define i64 @bounded_product(i64 %x) {
+entry:
+  %mask = and i64 %x, -9223372036854743041
+  %set = or i64 %mask, -9223372036854775808
+  %tag = lshr i64 %set, 48
+  %hi = shl i64 %set, 16
+  %v = ashr i64 %hi, 16
+  %pair = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %v, i64 4294967295)
+  %p = extractvalue { i64, i1 } %pair, 0
+  %of = extractvalue { i64, i1 } %pair, 1
+  %lo = shl i64 %p, 16
+  %s = ashr i64 %lo, 16
+  %combined = xor i64 %s, %tag
+  %r = select i1 %of, i64 -1, i64 %combined
+  ret i64 %r
+}
+
+define i64 @advance(i64 %n, i64 %seed, i64 %m, i64 %b) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %x = phi i64 [ %y, %body ], [ %seed, %entry ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %exit
+body:
+  %prod = mul i64 %m, %x
+  %y = add i64 %b, %prod
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  %result = xor i64 %i, %x
+  ret i64 %result
+}
+
+define i64 @search_count(double %seed, double %limit, i64 %base) {
+entry:
+  br label %outer
+outer:
+  %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+  %i = phi i64 [ 0, %entry ], [ %next, %finish ]
+  %more = icmp ult i64 %i, 12
+  br i1 %more, label %setup, label %exit
+setup:
+  %index = sitofp i64 %i to double
+  %start = fadd double %seed, %index
+  br label %inner
+inner:
+  %j = phi i64 [ 0, %setup ], [ %inc, %step ]
+  %value = phi double [ %start, %setup ], [ %updated, %step ]
+  %room = icmp slt i64 %j, 13
+  br i1 %room, label %check, label %finish
+check:
+  %end = fcmp ogt double %value, %limit
+  br i1 %end, label %finish, label %step
+step:
+  %updated = fadd double %value, 1.500000e+00
+  %inc = add i64 %j, 1
+  br label %inner
+finish:
+  %total = add i64 %sum, %j
+  %next = add i64 %i, 1
+  br label %outer
+exit:
+  %result = add i64 %sum, %i
+  ret i64 %result
+}

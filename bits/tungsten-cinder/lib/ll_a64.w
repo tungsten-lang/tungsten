@@ -12,6 +12,7 @@ use ./ll_parser
 use ./opt_config
 use ./ll_opt
 use ./ll_a64_loops
+use ./ll_a64_count
 use ./ll_a64_pairs
 use ./par
 
@@ -2824,15 +2825,24 @@ use ./par
       @fallthrough_bid = layout != nil && layout[pos] != nil ? layout[pos] : pos
       blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
+      next if skipped != nil && skipped[bi]
       if @do_simd && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
+        if @opt_cfg.opt_level >= 3 && blk.phis.size() == 2 && blk.insts[0].k1 == LLOP_IMM
+          count = LLA64CountLoop.new(self, blk)
+          if count.match?(pred_count)
+            count.emit()
+            skipped = {} if skipped == nil
+            count.region.each ->(part)
+              skipped[part.id] = true
+            next
         kernel = LLA64ArrayLoop.new(self, blk)
         if kernel.match?(pred_count)
           kernel.emit()
           skipped = {} if skipped == nil
           skipped[kernel.body.id] = true
           next
-      emit_block(bi, blk) if skipped == nil || !skipped[bi]
+      emit_block(bi, blk)
     emit_phi_edge_thunks()
     emit_epilogue()
     if !@a.patch_fixups()

@@ -2182,6 +2182,123 @@ describe "Cinder ARM64 array loops" ->
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
 
+  it "proves an overflow flag false only when the masked product fits" ->
+    ir = <<~LLVM
+      declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
+      define i64 @bounded_product(i64 %x) {
+      entry:
+        %mask = and i64 %x, -9223372036854743041
+        %set = or i64 %mask, -9223372036854775808
+        %tag = lshr i64 %set, 48
+        %hi = shl i64 %set, 16
+        %v = ashr i64 %hi, 16
+        %pair = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %v, i64 4294967295)
+        %p = extractvalue { i64, i1 } %pair, 0
+        %of = extractvalue { i64, i1 } %pair, 1
+        %lo = shl i64 %p, 16
+        %s = ashr i64 %lo, 16
+        %combined = xor i64 %s, %tag
+        %r = select i1 %of, i64 -1, i64 %combined
+        ret i64 %r
+      }
+    LLVM
+    wide = ir.gsub("-9223372036854743041", "-9223372034707292161").gsub("4294967295", "17179869183")
+    signed = ir.gsub("-9223372036854743041", "-9223231299366420480")
+    [ir, wide, signed].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      ll_pass_dce(fn_ir)
+      checked = false
+      fn_ir.blocks[0].insts.each ->(ins)
+        checked = true if ins.op == :intrinsic
+      expect(checked).to eq(input != ir)
+
+  it "reduces only invariant, unobserved i64 affine recurrences" ->
+    ir = <<~LLVM
+      define i64 @advance(i64 %n, i64 %seed, i64 %m, i64 %b) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %x = phi i64 [ %y, %body ], [ %seed, %entry ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %exit
+      body:
+        %prod = mul i64 %m, %x
+        %y = add i64 %b, %prod
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        %result = xor i64 %i, %x
+        ret i64 %result
+      }
+    LLVM
+    unsigned = ir.gsub("slt", "ult")
+    dependent = ir.gsub("%m, %x", "%i, %x")
+    varying = ir.gsub("%b, %prod", "%prod, %x")
+    stepped = ir.gsub("%i, 1", "%i, 2")
+    stored = ir.gsub("%next = add", "store volatile i64 %prod, ptr null\n  %next = add")
+    [ir, unsigned, dependent, varying, stepped, stored].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_try_affine_loop(fn_ir, fn_ir.blocks[1])).to eq(input == ir || input == unsigned)
+
+  it "masks independent bounded FP searches and preserves ordered and dependent loops" ->
+    ir = <<~LLVM
+      define i64 @search_count(double %seed, double %limit, i64 %base) {
+      entry:
+        br label %outer
+      outer:
+        %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+        %i = phi i64 [ 0, %entry ], [ %next, %finish ]
+        %more = icmp ult i64 %i, 12
+        br i1 %more, label %setup, label %exit
+      setup:
+        %index = sitofp i64 %i to double
+        %start = fadd double %seed, %index
+        br label %inner
+      inner:
+        %j = phi i64 [ 0, %setup ], [ %inc, %step ]
+        %value = phi double [ %start, %setup ], [ %updated, %step ]
+        %room = icmp slt i64 %j, 13
+        br i1 %room, label %check, label %finish
+      check:
+        %end = fcmp ogt double %value, %limit
+        br i1 %end, label %finish, label %step
+      step:
+        %updated = fadd double %value, 1.500000e+00
+        %inc = add i64 %j, 1
+        br label %inner
+      finish:
+        %total = add i64 %sum, %j
+        %next = add i64 %i, 1
+        br label %outer
+      exit:
+        %result = add i64 %sum, %i
+        ret i64 %result
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    mask = 0xFFE0FC00
+    bic = 0x4E601C00
+    reverse = ir.gsub("ogt", "olt").gsub("%i, 12", "%i, 6")
+    odd = ir.gsub("%i, 12", "%i, 11")
+    varying = ir.gsub("sitofp i64 %i", "sitofp i64 %sum")
+    ordered = "@seen = global i64 0\n" + ir.gsub("%next = add", "store volatile i64 %total, ptr @seen\n  %next = add")
+    sink = ordered.gsub("store volatile", "store")
+    [ir, reverse, sink, odd, varying, ordered].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, bic, mask)).to eq(input == ir || input == reverse || input == sink)
+    cfg.strict_math = true
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, bic, mask)).to eq(false)
+    cfg.strict_math = false
+    cfg.disable_pass("simd")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, bic, mask)).to eq(false)
+
   it "packs independent adjacent FP updates and keeps escaping or ordered values scalar" ->
     ir = <<~LLVM
       define void @pair(ptr %p, double %a, double %b, double %k) {

@@ -1520,11 +1520,19 @@ LL_IPA_SC = i64[4]
   return BitOps.trailing_zeros_u32((v | 256) ## u32) if name == "cttz.i8"
   nil
 
-# Conservative bound on the number of low bits that may be set. Look
-# only at direct producers, so a query is independent of the depth of SSA.
--> ll_unsigned_width(defs, id)
+# A single product adds the unsigned widths of its operands. Bound
+# queries stop after one multiply, even for long SSA chains.
+-> ll_operand_width(defs, kind, val)
+  return 64 - BitOps.leading_zeros_u64(val ## u64) if kind == LLOP_IMM
+  return ll_unsigned_width(defs, val, false) if kind == LLOP_VAL
+  64
+
+-> ll_unsigned_width(defs, id, product = true)
   d = defs[id]
   return 64 if d == nil
+  if product && d.op == :mul && d.ty == LLTY_I64
+    width = ll_operand_width(defs, d.k0, d.v0) + ll_operand_width(defs, d.k1, d.v1)
+    return width < 64 ? width : 64
   return d.ty2 if d.op == :zext && d.ty2 > 0 && d.ty2 < 64
   if d.op == :and && d.k1 == LLOP_IMM
     return 64 - BitOps.leading_zeros_u64(d.v1 ## u64)
@@ -1639,11 +1647,35 @@ LL_IPA_SC = i64[4]
               if ll_unsigned_width(defs, src.v0) <= limit
                 subst[ins.dst] = [LLOP_VAL, src.v0]
                 folded = true
-            elsif op == :lshr && src.op == :or && ll_unsigned_width(defs, src.v0) <= shift
-              subst[ins.dst] = [LLOP_IMM, ll_zext_ty(src.v1, LLTY_I64) >> shift]
-              folded = true
+              else
+                # Strip discarded high mask bits. For ashr, prove the
+                # surviving sign bit is zero before zero-extending.
+                mask = defs[src.v0]
+                if mask != nil && mask.op == :and && mask.k1 == LLOP_IMM && (op == :lshr || (mask.v1 & (1 << (63 - shift))) == 0)
+                  ins.op = :and
+                  ins.k0 = mask.k0; ins.v0 = mask.v0
+                  ins.v1 = mask.v1 & ((1 << (64 - shift)) - 1)
+            elsif op == :lshr && src.op == :or
+              # (x & M) | K also fixes high bits where M overlaps K.
+              mask = defs[src.v0]
+              known = ll_unsigned_width(defs, src.v0) <= shift
+              if !known && mask != nil && mask.op == :and && mask.k1 == LLOP_IMM
+                known = ((mask.v1 & (src.v1 ^ -1)) >> shift) == 0
+              if known
+                subst[ins.dst] = [LLOP_IMM, ll_zext_ty(src.v1, LLTY_I64) >> shift]
+                folded = true
             elsif op == :shl && src.op == :or && ll_wrap_i64(src.v1 << shift) == 0
               ins.v0 = src.v0
+      elsif op == :extractvalue && ins.k0 == LLOP_VAL
+        pair = defs[ins.v0]
+        if pair != nil && pair.op == :intrinsic && pair.pred == "smul.with.overflow.i64" && pair.extra.size() == 2
+          x = pair.extra[0]; y = pair.extra[1]
+          if ll_operand_width(defs, x[1], x[2]) + ll_operand_width(defs, y[1], y[2]) <= 63
+            if ins.v1 == 0 && ty == LLTY_I64
+              ins = LLInst.new(:mul, ins.dst, LLTY_I64)
+              ins.k0 = x[1]; ins.v0 = x[2]; ins.k1 = y[1]; ins.v1 = y[2]
+            elsif ins.v1 == 1 && ty == LLTY_I1
+              subst[ins.dst] = [LLOP_IMM, 0]; folded = true
       elsif op == :intrinsic && ins.dst >= 0
         count = ll_fold_bit_count(ins)
         if count != nil
@@ -3322,6 +3354,97 @@ LL_IPA_SC = i64[4]
 -> ll_increments?(ins, id)
   ins.op == :add && ins.ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.v0 == id && ins.k1 == LLOP_IMM && ins.v1 == 1
 
+# Collapse x = m*x + b over i64 residues by binary composition.
+# T(T(x)) = (m*m)*x + (m*b + b), even on overflow. Process one bit
+# of the trip count per iteration. No inverse or division is needed.
+-> ll_affine_state(fn_ir, head, entry, init, back, update)
+  ph = LLInst.new(:phi, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+  ph.extra = [[entry, init[0], init[1]], [back, LLOP_VAL, update]]
+  head.phis.push(ph)
+  ph.dst
+
+-> ll_affine_op(fn_ir, op, left, kind, right)
+  ins = LLInst.new(op, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+  ins.k0 = LLOP_VAL; ins.v0 = left
+  ins.k1 = kind; ins.v1 = right
+  ins
+
+-> ll_affine_operand(ins, id, local)
+  if ins.k0 == LLOP_VAL && ins.v0 == id
+    k = ins.k1; v = ins.v1
+  elsif ins.k1 == LLOP_VAL && ins.v1 == id
+    k = ins.k0; v = ins.v0
+  else
+    return nil
+  return nil if k != LLOP_IMM && (k != LLOP_VAL || local.include?(v))
+  [k, v]
+
+-> ll_try_affine_loop(fn_ir, head)
+  cmp = head.insts[0]; br = head.insts[1]
+  return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :ult && cmp.pred != :slt)
+  return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_IMM && cmp.k1 != LLOP_VAL)
+  return false if cmp.k1 == LLOP_IMM && cmp.v1 < 32
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2 || br.v2 == head.id
+  body = fn_ir.blocks[br.v1]
+  return false if body.phis.size() != 0 || body.insts.size() != 4
+  mul = body.insts[0]; add = body.insts[1]; step = body.insts[2]; tail = body.insts[3]
+  return false if tail.op != :br || tail.v0 != head.id
+  return false if mul.op != :mul || mul.ty != LLTY_I64 || add.op != :add || add.ty != LLTY_I64
+  i = head.phis[0].dst == cmp.v0 ? 0 : 1
+  iv = head.phis[i]; acc = head.phis[1 - i]
+  return false if iv.dst != cmp.v0 || iv.ty != LLTY_I64 || acc.ty != LLTY_I64 || !ll_increments?(step, iv.dst)
+  return false if iv.extra.size() != 2 || acc.extra.size() != 2
+  j = iv.extra[0][0] == body.id ? 0 : 1
+  k = acc.extra[0][0] == body.id ? 0 : 1
+  entry = iv.extra[1 - j]
+  return false if entry[0] == body.id || entry[1] != LLOP_IMM || entry[2] != 0 || acc.extra[1 - k][0] != entry[0]
+  iv_back = iv.extra[j]; acc_back = acc.extra[k]
+  return false if iv_back[0] != body.id || iv_back[1] != LLOP_VAL || iv_back[2] != step.dst
+  return false if acc_back[0] != body.id || acc_back[1] != LLOP_VAL || acc_back[2] != add.dst
+  local = [iv.dst, acc.dst, cmp.dst, mul.dst, add.dst, step.dst]
+  return false if cmp.k1 == LLOP_VAL && local.include?(cmp.v1)
+  m = ll_affine_operand(mul, acc.dst, local)
+  b = ll_affine_operand(add, mul.dst, local)
+  return false if m == nil || b == nil
+  incoming = ll_incoming_counts(fn_ir.blocks)
+  return false if incoming[body.id] != 1 || incoming[head.id] != 2
+  uses = ll_count_uses(fn_ir)
+  return false if uses[cmp.dst] != 1 || uses[step.dst] != 1 || uses[mul.dst] != 1 || uses[add.dst] != 1
+
+  # Keep both original exit values. The IV remains zero on a skipped
+  # loop and is the original bound on every taken backedge.
+  iv_back[1] = cmp.k1; iv_back[2] = cmp.v1
+  left = ll_affine_state(fn_ir, head, entry[0], [cmp.k1, cmp.v1], body.id, step.dst)
+  mm = fn_ir.alloc_anon_val(LLTY_I64)
+  mbb = fn_ir.alloc_anon_val(LLTY_I64)
+  scale = ll_affine_state(fn_ir, head, entry[0], m, body.id, mm)
+  bias = ll_affine_state(fn_ir, head, entry[0], b, body.id, mbb)
+  cmp.v0 = left; cmp.k1 = LLOP_IMM; cmp.v1 = 0
+  cmp.pred = cmp.pred == :slt ? :sgt : :ne
+  step.op = :lshr; step.v0 = left
+  product = ll_affine_op(fn_ir, :mul, acc.dst, LLOP_VAL, scale)
+  applied = ll_affine_op(fn_ir, :add, product.dst, LLOP_VAL, bias)
+  bit = ll_affine_op(fn_ir, :and, left, LLOP_IMM, 1)
+  odd = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
+  odd.pred = :ne; odd.k0 = LLOP_VAL; odd.v0 = bit.dst; odd.k1 = LLOP_IMM; odd.v1 = 0
+  choose = LLInst.new(:select, add.dst, LLTY_I64)
+  choose.k0 = LLOP_VAL; choose.v0 = odd.dst
+  choose.k1 = LLOP_VAL; choose.v1 = applied.dst
+  choose.k2 = LLOP_VAL; choose.v2 = acc.dst
+  mb = ll_affine_op(fn_ir, :mul, scale, LLOP_VAL, bias)
+  add_b = LLInst.new(:add, mbb, LLTY_I64)
+  add_b.k0 = LLOP_VAL; add_b.v0 = mb.dst; add_b.k1 = LLOP_VAL; add_b.v1 = bias
+  square = LLInst.new(:mul, mm, LLTY_I64)
+  square.k0 = LLOP_VAL; square.v0 = scale; square.k1 = LLOP_VAL; square.v1 = scale
+  body.insts = [product, applied, bit, odd, choose, mb, add_b, square, step, tail]
+  true
+
+-> ll_reduce_affine_loops(fn_ir)
+  fn_ir.blocks.each ->(head)
+    if head.phis.size() == 2 && head.insts.size() == 2
+      ll_try_affine_loop(fn_ir, head)
+  nil
+
 # Return the initial PHI edge of an i64 loop with a strict constant
 # upper bound and a single increment on its back edge.
 -> ll_counted_init(head, latch, limit)
@@ -3510,6 +3633,8 @@ LL_IPA_SC = i64[4]
         ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
       if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unroll-loops", ->() ll_unroll_small_nest(fn_ir, cfg))
+    if cfg.pass_enabled?("strength-reduce")
+      ll_run_pass_timed(fn_ir, cfg, "affine-loops", ->() ll_reduce_affine_loops(fn_ir))
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))

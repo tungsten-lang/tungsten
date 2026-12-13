@@ -141,6 +141,8 @@ Lehmer GCD routine across ordinary and tail calls. It works on private
 copies of two magnitudes of 2–128 limbs whose lengths differ by at most
 one. Leading words determine a batch of Euclidean steps. The routine
 applies the batch only when both exact remainders must stay positive.
+When a batch cannot start and only the low limbs differ, it can reduce
+one magnitude modulo the difference if that difference fits in 32 bits.
 It returns a small integer directly and delegates larger results, unsafe
 steps and unsupported inputs to the runtime with the original arguments.
 

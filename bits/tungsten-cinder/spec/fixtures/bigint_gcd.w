@@ -33,3 +33,12 @@ check_gcd(y * y, y, y)
 p = 2 ** 8192
 check_gcd(p - 1, p - 3, 1)
 check_gcd(p + 1, p + 3, 1)
+
+# A small difference can be reduced one 32-bit digit at a time, even
+# when the divisor is unsigned or the partial remainder vanishes.
+base = 2 ** 256
+check_gcd(base, base + 2147483648, 2147483648)
+check_gcd(0 - (base - 1), base - 1 - 4294967295, 4294967295)
+check_gcd(base, base + 4294967296, 4294967296)
+# The low limbs differ by three, but the true difference is 2^128 + 3.
+check_gcd(base + 2, base + (2 ** 128) + 5, 1)

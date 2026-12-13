@@ -136,7 +136,9 @@
   # A positive pivot d contributes d*(x_i + sum_j A_ij/d*x_j)^2.
   # Keep only nonzero entries in the proof. Limiting the number of
   # updates keeps sparse matrices cheap even if elimination fills them in.
-  -> factor(matrix, basis, strict)
+  -> factor(matrix, basis, strict, budget = nil)
+    if budget == nil
+      budget = @updates
     n = basis.size
     rows = []
     i = 0
@@ -156,8 +158,8 @@
           k = j
           while k < n
             if matrix[i*n+k][0] != 0
-              @updates -= 1
-              if @updates < 0
+              budget[0] -= 1
+              if budget[0] < 0
                 return nil
               matrix[j*n+k] = q_sub(matrix[j*n+k], q_mul(ratio, matrix[i*n+k]))
             k += 1
@@ -284,9 +286,14 @@
 
   -> decompose(poly, strict)
     result = gram_rows(poly, strict)
-    if result != nil || poly.size < 3 || poly.size > 32
+    if result != nil || poly.size < 3 || poly.size > 36
       return result
-    leading_square(poly, strict)
+    result = leading_square(poly, strict)
+    if result != nil || (strict && poly[0] == nil) || (poly[0] != nil && poly[0][0] < 0)
+      return result
+    if @sdp == nil
+      @sdp = SemidefiniteGram.new(@ctx, self)
+    @sdp.find(poly, strict)
 
   # Choose the multiplier which cancels the most monomials. Equal ratios
   # cancel together. Count newly introduced terms against those savings.
@@ -341,7 +348,8 @@
       return nil
     @order = PolynomialReduction.new(@ty)
     @ctx = @order.ctx
-    @updates = 512
+    @updates = [512]
+    @sdp = nil
     poly = difference(c)
     strict = c.a.a.op == OP_LT
     result = decompose(poly, strict)

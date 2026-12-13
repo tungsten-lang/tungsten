@@ -663,8 +663,23 @@ and `calc` retain their existing proof blocks.
   according to the products of their diagonal entries.
   It can also reconstruct a square with up to eight terms in lexicographic
   order and factor the remainder. It can subtract multiples of up to
-  eight supplied comparisons. Higher-degree decompositions are incomplete. [Examples](spec/square_certificate.sat)
+  eight supplied comparisons. [Examples](spec/square_certificate.sat)
   cover singular forms, function values and bounds with strict margins.
+* When several Gram entries have to be chosen together, `auto` and
+  `nlinarith` try a bounded semidefinite feasibility search. For example,
+  they can prove `x^2*y^2 + 2*x*y*z^2 ≤ x^4 + y^4 + z^4` by recovering
+  the squares of `x^2-y^2` and `z^2-x*y`. The search fits a matrix
+  factor numerically with damped Gauss–Newton steps. It uses LAPACK
+  when available and portable elimination otherwise.
+  Only the free matrix entries are rounded. Exact rational
+  back-substitution restores every polynomial coefficient, including
+  zeros. Exact elimination must then produce weighted squares that
+  pass the same kernel checks. No tolerance can establish a theorem.
+  The fallback tries at most two systems per certificate, each with
+  up to 10 coordinates, 36 coefficient equations and 2,048 exact
+  elimination updates. Reaching a limit or failing reconstruction lets
+  the other tactics continue. [Examples](spec/semidefinite.sat) include
+  singular forms, rational coefficients and strict margins.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
 * `omega` is `linarith` with case splits on truncated ℕ subtraction `a - b` (`b ≤ a` with `a - b + b = a`, or `a ≤ b`
   with `a - b = 0`), at most 3 deep.

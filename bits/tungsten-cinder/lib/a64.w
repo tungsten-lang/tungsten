@@ -1343,6 +1343,10 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> fcvtn2_8h_4s(vd, vn)
     emit(0x4E216800 | (vn << 5) | vd)
 
+  -> ins_s_w(vd, lane, rn)
+    emit(0x4E041C00 | (lane << 19) | (rn << 5) | vd)
+  -> add_4s(vd, vn, vm)
+    emit(0x4EA08400 | (vm << 16) | (vn << 5) | vd)
   -> mul_4s(vd, vn, vm)
     emit(0x4EA09C00 | (vm << 16) | (vn << 5) | vd)
   -> sshr_4s(vd, vn, sh)

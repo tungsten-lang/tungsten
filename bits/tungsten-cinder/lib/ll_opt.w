@@ -3445,6 +3445,80 @@ LL_IPA_SC = i64[4]
       ll_try_affine_loop(fn_ir, head)
   nil
 
+# Late inlining can leave a PHI header jumping to a separate bounds
+# test. Reunite it and hoist invariant address arithmetic for counted
+# loops whose only memory accesses are disjoint header reads and
+# element writes. The positive trip count makes the reads mandatory.
+-> ll_prepare_array_loop(fn_ir, head, incoming)
+  blocks = fn_ir.blocks
+  test = head
+  if head.insts.size() == 1 && head.insts[0].op == :br
+    test = blocks[head.insts[0].v0]
+    return false if test.id == 0 || incoming[test.id] != 1 || test.phis.size() != 0
+  return false if test.insts.size() != 2 || head.id == 0 || incoming[head.id] != 2
+  cmp = test.insts[0]; br = test.insts[1]
+  return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :slt && cmp.pred != :ult)
+  return false if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM || cmp.v1 <= 0
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2
+  body = blocks[br.v1]
+  n = body.insts.size()
+  return false if body.id == 0 || incoming[body.id] != 1 || body.phis.size() != 0 || n < 4 || n > 32
+  return false if body.insts[n - 1].op != :br || body.insts[n - 1].v0 != head.id
+  iv = head.phis[0]
+  iv = head.phis[1] if iv.dst != cmp.v0 && head.phis.size() == 2
+  return false if iv.dst != cmp.v0 || iv.extra.size() != 2 || !ll_increments?(body.insts[n - 2], iv.dst)
+  j = iv.extra[0][0] == body.id ? 0 : 1
+  start = iv.extra[1 - j]; back = iv.extra[j]
+  return false if start[1] != LLOP_IMM || start[2] != 0 || back[0] != body.id || back[1] != LLOP_VAL || back[2] != body.insts[n - 2].dst
+  pre = blocks[start[0]]
+  tail = pre.insts[pre.insts.size() - 1]
+  return false if pre.id == body.id || tail.op != :br || tail.v0 != head.id
+  variant = {}
+  variant[cmp.dst] = true
+  head.phis.each ->(ph)
+    variant[ph.dst] = true
+  lifted = []; kept = []
+  reads = false
+  i = 0
+  while i < n - 1
+    ins = body.insts[i]; op = ins.op
+    return false if ins.guarded_access?() || ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+    if op == :store
+      return false if ins.pred != :array_data
+      kept.push(ins)
+    else
+      if op == :load
+        return false if ins.pred != :array_header
+      elsif op != :add && op != :sub && op != :mul && op != :and && op != :or && op != :xor
+        return false if op != :gep && op != :sext && op != :zext && op != :trunc
+      if ins.extra != nil || (ins.k0 == LLOP_VAL && variant[ins.v0]) || (ins.k1 == LLOP_VAL && variant[ins.v1])
+        variant[ins.dst] = true
+        kept.push(ins)
+      else
+        reads = true if op == :load
+        lifted.push(ins)
+    i += 1
+  return false if !reads
+  if head.id != test.id
+    ll_repair_split_succ_phis(fn_ir, test, test.id, head.id)
+    head.insts = test.insts
+    test.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+  pre.insts.pop()
+  lifted.each ->(ins)
+    pre.insts.push(ins)
+  pre.insts.push(tail)
+  kept.push(body.insts[n - 1])
+  body.insts = kept
+  true
+
+-> ll_late_array_loops(fn_ir)
+  incoming = nil
+  fn_ir.blocks.each ->(head)
+    if head.phis.size() > 0 && head.phis.size() <= 2 && head.insts.size() <= 2
+      incoming = ll_incoming_counts(fn_ir.blocks) if incoming == nil
+      ll_prepare_array_loop(fn_ir, head, incoming)
+  nil
+
 # Interleave two independent integer recurrences. A lane which has
 # already terminated retains its previous state until both are done.
 -> ll_interleave_steps?(fn_ir, head)
@@ -3797,6 +3871,8 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
     ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
+  if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
+    ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_fp_memory(fn_ir)
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))

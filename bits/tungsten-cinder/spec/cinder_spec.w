@@ -2182,6 +2182,53 @@ describe "Cinder ARM64 array loops" ->
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
 
+  it "advances masked i32 streams only across disjoint, ordinary element writes" ->
+    ir = <<~LLVM
+      define i64 @series(ptr %header, i64 %seed, i64 %offset) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %state = phi i64 [ %seed, %entry ], [ %value, %loop ]
+        br label %bounds
+      bounds:
+        %more = icmp ult i64 %i, 80
+        br i1 %more, label %loop, label %exit
+      loop:
+        %p = mul i64 %state, -34567
+        %wide = and i64 %p, 4294967295
+        %mixed = add i64 %wide, 983
+        %value = and i64 %mixed, 131071
+        %base = load ptr, ptr %header, align 8, !tbaa !31416
+        %index = add i64 %offset, %i
+        %dst = getelementptr i32, ptr %base, i64 %index
+        %word = trunc i64 %value to i32
+        store i32 %word, ptr %dst, align 1, !tbaa !31417
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        %out = xor i64 %state, %i
+        ret i64 %out
+      }
+    LLVM
+    good = ir + LL_WARRAY_TBAA
+    unknown = good.gsub(", !tbaa !31417", "")
+    narrow = good.gsub("4294967295", "1023")
+    hole = good.gsub("131071", "131069")
+    odd = good.gsub("%i, 80", "%i, 79")
+    ordered = good.gsub("load ptr", "load volatile ptr")
+    step = good.gsub("%i, 1", "%i, 2")
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    mul = 0x4EA09C00
+    mask = 0xFFE0FC00
+    [good, unknown, narrow, hole, odd, ordered, step].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(input == good)
+    cfg.disable_pass("simd")
+    obj = cinder_compile_ll_a64(good, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(false)
+
   it "interleaves independent inner recurrences with separate stopping conditions" ->
     ir = <<~LLVM
       define i64 @sum_steps(i64 %seed, i64 %limit, i64 %base) {

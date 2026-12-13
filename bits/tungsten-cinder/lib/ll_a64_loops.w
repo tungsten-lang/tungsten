@@ -23,6 +23,7 @@ use ./a64
     @bias = nil
     @scale = 1
     @map = nil
+    @stream = false
     @reduce = nil
     @fp_steps = nil
     @fp_single = false
@@ -179,6 +180,79 @@ use ./a64
     match_address?(op.v0, stride, @in_place ? 2 : 1)
 
 
+  # A masked recurrence T(x) = (m*x + b) mod 2^k, stored once per
+  # iteration. The product can have its own wider low-bit mask.
+  -> match_stream?(store)
+    return false if @fc.opt_cfg.opt_level < 3 || !@fc.opt_cfg.pass_enabled?("unroll-loops")
+    return false if @cmp.k1 != LLOP_IMM || @cmp.v1 < 64 || (@cmp.v1 & 3) != 0
+    return false if store.ty != LLTY_I32 || store.k0 != LLOP_VAL || store.k1 != LLOP_VAL
+    narrow = take(store.v0)
+    return false if narrow == nil || narrow.op != :trunc || narrow.ty2 != LLTY_I64 || narrow.k0 != LLOP_VAL
+    update = take(back_value(@acc), 2)
+    return false if update == nil || update.dst != narrow.v0 || update.op != :and || update.k0 != LLOP_VAL || update.k1 != LLOP_IMM
+    @mask = update.v1
+    return false if @mask < 1 || @mask > 4294967295 || (@mask & (@mask + 1)) != 0
+    add = take(update.v0)
+    return false if add == nil || add.op != :add || add.k0 != LLOP_VAL || add.k1 != LLOP_IMM
+    product = take(add.v0)
+    if product != nil && product.op == :and
+      return false if product.k0 != LLOP_VAL || product.k1 != LLOP_IMM || (product.v1 & @mask) != @mask
+      product = take(product.v0)
+    return false if product == nil || product.op != :mul
+    scale = other(product, @acc.dst)
+    return false if scale == nil || scale[0] != LLOP_IMM || !match_address?(store.v1, 4)
+    @scale = scale[1] & @mask
+    @bias = add.v1 & @mask
+    @stream = true
+    true
+
+  # Seed adjacent lanes in order. If T^w(x) = a*x + c, then
+  # T^(w+1)(x) = m*a*x + m*c + b. Compute the stride coefficients
+  # at compile time and run independent vectors with that stride.
+  -> emit_stream
+    width = (@cmp.v1 & 15) == 0 ? 4 : 1
+    @fc.load_op64(R_X11, LLOP_VAL, @acc.dst)
+    @a.mov_imm64(R_X12, @scale)
+    @a.mov_imm64(R_X16, @bias)
+    @a.mov_imm64(R_X17, @mask)
+    @a.dup_4s_g(R_D6, R_X17)
+    m = 1; b = 0; i = 0
+    while i < width * 4
+      @a.madd_w(R_X11, R_X11, R_X12, R_X16)
+      @a.ins_s_w(R_D0 + (i >> 2), i & 3, R_X11)
+      m = (m * @scale) & @mask
+      b = (b * @scale + @bias) & @mask
+      i += 1
+    @a.mov_imm64(R_X12, m)
+    @a.dup_4s_g(R_D4, R_X12)
+    @a.mov_imm64(R_X16, b)
+    @a.dup_4s_g(R_D5, R_X16)
+    @a.lsr_xi(R_X12, R_X10, width == 4 ? 4 : 2)
+    advance = @a.new_label()
+    save = @a.new_label()
+    @a.b(save)
+    @a.bind(advance)
+    i = 0
+    while i < width
+      @a.mul_4s(R_D0 + i, R_D0 + i, R_D4)
+      @a.add_4s(R_D0 + i, R_D0 + i, R_D5)
+      i += 1
+    @a.bind(save)
+    i = 0
+    while i < width
+      @a.and_16b(R_D0 + i, R_D0 + i, R_D6)
+      i += 1
+    if width == 4
+      @a.stp_q(R_D2, R_D3, R_X9, 32)
+      @a.stp_q_post(R_D0, R_D1, R_X9, 64)
+    else
+      @a.str_q_post(R_D0, R_X9, 16)
+    @a.subs_i(R_X12, R_X12, 1)
+    @a.b_cond(CC_NE, advance)
+    @a.umov_w_s(R_X11, R_D0 + width - 1, 3)
+    @fc.commit_dst64(@acc.dst, R_X11)
+    nil
+
   -> match?(pred_count)
     br = @head.insts[1]
     @cmp = @head.insts[0]
@@ -204,7 +278,7 @@ use ./a64
       return false if ins.guarded_access?()
       if ins.ty == LLTY_F32 || ins.ty == LLTY_F64
         fp = true
-      elsif ins.ty != LLTY_I64 && ins.op != :gep
+      elsif ins.ty != LLTY_I64 && ins.op != :gep && !(ins.ty == LLTY_I32 && @acc != nil && (ins.op == :trunc || ins.op == :store))
         return false
       if ins.op == :store
         return false if store != nil
@@ -223,8 +297,10 @@ use ./a64
       return false if @acc != nil || store == nil || (store.ty != LLTY_F32 && store.ty != LLTY_F64) || !match_float_map?(store)
     elsif @acc == nil
       return false if !@fc.opt_cfg.pass_enabled?("unroll-loops") || !match_fill?(store)
+    elsif store != nil
+      return false if !match_stream?(store)
     else
-      return false if store != nil || !match_reduction?()
+      return false if !match_reduction?()
     take(@inc.dst, @inc_refs) != nil && @matched == @defs.size()
 
   -> vector_op(op, dst, left, right)
@@ -468,8 +544,10 @@ use ./a64
     @fc.load_op64(R_X9, LLOP_VAL, @base, LLTY_PTR)
     if @offset != nil
       @fc.load_op64(R_X11, @offset[0], @offset[1])
-      @a.add_r(R_X9, R_X9, R_X11, @fp_single ? 2 : 3)
-    if @fp_steps != nil
+      @a.add_r(R_X9, R_X9, R_X11, (@fp_single || @stream) ? 2 : 3)
+    if @stream
+      emit_stream()
+    elsif @fp_steps != nil
       emit_float_map()
     else
       if @bias != nil

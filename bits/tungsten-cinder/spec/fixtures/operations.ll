@@ -562,6 +562,45 @@ entry:
 
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 
+; Multiple returns create an inlined preheader numbered after the loop.
+; An edge to a vectorized header must never jump straight to the old body.
+define internal i64 @choose_seed(i64 %n) alwaysinline {
+entry:
+  %flag = icmp eq i64 %n, 0
+  br i1 %flag, label %low, label %high
+low:
+  ret i64 7
+high:
+  %mul = mul i64 %n, 127
+  %other = xor i64 %mul, 47
+  ret i64 %other
+}
+
+define i64 @series(ptr %base, i64 %seed, i64 %offset) {
+entry:
+  %initial = call i64 @choose_seed(i64 %seed)
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %state = phi i64 [ %initial, %entry ], [ %value, %loop ]
+  %more = icmp ult i64 %i, 80
+  br i1 %more, label %loop, label %exit
+loop:
+  %p = mul i64 %state, -34567
+  %wide = and i64 %p, 4294967295
+  %mixed = add i64 %wide, 983
+  %value = and i64 %mixed, 131071
+  %index = add i64 %offset, %i
+  %dst = getelementptr i32, ptr %base, i64 %index
+  %word = trunc i64 %value to i32
+  store i32 %word, ptr %dst, align 1
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  %out = xor i64 %state, %i
+  ret i64 %out
+}
+
 define i64 @pair_check(i64 %a, i64 %b, i64 %c) {
 entry:
   %one = icmp slt i64 %a, %b
@@ -646,9 +685,10 @@ exit:
 
 define i64 @search_count(double %seed, double %limit, i64 %base) {
 entry:
+  %initial = call i64 @choose_seed(i64 %base)
   br label %outer
 outer:
-  %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+  %sum = phi i64 [ %initial, %entry ], [ %total, %finish ]
   %i = phi i64 [ 0, %entry ], [ %next, %finish ]
   %more = icmp ult i64 %i, 12
   br i1 %more, label %setup, label %exit

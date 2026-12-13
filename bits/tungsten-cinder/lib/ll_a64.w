@@ -821,6 +821,9 @@ use ./par
   # Repeat a side-effect-free, single-use test here to avoid an unconditional
   # branch per trip. Edges still belong to the header for successor PHIs.
   -> try_rotate_latch?(tail, hdr)
+    # A late preheader can have a higher ID than the loop. Once a
+    # kernel owns its header, branching to the old body would skip it.
+    return false if @lowered != nil && @lowered[hdr]
     insts = @fn_ir.blocks[hdr].insts
     if insts.size() == 4 && insts[3].op == :cond_br
       end_br = insts[3]
@@ -2858,7 +2861,7 @@ use ./par
     @l_epi = @a.new_label()
     emit_prologue()
     pred_count = nil
-    skipped = nil
+    @lowered = nil
     layout = @do_peephole ? loop_layout() : nil
     pos = 0
     while pos < @fn_ir.blocks.size()
@@ -2867,22 +2870,24 @@ use ./par
       @fallthrough_bid = layout != nil && layout[pos] != nil ? layout[pos] : pos
       blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
-      next if skipped != nil && skipped[bi]
+      next if @lowered != nil && @lowered[bi]
       if @do_simd && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
         if @opt_cfg.opt_level >= 3 && blk.phis.size() == 2 && blk.insts[0].k1 == LLOP_IMM
           count = LLA64CountLoop.new(self, blk)
           if count.match?(pred_count)
             count.emit()
-            skipped = {} if skipped == nil
+            @lowered = {} if @lowered == nil
+            @lowered[bi] = true
             count.region.each ->(part)
-              skipped[part.id] = true
+              @lowered[part.id] = true
             next
         kernel = LLA64ArrayLoop.new(self, blk)
         if kernel.match?(pred_count)
           kernel.emit()
-          skipped = {} if skipped == nil
-          skipped[kernel.body.id] = true
+          @lowered = {} if @lowered == nil
+          @lowered[bi] = true
+          @lowered[kernel.body.id] = true
           next
       emit_block(bi, blk)
     emit_phi_edge_thunks()

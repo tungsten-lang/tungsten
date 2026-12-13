@@ -34,6 +34,7 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t series(uint32_t *, uint64_t, int64_t);
 extern uint64_t sum_steps(uint64_t, uint64_t, uint64_t);
 extern uint64_t pair_check(int64_t, int64_t, uint64_t);
 extern uint64_t bounded_product(uint64_t);
@@ -241,13 +242,24 @@ int main(void) {
 
     const double bounds[] = {-INFINITY, -1.0, 0.0, 1.5, 7.5, 14.0, INFINITY, NAN};
     for (size_t k = 0; k < sizeof(bounds) / sizeof(bounds[0]); ++k) {
-        uint64_t count = UINT64_MAX;
+        uint64_t count = (UINT64_MAX * 127) ^ 47;
         for (int i = 0; i < 12; ++i) {
             double v = i - 1.5;
             for (int j = 0; j < 13 && !(v > bounds[k]); ++j, v += 1.5) ++count;
         }
         assert(search_count(-1.5, bounds[k], UINT64_MAX) == count + 12);
     }
+
+    uint32_t sequence[84] = {0};
+    uint64_t state = UINT64_MAX;
+    uint64_t end = series(sequence + 3, state, -1);
+    state = (state * 127) ^ 47;
+    for (int i = 0; i < 80; ++i) {
+        state = (state * -34567 + 983) & 131071;
+        assert(sequence[i + 2] == state);
+    }
+    assert(end == (state ^ 80));
+    assert(sequence[1] == 0 && sequence[82] == 0);
 
     assert(pair_check(-1, 1, 13) && pair_check(8, 2, UINT64_MAX) && !pair_check(8, 2, 13));
     for (uint64_t limit = 0; limit < 67; ++limit) {

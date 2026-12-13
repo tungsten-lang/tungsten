@@ -2189,6 +2189,53 @@ LL_IPA_SC = i64[4]
   fn_ir.blocks = live
   nil
 
+# A short-circuit expression can both test a PHI and pass it to the
+# next PHI. Substitute the value on that edge only if every possible
+# literal yielding the same comparison result agrees.
+-> ll_fold_phi_edge?(blocks, mid, ph, cmp, br, defs)
+  return false if br.v1 == br.v2
+  edge = nil
+  taken = 0
+  while taken < 2 && edge == nil
+    phis = blocks[taken == 0 ? br.v2 : br.v1].phis
+    pi = 0
+    while pi < phis.size() && edge == nil
+      prs = phis[pi].extra
+      j = 0
+      while j < prs.size()
+        pr = prs[j]
+        if pr[0] == mid && pr[1] == LLOP_VAL && pr[2] == ph.dst
+          edge = pr
+          break
+        j += 1
+      pi += 1
+    taken += 1 if edge == nil
+  return false if edge == nil
+  value = nil
+  i = 0
+  while i < ph.extra.size()
+    input = ph.extra[i]
+    a = input[2]
+    b = a
+    if input[1] == LLOP_VAL
+      sel = defs[a]
+      return false if sel == nil || sel.op != :select || sel.k1 != LLOP_IMM || sel.k2 != LLOP_IMM
+      a = sel.v1
+      b = sel.v2
+    elsif input[1] != LLOP_IMM
+      return false
+    if ll_eval_icmp_imm(cmp.pred, a, cmp.v1, cmp.ty) == taken
+      return false if value != nil && value != a
+      value = a
+    if b != a && ll_eval_icmp_imm(cmp.pred, b, cmp.v1, cmp.ty) == taken
+      return false if value != nil && value != b
+      value = b
+    i += 1
+  return false if value == nil
+  edge[1] = LLOP_IMM
+  edge[2] = value
+  true
+
 -> ll_pass_jump_threading(fn_ir, merge_linear = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
 
@@ -2268,6 +2315,8 @@ LL_IPA_SC = i64[4]
             blk.add_uses(jt_uses)
             blk.note_defs(bi, jt_def_blk, jt_defs)
             bi += 1
+        if jt_uses[ph.dst] == 2 && jt_uses[i0.dst] == 1 && ll_fold_phi_edge?(fn_ir.blocks, mid, ph, i0, i1, jt_defs)
+          jt_uses[ph.dst] = 1
         if jt_uses[ph.dst] != 1 || jt_uses[i0.dst] != 1
           mid += 1
           next

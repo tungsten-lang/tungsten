@@ -4306,6 +4306,45 @@ describe "Cinder scalar loop optimizations" ->
         expect(target.insts[0].op).to eq(:ret)
         expect(target.insts[0].v0).to eq(input == reversed ? 23 : 17)
 
+  it "forwards a tested PHI into a successor PHI only when the edge fixes its value" ->
+    ir = <<~LLVM
+      define i64 @cascade(i1 %ready, i1 %flag, i64 %n) {
+      entry:
+        %first = select i1 %ready, i64 2, i64 1
+        br i1 %ready, label %calc, label %join
+      calc:
+        %second = select i1 %flag, i64 2, i64 1
+        br label %join
+      join:
+        %tag = phi i64 [ %first, %entry ], [ %second, %calc ]
+        %yes = icmp ugt i64 %tag, 1
+        br i1 %yes, label %rhs, label %done
+      rhs:
+        %more = add i64 %n, 5
+        br label %done
+      done:
+        %result = phi i64 [ %tag, %join ], [ %more, %rhs ]
+        ret i64 %result
+      }
+    LLVM
+    reversed = ir.gsub("icmp ugt", "icmp ule").gsub("label %rhs, label %done", "label %done, label %rhs")
+    ambiguous = ir.gsub("%flag, i64 2, i64 1", "%flag, i64 2, i64 0")
+    unknown = ir.gsub("%flag, i64 2, i64 1", "%flag, i64 2, i64 %n")
+    [ir, reversed, ambiguous, unknown].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_jump_threading(fn_ir)
+      dest = fn_ir.blocks[fn_ir.blocks[0].insts[1].v2]
+      if input == ambiguous || input == unknown
+        expect(dest.insts[0].op).to eq(:icmp)
+      else
+        expect(dest.insts[0].op).to eq(:ret)
+        expect(dest.phis[0].extra.size()).to eq(3)
+        dest.phis[0].extra.each ->(pr)
+          if pr[1] == LLOP_IMM
+            expect(pr[2]).to eq(1)
+
   it "threads either conditional edge through a constant PHI input without losing another value at the destination" ->
     ir = <<~LLVM
       define i64 @decide_edge(i64 %n, i64 %x) {

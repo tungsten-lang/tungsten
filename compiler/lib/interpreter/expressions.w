@@ -1504,8 +1504,10 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if name == "raw_store_u8"
         ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
         off = ccall_nobox("w_to_u64", off_wv) ## i64
-        v = ccall_nobox("w_to_u64", val) ## i64
-        return ccall("w_int", ccall_nobox("w_raw_store_u8", ptr, off, v))
+        # Machine types apply throughout the method. Keep this slot separate
+        # from the boxed value used for closure lookup below.
+        raw_byte = ccall_nobox("w_to_u64", val) ## i64
+        return ccall("w_int", ccall_nobox("w_raw_store_u8", ptr, off, raw_byte))
       if name in ("raw_store_u16" "ptr_store_u16")
         interp_raw_store_bytes_u64(ptr_wv, off_wv, val, 2)
         return ccall("w_int", ccall_nobox("w_to_u64", val))

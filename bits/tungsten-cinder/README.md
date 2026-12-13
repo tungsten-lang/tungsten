@@ -109,6 +109,13 @@ reuse or `CINDER_PROFILE=1` to see hits.
 
 ### Direct linking and unused symbols
 
+Cinder checks LLVM IR for runtime symbols before linking. It skips
+comments and quoted data, even when the program embeds the linker's own
+search strings. A reference to `@w_jit_load_object(` enables dynamic
+exports for a JIT host. Set `TUNGSTEN_DYNAMIC_EXPORTS=1` to request them
+explicitly. Dynamic method names such as `lchs` can occur in string data
+and still select the corresponding runtime support.
+
 The Mach-O direct linker follows references from the entry point, pinned
 symbols, dynamic exports and sections kept intact. It can discard unused
 constants in regular `__TEXT,__const` sections when the object enables

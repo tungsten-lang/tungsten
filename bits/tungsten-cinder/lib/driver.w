@@ -119,23 +119,24 @@ use ./lto
 
 # Inspect `.ll` text for optional Tungsten companion bridges & system libraries (matching `compiler/lib/driver/ir.w`)
 -> cinder_detect_ll_link_needs(ll_text)
+  # Method names for dynamic dispatch can be string data, unlike symbol references.
   needs = {
-    lexchars:    ll_text.index("lchs") != nil || ll_text.index("lexchars") != nil || ll_text.index("@w_lexchar_") != nil,
-    unicode:     ll_text.index("@w_string_normalize") != nil || ll_text.index("@w_string_grapheme_next") != nil || ll_text.index("@w_approx_eq") != nil || ll_text.index("@w_unicode_") != nil,
-    prime:       ll_text.index("@w_prime_") != nil || ll_text.index("@w_primes_") != nil || ll_text.index("@w_bigint_prime") != nil,
-    blas:        ll_text.index("@w_blas_") != nil || ll_text.index("@w_array_cos_") != nil || ll_text.index("@w_array_sin_") != nil || ll_text.index("@w_array_sqrt_") != nil || ll_text.index("@w_array_exp_") != nil || ll_text.index("@w_array_log_") != nil || ll_text.index("@w_array_tan_") != nil,
-    sparse:      ll_text.index("@w_sparse_") != nil,
-    bridges:     ll_text.index("@w_metal_") != nil || ll_text.index("@w_gfx_") != nil || ll_text.index("@w_hid_") != nil || ll_text.index("@w_fused_gpu_run") != nil || ll_text.index("@w_gpu_") != nil,
-    quartz:      ll_text.index("@w_cg_") != nil,
-    media:       ll_text.index("@w_media_") != nil,
-    credentials: ll_text.index("@w_cred_") != nil,
-    wtensor:     ll_text.index("@w_tensor_") != nil,
-    sci_io:      ll_text.index("@w_sci_") != nil,
-    zstd:        ll_text.index("@ZSTD_decompress") != nil || ll_text.index("@w_zstd_") != nil || ll_text.index("@w_slab_init_static_zstd") != nil,
-    gc:          ll_text.index("@w_gc_enable(") != nil,
-    dyn_exp:     env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" || ll_text.index("@w_jit_load_object(") != nil,
-    http2:       ll_text.index("@w_h2_") != nil || ll_text.index("@nghttp2_") != nil,
-    tls:         ll_text.index("@SSL_CTX_") != nil || ll_text.index("@OPENSSL_") != nil
+    lexchars:    ll_text.index("lchs") != nil || ll_text.index("lexchars") != nil || cinder_ll_has_code?(ll_text, "@w_lexchar_"),
+    unicode:     cinder_ll_has_code?(ll_text, "@w_string_normalize") || cinder_ll_has_code?(ll_text, "@w_string_grapheme_next") || cinder_ll_has_code?(ll_text, "@w_approx_eq") || cinder_ll_has_code?(ll_text, "@w_unicode_"),
+    prime:       cinder_ll_has_code?(ll_text, "@w_prime_") || cinder_ll_has_code?(ll_text, "@w_primes_") || cinder_ll_has_code?(ll_text, "@w_bigint_prime"),
+    blas:        cinder_ll_has_code?(ll_text, "@w_blas_") || cinder_ll_has_code?(ll_text, "@w_array_cos_") || cinder_ll_has_code?(ll_text, "@w_array_sin_") || cinder_ll_has_code?(ll_text, "@w_array_sqrt_") || cinder_ll_has_code?(ll_text, "@w_array_exp_") || cinder_ll_has_code?(ll_text, "@w_array_log_") || cinder_ll_has_code?(ll_text, "@w_array_tan_"),
+    sparse:      cinder_ll_has_code?(ll_text, "@w_sparse_"),
+    bridges:     cinder_ll_has_code?(ll_text, "@w_metal_") || cinder_ll_has_code?(ll_text, "@w_gfx_") || cinder_ll_has_code?(ll_text, "@w_hid_") || cinder_ll_has_code?(ll_text, "@w_fused_gpu_run") || cinder_ll_has_code?(ll_text, "@w_gpu_"),
+    quartz:      cinder_ll_has_code?(ll_text, "@w_cg_"),
+    media:       cinder_ll_has_code?(ll_text, "@w_media_"),
+    credentials: cinder_ll_has_code?(ll_text, "@w_cred_"),
+    wtensor:     cinder_ll_has_code?(ll_text, "@w_tensor_"),
+    sci_io:      cinder_ll_has_code?(ll_text, "@w_sci_"),
+    zstd:        cinder_ll_has_code?(ll_text, "@ZSTD_decompress") || cinder_ll_has_code?(ll_text, "@w_zstd_") || cinder_ll_has_code?(ll_text, "@w_slab_init_static_zstd"),
+    gc:          cinder_ll_has_code?(ll_text, "@w_gc_enable("),
+    dyn_exp:     env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" || cinder_ll_has_code?(ll_text, "@w_jit_load_object("),
+    http2:       cinder_ll_has_code?(ll_text, "@w_h2_") || cinder_ll_has_code?(ll_text, "@nghttp2_"),
+    tls:         cinder_ll_has_code?(ll_text, "@SSL_CTX_") || cinder_ll_has_code?(ll_text, "@OPENSSL_")
   }
   needs
 
@@ -606,7 +607,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 # Pure C-free / standalone Cinder `.ll` modules calling `libSystem` / `libc` directly return `false`!
 -> cinder_ll_uses_tungsten_runtime?(ll_text)
   return false if ll_text == nil
-  ll_text.index("@w_") != nil || ll_text.index("@__w_") != nil || ll_text.index("@g_string_slab") != nil
+  cinder_ll_has_code?(ll_text, "@w_") || cinder_ll_has_code?(ll_text, "@__w_") || cinder_ll_has_code?(ll_text, "@g_string_slab")
 
 -> cinder_default_store_comp_dir(root)
   store = env("TUNGSTEN_BUILD_STORE")

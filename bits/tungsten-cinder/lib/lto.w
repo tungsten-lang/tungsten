@@ -984,6 +984,27 @@ LTO_SC = i64[4]
 # boundary functions in `runtime/runtime.c` so `--cinder --lto` / `cinder compile -flto` inlines
 # them directly into `.w` callers AND hoists `&w_bigint_pool_state` out of loops via LICM!
 
+# An IR module can contain the compiler's own probes as string data. Check
+# only lines with a match. LLVM escapes embedded quotes as \22, so we can
+# skip a whole quoted token, including repeated matches in a large slab.
+-> cinder_ll_has_code?(text, needle)
+  found = text.index(needle)
+  start = 0
+  while found != nil
+    nl = text.rindex("\n", found)
+    start = nl + 1 if nl != nil && nl >= start
+    while start < found
+      b = text.byte_at(start)
+      if b == 34 || b == 59
+        stop = text.index(b == 34 ? "\"" : "\n", start + 1)
+        return false if stop == nil
+        start = stop + 1
+      else
+        start += 1
+    return true if start == found
+    found = text.index(needle, start)
+  false
+
 # The compiler itself embeds this header in @__static_slab. Only a
 # definition at the start of a line identifies the runtime module.
 -> lto_defines_hot_allocator?(src)
@@ -999,12 +1020,12 @@ LTO_SC = i64[4]
 
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
   return false if ll_text == nil || lto_defines_hot_allocator?(ll_text)
-  return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
-  return true if ll_text.index("@w_index_raw_i64(") != nil || ll_text.index("@w_fast_idx_set(") != nil
-  return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
-  return true if ll_text.index("call i64 @w_bigint_gcd(") != nil
+  return true if cinder_ll_has_code?(ll_text, "_finish_raw(") || cinder_ll_has_code?(ll_text, "@__w_band_fast(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_get(")
+  return true if cinder_ll_has_code?(ll_text, "@w_index_raw_i64(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_set(")
+  return true if cinder_ll_has_code?(ll_text, "@w_method_call_cached_") || cinder_ll_has_code?(ll_text, "@w_fast_sym_") || cinder_ll_has_code?(ll_text, "@w_hash_get(") || cinder_ll_has_code?(ll_text, "@w_hash_set(") || cinder_ll_has_code?(ll_text, "@w_fast_size(") || cinder_ll_has_code?(ll_text, "@w_fast_to_s(") || cinder_ll_has_code?(ll_text, "@__w_lt_fast(")
+  return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_gcd(")
   if cinder_host_os() != "macos"
-    return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
+    return cinder_ll_has_code?(ll_text, "@w_bigint_alloc_hot") || cinder_ll_has_code?(ll_text, "@w_bigint_release_dead_raw")
   false
 
 -> cinder_emit_elf_tls_hot_lto_ir(sb)

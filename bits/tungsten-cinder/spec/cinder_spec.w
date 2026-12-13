@@ -862,6 +862,30 @@ describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining
     expect(got_u).to eq(exp_u)
 
 describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, whole-program inlining & slab fusion)" ->
+  it "ignores linker probes in strings and comments but keeps real references" ->
+    markers = "@w_jit_load_object( @w_blas_ @w_cred_ @w_gpu_ @w_gc_enable( @w_tensor_ @w_fast_size("
+    literal = "@slab = private constant \[" + (markers.size() * 2 + 4).to_s() + " x i8] c\"" + markers + "\\22 ; " + markers + "\""
+    ir = literal + " ; @w_media_test\n; \"" + markers + "\n"
+    needs = cinder_detect_ll_link_needs(ir)
+    expect(needs[:dyn_exp]).to eq(env("TUNGSTEN_DYNAMIC_EXPORTS") == "1")
+    expect(needs[:gc] || needs[:blas] || needs[:credentials] || needs[:media]).to eq(false)
+    expect(needs[:wtensor] || needs[:bridges]).to eq(false)
+    expect(cinder_ll_uses_tungsten_runtime?(ir)).to eq(false)
+    expect(cinder_ll_needs_rt_hot_lto?(ir)).to eq(false)
+    expect(cinder_ll_has_code?("; @w_", "@w_")).to eq(false)
+    expect(cinder_ll_has_code?("@w_", "@w_")).to eq(true)
+    refs = ir + "declare ptr @w_jit_load_object(ptr)\n  call i64 @w_fast_size(i64 0)\n"
+    expect(cinder_detect_ll_link_needs(refs)[:dyn_exp]).to eq(true)
+    expect(cinder_ll_uses_tungsten_runtime?(refs)).to eq(true)
+    expect(cinder_ll_needs_rt_hot_lto?(refs)).to eq(true)
+
+  it "keeps a symbol after a quoted token on the same line and literal method names" ->
+    ir = "@tbl = constant { \[8 x i8], ptr } { \[8 x i8] c\"@w_blas_\", ptr @w_blas_dot }"
+    expect(cinder_detect_ll_link_needs(ir)[:blas]).to eq(true)
+    expect(cinder_detect_ll_link_needs("@name = constant \[4 x i8] c\"lchs\"")[:lexchars]).to eq(true)
+    expect(cinder_ll_has_code?("c\"@w_\" ; @w_", "@w_")).to eq(false)
+    expect(cinder_ll_has_code?("c\";\" @w_", "@w_")).to eq(true)
+
   it "embeds and extracts CNDRLTO1 Fat-LTO sections in Mach-O 64, ELF64 (x86_64 & AArch64), and Unix .a archives" ->
     lib_ir = <<~LLVM
       @dead_table = private constant [4 x i64] [i64 11, i64 22, i64 33, i64 44], align 8

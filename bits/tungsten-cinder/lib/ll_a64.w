@@ -13,6 +13,7 @@ use ./opt_config
 use ./ll_opt
 use ./ll_a64_loops
 use ./ll_a64_count
+use ./ll_a64_short
 use ./ll_a64_pairs
 use ./par
 
@@ -2981,13 +2982,17 @@ use ./par
       next if @lowered != nil && @lowered[bi]
       if @do_simd && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
-        if @opt_cfg.opt_level >= 3 && blk.phis.size() == 2 && blk.insts[0].k1 == LLOP_IMM
-          count = LLA64CountLoop.new(self, blk)
-          if count.match?(pred_count)
-            count.emit()
+        if @opt_cfg.opt_level >= 3 && blk.insts[0].k1 == LLOP_IMM
+          candidate = nil
+          if blk.phis.size() == 2
+            candidate = LLA64CountLoop.new(self, blk)
+          elsif blk.insts[0].v1 >= 2 && blk.insts[0].v1 <= 64 && @opt_cfg.pass_enabled?("unroll-loops")
+            candidate = LLA64ShortFP.new(self, blk)
+          if candidate != nil && candidate.match?(pred_count)
+            candidate.emit()
             @lowered = {} if @lowered == nil
             @lowered[bi] = true
-            count.region.each ->(part)
+            candidate.region.each ->(part)
               @lowered[part.id] = true
             next
         kernel = LLA64ArrayLoop.new(self, blk)

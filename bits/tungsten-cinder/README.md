@@ -112,6 +112,15 @@ runs the original scalar loop. Short tails run in scalar order too.
 Separate multiplies and adds stay separate. Explicit fused operations use
 FMA, and floating-point reductions keep their original evaluation order.
 
+For short fixed-trip loops with double-precision division or square
+root, Cinder can pair iterations across consecutive loops with matching
+expressions. It checks byte offsets from a common base, keeps independent
+reads separate from updates, and applies repeated updates in order.
+Registers left over after allocating the expression hold accumulators
+until their last use. Short strided loops can also update adjacent
+fields with an explicit fused multiply-add. Strict math and
+`-fno-unroll-loops` disable both short-loop transformations.
+
 Two adjacent pairs of loads can also stay in a NEON register after
 addition, subtraction or multiplication. Cinder keeps both scalar
 values available. When the next operation sums their squares, it

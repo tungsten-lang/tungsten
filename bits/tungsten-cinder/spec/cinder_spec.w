@@ -2656,6 +2656,64 @@ describe "Cinder ARM64 array loops" ->
     cfg.disable_pass("simd")
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, bic, mask)).to eq(false)
 
+  it "pairs short FP loops only for private expressions and compatible accumulator addresses" ->
+    ir = <<~LLVM
+      declare double @llvm.sqrt.f64(double)
+      declare double @llvm.fma.f64(double, double, double)
+      define i64 @scatter(ptr %a, ptr %b, double %scale) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %more = icmp ult i64 %i, 4
+        br i1 %more, label %body, label %exit
+      body:
+        %base = mul i64 %i, 5
+        %src = getelementptr double, ptr %a, i64 %base
+        %v = load double, ptr %src
+        %root = call double @llvm.sqrt.f64(double %v)
+        %inv = fdiv double %scale, %root
+        %x = getelementptr double, ptr %src, i64 1
+        %a0 = load double, ptr %x
+        %new = fsub double %a0, %inv
+        store double %new, ptr %x
+        %y = getelementptr double, ptr %src, i64 2
+        %a1 = load double, ptr %y
+        %val = fsub double %a1, %root
+        store double %val, ptr %y
+        %z = getelementptr double, ptr %src, i64 3
+        %a2 = load double, ptr %z
+        %add = call double @llvm.fma.f64(double %root, double %inv, double %a2)
+        store double %add, ptr %z
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        ret i64 0
+      }
+    LLVM
+    # A write at offset 5 feeds the next iteration. Offset 11 is
+    # scalar at i=0 and one half of a paired update at i=2.
+    shifted = ir.gsub("%i, 5", "%i, 4")
+    feeds = ir.gsub("%src, i64 3", "%src, i64 5")
+    split = ir.gsub("%src, i64 3", "%src, i64 11")
+    unknown = ir.gsub("%src, i64 3", "%b, i64 3")
+    observed = ir.gsub("store double", "store volatile double")
+    live = ir.gsub("ret i64 0", "ret i64 %i")
+    odd = ir.gsub("%i, 4", "%i, 3")
+    call = "declare void @observe()\n" + ir.gsub("%next = add", "call void @observe()\n  %next = add")
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    root = 0x6EE1F800
+    mask = 0xFFFFFC00
+    [ir, shifted, feeds, split, unknown, observed, live, odd, call].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, root, mask)).to eq(input == ir || input == shifted)
+    cfg.strict_math = true
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, root, mask)).to eq(false)
+    cfg.strict_math = false
+    cfg.disable_pass("unroll-loops")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, root, mask)).to eq(false)
+
   it "packs independent adjacent FP updates and keeps escaping or ordered values scalar" ->
     ir = <<~LLVM
       define void @pair(ptr %p, double %a, double %b, double %k) {

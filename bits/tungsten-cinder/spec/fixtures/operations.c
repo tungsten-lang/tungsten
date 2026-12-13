@@ -389,6 +389,7 @@ void change_header(void) {
     header[1]++;
 }
 
+extern uint64_t forward_value(uint64_t);
 extern uint64_t nested_seed(uint64_t);
 
 static uint64_t adjusted_seed(uint64_t n) {
@@ -397,6 +398,8 @@ static uint64_t adjusted_seed(uint64_t n) {
 }
 
 int main(void) {
+    for (uint64_t i = 0; i < 100; ++i)
+        assert(forward_value(i) == (i < 19 ? i * 13 : ((53 - i) ^ 57)) + 11);
     assert(update_size(5) == 14 && header[1] == 15);
     assert(observe_update(5) == 14 && header[1] == 15);
     const uint64_t value = 7;

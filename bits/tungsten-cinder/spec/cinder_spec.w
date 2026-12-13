@@ -4416,6 +4416,41 @@ describe "Cinder scalar loop optimizations" ->
       expect(order[3]).to eq(ids["latch"])
       expect(order[4]).to eq(ids["done"])
 
+  it "places forward successors together without changing PHI edge identities" ->
+    ir = <<~LLVM
+      define i64 @forward_value(i64 %x) {
+      entry:
+        %small = icmp ult i64 %x, 19
+        br i1 %small, label %left, label %other
+      left:
+        %a = mul i64 %x, 13
+        br label %join
+      other:
+        %b = sub i64 53, %x
+        br label %tail
+      join:
+        %v = phi i64 [ %a, %left ], [ %c, %tail ]
+        %result = add i64 %v, 11
+        br label %exit
+      tail:
+        %c = xor i64 %b, 57
+        br label %join
+      exit:
+        ret i64 %result
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir)
+    fc = LLA64FuncCompiler.new(fn_ir, info, true, CinderOptConfig.new(3))
+    ids = fn_ir.blk_map
+    order = fc.forward_layout()
+    expect(order.slice(0, 6)).to eq([0, ids["left"], ids["join"], ids["exit"], ids["other"], ids["tail"]])
+    phi = fn_ir.blocks[ids["join"]].phis[0]
+    expect(phi.extra[0][0]).to eq(ids["left"])
+    expect(phi.extra[1][0]).to eq(ids["tail"])
+
   it "forwards a single-use scalar between adjacent calls in the ARM64 ABI register" ->
     ir = <<~LLVM
       declare i64 @step_word(i64)

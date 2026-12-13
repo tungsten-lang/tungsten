@@ -996,6 +996,27 @@ entry:
   ret i64 %result
 }
 
+define i64 @forward_value(i64 %x) {
+entry:
+  %small = icmp ult i64 %x, 19
+  br i1 %small, label %left, label %other
+left:
+  %a = mul i64 %x, 13
+  br label %join
+other:
+  %b = sub i64 53, %x
+  br label %tail
+join:
+  %v = phi i64 [ %a, %left ], [ %c, %tail ]
+  %result = add i64 %v, 11
+  br label %exit
+tail:
+  %c = xor i64 %b, 57
+  br label %join
+exit:
+  ret i64 %result
+}
+
 define i64 @nested_seed(i64 %n) {
 entry:
   %x = sub i64 %n, 1

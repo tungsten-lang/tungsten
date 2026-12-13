@@ -3371,6 +3371,51 @@ use ./par
       i += 1
     order
 
+  # Follow forward successors without taking a block away from its
+  # existing fallthrough predecessor. Leave specialized loop layouts
+  # alone. Logical block IDs still select the incoming PHI values.
+  -> forward_layout
+    blocks = @fn_ir.blocks
+    n = blocks.size()
+    return nil if n < 4
+    order = []
+    used = Array.new(n, false)
+    start = 0
+    while start < n
+      bi = start
+      start += 1
+      while !used[bi]
+        used[bi] = true
+        order.push(bi)
+        ops = blocks[bi].insts
+        break if ops.size() == 0
+        term = ops[ops.size() - 1]
+        if term.op == :br
+          to = term.v0
+        elsif term.op == :cond_br
+          to = term.v1
+          to = term.v2 if term.v2 == bi + 1 || to <= bi || used[to]
+        else
+          break
+        break if to <= bi || used[to]
+        if to != bi + 1
+          prior = blocks[to - 1].insts
+          if prior.size() > 0
+            jump = prior[prior.size() - 1]
+            break if jump.op == :br && jump.v0 == to
+            break if jump.op == :cond_br && (jump.v1 == to || jump.v2 == to)
+        # Blocks below start have already been emitted. Pulling a
+        # later latch ahead of a SIMD header could rotate a test into
+        # a branch to a body that the kernel will replace.
+        tail = blocks[to].insts
+        if tail.size() > 0 && to != start
+          back = tail[tail.size() - 1]
+          break if back.op == :br && back.v0 < to
+        bi = to
+    # compile also looks one block past the last instruction.
+    order.push(n)
+    order
+
   -> compile
     return @a if try_emit_tail_wrapper?()
     compute_layout()
@@ -3383,6 +3428,7 @@ use ./par
     pred_count = nil
     @lowered = nil
     layout = @do_peephole ? loop_layout() : nil
+    layout = forward_layout() if layout == nil && @do_peephole && @opt_cfg.opt_level >= 3
     pos = 0
     while pos < @fn_ir.blocks.size()
       bi = layout != nil && layout[pos] != nil ? layout[pos] : pos

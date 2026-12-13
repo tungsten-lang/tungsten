@@ -7,6 +7,11 @@
 
 use ../search
 
+# Use the high bits of the LCG as in the tensor walkers. With a power-of-two
+# point count, state % count repeats the entire locator every count draws.
+-> metaflip_finite_map_index(state, count) (i64 i64) i64
+  ((state >> 32) * count) >> 31
+
 -> metaflip_prime_normalize(value, prime) (i64 i64) i64
   result = value % prime ## i64
   if result < 0
@@ -414,7 +419,7 @@ use ../search
     state = seed
     while roots.size() < @target_fibre
       state = metaflip_search_next_seed(state)
-      index = state % @points.size()
+      index = metaflip_finite_map_index(state, @points.size())
       scanned = 0
       while used[index] == true && scanned < @points.size()
         index = (index + 1) % @points.size()
@@ -436,7 +441,7 @@ use ../search
     state = seed
     while roots.size() < needed
       state = metaflip_search_next_seed(state)
-      index = state % @points.size()
+      index = metaflip_finite_map_index(state, @points.size())
       scanned = 0
       while used[index] == true && scanned < @points.size()
         index = (index + 1) % @points.size()
@@ -504,17 +509,17 @@ use ../search
     parent = request.parent
     parent = request.best if parent == nil
     return locator_seed(request.seed) if parent == nil
-    roots = exact_fibre_points(parent, request.seed)
+    roots = exact_fibre_points(parent, request.seed >> 32)
     return locator_seed(request.seed) if roots == nil
     state = metaflip_search_next_seed(request.seed)
-    slot = state % roots.size()
+    slot = metaflip_finite_map_index(state, roots.size())
     used = {}
     i = 0
     while i < roots.size()
       used[roots[i]] = true if i != slot
       i += 1
     state = metaflip_search_next_seed(state)
-    index = state % @points.size()
+    index = metaflip_finite_map_index(state, @points.size())
     scanned = 0
     while used[@points[index]] == true && scanned < @points.size()
       index = (index + 1) % @points.size()
@@ -535,18 +540,18 @@ use ../search
     fibres = exact_fibres(parent)
     return locator_pair_seed(request.seed) if fibres == nil || fibres.size() < 2
     state = metaflip_search_next_seed(request.seed)
-    left_index = state % fibres.size()
+    left_index = metaflip_finite_map_index(state, fibres.size())
     state = metaflip_search_next_seed(state)
-    right_index = state % (fibres.size() - 1)
+    right_index = metaflip_finite_map_index(state, fibres.size() - 1)
     right_index += 1 if right_index >= left_index
     left = metaflip_search_copy_values(fibres[left_index])
     right = metaflip_search_copy_values(fibres[right_index])
     state = metaflip_search_next_seed(state)
-    side = state & 1
+    side = metaflip_finite_map_index(state, 2)
     target = left
     target = right if side == 1
     state = metaflip_search_next_seed(state)
-    slot = state % target.size()
+    slot = metaflip_finite_map_index(state, target.size())
     used = {}
     i = 0
     while i < left.size()
@@ -554,7 +559,7 @@ use ../search
       used[right[i]] = true if side != 1 || i != slot
       i += 1
     state = metaflip_search_next_seed(state)
-    index = state % @points.size()
+    index = metaflip_finite_map_index(state, @points.size())
     scanned = 0
     while used[@points[index]] == true && scanned < @points.size()
       index = (index + 1) % @points.size()
@@ -636,7 +641,7 @@ use ../search
     change = 0
     while change < changes
       state = metaflip_search_next_seed(state)
-      slot = state % (numerator.size() + denominator.size())
+      slot = metaflip_finite_map_index(state, numerator.size() + denominator.size())
       state = metaflip_search_next_seed(state)
       replacement = state % @prime
       target = numerator
@@ -649,7 +654,7 @@ use ../search
         replacement = metaflip_prime_normalize(target[local_slot] + delta, @prime)
       elsif mode == 2
         replacement = 0
-        replacement = 1 if (state & 1) != 0
+        replacement = 1 if metaflip_finite_map_index(state, 2) != 0
       target[local_slot] = replacement
       change += 1
     if metaflip_prime_polynomial_degree(denominator, @prime) < 0

@@ -391,175 +391,6 @@ use ../paths
     return ""
   base + "_" + tensor.replace("x", "")
 
--> ffrpo_raw_scheme_decimal(ptr, start, finish, output, slot) (i64 i64 i64 i64[] i64) i64
-  if slot < 0 || slot >= output.size()
-    return 0
-  cursor = start ## i64
-  sign = 1 ## i64
-  if cursor < finish && raw_load_u8(ptr, cursor) == 45
-    sign = 0 - 1
-    cursor += 1
-  elsif cursor < finish && raw_load_u8(ptr, cursor) == 43
-    cursor += 1
-  digits = 0 ## i64
-  value = 0 ## i64
-  while cursor < finish
-    byte = raw_load_u8(ptr, cursor) ## i64
-    if byte < 48 || byte > 57
-      return 0
-    value = value * 10 + byte - 48
-    digits += 1
-    cursor += 1
-  if digits < 1
-    return 0
-  output[slot] = value * sign
-  1
-
--> ffrpo_raw_scheme_r_prefix(ptr, start, finish) (i64 i64 i64) i64
-  cursor = start ## i64
-  while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) != 0
-    cursor += 1
-  token_start = cursor ## i64
-  while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) == 0
-    cursor += 1
-  if cursor - token_start == 1 && raw_load_u8(ptr, token_start) == 82
-    return 1
-  0
-
-# Parse one `u v w` or `R u v w` row without allocating token strings.
--> ffrpo_raw_scheme_row(ptr, start, finish, prefixed, output) (i64 i64 i64 i64 i64[]) i64
-  cursor = start ## i64
-  while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) != 0
-    cursor += 1
-  if prefixed != 0
-    if cursor >= finish || raw_load_u8(ptr, cursor) != 82
-      return 0
-    cursor += 1
-    if cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) == 0
-      return 0
-  field = 0 ## i64
-  while field < 3
-    while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) != 0
-      cursor += 1
-    token_start = cursor ## i64
-    while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) == 0
-      cursor += 1
-    if ffrpo_raw_scheme_decimal(ptr, token_start, cursor, output, field) == 0
-      return 0
-    field += 1
-  while cursor < finish && ffrpo_status_space(raw_load_u8(ptr, cursor)) != 0
-    cursor += 1
-  if cursor != finish
-    return 0
-  1
-
-# Parent-only allocation-free checkpoint loader.  Child search processes keep
-# the general catalog loader; the long-lived portfolio uses this equivalent
-# parser so its periodic independent exact audits do not retain every line and
-# field produced by String#split.
--> ffrpo_load_scheme_cap_raw(state, path, n, m, p, capacity, seed, dslack, cycles, workq, wanderq) (i64[] String i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
-  result = 0 - 1 ## i64
-  content = read_file(path)
-  scratch = i64[3]
-  if content != nil
-    length = ccall_nobox("w_string_byte_length", content) ## i64
-    ptr = ccall_nobox("w_string_byte_ptr", content) ## i64
-    data_finish = length ## i64
-    # Match String#split's treatment of one ordinary terminal line ending.
-    if data_finish > 0 && raw_load_u8(ptr, data_finish - 1) == 10
-      data_finish -= 1
-      if data_finish > 0 && raw_load_u8(ptr, data_finish - 1) == 13
-        data_finish -= 1
-    first_finish = 0 ## i64
-    while first_finish < data_finish && raw_load_u8(ptr, first_finish) != 10
-      first_finish += 1
-    first_content_finish = first_finish ## i64
-    if first_content_finish > 0 && raw_load_u8(ptr, first_content_finish - 1) == 13
-      first_content_finish -= 1
-    prefixed = ffrpo_raw_scheme_r_prefix(ptr, 0, first_content_finish) ## i64
-    rank = 0 - 1 ## i64
-    row_start = first_finish + 1 ## i64
-    if prefixed != 0
-      row_start = 0
-      if data_finish > 0
-        rank = 1
-        cursor = 0 ## i64
-        while cursor < data_finish
-          if raw_load_u8(ptr, cursor) == 10
-            rank += 1
-          cursor += 1
-    if prefixed == 0
-      token_start = 0 ## i64
-      while token_start < first_content_finish && ffrpo_status_space(raw_load_u8(ptr, token_start)) != 0
-        token_start += 1
-      token_finish = token_start ## i64
-      while token_finish < first_content_finish && ffrpo_status_space(raw_load_u8(ptr, token_finish)) == 0
-        token_finish += 1
-      if ffrpo_raw_scheme_decimal(ptr, token_start, token_finish, scratch, 0) != 0
-        rank = scratch[0]
-      # The attributed corpus also contains numeric headers followed by
-      # `R u v w` rows; preserve the general loader's mixed-format support.
-      if row_start < data_finish
-        next_finish = row_start ## i64
-        while next_finish < data_finish && raw_load_u8(ptr, next_finish) != 10
-          next_finish += 1
-        prefixed = ffrpo_raw_scheme_r_prefix(ptr, row_start, next_finish)
-    ok = 1 ## i64
-    if rank < 1 || rank > capacity || row_start > data_finish
-      ok = 0
-    if ok != 0
-      ok = ffr_prepare(state, n, m, p, capacity, seed, dslack, cycles, workq, wanderq)
-    if ok != 0
-      umask = ffr_factor_mask(n * m) ## i64
-      vmask = ffr_factor_mask(m * p) ## i64
-      wmask = ffr_factor_mask(n * p) ## i64
-      current = 0 ## i64
-      row = 0 ## i64
-      while row < rank
-        if row_start > data_finish
-          ok = 0
-        row_finish = row_start ## i64
-        while row_finish < data_finish && raw_load_u8(ptr, row_finish) != 10
-          row_finish += 1
-        content_finish = row_finish ## i64
-        if content_finish > row_start && raw_load_u8(ptr, content_finish - 1) == 13
-          content_finish -= 1
-        if ok != 0 && ffrpo_raw_scheme_row(ptr, row_start, content_finish, prefixed, scratch) == 0
-          ok = 0
-        if ok != 0
-          u = scratch[0] ## i64
-          v = scratch[1] ## i64
-          w = scratch[2] ## i64
-          if u <= 0 || (u & umask) != u
-            ok = 0
-          if v <= 0 || (v & vmask) != v
-            ok = 0
-          if w <= 0 || (w & wmask) != w
-            ok = 0
-          if ok != 0
-            current = ffw_toggle(state, u, v, w, current)
-        if row_finish < data_finish
-          row_start = row_finish + 1
-        else
-          row_start = data_finish + 1
-        row += 1
-      state[6] = current
-      if current != rank
-        ok = 0
-      if ok != 0
-        adopted = ffr_adopt_current(state, 1) ## i64
-        if adopted > 0
-          state[31] = state[31] + 1
-          result = current
-        if adopted <= 0
-          ok = 0
-      if ok == 0
-        state[39] = state[39] + 1
-  if content != nil
-    ccall("w_value_free_w", content)
-  ccall("w_value_free_w", scratch)
-  result
-
 # Load the exact checkpoint when present, otherwise the profile seed.  The
 # output row is [rank,bits].  Under --naive the schoolbook seed is used only
 # for epoch zero; later epochs recover the portfolio's own durable checkpoint.
@@ -576,12 +407,11 @@ use ../paths
   if naive != 0
     rank = ffr_init_naive_cap(state, n, m, p, capacity, 91001 + offset, 4, 4, 1000, 250)
   if naive == 0
-    checkpoint_size = file_size(best_path)
-    if checkpoint_size != nil && checkpoint_size > 0
-      rank = ffrpo_load_scheme_cap_raw(state, best_path, n, m, p, capacity, 91003 + offset, 4, 4, 1000, 250)
-    if checkpoint_size == nil || checkpoint_size < 1
+    if File.exists?(best_path)
+      rank = ffr_load_scheme_cap(state, best_path, n, m, p, capacity, 91003 + offset, 4, 4, 1000, 250)
+    else
       seed_path = repo_root + "/" + ffrp_seed_rel(n, m, p)
-      rank = ffrpo_load_scheme_cap_raw(state, seed_path, n, m, p, capacity, 91007 + offset, 4, 4, 1000, 250)
+      rank = ffr_load_scheme_cap(state, seed_path, n, m, p, capacity, 91007 + offset, 4, 4, 1000, 250)
   if rank < 1 || ffr_verify_best_exact(state, n, m, p) == 0
     return 0
   output[offset] = ffr_best_rank(state)
@@ -618,7 +448,7 @@ use ../paths
   # not discover side-door knowledge from the pre-reset campaign.
   if ffrda_clear(best_path, run_tag + "-naive", nonce + 500000) == 0
     return 0
-  if ffrc_dump_atomic(state, best_path, run_tag, nonce) < 1
+  if ffck_publish(state, best_path, "", 1) < 1
     return 0
   1
 
@@ -1428,6 +1258,9 @@ use ../paths
       if ffls_ensure_dir(ffls_run_dir(state_dir, "gf2", tensor, run_tag)) == 0
         << "RECT_PORTFOLIO_ERROR code=state-child-status-dir tensor=" + tensor
         return 2
+    if ffck_conflict(path, status_path) != 0 || ffck_conflict(path, child_status_path) != 0
+      << "RECT_PORTFOLIO_ERROR code=overlapping-outputs tensor=" + tensor
+      return 2
     best_paths.push(path)
     child_status_paths.push(child_status_path)
     metric_capacity = ffr_default_capacity(n, m, p) ## i64

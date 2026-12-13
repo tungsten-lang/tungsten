@@ -2,7 +2,22 @@ use seeds
 use directed
 use tui
 use ../rect/campaign
+use ../fleet/checkpoint
 use refinement
+
+# Reuse the coordinator's trial and parity slabs while the workers are idle.
+-> ffws_publish(path, best, rank, density, n, trial, words, parity) (String i64[] i64 i64 i64 i64[] i64 i64[]) i64
+  fp = ffck_lock(path) ## i64
+  if fp == 0
+    return 0
+  prior = ffws_checked_load(path, trial, words, n, parity) ## i64
+  stored = 0 ## i64
+  if prior > 0 && ffck_better(rank, density, prior, ffws_bits(trial, prior * 3 * ffpk_stride(n,n,n))) == 0
+    stored = 1
+  elsif prior > 0 || (prior == 0 && !File.exists?(path))
+    stored = ffrf_atomic(path, ffpk_blob(best,rank,n,n,n), "wide")
+  z = ffck_unlock(fp)
+  stored
 
 -> ffws_thread(st, scratch, steps, stop, slack, elapsed, lane)
   Thread.new ->
@@ -64,7 +79,7 @@ use refinement
   if durable < 0
     << "metaflip: invalid large-square checkpoint; refusing to overwrite it: " + best_path
     return 2
-  if durable > 0 && naive == 0 && (durable < rank || (durable == rank && ffws_bits(trial,durable*3*stride) < ffws_bits(best,rank*3*stride)))
+  if durable > 0 && naive == 0 && seed_path == "" && (durable < rank || (durable == rank && ffws_bits(trial,durable*3*stride) < ffws_bits(best,rank*3*stride)))
     rank = durable
     i = 0 ## i64
     while i < rank*3*stride
@@ -75,7 +90,7 @@ use refinement
   start_ranks = i64[4]
   start_ranks[0]=rank
   feedback_loaded = 0 ## i64
-  if naive == 0 && state_root != ""
+  if naive == 0 && seed_path == "" && state_root != ""
     slot = 0 ## i64
     while slot < 4
       data = i64[words]
@@ -139,15 +154,14 @@ use refinement
     else
       contexts.push(i64[1])
     lane += 1
-  # --naive changes the starting workers, never regresses a durable result.
+  # A pinned start controls the workers. Keep the durable leader separately.
   if durable > 0 && (durable < rank || (durable == rank && ffws_bits(trial,durable*3*stride) < density))
     rank = durable
     density = ffws_bits(trial,rank*3*stride)
-    i = 0 ## i64
-    while i < rank*3*stride
-      best[i] = trial[i]
-      i += 1
-  if ffrf_atomic(best_path,ffpk_blob(best,rank,n,n,n),"wide") != 1
+    # starts[0] still owns the original slab and rank for refinement.
+    best = trial
+    trial = i64[words]
+  if ffws_publish(best_path, best, rank, density, n, trial, words, parity) != 1
     << "metaflip: cannot write large-square checkpoint"
     return 2
   stop = i64[1]
@@ -399,7 +413,7 @@ use refinement
       directed_fields=ffws_directed_fields(contexts,directed_lane,directed_steps)
     if changed != 0
       z = refinement.submit(best,words,rank,n,n,n)
-      if ffrf_atomic(best_path,ffpk_blob(best,rank,n,n,n),"wide") != 1
+      if ffws_publish(best_path, best, rank, density, n, trial, words, parity) != 1
         failure=1
         stop[0]=1
     round += 1

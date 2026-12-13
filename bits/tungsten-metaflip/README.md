@@ -1100,6 +1100,20 @@ and curated results separate:
 - `~/.tungsten/metaflip/` is the default live store for checkpoints, run
   status, near-rank banks, and newly discovered candidates. Override it with
   `METAFLIP_HOME` or `--state-dir PATH`.
+- Shards sharing a checkpoint should use distinct run tags. Writers lock
+  `<best>.lock`, verify the current file and replace it only for a lower rank
+  or a lower density at equal rank. Leave the lock file in place. Keep
+  `--status` separate from the checkpoint and its sidecars.
+- A single-shape `--naive` run starts from schoolbook and preserves a better
+  checkpoint. Narrow square runs skip saved banks and write to the run's
+  `naive-banks/` by default. An explicit `--near-dir` selects the output
+  directory. A rectangular **portfolio** with `--naive` explicitly resets
+  each selected shape and its side archive. The interactive space key also
+  requests a reset.
+- Decimal checkpoints contain a positive rank and exactly that many triples
+  of positive decimal masks. Imported `R u v w` rows may omit the header
+  when every row has the prefix. A malformed checkpoint stops the campaign
+  before replacement.
 - Every square-fleet status heartbeat includes bounded `best_source_kind`,
   `best_source`, `best_strategy`, worker/slot, round, parent identity/quality,
   basin distance, and candidate identity/quality fields. After an exact best

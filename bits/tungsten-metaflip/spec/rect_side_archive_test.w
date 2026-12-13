@@ -101,6 +101,20 @@ naive_state = i64[ffr_state_size(capacity)]
 naive_rank = ffr_load_scheme_cap(naive_state, best_path, n, m, p, capacity, 95001, dslack, cycles, workq, wanderq) ## i64
 z = ffrdat_expect("naive checkpoint is durable", naive_rank == 60 && ffr_verify_best_exact(naive_state, n, m, p) == 1)
 
+# Audits and pinned campaigns must reject the same malformed bytes, even
+# when the prefix by itself describes the exact schoolbook tensor.
+audit_body = read_file(best_path)
+audit_metrics = i64[2]
+audit_rank = ffrpo_load_metrics_reuse("2x5x6", root, best_path, 0, naive_state, audit_metrics, 0) ## i64
+z = ffrdat_expect("audit accepts exact checkpoint", audit_rank == 1 && audit_metrics[0] == 60)
+z = write_file(best_path, audit_body + "1 1 1\n")
+audit_rank = ffrpo_load_metrics_reuse("2x5x6", root, best_path, 0, naive_state, audit_metrics, 0)
+z = ffrdat_expect("audit rejects trailing rows", audit_rank == 0)
+z = write_file(best_path, "")
+audit_rank = ffrpo_load_metrics_reuse("2x5x6", root, best_path, 0, naive_state, audit_metrics, 0)
+z = ffrdat_expect("audit rejects empty checkpoint", audit_rank == 0)
+z = write_file(best_path, audit_body)
+
 choice0 = ffrcb_door_choice(ffrcb_portfolio_nonce(0, 0, 0), 3) ## i64
 choice1 = ffrcb_door_choice(ffrcb_portfolio_nonce(1, 0, 0), 3) ## i64
 z = ffrdat_expect("door scheduler remains bounded", choice0 >= 0 && choice0 < 3 && choice1 >= 0 && choice1 < 3)

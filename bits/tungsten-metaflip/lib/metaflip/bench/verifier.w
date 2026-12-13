@@ -4,14 +4,16 @@
 # in its output is the verdict "not exact"; any other outcome means the
 # verifier could not decide.
 use core/file
+use core/crypto/sha256
 use tables
 use proc
 
 + Verifier
-  ro :name
+  ro :name, :fingerprint
 
   -> new(@bench, @name)
     @row = @bench.verifier_row(@name)
+    @fingerprint = Crypto:SHA256.hexdigest(@row["command"] + "\n" + @row["not_exact_marker"])
 
   # true: exact; false: not exact; nil: the verifier could not run. The
   # verifier's output is kept next to the scheme as `<scheme>.verify.log`.

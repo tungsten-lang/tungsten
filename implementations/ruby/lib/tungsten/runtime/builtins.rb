@@ -465,10 +465,14 @@ module Tungsten
 
         interpreter.define_builtin("read_file") do |_recv, args, _block|
           File.read(path_string(args[0]))
+        rescue SystemCallError
+          nil
         end
 
         interpreter.define_builtin("read_file_bytes") do |_recv, args, _block|
           File.binread(path_string(args[0]))
+        rescue SystemCallError
+          nil
         end
 
         interpreter.define_builtin("file?") do |_recv, args, _block|

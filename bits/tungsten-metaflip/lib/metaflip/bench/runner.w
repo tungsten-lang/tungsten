@@ -25,9 +25,14 @@ use walker
     @slots = self.option("jobs", 4).to_i
     @scale = self.option("scale", 1.0).to_f
     @verify = self.option("verify", "hits")
+    raise "--jobs must be positive" if @slots < 1
+    raise "--budget-scale must be positive" unless @scale > 0
+    raise "--n must be positive" if @opts["runs"] != nil && @opts["runs"] < 1
+    raise "--verify must be hits, all or none" unless @verify == "hits" || @verify == "all" || @verify == "none"
     @verifier = Verifier.new(@bench, self.option("verifier", "ruby"))
     @starts = {}
     @start_hashes = {}
+    @start_ranks = {}
     @tally = {"runs" => 0, "hits" => 0, "errors" => 0, "false_claims" => 0}
     @host = Proc.hostname()
     @commit = ""
@@ -67,6 +72,7 @@ use walker
     selected_tasks = {}
     selected_algos = {}
     tasks.each -> (task)
+      self.budget(task)
       selected_tasks[task.id] = task
     algos.each -> (algo)
       selected_algos[algo.name] = algo
@@ -83,7 +89,9 @@ use walker
 
   # The adapter and the record both express CPU seconds to millisecond precision.
   -> budget(task)
-    Format.trimmed(task.budget_cpu_s * @scale, 3).to_f
+    seconds = Format.trimmed(task.budget_cpu_s * @scale, 3).to_f
+    raise "CPU budget rounds to zero for " + task.id unless seconds > 0
+    seconds
 
   -> check_resume(rec, task, algo)
     field = nil
@@ -96,6 +104,11 @@ use walker
         field = "starting-scheme digest"
     if algo != nil && rec["algo_command"] != algo.command
       field = "algorithm command"
+    if task != nil && algo != nil
+      if rec["verify"] != @verify
+        field = "verification policy"
+      elsif rec["verifier"] != @verifier.name || rec["verifier_sha256"] != @verifier.fingerprint
+        field = "verification backend"
     if field != nil
       raise "incompatible resume for " + rec["task"] + " / " + rec["algo"] + ": " + field + " differs or is unknown; use a new experiment"
 
@@ -155,6 +168,13 @@ use walker
     @starts[task.id] = Start.text(@bench, task) if !@starts.key?(task.id)
     @starts[task.id]
 
+  -> start_rank(task)
+    if !@start_ranks.key?(task.id)
+      rank = Start.rank(self.start_text(task), task)
+      raise "invalid MFW1 start for " + task.id if rank < 1
+      @start_ranks[task.id] = rank
+    @start_ranks[task.id]
+
   -> start_hash(task)
     @start_hashes[task.id] = Crypto:SHA256.hexdigest(self.start_text(task)) if !@start_hashes.key?(task.id)
     @start_hashes[task.id]
@@ -173,7 +193,7 @@ use walker
       "MB_TARGET=" + task.target.to_s,
       "MB_START=" + task.start,
       "MB_START_FILE=" + dir + "/start.mfw",
-      "MB_START_RANK=" + Start.rank(self.start_text(task)).to_s,
+      "MB_START_RANK=" + self.start_rank(task).to_s,
       "MB_SEED=" + seed.to_s,
       "MB_BUDGET_CPU_S=" + Format.trimmed(budget, 3),
       "MB_OUT=" + dir,
@@ -197,8 +217,8 @@ use walker
     while File.exists?(dir)
       attempt += 1
       dir = base + "-retry-" + attempt.to_s
-    File.mkdir_p(dir)
-    write_file(dir + "/start.mfw", self.start_text(task))
+    if !File.mkdir_p(dir) || !write_file(dir + "/start.mfw", self.start_text(task))
+      raise "cannot write starting scheme in " + dir
     budget = self.budget(task) ## f64
     cpu_limit = Math.ceil(budget).to_i + 2 ## i64
     values = {"bench" => @bench.dir, "task" => task.id, "seed" => seed, "budget" => Format.trimmed(budget, 3), "out" => dir}
@@ -238,6 +258,7 @@ use walker
       @storage_error = "benchmark write failed; scratch retained at " + dir + ": " + e.to_s
       << @storage_error
       return nil
+    job["certificate"] = nil
     @tally["runs"] += 1
     @tally["hits"] += 1 if rec["hit"] == true
     @tally["errors"] += 1 if rec["status"] != "ok"
@@ -252,10 +273,10 @@ use walker
     target = @out + "/schemes/" + job["algo"].slug
     File.mkdir_p(target)
     path = target + "/" + job["task"].slug + "-" + job["seed"].to_s + ".mfw"
-    text = read_file(job["dir"] + "/scheme.mfw")
+    text = job["certificate"]
     raise "missing hit certificate" if text == nil
     digest = Crypto:SHA256.hexdigest(text)
-    if rec["scheme_sha256"] != nil && rec["scheme_sha256"] != digest
+    if job["adapter_digest"] != nil && job["adapter_digest"] != digest
       raise "certificate differs from the adapter digest"
     temporary = file_temp_for(path)
     raise "cannot stage certificate at " + path if temporary == nil
@@ -292,17 +313,22 @@ use walker
     result = {} if result == nil
     rec = {"schema" => 1, "experiment" => @experiment, "algo" => algo.name, "variant" => algo.variant, "task" => task.id, "index" => job["index"], "seed" => job["seed"], "status" => "ok", "error" => nil}
     rec["algo_command"] = algo.command
+    rec["verify"] = @verify
+    rec["verifier"] = @verifier.name
+    rec["verifier_sha256"] = @verifier.fingerprint
     rec["start_sha256"] = self.start_hash(task)
     rec["target_rank"] = task.target
-    rec["start_rank"] = Start.rank(self.start_text(task))
+    rec["start_rank"] = self.start_rank(task)
     rec["budget_cpu_s"] = job["budget"]
+    job["adapter_digest"] = result["scheme_sha256"]
+    rec["scheme_sha256"] = job["adapter_digest"]
     self.judge(rec, job, result, cpu, error)
     rec["cpu_s_total"] = cpu
     rec["cpu_s_tree"] = ended.cpu_s
     rec["cpu_s_to_hit"] = rec["hit"] == true ? cpu : nil
     rec["wall_s_total"] = Exit.seconds((Proc.now_ms() - job["child"].started_ms) * 1000)
     rec["load1"] = job["load1"]
-    ["proposals_total", "proposals_to_hit", "flips_total", "flips_to_hit", "trace", "instr_retired", "cycles", "max_rss_kb", "scheme_sha256"].each -> (key)
+    ["proposals_total", "proposals_to_hit", "flips_total", "flips_to_hit", "trace", "instr_retired", "cycles", "max_rss_kb"].each -> (key)
       rec[key] = result[key]
     rec["exit_code"] = ended.code
     rec["signal"] = ended.signal == 0 ? nil : ended.signal
@@ -324,18 +350,39 @@ use walker
       rec["error"] = error
       return nil
     scheme = job["dir"] + "/scheme.mfw"
-    if @verify != "none" && File.exists?(scheme) && (rec["tool_hit"] || @verify == "all")
-      rec["exact"] = @verifier.exact?(scheme, task.n, task.m, task.p)
-      if rec["exact"] == nil
-        rec["status"] = "error"
-        rec["error"] = "verifier " + @verifier.name + " could not run"
-        return nil
-    elsif rec["tool_hit"] && !File.exists?(scheme)
-      rec["exact"] = false
-      rec["error"] = "hit claimed without a scheme"
+    if !rec["tool_hit"] && @verify != "all"
+      return nil
+    text = read_file(scheme)
+    if text == nil
+      if rec["tool_hit"]
+        rec["exact"] = false
+        rec["error"] = "hit claimed without a scheme"
+      return nil
+    # Keep the bytes we classify for publication. A backend that changes the
+    # file during verification cannot vouch for this snapshot.
+    job["certificate"] = text
+    rec["scheme_sha256"] = Crypto:SHA256.hexdigest(text)
     within = cpu <= job["budget"]
-    proven = @verify == "none" ? true : rec["exact"] == true
-    small = File.exists?(scheme) ? Start.rank(read_file(scheme)) <= task.target : false
-    rec["hit"] = rec["tool_hit"] && within && proven && (small || @verify == "none")
-    rec["error"] = "scheme rank above the target" if rec["tool_hit"] && proven && !small && @verify != "none"
+    if @verify == "none"
+      rec["hit"] = rec["tool_hit"] && within
+      return nil
+    rec["exact"] = @verifier.exact?(scheme, task.n, task.m, task.p)
+    if read_file(scheme) != text
+      rec["exact"] = nil
+      rec["status"] = "error"
+      rec["error"] = "certificate changed during verification"
+      return nil
+    if rec["exact"] == nil
+      rec["status"] = "error"
+      rec["error"] = "verifier " + @verifier.name + " could not run"
+      return nil
+    if rec["exact"] == true
+      rank = Start.rank(text, task)
+      if rank < 1
+        rec["status"] = "error"
+        rec["error"] = "invalid MFW1 header or term count"
+        return nil
+      rec["scheme_rank"] = rank
+      rec["hit"] = rec["tool_hit"] && within && rank <= task.target
+      rec["error"] = "scheme rank above the target" if rec["tool_hit"] && rank > task.target
     nil

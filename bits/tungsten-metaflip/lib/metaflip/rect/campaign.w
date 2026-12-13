@@ -17,6 +17,7 @@
 
 use ../rect
 use ../fleet/cpu_pool
+use ../fleet/checkpoint
 use ../fleet/pair_cleanup
 use ../fleet/refinement
 use ../kernels/bundles/rect
@@ -731,8 +732,7 @@ use doors
   feedback_loaded = 0 ## i64
   spool_doors = []
   if naive_seed == 0
-    durable_body = read_file(best_path)
-    if durable_body != nil
+    if File.exists?(best_path)
       durable = i64[state_size]
       durable_rank = ffr_load_scheme_cap(durable, best_path, n, m, p, capacity, ffrcb_seed(81017, restart_nonce, 0, 0), dslack, cycles, workq, wanderq) ## i64
       if durable_rank > 0
@@ -770,7 +770,7 @@ use doors
         if spool_adopted == 0
           spool_doors.push(spool_paths[spool_slot])
         spool_slot += 1
-  persisted = ffrc_dump_atomic(best, best_path, run_tag, 0) ## i64
+  persisted = ffck_publish(best, best_path, "", 0) ## i64
   if persisted < 1
     << "RECT_ERROR code=checkpoint-write tensor=" + tensor + " path=" + best_path
     return 2
@@ -1453,7 +1453,7 @@ use doors
             island_ages[refine_lane] = 0
 
     if adopted != 0
-      saved = ffrc_dump_atomic(best, best_path, run_tag, round + 1) ## i64
+      saved = ffck_publish(best, best_path, "", 0) ## i64
       if saved < 1
         z = ffrc_pool_stop(pool, walkers)
         z = refinement.stop()
@@ -1549,7 +1549,7 @@ use doors
               island_last_moves[rw] = ffr_moves(fresh)
               island_last_progress_ms[rw] = now_ms
             rw += 1
-          reset_saved = ffrc_dump_atomic(best, best_path, run_tag, round + 200000) ## i64
+          reset_saved = ffck_publish(best, best_path, "", 1) ## i64
           if reset_saved < 1
             status_degraded = 1
             flash_text = "fleet best reset to naive; checkpoint write failed"
@@ -1868,7 +1868,7 @@ use doors
   final_status = final_status.strip() + " stop_requested=" + stop_requested.to_s() + "\n"
   final_status = final_status.strip() + cycle_fields + "\n"
   status_ok = ffrc_atomic_write(status_path, final_status, run_tag, sequence + 1)
-  saved = ffrc_dump_atomic(best, best_path, run_tag, sequence + 100000) ## i64
+  saved = ffck_publish(best, best_path, "", 0) ## i64
   if saved < 1
     << "RECT_ERROR code=final-checkpoint tensor=" + tensor + " path=" + best_path
     return 2

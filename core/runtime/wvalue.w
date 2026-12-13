@@ -610,7 +610,7 @@ fn w_dispatch_key(v) (i64) u64
 fn w_type_name(v) (i64) i64
   Tungsten.export!("w_type_name")
   if v == 0
-    return w_string_lit_sso(0x6C696E, 3)            # "Nil"
+    return w_string_lit_sso(0x6C694E, 3)            # "Nil"
   if v == 1 || v == 2
     return w_rt_string_from_u64x2(0x6E61656C6F6F42, 0, 7) # "Boolean"
   hi = (v ## u64) >> 48

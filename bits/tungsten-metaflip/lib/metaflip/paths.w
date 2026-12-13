@@ -5,6 +5,8 @@
 # depending on the launch directory.  Explicit CLI paths are resolved by the
 # coordinator and deliberately bypass these helpers.
 
+use core/file
+
 -> ffls_root(configured) (String)
   if configured != ""
     return configured
@@ -54,7 +56,6 @@
 -> ffls_ensure_dir(path) (String) i64
   if path == "" || path.include?("\n")
     return 0
-  made = system("mkdir -p " + ffls_shell_quote(path))
-  if made
+  if File.directory?(path) || (File.mkdir_p(path) && File.directory?(path))
     return 1
   0

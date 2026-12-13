@@ -298,69 +298,19 @@ use seeds/rect
   result
 
 -> ffr_load_scheme_cap(st, path, n, m, p, capacity, seed, dslack, cycles, workq, wanderq) (i64[] String i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
-  result = 0 - 1 ## i64
   content = read_file(path)
-  if content != nil
-    lines = content.split("\n")
-    if lines.size() > 0
-      line_base = 1 ## i64
-      field_base = 0 ## i64
-      rank = lines[0].to_i() ## i64
-      first = lines[0].split(" ")
-      if first.size() >= 4 && first[0] == "R"
-        line_base = 0
-        field_base = 1
-        rank = lines.size()
-        if rank > 0 && lines[rank - 1].size() == 0
-          rank -= 1
-      # Some imported catalog files retain both a numeric rank header and
-      # `R u v w` row prefixes. Accept that unambiguous mixed spelling too;
-      # the rank header remains authoritative and every row is still checked.
-      if line_base == 1 && lines.size() > 1
-        first_row = lines[1].split(" ")
-        if first_row.size() >= 4 && first_row[0] == "R"
-          field_base = 1
-      ok = 1 ## i64
-      if rank < 1 || rank > capacity || lines.size() < rank + line_base
-        ok = 0
-      if ok == 1
-        ok = ffr_prepare(st, n, m, p, capacity, seed, dslack, cycles, workq, wanderq)
-      if ok == 1
-        umask = ffr_factor_mask(n * m) ## i64
-        vmask = ffr_factor_mask(m * p) ## i64
-        wmask = ffr_factor_mask(n * p) ## i64
-        current = 0 ## i64
-        row_uvw = i64[3]
-        i = 0 ## i64
-        while i < rank
-          valid = ffw_parse_scheme_row(lines[i + line_base], field_base, row_uvw) ## i64
-          if valid == 1
-            u = row_uvw[0] ## i64
-            v = row_uvw[1] ## i64
-            w = row_uvw[2] ## i64
-            if u <= 0 || (u & umask) != u
-              valid = 0
-            if v <= 0 || (v & vmask) != v
-              valid = 0
-            if w <= 0 || (w & wmask) != w
-              valid = 0
-            if valid == 1
-              current = ffw_toggle(st, u, v, w, current)
-          if valid == 0
-            ok = 0
-          i += 1
-        st[6] = current
-        if current != rank
-          ok = 0
-        if ok == 1
-          adopted = ffr_adopt_current(st, 1) ## i64
-          if adopted > 0
-            st[31] = st[31] + 1
-            result = current
-          if adopted <= 0
-            ok = 0
-        if ok == 0
-          st[39] = st[39] + 1
+  if content == nil
+    return 0 - 1
+  result = 0 - 1 ## i64
+  if ffr_prepare(st, n, m, p, capacity, seed, dslack, cycles, workq, wanderq) == 1
+    row = i64[3]
+    rank = ffw_read_scheme_rows(st, content, n, m, p, capacity, row) ## i64
+    st[6] = rank
+    if rank > 0 && ffr_adopt_current(st, 1) > 0
+      st[31] = st[31] + 1
+      result = rank
+    else
+      st[39] = st[39] + 1
   result
 
 # Count current-view (term,axis) incidences that have at least one ordinary

@@ -4,6 +4,7 @@
 # cache them across visits while the existing composition queue drains.
 # No general classification theorem is inferred.
 use refinement
+use checkpoint
 use ../strategies/global_isotropy
 use ../tui
 
@@ -103,8 +104,7 @@ use ../tui
       z = ccall("__w_sleep_ms",10)
   z = refinement.stop()
   z = ccall("w_term_raw_disable")
-  body = ffw_view_text(best,best[47],best[48],best[49],0-1,ffw_best_rank(best))
-  if ffrf_atomic(best_path,body,"optimal-parent") != 1 || failed != 0
+  if ffck_publish(best, best_path, "", 0) < 1 || failed != 0
     return 2
   if quiet == 0
     << "metaflip parent done: tensor=2x2 orbit_codes=" + cursor.to_s() + " refine_submitted=" + refinement.submitted.to_s() + " (verified cached parents, no rank-record claim)"

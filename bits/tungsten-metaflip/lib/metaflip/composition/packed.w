@@ -103,13 +103,13 @@
         while vb < vlimbs
           value = data[(3*t+1)*stride+vb] ## i64
           while value != 0
-            b = 32*vb+ffpk_ctz(value) ## i64
+            b = 32*vb+ctz32(value) ## i64
             active = wmask ## i64
             while active != 0
               used += 1
               if budget > 0 && used > budget
                 return 0-1
-              k = ffpk_ctz(active)
+              k = ctz32(active)
               scratch[b*wlimbs+k] = scratch[b*wlimbs+k] ^ data[(3*t+2)*stride+k]
               active = active & (active-1)
             value = value & (value-1)

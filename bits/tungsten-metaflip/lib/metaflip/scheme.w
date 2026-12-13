@@ -893,123 +893,78 @@
   cap = ffw_default_capacity(n) ## i64
   ffw_init_terms_cap(st, us, vs, ws, rank, n, cap, seed, dslack, cycles, workq, wanderq)
 
--> ffw_parse_scheme_row(line, field_base, out_uvw) (String i64 i64[]) i64
-  len = line.size() ## i64
+# Parse the entire certificate without allocating strings for rows or fields.
+# A numeric rank is authoritative. Headerless catalogs require R on every row.
+-> ffw_read_scheme_rows(st, text, n, m, p, capacity, row) (i64[] String i64 i64 i64 i64 i64[]) i64
+  size = text.size() ## i64
   pos = 0 ## i64
-  if field_base == 1
-    while pos < len && line.byte_at(pos) != 32
+  declared = 0 ## i64
+  count = 0 ## i64
+  while pos < size
+    fields = 3 ## i64
+    if text.byte_at(pos) == 82
       pos += 1
-    if pos >= len
+      if pos >= size || (text.byte_at(pos) != 32 && text.byte_at(pos) != 9)
+        return 0
+    elsif pos == 0
+      fields = 1
+    elsif declared == 0
       return 0
-    pos += 1
-  k = 0 ## i64
-  while k < 3
-    if k > 0
-      if pos >= len || line.byte_at(pos) != 32
+    k = 0 ## i64
+    while k < fields
+      while pos < size && (text.byte_at(pos) == 32 || text.byte_at(pos) == 9)
+        pos += 1
+      value = 0 ## i64
+      while pos < size
+        digit = text.byte_at(pos) - 48 ## i64
+        if digit < 0 || digit > 9
+          break
+        if value > 922337203685477580 || (value == 922337203685477580 && digit > 7)
+          return 0
+        value = value * 10 + digit
+        pos += 1
+      if value == 0
+        return 0
+      row[k] = value
+      k += 1
+    while pos < size && (text.byte_at(pos) == 32 || text.byte_at(pos) == 9)
+      pos += 1
+    if pos < size
+      if text.byte_at(pos) == 13
+        pos += 1
+      if pos >= size || text.byte_at(pos) != 10
         return 0
       pos += 1
-    tok_start = pos ## i64
-    while pos < len && line.byte_at(pos) != 32
-      pos += 1
-    idx = tok_start ## i64
-    while idx < pos
-      b = line.byte_at(idx) ## i64
-      if b != 32 && b != 9 && b != 13 && b != 10
-        break
-      idx += 1
-    sign = 1 ## i64
-    if idx < pos
-      b = line.byte_at(idx) ## i64
-      if b == 45
-        sign = 0 - 1
-        idx += 1
-      elsif b == 43
-        idx += 1
-    val = 0 ## i64
-    while idx < pos
-      b = line.byte_at(idx) ## i64
-      if b < 48 || b > 57
-        break
-      val = val * 10 + (b - 48)
-      idx += 1
-    out_uvw[k] = val * sign
-    k += 1
-  1
+    if fields == 1
+      declared = row[0]
+      if declared > capacity
+        return 0
+    else
+      if count >= capacity || (declared > 0 && count >= declared)
+        return 0
+      if (row[0] >> (n * m)) != 0 || (row[1] >> (m * p)) != 0 || (row[2] >> (n * p)) != 0
+        return 0
+      if ffw_toggle(st, row[0], row[1], row[2], count) != count + 1
+        return 0
+      count += 1
+  if declared > 0 && count != declared
+    return 0
+  count
 
 -> ffw_load_scheme_cap(st, path, n, capacity, seed, dslack, cycles, workq, wanderq) (i64[] String i64 i64 i64 i64 i64 i64 i64) i64
-  result = 0 - 1 ## i64
   content = read_file(path)
-  if content != nil
-    lines = content.split("\n")
-    if lines.size() > 0
-      line_base = 1 ## i64
-      field_base = 0 ## i64
-      rank = lines[0].to_i() ## i64
-      first_parts = lines[0].split(" ")
-      if first_parts.size() >= 4
-        if first_parts[0] == "R"
-          line_base = 0
-          field_base = 1
-          rank = lines.size()
-          if lines[rank - 1].size() == 0
-            rank = rank - 1
-      # Imported catalog files may retain both a numeric rank header and
-      # `R u v w` row prefixes.  The rectangular worker already accepts this
-      # unambiguous mixed spelling; keep square ingestion consistent.  The
-      # numeric header remains authoritative and every row is still gated.
-      if line_base == 1 && lines.size() > 1
-        first_row = lines[1].split(" ")
-        if first_row.size() >= 4 && first_row[0] == "R"
-          field_base = 1
-      ok = 1 ## i64
-      if rank < 1
-        ok = 0
-      if rank > capacity
-        ok = 0
-      if lines.size() < rank + line_base
-        ok = 0
-      if ok == 1
-        ok = ffw_prepare(st, n, capacity, seed, dslack, cycles, workq, wanderq)
-      if ok == 1
-        factor_mask = (1 << (n * n)) - 1 ## i64
-        current = 0 ## i64
-        row_uvw = i64[3]
-        i = 0 ## i64
-        while i < rank
-          valid_term = ffw_parse_scheme_row(lines[i + line_base], field_base, row_uvw) ## i64
-          if valid_term == 1
-            u = row_uvw[0] ## i64
-            v = row_uvw[1] ## i64
-            w = row_uvw[2] ## i64
-            if u <= 0
-              valid_term = 0
-            if v <= 0
-              valid_term = 0
-            if w <= 0
-              valid_term = 0
-            if (u & factor_mask) != u
-              valid_term = 0
-            if (v & factor_mask) != v
-              valid_term = 0
-            if (w & factor_mask) != w
-              valid_term = 0
-            if valid_term == 1
-              current = ffw_toggle(st, u, v, w, current)
-          if valid_term == 0
-            ok = 0
-          i += 1
-        st[6] = current
-        if current != rank
-          ok = 0
-        if ok == 1
-          adopted = ffw_adopt_current(st, 1) ## i64
-          if adopted > 0
-            st[31] = st[31] + 1
-            result = current
-          if adopted <= 0
-            ok = 0
-        if ok == 0
-          st[39] = st[39] + 1
+  if content == nil
+    return 0 - 1
+  result = 0 - 1 ## i64
+  if ffw_prepare(st, n, capacity, seed, dslack, cycles, workq, wanderq) == 1
+    row = i64[3]
+    rank = ffw_read_scheme_rows(st, content, n, n, n, capacity, row) ## i64
+    st[6] = rank
+    if rank > 0 && ffw_adopt_current(st, 1) > 0
+      st[31] = st[31] + 1
+      result = rank
+    else
+      st[39] = st[39] + 1
   result
 
 -> ffw_load_scheme(st, path, n, seed, dslack, cycles, workq, wanderq) (i64[] String i64 i64 i64 i64 i64 i64) i64

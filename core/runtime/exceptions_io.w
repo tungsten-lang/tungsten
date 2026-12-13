@@ -828,7 +828,13 @@ fn __w_read_file(path_val) (i64) i64
       cap = cap * 2 + 4096
       buf = realloc(buf, cap + 1) ## i64
     got = read(fd ## i32, buf + off, cap - off)
-    if got <= 0
+    if got < 0
+      if __rt_errno_val() == 4  # EINTR
+        next
+      close(fd ## i32)
+      free(buf)
+      return 0
+    if got == 0
       break
     off += got
   close(fd ## i32)
@@ -853,7 +859,13 @@ fn __w_read_file_bytes(path_val) (i64) i64
   off = 0
   while off < sz
     got = read(fd ## i32, dp + off, sz - off)
-    if got <= 0
+    if got < 0
+      if __rt_errno_val() == 4  # EINTR
+        next
+      close(fd ## i32)
+      w_value_free(out)
+      return 0
+    if got == 0
       break
     off += got
   am$size = off ## i32
@@ -878,7 +890,13 @@ fn __w_read_file_prefix(path_val, limit_val) (i64, i64) i64
   off = 0
   while off < lim
     got = read(fd ## i32, buf + off, lim - off)
-    if got <= 0
+    if got < 0
+      if __rt_errno_val() == 4  # EINTR
+        next
+      close(fd ## i32)
+      free(buf)
+      return 0
+    if got == 0
       break
     off += got
   close(fd ## i32)

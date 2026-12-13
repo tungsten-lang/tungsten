@@ -11,6 +11,7 @@ use cycle
 use scheme
 use strategies/escape
 use fleet/banks
+use fleet/checkpoint
 use seeds/catalog
 use tui
 use kernels/policy
@@ -53,15 +54,6 @@ use strategies/global_isotropy
 use strategies/partial_automorphism_nullspace
 use seeds/shoulders
 use paths
-
--> ffn_better(rank, bits, best_rank, best_bits) (i64 i64 i64 i64) i64
-  better = 0 ## i64
-  if rank < best_rank
-    better = 1
-  if rank == best_rank
-    if bits < best_bits
-      better = 1
-  better
 
 -> ffn_gpu_retry_delay(failure_count) (i64) i64
   delay = 2 ## i64
@@ -231,25 +223,13 @@ use paths
   counters[1] = counters[1] + 1
   1
 
+# The optional Core ML bridge uses the same atomic writer for its requests.
 -> ffn_atomic_write(path, body, run_tag) (String String String) i64
-  tmp = path + ".tmp." + run_tag
-  wrote = write_file(tmp, body)
-  result = 0 ## i64
-  if wrote
-    moved = ccall("__w_rename", tmp, path)
-    if moved
-      result = 1
-  result
+  ffrf_atomic(path, body, run_tag)
 
-# Best-certificate provenance is useful telemetry, not part of the proof
-# boundary.  The exact certificate is committed first; this latest-event
-# sidecar is then replaced atomically and its failure never suppresses search
-# or mislabels the certificate as inexact.  Matching rank/density/identity in
-# the event lets a harvester fail closed if a spot reclaim lands between the
-# two independent renames.
--> ffn_persist_best_provenance(path, run_tag, n, seed_nonce, meta, source, strategy_name) (String String i64 i64 i64[] String String) i64
+-> ffn_publish_best(st, path, run_tag, n, seed_nonce, meta, source, strategy_name, reset) (i64[] String String i64 i64 i64[] String String i64) i64
   body = fflp_event_body(run_tag, n, seed_nonce, meta, source, strategy_name)
-  ffn_atomic_write(path + ".provenance", body, run_tag + "-provenance")
+  ffck_publish(st, path, body, reset)
 
 # GPU/rect worker threads return the boolean from system()/persistent dispatch
 # (true on exit 0, false otherwise).  Never feed that WValue to integer paths
@@ -309,35 +289,29 @@ use paths
     return i.to_s()
   i.to_s()
 
--> ffn_ensure_dir(path) (String) i64
-  if path == ""
-    return 0
-  ok = system("mkdir -p " + ffg_shell_quote(path))
-  result = 0 ## i64
-  if ok
-    result = 1
-  result
-
 # Persist every admitted shoulder scheme under dir/prefix_NN.txt.  Overwrites
 # the same stable slots each dump so rsync/pull always sees a complete bank.
-# Returns the number of schemes successfully written.
+# Returns the number of schemes written or -1 on any write failure.
 -> ffn_dump_bank(bank, dir, prefix, run_tag) i64
   if dir == "" || prefix == ""
     return 0
-  if ffn_ensure_dir(dir) == 0
-    return 0
+  if ffls_ensure_dir(dir) == 0
+    return 0 - 1
   written = 0 ## i64
   i = 0 ## i64
   while i < bank.size()
     if bank[i] != nil
       path = dir + "/" + prefix + "_" + ffn_index_token(i) + ".txt"
       rank = ffn_dump_trusted(bank[i], path, run_tag + "-" + prefix + i.to_s()) ## i64
-      if rank > 0
-        written += 1
+      if rank < 1
+        return 0 - 1
+      written += 1
     i += 1
   # Manifest for humans and for loaders that want a size check.
   manifest = "count=" + written.to_s() + " capacity_slots=" + bank.size().to_s() + "\n"
   z = ffn_atomic_write(dir + "/" + prefix + "_manifest.txt", manifest, run_tag + "-" + prefix + "-manifest") ## i64
+  if z != 1
+    return 0 - 1
   written
 
 # Load every bare rank-header dump from dir matching prefix_NN.txt into the
@@ -356,14 +330,12 @@ use paths
     limit = 256
   while i < limit
     path = dir + "/" + prefix + "_" + ffn_index_token(i) + ".txt"
-    exists = system("test -f " + ffg_shell_quote(path))
-    if exists
+    if File.file?(path)
       candidate = i64[state_size]
       rank = ffw_load_scheme_cap(candidate, path, n, capacity, seed_base + i * 17, dslack, cycles, workq, wanderq) ## i64
-      if rank > 0
-        if ffw_verify_best_exact(candidate, n) == 1
-          if ffbp_near_add(bank, signatures, uses, successes, candidate, bank_capacity, signature_quota, min_distance, counters) == 1
-            admitted += 1
+      # The loader has already verified the exact tensor before adoption.
+      if rank > 0 && ffbp_near_add(bank, signatures, uses, successes, candidate, bank_capacity, signature_quota, min_distance, counters) == 1
+        admitted += 1
     i += 1
   admitted
 
@@ -372,16 +344,9 @@ use paths
     return 0
   n1 = ffn_dump_bank(near1, near_dir + "/near1", "near1", run_tag) ## i64
   n2 = ffn_dump_bank(near2, near_dir + "/near2", "near2", run_tag) ## i64
+  if n1 < 0 || n2 < 0
+    return 0 - 1
   n1 + n2
-
--> ffn_dump_rect_atomic(state, path, run_tag, component) (i64[] String String i64) i64
-  tmp = path + ".tmp." + run_tag + "." + ffn_rect_tag(component)
-  rank = ffr_dump_best(state, tmp) ## i64
-  if rank > 0
-    moved = ccall("__w_rename", tmp, path)
-    if moved
-      return rank
-  0 - 1
 
 -> ffn_escape_state(src, kind, nonce, n, capacity, state_size, seed, dslack, cycles, workq, wanderq, require_c3)
   out = nil
@@ -2278,6 +2243,8 @@ if BEST_EXPLICIT == 0
   BEST_PATH = ffls_best_path(STATE_DIR, "gf2", STATE_SHAPE)
 if NEAR_EXPLICIT == 0
   NEAR_DIR = ffls_bank_dir(STATE_DIR, "gf2", STATE_SHAPE)
+  if SEED_NAIVE != 0
+    NEAR_DIR = ffls_run_dir(STATE_DIR, "gf2", STATE_SHAPE, RUN_TAG) + "/naive-banks"
 
 state_dirs_ok = 1 ## i64
 if STATUS_EXPLICIT == 0
@@ -2288,6 +2255,12 @@ if NEAR_EXPLICIT == 0 && RECT_PORTFOLIO == 0 && RECT_MODE == 0
   state_dirs_ok *= ffls_ensure_dir(NEAR_DIR)
 if state_dirs_ok == 0
   << "metaflip: could not create default live-state directories under " + STATE_DIR
+  exit(2)
+if BEST_PATH == "" || STATUS_PATH == ""
+  << "metaflip: --best and --status require nonempty paths"
+  exit(2)
+if ffck_conflict(BEST_PATH, STATUS_PATH) != 0
+  << "metaflip: --status must be separate from --best and its sidecars"
   exit(2)
 if CYCLE_MODE != 0
   exact_rank = ffcy_optimal_rank(TENSOR_LABEL) ## i64
@@ -2421,15 +2394,15 @@ recovered = 0 ## i64
 # would re-inject published or earlier-run knowledge).
 if SEED_NAIVE == 0
   durable = i64[STATE_SIZE]
-  durable_text = read_file(BEST_PATH)
+  durable_present = File.exists?(BEST_PATH)
   durable_rank = ffw_load_scheme_cap(durable, BEST_PATH, N, CAPACITY, 31, DSLACK, CYCLES, balanced_work, balanced_wander) ## i64
   if durable_rank > 0
     durable_rank = ffpc_gate_square_best(durable, N, pair_scratch, pair_scratch_words, exact_scratch, exact_scratch_words)
-  if durable_text != nil && durable_rank < 1
+  if durable_present && durable_rank < 1
     << "metaflip: refusing to overwrite malformed, inexact, or wrong-tensor --best checkpoint"
     exit(2)
   if durable_rank > 0
-    if ffn_better(durable_rank, ffw_best_bits(durable), ffw_best_rank(best), ffw_best_bits(best)) == 1
+    if ffck_better(durable_rank, ffw_best_bits(durable), ffw_best_rank(best), ffw_best_bits(best)) == 1
       best = durable
       recovered = durable_rank
 
@@ -2532,13 +2505,16 @@ if SEED_NAIVE == 0
   z = ff7_add_known_7x7_rank247_shoulders(RUNTIME_ROOT, best, N, CAPACITY, STATE_SIZE, DSLACK, CYCLES, balanced_work, balanced_wander, near1, near1_signatures, near1_uses, near1_successes, near1_capacity, NEAR_SIGNATURE_QUOTA, near_counters) ## i64
   bank_count += ffps_add_profile_near_seeds(RUNTIME_ROOT, best, N, CAPACITY, STATE_SIZE, DSLACK, CYCLES, balanced_work, balanced_wander, near1, near1_signatures, near1_uses, near1_successes, near1_capacity, near2, near2_signatures, near2_uses, near2_successes, near2_capacity, NEAR_SIGNATURE_QUOTA, near_counters) ## i64
 near_loaded = 0 ## i64
-if NEAR_DIR != ""
+if SEED_NAIVE == 0 && NEAR_DIR != ""
   near_loaded += ffn_load_near_bank(NEAR_DIR + "/near1", "near1", near1_capacity, N, CAPACITY, STATE_SIZE, 81001, DSLACK, CYCLES, balanced_work, balanced_wander, near1, near1_signatures, near1_uses, near1_successes, near1_capacity, NEAR_SIGNATURE_QUOTA, 2, near_counters)
   near_loaded += ffn_load_near_bank(NEAR_DIR + "/near2", "near2", near2_capacity, N, CAPACITY, STATE_SIZE, 82001, DSLACK, CYCLES, balanced_work, balanced_wander, near2, near2_signatures, near2_uses, near2_successes, near2_capacity, NEAR_SIGNATURE_QUOTA, 2, near_counters)
   bank_count += near_loaded
+if NEAR_DIR != ""
   # Snapshot whatever the bank holds at startup (algebraic + loaded) so the
   # near-dir is never empty while the campaign is still filling.
-  z = ffn_dump_near_dirs(near1, near2, NEAR_DIR, RUN_TAG) ## i64
+  if ffn_dump_near_dirs(near1, near2, NEAR_DIR, RUN_TAG) < 0
+    << "metaflip: cannot write near bank under " + NEAR_DIR
+    exit(2)
 # Checked cross-shape feedback spooled for this shape by other campaigns enters
 # only through the same near-bank reconstruction gate as any file-backed dump.
 feedback_loaded = 0 ## i64
@@ -2575,7 +2551,7 @@ while archive_index < archive.size()
     if c3_base == nil
       choose_c3 = 1
     if c3_base != nil
-      if ffn_better(ffw_best_rank(c3), ffw_best_bits(c3), ffw_best_rank(c3_base), ffw_best_bits(c3_base)) == 1
+      if ffck_better(ffw_best_rank(c3), ffw_best_bits(c3), ffw_best_rank(c3_base), ffw_best_bits(c3_base)) == 1
         choose_c3 = 1
     if choose_c3 == 1
       c3_base = ffn_clone_trusted(c3, STATE_SIZE, 37 + archive_index)
@@ -2851,7 +2827,15 @@ while rect_component < 2
       # Atomically quarantine the malformed bytes, then keep using the stable
       # canonical checkpoint name. The exact bundled seed is written back below, so
       # improvements made by this and later runs remain restart-durable.
-      corrupt_preserved = ff7_quarantine_corrupt_checkpoint(rect_checkpoint_paths[rect_component], RUN_TAG) ## i64
+      corrupt_preserved = 0 ## i64
+      checkpoint_lock = ffck_lock(rect_checkpoint_paths[rect_component]) ## i64
+      if checkpoint_lock != 0
+        # A sibling may already have replaced the malformed file.
+        if read_file(rect_checkpoint_paths[rect_component]) == durable_rect_text
+          corrupt_preserved = ff7_quarantine_corrupt_checkpoint(rect_checkpoint_paths[rect_component], RUN_TAG)
+        else
+          corrupt_preserved = 1
+        z = ffck_unlock(checkpoint_lock)
       if corrupt_preserved == 0
         # Never overwrite bytes we failed to preserve.  This optional child is
         # disabled; its sibling and ordinary role-10 pool remain available.
@@ -2860,7 +2844,7 @@ while rect_component < 2
       if selected_rect == nil
         selected_rect = durable_rect
       if selected_rect != nil
-        if ffn_better(durable_rank, ffr_best_bits(durable_rect), ffr_best_rank(selected_rect), ffr_best_bits(selected_rect)) == 1
+        if ffck_better(durable_rank, ffr_best_bits(durable_rect), ffr_best_rank(selected_rect), ffr_best_bits(selected_rect)) == 1
           selected_rect = durable_rect
     if selected_rect != nil && rect_checkpoint_writable != 0
       rect_states[rect_component] = selected_rect
@@ -2869,7 +2853,7 @@ while rect_component < 2
         rect_archive_334.push(selected_rect)
       if rect_component == 1
         rect_archive_344.push(selected_rect)
-      seeded_checkpoint = ffn_dump_rect_atomic(selected_rect, rect_checkpoint_paths[rect_component], RUN_TAG, rect_component) ## i64
+      seeded_checkpoint = ffck_publish(selected_rect, rect_checkpoint_paths[rect_component], "", 0) ## i64
       if seeded_checkpoint < 1
         rect_states[rect_component] = nil
         rect_archive_counts[rect_component] = 0
@@ -3896,12 +3880,11 @@ while running == 1
             cycle_stats = i64[9]
             sources[cycle_watch_index] = sources[cycle_watch_index] + "/cycle-watch"
 
-          reset_saved = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
+          reset_saved = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 1) ## i64
           if reset_saved < 1
             gpu_degraded = 1
             flash_text = "fleet best reset to naive; checkpoint write failed"
           if reset_saved >= 1
-            z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
             flash_text = "fleet best and rank timeline reset to naive (r" + ffw_best_rank(best).to_s + ")"
         if naive_best == nil
           flash_text = "naive reseed failed exact best clone; fleet best unchanged"
@@ -4077,7 +4060,7 @@ while running == 1
         # A close same-rank improvement may contain several independent exact
         # delta components.  Peel them only on this rare coordinator path;
         # d3096+d3095 becomes d3094 here before fleet adoption.
-        if ffn_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
+        if ffck_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
           peel_meta = i64[12]
           peeled_rank = ffci_try_component_peel(best, state, N, CAPACITY, 87001 + round * 31 + i, DSLACK, CYCLES, balanced_work, balanced_wander, peel_meta) ## i64
           if peeled_rank > 0
@@ -4090,7 +4073,7 @@ while running == 1
           if c3_base == nil
             c3_better = 1
           if c3_base != nil
-            c3_better = ffn_better(rank, bits, ffw_best_rank(c3_base), ffw_best_bits(c3_base))
+            c3_better = ffck_better(rank, bits, ffw_best_rank(c3_base), ffw_best_bits(c3_base))
           if c3_better == 1
             c3_ok = 0 ## i64
             if c3_base == nil
@@ -4115,7 +4098,7 @@ while running == 1
         # Normalize a would-be fleet improvement within its exact global GL
         # orbit before adoption.  This is a bounded coordinator task, never a
         # random restart and never part of the hot worker loop.
-        if ffn_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
+        if ffck_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
           normalized = ffgir_density_descent_state_into(state, global_isotropy_scratch, N, CAPACITY, 88001 + round * 31 + i, DSLACK, CYCLES, balanced_work, balanced_wander, 32, global_isotropy_stats) ## i64
           if normalized == rank && ffw_best_bits(global_isotropy_scratch) < bits
             old_signature = ffgir_orbit_signature(state) ## i64
@@ -4130,7 +4113,7 @@ while running == 1
               # claim if this code is ever generalized incorrectly.
               if old_signature == ffgir_orbit_signature(state)
                 sources[i] = sources[i] + "/" + ffn_global_isotropy_tag(state)
-        if ffn_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
+        if ffck_better(rank, bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
           candidate_best_distance = ffn_distance(state, best) ## i64
           old_rank = ffw_best_rank(best) ## i64
           # On a rank drop, snapshot the previous leader before reseeding best
@@ -4192,9 +4175,7 @@ while running == 1
             archive_changed = ffn_archive_add_copy(archive, best, ARCHIVE_CAP, 4, archive_counters, STATE_SIZE, 12001 + round * 37 + i, frontier_distance_cache) ## i64
             if archive_changed == 1
               archive_min_cache = ffn_archive_min_distance(archive, frontier_distance_cache)
-            stored_best = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
-            if stored_best >= 1
-              z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
+            stored_best = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 0) ## i64
             if stored_best < 1
               gpu_degraded = 1
         fleet_rank = ffw_best_rank(best) ## i64
@@ -4506,7 +4487,7 @@ while running == 1
               if c3_base != nil
                 old_c3_rank = ffw_best_rank(c3_base)
                 old_c3_bits = ffw_best_bits(c3_base)
-                c3_better = ffn_better(gpu_rank, gpu_bits, old_c3_rank, old_c3_bits)
+                c3_better = ffck_better(gpu_rank, gpu_bits, old_c3_rank, old_c3_bits)
               if c3_better == 1
                 c3_ok = 0 ## i64
                 if c3_base == nil
@@ -4545,7 +4526,7 @@ while running == 1
               gpu_rewards[gpu_role] = gpu_rewards[gpu_role] + c3_branch_reward
               gpu_epoch_rewards[gpu_role] = gpu_epoch_rewards[gpu_role] + c3_branch_reward
             gpu_transition_rewards[transition_index] = gpu_transition_rewards[transition_index] + reward + c3_branch_reward
-            if ffn_better(gpu_rank, gpu_bits, before_rank, before_bits) == 1
+            if ffck_better(gpu_rank, gpu_bits, before_rank, before_bits) == 1
               gpu_adopted = 0 ## i64
               if gpu_rank < before_rank
                 if strict_drop == 0
@@ -4589,9 +4570,7 @@ while running == 1
                     ti += 1
                   timeline_times[255] = elapsed_s - timeline_start_s
                   timeline_ranks[255] = gpu_rank
-                stored_best = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
-                if stored_best >= 1
-                  z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
+                stored_best = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 0) ## i64
                 if stored_best < 1
                   gpu_degraded = 1
             fleet_rank = ffw_best_rank(best) ## i64
@@ -4674,9 +4653,9 @@ while running == 1
             old_rect_rank = ffr_best_rank(rect_states[rect_component]) ## i64
             old_rect_bits = ffr_best_bits(rect_states[rect_component]) ## i64
             rect_bits = ffr_best_bits(rect_candidate) ## i64
-            if ffn_better(rect_rank, rect_bits, old_rect_rank, old_rect_bits) == 1
+            if ffck_better(rect_rank, rect_bits, old_rect_rank, old_rect_bits) == 1
               component_reward = ffn_rect_reward(old_rect_rank, old_rect_bits, rect_rank, rect_bits) ## i64
-              checkpoint_rank = ffn_dump_rect_atomic(rect_candidate, rect_checkpoint_paths[rect_component], RUN_TAG, rect_component) ## i64
+              checkpoint_rank = ffck_publish(rect_candidate, rect_checkpoint_paths[rect_component], "", 0) ## i64
               if checkpoint_rank > 0
                 rect_state_size = ffr_state_size(rect_capacities[rect_component]) ## i64
                 rect_stable = i64[rect_state_size]
@@ -4770,7 +4749,7 @@ while running == 1
           gpu_density[10] = gpu_density[10] + 1
         z = ffme_add_copy(map_states, map_keys, map_uses, map_sources, composed_candidate, square_before_rank, N, MAP_CAPACITY, ffl_rect_source(compose_source), STATE_SIZE, 66003 + round * 83 + compose_source)
         z = ffl_registry_add(lineage_registry_ids, lineage_registry_sources, composed_candidate, ffl_rect_source(compose_source), LINEAGE_REGISTRY_CAPACITY)
-        if ffn_better(composed_loaded, composed_bits, square_before_rank, square_before_bits) == 1
+        if ffck_better(composed_loaded, composed_bits, square_before_rank, square_before_bits) == 1
           composed_adopted = 0 ## i64
           if composed_loaded < square_before_rank
             if strict_drop == 0
@@ -4809,9 +4788,7 @@ while running == 1
                 ti += 1
               timeline_times[255] = elapsed_s - timeline_start_s
               timeline_ranks[255] = composed_loaded
-            stored_best = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
-            if stored_best >= 1
-              z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
+            stored_best = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 0) ## i64
             if stored_best < 1
               gpu_degraded = 1
             flash_text = "rectangular checkpoints recomposed exactly: 7x7 r" + composed_loaded.to_s()
@@ -4961,9 +4938,7 @@ while running == 1
           best_source = prior_best_source + "/global-isotropy"
           best_strategy = "global-isotropy-after-" + prior_best_strategy
           z = fflp_set(best_provenance, 7, isotropy_worker, isotropy_strategy_code, isotropy_mode, round, 99001 + round * 47, isotropy_parent_id, isotropy_parent_rank, isotropy_parent_bits, 0, 0 - 1, isotropy_distance, ffbi_best_id(best), ffw_best_rank(best), ffw_best_bits(best), elapsed_s)
-          isotropy_saved = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
-          if isotropy_saved >= 1
-            z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
+          isotropy_saved = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 0) ## i64
           if isotropy_saved < 1
             gpu_degraded = 1
       if isotropy_exact != 1
@@ -5487,8 +5462,10 @@ while running == 1
     if NEAR_DIR != ""
       if last_near_dump_ms < 0 || now_ms - last_near_dump_ms >= 60000
         dumped = ffn_dump_near_dirs(near1, near2, NEAR_DIR, RUN_TAG) ## i64
-        if dumped >= 0
-          last_near_dump_ms = now_ms
+        last_near_dump_ms = now_ms
+        if dumped < 0
+          gpu_degraded = 1
+          << "metaflip: cannot write near bank under " + NEAR_DIR
   if TUI == 1
     if ff_tui_heartbeat_due(last_render_ms, now_ms, 200) == 1
       last_render_ms = now_ms
@@ -5628,7 +5605,7 @@ if GPU == 1 && gpu_ready == 1
           late_bits = ffw_best_bits(late)
           late_peel_relation = late_peel_meta[10]
         late_distance = ffn_distance(late, best) ## i64
-        if ffn_better(late_rank, late_bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
+        if ffck_better(late_rank, late_bits, ffw_best_rank(best), ffw_best_bits(best)) == 1
           if late_rank < ffw_best_rank(best)
             new_bests += 1
           if late_rank == ffw_best_rank(best)
@@ -5680,8 +5657,8 @@ if GPU == 1 && gpu_ready == 1
         late_rect_bits = ffr_best_bits(late_rect) ## i64
         old_rect_rank = ffr_best_rank(rect_states[rect_component]) ## i64
         old_rect_bits = ffr_best_bits(rect_states[rect_component]) ## i64
-        if ffn_better(late_rect_rank, late_rect_bits, old_rect_rank, old_rect_bits) == 1
-          checkpoint_rank = ffn_dump_rect_atomic(late_rect, rect_checkpoint_paths[rect_component], RUN_TAG, rect_component) ## i64
+        if ffck_better(late_rect_rank, late_rect_bits, old_rect_rank, old_rect_bits) == 1
+          checkpoint_rank = ffck_publish(late_rect, rect_checkpoint_paths[rect_component], "", 0) ## i64
           if checkpoint_rank > 0
             rect_states[rect_component] = late_rect
             if rect_component == 0 && rect_archive_334.size() < 16
@@ -5746,7 +5723,7 @@ if GPU == 1 && gpu_ready == 1
     if late_composed_loaded > 0
       rect_composition_dirty = 0
       z = refinement.submit(late_composed, N, N, N)
-      if ffn_better(late_composed_loaded, ffw_best_bits(late_composed), ffw_best_rank(best), ffw_best_bits(best)) == 1
+      if ffck_better(late_composed_loaded, ffw_best_bits(late_composed), ffw_best_rank(best), ffw_best_bits(best)) == 1
         late_square_rank = ffw_best_rank(best) ## i64
         late_square_bits = ffw_best_bits(best) ## i64
         late_square_id = ffbi_best_id(best) ## i64
@@ -5781,14 +5758,10 @@ if final_exact != 1
   final_write_failed = 1
   invalid_candidates += 1
 if final_exact == 1
-  dumped = ffn_dump_trusted(best, BEST_PATH, RUN_TAG) ## i64
+  dumped = ffn_publish_best(best, BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy, 0) ## i64
   if dumped < 1
     gpu_degraded = 1
     final_write_failed = 1
-  if dumped >= 1
-    # Provenance failure is deliberately nonfatal: the exact best remains a
-    # valid certificate, and the final status still carries the same fields.
-    z = ffn_persist_best_provenance(BEST_PATH, RUN_TAG, N, SEED_NONCE, best_provenance, best_source, best_strategy)
 if NEAR_DIR != ""
   final_near = ffn_dump_near_dirs(near1, near2, NEAR_DIR, RUN_TAG) ## i64
   if final_near < 0

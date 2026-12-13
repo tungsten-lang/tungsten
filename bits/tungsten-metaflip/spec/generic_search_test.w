@@ -145,6 +145,14 @@ generic_search_expect("empty-arm cost accounting",
   miss_arms[0][:pulls] > 9000 && miss_arms[1][:pulls] < 100 &&
     miss_arms[0][:exposure] <= miss_arms[1][:exposure] + 100)
 
+# Both arms exhaust the integer exploration bonus after 50 misses each.
+costly = Metaflip:NoProposal.new(1000)
+empty = -> (request) costly
+ties = Metaflip:Search.new([empty, empty], -> (candidate) nil, flat_snapshot, [1])
+ties.run(200)
+generic_search_expect("zero-bonus ties share exposure",
+  ties.arm_stats[0][:pulls] == 100 && ties.arm_stats[1][:pulls] == 100)
+
 # Arm and parent traversal must not phase-lock. Each planted arm accepts only
 # the opposite archive family; both should eventually receive useful parents.
 family_snapshot = -> (state) [state[0], state[1]]

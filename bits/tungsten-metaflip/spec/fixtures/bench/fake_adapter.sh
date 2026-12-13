@@ -89,8 +89,12 @@ case $mode in
   liar-wrong)
     sed 's/^1 f 2$/1 f 3/' "$here/rank7_2x2x2.mfw" > scheme.mfw
     echo "$hit_json" > result.json ;;
-  liar-big)
-    cp start.mfw scheme.mfw
+  liar-big|liar-space|liar-comment)
+    case $mode in
+      liar-space) printf ' ' ;;
+      liar-comment) printf '# candidate for target 7\n' ;;
+    esac > scheme.mfw
+    cat start.mfw >> scheme.mfw
     echo "$hit_json" > result.json ;;
   late)
     budget_cs

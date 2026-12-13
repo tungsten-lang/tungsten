@@ -109,6 +109,8 @@ exactness verifier. The tool supplies moves, trace and its own diagnostics.
 | `start_sha256`, `algo_command` | SHA-256 of the starting MFW1 bytes and the configured adapter command with its switches |
 | `tool_hit`, `exact` | the tool's claim; the verifier's verdict (`null`: no scheme, or verification disabled) |
 | `best_rank` | best rank reported by the tool (`null` if unreported) |
+| `scheme_rank` | rank from the verified MFW1 header, checked against the term count |
+| `verify`, `verifier`, `verifier_sha256` | verification policy, backend name and digest of its command and failure marker |
 | `cpu_s_total` | CPU seconds of the timed section (the tool process and its descendants); the whole adapter tree when the adapter reports none |
 | `cpu_s_tree` | CPU seconds of the whole adapter process tree (informational) |
 | `cpu_s_to_hit` | `cpu_s_total` for a hit (the tool stops at the target), else `null` |
@@ -142,7 +144,10 @@ For every run with a hit claim (`--verify all`: every run with a scheme) the har
 in its output is the verdict "not exact"; anything else means the verifier could not decide (the run is recorded as an error).
 The default backend is the dense Ruby oracle `tools/verify_tensor.rb`, independent of the searcher; select another with
 `--verifier NAME` once a native port is listed. A hit whose scheme fails verification is recorded with `exact = false`
-and does not count. The harness also requires the scheme's own rank to be `<= r*`. Such records must not occur.
+and does not count. The harness checks the shape and rank in the first non-comment MFW1
+header, counts the terms and requires the scheme's own rank to be `<= r*`.
+It checks that the bytes stayed unchanged through verification and archives
+the same bytes it classified. A changed file produces an error.
 
 ## 7. Metrics
 
@@ -234,7 +239,7 @@ bench/metascore summary --in DIR|FILE[,...] [--experiment NAME] [--reference ALG
 
 `--out` defaults to `~/.tungsten/metaflip/experiments/record-hunt-20260926/work/eval/NAME/`; it holds `<algo>.<variant>.jsonl`, `schemes/` (the scheme of every hit),
 `bin/` (the walker, built once per source state), `runs/` (scratch directories, removed after a clean run unless `--keep-runs`) and `invocations.log`.
-Runs are resumable: a finished `(experiment, algo, task, seed)` row is skipped on the next invocation; `--n` may grow between invocations. Before launching work the runner compares each selected task's CPU budget, target rank and starting-scheme digest, and each selected algorithm's adapter command, against earlier records of the experiment. Use a new experiment when these change or when older records lack the digest or command. Older records still work in metascore.
+Runs are resumable: a finished `(experiment, algo, task, seed)` row is skipped on the next invocation; `--n` may grow between invocations. Before launching work the runner compares each selected task's CPU budget, target rank and starting-scheme digest, and each selected algorithm's adapter command, against earlier records of the experiment. The verification policy and backend configuration must also match. Use a new experiment if any of these inputs changed or an older record lacks them. Older records still work in metascore.
 
 The runner stages each hit certificate beside its destination, checks its SHA-256, and publishes it before appending the run record. A publication or record-write failure stops new launches and reports the retained scratch directory. A retry uses a fresh directory.
 `--jobs` is the number of concurrent runs (default 4). Hits count in `metascore` only when the verifier approved them (`--unverified` also counts hits without a verdict).

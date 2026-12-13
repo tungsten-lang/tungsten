@@ -1397,6 +1397,13 @@ RSpec.describe Tungsten::Interpreter do
     File.delete(path)
   end
 
+  it "read_file and read_file_bytes return nil on a failed read" do
+    %w[read_file read_file_bytes].each do |reader|
+      expect(run(%(#{reader}(".")))).to be_nil
+      expect(run(%(#{reader}("#{__FILE__}/missing")))).to be_nil
+    end
+  end
+
   it "argv returns arguments" do
     expect(run("argv")).to be_an(Array)
   end

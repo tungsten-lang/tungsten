@@ -108,4 +108,14 @@ unseeded = domain.search({capacity: 4, seed: 719})
 unseeded.run(4)
 finite_map_expect("unseeded total-map search starts valid", unseeded.stats[:exact_valid] > 0)
 
+# The low bits of consecutive LCG states repeat after 16 draws. That must
+# not limit a 16-point domain to 16 of its 560 possible root triples.
+subset = Metaflip:FiniteMapDomain.new(points.slice(0, 16), 17, 3, 4, 1)
+seen = {}
+stream = 13
+64.times -> (i)
+  stream = metaflip_search_next_seed(stream)
+  seen[subset.identity(subset.locator_seed(stream).candidate)] = true
+finite_map_expect("locator diversity on powers of two", seen.size() > 32)
+
 << "finite_map_search_test: all checks passed"

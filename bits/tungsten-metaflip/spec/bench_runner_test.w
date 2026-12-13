@@ -46,9 +46,9 @@ File.mkdir_p(bench_dir)
 verifier = "ruby " + here + "/../tools/verify_tensor.rb --shape {shape} {scheme}"
 write_file(bench_dir + "/tasks.tsv", "id\tn\tm\tp\tstart\ttarget\ttier\truns\tbudget_cpu_s\tseed_base\ttarget_source\tcalibration\n2x2x2\t2\t2\t2\tstandard\t7\t1\t9\t1\t1002\tStrassen\tuncalibrated\n")
 write_file(bench_dir + "/seeds.tsv", "name\tshape\trank\tfile\tsha256\tsource\n")
-write_file(bench_dir + "/verifiers.tsv", "name\tcommand\tnot_exact_marker\nruby\t" + verifier + "\tTensor verification failed\n")
+write_file(bench_dir + "/verifiers.tsv", "name\tcommand\tnot_exact_marker\nruby\t" + verifier + "\tTensor verification failed\nmutating\tprintf changed | tee -a {scheme}\tbad\n")
 rows = "algo\tcommand\tnotes\n"
-["coin", "liar-wrong", "liar-big", "late", "crash", "spin", "hang"].each -> (mode)
+["coin", "liar-wrong", "liar-big", "liar-space", "liar-comment", "late", "crash", "spin", "hang"].each -> (mode)
   rows = rows + "fake/" + mode + "\tsh " + fixtures + "/fake_adapter.sh " + mode + " {task} {seed} {budget} {out}\tfake\n"
 write_file(bench_dir + "/algos.tsv", rows)
 bench = Bench.open(bench_dir)
@@ -64,6 +64,15 @@ tasks = bench.select_tasks("2x2x2")
 # the one adapter that does hang, which uses no CPU and so is not slowed by
 # load either, gets its own experiment with a wall limit of 4 s.
 options = {"experiment" => "unit", "out" => out, "jobs" => 3, "runs" => 9, "verifier" => "ruby", "wall_factor" => 3, "wall_slack" => 600, "bit_root" => here + "/.."}
+
+# Invalid parallelism used to leave execute waiting forever with no child.
+[{"jobs" => 0}, {"scale" => 0}, {"runs" => 0}, {"verify" => "hit"}].each -> (bad)
+  invalid = false
+  begin
+    Runner.new(bench, options.merge(bad))
+  rescue e
+    invalid = true
+  expect(counts, "reject invalid " + bad.keys[0], invalid, true)
 
 # 1. Fast modes: seeds 1002..1010, every third seed hits.
 fast = bench.select_algos("fake/coin,fake/liar-wrong,fake/liar-big,fake/late,fake/crash")
@@ -151,7 +160,7 @@ rescue e
 expect(counts, "budget changes fail during planning", rejected, true)
 # Existing records can lack newer fields, or the task/adapter can have changed.
 coin_config = bench.select_algos("fake/coin")[0]
-mutations = [{"target_rank" => 6}, {"start_sha256" => "different"}, {"algo_command" => "new flags"}, {"start_sha256" => nil}]
+mutations = [{"target_rank" => 6}, {"start_sha256" => "different"}, {"algo_command" => "new flags"}, {"start_sha256" => nil}, {"verify" => "none"}, {"verify" => nil}, {"verifier" => "other"}, {"verifier_sha256" => "changed"}]
 mutations.each -> (mutation)
   rejected = false
   begin
@@ -163,6 +172,22 @@ coin.each -> (rec)
   if rec["hit"]
     path = out + "/schemes/fake.coin/2x2x2-" + rec["seed"].to_s + ".mfw"
     expect(counts, "archived digest", rec["scheme_sha256"], Crypto:SHA256.hexdigest(read_file(path)))
+
+variants = bench.select_algos("fake/liar-space,fake/liar-comment")
+variant_out = root + "/variants"
+variant_options = options.merge({"out" => variant_out, "runs" => 1})
+expect(counts, "noncanonical headers", Runner.new(bench, variant_options).run(variants, tasks), true)
+["liar-space", "liar-comment"].each -> (mode)
+  row = records_of(variant_out, "fake." + mode)[0]
+  expect(counts, mode + " certificate rank", row["scheme_rank"], 8)
+  expect(counts, mode + " cannot hit", row["hit"], false)
+expect(counts, "no over-target archive", File.exists?(variant_out + "/schemes"), false)
+
+mutating = variant_options.merge({"out" => root + "/mutating", "verifier" => "mutating"})
+expect(counts, "changed file produces a record", Runner.new(bench, mutating).run(bench.select_algos("fake/coin"), tasks), true)
+changed_file = records_of(mutating["out"], "fake.coin")[0]
+expect(counts, "reject changed certificate", changed_file["status"], "error")
+expect(counts, "no changed certificate archive", File.exists?(mutating["out"] + "/schemes"), false)
 
 # Make schemes a regular file so that the certificate cannot be published.
 broken_out = root + "/broken"

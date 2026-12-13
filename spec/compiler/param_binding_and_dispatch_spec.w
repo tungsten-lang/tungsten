@@ -40,6 +40,20 @@ check("inst *rest + kwarg + block", (o.with_blk("x", "y", flag: true) -> 42) == 
 check("static *rest + kwargs", Opts.sadd("--a", "-b", type: :int, default: 5) == "--a,-b|int|5")
 check("top-level *rest + kwargs", tadd("--a", "-b", type: :int, default: 9) == "--a,-b|int|9")
 
+# A call without a keyword group must ignore the previous call's bindings.
+# A group with extra labels must leave an ordinary hash in a free slot.
++ KeywordBinding
+  -> .bind(value, scale: 1, offset: 0)
+    [value, scale, offset]
+
+  -> .residual(options = nil, limit: 1)
+    [options, limit]
+
+check("keyword slots bind by name", KeywordBinding.bind(5, offset: 9, scale: 3) == [5, 3, 9])
+check("no group passes arguments through", KeywordBinding.bind(8) == [8, 1, 0])
+check("positional hash passes through", KeywordBinding.bind({scale: 3}) == [{scale: 3}, 1, 0])
+check("unused labels form a residual hash", KeywordBinding.residual(other: 4, limit: 7) == [{other: 4}, 7])
+
 # 2. Optional parameter before `&`
 + Runner
   -> run(label, fragment = nil, &)

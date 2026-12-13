@@ -425,106 +425,159 @@ fn __kwargs_slots_ptr() i64
   # Store 12 thread-local kwargs slots at offset 256..351 of WRtCoreTls (allocated 384 bytes)
   __rt_tls() + 256
 
-fn __kwargs_pick_slot(hp, kw_sym) (i64, i64) u64
-  if kw_sym == 0
-    return 4 ## u64
-  d = __hash_probe_ptr(hp, kw_sym)
-  if d < 0
-    return 4 ## u64
-  ptr_load_u64(WHashMetaView.at(hp)$values ## i64, d << 3)
-
-fn w_kwargs_remap12(kw_hash, n_kw, k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
-  Tungsten.export!("w_kwargs_remap12", "void")
-  sp = __kwargs_slots_ptr()
-  if !__wv_is_hash?(kw_hash)
-    i = 0
-    while i < n_kw && i < 12
-      ptr_store_u64(sp, i << 3, 4)
-      i += 1
+# emit_kwargs_prologue passes "count;slot:name,...;block" followed by
+# twelve padded argument slots. A zero result means there was no marked
+# group and each reader must pass its original argument through unchanged.
+fn w_kwargs_remap12(spec, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_kwargs_remap12")
+  args = stack_alloc(96)
+  ptr_store_u64(args, 0, p0 ## u64)
+  ptr_store_u64(args, 8, p1 ## u64)
+  ptr_store_u64(args, 16, p2 ## u64)
+  ptr_store_u64(args, 24, p3 ## u64)
+  ptr_store_u64(args, 32, p4 ## u64)
+  ptr_store_u64(args, 40, p5 ## u64)
+  ptr_store_u64(args, 48, p6 ## u64)
+  ptr_store_u64(args, 56, p7 ## u64)
+  ptr_store_u64(args, 64, p8 ## u64)
+  ptr_store_u64(args, 72, p9 ## u64)
+  ptr_store_u64(args, 80, p10 ## u64)
+  ptr_store_u64(args, 88, p11 ## u64)
+  first = 0
+  while first < 12 && w_hash_is_kwargs(ptr_load_u64(args, first << 3) ## i64) != 2
+    first += 1
+  if first == 12
     return 0
-  hp = kw_hash & -16
-  if n_kw > 0
-    ptr_store_u64(sp, 0, __kwargs_pick_slot(hp, k0))
-  if n_kw > 1
-    ptr_store_u64(sp, 8, __kwargs_pick_slot(hp, k1))
-  if n_kw > 2
-    ptr_store_u64(sp, 16, __kwargs_pick_slot(hp, k2))
-  if n_kw > 3
-    ptr_store_u64(sp, 24, __kwargs_pick_slot(hp, k3))
-  if n_kw > 4
-    ptr_store_u64(sp, 32, __kwargs_pick_slot(hp, k4))
-  if n_kw > 5
-    ptr_store_u64(sp, 40, __kwargs_pick_slot(hp, k5))
-  if n_kw > 6
-    ptr_store_u64(sp, 48, __kwargs_pick_slot(hp, k6))
-  if n_kw > 7
-    ptr_store_u64(sp, 56, __kwargs_pick_slot(hp, k7))
-  if n_kw > 8
-    ptr_store_u64(sp, 64, __kwargs_pick_slot(hp, k8))
-  if n_kw > 9
-    ptr_store_u64(sp, 72, __kwargs_pick_slot(hp, k9))
-  if n_kw > 10
-    ptr_store_u64(sp, 80, __kwargs_pick_slot(hp, k10))
-  if n_kw > 11
-    ptr_store_u64(sp, 88, __kwargs_pick_slot(hp, k11))
-  0
+  scratch = stack_alloc(16)
+  len = __str_ptr_len_fast(spec, ((spec ## u64) >> 1) & 7, scratch, scratch + 8)
+  s = ptr_load_u64(scratch, 8) ## i64
+  pos = 0
+  n = 0
+  while pos < len && raw_load_u8(s, pos) != 59
+    n = n * 10 + (raw_load_u8(s, pos) ## i64) - 48
+    pos += 1
+  if n <= first || n > 12
+    return 0
+  hp = (ptr_load_u64(args, first << 3) ## i64) & -16
+  hv = WHashMetaView.at(hp)
+  # Preserve the positional prefix. Move post arguments (the appended
+  # closure) to the right, leaving nil for the ordinary default guards.
+  right = n
+  i = n - 1
+  while i > first
+    v = ptr_load_u64(args, i << 3)
+    if v != 0
+      right -= 1
+      ptr_store_u64(args, right << 3, v)
+    i -= 1
+  memset(args + (first << 3), 0, (right - first) << 3)
+  # Track dense hash indices so extra labels can go to an unmarked options
+  # hash without deleting anything from the caller's group.
+  consumed = stack_alloc(96)
+  used = 0
+  reserved = 0
+  pos += 1
+  while pos < len && raw_load_u8(s, pos) != 59
+    slot = 0
+    while pos < len && raw_load_u8(s, pos) != 58
+      slot = slot * 10 + (raw_load_u8(s, pos) ## i64) - 48
+      pos += 1
+    pos += 1
+    start = pos
+    while pos < len && raw_load_u8(s, pos) != 44 && raw_load_u8(s, pos) != 59
+      pos += 1
+    if slot >= first && slot < n
+      reserved = reserved | (1 << slot)
+      key = w_str_to_sym(w_rt_string_n(s + start, pos - start))
+      index = __hash_probe_ptr(hp, key)
+      if index >= 0
+        ptr_store_u64(args, slot << 3, ptr_load_u64(hv$values ## i64, index << 3))
+        ptr_store_u64(consumed, used << 3, index ## u64)
+        used += 1
+    if pos < len && raw_load_u8(s, pos) == 44
+      pos += 1
+  if used < (hv$count ## i64)
+    pos += 1
+    if pos < len && raw_load_u8(s, pos) != 45
+      blk = 0
+      while pos < len
+        blk = blk * 10 + (raw_load_u8(s, pos) ## i64) - 48
+        pos += 1
+      reserved = reserved | (1 << blk)
+    slot = first
+    while slot < right && (reserved & (1 << slot)) != 0
+      slot += 1
+    if slot < right
+      rest = w_hash_new()
+      i = 0
+      while i < (hv$used ## i64)
+        key = ptr_load_u64(hv$keys ## i64, i << 3) ## i64
+        j = 0
+        while j < used && (ptr_load_u64(consumed, j << 3) ## i64) != i
+          j += 1
+        if key != 4 && j == used
+          w_hash_set(rest, key, ptr_load_u64(hv$values ## i64, i << 3) ## i64)
+        i += 1
+      ptr_store_u64(args, slot << 3, rest ## u64)
+  memcpy(__kwargs_slots_ptr(), args, n << 3)
+  1
 
-fn w_kwargs_slot_0() i64
+fn w_kwargs_slot_0(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_0")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 0) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 0) ## i64)
 
-fn w_kwargs_slot_1() i64
+fn w_kwargs_slot_1(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_1")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 8) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 8) ## i64)
 
-fn w_kwargs_slot_2() i64
+fn w_kwargs_slot_2(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_2")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 16) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 16) ## i64)
 
-fn w_kwargs_slot_3() i64
+fn w_kwargs_slot_3(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_3")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 24) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 24) ## i64)
 
-fn w_kwargs_slot_4() i64
+fn w_kwargs_slot_4(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_4")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 32) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 32) ## i64)
 
-fn w_kwargs_slot_5() i64
+fn w_kwargs_slot_5(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_5")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 40) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 40) ## i64)
 
-fn w_kwargs_slot_6() i64
+fn w_kwargs_slot_6(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_6")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 48) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 48) ## i64)
 
-fn w_kwargs_slot_7() i64
+fn w_kwargs_slot_7(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_7")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 56) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 56) ## i64)
 
-fn w_kwargs_slot_8() i64
+fn w_kwargs_slot_8(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_8")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 64) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 64) ## i64)
 
-fn w_kwargs_slot_9() i64
+fn w_kwargs_slot_9(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_9")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 72) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 72) ## i64)
 
-fn w_kwargs_slot_10() i64
+fn w_kwargs_slot_10(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_10")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 80) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 80) ## i64)
 
-fn w_kwargs_slot_11() i64
+fn w_kwargs_slot_11(did, original) (i64, i64) i64
   Tungsten.export!("w_kwargs_slot_11")
   Tungsten.alwaysinline!
-  ptr_load_u64(__kwargs_slots_ptr(), 88) ## i64
+  did == 0 ? original : (ptr_load_u64(__kwargs_slots_ptr(), 88) ## i64)

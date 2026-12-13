@@ -21,8 +21,8 @@
 # How it works: every argument is single-quoted for /bin/sh and the child runs as
 #   { cd DIR && NAME='v' 'prog' 'arg' ; } < /dev/null 2> ERRFILE ; printf '\n<SOH>procx:%s' "$?"
 # through `capture`. The status therefore travels after the last marker of the captured text
-# and stdout is everything before it, byte for byte. `capture` builds a C string, so a NUL byte
-# in the child's stdout ends it and the marker never arrives: ProcResult#status is then nil
+# and stdout is everything before it, byte for byte. The text interface stops at the first
+# NUL even on runtimes with binary-safe capture. ProcResult#status is then nil
 # (truncated?) and #out is only the text before the NUL. Binary output belongs in a file:
 # `stdout_to:` sends it there and read_file, which is length-based, brings it back. The child's
 # stdin is /dev/null. A child killed by a signal reports 128 + signal (Python reports -signal).
@@ -111,7 +111,11 @@ use core/process
         err = text if text != nil
       cut = raw.rindex(marker)
       digits = cut == nil ? "" : raw.slice(cut + marker.size, raw.size - cut - marker.size)
-      if Procx.digits?(digits)
+      nul = raw.index("\0")
+      if nul != nil
+        result = ProcResult.new(nil, raw.slice(0, nul), err)
+        ccall("w_value_free_w", raw)
+      elsif Procx.digits?(digits)
         result = ProcResult.new(digits.to_i, raw.slice(0, cut), err)
         # the slice is a copy: the captured text (output plus marker) is ours and, with no garbage collector, not
         # freed by anyone else (a `git show` of a large blob would otherwise stay in memory for good)

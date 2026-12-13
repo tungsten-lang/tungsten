@@ -403,7 +403,9 @@
       utility += @arm_novel[arm] * @novel_reward
       utility += @arm_valid[arm] * @valid_reward
       score = utility / exposure + @exploration / (exposure + 1)
-      if score > best_score
+      # Integer division eventually rounds the exploration bonus to zero.
+      # Break ties by work spent so equal arms continue to share exposure.
+      if score > best_score || (score == best_score && exposure < @arm_exposure[best])
         best = arm
         best_score = score
       arm += 1

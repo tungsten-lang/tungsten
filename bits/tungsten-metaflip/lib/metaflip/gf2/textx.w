@@ -161,7 +161,7 @@ use floatx
     if i + 1 < n && view[i] == 48 && (view[i + 1] == 120 || view[i + 1] == 88)
       i += 2
       i += 1 if i < n && view[i] == 95
-    value = 0
+    value = 0 ## int  # The combined mask can span many machine words.
     chunk = 0 ## i64
     in_chunk = 0 ## i64
     digits = 0 ## i64
@@ -348,7 +348,10 @@ use floatx
       Textx.__check_sort_key(key)
       decorated.push([key, reverse ? 0 - i : i, items[i]])
       i += 1
-    ordered = decorated.sort
+    # Python orders booleans false first, including inside tuple keys.
+    ordered = decorated.sort -> (a, b)
+      order = Textx.compare(a[0], b[0])
+      order == 0 ? (a[1] <=> b[1]) : order
     ordered = ordered.reverse if reverse
     ordered.map -> (entry)
       entry[2]

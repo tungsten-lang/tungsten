@@ -41,6 +41,26 @@ use tables
     raise "seed " + task.start + " does not match its sha256" if Crypto:SHA256.hexdigest(text) != expected
     text
 
-  # The rank of an MFW1 text (its header).
-  -> .rank(text)
-    text.split("\n")[0].split(" ")[4].to_i
+  # The oracle ignores comments and blank lines. Check the first actual
+  # header against the task and count its terms independently of the claim.
+  -> .rank(text, task)
+    rank = 0 ## i64
+    rows = 0 ## i64
+    lines = text.split("\n")
+    i = 0 ## i64
+    while i < lines.size
+      line = lines[i].strip
+      if line != "" && !line.starts_with?("#")
+        if rank == 0
+          fields = []
+          line.replace("\t", " ").split(" ").each -> (field)
+            fields.push(field) if field != ""
+          if fields.size != 5 || fields[0] != "MFW1" || fields[1] != task.n.to_s || fields[2] != task.m.to_s || fields[3] != task.p.to_s
+            return 0
+          rank = ffpk_decimal(fields[4])
+          if rank < 1
+            return 0
+        else
+          rows += 1
+      i += 1
+    rows == rank ? rank : 0

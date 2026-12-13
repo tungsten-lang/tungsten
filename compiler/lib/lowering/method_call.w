@@ -3235,8 +3235,12 @@
     arg_regs.push(ensure_i64_value(wfn, val))
     i += 1
 
-  # If call has a block, materialize bindings for capture analysis
+  # A dynamic iterator may invoke its callback many times. A break
+  # exits this call, while a return still targets the enclosing method.
   blk = node.block
+  if method_name == "each" && n_call_args == 0 && blk != nil && is_ast_node?(blk) && each_body_break?(blk.body)
+    materialize_bindings(ctx)
+    return lower_breakable_each(ctx, node, receiver_reg, recv_type)
   if blk != nil && is_ast_node?(blk)
     materialize_bindings(ctx)
     closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name))
@@ -3457,6 +3461,64 @@
           checked = guard_typed_array_arg(ctx, temp, recv_field[:type], nil, recv_type.to_s() + "#" + method_name, 0)
           return core_guard_finish(ctx, core_guard, typed_value(typed_array_etype_to_sym(recv_array_etype), checked))
   core_guard_finish(ctx, core_guard, typed_value(:i64, temp))
+
+# Nested loops and callbacks own their own breaks.
+-> each_body_break?(node)
+  if node == nil
+    return false
+  if type(node) == "Array"
+    i = 0
+    while i < node.size()
+      if each_body_break?(node[i])
+        return true
+      i += 1
+    return false
+  if !is_ast_node?(node)
+    return false
+  kind = ast_kind(node)
+  if kind == :break
+    return true
+  if kind in (:while :with :parallel_with :block :lambda :method_def :fn_def)
+    return false
+  each_body_break?(ast_children(node))
+
+# Use the same non-local exit mechanism as return, but scope it to the
+# dynamic each call. Normal completion preserves a custom iterator's
+# result. On break the value is the original receiver, evaluated once.
+-> lower_breakable_each(ctx, node, recv, recv_type)
+  wfn = ctx[:func]
+  buf = next_temp(wfn)
+  frame = next_temp(wfn)
+  name = "#each_break" + frame
+  slot = ensure_var_slot(wfn, name)
+  result = ensure_var_slot(wfn, "#each_result" + frame)
+  emit_wire_store_i64(wfn, result, recv)
+  emit_wire_call_direct_ptr(wfn, [], "w_block_return_push", buf)
+  emit_wire_call_direct_i64_ptr1(wfn, buf, "w_block_return_bits", frame)
+  emit_wire_store_i64(wfn, slot, frame)
+  sj = next_temp(wfn)
+  emit_wire_setjmp(wfn, buf, sj)
+  normal = next_temp(wfn)
+  emit_wire_icmp_eq_i32(wfn, sj, "0", normal)
+  body = next_label(wfn, "each.call")
+  done = next_label(wfn, "each.done")
+  emit_wire_cond_br(wfn, normal, done, nil, body)
+  start_block(wfn, body)
+  closure = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, "each"), false, name)
+  block_reg = ensure_i64_value(wfn, closure)
+  method = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new("each")))
+  ic = ctx[:mod][:next_ic]
+  ctx[:mod][:next_ic] = ic + 1
+  temp = next_temp(wfn)
+  args = next_temp(wfn)
+  emit_wire_call_method_i64(wfn, [block_reg], nil, nil, nil, nil, ic, method, recv, nil, nil, node.col, node.line, temp, args)
+  emit_wire_store_i64(wfn, result, temp)
+  emit_wire_br(wfn, done, nil, nil)
+  start_block(wfn, done)
+  emit_wire_call_direct_void_ptr1(wfn, buf, "w_block_return_pop")
+  value = next_temp(wfn)
+  emit_wire_load_i64(wfn, result, value)
+  typed_value(:i64, value)
 
 -> resolve_raw_view_receiver_class(ctx, recv_node, recv_type)
   cmod = ctx[:mod]

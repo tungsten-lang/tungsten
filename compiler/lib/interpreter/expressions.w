@@ -1344,11 +1344,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return dispatch_each(result, block, env)
     result
 
-  # Array#each returns the receiver on break. Catch it at the iterator
+  # Array#each and Hash#each return the receiver on break. Catch it at the iterator
   # boundary, after the yielded block and method frames have unwound.
   # Explicit and implicit iteration must stop at the same boundary.
   -> dispatch_each(recv, block, env)
-    if type(recv) != "Array" || !block_can_break?(block)
+    if (type(recv) != "Array" && type(recv) != "Hash") || !block_can_break?(block)
       return dispatch_method(recv, "each", [], block, env)
     begin
       return dispatch_method(recv, "each", [], block, env)

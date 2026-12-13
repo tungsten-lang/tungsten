@@ -201,6 +201,7 @@
 # Divide the goal difference by the supplied equation differences. A zero
 # remainder proposes a linear combination; the tactic checks that identity.
 + PolynomialReduction
+  ro :ctx
   -> new(@ty)
     @ctx = RingCtx.new(@ty.name)
 

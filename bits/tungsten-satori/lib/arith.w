@@ -67,8 +67,13 @@ use core/blas
 # or diagnostics. Cache polynomials and certificates, never proofs. Replay
 # against the current assumptions and trust tags even for identical rows.
 + ArithmeticCache
+  ro :unchanged
+
   -> new
     @entries = {}
+    @misses = nil
+    @unchanged = nil
+    @miss_budget = 1024
     @rows = nil
     @remaining = 4096
 
@@ -77,17 +82,45 @@ use core/blas
       @rows = ArithmeticRows.new(kind)
     @rows
 
-  -> search(thms, kind, integer = false)
-    key = integer ? 1 : 0
+  -> row_key(thms, seed)
+    key = seed
     thms.each -> (th)
       key = (key * 31 + th.concl.h) % HASH_MOD
+    key
+
+  -> same_rows?(terms, thms)
+    if terms.size != thms.size
+      return false
+    i = 0
+    while i < terms.size
+      if !tm_eq(terms[i], thms[i].concl)
+        return false
+      i += 1
+    true
+
+  # Remember only exhausted attempts, before simplification and nonlinear
+  # expansion. The goal guides relevance selection and row order affects
+  # bounded search. A hash match alone cannot rule out another attempt.
+  -> missed?(key, goal, thms, mode)
+    if @misses == nil
+      return false
+    entry = @misses[key]
+    entry != nil && entry[0] == mode && tm_eq(entry[1], goal) && same_rows?(entry[2], thms)
+
+  -> record_miss(key, goal, thms, mode)
+    cost = 2 + thms.size
+    if cost <= @miss_budget
+      if @misses == nil
+        @misses = {}
+        @unchanged = Array.new(256)
+      @miss_budget -= cost
+      @misses[key] = [mode, goal, thms.map(-> (th) th.concl)]
+
+  -> search(thms, kind, integer = false)
+    key = row_key(thms, integer ? 1 : 0)
     entry = @entries[key]
-    if entry != nil && entry[0] == kind && entry[1] == integer && entry[2].size == thms.size
-      i = 0
-      while i < thms.size && tm_eq(entry[2][i], thms[i].concl)
-        i += 1
-      if i == thms.size
-        return entry[3]
+    if entry != nil && entry[0] == kind && entry[1] == integer && same_rows?(entry[2], thms)
+      return entry[3]
     rows = rows_for(kind)
     # nil includes reaching the search limits. Other solvers and strengthened
     # row sets still get their turn.

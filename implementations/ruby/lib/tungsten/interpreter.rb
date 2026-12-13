@@ -2362,6 +2362,15 @@ module Tungsten
 
           method = resolve_w_method(node, owner, node.name)
           if method
+            # Like a built-in iterator, a user-defined each owns its block's
+            # break. Let an ordinary return preserve the method's own result.
+            if block && node.name == "each" && no_call_args?(node.args)
+              catch(BREAK_SIGNAL) do
+                return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
+              end
+              return recv
+            end
+
             # Implicit construction from the receiver's class: a one-param
             # method called with N>1 args wraps them in receiver.class.new(...)
             # when that constructor takes N args —

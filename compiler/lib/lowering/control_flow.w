@@ -1475,9 +1475,29 @@
   ctx[:unboxed_vars] = with_outer_unboxed
   nil
 
+-> signal_block_exit(ctx, frame_reg, val_reg)
+  wfn = ctx[:func]
+  # Run the ensure bodies of begin regions opened inside this block
+  # function that the non-local return abandons (spec 4.6.5). eh_base is
+  # the current depth: only interleaved pops are needed here — the
+  # signal's longjmp restores w_exception_stack to the target frame's
+  # snapshot itself.
+  emit_transfer_unwind(ctx, wfn, 0, wfn[:eh_depth])
+  if block_terminated(wfn)
+    return nil
+  # This longjmp never reaches the block function's ret/finalizer, so clean
+  # the function-body entry as well as all nested lexical scopes.
+  emit_recycles_above_depth(wfn, 0)
+  emit_wire_call_direct_void(wfn, [frame_reg, val_reg], "w_block_return_signal")
+  emit_wire_unreachable(wfn)
+  return nil
+
 -> lower_break(ctx)
   wfn = ctx[:func]
   loop_info = current_loop(wfn)
+  if loop_info == nil && ctx[:break_frame] != nil
+    frame = lower_var(ctx, Tungsten:AST:Var.new(ctx[:break_frame]))
+    return signal_block_exit(ctx, ensure_i64_value(wfn, frame), w_nil.to_s())
   if loop_info != nil
     # Run the ensure bodies and pop the frames of begin regions opened
     # inside the loop body that this break abandons (spec 4.6.5).
@@ -1634,20 +1654,7 @@
       val_reg = ensure_i64_value(wfn, val)
     else
       val_reg = w_nil.to_s()
-    # Run the ensure bodies of begin regions opened inside this block
-    # function that the non-local return abandons (spec 4.6.5). eh_base is
-    # the current depth: only interleaved pops are needed here — the
-    # signal's longjmp restores w_exception_stack to the target frame's
-    # snapshot itself.
-    emit_transfer_unwind(ctx, wfn, 0, wfn[:eh_depth])
-    if block_terminated(wfn)
-      return nil
-    # This longjmp never reaches the block function's ret/finalizer, so clean
-    # the function-body entry as well as all nested lexical scopes.
-    emit_recycles_above_depth(wfn, 0)
-    emit_wire_call_direct_void(wfn, [frame_reg, val_reg], "w_block_return_signal")
-    emit_wire_unreachable(wfn)
-    return nil
+    return signal_block_exit(ctx, frame_reg, val_reg)
 
   if wfn[:exit_label] != nil && wfn[:result_slot] != nil
     if node.value != nil

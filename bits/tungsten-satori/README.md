@@ -642,12 +642,29 @@ and `calc` retain their existing proof blocks.
   certificates; they add no oracle or axiom.
   The fallback also recognizes up to twelve distinct squares written as
   `x * x` or `x ^ 2`, including squares of expressions and function values.
-  Their nonnegativity is proved by a checked sign split, so `by nlinarith`
-  needs no sign premise or explicit square lemma.
+  The prover specializes the checked `sq_nonneg` lemma. When the lemma is
+  unavailable, a single sign split proves it for an arbitrary argument.
   A final bounded search uses up to six linear or mixed terms in quadratics
   to suggest squares of sums, differences, and coefficient-scaled combinations.
   This proves AM–GM, midpoint bounds, and shifted quadratic bounds such as
   `12*x ≤ 4*x*x+9` directly with `nlinarith`.
+* `auto` and `nlinarith` can prove polynomial inequalities over ℤ, ℚ and ℝ
+  by completing several squares at once. For example, they prove
+  `(a*d+b*e+c*f)^2 ≤ (a^2+b^2+c^2)*(d^2+e^2+f^2)` directly.
+  Exact symmetric elimination factors a Gram matrix on up to 64
+  monomials and a constant, with a budget of 512 nonzero updates.
+  The solver clears denominators in integer
+  squares and gives the kernel a linear certificate using the checked
+  squares and any premises it used. Strict inequalities need a positive
+  constant remainder or a strict premise with positive weight.
+  When a term can come from both a square and a cross product, the
+  solver can split its coefficient in a three-coordinate Gram matrix.
+  For small matrices it can also distribute a mixed term across pairs
+  according to the products of their diagonal entries.
+  It can also reconstruct a square with up to eight terms in lexicographic
+  order and factor the remainder. It can subtract multiples of up to
+  eight supplied comparisons. Higher-degree decompositions are incomplete. [Examples](spec/square_certificate.sat)
+  cover singular forms, function values and bounds with strict margins.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
 * `omega` is `linarith` with case splits on truncated ℕ subtraction `a - b` (`b ≤ a` with `a - b + b = a`, or `a ≤ b`
   with `a - b = 0`), at most 3 deep.
@@ -700,6 +717,13 @@ and `calc` retain their existing proof blocks.
   such as `1/34` for `0 < x < 1/17`. With four through seven variables,
   it tries only 0 and 1. The check tries at most 216 assignments and never
   proves a goal. A miss leaves the full proof search budget available.
+  For unary and binary numeric function variables, `auto` can sample total
+  functions that distinguish index values. The evaluator uses the same
+  function for every application in the goal, hypotheses and hints.
+  In a separate check for quantified arithmetic premises, a candidate
+  assignment must establish the entire premise symbolically. When testing
+  a proposed quotient condition, `auto` also tries nonzero denominators
+  and can verify the resulting universal comparisons by sums of squares.
 * `auto [formula]` can rewrite small arithmetic goals and their hypotheses
   with the supplied formula before checking the result. Conditional formulas
   require their guards; local formulas and their dependencies are preserved.

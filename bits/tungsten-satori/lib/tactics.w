@@ -5553,6 +5553,10 @@ SATORI_GOAL_ELAB = {}
     close(g, prove_conjuncts(goal.concl, solve))
 
   -> linarith_leaf(goal, extra, with_casts)
+    if @nl_mode
+      direct = square_certificate(goal, extra)
+      if direct != nil
+        return direct
     # If a cast law alone transports a known fact, keep that proof instead
     # of asking the arithmetic checker to rediscover it by normalization.
     if goal.concl.has_widening_cast? && !@nl_mode && !@omega_mode
@@ -6366,6 +6370,15 @@ SATORI_GOAL_ELAB = {}
     else
       neg = @k.neg_tm(c)
       hyps.push(@k.assume(neg))
+    # Each declaration owns its cache. A miss here still leaves the caller's
+    # case splits, extra facts and stronger arithmetic modes available.
+    cache = @session.certificates
+    mode = (@nl_mode ? 1 : 0) + (@omega_mode ? 2 : 0) + (with_squares ? 4 : 0)
+    key = nil
+    if cache != nil
+      key = cache.row_key(hyps, mode)
+      if cache.missed?(key, c, hyps, mode)
+        fail("linarith failed")
     # Normalize the induction constructor even inside opaque function atoms;
     # the resulting equality conversions carry the successor lemma's proof.
     rules = []
@@ -6380,17 +6393,27 @@ SATORI_GOAL_ELAB = {}
             rules.push(make_rule(@d, lem_u, stem + "." + nty.name))
     # Fold closed numeric subterms (1 / 2 ^ 4 ↦ 1/16) on the same traversal.
     folder = Simp.new(@d, rules)
+    # Reuse only terms already in normal form for the fixed successor
+    # rule. Omega has extra rewrites and must run its own simplifier.
+    unchanged = cache == nil || @omega_mode ? nil : cache.unchanged
     folded = []
     bottom = nil
     hyps.each -> (h)
       begin
         if (h.concl.search_ops & TERM_LAMBDA) != 0
           h = @k.eq_mp(@d.beta_eta_conv(h.concl), h)
+        if unchanged != nil
+          old = unchanged[h.concl.h & 255]
+          if old != nil && tm_eq(old, h.concl)
+            folded.push(h)
+            next
         eqth = folder.simp_conv_opt(h.concl, 0)
         if eqth == nil
+          if unchanged != nil
+            unchanged[h.concl.h & 255] = h.concl
           folded.push(h)
         else
-          rhs = dest_binop(eqth.concl, "=")[1]
+          rhs = eqth.concl.b
           if tm_eq(rhs, h.concl)
             folded.push(h)
           elsif rhs.op == OP_FALSE
@@ -6403,15 +6426,13 @@ SATORI_GOAL_ELAB = {}
       if neg == nil
         return bottom
       return classical_by_contra(c, bottom)
-    hyps = folded
     comps = []
-    hyps.each -> (h)
+    folded.each -> (h)
       normalize_comparisons(h, comps)
     # group by type
     by_type = {}
     comps.each -> (t)
-      cmp = dest_cmp_rel(t.concl)
-      ty = type_of(cmp[1])
+      ty = type_of(t.concl.a.b)
       arr = by_type[ty.id]
       if arr == nil
         arr = []
@@ -6434,6 +6455,8 @@ SATORI_GOAL_ELAB = {}
         f = arithmetic_refutation(ts, ty, with_squares)
       if f != nil
         return neg == nil ? f : classical_by_contra(c, f)
+    if cache != nil
+      cache.record_miss(key, c, hyps, mode)
     fail("linarith failed")
 
   -> arithmetic_refutation(ts, ty, with_squares)
@@ -6441,12 +6464,12 @@ SATORI_GOAL_ELAB = {}
     ts2 = ty == TY_NAT_SINGLETON ? (ts + nat_nonneg(ts)) : (ts + cast_nn)
     if @nl_mode && ty != TY_NAT_SINGLETON
       ts2 = ts2 + nl_products(ts + cast_nn, ty)
-    if @nl_mode && ty == TY_NAT_SINGLETON
-      # Products need the derived 0 ≤ n facts too, including factors that
-      # occur only in the goal. Otherwise a ≤ b cannot be scaled by n.
-      ts2 = ts2 + nl_products_nat(integer_strengthen(ts2, ty))
     if ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON
       ts2 = integer_strengthen(ts2, ty)
+    if @nl_mode && ty == TY_NAT_SINGLETON
+      # The cross rule needs non-strict inputs, including the derived
+      # 0 ≤ n facts. Its outputs are already non-strict.
+      ts2 = ts2 + nl_products_nat(ts2)
     certificates = @session.certificates || ArithmeticCache.new
     coeffs = certificates.search(ts2, ty.name)
     if coeffs == nil && @nl_mode && ty != TY_NAT_SINGLETON
@@ -6455,7 +6478,7 @@ SATORI_GOAL_ELAB = {}
       if with_squares
         unified = unified + nl_square_facts(unified, ty)
       unified = unified + cast_nn
-      ts3 = unified + nl_products(unified, ty) + nl_products(unified, ty, true)
+      ts3 = unified + nl_products(unified, ty, true)
       coeffs = certificates.search(ts3, ty.name)
       if coeffs == nil && with_squares
         # Try completed squares last, without multiplying them pairwise.
@@ -6503,6 +6526,19 @@ SATORI_GOAL_ELAB = {}
       premises.each -> (p) normalize_comparisons(@k.assume(p), facts)
       PolynomialSign.new(self).counterexample(c, facts, premises)
     rescue diagnostic_error
+      nil
+
+  -> square_certificate(goal, hints)
+    c = goal.concl
+    op = binop_opcode(c)
+    if op != OP_LE && op != OP_LT
+      return nil
+    ty = type_of(c.a.b)
+    if ty != TY_RAT_SINGLETON && ty != TY_REAL_SINGLETON && ty != TY_INT_SINGLETON
+      return nil
+    begin
+      SquareCertificate.new(self, ty).prove(goal, hints)
+    rescue unsupported
       nil
 
   -> auto_polynomial_sign(goal, hints)
@@ -6595,7 +6631,7 @@ SATORI_GOAL_ELAB = {}
 
   # nlinarith: for each hypothesis a ≤ b (a < b) the fact 0 ≤ b - a (0 < b - a), then every pairwise product of those
   # differences, proved with mul_nonneg / mul_pos. Linear arithmetic then treats the expanded monomials as atoms.
-  -> nl_products(ts, ty, cubic = false)
+  -> nl_products(ts, ty, include_cubic = false)
     zero = ty == TY_INT_SINGLETON ? mk_lit(0, ty) : mk_lit(Q_ZERO, ty)
     minus = @k.mk_const("-", ty_funs([ty, ty], ty))
     le = @k.mk_const("≤", ty_funs([ty, ty], TY_BOOL_SINGLETON))
@@ -6612,81 +6648,104 @@ SATORI_GOAL_ELAB = {}
     saved = @nl_mode
     @nl_mode = false
     ts.each -> (t)
-      if terms.size < NL_FACTOR_LIMIT
-        d = dest_binop(t.concl, "≤")
-        strict = false
-        if d == nil
-          d = dest_binop(t.concl, "<")
-          strict = true
-        if d != nil
-          begin
-            if tm_eq(d[0], zero)
-              dt = d[1]
-              if !strict
-                terms.push(dt)
-                nns.push(t)
-                poss.push(nil)
-              else
-                nn = prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, false)
-                terms.push(dt)
-                nns.push(nn)
-                poss.push(t)
-            else
-              dt = mk_app_raw(mk_app_raw(minus, d[1]), d[0])
-              nn = prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, false)
-              ps = nil
-              if strict
-                ps = prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, true)
-              terms.push(dt)
-              nns.push(nn)
-              poss.push(ps)
-          rescue e
-            0
+      if terms.size >= NL_FACTOR_LIMIT
+        break
+      cmp = t.concl
+      op = binop_opcode(cmp)
+      if op != OP_LE && op != OP_LT
+        next
+      begin
+        strict = op == OP_LT
+        if tm_eq(cmp.a.b, zero)
+          dt = cmp.b
+          nn = strict ? prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, false) : t
+          ps = strict ? t : nil
+        else
+          dt = mk_app_raw(mk_app_raw(minus, cmp.b), cmp.a.b)
+          nn = prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, false)
+          ps = strict ? prove_diff_sign(t, dt, zero, le, lt, not_le, not_lt, true) : nil
+        terms.push(dt)
+        nns.push(nn)
+        poss.push(ps)
+      rescue e
+        0
     @nl_mode = saved
+
+    # Keep all pairs first. Each row starts with (i,i) and includes
+    # every j >= i, even when j itself is ineligible for triples.
     out = []
-    if cubic
-      # Bound the fallback to eight affine factors (at most 120 triples).
-      # Every generated fact is an application of existing multiplication rules.
+    if include_cubic
       eligible = u32[0]
-      terms.each_with_index -> (term, index)
-        if eligible.size < 8 && nl_affine_degree(term) <= 1
-          eligible.push(index)
-      i = 0
-      while i < eligible.size
-        j = i
-        while j < eligible.size
-          a = eligible[i]
-          b = eligible[j]
-          pair = @k.mp(@k.mp(@k.spec(terms[b], @k.spec(terms[a], mn)), nns[a]), nns[b])
-          pair_pos = nil
-          if poss[a] != nil && poss[b] != nil
-            pair_pos = @k.mp(@k.mp(@k.spec(terms[b], @k.spec(terms[a], mp)), poss[a]), poss[b])
-          product = dest_binop(pair.concl, "≤")[1]
-          k = j
-          while k < eligible.size
-            c = eligible[k]
-            if pair_pos != nil && poss[c] != nil
-              out.push(@k.mp(@k.mp(@k.spec(terms[c], @k.spec(product, mp)), pair_pos), poss[c]))
-            else
-              out.push(@k.mp(@k.mp(@k.spec(terms[c], @k.spec(product, mn)), pair), nns[c]))
-            k += 1
-          j += 1
-        i += 1
-      return out
+      starts = u32[0]
     i = 0
     while i < terms.size
+      if include_cubic && eligible.size < 8 && nl_affine_degree(terms[i]) <= 1
+        eligible.push(i)
+        starts.push(out.size)
+      positive = poss[i] == nil ? nil : @k.spec(terms[i], mp)
+      nonnegative = nil
       j = i
       while j < terms.size
-        if poss[i] != nil && poss[j] != nil
-          out.push(@k.mp(@k.mp(@k.spec(terms[j], @k.spec(terms[i], mp)), poss[i]), poss[j]))
+        if positive != nil && poss[j] != nil
+          out.push(@k.mp(@k.mp(@k.spec(terms[j], positive), poss[i]), poss[j]))
         else
-          out.push(@k.mp(@k.mp(@k.spec(terms[j], @k.spec(terms[i], mn)), nns[i]), nns[j]))
+          if nonnegative == nil
+            nonnegative = @k.spec(terms[i], mn)
+          out.push(@k.mp(@k.mp(@k.spec(terms[j], nonnegative), nns[i]), nns[j]))
         j += 1
       i += 1
+    if include_cubic
+      nl_append_triples(out, eligible, starts, terms, nns, poss, mn, mp)
     out
 
-  # Squares need no sign premise. Prove each detected square by a checked
-  # sign split, without recursively collecting square facts in either branch.
+  # At most eight affine factors (120 triples). Two positive factors
+  # still need a non-strict proof if the third factor can be zero.
+  -> nl_append_triples(out, eligible, starts, terms, nns, poss, mn, mp)
+    i = 0
+    while i < eligible.size
+      a = eligible[i]
+      j = i
+      while j < eligible.size
+        b = eligible[j]
+        pair = out[starts[i] + (b - a)]
+        product = pair.concl.b
+        strict = poss[a] != nil && poss[b] != nil
+        positive = strict ? @k.spec(product, mp) : nil
+        weak = pair
+        nonnegative = nil
+        k = j
+        while k < eligible.size
+          c = eligible[k]
+          if strict && poss[c] != nil
+            out.push(@k.mp(@k.mp(@k.spec(terms[c], positive), pair), poss[c]))
+          else
+            if nonnegative == nil
+              if strict
+                weak = @k.mp(@k.mp(@k.spec(terms[b], @k.spec(terms[a], mn)), nns[a]), nns[b])
+              nonnegative = @k.spec(product, mn)
+            out.push(@k.mp(@k.mp(@k.spec(terms[c], nonnegative), weak), nns[c]))
+          k += 1
+        j += 1
+      i += 1
+
+  # Ring normalization gives x^2 and x*x the same row. Specialize the
+  # checked order lemma when it has exactly the expected shape. The
+  # original split also proves the lemma itself while bootstrapping order.
+  -> nl_square_rule(ty, zero)
+    rule = auto_loaded_rule("sq_nonneg." + ty.name)
+    if rule == nil || rule.tags != ["oracle:arith"]
+      return nil
+    binder = dest_unop_op(rule.concl, OP_ALL)
+    if binder == nil || binder.tag != :lam || !ty_eq(binder.ty, ty)
+      return nil
+    body = binder.b
+    if binop_opcode(body) != OP_LE || !tm_eq(body.a.b, zero)
+      return nil
+    power = body.b
+    if binop_opcode(power) != OP_POW || !tm_eq(power.a.b, mk_bnd(0, ty)) || !tm_eq(power.b, mk_nat(2))
+      return nil
+    rule
+
   -> nl_square_facts(ts, ty, cross = false)
     bases = []
     seen = {}
@@ -6695,17 +6754,31 @@ SATORI_GOAL_ELAB = {}
     else
       ts.each -> (th)
         nl_square_bases(th.concl, ty, bases, seen)
+    if bases.empty?()
+      return []
     zero = ty == TY_INT_SINGLETON ? mk_lit(0, ty) : mk_lit(Q_ZERO, ty)
+    rule = nl_square_lemma(ty, zero)
+    bases.map -> (base) @k.spec(base, rule)
+
+  # During bootstrap only core is available. Split on one fresh variable
+  # and generalize, so every proposed square shares the same checked proof.
+  -> nl_square_lemma(ty, zero)
+    rule = nl_square_rule(ty, zero)
+    if rule != nil
+      return rule
     le = @k.mk_const("≤", ty_funs([ty, ty], TY_BOOL_SINGLETON))
     mul = @k.mk_const("*", ty_funs([ty, ty], ty))
-    out = []
-    bases.each -> (base)
-      sign = mk_apps(le, [zero, base])
-      square = mk_apps(le, [zero, mk_apps(mul, [base, base])])
+    base = mk_var("square", ty)
+    sign = mk_apps(le, [zero, base])
+    square = mk_apps(le, [zero, mk_apps(mul, [base, base])])
+    saved = @nl_mode
+    @nl_mode = true
+    begin
       yes = arith_prove_core(Goal.new([], [["square_sign", sign]], square), [], false)
       no = arith_prove_core(Goal.new([], [["square_sign", @k.neg_tm(sign)]], square), [], false)
-      out.push(@k.disj_cases(@k.excluded_middle(sign), yes, no))
-    out
+      @k.gen(base, @k.disj_cases(@k.excluded_middle(sign), yes, no))
+    ensure
+      @nl_mode = saved
 
   # A quadratic's x*y or linear x term suggests checked completed squares.
   # Treat linear terms as x*1; inspect normalized monomials, not notation.
@@ -6827,16 +6900,19 @@ SATORI_GOAL_ELAB = {}
       return []
     les = []
     ts.each -> (t)
-      if les.size < NL_NAT_FACTOR_LIMIT && dest_binop(t.concl, "≤") != nil
+      if les.size >= NL_NAT_FACTOR_LIMIT
+        break
+      if binop_opcode(t.concl) == OP_LE
         les.push(t)
     out = []
     i = 0
     while i < les.size
+      p = les[i].concl
+      first = @k.spec(p.b, @k.spec(p.a.b, lem))
       j = i
       while j < les.size
-        p = dest_binop(les[i].concl, "≤")
-        q = dest_binop(les[j].concl, "≤")
-        inst = @k.spec(q[1], @k.spec(q[0], @k.spec(p[1], @k.spec(p[0], lem))))
+        q = les[j].concl
+        inst = @k.spec(q.b, @k.spec(q.a.b, first))
         out.push(@k.mp(@k.mp(inst, les[i]), les[j]))
         j += 1
       i += 1
@@ -7009,9 +7085,8 @@ SATORI_GOAL_ELAB = {}
       return ts
     out = []
     ts.each -> (t)
-      d = dest_binop(t.concl, "<")
-      if d != nil
-        inst = @k.spec(d[1], @k.spec(d[0], l))
+      if binop_opcode(t.concl) == OP_LT
+        inst = @k.spec(t.concl.b, @k.spec(t.concl.a.b, l))
         out.push(@k.eq_mp(inst, t))
       else
         out.push(t)
@@ -7649,10 +7724,22 @@ SATORI_GOAL_ELAB = {}
     fuel[0] -= 1
     if fuel[0] < 0
       return false
-    if t.tag == :var || t.tag == :lit
+    if t.tag == :lit
+      n = t.val.is_a?(Integer) ? t.val : t.val[0]
+      if n > fuel[1] && n < 256
+        fuel[1] = n
+      return numeric_type?(t.ty)
+    if t.tag == :var
       return numeric_type?(t.ty)
     if t.tag != :app
       return false
+    # Only fully applied free functions over numeric coordinates. A model
+    # must choose one function for all its occurrences, including in hints.
+    if t.a.tag == :var || (t.a.tag == :app && t.a.a.tag == :var)
+      if !numeric_type?(type_of(t)) || !numeric_type?(type_of(t.b)) || !small_model_term?(t.b, fuel)
+        return false
+      fuel[2] = true
+      return t.a.tag == :var || (numeric_type?(type_of(t.a.b)) && small_model_term?(t.a.b, fuel))
     case t.a.op
     when OP_NEG, OP_ABS, OP_NOT, OP_INT_OF_NAT, OP_RAT_OF_INT, OP_REAL_OF_RAT, OP_NAT_OF_INT, OP_FLOOR
       return small_model_term?(t.b, fuel)
@@ -7724,23 +7811,37 @@ SATORI_GOAL_ELAB = {}
       rhs = mk_apps(@k.mk_const("-", ops), [rhs, shift])
     [cmp[0] == "=" ? :fixed : (lower ? :lower : :upper), rhs]
 
-  # Try at most 6³ assignments. A miss leaves the search budget intact.
+  # Limit the grid to 216 assignments. A miss leaves the search budget intact.
   # A hit requires every hypothesis and hint to hold at the same point
   # where the kernel evaluator reduces the conclusion to false.
   -> auto_numeric_counterexample(goal, hints)
-    fuel = [48]
-    if goal.hyps.size + hints.size > 8 || !small_model_term?(goal.concl, fuel)
+    # Remaining nodes, largest small literal, and presence of a function.
+    fuel = [48, 1, false]
+    if goal.hyps.size + hints.size > 8
+      return false
+    target_term = goal.concl
+    types = nil
+    if target_term.tv && binop_opcode(target_term) == OP_EQ
+      # A countermodel at one concrete result type suffices for a
+      # polymorphic identity. Instantiate every premise at the same type.
+      ty = type_of(target_term.a.b)
+      if ty.tag == :v
+        types = {ty.name => TY_NAT_SINGLETON}
+        target_term = tm_inst_types(target_term, types)
+    if !small_model_term?(target_term, fuel)
       return false
     vars = []
     seen = {}
     tests = []
     anchors = Array.new(3)
     premises = goal.hyps.map(-> (h) h[1]) + hints.map(-> (th) th.concl)
+    if types != nil
+      premises = premises.map -> (term) tm_inst_types(term, types)
     # Give constant bounds priority over constraints between variables.
     if premises.size > 1
       premises = premises.sort_by -> (p)
         p.tag == :app && p.a.tag == :app && (p.a.b.cl || p.b.cl) ? 0 : 1
-    (premises + [goal.concl]).each -> (t)
+    (premises + [target_term]).each -> (t)
       target = tests.size == premises.size
       if !target && !small_model_term?(t, fuel)
         return false
@@ -7753,7 +7854,7 @@ SATORI_GOAL_ELAB = {}
       tm_frees_into(t, vars, seen)
       if vars.size > 7
         return false
-      if cmp != nil && vars.size > 0 && vars.size <= 3
+      if !fuel[2] && cmp != nil && vars.size > 0 && vars.size <= 3
         model_bound(anchors, vars, cmp, target != negated)
       # Bind once. The most recently assigned variable is at index zero
       # in the evaluator's environment when we test this comparison.
@@ -7761,9 +7862,45 @@ SATORI_GOAL_ELAB = {}
       expected = target ? OP_FALSE : OP_TRUE
       tests.push([body, vars.size, expected])
     begin
-      numeric_model?(tests, vars, anchors, nil, 0, 0, KEval.new(@k))
+      grid = nil
+      if fuel[2]
+        grid = model_grid(vars, fuel[1])
+        if grid == nil
+          return false
+      numeric_model?(tests, vars, anchors, nil, 0, 0, KEval.new(@k), grid)
     rescue e
       false
+
+  # Test constants and simple functions that separate two index values.
+  # Every candidate is a total lambda, evaluated by KEval in the same
+  # environment as the scalars. In particular equal arguments stay equal.
+  -> model_grid(vars, edge)
+    size = 1 << vars.size
+    grid = []
+    vars.each -> (v)
+      ty = v.ty
+      if !ty.fun?
+        grid.push([model_integer(ty, 0), model_integer(ty, 1)])
+        next
+      args = [mk_var("i", ty.dom)]
+      ty = ty.cod
+      if ty.fun?
+        args.push(mk_var("j", ty.dom))
+        ty = ty.cod
+      zero = model_integer(ty, 0)
+      high = model_integer(ty, edge + 1)
+      ite = @k.mk_const("ite", ty_funs([ty_bool, ty, ty], ty))
+      samples = [mk_lams(args, zero)]
+      args.each -> (x)
+        test = @k.eq_tm(x, model_integer(x.ty, 0))
+        samples.push(mk_lams(args, mk_apps(ite, [test, zero, high])))
+        samples.push(mk_lams(args, mk_apps(ite, [test, high, zero])))
+      samples.push(mk_lams(args, model_integer(ty, edge)))
+      size = (size / 2) * samples.size
+      if size > 216
+        return nil
+      grid.push(samples)
+    grid
 
   -> bind_model_term(t, vars, n)
     i = n - 1
@@ -7842,7 +7979,7 @@ SATORI_GOAL_ELAB = {}
 
   # Variables appear in premise order. Test each premise as soon as its
   # last variable has a value, pruning the rest of that branch on a miss.
-  -> numeric_model?(tests, vars, anchors, env, i, at, evaluator)
+  -> numeric_model?(tests, vars, anchors, env, i, at, evaluator, grid)
     while at < tests.size && tests[at][1] == i
       if evaluator.ev(tests[at][0], env).op != tests[at][2]
         return false
@@ -7851,8 +7988,10 @@ SATORI_GOAL_ELAB = {}
       return true
     v = vars[i]
     field = v.ty == TY_RAT_SINGLETON || v.ty == TY_REAL_SINGLETON
-    # Above three variables restrict the grid to the corners of the unit cube.
-    if vars.size > 3
+    # Above three scalar variables restrict samples to the unit cube.
+    if grid != nil
+      samples = grid[i]
+    elsif vars.size > 3
       samples = field ? [Q_ZERO, Q_ONE] : [0, 1]
     elsif field
       if anchors[i] != nil
@@ -7873,19 +8012,25 @@ SATORI_GOAL_ELAB = {}
               samples.pop
             samples = [inner.val] + samples
     samples.each -> (n)
-      child = KEnv.new(mk_lit(n, v.ty), env)
-      if numeric_model?(tests, vars, anchors, child, i + 1, at, evaluator)
+      child = KEnv.new(grid == nil ? mk_lit(n, v.ty) : n, env)
+      if numeric_model?(tests, vars, anchors, child, i + 1, at, evaluator, grid)
         return true
     false
+
+  -> model_has_quantifier?(goal, hints)
+    goal.hyps.any?(-> (h) model_quantified?(h[1])) || hints.any?(-> (th) model_quantified?(th.concl))
 
   # Quantified bounds can generate a Cartesian product of instances. Before
   # saturating, try the origin and signed coordinate unit vectors. An assignment
   # prunes this forward search only when it satisfies every supplied fact and
   # falsifies the goal. Universal premises need symbolic justification.
-  -> auto_arithmetic_counterexample(goal, facts)
+  -> model_quantified?(t)
+    dest_unop_op(t, OP_ALL) != nil || (binop_opcode(t) == OP_IMP && dest_unop_op(t.b, OP_ALL) != nil)
+
+  -> auto_arithmetic_counterexample(goal, facts, probe = false)
     if facts.size == 0 || facts.size > 12 || goal.fixes.size > 8 || !comparison?(goal.concl)
       return false
-    if !facts.any?(-> (th) dest_unop(th.concl, "∀") != nil)
+    if !facts.any?(-> (th) model_quantified?(th.concl))
       return false
     nodes = [1024]
     if !auto_small_term?(goal.concl, nodes) || !facts.all?(-> (th) auto_small_term?(th.concl, nodes))
@@ -7905,12 +8050,23 @@ SATORI_GOAL_ELAB = {}
           if model_witness?(goal, facts, assignment)
             return true
         assignment[v.vkey] = model_integer(v.ty, 0)
+      # Quotient guards may be vacuous at the origin. Try nonzero
+      # denominators and perturb one coordinate at a time.
+      if probe && (goal.concl.search_ops & TERM_DIVMOD) != 0
+        vars.each -> (v) assignment[v.vkey] = model_integer(v.ty, 1)
+        if model_witness?(goal, facts, assignment, true)
+          return true
+        vars.each -> (v)
+          assignment[v.vkey] = model_integer(v.ty, 2)
+          if model_witness?(goal, facts, assignment, true)
+            return true
+          assignment[v.vkey] = model_integer(v.ty, 1)
     rescue e
       return false
     false
 
-  -> model_witness?(goal, facts, assignment)
-    fuel = [96]
+  -> model_witness?(goal, facts, assignment, squares = false)
+    fuel = [96, squares]
     model_truth(goal.concl, assignment, fuel) == false && facts.all?(-> (th) model_truth(th.concl, assignment, fuel) == true)
 
   -> model_integer(ty, n)
@@ -7920,6 +8076,10 @@ SATORI_GOAL_ELAB = {}
     fuel[0] -= 1
     if fuel[0] < 0
       return nil
+    # Try the all-false assignment for propositional variables. This
+    # falsifies a supplied guard too, so it cannot justify ignoring one.
+    if term.tag == :var && term.ty == TY_BOOL_SINGLETON
+      return false
     guard = dest_binop(term, "⇒")
     if guard != nil
       conclusion = model_truth(guard[1], assignment, fuel)
@@ -7939,8 +8099,20 @@ SATORI_GOAL_ELAB = {}
     result = model_comparison(body, assignment)
     if result != nil || types.size == 0 || types.size > 4
       return result
+    # Prove a remaining universal polynomial symbolically, with a fresh
+    # variable for each binder. Only a closed proof can validate the premise.
+    if fuel[1]
+      opened = tm_subst(term, assignment)
+      avoid = tm_frees(opened)
+      types.each -> (_ty)
+        pair = dest_lam_fresh(opened.b, avoid)
+        avoid.push(pair[0])
+        opened = pair[1]
+      proved = square_certificate(Goal.new([], [], opened), [])
+      if proved != nil && proved.hyps.empty?() && proved.tags == ["oracle:arith"]
+        return true
     # One exact false instance refutes a universal. Finite successes leave it
-    # unknown. Symbolic normalization above is what can establish it for all.
+    # unknown.
     unit = -1
     while unit < types.size
       instance = body
@@ -7958,6 +8130,12 @@ SATORI_GOAL_ELAB = {}
     if cmp == nil || !numeric_type?(type_of(cmp[1]))
       return nil
     kind = type_of(cmp[1]).name
+    if (term.search_ops & TERM_DIVMOD) != 0 && tm_closed_bound?(term) && small_model_term?(term, [48, 1, false])
+      ground = tm_subst(term, assignment)
+      if ground.cl
+        decided = @k.compute(ground).concl.b
+        if decided.op == OP_TRUE || decided.op == OP_FALSE
+          return decided.op == OP_TRUE
     nodes = [128]
     recurrence_ring_cost(cmp[1], kind, nodes)
     recurrence_ring_cost(cmp[2], kind, nodes)
@@ -12246,12 +12424,24 @@ SATORI_GOAL_ELAB = {}
         th = ring_congruence(sides[0], sides[1], [128], false)
         if th != nil
           return close(g, th)
+    # Test the complete context before trying to instantiate a quantified
+    # rule. Selecting a subset here could drop the premise excluding a tie.
+    if seen.empty?() && comparison?(g.goal.concl) && model_has_quantifier?(g.goal, hints)
+      context = (g.goal.hyps.map -> (h) @k.assume(h[1])) + hints
+      if auto_arithmetic_counterexample(g.goal, context, diagnostic)
+        proof = auto_interval_cases(g.goal, hints)
+        if proof != nil
+          return close(g, fit(g, proof))
+        fail("auto failed")
     # Discharge registered guards already in scope before enumerating their
     # quantified instances. A miss leaves the ordinary search fuel intact.
     if seen.size == 0 && @session.auto_rules.size > 0 && g.goal.hyps.any?(-> (h) dest_unop(h[1], "∀") != nil)
       th = auto_registered_arithmetic(g.goal, hints, [2, 0], seen, true)
       if th != nil
         return close(g, fit(g, th))
+    th = square_certificate(g.goal, hints)
+    if th != nil
+      return close(g, th)
     th = auto_polynomial_sign(g.goal, hints)
     if th != nil
       return close(g, th)

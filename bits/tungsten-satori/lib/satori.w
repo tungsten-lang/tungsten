@@ -22,6 +22,7 @@ use satbridge
 use transfer
 use polynomial
 use polynomial_sign
+use square_certificate
 use residue_search
 use tactics
 use pattern

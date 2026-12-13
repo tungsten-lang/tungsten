@@ -641,7 +641,7 @@
   mod[:next_block] = id + n
   id
 
--> lower_block_closure(ctx, block, expected_param_types = nil, escaping = false)
+-> lower_block_closure(ctx, block, expected_param_types = nil, escaping = false, break_frame = nil)
   mod = ctx[:mod]
   wfn = ctx[:func]
 
@@ -651,6 +651,8 @@
 
   # Find captured variables from outer scope
   captures = find_captures(block, ctx)
+  if break_frame != nil
+    captures.push(break_frame)
   inherited_yield_block_name = ctx[:yield_block_name]
   if inherited_yield_block_name != nil && !captures.include?(inherited_yield_block_name)
     captures.push(inherited_yield_block_name)
@@ -765,6 +767,7 @@
     verbose: ctx[:verbose],
     is_class_method: ctx[:is_class_method],
     is_block: true,
+    break_frame: break_frame,
     block_return_frame: nil,
     yield_block_name: inherited_yield_block_name,
     overflow_mode: ctx[:overflow_mode],
@@ -807,9 +810,7 @@
       child_ctx[:enclosing_stmt_idx] = body.size() - 1
       last = body[body.size() - 1]
       last_t = ast_kind(last)
-      if last_t in (:puts :print :while :method_def :fn_def :begin :raise)
-        lower_statement(child_ctx, last)
-      elsif last_t == :return
+      if last_t in (:puts :print :while :method_def :fn_def :begin :raise :return :break :next)
         lower_statement(child_ctx, last)
       else
         result = lower_expression(child_ctx, last)

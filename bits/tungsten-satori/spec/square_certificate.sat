@@ -1,0 +1,30 @@
+-- A rank-one form, a positive margin, and a sum of two squares over ℤ.
++ dense (x y z : ℚ) : 0 ≤ 4*x^2 + 9*y^2 + 25*z^2 + 12*x*y - 20*x*z - 30*y*z := by nlinarith
++ offset (x y : ℝ) : 0 < 4*x^2 + 9*y^2 + 12*x*y + 8*x + 12*y + 5 := by auto
++ integral (x y z : ℤ) : 0 ≤ 5*x^2 + 10*y^2 + 26*z^2 + 10*x*y - 18*x*z - 32*y*z := by nlinarith
++ fifth (a b c d e : ℝ) : (a+b+c+d+e)^2 ≤ 5*(a^2+b^2+c^2+d^2+e^2) := by auto
++ rational (x y : ℚ) : 0 ≤ x*x/4 + y*y/9 + x*y/3 - x - 2*y/3 + 1 := by nlinarith
+
+-- Monomials and opaque function applications can serve as coordinates.
++ quartic (x y : ℚ) : 6*x^2*y^2 ≤ 9*x^4 + y^4 := by nlinarith
++ cauchy_three (a b c d e f : ℚ) : (a*d+b*e+c*f)^2 ≤ (a^2+b^2+c^2)*(d^2+e^2+f^2) := by auto
++ functions (f g : ℕ → ℝ) (i j : ℕ) : (f i*g i + f j*g j)^2 ≤ (f i^2+f j^2)*(g i^2+g j^2) := by nlinarith
+
+-- A strict bound can supply the margin. Equalities may have negative weight.
++ pair (a b c d u v x y : ℝ) (h : u < v) (j : x ≤ y) : x+3*u + (a*c+b*d)^2 < y+3*v + (a^2+b^2)*(c^2+d^2) := by auto
++ substitute (a b c d f g : ℤ) (h : f = g) : g + (a*c+b*d)^2 ≤ f + (a^2+b^2)*(c^2+d^2) := by nlinarith
+
+-- The mixed term from x^2 and the constant also contributes to x^2.
++ hidden (x : ℚ) : 0 ≤ x^4 + 2*x^3 - x^2 - 2*x + 1 := by auto
++ shifted (x : ℤ) : 0 < x^4 + 4*x^3 + 7*x^2 + 4*x + 2 := by nlinarith
++ homogeneous (x y : ℝ) : 0 ≤ x^4 + 4*x^3*y + 6*x^2*y^2 + 4*x*y^3 + y^4 := by nlinarith
++ remainder (x y : ℚ) : 0 ≤ x^4 + 4*x^3 + 6*x^2 + 4*x + 1 + y^2 := by auto
++ sparse (a b c d e f g h i j : ℝ) : (a*f+b*g+c*h+d*i+e*j)^2 ≤ (a^2+b^2+c^2+d^2+e^2)*(f^2+g^2+h^2+i^2+j^2) := by nlinarith
+
+-- Two overlapping squares need a split of the middle coefficient.
++ balanced (x y : ℝ) : 0 ≤ 4*x^4 - 16*x^3*y + x^2*y^2 + 22*x*y^3 + 41*y^4 := by nlinarith
++ split_integer (x y : ℤ) : 12*x^2*y^2 ≤ 17*x^4 + 2*x^3*y + 14*x*y^3 + 13*y^4 := by auto
++ sextic (x y : ℚ) : 0 ≤ 4*x^6 - 4*x^4 + 4*x^3 + x^2 - 2*x + 1 + y^2 := by nlinarith
+
+-- The product x^2*y*z can use both (x^2, y*z) and (x*y, x*z).
++ shared_product (x y z : ℝ) : 0 ≤ 4*x^4 + y^2*z^2 + x^2*y^2 + x^2*z^2 + 5*x^2*y*z := by nlinarith

@@ -1026,7 +1026,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
       js_promise_fulfill_fast(target, v, q)
     return nil
   res = nil
-  if h.is_a?(JS:Function)
+  if h.is_a?(JS:Function) && !js_host_polling?()
     c = h.code
     fp = c.jit_fp
     if fp == 0 && c.jit_state == 0

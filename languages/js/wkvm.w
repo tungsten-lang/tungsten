@@ -68,10 +68,7 @@ VM_LOOPI = 73          # node k exit     a for/while loop starts (OSR entry; cou
 VM_LOOP = 74           # node k exit     an iteration starts (checks, OSR)
 VM_LOOPD = 75          # (none)          a do-while iteration starts (checks)
 VM_SWLIT = 76          # d node table    all-literal switch: table[case index] (last: no match)
-VM_FORI = 77           # obj node k exit  a for-of starts: a plain array or string is iterated here
-                       #                  (ctr[k] mode 1, 2, ctr[k+1] position); anything else
-                       #                  through its iterator (mode 3, the record in obj,
-                       #                  ctr[k+2] obj's register); 0: not iterating
+VM_FORI = 77           # obj node k exit  open an iterator in obj, ctr[k+2] is its register
 VM_FORN = 78           # obj k dst exit   the next value into dst, or leave
 VM_BIND = 79           # pat v decl      wk_bind (destructuring targets, for-of heads)
 VM_TYPEOF = 37         # d a             typeof a
@@ -89,7 +86,6 @@ VM_ARREND = 97         # a holes         the array is done (holey or not)
 VM_TSTR = 98           # d v             a template substitution's string
 VM_TPL = 99            # d node t0       the template's string (its strings, registers t0..)
 VM_ITEND = 88          # k               a for-of left by break: its iterator is closed
-VM_ITALL = 89          # (none)          a return inside for-of loops: open iterators are closed
 VM_BOR = 80            # d a b           | & ^ << >> >>> / % with the int32 / number fast paths
 VM_BAND = 81
 VM_BXOR = 82
@@ -136,14 +132,14 @@ WK_VM_META = 9
 
 WK_NIL_BITS = wvalue_bits(nil) ## i64
 
-# Sets every element of an activation's locals to nil.
--> wk_clear_locals(l)
+# Clear the slots used by this call. A pooled frame may be much larger.
+-> wk_clear_locals(l, n)
   b = wk_vm_base(wvalue_bits(l) ## i64)
   if b != 0 && WK_NIL_BITS == 0
-    raw_memset(b, 0, l.size * 8)
+    raw_memset(b, 0, n * 8)
     return nil
   i = 0
-  while i < l.size
+  while i < n
     l[i] = nil
     i += 1
   nil
@@ -238,19 +234,22 @@ WK_VM_ARITH = {4 => VM_DIV, 5 => VM_MOD, 14 => VM_BOR, 15 => VM_BAND, 16 => VM_B
         i += 1
   nl = raw_load_u64(m, 40) ## i64
   if nl == 0
-    return wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, 0, 0)
+    return wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, 0)
   ctr = i64[nl]
   tp = wk_vm_words(wvalue_bits(ctr) ## i64)
   r = nil
   if raw_load_u64(m, 64) != 0
     begin
-      r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, tp, nl)
+      r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, tp)
+      # A return can also come from a walker statement or an OSR loop.
+      # If closing one iterator throws, the rescue closes the rest quietly.
+      wk_vm_close_iters(tp, nl, regs, 0)
     rescue ex
       # (IteratorClose for a throw completion: the open for-of iterators, innermost first)
       wk_vm_close_iters(tp, nl, act.locals, 1)
       raise ex
   else
-    r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, tp, nl)
+    r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, tp)
   # (the loop reads the counters through their address: they stay referenced until it is done)
   wk_vm_keep(ctr, nil)
   r
@@ -464,7 +463,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
   return js_div(a, b) if op == VM_DIV
   js_mod(a, b)
 
--> wk_vm_loop(cp, regs, act, nodes, tp, nw) (i64 Array WkAct Array i64 i64)
+-> wk_vm_loop(cp, regs, act, nodes, tp) (i64 Array WkAct Array i64)
   sb = wk_vm_base(wvalue_bits(regs) ## i64)
   pc = 0 ## i64
   while true
@@ -642,9 +641,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
       if sg == 0
         pc += 4
       else
-        if sg == WK_RETURN
-          wk_vm_close_iters(tp, nw, regs, 0) if nw > 0
-          return act.rv
+        return act.rv if sg == WK_RETURN
         act.sig = 0
         act.label = nil
         pc = sg == WK_BREAK ? raw_load_u64(cp, (pc + 2) << 3) : raw_load_u64(cp, (pc + 3) << 3)
@@ -656,41 +653,22 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
       if pc < 0
         return act.rv
     elsif op == VM_LOOPD
-      js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
+      js_check_deadline()
       js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
       pc += 1
     elsif op == VM_FORN
+      js_check_deadline()
+      js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       k = raw_load_u64(cp, (pc + 2) << 3)
       o = wvalue_from_bits(raw_load_u64(sb, raw_load_u64(cp, (pc + 1) << 3) << 3) ## i64)
-      i = raw_load_u64(tp, (k + 1) << 3)
-      md = raw_load_u64(tp, k << 3)
-      if md == 3
-        v = js_iter_step(o)
-        if wk_same?(v, JS_ITER_DONE)
-          raw_store_u64(tp, k << 3, 0)
-          pc = raw_load_u64(cp, (pc + 4) << 3)
-        else
-          regs[raw_load_u64(cp, (pc + 3) << 3)] = v
-          pc += 5
-      elsif md == 1
-        if i < o.size
-          v = o[i]
-          v = nil if wk_same?(v, JS_HOLE)
-          raw_store_u64(tp, (k + 1) << 3, i + 1)
-          regs[raw_load_u64(cp, (pc + 3) << 3)] = v
-          pc += 5
-        else
-          pc = raw_load_u64(cp, (pc + 4) << 3)
-      elsif i < o.size
-        b = o.byte_at(i)
-        w = b < 128 ? 1 : (b < 224 ? 2 : (b < 240 ? 3 : 4))
-        w = o.size - i if i + w > o.size
-        raw_store_u64(tp, (k + 1) << 3, i + w)
-        regs[raw_load_u64(cp, (pc + 3) << 3)] = o.slice(i, w)
-        pc += 5
-      else
+      v = js_iter_step(o)
+      if wk_same?(v, JS_ITER_DONE)
+        raw_store_u64(tp, k << 3, 0)
         pc = raw_load_u64(cp, (pc + 4) << 3)
+      else
+        regs[raw_load_u64(cp, (pc + 3) << 3)] = v
+        pc += 5
     elsif op == VM_FORI
       pc = wk_vm_forof_init(cp, pc, sb, act, nodes, tp)
       return act.rv if pc < 0
@@ -749,9 +727,6 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
         raw_store_u64(tp, k << 3, 0)
         js_iter_close(regs[raw_load_u64(tp, (k + 2) << 3)])
       pc += 2
-    elsif op == VM_ITALL
-      wk_vm_close_iters(tp, nw, regs, 0)
-      pc += 1
     elsif op == VM_SWLIT
       tbl = nodes[raw_load_u64(cp, (pc + 3) << 3)]
       pc = tbl[wk_vm_switch_ix(nodes[raw_load_u64(cp, (pc + 2) << 3)], wvalue_from_bits(raw_load_u64(sb, raw_load_u64(cp, (pc + 1) << 3) << 3) ## i64))]
@@ -972,30 +947,18 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
       return hit != nil ? hit : meta[2]
   meta[2]
 
-# A for-of over o starts: arrays and strings whose iteration is the built-in one (no
-# @@iterator or next replaced, no return method to call on an early exit) step here, as
-# wk_for_of's array path and the string iterator do; anything else runs in the walker
-# (wk_for_of_from), and then the loop is over (or the function returned).
+# An open for-of shares the counter table with OSR loops. Its tag (3)
+# cannot be an aligned code pointer, zero or the OSR rejection marker (-1).
 -> wk_vm_forof_init(cp, pc, sb, act, nodes, tp) (i64 i64 i64 WkAct Array i64)
   o = wvalue_from_bits(raw_load_u64(sb, raw_load_u64(cp, (pc + 1) << 3) << 3) ## i64)
   k = raw_load_u64(cp, (pc + 3) << 3)
-  if o.is_a?(Array) && (jsr_aflags(wvalue_bits(o) ## i64) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(o)
-    raw_store_u64(tp, (k) << 3, 1)
-    raw_store_u64(tp, (k + 1) << 3, 0)
-    return pc + 5
-  if js_string?(o) && js_string_iter_pristine?()
-    sip = js_realm().intrinsics["%StringIteratorPrototype%"]
-    if sip == nil || !jhas_property?(sip, "return")
-      raw_store_u64(tp, (k) << 3, 2)
-      raw_store_u64(tp, (k + 1) << 3, 0)
-      return pc + 5
   if js_nullish?(o)
     # (the walker's TypeError, which quotes the loop's head and iterable)
     wk_for_of_from(nodes[raw_load_u64(cp, (pc + 2) << 3)], act, nil, act.env, o)
     return -1 if act.sig == WK_RETURN
     return raw_load_u64(cp, (pc + 4) << 3)
   r = raw_load_u64(cp, (pc + 1) << 3)
-  act.locals[r] = js_get_iterator(o)
+  act.locals[r] = js_loop_iterator(o)
   raw_store_u64(tp, k << 3, 3)
   raw_store_u64(tp, (k + 2) << 3, r)
   pc + 5
@@ -1006,7 +969,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
   s = nodes[raw_load_u64(cp, (pc + 1) << 3)] ## JsNode
   k = raw_load_u64(cp, (pc + 2) << 3)
   ofp = s.osr_fp
-  if ofp > 0 && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
+  if ofp > 0 && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
     rc = jit_run_osr_fp(ofp, act)
     return raw_load_u64(cp, (pc + 3) << 3) if rc == 0
     return -1 if rc == 2
@@ -1029,16 +992,12 @@ WK_VM_ONE[0] = wvalue_bits(~1.0) ## i64
   k = raw_load_u64(cp, (pc + 2) << 3)
   it = raw_load_u64(tp, (k + 2) << 3)
   if (it & 255) == 255
-    if JS_DEADLINE_SEC[0] > ~0.0
-      JS_DEADLINE_TICKS[0] = JS_DEADLINE_TICKS[0] + 255
-      js_check_deadline()
-    if JS_UI_PUMP_HOOK[0] != nil
-      JS_UI_PUMP_TICKS[0] = JS_UI_PUMP_TICKS[0] + 255
-      js_ui_pump_maybe()
+    js_check_deadline(256)
+    js_ui_pump_maybe(256) if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
   if it == raw_load_u64(tp, (k + 1) << 3)
     raw_store_u64(tp, (k + 1) << 3, -1)
-    if raw_load_u64(tp, (k) << 3) >= 0 && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
+    if raw_load_u64(tp, (k) << 3) >= 0 && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
       s = nodes[raw_load_u64(cp, (pc + 1) << 3)] ## JsNode
       rc = jit_try_osr(s, act)
       raw_store_u64(tp, (k) << 3, s.osr_fp)
@@ -1154,7 +1113,6 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
     @loops = []
     @pending_labels = []
     @labeled_active = 0
-    @forof_depth = 0
     @code_iters = false
     @inited = {}
     @nloops = 0
@@ -1303,11 +1261,9 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
       block(s)
     elsif k == :return
       if s.a == nil
-        emit(VM_ITALL) if @forof_depth > 0
         emit(VM_RETU)
       else
         r = expr(s.a)
-        emit(VM_ITALL) if @forof_depth > 0
         emit2(VM_RET, r)
     elsif k == :for
       for_loop(s)
@@ -1422,7 +1378,6 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
     c0 = @code.size
     t0 = @ntemp
     inited0 = @inited.dup
-    fd0 = @forof_depth
     nl0 = @loops.size
     brks = []
     conts = []
@@ -1457,7 +1412,6 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
         i += 1
       @ntemp = t0
       @inited = inited0
-      @forof_depth = fd0
       exec(s0)
     nil
 
@@ -1595,9 +1549,7 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
     lc = WkLoopCtx.new(true)
     lc.kk = kk
     loop_begin(lc)
-    @forof_depth += 1
     stmt(s.d)
-    @forof_depth -= 1
     @code.push(VM_JMP)
     @code.push(top)
     # (a break leaves through the iterator's close)
@@ -1670,7 +1622,9 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
       exec(s)
       return nil
     d = expr(s.a)
-    if wk_vm_reads_local?(s.a)
+    # Assignment and prefix update can return a local register too. Case
+    # expressions must see a snapshot even if they overwrite that register.
+    if d >= 0 && d < @jf.nlocals && meta[1] == nil
       t = temp()
       emit3(VM_MOV, t, d)
       d = t
@@ -2087,7 +2041,7 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
 
   # r, copied to a temporary when it is a local's register that `later` may write before r is used.
   -> keep(r, later)
-    if r >= 0 && r < @jf.nlocals && wk_vm_writes_any_local?(later)
+    if r >= 0 && r < @jf.nlocals && wk_vm_writes?(later)
       t = temp()
       emit3(VM_MOV, t, r)
       return t
@@ -2247,7 +2201,7 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
   -> keep_args(r, list)
     i = 0
     while i < list.size
-      if r >= 0 && r < @jf.nlocals && wk_vm_writes_any_local?(list[i])
+      if r >= 0 && r < @jf.nlocals && wk_vm_writes?(list[i])
         t = temp()
         emit3(VM_MOV, t, r)
         return t
@@ -2391,35 +2345,22 @@ WK_VM_DEBUG = [Env.get("BLADE_JS_VM_DEBUG", "") == "1"]
       i += 1
   nil
 
-# Can evaluating n assign binding b (an assignment, update or declaration naming it)?
--> wk_vm_writes?(n, b)
+# A later operand may change a register still needed by the current
+# expression. Template substitutions, among others, live in array fields.
+# With no binding, conservatively check for any write.
+-> wk_vm_writes?(n, b = nil)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if wk_vm_writes?(n[i], b)
+      i += 1
+    return false
   return false if !n.is_a?(JsNode)
   k = n.kind
-  return false if k == :function || k == :arrow || k == :class
-  if (k == :assign || k == :update) && n.a.is_a?(JsNode) && n.a.kind == :ident
-    return true if n.a.x != nil && wk_same?(n.a.x.binding, b)
-  return true if k == :assign && n.a.is_a?(JsNode) && n.a.kind != :ident && n.a.kind != :member
-  return true if wk_vm_writes?(n.a, b) || wk_vm_writes?(n.b, b) || wk_vm_writes?(n.c, b) || wk_vm_writes?(n.d, b)
-  if n.list.is_a?(Array)
-    i = 0
-    while i < n.list.size
-      return true if wk_vm_writes?(n.list[i], b)
-      i += 1
-  false
-
-# Can evaluating n assign any binding (any assignment, update or pattern)?
--> wk_vm_writes_any_local?(n)
-  return false if !n.is_a?(JsNode)
-  k = n.kind
-  return false if k == :function || k == :arrow || k == :class
-  return true if k == :assign || k == :update
-  return true if wk_vm_writes_any_local?(n.a) || wk_vm_writes_any_local?(n.b) || wk_vm_writes_any_local?(n.c) || wk_vm_writes_any_local?(n.d)
-  if n.list.is_a?(Array)
-    i = 0
-    while i < n.list.size
-      return true if wk_vm_writes_any_local?(n.list[i])
-      i += 1
-  false
-
--> wk_vm_reads_local?(n)
-  n.is_a?(JsNode) && n.kind == :ident
+  return false if k == :function || k == :arrow
+  if k == :assign || k == :update
+    return true if b == nil
+    t = n.a
+    return true if t.kind == :ident && t.x != nil && wk_same?(t.x.binding, b)
+    return true if t.kind != :ident && t.kind != :member
+  wk_vm_writes?(n.a, b) || wk_vm_writes?(n.b, b) || wk_vm_writes?(n.c, b) || wk_vm_writes?(n.d, b) || wk_vm_writes?(n.list, b)

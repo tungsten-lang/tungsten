@@ -50,6 +50,12 @@ in JS
   it.internal = JS:StringIterState.new(s)
   it
 
+-> js_string_iter_width(s, i)
+  b = s.byte_at(i)
+  w = b < 128 ? 1 : (b < 224 ? 2 : (b < 240 ? 3 : 4))
+  w = s.size - i if i + w > s.size
+  w
+
 -> js_string_iter_next(this)
   js_throw_type("next method called on incompatible receiver " + js_err_display(this)) if !(js_special?(this, "String Iterator") && this.internal.is_a?(JS:StringIterState))
   st = this.internal
@@ -59,9 +65,7 @@ in JS
   if i >= s.size
     st.s = nil
     return js_iter_result(nil, true)
-  b = s.byte_at(i)
-  w = b < 128 ? 1 : (b < 224 ? 2 : (b < 240 ? 3 : 4))
-  w = s.size - i if i + w > s.size
+  w = js_string_iter_width(s, i)
   st.index = i + w
   js_iter_result(s.slice(i, w), false)
 

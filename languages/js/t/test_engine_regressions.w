@@ -1,0 +1,443 @@
+# spec: compiled -- JS VM, native ARM64 and GC regression checks
+# Build with bin/tungsten -o /tmp/js-engine --release languages/js/t/test_engine_regressions.w
+# Run /tmp/js-engine with defaults, then with BLADE_JS_TUNGSTEN=0 BLADE_JS_JIT=0
+# and either BLADE_JS_VM=2 (eager VM) or BLADE_JS_VM=0 (walker).
+# /tmp/js-engine --bench compares frame reuse with a cleared pool.
+use ../js
+
+PROBE_COUNTS = [0, 0]
+
+-> check_result(name, got, want)
+  PROBE_COUNTS[0] += 1
+  if got != want
+    PROBE_COUNTS[1] += 1
+    << "FAIL [name]  got [got]  expected [want]"
+  else
+    << "PASS [name]"
+  nil
+
+-> check_script(name, src, want, deadline = false, ticks = 0)
+  r = js_new_realm(nil)
+  got = ""
+  begin
+    if deadline
+      JS_DEADLINE_TICKS[0] = ticks
+      JS_DEADLINE_SEC[0] = clock() - ~1.0
+    v = js_run_script(src, name)
+    r.run_jobs
+    got = js_to_string(v)
+  rescue ex
+    got = ex.is_a?(JS:TimeoutError) ? "TimeoutError" : (ex.is_a?(JS:Throw) ? js_inspect(ex.value, 1, []) : ex.to_s)
+  ensure
+    JS_DEADLINE_SEC[0] = ~0.0
+    js_gc_remove_realm(r)
+  check_result(name, got, want)
+
+# Create a wide frame once at the same depth as tiny(). Both arms run the
+# same JS. In one arm, discard the idle pool just before starting the timer.
+-> frame_bench
+  JIT_ENABLED[0] = false
+  JST_ENABLED[0] = false
+  WK_VM_ON[0] = true
+  r = js_new_realm(nil)
+  names = []
+  16384.times ->(i) names.push("v" + i.to_s)
+  src = <<~JS
+    function small(x) { return x + 1; }
+    function run(n) {
+      let x = 0;
+      for (let i = 0; i < n; ++i) x = small(x);
+      return x;
+    }
+    function prime() { wide(); }
+  JS
+  js_run_script(src + "function wide(){var " + names.join(",") + "; return 5;}", "definitions")
+  js_run_script("run(5000); prime()", "warmup")
+  slots = WK_POOL.map(->(a) a.locals.size)
+  << "Pooled frame sizes [slots.join(", ")]"
+  kept = []
+  cleared = []
+  7.times ->(i)
+    2.times ->(j)
+      drop = (i + j) % 2 == 1
+      js_run_script("prime()", "prepare")
+      WK_POOL.clear if drop
+      start = clock()
+      result = js_run_script("run(100000)", "measure")
+      ms = (clock() - start) * ~1000.0
+      raise "Incorrect benchmark checksum" if js_to_string(result) != "100000"
+      if drop
+        cleared.push(ms.round(2))
+      else
+        kept.push(ms.round(2))
+  << "100,000 calls, JIT off, milliseconds"
+  << "Pool retained   [kept.join(", ")]  median [kept.sort[3]]"
+  << "Pool cleared    [cleared.join(", ")]  median [cleared.sort[3]]"
+  js_gc_remove_realm(r)
+
+if ARGV[0] == "--bench"
+  frame_bench()
+  exit(0)
+
+check_script("expired while", "function f(){let i=0; while(i<8192) i++; return i} f()", "TimeoutError", true)
+check_script("expired for", "function f(){let i=0; for(;i<8192;i++){} return i} f()", "TimeoutError", true)
+check_script("expired do", "function f(){let i=0; do {i++} while(i<8192); return i} f()", "TimeoutError", true)
+check_script("expired for-of", "function f(a){let i=0; for(const v of a)i++; return i} f(Array(8192).fill(0))", "TimeoutError", true)
+check_script("expired for-in", "function f(a){let i=0; for(const k in a)i++; return i} f(Array(8192).fill(0))", "TimeoutError", true)
+
+check_script("unaligned VM ticks", "function f(){for(let i=0;i<1024;i++){}} f()", "TimeoutError", true, 53)
+check_script("generator back edge", "function* g(){for(let i=0;i<8192;i++)if(i===8191)yield i} g().next()", "TimeoutError", true)
+check_script("resumed async back edge", "async function f(){await 0; for(let i=0;i<8192;i++)if(i===8191)await 0} f()", "TimeoutError", true)
+
+check_script("promise job queue", "let p=Promise.resolve(); p=p.then(()=>{for(let i=0;i<8192;i++){};})", "TimeoutError", true)
+
+# Cross a pump boundary in one batch, starting between boundaries.
+pumps = [0]
+JS_UI_PUMP_TICKS[0] = 1900
+JS_UI_PUMP_NEXT_MS[0] = 0
+JS_UI_PUMP_HOOK[0] = ->() pumps[0] += 1
+js_ui_pump_maybe(256)
+JS_UI_PUMP_HOOK[0] = nil
+check_result("batched UI pump", pumps[0].to_s, "1")
+
+WARM_OVERFLOW = <<~JS
+  function f(x) { let y=x|0; y++; return y; }
+  for (let i=0; i<64; i++) f(i);
+  f(2147483647)
+JS
+check_script("warm increment", WARM_OVERFLOW, "2147483648")
+
+DECREMENT = <<~JS
+  function neg(x){let y=x|0; return [y--,y,--y].join('/');}
+  for(let i=0;i<64;i++) neg(i);
+  neg(-2147483648)
+JS
+check_script("prefix and postfix underflow", DECREMENT, "-2147483648/-2147483649/-2147483650")
+
+LOOP_OVERFLOW = <<~JS
+  let obj = {count:0};
+  function run(x) {
+    let i=0;
+    while (i<100) { obj.count++; x++; i++; }
+    return x + ',' + obj.count;
+  }
+  run(2147483600)
+JS
+check_script("loop overflow and write count", LOOP_OVERFLOW, "2147483700,100")
+
+NESTED_CLOSE = <<~JS
+  let closes = 0;
+  const iterable = {
+    [Symbol.iterator]() {
+      return {
+        next() { return {done:false, value:1}; },
+        return() { closes++; return {}; }
+      };
+    }
+  };
+  function f() {
+    for (const v of iterable) {
+      for (let i=0; i<100; i++) { if (i===50) return i; }
+      break;
+    }
+  }
+  [f(), f(), closes].join(',')
+JS
+check_script("close outer iterator on first and cached OSR", NESTED_CLOSE, "50,50,2")
+
+TEMPLATE_WRITES = <<~JS
+  function f() { let x=1; return x + `${x=2}`; }
+  function g() { let x=1; x += `${x=2}`; return x; }
+  function pick(a,b) { return a; }
+  function h() { let x=1; return pick(x, `${x=2}`); }
+  const cold = [f(),f(),g(),g(),h(),h()];
+  for (let i=0; i<64; i++) { f(); g(); h(); }
+  [...cold,f(),g(),h()].join(',')
+JS
+check_script("template write during evaluation", TEMPLATE_WRITES, "12,12,12,12,1,1,12,12,1")
+
+COMPOUND_WRITES = <<~JS
+  function add(x) { let y=x|0; y += y++; return y; }
+  function sub(x) { let y=x|0; y -= --y; return y; }
+  function div(x) { let y=x|0; return y /= ++y; }
+  function run() { return [add(2),sub(2),div(3)].join(','); }
+  let cold = run();
+  for(let i=0; i<70; i++) run();
+  cold + '/' + run()
+JS
+check_script("arithmetic writes its own left operand", COMPOUND_WRITES, "4,1,0.75/4,1,0.75")
+
+SWITCH_VALUE = <<~JS
+  function f() {
+    let x=0;
+    switch (x=1) {
+      case x=2: return 'changed';
+      case 1: return 'original';
+    }
+  }
+  const cold = [f(),f()];
+  for (let i=0; i<64; i++) f();
+  [...cold,f()].join(',')
+JS
+check_script("switch value before case expression", SWITCH_VALUE, "original,original,original")
+
+ARRAY_MUTATION = <<~JS
+  function f(a) {
+    let s='';
+    for (const n of a) {
+      s+=n;
+      if(n===1) Object.defineProperty(a,1,{get(){return 42;}});
+    }
+    return s;
+  }
+  f([1,2])
+JS
+check_script("array getter installed during for-of", ARRAY_MUTATION, "142")
+
+DENSE_TO_CUSTOM = <<~JS
+  function sum(a, change) {
+    let total = 0;
+    for (const v of a) {
+      total += v;
+      if (change && v===1) {
+        a.push(5);
+        delete a[1];
+        Object.defineProperty(a, 2, {get(){return 4}});
+      }
+    }
+    return total;
+  }
+  for (let i=0; i<65; i++) sum([1,2,3], false);
+  Array.prototype[1] = 7;
+  let changed = sum([1,2,3], true);
+  Array.prototype[Symbol.iterator] = function*() { yield 9; };
+  changed + ',' + sum([2,5], false)
+JS
+check_script("warm array changes length, layout and iterator", DENSE_TO_CUSTOM, "17,9")
+
+DENSE_PREFIX = <<~JS
+  function scan(a) {
+    let n=0, s=0;
+    for (const v of a) { n++; s=(s+v)|0; }
+    return n+':'+s;
+  }
+  function count(a) { let n=0; for (let v of a) n++; return n; }
+  for (let i=0; i<70; i++) { scan([1,2]); count([1,2]); }
+  let a=[0,1,2,{valueOf(){
+    a.push(8);
+    Object.defineProperty(a,4,{get(){return 7}});
+    return 3;
+  }},4];
+  a.shift();
+  let r=[scan(a),count(a),scan([4,-1.5,7]),scan([2147483647,2])];
+  let b=[1,2,3];
+  Object.defineProperty(b,0,{get(){b.length=1;return 0}});
+  r.push(count(b));
+  Array.prototype[Symbol.iterator]=function*(){yield 9};
+  r.push(count([1,2,3]),scan([2,3,1]));
+  r.join('/')
+JS
+check_script("dense prefix resumes before coercion", DENSE_PREFIX, "5:17/5/3:9/2:-2147483647/1/1/1:9")
+
+DENSE_SUM = <<~JS
+  function plus(a){let s=0; for(const v of a)s+=v; return s}
+  function add(a){let s=0; for(const v of a)s=s+v; return s}
+  function seed(a,s){for(const v of a)s+=v; return s}
+  for(let i=0;i<70;i++){plus([1,2]);add([2,3]);seed([1,2],3)}
+  let hits=0;
+  let a=[1,2,{valueOf(){hits++; a[3]=7; return 'x'}},0];
+  [plus(a),add(a),hits,seed([1,2],'s'),1/seed([-0,-0],-0),
+    plus([1,2,0.5,'3',4]),add([Infinity,-Infinity])].join('/')
+JS
+check_script("dense sum changes to concatenation", DENSE_SUM, "3x7/3x7/2/s12/-Infinity/3.534/NaN")
+
+PREFIX_CLOSE = <<~JS
+  const ip=Object.getPrototypeOf([][Symbol.iterator]());
+  function sum(a) { let s=0; for(const v of a) s=(s+v)|0; return s; }
+  for (let i=0;i<70;i++) sum([1,2,3]);
+  let r=[];
+  let a=[1,2,{valueOf(){
+    ip.return=function(){ r.push(this.next().value); return {}; };
+    throw 11;
+  }},12];
+  try { sum(a); } catch(e) { r.push(e); }
+  r.join('/')
+JS
+check_script("iterator position after a dense prefix throws", PREFIX_CLOSE, "12/11")
+
+ITERATOR_PROXY = <<~JS
+  const ip = Object.getPrototypeOf([][Symbol.iterator]());
+  let hits = 0;
+  Object.setPrototypeOf(ip, new Proxy(Object.getPrototypeOf(ip), {
+    has(t,k){ hits++; return Reflect.has(t,k); }
+  }));
+  function count(a){let n=0; for(const v of a)n++; return n}
+  let r=0;
+  for(let i=0;i<70;i++)r+=count([1,2,3]);
+  r+'/'+hits
+JS
+check_script("compiling a loop never calls a proxy has trap", ITERATOR_PROXY, "210/0")
+
+COUNT_ROUNDING = <<~JS
+  function up(a,x){let n=+x; for(const v of a)n++; return n}
+  function down(a,x){let n=+x; for(const v of a)n-=1; return n}
+  let a=[1,2,3];
+  for(let i=0;i<70;i++){up(a,i);down(a,i)}
+  [up(a,2147483647),up(a,2**53),down(a,-(2**53)),1/up([],-0),
+    up(a,1.2),down(a,NaN)].join('/')
+JS
+check_script("dense count preserves rounding", COUNT_ROUNDING, "2147483650/9007199254740992/-9007199254740992/-Infinity/4.2/NaN")
+
+NESTED_ADDITION = <<~JS
+  function scale(x){return (x+1)*2}
+  function nested(a){let s=1; for(const v of a)s=(s+(v+1)*2)|0; return s}
+  for(let i=0;i<70;i++){scale(i);nested([1,2])}
+  let hint='';
+  const obj = {[Symbol.toPrimitive](h){hint=h;return '4'}};
+  [scale('4'),scale(obj),hint,nested([2,3,'4',5])].join('/')
+JS
+check_script("addition before numeric coercion", NESTED_ADDITION, "82/82/default/109")
+
+ARRAY_CLOSE = <<~JS
+  let closes=0;
+  Object.getPrototypeOf([][Symbol.iterator]()).return = function(){ closes++; return {}; };
+  function first(arr) { for (const x of arr) return x; }
+  first([1,2,3]);
+  closes
+JS
+check_script("custom array iterator return", ARRAY_CLOSE, "1")
+
+LATE_CLOSE = <<~JS
+  const ip = Object.getPrototypeOf([][Symbol.iterator]());
+  let trace = '';
+  function stop() { trace += this.next().value; return {}; }
+  function f(a, mode) {
+    for (const x of a) {
+      if (mode) {
+        ip.return = stop;
+        if (mode === 2) throw 4;
+        if (mode === 3) return;
+        break;
+      }
+    }
+  }
+  function g(a) { let [x = (ip.return = stop, 1)] = a; return x; }
+  for (let i=0; i<70; i++) { f([1,2], 0); g([1,2]); }
+  for (let m=1; m<=3; m++) {
+    try { f([1,m+1], m); } catch(e) { trace += '!'; }
+    delete ip.return;
+  }
+  g([undefined,5]);
+  delete ip.return;
+  const sp = Object.getPrototypeOf(''[Symbol.iterator]());
+  for (const c of '🌝A') { sp.return = stop; break; }
+  trace
+JS
+check_script("return installed after opening an iterator", LATE_CLOSE, "23!45A")
+
+CLOSE_ERRORS = <<~JS
+  let trace = '';
+  const ip = Object.getPrototypeOf([][Symbol.iterator]());
+  ip.return = function() { trace += 'r'; throw 7; };
+  function f(a, mode) {
+    for (const x of a) {
+      if (mode === 1) throw 3;
+      if (mode === 2) break;
+      if (mode === 3) { for(let i=0; i<100; i++) if(i===50) return i; }
+    }
+  }
+  let a = [1];
+  Object.defineProperty(a, 0, {get(){ throw 9; }});
+  for (let i=0; i<60; i++) f([0], 0);
+  for (let m=1; m<=4; m++) {
+    try { f(m===4 ? a : [3], m); } catch(e) { trace += e; }
+  }
+  trace
+JS
+check_script("iterator close and error precedence", CLOSE_ERRORS, "r3r7r79")
+
+CATCH_CLOSE = <<~JS
+  let count=0;
+  const it = {
+    [Symbol.iterator]() {
+      return {next(){return {value:1,done:false}}, return(){count++; throw 7}};
+    }
+  };
+  function f() {
+    try { for (const x of it) return 1; } catch(e) { count+=e; }
+    return 'ok';
+  }
+  const first=f(), second=f();
+  for(let i=0; i<50; i++) f();
+  [first,second,f(),count].join(',')
+JS
+check_script("catch cancels pending return after IteratorClose throws", CATCH_CLOSE, "ok,ok,ok,424")
+
+REGEXP_SUBJECT = <<~JS
+  function matchlen(str) {
+    const re = /([a-z]+)([0-9]+)/g;
+    let m, n = 0;
+    while ((m = re.exec(str)) !== null) n += m[2].length;
+    return n;
+  }
+  for (let i=0; i<65; i++) matchlen("a12 b34");
+  [matchlen("a12 b34"), matchlen("🌍a12"), matchlen("é f1234")].join(",")
+JS
+check_script("non-ASCII subject after warm regexp exec", REGEXP_SUBJECT, "4,2,4")
+
+DESTRUCTURE = <<~JS
+  function init(a){let x, y; [x=(Object.defineProperty(a,1,{get(){return 7}}),4), y]=a;return x+':'+y}
+  function holes(a){let x, y; [x=(delete a[1],4),y]=a;return x+':'+y}
+  Array.prototype[1]=9;
+  [init([undefined,1]),holes([undefined,1])].join(',')
+JS
+check_script("getters and inherited holes during destructuring", DESTRUCTURE, "4:7,4:9")
+
+# Fill and release a wide frame at the same call depth as a narrow frame.
+names = []
+512.times ->(i) names.push("v" + i.to_s + "={}")
+wide = "function wide(){var " + names.join(",") + "; return v511;} function small(x){return x+1;}"
+check_script("pool reuse", wide + "wide();wide();small(5);small(7)", "8")
+dirty = [0]
+WK_POOL.each ->(act)
+  act.locals.each ->(x) dirty[0] += 1 if x != nil
+check_result("no stale references in pooled registers", dirty[0].to_s, "0")
+
+JS_GC_ON[0] = true
+owner = js_new_realm(nil)
+js_gc_collect()
+roots = JS_GC_REALMS.size
+shapes = JS_ROOTS.size
+protos = JS_ROOT_KEEP.size
+10.times -> JS.eval("globalThis.data = {x:1}; data.x")
+JS.eval("new Map(); new Date(); new Set(); 42")
+JS_UNSHIPPED_PROPOSALS[0] = true
+JS.eval("new ShadowRealm().evaluate('42')")
+JS_UNSHIPPED_PROPOSALS[0] = false
+begin
+  JS.eval("throw 42")
+rescue ex
+  check_result("scalar throw", js_to_string(ex.value), "42")
+js_gc_collect()
+check_result("temporary realms released", (JS_GC_REALMS.size - roots).to_s, "0")
+check_result("prototype caches released", (JS_ROOTS.size - shapes).to_s, "0")
+check_result("prototype keep list released", (JS_ROOT_KEEP.size - protos).to_s, "0")
+check_result("caller restored", JS_REALM[0] == owner && JS_FIRST_REALM[0] == owner, true)
+JS.eval("globalThis.answer = 42", "setup", owner)
+check_result("caller-owned globals", js_to_string(JS.eval("answer", "read", owner)), "42")
+check_result("caller-owned realm retained", JS_GC_REALM_SET.has_key?(owner), true)
+
+escaped = JS.eval("globalThis.answer=42; () => answer")
+js_gc_collect()
+check_result("returned closure retained", js_to_string(js_call_arr(escaped, nil, JS_NO_ARGS)), "42")
+js_gc_remove_realm(escaped.code.realm)
+begin
+  JS.eval("throw {answer: 42}")
+rescue ex
+  js_gc_collect()
+  check_result("thrown object retained", js_to_string(jget(ex.value, "answer")), "42")
+  js_gc_remove_realm(JS_GC_REALMS.last) if JS_GC_REALMS.size > roots
+js_gc_remove_realm(owner)
+
+<< "[PROBE_COUNTS[1]] of [PROBE_COUNTS[0]] probes failed"
+exit(1) if PROBE_COUNTS[1] != 0

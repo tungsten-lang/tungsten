@@ -1171,66 +1171,43 @@ JS_OP_NO_ENUM_OK = [false]
 -> js_for_in_has?(o, k)
   !js_object?(o) || jhas_property?(o, k)
 
-# for-of: nil when v is an array iterated in place (its iterator is still the intrinsic
-# one, which has no return method), else v's iterator record.
+# Keep the compiled unit ABI. The iterator record now owns the index.
 -> js_for_of_iter(v)
-  return nil if js_array?(v) && js_array_iter_pristine?(v)
-  js_get_iterator(v)
+  js_loop_iterator(v)
 
-# The next value of a for-of (rec from js_for_of_iter, i the index for arrays), or
-# JS_ITER_DONE.
 -> js_for_of_step(v, rec, i)
-  if rec == nil
-    return JS_ITER_DONE if i >= js_arr_len(v)
-    return js_arr_elem(v, i)
   js_iter_step(rec)
 
 -> js_for_of_close(rec)
-  js_iter_close(rec) if rec != nil
-  nil
+  js_iter_close(rec)
 
 -> js_for_of_close_quiet(rec)
-  js_iter_close_quiet(rec) if rec != nil
-  nil
+  js_iter_close_quiet(rec)
 
-# Array destructuring: the array itself when it is iterated in place, else an iterator
-# record. js_pat_step reads element i (an array) or takes the next value (a record).
 -> js_pat_iter(v)
-  return v if js_array?(v) && js_array_iter_pristine?(v)
-  js_get_iterator(v)
+  js_loop_iterator(v)
 
 -> js_pat_step(it, i)
-  if js_array?(it)
-    return nil if i >= js_arr_len(it)
-    return js_arr_elem(it, i)
   return nil if it.done
   x = js_iter_step(it)
   x == JS_ITER_DONE ? nil : x
 
-# An elision ([a, , b]): consumes a value of an iterator.
 -> js_pat_skip(it)
-  js_pat_step(it, 0) if !js_array?(it)
+  js_pat_step(it, 0)
   nil
 
 -> js_pat_rest(it, i)
   out = []
-  if js_array?(it)
-    while i < js_arr_len(it)
-      out.push(js_arr_elem(it, i))
-      i += 1
-    return js_mark_array(out)
   while !it.done
     x = js_iter_step(it)
     out.push(x) if x != JS_ITER_DONE
   js_mark_array(out)
 
 -> js_pat_close(it)
-  js_iter_close(it) if !js_array?(it)
-  nil
+  js_iter_close(it)
 
 -> js_pat_close_quiet(it)
-  js_iter_close_quiet(it) if !js_array?(it)
-  nil
+  js_iter_close_quiet(it)
 
 # Object destructuring of v (TypeError for undefined and null).
 -> js_req_coercible(v)

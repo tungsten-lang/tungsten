@@ -1580,7 +1580,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
   nil
 
 -> js_sm_fast1_call(sc, f, argc, a0, a1, a2, a3, r)
-  return nil if argc > 4 || !js_promise_pristine?(r) || sc.fast_b.value != r.promise_ctor
+  return nil if js_host_polling?() || argc > 4 || !js_promise_pristine?(r) || sc.fast_b.value != r.promise_ctor
   cd = sc.fast_a
   fp = cd.jit_fp
   if fp == 0 && cd.jit_state == 0
@@ -1937,7 +1937,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           n_idx = cb[pc]
           end_pc = cc[pc]
           # Fast pure-LLVM inner loop when already resumed from empty microtask queue and Promise is pristine!
-          if is_resumed && q != nil && q.head == q.tail && pc + 4 < code.len && ops[pc + 1] == SM_AWAIT_RESOLVE_LOCAL && ca[pc + 1] == i_idx && ops[pc + 2] == SM_ADD_LOCAL_I32 && ops[pc + 3] == SM_INC_LOCAL && ca[pc + 3] == i_idx && ops[pc + 4] == SM_JMP && ca[pc + 4] == pc
+          if is_resumed && !js_host_polling?() && q != nil && q.head == q.tail && pc + 4 < code.len && ops[pc + 1] == SM_AWAIT_RESOLVE_LOCAL && ca[pc + 1] == i_idx && ops[pc + 2] == SM_ADD_LOCAL_I32 && ops[pc + 3] == SM_INC_LOCAL && ca[pc + 3] == i_idx && ops[pc + 4] == SM_JMP && ca[pc + 4] == pc
             r = js_realm()
             if js_promise_pristine?(r) && cb[pc + 1].value == r.promise_ctor
               if sm_run_acc_i32_loop(jit_arr_slots_ptr(wvalue_bits(locs) ## i64), i_idx ## i64, n_idx ## i64, ca[pc + 2] ## i64) != 0
@@ -1949,6 +1949,9 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           elsif cmp < 0
             frame.pc = end_pc if !js_lt(locs[i_idx], locs[n_idx])
         elsif op == SM_JMP
+          if ca[pc] <= pc
+            js_check_deadline()
+            js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
           frame.pc = ca[pc]
         elsif op == SM_AWAIT_RESOLVE_LOCAL
           # Fast zero-Promise `await Promise.resolve(local_var)`!
@@ -1980,7 +1983,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           r = js_realm()
           cell = cb[pc]
           arr = locs[ca[pc]]
-          if q != nil && !JS_MULTI_REALM[0] && js_promise_pristine?(r) && cell.value == r.promise_ctor && js_array?(arr) && (js_array_flags(arr) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(arr)
+          if q != nil && !js_host_polling?() && !JS_MULTI_REALM[0] && js_promise_pristine?(r) && cell.value == r.promise_ctor && js_array?(arr) && (js_array_flags(arr) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(arr)
             n = js_arr_len(arr)
             if is_resumed && n > 0 && q.size == n && jb_arr_start(wvalue_bits(arr) ## i64) == 0
               h0 = q.head
@@ -2050,7 +2053,11 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
         elsif op == SM_JMP_FALSE
           frame.pc = ca[pc] if !js_truthy(vs.pop)
         elsif op == SM_JMP_TRUE
-          frame.pc = ca[pc] if js_truthy(vs.pop)
+          if js_truthy(vs.pop)
+            if ca[pc] <= pc
+              js_check_deadline()
+              js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
+            frame.pc = ca[pc]
         elsif op == SM_JMP_TRUTHY_KEEP
           if js_truthy(vs[vs.size - 1])
             frame.pc = ca[pc]
@@ -2896,6 +2903,10 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
         else
           js_throw(js_make_error("SyntaxError", "sm_coro: unknown op " + op.to_s))
     rescue ex
+      if ex.is_a?(JS:TimeoutError)
+        JS_CUR_ACT[0] = act.caller
+        frame.state = :done
+        raise ex
       JS_CUR_ACT[0] = act
       frame.ystar_rec = nil
       frame.ystar_phase = 0
@@ -3050,6 +3061,9 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 
 # Unwind tries/finallys/envs/iters for break/continue across finally blocks.
 -> js_sm_unwind_jmp(frame, target_pc, target_tdfd, target_ed, target_id)
+  if target_pc < frame.pc
+    js_check_deadline()
+    js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
   target_td = target_tdfd >> 16
   target_fd = target_tdfd & 65535
   act = frame.act
@@ -3123,6 +3137,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 
 # Zero-`begin/rescue` (zero closure cells, zero setjmp!) hot path for 2-await async chains with pure compiled stage1!
 -> js_sm_call_fast2(sc, f, x0)
+  return nil if js_host_polling?()
   r = js_realm()
   return nil if !js_promise_pristine?(r)
   fn1 = sc.fast_a.value

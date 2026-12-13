@@ -25,6 +25,14 @@ JS_GC_VALUE_TYPES = {}
   JS_GC_REALMS.delete(r)
   JS_GC_REALM_SET.delete(r)
   JS_REALM[0] = nil if JS_REALM[0] == r
+  if r != nil
+    JS_FIRST_REALM[0] = nil if JS_FIRST_REALM[0] == r
+    r.eval_result = nil
+    r.static_proto_keys.each ->(key) JS_ROOTS.delete(key)
+    r.static_proto_keys.clear
+    if JIT_PRISTINE_AT[1] == r
+      JIT_PRISTINE_AT[0] = -1
+      JIT_PRISTINE_AT[1] = nil
   # Drop multi-realm side-table entries referencing this closed realm (prevents closed
   # realms with iframes — e.g. YouTube — from remaining permanently pinned via JS_RX_REALM
   # or JS_ARR_REALM_PROTO!).
@@ -872,7 +880,10 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         pr = JS_ROOT_KEEP[ri]
         ri += 1
         pk = js_gc_key(wvalue_bits(pr) ## i64)
-        if js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], pk) == 3
+        # A built-in prototype first used after boot isn't in the JS
+        # allocation list. It can be unmarked (0) without being swept (3).
+        state = js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], pk)
+        if state == 0 || state == 3
           h = JS_ROOTS[pk]
           JS_ROOTS.delete(pk)
           ccall("w_value_free_w", h) if h != nil && !JS_GC_VERIFY[0]
@@ -1123,6 +1134,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
     js_gc_push(stack, v.promise_species_acc)
     js_gc_push(stack, v.rx_parens)
     js_gc_push(stack, v.jit_keep)
+    js_gc_push(stack, v.eval_result)
     return nil
   if v.is_a?(JS:JobQueue)
     h = v.head

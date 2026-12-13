@@ -28,8 +28,8 @@ TWO32 = ~4294967296.0
 # ---- the iteration protocol (§7.4) ----
 
 + IterRecord
-  rw :iterator, :next_fn, :done
-  -> new(@iterator, @next_fn)
+  rw :iterator, :next_fn, :done, :index
+  -> new(@iterator, @next_fn, @index = -1)
     @done = false
 
 -> js_get_iterator_with(v, m)
@@ -62,11 +62,40 @@ TWO32 = ~4294967296.0
     nil
 JS_ITER_DONE = JS:IterDone.new
 
+# A built-in array or string iterator cannot be observed until IteratorClose.
+# Store just its input and position, then materialize it if an early exit needs
+# to look up "return". Both that method and the elements can change mid-loop.
+-> js_loop_iterator(v)
+  if (js_array?(v) && js_array_iter_pristine?(v)) || (js_string?(v) && js_string_iter_pristine?())
+    return JS:IterRecord.new(v, nil, 0)
+  js_get_iterator(v)
+
+-> js_iter_receiver(rec)
+  return rec.iterator if rec.index < 0
+  o = rec.iterator
+  it = js_array?(o) ? js_array_iter(o, :values) : js_string_iter(o)
+  it.internal.index = rec.index
+  it
+
 # IteratorStepValue: an abrupt completion anywhere in the step leaves the record done (so
 # callers do not close an iterator that just threw), which holding done = true until the
 # value is in hand gives without a rescue.
 -> js_iter_step(rec)
   rec.done = true
+  i = rec.index
+  if i >= 0
+    o = rec.iterator
+    if js_array?(o)
+      return JS_ITER_DONE if i >= js_arr_len(o)
+      rec.index = i + 1
+      v = js_arr_elem(o, i)
+    else
+      return JS_ITER_DONE if i >= o.size
+      w = js_string_iter_width(o, i)
+      rec.index = i + w
+      v = o.slice(i, w)
+    rec.done = false
+    return v
   r = js_call_arr(rec.next_fn, rec.iterator, JS_NO_ARGS)
   js_throw_type("Iterator result is not an object") if !js_object?(r)
   return JS_ITER_DONE if js_truthy(jget(r, "done"))
@@ -77,9 +106,10 @@ JS_ITER_DONE = JS:IterDone.new
 -> js_iter_close(rec)
   return nil if rec.done
   rec.done = true
-  ret = js_get_method(rec.iterator, "return")
+  it = js_iter_receiver(rec)
+  ret = js_get_method(it, "return")
   if ret != nil
-    r = js_call_arr(ret, rec.iterator, JS_NO_ARGS)
+    r = js_call_arr(ret, it, JS_NO_ARGS)
     js_throw_type("Iterator result is not an object") if !js_object?(r)
   nil
 
@@ -87,10 +117,8 @@ JS_ITER_DONE = JS:IterDone.new
 # swallowed so the original exception wins.
 -> js_iter_close_quiet(rec)
   return nil if rec.done
-  rec.done = true
   begin
-    ret = js_get_method(rec.iterator, "return")
-    js_call_arr(ret, rec.iterator, JS_NO_ARGS) if ret != nil
+    js_iter_close(rec)
   rescue e
     nil
   nil
@@ -127,14 +155,7 @@ JS_ITER_DONE = JS:IterDone.new
 # Iterate a JS iterable with a Tungsten block; the iterator is closed if the block raises.
 # (A block costs a closure: hot callers inline the loop instead.)
 -> js_for_of(v, f)
-  # fast path: plain arrays whose iterator is the intrinsic one
-  if js_array?(v) && js_array_iter_pristine?(v)
-    i = 0
-    while i < js_arr_len(v)
-      f.call(js_arr_elem(v, i))
-      i += 1
-    return nil
-  rec = js_get_iterator(v)
+  rec = js_loop_iterator(v)
   begin
     while true
       x = js_iter_step(rec)

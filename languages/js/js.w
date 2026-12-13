@@ -94,14 +94,37 @@ WK_PRE_RUN[0] = ->(an) jsu_on_script(an)
 
   -> .eval(src, name = "<eval>", realm = nil)
     prev = JS_REALM[0]
+    first = JS_FIRST_REALM[0]
+    multi = JS_MULTI_REALM[0]
+    r = realm
     out = nil
     begin
-      r = realm == nil ? js_new_realm(nil) : realm
+      r = js_new_realm(nil) if r == nil
       JS_REALM[0] = r
       out = js_run_script(src, name)
+      # The JS collector cannot see a Tungsten local during the job drain.
+      r.eval_result = out if realm == nil && js_object?(out)
       r.run_jobs
     rescue ex
-      JS_REALM[0] = prev
+      out = ex.is_a?(JS:Throw) ? ex.value : nil
       raise ex
-    JS_REALM[0] = prev
+    ensure
+      # An implicit realm owns a single escaping result, including a throw.
+      # Scalars can outlive it. Explicit realms belong to their callers.
+      if realm == nil && r != nil
+        if js_object?(out)
+          r.eval_result = out
+        else
+          # Sibling realms of this evaluation share its private host.
+          if JS_MULTI_REALM[0]
+            i = JS_GC_REALMS.size - 1
+            while i >= 0
+              child = JS_GC_REALMS[i]
+              break if child == r
+              js_gc_remove_realm(child) if wk_same?(child.host, r.host)
+              i -= 1
+          js_gc_remove_realm(r)
+          JS_FIRST_REALM[0] = first
+          JS_MULTI_REALM[0] = multi
+      JS_REALM[0] = prev
     out

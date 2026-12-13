@@ -9,6 +9,8 @@ in JS
 
 + Realm
   rw :global, :intrinsics, :jobs, :host, :symbol_registry, :template_cache, :modules, :object_proto, :function_proto, :array_proto, :string_proto, :number_proto, :boolean_proto, :error_proto, :symbol_proto, :fn_shape, :native_shape, :errors, :kind_shapes, :promise_shape, :promise_proto, :promise_ctor, :promise_then_fn, :promise_resolve_fn, :promise_species_acc, :regexp_shape, :regexp_proto, :regexp_exec_fn, :rx_match_shape, :rx_ctor, :rx_last_input, :rx_last_match, :rx_last_paren, :rx_left_ctx, :rx_right_ctx, :rx_parens, :rx_leg_s, :rx_leg_ng, :rx_leg_caps, :lexical, :global_vars, :unhandled, :analyses, :jit_keep
+  ro :static_proto_keys
+  rw :eval_result
 
   -> new
     @kind_shapes = {}
@@ -45,6 +47,8 @@ in JS
     @unhandled = []
     @analyses = []
     @jit_keep = []
+    @static_proto_keys = []
+    @eval_result = nil
 
   -> intrinsic(name)
     v = @intrinsics[name]
@@ -153,6 +157,12 @@ in JS
       cur_a = nil
       begin
         while q.head != q.tail
+          # A chain of jobs may never return to a script loop. Native drains
+          # skip this poll, so use single jobs when the host needs control.
+          polling = js_host_polling?()
+          if polling
+            js_check_deadline()
+            js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
           h = q.head
           k = q.kinds[h]
           fl = q.flags[h]
@@ -166,7 +176,7 @@ in JS
           if k == JOB_RX_PROM
             cur_kind = 1
             cur_a = a
-            if fl == 0 && b.is_a?(JS:Function) && q.head == q.tail && !JS_MULTI_REALM[0]
+            if !polling && fl == 0 && b.is_a?(JS:Function) && q.head == q.tail && !JS_MULTI_REALM[0]
               # Pure-LLVM tight drain for consecutive same-handler JITted Promise chains!
               cd = b.code
               fp = cd.jit_fp
@@ -234,7 +244,7 @@ in JS
           elsif k == JOB_ASYNC_PIPE
             if fl == 3
               collapsed = false
-              if !JS_MULTI_REALM[0] && js_promise_pristine?(self) && a.is_a?(JS:Promise) && a.state == :pending && a.rx_kind == 5
+              if !polling && !JS_MULTI_REALM[0] && js_promise_pristine?(self) && a.is_a?(JS:Promise) && a.state == :pending && a.rx_kind == 5
                 st = a.rx_target
                 if st.is_a?(JS:PromiseAllState) && !st.settled && st.rem > 0 && q.size == st.rem - 1
                   fn2 = b.value
@@ -298,6 +308,7 @@ in JS
             js_thenable_job(a, b, c)
       rescue e
         JS_CUR_ACT[0] = top
+        raise e if e.is_a?(JS:TimeoutError)
         if cur_kind == 4
           out_p = jit_arr_slots_ptr(wvalue_bits(JS_PROM_DRAIN_OUT) ## i64)
           ct = wvalue_from_bits(jb_ld_i64(out_p))

@@ -104,7 +104,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     @inlined_fns = {}     # fn JaBinding -> [helper_jf, param_vslots, ret_exprs]
     @proven_bounded_i32 = {} # slot -> proven strict upper bound (0 <= slot < ub) via dominating range guard!
     @vs_fn_sig = nil         # [param_specs, ret_ci] for unboxed value-struct ABI (`jit_vs_fp`)!
-    @forof_slots = {}        # for_of JsNode -> [iterable vslot, iterator-record vslot (nil: array fast mode), index vslot]
+    @forof_slots = {}        # for_of JsNode -> [iterable vslot, iterator-record vslot, dense array index or -1]
     @max_try_depth = 0       # deepest nesting of compiled `try` exception frames
     @try_written = {}        # slot -> true: assigned inside a try body (kept in memory: _setjmp restores registers)
 
@@ -1699,7 +1699,7 @@ JIT_NO_PARAM_SPEC = {}
   rw :info, :jf, :writes, :non_member_reads, :non_call_reads, :member_keys, :sra_field_writes, :depth, :cond_depth, :nonneg_slots
   rw :no_ta, :ta_bad
 
-  -> new(@jf, is_osr, loop_node)
+  -> new(@jf, is_osr, loop_node, @conservative = false)
     @info = JS:JitInfo.new(@jf, is_osr, loop_node)
     @writes = Array.new(@jf.nlocals, nil)
     @non_member_reads = Array.new(@jf.nlocals, false)
@@ -1903,7 +1903,7 @@ JIT_NO_PARAM_SPEC = {}
       @depth = 1
       if s.kind == :for
         scan_expr(s.b, false, false)
-        scan_expr(s.c, false, false)
+        scan_expr(s.c, false, false, !@conservative)
         scan_stmt(s.d)
       else
         scan_expr(s.a, false, false)
@@ -2038,7 +2038,7 @@ JIT_NO_PARAM_SPEC = {}
       @depth += 1
       @cond_depth += 1
       scan_expr(s.b, false, false)
-      scan_expr(s.c, false, false)
+      scan_expr(s.c, false, false, !@conservative)
       scan_stmt(s.d)
       @cond_depth -= 1
       @depth -= 1
@@ -2073,6 +2073,7 @@ JIT_NO_PARAM_SPEC = {}
       scan_expr(s.b, false, false)
       fo = [@info.alloc_vslot(JT_ANY), @info.alloc_vslot(JT_ANY), @info.alloc_vslot(JT_I32)]
       @info.hot_counts[fo[0]] = 30
+      @info.hot_counts[fo[1]] = 30
       @info.hot_counts[fo[2]] = 30
       @info.forof_slots[s] = fo
       grow_slot_arrays()
@@ -2124,7 +2125,7 @@ JIT_NO_PARAM_SPEC = {}
 
   # mem_base: true if this ident is directly the receiver of a non-computed .prop access
   # call_callee: true if this ident is directly the callee of f(...)
-  -> scan_expr(e, mem_base, call_callee)
+  -> scan_expr(e, mem_base, call_callee, for_step = false)
     return nil if e == nil
     k = e.kind
     if k == :ident
@@ -2158,7 +2159,7 @@ JIT_NO_PARAM_SPEC = {}
     elsif k == :update
       li = local_idx(e.a)
       if li >= 0
-        @writes[li].push([:update, e])
+        @writes[li].push([:update, e, for_step])
         @info.written_in_loop[li] = true if @depth > 0
         @info.hot_counts[li] = @info.hot_counts[li] + (@depth > 0 ? 10 : 1)
         @non_member_reads[li] = true
@@ -2476,7 +2477,9 @@ JIT_NO_PARAM_SPEC = {}
                   @info.sra_clos[i] = JS:JitSraClos.new(i, fb, fv, inner, cslots, rhs.list.size)
                   @info.types[i] = JT_SRA_CLOS
         # Candidate C: Non-escaping RegExp exec match variable `while ((m = re.exec(text)) !== null) n += m[2].length;`
-        if @info.types[i] == JT_ANY && (!@info.is_osr || @info.written_in_loop[i] == true)
+        # The capture-only emitter can refuse an input. On a retry use
+        # an ordinary JS match so the surrounding loop can still compile.
+        if !@conservative && @info.types[i] == JT_ANY && (!@info.is_osr || @info.written_in_loop[i] == true)
           ok_rx = true
           has_exec = false
           j = 0
@@ -3550,7 +3553,10 @@ JIT_NO_PARAM_SPEC = {}
             elsif wk == :for_in || wk == :closure
               wt = JT_ANY
             elsif wk == :update
-              wt = ty == JT_U32 ? JT_F64 : ty
+              # A general ++/-- can leave int32 even when its input was x|0.
+              # Keep counted for steps eligible for the bounded integer emitter.
+              # If that fails, analyze again with wide steps.
+              wt = ws[j][2] && ty == JT_I32 ? JT_I32 : JT_F64
             elsif wk == :compound
               op = wn.str
               if op == "|=" || op == "&=" || op == "^=" || op == "<<=" || op == ">>="

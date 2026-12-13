@@ -305,7 +305,12 @@ JS_NULL_ROOTS = {}
   if h == nil
     h = {}
     JS_ROOTS[pb] = h
-    JS_ROOT_KEEP.push(proto)
+    # Prototypes allocated outside the JS heap (including the intrinsics)
+    # never enter the sweep. Release their root shapes with the realm.
+    if (JS_GC_BOOT[0] || !JS_GC_ON[0]) && JS_REALM[0] != nil
+      JS_REALM[0].static_proto_keys.push(pb)
+    else
+      JS_ROOT_KEEP.push(proto)
     js_mark_proto(proto)
   h
 

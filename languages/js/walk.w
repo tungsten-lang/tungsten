@@ -63,12 +63,9 @@ WK_RETURN = 3
     @pos = 0
     @caller = nil
     l = @locals
-    # (a released activation's locals are all nil: they only grow, never shrink, here)
-    if n == 0
-      wk_clear_locals(l)
-    else
-      while l.size < n
-        l.push(nil)
+    # A released activation's locals are already clear.
+    while l.size < n
+      l.push(nil)
     self
 
   # A call's arguments and caller (wk_vm_invoke), with the environment it enters on.
@@ -96,6 +93,13 @@ WK_POOL = []
 -> wk_release(act)
   act = act ## WkAct
   if WK_POOL.size < 256
+    # Read the final register count: the VM can compile on this call.
+    # A walker frame may also have received an OSR result at nlocals.
+    f = act.f ## JaFunc
+    vc = f.vm
+    used = vc != nil && vc != false ? vc.nregs : f.nlocals + 1
+    l = act.locals
+    wk_clear_locals(l, used < l.size ? used : l.size)
     act.reset(nil, nil, nil, nil, 0)
     WK_POOL.push(act)
   nil
@@ -873,8 +877,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_bind_array(p, v, act, decl)
   wk_throw_nullish(v, act, p) if js_nullish?(v)
-  return wk_bind_array_dense(p, v, act, decl) if js_array?(v) && (jsr_aflags(wvalue_bits(v) ## i64) & 15) == JS_AF_ARRAY && wk_array_iter_plain?(v)
-  rec = js_get_iterator(v)
+  rec = js_loop_iterator(v)
   begin
     i = 0
     while i < p.list.size
@@ -922,69 +925,6 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     js_iter_close_quiet(rec)
     raise ex
   js_iter_close(rec) if !rec.done
-  nil
-
-# Iterating array a is the built-in ArrayIterator and closing one does nothing (no return
-# method on its prototype chain): destructuring may read the elements in place.
--> wk_array_iter_plain?(a)
-  return false if !js_array_iter_pristine?(a)
-  aip = js_realm().intrinsics["%ArrayIteratorPrototype%"]
-  aip == nil || !jhas_property?(aip, "return")
-
-# wk_bind_array for such an array: each step reads the next element (a hole: undefined)
-# while the index is below the current length; once past it the iteration is done.
--> wk_bind_array_dense(p, v, act, decl)
-  p = p ## JsNode
-  ai = 0
-  done = false
-  i = 0
-  while i < p.list.size
-    e = p.list[i]
-    t = e == nil ? nil : (e.kind == :rest || e.kind == :assign_pattern ? e.a : e)
-    mem = !decl && t != nil && t.kind == :member
-    sup_mem = mem && t.a.kind == :super
-    mo = nil
-    mk = nil
-    sthis = nil
-    if sup_mem
-      sthis = wk_this_for(t.a, act)
-      mk = t.has?(F_COMPUTED) ? js_to_property_key(wk_ev(t.b, act)) : t.b.str
-      fo = wk_special(t.a, act, :fo)
-      mo = jget_prototype_of(fo.home)
-    elsif mem
-      mo = wk_ev(t.a, act)
-      mk = t.b.kind == :private_name ? wk_read_ref(t.b.x, act) : (t.has?(F_COMPUTED) ? wk_ev(t.b, act) : t.b.str)
-    x = nil
-    if e != nil && e.kind == :rest
-      rest = []
-      while !done
-        if ai < v.size
-          y = v[ai]
-          ai += 1
-          rest.push(wk_same?(y, JS_HOLE) ? nil : y)
-        else
-          done = true
-      x = js_mark_array(rest)
-    elsif !done && ai < v.size
-      x = v[ai]
-      ai += 1
-      x = nil if wk_same?(x, JS_HOLE)
-    else
-      done = true
-    if sup_mem
-      x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
-      js_throw_type("null is not an object") if mo == JS_NULL
-      ok = jset(mo, mk, x, js_enc_recv(sthis))
-      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
-    elsif mem
-      x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
-      if t.b.kind == :private_name
-        js_priv_set(mo, mk, x)
-      else
-        js_setv(mo, mk, x, act.f.strict)
-    elsif e != nil
-      wk_bind(e.kind == :rest ? e.a : e, x, act, decl)
-    i += 1
   nil
 
 -> wk_bind_object(p, v, act, decl)
@@ -1685,16 +1625,16 @@ WK_REF_FE = 0 - (1 << 45)
   s = s ## JsNode
   act = act ## WkAct
   ofp = s.osr_fp
-  if ofp > 0 && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
+  if ofp > 0 && labels == nil && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
     rc = jit_run_osr_fp(ofp, act)
     return nil if rc == 0 || rc == 2
   it = 0
   thr = ofp > 0 ? 0 : (wk_loop_heavy?(s.b) ? 2 : WK_JIT_OSR_THRESH)
   while true
-    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
+    js_check_deadline()
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
-    if ofp >= 0 && it == thr && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
+    if ofp >= 0 && it == thr && labels == nil && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
       rc = jit_try_osr(s, act)
       ofp = s.osr_fp
       break if rc == 0
@@ -1711,7 +1651,7 @@ WK_REF_FE = 0 - (1 << 45)
   s = s ## JsNode
   act = act ## WkAct
   while true
-    js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
+    js_check_deadline()
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
     wk_ex(s.a, act)
@@ -1740,7 +1680,7 @@ WK_REF_FE = 0 - (1 << 45)
         wk_ev(s.a, act)
     act.env = js_env_copy(act.env) if per
     ofp = s.osr_fp
-    if ofp > 0 && !has_disp && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
+    if ofp > 0 && !has_disp && !per && labels == nil && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
       rc = jit_run_osr_fp(ofp, act)
       if rc == 0 || rc == 2
         act.env = saved
@@ -1748,10 +1688,10 @@ WK_REF_FE = 0 - (1 << 45)
     it = 0
     thr = ofp > 0 ? 0 : (wk_loop_heavy?(s.d) ? 2 : WK_JIT_OSR_THRESH)
     while true
-      js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0 || js_interrupt_pending?()
+      js_check_deadline()
       js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
-      if ofp >= 0 && !has_disp && it == thr && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
+      if ofp >= 0 && !has_disp && it == thr && !per && labels == nil && !js_host_polling?() && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
         rc = jit_try_osr(s, act)
         ofp = s.osr_fp
         break if rc == 0
@@ -1808,6 +1748,8 @@ WK_REF_FE = 0 - (1 << 45)
   sh0 = obj.is_a?(JS:Object) && !obj.shape.dict ? obj.shape : nil
   i = 0
   while i < ks.size
+    js_check_deadline()
+    js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     k = ks[i]
     i += 1
     # a key deleted before it is reached is not visited (skip lookup if shape is unchanged!)
@@ -1850,26 +1792,6 @@ WK_REF_FE = 0 - (1 << 45)
   act = act ## WkAct
   fs = s.x
   is_using = s.a.kind == :var_decl && s.a.str == "using"
-  # Fast zero-allocation dense Array for..of (avoids ArrayIterator + {value,done} allocations per element!)
-  if !is_using && iter_obj.is_a?(Array) && (jsr_aflags(wvalue_bits(iter_obj) ## i64) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(iter_obj)
-    begin
-      ai = 0
-      while ai < iter_obj.size
-        v = iter_obj[ai]
-        v = nil if v == JS_HOLE
-        ai += 1
-        if fs.is_a?(JaScope)
-          act.env = saved
-          wk_scope_enter(fs, act)
-        wk_for_head(s, v, act)
-        wk_ex(s.d, act)
-        r = wk_loop_signal(act, labels)
-        break if r != 0 && r != WK_CONTINUE
-    rescue ex
-      act.env = saved
-      raise ex
-    act.env = saved
-    return nil
   if js_nullish?(iter_obj)
     # JSC quotes the head from the binding (or the declaration, for a pattern) to the iterable
     d = s.a.kind == :var_decl && s.a.list.size == 1 ? s.a.list[0].a : nil
@@ -1878,9 +1800,11 @@ WK_REF_FE = 0 - (1 << 45)
     t = act.f.analysis.src.slice(p0, s.b.fin - p0) if t != nil && p0 < s.b.pos
     m = (iter_obj == nil ? "undefined" : "null") + " is not an object"
     js_throw_type(t == nil ? m : m + " (evaluating '" + t + "')")
-  rec = js_get_iterator(iter_obj)
+  rec = js_loop_iterator(iter_obj)
   begin
     while true
+      js_check_deadline()
+      js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       v = js_iter_step(rec)
       break if v == JS_ITER_DONE
       if fs.is_a?(JaScope)
@@ -1971,6 +1895,10 @@ WK_REF_FE = 0 - (1 << 45)
     raise ex if ex.is_a?(JS:TimeoutError)
     JS_CUR_ACT[0] = act
     act.env = saved
+    # A throw during IteratorClose or disposal supersedes the previous
+    # completion. The catch block starts with ordinary control flow.
+    act.sig = 0
+    act.label = nil
     act.rv = nil
     cs = s.x
     cs = nil if !cs.is_a?(JaScope)

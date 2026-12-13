@@ -70,13 +70,15 @@ fn js_store_i64_volatile(p, v) (i64 i64) i64
   JS_INTERRUPT_PTR[0] = jit_i64_ptr(JS_INTERRUPT) if JS_INTERRUPT_PTR[0] == 0
   js_load_i64_volatile(JS_INTERRUPT_PTR[0]) != 0
 
--> js_check_deadline
+# A VM back-edge can account for a whole batch. Check when it crosses a
+# boundary, even if earlier calls left the counter between boundaries.
+-> js_check_deadline(ticks = 1)
   js_interrupt_raise() if js_interrupt_pending?()
   dl = JS_DEADLINE_SEC[0]
   return nil if dl <= ~0.0
-  t = JS_DEADLINE_TICKS[0] + 1
+  t = JS_DEADLINE_TICKS[0] + ticks
   JS_DEADLINE_TICKS[0] = t
-  return nil if (t & 255) != 0
+  return nil if (t & 255) >= ticks
   if clock() > dl
     ccall("w_eputs", "\[js deadline] stack:\n" + js_stack_lines()) if JS_THROW_LOG[0]
     raise JS:TimeoutError.new("Script execution timed out")
@@ -106,12 +108,16 @@ JS_UI_PUMP_HOOK = [nil]
 JS_UI_PUMP_TICKS = i64[1]
 JS_UI_PUMP_NEXT_MS = i64[1]
 
--> js_ui_pump_maybe
+# A native loop or job drain without host callbacks must yield to tier 0.
+-> js_host_polling?
+  JS_DEADLINE_SEC[0] > ~0.0 || JS_UI_PUMP_HOOK[0] != nil
+
+-> js_ui_pump_maybe(ticks = 1)
   cb = JS_UI_PUMP_HOOK[0]
   return nil if cb == nil
-  t = JS_UI_PUMP_TICKS[0] + 1
+  t = JS_UI_PUMP_TICKS[0] + ticks
   JS_UI_PUMP_TICKS[0] = t
-  return nil if (t & 2047) != 0
+  return nil if (t & 2047) >= ticks
   now = (ccall_nobox("__w_clock_ns_raw") ## i64) / 1000000
   if now >= JS_UI_PUMP_NEXT_MS[0]
     JS_UI_PUMP_NEXT_MS[0] = now + 15

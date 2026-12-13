@@ -177,7 +177,7 @@ RT_K_SP_BASE        = 155 # Entry native sp base for Tier-0 + JIT stack-overflow
 RT_K_SP_FLOOR       = 156 # Native sp floor guard (4 MB below entry sp) for Tier-0 walker
 RT_K_INTR_PTR       = 158 # Raw ptr to JS_INTERRUPT i64[1] (nonzero: stop running script; 157 is the stack size limit)
 RT_INTERRUPT        = 159 # () -> never (raises JS:TimeoutError)
-RT_FOROF_OPEN       = 180 # (iterable, sfx) -> undefined (plain array, built-in iteration) or its IterRecord
+RT_FOROF_OPEN       = 180 # (iterable, sfx) -> IterRecord
 RT_FOROF_STEP       = 181 # (rec) -> next value or JS_ITER_DONE
 RT_FOROF_CLOSE      = 182 # (rec) -> undefined (IteratorClose for break / return)
 RT_FOROF_AT         = 183 # (arr, i) -> element i ([[Get]]) or JS_ITER_DONE past the end
@@ -833,7 +833,12 @@ JIT_PRISTINE_AT = [-1, nil]
   return true if plain && JS_EPOCH[0] == JIT_PRISTINE_AT[0] && r == JIT_PRISTINE_AT[1] && js_array_proto(a) == r.array_proto
   return false if !js_array_iter_pristine?(a)
   aip = r.intrinsics["%ArrayIteratorPrototype%"]
-  return false if aip != nil && jhas_property?(aip, "return")
+  if aip != nil
+    # A user-supplied prototype could trap a HasProperty check at compile
+    # time. Only inspect the unmodified chain of ordinary prototypes.
+    ip = r.intrinsics["%IteratorPrototype%"]
+    return false if aip.proto != ip || ip == nil || ip.proto != r.object_proto
+    return false if jhas_property?(aip, "return")
   if plain && js_array_proto(a) == r.array_proto
     JIT_PRISTINE_AT[0] = JS_EPOCH[0]
     JIT_PRISTINE_AT[1] = r
@@ -841,9 +846,8 @@ JIT_PRISTINE_AT = [-1, nil]
 
 # (sfx: the " (evaluating '...')" tier 0 quotes for a nullish iterable; undefined: none)
 -> jit_forof_open(v, sfx)
-  return nil if js_array?(v) && jit_forof_pristine?(v)
   js_throw_type((v == nil ? "undefined" : "null") + " is not an object" + js_to_string(sfx)) if sfx != nil && js_nullish?(v)
-  rec = js_get_iterator(v)
+  rec = js_loop_iterator(v)
   JIT_FOROF_OPEN.push(rec)
   rec
 

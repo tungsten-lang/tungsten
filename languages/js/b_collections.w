@@ -1065,15 +1065,13 @@ JS_NAN_KEY = JS:NanKey.new
   adder = m.get(adder_name, m)
   js_throw_type("'" + adder_name + "' is not a function") if !js_callable?(adder)
   native_add = adder == r.intrinsic("%" + cls + "_" + adder_name + "%")
+  rec = nil
   if js_array?(it) && js_array_iter_pristine?(it)
-    i = 0
-    while i < js_arr_len(it)
-      js_coll_add_item(m, adder, native_add, js_arr_elem(it, i), pairs, cls)
-      i += 1
-    return m
-  im = js_get_value(it, SYM_ITERATOR)
-  js_throw_type("Type error") if !js_callable?(im)   # JSC's Map/Set constructors say no more
-  rec = js_get_iterator_with(it, im)
+    rec = JS:IterRecord.new(it, nil, 0)
+  else
+    im = js_get_value(it, SYM_ITERATOR)
+    js_throw_type("Type error") if !js_callable?(im)   # JSC's Map/Set constructors say no more
+    rec = js_get_iterator_with(it, im)
   begin
     while true
       e = js_iter_step(rec)

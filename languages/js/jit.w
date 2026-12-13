@@ -37,13 +37,6 @@ JIT_CODE_KEEP = []
 JIT_OSR_CACHE = {}   # loop JsNode 47-bit ptr key -> osr_fp or false
 JIT_ENABLED = [Env.get("BLADE_JS_JIT", "1") != "0"]
 JIT_DEBUG = [Env.get("BLADE_JS_JIT_DEBUG", "") == "1"]
-# BLADE_JS_JIT_STRICT=1: never install code that can take a mid-body deopt. There is no real
-# deoptimization yet — in a function it returns undefined (`x++` past 2^31, re.exec on a subject
-# the fast path refuses), in a loop it replays the part of the iteration already run — so with
-# this on such code stays in tier 0: correct, and up to ~1000x slower (test/jsbench float_math,
-# objects, regexp). Off by default until deopt can resume at the faulting statement; use it to
-# tell an engine bug from a page bug, and for differential testing against BLADE_JS_JIT=0.
-JIT_STRICT_DEOPT = [Env.get("BLADE_JS_JIT_STRICT", "") == "1"]
 JIT_BIGINT_PROTO = JS:BigIntValue.new(0)
 
 # Thresholds
@@ -79,7 +72,10 @@ OSR_RETURN = 2
   rw :inline_ret_mode, :const_loop_bounds, :in_cs_promo, :const_i_vals, :scoped_ta_ub, :guarded_ub_locals, :vs_entry_off, :in_vs_entry, :l_vs_entry_lbl
   rw :mono_inline_depth, :inline_this_sh, :inlining_jfs, :this_mono_sh, :hoisted_garrs, :this_prop_shapes, :epoch_verified_now, :l_fast_entry, :for_in_ctx, :hoisted_gobj_shapes, :in_cold_stub
 
+  ro :retry_steps
+
   -> new(@info)
+    @retry_steps = false
     @a = JS:A64.new(512)
     @jf = @info.jf
     @is_osr = @info.is_osr
@@ -211,14 +207,14 @@ OSR_RETURN = 2
       @hoisted_arr_regs[li][1] = @free_gprs.pop if @free_gprs.size > 0 && @hoisted_arr_regs[li][1] == nil
     @ta_info_slot = sp
     sp += 32
-    @try_cnt_off = -1
     @try_mark_base = -1
     if @info.max_try_depth > 0
-      @try_cnt_off = sp
-      @try_mark_base = sp + 8
-      sp += 8 + @info.max_try_depth * 8
+      @try_mark_base = sp
+      sp += @info.max_try_depth * 8
     @tmp_base = sp
     @info.frame_size = ((sp + 512 + 15) / 16) * 16
+    # Only entry guards can restart a function/iteration without replaying
+    # side effects. Reject mid-body exits after emitting all cold stubs.
     @l_deopt = @a.new_label
     @l_ret = @a.new_label
 
@@ -1583,7 +1579,6 @@ OSR_RETURN = 2
     # A non-simple parameter list (defaults, patterns, rest) runs code: bind it only now, after
     # every entry guard that can still send the call to tier 0.
     gen_nonsimple_params(l_fn_slow) if jit_generic_params?(@jf)
-    @a.str_x(R_XZR, R_SP, @try_cnt_off) if @try_cnt_off >= 0
     # Body
     n = @jf.node
     if @jf.arrow && n.has?(F_EXPR_BODY)
@@ -1608,14 +1603,11 @@ OSR_RETURN = 2
     @a.bind(l_fn_slow)
     @a.movz_x(R_X0, 6)     # JSR_SLOW -> cleanly delegate to wk_call_tier0 (zero mutations happened!)
     emit_epilogue()
-    @a.bind(@l_deopt)
-    emit_try_cleanup()
-    @a.movz_x(R_X0, 0)
-    emit_epilogue()
+    finalize_body()
+
+  -> finalize_body
     emit_cold_stubs()
-    # A function body cannot resume in tier 0 from the middle: @l_deopt here returns undefined
-    # (`x++` past 2^31, re.exec on a subject the fast path refuses). See JIT_STRICT_DEOPT.
-    return 0 if JIT_STRICT_DEOPT[0] && @a.fix_lbl.include?(@l_deopt)
+    return 0 if @a.fix_lbl.include?(@l_deopt)
     @a.finalize
 
   # ---- Compile Fast Self-Recursive Numeric Function (e.g. fib(n)) ----
@@ -1961,7 +1953,6 @@ OSR_RETURN = 2
         fci += 1
 
     # Emit the OSR loop body (test -> body -> update -> repeat)
-    @a.str_x(R_XZR, R_SP, @try_cnt_off) if @try_cnt_off >= 0
     s = @info.loop_node
     @in_loop_depth = 1
     if s.kind == :for
@@ -1983,23 +1974,11 @@ OSR_RETURN = 2
     @a.movz_x(R_X0, OSR_RETURN)
     emit_epilogue()
 
-    # Mid-loop deopt: write back current locals and return OSR_DEOPT (1)
-    @a.bind(@l_deopt)
-    emit_try_cleanup()
-    emit_osr_writeback()
-    @a.movz_x(R_X0, OSR_DEOPT)
-    emit_epilogue()
-
     # Entry guard deopt (nothing mutated yet): return OSR_DEOPT (1) immediately
     @a.bind(l_entry_deopt)
     @a.movz_x(R_X0, OSR_DEOPT)
     emit_epilogue()
-    emit_cold_stubs()
-
-    # A mid-iteration deopt resumes tier 0 at the loop test, running the part of the iteration
-    # already done a second time (and after committing the wrapped value). See JIT_STRICT_DEOPT.
-    return 0 if JIT_STRICT_DEOPT[0] && @a.fix_lbl.include?(@l_deopt)
-    @a.finalize
+    finalize_body()
 
   # ---- Statements ----
 
@@ -3935,6 +3914,12 @@ OSR_RETURN = 2
     nil
 
   -> stmt_writes_local?(n, target_li)
+    if n.is_a?(Array)
+      i = 0
+      while i < n.size
+        return true if stmt_writes_local?(n[i], target_li)
+        i += 1
+      return false
     return false if !n.is_a?(JsNode)
     k = n.kind
     return true if k == :for_of && pattern_binds_local?(n.a.kind == :var_decl ? n.a.list[0].a : n.a, target_li)
@@ -3953,12 +3938,7 @@ OSR_RETURN = 2
         i += 1
       return false
     return true if stmt_writes_local?(n.a, target_li) || stmt_writes_local?(n.b, target_li) || stmt_writes_local?(n.c, target_li) || stmt_writes_local?(n.d, target_li)
-    if n.list.is_a?(Array)
-      i = 0
-      while i < n.list.size
-        return true if stmt_writes_local?(n.list[i], target_li)
-        i += 1
-    false
+    stmt_writes_local?(n.list, target_li)
 
   -> stmts_pure_num_obj_fn?(stmts)
     return false if stmts == nil
@@ -4013,7 +3993,7 @@ OSR_RETURN = 2
     return false if !n.is_a?(JsNode)
     k = n.kind
     return false if k == :fn_decl || k == :fn_expr || k == :arrow
-    return true if k == :for || k == :while || k == :do_while
+    return true if k == :for || k == :while || k == :do_while || k == :for_of
     return true if stmts_has_reg_loop?(n.a) || stmts_has_reg_loop?(n.b) || stmts_has_reg_loop?(n.c) || stmts_has_reg_loop?(n.d)
     stmts_has_reg_loop?(n.list)
 
@@ -7692,12 +7672,26 @@ OSR_RETURN = 2
     @epoch_verified_now = false
     nil
 
-  # `for (x of iterable)`. A plain JS array whose iteration is still the built-in one (checked
-  # once on entry: inline while no prototype has changed since compile time, else RT_FOROF_OPEN)
-  # is walked by index like %ArrayIteratorPrototype%.next does: the length is re-read every
-  # step, a dense array's element is loaded directly, anything else goes through [[Get]]
-  # (RT_FOROF_AT). Any other iterable runs the protocol (RT_FOROF_STEP); its iterator is closed
-  # on `break` and `return` (and, through jit_forof_unwind, when an exception leaves the code).
+  # Only omit the iterator record while nothing between steps can run JS.
+  # The input is in X0. A change to the iterator protocol takes the slow path.
+  -> emit_dense_iter_guard(l_rt_open)
+    return false if JS_MULTI_REALM[0] || !jit_forof_pristine?([])
+    @a.lsr_xi(R_X9, R_X0, 48)
+    @a.movz_x(R_X10, 0xFFF4)           # WArray tag
+    @a.cmp_r(R_X9, R_X10)
+    @a.b_cond(CC_NE, l_rt_open)
+    @a.and_x_ptr47(R_X9, R_X0)
+    @a.ldrb(R_X10, R_X9, 2)
+    @a.and_w_lowmask(R_X10, R_X10, 4)
+    @a.cmp_wi(R_X10, JS_AF_ARRAY)      # dense, no own properties or holes
+    @a.b_cond(CC_NE, l_rt_open)
+    @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+    @a.ldr_x(R_X10, R_X9, 0)
+    @a.mov_imm64(R_X11, JS_EPOCH[0])
+    @a.cmp_r(R_X10, R_X11)
+    @a.b_cond(CC_NE, l_rt_open)
+    true
+
   # What tier 0 (wk_for_of) appends to "null is not an object" for `for (x of v)`: the head
   # from the binding to the iterable, when the source is known.
   -> forof_nullish_suffix(s)
@@ -7710,52 +7704,185 @@ OSR_RETURN = 2
     p0 = b.pos if p0 < 0 || p0 >= b.pos
     " (evaluating '" + src.slice(p0, b.fin - p0) + "')"
 
+  # Only arithmetic on numeric locals can run with the array storage
+  # hoisted. No calls, property reads, captured bindings or implicit coercion
+  # of an object. The loop binding itself is guarded before each use.
+  -> dense_numeric_expr?(e, head, used)
+    k = e.kind
+    return true if k == :num
+    if k == :ident
+      li = local_idx(e)
+      if li == head
+        used[0] = true
+        return true
+      return false if li < 0 || e.x.binding.slot >= 0
+      ty = @info.types[li]
+      return ty == JT_I32 || ty == JT_U32 || ty == JT_F64
+    return false if k != :binary
+    op = e.str
+    return false if op != "+" && op != "-" && op != "*" && op != "/" && op != "|" && op != "&" && op != "^" && op != "<<" && op != ">>" && op != ">>>"
+    dense_numeric_expr?(e.a, head, used) && dense_numeric_expr?(e.b, head, used)
+
+  # A unit step from an integral int32 stays exact in a double for any
+  # array length. Fractional or very large starts must round at every step.
+  -> emit_dense_count(step, counter, len, l_open)
+    load_slot_f64(R_D0, counter)
+    @a.fcvtzs_w_d(R_X9, R_D0)
+    @a.scvtf_d_w(R_D1, R_X9)
+    @a.fcmp_d(R_D0, R_D1)
+    @a.b_cond(CC_NE, l_open)
+    @a.ucvtf_d_w(R_D1, len)
+    if step.str == "++" || step.str == "+="
+      @a.fadd_d(R_D0, R_D0, R_D1)
+    else
+      @a.fsub_d(R_D0, R_D0, R_D1)
+    store_slot_f64(counter, R_D0)
+
+  # A plain sum can turn into string concatenation at any step. Guard
+  # both the accumulator and the next value before performing the add.
+  -> dense_sum?(e, li, head)
+    return false if e.kind != :assign || @info.types[li] != JT_ANY
+    return local_idx(e.b) == head if e.str == "+="
+    return false if e.str != "=" || e.b.kind != :binary || e.b.str != "+"
+    local_idx(e.b.a) == li && local_idx(e.b.b) == head
+
+  # Only a lexical, uncaptured binding can be omitted at loop exit.
+  # A guard failure resumes ordinary iteration at the same index, before
+  # any of that iteration's local updates (including those before a sum).
+  -> emit_dense_numeric_prefix(s, hd, fo, l_open, l_done)
+    return false if s.a.kind != :var_decl || (s.a.str != "let" && s.a.str != "const") || hd.kind != :ident || @inline_env != nil
+    head = local_idx(hd)
+    return false if head < 0 || hd.x.binding.slot >= 0 || @free_gprs.size == 0
+    slots = @info.reg_gpr[fo[0]]
+    idx = @info.reg_gpr[fo[2]]
+    return false if slots == nil || idx == nil
+    body = s.d.kind == :block ? s.d.list : [s.d]
+    used = [false]
+    sum = -1
+    counter = -1
+    i = 0
+    while i < body.size
+      st = body[i]
+      i += 1
+      return false if st.kind != :expr_stmt
+      e = st.a
+      return false if e.kind != :update && e.kind != :assign
+      li = local_idx(e.a)
+      return false if li < 0 || li == head || e.a.x.binding.slot >= 0
+      ty = @info.types[li]
+      if body.size == 1 && dense_sum?(e, li, head)
+        sum = li
+      elsif e.kind == :update
+        return false if ty != JT_F64
+        counter = li if body.size == 1
+      else
+        return false if ty != JT_I32 && ty != JT_U32 && ty != JT_F64
+        return false if e.str != "=" && e.str != "+=" && e.str != "-=" && e.str != "*=" && e.str != "/="
+        return false if !dense_numeric_expr?(e.b, head, used)
+        if body.size == 1 && ty == JT_F64 && (e.str == "+=" || e.str == "-=") && e.b.kind == :num && e.b.a == ~1.0
+          counter = li
+    return false if counter < 0 && sum < 0 && !used[0]
+    return false if used[0] && @free_gprs.size < 2
+    @a.movz_x(idx, 0)
+    return false if !emit_dense_iter_guard(l_open)
+    len = @free_gprs.pop
+    emit_intr_poll()
+    @a.and_x_ptr47(R_X9, slots)
+    @a.ldr_w(len, R_X9, 8)
+    @a.cbz_w(len, l_done)             # preserve even a negative zero
+    if counter >= 0
+      emit_dense_count(body[0].a, counter, len, l_open)
+      @a.b(l_done)
+    else
+      emit_dense_reduction(body, hd, slots, idx, len, sum, l_open, l_done)
+    @free_gprs.push(len)
+    true
+
+  -> emit_dense_reduction(body, hd, slots, idx, len, sum, l_open, l_done)
+    value = nil
+    if sum >= 0
+      load_slot_any(R_X0, sum)
+      emit_unbox_f64(R_D0, R_X0, l_open)
+    else
+      value = @free_gprs.pop
+      @inline_env = {}
+      @inline_env[hd.x.binding] = [:reg_w, value]
+    push_x(slots)
+    @a.ldrsw(R_X10, R_X9, 4)
+    @a.ldr_x(slots, R_X9, 16)
+    @a.add_r(slots, slots, R_X10, 3)
+    top = @a.new_label
+    sync = @a.new_label
+    @a.bind(top)
+    emit_intr_poll()
+    @a.ldr_x_idx(R_X0, slots, idx)
+    if sum >= 0
+      emit_unbox_f64(R_D1, R_X0, sync)
+      @a.fadd_d(R_D0, R_D0, R_D1)
+    else
+      emit_unbox_exact_i32(value, R_X0, sync)
+      body.each ->(st) gen_expr_void(st.a)
+    @a.add_wi(idx, idx, 1)
+    @a.cmp_w(idx, len)
+    @a.b_cond(CC_LO, top)
+    @a.bind(sync)
+    pop_x(slots)
+    if sum >= 0
+      emit_box_f64(R_X0, R_D0)
+      store_slot_any(sum, R_X0)
+    else
+      @inline_env = nil
+      @free_gprs.push(value)
+    @a.cmp_w(idx, len)
+    @a.b_cond(CC_EQ, l_done)
+    nil
+
   -> gen_for_of(s)
     fo = @info.forof_slots[s]
     a_sl = fo[0]
     r_sl = fo[1]
     i_sl = fo[2]
     done_bits = wvalue_bits(JS_ITER_DONE) ## i64
-    l_rt_open = @a.new_label
-    l_opened = @a.new_label
     l_head = @a.new_label
     l_gen = @a.new_label
-    l_slow_el = @a.new_label
     l_bind = @a.new_label
     l_brk = @a.new_label
     l_done = @a.new_label
     gen_expr_any(s.b)
     store_slot_any(a_sl, R_X0)
-    if jit_forof_pristine?([])
-      ep0 = JS_EPOCH[0]
-      @a.lsr_xi(R_X9, R_X0, 48)
-      @a.movz_x(R_X10, 0xFFF4)           # WArray tag
-      @a.cmp_r(R_X9, R_X10)
-      @a.b_cond(CC_NE, l_rt_open)
-      @a.and_x_ptr47(R_X9, R_X0)
-      @a.ldrb(R_X10, R_X9, 2)            # aflags
-      @a.and_w_lowmask(R_X10, R_X10, 3)
-      @a.tst_x_lowmask(R_X10, 1)
-      @a.b_cond(CC_EQ, l_rt_open)        # not a JS array
-      @a.cmp_wi(R_X10, 4)
-      @a.b_cond(CC_GE, l_rt_open)        # own non-index properties (Symbol.iterator?)
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep0)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_rt_open)        # a prototype changed since compile time
-      @a.movz_x(R_X0, 0)
-      @a.b(l_opened)
-    @a.bind(l_rt_open)
+    hd = s.a.kind == :var_decl ? s.a.list[0].a : s.a
+    probe = JS:IterRecord.new(nil, nil, 13579)
+    off = js_find_ivar_off(wvalue_bits(probe) ## i64, wvalue_bits(13579) ## i64)
+    l_open = @a.new_label
+    prefix = off > 0 && emit_dense_numeric_prefix(s, hd, fo, l_open, l_done)
+    @a.bind(l_open)
     load_slot_any(R_X1, a_sl)
     sfx = forof_nullish_suffix(s)
     jit_keep(sfx)
     @a.mov_imm64(R_X2, wvalue_bits(sfx) ## i64)
     call_rt(RT_FOROF_OPEN)
-    @a.bind(l_opened)
     store_slot_any(r_sl, R_X0)
-    @a.movz_x(R_X11, 0)
-    store_slot_i32(i_sl, R_X11)
+    # Keep the dense index in a local to avoid loading the previous
+    # iteration's store. Custom iterators and strings use -1 throughout.
+    if off > 0
+      if prefix
+        # No user code ran in the prefix. The built-in iterator we just
+        # opened can start at the first unprocessed element.
+        idx = @info.reg_gpr[i_sl]
+        l_resume = @a.new_label
+        @a.cbz_w(idx, l_resume)
+        @a.sub_i(R_X14, R_X0, 4)
+        @a.str_w(idx, R_X14, off)
+        @a.bind(l_resume)
+      load_slot_any(R_X13, a_sl)
+      @a.lsr_xi(R_X9, R_X13, 48)
+      @a.movz_x(R_X10, 0xFFF4)           # WArray tag
+      @a.cmp_r(R_X9, R_X10)
+      @a.sub_i(R_X14, R_X0, 4)
+      @a.ldr_w(R_X11, R_X14, off)
+      @a.mov_imm32(R_X12, -1)
+      @a.csel_w(R_X11, R_X11, R_X12, CC_EQ)
+      store_slot_i32(i_sl, R_X11)
     @exit_stack.push([:forof, r_sl, nil, @loops.size])
     @loops.push(JS:JitLoopCtx.new(l_brk, l_head, nil))
     @in_loop_depth += 1
@@ -7763,27 +7890,32 @@ OSR_RETURN = 2
     @epoch_verified_now = false
     @a.bind(l_head)
     emit_intr_poll()
-    load_slot_any(R_X0, r_sl)
-    @a.cbnz_x(R_X0, l_gen)
-    load_slot_any(R_X13, a_sl)
-    @a.and_x_ptr47(R_X9, R_X13)
-    @a.ldrb(R_X10, R_X9, 2)
-    @a.and_w_lowmask(R_X10, R_X10, 4)
-    @a.cmp_wi(R_X10, 1)
-    @a.b_cond(CC_NE, l_slow_el)          # holes, own properties, sparse: [[Get]]
-    load_slot_i32(R_X11, i_sl)
-    @a.sxtw(R_X11, R_X11)
-    @a.ldrsw(R_X10, R_X9, 8)             # length, every step
-    @a.cmp_r(R_X11, R_X10)
-    @a.b_cond(CC_GE, l_done)
-    @a.ldrsw(R_X12, R_X9, 4)             # start
-    @a.add_r(R_X12, R_X11, R_X12)
-    @a.ldr_x(R_X9, R_X9, 16)             # slots
-    @a.ldr_x_idx(R_X0, R_X9, R_X12)
-    @a.add_wi(R_X11, R_X11, 1)
-    store_slot_i32(i_sl, R_X11)
+    if off > 0
+      load_slot_i32(R_X11, i_sl)
+      @a.cmp_wi(R_X11, 0)
+      @a.b_cond(CC_LT, l_gen)
+      load_slot_any(R_X13, a_sl)
+      @a.and_x_ptr47(R_X9, R_X13)
+      @a.ldrb(R_X10, R_X9, 2)
+      @a.and_w_lowmask(R_X10, R_X10, 4)
+      @a.cmp_wi(R_X10, JS_AF_ARRAY)
+      @a.b_cond(CC_NE, l_gen)            # holes, accessors, sparse
+      @a.ldr_w(R_X10, R_X9, 8)
+      @a.cmp_w(R_X11, R_X10)
+      @a.b_cond(CC_HS, l_gen)            # finish via step to pop the record
+      @a.ldrsw(R_X12, R_X9, 4)
+      @a.add_r(R_X12, R_X11, R_X12)
+      @a.ldr_x(R_X9, R_X9, 16)
+      @a.ldr_x_idx(R_X0, R_X9, R_X12)
+      @a.add_wi(R_X11, R_X11, 1)
+      store_slot_i32(i_sl, R_X11)
+      # An abrupt exit can expose the position through this.next().
+      load_slot_any(R_X14, r_sl)
+      @a.sub_i(R_X14, R_X14, 4)
+      @a.str_w(R_X11, R_X14, off)        # int32 index, preserve the Int48 tag
+    else
+      @a.b(l_gen)
     @a.bind(l_bind)
-    hd = s.a.kind == :var_decl ? s.a.list[0].a : s.a
     if hd.kind != :ident
       h_off = push_x(R_X0)
       gen_bind_pattern(hd, h_off, s.a.kind == :var_decl, s.a.kind == :var_decl && s.a.str != "var")
@@ -7792,23 +7924,12 @@ OSR_RETURN = 2
       emit_write_binding(hd.x.binding, R_X0, s.a.str != "var", hd.x)
     else
       emit_write_binding(hd.x.binding, R_X0, false, hd.x)
-    cb_el = ->()
-      @a.bind(l_slow_el)
-      load_slot_any(R_X1, a_sl)
-      load_slot_i32(R_X11, i_sl)
-      emit_box_i32(R_X2, R_X11)
-      call_rt(RT_FOROF_AT)
-      @a.mov_imm64(R_X9, done_bits)
-      @a.cmp_r(R_X0, R_X9)
-      @a.b_cond(CC_EQ, l_done)
-      load_slot_i32(R_X11, i_sl)
-      @a.add_wi(R_X11, R_X11, 1)
-      store_slot_i32(i_sl, R_X11)
-      @a.b(l_bind)
-    add_cold_stub(cb_el)
     cb_gen = ->()
       @a.bind(l_gen)
-      @a.mov_r(R_X1, R_X0)
+      # Once an array ceases to be dense, the record owns the index.
+      @a.mov_imm32(R_X11, -1)
+      store_slot_i32(i_sl, R_X11)
+      load_slot_any(R_X1, r_sl)
       call_rt(RT_FOROF_STEP)
       @a.mov_imm64(R_X9, done_bits)
       @a.cmp_r(R_X0, R_X9)
@@ -7819,7 +7940,6 @@ OSR_RETURN = 2
     @a.b(l_head)
     @a.bind(l_brk)
     load_slot_any(R_X1, r_sl)
-    @a.cbz_x(R_X1, l_done)
     call_rt(RT_FOROF_CLOSE)
     @a.bind(l_done)
     @exit_stack.pop
@@ -7837,11 +7957,8 @@ OSR_RETURN = 2
     while j >= down_to
       ex = @exit_stack[j]
       if ex[0] == :forof
-        l_nc = @a.new_label
         load_slot_any(R_X1, ex[1])
-        @a.cbz_x(R_X1, l_nc)
         call_rt(RT_FOROF_CLOSE)
-        @a.bind(l_nc)
       else
         emit_try_leave()
         if ex[1] != nil
@@ -7880,32 +7997,9 @@ OSR_RETURN = 2
     emit_blr_x16()
     nil
 
-  -> emit_try_count(delta)
-    @a.ldr_x(R_X9, R_SP, @try_cnt_off)
-    if delta > 0
-      @a.add_i(R_X9, R_X9, delta)
-    else
-      @a.sub_i(R_X9, R_X9, 0 - delta)
-    @a.str_x(R_X9, R_SP, @try_cnt_off)
-    nil
-
   # Leave a try normally (or by return / break): pop its exception frame.
   -> emit_try_leave
     emit_c_call(JIT_EXC_FNS[1])
-    emit_try_count(-1)
-    nil
-
-  # On a deopt exit: pop the exception frames this activation still has.
-  -> emit_try_cleanup
-    return nil if @try_cnt_off < 0
-    l_top = @a.new_label
-    l_done = @a.new_label
-    @a.bind(l_top)
-    @a.ldr_x(R_X9, R_SP, @try_cnt_off)
-    @a.cbz_x(R_X9, l_done)
-    emit_try_leave()
-    @a.b(l_top)
-    @a.bind(l_done)
     nil
 
   # `try` (§14.15) like a Tungsten `begin`: an exception frame (w_exception_push + _setjmp)
@@ -7924,7 +8018,6 @@ OSR_RETURN = 2
     emit_c_call(JIT_EXC_FNS[0])          # x0 = the new frame (its jmp_buf first)
     emit_c_call(JIT_EXC_FNS[2])          # _setjmp: 0 now, 1 when an exception lands here
     @a.cbnz_w(R_X0, l_exc)
-    emit_try_count(1)
     @try_level += 1
     @exit_stack.push([:try, fin ? s.d : nil, nil, @loops.size])
     if fin && s.c != nil
@@ -8156,30 +8249,15 @@ OSR_RETURN = 2
     nil
 
   # `[a, , b = d, ...rest]`: the iterator protocol, or (a plain array with the built-in
-  # iteration, as in gen_for_of) reading elements by index; the iterator is closed at the end
+  # iteration) reading elements by index; the iterator is closed at the end
   # unless it is done (and, through jit_forof_unwind, when an exception leaves the code).
   -> gen_bind_array_pattern(p, v_off, decl, init)
     l_rt_open = @a.new_label
     l_opened = @a.new_label
     @a.ldr_x(R_X0, R_SP, v_off)
-    if jit_forof_pristine?([])
-      ep0 = JS_EPOCH[0]
-      @a.lsr_xi(R_X9, R_X0, 48)
-      @a.movz_x(R_X10, 0xFFF4)
-      @a.cmp_r(R_X9, R_X10)
-      @a.b_cond(CC_NE, l_rt_open)
-      @a.and_x_ptr47(R_X9, R_X0)
-      @a.ldrb(R_X10, R_X9, 2)
-      @a.and_w_lowmask(R_X10, R_X10, 3)
-      @a.tst_x_lowmask(R_X10, 1)
-      @a.b_cond(CC_EQ, l_rt_open)
-      @a.cmp_wi(R_X10, 4)
-      @a.b_cond(CC_GE, l_rt_open)
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep0)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_rt_open)
+    simple = true
+    p.list.each ->(e) simple = false if e != nil && (e.kind != :ident || local_idx(e) < 0)
+    if simple && emit_dense_iter_guard(l_rt_open)
       @a.movz_x(R_X0, 0)
       @a.b(l_opened)
     @a.bind(l_rt_open)
@@ -10461,7 +10539,13 @@ OSR_RETURN = 2
       return nil
     if k == :update && e.a.kind == :ident
       li = local_idx(e.a)
+      if li >= 0 && @info.types[li] == JT_F64
+        gen_update_f64(li, e.str == "++", true)
+        return nil
       if li >= 0 && @info.types[li] == JT_I32
+        # The counted-loop emitter could not prove this step safe. Retry
+        # the whole body with double counters before falling back to tier 0.
+        @retry_steps = true
         r = @info.reg_gpr[li]
         inc = e.str == "++"
         if r != nil
@@ -10484,6 +10568,8 @@ OSR_RETURN = 2
       return nil
     if k == :assign && e.a.kind == :ident && (e.str == "+=" || e.str == "-=" || e.str == "*=" || e.str == "/=")
       li = local_idx(e.a)
+      # In-place arithmetic assumes the RHS leaves the LHS alone.
+      return gen_assign_any(e) if li >= 0 && stmt_writes_local?(e.b, li)
       # Fast loop-promoted 64-bit integer accumulator (`s += <i53_expr>` -> 1-cycle ADD X!)
       if li >= 0 && li == @i53_acc_li && @i53_acc_reg != nil && (e.str == "+=" || e.str == "-=")
         # Zero-extra-mov fast path for `s += reg + const` / `s += o.a + o.b + o.c + o.d`!
@@ -12788,7 +12874,9 @@ OSR_RETURN = 2
       return nil
     if k == :binary
       op = e.str
-      if op == "+" || op == "-" || op == "*" || op == "/"
+      # A numeric parent such as (x + 1) * 2 coerces the result of +.
+      # When x may be a string or object, evaluate the addition boxed first.
+      if (op == "+" && can_f64?(e)) || op == "-" || op == "*" || op == "/"
         da = peek_f64_reg(e.a)
         db = peek_f64_reg(e.b)
         # Both operands already in FP registers (`dx * dx`, `dy * dy`, `d2 * ...` -> 1 SINGLE INSN!)
@@ -14859,12 +14947,29 @@ OSR_RETURN = 2
     call_rt(op == "-" ? RT_NEG : (op == "+" ? RT_PLUS : RT_TYPEOF))
     nil
 
+  # Keep the original value in d0 for postfix expressions.
+  -> gen_update_f64(li, inc, discard = false)
+    r = discard ? @info.reg_fpr[li] : nil
+    load_slot_f64(R_D0, li) if r == nil
+    src = r == nil ? R_D0 : r
+    dst = r == nil ? R_D1 : r
+    @a.fmov_d_one(R_D1)
+    if inc
+      @a.fadd_d(dst, src, R_D1)
+    else
+      @a.fsub_d(dst, src, R_D1)
+    store_slot_f64(li, R_D1) if r == nil
+
   -> gen_update_any(e)
     t = e.a
     inc = e.str == "++"
     pre = e.has?(F_PREFIX)
     if t.kind == :ident
       li = local_idx(t)
+      if li >= 0 && @info.types[li] == JT_F64
+        gen_update_f64(li, inc)
+        emit_box_f64(R_X0, pre ? R_D1 : R_D0)
+        return nil
       if li >= 0 && @info.types[li] == JT_I32
         load_slot_i32(R_X9, li)
         if inc
@@ -15129,7 +15234,7 @@ OSR_RETURN = 2
         return nil
       # Compound ident assign
       li = local_idx(t)
-      if li >= 0 && @info.types[li] == JT_I32 && op == "+=" && can_i32?(e.b)
+      if li >= 0 && @info.types[li] == JT_I32 && op == "+=" && can_i32?(e.b) && !stmt_writes_local?(e.b, li)
         r_dst = @info.reg_gpr[li]
         gen_expr_i32(e.b)
         if r_dst != nil
@@ -15142,8 +15247,16 @@ OSR_RETURN = 2
           emit_box_i32(R_X0, R_X0)
         return nil
       if li >= 0 && @info.types[li] == JT_F64 && (op == "+=" || op == "-=" || op == "*=" || op == "/=")
+        # GetValue of the left operand precedes evaluating the right.
+        save_left = stmt_writes_local?(e.b, li)
+        if save_left
+          load_slot_f64(R_D1, li)
+          push_d(R_D1)
         gen_expr_f64(e.b)
-        load_slot_f64(R_D1, li)
+        if save_left
+          pop_d(R_D1)
+        else
+          load_slot_f64(R_D1, li)
         if op == "+="
           @a.fadd_d(R_D0, R_D1, R_D0)
         elsif op == "-="
@@ -15185,7 +15298,14 @@ OSR_RETURN = 2
         add_cold_stub(cb_ca)
       else
         call_rt(rt)
-      emit_write_binding(b, R_X0, false, t.x)
+      if li >= 0 && @info.types[li] == JT_F64 && bop != "+"
+        # With a Number on the left, bitwise and remainder operations
+        # produce a Number or throw. No speculative unbox is needed.
+        @a.sub_r(R_X15, R_X0, R_X20)
+        @a.fmov_d_x(R_D16, R_X15)
+        store_slot_f64(li, R_D16)
+      else
+        emit_write_binding(b, R_X0, false, t.x)
       return nil
     if t.kind == :member
       if op == "&&=" || op == "||=" || op == "??="
@@ -25048,8 +25168,8 @@ OSR_RETURN = 2
   true
 
 # Analyze and compile jf: [fp, fast_off, rep_off, vs_off, vs_sig, fast_rec, sra_vs_n, mono_sh, region_info].
--> jit_compile_fn_parts(jf, warm_args)
-  an = JS:JitAnalyzer.new(jf, false, nil)
+-> jit_compile_fn_parts(jf, warm_args, conservative = false)
+  an = JS:JitAnalyzer.new(jf, false, nil, conservative)
   info = an.analyze(nil, warm_args)
   ta_rounds = 0
   while an.ta_bad != nil
@@ -25059,12 +25179,16 @@ OSR_RETURN = 2
     info.release
     ta_rounds += 1
     return nil if ta_rounds > 8   # (nil: the caller leaves the function in tier 0)
-    an = JS:JitAnalyzer.new(jf, false, nil)
+    an = JS:JitAnalyzer.new(jf, false, nil, conservative)
     an.no_ta = ta_no
     info = an.analyze(nil, warm_args)
   an.release
   comp = JS:JitCompiler.new(info)
   fp = comp.compile_fn()
+  if fp == 0 && !conservative && (comp.retry_steps || info.sra_rxs.size > 0)
+    comp.release
+    info.release
+    return jit_compile_fn_parts(jf, warm_args, true)
   r = [fp, comp.fast_entry_off, comp.repeat_entry_off, comp.vs_entry_off, info.vs_fn_sig, info.fast_rec, info.sra_vs.size, info.mono_arr_num_sh, fp != 0 ? jit_region_analyze(jf, info) : nil]
   comp.release
   info.release
@@ -25156,7 +25280,6 @@ JIT_OLD_FAST_FPS = {}
     JS_CUR_ACT[0] = prev
     wk_release(act)
     raise ex
-  # (only a mid-body bail-out returns with records still listed)
   while JIT_FOROF_OPEN.size > fo_mark
     JIT_FOROF_OPEN.pop
   js_arena_leave(prom_cells) if use_arena
@@ -25188,8 +25311,8 @@ JIT_BAIL_RECOMPS = {}
     jit_recompile_fn(code)
   nil
 
--> jit_compile_osr_loop(s, act)
-  an = JS:JitAnalyzer.new(act.f, true, s)
+-> jit_compile_osr_loop(s, act, conservative = false)
+  an = JS:JitAnalyzer.new(act.f, true, s, conservative)
   info = an.analyze(act)
   ta_rounds = 0
   while an.ta_bad != nil
@@ -25199,15 +25322,17 @@ JIT_BAIL_RECOMPS = {}
     info.release
     ta_rounds += 1
     return 0 if ta_rounds > 8
-    an = JS:JitAnalyzer.new(act.f, true, s)
+    an = JS:JitAnalyzer.new(act.f, true, s, conservative)
     an.no_ta = ta_no
     info = an.analyze(act)
   an.release
   comp = JS:JitCompiler.new(info)
   fp = comp.compile_osr(act)
+  again = fp == 0 && !conservative && (comp.retry_steps || info.sra_rxs.size > 0)
   comp.release
   ccall("w_eputs", "\[js-jit] OSR loop compiled in " + act.f.name.to_s + " (sra_obj=" + info.sra_objs.size.to_s + " sra_clos=" + info.sra_clos.size.to_s + " ta=" + info.ta_invariants.size.to_s + ")") if JIT_DEBUG[0] && fp != 0
   info.release
+  return jit_compile_osr_loop(s, act, true) if again
   fp
 
 -> jit_osr_compiled?(s)
@@ -25225,7 +25350,6 @@ JIT_BAIL_RECOMPS = {}
   rescue ex
     jit_forof_unwind(fo_mark) if JIT_FOROF_OPEN.size > fo_mark
     raise ex
-  # (only a mid-loop bail-out returns with records still listed)
   while JIT_FOROF_OPEN.size > fo_mark
     JIT_FOROF_OPEN.pop
   if rc == OSR_RETURN

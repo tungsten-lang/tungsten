@@ -2750,6 +2750,33 @@ describe "Cinder scalar loop optimizations" ->
           stores += 1 if ins.op == :store
       expect(stores).to eq(cfg == on ? 8 : 2)
 
+  it "keeps the last SSA value distinct from an inlined call with no result" ->
+    ir = <<~LLVM
+      declare void @observe(i64)
+      define i64 @aliases(i64 %x) {
+      entry:
+        %a = add i64 %x, 2
+        %b = add i64 %x, 2
+        %c = add i64 %b, 0
+        call void @observe(i64 %c)
+        ret i64 %c
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    block = fn_ir.blocks[0]
+    # An ignored constant return leaves this placeholder in the inliner.
+    ins = block.insts
+    block.insts = [ins[0], ins[1], ins[2], LLInst.new(:copy, -1, LLTY_VOID), ins[3], ins[4]]
+    ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+    ll_pass_gvn(fn_ir)
+    expect(block.insts.size()).to eq(3)
+    expect(block.insts[1].extra[0][1]).to eq(LLOP_VAL)
+    expect(block.insts[1].extra[0][2]).to eq(fn_ir.val_map["a"])
+    expect(block.insts[2].k0).to eq(LLOP_VAL)
+    expect(block.insts[2].v0).to eq(fn_ir.val_map["a"])
+
   it "reuses a pure expression on a sole incoming edge and keeps the computation at a join" ->
     ir = <<~LLVM
       define double @square(double %x, i1 %skip) {

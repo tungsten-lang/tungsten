@@ -289,10 +289,12 @@ use ./opt_config
   -> n_insts
     @phis.size() + @insts.size()
 
--> ll_apply_subst_to_func(fn_ir, subst)
+-> ll_apply_subst_to_func(fn_ir, subst, dense = false)
   return nil if subst.size() == 0
-  n = fn_ir.n_vals
-  has = ll_subst_filter(subst, n)
+  # A table indexed directly by SSA id needs no hash membership
+  # filter. Set its range to zero so all operands query subst itself.
+  n = dense ? 0 : fn_ir.n_vals
+  has = dense ? nil : ll_subst_filter(subst, n)
   blocks = fn_ir.blocks
   nb = blocks.size()
   bi = 0
@@ -854,15 +856,25 @@ LL_IPA_SC = i64[4]
       # copy of the whole block per inlined call.
       src_insts = blk.insts
       n_src = src_insts.size()
+      # Only direct calls can change. Leave other blocks alone, including
+      # cloned blocks revisited on the next inlining round.
+      first = 0
+      while first < n_src
+        ins = src_insts[first]
+        break if ins.op == :call && ins.k0 == LLOP_SYM
+        first += 1
+      if first == n_src
+        bi += 1
+        next
       latch = round == 1 && bi < orig_n && box != nil && n_src > 1
       latch = src_insts[n_src - 1].op == :br && src_insts[n_src - 1].v0 <= bi if latch
       wrapper = nil
-      pend = Array.new(n_src, nil)
+      done = src_insts.copy(0, first)
+      pend = Array.new(n_src - first, nil)
       ki = 0
-      while ki < n_src
+      while ki < n_src - first
         pend[ki] = src_insts[n_src - 1 - ki]
         ki += 1
-      done = []
       split_blk = false
       while pend.size() > 0
         ins = pend[pend.size() - 1]
@@ -1548,7 +1560,8 @@ LL_IPA_SC = i64[4]
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
   uses = fast_fp ? ll_count_uses(fn_ir) : nil
   defs = Array.new(fn_ir.n_vals, nil)
-  subst = {}
+  subst = Array.new(fn_ir.n_vals, nil)
+  changed = false
 
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -1562,17 +1575,15 @@ LL_IPA_SC = i64[4]
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
-      ins.resolve_ops(subst)
+      ins.resolve_ops(subst) if changed
 
       op = ins.op
       ty = ins.ty
       folded = false
 
-      if op == :copy
-        subst[ins.dst] = [ins.k0, ins.v0]
-        folded = true
-      elsif op == :inttoptr || op == :ptrtoint
-        subst[ins.dst] = [ins.k0, ins.v0]
+      if op == :copy || op == :inttoptr || op == :ptrtoint
+        # Inlined void calls can leave a copy with no result.
+        subst[ins.dst] = [ins.k0, ins.v0] if ins.dst >= 0
         folded = true
       elsif (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1) && (op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr)
         both_imm = (ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM)
@@ -1797,14 +1808,16 @@ LL_IPA_SC = i64[4]
               ins.op = :fmul
               ins.v1 = ll_f64_to_bits(rec)
 
-      if !folded
+      if folded
+        changed = true
+      else
         defs[ins.dst] = ins if ins.dst >= 0
         kept.push(ins)
       ii += 1
     blk.insts = kept
     bi += 1
 
-  ll_apply_subst_to_func(fn_ir, subst)
+  ll_apply_subst_to_func(fn_ir, subst, true) if changed
   nil
 
 # ---- Pass 4: Jump Threading & Constant Branch Simplification ----
@@ -2327,7 +2340,8 @@ LL_IPA_SC = i64[4]
   adds = across_edges ? Array.new(fn_ir.n_vals, nil) : nil
   entry_tbl = {}
   entry_more = nil
-  subst = {}
+  subst = Array.new(fn_ir.n_vals, nil)
+  changed = false
 
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -2345,7 +2359,7 @@ LL_IPA_SC = i64[4]
     ii = 0
     while ii < insts.size()
       ins = insts[ii]
-      ins.resolve_ops(subst)
+      ins.resolve_ops(subst) if changed
 
       drop = false
       op = ins.op
@@ -2426,6 +2440,7 @@ LL_IPA_SC = i64[4]
             local_more[h] = [] if local_more[h] == nil
             local_more[h].push(ins)
       if drop
+        changed = true
         if kept == nil
           kept = []
           ki = 0
@@ -2447,7 +2462,7 @@ LL_IPA_SC = i64[4]
         succ = term.succ_at(si)
     bi += 1
 
-  ll_apply_subst_to_func(fn_ir, subst)
+  ll_apply_subst_to_func(fn_ir, subst, true) if changed
   nil
 
 # ---- Pass 5b: Escape Analysis & Scalar Replacement of Non-Escaping Recycled Objects ----
@@ -2660,6 +2675,10 @@ LL_IPA_SC = i64[4]
   while bi < nb
     preds[bi] = []
     bi += 1
+  # The preheader must end in an unconditional branch. A branch from
+  # a later block is already a latch candidate and cannot be external
+  # to a loop accepted by the dominance check below.
+  preheader = Array.new(nb, false)
   back_edges = {}
   bi = 0
   while bi < nb
@@ -2669,16 +2688,18 @@ LL_IPA_SC = i64[4]
         t = b.insts[b.insts.size() - 1]
         if t.op == :br
           preds[t.v0].push(bi) if !preds[t.v0].include?(bi)
-          if t.v0 <= bi && t.v0 > 0
+          if t.v0 > bi
+            preheader[t.v0] = true
+          elsif preheader[t.v0]
             back_edges[t.v0] = [] if back_edges[t.v0] == nil
             back_edges[t.v0].push(bi)
         elsif t.op == :cond_br
           preds[t.v1].push(bi) if !preds[t.v1].include?(bi)
           preds[t.v2].push(bi) if !preds[t.v2].include?(bi)
-          if t.v1 <= bi && t.v1 > 0
+          if t.v1 <= bi && preheader[t.v1]
             back_edges[t.v1] = [] if back_edges[t.v1] == nil
             back_edges[t.v1].push(bi)
-          if t.v2 <= bi && t.v2 > 0
+          if t.v2 <= bi && preheader[t.v2]
             back_edges[t.v2] = [] if back_edges[t.v2] == nil
             back_edges[t.v2].push(bi)
         elsif t.op == :switch

@@ -3716,7 +3716,49 @@ LL_IPA_SC = i64[4]
   blk.insts.each ->(ins)
     values[ins.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ins.dst]) if ins.dst >= 0
 
-# Unswitch one repeated predicate in a small loop nest. Copy the region
+# A boxed numeric parameter can contribute a constant factor to a map.
+# The inlined conversion tests a shifted payload, then reinterprets it
+# or calls a fallback. Only the subtraction, comparison and bitcast
+# can run at entry. The fallback may have effects on every iteration.
+-> ll_loop_cast_guard(fn_ir, bi)
+  blocks = fn_ir.blocks
+  source = blocks[bi]
+  term = source.insts[source.insts.size() - 1]
+  fast = blocks[term.v1]; slow = blocks[term.v2]
+  return nil if fast.id == 0 || slow.id == 0 || slow.insts.size() != 2
+  return nil if slow.insts[0].op != :call || slow.insts[1].op != :br
+  if fast.id == slow.insts[1].v0
+    # LICM can put all three instructions just before a jump and
+    # threading can remove the now empty fast block.
+    source = nil
+    blocks.each ->(blk)
+      ops = blk.insts
+      n = ops.size()
+      if n >= 4 && ops[n - 1].op == :br && ops[n - 3].dst == term.v0
+        source = blk
+    return nil if source == nil
+    fast = source
+    n = source.insts.size()
+    cast = source.insts[n - 2]
+    cmp = source.insts[n - 3]
+    bits = source.insts[n - 4]
+  else
+    return nil if fast.insts.size() != 2 || fast.insts[1].op != :br || fast.insts[1].v0 != slow.insts[1].v0
+    n = source.insts.size()
+    return nil if n < 3
+    cast = fast.insts[0]
+    cmp = source.insts[n - 2]
+    bits = source.insts[n - 3]
+  return nil if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.dst != term.v0
+  return nil if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM || cmp.v0 != bits.dst
+  return nil if bits.op != :sub || bits.ty != LLTY_I64 || bits.k1 != LLOP_IMM
+  return nil if bits.k0 != LLOP_VAL || bits.v0 >= fn_ir.n_params
+  return nil if cast.op != :bitcast || cast.ty != LLTY_F64 || cast.ty2 != LLTY_I64
+  return nil if cast.k0 != LLOP_VAL || cast.v0 != bits.dst
+  return nil if !ll_guard_in_cycle?(blocks, bi)
+  [source.id, fast.id]
+
+# Unswitch one invariant predicate in a small loop nest. Copy the region
 # down to its returns, including exits, so there are no new live-out
 # PHIs. Never duplicate the entry or its effects.
 -> ll_unswitch_entry_guard(fn_ir)
@@ -3725,7 +3767,11 @@ LL_IPA_SC = i64[4]
   return false if n < 5 || n > 32 || fn_ir.has_returns_twice || fn_ir.n_vals > 1024
   entry = blocks[0].insts
   jump = entry[entry.size() - 1]
-  return false if jump.op != :br || jump.v0 == 0
+  if jump.op == :cond_br
+    return false if jump.v1 == 0 || jump.v2 == 0 || n > 16
+  elsif jump.op != :br || jump.v0 == 0
+    return false
+  conversion = nil
   count = 0
   hits = nil
   guard = -1
@@ -3736,6 +3782,9 @@ LL_IPA_SC = i64[4]
     return false if count > 192
     term = insts[insts.size() - 1]
     if guard < 0 && term.op == :cond_br && term.k0 == LLOP_VAL
+      if conversion == nil && n <= 16 && count <= 64
+        conversion = ll_loop_cast_guard(fn_ir, bi)
+    if guard < 0 && jump.op == :br && term.op == :cond_br && term.k0 == LLOP_VAL
       hits = {} if hits == nil
       prev = hits[term.v0]
       if prev != nil
@@ -3749,7 +3798,7 @@ LL_IPA_SC = i64[4]
       else
         hits[term.v0] = bi
     bi += 1
-  return false if guard < 0
+  return false if guard < 0 && (conversion == nil || count > 64)
 
   # The two versions are mutually exclusive. Entry definitions and
   # parameters dominate both. Every other definition gets a fresh ID.
@@ -3767,6 +3816,36 @@ LL_IPA_SC = i64[4]
       return false if op == :call_asm || op == :alloca
       ii += 1
     bi += 1
+  if guard < 0
+    # A parameter is available before either copy runs. Move these
+    # definitions before reserving clone IDs so both copies share them.
+    source = blocks[conversion[0]].insts
+    fast = blocks[conversion[1]].insts
+    branch = source.pop()
+    if conversion[0] == conversion[1]
+      cast = source.pop()
+    else
+      cast = fast[0]
+      fast[0] = fast[1]
+      fast.pop()
+    test = source.pop()
+    bits = source.pop()
+    source.push(branch)
+    guard = test.dst
+    entry.pop()
+    entry.push(bits)
+    entry.push(test)
+    entry.push(cast)
+    if jump.op == :cond_br
+      # Keep any entry effects shared. Each version gets its own
+      # original branch and matching successor PHI predecessor.
+      cont = blocks[fn_ir.alloc_anon_block()]
+      cont.insts.push(jump)
+      ll_repair_split_succ_phis(fn_ir, cont, 0, cont.id)
+      jump = LLInst.new(:br, -1, LLTY_VOID)
+      jump.v0 = cont.id
+      n += 1
+    entry.push(jump)
   ids = [0]
   values = Array.new(fn_ir.n_vals, nil)
   bi = 1
@@ -4200,7 +4279,12 @@ LL_IPA_SC = i64[4]
   if info != nil && head.id == test.id && head.phis.size() == 2 && body.insts[n - 3].op == :store
     return false if start[0] == body.id || iv.ty != LLTY_I64
     return true if ll_sink_loop_store(fn_ir, head, body, iv, incoming, info)
-  return false if cmp.k1 != LLOP_IMM
+  # A variable bound can skip the body. Hoist only address calculations
+  # in that case. The vectorizer reads the header after the entry test.
+  positive = cmp.k1 == LLOP_IMM
+  if !positive
+    store = body.insts[n - 3]
+    return false if head.phis.size() != 1 || store.op != :store || store.pred != :array_data
   pre = blocks[start[0]]
   tail = pre.insts[pre.insts.size() - 1]
   return false if pre.id == body.id || tail.op != :br || tail.v0 != head.id
@@ -4209,7 +4293,7 @@ LL_IPA_SC = i64[4]
   head.phis.each ->(ph)
     variant[ph.dst] = true
   lifted = []; kept = []
-  reads = false
+  has_header = false
   i = 0
   while i < n - 1
     ins = body.insts[i]; op = ins.op
@@ -4218,18 +4302,26 @@ LL_IPA_SC = i64[4]
       return false if ins.pred != :array_data
       kept.push(ins)
     else
+      stay = false
       if op == :load
-        return false if ins.pred != :array_header
+        return false if ins.pred != :array_header && ins.pred != :array_data
+        has_header = true if ins.pred == :array_header
+        stay = !positive || ins.pred == :array_data
+      elsif op == :bitcast || op == :fmul || op == :fadd || op == :fsub
+        stay = true
+      elsif op == :intrinsic
+        name = ins.pred
+        return false if name != "fma.f32" && name != "fma.f64" && name != "fmuladd.f32" && name != "fmuladd.f64"
+        stay = true
       elsif op != :add && op != :sub && op != :mul && op != :and && op != :or && op != :xor
         return false if op != :gep && op != :sext && op != :zext && op != :trunc
-      if ins.extra != nil || (ins.k0 == LLOP_VAL && variant[ins.v0]) || (ins.k1 == LLOP_VAL && variant[ins.v1])
+      if stay || ins.extra != nil || (ins.k0 == LLOP_VAL && variant[ins.v0]) || (ins.k1 == LLOP_VAL && variant[ins.v1])
         variant[ins.dst] = true
         kept.push(ins)
       else
-        reads = true if op == :load
         lifted.push(ins)
     i += 1
-  return false if !reads
+  return false if !has_header || lifted.empty?()
   if head.id != test.id
     ll_repair_split_succ_phis(fn_ir, test, test.id, head.id)
     head.insts = test.insts

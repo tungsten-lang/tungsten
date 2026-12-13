@@ -92,11 +92,20 @@ static void *send_messages(void *unused) {
 }
 
 extern int64_t affine(void *, void *, int64_t, double, double);
+struct view { int32_t start; int32_t pad; double *slots; };
+extern int64_t axpy_view(struct view *, struct view *, int64_t, double);
+extern int64_t combine(void *, void *, void *, int64_t, double);
 extern int64_t displaced(void *, void *, int64_t, double, double);
 extern int64_t shift_four(float *, int64_t, float);
 extern int64_t shift_fma(double *, int64_t, double, double);
 extern int64_t inplace(float *, float *, int64_t, float, float);
 extern void pair(double *, double, double, double);
+
+extern int64_t cast_loop(double *, int64_t *, uint64_t, int64_t, _Bool);
+
+double convert_step(int64_t *count) {
+    return (double)++*count;
+}
 
 static void check_maps(void) {
     const int shifts[] = {-64, -8, -1, 0, 1, 7, 8, 15, 16, 56, 63, 64, 80};
@@ -120,6 +129,55 @@ static void check_maps(void) {
             memcpy(src, original, sizeof src);
             assert(displaced(src + 93, src + 69 + delta, n, 1.125, -0.75) == (n > 0 ? n : 0));
             assert(memcmp(src, ref, sizeof src) == 0);
+        }
+        // Either source can depend on a previous store. Exercise both
+        // distances together, including partial and exact overlaps.
+        for (unsigned j = 0; j < sizeof shifts / sizeof shifts[0]; ++j) {
+            for (unsigned k = 0; k < sizeof shifts / sizeof shifts[0]; ++k) {
+                int a = 96 - shifts[j], b = 96 - shifts[k];
+                memcpy(ref, original, sizeof ref);
+                for (int i = 0; i < n; ++i) {
+                    double x, y;
+                    memcpy(&x, ref + a + i * 8, 8);
+                    memcpy(&y, ref + b + i * 8, 8);
+                    volatile double product = x * 1.125;
+                    y -= product;
+                    memcpy(ref + 96 + i * 8, &y, 8);
+                }
+                memcpy(src, original, sizeof src);
+                assert(combine(src + a, src + b + 13, src + 96, n, 1.125) == (n > 0 ? n : 0));
+                assert(memcmp(src, ref, sizeof src) == 0);
+            }
+        }
+        // Header accesses must stay behind the zero-trip test. Signed
+        // starts give exact aliasing and forward and backward overlaps.
+        if (n <= 0) assert(axpy_view(NULL, NULL, n, 0.75) == 0);
+        for (int gap = -10; gap <= 10; ++gap) {
+            double values[56], want[56];
+            for (int i = 0; i < 56; ++i) values[i] = want[i] = i + 1.0 + 0x1p-27;
+            struct view x = { -3, 0, values + 13 }, y = { gap, 0, values + 10 };
+            for (int i = 0; i < n; ++i)
+                want[10 + gap + i] = fma(want[10 + i], -1.0 + 0x1p-27, want[10 + gap + i]);
+            assert(axpy_view(&x, &y, n, -1.0 + 0x1p-27) == (n > 0 ? n : 0));
+            assert(memcmp(values, want, sizeof values) == 0);
+        }
+        // The setup adds seven once. Only the fallback increments the
+        // counter in the loop, returning a different factor each time.
+        for (int start = 0; start < 2; ++start) {
+            for (int fast = 0; fast < 2; ++fast) {
+                double dst[36];
+                for (int i = 0; i < 36; ++i) dst[i] = i + 0.25;
+                int64_t count = 0;
+                uint64_t tag = fast ? UINT64_C(0x4000000000000001) : 1;
+                int bound = n - !start;
+                int trips = bound > 0 ? bound : 0;
+                assert(cast_loop(dst, &count, tag, n, start) == trips);
+                assert(count == 7 + (fast ? 0 : trips));
+                for (int i = 0; i < 36; ++i) {
+                    double k = i >= trips ? 1.0 : (fast ? 2.0 : 8.0 + i);
+                    assert(dst[i] == (i + 0.25) * k);
+                }
+            }
         }
         float items[36];
         for (int i = 0; i < 36; ++i) items[i] = i - 0.25f;

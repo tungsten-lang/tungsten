@@ -29,13 +29,15 @@ use ./a64
     @header = false
     @ahead = nil
     @fp_steps = nil
+    @peer = nil
+    @peer_address = nil
+    @peer_is_dst = false
     @fp_single = false
     @shared_gep = false
     @src_bytes = 0
     @dst_bytes = 0
     @fp_width = 1
-    @dst_base = nil
-    @dst_offset = nil
+    @dst_address = nil
 
   # Require the exact number of consumers inside the matched tree
   # (including a PHI backedge). The header PHIs themselves may be live out.
@@ -87,14 +89,15 @@ use ./a64
   # Typed arrays can still have their slots pointer and signed start
   # index inside the loop. Read them once, after the zero-trip guard.
   # Only a read-only reduction or a tagged element store can use this.
-  -> word_address?(id, refs, store = nil)
+  -> array_address?(id, refs, store = nil, stride = 8)
+    @header = false
     gep = @defs[id]
     return false if gep == nil || gep.op != :gep || gep.k0 != LLOP_VAL
-    return match_address?(id, 8, refs) if invariant?(gep.k0, gep.v0)
+    return match_address?(id, stride, refs) if invariant?(gep.k0, gep.v0)
     return false if store != nil && store.pred != :array_data
     return false if take(id, refs) == nil || gep.v1 != 0 || gep.extra == nil || gep.extra.size() != 1
     st = gep.extra[0]
-    return false if st[0] != LLOP_VAL || st[2] != 8
+    return false if st[0] != LLOP_VAL || st[2] != stride
     index = take(st[1])
     return false if index == nil || index.op != :add || index.ty != LLTY_I64
     start = other(index, @iv.dst)
@@ -166,7 +169,7 @@ use ./a64
         load = take(load.v0)
       else
         return false
-    load != nil && load.op == :load && load.ty == LLTY_I64 && load.k0 == LLOP_VAL && load.v2 == 0 && word_address?(load.v0, 1)
+    load != nil && load.op == :load && load.ty == LLTY_I64 && load.k0 == LLOP_VAL && load.v2 == 0 && array_address?(load.v0, 1)
 
   # In-place modular addition of two i64 streams. Match the full wrapping
   # expression z + ((z >> 63) & m), z = a[i] + a[i+d] - m. Only read
@@ -197,12 +200,12 @@ use ./a64
     if store.v1 != first.v0
       dest = take(store.v1)
       return false if dest == nil || dest.op != :gep || dest.extra != nil || dest.k0 != LLOP_VAL || dest.v0 != first.v0 || dest.v1 != 0
-    return false if !word_address?(first.v0, 3, store)
+    return false if !array_address?(first.v0, 3, store)
     @ahead = next_ptr.v1
     @bias = [z.k1, z.v1]
     true
 
-  # Walk backwards from a scalar store to the only load. Each stage
+  # Walk backwards from a scalar store to one or two loads. Each stage
   # must use its predecessor exactly once. Keep the original operand
   # order, including on subtraction and the multiplicands of FMA.
   -> match_float_map?(store)
@@ -221,8 +224,12 @@ use ./a64
         else
           return false if name != "fma.f64" && name != "fmuladd.f64"
         args = op.extra
-        return false if args.size() != 3 || !invariant?(args[2][1], args[2][2])
+        return false if args.size() != 3
         addend = args[2]
+        if !invariant?(addend[1], addend[2])
+          return false if addend[1] != LLOP_VAL
+          @peer = take(addend[2])
+          return false if @peer == nil || @peer.op != :load || @peer.ty != store.ty || @peer.k0 != LLOP_VAL
         lk = args[0][1]; lv = args[0][2]
         rk = args[1][1]; rv = args[1][2]
       else
@@ -235,6 +242,15 @@ use ./a64
       elsif rk == LLOP_VAL && invariant?(lk, lv)
         @fp_steps.push([op.op, lk, lv, true, addend])
         op = take(rv)
+      elsif @peer == nil && lk == LLOP_VAL && rk == LLOP_VAL && addend == nil
+        # Follow the expression down one side. The other input must be
+        # a private load. Keep operand order, including for subtraction.
+        left = @defs[lv]
+        flip = left != nil && left.op == :load
+        @peer = take(flip ? lv : rv)
+        return false if @peer == nil || @peer.op != :load || @peer.ty != store.ty || @peer.k0 != LLOP_VAL
+        @fp_steps.push([op.op, nil, nil, flip, nil])
+        op = take(flip ? rv : lv)
       else
         return false
       return false if addend != nil && (op == nil || op.op != :load)
@@ -244,6 +260,11 @@ use ./a64
     @dst_bytes = store.v2
     @fp_width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
     @shared_gep = op.v0 == store.v1
+    if @peer != nil
+      return false if @peer.v0 == op.v0
+      @peer_is_dst = @peer.v0 == store.v1
+      return false if !array_address?(@peer.v0, @peer_is_dst ? 2 : 1, store, stride)
+      @peer_address = [@base, @offset, @header]
     if @shared_gep
       # ll_fold_fp_memory can leave two byte offsets on one indexed
       # address. A forward dependence must span a whole load group.
@@ -252,11 +273,12 @@ use ./a64
         return false if distance < 16
         @fp_width = 2 if @fp_width == 4 && distance < 64
         @fp_width = 1 if distance < 32
+    elsif @peer_is_dst
+      @dst_address = @peer_address
     else
-      return false if !match_address?(store.v1, stride)
-      @dst_base = @base
-      @dst_offset = @offset
-    match_address?(op.v0, stride, @shared_gep ? 2 : 1)
+      return false if !array_address?(store.v1, 1, store, stride)
+      @dst_address = [@base, @offset, @header]
+    array_address?(op.v0, @shared_gep ? 2 : 1, store, stride)
 
 
   # A masked recurrence T(x) = (m*x + b) mod 2^k, stored once per
@@ -340,7 +362,7 @@ use ./a64
     return false if br.v1 <= @head.id || br.v2 == @head.id || pred_count[br.v1] != 1 || pred_count[@head.id] != 2
     @body = @ir.blocks[br.v1]
     n = @body.insts.size()
-    return false if n < 4 || n > 18 || @body.phis.size() != 0
+    return false if n < 4 || n > 23 || @body.phis.size() != 0
     tail = @body.insts[n - 1]
     return false if tail.op != :br || tail.v0 != @head.id
     @head.phis.each ->(ph)
@@ -667,8 +689,8 @@ use ./a64
       if op == :intrinsic
         # FMLA overwrites the addend. Store each accumulator directly
         # instead of copying the result back into the input register.
-        dst = R_D16 + r
-        @a.orr_16b(dst, R_D6, R_D6)
+        dst = (@peer == nil ? R_D16 : R_D4) + r
+        @a.orr_16b(dst, R_D6, R_D6) if @peer == nil
         @fp_single ? @a.fmla_4s(dst, left, right) : @a.fmla_2d(dst, left, right)
       elsif op == :fmul
         @fp_single ? @a.fmul_4s(r, left, right) : @a.fmul_2d(r, left, right)
@@ -677,7 +699,8 @@ use ./a64
       else
         @fp_single ? @a.fsub_4s(r, left, right) : @a.fsub_2d(r, left, right)
     elsif op == :intrinsic
-      @fp_single ? @a.fmadd_s(r, left, right, R_D6) : @a.fmadd_d(r, left, right, R_D6)
+      acc = @peer == nil ? R_D6 : R_D4
+      @fp_single ? @a.fmadd_s(r, left, right, acc) : @a.fmadd_d(r, left, right, acc)
     elsif op == :fmul
       @fp_single ? @a.fmul_s(r, left, right) : @a.fmul_d(r, left, right)
     elsif op == :fadd
@@ -691,15 +714,52 @@ use ./a64
     @fp_single ? @a.dup_4s_elt0(reg, reg) : @a.dup_2d_elt0(reg, reg)
     nil
 
+  # For a single input, v4 and v5 hold broadcast factors. With two
+  # inputs v4..v7 hold the second group and at most one invariant
+  # remains. Leave v8..v15 and the allocator's v17..v31 untouched.
+  -> fp_factor(i, lane)
+    return R_D4 + i if @peer == nil
+    @fp_steps[i][1] == nil ? R_D4 + lane : R_D16
+
+  # A store ahead of either input by less than a load group can feed a
+  # later lane. Exact in-place updates are safe. Ignore the address tag.
+  -> check_distance(src, width, scalar)
+    safe = @a.new_label()
+    @a.sub_r(R_X16, R_X12, src)
+    @a.and_xi(R_X16, R_X16, 0x00FFFFFFFFFFFFFF)
+    @a.cbz_x(R_X16, safe)
+    @a.cmp_i(R_X16, width * 16)
+    @a.b_cond(CC_LO, scalar)
+    @a.bind(safe)
+    nil
+
+  -> load_group(first, base, width)
+    if width >= 2
+      @a.ldp_q(first + 2, first + 3, base, 32) if width == 4
+      @a.ldp_q_post(first, first + 1, base, width * 16)
+    else
+      @a.ldr_q_post(first, base, 16)
+    nil
+
+  # Compute effective addresses only after the entry guard. Load the
+  # offset first since a spilled operand can use x17 as scratch.
+  -> load_address(reg, base, offset, header)
+    if offset != nil
+      @fc.load_op64(R_X11, offset[0], offset[1], header ? LLTY_PTR : LLTY_I64)
+    @fc.load_op64(reg, LLOP_VAL, base, LLTY_PTR)
+    if header
+      @a.ldr_x(reg, reg)
+      @a.ldrsw(R_X11, R_X11)
+    if offset != nil
+      @a.add_r(reg, reg, R_X11, (@fp_single || @stream) ? 2 : 3)
+    nil
+
   -> emit_float_map
     stride = @fp_single ? 4 : 8
     if @shared_gep
       @a.mov_r(R_X12, R_X9)
     else
-      @fc.load_op64(R_X12, LLOP_VAL, @dst_base, LLTY_PTR)
-      if @dst_offset != nil
-        @fc.load_op64(R_X11, @dst_offset[0], @dst_offset[1])
-        @a.add_r(R_X12, R_X12, R_X11, @fp_single ? 2 : 3)
+      load_address(R_X12, @dst_address[0], @dst_address[1], @dst_address[2])
     # Compare and advance the effective addresses, including any
     # signed byte displacements left by address folding.
     @a.add_sp_imm(R_X9, R_X9, @src_bytes)
@@ -707,8 +767,8 @@ use ./a64
     i = 0
     while i < @fp_steps.size()
       step = @fp_steps[i]
-      broadcast(R_D4 + i, step)
-      broadcast(R_D6, step[4]) if step[4] != nil
+      broadcast(fp_factor(i, 0), step) if step[1] != nil
+      broadcast(R_D6, step[4]) if step[4] != nil && @peer == nil
       i += 1
 
     width = @fp_width
@@ -716,41 +776,35 @@ use ./a64
     # When the store writes exactly the next load group, keep the
     # results in registers across the backedge. The zero-group test
     # must precede the initial load for short inputs.
-    carry = @shared_gep && @dst_bytes - @src_bytes == width * 16
+    carry = @peer == nil && @shared_gep && @dst_bytes - @src_bytes == width * 16
     batch = @a.new_label()
     tail = @a.new_label()
     scalar = @a.new_label()
     done = @a.new_label()
-    if !@shared_gep
-      # All loads in a group precede all stores. A write ahead of the
-      # source by less than a group might feed a later lane. Run the
-      # original scalar order in that case, even for byte overlaps.
-      # Ignore the top byte when comparing potentially tagged addresses.
-      safe = @a.new_label()
-      @a.sub_r(R_X16, R_X12, R_X9)
-      @a.and_xi(R_X16, R_X16, 0x00FFFFFFFFFFFFFF)
-      @a.cbz_x(R_X16, safe)
+    if @peer_is_dst
+      @a.add_sp_imm(R_X17, R_X12, @peer.v2 - @dst_bytes)
+    elsif @peer != nil
+      load_address(R_X17, @peer_address[0], @peer_address[1], @peer_address[2])
+      @a.add_sp_imm(R_X17, R_X17, @peer.v2)
+    if !@shared_gep || @peer != nil
       @a.mov_r(R_X11, R_X10)
-      @a.cmp_i(R_X16, width * 16)
-      @a.b_cond(CC_LO, scalar)
-      @a.bind(safe)
+      check_distance(R_X9, width, scalar) if !@shared_gep
+      check_distance(R_X17, width, scalar) if @peer != nil && (!@peer_is_dst || @peer.v2 != @dst_bytes)
     @a.lsr_xi(R_X11, R_X10, shift)
     @a.cbz_x(R_X11, tail)
     @a.bind(batch) if !carry
-    if width >= 2
-      @a.ldp_q(R_D2, R_D3, R_X9, 32) if width == 4
-      @a.ldp_q_post(R_D0, R_D1, R_X9, width * 16)
-    else
-      @a.ldr_q_post(R_D0, R_X9, 16)
+    load_group(R_D0, R_X9, width)
+    load_group(R_D4, R_X17, width) if @peer != nil
     @a.bind(batch) if carry
     i = @fp_steps.size() - 1
     while i >= 0
       lane = 0
       while lane < width
-        fp_step(@fp_steps[i], lane, R_D4 + i, true)
+        fp_step(@fp_steps[i], lane, fp_factor(i, lane), true)
         lane += 1
       i -= 1
-    first = @fp_steps[0][0] == :intrinsic ? R_D16 : R_D0
+    first = R_D0
+    first = @peer == nil ? R_D16 : R_D4 if @fp_steps[0][0] == :intrinsic
     if width >= 2
       @a.stp_q(first + 2, first + 3, R_X12, 32) if width == 4
       @a.stp_q_post(first, first + 1, R_X12, width * 16)
@@ -771,9 +825,12 @@ use ./a64
     @a.cbz_x(R_X11, done)
     @a.bind(scalar)
     @fp_single ? @a.ldr_s(R_D0, R_X9) : @a.ldr_d(R_D0, R_X9)
+    if @peer != nil
+      @fp_single ? @a.ldr_s(R_D4, R_X17) : @a.ldr_d(R_D4, R_X17)
+      @a.add_i(R_X17, R_X17, stride)
     i = @fp_steps.size() - 1
     while i >= 0
-      fp_step(@fp_steps[i], R_D0, R_D4 + i, false)
+      fp_step(@fp_steps[i], R_D0, fp_factor(i, 0), false)
       i -= 1
     @fp_single ? @a.str_s(R_D0, R_X12) : @a.str_d(R_D0, R_X12)
     @a.add_i(R_X9, R_X9, stride)
@@ -790,15 +847,7 @@ use ./a64
     if @cmp.k1 != LLOP_IMM
       @a.cmp_i(R_X10, 0)
       @a.b_cond_far(@cmp.pred == :slt ? CC_LE : CC_EQ, done)
-    @fc.load_op64(R_X9, LLOP_VAL, @base, LLTY_PTR)
-    if @header
-      @fc.load_op64(R_X11, LLOP_VAL, @offset[1], LLTY_PTR)
-      @a.ldr_x(R_X9, R_X9)
-      @a.ldrsw(R_X11, R_X11)
-      @a.add_r(R_X9, R_X9, R_X11, 3)
-    elsif @offset != nil
-      @fc.load_op64(R_X11, @offset[0], @offset[1])
-      @a.add_r(R_X9, R_X9, R_X11, (@fp_single || @stream) ? 2 : 3)
+    load_address(R_X9, @base, @offset, @header)
     if @stream
       emit_stream()
     elsif @fp_steps != nil

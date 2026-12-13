@@ -3127,6 +3127,98 @@ describe "Cinder ARM64 array loops" ->
     expect(cfg.bind_target("arm64", false)).to eq(true)
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, mul, mask)).to eq(false)
 
+  it "checks both input streams for floating point maps and preserves subtract order" ->
+    ir = <<~LLVM
+      define i64 @combine(ptr %a, ptr %b, ptr %dst, i64 %n, double %k) {
+      entry:
+        br label %test
+      test:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %p = getelementptr double, ptr %a, i64 %i
+        %x = load double, ptr %p, align 1
+        %q = getelementptr double, ptr %b, i64 %i
+        %s = getelementptr i8, ptr %q, i64 -13
+        %y = load double, ptr %s, align 1
+        %prod = fmul double %x, %k
+        %diff = fsub double %y, %prod
+        %r = getelementptr double, ptr %dst, i64 %i
+        store double %diff, ptr %r, align 1
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        ret i64 %i
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    mask = 0xFFE0FC00
+    # An input may share its address with the destination. The other
+    # stream must still satisfy the dependence check.
+    inplace = ir.gsub("ptr %r, align", "ptr %p, align")
+    reverse = ir.gsub("fsub double %y, %prod", "fsub double %prod, %y")
+    scale = ir.gsub("fmul double %x, %k", "fmul double %x, %y").gsub("fsub double %y,", "fsub double %k,")
+    [ir, inplace, reverse, scale].each ->(src)
+      obj = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0x4EE0D400, mask)).to eq(true)
+      expect(cinder_spec_has_insn?(obj.text, 0x6E60DC00, mask)).to eq(true)
+      expect(cinder_spec_has_insn?(obj.text, 0x4E60CC00, mask)).to eq(false)
+    single = ir.gsub("double", "float")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(single, true, cfg).text, 0x4EA0D400, mask)).to eq(true)
+    guarded = ir.gsub("%y = load double", "%y = load volatile double")
+    wide = ir.gsub("getelementptr double, ptr %b", "getelementptr i128, ptr %b")
+    extra = ir.gsub("%next = add", "store double %x, ptr %s, align 1\n  %next = add")
+    [guarded, wide, extra].each ->(src)
+      expect(cinder_spec_has_insn?(cinder_compile_ll_a64(src, true, cfg).text, 0x4EE0D400, mask)).to eq(false)
+    cfg.parse_flag("-fno-simd")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, 0x4EE0D400, mask)).to eq(false)
+
+  it "vectorizes fused updates on typed array views only with disjoint header tags" ->
+    ir = <<~LLVM
+      declare double @llvm.fma.f64(double, double, double)
+      define i64 @axpy_view(ptr %x, ptr %y, i64 %n, double %k) {
+      entry:
+        br label %test
+      test:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %xp = getelementptr i8, ptr %x, i64 8
+        %xs = load ptr, ptr %xp, align 8, !tbaa !31416
+        %xa = load i32, ptr %x, align 4, !tbaa !31416
+        %xb = sext i32 %xa to i64
+        %xi = add i64 %i, %xb
+        %px = getelementptr double, ptr %xs, i64 %xi
+        %a = load double, ptr %px, align 8, !tbaa !31417
+        %yp = getelementptr i8, ptr %y, i64 8
+        %ys = load ptr, ptr %yp, align 8, !tbaa !31416
+        %ya = load i32, ptr %y, align 4, !tbaa !31416
+        %yb = sext i32 %ya to i64
+        %yi = add i64 %i, %yb
+        %py = getelementptr double, ptr %ys, i64 %yi
+        %b = load double, ptr %py, align 8, !tbaa !31417
+        %sum = call double @llvm.fma.f64(double %a, double %k, double %b)
+        store double %sum, ptr %py, align 8, !tbaa !31417
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        ret i64 %i
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    undefined_tags = ir
+    ir = ir + LL_WARRAY_TBAA
+    no_tags = ir.gsub(", !tbaa !31416", "")
+    unknown_store = ir.gsub(", !tbaa !31417", "")
+    guarded = ir.gsub("load i32", "load volatile i32")
+    [ir, undefined_tags, no_tags, unknown_store, guarded].each ->(src)
+      obj = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0x4E60CC00, 0xFFE0FC00)).to eq(src == ir)
+
   it "uses signed indexed loads for a private extension with the right scale" ->
     ir = <<~LLVM
       define i64 @signed_at(ptr %base, i64 %i) {
@@ -3283,6 +3375,61 @@ describe "Cinder scalar promotion and loop specialization" ->
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
       ll_pass_sroa(fn_ir)
       expect(fn_ir.alloca_bytes == 0).to eq(input == plain)
+
+  it "unswitches an invariant payload conversion but leaves the fallback in the loop" ->
+    ir = <<~LLVM
+      declare double @convert_step(ptr)
+      define i64 @cast_loop(ptr %dst, ptr %count, i64 %tag, i64 %n, i1 %start) {
+      entry:
+        %before = load i64, ptr %count
+        %mark = add i64 %before, 7
+        store i64 %mark, ptr %count
+        br i1 %start, label %prepare, label %skip
+      skip:
+        %smaller = sub i64 %n, 1
+        br label %prepare
+      prepare:
+        %bound = phi i64 [ %n, %entry ], [ %smaller, %skip ]
+        br label %test
+      test:
+        %i = phi i64 [ 0, %prepare ], [ %next, %join ]
+        %more = icmp slt i64 %i, %bound
+        br i1 %more, label %body, label %done
+      body:
+        %p = getelementptr double, ptr %dst, i64 %i
+        %x = load double, ptr %p
+        %bits = sub i64 %tag, 1
+        %valid = icmp uge i64 %bits, 32
+        br i1 %valid, label %number, label %fallback
+      number:
+        %factor = bitcast i64 %bits to double
+        br label %join
+      fallback:
+        %other = call double @convert_step(ptr %count)
+        br label %join
+      join:
+        %k = phi double [ %factor, %number ], [ %other, %fallback ]
+        %r = fmul double %x, %k
+        store double %r, ptr %p
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        ret i64 %i
+      }
+    LLVM
+    varying = ir.gsub("sub i64 %tag, 1", "sub i64 %i, 1")
+    unknown = ir.gsub("sub i64 %tag, 1", "sub i64 %before, 1")
+    [ir, varying, unknown].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_unswitch_entry_guard(fn_ir)).to eq(input == ir)
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    mask = 0xFFE0FC00
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, 0x6E60DC00, mask)).to eq(true)
+    cfg.parse_flag("-fno-unswitch-loops")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, 0x6E60DC00, mask)).to eq(false)
 
   it "distinguishes an entry predicate from a loop-dependent comparison" ->
     ir = <<~LLVM

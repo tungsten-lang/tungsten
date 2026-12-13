@@ -228,15 +228,26 @@ scratch registers can also keep floating-point arguments in place.
 Cinder omits the frame only when all scalar slots fit, including
 floating-point slots with a single use.
 
-At `-O3`, Cinder can combine two adjacent double-precision updates and
-vectorize unit-stride float and double loops with invariant factors.
-A loop can load and store the same array or use two pointers. Cinder
-includes signed byte offsets when checking for overlap. For a known
-forward dependence, it limits the group to one, two or four vectors.
+At `-O3`, ARM64 Cinder can combine two adjacent double-precision
+updates and vectorize unit-stride float and double loops. Maps can
+read one or two streams and write either input or a separate output.
+For example, `z[i] = y[i] - k * x[i]` uses vector loads from both
+inputs when it is safe to read a whole group before writing it.
+Cinder checks each input against the destination, including signed
+byte offsets and typed array starts. Tagged array headers are read
+only after the loop entry test or a proof of positive trip count.
+For a known forward dependence, Cinder limits the group to one, two
+or four vectors.
 When the store supplies the next group exactly, its result stays in
 registers. Overlaps within a vector group use scalar order, as do tails.
 Separate multiplies and adds stay separate. Explicit fused operations use
 FMA, and floating-point reductions keep their original evaluation order.
+
+When an inlined conversion checks a boxed parameter on every trip,
+Cinder can test the parameter once and generate two versions of a
+small loop. One uses the double payload directly. The other still
+calls the fallback on every trip, since conversion can have side
+effects. `-fno-unswitch-loops` disables this specialization.
 
 For short fixed-trip loops with double-precision division or square
 root, Cinder can pair iterations across consecutive loops with matching
@@ -265,6 +276,14 @@ floating-point maps to one vector per iteration. The optimizer also
 forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic
 operations invalidate those memory facts.
+
+For repeated fills of an invariant range of 64-bit integers, a single
+indexed read between fills may be the only observer of the intermediate
+values. At `-O3`, both backends can compute just that element when the
+base matches and the index is in range. A different base, an out-of-range
+read or the final iteration runs the full fill. The transformation
+requires constant trip counts, a private inner loop, and no other
+observable accesses to the data.
 
 At `-O3`, both native backends can defer a loop's sole store to a
 global until the loop finishes. The value must come from the updated

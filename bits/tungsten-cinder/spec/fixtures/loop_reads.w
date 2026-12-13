@@ -95,3 +95,24 @@ while i < records.size()
   show_record(records, i)
   i += 1
 show_record(records, -1)
+
+# Exercise the same call sites before and after an instance populates
+# a method cache. Array views keep their own starting offset.
++ CustomReader
+  -> get(key)
+    700 + key
+  -> [](key)
+    900 + key
+
+-> show_keyed_read(values, key)
+  << values.get(key)
+  << values[key]
+
+mixed = [11, "twelve", left, 14, "fifteen"]
+show_keyed_read(mixed, 1)
+show_keyed_read(mixed.slice(1, 3), 2)
+show_keyed_read(CustomReader.new(), 2)
+show_keyed_read(mixed, 3)
+show_keyed_read(mixed, -1)
+show_keyed_read(mixed, 5)
+show_keyed_read(bytes, 2)

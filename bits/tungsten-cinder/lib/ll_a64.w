@@ -1344,7 +1344,15 @@ use ./par
     fallback = a.new_label()
     done = a.new_label()
     if kind == :index
-      emit_boxed_index(fallback)
+      emit_boxed_index(fallback, R_X1, fallback, nil)
+    elsif kind == 1 && args[1][1] == LLOP_IMM && array_reader?(args[1][2])
+      # Array [] and get precede type-class lookup in w_method_dispatch.
+      # Keep the original probe for instances and respect populated caches.
+      other = a.new_label()
+      emit_boxed_index(fallback, R_X2, other, cache)
+      a.b(done)
+      a.bind(other)
+      emit_cached_method(cache, kind, fallback)
     elsif kind == :size
       # Arrays store their length as a nonnegative i32 at offset 8.
       a.asr_xi(R_X9, R_X0, 48)
@@ -1391,19 +1399,28 @@ use ./par
     a.mov_r(R_X2, R_X3) if arity >= 2
     a.blr(R_X16)
 
+  # A short string becomes its symbol by setting bit zero in w_str_to_sym.
+  -> array_reader?(value)
+    name = ll_wrap_i64(value | 1)
+    name == (0xFFF9_0000_0005_D5B5 ## i64) || name == (0xFFF9_0000_0746_5677 ## i64)
+
   # w_fast_idx_get for a boxed array with a nonnegative small integer
   # index. Unsigned bounds reject negative 48-bit indices. Packed arrays,
   # hashes, bodies and other receivers use the full runtime operation.
-  -> emit_boxed_index(fallback)
+  -> emit_boxed_index(fallback, key, other, cache)
     a = @a
     a.asr_xi(R_X9, R_X0, 48)
-    a.asr_xi(R_X10, R_X1, 48)
+    a.asr_xi(R_X10, key, 48)
     a.cmn_i(R_X9, 12)
-    a.b_cond(CC_NE, fallback)
+    a.b_cond(CC_NE, other)
+    if cache != nil
+      a.cbz_x(cache, fallback)
+      a.ldar(R_X11, cache, 64)
+      a.cbnz_x(R_X11, fallback)
     a.cmn_i(R_X10, 6)
     a.b_cond(CC_NE, fallback)
     a.and_xi(R_X9, R_X0, 0x0000_7FFF_FFFF_FFF0)
-    a.and_xi(R_X10, R_X1, 0xFFFF_FFFF_FFFF)
+    a.and_xi(R_X10, key, 0xFFFF_FFFF_FFFF)
     a.ldr_w(R_X11, R_X9, 8)
     a.ldrb(R_X12, R_X9, 1)
     a.cmp_r(R_X10, R_X11)

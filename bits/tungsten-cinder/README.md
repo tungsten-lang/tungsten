@@ -132,7 +132,10 @@ runtime.
 
 The same pass reads an array's size and handles in-bounds, nonnegative
 integer reads from boxed arrays, including views with a nonzero start.
-Other cases use the original runtime operation. Local definitions and
+It also recognizes literal `[]` and `get` calls with one argument when
+the method cache is empty. Instance receivers retain their normal cache
+probe. A populated cache, a packed array or an invalid index goes through
+the original runtime operation with all arguments intact. Local definitions and
 aliases keep their own behavior. Standalone object compilation skips
 these checks. Use `-fno-peephole` to select the portable LTO helpers.
 

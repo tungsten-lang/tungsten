@@ -3504,6 +3504,32 @@ describe "Cinder scalar loop optimizations" ->
       # ldr x0, [x12, x10, lsl #3] reads a boxed slot after the checks.
       expect(cinder_spec_has_insn?(obj.text, 0xF86A7980)).to eq(compact)
 
+  it "recognizes only literal boxed-array read names on native one-argument calls" ->
+    ir = <<~LLVM
+      declare i64 @w_method_call_cached_1_any(i64, i64, i64, ptr)
+      define i64 @read(i64 %recv, i64 %index, i64 %name, ptr %cache) {
+      entry:
+        %r = call i64 @w_method_call_cached_1_any(i64 %recv, i64 %name, i64 %index, ptr %cache)
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    # SSO strings and symbols for [] and get, a different name, a
+    # non-SSO value with the same low bits, and a dynamic method name.
+    keys = [0xFFF9_0000_0005_D5B4, 0xFFF9_0000_0005_D5B5, 0xFFF9_0000_0746_5676, 0xFFF9_0000_0746_5677,
+            0xFFF9_0000_0746_5674, 0x0005_D5B4, nil]
+    i = 0
+    while i < keys.size()
+      key = keys[i]
+      method = key == nil ? "%name" : ll_wrap_i64(key).to_s()
+      input = ir.gsub("%name, i64 %index", method + ", i64 %index")
+      obj = cinder_compile_ll_a64(input, true, cfg, true)
+      expect(obj.text_rel_sym.include?("_w_method_call_cached_1_any")).to eq(true)
+      expect(cinder_spec_has_insn?(obj.text, 0xF86A7980)).to eq(i < 4)
+      plain = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(plain.text, 0xF86A7980)).to eq(false)
+      i += 1
+
   it "shares the ARM64 Lehmer helper only for live native BigInt GCD calls" ->
     ir = <<~LLVM
       declare i64 @w_bigint_gcd(i64, i64)

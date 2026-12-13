@@ -34,6 +34,9 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t exact_step(int64_t);
+extern uint64_t recompute(uint64_t);
+extern uint64_t sum_countdowns(uint64_t);
 extern uint64_t repeat_xor(const uint64_t *, int64_t, uint64_t, int64_t);
 extern uint64_t repeat_sum(const uint64_t *, int64_t, uint64_t, int64_t);
 extern uint64_t series(uint32_t *, uint64_t, int64_t);
@@ -254,6 +257,20 @@ int main(void) {
 
     uint64_t samples[19];
     for (int k = 0; k < 19; k++) samples[k] = UINT64_MAX - k * 7;
+    const int64_t signed_values[] = {INT64_MIN, INT64_MIN + 1, -17, -16, -8, -7, -1, 0, 1, 7, 8, 15, 16, INT64_MAX};
+    for (size_t i = 0; i < sizeof(signed_values) / sizeof(*signed_values); ++i) {
+        int64_t x = signed_values[i];
+        assert(exact_step(x) == (x % 8 == 0 ? (uint64_t)(x / 8) : (uint64_t)x * 5 + 1));
+        assert(recompute((uint64_t)x) == ((uint64_t)x + 36) * 2 + 73);
+    }
+    uint64_t expected_count = 31;
+    for (uint64_t i = 1; i <= 128; i++) {
+        uint64_t y = 0;
+        for (uint64_t x = i; x > 0; x--) y = (x ^ y) + i;
+        expected_count += y;
+    }
+    assert(sum_countdowns(31) == expected_count);
+
     assert(repeat_xor(NULL, -1, 41, 0) == 41 && repeat_sum(NULL, 0, 41, 0) == 41);
     for (uint64_t n = 28; n <= 71; ++n) {
         uint64_t sum = 41, bits = 41;

@@ -2317,6 +2317,136 @@ describe "Cinder ARM64 array loops" ->
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
       expect(ll_interleave_steps?(fn_ir, fn_ir.blocks[1])).to eq(input == ir)
 
+  it "uses a shift only on the edge proving exact signed division" ->
+    ir = <<~LLVM
+      define i64 @exact_step(i64 %x) {
+      entry:
+        %rem = srem i64 %x, 8
+        %ok = icmp eq i64 %rem, 0
+        br i1 %ok, label %exact, label %other
+      exact:
+        %q = sdiv i64 %x, 8
+        br label %join
+      other:
+        %m = mul i64 %x, 5
+        %alt = add i64 %m, 1
+        br label %join
+      join:
+        %answer = phi i64 [ %alt, %other ], [ %q, %exact ]
+        ret i64 %answer
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    inverted = ir.gsub("icmp eq", "icmp ne").gsub("%exact, label %other", "%other, label %exact")
+    wrong_edge = ir.gsub("icmp eq", "icmp ne")
+    more_users = ir.gsub("ret i64 %answer", "%keep = add i64 %answer, %rem\n  ret i64 %keep")
+    other_divisor = ir.gsub("sdiv i64 %x, 8", "sdiv i64 %x, 16")
+    bypass = ir.gsub("entry:\n", "entry:\n  %b = icmp eq i64 %x, 7\n  br i1 %b, label %exact, label %test\ntest:\n")
+    [ir, inverted, wrong_edge, more_users, other_divisor, bypass].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_strength_reduce(fn_ir, cfg)
+      ok = input == ir || input == inverted
+      expect(fn_ir.blocks[fn_ir.blk_map["exact"]].insts[0].op).to eq(ok ? :ashr : :sdiv)
+      ll_pass_if_conversion(fn_ir)
+      if ok
+        expect(fn_ir.blocks[0].insts[5].op).to eq(:select)
+      else
+        expect(fn_ir.blocks[fn_ir.blk_map["exact"]].insts[0].op).to eq(:sdiv)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF240081F, 0xFFFFFC1F)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A800400, 0xFFE00C00)).to eq(true)
+
+  it "keeps only the last independent trip and rejects carried state, reads, volatile writes and strict math" ->
+    ir = <<~LLVM
+      @last_value = global i64 0
+
+      define i64 @recompute(i64 %seed) {
+      entry:
+        br label %head
+      head:
+        %round = phi i64 [ 0, %entry ], [ %next, %latch ]
+        %result = phi i64 [ 0, %entry ], [ %state, %latch ]
+        %more = icmp slt i64 %round, 73
+        br i1 %more, label %inner, label %exit
+      inner:
+        %i = phi i64 [ 0, %head ], [ %inc, %body ]
+        %state = phi i64 [ %seed, %head ], [ %mix, %body ]
+        %again = icmp ult i64 %i, 9
+        br i1 %again, label %body, label %latch
+      body:
+        %mix = add i64 %state, %i
+        store i64 %mix, ptr @last_value
+        %inc = add i64 %i, 1
+        br label %inner
+      latch:
+        %next = add i64 %round, 1
+        br label %head
+      exit:
+        %val = load i64, ptr @last_value
+        %total = add i64 %result, %val
+        %out = add i64 %total, %round
+        ret i64 %out
+      }
+    LLVM
+    carry = ir.gsub("%seed, %head", "%result, %head")
+    index = ir.gsub("%state, %i", "%state, %round")
+    read = ir.gsub("%mix = add i64 %state, %i", "%v = load i64, ptr @last_value\n  %mix = add i64 %state, %v")
+    ordered = ir.gsub("store i64", "store volatile i64")
+    escape = ir.gsub("%inc = add i64 %i, 1\n  br label %inner", "%inc = add i64 %i, 1\n  %stop = icmp eq i64 %mix, 1\n  br i1 %stop, label %exit, label %inner")
+    [ir, carry, index, read, ordered, escape].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      cfg = CinderOptConfig.new(3)
+      cfg.strict_math = true
+      ll_reduce_counted_loops(fn_ir, cfg, info)
+      expect(fn_ir.blocks[1].phis[0].extra[0][2]).to eq(0)
+      cfg.strict_math = false
+      ll_reduce_counted_loops(fn_ir, cfg, info)
+      expect(fn_ir.blocks[1].phis[0].extra[0][2]).to eq(input == ir ? 72 : 0)
+
+  it "splits a direct entry for two independent inner loops and remaps their initial edges" ->
+    ir = <<~LLVM
+      define i64 @sum_countdowns(i64 %base) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 1, %entry ], [ %next, %finish ]
+        %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+        %more = icmp sle i64 %i, 128
+        br i1 %more, label %inner, label %exit
+      inner:
+        %x = phi i64 [ %i, %head ], [ %dec, %step ]
+        %y = phi i64 [ 0, %head ], [ %advance, %step ]
+        %continue = icmp ugt i64 %x, 0
+        br i1 %continue, label %step, label %finish
+      step:
+        %dec = sub i64 %x, 1
+        %mix = xor i64 %x, %y
+        %advance = add i64 %mix, %i
+        br label %inner
+      finish:
+        %total = add i64 %sum, %y
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        ret i64 %sum
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    expect(ll_interleave_steps?(fn_ir, fn_ir.blocks[1])).to eq(true)
+    setup = fn_ir.blocks[fn_ir.blocks[1].insts[1].v1]
+    phis = fn_ir.blocks[fn_ir.blk_map["inner"]].phis
+    expect(phis.size()).to eq(4)
+    phis.each ->(ph)
+      expect(ph.extra[0][0]).to eq(setup.id)
+    expect(phis[2].extra[0][2]).to eq(setup.insts[0].dst)
+
   it "uses conditional comparisons only for branch-private flags" ->
     ir = <<~LLVM
       define i64 @pair_check(i64 %a, i64 %b, i64 %c) {

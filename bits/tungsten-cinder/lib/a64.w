@@ -532,6 +532,9 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x8A200000 | (rm << 16) | (rn << 5) | rd)
   -> mvn_x(rd, rm, shift = 0, stype = 0)
     emit(0xAA2003E0 | ((stype & 3) << 22) | (rm << 16) | ((shift & 63) << 10) | rd)
+  # TST Xn, #(2^width - 1), for widths 1..63.
+  -> tst_low_x(rn, width)
+    emit(0xF240001F | ((width - 1) << 10) | (rn << 5))
   -> tst_r(rn, rm)
     emit(0xEA000000 | (rm << 16) | (rn << 5) | R_XZR)
 

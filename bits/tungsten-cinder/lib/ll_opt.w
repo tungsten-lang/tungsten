@@ -2123,17 +2123,34 @@ LL_IPA_SC = i64[4]
   ll_remove_trivial_phis(fn_ir)
   nil
 
-# A short triangle (head -> body -> join, head -> join) can become straight-line
-# code. Only speculate a single cheap, non-trapping operation on plain integers.
--> ll_convert_triangle(fn_ir, head, term, body, join)
+# Speculate a bounded number of non-trapping integer operations from
+# single-entry arms. Keep the comparison adjacent to the selects.
+-> ll_select_arm?(body, join)
   n = body.insts.size()
-  return nil if n < 1 || n > 2 || body.phis.size() != 0
+  return false if n < 1 || n > 3 || body.phis.size() != 0
   tail = body.insts[n - 1]
-  return nil if tail.op != :br || tail.v0 != join.id
-  if n == 2
-    ins = body.insts[0]
-    return nil if ins.ty != LLTY_I64 || !(ins.op == :add || ins.op == :sub || ins.op == :and || ins.op == :or || ins.op == :xor)
-    return nil if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+  return false if tail.op != :br || tail.v0 != join.id
+  i = 0
+  while i < n - 1
+    ins = body.insts[i]
+    return false if ins.ty != LLTY_I64 || ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+    op = ins.op
+    if op == :ashr || op == :lshr || op == :shl
+      return false if ins.k1 != LLOP_IMM || ins.v1 < 0 || ins.v1 >= 64
+    elsif op != :add && op != :sub && op != :and && op != :or && op != :xor && op != :mul
+      return false
+    i += 1
+  true
+
+# A triangle has one arm and a direct edge. A diamond has two arms.
+-> ll_convert_paths(fn_ir, head, term, body, join, other = nil)
+  return nil if join.id == 0 || join.id == head.id || !ll_select_arm?(body, join)
+  alternate = head.id
+  if other != nil
+    return nil if !ll_select_arm?(other, join) || body.insts.size() + other.insts.size() > 5
+    alternate = other.id
+  elsif body.insts.size() > 2
+    return nil
 
   phis = join.phis
   return nil if phis.size() < 1 || phis.size() > 2
@@ -2145,9 +2162,8 @@ LL_IPA_SC = i64[4]
     a = ph.extra[0]
     b = ph.extra[1]
     return nil if a[1] == LLOP_SYM || b[1] == LLOP_SYM
-    return nil if !((a[0] == head.id && b[0] == body.id) || (b[0] == head.id && a[0] == body.id))
-    # Taking the direct edge supplies the incoming value from head itself.
-    from_true = term.v1 == body.id ? body.id : head.id
+    return nil if !((a[0] == alternate && b[0] == body.id) || (b[0] == alternate && a[0] == body.id))
+    from_true = term.v1 == body.id ? body.id : alternate
     t = a[0] == from_true ? a : b
     f = a[0] == from_true ? b : a
     sel = LLInst.new(:select, ph.dst, ph.ty)
@@ -2158,23 +2174,24 @@ LL_IPA_SC = i64[4]
     pi += 1
 
   head.insts.pop()
-  if n == 2
-    # Keep the comparison adjacent to its selects. The moved i64 arithmetic
-    # cannot use the i1 result of the comparison.
-    last = head.insts.size() - 1
-    if last >= 0 && head.insts[last].op == :icmp && head.insts[last].dst == term.v0
-      cmp = head.insts.pop()
-      head.insts.push(body.insts[0])
-      head.insts.push(cmp)
-    else
-      head.insts.push(body.insts[0])
+  last = head.insts.size() - 1
+  cmp = nil
+  if last >= 0 && head.insts[last].op == :icmp && head.insts[last].dst == term.v0
+    cmp = head.insts.pop()
+  arms = other == nil ? [body] : [body, other]
+  arms.each ->(arm)
+    i = 0
+    while i < arm.insts.size() - 1
+      head.insts.push(arm.insts[i])
+      i += 1
+    arm.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+  head.insts.push(cmp) if cmp != nil
   selects.each ->(sel)
     head.insts.push(sel)
   ll_repair_split_succ_phis(fn_ir, join, join.id, head.id)
   join.insts.each ->(ins)
     head.insts.push(ins)
   join.phis = []
-  body.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
   join.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
   nil
 
@@ -2196,7 +2213,7 @@ LL_IPA_SC = i64[4]
 -> ll_pass_if_conversion(fn_ir)
   blocks = fn_ir.blocks
   return nil if blocks.size() < 3
-  # Each conversion removes exactly the body and join. The remaining blocks
+  # Each conversion removes the arms and join. The remaining blocks
   # keep their incoming edge counts.
   incoming = ll_incoming_counts(blocks)
   blocks.each ->(head)
@@ -2204,9 +2221,17 @@ LL_IPA_SC = i64[4]
       term = head.insts[head.insts.size() - 1]
       if term.op == :cond_br && term.k0 == LLOP_VAL && term.v1 > 0 && term.v2 > 0 && term.v1 != head.id && term.v2 != head.id
         if incoming[term.v1] == 1 && incoming[term.v2] == 2
-          ll_convert_triangle(fn_ir, head, term, blocks[term.v1], blocks[term.v2])
+          ll_convert_paths(fn_ir, head, term, blocks[term.v1], blocks[term.v2])
         elsif incoming[term.v2] == 1 && incoming[term.v1] == 2
-          ll_convert_triangle(fn_ir, head, term, blocks[term.v2], blocks[term.v1])
+          ll_convert_paths(fn_ir, head, term, blocks[term.v2], blocks[term.v1])
+        elsif incoming[term.v1] == 1 && incoming[term.v2] == 1
+          left = blocks[term.v1]
+          right = blocks[term.v2]
+          n = left.insts.size()
+          if n > 0 && n <= 3 && left.insts[n - 1].op == :br
+            id = left.insts[n - 1].v0
+            if incoming[id] == 2 && id != left.id && id != right.id
+              ll_convert_paths(fn_ir, head, term, left, blocks[id], right)
   nil
 
 # ---- Pass 5: Hash-Based Value Numbering (GVN / CSE) ----
@@ -2928,9 +2953,20 @@ LL_IPA_SC = i64[4]
     sh += 1
   sh
 
+# On the one incoming edge proving divisibility, a signed power-of-two
+# quotient is an arithmetic shift even for negative dividends.
+-> ll_shift_exact_quotient(blk, id, divisor)
+  blk.insts.each ->(div)
+    if div.op == :sdiv && div.ty == LLTY_I64 && div.k0 == LLOP_VAL && div.v0 == id && div.k1 == LLOP_IMM && div.v1 == divisor
+      div.op = :ashr
+      div.v1 = ll_ctz_pow2(divisor)
+  nil
+
 -> ll_pass_strength_reduce(fn_ir, opt_cfg)
   return nil if fn_ir == nil
   do_magic_div = opt_cfg == nil || opt_cfg.opt_level >= 2
+  uses = nil
+  incoming = nil
 
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -2961,6 +2997,22 @@ LL_IPA_SC = i64[4]
           ins.op = :shl
           ins.k0 = ins.k1; ins.v0 = ins.v1
           ins.k1 = LLOP_IMM; ins.v1 = sh
+      elsif op == :srem && ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && ins.v1 > 1 && ll_is_pow2_pos?(ins.v1) && ii + 1 < blk.insts.size()
+        # A negative dividend gives a signed remainder, but a zero
+        # remainder is equivalent to a zero low-bit mask for either sign.
+        cmp = blk.insts[ii + 1]
+        if cmp.op == :icmp && (cmp.pred == :eq || cmp.pred == :ne) && cmp.k0 == LLOP_VAL && cmp.v0 == ins.dst && cmp.k1 == LLOP_IMM && cmp.v1 == 0
+          uses = ll_count_uses(fn_ir) if uses == nil
+          if uses[ins.dst] == 1
+            divisor = ins.v1
+            ins.op = :and
+            ins.v1 = divisor - 1
+            br = blk.insts[blk.insts.size() - 1]
+            if br.op == :cond_br && br.k0 == LLOP_VAL && br.v0 == cmp.dst
+              exact = cmp.pred == :eq ? br.v1 : br.v2
+              incoming = ll_incoming_counts(fn_ir.blocks) if incoming == nil
+              if incoming[exact] == 1 && exact != 0
+                ll_shift_exact_quotient(fn_ir.blocks[exact], ins.v0, divisor)
       elsif ty == LLTY_I64 && (op == :udiv || op == :urem) && ins.k1 == LLOP_IMM && ins.v1 != 0
         is_rem = (op == :urem)
         d_raw = ins.v1
@@ -3460,10 +3512,90 @@ LL_IPA_SC = i64[4]
   body.insts = [product, applied, bit, odd, choose, mb, add_b, square, step, tail]
   true
 
--> ll_reduce_affine_loops(fn_ir)
+# A counted loop whose carried values are used only after exit can
+# repeat exactly the same computation, including inner loops. Start
+# at its last trip if it has no memory inputs and its only effects
+# are ordinary writes to defined globals. Keep the final trip intact
+# so floating-point order and the last values on all exits are exact.
+-> ll_skip_identical_trips?(fn_ir, head, mod_info)
+  test = head.insts[0]; br = head.insts[1]
+  return false if head.id == 0 || test.op != :icmp || test.ty != LLTY_I64 || (test.pred != :slt && test.pred != :ult)
+  return false if test.k0 != LLOP_VAL || test.k1 != LLOP_IMM || test.v1 < 2
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != test.dst || br.v1 == br.v2 || br.v2 == head.id
+  iv = nil
+  head.phis.each ->(ph)
+    iv = ph if ph.dst == test.v0
+  return false if iv == nil || iv.ty != LLTY_I64 || iv.extra.size() != 2
+  idx = iv.extra[0][1] == LLOP_IMM ? 0 : 1
+  start = iv.extra[idx]; back = iv.extra[1 - idx]
+  return false if start[1] != LLOP_IMM || start[2] != 0 || back[1] != LLOP_VAL
+  blocks = fn_ir.blocks
+  latch = blocks[back[0]]
+  return false if latch.phis.size() != 0 || latch.insts.size() != 2
+  inc = latch.insts[0]; tail = latch.insts[1]
+  return false if tail.op != :br || tail.v0 != head.id || !ll_increments?(inc, iv.dst) || inc.dst != back[2]
+
+  # Follow every path. The only edge leaving the region must be
+  # the latch's branch back to the header. Account for all incoming
+  # edges too, including repeated edges and out-of-order blocks.
+  pending = [br.v1]
+  edges = {}
+  edges[br.v1] = 1
+  i = 0
+  while i < pending.size()
+    id = pending[i]
+    i += 1
+    return false if id == 0 || id == head.id || id == start[0] || id == br.v2 || i > 16
+    next if id == latch.id
+    blk = blocks[id]
+    n = blk.insts.size()
+    return false if n == 0
+    j = 0
+    while j < n - 1
+      ins = blk.insts[j]
+      if ins.op == :store
+        return false if ins.guarded_access?() || ins.k1 != LLOP_SYM || mod_info == nil || mod_info.sym_kind[ins.v1] != LLSYM_DEF_DATA
+      elsif !ins.pure?()
+        return false
+      j += 1
+    term = blk.insts[n - 1]
+    return false if term.op != :br && term.op != :cond_br
+    j = 0
+    dest = term.succ_at(j)
+    while dest >= 0
+      if edges[dest] == nil
+        pending.push(dest)
+        edges[dest] = 0
+      edges[dest] = edges[dest] + 1
+      j += 1
+      dest = term.succ_at(j)
+  return false if edges[latch.id] == nil
+  incoming = ll_incoming_counts(blocks)
+  return false if incoming[head.id] != 2
+  uses = Array.new(fn_ir.n_vals, 0)
+  head.add_uses(uses)
+  i = 0
+  while i < pending.size()
+    id = pending[i]
+    return false if incoming[id] != edges[id]
+    blocks[id].add_uses(uses)
+    i += 1
+  # Include PHI edges themselves. Even a copy of the previous
+  # iteration's result into another PHI is a carried dependence.
+  i = 0
+  while i < head.phis.size()
+    ph = head.phis[i]
+    return false if uses[ph.dst] != (ph.dst == iv.dst ? 2 : 0)
+    i += 1
+  start[2] = test.v1 - 1
+  true
+
+-> ll_reduce_counted_loops(fn_ir, cfg, mod_info)
+  skip_repeats = !cfg.strict_math && cfg.pass_enabled?("licm")
   fn_ir.blocks.each ->(head)
-    if head.phis.size() == 2 && head.insts.size() == 2
-      ll_try_affine_loop(fn_ir, head)
+    next if head.phis.size() == 0 || head.insts.size() != 2
+    next if head.phis.size() == 2 && ll_try_affine_loop(fn_ir, head)
+    ll_skip_identical_trips?(fn_ir, head, mod_info) if skip_repeats
   nil
 
 # Late inlining can leave a PHI header jumping to a separate bounds
@@ -3556,15 +3688,16 @@ LL_IPA_SC = i64[4]
   return false if iv.dst != cmp.v0 || iv.ty != LLTY_I64 || acc.ty != LLTY_I64
   setup = blocks[br.v1]
   guard = nil
-  if setup.insts.size() == 2 && setup.insts[0].op == :icmp
+  direct = setup.phis.size() == 2
+  if !direct && setup.insts.size() == 2 && setup.insts[0].op == :icmp
     check = setup.insts[0]; test = setup.insts[1]
     return false if check.ty != LLTY_I64 || check.pred != :eq || check.k0 != LLOP_VAL || check.v0 != iv.dst || check.k1 != LLOP_IMM || check.v1 != 0
     return false if test.op != :cond_br || test.k0 != LLOP_VAL || test.v0 != check.dst
     guard = setup
     setup = blocks[test.v2]
   ns = setup.insts.size()
-  return false if ns < 2 || ns > 6 || setup.insts[ns - 1].op != :br
-  inner = blocks[setup.insts[ns - 1].v0]
+  return false if !direct && (ns < 2 || ns > 6 || setup.insts[ns - 1].op != :br)
+  inner = direct ? setup : blocks[setup.insts[ns - 1].v0]
   return false if inner.phis.size() != 2 || inner.insts.size() != 2
   cond = inner.insts[0]; jump = inner.insts[1]
   return false if cond.op != :icmp || cond.ty != LLTY_I64 || jump.op != :cond_br || jump.k0 != LLOP_VAL || jump.v0 != cond.dst
@@ -3596,8 +3729,8 @@ LL_IPA_SC = i64[4]
   elsif finish.phis.size() != 0
     return false
   return false if value != inner.phis[0].dst && value != inner.phis[1].dst
-  return false if setup.phis.size() != 0 || step.phis.size() != 0
-  region = [setup, inner, step, finish]
+  return false if (!direct && setup.phis.size() != 0) || step.phis.size() != 0
+  region = direct ? [inner, step, finish] : [setup, inner, step, finish]
   region.push(guard) if guard != nil
   incoming = ll_incoming_counts(blocks)
   return false if incoming[head.id] != 2 || br.v2 == head.id
@@ -3639,6 +3772,18 @@ LL_IPA_SC = i64[4]
     br.v1 = setup.id
     guard.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
     finish.phis = []
+  if direct
+    # Split a direct entry only after proving the transformation legal.
+    # Both copies need a shared edge to initialize their loop state.
+    br.v1 = fn_ir.alloc_anon_block()
+    setup = blocks[br.v1]
+    across = LLInst.new(:br, -1, LLTY_VOID)
+    across.v0 = inner.id
+    setup.insts.push(across)
+    ns = 1
+    inner.phis.each ->(ph)
+      ph.extra.each ->(edge)
+        edge[0] = setup.id if edge[0] == head.id
   maps = Array.new(fn_ir.n_vals, nil)
   ids = Array.new(blocks.size(), 0)
   ids[setup.id] = setup.id; ids[step.id] = step.id
@@ -3886,7 +4031,7 @@ LL_IPA_SC = i64[4]
       if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unroll-loops", ->() ll_unroll_small_nest(fn_ir, cfg))
     if cfg.pass_enabled?("strength-reduce")
-      ll_run_pass_timed(fn_ir, cfg, "affine-loops", ->() ll_reduce_affine_loops(fn_ir))
+      ll_run_pass_timed(fn_ir, cfg, "counted-loops", ->() ll_reduce_counted_loops(fn_ir, cfg, minfo))
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))

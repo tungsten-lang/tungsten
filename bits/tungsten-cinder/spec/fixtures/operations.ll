@@ -601,6 +601,79 @@ exit:
   ret i64 %out
 }
 
+define i64 @exact_step(i64 %x) {
+entry:
+  %rem = srem i64 %x, 8
+  %ok = icmp eq i64 %rem, 0
+  br i1 %ok, label %exact, label %other
+exact:
+  %q = sdiv i64 %x, 8
+  br label %join
+other:
+  %m = mul i64 %x, 5
+  %alt = add i64 %m, 1
+  br label %join
+join:
+  %answer = phi i64 [ %alt, %other ], [ %q, %exact ]
+  ret i64 %answer
+}
+
+@last_value = global i64 0
+
+define i64 @recompute(i64 %seed) {
+entry:
+  br label %head
+head:
+  %round = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %result = phi i64 [ 0, %entry ], [ %state, %latch ]
+  %more = icmp slt i64 %round, 73
+  br i1 %more, label %inner, label %exit
+inner:
+  %i = phi i64 [ 0, %head ], [ %inc, %body ]
+  %state = phi i64 [ %seed, %head ], [ %mix, %body ]
+  %again = icmp ult i64 %i, 9
+  br i1 %again, label %body, label %latch
+body:
+  %mix = add i64 %state, %i
+  store i64 %mix, ptr @last_value
+  %inc = add i64 %i, 1
+  br label %inner
+latch:
+  %next = add i64 %round, 1
+  br label %head
+exit:
+  %val = load i64, ptr @last_value
+  %total = add i64 %result, %val
+  %out = add i64 %total, %round
+  ret i64 %out
+}
+
+define i64 @sum_countdowns(i64 %base) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 1, %entry ], [ %next, %finish ]
+  %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+  %more = icmp sle i64 %i, 128
+  br i1 %more, label %inner, label %exit
+inner:
+  %x = phi i64 [ %i, %head ], [ %dec, %step ]
+  %y = phi i64 [ 0, %head ], [ %advance, %step ]
+  %continue = icmp ugt i64 %x, 0
+  br i1 %continue, label %step, label %finish
+step:
+  %dec = sub i64 %x, 1
+  %mix = xor i64 %x, %y
+  %advance = add i64 %mix, %i
+  br label %inner
+finish:
+  %total = add i64 %sum, %y
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  ret i64 %sum
+}
+
 define i64 @repeat_xor(ptr %p, i64 %n, i64 %seed, i64 %offset) {
 entry:
   br label %outer

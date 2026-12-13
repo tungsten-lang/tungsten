@@ -727,6 +727,45 @@ use ./par
     emit_conditional_edge(bid, br, cc)
     true
 
+  # Fold a single-use addition on either side of a conditional
+  # selection. The comparison and both inputs must still be available
+  # before writing either skipped instruction's result.
+  -> try_inc_select?(inc, insts, ii, flags)
+    return false if inc.k0 != LLOP_VAL || ii + 1 >= insts.size() || @fn_ir.val_uses == nil
+    cmp = insts[ii]; sel = insts[ii + 1]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM || cmp.v1 < 0 || cmp.v1 > 4095
+    return false if sel.op != :select || sel.ty != LLTY_I64 || sel.k0 != LLOP_VAL || sel.v0 != cmp.dst
+    return false if sel.k1 != LLOP_VAL || sel.k2 != LLOP_VAL || (sel.v1 != inc.dst && sel.v2 != inc.dst)
+    return false if @fn_ir.val_uses[inc.dst] != 1 || @fn_ir.val_uses[cmp.dst] != 1
+    first = sel.v1 == inc.dst
+    if !flags
+      test = reg_op64(R_X9, cmp.k0, cmp.v0)
+      @a.cmp_i(test, cmp.v1)
+    base = reg_op64(R_X9, LLOP_VAL, first ? sel.v2 : sel.v1)
+    alt = reg_op64(R_X10, inc.k0, inc.v0)
+    rd = dst_reg64(sel.dst)
+    cc = lla64_icmp_cc(cmp.pred)
+    @a.csinc_x(rd, base, alt, first ? (cc ^ 1) : cc)
+    commit_dst64(sel.dst, rd)
+    true
+
+  # A single-use mask followed by a zero test needs only TST.
+  # Look across at most three flag-preserving integer operations
+  # moved here by if-conversion. A symbol operand could call TLS.
+  -> mask_flag_target(insts, ii, mask)
+    return -1 if @fn_ir.val_uses == nil || @fn_ir.val_uses[mask.dst] != 1
+    i = ii
+    while i < insts.size() && i <= ii + 3
+      ins = insts[i]
+      return -1 if ins.ty != LLTY_I64 || ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+      if ins.op == :icmp
+        return -1 if ins.pred != :eq && ins.pred != :ne
+        return i if ins.k0 == LLOP_VAL && ins.v0 == mask.dst && ins.k1 == LLOP_IMM && ins.v1 == 0
+        return -1
+      return -1 if ins.op != :add && ins.op != :mul && ins.op != :ashr && ins.op != :lshr
+      i += 1
+    -1
+
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
   -> sub_flag_target(insts, ii, sub)
@@ -1658,6 +1697,9 @@ use ./par
             emit_sdivrem_i128(true)
           store_val128(ins.dst, R_X13, R_X14)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ((op == :add || op == :sub) && ins.v1 >= 0 && ins.v1 <= 4095)
+          if op == :add && ty == LLTY_I64 && ins.v1 == 1 && try_inc_select?(ins, insts, ii, flag_idx == ii)
+            ii += 2
+            next
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           if ins.v1 == 0
             commit_dst64(ins.dst, r0)
@@ -1676,6 +1718,12 @@ use ./par
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && lla64_low_ones_width(ins.v1) > 0
           w_and = lla64_low_ones_width(ins.v1)
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
+          if ty == LLTY_I64
+            target = mask_flag_target(insts, ii, ins)
+            if target >= 0
+              a.tst_low_x(r0, w_and)
+              flag_idx = target
+              next
           or_imm_ok = false
           or_imm_v = 0
           if w_and == 48 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :or && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR)

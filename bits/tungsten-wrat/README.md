@@ -60,6 +60,13 @@ accepted. Two tests are implemented:
 
 A proof is accepted only when it derives the empty clause.
 
+Proofs can introduce fresh variables. Wrat assigns them dense internal
+indices as they appear, so a sparse variable number costs one extra slot.
+The input CNF still has to respect its declared variable bound. When a RAT
+step needs the opposite pivot, Wrat indexes all occurrences in live clauses,
+including unwatched literals. It extends that index on later RAT steps and
+skips deleted clauses. Hinted and RUP-only proofs avoid building the index.
+
 ## Formats
 
 | format | shape | checking |

@@ -1,0 +1,19 @@
+instanceid,instance,former_target,previous_status,previous_sec,status,solve_sec,lane
+91860f79f079fede859034c7d76a98a2,41-119494,0,sat,1.168404,sat,0.669301,"raw cdcl race, verified sparse-domain model"
+510df610f94d5d57073a2c3b694dac4c,51-136961,0,solver-timeout,2.000000,sat,1.121731,"raw cdcl race, verified sparse-domain model"
+a2fdd0935df1379c67cf1bb93ef2cfad,54-138766,1,solver-timeout,2.000000,solver-timeout,2.000000,
+6793abe982f9d5f9646f6657e13ecc39,55-140792,1,solver-timeout,2.000000,solver-timeout,2.000000,
+5ce7d137442bd97a321a883c425e4634,56-126575,0,solver-timeout,2.000000,sat,0.981325,"raw cdcl race, verified sparse-domain model"
+e2b819680a045a8af67f82fa2f3d945a,59-134241,1,solver-timeout,2.000000,solver-timeout,2.000000,
+b2047f327e213b5f14adb8c75ee514fb,60-135969,1,solver-timeout,2.000000,solver-timeout,2.000000,
+180e6d8b61fe6bab26126b78591e324e,baseballcover11with22_and2positions,1,solver-timeout,2.000000,sat,0.384873,quota_cover
+b54b26f38d40a687b6277c49cf85de69,baseballcover11with25_and6positions,1,solver-timeout,2.000000,sat,0.377343,quota_cover
+416e33a8463911546e4cd87d282a7e1e,case10,0,solver-timeout,2.000000,solver-timeout,2.000000,
+996bd6326ca560055b6fe916708dfdaa,vdw_3_13_n160,0,solver-timeout,2.000000,solver-timeout,2.000000,
+c14f0c610d59a9d5e8cec328485b916f,vdw_3_13_n161,0,solver-timeout,2.000000,solver-timeout,2.000000,
+66204949278cdd9d81e102eace6d4669,vdw_4_7_n109,0,solver-timeout,2.000000,solver-timeout,2.000000,
+dc3ac89f98e9c3fc43450e256dce1154,vdw_4_7_n110,0,solver-timeout,2.000000,solver-timeout,2.000000,
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,1,sat,1.961235,sat,1.328155,"raw cdcl race, heavy-preprocessed arm"
+7cd6b940be001c46c6294d7cac9aa610,vdw_4_8_n147,0,solver-timeout,2.000000,solver-timeout,2.000000,
+4ae685a11b5cecca76dc3d463481ce92,x9-10032.sat,0,solver-timeout,2.000000,sat,0.602189,"raw cdcl race, light-preprocessed arm"
+7d311f620f4ebc4adf8f4079899750eb,x9-11033.sat,0,solver-timeout,2.000000,solver-timeout,2.000000,

@@ -2,10 +2,7 @@
 # If every pair of goal vertices needs that many vacancies, at most one goal
 # can be occupied. The remaining additions must then accommodate all others.
 use reconfiguration
-
--> wassat_jump_clause(out, row)
-  out.append(row.join(" "))
-  out.append(" 0\n")
+use pigeonhole_drat
 
 # Assuming both goal vertices, each listed blocker must use a removal slot.
 # Split on the injection for the first blockers. The final two collide by UP.
@@ -19,44 +16,7 @@ use reconfiguration
         wassat_jump_split(out, guard, blockers, removal, used | bit, depth + 1)
         guard.pop
       i += 1
-  wassat_jump_clause(out, guard)
-
-# Cook's extended-resolution pigeonhole reduction. Drop the last pigeon p
-# and last hole h. If i occupied h, it can inherit the hole occupied by p.
-# z(i,j) is defined as q(i,j) OR (q(i,h) AND q(p,j)).
--> wassat_jump_pigeonhole(out, matrix, nv)
-  q = matrix
-  fresh = nv
-  while q.size > 2
-    m = q.size - 1
-    next_rows = []
-    i = 0
-    while i < m
-      row = []
-      j = 0
-      while j < m - 1
-        fresh += 1
-        a = q[i][j]
-        b = q[i][m-1]
-        c = q[m][j]
-        out.append("[fresh] [-a] 0\n[fresh] [-b] [-c] 0\n[-fresh] [a] [b] 0\n[-fresh] [a] [c] 0\n")
-        row.push(fresh)
-        j += 1
-      wassat_jump_clause(out, row)
-      k = 0
-      while k < i
-        j = 0
-        while j < m - 1
-          x = row[j]
-          y = next_rows[k][j]
-          c = q[m][j]
-          out.append("[-x] [-y] [c] 0\n[-x] [-y] 0\n")
-          j += 1
-        k += 1
-      next_rows.push(row)
-      i += 1
-    q = next_rows
-  out.append("0\n")
+  wassat_drat_row(out, guard)
 
 + WassatJumpCut
   -> new(f)
@@ -187,7 +147,7 @@ use reconfiguration
         base = @removal[index_base]
         row.push(base+x)
         index_base += 1
-      wassat_jump_clause(out, row)
+      wassat_drat_row(out, row)
       index_x += 1
     pair = 0
     i = 0
@@ -209,10 +169,10 @@ use reconfiguration
         base = @addition[index_base]
         row.push(base+x)
         index_base += 1
-      wassat_jump_clause(out, row)
+      wassat_drat_row(out, row)
       q.push(row)
       index_x += 1
-    wassat_jump_pigeonhole(out, q, @nv)
+    wassat_drat_pigeonhole(out, q, @nv)
     out.to_s
 
 -> wassat_jump_cut(formula, emit)

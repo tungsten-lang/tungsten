@@ -102,6 +102,15 @@ describe "Wassat arithmetic two-coloring" ->
     )
     expect(res9["status"]).to eq(-1)
 
+  it "reduces raw contention only for unfinished paired progressions with both preprocessors" ->
+    paired = wassat_arith_coloring_solve(wassat_parse_cnf_native(arith_paired_ap_cnf(9, 3)), 1)
+    single = wassat_arith_coloring_solve(wassat_parse_cnf_native(arith_render(9, arith_ap_scopes(9, 3))), 1)
+    expect(wassat_arith_race_arms(paired, 8, 2)).to eq(2)
+    expect(wassat_arith_race_arms(paired, 1, 2)).to eq(1)
+    expect(wassat_arith_race_arms(paired, 8, 1)).to eq(8)
+    expect(wassat_arith_race_arms(single, 8, 2)).to eq(8)
+    expect(wassat_arith_race_arms(nil, 8, 2)).to eq(8)
+
   it "decides the paired encoding of the same Van der Waerden shape" ->
     res = wassat_arith_coloring_solve(
       wassat_parse_cnf_native(arith_paired_ap_cnf(8, 3))

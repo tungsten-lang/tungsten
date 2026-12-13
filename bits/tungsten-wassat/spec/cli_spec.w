@@ -464,6 +464,18 @@ describe "Tungsten Wassat CLI" ->
       check = wrat_verify(text, read_file(proof))
       expect(check["verified"]).to eq(true)
 
+    it "streams a capacity proof only for an unrestricted DRAT solve" ->
+      text = cli_php_cnf(5, 4)
+      cnf = "/tmp/wassat-cli-capacity.cnf"
+      proof = cnf + ".drat"
+      log = cnf + ".log"
+      expect(write_file(cnf, text)).to eq(true)
+      cmd = cli_test_bin + " " + cnf + " --drat -"
+      ["", " --conflicts 1"].each -> (limit)
+        expect(cli_exits(cmd + limit + " > " + proof + " 2> " + log, 20)).to eq(true)
+        expect(read_file(log).include?("capacity clique DRAT")).to eq(limit == "")
+        expect(wrat_verify(text, read_file(proof))["verified"]).to eq(true)
+
     it "streams checkable hinted and plain proofs to stdout" ->
       bin = cli_test_bin
       text = cli_php_cnf(4, 3)

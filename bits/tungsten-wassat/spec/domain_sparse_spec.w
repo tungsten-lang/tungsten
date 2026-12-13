@@ -57,6 +57,49 @@ use ../lib/wassat
   false
 
 describe "Sparse finite-domain search" ->
+  it "peels a chain and restores it after solving the remaining triangle" ->
+    # The three two-valued domains on the triangle have zero slack.
+    # Removing the leaf makes its neighbour extendible as well.
+    rows = [[1,2],[3,4],[5,6],[7,8],[9,10],
+            [-1,-3],[-3,-5],[-5,-1],[-1,-7],[-7,-9]]
+    r = sd_check_run(10,rows)
+    expect(r["hit"]).to eq(1)
+    expect(r["meta"][26]).to eq(2); expect(r["meta"][27]).to eq(2)
+    expect(sd_replay(rows,r["res"])).to eq(true)
+  it "charges the largest exclusion set from one neighbour" ->
+    # Either choice of the first domain can block both values of the
+    # second. Counting neighbours alone would erase the whole graph.
+    rows = [[1,2],[3,4],[-1,-3],[-1,-4],[-2,-3],[-2,-4]]
+    r = sd_check_run(4,rows,16)
+    expect(r["meta"][26]).to eq(0); expect(r["hit"]).to eq(0)
+  it "charges exclusions in the direction of the choice being restored" ->
+    # Choosing 1 blocks both 3 and 4, but either 3 or 4 only blocks 1.
+    # Remove the first domain first so that restoration chooses 2.
+    rows = [[1,2],[3,4],[-1,-3],[-1,-4]]
+    r = sd_check_run(4,rows)
+    expect(r["hit"]).to eq(1)
+    expect(r["meta"][27]).to eq(2)
+    expect(r["res"][2]).to eq(1)
+    expect(sd_replay(rows,r["res"])).to eq(true)
+  it "can restore all domains without a search move" ->
+    rows = [[1,2,3],[4,5,6],[-1,-4],[-1,-5],[-2,-6]]
+    r = sd_check_run(6,rows)
+    expect(r["meta"][26]).to eq(2); expect(r["meta"][27]).to eq(2)
+    expect(r["meta"][8]).to eq(0)
+    expect(sd_replay(rows,r["res"])).to eq(true)
+  it "checks a repair made on the last permitted move" ->
+    rows = [[1,2],[3,4],[5,6],[-2,-4],[-4,-6],[-1,-5]]
+    r = sd_check_run(6,rows,1)
+    expect(r["meta"][26]).to eq(0)
+    expect(r["meta"][8]).to eq(1); expect(r["hit"]).to eq(1)
+    expect(sd_replay(rows,r["res"])).to eq(true)
+  it "discounts only internal pairs of a verified partition" ->
+    f = sd_flat(6,[[1,2,3],[4,5,6],[-1,-2],[-1,-3],[-2,-3],
+                  [-4,-5],[-4,-6],[-5,-6],[-1,-4]])
+    expect(wassat_sparse_domain_below_density?(f,1)).to eq(true)
+    expect(wassat_sparse_domain_below_density?(sd_flat(4,[[1,2],[2,3,4]]),1)).to eq(false)
+    dense = [[1,2],[3,4],[-1,-3],[-1,-4],[-2,-3],[-2,-4]]
+    expect(wassat_sparse_domain_below_density?(sd_flat(4,dense),1)).to eq(false)
   it "builds sparse exclusions and checks the complete original model" ->
     rows = [[1,2,3],[4,5,6],[-1,-4],[-2,-5],[-3,-6]]
     r = sd_check_run(6,rows)
@@ -114,7 +157,7 @@ describe "Sparse finite-domain search" ->
     heads = d["heads"]; edges = d["edges"]; ids = d["ids"]
     sol = i32[4]; counts = i32[13]; costs = i64[13]; weights = i32[d["ne"]]
     bad = i32[4]; pos = i32[4]; st = i64[4]; m[13] = d["ne"]
-    hit = wassat_sparse_domain_trial(owner,values,first,allowed,heads,edges,ids,sol,counts,costs,weights,bad,pos,st,m,stop,12,4,1,256,0)
+    hit = wassat_sparse_domain_trial(owner,values,first,allowed,heads,edges,ids,sol,counts,costs,weights,bad,pos,st,m,stop,12,4,1,256,0,d["peeled"],i32[13])
     expect(hit).to eq(0); expect(m[8] > 0).to eq(true); expect(m[9] > 0).to eq(true)
     v = 1; violations = 0; active = 0
     while v <= 12

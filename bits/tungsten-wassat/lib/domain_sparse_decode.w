@@ -11,7 +11,59 @@ use atomic_stop
     m[2] = 2
   m[2] != 0 ? 1 : 0
 
--> wassat_sparse_domain_prepare(f,m,stop,deadline)
+# One choice in b rules out at most max_v |N(v) intersect c| values of
+# each other domain c. Subtract that maximum from c's available choices.
+# Positive slack guarantees an extension whatever its neighbours choose.
+# Remove such domains and return their contributions, queuing each once.
+# Parallel edges only overestimate the number of blocked values.
+-> wassat_sparse_domain_peel(owner,values,first,allowed,heads,edges,slack,order,
+                             peeled,m,stop,nb,deadline) (i32[] i32[] i32[] i8[] i32[] i32[] i32[] i32[] i8[] i64[] i64[] i64 i64) i64
+  hits = i32[nb]; last = i32[nb]; touched = i32[nb]; worst = i32[nb]
+  size = 0; phase = 0
+  while phase < 2
+    i = 0
+    while i < (phase == 0 ? nb : size)
+      return 0 if wassat_sparse_domain_poll(m,stop,deadline) != 0
+      b = phase == 0 ? i : order[i]
+      nt = 0; at = first[b]
+      while at < first[b+1]
+        u = values[at]; at += 1
+        if allowed[u] != 0
+          p = heads[u]
+          while p < heads[u+1]
+            return 0 if (p & 16383) == 0 && wassat_sparse_domain_poll(m,stop,deadline) != 0
+            v = edges[p]; p += 1
+            if allowed[v] != 0
+              # Count how many choices of c this one value u of b
+              # blocks. Reversing the edge gives a different bound.
+              c = owner[v]-1
+              if last[c] != u
+                if last[c] == 0
+                  touched[nt] = c; nt += 1
+                last[c] = u; hits[c] = 0
+              hits[c] += 1
+              worst[c] = hits[c] if hits[c] > worst[c]
+      while nt > 0
+        nt -= 1; c = touched[nt]; last[c] = 0
+        if phase == 0
+          slack[c] -= worst[c]
+        else
+          slack[c] += worst[c]
+          if peeled[c] == 0 && slack[c] > 0
+            order[size] = c; size += 1; peeled[c] = 1
+        worst[c] = 0
+      i += 1
+    if phase == 0
+      b = 0
+      while b < nb
+        if slack[b] > 0
+          order[size] = b; size += 1; peeled[b] = 1
+        b += 1
+    phase += 1
+  m[26] = size
+  1
+
+-> wassat_sparse_domain_partition(f,m,stop,deadline)
   nv = f["nvars"]; nc = f["flat_ncl"]
   lits = f["flat_lits"] ## i64[]
   offs = f["flat_offs"] ## i64[]
@@ -54,6 +106,39 @@ use atomic_stop
         first[nb] = at; owner[v] = nb+1; values[at] = v; at += 1; nb += 1; first[nb] = at
     ci += 1
   return nil if at != nv || nb < 2
+  { "owner": owner, "values": values, "first": first, "nb": nb }
+
+# Do not let the quadratic at-most-one encodings within disjoint domains
+# inflate the density used to schedule bounded variable addition. Count
+# the interference pairs that remain after choosing one value per domain.
+-> wassat_sparse_domain_below_density?(f,density)
+  limit = density*f["nvars"]
+  deadline = clock_ms()+200
+  d = wassat_sparse_domain_partition(f,i64[32],i64[4],deadline)
+  return false if d == nil
+  owner = d["owner"] ## i32[]
+  lits = f["flat_lits"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lens = f["flat_lens"] ## i64[]
+  ci = 0; nc = f["flat_ncl"]; pairs = 0
+  while ci < nc
+    return false if (ci & 4095) == 0 && clock_ms() >= deadline
+    if lens[ci] == 2
+      off = offs[ci]
+      if lits[off] < 0 && owner[-lits[off]] != owner[-lits[off+1]]
+        pairs += 1
+        return false if pairs >= limit
+    ci += 1
+  true
+
+-> wassat_sparse_domain_prepare(f,m,stop,deadline)
+  d = wassat_sparse_domain_partition(f,m,stop,deadline)
+  return nil if d == nil
+  nv = f["nvars"]; nc = f["flat_ncl"]; nb = d["nb"]
+  owner = d["owner"]; values = d["values"]; first = d["first"]
+  lits = f["flat_lits"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lens = f["flat_lens"] ## i64[]
   allowed = i8[nv+1]; forced = i32[nb]; heads = i32[nv+2]; ne = 0
   v = 1
   while v <= nv
@@ -127,5 +212,10 @@ use atomic_stop
           queue[qn] = c; qn += 1
       p += 1
   m[1] = 1; m[3] = nb; m[25] = ne
+  # Reuse the singleton propagation queue and domain sizes.
+  peeled = i8[nb]
+  return nil if wassat_sparse_domain_peel(owner,values,first,allowed,heads,edges,
+    remaining,queue,peeled,m,stop,nb,deadline) == 0
   { "owner": owner, "values": values, "first": first, "allowed": allowed,
+    "peeled": peeled, "order": queue,
     "heads": heads, "edges": edges, "ids": ids, "nv": nv, "nb": nb, "ne": ne }

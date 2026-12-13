@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rename variables on former lookup cases and replay answers on the originals."""
+"""Rename variables on structured SAT cases and replay answers on the originals."""
 
 import argparse
 from pathlib import Path
@@ -11,12 +11,19 @@ import time
 from sc2026 import DEFAULT_DIR, competition_output, lane_of, model_satisfies
 
 # Keep literal order where it describes a matrix column or paired scope.
-# Gate discovery also tolerates a permutation within each clause.
+# Gate discovery and timetable decoding also allow shuffled literals.
 CASES = {
     "1x1x14_1x2x9_pair_2_2_0_3_2_1": "verified common-net model",
     "p160_1": "paired_walk",
     "01-integer-programming-20-30-40": "affine_circuit",
     "cabp-V-nos6.mtx.rnd-k274": "cyclic_proposal",
+    "41-119494": "verified sparse-domain model",
+    "51-136961": "verified sparse-domain model",
+    "56-126575": "verified sparse-domain model",
+    "x9-10032.sat": "raw cdcl race",
+    "schooltt-5-7-11-2-4-1.4-2.6-0.8-0.9-seed2": "guarded_schedule",
+    "schooltt-5-7-12-2-4-1.4-2.6-0.2-0.9-seed2": "guarded_schedule",
+    "schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2": "guarded_schedule",
 }
 
 
@@ -56,7 +63,7 @@ def main():
         for name in args.cases:
             original, = args.dir.glob(f"{name}--*.cnf")
             lane = CASES[name]
-            mapping = rename(original, path, args.seed, lane == "affine_circuit")
+            mapping = rename(original, path, args.seed, lane in ("affine_circuit", "guarded_schedule"))
             start = time.perf_counter()
             try:
                 p = subprocess.run([args.solver, path, "--fast"], text=True,
@@ -70,6 +77,8 @@ def main():
             if error or p.returncode != 10 or status != "sat" or lane not in actual:
                 failures.append(f"{name} failed ({p.returncode}, {status}, {actual}, {error})")
                 continue
+            if not model_satisfies(path, model):
+                raise RuntimeError(f"{name} failed renamed CNF replay")
             restored = {v: model[mapping[v]] for v in range(1, len(mapping))}
             if not model_satisfies(original, restored):
                 raise RuntimeError(f"{name} failed original CNF replay")

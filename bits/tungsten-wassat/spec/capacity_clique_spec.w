@@ -70,9 +70,17 @@ describe "Verified capacity clique" ->
   it "does not depend on literal order in the source clauses" ->
     expect(capacity_test_run(capacity_fixture("", true))["status"]).to eq(-1)
 
+  it "derives same-column exclusions before introducing fresh DRAT variables" ->
+    proof = wassat_capacity_certificate(capacity_fixture, 2)
+    expect(proof.starts_with?("-3 -1 -11 0\n-3 -1 -12 0\n-3 -1 0\n")).to eq(true)
+    expect(proof.include?("32 -1 0\n")).to eq(true)
+    expect(proof.ends_with?("33 0\n-33 -32 5 0\n-33 -32 0\n0\n")).to eq(true)
+    expect(wassat_capacity_certificate(capacity_fixture("", true), 2).ends_with?("0\n")).to eq(true)
+
   it "declines when any required original premise is absent" ->
     ["unit", "room", "implication", "column", "binary"].each -> (missing)
       expect(capacity_test_run(capacity_fixture(missing))["status"]).to eq(0)
+      expect(wassat_capacity_certificate(capacity_fixture(missing), 2)).to eq(nil)
 
   it "rejects repeated domain literals and overlapping domains" ->
     expect(capacity_test_run(capacity_fixture("duplicate"))["status"]).to eq(0)

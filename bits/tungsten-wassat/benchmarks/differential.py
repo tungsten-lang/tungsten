@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from itertools import product
+from itertools import combinations, product
 import os
 from pathlib import Path
 import random
@@ -40,6 +40,21 @@ def small_cases():
         (6, [[1, -2], [-3, -4], [3, -2], [5, 6], [-2, -6]]),
     ]:
         yield f"pruning-{n}", n, rows, exhaustive_verdict(n, rows)
+
+    # Five rows need four columns. Column zero uses guarded room resources
+    # instead of direct exclusions. Removing the last resource conflict lets
+    # two rows share that column and leaves three columns for the others.
+    rows = [list(range(4 * i + 1, 4 * i + 5)) for i in range(5)]
+    clauses = rows + [[41]]
+    rooms = [[21 + 2 * i, 22 + 2 * i] for i in range(5)]
+    for row, pair in zip(rows, rooms):
+        clauses.append([-row[0], *pair])
+        clauses.extend([-row[0], -r, -41, r + 10] for r in pair)
+    for i, j in combinations(range(5), 2):
+        clauses.extend([-rows[i][k], -rows[j][k]] for k in range(1, 4))
+        clauses.extend([-(r + 10), -(s + 10)] for r, s in product(rooms[i], rooms[j]))
+    yield "guarded-capacity", 41, clauses, "unsat"
+    yield "guarded-capacity-open", 41, clauses[:-1], "sat"
 
     # Sample with replacement to include duplicate literals and tautologies.
     # Keep a separate RNG so changing SMALL_CASES never shifts the CaDiCaL set.

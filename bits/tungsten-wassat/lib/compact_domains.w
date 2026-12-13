@@ -159,7 +159,7 @@ use cnf
   # Every clause has been compiled to a unary mask or a binary relation, so
   # the existing MRV search needs an empty residual-clause list for each group.
   space = (nb+1)*nb; ds = i64[space]; choices = i64[space]; applied = i8[space]
-  sol = i64[nb]; limits = i64[3]; limits[1] = 10000
+  sol = i64[nb]; limits = wassat_block_limits(10000)
   ids = i64[nb*stride]; i = 0
   while i < ids.size
     ids[i] = i; i += 1

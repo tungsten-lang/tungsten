@@ -1,0 +1,5 @@
+instanceid,instance,former_target,previous_status,previous_sec,status,solve_sec,lane
+5faba478cb08194407b5ec957ab08599,schooltt-5-7-11-2-4-1.4-2.6-0.8-0.9-seed2,0,solver-timeout,2.000000,sat,0.330349,guarded_schedule
+f52a349677a5b5b5315b5954b3181fe3,schooltt-5-7-12-2-4-1.4-2.6-0.2-0.9-seed2,0,solver-timeout,2.000000,sat,0.171330,guarded_schedule
+ba14be209c2fc064726025f017cef17a,schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2,1,solver-timeout,2.000000,sat,0.203088,guarded_schedule
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,1,sat,1.255078,solver-timeout,2.000000,

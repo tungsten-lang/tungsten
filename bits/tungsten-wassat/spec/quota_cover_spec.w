@@ -130,6 +130,15 @@ describe "Checked quota selection" ->
     expect(wassat_quota_poll(m, i64[4])).to eq(1)
     expect(m[12]).to eq(1)
 
+  it "can retry an expired early search with a fresh worker" ->
+    f = quota_test_fixture
+    m = i64[24]; stop = i64[4]; res = i64[f["nvars"]+8]
+    expect(wassat_quota_run(f,m,stop,res,0)).to eq(0)
+    expect(m[10]).to eq(1); expect(res[0]).to eq(0)
+    expect(wassat_stop_status(stop)).to eq(0)
+    expect(wassat_quota_run(f,i64[24],stop,res)).to eq(1)
+    expect(wassat_model_satisfies?(f,wassat_quota_model(res,f["nvars"]))).to eq(true)
+
   it "rejects a corrupted full model on original-clause replay" ->
     f = quota_test_fixture
     r = quota_test_run(f)

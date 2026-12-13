@@ -1,0 +1,8 @@
+instanceid,instance,former_target,previous_status,previous_sec,status,solve_sec,lane
+2563ea83d8508d635cc034d80014cd72,1x1x13_1x3x6_pair_2_1_1_4_2_0,1,solver-timeout,2.000000,sat,1.352943,"raw cdcl race, verified common-net model"
+510df610f94d5d57073a2c3b694dac4c,51-136961,0,solver-timeout,2.000000,sat,1.106294,"raw cdcl race, verified sparse-domain model"
+5ce7d137442bd97a321a883c425e4634,56-126575,0,solver-timeout,2.000000,sat,1.016032,"raw cdcl race, verified sparse-domain model"
+180e6d8b61fe6bab26126b78591e324e,baseballcover11with22_and2positions,1,solver-timeout,2.000000,sat,0.408488,quota_cover
+b54b26f38d40a687b6277c49cf85de69,baseballcover11with25_and6positions,1,solver-timeout,2.000000,sat,0.500249,quota_cover
+4d6bd7b2c674fb67b271127586914b74,vdw_4_8_n145,1,solver-timeout,2.000000,sat,1.255078,"raw cdcl race, heavy-preprocessed arm"
+4ae685a11b5cecca76dc3d463481ce92,x9-10032.sat,0,solver-timeout,2.000000,sat,0.595096,"raw cdcl race, light-preprocessed arm"

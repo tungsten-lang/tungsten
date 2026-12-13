@@ -41,6 +41,7 @@ use paired_walk
 use cyclic_proposal
 use sgi
 use schooltt
+use guarded_schedule
 use symmetry_fix
 use block_csp
 use compact_domains
@@ -95,6 +96,7 @@ use byte_relations
 use resource_capacity
 use portfolio
 use reconfiguration_cut
+use capacity_drat
 use quota_cover
 use lut_congruence
 use cover_split
@@ -316,10 +318,12 @@ use cover_split
 # worker solving the pre-lift formula also has no quadrant prefix to undo.
 + WassatModelOutput
   rw :quad_shift
+  rw :quad_rank
   rw :extended_nvars
 
   -> new(@original, @quiet, @pairs = false)
     @quad_shift = 0
+    @quad_rank = nil
     @extended_nvars = 0
 
   -> project(model)
@@ -327,7 +331,7 @@ use cover_split
     if model.size > nv
       if @quad_shift > 0
         return nil unless model.size == nv + @quad_shift
-        model = wassat_project_quad_model(model, @quad_shift, nv)
+        model = wassat_project_quad_model(model, @quad_shift, nv, @quad_rank)
       else
         # BVA and Ramsey lexicographic constraints append auxiliaries.
         return nil unless model.size == @extended_nvars
@@ -617,6 +621,9 @@ use cover_split
   tprof = wassat_prof("cli.input_setup", tprof)
   wrat_out = wassat_reserve_output(wrat_final, input, "WRAT", pending)
   drat_out = wassat_reserve_output(drat_final, input, "DRAT", pending)
+  # Validate the DRAT preprocessing limit before any early certificate
+  # writer can publish a proof. The fallback uses the same parsed value.
+  drat_pre_limit = proof_mode == WASSAT_PROOF_DRAT ? wassat_pre_max_clauses : 0
   if !flat32_raw && pair_quotient == nil && wrat_final == nil && env("WASSAT_RECONFIGURATION") != "0"
     certificate = wassat_jump_cut(formula, drat_final != nil)
     if certificate != nil
@@ -684,6 +691,18 @@ use cover_split
     print(wtext) if wrat_final == "-"
     print("0\n") if drat_final == "-"
     exit(20)
+
+  if !flat32_raw && pair_quotient == nil && proof_mode == WASSAT_PROOF_DRAT && options["conflicts"] == 0
+    certificate = wassat_capacity_drat(formula)
+    if certificate != nil
+      if drat_final != "-"
+        raise "capacity proof write failed" unless write_file(drat_out, certificate)
+        wassat_publish_output(drat_out, drat_final, "DRAT")
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: capacity clique DRAT")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      print(certificate) if drat_final == "-"
+      exit(20)
 
   if (
     pair_quotient == nil && config.nclauses >= 65536 && config.nvars <= 2000000 &&
@@ -781,7 +800,7 @@ use cover_split
     if try_cycle
       early = wassat_cycle_proposal(formula, cycle_width, clock_ms() + 1400)
       tprof = wassat_prof("cli.cyclic_proposal", tprof)
-    early = wassat_specialist_model(formula, config.max_clause_size) if early == nil && !flat32_raw
+    early = wassat_specialist_model(formula, config.max_clause_size, options["conflicts"] == 0) if early == nil && !flat32_raw
     tprof = wassat_prof("cli.specialist_model", tprof)
     if early != nil
       wassat_discard_output(wrat_out, wrat_final)
@@ -789,7 +808,9 @@ use cover_split
       output.emit(early["model"])
       wassat_status(quiet, "c lane: [early["lane"]]")
       meta = early["meta"]
-      if early["lane"] == "cyclic_proposal"
+      if early["lane"] == "guarded_schedule"
+        wassat_status(quiet, "c guarded_schedule lessons=[meta[0]] options=[meta[1]] attempts=[meta[2]] steps=[meta[3]] repacks=[meta[4]]")
+      elsif early["lane"] == "cyclic_proposal"
         wassat_status(quiet, "c cyclic_proposal vertices=[meta[1]] edges=[meta[2]] width=[meta[3]] steps=[meta[7]]")
       elsif early["lane"] == "pair_affine"
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Boolean pair-function affine model)")
@@ -1102,6 +1123,7 @@ use cover_split
   # Ramsey): scopes are verified against the family's mathematical shape
   # and decided by exhaustive bounded search over the extracted scopes.
   # No extremal constant is consulted. SAT is verified; UNSAT is fast-only.
+  arith = nil
   if !flat32_raw && env("WASSAT_ARITHMETIC_COLORING") != "0"
     # This lane precedes the solving arms. Include recognition and search
     # in its wall budget; exhaustion returns unknown and falls through.
@@ -1366,6 +1388,21 @@ use cover_split
         << "c mode: fast (clause-checked front graph reconfiguration)"
         << "c conflicts: [budget_used], decisions: 0, props: 0"
         exit(20)
+  # Long sequential counters can cost more to index for parity and gate
+  # closure than to decode, solve and replay. Try the same quota worker
+  # here first. Only a deadline miss merits a longer retry beside CDCL.
+  front_quota = nil
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 3 && config.units > 0
+    front_quota = wassat_quota_plan(formula)
+    if front_quota != nil
+      quota_res = i64[config.nvars + 8]
+      quota_ok = wassat_quota_run(formula, front_quota, i64[4], quota_res, WASSAT_QUOTA_FRONT_MS)
+      wassat_quota_profile(front_quota, quota_ok, "front") if env("WASSAT_PROFILE") == "1"
+      if quota_ok == 1 && output.emit(wassat_quota_model(quota_res, config.nvars), true)
+        wassat_status(quiet, "c mode: fast (verified quota selection)")
+        wassat_status(quiet, "c lane: quota_cover")
+        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+        exit(10)
   # Parity-sum certificate (parity_sum.w): a connected set of the input's own
   # parity equations whose sum is 0 = 1. One pass over the clauses.
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"
@@ -1439,6 +1476,7 @@ use cover_split
     if lifted_quad != nil
       quad_shift = lifted_quad["quad_shift"]
       output.quad_shift = quad_shift
+      output.quad_rank = lifted_quad["quad_rank"]
       formula = lifted_quad
       formula["boxed"] = false
       config = WassatConfig.from_lens(
@@ -1527,7 +1565,15 @@ use cover_split
     # The dump switch (benchmarks/bva_test.py) also keeps every reduction,
     # however small, so the test reaches the lane on formulas it can enumerate.
     bva_dump = env("WASSAT_BVA_DUMP") == "1"
-    bva = wassat_bva_lift(formula, clock_ms() + WASSAT_BVA_MS, bva_dump ? 1 : WASSAT_BVA_MIN_RATIO, bva_dump ? 8 : WASSAT_BVA_MIN_SMALL, bva_dump ? 0 : WASSAT_BVA_MIN_DENSITY)
+    sparse = false
+    if !bva_dump && options["conflicts"] == 0 && env("WASSAT_BVA") != "1"
+      small = config.binary + config.ternary
+      if small >= WASSAT_BVA_MIN_DENSITY * config.nvars && small <= WASSAT_BVA_MAX_SMALL
+        if System.cpu_count > 1 && wassat_sparse_domain_candidate?(formula, config)
+          sparse = wassat_sparse_domain_below_density?(formula, WASSAT_BVA_MIN_DENSITY)
+    bva = nil
+    unless sparse
+      bva = wassat_bva_lift(formula, clock_ms() + WASSAT_BVA_MS, bva_dump ? 1 : WASSAT_BVA_MIN_RATIO, bva_dump ? 8 : WASSAT_BVA_MIN_SMALL, bva_dump ? 0 : WASSAT_BVA_MIN_DENSITY)
     wassat_prof_note("bva declined") if bva == nil && env("WASSAT_PROFILE") == "1"
     if bva != nil && bva["formula"] == nil && env("WASSAT_PROFILE") == "1"
       bva_work = bva["work"]
@@ -1836,7 +1882,7 @@ use cover_split
         scout_quota_res = nil
         scout_quota_h = nil
         if !flat32_raw && options["conflicts"] == 0 && !scout_lucky && !wassat_sls_arm_memory_allowed?(formula) && !scout_path_enabled && scout_circuit == nil && scout_cover_plan == nil && scout_parity == nil && scout_reconf_plan == nil && scout_dep_plan == nil && scout_capacity_plan == nil && scout_lut == nil
-          scout_quota = wassat_quota_plan(formula)
+          scout_quota = wassat_quota_plan(formula) if front_quota == nil || front_quota[10] == 1
         if scout_quota != nil
           scout_quota_res = i64[scout_nv + 8]
           scout_quota_h = Thread.new -> wassat_quota_run(formula, scout_quota, scout_stop, scout_quota_res)
@@ -2198,12 +2244,7 @@ use cover_split
           quota_scout = scout_out[0]
           budget_used += quota_scout["conflicts"] if scout_budget == nil
           scout_out[1].profile_counters("cli.scout")
-          qmodel = i64[scout_nv]
-          v = 1
-          while v <= scout_nv
-            qmodel[v - 1] = scout_quota_res[v] == 1 ? v : 0 - v
-            v += 1
-          output.emit(qmodel)
+          output.emit(wassat_quota_model(scout_quota_res, scout_nv))
           << "c mode: fast (verified quota-selection scout)"
           << "c conflicts: [budget_used], decisions: [quota_scout["decisions"]], props: [quota_scout["props"]]"
           << "c stats restarts=[quota_scout["restarts"]] reduces=[quota_scout["reduces"]] " + wassat_pre_stats_text(art["stats"], ccall("__w_clock_ms") - t0)
@@ -2402,6 +2443,8 @@ use cover_split
         # stopping points too coarse to bound on very large inputs, so they are
         # not offered inputs they cannot survive (see wassat_pre_max_clauses).
         pre_arms = 0 if formula["flat_ncl"] > wassat_pre_max_clauses
+        if options["conflicts"] == 0 && env("WASSAT_ARMS") == nil
+          arms = wassat_arith_race_arms(arith, arms, pre_arms)
         # The SLS arm makes the race worth building on its own: a formula that
         # local search cracks is answered here even when there is exactly one
         # raw arm and no preprocessing arm.
@@ -2604,7 +2647,7 @@ use cover_split
           if r2 == 0
             exit(prc == 20 ? 20 : 10)
           probe_p = nil
-  elsif proof_mode == WASSAT_PROOF_DRAT && formula["flat_ncl"] > wassat_pre_max_clauses
+  elsif proof_mode == WASSAT_PROOF_DRAT && formula["flat_ncl"] > drat_pre_limit
     art = wassat_raw_artifact(formula, formula["nvars"])
   else
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)

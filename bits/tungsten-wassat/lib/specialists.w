@@ -17,8 +17,12 @@
 # Early SAT-only lanes run before the MDP recognizer in both proof and fast
 # modes. Each gets its own deadline and returns a candidate for the common
 # projection and replay step. A miss or a timeout carries no UNSAT claim.
--> wassat_specialist_model(formula, max_width)
+-> wassat_specialist_model(formula, max_width, allow_schedule = true)
   tprof = wassat_prof_clock
+  if allow_schedule && max_width > WASSAT_SCHEDULE_MAX_SELECTORS && max_width <= 128 && env("WASSAT_GUARDED_SCHEDULE") != "0"
+    schedule = wassat_schedule_model(formula, clock_ms() + WASSAT_SCHEDULE_MS)
+    tprof = wassat_prof("cli.guarded_schedule", tprof)
+    return schedule if schedule != nil
   if (
     max_width >= 4 && max_width <= 6 &&
     formula["nvars"] <= 1024 && formula["flat_ncl"] <= 32768 &&

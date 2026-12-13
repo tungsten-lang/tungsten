@@ -36,6 +36,37 @@ describe "Tungsten Wrat" ->
       expect(r["verified"]).to eq(true)
       expect(r["steps"]).to eq(7)
 
+  context "DRAT extension variables" ->
+    it "checks a pigeonhole reduction with sparse, out-of-order variable names" ->
+      # 1000000000 = 1 or (2 and 5), 7 = 3 or (4 and 5).
+      proof = "1000000000 -1 0\n1000000000 -2 -5 0\n-1000000000 1 2 0\n-1000000000 1 5 0\n1000000000 0\n"
+      proof += "7 -3 0\n7 -4 -5 0\n-7 3 4 0\n-7 3 5 0\n7 0\n"
+      proof += "-7 -1000000000 5 0\n-7 -1000000000 0\n0\n"
+      r = wrat_verify(PHP32, proof)
+      expect(r["verified"]).to eq(true)
+      expect(r["steps"]).to eq(13)
+
+    it "rejects conflicting extension units even after a vacuous first RAT step" ->
+      r = wrat_verify(SATISFIABLE, "7 0\n-7 0\n0\n")
+      expect(r["verified"]).to eq(false)
+      expect(r["steps"]).to eq(2)
+
+    it "ignores deleted pivot occurrences and retains the original variable names" ->
+      ck = wrat_checker_for(wrat_parse_cnf(PHP32))
+      ck.start_check
+      ck.consume_step("a", 10, [1000000000], [])
+      expect(ck.lits_for_id(10)[0]).to eq(1000000000)
+      ck.consume_step("d", 0, [1000000000], [])
+      ck.consume_step("a", 11, [-1000000000], [])
+      expect(ck.check_done).to eq(false)
+      expect(ck.lits_for_id(11)[0]).to eq(-1000000000)
+      expect(ck.assign.size).to eq(8)
+
+    it "checks opposite pivots outside the two watched literals" ->
+      r = wrat_verify("p cnf 3 1\n1 2 -3 0\n", "3 0\n0\n")
+      expect(r["verified"]).to eq(false)
+      expect(r["steps"]).to eq(1)
+
   context "RUP checking, hinted (WRAT / LRAT)" ->
     it "verifies a hint chain naming the two unit clauses" ->
       r = wrat_verify(UNIT_CONTRADICTION, "3 0 1 2 0\n")

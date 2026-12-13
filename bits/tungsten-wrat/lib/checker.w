@@ -27,6 +27,11 @@ use dimacs
 use proof
 use stream
 
+# Each new variable gets two more buckets. Existing signed literals keep
+# their indices even as the proof introduces extension variables.
+-> wrat_watch_index(lit)
+  lit > 0 ? 2 * lit : 0 - 2 * lit - 1
+
 + WratChecker
   ro :nvars, :track_content_keys, :assign, :trail, :qhead
   ro :clits, :alive, :cid, :wa, :wb, :watch_ready
@@ -36,6 +41,10 @@ use stream
 
   -> new(@nvars, @track_content_keys = true)
     @assign = Array.new(@nvars + 1, 0) # index by variable: 0 unassigned, 1 true, -1 false
+    @extensions = {}
+    @extension_names = []
+    @occurrences = {}
+    @indexed_slots = 0
     @trail = []
     @qhead = 0
 
@@ -74,6 +83,31 @@ use stream
     @peak_live_literals = 0
 
   # ---- assignment helpers -------------------------------------------------
+
+  # Only proof literals may exceed the DIMACS bound. Intern their names in
+  # encounter order so even a sparse extension ID costs one variable. Leave
+  # the scanner's record intact for export and callers replaying parsed steps.
+  -> proof_literals(lits)
+    local = lits
+    i = 0
+    while i < lits.size
+      lit = lits[i]
+      v = lit > 0 ? lit : 0 - lit
+      if v > @nvars
+        id = @extensions[v]
+        if id == nil
+          id = @assign.size
+          @extensions[v] = id
+          @extension_names.push(v)
+          @assign.push(0)
+          if @watch_ready
+            @watch.push([])
+            @watch.push([])
+        if id != v
+          local = lits.dup if local == lits
+          local[i] = lit > 0 ? id : 0 - id
+      i += 1
+    local
 
   -> value(lit)
     v = @assign[lit > 0 ? lit : 0 - lit]
@@ -124,15 +158,14 @@ use stream
       else
         @wa[slot] = first
         @wb[slot] = second
-        nvars = @nvars
-        @watch[first + nvars].push(slot)
-        @watch[second + nvars].push(slot)
+        @watch[wrat_watch_index(first)].push(slot)
+        @watch[wrat_watch_index(second)].push(slot)
 
   -> prepare_watches
     return nil if @watch_ready
     @watch = []
     i = 0
-    limit = 2 * @nvars
+    limit = 2 * (@assign.size - 1)
     while i <= limit
       @watch.push([])
       i += 1
@@ -243,7 +276,14 @@ use stream
   # live clauses remain distinguishable as [] without a second Hash lookup.
   -> lits_for_id(cid)
     slot = self.slot_for_id(cid)
-    slot >= 0 && @alive[slot] == 1 ? @clits[slot] : nil
+    return nil if slot < 0 || @alive[slot] == 0
+    lits = @clits[slot]
+    return lits if @extension_names.empty?
+    # DRAT export writes deletions using the original proof names.
+    lits.map -> (lit)
+      v = lit > 0 ? lit : 0 - lit
+      name = v <= @nvars ? v : @extension_names[v - @nvars - 1]
+      lit > 0 ? name : 0 - name
 
   # ---- propagation --------------------------------------------------------
 
@@ -259,7 +299,6 @@ use stream
     wa = @wa
     wb = @wb
     watch = @watch
-    nvars = @nvars
     units = @units
 
     # Live unit clauses fire first: nothing watches them.
@@ -284,7 +323,7 @@ use stream
       lit = trail[@qhead]
       @qhead += 1
       neg_lit = 0 - lit
-      bucket = watch[neg_lit + nvars]
+      bucket = watch[wrat_watch_index(neg_lit)]
       i = 0
       while i < bucket.size && !conflict
         slot = bucket[i]
@@ -313,7 +352,7 @@ use stream
               j += 1
             if found != 0
               wb[slot] = found
-              watch[found + nvars].push(slot)
+              watch[wrat_watch_index(found)].push(slot)
               bucket[i] = bucket[bucket.size - 1]
               bucket.pop
             elsif other_v == 0
@@ -423,23 +462,39 @@ use stream
     self.undo_all
     result
 
+  # RAT needs every occurrence of the opposite pivot, including unwatched
+  # literals. Index each slot at most once and skip dead slots on lookup.
+  # Proofs using only RUP and hints never build this index.
+  -> rat_candidates(lit)
+    while @indexed_slots < @clits.size
+      slot = @indexed_slots
+      @indexed_slots += 1
+      if @alive[slot] == 1
+        row = @clits[slot]
+        i = 0
+        while i < row.size
+          x = row[i]
+          @occurrences[x] = [] unless @occurrences.has_key?(x)
+          @occurrences[x].push(slot)
+          i += 1
+    @occurrences[lit]
+
   # RAT on the first literal: every resolvent on the pivot must be RUP.
   -> rat?(lits)
-    ok = false
-    unless lits.empty?
-      pivot = lits[0]
-      ok = true
-      self.live_ids.each -> (cid)
-        if ok
-          other = @clits[self.slot_for_id(cid)]
-          if other.include?(0 - pivot)
-            resolvent = []
-            lits.each -> (l)
-              resolvent.push(l)
-            other.each -> (l)
-              resolvent.push(l) unless l == (0 - pivot) || resolvent.include?(l)
-            ok = false unless self.rup?(resolvent, [])
-    ok
+    return false if lits.empty?
+    opposite = 0 - lits[0]
+    slots = self.rat_candidates(opposite)
+    return true if slots == nil
+    i = 0
+    while i < slots.size
+      slot = slots[i]
+      if @alive[slot] == 1
+        resolvent = lits.dup
+        @clits[slot].each -> (l)
+          resolvent.push(l) unless l == opposite || resolvent.include?(l)
+        return false unless self.rup?(resolvent, [])
+      i += 1
+    true
 
   # ---- driver -------------------------------------------------------------
 
@@ -451,6 +506,7 @@ use stream
 
   -> consume_step(kind, id, lits, hints)
     return nil if @check_done
+    lits = self.proof_literals(lits)
     if kind == "d"
       if hints.empty?
         self.delete_lits(lits)

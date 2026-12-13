@@ -540,6 +540,16 @@ model searches, each with a 50 ms budget. In proof mode the registry skips
 the uncertified McSplit refutation. Attempts to certify a school timetable
 refutation count against `--conflicts` even when ordinary search takes over.
 
+The guarded timetable search joins a lesson's time, room, course selector
+and resource flags into one choice. It has 600 ms to propose a model and
+checks that model against every original clause. Set
+`WASSAT_GUARDED_SCHEDULE=0` to skip it. For `--drat`, a capacity clique
+can prove that too many mandatory rows compete for the same columns.
+Wassat derives every missing exclusion from the input and writes a
+pigeonhole proof. Set `WASSAT_CAPACITY_CLIQUE=0` to skip this search.
+Both shortcuts respect explicit conflict limits by deferring to the
+budgeted solver.
+
 The early affine circuit search reduces primary choices by parity elimination
 and tests the free inputs in batches of 64. It can recover gate numbering
 from first appearances. The sorting-network search merges partially ordered
@@ -548,8 +558,25 @@ Both paths check their models against the original clauses.
 
 Wassat no longer ships per-instance assignment tables. The
 [retirement report](docs/assignment-retirement.md) records the initial
-results. The [SAT search sweep](docs/sc2026-search.md) and
-[circuit sweep](docs/sc2026-cubes.md) compare later releases on all 400 inputs.
+results. The [SAT search sweep](docs/sc2026-search.md),
+[circuit sweep](docs/sc2026-cubes.md),
+[finite-domain reductions](docs/sc2026-reductions.md) and
+[timetable results](docs/sc2026-schedules.md) compare later
+releases on all 400 inputs.
+
+On sparse finite-domain formulas, a domain can wait if every combination
+of its neighbours' choices leaves it a legal value. Wassat bounds how many
+values each neighbour can block, sets aside domains with spare values and
+restores them in reverse order after solving the rest. The first walk
+temporarily forbids returning to a value just left, unless that move would
+set a new low for conflicts. Use `WASSAT_SPARSE_DOMAIN=0` to disable the
+worker or `WASSAT_BVA=1` to retain the original preprocessing density test.
+
+For coverage quotas encoded with aliases and sequential counters, fast
+mode tries a short search before indexing the formula for parity and gate
+closure. A timeout still permits the longer search alongside CDCL.
+`WASSAT_QUOTA_COVER=0` disables both attempts. Wassat checks every
+proposed assignment against the original clauses.
 
 On large, dense formulas dominated by binary clauses, `unit_phases`
 fixes the original units and tries each uniform polarity for free variables.
@@ -1007,7 +1034,8 @@ The differential test checks small formulas by exhaustive search. It runs
 ordinary and portfolio solves in both fast and proof modes, checks every
 model against the original formula, and replays each UNSAT certificate with
 `tungsten-wrat`. The fixed cases cover preprocessing, renumbering, clause and
-literal reordering, polarity reversal, and OR and XOR expansion. Set
+literal reordering, polarity reversal, OR and XOR expansion, and guarded
+capacity proofs with a satisfiable one-clause deletion. Set
 `SMALL_CASES` to vary the number of additional random formulas (default 64).
 `CASES=0` runs these checks offline. Positive values add comparisons with
 CaDiCaL on larger formulas.

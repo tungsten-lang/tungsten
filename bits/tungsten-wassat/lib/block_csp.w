@@ -64,6 +64,14 @@ fn wassat_block_ctz64(x) (i64) i64
     i += 1
   true
 
+# Shared by the exact-one and compact-domain decoders. Slots hold nodes
+# visited, node cap, exhausted flag and remaining residual scans.
+-> wassat_block_limits(node_cap, scans = -1)
+  limits = i64[4]
+  limits[1] = node_cap
+  limits[3] = scans
+  limits
+
 -> wassat_block_csp_dfs(fla, fcs, fcl, var_block, var_bit, block_vars, forbid,
                         touch_off, touch_list, dom_stack, choice_stack, applied_stack,
                         sol, pm, nb, depth) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i8[] i64[] i64[] i64 i64) bool
@@ -106,6 +114,11 @@ fn wassat_block_ctz64(x) (i64) i64
                 return false if ndj == 0
                 dom_stack[base + bj] = ndj
           bj += 1
+        if pm[3] >= 0
+          pm[3] -= touch_off[b + 1] - touch_off[b]
+          if pm[3] < 0
+            pm[2] = 1
+            return false
         return false unless wassat_block_check_touching(
           fla, fcs, fcl, var_block, var_bit, choice_stack, base, touch_off, touch_list, b
         )
@@ -326,8 +339,12 @@ fn wassat_block_ctz64(x) (i64) i64
   choice_stack = i64[(nb + 1) * nb]
   applied_stack = i8[(nb + 1) * nb]
   sol = i64[nb]
-  pm = i64[3]
-  pm[1] = WASSAT_BLOCK_NODE_CAP
+  # With just an exact-one pair per block and residual clauses, every
+  # decision is Boolean and there are no exclusions to propagate between
+  # blocks. Bound the residual scans as well as the nodes before handing
+  # off to watched propagation. The budget covers at least one full dive.
+  scans = nv == 2 * nb && ncl == nv + other.size ? WASSAT_BLOCK_MAX_OTHER_LITS : -1
+  pm = wassat_block_limits(WASSAT_BLOCK_NODE_CAP, scans)
   b = 0
   while b < nb
     dom_stack[b] = dom0[b]

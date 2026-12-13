@@ -6,8 +6,8 @@
 # (-r | -s) or by (-t | -u) on their implied resources. Nothing is inferred
 # from variable numbering, filenames, teacher names, or missing clauses.
 # A clique of k+1 positive k-wide domains cannot choose distinct columns.
-# This worker belongs only to the fast race; certificate modes continue
-# through proof-producing CDCL. It never replaces an existing solving arm.
+# The fast race and DRAT writer share the same witness search. Only the
+# race wrapper may publish a result to other workers.
 use atomic_stop
 
 WASSAT_CAPACITY_MAX_VARS = 100000
@@ -253,7 +253,7 @@ WASSAT_CAPACITY_WALL_MS = 2000
     first += 1
   0
 
--> wassat_capacity_search(formula, plan, stop, res, base)
+-> wassat_capacity_find(formula, plan, stop, domains, rooms)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   m = plan["meta"]; witness = plan["witness"]; width = plan["width"]
   m[17] = clock_ms(); m[11] = m[17] + WASSAT_CAPACITY_WALL_MS
@@ -261,9 +261,9 @@ WASSAT_CAPACITY_WALL_MS = 2000
   size = 1
   while size < 2 * nc
     size *= 2
-  table = i64[size]; domains = i32[WASSAT_CAPACITY_MAX_BLOCKS * width]
+  table = i64[size]
   member = i8[nv + 1]; units = i8[nv + 1]
-  rooms = i32[2 * (nv + 1)]; targets = i32[2 * (nv + 1)]
+  targets = i32[2 * (nv + 1)]
   cache = i8[WASSAT_CAPACITY_MAX_BLOCKS * WASSAT_CAPACITY_MAX_BLOCKS]
   nb = wassat_capacity_decode(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], nv, nc, width, domains, member, units, rooms, targets, table, m, stop)
   hit = 0
@@ -271,6 +271,13 @@ WASSAT_CAPACITY_WALL_MS = 2000
     hit = wassat_capacity_clique(domains, rooms, targets, table, cache, witness, nb, width, nv, m, stop)
   hit = 0 if wassat_capacity_poll(m, stop) != 0
   m[18] = clock_ms()
+  hit
+
+-> wassat_capacity_search(formula, plan, stop, res, base)
+  nv = formula["nvars"]; m = plan["meta"]
+  domains = i32[WASSAT_CAPACITY_MAX_BLOCKS * plan["width"]]
+  rooms = i32[2 * (nv + 1)]
+  hit = wassat_capacity_find(formula, plan, stop, domains, rooms)
   res[base + nv + 6] = m[17]; res[base + nv + 5] = m[18]
   if hit == -1
     z = ccall("__w_arr_store_rel", res, base, hit)

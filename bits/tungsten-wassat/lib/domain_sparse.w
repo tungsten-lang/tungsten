@@ -3,10 +3,12 @@
 # restarts, iterations, moves, bumps, candidates, updates, polls, best,
 # replay clauses/literals, verified, start/end ms, reset weights,
 # preparation ms, reserved bytes, restart iterations, bump incidences,
-# root-pruned values, interference edges. No miss is an UNSAT verdict.
+# root-pruned values, interference edges, peeled and restored domains.
+# No miss is an UNSAT verdict.
 use domain_sparse_walk
 
 WASSAT_SPARSE_DOMAIN_STEPS = 5000000
+WASSAT_SPARSE_DOMAIN_TABU_STEPS = 250000
 WASSAT_SPARSE_DOMAIN_RESTARTS = 4
 WASSAT_SPARSE_DOMAIN_WALL_MS = 30000
 
@@ -21,27 +23,31 @@ WASSAT_SPARSE_DOMAIN_WALL_MS = 30000
   ceiling = 6442450944 if ceiling > 6442450944
   estimate <= ceiling ? 1 : 0
 
--> wassat_sparse_domain_plan(f,config,workers,cdcl,sls,pre,extra)
+-> wassat_sparse_domain_candidate?(f,config)
   mode = env("WASSAT_SPARSE_DOMAIN")
-  return nil if mode == "0" || env("WASSAT_DOMAIN_WALK") == "0"
-  return nil if env("WASSAT_ARMS") != nil && mode != "1"
-  return nil if wassat_race_round1_conflicts != 0 || System.cpu_count <= workers
+  return false if mode == "0" || env("WASSAT_DOMAIN_WALK") == "0"
+  return false if env("WASSAT_ARMS") != nil && mode != "1"
+  return false if wassat_race_round1_conflicts != 0
   nv = f["nvars"]; nc = f["flat_ncl"]
-  return nil if nv <= WASSAT_DOMAIN_MAX_VARS || nv > 100000 || nc < 500 || nc > 4000000
-  return nil if config.max_clause_size < 8 || config.max_clause_size > 32
+  return false if nv <= WASSAT_DOMAIN_MAX_VARS || nv > 100000 || nc < 500 || nc > 4000000
+  return false if config.max_clause_size < 8 || config.max_clause_size > 32
   lits = f["flat_lits"]; offs = f["flat_offs"]; lens = f["flat_lens"]
-  return nil if lens[0] < 8 || lens[0] > 32
+  return false if lens[0] < 8 || lens[0] > 32
   j = 0
   while j < lens[0]
-    return nil if lits[offs[0]+j] <= 0
+    return false if lits[offs[0]+j] <= 0
     j += 1
   binary = 0; ci = 1; limit = nc < 512 ? nc : 512
   while ci < limit
     if lens[ci] == 2 && lits[offs[ci]] < 0 && lits[offs[ci]+1] < 0
       binary += 1
     ci += 1
-  return nil if binary*4 < limit*3
-  scratch = wassat_sparse_domain_bytes(nv,nc)
+  return false if binary*4 < limit*3
+  true
+
+-> wassat_sparse_domain_plan(f,config,workers,cdcl,sls,pre,extra)
+  return nil if System.cpu_count <= workers || !wassat_sparse_domain_candidate?(f,config)
+  scratch = wassat_sparse_domain_bytes(f["nvars"],f["flat_ncl"])
   estimate = cdcl*wassat_cdcl_arena_bytes(f) + sls*wassat_sls_arena_bytes(f)
   estimate += pre*wassat_preprocess_arena_bytes(f) + extra + scratch
   return nil if wassat_sparse_domain_memory_allowed(estimate,System.physical_memory_bytes) == 0
@@ -71,13 +77,20 @@ WASSAT_SPARSE_DOMAIN_WALL_MS = 30000
   owner = d["owner"]; values = d["values"]; first = d["first"]; allowed = d["allowed"]
   heads = d["heads"]; edges = d["edges"]; ids = d["ids"]; nb = d["nb"]; nv = d["nv"]
   sol = i32[nb]; counts = i32[nv+1]; costs = i64[nv+1]; weights = i32[d["ne"]]
+  tabu = i32[nv+1]
   bad = i32[nb]; pos = i32[nb]; st = i64[4]; m[13] = d["ne"]; attempt = 1
   while attempt <= restarts
     return 0 if wassat_sparse_domain_poll(m,stop,deadline) != 0
     m[6] = attempt
+    # Leave time for the noisy restarts even when the tabu walk stalls.
+    length = steps
+    if attempt == 1 && restarts > 1 && steps > WASSAT_SPARSE_DOMAIN_TABU_STEPS
+      length = WASSAT_SPARSE_DOMAIN_TABU_STEPS
     hit = wassat_sparse_domain_trial(owner,values,first,allowed,heads,edges,ids,
-      sol,counts,costs,weights,bad,pos,st,m,stop,nv,nb,attempt,steps,deadline)
+      sol,counts,costs,weights,bad,pos,st,m,stop,nv,nb,attempt,length,deadline,d["peeled"],tabu)
     if hit == 1
+      return 0 if wassat_sparse_domain_extend(values,first,allowed,heads,edges,
+        d["order"],sol,counts,m,stop,deadline) == 0
       valid = wassat_sparse_domain_verify(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],owner,sol,m,stop,deadline)
       return 0 unless valid == 1
       v = 1
@@ -104,4 +117,4 @@ WASSAT_SPARSE_DOMAIN_WALL_MS = 30000
   0
 
 -> wassat_sparse_domain_profile(m)
-  wassat_prof_note("race.sparse_domain status=[m[0]] recognized=[m[1]] stopped=[m[2]] domains=[m[3]] prep_clauses=[m[4]] prep_literals=[m[5]] restarts=[m[6]] iterations=[m[7]] moves=[m[8]] bumps=[m[9]] candidates=[m[10]] updates=[m[11]] polls=[m[12]] best_violations=[m[13]] replay_clauses=[m[14]] replay_literals=[m[15]] verified=[m[16]] reset_weights=[m[19]] prepare_ms=[m[20]] scratch_bytes=[m[21]] restart_iterations=[m[22]] bump_incidences=[m[23]] root_pruned=[m[24]] edges=[m[25]] ms=[m[18]-m[17]]")
+  wassat_prof_note("race.sparse_domain status=[m[0]] recognized=[m[1]] stopped=[m[2]] domains=[m[3]] prep_clauses=[m[4]] prep_literals=[m[5]] restarts=[m[6]] iterations=[m[7]] moves=[m[8]] bumps=[m[9]] candidates=[m[10]] updates=[m[11]] polls=[m[12]] best_violations=[m[13]] replay_clauses=[m[14]] replay_literals=[m[15]] verified=[m[16]] reset_weights=[m[19]] prepare_ms=[m[20]] scratch_bytes=[m[21]] restart_iterations=[m[22]] bump_incidences=[m[23]] root_pruned=[m[24]] edges=[m[25]] peeled=[m[26]] restored=[m[27]] ms=[m[18]-m[17]]")

@@ -84,6 +84,28 @@ use ../lib/wassat
   "p cnf [n * n] [lines.size]\n" + lines.join("\n") + "\n"
 
 describe "Wassat generic block CSP" ->
+  it "hands a large Boolean residual search back without a refutation" ->
+    # Choosing 1 makes the last two pairs impossible. Choosing 2 works.
+    # Repeating the four residual clauses exhausts the scan budget on
+    # the first branch, before the solver reaches that second choice.
+    lines = []
+    v = 1
+    while v <= 20
+      bcsp_clause(lines,[v,v+1])
+      bcsp_clause(lines,[-v,0-v-1])
+      v += 2
+    [1,125].each -> (copies)
+      copies.times ->
+        [17,18].each -> (x)
+          [19,20].each -> (y) bcsp_clause(lines,[-1,-x,-y])
+      f = wassat_parse_cnf_native("p cnf 20 [lines.size]\n"+lines.join("\n")+"\n")
+      r = wassat_block_csp_solve(f)
+      if copies == 1
+        expect(r["status"]).to eq(1)
+        expect(wassat_model_satisfies?(f,r["model"])).to eq(true)
+      else
+        expect(r["status"]).to eq(0)
+
   it "colors a 5-cycle with three colors" ->
     cnf = bcsp_coloring_cnf(5, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]], 3, false)
     formula = wassat_parse_cnf_native(cnf)

@@ -1,0 +1,13 @@
+instanceid,instance,former_target,previous_status,previous_sec,status,solve_sec,lane
+546a73eef02dda3719018050b09e9392,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed1,0,unsat,0.042473,unsat,0.042368,schooltt
+48432767076e402d2accbf2da7260885,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed2,0,unsat,0.028750,unsat,0.034557,schooltt
+9aa85c5c114245c182ed6afbe3d8daed,schooltt-5-3-8-2-4-5-10-0.1-0.2-seed4,0,unsat,0.021907,unsat,0.027260,schooltt
+47173e8ab499159d3aa301b0101fe170,schooltt-5-3-9-2-4-5-10-0.1-0.1-seed3,0,unsat,0.035479,unsat,0.042066,schooltt
+ad2247443454da1fbd4543dd1fa5b57c,schooltt-5-3-9-2-4-5-10-0.1-0.2-seed3,0,unsat,0.039842,unsat,0.045848,schooltt
+b0abaa97c4663edc2048d86de3e2b226,schooltt-5-3-9-2-4-5-10-0.1-0.2-seed4,0,unsat,0.030678,unsat,0.035790,schooltt
+fa3e27fb7209620b792d5c75a75d669b,schooltt-5-5-10-2-4-5-10-0.1-0.2-seed5,0,unsat-unverified,0.285765,unsat-unverified,0.329676,verified capacity-clique scout
+03e49a528251af9a7b7e1ca03c33b162,schooltt-5-5-8-2-4-5-10-0.1-0.2-seed2,0,unsat-unverified,0.142286,unsat-unverified,0.158530,verified capacity-clique scout
+1680176921bab3f01c4f7c33791c8c23,schooltt-5-5-9-2-4-5-10-0.1-0.2-seed2,0,unsat-unverified,0.171251,unsat-unverified,0.188806,verified capacity-clique scout
+5faba478cb08194407b5ec957ab08599,schooltt-5-7-11-2-4-1.4-2.6-0.8-0.9-seed2,0,solver-timeout,2.000000,sat,0.323936,guarded_schedule
+f52a349677a5b5b5315b5954b3181fe3,schooltt-5-7-12-2-4-1.4-2.6-0.2-0.9-seed2,0,solver-timeout,2.000000,sat,0.164878,guarded_schedule
+ba14be209c2fc064726025f017cef17a,schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2,1,solver-timeout,2.000000,sat,0.204536,guarded_schedule

@@ -10,6 +10,7 @@ WASSAT_QUOTA_INPUTS = 512
 WASSAT_QUOTA_GROUPS = 64
 WASSAT_QUOTA_ALIASES = 65536
 WASSAT_QUOTA_WALL_MS = 2000
+WASSAT_QUOTA_FRONT_MS = 400
 
 # m: 0 selectors, 1 alias end, 2 counters, 3 distinct quotas, 4 exact size,
 # 5 decoded clauses, 6 counter rows, 7 swaps, 8 swap evaluations,
@@ -369,8 +370,8 @@ fn wassat_quota_ctz(x) (i64) i64
     ci += 1
   1
 
--> wassat_quota_run(formula, m, stop, res)
-  m[17] = clock_ms(); m[11] = m[17] + WASSAT_QUOTA_WALL_MS
+-> wassat_quota_run(formula, m, stop, res, wall_ms = WASSAT_QUOTA_WALL_MS)
+  m[17] = clock_ms(); m[11] = m[17] + wall_ms
   m[18] = m[17]
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return 0 if nv < 4 || nv > 5000000 || nc < 4 || nc > 10000000
@@ -397,13 +398,19 @@ fn wassat_quota_ctz(x) (i64) i64
   won = wassat_stop_publish(stop, 1)
   1
 
--> wassat_quota_profile(m, status)
-  wassat_prof_note("scout.quota status=[status] selectors=[m[0]] alias_end=[m[1]] counters=[m[2]] quotas=[m[3]] selected=[m[4]] decoded_clauses=[m[5]] rows=[m[6]] swaps=[m[7]] evaluations=[m[8]] best_deficit=[m[9]] stopped=[m[10]] polls=[m[12]] replayed=[m[13]] lifted=[m[14]] restarts=[m[15]] recognized=[m[16]] decode_ms=[m[19]] search_ms=[m[20]] replay_ms=[m[21]] ms=[m[18] - m[17]]")
+-> wassat_quota_model(res, nv)
+  model = i64[nv]
+  v = 1
+  while v <= nv
+    model[v - 1] = res[v] == 1 ? v : 0 - v
+    v += 1
+  model
 
-# Add only beside the single scout, with its normal XOR companion. This
-# avoids displacing another optional arm or enlarging a full portfolio.
-# As for the cyclic serial companion, reserve the conservative complete
-# resident estimate under both physical RAM and the runtime's memory limit.
+-> wassat_quota_profile(m, status, stage = "scout")
+  wassat_prof_note("[stage].quota status=[status] selectors=[m[0]] alias_end=[m[1]] counters=[m[2]] quotas=[m[3]] selected=[m[4]] decoded_clauses=[m[5]] rows=[m[6]] swaps=[m[7]] evaluations=[m[8]] best_deficit=[m[9]] stopped=[m[10]] polls=[m[12]] replayed=[m[13]] lifted=[m[14]] restarts=[m[15]] recognized=[m[16]] decode_ms=[m[19]] search_ms=[m[20]] replay_ms=[m[21]] ms=[m[18] - m[17]]")
+
+# Screen for the first alias pair before allocating the result buffer.
+# Retain the scout's conservative memory allowance for either schedule.
 -> wassat_quota_plan(formula)
   mode = env("WASSAT_QUOTA_COVER")
   return nil if mode == "0" || formula == nil || System.cpu_count < 3

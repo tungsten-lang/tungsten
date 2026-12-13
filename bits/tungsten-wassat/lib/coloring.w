@@ -2163,10 +2163,88 @@ WASSAT_COLORING_NODE_CAP = 200000
     c += 1
   d
 
-# Recognize 4-clause quadrant Exact-One block formulas (such as x9-10032.sat.cnf
-# and case10.cnf) where every positive clause belongs to a 4-clause block
-# (A u C, A u B, B u D, C u D) with pairwise binary AMO on non-opposite
-# quadrants, and lift each block with 1 auxiliary selector variable s_b.
+# The four positive rows (A+C, A+B, B+D, C+D) require either both A,D
+# or both B,C to be occupied. They do not by themselves exclude a third
+# occupied quadrant. For each variable, prove from negative binaries that
+# it excludes at least one entire quadrant of the other diagonal. Then a
+# selected variable forces its own diagonal, so a single selector suffices.
+# Mark only binaries implied by the resulting opposite selector literals.
+-> wassat_quad_exclusions(fla,fcs,fcl,nv,ncl,n_pos,q_off,q_vars,drop) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i8[]) bool
+  head = i32[nv+1]; links = i32[2*ncl]
+  ci = n_pos
+  while ci < ncl
+    if fcl[ci] == 2
+      # The positive prefix is nonempty, leaving zero as the end marker.
+      k = 0
+      while k < 2
+        v = 0 - fla[fcs[ci]+k]
+        links[2*ci+k] = head[v]; head[v] = 2*ci+k
+        k += 1
+    ci += 1
+  side = i32[nv+1]; seen = i32[nv+1]
+  q = 0
+  while q < n_pos
+    # Local quadrants 0,3 and 1,2 are opposite pairs.
+    left = q ^ 1; right = q ^ 2
+    p = q_off[left]
+    while p < q_off[left+1]
+      side[q_vars[p]] = q+1; p += 1
+    p = q_off[right]
+    while p < q_off[right+1]
+      side[q_vars[p]] = 0-q-1; p += 1
+    p = q_off[q]
+    while p < q_off[q+1]
+      a = 0; b = 0; link = head[q_vars[p]]
+      while link != 0
+        ci = link >> 1
+        w = 0 - fla[fcs[ci]+1-(link & 1)]
+        if side[w] == q+1 || side[w] == 0-q-1
+          drop[ci] = 1
+          if seen[w] != p+1
+            seen[w] = p+1
+            if side[w] > 0
+              a += 1
+            else
+              b += 1
+        link = links[link]
+      return false if a < q_off[left+1]-q_off[left] && b < q_off[right+1]-q_off[right]
+      p += 1
+    q += 1
+  true
+
+# Group choices by their first and second quadrants, then number variables
+# on first encounter. When the pairs are distinct and cover all variables,
+# renumbering the input produces exactly the same lifted clauses.
+-> wassat_quad_order(q_off,q_vars,q0,q1,nv,n_quads) (i64[] i64[] i64[] i64[] i64 i64) i64[]
+  rank = i64[nv+1]
+  count = 0; q = 0
+  while q < n_quads
+    start = q_off[q]; finish = q_off[q+1]
+    i = start+1
+    while i < finish
+      v = q_vars[i]; j = i
+      while j > start
+        u = q_vars[j-1]
+        break if q0[u] < q0[v] || (q0[u] == q0[v] && q1[u] <= q1[v])
+        q_vars[j] = u; j -= 1
+      q_vars[j] = v
+      i += 1
+    i = start
+    while i < finish
+      v = q_vars[i]
+      if rank[v] == 0
+        count += 1; rank[v] = count
+      i += 1
+    q += 1
+  # Variables occurring only in negative clauses still need a slot.
+  v = 1
+  while v <= nv
+    if rank[v] == 0
+      count += 1; rank[v] = count
+    v += 1
+  rank
+
+# Lift verified four-row blocks with one Boolean selector per block.
 -> wassat_try_quad_block_lift(formula)
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
@@ -2293,10 +2371,14 @@ WASSAT_COLORING_NODE_CAP = 200000
       q_cnt[q1] += 1
     v += 1
 
+  drop = i8[ncl]
+  return nil unless wassat_quad_exclusions(fla,fcs,fcl,nv,ncl,n_pos,q_off,q_vars,drop)
+  rank = wassat_quad_order(q_off,q_vars,var_q0,var_q1,nv,n_quads)
+
   # Construct lifted flat formula:
   # Auxiliary variable s_b = 1 + b for block b in 0..n_blocks-1 (placed first
   # so VMTF/EVSIDS and frozen-fringe repair branch on block selectors first),
-  # with original variables 1..nv shifted by +n_blocks.
+  # with original variable v at n_blocks + rank[v].
   # Active literal l(q) = -(1 + b) for q_local in {0 (m=3), 3 (m=12)}
   # and +(1 + b) for q_local in {1 (m=6), 2 (m=9)}
   extra_cl = n_quads + tot_qv + n_quads
@@ -2307,19 +2389,24 @@ WASSAT_COLORING_NODE_CAP = 200000
   new_fcs = i64[new_ncl]
   new_fcl = i64[new_ncl]
 
-  i = 0
-  while i < orig_nlits
-    lit = fla[i]
-    new_fla[i] = lit > 0 ? lit + n_blocks : lit - n_blocks
-    i += 1
-  ci = 0
+  # Either active diagonal covers all four positive rows. Channelling
+  # rules out every marked cross-diagonal pair. Keep all other negatives,
+  # including any exclusions within a quadrant or between blocks.
+  w_cl = 0
+  w_lit = 0
+  ci = n_pos
   while ci < ncl
-    new_fcs[ci] = fcs[ci]
-    new_fcl[ci] = fcl[ci]
+    if drop[ci] == 0
+      new_fcs[w_cl] = w_lit
+      new_fcl[w_cl] = fcl[ci]
+      j = 0
+      while j < fcl[ci]
+        new_fla[w_lit] = 0 - rank[0 - fla[fcs[ci]+j]] - n_blocks
+        w_lit += 1
+        j += 1
+      w_cl += 1
     ci += 1
 
-  w_cl = ncl
-  w_lit = orig_nlits
   q = 0
   while q < n_quads
     b = q >> 2
@@ -2336,7 +2423,7 @@ WASSAT_COLORING_NODE_CAP = 200000
     w_lit += 1
     k = 0
     while k < ln_q
-      new_fla[w_lit] = q_vars[st_q + k] + n_blocks
+      new_fla[w_lit] = rank[q_vars[st_q + k]] + n_blocks
       w_lit += 1
       k += 1
     w_cl += 1
@@ -2346,7 +2433,7 @@ WASSAT_COLORING_NODE_CAP = 200000
     k = 0
     while k < ln_q
       v = q_vars[st_q + k]
-      sv = v + n_blocks
+      sv = rank[v] + n_blocks
       new_fcs[w_cl] = w_lit
       new_fcl[w_cl] = 2
       new_fla[w_lit] = -sv
@@ -2385,15 +2472,15 @@ WASSAT_COLORING_NODE_CAP = 200000
     "flat_lens" => new_fcl,
     "flat_ncl" => w_cl,
     "flat_nlits" => w_lit,
-    "quad_shift" => n_blocks
+    "quad_shift" => n_blocks,
+    "quad_rank" => rank
   }
 
--> wassat_project_quad_model(model, quad_shift, orig_nvars)
-  return model if quad_shift <= 0
+-> wassat_project_quad_model(model, quad_shift, orig_nvars, rank)
   out = []
   v = 1
   while v <= orig_nvars
-    lit = model[quad_shift + v - 1]
+    lit = model[quad_shift + rank[v] - 1]
     out.push(lit > 0 ? v : 0 - v)
     v += 1
   out

@@ -29,6 +29,15 @@ WASSAT_ARITH_MAX_WIDTH = 28
 WASSAT_ARITH_NODE_CAP = 2000000
 WASSAT_ARITH_DEADLINE_MS = 50
 
+# For paired progressions each raw decision also sets its opposite color.
+# Both preprocessors can collapse all those pairs. Keep two raw trajectories
+# alongside the two smaller searches to limit contention on propagation.
+-> wassat_arith_race_arms(arith, arms, pre_arms)
+  return arms if arms <= 2 || pre_arms < 2 || arith == nil
+  return arms unless arith["recognized"] && arith["status"] == 0
+  return arms unless arith["paired"] && arith["family"] == "van-der-waerden"
+  2
+
 -> wassat_arith_expired(deadline) (i64) i64
   return 1 if deadline > 0 && clock_ms() >= deadline
   0
@@ -610,7 +619,7 @@ WASSAT_ARITH_DEADLINE_MS = 50
         inc_off, inc, order, trail, queue, qstamp, meta, nelem, nscopes
       )
   status = 0 if meta[3] != 0
-  result = { "recognized": true, "status": status, "elements": nelem,
+  result = { "recognized": true, "status": status, "elements": nelem, "paired": paired,
     "scopes": nscopes, "nodes": meta[1], "family": family, "model": [], "work": meta, "count_work": watch_work == nil ? count_work : nil, "watch_work": watch_work }
   if status == 1
     model = []

@@ -599,11 +599,12 @@ fn __exec_path_alloc() i64
     return rp
   on linux
     buf = malloc(4096) ## i64
-    proc_exe = malloc(16) ## i64
-    raw_store_u64(proc_exe, 0x732F636F72702F)      # "/proc/s\0"
-    memcpy(proc_exe, "/proc/self/exe", 15)
+    # NUL-terminated /proc/self/exe for readlink, independent of the
+    # string slab during runtime startup on little-endian Linux targets.
+    proc_exe = stack_alloc(16)
+    raw_store_u64(proc_exe, 0, 0x65732F63_6F72702F) # "/proc/se"
+    raw_store_u64(proc_exe, 8, 0x00006578_652F666C) # "lf/exe"
     n = readlink(proc_exe, buf, 4095)
-    free(proc_exe)
     if n <= 0
       free(buf)
       return 0

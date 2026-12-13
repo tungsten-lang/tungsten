@@ -1571,6 +1571,87 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
   true
 
 describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
+  it "keeps an unreferenced leading function only when exporting it" ->
+    ir = <<~LLVM
+      define i32 @unreachable_first() {
+      entry:
+        ret i32 41
+      }
+      define i32 @main() {
+      entry:
+        ret i32 0
+      }
+    LLVM
+    [false, true].each ->(exported)
+      mac = MachO64ExecLinker.new()
+      mac.export_dynamic = exported
+      expect(mac.add_obj_buf("first.o", cinder_compile_ll_a64(ir, true).build_bytes())).to eq(true)
+      expect(mac.link_to_buf("first") != nil).to eq(true)
+      text = mac.explicit_objs[0].sections[1]
+      expect(text.atom_live[0]).to eq(exported ? 1 : 0)
+      expect(text.atom_live[1]).to eq(1)
+      [ELF_EM_X86_64, ELF_EM_AARCH64].each ->(machine)
+        elf = Elf64ExecLinker.new(machine)
+        elf.export_dynamic = exported
+        obj = machine == ELF_EM_X86_64 ? cinder_compile_ll_x64(ir) : cinder_compile_ll_a64(ir, false)
+        expect(elf.add_obj_buf("first.o", obj.build_bytes())).to eq(true)
+        expect(elf.link_to_buf() != nil).to eq(true)
+        text = elf.explicit_objs[0].sections[1]
+        expect(text.atom_live[0]).to eq(exported ? 1 : 0)
+        expect(text.atom_live[1]).to eq(1)
+
+  it "discards unreachable Mach-O constants and preserves references, alignment and pins" ->
+    ir = <<~LLVM
+      @dead = private constant [16 x i8] c"unused-constant\00"
+      @live = private constant [16 x i8] c"output-constant\00"
+      @pin = private constant [16 x i8] c"pinned-constant\00"
+      @addr = private constant [16 x i8] c"stored-constant\00"
+      @exported = constant [16 x i8] c"public-constant\00"
+      @ptr = global ptr @addr
+      define i32 @main() {
+      entry:
+        %c = load i8, ptr @live
+        %ok = icmp eq i8 %c, 111
+        %rc = select i1 %ok, i32 0, i32 1
+        ret i32 %rc
+      }
+    LLVM
+    obj = cinder_compile_ll_a64(ir, true)
+    obj.mark_no_dead_strip("pin")
+    bb = obj.build_bytes()
+    [false, true].each ->(exported)
+      linker = MachO64ExecLinker.new()
+      linker.export_dynamic = exported
+      expect(linker.add_obj_buf("constants.o", bb)).to eq(true)
+      exe = linker.link_to_buf("constants")
+      data = exe.slice_ascii(0, exe.len)
+      expect(data.index("unused-constant") == nil).to eq(true)
+      expect(data.index("public-constant") != nil).to eq(exported)
+      expect(data.index("pinned-constant") != nil).to eq(true)
+      expect(data.index("stored-constant") != nil).to eq(true)
+      off = data.index("output-constant")
+      expect(off != nil && (off & 31) == 16).to eq(true)
+    # A section-relative reference can point between any two labels.
+    # Change @ptr to an absolute pointer relocated against __const
+    # instead of the symbol @addr. Keep the same target at offset 48.
+    parsed = MachOInputObj.new("constants.o", bb, 0, bb.len)
+    expect(parsed.parse()).to eq(true)
+    const_id = 0
+    dsec = nil
+    si = 1
+    while si < parsed.sections.size()
+      sec = parsed.sections[si]
+      const_id = si if sec.out_kind == MEXEC_RODATA
+      dsec = sec if sec.out_kind == MEXEC_DATA
+      si += 1
+    expect(dsec.nreloc).to eq(1)
+    bb.patch_u32_le(dsec.reloff + 4, (3 << 25) | const_id)
+    bb.patch_u64_le(dsec.foff, parsed.sections[const_id].in_addr + 48)
+    linker = MachO64ExecLinker.new()
+    expect(linker.add_obj_buf("whole.o", bb)).to eq(true)
+    exe = linker.link_to_buf("whole")
+    expect(exe.slice_ascii(0, exe.len).index("unused-constant") != nil).to eq(true)
+
   it "direct-links macOS ARM64 MH_EXECUTE binaries (libSystem, pointer globals, strings, .a archives, TLS, & SHA-256 CS_SuperBlob) with PATH=\"\"" ->
     ar_live_ll = <<~LLVM
       define i64 @ar_bonus(i64 %x) {

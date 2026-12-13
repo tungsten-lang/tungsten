@@ -82,6 +82,20 @@ reuse or `CINDER_PROFILE=1` to see hits.
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
 
+### Direct linking and unused symbols
+
+The Mach-O direct linker follows references from the entry point, pinned
+symbols, dynamic exports and sections kept intact. It can discard unused
+constants in regular `__TEXT,__const` sections when the object enables
+`MH_SUBSECTIONS_VIA_SYMBOLS`. It preserves alignment within each retained
+range. Section-relative references, alternate entry points and labels
+at the end of a section require keeping the original layout.
+
+Both the Mach-O and ELF linkers retain anonymous bytes before the first
+function. A named function at offset zero follows the same reachability
+rules as any later function. Set `CINDER_NO_DEAD_STRIP=1` to disable
+dead stripping during direct linking.
+
 ### Array stores in the LLVM IR backend
 
 At `-O3` with runtime LTO, Cinder can inline a dynamic indexed assignment

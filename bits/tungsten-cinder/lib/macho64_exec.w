@@ -396,12 +396,14 @@ MACHO_SHA256_FN_PTR = i64[3]
 + MachOObjSec
   rw :sectname, :segname, :in_addr, :size, :foff, :align_pow2
   rw :reloff, :nreloc, :flags, :out_kind, :out_off, :out_vaddr
+  rw :keep_layout
   rw :ds_enabled, :atom_starts, :atom_ends, :atom_live, :atom_out_off
   rw :sym_to_atom, :rel_atom, :atom_rel_head, :rel_next
 
   -> new(@sectname, @segname, @in_addr, @size, @foff, @align_pow2, @reloff, @nreloc, @flags, @out_kind)
     @out_off = 0
     @out_vaddr = 0
+    @keep_layout = false
     @ds_enabled = false
     @atom_starts = nil
     @atom_ends = nil
@@ -583,6 +585,8 @@ MACHO_SHA256_FN_PTR = i64[3]
               @has_exotic_reloc = true
             if r_ext == 0 && r_type != 10 && r_sym >= 1 && r_sym < @sections.size()
               @has_text_sec_reloc = true if @sections[r_sym].out_kind == MEXEC_TEXT
+              # A section-relative reference cannot identify a single atom.
+              @sections[r_sym].keep_layout = true if @sections[r_sym].out_kind == MEXEC_RODATA
             if r_ext == 1 && r_sym < nsyms
               st = (@sym_ntype[r_sym] ## i64) & 0xFF
               if (st & 0xE0) == 0 && (st & 0x0E) == 0x00 && @sym_nval[r_sym] == 0
@@ -1413,14 +1417,14 @@ MACHO_SHA256_FN_PTR = i64[3]
     # Built-in Mach-O image header aliases (`__mh_execute_header` & `___dso_handle`)
     builtin_hdr_syms = {"__mh_execute_header" => true, "___dso_handle" => true}
 
-    # ---- Step 1b: Function-Atom Dead-Stripping (`MH_SUBSECTIONS_VIA_SYMBOLS`) ----
-    # Splits `__TEXT,__text` of eligible objects at defined symbol boundaries and runs
-    # BFS reachability from `_main` (plus non-text section refs, `N_NO_DEAD_STRIP`, and
+    # ---- Step 1b: Atom Dead-Stripping (`MH_SUBSECTIONS_VIA_SYMBOLS`) ----
+    # Split eligible code and constant sections at symbol boundaries and run
+    # BFS reachability from `_main` (plus unsplit section references, `N_NO_DEAD_STRIP`, and
     # all external defs when `@export_dynamic` is set). Dead runtime functions are
     # completely omitted from `__text`, `__stubs`, `__got`, and `LC_DYLD_CHAINED_FIXUPS`!
     do_dead_strip = env("CINDER_NO_DEAD_STRIP") != "1"
     if do_dead_strip
-      # 1. Partition each eligible `MEXEC_TEXT` section into sorted atoms & bucket its relocs
+      # 1. Partition each eligible section into sorted atoms and bucket its relocations.
       oi = 0
       while oi < active_objs.size()
         obj = active_objs[oi]
@@ -1429,25 +1433,39 @@ MACHO_SHA256_FN_PTR = i64[3]
           si = 1
           while si < obj.sections.size()
             sec = obj.sections[si]
-            if sec.out_kind == MEXEC_TEXT && sec.size > 0 && nsym_o > 0
-              # Collect `(off_in_sec, sym_idx)` for every defined symbol in this text section
+            # Only split regular, relocation-free constants. Leave literal
+            # pools, attributed sections and fixed layouts intact.
+            split_data = sec.out_kind == MEXEC_RODATA && sec.sectname == "__const" && sec.flags == 0 && !sec.keep_layout
+            if (sec.out_kind == MEXEC_TEXT || split_data) && sec.size > 0 && nsym_o > 0
+              # Collect each symbol and its offset within the section.
               s_offs = i64[0]
               s_idxs = i64[0]
+              last_off = -1
+              ordered = true
               sy = 0
               while sy < nsym_o
                 nt = (obj.sym_ntype[sy] ## i64) & 0xFF
                 ns = (obj.sym_nsect[sy] ## i64) & 0xFF
                 if (nt & 0xE0) == 0 && (nt & 0x0E) == 0x0E && ns == si
                   off = obj.sym_nval[sy] - sec.in_addr
+                  # N_ALT_ENTRY is an interior label, and a section-end
+                  # symbol depends on the full layout. Keep both intact.
+                  if split_data && (((obj.sym_ndesc[sy] ## i64) & 0x0200) != 0 || off < 0 || off >= sec.size)
+                    split_data = false
+                    break
                   if off >= 0 && off < sec.size
+                    ordered = false if off < last_off
+                    last_off = off
                     s_offs.push(off)
                     s_idxs.push(sy)
                 sy += 1
 
               n_ts = s_offs.size()
-              if n_ts > 0
+              if n_ts > 0 && (sec.out_kind == MEXEC_TEXT || split_data)
                 # Iterative heapsort ascending by `(off, sy)` in O(n log n)
-                k_h = (n_ts >> 1) - 1
+                # The object writer usually emits the constants in address
+                # order. Equal offsets are already in symbol-index order.
+                k_h = ordered ? -1 : ((n_ts >> 1) - 1)
                 while k_h >= 0
                   cur_h = k_h
                   while true
@@ -1462,7 +1480,7 @@ MACHO_SHA256_FN_PTR = i64[3]
                     ti = s_idxs[cur_h]; s_idxs[cur_h] = s_idxs[mx_h]; s_idxs[mx_h] = ti
                     cur_h = mx_h
                   k_h -= 1
-                end_h = n_ts - 1
+                end_h = ordered ? 0 : (n_ts - 1)
                 while end_h > 0
                   to = s_offs[0]; s_offs[0] = s_offs[end_h]; s_offs[end_h] = to
                   ti = s_idxs[0]; s_idxs[0] = s_idxs[end_h]; s_idxs[end_h] = ti
@@ -1516,7 +1534,8 @@ MACHO_SHA256_FN_PTR = i64[3]
                   a_out[ai_s]  = 0
                   a_head[ai_s] = -1 ## i32
                   ai_s += 1
-                a_live[0] = 1 ## u8 if has_prefix_anon
+                if has_prefix_anon
+                  a_live[0] = 1 ## u8
 
                 # Bucket each relocation `ri` in `sec` into its owning atom via binary search
                 nrel = sec.nreloc
@@ -1591,7 +1610,7 @@ MACHO_SHA256_FN_PTR = i64[3]
                 live_q_a.push(eaid ## i32)
           edi += 1
 
-      # Seed from `N_NO_DEAD_STRIP` text symbols and every kept non-dead-stripped section's relocs
+      # Seed from `N_NO_DEAD_STRIP` symbols and every kept non-dead-stripped section's relocs
       oi = 0
       while oi < active_objs.size()
         obj = active_objs[oi]
@@ -1652,7 +1671,7 @@ MACHO_SHA256_FN_PTR = i64[3]
           si += 1
         oi += 1
 
-      # Drain BFS worklist over live text atoms
+      # Drain BFS worklist over live atoms
       lqi = 0
       while lqi < live_q_o.size()
         c_oi = live_q_o[lqi] ## i64
@@ -1817,7 +1836,26 @@ MACHO_SHA256_FN_PTR = i64[3]
         elsif k == MEXEC_RODATA
           rodata_buf.align_to(sec.align_pow2, 0)
           sec.out_off = rodata_buf.len
-          if sec.size > 0
+          if sec.ds_enabled
+            # Copy contiguous runs and retain the offset modulo section
+            # alignment, including for aligned fields inside each atom.
+            i = 0
+            while i < sec.atom_starts.size()
+              if sec.atom_live[i] == 0
+                i += 1
+                next
+              start = sec.atom_starts[i]
+              pad = (start - rodata_buf.len) & (sec.align_pow2 - 1)
+              rodata_buf.put_zeros(pad) if pad > 0
+              delta = rodata_buf.len - start
+              while i < sec.atom_starts.size() && sec.atom_live[i] != 0
+                sec.atom_out_off[i] = sec.atom_starts[i] + delta
+                i += 1
+              size = sec.atom_ends[i - 1] - start
+              rodata_buf.reserve(size)
+              cinder_raw_memcpy(rodata_buf.raw_ptr() + rodata_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff + start, size)
+              rodata_buf.len += size
+          elsif sec.size > 0
             rodata_buf.reserve(sec.size)
             cinder_raw_memcpy(rodata_buf.raw_ptr() + rodata_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
             rodata_buf.len += sec.size
@@ -2099,7 +2137,8 @@ MACHO_SHA256_FN_PTR = i64[3]
             if s_obj.ds_enabled
               s_aid = s_obj.sym_to_atom[sy] ## i64
               if s_aid >= 0 && s_obj.atom_live[s_aid] != 0
-                obj.sym_vaddr[sy] = text_sec_vaddr + s_obj.atom_out_off[s_aid] + ((obj.sym_nval[sy] - s_obj.in_addr) - s_obj.atom_starts[s_aid])
+                base_va = s_obj.out_kind == MEXEC_TEXT ? text_sec_vaddr : ro_vaddr
+                obj.sym_vaddr[sy] = base_va + s_obj.atom_out_off[s_aid] + ((obj.sym_nval[sy] - s_obj.in_addr) - s_obj.atom_starts[s_aid])
             else
               obj.sym_vaddr[sy] = s_obj.out_vaddr + (obj.sym_nval[sy] - s_obj.in_addr)
         sy += 1

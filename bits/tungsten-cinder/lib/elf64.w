@@ -1189,7 +1189,8 @@ ELF_R_AARCH64_RELATIVE     = 1027
                   a_out[ai_s]  = 0
                   a_head[ai_s] = -1 ## i32
                   ai_s += 1
-                a_live[0] = 1 ## u8 if has_prefix_anon
+                if has_prefix_anon
+                  a_live[0] = 1 ## u8
 
                 nrel = sec.rela_count
                 r_atom = i32[nrel]

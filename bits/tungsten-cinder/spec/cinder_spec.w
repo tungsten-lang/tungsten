@@ -3181,6 +3181,48 @@ describe "Cinder scalar loop optimizations" ->
     expect(body[0].v0).to eq(fn_ir.val_map["sq"])
     expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
 
+  it "folds null checks only for addresses known to be inside local storage" ->
+    ir = <<~LLVM
+      @slots = internal thread_local global [2 x [24 x i8]] zeroinitializer, align 8
+      @bytes = private global [16 x i8] zeroinitializer
+      @remote = external thread_local global [16 x i8]
+      @shared = global [16 x i8] zeroinitializer
+      define i1 @probe(i64 %i) {
+      entry:
+        %addr = getelementptr i8, ptr @slots, i64 24
+        %ok = icmp ne ptr %addr, null
+        %last = getelementptr i8, ptr @bytes, i64 15
+        %never = icmp eq ptr null, %last
+        %base = icmp ne ptr @bytes, null
+        %onepast = getelementptr i8, ptr @slots, i64 48
+        %past = icmp eq ptr %onepast, null
+        %before = getelementptr i8, ptr @bytes, i64 -1
+        %neg = icmp ne ptr %before, null
+        %at = getelementptr i8, ptr @slots, i64 %i
+        %dyn = icmp ne ptr %at, null
+        %ext = icmp ne ptr @remote, null
+        %export = icmp ne ptr @shared, null
+        %other = icmp eq ptr %addr, %at
+        %c0 = and i1 %ok, %base
+        %c1 = or i1 %c0, %never
+        ret i1 %c1
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_const_fold(fn_ir, CinderOptConfig.new(3), info)
+    checks = []
+    fn_ir.blocks[0].insts.each ->(ins)
+      checks.push(ins.dst) if ins.op == :icmp
+    expect(checks.size()).to eq(6)
+    ["past", "neg", "dyn", "ext", "export", "other"].each ->(name)
+      expect(checks.include?(fn_ir.val_map[name])).to eq(true)
+    insts = fn_ir.blocks[0].insts
+    ret = insts[insts.size() - 1]
+    expect(ret.k0).to eq(LLOP_IMM)
+    expect(ret.v0).to eq(1)
+
   it "inlines method caches with a null fallback and revalidates published keys" ->
     hot = cinder_runtime_hot_lto_ir()
     ["0", "1", "1_any", "2", "2_any"].each ->(suffix)

@@ -871,7 +871,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
   rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :slab_buf, :named_types, :vararg_fixed
-  rw :parsed_stash, :callee_stash, :array_tbaa
+  rw :parsed_stash, :callee_stash, :array_tbaa, :local_storage_bytes
 
   -> new
     @sym_list = []
@@ -883,6 +883,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @fn_spans = []       # [[hdr_line_str, body_start_byte, body_end_byte], ...]
     @attr_groups = {}    # "#0" => :always | :never
     @fn_span_by_sym_id = {}
+    @local_storage_bytes = {}
     @slab_ro_off = -1
     @slab_len = 0
     @named_types = {}
@@ -1452,20 +1453,21 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 
       # 4. Thread-local global (`@.ic`, `@reuse.site.0`)
       if rhs_hdr.index("thread_local ") != nil
-        mod.intern_sym(sym_nm, LLSYM_TLS)
+        tls_id = mod.intern_sym(sym_nm, LLSYM_TLS)
         gi = rhs_hdr.index("global ")
         rest_g = rhs.slice(gi + 7, cinder_blen(rhs) - gi - 7).strip()
         ty_end = rest_g.index(" zeroinitializer")
         if ty_end != nil
           ty_s = rest_g.slice(0, ty_end).strip()
           sa = ll_type_size_align(ty_s)
+          mod.local_storage_bytes[tls_id] = sa[0] if is_local && sa[0] > 0
           is_macho ? writer.alloc_tls_bss(sym_nm, sa[0], 8, m_bind) : writer.alloc_tls_bss(sym_nm, sa[0], 8, e_bind)
         else
           is_macho ? writer.alloc_tls_bss(sym_nm, 8, 8, m_bind) : writer.alloc_tls_bss(sym_nm, 8, 8, e_bind)
         pos = nl + 1
         next
 
-      mod.intern_sym(sym_nm, LLSYM_DEF_DATA)
+      data_id = mod.intern_sym(sym_nm, LLSYM_DEF_DATA)
       c_kw = rhs_hdr.index("constant ")
       g_kw = rhs_hdr.index("global ")
       is_const = c_kw != nil
@@ -1511,6 +1513,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         ty_s = spec.slice(0, zi_pos).strip()
         sa = ll_type_size_align(ty_s)
         sz = sa[0] > 0 ? sa[0] : 8
+        mod.local_storage_bytes[data_id] = sa[0] if is_local && sa[0] > 0
         if !is_const
           is_macho ? writer.alloc_bss(sym_nm, sz, 8, m_bind) : writer.alloc_bss(sym_nm, sz, 8, e_bind)
         else

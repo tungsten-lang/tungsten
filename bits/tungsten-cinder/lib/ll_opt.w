@@ -1718,6 +1718,27 @@ LL_IPA_SC = i64[4]
     insts.pop()
   nil
 
+# The object writer reserves this storage for the current module. An
+# address strictly inside it cannot be null. Never rely on a symbol name
+# or assume a dynamic index is in range (the parser can drop inbounds).
+-> ll_compares_local_to_null?(ins, defs, info)
+  return false if ins.pred != :ne && ins.pred != :eq
+  if ins.k1 == LLOP_IMM && ins.v1 == 0
+    kind = ins.k0
+    value = ins.v0
+  elsif ins.k0 == LLOP_IMM && ins.v0 == 0
+    kind = ins.k1
+    value = ins.v1
+  else
+    return false
+  if kind == LLOP_SYM
+    return info.local_storage_bytes[value] != nil
+  return false if kind != LLOP_VAL
+  gep = defs[value]
+  return false if gep == nil || gep.op != :gep || gep.k0 != LLOP_SYM || gep.extra != nil || gep.v1 < 0
+  bytes = info.local_storage_bytes[gep.v0]
+  bytes != nil && gep.v1 < bytes
+
 -> ll_pass_const_fold(fn_ir, opt_cfg, info = nil)
   return nil if fn_ir == nil
   count_id = nil
@@ -1882,6 +1903,9 @@ LL_IPA_SC = i64[4]
       elsif op == :icmp && ty != LLTY_I128
         if ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM
           subst[ins.dst] = [LLOP_IMM, ll_eval_icmp_imm(ins.pred, ins.v0, ins.v1, ty)]
+          folded = true
+        elsif ty == LLTY_PTR && info != nil && ll_compares_local_to_null?(ins, defs, info)
+          subst[ins.dst] = [LLOP_IMM, ins.pred == :ne ? 1 : 0]
           folded = true
         elsif ins.k1 == LLOP_IMM && ins.v1 == 0 && (ins.pred == :ult || ins.pred == :uge)
           subst[ins.dst] = [LLOP_IMM, ins.pred == :uge ? 1 : 0]

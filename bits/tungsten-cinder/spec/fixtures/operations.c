@@ -34,6 +34,8 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t repeat_xor(const uint64_t *, int64_t, uint64_t, int64_t);
+extern uint64_t repeat_sum(const uint64_t *, int64_t, uint64_t, int64_t);
 extern uint64_t series(uint32_t *, uint64_t, int64_t);
 extern uint64_t sum_steps(uint64_t, uint64_t, uint64_t);
 extern uint64_t pair_check(int64_t, int64_t, uint64_t);
@@ -248,6 +250,21 @@ int main(void) {
             for (int j = 0; j < 13 && !(v > bounds[k]); ++j, v += 1.5) ++count;
         }
         assert(search_count(-1.5, bounds[k], UINT64_MAX) == count + 12);
+    }
+
+    uint64_t samples[19];
+    for (int k = 0; k < 19; k++) samples[k] = UINT64_MAX - k * 7;
+    assert(repeat_xor(NULL, -1, 41, 0) == 41 && repeat_sum(NULL, 0, 41, 0) == 41);
+    for (uint64_t n = 28; n <= 71; ++n) {
+        uint64_t sum = 41, bits = 41;
+        for (uint64_t r = 0; r < n; ++r) {
+            for (int k = 0; k < 19; k++) {
+                sum += samples[k] + r;
+                bits ^= samples[k] + r;
+            }
+        }
+        assert(repeat_xor(samples + 1, n, 41, -1) == (bits ^ n));
+        assert(repeat_sum(samples + 1, n, 41, -1) == (sum ^ n));
     }
 
     uint32_t sequence[84] = {0};

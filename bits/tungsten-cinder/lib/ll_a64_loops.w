@@ -2,6 +2,7 @@
 # after SSA optimization. Account for every operation in the loop and
 # guard dependencies at runtime when the array bases can alias.
 use ./ll_parser
+use ./ll_opt
 use ./a64
 
 + LLA64ArrayLoop
@@ -301,7 +302,9 @@ use ./a64
       return false if !match_stream?(store)
     else
       return false if !match_reduction?()
-    take(@inc.dst, @inc_refs) != nil && @matched == @defs.size()
+    return false if take(@inc.dst, @inc_refs) == nil || @matched != @defs.size()
+    @repeats = repeated_bound(pred_count)
+    true
 
   -> vector_op(op, dst, left, right)
     @a.add_2d(dst, left, right) if op == :add
@@ -315,6 +318,95 @@ use ./a64
     @a.eor_r(dst, left, right) if op == :xor
     @a.orr_r(dst, left, right) if op == :or
     @a.and_r(dst, left, right) if op == :and
+    nil
+
+  # A repeated read-only reduction over x[k] + r, r = 0 .. n-1.
+  # The inner matcher has accounted for every address and operation.
+  # Check that the address is also independent of the outer loop and
+  # that the only carried state is the accumulator and unit counter.
+  -> repeated_bound(incoming)
+    return nil if @reduce != :xor && @reduce != :add
+    return nil if @map != :add || @bias[0] != LLOP_VAL || @cmp.k1 != LLOP_IMM
+    return nil if @fc.opt_cfg.opt_level < 3 || !@fc.opt_cfg.pass_enabled?("strength-reduce")
+    start = @acc.extra[@acc.extra[0][0] == @body.id ? 1 : 0]
+    return nil if start[1] != LLOP_VAL
+    outer = @ir.blocks[start[0]]
+    return nil if outer.id == 0 || outer.phis.size() != 2 || incoming[outer.id] != 2 || outer.insts.size() != 2
+    test = outer.insts[0]; br = outer.insts[1]
+    return nil if test.op != :icmp || test.ty != LLTY_I64 || (test.pred != :slt && test.pred != :ult)
+    return nil if test.k0 != LLOP_VAL || test.v0 != @bias[1] || (test.k1 != LLOP_IMM && test.k1 != LLOP_VAL)
+    return nil if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != test.dst || br.v1 != @head.id || @ir.val_uses[test.dst] != 1
+    latch = @ir.blocks[@head.insts[1].v2]
+    return nil if latch.phis.size() != 0 || latch.insts.size() != 2 || incoming[latch.id] != 1
+    step = latch.insts[0]; tail = latch.insts[1]
+    return nil if tail.op != :br || tail.v0 != outer.id || !ll_increments?(step, test.v0)
+    return nil if br.v2 == outer.id || br.v2 == @head.id || @ir.val_uses[step.dst] != 1
+    i = 0
+    while i < 2
+      ph = outer.phis[i]
+      return nil if ph.ty != LLTY_I64 || ph.extra.size() != 2
+      return nil if ph.dst != test.v0 && ph.dst != start[2]
+      return nil if ph.dst == @base || (@offset != nil && @offset[0] == LLOP_VAL && @offset[1] == ph.dst)
+      return nil if test.k1 == LLOP_VAL && test.v1 == ph.dst
+      j = ph.extra[0][0] == latch.id ? 0 : 1
+      edge = ph.extra[j]; init = ph.extra[1 - j]
+      return nil if edge[0] != latch.id || edge[1] != LLOP_VAL || init[0] == latch.id
+      if ph.dst == test.v0
+        return nil if init[1] != LLOP_IMM || init[2] != 0 || edge[2] != step.dst
+      elsif edge[2] != @acc.dst
+        return nil
+      i += 1
+    [test.k1, test.v1]
+
+  # XOR of [0, x). Each complete pair (2j, 2j+1) contributes 1.
+  # The unpaired last value x-1 contributes only for odd x.
+  -> xor_prefix(x)
+    @a.ubfx_x(R_X16, x, 1, 1)
+    @a.eor_r(R_X12, R_X12, R_X16)
+    @a.and_xi(R_X16, x, 1)
+    @a.neg_x(R_X16, R_X16)
+    @a.sub_i(R_X17, x, 1)
+    @a.and_r(R_X16, R_X16, R_X17)
+    @a.eor_r(R_X12, R_X12, R_X16)
+    nil
+
+  -> emit_repeated(done)
+    normal = @a.new_label()
+    @a.cbnz_x(R_X12, normal)
+    @fc.load_op64(R_X11, @repeats[0], @repeats[1])
+    @a.cmp_i(R_X11, 32)
+    @a.b_cond(CC_LO, normal)
+    @fc.load_op64(R_X12, LLOP_VAL, @acc.dst)
+    @a.mov_r(R_X0, R_X10)
+    # n(n-1)/2 = (n >> 1) * ((n-1) | 1). Divide the even
+    # factor before multiplication to keep the high carry.
+    if @reduce == :add
+      @a.lsr_xi(R_X16, R_X11, 1)
+      @a.sub_i(R_X17, R_X11, 1)
+      @a.orr_xi(R_X17, R_X17, 1)
+      @a.mul_x(R_X2, R_X16, R_X17)
+    repeat_label = @a.new_label()
+    @a.bind(repeat_label)
+    @a.ldr_x_post(R_X1, R_X9, 8)
+    if @reduce == :xor
+      # The XOR of an entire 64-bit cycle is zero, so the prefix
+      # difference works even when x+n wraps.
+      xor_prefix(R_X1)
+      @a.add_r(R_X1, R_X1, R_X11)
+      xor_prefix(R_X1)
+    else
+      @a.madd_x(R_X12, R_X1, R_X11, R_X12)
+      @a.add_r(R_X12, R_X12, R_X2)
+    @a.subs_i(R_X0, R_X0, 1)
+    @a.b_cond(CC_NE, repeat_label)
+    # Resume at the last outer increment. Both counters and the
+    # accumulated value are exactly those of the last inner exit.
+    @a.sub_i(R_X11, R_X11, 1)
+    @fc.commit_dst64(@bias[1], R_X11)
+    @fc.commit_dst64(@acc.dst, R_X12)
+    @fc.commit_dst64(@iv.dst, R_X10)
+    @a.b(done)
+    @a.bind(normal)
     nil
 
   # x9 walks the array, x10 retains the original count, x11 counts groups,
@@ -557,6 +649,7 @@ use ./a64
       if @acc == nil
         emit_fill()
       else
+        emit_repeated(done) if @repeats != nil
         emit_reduction()
     @fc.commit_dst64(@iv.dst, R_X10)
     @a.b(done)

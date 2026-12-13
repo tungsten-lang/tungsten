@@ -601,6 +601,64 @@ exit:
   ret i64 %out
 }
 
+define i64 @repeat_xor(ptr %p, i64 %n, i64 %seed, i64 %offset) {
+entry:
+  br label %outer
+outer:
+  %r = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %sum = phi i64 [ %seed, %entry ], [ %state, %latch ]
+  %more = icmp slt i64 %r, %n
+  br i1 %more, label %inner, label %exit
+inner:
+  %state = phi i64 [ %sum, %outer ], [ %updated, %body ]
+  %i = phi i64 [ 0, %outer ], [ %inc, %body ]
+  %go = icmp ult i64 %i, 19
+  br i1 %go, label %body, label %latch
+body:
+  %index = add i64 %i, %offset
+  %addr = getelementptr i64, ptr %p, i64 %index
+  %v = load i64, ptr %addr, align 1
+  %shifted = add i64 %v, %r
+  %updated = xor i64 %state, %shifted
+  %inc = add i64 %i, 1
+  br label %inner
+latch:
+  %next = add i64 %r, 1
+  br label %outer
+exit:
+  %result = xor i64 %sum, %r
+  ret i64 %result
+}
+
+define i64 @repeat_sum(ptr %p, i64 %n, i64 %seed, i64 %offset) {
+entry:
+  br label %outer
+outer:
+  %r = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %sum = phi i64 [ %seed, %entry ], [ %state, %latch ]
+  %more = icmp slt i64 %r, %n
+  br i1 %more, label %inner, label %exit
+inner:
+  %state = phi i64 [ %sum, %outer ], [ %updated, %body ]
+  %i = phi i64 [ 0, %outer ], [ %inc, %body ]
+  %go = icmp ult i64 %i, 19
+  br i1 %go, label %body, label %latch
+body:
+  %index = add i64 %i, %offset
+  %addr = getelementptr i64, ptr %p, i64 %index
+  %v = load i64, ptr %addr, align 1
+  %shifted = add i64 %v, %r
+  %updated = add i64 %state, %shifted
+  %inc = add i64 %i, 1
+  br label %inner
+latch:
+  %next = add i64 %r, 1
+  br label %outer
+exit:
+  %result = xor i64 %sum, %r
+  ret i64 %result
+}
+
 define i64 @pair_check(i64 %a, i64 %b, i64 %c) {
 entry:
   %one = icmp slt i64 %a, %b

@@ -2182,6 +2182,52 @@ describe "Cinder ARM64 array loops" ->
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
 
+  it "folds repeated XOR scans only when the input range is invariant" ->
+    ir = <<~LLVM
+      define i64 @repeat_xor(ptr %p, i64 %n, i64 %seed, i64 %offset) {
+      entry:
+        br label %outer
+      outer:
+        %r = phi i64 [ 0, %entry ], [ %next, %latch ]
+        %sum = phi i64 [ %seed, %entry ], [ %state, %latch ]
+        %more = icmp slt i64 %r, %n
+        br i1 %more, label %inner, label %exit
+      inner:
+        %state = phi i64 [ %sum, %outer ], [ %updated, %body ]
+        %i = phi i64 [ 0, %outer ], [ %inc, %body ]
+        %go = icmp ult i64 %i, 19
+        br i1 %go, label %body, label %latch
+      body:
+        %index = add i64 %i, %offset
+        %addr = getelementptr i64, ptr %p, i64 %index
+        %v = load i64, ptr %addr, align 1
+        %shifted = add i64 %v, %r
+        %updated = xor i64 %state, %shifted
+        %inc = add i64 %i, 1
+        br label %inner
+      latch:
+        %next = add i64 %r, 1
+        br label %outer
+      exit:
+        %result = xor i64 %sum, %r
+        ret i64 %result
+      }
+    LLVM
+    shifted = ir.gsub("%i, %offset", "%i, %r")
+    volatile_ir = ir.gsub("load i64", "load volatile i64")
+    modified = ir.gsub("%shifted = add", "store i64 %r, ptr %addr, align 1\n  %shifted = add")
+    stepped = ir.gsub("%r, 1", "%r, 2")
+    restarted = ir.gsub("%sum, %outer", "%seed, %outer")
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    prefix_bit = 0xD3410400
+    [ir, shifted, volatile_ir, modified, stepped, restarted].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, prefix_bit, 0xFFFFFC00)).to eq(input == ir)
+    cfg.disable_pass("strength-reduce")
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, prefix_bit, 0xFFFFFC00)).to eq(false)
+
   it "advances masked i32 streams only across disjoint, ordinary element writes" ->
     ir = <<~LLVM
       define i64 @series(ptr %header, i64 %seed, i64 %offset) {

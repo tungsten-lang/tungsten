@@ -4149,7 +4149,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           remaining_words -= word_cost if hot_only
           # Compute exact set of blocks where `vi` is live by backward walk from uses to `def_blk[vi]`.
           lbits = Array.new(n_lw, 0)
-          lbits[db >> 5] = lbits[db >> 5] | (1 << (db & 31))
+          # Touch only the live part of this bitset when comparing a
+          # slot. Try the defining word first to reject conflicts early.
+          def_word = db >> 5
+          first_word = def_word
+          last_word = def_word
+          lbits[def_word] = 1 << (db & 31)
           ub = use_blks[vi]
           ok_walk = true
           if ub != nil
@@ -4158,7 +4163,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             while ui < ub.size()
               b0 = ub[ui]
               if ((lbits[b0 >> 5] >> (b0 & 31)) & 1) == 0
-                lbits[b0 >> 5] = lbits[b0 >> 5] | (1 << (b0 & 31))
+                wk = b0 >> 5
+                first_word = wk if wk < first_word
+                last_word = wk if wk > last_word
+                lbits[wk] = lbits[wk] | (1 << (b0 & 31))
                 wl_l.push(b0)
               ui += 1
             wi_l = 0
@@ -4173,7 +4181,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               while pk < ps.size()
                 pb = ps[pk]
                 if ((lbits[pb >> 5] >> (pb & 31)) & 1) == 0
-                  lbits[pb >> 5] = lbits[pb >> 5] | (1 << (pb & 31))
+                  wk = pb >> 5
+                  first_word = wk if wk < first_word
+                  last_word = wk if wk > last_word
+                  lbits[wk] = lbits[wk] | (1 << (pb & 31))
                   wl_l.push(pb) if pb != db
                 pk += 1
           if ok_walk
@@ -4181,17 +4192,20 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             ci = 0
             while ci < clist.size()
               cs_bits = clist[ci][1]
+              if (cs_bits[def_word] & lbits[def_word]) != 0
+                ci += 1
+                next
               conflict = false
-              wk = 0
-              while wk < n_lw
+              wk = first_word
+              while wk <= last_word
                 if (cs_bits[wk] & lbits[wk]) != 0
                   conflict = true
                   break
                 wk += 1
               if !conflict
                 reused = clist[ci][0]
-                wk = 0
-                while wk < n_lw
+                wk = first_word
+                while wk <= last_word
                   cs_bits[wk] = cs_bits[wk] | lbits[wk]
                   wk += 1
                 break

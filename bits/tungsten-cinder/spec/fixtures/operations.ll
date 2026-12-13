@@ -986,6 +986,25 @@ high:
   ret i64 %other
 }
 
+; A split inside a nested single-block expansion must preserve both
+; the rest of that expansion and the original caller's suffix.
+define internal i64 @adjust_seed(i64 %n) alwaysinline {
+entry:
+  %seed = call i64 @choose_seed(i64 %n)
+  %sum = add i64 %seed, %n
+  %result = mul i64 %sum, 37
+  ret i64 %result
+}
+
+define i64 @nested_seed(i64 %n) {
+entry:
+  %x = sub i64 %n, 1
+  %a = call i64 @adjust_seed(i64 %n)
+  %b = call i64 @adjust_seed(i64 %x)
+  %result = sub i64 %a, %b
+  ret i64 %result
+}
+
 define i64 @series(ptr %base, i64 %seed, i64 %offset) {
 entry:
   %initial = call i64 @choose_seed(i64 %seed)

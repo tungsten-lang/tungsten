@@ -389,11 +389,20 @@ void change_header(void) {
     header[1]++;
 }
 
+extern uint64_t nested_seed(uint64_t);
+
+static uint64_t adjusted_seed(uint64_t n) {
+    uint64_t value = n == 0 ? 7 : (n * 127) ^ 47;
+    return (value + n) * 37;
+}
+
 int main(void) {
     assert(update_size(5) == 14 && header[1] == 15);
     assert(observe_update(5) == 14 && header[1] == 15);
     const uint64_t value = 7;
     assert(read_if_entered(NULL, 0) == 0 && read_if_entered(&value, 5) == 35);
+    for (uint64_t i = 0; i < 100; ++i)
+        assert(nested_seed(i) == adjusted_seed(i) - adjusted_seed(i - 1));
     check_fp_cycles();
     /* The read can be inside the fill, outside, or through a shifted alias. */
     for (int shift = -1; shift <= 1; ++shift) {

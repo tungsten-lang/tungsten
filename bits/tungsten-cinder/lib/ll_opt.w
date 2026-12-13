@@ -894,10 +894,9 @@ LL_IPA_SC = i64[4]
     bi = 0
     while bi < fn_ir.blocks.size()
       blk = fn_ir.blocks[bi]
-      # The block is rebuilt as it is scanned: `done` holds the processed prefix and `pend` the rest in
-      # reverse order, its last element being the instruction under the scan. A spliced callee body is
-      # pushed onto `pend` (so it is scanned next, as before), which costs the body's size instead of a
-      # copy of the whole block per inlined call.
+      # Read the original instructions in place. Only nested single-block
+      # expansions need a pending stack. Materialize the output prefix
+      # on the first replacement so unchanged blocks allocate no copies.
       src_insts = blk.insts
       n_src = src_insts.size()
       # Only direct calls can change. Leave other blocks alone, including
@@ -913,31 +912,32 @@ LL_IPA_SC = i64[4]
       latch = round == 1 && bi < orig_n && box != nil && n_src > 1
       latch = src_insts[n_src - 1].op == :br && src_insts[n_src - 1].v0 <= bi if latch
       wrapper = nil
-      done = src_insts.copy(0, first)
-      pend = Array.new(n_src - first, nil)
-      ki = 0
-      while ki < n_src - first
-        pend[ki] = src_insts[n_src - 1 - ki]
-        ki += 1
+      done = nil
+      pend = nil
+      cursor = first
       split_blk = false
-      while pend.size() > 0
-        ins = pend[pend.size() - 1]
+      while cursor < n_src || (pend != nil && pend.size() > 0)
+        if pend != nil && pend.size() > 0
+          ins = pend.pop()
+        else
+          ins = src_insts[cursor]
+          cursor += 1
         if ins.op == :call && ins.k0 == LLOP_SYM
-          if latch && ins.v0 == box && ins.dst >= 0 && pend.size() > 1
-            user = pend[pend.size() - 2]
+          if latch && ins.v0 == box && ins.dst >= 0 && (cursor < n_src || (pend != nil && pend.size() > 0))
+            user = pend != nil && pend.size() > 0 ? pend[pend.size() - 1] : src_insts[cursor]
             if ll_box_wrapper?(inl_ctx, user, ins.dst, thresh)
               wrapper = user
               deferred = true
               changed = true
               latch = false
-              done.push(pend.pop())
+              done.push(ins) if done != nil
               next
           if ins.v0 == codes && ll_ascii_distance_call?(ins)
             ins.v0 = inl_ctx.ascii_distance
           res_sid = inl_ctx.resolve_sym_id(ins.v0)
           cret = use_sccp ? inl_ctx.const_ret_map[res_sid] : nil
           if cret != nil && ll_types_inline_compat?(ins.ty, cret[0])
-            pend.pop()
+            done = src_insts.copy(0, cursor - 1) if done == nil
             if ins.dst >= 0
               done.push(ll_make_copy_inst(ins.dst, ins.ty, LLOP_IMM, cret[1]))
             else
@@ -974,6 +974,7 @@ LL_IPA_SC = i64[4]
                 do_inl = (est <= eff_t)
 
             if do_inl
+              done = src_insts.copy(0, cursor - 1) if done == nil
               cargs = ins.extra
               param_ops = []
               pi = 0
@@ -1014,13 +1015,13 @@ LL_IPA_SC = i64[4]
                 if ins.dst >= 0 && !direct_dst && cterm.op == :ret
                   rop = ll_remap_inline_op(cterm.k0, cterm.v0, param_ops, val_remap)
                   body.push(ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1]))
-                pend.pop()
                 if wrapper != nil && ins == wrapper
                   # Keep the wrapper body together for the raw-operand
                   # rewrite. Its nested calls inline in the next round.
                   body.each ->(op)
                     done.push(op)
                 else
+                  pend = [] if pend == nil
                   ci = body.size() - 1
                   while ci >= 0
                     pend.push(body[ci])
@@ -1038,11 +1039,16 @@ LL_IPA_SC = i64[4]
                 cont_bid = fn_ir.alloc_anon_block()
                 cont_blk = fn_ir.blocks[cont_bid]
 
-                pend.pop()
-                ki = pend.size() - 1
-                while ki >= 0
-                  cont_blk.insts.push(pend[ki])
-                  ki -= 1
+                # A split inside an expansion must drain the rest of that
+                # expansion before resuming the original caller's suffix.
+                if pend == nil || pend.size() == 0
+                  cont_blk.insts = src_insts.copy(cursor, n_src - cursor)
+                else
+                  while pend.size() > 0
+                    cont_blk.insts.push(pend.pop())
+                  while cursor < n_src
+                    cont_blk.insts.push(src_insts[cursor])
+                    cursor += 1
                 ll_repair_split_succ_phis(fn_ir, cont_blk, bi, cont_bid)
 
                 br_in = LLInst.new(:br, -1, LLTY_VOID)
@@ -1104,11 +1110,87 @@ LL_IPA_SC = i64[4]
                 caller_insts += ll_count_func_insts(callee)
                 changed = true
                 break
-        done.push(pend.pop())
-      blk.insts = done if !split_blk
+        done.push(ins) if done != nil
+      blk.insts = done if done != nil && !split_blk
       bi += 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info) if deferred && round == 1
   nil
+
+# Return a membership bitmap and the number of live blocks. An outgoing
+# edge can point to an earlier block after inlining.
+-> ll_reachable_blocks(blocks)
+  reach = Array.new(blocks.size(), false)
+  reach[0] = true
+  wl = [0]
+  wi = 0
+  while wi < wl.size()
+    b = blocks[wl[wi]]
+    wi += 1
+    if b.insts.size() > 0
+      t = b.insts[b.insts.size() - 1]
+      if t.op == :br
+        if !reach[t.v0]
+          reach[t.v0] = true; wl.push(t.v0)
+      elsif t.op == :cond_br
+        if !reach[t.v1]
+          reach[t.v1] = true; wl.push(t.v1)
+        if !reach[t.v2]
+          reach[t.v2] = true; wl.push(t.v2)
+      elsif t.op == :switch
+        if !reach[t.v1]
+          reach[t.v1] = true; wl.push(t.v1)
+        ci = 0
+        while ci < t.extra.size()
+          sb = t.extra[ci][1]
+          if !reach[sb]
+            reach[sb] = true; wl.push(sb)
+          ci += 1
+  [reach, wl.size()]
+
+# Scan sources in block order. A repeated switch edge can only repeat
+# the last predecessor, so deduplication takes constant time per edge.
+# LICM also records latch candidates whose header has an earlier
+# unconditional predecessor. Dominance is checked after this scan.
+-> ll_live_predecessors(blocks, reach, back_edges = nil)
+  nb = blocks.size()
+  preds = []
+  bi = 0
+  while bi < nb
+    preds.push([])
+    bi += 1
+  preheader = back_edges != nil ? Array.new(nb, false) : nil
+  bi = 0
+  while bi < nb
+    insts = blocks[bi].insts
+    if reach[bi] && insts.size() > 0
+      t = insts[insts.size() - 1]
+      if t.op == :br
+        preds[t.v0].push(bi)
+        if preheader != nil
+          if t.v0 > bi
+            preheader[t.v0] = true
+          elsif preheader[t.v0]
+            back_edges[t.v0] = [] if back_edges[t.v0] == nil
+            back_edges[t.v0].push(bi)
+      elsif t.op == :cond_br
+        preds[t.v1].push(bi)
+        preds[t.v2].push(bi) if t.v1 != t.v2
+        if preheader != nil
+          if t.v1 <= bi && preheader[t.v1]
+            back_edges[t.v1] = [] if back_edges[t.v1] == nil
+            back_edges[t.v1].push(bi)
+          if t.v2 <= bi && preheader[t.v2]
+            back_edges[t.v2] = [] if back_edges[t.v2] == nil
+            back_edges[t.v2].push(bi)
+      elsif t.op == :switch
+        preds[t.v1].push(bi)
+        ci = 0
+        while ci < t.extra.size()
+          ps = preds[t.extra[ci][1]]
+          ps.push(bi) if ps.size() == 0 || ps[ps.size() - 1] != bi
+          ci += 1
+    bi += 1
+  preds
 
 # ---- Pass 2: Scalar `alloca` Store->Load Forwarding & Dead `alloca` SROA ----
 
@@ -1365,57 +1447,8 @@ LL_IPA_SC = i64[4]
 
   # Promote remaining scalar slots to SSA across blocks (Braun et al., CC 2013).
   if rem_allocas.size() > 0 && nb > 1
-    reach = Array.new(nb, false)
-    reach[0] = true
-    wl = [0]
-    wi = 0
-    while wi < wl.size()
-      b = fn_ir.blocks[wl[wi]]
-      wi += 1
-      if b.insts.size() > 0
-        t = b.insts[b.insts.size() - 1]
-        if t.op == :br
-          if !reach[t.v0]
-            reach[t.v0] = true; wl.push(t.v0)
-        elsif t.op == :cond_br
-          if !reach[t.v1]
-            reach[t.v1] = true; wl.push(t.v1)
-          if !reach[t.v2]
-            reach[t.v2] = true; wl.push(t.v2)
-        elsif t.op == :switch
-          if !reach[t.v1]
-            reach[t.v1] = true; wl.push(t.v1)
-          ci = 0
-          while ci < t.extra.size()
-            sb = t.extra[ci][1]
-            if !reach[sb]
-              reach[sb] = true; wl.push(sb)
-            ci += 1
-
-    preds = Array.new(nb, nil)
-    bi = 0
-    while bi < nb
-      preds[bi] = []
-      bi += 1
-    bi = 0
-    while bi < nb
-      if reach[bi]
-        b = fn_ir.blocks[bi]
-        if b.insts.size() > 0
-          t = b.insts[b.insts.size() - 1]
-          if t.op == :br
-            preds[t.v0].push(bi) if !preds[t.v0].include?(bi)
-          elsif t.op == :cond_br
-            preds[t.v1].push(bi) if !preds[t.v1].include?(bi)
-            preds[t.v2].push(bi) if !preds[t.v2].include?(bi)
-          elsif t.op == :switch
-            preds[t.v1].push(bi) if !preds[t.v1].include?(bi)
-            ci = 0
-            while ci < t.extra.size()
-              sb = t.extra[ci][1]
-              preds[sb].push(bi) if !preds[sb].include?(bi)
-              ci += 1
-      bi += 1
+    reach = ll_reachable_blocks(fn_ir.blocks)[0]
+    preds = ll_live_predecessors(fn_ir.blocks, reach)
 
     n_rem = rem_allocas.size()
     dom = nil
@@ -2423,33 +2456,8 @@ LL_IPA_SC = i64[4]
     mid += 1
 
   # 3. Prune dead incoming PHI edges from unreachable blocks & fold single-incoming PHIs!
-  reach = Array.new(fn_ir.blocks.size(), false)
-  reach[0] = true
-  wl = [0]
-  wi = 0
-  while wi < wl.size()
-    b = fn_ir.blocks[wl[wi]]
-    wi += 1
-    if b.insts.size() > 0
-      t = b.insts[b.insts.size() - 1]
-      if t.op == :br
-        if !reach[t.v0]
-          reach[t.v0] = true; wl.push(t.v0)
-      elsif t.op == :cond_br
-        if !reach[t.v1]
-          reach[t.v1] = true; wl.push(t.v1)
-        if !reach[t.v2]
-          reach[t.v2] = true; wl.push(t.v2)
-      elsif t.op == :switch
-        if !reach[t.v1]
-          reach[t.v1] = true; wl.push(t.v1)
-        ci = 0
-        while ci < t.extra.size()
-          sb = t.extra[ci][1]
-          if !reach[sb]
-            reach[sb] = true; wl.push(sb)
-          ci += 1
-
+  live = ll_reachable_blocks(fn_ir.blocks)
+  reach = live[0]
   subst = {}
   bi = 0
   while bi < fn_ir.blocks.size()
@@ -2478,7 +2486,7 @@ LL_IPA_SC = i64[4]
       blk.phis = kept_phis
     bi += 1
 
-  ll_compact_blocks(fn_ir, reach, merge_linear) if merge_linear || wl.size() != fn_ir.blocks.size()
+  ll_compact_blocks(fn_ir, reach, merge_linear) if merge_linear || live[1] != fn_ir.blocks.size()
   ll_apply_subst_to_func(fn_ir, subst)
   ll_remove_trivial_phis(fn_ir)
   nil
@@ -3126,98 +3134,10 @@ LL_IPA_SC = i64[4]
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   nb = fn_ir.blocks.size()
 
-  # Build reachability & predecessor lists across arbitrary post-inline block order
-  reach = Array.new(nb, false)
-  reach[0] = true
-  rwl = [0]
-  rwi = 0
-  while rwi < rwl.size()
-    rb = fn_ir.blocks[rwl[rwi]]
-    rwi += 1
-    if rb.insts.size() > 0
-      rt = rb.insts[rb.insts.size() - 1]
-      if rt.op == :br
-        if !reach[rt.v0]
-          reach[rt.v0] = true; rwl.push(rt.v0)
-      elsif rt.op == :cond_br
-        if !reach[rt.v1]
-          reach[rt.v1] = true; rwl.push(rt.v1)
-        if !reach[rt.v2]
-          reach[rt.v2] = true; rwl.push(rt.v2)
-      elsif rt.op == :switch
-        if !reach[rt.v1]
-          reach[rt.v1] = true; rwl.push(rt.v1)
-        si = 0
-        while si < rt.extra.size()
-          sb = rt.extra[si][1]
-          if !reach[sb]
-            reach[sb] = true; rwl.push(sb)
-          si += 1
-
-  preds = Array.new(nb, nil)
-  bi = 0
-  while bi < nb
-    preds[bi] = []
-    bi += 1
-  # The preheader must end in an unconditional branch. A branch from
-  # a later block is already a latch candidate and cannot be external
-  # to a loop accepted by the dominance check below.
-  preheader = Array.new(nb, false)
+  reach = ll_reachable_blocks(fn_ir.blocks)[0]
   back_edges = {}
-  bi = 0
-  while bi < nb
-    if reach[bi]
-      b = fn_ir.blocks[bi]
-      if b.insts.size() > 0
-        t = b.insts[b.insts.size() - 1]
-        if t.op == :br
-          preds[t.v0].push(bi) if !preds[t.v0].include?(bi)
-          if t.v0 > bi
-            preheader[t.v0] = true
-          elsif preheader[t.v0]
-            back_edges[t.v0] = [] if back_edges[t.v0] == nil
-            back_edges[t.v0].push(bi)
-        elsif t.op == :cond_br
-          preds[t.v1].push(bi) if !preds[t.v1].include?(bi)
-          preds[t.v2].push(bi) if !preds[t.v2].include?(bi)
-          if t.v1 <= bi && preheader[t.v1]
-            back_edges[t.v1] = [] if back_edges[t.v1] == nil
-            back_edges[t.v1].push(bi)
-          if t.v2 <= bi && preheader[t.v2]
-            back_edges[t.v2] = [] if back_edges[t.v2] == nil
-            back_edges[t.v2].push(bi)
-        elsif t.op == :switch
-          preds[t.v1].push(bi) if !preds[t.v1].include?(bi)
-          si = 0
-          while si < t.extra.size()
-            sb = t.extra[si][1]
-            preds[sb].push(bi) if !preds[sb].include?(bi)
-            si += 1
-    bi += 1
+  preds = ll_live_predecessors(fn_ir.blocks, reach, back_edges)
   return nil if back_edges.size() == 0
-
-  # Hoisting updates the defining block. Constant byte offsets remain
-  # valid when their address calculation moves into the preheader.
-  def_blk = Array.new(fn_ir.n_vals, -1)
-  geps = {}
-  bi = 0
-  while bi < nb
-    if reach[bi]
-      b = fn_ir.blocks[bi]
-      pi = 0
-      while pi < b.phis.size()
-        ph = b.phis[pi]
-        def_blk[ph.dst] = bi if ph.dst >= 0
-        pi += 1
-      ii = 0
-      while ii < b.insts.size()
-        dins = b.insts[ii]
-        if dins.dst >= 0
-          def_blk[dins.dst] = bi
-          if dins.op == :gep && dins.extra == nil && dins.k0 == LLOP_VAL
-            geps[dins.dst] = dins
-        ii += 1
-    bi += 1
 
   # Collect natural loop sets via reverse BFS from each header's back-edges, sort smallest-first (innermost first!)
   # A latch that `hdr` does not dominate is reachable from the entry around `hdr`, so the walk would reach block 0
@@ -3272,6 +3192,33 @@ LL_IPA_SC = i64[4]
     lwl.each ->(member)
       in_l[member] = false
     loops.push([lcnt, hdr, lwl.sort()]) if !bad_loop
+
+  # Inlining often introduces backward edges without a natural loop.
+  # Avoid scanning every definition in that case.
+  return nil if loops.size() == 0
+
+  # Hoisting updates the defining block. Constant byte offsets remain
+  # valid when their address calculation moves into the preheader.
+  def_blk = Array.new(fn_ir.n_vals, -1)
+  geps = {}
+  bi = 0
+  while bi < nb
+    if reach[bi]
+      b = fn_ir.blocks[bi]
+      pi = 0
+      while pi < b.phis.size()
+        ph = b.phis[pi]
+        def_blk[ph.dst] = bi if ph.dst >= 0
+        pi += 1
+      ii = 0
+      while ii < b.insts.size()
+        dins = b.insts[ii]
+        if dins.dst >= 0
+          def_blk[dins.dst] = bi
+          if dins.op == :gep && dins.extra == nil && dins.k0 == LLOP_VAL
+            geps[dins.dst] = dins
+        ii += 1
+    bi += 1
 
   # Sort loops ascending by size (`lcnt`) so innermost loops hoist first
   li_s = 0

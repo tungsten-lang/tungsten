@@ -1308,6 +1308,36 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
       expect(cinder_compile_inputs([lf_ll_p], lf_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
       expect(system("'" + lf_bin + "'")).to eq(true)
 
+  it "counts live predecessors once per block across duplicate and unreachable edges" ->
+    ir = <<~LLVM
+      define i64 @dispatch(i64 %v, i1 %flag) {
+      entry:
+        switch i64 %v, label %header [
+          i64 1, label %other
+          i64 2, label %header
+          i64 3, label %other
+        ]
+      header:
+        ret i64 7
+      dead:
+        br label %header
+      other:
+        br i1 %flag, label %header, label %header
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    live = ll_reachable_blocks(fn_ir.blocks)
+    ids = fn_ir.blk_map
+    expect(live[1]).to eq(3)
+    expect(live[0][ids["dead"]]).to eq(false)
+    edges = {}
+    preds = ll_live_predecessors(fn_ir.blocks, live[0], edges)
+    expect(preds[ids["header"]]).to eq([0, ids["other"]])
+    expect(preds[ids["other"]]).to eq([0])
+    expect(edges.size()).to eq(0)
+
   # (2026-12-01) hand-written IR (~/studio flac.w's FLAC decoder) wrote `switch ... [ i64 1, label %a` with `]` after the
   # last case: the first case was dropped and the parser read on past `]` ("undefined method 'strip' for nil").
   it "parses switch cases on the switch line, several to a line, and a `]` that closes a case line" ->

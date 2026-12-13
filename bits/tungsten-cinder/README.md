@@ -146,6 +146,14 @@ the original runtime operation with all arguments intact. Local definitions and
 aliases keep their own behavior. Standalone object compilation skips
 these checks. Use `-fno-peephole` to select the portable LTO helpers.
 
+In loops that read a signed integer through `w_index_raw_i64`, Cinder
+can probe a hash directly for small integer and inline string or symbol
+keys. It wraps at the end of the index table, skips deleted slots and
+returns zero for a missing key. Long keys and comparisons that may
+require runtime equality use the runtime hash lookup. Boxed arrays
+share the bounds and view checks above. Other receivers and values that
+need conversion retain the runtime semantics.
+
 For a native `w_bigint_gcd` import the same pass can share one local
 Lehmer GCD routine across ordinary and tail calls. It works on private
 copies of two magnitudes of 2–128 limbs whose lengths differ by at most

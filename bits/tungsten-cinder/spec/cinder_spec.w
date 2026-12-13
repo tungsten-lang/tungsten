@@ -3779,6 +3779,55 @@ describe "Cinder scalar loop optimizations" ->
       obj = cinder_compile_ll_a64(input, true, cfg, true)
       expect(obj.text_rel_sym.include?(name)).to eq(false)
 
+  it "keeps integer hash probes on native ARM64 loop calls with an ordinary two-word ABI" ->
+    ir = <<~LLVM
+      declare i64 @w_index_raw_i64(i64, i64)
+      define i64 @probe(i64 %h, i64 %k, i64 %n) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %sum = phi i64 [ 0, %entry ], [ %acc, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %exit
+      body:
+        %value = call i64 @w_index_raw_i64(i64 %h, i64 %k)
+        %acc = add i64 %sum, %value
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        ret i64 %sum
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    obj = cinder_compile_ll_a64(ir, true, cfg, true)
+    # eor x11, x1, x1, lsr #30 starts the mixer. The table stores
+    # signed 32-bit indices, including a distinct deleted sentinel.
+    expect(cinder_spec_has_insn?(obj.text, 0xCA41782B)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0xB8AB79F0)).to eq(true)
+    expect(obj.text_rel_sym.include?("_w_index_raw_i64")).to eq(true)
+    plain = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(plain.text, 0xCA41782B)).to eq(false)
+    decl = "declare i64 @w_index_raw_i64(i64, i64)"
+    impl = "define i64 @w_index_raw_i64(i64 %a, i64 %b) {\nentry:\n  ret i64 %b\n}\n"
+    local = ir.gsub(decl, impl)
+    alias_ir = ir.gsub(decl, "@w_index_raw_i64 = alias i64 (i64, i64), ptr @local") + impl.gsub("@w_index_raw_i64", "@local")
+    expect(obj.text_rel_sym.include?("___hash_get_slow")).to eq(false)
+    imports = "declare i64 @__hash_get_slow(i64, i64)\ndeclare i64 @w_to_i64(i64)\n"
+    full = cinder_compile_ll_a64(imports + ir, true, cfg, true)
+    expect(full.text_rel_sym.include?("___hash_get_slow")).to eq(true)
+    expect(full.text_rel_sym.include?("_w_to_i64")).to eq(true)
+    shadow = imports.gsub("declare i64 @__hash_get_slow(i64, i64)", impl.gsub("@w_index_raw_i64", "@__hash_get_slow"))
+    private_get = cinder_compile_ll_a64(shadow + ir, true, cfg, true)
+    expect(private_get.text_rel_sym.include?("___hash_get_slow")).to eq(false)
+    asm = "module asm \"_w_index_raw_i64:\"\n" + ir
+    wrong = ir.gsub("i64 %k", "ptr %k").gsub("(i64, i64)", "(i64, ptr)")
+    once = decl + "\ndefine i64 @once(i64 %h, i64 %k) {\nentry:\n  %v = call i64 @w_index_raw_i64(i64 %h, i64 %k)\n  %r = add i64 %v, 1\n  ret i64 %r\n}\n"
+    [local, alias_ir, wrong, once, asm].each ->(input)
+      other = cinder_compile_ll_a64(input, true, cfg, true)
+      expect(cinder_spec_has_insn?(other.text, 0xCA41782B)).to eq(false)
+
   it "keeps local methods and aliases out of ARM64 runtime lowering" ->
     ir = <<~LLVM
       declare i64 @w_method_call_cached_0(i64, i64, ptr)

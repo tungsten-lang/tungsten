@@ -103,6 +103,15 @@ use ./par
       i += 1
   cands
 
+-> lla64_runtime_import?(ctx, name)
+  info = ctx.mod_info
+  sid = info.sym_to_id[name]
+  return false if sid == nil || info.sym_kind[sid] != LLSYM_EXT_FN
+  return false if info.fn_span_by_sym_id[sid] != nil || ctx.alias_sym_id[sid] != nil
+  info.mod_asm_lines.each ->(line)
+    return false if line.index(name) != nil
+  true
+
 # Mark only external native runtime imports after LTO has resolved
 # definitions and aliases. Standalone object builds have no such promise.
 -> lla64_native_calls(ctx)
@@ -111,6 +120,11 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  if lla64_runtime_import?(ctx, "w_index_raw_i64")
+    calls[info.sym_to_id["w_index_raw_i64"]] = :index_i64
+    # The full runtime LTO module supplies both. A standalone declaration
+    # must not acquire new link dependencies.
+    calls[:hash_slow] = lla64_runtime_import?(ctx, "__hash_get_slow") && lla64_runtime_import?(ctx, "w_to_i64")
   if info.sym_to_id["w_bigint_gcd"] != nil && info.sym_to_id[LLA64_GCD_NAME] == nil
     conflict = false
     info.mod_asm_lines.each ->(line)
@@ -123,7 +137,7 @@ use ./par
     calls[sid] = pair[1]
   calls
 
--> lla64_gcd_signature?(ins)
+-> lla64_binary_i64_signature?(ins)
   args = ins.extra
   ins.ty == LLTY_I64 && ins.ty2 < 0 && args != nil && args.size() == 2 && args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64
 
@@ -1437,8 +1451,12 @@ use ./par
   # present. The cache is last. Keep all arguments intact on misses.
   -> try_native_call?(ins, sym, kind)
     return false if ins.ty != LLTY_I64
+    if kind == :index_i64
+      return false if ins.pred != :loop_index || !lla64_binary_i64_signature?(ins)
+      emit_hash_index_i64(sym)
+      return true
     if kind == :gcd
-      return false if !lla64_gcd_signature?(ins)
+      return false if !lla64_binary_i64_signature?(ins)
       @a.bl_sym(@is_macho ? ("_" + LLA64_GCD_NAME) : LLA64_GCD_NAME)
       return true
     args = ins.extra
@@ -1479,6 +1497,106 @@ use ./par
     a.bind(done)
     true
 
+  # WHash stores u32 dense indices, then uses those to index parallel
+  # key/value arrays. Keep x0 and x1 intact for w_index_raw_i64 until
+  # we have an exact match and a small integer to unbox.
+  -> emit_hash_index_i64(sym)
+    a = @a
+    slow = a.new_label()
+    done = a.new_label()
+    array = a.new_label()
+    unbox = a.new_label()
+    hash_slow = @mod_info.native_calls[:hash_slow] ? a.new_label() : slow
+    mix = a.new_label()
+    probe = a.new_label()
+    mismatch = a.new_label()
+    vacant = a.new_label()
+    advance = a.new_label()
+    a.sub_i(R_X9, R_X0, 5)
+    a.and_xi(R_X10, R_X9, (0xFFFF_0000_0000_000F ## i64))
+    a.cbnz_x(R_X10, array)
+    a.cbz_x(R_X9, slow)
+    a.asr_xi(R_X10, R_X1, 48)
+    a.cmn_i(R_X10, 6)
+    a.b_cond(CC_EQ, mix)
+    a.cmn_i(R_X10, 7)
+    a.b_cond(CC_NE, hash_slow)
+    a.ubfx_x(R_X11, R_X1, 1, 3)
+    a.cmp_i(R_X11, 5)
+    a.b_cond(CC_HI, hash_slow)
+
+    # w_rt_hash_value_fast uses SplitMix64 on the entire tagged word.
+    a.bind(mix)
+    a.eor_r(R_X11, R_X1, R_X1, 30, 1)
+    a.mov_imm64(R_X12, -4658895280553007687)
+    a.mul_x(R_X11, R_X11, R_X12)
+    a.eor_r(R_X11, R_X11, R_X11, 27, 1)
+    a.mov_imm64(R_X12, -7723592293110705685)
+    a.mul_x(R_X11, R_X11, R_X12)
+    a.eor_r(R_X11, R_X11, R_X11, 31, 1)
+    a.ldr_w(R_X12, R_X9, 4)
+    a.ldp_x(R_X13, R_X14, R_X9, 16)
+    a.ldr_x(R_X15, R_X9, 32)
+    a.sub_i(R_X12, R_X12, 1)
+    a.bind(probe)
+    a.and_r(R_X11, R_X11, R_X12)
+    a.ldrsw_idx(R_X16, R_X15, R_X11)
+    a.tbnz(R_X16, 63, vacant)
+    a.ldr_x_idx(R_X17, R_X13, R_X16)
+    a.cmp_r(R_X17, R_X1)
+    a.b_cond(CC_NE, mismatch)
+    a.ldr_x_idx(R_X16, R_X14, R_X16)
+    a.bind(unbox)
+    a.asr_xi(R_X17, R_X16, 48)
+    a.cmn_i(R_X17, 6)
+    a.b_cond(CC_NE, slow)
+    a.sbfx_x(R_X0, R_X16, 0, 48)
+    a.b(done)
+
+    # An empty slot terminates a search with nil (w_to_i64(nil) == 0).
+    # A deleted slot continues the probe, wrapping through the capacity mask.
+    a.bind(vacant)
+    a.cmn_i(R_X16, 1)
+    a.b_cond(CC_NE, advance)
+    a.movz_x(R_X0, 0)
+    a.b(done)
+
+    # A bitwise mismatch proves inequality for two immediate integers
+    # or two inline strings/symbols (w_rt_hash_key_eq). Any other pair
+    # can require runtime equality, so restart before skipping that key.
+    a.bind(mismatch)
+    a.asr_xi(R_X16, R_X17, 48)
+    a.cmp_r(R_X16, R_X10)
+    a.b_cond(CC_NE, hash_slow)
+    a.cmn_i(R_X10, 6)
+    a.b_cond(CC_EQ, advance)
+    a.ubfx_x(R_X16, R_X17, 1, 3)
+    a.cmp_i(R_X16, 5)
+    a.b_cond(CC_HI, hash_slow)
+    a.bind(advance)
+    a.add_i(R_X11, R_X11, 1)
+    a.b(probe)
+    if hash_slow != slow
+      # Once the receiver is known, avoid dispatching through both
+      # w_index_raw_i64 and w_fast_idx_get again for long string keys.
+      a.bind(hash_slow)
+      a.bl_sym(@is_macho ? "___hash_get_slow" : "__hash_get_slow")
+      a.asr_xi(R_X10, R_X0, 48)
+      a.cmn_i(R_X10, 6)
+      convert = a.new_label()
+      a.b_cond(CC_NE, convert)
+      a.sbfx_x(R_X0, R_X0, 0, 48)
+      a.b(done)
+      a.bind(convert)
+      a.bl_sym(@is_macho ? "_w_to_i64" : "w_to_i64")
+      a.b(done)
+    a.bind(array)
+    emit_boxed_index(slow, R_X1, slow, nil, R_X16)
+    a.b(unbox)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+
   # Match w_method_call_cached_{0,1,2} in core/runtime/objects.w.
   # Subtracting the instance tag yields an aligned, nonzero pointer
   # exactly when the low nibble was 4 and the receiver was >= 16.
@@ -1516,7 +1634,7 @@ use ./par
   # w_fast_idx_get for a boxed array with a nonnegative small integer
   # index. Unsigned bounds reject negative 48-bit indices. Packed arrays,
   # hashes, bodies and other receivers use the full runtime operation.
-  -> emit_boxed_index(fallback, key, other, cache)
+  -> emit_boxed_index(fallback, key, other, cache, dst = R_X0)
     a = @a
     a.asr_xi(R_X9, R_X0, 48)
     a.asr_xi(R_X10, key, 48)
@@ -1539,7 +1657,7 @@ use ./par
     a.ldrsw(R_X11, R_X9, 4)
     a.ldr_x(R_X12, R_X9, 16)
     a.add_r(R_X10, R_X10, R_X11)
-    a.ldr_x_idx(R_X0, R_X12, R_X10)
+    a.ldr_x_idx(dst, R_X12, R_X10)
 
   # After argument setup x0 is the StringBuffer and x1 the literal.
   # Keep both intact for growth in w_strbuf_append. The fast path
@@ -3195,7 +3313,7 @@ use ./par
       return false if (ca[0] != LLTY_I64 && ca[0] != LLTY_PTR) || ca[1] != LLOP_VAL || alias_p[ca[2]] != ai
       ai += 1
     cal_nm = @mod_info.sym_list[call_i.v0]
-    if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :gcd && lla64_gcd_signature?(call_i)
+    if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :gcd && lla64_binary_i64_signature?(call_i)
       cal_nm = LLA64_GCD_NAME
     @a.b_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
     true

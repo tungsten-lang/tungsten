@@ -800,9 +800,10 @@ LL_IPA_SC = i64[4]
   set_idx = info.sym_to_id["w_fast_idx_set"]
   raw = info.sym_to_id["w_index_raw_i64"]
   fast = ll_runtime_target(inl_ctx, get, "__cinder_loop_idx_get")
-  hash_get = ll_runtime_target(inl_ctx, raw, "__cinder_loop_index_i64")
+  native_index = raw != nil && info.native_calls != nil && info.native_calls[raw] == :index_i64
+  hash_get = info.native_calls == nil ? ll_runtime_target(inl_ctx, raw, "__cinder_loop_index_i64") : nil
   write = ll_runtime_target(inl_ctx, set_idx, "__cinder_loop_idx_set")
-  return nil if fast == nil && hash_get == nil && write == nil
+  return nil if fast == nil && !native_index && hash_get == nil && write == nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     next if insts.size() < 2
@@ -817,8 +818,12 @@ LL_IPA_SC = i64[4]
         ins.v0 = fast
       elsif write != nil && ins.v0 == set_idx && args.size() == 4 && args[2][0] == LLTY_I64 && args[3][0] == LLTY_PTR
         ins.v0 = write
-      elsif hash_get != nil && ins.v0 == raw && args.size() == 2
-        ins.v0 = hash_get
+      elsif ins.v0 == raw && args.size() == 2
+        # Keep the original call and its operands for the ARM64 fallback.
+        if native_index
+          ins.pred = :loop_index
+        elsif hash_get != nil
+          ins.v0 = hash_get
   nil
 
 -> ll_is_cold_callee_name?(nm)

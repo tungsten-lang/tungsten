@@ -35,7 +35,22 @@ show_reads(u32[0])
 
 mix_reads({1 => -12, 9 => 70000, 10 => 0}, [9, 1, 10])
 mix_reads({"x" => 11, "a longer string" => -3}, ["x", "a longer string"])
+mix_reads({"another long key" => ~-9.75}, ["another long key", "long missing key"])
 mix_reads([4, 5, 9], [2, -2, 0])
+mix_reads([0, -17, ~3.5, 81].slice(1, 3), [0, 1, 3, 2])
+
+# Immediate integers 12, 16, 17 and 23 all start at slot 7 in an
+# eight-slot hash. Probe across the wrap, a deletion and an empty slot.
+collisions = {}
+collisions[12] = -140737488355328
+collisions[16] = 817
+collisions[17] = 140737488355327
+mix_reads(collisions, [12, 17, 16, 23])
+collisions.delete(16)
+mix_reads(collisions, [17, 16, 23])
+collisions[23] = ~-19.75
+mix_reads(collisions, [17, 23])
+mix_reads({:one => -27, :two => 8, "two" => 3}, [:one, :two, "two", :miss])
 
 # Use the same assignment site for views, boxed arrays, packed floats
 # and fallback paths. A negative index writes the last slot first.

@@ -2520,6 +2520,57 @@ describe "Cinder ARM64 array loops" ->
     expect(ll_periodic_count([97], 0, [97])).to eq(0)
     expect(ll_periodic_count([97], 12, [])).to eq(0)
 
+  it "proves integer recurrences before removing result seals and preserves other ownership calls" ->
+    ir = <<~LLVM
+      @__static_slab = private constant [4 x i8] c"\00\00\00\00"
+      declare void @w_slab_init_static(ptr, i32)
+      declare void @w_int_result_seal(i64, i64, i64)
+      declare void @w_int_alias_seal(i64, i64)
+      declare void @w_int_temp_release(i64, i64, i64, i64, i64)
+      declare i64 @w_add(i64, i64)
+      define i64 @loop(i64 %x, i1 %done) {
+      entry:
+        call void @w_slab_init_static(ptr @__static_slab, i32 0)
+        %low = and i64 %x, 281474976710655
+        %boxed = or i64 %low, -1688849860263936
+        br label %head
+      head:
+        %a = phi i64 [ %boxed, %entry ], [ %b, %step ]
+        %b = phi i64 [ u0xfffa000000000001, %entry ], [ %next, %step ]
+        call void @w_int_alias_seal(i64 %a, i64 %a)
+        call void @w_int_result_seal(i64 %x, i64 %a, i64 %b)
+        call void @w_int_result_seal(i64 %a, i64 %x, i64 %b)
+        call void @w_int_result_seal(i64 %b, i64 %a, i64 %a)
+        call void @w_int_temp_release(i64 0, i64 %x, i64 0, i64 0, i64 0)
+        br i1 %done, label %exit, label %step
+      step:
+        %next = call i64 @w_add(i64 %a, i64 %b)
+        br label %head
+      exit:
+        ret i64 %b
+      }
+    LLVM
+    sub = ir.gsub("w_add", "w_sub")
+    mul = ir.gsub("w_add", "w_mul")
+    bad_tag = ir.gsub("fffa000000000001", "fffb000000000000")
+    unmasked = ir.gsub("281474976710655", "562949953421311")
+    update = ir.gsub("w_add(i64 %a", "w_add(i64 %x")
+    unknown = ir.gsub("w_add", "w_div")
+    local = ir.gsub("declare i64 @w_add(i64, i64)", "") + "define i64 @w_add(i64 %a, i64 %b) {\nentry:\n  ret i64 27\n}\n"
+    other = ir.gsub("ptr @__static_slab, i32 0", "ptr null, i32 0")
+    shadow = ir.gsub("declare void @w_int_result_seal(i64, i64, i64)", "") + "define void @w_int_result_seal(i64 %r, i64 %a, i64 %b) {\nentry:\n  ret void\n}\n"
+    [ir, sub, mul, bad_tag, unmasked, update, unknown, local, other, shadow].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3), info)
+      insts = fn_ir.blocks[1].insts
+      expect(insts.size()).to eq((input == ir || input == sub || input == mul) ? 4 : 6)
+      expect(info.sym_list[insts[0].v0]).to eq("w_int_alias_seal")
+      if insts.size() == 4
+        expect(insts[1].extra[1][2]).to eq(insts[2].extra[1][2])
+      expect(info.sym_list[insts[insts.size() - 2].v0]).to eq("w_int_temp_release")
+
   it "folds only known literal queries and keeps the repeat and global write" ->
     ir = <<~LLVM
       @__static_slab = private constant [64 x i8] c"\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\09\06ababa!\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"

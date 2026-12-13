@@ -35,8 +35,9 @@ bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
 
 Run the paired benchmark from a checkout with a built compiler. The default
 covers nine programs. Supply names to select a subset or use `--all` to
-include eight more workloads covering integer operations, hash lookup,
-method calls, heap arrays, Julia sets, n-body simulation and string scanning.
+run all 24 programs. The extended set includes BigInt, decimal and
+rational arithmetic, matrix multiplication, edit distance, string
+construction and scanning, and both Collatz implementations.
 
 ```bash
 ruby bits/tungsten-cinder/bench/compare.rb --samples 6 > comparison.json
@@ -80,6 +81,17 @@ reuse or `CINDER_PROFILE=1` to see hits.
 2. **Direct AOT `.ll` -> Native `.o` & Executable Compiler (Zero `clang` / `llvm` / `as`)**
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
+
+### Integer ownership in the LLVM IR backend
+
+In Tungsten modules with a static slab, constant folding can remove
+`w_int_result_seal` when both operands are known integers. The runtime
+leaves the sharing count unchanged in that case. Cinder follows small
+integer boxes and loop PHIs through calls to the runtime's `w_add`,
+`w_sub` and `w_mul`. It checks every incoming value, including updates on
+backedges. Unknown inputs, local definitions and a proof that exceeds
+the work limit keep the call. Alias checks and releases still execute.
+Use `-fno-const-fold` to disable this optimization.
 
 ### String literals in the LLVM IR backend
 

@@ -1651,15 +1651,82 @@ LL_IPA_SC = i64[4]
   return nil if needle == nil
   ll_wrap_i64(0xFFFA000000000000 | ll_periodic_count(text, total, needle))
 
+# w_int_result_seal(r, a, b) cannot mark r shared when both operands
+# are integers. Prove that property over the whole SSA recurrence.
+# A PHI may visit itself through a backedge, but every entry and every
+# update must be integer-producing. Never trust a BigInt tag on its own
+# (the runtime checks the pointer payload too).
+-> ll_integer_seal_redundant?(ins, defs, info)
+  args = ins.extra
+  return false if ins.ty != LLTY_VOID || ins.ty2 >= 0 || args == nil || args.size() != 3
+  return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
+  pending = [args[1], args[2]]
+  seen = {}
+  # Bound work per call even on large PHI webs.
+  limit = 96
+  grounded = false
+  i = 0
+  while i < pending.size()
+    # PHI edges and call arguments both carry kind and value at 1 and 2.
+    item = pending[i]
+    i += 1
+    v = item[2]
+    if item[1] == LLOP_IMM
+      return false if ((v >> 48) & 65535) != 0xFFFA
+      grounded = true
+      next
+    return false if item[1] != LLOP_VAL
+    next if seen[v]
+    seen[v] = true
+    prod = defs[v]
+    return false if prod == nil || prod.ty != LLTY_I64
+    if prod.op == :or && prod.k0 == LLOP_VAL && prod.k1 == LLOP_IMM && prod.v1 == ll_wrap_i64(0xFFFA000000000000)
+      mask = defs[prod.v0]
+      return false if mask == nil || mask.op != :and || mask.ty != LLTY_I64 || mask.k1 != LLOP_IMM || mask.v1 != 0xFFFFFFFFFFFF
+      grounded = true
+    elsif prod.op == :phi
+      return false if prod.extra.size() == 0 || pending.size() + prod.extra.size() > limit
+      j = 0
+      while j < prod.extra.size()
+        pending.push(prod.extra[j])
+        j += 1
+    elsif prod.op == :call && prod.k0 == LLOP_SYM && prod.ty2 < 0 && info.sym_kind[prod.v0] == LLSYM_EXT_FN
+      name = info.sym_list[prod.v0]
+      return false if name != "w_add" && name != "w_sub" && name != "w_mul"
+      inputs = prod.extra
+      return false if inputs == nil || inputs.size() != 2 || inputs[0][0] != LLTY_I64 || inputs[1][0] != LLTY_I64 || pending.size() + 2 > limit
+      pending.push(inputs[0])
+      pending.push(inputs[1])
+    else
+      return false
+  grounded
+
+-> ll_prune_integer_seals(insts, seal_id, defs, info)
+  read = 0
+  write = 0
+  while read < insts.size()
+    ins = insts[read]
+    if ins.op != :call || ins.k0 != LLOP_SYM || ins.v0 != seal_id || !ll_integer_seal_redundant?(ins, defs, info)
+      insts[write] = ins if write != read
+      write += 1
+    read += 1
+  while insts.size() > write
+    insts.pop()
+  nil
+
 -> ll_pass_const_fold(fn_ir, opt_cfg, info = nil)
   return nil if fn_ir == nil
   count_id = nil
   length_id = nil
+  seal_id = nil
+  seal_blocks = nil
   # Call arguments have their substitutions applied at the end of a
   # folding pass. Inspect them on the second pass in Tungsten modules.
   if info != nil && info.slab_buf != nil
     count_id = info.sym_to_id["w_string_count"]
     length_id = info.sym_to_id["w_string_byte_length"]
+    seal_id = info.sym_to_id["w_int_result_seal"]
+    seal_id = nil if seal_id != nil && info.sym_kind[seal_id] != LLSYM_EXT_FN
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
   uses = fast_fp ? ll_count_uses(fn_ir) : nil
   defs = Array.new(fn_ir.n_vals, nil)
@@ -1691,11 +1758,15 @@ LL_IPA_SC = i64[4]
         # Inlined void calls can leave a copy with no result.
         subst[ins.dst] = [ins.k0, ins.v0] if ins.dst >= 0
         folded = true
-      elsif op == :call && info != nil && ins.k0 == LLOP_SYM && (ins.v0 == count_id || ins.v0 == length_id)
-        answer = ll_literal_query(info, ins, kept == nil ? insts : kept, kept == nil ? ii : kept.size(), ins.v0 == length_id)
-        if answer != nil
-          subst[ins.dst] = [LLOP_IMM, answer]
-          folded = true
+      elsif op == :call && info != nil && ins.k0 == LLOP_SYM
+        if ins.v0 == seal_id
+          seal_blocks = [] if seal_blocks == nil
+          seal_blocks.push(blk) if seal_blocks.size() == 0 || seal_blocks[seal_blocks.size() - 1] != blk
+        elsif ins.v0 == count_id || ins.v0 == length_id
+          answer = ll_literal_query(info, ins, kept == nil ? insts : kept, kept == nil ? ii : kept.size(), ins.v0 == length_id)
+          if answer != nil
+            subst[ins.dst] = [LLOP_IMM, answer]
+            folded = true
       elsif (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1) && (op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr)
         both_imm = (ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM)
         if both_imm
@@ -1934,6 +2005,11 @@ LL_IPA_SC = i64[4]
     bi += 1
 
   ll_apply_subst_to_func(fn_ir, subst, true) if changed
+  # Backedge definitions may follow the call. Reuse the complete table
+  # and revisit only the blocks that contain a candidate.
+  if seal_blocks != nil
+    seal_blocks.each ->(block)
+      ll_prune_integer_seals(block.insts, seal_id, defs, info)
   nil
 
 # ---- Pass 4: Jump Threading & Constant Branch Simplification ----

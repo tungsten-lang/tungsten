@@ -27,7 +27,14 @@ ADDITIONAL = {
   "array_get_heap" => ["primitives/array_get_heap", "200000000"],
   "julia" => ["suite/julia"],
   "nbody" => ["suite/nbody"],
-  "string_scan" => ["suite/string_scan"]
+  "string_scan" => ["suite/string_scan"],
+  "suite_collatz" => ["suite/collatz"],
+  "decimal_e" => ["suite/decimal_e"],
+  "string_build" => ["suite/string_build"],
+  "bigint_fib" => ["suite/bigint_fib"],
+  "rational_harmonic" => ["suite/rational_harmonic"],
+  "linalg_matmul" => ["suite/linalg_matmul"],
+  "levenshtein" => ["levenshtein/levenshtein"]
 }.freeze
 ALL_PROGRAMS = PROGRAMS.merge(ADDITIONAL).freeze
 BACKENDS = %w[cinder clang].freeze

@@ -99,6 +99,11 @@ handles the append. Use `-fno-peephole` to disable this path.
 
 ### Floating-point optimization in the LLVM IR backend
 
+On x86-64 the LLVM IR backend uses scalar FMA3 for float and double
+when the target enables both AVX and FMA. Without those features,
+`llvm.fma` calls `fmaf` or `fma` in the math library for one rounding.
+The optional `llvm.fmuladd` can instead use a separate multiply and add.
+
 On ARM64 Cinder ranks floating-point live ranges by loop-weighted use.
 Block-local temporaries can use caller-saved registers between calls.
 Values live across calls use saved registers or stack slots. Leaf functions

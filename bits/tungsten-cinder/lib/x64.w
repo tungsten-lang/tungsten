@@ -666,6 +666,15 @@ CREL_X64_TPOFF32  = 23
     sse_op_rr(0xF3, 0x5E, xd, xs)
   -> cvtsi2ss_x_r64(xd, rs)
     sse_op_rr(0xF3, 0x2A, xd, rs, true)
+  # VEX.NDS.128.66.0F38.W0/W1 99 /r. Operand 2 (the addend)
+  # goes in inverted vvvv, operand 3 (the multiplier) in ModRM.r/m.
+  -> vfmadd132_scalar(xd, xm, xa, single)
+    @buf.put_u8(0xC4)
+    @buf.put_u8(0xE2 ^ ((xd & 8) << 4) ^ ((xm & 8) << 2))
+    @buf.put_u8((single ? 0x01 : 0x81) | ((xa ^ 15) << 3))
+    @buf.put_u8(0x99)
+    emit_modrm_rr(xd, xm)
+
   -> addsd_rr(xd, xs)
     sse_op_rr(0xF2, 0x58, xd, xs)
   -> subsd_rr(xd, xs)

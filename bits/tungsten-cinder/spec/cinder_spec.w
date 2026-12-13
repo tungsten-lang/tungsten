@@ -1868,6 +1868,50 @@ describe "Cinder target CPU: chip, features, OS version & tuning" ->
     expect(cinder_apple_variant("Apple M6 Pro")).to eq("pro")
     expect(cinder_apple_generation("Intel(R) Core(TM) i9")).to eq(0)
 
+  it "honors required FMA rounding and uses x86 FMA3 only with both AVX and FMA" ->
+    ir = <<~LLVM
+      declare double @llvm.fma.f64(double, double, double)
+      define double @fma_f64(double %x, double %y, double %z) {
+      entry:
+        %r = call double @llvm.fma.f64(double %x, double %y, double %z)
+        ret double %r
+      }
+      declare double @llvm.fmuladd.f64(double, double, double)
+      define double @fmuladd_f64(double %x, double %y, double %z) {
+      entry:
+        %r = call double @llvm.fmuladd.f64(double %x, double %y, double %z)
+        ret double %r
+      }
+      declare float @llvm.fma.f32(float, float, float)
+      define float @fma_f32(float %x, float %y, float %z) {
+      entry:
+        %r = call float @llvm.fma.f32(float %x, float %y, float %z)
+        ret float %r
+      }
+      declare float @llvm.fmuladd.f32(float, float, float)
+      define float @fmuladd_f32(float %x, float %y, float %z) {
+      entry:
+        %r = call float @llvm.fmuladd.f32(float %x, float %y, float %z)
+        ret float %r
+      }
+    LLVM
+    ["", "+avx", "+fma", "+avx,+fma"].each ->(features)
+      cfg = CinderOptConfig.new(3)
+      cfg.mattr = features
+      expect(cfg.bind_target("x86_64", false)).to eq(true)
+      obj = cinder_compile_ll_x64(ir, cfg)
+      fused = features == "+avx,+fma"
+      expect(cinder_spec_has_insn?(obj.text, 0x99E9E2C4)).to eq(fused)
+      expect(cinder_spec_has_insn?(obj.text, 0x9969E2C4)).to eq(fused)
+      expect(cinder_spec_has_insn?(obj.text, 0xC1590FF2)).to eq(!fused)
+      expect(cinder_spec_has_insn?(obj.text, 0xC1590FF3)).to eq(!fused)
+      expect(obj.text_rel_sym.include?("fma")).to eq(!fused)
+      expect(obj.text_rel_sym.include?("fmaf")).to eq(!fused)
+    a = CinderX64.new()
+    a.vfmadd132_scalar(12, 9, 14, false)
+    expect(a.buf.read_u32_le(0)).to eq(0x998942C4)
+    expect(a.buf.data[4] ## i64).to eq(0xE1)
+
   it "resolves -mcpu / -mattr to LLVM's feature sets, generic for other targets" ->
     m4 = cinder_resolve_cpu("arm64", false, "apple-m4", "")
     m5 = cinder_resolve_cpu("arm64", false, "apple-m5", "")

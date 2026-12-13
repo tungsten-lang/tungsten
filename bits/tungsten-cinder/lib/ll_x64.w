@@ -1131,12 +1131,26 @@ use ./ll_opt
           load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
           a.sqrtsd_rr(X64_XMM0, X64_XMM0)
           store_val_fp(ins.dst, X64_XMM0)
-        elsif intr == "fmuladd.f64" || intr == "fma.f64"
-          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2])
-          load_op_fp(X64_XMM1, cargs[1][1], cargs[1][2])
-          load_op_fp(X64_XMM2, cargs[2][1], cargs[2][2])
-          a.mulsd_rr(X64_XMM0, X64_XMM1)
-          a.addsd_rr(X64_XMM0, X64_XMM2)
+        elsif intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fmuladd.f32" || intr == "fma.f32"
+          ty = cargs[0][0]
+          load_op_fp(X64_XMM0, cargs[0][1], cargs[0][2], ty)
+          load_op_fp(X64_XMM1, cargs[1][1], cargs[1][2], ty)
+          load_op_fp(X64_XMM2, cargs[2][1], cargs[2][2], ty)
+          # llvm.fma requires a single rounding. llvm.fmuladd also
+          # permits a split operation when the target lacks FMA3.
+          cpu = @opt_cfg.cpu()
+          if cpu.arch == "x86_64" && cpu.has?("avx") && cpu.has?("fma")
+            a.vfmadd132_scalar(X64_XMM0, X64_XMM1, X64_XMM2, ty == LLTY_F32)
+          elsif intr == "fma.f64" || intr == "fma.f32"
+            fn_m = ty == LLTY_F32 ? "fmaf" : "fma"
+            @mod_info.intern_sym(fn_m, LLSYM_EXT_FN)
+            a.call_sym(fn_m)
+          elsif ty == LLTY_F32
+            a.mulss_rr(X64_XMM0, X64_XMM1)
+            a.addss_rr(X64_XMM0, X64_XMM2)
+          else
+            a.mulsd_rr(X64_XMM0, X64_XMM1)
+            a.addsd_rr(X64_XMM0, X64_XMM2)
           store_val_fp(ins.dst, X64_XMM0)
         elsif intr == "frameaddress.p0"
           a.mov_rr(X64_RAX, X64_RBP)

@@ -168,7 +168,13 @@ static void check_paired_norm(void) {
     assert(signbit(a[0]) && a[0] == 0.0 && isnan(a[1]));
 }
 
+extern double fma_f64(double, double, double);
+extern float fma_f32(float, float, float);
+
 int main(void) {
+    /* Separate rounding would produce zero in both cases. */
+    assert(fma_f64(1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0) == -0x1p-54);
+    assert(fma_f32(1.0f + 0x1p-13f, 1.0f - 0x1p-13f, -1.0f) == -0x1p-26f);
     check_motion();
     check_triangle();
     check_paired_norm();

@@ -847,3 +847,18 @@ exit:
   %result = add i64 %sum, %i
   ret i64 %result
 }
+
+; The product alone rounds to one on the cancellation inputs in operations.c.
+declare double @llvm.fma.f64(double, double, double)
+define double @fma_f64(double %x, double %y, double %z) {
+entry:
+  %r = call double @llvm.fma.f64(double %x, double %y, double %z)
+  ret double %r
+}
+
+declare float @llvm.fma.f32(float, float, float)
+define float @fma_f32(float %x, float %y, float %z) {
+entry:
+  %r = call float @llvm.fma.f32(float %x, float %y, float %z)
+  ret float %r
+}

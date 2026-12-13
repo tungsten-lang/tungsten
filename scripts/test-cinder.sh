@@ -26,7 +26,7 @@ done
 
 for level in -O0 -O2 -O3; do
   bin/cinder compile "$level" -c "$fixtures/operations.ll" -o "$work/operations.o"
-  "$cc" -O2 -pthread "$fixtures/operations.c" "$work/operations.o" -o "$work/operations"
+  "$cc" -O2 -pthread "$fixtures/operations.c" "$work/operations.o" -lm -o "$work/operations"
   "$work/operations"
 done
 

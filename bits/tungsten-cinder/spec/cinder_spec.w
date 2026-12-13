@@ -3298,10 +3298,44 @@ describe "Cinder scalar loop optimizations" ->
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
       ctx = LLInlineContext.new(input, src, info, CinderOptConfig.new(3))
-      ll_specialize_loop_reads(fn_ir, ctx)
+      ll_specialize_loop_indexing(fn_ir, ctx)
       expect(fn_ir.blocks[0].insts[0].v0).to eq(info.sym_to_id["w_fast_idx_get"])
       expected = input == ir ? "__cinder_loop_idx_get" : "w_fast_idx_get"
       expect(fn_ir.blocks[fn_ir.blk_map["body"]].insts[0].v0).to eq(info.sym_to_id[expected])
+
+  it "specializes only dynamic stores on original backedges with an external setter" ->
+    ir = <<~LLVM
+      declare i64 @w_fast_idx_set(i64, i64, i64, ptr)
+      define i64 @write(i64 %a, i64 %i, i64 %v, ptr %ic) {
+      entry:
+        %first = call i64 @w_fast_idx_set(i64 %a, i64 %i, i64 %v, ptr %ic)
+        br label %head
+      head:
+        %done = icmp eq i64 %i, 0
+        br i1 %done, label %exit, label %body
+      body:
+        %fixed = call i64 @w_fast_idx_set(i64 %a, i64 0, i64 %v, ptr %ic)
+        %item = call i64 @w_fast_idx_set(i64 %a, i64 %i, i64 %v, ptr %ic)
+        br label %head
+      exit:
+        ret i64 %first
+      }
+    LLVM
+    local = ir.gsub("declare i64 @w_fast_idx_set(i64, i64, i64, ptr)", "") + "define i64 @w_fast_idx_set(i64 %a, i64 %i, i64 %v, ptr %ic) {\nentry:\n  ret i64 %i\n}\n"
+    hot = cinder_runtime_hot_lto_ir()
+    [ir, local].each ->(input)
+      text = input + hot
+      info = ll_scan_module_and_emit_globals(text, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(text) ## i64)
+      fn_ir = ll_parse_function(text, src, info, info.fn_spans[0], false)
+      ctx = LLInlineContext.new(text, src, info, CinderOptConfig.new(3))
+      ll_specialize_loop_indexing(fn_ir, ctx)
+      body = fn_ir.blocks[fn_ir.blk_map["body"]].insts
+      expect(fn_ir.blocks[0].insts[0].v0).to eq(info.sym_to_id["w_fast_idx_set"])
+      expect(body[0].v0).to eq(info.sym_to_id["w_fast_idx_set"])
+      expected = input == ir ? "__cinder_loop_idx_set" : "w_fast_idx_set"
+      expect(body[1].v0).to eq(info.sym_to_id[expected])
+      expect(body[1].extra[3][2]).to eq(fn_ir.val_map["ic"])
 
   it "combines a raw integer with its mask only for an adjacent, single-use box" ->
     ir = <<~LLVM

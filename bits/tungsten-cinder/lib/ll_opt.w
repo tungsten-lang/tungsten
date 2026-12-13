@@ -771,7 +771,7 @@ LL_IPA_SC = i64[4]
   nil
 
 # Keep a program's own definition or alias of a runtime function intact.
--> ll_loop_read_target(ctx, original, name)
+-> ll_loop_index_target(ctx, original, name)
   info = ctx.mod_info
   return nil if original == nil || info.fn_span_by_sym_id[original] != nil || ctx.alias_sym_id[original] != nil
   target = info.sym_to_id[name]
@@ -779,14 +779,16 @@ LL_IPA_SC = i64[4]
 
 # Restrict dynamic indexing to the original loop backedges. Inlining
 # introduces backward jumps of its own, including the fallback call.
--> ll_specialize_loop_reads(fn_ir, inl_ctx)
+-> ll_specialize_loop_indexing(fn_ir, inl_ctx)
   info = inl_ctx.mod_info
   return nil if info == nil
   get = info.sym_to_id["w_fast_idx_get"]
+  set_idx = info.sym_to_id["w_fast_idx_set"]
   raw = info.sym_to_id["w_index_raw_i64"]
-  fast = ll_loop_read_target(inl_ctx, get, "__cinder_loop_idx_get")
-  hash_get = ll_loop_read_target(inl_ctx, raw, "__cinder_loop_index_i64")
-  return nil if fast == nil && hash_get == nil
+  fast = ll_loop_index_target(inl_ctx, get, "__cinder_loop_idx_get")
+  hash_get = ll_loop_index_target(inl_ctx, raw, "__cinder_loop_index_i64")
+  write = ll_loop_index_target(inl_ctx, set_idx, "__cinder_loop_idx_set")
+  return nil if fast == nil && hash_get == nil && write == nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     next if insts.size() < 2
@@ -799,6 +801,8 @@ LL_IPA_SC = i64[4]
       next if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64
       if fast != nil && ins.v0 == get && args.size() == 3 && args[2][0] == LLTY_PTR
         ins.v0 = fast
+      elsif write != nil && ins.v0 == set_idx && args.size() == 4 && args[2][0] == LLTY_I64 && args[3][0] == LLTY_PTR
+        ins.v0 = write
       elsif hash_get != nil && ins.v0 == raw && args.size() == 2
         ins.v0 = hash_get
   nil
@@ -830,7 +834,7 @@ LL_IPA_SC = i64[4]
   if opt_cfg == nil || opt_cfg.opt_level >= 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
   if allow_always && allow_heur && opt_cfg.opt_level >= 3
-    ll_specialize_loop_reads(fn_ir, inl_ctx)
+    ll_specialize_loop_indexing(fn_ir, inl_ctx)
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur

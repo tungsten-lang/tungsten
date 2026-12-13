@@ -36,3 +36,27 @@ show_reads(u32[0])
 mix_reads({1 => -12, 9 => 70000, 10 => 0}, [9, 1, 10])
 mix_reads({"x" => 11, "a longer string" => -3}, ["x", "a longer string"])
 mix_reads([4, 5, 9], [2, -2, 0])
+
+# Use the same assignment site for views, boxed arrays, packed floats
+# and fallback paths. A negative index writes the last slot first.
+-> fill_slots(dest, source)
+  i = -1
+  while i < 3
+    dest[i] = source[i]
+    i += 1
+  << dest[0]
+  << dest[1]
+  << dest[2]
+  << dest[3]
+
+input = [~1.00000006, ~-0.0, 7, ~-3.125]
+singles = f32[6]
+singles[0] = ~42.0
+singles[5] = ~99.0
+fill_slots(singles.slice(1, 4), input)
+<< singles[0]
+<< singles[5]
+fill_slots(f64[4], input)
+fill_slots([0, 1, 2, 3], ["A", "B", "C", "D"])
+fill_slots([0], [8, 9, 10, 11])
+fill_slots({3 => "end"}, [7, 8, 9, 10])

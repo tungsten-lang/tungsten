@@ -82,6 +82,19 @@ reuse or `CINDER_PROFILE=1` to see hits.
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
 
+### Array stores in the LLVM IR backend
+
+At `-O3` with runtime LTO, Cinder can inline a dynamic indexed assignment
+on a loop backedge. The receiver must be an unfrozen WArray and the index
+must be a nonnegative immediate integer within the current size. The store
+includes the view's start offset. Boxed slots accept any value. For f32
+and f64 slots, an already boxed double is unboxed directly and rounded
+once if the destination is f32. Assignment returns the original value.
+
+All other cases use the original setter and its cache. This preserves
+negative indexing, array growth, type conversions, hash dispatch and
+exceptions. Local implementations of the setter keep their own behavior.
+
 ### Integer ownership in the LLVM IR backend
 
 In Tungsten modules with a static slab, constant folding can remove

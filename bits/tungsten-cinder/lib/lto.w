@@ -978,7 +978,7 @@ LTO_SC = i64[4]
 -> cinder_ll_needs_rt_hot_lto?(ll_text)
   return false if ll_text == nil
   return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
-  return true if ll_text.index("@w_index_raw_i64(") != nil
+  return true if ll_text.index("@w_index_raw_i64(") != nil || ll_text.index("@w_fast_idx_set(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
   if cinder_host_os() != "macos"
     return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
@@ -1200,12 +1200,75 @@ LTO_SC = i64[4]
 
   return sb.to_s() if !include_native_ic
 
-  # Mirror the WArrayMetaView header and __slots_load_decoded. Negative
+  # Mirror WArrayMetaView, __slots_load_decoded and __slots_store_wv.
+  # A store must pass the freeze check before changing any slot. Negative
   # indices, other slot encodings and non-array receivers keep the full
   # runtime dispatch and its original inline cache.
   # In integer context w_index_raw_i64 converts the result of w_hash_get.
   # Use that same lookup once and keep w_to_i64 for every non-Fixnum.
   indexed = <<~LLVM
+    declare i64 @w_fast_idx_set(i64, i64, i64, ptr)
+    define i64 @__cinder_loop_idx_set(i64 %recv, i64 %key, i64 %value, ptr %cache) alwaysinline {
+    entry:
+      %tag = lshr i64 %recv, 48
+      %isarr = icmp eq i64 %tag, 65524
+      %ktag = lshr i64 %key, 48
+      %isint = icmp eq i64 %ktag, 65530
+      %ok = and i1 %isarr, %isint
+      br i1 %ok, label %bounds, label %slow
+    bounds:
+      %bits = and i64 %recv, 140737488355312
+      %arr = inttoptr i64 %bits to ptr
+      %flags = load i8, ptr %arr, align 1
+      %frozen = and i8 %flags, 32
+      %writable = icmp eq i8 %frozen, 0
+      %np = getelementptr i8, ptr %arr, i64 8
+      %len = load i32, ptr %np, align 4
+      %n = zext i32 %len to i64
+      %i = and i64 %key, 281474976710655
+      %in = icmp ult i64 %i, %n
+      %valid = and i1 %writable, %in
+      br i1 %valid, label %slots, label %slow
+    slots:
+      %ep = getelementptr i8, ptr %arr, i64 1
+      %ebits = load i8, ptr %ep, align 1
+      %offp = getelementptr i8, ptr %arr, i64 4
+      %start32 = load i32, ptr %offp, align 4
+      %start = sext i32 %start32 to i64
+      %pos = add i64 %i, %start
+      %pp = getelementptr i8, ptr %arr, i64 16
+      %data = load ptr, ptr %pp, align 8
+      %boxed = icmp eq i8 %ebits, 65
+      br i1 %boxed, label %values, label %packed
+    values:
+      %vp = getelementptr i64, ptr %data, i64 %pos
+      store i64 %value, ptr %vp, align 8
+      ret i64 %value
+    packed:
+      %raw = sub i64 %value, 281474976710656
+      %double = icmp ule i64 %raw, -4503599627370496
+      %single = icmp eq i8 %ebits, -32
+      %wide = icmp eq i8 %ebits, -64
+      %floats = or i1 %single, %wide
+      %storefp = and i1 %double, %floats
+      br i1 %storefp, label %fp, label %slow
+    fp:
+      br i1 %single, label %narrow, label %full
+    narrow:
+      %v = bitcast i64 %raw to double
+      %f = fptrunc double %v to float
+      %sp = getelementptr float, ptr %data, i64 %pos
+      store float %f, ptr %sp, align 1
+      ret i64 %value
+    full:
+      %dp = getelementptr i64, ptr %data, i64 %pos
+      store i64 %raw, ptr %dp, align 1
+      ret i64 %value
+    slow:
+      %other = call i64 @w_fast_idx_set(i64 %recv, i64 %key, i64 %value, ptr %cache)
+      ret i64 %other
+    }
+
     declare i64 @w_fast_idx_get(i64, i64, ptr)
     define i64 @__cinder_loop_idx_get(i64 %recv, i64 %key, ptr %cache) alwaysinline {
     entry:

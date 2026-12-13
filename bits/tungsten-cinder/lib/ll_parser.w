@@ -870,7 +870,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
-  rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :named_types, :vararg_fixed
+  rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :slab_buf, :named_types, :vararg_fixed
   rw :parsed_stash, :callee_stash, :array_tbaa
 
   -> new
@@ -1664,6 +1664,11 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
       writer.mark_no_dead_strip(mod.used_syms[ui])
       ui += 1
 
+  # Require the Tungsten runtime initializer for this very slab before
+  # interpreting integer arguments to string routines as literal WValues.
+  if mod.slab_ro_off >= 0 && src.index("call void @w_slab_init_static(ptr @__static_slab, i32 ") != nil
+    init_id = mod.sym_to_id["w_slab_init_static"]
+    mod.slab_buf = writer.rodata if init_id != nil && mod.sym_kind[init_id] == LLSYM_EXT_FN
   mod
 
 # Emit a packed 32-byte-slot `@__static_slab` directly into `writer.rodata`

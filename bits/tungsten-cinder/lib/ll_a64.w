@@ -1272,6 +1272,64 @@ use ./par
     commit_dst64(ext.dst, rd)
     true
 
+  # After argument setup x0 is the StringBuffer and x1 the literal.
+  # Keep both intact for growth in w_strbuf_append. The fast path
+  # returns the original buffer in x0. WStrBufView in strings.w has
+  # flags at 0, data at 8, size at 16 and capacity at 24.
+  -> try_append_literal?(ins, sym)
+    args = ins.extra
+    return false if ins.ty != LLTY_I64 || args.size() != 2 || args[0][0] != LLTY_I64
+    return false if @mod_info.sym_kind[ins.v0] != LLSYM_EXT_FN || @mod_info.slab_buf == nil
+    bytes = ll_literal_bytes(@mod_info, args[1])
+    return false if bytes == nil || bytes.size() < 6 || bytes.size() > 61
+    n = bytes.size()
+    src = ((args[1][2] >> 4) & 0xFFFFFF) * 32 + 2
+    a = @a
+    grow = a.new_label()
+    done = a.new_label()
+    a.and_xi(R_X2, R_X0, -16)
+    a.ldr_x(R_X3, R_X2, 8)
+    a.ldp_x(R_X4, R_X5, R_X2, 16)
+    a.add_i(R_X6, R_X4, n)
+    a.cmp_r(R_X6, R_X5)
+    a.b_cond(CC_HS, grow)
+    a.add_r(R_X3, R_X3, R_X4)
+    a.addr_sym_local(R_X5, "__static_slab", src)
+    # Overlap the final chunk with the preceding copy to avoid
+    # reading or writing a single byte past the end of the literal.
+    if n >= 16
+      i = 0
+      while i < n
+        offset = i + 16 <= n ? i : n - 16
+        a.ldur_q(R_D0, R_X5, offset)
+        a.stur_q(R_D0, R_X3, offset)
+        i += 16
+    elsif n >= 8
+      a.ldr_x(R_X7, R_X5)
+      a.str_x(R_X7, R_X3)
+      if n > 8
+        a.ldr_x(R_X7, R_X5, n - 8)
+        a.str_x(R_X7, R_X3, n - 8)
+    else
+      a.ldr_w(R_X7, R_X5)
+      a.str_w(R_X7, R_X3)
+      a.ldr_w(R_X7, R_X5, n - 4)
+      a.str_w(R_X7, R_X3, n - 4)
+    a.str_x(R_X6, R_X2, 16)
+    a.strb(R_XZR, R_X3, n)
+    i = 0
+    while i < n && bytes[i] < 128
+      i += 1
+    if i < n
+      a.ldrb(R_X7, R_X2)
+      a.and_xi(R_X7, R_X7, -65)
+      a.strb(R_X7, R_X2)
+    a.b(done)
+    a.bind(grow)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
   -> emit_block(bid, blk)
     a = @a
     flag_idx = -1
@@ -2767,7 +2825,9 @@ use ./par
 
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
-            a.bl_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
+            sym = @is_macho ? ("_" + cal_nm) : cal_nm
+            if !@do_peephole || cal_nm != "w_strbuf_append" || !try_append_literal?(ins, sym)
+              a.bl_sym(sym)
           else
             a.blr(R_X16)
 

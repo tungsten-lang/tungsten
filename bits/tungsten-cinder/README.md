@@ -81,6 +81,22 @@ reuse or `CINDER_PROFILE=1` to see hits.
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
 
+### String literals in the LLVM IR backend
+
+In modules that initialize Tungsten’s static string slab, constant
+folding can evaluate `w_string_count` and `w_string_byte_length` for
+literal strings. This includes a preceding `w_string_repeat` with a
+known nonnegative count and a result that fits the runtime length field.
+Counting uses byte offsets and consumes non-overlapping matches, including
+matches that cross a repeat boundary. The compiler skips complete cycles
+without constructing the repeated string. The original allocation and
+any global assignment still execute. Use `-fno-const-fold` to opt out.
+
+On ARM64, appending a 6–61 byte slab literal to a StringBuffer can
+copy the bytes directly. This path updates the length, terminating zero
+and ASCII flag. If the buffer needs to grow, the original runtime call
+handles the append. Use `-fno-peephole` to disable this path.
+
 ### Floating-point optimization in the LLVM IR backend
 
 On ARM64 Cinder ranks floating-point live ranges by loop-weighted use.

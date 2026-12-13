@@ -2468,6 +2468,77 @@ describe "Cinder ARM64 array loops" ->
       obj = cinder_compile_ll_a64(input, true, cfg)
       expect(cinder_spec_has_insn?(obj.text, 0xFA400800, 0xFFE00C10)).to eq(input == ir)
 
+  it "counts bytes across repeat boundaries with non-overlapping matches" ->
+    expect(ll_periodic_count([97, 98], 6, [98, 97])).to eq(2)
+    expect(ll_periodic_count([97, 98], 6, [97, 98, 97])).to eq(1)
+    expect(ll_periodic_count([0, 97, 0], 300000000, [0, 0])).to eq(99999999)
+    expect(ll_periodic_count([120], 2147483647, [120, 120])).to eq(1073741823)
+    expect(ll_periodic_count([97], 0, [97])).to eq(0)
+    expect(ll_periodic_count([97], 12, [])).to eq(0)
+
+  it "folds only known literal queries and keeps the repeat and global write" ->
+    ir = <<~LLVM
+      @__static_slab = private constant [64 x i8] c"\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\09\06ababa!\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"
+      @saved = global i64 0
+      declare void @w_slab_init_static(ptr, i32)
+      declare i64 @w_string_count(i64, i64)
+      declare i64 @w_string_byte_length(i64)
+      declare i64 @w_string_repeat(i64, i64)
+      declare void @touch()
+      define i64 @probe(i64 %n) {
+      entry:
+        call void @w_slab_init_static(ptr @__static_slab, i32 2)
+        %v = call i64 @w_string_repeat(i64 u0xfff900000000001c, i64 u0xfffa000000000003)
+        store i64 %v, ptr @saved
+        %r = call i64 @w_string_count(i64 %v, i64 u0xfff9000000061214)
+        ret i64 %r
+      }
+    LLVM
+    length = ir.gsub("w_string_count(i64 %v, i64 u0xfff9000000061214)", "w_string_byte_length(i64 %v)")
+    inline = ir.gsub("i64 %v, i64 u0xfff9000000061214", "i64 u0xfff9000000061214, i64 u0xfff9000000061214")
+    changed = ir.gsub("store i64", "call void @touch()\n  store i64")
+    negative = ir.gsub("fffa000000000003", "fffaffffffffffff")
+    overflow = ir.gsub("fffa000000000003", "fffa00007fffffff")
+    dynamic = ir.gsub("u0xfffa000000000003", "%n")
+    symbol = ir.gsub("fff9000000061214", "fff9000000061215")
+    outside = ir.gsub("fff900000000001c", "fff900000000002c")
+    mismatch = ir.gsub("fff900000000001c", "fff900005000001c")
+    other = ir.gsub("ptr @__static_slab, i32 2", "ptr null, i32 2")
+    local = ir.gsub("declare i64 @w_string_count(i64, i64)", "") + "define i64 @w_string_count(i64 %s, i64 %q) {\nentry:\n  ret i64 27\n}\n"
+    [ir, length, inline, changed, negative, overflow, dynamic, symbol, outside, mismatch, other, local].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3), info)
+      insts = fn_ir.blocks[0].insts
+      ret = insts[insts.size() - 1]
+      if input == ir || input == length || input == inline
+        expect(insts.size()).to eq(4)
+        expect(insts[1].op).to eq(:call)
+        expect(insts[2].op).to eq(:store)
+        expect(ret.k0).to eq(LLOP_IMM)
+        expect(ret.v0).to eq(input == length ? 18 : ll_wrap_i64(0xFFFA000000000000 | (input == ir ? 2 : 1)))
+      else
+        expect(ret.k0).to eq(LLOP_VAL)
+
+  it "keeps a rewritten product even when no instruction was deleted first" ->
+    ir = <<~LLVM
+      declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
+      define i64 @product(i64 %x) {
+      entry:
+        %u = and i64 %x, 255
+        %pair = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %u, i64 33)
+        %p = extractvalue { i64, i1 } %pair, 0
+        ret i64 %p
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+    ll_pass_dce(fn_ir)
+    expect(fn_ir.blocks[0].insts[1].op).to eq(:mul)
+
   it "proves an overflow flag false only when the masked product fits" ->
     ir = <<~LLVM
       declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)

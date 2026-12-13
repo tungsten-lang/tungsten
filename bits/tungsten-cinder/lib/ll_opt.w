@@ -1555,8 +1555,111 @@ LL_IPA_SC = i64[4]
     return 4 if name == "cttz.i8"
   64
 
--> ll_pass_const_fold(fn_ir, opt_cfg)
+# Like w_string_count, consume non-overlapping matches from left to
+# right, including matches crossing a copy boundary. A byte offset
+# modulo the period completely determines the next step. Once an
+# offset repeats, skip whole cycles, then finish the partial cycle.
+# Both literals are at most 255 bytes. Never expand the repeated text.
+-> ll_periodic_count(text, total, needle)
+  width = needle.size()
+  return 0 if width == 0 || width > total
+  period = text.size()
+  seen = total > period ? Array.new(period, nil) : nil
+  pos = 0
+  count = 0
+  while pos <= total - width
+    slot = pos % period
+    if seen != nil
+      last = seen[slot]
+      if last == nil
+        seen[slot] = [pos, count]
+      else
+        step = pos - last[0]
+        cycles = (total - pos) / step
+        count += cycles * (count - last[1])
+        pos += cycles * step
+        seen = nil
+        break if pos > total - width
+    j = 0
+    while j < width && text[(slot + j) % period] == needle[j]
+      j += 1
+    if j == width
+      count += 1
+      pos += width
+    else
+      pos += 1
+  count
+
+# Read only immediate string WValues with inline or static storage.
+# Symbols, pointers and dynamically interned slots are outside this
+# proof. Decode bytes instead of characters, including embedded NULs.
+-> ll_literal_bytes(info, arg)
+  return nil if arg[0] != LLTY_I64 || arg[1] != LLOP_IMM
+  v = arg[2]
+  return nil if ((v >> 48) & 65535) != 0xFFF9 || (v & 1) != 0
+  mode = (v >> 1) & 7
+  bytes = []
+  i = 0
+  if mode <= 5
+    while i < mode
+      bytes.push((v >> (4 + 8 * i)) & 255)
+      i += 1
+  else
+    return nil if mode != 6 || info.slab_buf == nil
+    offset = ((v >> 4) & 0xFFFFFF) * 32
+    return nil if offset == 0 || offset + 32 > info.slab_len
+    base = info.slab_ro_off + offset
+    n = info.slab_buf.data[base + 1] ## i64
+    cached = (v >> 28) & 63
+    return nil if (cached != 0 && cached != n) || offset + 2 + n > info.slab_len
+    while i < n
+      bytes.push(info.slab_buf.data[base + 2 + i] ## i64)
+      i += 1
+  bytes
+
+# Fold queries on literals and the result of a neighboring repeat.
+# Leave the allocation and its observable uses intact. The frontend
+# can save the result in a global between producing and consuming it.
+-> ll_literal_query(info, ins, insts, end_at, length)
+  return nil if ins.ty != LLTY_I64 || ins.dst < 0 || info.sym_kind[ins.v0] != LLSYM_EXT_FN
+  args = ins.extra
+  return nil if args.size() != (length ? 1 : 2)
+  src = args[0]
+  return nil if src[0] != LLTY_I64
+  copies = 1
+  if src[1] == LLOP_VAL
+    i = end_at - 1
+    if i >= 0 && insts[i].op == :store
+      store = insts[i]
+      return nil if store.guarded_access?() || store.k0 != LLOP_VAL || store.v0 != src[2] || store.k1 != LLOP_SYM
+      i -= 1
+    return nil if i < 0
+    prod = insts[i]
+    return nil if prod.op != :call || prod.k0 != LLOP_SYM || prod.ty != LLTY_I64 || prod.dst != src[2]
+    return nil if info.sym_kind[prod.v0] != LLSYM_EXT_FN || info.sym_list[prod.v0] != "w_string_repeat" || prod.extra.size() != 2
+    src = prod.extra[0]
+    times = prod.extra[1]
+    return nil if times[0] != LLTY_I64 || times[1] != LLOP_IMM || ((times[2] >> 48) & 65535) != 0xFFFA
+    copies = times[2] & 0xFFFFFFFFFFFF
+    return nil if copies > 0x7FFFFFFF
+  text = ll_literal_bytes(info, src)
+  return nil if text == nil
+  total = text.size() * copies
+  return nil if total > 0x7FFFFFFF
+  return total if length
+  needle = ll_literal_bytes(info, args[1])
+  return nil if needle == nil
+  ll_wrap_i64(0xFFFA000000000000 | ll_periodic_count(text, total, needle))
+
+-> ll_pass_const_fold(fn_ir, opt_cfg, info = nil)
   return nil if fn_ir == nil
+  count_id = nil
+  length_id = nil
+  # Call arguments have their substitutions applied at the end of a
+  # folding pass. Inspect them on the second pass in Tungsten modules.
+  if info != nil && info.slab_buf != nil
+    count_id = info.sym_to_id["w_string_count"]
+    length_id = info.sym_to_id["w_string_byte_length"]
   fast_fp = opt_cfg != nil && opt_cfg.fast_math
   uses = fast_fp ? ll_count_uses(fn_ir) : nil
   defs = Array.new(fn_ir.n_vals, nil)
@@ -1571,10 +1674,13 @@ LL_IPA_SC = i64[4]
       ph = blk.phis[pi]
       defs[ph.dst] = ph if ph.dst >= 0
       pi += 1
-    kept = []
+    # Write replacements back in place. Allocate a shorter list only
+    # on the first deletion, copying the already rewritten prefix.
+    insts = blk.insts
+    kept = nil
     ii = 0
-    while ii < blk.insts.size()
-      ins = blk.insts[ii]
+    while ii < insts.size()
+      ins = insts[ii]
       ins.resolve_ops(subst) if changed
 
       op = ins.op
@@ -1585,6 +1691,11 @@ LL_IPA_SC = i64[4]
         # Inlined void calls can leave a copy with no result.
         subst[ins.dst] = [ins.k0, ins.v0] if ins.dst >= 0
         folded = true
+      elsif op == :call && info != nil && ins.k0 == LLOP_SYM && (ins.v0 == count_id || ins.v0 == length_id)
+        answer = ll_literal_query(info, ins, kept == nil ? insts : kept, kept == nil ? ii : kept.size(), ins.v0 == length_id)
+        if answer != nil
+          subst[ins.dst] = [LLOP_IMM, answer]
+          folded = true
       elsif (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1) && (op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr)
         both_imm = (ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM)
         if both_imm
@@ -1684,6 +1795,7 @@ LL_IPA_SC = i64[4]
           if ll_operand_width(defs, x[1], x[2]) + ll_operand_width(defs, y[1], y[2]) <= 63
             if ins.v1 == 0 && ty == LLTY_I64
               ins = LLInst.new(:mul, ins.dst, LLTY_I64)
+              insts[ii] = ins
               ins.k0 = x[1]; ins.v0 = x[2]; ins.k1 = y[1]; ins.v1 = y[2]
             elsif ins.v1 == 1 && ty == LLTY_I1
               subst[ins.dst] = [LLOP_IMM, 0]; folded = true
@@ -1721,7 +1833,7 @@ LL_IPA_SC = i64[4]
             elsif rt == 0 && rf == 1
               nx = LLInst.new(:xor, ins.dst, LLTY_I1)
               nx.k0 = sel.k0; nx.v0 = sel.v0; nx.k1 = LLOP_IMM; nx.v1 = 1
-              defs[ins.dst] = nx; kept.push(nx); folded = true
+              ins = nx; insts[ii] = ins
       elsif op == :select && ins.k0 == LLOP_IMM
         subst[ins.dst] = (ins.v0 & 1) != 0 ? [ins.k1, ins.v1] : [ins.k2, ins.v2]
         folded = true
@@ -1771,9 +1883,7 @@ LL_IPA_SC = i64[4]
                 elsif hz.ty2 == LLTY_I1
                   z64 = LLInst.new(:zext, ins.dst, LLTY_I64)
                   z64.ty2 = LLTY_I1; z64.k0 = hz.k0; z64.v0 = hz.v0
-                  defs[ins.dst] = z64
-                  kept.push(z64)
-                  folded = true
+                  ins = z64; insts[ii] = ins
       elsif fast_fp && ty == LLTY_F64 && (op == :fadd || op == :fsub || op == :fmul || op == :fdiv)
         if op == :fadd
           if ins.k1 == LLOP_IMM && ins.v1 == 0
@@ -1785,13 +1895,13 @@ LL_IPA_SC = i64[4]
             fma = LLInst.new(:intrinsic, ins.dst, LLTY_F64)
             fma.pred = "fmuladd.f64"
             fma.extra = [[LLTY_F64, md.k0, md.v0], [LLTY_F64, md.k1, md.v1], [LLTY_F64, ins.k1, ins.v1]]
-            defs[ins.dst] = fma; kept.push(fma); folded = true
+            ins = fma; insts[ii] = ins
           elsif ins.k1 == LLOP_VAL && defs[ins.v1] != nil && defs[ins.v1].op == :fmul && uses[ins.v1] == 1
             md = defs[ins.v1]
             fma = LLInst.new(:intrinsic, ins.dst, LLTY_F64)
             fma.pred = "fmuladd.f64"
             fma.extra = [[LLTY_F64, md.k0, md.v0], [LLTY_F64, md.k1, md.v1], [LLTY_F64, ins.k0, ins.v0]]
-            defs[ins.dst] = fma; kept.push(fma); folded = true
+            ins = fma; insts[ii] = ins
         elsif op == :fsub && ins.k1 == LLOP_IMM && ins.v1 == 0
           subst[ins.dst] = [ins.k0, ins.v0]; folded = true
         elsif op == :fmul
@@ -1810,11 +1920,17 @@ LL_IPA_SC = i64[4]
 
       if folded
         changed = true
+        if kept == nil
+          kept = []
+          k = 0
+          while k < ii
+            kept.push(insts[k])
+            k += 1
       else
         defs[ins.dst] = ins if ins.dst >= 0
-        kept.push(ins)
+        kept.push(ins) if kept != nil
       ii += 1
-    blk.insts = kept
+    blk.insts = kept if kept != nil
     bi += 1
 
   ll_apply_subst_to_func(fn_ir, subst, true) if changed
@@ -4016,7 +4132,7 @@ LL_IPA_SC = i64[4]
   if cfg.pass_enabled?("strength-reduce")
     ll_run_pass_timed(fn_ir, cfg, "strength-reduce", ->() ll_pass_strength_reduce(fn_ir, cfg))
   if cfg.pass_enabled?("const-fold")
-    ll_run_pass_timed(fn_ir, cfg, "const-fold-2", ->() ll_pass_const_fold(fn_ir, cfg))
+    ll_run_pass_timed(fn_ir, cfg, "const-fold-2", ->() ll_pass_const_fold(fn_ir, cfg, minfo))
   if cfg.pass_enabled?("dce")
     ll_run_pass_timed(fn_ir, cfg, "dce", ->() ll_pass_dce(fn_ir))
   if cfg.opt_level >= 3

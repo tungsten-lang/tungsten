@@ -197,6 +197,7 @@ use ./par
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
     max_stack_args = 0
     max_phis = 0
+    wide_phi = false
     needs_frame = false
     vi = 0
     while vi < @fn_ir.n_vals
@@ -210,6 +211,7 @@ use ./par
       max_phis = blk.phis.size() if blk.phis.size() > max_phis
       pi_t = 0
       while pi_t < blk.phis.size()
+        wide_phi = true if blk.phis[pi_t].ty > LLTY_PTR
         prs_t = blk.phis[pi_t].extra
         pk_t = 0
         while pk_t < prs_t.size()
@@ -456,7 +458,9 @@ use ./par
 
     @out_arg_bytes = ((max_stack_args * 8 + 15) / 16) * 16
     @local_base = @out_arg_bytes
-    @save_off = @local_base + @fn_ir.frame_slots_bytes
+    # Only wide copies and edges that can invoke a TLS resolver need
+    # simultaneous stack staging. Keep the shared layout for those cases.
+    @save_off = @local_base + (wide_phi || @has_tls_call ? @fn_ir.frame_slots_bytes : @fn_ir.phi_stage_off)
 
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)
@@ -961,71 +965,129 @@ use ./par
       @a.b(branch_target_label(bid, other))
     nil
 
+  # Each PHI destination has its own pinned slot, whether the allocator
+  # promoted it or left it on the stack. Write a slot only when no other
+  # copy still needs its old contents. Breaking a cycle consumes one extra
+  # scratch register until the remaining chain has drained.
+  -> emit_parallel_copies(moves)
+    slots = @fn_ir.val_slot
+    writes = {}
+    reads = {}
+    ready = []
+    moves.each ->(mv)
+      writes[slots[mv[0].dst]] = mv
+      if mv[1] == LLOP_VAL
+        src = slots[mv[2]]
+        reads[src] = reads[src] == nil ? 1 : reads[src] + 1
+    moves.each ->(mv)
+      ready.push(mv) if reads[slots[mv[0].dst]] == nil
+
+    # No ready copy means the remaining graph consists of disjoint cycles.
+    # The cursor advances at most once per copy, even for many swaps.
+    cursor = 0
+    pending = nil
+    left = moves.size()
+    while left > 0
+      save = ready.size() == 0
+      if save
+        while writes[slots[moves[cursor][0].dst]] == nil
+          cursor += 1
+        mv = moves[cursor]
+        pending = mv
+      else
+        mv = ready.pop()
+      ph = mv[0]
+      dst = slots[ph.dst]
+      writes[dst] = nil
+      left -= 1
+      if mv[3]
+        rd = save ? R_D1 : dst_reg_fp(ph.dst)
+        load_op_fp_any(rd, mv[1], mv[2], ph.ty)
+        store_val_f64(ph.dst, rd) if !save
+      else
+        rd = save ? R_X10 : dst_reg64(ph.dst)
+        load_op64(rd, mv[1], mv[2], ph.ty)
+        commit_dst64(ph.dst, rd) if !save
+      if mv[1] == LLOP_VAL
+        src = slots[mv[2]]
+        reads[src] -= 1
+        if reads[src] == 0
+          if writes[src] != nil
+            ready.push(writes[src])
+          elsif pending != nil && src == slots[pending[0].dst]
+            if pending[3]
+              store_val_f64(pending[0].dst, R_D1)
+            else
+              commit_dst64(pending[0].dst, R_X10)
+            pending = nil
+    nil
+
   # Emit parallel PHI copy moves for edge `pred_bid -> succ_bid` (used both inline on `:br` and in edge thunks!)
   -> emit_phi_moves_for_edge(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
     phis = succ.phis
     return nil if phis.size() == 0
 
-    if phis.size() <= 4
-      moves = []
-      scalar = true
-      pi = 0
-      while scalar && pi < phis.size()
-        ph = phis[pi]
-        pk = LLOP_IMM; pv = 0
-        j = 0
-        while j < ph.extra.size()
-          pr = ph.extra[j]
-          if pr[0] == pred_bid
-            pk = pr[1]; pv = pr[2]
-            break
+    moves = []
+    scalar = true
+    pi = 0
+    while scalar && pi < phis.size()
+      ph = phis[pi]
+      pk = LLOP_IMM; pv = 0
+      j = 0
+      while j < ph.extra.size()
+        pr = ph.extra[j]
+        if pr[0] == pred_bid
+          pk = pr[1]; pv = pr[2]
+          break
+        j += 1
+      # A TLS resolver uses x12. Keep those edges on the stack path.
+      scalar = ph.ty <= LLTY_PTR && !is_sym_tls_call?(pk, pv)
+      fp = ph.ty == LLTY_F64 || ph.ty == LLTY_F32 || ph.ty == LLTY_F16
+      same_sl = pk == LLOP_VAL && (fp || ph.ty == LLTY_I64 || ph.ty == LLTY_PTR) && @fn_ir.val_slot[pv] == @fn_ir.val_slot[ph.dst]
+      moves.push([ph, pk, pv, fp]) if !same_sl
+      pi += 1
+    if scalar
+      # Small groups can stage every pending copy in a scratch register.
+      return emit_parallel_copies(moves) if moves.size() > 4
+      # x13..x15 may hold live SSA values. x9..x12 and d0..d3 are scratch
+      # on PHI edges (the frameless leaf path requires zero PHIs).
+      mi = 0
+      while mi < moves.size()
+        mv = moves[mi]
+        ph = mv[0]
+        regs = mv[3] ? @slot_reg_f : @slot_reg_g
+        rd = regs[@fn_ir.val_slot[ph.dst]]
+        # Copy directly unless doing so destroys a later source (e.g. a swap).
+        j = mi + 1
+        while rd != nil && j < moves.size()
+          other = moves[j]
+          if other[3] == mv[3] && other[1] == LLOP_VAL && regs[@fn_ir.val_slot[other[2]]] == rd
+            rd = nil
           j += 1
-        # A TLS resolver uses x12. Keep those edges on the stack path.
-        scalar = ph.ty <= LLTY_PTR && !is_sym_tls_call?(pk, pv)
-        fp = ph.ty == LLTY_F64 || ph.ty == LLTY_F32 || ph.ty == LLTY_F16
-        same_sl = pk == LLOP_VAL && (fp || ph.ty == LLTY_I64 || ph.ty == LLTY_PTR) && @fn_ir.val_slot[pv] == @fn_ir.val_slot[ph.dst]
-        moves.push([ph, pk, pv, fp]) if !same_sl
-        pi += 1
-      if scalar
-        # x13..x15 may hold live SSA values. x9..x12 and d0..d3 are scratch
-        # on PHI edges (the frameless leaf path requires zero PHIs).
-        mi = 0
-        while mi < moves.size()
-          mv = moves[mi]
-          ph = mv[0]
-          regs = mv[3] ? @slot_reg_f : @slot_reg_g
-          rd = regs[@fn_ir.val_slot[ph.dst]]
-          # Copy directly unless doing so destroys a later source (e.g. a swap).
-          j = mi + 1
-          while rd != nil && j < moves.size()
-            other = moves[j]
-            if other[3] == mv[3] && other[1] == LLOP_VAL && regs[@fn_ir.val_slot[other[2]]] == rd
-              rd = nil
-            j += 1
-          rd = (mv[3] ? R_D0 : R_X9) + mi if rd == nil
-          if mv[3]
-            # A full register move is eligible for move elimination on Apple
-            # cores. Only the scalar low bits of a PHI are live here.
-            src = mv[1] == LLOP_VAL ? regs[@fn_ir.val_slot[mv[2]]] : nil
-            if src != nil && @do_simd && @opt_cfg.cpu().has?("neon")
-              @a.orr_16b(rd, src, src) if rd != src
-            else
-              load_op_fp_any(rd, mv[1], mv[2], ph.ty)
+        rd = (mv[3] ? R_D0 : R_X9) + mi if rd == nil
+        if mv[3]
+          # A full register move is eligible for move elimination on Apple
+          # cores. Only the scalar low bits of a PHI are live here.
+          src = mv[1] == LLOP_VAL ? regs[@fn_ir.val_slot[mv[2]]] : nil
+          if src != nil && @do_simd && @opt_cfg.cpu().has?("neon")
+            @a.orr_16b(rd, src, src) if rd != src
           else
-            load_op64(rd, mv[1], mv[2], ph.ty)
-          mv.push(rd)
-          mi += 1
-        # Commit spills and staged copies only after every read.
-        mi = 0
-        while mi < moves.size()
-          mv = moves[mi]
-          if mv[3]
-            store_val_f64(mv[0].dst, mv[4])
-          else
-            commit_dst64(mv[0].dst, mv[4])
-          mi += 1
-        return nil
+            load_op_fp_any(rd, mv[1], mv[2], ph.ty)
+        else
+          load_op64(rd, mv[1], mv[2], ph.ty)
+        mv.push(rd)
+        mi += 1
+      # Commit spills and staged copies only after every read.
+      mi = 0
+      while mi < moves.size()
+        mv = moves[mi]
+        if mv[3]
+          store_val_f64(mv[0].dst, mv[4])
+        else
+          commit_dst64(mv[0].dst, mv[4])
+        mi += 1
+      return nil
 
     stage_base = @local_base + @fn_ir.phi_stage_off
     pi = 0
@@ -1294,35 +1356,79 @@ use ./par
     a.bind(l_dn)
     nil
 
-  # Fold a single-use scalar load followed by sext into one signed
-  # load. Addressing can be direct, scaled constant or scaled register.
-  -> emit_signed_load?(load, insts, pos, base, offset, index, stride)
-    return false if pos >= insts.size() || load.op != :load || load.guarded_access?()
-    ext = insts[pos]
-    return false if ext.op != :sext || ext.k0 != LLOP_VAL || ext.v0 != load.dst || ext.ty != LLTY_I64
-    return false if ext.ty2 != load.ty || @fn_ir.val_uses[load.dst] != 1
+  # ARM64 integer loads already clear the high bits. Keep an adjacent
+  # widening conversion in the load when no other use needs the raw value.
+  # Return the number of consumed instructions, or zero for an address
+  # that must be materialized separately.
+  -> emit_integer_load(load, insts, pos, base, offset, index, stride)
     ty = load.ty
-    return false if ty != LLTY_I8 && ty != LLTY_I16 && ty != LLTY_I32
-    size = ty == LLTY_I8 ? 1 : (ty == LLTY_I16 ? 2 : 4)
-    rd = dst_reg64(ext.dst, R_X9)
+    size = (ty == LLTY_I64 || ty == LLTY_PTR) ? 8 : (ty == LLTY_I32 ? 4 : (ty == LLTY_I16 ? 2 : 1))
     if index >= 0
-      return false if size != stride
-      if size == 4
-        @a.ldrsw_idx(rd, base, index)
-      elsif size == 2
-        @a.ldrsh_x_idx(rd, base, index)
-      else
-        @a.ldrsb_x_idx(rd, base, index)
+      # A byte index into a word array uses the unscaled address form.
+      return 0 if stride != size && !(stride == 1 && size == 8)
     else
-      return false if offset < 0 || (offset & (size - 1)) != 0 || offset >= (4096 * size)
-      if size == 4
-        @a.ldrsw(rd, base, offset)
+      return 0 if offset < 0 || (offset & (size - 1)) != 0 || offset >= (4096 * size)
+    signed = false
+    dst = load.dst
+    if @do_peephole && pos < insts.size() && size < 8 && ty != LLTY_I1 && !load.guarded_access?()
+      ext = insts[pos]
+      # i128 needs an explicit upper half even for a zero extension.
+      widen = (ext.op == :zext && ext.ty <= LLTY_I64) || (ext.op == :sext && ext.ty == LLTY_I64)
+      if widen && ext.k0 == LLOP_VAL && ext.v0 == load.dst && ext.ty2 == ty && @fn_ir.val_uses[load.dst] == 1
+        signed = ext.op == :sext
+        dst = ext.dst
+    rd = dst_reg64(dst)
+    if index >= 0
+      if size == 8
+        stride == 8 ? @a.ldr_x_idx(rd, base, index) : @a.ldr_x_reg(rd, base, index)
+      elsif size == 4
+        signed ? @a.ldrsw_idx(rd, base, index) : @a.ldr_w_idx(rd, base, index)
       elsif size == 2
-        @a.ldrsh_x(rd, base, offset)
+        signed ? @a.ldrsh_x_idx(rd, base, index) : @a.ldrh_idx(rd, base, index)
       else
-        @a.ldrsb_x(rd, base, offset)
-    commit_dst64(ext.dst, rd)
-    true
+        signed ? @a.ldrsb_x_idx(rd, base, index) : @a.ldrb_idx(rd, base, index)
+    else
+      if size == 8
+        @a.ldr_x(rd, base, offset)
+      elsif size == 4
+        signed ? @a.ldrsw(rd, base, offset) : @a.ldr_w(rd, base, offset)
+      elsif size == 2
+        signed ? @a.ldrsh_x(rd, base, offset) : @a.ldrh(rd, base, offset)
+      else
+        signed ? @a.ldrsb_x(rd, base, offset) : @a.ldrb(rd, base, offset)
+    @a.and_xi(rd, rd, 1) if ty == LLTY_I1
+    commit_dst64(dst, rd)
+    dst == load.dst ? 1 : 2
+
+  # Read each operand once, extending to the comparison's signedness.
+  # A byte/halfword load already supplies the unsigned value.
+  -> emit_narrow_cmp(ins, prev)
+    ty = ins.ty
+    signed = ins.pred == :slt || ins.pred == :sle || ins.pred == :sgt || ins.pred == :sge
+    lhs = reg_op_raw(R_X9, ins.k0, ins.v0)
+    if signed
+      ty == LLTY_I8 ? @a.sxtb_x(R_X9, lhs) : @a.sxth_x(R_X9, lhs)
+      lhs = R_X9
+    elsif !@do_peephole || prev == nil || prev.op != :load || prev.ty != ty || ins.k0 != LLOP_VAL || ins.v0 != prev.dst
+      ty == LLTY_I8 ? @a.uxtb_x(R_X9, lhs) : @a.uxth_x(R_X9, lhs)
+      lhs = R_X9
+    if ins.k1 == LLOP_IMM
+      val = signed ? ll_sext_ty(ins.v1, ty) : ll_zext_ty(ins.v1, ty)
+      if val >= 0 && val <= 4095
+        @a.cmp_i(lhs, val)
+      elsif val < 0 && val >= -4095
+        @a.cmn_i(lhs, 0 - val)
+      else
+        @a.mov_imm64(R_X10, val)
+        @a.cmp_r(lhs, R_X10)
+    else
+      rhs = reg_op_raw(R_X10, ins.k1, ins.v1)
+      if signed
+        ty == LLTY_I8 ? @a.sxtb_x(R_X10, rhs) : @a.sxth_x(R_X10, rhs)
+      else
+        ty == LLTY_I8 ? @a.uxtb_x(R_X10, rhs) : @a.uxth_x(R_X10, rhs)
+      @a.cmp_r(lhs, R_X10)
+    nil
 
   # x0 holds the receiver, followed by the method name or index if
   # present. The cache is last. Keep all arguments intact on misses.
@@ -1567,9 +1673,6 @@ use ./par
       elsif op == :load
         rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
         ty = ins.ty
-        if @do_peephole && (ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8) && emit_signed_load?(ins, insts, ii, rbase, 0, -1, 0)
-          ii += 1
-          next
         if ins.ordering == :acquire || ins.ordering == :seq_cst
           a.ldar(R_X9, rbase, ll_atomic_bits(ty))
           if ty == LLTY_F32 || ty == LLTY_F64
@@ -1577,23 +1680,8 @@ use ./par
             store_val_f64(ins.dst, R_D0)
           else
             store_val64(ins.dst, R_X9)
-        elsif ty == LLTY_I64 || ty == LLTY_PTR
-          rd = dst_reg64(ins.dst, R_X9)
-          a.ldr_x(rd, rbase, 0)
-          commit_dst64(ins.dst, rd)
-        elsif ty == LLTY_I32
-          rd = dst_reg64(ins.dst, R_X9)
-          a.ldr_w(rd, rbase, 0)
-          commit_dst64(ins.dst, rd)
-        elsif ty == LLTY_I16
-          rd = dst_reg64(ins.dst, R_X9)
-          a.ldrh(rd, rbase, 0)
-          commit_dst64(ins.dst, rd)
-        elsif ty == LLTY_I8 || ty == LLTY_I1
-          rd = dst_reg64(ins.dst, R_X9)
-          a.ldrb(rd, rbase, 0)
-          a.and_xi(rd, rd, 1) if ty == LLTY_I1
-          commit_dst64(ins.dst, rd)
+        elsif ty > 0 && ty <= LLTY_PTR
+          ii += emit_integer_load(ins, insts, ii, rbase, 0, -1, 0) - 1
         elsif ty == LLTY_F64
           rd = dst_reg_fp(ins.dst)
           a.ldr_d(rd, rbase, ins.v2)
@@ -1673,36 +1761,11 @@ use ./par
           goff = gep_off
           if nxt.op == :load && nxt.v2 == 0 && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
             lty = nxt.ty
-            if ii + 1 < n && insts[ii + 1].op == :sext
+            if lty > 0 && lty <= LLTY_PTR && !nxt.guarded_access?()
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              if emit_signed_load?(nxt, insts, ii + 1, rbase, goff, -1, 0)
-                ii += 2
-                next
-            if (lty == LLTY_I64 || lty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
-              rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              rd = dst_reg64(nxt.dst, R_X9)
-              a.ldr_x(rd, rbase, goff)
-              commit_dst64(nxt.dst, rd)
-              ii += 1; folded_gep = true
-            elsif lty == LLTY_I32 && (goff & 3) == 0 && goff <= 16380
-              rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              rd = dst_reg64(nxt.dst, R_X9)
-              a.ldr_w(rd, rbase, goff)
-              commit_dst64(nxt.dst, rd)
-              ii += 1; folded_gep = true
-            elsif lty == LLTY_I16 && (goff & 1) == 0 && goff <= 8190
-              rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              rd = dst_reg64(nxt.dst, R_X9)
-              a.ldrh(rd, rbase, goff)
-              commit_dst64(nxt.dst, rd)
-              ii += 1; folded_gep = true
-            elsif (lty == LLTY_I8 || lty == LLTY_I1) && goff <= 4095
-              rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
-              rd = dst_reg64(nxt.dst, R_X9)
-              a.ldrb(rd, rbase, goff)
-              a.and_xi(rd, rd, 1) if lty == LLTY_I1
-              commit_dst64(nxt.dst, rd)
-              ii += 1; folded_gep = true
+              consumed = emit_integer_load(nxt, insts, ii + 1, rbase, goff, -1, 0)
+              ii += consumed
+              folded_gep = consumed > 0
             elsif lty == LLTY_F64 && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
               rd = dst_reg_fp(nxt.dst)
@@ -1757,9 +1820,11 @@ use ./par
             sh_s = stride == 1 ? 0 : (stride == 2 ? 1 : (stride == 4 ? 2 : 3))
             if @do_peephole && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
               mem = insts[ii]
-              if mem.k0 == LLOP_VAL && mem.v0 == ins.dst && emit_signed_load?(mem, insts, ii + 1, rbase, 0, ridx, stride)
-                ii += 2
-                next
+              if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst && mem.v2 == 0 && mem.ty > 0 && mem.ty <= LLTY_PTR && !mem.guarded_access?()
+                consumed = emit_integer_load(mem, insts, ii + 1, rbase, 0, ridx, stride)
+                if consumed > 0
+                  ii += consumed
+                  next
               if mem.v2 == 0 && ((mem.ty == LLTY_F64 && stride == 8) || (mem.ty == LLTY_F32 && stride == 4)) && !mem.guarded_access?()
                 if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst
                   fd = dst_reg_fp(mem.dst)
@@ -2228,31 +2293,17 @@ use ./par
             ii += 1
             emit_conditional_edge(bid, cbr, ins.pred == :eq ? CC_EQ : CC_NE, r0)
             next
-          r0 = (ty == LLTY_I32) ? reg_op_raw(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k0, ins.v0, ty)
-          if @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
-            a.cmp_i(r0, ins.v1)
-          elsif @do_peephole && ty == LLTY_I32 && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
-            a.cmp_wi(r0, ins.v1)
+          if ty == LLTY_I8 || ty == LLTY_I16
+            emit_narrow_cmp(ins, ii >= 2 ? insts[ii - 2] : nil)
           else
-            r1 = (ty == LLTY_I32) ? reg_op_raw(R_X10, ins.k1, ins.v1) : reg_op64(R_X10, ins.k1, ins.v1, ty)
-            if ty == LLTY_I8
-              is_s = ins.pred == :slt || ins.pred == :sle || ins.pred == :sgt || ins.pred == :sge
-              if is_s
-                a.sxtb_x(R_X9, r0); a.sxtb_x(R_X10, r1)
-              else
-                a.uxtb_x(R_X9, r0); a.uxtb_x(R_X10, r1)
-              a.cmp_r(R_X9, R_X10)
-            elsif ty == LLTY_I16
-              is_s = ins.pred == :slt || ins.pred == :sle || ins.pred == :sgt || ins.pred == :sge
-              if is_s
-                a.sxth_x(R_X9, r0); a.sxth_x(R_X10, r1)
-              else
-                a.uxth_x(R_X9, r0); a.uxth_x(R_X10, r1)
-              a.cmp_r(R_X9, R_X10)
-            elsif ty == LLTY_I32
-              a.cmp_w(r0, r1)
+            r0 = (ty == LLTY_I32) ? reg_op_raw(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k0, ins.v0, ty)
+            if @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
+              a.cmp_i(r0, ins.v1)
+            elsif @do_peephole && ty == LLTY_I32 && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
+              a.cmp_wi(r0, ins.v1)
             else
-              a.cmp_r(r0, r1)
+              r1 = (ty == LLTY_I32) ? reg_op_raw(R_X10, ins.k1, ins.v1) : reg_op64(R_X10, ins.k1, ins.v1, ty)
+              ty == LLTY_I32 ? a.cmp_w(r0, r1) : a.cmp_r(r0, r1)
           cc = lla64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
           consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
           if consumed > 0

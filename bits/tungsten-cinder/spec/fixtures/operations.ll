@@ -163,6 +163,59 @@ entry:
   ret void
 }
 
+; The two cycles are independent. The extra copy of a must see the
+; original value even when the allocator assigns one of the values a spill.
+define void @rotate_slots(ptr %out, i64 %count) {
+entry:
+  br label %loop
+loop:
+  %a = phi i64 [ 1, %entry ], [ %b, %step ]
+  %b = phi i64 [ 2, %entry ], [ %c, %step ]
+  %c = phi i64 [ 3, %entry ], [ %a, %step ]
+  %x = phi double [ 4.0, %entry ], [ %y, %step ]
+  %y = phi double [ 5.0, %entry ], [ %x, %step ]
+  %last = phi i64 [ 0, %entry ], [ %a, %step ]
+  %i = phi i64 [ 0, %entry ], [ %next, %step ]
+  %done = icmp eq i64 %i, %count
+  br i1 %done, label %exit, label %step
+step:
+  %next = add i64 %i, 1
+  br label %loop
+exit:
+  %u = fptoui double %x to i64
+  %v = fptoui double %y to i64
+  store i64 %a, ptr %out, align 8
+  %p1 = getelementptr i64, ptr %out, i64 1
+  store i64 %b, ptr %p1, align 8
+  %p2 = getelementptr i64, ptr %out, i64 2
+  store i64 %c, ptr %p2, align 8
+  %p3 = getelementptr i64, ptr %out, i64 3
+  store i64 %u, ptr %p3, align 8
+  %p4 = getelementptr i64, ptr %out, i64 4
+  store i64 %v, ptr %p4, align 8
+  %p5 = getelementptr i64, ptr %out, i64 5
+  store i64 %last, ptr %p5, align 8
+  ret void
+}
+
+define void @widen_element(ptr %out, ptr %base, i64 %i) {
+entry:
+  %p = getelementptr i16, ptr %base, i64 %i
+  %v = load i16, ptr %p, align 2
+  %wide = zext i16 %v to i128
+  store i128 %wide, ptr %out, align 8
+  ret void
+}
+
+define i64 @signed_test(ptr %base, i64 %i) {
+entry:
+  %p = getelementptr i16, ptr %base, i64 %i
+  %v = load i16, ptr %p, align 2
+  %ok = icmp slt i16 %v, -17
+  %result = zext i1 %ok to i64
+  ret i64 %result
+}
+
 ; All four PHIs must observe the previous iteration, including a cyclic FP swap.
 declare double @llvm.fmuladd.f64(double, double, double)
 define double @rotate_sum(double %x, double %y, i64 %count) {

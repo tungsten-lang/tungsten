@@ -3150,6 +3150,46 @@ describe "Cinder ARM64 array loops" ->
         obj = cinder_compile_ll_a64(src, true, cfg)
         expect(cinder_spec_has_insn?(obj.text, item[1], mask)).to eq(src == input)
 
+  it "uses a single indexed load for unsigned elements and preserves guarded reads" ->
+    ir = <<~LLVM
+      define i64 @element(ptr %base, i64 %i) {
+      entry:
+        %p = getelementptr i8, ptr %base, i64 %i
+        %v = load i8, ptr %p, align 1
+        %out = zext i8 %v to i64
+        ret i64 %out
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cases = [[8, 0x38606800], [16, 0x78607800], [32, 0xB8607800]]
+    cases.each ->(item)
+      ty = "i" + item[0].to_s()
+      input = ir.gsub("i8", ty)
+      ordered = input.gsub("load " + ty, "load volatile " + ty)
+      atomic = input.gsub("load " + ty, "load atomic " + ty).gsub("ptr %p, align 1", "ptr %p acquire, align 4")
+      wide = input.gsub("getelementptr " + ty, "getelementptr i64")
+      [input, ordered, atomic, wide].each ->(src)
+        obj = cinder_compile_ll_a64(src, true, cfg)
+        expect(cinder_spec_has_insn?(obj.text, item[1], 0xFFE0FC00)).to eq(src == input)
+        if src == input && item[0] < 32
+          mask = item[0] == 8 ? 0x53001C00 : 0x53003C00
+          expect(cinder_spec_has_insn?(obj.text, mask, 0xFFFFFC00)).to eq(false)
+
+  it "compares a loaded byte directly with an unsigned immediate" ->
+    ir = <<~LLVM
+      define i1 @end_of_line(ptr %base, i64 %i) {
+      entry:
+        %p = getelementptr i8, ptr %base, i64 %i
+        %value = load i8, ptr %p, align 1
+        %ok = icmp eq i8 %value, -1
+        ret i1 %ok
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF103FC1F, 0xFFFFFC1F)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x53001C00, 0xFFFFFC00)).to eq(false)
+
   it "folds two FP load streams only when both are independent of the earlier store" ->
     ir = <<~LLVM
       define void @adjacent(ptr %base) {

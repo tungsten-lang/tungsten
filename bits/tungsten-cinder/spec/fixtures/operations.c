@@ -33,6 +33,9 @@ extern double copy_bits(uint64_t *, const uint64_t *, int64_t, int64_t);
 extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
+extern void rotate_slots(uint64_t *, uint64_t);
+extern void widen_element(uint64_t *, const uint16_t *, uint64_t);
+extern uint64_t signed_test(const uint16_t *, uint64_t);
 extern double rotate_sum(double, double, uint64_t);
 extern uint64_t magnitude1(uint64_t);
 extern uint64_t magnitude8(uint64_t);
@@ -369,6 +372,20 @@ int main(void) {
     assert(stop_at(0, 0) == 0 && stop_at(10, 11) == 10);
     assert(stop_at(10, 0) == -1 && stop_at(10, 9) == -10);
     assert(scaled_square(-1.5) == 0.75 && isnan(scaled_square(NAN)));
+    for (uint64_t k = 0; k < 16; ++k) {
+        uint64_t slots[6];
+        rotate_slots(slots, k);
+        for (uint64_t j = 0; j < 3; ++j) assert(slots[j] == 1 + (k + j) % 3);
+        assert(slots[3] == 4 + k % 2 && slots[4] == 5 - k % 2);
+        assert(slots[5] == (k ? 1 + (k - 1) % 3 : 0));
+    }
+    const uint16_t halfwords[] = {0, 32767, 32768, 65518, 65519, 65535};
+    for (uint64_t k = 0; k < sizeof(halfwords) / sizeof(halfwords[0]); ++k) {
+        uint64_t wide_element[] = {UINT64_MAX, UINT64_MAX};
+        widen_element(wide_element, halfwords, k);
+        assert(wide_element[0] == halfwords[k] && wide_element[1] == 0);
+        assert(signed_test(halfwords, k) == ((int16_t)halfwords[k] < -17));
+    }
     assert(rotate_sum(2.0, 5.0, 0) == -5.0);
     assert(rotate_sum(2.0, 5.0, 3) == 16.0);
     assert(rotate_sum(2.0, 5.0, 4) == 23.0);

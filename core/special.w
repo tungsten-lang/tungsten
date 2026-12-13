@@ -647,3 +647,242 @@
       return a if error <= ~1.0e-15 * (~1.0 + a)
       iterations += 1
     a
+
+  # ---- Clausen Cl_2, Lobachevsky Lambda, Bloch-Wigner D, & ideal hyperbolic simplex volumes ----
+  # (added 2026-12-13 from OpenAI-family ladder 335, where regular ideal simplex volumes v_n and
+  # Bloch-Wigner dilogarithm bounds govern sharp hyperbolic scalar-curvature ratios and H^2 x H^3)
+
+  # |B_{2k}| / (2k)! for k >= 1: exact rationals for k = 1..5, and 2*zeta(2k)/(2*pi)^{2k} for k >= 6.
+  -> .bernoulli_over_fact(k)
+    return ~1.0 / ~12.0 if k == 1
+    return ~1.0 / ~720.0 if k == 2
+    return ~1.0 / ~30240.0 if k == 3
+    return ~1.0 / ~1209600.0 if k == 4
+    return ~1.0 / ~47900160.0 if k == 5
+    twopi = ~6.283185307179586476925286766559
+    z = ~1.0
+    m = 2
+    while m <= 8
+      z += ~1.0 / (m + ~0.0)**(2 * k)
+      m += 1
+    (~2.0 * z) / (twopi**(2 * k))
+
+  # Clausen function Cl_2(theta) = -int_0^theta log|2 sin(t/2)| dt = sum_{k>=1} sin(k*theta) / k^2.
+  # Odd and 2*pi-periodic; uses the positive-term Bernoulli series on [0, 2*pi/3] and the
+  # complementary series around pi on (2*pi/3, pi) for binary64 accuracy across all real theta.
+  -> .clausen2(theta)
+    pi = ~3.1415926535897932384626433832795
+    twopi = ~6.283185307179586476925286766559
+    t = theta - twopi * Math.floor((theta + pi) / twopi)
+    sign = ~1.0
+    if t < ~0.0
+      t = ~0.0 - t
+      sign = ~-1.0
+    return ~0.0 if t == ~0.0 || t >= pi
+    if t <= (~2.0 * pi / ~3.0)
+      t2 = t * t
+      p_t = t * t2
+      sum = t * (~1.0 - Math.log(t))
+      k = 1
+      while k <= 20
+        term = Special.bernoulli_over_fact(k) * p_t / ((~2.0 * k) * (~2.0 * k + ~1.0))
+        sum += term
+        return sign * sum if term <= ~1.0e-17 * (~1.0 + (sum < ~0.0 ? ~0.0 - sum : sum))
+        p_t *= t2
+        k += 1
+      return sign * sum
+    phi = pi - t
+    p2 = phi * phi
+    p_phi = phi * p2
+    pow4 = ~4.0
+    sum = phi * Math.log(~2.0)
+    k = 1
+    while k <= 20
+      term = (pow4 - ~1.0) * Special.bernoulli_over_fact(k) * p_phi / ((~2.0 * k) * (~2.0 * k + ~1.0))
+      sum -= term
+      return sign * sum if term <= ~1.0e-17 * (~1.0 + (sum < ~0.0 ? ~0.0 - sum : sum))
+      p_phi *= p2
+      pow4 *= ~4.0
+      k += 1
+    sign * sum
+
+  # Milnor's Lobachevsky function Lambda(theta) = -int_0^theta log|2 sin(t)| dt = (1/2) Cl_2(2*theta).
+  -> .lobachevsky(theta)
+    ~0.5 * Special.clausen2(~2.0 * theta)
+
+  # Bloch-Wigner dilogarithm D(x + i*y) = Im Li_2(z) + arg(1 - z) log|z|,
+  # evaluated via Milnor's three-angle ideal-tetrahedron formula Lambda(a) + Lambda(b) + Lambda(c).
+  -> .bloch_wigner(x, y)
+    return ~0.0 if y == ~0.0
+    sign = ~1.0
+    yy = y
+    if yy < ~0.0
+      yy = ~0.0 - yy
+      sign = ~-1.0
+    pi = ~3.1415926535897932384626433832795
+    a = Math.atan2(yy, x)
+    b = Math.atan2(yy, ~1.0 - x)
+    c = pi - a - b
+    sign * (Special.lobachevsky(a) + Special.lobachevsky(b) + Special.lobachevsky(c))
+
+  # Volume V_3(alpha) of the regular hyperbolic 3-simplex with dihedral angle alpha in [pi/3, arccos(1/3)],
+  # via Lobachevsky's exact 24-orthoscheme formula (A = alpha/2, B = C = pi/3).
+  -> .regular_tetrahedron_volume(alpha)
+    pi = ~3.1415926535897932384626433832795
+    if alpha < pi / ~3.0 - ~1.0e-15
+      raise "Special.regular_tetrahedron_volume: alpha must be >= pi/3"
+    a = ~0.5 * alpha
+    b = pi / ~3.0
+    c = pi / ~3.0
+    sa = Math.sin(a)
+    sc = Math.sin(c)
+    cb = Math.cos(b)
+    rad = cb * cb - sa * sa * sc * sc
+    return ~0.0 if rad <= ~0.0
+    th0 = Math.atan(Math.sqrt(rad) / (Math.cos(a) * Math.cos(c)))
+    ~6.0 * (
+      Special.lobachevsky(a + th0) - Special.lobachevsky(a - th0) +
+      Special.lobachevsky(~0.5 * pi + b - th0) + Special.lobachevsky(~0.5 * pi - b - th0) +
+      Special.lobachevsky(c + th0) - Special.lobachevsky(c - th0) +
+      ~2.0 * Special.lobachevsky(~0.5 * pi - th0))
+
+  # 16-point Gauss-Legendre nodes/weights and Chebyshev helpers for Schlafli recursion.
+  -> .gl16_nodes
+    [
+      ~-0.98940093499164993260, ~-0.94457502307323257608, ~-0.86563120238783174388, ~-0.75540440835500303390,
+      ~-0.61787624440264374845, ~-0.45801677765722738634, ~-0.28160355077925891323, ~-0.09501250983763744019,
+      ~0.09501250983763744019, ~0.28160355077925891323, ~0.45801677765722738634, ~0.61787624440264374845,
+      ~0.75540440835500303390, ~0.86563120238783174388, ~0.94457502307323257608, ~0.98940093499164993260
+    ]
+
+  -> .gl16_weights
+    [
+      ~0.02715245941175409485, ~0.06225352393864789286, ~0.09515851168249278481, ~0.12462897125553387205,
+      ~0.14959598881657673208, ~0.16915651939500253819, ~0.18260341504492358887, ~0.18945061045506849629,
+      ~0.18945061045506849629, ~0.18260341504492358887, ~0.16915651939500253819, ~0.14959598881657673208,
+      ~0.12462897125553387205, ~0.09515851168249278481, ~0.06225352393864789286, ~0.02715245941175409485
+    ]
+
+  -> .schlafli_cheb_eval(coeffs, a, b, x)
+    t = (~2.0 * x - a - b) / (b - a)
+    t2 = ~2.0 * t
+    b1 = ~0.0
+    b2 = ~0.0
+    k = coeffs.size - 1
+    while k >= 1
+      b0 = coeffs[k] + t2 * b1 - b2
+      b2 = b1
+      b1 = b0
+      k -= 1
+    coeffs[0] + t * b1 - b2
+
+  -> .schlafli_cheb_fit(vals)
+    n = vals.size
+    pi = ~3.1415926535897932384626433832795
+    c = []
+    j = 0
+    while j < n
+      s = ~0.0
+      k = 0
+      while k < n
+        s += vals[k] * Math.cos(pi * j * (k + ~0.5) / n)
+        k += 1
+      fac = j == 0 ? (~1.0 / n) : (~2.0 / n)
+      c.push(s * fac)
+      j += 1
+    c
+
+  -> .schlafli_dalpha_dgamma(g)
+    cg = Math.cos(g)
+    sg = Math.sin(g)
+    den = ~1.0 + ~2.0 * cg
+    ca = cg / den
+    sa = Math.sqrt(~1.0 - ca * ca)
+    sg / (den * den * sa)
+
+  # Volume v_n of the regular ideal hyperbolic n-simplex (integer n >= 2), computed via
+  # Schlafli's differential formula with real-analytic gamma-pullback cos(a) = cos(g)/(1 + 2 cos(g))
+  # from exact base cases V_2(a) = pi - 3*a and V_3(a) = regular_tetrahedron_volume(a).
+  -> .ideal_simplex_volume(n)
+    name = n.class_name
+    integral = name == "Integer" || name == "Int" || name == "BigInt"
+    if !integral || n < 2
+      raise "Special.ideal_simplex_volume: n must be an integer >= 2"
+    pi = ~3.1415926535897932384626433832795
+    return pi if n == 2
+    return ~3.0 * Special.lobachevsky(pi / ~3.0) if n == 3
+    gl_x = Special.gl16_nodes
+    gl_w = Special.gl16_weights
+    m = (n % 2 == 0) ? 4 : 5
+    prev_c = []
+    prev_lo = ~0.0
+    prev_hi = ~0.0
+    nc = 24
+    while m <= n
+      a_lo = Math.acos(~1.0 / (m - 1 + ~0.0))
+      a_hi = Math.acos(~1.0 / (m + ~0.0))
+      g_lo = m == 4 ? ~0.0 : Math.acos(~1.0 / (m - 3 + ~0.0))
+      g_hi = Math.acos(~1.0 / (m - 2 + ~0.0))
+      coef = (m + ~1.0) * (m + ~0.0) / (~2.0 * (m - ~1.0))
+      if m == n
+        panels = 4
+        step = (g_hi - g_lo) / (panels + ~0.0)
+        total = ~0.0
+        p = 0
+        while p < panels
+          xa = g_lo + p * step
+          xb = xa + step
+          mid = ~0.5 * (xa + xb)
+          half = ~0.5 * (xb - xa)
+          j = 0
+          while j < 16
+            g = mid + half * gl_x[j]
+            vm2 = ~0.0
+            if m == 4
+              vm2 = pi - ~3.0 * g
+            elsif m == 5
+              vm2 = Special.regular_tetrahedron_volume(g)
+            else
+              vm2 = Special.schlafli_cheb_eval(prev_c, prev_lo, prev_hi, g)
+            total += half * gl_w[j] * vm2 * Special.schlafli_dalpha_dgamma(g)
+            j += 1
+          p += 1
+        return coef * total
+      vals = []
+      k = 0
+      while k < nc
+        xk = Math.cos(pi * (k + ~0.5) / nc)
+        ak = ~0.5 * (a_lo + a_hi) + ~0.5 * (a_hi - a_lo) * xk
+        ca = Math.cos(ak)
+        cg = ca / (~1.0 - ~2.0 * ca)
+        cg = ~1.0 if cg > ~1.0
+        gk = Math.acos(cg)
+        panels = 2
+        step = (g_hi - gk) / (panels + ~0.0)
+        total = ~0.0
+        p = 0
+        while p < panels
+          xa = gk + p * step
+          xb = xa + step
+          mid = ~0.5 * (xa + xb)
+          half = ~0.5 * (xb - xa)
+          j = 0
+          while j < 16
+            g = mid + half * gl_x[j]
+            vm2 = ~0.0
+            if m == 4
+              vm2 = pi - ~3.0 * g
+            elsif m == 5
+              vm2 = Special.regular_tetrahedron_volume(g)
+            else
+              vm2 = Special.schlafli_cheb_eval(prev_c, prev_lo, prev_hi, g)
+            total += half * gl_w[j] * vm2 * Special.schlafli_dalpha_dgamma(g)
+            j += 1
+          p += 1
+        vals.push(coef * total)
+        k += 1
+      prev_c = Special.schlafli_cheb_fit(vals)
+      prev_lo = a_lo
+      prev_hi = a_hi
+      m += 2
+    ~0.0

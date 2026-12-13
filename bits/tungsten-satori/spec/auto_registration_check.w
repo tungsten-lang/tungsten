@@ -10,6 +10,11 @@ use proof_source
   session.run_source(proof_declarations("bits/tungsten-satori/prelude/quadratic.sat", ["quadratic_form.bound." + suffix]))
   good = ["form", "product", "guarded"].map -> (name) suffix + "_" + name
   session.run_source(proof_declarations("bits/tungsten-satori/spec/auto_registration.sat", good))
+  # Replay with the full prelude. Unrelated division guards used to
+  # exhaust the matching budget before reaching the integer bound.
+  offset = suffix + "_offset"
+  session.run_source(proof_declarations("bits/tungsten-satori/spec/auto_registered_chains.sat", [offset]))
+  good.push(offset)
   if session.failures != 0 || session.auto_rules.size != registered + 1
     raise "registered quadratic rules failed: " + suffix
   good.each -> (name)

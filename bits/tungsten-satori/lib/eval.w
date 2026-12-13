@@ -256,11 +256,6 @@ LITERAL_BOUND = 4294967296
     @defcache[key] = rhs
     rhs
 
-  -> spine_head(t)
-    while t.tag == :app
-      t = t.a
-    t
-
   -> literal_call_head?(h)
     h.op == OP_NONE && !@deep && !@symbolic && h.ty.dom == TY_NAT_SINGLETON && @k.defs.has_key?(h.name)
 

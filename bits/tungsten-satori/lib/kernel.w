@@ -250,39 +250,39 @@
     thm([], eq_tm(t, t), [])
 
   -> trans(th1, th2)
-    e1 = dest_eq(th1.concl)
-    e2 = dest_eq(th2.concl)
-    if e1 == nil || e2 == nil
+    e1 = th1.concl
+    e2 = th2.concl
+    if binop_opcode(e1) != OP_EQ || binop_opcode(e2) != OP_EQ
       raise "trans: not equations"
-    if !tm_eq(e1[1], e2[0])
-      raise "trans: middle terms differ: " + tm_show(e1[1]) + " vs " + tm_show(e2[0])
-    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(e1[0], e2[1]), tags_union(th1.tags, th2.tags))
+    if !tm_eq(e1.b, e2.a.b)
+      raise "trans: middle terms differ: " + tm_show(e1.b) + " vs " + tm_show(e2.a.b)
+    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(e1.a.b, e2.b), tags_union(th1.tags, th2.tags))
 
   -> sym(th)
-    e = dest_eq(th.concl)
-    if e == nil
+    e = th.concl
+    if binop_opcode(e) != OP_EQ
       raise "sym: not an equation"
-    thm(th.hyps, eq_tm(e[1], e[0]), th.tags)
+    thm(th.hyps, eq_tm(e.b, e.a.b), th.tags)
 
   -> mk_comb(th1, th2)
-    e1 = dest_eq(th1.concl)
-    e2 = dest_eq(th2.concl)
-    if e1 == nil || e2 == nil
+    e1 = th1.concl
+    e2 = th2.concl
+    if binop_opcode(e1) != OP_EQ || binop_opcode(e2) != OP_EQ
       raise "mk_comb: not equations"
-    l = mk_app(e1[0], e2[0])
-    r = mk_app(e1[1], e2[1])
+    l = mk_app(e1.a.b, e2.a.b)
+    r = mk_app(e1.b, e2.b)
     thm(hyps_union(th1.hyps, th2.hyps), eq_tm(l, r), tags_union(th1.tags, th2.tags))
 
   -> abs_rule(v, th)
     if v.tag != :var
       raise "abs: binder must be a variable"
-    e = dest_eq(th.concl)
-    if e == nil
+    e = th.concl
+    if binop_opcode(e) != OP_EQ
       raise "abs: not an equation"
     th.hyps.each -> (h)
       if tm_free_in?(v, h)
         raise "abs: variable " + v.name + " is free in a hypothesis"
-    thm(th.hyps, eq_tm(mk_lam(v, e[0]), mk_lam(v, e[1])), th.tags)
+    thm(th.hyps, eq_tm(mk_lam(v, e.a.b), mk_lam(v, e.b)), th.tags)
 
   -> beta(t)
     if t.tag != :app || t.a.tag != :lam
@@ -300,12 +300,12 @@
     thm([], eq_tm(t, f), [])
 
   -> eq_mp(th1, th2)
-    e = dest_eq(th1.concl)
-    if e == nil || !ty_eq(type_of(e[0]), ty_bool)
+    e = th1.concl
+    if binop_opcode(e) != OP_EQ || !ty_eq(type_of(e.a.b), ty_bool)
       raise "eq_mp: not a propositional equation"
-    if !tm_eq(e[0], th2.concl)
-      raise "eq_mp: mismatch: " + tm_show(e[0]) + " vs " + tm_show(th2.concl)
-    thm(hyps_union(th1.hyps, th2.hyps), e[1], tags_union(th1.tags, th2.tags))
+    if !tm_eq(e.a.b, th2.concl)
+      raise "eq_mp: mismatch: " + tm_show(e.a.b) + " vs " + tm_show(th2.concl)
+    thm(hyps_union(th1.hyps, th2.hyps), e.b, tags_union(th1.tags, th2.tags))
 
   -> deduct_antisym(th1, th2)
     h = hyps_union(hyps_remove(th1.hyps, th2.concl), hyps_remove(th2.hyps, th1.concl))
@@ -341,12 +341,12 @@
     thm(hyps_remove(th.hyps, p), bin("⇒", p, th.concl), th.tags)
 
   -> mp(th1, th2)
-    pq = dest_binop_op(th1.concl, OP_IMP)
-    if pq == nil
+    pq = th1.concl
+    if binop_opcode(pq) != OP_IMP
       raise "mp: not an implication: " + tm_show(th1.concl)
-    if !tm_eq(pq[0], th2.concl)
-      raise "mp: antecedent mismatch: " + tm_show(pq[0]) + " vs " + tm_show(th2.concl)
-    thm(hyps_union(th1.hyps, th2.hyps), pq[1], tags_union(th1.tags, th2.tags))
+    if !tm_eq(pq.a.b, th2.concl)
+      raise "mp: antecedent mismatch: " + tm_show(pq.a.b) + " vs " + tm_show(th2.concl)
+    thm(hyps_union(th1.hyps, th2.hyps), pq.b, tags_union(th1.tags, th2.tags))
 
   -> gen(v, th)
     if v.tag != :var
@@ -398,16 +398,16 @@
     thm(hyps_union(th1.hyps, th2.hyps), bin("∧", th1.concl, th2.concl), tags_union(th1.tags, th2.tags))
 
   -> conj1(th)
-    pq = dest_binop_op(th.concl, OP_AND)
-    if pq == nil
+    pq = th.concl
+    if binop_opcode(pq) != OP_AND
       raise "conj1: not a conjunction"
-    thm(th.hyps, pq[0], th.tags)
+    thm(th.hyps, pq.a.b, th.tags)
 
   -> conj2(th)
-    pq = dest_binop_op(th.concl, OP_AND)
-    if pq == nil
+    pq = th.concl
+    if binop_opcode(pq) != OP_AND
       raise "conj2: not a conjunction"
-    thm(th.hyps, pq[1], th.tags)
+    thm(th.hyps, pq.b, th.tags)
 
   -> disj1(th, q)
     need_bool(q, "disj1")
@@ -418,12 +418,12 @@
     thm(th.hyps, bin("∨", p, th.concl), th.tags)
 
   -> disj_cases(th, th1, th2)
-    pq = dest_binop_op(th.concl, OP_OR)
-    if pq == nil
+    pq = th.concl
+    if binop_opcode(pq) != OP_OR
       raise "disj_cases: not a disjunction"
     if !tm_eq(th1.concl, th2.concl)
       raise "disj_cases: branch conclusions differ"
-    h = hyps_union(th.hyps, hyps_union(hyps_remove(th1.hyps, pq[0]), hyps_remove(th2.hyps, pq[1])))
+    h = hyps_union(th.hyps, hyps_union(hyps_remove(th1.hyps, pq.a.b), hyps_remove(th2.hyps, pq.b)))
     thm(h, th1.concl, tags_union(th.tags, tags_union(th1.tags, th2.tags)))
 
   # th: Γ ⊢ ⊥  ->  Γ - {p} ⊢ ¬p

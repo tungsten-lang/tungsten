@@ -726,16 +726,32 @@ LAM_TM_MASK = 8191
     return mk_lam_raw(t.name, t.ty, b)
   t
 
-# Replace bound index `depth` by the (locally closed) term u.
+# Repeated specialization of the same quantified statement replays
+# entire subtrees. Cache only the outer substitution, never its proof.
+# Both operands must be identical, even on a structural hash collision.
+INSTANCE_SLOTS = Array.new(4096)
+
 -> tm_instantiate(t, u, depth)
+  if depth != 0 || (t.bits >> 16) == 0 || t.tag == :bnd
+    return tm_instantiate_at(t, u, depth)
+  slot = (t.h * 37 + u.h) & 4095
+  entry = INSTANCE_SLOTS[slot]
+  if entry != nil && entry[0] == t && entry[1] == u
+    return entry[2]
+  result = tm_instantiate_at(t, u, 0)
+  INSTANCE_SLOTS[slot] = [t, u, result]
+  result
+
+# Replace bound index `depth` by the (locally closed) term u.
+-> tm_instantiate_at(t, u, depth)
   if (t.bits >> 16) <= depth
     return t
   tag = t.tag
   if tag == :app
     ta = t.a
     tb = t.b
-    a = tm_instantiate(ta, u, depth)
-    b = tm_instantiate(tb, u, depth)
+    a = tm_instantiate_at(ta, u, depth)
+    b = tm_instantiate_at(tb, u, depth)
     if a.h == ta.h && b.h == tb.h && a == ta && b == tb
       return t
     return mk_app_raw(a, b)
@@ -745,7 +761,7 @@ LAM_TM_MASK = 8191
     return t
   if tag == :lam
     tb = t.b
-    b = tm_instantiate(tb, u, depth + 1)
+    b = tm_instantiate_at(tb, u, depth + 1)
     if b.h == tb.h && b == tb
       return t
     return mk_lam_raw(t.name, t.ty, b)
@@ -983,10 +999,14 @@ LAM_TM_MASK = 8191
     cur = cur.a
   [cur, args]
 
--> head_const?(t, name)
+# Head-only queries need neither the operand list nor its enclosing pair.
+-> spine_head(t)
   while t.tag == :app
     t = t.a
-  t.tag == :const && t.name == name
+  t
+
+-> head_const?(t, name)
+  is_const?(spine_head(t), name)
 
 -> is_const?(t, name)
   t.tag == :const && t.name == name
@@ -1001,13 +1021,17 @@ LAM_TM_MASK = 8191
         return [ta.b, t.b]
   nil
 
+# A saturated constant application is ((op lhs) rhs). Once matched, the
+# operands are t.a.b and t.b. OP_NONE is a valid user-defined constant,
+# so use nil for a non-constant head or the wrong number of operands.
+-> binop_opcode(t)
+  if t.tag == :app && t.a.tag == :app && t.a.a.tag == :const
+    return t.a.a.op
+  nil
+
 -> dest_binop_op(t, op)
-  if t.tag == :app
-    ta = t.a
-    if ta.tag == :app
-      taa = ta.a
-      if taa.tag == :const && ((taa.bits >> 2) & 31) == op
-        return [ta.b, t.b]
+  if op != nil && binop_opcode(t) == op
+    return [t.a.b, t.b]
   nil
 
 -> dest_unop(t, name)

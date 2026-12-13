@@ -53,16 +53,14 @@ use core/blas
     i += 1
   true
 
-# Extracts [rel_str, lhs, rhs] for <, ≤, = without intermediate arrays.
+-> cmp_rel?(t)
+  op = binop_opcode(t)
+  op == OP_LT || op == OP_LE || op == OP_EQ
+
+# Extracts [rel_str, lhs, rhs] for callers that need all three.
 -> dest_cmp_rel(t)
-  if t.tag == :app && t.a.tag == :app && t.a.a.tag == :const
-    op = t.a.a.op
-    if op == OP_LT
-      return ["<", t.a.b, t.b]
-    if op == OP_LE
-      return ["≤", t.a.b, t.b]
-    if op == OP_EQ
-      return ["=", t.a.b, t.b]
+  if cmp_rel?(t)
+    return [t.a.a.name, t.a.b, t.b]
   nil
 
 # One declaration can reach the same comparison problem from several tactics

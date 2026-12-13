@@ -1310,7 +1310,7 @@ SATORI_GOAL_ELAB = {}
 
   # Return the common substitution and whether different witnesses matched.
   -> premise_bindings(mt, prem, facts, needed, partial)
-    head = strip_app(prem)[0]
+    head = spine_head(prem)
     if head.tag == :var && mt.tm.has_key?(head.vkey)
       head = mt.tm[head.vkey]
     if head.tag != :const && head.tag != :var
@@ -1320,7 +1320,7 @@ SATORI_GOAL_ELAB = {}
       return [nil, false]
     agreed = nil
     facts.each -> (fact)
-      hyp_head = strip_app(fact)[0]
+      hyp_head = spine_head(fact)
       if hyp_head.tag != head.tag || hyp_head.name != head.name
         next
       trial = partial ? match_application_folded(mt, prem, fact) : match_application(mt, prem, fact)
@@ -1892,7 +1892,7 @@ SATORI_GOAL_ELAB = {}
     if ((th.concl.search_ops | target.search_ops) & TERM_SQUARE_PRODUCT) == 0
       return nil
     left_head = strip_app(th.concl)[0]
-    right_head = strip_app(target)[0]
+    right_head = spine_head(target)
     if [:const, :var].include?(left_head.tag) && [:const, :var].include?(right_head.tag) && !tm_eq(left_head, right_head)
       return nil
     a = application_square_normalization(th.concl)
@@ -5360,7 +5360,7 @@ SATORI_GOAL_ELAB = {}
       if body == nil
         return nil
       return funext_proof(left, right, v, body)
-    if left.tag == :app && right.tag == :app && tm_eq(strip_app(left)[0], strip_app(right)[0])
+    if left.tag == :app && right.tag == :app && tm_eq(spine_head(left), spine_head(right))
       head_eq = ring_congruence(left.a, right.a, fuel)
       if head_eq != nil
         arg = ring_congruence(left.b, right.b, fuel)
@@ -5733,14 +5733,10 @@ SATORI_GOAL_ELAB = {}
     nil
 
   -> numeric_type?(ty)
-    ty.tag == :c && ["nat", "int", "rat", "real"].include?(ty.name)
+    ty.tag == :c && (ty.name == "nat" || ty.name == "int" || ty.name == "rat" || ty.name == "real")
 
   -> comparison?(p)
-    ["<", "≤", "="].each -> (r)
-      d = dest_binop(p, r)
-      if d != nil && numeric_type?(type_of(d[0]))
-        return true
-    false
+    cmp_rel?(p) && numeric_type?(type_of(p.a.b))
 
   -> arith_prove(goal, extra)
     c = goal.concl
@@ -5842,27 +5838,27 @@ SATORI_GOAL_ELAB = {}
   -> numeric_disequality?(term)
     if term.tag != :app || term.a.op != OP_NOT
       return false
-    sides = @k.dest_eq(term.b)
-    sides != nil && numeric_type?(type_of(sides[0]))
+    binop_opcode(term.b) == OP_EQ && numeric_type?(type_of(term.b.a.b))
 
   -> arith_prove_order(goal, extra)
     c = goal.concl
     # omega: split nonlinearities (ℕ sub, ℤ abs, ite/min/max), prioritizing goal.concl before hypotheses, at most 5 deep
     if @omega_mode && @split_sub.size < 5
-      s = nat_sub_in(c)
-      ab = s == nil ? int_abs_in(c) : nil
-      it = (s == nil && ab == nil) ? omega_ite_in(c) : nil
-      if s == nil && ab == nil && it == nil
-        s = find_nat_sub(goal, extra)
-        ab = s == nil ? find_int_abs(goal, extra) : nil
-        it = (s == nil && ab == nil) ? find_omega_ite(goal, extra) : nil
+      s = omega_split_in(c, OP_SUB)
+      ab = s == nil ? omega_split_in(c, OP_ABS) : nil
+      it = (s == nil && ab == nil) ? omega_split_in(c, OP_ITE) : nil
+      if s == nil && ab == nil && it == nil && (goal.hyps.size > 0 || extra.size > 0)
+        facts = prioritized_omega_facts(goal, extra)
+        s = omega_fact_split(facts, OP_SUB)
+        ab = s == nil ? omega_fact_split(facts, OP_ABS) : nil
+        it = (s == nil && ab == nil) ? omega_fact_split(facts, OP_ITE) : nil
       if s != nil
         d = dest_binop(s, "-")
         tot = @session.lemma_at("le_total", ty_nat)
         sac = @session.lemma_at("sub_add_cancel", ty_nat)
         sez = @session.lemma_at("sub_eq_zero", ty_nat)
         if tot != nil && sac != nil && sez != nil
-          @split_sub.push(tm_key(s))
+          @split_sub.push(s)
           disj = @k.spec(d[0], @k.spec(d[1], tot))
           pq = dest_binop(disj.concl, "∨")
           f1 = @k.mp(@k.spec(d[1], @k.spec(d[0], sac)), @k.assume(pq[0]))
@@ -5881,7 +5877,7 @@ SATORI_GOAL_ELAB = {}
         aog = @session.lemma_at("abs_of_neg", ty_int)
         nle = @session.lemma_at("not_le", ty_int)
         if aon != nil && aog != nil && nle != nil
-          @split_sub.push(tm_key(ab))
+          @split_sub.push(ab)
           le_tm = mk_apps(@k.mk_const("≤", ty_funs([ty_int, ty_int], ty_bool)), [mk_lit(0, ty_int), x])
           nle_tm = @k.neg_tm(le_tm)
           f1 = @k.mp(@k.spec(x, aon), @k.assume(le_tm))
@@ -5897,7 +5893,7 @@ SATORI_GOAL_ELAB = {}
         ip = @session.theorem("if_pos")
         ineg = @session.theorem("if_neg")
         if ip != nil && ineg != nil
-          @split_sub.push(tm_key(it[0]))
+          @split_sub.push(it[0])
           cond_tm = it[1]
           ncond_tm = @k.neg_tm(cond_tm)
           ty_i = type_of(it[0])
@@ -5916,16 +5912,18 @@ SATORI_GOAL_ELAB = {}
           return @k.disj_cases(@k.excluded_middle(cond_tm), t1, t2)
     arith_prove_with_divmod(goal, extra)
 
-  -> prioritize_goal_terms(goal, extra)
+  # The conclusion has already been searched. Rank the remaining facts
+  # once for all three passes, retaining their original tie-breaking order.
+  -> prioritized_omega_facts(goal, extra)
     gvars = {}
     tm_frees(goal.concl).each -> (v)
       gvars[var_key(v)] = true
     if gvars.size == 0
-      ts = [goal.concl]
+      ts = []
       goal.hyps.each -> (h) ts.push(h[1])
       extra.each -> (t) ts.push(t.concl)
       return ts
-    rel = [goal.concl]
+    rel = []
     other = []
     hi = goal.hyps.size - 1
     while hi >= 0
@@ -5945,84 +5943,71 @@ SATORI_GOAL_ELAB = {}
       ei -= 1
     rel + other
 
-  -> find_int_abs(goal, extra)
-    ts = prioritize_goal_terms(goal, extra)
-    found = nil
-    ts.each -> (t)
-      if found == nil
-        found = int_abs_in(t)
-    found
+  -> omega_fact_split(facts, kind)
+    facts.each -> (t)
+      found = omega_split_in(t, kind)
+      if found != nil
+        return found
+    nil
 
-  -> int_abs_in(t)
+  # At most five active splits. Compare the terms themselves so a repeated
+  # subexpression needs neither serialization nor a unique interned address.
+  -> already_split?(t)
+    i = 0
+    while i < @split_sub.size
+      if tm_eq(@split_sub[i], t)
+        return true
+      i += 1
+    false
+
+  # Inspect a whole application before its arguments, left to right. The
+  # partial applications along the spine are not separate split candidates.
+  -> omega_split_in(t, kind)
     if t.tag != :app
       return nil
-    if t.a.tag == :const && t.a.op == OP_ABS && ty_eq(type_of(t), ty_int) && !@split_sub.include?(tm_key(t))
-      return t
-    r = int_abs_in(t.a)
-    r != nil ? r : int_abs_in(t.b)
+    f = t.a
+    if f.tag != :app
+      if kind == OP_ABS && f.tag == :const && f.op == OP_ABS && ty_eq(type_of(t), ty_int) && !already_split?(t)
+        return t
+      return omega_split_in(t.b, kind)
+    h = f.a
+    if h.tag != :app
+      if h.tag == :const
+        if kind == OP_SUB && h.op == OP_SUB && ty_eq(type_of(t), ty_nat) && !already_split?(t)
+          return t
+        if kind == OP_ITE && (h.name == "min" || h.name == "max") && @k.defs.has_key?(h.name) && numeric_type?(type_of(t)) && !already_split?(t)
+          split = omega_minmax_split(t, h)
+          if split != nil
+            return split
+      left = omega_split_in(f.b, kind)
+      return left != nil ? left : omega_split_in(t.b, kind)
+    if kind == OP_ITE && h.a.tag == :const && h.a.op == OP_ITE && numeric_type?(type_of(t)) && !already_split?(t)
+      return [t, h.b, f.b, t.b, nil]
+    strip_app(t)[1].each -> (arg)
+      found = omega_split_in(arg, kind)
+      if found != nil
+        return found
+    nil
 
-  -> find_omega_ite(goal, extra)
-    ts = prioritize_goal_terms(goal, extra)
-    found = nil
-    ts.each -> (t)
-      if found == nil
-        found = omega_ite_in(t)
-    found
-
-  -> omega_ite_in(t)
-    if t.tag != :app
-      return nil
-    sp = strip_app(t)
-    h = sp[0]
-    ty = type_of(t)
-    if h.tag == :const && numeric_type?(ty) && !@split_sub.include?(tm_key(t))
-      if h.name == "ite" && sp[1].size == 3
-        return [t, sp[1][0], sp[1][1], sp[1][2], nil]
-      if (h.name == "min" || h.name == "max") && sp[1].size == 2 && @k.defs.has_key?(h.name)
-        conv = nil
-        u0 = Simp.new(@d, [make_rule(@d, @k.defs[h.name], h.name)]).rewrite_top(h, 0)
-        if u0 != nil
-          u1 = @d.ap_thm(u0, sp[1][0])
-          r1 = dest_binop(u1.concl, "=")[1]
-          if r1.tag == :app && r1.a.tag == :lam
-            u1 = @k.trans(u1, @k.beta(r1))
-          u2 = @d.ap_thm(u1, sp[1][1])
-          r2 = dest_binop(u2.concl, "=")[1]
-          if r2.tag == :app && r2.a.tag == :lam
-            conv = @k.trans(u2, @k.beta(r2))
-        if conv == nil
-          conv = @d.compute_conv(t)
-        rhs = dest_binop(conv.concl, "=")[1]
-        rsp = strip_app(rhs)
-        if rsp[0].tag == :const && rsp[0].name == "ite" && rsp[1].size == 3
-          return [t, rsp[1][0], rsp[1][1], rsp[1][2], conv]
-    r = nil
-    sp[1].each -> (a)
-      if r == nil
-        r = omega_ite_in(a)
-    r
-
-  # the first ℕ subtraction a - b in the goal, hypotheses or extra facts that is not already being split
-  -> find_nat_sub(goal, extra)
-    ts = prioritize_goal_terms(goal, extra)
-    found = nil
-    ts.each -> (t)
-      if found == nil
-        found = nat_sub_in(t)
-    found
-
-  -> nat_sub_in(t)
-    if t.tag != :app
-      return nil
-    sp = strip_app(t)
-    h = sp[0]
-    if h.tag == :const && h.name == "-" && sp[1].size == 2 && ty_eq(type_of(t), ty_nat) && !@split_sub.include?(tm_key(t))
-      return t
-    r = nil
-    sp[1].each -> (a)
-      if r == nil
-        r = nat_sub_in(a)
-    r
+  -> omega_minmax_split(t, h)
+    conv = nil
+    u0 = Simp.new(@d, [make_rule(@d, @k.defs[h.name], h.name)]).rewrite_top(h, 0)
+    if u0 != nil
+      u1 = @d.ap_thm(u0, t.a.b)
+      r1 = u1.concl.b
+      if r1.tag == :app && r1.a.tag == :lam
+        u1 = @k.trans(u1, @k.beta(r1))
+      u2 = @d.ap_thm(u1, t.b)
+      r2 = u2.concl.b
+      if r2.tag == :app && r2.a.tag == :lam
+        conv = @k.trans(u2, @k.beta(r2))
+    if conv == nil
+      conv = @d.compute_conv(t)
+    rhs = conv.concl.b
+    rsp = strip_app(rhs)
+    if rsp[0].tag == :const && rsp[0].op == OP_ITE && rsp[1].size == 3
+      return [t, rsp[1][0], rsp[1][1], rsp[1][2], conv]
+    nil
 
   # Check an explicit guard before invoking linear arithmetic. Use the
   # core solver directly so proving the guard cannot collect the same
@@ -6858,11 +6843,7 @@ SATORI_GOAL_ELAB = {}
     out
 
   -> first_side(th)
-    ["<", "≤", "="].each -> (r)
-      d = dest_binop(th.concl, r)
-      if d != nil
-        return d[0]
-    nil
+    cmp_rel?(th.concl) ? th.concl.a.b : nil
 
   # Turns hypothesis theorems into comparison theorems (a < b, a ≤ b, a = b).
   -> normalize_comparisons(th, out, include_ne = false)
@@ -6870,8 +6851,7 @@ SATORI_GOAL_ELAB = {}
     if comparison?(p) || (include_ne && numeric_disequality?(p))
       out.push(th)
       return
-    pq = dest_binop(p, "∧")
-    if pq != nil
+    if binop_opcode(p) == OP_AND
       normalize_comparisons(@k.conj1(th), out, include_ne)
       normalize_comparisons(@k.conj2(th), out, include_ne)
       return
@@ -6960,24 +6940,23 @@ SATORI_GOAL_ELAB = {}
   -> collect_nat_atoms(p, seen, out, l)
     case p.tag
     when :app
-      sp = strip_app(p)
-      h = sp[0]
-      if h.tag == :const && ["+", "*", "<", "≤", "="].include?(h.name)
-        sp[1].each -> (a)
-          collect_nat_atoms(a, seen, out, l)
-        # a product of naturals is a natural too: 0 ≤ x * y (linarith sees it as one monomial)
-        if h.name == "*" && ty_eq(type_of(p), ty_nat) && sp[1][0].tag != :lit && sp[1][1].tag != :lit
+      op = binop_opcode(p)
+      if op == OP_ADD || op == OP_MUL || op == OP_LT || op == OP_LE || op == OP_EQ
+        collect_nat_atoms(p.a.b, seen, out, l)
+        collect_nat_atoms(p.b, seen, out, l)
+        # A product of naturals is a natural too. Linarith sees one monomial.
+        if op == OP_MUL && ty_eq(type_of(p), ty_nat) && p.a.b.tag != :lit && p.b.tag != :lit
           add_nat_atom(p, seen, out, l)
         return
-      if h.tag == :const && h.name == "^"
-        collect_nat_atoms(sp[1][0], seen, out, l)
+      if op == OP_POW
+        collect_nat_atoms(p.a.b, seen, out, l)
         # (x + y + c)^n expands into monomials x^j and x*y: each is a natural, so ≥ 0
-        if ty_eq(type_of(p), ty_nat) && sp[1][1].tag == :lit && sp[1][1].val >= 2 && sp[1][0].tag == :app
+        if ty_eq(type_of(p), ty_nat) && p.b.tag == :lit && p.b.val >= 2 && p.a.b.tag == :app
           atoms = []
-          nat_base_atoms(sp[1][0], atoms)
+          nat_base_atoms(p.a.b, atoms)
           pw = @k.mk_const("^", ty_funs([ty_nat, ty_nat], ty_nat))
           ml = @k.mk_const("*", ty_funs([ty_nat, ty_nat], ty_nat))
-          top = sp[1][1].val
+          top = p.b.val
           if top > 8
             top = 8
           ai = 0
@@ -7003,13 +6982,11 @@ SATORI_GOAL_ELAB = {}
 
   # the non-arithmetic ℕ subterms (variables, applications) of a sum or product
   -> nat_base_atoms(t, acc)
-    if t.tag == :app
-      sp = strip_app(t)
-      h = sp[0]
-      if h.tag == :const && (h.name == "+" || h.name == "*")
-        sp[1].each -> (a)
-          nat_base_atoms(a, acc)
-        return 0
+    op = binop_opcode(t)
+    if op == OP_ADD || op == OP_MUL
+      nat_base_atoms(t.a.b, acc)
+      nat_base_atoms(t.b, acc)
+      return 0
     if t.tag == :lit
       return 0
     if ty_eq(type_of(t), ty_nat)
@@ -7052,7 +7029,7 @@ SATORI_GOAL_ELAB = {}
       fail("sat: the CNF did not evaluate to a literal list")
     lrat = sat_solve_lrat(@session, clauses)
     th = @k.sat_unsat(f, lrat)
-    unsat_c = strip_app(c)[0]
+    unsat_c = spine_head(c)
     back = @d.ap_term(unsat_c, ev)
     close(g, @k.eq_mp(@k.sym(back), th))
 
@@ -7113,7 +7090,7 @@ SATORI_GOAL_ELAB = {}
       return known
     if depth <= 0 || !ty_eq(type_of(left), type_of(right))
       return nil
-    if left.tag == :app && right.tag == :app && tm_eq(strip_app(left)[0], strip_app(right)[0])
+    if left.tag == :app && right.tag == :app && tm_eq(spine_head(left), spine_head(right))
       head = auto_argument_equal(left.a, right.a, facts, depth - 1, budget)
       if head != nil
         arg = auto_argument_equal(left.b, right.b, facts, depth - 1, budget)
@@ -7266,11 +7243,11 @@ SATORI_GOAL_ELAB = {}
     while i < terms.size && budget[1] > 0 && budget[2] > 0
       left = terms[i]
       if left.tag == :app && numeric_type?(type_of(left))
-        head = strip_app(left)[0]
+        head = spine_head(left)
         j = i + 1
         while j < terms.size && budget[1] > 0 && budget[2] > 0
           right = terms[j]
-          if right.tag == :app && ty_eq(type_of(left), type_of(right)) && tm_eq(head, strip_app(right)[0])
+          if right.tag == :app && ty_eq(type_of(left), type_of(right)) && tm_eq(head, spine_head(right))
             budget[1] -= 1
             eq = auto_argument_equal(left, right, facts, 16, budget)
             if eq != nil && auto_add_fact(facts, eq)
@@ -7391,9 +7368,9 @@ SATORI_GOAL_ELAB = {}
             auto_collect_terms(conclusion, patterns)
         patterns.each -> (pattern)
           if pattern.tag == :app && numeric_type?(type_of(pattern))
-            head = strip_app(pattern)[0]
+            head = spine_head(pattern)
             terms.each -> (term)
-              target_head = strip_app(term)[0]
+              target_head = spine_head(term)
               if term.tag == :app && (!left_only || ty_eq(type_of(pattern), type_of(term))) && (head.tag == :var || (target_head.tag == :const && head.name == target_head.name)) && out.size < 8 && budget > 0
                 budget -= 1
                 mt = Matcher.new(pvars, tvs)
@@ -7407,9 +7384,9 @@ SATORI_GOAL_ELAB = {}
                     endpoints = dest_cmp_rel(conclusion)
                     [endpoints[1], endpoints[2]].each -> (other)
                       if other.tag == :app && vars.any?(-> (v) !mt.tm.has_key?(v.vkey) && tm_free_in?(v, other))
-                        other_head = strip_app(other)[0]
+                        other_head = spine_head(other)
                         terms.each -> (candidate)
-                          candidate_head = strip_app(candidate)[0]
+                          candidate_head = spine_head(candidate)
                           if candidate.tag == :app && candidate_head.tag == :const && other_head.tag == :const && candidate_head.name == other_head.name && joined_out.size < 8 && join_budget > 0
                             join_budget -= 1
                             joined = mt.clone
@@ -7425,6 +7402,8 @@ SATORI_GOAL_ELAB = {}
               goal.hyps.each -> (hyp)
                 if out.size < 8 && budget > 0
                   budget -= 1
+                  if distinct_proposition_heads?(guard, hyp[1])
+                    next
                   mt = Matcher.new(pvars, tvs)
                   if mt.m(guard, hyp[1], 0) && vars.all?(-> (v) mt.tm.has_key?(v.vkey))
                     auto_add_fact(out, @k.inst(@k.inst_type(th, mt.ty), mt.pairs))
@@ -8344,7 +8323,7 @@ SATORI_GOAL_ELAB = {}
   # Index a small set of loaded arithmetic/analysis rules by the relation and
   # outer operand constructors. Bound variables are wildcard operand heads.
   -> auto_operand_head(t)
-    head = strip_app(t)[0]
+    head = spine_head(t)
     if head.tag == :const
       return "c:" + head.name
     if head.tag == :lit
@@ -8365,8 +8344,7 @@ SATORI_GOAL_ELAB = {}
       square = dest_binop(t, "^")
       if square != nil && square[1].tag == :lit && square[1].val == 2 && ["nat", "int", "rat", "real"].include?(type_of(square[0]).name) && !out.include?("c:*")
         out.push("c:*")
-      spine = strip_app(t)
-      head = spine[0]
+      head = spine_head(t)
       if steps == 8 || head.tag != :const || @k.defs[head.name] == nil
         break
       rule = make_rule(@d, @k.defs[head.name], head.name)
@@ -8374,7 +8352,7 @@ SATORI_GOAL_ELAB = {}
       if conv == nil
         break
       rhs = dest_binop(conv.concl, "=")[1]
-      t = @d.beta_norm_term(mk_apps(rhs, spine[1]))
+      t = @d.beta_norm_term(mk_apps(rhs, strip_app(t)[1]))
       steps += 1
     out
 
@@ -8384,26 +8362,23 @@ SATORI_GOAL_ELAB = {}
       if quant != nil && quant.tag == :lam
         t = quant.b
       else
-        implication = dest_binop(t, "⇒")
-        if implication == nil
+        if binop_opcode(t) != OP_IMP
           break
-        t = implication[1]
+        t = t.b
     t
 
-  -> auto_rule_spine(t)
-    spine = strip_app(auto_rule_conclusion(t))
-    if spine[0].tag != :const || !["=", "≤", "<"].include?(spine[0].name) || spine[1].size != 2
-      return nil
-    spine
+  -> auto_rule_comparison(t)
+    conclusion = auto_rule_conclusion(t)
+    cmp_rel?(conclusion) ? conclusion : nil
 
   -> auto_rule_shape(t)
-    spine = auto_rule_spine(t)
-    if spine == nil
+    c = auto_rule_comparison(t)
+    if c == nil
       return nil
-    [spine[0].name, auto_operand_head(spine[1][0]), auto_operand_head(spine[1][1]), ty_show(type_of(spine[1][0]))]
+    [c.a.a.name, auto_operand_head(c.a.b), auto_operand_head(c.b), ty_show(type_of(c.a.b))]
 
   -> auto_logic_key(conclusion)
-    head = strip_app(conclusion)[0]
+    head = spine_head(conclusion)
     head.tag == :const ? "logic|" + head.name : "*"
 
   # Prefer reflexivity or a matching pair of operand constructors for a
@@ -8420,7 +8395,7 @@ SATORI_GOAL_ELAB = {}
         count += 1
         term = binder.b
         binder = dest_unop(term, "∃")
-      head = strip_app(term)[0]
+      head = spine_head(term)
       if count > 0 && head.tag == :const
         key = "exists|" + count.to_s + "|" + head.name
         pair = dest_binop(term, "∧")
@@ -8444,11 +8419,11 @@ SATORI_GOAL_ELAB = {}
         return key + (body.idx == 0 ? "id" : "const")
       if body.mx == 0
         return key + "const"
-      op = strip_app(body)[0]
+      op = spine_head(body)
       if op.tag == :const
         return key + "op:" + op.name
     elsif first.tag == :app && type_of(first).fun?
-      op = strip_app(first)[0]
+      op = spine_head(first)
       if op.tag == :const
         return "lambda|" + head.name + "|op:" + op.name
     if term.a.tag != :app
@@ -8459,8 +8434,8 @@ SATORI_GOAL_ELAB = {}
       return "refl|" + head.name
     if a.tag != :app || b.tag != :app
       return nil
-    left = strip_app(a)[0]
-    right = strip_app(b)[0]
+    left = spine_head(a)
+    right = spine_head(b)
     if left.tag != :const || right.tag != :const
       return nil
     "relation|" + head.name + "|" + left.name + "|" + right.name
@@ -8496,38 +8471,66 @@ SATORI_GOAL_ELAB = {}
         0
     index
 
-  -> auto_registered_hints(goal, side = nil)
+  -> registered_index
     index = @session.auto_rule_index
     if index == nil
       index = build_registered_index
       @session.auto_rule_index = index
-    keys = side == nil ? ["*"] : []
-    shape = auto_rule_shape(goal.concl)
-    if shape != nil
-      spine = auto_rule_spine(goal.concl)
-      lefts = side == :right ? ["?lhs"] : auto_operand_heads(spine[1][0]) + ["*"]
-      rights = side == :left ? ["?rhs"] : auto_operand_heads(spine[1][1]) + ["*"]
-      [shape[3], "*"].each -> (ty)
+    index
+
+  -> add_registered_bucket(index, key, out, limit)
+    bucket = index[key]
+    if bucket != nil
+      bucket.each -> (entry)
+        if out.size >= limit
+          return
+        # Shadowing a name does not transfer its old registration.
+        if @session.theorems[entry[0]] == entry[1]
+          auto_add_fact(out, entry[2])
+
+  -> auto_registered_hints(goal)
+    index = registered_index
+    keys = ["*"]
+    conclusion = auto_rule_conclusion(goal.concl)
+    if cmp_rel?(conclusion)
+      lefts = auto_operand_heads(conclusion.a.b) + ["*"]
+      rights = auto_operand_heads(conclusion.b) + ["*"]
+      [ty_show(type_of(conclusion.a.b)), "*"].each -> (ty)
         lefts.each -> (left)
           rights.each -> (right)
-            key = "math|" + [shape[0], left, right, ty].join("|")
-            if !keys.include?(key)
-              keys.push(key)
+            keys.push("math|" + [conclusion.a.a.name, left, right, ty].join("|"))
     else
-      conclusion = auto_rule_conclusion(goal.concl)
       specific = auto_relation_operand_key(conclusion)
       if specific != nil
         keys = [specific] + keys
       keys.push(auto_logic_key(conclusion))
     out = []
-    keys.each -> (key)
-      bucket = index[key]
-      if bucket != nil
-        bucket.each -> (entry)
-          # Shadowing a name does not transfer its old registration.
-          if @session.theorems[entry[0]] == entry[1]
-            auto_add_fact(out, entry[2])
+    keys.each -> (key) add_registered_bucket(index, key, out, 128)
     out
+
+  # A one-sided lookup depends only on the operand heads and type. Probe
+  # each bucket once in search order, without constructing synthetic goals.
+  -> registered_endpoint_rules(terms)
+    index = registered_index
+    candidates = []
+    visited = {}
+    terms.each -> (term)
+      if term.tag != :app || !numeric_type?(type_of(term))
+        next
+      heads = auto_operand_heads(term) + ["*"]
+      types = [ty_show(type_of(term)), "*"]
+      ["=", "≤", "<"].each -> (relation)
+        [:left, :right].each -> (side)
+          types.each -> (ty)
+            heads.each -> (head)
+              pair = side == :left ? head + "|?rhs" : "?lhs|" + head
+              key = "math|" + relation + "|" + pair + "|" + ty
+              if !visited.has_key?(key)
+                visited[key] = true
+                add_registered_bucket(index, key, candidates, 32)
+                if candidates.size == 32
+                  return candidates
+    candidates
 
   # Compare open terms before specializing any theorem. The same binders and
   # guards must surround the requested conjunct on both sides.
@@ -8613,6 +8616,23 @@ SATORI_GOAL_ELAB = {}
         0
     nil
 
+  # The direct pass requires every guard to be a known fact. Reject
+  # impossible rules before spending the shared matching budget. The
+  # recursive pass can prove new guards, so it must retain those rules.
+  -> registered_guards_possible?(rule, context)
+    t = rule.concl
+    while true
+      quant = dest_unop_op(t, OP_ALL)
+      if quant != nil && quant.tag == :lam
+        t = quant.b
+      elsif binop_opcode(t) == OP_IMP
+        guard = t.a.b
+        if context.all?(-> (fact) distinct_proposition_heads?(guard, fact.concl))
+          return false
+        t = t.b
+      else
+        return true
+
   # Registered bounds can be intermediate facts rather than the entire goal.
   # Select by existing endpoints; matching still retains every rule guard.
   -> auto_registered_arithmetic(goal, hints, budget, seen = [], known_only = false)
@@ -8621,24 +8641,17 @@ SATORI_GOAL_ELAB = {}
     terms = []
     auto_collect_terms(goal.concl, terms)
     goal.hyps.each -> (h) auto_collect_terms(h[1], terms)
-    candidates = []
-    terms.each -> (term)
-      if term.tag == :app && numeric_type?(type_of(term)) && candidates.size < 32
-        ["=", "≤", "<"].each -> (relation)
-          rel = @k.mk_const(relation, ty_funs([type_of(term), type_of(term)], ty_bool))
-          probe = goal.with_concl(mk_apps(rel, [term, term]))
-          [:left, :right].each -> (side)
-            auto_registered_hints(probe, side).each -> (rule)
-              if candidates.size < 32
-                auto_add_fact(candidates, rule)
+    candidates = registered_endpoint_rules(terms)
     if candidates.size == 0
       return nil
     budget[0] -= 1
+    supplied = hints.empty?() ? hints : hints + auto_hint_instances(goal, hints, terms, false, true)
+    context = (goal.hyps.map -> (h) @k.assume(h[1])) + supplied
+    if known_only
+      candidates = candidates.select -> (rule) registered_guards_possible?(rule, context)
     instances = auto_hint_instances(goal, candidates, terms, false, true)
     if instances.size == 0
       return nil
-    supplied = hints + auto_hint_instances(goal, hints, terms, false, true)
-    context = (goal.hyps.map -> (h) @k.assume(h[1])) + supplied
     if known_only
       bounds = []
       instances.each -> (instance)
@@ -8661,9 +8674,8 @@ SATORI_GOAL_ELAB = {}
     # goal. Only then spend premise-search fuel on its quantified guards.
     # The provisional assumption must be discharged by the proved bound.
     instances.each -> (instance)
-      spine = auto_rule_spine(instance.concl)
-      if spine != nil && budget[0] > 0
-        conclusion = mk_apps(spine[0], spine[1])
+      conclusion = auto_rule_comparison(instance.concl)
+      if conclusion != nil && budget[0] > 0
         # The index looks under binders. Only a specialized comparison can
         # serve as a provisional arithmetic fact in this goal.
         if !tm_closed_bound?(conclusion)
@@ -8843,7 +8855,7 @@ SATORI_GOAL_ELAB = {}
             if pattern != nil && oriented
               # Generic defaults share a lookup bucket, but instantiate_to
               # still checks the full types and every premise before use.
-              operand = auto_rule_spine(rule.concl)[1][0]
+              operand = auto_rule_conclusion(rule.concl).a.b
               if ty_vars(type_of(operand)).size > 0
                 pattern[3] = "*"
               key = pattern.join("|")
@@ -8862,9 +8874,9 @@ SATORI_GOAL_ELAB = {}
       @session.auto_default_index = index
     out = []
     keys = []
-    spine = auto_rule_spine(goal.concl)
-    lefts = auto_operand_heads(spine[1][0]) + ["*"]
-    rights = left_only ? ["?rhs"] : auto_operand_heads(spine[1][1]) + ["*"]
+    relation = auto_rule_conclusion(goal.concl)
+    lefts = auto_operand_heads(relation.a.b) + ["*"]
+    rights = left_only ? ["?rhs"] : auto_operand_heads(relation.b) + ["*"]
     [shape[3], "*"].each -> (ty)
       lefts.each -> (left)
         rights.each -> (right)
@@ -9048,7 +9060,7 @@ SATORI_GOAL_ELAB = {}
       cur = dest_binop(th.concl, "=")[1]
       if !auto_small_term?(cur, [128])
         return nil
-      if is_const?(strip_app(cur)[0], "sum_below")
+      if is_const?(spine_head(cur), "sum_below")
         limits[2] -= 1
         return th
       steps += 1
@@ -9683,7 +9695,7 @@ SATORI_GOAL_ELAB = {}
 
   -> auto_fold_call(t, list_ty)
     names = ["list.foldl", "list.foldr"]
-    if names.include?(strip_app(t)[0].name)
+    if names.include?(spine_head(t).name)
       return @k.refl(t)
     cur = t
     result = nil
@@ -9702,7 +9714,7 @@ SATORI_GOAL_ELAB = {}
       cur = dest_binop(result.concl, "=")[1]
       if !auto_small_term?(cur, [256])
         return nil
-      if names.include?(strip_app(cur)[0].name)
+      if names.include?(spine_head(cur).name)
         return result
       steps += 1
     if result == nil
@@ -10101,9 +10113,9 @@ SATORI_GOAL_ELAB = {}
     if shape == nil
       return []
     out = []
-    spine = auto_rule_spine(goal.concl)
-    lefts = auto_operand_heads(spine[1][0])
-    rights = auto_operand_heads(spine[1][1])
+    relation = auto_rule_conclusion(goal.concl)
+    lefts = auto_operand_heads(relation.a.b)
+    rights = auto_operand_heads(relation.b)
     goal.hyps.each -> (h)
       if dest_unop(h[1], "∀") != nil || dest_binop(h[1], "⇒") != nil
         pattern = auto_rule_shape(h[1])
@@ -10114,7 +10126,7 @@ SATORI_GOAL_ELAB = {}
   # Open just a predicate whose defining body is a universal statement.
   # The term and its arguments keep their spelling inside the guards.
   -> quantified_predicate_conv(term)
-    head = strip_app(term)[0]
+    head = spine_head(term)
     if head.tag != :const || head.op != OP_NONE
       return nil
     definition = @k.defs[head.name]
@@ -10178,35 +10190,25 @@ SATORI_GOAL_ELAB = {}
       return 0
     if t.tag == :app && t.a.tag == :const && t.a.op == OP_NEG
       return auto_quadratic_degree(t.b, budget, atoms)
-    spine = strip_app(t)
-    if spine[0].tag != :const || spine[1].size != 2
-      if atoms != nil && !atoms.any?(-> (old) tm_eq(old, t))
-        atoms.push(t)
-      return 1
-    name = spine[0].name
-    args = spine[1]
-    if name == "^"
-      # The arithmetic checker treats a variable exponent as one atom too.
-      # Constant high powers stay excluded: their expansion can be enormous.
-      if args[1].tag != :lit
-        if atoms != nil && !atoms.any?(-> (old) tm_eq(old, t))
-          atoms.push(t)
-        return 1
-      if args[1].val < 0 || args[1].val > 2
+    op = binop_opcode(t)
+    # A variable exponent is an opaque atom. Exclude high constant powers
+    # before normalization, as their expansion can be enormous.
+    if op == OP_POW && t.b.tag == :lit
+      if t.b.val < 0 || t.b.val > 2
         return -1
-      degree = auto_quadratic_degree(args[0], budget, atoms)
-      return degree < 0 ? -1 : degree * args[1].val
-    if name == "/" && args[1].tag == :lit
-      return auto_quadratic_degree(args[0], budget, atoms)
-    if !["+", "-", "*"].include?(name)
+      degree = auto_quadratic_degree(t.a.b, budget, atoms)
+      return degree < 0 ? -1 : degree * t.b.val
+    if op == OP_DIV && t.b.tag == :lit
+      return auto_quadratic_degree(t.a.b, budget, atoms)
+    if op != OP_ADD && op != OP_SUB && op != OP_MUL
       if atoms != nil && !atoms.any?(-> (old) tm_eq(old, t))
         atoms.push(t)
       return 1
-    left = auto_quadratic_degree(args[0], budget, atoms)
-    right = auto_quadratic_degree(args[1], budget, atoms)
+    left = auto_quadratic_degree(t.a.b, budget, atoms)
+    right = auto_quadratic_degree(t.b, budget, atoms)
     if left < 0 || right < 0
       return -1
-    name == "*" ? left + right : (left > right ? left : right)
+    op == OP_MUL ? left + right : (left > right ? left : right)
 
   # Keep the connected arithmetic component of the goal. Quantified hints
   # may also specialize at incidental terms such as partially applied powers.
@@ -10922,7 +10924,9 @@ SATORI_GOAL_ELAB = {}
   # Use omega's checked case split, with the same shared auto budget.
   -> auto_natural_arithmetic(goal, budget)
     cmp = dest_cmp_rel(goal.concl)
-    if cmp == nil || !ty_eq(type_of(cmp[1]), ty_nat) || budget[0] <= 0 || find_nat_sub(goal, []) == nil
+    if cmp == nil || !ty_eq(type_of(cmp[1]), ty_nat) || budget[0] <= 0
+      return nil
+    if omega_split_in(goal.concl, OP_SUB) == nil && !goal.hyps.any?(-> (h) omega_split_in(h[1], OP_SUB) != nil)
       return nil
     ["le_total.nat", "sub_add_cancel.nat", "sub_eq_zero.nat"].each -> (name)
       if auto_loaded_rule(name) == nil
@@ -11958,7 +11962,7 @@ SATORI_GOAL_ELAB = {}
         proof = interval_quotient_proof(target, facts)
         if proof != nil
           return proof
-      if ty == "nat" && nat_sub_in(body) != nil && facts.size <= 8
+      if ty == "nat" && omega_split_in(body, OP_SUB) != nil && facts.size <= 8
         # Shifting or rounding a natural endpoint can introduce truncated
         # subtraction. Let omega prove the side of each split it needs.
         if ["le_total.nat", "sub_add_cancel.nat", "sub_eq_zero.nat"].all?(-> (name) auto_loaded_rule(name) != nil)

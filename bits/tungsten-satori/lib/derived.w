@@ -106,7 +106,7 @@
       if f == nil && x == nil
         if t.a.tag == :lam
           th = @k.beta(t)
-          r2 = dest_binop(th.concl, "=")[1]
+          r2 = th.concl.b
           nxt = beta_norm_opt(r2)
           if nxt == nil
             return th
@@ -115,10 +115,10 @@
       fth = f == nil ? @k.refl(t.a) : f
       xth = x == nil ? @k.refl(t.b) : x
       th = @k.mk_comb(fth, xth)
-      r = dest_binop(th.concl, "=")[1]
+      r = th.concl.b
       if r.tag == :app && r.a.tag == :lam
         th2 = @k.trans(th, @k.beta(r))
-        r2 = dest_binop(th2.concl, "=")[1]
+        r2 = th2.concl.b
         nxt = beta_norm_opt(r2)
         if nxt == nil
           return th2
@@ -477,21 +477,18 @@
       pvars[v.vkey] = true
   conds = []
   c = t.concl
-  while true
-    pq = dest_binop(c, "⇒")
-    if pq == nil
-      break
-    conds.push(pq[0])
-    c = pq[1]
-  e = dest_binop(c, "=")
-  is_eq = e != nil
-  if e == nil
+  while binop_opcode(c) == OP_IMP
+    conds.push(c.a.b)
+    c = c.b
+  is_eq = binop_opcode(c) == OP_EQ
+  if is_eq
+    lhs = c.a.b
+    rhs = c.b
+  else
     u = dest_unop(c, "¬")
-    if u != nil
-      e = [u, k.false_tm]
-    else
-      e = [c, k.truth_tm]
-  RewriteRule.new(t, e[0], e[1], conds, pvars, tvs, name, rule_head_const_name(e[0]), is_eq, rewrite_head)
+    lhs = u == nil ? c : u
+    rhs = u == nil ? k.truth_tm : k.false_tm
+  RewriteRule.new(t, lhs, rhs, conds, pvars, tvs, name, rule_head_const_name(lhs), is_eq, rewrite_head)
 
 
 # λx. f x  ~>  f   (when x does not occur in f)

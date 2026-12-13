@@ -30,6 +30,35 @@ raise unless consistent_winner(batch([1.0], [2.0]), batch([1.0], [2.0])) == "ins
   raise unless times[:cinder_wins] == 1
 end
 
+[false, true].each do |retry_needed|
+  calls = []
+  fields = matched_release_ir("fixture", "benchmarks/fixture.w") do |backend, dir|
+    raise unless Dir.empty?(dir)
+    calls << backend
+    File.binwrite(File.join(dir, "fixture.ll"), retry_needed && calls.size == 1 ? "cold" : "warm")
+  end
+  raise unless calls == (retry_needed ? BACKENDS * 2 : BACKENDS)
+  raise unless fields[:ir_sha256] == Digest::SHA256.hexdigest("warm")
+  if retry_needed
+    raise unless fields[:initial_ir_mismatch].values == %w[cold warm].map { |s| Digest::SHA256.hexdigest(s) }
+  else
+    raise if fields.key?(:initial_ir_mismatch)
+  end
+end
+
+[:mismatch, :missing, :empty].each do |problem|
+  begin
+    matched_release_ir("fixture", "fixture.w") do |backend, dir|
+      next if problem == :missing
+
+      File.binwrite(File.join(dir, "fixture.ll"), problem == :empty ? "" : backend)
+    end
+    raise "accepted #{problem} IR"
+  rescue SystemExit => e
+    raise if e.success?
+  end
+end
+
 input = { source: "benchmarks/example.w", args: ["abc"], iterations: "20", source_sha256: "123" }
 record = input.transform_keys(&:to_s).merge("result" => "42")
 raise unless reference_result([record], "example", input) == "42"

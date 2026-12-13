@@ -1063,6 +1063,15 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   tmp_c_objs = []
   c_inc_raw = env("TUNGSTEN_C_INCLUDES")
   lto_mods = [src]
+  # Evaluate only whole, self-contained programs using our runtime.
+  if cinder_blen(src) <= 262144 && pt[0] == "arm64" && cfg.opt_level >= 3 && !cfg.debug && cfg.lto_enabled?() && cfg.pass_enabled?("ipa-sccp")
+    rt_override = env("TUNGSTEN_RUNTIME_ARCHIVE")
+    if (rt_override == nil || rt_override == "") && (c_inc_raw == nil || c_inc_raw == "") && explicit_rt_objs == "" && env("TUNGSTEN_DYNAMIC_EXPORTS") != "1" && env("CINDER_LEGACY_C_RT") != "1" && file?(root + "/core/runtime/program_slice.w")
+      folded = ll_fold_closed_program(src, pt[1] == "macos")
+      if folded != nil
+        src = folded
+        eff_src = src
+        lto_mods[0] = src
   if c_inc_raw != nil && c_inc_raw != ""
     needs_pre = cinder_detect_ll_link_needs(src)
     c_parts = c_inc_raw.split(":")

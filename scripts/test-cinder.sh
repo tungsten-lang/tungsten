@@ -16,7 +16,7 @@ for backend in --cinder --clang; do
 done
 
 # Exercise runtime fast paths with the real Tungsten ABI in release builds.
-for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd; do
+for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd closed_integer; do
   for backend in cinder clang; do
     bin/tungsten --release "--$backend" -o "$work/$fixture-$backend" "$fixtures/$fixture.w"
     "$work/$fixture-$backend" > "$work/$fixture-$backend.txt"

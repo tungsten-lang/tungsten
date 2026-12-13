@@ -68,8 +68,13 @@ samples before drawing conclusions from a small difference.
 ### Repeating the runtime comparison
 
 To compare execution across both starting orders, build each release
-binary once with shard reuse disabled and run two batches on those same
-binaries. Use a previous report with known-good outputs as a reference.
+binary with shard reuse disabled and run two batches on the same binaries.
+Use a previous report with known-good outputs as a reference.
+
+Before timing, the runner compares SHA-256 hashes of the actual LLVM IR
+from both builds. If they differ, it rebuilds both programs once, records
+the original hashes in `initial_ir_mismatch` and stops if the inputs
+still differ. The `ir_sha256` field identifies the shared input.
 
 ```bash
 ruby bits/tungsten-cinder/bench/compare.rb --all --run-only --reference extended.json > repeated.json
@@ -106,6 +111,21 @@ reuse or `CINDER_PROFILE=1` to see hits.
 2. **Direct AOT `.ll` -> Native `.o` & Executable Compiler (Zero `clang` / `llvm` / `as`)**
    - Streams Tungsten's emitted `.ll` IR directly into native **Mach-O 64-bit** (`CPU_TYPE_ARM64`) or **ELF64** (`EM_X86_64` & `EM_AARCH64`) relocatable object files, complete with thread-local storage (`__thread_vars`/`__thread_bss` on macOS, `.tbss` `TPOFF32` on Linux), GOT/PLT/page relocations, `i128` & `<2 x i64>` lowering, and ARM64 inline/module assembly encoding.
    - Links directly against Tungsten's prebuilt runtime archive via the OS linker (`ld` on macOS, `ld.lld` / `ld` on Linux) — capable of self-hosting the full 575,000-line `compiler/tungsten.w` compiler on both macOS ARM64 and Linux `x86_64`.
+
+### Evaluating small integer programs
+
+At `-O3` with LTO on ARM64, Cinder can evaluate the entry point of a
+self-contained Tungsten program during compilation. It follows branches,
+reads PHI inputs simultaneously and evaluates private integer functions,
+including calls through a private memo table. It executes the tag checks
+and overflow branches in the generated IR.
+
+The pass requires a complete trace ending with an ordinary zero exit.
+It retains preflight and writes the proven decimal output to stdout.
+No operation on this path can enqueue a task. Unknown calls, external
+state, unsupported operations and exhausted budgets leave the original
+program intact. Extra link inputs and custom runtimes disable this pass.
+Use `-fno-ipa-sccp` to disable interprocedural constant propagation.
 
 ### Direct linking and unused symbols
 

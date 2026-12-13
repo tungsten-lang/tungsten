@@ -862,6 +862,79 @@ describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining
     expect(got_u).to eq(exp_u)
 
 describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, whole-program inlining & slab fusion)" ->
+  it "evaluates integer branches and simultaneous loop PHIs with a finite work budget" ->
+    ir = <<~LLVM
+      ; Tungsten compiled module (WIRE pipeline)
+      declare void @w_preflight()
+      declare i64 @w_slab_freeze_safe()
+      declare i64 @w_puts(i64)
+      declare void @w_scheduler_run()
+      define i32 @main() {
+      entry:
+        call void @w_preflight()
+        %f = call i64 @w_slab_freeze_safe()
+        br label %loop
+      loop:
+        %a = phi i64 [ u0xfffa000000000003, %entry ], [ %b, %loop ]
+        %b = phi i64 [ u0xfffafffffffffffe, %entry ], [ %a, %loop ]
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %next = add i64 %i, 1
+        %done = icmp eq i64 %next, 4
+        br i1 %done, label %exit, label %loop
+      exit:
+        call i64 @w_puts(i64 %a)
+        call i64 @w_puts(i64 %b)
+        call void @w_scheduler_run()
+        ret i32 0
+      }
+    LLVM
+    [true, false].each ->(mac)
+      folded = ll_fold_closed_program(ir, mac)
+      expect(folded.index("call void @w_preflight()") != nil).to eq(true)
+      expect(folded.index("call void @w_scheduler_run()")).to eq(nil)
+      expect(folded.index("c\"-2\"") < folded.index("c\"3\"")).to eq(true)
+      expect(ll_fold_closed_program(ir.gsub("%next, 4", "%next, 0"), mac)).to eq(nil)
+      expect(ll_fold_closed_program(ir.gsub("u0xfffa000000000003", "0"), mac)).to eq(nil)
+      expect(ll_fold_closed_program(ir.gsub("ret i32 0", "ret i32 1"), mac)).to eq(nil)
+      expect(ll_fold_closed_program(ir.gsub("@w_scheduler_run", "@other"), mac)).to eq(nil)
+
+  it "folds private memoized calls only while their executed paths are pure" ->
+    ir = <<~LLVM
+      ; Tungsten compiled module (WIRE pipeline)
+      declare void @w_preflight()
+      declare i64 @w_slab_freeze_safe()
+      declare i64 @w_puts(i64)
+      declare void @w_scheduler_run()
+      declare ptr @w_memo_init(ptr)
+      declare i64 @__w_memo_call1_i64(ptr, ptr, i64)
+      @calc.memo = internal global ptr null
+      define i32 @main() {
+      entry:
+        call void @w_preflight()
+        %m = call ptr @w_memo_init(ptr null)
+        store ptr %m, ptr @calc.memo
+        %f = call i64 @w_slab_freeze_safe()
+        %t = load ptr, ptr @calc.memo
+        %a = call i64 @__w_memo_call1_i64(ptr %t, ptr @calc, i64 9)
+        call i64 @w_puts(i64 %a)
+        call void @w_scheduler_run()
+        ret i32 0
+      }
+      define internal i64 @calc(i64 %x) {
+      entry:
+        %r = mul i64 %x, 5
+        %tag = or i64 %r, u0xfffa000000000000
+        ret i64 %tag
+      }
+    LLVM
+    expect(ll_fold_closed_program(ir, true).index("c\"45\"") != nil).to eq(true)
+    effect = ir.gsub("ret i64 %tag", "call i64 @w_puts(i64 %tag)\n  ret i64 %tag")
+    expect(ll_fold_closed_program(effect, true)).to eq(nil)
+    expect(ll_fold_closed_program(ir.gsub("load ptr", "load volatile ptr"), true)).to eq(nil)
+    expect(ll_fold_closed_program(ir.gsub("internal global", "global"), true)).to eq(nil)
+    expect(ll_fold_closed_program(ir.gsub("@calc.memo", "@other"), true)).to eq(nil)
+    expect(ll_fold_closed_program(ir.gsub("internal i64", "i64"), true)).to eq(nil)
+
   it "ignores linker probes in strings and comments but keeps real references" ->
     markers = "@w_jit_load_object( @w_blas_ @w_cred_ @w_gpu_ @w_gc_enable( @w_tensor_ @w_fast_size("
     literal = "@slab = private constant \[" + (markers.size() * 2 + 4).to_s() + " x i8] c\"" + markers + "\\22 ; " + markers + "\""

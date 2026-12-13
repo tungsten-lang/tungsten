@@ -95,6 +95,30 @@ def consistent_winner(first, second)
   "mixed"
 end
 
+# A cold front-end cache can change the set of definitions emitted into a
+# module. Only retry on input mismatch, before either executable is timed.
+def matched_release_ir(name, source)
+  first = nil
+  2.times do
+    hashes = BACKENDS.to_h do |backend|
+      Dir.mktmpdir("cinder-ir-") do |dir|
+        yield backend, dir
+        path = File.join(dir, "#{File.basename(source, ".w")}.ll")
+        abort "#{name}: #{backend} emitted no IR" unless File.size?(path)
+        [backend, Digest::SHA256.file(path).hexdigest]
+      end
+    end
+    if hashes.values.uniq.one?
+      result = { ir_sha256: hashes.values.first }
+      result[:initial_ir_mismatch] = first if first
+      return result
+    end
+    abort "#{name}: mismatched release IR after retry #{hashes}" if first
+    first = hashes
+    warn "#{name}: different release IR, rebuilding both backends before timing"
+  end
+end
+
 def reference_result(programs, name, input)
   matches = programs.select do |row|
     row["source"] == input[:source] && row["iterations"] == input[:iterations] && row["args"] == input[:args]
@@ -184,12 +208,14 @@ Dir.mktmpdir("cinder-compare-") do |dir|
       end
       ms
     end
-    build = lambda do |backend, shard_cache|
+    build = lambda do |backend, shard_cache, ir_dir = nil|
       timed("bin/tungsten", "--release", "--#{backend}", "-o", binaries.fetch(backend), source,
-            env: { "TUNGSTEN_SHARD_CACHE" => shard_cache }).first
+            env: { "TUNGSTEN_SHARD_CACHE" => shard_cache, "TUNGSTEN_LL_DIR" => ir_dir }).first
     end
     if run_only
-      BACKENDS.each { |backend| build.call(backend, "0") }
+      record.merge!(matched_release_ir(name, source) do |backend, ir_dir|
+        build.call(backend, "0", ir_dir)
+      end)
       runners[name] = run
     else
       %i[no_reuse warm].each do |phase|

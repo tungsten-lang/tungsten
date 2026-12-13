@@ -1,0 +1,21 @@
+-- Motzkin's inequality and its homogeneous form.
++ motzkin (x y : ℝ) : 3*x^2*y^2 ≤ x^4*y^2 + x^2*y^4 + 1 := by auto
++ motzkin_homogeneous (x y z : ℝ) :
+    3*x^2*y^2*z^2 ≤ x^4*y^2 + x^2*y^4 + z^6 := by nlinarith
+
+-- A certificate that can also be checked one step at a time.
++ motzkin_identity (x y : ℝ) :
+    (1 + x^2) * (x^4*y^2 + x^2*y^4 + 1 - 3*x^2*y^2) =
+    (1 - x^2*y^2)^2 + (x*(y^2 - 1))^2 + (x*y*(x^2 - 1))^2 := by ring
+
++ motzkin_explicit (x y : ℝ) : 3*x^2*y^2 ≤ x^4*y^2 + x^2*y^4 + 1 := by
+  have bound : 0 ≤ (1 + x^2) * (x^4*y^2 + x^2*y^4 + 1 - 3*x^2*y^2) := by
+    rw [motzkin_identity x y]
+    have a : 0 ≤ (1 - x^2*y^2)^2 := by nlinarith
+    have b : 0 ≤ (x*(y^2 - 1))^2 := by nlinarith
+    have c : 0 ≤ (x*y*(x^2 - 1))^2 := by nlinarith
+    linarith
+  by_contra h
+  have p : 0 < 1 + x^2 := by nlinarith
+  have q : 0 < 3*x^2*y^2 - (x^4*y^2 + x^2*y^4 + 1) := by linarith
+  linarith [mul_pos.real _ _ p q]

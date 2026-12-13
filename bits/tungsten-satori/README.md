@@ -680,6 +680,19 @@ and `calc` retain their existing proof blocks.
   elimination updates. Reaching a limit or failing reconstruction lets
   the other tactics continue. [Examples](spec/semidefinite.sat) include
   singular forms, rational coefficients and strict margins.
+* `auto` and `nlinarith` also prove [Motzkin’s inequality](examples/motzkin.sat),
+  `3*x^2*y^2 ≤ x^4*y^2 + x^2*y^4 + 1`. Writing `P` for the right side
+  minus the left, the key certificate is
+  `(1+x^2)*P = (1-x^2*y^2)^2 + (x*(y^2-1))^2 + (x*y*(x^2-1))^2`.
+  For its homogeneous form the multiplier is `x^2+z^2`. Satori proves
+  that any counterexample would make this multiplier strictly positive,
+  so the proof also covers `x = z = 0`.
+  After direct search fails, the prover tries up to four sums of two
+  squares for polynomials with three to eight terms, all exponents even
+  and one negative coefficient. These attempts share the semidefinite
+  search limits above. Sign symmetry lets the solver set Gram entries
+  between distinct exponent parities to zero. For both Motzkin forms
+  this determines the remaining entries exactly by linear elimination.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
 * `omega` is `linarith` with case splits on truncated ℕ subtraction `a - b` (`b ≤ a` with `a - b + b = a`, or `a ≤ b`
   with `a - b = 0`), at most 3 deep.

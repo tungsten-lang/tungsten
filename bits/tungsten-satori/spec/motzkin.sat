@@ -1,0 +1,8 @@
+-- Exercise both tactics on normalized forms and non-unit coefficients.
++ difference (x y : ℤ) : 0 ≤ 1 + y^4*x^2 - 3*x^2*y^2 + y^2*x^4 := by nlinarith
++ fractional (x y z : ℚ) : 3*z^2*(y*x)^2/11 ≤ (x^4*y^2 + x^2*y^4 + z^6)/11 := by auto
++ scaled (x y : ℝ) : 12*x^2*y^2 ≤ 16*x^4*y^2 + 4*x^2*y^4 + 1 := by auto
++ margin (x y : ℝ) : 3*x^2*y^2 < x^4*y^2 + x^2*y^4 + 2 := by nlinarith
+
+-- The same search also handles different exponents.
++ degree_eight (x y : ℝ) : 3*x^2*y^2 ≤ x^6*y^2 + y^4 + 1 := by nlinarith

@@ -342,6 +342,112 @@
         return result
     nil
 
+  # Some nonnegative polynomials P admit squares only after multiplying
+  # by a sum of squares. For sparse even forms with one negative term
+  # -b*m^2, try W = u^2 + v^2. Take u from m and v from a pure power
+  # (or 1). Share the original decomposition budgets and never recurse.
+  -> lifted(poly, strict)
+    if poly.size < 3 || poly.size > 8 || (strict && poly[0] == nil)
+      return nil
+    negative_root = nil
+    anchors = u32[0]
+    # Monomial 0 is the constant 1.
+    if poly[0] != nil
+      anchors.push(0)
+    at_one = Q_ZERO
+    poly.each -> (id, q)
+      root = root_of(id)
+      if root == nil
+        return nil
+      at_one = q_add(at_one, q)
+      if q[0] < 0
+        if negative_root != nil || id == 0
+          return nil
+        negative_root = root
+      elsif poly[0] == nil && @ctx.monos[root].size == 2
+        axis = @ctx.intern_mono([@ctx.monos[root][0], 1])
+        anchors.push(axis) if !anchors.include?(axis)
+    if negative_root == nil || at_one[0] < 0 || (strict && at_one[0] == 0)
+      return nil
+    mono = @ctx.monos[negative_root]
+    attempts = 0
+    anchors.each -> (v)
+      i = 0
+      while i < mono.size
+        u = @ctx.intern_mono([mono[i], 1])
+        i += 2
+        if u == v
+          next
+        w = {}
+        w[@ctx.mono_mul(u, u)] = Q_ONE
+        w[@ctx.mono_mul(v, v)] = Q_ONE
+        rows = decompose(poly_mul(poly, w, @ctx), strict)
+        if rows != nil
+          return [rows, u, v, negative_root]
+        attempts += 1
+        if attempts >= 4
+          return nil
+    nil
+
+  -> monomial(id)
+    term = @terms[id]
+    if term == nil && id != 0
+      mono = @ctx.monos[id]
+      i = 0
+      while i < mono.size
+        f = @atoms[mono[i]]
+        if mono[i+1] > 1
+          f = mk_apps(@power, [f, mk_nat(mono[i+1])])
+        term = term == nil ? f : mk_apps(@times, [term, f])
+        i += 2
+      @terms[id] = term
+    term
+
+  # Given a comparison a < b (or a ≤ b) and a matching sign proof
+  # for w, prove the sign of (b-a)*w by ordered-ring multiplication.
+  -> signed_product(fact, sign)
+    c = fact.concl
+    strict = c.a.a.op == OP_LT
+    law = @prover.auto_loaded_rule((strict ? "mul_pos." : "mul_nonneg.") + @ty.name)
+    minus = @k.mk_const("-", ty_funs([@ty, @ty], @ty))
+    delta = mk_apps(minus, [c.b, c.a.b])
+    le = @k.mk_const("≤", ty_funs([@ty, @ty], ty_bool))
+    lt = @k.mk_const("<", ty_funs([@ty, @ty], ty_bool))
+    not_le = @prover.auto_loaded_rule("not_le." + @ty.name)
+    not_lt = @prover.auto_loaded_rule("not_lt." + @ty.name)
+    proof = @prover.prove_diff_sign(fact, delta, @zero, le, lt, not_le, not_lt, strict)
+    @k.mp(@k.mp(@k.spec(sign.concl.b, @k.spec(delta, law)), proof), sign)
+
+  # For P ≥ 0, the contrary assumption P < 0 implies W > 0. Indeed,
+  # if W ≤ 0 and m = u*t, then -W*t^2 ≥ 0. Adding (v*t)^2 gives
+  # -m^2 ≥ 0, contradicting P < 0 together with its positive terms.
+  # For P > 0 we require a strict margin in W*P, so W ≥ 0 suffices.
+  -> lifted_fact(poly, plan, opposite)
+    u = plan[1]
+    v = plan[2]
+    m = plan[3]
+    su = @k.spec(monomial(u), @rule)
+    other = v == 0 ? @prover.model_integer(@ty, 1) : @k.spec(monomial(v), @rule).concl.b
+    w = mk_apps(@plus, [su.concl.b, other])
+    target = mk_apps(opposite.concl.a.a, [@zero, w])
+    flipped = []
+    @prover.normalize_comparisons(@k.assume(@k.neg_tm(target)), flipped)
+    if v == 0
+      bot = @k.farkas([flipped[0], su], [Q_ONE, Q_ONE])
+    else
+      t = @ctx.intern_mono(@order.quotient(@ctx.monos[m], @ctx.monos[u]))
+      base = t == 0 ? @prover.model_integer(@ty, 1) : monomial(t)
+      product = signed_product(flipped[0], @k.spec(base, @rule))
+      b = q_neg(poly[@ctx.mono_mul(m, m)])
+      facts = [opposite, product, @k.spec(monomial(@ctx.mono_mul(v, t)), @rule)]
+      weights = [Q_ONE, b, b]
+      poly.each -> (id, q)
+        if q[0] > 0
+          facts.push(@k.spec(monomial(root_of(id)), @rule))
+          weights.push(q)
+      bot = @k.farkas(facts, weights)
+    signed_product(opposite, @prover.classical_by_contra(target, bot))
+
   -> prove(goal, hints)
     c = goal.concl
     if cost(c.a.b, 1) + cost(c.b, 1) > 128 || !@nonlinear
@@ -359,21 +465,32 @@
     if result == nil && count > 0 && count <= 8 && poly.size >= 3
       premises = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
       result = reduce(poly, strict, premises, facts, weights)
+    plan = nil
     if result == nil
-      return nil
+      plan = lifted(poly, strict)
+      if plan == nil
+        return nil
+      # The lift is of the original polynomial. Discard any partial
+      # cancellation of hypotheses from the unsuccessful reduction.
+      result = plan[0]
+      facts.clear
+      weights.clear
     integer = @ty == TY_INT_SINGLETON
-    rule = @prover.nl_square_lemma(@ty, mk_lit(integer ? 0 : Q_ZERO, @ty))
+    @zero = @prover.model_integer(@ty, 0)
+    @rule = @prover.nl_square_lemma(@ty, @zero)
     @prover.normalize_comparisons(@k.assume(@k.neg_tm(c)), facts)
     if facts.size != weights.size + 1
       return nil
     weights.push(Q_ONE)
-    times = @k.mk_const("*", ty_funs([@ty, @ty], @ty))
-    plus = @k.mk_const("+", ty_funs([@ty, @ty], @ty))
-    power = @k.mk_const("^", ty_funs([@ty, ty_nat], @ty))
-    atoms = {}
+    @times = @k.mk_const("*", ty_funs([@ty, @ty], @ty))
+    @plus = @k.mk_const("+", ty_funs([@ty, @ty], @ty))
+    @power = @k.mk_const("^", ty_funs([@ty, ty_nat], @ty))
+    @atoms = {}
     @ctx.atoms.each -> (_hash, bucket)
-      bucket.each -> (pair) atoms[pair[1]] = pair[0]
-    terms = {}
+      bucket.each -> (pair) @atoms[pair[1]] = pair[0]
+    @terms = {}
+    if plan != nil
+      facts[0] = lifted_fact(poly, plan, facts[0])
     result.each -> (entry)
       row = entry[1]
       # Integer square bases require integral coefficients. Account for
@@ -383,22 +500,12 @@
         row.each -> (_id, q) den = zmul(den / int_gcd(den, q[1]), q[1])
       base = nil
       row.each -> (id, coeff)
-        term = terms[id]
-        if term == nil && id != 0
-          mono = @ctx.monos[id]
-          i = 0
-          while i < mono.size
-            f = atoms[mono[i]]
-            if mono[i+1] > 1
-              f = mk_apps(power, [f, mk_nat(mono[i+1])])
-            term = term == nil ? f : mk_apps(times, [term, f])
-            i += 2
-          terms[id] = term
+        term = monomial(id)
         q = den == 1 ? coeff : q_mul(coeff, [den, 1])
         if term == nil || q != Q_ONE
           scalar = mk_lit(integer ? q[0] : q, @ty)
-          term = term == nil ? scalar : mk_apps(times, [scalar, term])
-        base = base == nil ? term : mk_apps(plus, [base, term])
-      facts.push(@k.spec(base, rule))
+          term = term == nil ? scalar : mk_apps(@times, [scalar, term])
+        base = base == nil ? term : mk_apps(@plus, [base, term])
+      facts.push(@k.spec(base, @rule))
       weights.push(q_div(entry[0], [zmul(den, den), 1]))
     @prover.classical_by_contra(c, @k.farkas(facts, weights))

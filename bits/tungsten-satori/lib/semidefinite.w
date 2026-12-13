@@ -170,9 +170,12 @@
     num = 0
     den = 1
     at_one = Q_ZERO
+    even = true
     poly.each -> (id, q)
       if labels[id] == nil
         return false
+      if even && @certificate.root_of(id) == nil
+        even = false
       at_one = q_add(at_one, q)
       num = int_gcd(num, q[0])
       den = zmul(den / int_gcd(den, q[1]), q[1])
@@ -193,7 +196,7 @@
       @target[i] /= @scale
       i += 1
     @boundary = at_one[0] == 0
-    equations()
+    equations(labels, even)
 
   # Each sparse equation is a linear polynomial in upper-triangle
   # entries, with -1 denoting its constant. Store pivot = expression.
@@ -203,11 +206,20 @@
     @rules.push([pos, poly_scale(row, q_div(Q_NEG_ONE, coeff))])
     @fixed[pos] = true
 
-  -> equations()
+  -> equations(labels, even)
     size = @basis.size
     @rules = []
     @fixed = {}
-    @groups.each_with_index -> (slots, k)
+    labels.each -> (id, k)
+      slots = @groups[k]
+      # For an even polynomial, averaging over independent sign flips
+      # preserves positive semidefiniteness and the polynomial. Products
+      # with an odd exponent vanish entry by entry in that average.
+      if even && slots.size > 1 && @certificate.root_of(id) == nil
+        slots.each -> (slot)
+          @rules.push([slot, {}])
+          @fixed[slot] = true
+        next
       row = {}
       if @right[k][0] != 0
         row[-1] = q_neg(@right[k])

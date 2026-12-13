@@ -1,0 +1,7 @@
+-- Equality at (1,1) and at x = z = 0.
++ strict (x y : ℝ) : 3*x^2*y^2 < x^4*y^2 + x^2*y^4 + 1 := by auto
++ zero_factor (x y z : ℤ) : 2*x^2*y^2*z^2 < x^4*y^2 + x^2*y^4 + z^6 := by nlinarith
+
+-- The all-ones test passes. The first fails at (1/2,1), the second at (1/2,1/2,1/2).
++ near (x y : ℚ) : 12*x^2*y^2 + x^2*y^2/1000000000 ≤ 16*x^4*y^2 + 4*x^2*y^4 + 1 := by nlinarith
++ wrong_power (x y z : ℝ) : 3*x^2*y^2*z^2 ≤ x^4*y^2 + x^2*y^4 + z^8 := by auto

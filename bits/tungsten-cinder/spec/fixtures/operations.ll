@@ -1113,6 +1113,38 @@ exit:
   ret i64 %result
 }
 
+define i64 @repeat_header(ptr %p, i64 %n, i64 %seed, ptr %startp) {
+entry:
+  br label %outer
+outer:
+  %r = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %sum = phi i64 [ %seed, %entry ], [ %state, %latch ]
+  %more = icmp slt i64 %r, %n
+  br i1 %more, label %inner, label %exit
+inner:
+  %state = phi i64 [ %sum, %outer ], [ %updated, %body ]
+  %i = phi i64 [ 0, %outer ], [ %inc, %body ]
+  %go = icmp ult i64 %i, 19
+  br i1 %go, label %body, label %latch
+body:
+  %slots = load ptr, ptr %p, align 8, !tbaa !31416
+  %start = load i32, ptr %startp, align 4, !tbaa !31416
+  %offset = sext i32 %start to i64
+  %index = add i64 %i, %offset
+  %addr = getelementptr i64, ptr %slots, i64 %index
+  %v = load i64, ptr %addr, align 1
+  %shifted = add i64 %v, %r
+  %updated = xor i64 %state, %shifted
+  %inc = add i64 %i, 1
+  br label %inner
+latch:
+  %next = add i64 %r, 1
+  br label %outer
+exit:
+  %result = xor i64 %sum, %r
+  ret i64 %result
+}
+
 define i64 @repeat_sum(ptr %p, i64 %n, i64 %seed, i64 %offset) {
 entry:
   br label %outer
@@ -1418,6 +1450,63 @@ define i64 @magnitude64(i64 %x) {
 entry:
   %m = call i64 @llvm.abs.i64(i64 %x, i1 false)
   ret i64 %m
+}
+
+; A length may change via the header itself or a call with no array argument.
+declare i64 @w_array_zeros(i64, i64)
+declare void @change_header()
+define i32 @update_size(i64 %n) {
+entry:
+  %arr = call i64 @w_array_zeros(i64 64, i64 10)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %base = and i64 %arr, 140737488355312
+  %p = inttoptr i64 %base to ptr
+  %szp = getelementptr i8, ptr %p, i64 4
+  %sz = load i32, ptr %szp, align 4
+  %v = add i32 %sz, 1
+  store i32 %v, ptr %szp, align 4
+  %next = add i64 %i, 1
+  %again = icmp ult i64 %next, %n
+  br i1 %again, label %loop, label %end
+end:
+  ret i32 %sz
+}
+
+define i32 @observe_update(i64 %n) {
+entry:
+  %arr = call i64 @w_array_zeros(i64 64, i64 10)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %base = and i64 %arr, 140737488355312
+  %p = inttoptr i64 %base to ptr
+  %szp = getelementptr i8, ptr %p, i64 4
+  %sz = load i32, ptr %szp, align 4
+  call void @change_header()
+  %next = add i64 %i, 1
+  %again = icmp ult i64 %next, %n
+  br i1 %again, label %loop, label %end
+end:
+  ret i32 %sz
+}
+
+define i64 @read_if_entered(ptr %p, i64 %n) {
+entry:
+  br label %header
+header:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %sum = phi i64 [ 0, %entry ], [ %more, %body ]
+  %go = icmp ult i64 %i, %n
+  br i1 %go, label %body, label %done
+body:
+  %value = load i64, ptr %p
+  %more = add i64 %sum, %value
+  %next = add i64 %i, 1
+  br label %header
+done:
+  ret i64 %sum
 }
 
 !31414 = !{!"tungsten_tbaa_root"}

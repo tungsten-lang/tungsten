@@ -48,6 +48,7 @@ extern uint64_t exact_step(int64_t);
 extern uint64_t recompute(uint64_t);
 extern uint64_t sum_countdowns(uint64_t);
 extern uint64_t repeat_xor(const uint64_t *, int64_t, uint64_t, int64_t);
+extern uint64_t repeat_header(const uint64_t **, int64_t, uint64_t, const int32_t *);
 extern uint64_t repeat_sum(const uint64_t *, int64_t, uint64_t, int64_t);
 extern uint64_t series(uint32_t *, uint64_t, int64_t);
 extern uint64_t sum_steps(uint64_t, uint64_t, uint64_t);
@@ -372,7 +373,27 @@ static void check_fp_cycles(void) {
     }
 }
 
+extern uint32_t update_size(uint64_t);
+extern uint32_t observe_update(uint64_t);
+extern uint64_t read_if_entered(const uint64_t *, uint64_t);
+
+static _Alignas(16) uint32_t header[8];
+
+uint64_t w_array_zeros(uint64_t width, uint64_t n) {
+    assert(width == 64);
+    header[1] = (uint32_t)n;
+    return (uintptr_t)header;
+}
+
+void change_header(void) {
+    header[1]++;
+}
+
 int main(void) {
+    assert(update_size(5) == 14 && header[1] == 15);
+    assert(observe_update(5) == 14 && header[1] == 15);
+    const uint64_t value = 7;
+    assert(read_if_entered(NULL, 0) == 0 && read_if_entered(&value, 5) == 35);
     check_fp_cycles();
     /* The read can be inside the fill, outside, or through a shifted alias. */
     for (int shift = -1; shift <= 1; ++shift) {
@@ -533,6 +554,9 @@ int main(void) {
     }
     assert(sum_countdowns(31) == expected_count);
 
+    assert(repeat_header(NULL, 0, 41, NULL) == 41);
+    const uint64_t *slots = samples + 1;
+    const int32_t first = -1;
     assert(repeat_xor(NULL, -1, 41, 0) == 41 && repeat_sum(NULL, 0, 41, 0) == 41);
     for (uint64_t n = 28; n <= 71; ++n) {
         uint64_t sum = 41, bits = 41;
@@ -543,6 +567,7 @@ int main(void) {
             }
         }
         assert(repeat_xor(samples + 1, n, 41, -1) == (bits ^ n));
+        assert(repeat_header(&slots, n, 41, &first) == (bits ^ n));
         assert(repeat_sum(samples + 1, n, 41, -1) == (sum ^ n));
     }
 

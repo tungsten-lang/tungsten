@@ -407,7 +407,10 @@ use ./a64
     else
       return false if !match_reduction?()
     return false if take(@inc.dst, @inc_refs) == nil || @matched != @defs.size()
-    @repeats = @header ? nil : repeated_bound(pred_count)
+    # A tagged slots pointer and start index are read after the entry
+    # guard. The reduction has no stores, and repeated_bound checks both
+    # field addresses against the outer PHIs before combining scans.
+    @repeats = store == nil ? repeated_bound(pred_count) : nil
     true
 
   # A deterministic scalar recurrence x' = F(x) can skip whole periods

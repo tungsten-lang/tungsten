@@ -2435,9 +2435,19 @@ describe "Cinder ARM64 array loops" ->
     cfg = CinderOptConfig.new(3)
     expect(cfg.bind_target("arm64", false)).to eq(true)
     prefix_bit = 0xD3410400
-    [ir, shifted, volatile_ir, modified, stepped, restarted].each ->(input)
+    # The start and slots fields are read only after both entry tests.
+    tagged = ir.gsub("i64 %offset)", "ptr %startp)").gsub("ptr %p, i64 %index", "ptr %slots, i64 %index")
+    fields = <<~LLVM
+      %slots = load ptr, ptr %p, align 8, !tbaa !31416
+      %start = load i32, ptr %startp, align 4, !tbaa !31416
+      %offset = sext i32 %start to i64
+    LLVM
+    tagged = tagged.gsub("%index = add", fields + "\n  %index = add") + LL_WARRAY_TBAA
+    guarded = tagged.gsub("load ptr", "load volatile ptr")
+    changed = tagged.gsub("%next = add", "store i32 1, ptr %startp\n  %next = add")
+    [ir, shifted, volatile_ir, modified, stepped, restarted, tagged, guarded, changed].each ->(input)
       obj = cinder_compile_ll_a64(input, true, cfg)
-      expect(cinder_spec_has_insn?(obj.text, prefix_bit, 0xFFFFFC00)).to eq(input == ir)
+      expect(cinder_spec_has_insn?(obj.text, prefix_bit, 0xFFFFFC00)).to eq(input == ir || input == tagged)
     cfg.disable_pass("strength-reduce")
     obj = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(obj.text, prefix_bit, 0xFFFFFC00)).to eq(false)
@@ -4486,6 +4496,48 @@ describe "Cinder scalar loop optimizations" ->
         expect(jump.op).to eq(:cond_br)
         expect(jump.v2).to eq(fn_ir.blk_map["fill"])
         expect(fn_ir.blocks[jump.v1].insts[0].op).to eq(:mul)
+
+  it "hoists invariant header loads only when all paths preserve the bytes" ->
+    ir = <<~LLVM
+      declare void @mutate()
+      define i64 @probe(ptr %p, ptr %q, i64 %n) {
+      entry:
+        %field = getelementptr i8, ptr %p, i64 8
+        br label %header
+      header:
+        %i = phi i64 [ 0, %entry ], [ %next, %write ]
+        %v = load i64, ptr %p, align 1
+        %more = icmp ult i64 %i, %n
+        br i1 %more, label %write, label %leave
+      write:
+        store i32 1, ptr %field, align 1
+        %next = add i64 %i, 1
+        br label %header
+      leave:
+        ret i64 %v
+      }
+    LLVM
+    before = ir.gsub("i64 8", "i64 -4")
+    partial = ir.gsub("i64 8", "i64 7")
+    under = ir.gsub("i64 8", "i64 -3")
+    aliasing = ir.gsub("ptr %field", "ptr %q")
+    marked = aliasing.gsub("ptr %p, align 1", "ptr %p, align 1, !tbaa !31416").gsub("ptr %q, align 1", "ptr %q, align 1, !tbaa !31417")
+    good = marked + LL_WARRAY_TBAA
+    unknown = good.gsub(", !tbaa !31416", "")
+    guarded = ir.gsub("store i32", "store volatile i32")
+    ordered = ir.gsub("%v = load i64, ptr %p, align 1", "%v = load atomic i64, ptr %p acquire, align 8")
+    barrier = ir.gsub("write:\n", "write:\n  fence acquire\n")
+    call = ir.gsub("write:\n", "write:\n  call void @mutate()\n")
+    [ir, before, partial, under, aliasing, marked, good, unknown, guarded, ordered, barrier, call].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_licm(fn_ir, info)
+      moved = input == ir || input == before || input == good
+      loads = 0
+      fn_ir.blocks[moved ? 0 : fn_ir.blk_map["header"]].insts.each ->(ins)
+        loads += 1 if ins.op == :load
+      expect(loads).to eq(1)
 
   it "forwards array headers only across stores with compatible element metadata" ->
     ir = <<~LLVM

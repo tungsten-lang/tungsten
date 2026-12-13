@@ -3078,6 +3078,50 @@ LL_IPA_SC = i64[4]
     return false
   true
 
+# An invariant address alone says nothing about the contents. Look at
+# every loop member, including the paths back through nested loops.
+# A call may reach an array through an alias or a global, even without
+# an explicit array argument. Bound the work for each candidate load.
+-> ll_loop_stores(blocks, members)
+  stores = []
+  mi = 0
+  while mi < members.size()
+    insts = blocks[members[mi]].insts
+    mi += 1
+    ii = 0
+    while ii < insts.size()
+      ins = insts[ii]
+      ii += 1
+      op = ins.op
+      return nil if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence
+      return nil if op == :intrinsic && !ll_is_pure_inst?(ins)
+      return nil if (op == :load || op == :store) && ins.guarded_access?()
+      if op == :store
+        return nil if stores.size() >= 12
+        stores.push(ins)
+  stores
+
+# Reuse GVN's two disjointness proofs. Distinct pointer values alone
+# don't establish that the byte ranges are separate.
+-> ll_loop_load_stable?(load, stores, geps)
+  return false if stores == nil
+  return true if stores.size() == 0
+  addr = geps[load.v0]
+  base = addr == nil ? load.v0 : addr.v0
+  off = addr == nil ? 0 : addr.v1
+  size = ll_simple_ty_size(load.ty)
+  i = 0
+  while i < stores.size()
+    st = stores[i]
+    i += 1
+    next if load.pred == :array_header && st.pred == :array_data
+    return false if st.k1 != LLOP_VAL
+    other = geps[st.v1]
+    root = other == nil ? st.v1 : other.v0
+    delta = other == nil ? 0 : other.v1
+    return false if !ll_disjoint_bytes?(base, off, size, root, delta, ll_simple_ty_size(st.ty))
+  true
+
 -> ll_pass_licm(fn_ir, mod_info = nil)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   nb = fn_ir.blocks.size()
@@ -3152,10 +3196,10 @@ LL_IPA_SC = i64[4]
     bi += 1
   return nil if back_edges.size() == 0
 
-  # Defining block of every value in a reachable block (LICM moves definitions only by hoisting, which updates
-  # this), and the outside-the-loop candidates for array-header hoisting: one scan instead of one per loop.
+  # Hoisting updates the defining block. Constant byte offsets remain
+  # valid when their address calculation moves into the preheader.
   def_blk = Array.new(fn_ir.n_vals, -1)
-  arr_defs = []
+  geps = {}
   bi = 0
   while bi < nb
     if reach[bi]
@@ -3170,11 +3214,8 @@ LL_IPA_SC = i64[4]
         dins = b.insts[ii]
         if dins.dst >= 0
           def_blk[dins.dst] = bi
-          if mod_info != nil && dins.op == :call && dins.k0 == LLOP_SYM
-            snm = mod_info.sym_list[dins.v0]
-            if snm == "w_array_zeros" || snm == "w_array_new_uninit_sized" || snm == "w_array_new_filled"
-              arr_defs.push(dins.dst)
-              arr_defs.push(bi)
+          if dins.op == :gep && dins.extra == nil && dins.k0 == LLOP_VAL
+            geps[dins.dst] = dins
         ii += 1
     bi += 1
 
@@ -3268,38 +3309,8 @@ LL_IPA_SC = i64[4]
     next if pre_term.op != :br || pre_term.v0 != hdr
 
     n_params = fn_ir.n_params
-    arr_vals = {}
-    adi = 0
-    while adi < arr_defs.size()
-      arr_vals[arr_defs[adi]] = true if !in_l[arr_defs[adi + 1]]
-      adi += 2
-
-    if arr_vals.size() > 0
-      mi = 0
-      while mi < members.size()
-        lb = members[mi]
-        mi += 1
-        break if arr_vals.size() == 0
-        lblk = fn_ir.blocks[lb]
-        lii = 0
-        while lii < lblk.insts.size()
-          lins = lblk.insts[lii]
-          # An array header can be published by another thread. Do not
-          # move its read before an acquire or a synchronization barrier.
-          if lins.ordering == :acquire || lins.ordering == :seq_cst || lins.op == :fence || lins.op == :atomicrmw || lins.op == :cmpxchg
-            arr_vals = {}
-            break
-          if lins.op == :call || lins.op == :call_asm
-            cargs = lins.op == :call ? lins.extra : lins.extra[1]
-            if cargs != nil
-              cai = 0
-              while cai < cargs.size()
-                arr_vals.delete(cargs[cai][2]) if cargs[cai][1] == LLOP_VAL && arr_vals[cargs[cai][2]] != nil
-                cai += 1
-          lii += 1
-
-    arr_ptrs = {}
-    arr_hdr_geps = {}
+    scanned = false
+    stores = nil
     hoisted = []
     # Run 2 passes over loop blocks in case an inner-inline block precedes a def block in index order
     lpass = 0
@@ -3320,13 +3331,17 @@ LL_IPA_SC = i64[4]
           # Reinterpreting a scalar payload does not round, trap or read memory.
           if op == :bitcast && (ins.ty == LLTY_F64 || ins.ty == LLTY_F32)
             safe_op = true
-          can_hoist_load = (op == :load && !ins.guarded_access?() && ins.dst >= 0 && ins.k0 == LLOP_VAL && arr_hdr_geps[ins.v0] == true && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32))
-          if ins.dst >= 0 && (safe_op || can_hoist_load) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+          # Entering the preheader guarantees execution of the header.
+          # A load in a conditional body could fault on a zero-trip loop.
+          candidate = op == :load && lb == hdr && ins.k0 == LLOP_VAL && !ins.guarded_access?() && ll_simple_ty_size(ins.ty) <= 8
+          move = ins.dst >= 0 && (safe_op || candidate) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+          if move && candidate
+            if !scanned
+              stores = ll_loop_stores(fn_ir.blocks, members)
+              scanned = true
+            move = ll_loop_load_stable?(ins, stores, geps)
+          if move
             def_blk[ins.dst] = pre
-            if op == :and && ins.k0 == LLOP_VAL && arr_vals[ins.v0] == true && ins.k1 == LLOP_IMM && ins.v1 == 140737488355312
-              arr_ptrs[ins.dst] = true
-            elsif op == :gep && ins.extra == nil && ins.k0 == LLOP_VAL && arr_ptrs[ins.v0] == true && (ins.v1 == 4 || ins.v1 == 16)
-              arr_hdr_geps[ins.dst] = true
             if kept == nil
               kept = []
               ki = 0

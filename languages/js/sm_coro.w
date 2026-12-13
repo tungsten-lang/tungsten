@@ -78,7 +78,7 @@ fn sm_lt_f64_bits(ab, bb) (i64 i64) i64
 
 # Pure-LLVM fast loop kernel for empty-queue pristine primitive `for (i < n) s = (s + await Promise.resolve(i)) | 0; i++`.
 # Verified only when `q.head == q.tail` (resumed from microtask checkpoint, zero other microtasks),
-# Promise/Promise.resolve/Promise.prototype.then pristine, and i, n, s are exact int32 numbers.
+# Promise/Promise.resolve/Promise.prototype.then pristine, and i, n, s are distinct exact int32 locals.
 # Returns 1 if completed cleanly (updating locs[i] and locs[s]), 0 to fall back to bytecode stepping.
 fn sm_run_acc_i32_loop(locs_p, i_idx, n_idx, s_idx) (i64 i64 i64 i64) i64
   ll <<~IR
@@ -104,6 +104,18 @@ fn sm_run_acc_i32_loop(locs_p, i_idx, n_idx, s_idx) (i64 i64 i64 i64) i64
     %id = bitcast i64 %ix to double
     %nd = bitcast i64 %nx to double
     %sd = bitcast i64 %sx to double
+    ; Check before fptosi. Empty loops must leave both locals (even -0) untouched.
+    %runs = fcmp olt double %id, %nd
+    %i_min = fcmp oge double %id, -2147483648.0
+    %n_max = fcmp olt double %nd, 2147483648.0
+    %s_min = fcmp oge double %sd, -2147483648.0
+    %s_max = fcmp olt double %sd, 2147483648.0
+    %bounds = and i1 %i_min, %n_max
+    %acc = and i1 %s_min, %s_max
+    %range = and i1 %bounds, %acc
+    %convert = and i1 %range, %runs
+    br i1 %convert, label %convert_int, label %bail
+  convert_int:
     %iw0 = fptosi double %id to i32
     %id2 = sitofp i32 %iw0 to double
     %ieq = fcmp oeq double %id2, %id
@@ -114,23 +126,20 @@ fn sm_run_acc_i32_loop(locs_p, i_idx, n_idx, s_idx) (i64 i64 i64 i64) i64
     %sd2 = sitofp i32 %sw0 to double
     %seq = fcmp oeq double %sd2, %sd
     %ok1 = and i1 %ieq, %neq
-    %ok2 = and i1 %ok1, %seq
-    %n_ok = icmp slt i32 %nw0, 100000000
-    %i_ok = icmp sge i32 %iw0, -100000000
-    %ok3 = and i1 %n_ok, %i_ok
-    %ok = and i1 %ok2, %ok3
-    br i1 %ok, label %loop, label %bail
-  loop:
-    %iw = phi i32 [ %iw0, %chk_int ], [ %niw, %body ]
-    %sw = phi i32 [ %sw0, %chk_int ], [ %nsw, %body ]
-    %more = icmp slt i32 %iw, %nw0
-    br i1 %more, label %body, label %done
-  body:
-    %nsw = add i32 %sw, %iw
-    %niw = add i32 %iw, 1
-    br label %loop
+    %ok = and i1 %ok1, %seq
+    br i1 %ok, label %done, label %bail
   done:
-    %idf = sitofp i32 %iw to double
+    ; Every addition is exact before |0. Sum [i,n) once modulo 2^32.
+    %i = sext i32 %iw0 to i64
+    %n = sext i32 %nw0 to i64
+    %count = sub i64 %n, %i
+    %last = sub i64 %n, 1
+    %ends = add i64 %i, %last
+    %twice = mul i64 %count, %ends
+    %sum = ashr i64 %twice, 1
+    %delta = trunc i64 %sum to i32
+    %sw = add i32 %sw0, %delta
+    %idf = sitofp i32 %nw0 to double
     %ibf = bitcast double %idf to i64
     %ibx = add i64 %ibf, 281474976710656
     store i64 %ibx, ptr %ip, align 8
@@ -181,8 +190,8 @@ SM_GET_PROP              = 33  # a=key str: pop o -> push jget(o, key)
 SM_GET_COMP              = 34  # pop k, o -> push js_getv(o, k)
 SM_SET_PROP              = 35  # a=key str, b=strict: pop v, o -> set & push v
 SM_SET_COMP              = 36  # a=strict: pop v, k, o -> set & push v
-SM_ASSIGN_OP_PROP        = 37  # a=key str, b=binop str, c=strict: pop rhs, o -> get, op, set, push
-SM_ASSIGN_OP_COMP        = 38  # a=binop str, b=strict: pop rhs, k, o -> get, op, set, push
+SM_READ_MEMBER           = 37  # a=target: read the saved member reference without consuming it
+SM_SUPER_BASE            = 38  # a=super node: push the prototype of the home object
 SM_CALL                  = 39  # a=argc: stack [..., fn, this, a0..aN-1] -> push call result
 SM_NEW                   = 40  # a=argc: stack [..., fn, a0..aN-1] -> push construct result
 SM_ARRAY                 = 41  # a=count, b=spread_flags (Array of bools)
@@ -220,7 +229,7 @@ SM_READ_REF              = 69  # a=JaRef -> push wk_read_ref(a, act)
 SM_PRIV_IN               = 70  # a=JaRef (private_name): pop rhs -> push (#x in rhs)
 SM_PRIV_GET              = 71  # a=JaRef (private_name): pop o -> push js_priv_get(o, pn)
 SM_PRIV_SET              = 72  # a=JaRef (private_name): pop v, o -> js_priv_set(o, pn, v), push v
-SM_PRIV_ASSIGN_OP        = 73  # a=JaRef (private_name), b=binop str: pop rhs, o -> get, op, set, push
+SM_SUPER_SET             = 73  # a=target: pop value, base, optional key and receiver, set and push value
 SM_WITH_ENTER            = 74  # pop o -> push old env, act.env = WithEnv(act.env, js_to_object(o))
 SM_SCOPE_ENTER_NOSAVE    = 75  # a=JaScope -> wk_scope_enter(a, act) without pushing env_stack
 SM_TO_PROP_KEY           = 76  # pop k -> push js_to_property_key(k)
@@ -251,6 +260,7 @@ SM_DISP_ENTER            = 100 # a=fin_pc: normal exit into dispose step
 SM_DISP_STEP             = 101 # step disposing cap in temps.last (may suspend :await)
 SM_IMPORT_CALL           = 102 # a=phase_str_or_nil, b=has_opts_bool: pop opts(if b), spec -> push Promise
 SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
+SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the computed key
 
 + SmCode
   rw :ops, :a, :b, :c, :d, :len, :is_async, :is_gen, :has_try, :fast_kind, :fast_a, :fast_b, :fast_jf, :fast_pure, :fast_cache
@@ -331,11 +341,13 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
       i += 1
   false
 
-# Helper: extract local index if `e` is a direct non-captured local of `jf`, else -1.
--> sm_local_idx(e, jf)
+# Direct local opcodes skip reference checks. Keep potentially uninitialized
+# reads and writes to immutable bindings on the checked path.
+-> sm_local_idx(e, jf, writing = false)
   return -1 if jf.dynamic || e == nil || !e.is_a?(JsNode) || e.kind != :ident || e.x == nil
   b = e.x.binding
   return -1 if b == nil || b.global? || b.slot >= 0 || b.scope.func != jf || b.kind == :this || b.kind == :self || b.kind == :import
+  return -1 if b.tdz || (writing && (b.decl_const || b.kind == :const || b.kind == :class_inner))
   b.lidx
 
 # Recognize `Promise.resolve(expr)` where `Promise` is an unmodified global binding.
@@ -464,10 +476,11 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
       # Peephole: `local_s = (local_s + await ...) | 0` (huge win for async accumulator loops!)
       e = s.a
       if e.kind == :assign && e.str == "="
-        sl = sm_local_idx(e.a, @jf)
+        sl = sm_local_idx(e.a, @jf, true)
         if sl >= 0 && e.b.kind == :binary && e.b.str == "|" && e.b.b.kind == :num && e.b.b.a == ~0.0
           add_e = e.b.a
-          if add_e.kind == :binary && add_e.str == "+" && sm_local_idx(add_e.a, @jf) == sl && sm_has_suspend?(add_e.b)
+          # SM_ADD_LOCAL_I32 reads the accumulator after resuming.
+          if add_e.kind == :binary && add_e.str == "+" && sm_local_idx(add_e.a, @jf) == sl && sm_has_suspend?(add_e.b) && !wk_vm_writes?(add_e.b, e.a.x.binding)
             compile_expr(add_e.b)
             @code.emit(SM_ADD_LOCAL_I32, sl)
             return nil
@@ -525,7 +538,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
         @code.emit(SM_AWAIT)
         @code.emit(SM_RETURN)
         return nil
-      if @try_depth == 0
+      if @try_depth == 0 && @iter_depth == 0
         li = sm_local_idx(s.a, @jf)
         if li >= 0
           @code.emit(SM_RETURN_LOCAL, li)
@@ -656,8 +669,9 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
       @code.emit(SM_ENV_COPY) if per
       if s.c != nil
         # Peephole: `i++` or `++i` on direct local -> SM_INC_LOCAL!
-        if s.c.kind == :update && s.c.str == "++" && sm_local_idx(s.c.a, @jf) >= 0
-          @code.emit(SM_INC_LOCAL, sm_local_idx(s.c.a, @jf))
+        step = s.c.kind == :update && s.c.str == "++" ? sm_local_idx(s.c.a, @jf, true) : -1
+        if step >= 0
+          @code.emit(SM_INC_LOCAL, step)
         else
           compile_expr(s.c)
           @code.emit(SM_POP)
@@ -1012,6 +1026,48 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 
   # ---- Suspending expression compiler ----
 
+  -> logical_assign_jump(op)
+    return @code.emit(SM_JMP_FALSY_KEEP, 0) if op == "&&="
+    return @code.emit(SM_JMP_TRUTHY_KEEP, 0) if op == "||="
+    @code.emit(SM_JMP_NOT_NULLISH_KEEP, 0)
+
+  # Preserve the reference on the value stack across a yield or await.
+  # A compound assignment also reads the old value before evaluating rhs.
+  -> compile_member_assign(t, op, rhs)
+    sup = t.a.kind == :super
+    computed = t.has?(F_COMPUTED)
+    if sup
+      @code.emit(SM_SUPER_THIS, t.a)
+    else
+      compile_expr(t.a)
+    compile_expr(t.b) if computed
+    @code.emit(SM_SUPER_BASE, t.a) if sup
+    skip = -1
+    if op != "="
+      @code.emit(SM_READ_MEMBER, t)
+      skip = logical_assign_jump(op) if op == "&&=" || op == "||=" || op == "??="
+    compile_expr(rhs)
+    @code.emit(SM_BINOP, op.slice(0, op.size - 1)) if op != "=" && skip < 0
+    if sup
+      @code.emit(SM_SUPER_SET, t)
+    elsif t.b.kind == :private_name
+      @code.emit(SM_PRIV_SET, t.b.x)
+    elsif computed
+      @code.emit(SM_SET_COMP, @jf.strict)
+    else
+      @code.emit(SM_SET_PROP, t.b.str, @jf.strict)
+    if skip >= 0
+      done = @code.emit(SM_JMP, 0)
+      @code.patch_a(skip, @code.len)
+      # Short circuit: keep the original value and discard the reference.
+      words = 1 + (computed ? 1 : 0) + (sup ? 1 : 0)
+      while words > 0
+        @code.emit(SM_SWAP)
+        @code.emit(SM_POP)
+        words -= 1
+      @code.patch_a(done, @code.len)
+    nil
+
   -> compile_expr(e)
     if e == nil
       @code.emit(SM_PUSH_CONST, nil)
@@ -1111,7 +1167,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           @code.emit(SM_ASSIGN_REF, t.x, false)
         elsif op == "&&=" || op == "||=" || op == "??="
           @code.emit(SM_READ_REF, t.x)
-          j_s = op == "&&=" ? @code.emit(SM_JMP_FALSY_KEEP, 0) : (op == "||=" ? @code.emit(SM_JMP_TRUTHY_KEEP, 0) : @code.emit(SM_JMP_NOT_NULLISH_KEEP, 0))
+          j_s = logical_assign_jump(op)
           compile_expr(e.b)
           @code.emit(SM_ASSIGN_REF, t.x, false)
           @code.patch_a(j_s, @code.len)
@@ -1121,27 +1177,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           @code.emit(SM_ASSIGN_OP_REF, t.x, op.slice(0, op.size - 1))
         return nil
       if t.kind == :member
-        compile_expr(t.a)
-        if t.b.kind == :private_name
-          compile_expr(e.b)
-          if op == "="
-            @code.emit(SM_PRIV_SET, t.b.x)
-          else
-            @code.emit(SM_PRIV_ASSIGN_OP, t.b.x, op.slice(0, op.size - 1))
-          return nil
-        if t.has?(F_COMPUTED)
-          compile_expr(t.b)
-          compile_expr(e.b)
-          if op == "="
-            @code.emit(SM_SET_COMP, @jf.strict)
-          else
-            @code.emit(SM_ASSIGN_OP_COMP, op.slice(0, op.size - 1), @jf.strict)
-        else
-          compile_expr(e.b)
-          if op == "="
-            @code.emit(SM_SET_PROP, t.b.str, @jf.strict)
-          else
-            @code.emit(SM_ASSIGN_OP_PROP, t.b.str, op.slice(0, op.size - 1), @jf.strict)
+        compile_member_assign(t, op, e.b)
         return nil
       # Destructuring pattern assignment
       compile_expr(e.b)
@@ -1939,8 +1975,9 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           # Fast pure-LLVM inner loop when already resumed from empty microtask queue and Promise is pristine!
           if is_resumed && !js_host_polling?() && q != nil && q.head == q.tail && pc + 4 < code.len && ops[pc + 1] == SM_AWAIT_RESOLVE_LOCAL && ca[pc + 1] == i_idx && ops[pc + 2] == SM_ADD_LOCAL_I32 && ops[pc + 3] == SM_INC_LOCAL && ca[pc + 3] == i_idx && ops[pc + 4] == SM_JMP && ca[pc + 4] == pc
             r = js_realm()
-            if js_promise_pristine?(r) && cb[pc + 1].value == r.promise_ctor
-              if sm_run_acc_i32_loop(jit_arr_slots_ptr(wvalue_bits(locs) ## i64), i_idx ## i64, n_idx ## i64, ca[pc + 2] ## i64) != 0
+            s_idx = ca[pc + 2]
+            if s_idx != i_idx && s_idx != n_idx && js_promise_pristine?(r) && cb[pc + 1].value == r.promise_ctor
+              if sm_run_acc_i32_loop(jit_arr_slots_ptr(wvalue_bits(locs) ## i64), i_idx ## i64, n_idx ## i64, s_idx ## i64) != 0
                 frame.pc = end_pc
                 next
           cmp = sm_lt_f64_bits(wvalue_bits(locs[i_idx]) ## i64, wvalue_bits(locs[n_idx]) ## i64)
@@ -2412,19 +2449,21 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           o = vs.pop
           js_setv(o, k, v, ca[pc])
           vs.push(v)
-        elsif op == SM_ASSIGN_OP_PROP
-          rhs = vs.pop
-          o = vs.pop
-          nv = wk_binop(cb[pc], sm_get_named(o, ca[pc]), rhs)
-          js_setv(o, ca[pc], nv, cc[pc])
-          vs.push(nv)
-        elsif op == SM_ASSIGN_OP_COMP
-          rhs = vs.pop
-          k = vs.pop
-          o = vs.pop
-          nv = wk_binop(ca[pc], js_getv(o, k), rhs)
-          js_setv(o, k, nv, cb[pc])
-          vs.push(nv)
+        elsif op == SM_READ_MEMBER
+          t = ca[pc]
+          if t.a.kind == :super
+            base = vs[vs.size - 1]
+            js_throw_type("null is not an object") if base == JS_NULL
+            computed = t.has?(F_COMPUTED)
+            key = computed ? js_to_property_key(vs[vs.size - 2]) : t.b.str
+            recv = vs[vs.size - (computed ? 3 : 2)]
+            vs.push(jget(base, key, js_enc_recv(recv)))
+          elsif t.b.kind == :private_name
+            vs.push(js_priv_get(vs[vs.size - 1], wk_read_ref(t.b.x, act)))
+          elsif t.has?(F_COMPUTED)
+            vs.push(js_getv(vs[vs.size - 2], vs[vs.size - 1]))
+          else
+            vs.push(sm_get_named(vs[vs.size - 1], t.b.str))
         elsif op == SM_DELETE_PROP
           o = vs.pop
           vs.push(js_delete(o, ca[pc], cb[pc]))
@@ -2557,7 +2596,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
             frame.iters.pop
             frame.pc = ca[pc]
         elsif op == SM_FOR_OF_INIT
-          rec = js_get_iterator(vs.pop)
+          rec = js_loop_iterator(vs.pop)
           frame.iters.push([:of, rec])
         elsif op == SM_FOR_OF_NEXT
           it = frame.iters[frame.iters.size - 1]
@@ -2612,13 +2651,6 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           o = vs.pop
           js_priv_set(o, wk_read_ref(ca[pc], act), v)
           vs.push(v)
-        elsif op == SM_PRIV_ASSIGN_OP
-          rhs = vs.pop
-          o = vs.pop
-          pn = wk_read_ref(ca[pc], act)
-          nv = wk_binop(cb[pc], js_priv_get(o, pn), rhs)
-          js_priv_set(o, pn, nv)
-          vs.push(nv)
         elsif op == SM_WITH_ENTER
           o = js_to_object(vs.pop)
           frame.env_stack.push(act.env)
@@ -2809,6 +2841,19 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
                 jdefine_own_or_throw(f, se[0], sv)
             si += 1
           vs.push(f)
+        elsif op == SM_SUPER_THIS
+          vs.push(wk_this_for(ca[pc], act))
+        elsif op == SM_SUPER_BASE
+          vs.push(jget_prototype_of(wk_special(ca[pc], act, :fo).home))
+        elsif op == SM_SUPER_SET
+          t = ca[pc]
+          v = vs.pop
+          base = vs.pop
+          js_throw_type("null is not an object") if base == JS_NULL
+          key = t.has?(F_COMPUTED) ? js_to_property_key(vs.pop) : t.b.str
+          ok = jset(base, key, v, js_enc_recv(vs.pop))
+          js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+          vs.push(v)
         elsif op == SM_SUPER_GET
           m = ca[pc]
           key = cb[pc] ? js_to_property_key(vs.pop) : m.b.str

@@ -145,6 +145,108 @@ NESTED_CLOSE = <<~JS
 JS
 check_script("close outer iterator on first and cached OSR", NESTED_CLOSE, "50,50,2")
 
+SUSPENDED_CLOSE = <<~JS
+  let q=[], count=0;
+  const xs = { [Symbol.iterator]() { return {
+    next(){return {done:false,value:7}},
+    return(){count++;return {}}
+  }}};
+  function* g(){let t=3; for(const x of xs){yield x;return t}}
+  async function f(){let t=11; for(const x of xs){await 0;return t}}
+  async function h(){let t=12; for await(const x of xs)return t}
+  let it=g();
+  q.push(it.next().value,it.next().value,count);
+  (async()=>{q.push(await f(),count);q.push(await h(),count)})();
+  q
+JS
+check_script("returning a local closes suspended loops", SUSPENDED_CLOSE, "7,3,1,11,2,12,3")
+
+SUSPENDED_POSITION = <<~JS
+  let q=[];
+  function* g(a){for(const x of a){yield x;return x}}
+  function* d(a){let [v=yield 5]=a;return v}
+  let a=[1,2], it=g(a), st=g('🌝abc'), dt=d([undefined,12]);
+  q.push(it.next().value,st.next().value,dt.next().value);
+  const ip=Object.getPrototypeOf([][Symbol.iterator]());
+  const sp=Object.getPrototypeOf(''[Symbol.iterator]());
+  Object.defineProperty(a,1,{get(){q.push('get');return 7}});
+  ip.return=sp.return=function(){q.push(this.next().value);return {}};
+  q.push(it.next().value);
+  st.return(2);
+  q.push(dt.next(8).value);
+  q
+JS
+check_script("suspended iteration sees new getters and return", SUSPENDED_POSITION, "1,🌝,5,get,7,1,a,12,8")
+
+SUSPENDED_LOCALS = <<~JS
+  let q=[];
+  function* g(){yield 1; return x; let x=7}
+  function* h(){yield y; let y=2}
+  function* f(){for(const i=0;i<1;i++)yield i}
+  function* u(){const t=2; t=(t+(yield 1))|0; return t}
+  function* s(){let t=2; t=(t+(yield (t=5)))|0; return t}
+  for(const fun of [g,h,f,u,s]){
+    const it=fun();
+    try{it.next();q.push(it.next(3).value)}catch(e){q.push(e.name)}
+  }
+  async function early(){await Promise.resolve(x);let x=1}
+  async function reassign(){let t=2;t=(t+await (t=5))|0;return t}
+  (async()=>{try{await early()}catch(e){q.push(e.name)}q.push(await reassign())})();
+  q
+JS
+check_script("suspended local reads and writes", SUSPENDED_LOCALS, "ReferenceError,ReferenceError,TypeError,TypeError,5,ReferenceError,7")
+
+ASYNC_SUM = <<~JS
+  let q=[];
+  async function same(i,n){for(;i<n;i++)i=(i+await Promise.resolve(i))|0;return i}
+  async function limit(i,n){for(;i<n;i++)n=(n+await Promise.resolve(i))|0;return n}
+  async function sum(i,n,s){await 0;for(;i<n;i++)s=(s+await Promise.resolve(i))|0;return s}
+  (async()=>{
+    q.push(await same(1,10),await limit(-3,4),1/await sum(1,0,-0));
+    q.push(await sum(1,3,2**40),await sum(-4,2,0),await sum(1,4,2147483647));
+  })();
+  q
+JS
+check_script("async accumulator aliases and bounds", ASYNC_SUM, "15,-1,-Infinity,3,-9,-2147483643")
+
+SUSPENDED_ASSIGN = <<~JS
+  let q=[],x=2;
+  const o={get p(){q.push('get');return x},set p(v){q.push('set',v);x=v}};
+  function* named(){return o.p+=yield 2}
+  function* computed(){return o[(q.push('key'),'p')]*=yield 3}
+  function* skip(){return o.p||=yield 7}
+  function* take(){return o.p&&=yield 8}
+  function* defined(){return o.p??=yield 9}
+  for(const f of [named,computed,skip,take,defined]){
+    x=2;
+    let it=f(), step=it.next();
+    q.push(step.done,step.value);
+    x=10;
+    if(!step.done)q.push(it.next(3).value);
+  }
+  q
+JS
+check_script("member read before yield and logical short circuit", SUSPENDED_ASSIGN, "get,false,2,set,5,5,key,get,false,3,set,6,6,get,true,2,get,false,8,set,3,3,get,true,2")
+
+SUSPENDED_RECEIVER = <<~JS
+  let q=[];
+  class Base {get p(){return this.x} set p(v){this.x=v}}
+  class C extends Base {
+    #x=2;
+    *privateAdd(){return this.#x+=yield 1}
+    update(){this.#x=10}
+    *baseAdd(){return super[yield 'key']+=yield 2}
+  }
+  const c=new C();
+  let it=c.privateAdd();
+  it.next();c.update();q.push(it.next(3).value);
+  c.x=5;it=c.baseAdd();
+  it.next();it.next('p');c.x=20;q.push(it.next(4).value,c.x);
+  (async()=>{q.push(c.x+=await (c.x=3),c.x)})();
+  q
+JS
+check_script("saved receiver across yield and await", SUSPENDED_RECEIVER, "5,9,9,12,12")
+
 TEMPLATE_WRITES = <<~JS
   function f() { let x=1; return x + `${x=2}`; }
   function g() { let x=1; x += `${x=2}`; return x; }

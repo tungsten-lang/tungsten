@@ -34,6 +34,11 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t magnitude1(uint64_t);
+extern uint64_t magnitude8(uint64_t);
+extern uint64_t magnitude16(uint64_t);
+extern uint64_t magnitude32(uint64_t);
+extern uint64_t magnitude64(uint64_t);
 extern uint64_t exact_step(int64_t);
 extern uint64_t recompute(uint64_t);
 extern uint64_t sum_countdowns(uint64_t);
@@ -389,9 +394,19 @@ int main(void) {
     const int64_t signed_values[] = {INT64_MIN, INT64_MIN + 1, -17, -16, -8, -7, -1, 0, 1, 7, 8, 15, 16, INT64_MAX};
     for (size_t i = 0; i < sizeof(signed_values) / sizeof(*signed_values); ++i) {
         int64_t x = signed_values[i];
+        assert(magnitude64((uint64_t)x) == (x < 0 ? 0 - (uint64_t)x : (uint64_t)x));
         assert(exact_step(x) == (x % 8 == 0 ? (uint64_t)(x / 8) : (uint64_t)x * 5 + 1));
         assert(recompute((uint64_t)x) == ((uint64_t)x + 36) * 2 + 73);
     }
+    for (uint64_t i = 0; i <= UINT16_MAX; ++i) {
+        uint64_t x = i | UINT64_C(0xfedcba9800000000);
+        assert(magnitude1(x) == (i & 1));
+        assert(magnitude8(x) == ((i & 128) ? (-i & 255) : (i & 255)));
+        assert(magnitude16(x) == ((i & 32768) ? (65536 - i) : i));
+    }
+    assert(magnitude32(UINT64_C(0x1234567880000000)) == UINT64_C(0x80000000));
+    assert(magnitude32(UINT64_MAX) == 1);
+    assert(magnitude32(UINT64_C(0xffffffff7fffffff)) == INT32_MAX);
     uint64_t expected_count = 31;
     for (uint64_t i = 1; i <= 128; i++) {
         uint64_t y = 0;

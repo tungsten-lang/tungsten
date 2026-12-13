@@ -43,6 +43,9 @@ use ./opt_config
     bi += 1
   tot
 
+-> ll_integer_abs?(name)
+  name == "abs.i64" || name == "abs.i32" || name == "abs.i16" || name == "abs.i8" || name == "abs.i1"
+
 + LLInst
   # No side effect and no dependence on memory: safe to drop when unused, to hoist, to merge with an equal one.
   -> pure?
@@ -57,6 +60,7 @@ use ./opt_config
     return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
     if op == :intrinsic
       intr = @pred
+      return true if ll_integer_abs?(intr)
       return true if intr == "ctpop.i32" || intr == "bswap.i16" || intr == "bswap.i32" || intr == "bswap.i64"
       return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "cttz.i32" || intr == "ctlz.i32" || intr == "cttz.i8"
       return true if intr == "sqrt.f64" || intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64" || intr == "minimum.f64" || intr == "maximum.f64"
@@ -1540,8 +1544,8 @@ LL_IPA_SC = i64[4]
   (wvalue_bits(fv) ## i64) - 281474976710656
 
 # LLVM integer literals may be signed or wider than a boxed fixnum.
-# Convert to the declared width before counting bits.
--> ll_fold_bit_count(ins)
+# Interpret the low bits at the declared width before folding.
+-> ll_fold_integer_intrinsic(ins)
   args = ins.extra
   return nil if args == nil || args.size() == 0 || args[0][1] != LLOP_IMM
   name = ins.pred
@@ -1549,6 +1553,14 @@ LL_IPA_SC = i64[4]
   return BitOps.count_ones_u64(v ## u64) if name == "ctpop.i64"
   return BitOps.count_ones_u32(v ## u32) if name == "ctpop.i32"
   return nil if args.size() != 2 || args[1][1] != LLOP_IMM
+  if ll_integer_abs?(name)
+    signed = ll_sext_ty(v, ins.ty)
+    # INT_MIN is its own magnitude modulo 2^width. Preserve the
+    # intrinsic if the caller requested poison on that input.
+    if signed == -(1 << (ins.ty - 1))
+      return nil if args[1][2] != 0
+      return v
+    return signed < 0 ? (0 - signed) : signed
   # Do not replace a poison zero input with a defined constant.
   if args[1][2] != 0
     return nil if (ins.ty == LLTY_I64 && v == 0) || (ins.ty == LLTY_I32 && (v & 0xFFFFFFFF) == 0) || (ins.ty == LLTY_I8 && (v & 255) == 0)
@@ -1919,9 +1931,9 @@ LL_IPA_SC = i64[4]
             elsif ins.v1 == 1 && ty == LLTY_I1
               subst[ins.dst] = [LLOP_IMM, 0]; folded = true
       elsif op == :intrinsic && ins.dst >= 0
-        count = ll_fold_bit_count(ins)
-        if count != nil
-          subst[ins.dst] = [LLOP_IMM, count]
+        result = ll_fold_integer_intrinsic(ins)
+        if result != nil
+          subst[ins.dst] = [LLOP_IMM, result]
           folded = true
       elsif op == :icmp && ty != LLTY_I128
         if ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM

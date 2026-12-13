@@ -1144,3 +1144,47 @@ entry:
   %r = fpext half %v to double
   ret double %r
 }
+
+declare i1 @llvm.abs.i1(i1, i1 immarg)
+declare i8 @llvm.abs.i8(i8, i1 immarg)
+declare i16 @llvm.abs.i16(i16, i1 immarg)
+declare i32 @llvm.abs.i32(i32, i1 immarg)
+declare i64 @llvm.abs.i64(i64, i1 immarg)
+
+define i64 @magnitude1(i64 %x) {
+entry:
+  %a = trunc i64 %x to i1
+  %m = call i1 @llvm.abs.i1(i1 %a, i1 false)
+  %z = zext i1 %m to i64
+  ret i64 %z
+}
+
+define i64 @magnitude8(i64 %x) {
+entry:
+  %a = trunc i64 %x to i8
+  %m = call i8 @llvm.abs.i8(i8 %a, i1 false)
+  %z = zext i8 %m to i64
+  ret i64 %z
+}
+
+define i64 @magnitude16(i64 %x) {
+entry:
+  %a = trunc i64 %x to i16
+  %m = call i16 @llvm.abs.i16(i16 %a, i1 false)
+  %z = zext i16 %m to i64
+  ret i64 %z
+}
+
+define i64 @magnitude32(i64 %x) {
+entry:
+  %a = trunc i64 %x to i32
+  %m = call i32 @llvm.abs.i32(i32 %a, i1 false)
+  %z = zext i32 %m to i64
+  ret i64 %z
+}
+
+define i64 @magnitude64(i64 %x) {
+entry:
+  %m = call i64 @llvm.abs.i64(i64 %x, i1 false)
+  ret i64 %m
+}

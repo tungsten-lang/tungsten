@@ -136,6 +136,14 @@ Other cases use the original runtime operation. Local definitions and
 aliases keep their own behavior. Standalone object compilation skips
 these checks. Use `-fno-peephole` to select the portable LTO helpers.
 
+For a native `w_bigint_gcd` import the same pass can share one local
+Lehmer GCD routine across ordinary and tail calls. It works on private
+copies of two magnitudes of 2–128 limbs whose lengths differ by at most
+one. Leading words determine a batch of Euclidean steps. The routine
+applies the batch only when both exact remainders must stay positive.
+It returns a small integer directly and delegates larger results, unsafe
+steps and unsupported inputs to the runtime with the original arguments.
+
 ### Array stores in the LLVM IR backend
 
 At `-O3` with runtime LTO, Cinder can inline a dynamic indexed assignment

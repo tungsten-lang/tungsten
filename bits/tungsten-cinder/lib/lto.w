@@ -1002,6 +1002,7 @@ LTO_SC = i64[4]
   return true if ll_text.index("_finish_raw(") != nil || ll_text.index("@__w_band_fast(") != nil || ll_text.index("@w_fast_idx_get(") != nil
   return true if ll_text.index("@w_index_raw_i64(") != nil || ll_text.index("@w_fast_idx_set(") != nil
   return true if ll_text.index("@w_method_call_cached_") != nil || ll_text.index("@w_fast_sym_") != nil || ll_text.index("@w_hash_get(") != nil || ll_text.index("@w_hash_set(") != nil || ll_text.index("@w_fast_size(") != nil || ll_text.index("@w_fast_to_s(") != nil || ll_text.index("@__w_lt_fast(") != nil
+  return true if ll_text.index("call i64 @w_bigint_gcd(") != nil
   if cinder_host_os() != "macos"
     return ll_text.index("@w_bigint_alloc_hot") != nil || ll_text.index("@w_bigint_release_dead_raw") != nil
   false

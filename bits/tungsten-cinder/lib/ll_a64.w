@@ -13,6 +13,7 @@ use ./opt_config
 use ./ll_opt
 use ./ll_a64_loops
 use ./ll_a64_count
+use ./ll_a64_gcd
 use ./ll_a64_short
 use ./ll_a64_pairs
 use ./par
@@ -110,12 +111,21 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  if info.sym_to_id["w_bigint_gcd"] != nil && info.sym_to_id[LLA64_GCD_NAME] == nil
+    conflict = false
+    info.mod_asm_lines.each ->(line)
+      conflict = true if line.index("w_bigint_gcd") != nil || line.index(LLA64_GCD_NAME) != nil
+    entries.push(["w_bigint_gcd", :gcd]) if !conflict
   entries.each ->(pair)
     sid = info.sym_to_id[pair[0]]
     next if sid == nil || info.sym_kind[sid] != LLSYM_EXT_FN
     next if info.fn_span_by_sym_id[sid] != nil || ctx.alias_sym_id[sid] != nil
     calls[sid] = pair[1]
   calls
+
+-> lla64_gcd_signature?(ins)
+  args = ins.extra
+  ins.ty == LLTY_I64 && ins.ty2 < 0 && args != nil && args.size() == 2 && args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64
 
 + LLA64FuncCompiler
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
@@ -1318,6 +1328,10 @@ use ./par
   # present. The cache is last. Keep all arguments intact on misses.
   -> try_native_call?(ins, sym, kind)
     return false if ins.ty != LLTY_I64
+    if kind == :gcd
+      return false if !lla64_gcd_signature?(ins)
+      @a.bl_sym(@is_macho ? ("_" + LLA64_GCD_NAME) : LLA64_GCD_NAME)
+      return true
     args = ins.extra
     cache = kind == :size ? 1 : (kind == :index ? 2 : kind + 2)
     return false if ins.ty2 >= 0 && ins.ty2 <= cache
@@ -2612,6 +2626,18 @@ use ./par
           a.subs_r(R_X11, R_X9, R_X10)
           a.cset(R_X12, intr == "ssub.with.overflow.i64" ? CC_VS : CC_LO)
           store_val128(ins.dst, R_X11, R_X12)
+        elsif ll_integer_abs?(intr)
+          rn = reg_op_raw(R_X9, cargs[0][1], cargs[0][2])
+          rd = dst_reg64(ins.dst)
+          if ins.ty < LLTY_I64
+            a.sbfx_x(rd, rn, 0, ins.ty)
+            rn = rd
+          if @has_cssc
+            a.abs_x(rd, rn)
+          else
+            a.cmp_i(rn, 0)
+            a.cneg_x(rd, rn, CC_MI)
+          commit_dst64(ins.dst, rd)
         elsif intr == "cttz.i64" || intr == "ctlz.i64"
           r0 = reg_op64(R_X9, cargs[0][1], cargs[0][2])
           rd = dst_reg64(ins.dst)
@@ -3098,6 +3124,8 @@ use ./par
       return false if (ca[0] != LLTY_I64 && ca[0] != LLTY_PTR) || ca[1] != LLOP_VAL || alias_p[ca[2]] != ai
       ai += 1
     cal_nm = @mod_info.sym_list[call_i.v0]
+    if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :gcd && lla64_gcd_signature?(call_i)
+      cal_nm = LLA64_GCD_NAME
     @a.b_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
     true
 
@@ -3706,6 +3734,11 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       deferred_emitted[wnm] = true
       lla64_compile_span_into(src, src_ptr, mod_info, dspan, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
       n_compiled += 1
+  # Share one local helper across workers and skip it for dead calls.
+  gcd_sid = mod_info.sym_to_id["w_bigint_gcd"]
+  if mod_info.native_calls != nil && gcd_sid != nil && mod_info.native_calls[gcd_sid] == :gcd && ref_syms[LLA64_GCD_NAME] == true
+    helper = LLFunc.new(LLA64_GCD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
+    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_gcd(is_macho), fn_offsets, ref_syms)
   n_cached = inl_ctx.callee_cache.keys.size()
   if par != nil
     t_par2 = clock

@@ -1134,6 +1134,12 @@ use ./ll_opt
           a.test_rr(X64_RCX, X64_RCX)
           a.cmovcc(XCC_E, X64_RAX, X64_RDX)
           store_val64(ins.dst, X64_RAX)
+        elsif ll_integer_abs?(intr)
+          load_signed64(X64_RAX, cargs[0][1], cargs[0][2], ins.ty)
+          a.mov_rr(X64_RCX, X64_RAX)
+          a.neg_r(X64_RAX)
+          a.cmovcc(XCC_S, X64_RAX, X64_RCX)
+          store_val64(ins.dst, X64_RAX)
         elsif intr == "ctlz.i64" || intr == "ctlz.i32"
           load_op64(X64_RCX, cargs[0][1], cargs[0][2], LLTY_I64)
           a.mov_rr32(X64_RCX, X64_RCX) if ins.ty == LLTY_I32

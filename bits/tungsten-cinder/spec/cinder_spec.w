@@ -3504,6 +3504,44 @@ describe "Cinder scalar loop optimizations" ->
       # ldr x0, [x12, x10, lsl #3] reads a boxed slot after the checks.
       expect(cinder_spec_has_insn?(obj.text, 0xF86A7980)).to eq(compact)
 
+  it "shares the ARM64 Lehmer helper only for live native BigInt GCD calls" ->
+    ir = <<~LLVM
+      declare i64 @w_bigint_gcd(i64, i64)
+      define i64 @tail(i64 %a, i64 %b) {
+      entry:
+        %g = call i64 @w_bigint_gcd(i64 %a, i64 %b)
+        ret i64 %g
+      }
+      define i64 @normal(i64 %a, i64 %b) {
+      entry:
+        %g = call i64 @w_bigint_gcd(i64 %a, i64 %b)
+        %r = add i64 %g, 1
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    name = "_" + LLA64_GCD_NAME
+    expect(cinder_ll_needs_rt_hot_lto?(ir)).to eq(true)
+    native = cinder_compile_ll_a64(ir, true, cfg, true)
+    calls = 0
+    slow = 0
+    native.text_rel_sym.each ->(sym)
+      calls += 1 if sym == name
+      slow += 1 if sym == "_w_bigint_gcd"
+    expect(calls).to eq(2)
+    expect(slow).to eq(1)
+    plain = cinder_compile_ll_a64(ir, true, cfg)
+    expect(plain.text_rel_sym.include?(name)).to eq(false)
+    decl = "declare i64 @w_bigint_gcd(i64, i64)"
+    body = "define i64 @w_bigint_gcd(i64 %a, i64 %b) {\nentry:\n  ret i64 %a\n}"
+    local = ir.gsub(decl, body)
+    alias_ir = ir.gsub(decl, "@w_bigint_gcd = alias i64 (i64, i64), ptr @local") + body.gsub("@w_bigint_gcd", "@local") + "\n"
+    collision = ir + body.gsub("@w_bigint_gcd", "@" + LLA64_GCD_NAME) + "\n"
+    mismatch = ir.gsub("i64 %b", "ptr %b").gsub("(i64, i64)", "(i64, ptr)")
+    [local, alias_ir, collision, mismatch, decl + "\n"].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg, true)
+      expect(obj.text_rel_sym.include?(name)).to eq(false)
+
   it "keeps local methods and aliases out of ARM64 runtime lowering" ->
     ir = <<~LLVM
       declare i64 @w_method_call_cached_0(i64, i64, ptr)
@@ -4009,6 +4047,41 @@ describe "Cinder scalar loop optimizations" ->
     expect(a.try_fmov_imm?(1, 0x3FC0000000000000, true)).to eq(true)
     expect(a.try_fmov_imm?(2, 0x4000000000000001, false)).to eq(false)
     expect(a.try_fmov_imm?(3, 0x4040000000000000, true)).to eq(false)
+
+  it "folds integer absolute values at their signed widths and respects poison" ->
+    ir = <<~LLVM
+      declare i8 @llvm.abs.i8(i8, i1 immarg)
+      declare i64 @llvm.abs.i64(i64, i1 immarg)
+      define i8 @magnitude() {
+      entry:
+        %a = call i8 @llvm.abs.i8(i8 251, i1 true)
+        ret i8 %a
+      }
+      define i64 @minimum() {
+      entry:
+        %b = call i64 @llvm.abs.i64(i64 -9223372036854775808, i1 false)
+        ret i64 %b
+      }
+      define i8 @poison() {
+      entry:
+        %c = call i8 @llvm.abs.i8(i8 -128, i1 true)
+        ret i8 %c
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    i = 0
+    while i < 3
+      fn_ir = ll_parse_function(ir, src, info, info.fn_spans[i], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      insts = fn_ir.blocks[0].insts
+      if i == 2
+        expect(insts[0].op).to eq(:intrinsic)
+      else
+        expect(insts.size()).to eq(1)
+        expect(insts[0].k0).to eq(LLOP_IMM)
+        expect(insts[0].v0).to eq(i == 0 ? 5 : -9223372036854775808)
+      i += 1
 
   it "folds constant bit counts at their declared widths, including defined zero inputs" ->
     ir = <<~LLVM

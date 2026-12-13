@@ -98,6 +98,54 @@ check_lto_cache() (
 )
 check_lto_cache
 
+# A runtime build failure must not leave unresolved Tungsten symbols to
+# the dynamic loader, retry another linker, or pick an unrelated archive.
+check_runtime_failure() (
+  local cinder="$PWD/bits/tungsten-cinder/bin/cinder"
+  export TUNGSTEN_ROOT="$PWD" BIT_HOME="$PWD/bits"
+  export TUNGSTEN_BUILD_STORE="$work/empty-store" TUNGSTEN_CACHE_DIR="$work/empty-store/compile"
+  unset CINDER_LEGACY_C_RT TUNGSTEN_RUNTIME_ARCHIVE
+  mkdir -p "$TUNGSTEN_CACHE_DIR"
+  cat > "$work/needs-runtime.ll" <<'LLVM'
+declare void @w_preflight()
+define i32 @main() {
+entry:
+  call void @w_preflight()
+  ret i32 0
+}
+LLVM
+  cat > "$work/fail-compiler" <<'SH'
+#!/bin/sh
+echo attempted >> "$TUNGSTEN_BUILD_STORE/attempts"
+exit 1
+SH
+  chmod +x "$work/fail-compiler"
+  export TUNGSTEN_COMPILER="$work/fail-compiler"
+  "$cinder" compile -c "$work/needs-runtime.ll" -o "$work/needs-runtime.o"
+  local out
+  for ext in ll o; do
+    for mode in auto direct-link system-ld; do
+      set --
+      if [[ $mode != auto ]]; then set -- "--$mode"; fi
+      : > "$TUNGSTEN_BUILD_STORE/attempts"
+      out="$work/missing-$ext-$mode"
+      if "$cinder" compile "$@" "$work/needs-runtime.$ext" -o "$out" > "$work/error" 2>&1; then
+        echo "accepted failed runtime build ($ext, $mode)" >&2
+        exit 1
+      fi
+      grep -Fq 'failed to build native Tungsten runtime archive' "$work/error" || { cat "$work/error" >&2; exit 1; }
+      [[ ! -e "$out" && $(cat "$TUNGSTEN_BUILD_STORE/attempts") == attempted ]]
+    done
+  done
+
+  if "$cinder" compile --runtime "$work/no-runtime.a" "$work/needs-runtime.ll" -o "$work/bad-runtime" > "$work/error" 2>&1; then
+    echo "accepted missing runtime override" >&2
+    exit 1
+  fi
+  grep -Fq 'runtime archive not found' "$work/error"
+)
+check_runtime_failure
+
 cat > "$work/unknown.ll" <<'LLVM'
 define i64 @unsupported(i64 %v) {
 entry:

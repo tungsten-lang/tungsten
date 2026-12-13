@@ -513,16 +513,25 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   ok_c ? out_c : ""
 
 # Locate or build the runtime archive (`runtime-w-v1-*.a` in pure Tungsten, or legacy `runtime-*.a`)!
--> cinder_find_runtime_objects(root, needs, target_triple = "")
+# An empty archive path is valid for a standalone executable. Return nil
+# on a failed runtime build so neither linker can confuse it with that case.
+# direct_macho is nil for the system linker, false for ELF and true for Mach-O.
+-> cinder_find_runtime_objects(root, needs, target_triple = "", direct_macho = nil)
   rt_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
-  if rt_ov != nil && rt_ov != "" && file?(rt_ov)
+  if rt_ov != nil && rt_ov != ""
+    if !file?(rt_ov)
+      ccall("w_eputs", "cinder: runtime archive not found: " + rt_ov)
+      return nil
     needs[:native_w_rt] = true if rt_ov.index("runtime-w-") != nil
     return [rt_ov, []]
   if file?(root + "/core/runtime/program_slice.w") && env("CINDER_LEGACY_C_RT") != "1"
     w_ar = cinder_ensure_native_w_runtime_archive(root, target_triple)
-    if w_ar != ""
-      needs[:native_w_rt] = true
-      return [w_ar, []]
+    if w_ar == ""
+      ccall("w_eputs", "cinder: failed to build native Tungsten runtime archive")
+      return nil
+    needs[:native_w_rt] = true
+    return [w_ar, []]
+  return cinder_find_legacy_runtime_direct(root, needs, direct_macho) if direct_macho != nil
   comp_dir = cinder_comp_cache_dir(root)
   is_mac = cinder_host_os() == "macos"
   rt_a = ""
@@ -648,18 +657,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     di += 1
   best_path
 
-# Pure-Tungsten ZERO-subprocess runtime archive finder for `--direct-link`!
-# Works with `PATH=""` / `PATH=/nonexistent` and even under isolated `TUNGSTEN_CACHE_DIR`!
--> cinder_find_runtime_objects_direct(root, needs, want_macho, target_triple = "")
-  rt_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
-  if rt_ov != nil && rt_ov != "" && file?(rt_ov)
-    needs[:native_w_rt] = true if rt_ov.index("runtime-w-") != nil
-    return [rt_ov, []]
-  if file?(root + "/core/runtime/program_slice.w") && env("CINDER_LEGACY_C_RT") != "1"
-    w_ar = cinder_ensure_native_w_runtime_archive(root, target_triple)
-    if w_ar != ""
-      needs[:native_w_rt] = true
-      return [w_ar, []]
+# Only legacy runtime builds need to find archive members and companions
+# by name. A native slice must always come from the content-addressed store.
+-> cinder_find_legacy_runtime_direct(root, needs, want_macho)
   memo_key = "direct_rt|" + (want_macho ? "mac|" : "elf|") + (needs[:zstd] ? "z1|" : "z0|") + (needs[:gc] ? "g1|" : "g0|") +
              (needs[:lexchars] ? "lx|" : "") + (needs[:unicode] ? "un|" : "") + (needs[:prime] ? "pr|" : "") +
              (needs[:blas] ? "bl|" : "") + (needs[:sparse] ? "sp|" : "") + (needs[:wtensor] ? "wt|" : "") +
@@ -772,7 +772,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   # Only if cold store has NO prebuilt native runtime archive at all (and host OS matches), warm once!
   if rt_a == "" && ((want_macho && cinder_host_os() == "macos") || (!want_macho && cinder_host_os() != "macos"))
     fb = cinder_find_runtime_objects(root, needs)
-    G_CINDER_LINK_MEMO[memo_key] = fb if fb[0] != ""
+    G_CINDER_LINK_MEMO[memo_key] = fb if fb != nil && fb[0] != ""
     return fb
 
   res = [rt_a, companions]
@@ -1042,6 +1042,12 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cinder_fast_unlink(tmp)
   nil
 
+-> cinder_system_link(obj_path, out_path, rt_pair, needs, extra_args, cfg)
+  return false if rt_pair == nil
+  if cinder_host_os() == "macos"
+    return cinder_link_macho(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_args, cfg)
+  cinder_link_elf(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_args, cfg)
+
 # Link an in-memory `.ll` module string all the way to a native executable via Cinder Direct Linker (or `--system-ld` fallback)!
 -> cinder_link_ll_str_to_exe(src, label_for_err, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "")
   t0 = clock
@@ -1163,19 +1169,17 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   used_direct = false
 
   if try_direct
-    rt_a = ""
-    comps = []
-    if uses_rt
-      rt_pair_d = cinder_find_runtime_objects_direct(root, needs, is_mac && !is_x64, target_triple)
-      rt_a = rt_pair_d[0]
-      comps = rt_pair_d[1]
+    rt_pair_d = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, is_mac && !is_x64) : ["", []]
     t_rt_d = clock
     d_res = :err
-    if is_mac && !is_x64
-      d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg))
-    else
-      elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
-      d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
+    if rt_pair_d != nil
+      rt_a = rt_pair_d[0]
+      comps = rt_pair_d[1]
+      if is_mac && !is_x64
+        d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg))
+      else
+        elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
+        d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
     if d_res == :ok
       ok_ld = true
       used_direct = true
@@ -1183,7 +1187,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       if prof
         t_ed = clock
         ccall("w_eputs", "\[cinder-profile\] direct_link (ms): find_rt=" + (((t_rt_d - t_codegen) * ~1000.0).to_i()).to_s() + " link_sign=" + (((t_ed - t_rt_d) * ~1000.0).to_i()).to_s())
-    elsif cfg.link_mode == :direct || is_cross
+    elsif rt_pair_d == nil || cfg.link_mode == :direct || is_cross
       ccall("w_eputs", "cinder: direct-link failed for " + label_for_err)
       ok_ld = false
     else
@@ -1195,7 +1199,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       return false
     rt_pair = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple) : ["", []]
     t_rt = clock
-    ok_ld = (cinder_host_os() == "macos") ? cinder_link_macho(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_native_args, cfg) : cinder_link_elf(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_native_args, cfg)
+    ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_native_args, cfg)
     cinder_fast_unlink(obj_path) if ok_ld && !keep_obj
     if prof
       t_eo = clock
@@ -1550,10 +1554,10 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
         system("codesign --force -s - " + cinder_shq(out_path) + " >/dev/null 2>&1")
     else
       rt_pair = cinder_find_runtime_objects(root, needs, target_triple)
-      ok_ld = cinder_link_macho(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_link_args, cfg)
+      ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_link_args, cfg)
   else
     rt_pair = cinder_find_runtime_objects(root, needs, target_triple)
-    ok_ld = (cinder_host_os() == "macos") ? cinder_link_macho(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_link_args, cfg) : cinder_link_elf(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_link_args, cfg)
+    ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_link_args, cfg)
   cinder_fast_unlink(obj_path) if ok_ld && env("CINDER_KEEP_OBJ") != "1"
   t_end = (ccall_nobox("__w_clock_ns_raw") ## i64)
   if verbose && ok_ld
@@ -1720,9 +1724,12 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
           ni += 1
         used_d = false
         if cfg.link_mode != :system_ld || is_cross_n
-          rt_d = cinder_find_runtime_objects_direct(root, needs_def, is_mac_n && !is_x64_n, target_triple)
+          rt_d = cinder_find_runtime_objects(root, needs_def, target_triple, is_mac_n && !is_x64_n)
           first_bb = cinder_read_raw_file_buf(first_o)
-          if first_bb != nil
+          if rt_d == nil
+            ok = false
+            used_d = true
+          elsif first_bb != nil
             dr = :err
             if is_mac_n && !is_x64_n
               dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s(), cinder_macos_min_version(cfg))
@@ -1736,7 +1743,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
               used_d = true
         if !used_d
           rt_pair = cinder_find_runtime_objects(root, needs_def, target_triple)
-          ok = (cinder_host_os() == "macos") ? cinder_link_macho(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg) : cinder_link_elf(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg)
+          ok = cinder_system_link(first_o, out_path, rt_pair, needs_def, rest_sb.to_s(), cfg)
     else
       merged_exe_ir = lto_irs.size() == 1 ? lto_irs[0] : cinder_lto_merge_modules(lto_irs, true, cfg)
       ok = cinder_link_ll_str_to_exe(merged_exe_ir, in_paths[0], out_path, extra_sb.to_s(), verbose, cfg, target_triple)

@@ -6,6 +6,7 @@
 #
 # v0 validates the ABI-sensitive array family first:
 #   core/array.w        - data (WArray)
+#   core/byte_array.w   - data (WArray), encoding byte in the header
 #   core/big_array.w    - data (WBigArray)
 #   core/small_array.w  - data (WSmallArray)
 #   core/{ipv6,mac}.w   - data (WNetAddr), shared identical layout
@@ -203,14 +204,38 @@ def parse_static_asserts(header, struct_name)
     offsets[field] = Integer(offset, 10)
   end
 
-  size_match = header.match(/_Static_assert\s*\(\s*sizeof\s*\(\s*#{Regexp.escape(struct_name)}\s*\)\s*==\s*(\d+)/)
-  size = size_match && Integer(size_match[1], 10)
+  # WArray has a fixed header followed by one pointer. Match the entire
+  # right hand side so an unknown expression cannot pass as its first term.
+  size_match = header.match(/
+    _Static_assert\s*\(\s*sizeof\s*\(\s*#{Regexp.escape(struct_name)}\s*\)\s*==\s*
+    (?<bytes>\d+)\s*(?<pointer>\+\s*sizeof\s*\(\s*void\s*\*\s*\))?\s*,
+  /x)
+  size = size_match && Integer(size_match[:bytes], 10)
+  size += POINTER_SIZE if size_match && size_match[:pointer]
 
   [ offsets, size ]
 end
 
 def fail_with(message, failures)
   failures << message
+end
+
+# ByteArray only names the first three bytes of WArray. Validate this
+# exact view separately so Array must still describe the full C layout.
+def validate_byte_array_view(view, c_layout, offsets, failures)
+  fields = view.fields.map { |field| [ field.name, field.type, field.offset ] }
+  unless fields == [ [ "_header", "u8[2]", 0 ], [ "encoding_id", "u8", 2 ] ]
+    fail_with("ByteArray -> WArray: unexpected header view #{fields.inspect}", failures)
+    return
+  end
+
+  encoding = c_layout.fields.find { |field| field.name == "_pad" }
+  unless encoding && encoding.type == "uint8_t" && encoding.offset == view.fields.last.offset
+    fail_with("ByteArray.encoding_id must occupy the single byte at WArray._pad", failures)
+  end
+  unless offsets["_pad"] == view.fields.last.offset
+    fail_with("ByteArray.encoding_id requires a matching WArray._pad offsetof static assert", failures)
+  end
 end
 
 def validate_layout_set(layouts, failures)
@@ -321,9 +346,15 @@ abort "No backed `- data (StructName)` layouts found" if layouts.empty?
 
 header = File.read(RUNTIME_HEADER, encoding: "utf-8")
 failures = []
-validate_layout_set(layouts, failures)
+views, full_layouts = layouts.partition { |layout| layout.class_name == "ByteArray" && layout.struct_name == "WArray" }
+validate_layout_set(full_layouts, failures)
 
-layouts.each do |dsl_layout|
+views.each do |view|
+  offsets, = parse_static_asserts(header, view.struct_name)
+  validate_byte_array_view(view, parse_c_struct(header, view.struct_name), offsets, failures)
+end
+
+full_layouts.each do |dsl_layout|
   c_layout = parse_c_struct(header, dsl_layout.struct_name)
   assert_offsets, assert_size = parse_static_asserts(header, dsl_layout.struct_name)
   validate_layout(dsl_layout, c_layout, assert_offsets, assert_size, failures)

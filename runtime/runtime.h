@@ -2237,6 +2237,7 @@ WValue w_bool_array_size(WValue arr);
  * if a struct field moves. */
 _Static_assert(offsetof(WArray, flags) == 0,  "WArray flags offset");
 _Static_assert(offsetof(WArray, ebits) == 1,  "WArray ebits offset (added for the array unification)");
+_Static_assert(offsetof(WArray, _pad) == 2, "WArray ByteArray encoding_id offset");
 _Static_assert(offsetof(WArray, gc_flags) == 3, "WArray gc_flags offset (byte 2 is ByteArray encoding_id / jsr_aflags)");
 _Static_assert(offsetof(WArray, start) == 4,  "WArray start offset");
 _Static_assert(offsetof(WArray, size)  == 8,  "WArray size offset (was length)");

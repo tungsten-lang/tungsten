@@ -32,6 +32,7 @@ use ./macho64
 use ./elf64
 use ./opt_config
 use ./ll_parser
+use ./lto_strings
 
 # ---- 1. Binary Fat-LTO `.o` & `.a` Archive Readers ----
 
@@ -967,6 +968,14 @@ LTO_SC = i64[4]
         break
       mi += 1
     out_sb << LL_WARRAY_TBAA if compatible
+  # Skip the helper entirely for ordinary programs. This cheap prefilter
+  # recognizes the frontend's spelling. The optimizer checks the parsed
+  # call, its types and the runtime ABI before redirecting it.
+  if is_exe_link && cfg.lto_enabled?() && cfg.opt_level >= 3 && merged_slab_slots > 0 && cfg.pass_enabled?("inline") && cfg.pass_enabled?("always-inline")
+    if declared_fns["w_string_from_codes"] != nil && defined_fns["w_string_from_codes"] == nil && all_fns_text.index("i64 -3)") != nil
+      if defined_fns["__cinder_ascii_distance"] == nil && defined_globals["__cinder_ascii_distance"] == nil && declared_fns["__cinder_ascii_distance"] == nil
+        out_sb << "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)\n" if declared_fns["llvm.memset.p0.i64"] == nil
+        out_sb << cinder_ascii_distance_ir()
   out_sb.to_s()
 
 # ---- 3. Runtime Hot-Boundary Fat-LTO Module (`cinder-rt-lto-v1`) ----

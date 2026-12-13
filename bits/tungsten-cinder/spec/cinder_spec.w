@@ -2536,6 +2536,38 @@ describe "Cinder ARM64 array loops" ->
       obj = cinder_compile_ll_a64(input, true, cfg)
       expect(cinder_spec_has_insn?(obj.text, 0xFA400800, 0xFFE00C10)).to eq(input == ir)
 
+  it "specializes only the external edit distance operation under runtime LTO" ->
+    ir = <<~LLVM
+      @__static_slab = private constant [64 x i8] c"\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\09\06ababa!\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"
+      declare void @w_slab_init_static(ptr, i32)
+      declare i64 @w_string_from_codes(i64, i64, i64)
+      define i64 @distance(i64 %a, i64 %b, i64 %op) {
+      entry:
+        call void @w_slab_init_static(ptr @__static_slab, i32 2)
+        %result = call i64 @w_string_from_codes(i64 %a, i64 %b, i64 -3)
+        ret i64 %result
+      }
+    LLVM
+    local = ir + "define i64 @w_string_from_codes(i64 %a, i64 %b, i64 %n) noinline {\nentry:\n  ret i64 %n\n}\n"
+    other = ir.gsub("i64 -3", "i64 -2")
+    dynamic = ir.gsub("i64 -3", "i64 %op")
+    raw = ir.gsub("ptr @__static_slab, i32 2", "ptr null, i32 2")
+    collision = ir + "define i64 @__cinder_ascii_distance(i64 %a, i64 %b, i64 %n) noinline {\nentry:\n  ret i64 %n\n}\n"
+    [ir, other, dynamic, raw, local, collision].each ->(input)
+      [false, true].each ->(link)
+        cfg = CinderOptConfig.new(3)
+        cfg.lto_mode = :full if link
+        text = cinder_lto_merge_modules([input], true, cfg)
+        added = link && (input == ir || input == raw)
+        expect(text.ends_with?(cinder_ascii_distance_ir())).to eq(added)
+        info = ll_scan_module_and_emit_globals(text, MachO64Writer.new(), true)
+        src = cinder_heap_str_ptr(wvalue_bits(text) ## i64)
+        fn_ir = ll_parse_function(text, src, info, info.fn_spans[0], false)
+        ctx = LLInlineContext.new(text, src, info, cfg)
+        ll_pass_inline(fn_ir, ctx, cfg)
+        target = link && input == ir ? "__cinder_ascii_distance" : "w_string_from_codes"
+        expect(info.sym_list[fn_ir.blocks[0].insts[1].v0]).to eq(target)
+
   it "counts bytes across repeat boundaries with non-overlapping matches" ->
     expect(ll_periodic_count([97, 98], 6, [98, 97])).to eq(2)
     expect(ll_periodic_count([97, 98], 6, [97, 98, 97])).to eq(1)

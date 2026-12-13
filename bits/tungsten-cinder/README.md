@@ -122,6 +122,20 @@ copy the bytes directly. This path updates the length, terminating zero
 and ASCII flag. If the buffer needs to grow, the original runtime call
 handles the append. Use `-fno-peephole` to disable this path.
 
+### String edit distance
+
+With runtime LTO and inlining at `-O3`, Cinder specializes the edit
+distance operation used by `String#levenshtein`. For two ASCII heap
+strings whose shorter length is 32 through 2048 bytes, it strips
+common prefixes and suffixes and processes up to 64 positions at a time
+using Myers' bit-vector algorithm. A separate function bounds its
+scratch space to 4 KiB. The input strings can come from runtime data.
+
+The original runtime handles Unicode, ropes, other string layouts and
+lengths outside this range. Other operations that share the same
+runtime entry point keep their original calls. Use `-fno-inline` to
+disable the specialization.
+
 ### Floating-point optimization in the LLVM IR backend
 
 On x86-64 the LLVM IR backend shares WIRE’s software conversions between

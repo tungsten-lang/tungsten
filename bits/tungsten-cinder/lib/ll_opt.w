@@ -20,6 +20,7 @@
 #   9. `ll_pass_if_conversion`: Replace short integer branches with selects.
 
 use ./ll_parser
+use ./lto_strings
 use ./opt_config
 
 # 1/2: FP8 E4M3/E5M2 -> f64 bits; 3/4: f64 bits -> E4M3/E5M2; 0: not a converter.
@@ -318,6 +319,7 @@ use ./opt_config
 + LLInlineContext
   rw :src, :src_ptr, :mod_info, :opt_cfg, :callee_cache, :alias_sym_id
   rw :call_counts, :const_ret_map
+  ro :string_codes, :ascii_distance
 
   -> new(@src, @src_ptr, @mod_info, @opt_cfg)
     @callee_cache = {}
@@ -334,6 +336,14 @@ use ./opt_config
         if al_id != nil && tg_id != nil
           @alias_sym_id[al_id] = tg_id
         ai += 1
+
+    # Resolve once per module. A user function with the same name is
+    # not the private helper appended by the LTO merger.
+    if @opt_cfg != nil && @opt_cfg.lto_enabled?() && @mod_info != nil && @mod_info.slab_buf != nil
+      ids = @mod_info.sym_to_id
+      if ids["__cinder_ascii_distance"] != nil && @src.ends_with?(cinder_ascii_distance_ir())
+        @string_codes = ids["w_string_from_codes"]
+        @ascii_distance = ll_runtime_target(self, @string_codes, "__cinder_ascii_distance")
 
   -> resolve_sym_id(raw_sym_id)
     sym_id = raw_sym_id
@@ -771,7 +781,7 @@ LL_IPA_SC = i64[4]
   nil
 
 # Keep a program's own definition or alias of a runtime function intact.
--> ll_loop_index_target(ctx, original, name)
+-> ll_runtime_target(ctx, original, name)
   info = ctx.mod_info
   return nil if original == nil || info.fn_span_by_sym_id[original] != nil || ctx.alias_sym_id[original] != nil
   target = info.sym_to_id[name]
@@ -785,9 +795,9 @@ LL_IPA_SC = i64[4]
   get = info.sym_to_id["w_fast_idx_get"]
   set_idx = info.sym_to_id["w_fast_idx_set"]
   raw = info.sym_to_id["w_index_raw_i64"]
-  fast = ll_loop_index_target(inl_ctx, get, "__cinder_loop_idx_get")
-  hash_get = ll_loop_index_target(inl_ctx, raw, "__cinder_loop_index_i64")
-  write = ll_loop_index_target(inl_ctx, set_idx, "__cinder_loop_idx_set")
+  fast = ll_runtime_target(inl_ctx, get, "__cinder_loop_idx_get")
+  hash_get = ll_runtime_target(inl_ctx, raw, "__cinder_loop_index_i64")
+  write = ll_runtime_target(inl_ctx, set_idx, "__cinder_loop_idx_set")
   return nil if fast == nil && hash_get == nil && write == nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
@@ -826,6 +836,15 @@ LL_IPA_SC = i64[4]
   return false if cal.blocks[0].insts.size() > 16 || ll_is_cold_callee_name?(cal.name)
   ll_estimate_inline_cost(cal, user) <= threshold
 
+# w_string_from_codes is overloaded. Only its raw -3 operation computes
+# edit distance. An array length or another string operation must not be
+# routed through the specialized implementation.
+-> ll_ascii_distance_call?(ins)
+  args = ins.extra
+  return false if ins.ty != LLTY_I64 || ins.ty2 >= 0 || args == nil || args.size() != 3
+  return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
+  args[2][1] == LLOP_IMM && args[2][2] == -3
+
 -> ll_pass_inline(fn_ir, inl_ctx, opt_cfg)
   return nil if fn_ir == nil || inl_ctx == nil
   allow_always = opt_cfg == nil || opt_cfg.pass_enabled?("always-inline")
@@ -840,8 +859,10 @@ LL_IPA_SC = i64[4]
   only_always = !allow_heur
   use_sccp = opt_cfg != nil && opt_cfg.pass_enabled?("ipa-sccp")
   box = nil
+  codes = nil
   if allow_heur && allow_always && opt_cfg.opt_level >= 3 && inl_ctx.mod_info != nil
     box = inl_ctx.mod_info.sym_to_id["__w_int_fast"]
+    codes = inl_ctx.string_codes if inl_ctx.ascii_distance != nil && fn_ir.name != "__cinder_ascii_distance"
   orig_n = fn_ir.blocks.size()
   deferred = false
   round = 0
@@ -892,6 +913,8 @@ LL_IPA_SC = i64[4]
               latch = false
               done.push(pend.pop())
               next
+          if ins.v0 == codes && ll_ascii_distance_call?(ins)
+            ins.v0 = inl_ctx.ascii_distance
           res_sid = inl_ctx.resolve_sym_id(ins.v0)
           cret = use_sccp ? inl_ctx.const_ret_map[res_sid] : nil
           if cret != nil && ll_types_inline_compat?(ins.ty, cret[0])

@@ -1306,6 +1306,9 @@ LTO_SC = i64[4]
     ["w_method_call_cached_2", 2, "i64 %recv, i64 %name, i64 %a0, i64 %a1, ptr %cache", "i64 %recv, i64 %a0, i64 %a1", "__mcall_2_poly", "i64 %recv, i64 %name, i64 %a0, i64 %a1, ptr %cache"],
     ["w_method_call_cached_2_any", 2, "i64 %recv, i64 %name, i64 %a0, i64 %a1, ptr %cache", "i64 %recv, i64 %a0, i64 %a1", "__mcall_2_poly", "i64 %recv, i64 %name, i64 %a0, i64 %a1, ptr %cache"]
   ]
+  # Mirror __ic_publish and the runtime's w_method_call_cached_*.
+  # A caller may pass no cache. On a hit acquire the published key,
+  # then recheck it after reading the payload in case a writer raced us.
   ici = 0
   while ici < ic_defs.size()
     icd = ic_defs[ici]
@@ -1314,7 +1317,9 @@ LTO_SC = i64[4]
     sb << "  %m = and i64 %recv, " + tag_mask_s + "\n"
     sb << "  %isi = icmp eq i64 %m, 4\n"
     sb << "  %ge16 = icmp uge i64 %recv, 16\n"
-    sb << "  %oki = and i1 %isi, %ge16\n"
+    sb << "  %instance = and i1 %isi, %ge16\n"
+    sb << "  %present = icmp ne ptr %cache, null\n"
+    sb << "  %oki = and i1 %instance, %present\n"
     sb << "  br i1 %oki, label %chk, label %slow\n"
     sb << "chk:\n"
     sb << "  %opi = and i64 %recv, -16\n"
@@ -1322,16 +1327,19 @@ LTO_SC = i64[4]
     sb << "  %cid16 = load i16, ptr %op, align 2\n"
     sb << "  %cid64 = zext i16 %cid16 to i64\n"
     sb << "  %key = or i64 %cid64, 4294967296\n"
-    sb << "  %tk = load i64, ptr %cache, align 8\n"
+    sb << "  %tk = load atomic i64, ptr %cache acquire, align 8\n"
+    sb << "  %matched = icmp eq i64 %tk, %key\n"
     sb << "  %arp = getelementptr i8, ptr %cache, i64 8\n"
-    sb << "  %ar = load i32, ptr %arp, align 4\n"
+    sb << "  %ar = load atomic i32, ptr %arp acquire, align 4\n"
     sb << "  %fpp = getelementptr i8, ptr %cache, i64 16\n"
-    sb << "  %fp = load ptr, ptr %fpp, align 8\n"
-    sb << "  %mtk = icmp eq i64 %tk, %key\n"
+    sb << "  %fp = load atomic ptr, ptr %fpp acquire, align 8\n"
+    sb << "  %again = load atomic i64, ptr %cache acquire, align 8\n"
+    sb << "  %mtk = icmp eq i64 %again, %key\n"
     sb << "  %mar = icmp eq i32 %ar, " + icd[1].to_s() + "\n"
     sb << "  %fpi = ptrtoint ptr %fp to i64\n"
     sb << "  %mfp = icmp ne i64 %fpi, 0\n"
-    sb << "  %ok1 = and i1 %mtk, %mar\n"
+    sb << "  %stable = and i1 %matched, %mtk\n"
+    sb << "  %ok1 = and i1 %stable, %mar\n"
     sb << "  %ok2 = and i1 %ok1, %mfp\n"
     sb << "  br i1 %ok2, label %hit, label %slow\n"
     sb << "hit:\n"

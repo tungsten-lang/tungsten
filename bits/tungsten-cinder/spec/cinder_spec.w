@@ -3181,6 +3181,50 @@ describe "Cinder scalar loop optimizations" ->
     expect(body[0].v0).to eq(fn_ir.val_map["sq"])
     expect(fn_ir.blocks[fn_ir.blk_map["join"]].insts[0].op).to eq(:fmul)
 
+  it "inlines method caches with a null fallback and revalidates published keys" ->
+    hot = cinder_runtime_hot_lto_ir()
+    ["0", "1", "1_any", "2", "2_any"].each ->(suffix)
+      args = "i64 %recv, i64 7"
+      args += ", i64 8" if suffix != "0"
+      args += ", i64 9" if suffix.starts_with?("2")
+      call = "  %r = call i64 @w_method_call_cached_" + suffix + "(" + args + ", ptr "
+      ir = "define i64 @cached(i64 %recv, ptr %cache) {\nentry:\n" + call + "%cache)\n  ret i64 %r\n}\n"
+      ir += "define i64 @uncached(i64 %recv) {\nentry:\n" + call + "null)\n  ret i64 %r\n}\n"
+      ir += hot
+      info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+      cfg = CinderOptConfig.new(3)
+      ctx = LLInlineContext.new(ir, src, info, cfg)
+      ll_build_ipa_summaries(ir, src, info, ctx, cfg)
+      [0, 1].each ->(idx)
+        fn_ir = ll_parse_function(ir, src, info, info.fn_spans[idx], false)
+        ll_opt_function(fn_ir, ctx, cfg)
+        loads = []
+        slow = 0
+        indirect = 0
+        fn_ir.blocks.each ->(blk)
+          blk.insts.each ->(ins)
+            loads.push(ins) if ins.op == :load
+            if ins.op == :call
+              if ins.k0 == LLOP_SYM
+                slow += 1 if info.sym_list[ins.v0].starts_with?("__mcall_")
+              else
+                indirect += 1
+        expect(slow).to eq(1)
+        if idx == 0
+          expect(indirect).to eq(1)
+          expect(loads.size()).to eq(5)
+          expect(loads[0].ty).to eq(LLTY_I16)
+          expect(loads[1].ty).to eq(LLTY_I64)
+          expect(loads[2].ty).to eq(LLTY_I32)
+          expect(loads[3].ty).to eq(LLTY_PTR)
+          expect(loads[4].v0).to eq(loads[1].v0)
+          [1, 2, 3, 4].each ->(n)
+            expect(loads[n].ordering).to eq(:acquire)
+        else
+          expect(indirect).to eq(0)
+          expect(loads.size()).to eq(0)
+
   it "counts box users after expanding a small loop helper" ->
     ir = <<~LLVM
       declare i64 @__w_band_fast(i64, i64)

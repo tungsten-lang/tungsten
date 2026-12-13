@@ -1,0 +1,17 @@
+import arithmetic_geometry
+
++ demo.cut : cut.rank_floor 16 0 1 16 = 15 := by decide
++ demo.dyadic : cut.rank_floor 7 1 1 10 = 5 := by decide
++ demo.abc : abc.beats 9 6 1 5 1 1 := by decide
++ demo.open_boundary : ¬ padic.exp_disk 2 1 := by decide
++ demo.odd_prime : padic.exp_disk 3 1 := by decide
++ demo.collision (f : ℕ → ℕ) (h : sum_below 2 f = 9) :
+    41 ≤ sum_below 2 (fun i => f i * f i)
+  exact vander.collisions 2 4 1 f h
+
+#axioms demo.cut
+#axioms demo.dyadic
+#axioms demo.abc
+#axioms demo.open_boundary
+#axioms demo.odd_prime
+#axioms demo.collision

@@ -1,0 +1,6 @@
+tungsten "tungsten-0.0.1"
+
+name        "tungsten-arithmetic-geometry"
+version     "0.1.0"
+summary     "Shared tensor indices, abc radicals and integer Vandermonde divisors"
+license     "MIT OR Apache-2.0"

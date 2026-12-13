@@ -1,0 +1,149 @@
+-- Local-to-global arithmetic for finite tensor, radical and determinant certificates.
+-- Hypotheses encode the matrix estimates and prime evidence, not their derivation.
+import adelic
+
+-- Squared relative error ≤ u/v. Each nonzero entry costs at least 4^(-b).
+-> cut.rank_floor (r b u v : ℕ) : ℕ := r - (4 ^ b * u * r) / v
+
++ cut.support_bound (r R b u v support energy : ℕ)
+    (hv : 0 < v) (hr : r ≤ R + support) (hs : support ≤ energy)
+    (he : energy * v ≤ 4 ^ b * u * r) : cut.rank_floor r b u v ≤ R
+  have hq := (le_div_iff_mul_le.nat energy (4 ^ b * u * r) v hv).mpr he
+  unfold cut.rank_floor
+  omega
+
+-- Accumulate valuations of one positive integer at distinct primes.
+-> finite.euler_product (k : ℕ) (p e : ℕ → ℕ) : ℕ :=
+  nat_prod k (fun i => (p i) ^ (e i))
+
++ finite.valuation_bound (k n : ℕ) (p e : ℕ → ℕ)
+    (hn : 0 < n) (hp : ∀ i < k, is_prime_full (p i))
+    (hd : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
+    (hv : ∀ i < k, e i ≤ vp (p i) n) : finite.euler_product k p e ≤ n
+  apply le_of_dvd.nat n (finite.euler_product k p e) hn
+  unfold finite.euler_product
+  apply coprime_pow_dvd_of_distinct_primes k n p e hp hd
+  intro i hi
+  have hpi := hp i hi
+  exact (vp.le_iff_pow_dvd (p i) n (e i) hpi.1.1 hn).mp (hv i hi)
+
+-- Any list of distinct prime factors gives a lower bound for the radical.
+-- Equality with rad(n) requires completeness of the supplied list.
+-> abc.prime_product (k : ℕ) (p : ℕ → ℕ) : ℕ := finite.euler_product k p (fun i => 1)
+
++ abc.prime_product_dvd (k n : ℕ) (p : ℕ → ℕ)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hd : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
+    (hf : ∀ i < k, p i ∣ n) : abc.prime_product k p ∣ n
+  unfold abc.prime_product
+  unfold finite.euler_product
+  apply coprime_pow_dvd_of_distinct_primes k n p (fun i => 1) hp hd
+  intro i hi
+  rw [pow_one.nat]
+  exact hf i hi
+
+-- Compare the q-th power of c/rad^(1+a/q) by cross-multiplication.
+-> abc.beats (c rad a q num den : ℕ) : Prop := num * rad ^ (q + a) < den * c ^ q
+
++ abc.exceeds_one (c rad a q : ℕ) :
+    abc.beats c rad a q 1 1 ↔ rad ^ (q + a) < c ^ q
+  unfold abc.beats
+  rw [one_mul.nat, one_mul.nat]
+
+-- Safe pruning in the bounded abc search. A lower bound on the radical
+-- can already rule out strict improvement over a rational incumbent.
++ abc.prune (c lower rad a q num den : ℕ) (hl : lower ≤ rad)
+    (h : den * c ^ q ≤ num * lower ^ (q + a)) : ¬ abc.beats c rad a q num den
+  have hp := pow_le_pow_left.nat lower rad (q + a) (by omega) hl
+  unfold abc.beats
+  linarith [mul_le_mul_left.nat num (lower ^ (q + a)) (rad ^ (q + a)) hp]
+
+-- Integer counts t lie outside the open interval (k, k+1).
+-- This gives a sharp affine lower bound on the number of ordered pairs.
++ vander.bucket (t k : ℕ) : (2 * k + 1) * t ≤ t * t + k * (k + 1)
+  by_cases h : t ≤ k
+  · have h1 : t + (k - t) = k := by omega
+    have h2 : 0 ≤ (k - t) * (k - t) := by omega
+    nlinarith
+  · have h1 : k + 1 + (t - (k + 1)) = t := by omega
+    have h2 : 0 ≤ (t - (k + 1)) * (t - (k + 1)) := by omega
+    nlinarith
+
++ vander.buckets (m k : ℕ) (f : ℕ → ℕ) :
+    (2 * k + 1) * sum_below m f ≤ sum_below m (fun i => f i * f i) + m * k * (k + 1)
+  induction m with m ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    linarith [vander.bucket (f m) k]
+
+-- Write N = m*k + s. Then sum(t_i^2)-N is at least
+-- m*k*(k-1) + 2*k*s, with equality at balanced occupancies.
++ vander.collisions (m k s : ℕ) (f : ℕ → ℕ) (h : sum_below m f = m * k + s) :
+    m * k * k + (2 * k + 1) * s ≤ sum_below m (fun i => f i * f i)
+  have hb := vander.buckets m k f
+  rw [h] at hb
+  linarith
+
+-- Strict rejection also preserves ties in a list of all maximizers.
++ abc.strict_prune (c lower rad a q num den : ℕ) (hl : lower ≤ rad)
+    (h : den * c ^ q < num * lower ^ (q + a)) : den * c ^ q < num * rad ^ (q + a)
+  have hp := pow_le_pow_left.nat lower rad (q + a) (by omega) hl
+  linarith [mul_le_mul_left.nat num (lower ^ (q + a)) (rad ^ (q + a)) hp]
+
+-- For nonnegative integral valuations of nonzero arguments the open
+-- exponential disk has a stricter threshold at the prime 2.
+-> padic.exp_disk (p v : ℕ) : Prop := 1 < (p - 1) * v
+
++ padic.exp_two (v : ℕ) : padic.exp_disk 2 v ↔ 2 ≤ v
+  unfold padic.exp_disk
+  rw [one_mul.nat]
+  constructor
+  · intro hv; omega
+  · intro hv; omega
+
++ padic.exp_odd (p v : ℕ) (hp : 3 ≤ p) : padic.exp_disk p v ↔ 1 ≤ v
+  unfold padic.exp_disk
+  constructor
+  · intro h
+    by_contra h0
+    have he : v = 0 := by omega
+    rw [he, mul_zero.nat] at h
+    omega
+  · intro hv
+    have hk : 2 ≤ p - 1 := by omega
+    linarith [mul_le_mul_left.nat (p - 1) 1 v hv]
+
+-- Compare (c/r)/x to (C/R)/y, clearing denominators.
+-- For an exponent e > 0, x = r^e and y = R^e. The caller supplies monotonicity.
++ abc.dominance (c r C R x y : ℝ) (hc : 0 ≤ c) (hR : 0 ≤ R)
+    (hx : 0 ≤ x) (hy : y ≤ x) (h : c * R ≤ C * r) : c * (R * y) ≤ C * (r * x)
+  have hz : 0 ≤ c * R := by nlinarith
+  have h1 : (c * R) * y ≤ (c * R) * x := by nlinarith
+  have h2 : (c * R) * x ≤ (C * r) * x := by nlinarith
+  linarith
+
+-- After multiplying scores by 2^e, compare 1, 3/(2*t), 64/(15*t*s).
+-- Here t=3^e and s=5^e, so 0 < s ≤ t². The middle score always loses.
++ abc.eliminate_middle (t s : ℝ) (ht : 0 < t) (hs : 0 < s) (h : s ≤ t * t) :
+    3 * s < 2 * t * s ∨ 45 * s < 128
+  by_cases h1 : 3 < 2 * t
+  · left
+    nlinarith
+  · right
+    have h2 : 2 * t ≤ 3 := by linarith
+    have h3 : 4 * (t * t) ≤ 9 := by nlinarith
+    linarith
+
+#axioms cut.support_bound
+#axioms finite.valuation_bound
+#axioms abc.prime_product_dvd
+#axioms abc.exceeds_one
+#axioms abc.prune
+#axioms vander.bucket
+#axioms vander.buckets
+#axioms vander.collisions
+#axioms abc.strict_prune
+#axioms padic.exp_two
+#axioms padic.exp_odd
+#axioms abc.dominance
+#axioms abc.eliminate_middle

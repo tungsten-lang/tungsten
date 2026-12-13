@@ -1,0 +1,194 @@
+-- Finite algebra for the December 12 manuscripts. No axioms about periods,
+-- logarithmic independence, number fields or special subvarieties.
+import arith
+import nat
+
+-- In bilinear-form coordinates, conjugation by a similitude acts as
+-- B -> mu * (g^-1)^T B g^-1. Keep an arbitrary linear combination.
+-> orbit.column (k : ℕ) (w : ℕ → ℚ) (u : ℕ → ℕ → ℕ → ℚ)
+    (i j a b : ℕ) : ℚ :=
+  sum_below k (fun t => w t * u t i a * u t j b)
+
++ orbit.transpose (k : ℕ) (w : ℕ → ℚ) (u : ℕ → ℕ → ℕ → ℚ)
+    (i j a b : ℕ) : orbit.column k w u j i a b = orbit.column k w u i j b a
+  unfold orbit.column
+  apply sum_below.congr
+  intro t ht
+  ring
+
+-- The same proof applies over any coefficient field, including Q_2.
++ orbit.recover (d : ℕ) (F G : ℕ → ℕ → ℕ → ℕ → α)
+    (hf : ∀ i j a b, F j i a b = F i j b a)
+    (hg : ∀ i j a b, G j i a b = G i j b a)
+    (h : ∀ i j, i ≤ j → j < d → ∀ a b, F i j a b = G i j a b) :
+    ∀ i j, i < d → j < d → ∀ a b, F i j a b = G i j a b
+  intro i j hi hj a b
+  by_cases hle : i ≤ j
+  · exact h i j hle hj a b
+  · rw [hf j i a b, hg j i a b]
+    exact h j i (by omega) hi b a
+
+-- Compose two shift polynomials on any five consecutive values
+-- satisfying the Hoffman recurrence. This proves the reduction in the
+-- quotient by X^3-X-1 without assuming an algebraic value for X.
++ hoffman.reduce (a b c d e f p q r s t : ℕ) (h3 : s = p + q) (h4 : t = q + r) :
+    a*(d*p + e*q + f*r) + b*(d*q + e*r + f*s) + c*(d*r + e*s + f*t) =
+    (a*d + b*f + c*e)*p + (a*e + b*d + b*f + c*e + c*f)*q + (a*f + b*e + c*d + c*f)*r
+  rw [h3, h4]
+  ring
+
+-- Truncated local counts in a finite extension. e is ramification index,
+-- f the residue degree and D the different exponent at a place upstairs.
++ marked.hit (e f D : ℕ) (h : e ≤ D + 1) : e * f ≤ D * f + f
+  linarith [mul_le_mul_right.nat f e (D + 1) h]
+
+-- Among strict overvarieties it suffices to test all optima. The descent
+-- hypothesis records existence of a larger optimum of no greater defect.
++ defect.suffices (above : α → α → Prop) (d : α → ℕ) (opt : α → Prop)
+    (trans : ∀ x y z, above x y → above y z → above x z)
+    (dom : ∀ y, opt y ∨ ∃ z, above y z ∧ opt z ∧ d z ≤ d y) (x : α)
+    (h : ∀ y, above x y → opt y → d x < d y) : ∀ y, above x y → d x < d y
+  intro y hy
+  obtain good | ⟨z, hz, ho, hd⟩ := dom y
+  · exact h y hy good
+  · have hh := h z (trans x y z hy hz) ho
+    omega
+
+-- If y is a strict enlargement of x, find an optimal strict enlargement
+-- whose defect is no larger than y's. Ambient codimension is well founded.
++ defect.enlarge (above : α → α → Prop) (d codim : α → ℕ) (x y : α)
+    (trans : ∀ a b c, above a b → above b c → above a c)
+    (drops : ∀ a b, above a b → codim b < codim a) (hy : above x y) :
+    ∃ z, above x z ∧ d z ≤ d y ∧ ∀ t, above z t → d z < d t
+  have he : ∃ n : ℕ, ∃ z, above x z ∧ d z ≤ d y ∧ codim z = n
+    exact ⟨codim y, y, hy, by omega, rfl⟩
+  obtain ⟨n, hm, least⟩ := nat.exists_least (fun n => ∃ z, above x z ∧ d z ≤ d y ∧ codim z = n) he
+  obtain ⟨z, hz, hd, hn⟩ := hm
+  refine ⟨z, hz, hd, ?_⟩
+  intro t ht
+  have hc := drops z t ht
+  by_contra bad
+  exact least (codim t) (by omega) ⟨t, trans x z t hz ht, by omega, rfl⟩
+
+-- A sufficient finite test for agreement of a whole Lipschitz family.
+-- On an eta-net it suffices to bound the difference by e. Off-net
+-- approximation of EACH measurement must use the same chosen embeddings.
++ transport.net (x y X Y e L eta : ℝ) (hx : |x - X| ≤ L * eta)
+    (hy : |y - Y| ≤ L * eta) (he : |X - Y| ≤ e) : |x - y| ≤ e + 2 * L * eta
+  have a := (abs_le.real (x - X) (L * eta)).mp hx
+  have b := (abs_le.real (y - Y) (L * eta)).mp hy
+  have c := (abs_le.real (X - Y) e).mp he
+  apply abs_le_of.real <;> linarith [a.1, a.2, b.1, b.2, c.1, c.2]
+
+-- Write e = 1 + r and D = r + wild. Uniform identity, with H = 0 or 1.
++ marked.excess (r wild f H : ℕ) (hit : H = 0 ∨ H = 1) :
+    f * (r + wild + H) = f * ((1 + r) * H + wild + r * (1 - H))
+  obtain h | h := hit
+  · rw [h]
+    have hz : (1 : ℕ) - 0 = 1 := by omega
+    rw [hz]
+    ring
+  · rw [h]
+    have hz : (1 : ℕ) - 1 = 0 := by omega
+    rw [hz]
+    ring
+
+-- Weighted sums and the cumulative Hoffman dimension telescope.
++ hoffman.step (a b c d e f : ℕ) (h3 : d = a + b)
+    (h4 : e = b + c) (h5 : f = c + d) : f = e + a
+  omega
+
+-- Recombine the two parts of the minor estimate. A is the surviving
+-- energy budget, t is a lower estimate for 1-log_2(1+epsilon).
++ cut.refined (A s r q b R L t : ℝ)
+    (hq : 1 ≤ q) (ha : A ≤ s) (hd : q*s - L ≤ (q+b)*R)
+    (hr : r*t ≤ s - L) : (q-1)*A + r*t ≤ (q+b)*R
+  nlinarith
+
+-- At a shared endpoint the weight includes every prime present immediately
+-- on either side. The common contribution is counted only once.
++ band.endpoint (common l r : ℝ) (hl : 0 ≤ l) (hr : 0 ≤ r) :
+    common + l ≤ common + l + r ∧ common + r ≤ common + l + r
+  constructor <;> linarith
+
+-- A potential on each row and column forces the alternating cycle test.
++ grid.square (x y u v a b c d : ℤ)
+    (ha : u = x+a) (hb : v = x+b) (hc : u = y+c) (hd : v = y+d) :
+    a+d = b+c
+  omega
+
+-- B(n) is the cumulative binary digit count for 0 <= j < n.
+-- Only its balanced split recurrence and base value enter the induction.
++ grid.split (B : ℕ → ℕ) (zero : B 0 = 0)
+    (split : ∀ x y t : ℕ, x ≤ y + 1 → y ≤ x + 1 →
+      2*t ≤ x+y → x+y ≤ 2*t+1 → B (x+y) = B x + B y + t)
+    (a b k : ℕ) (ha : k ≤ a) (hb : k ≤ b) :
+    B a + B b + k ≤ B (a+b)
+  by_contra bad
+  have he : ∃ n : ℕ, ∃ i j h : ℕ, i+j = n ∧ h ≤ i ∧ h ≤ j ∧ B (i+j) < B i + B j + h
+    exact ⟨a+b, a, b, k, rfl, ha, hb, by omega⟩
+  obtain ⟨n, hm, least⟩ := nat.exists_least
+    (fun n => ∃ i j h : ℕ, i+j = n ∧ h ≤ i ∧ h ≤ j ∧ B (i+j) < B i + B j + h) he
+  obtain ⟨i, j, h, hn, hi, hj, fail⟩ := hm
+  have pos : 2 ≤ n := by
+    by_contra small
+    by_cases hz : i = 0
+    · rw [hz, zero_add.nat, zero] at fail
+      omega
+    · have hzj : j = 0 := by omega
+      rw [hzj, add_zero.nat, zero] at fail
+      omega
+  have ih : ∀ x y t : ℕ, x+y < n → t ≤ x → t ≤ y → B x + B y + t ≤ B (x+y) := by
+    intro x y t lt hx hy
+    by_contra no
+    exact least (x+y) lt ⟨x, y, t, rfl, hx, hy, by omega⟩
+  have mi : ∀ x y : ℕ, x+y < n →
+      ∃ t : ℕ, (t = x ∨ t = y) ∧ B x + B y + t ≤ B (x+y) := by
+    intro x y lt
+    by_cases le : x ≤ y
+    · exact ⟨x, by left; rfl, ih x y x lt (by omega) le⟩
+    · exact ⟨y, by right; rfl, ih x y y lt (by omega) (by omega)⟩
+  have ei : i/2 + (i+1)/2 = i := by omega
+  have ej : j/2 + (j+1)/2 = j := by omega
+  have en : 2*(n/2) ≤ n := by omega
+  have en' : n ≤ 2*(n/2)+1 := by omega
+  have il := split (i/2) ((i+1)/2) (i/2) (by omega) (by omega) (by omega) (by omega)
+  have jl := split (j/2) ((j+1)/2) (j/2) (by omega) (by omega) (by omega) (by omega)
+  have bl := split (i/2+(j+1)/2) ((i+1)/2+j/2) (n/2) (by omega) (by omega) (by omega) (by omega)
+  rw [ei] at il
+  rw [ej] at jl
+  have ebl : i/2+(j+1)/2+((i+1)/2+j/2) = i+j := by omega
+  rw [ebl] at bl
+  obtain ⟨t, ht, ct⟩ := mi (i/2) ((j+1)/2) (by omega)
+  obtain ⟨u, hu, cu⟩ := mi ((i+1)/2) (j/2) (by omega)
+  have carry : h + i/2 + j/2 ≤ t + u + n/2 := by
+    obtain h1 | h1 := ht
+    · obtain h2 | h2 := hu <;> omega
+    · obtain h2 | h2 := hu <;> omega
+  omega
+
+-- Yamabe quotient of a test with integral u^4 = 1. G is the Dirichlet
+-- energy, P and M the positive and negative curvature pairings, N2 the
+-- squared negative-curvature norm and D2 the squared distance to c*u^2.
++ yamabe.stability (c Q G P M N2 D2 err : ℝ)
+    (hc : 0 < c) (hq : Q = 6*G + P - M)
+    (hd : D2 = N2 - 2*c*M + c^2) (ht : Q + c ≤ err) :
+    12*c*G + 2*c*P + D2 + c^2 ≤ N2 + 2*c*err
+  have h : 2*c*(Q+c) ≤ 2*c*err := by nlinarith
+  rw [hq] at h
+  linarith
+
+#axioms orbit.transpose
+#axioms orbit.recover
+#axioms hoffman.reduce
+#axioms marked.hit
+#axioms defect.suffices
+#axioms defect.enlarge
+#axioms transport.net
+#axioms marked.excess
+#axioms hoffman.step
+#axioms cut.refined
+#axioms band.endpoint
+#axioms grid.square
+#axioms grid.split
+#axioms yamabe.stability

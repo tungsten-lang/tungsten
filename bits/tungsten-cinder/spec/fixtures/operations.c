@@ -34,6 +34,8 @@ extern uint64_t multiply_both(uint64_t, uint64_t, uint64_t);
 extern int64_t stop_at(int64_t, int64_t);
 extern double scaled_square(double);
 extern double rotate_sum(double, double, uint64_t);
+extern uint64_t sum_steps(uint64_t, uint64_t, uint64_t);
+extern uint64_t pair_check(int64_t, int64_t, uint64_t);
 extern uint64_t bounded_product(uint64_t);
 extern uint64_t advance(int64_t, uint64_t, uint64_t, uint64_t);
 extern uint64_t search_count(double, double, uint64_t);
@@ -245,6 +247,17 @@ int main(void) {
             for (int j = 0; j < 13 && !(v > bounds[k]); ++j, v += 1.5) ++count;
         }
         assert(search_count(-1.5, bounds[k], UINT64_MAX) == count + 12);
+    }
+
+    assert(pair_check(-1, 1, 13) && pair_check(8, 2, UINT64_MAX) && !pair_check(8, 2, 13));
+    for (uint64_t limit = 0; limit < 67; ++limit) {
+        uint64_t sum = 43;
+        for (uint64_t i = 1; i <= 128; ++i) {
+            uint64_t y = 991;
+            for (uint64_t x = (i ^ y) & 63; x > limit; --x) y = (x ^ y) + i;
+            sum += y;
+        }
+        assert(sum_steps(991, limit, 43) == (sum ^ 129));
     }
 
     assert(bounded_product(UINT64_MAX) == ((32767 * UINT64_C(4294967295)) ^ 32768));

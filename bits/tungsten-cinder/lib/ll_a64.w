@@ -780,11 +780,52 @@ use ./par
       i += 1
     count
 
+  # Branch on two comparisons without saving Boolean temporaries.
+  # CCMP conditionally performs the second compare. If it is skipped,
+  # supply flags that make the final condition false for AND, true for OR.
+  -> try_compare_pair?(bid, insts)
+    first = insts[0]; second = insts[1]; both = insts[2]; br = insts[3]
+    return false if first.op != :icmp || second.op != :icmp || first.ty != LLTY_I64 || second.ty != LLTY_I64
+    return false if first.k0 != LLOP_VAL || second.k0 != LLOP_VAL
+    return false if first.k1 != LLOP_VAL && first.k1 != LLOP_IMM
+    return false if second.k1 != LLOP_VAL && second.k1 != LLOP_IMM
+    return false if (both.op != :and && both.op != :or) || both.ty != LLTY_I1 || both.k0 != LLOP_VAL || both.k1 != LLOP_VAL
+    return false if !((both.v0 == first.dst && both.v1 == second.dst) || (both.v0 == second.dst && both.v1 == first.dst))
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != both.dst
+    uses = @fn_ir.val_uses
+    return false if uses == nil || uses[first.dst] != 1 || uses[second.dst] != 1 || uses[both.dst] != 1
+    cc = lla64_icmp_cc(second.pred)
+    invert = both.op == :or ? 1 : 0
+    test = lla64_icmp_cc(first.pred) ^ invert
+    # NZCV = 0000 satisfies NE, LO, LS, GE and GT. Set Z, C or N
+    # for the remaining predicates.
+    need = cc ^ (invert ^ 1)
+    flags = 0
+    flags = 4 if need == CC_EQ || need == CC_LE
+    flags = 2 if need == CC_HS || need == CC_HI
+    flags = 8 if need == CC_LT
+    a = reg_op64(R_X9, first.k0, first.v0)
+    if first.k1 == LLOP_IMM && first.v1 >= 0 && first.v1 <= 4095
+      @a.cmp_i(a, first.v1)
+    else
+      @a.cmp_r(a, reg_op64(R_X10, first.k1, first.v1))
+    b = reg_op64(R_X9, second.k0, second.v0)
+    if second.k1 == LLOP_IMM && second.v1 >= 0 && second.v1 <= 31
+      @a.ccmp_xi(b, second.v1, flags, test)
+    else
+      @a.ccmp_xr(b, reg_op64(R_X10, second.k1, second.v1), flags, test)
+    emit_conditional_edge(bid, br, cc)
+    true
+
   # After the latch's PHI copies we have exactly the header's input state.
   # Repeat a side-effect-free, single-use test here to avoid an unconditional
   # branch per trip. Edges still belong to the header for successor PHIs.
   -> try_rotate_latch?(tail, hdr)
     insts = @fn_ir.blocks[hdr].insts
+    if insts.size() == 4 && insts[3].op == :cond_br
+      end_br = insts[3]
+      return false if !(end_br.v1 > hdr && end_br.v1 <= tail) && !(end_br.v2 > hdr && end_br.v2 <= tail)
+      return try_compare_pair?(hdr, insts)
     return false if insts.size() != 2 || @fn_ir.val_uses == nil
     cmp = insts[0]
     br = insts[1]
@@ -1195,6 +1236,7 @@ use ./par
     pending = nil
     packed = nil
     insts = blk.insts
+    return nil if @do_peephole && insts.size() == 4 && try_compare_pair?(bid, insts)
     ii = 0
     n = insts.size()
     while ii < n

@@ -3363,7 +3363,7 @@ LL_IPA_SC = i64[4]
   head.phis.push(ph)
   ph.dst
 
--> ll_affine_op(fn_ir, op, left, kind, right)
+-> ll_i64_binary(fn_ir, op, left, kind, right)
   ins = LLInst.new(op, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
   ins.k0 = LLOP_VAL; ins.v0 = left
   ins.k1 = kind; ins.v1 = right
@@ -3422,16 +3422,16 @@ LL_IPA_SC = i64[4]
   cmp.v0 = left; cmp.k1 = LLOP_IMM; cmp.v1 = 0
   cmp.pred = cmp.pred == :slt ? :sgt : :ne
   step.op = :lshr; step.v0 = left
-  product = ll_affine_op(fn_ir, :mul, acc.dst, LLOP_VAL, scale)
-  applied = ll_affine_op(fn_ir, :add, product.dst, LLOP_VAL, bias)
-  bit = ll_affine_op(fn_ir, :and, left, LLOP_IMM, 1)
+  product = ll_i64_binary(fn_ir, :mul, acc.dst, LLOP_VAL, scale)
+  applied = ll_i64_binary(fn_ir, :add, product.dst, LLOP_VAL, bias)
+  bit = ll_i64_binary(fn_ir, :and, left, LLOP_IMM, 1)
   odd = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
   odd.pred = :ne; odd.k0 = LLOP_VAL; odd.v0 = bit.dst; odd.k1 = LLOP_IMM; odd.v1 = 0
   choose = LLInst.new(:select, add.dst, LLTY_I64)
   choose.k0 = LLOP_VAL; choose.v0 = odd.dst
   choose.k1 = LLOP_VAL; choose.v1 = applied.dst
   choose.k2 = LLOP_VAL; choose.v2 = acc.dst
-  mb = ll_affine_op(fn_ir, :mul, scale, LLOP_VAL, bias)
+  mb = ll_i64_binary(fn_ir, :mul, scale, LLOP_VAL, bias)
   add_b = LLInst.new(:add, mbb, LLTY_I64)
   add_b.k0 = LLOP_VAL; add_b.v0 = mb.dst; add_b.k1 = LLOP_VAL; add_b.v1 = bias
   square = LLInst.new(:mul, mm, LLTY_I64)
@@ -3443,6 +3443,163 @@ LL_IPA_SC = i64[4]
   fn_ir.blocks.each ->(head)
     if head.phis.size() == 2 && head.insts.size() == 2
       ll_try_affine_loop(fn_ir, head)
+  nil
+
+# Interleave two independent integer recurrences. A lane which has
+# already terminated retains its previous state until both are done.
+-> ll_interleave_steps?(fn_ir, head)
+  return false if head.id == 0 || head.phis.size() != 2 || head.insts.size() != 2
+  cmp = head.insts[0]; br = head.insts[1]
+  return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM
+  return false if cmp.v1 < 64 || cmp.v1 > 2147483647
+  inclusive = cmp.pred == :sle || cmp.pred == :ule
+  return false if !inclusive && cmp.pred != :slt && cmp.pred != :ult
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+  blocks = fn_ir.blocks
+  index = head.phis[0].dst == cmp.v0 ? 0 : 1
+  iv = head.phis[index]; acc = head.phis[1 - index]
+  return false if iv.dst != cmp.v0 || iv.ty != LLTY_I64 || acc.ty != LLTY_I64
+  setup = blocks[br.v1]
+  guard = nil
+  if setup.insts.size() == 2 && setup.insts[0].op == :icmp
+    check = setup.insts[0]; test = setup.insts[1]
+    return false if check.ty != LLTY_I64 || check.pred != :eq || check.k0 != LLOP_VAL || check.v0 != iv.dst || check.k1 != LLOP_IMM || check.v1 != 0
+    return false if test.op != :cond_br || test.k0 != LLOP_VAL || test.v0 != check.dst
+    guard = setup
+    setup = blocks[test.v2]
+  ns = setup.insts.size()
+  return false if ns < 2 || ns > 6 || setup.insts[ns - 1].op != :br
+  inner = blocks[setup.insts[ns - 1].v0]
+  return false if inner.phis.size() != 2 || inner.insts.size() != 2
+  cond = inner.insts[0]; jump = inner.insts[1]
+  return false if cond.op != :icmp || cond.ty != LLTY_I64 || jump.op != :cond_br || jump.k0 != LLOP_VAL || jump.v0 != cond.dst
+  step = blocks[jump.v1]; finish = blocks[jump.v2]
+  n = step.insts.size()
+  return false if n < 4 || n > 11 || step.insts[n - 1].op != :br || step.insts[n - 1].v0 != inner.id
+  return false if finish.insts.size() != 3 || finish.insts[2].op != :br || finish.insts[2].v0 != head.id
+  add = finish.insts[0]; inc = finish.insts[1]
+  return false if !ll_increments?(inc, iv.dst) || add.op != :add || add.ty != LLTY_I64 || add.k0 != LLOP_VAL || add.v0 != acc.dst || add.k1 != LLOP_VAL
+  return false if iv.extra.size() != 2 || acc.extra.size() != 2
+  idx = iv.extra[0][0] == finish.id ? 0 : 1
+  init = iv.extra[1 - idx]; back = iv.extra[idx]
+  return false if init[0] == finish.id || init[1] != LLOP_IMM || init[2] < 0 || init[2] > cmp.v1
+  return false if back[0] != finish.id || back[1] != LLOP_VAL || back[2] != inc.dst
+  # Pair only complete trips, with a representable final IV. An
+  # optional zero-input bypass is dead only for strictly positive IVs.
+  trips = cmp.v1 - init[2] + (inclusive ? 1 : 0)
+  return false if trips < 64 || (trips & 1) != 0 || (guard != nil && init[2] == 0)
+  edge = acc.extra[acc.extra[0][0] == finish.id ? 0 : 1]
+  return false if edge[0] != finish.id || edge[1] != LLOP_VAL || edge[2] != add.dst
+  value = add.v1
+  if guard != nil
+    return false if guard.phis.size() != 0 || guard.insts[1].v1 != finish.id || finish.phis.size() != 1
+    ph = finish.phis[0]
+    return false if ph.dst != value || ph.extra.size() != 2
+    edge = ph.extra[ph.extra[0][0] == inner.id ? 0 : 1]
+    return false if edge[0] != inner.id || edge[1] != LLOP_VAL
+    value = edge[2]
+  elsif finish.phis.size() != 0
+    return false
+  return false if value != inner.phis[0].dst && value != inner.phis[1].dst
+  return false if setup.phis.size() != 0 || step.phis.size() != 0
+  region = [setup, inner, step, finish]
+  region.push(guard) if guard != nil
+  incoming = ll_incoming_counts(blocks)
+  return false if incoming[head.id] != 2 || br.v2 == head.id
+  seen = [head.id, br.v2]
+  uses = ll_count_uses(fn_ir)
+  return false if guard != nil && uses[guard.insts[0].dst] != 1
+  # Only the two outer PHIs may be observed on exit. No computation
+  # can depend on the running total except the reduction itself.
+  local = Array.new(fn_ir.n_vals, 0)
+  head.add_uses(local)
+  region.each ->(blk)
+    blk.add_uses(local)
+  return false if local[acc.dst] != 1 || uses[cmp.dst] != 1
+  i = 0
+  while i < region.size()
+    blk = region[i]
+    i += 1
+    return false if blk.id == 0 || seen.include?(blk.id)
+    seen.push(blk.id)
+    need = blk.id == inner.id || (guard != nil && blk.id == finish.id) ? 2 : 1
+    return false if incoming[blk.id] != need
+    j = 0
+    while j < blk.phis.size()
+      p = blk.phis[j]
+      return false if p.ty != LLTY_I64 || p.extra.size() != 2 || local[p.dst] != uses[p.dst]
+      j += 1
+    j = 0
+    while j < blk.insts.size() - 1
+      ins = blk.insts[j]
+      return false if ins.ty != LLTY_I64 || ins.dst < 0 || local[ins.dst] != uses[ins.dst]
+      op = ins.op
+      if op == :intrinsic
+        return false if ins.pred != "cttz.i64" && ins.pred != "ctlz.i64" && ins.pred != "ctpop.i64"
+      elsif op != :add && op != :sub && op != :mul && op != :icmp && op != :select
+        return false if op != :and && op != :or && op != :xor && op != :lshr && op != :shl && op != :ashr
+      j += 1
+
+  if guard != nil
+    br.v1 = setup.id
+    guard.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+    finish.phis = []
+  maps = Array.new(fn_ir.n_vals, nil)
+  ids = Array.new(blocks.size(), 0)
+  ids[setup.id] = setup.id; ids[step.id] = step.id
+  second = ll_i64_binary(fn_ir, :add, iv.dst, LLOP_IMM, 1)
+  maps[iv.dst] = second.dst
+  ll_reserve_clone_values(fn_ir, setup, maps)
+  ll_reserve_clone_values(fn_ir, inner, maps)
+  ll_reserve_clone_values(fn_ir, step, maps)
+  remap = [[], maps, ids]
+  across = setup.insts.pop()
+  setup.insts.push(second)
+  j = 0
+  while j < ns - 1
+    setup.insts.push(setup.insts[j].clone().remap_for_inline(remap, 0))
+    j += 1
+  setup.insts.push(across)
+  other = cond.clone().remap_for_inline(remap, 0)
+  either = LLInst.new(:or, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I1)
+  either.k0 = LLOP_VAL; either.v0 = cond.dst
+  either.k1 = LLOP_VAL; either.v1 = other.dst
+  jump.v0 = either.dst
+  inner.insts = [cond, other, either, jump]
+  inner.phis.push(inner.phis[0].clone().remap_for_inline(remap, 0))
+  inner.phis.push(inner.phis[1].clone().remap_for_inline(remap, 0))
+  retest = step.insts.pop()
+  j = 0
+  while j < n - 1
+    step.insts.push(step.insts[j].clone().remap_for_inline(remap, 0))
+    j += 1
+  j = 0
+  while j < inner.phis.size()
+    p = inner.phis[j]
+    if (j & 1) == 0
+      # Keep each lane's predicate by its selects, so the flags
+      # from one compare can guard both loop-carried values.
+      ready = (j == 0 ? cond : other).clone()
+      ready.dst = fn_ir.alloc_anon_val(LLTY_I1)
+      step.insts.push(ready)
+    edge = p.extra[p.extra[0][0] == step.id ? 0 : 1]
+    select = LLInst.new(:select, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+    select.k0 = LLOP_VAL; select.v0 = ready.dst
+    select.k1 = edge[1]; select.v1 = edge[2]
+    select.k2 = LLOP_VAL; select.v2 = p.dst
+    step.insts.push(select)
+    edge[1] = LLOP_VAL; edge[2] = select.dst
+    j += 1
+  step.insts.push(retest)
+  both = ll_i64_binary(fn_ir, :add, value, LLOP_VAL, maps[value])
+  add.v1 = both.dst
+  inc.v1 = 2
+  finish.insts = [both, add, inc, finish.insts[2]]
+  true
+
+-> ll_interleave_loops(fn_ir)
+  fn_ir.blocks.each ->(head)
+    ll_interleave_steps?(fn_ir, head) if head.phis.size() == 2
   nil
 
 # Return the initial PHI edge of an i64 loop with a strict constant
@@ -3638,6 +3795,8 @@ LL_IPA_SC = i64[4]
 
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
+  if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
+    ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_fp_memory(fn_ir)
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))

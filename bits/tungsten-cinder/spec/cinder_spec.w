@@ -2182,6 +2182,69 @@ describe "Cinder ARM64 array loops" ->
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
 
+  it "interleaves independent inner recurrences with separate stopping conditions" ->
+    ir = <<~LLVM
+      define i64 @sum_steps(i64 %seed, i64 %limit, i64 %base) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 1, %entry ], [ %next, %finish ]
+        %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+        %more = icmp sle i64 %i, 128
+        br i1 %more, label %setup, label %exit
+      setup:
+        %initial = xor i64 %i, %seed
+        %start = and i64 %initial, 63
+        br label %inner
+      inner:
+        %x = phi i64 [ %start, %setup ], [ %dec, %step ]
+        %y = phi i64 [ %seed, %setup ], [ %advance, %step ]
+        %continue = icmp ugt i64 %x, %limit
+        br i1 %continue, label %step, label %finish
+      step:
+        %dec = sub i64 %x, 1
+        %mix = xor i64 %x, %y
+        %advance = add i64 %mix, %i
+        br label %inner
+      finish:
+        %total = add i64 %sum, %y
+        %next = add i64 %i, 1
+        br label %head
+      exit:
+        %result = xor i64 %sum, %i
+        ret i64 %result
+      }
+    LLVM
+    odd = ir.gsub("%i, 128", "%i, 127")
+    dependent = ir.gsub("%i, %seed", "%i, %sum")
+    side_effect = ir.gsub("%mix = xor", "store volatile i64 %x, ptr null\n  %mix = xor")
+    [ir, odd, dependent, side_effect].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_interleave_steps?(fn_ir, fn_ir.blocks[1])).to eq(input == ir)
+
+  it "uses conditional comparisons only for branch-private flags" ->
+    ir = <<~LLVM
+      define i64 @pair_check(i64 %a, i64 %b, i64 %c) {
+      entry:
+        %one = icmp slt i64 %a, %b
+        %two = icmp ugt i64 %c, 13
+        %both = or i1 %one, %two
+        br i1 %both, label %yes, label %no
+      yes:
+        ret i64 1
+      no:
+        ret i64 0
+      }
+    LLVM
+    live = ir.gsub("ret i64 1", "%keep = zext i1 %one to i64\n  ret i64 %keep")
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    [ir, live].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0xFA400800, 0xFFE00C10)).to eq(input == ir)
+
   it "proves an overflow flag false only when the masked product fits" ->
     ir = <<~LLVM
       declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)

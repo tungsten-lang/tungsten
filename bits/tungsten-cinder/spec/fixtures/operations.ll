@@ -562,6 +562,53 @@ entry:
 
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 
+define i64 @pair_check(i64 %a, i64 %b, i64 %c) {
+entry:
+  %one = icmp slt i64 %a, %b
+  %two = icmp ugt i64 %c, 13
+  %both = or i1 %one, %two
+  br i1 %both, label %yes, label %no
+yes:
+  ret i64 1
+no:
+  ret i64 0
+}
+
+define i64 @sum_steps(i64 %seed, i64 %limit, i64 %base) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 1, %entry ], [ %next, %finish ]
+  %sum = phi i64 [ %base, %entry ], [ %total, %finish ]
+  %more = icmp sle i64 %i, 128
+  br i1 %more, label %guard, label %exit
+guard:
+  %skip = icmp eq i64 %i, 0
+  br i1 %skip, label %finish, label %setup
+setup:
+  %initial = xor i64 %i, %seed
+  %start = and i64 %initial, 63
+  br label %inner
+inner:
+  %x = phi i64 [ %start, %setup ], [ %dec, %step ]
+  %y = phi i64 [ %seed, %setup ], [ %advance, %step ]
+  %continue = icmp ugt i64 %x, %limit
+  br i1 %continue, label %step, label %finish
+step:
+  %dec = sub i64 %x, 1
+  %mix = xor i64 %x, %y
+  %advance = add i64 %mix, %i
+  br label %inner
+finish:
+  %out = phi i64 [ %y, %inner ], [ 3, %guard ]
+  %total = add i64 %sum, %out
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  %result = xor i64 %sum, %i
+  ret i64 %result
+}
+
 define i64 @bounded_product(i64 %x) {
 entry:
   %mask = and i64 %x, -9223372036854743041

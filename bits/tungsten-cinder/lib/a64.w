@@ -683,6 +683,8 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
 
   # FEAT_CSSC (Apple M5+): emit only when the target CPU has "cssc". CTZ above
   # is also CSSC.
+  -> cnt_w(rd, rn)
+    emit(0x5AC01C00 | (rn << 5) | rd)
   -> cnt_x(rd, rn)
     emit(0xDAC01C00 | (rn << 5) | rd)
   -> abs_x(rd, rn)

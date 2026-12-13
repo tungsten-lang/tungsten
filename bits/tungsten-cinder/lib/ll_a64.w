@@ -2850,14 +2850,20 @@ use ./par
           commit_dst64(ins.dst, rd)
         elsif intr == "cttz.i32"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I32)
-          a.rbit_w(R_X9, R_X9)
-          a.clz_w(R_X9, R_X9)
+          if @has_cssc
+            a.ctz_w(R_X9, R_X9)
+          else
+            a.rbit_w(R_X9, R_X9)
+            a.clz_w(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "cttz.i8"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I8)
           a.orr_xi(R_X9, R_X9, 256)
-          a.rbit_x(R_X9, R_X9)
-          a.clz_x(R_X9, R_X9)
+          if @has_cssc
+            a.ctz_x(R_X9, R_X9)
+          else
+            a.rbit_x(R_X9, R_X9)
+            a.clz_x(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "ctlz.i32"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I32)
@@ -2882,10 +2888,7 @@ use ./par
           rn = reg_op_raw(R_X9, cargs[0][1], cargs[0][2])
           rd = dst_reg64(dst)
           if @has_cssc
-            if narrow
-              a.uxtw(rd, rn)
-              rn = rd
-            a.cnt_x(rd, rn)
+            narrow ? a.cnt_w(rd, rn) : a.cnt_x(rd, rn)
           else
             # FMOV to S clears the upper bits. The lane sum is at most 64.
             narrow ? a.fmov_s_w(R_D0, rn) : a.fmov_d_x(R_D0, rn)

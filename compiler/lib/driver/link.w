@@ -297,6 +297,23 @@
   flags = env("TUNGSTEN_HTTP2_LDFLAGS")
   flags == nil ? "" : flags
 
+# The native backend probes the host itself, retaining its exact feature set
+# and chip-specific tuning. An explicit CPU belongs to the requested target.
+-> cinder_cpu_args
+  if detect_target()[:arch] != "arm64"
+    return ""
+  if cpu_target_mode == "native"
+    return " -mcpu=native"
+  args = ""
+  flags = march_flags().split(" ")
+  i = 0
+  while i < flags.size()
+    flag = flags[i]
+    if flag.starts_with?("-mcpu=") || flag.starts_with?("-mattr=") || flag.starts_with?("-mtune=")
+      args += " " + dev_runtime_shell_quote(flag)
+    i += 1
+  args
+
 -> cinder_executable_path
   owner_root = compiler_image_owner_root()
   return nil if owner_root == nil || owner_root == ""
@@ -328,7 +345,7 @@
   exe = runtime_identity() == "compiled-runtime" ? ccall("w_executable_path") : nil
   if cinder_bin != nil && cross_target == ""
     tc_env = (exe != nil && exe != "") ? ("TUNGSTEN_COMPILER=" + dev_runtime_shell_quote(exe) + " ") : ""
-    out = capture("TUNGSTEN_ROOT=" + dev_runtime_shell_quote(owner_root) + " " + tc_env + dev_runtime_shell_quote(cinder_bin) + " build-runtime").strip()
+    out = capture("TUNGSTEN_ROOT=" + dev_runtime_shell_quote(owner_root) + " " + tc_env + dev_runtime_shell_quote(cinder_bin) + " build-runtime" + cinder_cpu_args()).strip()
     if out != "" && file?(out)
       return out
   # Fallback when Cinder is not yet built or cross-compiling via clang: compile core/runtime/program_slice.w via --emit-ll + clang -c + ar rcs
@@ -472,6 +489,7 @@
     cinder_cmd << " "
     cinder_cmd << dev_runtime_shell_quote(cinder_bin)
     cinder_cmd << " compile"
+    cinder_cmd << cinder_cpu_args()
     if opt_level_override != ""
       cinder_cmd << " "
       cinder_cmd << dev_runtime_shell_quote(opt_level_override)

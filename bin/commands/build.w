@@ -3180,6 +3180,10 @@ bit_file_sha_memo = {}
   buf << "\n"
   buf << PLATFORM
   buf << "\n"
+  # A shared store can contain native executables from different Apple chips.
+  if IS_DARWIN && (compiler_flags_arg.include?("--native") || compiler_flags_arg.include?("native"))
+    buf << ccall("w_sysctl_str", "machdep.cpu.brand_string").to_s()
+    buf << "\n"
   buf << tool_identity(runtime_cc)
   buf << "\n"
   buf << AMBIENT_TOOLCHAIN

@@ -215,6 +215,10 @@ CINDER_HOST_CPU = []
 # Cinder does not know or a native request for another machine.
 -> cinder_resolve_cpu(arch, is_host, mcpu = "", mattr = "")
   name = (mcpu == nil || mcpu == "") ? (is_host ? "native" : "generic") : mcpu
+  # Tungsten uses Clang-style -mcpu=CHIP+feat+noother. Apply these
+  # before Cinder's optional -mattr overrides.
+  parts = name.split("+")
+  name = parts[0]
   cpu = nil
   if name == "native"
     if !is_host
@@ -230,6 +234,14 @@ CINDER_HOST_CPU = []
     if cpu == nil
       ccall("w_eputs", "cinder: unknown CPU '" + name + "' for " + arch + " (known: generic, apple-m1 .. apple-m6)")
       return nil
+  i = 1
+  while i < parts.size()
+    feature = parts[i]
+    if feature.starts_with?("no")
+      cpu.features.delete(feature.slice(2, feature.size() - 2))
+    elsif feature != ""
+      cpu.features[feature] = true
+    i += 1
   if !cpu.apply_mattr(mattr)
     ccall("w_eputs", "cinder: malformed -mattr '" + mattr + "' (expected +feat,-feat)")
     return nil

@@ -175,10 +175,14 @@ module Tungsten::AST
 
       it "derives cssc from the configured arm64 code-generation target" do
         saved = ENV["TUNGSTEN_MARCH_ARGS"]
-        ENV["TUNGSTEN_MARCH_ARGS"] = "-mcpu=apple-m5"
-        expect(Tungsten::Target.detect_features("macos", "arm64")).to include("cssc")
-        ENV["TUNGSTEN_MARCH_ARGS"] = "-mcpu=apple-m4"
-        expect(Tungsten::Target.detect_features("macos", "arm64")).not_to include("cssc")
+        %w[apple-m5 apple-m6 apple-m3+cssc apple-m5+nocssc+cssc].each do |cpu|
+          ENV["TUNGSTEN_MARCH_ARGS"] = "-mcpu=#{cpu}"
+          expect(Tungsten::Target.detect_features("macos", "arm64")).to include("cssc")
+        end
+        %w[apple-m3 apple-m4 apple-m5+nocssc].each do |cpu|
+          ENV["TUNGSTEN_MARCH_ARGS"] = "-mcpu=#{cpu}"
+          expect(Tungsten::Target.detect_features("macos", "arm64")).not_to include("cssc")
+        end
       ensure
         ENV["TUNGSTEN_MARCH_ARGS"] = saved
       end

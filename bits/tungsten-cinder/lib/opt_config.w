@@ -121,7 +121,7 @@ cinder_fill_canon_pass_memo()
     host = cinder_host_cpu()
     return self if arch == host.arch
     cp = clone()
-    if @mcpu == "" || cinder_named_cpu(arch, @mcpu) == nil
+    if @mcpu == "" || cinder_named_cpu(arch, @mcpu.split("+")[0]) == nil
       # An -mcpu for the host's architecture says nothing about this one.
       cp.mcpu = ""
       cp.mattr = ""

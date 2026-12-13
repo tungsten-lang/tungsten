@@ -722,7 +722,6 @@ on macos && arm64
 on macos && arm64
   fn __bigint_div_63_exact(rp, up, vp) (i64 i64 i64) i64
     asm <<~ASM
-      .arch_extension cssc
       sub	sp, sp, #48
       stp	x20, x19, [sp, #32]
       mov	x9, x2
@@ -1075,7 +1074,13 @@ on macos && arm64
       add	sp, sp, #48
       ret
       Ldivq63_55:
-      umin	x8, x13, #1
+      #ifdef __ARM_FEATURE_CSSC
+      .arch_extension cssc
+      umin x8, x13, #1
+      #else
+      cmp x13, #0
+      cset x8, ne
+      #endif
       mov	x0, x8
       ldp	x20, x19, [sp, #32]
       add	sp, sp, #48
@@ -1299,7 +1304,6 @@ on macos && arm64
 on macos && arm64
   fn __bigint_mod_63_raw(a, b) (i64 i64) i64
     asm <<~ASM
-      .arch_extension cssc
       sub sp, sp, #96
       stp x22, x21, [sp, #64]
       stp x20, x19, [sp, #80]
@@ -1569,7 +1573,13 @@ on macos && arm64
       cbnz x10, 30f
       mov w3, #2
       cbnz x9, 30f
+      #ifdef __ARM_FEATURE_CSSC
+      .arch_extension cssc
       umin x3, x8, #1
+      #else
+      cmp x8, #0
+      cset x3, ne
+      #endif
     30:
       mov x0, x8
       mov x1, x9

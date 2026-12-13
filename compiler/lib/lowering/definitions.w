@@ -1113,6 +1113,39 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     idx += 1
   [trimmed, noinline_flag, inline_flag, always_flag, cold_flag, export_sym, export_abi, export_keep]
 
+# Raw assembly goes to both LLVM and Cinder without the C preprocessor.
+# Resolve ARM feature conditionals here, before hashing or assembling either
+# variant. A nonmatching branch contributes no instructions or labels.
+-> embedded_arm_asm(text)
+  marker = "#ifdef __ARM_FEATURE_CSSC"
+  return text if text.index(marker) == nil
+  cssc = detect_target()[:features].include?("cssc")
+  lines = text.split("\n")
+  buf = StringBuffer(text.size())
+  active = true
+  depth = 0
+  i = 0
+  while i < lines.size()
+    line = lines[i]
+    directive = line.strip()
+    if directive == marker
+      raise "nested ARM feature conditional in asm" if depth != 0
+      depth = 1
+      active = cssc
+    elsif depth != 0 && directive == "#else"
+      raise "duplicate #else in ARM feature conditional" if depth == 2
+      depth = 2
+      active = !cssc
+    elsif depth != 0 && directive == "#endif"
+      depth = 0
+      active = true
+    elsif active
+      buf << line
+      buf << "\n"
+    i += 1
+  raise "unterminated ARM feature conditional in asm" if depth != 0
+  buf.to_s()
+
 -> embedded_body_directive(node)
   stripped = strip_leading_body_directives(node.body, true)
   body = stripped[0]
@@ -1325,7 +1358,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       if embedded[0] == "ll"
         new_fn[:embedded_ll] = embedded[1]
       else
-        new_fn[:embedded_asm] = embedded[1]
+        new_fn[:embedded_asm] = embedded_arm_asm(embedded[1])
       return nil
 
   mark_fused_reuse_assignments(body)
@@ -2583,7 +2616,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       if embedded[0] == "ll"
         kernel_fn[:embedded_ll] = embedded[1]
       else
-        kernel_fn[:embedded_asm] = embedded[1]
+        kernel_fn[:embedded_asm] = embedded_arm_asm(embedded[1])
       return nil
   # Leading inline/cold/noinline directives on class methods: see lower_method_def.
   class_lead_dirs = strip_leading_body_directives(body, false)

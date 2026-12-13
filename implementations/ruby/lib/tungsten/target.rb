@@ -41,7 +41,19 @@ module Tungsten
       end
       if arch == "arm64"
         march = ENV["TUNGSTEN_MARCH_ARGS"].to_s
-        features << "cssc" if march.include?("apple-m5") || march.include?("+cssc")
+        cssc = false
+        march.split.each do |flag|
+          base, *modifiers = flag.split("+")
+          if base.start_with?("-mcpu=")
+            chip = base.delete_prefix("-mcpu=")
+            cssc = %w[apple-a19 apple-a20].include?(chip) || chip[/\Aapple-m(\d+)\z/, 1].to_i >= 5
+          end
+          modifiers.each do |feature|
+            cssc = true if feature == "cssc"
+            cssc = false if feature == "nocssc"
+          end
+        end
+        features << "cssc" if cssc
       end
       features
     rescue

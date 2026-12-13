@@ -195,26 +195,26 @@ target_probe_cache_state = {
   host_cc_memo[:cc] = chosen
   chosen
 
-# `-mcpu=native` is only as good as the host clang's CPU detection, which
-# lags new silicon: Xcode clang 21 and Homebrew LLVM 22 both resolve
-# `native` to apple-m4 on an M5. Name the chip explicitly instead: when the
-# brand string says M5 and the host compiler knows `apple-m5`, use that;
-# otherwise approximate as apple-m4 plus the ISA features the M5 adds
-# (each verified against `--print-supported-extensions`). Other chips keep
-# plain `-mcpu=native`.
+# Ask clang for this chip by name when possible. If its CPU table lags
+# the host, keep native tuning and spell out the extra extensions. Cinder
+# reads the host directly and does not depend on clang's CPU table.
 native_cpu_memo = {}
 
 -> target_native_cpu_cache_key(cc)
-  "native-arm-cpu-v2" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
+  key = "native-arm-cpu-v3" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
+  on macos && arm64
+    if runtime_identity() == "compiled-runtime"
+      key += target_probe_cache_field(ccall("w_sysctl_str", "machdep.cpu.brand_string"))
+  key
 
 -> target_native_cpu_cache_path(key)
   dir = target_probe_cache_state[:persistent_dir]
   if dir == nil
     return nil
-  dir + "/native-arm-cpu-v2-" + wyhash64_hex_string(key) + ".twc"
+  dir + "/native-arm-cpu-v3-" + wyhash64_hex_string(key) + ".twc"
 
 -> target_native_cpu_cache_entry_valid?(entry, key)
-  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v2" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
+  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v3" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
 
 -> target_native_cpu_cache_lookup(key)
   if !target_probe_cache_enabled?
@@ -239,7 +239,7 @@ native_cpu_memo = {}
 -> target_native_cpu_cache_store(key, flags)
   if !target_probe_cache_enabled? || flags == nil || flags == ""
     return flags
-  entry = {version: "native-arm-cpu-v2", key: key, day: target_probe_cache_today(), flags: flags}
+  entry = {version: "native-arm-cpu-v3", key: key, day: target_probe_cache_today(), flags: flags}
   target_probe_cache_state[:entries][key] = entry
   if target_probe_disk_cache_enabled?
     if ccall("w_core_cache_write", target_native_cpu_cache_path(key), entry) == true
@@ -259,17 +259,12 @@ native_cpu_memo = {}
   flags = "-mcpu=native"
   target = detect_target()
   if target[:os] == "macos" && target[:arch] == "arm64"
-    # LLVM's host detection maps a chip newer than it knows to an older one
-    # (clang 21 calls an M6 apple-m4), so name the chip from its brand string
-    # ("Apple M6 Pro" -> 6) and take the newest apple-mN the compiler accepts.
     gen = apple_m_generation(capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip())
-    n = gen
-    while n >= 1 && flags == "-mcpu=native"
-      if host_cc_supports_mcpu?("apple-m" + n.to_s())
-        flags = "-mcpu=apple-m" + n.to_s()
-      n -= 1
-    if gen >= 5 && (flags == "-mcpu=native" || flags == "-mcpu=apple-m4")
-      flags = "-mcpu=apple-m4+sme2p1+sme-f16f16+sme-b16b16+cssc+wfxt+hbc"
+    name = "apple-m" + gen.to_s()
+    if gen > 0 && host_cc_supports_mcpu?(name)
+      flags = "-mcpu=" + name
+    elsif gen >= 5
+      flags = "-mcpu=native+sme2p1+sme-f16f16+sme-b16b16+cssc+wfxt+hbc"
   native_cpu_memo[:flags] = target_native_cpu_cache_store(cache_key, flags)
   native_cpu_memo[:flags]
 
@@ -401,6 +396,25 @@ detect_target_memo = {}
 
   { os: os, arch: arch, features: detect_features(os, arch) }
 
+# The last feature modifier wins, including explicit +nocssc overrides.
+-> target_arm_cssc?(march)
+  return false if march == nil || march == ""
+  enabled = false
+  flags = march.split(" ")
+  i = 0
+  while i < flags.size()
+    parts = flags[i].split("+")
+    if parts.size() > 0 && parts[0].starts_with?("-mcpu=")
+      chip = parts[0].slice(6, parts[0].size() - 6)
+      enabled = chip == "apple-a19" || chip == "apple-a20" || (chip.starts_with?("apple-m") && chip.slice(7, chip.size() - 7).to_i() >= 5)
+    j = 1
+    while j < parts.size()
+      enabled = true if parts[j] == "cssc"
+      enabled = false if parts[j] == "nocssc"
+      j += 1
+    i += 1
+  enabled
+
 -> detect_features(os, arch)
   features = []
 
@@ -415,14 +429,8 @@ detect_target_memo = {}
     if file?("/System/Library/Frameworks/Metal.framework/Metal")
       features.push("metal")
 
-  # Feature guards describe the configured code-generation target, not just
-  # the host CPU. `--native` resolves M5 explicitly before lowering Core;
-  # explicit +cssc targets use the same capability. A generic `-mcpu=native`
-  # may still resolve to apple-m4 in clang and therefore stays portable.
-  if arch == "arm64"
-    march = env("TUNGSTEN_MARCH_ARGS")
-    if march != nil && (march.index("apple-m5") != nil || march.index("+cssc") != nil)
-      features.push("cssc")
+  if arch == "arm64" && target_arm_cssc?(env("TUNGSTEN_MARCH_ARGS"))
+    features.push("cssc")
 
   features
 

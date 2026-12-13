@@ -265,9 +265,19 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 # ZERO C compiler, ZERO `ar`, ZERO `ranlib`; warm hit is < 1 ms and works with `PATH=""`.
 -> cinder_ensure_native_w_runtime_archive(root, target_triple = "", opt_cfg = nil)
   return "" if !file?(root + "/core/runtime/program_slice.w")
-  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
-  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
-  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
+  pt = cinder_parse_target(target_triple)
+  return "" if pt == nil
+  tgt = pt[2]
+  is_x64 = pt[0] == "x86_64"
+  is_mac = pt[1] == "macos"
+  # Keep the runtime's fixed optimization policy, but compile its instructions
+  # and its source guards for exactly the CPU of the module being linked.
+  rt_cfg = CinderOptConfig.new(3)
+  if opt_cfg != nil
+    rt_cfg.mcpu = opt_cfg.mcpu
+    rt_cfg.mattr = opt_cfg.mattr
+    rt_cfg.mtune = opt_cfg.mtune
+  return "" if !cinder_bind_target(rt_cfg, pt)
   tc = env("TUNGSTEN_COMPILER")
   tc = root + "/bin/tungsten-compiler" if tc == nil || tc == ""
   rt_dig = cinder_native_rt_digest(root)
@@ -275,7 +285,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   tc_sig = file?(tc) ? cinder_hash_file_content(tc) : "no-tc"
   cn_sig = cinder_backend_digest(root)
   tune_sig = cinder_native_rt_tuning_sig()
-  key = "runtime-w-v2|" + tgt + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
+  key = "runtime-w-v3|" + tgt + "|" + rt_cfg.cpu().identity() + "|" + rt_cfg.mtune + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
   ar_name = "runtime-w-v1-" + cinder_fnv64_hex(key) + ".a"
   comp_dir = cinder_comp_cache_dir(root)
   ar_path = comp_dir + "/" + ar_name
@@ -305,6 +315,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   # Compile from checkout root by relative path with TUNGSTEN_ROOT unset (using POSIX shell
   # builtins only so `PATH=""` works too!) so the archive bytes never embed `$ROOT/`.
   tgt_flag = target_triple != "" ? (" --target " + cinder_shq(target_triple)) : ""
+  tgt_flag += cinder_frontend_cpu_flags(rt_cfg)
   un_env = ""
   if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(root + "/data/unit_names.txt")
     un_env = "TUNGSTEN_UNIT_NAMES=" + cinder_shq(root + "/data/unit_names.txt") + " "
@@ -319,7 +330,6 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cinder_fast_unlink(tmp_ll + ".done")
   return "" if ir_src == nil || ir_src == ""
 
-  rt_cfg = CinderOptConfig.new(3)
   rt_cfg.debug = false
   rt_cfg.lto_mode = :none
   obj_bb = is_x64 ? cinder_compile_ll_x64(ir_src, rt_cfg).build_bytes() : cinder_compile_ll_a64(ir_src, is_mac, rt_cfg).build_bytes()
@@ -516,7 +526,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 # An empty archive path is valid for a standalone executable. Return nil
 # on a failed runtime build so neither linker can confuse it with that case.
 # direct_macho is nil for the system linker, false for ELF and true for Mach-O.
--> cinder_find_runtime_objects(root, needs, target_triple = "", direct_macho = nil)
+-> cinder_find_runtime_objects(root, needs, target_triple = "", direct_macho = nil, cfg = nil)
   rt_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
   if rt_ov != nil && rt_ov != ""
     if !file?(rt_ov)
@@ -525,7 +535,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     needs[:native_w_rt] = true if rt_ov.index("runtime-w-") != nil
     return [rt_ov, []]
   if file?(root + "/core/runtime/program_slice.w") && env("CINDER_LEGACY_C_RT") != "1"
-    w_ar = cinder_ensure_native_w_runtime_archive(root, target_triple)
+    w_ar = cinder_ensure_native_w_runtime_archive(root, target_triple, cfg)
     if w_ar == ""
       ccall("w_eputs", "cinder: failed to build native Tungsten runtime archive")
       return nil
@@ -1178,7 +1188,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   used_direct = false
 
   if try_direct
-    rt_pair_d = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, is_mac && !is_x64) : ["", []]
+    rt_pair_d = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, is_mac && !is_x64, cfg) : ["", []]
     t_rt_d = clock
     d_res = :err
     if rt_pair_d != nil
@@ -1206,7 +1216,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     if !bb_o.write_file(obj_path)
       ccall("w_eputs", "cinder: failed to write " + obj_path)
       return false
-    rt_pair = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple) : ["", []]
+    rt_pair = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, nil, cfg) : ["", []]
     t_rt = clock
     ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_native_args, cfg)
     cinder_fast_unlink(obj_path) if ok_ld && !keep_obj
@@ -1251,12 +1261,23 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cinder_link_ll_str_to_exe(src, ll_path, out_path, explicit_rt_objs, verbose, opt_cfg, target_triple)
 
 # Build frontend flags for `tungsten-compiler compile --emit-ll` from `CinderOptConfig`.
+-> cinder_frontend_cpu_flags(cfg)
+  cpu = cfg.cpu()
+  return "" if cpu.arch != "arm64"
+  # The compiler's 'on arm64 with cssc' guards must also follow -mattr.
+  name = cfg.mcpu == "" ? cpu.name : cfg.mcpu
+  name = "native" if name == "apple-unknown"
+  if cfg.mattr != ""
+    name += cpu.has?("cssc") ? "+cssc" : "+nocssc"
+  " --cpu " + cinder_shq(name)
+
 -> cinder_frontend_flags(cfg, target_triple = "")
   sb = StringBuffer(128)
   if target_triple != ""
     sb << " --target "
     sb << cinder_shq(target_triple)
   if cfg != nil
+    sb << cinder_frontend_cpu_flags(cfg)
     sb << " --fast" if cfg.fast_math
     sb << " --strict-math" if cfg.strict_math
     if cfg.debug
@@ -1562,10 +1583,10 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       if ok_ld && lenv[5] == ""
         system("codesign --force -s - " + cinder_shq(out_path) + " >/dev/null 2>&1")
     else
-      rt_pair = cinder_find_runtime_objects(root, needs, target_triple)
+      rt_pair = cinder_find_runtime_objects(root, needs, target_triple, nil, cfg)
       ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_link_args, cfg)
   else
-    rt_pair = cinder_find_runtime_objects(root, needs, target_triple)
+    rt_pair = cinder_find_runtime_objects(root, needs, target_triple, nil, cfg)
     ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_link_args, cfg)
   cinder_fast_unlink(obj_path) if ok_ld && env("CINDER_KEEP_OBJ") != "1"
   t_end = (ccall_nobox("__w_clock_ns_raw") ## i64)
@@ -1733,7 +1754,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
           ni += 1
         used_d = false
         if cfg.link_mode != :system_ld || is_cross_n
-          rt_d = cinder_find_runtime_objects(root, needs_def, target_triple, is_mac_n && !is_x64_n)
+          rt_d = cinder_find_runtime_objects(root, needs_def, target_triple, is_mac_n && !is_x64_n, cfg)
           first_bb = cinder_read_raw_file_buf(first_o)
           if rt_d == nil
             ok = false
@@ -1751,7 +1772,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
               ok = false
               used_d = true
         if !used_d
-          rt_pair = cinder_find_runtime_objects(root, needs_def, target_triple)
+          rt_pair = cinder_find_runtime_objects(root, needs_def, target_triple, nil, cfg)
           ok = cinder_system_link(first_o, out_path, rt_pair, needs_def, rest_sb.to_s(), cfg)
     else
       merged_exe_ir = lto_irs.size() == 1 ? lto_irs[0] : cinder_lto_merge_modules(lto_irs, true, cfg)

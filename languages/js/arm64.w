@@ -508,6 +508,22 @@ FX_ADR   = 4   # ADR (21-bit signed byte offset: immlo[30:29], immhi[23:5])
   -> rbit_x(rd, rn)
     emit(0xDAC00000 | (rn << 5) | rd)
 
+  # The JS compiler itself is specialized when Tungsten builds it.
+  -> ctz_w(rd, rn)
+    rbit_w(rd, rn)
+    clz_w(rd, rd)
+
+  -> ctz_x(rd, rn)
+    rbit_x(rd, rn)
+    clz_x(rd, rd)
+
+  on arm64 with cssc
+    -> ctz_w(rd, rn)
+      emit(0x5AC01800 | (rn << 5) | rd)
+
+    -> ctz_x(rd, rn)
+      emit(0xDAC01800 | (rn << 5) | rd)
+
   # Immediate shifts (64-bit)
   -> lsl_xi(rd, rn, sh)
     s = sh & 63

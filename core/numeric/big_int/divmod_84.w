@@ -7,7 +7,6 @@
 on macos && arm64
   fn __bigint_div_84_exact(rp, up, vp) (i64 i64 i64) i64
     asm <<~ASM
-      .arch_extension cssc
       sub	sp, sp, #208
       stp	x28, x27, [sp, #112]
       stp	x26, x25, [sp, #128]
@@ -739,7 +738,6 @@ on macos && arm64
 on macos && arm64
   fn __bigint_mod_84_raw(ap, bp) (i64 i64) i64
     asm <<~ASM
-      .arch_extension cssc
         sub  sp, sp, #240
         stp  x28, x27, [sp, #144]
         stp  x26, x25, [sp, #160]
@@ -1228,7 +1226,13 @@ on macos && arm64
         cbnz x3, Lmod84_34
         mov w10, #3
         mov w11, #2
+        #ifdef __ARM_FEATURE_CSSC
+        .arch_extension cssc
         umin x4, x0, #1
+        #else
+        cmp x0, #0
+        cset x4, ne
+        #endif
         cmp x1, #0
         csel w4, w11, w4, ne
         cmp x2, #0

@@ -136,6 +136,7 @@ extern uint64_t guarded_sum(const uint64_t *, int64_t, int64_t);
 extern void adjacent(double *);
 extern int64_t signed_at(const int32_t *, int64_t);
 extern int64_t case_series(int64_t);
+extern int64_t case_irregular(int64_t);
 extern uint64_t funnel_mix(uint64_t, uint64_t);
 
 static void check_series(void) {
@@ -144,11 +145,13 @@ static void check_series(void) {
         for (int k = 0; k < 4; ++k)
             if (i == -9 + 8 * k) expected = 17 - 3 * k;
         assert(case_series(i) == expected);
+        assert(case_irregular(i) == (i == 12 ? 17 : i == 5 ? -42 : i == -7 ? 11 : 99));
         uint64_t x = (uint64_t)i * UINT64_C(6364136223846793005);
         uint64_t y = x + 91;
         assert(funnel_mix(x, y) == (((x << 11) | (y >> 53)) ^ ((x << 59) | (y >> 5))));
     }
     assert(case_series(INT64_MIN) == 42 && case_series(INT64_MAX) == 42);
+    assert(case_irregular(INT64_MIN) == 3 && case_irregular(INT64_MAX) == 8);
 }
 
 extern double fp_chain(uint64_t, double);

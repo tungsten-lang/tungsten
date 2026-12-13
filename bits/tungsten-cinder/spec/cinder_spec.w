@@ -4109,6 +4109,32 @@ describe "Cinder scalar loop optimizations" ->
       ll_reduce_case_chains(fn_ir)
       expect(fn_ir.blocks.size() == 1).to eq(input == ir)
 
+  it "keeps two early exits and selects only constant results on irregular case tails" ->
+    ir = "define i64 @irregular(i64 %x) {\nentry:\n"
+    i = 0
+    [12, 5, -7, 8, -7, 32].each ->(key)
+      id = i.to_s()
+      ir += "  %cmp" + id + " = icmp eq i64 %x, " + key.to_s() + "\n"
+      ir += "  br i1 %cmp" + id + ", label %yes" + id + ", label %no" + id + "\n"
+      ir += "yes" + id + ":\n  ret i64 " + id + "\nno" + id + ":\n"
+      i += 1
+    ir += "  ret i64 99\n}\n"
+    live = ir.gsub("ret i64 99", "ret i64 %x")
+    [ir, live].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_reduce_case_chains(fn_ir, false)
+      expect(fn_ir.blocks.size()).to eq(13)
+      ll_reduce_case_chains(fn_ir, true)
+      branches = 0; selects = 0
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          branches += 1 if ins.op == :cond_br
+          selects += 1 if ins.op == :select
+      expect(branches).to eq(input == ir ? 2 : 6)
+      expect(selects).to eq(input == ir ? 4 : 0)
+
   it "merges linear chains and remaps PHI predecessor IDs after the join" ->
     ir = <<~LLVM
       define i64 @chain(i64 %x, i1 %cond) {

@@ -249,6 +249,13 @@ form an arithmetic progression. An unsigned bounds check rejects both
 out-of-range inputs and gaps between keys. ARM64 uses a single `extr`
 instruction for nonzero constant 64-bit funnel shifts.
 
+For irregular chains of integer comparisons with constant returns,
+Cinder can replace the last four to eight branches with conditional
+selects. It keeps two early branches for predictable hits. Subtracting
+one common base makes nearby keys cheaper to compare. The first match
+wins even for duplicate keys. Use `-fno-if-conversion` to disable this
+transformation.
+
 ### Loop unswitching and address selection
 
 At `-O3`, Cinder can test a repeated entry predicate once before a

@@ -3759,11 +3759,55 @@ LL_IPA_SC = i64[4]
   return nil if ret.op != :ret || ret.ty != LLTY_I64 || ret.k0 != LLOP_IMM
   ret.v0
 
--> ll_reduce_case_chain(fn_ir, head)
+# In a short irregular chain with constant exits, compare against
+# offsets from one base and use selects. Build the selects in reverse
+# order so that an earlier case still wins if a key occurs twice.
+-> ll_select_short_cases(fn_ir, head, n, miss)
+  return false if n < 6
+  # Preserve predictable early exits before converting the remaining 4–8 cases.
+  head = fn_ir.blocks[head.insts[1].v2]
+  head = fn_ir.blocks[head.insts[1].v2]
+  n -= 2
+  blk = head
+  tests = []
+  low = head.insts[0].v1
+  i = 0
+  while i < n
+    cmp = blk.insts[0]; br = blk.insts[1]
+    low = cmp.v1 if cmp.v1 < low
+    tests.push([cmp.v1, ll_case_return(fn_ir.blocks[br.v1])])
+    blk = fn_ir.blocks[br.v2]
+    i += 1
+  x = head.insts[0].v0
+  out = []
+  if low != 0
+    delta = ll_i64_binary(fn_ir, :sub, x, LLOP_IMM, low)
+    x = delta.dst
+    out.push(delta)
+  kind = LLOP_IMM; value = miss
+  while i > 0
+    i -= 1
+    eq = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
+    eq.pred = :eq; eq.k0 = LLOP_VAL; eq.v0 = x
+    eq.k1 = LLOP_IMM; eq.v1 = ll_wrap_i64(tests[i][0] - low)
+    sel = LLInst.new(:select, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+    sel.k0 = LLOP_VAL; sel.v0 = eq.dst
+    sel.k1 = LLOP_IMM; sel.v1 = tests[i][1]
+    sel.k2 = kind; sel.v2 = value
+    out.push(eq); out.push(sel)
+    kind = LLOP_VAL; value = sel.dst
+  ret = LLInst.new(:ret, -1, LLTY_I64)
+  ret.k0 = LLOP_VAL; ret.v0 = value
+  out.push(ret)
+  head.insts = out
+  true
+
+-> ll_reduce_case_chain(fn_ir, head, selects)
   blocks = fn_ir.blocks
   x = head.insts[0].v0
   first = head.insts[0].v1
   blk = head
+  linear = true
   initial = 0; stride = 0; step = 0
   n = 0
   while blk.insts.size() == 2 && n < 64
@@ -3778,15 +3822,17 @@ LL_IPA_SC = i64[4]
       initial = result
     elsif n == 1
       stride = ll_wrap_i64(cmp.v1 - first)
-      return false if !ll_is_pow2_pos?(stride)
+      linear = ll_is_pow2_pos?(stride)
       step = ll_wrap_i64(result - initial)
     elsif ll_wrap_i64(cmp.v1 - first) != ll_wrap_i64(n * stride) || ll_wrap_i64(result - initial) != ll_wrap_i64(n * step)
-      return false
+      linear = false
+    return false if !linear && (!selects || n >= 10)
     blk = blocks[br.v2]
     n += 1
   return false if n < 4
   miss = ll_case_return(blk)
   return false if miss == nil
+  return ll_select_short_cases(fn_ir, head, n, miss) if !linear
   shift = ll_ctz_pow2(stride)
   # Rotating sends any nonzero remainder above all valid indices.
   return false if shift > 58 && n > (1 << (64 - shift))
@@ -3825,12 +3871,12 @@ LL_IPA_SC = i64[4]
   head.insts = out + [ok, select, ret]
   true
 
--> ll_reduce_case_chains(fn_ir)
+-> ll_reduce_case_chains(fn_ir, selects = false)
   return nil if fn_ir.blocks.size() < 5
   changed = false
   fn_ir.blocks.each ->(blk)
     if blk.insts.size() == 2 && blk.insts[0].op == :icmp && blk.insts[0].pred == :eq
-      changed = true if ll_reduce_case_chain(fn_ir, blk)
+      changed = true if ll_reduce_case_chain(fn_ir, blk, selects)
   ll_pass_jump_threading(fn_ir, true) if changed
   nil
 
@@ -4493,7 +4539,7 @@ LL_IPA_SC = i64[4]
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
       ll_thread_range_guards(fn_ir) if cfg.pass_enabled?("jump-threading")
-      ll_reduce_case_chains(fn_ir) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
+      ll_reduce_case_chains(fn_ir, cfg.pass_enabled?("if-conversion")) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
       if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
       if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")

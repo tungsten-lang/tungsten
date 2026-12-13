@@ -510,8 +510,6 @@ entry:
   ret void
 }
 
-; The last update is visible after the loop. A zero-trip loop preserves
-; the previous global, including when reached after a nonempty call.
 define i64 @case_series(i64 %x) {
 entry:
   %a = icmp eq i64 %x, -9
@@ -535,6 +533,43 @@ hit3:
   ret i64 8
 miss:
   ret i64 42
+}
+
+; Two predictable exits precede an irregular tail. The duplicate must
+; return the earlier value, even when the normalized offsets wrap.
+define i64 @case_irregular(i64 %x) {
+entry:
+  %a = icmp eq i64 %x, 12
+  br i1 %a, label %hit0, label %next1
+hit0:
+  ret i64 17
+next1:
+  %b = icmp eq i64 %x, 5
+  br i1 %b, label %hit1, label %next2
+hit1:
+  ret i64 -42
+next2:
+  %c = icmp eq i64 %x, -7
+  br i1 %c, label %hit2, label %next3
+hit2:
+  ret i64 11
+next3:
+  %d = icmp eq i64 %x, 9223372036854775807
+  br i1 %d, label %hit3, label %next4
+hit3:
+  ret i64 8
+next4:
+  %e = icmp eq i64 %x, -7
+  br i1 %e, label %hit4, label %next5
+hit4:
+  ret i64 19
+next5:
+  %f = icmp eq i64 %x, -9223372036854775808
+  br i1 %f, label %hit5, label %miss
+hit5:
+  ret i64 3
+miss:
+  ret i64 99
 }
 
 declare i64 @llvm.fshl.i64(i64, i64, i64)
@@ -579,6 +614,8 @@ done:
   ret double %x
 }
 
+; The last update is visible after the loop. A zero-trip loop preserves
+; the previous global, including when reached after a nonempty call.
 @published = global i64 17
 define i64 @publish_bits(i64 %n, double %initial, double %delta) {
 entry:

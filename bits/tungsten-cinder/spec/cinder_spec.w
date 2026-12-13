@@ -4047,6 +4047,63 @@ describe "Cinder scalar loop optimizations" ->
         param = fc.slot_reg_f[fn_ir.val_slot[0]]
         expect(param != nil && param >= R_D25 && param <= R_D31).to eq(true)
 
+  it "shortens only unobserved intermediate fills with an invariant store range" ->
+    ir = <<~LLVM
+      define i64 @repeat_fill(ptr %dst, ptr %src, i64 %offset, i64 %start) {
+      entry:
+        br label %rounds
+      rounds:
+        %r = phi i64 [ 0, %entry ], [ %next, %finish ]
+        %sum = phi i64 [ 7, %entry ], [ %total, %finish ]
+        %again = icmp ult i64 %r, 12
+        br i1 %again, label %fill, label %done
+      fill:
+        %i = phi i64 [ 0, %rounds ], [ %inc, %body ]
+        %go = icmp slt i64 %i, 24
+        br i1 %go, label %body, label %finish
+      body:
+        %scaled = mul i64 %i, 71
+        %value = xor i64 %scaled, %r
+        %pos = add i64 %offset, %i
+        %slot = getelementptr i64, ptr %dst, i64 %pos
+        store i64 %value, ptr %slot, align 8
+        %inc = add i64 %i, 1
+        br label %fill
+      finish:
+        %at = add i64 %start, %r
+        %q = getelementptr i64, ptr %src, i64 %at
+        %part = load i64, ptr %q, align 8
+        %total = add i64 %sum, %part
+        %next = add i64 %r, 1
+        br label %rounds
+      done:
+        ret i64 %sum
+      }
+    LLVM
+    varying = ir.gsub("add i64 %offset, %i", "add i64 %r, %i")
+    guarded = ir.gsub("store i64", "store volatile i64")
+    extra = ir.gsub("%total = add i64 %sum, %part", "%second = load i64, ptr %dst, align 8\n  %total = add i64 %second, %part")
+    live = ir.gsub("%total = add i64 %sum", "%total = add i64 %i")
+    header = ir.gsub("repeat_fill(ptr %dst,", "repeat_fill(ptr %header,").gsub("label %fill, label %done", "label %setup, label %done")
+    header = header.gsub("fill:\n", "setup:\n  %dst = load ptr, ptr %header, align 8, !tbaa !31416\n  br label %fill\nfill:\n")
+    header = header.gsub("0, %rounds", "0, %setup").gsub("ptr %slot, align 8", "ptr %slot, align 8, !tbaa !31417") + LL_WARRAY_TBAA
+    unproven = header.gsub(", !tbaa !31417", "")
+    cfg = CinderOptConfig.new(3)
+    [ir, header, unproven, varying, guarded, extra, live].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      size = fn_ir.blocks.size()
+      ll_late_array_loops(fn_ir, cfg, info)
+      expected = input == ir ? 2 : (input == header ? 1 : 0)
+      expect(fn_ir.blocks.size()).to eq(size + expected)
+      if expected > 0
+        setup = fn_ir.blocks[fn_ir.blocks[fn_ir.blk_map["rounds"]].insts[1].v1]
+        jump = setup.insts[setup.insts.size() - 1]
+        expect(jump.op).to eq(:cond_br)
+        expect(jump.v2).to eq(fn_ir.blk_map["fill"])
+        expect(fn_ir.blocks[jump.v1].insts[0].op).to eq(:mul)
+
   it "forwards array headers only across stores with compatible element metadata" ->
     ir = <<~LLVM
       declare void @touch()

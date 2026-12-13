@@ -4250,6 +4250,15 @@ LL_IPA_SC = i64[4]
       if ll_prepare_array_loop(fn_ir, head, incoming, cfg.strict_math ? nil : info)
         # Removing the only store can expose a pure affine recurrence.
         ll_try_affine_loop(fn_ir, head) if head.phis.size() == 2 && cfg.pass_enabled?("strength-reduce")
+  # Hoisting can expose the array base and offset in the setup
+  # block. Check nested fills only after the inner pass has finished.
+  if incoming != nil && cfg.pass_enabled?("strength-reduce")
+    i = 1
+    while i < incoming.size()
+      head = fn_ir.blocks[i]
+      if head.insts.size() == 2 && head.phis.size() > 0 && head.phis.size() <= 2
+        incoming = ll_incoming_counts(fn_ir.blocks) if ll_shorten_fills?(fn_ir, head, incoming, info)
+      i += 1
   nil
 
 # Interleave two independent integer recurrences. A lane which has
@@ -4424,9 +4433,11 @@ LL_IPA_SC = i64[4]
 
 # Return the initial PHI edge of an i64 loop with a strict constant
 # upper bound and a single increment on its back edge.
--> ll_counted_init(head, latch, limit)
-  return nil if head.phis.size() != 1 || head.insts.size() != 2
-  iv = head.phis[0]
+-> ll_counted_init(head, latch, limit, iv = nil)
+  return nil if head.insts.size() != 2
+  if iv == nil
+    return nil if head.phis.size() != 1
+    iv = head.phis[0]
   cmp = head.insts[0]
   br = head.insts[1]
   return nil if iv.ty != LLTY_I64 || iv.extra.size() != 2
@@ -4441,6 +4452,204 @@ LL_IPA_SC = i64[4]
   rec = iv.extra[idx]
   return nil if rec[0] != latch.id || rec[1] != LLOP_VAL || rec[2] != step.dst
   iv.extra[1 - idx]
+
+# In a loop of full overwrites of the same buffer, only one indexed
+# read observes each intermediate fill. Compute just that element if
+# it is in range. The last round always writes the entire buffer, so
+# callers can observe any element afterwards, even through an alias.
+-> ll_fill_arithmetic?(ins)
+  return false if ins.ty != LLTY_I64 || ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+  op = ins.op
+  return true if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
+  (op == :srem || op == :urem) && ins.k1 == LLOP_IMM && ins.v1 > 0
+
+-> ll_fill_address?(ins)
+  return false if ins.op != :gep || ins.k0 != LLOP_VAL || ins.extra == nil || ins.extra.size() != 1
+  part = ins.extra[0]
+  part[0] == LLOP_VAL && part[2] == 8
+
+# These operations can run before the full fill. Only the emitter's
+# disjoint header and element tags allow a header read across a store.
+-> ll_fill_setup_op?(ins, store)
+  return false if ins.extra != nil || ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM
+  return true if ll_fill_arithmetic?(ins)
+  return false if ins.k0 != LLOP_VAL
+  return true if ins.op == :gep || ins.op == :sext || ins.op == :zext
+  ins.op == :load && !ins.guarded_access?() && ins.pred == :array_header && store.pred == :array_data
+
+# The new path bypasses the inner header and body. No value defined
+# there may escape, and neither the buffer nor its starting offset
+# may depend on the outer loop.
+-> ll_private_fill?(fn_ir, region, setup, inner, body, store, base, offset)
+  local = Array.new(fn_ir.n_vals, 0)
+  inner.add_uses(local)
+  body.add_uses(local)
+  uses = ll_count_uses(fn_ir)
+  iv = inner.phis[0].dst
+  cmp = inner.insts[0].dst
+  return false if local[iv] != uses[iv] || local[cmp] != uses[cmp]
+  i = 0
+  while i < body.insts.size()
+    dst = body.insts[i].dst
+    return false if dst >= 0 && local[dst] != uses[dst]
+    i += 1
+  defs = Array.new(fn_ir.n_vals, nil)
+  region.each ->(blk)
+    blk.note_defs(blk.id, defs, nil)
+  # Setup has no PHIs. Its values are invariant by induction if
+  # they use only external values and earlier setup instructions.
+  if setup.id != inner.id
+    i = 0
+    while i < setup.insts.size() - 1
+      op = setup.insts[i]
+      if op.op == :store
+        return false if i != 0 || op.k0 != LLOP_IMM || op.k1 != LLOP_SYM || op.guarded_access?()
+      else
+        return false if !ll_fill_setup_op?(op, store)
+        return false if op.k0 == LLOP_VAL && defs[op.v0] != nil
+        return false if op.k1 == LLOP_VAL && defs[op.v1] != nil
+      i += 1
+  defs[base] == nil && (offset < 0 || defs[offset] == nil)
+
+-> ll_shorten_fills?(fn_ir, outer, incoming, info)
+  blocks = fn_ir.blocks
+  test = outer.insts[0]; branch = outer.insts[1]
+  return false if outer.id == 0 || incoming[outer.id] != 2 || branch.op != :cond_br
+  # Only version a nest large enough to amortize the guards. Keep
+  # the trip counts positive and the byte span well below wraparound.
+  return false if test.op != :icmp || test.ty != LLTY_I64 || test.k1 != LLOP_IMM
+  return false if test.v1 < 8 || test.v1 > 2147483647
+  setup = blocks[branch.v1]
+  inner = setup
+  if setup.phis.size() == 0
+    return false if setup.id == 0 || incoming[setup.id] != 1
+    n = setup.insts.size()
+    return false if n < 1 || n > 16 || setup.insts[n - 1].op != :br
+    # A constant initialization before any reads is idempotent.
+    init = setup.insts[0]
+    if init.op == :store
+      return false if init.k1 != LLOP_SYM || info == nil || info.sym_kind[init.v1] != LLSYM_DEF_DATA
+    inner = blocks[setup.insts[n - 1].v0]
+  return false if inner.id == outer.id || inner.id == 0 || incoming[inner.id] != 2
+  return false if inner.phis.size() != 1 || inner.insts.size() != 2 || inner.insts[1].op != :cond_br
+  return false if inner.insts[0].op != :icmp || inner.insts[0].ty != LLTY_I64 || inner.insts[0].k1 != LLOP_IMM
+  limit = inner.insts[0].v1
+  return false if limit < 16 || limit > 2147483647
+  body = blocks[inner.insts[1].v1]; latch = blocks[inner.insts[1].v2]
+  return false if body.id == 0 || latch.id == 0 || incoming[body.id] != 1 || incoming[latch.id] != 1
+  return false if body.phis.size() != 0 || latch.phis.size() != 0
+  start = ll_counted_init(inner, body, limit)
+  entry = setup.id == inner.id ? outer.id : setup.id
+  return false if start == nil || start[0] != entry || start[1] != LLOP_IMM || start[2] != 0
+  round = outer.phis[0]
+  round = outer.phis[1] if round.dst != test.v0 && outer.phis.size() == 2
+  first = ll_counted_init(outer, latch, test.v1, round)
+  return false if first == nil || first[1] != LLOP_IMM || first[2] != 0
+  region = [outer, inner, body, latch]
+  return false if branch.v2 == entry || first[0] == entry
+  i = 0
+  while i < region.size()
+    return false if region[i].id == branch.v2 || region[i].id == first[0]
+    i += 1
+
+  ops = body.insts
+  n = ops.size()
+  return false if n < 4 || n > 20
+  addr = ops[n - 4]; store = ops[n - 3]
+  return false if !ll_fill_address?(addr) || store.op != :store || store.ty != LLTY_I64 || store.guarded_access?()
+  return false if store.k0 == LLOP_SYM || store.k1 != LLOP_VAL || store.v1 != addr.dst
+  iv = inner.phis[0].dst
+  index = addr.extra[0][1]
+  offset = -1
+  i = 0
+  while i < n - 4
+    op = ops[i]
+    return false if !ll_fill_arithmetic?(op)
+    if op.dst == index && op.op == :add && op.k0 == LLOP_VAL && op.k1 == LLOP_VAL
+      offset = op.v1 if op.v0 == iv
+      offset = op.v0 if op.v1 == iv
+    i += 1
+  return false if index != iv && offset < 0
+
+  # The latch computes an index, reads once and updates scalar state.
+  # Matching bases, displacements and element widths make the index
+  # difference exact even for a shifted array view.
+  tail = latch.insts
+  return false if tail.size() < 4 || tail.size() > 24
+  at = -1
+  i = 0
+  while i < tail.size() - 1
+    if at < 0 && ll_fill_address?(tail[i]) && i + 1 < tail.size() - 1
+      at = i
+      i += 1
+    elsif at < 0
+      return false if !ll_fill_setup_op?(tail[i], store)
+    elsif !ll_fill_arithmetic?(tail[i])
+      return false
+    i += 1
+  return false if at < 0
+  probe = tail[at]; read = tail[at + 1]
+  return false if read.op != :load || read.ty != LLTY_I64 || read.guarded_access?()
+  return false if read.k0 != LLOP_VAL || read.v0 != probe.dst || probe.v1 != addr.v1 || read.v2 != store.v2
+  return false if fn_ir.val_tys[probe.extra[0][1]] != LLTY_I64
+  return false if !ll_private_fill?(fn_ir, region, setup, inner, body, store, addr.v0, offset)
+
+  if entry == outer.id
+    setup = blocks[fn_ir.alloc_anon_block()]
+    branch.v1 = setup.id
+    start[0] = setup.id
+  else
+    setup.insts.pop()
+  setup.insts = setup.insts + tail.slice(0, at + 1)
+  latch.insts = tail.slice(at + 1, tail.size() - at - 1)
+  wanted = probe.extra[0][1]
+  if offset >= 0
+    delta = ll_i64_binary(fn_ir, :sub, wanted, LLOP_VAL, offset)
+    setup.insts.push(delta)
+    wanted = delta.dst
+  in_range = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
+  in_range.pred = :ult; in_range.k0 = LLOP_VAL; in_range.v0 = wanted
+  in_range.k1 = LLOP_IMM; in_range.v1 = limit
+  earlier = in_range.clone()
+  earlier.dst = fn_ir.alloc_anon_val(LLTY_I1); earlier.v0 = round.dst; earlier.v1 = test.v1 - 1
+  fast = LLInst.new(:and, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I1)
+  fast.k0 = LLOP_VAL; fast.v0 = in_range.dst; fast.k1 = LLOP_VAL; fast.v1 = earlier.dst
+  short = blocks[fn_ir.alloc_anon_block()]
+  choose = LLInst.new(:cond_br, -1, LLTY_VOID)
+  choose.k0 = LLOP_VAL; choose.v0 = fast.dst; choose.v1 = short.id; choose.v2 = inner.id
+  setup.insts = setup.insts + [in_range, earlier, fast]
+  # Distinct base values might point into the same allocation. If
+  # they differ at runtime, a probe can alias any element of the
+  # fill. Run the full loop in that case.
+  if probe.v0 != addr.v0
+    same = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_PTR)
+    same.pred = :eq; same.k0 = LLOP_VAL; same.v0 = probe.v0
+    same.k1 = LLOP_VAL; same.v1 = addr.v0
+    both = fast.clone()
+    both.dst = fn_ir.alloc_anon_val(LLTY_I1); both.v0 = fast.dst; both.v1 = same.dst
+    setup.insts.push(same)
+    setup.insts.push(both)
+    choose.v0 = both.dst
+  setup.insts.push(choose)
+
+  # Keep the full loop available for vectorization on the last round
+  # and on every out-of-range probe. Both paths feed the same load.
+  vals = Array.new(fn_ir.n_vals, nil)
+  vals[iv] = wanted
+  vals[addr.dst] = probe.dst
+  maps = [[], vals, nil]
+  i = 0
+  while i < n - 4
+    ins = ops[i]
+    vals[ins.dst] = fn_ir.alloc_anon_val(ins.ty)
+    short.insts.push(ins.clone().remap_for_inline(maps, 0))
+    i += 1
+  write = store.clone().remap_for_inline(maps, 0)
+  write.v1 = probe.dst
+  done = LLInst.new(:br, -1, LLTY_VOID); done.v0 = latch.id
+  short.insts.push(write)
+  short.insts.push(done)
+  true
 
 # Unroll only the outer loop of i = 0 .. N-1, j = i+1 .. N-1.
 # Keep each inner loop intact. Even overlapping reads and writes

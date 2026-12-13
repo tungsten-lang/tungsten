@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 
+extern uint64_t repeat_fill(uint64_t *, uint64_t *, int64_t, int64_t);
 extern uint64_t find_byte(const uint8_t *, uint64_t, uint8_t);
 extern uint64_t fetch_inc(uint64_t *);
 extern int try_replace(uint32_t *, uint32_t, uint32_t, uint32_t *);
@@ -296,6 +297,20 @@ static void check_half(void) {
 }
 
 int main(void) {
+    /* The read can be inside the fill, outside, or through a shifted alias. */
+    for (int shift = -1; shift <= 1; ++shift) {
+        for (int start = -4; start <= 28; ++start) {
+            uint64_t data[56], expected[56], sum = 7;
+            for (int i = 0; i < 56; ++i) data[i] = expected[i] = (uint64_t)i + 99;
+            for (int r = 0; r < 12; ++r) {
+                for (int i = 0; i < 24; ++i) expected[10 + i] = (uint64_t)((71 * i) ^ r);
+                sum += expected[8 + shift + start + r];
+            }
+            assert(repeat_fill(data + 8, data + 8 + shift, 2, start) == sum);
+            assert(memcmp(data, expected, sizeof(data)) == 0);
+        }
+    }
+
     const uint8_t needles[] = {0x80, 0xff, 0x00, 0xff, 0x01};
     assert(find_byte(NULL, 0, 0) == 0);
     assert(find_byte(needles, 5, 0x80) == 0);

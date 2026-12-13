@@ -1,5 +1,36 @@
 ; Exercise the native ABI from operations.c. Keep this module self-contained
 ; so both targets can also be checked on the opposite host.
+define i64 @repeat_fill(ptr %dst, ptr %src, i64 %offset, i64 %start) {
+entry:
+  br label %rounds
+rounds:
+  %r = phi i64 [ 0, %entry ], [ %next, %finish ]
+  %sum = phi i64 [ 7, %entry ], [ %total, %finish ]
+  %again = icmp ult i64 %r, 12
+  br i1 %again, label %fill, label %done
+fill:
+  %i = phi i64 [ 0, %rounds ], [ %inc, %body ]
+  %go = icmp slt i64 %i, 24
+  br i1 %go, label %body, label %finish
+body:
+  %scaled = mul i64 %i, 71
+  %value = xor i64 %scaled, %r
+  %pos = add i64 %offset, %i
+  %slot = getelementptr i64, ptr %dst, i64 %pos
+  store i64 %value, ptr %slot, align 8
+  %inc = add i64 %i, 1
+  br label %fill
+finish:
+  %at = add i64 %start, %r
+  %q = getelementptr i64, ptr %src, i64 %at
+  %part = load i64, ptr %q, align 8
+  %total = add i64 %sum, %part
+  %next = add i64 %r, 1
+  br label %rounds
+done:
+  ret i64 %sum
+}
+
 define i64 @find_byte(ptr %p, i64 %n, i8 %target) {
 entry:
   br label %header

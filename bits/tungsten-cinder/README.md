@@ -234,6 +234,13 @@ until their last use. Short strided loops can also update adjacent
 fields with an explicit fused multiply-add. Strict math and
 `-fno-unroll-loops` disable both short-loop transformations.
 
+ARM64 can also vectorize integer reductions such as `mask | (a[i] - 1)`.
+At `-O3`, Cinder recognizes in-place modular addition on two streams
+of 64-bit integers when the second stream reads ahead by a fixed offset.
+It checks that stores cannot change the array header, reads the start
+and slots only after the loop entry test, and handles any tail with
+scalar operations. Satori uses both loops for modular witness search.
+
 Two adjacent pairs of loads can also stay in a NEON register after
 addition, subtraction or multiplication. Cinder keeps both scalar
 values available. When the next operation sums their squares, it

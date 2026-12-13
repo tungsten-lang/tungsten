@@ -79,8 +79,29 @@ use core/metal
     inverse = (a[1] / g).invmod(modulus)
     x = int_fmod(zmul((p - a[0]) / g, inverse), modulus)
     return x < limit ? mk_nat(x) : nil
+  if deg == 2 && p % 4 == 3
+    x = residue_quadratic(a, p)
+    if x != nil && x < limit
+      return mk_nat(x)
   x = residue_search(a, p, limit)
   x >= 0 && x < limit ? mk_nat(x) : nil
+
+# Complete the square: (x - h)^2 = h^2 - c/a with h = -b/(2a).
+# For primes 3 mod 4 a square root is given by the (p+1)/4 power.
+# Never assume primality. Check the square and fall back to the scan
+# on a miss, including when a composite has more than two roots.
+-> residue_quadratic(a, p)
+  if int_gcd(a[2], p) != 1
+    return nil
+  inverse = (2 * a[2]).invmod(p)
+  h = int_fmod(zmul(p - a[1], inverse), p)
+  square = int_fmod(zsub(zmul(h, h), zmul(2 * a[0], inverse)), p)
+  root = square.modpow((p + 1) / 4, p)
+  if int_fmod(zmul(root, root), p) != square
+    return nil
+  left = int_fmod(h - root, p)
+  right = (h + root) % p
+  left < right ? left : right
 
 # The Metal bridge caches pipelines per process. On M3 Max the first
 # dispatch pays for itself at about 2^27 quadratic candidates. Subsequent
@@ -160,7 +181,7 @@ MSL
 # needs only modular additions. Update low rows first to read old values.
 -> residue_cpu(a, p, lo, hi) (i64[] i64 i64 i64) i64
   deg = a.size - 1
-  table = i32[(deg+1) * 128]
+  table = i64[(deg+1) * 128]
   i = 0
   while i < (deg+1)*128
     x = lo + i
@@ -175,28 +196,37 @@ MSL
   while k <= deg
     i = (deg+1)*128 - 1
     while i >= k*128
-      z = table[i] - table[i-128] ## i32
+      z = table[i] - table[i-128] ## i64
       table[i] = z < 0 ? z + p : z
       i -= 1
     k += 1
   base = lo
   while base < hi
-    # Only a zero residue sets the sign bit after subtracting one.
-    mask = 0 ## i32
-    i = 0
-    while i < 128
-      mask = mask | (table[i] - 1) ## i32
-      i += 1
-    if mask < 0
+    if residue_zero_mask(table) < 0
       i = 0
       while i < 128 && base + i < hi
         if table[i] == 0
           return base+i
         i += 1
-    i = 0
-    while i < deg*128
-      z = table[i] - (p - table[i+128]) ## i32
-      table[i] = z < 0 ? z + p : z
-      i += 1
+    residue_advance(table, p, deg * 128)
     base += 128
   hi
+
+# Each sum is in [0, 2p). After subtracting p, the sign mask adds
+# it back exactly when needed. Read ahead so rows can update in place.
+-> residue_advance(table, p, count) (i64[] i64 i64) i64
+  i = 0
+  while i < count
+    z = table[i] + table[i + 128] - p ## i64
+    table[i] = z + ((z >> 63) & p)
+    i += 1
+  i
+
+# Only a zero residue sets the sign bit after subtracting one.
+-> residue_zero_mask(table) (i64[]) i64
+  mask = 0 ## i64
+  i = 0
+  while i < 128
+    mask = mask | (table[i] - 1) ## i64
+    i += 1
+  mask

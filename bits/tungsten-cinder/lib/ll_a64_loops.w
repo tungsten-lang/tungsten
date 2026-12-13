@@ -1,4 +1,4 @@
-# Lower unit-stride integer fills, reductions and floating-point maps
+# Lower unit-stride integer fills, reductions and arithmetic maps
 # after SSA optimization. Account for every operation in the loop and
 # guard dependencies at runtime when the array bases can alias.
 use ./ll_parser
@@ -26,6 +26,8 @@ use ./a64
     @map = nil
     @stream = false
     @reduce = nil
+    @header = false
+    @ahead = nil
     @fp_steps = nil
     @fp_single = false
     @shared_gep = false
@@ -82,6 +84,34 @@ use ./a64
       return false if @offset == nil || !invariant?(@offset[0], @offset[1])
     true
 
+  # Typed arrays can still have their slots pointer and signed start
+  # index inside the loop. Read them once, after the zero-trip guard.
+  # Only a read-only reduction or a tagged element store can use this.
+  -> word_address?(id, refs, store = nil)
+    gep = @defs[id]
+    return false if gep == nil || gep.op != :gep || gep.k0 != LLOP_VAL
+    return match_address?(id, 8, refs) if invariant?(gep.k0, gep.v0)
+    return false if store != nil && store.pred != :array_data
+    return false if take(id, refs) == nil || gep.v1 != 0 || gep.extra == nil || gep.extra.size() != 1
+    st = gep.extra[0]
+    return false if st[0] != LLOP_VAL || st[2] != 8
+    index = take(st[1])
+    return false if index == nil || index.op != :add || index.ty != LLTY_I64
+    start = other(index, @iv.dst)
+    return false if start == nil || start[0] != LLOP_VAL
+    ext = take(start[1])
+    return false if ext == nil || ext.op != :sext || ext.ty2 != LLTY_I32 || ext.k0 != LLOP_VAL
+    slots = take(gep.v0)
+    offset = take(ext.v0)
+    return false if slots == nil || offset == nil || slots.ty != LLTY_PTR || offset.ty != LLTY_I32
+    [slots, offset].each ->(load)
+      return false if load.op != :load || load.pred != :array_header || load.v2 != 0
+      return false if load.k0 != LLOP_VAL || !invariant?(load.k0, load.v0)
+    @base = slots.v0
+    @offset = [LLOP_VAL, offset.v0]
+    @header = true
+    true
+
   # store base[i + offset] = i * scale + bias, including constant fills.
   -> match_fill?(store)
     return false if store == nil || store.k1 != LLOP_VAL || !match_address?(store.v1)
@@ -126,9 +156,9 @@ use ./a64
     return false if rhs == nil || rhs[0] != LLOP_VAL
     load = take(rhs[1])
     return false if load == nil
-    if load.op == :add || load.op == :xor || load.op == :or || load.op == :and
+    if load.op == :add || load.op == :sub || load.op == :xor || load.op == :or || load.op == :and
       @map = load.op
-      if invariant?(load.k0, load.v0) && load.k1 == LLOP_VAL
+      if load.op != :sub && invariant?(load.k0, load.v0) && load.k1 == LLOP_VAL
         @bias = [load.k0, load.v0]
         load = take(load.v1)
       elsif invariant?(load.k1, load.v1) && load.k0 == LLOP_VAL
@@ -136,7 +166,41 @@ use ./a64
         load = take(load.v0)
       else
         return false
-    load != nil && load.op == :load && load.k0 == LLOP_VAL && match_address?(load.v0)
+    load != nil && load.op == :load && load.ty == LLTY_I64 && load.k0 == LLOP_VAL && load.v2 == 0 && word_address?(load.v0, 1)
+
+  # In-place modular addition of two i64 streams. Match the full wrapping
+  # expression z + ((z >> 63) & m), z = a[i] + a[i+d] - m. Only read
+  # ahead of the destination, never across a loop-carried dependence.
+  -> match_modular_add?(store)
+    return false if @fc.opt_cfg.opt_level < 3 || store.ty != LLTY_I64 || store.v2 != 0
+    return false if store.k0 != LLOP_VAL || store.k1 != LLOP_VAL
+    result = take(store.v0)
+    return false if result == nil || result.op != :add || result.k0 != LLOP_VAL || result.k1 != LLOP_VAL
+    z = take(result.v0, 2)
+    mask = take(result.v1)
+    return false if z == nil || z.op != :sub || z.k0 != LLOP_VAL || !invariant?(z.k1, z.v1)
+    return false if mask == nil || mask.op != :and || mask.k0 != LLOP_VAL || mask.k1 != z.k1 || mask.v1 != z.v1
+    shift = take(mask.v0)
+    return false if shift == nil || shift.op != :ashr || shift.k0 != LLOP_VAL || shift.v0 != z.dst || shift.k1 != LLOP_IMM || shift.v1 != 63
+    sum = take(z.v0)
+    return false if sum == nil || sum.op != :add || sum.k0 != LLOP_VAL || sum.k1 != LLOP_VAL
+    first = take(sum.v0)
+    second = take(sum.v1)
+    return false if first == nil || second == nil || first.dst == second.dst
+    [first, second].each ->(load)
+      return false if load.op != :load || load.ty != LLTY_I64 || load.k0 != LLOP_VAL || load.v2 != 0
+    next_ptr = take(second.v0)
+    return false if next_ptr == nil || next_ptr.op != :gep || next_ptr.extra != nil || next_ptr.k0 != LLOP_VAL || next_ptr.v0 != first.v0
+    # The displacement is in bytes and must fit ADD's immediate field.
+    return false if next_ptr.v1 <= 0 || next_ptr.v1 > 4095 || (next_ptr.v1 & 7) != 0
+    # Address numbering can retain a zero byte displacement on the store.
+    if store.v1 != first.v0
+      dest = take(store.v1)
+      return false if dest == nil || dest.op != :gep || dest.extra != nil || dest.k0 != LLOP_VAL || dest.v0 != first.v0 || dest.v1 != 0
+    return false if !word_address?(first.v0, 3, store)
+    @ahead = next_ptr.v1
+    @bias = [z.k1, z.v1]
+    true
 
   # Walk backwards from a scalar store to the only load. Each stage
   # must use its predecessor exactly once. Keep the original operand
@@ -276,7 +340,7 @@ use ./a64
     return false if br.v1 <= @head.id || br.v2 == @head.id || pred_count[br.v1] != 1 || pred_count[@head.id] != 2
     @body = @ir.blocks[br.v1]
     n = @body.insts.size()
-    return false if n < 4 || n > 10 || @body.phis.size() != 0
+    return false if n < 4 || n > 18 || @body.phis.size() != 0
     tail = @body.insts[n - 1]
     return false if tail.op != :br || tail.v0 != @head.id
     @head.phis.each ->(ph)
@@ -287,14 +351,19 @@ use ./a64
     return false if @iv == nil
     store = nil
     fp = false
+    word_input = false
     i = 0
     while i < n - 1
       ins = @body.insts[i]
       return false if ins.guarded_access?()
       if ins.ty == LLTY_F32 || ins.ty == LLTY_F64
         fp = true
-      elsif ins.ty != LLTY_I64 && ins.op != :gep && !(ins.ty == LLTY_I32 && @acc != nil && (ins.op == :trunc || ins.op == :store))
-        return false
+      elsif ins.ty == LLTY_I64
+        word_input = true if ins.op == :load
+      elsif ins.op != :gep
+        header = ins.op == :load && ins.pred == :array_header && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32)
+        stream = ins.ty == LLTY_I32 && @acc != nil && (ins.op == :trunc || ins.op == :store)
+        return false if !header && !stream
       if ins.op == :store
         return false if store != nil
         store = ins
@@ -310,6 +379,8 @@ use ./a64
     return false if step == nil || step[0] != LLOP_IMM || step[1] != 1
     if fp
       return false if @acc != nil || store == nil || (store.ty != LLTY_F32 && store.ty != LLTY_F64) || !match_float_map?(store)
+    elsif @acc == nil && store != nil && word_input
+      return false if !match_modular_add?(store)
     elsif @acc == nil
       return false if !@fc.opt_cfg.pass_enabled?("unroll-loops") || !match_fill?(store)
     elsif store != nil
@@ -317,11 +388,12 @@ use ./a64
     else
       return false if !match_reduction?()
     return false if take(@inc.dst, @inc_refs) == nil || @matched != @defs.size()
-    @repeats = repeated_bound(pred_count)
+    @repeats = @header ? nil : repeated_bound(pred_count)
     true
 
   -> vector_op(op, dst, left, right)
     @a.add_2d(dst, left, right) if op == :add
+    @a.sub_2d(dst, left, right) if op == :sub
     @a.eor_16b(dst, left, right) if op == :xor
     @a.orr_16b(dst, left, right) if op == :or
     @a.and_16b(dst, left, right) if op == :and
@@ -329,6 +401,7 @@ use ./a64
 
   -> scalar_op(op, dst, left, right)
     @a.add_r(dst, left, right) if op == :add
+    @a.sub_r(dst, left, right) if op == :sub
     @a.eor_r(dst, left, right) if op == :xor
     @a.orr_r(dst, left, right) if op == :or
     @a.and_r(dst, left, right) if op == :and
@@ -425,6 +498,59 @@ use ./a64
 
   # x9 walks the array, x10 retains the original count, x11 counts groups,
   # x12 holds the bias. Only caller-saved SIMD registers are scratch.
+  -> emit_modular_add
+    width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
+    @a.dup_2d_g(R_D24, R_X12)
+    @a.add_i(R_X17, R_X9, @ahead)
+    @a.lsr_xi(R_X11, R_X10, width == 4 ? 3 : 1)
+    repeat_label = @a.new_label()
+    finish = @a.new_label()
+    @a.cbz_x(R_X11, finish) if @cmp.k1 != LLOP_IMM
+    @a.bind(repeat_label)
+    if width == 4
+      @a.ldp_q(R_D0, R_D1, R_X9)
+      @a.ldp_q(R_D2, R_D3, R_X9, 32)
+      @a.ldp_q(R_D18, R_D19, R_X17, 32)
+      @a.ldp_q_post(R_D16, R_D17, R_X17, 64)
+    else
+      @a.ldr_q(R_D0, R_X9)
+      @a.ldr_q_post(R_D16, R_X17, 16)
+    i = 0
+    while i < width
+      # If the difference is negative, adding the modulus back
+      # recovers the sum even on wraparound. Keep that lane intact.
+      @a.add_2d(i, i, R_D16 + i)
+      @a.sub_2d(R_D16 + i, i, R_D24)
+      @a.sshr_2d(R_D25 + i, R_D16 + i, 63)
+      @a.bif_16b(i, R_D16 + i, R_D25 + i)
+      i += 1
+    if width == 4
+      @a.stp_q(R_D2, R_D3, R_X9, 32)
+      @a.stp_q_post(R_D0, R_D1, R_X9, 64)
+    else
+      @a.str_q_post(R_D0, R_X9, 16)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, repeat_label)
+    @a.bind(finish)
+    mask = width * 2 - 1
+    if @cmp.k1 != LLOP_IMM || (@cmp.v1 & mask) != 0
+      rest = @a.new_label()
+      done = @a.new_label()
+      @a.and_xi(R_X11, R_X10, mask)
+      @a.cbz_x(R_X11, done)
+      @a.bind(rest)
+      @a.ldr_x(R_X16, R_X9)
+      @a.ldr_x(R_X17, R_X9, @ahead)
+      @a.add_r(R_X16, R_X16, R_X17)
+      @a.sub_r(R_X16, R_X16, R_X12)
+      @a.and_r(R_X17, R_X12, R_X16, 63, 2)
+      @a.add_r(R_X16, R_X16, R_X17)
+      @a.str_x_post(R_X16, R_X9, 8)
+      @a.subs_i(R_X11, R_X11, 1)
+      @a.b_cond(CC_NE, rest)
+      @a.bind(done)
+    nil
+
   -> emit_reduction
     width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 8 : 1
     shift = width == 8 ? 4 : 1
@@ -665,7 +791,12 @@ use ./a64
       @a.cmp_i(R_X10, 0)
       @a.b_cond_far(@cmp.pred == :slt ? CC_LE : CC_EQ, done)
     @fc.load_op64(R_X9, LLOP_VAL, @base, LLTY_PTR)
-    if @offset != nil
+    if @header
+      @fc.load_op64(R_X11, LLOP_VAL, @offset[1], LLTY_PTR)
+      @a.ldr_x(R_X9, R_X9)
+      @a.ldrsw(R_X11, R_X11)
+      @a.add_r(R_X9, R_X9, R_X11, 3)
+    elsif @offset != nil
       @fc.load_op64(R_X11, @offset[0], @offset[1])
       @a.add_r(R_X9, R_X9, R_X11, (@fp_single || @stream) ? 2 : 3)
     if @stream
@@ -677,7 +808,9 @@ use ./a64
         @fc.load_op64(R_X12, @bias[0], @bias[1])
       elsif @acc == nil
         @a.movz_x(R_X12, 0)
-      if @acc == nil
+      if @ahead != nil
+        emit_modular_add()
+      elsif @acc == nil
         emit_fill()
       else
         emit_repeated(done) if @repeats != nil

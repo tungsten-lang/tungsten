@@ -344,9 +344,12 @@ and `calc` retain their existing proof blocks.
   For goals like `∃ x < 65536, (x*x + 3*x + 7) % 1000000007 = 294246407`,
   `decide` can search for a witness first. It handles small natural
   polynomials of degree at most eight with a literal modulus from 1024
-  through 2³¹ − 1. Linear congruences use a modular inverse. For higher
-  degrees, the Satori bit uses Clang to vectorize the CPU search with NEON
-  on Apple silicon. Large searches can use Metal after a short CPU scan.
+  through 2³¹ − 1. Linear congruences use a modular inverse. For quadratics
+  with a modulus congruent to 3 modulo 4, Satori tries completing the
+  square and checks the proposed square root. Remaining cases use a
+  finite-difference scan. On Apple silicon the default Cinder release
+  build uses NEON for that scan. Large searches can use Metal after a
+  short CPU scan.
   Set `SATORI_METAL=0` to keep them on the CPU. The kernel checks both the
   bound and the original equation at the candidate. A miss falls back to
   ordinary evaluation and cannot establish that no witness exists.

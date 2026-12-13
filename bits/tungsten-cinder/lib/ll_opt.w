@@ -3841,11 +3841,78 @@ LL_IPA_SC = i64[4]
     ll_skip_identical_trips?(fn_ir, head, mod_info) if skip_repeats
   nil
 
+# A register-carried update may also be published to a global on every
+# trip. With no other memory operations the last store is the only one
+# observable on exit. Use the final PHI value, moving any single-use
+# representation changes (e.g. tagging a double) with the store.
+-> ll_sink_loop_store(fn_ir, head, body, iv, incoming, info)
+  br = head.insts[1]
+  finish = fn_ir.blocks[br.v2]
+  return false if finish.id == 0 || finish.phis.size() != 0 || incoming[finish.id] != 1
+  ops = body.insts
+  pos = ops.size() - 3
+  store = ops[pos]
+  return false if store.guarded_access?() || store.k1 != LLOP_SYM || store.k0 != LLOP_VAL
+  return false if info.sym_kind[store.v1] != LLSYM_DEF_DATA
+  fp_ops = 0
+  product = false
+  i = 0
+  while i < pos
+    return false if !ops[i].pure?()
+    op = ops[i].op
+    fp_ops += 1 if op == :fadd || op == :fsub || op == :fmul || op == :fdiv
+    product = true if op == :fmul
+    i += 1
+  state = head.phis[head.phis[0].dst == iv.dst ? 1 : 0]
+  # On Apple silicon short FP recurrences, especially chains of adds,
+  # ran slower after sinking. Keep the original schedule for those.
+  if state.ty == LLTY_F32 || state.ty == LLTY_F64
+    return false if fp_ops < 3 || !product
+  return false if state.extra.size() != 2
+  edge = state.extra[state.extra[0][0] == body.id ? 0 : 1]
+  return false if edge[0] != body.id || edge[1] != LLOP_VAL
+  uses = nil
+  first = pos
+  while ops[first].v0 != edge[2]
+    return false if first == 0
+    prev = ops[first - 1]
+    return false if prev.dst != ops[first].v0 || prev.k0 != LLOP_VAL
+    if prev.op != :bitcast && prev.op != :trunc && prev.op != :sext && prev.op != :zext
+      return false if (prev.op != :add && prev.op != :or) || prev.k1 != LLOP_IMM
+    uses = ll_count_uses(fn_ir) if uses == nil
+    return false if uses[prev.dst] != 1
+    first -= 1
+
+  ops[first].v0 = state.dst
+  writes = ops.slice(first, pos - first + 1)
+  body.insts = ops.slice(0, first) + ops.slice(pos + 1, 2)
+  if head.insts[0].k1 == LLOP_IMM
+    finish.insts = writes + finish.insts
+  else
+    # This zero-based counter increments by one under a strict signed
+    # or unsigned upper bound. It cannot wrap back to zero.
+    check = fn_ir.alloc_anon_block()
+    commit = fn_ir.alloc_anon_block()
+    entered = LLInst.new(:icmp, fn_ir.alloc_anon_val(LLTY_I1), LLTY_I64)
+    entered.pred = :ne; entered.k0 = LLOP_VAL; entered.v0 = iv.dst
+    entered.k1 = LLOP_IMM; entered.v1 = 0
+    branch = LLInst.new(:cond_br, -1, LLTY_I1)
+    branch.k0 = LLOP_VAL; branch.v0 = entered.dst
+    branch.v1 = commit; branch.v2 = finish.id
+    fn_ir.blocks[check].insts = [entered, branch]
+    tail = LLInst.new(:br, -1, LLTY_VOID)
+    tail.v0 = finish.id
+    writes.push(tail)
+    fn_ir.blocks[commit].insts = writes
+    br.v2 = check
+    incoming[finish.id] = 2
+  true
+
 # Late inlining can leave a PHI header jumping to a separate bounds
 # test. Reunite it and hoist invariant address arithmetic for counted
 # loops whose only memory accesses are disjoint header reads and
 # element writes. The positive trip count makes the reads mandatory.
--> ll_prepare_array_loop(fn_ir, head, incoming)
+-> ll_prepare_array_loop(fn_ir, head, incoming, info)
   blocks = fn_ir.blocks
   test = head
   if head.insts.size() == 1 && head.insts[0].op == :br
@@ -3854,7 +3921,8 @@ LL_IPA_SC = i64[4]
   return false if test.insts.size() != 2 || head.id == 0 || incoming[head.id] != 2
   cmp = test.insts[0]; br = test.insts[1]
   return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :slt && cmp.pred != :ult)
-  return false if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM || cmp.v1 <= 0
+  return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
+  return false if cmp.k1 == LLOP_IMM && cmp.v1 <= 0
   return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2
   body = blocks[br.v1]
   n = body.insts.size()
@@ -3866,6 +3934,10 @@ LL_IPA_SC = i64[4]
   j = iv.extra[0][0] == body.id ? 0 : 1
   start = iv.extra[1 - j]; back = iv.extra[j]
   return false if start[1] != LLOP_IMM || start[2] != 0 || back[0] != body.id || back[1] != LLOP_VAL || back[2] != body.insts[n - 2].dst
+  if info != nil && head.id == test.id && head.phis.size() == 2 && body.insts[n - 3].op == :store
+    return false if start[0] == body.id || iv.ty != LLTY_I64
+    return true if ll_sink_loop_store(fn_ir, head, body, iv, incoming, info)
+  return false if cmp.k1 != LLOP_IMM
   pre = blocks[start[0]]
   tail = pre.insts[pre.insts.size() - 1]
   return false if pre.id == body.id || tail.op != :br || tail.v0 != head.id
@@ -3907,12 +3979,14 @@ LL_IPA_SC = i64[4]
   body.insts = kept
   true
 
--> ll_late_array_loops(fn_ir)
+-> ll_late_array_loops(fn_ir, cfg, info)
   incoming = nil
   fn_ir.blocks.each ->(head)
     if head.phis.size() > 0 && head.phis.size() <= 2 && head.insts.size() <= 2
       incoming = ll_incoming_counts(fn_ir.blocks) if incoming == nil
-      ll_prepare_array_loop(fn_ir, head, incoming)
+      if ll_prepare_array_loop(fn_ir, head, incoming, cfg.strict_math ? nil : info)
+        # Removing the only store can expose a pure affine recurrence.
+        ll_try_affine_loop(fn_ir, head) if head.phis.size() == 2 && cfg.pass_enabled?("strength-reduce")
   nil
 
 # Interleave two independent integer recurrences. A lane which has
@@ -4281,7 +4355,7 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
     ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
-    ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir))
+    ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_fp_memory(fn_ir)
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))

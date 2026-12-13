@@ -135,8 +135,29 @@ static void check_maps(void) {
 extern uint64_t guarded_sum(const uint64_t *, int64_t, int64_t);
 extern void adjacent(double *);
 extern int64_t signed_at(const int32_t *, int64_t);
+extern uint64_t publish_bits(int64_t, double, double);
+extern uint64_t publish_mix(int64_t, uint64_t, uint64_t, uint64_t);
+extern uint64_t published;
 
 static void check_motion(void) {
+    uint64_t word = 17;
+    const int trips[] = {-1, 0, 1, 2, 63, 0, -10, 127};
+    for (unsigned i = 0; i < sizeof trips / sizeof trips[0]; ++i) {
+        double x = 0.375;
+        for (int j = 0; j < trips[i]; ++j) x = (x * 3.75) * (1.0 - x);
+        if (trips[i] > 0) {
+            memcpy(&word, &x, sizeof word);
+            word += UINT64_C(1) << 48;
+        }
+        assert(publish_bits(trips[i], 0.375, 3.75) == word);
+        assert(published == word);
+        const uint64_t m = UINT64_C(6364136223846793005);
+        uint64_t state = i + 42;
+        for (int j = 0; j < trips[i]; ++j) state = state * m + 7;
+        if (trips[i] > 0) word = state;
+        assert(publish_mix(trips[i], i + 42, m, 7) == state);
+        assert(published == word);
+    }
     const int32_t words[] = {INT32_MIN, -1, 0, INT32_MAX};
     for (int i = 0; i < 4; ++i) assert(signed_at(words + 1, i - 1) == words[i]);
     double data[] = {3.25, 0.5, 1.0, 5.0, -2.75};

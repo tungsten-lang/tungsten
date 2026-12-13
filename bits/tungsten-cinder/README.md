@@ -194,9 +194,11 @@ can also keep arguments and loop variables in caller-saved registers.
 
 At `-O3`, Cinder can combine two adjacent double-precision updates and
 vectorize unit-stride float and double loops with invariant factors.
-A loop can load and store the same array or use two pointers. When a
-forward store might feed another load in the vector group, generated code
-runs the original scalar loop. Short tails run in scalar order too.
+A loop can load and store the same array or use two pointers. Cinder
+includes signed byte offsets when checking for overlap. For a known
+forward dependence, it limits the group to one, two or four vectors.
+When the store supplies the next group exactly, its result stays in
+registers. Overlaps within a vector group use scalar order, as do tails.
 Separate multiplies and adds stay separate. Explicit fused operations use
 FMA, and floating-point reductions keep their original evaluation order.
 
@@ -220,6 +222,16 @@ floating-point maps to one vector per iteration. The optimizer also
 forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic
 operations invalidate those memory facts.
+
+At `-O3`, both native backends can defer a loop's sole store to a
+global until the loop finishes. The value must come from the updated
+loop state, with only single-use conversions or tagging operations
+between the update and the store. A zero-trip loop leaves the global
+untouched. Reads, calls, ordered stores and additional writes prevent
+the transformation. This can expose a wrapping integer multiply-add
+recurrence that Cinder evaluates by repeated squaring. For floating-point
+state, Cinder requires at least three arithmetic operations including a
+multiply. Strict math and `-fno-licm` disable store motion.
 
 ### Loop unswitching and address selection
 

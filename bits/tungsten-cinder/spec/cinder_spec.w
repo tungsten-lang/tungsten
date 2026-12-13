@@ -2557,6 +2557,59 @@ describe "Cinder ARM64 array loops" ->
       ll_reduce_counted_loops(fn_ir, cfg, info)
       expect(fn_ir.blocks[1].phis[0].extra[0][2]).to eq(input == ir ? 72 : 0)
 
+  it "sinks only the final global update of a counted loop with no other memory effects" ->
+    ir = <<~LLVM
+      @last = global i64 0
+      define i64 @publish(i64 %n, i64 %seed, ptr %p) {
+      entry:
+        br label %test
+      test:
+        %state = phi i64 [ %value, %body ], [ %seed, %entry ]
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %more = icmp ult i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %value = xor i64 %state, %i
+        store i64 %value, ptr @last, align 8
+        %next = add i64 %i, 1
+        br label %test
+      done:
+        %out = load i64, ptr @last, align 8
+        ret i64 %out
+      }
+    LLVM
+    fixed = ir.gsub("%i, %n", "%i, 32")
+    read = ir.gsub("%value = xor", "%peek = load i64, ptr %p, align 1\n  %value = xor")
+    alias = ir.gsub("store i64", "store i64 %state, ptr %p, align 1\n  store i64")
+    ordered = ir.gsub("store i64", "store volatile i64")
+    atomic = ir.gsub("store i64 %value, ptr @last,", "store atomic i64 %value, ptr @last release,")
+    indirect = ir.gsub("store i64 %value, ptr @last", "store i64 %value, ptr %p")
+    offset = ir.gsub("0, %entry", "1, %entry")
+    repeated = ir.gsub("%i, 1", "%i, 2")
+    fp = ir.gsub("i64 %seed", "double %seed").gsub("%state = phi i64", "%state = phi double")
+    fp = fp.gsub("store i64 %value", "store double %value")
+    short = fp.gsub("xor i64 %state, %i", "fadd double %state, %seed")
+    chain = short.gsub("%value = fadd double %state", "%a = fmul double %state, %seed\n  %b = fsub double %seed, %a\n  %value = fadd double %b")
+    [ir, fixed, read, alias, ordered, atomic, indirect, offset, repeated, short, chain].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      cfg = CinderOptConfig.new(3)
+      cfg.strict_math = true
+      ll_late_array_loops(fn_ir, cfg, info)
+      expect(fn_ir.blocks.size()).to eq(4)
+      cfg.strict_math = false
+      ll_late_array_loops(fn_ir, cfg, info)
+      moved = input == ir || input == fixed || input == chain
+      found = false
+      fn_ir.blocks[2].insts.each ->(op)
+        found = true if op.op == :store
+      expect(found).to eq(!moved)
+      if moved
+        write = fn_ir.blocks[input == fixed ? 3 : 5].insts[0]
+        expect(write.op).to eq(:store)
+        expect(write.v0).to eq(fn_ir.blocks[1].phis[0].dst)
+
   it "splits a direct entry for two independent inner loops and remaps their initial edges" ->
     ir = <<~LLVM
       define i64 @sum_countdowns(i64 %base) {

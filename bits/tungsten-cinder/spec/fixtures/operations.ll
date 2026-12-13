@@ -510,6 +510,50 @@ entry:
   ret void
 }
 
+; The last update is visible after the loop. A zero-trip loop preserves
+; the previous global, including when reached after a nonempty call.
+@published = global i64 17
+define i64 @publish_bits(i64 %n, double %initial, double %delta) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %state = phi double [ %initial, %entry ], [ %sum, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %gap = fsub double 1.0, %state
+  %product = fmul double %state, %delta
+  %sum = fmul double %product, %gap
+  %bits = bitcast double %sum to i64
+  %word = add i64 %bits, 281474976710656
+  store i64 %word, ptr @published, align 8
+  %next = add i64 %i, 1
+  br label %test
+done:
+  %out = load i64, ptr @published, align 8
+  ret i64 %out
+}
+
+; After sinking the last write this becomes an affine recurrence.
+define i64 @publish_mix(i64 %n, i64 %seed, i64 %m, i64 %b) {
+entry:
+  br label %test
+test:
+  %state = phi i64 [ %value, %body ], [ %seed, %entry ]
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %product = mul i64 %state, %m
+  %value = add i64 %product, %b
+  store i64 %value, ptr @published, align 8
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %state
+}
+
 ; A repeated loop-invariant choice and two pairs of chained FP addresses.
 define i64 @guarded_sum(ptr %src, i64 %n, i64 %mode) {
 entry:

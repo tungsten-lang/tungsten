@@ -414,6 +414,70 @@ done:
   ret i64 %i
 }
 
+; The effective gap is 24 bytes larger than the distance between bases.
+define i64 @displaced(ptr %src, ptr %dst, i64 %n, double %k, double %b) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr double, ptr %src, i64 %i
+  %s = getelementptr i8, ptr %p, i64 -13
+  %x = load double, ptr %s, align 1
+  %prod = fmul double %x, %k
+  %sum = fadd double %prod, %b
+  %q = getelementptr double, ptr %dst, i64 %i
+  %d = getelementptr i8, ptr %q, i64 11
+  store double %sum, ptr %d, align 1
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
+; Every four iterations, the next vector reads the previous vector's result.
+define i64 @shift_four(ptr %src, i64 %n, float %b) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr float, ptr %src, i64 %i
+  %x = load float, ptr %p, align 1
+  %sum = fsub float %b, %x
+  %q = getelementptr i8, ptr %p, i64 16
+  store float %sum, ptr %q, align 1
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
+; Two vectors feed the next FMA. Both displacements are relative to p.
+define i64 @shift_fma(ptr %src, i64 %n, double %k, double %b) {
+entry:
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %p = getelementptr double, ptr %src, i64 %i
+  %s = getelementptr i8, ptr %p, i64 -8
+  %x = load double, ptr %s, align 1
+  %sum = call double @llvm.fma.f64(double %x, double %k, double %b)
+  %q = getelementptr i8, ptr %p, i64 24
+  store double %sum, ptr %q, align 1
+  %next = add i64 %i, 1
+  br label %test
+done:
+  ret i64 %i
+}
+
 define i64 @inplace(ptr %src, ptr %dst, i64 %n, float %k, float %b) {
 entry:
   br label %test

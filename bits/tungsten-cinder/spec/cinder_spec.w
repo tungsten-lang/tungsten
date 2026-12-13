@@ -3012,6 +3012,16 @@ describe "Cinder ARM64 array loops" ->
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(single, true, cfg).text, 0x6E20DC00, mask)).to eq(true)
     fused = "declare double @llvm.fma.f64(double, double, double)\n" + ir.gsub("fadd double %prod, %b", "call double @llvm.fma.f64(double %x, double %k, double %b)")
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(fused, true, cfg).text, 0x4E60CC00, mask)).to eq(true)
+    # A folded offset changes the dependence distance even when both
+    # operations use the same indexed pointer. One vector spans 16 bytes.
+    shared = ir.gsub("getelementptr double, ptr %dst, i64 %i", "getelementptr i8, ptr %p, i64 OFFSET")
+    [-1, 0, 1, 8, 15, 16, 31, 32, 63, 64].each ->(distance)
+      src = shared.gsub("OFFSET", distance.to_s())
+      obj = cinder_compile_ll_a64(src, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(distance <= 0 || distance >= 16)
+    displaced = ir.gsub("%x = load double, ptr %p", "%s = getelementptr i8, ptr %p, i64 -13\n  %x = load double, ptr %s")
+    displaced = displaced.gsub("store double %sum, ptr %q", "%d = getelementptr i8, ptr %q, i64 11\n  store double %sum, ptr %d")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(displaced, true, cfg).text, mul, mask)).to eq(true)
     ordered = ir.gsub("load double", "load volatile double")
     stepped = ir.gsub("add i64 %i, 1", "add i64 %i, 2")
     wide = ir.gsub("getelementptr double, ptr %dst", "getelementptr i128, ptr %dst")

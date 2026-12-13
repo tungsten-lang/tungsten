@@ -82,18 +82,21 @@ static void *send_messages(void *unused) {
 }
 
 extern int64_t affine(void *, void *, int64_t, double, double);
+extern int64_t displaced(void *, void *, int64_t, double, double);
+extern int64_t shift_four(float *, int64_t, float);
+extern int64_t shift_fma(double *, int64_t, double, double);
 extern int64_t inplace(float *, float *, int64_t, float, float);
 extern void pair(double *, double, double, double);
 
 static void check_maps(void) {
     const int shifts[] = {-64, -8, -1, 0, 1, 7, 8, 15, 16, 56, 63, 64, 80};
-    unsigned char src[512], ref[512];
+    unsigned char src[512], ref[512], original[512];
+    for (unsigned i = 0; i < sizeof original; ++i)
+        original[i] = (unsigned char)(i * 37 + 9);
     for (int n = -1; n <= 35; ++n) {
         for (unsigned j = 0; j < sizeof shifts / sizeof shifts[0]; ++j) {
             int delta = shifts[j];
-            for (unsigned i = 0; i < sizeof src; ++i)
-                src[i] = (unsigned char)(i * 37 + 9);
-            memcpy(ref, src, sizeof src);
+            memcpy(ref, original, sizeof ref);
             for (int i = 0; i < n; ++i) {
                 double x;
                 memcpy(&x, ref + 80 + i * 8, 8);
@@ -101,7 +104,11 @@ static void check_maps(void) {
                 x = product - 0.75;
                 memcpy(ref + 80 + i * 8 + delta, &x, 8);
             }
+            memcpy(src, original, sizeof src);
             assert(affine(src + 80, src + 80 + delta, n, 1.125, -0.75) == (n > 0 ? n : 0));
+            assert(memcmp(src, ref, sizeof src) == 0);
+            memcpy(src, original, sizeof src);
+            assert(displaced(src + 93, src + 69 + delta, n, 1.125, -0.75) == (n > 0 ? n : 0));
             assert(memcmp(src, ref, sizeof src) == 0);
         }
         float items[36];
@@ -109,6 +116,16 @@ static void check_maps(void) {
         assert(inplace(items, NULL, n, 0, 2.0f) == (n > 0 ? n : 0));
         for (int i = 0; i < 36; ++i)
             assert(items[i] == (i < n ? 2.25f - i : i - 0.25f));
+        float shifted[40], expected[40];
+        for (int i = 0; i < 40; ++i) shifted[i] = expected[i] = i + 0.5f;
+        for (int i = 0; i < n; ++i) expected[i + 4] = 2.0f - expected[i];
+        assert(shift_four(shifted, n, 2.0f) == (n > 0 ? n : 0));
+        assert(memcmp(shifted, expected, sizeof shifted) == 0);
+        double fused[40], reference[40];
+        for (int i = 0; i < 40; ++i) fused[i] = reference[i] = i + (1.0 + 0x1p-27);
+        for (int i = 0; i < n; ++i) reference[i + 4] = fma(reference[i], 1.0 - 0x1p-27, -1.0);
+        assert(shift_fma(fused + 1, n, 1.0 - 0x1p-27, -1.0) == (n > 0 ? n : 0));
+        assert(memcmp(fused, reference, sizeof fused) == 0);
     }
     double two[] = {1.25, -0.5};
     pair(two, 0.75, 0.5, -2.0);

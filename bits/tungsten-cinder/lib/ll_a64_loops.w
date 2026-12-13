@@ -28,7 +28,10 @@ use ./a64
     @reduce = nil
     @fp_steps = nil
     @fp_single = false
-    @in_place = false
+    @shared_gep = false
+    @src_bytes = 0
+    @dst_bytes = 0
+    @fp_width = 1
     @dst_base = nil
     @dst_offset = nil
 
@@ -139,7 +142,7 @@ use ./a64
   # must use its predecessor exactly once. Keep the original operand
   # order, including on subtraction and the multiplicands of FMA.
   -> match_float_map?(store)
-    return false if @fc.opt_cfg.opt_level < 3 || store.k0 != LLOP_VAL || store.k1 != LLOP_VAL || store.v2 != 0
+    return false if @fc.opt_cfg.opt_level < 3 || store.k0 != LLOP_VAL || store.k1 != LLOP_VAL
     @fp_single = store.ty == LLTY_F32
     @fp_steps = []
     op = take(store.v0)
@@ -171,14 +174,25 @@ use ./a64
       else
         return false
       return false if addend != nil && (op == nil || op.op != :load)
-    return false if @fp_steps.size() == 0 || op == nil || op.ty != store.ty || op.k0 != LLOP_VAL || op.v2 != 0
+    return false if @fp_steps.size() == 0 || op == nil || op.ty != store.ty || op.k0 != LLOP_VAL
     stride = @fp_single ? 4 : 8
-    @in_place = op.v0 == store.v1
-    if !@in_place
+    @src_bytes = op.v2
+    @dst_bytes = store.v2
+    @fp_width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
+    @shared_gep = op.v0 == store.v1
+    if @shared_gep
+      # ll_fold_fp_memory can leave two byte offsets on one indexed
+      # address. A forward dependence must span a whole load group.
+      distance = @dst_bytes - @src_bytes
+      if distance > 0
+        return false if distance < 16
+        @fp_width = 2 if @fp_width == 4 && distance < 64
+        @fp_width = 1 if distance < 32
+    else
       return false if !match_address?(store.v1, stride)
       @dst_base = @base
       @dst_offset = @offset
-    match_address?(op.v0, stride, @in_place ? 2 : 1)
+    match_address?(op.v0, stride, @shared_gep ? 2 : 1)
 
 
   # A masked recurrence T(x) = (m*x + b) mod 2^k, stored once per
@@ -553,13 +567,17 @@ use ./a64
 
   -> emit_float_map
     stride = @fp_single ? 4 : 8
-    if @in_place
+    if @shared_gep
       @a.mov_r(R_X12, R_X9)
     else
       @fc.load_op64(R_X12, LLOP_VAL, @dst_base, LLTY_PTR)
       if @dst_offset != nil
         @fc.load_op64(R_X11, @dst_offset[0], @dst_offset[1])
         @a.add_r(R_X12, R_X12, R_X11, @fp_single ? 2 : 3)
+    # Compare and advance the effective addresses, including any
+    # signed byte displacements left by address folding.
+    @a.add_sp_imm(R_X9, R_X9, @src_bytes)
+    @a.add_sp_imm(R_X12, R_X12, @dst_bytes)
     i = 0
     while i < @fp_steps.size()
       step = @fp_steps[i]
@@ -567,13 +585,17 @@ use ./a64
       broadcast(R_D6, step[4]) if step[4] != nil
       i += 1
 
-    width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
-    shift = (@fp_single ? 2 : 1) + (width == 4 ? 2 : 0)
+    width = @fp_width
+    shift = (@fp_single ? 2 : 1) + (width == 4 ? 2 : (width == 2 ? 1 : 0))
+    # When the store writes exactly the next load group, keep the
+    # results in registers across the backedge. The zero-group test
+    # must precede the initial load for short inputs.
+    carry = @shared_gep && @dst_bytes - @src_bytes == width * 16
     batch = @a.new_label()
     tail = @a.new_label()
     scalar = @a.new_label()
     done = @a.new_label()
-    if !@in_place
+    if !@shared_gep
       # All loads in a group precede all stores. A write ahead of the
       # source by less than a group might feed a later lane. Run the
       # original scalar order in that case, even for byte overlaps.
@@ -588,12 +610,13 @@ use ./a64
       @a.bind(safe)
     @a.lsr_xi(R_X11, R_X10, shift)
     @a.cbz_x(R_X11, tail)
-    @a.bind(batch)
-    if width == 4
-      @a.ldp_q(R_D2, R_D3, R_X9, 32)
-      @a.ldp_q_post(R_D0, R_D1, R_X9, 64)
+    @a.bind(batch) if !carry
+    if width >= 2
+      @a.ldp_q(R_D2, R_D3, R_X9, 32) if width == 4
+      @a.ldp_q_post(R_D0, R_D1, R_X9, width * 16)
     else
       @a.ldr_q_post(R_D0, R_X9, 16)
+    @a.bind(batch) if carry
     i = @fp_steps.size() - 1
     while i >= 0
       lane = 0
@@ -602,13 +625,21 @@ use ./a64
         lane += 1
       i -= 1
     first = @fp_steps[0][0] == :intrinsic ? R_D16 : R_D0
-    if width == 4
-      @a.stp_q(first + 2, first + 3, R_X12, 32)
-      @a.stp_q_post(first, first + 1, R_X12, 64)
+    if width >= 2
+      @a.stp_q(first + 2, first + 3, R_X12, 32) if width == 4
+      @a.stp_q_post(first, first + 1, R_X12, width * 16)
     else
       @a.str_q_post(first, R_X12, 16)
+    if carry && first != R_D0
+      # FMLA writes its addend register, unlike the other operations.
+      lane = 0
+      while lane < width
+        @a.orr_16b(lane, first + lane, first + lane)
+        lane += 1
     @a.subs_i(R_X11, R_X11, 1)
     @a.b_cond(CC_NE, batch)
+    # The scalar tail reads the last group we just stored.
+    @a.sub_i(R_X9, R_X12, width * 16) if carry
     @a.bind(tail)
     @a.and_xi(R_X11, R_X10, (1 << shift) - 1)
     @a.cbz_x(R_X11, done)

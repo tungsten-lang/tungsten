@@ -14,6 +14,7 @@ Flat under `core/` (no `core/sci/` namespace):
 | `statistics.w` + `statistics/` | mergeable weighted/multivariate estimation; diagnosed OLS/WLS inference |
 | `probability.w` | checked laws, multivariate probability, Monte Carlo inference, and stochastic processes |
 | `solve.w` / `optimization.w` / `interpolate.w` | ODE / deterministic small dense optimization / interpolation (`optim.w`: legacy v0 surface) |
+| [Optional tungsten-julia bit](../../bits/tungsten-julia/README.md) | JuMP and HiGHS for linear and mixed-integer models, SciML for adaptive ODEs and stochastic systems |
 | `calculus.w` | Taylor/differential AD, numerical gradients/Jacobians, Simpson and breakpoint GK15 quadrature |
 | `autodiff.w` | Dual JVP and Tape/TapeValue VJP; calculus facades |
 | `physics.w` | measurements/GLS, gas laws, Euler systems, Cartesian finite volume, diagnostics |

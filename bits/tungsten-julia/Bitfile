@@ -1,0 +1,8 @@
+tungsten "tungsten-0.0.1"
+
+name        "tungsten-julia"
+version     "0.1.0"
+summary     "JuMP optimization and SciML differential equations for Tungsten"
+description "Solve symbolic Tungsten models with JuMP and HiGHS, OrdinaryDiffEq and StochasticDiffEq in an optional Julia environment."
+license     "MIT OR Apache-2.0"
+authors     ["Tungsten Language Project"]

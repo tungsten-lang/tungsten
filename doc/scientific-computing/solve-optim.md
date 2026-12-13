@@ -16,6 +16,25 @@ traj = Solve.rk4(f, ~0.0, ~1.0, [~1.0], ~0.05)
 # also: Solve.euler, Solve.rk45, Solve.ivp(..., method: :rk4)
 ```
 
+## Optional Julia solvers
+
+The [tungsten-julia bit](../../bits/tungsten-julia/README.md) accepts
+Tungsten `Expression` trees for JuMP linear and mixed-integer models,
+SciML adaptive ODEs and seeded diagonal-noise SDEs. Its Julia project
+is separate from the core solvers. After the one-time setup, you can
+solve both kinds of problem in one Julia process.
+
+```w
+use tungsten-julia/julia
+
+x = Expression.variable(:x)
+lp = JuMP.new([x]).ge(x, 2).minimize(x)
+decay = SciML.ode([x], [-x], [1], [0, 1], ~0.1)
+best, trajectory = Julia.solve([lp, decay])
+<< best.value(x)          # 2
+<< trajectory.x.last[0]   # approximately 0.367879
+```
+
 ## `core/optimization`
 
 | Platform | Name |

@@ -11,8 +11,8 @@ import time
 from sc2026 import DEFAULT_DIR, competition_output, lane_of, model_satisfies
 
 # Keep literal order where it describes a matrix column or paired scope.
-# Gate discovery and timetable decoding also allow shuffled literals.
-CASES = {
+# Circuit, quasigroup and schedule decoding also allow shuffled literals.
+DEFAULT_CASES = {
     "1x1x13_1x3x6_pair_4_2_0_2_0_0": "verified common-net model",
     "1x1x14_1x2x9_pair_2_4_0_3_1_0": "verified common-net model",
     "1x1x14_1x2x9_pair_2_2_0_3_2_1": "verified common-net model",
@@ -20,6 +20,10 @@ CASES = {
     "st_540_25_12_12_9.af": "cover_walk",
     "01-integer-programming-20-30-40": "affine_circuit",
     "cabp-V-nos6.mtx.rnd-k274": "cyclic_proposal",
+    "cabp-X-can__715.mtx.rnd-k116": "cyclic_proposal",
+    "QuasiGroup-4-12_c18": "quasigroup",
+    "sgp_7-4-6.shuffled-as.sat05-2671": "social_golfer",
+    "size_5_5_5_i116_r12": "tensor_rank",
     "41-119494": "verified sparse-domain model",
     "51-136961": "verified sparse-domain model",
     "56-126575": "verified sparse-domain model",
@@ -27,6 +31,13 @@ CASES = {
     "schooltt-5-7-11-2-4-1.4-2.6-0.8-0.9-seed2": "guarded_schedule",
     "schooltt-5-7-12-2-4-1.4-2.6-0.2-0.9-seed2": "guarded_schedule",
     "schooltt-5-7-12-2-4-1.4-2.6-0.8-0.9-seed2": "guarded_schedule",
+}
+
+# By default stream just the tightest solved separation for this graph.
+CASES = {
+    **DEFAULT_CASES,
+    "cabp-X-can__715.mtx.rnd-k102": "cyclic_proposal",
+    "cabp-X-can__715.mtx.rnd-k108": "cyclic_proposal",
 }
 
 
@@ -58,7 +69,7 @@ def main():
     parser.add_argument("--solver", type=Path, default=Path(__file__).resolve().parents[1] / "bin/wassat")
     parser.add_argument("--seed", type=int, default=19)
     parser.add_argument("--timeout", type=float, default=10)
-    parser.add_argument("--cases", choices=CASES, nargs="+", default=list(CASES))
+    parser.add_argument("--cases", choices=CASES, nargs="+", default=list(DEFAULT_CASES))
     args = parser.parse_args()
     failures = []
     with tempfile.TemporaryDirectory() as scratch:
@@ -66,7 +77,8 @@ def main():
         for name in args.cases:
             original, = args.dir.glob(f"{name}--*.cnf")
             lane = CASES[name]
-            mapping = rename(original, path, args.seed, lane in ("affine_circuit", "guarded_schedule"))
+            shuffle = lane in ("affine_circuit", "guarded_schedule", "quasigroup", "social_golfer", "tensor_rank")
+            mapping = rename(original, path, args.seed, shuffle)
             start = time.perf_counter()
             try:
                 p = subprocess.run([args.solver, path, "--fast"], text=True,

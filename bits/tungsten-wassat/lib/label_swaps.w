@@ -1,7 +1,7 @@
 # Linear and circular antibandwidth share a swap kernel. The caller
 # supplies the penalty at each absolute distance and a compact adjacency list.
 use atomic_stop
-use backdoor
+use xorshift
 
 # Swapping two labels preserves the distance on the edge joining them.
 -> wassat_label_delta(u, x, except, heads, adj, perm, cost) (i64 i64 i64 i32[] i32[] i32[] i32[]) i64
@@ -25,7 +25,12 @@ use backdoor
     at[i] = at[j]
     at[j] = i
     i += 1
-  i = 0
+  wassat_label_refine(n,heads,adj,perm,cost,at,rng,steps,heat,stop,deadline,m)
+
+# Refine an existing order. at[label] gives its vertex and perm is rebuilt
+# here so the random and graph-derived starts use the same swap kernel.
+-> wassat_label_refine(n, heads, adj, perm, cost, at, rng, steps, heat, stop, deadline, m) (i64 i32[] i32[] i32[] i32[] i32[] i64[] i64 f64 i64[] i64 i64[]) i64
+  i = 0 ## i64
   while i < n
     perm[at[i]] = i
     i += 1

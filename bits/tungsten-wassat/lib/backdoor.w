@@ -1,12 +1,5 @@
 # Input-derived candidate generation and checked model completion.
-
--> wassat_xorshift32(rng) (i64[]) i64
-  x = rng[0] ## i64
-  x ^= (x << 13) & 4294967295
-  x ^= x >> 17
-  x ^= (x << 5) & 4294967295
-  rng[0] = x
-  x
+use xorshift
 
 # Every all-positive clause needs at least one true variable. Greedily
 # cover these rows with a sparse seed for the negative dive. A row owns

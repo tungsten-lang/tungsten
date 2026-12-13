@@ -135,9 +135,14 @@ use label_swaps
     u += 1
   steps = 3000000*(1+worker) ## i64
   heat = (width*10 < n ? ~0.15 : ~0.25) * width ## f64
+  colored = worker == 0 && width*10 >= n
   round = 0 ## i64
   while round < 3
-    score = wassat_label_swaps(n,heads,adj,perm,cost,at,rng,steps,heat,stop,deadline,m)
+    score = 0 ## i64
+    if colored && round < 2 && wassat_cycle_color_order(n,heads,adj,at,rng,stop,deadline)
+      score = wassat_label_refine(n,heads,adj,perm,cost,at,rng,steps / 2,~4.0,stop,deadline,m)
+    else
+      score = wassat_label_swaps(n,heads,adj,perm,cost,at,rng,steps,heat,stop,deadline,m)
     return false if score < 0
     return true if score == 0
     if score <= n / 4 && clock_ms() < deadline

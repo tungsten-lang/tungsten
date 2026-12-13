@@ -47,6 +47,15 @@
         return partition
   sorted = wassat_sorting_merge_model(formula, max_width)
   return sorted if sorted != nil
+  if max_width == 4 && env("WASSAT_TENSOR_RANK") != "0"
+    tensor = wassat_tensor_model(formula,clock_ms()+100)
+    return tensor if tensor != nil
+  if max_width >= 7 && max_width <= 16 && env("WASSAT_QUASIGROUP") != "0"
+    quasi = wassat_quasi_model(formula,clock_ms()+100)
+    return quasi if quasi != nil
+  if max_width >= 9 && max_width <= 48 && env("WASSAT_SOCIAL_GOLFER") != "0"
+    golf = wassat_golf_model(formula,max_width,clock_ms()+200)
+    return golf if golf != nil
   wassat_affine_circuit_early(formula, max_width, clock_ms() + 1000)
 
 # out: 0 max clause length, 1 units, 2 binaries, 3 ternaries,

@@ -70,4 +70,31 @@ describe "Bipartite circular ordering" ->
     expect(cycle_order_graph(6, [0,1], 1, i64[24], stats, i64[4], clock_ms() - 1)).to eq(0)
     expect(stats[7]).to eq(2)
 
+describe "Color arcs on non-bipartite graphs" ->
+  it "visits a triangle, a disjoint edge and an isolate exactly once" ->
+    heads = i32[7]
+    adj = i32[8]
+    i = 0
+    [0,2,4,6,7,8,8].each -> (v)
+      heads[i] = v
+      i += 1
+    i = 0
+    [1,2,0,2,0,1,4,3].each -> (v)
+      adj[i] = v
+      i += 1
+    at = i32[6]
+    rng = i64[1]
+    rng[0] = 1
+    stop = i64[2]
+    expect(wassat_cycle_color_order(6,heads,adj,at,rng,stop,0)).to eq(true)
+    seen = 0
+    i = 0
+    while i < 6
+      seen |= 1<<at[i]
+      i += 1
+    expect(seen).to eq(63)
+    expect(wassat_cycle_color_order(6,heads,adj,at,rng,stop,clock_ms()-1)).to eq(false)
+    wassat_stop_cancel(stop)
+    expect(wassat_cycle_color_order(6,heads,adj,at,rng,stop,0)).to eq(false)
+
 spec_summary

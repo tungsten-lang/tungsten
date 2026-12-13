@@ -59,6 +59,9 @@ use windmill
 use partition_circuit
 use affine_circuit
 use pair_affine
+use tensor_rank
+use quasigroup
+use social_golfer
 use specialists
 use mdp
 use automata_sync
@@ -812,6 +815,12 @@ use cover_split
         wassat_status(quiet, "c guarded_schedule lessons=[meta[0]] options=[meta[1]] attempts=[meta[2]] steps=[meta[3]] repacks=[meta[4]]")
       elsif early["lane"] == "cyclic_proposal"
         wassat_status(quiet, "c cyclic_proposal vertices=[meta[1]] edges=[meta[2]] width=[meta[3]] steps=[meta[7]]")
+      elsif early["lane"] == "tensor_rank"
+        wassat_status(quiet, "c tensor_rank shape=[meta[3]]x[meta[4]]x[meta[5]] terms=[meta[6]] budget=[meta[0]] bases=[meta[7]]")
+      elsif early["lane"] == "quasigroup"
+        wassat_status(quiet, "c quasigroup order=[meta[0]] period=[meta[1]] nodes=[meta[2]]")
+      elsif early["lane"] == "social_golfer"
+        wassat_status(quiet, "c social_golfer players=[meta[0]] size=[meta[1]] weeks=[meta[2]] nodes=[meta[4]]")
       elsif early["lane"] == "pair_affine"
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Boolean pair-function affine model)")
         wassat_status(quiet, "c pair_affine blocks=[meta[1]] columns=[meta[2]] pairs=[meta[3]] rank=[meta[4]]")

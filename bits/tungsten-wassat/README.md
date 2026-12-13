@@ -568,8 +568,9 @@ results. The [SAT search sweep](docs/sc2026-search.md),
 [finite-domain reductions](docs/sc2026-reductions.md) and
 [timetable results](docs/sc2026-schedules.md) compare later
 releases on all 400 inputs. The
-[common-net and cover results](docs/sc2026-regrowth.md) compare search
-on the 84 former lookup targets.
+[common-net and cover results](docs/sc2026-regrowth.md) and
+[circular labeling, tensor and design results](docs/sc2026-designs.md)
+compare search on the 84 former lookup targets.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many
@@ -635,8 +636,19 @@ Disable them with `WASSAT_COVER_WALK=0` or `WASSAT_PAIRED_WALK=0`.
 The circular labeling search reads both ordinary and compact DIMACS arrays.
 It reconstructs the distance graph from implications and exclusions, tries
 a bipartite ordering, then anneals permutations with the same swap kernel
-used for linear labels. All of these searches only propose SAT models.
-A failed proposal leaves the formula undecided.
+used for linear labels. For large separation requirements, one worker
+also colors the graph by saturation degree and places each color on a
+consecutive arc before refining the order.
+
+Three more searches reconstruct variables from the clauses. Binary tensor
+decomposition shares rank-one corrections across matrix slices. Quasigroup
+search fills the multiplication table in orbits under a cyclic permutation.
+Social golfer search rotates a single partition and relabels players to
+match two fixed rounds. Each search propagates the proposed choices and
+solves any remaining binary clauses. Only a model that passes full replay
+can answer SAT. A miss leaves the formula undecided. Disable individual
+searches with `WASSAT_TENSOR_RANK=0`, `WASSAT_QUASIGROUP=0` or
+`WASSAT_SOCIAL_GOLFER=0`.
 
 To fetch and verify the full SC2026 main track, run these commands from
 the repository root. The download is about 2.2 GB compressed. Keep the
@@ -675,13 +687,14 @@ verified published verdict. An unresolved UNSAT claim incurs the same
 penalty as a timeout, twice the time limit.
 The [original SC2026 comparison](docs/sc2026-seeds-2026-12-12.md)
 measures the contribution of the stored assignments and describes the
-first six removals. To check fresh grids, shuffle ten solved formulas,
-and renumber former lookup cases from four other families,
+first six removals. To check generated formulas, shuffle solved grids
+and renumber representative former lookup cases,
 run the following from the repository root with a release build.
 
 ```sh
 python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --generated
 python3 bits/tungsten-wassat/benchmarks/grouped_cover_test.py --seeds 17 31 101 --timeout 5
+python3 bits/tungsten-wassat/benchmarks/model_proposal_test.py
 python3 bits/tungsten-wassat/benchmarks/assignment_regression_test.py
 ```
 

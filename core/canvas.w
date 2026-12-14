@@ -546,7 +546,7 @@
       if r.size > 1 && r[1] != nil
         o = opts.merge(r[1])
       text_style(o)
-      wd = ccall("w_cg_text_measure", @handle, r[0].to_s)[0]
+      wd = ccall("w_cg_text_width", @handle, r[0].to_s)
       dx = o[:dx]
       dx = ~0.0 if dx == nil
       merged.push(o)
@@ -591,10 +591,16 @@
     m = ccall("w_cg_text_measure", @handle, s.to_s)
     {width: m[0], ascent: m[1], descent: m[2], leading: m[3], left: m[4], top: m[5], right: m[6], bottom: m[7]}
 
+  # [ascent, descent, leading] for the shaped line, including fallback
+  # runs. Line layout has no need to rasterize glyphs for their ink box.
+  -> text_metrics(s, opts = {})
+    text_style(opts)
+    ccall("w_cg_text_metrics", @handle, s.to_s)
+
   # The advance width of s, in user units.
   -> text_width(s, opts = {})
     text_style(opts)
-    ccall("w_cg_text_measure", @handle, s.to_s)[0]
+    ccall("w_cg_text_width", @handle, s.to_s)
 
   # Batch-draw `count` positioned Unicode codepoints (`cps` as i64[]/i32[]/Array,
   # `xy` as [x0, y0, x1, y1, ...] f64[]/Array) via CTFontDrawGlyphs with cached

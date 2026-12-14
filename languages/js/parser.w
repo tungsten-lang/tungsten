@@ -310,6 +310,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @tt == T_NAME || (@tt >= T_BREAK && @tt <= T_KW_LAST)
 
   -> check_ident(name, s, is_binding, force_strict = false)
+    # No keyword or strict-mode restricted identifier is a single byte.
+    return nil if name.size == 1
     fail("Unexpected token '" + name + "'", s) if JS_KEYWORDS.has_key?(name)
     st = force_strict || strict?()
     fail("Cannot use 'let' as a variable name in strict mode.", s) if st && name == "let" && is_binding && STRICT_RESERVED.has_key?(name)

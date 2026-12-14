@@ -716,27 +716,44 @@ fn __qm_metal() () i64
 fn __qm_sym(fw, name_wv) (i64, i64) i64
   fw != 0 ? dlsym(fw, __qm_cstr(name_wv)) : 0
 
+# Fixed slots for the hot text path, above the media state (ends at 14000).
+# The framework handles stay loaded. Cache only successful resolutions,
+# never the values stored at exported data addresses. Each slot belongs
+# to one (framework, symbol) pair. Concurrent first lookups are equivalent.
+fn __qm_text_sym(fw, name_wv, offset) (i64, i64, i64) i64
+  p = __qm_state() + 14000 + offset
+  fp = __qm_atomic_load_i64(p)
+  if fp == 0 && fw != 0
+    fp = __qm_sym(fw, name_wv)
+    if fp != 0
+      __qm_atomic_store_i64(p, fp)
+  fp
+
+fn __qm_text_const(fw, name_wv, offset) (i64, i64, i64) i64
+  p = __qm_text_sym(fw, name_wv, offset)
+  p != 0 ? (raw_load_u64(p, 0) ## i64) : 0
+
 fn __qm_const_ptr(fw, name_wv) (i64, i64) i64
   p = __qm_sym(fw, name_wv)
   p != 0 ? (raw_load_u64(p, 0) ## i64) : 0
 
 fn __qm_cfrelease(ref) (i64) i64
   if ref != 0
-    fp = __qm_sym(__qm_cf(), wvalue_bits("CFRelease"))
+    fp = __qm_text_sym(__qm_cf(), wvalue_bits("CFRelease"), 0)
     if fp != 0
       ffi_call_1(fp, ref)
   0
 
 fn __qm_cfretain(ref) (i64) i64
   if ref != 0
-    fp = __qm_sym(__qm_cf(), wvalue_bits("CFRetain"))
+    fp = __qm_text_sym(__qm_cf(), wvalue_bits("CFRetain"), 8)
     if fp != 0
       return ffi_call_1(fp, ref)
   0
 
 fn __qm_cfstr_bytes(ptr, n) (i64, i64) i64
   cf = __qm_cf()
-  fp = __qm_sym(cf, wvalue_bits("CFStringCreateWithBytes"))
+  fp = __qm_text_sym(cf, wvalue_bits("CFStringCreateWithBytes"), 16)
   r = fp != 0 ? ffi_call_5(fp, 0, ptr, n, 0x08000100, 0) : 0
   if r == 0
     fp2 = __qm_sym(cf, wvalue_bits("CFStringCreateWithCString"))
@@ -3096,10 +3113,10 @@ fn __cg_make_ctline(c, text_wv) (i64, i64) i64
   cfs = __qm_cfstr_bytes(ptr, len)
   keys = stack_alloc(24)
   vals = stack_alloc(24)
-  raw_store_u64(keys, 0, __qm_const_ptr(ct, wvalue_bits("kCTFontAttributeName")) ## u64)
+  raw_store_u64(keys, 0, __qm_text_const(ct, wvalue_bits("kCTFontAttributeName"), 88) ## u64)
   raw_store_u64(vals, 0, raw_load_u64(c, 168))
-  raw_store_u64(keys, 8, __qm_const_ptr(ct, wvalue_bits("kCTForegroundColorFromContextAttributeName")) ## u64)
-  raw_store_u64(vals, 8, __qm_const_ptr(cf, wvalue_bits("kCFBooleanTrue")) ## u64)
+  raw_store_u64(keys, 8, __qm_text_const(ct, wvalue_bits("kCTForegroundColorFromContextAttributeName"), 96) ## u64)
+  raw_store_u64(vals, 8, __qm_text_const(cf, wvalue_bits("kCFBooleanTrue"), 104) ## u64)
   nk = 2
   kern_num = 0 ## i64
   sp = raw_load_f64(c, 184)
@@ -3110,9 +3127,9 @@ fn __cg_make_ctline(c, text_wv) (i64, i64) i64
     raw_store_u64(keys, 16, __qm_const_ptr(ct, wvalue_bits("kCTKernAttributeName")) ## u64)
     raw_store_u64(vals, 16, kern_num ## u64)
     nk = 3
-  attrs = ffi_call_6(__qm_sym(cf, wvalue_bits("CFDictionaryCreate")), 0, keys, vals, nk, __qm_sym(cf, wvalue_bits("kCFTypeDictionaryKeyCallBacks")), __qm_sym(cf, wvalue_bits("kCFTypeDictionaryValueCallBacks")))
-  astr = ffi_call_3(__qm_sym(cf, wvalue_bits("CFAttributedStringCreate")), 0, cfs, attrs)
-  line = ffi_call_1(__qm_sym(ct, wvalue_bits("CTLineCreateWithAttributedString")), astr)
+  attrs = ffi_call_6(__qm_text_sym(cf, wvalue_bits("CFDictionaryCreate"), 24), 0, keys, vals, nk, __qm_text_sym(cf, wvalue_bits("kCFTypeDictionaryKeyCallBacks"), 32), __qm_text_sym(cf, wvalue_bits("kCFTypeDictionaryValueCallBacks"), 40))
+  astr = ffi_call_3(__qm_text_sym(cf, wvalue_bits("CFAttributedStringCreate"), 48), 0, cfs, attrs)
+  line = ffi_call_1(__qm_text_sym(ct, wvalue_bits("CTLineCreateWithAttributedString"), 56), astr)
   __qm_cfrelease(astr)
   __qm_cfrelease(attrs)
   __qm_cfrelease(kern_num)
@@ -3127,7 +3144,7 @@ fn __cg_text_pos(line, x, y, anchorv, basev, out_xy) (i64, f64, f64, i64, i64, i
   raw_store_f64(asc_b, 0, ~0.0)
   raw_store_f64(desc_b, 0, ~0.0)
   raw_store_f64(lead_b, 0, ~0.0)
-  adv = __qm_ct_typo(__qm_sym(ct, wvalue_bits("CTLineGetTypographicBounds")), line, asc_b, desc_b, lead_b)
+  adv = __qm_ct_typo(__qm_text_sym(ct, wvalue_bits("CTLineGetTypographicBounds"), 64), line, asc_b, desc_b, lead_b)
   asc = raw_load_f64(asc_b, 0)
   desc = raw_load_f64(desc_b, 0)
   px = x
@@ -3150,8 +3167,26 @@ fn __cg_text_pos(line, x, y, anchorv, basev, out_xy) (i64, f64, f64, i64, i64, i
   raw_store_f64(out_xy, 8, py)
   0
 
+# Keep shaping identical to measure_text. A width-only query needs
+# neither glyph image bounds nor the array of eight boxed metrics.
+fn w_cg_text_width(hv, strv) (i64, i64) i64
+  Tungsten.export!("w_cg_text_width")
+  c = __cg_canvas_get(hv, wvalue_bits("text_width"))
+  line = __cg_make_ctline(c, strv)
+  ct = __qm_ct()
+  adv = __qm_ct_typo(__qm_text_sym(ct, wvalue_bits("CTLineGetTypographicBounds"), 64), line, 0, 0, 0)
+  __qm_cfrelease(line)
+  w_float(adv)
+
 fn w_cg_text_measure(hv, strv) (i64, i64) i64
   Tungsten.export!("w_cg_text_measure")
+  __cg_text_metrics(hv, strv, 1)
+
+fn w_cg_text_metrics(hv, strv) (i64, i64) i64
+  Tungsten.export!("w_cg_text_metrics")
+  __cg_text_metrics(hv, strv, 0)
+
+fn __cg_text_metrics(hv, strv, ink) (i64, i64, i64) i64
   c = __cg_canvas_get(hv, wvalue_bits("measure_text"))
   line = __cg_make_ctline(c, strv)
   ct = __qm_ct()
@@ -3161,12 +3196,18 @@ fn w_cg_text_measure(hv, strv) (i64, i64) i64
   raw_store_f64(asc_b, 0, ~0.0)
   raw_store_f64(desc_b, 0, ~0.0)
   raw_store_f64(lead_b, 0, ~0.0)
-  adv = __qm_ct_typo(__qm_sym(ct, wvalue_bits("CTLineGetTypographicBounds")), line, asc_b, desc_b, lead_b)
+  adv = __qm_ct_typo(__qm_text_sym(ct, wvalue_bits("CTLineGetTypographicBounds"), 64), line, asc_b, desc_b, lead_b)
   asc = raw_load_f64(asc_b, 0)
   desc = raw_load_f64(desc_b, 0)
   lead = raw_load_f64(lead_b, 0)
+  if ink == 0
+    __qm_cfrelease(line)
+    metrics = w_array_new_empty()
+    metrics = w_array_push(metrics, w_float(asc))
+    metrics = w_array_push(metrics, w_float(desc))
+    return w_array_push(metrics, w_float(lead))
   ib = stack_alloc(32)
-  __qm_ll_ct_img_bounds(__qm_sym(ct, wvalue_bits("CTLineGetImageBounds")), line, 0, ib)
+  __qm_ll_ct_img_bounds(__qm_text_sym(ct, wvalue_bits("CTLineGetImageBounds"), 72), line, 0, ib)
   __qm_cfrelease(line)
   ix = raw_load_f64(ib, 0)
   iy = raw_load_f64(ib, 8)
@@ -3227,7 +3268,7 @@ fn w_cg_text(hv, xv, yv, strv, anchorv, basev, fillv, fopv, strokev, sopv, opv) 
   __qm_cg_mat_pass(__qm_sym(cg, wvalue_bits("CGContextSetTextMatrix")), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
   fp_mode = __qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"))
   fp_pos = __qm_sym(cg, wvalue_bits("CGContextSetTextPosition"))
-  fp_draw = __qm_sym(ct, wvalue_bits("CTLineDraw"))
+  fp_draw = __qm_text_sym(ct, wvalue_bits("CTLineDraw"), 80)
   # Paint-order: stroke under fill!
   if has_s != 0
     __cg_set_stroke(c, sc)
@@ -3256,7 +3297,7 @@ fn w_cg_text_clip(hv, xv, yv, strv, anchorv, basev) (i64, i64, i64, i64, i64, i6
   __qm_cg_mat_pass(__qm_sym(cg, wvalue_bits("CGContextSetTextMatrix")), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
   ffi_call_2(__qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode")), ctx, 7) # kCGTextClip = 7
   __qm_cg_2d(__qm_sym(cg, wvalue_bits("CGContextSetTextPosition")), ctx, raw_load_f64(xy, 0), raw_load_f64(xy, 8))
-  ffi_call_2(__qm_sym(ct, wvalue_bits("CTLineDraw")), line, ctx)
+  ffi_call_2(__qm_text_sym(ct, wvalue_bits("CTLineDraw"), 80), line, ctx)
   ffi_call_2(__qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode")), ctx, 0)
   __qm_cfrelease(line)
   0

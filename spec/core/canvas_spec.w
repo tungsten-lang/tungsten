@@ -391,6 +391,14 @@ w3 = tx.text_width("abc", size: 40)
 check("measured width grows with the string", w3 > w2 && w2 > 0)
 check("spacing widens the advance", tx.text_width("abc", size: 40, spacing: 5) > w3 + 10)
 check("bold is wider than regular", tx.text_width("Hamburg", size: 40, weight: "bold", family: "Helvetica Neue") > tx.text_width("Hamburg", size: 40, family: "Helvetica Neue"))
+# The fast width path must agree with the fully shaped line, even when
+# its advance differs from the ink bounds or it spans fallback fonts.
+["", " ", "AV fi", "é", "مرحبا", "日本語", "👩‍💻", "A中 B"].each ->(text)
+  opts = {size: ~19.5, spacing: ~1.25, weight: 700, style: "italic", family: "Helvetica Neue"}
+  full = tx.measure_text(text, opts)
+  check("shaped advance: " + text, tx.text_width(text, opts) == full[:width])
+  metrics = tx.text_metrics(text, opts)
+  check("shaped metrics: " + text, metrics[0] == full[:ascent] && metrics[1] == full[:descent] && metrics[2] == full[:leading])
 m = tx.measure_text("Hamburg", size: 40, family: "Helvetica Neue")
 check("metrics: ascent/descent", m[:ascent] > 25 && m[:descent] > 5 && m[:top] < -20 && m[:bottom] > 5)
 tx.text(20, 60, "Hamburg", size: 40, family: "Helvetica Neue", fill: "#fff")

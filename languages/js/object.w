@@ -131,13 +131,13 @@ JS_IC_SCRATCH = 0
   -> index
     if @index == nil
       h = {}
-      if @parent != nil && @parent.count > 0
-        pk = @parent.index_keys()
-        i = 0
-        while i < pk.size
-          h[pk[i][0]] = pk[i][1]
-          i += 1
-      h[@key] = self if @key != nil
+      # Index lookup needs the defining shape, never enumeration order.
+      # Walk newest first so a later definition wins without materializing
+      # an array of pairs and reversing it for each shape in the chain.
+      s = self
+      while s != nil && s.count > 0
+        h[s.key] = s if !h.has_key?(s.key)
+        s = s.parent
       @index = h
     @index
 

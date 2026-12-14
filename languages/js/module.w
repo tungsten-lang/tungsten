@@ -14,6 +14,9 @@ JS_MODULE_LOADER_HOOK = [nil]
 # when its response arrives. Other realms keep the ordinary job queue.
 + Realm
   rw :dynamic_import_hook
+  # Optional fetch hints for hosts with asynchronous I/O. The ordinary
+  # graph walk still resolves, links and reports errors in source order.
+  rw :preload_imports_hook
 
 # Active script or module URL for resolving relative dynamic imports / ShadowRealm.importValue.
 JS_CURRENT_URL = [""]
@@ -472,6 +475,9 @@ JS_MOD_NS_SHAPE = [nil]
 -> js_mod_load_graph(mod, visited)
   return nil if visited.has_key?(mod)
   visited[mod] = true
+  if mod.requested.size > 1 && mod.loaded_mods.size == 0
+    hint = mod.realm.preload_imports_hook
+    hint.call(mod.url, mod.requested) if hint != nil
   i = 0
   while i < mod.requested.size
     req = mod.requested[i]

@@ -6,11 +6,15 @@ added 23 and [longer searches](sc2026-exchanges.md) added nine. The
 models are computed from the input. These experiments used public
 benchmark instances during development.
 
-Across the full track, **366 of 400** inputs have a replayed model, a
+Across the full track, **381 of 400** inputs have a replayed model, a
 published UNSAT match or an independent UNSAT check. Wassat still has
-34 open cases. The [coverage table](sc2026-coverage.csv) includes all 400
+19 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
+derived from external PSPLIB descriptions and verified against each CNF.
+The [coverage table](sc2026-coverage.csv) includes all 400
 GBD identifiers, the published verdict where available and the individual
 run times. Filter `checked_status` for `open` to get the remaining inputs.
+The [follow-up report](sc2026-frontier.md) covers the 34 inputs that
+were open at 366 and explains how to repeat the new searches.
 
 ## Two seconds per input
 
@@ -27,8 +31,19 @@ the independent model and proof checks.
 | Circular bounds (`qtr3`) | 182 | 121 | 303 | 18 | 79 | 1.2321 | 75 |
 | Tensor rank (`rank2`) | 131 | 87 | 218 | 13 | 169 | 2.0982 | 47 |
 | Even covers (`even4`) | 183 | 122 | 305 | 25 | 70 | 1.2149 | 74 |
+| [Follow-up (`mask1`)](sc2026-frontier-main.csv) | 181 | 121 | 302 | 26 | 72 | 1.2062 | 75 |
 
-The last full run scored **305**, up 33 from the starting release.
+The `mask1` run scored **302**. All 26 unscored UNSAT answers have
+independent checks, giving **328 checked decisions**. Compared with
+`even4`, it gained the 25-vertex Ramsey instance, `ex095_8`,
+`ntil-90d-46` and openstacks. It missed six other inputs, including
+two clique checks that took under 70 ms in `even4`. There were no
+incorrect models or disagreements with published verdicts. The
+[repeat trials](sc2026-frontier.md#full-sweep-and-shorter-retries) recovered all six
+with the same binary and limit. They also solved the formula chain and
+interval packing, bringing the two-second total across runs to 336.
+
+The `even4` run scored **305**, up 33 from the starting release.
 Its 25 unscored UNSAT answers all passed independent checks, giving
 **330 checked decisions** in that run. Compared with `qtr3`, it gained
 `13.normalised`, `shuffling-1` and the 7 by 9 square grid, plus seven
@@ -40,13 +55,15 @@ The `rank2` sweep overlapped severe system load, with timeouts even on
 short inputs from earlier runs. Several searches and independent checks
 shared the machine during `even4`. Timing and which worker wins can vary.
 
-The regular Ramsey check was added after `even4`. A separate run of the
-latest build (`reg2-retired2`) solved 75 of 84 at two seconds.
+The regular Ramsey check was added after `even4`. A separate run
+(`reg2-retired2`) solved 75 of 84 at two seconds.
 No later result replaces a row from a complete run. Labels such as
 `reg2` and `even4` identify local release builds.
 
 The coverage table's `status_2s`, `solve_2s` and `lane_2s` refer to
-`even4`. Columns prefixed with `qtr3_` or `rank2_` give the corresponding
+`even4`. The [latest full run](sc2026-frontier-main.csv) uses the
+same `instanceid` keys and preserves the harness scores. Columns in
+the coverage table prefixed with `qtr3_` or `rank2_` give the corresponding
 measurements for those builds. An empty lane indicates a timeout or a solver
 response without a lane identifier. The harness scores SAT only after
 model replay and UNSAT only against a published UNSAT verdict. An
@@ -71,21 +88,23 @@ corrected decoder and all seven results of that retry.
 
 | Limit | Additional replayed SAT | Additional published UNSAT matches | Additional offline UNSAT checks | Cumulative |
 | ---: | ---: | ---: | ---: | ---: |
-| 2 s | 184 | 123 | 25 | 332 |
-| 10 s | 5 | 8 | 0 | 345 |
-| 60 s | 2 | 1 | 0 | 348 |
-| 120 s | 0 | 1 | 0 | 349 |
-| 180 s | 1 | 2 | 0 | 352 |
-| 240 s | 0 | 4 | 0 | 356 |
-| 300 s | 0 | 1 | 0 | 357 |
-| 600 s | 8 | 0 | 0 | 365 |
-| 1,800 s | 1 | 0 | 0 | 366 |
+| 2 s | 184 | 126 | 26 | 336 |
+| 10 s | 5 | 14 | 0 | 355 |
+| 30 s | 0 | 1 | 0 | 356 |
+| 60 s | 2 | 1 | 0 | 359 |
+| 120 s | 0 | 1 | 0 | 360 |
+| 180 s | 1 | 2 | 0 | 363 |
+| 240 s | 0 | 4 | 1 | 368 |
+| 300 s | 0 | 1 | 0 | 369 |
+| 600 s | 8 | 0 | 1 | 378 |
+| 900 s | 0 | 2 | 0 | 380 |
+| 1,800 s | 1 | 0 | 0 | 381 |
 
 All 191 published SAT instances have replayed models. Of the 163 published
-UNSAT instances, 140 have matching results. Of the 46 inputs without
-a published verdict, ten have replayed models and 25 have independent
-UNSAT checks. The remaining 34 comprise 23 published UNSAT and
-11 without a published verdict. Published matches alone do not establish
+UNSAT instances, 152 have matching results. Of the 46 inputs without
+a published verdict, ten have replayed models and 28 have independent
+UNSAT checks. The remaining 19 comprise 11 published UNSAT and
+eight without a published verdict. Published matches alone do not establish
 independent proof replay.
 
 The single-worker `sqrt-mitern168` trial finished in 51.73 seconds
@@ -103,15 +122,16 @@ verdict in 296.17 seconds under a 300-second limit. The `T90`
 and `T92` trials timed out at 300 seconds each. The Green–Tao trial
 timed out at 240 seconds.
 
-Of the 70 timeouts in the last complete run, two have a result in a
-different two-second run. They are `ntil-90d-46` and the 25-vertex
-Ramsey instance. Another 34 have results at higher limits. The
+Of the 70 timeouts in `even4`, six have a result in a different
+two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance
+and the four short [follow-up results](sc2026-frontier.md).
+Another 45 have results at higher limits. The
 slowest of the additional SAT results was the size-47 grid at
 523.03 seconds.
 
 ## Regression checks
 
-The final build passed two sets of 150 [differential cases](../benchmarks/differential.py),
+The `reg2` build passed two sets of 150 [differential cases](../benchmarks/differential.py),
 including model and proof checks. Five seeds produced 460
 [proposal tests](../benchmarks/model_proposal_test.py). The
 [signed-product test](../benchmarks/signed_product_test.py) compared
@@ -154,7 +174,10 @@ tests replayed the models on both the transformed CNFs and their originals.
   grid result under variable renaming. Six damaged Ramsey inputs failed
   the structural check.
 
-## Independent checks for the 25 unscored answers
+## Independent checks for the 25 unscored answers in `even4`
+
+The checks for additional inputs without published verdicts are in
+the [follow-up report](sc2026-frontier.md#independent-checks).
 
 The [earlier report](sc2026-crossings.md#reproduction) gives checks for
 14 cases, including four Wrat replays and an exhaustive circuit check.

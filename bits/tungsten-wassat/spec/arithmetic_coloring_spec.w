@@ -151,6 +151,145 @@ describe "Wassat arithmetic two-coloring" ->
     )
     expect(res["recognized"]).to eq(false)
 
+-> arith_mixed_ap(n, short, long, flip = false)
+  lines = []
+  [short, long].each -> (k)
+    arith_ap_scopes(n, k).each -> (scope)
+      row = []
+      scope.each -> (v)
+        row.push((k == short) == flip ? v : 0 - v)
+      lines.push(row.join(" ") + " 0")
+  wassat_parse_cnf_native("p cnf [n] [lines.size]\n" + lines.join("\n") + "\n")
+
+describe "Hitting sets with forbidden monochromatic scopes" ->
+  it "decides neighboring asymmetric instances in both polarities" ->
+    [false, true].each -> (flip)
+      f = arith_mixed_ap(17, 3, 4, flip)
+      a = wassat_arith_coloring_solve(f)
+      expect(a["cover_work"][5]).to eq(3)
+      expect(a["status"]).to eq(1)
+      expect(wassat_model_satisfies?(f, a["model"])).to eq(true)
+      b = wassat_arith_coloring_solve(arith_mixed_ap(18, 3, 4, flip))
+      expect(b["status"]).to eq(-1)
+      expect(b["cover_work"][3]).to eq(0)
+
+  it "handles four-element prohibitions" ->
+    f = arith_mixed_ap(13, 4, 5)
+    r = wassat_arith_coloring_solve(f)
+    expect(r["cover_work"][5]).to eq(4)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, r["model"])).to eq(true)
+
+  it "drops satisfied prohibitions and rejoins independent models" ->
+    f = wassat_parse_cnf_native("p cnf 12 5\n1 2 3 4 0\n-1 -2 -3 0\n-3 -6 -9 0\n-10 -11 -12 0\n9 10 11 12 0\n")
+    r = wassat_arith_coloring_solve(f)
+    expect(r["cover_work"][8]).to eq(2)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, r["model"])).to eq(true)
+
+  it "keeps the only disjoint target across a word boundary" ->
+    # A forbidden triple joins the two sides into one component. Any
+    # hitting set needs a point on both sides, even in a partial word.
+    [62, 63, 126].each -> (copies)
+      lines = ["-3 -4 -5 0"]
+      i = 0
+      while i < copies
+        lines.push("1 2 3 4 0")
+        i += 1
+      lines.push("5 6 7 8 0")
+      f = wassat_parse_cnf_native("p cnf 8 [lines.size]\n" + lines.join("\n") + "\n")
+      r = wassat_arith_coloring_solve(f)
+      expect(r["cover_work"][4]).to eq(copies + 1)
+      expect(r["status"]).to eq(1)
+      expect(wassat_model_satisfies?(f, r["model"])).to eq(true)
+
+  it "rejects the combined problem if a later component is impossible" ->
+    lines = ["1 2 3 4 0", "-1 -2 -3 0"]
+    [3, 4].each -> (k)
+      arith_ap_scopes(18, k).each -> (scope)
+        row = []
+        scope.each -> (v)
+          row.push(k == 3 ? 0 - v - 4 : v + 4)
+        lines.push(row.join(" ") + " 0")
+    f = wassat_parse_cnf_native("p cnf 22 [lines.size]\n" + lines.join("\n") + "\n")
+    r = wassat_arith_coloring_solve(f)
+    expect(r["cover_work"][8]).to eq(2)
+    expect(r["status"]).to eq(-1)
+
+  it "honors a partial search without calling it a refutation" ->
+    r = wassat_arith_coloring_solve(arith_mixed_ap(18, 3, 4), 1)
+    expect(r["status"]).to eq(0)
+    expect(r["nodes"]).to eq(1)
+    expect(r["work"][3]).to eq(1)
+
+  it "checks progressions indexed from the first odd prime" ->
+    # 3, 5, 7 and 3, 7, 11 and 5, 11, 17.
+    f = wassat_parse_cnf_native("p cnf 6 3\n1 2 3 0\n1 3 4 0\n2 4 6 0\n")
+    r = wassat_arith_coloring_solve(f)
+    expect(r["family"]).to eq("green-tao")
+    expect(r["status"]).to eq(1)
+
+# Four disjoint targets. Forbid every way to choose one red point per
+# target. Each point belongs to 125 quadruples, spanning two batches.
+-> arith_product_cover(missing)
+  offs = i64[630]
+  elems = i64[2520]
+  forbid = i8[629]
+  i = 0
+  while i < 20
+    offs[i / 5] = i if i % 5 == 0
+    elems[i] = i
+    i += 1
+  count = missing ? 624 : 625
+  code = 0
+  while code < count
+    offs[4 + code] = i
+    forbid[4 + code] = 1
+    rest = code
+    group = 0
+    while group < 4
+      elems[i] = group * 5 + rest % 5
+      rest /= 5
+      i += 1
+      group += 1
+    code += 1
+  offs[4 + count] = i
+  work = i64[18]
+  work[2] = 10000
+  work[16] = 1
+  model = i8[20]
+  status = wassat_mcover_run(model, offs, elems, forbid, 20, 4 + count, work)
+  if missing
+    i = 0
+    while i < 20
+      expect(model[i]).to eq(i % 5 == 4 ? 1 : 0)
+      i += 1
+  status
+
+describe "Batched hitting set propagation" ->
+  it "uses the second quadruple batch and restores choices for later siblings" ->
+    expect(arith_product_cover(false)).to eq(-1)
+    expect(arith_product_cover(true)).to eq(1)
+
+  it "propagates a carry through all five planes only on uncovered targets" ->
+    # Two targets of width 16. Choosing vertex zero covers the first.
+    # Exclude 15 other vertices shared by both, then the final choice.
+    live = i64[12]
+    live[0] = 3
+    live[5] = 3
+    hits = i64[17]
+    hits[0] = 1
+    trail = i64[34]
+    i = 1
+    while i < 17
+      hits[i] = i == 16 ? 2 : 3
+      trail[16 + i] = i
+      i += 1
+    expect(wassat_mcover_pick(hits, live, trail, 17, 32, 1, 1)).to eq(4)
+    expect(wassat_mcover_pick(hits, live, trail, 17, 33, 1, 1)).to eq(-2)
+    hits[0] = 3
+    expect(wassat_mcover_pick(hits, live, trail, 17, 33, 1, 1)).to eq(-1)
+
 describe "Wassat arithmetic color symmetry" ->
   it "requires matching scopes even when color and width counts match" ->
     scopes = arith_ap_scopes(9, 3)

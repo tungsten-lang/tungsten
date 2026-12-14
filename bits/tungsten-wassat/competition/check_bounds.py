@@ -7,7 +7,7 @@ the contradiction. Failure to find a bound leaves the input undecided.
 """
 
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from itertools import combinations, product
 from math import comb, gcd, isqrt
 from pathlib import Path
@@ -653,7 +653,85 @@ def check_tensor(nvars, clauses):
     return f"{len(a)} by {len(b)} by {len(c)} tensor, matrix rank {len(basis)} exceeds {terms} terms"
 
 
+def check_transitions(nvars, clauses):
+    """Trace necessary events over the actual layers and prove their capacity."""
+    units = {row[0] for row in clauses if len(row) == 1}
+    state = 0
+    while state + 1 in units or -state - 1 in units:
+        state += 1
+    require(1 < state < nvars, "missing initial state")
+    # The most frequent displacement between a negative head and an
+    # earlier positive fact proposes the step size. No repeated layout
+    # is assumed. Each fact and exclusion is checked at each time.
+    shifts = Counter(-row[0] - row[-1] for row in clauses
+                     if len(row) >= 4 and row[0] < -state and 0 < row[-1] <= state)
+    require(shifts, "missing transitions")
+    stride = shifts.most_common(1)[0][0]
+    require(stride > state and (nvars - state) % stride == 0, "incomplete horizon")
+    steps = (nvars - state) // stride
+    graph = defaultdict(list)
+    sources = defaultdict(dict)
+    for row in clauses:
+        if len(row) == 2:
+            a, b = row
+            graph[-a].append(b)
+            graph[-b].append(a)
+        elif len(row) >= 4 and row[0] < 0 and row[-1] > 0 and -row[0] == row[-1] + stride:
+            t, i = divmod(row[-1] - 1, stride)
+            i += 1
+            if i <= state and -i in units and all(t * stride + state < x <= (t + 1) * stride
+                                                 for x in row[1:-1]):
+                sources[i][t] = set(row[1:-1])
+    facts = {i for i, times in sources.items() if set(times) == set(range(steps))}
+    needed = {i for i in facts if i + steps * stride in units}
+    pending = list(needed)
+    for i in pending:
+        # A first achievement needs some producer. Each common
+        # precondition must have been achieved at an earlier time.
+        common = facts - needed
+        for t, actions in sources[i].items():
+            for a in actions:
+                common.intersection_update(x - t * stride for x in graph[a])
+        needed.update(common)
+        pending.extend(common)
+    require(len(needed) > steps, "insufficient demand")
+
+    for t in range(steps):
+        groups = [sources[i][t] for i in needed]
+        actions = sorted(set().union(*groups))
+        require(len(actions) == sum(map(len, groups)), "an action serves two facts")
+        # Propagate all singleton assumptions together as bitsets. A
+        # unit is true under every assumption. Restricting the graph
+        # to this step can only weaken the exclusions.
+        full = (1 << len(actions)) - 1
+        seen = defaultdict(int, {a: 1 << i for i, a in enumerate(actions)})
+        lo, hi = t * stride, (t + 1) * stride + state
+        for x in units:
+            if lo < abs(x) <= hi:
+                seen[x] = full
+        queue = deque(seen)
+        queued = set(queue)
+        while queue:
+            x = queue.popleft()
+            queued.remove(x)
+            for y in graph.get(x, ()):
+                if lo < abs(y) <= hi and seen[x] & ~seen[y]:
+                    seen[y] |= seen[x]
+                    if y not in queued:
+                        queue.append(y)
+                        queued.add(y)
+        failed = 0
+        for x, mask in seen.items():
+            if x > 0:
+                failed |= mask & seen.get(-x, 0)
+        for i, a in enumerate(actions):
+            bit = 1 << i
+            require(failed & bit or (seen[-a] | failed | bit) == full, f"missing exclusion at step {t}")
+    return f"{len(needed)} required events in {steps} exclusive steps"
+
+
 CHECKS = {"tensor": check_tensor, "square": check_square, "timetable": check_timetable,
+          "transitions": check_transitions,
           "cover": check_cover, "rectangle": check_rectangle, "parity": check_parity,
           "words": check_words, "plane": check_plane}
 

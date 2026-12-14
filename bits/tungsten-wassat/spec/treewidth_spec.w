@@ -3,7 +3,48 @@ use ../lib/wassat
 use ../lib/treewidth
 use treewidth_support
 
+-> treewidth_compact(f)
+  nc = f["flat_ncl"]
+  nl = f["flat_nlits"]
+  index = i32[nc + 1]
+  lits = i32[nl]
+  i = 0
+  while i < nc
+    index[i] = f["flat_offs"][i]
+    i += 1
+  index[nc] = nl
+  i = 0
+  while i < nl
+    lits[i] = f["flat_lits"][i]
+    i += 1
+  { "nvars": f["nvars"], "flat_lits_bits": 32, "offs_sentinel": true,
+    "flat_ncl": nc, "flat_nlits": nl, "flat_lits": lits,
+    "flat_offs": index, "flat_lens": i32[0] }
+
 describe "Clause-checked treewidth minor refutations" ->
+  it "checks every compact clause from consecutive offsets" ->
+    f = treewidth_compact(treewidth_clique(4, 2).flat)
+    work = i64[32]
+    expect(wassat_treewidth_refute(f, work, i64[2])).to eq(-1)
+    expect(work[2]).to eq(f["flat_ncl"])
+    expect(work[7]).to eq(2)
+    f["flat_offs"][f["flat_ncl"]] -= 1
+    expect(wassat_treewidth_refute(f, work, i64[2])).to eq(0)
+
+  it "declines compact graphs with a permitted order or damaged templates" ->
+    f = treewidth_compact(treewidth_clique(4, 3).flat)
+    expect(wassat_treewidth_refute(f, i64[32], i64[2])).to eq(0)
+    g = treewidth_clique(4, 2)
+    f = treewidth_compact(g.flat)
+    f["flat_lits"][f["flat_offs"][g.fill_start]] = 1
+    expect(wassat_treewidth_refute(f, i64[32], i64[2])).to eq(0)
+    f = treewidth_compact(g.flat)
+    f["flat_offs"][g.counter_start] = -1
+    expect(wassat_treewidth_refute(f, i64[32], i64[2])).to eq(0)
+    f = treewidth_compact(g.flat)
+    f["offs_sentinel"] = false
+    expect(wassat_treewidth_refute(f, i64[32], i64[2])).to eq(0)
+
   it "refutes a clique above the decoded bound" ->
     f = treewidth_clique(4, 2).flat; m = i64[32]
     expect(wassat_treewidth_refute(f, m, i64[2])).to eq(-1)
@@ -67,3 +108,5 @@ describe "Clause-checked treewidth minor refutations" ->
     expect(f["treewidth_done"]).to eq(false)
     m[16] = 0; wassat_treewidth_finish_scout(f, p)
     expect(f["treewidth_done"]).to eq(true)
+
+spec_summary

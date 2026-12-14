@@ -18,19 +18,28 @@ use atomic_stop
     m[0] = 3
   m[0] != 0
 
+# Large CNFs store signed 32-bit literals and a final offset in place
+# of the length array. Use one set of template checks on both layouts.
+# The unused input buffers are empty. No widened copy is needed.
+-> wassat_tw_at(wide, narrow, i) (i64[] i32[] i64) i64
+  narrow.size == 0 ? wide[i] : narrow[i]
+
+-> wassat_tw_length(lens, index, i) (i64[] i32[] i64) i64
+  index.size == 0 ? lens[i] : index[i + 1] - index[i]
+
 # Exact templates preserve multiplicity while permitting literal permutation:
 # the early flat lucky probe can move watched literals in the input buffers.
 # Extra clauses can only strengthen a refutation; symmetry units are ignored.
--> wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, len, a, b, c, d) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64 i64 i64 i64 i64 i64) bool
+-> wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, len, a, b, c, d) (i64[] i64[] i64[] i32[] i32[] i64 i64 i64[] i64[] i64 i64 i64 i64 i64 i64) bool
   ci = m[2]
   return false if ci >= nc || ci < 0
   return false if (ci & 4095) == 0 && wassat_treewidth_poll(m, stop, deadline)
-  return false if lens[ci] != len
-  o = offs[ci]
+  return false if wassat_tw_length(lens, index, ci) != len
+  o = wassat_tw_at(offs, index, ci)
   return false if o < 0 || o > nl - len
   found = 0; j = 0
   while j < len
-    x = lits[o + j]
+    x = wassat_tw_at(lits, packed, o + j)
     bit = x == a ? 1 : (len > 1 && x == b ? 2 : (len > 2 && x == c ? 4 : (len > 3 && x == d ? 8 : 0)))
     return false if bit == 0 || (found & bit) != 0
     found |= bit; j += 1
@@ -41,10 +50,17 @@ use atomic_stop
   return base + i * (2 * n - i - 1) / 2 + j - i - 1 if i < j
   0 - (base + j * (2 * n - j - 1) / 2 + i - j - 1)
 
--> wassat_treewidth_header(lits, offs, lens, nc, nl) (i64[] i64[] i64[] i64 i64) i64
-  return 0 if nc < 8 || nl < 24 || offs.size < nc || lens.size < nc || lits.size < nl
-  return 0 if lens[0] != 3 || offs[0] < 0 || offs[0] > nl - 3
-  o = offs[0]; a = lits[o]; b = lits[o + 1]; c = lits[o + 2]
+-> wassat_treewidth_header(lits, offs, lens, packed, index, nc, nl) (i64[] i64[] i64[] i32[] i32[] i64 i64) i64
+  return 0 if nc < 8 || nl < 24 || nc > 40000000 || nl > 160000000
+  if index.size > 0
+    return 0 if index.size < nc + 1 || packed.size < nl || index[nc] != nl
+  else
+    return 0 if offs.size < nc || lens.size < nc || lits.size < nl
+  o = wassat_tw_at(offs, index, 0)
+  return 0 if wassat_tw_length(lens, index, 0) != 3 || o < 0 || o > nl - 3
+  a = wassat_tw_at(lits, packed, o)
+  b = wassat_tw_at(lits, packed, o + 1)
+  c = wassat_tw_at(lits, packed, o + 2)
   if a > b
     t = a; a = b; b = t
   if b > c
@@ -53,19 +69,20 @@ use atomic_stop
     t = a; a = b; b = t
   base = 0 - b; n = 0 - a - base + 1
   return 0 if base < 1 || base > 16 || n < 3 || n > 256 || c != base + 1
-  return 0 if nc < 2 * n * (n - 1) * (n - 2) || nc > 40000000 || nl > 160000000
+  return 0 if nc < 2 * n * (n - 1) * (n - 2)
   n
 
--> wassat_treewidth_decode(lits, offs, lens, nc, nl, nv, graph, xs, starts, widths, seen, m, stop, deadline) (i64[] i64[] i64[] i64 i64 i64 u8[] i64[] i64[] i64[] i64[] i64[] i64[] i64) bool
-  n = wassat_treewidth_header(lits, offs, lens, nc, nl)
-  return false if n == 0 || wassat_treewidth_poll(m, stop, deadline)
-  o = offs[0]; base = 0; j = 0
+-> wassat_treewidth_decode(lits, offs, lens, packed, index, nc, nl, nv, graph, xs, starts, widths, seen, m, stop, deadline) (i64[] i64[] i64[] i32[] i32[] i64 i64 i64 u8[] i64[] i64[] i64[] i64[] i64[] i64[] i64) bool
+  n = m[4]
+  return false if wassat_treewidth_poll(m, stop, deadline)
+  o = wassat_tw_at(offs, index, 0); base = 0; j = 0
   while j < 3
-    base = lits[o + j] - 1 if lits[o + j] > 0
+    x = wassat_tw_at(lits, packed, o + j)
+    base = x - 1 if x > 0
     j += 1
   ab = base + n * (n - 1) / 2
   return false if ab + n * n - 1 > nv
-  m[4] = n; m[11] = 1
+  m[11] = 1
   i = 0
   while i < n
     j = 0
@@ -77,20 +94,20 @@ use atomic_stop
             a = 0 - wassat_treewidth_ord(n, base, i, j)
             b = 0 - wassat_treewidth_ord(n, base, j, k)
             c = wassat_treewidth_ord(n, base, i, k)
-            return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 3, a, b, c, 0)
+            return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 3, a, b, c, 0)
           k += 1
       j += 1
     i += 1
-  while m[2] < nc && lens[m[2]] == 2
-    ci = m[2]; o = offs[ci]
+  while m[2] < nc && wassat_tw_length(lens, index, m[2]) == 2
+    ci = m[2]; o = wassat_tw_at(offs, index, ci)
     return false if o < 0 || o > nl - 2
-    a = lits[o]; b = lits[o + 1]
+    a = wassat_tw_at(lits, packed, o); b = wassat_tw_at(lits, packed, o + 1)
     return false if a < ab || b < ab || a >= ab + n * n || b >= ab + n * n
     i = (a - ab) / n; j = (a - ab) % n
     return false if i == j || b != ab + j * n + i
     m[5] += 1 if graph[i * n + j] == 0
     graph[i * n + j] = 1; graph[j * n + i] = 1
-    return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, a, b, 0, 0)
+    return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, a, b, 0, 0)
   i = 0
   while i < n
     j = 0
@@ -99,7 +116,7 @@ use atomic_stop
         k = 0
         while k < n
           if k != i && k != j
-            return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 4, 0 - ab - k * n - i, 0 - ab - k * n - j, ab + i * n + j, ab + j * n + i)
+            return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 4, 0 - ab - k * n - i, 0 - ab - k * n - j, ab + i * n + j, ab + j * n + i)
           k += 1
       j += 1
     i += 1
@@ -108,7 +125,7 @@ use atomic_stop
     j = 0
     while j < n
       if i != j
-        return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, 0 - wassat_treewidth_ord(n, base, i, j), 0 - ab - j * n - i, 0, 0)
+        return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, 0 - wassat_treewidth_ord(n, base, i, j), 0 - ab - j * n - i, 0, 0)
       j += 1
     i += 1
   i = 0
@@ -116,13 +133,13 @@ use atomic_stop
     j = 0
     while j < n
       len = i == j ? 1 : 2
-      return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, len, 0 - ab - j * n - i, 0 - ab - i * n - j, 0, 0)
+      return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, len, 0 - ab - j * n - i, 0 - ab - i * n - j, 0, 0)
       j += 1
     i += 1
-  while m[2] < nc && lens[m[2]] == 1
-    ci = m[2]; o = offs[ci]
+  while m[2] < nc && wassat_tw_length(lens, index, m[2]) == 1
+    ci = m[2]; o = wassat_tw_at(offs, index, ci)
     return false if o < 0 || o >= nl
-    return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 1, lits[o], 0, 0, 0)
+    return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 1, wassat_tw_at(lits, packed, o), 0, 0, 0)
     m[3] += 1
   # Each row is a sequential counter over a permutation of exactly its arcs.
   # Counter auxiliaries must be fresh, disjoint, and inside the DIMACS bound.
@@ -130,11 +147,13 @@ use atomic_stop
   v = 0
   while v < n
     ci = m[2]
-    return false if ci + 1 >= nc || lens[ci] != 2 || lens[ci + 1] != 2
-    o = offs[ci]; o2 = offs[ci + 1]
+    return false if ci + 1 >= nc || wassat_tw_length(lens, index, ci) != 2 || wassat_tw_length(lens, index, ci + 1) != 2
+    o = wassat_tw_at(offs, index, ci); o2 = wassat_tw_at(offs, index, ci + 1)
     return false if o < 0 || o > nl - 2 || o2 < 0 || o2 > nl - 2
-    cb = lits[o] > 0 ? lits[o] : lits[o + 1]
-    second = lits[o2] > 0 ? lits[o2] : lits[o2 + 1]
+    cb = wassat_tw_at(lits, packed, o)
+    cb = wassat_tw_at(lits, packed, o + 1) if cb <= 0
+    second = wassat_tw_at(lits, packed, o2)
+    second = wassat_tw_at(lits, packed, o2 + 1) if second <= 0
     stride = second - cb
     return false if cb <= high || stride < 2 || stride > 32 || cb + (n - 1) * stride - 1 > nv
     high = cb + (n - 1) * stride - 1; starts[v] = cb; widths[v] = stride; widths[n + v] = stride
@@ -142,53 +161,57 @@ use atomic_stop
     i = 0
     while i < n - 1
       ci = m[2]
-      return false if ci >= nc || lens[ci] != 2
-      o = offs[ci]
+      return false if ci >= nc || wassat_tw_length(lens, index, ci) != 2
+      o = wassat_tw_at(offs, index, ci)
       return false if o < 0 || o > nl - 2
-      x = lits[o] < 0 ? 0 - lits[o] : 0 - lits[o + 1]; q = x - ab - v * n
+      x = 0 - wassat_tw_at(lits, packed, o)
+      x = 0 - wassat_tw_at(lits, packed, o + 1) if x <= 0
+      q = x - ab - v * n
       return false if q < 0 || q >= n || seen[q] == v + 1
       seen[q] = v + 1; xs[v * n + i] = x
-      return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, 0 - x, cb + i * stride, 0, 0)
+      return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, 0 - x, cb + i * stride, 0, 0)
       i += 1
     j = 1
     while j < stride
-      return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 1, 0 - cb - j, 0, 0, 0)
+      return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 1, 0 - cb - j, 0, 0, 0)
       j += 1
     i = 1
     while i < n - 1
       j = 0
       while j < stride
-        return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, 0 - cb - (i - 1) * stride - j, cb + i * stride + j, 0, 0)
+        return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, 0 - cb - (i - 1) * stride - j, cb + i * stride + j, 0, 0)
         j += 1
       i += 1
     i = 1
     while i < n - 1
       j = 1
       while j < stride
-        return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 3, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - j + 1, cb + i * stride + j, 0)
+        return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 3, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - j + 1, cb + i * stride + j, 0)
         j += 1
       i += 1
     i = 1
     while i < n
       if i == n - 1
         ci = m[2]
-        return false if ci >= nc || lens[ci] != 2
-        o = offs[ci]
+        return false if ci >= nc || wassat_tw_length(lens, index, ci) != 2
+        o = wassat_tw_at(offs, index, ci)
         return false if o < 0 || o > nl - 2
-        x = lits[o] > lits[o + 1] ? 0 - lits[o] : 0 - lits[o + 1]; q = x - ab - v * n
+        a = wassat_tw_at(lits, packed, o); b = wassat_tw_at(lits, packed, o + 1)
+        x = a > b ? 0 - a : 0 - b
+        q = x - ab - v * n
         return false if q < 0 || q >= n || seen[q] == v + 1
         seen[q] = v + 1; xs[v * n + i] = x
-      return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - stride + 1, 0, 0)
+      return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - stride + 1, 0, 0)
       i += 1
     # One initial tightened bound follows each counter.
-    return false unless wassat_treewidth_bound(lits, offs, lens, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride)
+    return false unless wassat_treewidth_bound(lits, offs, lens, packed, index, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride)
     v += 1
   # Subsequent rounds tighten every vertex. A partial round declines.
   while m[2] < nc
     v = 0
     while v < n
       stride = widths[n + v]
-      return false unless wassat_treewidth_bound(lits, offs, lens, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride)
+      return false unless wassat_treewidth_bound(lits, offs, lens, packed, index, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride)
       v += 1
   k = 0; v = 0
   while v < n
@@ -197,17 +220,18 @@ use atomic_stop
   m[7] = k
   k >= 1 && k <= 12 && m[2] == nc
 
--> wassat_treewidth_bound(lits, offs, lens, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64) bool
+-> wassat_treewidth_bound(lits, offs, lens, packed, index, nc, nl, xs, starts, widths, m, stop, deadline, v, n, stride) (i64[] i64[] i64[] i32[] i32[] i64 i64 i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64) bool
   ci = m[2]
-  return false if ci >= nc || lens[ci] != 2
-  o = offs[ci]
+  return false if ci >= nc || wassat_tw_length(lens, index, ci) != 2
+  o = wassat_tw_at(offs, index, ci)
   return false if o < 0 || o > nl - 2
-  aux = lits[o] < lits[o + 1] ? lits[o] : lits[o + 1]
+  a = wassat_tw_at(lits, packed, o); b = wassat_tw_at(lits, packed, o + 1)
+  aux = a < b ? a : b
   cb = starts[v]; bound = 0 - aux - cb + 1
   return false if bound < 1 || bound > stride
   i = 1
   while i < n
-    return false unless wassat_treewidth_match(lits, offs, lens, nc, nl, m, stop, deadline, 2, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - bound + 1, 0, 0)
+    return false unless wassat_treewidth_match(lits, offs, lens, packed, index, nc, nl, m, stop, deadline, 2, 0 - xs[v * n + i], 0 - cb - (i - 1) * stride - bound + 1, 0, 0)
     i += 1
   widths[v] = bound if bound < widths[v]
   true
@@ -324,8 +348,22 @@ use atomic_stop
   i = 0
   while i < 32
     m[i] = 0; i += 1
-  n = wassat_treewidth_header(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], formula["flat_ncl"], formula["flat_nlits"])
+  if formula["flat_lits_bits"] == 32
+    return 0 unless formula["offs_sentinel"] == true
+    packed = formula["flat_lits"]
+    index = formula["flat_offs"]
+    lits = i64[0]
+    offs = i64[0]
+    lens = i64[0]
+  else
+    packed = i32[0]
+    index = i32[0]
+    lits = formula["flat_lits"]
+    offs = formula["flat_offs"]
+    lens = formula["flat_lens"]
+  n = wassat_treewidth_header(lits, offs, lens, packed, index, formula["flat_ncl"], formula["flat_nlits"])
   return 0 if n == 0 || wassat_treewidth_poll(m, stop, deadline)
+  m[4] = n
   start = clock_ms()
   graph = u8[n * n]; xs = i64[n * n]; starts = i64[n]; widths = i64[2 * n]; seen = i64[n]
   active = u8[n]; degrees = i64[n]; rows = i64[25 * 24]
@@ -333,7 +371,7 @@ use atomic_stop
   memo = u8[(1 << memo_n) / 8 + 1]
   m[10] = 9 * n * n + 41 * n + 25 * 24 * 8 + memo.size
   hit = 0
-  if wassat_treewidth_decode(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], formula["flat_ncl"], formula["flat_nlits"], formula["nvars"], graph, xs, starts, widths, seen, m, stop, deadline)
+  if wassat_treewidth_decode(lits, offs, lens, packed, index, formula["flat_ncl"], formula["flat_nlits"], formula["nvars"], graph, xs, starts, widths, seen, m, stop, deadline)
     m[12] = clock_ms() - start; t = clock_ms()
     if wassat_treewidth_contract(graph, active, degrees, rows, m, stop, deadline)
       m[13] = clock_ms() - t; t = clock_ms(); m[11] = 3
@@ -352,7 +390,8 @@ use atomic_stop
   nv = formula["nvars"]; nc = formula["flat_ncl"]; nl = formula["flat_nlits"]
   return nil if nv == nil || nv < 1 || nv > 2000000 || nc == nil || nl == nil
   return nil if formula["flat_lits"] == nil || formula["flat_offs"] == nil || formula["flat_lens"] == nil
-  return nil if wassat_treewidth_header(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], nc, nl) == 0
+  return nil if formula["flat_lits_bits"] == 32
+  return nil if wassat_treewidth_header(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], i32[0], i32[0], nc, nl) == 0
   # Bound every fixed scratch array, plus the portfolio's result slice.
   bytes = 8388608 + 8 * (nv + 8)
   return nil if bytes > System.physical_memory_bytes / 32

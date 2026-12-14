@@ -24,6 +24,16 @@ describe "Clause-checked monotone formula chains" ->
     expect(m[5]).to eq(2)
     expect(m[13]).to eq(16)
 
+  it "allows the endpoint units in any order" ->
+    f = formula_chain_fixture
+    f["flat_lits"][0] = -11
+    f["flat_lits"][3] = 1
+    expect(wassat_chain_refute(f, i64[32], i64[2])).to eq(-1)
+    # A witness can use a different child of the first OR entirely.
+    f["flat_lits"][1] = 3
+    f["flat_lits"][3] = 4
+    expect(wassat_chain_refute(f, i64[32], i64[2])).to eq(-1)
+
   it "accepts watched-literal permutations" ->
     f = formula_chain_fixture; i = 0
     while i < f["flat_ncl"]
@@ -92,3 +102,5 @@ describe "Clause-checked monotone formula chains" ->
     expect(f["formula_chain_done"]).to eq(false)
     m[16] = 0; wassat_chain_finish_scout(f, p)
     expect(f["formula_chain_done"]).to eq(true)
+
+spec_summary

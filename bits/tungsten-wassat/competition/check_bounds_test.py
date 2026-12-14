@@ -2,7 +2,7 @@ import unittest
 from itertools import combinations, product
 
 from check_bounds import (check_cover, check_parity, check_plane, check_rectangle,
-                          check_square, check_tensor, check_timetable, check_words)
+                          check_square, check_tensor, check_timetable, check_transitions, check_words)
 
 
 def grid(n, k):
@@ -22,6 +22,18 @@ def grid(n, k):
 
 
 class BoundTest(unittest.TestCase):
+    def test_each_transition_needs_its_own_exclusions_and_preconditions(self):
+        rows = [[-1], [-2], [-3], [22], [23]]
+        for t in (0, 10):
+            for i in range(1, 4):
+                rows.append([-(t + 10 + i), t + 2 * i + 3, t + 2 * i + 4, t + i])
+            rows.extend([-(t + x), t + 1] for x in (7, 8))
+            rows.extend([-(t + a), -(t + b)] for a, b in combinations(range(5, 11), 2))
+        self.assertIn("3 required events in 2", check_transitions(23, rows))
+        for clause in ([-17, -19], [-17, 11], [-12, 7, 8, 2], [-1], [23]):
+            with self.subTest(clause=clause), self.assertRaises(ValueError):
+                check_transitions(23, [c for c in rows if c != clause])
+
     def test_tensor_needs_every_product_and_parity_clause(self):
         def circuit(rank):
             rows = []

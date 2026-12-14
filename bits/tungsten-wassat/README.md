@@ -172,6 +172,41 @@ are checked against the original CNF; exact UNSAT answers remain fast-only
 except where a lane names a witness variable set whose original-clause
 star the proof solver then refutes on its own, emitting a checkable proof.
 
+In unbudgeted `--fast` mode the formula-chain scout checks the endpoint
+witnesses, selectors and transitions of a monotone formula. It needs a
+spare worker. The interval-packing search derives item dimensions from
+pair clauses and checks whether an exact tiling exists. The transition
+capacity check counts necessary actions and proves their mutual exclusion
+by binary implications. The treewidth check can read compact 32-bit
+formulas directly. To disable these checks individually, set
+`WASSAT_FORMULA_CHAIN`, `WASSAT_INTERVAL_PACKING`,
+`WASSAT_TRANSITION_CAPACITY` or `WASSAT_TREEWIDTH` to zero.
+
+For longer searches, the following environment variables accept a wall
+budget of 1 to 3,600,000 milliseconds per search. They apply to unbudgeted
+`--fast` runs on the wide clause representation. A timeout returns control
+to the portfolio. The [follow-up measurements](docs/sc2026-frontier.md)
+include commands and the checks required by each search.
+
+| Variable | Search |
+| --- | --- |
+| `WASSAT_ARITH_COVER_MS` | Find a hitting set avoiding monochromatic triples or quadruples. Normally shares the 50 ms arithmetic budget. Zero disables this search. |
+| `WASSAT_TERNARY_MS` | Branch on both signs of a variable in pure 3-CNF, favoring short residual clauses. |
+| `WASSAT_DIFFUSION_MS` | Bound how many sites a limited number of seeds can activate in a threshold network. |
+| `WASSAT_DEMAND_MS` | Check a modulo totalizer and bound the unavoidable cost of dropping labels. |
+| `WASSAT_PROJECT_MS` | Verify a multi-mode scheduling projection and exhaust the remaining schedules. Requires `WASSAT_PROJECT_HINTS`. |
+
+The last four are off by default. With a positive budget,
+`WASSAT_ARITH_COVER_WORKERS` and `WASSAT_PROJECT_WORKERS` select 1 to 12
+workers for the corresponding searches, up to the available CPU count.
+The default is one. `WASSAT_SEQUENTIAL=1` keeps both searches single-threaded.
+
+For scheduling, [generate the hints](docs/sc2026-frontier.md#project-scheduling)
+from the DIMACS and the original PSPLIB project. Set `WASSAT_PROJECT_HINTS`
+to the resulting file. Wassat checks the proposed constraints and price
+bounds before using them. A failed check or a feasible schedule passes
+the original formula on to the portfolio.
+
 For circular-label encodings, a bounded model constructor orders a bipartite
 graph's two color classes by degree-ordered breadth-first traversal and places
 them on opposite arcs. It tries at most eight roots, reuses fixed native
@@ -577,11 +612,13 @@ compare search on the 84 former lookup targets. The
 records 75 of 84 at two seconds. [Grid exchanges and channel
 covers](docs/sc2026-exchanges.md) solved the other nine with longer
 budgets. All 84 models were checked against the original clauses.
-The [main-track coverage report](docs/sc2026-coverage.md) records
-305 of 400 scored in one two-second sweep, plus 25 independently
-checked UNSAT answers. Across builds and longer searches, 366 inputs
-have a result. The [per-input table](docs/sc2026-coverage.csv) includes
-the time limits, verification methods and 34 remaining cases.
+The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
+302 of 400, with 26 further UNSAT answers independently checked.
+Across the [full runs](docs/sc2026-coverage.md) and
+[focused searches](docs/sc2026-frontier.md), 381 of 400 inputs have
+a checked result. Two used independently checked scheduling projections
+with external project data. The [per-input table](docs/sc2026-coverage.csv)
+includes the time limits, verification methods and 19 remaining cases.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many

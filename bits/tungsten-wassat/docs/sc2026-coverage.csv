@@ -68,7 +68,7 @@ a45aefde8bb26edb9634004146d0de89,Circuit_multiplier36,sat,sat,0.091944,split_pro
 0c9da400944b002f90fd385d4fdab385,DivS_568_11,sat,sat,0.308505,sls arm,sat,0.292493,sls arm,sat,0.306797,sls arm,sat,2,0.308505,sls arm,even4-all,model replay
 74931e82fd208ed949fa44bccd80df6b,DivS_862_11,sat,sat,0.451149,sls arm,sat,0.415343,sls arm,sat,0.431790,sls arm,sat,2,0.451149,sls arm,even4-all,model replay
 ac3e3bb744e258282990aa4307c08cb8,E00X23,unsat,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,unsat,2,0.341351,interval_packing,pack1-local2,published UNSAT
-b697738cefe9cb2dd62f24653a13b341,EDP3-60000,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,open,,,,,
+b697738cefe9cb2dd62f24653a13b341,EDP3-60000,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,sat,2,1.151089,discrepancy,orbit4-local2,model replay
 b6de3c794e223fe515682f52e5d81272,ER_500_50_1.af,unsat,unsat,1.755955,exact conflict-constrained covering,unsat,1.706083,exact conflict-constrained covering,unsat,1.664062,exact conflict-constrained covering,unsat,2,1.755955,exact conflict-constrained covering,even4-all,published UNSAT
 8d2dfc50c1759dc11a6564d5c368c6df,FmlaImplyChain_3_7_8,unsat,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,unsat,2,0.239263,"raw cdcl race, clause-checked monotone formula chain",chain1-local2,published UNSAT
 08cf53ca00dce11f5bfc02121c9bcd33,GreenTao_2-3-5_528,unsat,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,unsat,10,4.911546,arithmetic_coloring,mask1-all34,published UNSAT
@@ -76,7 +76,7 @@ d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,unknown,solver-timeout,2.0
 6cfd9ef85d9f6e62dcbb9a4fd9334c90,GreenTao_2-4-5_4231,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,open,,,,,
 34360a677fc854189c982294853e6891,Large-result_b23.af_303,sat,sat,0.233522,unit_phases,sat,0.229802,unit_phases,sat,0.219764,unit_phases,sat,2,0.233522,unit_phases,even4-all,model replay
 80bb5209e88def5643bf5593320b104f,Large-result_b24.af_2238,sat,sat,0.539444,unit_phases,sat,0.546188,unit_phases,sat,0.537403,unit_phases,sat,2,0.539444,unit_phases,even4-all,model replay
-ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,open,,,,,
+ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,sat,2,0.622056,brent,orbit4-local2,model replay
 365a02a7d781d655bb2a64d2273a2d0c,Medium-result_b10.af_252,sat,sat,0.126699,unit_phases,sat,0.129737,unit_phases,sat,0.121872,unit_phases,sat,2,0.126699,unit_phases,even4-all,model replay
 8db998d5fd64f85a1847115208f73873,Medium-result_b14.af_285,sat,sat,0.832613,dense_cover,sat,0.679489,dense_cover,sat,0.663277,dense_cover,sat,2,0.832613,dense_cover,even4-all,model replay
 97af3e49faef7cf67794928b6690b67c,Medium-result_b29.af_78,sat,sat,0.159621,dense_cover,sat,0.159500,dense_cover,sat,0.154621,dense_cover,sat,2,0.159621,dense_cover,even4-all,model replay
@@ -357,7 +357,7 @@ faf4561dc9f61c71b926d7d0aec7fb4a,smulo128,unknown,unsat-unverified,0.064305,sign
 67133027ab55906e3b757148ca7011dd,snw_16_9_Encpre,sat,sat,0.707385,sorting_merge,sat,0.676370,sorting_merge,solver-timeout,2.000000,,sat,2,0.707385,sorting_merge,even4-all,model replay
 c15b09b9a7ceff4d4c8fe705958f92ba,snw_16_9_preOpt_pre,sat,sat,0.558523,sorting_merge,sat,0.506257,sorting_merge,solver-timeout,2.000000,,sat,2,0.558523,sorting_merge,even4-all,model replay
 bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,open,,,,,
-a42230be4432b010789b6f97b090343c,soelberg_unit_223,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,open,,,,,
+a42230be4432b010789b6f97b090343c,soelberg_unit_223,unknown,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,sat,2,0.063768,unit_orbits,orbit4-local2,model replay
 6e297bdb1c3f957f6333c37804805ecb,spg_200_301,unsat,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,unsat,10,4.250161,original-clause local-core refutation,chan3-frontier,published UNSAT
 fbf3b9f8a03a1efedae3da04622fe96e,sqrt-mitern168,unsat,solver-timeout,2.000000,,solver-timeout,2.000000,,solver-timeout,2.000000,,unsat,120,51.728373,,reach3-serial120,published UNSAT + LRAT replay
 2ca47af4ab7a817725138b8b66e9af7f,st_540_25_12_12_9.af,sat,sat,0.059083,cover_walk,sat,0.055680,cover_walk,sat,0.055995,cover_walk,sat,2,0.059083,cover_walk,even4-all,model replay

@@ -1,38 +1,61 @@
 # tungsten-llama
 
-Pure-Tungsten transformer inference. No C, no BLAS, no Metal — just `.w` files.
+Tungsten transformer inference with Metal kernels on Apple Silicon. The
+bit includes GGUF and safetensors readers, a byte-level BPE tokenizer,
+and [model-specific implementations](lib/models/README.md).
 
-## Status
+## Qwen 4 on Apple Silicon
 
-Early. Currently builds a GGUF loader and inspection CLI. Inference kernels and
-generation loop land in subsequent commits.
+The [Qwen 4 implementation](lib/models/qwen4/README.md) reads Ollama’s
+`qwen4:35b-a3b-nvfp4` weights directly. Tungsten runs the forward pass,
+token selection and decoding locally. The Ollama server can be stopped
+after the download. Keep the weights installed.
 
-## Milestones
+From the Tungsten repository root, run the following once. Skip the pull
+if the exact tag is already installed. Preparation uses Ruby and the
+existing Python 3 tokenizer packer, then builds the release executable.
 
-- [x] GGUF header + metadata + tensor-info parser
-- [ ] Byte-level Q8_0 dequantization
-- [ ] fp32 matmul (naive, correctness-first)
-- [ ] RMSNorm, RoPE, softmax
-- [ ] BPE tokenizer loaded from GGUF vocab
-- [ ] Single-layer forward pass
-- [ ] MoE routing (top-k expert selection)
-- [ ] End-to-end generate() loop
-- [ ] Sampling (argmax, temperature, top-k)
-
-## Why
-
-Pedagogical. Llama.cpp hides its hot loop behind Metal shaders and
-hand-vectorized NEON. We want the whole stack in one language so it's
-readable end to end.
-
-Expect single-digit tok/s — without SIMD/GPU this is a reference
-implementation, not a performance one. The Tungsten interpreter would
-be too slow even for that; compile with `tungsten -o`.
-
-## Quickstart
-
-```
-tungsten bin/tungsten-llama.w inspect /path/to/model.gguf
+```sh
+ollama pull qwen4:35b-a3b-nvfp4
+bits/tungsten-llama/scripts/prepare_qwen4.sh
 ```
 
-Pull a GGUF with ollama first; blobs live at `~/.ollama/models/blobs/`.
+For a single prompt, the optional last argument limits the number of new
+tokens. It defaults to 256.
+
+```sh
+bits/tungsten-llama/bin/llama run qwen4 'In one sentence, explain why the square of an odd number is odd.' 96
+```
+
+For repeated prompts, start the line-oriented server.
+
+```sh
+bits/tungsten-llama/bin/llama serve qwen4
+```
+
+Wait for `READY`, then send one prompt per line. Each nonblank line starts
+an independent request. Replies occupy one line with embedded line breaks
+escaped as `\n` and `\r`. A request error starts with `ERROR `. EOF closes
+the server. The default server budget is 1,000 new tokens. The existing
+one-word, short-sentence and paragraph directives use smaller budgets.
+
+The server caches matching prompt prefixes in memory across requests.
+It generates each reply anew. Set `QWEN4_CACHE=0` to disable reuse.
+See [cache limits and benchmarks](lib/models/qwen4/README.md#prompt-prefix-reuse)
+for the memory budget, tuning options and measured timings.
+
+This implementation supports text, greedy decoding and a **2,048-token
+combined limit** for the chat template, prompt and requested output.
+It omits vision, tool calls, speculative decoding and long-context sparse
+attention. The [Flash Next HTTP server](docs/serve.md) is a separate runner.
+
+## Checks
+
+The tokenizer test runs without model weights. The server smoke test uses
+the prepared checkpoint and Apple GPU.
+
+```sh
+BIT_HOME="$PWD/bits" bin/tungsten bits/tungsten-llama/tests/tokenizer_roundtrip.w
+BIT_HOME="$PWD/bits" bin/tungsten run --interpret bits/tungsten-llama/tests/tokenizer_roundtrip.w
+ruby bits/tungsten-llama/tests/qwen4_smoke.rb
+```

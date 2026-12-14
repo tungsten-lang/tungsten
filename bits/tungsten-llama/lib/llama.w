@@ -2,7 +2,8 @@
 #
 # Subcommands:
 #   serve <model>      Load a model and run a stdin/stdout request loop.
-#                      Supported models: lightning
+#                      Supported models: lightning, qwen4
+#   run qwen4 <prompt> [limit]  Generate a single text reply.
 #
 # Server protocol (stdin/stdout, one prompt per line):
 #   READY\n                      emitted once on startup, after model load
@@ -19,6 +20,7 @@ use core/metal
 use core/json
 use tungsten-llama/safetensors
 use tungsten-llama/tokenizer
+use tungsten-llama/models/qwen4/model
 
 in Tungsten:Llama
 
@@ -447,21 +449,52 @@ inv_hd   = ~2.0 / HEAD_DIM
 
 # ── argv dispatch ─────────────────────────────────────────────────────
 
+-> llama_error(message)
+  ccall("w_eputs", message)
+  exit 1
+
 args = argv()
 
 if args.size() == 0
-  << "Usage: llama <subcommand> [args]"
+  << "Usage: llama <subcommand> ..."
   << ""
   << "Subcommands:"
-  << "  serve <model>    Run a stdin/stdout inference server"
+  << "  run qwen4 <prompt> \[max_tokens]  Generate a text reply (default 256)"
+  << "  serve <lightning|qwen4>          Run a stdin/stdout inference server"
   exit 0
 
 cmd = args[0]
 
+if cmd == "run" || (cmd == "serve" && args.size() > 1 && args[1] == "qwen4")
+  if cmd == "run" && (args.size() < 3 || args.size() > 4 || args[1] != "qwen4" || args[2].strip == "")
+    llama_error("Usage: llama run qwen4 <prompt> \[max_tokens]")
+  dir = ccall("__w_env", "QWEN4_DIR")
+  if dir == nil || dir == ""
+    dir = ccall("__w_env", "HOME") + "/.cache/tungsten/qwen4-35b-a3b-nvfp4"
+  limit = cmd == "run" && args.size() == 4 ? args[3].to_i : 256
+  if cmd == "run" && (limit < 1 || limit > 2048)
+    llama_error("llama run: max_tokens must be between 1 and 2048")
+  qwen = Tungsten:Llama:Qwen4.new(dir)
+  if cmd == "run"
+    << qwen.answer(args[2], limit)
+    exit 0
+  << "READY"
+  flush
+  while true
+    line = read_line()
+    if line == nil then break
+    prompt = line.strip
+    if prompt == "" then next
+    begin
+      << escape_newlines(qwen.answer(prompt, max_new_for_prompt(prompt)))
+    rescue err
+      << "ERROR " + escape_newlines(err.to_s)
+    flush
+  exit 0
+
 if cmd == "serve"
   if args.size() < 2
-    STDERR << "llama serve: missing model name (try: lightning)"
-    exit 1
+    llama_error("llama serve: missing model name (try: lightning or qwen4)")
   model = args[1]
   if model == "lightning"
     # ── Load tokenizer ──
@@ -569,8 +602,6 @@ if cmd == "serve"
 
     exit 0
   else
-    STDERR << "llama serve: unknown model: " + model
-    exit 1
+    llama_error("llama serve: unknown model: " + model)
 else
-  STDERR << "llama: unknown subcommand: " + cmd
-  exit 1
+  llama_error("llama: unknown subcommand: " + cmd)

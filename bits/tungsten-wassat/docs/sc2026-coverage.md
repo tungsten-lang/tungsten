@@ -6,16 +6,18 @@ added 23 and [longer searches](sc2026-exchanges.md) added nine. The
 models are computed from the input. These experiments used public
 benchmark instances during development.
 
-Across the full track, **384 of 400** inputs have a replayed model, a
+Across the full track, **386 of 400** inputs have a replayed model, a
 published UNSAT match or an independent UNSAT check. Wassat still has
-16 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
+14 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
 derived from external PSPLIB descriptions and verified against each CNF.
 The [coverage table](sc2026-coverage.csv) includes all 400
 GBD identifiers, the published verdict where available and the individual
 run times. Filter `checked_status` for `open` to get the remaining inputs.
 The [follow-up report](sc2026-frontier.md) covers the 34 inputs that
 were open at 366. The [next pass](#three-new-sat-models) added three
-checked models for inputs without a published verdict.
+checked models for inputs without a published verdict. The
+[latest trials](#coloring-and-row-splitting) added one SAT
+model and one published UNSAT match.
 
 ## Two seconds per input
 
@@ -92,20 +94,20 @@ corrected decoder and all seven results of that retry.
 | 2 s | 187 | 126 | 26 | 339 |
 | 10 s | 5 | 14 | 0 | 358 |
 | 30 s | 0 | 1 | 0 | 359 |
-| 60 s | 2 | 1 | 0 | 362 |
-| 120 s | 0 | 1 | 0 | 363 |
-| 180 s | 1 | 2 | 0 | 366 |
-| 240 s | 0 | 4 | 1 | 371 |
-| 300 s | 0 | 1 | 0 | 372 |
-| 600 s | 8 | 0 | 1 | 381 |
-| 900 s | 0 | 2 | 0 | 383 |
-| 1,800 s | 1 | 0 | 0 | 384 |
+| 60 s | 3 | 2 | 0 | 364 |
+| 120 s | 0 | 1 | 0 | 365 |
+| 180 s | 1 | 2 | 0 | 368 |
+| 240 s | 0 | 4 | 1 | 373 |
+| 300 s | 0 | 1 | 0 | 374 |
+| 600 s | 8 | 0 | 1 | 383 |
+| 900 s | 0 | 2 | 0 | 385 |
+| 1,800 s | 1 | 0 | 0 | 386 |
 
 All 191 published SAT instances have replayed models. Of the 163 published
-UNSAT instances, 152 have matching results. Of the 46 inputs without
-a published verdict, 13 have replayed models and 28 have independent
-UNSAT checks. The remaining 16 comprise 11 published UNSAT and
-five without a published verdict. Published matches alone do not establish
+UNSAT instances, 153 have matching results. Of the 46 inputs without
+a published verdict, 14 have replayed models and 28 have independent
+UNSAT checks. The remaining 14 comprise 10 published UNSAT and
+four without a published verdict. Published matches alone do not establish
 independent proof replay.
 
 The single-worker `sqrt-mitern168` trial finished in 51.73 seconds
@@ -127,7 +129,7 @@ Of the 70 timeouts in `even4`, nine have a result in a different
 two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance,
 the four short [follow-up results](sc2026-frontier.md) and the three
 SAT results below.
-Another 45 have results at higher limits. The
+Another 47 have results at higher limits. The
 slowest of the additional SAT results was the size-47 grid at
 523.03 seconds.
 
@@ -180,9 +182,66 @@ select_run orbit4-local2
 run_selection 2
 ```
 
+## Coloring and row splitting
+
+The `apex2-local60` release ran each input separately with the default
+fast portfolio and a 60-second external limit. Both had timed out in
+the two-second sweep. The public inputs informed the search settings.
+
+| Input | Search | Seconds | Verification |
+| --- | --- | ---: | --- |
+| `GreenTao_2-3-7_13850` | `monochrome_walk` | 41.142564 | Model replay on all 5,739,033 clauses |
+| `w19-20.0` | `row_split` | 17.444295 | Published UNSAT match |
+
+**Green–Tao.** Treat false variables as selected vertices. Every negative
+row needs at least one selected vertex, and no positive triple can have
+three. Fixing pure positive variables to true leaves 739,436 triples and
+1,671 negative rows in two components. The walk samples a violated row,
+then favors flips that break fewer satisfied rows. When repairing a
+triple it also favors flips that repair several triples at once. It
+updates the affected pairs incrementally and shares a 64-million-flip
+limit across components. The solver stores no coloring. An earlier
+release (`apex1-local60`) also passed replay in 43.750119 seconds.
+After a random renumbering of all 13,849 variables, the search used
+the same 56,119,366 flips. Both the renumbered model and its translation
+back to the original labels passed replay.
+
+**Positive rows.** Unit propagation, probing both polarities and
+removing clauses subsumed by binary exclusions reduced `w19-20.0`
+from 2,079,807 clauses to 93,661 over 1,550 variables. Any model must
+select at least one free variable in an unsatisfied positive clause.
+Wassat uses trial propagation to choose such a clause and branches on
+each choice. The cases may overlap. Propagation closed some branches
+early, leaving 362 cases at depth six. Four workers reused learned
+clauses across their own assumption queries. All 362 returned UNSAT.
+The one-worker run (`apex2-one120`) matched in 115.702572 seconds.
+The runs did not produce a proof for independent replay.
+
+Both searches skip proof requests and finite conflict budgets.
+To repeat the trials, follow the [reproduction commands](sc2026-frontier.md#reproduction)
+through the definition of `run_selection`, then run
+
+```sh
+select_run apex2-local60
+run_selection 60
+select_run apex2-one120
+WASSAT_SEQUENTIAL=1 run_selection 120
+```
+
 ## Regression checks
 
-The three new searches passed 12 compiled and 12 interpreted examples.
+The `apex2` build passed all seven new examples compiled and interpreted,
+two sets of 172 differential cases, the structural checks and 104
+[generated proposals](../benchmarks/model_proposal_test.py). Only the two
+inputs above passed the initial size and clause distribution checks for
+the new searches among the 400 original inputs. On 240 generated small
+formulas, the row split returned 101 SAT
+and 43 UNSAT decisions and declined 96 cases. The walk returned 38 models.
+All decisions agreed with exhaustive enumeration. Both searches skipped
+the two competition inputs with a one-conflict budget in fast and DRAT
+modes.
+
+The three `orbit4` searches passed 12 compiled and 12 interpreted examples.
 The release passed two sets of 172 differential cases and all 96
 [generated proposals](../benchmarks/model_proposal_test.py), including
 signed, shuffled matrix circuits. A separately permuted and complemented

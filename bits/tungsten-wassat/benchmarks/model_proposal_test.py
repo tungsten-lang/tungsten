@@ -476,6 +476,31 @@ def channels(rng, width, blocks):
     return f
 
 
+def monochrome_groups():
+    # Each block permits at most two false vertices. The two negative
+    # rows require one each. Pure positives drop out of the walk.
+    f = Formula()
+    for _ in range(32):
+        block = [f.var() for _ in range(24)]
+        f.rows.extend(combinations(block, 3))
+        for start in (0, 6):
+            f.rows.append([-x for x in block[start:start + 6]])
+    return f
+
+
+def row_groups():
+    # Fixed vertices remove the four-way exclusions. Each block retains
+    # two overlapping positive rows and one negative triple.
+    f = Formula()
+    for _ in range(64):
+        block = [f.var() for _ in range(16)]
+        f.rows.extend((block[1:], block[:1] + block[2:]))
+        f.rows.append(tuple(-x for x in block[:3]))
+        f.rows.extend((-x,) for x in block[3:])
+        f.rows.extend(combinations([-x for x in block], 4))
+    return f
+
+
 def main():
     solver = os.getenv("WASSAT", str(Path(__file__).resolve().parents[1] / "bin/wassat"))
     rng = random.Random(int(os.getenv("SEED", "1")))
@@ -495,6 +520,7 @@ def main():
     cases.extend(("channel_cover", channels(rng, width, blocks))
                  for width, blocks in [(3, 4), (5, 16), (8, 10)])
     cases.append(("brent", brent(23)))
+    cases.extend([("monochrome_walk", monochrome_groups()), ("row_split", row_groups())])
     counts = Counter()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "case.cnf"
@@ -509,7 +535,8 @@ def main():
                 # every clause and its literals independently.
                 ordered = lane in ("split_product", "word_sum", "fault_schedule")
                 keep_rows = lane == "layered_triples"
-                formula.write(path, rng, signed=lane not in ("course_blocks", "channel_cover") and not ordered and not keep_rows,
+                unsigned = lane in ("course_blocks", "channel_cover", "monochrome_walk", "row_split")
+                formula.write(path, rng, signed=not (unsigned or ordered or keep_rows),
                               ordered=ordered, keep_rows=keep_rows)
                 env = dict(os.environ, WASSAT_CHANNEL_MS="2000") if lane == "channel_cover" else None
                 run = subprocess.run([solver, path, "--fast"], env=env, capture_output=True, text=True, timeout=10)

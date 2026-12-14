@@ -431,3 +431,7 @@ b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,orbit3-terms180,180,solver-t
 b697738cefe9cb2dd62f24653a13b341,EDP3-60000,orbit4-local2,2,sat,1.151089,discrepancy,model replay,0
 ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,orbit4-local2,2,sat,0.622056,brent,model replay,0
 a42230be4432b010789b6f97b090343c,soelberg_unit_223,orbit4-local2,2,sat,0.063768,unit_orbits,model replay,0
+d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,apex2-local60,60,sat,41.142564,monochrome_walk,model replay,0
+7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,apex2-local60,60,unsat,17.444295,row_split,published UNSAT,0
+d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,apex1-local60,60,sat,43.750119,monochrome_walk,model replay,0
+7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,apex2-one120,120,unsat,115.702572,row_split,published UNSAT,1

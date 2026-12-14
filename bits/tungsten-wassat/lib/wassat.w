@@ -51,6 +51,8 @@ use symmetry_fix
 use block_csp
 use compact_domains
 use arithmetic_coloring
+use monochrome_walk
+use row_split
 use ternary_search
 use threshold_diffusion
 use weighted_demands
@@ -1348,6 +1350,47 @@ use cover_split
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
+  # Dense exclusions with many initial assignments can shrink enough for
+  # a small list of positive-row cases to cover the residual formula.
+  if (
+    extended_search && pair_quotient == nil && config.nvars >= 1000 && config.nvars <= 100000 &&
+    config.nclauses >= 32 * config.nvars && config.nclauses <= 4000000 &&
+    config.units * 8 >= config.nvars && config.max_clause_size <= 32 &&
+    4 * (config.binary + config.ternary_count + config.units) < config.nclauses &&
+    env("WASSAT_ROW_SPLIT") != "0"
+  )
+    row_work = i64[10]
+    cases = wassat_row_split(formula, clock_ms() + 120000, row_work, System.cpu_count.min(4))
+    tprof = wassat_prof("cli.row_split", tprof)
+    wassat_prof_note("row_split vars=[row_work[6]] clauses=[row_work[7]] workers=[row_work[8]] nodes=[row_work[1]] setup_ms=[row_work[9]] refuted=[row_work[2]] cases=[row_work[0]]") if tprof != 0
+    if cases["status"] != 0
+      if cases["status"] == 1
+        output.emit(cases["model"])
+      else
+        wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (positive row split)")
+      wassat_status(quiet, "c lane: row_split")
+      wassat_status(quiet, "c row_split refuted=[row_work[2]] cases=[row_work[0]] workers=[row_work[8]]")
+      wassat_status(quiet, "c conflicts: [budget_used + row_work[3]], decisions: [row_work[4]], props: [row_work[5]]")
+      exit(cases["status"] == 1 ? 10 : 20)
+  # Dense triple systems beyond the exact arithmetic search. Most clauses
+  # must be triples, with only a sparse set of longer hitting constraints.
+  if (
+    extended_search && pair_quotient == nil && config.units == 0 && config.binary == 0 &&
+    config.nvars > WASSAT_ARITH_MAX_ELEMENTS && config.max_clause_size > 3 && config.max_clause_size <= 16 &&
+    config.ternary_count >= 32 * config.nvars && config.nclauses - config.ternary_count <= 4 * config.nvars &&
+    env("WASSAT_MONOCHROME_WALK") != "0"
+  )
+    walk_work = i64[4]
+    walk_model = wassat_monochrome_walk(formula, clock_ms() + 120000, walk_work)
+    tprof = wassat_prof("cli.monochrome_walk", tprof)
+    wassat_prof_note("monochrome_walk components=[walk_work[1]] triples=[walk_work[2]] rows=[walk_work[3]] flips=[walk_work[0]]") if tprof != 0
+    if walk_model != nil
+      output.emit(walk_model)
+      wassat_status(quiet, "c mode: fast (verified two-coloring)")
+      wassat_status(quiet, "c lane: monochrome_walk")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
   project_ms = wassat_fast_search_ms(extended_search, "WASSAT_PROJECT_MS")
   if project_ms > 0 && env("WASSAT_PROJECT_HINTS") != nil
     path = env("WASSAT_PROJECT_HINTS")

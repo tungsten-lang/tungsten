@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(850 total), grouped by area, with its declaration, a one-line
+(852 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -18,6 +18,7 @@ summary from the source header, and a link to the source.
 | `Atomic` | `+ Atomic` | Atomic — a native signed-i64 atomic cell. | [`core/atomic.w`](../core/atomic.w) |
 | `Process` | `+ Process` | Child-process control: spawn / poll / wait / kill, plus exec. | [`core/process.w`](../core/process.w) |
 | `Array` | `+ Array` | Ordered, mutable collection of typed values. Element type chosen at | [`core/array.w`](../core/array.w) |
+| `AhoCorasick` | `+ AhoCorasick` | — | [`core/pattern_search.w`](../core/pattern_search.w) |
 | `Base64` | `+ Base64` | Base64 and Base64URL codecs (RFC 4648). | [`core/base64.w`](../core/base64.w) |
 | `BigArray` | `+ BigArray` | Same shape as Array, but i64 fields for >2^32 elements. Used for | [`core/big_array.w`](../core/big_array.w) |
 | `BitOps` | `+ BitOps` | Fixed-width bit operations. | [`core/bit_ops.w`](../core/bit_ops.w) |
@@ -387,6 +388,7 @@ summary from the source header, and a link to the source.
 | `Number` | `+ Number` | Number — root of the numeric tower. Every concrete number is either a | [`core/number.w`](../core/number.w) |
 | `Object` | `+ Object < BlankSlate` | Object is the default root of all Tungsten objects. Object inherits from BlankSlate (the | [`core/object.w`](../core/object.w) |
 | `Path` | `+ Path` | Path — immutable filesystem path | [`core/path.w`](../core/path.w) |
+| `PatternSearch` | `+ PatternSearch` | Exact sequence matching for String bytes and indexed Arrays. | [`core/pattern_search.w`](../core/pattern_search.w) |
 | `Promise` | `+ Promise` | Promise — writable, exactly-once settlement for a read-only Future. | [`core/promise.w`](../core/promise.w) |
 | `Quantity` | `+ Quantity` | Quantity — numeric value with unit (tag 0xFFFD) | [`core/quantity.w`](../core/quantity.w) |
 | `QuantumCircuit` | `+ QuantumCircuit` | Quantum — reversible circuit construction, cost accounting, and simulation. | [`core/quantum.w`](../core/quantum.w) |

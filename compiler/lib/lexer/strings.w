@@ -91,8 +91,13 @@
             @col += 2
           elsif esc == "u" && @pos + 5 < @chars.size()
             hex = @chars[@pos + 2] + @chars[@pos + 3] + @chars[@pos + 4] + @chars[@pos + 5]
-            codepoint = hex.to_i(16)
-            str += codepoint.chr()
+            # Int#chr maps zero to an empty string. Preserve U+0000 as
+            # one byte, just like the explicit NUL escape above.
+            if hex == "0000"
+              str += "\0"
+            else
+              codepoint = hex.to_i(16)
+              str += codepoint.chr()
             @pos += 6
             @col += 6
           else

@@ -10,6 +10,11 @@ in JS
 # kind: :source | :json | :text | :bytes
 JS_MODULE_LOADER_HOOK = [nil]
 
+# A browser can start the fetch immediately and enqueue the continuation
+# when its response arrives. Other realms keep the ordinary job queue.
++ Realm
+  rw :dynamic_import_hook
+
 # Active script or module URL for resolving relative dynamic imports / ShadowRealm.importValue.
 JS_CURRENT_URL = [""]
 
@@ -1130,7 +1135,11 @@ JS_MOD_NS_SHAPE = [nil]
     return cap.promise
   # Enqueue ContinueDynamicImport asynchronously so it never preempts active DFS module evaluation!
   job = ->() js_mod_dynamic_import_run(r, cap, ref_url, spec, attrs, phase)
-  r.enqueue_job(job)
+  hook = r.dynamic_import_hook
+  begin
+    r.enqueue_job(job) if hook == nil || !hook.call(ref_url, spec, cap, job)
+  rescue ex
+    js_call_arr(cap.reject, nil, [js_error_value(ex)])
   cap.promise
 
 # ---- ShadowRealm.prototype.importValue wiring ----

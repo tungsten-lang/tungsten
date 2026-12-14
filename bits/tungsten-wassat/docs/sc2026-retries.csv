@@ -426,3 +426,8 @@ c14f0c610d59a9d5e8cec328485b916f,vdw_3_13_n161,proj1-m8-60,60,unsat,7.679781,ari
 0359596347daa117da50950748bc06d1,j3037_9_rggt_bm1,proj1-uniform9-300,300,solver-timeout,300.000000,,,0
 372021735d9e46002b862aa2a038a818,j3045_4_rggt_bm1,proj2-p4-30,30,unsat,3.886869,project_schedule,published UNSAT,0
 0359596347daa117da50950748bc06d1,j3037_9_rggt_bm1,proj2-p9-240,240,unsat-unverified,99.778906,project_schedule,schedule replay,0
+0cab9100cdd8505069301d658d085899,AProVE07-01,orbit3-terms180,180,solver-timeout,180.000000,,,0
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,orbit3-terms180,180,solver-timeout,180.000000,,,0
+b697738cefe9cb2dd62f24653a13b341,EDP3-60000,orbit4-local2,2,sat,1.151089,discrepancy,model replay,0
+ebc40cf47836100655aea44ef1ed46da,MM-23-2-2-3-B,orbit4-local2,2,sat,0.622056,brent,model replay,0
+a42230be4432b010789b6f97b090343c,soelberg_unit_223,orbit4-local2,2,sat,0.063768,unit_orbits,model replay,0

@@ -66,6 +66,40 @@ def tensor(rng, shape, zero=False):
     return f
 
 
+def brent(rank):
+    """Encode tr(ABC) over F2 with binary ANDs and a chain of XORs."""
+    f = Formula()
+
+    def conjunction(x, y):
+        z = f.var()
+        f.rows.extend([(-x, -y, z), (x, -z), (y, -z)])
+        return z
+
+    def parity(x, y, z, odd=False):
+        for signs in product((-1, 1), repeat=3):
+            if (signs.count(-1) % 2) != odd:
+                f.rows.append(tuple(s * v for s, v in zip(signs, (x, y, z))))
+
+    products = []
+    for term in range(rank):
+        a, b, c = [[f.var() for _ in range(9)] for _ in range(3)]
+        if term < 2:
+            f.rows.extend((axis[4 * term],) for axis in (a, b, c))
+        pairs = [conjunction(x, y) for x, y in product(a, b)]
+        products.append([conjunction(xy, z) for xy, z in product(pairs, c)])
+
+    for index, row in enumerate(zip(*products)):
+        a, b, c = index // 81, index // 9 % 9, index % 9
+        target = a % 3 == b // 3 and b % 3 == c // 3 and c % 3 == a // 3
+        acc = row[0]
+        for x in row[1:-2]:
+            z = f.var()
+            parity(acc, x, z)
+            acc = z
+        parity(acc, row[-2], row[-1], target)
+    return f
+
+
 def union_circuit(width):
     """Ask for every complement using a shared pool of pairwise unions."""
     f = Formula()
@@ -460,6 +494,7 @@ def main():
     cases.extend(("layered_triples", layered_triples(n)) for n in (3, 5))
     cases.extend(("channel_cover", channels(rng, width, blocks))
                  for width, blocks in [(3, 4), (5, 16), (8, 10)])
+    cases.append(("brent", brent(23)))
     counts = Counter()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "case.cnf"

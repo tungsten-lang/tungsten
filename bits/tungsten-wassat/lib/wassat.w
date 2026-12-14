@@ -102,6 +102,9 @@ use sliding_puzzle
 use summle
 use stedman
 use hantzsche_wendt
+use unit_orbits
+use discrepancy
+use brent
 use gray_track
 use matching_balance
 use signed_hall
@@ -657,6 +660,20 @@ use cover_split
   # Validate the DRAT preprocessing limit before any early certificate
   # writer can publish a proof. The fallback uses the same parsed value.
   drat_pre_limit = proof_mode == WASSAT_PROOF_DRAT ? wassat_pre_max_clauses : 0
+  if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && config.units == 0 && config.max_clause_size == 4 && env("WASSAT_DISCREPANCY") != "0"
+    edp_work = i64[7]
+    edp_model = wassat_discrepancy(formula, clock_ms() + 5000, edp_work)
+    tprof = wassat_prof("cli.discrepancy", tprof)
+    if edp_model != nil
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(edp_model)
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified discrepancy sequence)")
+      wassat_status(quiet, "c lane: discrepancy")
+      wassat_status(quiet, "c discrepancy length=[edp_work[0]] prime_choices=[edp_work[1]] variables=[edp_work[2]] clauses=[edp_work[3]]")
+      wassat_status(quiet, "c conflicts: [edp_work[4]], decisions: [edp_work[5]], props: [edp_work[6]]")
+      exit(10)
+
   if !flat32_raw && pair_quotient == nil && wrat_final == nil && env("WASSAT_RECONFIGURATION") != "0"
     certificate = wassat_jump_cut(formula, drat_final != nil)
     if certificate != nil
@@ -1014,6 +1031,34 @@ use cover_split
       output.emit(hw["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified Hantzsche-Wendt group-ring unit)")
       wassat_status(quiet, "c hantzsche supports=[hw["support_left"]]+[hw["support_right"]], xor_rows=[hw["xor_rows"]], candidates=[hw["candidates"]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+
+  if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size <= 4 && config.binary >= 2 * 23 * (81 + 729) && env("WASSAT_BRENT") != "0"
+    brent_work = i64[3]
+    brent_model = wassat_brent_model(formula, clock_ms() + 5000, brent_work)
+    tprof = wassat_prof("cli.brent", tprof)
+    if brent_model != nil
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(brent_model)
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified matrix multiplication)")
+      wassat_status(quiet, "c lane: brent")
+      wassat_status(quiet, "c brent rank=[brent_work[0]] walks=[brent_work[1]] decompositions=[brent_work[2]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+
+  if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && config.units >= 2 && env("WASSAT_UNIT_ORBITS") != "0"
+    orbit_work = i64[7]
+    unit_model = wassat_unit_orbits(formula, clock_ms() + 500, orbit_work)
+    tprof = wassat_prof("cli.unit_orbits", tprof)
+    if unit_model != nil
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(unit_model)
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified group-ring unit)")
+      wassat_status(quiet, "c lane: unit_orbits")
+      wassat_status(quiet, "c unit products=[orbit_work[3]] maps=[orbit_work[4]] bits=[orbit_work[5]] support=[orbit_work[6]] nodes=[orbit_work[0]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
 

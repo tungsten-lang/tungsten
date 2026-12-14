@@ -615,10 +615,10 @@ budgets. All 84 models were checked against the original clauses.
 The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 302 of 400, with 26 further UNSAT answers independently checked.
 Across the [full runs](docs/sc2026-coverage.md) and
-[focused searches](docs/sc2026-frontier.md), 381 of 400 inputs have
+[focused searches](docs/sc2026-coverage.md#three-new-sat-models), 384 of 400 inputs have
 a checked result. Two used independently checked scheduling projections
 with external project data. The [per-input table](docs/sc2026-coverage.csv)
-includes the time limits, verification methods and 19 remaining cases.
+includes the time limits, verification methods and 16 remaining cases.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many
@@ -769,6 +769,14 @@ of the transition rules. Each check has a separate disable switch,
 `WASSAT_SQUARE_RESIDUE=0`, `WASSAT_SIGNED_PRODUCT=0` and
 `WASSAT_WORD_CLOSURE=0`, respectively. The [coverage report](docs/sc2026-coverage.md)
 includes independent checks for the three arguments.
+
+Three searches propose SAT models in both fast and proof modes.
+`unit_orbits` recovers a group multiplication table from parity circuits,
+`discrepancy` chooses prime signs for a multiplicative sequence and
+`brent` searches for a binary matrix multiplication algorithm. Each
+replays the original clauses and falls back if the proposal fails. A
+positive conflict limit skips them. To disable one, set
+`WASSAT_UNIT_ORBITS=0`, `WASSAT_DISCREPANCY=0` or `WASSAT_BRENT=0`.
 
 For reduced SHA-1 circuits with a free input block, `word_columns`
 works backward from the running state to the message words. It solves

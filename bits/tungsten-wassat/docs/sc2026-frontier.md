@@ -4,7 +4,9 @@ Starting with 366 checked decisions, Wassat added **15 UNSAT results**.
 Twelve agree with published verdicts. The openstacks input,
 `vdw_4_8_n147` and `j3037_9_rggt_bm1` have no published verdict and
 passed separate checks. Two of the 15 runs used external scheduling
-hints checked against the original CNF. That leaves 19 inputs open. The
+hints checked against the original CNF. This pass left 19 inputs open.
+[Three later SAT results](sc2026-coverage.md#three-new-sat-models)
+reduced that count to 16. The
 [coverage table](sc2026-coverage.csv) selects one run per input across
 release builds and budgets. The [retry log](sc2026-retries.csv) retains
 the other attempts and timeouts. The public inputs informed development.
@@ -60,8 +62,9 @@ The same binary solved all eight in separate two-second retries.
 `mask1-short2` tested both DSC125 clique instances, both DivS cases
 and the four new short results. `mask1-repeat2` tested the remaining
 two misses. The clique checks took 0.039 and 0.047 seconds. These
-retries and the full run together reproduce all 336 decisions in
-the [two-second coverage total](sc2026-coverage.md#coverage-across-runs).
+retries and the full run together reproduce the 336 decisions in
+the [two-second coverage total](sc2026-coverage.md#coverage-across-runs)
+at the end of this pass.
 The full run retains its original timeout rows and PAR-2.
 
 With eight workers and a 60-second limit, `mask1-m8-60` matched the

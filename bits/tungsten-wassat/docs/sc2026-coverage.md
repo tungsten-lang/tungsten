@@ -6,15 +6,16 @@ added 23 and [longer searches](sc2026-exchanges.md) added nine. The
 models are computed from the input. These experiments used public
 benchmark instances during development.
 
-Across the full track, **381 of 400** inputs have a replayed model, a
+Across the full track, **384 of 400** inputs have a replayed model, a
 published UNSAT match or an independent UNSAT check. Wassat still has
-19 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
+16 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
 derived from external PSPLIB descriptions and verified against each CNF.
 The [coverage table](sc2026-coverage.csv) includes all 400
 GBD identifiers, the published verdict where available and the individual
 run times. Filter `checked_status` for `open` to get the remaining inputs.
 The [follow-up report](sc2026-frontier.md) covers the 34 inputs that
-were open at 366 and explains how to repeat the new searches.
+were open at 366. The [next pass](#three-new-sat-models) added three
+checked models for inputs without a published verdict.
 
 ## Two seconds per input
 
@@ -88,23 +89,23 @@ corrected decoder and all seven results of that retry.
 
 | Limit | Additional replayed SAT | Additional published UNSAT matches | Additional offline UNSAT checks | Cumulative |
 | ---: | ---: | ---: | ---: | ---: |
-| 2 s | 184 | 126 | 26 | 336 |
-| 10 s | 5 | 14 | 0 | 355 |
-| 30 s | 0 | 1 | 0 | 356 |
-| 60 s | 2 | 1 | 0 | 359 |
-| 120 s | 0 | 1 | 0 | 360 |
-| 180 s | 1 | 2 | 0 | 363 |
-| 240 s | 0 | 4 | 1 | 368 |
-| 300 s | 0 | 1 | 0 | 369 |
-| 600 s | 8 | 0 | 1 | 378 |
-| 900 s | 0 | 2 | 0 | 380 |
-| 1,800 s | 1 | 0 | 0 | 381 |
+| 2 s | 187 | 126 | 26 | 339 |
+| 10 s | 5 | 14 | 0 | 358 |
+| 30 s | 0 | 1 | 0 | 359 |
+| 60 s | 2 | 1 | 0 | 362 |
+| 120 s | 0 | 1 | 0 | 363 |
+| 180 s | 1 | 2 | 0 | 366 |
+| 240 s | 0 | 4 | 1 | 371 |
+| 300 s | 0 | 1 | 0 | 372 |
+| 600 s | 8 | 0 | 1 | 381 |
+| 900 s | 0 | 2 | 0 | 383 |
+| 1,800 s | 1 | 0 | 0 | 384 |
 
 All 191 published SAT instances have replayed models. Of the 163 published
 UNSAT instances, 152 have matching results. Of the 46 inputs without
-a published verdict, ten have replayed models and 28 have independent
-UNSAT checks. The remaining 19 comprise 11 published UNSAT and
-eight without a published verdict. Published matches alone do not establish
+a published verdict, 13 have replayed models and 28 have independent
+UNSAT checks. The remaining 16 comprise 11 published UNSAT and
+five without a published verdict. Published matches alone do not establish
 independent proof replay.
 
 The single-worker `sqrt-mitern168` trial finished in 51.73 seconds
@@ -122,14 +123,73 @@ verdict in 296.17 seconds under a 300-second limit. The `T90`
 and `T92` trials timed out at 300 seconds each. The Green–Tao trial
 timed out at 240 seconds.
 
-Of the 70 timeouts in `even4`, six have a result in a different
-two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance
-and the four short [follow-up results](sc2026-frontier.md).
+Of the 70 timeouts in `even4`, nine have a result in a different
+two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance,
+the four short [follow-up results](sc2026-frontier.md) and the three
+SAT results below.
 Another 45 have results at higher limits. The
 slowest of the additional SAT results was the size-47 grid at
 523.03 seconds.
 
+## Three new SAT models
+
+The `orbit4-local2` release trial ran the three inputs separately with
+the default fast portfolio and a two-second limit. Times exclude the
+independent harness replay. All three inputs had timed out in `even4`.
+The earlier `orbit3-terms180` runs on `AProVE07-01` and
+`AProVE07-26-sc2007` both timed out after 180 seconds.
+
+| Input | Search | Seconds | Clauses replayed |
+| --- | --- | ---: | ---: |
+| `soelberg_unit_223` | `unit_orbits` | 0.063768 | 328,719 |
+| `MM-23-2-2-3-B` | `brent` | 0.622056 | 117,207 |
+| `EDP3-60000` | `discrepancy` | 1.151089 | 4,571,725 |
+
+* **Group-ring units.** The XOR components partition the pairwise AND
+  gates by product. The identity row and column let Wassat recover
+  inverses. It tries order-four symmetries motivated by
+  [Gardam, section 4](https://arxiv.org/abs/2312.05240), cancels equal
+  monomials over F2 and searches the remaining parity equations.
+  On this input 55 Boolean choices and 92 search nodes yielded two
+  supports of size 29.
+* **Matrix multiplication.** The solver reconstructs the tensor axes
+  from signed gates and parity equations. Starting from the 27 ordinary
+  products, it applies flips and merges to reach rank 23. It then searches
+  invertible changes of basis and matches terms to the forced coefficients
+  using the symmetry described by
+  [Palladinos, section 5](https://arxiv.org/abs/2607.29291). The eighth
+  generated decomposition gave a match. The solver stores neither a
+  decomposition nor a basis triple.
+* **Discrepancy.** For completely multiplicative signs, the sum along
+  stride `d` equals the ordinary prefix sum times the sign at `d`.
+  [Konev and Lisitsa](https://cgi.csc.liv.ac.uk/~konev/pdf/KonevL15.pdf)
+  study this restriction. Wassat starts with the nonprincipal character
+  modulo three, assigning −1 to the prime three. It retains the last
+  balanced prefix before a violation and searches for larger prime signs
+  using bounds on the change to each prefix. This left 5,918 prime
+  choices in a 60,057-variable CNF with 243,651 clauses. The solver
+  reconstructs the original counters for every stride.
+
+All three searches only propose models. An expired search, an inconsistent
+restriction or a failed replay returns control to the rest of the solver.
+To repeat the trial, use the [reproduction commands](sc2026-frontier.md#reproduction)
+through the definition of `run_selection`, then run
+
+```sh
+select_run orbit4-local2
+run_selection 2
+```
+
 ## Regression checks
+
+The three new searches passed 12 compiled and 12 interpreted examples.
+The release passed two sets of 172 differential cases and all 96
+[generated proposals](../benchmarks/model_proposal_test.py), including
+signed, shuffled matrix circuits. A separately permuted and complemented
+copy of the competition matrix input passed replay before and after
+translation to the original numbering. All three inputs produced valid
+models in DRAT mode, with no proof file left behind. With a one-conflict
+limit, fast and DRAT modes skipped the searches and returned `UNKNOWN`.
 
 The `reg2` build passed two sets of 150 [differential cases](../benchmarks/differential.py),
 including model and proof checks. Five seeds produced 460

@@ -51,6 +51,12 @@ use symmetry_fix
 use block_csp
 use compact_domains
 use arithmetic_coloring
+use ternary_search
+use threshold_diffusion
+use weighted_demands
+use project_verify
+use interval_packing
+use transition_capacity
 use ramsey_lex
 use gate_closure
 use gate_miter
@@ -246,6 +252,14 @@ use cover_split
   if !out["fast"] && out["proof"] == nil && out["drat"] == nil && out["lrat"] == nil
     raise "choose a mode: --proof/--lrat/--drat <path> for checkable answers, --fast for trusted ones"
   out
+
+# Optional wall budgets for searches that cannot emit a clausal proof
+# or debit the conflict budget of the downstream solver.
+-> wassat_fast_search_ms(enabled, name)
+  return 0 unless enabled
+  value = env(name)
+  return 0 if value == nil || value == "0"
+  wassat_decimal_in_range(name, value, 1, 3600000)
 
 # The mode a parsed option set selects: "proof" or "fast". `--drat` implies
 # proof mode -- it produces a certificate, just in the plain dialect.
@@ -653,6 +667,47 @@ use cover_split
       wassat_status(quiet, "c mode: token jump capacity cut")
       wassat_status(quiet, "c conflicts: 0, decisions: 0")
       print(certificate) if drat_final == "-"
+      exit(20)
+  # The compact parser omits clause lengths. Its raw portfolio cannot
+  # launch the ordinary wide treewidth scout, so check the input here.
+  if flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0 && config.max_clause_size == 4 && env("WASSAT_TREEWIDTH") != "0"
+    tree_work = i64[32]
+    tree_status = wassat_treewidth_refute(formula, tree_work, i64[2], clock_ms() + 5000)
+    if tree_work[4] > 0
+      tprof = wassat_prof("cli.treewidth", tprof)
+      wassat_treewidth_profile(tree_work, "compact.treewidth") if env("WASSAT_PROFILE") == "1"
+    if tree_status == -1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (clause-checked treewidth minor)")
+      wassat_status(quiet, "c lane: treewidth")
+      wassat_status(quiet, "c treewidth vertices=[tree_work[4]] edges=[tree_work[5]] width=[tree_work[7]] minor=[tree_work[9]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.units >= 3 && config.max_clause_size >= 4 && env("WASSAT_TRANSITION_CAPACITY") != "0"
+    transition = i64[10]
+    shortage = wassat_transition_refute(formula, transition, clock_ms() + 5000)
+    if transition[1] > 0
+      tprof = wassat_prof("cli.transition_capacity", tprof)
+      wassat_prof_note("transition state=[transition[1]] stride=[transition[2]] steps=[transition[3]] template=[transition[4]] facts=[transition[5]] actions=[transition[6]] implications=[transition[7]] closures=[transition[8]]")
+    if shortage
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (exclusive transition capacity)")
+      wassat_status(quiet, "c lane: transition_capacity")
+      wassat_status(quiet, "c steps=[transition[3]] facts=[transition[5]] actions=[transition[6]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size >= 4 && env("WASSAT_INTERVAL_PACKING") != "0"
+    packing = i64[10]
+    pack_status = wassat_interval_pack_refute(formula, packing, clock_ms() + 5000)
+    if packing[1] > 0
+      tprof = wassat_prof("cli.interval_packing", tprof)
+      wassat_prof_note("packing items=[packing[1]] board=[packing[2]]x[packing[3]] area=[packing[9]] scale=[packing[4]] nodes=[packing[5]] gaps=[packing[6]] expired=[packing[7]]")
+    if pack_status == -1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (interval graph packing)")
+      wassat_status(quiet, "c lane: interval_packing")
+      wassat_status(quiet, "c packing items=[packing[1]] board=[packing[2]]x[packing[3]] area=[packing[9]] nodes=[packing[5]]")
+      wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
       exit(20)
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 4 && config.units == 0 && env("WASSAT_EVEN_COVER") != "0"
     ec = i64[6]
@@ -1247,6 +1302,76 @@ use cover_split
         wassat_status(quiet, "c bound vertices=[bw[2]] positive=[bw[4]] negative=[bw[5]] upper=[bw[6]]")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
+  extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
+  project_ms = wassat_fast_search_ms(extended_search, "WASSAT_PROJECT_MS")
+  if project_ms > 0 && env("WASSAT_PROJECT_HINTS") != nil
+    path = env("WASSAT_PROJECT_HINTS")
+    if File.file?(path) && File.size(path) <= 4000000
+      workers = 1
+      if !wassat_sequential? && env("WASSAT_PROJECT_WORKERS") != nil
+        workers = wassat_decimal_in_range("WASSAT_PROJECT_WORKERS", env("WASSAT_PROJECT_WORKERS"), 1, 12)
+        workers = System.cpu_count if workers > System.cpu_count
+      pw = i64[27]
+      limit = clock_ms() + project_ms
+      exhausted = wassat_project_refute(formula, read_file(path), pw, limit, workers)
+      tprof = wassat_prof("cli.project_schedule", tprof)
+      wassat_prof_note("project phase=[pw[14]] checks=[pw[15]] patterns=[pw[17]] nodes=[pw[11]] hits=[pw[12]] cuts=[pw[13]] prefixes=[pw[23]]/[pw[25]] expired=[pw[18]]")
+      if exhausted
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c mode: fast (project scheduling)")
+        wassat_status(quiet, "c lane: project_schedule")
+        wassat_status(quiet, "c project jobs=[pw[0]] horizon=[pw[1]] nodes=[pw[11]] workers=[workers]")
+        wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+        exit(20)
+  demand_ms = wassat_fast_search_ms(extended_search, "WASSAT_DEMAND_MS")
+  if demand_ms > 0
+    demand_work = i64[16]
+    demands = wassat_demand_refute(formula, clock_ms() + demand_ms, demand_work)
+    tprof = wassat_prof("cli.weighted_demands", tprof)
+    wassat_prof_note("demands leaves=[demand_work[5]] merges=[demand_work[6]] limit=[demand_work[4]] labels=[demand_work[7]] rows=[demand_work[8]] nodes=[demand_work[9]] expired=[demand_work[11]]")
+    if demands == -1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (weighted conditional demands)")
+      wassat_status(quiet, "c lane: weighted_demands")
+      wassat_status(quiet, "c demands nodes=[demand_work[9]] forced=[demand_work[10]] limit=[demand_work[4]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  diffusion_ms = wassat_fast_search_ms(extended_search, "WASSAT_DIFFUSION_MS")
+  if diffusion_ms > 0
+    diffusion_work = i64[16]
+    diffusion = wassat_diff_refute(formula, clock_ms() + diffusion_ms, diffusion_work)
+    tprof = wassat_prof("cli.threshold_diffusion", tprof)
+    wassat_prof_note("diffusion clauses=[diffusion_work[0]] vertices=[diffusion_work[11]] cap=[diffusion_work[3]] target=[diffusion_work[4]] nodes=[diffusion_work[8]] expired=[diffusion_work[7]]")
+    if diffusion == -1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (threshold diffusion closure)")
+      wassat_status(quiet, "c lane: threshold_diffusion")
+      wassat_status(quiet, "c diffusion nodes=[diffusion_work[8]] dominated=[diffusion_work[9]] pruned=[diffusion_work[10]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  # An opt-in extended search for small, pure 3-CNFs. Its tree does not
+  # produce a clausal proof or share a conflict budget with the CDCL arms.
+  tri_ms = wassat_fast_search_ms(extended_search, "WASSAT_TERNARY_MS")
+  if tri_ms > 0 && config.ternary_count == formula["flat_ncl"]
+    tri_search = wassat_ternary_search(formula, clock_ms() + tri_ms)
+    tprof = wassat_prof("cli.ternary_search", tprof)
+    tw = tri_search["work"]
+    wassat_prof_note("ternary_search nodes=[tw[1]] decisions=[tw[2]] props=[tw[3]] conflicts=[tw[4]] expired=[tw[6]]")
+    if tri_search["status"] != 0
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      if tri_search["status"] == 1
+        output.emit(tri_search["model"])
+      else
+        wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact ternary search)")
+      wassat_status(quiet, "c lane: ternary_search")
+      wassat_status(quiet, "c conflicts: [budget_used + tw[4]], decisions: [tw[2]], props: [tw[3]]")
+      exit(tri_search["status"] == 1 ? 10 : 20)
   # Two-color arithmetic hypergraphs (Van der Waerden, Schur, Pythagorean,
   # Ramsey): scopes are verified against the family's mathematical shape
   # and decided by exhaustive bounded search over the extracted scopes.
@@ -1255,14 +1380,18 @@ use cover_split
   if !flat32_raw && env("WASSAT_ARITHMETIC_COLORING") != "0"
     # This lane precedes the solving arms. Include recognition and search
     # in its wall budget; exhaustion returns unknown and falls through.
-    arith = wassat_arith_coloring_solve(formula, WASSAT_ARITH_NODE_CAP, clock_ms() + WASSAT_ARITH_DEADLINE_MS)
+    cover_ms = wassat_fast_search_ms(extended_search, "WASSAT_ARITH_COVER_MS")
+    arith = wassat_arith_coloring_solve(formula, WASSAT_ARITH_NODE_CAP, clock_ms() + WASSAT_ARITH_DEADLINE_MS, cover_ms)
     tprof = wassat_prof("cli.arithmetic_coloring", tprof)
     if arith["recognized"]
       wassat_prof_note("arithmetic.search status=[arith["status"]] elements=[arith["elements"]] scopes=[arith["scopes"]] nodes=[arith["nodes"]]")
     if env("WASSAT_PROFILE") == "1" && arith["work"] != nil
       cw = arith["count_work"]
       ww = arith["watch_work"]
-      if ww != nil
+      cv = arith["cover_work"]
+      if cv != nil
+        wassat_prof_note("arithmetic.cover components=[cv[8]] nodes=[cv[1]] width=[cv[5]] targets=[cv[4]] stop=[cv[3]] polls=[cv[11]] workers=[cv[16]] cases=[cv[15]] reflections=[cv[17]]")
+      elsif ww != nil
         wassat_prof_note("arithmetic.watch nodes=[ww[2]] calls=[ww[18]] visits=[ww[6]] reads=[ww[19]] moves=[ww[20]] safe=[ww[21]] forces=[ww[7]] enqueued=[ww[11]] processed=[ww[16]] undone=[ww[10]] branches=[ww[12]] conflicts=[ww[13]] scopes=[ww[14]] literals=[ww[15]] stop=[ww[5]] polls=[ww[8]]")
       elsif cw != nil
         wassat_prof_note("arithmetic.count nodes=[cw[2]] calls=[cw[18]] updates=[cw[6]] undo_updates=[cw[10]] forces=[cw[7]] enqueued=[cw[11]] processed=[cw[16]] branches=[cw[12]] conflicts=[cw[13]] scopes=[cw[14]] literals=[cw[15]] stop=[cw[5]] polls=[cw[8]]")
@@ -1275,6 +1404,7 @@ use cover_split
       output.emit(arith["model"])
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact arithmetic two-coloring)")
       wassat_status(quiet, "c lane: arithmetic_coloring")
+      wassat_status(quiet, "c arithmetic cover components=[arith["cover_work"][8]]") if arith["cover_work"] != nil
       wassat_status(quiet, "c arith family=[arith["family"]], elements=[arith["elements"]], scopes=[arith["scopes"]], nodes=[arith["nodes"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
@@ -1284,6 +1414,7 @@ use cover_split
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (exact arithmetic two-coloring)")
       wassat_status(quiet, "c lane: arithmetic_coloring")
+      wassat_status(quiet, "c arithmetic cover components=[arith["cover_work"][8]]") if arith["cover_work"] != nil
       wassat_status(quiet, "c arith family=[arith["family"]], elements=[arith["elements"]], scopes=[arith["scopes"]], nodes=[arith["nodes"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)

@@ -22,6 +22,7 @@
 
 use monochrome_count
 use monochrome_watch
+use monochrome_cover
 
 WASSAT_ARITH_MAX_ELEMENTS = 700
 WASSAT_ARITH_MAX_SCOPES = 200000
@@ -209,6 +210,10 @@ WASSAT_ARITH_DEADLINE_MS = 50
     return "van-der-waerden"
   if wassat_arith_all_ap(scope_off, scope_elem, arith_prime_values(nelem), nscopes, deadline)
     return "green-tao"
+  # Odd-prime progressions can omit 2 altogether. Still check every
+  # difference in every scope against the new indexing.
+  if wassat_arith_all_ap(scope_off, scope_elem, arith_prime_values(nelem, true), nscopes, deadline)
+    return "green-tao"
   schur = true
   pythag = true
   si = 0
@@ -248,7 +253,7 @@ WASSAT_ARITH_DEADLINE_MS = 50
     i += 1
   values
 
--> arith_prime_values(nelem)
+-> arith_prime_values(nelem, odd_only = false)
   limit = 16000
   sieve = i8[limit + 1]
   values = i64[nelem]
@@ -256,8 +261,9 @@ WASSAT_ARITH_DEADLINE_MS = 50
   n = 2
   while n <= limit && found < nelem
     if sieve[n] == 0
-      values[found] = n
-      found += 1
+      if n > 2 || !odd_only
+        values[found] = n
+        found += 1
       m = n + n
       while m <= limit
         sieve[m] = 1
@@ -366,7 +372,7 @@ WASSAT_ARITH_DEADLINE_MS = 50
     i += 1
   true
 
--> wassat_arith_coloring_solve(formula, node_cap = WASSAT_ARITH_NODE_CAP, deadline = 0)
+-> wassat_arith_coloring_solve(formula, node_cap = WASSAT_ARITH_NODE_CAP, deadline = 0, cover_ms = 0)
   miss = wassat_arith_miss
   return miss unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
@@ -586,8 +592,28 @@ WASSAT_ARITH_DEADLINE_MS = 50
   return miss if wassat_arith_poll(meta) != 0
   count_work = nil
   watch_work = nil
-  status = 0
-  if env("WASSAT_ARITH_COUNT") != "0"
+  cover_work = nil
+  status = 2
+  if (family == "van-der-waerden" || family == "green-tao") && env("WASSAT_ARITH_COVER_MS") != "0"
+    cv = i64[18]
+    cv[16] = 1
+    cv[2] = node_cap
+    cv[10] = deadline
+    cv[7] = 1 if family == "green-tao"
+    if cover_ms > 0
+      cv[2] = 10000000000
+      cv[10] = clock_ms() + cover_ms
+      if !wassat_sequential? && env("WASSAT_ARITH_COVER_WORKERS") != nil
+        cv[16] = wassat_decimal_in_range("WASSAT_ARITH_COVER_WORKERS", env("WASSAT_ARITH_COVER_WORKERS"), 1, 12)
+        cv[16] = System.cpu_count if cv[16] > System.cpu_count
+    status = wassat_mcover_run(assign, scope_off, scope_elem, scope_forbid, nelem, nscopes, cv)
+    if status != 2
+      cover_work = cv
+      meta[1] = cv[1]
+      meta[3] = cv[3]
+  if cover_work != nil
+    meta[11] += cover_work[11]
+  elsif env("WASSAT_ARITH_COUNT") != "0"
     count_work = i64[32]
     if env("WASSAT_ARITH_WATCH") != "0"
       watch_work = count_work
@@ -621,6 +647,7 @@ WASSAT_ARITH_DEADLINE_MS = 50
   status = 0 if meta[3] != 0
   result = { "recognized": true, "status": status, "elements": nelem, "paired": paired,
     "scopes": nscopes, "nodes": meta[1], "family": family, "model": [], "work": meta, "count_work": watch_work == nil ? count_work : nil, "watch_work": watch_work }
+  result["cover_work"] = cover_work
   if status == 1
     model = []
     v = 1

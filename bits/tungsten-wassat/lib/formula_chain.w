@@ -22,8 +22,33 @@ use atomic_stop
 -> wassat_chain_header(lits, offs, lens, nc, nl, nv) (i64[] i64[] i64[] i64 i64 i64) bool
   return false if nv < 6 || nv > 2000000 || nc < 6 || nc > 20000000 || nl < 12 || nl > 80000000
   return false if offs.size < nc || lens.size < nc || lits.size < nl
-  return false if lens[0] != 1 || offs[0] < 0 || offs[0] >= nl || lits[offs[0]] != 1
-  lens[nc - 1] == 3
+  # The OR root needs one true child at the start and every child
+  # false at the end. Unit order and choice of leaf are immaterial.
+  return false if lens[0] != 1 || lens[1] != 1 || lens[2] != 1 || lens[nc - 1] != 3
+  # Keep unrelated unit-heavy formulas out of the worker slot. The
+  # final clause links the last leaves of consecutive layers, guarded
+  # by a negative selector numbered above both. The layer size divides
+  # the final leaf number. The full decoder still checks every clause.
+  o = offs[nc - 1] ## i64
+  return false if o < 0 || o > nl - 3
+  positive = 0 ## i64
+  selector = 0 ## i64
+  other = 0 ## i64
+  j = 0 ## i64
+  while j < 3
+    x = lits[o + j] ## i64
+    return false if x == 0 || x > nv || x < 0 - nv
+    if x > 0
+      positive = x
+    elsif 0 - x > selector
+      other = selector
+      selector = 0 - x
+    else
+      other = 0 - x
+    j += 1
+  return false if positive == 0 || other == 0 || selector <= positive
+  span = positive > other ? positive - other : other - positive ## i64
+  span >= 2 && positive % span == 0
 
 -> wassat_chain_pair(a, b) (i64 i64) i64
   return b * (b + 1) / 2 + a if a < b
@@ -228,9 +253,9 @@ use atomic_stop
   m[16] = hit
   hit
 
-# This experimental scout is opt-in while end-to-end qualification is pending.
+# Only admitted on the unbudgeted fast path, with a spare worker.
 -> wassat_chain_enabled?
-  env("WASSAT_FORMULA_CHAIN") == "1"
+  env("WASSAT_FORMULA_CHAIN") != "0"
 
 -> wassat_chain_plan(formula, workers, cdcl, sls, pre, extra)
   return nil unless wassat_chain_enabled?

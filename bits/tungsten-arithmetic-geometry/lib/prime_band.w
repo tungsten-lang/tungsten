@@ -113,12 +113,10 @@ use core/calculus/certified_transcendentals
   -> cyclotomic_masses(l, h)
     if !l.is_a?(Integer) || l < 3 || !l.prime? || !h.is_a?(Integer) || h < 1 || h >= l
       raise "expected an odd prime conductor and an invertible exponent in canonical range"
+    range = prime_range()
     table = []
-    if @core.size == 0 || @h.size == 0
-      return table
-    lo = (@x * @core[0][0] / @h[@h.size - 1][1]).ceil
-    hi = (@x * @core[@core.size - 1][1] / @h[0][0]).floor
-    p = lo < 2 ? 2 : lo
+    p = range[0]
+    hi = range[1]
     while p <= hi
       if ((p ## int) * h) % l == 1 && p.prime?
         table.push([p, 1])
@@ -128,3 +126,46 @@ use core/calculus/certified_transcendentals
   -> cyclotomic_excess(l, h, q, margin, tolerance)
     masses = cyclotomic_masses(l, h)
     excess(masses, q, l - 1, margin, tolerance)
+
+  -> prime_range()
+    return [2,1] if @core.size == 0 || @h.size == 0
+    lo = (@x * @core[0][0] / @h[@h.size - 1][1]).ceil
+    hi = (@x * @core[@core.size - 1][1] / @h[0][0]).floor
+    [lo < 2 ? 2 : lo, hi]
+
+  # Splitting field of X^3-2. The result is the order of Frobenius,
+  # or zero at a ramified prime. In S3 each order determines its class.
+  -> .s3_order(p)
+    if !p.is_a?(Integer) || p < 2 || !p.prime?
+      raise "expected a prime"
+    return 0 if p == 2 || p == 3
+    return 2 if p % 3 == 2
+    # A nonzero cube in F_p has three roots when p = 1 mod 3.
+    e = (p - 1) / 3
+    x = 2
+    a = 1
+    while e > 0
+      a = ((a ## int) * x) % p if e % 2 == 1
+      x = ((x ## int) * x) % p
+      e = e / 2
+    a == 1 ? 1 : 3
+
+  # For ONE automorphism of the specified order, not its whole class.
+  # Inverting the chosen automorphism leaves its conjugacy class unchanged.
+  -> s3_masses(order)
+    if !order.is_a?(Integer) || order < 1 || order > 3
+      raise "expected a Frobenius order of 1, 2 or 3"
+    class_size = [0,1,3,2][order]
+    range = prime_range()
+    table = []
+    p = range[0]
+    while p <= range[1]
+      if p.prime? && PrimeBand.s3_order(p) == order
+        table.push([p,Rational.new(1,class_size)])
+      p += 1
+    table
+
+  -> s3_excess(order, q, margin, tolerance)
+    if PrimeBand.s3_order(q) != 1
+      raise "expected a completely split prime"
+    excess(s3_masses(order), q, 6, margin, tolerance)

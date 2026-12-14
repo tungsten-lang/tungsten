@@ -1,0 +1,22 @@
+-- Murnaghan–Nakayama on beta sets, from the finite Saxl and Foulkes calculations.
+import integer_partitions
+import factorial
+
+-> symchar.sign (c : ℕ) : ℤ := if c % 2 = 0 then 1 else -1
+-> symchar.between (lo hi : ℕ) (bs : list ℕ) : ℕ := length (filter (fun c => lo < c ∧ c < hi) bs)
+-> symchar.move (b nb : ℕ) (bs : list ℕ) : list ℕ := map (fun c => if c = b then nb else c) bs
+-> symchar.beta (l : ℕ) : list ℕ → list ℕ
+  | [] => iota l 0
+  | x :: xs => (x+l-1) :: symchar.beta (l-1) xs
+-> symchar.remove : list ℕ → list ℕ → ℤ
+  | [], bs => 1
+  | k :: ks, bs => ∑ b ∈ bs, (if k ≤ b ∧ ¬ (b-k ∈ bs) then
+      symchar.sign (symchar.between (b-k) b bs) * symchar.remove ks (symchar.move b (b-k) bs)
+      else (0 : ℤ))
+
+-- lam is a partition and rho is a cycle type of the same size. Its order
+-- is irrelevant, so callers may concatenate unsorted lists of cycle lengths.
+-> symchar.character (lam rho : list ℕ) : ℤ :=
+  symchar.remove rho (symchar.beta (length lam) lam)
+-> symchar.centralizer_order (n : ℕ) (p : list ℕ) : ℕ :=
+  ∏ k ∈ iota n 1, (k ^ partition.mult k p * fact (partition.mult k p))

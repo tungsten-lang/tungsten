@@ -1,0 +1,77 @@
+-- Shifted Vandermonde. Using k+j instead of m-k avoids truncated subtraction.
+import arith
+
++ choose.shifted_sum (m n : ℕ) : ∀ j : ℕ,
+    (∑ k < m+1, choose m k * choose n (k+j)) = choose (m+n) (m+j)
+  induction m with j0 m ih j
+  · rw [sum_below_succ]
+    simp [choose_zero_zero]
+  · rw [succ_eq_add_one.nat]
+    have step : ∀ k < m+1, choose (m+1) (k+1) * choose n (k+1+j) =
+        choose m k * choose n (k+(j+1)) + choose m (k+1) * choose n (k+1+j)
+      intro k hk
+      have add : k+1+j = k+(j+1) := by ring
+      rw [choose_succ_succ, add]
+      ring
+    have split := sum_congr.nat (fun k => choose (m+1) (k+1) * choose n (k+1+j)) (fun k => choose m k * choose n (k+(j+1)) + choose m (k+1) * choose n (k+1+j)) (m+1) step
+    rw [sum_add.nat, ih (j+1)] at split
+    have back := sum_range_succ'.nat (fun k => choose m k * choose n (k+j)) (m+1)
+    rw [sum_below_succ, ih j, choose_eq_zero_of_lt m (m+1) (by linarith)] at back
+    rw [sum_range_succ'.nat, split, choose_zero_right]
+    have r : choose (m+1+n) (m+1+j) = choose (m+n) (m+j) + choose (m+n) (m+(j+1))
+      have a : m+1+n = m+n+1 := by ring
+      have b : m+1+j = m+j+1 := by ring
+      have c : m+(j+1) = m+j+1 := by ring
+      rw [a, b, c, choose_succ_succ]
+    rw [r]
+    rw [choose_zero_right] at back
+    linarith
+
++ choose.square_sum (s : ℕ) : (∑ k < s+1, choose s k * choose s k) = choose (2*s) s
+  have eq := choose.shifted_sum s s 0
+  have d : 2*s = s+s := by ring
+  rw [d]
+  simp at eq
+  exact eq
+
+-- Clearing denominators keeps the central binomial bound entirely in ℕ.
++ choose.central_fact (s : ℕ) : choose (2*s) s * fact s * fact s = fact (2*s)
+  have h := choose_mul_fact (2*s) s (by linarith)
+  have e : 2*s - s = s := by omega
+  rw [e] at h
+  exact h
+
++ choose.central_step (s : ℕ) :
+    (s+1) * choose (2*(s+1)) (s+1) = 2*(2*s+1) * choose (2*s) s
+  have h := choose.central_fact (s+1)
+  have r : fact (2*(s+1)) = (2*s+2) * ((2*s+1) * fact (2*s))
+    have a : 2*(s+1) = 2*s+1+1 := by ring
+    rw [a, fact_succ, fact_succ]
+    ring
+  rw [fact_succ s, r, ← choose.central_fact s] at h
+  have eq : ((s+1) * choose (2*(s+1)) (s+1)) * ((s+1)*fact s*fact s) =
+      (2*(2*s+1) * choose (2*s) s) * ((s+1)*fact s*fact s) := by linarith
+  have pos := mul_pos.nat ((s+1)*fact s) (fact s) (mul_pos.nat (s+1) (fact s) (by linarith) (fact_pos s)) (fact_pos s)
+  nlinarith
+
++ choose.central_sq (s : ℕ) : (3*s+1) * (choose (2*s) s)^2 ≤ (4^s)^2
+  induction s with s ih
+  · decide
+  · rw [succ_eq_add_one.nat, pow_succ.nat 4 s]
+    have step := choose.central_step s
+    have scale : (s+1)^2 * ((3*(s+1)+1) * (choose (2*(s+1)) (s+1))^2) =
+        (3*(s+1)+1) * (2*(2*s+1) * choose (2*s) s)^2
+      rw [← step]
+      ring
+    have bound := mul_le_mul_left.nat (16*(s+1)^2) ((3*s+1)*(choose (2*s) s)^2) ((4^s)^2) ih
+    -- 4(s+1)^2(3s+1) - (2s+1)^2(3s+4) = s.
+    have loose : 0 ≤ 4*s*(choose (2*s) s)^2 := by linarith
+    have weighted : (s+1)^2 * ((3*(s+1)+1) * (choose (2*(s+1)) (s+1))^2) ≤ (s+1)^2 * ((4^s)*4)^2 := by linarith
+    have pos : 0 < (s+1)^2 := by nlinarith
+    nlinarith
+
++ choose.central_le (s : ℕ) : choose (2*s) s ≤ 4^s
+  have h := choose.central_sq s
+  have z : 0 ≤ 3*s*(choose (2*s) s)^2 := by linarith
+  apply le_of_mul_self_le_mul_self.nat
+  linarith

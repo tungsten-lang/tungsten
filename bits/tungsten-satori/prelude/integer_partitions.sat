@@ -1,0 +1,27 @@
+-- A positive nonincreasing list summing to n. Enumeration follows the
+-- same recursion as the Saxl, Foulkes and chromatic polynomial certificates.
+-> partition.descending : list ℕ → Prop
+  | [] => True
+  | x :: xs => (∀ y ∈ xs, y ≤ x) ∧ partition.descending xs
+-> partition.of_size (n : ℕ) (xs : list ℕ) : Prop :=
+  sum xs = n ∧ (∀ x ∈ xs, x > 0) ∧ partition.descending xs
+-> partition.mult (k : ℕ) (xs : list ℕ) : ℕ := length (filter (fun x => x = k) xs)
+
+-- Every choice uses at least one box. n+1 steps include the final empty suffix.
+-> partition.fold_sum (f : list ℕ → ℚ) : ℕ → ℕ → ℕ → list ℕ → ℚ
+  | 0, n, m, pre => 0
+  | t + 1, n, m, pre => if n = 0 then f pre else
+      ∑ k ∈ iota (min n m) 1, partition.fold_sum f t (n-k) k (pre ++ [k])
+-> partition.fold_all (q : list ℕ → Prop) : ℕ → ℕ → ℕ → list ℕ → Prop
+  | 0, n, m, pre => False
+  | t + 1, n, m, pre => if n = 0 then q pre else
+      ∀ k ∈ iota (min n m) 1, partition.fold_all q t (n-k) k (pre ++ [k])
+-> partition.fold_any (q : list ℕ → Prop) : ℕ → ℕ → ℕ → list ℕ → Prop
+  | 0, n, m, pre => False
+  | t + 1, n, m, pre => if n = 0 then q pre else
+      ∃ k ∈ iota (min n m) 1, partition.fold_any q t (n-k) k (pre ++ [k])
+
+-> partition.sum (n : ℕ) (f : list ℕ → ℚ) : ℚ := partition.fold_sum f (n+1) n n []
+-> partition.all (n : ℕ) (q : list ℕ → Prop) : Prop := partition.fold_all q (n+1) n n []
+-> partition.any (n : ℕ) (q : list ℕ → Prop) : Prop := partition.fold_any q (n+1) n n []
+-> partition.count (n : ℕ) : ℚ := partition.sum n (fun p => 1)

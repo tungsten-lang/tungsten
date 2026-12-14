@@ -1,7 +1,7 @@
 -- Least-significant digit first.
 import arith
+import digits
 
--> binary.bit (v i : ℕ) : ℕ := (v/2^i)%2
 -> binary.pack : ℕ → (ℕ → ℕ) → ℕ
   | 0 => fun a => 0
   | d+1 => fun a => binary.pack d a+2^d*a d

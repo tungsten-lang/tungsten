@@ -1,0 +1,37 @@
+-- Row-major coordinates. Expand large minors only on request.
+-> det2.int (a b c d : ℤ) : ℤ := a*d-b*c
+-> det3.int (a b c d e f g h i : ℤ) : ℤ := a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g)
+-> det4.int (a b c d e f g h i j k l m n o p : ℤ) : ℤ :=
+  a * det3.int f g h j k l n o p - b * det3.int e g h i k l m o p +
+  c * det3.int e f h i j l m n p - d * det3.int e f g i j k m n o
+
++ det2.mul.int (a b c d e f g h : ℤ) :
+    det2.int (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.int a b c d * det2.int e f g h
+  unfold det2.int
+  ring
+
+-> det2.rat (a b c d : ℚ) : ℚ := a*d-b*c
+-> det3.rat (a b c d e f g h i : ℚ) : ℚ := a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g)
+-> det4.rat (a b c d e f g h i j k l m n o p : ℚ) : ℚ :=
+  a * det3.rat f g h j k l n o p - b * det3.rat e g h i k l m o p +
+  c * det3.rat e f h i j l m n p - d * det3.rat e f g i j k m n o
+
++ det2.mul.rat (a b c d e f g h : ℚ) :
+    det2.rat (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.rat a b c d * det2.rat e f g h
+  unfold det2.rat
+  ring
+
+-> det2.real (a b c d : ℝ) : ℝ := a*d-b*c
+-> det3.real (a b c d e f g h i : ℝ) : ℝ := a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g)
+
++ det2.mul.real (a b c d e f g h : ℝ) :
+    det2.real (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.real a b c d * det2.real e f g h
+  unfold det2.real
+  ring
+
+-> pfaffian4.rat (a b c d e f : ℚ) : ℚ := a*f-b*e+c*d
+
++ pfaffian4.square (a b c d e f : ℚ) :
+    det4.rat 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = pfaffian4.rat a b c d e f ^ 2
+  unfold det4.rat det3.rat pfaffian4.rat
+  ring

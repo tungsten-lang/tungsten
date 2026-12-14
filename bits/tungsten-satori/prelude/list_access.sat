@@ -1,0 +1,15 @@
+-- Zero-based lookup. An index beyond the last entry returns the given default.
+-> list.getD (fallback : α) : list α → ℕ → α
+  | [], i => fallback
+  | x :: xs, 0 => x
+  | x :: xs, i + 1 => list.getD fallback xs i
+
+-> list.tail : list α → list α
+  | [] => []
+  | x :: xs => xs
+
++ list.getD_nil (d : α) (i : ℕ) : list.getD d [] i = d := by rfl
++ list.getD_zero (d x : α) (xs : list α) : list.getD d (x :: xs) 0 = x := by rfl
++ list.getD_succ (d x : α) (xs : list α) (i : ℕ) :
+    list.getD d (x :: xs) (i + 1) = list.getD d xs i := by rfl
++ list.tail_cons (x : α) (xs : list α) : list.tail (x :: xs) = xs := by rfl

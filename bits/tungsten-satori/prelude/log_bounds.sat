@@ -1,0 +1,20 @@
+-- A finite certificate for log x between nonnegative endpoints.
+-- Taylor's remainder at a is at most r * exp a, where r = a^k/k!.
+-- If x ≤ exp a then x * (1-r) ≤ exp_taylor k a, contradicting lo.
+import complex_analysis
+import exp_order
+
++ log.bracket (k : ℕ) (x a b : ℝ) (hx : 0 < x) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (small : a^k / ((fact k : ℕ) : ℝ) < 1)
+    (lo : exp_taylor k a + x * (a^k / ((fact k : ℕ) : ℝ)) < x)
+    (hi : x < exp_taylor k b) : a < log x ∧ log x < b
+  constructor
+  · apply (exp_lt_exp a (log x)).mp
+    rw [exp_log x hx]
+    have rem := exp_sub_taylor_le k a a ha (by linarith)
+    by_contra h
+    have prod := mul_nonneg.real (1 - a^k / ((fact k : ℕ) : ℝ)) (exp a - x) (by linarith) (by linarith)
+    nlinarith
+  · apply (exp_lt_exp (log x) b).mp
+    rw [exp_log x hx]
+    linarith [exp_taylor.le_exp k b hb]

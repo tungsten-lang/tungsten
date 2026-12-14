@@ -1,0 +1,181 @@
+-- Companion arithmetic for the finite investigations. No new axioms.
+import arith
+import nat
+
+-- P r s e describes an admissible configuration of e edges. Each nonempty
+-- one splits on a used coordinate, with k matches from low rows to high
+-- columns. The caller supplies upper certificates only inside the table.
++ levels.bound (P : ℕ → ℕ → ℕ → Prop) (U : ℕ → ℕ → ℕ) (R S : ℕ)
+    (cut : ∀ r s e, P r s e → 0 < e →
+      ∃ a b c d u v k : ℕ, r = a+c ∧ s = b+d ∧ P a b u ∧ P c d v ∧
+        0 < k ∧ k ≤ a ∧ k ≤ d ∧ e = u+v+k)
+    (tab : ∀ a b c d k : ℕ, a+c ≤ R → b+d ≤ S → 0 < k → k ≤ a → k ≤ d →
+      U a b + U c d + k ≤ U (a+c) (b+d))
+    (r s e : ℕ) (hr : r ≤ R) (hs : s ≤ S) (hp : P r s e) : e ≤ U r s
+  by_contra bad
+  have he : ∃ n : ℕ, ∃ i j m : ℕ, i+j = n ∧ i ≤ R ∧ j ≤ S ∧ P i j m ∧ U i j < m
+    exact ⟨r+s, r, s, e, rfl, hr, hs, hp, by omega⟩
+  obtain ⟨n, hm, least⟩ := nat.exists_least
+    (fun n => ∃ i j m : ℕ, i+j = n ∧ i ≤ R ∧ j ≤ S ∧ P i j m ∧ U i j < m) he
+  obtain ⟨i,j,m,hij,hi,hj,p,fail⟩ := hm
+  obtain ⟨a,b,c,d,u,v,k,row,col,left,right,pos,ka,kd,edges⟩ := cut i j m p (by omega)
+  have hl : u ≤ U a b := by
+    by_contra no
+    exact least (a+b) (by omega) ⟨a,b,u,rfl,by omega,by omega,left,by omega⟩
+  have hright : v ≤ U c d := by
+    by_contra no
+    exact least (c+d) (by omega) ⟨c,d,v,rfl,by omega,by omega,right,by omega⟩
+  have step := tab a b c d k (by omega) (by omega) pos ka kd
+  rw [row,col] at fail
+  omega
+
+-- A scalar consequence of the active minor divisibility and Hadamard
+-- bounds. For m < 4^b the determinant is nonzero. Its two-adic order
+-- lies between q*loss and b*m.
++ loss.budget (b q m r R valuation : ℕ)
+    (hl : q * r ≤ valuation + q * R) (hu : valuation ≤ b*m) :
+    q*r ≤ b*m + q*R
+  omega
+
++ loss.row (d m : ℝ) (hd : 2 ≤ d) (hm : 2 ≤ m) :
+    d + m ≤ d*m
+  nlinarith
+
+-- Real even powers, including negative inputs. Write degree as 2(n+1).
+-- First prove the ordinary tangent inequality for X,Y nonnegative.
++ power.tangent (X Y : ℝ) (hx : 0 ≤ X) (hy : 0 ≤ Y) (n : ℕ) :
+    0 ≤ X * X^n - ((n : ℝ)+1)*X*Y^n + (n : ℝ)*Y*Y^n
+  induction n with n ih
+  · rw [cast_zero.real, pow_zero.real, pow_zero.real]
+    linarith
+  · rw [succ_eq_add_one.nat, cast_succ.real, pow_succ.real X n, pow_succ.real Y n]
+    have a := mul_nonneg.real X _ hx ih
+    have hn := (cast_le.real 0 n).mpr (by omega)
+    rw [cast_zero.real] at hn
+    have b := mul_nonneg.real ((n : ℝ)+1) (Y^n) (by linarith) (pow_nonneg.real Y n hy)
+    have c := mul_nonneg.real _ _ b (sq_nonneg.real (X-Y))
+    linarith
+
+-- The subtracted square is a uniform, explicit remainder for the
+-- interpolation bracket in the diluted spin glass problem.
++ power.even_gap (x y : ℝ) (n : ℕ) :
+    ((n : ℝ)+1)*(y^2)^n*(x-y)^2 ≤
+    x^2*(x^2)^n - 2*((n : ℝ)+1)*x*y*(y^2)^n + (2*(n : ℝ)+1)*y^2*(y^2)^n
+  have h := power.tangent (x^2) (y^2) (sq_nonneg.real x) (sq_nonneg.real y) n
+  linarith
+
++ cubic.norm (x y z : ℤ) (h : x+y+z = 0) : x*z-y*y = -(x*x+x*y+y*y)
+  have e : z = -x-y := by omega
+  rw [e]
+  ring
+
++ cubic.lift (x t : ℤ) :
+    (x+t)^3 + (x+t)^2 - 2*(x+t) - 1 =
+    x^3+x^2-2*x-1 + t*(3*x^2+2*x-2) + t^2*(3*x+1+t)
+  ring
+
++ frobenius.mass (e t c d : ℕ) (h : d = t*c*e) :
+    c*(t*e) = d
+  rw [h]
+  ring
+
+-- Only the two singleton patterns in a coordinate pair can change the
+-- number of incidences. Aligning the larger entries cannot decrease it.
++ levels.align (a b x y : ℕ) (ha : b ≤ a) (hx : y ≤ x) :
+    a*y+b*x ≤ a*x+b*y
+  have h := mul_le_mul_right.nat (a-b) y x hx
+  have e : a = (a-b)+b := by omega
+  have e1 : a*y = ((a-b)+b)*y := by rw [← e]
+  have e2 : a*x = ((a-b)+b)*x := by rw [← e]
+  linarith
+
+-- The threshold count in any s columns cannot exceed that in the
+-- top s columns. d is the count available at each degree threshold.
++ levels.layers (k s : ℕ) (d chosen top : ℕ → ℕ)
+    (h : ∀ i < k, chosen i ≤ s ∧ chosen i ≤ d i)
+    (t : ∀ i < k, top i = s ∨ top i = d i) :
+    sum_below k chosen ≤ sum_below k top
+  induction k with k ih
+  · simp
+  · rw [succ_eq_add_one.nat] at h t
+    have step := ih (fun i hi => h i (by omega)) (fun i hi => t i (by omega))
+    obtain ⟨a,b⟩ := h k (by omega)
+    rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    obtain left | right := t k (by omega) <;> omega
+
+-- Lower bounds for all Bernstein coefficients imply a lower bound at
+-- every point where the weights are nonnegative and sum to one.
++ bernstein.floor (k : ℕ) (w b : ℕ → ℝ) (c : ℝ)
+    (h : ∀ i < k, 0 ≤ w i ∧ c ≤ b i) :
+    c * sum_below k w ≤ sum_below k (fun i => b i * w i)
+  induction k with k ih
+  · simp
+  · rw [succ_eq_add_one.nat] at h
+    have step := ih (fun i hi => h i (by omega))
+    obtain ⟨a,bound⟩ := h k (by omega)
+    have term : c * w k ≤ b k * w k := by nlinarith
+    rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    linarith
+
+-- The first log digit at 13 forces rank two even if higher digits vary.
++ cubic.det13 (x y z : ℤ) :
+    (11+13*x)*(3+13*z) - (12+13*y)^2 =
+    6 + 13*(-9 + 3*x + 11*z - 24*y + 13*x*z - 13*y^2)
+  ring
+
+-- At 5419 the leading determinant vanishes, but the second digit is 99.
++ cubic.det5419 (x y z : ℤ) :
+    (10141571+5419^2*x)*(5768251+5419^2*z) - (13455739+5419^2*y)^2 =
+    99*5419 + 5419^2*(-4173521 + 5768251*x + 10141571*z - 26911478*y +
+      5419^2*(x*z-y^2))
+  ring
+
+-- Keep the signed term until after the two sums have been combined.
++ weight.center (p q a b r s : ℚ) (h : p*a+q*b = 0) :
+    p*a*r + q*b*s = p*a*(r-s)
+  have e : q*b = 0-p*a := by linarith
+  rw [e]
+  ring
+
+-- If each fine cell's mean times its mass reconstructs its raw sum,
+-- averaging those means with the original masses preserves the total.
++ weight.tower (n : ℕ) (mass avg total : ℕ → ℚ)
+    (h : ∀ i < n, mass i * avg i = total i) :
+    sum_below n (fun i => mass i * avg i) = sum_below n total
+  apply sum_below.congr
+  intro i hi
+  exact h i hi
+
+-- Combine two conditional covariance totals. The correction is the
+-- covariance of their means, with the common denominator cleared.
++ weight.merge (a b x y u v r s : ℚ) :
+    (a+b)*(a*r+b*s) - (a*x+b*u)*(a*y+b*v) =
+    (a+b)*(a*(r-x*y)+b*(s-u*v)) + a*b*(x-u)*(y-v)
+  ring
+
+-- Nonnegativity of the quantitative lower bound, also at y = 0.
++ power.even_sign (x y : ℝ) (n : ℕ) :
+    0 ≤ x^2*(x^2)^n - 2*((n : ℝ)+1)*x*y*(y^2)^n + (2*(n : ℝ)+1)*y^2*(y^2)^n
+  have hn := (cast_le.real 0 n).mpr (by omega)
+  rw [cast_zero.real] at hn
+  have a := mul_nonneg.real ((n : ℝ)+1) ((y^2)^n) (by linarith) (pow_nonneg.real (y^2) n (sq_nonneg.real y))
+  have b := mul_nonneg.real _ _ a (sq_nonneg.real (x-y))
+  linarith [power.even_gap x y n]
+
+#axioms levels.bound
+#axioms loss.budget
+#axioms loss.row
+#axioms power.tangent
+#axioms power.even_gap
+#axioms cubic.norm
+#axioms cubic.lift
+#axioms frobenius.mass
+#axioms levels.align
+#axioms levels.layers
+#axioms bernstein.floor
+#axioms cubic.det13
+#axioms cubic.det5419
+#axioms weight.center
+#axioms weight.tower
+#axioms weight.merge
+#axioms power.even_sign

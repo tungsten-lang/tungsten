@@ -1,0 +1,907 @@
+-- SL(2, R) axis-aligned shear factorizations, SOS energy bounds, fused affine-shear excursions,
+-- palindromic / geodesic hierarchies, compact radix gaps, and diagonal Jacobian cocycle algebra.
+-- Staged for `bits/tungsten-satori/prelude/sl2_shears.sat` (Family 376 Round 1, 2026-12-11).
+-- Zero imports, zero custom axioms, 100% division-free polynomial & order proofs.
+-- All 28 theorems (+ 8 shear-action helpers) are prefixed `sl2_shears.`.
+--
+-- Conventions:
+--   X(a) = [[1, a], [0, 1]] acts on (r, s) by (r, s) |-> (r + a * s, s).
+--   Y(b) = [[1, 0], [b, 1]] acts on (r, s) by (r, s) |-> (r, s + b * r).
+--   Diagonal scaling D(l, m) = diag(l, m) with l * m = 1 (division-free reciprocal m = 1 / l).
+
+-- ---------------------------------------------------------------- 0. Reusable order helpers ----
+
++ sl2_shears.sq_nonneg (x : ℝ) : 0 ≤ x * x
+  by_cases hx : 0 ≤ x
+  · exact mul_nonneg.real x x hx hx
+  · have h1 : 0 ≤ (0 - x) * (0 - x) := mul_nonneg.real (0 - x) (0 - x) (by linarith) (by linarith)
+    have e : (0 - x) * (0 - x) = x * x := by ring
+    linarith
+
++ sl2_shears.sq_eq_zero (x : ℝ) (h : x * x ≤ 0) : x = 0
+  by_cases hx : 0 < x
+  · have hp : 0 < x * x := mul_pos.real x x hx hx
+    linarith
+  · by_cases hx2 : x < 0
+    · have hp : 0 < (0 - x) * (0 - x) := mul_pos.real (0 - x) (0 - x) (by linarith) (by linarith)
+      have e : (0 - x) * (0 - x) = x * x := by ring
+      linarith
+    · linarith
+
+-- ---------------------------------------------------------------- 1. Strict 4-shear minimality (M1a) ----
+
+-- 1. X(c) Y(b) X(a) = [[1 + b*c, a + c + a*b*c], [b, 1 + a*b]] = diag(l, m) forces l = 1, m = 1, a + c = 0.
++ sl2_shears.three_shears_xyx_diag_forces_one (l m a b c : ℝ)
+    (h11 : 1 + b * c = l)
+    (h12 : a + c + a * b * c = 0)
+    (h21 : b = 0)
+    (h22 : 1 + a * b = m) :
+    l = 1 ∧ m = 1 ∧ a + c = 0
+  rw [h21] at h11
+  rw [h21] at h12
+  rw [h21] at h22
+  have e1 : 1 + (0 : ℝ) * c = 1 := by ring
+  have e2 : 1 + a * (0 : ℝ) = 1 := by ring
+  have e3 : a + c + a * (0 : ℝ) * c = a + c := by ring
+  have g1 : l = 1 := by linarith
+  have g2 : m = 1 := by linarith
+  have g3 : a + c = 0 := by linarith
+  exact ⟨g1, g2, g3⟩
+
+-- 2. Y(c) X(b) Y(a) = [[1 + a*b, b], [a + c + a*b*c, 1 + b*c]] = diag(l, m) forces l = 1, m = 1, a + c = 0.
++ sl2_shears.three_shears_yxy_diag_forces_one (l m a b c : ℝ)
+    (h11 : 1 + a * b = l)
+    (h12 : b = 0)
+    (h21 : a + c + a * b * c = 0)
+    (h22 : 1 + b * c = m) :
+    l = 1 ∧ m = 1 ∧ a + c = 0
+  rw [h12] at h11
+  rw [h12] at h21
+  rw [h12] at h22
+  have e1 : 1 + a * (0 : ℝ) = 1 := by ring
+  have e2 : 1 + (0 : ℝ) * c = 1 := by ring
+  have e3 : a + c + a * (0 : ℝ) * c = a + c := by ring
+  have g1 : l = 1 := by linarith
+  have g2 : m = 1 := by linarith
+  have g3 : a + c = 0 := by linarith
+  exact ⟨g1, g2, g3⟩
+
+-- ---------------------------------------------------------------- 2. 4-shear classification, SOS & minimax (M1b) ----
+
+-> sl2_shears.xyxy_r1 (a r s : ℝ) : ℝ := r + a * s
+-> sl2_shears.xyxy_s2 (a b r s : ℝ) : ℝ := s + b * sl2_shears.xyxy_r1 a r s
+-> sl2_shears.xyxy_r3 (a b c r s : ℝ) : ℝ := sl2_shears.xyxy_r1 a r s + c * sl2_shears.xyxy_s2 a b r s
+-> sl2_shears.xyxy_s4 (a b c d r s : ℝ) : ℝ := sl2_shears.xyxy_s2 a b r s + d * sl2_shears.xyxy_r3 a b c r s
+
+-> sl2_shears.yxyx_s1 (a r s : ℝ) : ℝ := s + a * r
+-> sl2_shears.yxyx_r2 (a b r s : ℝ) : ℝ := r + b * sl2_shears.yxyx_s1 a r s
+-> sl2_shears.yxyx_s3 (a b c r s : ℝ) : ℝ := sl2_shears.yxyx_s1 a r s + c * sl2_shears.yxyx_r2 a b r s
+-> sl2_shears.yxyx_r4 (a b c d r s : ℝ) : ℝ := sl2_shears.yxyx_r2 a b r s + d * sl2_shears.yxyx_s3 a b c r s
+
+-- 3. Complete 1-parameter right-first X-Y-X-Y family (covers both signs via arbitrary q * qi = 1).
++ sl2_shears.four_shears_xyxy_exact (l m q qi r s : ℝ)
+    (hlm : l * m = 1) (hq : q * qi = 1) :
+    sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s = (l - 1) * qi * r + m * s ∧
+    sl2_shears.xyxy_r3 (0 - q * m) ((l - 1) * qi) q r s = l * r ∧
+    sl2_shears.xyxy_s4 (0 - q * m) ((l - 1) * qi) q (0 - (l - 1) * m * qi) r s = m * s
+  have hs2 : sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s = (l - 1) * qi * r + m * s
+    unfold sl2_shears.xyxy_s2
+    unfold sl2_shears.xyxy_r1
+    have e : s + (l - 1) * qi * (r + (0 - q * m) * s) - ((l - 1) * qi * r + m * s) =
+        (0 - (l - 1) * m * s) * (q * qi - 1) - (l * m - 1) * s := by ring
+    rw [hq] at e
+    rw [hlm] at e
+    have z : (0 - (l - 1) * m * s) * ((1 : ℝ) - 1) - ((1 : ℝ) - 1) * s = 0 := by ring
+    linarith
+  have hr3 : sl2_shears.xyxy_r3 (0 - q * m) ((l - 1) * qi) q r s = l * r
+    unfold sl2_shears.xyxy_r3
+    rw [hs2]
+    unfold sl2_shears.xyxy_r1
+    have e : (r + (0 - q * m) * s) + q * ((l - 1) * qi * r + m * s) - l * r =
+        (l - 1) * r * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : (l - 1) * r * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have hs4 : sl2_shears.xyxy_s4 (0 - q * m) ((l - 1) * qi) q (0 - (l - 1) * m * qi) r s = m * s
+    unfold sl2_shears.xyxy_s4
+    rw [hs2]
+    rw [hr3]
+    have e : ((l - 1) * qi * r + m * s) + (0 - (l - 1) * m * qi) * (l * r) - m * s =
+        (0 - (l - 1) * qi * r) * (l * m - 1) := by ring
+    rw [hlm] at e
+    have z : (0 - (l - 1) * qi * r) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  exact ⟨hs2, hr3, hs4⟩
+
+-- 4. Complete 1-parameter wrong-first Y-X-Y-X family (specializes to OpenAI Lemma 3.1 at q = l, qi = m).
++ sl2_shears.four_shears_yxyx_exact (l m q qi r s : ℝ)
+    (hlm : l * m = 1) (hq : q * qi = 1) :
+    sl2_shears.yxyx_r2 (0 - q) (0 - (l - 1) * qi) r s = l * r - (l - 1) * qi * s ∧
+    sl2_shears.yxyx_s3 (0 - q) (0 - (l - 1) * qi) (q * m) r s = m * s ∧
+    sl2_shears.yxyx_r4 (0 - q) (0 - (l - 1) * qi) (q * m) (l * (l - 1) * qi) r s = l * r
+  have hr2 : sl2_shears.yxyx_r2 (0 - q) (0 - (l - 1) * qi) r s = l * r - (l - 1) * qi * s
+    unfold sl2_shears.yxyx_r2
+    unfold sl2_shears.yxyx_s1
+    have e : r + (0 - (l - 1) * qi) * (s + (0 - q) * r) - (l * r - (l - 1) * qi * s) =
+        (l - 1) * r * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : (l - 1) * r * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have hs3 : sl2_shears.yxyx_s3 (0 - q) (0 - (l - 1) * qi) (q * m) r s = m * s
+    unfold sl2_shears.yxyx_s3
+    rw [hr2]
+    unfold sl2_shears.yxyx_s1
+    have e : (s + (0 - q) * r) + (q * m) * (l * r - (l - 1) * qi * s) - m * s =
+        q * r * (l * m - 1) - (l - 1) * m * s * (q * qi - 1) - (l * m - 1) * s := by ring
+    rw [hlm] at e
+    rw [hq] at e
+    have z : q * r * ((1 : ℝ) - 1) - (l - 1) * m * s * ((1 : ℝ) - 1) - ((1 : ℝ) - 1) * s = 0 := by ring
+    linarith
+  have hr4 : sl2_shears.yxyx_r4 (0 - q) (0 - (l - 1) * qi) (q * m) (l * (l - 1) * qi) r s = l * r
+    unfold sl2_shears.yxyx_r4
+    rw [hr2]
+    rw [hs3]
+    have e : (l * r - (l - 1) * qi * s) + (l * (l - 1) * qi) * (m * s) - l * r =
+        (l - 1) * qi * s * (l * m - 1) := by ring
+    rw [hlm] at e
+    have z : (l - 1) * qi * s * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  exact ⟨hr2, hs3, hr4⟩
+
+-- 5. Palindromic balanced 4-shear exactness & l2^2 energy at q * q = l - 1 (no reciprocal qi needed).
++ sl2_shears.four_shears_palindromic_exact (l m q r s : ℝ)
+    (hlm : l * m = 1) (hq2 : q * q = l - 1) :
+    sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + m * s ∧
+    sl2_shears.xyxy_r3 (0 - q * m) q q r s = l * r ∧
+    sl2_shears.xyxy_s4 (0 - q * m) q q (0 - q * m) r s = m * s ∧
+    (0 - q * m) * (0 - q * m) + q * q + q * q + (0 - q * m) * (0 - q * m) = 2 * (l - 1) * (1 + m * m)
+  have hs2 : sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + m * s
+    unfold sl2_shears.xyxy_s2
+    unfold sl2_shears.xyxy_r1
+    have e : s + q * (r + (0 - q * m) * s) - (q * r + m * s) =
+        (1 - l * m) * s - m * s * (q * q - (l - 1)) := by ring
+    rw [hlm] at e
+    rw [hq2] at e
+    have z : ((1 : ℝ) - 1) * s - m * s * ((l - 1) - (l - 1)) = 0 := by ring
+    linarith
+  have hr3 : sl2_shears.xyxy_r3 (0 - q * m) q q r s = l * r
+    unfold sl2_shears.xyxy_r3
+    rw [hs2]
+    unfold sl2_shears.xyxy_r1
+    have e : (r + (0 - q * m) * s) + q * (q * r + m * s) - l * r = r * (q * q - (l - 1)) := by ring
+    rw [hq2] at e
+    have z : r * ((l - 1) - (l - 1)) = 0 := by ring
+    linarith
+  have hs4 : sl2_shears.xyxy_s4 (0 - q * m) q q (0 - q * m) r s = m * s
+    unfold sl2_shears.xyxy_s4
+    rw [hs2]
+    rw [hr3]
+    have e : (q * r + m * s) + (0 - q * m) * (l * r) - m * s = q * r * (1 - l * m) := by ring
+    rw [hlm] at e
+    have z : q * r * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have he4 : (0 - q * m) * (0 - q * m) + q * q + q * q + (0 - q * m) * (0 - q * m) =
+      2 * (l - 1) * (1 + m * m)
+    have e : ((0 - q * m) * (0 - q * m) + q * q + q * q + (0 - q * m) * (0 - q * m)) -
+        2 * (l - 1) * (1 + m * m) = 2 * (1 + m * m) * (q * q - (l - 1)) := by ring
+    rw [hq2] at e
+    have z : 2 * (1 + m * m) * ((l - 1) - (l - 1)) = 0 := by ring
+    linarith
+  exact ⟨hs2, hr3, hs4, he4⟩
+
+-- 6. Right-first 4-shear exact division-free SOS identity.
++ sl2_shears.right_first_l2_sos_identity (l m q qi : ℝ) (hq : q * qi = 1) :
+    (0 - q * m) * (0 - q * m) + ((l - 1) * qi) * ((l - 1) * qi) + q * q + (0 - (l - 1) * m * qi) * (0 - (l - 1) * m * qi) =
+    2 * (l - 1) * (1 + m * m) + ((l - 1) * qi - q) * ((l - 1) * qi - q) +
+      ((0 - q * m) - (0 - (l - 1) * m * qi)) * ((0 - q * m) - (0 - (l - 1) * m * qi))
+  have e1 : ((l - 1) * qi) * q = l - 1
+    have t : ((l - 1) * qi) * q = (l - 1) * (q * qi) := by ring
+    rw [hq] at t
+    have u : (l - 1) * (1 : ℝ) = l - 1 := by ring
+    linarith
+  have e2 : (q * m) * ((l - 1) * m * qi) = (l - 1) * m * m
+    have t : (q * m) * ((l - 1) * m * qi) = (l - 1) * m * m * (q * qi) := by ring
+    rw [hq] at t
+    have u : (l - 1) * m * m * (1 : ℝ) = (l - 1) * m * m := by ring
+    linarith
+  have exp :
+      (0 - q * m) * (0 - q * m) + ((l - 1) * qi) * ((l - 1) * qi) + q * q + (0 - (l - 1) * m * qi) * (0 - (l - 1) * m * qi) -
+        (2 * (l - 1) * (1 + m * m) + ((l - 1) * qi - q) * ((l - 1) * qi - q) +
+          ((0 - q * m) - (0 - (l - 1) * m * qi)) * ((0 - q * m) - (0 - (l - 1) * m * qi))) =
+      2 * (((l - 1) * qi) * q - (l - 1)) + 2 * ((q * m) * ((l - 1) * m * qi) - (l - 1) * m * m) := by ring
+  linarith
+
+-- 7. Wrong-first 4-shear exact division-free SOS identity.
++ sl2_shears.wrong_first_l2_sos_identity (l m q qi : ℝ) (hq : q * qi = 1) :
+    (0 - q) * (0 - q) + (0 - (l - 1) * qi) * (0 - (l - 1) * qi) + (q * m) * (q * m) + (l * (l - 1) * qi) * (l * (l - 1) * qi) =
+    2 * (l - 1) * (l + m) + (0 - q + l * (l - 1) * qi) * (0 - q + l * (l - 1) * qi) +
+      (0 - (l - 1) * qi + q * m) * (0 - (l - 1) * qi + q * m)
+  have exp :
+      (0 - q) * (0 - q) + (0 - (l - 1) * qi) * (0 - (l - 1) * qi) + (q * m) * (q * m) + (l * (l - 1) * qi) * (l * (l - 1) * qi) -
+        (2 * (l - 1) * (l + m) + (0 - q + l * (l - 1) * qi) * (0 - q + l * (l - 1) * qi) +
+          (0 - (l - 1) * qi + q * m) * (0 - (l - 1) * qi + q * m)) =
+      2 * (l - 1) * (l + m) * (q * qi - 1) := by ring
+  rw [hq] at exp
+  have z : 2 * (l - 1) * (l + m) * ((1 : ℝ) - 1) = 0 := by ring
+  linarith
+
+-- 8. Exact Lambda-fold l2^2 ratio between wrong-first and right-first 4-shear optima (4 shear stages).
++ sl2_shears.shear_family_exact_lambda_ratio (l m : ℝ) (hlm : l * m = 1) :
+    2 * (l - 1) * (l + m) = l * (2 * (l - 1) * (1 + m * m))
+  have e : l * (2 * (l - 1) * (1 + m * m)) - 2 * (l - 1) * (l + m) =
+      2 * (l - 1) * m * (l * m - 1) := by ring
+  rw [hlm] at e
+  have z : 2 * (l - 1) * m * ((1 : ℝ) - 1) = 0 := by ring
+  linarith
+
+-- 9. Right-first l_inf lower bound (both signs of q): max(|q|, |(l - 1) * qi|) >= sqrt(l - 1).
++ sl2_shears.right_first_linf_lower (l q qi M : ℝ)
+    (hq : q * qi = 1) (hM0 : 0 ≤ M)
+    (hM1 : 0 - M ≤ q) (hM2 : q ≤ M)
+    (hM3 : 0 - M ≤ (l - 1) * qi) (hM4 : (l - 1) * qi ≤ M) :
+    l - 1 ≤ M * M
+  by_cases hq0 : 0 ≤ q
+  · have p1 : 0 ≤ (M - q) * M := mul_nonneg.real (M - q) M (by linarith) hM0
+    have p2 : 0 ≤ q * (M - (l - 1) * qi) := mul_nonneg.real q (M - (l - 1) * qi) hq0 (by linarith)
+    have e : M * M - (l - 1) = (M - q) * M + q * (M - (l - 1) * qi) + (l - 1) * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : (l - 1) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  · have p1 : 0 ≤ (M + q) * M := mul_nonneg.real (M + q) M (by linarith) hM0
+    have p2 : 0 ≤ (0 - q) * (M + (l - 1) * qi) := mul_nonneg.real (0 - q) (M + (l - 1) * qi) (by linarith) (by linarith)
+    have e : M * M - (l - 1) = (M + q) * M + (0 - q) * (M + (l - 1) * qi) + (l - 1) * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : (l - 1) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+
+-- 10. Wrong-first l_inf lower bound (both signs of q): max(|q|, |l * (l - 1) * qi|) >= sqrt(l * (l - 1)).
++ sl2_shears.wrong_first_linf_lower (l q qi M : ℝ)
+    (hq : q * qi = 1) (hM0 : 0 ≤ M)
+    (hM1 : 0 - M ≤ q) (hM2 : q ≤ M)
+    (hM3 : 0 - M ≤ l * (l - 1) * qi) (hM4 : l * (l - 1) * qi ≤ M) :
+    l * (l - 1) ≤ M * M
+  by_cases hq0 : 0 ≤ q
+  · have p1 : 0 ≤ (M - q) * M := mul_nonneg.real (M - q) M (by linarith) hM0
+    have p2 : 0 ≤ q * (M - l * (l - 1) * qi) := mul_nonneg.real q (M - l * (l - 1) * qi) hq0 (by linarith)
+    have e : M * M - l * (l - 1) = (M - q) * M + q * (M - l * (l - 1) * qi) + l * (l - 1) * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : l * (l - 1) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  · have p1 : 0 ≤ (M + q) * M := mul_nonneg.real (M + q) M (by linarith) hM0
+    have p2 : 0 ≤ (0 - q) * (M + l * (l - 1) * qi) := mul_nonneg.real (0 - q) (M + l * (l - 1) * qi) (by linarith) (by linarith)
+    have e : M * M - l * (l - 1) = (M + q) * M + (0 - q) * (M + l * (l - 1) * qi) + l * (l - 1) * (q * qi - 1) := by ring
+    rw [hq] at e
+    have z : l * (l - 1) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+
+-- ---------------------------------------------------------------- 3. Half-box excursion & 6-stage affine fusion (M1c) ----
+
+-- 11. Half-box safe window 1 <= q <= l - 1: every intermediate endpoint stays in [-h, h]^2.
++ sl2_shears.balanced_excursion_box (l m q qi r s h : ℝ)
+    (hlm : l * m = 1) (hq : q * qi = 1)
+    (hq1 : 1 ≤ q) (hql : q ≤ l - 1)
+    (hr1 : 0 - h ≤ l * r) (hr2 : l * r ≤ h)
+    (hs1 : 0 - h ≤ s) (hs2 : s ≤ h) :
+    (0 - h ≤ sl2_shears.xyxy_r1 (0 - q * m) r s ∧ sl2_shears.xyxy_r1 (0 - q * m) r s ≤ h) ∧
+    (0 - h ≤ sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s ∧ sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s ≤ h) ∧
+    (0 - h ≤ m * s ∧ m * s ≤ h)
+  have hl2 : 2 ≤ l := by linarith
+  have hh0 : 0 ≤ h := by linarith
+  have hm_pos : 0 < m
+    by_contra hc
+    have p : 0 ≤ l * (0 - m) := mul_nonneg.real l (0 - m) (by linarith) (by linarith)
+    have e : l * (0 - m) = 0 - l * m := by ring
+    linarith
+  have hqi_pos : 0 < qi
+    by_contra hc
+    have p : 0 ≤ q * (0 - qi) := mul_nonneg.real q (0 - qi) (by linarith) (by linarith)
+    have e : q * (0 - qi) = 0 - q * qi := by ring
+    linarith
+  have hm_le1 : m ≤ 1
+    have p : 0 ≤ (l - 1) * m := mul_nonneg.real (l - 1) m (by linarith) (by linarith)
+    have e : (l - 1) * m = l * m - m := by ring
+    linarith
+  have hqi_le1 : qi ≤ 1
+    have p : 0 ≤ (q - 1) * qi := mul_nonneg.real (q - 1) qi (by linarith) (by linarith)
+    have e : (q - 1) * qi = q * qi - qi := by ring
+    linarith
+  -- Step 1: r1 = r - q*m*s stays in [-h, h]
+  have g1 : 0 - h ≤ sl2_shears.xyxy_r1 (0 - q * m) r s ∧ sl2_shears.xyxy_r1 (0 - q * m) r s ≤ h
+    unfold sl2_shears.xyxy_r1
+    have p1 : 0 ≤ q * (h - s) := mul_nonneg.real q (h - s) (by linarith) (by linarith)
+    have p2 : 0 ≤ q * (s + h) := mul_nonneg.real q (s + h) (by linarith) (by linarith)
+    have p3 : 0 ≤ (l - 1 - q) * h := mul_nonneg.real (l - 1 - q) h (by linarith) hh0
+    have e1 : q * (h - s) = q * h - q * s := by ring
+    have e2 : q * (s + h) = q * s + q * h := by ring
+    have e3 : (l - 1 - q) * h = l * h - h - q * h := by ring
+    have er : l * (r + (0 - q * m) * s) = l * r - (l * m) * (q * s) := by ring
+    rw [hlm] at er
+    have er1 : l * r - (1 : ℝ) * (q * s) = l * r - q * s := by ring
+    have hu : 0 ≤ m * (l * h - l * (r + (0 - q * m) * s)) := mul_nonneg.real m (l * h - l * (r + (0 - q * m) * s)) (by linarith) (by linarith)
+    have hl_b : 0 ≤ m * (l * (r + (0 - q * m) * s) + l * h) := mul_nonneg.real m (l * (r + (0 - q * m) * s) + l * h) (by linarith) (by linarith)
+    have eu : m * (l * h - l * (r + (0 - q * m) * s)) = (l * m) * (h - (r + (0 - q * m) * s)) := by ring
+    have el : m * (l * (r + (0 - q * m) * s) + l * h) = (l * m) * ((r + (0 - q * m) * s) + h) := by ring
+    rw [hlm] at eu
+    rw [hlm] at el
+    have eu1 : (1 : ℝ) * (h - (r + (0 - q * m) * s)) = h - (r + (0 - q * m) * s) := by ring
+    have el1 : (1 : ℝ) * ((r + (0 - q * m) * s) + h) = (r + (0 - q * m) * s) + h := by ring
+    exact ⟨by linarith, by linarith⟩
+  -- Step 2: s2 = (l - 1)*qi*r + m*s stays in [-h, h]
+  obtain ⟨hs2_eq, hr3_eq, hs4_eq⟩ := sl2_shears.four_shears_xyxy_exact l m q qi r s hlm hq
+  have g2 : 0 - h ≤ sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s ∧ sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s ≤ h
+    rw [hs2_eq]
+    have hcoeff_nn : 0 ≤ (l - 1) * qi := mul_nonneg.real (l - 1) qi (by linarith) (by linarith)
+    have hcoeff_le : (l - 1) * qi ≤ l - 1
+      have p : 0 ≤ (l - 1) * (1 - qi) := mul_nonneg.real (l - 1) (1 - qi) (by linarith) (by linarith)
+      have e : (l - 1) * (1 - qi) = (l - 1) - (l - 1) * qi := by ring
+      linarith
+    have p1 : 0 ≤ ((l - 1) * qi) * (h - l * r) := mul_nonneg.real ((l - 1) * qi) (h - l * r) hcoeff_nn (by linarith)
+    have p2 : 0 ≤ ((l - 1) * qi) * (l * r + h) := mul_nonneg.real ((l - 1) * qi) (l * r + h) hcoeff_nn (by linarith)
+    have p3 : 0 ≤ ((l - 1) - (l - 1) * qi) * h := mul_nonneg.real ((l - 1) - (l - 1) * qi) h (by linarith) hh0
+    have e1 : ((l - 1) * qi) * (h - l * r) = ((l - 1) * qi) * h - ((l - 1) * qi) * (l * r) := by ring
+    have e2 : ((l - 1) * qi) * (l * r + h) = ((l - 1) * qi) * (l * r) + ((l - 1) * qi) * h := by ring
+    have e3 : ((l - 1) - (l - 1) * qi) * h = l * h - h - ((l - 1) * qi) * h := by ring
+    have es : l * ((l - 1) * qi * r + m * s) = ((l - 1) * qi) * (l * r) + (l * m) * s := by ring
+    rw [hlm] at es
+    have es1 : ((l - 1) * qi) * (l * r) + (1 : ℝ) * s = ((l - 1) * qi) * (l * r) + s := by ring
+    have hu : 0 ≤ m * (l * h - l * ((l - 1) * qi * r + m * s)) := mul_nonneg.real m (l * h - l * ((l - 1) * qi * r + m * s)) (by linarith) (by linarith)
+    have hl_b : 0 ≤ m * (l * ((l - 1) * qi * r + m * s) + l * h) := mul_nonneg.real m (l * ((l - 1) * qi * r + m * s) + l * h) (by linarith) (by linarith)
+    have eu : m * (l * h - l * ((l - 1) * qi * r + m * s)) = (l * m) * (h - ((l - 1) * qi * r + m * s)) := by ring
+    have el : m * (l * ((l - 1) * qi * r + m * s) + l * h) = (l * m) * (((l - 1) * qi * r + m * s) + h) := by ring
+    rw [hlm] at eu
+    rw [hlm] at el
+    have eu1 : (1 : ℝ) * (h - ((l - 1) * qi * r + m * s)) = h - ((l - 1) * qi * r + m * s) := by ring
+    have el1 : (1 : ℝ) * (((l - 1) * qi * r + m * s) + h) = ((l - 1) * qi * r + m * s) + h := by ring
+    exact ⟨by linarith, by linarith⟩
+  -- Step 3: s4 = m*s stays in [-h, h]
+  have g3 : 0 - h ≤ m * s ∧ m * s ≤ h
+    have p1 : 0 ≤ m * (h - s) := mul_nonneg.real m (h - s) (by linarith) (by linarith)
+    have p2 : 0 ≤ m * (s + h) := mul_nonneg.real m (s + h) (by linarith) (by linarith)
+    have p3 : 0 ≤ (1 - m) * h := mul_nonneg.real (1 - m) h (by linarith) hh0
+    have e1 : m * (h - s) = m * h - m * s := by ring
+    have e2 : m * (s + h) = m * s + m * h := by ring
+    have e3 : (1 - m) * h = h - m * h := by ring
+    exact ⟨by linarith, by linarith⟩
+  exact ⟨g1, g2, g3⟩
+
+-- 12. Tighter intermediate sub-box at balanced q* = sqrt(l - 1): |r1|, |s2| <= (1 + q) * m * h.
++ sl2_shears.balanced_intermediate_excursion (l m q r s h : ℝ)
+    (hl : 1 ≤ l) (hlm : l * m = 1) (hq0 : 0 ≤ q) (hq2 : q * q = l - 1)
+    (hr1 : 0 - h ≤ l * r) (hr2 : l * r ≤ h)
+    (hs1 : 0 - h ≤ s) (hs2 : s ≤ h) :
+    (0 - (1 + q) * m * h ≤ sl2_shears.xyxy_r1 (0 - q * m) r s ∧ sl2_shears.xyxy_r1 (0 - q * m) r s ≤ (1 + q) * m * h) ∧
+    (0 - (1 + q) * m * h ≤ sl2_shears.xyxy_s2 (0 - q * m) q r s ∧ sl2_shears.xyxy_s2 (0 - q * m) q r s ≤ (1 + q) * m * h)
+  have hm_pos : 0 < m
+    by_contra hc
+    have p : 0 ≤ l * (0 - m) := mul_nonneg.real l (0 - m) (by linarith) (by linarith)
+    have e : l * (0 - m) = 0 - l * m := by ring
+    linarith
+  have g1 : 0 - (1 + q) * m * h ≤ sl2_shears.xyxy_r1 (0 - q * m) r s ∧ sl2_shears.xyxy_r1 (0 - q * m) r s ≤ (1 + q) * m * h
+    unfold sl2_shears.xyxy_r1
+    have p1 : 0 ≤ q * (h - s) := mul_nonneg.real q (h - s) hq0 (by linarith)
+    have p2 : 0 ≤ q * (s + h) := mul_nonneg.real q (s + h) hq0 (by linarith)
+    have e1 : q * (h - s) = q * h - q * s := by ring
+    have e2 : q * (s + h) = q * s + q * h := by ring
+    have er : l * (r + (0 - q * m) * s) = l * r - (l * m) * (q * s) := by ring
+    rw [hlm] at er
+    have er1 : l * r - (1 : ℝ) * (q * s) = l * r - q * s := by ring
+    have b_hi : l * (r + (0 - q * m) * s) ≤ h + q * h := by linarith
+    have b_lo : 0 - (h + q * h) ≤ l * (r + (0 - q * m) * s) := by linarith
+    have hu : 0 ≤ m * ((h + q * h) - l * (r + (0 - q * m) * s)) := mul_nonneg.real m ((h + q * h) - l * (r + (0 - q * m) * s)) (by linarith) (by linarith)
+    have hl_b : 0 ≤ m * (l * (r + (0 - q * m) * s) + (h + q * h)) := mul_nonneg.real m (l * (r + (0 - q * m) * s) + (h + q * h)) (by linarith) (by linarith)
+    have eu : m * ((h + q * h) - l * (r + (0 - q * m) * s)) = (1 + q) * m * h - (l * m) * (r + (0 - q * m) * s) := by ring
+    have el : m * (l * (r + (0 - q * m) * s) + (h + q * h)) = (l * m) * (r + (0 - q * m) * s) + (1 + q) * m * h := by ring
+    rw [hlm] at eu
+    rw [hlm] at el
+    have eu1 : (1 + q) * m * h - (1 : ℝ) * (r + (0 - q * m) * s) = (1 + q) * m * h - (r + (0 - q * m) * s) := by ring
+    have el1 : (1 : ℝ) * (r + (0 - q * m) * s) + (1 + q) * m * h = (r + (0 - q * m) * s) + (1 + q) * m * h := by ring
+    exact ⟨by linarith, by linarith⟩
+  obtain ⟨hs2_eq, hr3_eq, hs4_eq, he4⟩ := sl2_shears.four_shears_palindromic_exact l m q r s hlm hq2
+  have g2 : 0 - (1 + q) * m * h ≤ sl2_shears.xyxy_s2 (0 - q * m) q r s ∧ sl2_shears.xyxy_s2 (0 - q * m) q r s ≤ (1 + q) * m * h
+    rw [hs2_eq]
+    have p1 : 0 ≤ q * (h - l * r) := mul_nonneg.real q (h - l * r) hq0 (by linarith)
+    have p2 : 0 ≤ q * (l * r + h) := mul_nonneg.real q (l * r + h) hq0 (by linarith)
+    have e1 : q * (h - l * r) = q * h - q * (l * r) := by ring
+    have e2 : q * (l * r + h) = q * (l * r) + q * h := by ring
+    have es : l * (q * r + m * s) = q * (l * r) + (l * m) * s := by ring
+    rw [hlm] at es
+    have es1 : q * (l * r) + (1 : ℝ) * s = q * (l * r) + s := by ring
+    have b_hi : l * (q * r + m * s) ≤ h + q * h := by linarith
+    have b_lo : 0 - (h + q * h) ≤ l * (q * r + m * s) := by linarith
+    have hu : 0 ≤ m * ((h + q * h) - l * (q * r + m * s)) := mul_nonneg.real m ((h + q * h) - l * (q * r + m * s)) (by linarith) (by linarith)
+    have hl_b : 0 ≤ m * (l * (q * r + m * s) + (h + q * h)) := mul_nonneg.real m (l * (q * r + m * s) + (h + q * h)) (by linarith) (by linarith)
+    have eu : m * ((h + q * h) - l * (q * r + m * s)) = (1 + q) * m * h - (l * m) * (q * r + m * s) := by ring
+    have el : m * (l * (q * r + m * s) + (h + q * h)) = (l * m) * (q * r + m * s) + (1 + q) * m * h := by ring
+    rw [hlm] at eu
+    rw [hlm] at el
+    have eu1 : (1 + q) * m * h - (1 : ℝ) * (q * r + m * s) = (1 + q) * m * h - (q * r + m * s) := by ring
+    have el1 : (1 : ℝ) * (q * r + m * s) + (1 + q) * m * h = (q * r + m * s) + (1 + q) * m * h := by ring
+    exact ⟨by linarith, by linarith⟩
+  exact ⟨g1, g2⟩
+
+-- 13. Exact 4 affine shears fusing planar translation (px, py) -> (qx, qy) into Stages 4-5.
++ sl2_shears.fused_four_shears_exact (l m q qi px py qx qy r s x1 y2 x3 y4 : ℝ)
+    (hlm : l * m = 1) (hq : q * qi = 1)
+    (hx1 : x1 = (px + r) + (0 - q * m) * ((py + s) - py))
+    (hy2 : y2 = (py + s) + ((l - 1) * qi) * (x1 - px))
+    (hx3 : x3 = x1 + q * (y2 - py) + (qx - px))
+    (hy4 : y4 = y2 + (0 - (l - 1) * m * qi) * (x3 - qx) + (qy - py)) :
+    x1 = px + sl2_shears.xyxy_r1 (0 - q * m) r s ∧
+    y2 = py + sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s ∧
+    x3 = qx + l * r ∧
+    y4 = qy + m * s
+  obtain ⟨hs2, hr3, hs4⟩ := sl2_shears.four_shears_xyxy_exact l m q qi r s hlm hq
+  have g1 : x1 = px + sl2_shears.xyxy_r1 (0 - q * m) r s
+    unfold sl2_shears.xyxy_r1
+    have e : (px + r) + (0 - q * m) * ((py + s) - py) = px + (r + (0 - q * m) * s) := by ring
+    linarith
+  have g2 : y2 = py + sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s
+    rw [g1] at hy2
+    unfold sl2_shears.xyxy_s2
+    have e : (py + s) + ((l - 1) * qi) * (px + sl2_shears.xyxy_r1 (0 - q * m) r s - px) =
+        py + (s + (l - 1) * qi * sl2_shears.xyxy_r1 (0 - q * m) r s) := by ring
+    linarith
+  have g3 : x3 = qx + l * r
+    rw [g1] at hx3
+    rw [g2] at hx3
+    have e : (px + sl2_shears.xyxy_r1 (0 - q * m) r s) +
+        q * (py + sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s - py) + (qx - px) =
+        qx + (sl2_shears.xyxy_r1 (0 - q * m) r s + q * sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s) := by ring
+    have er3 : sl2_shears.xyxy_r3 (0 - q * m) ((l - 1) * qi) q r s =
+        sl2_shears.xyxy_r1 (0 - q * m) r s + q * sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s
+      unfold sl2_shears.xyxy_r3
+      trivial
+    linarith
+  have g4 : y4 = qy + m * s
+    rw [g2] at hy4
+    rw [g3] at hy4
+    have e : (py + sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s) +
+        (0 - (l - 1) * m * qi) * (qx + l * r - qx) + (qy - py) =
+        qy + (sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s + (0 - (l - 1) * m * qi) * (l * r)) := by ring
+    have es4 : sl2_shears.xyxy_s4 (0 - q * m) ((l - 1) * qi) q (0 - (l - 1) * m * qi) r s =
+        sl2_shears.xyxy_s2 (0 - q * m) ((l - 1) * qi) r s +
+        (0 - (l - 1) * m * qi) * sl2_shears.xyxy_r3 (0 - q * m) ((l - 1) * qi) q r s
+      unfold sl2_shears.xyxy_s4
+      trivial
+    rw [hr3] at es4
+    linarith
+  exact ⟨g1, g2, g3, g4⟩
+
+-- 14. L-path bounding-rectangle containment & observer bound for fused Stages 4-5 (NOT convex hull!).
++ sl2_shears.fused_stage_bounding_box_observer
+    (px py qx qy xmin xmax ymin ymax h x1 y2 x3 y4 t : ℝ)
+    (hpx_lo : xmin ≤ px) (hpx_hi : px ≤ xmax)
+    (hqx_lo : xmin ≤ qx) (hqx_hi : qx ≤ xmax)
+    (hpy_lo : ymin ≤ py) (hpy_hi : py ≤ ymax)
+    (hqy_lo : ymin ≤ qy) (hqy_hi : qy ≤ ymax)
+    (hx1_lo : px - h ≤ x1) (hx1_hi : x1 ≤ px + h)
+    (hy2_lo : py - h ≤ y2) (hy2_hi : y2 ≤ py + h)
+    (hx3_lo : qx - h ≤ x3) (hx3_hi : x3 ≤ qx + h)
+    (hy4_lo : qy - h ≤ y4) (hy4_hi : y4 ≤ qy + h)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    (xmin - h ≤ (1 - t) * x1 + t * x3 ∧ (1 - t) * x1 + t * x3 ≤ xmax + h) ∧
+    (ymin - h ≤ y2 ∧ y2 ≤ ymax + h) ∧
+    (xmin - h ≤ x3 ∧ x3 ≤ xmax + h) ∧
+    (ymin - h ≤ (1 - t) * y2 + t * y4 ∧ (1 - t) * y2 + t * y4 ≤ ymax + h)
+  have px_lo : 0 ≤ (1 - t) * (x1 - (xmin - h)) := mul_nonneg.real (1 - t) (x1 - (xmin - h)) (by linarith) (by linarith)
+  have px_lo2 : 0 ≤ t * (x3 - (xmin - h)) := mul_nonneg.real t (x3 - (xmin - h)) ht0 (by linarith)
+  have ex_lo : (1 - t) * (x1 - (xmin - h)) + t * (x3 - (xmin - h)) = ((1 - t) * x1 + t * x3) - (xmin - h) := by ring
+  have px_hi : 0 ≤ (1 - t) * ((xmax + h) - x1) := mul_nonneg.real (1 - t) ((xmax + h) - x1) (by linarith) (by linarith)
+  have px_hi2 : 0 ≤ t * ((xmax + h) - x3) := mul_nonneg.real t ((xmax + h) - x3) ht0 (by linarith)
+  have ex_hi : (1 - t) * ((xmax + h) - x1) + t * ((xmax + h) - x3) = (xmax + h) - ((1 - t) * x1 + t * x3) := by ring
+  have py_lo : 0 ≤ (1 - t) * (y2 - (ymin - h)) := mul_nonneg.real (1 - t) (y2 - (ymin - h)) (by linarith) (by linarith)
+  have py_lo2 : 0 ≤ t * (y4 - (ymin - h)) := mul_nonneg.real t (y4 - (ymin - h)) ht0 (by linarith)
+  have ey_lo : (1 - t) * (y2 - (ymin - h)) + t * (y4 - (ymin - h)) = ((1 - t) * y2 + t * y4) - (ymin - h) := by ring
+  have py_hi : 0 ≤ (1 - t) * ((ymax + h) - y2) := mul_nonneg.real (1 - t) ((ymax + h) - y2) (by linarith) (by linarith)
+  have py_hi2 : 0 ≤ t * ((ymax + h) - y4) := mul_nonneg.real t ((ymax + h) - y4) ht0 (by linarith)
+  have ey_hi : (1 - t) * ((ymax + h) - y2) + t * ((ymax + h) - y4) = (ymax + h) - ((1 - t) * y2 + t * y4) := by ring
+  have g1a : xmin - h ≤ (1 - t) * x1 + t * x3 := by linarith
+  have g1b : (1 - t) * x1 + t * x3 ≤ xmax + h := by linarith
+  have g1 : xmin - h ≤ (1 - t) * x1 + t * x3 ∧ (1 - t) * x1 + t * x3 ≤ xmax + h
+    exact ⟨g1a, g1b⟩
+  have g2a : ymin - h ≤ y2 := by linarith
+  have g2b : y2 ≤ ymax + h := by linarith
+  have g2 : ymin - h ≤ y2 ∧ y2 ≤ ymax + h
+    exact ⟨g2a, g2b⟩
+  have g3a : xmin - h ≤ x3 := by linarith
+  have g3b : x3 ≤ xmax + h := by linarith
+  have g3 : xmin - h ≤ x3 ∧ x3 ≤ xmax + h
+    exact ⟨g3a, g3b⟩
+  have g4a : ymin - h ≤ (1 - t) * y2 + t * y4 := by linarith
+  have g4b : (1 - t) * y2 + t * y4 ≤ ymax + h := by linarith
+  have g4 : ymin - h ≤ (1 - t) * y2 + t * y4 ∧ (1 - t) * y2 + t * y4 ≤ ymax + h
+    exact ⟨g4a, g4b⟩
+  exact ⟨g1, g2, g3, g4⟩
+
+-- ---------------------------------------------------------------- 4. Higher-k shear factorizations (k = 5, 6, 2m, geodesic) ----
+
+-- 15. Five shears X(e) Y(d) X(c) Y(b) X(a) = diag(l, m) force 1 + b*c = l, d*l + b = 0, l*a + m*e = -c.
++ sl2_shears.five_shears_middle_forced (l m a b c d e : ℝ)
+    (h11 : (1 + b * c) + e * (b + d + b * c * d) = l)
+    (h12 : c + e * (1 + c * d) + a * ((1 + b * c) + e * (b + d + b * c * d)) = 0)
+    (h21 : b + d + b * c * d = 0)
+    (h22 : (1 + c * d) + a * (b + d + b * c * d) = m) :
+    (1 + b * c = l) ∧ (1 + c * d = m) ∧ (d * l + b = 0) ∧ (l * a + m * e = 0 - c)
+  rw [h21] at h11
+  rw [h21] at h12
+  rw [h21] at h22
+  have ze : e * (0 : ℝ) = 0 := by ring
+  have za : a * (0 : ℝ) = 0 := by ring
+  have g1 : 1 + b * c = l := by linarith
+  have g2 : 1 + c * d = m := by linarith
+  have g3 : d * l + b = 0
+    have t : d * l + b - (b + d + b * c * d) = d * (l - (1 + b * c)) := by ring
+    rw [g1] at t
+    have z : d * (l - l) = 0 := by ring
+    linarith
+  have g4 : l * a + m * e = 0 - c
+    rw [g1] at h12
+    rw [g2] at h12
+    rw [ze] at h12
+    have e1 : c + e * m + a * (l + (0 : ℝ)) = c + (l * a + m * e) := by ring
+    linarith
+  exact ⟨g1, g2, g3, g4⟩
+
+-- 16. Type A 6-shear Y(f) X(e) Y(d) X(c) Y(b) X(a) = diag(l, m): exact (1,1) entry and repaired off-diagonal relation.
++ sl2_shears.six_shears_typeA_entry (l a b c d e f : ℝ)
+    (h11 : (1 + b * c) * (1 + d * e) + b * e = l)
+    (h12 : a * ((1 + b * c) * (1 + d * e) + b * e) + (c + e + c * d * e) = 0)
+    (h21 : f * ((1 + b * c) * (1 + d * e) + b * e) + (b + d + b * c * d) = 0) :
+    ((1 + b * c) * (1 + d * e) + b * e = l) ∧
+    (0 - l * (a + f) = b + c + e * (1 + c * d) + d * (1 + b * c))
+  rw [h11] at h12
+  rw [h11] at h21
+  have g2 : 0 - l * (a + f) = b + c + e * (1 + c * d) + d * (1 + b * c)
+    have t : (0 - l * (a + f)) - (b + c + e * (1 + c * d) + d * (1 + b * c)) =
+        0 - (a * l + (c + e + c * d * e)) - (f * l + (b + d + b * c * d)) := by ring
+    linarith
+  exact ⟨h11, g2⟩
+
+-- 17. Global Type A 6-shear SOS identity and unconditional strict positivity (all symmetric & asymmetric tuples!).
++ sl2_shears.six_shears_global_sos_identity (b c d e : ℝ) :
+    ((b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
+        16 * ((1 + b * c) * (1 + d * e) + b * e + 1) =
+      (b * b + e * e - c * c - d * d - 2) * (b * b + e * e - c * c - d * d - 2) +
+        4 * (b * c - d * e) * (b * c - d * e) + 4 * (b * d - c * e) * (b * d - c * e) +
+        8 * (b - c) * (b - c) + 8 * (d - e) * (d - e) + 8 * (b - e) * (b - e)) ∧
+    (0 < (b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
+        16 * ((1 + b * c) * (1 + d * e) + b * e + 1))
+  have hid :
+      (b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
+        16 * ((1 + b * c) * (1 + d * e) + b * e + 1) =
+      (b * b + e * e - c * c - d * d - 2) * (b * b + e * e - c * c - d * d - 2) +
+        4 * (b * c - d * e) * (b * c - d * e) + 4 * (b * d - c * e) * (b * d - c * e) +
+        8 * (b - c) * (b - c) + 8 * (d - e) * (d - e) + 8 * (b - e) * (b - e) := by ring
+  have hpos :
+      0 < (b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
+        16 * ((1 + b * c) * (1 + d * e) + b * e + 1)
+    by_contra hc
+    have s1 : 0 ≤ (b * b + e * e - c * c - d * d - 2) * (b * b + e * e - c * c - d * d - 2) :=
+      sl2_shears.sq_nonneg (b * b + e * e - c * c - d * d - 2)
+    have s2 : 0 ≤ (b * c - d * e) * (b * c - d * e) := sl2_shears.sq_nonneg (b * c - d * e)
+    have s3 : 0 ≤ (b * d - c * e) * (b * d - c * e) := sl2_shears.sq_nonneg (b * d - c * e)
+    have s4 : 0 ≤ (b - c) * (b - c) := sl2_shears.sq_nonneg (b - c)
+    have s5 : 0 ≤ (d - e) * (d - e) := sl2_shears.sq_nonneg (d - e)
+    have s6 : 0 ≤ (b - e) * (b - e) := sl2_shears.sq_nonneg (b - e)
+    have hbc0 : b - c = 0 := sl2_shears.sq_eq_zero (b - c) (by linarith)
+    have hde0 : d - e = 0 := sl2_shears.sq_eq_zero (d - e) (by linarith)
+    have hbe0 : b - e = 0 := sl2_shears.sq_eq_zero (b - e) (by linarith)
+    have hbc : b = c := by linarith
+    have hde : d = e := by linarith
+    have hbe : b = e := by linarith
+    have hq : b * b + e * e - c * c - d * d - 2 = 0 - 2
+      rw [hbc]
+      rw [hde]
+      have hce : c = e := by linarith
+      rw [hce]
+      ring
+    rw [hq] at hid
+    have h4 : (0 - (2 : ℝ)) * (0 - 2) = 4 := by ring
+    linarith
+  exact ⟨hid, hpos⟩
+
+-- 18. Type B 6-shear X(f) Y(e) X(d) Y(c) X(b) Y(a) = diag(l, m): unconditional lower bound (zero sign assumption on a*f).
++ sl2_shears.six_shears_typeB_lower (l m a c d f : ℝ)
+    (hl : 1 ≤ l) (hlm : l * m = 1) (h11 : 1 + c * d = l + a * f * m) :
+    (2 * (l - 1) ≤ a * a + c * c + d * d + f * f) ∧
+    (16 * (l + 1) < (2 * (l - 1) + 6) * (2 * (l - 1) + 6))
+  have hm_pos : 0 < m
+    by_contra hc
+    have p : 0 ≤ l * (0 - m) := mul_nonneg.real l (0 - m) (by linarith) (by linarith)
+    have e : l * (0 - m) = 0 - l * m := by ring
+    linarith
+  have hm_le1 : m ≤ 1
+    have p : 0 ≤ (l - 1) * m := mul_nonneg.real (l - 1) m (by linarith) (by linarith)
+    have e : (l - 1) * m = l * m - m := by ring
+    linarith
+  have hcd : 0 ≤ (c - d) * (c - d) := sl2_shears.sq_nonneg (c - d)
+  have haf : 0 ≤ (a + f) * (a + f) := sl2_shears.sq_nonneg (a + f)
+  have ha2 : 0 ≤ a * a := sl2_shears.sq_nonneg a
+  have hf2 : 0 ≤ f * f := sl2_shears.sq_nonneg f
+  have hmaf : 0 ≤ m * ((a + f) * (a + f)) := mul_nonneg.real m ((a + f) * (a + f)) (by linarith) haf
+  have h1m : 0 ≤ (1 - m) * (a * a + f * f) := mul_nonneg.real (1 - m) (a * a + f * f) (by linarith) (by linarith)
+  have e : (a * a + c * c + d * d + f * f) - 2 * (l - 1) =
+      (c - d) * (c - d) + m * ((a + f) * (a + f)) + (1 - m) * (a * a + f * f) +
+        2 * ((1 + c * d) - (l + a * f * m)) := by ring
+  have g1 : 2 * (l - 1) ≤ a * a + c * c + d * d + f * f := by linarith
+  have g2 : 16 * (l + 1) < (2 * (l - 1) + 6) * (2 * (l - 1) + 6)
+    have hl2 : 0 < l * l := mul_pos.real l l (by linarith) (by linarith)
+    have ec : (2 * (l - 1) + 6) * (2 * (l - 1) + 6) - 16 * (l + 1) = 4 * (l * l) := by ring
+    linarith
+  exact ⟨g1, g2⟩
+
+-- 19. Palindromic k = 6 factorization M3^T M3 = diag(l, m), division-free via (c - l*a) * d = 1 (Fable-repaired g3_scaled).
++ sl2_shears.six_shears_palindromic_sym_exact (l m a b c d : ℝ)
+    (hlm : l * m = 1)
+    (hc2 : l * c * c = l * l * a * a - l + 1)
+    (hb : b * (c - l * a) = l - 1)
+    (hd : (c - l * a) * d = 1) :
+    (1 + b * c) * (1 + b * c) + b * b = l ∧
+    (1 + b * c) * (a + c + a * b * c) + b * (1 + a * b) = 0 ∧
+    (a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) = m
+  have hp : (1 + b * c) * (c - l * a) = l * (c - a)
+    have t : (1 + b * c) * (c - l * a) = c - l * a + (b * (c - l * a)) * c := by ring
+    rw [hb] at t
+    have t2 : c - l * a + (l - 1) * c = l * (c - a) := by ring
+    linarith
+  have hs : (1 + a * b) * (c - l * a) = c - a
+    have t : (1 + a * b) * (c - l * a) = c - l * a + (b * (c - l * a)) * a := by ring
+    rw [hb] at t
+    have t2 : c - l * a + (l - 1) * a = c - a := by ring
+    linarith
+  have hq : (a + c + a * b * c) * (c - l * a) = m - 1
+    have t1 : (a + c + a * b * c) * (c - l * a) = c * c - l * a * a + a * c * (b * (c - l * a) - (l - 1)) := by ring
+    rw [hb] at t1
+    have t1' : c * c - l * a * a + a * c * ((l - 1) - (l - 1)) = c * c - l * a * a := by ring
+    have t2 : m * (l * c * c - (l * l * a * a - l + 1)) = (l * m) * (c * c - l * a * a) + (l * m) - m := by ring
+    rw [hc2] at t2
+    rw [hlm] at t2
+    have t2' : m * ((l * l * a * a - l + 1) - (l * l * a * a - l + 1)) = 0 := by ring
+    have t2'' : (1 : ℝ) * (c * c - l * a * a) + 1 - m = c * c - l * a * a + 1 - m := by ring
+    linarith
+  have hd2 : ((c - l * a) * (c - l * a)) * (d * d) = 1
+    have t : ((c - l * a) * (c - l * a)) * (d * d) = ((c - l * a) * d) * ((c - l * a) * d) := by ring
+    rw [hd] at t
+    have t1 : (1 : ℝ) * 1 = 1 := by ring
+    linarith
+  have g1_scaled : ((1 + b * c) * (1 + b * c) + b * b - l) * ((c - l * a) * (c - l * a)) = 0
+    have t : ((1 + b * c) * (1 + b * c) + b * b - l) * ((c - l * a) * (c - l * a)) =
+        ((1 + b * c) * (c - l * a)) * ((1 + b * c) * (c - l * a)) +
+          (b * (c - l * a)) * (b * (c - l * a)) - l * (c - l * a) * (c - l * a) := by ring
+    rw [hp] at t
+    rw [hb] at t
+    have t2 : (l * (c - a)) * (l * (c - a)) + (l - 1) * (l - 1) - l * (c - l * a) * (c - l * a) =
+        (l - 1) * (l * c * c - (l * l * a * a - l + 1)) := by ring
+    rw [hc2] at t2
+    have t3 : (l - 1) * ((l * l * a * a - l + 1) - (l * l * a * a - l + 1)) = 0 := by ring
+    linarith
+  have g1 : (1 + b * c) * (1 + b * c) + b * b = l
+    have t : ((1 + b * c) * (1 + b * c) + b * b - l) * (((c - l * a) * (c - l * a)) * (d * d)) =
+        (((1 + b * c) * (1 + b * c) + b * b - l) * ((c - l * a) * (c - l * a))) * (d * d) := by ring
+    rw [hd2] at t
+    rw [g1_scaled] at t
+    have z1 : ((1 + b * c) * (1 + b * c) + b * b - l) * (1 : ℝ) = (1 + b * c) * (1 + b * c) + b * b - l := by ring
+    have z2 : (0 : ℝ) * (d * d) = 0 := by ring
+    linarith
+  have g2_scaled : ((1 + b * c) * (a + c + a * b * c) + b * (1 + a * b)) * ((c - l * a) * (c - l * a)) = 0
+    have t : ((1 + b * c) * (a + c + a * b * c) + b * (1 + a * b)) * ((c - l * a) * (c - l * a)) =
+        ((1 + b * c) * (c - l * a)) * ((a + c + a * b * c) * (c - l * a)) +
+          (b * (c - l * a)) * ((1 + a * b) * (c - l * a)) := by ring
+    rw [hp] at t
+    rw [hq] at t
+    rw [hb] at t
+    rw [hs] at t
+    have t2 : (l * (c - a)) * (m - 1) + (l - 1) * (c - a) = (c - a) * (l * m - 1) := by ring
+    rw [hlm] at t2
+    have t3 : (c - a) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have g2 : (1 + b * c) * (a + c + a * b * c) + b * (1 + a * b) = 0
+    have t : ((1 + b * c) * (a + c + a * b * c) + b * (1 + a * b)) * (((c - l * a) * (c - l * a)) * (d * d)) =
+        (((1 + b * c) * (a + c + a * b * c) + b * (1 + a * b)) * ((c - l * a) * (c - l * a))) * (d * d) := by ring
+    rw [hd2] at t
+    rw [g2_scaled] at t
+    have z1 : ((1 + b * c) * (a + c + a * b * c) + b * (1 + a * b)) * (1 : ℝ) =
+        (1 + b * c) * (a + c + a * b * c) + b * (1 + a * b) := by ring
+    have z2 : (0 : ℝ) * (d * d) = 0 := by ring
+    linarith
+  have g3_scaled : ((a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m) * ((c - l * a) * (c - l * a)) = 0
+    have t : ((a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m) * ((c - l * a) * (c - l * a)) =
+        ((a + c + a * b * c) * (c - l * a)) * ((a + c + a * b * c) * (c - l * a)) +
+          ((1 + a * b) * (c - l * a)) * ((1 + a * b) * (c - l * a)) - m * (c - l * a) * (c - l * a) := by ring
+    rw [hq] at t
+    rw [hs] at t
+    have k1 : l * l * ((m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a)) =
+        (l * m - l) * (l * m - l) + l * l * (c - a) * (c - a) - (l * m) * l * (c - l * a) * (c - l * a) := by ring
+    rw [hlm] at k1
+    have k2 : (1 - l) * (1 - l) + l * l * (c - a) * (c - a) - 1 * l * (c - l * a) * (c - l * a) =
+        (l - 1) * (l * c * c - (l * l * a * a - l + 1)) := by ring
+    rw [hc2] at k2
+    have k3 : (l - 1) * ((l * l * a * a - l + 1) - (l * l * a * a - l + 1)) = 0 := by ring
+    have k1z : l * l * ((m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a)) = 0 := by linarith
+    have k4 : ((m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a)) * ((l * m) * (l * m)) =
+        m * m * (l * l * ((m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a))) := by ring
+    rw [hlm] at k4
+    rw [k1z] at k4
+    have k4' : ((m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a)) * ((1 : ℝ) * 1) =
+        (m - 1) * (m - 1) + (c - a) * (c - a) - m * (c - l * a) * (c - l * a) := by ring
+    have k5 : m * m * (0 : ℝ) = 0 := by ring
+    linarith
+  have g3 : (a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) = m
+    have t : ((a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m) * (((c - l * a) * (c - l * a)) * (d * d)) =
+        (((a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m) * ((c - l * a) * (c - l * a))) * (d * d) := by ring
+    rw [hd2] at t
+    rw [g3_scaled] at t
+    have z1 : ((a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m) * (1 : ℝ) =
+        (a + c + a * b * c) * (a + c + a * b * c) + (1 + a * b) * (1 + a * b) - m := by ring
+    have z2 : (0 : ℝ) * (d * d) = 0 := by ring
+    linarith
+  exact ⟨g1, g2, g3⟩
+
+-- 20. Cayley-Hamilton step A(t)^2 = (2 + t^2) A(t) - I for A(t) = X(t) Y(t) and palindromic closing Y(a) P X(a) = diag(l, m).
++ sl2_shears.palindromic_step_recurrence (t l m p11 p12 p22 a : ℝ)
+    (hlm : l * m = 1)
+    (hp11 : p11 = l)
+    (hdet : p11 * p22 - p12 * p12 = 1)
+    (ha : a = 0 - m * p12) :
+    ((1 + t * t) * (1 + t * t) + t * t = (2 + t * t) * (1 + t * t) - 1) ∧
+    ((1 + t * t) * t + t * 1 = (2 + t * t) * t) ∧
+    (t * t + 1 * 1 = (2 + t * t) * 1 - 1) ∧
+    (a * p11 + p12 = 0) ∧
+    (a * a * p11 + 2 * a * p12 + p22 = m)
+  have g1 : (1 + t * t) * (1 + t * t) + t * t = (2 + t * t) * (1 + t * t) - 1 := by ring
+  have g2 : (1 + t * t) * t + t * 1 = (2 + t * t) * t := by ring
+  have g3 : t * t + 1 * 1 = (2 + t * t) * 1 - 1 := by ring
+  have g4 : a * p11 + p12 = 0
+    rw [ha]
+    rw [hp11]
+    have e : (0 - m * p12) * l + p12 = p12 * (1 - l * m) := by ring
+    rw [hlm] at e
+    have z : p12 * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have g5 : a * a * p11 + 2 * a * p12 + p22 = m
+    rw [ha]
+    rw [hp11]
+    rw [hp11] at hdet
+    have e : (0 - m * p12) * (0 - m * p12) * l + 2 * (0 - m * p12) * p12 + p22 - m =
+        m * (l * p22 - p12 * p12 - 1) + (1 - l * m) * p22 + (l * m - 1) * m * p12 * p12 := by ring
+    rw [hdet] at e
+    rw [hlm] at e
+    have z : m * ((1 : ℝ) - 1) + ((1 : ℝ) - 1) * p22 + ((1 : ℝ) - 1) * m * p12 * p12 = 0 := by ring
+    linarith
+  exact ⟨g1, g2, g3, g4, g5⟩
+
+-- 21. Exact N = 1 geodesic 5-shear factorization X(s) Y(-ci) X(eps) Y(c) X(-s) = diag(c^2, ci^2) + eigenbasis step.
++ sl2_shears.geodesic_5shear_exact (c ci eps s r u r1 u2 r3 u4 r5 : ℝ)
+    (hc : c * ci = 1)
+    (heps : eps = c - ci)
+    (hs : s * (c + ci) = 1)
+    (hr1 : r1 = r + (0 - s) * u)
+    (hu2 : u2 = u + c * r1)
+    (hr3 : r3 = r1 + eps * u2)
+    (hu4 : u4 = u2 + (0 - ci) * r3)
+    (hr5 : r5 = r3 + s * u4) :
+    (r5 = c * c * r) ∧
+    (u4 = ci * ci * u) ∧
+    ((1 + eps * eps) * c + eps = c * c * c) ∧
+    (eps * c + 1 = c * c)
+  have hu2_eq : u2 = c * r + s * ci * u
+    rw [hr1] at hu2
+    have e : (u + c * (r + (0 - s) * u)) - (c * r + s * ci * u) = u * (1 - s * (c + ci)) := by ring
+    rw [hs] at e
+    have z : u * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have hr3_eq : r3 = c * c * r - s * ci * ci * u
+    rw [hr1] at hr3
+    rw [hu2_eq] at hr3
+    rw [heps] at hr3
+    have e : ((r + (0 - s) * u) + (c - ci) * (c * r + s * ci * u)) - (c * c * r - s * ci * ci * u) =
+        (r - s * u) * (1 - c * ci) := by ring
+    rw [hc] at e
+    have z : (r - s * u) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have g2 : u4 = ci * ci * u
+    rw [hu2_eq] at hu4
+    rw [hr3_eq] at hu4
+    have e : ((c * r + s * ci * u) + (0 - ci) * (c * c * r - s * ci * ci * u)) - ci * ci * u =
+        (c * r + s * ci * u) * (1 - c * ci) + ci * ci * u * (s * (c + ci) - 1) := by ring
+    rw [hc] at e
+    rw [hs] at e
+    have z : (c * r + s * ci * u) * ((1 : ℝ) - 1) + ci * ci * u * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have g1 : r5 = c * c * r
+    rw [hr3_eq] at hr5
+    rw [g2] at hr5
+    have e : (c * c * r - s * ci * ci * u) + s * (ci * ci * u) = c * c * r := by ring
+    linarith
+  have g3 : (1 + eps * eps) * c + eps = c * c * c
+    rw [heps]
+    have e : (1 + (c - ci) * (c - ci)) * c + (c - ci) - c * c * c = (2 * c - ci) * (1 - c * ci) := by ring
+    rw [hc] at e
+    have z : (2 * c - ci) * ((1 : ℝ) - 1) = 0 := by ring
+    linarith
+  have g4 : eps * c + 1 = c * c
+    rw [heps]
+    have e : (c - ci) * c + 1 - c * c = 1 - c * ci := by ring
+    rw [hc] at e
+    linarith
+  exact ⟨g1, g2, g3, g4⟩
+
+-- ---------------------------------------------------------------- 5. Compact radix gaps (M2c) ----
+
+-- 22. Compact 1-letter radix gap for base b = |A| + 1 >= 3 (digits 0 .. b - 2, denominator b * (b - 1)).
++ sl2_shears.compact_gap_one_letter (x x' b : ℤ) (hx : x + 1 ≤ x') (hb : 3 ≤ b) :
+    x * (b - 1) + (b - 2) + 1 ≤ x' * (b - 1)
+  have m : 0 ≤ (x' - x - 1) * (b - 1) := mul_nonneg.int (x' - x - 1) (b - 1) (by linarith) (by linarith)
+  have e : x' * (b - 1) - (x * (b - 1) + (b - 2) + 1) = (x' - x - 1) * (b - 1) := by ring
+  linarith
+
+-- 23a. Compact 2-letter radix gap, tight same-first-digit case (denominator b^2 * (b - 1)).
++ sl2_shears.compact_gap_two_letter_same_first (x y y' b : ℤ) (hy : y + 1 ≤ y') (hb : 3 ≤ b) :
+    (x * b + y) * (b - 1) + (b - 2) + 1 ≤ (x * b + y') * (b - 1)
+  have m : 0 ≤ (y' - y - 1) * (b - 1) := mul_nonneg.int (y' - y - 1) (b - 1) (by linarith) (by linarith)
+  have e : (x * b + y') * (b - 1) - ((x * b + y) * (b - 1) + (b - 2) + 1) = (y' - y - 1) * (b - 1) := by ring
+  linarith
+
+-- 23b. Compact 2-letter radix gap, distinct-first-digit case (denominator b^2 * (b - 1)).
++ sl2_shears.compact_gap_two_letter_diff_first (x y x' y' b : ℤ)
+    (hx : x + 1 ≤ x') (hy : y ≤ b - 2) (hy' : 0 ≤ y') (hb : 3 ≤ b) :
+    (x * b + y) * (b - 1) + (b - 2) + 1 ≤ (x' * b + y') * (b - 1)
+  have mb : 0 ≤ b * (b - 1) := mul_nonneg.int b (b - 1) (by linarith) (by linarith)
+  have m1 : 0 ≤ (x' - x - 1) * (b * (b - 1)) := mul_nonneg.int (x' - x - 1) (b * (b - 1)) (by linarith) mb
+  have m2 : 0 ≤ (b - 2 - y) * (b - 1) := mul_nonneg.int (b - 2 - y) (b - 1) (by linarith) (by linarith)
+  have m3 : 0 ≤ y' * (b - 1) := mul_nonneg.int y' (b - 1) hy' (by linarith)
+  have e : (x' * b + y') * (b - 1) - ((x * b + y) * (b - 1) + (b - 2) + 1) =
+      (x' - x - 1) * (b * (b - 1)) + (b - 2 - y) * (b - 1) + y' * (b - 1) + (b - 1) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 6. Abelian cocycle & pulse orthogonality (M2a, M1b/c) ----
+
+-- 24a. Abelian diagonal Jacobian cocycle law: composition preserves det = 1, commutes, and cancels on return.
++ sl2_shears.diagonal_cocycle_mul (l1 m1 l2 m2 dr ds : ℝ)
+    (h1 : l1 * m1 = 1) (h2 : l2 * m2 = 1) :
+    ((l1 * l2) * (m1 * m2) = 1) ∧
+    (l2 * (l1 * dr) = l1 * (l2 * dr)) ∧
+    (m2 * (m1 * ds) = m1 * (m2 * ds)) ∧
+    (l1 * (m1 * dr) = dr) ∧
+    (m1 * (l1 * ds) = ds)
+  have g1 : (l1 * l2) * (m1 * m2) = 1
+    have e : (l1 * l2) * (m1 * m2) = (l1 * m1) * (l2 * m2) := by ring
+    rw [h1] at e
+    rw [h2] at e
+    have e1 : (1 : ℝ) * 1 = 1 := by ring
+    linarith
+  have g2 : l2 * (l1 * dr) = l1 * (l2 * dr) := by ring
+  have g3 : m2 * (m1 * ds) = m1 * (m2 * ds) := by ring
+  have g4 : l1 * (m1 * dr) = dr
+    have e : l1 * (m1 * dr) = (l1 * m1) * dr := by ring
+    rw [h1] at e
+    have e1 : (1 : ℝ) * dr = dr := by ring
+    linarith
+  have g5 : m1 * (l1 * ds) = ds
+    have e : m1 * (l1 * ds) = (l1 * m1) * ds := by ring
+    rw [h1] at e
+    have e1 : (1 : ℝ) * ds = ds := by ring
+    linarith
+  exact ⟨g1, g2, g3, g4, g5⟩
+
+-- 24b. Pulse time-viscous orthogonality (b0 = b1 = 0 => I_td = 0) & disjoint height-slab cross-advection vanishing.
++ sl2_shears.pulse_cross_term_zero (b0 b1 nu I_tt I_dd I_td zi zj u v : ℝ)
+    (hb0 : b0 = 0) (hb1 : b1 = 0)
+    (hcross : 2 * I_td = b1 * b1 - b0 * b0)
+    (hdisj : zi * zj = 0) :
+    (I_td = 0) ∧
+    (I_tt - 2 * nu * I_td + nu * nu * I_dd = I_tt + nu * nu * I_dd) ∧
+    ((zi * u) * (zj * v) = 0)
+  rw [hb0] at hcross
+  rw [hb1] at hcross
+  have ez : (0 : ℝ) * 0 - 0 * 0 = 0 := by ring
+  have g1 : I_td = 0 := by linarith
+  have g2 : I_tt - 2 * nu * I_td + nu * nu * I_dd = I_tt + nu * nu * I_dd
+    rw [g1]
+    ring
+  have g3 : (zi * u) * (zj * v) = 0
+    have e : (zi * u) * (zj * v) = (zi * zj) * (u * v) := by ring
+    rw [hdisj] at e
+    have ez2 : (0 : ℝ) * (u * v) = 0 := by ring
+    linarith
+  exact ⟨g1, g2, g3⟩

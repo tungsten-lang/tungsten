@@ -130,6 +130,59 @@ For r = 100, b = q = 1 and ε = 3/4 this returns 10.
   potential level splits a graph into a ≤ b vertices and loses at most
   a edges. Satori checks the digit-count induction for this split.
 
+## Finite certificates
+
+Import each file separately, for example
+`use tungsten-arithmetic-geometry/bernstein`.
+
+* [BernsteinPolynomial](lib/bernstein.w) takes rational power coefficients,
+  constant first. `lower_bound(a,b,target,depth)` on [a,b] returns a
+  status, leaf count and optional counterexample coordinate. The status
+  is `proved` if every Bernstein coefficient on every leaf reaches
+  the target, `below` for a point strictly below it and `unknown` for
+  an inconclusive depth limit. [Mahler](examples/mahler.w) constructs
+  the actual T₄ and T₅ deficits and brackets each minimum to within 10⁻⁹.
+* [FiniteConditioning](lib/finite_conditioning.w) accepts nonnegative
+  rational atom weights with positive sum. `given(mask)` keeps atom
+  indices and rejects zero mass. `project`, `tower?` and `covariance_parts`
+  use partition labels on the same atoms. Refinement is required only
+  on the positive support.
+* [AdjacentLevels](lib/adjacent_levels.w) bounds the number of inclusions
+  between two consecutive levels using a table of matching splits.
+  `verified?()` replays every split. [ShiftedIncidence](lib/shifted_incidence.w)
+  computes the exact maximum with level and dimension free, enumerating
+  partition ideals on the smaller side. Use it only for small sides.
+  For 4 × 4 the exact maximum is 8 while the table allows 9.
+* [PrimeBand](lib/prime_band.w) also handles the splitting field of T³−2.
+  `s3_masses(order)` uses the weight of one specified automorphism.
+  In orders 1, 2 and 3 the respective weights are 1, 1/3 and 1/2
+  for an unramified prime of the matching class. `s3_excess` requires
+  a completely split comparison prime. This checks a finite scale.
+* [DyadicLoss](lib/dyadic_loss.w) uses I = Z + G + C/d with d = 2ᵇ,
+  C integral and G divisible by 2ᑫ. For M = ‖C‖²_F < d², the bound
+  q(r−rank Z) ≤ bM improves the support bound when q > b.
+  `rank_floor(r,M)` takes integer energy. `squared_error()` returns
+  the least **absolute** squared error losing one rank with dimension
+  free. For b > 0 this is min(1,ceil(q/b)/d²), and for b = 0 it is 1.
+  `witness()` gives sparse C and G and a nonzero kernel vector.
+* [LinearPencil](lib/linear_pencil.w) takes the coefficient matrices of
+  a homogeneous linear pencil over ℚ. `generic_rank()` gives a rank,
+  a specialization with a minor witness and the number of evaluations.
+  The upper bound for a deficient pencil needs the complete simplex
+  scan. Transferring generic rank to logarithms requires separate
+  independence hypotheses. In the same file `CubicRegulator.certificate(p,digits)`
+  returns lifted roots, scaled logarithms (p−1)logₚ(u)/p and a determinant
+  modulo p^digits for the real cubic subfield of ℚ(ζ₇) at an odd split
+  prime. The default precision is one digit, giving Fermat quotients.
+  A nonzero residue proves rank two. At 5419 the first digit vanishes
+  and a second digit suffices.
+
+The [Satori checks](../tungsten-satori/examples/finite_certificates.sat)
+cover 17 lemmas, including the split induction and a sharp tangent
+remainder for every positive even power. They do not formalize the
+compression of set families, the determinant valuation estimate or
+the reduction of p-adic logarithms to modular powers.
+
 ## Replay
 
 Run from the Tungsten root.
@@ -139,9 +192,14 @@ for spec in bits/tungsten-arithmetic-geometry/spec/*_spec.w
 do
   bin/tungsten run --interpret "$spec" || exit 1
 done
+bin/tungsten run --interpret bits/tungsten-arithmetic-geometry/examples/mahler.w
+bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat
 bits/tungsten-satori/bin/satori check -j 1 --no-cache bits/tungsten-satori/examples/arithmetic_geometry_check.sat
 ```
+
+Run [the 126 × 126 table](examples/levels.w) with the native compiler.
+The smaller regression cases run in the interpreter.
 
 The companion [Satori module](../tungsten-satori/examples/arithmetic_geometry.sat)
 is imported by the [check file](../tungsten-satori/examples/arithmetic_geometry_check.sat).

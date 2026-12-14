@@ -1,0 +1,85 @@
+-- Coverage of the bounded partition enumerator. This is one direction only.
+-- A predicate checked on the search tree holds for any list of the given shape.
+import integer_partitions
+import list_sum
+
+-- Every positive descending list of sum n is visited by the bounded search.
++ partition.mem_iota (x n : ℕ) : ∀ a, a ≤ x → x < a + n → x ∈ iota n a
+  induction n with a0 lo0 hi0 k ih a lo hi
+  · linarith
+  · simp [iota]
+    by_cases h : x = a
+    · left; exact h
+    · right; exact ih (a + 1) (by linarith) (by linarith)
+
++ partition.append_nil (xs : list ℕ) : xs ++ [] = xs
+  induction xs with x xs ih
+  · rfl
+  · simp [append, ih]
+
++ partition.push (pre : list ℕ) (x : ℕ) (xs : list ℕ) :
+    (pre ++ [x]) ++ xs = pre ++ (x :: xs)
+  induction pre with y pre ih
+  · rfl
+  · simp [append, ih]
+
++ partition.follows (q : list ℕ → Prop) (xs : list ℕ) :
+    ∀ (pre : list ℕ) (m t : ℕ), sum xs ≤ t → (∀ x ∈ xs, x > 0) →
+    (∀ x ∈ xs, x ≤ m) → partition.descending xs →
+    partition.fold_all q (t+1) (sum xs) m pre → q (pre ++ xs)
+  induction xs with p0 m0 t0 ft0 pos0 bd0 desc0 h0 x xs ih pre m t ft pos bd desc h
+  · rw [partition.append_nil]
+    simp [partition.fold_all, sum] at h0
+    exact h0
+  · have xp := pos x (by simp)
+    have xm := bd x (by simp)
+    have tail : ∀ y ∈ xs, y > 0
+      intro y hy
+      exact pos y (by simp [hy])
+    unfold partition.descending at desc
+    have nz : x + sum xs ≠ 0 := by linarith
+    have sx : sum (x :: xs) = x + sum xs := by rfl
+    rw [sx] at ft
+    rw [sx] at h
+    have hx : x ∈ iota (min (x + sum xs) m) 1
+      apply partition.mem_iota
+      · linarith
+      · have b := le_min.nat (x + sum xs) m x (by linarith) xm
+        linarith
+    cases t with k
+    · linarith
+    · simp [partition.fold_all, nz] at h
+      have child := h x hx
+      have sub := eq_sub_of_add_eq.nat (sum xs) (x + sum xs) x (by linarith)
+      rw [← sub] at child
+      rw [← partition.push]
+      exact ih (pre ++ [x]) x k (by linarith) tail desc.1 desc.2 child
+
++ partition.all_apply (n : ℕ) (q : list ℕ → Prop) (h : partition.all n q)
+    (xs : list ℕ) (hx : partition.of_size n xs) : q xs
+  unfold partition.of_size at hx
+  obtain ⟨s, p, d⟩ := hx
+  unfold partition.all at h
+  rw [← s] at h
+  have bound : ∀ x ∈ xs, x ≤ sum xs
+    intro x e
+    exact member_le_sum.nat xs x e
+  exact partition.follows q xs [] (sum xs) (sum xs) (by linarith) p bound d h
+
+-- Transfer a checked predicate to another one without rerunning the search.
++ partition.fold_all_imp (p q : list ℕ → Prop) (imp : ∀ xs, p xs → q xs) (t : ℕ) :
+    ∀ (n m : ℕ) (pre : list ℕ), partition.fold_all p t n m pre → partition.fold_all q t n m pre
+  induction t with n0 m0 pre0 h0 k ih n m pre h
+  · simp [partition.fold_all] at h0
+  · by_cases hn : n = 0
+    · simp [partition.fold_all, hn] at h
+      simp [partition.fold_all, hn]
+      exact imp pre h
+    · simp [partition.fold_all, hn] at h
+      simp [partition.fold_all, hn]
+      intro x hx
+      exact ih (n-x) x (pre ++ [x]) (h x hx)
+
++ partition.all_imp (n : ℕ) (p q : list ℕ → Prop) (h : partition.all n p)
+    (imp : ∀ xs, p xs → q xs) : partition.all n q
+  exact partition.fold_all_imp p q imp (n+1) n n [] h

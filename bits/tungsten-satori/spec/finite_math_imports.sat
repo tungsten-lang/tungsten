@@ -1,0 +1,27 @@
+import digits
+import list_access
+import small_determinants
+import symmetric_characters
+
++ check_list_access : list.getD 7 [] 0 = 7 ∧ list.getD 9 [1,2] 2 = 9 ∧
+    list.getD 0 (list.getD [] [[1],[5,6]] 1) 1 = 6 ∧ list.tail [1,2] = [2] := by decide
++ check_digits : radix.digit 3 17 1 = 2 ∧ binary.test 13 2 ∧ ¬ binary.test 13 1 ∧
+    binary.popcount 3 13 = 2 ∧ binary.popcount 4 13 = 3 := by decide
++ check_minors : det3.int 0 1 0 1 0 0 0 0 1 = -1 ∧
+    det4.rat 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 1 = -1 := by decide
++ check_partitions : partition.count 0 = 1 ∧ partition.count 6 = 11 ∧
+    partition.all 6 (partition.of_size 6) ∧ partition.any 4 (fun p => p = [2,2]) ∧
+    ¬ partition.of_size 3 [1,2] ∧ ¬ partition.of_size 3 [3,0] := by decide
++ check_character : symchar.centralizer_order 6 [3,3] = 18 ∧
+    symchar.character [3,2,1] [3,3] = -2 ∧ symchar.character [3,2,1] [1,1,1,1,1,1] = 16 := by decide
+
+#axioms check_list_access
+#axioms check_digits
+#axioms check_minors
+#axioms check_partitions
+#axioms check_character
+#axioms pfaffian4.square
+#axioms det2.mul.real
+#axioms radix.digit_lt
+#axioms binary.popcount_succ
+#axioms list.getD_succ

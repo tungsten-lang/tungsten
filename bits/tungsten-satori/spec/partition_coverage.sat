@@ -1,0 +1,17 @@
+import partition_coverage
+
++ partition.empty (xs : list ℕ) (ok : partition.of_size 0 xs) : xs = []
+  exact partition.all_apply 0 (fun p => p = []) (by decide) xs ok
+
++ partition.three (xs : list ℕ) (ok : partition.of_size 3 xs) :
+    xs = [3] ∨ xs = [2,1] ∨ xs = [1,1,1]
+  exact partition.all_apply 3 (fun p => p = [3] ∨ p = [2,1] ∨ p = [1,1,1]) (by decide) xs ok
+
++ partition.total_four : partition.all 4 (fun p => sum p = 4)
+  apply partition.all_imp 4 (partition.of_size 4) (fun p => sum p = 4) (by decide)
+  intro p h
+  unfold partition.of_size at h
+  exact h.1
+
+#axioms partition.three
+#axioms partition.total_four

@@ -1,0 +1,19 @@
+-- Low digit first. Reconstruction and the high-bit lemma live in binary_digits.
+import finite_sum
+
+-> binary.bit (v i : ℕ) : ℕ := (v/2^i)%2
+
+-> radix.digit (b v i : ℕ) : ℕ := (v / b^i) % b
+
++ radix.digit_lt (b v i : ℕ) (hb : 0 < b) : radix.digit b v i < b
+  exact mod_lt.nat (v / b^i) b hb
+
++ radix.base_two (v i : ℕ) : radix.digit 2 v i = binary.bit v i := by rfl
+
+-> binary.test (v i : ℕ) : Prop := binary.bit v i = 1
+-> binary.popcount (width v : ℕ) : ℕ := ∑ i < width, binary.bit v i
+
++ binary.popcount_succ (w v : ℕ) :
+    binary.popcount (w+1) v = binary.popcount w v + binary.bit v w
+  unfold binary.popcount
+  rw [sum_below_succ]

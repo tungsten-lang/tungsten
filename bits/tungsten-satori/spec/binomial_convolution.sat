@@ -1,0 +1,18 @@
+import binomial_convolution
+
++ shifted_reference : (∑ k < 3+1, choose 3 k * choose 5 (k+2)) = 56
+  rw [choose.shifted_sum 3 5 2]
+  decide
+
++ shifted_empty : (∑ k < 4+1, choose 4 k * choose 2 (k+3)) = 0
+  rw [choose.shifted_sum 4 2 3]
+  decide
+
++ central_reference : (∑ k < 6+1, choose 6 k * choose 6 k) = 924
+  rw [choose.square_sum 6]
+  decide
+
++ central_bound_cases : ∀ s ≤ 8, (3*s+1) * (choose (2*s) s)^2 ≤ (4^s)^2 := by decide
+
+#axioms choose.shifted_sum
+#axioms choose.central_sq

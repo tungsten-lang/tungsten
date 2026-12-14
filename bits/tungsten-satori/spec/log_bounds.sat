@@ -1,0 +1,10 @@
+import log_bounds
+
++ check_log_two : (69314718 / 100000000 : ℝ) < log 2 ∧ log 2 < 69314719 / 100000000
+  apply log.bracket 12 2 (69314718 / 100000000) (69314719 / 100000000) <;> decide
+
++ check_log_three : (10986 / 10000 : ℝ) < log 3 ∧ log 3 < 10987 / 10000
+  apply log.bracket 10 3 (10986 / 10000) (10987 / 10000) <;> decide
+
+#axioms check_log_two
+#axioms check_log_three

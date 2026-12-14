@@ -1,0 +1,205 @@
+-- Concrete non-vacuous witness specs & #axioms audit for `prelude/sl2_shears.sat`.
+-- Staged for `bits/tungsten-satori/spec/sl2_shears.sat` (Family 376 Round 1, 2026-12-11).
+-- Every single one of the 28 theorems in `sl2_shears` is exercised and audited with `#axioms`.
+
+import sl2_shears
+
+-- 0. Reusable order helpers (2 specs)
+
++ spec_sq_nonneg : (0 : ℝ) ≤ (0 - 3) * (0 - 3)
+  exact sl2_shears.sq_nonneg (0 - 3)
+
++ spec_sq_eq_zero (x : ℝ) (h : x * x ≤ 0) : x = 0
+  exact sl2_shears.sq_eq_zero x h
+
+-- 1. Strict 4-shear minimality (2 specs)
+
++ spec_three_shears_xyx_diag_forces_one : (1 : ℝ) = 1 ∧ (1 : ℝ) = 1 ∧ (2 : ℝ) + (0 - 2) = 0
+  exact sl2_shears.three_shears_xyx_diag_forces_one 1 1 2 0 (0 - 2) (by ring) (by ring) (by ring) (by ring)
+
++ spec_three_shears_yxy_diag_forces_one : (1 : ℝ) = 1 ∧ (1 : ℝ) = 1 ∧ (3 : ℝ) + (0 - 3) = 0
+  exact sl2_shears.three_shears_yxy_diag_forces_one 1 1 3 0 (0 - 3) (by ring) (by ring) (by ring) (by ring)
+
+-- 2. 4-shear classification, SOS & minimax (8 specs, exercised at Lambda = 5, m = 1/5, q = 2, qi = 1/2)
+
++ spec_four_shears_xyxy_exact :
+    sl2_shears.xyxy_s2 (0 - (2 : ℝ) * (1 / 5)) ((5 - 1) * (1 / 2)) (1 / 5) 1 = (5 - 1) * (1 / 2) * (1 / 5) + (1 / 5) * 1 ∧
+    sl2_shears.xyxy_r3 (0 - (2 : ℝ) * (1 / 5)) ((5 - 1) * (1 / 2)) 2 (1 / 5) 1 = 5 * (1 / 5) ∧
+    sl2_shears.xyxy_s4 (0 - (2 : ℝ) * (1 / 5)) ((5 - 1) * (1 / 2)) 2 (0 - (5 - 1) * (1 / 5) * (1 / 2)) (1 / 5) 1 = (1 / 5) * 1
+  exact sl2_shears.four_shears_xyxy_exact 5 (1 / 5) 2 (1 / 2) (1 / 5) 1 (by ring) (by ring)
+
++ spec_four_shears_yxyx_exact :
+    sl2_shears.yxyx_r2 (0 - (5 : ℝ)) (0 - (5 - 1) * (1 / 5)) (1 / 5) 1 = 5 * (1 / 5) - (5 - 1) * (1 / 5) * 1 ∧
+    sl2_shears.yxyx_s3 (0 - (5 : ℝ)) (0 - (5 - 1) * (1 / 5)) (5 * (1 / 5)) (1 / 5) 1 = (1 / 5) * 1 ∧
+    sl2_shears.yxyx_r4 (0 - (5 : ℝ)) (0 - (5 - 1) * (1 / 5)) (5 * (1 / 5)) (5 * (5 - 1) * (1 / 5)) (1 / 5) 1 = 5 * (1 / 5)
+  exact sl2_shears.four_shears_yxyx_exact 5 (1 / 5) 5 (1 / 5) (1 / 5) 1 (by ring) (by ring)
+
++ spec_four_shears_palindromic_exact :
+    sl2_shears.xyxy_s2 (0 - (2 : ℝ) * (1 / 5)) 2 (1 / 5) 1 = 2 * (1 / 5) + (1 / 5) * 1 ∧
+    sl2_shears.xyxy_r3 (0 - (2 : ℝ) * (1 / 5)) 2 2 (1 / 5) 1 = 5 * (1 / 5) ∧
+    sl2_shears.xyxy_s4 (0 - (2 : ℝ) * (1 / 5)) 2 2 (0 - 2 * (1 / 5)) (1 / 5) 1 = (1 / 5) * 1 ∧
+    (0 - (2 : ℝ) * (1 / 5)) * (0 - 2 * (1 / 5)) + 2 * 2 + 2 * 2 + (0 - 2 * (1 / 5)) * (0 - 2 * (1 / 5)) = 2 * (5 - 1) * (1 + (1 / 5) * (1 / 5))
+  exact sl2_shears.four_shears_palindromic_exact 5 (1 / 5) 2 (1 / 5) 1 (by ring) (by ring)
+
++ spec_right_first_l2_sos_identity :
+    (0 - (2 : ℝ) * (1 / 5)) * (0 - 2 * (1 / 5)) + ((5 - 1) * (1 / 2)) * ((5 - 1) * (1 / 2)) + 2 * 2 + (0 - (5 - 1) * (1 / 5) * (1 / 2)) * (0 - (5 - 1) * (1 / 5) * (1 / 2)) =
+    2 * (5 - 1) * (1 + (1 / 5) * (1 / 5)) + ((5 - 1) * (1 / 2) - 2) * ((5 - 1) * (1 / 2) - 2) +
+      ((0 - 2 * (1 / 5)) - (0 - (5 - 1) * (1 / 5) * (1 / 2))) * ((0 - 2 * (1 / 5)) - (0 - (5 - 1) * (1 / 5) * (1 / 2)))
+  exact sl2_shears.right_first_l2_sos_identity 5 (1 / 5) 2 (1 / 2) (by ring)
+
++ spec_wrong_first_l2_sos_identity :
+    (0 - (5 : ℝ)) * (0 - 5) + (0 - (5 - 1) * (1 / 5)) * (0 - (5 - 1) * (1 / 5)) + (5 * (1 / 5)) * (5 * (1 / 5)) + (5 * (5 - 1) * (1 / 5)) * (5 * (5 - 1) * (1 / 5)) =
+    2 * (5 - 1) * (5 + 1 / 5) + (0 - 5 + 5 * (5 - 1) * (1 / 5)) * (0 - 5 + 5 * (5 - 1) * (1 / 5)) +
+      (0 - (5 - 1) * (1 / 5) + 5 * (1 / 5)) * (0 - (5 - 1) * (1 / 5) + 5 * (1 / 5))
+  exact sl2_shears.wrong_first_l2_sos_identity 5 (1 / 5) 5 (1 / 5) (by ring)
+
++ spec_shear_family_exact_lambda_ratio :
+    2 * ((5 : ℝ) - 1) * (5 + 1 / 5) = 5 * (2 * (5 - 1) * (1 + (1 / 5) * (1 / 5)))
+  exact sl2_shears.shear_family_exact_lambda_ratio 5 (1 / 5) (by ring)
+
++ spec_right_first_linf_lower : (5 : ℝ) - 1 ≤ 2 * 2
+  exact sl2_shears.right_first_linf_lower 5 2 (1 / 2) 2 (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_wrong_first_linf_lower : (5 : ℝ) * (5 - 1) ≤ 5 * 5
+  exact sl2_shears.wrong_first_linf_lower 5 5 (1 / 5) 5 (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 3. Half-box excursion & 6-stage affine fusion (4 specs)
+
++ spec_balanced_excursion_box :
+    (0 - (1 : ℝ) ≤ sl2_shears.xyxy_r1 (0 - 2 * (1 / 5)) (1 / 5) 1 ∧ sl2_shears.xyxy_r1 (0 - 2 * (1 / 5)) (1 / 5) 1 ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ sl2_shears.xyxy_s2 (0 - 2 * (1 / 5)) ((5 - 1) * (1 / 2)) (1 / 5) 1 ∧ sl2_shears.xyxy_s2 (0 - 2 * (1 / 5)) ((5 - 1) * (1 / 2)) (1 / 5) 1 ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (1 / 5) * 1 ∧ (1 / 5 : ℝ) * 1 ≤ 1)
+  exact sl2_shears.balanced_excursion_box 5 (1 / 5) 2 (1 / 2) (1 / 5) 1 1 (by ring) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_balanced_intermediate_excursion :
+    (0 - (1 + (2 : ℝ)) * (1 / 5) * 1 ≤ sl2_shears.xyxy_r1 (0 - 2 * (1 / 5)) (1 / 5) 1 ∧ sl2_shears.xyxy_r1 (0 - 2 * (1 / 5)) (1 / 5) 1 ≤ (1 + 2) * (1 / 5) * 1) ∧
+    (0 - (1 + (2 : ℝ)) * (1 / 5) * 1 ≤ sl2_shears.xyxy_s2 (0 - 2 * (1 / 5)) 2 (1 / 5) 1 ∧ sl2_shears.xyxy_s2 (0 - 2 * (1 / 5)) 2 (1 / 5) 1 ≤ (1 + 2) * (1 / 5) * 1)
+  exact sl2_shears.balanced_intermediate_excursion 5 (1 / 5) 2 (1 / 5) 1 1 (by norm_num) (by ring) (by norm_num) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_fused_four_shears_exact :
+    (4 / 5 : ℝ) = 1 + sl2_shears.xyxy_r1 (0 - 2 * (1 / 5)) (1 / 5) 1 ∧
+    (13 / 5 : ℝ) = 2 + sl2_shears.xyxy_s2 (0 - 2 * (1 / 5)) ((5 - 1) * (1 / 2)) (1 / 5) 1 ∧
+    (4 : ℝ) = 3 + 5 * (1 / 5) ∧
+    (21 / 5 : ℝ) = 4 + (1 / 5) * 1
+  exact sl2_shears.fused_four_shears_exact 5 (1 / 5) 2 (1 / 2) 1 2 3 4 (1 / 5) 1 (4 / 5) (13 / 5) 4 (21 / 5) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
++ spec_fused_stage_bounding_box_observer :
+    ((1 : ℝ) - 1 ≤ (1 - 1 / 2) * (4 / 5) + (1 / 2) * 4 ∧ (1 - 1 / 2) * (4 / 5) + (1 / 2) * 4 ≤ 3 + 1) ∧
+    ((2 : ℝ) - 1 ≤ 13 / 5 ∧ (13 / 5 : ℝ) ≤ 4 + 1) ∧
+    ((1 : ℝ) - 1 ≤ 4 ∧ (4 : ℝ) ≤ 3 + 1) ∧
+    ((2 : ℝ) - 1 ≤ (1 - 1 / 2) * (13 / 5) + (1 / 2) * (21 / 5) ∧ (1 - 1 / 2) * (13 / 5) + (1 / 2) * (21 / 5) ≤ 4 + 1)
+  exact sl2_shears.fused_stage_bounding_box_observer 1 2 3 4 1 3 2 4 1 (4 / 5) (13 / 5) 4 (21 / 5) (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 4. Higher-k shear factorizations (7 specs)
+
++ spec_five_shears_middle_forced :
+    (1 + (2 : ℝ) * 2 = 5) ∧ (1 + (2 : ℝ) * (0 - 2 / 5) = 1 / 5) ∧ ((0 - 2 / 5 : ℝ) * 5 + 2 = 0) ∧ ((5 : ℝ) * (0 - 2 / 5) + (1 / 5) * 0 = 0 - 2)
+  exact sl2_shears.five_shears_middle_forced 5 (1 / 5) (0 - 2 / 5) 2 2 (0 - 2 / 5) 0 (by ring) (by ring) (by ring) (by ring)
+
++ spec_six_shears_typeA_entry :
+    ((1 + (0 - 1 : ℝ) * (0 - 1)) * (1 + (0 - 1) * (0 - 1)) + (0 - 1) * (0 - 1) = 5) ∧
+    (0 - (5 : ℝ) * (3 / 5 + 3 / 5) = (0 - 1) + (0 - 1) + (0 - 1) * (1 + (0 - 1) * (0 - 1)) + (0 - 1) * (1 + (0 - 1) * (0 - 1)))
+  exact sl2_shears.six_shears_typeA_entry 5 (3 / 5) (0 - 1) (0 - 1) (0 - 1) (0 - 1) (3 / 5) (by ring) (by ring) (by ring)
+
++ spec_six_shears_global_sos_identity :
+    (((0 - 1 : ℝ) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + 6) *
+        ((0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + 6) -
+        16 * ((1 + (0 - 1) * (0 - 1)) * (1 + (0 - 1) * (0 - 1)) + (0 - 1) * (0 - 1) + 1) =
+      ((0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) - (0 - 1) * (0 - 1) - (0 - 1) * (0 - 1) - 2) *
+        ((0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) - (0 - 1) * (0 - 1) - (0 - 1) * (0 - 1) - 2) +
+        4 * ((0 - 1) * (0 - 1) - (0 - 1) * (0 - 1)) * ((0 - 1) * (0 - 1) - (0 - 1) * (0 - 1)) +
+        4 * ((0 - 1) * (0 - 1) - (0 - 1) * (0 - 1)) * ((0 - 1) * (0 - 1) - (0 - 1) * (0 - 1)) +
+        8 * ((0 - 1) - (0 - 1)) * ((0 - 1) - (0 - 1)) +
+        8 * ((0 - 1) - (0 - 1)) * ((0 - 1) - (0 - 1)) +
+        8 * ((0 - 1) - (0 - 1)) * ((0 - 1) - (0 - 1))) ∧
+    (0 < ((0 - 1 : ℝ) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + 6) *
+        ((0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + (0 - 1) * (0 - 1) + 6) -
+        16 * ((1 + (0 - 1) * (0 - 1)) * (1 + (0 - 1) * (0 - 1)) + (0 - 1) * (0 - 1) + 1))
+  exact sl2_shears.six_shears_global_sos_identity (0 - 1) (0 - 1) (0 - 1) (0 - 1)
+
+-- Exercises Type B with negative a * f = -5 (no sign assumption on a * f!).
++ spec_six_shears_typeB_lower :
+    (2 * ((5 : ℝ) - 1) ≤ 5 * 5 + 1 * 1 + 3 * 3 + (0 - 1) * (0 - 1)) ∧
+    (16 * ((5 : ℝ) + 1) < (2 * (5 - 1) + 6) * (2 * (5 - 1) + 6))
+  exact sl2_shears.six_shears_typeB_lower 5 (1 / 5) 5 1 3 (0 - 1) (by linarith) (by ring) (by ring)
+
+-- Exact rational palindromic k = 6 witness at Lambda = 5: a = 3/5, b = -1, c = -1, d = -1/4.
++ spec_six_shears_palindromic_sym_exact :
+    (1 + (0 - 1 : ℝ) * (0 - 1)) * (1 + (0 - 1) * (0 - 1)) + (0 - 1) * (0 - 1) = 5 ∧
+    (1 + (0 - 1 : ℝ) * (0 - 1)) * (3 / 5 + (0 - 1) + (3 / 5) * (0 - 1) * (0 - 1)) + (0 - 1) * (1 + (3 / 5) * (0 - 1)) = 0 ∧
+    ((3 / 5 : ℝ) + (0 - 1) + (3 / 5) * (0 - 1) * (0 - 1)) * (3 / 5 + (0 - 1) + (3 / 5) * (0 - 1) * (0 - 1)) +
+      (1 + (3 / 5) * (0 - 1)) * (1 + (3 / 5) * (0 - 1)) = 1 / 5
+  exact sl2_shears.six_shears_palindromic_sym_exact 5 (1 / 5) (3 / 5) (0 - 1) (0 - 1) (0 - 1 / 4) (by ring) (by ring) (by ring) (by ring)
+
++ spec_palindromic_step_recurrence :
+    ((1 + (2 : ℝ) * 2) * (1 + 2 * 2) + 2 * 2 = (2 + 2 * 2) * (1 + 2 * 2) - 1) ∧
+    ((1 + (2 : ℝ) * 2) * 2 + 2 * 1 = (2 + 2 * 2) * 2) ∧
+    ((2 : ℝ) * 2 + 1 * 1 = (2 + 2 * 2) * 1 - 1) ∧
+    ((0 - 2 / 5 : ℝ) * 5 + 2 = 0) ∧
+    ((0 - 2 / 5 : ℝ) * (0 - 2 / 5) * 5 + 2 * (0 - 2 / 5) * 2 + 1 = 1 / 5)
+  exact sl2_shears.palindromic_step_recurrence 2 5 (1 / 5) 5 2 1 (0 - 2 / 5) (by ring) (by ring) (by ring) (by ring)
+
++ spec_geodesic_5shear_exact :
+    ((4 : ℝ) = 2 * 2 * 1) ∧
+    ((1 / 4 : ℝ) = (1 / 2) * (1 / 2) * 1) ∧
+    ((1 + (3 / 2 : ℝ) * (3 / 2)) * 2 + 3 / 2 = 2 * 2 * 2) ∧
+    ((3 / 2 : ℝ) * 2 + 1 = 2 * 2)
+  exact sl2_shears.geodesic_5shear_exact 2 (1 / 2) (3 / 2) (2 / 5) 1 1 (3 / 5) (11 / 5) (39 / 10) (1 / 4) 4 (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
+-- 5. Compact radix gaps (3 specs)
+
++ spec_compact_gap_one_letter : (1 : ℤ) * (3 - 1) + (3 - 2) + 1 ≤ 2 * (3 - 1)
+  exact sl2_shears.compact_gap_one_letter 1 2 3 (by linarith) (by linarith)
+
++ spec_compact_gap_two_letter_same_first : ((0 : ℤ) * 3 + 0) * (3 - 1) + (3 - 2) + 1 ≤ (0 * 3 + 1) * (3 - 1)
+  exact sl2_shears.compact_gap_two_letter_same_first 0 0 1 3 (by linarith) (by linarith)
+
++ spec_compact_gap_two_letter_diff_first : ((0 : ℤ) * 3 + 1) * (3 - 1) + (3 - 2) + 1 ≤ (1 * 3 + 0) * (3 - 1)
+  exact sl2_shears.compact_gap_two_letter_diff_first 0 1 1 0 3 (by linarith) (by linarith) (by linarith) (by linarith)
+
+-- 6. Abelian cocycle & pulse orthogonality (2 specs)
+
++ spec_diagonal_cocycle_mul :
+    (((5 : ℝ) * 3) * ((1 / 5) * (1 / 3)) = 1) ∧
+    ((3 : ℝ) * (5 * 2) = 5 * (3 * 2)) ∧
+    ((1 / 3 : ℝ) * ((1 / 5) * 7) = (1 / 5) * ((1 / 3) * 7)) ∧
+    ((5 : ℝ) * ((1 / 5) * 2) = 2) ∧
+    ((1 / 5 : ℝ) * (5 * 7) = 7)
+  exact sl2_shears.diagonal_cocycle_mul 5 (1 / 5) 3 (1 / 3) 2 7 (by ring) (by ring)
+
++ spec_pulse_cross_term_zero :
+    ((0 : ℝ) = 0) ∧
+    ((10 : ℝ) - 2 * 3 * 0 + 3 * 3 * 4 = 10 + 3 * 3 * 4) ∧
+    (((1 : ℝ) * 7) * (0 * 9) = 0)
+  exact sl2_shears.pulse_cross_term_zero 0 0 3 10 4 0 1 0 7 9 (by ring) (by ring) (by ring) (by ring)
+
+-- 7. Zero-axiom audit on all 28 theorems
+
+#axioms sl2_shears.sq_nonneg
+#axioms sl2_shears.sq_eq_zero
+#axioms sl2_shears.three_shears_xyx_diag_forces_one
+#axioms sl2_shears.three_shears_yxy_diag_forces_one
+#axioms sl2_shears.four_shears_xyxy_exact
+#axioms sl2_shears.four_shears_yxyx_exact
+#axioms sl2_shears.four_shears_palindromic_exact
+#axioms sl2_shears.right_first_l2_sos_identity
+#axioms sl2_shears.wrong_first_l2_sos_identity
+#axioms sl2_shears.shear_family_exact_lambda_ratio
+#axioms sl2_shears.right_first_linf_lower
+#axioms sl2_shears.wrong_first_linf_lower
+#axioms sl2_shears.balanced_excursion_box
+#axioms sl2_shears.balanced_intermediate_excursion
+#axioms sl2_shears.fused_four_shears_exact
+#axioms sl2_shears.fused_stage_bounding_box_observer
+#axioms sl2_shears.five_shears_middle_forced
+#axioms sl2_shears.six_shears_typeA_entry
+#axioms sl2_shears.six_shears_global_sos_identity
+#axioms sl2_shears.six_shears_typeB_lower
+#axioms sl2_shears.six_shears_palindromic_sym_exact
+#axioms sl2_shears.palindromic_step_recurrence
+#axioms sl2_shears.geodesic_5shear_exact
+#axioms sl2_shears.compact_gap_one_letter
+#axioms sl2_shears.compact_gap_two_letter_same_first
+#axioms sl2_shears.compact_gap_two_letter_diff_first
+#axioms sl2_shears.diagonal_cocycle_mul
+#axioms sl2_shears.pulse_cross_term_zero

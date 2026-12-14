@@ -6,7 +6,8 @@ Twelve agree with published verdicts. The openstacks input,
 passed separate checks. Two of the 15 runs used external scheduling
 hints checked against the original CNF. This pass left 19 inputs open.
 [Three later SAT results](sc2026-coverage.md#three-new-sat-models)
-reduced that count to 16. The
+reduced that count to 16. [Two further results](sc2026-coverage.md#coloring-and-row-splitting)
+left 14 open. The
 [coverage table](sc2026-coverage.csv) selects one run per input across
 release builds and budgets. The [retry log](sc2026-retries.csv) retains
 the other attempts and timeouts. The public inputs informed development.

@@ -615,10 +615,21 @@ budgets. All 84 models were checked against the original clauses.
 The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 302 of 400, with 26 further UNSAT answers independently checked.
 Across the [full runs](docs/sc2026-coverage.md) and
-[focused searches](docs/sc2026-coverage.md#three-new-sat-models), 384 of 400 inputs have
+[focused searches](docs/sc2026-coverage.md#coloring-and-row-splitting), 386 of 400 inputs have
 a checked result. Two used independently checked scheduling projections
 with external project data. The [per-input table](docs/sc2026-coverage.csv)
-includes the time limits, verification methods and 16 remaining cases.
+includes the time limits, verification methods and 14 remaining cases.
+
+Two searches for dense formulas run in fast mode without a conflict
+limit. Each has a 120-second wall budget. On positive triples with
+sparse negative rows, `monochrome_walk` fixes pure positive variables,
+splits the remaining hypergraph and searches each component. Only a
+model that satisfies the original input can win. On formulas with many
+units and longer exclusions, `row_split` probes the residual constraints
+and uses positive clauses to cover the search space. It runs up to four
+workers, or one with `--sequential`. Every case must close for UNSAT.
+Use `WASSAT_MONOCHROME_WALK=0` or `WASSAT_ROW_SPLIT=0` to disable the
+corresponding search.
 
 On sparse finite-domain formulas, a domain can wait if every combination
 of its neighbours' choices leaves it a legal value. Wassat bounds how many

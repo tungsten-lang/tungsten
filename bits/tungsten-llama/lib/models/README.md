@@ -9,7 +9,8 @@ Per-model harness directories. Each one holds:
 
 ## What lives where
 
-Entry-point scripts (bench, verify, autotune) **stay at `scripts/bench/`**
+The native CLI lives in `bits/tungsten-llama/lib/llama.w`. Benchmark,
+verification and autotuning scripts **stay at `scripts/bench/`**
 because Tungsten's `use core/X` module resolution is script-relative —
 moving entry points into `bits/tungsten-llama/lib/models/<name>/`
 breaks `use core/metal` and similar.
@@ -29,6 +30,7 @@ Kernels (.metal files):
 
 | Dir | Status |
 |-----|--------|
+| [`qwen4/`](qwen4/) | Qwen4-35B-A3B NVFP4 from Ollama, native Metal text generation via `llama run qwen4` and `llama serve qwen4` |
 | [`lightning_1_7b/`](lightning_1_7b/) | working, 1.16× MLX decode |
 | [`qwen3_30b_a3b_q8/`](qwen3_30b_a3b_q8/) | inference path exists, latest dispatch fixes unverified locally |
 | [`qwen3_6_35b_a3b_nvfp4/`](qwen3_6_35b_a3b_nvfp4/) | kernel-tuned, no inference path (Mamba/SSM + dual MoE port pending) |

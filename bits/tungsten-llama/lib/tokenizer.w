@@ -5,9 +5,8 @@
 #     strings; tokenizer.json as a `model.vocab` map of {token → id}.
 #     Bytes 0-32, 127-160, 173 are escaped via the GPT-2 byte→unicode
 #     mapping (e.g. space → 'Ġ' = U+0120) so every token is a printable
-#     UTF-8 string with no embedded NUL. The byte-level form is identical
-#     in both encodings, so encode/decode work without a representation
-#     conversion at the token-string level.
+#     UTF-8 string with no embedded NUL. Older Latin-1-wrapped forms
+#     are detected when building the byte map.
 #   - merges: 151387 BPE merge rules. GGUF: `tokenizer.ggml.merges` array
 #     of "a b" strings. tokenizer.json: `model.merges` array of [a,b] pairs.
 #     Lower index = higher priority during encoding.
@@ -32,13 +31,6 @@ in Tungsten:Llama
   rw :metadata
 
   -> new(@metadata)
-
-# Encode a Unicode codepoint as a UTF-8 string. Wraps the raw ccall so
-# args are boxed through the normal call convention (calling ccall
-# directly from the tokenizer was passing :raw_int literals which the
-# C side then sees as unboxed.)
-fn cp_to_utf8_char(cp)
-  ccall("w_string_from_codepoint", cp)
 
 # Build a one-byte string from a raw byte (0..255). Concatenating these
 # yields valid UTF-8 only if the caller emits bytes in proper sequence
@@ -213,12 +205,11 @@ fn tok_is_crlf(cp)
       i = i + 1
 
   # GPT-2 byte→unicode: bytes 33-126, 161-172, 174-255 map to themselves
-  # (printable in latin-1); the rest get codepoints 256..323. The result
-  # is then double-encoded as Latin-1 — qwen3's GGUF stores token strings
-  # such that each byte of the GPT-2 UTF-8 representation appears as its
-  # own Latin-1 character. Example: GPT-2 'Ġ' = U+0120 → UTF-8 [C4 A0]
-  # → stored string has codepoints [0xC4, 0xA0] → bytes [C3 84 C2 A0].
+  # (printable in Latin-1). Tokenizer JSON stores the mapped codepoints
+  # directly. Some older vocabularies wrap each UTF-8 byte in Latin-1.
+  # The standalone GPT-2 space marker distinguishes these formats.
   -> build_byte_unicode
+    @wrapped = @token_id["Ġ"] == nil
     @byte_to_uchar = []
     @cp_to_byte = {}
     next_remap = 256
@@ -229,14 +220,12 @@ fn tok_is_crlf(cp)
       else
         cp = next_remap
         next_remap = next_remap + 1
-      # Build the qwen3-stored representation of this GPT-2 codepoint:
-      # UTF-8 encode to bytes, then emit each byte as a Latin-1 char.
       sb = StringBuffer(4)
-      if cp < 128
-        sb << cp_to_utf8_char(cp)
+      if !@wrapped || cp < 128
+        sb << Codepoint.new(cp).to_s
       else
-        sb << cp_to_utf8_char(0xC0 | (cp >> 6))
-        sb << cp_to_utf8_char(0x80 | (cp & 0x3F))
+        sb << Codepoint.new(0xC0 | (cp >> 6)).to_s
+        sb << Codepoint.new(0x80 | (cp & 0x3F)).to_s
       @byte_to_uchar.push(sb.to_s)
       @cp_to_byte[cp] = b
       b = b + 1
@@ -333,10 +322,7 @@ fn tok_is_crlf(cp)
       i = i + 1
     out
 
-  # Best-effort encode: whitespace-aware split (each non-space run with
-  # an optional leading space stays together), then byte-unicode + BPE
-  # per chunk, then vocab lookup. Does NOT implement the full qwen2
-  # regex pretokenizer.
+  # Pretokenize the NFC text, then map bytes and apply BPE per chunk.
   -> encode(text)
     out = []
     # tokenizer.json declares an NFC normalizer ahead of the pretokenizer.
@@ -485,10 +471,7 @@ fn tok_is_crlf(cp)
       p = e
     chunks
 
-  # Decode token ids → UTF-8 string. Reverses the qwen3 double-encoding:
-  #   raw bytes → first UTF-8 decode → "GPT-2 utf8 bytes" (each codepoint
-  #   < 256, representing one byte of the GPT-2 utf8 form) → second UTF-8
-  #   decode → GPT-2 codepoints → cp_to_byte → original input bytes.
+  # Undo the optional Latin-1 wrapper before reversing the GPT-2 mapping.
   -> decode(ids)
     n_ids = ids.size()
     if n_ids == 0
@@ -509,7 +492,7 @@ fn tok_is_crlf(cp)
     i = 0
     while i < n
       b = raw.byte_at(i)
-      if b < 128
+      if !@wrapped || b < 128
         g_bytes.push(b)
         i = i + 1
       else

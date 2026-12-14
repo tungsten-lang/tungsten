@@ -20,7 +20,10 @@ model, tag = model_ref.split(":", 2)
 tag ||= "latest"
 
 ollama_root = Pathname(ENV.fetch("OLLAMA_MODELS", File.expand_path("~/.ollama/models")))
-manifest_path = ollama_root.join("manifests", "registry.ollama.ai", "library", model, tag)
+manifest_path = ollama_root.join("manifests-v2", "ollama.com", "library", model, tag)
+unless manifest_path.file?
+  manifest_path = ollama_root.join("manifests", "registry.ollama.ai", "library", model, tag)
+end
 unless manifest_path.file?
   abort "Ollama manifest not found: #{manifest_path}\nRun: ollama pull #{model_ref}"
 end
@@ -81,7 +84,17 @@ layers.each do |layer|
   when "application/vnd.ollama.image.json"
     json_layers += 1
     name = layer.fetch("name")
-    ensure_link(source, out_dir.join(name))
+    # Some MLX models store tokenizer JSON under tokenizer-compat/.
+    parts = name.split("/", -1)
+    abort "invalid sidecar path: #{name}" if parts.empty? || parts.any? { |part| ["", ".", ".."].include?(part) }
+
+    parent = out_dir
+    parts[0...-1].each do |part|
+      parent = parent.join(part)
+      abort "refusing to traverse symlink: #{parent}" if parent.symlink?
+      parent.mkdir unless parent.directory?
+    end
+    ensure_link(source, parent.join(parts.last))
   end
 end
 

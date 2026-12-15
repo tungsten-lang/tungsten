@@ -5899,58 +5899,55 @@ SATORI_GOAL_ELAB = {}
 
   -> arith_prove_order(goal, extra)
     c = goal.concl
-    # omega: split nonlinearities (ℕ sub, ℤ abs, ite/min/max), prioritizing goal.concl before hypotheses, at most 5 deep
     if @omega_mode && @split_sub.size < 5
-      s = omega_split_in(c, OP_SUB)
-      ab = s == nil ? omega_split_in(c, OP_ABS) : nil
-      it = (s == nil && ab == nil) ? omega_split_in(c, OP_ITE) : nil
-      if s == nil && ab == nil && it == nil && (goal.hyps.size > 0 || extra.size > 0)
-        facts = prioritized_omega_facts(goal, extra)
-        s = omega_fact_split(facts, OP_SUB)
-        ab = s == nil ? omega_fact_split(facts, OP_ABS) : nil
-        it = (s == nil && ab == nil) ? omega_fact_split(facts, OP_ITE) : nil
-      if s != nil
-        d = dest_binop(s, "-")
+      has_facts = goal.hyps.any?(-> (h) (h[1].search_ops & TERM_OMEGA_SPLIT) != 0) || extra.any?(-> (th) (th.concl.search_ops & TERM_OMEGA_SPLIT) != 0)
+      if (c.search_ops & TERM_OMEGA_SPLIT) == 0 && !has_facts
+        return arith_prove_with_divmod(goal, extra)
+      seen = {}
+      terms = omega_candidates(goal, extra, seen, has_facts)
+      if terms.empty?()
+        return arith_prove_with_divmod(goal, extra)
+      if @split_sub.empty?()
+        begin
+          proof = omega_bound_proof(goal, extra, terms, seen)
+          if proof != nil
+            return proof
+        rescue _miss
+          0
+      t = terms[0]
+      if binop_opcode(t) == OP_SUB
+        d = dest_binop(t, "-")
         tot = @session.lemma_at("le_total", ty_nat)
         sac = @session.lemma_at("sub_add_cancel", ty_nat)
         sez = @session.lemma_at("sub_eq_zero", ty_nat)
         if tot != nil && sac != nil && sez != nil
-          @split_sub.push(s)
           disj = @k.spec(d[0], @k.spec(d[1], tot))
           pq = dest_binop(disj.concl, "∨")
           f1 = @k.mp(@k.spec(d[1], @k.spec(d[0], sac)), @k.assume(pq[0]))
           f2 = @k.mp(@k.spec(d[1], @k.spec(d[0], sez)), @k.assume(pq[1]))
-          begin
-            t1 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_ge", pq[0]]], c), extra + [f1])
-            t2 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_le", pq[1]]], c), extra + [f2])
-          rescue e
-            @split_sub.pop
-            raise e
-          @split_sub.pop
-          return @k.disj_cases(disj, t1, t2)
-      if ab != nil
-        x = ab.b
+          return omega_cases(goal, extra, t, disj, f1, f2)
+      elsif t.a.op == OP_ABS
+        x = t.b
         aon = @session.lemma_at("abs_of_nonneg", ty_int)
         aog = @session.lemma_at("abs_of_neg", ty_int)
         nle = @session.lemma_at("not_le", ty_int)
         if aon != nil && aog != nil && nle != nil
-          @split_sub.push(ab)
           le_tm = mk_apps(@k.mk_const("≤", ty_funs([ty_int, ty_int], ty_bool)), [mk_lit(0, ty_int), x])
           nle_tm = @k.neg_tm(le_tm)
           f1 = @k.mp(@k.spec(x, aon), @k.assume(le_tm))
           hlt = @k.mp(@k.spec(x, @k.spec(mk_lit(0, ty_int), nle)), @k.assume(nle_tm))
           f2 = @k.mp(@k.spec(x, aog), hlt)
-          begin
-            t1 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_abs_nn", le_tm]], c), extra + [f1])
-            t2 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_abs_neg", nle_tm]], c), extra + [f2])
-          ensure
-            @split_sub.pop
-          return @k.disj_cases(@k.excluded_middle(le_tm), t1, t2)
-      if it != nil
+          return omega_cases(goal, extra, t, @k.excluded_middle(le_tm), f1, f2)
+      else
+        if t.a.a.tag == :const
+          it = omega_minmax_split(t, t.a.a)
+          if it == nil
+            return arith_prove_with_divmod(goal, extra)
+        else
+          it = [t, t.a.a.b, t.a.b, t.b, nil]
         ip = @session.theorem("if_pos")
         ineg = @session.theorem("if_neg")
         if ip != nil && ineg != nil
-          @split_sub.push(it[0])
           cond_tm = it[1]
           ncond_tm = @k.neg_tm(cond_tm)
           ty_i = type_of(it[0])
@@ -5961,16 +5958,40 @@ SATORI_GOAL_ELAB = {}
           if it[4] != nil
             f1 = @k.trans(it[4], f1)
             f2 = @k.trans(it[4], f2)
-          begin
-            t1 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_ite_t", cond_tm]], c), extra + [f1])
-            t2 = arith_prove(Goal.new(goal.fixes, goal.hyps + [["_ite_f", ncond_tm]], c), extra + [f2])
-          ensure
-            @split_sub.pop
-          return @k.disj_cases(@k.excluded_middle(cond_tm), t1, t2)
+          return omega_cases(goal, extra, t, @k.excluded_middle(cond_tm), f1, f2)
     arith_prove_with_divmod(goal, extra)
 
-  # The conclusion has already been searched. Rank the remaining facts
-  # once for all three passes, retaining their original tie-breaking order.
+  # All three kinds of split supply a disjunction and two conditional
+  # equalities. Keep the stack balanced even when a recursive proof fails.
+  -> omega_cases(goal, extra, term, disj, yes, no)
+    @split_sub.push(term)
+    begin
+      omega_case_proof(goal, extra, disj, yes, no)
+    ensure
+      @split_sub.pop
+
+  -> omega_case_proof(goal, extra, disj, yes, no)
+    p = disj.concl.a.b
+    q = disj.concl.b
+    # A hypothesis (including a previous split) or a hint can already
+    # entail the selected branch. Discharge hints with their actual proof.
+    goal.hyps.each -> (h)
+      if tm_eq(h[1], p)
+        return arith_prove(goal, extra + [yes])
+      if tm_eq(h[1], q)
+        return arith_prove(goal, extra + [no])
+    extra.each -> (th)
+      if tm_eq(th.concl, p)
+        return arith_prove(goal, extra + [@d.prove_hyp(th, yes)])
+      if tm_eq(th.concl, q)
+        return arith_prove(goal, extra + [@d.prove_hyp(th, no)])
+    left = arith_prove(goal.add_hyp("_case_l", p), extra + [yes])
+    if !hyps_has?(left.hyps, p)
+      return left
+    right = arith_prove(goal.add_hyp("_case_r", q), extra + [no])
+    @k.disj_cases(disj, left, right)
+
+  # Keep the split order stable when several facts mention the goal.
   -> prioritized_omega_facts(goal, extra)
     gvars = {}
     tm_frees(goal.concl).each -> (v)
@@ -5985,26 +6006,93 @@ SATORI_GOAL_ELAB = {}
     hi = goal.hyps.size - 1
     while hi >= 0
       h = goal.hyps[hi]
+      hi -= 1
+      if (h[1].search_ops & TERM_OMEGA_SPLIT) == 0
+        next
       if tm_frees(h[1]).any?(-> (v) gvars.has_key?(var_key(v)))
         rel.push(h[1])
       else
         other.push(h[1])
-      hi -= 1
     ei = extra.size - 1
     while ei >= 0
       t = extra[ei]
+      ei -= 1
+      if (t.concl.search_ops & TERM_OMEGA_SPLIT) == 0
+        next
       if tm_frees(t.concl).any?(-> (v) gvars.has_key?(var_key(v)))
         rel.push(t.concl)
       else
         other.push(t.concl)
-      ei -= 1
     rel + other
 
-  -> omega_fact_split(facts, kind)
-    facts.each -> (t)
-      found = omega_split_in(t, kind)
-      if found != nil
-        return found
+  # Collect each piecewise term once, including repetitions in hints.
+  # Keep the conclusion ahead of facts and the existing split order within
+  # each group. The presence flag skips subtrees with no possible splits.
+  -> omega_collect(t, groups, seen)
+    if t.tag != :app || (t.search_ops & TERM_OMEGA_SPLIT) == 0 || !tm_set_add?(seen, t)
+      return
+    f = t.a
+    if !already_split?(t)
+      if f.op == OP_ABS && type_of(t) == TY_INT_SINGLETON
+        groups[1].push(t)
+      elsif f.tag == :app
+        h = f.a
+        if h.op == OP_SUB && type_of(t) == TY_NAT_SINGLETON
+          groups[0].push(t)
+        elsif h.tag == :const && (h.name == "min" || h.name == "max") && @k.defs.has_key?(h.name) && numeric_type?(type_of(t))
+          groups[2].push(t)
+        elsif h.tag == :app && h.a.op == OP_ITE && numeric_type?(type_of(t))
+          groups[2].push(t)
+    omega_collect(f, groups, seen)
+    omega_collect(t.b, groups, seen)
+
+  -> omega_candidates(goal, extra, seen, has_facts)
+    terms = [[], [], []]
+    omega_collect(goal.concl, terms, seen)
+    out = terms[0] + terms[1] + terms[2]
+    if has_facts
+      facts = [[], [], []]
+      prioritized_omega_facts(goal, extra).each -> (t)
+        omega_collect(t, facts, seen)
+      out = out + facts[0] + facts[1] + facts[2]
+    out
+
+  # Try one bounded linear certificate before branching. The subterms
+  # remain opaque atoms. Only closed, checked lemmas may relate them to
+  # their operands. Missing lemmas (including during prelude loading) or
+  # an unsuccessful relaxation leave the original split search intact.
+  -> omega_bound_proof(goal, extra, terms, seen)
+    if (goal.concl.search_ops & TERM_OMEGA_SPLIT) == 0
+      begin
+        return arith_prove_core(goal, extra)
+      rescue _linear
+        0
+    bounds = []
+    terms.each -> (t)
+      if bounds.size >= 64
+        break
+      f = t.a
+      if f.op == OP_ABS
+        names = ["le_abs_self", "neg_le_abs"]
+      elsif f.a.op == OP_SUB
+        names = ["le_sub_add", "sub_le_self"]
+      elsif f.a.name == "min"
+        names = ["min_le_left", "min_le_right"]
+      elsif f.a.name == "max"
+        # When both occur, the min bounds and the sum identity already
+        # imply both max bounds. Avoid feeding redundant rows to Farkas.
+        other = mk_apps(@k.mk_const("min", f.a.ty), [f.b, t.b])
+        names = tm_set_has?(seen, other) ? ["min_add_max"] : ["le_max_left", "le_max_right"]
+      else
+        next
+      names.each -> (name)
+        rule = auto_loaded_rule(name + "." + type_of(t).name)
+        if rule != nil
+          if f.op != OP_ABS
+            rule = @k.spec(f.b, rule)
+          bounds.push(@k.spec(t.b, rule))
+    if !bounds.empty?()
+      return arith_prove_core(goal, extra + bounds)
     nil
 
   # At most five active splits. Compare the terms themselves so a repeated
@@ -6016,35 +6104,6 @@ SATORI_GOAL_ELAB = {}
         return true
       i += 1
     false
-
-  # Inspect a whole application before its arguments, left to right. The
-  # partial applications along the spine are not separate split candidates.
-  -> omega_split_in(t, kind)
-    if t.tag != :app
-      return nil
-    f = t.a
-    if f.tag != :app
-      if kind == OP_ABS && f.tag == :const && f.op == OP_ABS && ty_eq(type_of(t), ty_int) && !already_split?(t)
-        return t
-      return omega_split_in(t.b, kind)
-    h = f.a
-    if h.tag != :app
-      if h.tag == :const
-        if kind == OP_SUB && h.op == OP_SUB && ty_eq(type_of(t), ty_nat) && !already_split?(t)
-          return t
-        if kind == OP_ITE && (h.name == "min" || h.name == "max") && @k.defs.has_key?(h.name) && numeric_type?(type_of(t)) && !already_split?(t)
-          split = omega_minmax_split(t, h)
-          if split != nil
-            return split
-      left = omega_split_in(f.b, kind)
-      return left != nil ? left : omega_split_in(t.b, kind)
-    if kind == OP_ITE && h.a.tag == :const && h.a.op == OP_ITE && numeric_type?(type_of(t)) && !already_split?(t)
-      return [t, h.b, f.b, t.b, nil]
-    strip_app(t)[1].each -> (arg)
-      found = omega_split_in(arg, kind)
-      if found != nil
-        return found
-    nil
 
   -> omega_minmax_split(t, h)
     conv = nil
@@ -11211,7 +11270,7 @@ SATORI_GOAL_ELAB = {}
     cmp = dest_cmp_rel(goal.concl)
     if cmp == nil || !ty_eq(type_of(cmp[1]), ty_nat) || budget[0] <= 0
       return nil
-    if omega_split_in(goal.concl, OP_SUB) == nil && !goal.hyps.any?(-> (h) omega_split_in(h[1], OP_SUB) != nil)
+    if (goal.concl.search_ops & TERM_NAT_SUB) == 0 && !goal.hyps.any?(-> (h) (h[1].search_ops & TERM_NAT_SUB) != 0)
       return nil
     ["le_total.nat", "sub_add_cancel.nat", "sub_eq_zero.nat"].each -> (name)
       if auto_loaded_rule(name) == nil
@@ -12247,7 +12306,7 @@ SATORI_GOAL_ELAB = {}
         proof = interval_quotient_proof(target, facts)
         if proof != nil
           return proof
-      if ty == "nat" && omega_split_in(body, OP_SUB) != nil && facts.size <= 8
+      if ty == "nat" && (body.search_ops & TERM_NAT_SUB) != 0 && facts.size <= 8
         # Shifting or rounding a natural endpoint can introduce truncated
         # subtraction. Let omega prove the side of each split it needs.
         if ["le_total.nat", "sub_add_cancel.nat", "sub_eq_zero.nat"].all?(-> (name) auto_loaded_rule(name) != nil)

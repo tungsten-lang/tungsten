@@ -720,8 +720,12 @@ and `calc` retain their existing proof blocks.
   non-nested literal powers through eight.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
 * `omega` extends `linarith` with integer case splits, including truncated
-  natural subtraction, absolute values and min/max. It unfolds divisibility
-  to a remainder equation. For finite alternatives such as
+  natural subtraction, absolute values and min/max. Before splitting it
+  tries a linear proof using bounds from the [prelude](prelude/omega_bounds.sat).
+  For example, `a ≤ a - b + b` lets it prove
+  `a-b-c-d-e-f-g = 0 → a ≤ b+c+d+e+f+g` over ℕ with `intros; omega`.
+  It also reuses known branch conditions and unfolds divisibility to a
+  remainder equation. For finite alternatives such as
   `(x = 1 ∧ y = 2) ∨ (x = 2 ∧ y = 1)`, it keeps each pair together and
   propagates affine equalities before trying another split. A bounded search
   builds kernel proofs by cases and falls back to ordinary arithmetic.

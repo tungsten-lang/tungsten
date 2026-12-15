@@ -85,9 +85,9 @@ markers. It does not establish cross-language equivalence mechanically.
   counterexample. For example, [the upper bound regression](grind_cutsat_upper_bug.sat)
   uses the even value 2. No source admission becomes a Satori axiom.
 
-The index counts mathematical cases. Helper definitions and the local
-`sub_chain` lemma are excluded. The benchmark retains the 128 copied
-hypotheses, the three 30-variable passes of `largeGoal%`, the binary
+The index counts mathematical cases and excludes helper definitions.
+Both nine-step subtraction chains use `omega` directly. The benchmark
+retains the 128 copied hypotheses, the three 30-variable passes of `largeGoal%`, the binary
 Boolean trees and both copies of the large memory-range proof. Lean's
 tactic-specific trace messages, failure settings and pretty-printer
 assertions are outside the port. The extra Lean run of `big_omega_MT` uses

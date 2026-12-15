@@ -287,6 +287,14 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
             return nil if (member ? !js_ident_prop_str?(name) : !names.include?(name))
           elsif member
             return nil
+          elsif k == T_BANG || k == T_TILDE || k == T_MINUS || k == T_PLUS || k == T_TYPEOF || k == T_VOID
+            # Still expecting an operand. Exponentiation and updates
+            # stay with the full grammar, including their early errors.
+            i += 1
+            next
+          elsif k == T_STRING
+            # Only a closed literal with no escapes can bypass cooking.
+            return nil if (t & 2) != 0 || len < 2 || len >= 4095
           elsif k == T_NUM
             return nil if len == 0 || len > 15 || (len > 1 && @src.byte_at(off) == 48)
             j = 0

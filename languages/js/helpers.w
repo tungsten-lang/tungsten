@@ -28,9 +28,15 @@ TWO32 = ~4294967296.0
 # ---- the iteration protocol (§7.4) ----
 
 + IterRecord
-  rw :iterator, :next_fn, :done, :index
+  rw :iterator, :next_fn, :done, :index, :array_realm
   -> new(@iterator, @next_fn, @index = -1)
     @done = false
+    # GetIterator captures next once. Keep the true iterator state for
+    # reentrant next() and IteratorClose, and dispatch foreign calls normally.
+    @array_realm = nil
+    if @next_fn != nil && js_special?(@iterator, "Array Iterator") && @iterator.internal.is_a?(JS:ArrayIterState)
+      r = js_realm()
+      @array_realm = r if @next_fn == r.intrinsics["%ArrayIteratorProto_next%"]
 
 -> js_get_iterator_with(v, m)
   it = js_call_arr(m, v, JS_NO_ARGS)
@@ -96,7 +102,14 @@ JS_ITER_DONE = JS:IterDone.new
       v = o.slice(i, w)
     rec.done = false
     return v
-  r = js_call_arr(rec.next_fn, rec.iterator, JS_NO_ARGS)
+  # Use the captured method, never re-read a user-defined next getter.
+  # The actual iterator remains authoritative for reentrancy and close.
+  it = rec.iterator
+  if rec.array_realm != nil && rec.array_realm == js_realm()
+    v = js_array_iter_value(it.internal)
+    rec.done = v == JS_ITER_DONE
+    return v
+  r = js_call_arr(rec.next_fn, it, JS_NO_ARGS)
   js_throw_type("Iterator result is not an object") if !js_object?(r)
   return JS_ITER_DONE if js_truthy(jget(r, "done"))
   v = jget(r, "value")

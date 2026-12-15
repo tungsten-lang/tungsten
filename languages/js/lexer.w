@@ -267,6 +267,18 @@ JS_TOKEN_TEXT = js_token_texts()
   -> to_s
     "SyntaxError: [@msg] (line [@line], column [@col])"
 
+# Minified code repeatedly spells the same one-byte names. Keep their
+# immutable spelling alongside the keyword strings, shared by both scanners.
+-> js_short_names
+  names = []
+  i = 0
+  while i < 128
+    names.push(i.chr)
+    i += 1
+  names
+
+JS_SHORT_NAMES = js_short_names()
+
 + JsLexer
   rw :src, :n, :pos, :tt, :tstart, :tend, :value, :raw, :num, :tail, :nl, :escaped, :prev_end, :module, :error, :skip_args, :sp, :legacy_octal, :simd_toks, :simd_nt, :simd_ti, :simd_pos
 
@@ -506,7 +518,7 @@ JS_TOKEN_TEXT = js_token_texts()
         @tend = off + len
         @pos = @tend
         @simd_pos = @pos
-        @value = @src.slice(off, len)
+        @value = len == 1 ? JS_SHORT_NAMES[@src.byte_at(off)] : @src.slice(off, len)
         return T_NAME
       if tt == T_STRING && !f1 && len >= 2 && len < 4095
         @tt = T_STRING
@@ -519,14 +531,17 @@ JS_TOKEN_TEXT = js_token_texts()
         b0 = @src.byte_at(off)
         # Fast path for plain decimal integers & floats (no leading 0x/0b/0o/legacy octal, no '_')
         if (b0 >= 49 && b0 <= 57) || (b0 == 48 && (len == 1 || @src.byte_at(off + 1) == 46))
-          txt = @src.slice(off, len)
-          if txt.index("_") == nil && txt.index("e") == nil && txt.index("E") == nil && !(off + len < @n && (js_ident_part_ascii?(@src.byte_at(off + len)) || @src.byte_at(off + len) == 92 || @src.byte_at(off + len) >= 0x80))
-            @tt = T_NUM
-            @tend = off + len
-            @pos = @tend
-            @simd_pos = @pos
-            @num = txt.to_f
-            return T_NUM
+          after = off + len
+          ch = after < @n ? @src.byte_at(after) : 0
+          if ch < 128 && ch != 92 && !js_ident_part_ascii?(ch)
+            txt = len == 1 ? nil : @src.slice(off, len)
+            if len == 1 || (txt.index("_") == nil && txt.index("e") == nil && txt.index("E") == nil)
+              @tt = T_NUM
+              @tend = after
+              @pos = after
+              @simd_pos = after
+              @num = len == 1 ? (b0 - 48).to_f : txt.to_f
+              return T_NUM
       # Complex literal (escaped string/ident, template, regex, BigInt, hex/sep/octal number, >=4KB token):
       # delegate this single token to the spec-exact pull scanner, then re-sync SIMD stream if next token aligns!
       @pos = off
@@ -573,7 +588,7 @@ JS_TOKEN_TEXT = js_token_texts()
         return @tt
       @pos = j
       @tend = j
-      @value = src.slice(i, j - i)
+      @value = j == i + 1 ? JS_SHORT_NAMES[b] : src.slice(i, j - i)
       @tt = T_NAME
       if b >= 97 && j - i >= 2 && j - i <= 10
         k = JS_KEYWORDS[@value]
@@ -1268,6 +1283,7 @@ JS_TOKEN_TEXT = js_token_texts()
     s_tail = @tail
     s_nl = @nl
     s_esc = @escaped
+    s_oct = @legacy_octal
     s_prev = @prev_end
     s_sp = @sp
     s_simd_toks = @simd_toks
@@ -1287,6 +1303,7 @@ JS_TOKEN_TEXT = js_token_texts()
     @tail = s_tail
     @nl = s_nl
     @escaped = s_esc
+    @legacy_octal = s_oct
     @prev_end = s_prev
     @sp = s_sp
     if @simd_toks == nil && s_simd_toks != nil

@@ -25,20 +25,25 @@ in JS
 
 -> js_array_iter_next(this)
   js_throw_type("%ArrayIteratorPrototype%.next requires that |this| be an Array Iterator instance") if !(js_special?(this, "Array Iterator") && this.internal.is_a?(JS:ArrayIterState))
-  st = this.internal
+  value = js_array_iter_value(this.internal)
+  value == JS_ITER_DONE ? js_iter_result(nil, true) : js_iter_result(value, false)
+
+# IteratorStepValue consumes a native result immediately. The public
+# next() above still returns a fresh observable object on every call.
+-> js_array_iter_value(st)
   o = st.target
-  return js_iter_result(nil, true) if o == nil
+  return JS_ITER_DONE if o == nil
   i = st.index
   n = js_iter_len_of(o)
   if i >= n
     st.target = nil
-    return js_iter_result(nil, true)
+    return JS_ITER_DONE
   st.index = i + 1
   k = st.kind
-  return js_iter_result(i + ~0.0, false) if k == :keys
+  return i + ~0.0 if k == :keys
   v = js_array?(o) ? js_arr_elem(o, i) : jget(o, i.to_s)
-  return js_iter_result(v, false) if k == :values
-  js_iter_result(js_realm().adopt_array([i + ~0.0, v]), false)
+  return v if k == :values
+  js_realm().adopt_array([i + ~0.0, v])
 
 + StringIterState
   rw :s, :index

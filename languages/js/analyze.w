@@ -1507,7 +1507,9 @@ JA_EMPTY_ARR = []
       b.callee_uses += 1
     else
       b.value_uses += 1
-    note_capture(b, sc)
+    # Reads and writes in the defining function cannot capture. Keep
+    # TDZ and switch checks below even for a block-local reference.
+    note_capture(b, sc) if b.scope.func != sc.func
     if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
       b.early_read = true
       b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
@@ -1516,7 +1518,9 @@ JA_EMPTY_ARR = []
 
   -> note_write(b, sc, pos)
     b.writes += 1
-    note_capture(b, sc)
+    # Reads and writes in the defining function cannot capture. Keep
+    # TDZ and switch checks below even for a block-local reference.
+    note_capture(b, sc) if b.scope.func != sc.func
     if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
       b.early_read = true
       b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
@@ -1551,16 +1555,18 @@ JA_EMPTY_ARR = []
     return nil if b.global?
     f = sc.func
     df = b.scope.func
-    if f != df
-      b.captured = true
-      g = f
-      while g != nil && g != df && g.analysis == self
-        g.free = {} if g.free == nil || g.free == JA_EMPTY_HASH
-        # An earlier capture already propagated this binding through
-        # every enclosing function up to its defining scope.
-        break if g.free[b.id] == b
-        g.free[b.id] = b
-        g = g.parent
+    b.captured = true
+    id = b.id
+    while f != nil && f != df && f.analysis == self
+      captures = f.free
+      if captures == nil || captures.size == 0
+        captures = {}
+        f.free = captures
+      elsif captures[id] == b
+        # An earlier capture already propagated this binding.
+        break
+      captures[id] = b
+      f = f.parent
     nil
 
   # `this` inside an arrow is the enclosing function's: a captured binding.

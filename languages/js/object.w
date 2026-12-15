@@ -98,34 +98,36 @@ JS_IC_SCRATCH = 0
       i += 1
     s
 
+  # A property read needs both the offset and accessor bit. Returning
+  # the defining shape shares one walk between them. Dictionary shapes
+  # use separate slot and attribute tables and never call this helper.
+  -> definition(key)
+    return nil if @count == 0
+    return self if @key == key
+    if @index == nil && @count <= 6
+      s = @parent
+      while s != nil && s.count > 0
+        return s if s.key == key
+        s = s.parent
+      return nil
+    index()[key]
+
   # Slot of key, or -1. Walks parent chain for small shapes (<= 6 keys) to avoid
   # allocating a 168-byte Hash; materializes the key -> defining-shape index only past 6 keys.
   -> slot_of(key)
     return dict_slot(key) if @dict
     return -1 if @count == 0
     return @count - 1 if @key == key
-    if @index == nil && @count <= 6
-      s = @parent
-      while s != nil && s.count > 0
-        return s.count - 1 if s.key == key
-        s = s.parent
-      return -1
-    ix = index()
-    d = ix[key]
+    d = definition(key)
     d == nil ? -1 : d.count - 1
 
   -> attrs_of(key)
     if @dict
       a = @attrs == nil ? nil : @attrs[key]
       return a == nil ? ATTR_DEFAULT : a
+    return ATTR_DEFAULT if @count == 0
     return @kattrs if @key == key
-    if @index == nil && @count <= 6
-      s = @parent
-      while s != nil && s.count > 0
-        return s.kattrs if s.key == key
-        s = s.parent
-      return ATTR_DEFAULT
-    d = index()[key]
+    d = definition(key)
     d == nil ? ATTR_DEFAULT : d.kattrs
 
   -> index
@@ -479,11 +481,18 @@ fn jsr_watched(b) (i64) i64
         return o.get(key, r) if js_exotic_bits?(wvalue_bits(o) ## i64)
         return js_array_get(o, key, r) if js_array?(o)
       s = o.shape
-      i = s.slot_of(key)
-      if i >= 0
-        v = o.slot_get(i)
-        return js_accessor_get(v, r) if (s.attrs_of(key) & ATTR_ACCESSOR) != 0
-        return v
+      if s.dict
+        i = s.dict_slot(key)
+        if i >= 0
+          v = o.slot_get(i)
+          return js_accessor_get(v, r) if (s.attrs_of(key) & ATTR_ACCESSOR) != 0
+          return v
+      else
+        d = s.definition(key)
+        if d != nil
+          v = o.slot_get(d.count - 1)
+          return js_accessor_get(v, r) if (d.kattrs & ATTR_ACCESSOR) != 0
+          return v
       v = o.get_virtual(key)
       return v if v != JS_HOLE
       o = s.proto
@@ -501,9 +510,16 @@ fn jsr_watched(b) (i64) i64
         return o.set(key, v, r) if js_exotic_bits?(wvalue_bits(o) ## i64)
         return js_array_proto_set(o, key, v, r) if js_array?(o)
       s = o.shape
-      i = s.slot_of(key)
+      # Carry the writable own slot through to the store. No user code
+      # runs between resolving a plain data descriptor and writing it.
+      if s.dict
+        i = s.dict_slot(key)
+        a = s.attrs_of(key) if i >= 0
+      else
+        defn = s.definition(key)
+        i = defn == nil ? -1 : defn.count - 1
+        a = defn.kattrs if defn != nil
       if i >= 0
-        a = s.attrs_of(key)
         return js_accessor_set(o.slot_get(i), r, v) if (a & ATTR_ACCESSOR) != 0
         return false if (a & ATTR_W) == 0
         break
@@ -514,8 +530,7 @@ fn jsr_watched(b) (i64) i64
         break
       o = s.proto
     return js_set_on_receiver(r, key, v) if r != self
-    i = @shape.slot_of(key)
-    if i >= 0
+    if o == self && i >= 0
       js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0 && slot_get(i) != v
       slot_set(i, v)
       js_bump_epoch() if js_is_proto?(self)
@@ -1087,8 +1102,9 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
   return wvalue_from_bits(r) if r != (6 ## i64)
   s = proto.shape
   if !s.dict && js_ivar_cacheable?(proto)
-    i = s.slot_of(key)
-    if i >= 0 && (s.attrs_of(key) & ATTR_ACCESSOR) == 0
+    defn = s.definition(key)
+    if defn != nil && (defn.kattrs & ATTR_ACCESSOR) == 0
+      i = defn.count - 1
       slot_enc = i < s.inline ? (s.ibase + i) : (0 - (i - s.inline) - 1)
       js_poly_ic_fill(wvalue_bits(s) ## i64, key, slot_enc ## i64, pb, ep)
       return proto.slot_get(i)
@@ -1122,21 +1138,25 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
   s = o.shape
   if !s.dict && js_ivar_cacheable?(o)
     sb = wvalue_bits(s) ## i64
-    i = s.slot_of(key)
-    if i >= 0
-      if s.attrs_of(key) & ATTR_ACCESSOR == 0
+    defn = s.definition(key)
+    if defn != nil
+      i = defn.count - 1
+      if (defn.kattrs & ATTR_ACCESSOR) == 0
         slot_enc = i < s.inline ? (s.ibase + i) : (0 - (i - s.inline) - 1)
         js_ic_fill_get(ic, k, sb, slot_enc ## i64, 0 ## i64, 0 ## i64)
         js_poly_ic_fill(sb, key, slot_enc ## i64, 0 ## i64, 0 ## i64)
         # The cache fill resolved a plain data slot. The very first read
         # can use it too, without another shape and attributes lookup.
         return o.slot_get(i)
+      return js_accessor_get(o.slot_get(i), o)
     else
       p = s.proto
       if p != nil && p.is_a?(JS:Base) && js_ivar_cacheable?(p) && p.get_virtual(key) == JS_HOLE && o.get_virtual(key) == JS_HOLE
         ps = p.shape
-        j = ps.slot_of(key)
-        if j >= 0 && !ps.dict && ps.attrs_of(key) & ATTR_ACCESSOR == 0
+        pd = ps.dict ? nil : ps.definition(key)
+        if pd != nil
+          j = pd.count - 1
+          return js_accessor_get(p.slot_get(j), o) if (pd.kattrs & ATTR_ACCESSOR) != 0
           slot_enc = j < ps.inline ? (ps.ibase + j) : (0 - (j - ps.inline) - 1)
           pb = wvalue_bits(p) ## i64
           ep = JS_EPOCH[0]
@@ -1181,16 +1201,22 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
     return v
   s = o.shape
   cache = !s.dict && js_ivar_cacheable?(o) && !js_is_proto?(o)
-  i = s.slot_of(key)
-  if i >= 0
-    if cache && s.attrs_of(key) == ATTR_DEFAULT
+  if !cache
+    js_set_checked(o, key, v, strict)
+    return v
+  defn = s.definition(key)
+  if defn != nil
+    if defn.kattrs == ATTR_DEFAULT && jsr_watched(wvalue_bits(o) ## i64) == 0
+      i = defn.count - 1
       slot_enc = i < s.inline ? (s.ibase + i) : (0 - (i - s.inline) - 1)
       js_ic_fill_set_own(ic, k, wvalue_bits(s) ## i64, slot_enc ## i64)
-    js_set_checked(o, key, v, strict)
+      o.slot_set(i, v)
+    else
+      js_set_checked(o, key, v, strict)
     return v
   js_set_checked(o, key, v, strict)
   ns = o.shape
-  if cache && ns != s && !ns.dict && ns.parent == s && ns.key == key && ns.count - 1 < ns.inline && js_proto_chain_plain?(s.proto, key)
+  if ns != s && !ns.dict && ns.parent == s && ns.key == key && ns.count - 1 < ns.inline && js_proto_chain_plain?(s.proto, key)
     ic[k] = wvalue_bits(s) ## i64
     ic[k + 1] = (ns.ibase + ns.count - 1) ## i64
     ic[k + 2] = wvalue_bits(ns) ## i64

@@ -151,7 +151,7 @@ in JS
 
   # Run queued jobs until none remain (HTML's "perform a microtask checkpoint").
   # Uses a zero-closure flat ring buffer and outer begin/rescue (ZERO per-microtask setjmp!).
-  -> run_jobs
+  -> run_jobs(counts = nil)
     q = @jobs
     top = JS_CUR_ACT[0]
     while q.head != q.tail
@@ -167,6 +167,7 @@ in JS
             js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
           h = q.head
           k = q.kinds[h]
+          counts[k] += 1 if counts != nil
           fl = q.flags[h]
           a = q.qa[h]
           b = q.qb[h]

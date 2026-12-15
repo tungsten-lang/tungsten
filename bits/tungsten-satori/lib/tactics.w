@@ -6086,12 +6086,15 @@ SATORI_GOAL_ELAB = {}
           bounds.push(@k.spec(t.b, rule))
     if multiple
       choices = {}
-      OmegaSums.new(self, goal, extra).bounds(bounds, choices)
+      direct = OmegaSums.new(self, goal, extra).bounds(bounds, choices)
+      if direct != nil
+        return direct
       # The worst endpoints suggest a mixed assignment. The bounds
       # alone never establish that those choices are attainable.
-      if choices.size > 1
+      if !choices.empty?()
         values = choices.values
-        if values.include?(@k.false_tm) && values.include?(@k.truth_tm) && omega_counterexample?(goal, extra, choices)
+        mixed = values.include?(@k.false_tm) && values.include?(@k.truth_tm)
+        if (mixed || values.any?(-> (v) v.tag == :lit)) && omega_counterexample?(goal, extra, choices)
           return :refuted
     if !bounds.empty?()
       return arith_prove_core(goal, extra + bounds)
@@ -7878,7 +7881,7 @@ SATORI_GOAL_ELAB = {}
           guards.push(v.vkey)
         assignment[v.vkey] = choices != nil && choices.has_key?(v.vkey) ? choices[v.vkey] : @k.truth_tm
       elsif numeric_type?(ty)
-        assignment[v.vkey] = model_integer(ty, 0)
+        assignment[v.vkey] = choices != nil && choices.has_key?(v.vkey) ? choices[v.vkey] : model_integer(ty, 0)
       elsif ty.fun? && numeric_type?(ty.dom)
         # Match both arities accepted by small_model_term?. The nested
         # lambdas denote the same zero function at every pair of inputs.

@@ -746,16 +746,27 @@ and `calc` retain their existing proof blocks.
   is at most one because the two terms cannot both contribute one.
   A repeated group can reuse a closed proof after the kernel renames its
   conditions. The solver inspects up to 512 nodes and 32 groups per
-  comparison pass. It links up to three conditions per group and examines
-  up to 128 combinations across linked groups before falling back to the
-  ordinary case search.
+  comparison pass.
+
+  For up to three linked conditions, `omega` checks the combinations
+  directly. For [larger decision trees](spec/omega_trees.sat), it follows
+  only the selected arm of each conditional. A chain of 32 tests has
+  at most 33 outcomes. If an arm contradicts an earlier comparison, the
+  arithmetic checker can prove that the arm is unreachable. This search
+  allows 32 conditions per group, up to 256 tree nodes and 128 linked
+  outcomes across groups. For a product of independent natural-number
+  choices, multiplication preserves the bounds on each factor, so a
+  proof can avoid enumerating their combinations. Ordinary case splitting
+  remains available if the bounds do not suffice.
 
   Before splitting, a bounded counterexample check tries zero for numeric
   variables, constant zero for unary and binary numeric functions and two
   assignments for propositions (all true and all false). For a conditional sum,
   the solver also tries a mixed assignment suggested by the worst branch
-  of each subtotal. It rejects a goal only if the evaluator verifies every
-  hypothesis and hint and refutes the conclusion under the same assignment.
+  of each subtotal. Integer tests on a path can suggest a value inside an
+  interval or a missing key in a lookup table. It rejects a goal only if
+  the evaluator verifies every hypothesis and hint and refutes the
+  conclusion under the same assignment.
 
   Divisibility unfolds to a remainder equation. For finite alternatives such as
   `(x = 1 ∧ y = 2) ∨ (x = 2 ∧ y = 1)`, it keeps each pair together and

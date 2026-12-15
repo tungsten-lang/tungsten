@@ -201,32 +201,30 @@ use ./lto_strings
   has_slab_imm = slab_slot_delta > 0 && (line.index("fff9") != nil || line.index("FFF9") != nil)
   return line if (!has_renames || !has_at) && !has_slab_imm
 
-  sb = StringBuffer(n + 32)
+  # Preserve untouched spans verbatim. Allocate output only when a
+  # reference or slab slot actually changes.
+  sb = nil
+  copied = 0
   i = 0
   in_cstr = false
   while i < n
     b = line.byte_at(i)
     if in_cstr
-      sb << line.slice(i, 1)
       if b == 34
         in_cstr = false
       elsif b == 92 && i + 1 < n
-        sb << line.slice(i + 1, 1)
         i += 1
       i += 1
       next
 
     # Detect start of `c"..."` byte literal (do NOT rewrite `@` inside `c"..."`!)
     if b == 99 && i + 1 < n && line.byte_at(i + 1) == 34
-      sb << "c\""
       in_cstr = true
       i += 2
       next
 
     # Skip `; comment` tail verbatim
-    if b == 59
-      sb << line.slice(i, n - i)
-      break
+    break if b == 59
 
     # Rewrite `@"..."` or `@ident`
     if has_renames && b == 64 && i + 1 < n
@@ -238,7 +236,11 @@ use ./lto_strings
           raw_tok = line.slice(i, q_end - i + 1)
           sym_nm = ll_clean_sym(raw_tok)
           rep = rename_map[sym_nm]
-          sb << (rep != nil ? lto_format_sym_ref(rep) : raw_tok)
+          if rep != nil
+            sb = StringBuffer(n + 32) if sb == nil
+            sb << line.slice(copied, i - copied)
+            sb << lto_format_sym_ref(rep)
+            copied = q_end + 1
           i = q_end + 1
           next
       else
@@ -248,7 +250,11 @@ use ./lto_strings
         if e > i + 1
           sym_nm = line.slice(i + 1, e - i - 1)
           rep = rename_map[sym_nm]
-          sb << (rep != nil ? lto_format_sym_ref(rep) : line.slice(i, e - i))
+          if rep != nil
+            sb = StringBuffer(n + 32) if sb == nil
+            sb << line.slice(copied, i - copied)
+            sb << lto_format_sym_ref(rep)
+            copied = e
           i = e
           next
 
@@ -266,15 +272,20 @@ use ./lto_strings
         old_slot = (imm_v >> 4) & 0xFFFFFF
         if old_slot > 0
           new_imm = imm_v + (slab_slot_delta << 4)
+          sb = StringBuffer(n + 32) if sb == nil
+          sb << line.slice(copied, i - copied)
           sb << new_imm.to_s()
+          copied = he
           i = he
           next
 
-    sb << line.slice(i, 1)
     i += 1
+  return line if sb == nil
+  sb << line.slice(copied, n - copied)
   sb.to_s()
 
 -> lto_rewrite_text_syms_and_slab(txt, rename_map, slab_slot_delta)
+  return txt if slab_slot_delta <= 0 && (rename_map == nil || rename_map.size() == 0)
   return lto_rewrite_line_syms_and_slab(txt, rename_map, slab_slot_delta) if txt.index("\n") == nil
   parts = txt.split("\n")
   sb = StringBuffer(cinder_blen(txt) + 32)
@@ -339,6 +350,36 @@ LTO_SC = i64[4]
       i += 1
     lo = i
   -1
+
+# Reuse the module scanner for whole bodies without slab fixups.
+# Only a renamed symbol needs new bytes. Comments and quoted literals
+# stay in the untouched ranges between those symbols.
+-> lto_rename_body(text, ren)
+  n = cinder_blen(text)
+  return text if ren == nil || ren.size() == 0
+  return text if text.index("@") == nil
+  return lto_rewrite_text_syms_and_slab(text, ren, 0) if n <= 16
+  tp = cinder_heap_str_ptr(wvalue_bits(text) ## i64)
+  sb = nil
+  copied = 0
+  pos = lto_next_sym_ref(LTO_SC, tp, 0, n)
+  while pos >= 0
+    start = LTO_SC[1]
+    token = text.slice(start, LTO_SC[2])
+    if LTO_SC[0] == 1
+      start -= 1
+    else
+      token = ll_clean_sym(token)
+    rep = ren[token]
+    if rep != nil
+      sb = StringBuffer(n + 32) if sb == nil
+      sb << text.slice(copied, start - copied)
+      sb << lto_format_sym_ref(rep)
+      copied = pos
+    pos = lto_next_sym_ref(LTO_SC, tp, pos, n)
+  return text if sb == nil
+  sb << text.slice(copied, n - copied)
+  sb.to_s()
 
 # `lto_next_sym_ref`, passing over an identifier whose bytes are those of the identifier last put in the same
 # slot of `seen` (start and length per slot, slot by a hash of the bytes): a name the caller has recorded
@@ -756,10 +797,11 @@ LTO_SC = i64[4]
 
           body_sb = StringBuffer((body_end - body_start) + 64)
           bpos = body_start
-          # Nothing to rename or shift, no slab-init call, no CR: the per-line rewrite below would emit every
-          # line unchanged plus its newline, i.e. the body text itself (with a newline after the last line).
-          if (cur_ren == nil || cur_ren.size() == 0) && sdelta <= 0 && raw_body.index("\r") == nil && raw_body.index("@w_slab_init_static(ptr @__static_slab") == nil
-            body_sb << raw_body
+          # Only slab data, the slab initializer and CRLF normalization
+          # need the line-by-line path.
+          shifts = sdelta > 0 && (raw_body.index("fff9") != nil || raw_body.index("FFF9") != nil)
+          if !shifts && body_end - body_start > 16 && raw_body.index("\r") == nil && raw_body.index("@w_slab_init_static(ptr @__static_slab") == nil
+            body_sb << lto_rename_body(raw_body, cur_ren)
             body_sb << "\n" if body_end > body_start && src.byte_at(body_end - 1) != 10
             bpos = body_end
           while bpos < body_end
@@ -906,20 +948,31 @@ LTO_SC = i64[4]
       if !ge_r[3] && (!ge_r[1] || gnm_r == ".ic" || gnm_r.starts_with?(".ic.m"))
         lto_collect_sym_refs(ge_r[2], true, live_sym_refs)
       gi_r += 1
-    # Propagate transitively through kept local globals (e.g. local table -> private string)
-    kept_loc = {}
-    changed_loc = true
-    while changed_loc
-      changed_loc = false
-      gi_p = 0
-      while gi_p < global_entries.size()
-        ge_p = global_entries[gi_p]
+    # Follow each reachable local initializer once. The live set doubles
+    # as a visited set, including for cycles and reverse-ordered chains.
+    locals = {}
+    pending = []
+    gi_p = 0
+    while gi_p < global_entries.size()
+      ge_p = global_entries[gi_p]
+      if !ge_p[3] && ge_p[1]
         gnm_p = ge_p[0]
-        if !ge_p[3] && ge_p[1] && kept_loc[gnm_p] == nil && live_sym_refs[gnm_p] == true
-          kept_loc[gnm_p] = true
-          lto_collect_sym_refs(ge_p[2], true, live_sym_refs)
-          changed_loc = true
-        gi_p += 1
+        locals[gnm_p] = ge_p[2]
+        pending.push(gnm_p) if live_sym_refs[gnm_p] != nil
+      gi_p += 1
+    while pending.size() > 0
+      init = locals[pending.pop()]
+      next if init.index("@", 1) == nil
+      refs = {}
+      lto_collect_sym_refs(init, true, refs)
+      names = refs.keys
+      ri = 0
+      while ri < names.size()
+        name = names[ri]
+        if live_sym_refs[name] == nil
+          live_sym_refs[name] = true
+          pending.push(name) if locals[name] != nil
+        ri += 1
 
   # Emit globals (dropping `external` declarations satisfied by a merged definition, and dead local globals under `lto-dce`)
   gi = 0

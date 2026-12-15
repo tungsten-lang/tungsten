@@ -935,6 +935,41 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(ll_fold_closed_program(ir.gsub("@calc.memo", "@other"), true)).to eq(nil)
     expect(ll_fold_closed_program(ir.gsub("internal i64", "i64"), true)).to eq(nil)
 
+  it "renames only referenced symbols while retaining comments, literals and shifted slab slots" ->
+    names = {}
+    names["f"] = "f.local"
+    names["a b"] = "new name"
+    txt = "  call void @f() ; @f\n  call void @\"a b\"()\n  ; @f\n  ret ptr @f\n"
+    expect(lto_rename_body(txt, names)).to eq("  call void @f.local() ; @f\n  call void @\"new name\"()\n  ; @f\n  ret ptr @f.local\n")
+    literal = "ptr @f, c\"@f\\22;@f\", ptr @\"a b\", ptr @first"
+    expected = "ptr @f.local, c\"@f\\22;@f\", ptr @\"new name\", ptr @first"
+    expect(lto_rename_body(literal, names)).to eq(expected)
+    raw = "u0xfff900000000001c"
+    line = literal + ", i64 " + raw + " ; @f"
+    expect(lto_rewrite_line_syms_and_slab(line, names, 3)).to eq(expected + ", i64 " + (ll_parse_i64(raw) + 48).to_s() + " ; @f")
+
+  it "traces reverse-ordered global initializers and discards unreachable cycles" ->
+    ir = <<~LLVM
+      @bottom = private global i64 9
+      @middle = internal global ptr @bottom
+      @top = private global ptr @middle
+      @keep = global ptr @top
+      @unused_a = private global ptr @unused_b
+      @unused_b = private global ptr @unused_a
+      define i32 @main() {
+      entry:
+        ret i32 0
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.apply_arg("--lto")
+    cfg.apply_arg("--no-debug")
+    merged = cinder_lto_merge_modules([ir], true, cfg)
+    expect(merged.index("@bottom = private global i64 9") != nil).to eq(true)
+    expect(merged.index("@middle = internal global ptr @bottom") != nil).to eq(true)
+    expect(merged.index("@top = private global ptr @middle") != nil).to eq(true)
+    expect(merged.index("@unused_")).to eq(nil)
+
   it "ignores linker probes in strings and comments but keeps real references" ->
     markers = "@w_jit_load_object( @w_blas_ @w_cred_ @w_gpu_ @w_gc_enable( @w_tensor_ @w_fast_size("
     literal = "@slab = private constant \[" + (markers.size() * 2 + 4).to_s() + " x i8] c\"" + markers + "\\22 ; " + markers + "\""
@@ -2130,6 +2165,41 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
   count
 
 describe "Cinder ARM64 scalar selection" ->
+  it "uses frame-relative register pairs beyond the SP offset range" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text
+    # Match signed negative offsets from x29, independent of register order.
+    expect(cinder_spec_has_insn?(text, 0xA92003A0, 0xFFE003E0)).to eq(true)
+    expect(cinder_spec_has_insn?(text, 0xA96003A0, 0xFFE003E0)).to eq(true)
+    expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
+    expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
+
+  it "separates backward numbering from cycles and collapses dependent PHIs" ->
+    ir = <<~LLVM
+      define i64 @dag(i1 %c, i64 %a) {
+      entry:
+        br i1 %c, label %first, label %late
+      first:
+        br label %join
+      join:
+        %x = phi i64 [ %a, %first ], [ %y, %late ]
+        ret i64 %x
+      late:
+        %y = phi i64 [ %a, %entry ]
+        br label %join
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    preds = ll_live_predecessors(fn_ir.blocks, ll_reachable_blocks(fn_ir.blocks)[0])
+    expect(ll_dom_tree_intervals(fn_ir, preds, true)).to eq(nil)
+    expect(ll_dom_tree_intervals(fn_ir, preds) != nil).to eq(true)
+    ll_remove_trivial_phis(fn_ir)
+    join = fn_ir.blocks[fn_ir.blk_map["join"]]
+    expect(join.phis.size()).to eq(0)
+    expect(join.insts[0].v0).to eq(1)
+
   it "encodes every distinct logical immediate and rejects fragmented masks" ->
     expect(cinder_check_masks(32)).to eq(1302)
     expect(cinder_check_masks(64)).to eq(5334)

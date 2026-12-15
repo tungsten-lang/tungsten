@@ -97,6 +97,8 @@ use ./opt_config
 # Resolve transitive `[kind, val]` alias map (`val_id -> [op_kind, op_val]`) with path compression
 -> ll_resolve_val_subst(subst, k, v)
   return [k, v] if k != LLOP_VAL
+  first = subst[v]
+  return first if first != nil && (first[0] != LLOP_VAL || subst[first[1]] == nil)
   cur_k = k
   cur_v = v
   limit = subst.size() + 2
@@ -549,14 +551,23 @@ use ./opt_config
       return self
 
     if @k0 == LLOP_VAL
-      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
-      @k0 = r0[0]; @v0 = r0[1]
+      if @v0 < param_ops.size()
+        r0 = param_ops[@v0]
+        @k0 = r0[0]; @v0 = r0[1]
+      elsif @v0 < val_remap.size() && val_remap[@v0] != nil
+        @v0 = val_remap[@v0]
     if @k1 == LLOP_VAL
-      r1 = ll_remap_inline_op(@k1, @v1, param_ops, val_remap)
-      @k1 = r1[0]; @v1 = r1[1]
+      if @v1 < param_ops.size()
+        r1 = param_ops[@v1]
+        @k1 = r1[0]; @v1 = r1[1]
+      elsif @v1 < val_remap.size() && val_remap[@v1] != nil
+        @v1 = val_remap[@v1]
     if @k2 == LLOP_VAL
-      r2 = ll_remap_inline_op(@k2, @v2, param_ops, val_remap)
-      @k2 = r2[0]; @v2 = r2[1]
+      if @v2 < param_ops.size()
+        r2 = param_ops[@v2]
+        @k2 = r2[0]; @v2 = r2[1]
+      elsif @v2 < val_remap.size() && val_remap[@v2] != nil
+        @v2 = val_remap[@v2]
     ex = @extra
     if ex != nil
       if op == :call || op == :intrinsic || op == :call_asm
@@ -945,7 +956,10 @@ LL_IPA_SC = i64[4]
             changed = true
             next
           callee = inl_ctx.get_callee(res_sid, only_always)
-          if callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
+          # The budget applies only to heuristic calls. Skip the full
+          # signature walk for those when the caller is already full.
+          eligible = caller_insts < 500 || (wrapper != nil && ins == wrapper) || (callee != nil && callee.inline_hint == :always)
+          if eligible && callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
             do_inl = false
             if callee.inline_hint == :always && allow_always
               do_inl = true
@@ -1004,27 +1018,28 @@ LL_IPA_SC = i64[4]
                 if ins.dst >= 0 && cterm.op == :ret && cterm.k0 == LLOP_VAL && cterm.v0 >= callee.n_params
                   val_remap[cterm.v0] = ins.dst
                   direct_dst = true
-                body = []
+                # A wrapper stays in order for the raw-operand rewrite.
+                # Other expansions go directly onto the LIFO worklist,
+                # avoiding a temporary body and a second copy per call.
                 maps = [param_ops, val_remap, nil]
                 cb0_insts = cb0.insts
                 n_body = cb0_insts.size() - 1
-                ci = 0
-                while ci < n_body
-                  body.push(cb0_insts[ci].clone().remap_for_inline(maps, alloca_base))
-                  ci += 1
+                copy_ret = nil
                 if ins.dst >= 0 && !direct_dst && cterm.op == :ret
                   rop = ll_remap_inline_op(cterm.k0, cterm.v0, param_ops, val_remap)
-                  body.push(ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1]))
+                  copy_ret = ll_make_copy_inst(ins.dst, ins.ty, rop[0], rop[1])
                 if wrapper != nil && ins == wrapper
-                  # Keep the wrapper body together for the raw-operand
-                  # rewrite. Its nested calls inline in the next round.
-                  body.each ->(op)
-                    done.push(op)
+                  ci = 0
+                  while ci < n_body
+                    done.push(cb0_insts[ci].clone().remap_for_inline(maps, alloca_base))
+                    ci += 1
+                  done.push(copy_ret) if copy_ret != nil
                 else
                   pend = [] if pend == nil
-                  ci = body.size() - 1
+                  pend.push(copy_ret) if copy_ret != nil
+                  ci = n_body - 1
                   while ci >= 0
-                    pend.push(body[ci])
+                    pend.push(cb0_insts[ci].clone().remap_for_inline(maps, alloca_base))
                     ci -= 1
                 caller_insts += cb0.insts.size()
                 changed = true
@@ -1227,26 +1242,24 @@ LL_IPA_SC = i64[4]
 
 # Iterative Braun et al. trivial-PHI removal: collapses any `phi [v, b1], [v, b2], ...` (ignoring self-refs) to `v`!
 #
-# Each round only reads PHI operands, so a round rewrites just the PHIs, and the other instructions are
-# rewritten once at the end through the union of every round's substitution (a removed PHI never maps,
-# directly or through later rounds, back to itself, so resolving through the union equals applying the
-# rounds in order).
--> ll_remove_trivial_phis(fn_ir)
-  return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
+# SROA and jump threading already have replacements. Resolve through
+# them while inspecting PHIs, then rewrite the surviving uses once.
+# A later removal can make an earlier PHI trivial, so revisit PHI
+# blocks until there are no more replacements.
+-> ll_remove_trivial_phis(fn_ir, subst = nil)
+  return nil if fn_ir == nil
+  subst = {} if subst == nil
   # Blocks only lose PHIs here, so the rounds visit just the blocks that start with some.
   phi_blks = []
   bi = 0
   while bi < fn_ir.blocks.size()
     phi_blks.push(bi) if fn_ir.blocks[bi].phis.size() > 0
     bi += 1
-  return nil if phi_blks.size() == 0
-  all_subst = {}
-  changed = true
+  changed = phi_blks.size() > 0
   rounds = 0
   while changed && rounds < 256
     changed = false
     rounds += 1
-    subst = {}
     pbi = 0
     while pbi < phi_blks.size()
       blk = fn_ir.blocks[phi_blks[pbi]]
@@ -1285,28 +1298,7 @@ LL_IPA_SC = i64[4]
           pi += 1
         blk.phis = kept_p if kept_p != nil
       pbi += 1
-    if changed
-      # This round's substitution, applied to the PHIs (the only instructions the next round reads).
-      pbi = 0
-      while pbi < phi_blks.size()
-        phs = fn_ir.blocks[phi_blks[pbi]].phis
-        pi = 0
-        while pi < phs.size()
-          prs = phs[pi].extra
-          j = 0
-          while j < prs.size()
-            if prs[j][1] == LLOP_VAL && subst[prs[j][2]] != nil
-              r = ll_resolve_val_subst(subst, prs[j][1], prs[j][2])
-              prs[j][1] = r[0]; prs[j][2] = r[1]
-            j += 1
-          pi += 1
-        pbi += 1
-      sk = subst.keys
-      ki = 0
-      while ki < sk.size()
-        all_subst[sk[ki]] = subst[sk[ki]]
-        ki += 1
-  ll_apply_subst_to_func(fn_ir, all_subst)
+  ll_apply_subst_to_func(fn_ir, subst)
   nil
 
 -> ll_pass_sroa(fn_ir)
@@ -1525,8 +1517,10 @@ LL_IPA_SC = i64[4]
           li += 2
       ri += 1
 
-  ll_apply_subst_to_func(fn_ir, subst)
-  ll_remove_trivial_phis(fn_ir) if rem_allocas.size() > 0 && nb > 1
+  if rem_allocas.size() > 0 && nb > 1
+    ll_remove_trivial_phis(fn_ir, subst)
+  else
+    ll_apply_subst_to_func(fn_ir, subst)
   nil
 
 # ---- Pass 3: Constant Folding, Copy Propagation, `i128` Pack/Unpack & `--fast` FP ----
@@ -2463,32 +2457,36 @@ LL_IPA_SC = i64[4]
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
     if reach[bi] && blk.phis.size() > 0
-      kept_phis = []
+      kept_phis = nil
       pi = 0
       while pi < blk.phis.size()
         ph = blk.phis[pi]
-        live_prs = []
-        j = 0
-        while j < ph.extra.size()
-          live_prs.push(ph.extra[j]) if reach[ph.extra[j][0]]
-          j += 1
-        if live_prs.size() == 1
-          rv = ll_resolve_val_subst(subst, live_prs[0][1], live_prs[0][2])
+        prs = ph.extra
+        if live[1] != fn_ir.blocks.size()
+          kept = nil
+          j = 0
+          while j < prs.size()
+            if !reach[prs[j][0]]
+              kept = prs.copy(0, j) if kept == nil
+            elsif kept != nil
+              kept.push(prs[j])
+            j += 1
+          ph.extra = kept if kept != nil
+        if ph.extra.size() == 1
+          pr = ph.extra[0]
+          rv = ll_resolve_val_subst(subst, pr[1], pr[2])
           if !(rv[0] == LLOP_VAL && rv[1] == ph.dst)
             subst[ph.dst] = rv
-          else
-            ph.extra = live_prs
-            kept_phis.push(ph)
-        else
-          ph.extra = live_prs
-          kept_phis.push(ph)
+            kept_phis = blk.phis.copy(0, pi) if kept_phis == nil
+            pi += 1
+            next
+        kept_phis.push(ph) if kept_phis != nil
         pi += 1
-      blk.phis = kept_phis
+      blk.phis = kept_phis if kept_phis != nil
     bi += 1
 
   ll_compact_blocks(fn_ir, reach, merge_linear) if merge_linear || live[1] != fn_ir.blocks.size()
-  ll_apply_subst_to_func(fn_ir, subst)
-  ll_remove_trivial_phis(fn_ir)
+  ll_remove_trivial_phis(fn_ir, subst)
   nil
 
 # Speculate a bounded number of non-trapping integer operations from
@@ -3142,7 +3140,8 @@ LL_IPA_SC = i64[4]
   # Collect natural loop sets via reverse BFS from each header's back-edges, sort smallest-first (innermost first!)
   # A latch that `hdr` does not dominate is reachable from the entry around `hdr`, so the walk would reach block 0
   # and drop the loop; the dominator tree rules those out without the walk (inlining makes many such edges).
-  dom_iv = ll_dom_tree_intervals(fn_ir, preds)
+  dom_iv = ll_dom_tree_intervals(fn_ir, preds, true)
+  return nil if dom_iv == nil
   dtin = dom_iv[0]
   dtout = dom_iv[1]
   loops = []
@@ -3188,10 +3187,26 @@ LL_IPA_SC = i64[4]
     # The reverse walk closed every member except the header over its
     # predecessors. Reaching entry would already have rejected the loop.
     # Store only the members and reuse a single membership bitmap.
+    # Check for a unique unconditional preheader while the set is
+    # live. Only eligible loops need sorting or a definition scan.
+    pre = -1
+    h_ps = preds[hdr]
+    pi0 = 0
+    while pi0 < h_ps.size() && !bad_loop
+      pb = h_ps[pi0]
+      if !in_l[pb]
+        bad_loop = pre >= 0
+        pre = pb
+      pi0 += 1
     lwl.push(hdr)
-    lwl.each ->(member)
-      in_l[member] = false
-    loops.push([lcnt, hdr, lwl.sort()]) if !bad_loop
+    mi = 0
+    while mi < lwl.size()
+      in_l[lwl[mi]] = false
+      mi += 1
+    next if bad_loop || pre < 0
+    pins = fn_ir.blocks[pre].insts
+    term = pins[pins.size() - 1]
+    loops.push([lcnt, hdr, lwl.sort(), pre]) if term.op == :br && term.v0 == hdr
 
   # Inlining often introduces backward edges without a natural loop.
   # Avoid scanning every definition in that case.
@@ -3239,21 +3254,10 @@ LL_IPA_SC = i64[4]
     members = loops[li][2]
     members.each ->(member)
       in_l[member] = true
+    pre = loops[li][3]
     li += 1
-
-    # Verify `hdr` has a unique external predecessor `pre` ending in `:br hdr`, and no other external entry into `in_l`!
-    ext_hdr_preds = []
-    h_ps = preds[hdr]
-    pi0 = 0
-    while pi0 < h_ps.size()
-      ext_hdr_preds.push(h_ps[pi0]) if !in_l[h_ps[pi0]]
-      pi0 += 1
-    next if ext_hdr_preds.size() != 1
-    pre = ext_hdr_preds[0]
     pre_blk = fn_ir.blocks[pre]
-    next if pre_blk.insts.size() == 0
     pre_term = pre_blk.insts[pre_blk.insts.size() - 1]
-    next if pre_term.op != :br || pre_term.v0 != hdr
 
     n_params = fn_ir.n_params
     scanned = false

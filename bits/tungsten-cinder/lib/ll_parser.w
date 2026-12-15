@@ -3728,7 +3728,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 # Algorithm"), returned as DFS entry/exit numbers of the tree: `a` dominates `b` iff
 # `tin[a] <= tin[b] && tout[b] <= tout[a]`. Blocks unreachable from 0 get `tin == -1`. `preds` must
 # list every reachable predecessor of each reachable block; successors come from the terminators.
--> ll_dom_tree_intervals(fn_ir, preds)
+-> ll_dom_tree_intervals(fn_ir, preds, loops_only = false)
   blocks = fn_ir.blocks
   nb = blocks.size()
   terms = Array.new(nb, nil)
@@ -3739,10 +3739,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     bi += 1
   po = Array.new(nb, -1)
   order = []
-  seen = Array.new(nb, false)
+  # Use -1 for unseen, -2 for the active DFS path. A numbered
+  # backward edge need not form a cycle after inlining.
+  cyclic = false
   st_b = [0]
   st_i = [0]
-  seen[0] = true
+  po[0] = -2
   while st_b.size() > 0
     top = st_b.size() - 1
     b = st_b[top]
@@ -3750,15 +3752,18 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     s = ll_term_succ(terms[b], i)
     if s >= 0
       st_i[top] = i + 1
-      if !seen[s]
-        seen[s] = true
+      if po[s] == -1
+        po[s] = -2
         st_b.push(s)
         st_i.push(0)
+      elsif po[s] == -2
+        cyclic = true
     else
       st_b.pop()
       st_i.pop()
       po[b] = order.size()
       order.push(b)
+  return nil if loops_only && !cyclic
   idom = Array.new(nb, -1)
   idom[0] = 0
   changed = true

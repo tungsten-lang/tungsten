@@ -1472,53 +1472,7 @@ use ./par
       a.mov_sp(R_FP, R_SP)
       a.sub_sp_imm(R_SP, R_SP, @body_frame_bytes, R_X16) if @body_frame_bytes > 0
 
-      so = @save_off
-      if @fn_ir.is_preserve_most
-        a.str_x(R_X1,  R_SP, so + 0);   a.str_x(R_X2,  R_SP, so + 8)
-        a.str_x(R_X3,  R_SP, so + 16);  a.str_x(R_X4,  R_SP, so + 24)
-        a.str_x(R_X5,  R_SP, so + 32);  a.str_x(R_X6,  R_SP, so + 40)
-        a.str_x(R_X7,  R_SP, so + 48);  a.str_x(R_X8,  R_SP, so + 56)
-        a.str_x(R_X9,  R_SP, so + 64);  a.str_x(R_X10, R_SP, so + 72)
-        a.str_x(R_X11, R_SP, so + 80);  a.str_x(R_X12, R_SP, so + 88)
-        a.str_x(R_X13, R_SP, so + 96);  a.str_x(R_X14, R_SP, so + 104)
-        a.str_x(R_X15, R_SP, so + 112)
-        a.str_x(R_X19, R_SP, so + 128); a.str_x(R_X20, R_SP, so + 136)
-        a.str_x(R_X21, R_SP, so + 144); a.str_x(R_X22, R_SP, so + 152)
-        a.str_x(R_X23, R_SP, so + 160); a.str_x(R_X24, R_SP, so + 168)
-        a.str_x(R_X25, R_SP, so + 176); a.str_x(R_X26, R_SP, so + 184)
-        a.str_x(R_X27, R_SP, so + 192); a.str_x(R_X28, R_SP, so + 200)
-      elsif @has_inline_asm
-        a.str_x(R_X19, R_SP, so + 0);   a.str_x(R_X20, R_SP, so + 8)
-        a.str_x(R_X21, R_SP, so + 16);  a.str_x(R_X22, R_SP, so + 24)
-        a.str_x(R_X23, R_SP, so + 32);  a.str_x(R_X24, R_SP, so + 40)
-        a.str_x(R_X25, R_SP, so + 48);  a.str_x(R_X26, R_SP, so + 56)
-        a.str_x(R_X27, R_SP, so + 64);  a.str_x(R_X28, R_SP, so + 72)
-      else
-        cur_s = so
-        ng = @used_cs_g.size()
-        sk = 0
-        while sk < ng
-          off_s = cur_s + sk * 8
-          if sk + 1 < ng && off_s <= 504
-            a.stp_x(@used_cs_g[sk], @used_cs_g[sk + 1], R_SP, off_s)
-            sk += 2
-          else
-            a.str_x(@used_cs_g[sk], R_SP, off_s)
-            sk += 1
-        cur_s += ((ng + 1) / 2) * 16
-        nf = @used_cs_f.size()
-        sk = 0
-        while sk < nf
-          off_s = cur_s + sk * 8
-          if sk + 1 < nf && off_s <= 504
-            a.stp_d(@used_cs_f[sk], @used_cs_f[sk + 1], R_SP, off_s)
-            sk += 2
-          else
-            a.str_d(@used_cs_f[sk], R_SP, off_s)
-            sk += 1
-        cur_s += ((nf + 1) / 2) * 16
-        if @fn_ir.uses_ic
-          a.str_x(R_X28, R_SP, cur_s + 0)
+      emit_saved_registers(false)
 
     gi = 0
     fi = 0
@@ -1569,58 +1523,59 @@ use ./par
       a.mov_r(R_X28, R_X0)
     nil
 
+  # A pair has a signed scaled offset. The save area is always near
+  # the top of the frame, even when locals put it beyond SP + 504.
+  # Keep offsets identical for saves, restores and the assembly spill area.
+  -> emit_save_pairs(restore, off, regs, first, count, fp)
+    i = 0
+    while i < count
+      r = regs == nil ? first + i : regs[i]
+      if i + 1 < count
+        r2 = regs == nil ? r + 1 : regs[i + 1]
+        base = off <= 504 ? R_SP : R_FP
+        disp = off <= 504 ? off : off - @body_frame_bytes
+        if fp
+          restore ? @a.ldp_d(r, r2, base, disp) : @a.stp_d(r, r2, base, disp)
+        else
+          restore ? @a.ldp_x(r, r2, base, disp) : @a.stp_x(r, r2, base, disp)
+        i += 2
+      else
+        if fp
+          restore ? @a.ldr_d(r, R_SP, off) : @a.str_d(r, R_SP, off)
+        else
+          restore ? @a.ldr_x(r, R_SP, off) : @a.str_x(r, R_SP, off)
+        i += 1
+      off += 16
+    off
+
+  -> emit_saved_registers(restore)
+    off = @save_off
+    if @fn_ir.is_preserve_most
+      off = emit_save_pairs(restore, off, nil, R_X1, 15, false)
+      emit_save_pairs(restore, off, nil, R_X19, 10, false)
+    elsif @has_inline_asm
+      emit_save_pairs(restore, off, nil, R_X19, 10, false)
+    else
+      off = emit_save_pairs(restore, off, @used_cs_g, 0, @used_cs_g.size(), false)
+      off = emit_save_pairs(restore, off, @used_cs_f, 0, @used_cs_f.size(), true)
+      if @fn_ir.uses_ic
+        restore ? @a.ldr_x(R_X28, R_SP, off) : @a.str_x(R_X28, R_SP, off)
+    nil
+
+  -> emit_return
+    if @omit_frame
+      @a.ret()
+    elsif @fallthrough_bid != @fn_ir.blocks.size() || @edge_list.size() != 0
+      # PHI edge thunks, if present, precede the shared epilogue.
+      @a.b(@l_epi)
+    nil
+
   -> emit_epilogue
     a = @a
     a.bind(@l_epi)
     return nil if @omit_frame
-    so = @save_off
-    if @fn_ir.is_preserve_most
-      a.ldr_x(R_X1,  R_SP, so + 0);   a.ldr_x(R_X2,  R_SP, so + 8)
-      a.ldr_x(R_X3,  R_SP, so + 16);  a.ldr_x(R_X4,  R_SP, so + 24)
-      a.ldr_x(R_X5,  R_SP, so + 32);  a.ldr_x(R_X6,  R_SP, so + 40)
-      a.ldr_x(R_X7,  R_SP, so + 48);  a.ldr_x(R_X8,  R_SP, so + 56)
-      a.ldr_x(R_X9,  R_SP, so + 64);  a.ldr_x(R_X10, R_SP, so + 72)
-      a.ldr_x(R_X11, R_SP, so + 80);  a.ldr_x(R_X12, R_SP, so + 88)
-      a.ldr_x(R_X13, R_SP, so + 96);  a.ldr_x(R_X14, R_SP, so + 104)
-      a.ldr_x(R_X15, R_SP, so + 112)
-      a.ldr_x(R_X19, R_SP, so + 128); a.ldr_x(R_X20, R_SP, so + 136)
-      a.ldr_x(R_X21, R_SP, so + 144); a.ldr_x(R_X22, R_SP, so + 152)
-      a.ldr_x(R_X23, R_SP, so + 160); a.ldr_x(R_X24, R_SP, so + 168)
-      a.ldr_x(R_X25, R_SP, so + 176); a.ldr_x(R_X26, R_SP, so + 184)
-      a.ldr_x(R_X27, R_SP, so + 192); a.ldr_x(R_X28, R_SP, so + 200)
-    elsif @has_inline_asm
-      a.ldr_x(R_X19, R_SP, so + 0);   a.ldr_x(R_X20, R_SP, so + 8)
-      a.ldr_x(R_X21, R_SP, so + 16);  a.ldr_x(R_X22, R_SP, so + 24)
-      a.ldr_x(R_X23, R_SP, so + 32);  a.ldr_x(R_X24, R_SP, so + 40)
-      a.ldr_x(R_X25, R_SP, so + 48);  a.ldr_x(R_X26, R_SP, so + 56)
-      a.ldr_x(R_X27, R_SP, so + 64);  a.ldr_x(R_X28, R_SP, so + 72)
-    else
-      cur_s = so
-      ng = @used_cs_g.size()
-      sk = 0
-      while sk < ng
-        off_s = cur_s + sk * 8
-        if sk + 1 < ng && off_s <= 504
-          a.ldp_x(@used_cs_g[sk], @used_cs_g[sk + 1], R_SP, off_s)
-          sk += 2
-        else
-          a.ldr_x(@used_cs_g[sk], R_SP, off_s)
-          sk += 1
-      cur_s += ((ng + 1) / 2) * 16
-      nf = @used_cs_f.size()
-      sk = 0
-      while sk < nf
-        off_s = cur_s + sk * 8
-        if sk + 1 < nf && off_s <= 504
-          a.ldp_d(@used_cs_f[sk], @used_cs_f[sk + 1], R_SP, off_s)
-          sk += 2
-        else
-          a.ldr_d(@used_cs_f[sk], R_SP, off_s)
-          sk += 1
-      cur_s += ((nf + 1) / 2) * 16
-      if @fn_ir.uses_ic
-        a.ldr_x(R_X28, R_SP, cur_s + 0)
-    a.mov_sp(R_SP, R_FP)
+    emit_saved_registers(true)
+    a.mov_sp(R_SP, R_FP) if @body_frame_bytes > 0 || @has_inline_asm
     a.ldp_post(R_FP, R_LR, R_SP, 16)
     a.ret()
     nil
@@ -2031,6 +1986,18 @@ use ./par
     a.bind(done)
     true
 
+  # A fixed list of up to eight integer or pointer operands already
+  # has the right register indices. Other calls need ABI classification.
+  -> direct_gpr_args?(ins)
+    args = ins.extra
+    return false if ins.ty2 >= 0 || args.size() > 8
+    i = 0
+    while i < args.size()
+      ty = args[i][0]
+      return false if ty != LLTY_I64 && ty != LLTY_PTR && ty != LLTY_I32
+      i += 1
+    true
+
   # x0 or v0 is both the scalar return register and the first argument
   # of its class. Keep it live only across this instruction boundary.
   -> forward_scalar?(producer, user)
@@ -2040,9 +2007,17 @@ use ./par
     return false if @fn_ir.val_uses[producer.dst] != 1
     if user.op == :ret
       return user.ty == ty && user.k0 == LLOP_VAL && user.v0 == producer.dst
-    return false if user.k0 != LLOP_SYM || user.ty2 >= 0 || user.extra.size() != 1
+    return false if user.k0 != LLOP_SYM || user.ty2 >= 0 || user.extra.size() == 0
     arg = user.extra[0]
     return false if arg[0] != ty || arg[1] != LLOP_VAL || arg[2] != producer.dst
+    if user.extra.size() > 1
+      # Staging the other operands must not call a TLS resolver or
+      # otherwise overwrite X0. Stack, FP and variadic calls stay general.
+      return false if !direct_gpr_args?(user)
+      i = 1
+      while i < user.extra.size()
+        return false if user.extra[i][1] == LLOP_SYM
+        i += 1
     !@has_fp8 || ll_fp8_converter_kind(@mod_info.sym_list[user.v0]) == 0
 
   # A fused producer may be consumed while visiting an earlier instruction.
@@ -3394,12 +3369,14 @@ use ./par
           # its own 8-byte slot; a fixed argument on the stack takes only its own size and alignment there
           # (stack_arg_size), and each takes an 8-byte slot on other targets.
           va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
-          reg_g_ops = []
-          reg_f_ops = []
+          direct = direct_gpr_args?(ins)
+          reg_g_ops = direct ? cargs : []
+          reg_f_ops = direct ? nil : []
           sret_op = nil
           st_off = 0
-          # A forwarded call has exactly one argument, already in place.
-          ai = forwarded ? 1 : 0
+          # A forwarded first argument is already in X0 or V0.
+          first_arg = forwarded ? 1 : 0
+          ai = direct ? cargs.size() : first_arg
           forwarded = false
           while ai < cargs.size()
             ca = cargs[ai]
@@ -3448,14 +3425,14 @@ use ./par
             ai += 1
           # Load FP register args FIRST (since `load_op_fp_any` uses R_X16 for FP imm materialization!)
           fi = 0
-          while fi < reg_f_ops.size()
+          while reg_f_ops != nil && fi < reg_f_ops.size()
             load_op_fp_any(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
             fi += 1
           # Load indirect callee into `R_X16` (IP0) so `R_X8` stays free for ARM64 `sret`!
           if ins.k0 != LLOP_SYM
             load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
           gi = reg_g_ops.size() - 1
-          while gi >= 0
+          while gi >= first_arg
             ca = reg_g_ops[gi]
             load_op64(gi, ca[1], ca[2], ca[0])
             gi -= 1
@@ -3501,9 +3478,9 @@ use ./par
         rc = reg_op_i1(R_X9, ins.k0, ins.v0)
         emit_conditional_edge(bid, ins, CC_NE, rc)
       elsif op == :switch
-        load_op64(R_X9, ins.k0, ins.v0, ins.ty)
-        a.uxtb_x(R_X9, R_X9) if ins.ty == LLTY_I8
-        a.uxth_x(R_X9, R_X9) if ins.ty == LLTY_I16
+        # reg_op64 already canonicalizes narrow values and reuses
+        # promoted 64-bit operands without a move.
+        key = reg_op64(R_X9, ins.k0, ins.v0, ins.ty)
         cases = ins.extra
         ci = 0
         while ci < cases.size()
@@ -3513,18 +3490,21 @@ use ./par
           cv = cv & 0xFF       if ins.ty == LLTY_I8
           cb = cases[ci][1]
           if cv >= 0 && cv <= 4095
-            a.cmp_i(R_X9, cv)
+            a.cmp_i(key, cv)
           else
             a.mov_imm64(R_X10, cv)
-            a.cmp_r(R_X9, R_X10)
+            a.cmp_r(key, R_X10)
           a.b_cond_far(CC_EQ, branch_target_label(bid, cb))
           ci += 1
-        a.b(branch_target_label(bid, ins.v1))
+        if ins.v1 == @fallthrough_bid
+          emit_phi_moves_for_edge(bid, ins.v1) if @fn_ir.blocks[ins.v1].phis.size() > 0
+        else
+          a.b(branch_target_label(bid, ins.v1))
       elsif op == :ret_void
-        @omit_frame ? a.ret() : a.b(@l_epi)
+        emit_return()
       elsif op == :ret
         if forwarded || @return_ready
-          @omit_frame ? a.ret() : a.b(@l_epi)
+          emit_return()
           return nil
         if ins.ty == LLTY_I128 && @wide_pairs != nil
           rs = @wide_pairs[ins.v0]
@@ -3536,7 +3516,7 @@ use ./par
           load_op_fp_any(R_D0, ins.k0, ins.v0, ins.ty)
         else
           load_op64(R_X0, ins.k0, ins.v0, ins.ty)
-        @omit_frame ? a.ret() : a.b(@l_epi)
+        emit_return()
       elsif op == :unreachable
         a.brk(1)
       else

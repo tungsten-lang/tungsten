@@ -120,3 +120,51 @@ entry:
   store i128 %r, ptr %dst, align 16
   ret void
 }
+
+; Keep the first operand in X0 through both a value and a call result.
+declare i64 @combine_args(i64, i64, i32)
+declare void @touch_frame(ptr)
+
+define i64 @forward_args(i64 %a, i64 %b) {
+entry:
+  %x = xor i64 %a, %b
+  %y = call i64 @combine_args(i64 %x, i64 %a, i32 13)
+  %z = call i64 @combine_args(i64 %y, i64 %b, i32 27)
+  ret i64 %z
+}
+
+; The saved registers sit outside the positive STP offset range.
+define i64 @large_frame(i64 %a, i64 %b, double %c, double %d) {
+entry:
+  %buf = alloca [1024 x i8], align 16
+  call void @touch_frame(ptr %buf)
+  %byte = load i8, ptr %buf
+  %u = zext i8 %byte to i64
+  %x = mul i64 %a, %b
+  %y = add i64 %a, %b
+  %z = xor i64 %x, %y
+  %f = fmul double %c, %d
+  %g = fadd double %c, %d
+  %h = fadd double %f, %g
+  %i = fptoui double %h to i64
+  %j = add i64 %z, %i
+  %res = add i64 %j, %u
+  ret i64 %res
+}
+
+define i64 @switch_join(i64 %a, i64 %b) {
+entry:
+  %k = trunc i64 %a to i8
+  switch i8 %k, label %join [
+    i8 -1, label %left
+    i8 7, label %right
+  ]
+join:
+  %r = phi i64 [ %b, %entry ], [ %x, %left ], [ %a, %right ]
+  ret i64 %r
+left:
+  %x = xor i64 %a, %b
+  br label %join
+right:
+  br label %join
+}

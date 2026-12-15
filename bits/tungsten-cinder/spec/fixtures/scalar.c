@@ -18,7 +18,23 @@ extern void wide_shift(const u128 *, u128 *);
 extern uint64_t signed_wide_parts(uint64_t, uint64_t);
 extern void wide_arithmetic(const u128 *, const u128 *, u128 *);
 
+extern uint64_t forward_args(uint64_t, uint64_t);
+extern uint64_t large_frame(uint64_t, uint64_t, double, double);
+extern uint64_t switch_join(uint64_t, uint64_t);
+
+uint64_t combine_args(uint64_t x, uint64_t y, uint32_t shift) {
+  return (x << shift) ^ (y + 11);
+}
+
+void touch_frame(uint8_t *buf) {
+  buf[0] = 29;
+  buf[1023] = 42;
+}
+
 static void check(uint64_t a, uint64_t b) {
+  assert(forward_args(a, b) == combine_args(combine_args(a ^ b, a, 13), b, 27));
+  assert(large_frame(a, b, 3.0, 5.0) == ((a * b) ^ (a + b)) + 23 + 29);
+  assert(switch_join(a, b) == ((uint8_t)a == 255 ? (a ^ b) : (uint8_t)a == 7 ? a : b));
   uint32_t x = a, y = b;
   assert(repeat_mask(a, b) == ((a * UINT64_C(0x00ff00ff00ff00ff)) ^ (b * UINT64_C(0x5555555555555555))));
   assert(offset_flags(a, b) == (b < -UINT64_C(8192) ? a - 16773120 : b + 4096));

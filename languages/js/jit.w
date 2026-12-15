@@ -25359,6 +25359,9 @@ JIT_BAIL_RECOMPS = {}
 # Returns OSR_DONE (0), OSR_DEOPT (1), or OSR_RETURN (2).
 -> jit_try_osr(s, act)
   return OSR_DEOPT if !JIT_ENABLED[0] || !jit_mem_ready?()
+  # A pending collection or host poll takes precedence even on the
+  # first compilation attempt, just as on entry to cached native code.
+  return OSR_DEOPT if js_host_polling?() || (JS_GC_ON[0] && JS_GC_BACKEDGE_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
   fp = s.osr_fp
   if fp < 0
     return OSR_DEOPT
@@ -25369,11 +25372,24 @@ JIT_BAIL_RECOMPS = {}
     s.osr_fp = -1   # (until compiled; a compiler failure leaves the loop in tier 0)
     fpa = [0]
     begin
-      fpa[0] = jit_compile_osr_loop(s, act)
+      # The guarded top-level loop runs once. With a fixed view, the
+      # original length getter and no possible callbacks, lower the bound
+      # as a literal on a private loop node. Keep the source tree intact.
+      loop_node = s
+      if JS_GC_ON[0] && act.f.script && act.caller == nil && s.b.b.kind == :member
+        bound = s.b.b
+        literal = JsNode.new(:num, bound.pos, bound.fin, nil, jit_script_limit(bound).to_f, nil, nil, nil, 0)
+        cond = JsNode.new(:binary, s.b.pos, s.b.fin, "<", s.b.a, literal, nil, nil, s.b.flags)
+        loop_node = JsNode.new(:for, s.pos, s.fin, nil, s.a, cond, s.c, nil, s.flags)
+        loop_node.d = s.d
+        loop_node.x = s.x
+      fpa[0] = jit_compile_osr_loop(loop_node, act)
     rescue ex
       fpa[0] = 0
       ccall("w_eputs", "\[js-jit] compiler error in OSR loop of " + act.f.name.to_s + ": " + (ex.is_a?(String) ? ex : ex.message.to_s)) if JIT_DEBUG[0]
     fp = fpa[0]
     return OSR_DEOPT if fp == 0
-    s.osr_fp = fp
+    # A script specialization depends on live lexical values. Never
+    # publish it as reusable code for a subsequent execution.
+    s.osr_fp = fp if !act.f.script
   jit_run_osr_fp(fp, act)

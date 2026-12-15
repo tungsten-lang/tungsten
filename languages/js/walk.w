@@ -148,9 +148,53 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
   r.lazy_body_hook.call(0) if r != nil && r.lazy_body_hook != nil
   nil
 
+# Templates contain only parser output. Analysis mutates nodes, fills
+# binding caches and attaches native code. Never analyse a template in
+# place, even for its first execution. Preserve shorthand key aliases.
++ JsScriptTemplate
+  ro :nodes
+
+  -> new(@src, @program, @features, @nodes)
+    nil
+
+  -> instantiate(text)
+    return nil if @features != JS_NON_SAFARI_FEATURES[0] || text != @src || WK_LAZY_BODIES[0]
+    copy_syntax(@program, 0)
+
+  -> copy_syntax(v, depth)
+    return v if v == nil
+    if v.is_a?(JsNode)
+      raise "Deep syntax template" if depth > 192
+      a = copy_syntax(v.a, depth + 1)
+      b = wk_same?(v.b, v.a) ? a : copy_syntax(v.b, depth + 1)
+      n = JsNode.new(v.kind, v.pos, v.fin, v.str, a, b, copy_syntax(v.c, depth + 1), copy_syntax(v.list, depth + 1), v.flags)
+      n.d = copy_syntax(v.d, depth + 1) if v.d != nil
+      return n
+    if v.is_a?(Array)
+      out = []
+      i = 0
+      while i < v.size
+        out.push(copy_syntax(v[i], depth + 1))
+        i += 1
+      return out
+    v
+
+# Speculation never reports a syntax error or invokes a page callback.
+# The real parser will report any failure at the script's normal turn.
+-> wk_prepare_script(src)
+  return nil if WK_LAZY_BODIES[0] || JS_UI_PUMP_HOOK[0] != nil || WK_PARSE_CACHE_HOOK[0] != nil
+  p = JsParser.new(src, false)
+  begin
+    program = p.parse_program()
+    JsScriptTemplate.new(src, program, JS_NON_SAFARI_FEATURES[0], p.count)
+  rescue e
+    nil
+  ensure
+    p.release_simd_lex
+
 # Run a script (mode nil), indirect eval code (:eval) or the source new Function builds.
 # Returns the completion value of the last expression statement.
--> wk_run(src, url, mode = nil)
+-> wk_run(src, url, mode = nil, template = nil)
   prog = nil
   an = nil
   prof = JS_PROF_ON[0]
@@ -172,14 +216,21 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
     pause_gc = src.size >= 65536 && GC.enabled?
     GC.disable if pause_gc
     begin
-      p = JsParser.new(src, false)
-      p.lazy = WK_LAZY_BODIES[0] && mode == nil && src.size >= 4096 && WK_PARSE_CACHE_HOOK[0] == nil && WK_PARSE_CACHE_HOOK[1] == nil
-      begin
-        prog = p.parse_program()
-      rescue e
+      p = nil
+      if template != nil && mode == nil
+        begin
+          prog = template.instantiate(src)
+        rescue e
+          prog = nil
+      if prog == nil
+        p = JsParser.new(src, false)
+        p.lazy = WK_LAZY_BODIES[0] && mode == nil && src.size >= 4096 && WK_PARSE_CACHE_HOOK[0] == nil && WK_PARSE_CACHE_HOOK[1] == nil
+        begin
+          prog = p.parse_program()
+        rescue e
+          p.release_simd_lex
+          js_throw(wk_syntax_error(p, e))
         p.release_simd_lex
-        js_throw(wk_syntax_error(p, e))
-      p.release_simd_lex
       t_an0 = (prof || timing != nil) ? clock() : ~0.0
       w_a0 = prof ? js_prof_w_live() : 0
       an = JaAnalysis.new(prog, false)
@@ -188,7 +239,7 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
       an.eval_mode = mode != nil
       an.run
       timing.call(t_an0 - t_parse0, clock() - t_an0) if timing != nil
-      if p.lazy_count > 0
+      if p != nil && p.lazy_count > 0
         r = JS_REALM[0]
         r.lazy_body_hook.call(p.lazy_count) if r != nil && r.lazy_body_hook != nil
       if prof

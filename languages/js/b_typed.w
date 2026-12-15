@@ -864,6 +864,10 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
     n = js_ta_length(a0)
     t = js_ta_alloc(proto, kind, n)
     js_throw_type("Content types differ") if js_ta_big?(kind) != js_ta_big?(a0.kind)
+    # Preserve the source bit pattern, including floating-point NaN payloads.
+    if kind == a0.kind && !a0.buffer.shared
+      js_ta_move(t.buffer.data, t.offset, a0.buffer.data, a0.offset, n * js_ta_size(kind)) if n > 0
+      return t
     i = 0
     while i < n
       js_ta_set_num(t, i, js_ta_get(a0, i))
@@ -943,6 +947,14 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
     i += 1
   t
 
+# The callers validate both byte ranges before taking the raw pointers.
+fn jsr_ta_move(db, to, sb, from, n) (i64 i64 i64 i64 i64) i64
+  raw_memmove(jsr_ba_data_ptr(db) + to, jsr_ba_data_ptr(sb) + from, n)
+  0
+
+-> js_ta_move(dst, to, src, from, n)
+  jsr_ta_move(wvalue_bits(dst) ## i64, to ## i64, wvalue_bits(src) ## i64, from ## i64, n ## i64)
+
 -> js_ta_set(this, src, off_v)
   js_throw_type("%TypedArray%.prototype.set called on incompatible receiver " + js_err_display(this)) if !this.is_a?(JS:TypedArray)
   t = this
@@ -957,6 +969,12 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
     js_throw_range("offset is out of bounds") if off + sn > n + ~0.0
     js_throw_type("Content types differ") if js_ta_big?(t.kind) != js_ta_big?(src.kind)
     o = off.to_i
+    # js_ta_move handles overlapping views of the same backing store. Keep
+    # the snapshot below for conversions between different element types.
+    if t.kind == src.kind && !t.buffer.shared && !src.buffer.shared
+      sz = js_ta_size(t.kind)
+      js_ta_move(t.buffer.data, t.offset + o * sz, src.buffer.data, src.offset, sn * sz) if sn > 0
+      return nil
     vals = []
     i = 0
     while i < sn
@@ -1013,6 +1031,11 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
         sb = t.buffer.data
         db = res.buffer.data
         nb = cnt * sz
+        # A custom @@species can alias the source. In that case slice
+        # specifies forward byte reads, even as earlier writes change them.
+        if res.buffer != t.buffer && !res.buffer.shared && !t.buffer.shared
+          js_ta_move(db, do, sb, so, nb)
+          return res
         bi = 0
         while bi < nb
           db[do + bi] = sb[so + bi]
@@ -2009,7 +2032,9 @@ JS_HEX_LO = "0123456789abcdef"
   nil
 
 -> js_install_ta_getter(r, tap, g)
-  r.getter(tap, g, ->(this, args, nt) js_ta_getter(this, g))
+  getter = r.getter(tap, g, ->(this, args, nt) js_ta_getter(this, g))
+  r.set_intrinsic("%TypedArray%.getLength", getter) if g == "length"
+  getter
 
 -> js_install_ta_kind(r, tac, tap, k)
   nm = TA_KINDS[k][0]

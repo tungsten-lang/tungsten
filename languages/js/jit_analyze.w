@@ -1574,11 +1574,80 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return jit_node_supported?(n.b) if jf.arrow && n.has?(F_EXPR_BODY)
   jit_list_supported?(n.b)
 
+# A script loop has no function return to overwrite its completion value.
+# Compile only a direct, once-only for followed by an expression statement.
+# A lexical Number and an indexed, fixed numeric view cannot invoke user
+# code, reenter the collector or detach the view during the native loop.
+-> jit_script_view(e)
+  return nil if e == nil || e.kind != :ident || e.x == nil
+  b = e.x.binding
+  return nil if b == nil || b.kind != :lexical
+  v = wk_cell(b).value
+  return nil if !v.is_a?(JS:TypedArray) || v.kind > 8 || v.buffer.immutable || v.buffer.shared || v.buffer.max_len != nil || v.buffer.detached
+  v
+
+-> jit_script_index?(n, index)
+  n != nil && n.kind == :ident && n.x != nil && n.x.binding == index
+
+-> jit_script_number?(e, index, depth)
+  return false if e == nil || depth > 12
+  return true if e.kind == :num || jit_script_index?(e, index)
+  if e.kind == :ident && e.x != nil
+    b = e.x.binding
+    return b != nil && b.kind == :lexical && js_number?(wk_cell(b).value)
+  if e.kind == :member && e.has?(F_COMPUTED)
+    return jit_script_index?(e.b, index) && jit_script_view(e.a) != nil
+  if e.kind == :binary && (e.str == "+" || e.str == "-" || e.str == "*" || e.str == "&" || e.str == "|" || e.str == "^")
+    return jit_script_number?(e.a, index, depth + 1) && jit_script_number?(e.b, index, depth + 1)
+  false
+
+-> jit_script_limit(e)
+  return e.a.to_i if jit_int32_lit?(e)
+  return -1 if e == nil || e.kind != :member || e.has?(F_COMPUTED) || e.b.str != "length"
+  v = jit_script_view(e.a)
+  return -1 if v == nil || v.shape.slot_of("length") >= 0
+  r = js_realm()
+  p = v.shape.proto
+  return -1 if p == nil || p != r.intrinsics[TA_KINDS[v.kind][0] + ".prototype"] || p.shape.slot_of("length") >= 0
+  q = p.shape.proto
+  return -1 if !q.is_a?(JS:Object) || q.exotic?
+  d = q.get_own_property("length")
+  return -1 if d == nil || !d.has_get || d.getter != r.intrinsics["%TypedArray%.getLength"]
+  js_ta_length(v)
+
+-> jit_script_loop?(s, act)
+  return false if s.kind != :for || s.b == nil || s.c == nil || s.d == nil
+  return false if s.b.kind != :binary || s.b.str != "<" || s.c.kind != :update || s.c.str != "++"
+  id = s.b.a
+  return false if id.kind != :ident || id.x == nil
+  index = id.x.binding
+  return false if index == nil || index.kind != :let || index.slot >= 0 || index.lidx < 0 || !jit_script_index?(s.c.a, index)
+  start = act.locals[index.lidx]
+  return false if !js_number?(start) || !(start >= ~0.0 && start < ~2147483647.0) || start.to_i.to_f != start
+  return false if act.f.analysis.program == nil
+  items = act.f.analysis.program.list
+  i = 0
+  while i + 1 < items.size && items[i] != s
+    i += 1
+  return false if i + 1 >= items.size || items[i + 1].kind != :expr_stmt
+  limit = jit_script_limit(s.b.b)
+  return false if limit <= start || limit > 2147483646 || limit - start > 1048576
+  stmts = s.d.kind == :block ? s.d.list : [s.d]
+  return false if stmts.size == 0 || stmts.size > 8
+  stmts.each ->(st)
+    return false if st.kind != :expr_stmt || st.a.kind != :assign
+    e = st.a
+    return false if e.str != "=" && e.str != "+=" && e.str != "-="
+    return false if jit_script_index?(e.a, index) || !jit_script_number?(e.a, index, 0) || !jit_script_number?(e.b, index, 0)
+    return false if e.a.kind != :member && (e.a.kind != :ident || e.a.x.binding.decl_const)
+  true
+
 -> jit_eligible_osr_loop?(s, act)
   jf = act.f
   return false if jf == nil || jf.dynamic || jf.has_dispose || jf.args_len_only || jf.nlocals > 64
   return false if act.coro != nil
-  return false if JS_GC_ON[0] && jf.script && act.caller == nil
+  if JS_GC_ON[0] && jf.script && act.caller == nil
+    return false if jf.analysis == nil || jf.analysis.eval_mode || jf.mod_rec != nil || !jit_script_loop?(s, act)
   # (eval code's completion value comes from its statements; compiled loops do not keep it)
   return false if jf.analysis != nil && jf.analysis.eval_mode && jf.analysis.funcs != nil && jf.analysis.funcs.size > 0 && jf.analysis.funcs[0] == jf
   return false if s.kind != :for && s.kind != :while

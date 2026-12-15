@@ -205,7 +205,7 @@ JS_SCRIPT_AT = [0, 0]
   JS_SCRIPT_AT[1] = 0
   v
 
--> js_run_script(src, name = "script")
+-> js_run_script(src, name = "script", template = nil)
   os = JS_TOP[0]
   ou = JS_TOP[1]
   oc = JS_CURRENT_URL[0]
@@ -214,7 +214,7 @@ JS_SCRIPT_AT = [0, 0]
   JS_CURRENT_URL[0] = JS_TOP[1] if JS_TOP[1].size > 0
   v = nil
   begin
-    v = wk_run(src, JS_TOP[1])
+    v = wk_run(src, JS_TOP[1], nil, template)
   rescue e
     JS_TOP[0] = os
     JS_TOP[1] = ou

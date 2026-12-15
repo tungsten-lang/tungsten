@@ -79,6 +79,25 @@ if ARGV[0] == "--bench"
   frame_bench()
   exit(0)
 
+check_script("overlap both directions", "let a=new Uint16Array(256);for(let i=0;i<256;i++)a\[i]=i;a.set(a.subarray(3,223),12);let r=a.slice(12,232).every((v,i)=>v===i+3);a.subarray(2).set(a.subarray(12,232));r && a.subarray(2,222).every((v,i)=>v===i+3)", "true")
+check_script("float bit copies", "let a=new Uint32Array(4);a\[1]=0x7f800005;let f=new Float32Array(a.buffer,4,1);let b=new Float32Array(f);new Float32Array(a.buffer,8).set(b,1);new Uint32Array(b.buffer).at(0)===a.at(1) && a.at(3)===a.at(1)", "true")
+check_script("typed array checked copies", "let a=new Uint8Array(3);a.set(new Uint8Array(0),3);a.set(new Uint16Array(Array.of(257)),1);try{a.set(a,1)}catch(e){a.at(1)===1 && e instanceof RangeError}", "true")
+check_script("slice alias", "let a=new Uint8Array(Array.of(1,2,3,4));a.constructor={ \[Symbol.species]: function(n){return new Uint8Array(a.buffer,1,n)} };a.slice(0,3).join()", "1,1,1")
+
+# Analyse pristine syntax in two independent globals, including a loop,
+# object shorthand, a closure, a regular expression and mutable globals.
+if !WK_LAZY_BODIES[0]
+  src_tpl = "let x=seed;function read(){return {x}.x}for(let i=0;i<96;i++){x+=i}read()+(/ok/.test('ok')?1:0)"
+  tpl = wk_prepare_script(src_tpl)
+  check_result("syntax template prepared", tpl != nil, true)
+  [1, 5].each ->(seed)
+    realm_tpl = js_new_realm(nil)
+    js_run_script("var seed=" + seed.to_s)
+    check_result("fresh template bindings", js_to_string(js_run_script(src_tpl, "external", tpl)), (seed + 4561).to_s)
+    check_result("changed response", js_to_string(js_run_script("2+3", "external", tpl)), "5")
+    js_gc_remove_realm(realm_tpl)
+  check_result("template syntax failure", wk_prepare_script("if(") == nil, true)
+
 check_script("expired while", "function f(){let i=0; while(i<8192) i++; return i} f()", "TimeoutError", true)
 check_script("expired for", "function f(){let i=0; for(;i<8192;i++){} return i} f()", "TimeoutError", true)
 check_script("expired do", "function f(){let i=0; do {i++} while(i<8192); return i} f()", "TimeoutError", true)
@@ -569,6 +588,13 @@ WK_POOL.each ->(act)
 check_result("no stale references in pooled registers", dirty[0].to_s, "0")
 
 JS_GC_ON[0] = true
+check_script("counted script view", "let a=new Uint8Array(4096),s=0;for(let i=0;i<a.length;i++){a\[i]=i;s+=a\[i]}s", "522240")
+check_script("top level loop completion", "let s=0;for(let i=0;i<5000;i++){s+=i}", "12497500")
+check_script("script accessor limit", "let a=new Uint8Array(1000),n=0;Object.defineProperty(a,'length',{get(){n++;return 83}});for(let i=0;i<a.length;i++)a\[i]=i;n", "84")
+check_script("script view subarray length", "let x=new Uint8Array(1000).subarray(35,435),n=0;for(let i=0;i<x.length;i++){x\[i]=i;n+=x\[i]}n", "42936")
+check_script("script changed length prototype", "let a=new Uint8Array(100),n=0;Object.defineProperty(Object.getPrototypeOf(Uint8Array.prototype),'length',{get(){n++;return 73}});for(let i=0;i<a.length;i++)a\[i]=i;n", "74")
+check_script("script writes counter", "let s=0;for(let i=0;i<500;i++){s+=i;i+=1}s", "62250")
+check_script("script deadline", "let s=0;for(let i=0;i<200000;i++)s+=i;s", "TimeoutError", true)
 owner = js_new_realm(nil)
 js_gc_collect()
 roots = JS_GC_REALMS.size

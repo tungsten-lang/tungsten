@@ -1,0 +1,55 @@
+-- A sixth independent decision exceeds the ordinary split depth.
++ count (p q r s t u : Prop) :
+    (if p then 1 else 0) + (if q then 1 else 0) + (if r then 1 else 0) +
+    (if s then 1 else 0) + (if t then 1 else 0) + (if u then 1 else 0) ≤ (6 : ℕ)
+  omega
+
++ weighted (p q r s t u : Prop) :
+    (if p then 1 else 0) + 2*(if q then 1 else 0) + 3*(if r then 1 else 0) +
+    4*(if s then 1 else 0) + 5*(if t then 1 else 0) + 6*(if u then 1 else 0) < (22 : ℤ)
+  omega
+
+-- A choice and its complement contribute exactly one copy of each call.
++ pairs (p q r s t u : Prop) (a b : ℕ) (f : ℕ → ℤ) :
+    f (if p then a else b) + f (if q then a else b) + f (if r then a else b) +
+    f (if s then a else b) + f (if t then a else b) + f (if u then a else b) +
+    f (if ¬ p then a else b) + f (if ¬ q then a else b) + f (if ¬ r then a else b) +
+    f (if ¬ s then a else b) + f (if ¬ t then a else b) + f (if ¬ u then a else b) = 6*(f a + f b)
+  omega
+
+-- Both sides depend on the same guards. Separate endpoint bounds lose
+-- the correlation and cannot account for the difference of six.
++ aligned (p q r s t u : Prop) (x : ℤ) :
+    (if p then x+1 else x+2) + (if q then x+1 else x+2) + (if r then x+1 else x+2) +
+    (if s then x+1 else x+2) + (if t then x+1 else x+2) + (if u then x+1 else x+2) =
+    (if p then x else x+1) + (if q then x else x+1) + (if r then x else x+1) +
+    (if s then x else x+1) + (if t then x else x+1) + (if u then x else x+1) + 6
+  omega
+
++ signed (p q r s t u : Prop) (z : ℤ) :
+    (if p then 1 else 0) - (if q then 1 else 0) + (if r then 1 else 0) -
+    (if s then 1 else 0) + (if t then 1 else 0) - (if u then 1 else 0) + z ≤ 3 + abs z
+  omega
+
++ from_total (p q r s t u : Prop) (x : ℕ)
+    (h : x = (if p then 1 else 0) + (if q then 1 else 0) + (if r then 1 else 0) +
+             (if s then 1 else 0) + (if t then 1 else 0) + (if u then 1 else 0)) : x ≤ 6
+  omega
+
++ from_hint (p q r s t u z : Prop) (x : ℤ) (hz : z)
+    (h : z → (if p then 1 else 2) + (if q then 1 else 2) + (if r then 1 else 2) +
+             (if s then 1 else 2) + (if t then 1 else 2) + (if u then 1 else 2) ≤ x) : 5 < x
+  omega [h hz]
+
+-- A guard can prove its own branch bound.
++ endpoints (a b c d e f x : ℕ) :
+    (if x ≤ a then x else a) + (if x ≤ b then x else b) + (if x ≤ c then x else c) +
+    (if x ≤ d then x else d) + (if x ≤ e then x else e) + (if x ≤ f then x else f) ≤ 6*x
+  omega
+
+-- Only two choices are known. The first has incomparable alternatives.
++ selected (p q r s t u v w : Prop) (a b : ℤ) (h : p ∧ ¬ q) :
+    (if p then a else b) + (if q then 1 else 0) + (if r then 1 else 0) +
+    (if s then 1 else 0) + (if t then 1 else 0) + (if u then 1 else 0) +
+    (if v then 1 else 0) + (if w then 1 else 0) ≤ a + 6
+  omega

@@ -19,6 +19,7 @@ use arith
 use integer_intervals
 use finite_choices
 use omega_guards
+use omega_sums
 use congruence
 use satbridge
 use transfer

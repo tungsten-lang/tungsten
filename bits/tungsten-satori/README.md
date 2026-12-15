@@ -730,10 +730,23 @@ and `calc` retain their existing proof blocks.
   for any `f : ℕ → ℤ`. It also uses strict inequalities and conditions
   supplied in conjunctions or hints. Each round inspects up to 64 terms
   and handles up to 32 together, with at most five rounds on a path.
-  Before splitting, a bounded check tries zero for numeric variables and
-  true for propositions. It rejects a goal only if the evaluator verifies
-  every hypothesis and hint and refutes the conclusion at that point.
   See the [guard examples](spec/omega_guards.sat).
+
+  For [sums of conditional terms](spec/omega_sums.sat), `omega` groups
+  contributions from the same condition across both sides of a comparison.
+  For example, a sum of 32 independent terms of the form
+  `if p then 1 else 0` is at most 32. Each condition needs its own
+  two-case proof, and linear arithmetic combines the bounds. A known
+  condition supplies an equality directly. The same reasoning applies to
+  sums in hypotheses and hints. This step considers up to 32 groups within
+  a 512-node budget before falling back to the ordinary case search.
+
+  Before splitting, a bounded counterexample check tries zero for numeric
+  variables, constant zero for unary numeric functions and two assignments
+  for propositions (all true and all false). For a conditional sum,
+  the solver also tries a mixed assignment suggested by the worst branch
+  of each subtotal. It rejects a goal only if the evaluator verifies every
+  hypothesis and hint and refutes the conclusion under the same assignment.
 
   Divisibility unfolds to a remainder equation. For finite alternatives such as
   `(x = 1 ∧ y = 2) ∨ (x = 2 ∧ y = 1)`, it keeps each pair together and

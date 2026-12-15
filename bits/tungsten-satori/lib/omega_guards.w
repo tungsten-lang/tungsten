@@ -10,10 +10,6 @@
     @if_rules = {}
     @definitions = {}
     @known = {}
-    @assigned = {}
-    @disjunction = nil
-    @left = []
-    @right = []
     hyps.each -> (h) remember(@k.assume(h[1]))
     extra.each -> (th) remember(th)
 
@@ -53,6 +49,12 @@
   # unresolved guard determines this split. Gather all its consequences
   # and any terms already determined by the context in the same pass.
   -> collect(terms)
+    # Independent subtotals can reuse the fact index and instantiated
+    # rules. The split and both lists of equations belong to this call.
+    @assigned = {}
+    @disjunction = nil
+    @left = []
+    @right = []
     i = 0
     while i < terms.size && i < 64 && @left.size < 32
       consider(terms[i])

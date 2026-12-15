@@ -5909,15 +5909,27 @@ SATORI_GOAL_ELAB = {}
       terms = omega_candidates(goal, extra, seen, has_facts)
       if terms.empty?()
         return arith_prove_with_divmod(goal, extra)
+      cases = nil
       if @omega_splits.empty?()
-        begin
-          proof = omega_bound_proof(goal, extra, terms, seen)
+        # For several explicit conditionals, check for a complete
+        # reduction before deriving subtotal bounds. Keep the existing
+        # prelude bounds first for subtraction, abs and min/max.
+        if terms.size > 1 && terms.size <= 32 && goal.hyps.size + extra.size >= terms.size && terms.all?(-> (t) omega_conditional?(t))
+          cases = OmegaGuards.new(@session, goal.hyps, extra)
+          cases.collect(terms)
+        if cases == nil || cases.disjunction != nil || cases.left.size != terms.size
+          proof = nil
+          begin
+            proof = omega_bound_proof(goal, extra, terms, seen)
+          rescue _miss
+            0
+          if proof == :refuted
+            fail("linarith failed")
           if proof != nil
             return proof
-        rescue _miss
-          0
-      cases = OmegaGuards.new(@session, goal.hyps, extra)
-      cases.collect(terms)
+      if cases == nil
+        cases = OmegaGuards.new(@session, goal.hyps, extra)
+        cases.collect(terms)
       if !cases.left.empty?()
         @omega_splits.push(cases.assigned)
         begin
@@ -6033,8 +6045,8 @@ SATORI_GOAL_ELAB = {}
     out
 
   # Try one bounded linear certificate before branching. The subterms
-  # remain opaque atoms. Only closed, checked lemmas may relate them to
-  # their operands. Missing lemmas (including during prelude loading) or
+  # remain opaque atoms. Prelude lemmas and checked proofs by cases
+  # relate them to their operands. Missing lemmas during prelude loading or
   # an unsuccessful relaxation leave the original split search intact.
   -> omega_bound_proof(goal, extra, terms, seen)
     if (goal.concl.search_ops & TERM_OMEGA_SPLIT) == 0
@@ -6043,6 +6055,8 @@ SATORI_GOAL_ELAB = {}
       rescue _linear
         0
     bounds = []
+    first_guard = nil
+    multiple = false
     terms.each -> (t)
       if bounds.size >= 64
         break
@@ -6059,6 +6073,10 @@ SATORI_GOAL_ELAB = {}
         other = mk_apps(@k.mk_const("min", f.a.ty), [f.b, t.b])
         names = tm_set_has?(seen, other) ? ["min_add_max"] : ["le_max_left", "le_max_right"]
       else
+        if first_guard == nil
+          first_guard = omega_guard(t)
+        elsif !multiple && !tm_eq(first_guard, omega_guard(t))
+          multiple = true
         next
       names.each -> (name)
         rule = auto_loaded_rule(name + "." + type_of(t).name)
@@ -6066,6 +6084,15 @@ SATORI_GOAL_ELAB = {}
           if f.op != OP_ABS
             rule = @k.spec(f.b, rule)
           bounds.push(@k.spec(t.b, rule))
+    if multiple
+      choices = {}
+      OmegaSums.new(self, goal, extra).bounds(bounds, choices)
+      # The worst endpoints suggest a mixed assignment. The bounds
+      # alone never establish that those choices are attainable.
+      if choices.size > 1
+        values = choices.values
+        if values.include?(@k.false_tm) && values.include?(@k.truth_tm) && omega_counterexample?(goal, extra, choices)
+          return :refuted
     if !bounds.empty?()
       return arith_prove_core(goal, extra + bounds)
     nil
@@ -7811,7 +7838,7 @@ SATORI_GOAL_ELAB = {}
       return numeric_type?(t.ty) || (guarded && t.ty == TY_BOOL_SINGLETON)
     if t.tag != :app
       return false
-    if guarded && t.a.tag == :app && t.a.a.tag == :app && t.a.a.a.op == OP_ITE
+    if guarded && omega_conditional?(t)
       return small_model_term?(t.a.a.b, fuel, true) && small_model_term?(t.a.b, fuel, true) && small_model_term?(t.b, fuel, true)
     # Only fully applied free functions over numeric coordinates. A model
     # must choose one function for all its occurrences, including in hints.
@@ -7834,33 +7861,48 @@ SATORI_GOAL_ELAB = {}
     else
       false
 
-  # A failed branch can otherwise expand many guarded terms. Try the
-  # origin with propositional variables true before splitting. Only
-  # evaluation of the entire sequent at one point can reject a goal.
-  -> omega_counterexample?(goal, extra)
-    if !comparison?(goal.concl) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 64
+  # Test the origin with all propositions true, then all false. A free
+  # numeric function has one interpretation across the entire sequent.
+  # Only a verified counterexample can rule out a proof.
+  -> omega_counterexample?(goal, extra, choices = nil)
+    # Allow a guard and two endpoints per group, plus shared parameters.
+    if !comparison?(goal.concl) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 128
       return false
-    budget = [256, 1, false]
     assignment = {}
+    guards = []
     goal.fixes.each -> (entry)
       v = entry[1]
-      if v.ty == TY_BOOL_SINGLETON
-        assignment[v.vkey] = @k.truth_tm
-      elsif numeric_type?(v.ty)
-        assignment[v.vkey] = model_integer(v.ty, 0)
+      ty = v.ty
+      if ty == TY_BOOL_SINGLETON
+        if choices == nil
+          guards.push(v.vkey)
+        assignment[v.vkey] = choices != nil && choices.has_key?(v.vkey) ? choices[v.vkey] : @k.truth_tm
+      elsif numeric_type?(ty)
+        assignment[v.vkey] = model_integer(ty, 0)
+      elsif ty.fun? && numeric_type?(ty.dom) && numeric_type?(ty.cod)
+        assignment[v.vkey] = mk_lam_raw("x", ty.dom, model_integer(ty.cod, 0))
     begin
-      evaluator = KEval.new(@k)
-      if !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
+      if omega_witness?(goal, extra, assignment)
+        return true
+      if guards.empty?() || goal.hyps.any?(-> (h) h[1].tag == :var && h[1].ty == TY_BOOL_SINGLETON)
         return false
-      goal.hyps.each -> (h)
-        if !omega_value?(h[1], OP_TRUE, assignment, budget, evaluator)
-          return false
-      extra.all?(-> (th) omega_value?(th.concl, OP_TRUE, assignment, budget, evaluator))
+      guards.each -> (key) assignment[key] = @k.false_tm
+      omega_witness?(goal, extra, assignment)
     rescue unsupported
       false
 
+  -> omega_witness?(goal, extra, assignment)
+    budget = [768, 1, false]
+    evaluator = KEval.new(@k)
+    if !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
+      return false
+    goal.hyps.each -> (h)
+      if !omega_value?(h[1], OP_TRUE, assignment, budget, evaluator)
+        return false
+    extra.all?(-> (th) omega_value?(th.concl, OP_TRUE, assignment, budget, evaluator))
+
   -> omega_value?(term, expected, assignment, budget, evaluator)
-    if !small_model_term?(term, budget, true) || budget[2]
+    if !small_model_term?(term, budget, true)
       return false
     ground = tm_subst(term, assignment)
     ground.cl && tm_closed_bound?(ground) && evaluator.ev(ground, nil).op == expected

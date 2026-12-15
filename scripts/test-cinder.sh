@@ -24,6 +24,30 @@ for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd clos
   diff -u "$work/$fixture-clang.txt" "$work/$fixture-cinder.txt"
 done
 
+# Exercise the embedded kernels even on hosts where BLAS always resolves.
+# Use their real argument names and bodies, exposing just the raw i64 ABI.
+awk '
+  /^fn (__bc_[sd]gemm_row|__fft_gold_(add|sub|mul)|__bdiv_(invert_v4|qr_preinv|udiv_qr_3by2|mod_fold8_step))\(/ {
+    sub(/^fn __/, "")
+    sub(/\).*/, "")
+    gsub(/, /, ", i64 %")
+    sub(/\(/, "(i64 %")
+    print "define i64 @" $0 ") noinline {"
+    body = 1
+    next
+  }
+  body && /^  IR$/ { print "}"; body = 0; next }
+  body && /^    / && !/; tungsten:/ { print substr($0, 5) }
+  END { print "declare double @llvm.fma.f64(double, double, double)" }
+' core/runtime/bridges_compute.w core/runtime/bigint_div_fft_gmp.w > "$work/arithmetic.ll"
+bin/cinder compile -O3 --no-lto -c "$work/arithmetic.ll" -o "$work/arithmetic.o"
+"$cc" -O3 "$fixtures/arithmetic.c" "$work/arithmetic.o" -lm -o "$work/arithmetic"
+"$work/arithmetic" > "$work/arithmetic.txt"
+"$cc" -O3 -Wno-override-module "$fixtures/arithmetic.c" "$work/arithmetic.ll" -lm -o "$work/reference"
+"$work/reference" > "$work/reference.txt"
+diff -u "$work/reference.txt" "$work/arithmetic.txt"
+
+
 for level in -O0 -O2 -O3; do
   bin/cinder compile "$level" -c "$fixtures/operations.ll" -o "$work/operations.o"
   "$cc" -O2 -pthread "$fixtures/operations.c" "$work/operations.o" -lm -o "$work/operations"

@@ -2164,6 +2164,62 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     size *= 2
   count
 
+describe "Cinder wide integer arithmetic" ->
+  it "splits internal products and loop-carried sums into low and high words" ->
+    ir = <<~LLVM
+      define i64 @dot(i64 %a, i64 %b, i64 %n) {
+      entry:
+        %x = zext i64 %a to i128
+        %y = zext i64 %b to i128
+        %product = mul i128 %x, %y
+        br label %loop
+      loop:
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %sum = phi i128 [ 18446744073709551615, %entry ], [ %s, %loop ]
+        %s = add i128 %sum, %product
+        %next = add i64 %i, 1
+        %more = icmp ult i64 %next, %n
+        br i1 %more, label %loop, label %exit
+      exit:
+        %high = lshr i128 %s, 64
+        %word = trunc i128 %high to i64
+        ret i64 %word
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    expect(LLLimbSplit.new(fn_ir).run()).to eq(true)
+    expect(fn_ir.val_tys.include?(LLTY_I128)).to eq(false)
+    phis = fn_ir.blocks[1].phis
+    expect(phis.size()).to eq(3)
+    expect(phis[1].extra[0][2]).to eq(-1)
+    expect(phis[2].extra[0][2]).to eq(0)
+    expect(phis[2].extra[1][2] == phis[1].extra[1][2]).to eq(false)
+
+  it "leaves wide stores, escaping arguments and variable shifts intact" ->
+    ["store i128 %p, ptr %out", "call void @sink(i128 %p)", "%q = lshr i128 %p, %x"].each ->(consumer)
+      ir = <<~LLVM
+        declare void @sink(i128)
+        define i64 @wide(i64 %a, ptr %out) {
+        entry:
+          %x = zext i64 %a to i128
+          %p = mul i128 %x, %x
+          CONSUMER
+          %v = trunc i128 %p to i64
+          ret i64 %v
+        }
+      LLVM
+      input = ir.gsub("CONSUMER", consumer)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      n = fn_ir.n_vals
+      expect(LLLimbSplit.new(fn_ir).run()).to eq(false)
+      expect(fn_ir.n_vals).to eq(n)
+      expect(fn_ir.blocks[0].insts[1].ty).to eq(LLTY_I128)
+
+
 describe "Cinder ARM64 scalar selection" ->
   it "expands bounded integer updates in order and preserves the exit induction value" ->
     ir = read_file(__DIR__ + "/fixtures/scalar.ll")

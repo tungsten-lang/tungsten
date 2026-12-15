@@ -491,27 +491,137 @@ fn __bc_call_cblas_dgemm(fp, ta, tb, m, n, k, alpha_b, ap, lda, bp, ldb, beta_b,
       ret i64 0
   IR
 
+# Portable GEMM when the process has no CBLAS. Strides are in elements.
+# Separate the row loop from library lookup and keep the reduction in
+# native arithmetic. The single-precision path multiplies in double and
+# rounds each running sum back to float, just like the boxed fallback.
+# When beta is zero C may be uninitialized, so never load it on that arm.
+fn __bc_sgemm_row(ap, bp, cp, n, k, astep, bstep, bcol, alpha_b, beta_b) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
+  ll <<~IR
+    ; tungsten:noinline
+    entry:
+      %alpha = bitcast i64 %alpha_b to double
+      %beta = bitcast i64 %beta_b to double
+      %a = inttoptr i64 %ap to ptr
+      %b = inttoptr i64 %bp to ptr
+      %c = inttoptr i64 %cp to ptr
+      %zero = fcmp oeq double %beta, 0.0
+      br label %columns
+    columns:
+      %j = phi i64 [ 0, %entry ], [ %jn, %write ]
+      %more = icmp slt i64 %j, %n
+      br i1 %more, label %start, label %done
+    start:
+      %col = mul i64 %j, %bcol
+      %base = getelementptr float, ptr %b, i64 %col
+      br label %dot
+    dot:
+      %p = phi i64 [ 0, %start ], [ %pn, %step ]
+      %sum = phi float [ 0.0, %start ], [ %next, %step ]
+      %run = icmp slt i64 %p, %k
+      br i1 %run, label %step, label %end
+    step:
+      %ai = mul i64 %p, %astep
+      %bi = mul i64 %p, %bstep
+      %ax = getelementptr float, ptr %a, i64 %ai
+      %bx = getelementptr float, ptr %base, i64 %bi
+      %x = load float, ptr %ax, align 4
+      %y = load float, ptr %bx, align 4
+      %dx = fpext float %x to double
+      %dy = fpext float %y to double
+      %acc = fpext float %sum to double
+      %fma = call double @llvm.fma.f64(double %dx, double %dy, double %acc)
+      %next = fptrunc double %fma to float
+      %pn = add i64 %p, 1
+      br label %dot
+    end:
+      %out = getelementptr float, ptr %c, i64 %j
+      %total = fpext float %sum to double
+      %scaled = fmul double %alpha, %total
+      br i1 %zero, label %write, label %combine
+    combine:
+      %z = load float, ptr %out, align 4
+      %dz = fpext float %z to double
+      %prod = fmul double %beta, %dz
+      %value = fadd double %scaled, %prod
+      br label %write
+    write:
+      %result = phi double [ %scaled, %end ], [ %value, %combine ]
+      %rounded = fptrunc double %result to float
+      store float %rounded, ptr %out, align 4
+      %jn = add i64 %j, 1
+      br label %columns
+    done:
+      ret i64 0
+  IR
+
+fn __bc_dgemm_row(ap, bp, cp, n, k, astep, bstep, bcol, alpha_b, beta_b) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
+  ll <<~IR
+    ; tungsten:noinline
+    entry:
+      %alpha = bitcast i64 %alpha_b to double
+      %beta = bitcast i64 %beta_b to double
+      %a = inttoptr i64 %ap to ptr
+      %b = inttoptr i64 %bp to ptr
+      %c = inttoptr i64 %cp to ptr
+      %zero = fcmp oeq double %beta, 0.0
+      br label %columns
+    columns:
+      %j = phi i64 [ 0, %entry ], [ %jn, %write ]
+      %more = icmp slt i64 %j, %n
+      br i1 %more, label %start, label %done
+    start:
+      %col = mul i64 %j, %bcol
+      %base = getelementptr double, ptr %b, i64 %col
+      br label %dot
+    dot:
+      %p = phi i64 [ 0, %start ], [ %pn, %step ]
+      %sum = phi double [ 0.0, %start ], [ %next, %step ]
+      %run = icmp slt i64 %p, %k
+      br i1 %run, label %step, label %end
+    step:
+      %ai = mul i64 %p, %astep
+      %bi = mul i64 %p, %bstep
+      %ax = getelementptr double, ptr %a, i64 %ai
+      %bx = getelementptr double, ptr %base, i64 %bi
+      %x = load double, ptr %ax, align 8
+      %y = load double, ptr %bx, align 8
+      %next = call double @llvm.fma.f64(double %x, double %y, double %sum)
+      %pn = add i64 %p, 1
+      br label %dot
+    end:
+      %out = getelementptr double, ptr %c, i64 %j
+      %scaled = fmul double %alpha, %sum
+      br i1 %zero, label %write, label %combine
+    combine:
+      %z = load double, ptr %out, align 8
+      %prod = fmul double %beta, %z
+      %value = fadd double %scaled, %prod
+      br label %write
+    write:
+      %result = phi double [ %scaled, %end ], [ %value, %combine ]
+      store double %result, ptr %out, align 8
+      %jn = add i64 %j, 1
+      br label %columns
+    done:
+      ret i64 0
+  IR
+
 fn __bc_sgemm_exec(ap, bp, cp, m, n, k, ta, tb, alpha, beta) (i64, i64, i64, i64, i64, i64, i64, i64, f32, f32) i64
   if m <= 0 || n <= 0
     return 0
   fp = __bc_cached_sym(0, wvalue_bits("cblas_sgemm"))
   if fp != 0
     return __bc_call_cblas_sgemm(fp, ta != 0 ? 112 : 111, tb != 0 ? 112 : 111, m, n, k, raw_f32_to_bits(alpha), ap, ta != 0 ? m : k, bp, tb != 0 ? k : n, raw_f32_to_bits(beta), cp, n)
+  astep = ta != 0 ? m : 1
+  arow = ta != 0 ? 1 : k
+  bstep = tb != 0 ? 1 : n
+  bcol = tb != 0 ? k : 1
+  alpha_b = raw_f64_to_bits(alpha ## f64)
+  beta_b = raw_f64_to_bits(beta ## f64)
   i = 0 ## i64
   while i < m
-    j = 0 ## i64
-    while j < n
-      sum = 0.0 ## f32
-      p = 0 ## i64
-      while p < k
-        av = ta != 0 ? raw_load_f32(ap, (p * m + i) << 2) : raw_load_f32(ap, (i * k + p) << 2)
-        bv = tb != 0 ? raw_load_f32(bp, (j * k + p) << 2) : raw_load_f32(bp, (p * n + j) << 2)
-        sum = sum + av * bv
-        p += 1
-      coff = (i * n + j) << 2
-      cv = beta == (0.0 ## f32) ? (alpha * sum) : (alpha * sum + beta * raw_load_f32(cp, coff))
-      raw_store_f32(cp, coff, cv)
-      j += 1
+    __bc_sgemm_row(ap + ((i * arow) << 2), bp, cp + ((i * n) << 2), n, k, astep, bstep, bcol, alpha_b, beta_b)
     i += 1
   0
 
@@ -521,21 +631,15 @@ fn __bc_dgemm_exec(ap, bp, cp, m, n, k, ta, tb, alpha, beta) (i64, i64, i64, i64
   fp = __bc_cached_sym(1, wvalue_bits("cblas_dgemm"))
   if fp != 0
     return __bc_call_cblas_dgemm(fp, ta != 0 ? 112 : 111, tb != 0 ? 112 : 111, m, n, k, raw_f64_to_bits(alpha), ap, ta != 0 ? m : k, bp, tb != 0 ? k : n, raw_f64_to_bits(beta), cp, n)
+  astep = ta != 0 ? m : 1
+  arow = ta != 0 ? 1 : k
+  bstep = tb != 0 ? 1 : n
+  bcol = tb != 0 ? k : 1
+  alpha_b = raw_f64_to_bits(alpha ## f64)
+  beta_b = raw_f64_to_bits(beta ## f64)
   i = 0 ## i64
   while i < m
-    j = 0 ## i64
-    while j < n
-      sum = ~0.0
-      p = 0 ## i64
-      while p < k
-        av = ta != 0 ? raw_load_f64(ap, (p * m + i) << 3) : raw_load_f64(ap, (i * k + p) << 3)
-        bv = tb != 0 ? raw_load_f64(bp, (j * k + p) << 3) : raw_load_f64(bp, (p * n + j) << 3)
-        sum = sum + av * bv
-        p += 1
-      coff = (i * n + j) << 3
-      cv = beta == ~0.0 ? (alpha * sum) : (alpha * sum + beta * raw_load_f64(cp, coff))
-      raw_store_f64(cp, coff, cv)
-      j += 1
+    __bc_dgemm_row(ap + ((i * arow) << 3), bp, cp + ((i * n) << 3), n, k, astep, bstep, bcol, alpha_b, beta_b)
     i += 1
   0
 

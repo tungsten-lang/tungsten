@@ -1,7 +1,8 @@
-# Exact arithmetic/certificate body for the 8-by-4 specialization of
+# Arithmetic/certificate body for the 8-by-4 specialization of
 # mag_div_q_triangular_certified. This is the Clang 22.1.8
-# -O3 -mcpu=apple-m5 schedule for the existing C algorithm after only
-# splitting its capacity-five allocation/finalization into the source wrapper.
+# -O3 -mcpu=apple-m5 schedule with a four-word leading subtraction and
+# capacity-five allocation/finalization in the source wrapper. Propagating
+# the borrow through all four words handles even an all-ones prefix.
 # It preserves the five quotient digits, lazy-low rows, saturated estimates,
 # add-backs, and the sufficient triangular certificate.
 on macos && arm64
@@ -225,39 +226,19 @@ on macos && arm64
       b.lo	Ldivq84_27
       Ldivq84_21:
       ldr	x12, [x22]
+      ldr	x13, [x21]
       ldp	x11, x10, [sp, #72]
       subs	x15, x11, x12
-      cset	w14, lo
-      ldr	x13, [x21]
-      adds	x14, x13, x14
-      cset	w16, hs
-      subs	x14, x10, x14
-      stp	x15, x14, [sp, #72]
-      csinc	w10, w16, wzr, hs
-      adds	x10, x25, x10
-      cinc	x15, x24, hs
-      cmp	x9, x10
-      sbcs	xzr, x8, x15
-      b.hs	Ldivq84_23
+      sbcs	x14, x10, x13
+      sbcs	x11, x9, x25
+      sbcs	x12, x8, x24
       mov	x10, #0
-      cmp	x11, x12
-      cinc	x12, x14, lo
-      add	x12, x12, x13
-      stp	x11, x12, [sp, #72]
-      str	x10, [x19, #32]
-      ldr	x10, [sp, #80]
-      cmp	x8, x24
-      b.hs	Ldivq84_28
-      b	Ldivq84_30
-      Ldivq84_23:
-      subs	x9, x9, x10
-      sbc	x8, x8, x15
+      b.lo	Ldivq84_27
+      stp	x15, x14, [sp, #72]
+      mov	x9, x11
+      mov	x8, x12
       mov	w10, #1
-      str	x10, [x19, #32]
-      ldr	x10, [sp, #80]
-      cmp	x8, x24
-      b.hs	Ldivq84_28
-      b	Ldivq84_30
+      b	Ldivq84_27
       Ldivq84_24:
       add	x9, sp, #40
       stp	x8, x11, [sp, #96]

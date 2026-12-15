@@ -20,6 +20,7 @@
 #   9. `ll_pass_if_conversion`: Replace short integer branches with selects.
 
 use ./ll_parser
+use ./ll_limbs
 use ./lto_strings
 use ./opt_config
 
@@ -5192,6 +5193,8 @@ LL_IPA_SC = i64[4]
   minfo = inl_ctx != nil ? inl_ctx.mod_info : nil
   if cfg.pass_enabled?("sroa")
     ll_run_pass_timed(fn_ir, cfg, "sroa", ->() ll_pass_sroa(fn_ir))
+  if cfg.opt_level >= 3 && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && fn_ir.val_tys.include?(LLTY_I128)
+    LLLimbSplit.new(fn_ir).run()
   if cfg.pass_enabled?("gvn")
     ll_run_pass_timed(fn_ir, cfg, "gvn-pre", ->() ll_pass_gvn(fn_ir))
   if cfg.pass_enabled?("const-fold") || cfg.fast_math

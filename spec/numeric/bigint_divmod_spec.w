@@ -92,6 +92,20 @@ check("mod84_saturated_handoff_roundtrip",
       (mod84_dividend % mod84_divisor),
       mod84_dividend)
 
+# Both top words are all ones. Vary just the low word of the high
+# half of the dividend across the divisor. Only the first case borrows.
+radix = base ** 4
+den = radix - 17
+below = (den - 1) * radix + 18
+equal = den * radix + 18
+above = (den + 1) * radix + 18
+check("prefix_below_div", below / den, radix - 1)
+check("prefix_below_mod", below % den, 1)
+check("prefix_equal_div", equal / den, radix)
+check("prefix_equal_mod", equal % den, 18)
+check("prefix_above_div", above / den, radix + 1)
+check("prefix_above_mod", above % den, 35)
+
 # Explicit operator sends
 check("explicit_div", a./(b), q_want)
 check("explicit_mod", a.%(b), r_want)

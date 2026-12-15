@@ -2058,7 +2058,9 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       bw = low > 0 ? ((ccall_nobox("w_rt_bn_sub_n", (un + (j + skip) * 8) ## i64, (un + (j + skip) * 8) ## i64, (vn + skip * 8) ## i64, low ## i64) ## i64) + 0) : 0
       rhs0 = d0 + bw
       rhs1 = d1 + __rt_ult64(rhs0, d0)
-      lt = __rt_ult64(r0, rhs1) != 0 || (r0 == rhs1 && __rt_ult64(n0, rhs0) != 0)
+      # The prefix already compares >= before the lower subtraction.
+      # Its borrow can reverse that comparison only on exact equality.
+      lt = bw != 0 && r0 == d1 && n0 == d0
       if lt
         if low > 0
           ccall_nobox("w_rt_bn_add_n", (un + (j + skip) * 8) ## i64, (un + (j + skip) * 8) ## i64, (vn + skip * 8) ## i64, low ## i64)
@@ -2275,7 +2277,9 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       b1 = __rt_ult64(sub1, vn1) | __rt_ult64(old1, sub1)
       rhs0 = d0 + b1
       rhs1 = d1 + __rt_ult64(rhs0, d0)
-      ge = __rt_ult64(rhs1, r0) != 0 || (r0 == rhs1 && __rt_ult64(n0, rhs0) == 0)
+      # Compare before adding the borrow. An all-ones prefix plus one
+      # wraps to zero and would otherwise produce a spurious top digit.
+      ge = b1 == 0 || r0 != d1 || n0 != d0
       if ge
         bw_l = __rt_ult64(n0, rhs0)
         raw_store_u64(un, 32, old0 - vn0)

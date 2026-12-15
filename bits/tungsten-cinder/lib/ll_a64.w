@@ -12,6 +12,7 @@ use ./ll_parser
 use ./opt_config
 use ./ll_opt
 use ./ll_a64_loops
+use ./ll_a64_dot
 use ./ll_a64_count
 use ./ll_a64_gcd
 use ./ll_a64_add
@@ -1164,6 +1165,127 @@ use ./par
       i += 1
     -1
 
+  # (lo = x + y, lo < x) and (lo = x - y, x < y) expose the
+  # carry and borrow in NZCV. Fold a following high-word adjustment
+  # only when the comparison and its extension have no other users.
+  -> limb_flags(ins, insts, ii)
+    return 0 if ii >= insts.size() || @fn_ir.val_uses == nil
+    cmp = insts[ii]
+    return 0 if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.pred != :ult
+    return 0 if ins.k0 != LLOP_VAL || ins.k1 != LLOP_VAL || cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_VAL
+    plus = ins.op == :add
+    if plus
+      return 0 if cmp.v0 != ins.dst || (cmp.v1 != ins.v0 && cmp.v1 != ins.v1)
+    else
+      return 0 if cmp.v0 != ins.v0 || cmp.v1 != ins.v1
+    x = reg_op64(R_X9, ins.k0, ins.v0)
+    y = reg_op64(R_X10, ins.k1, ins.v1)
+    rd = dst_reg64(ins.dst)
+    if plus
+      @a.adds_r(rd, x, y)
+    else
+      @a.subs_r(rd, x, y)
+    commit_dst64(ins.dst, rd)
+    cc = plus ? CC_HS : CC_LO
+    if @fn_ir.val_uses[cmp.dst] == 1 && ii + 2 < insts.size()
+      adj = insts[ii + 1]
+      sel = insts[ii + 2]
+      if adj.k1 == LLOP_IMM && correction?(cmp, adj, sel, ins.dst)
+        emit_correction(adj, sel, cc)
+        return 3
+    if @fn_ir.val_uses[cmp.dst] == 1 && ii + 1 < insts.size()
+      ext = insts[ii + 1]
+      if ext.op == :zext && ext.ty == LLTY_I64 && ext.ty2 == LLTY_I1 && ext.k0 == LLOP_VAL && ext.v0 == cmp.dst
+        if ii + 2 < insts.size() && @fn_ir.val_uses[ext.dst] == 1
+          top = insts[ii + 2]
+          if top.op == ins.op && top.ty == LLTY_I64 && top.k1 == LLOP_VAL && top.v1 == ext.dst && (top.k0 == LLOP_VAL || top.k0 == LLOP_IMM)
+            upper = reg_op64(R_X9, top.k0, top.v0)
+            dest = dst_reg64(top.dst)
+            if plus
+              @a.adc_x(dest, upper, R_XZR)
+            else
+              @a.sbc_x(dest, upper, R_XZR)
+            commit_dst64(top.dst, dest)
+            return 3
+        if plus && ii + 4 < insts.size() && @fn_ir.val_uses[ext.dst] == 1 && carry_sum?(ext.dst, insts[ii + 2], insts[ii + 3], insts[ii + 4])
+          return 5
+        dst = dst_reg64(ext.dst)
+        @a.cset(dst, cc)
+        commit_dst64(ext.dst, dst)
+        return 2
+    dst = dst_reg64(cmp.dst)
+    @a.cset(dst, cc)
+    commit_dst64(cmp.dst, dst)
+    1
+
+  # Preinverse division adds the carry after computing (hi + n) + 1.
+  # Form n + 1 on an independent path and keep NZCV until the ADC.
+  -> carry_sum?(carry, sum, inc, top)
+    return false if sum.op != :add || inc.op != :add || top.op != :add
+    return false if sum.ty != LLTY_I64 || inc.ty != LLTY_I64 || top.ty != LLTY_I64
+    return false if sum.k0 != LLOP_VAL || sum.k1 != LLOP_VAL || sum.v0 == carry || sum.v1 == carry
+    return false if @fn_ir.val_uses[sum.dst] != 1 || @fn_ir.val_uses[inc.dst] != 1
+    return false if inc.k0 != LLOP_VAL || inc.v0 != sum.dst || inc.k1 != LLOP_IMM || inc.v1 != 1
+    return false if top.k0 != LLOP_VAL || top.v0 != inc.dst || top.k1 != LLOP_VAL || top.v1 != carry
+    x = reg_op64(R_X9, sum.k0, sum.v0)
+    y = reg_op64(R_X10, sum.k1, sum.v1)
+    @a.add_i(R_X10, y, 1)
+    rd = dst_reg64(top.dst)
+    @a.adc_x(rd, x, R_X10)
+    commit_dst64(top.dst, rd)
+    true
+
+  # A one-word conditional correction following a carry, a borrow,
+  # or an unsigned threshold test. No flag-setting instructions may
+  # intervene between the producer and CSEL.
+  -> correction?(cmp, adj, sel, base)
+    return false if (adj.op != :add && adj.op != :sub) || adj.ty != LLTY_I64 || adj.k0 != LLOP_VAL || adj.v0 != base
+    return false if @fn_ir.val_uses[adj.dst] != 1
+    return false if sel.op != :select || sel.ty != LLTY_I64 || sel.k0 != LLOP_VAL || sel.v0 != cmp.dst
+    sel.k1 == LLOP_VAL && sel.v1 == adj.dst && sel.k2 == LLOP_VAL && sel.v2 == base
+
+  -> emit_correction(adj, sel, cc)
+    x = reg_op64(R_X9, adj.k0, adj.v0)
+    @a.mov_imm64(R_X10, adj.v1)
+    if adj.op == :add
+      @a.add_r(R_X10, x, R_X10)
+    else
+      @a.sub_r(R_X10, x, R_X10)
+    rd = dst_reg64(sel.dst)
+    @a.csel_x(rd, R_X10, x, cc)
+    commit_dst64(sel.dst, rd)
+
+  -> reduce_modulus?(cmp, adj, sel)
+    return false if cmp.pred != :uge || cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_IMM && cmp.k1 != LLOP_VAL) || @fn_ir.val_uses[cmp.dst] != 1
+    return false if adj.op != :sub || adj.k1 != cmp.k1 || adj.v1 != cmp.v1 || !correction?(cmp, adj, sel, cmp.v0)
+    x = reg_op64(R_X9, cmp.k0, cmp.v0)
+    y = reg_op64(R_X10, cmp.k1, cmp.v1)
+    @a.subs_r(R_X10, x, y)
+    rd = dst_reg64(sel.dst)
+    @a.csel_x(rd, R_X10, x, CC_HS)
+    commit_dst64(sel.dst, rd)
+    true
+
+  # Compare the low words first, then consume their borrow when
+  # comparing the high words. The final C flag compares all 128 bits.
+  -> pair_compare?(eq, low, high, sel)
+    return false if eq.pred != :eq || low.op != :icmp || high.op != :icmp || sel.op != :select || sel.ty != LLTY_I1
+    return false if low.ty != LLTY_I64 || high.ty != LLTY_I64 || low.pred != high.pred || (low.pred != :ult && low.pred != :uge)
+    return false if high.k0 != LLOP_VAL || high.k1 != LLOP_VAL || eq.k0 != LLOP_VAL || eq.k1 != LLOP_VAL || high.v0 != eq.v0 || high.v1 != eq.v1
+    return false if low.k0 != LLOP_VAL || low.k1 != LLOP_VAL || sel.k0 != LLOP_VAL || sel.k1 != LLOP_VAL || sel.k2 != LLOP_VAL
+    return false if sel.v0 != eq.dst || sel.v1 != low.dst || sel.v2 != high.dst
+    return false if @fn_ir.val_uses[eq.dst] != 1 || @fn_ir.val_uses[low.dst] != 1 || @fn_ir.val_uses[high.dst] != 1
+    x = reg_op64(R_X9, low.k0, low.v0)
+    y = reg_op64(R_X10, low.k1, low.v1)
+    @a.cmp_r(x, y)
+    u = reg_op64(R_X9, high.k0, high.v0)
+    v = reg_op64(R_X10, high.k1, high.v1)
+    @a.sbcs_x(R_XZR, u, v)
+    rd = dst_reg64(sel.dst)
+    @a.cset(rd, lla64_icmp_cc(low.pred))
+    commit_dst64(sel.dst, rd)
+    true
+
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
   -> sub_flag_target(insts, ii, sub)
@@ -2244,6 +2366,12 @@ use ./par
           pending = pair
           next
 
+      if @do_peephole && (op == :add || op == :sub) && ins.ty == LLTY_I64 && ii < n && insts[ii].op == :icmp
+        consumed = limb_flags(ins, insts, ii)
+        if consumed > 0
+          ii += consumed
+          next
+
       if op == :copy
         if ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64
           load_op128(R_X9, R_X10, ins.k0, ins.v0)
@@ -2789,6 +2917,13 @@ use ./par
           store_val_f64(ins.dst, R_D0)
       elsif op == :icmp
         ty = ins.ty
+        if @do_peephole && ty == LLTY_I64 && @fn_ir.val_uses != nil && ii + 1 < n
+          if ins.pred == :uge && reduce_modulus?(ins, insts[ii], insts[ii + 1])
+            ii += 2
+            next
+          if ins.pred == :eq && ii + 2 < n && insts[ii].op == :icmp && pair_compare?(ins, insts[ii], insts[ii + 1], insts[ii + 2])
+            ii += 3
+            next
         if flag_idx == ii - 1
           cc = lla64_icmp_cc(ins.pred)
           consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
@@ -3838,6 +3973,9 @@ use ./par
 
   -> compile
     return @a if try_emit_tail_wrapper?()
+    if @do_simd && @opt_cfg.opt_level >= 3 && @fn_ir.n_params == 10 && @fn_ir.blocks.size() == 9
+      row = LLA64DotRow.new(@fn_ir, @a)
+      row.emit() if row.match?()
     compute_layout()
     bi = 0
     while bi < @fn_ir.blocks.size()

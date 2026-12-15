@@ -1,0 +1,37 @@
+-- Six uses of the same decision, with both polarities.
++ rotated (p : Prop) (a b c d e f : ℤ) :
+    (if p then a else b) + (if ¬ p then c else b) +
+    (if p then c else d) + (if ¬ p then e else d) +
+    (if p then e else f) + (if ¬ p then a else f) = a+b+c+d+e+f
+  omega
+
+-- Strict guards from a conjunction also determine the weak inequalities.
++ negative_sum (a b c d e f : ℤ) (h : a<0 ∧ b<0 ∧ c<0 ∧ d<0 ∧ e<0 ∧ f<0) :
+    abs a + abs b + abs c + abs d + abs e + abs f + a+b+c+d+e+f = 0
+  omega
++ maxima (a b c d e f x : ℤ) (h : x<a ∧ x<b ∧ x<c ∧ x<d ∧ x<e ∧ x<f) :
+    max x a + max x b + max x c + max x d + max x e + max x f = a+b+c+d+e+f
+  omega
++ differences (a b c d e f x : ℕ) (h : x≤a ∧ x≤b ∧ x≤c ∧ x≤d ∧ x≤e ∧ x≤f) :
+    (a-x) + (b-x) + (c-x) + (d-x) + (e-x) + (f-x) + 6*x = a+b+c+d+e+f
+  omega
+
+-- The arithmetic solver sees f a and f b as atoms. Branch conversion
+-- must carry the equality through f, including in facts and hints.
++ opaque_call (p : Prop) (f : ℕ → ℤ) (a b : ℕ) :
+    f (if p then a else b) + f (if p then b else a) = f a + f b
+  omega
++ nested (p : Prop) (a b c : ℤ) :
+    (if p then (if ¬ p then c else a) else b) + (if p then b else a) = a+b
+  omega
++ from_fact (p : Prop) (f : ℤ → ℤ) (a b : ℤ) (h : f (if p then a else b) ≤ 3) (hp : p) :
+    f a ≤ 3
+  omega
++ from_hint (p q : Prop) (f : ℤ → ℤ) (a b : ℤ) (h : q → f (if p then a else b) ≤ 3) (hq : q) (hp : p) :
+    f a ≤ 3
+  omega [h hq]
++ lifted (f : ℕ → ℤ) (a b : ℕ) (h : b ≤ a) : f (a-b+b) = f a := by omega
++ in_branch (p : Prop) (f : ℤ → ℤ) (a b : ℤ) (h : (if p then a else b) = a) :
+    f (if p then a else b) = f a
+  omega
++ constrained (p : Prop) (h : ¬ p) : (if p then 0 else 1) = 1 := by omega

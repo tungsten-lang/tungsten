@@ -130,7 +130,7 @@ SATORI_GOAL_ELAB = {}
     @split_ne = []
     @nl_mode = false
     @omega_mode = false
-    @split_sub = []
+    @omega_splits = []
 
   -> application_conversions
     if @conversions == nil
@@ -5604,6 +5604,8 @@ SATORI_GOAL_ELAB = {}
   -> linarith_leaf(goal, extra, with_casts)
     if goal.concl.op == OP_TRUE
       return @k.truth
+    if @omega_mode && (goal.concl.search_ops & TERM_OMEGA_SPLIT) != 0 && omega_counterexample?(goal, extra)
+      fail("linarith failed")
     if @nl_mode
       direct = square_certificate(goal, extra)
       if direct != nil
@@ -5899,7 +5901,7 @@ SATORI_GOAL_ELAB = {}
 
   -> arith_prove_order(goal, extra)
     c = goal.concl
-    if @omega_mode && @split_sub.size < 5
+    if @omega_mode && @omega_splits.size < 5
       has_facts = goal.hyps.any?(-> (h) (h[1].search_ops & TERM_OMEGA_SPLIT) != 0) || extra.any?(-> (th) (th.concl.search_ops & TERM_OMEGA_SPLIT) != 0)
       if (c.search_ops & TERM_OMEGA_SPLIT) == 0 && !has_facts
         return arith_prove_with_divmod(goal, extra)
@@ -5907,89 +5909,62 @@ SATORI_GOAL_ELAB = {}
       terms = omega_candidates(goal, extra, seen, has_facts)
       if terms.empty?()
         return arith_prove_with_divmod(goal, extra)
-      if @split_sub.empty?()
+      if @omega_splits.empty?()
         begin
           proof = omega_bound_proof(goal, extra, terms, seen)
           if proof != nil
             return proof
         rescue _miss
           0
-      t = terms[0]
-      if binop_opcode(t) == OP_SUB
-        d = dest_binop(t, "-")
-        tot = @session.lemma_at("le_total", ty_nat)
-        sac = @session.lemma_at("sub_add_cancel", ty_nat)
-        sez = @session.lemma_at("sub_eq_zero", ty_nat)
-        if tot != nil && sac != nil && sez != nil
-          disj = @k.spec(d[0], @k.spec(d[1], tot))
-          pq = dest_binop(disj.concl, "∨")
-          f1 = @k.mp(@k.spec(d[1], @k.spec(d[0], sac)), @k.assume(pq[0]))
-          f2 = @k.mp(@k.spec(d[1], @k.spec(d[0], sez)), @k.assume(pq[1]))
-          return omega_cases(goal, extra, t, disj, f1, f2)
-      elsif t.a.op == OP_ABS
-        x = t.b
-        aon = @session.lemma_at("abs_of_nonneg", ty_int)
-        aog = @session.lemma_at("abs_of_neg", ty_int)
-        nle = @session.lemma_at("not_le", ty_int)
-        if aon != nil && aog != nil && nle != nil
-          le_tm = mk_apps(@k.mk_const("≤", ty_funs([ty_int, ty_int], ty_bool)), [mk_lit(0, ty_int), x])
-          nle_tm = @k.neg_tm(le_tm)
-          f1 = @k.mp(@k.spec(x, aon), @k.assume(le_tm))
-          hlt = @k.mp(@k.spec(x, @k.spec(mk_lit(0, ty_int), nle)), @k.assume(nle_tm))
-          f2 = @k.mp(@k.spec(x, aog), hlt)
-          return omega_cases(goal, extra, t, @k.excluded_middle(le_tm), f1, f2)
-      else
-        if t.a.a.tag == :const
-          it = omega_minmax_split(t, t.a.a)
-          if it == nil
-            return arith_prove_with_divmod(goal, extra)
-        else
-          it = [t, t.a.a.b, t.a.b, t.b, nil]
-        ip = @session.theorem("if_pos")
-        ineg = @session.theorem("if_neg")
-        if ip != nil && ineg != nil
-          cond_tm = it[1]
-          ncond_tm = @k.neg_tm(cond_tm)
-          ty_i = type_of(it[0])
-          ip_i = @k.inst_type(ip, {tm_tyvars(ip.concl)[0] => ty_i})
-          in_i = @k.inst_type(ineg, {tm_tyvars(ineg.concl)[0] => ty_i})
-          f1 = @k.mp(@k.spec(it[3], @k.spec(it[2], @k.spec(cond_tm, ip_i))), @k.assume(cond_tm))
-          f2 = @k.mp(@k.spec(it[3], @k.spec(it[2], @k.spec(cond_tm, in_i))), @k.assume(ncond_tm))
-          if it[4] != nil
-            f1 = @k.trans(it[4], f1)
-            f2 = @k.trans(it[4], f2)
-          return omega_cases(goal, extra, t, @k.excluded_middle(cond_tm), f1, f2)
+      cases = OmegaGuards.new(@session, goal.hyps, extra)
+      cases.collect(terms)
+      if !cases.left.empty?()
+        @omega_splits.push(cases.assigned)
+        begin
+          return omega_case_proof(goal, extra, cases)
+        ensure
+          @omega_splits.pop
     arith_prove_with_divmod(goal, extra)
 
-  # All three kinds of split supply a disjunction and two conditional
-  # equalities. Keep the stack balanced even when a recursive proof fails.
-  -> omega_cases(goal, extra, term, disj, yes, no)
-    @split_sub.push(term)
-    begin
-      omega_case_proof(goal, extra, disj, yes, no)
-    ensure
-      @split_sub.pop
-
-  -> omega_case_proof(goal, extra, disj, yes, no)
+  -> omega_case_proof(goal, extra, cases)
+    disj = cases.disjunction
+    if disj == nil
+      return omega_reduce(goal, extra, cases.left)
     p = disj.concl.a.b
     q = disj.concl.b
-    # A hypothesis (including a previous split) or a hint can already
-    # entail the selected branch. Discharge hints with their actual proof.
-    goal.hyps.each -> (h)
-      if tm_eq(h[1], p)
-        return arith_prove(goal, extra + [yes])
-      if tm_eq(h[1], q)
-        return arith_prove(goal, extra + [no])
-    extra.each -> (th)
-      if tm_eq(th.concl, p)
-        return arith_prove(goal, extra + [@d.prove_hyp(th, yes)])
-      if tm_eq(th.concl, q)
-        return arith_prove(goal, extra + [@d.prove_hyp(th, no)])
-    left = arith_prove(goal.add_hyp("_case_l", p), extra + [yes])
+    left = omega_reduce(goal.add_hyp("_case_l", p), extra, cases.left)
     if !hyps_has?(left.hyps, p)
       return left
-    right = arith_prove(goal.add_hyp("_case_r", q), extra + [no])
+    right = omega_reduce(goal.add_hyp("_case_r", q), extra, cases.right)
     @k.disj_cases(disj, left, right)
+
+  -> omega_reduce(goal, extra, equations)
+    red = OmegaReduction.new(@k, equations)
+    eq = red.convert(goal.concl)
+    hyps = []
+    facts = []
+    goal.hyps.each -> (h)
+      conv = red.convert(h[1])
+      if conv == nil
+        hyps.push(h)
+      else
+        facts.push(@k.eq_mp(conv, @k.assume(h[1])))
+    extra.each -> (th) facts.push(red.reduce_fact(th))
+    red.facts.each -> (th) facts.push(red.reduce_fact(th))
+    target = eq == nil ? goal.concl : eq.concl.b
+    begin
+      proof = arith_prove(Goal.new(goal.fixes, hyps, target), facts)
+    rescue failure
+      # A branch can equate arguments of an opaque function, e.g.
+      # b ≤ a gives (a-b)+b = a. Lift that equality through the call.
+      if binop_opcode(target) != OP_LE || target.a.b.tag != :app || target.b.tag != :app || !tm_eq(spine_head(target.a.b), spine_head(target.b))
+        raise failure
+      hyps.each -> (h) facts.push(@k.assume(h[1]))
+      bridge = auto_equal(target.a.b, target.b, facts, 8)
+      if bridge == nil
+        raise failure
+      proof = arith_prove_core(Goal.new([], [], target), [bridge])
+    eq == nil ? proof : @k.eq_mp(@k.sym(eq), proof)
 
   # Keep the split order stable when several facts mention the goal.
   -> prioritized_omega_facts(goal, extra)
@@ -6095,35 +6070,14 @@ SATORI_GOAL_ELAB = {}
       return arith_prove_core(goal, extra + bounds)
     nil
 
-  # At most five active splits. Compare the terms themselves so a repeated
-  # subexpression needs neither serialization nor a unique interned address.
+  # Each active decision covers a set of structurally distinct terms.
   -> already_split?(t)
     i = 0
-    while i < @split_sub.size
-      if tm_eq(@split_sub[i], t)
+    while i < @omega_splits.size
+      if tm_set_has?(@omega_splits[i], t)
         return true
       i += 1
     false
-
-  -> omega_minmax_split(t, h)
-    conv = nil
-    u0 = Simp.new(@d, [make_rule(@d, @k.defs[h.name], h.name)]).rewrite_top(h, 0)
-    if u0 != nil
-      u1 = @d.ap_thm(u0, t.a.b)
-      r1 = u1.concl.b
-      if r1.tag == :app && r1.a.tag == :lam
-        u1 = @k.trans(u1, @k.beta(r1))
-      u2 = @d.ap_thm(u1, t.b)
-      r2 = u2.concl.b
-      if r2.tag == :app && r2.a.tag == :lam
-        conv = @k.trans(u2, @k.beta(r2))
-    if conv == nil
-      conv = @d.compute_conv(t)
-    rhs = conv.concl.b
-    rsp = strip_app(rhs)
-    if rsp[0].tag == :const && rsp[0].op == OP_ITE && rsp[1].size == 3
-      return [t, rsp[1][0], rsp[1][1], rsp[1][2], conv]
-    nil
 
   # Check an explicit guard before invoking linear arithmetic. Use the
   # core solver directly so proving the guard cannot collect the same
@@ -7844,7 +7798,7 @@ SATORI_GOAL_ELAB = {}
   # A concrete assignment can rule out a comparison before auto starts
   # applying lemmas backwards. Only evaluate small, first-order arithmetic
   # expressions. Never unfold definitions or evaluate arbitrary powers.
-  -> small_model_term?(t, fuel)
+  -> small_model_term?(t, fuel, guarded = false)
     fuel[0] -= 1
     if fuel[0] < 0
       return false
@@ -7854,29 +7808,62 @@ SATORI_GOAL_ELAB = {}
         fuel[1] = n
       return numeric_type?(t.ty)
     if t.tag == :var
-      return numeric_type?(t.ty)
+      return numeric_type?(t.ty) || (guarded && t.ty == TY_BOOL_SINGLETON)
     if t.tag != :app
       return false
+    if guarded && t.a.tag == :app && t.a.a.tag == :app && t.a.a.a.op == OP_ITE
+      return small_model_term?(t.a.a.b, fuel, true) && small_model_term?(t.a.b, fuel, true) && small_model_term?(t.b, fuel, true)
     # Only fully applied free functions over numeric coordinates. A model
     # must choose one function for all its occurrences, including in hints.
     if t.a.tag == :var || (t.a.tag == :app && t.a.a.tag == :var)
-      if !numeric_type?(type_of(t)) || !numeric_type?(type_of(t.b)) || !small_model_term?(t.b, fuel)
+      if !numeric_type?(type_of(t)) || !numeric_type?(type_of(t.b)) || !small_model_term?(t.b, fuel, guarded)
         return false
       fuel[2] = true
-      return t.a.tag == :var || (numeric_type?(type_of(t.a.b)) && small_model_term?(t.a.b, fuel))
+      return t.a.tag == :var || (numeric_type?(type_of(t.a.b)) && small_model_term?(t.a.b, fuel, guarded))
     case t.a.op
     when OP_NEG, OP_ABS, OP_NOT, OP_INT_OF_NAT, OP_RAT_OF_INT, OP_REAL_OF_RAT, OP_NAT_OF_INT, OP_FLOOR
-      return small_model_term?(t.b, fuel)
+      return small_model_term?(t.b, fuel, guarded)
     if t.a.tag != :app
       return false
     case t.a.a.op
     when OP_POW
       limit = fuel.size > 3 ? fuel[3] : 2
-      t.b.tag == :lit && t.b.val >= 2 && t.b.val <= limit && (t.a.b.search_ops & TERM_POWER) == 0 && small_model_term?(t.a.b, fuel)
+      t.b.tag == :lit && t.b.val >= 2 && t.b.val <= limit && (t.a.b.search_ops & TERM_POWER) == 0 && small_model_term?(t.a.b, fuel, guarded)
     when OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_LT, OP_LE, OP_EQ, OP_AND, OP_OR, OP_IMP
-      small_model_term?(t.a.b, fuel) && small_model_term?(t.b, fuel)
+      small_model_term?(t.a.b, fuel, guarded) && small_model_term?(t.b, fuel, guarded)
     else
       false
+
+  # A failed branch can otherwise expand many guarded terms. Try the
+  # origin with propositional variables true before splitting. Only
+  # evaluation of the entire sequent at one point can reject a goal.
+  -> omega_counterexample?(goal, extra)
+    if !comparison?(goal.concl) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 64
+      return false
+    budget = [256, 1, false]
+    assignment = {}
+    goal.fixes.each -> (entry)
+      v = entry[1]
+      if v.ty == TY_BOOL_SINGLETON
+        assignment[v.vkey] = @k.truth_tm
+      elsif numeric_type?(v.ty)
+        assignment[v.vkey] = model_integer(v.ty, 0)
+    begin
+      evaluator = KEval.new(@k)
+      if !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
+        return false
+      goal.hyps.each -> (h)
+        if !omega_value?(h[1], OP_TRUE, assignment, budget, evaluator)
+          return false
+      extra.all?(-> (th) omega_value?(th.concl, OP_TRUE, assignment, budget, evaluator))
+    rescue unsupported
+      false
+
+  -> omega_value?(term, expected, assignment, budget, evaluator)
+    if !small_model_term?(term, budget, true) || budget[2]
+      return false
+    ground = tm_subst(term, assignment)
+    ground.cl && tm_closed_bound?(ground) && evaluator.ev(ground, nil).op == expected
 
   # Propose an integral endpoint for x, x + d, x * k or x / k. The quotient
   # formulas suggest a value for positive k. Callers always check the

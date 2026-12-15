@@ -18,6 +18,7 @@ use simp
 use arith
 use integer_intervals
 use finite_choices
+use omega_guards
 use congruence
 use satbridge
 use transfer

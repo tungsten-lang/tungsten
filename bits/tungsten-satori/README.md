@@ -724,8 +724,18 @@ and `calc` retain their existing proof blocks.
   tries a linear proof using bounds from the [prelude](prelude/omega_bounds.sat).
   For example, `a ≤ a - b + b` lets it prove
   `a-b-c-d-e-f-g = 0 → a ≤ b+c+d+e+f+g` over ℕ with `intros; omega`.
-  It also reuses known branch conditions and unfolds divisibility to a
-  remainder equation. For finite alternatives such as
+  A single split on `p` reduces terms guarded by either `p` or `¬ p`,
+  including function arguments. For example, `omega` proves
+  `f (if p then a else b) + f (if p then b else a) = f a + f b`
+  for any `f : ℕ → ℤ`. It also uses strict inequalities and conditions
+  supplied in conjunctions or hints. Each round inspects up to 64 terms
+  and handles up to 32 together, with at most five rounds on a path.
+  Before splitting, a bounded check tries zero for numeric variables and
+  true for propositions. It rejects a goal only if the evaluator verifies
+  every hypothesis and hint and refutes the conclusion at that point.
+  See the [guard examples](spec/omega_guards.sat).
+
+  Divisibility unfolds to a remainder equation. For finite alternatives such as
   `(x = 1 ∧ y = 2) ∨ (x = 2 ∧ y = 1)`, it keeps each pair together and
   propagates affine equalities before trying another split. A bounded search
   builds kernel proofs by cases and falls back to ordinary arithmetic.

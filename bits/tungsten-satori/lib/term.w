@@ -368,17 +368,21 @@ TERM_POWER = 32
 TERM_BETA_REDEX = 64
 TERM_ETA_CANDIDATE = 128
 TERM_FINITE_SUM = 256
+TERM_NAT_SUB = 512
+TERM_PIECEWISE = 1024
+TERM_OMEGA_SPLIT = TERM_NAT_SUB | TERM_PIECEWISE | TERM_MINMAX
 
 # Packed bitfield layout in KTm#@bits (fits KTm into 8 ivar slots total):
 #   bit  0     : cl (closed w.r.t. free vars)
 #   bit  1     : tv (mentions type variables)
 #   bits 2..6  : op (5-bit built-in constant opcode 0..31)
-#   bits 7..15 : search_ops (9-bit presence flags)
-#   bits 16+   : mx (max loose de Bruijn index + 1)
+#   bits 7..17 : search_ops (11-bit presence flags)
+#   bits 18+   : mx (max loose de Bruijn index + 1)
 TM_BIT_CL = 1
 TM_BIT_TV = 2
 TM_SOPS_SHIFT = 7
-TM_SOPS_MASK = 65408          # 511 << 7
+TM_MX_SHIFT = 18
+TM_SOPS_MASK = (1 << TM_MX_SHIFT) - (1 << TM_SOPS_SHIFT)
 TM_BIT_SQ_PROD = 512          # TERM_SQUARE_PRODUCT << 7
 TM_BIT_LAMBDA = 1024          # TERM_LAMBDA << 7
 TM_BIT_WIDEN = 2048           # TERM_WIDEN << 7
@@ -407,10 +411,10 @@ TM_BIT_ETA = 16384            # TERM_ETA_CANDIDATE << 7
     (@bits >> 2) & 31
 
   -> search_ops
-    (@bits >> 7) & 511
+    (@bits & TM_SOPS_MASK) >> TM_SOPS_SHIFT
 
   -> mx
-    @bits >> 16
+    @bits >> TM_MX_SHIFT
 
   -> idx
     @val
@@ -464,6 +468,10 @@ CONST_TM_CACHE = {}
   sops = 0
   if n == "min" || n == "max"
     sops = TERM_MINMAX
+  elsif op == OP_SUB && ty.fun? && ty.dom == TY_NAT_SINGLETON
+    sops = TERM_NAT_SUB
+  elsif op == OP_ITE || (op == OP_ABS && ty.fun? && ty.dom == TY_INT_SINGLETON)
+    sops = TERM_PIECEWISE
   elsif n == "sum_below" || n == "sum_list"
     sops = TERM_FINITE_SUM
   elsif op == OP_DIV || op == OP_MOD
@@ -487,13 +495,13 @@ BND_CACHE = {}
     c = BND_CACHE[k]
     if c != nil
       return c
-    bits = TM_BIT_CL | (ty.has_var ? TM_BIT_TV : 0) | ((i + 1) << 16)
+    bits = TM_BIT_CL | (ty.has_var ? TM_BIT_TV : 0) | ((i + 1) << TM_MX_SHIFT)
     h = (i * 47 + ty.h * 59 + 5) % HASH_MOD
     c = KTm.new(:bnd, bits, h, ty, nil, nil, nil, i)
     if BND_CACHE.size < 16384
       BND_CACHE[k] = c
     return c
-  bits = TM_BIT_CL | (ty.has_var ? TM_BIT_TV : 0) | ((i + 1) << 16)
+  bits = TM_BIT_CL | (ty.has_var ? TM_BIT_TV : 0) | ((i + 1) << TM_MX_SHIFT)
   h = (i * 47 + ty.h * 59 + 5) % HASH_MOD
   KTm.new(:bnd, bits, h, ty, nil, nil, nil, i)
 
@@ -576,10 +584,10 @@ APP_TM_MASK = 65535
     fty = f.ty
     if fty != nil && fty.fun?
       ty = fty.cod
-  fmx = fb >> 16
-  xmx = xb >> 16
+  fmx = fb >> TM_MX_SHIFT
+  xmx = xb >> TM_MX_SHIFT
   mx = fmx > xmx ? fmx : xmx
-  bits = cl_tv_sops | (mx << 16)
+  bits = cl_tv_sops | (mx << TM_MX_SHIFT)
   t = KTm.new(:app, bits, h, ty, f, x, nil, nil)
   APP_TM_SLOTS[slot] = t
   t
@@ -604,9 +612,9 @@ LAM_TM_MASK = 8191
     b_arg = body.b
     if b_arg.tag == :bnd && b_arg.val == 0
       cl_tv_sops = cl_tv_sops | TM_BIT_ETA
-  bmx = bb >> 16
+  bmx = bb >> TM_MX_SHIFT
   mx = bmx > 1 ? bmx - 1 : 0
-  bits = cl_tv_sops | (mx << 16)
+  bits = cl_tv_sops | (mx << TM_MX_SHIFT)
   t = KTm.new(:lam, bits, h, ty, nil, body, hint, nil)
   LAM_TM_SLOTS[slot] = t
   t
@@ -732,7 +740,7 @@ LAM_TM_MASK = 8191
 INSTANCE_SLOTS = Array.new(4096)
 
 -> tm_instantiate(t, u, depth)
-  if depth != 0 || (t.bits >> 16) == 0 || t.tag == :bnd
+  if depth != 0 || (t.bits >> TM_MX_SHIFT) == 0 || t.tag == :bnd
     return tm_instantiate_at(t, u, depth)
   slot = (t.h * 37 + u.h) & 4095
   entry = INSTANCE_SLOTS[slot]
@@ -744,7 +752,7 @@ INSTANCE_SLOTS = Array.new(4096)
 
 # Replace bound index `depth` by the (locally closed) term u.
 -> tm_instantiate_at(t, u, depth)
-  if (t.bits >> 16) <= depth
+  if (t.bits >> TM_MX_SHIFT) <= depth
     return t
   tag = t.tag
   if tag == :app

@@ -1,7 +1,5 @@
 -- Port of Lean v4.34.1 tests/elab/grind_cutsat_nat_eq.lean (Apache-2.0). Suffixes are source lines.
 
-+ sub_chain (a b c : ℕ) : a - b - c = a - (b + c) := by omega
-
 + grind_cutsat_nat_eq_2 (a b c : ℕ) : a = 0 → b = 0 → c ≥ a + b := by intros; omega
 + grind_cutsat_nat_eq_5 (a b c : ℕ) : a + b = 0 → a ≤ b + c + a → a ≤ c := by intros; omega
 + grind_cutsat_nat_eq_8 (a b : ℕ) (hyp2 : 2*a + 3*b = 0) (hyp3 : 2 ∣ 3*b + 1) : False := by omega
@@ -39,10 +37,10 @@
   contradiction
 + grind_cutsat_nat_eq_100 (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 : ℕ) :
     x1 - x2 - x3 - x4 - x5 - x6 - x7 - x8 - x9 - x10 = 0 → x1 ≤ x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
-  intro h; simp only [sub_chain] at h; omega
+  intro h; omega
 + grind_cutsat_nat_eq_105 (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 : ℕ) :
     x1 - x2 - x3 - x4 - x5 - x6 - x7 - x8 - x9 - x10 = 0 → x1 ≤ x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
-  intro h; simp only [sub_chain] at h; omega
+  intro h; omega
 + grind_cutsat_nat_eq_110 (x y : ℤ) : x ^ 1 - y = 0 → y = x := by intros; omega
 + grind_cutsat_nat_eq_113 (x y : ℕ) : x ^ 1 - y = 0 → y ≤ x → y = x := by intros; omega
 + grind_cutsat_nat_eq_116 (x y : ℤ) : x ^ 0 - y = 0 → y = 1 := by intros; omega

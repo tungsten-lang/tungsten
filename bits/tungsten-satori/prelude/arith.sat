@@ -15,6 +15,7 @@
 -- signs · more powers, min/max, field division · products over a range · sum shifting and the binomial
 -- theorem · Int.toNat and Euclid's lemma · lists.
 -- Exponential, logarithm, square root and the Archimedean property of ℝ are in realx (import realx).
+import omega_bounds
 import quadratic
 import power
 import divmod
@@ -218,10 +219,6 @@ import finite_sum
   obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.int x <;> linarith
 + abs_of_pos.int (x : ℤ) (h : 0 < x) : |x| = x
   obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.int x <;> linarith
-+ le_abs_self.int (x : ℤ) : x ≤ |x|
-  obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.int x <;> linarith
-+ neg_le_abs.int (x : ℤ) : 0 - x ≤ |x|
-  obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.int x <;> linarith
 + neg_abs_le.int (x : ℤ) : 0 - |x| ≤ x
   obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.int x <;> linarith
 + abs_le.int (x c : ℤ) : |x| ≤ c ↔ 0 - c ≤ x ∧ x ≤ c
@@ -398,19 +395,7 @@ import finite_sum
 + min_add_max.rat (a b : ℚ) : min a b + max a b = a + b
   obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.rat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.rat a b <;> linarith
 
--- ℤ
-+ min_cases.int (a b : ℤ) : (min a b = a ∧ a ≤ b) ∨ (min a b = b ∧ b < a)
-  by_cases h : a ≤ b
-  · left; exact ⟨by simp [min, h], h⟩
-  · right; exact ⟨by simp [min, h], by linarith⟩
-+ max_cases.int (a b : ℤ) : (max a b = b ∧ a ≤ b) ∨ (max a b = a ∧ b < a)
-  by_cases h : a ≤ b
-  · left; exact ⟨by simp [max, h], h⟩
-  · right; exact ⟨by simp [max, h], by linarith⟩
-+ min_le_left.int (a b : ℤ) : min a b ≤ a
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> linarith
-+ min_le_right.int (a b : ℤ) : min a b ≤ b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> linarith
+-- ℤ (case splits, endpoint bounds and min_add_max are in omega_bounds)
 + le_min.int (a b c : ℤ) (h : c ≤ a) (k : c ≤ b) : c ≤ min a b
   obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.int a b <;> linarith
 + lt_min.int (a b c : ℤ) (h : c < a) (k : c < b) : c < min a b
@@ -427,10 +412,6 @@ import finite_sum
   obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := min_cases.int b a <;> linarith
 + min_self.int (a : ℤ) : min a a = a
   exact min_eq_left.int a a (le_refl.int a)
-+ le_max_left.int (a b : ℤ) : a ≤ max a b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.int a b <;> linarith
-+ le_max_right.int (a b : ℤ) : b ≤ max a b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.int a b <;> linarith
 + max_le.int (a b c : ℤ) (h : a ≤ c) (k : b ≤ c) : max a b ≤ c
   obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.int a b <;> linarith
 + max_lt.int (a b c : ℤ) (h : a < c) (k : b < c) : max a b < c
@@ -449,22 +430,8 @@ import finite_sum
   exact max_eq_left.int a a (le_refl.int a)
 + min_le_max.int (a b : ℤ) : min a b ≤ max a b
   linarith [min_le_left.int a b, le_max_left.int a b]
-+ min_add_max.int (a b : ℤ) : min a b + max a b = a + b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.int a b <;> linarith
 
--- ℕ
-+ min_cases.nat (a b : ℕ) : (min a b = a ∧ a ≤ b) ∨ (min a b = b ∧ b < a)
-  by_cases h : a ≤ b
-  · left; exact ⟨by simp [min, h], h⟩
-  · right; exact ⟨by simp [min, h], by linarith⟩
-+ max_cases.nat (a b : ℕ) : (max a b = b ∧ a ≤ b) ∨ (max a b = a ∧ b < a)
-  by_cases h : a ≤ b
-  · left; exact ⟨by simp [max, h], h⟩
-  · right; exact ⟨by simp [max, h], by linarith⟩
-+ min_le_left.nat (a b : ℕ) : min a b ≤ a
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> linarith
-+ min_le_right.nat (a b : ℕ) : min a b ≤ b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> linarith
+-- ℕ (case splits, endpoint bounds and min_add_max are in omega_bounds)
 + le_min.nat (a b c : ℕ) (h : c ≤ a) (k : c ≤ b) : c ≤ min a b
   obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b <;> linarith
 + lt_min.nat (a b c : ℕ) (h : c < a) (k : c < b) : c < min a b
@@ -481,10 +448,6 @@ import finite_sum
   obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := min_cases.nat b a <;> linarith
 + min_self.nat (a : ℕ) : min a a = a
   exact min_eq_left.nat a a (le_refl.nat a)
-+ le_max_left.nat (a b : ℕ) : a ≤ max a b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.nat a b <;> linarith
-+ le_max_right.nat (a b : ℕ) : b ≤ max a b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.nat a b <;> linarith
 + max_le.nat (a b c : ℕ) (h : a ≤ c) (k : b ≤ c) : max a b ≤ c
   obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
 + max_lt.nat (a b c : ℕ) (h : a < c) (k : b < c) : max a b < c
@@ -503,8 +466,6 @@ import finite_sum
   exact max_eq_left.nat a a (le_refl.nat a)
 + min_le_max.nat (a b : ℕ) : min a b ≤ max a b
   linarith [min_le_left.nat a b, le_max_left.nat a b]
-+ min_add_max.nat (a b : ℕ) : min a b + max a b = a + b
-  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.nat a b <;> linarith
 
 -- ---- products and order (ℝ ℚ ℤ ℕ) ----------------------------------------------------------------------------
 -- ℝ

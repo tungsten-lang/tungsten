@@ -73,6 +73,21 @@ open_body = k.eq_tm(index, outer)
 if !tm_eq(tm_instantiate(open_body, small, 0), k.eq_tm(small, outer)) || !tm_eq(tm_instantiate(open_body, small, 1), k.eq_tm(index, small))
   raise "substitution at the wrong binder depth"
 
+# Presence bits and loose binder depth share a word. Both must survive
+# application and abstraction, including indices beyond the small cache.
+sub = k.mk_const("-", ty_funs([ty_nat, ty_nat], ty_nat))
+abs_int = k.mk_const("abs", ty_fun(ty_int, ty_int))
+sub_int = k.mk_const("-", ty_funs([ty_int, ty_int], ty_int))
+if (abs_int.search_ops & TERM_OMEGA_SPLIT) == 0 || (sub_int.search_ops & TERM_OMEGA_SPLIT) != 0
+  raise "integer subtraction and absolute value have different split behavior"
+[0, 1, 40].each -> (i)
+  diff = mk_apps(sub, [mk_bnd(i, ty_nat), small])
+  lam = mk_lam_raw("n", ty_nat, diff)
+  if diff.mx != i + 1 || lam.mx != i || diff.search_ops != TERM_NAT_SUB || (lam.search_ops & TERM_OMEGA_SPLIT) != TERM_NAT_SUB
+    raise "piecewise marker interfered with binder depth"
+if tm_instantiate(mk_apps(sub, [index, small]), large, 0).mx != 0
+  raise "substitution left a spurious loose index"
+
 # Equal conclusions can arise from different proof dependencies.
 x = mk_var("x", ty_nat)
 all_x = k.quant("∀", x, k.eq_tm(x, small))

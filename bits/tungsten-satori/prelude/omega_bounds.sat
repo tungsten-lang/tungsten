@@ -1,0 +1,48 @@
+-- Unconditional bounds for omega. Each proof uses the ordinary case split
+-- or bounds already proved above it. No part of the solver assumes these.
+import core
+import nat
+
++ le_sub_add.nat (a b : ℕ) : a ≤ a - b + b := by omega
++ sub_le_self.nat (a b : ℕ) : a - b ≤ a := by omega
+
++ le_abs_self.int (x : ℤ) : x ≤ |x| := by omega
++ neg_le_abs.int (x : ℤ) : 0 - x ≤ |x| := by omega
+
++ min_cases.int (a b : ℤ) : (min a b = a ∧ a ≤ b) ∨ (min a b = b ∧ b < a)
+  by_cases h : a ≤ b
+  · left; exact ⟨by simp [min, h], h⟩
+  · right; exact ⟨by simp [min, h], by linarith⟩
++ max_cases.int (a b : ℤ) : (max a b = b ∧ a ≤ b) ∨ (max a b = a ∧ b < a)
+  by_cases h : a ≤ b
+  · left; exact ⟨by simp [max, h], h⟩
+  · right; exact ⟨by simp [max, h], by linarith⟩
++ min_le_left.int (a b : ℤ) : min a b ≤ a
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> linarith
++ min_le_right.int (a b : ℤ) : min a b ≤ b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> linarith
++ le_max_left.int (a b : ℤ) : a ≤ max a b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.int a b <;> linarith
++ le_max_right.int (a b : ℤ) : b ≤ max a b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.int a b <;> linarith
++ min_add_max.int (a b : ℤ) : min a b + max a b = a + b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.int a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.int a b <;> linarith
+
++ min_cases.nat (a b : ℕ) : (min a b = a ∧ a ≤ b) ∨ (min a b = b ∧ b < a)
+  by_cases h : a ≤ b
+  · left; exact ⟨by simp [min, h], h⟩
+  · right; exact ⟨by simp [min, h], by linarith⟩
++ max_cases.nat (a b : ℕ) : (max a b = b ∧ a ≤ b) ∨ (max a b = a ∧ b < a)
+  by_cases h : a ≤ b
+  · left; exact ⟨by simp [max, h], h⟩
+  · right; exact ⟨by simp [max, h], by linarith⟩
++ min_le_left.nat (a b : ℕ) : min a b ≤ a
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> linarith
++ min_le_right.nat (a b : ℕ) : min a b ≤ b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> linarith
++ le_max_left.nat (a b : ℕ) : a ≤ max a b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.nat a b <;> linarith
++ le_max_right.nat (a b : ℕ) : b ≤ max a b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.nat a b <;> linarith
++ min_add_max.nat (a b : ℕ) : min a b + max a b = a + b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.nat a b <;> linarith

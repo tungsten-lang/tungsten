@@ -239,7 +239,8 @@
   -> leaf_proof(guard, target, path)
     if binop_opcode(target) == OP_LE && tm_eq(target.a.b, target.b)
       return @k.spec(target.b, @refl)
-    if target.cl && @prover.small_model_term?(target, [48, 1, false])
+    # A projected sum can still contain all 32 weighted terms.
+    if target.cl && @prover.small_model_term?(target, [512, 1, false])
       decision = @k.compute(target)
       if decision.concl.b.op != OP_TRUE
         return nil
@@ -558,12 +559,7 @@
       if op == OP_LE || op == OP_LT
         @direct = tree_proof(root, @goal.concl)
         return
-    best = leaves[0]
-    leaves.each -> (leaf)
-      if leaf != best
-        test = mk_apps(@le, [plus(leaf.lhs, best.rhs), plus(best.lhs, leaf.rhs)])
-        if leaf_proof(leaf.path[0], test, leaf.path) == nil
-          best = leaf
+    best = worst_leaf(leaves)
     claim = mk_apps(@le, [plus(root.lhs, best.rhs), plus(best.lhs, root.rhs)])
     proof = tree_proof(root, claim)
     if proof != nil
@@ -572,18 +568,31 @@
         @previous = [group, proof]
       suggest(best.path)
 
+  -> worst_leaf(leaves)
+    best = leaves[0]
+    leaves.each -> (leaf)
+      if leaf != best
+        test = mk_apps(@le, [plus(leaf.lhs, best.rhs), plus(best.lhs, leaf.rhs)])
+        if leaf_proof(leaf.path[0], test, leaf.path) == nil
+          best = leaf
+    best
+
+  -> reachable_leaf(target, path)
+    guard = path.empty?() ? nil : path[0]
+    proof = leaf_proof(guard, target, path)
+    # A false constant comparison may occur on an impossible path.
+    # Only the arithmetic checker can discharge it by contradiction.
+    if proof == nil && target.cl && path.any?(-> (p) ordered_guard?(p))
+      absurd = linear_branch(guard, @k.false_tm, path)
+      if absurd != nil
+        return @k.false_elim(absurd, target)
+    proof
+
   -> tree_proof(node, claim)
     eq = node.reduction == nil ? nil : node.reduction.convert(claim)
     target = eq == nil ? claim : eq.concl.b
     if node.yes == nil
-      guard = node.path.empty?() ? nil : node.path[0]
-      proof = leaf_proof(guard, target, node.path)
-      # A false constant comparison may occur on an impossible path.
-      # Only the arithmetic checker can discharge it by contradiction.
-      if proof == nil && target.cl && node.path.any?(-> (p) ordered_guard?(p))
-        absurd = linear_branch(guard, @k.false_tm, node.path)
-        if absurd != nil
-          proof = @k.false_elim(absurd, target)
+      proof = reachable_leaf(target, node.path)
       if proof == nil
         suggest(node.path)
     else
@@ -600,6 +609,118 @@
   -> ordered_guard?(p)
     op = binop_opcode(p.tag == :app && p.a.op == OP_NOT ? p.b : p)
     op == OP_LT || op == OP_LE
+
+  # Only join terms whose guards all test the same numeric variable.
+  # The key is an index, never evidence of equality.
+  -> coordinate(p)
+    if !cmp_rel?(p)
+      return nil
+    left = p.a.b.tag == :var
+    v = left ? p.a.b : p.b
+    key = left ? p.b : p.a.b
+    if v.tag != :var || !key.cl || (v.ty != TY_NAT_SINGLETON && v.ty != TY_INT_SINGLETON)
+      return nil
+    v
+
+  -> partitions(c, out)
+    by_var = {}
+    @groups.each -> (h, group)
+      if h != group.guard.h
+        next
+      x = coordinate(group.guard)
+      if x == nil
+        next
+      if group.linked != nil && !group.linked.all?(-> (p) same_coordinate?(p, x))
+        next
+      if by_var[x.vkey] == nil
+        by_var[x.vkey] = []
+      by_var[x.vkey].push(group)
+    done = {}
+    by_var.each -> (key, groups)
+      if groups.size < 2
+        next
+      direct = @choices != nil && groups.size == @count
+      # Beyond the ordinary split depth, try the cheaper independent
+      # bounds first. Keep them for fallback if the joint proof fails.
+      separate = direct && groups.size > 5 && groups.all?(-> (group) group.linked == nil)
+      if separate
+        groups.each -> (group) bound(group, out)
+        if !out.empty?()
+          begin
+            @direct = @prover.arith_prove_core(@goal, @extra + out)
+            return done
+          rescue _miss
+            0
+      proof = partition_bound(groups, direct ? c : nil)
+      if proof != nil
+        if direct
+          @direct = proof
+          return done
+        out.push(proof)
+      if proof != nil || separate
+        groups.each -> (group) done[group.guard.h] = true
+    done
+
+  -> same_coordinate?(p, x)
+    v = coordinate(p)
+    v != nil && tm_eq(v, x)
+
+  # Use one partition per variable. If it covers the goal, check the
+  # original comparison. Otherwise prove a subtotal bound so arithmetic
+  # can combine different variables without a Cartesian product.
+  -> partition_bound(groups, claim)
+    x = coordinate(groups[0].guard)
+    line = OmegaPartition.new(@prover, x, @cases)
+    if !line.available?()
+      return nil
+    l = nil
+    r = nil
+    groups.each -> (group)
+      if !tm_eq(x, coordinate(group.guard))
+        return nil
+      if group.linked == nil
+        if !line.add(group.guard, group.terms)
+          return nil
+      else
+        group.linked.each -> (p)
+          if !line.add(p, group.terms.select(-> (t) tm_eq(omega_guard(t), p)))
+            return nil
+      if claim == nil
+        l = plus(l, group.sides[0])
+        r = plus(r, group.sides[1])
+    line.prepare
+    n = line.cuts.size + 1
+    if n > @leaves
+      return nil
+    leaves = []
+    best = nil
+    if claim == nil
+      i = 0
+      while i < n
+        red = line.reduction(i)
+        leaves.push(OmegaChoice.new(project(red, l), project(red, r), line.path(i), red))
+        i += 1
+      best = worst_leaf(leaves)
+      claim = mk_apps(@le, [plus(l, best.rhs), plus(best.lhs, r)])
+    proof = nil
+    i = n - 1
+    while i >= 0
+      red = leaves.empty?() ? line.reduction(i) : leaves[i].reduction
+      path = leaves.empty?() ? line.path(i) : leaves[i].path
+      eq = red.convert(claim)
+      if eq == nil
+        return nil
+      leaf = reachable_leaf(eq.concl.b, path)
+      if leaf == nil
+        if leaves.empty?()
+          suggest(path)
+        return nil
+      proof = line.join(i, @k.eq_mp(@k.sym(eq), leaf), proof)
+      i -= 1
+    if !leaves.empty?()
+      suggest(best.path)
+    @leaves -= n
+    proof
 
   # A target L ≤ R needs upper bounds for L and lower bounds for R.
   # A premise L ≤ R can instead supply a lower bound for R via L and
@@ -649,10 +770,15 @@
     @le = @k.mk_const("≤", ty_funs([@ty, @ty], ty_bool))
     collect(c.a.b, side)
     collect(c.b, 1 - side)
+    done = @count > 1 && @groups.size <= 32 ? partitions(c, out) : nil
+    if @direct != nil
+      return
     @groups.each -> (h, group)
       if h != group.guard.h || group.terms.empty?()
         next
       @limit -= 1
+      if done != nil && done.has_key?(h)
+        next
       if group.linked == nil
         bound(group, out)
       else

@@ -740,6 +740,15 @@ and `calc` retain their existing proof blocks.
   condition supplies an equality directly. The same reasoning applies to
   sums in hypotheses and hints.
 
+  When several terms [test the same number](spec/omega_partitions.sat),
+  `omega` can use a tighter bound. For example, a sum of 32 terms
+  `if x = k then 1 else 0` with distinct keys is at most **one**.
+  For `=`, `<` and `≤` tests on a natural or integer variable, the solver
+  orders the constant endpoints and checks the intervals between them,
+  including individual points where equality matters. Each variable
+  gets its own bound. Up to 32 distinct tests give at most 65 cases
+  for one variable, with the same 128-outcome budget as decision trees.
+
   When [conditions interact](spec/omega_linked.sat) in a nested choice,
   product or function call, `omega` considers their combinations together.
   For example, `(if p then (if q then 1 else 0) else 0) + (if q then 0 else 1)`

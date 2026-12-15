@@ -23,6 +23,7 @@ use omega_partitions
 use omega_sums
 use integer_differences
 use integer_exclusions
+use distinct_interval
 use congruence
 use satbridge
 use transfer

@@ -1128,6 +1128,9 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
         slot_enc = i < s.inline ? (s.ibase + i) : (0 - (i - s.inline) - 1)
         js_ic_fill_get(ic, k, sb, slot_enc ## i64, 0 ## i64, 0 ## i64)
         js_poly_ic_fill(sb, key, slot_enc ## i64, 0 ## i64, 0 ## i64)
+        # The cache fill resolved a plain data slot. The very first read
+        # can use it too, without another shape and attributes lookup.
+        return o.slot_get(i)
     else
       p = s.proto
       if p != nil && p.is_a?(JS:Base) && js_ivar_cacheable?(p) && p.get_virtual(key) == JS_HOLE && o.get_virtual(key) == JS_HOLE
@@ -1139,6 +1142,7 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
           ep = JS_EPOCH[0]
           js_ic_fill_get(ic, k, sb, slot_enc ## i64, pb, ep)
           js_poly_ic_fill(sb, key, slot_enc ## i64, pb, ep)
+          return p.slot_get(j)
   o.get(key, o)
 
 # Objects whose properties all live in plain slots (exotic classes override get).

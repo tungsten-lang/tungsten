@@ -1020,23 +1020,8 @@ WK_VM_EAGER = [Env.get("BLADE_JS_VM", "1") == "2"]   # (tests: compile every bod
   return false if !WK_VM_ON[0]
   k = jf.vm_n + 1
   jf.vm_n = k
-  return false if k < 2 && !WK_VM_EAGER[0] && !wk_vm_has_loop?(jf.node.b)
+  return false if k < 2 && !WK_VM_EAGER[0] && !jf.body_loop
   wk_vm_code(jf)
-
-# Does statement (list) n hold a loop outside nested functions?
--> wk_vm_has_loop?(n)
-  if n.is_a?(Array)
-    i = 0
-    while i < n.size
-      return true if wk_vm_has_loop?(n[i])
-      i += 1
-    return false
-  return false if !n.is_a?(JsNode)
-  k = n.kind
-  return true if k == :for || k == :while || k == :do_while || k == :for_of || k == :for_in
-  return false if k == :function || k == :arrow || k == :class || k == :class_decl || k == :function_decl
-  return true if wk_vm_has_loop?(n.a) || wk_vm_has_loop?(n.b) || wk_vm_has_loop?(n.c) || wk_vm_has_loop?(n.d)
-  n.list.is_a?(Array) && wk_vm_has_loop?(n.list)
 
 # Is f's body one tier 0 compiles? (Not: generators and async functions, which the state
 # machine runs; functions with sloppy direct eval or `with`, whose bindings move.)

@@ -69,7 +69,7 @@ JA_EMPTY_ARR = []
 
   -> new(@kind, @parent, @func, @node)
     @names = {}
-    @order = []
+    @order = JA_EMPTY_ARR
     @env_count = 0
     @id = 0
     @per_iter = false
@@ -103,6 +103,7 @@ JA_EMPTY_ARR = []
 
 + JaFunc
   rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
+  rw :body_loop    # first-call VM decision, recorded by the statement walk
   rw :vm, :vm_n   # tier 0's register code for the body (wkvm.w): nil not yet, false never; calls before it
 
   -> new(@node, @parent, @index)
@@ -112,7 +113,7 @@ JA_EMPTY_ARR = []
     @uses_this = false
     @uses_args = false
     @dynamic = false
-    @free = {}
+    @free = JA_EMPTY_HASH
     @fclass = :escaping
     @single = nil
     @inner = []
@@ -139,11 +140,12 @@ JA_EMPTY_ARR = []
     @args_binding = nil
     @mapped_args = false
     @args_len_only = false
-    @param_nodes = []
-    @param_copies = []
+    @param_nodes = JA_EMPTY_ARR
+    @param_copies = JA_EMPTY_ARR
     @one_shot = false
     @vm = nil
     @vm_n = 0
+    @body_loop = false
     @method_kind = nil
     @is_static = false
     @home = false
@@ -742,9 +744,6 @@ JA_EMPTY_ARR = []
         fs = map_scope(s, new_scope(:for, sc, f, s))
         hoist_block(fs, [s.a], false)
         fs.per_iter = true
-        bv = var_names_stmt(s.d, [], f.strict, false)
-        if bv != nil
-          nil
         body_vars = []
         var_names_stmt(s.d, body_vars, f.strict, false)
         body_vars.each ->(nm)
@@ -754,17 +753,20 @@ JA_EMPTY_ARR = []
           walk_stmt(s.a, fs)
         else
           walk_expr(s.a, fs)
+      f.body_loop = true
       @loop_depth += 1
       walk_expr(s.b, fs) if s.b != nil
       walk_expr(s.c, fs) if s.c != nil
       walk_stmt(s.d, fs)
       @loop_depth -= 1
     elsif k == :while
+      f.body_loop = true
       @loop_depth += 1
       walk_expr(s.a, sc)
       walk_stmt(s.b, sc)
       @loop_depth -= 1
     elsif k == :do_while
+      f.body_loop = true
       @loop_depth += 1
       walk_stmt(s.a, sc)
       walk_expr(s.b, sc)
@@ -855,6 +857,7 @@ JA_EMPTY_ARR = []
         walk_expr(a.list[0].b, fs) if a.list[0].b != nil
       else
         walk_pattern(a, fs, false)
+      f.body_loop = true
       @loop_depth += 1
       walk_stmt(s.d, fs)
       @loop_depth -= 1
@@ -1340,7 +1343,9 @@ JA_EMPTY_ARR = []
       if bs != fs
         bs.order.each ->(b)
           pb = fs.names[b.name]
-          jf.param_copies.push([pb, b]) if pb != nil && (pb.kind == :param || pb.kind == :arguments) && b.kind == :var
+          if pb != nil && (pb.kind == :param || pb.kind == :arguments) && b.kind == :var
+            jf.param_copies = [] if jf.param_copies == JA_EMPTY_ARR
+            jf.param_copies.push([pb, b])
       jf.body_scope = bs
       walk_stmts(body, bs)
     if jf.strict && !jf.field_init && !n.has?(F_ASYNC) && !n.has?(F_GENERATOR) && !(jf.body_scope != nil && jf.body_scope.has_dispose)
@@ -1546,6 +1551,9 @@ JA_EMPTY_ARR = []
       g = f
       while g != nil && g != df && g.analysis == self
         g.free = {} if g.free == nil || g.free == JA_EMPTY_HASH
+        # An earlier capture already propagated this binding through
+        # every enclosing function up to its defining scope.
+        break if g.free[b.id] == b
         g.free[b.id] = b
         g = g.parent
     nil
@@ -1715,7 +1723,7 @@ JA_EMPTY_ARR = []
     i = 1
     while i < @funcs.size
       f = @funcs[i]
-      if f.single == nil
+      if f.single == nil && f.free.size > 0
         f.free.values.each ->(b)
           if b.slot < 0
             b.slot = b.scope.env_count
@@ -1760,22 +1768,13 @@ JA_EMPTY_ARR = []
       j = 0
       while j < f.scopes.size
         sc = f.scopes[j]
+        tb = nil
         q = 0
         while q < sc.order.size
           b = sc.order[q]
           if !b.global? && b.kind != :dyn_eval && b.slot < 0 && b.kind != :this
             b.lidx = n
             n += 1
-          q += 1
-        j += 1
-      f.nlocals = n
-      j = 0
-      while j < f.scopes.size
-        sc = f.scopes[j]
-        tb = nil
-        q = 0
-        while q < sc.order.size
-          b = sc.order[q]
           if b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner
             tb = [] if tb == nil
             tb.push(b)
@@ -1784,8 +1783,8 @@ JA_EMPTY_ARR = []
         sc.node = nil
         if !f.dynamic && !sc.has_dyn && sc.kind != :catch && sc.kind != :class && sc.kind != :module
           sc.names = nil
-        sc.order = JA_EMPTY_ARR if sc.order.size == 0
         j += 1
+      f.nlocals = n
       if f.one_shot && (f.dynamic || f.self_binding != nil || (!f.strict && f.uses_args) || f.class_ctor || f.node == nil || f.node.has?(F_ASYNC) || f.node.has?(F_GENERATOR))
         f.one_shot = false
       f.free = JA_EMPTY_HASH if f.free.size == 0

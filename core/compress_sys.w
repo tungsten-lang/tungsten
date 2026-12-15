@@ -339,3 +339,52 @@ CSYS_STATE = [nil, ""]
   if !max_out.is_a?(Integer) || max_out < 0
     raise ArgumentError, "[who] max_out must be a non-negative Integer"
   max_out > 2147483647 ? 2147483647 : max_out
+
+# Decode a bounded prefix of a still-arriving entity using the same providers
+# as Gzip and Brotli. A prefix is for inspection only. The complete decoder
+# still owns framing, checksum verification and error reporting.
+-> csys_decode_prefix(data, encoding, limit)
+  return "" if data.size == 0 || limit <= 0 || limit > 65536
+  br = encoding == "br"
+  gz = encoding == "gzip" || encoding == "x-gzip"
+  return "" if !(br || gz || encoding == "deflate")
+  return "" if br ? !compress_brotli?() : !compress_zlib?()
+  src = ccall("w_string_bytes_view", data) ## u8[]
+  out = u8[limit]
+  used = csys_read_prefix(src, out, br ? 0 : (gz ? 31 : 15))
+  csys_release(src)
+  if used <= 0
+    csys_release(out)
+    return ""
+  out = csys_exact(out, used)
+  text = ccall("w_string_from_byte_array", out)
+  csys_release(out)
+  text
+
+-> csys_read_prefix(src, out, bits) (u8[] u8[] i64) i64
+  tab = csys_tab() ## i64[]
+  st = i64[14]
+  p = ccall_nobox("w_array_data_ptr", st) ## i64
+  n = 0 ## i64
+  if bits == 0
+    if csys_i32(csys_c3(tab[12], p, 1, 0xB02)) == 0
+      st[0] = ccall_nobox("w_u8_live_data_ptr", out)
+      st[1] = out.size
+      st[2] = ccall_nobox("w_u8_live_data_ptr", src)
+      st[3] = src.size
+      status = csys_i32(csys_c2(tab[13], p, 0)) ## i64
+      if status == 0 || status == 1
+        n = out.size - st[1]
+      csys_c1(tab[14], p)
+  else
+    if csys_i32(csys_c4(tab[2], p, bits, tab[11], 112)) == 0
+      st[0] = ccall_nobox("w_u8_live_data_ptr", src)
+      st[1] = src.size
+      st[3] = ccall_nobox("w_u8_live_data_ptr", out)
+      st[4] = out.size
+      z = csys_i32(csys_c2(tab[3], p, 0)) ## i64
+      if z == 0 || z == 1
+        n = out.size - (st[4] & 0xFFFFFFFF)
+      csys_c1(tab[4], p)
+  csys_release(st)
+  n

@@ -127,7 +127,6 @@ WK_PRE_RUN = [nil]
 #   WK_PARSE_CACHE_HOOK[0] = ->(src, url) returns [prog, an] or nil
 #   WK_PARSE_CACHE_HOOK[1] = ->(src, url, pair, parse_ms) stores [prog, an]
 WK_PARSE_CACHE_HOOK = [nil, nil]
-
 # Run a script (mode nil), indirect eval code (:eval) or the source new Function builds.
 # Returns the completion value of the last expression statement.
 -> wk_run(src, url, mode = nil)
@@ -144,7 +143,8 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
       prog = hit[0]
       an = hit[1]
   if an == nil
-    t_parse0 = (prof || (WK_PARSE_CACHE_HOOK[1] != nil && mode == nil)) ? clock() : ~0.0
+    timing = JS_REALM[0] == nil ? nil : JS_REALM[0].script_timing_hook
+    t_parse0 = (prof || timing != nil || (WK_PARSE_CACHE_HOOK[1] != nil && mode == nil)) ? clock() : ~0.0
     w_p0 = prof ? js_prof_w_live() : 0
     # Large script AST + semantic analysis allocates almost 100% live nodes until done;
     # pause Tungsten GC during parse+analyze to avoid stop-the-world cycles walking live ASTs.
@@ -158,13 +158,14 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
         p.release_simd_lex
         js_throw(wk_syntax_error(p, e))
       p.release_simd_lex
-      t_an0 = prof ? clock() : ~0.0
+      t_an0 = (prof || timing != nil) ? clock() : ~0.0
       w_a0 = prof ? js_prof_w_live() : 0
       an = JaAnalysis.new(prog, false)
       an.src = src
       an.url = url
       an.eval_mode = mode != nil
       an.run
+      timing.call(t_an0 - t_parse0, clock() - t_an0) if timing != nil
       if prof
         t_an1 = clock()
         w_a1 = js_prof_w_live()

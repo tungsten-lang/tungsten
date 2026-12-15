@@ -21,15 +21,8 @@ use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
 -> lla64_low_ones_width(v)
-  return 0 if v <= 0
-  p = v + 1
-  return 0 if (p & (p - 1)) != 0
-  w = 0
-  x = v
-  while x != 0
-    x = x >> 1
-    w += 1
-  w <= 63 ? w : 0
+  return 0 if v <= 0 || v > 9223372036854775807 || (v & (v + 1)) != 0
+  BitOps.count_ones_u64(v ## u64)
 
 -> lla64_shifted_mul?(kind, value)
   kind == LLOP_IMM && value >= 3 && ll_is_pow2_pos?(value - 1)
@@ -168,11 +161,15 @@ use ./par
     @has_tls_call = false
     @has_returns_twice = false
     @has_wide128 = false
+    @wide_pairs = nil
     @omit_frame = false
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
     cpu = @opt_cfg.cpu()
     @do_simd = @opt_cfg.pass_enabled?("simd") && (cpu.arch != "arm64" || cpu.has?("neon"))
     @pair_fp = @do_simd && @opt_cfg.opt_level >= 3
+    @split_early_shifts = @opt_cfg.mtune == "" ? cpu.name == "apple-m3" : @opt_cfg.mtune.starts_with?("apple-m3")
+    @return_id = -1
+    @return_ready = false
     @has_cssc = @opt_cfg.cpu().has?("cssc")
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @slot_reg_g = {}
@@ -212,6 +209,47 @@ use ./par
         return false
       i += 1
     true
+
+  # A small leaf made entirely of wide loads, arithmetic and stores
+  # needs no staging frame. Pin its pointer arguments, then give each
+  # i128 definition a distinct pair from the remaining caller-save GPRs.
+  # Decline the whole layout if any instruction needs a scratch register.
+  -> wide_leaf_pairs
+    return nil if @fn_ir.blocks.size() != 1
+    first = @fn_ir.n_params
+    pi = 0
+    while pi < first
+      return nil if @fn_ir.param_tys[pi] != LLTY_PTR
+      pi += 1
+    pairs = {}
+    insts = @fn_ir.blocks[0].insts
+    i = 0
+    while i < insts.size()
+      ins = insts[i]
+      i += 1
+      op = ins.op
+      if op == :ret_void
+        return pairs
+      return nil if ins.ty != LLTY_I128
+      if op == :load
+        return nil if ins.guarded_access?() || ins.k0 != LLOP_VAL || ins.v0 >= first || ins.v2 != 0
+      else
+        return nil if ins.k0 != LLOP_VAL || pairs[ins.v0] == nil
+        if op == :store
+          return nil if ins.guarded_access?() || ins.k1 != LLOP_VAL || ins.v1 >= first || ins.v2 != 0
+          next
+        elsif op == :ret
+          return pairs
+        elsif op == :shl || op == :lshr || op == :ashr
+          return nil if ins.k1 != LLOP_IMM || ins.v1 < 0 || ins.v1 >= 128
+        elsif op == :add || op == :sub || op == :and || op == :or || op == :xor || op == :mul
+          return nil if ins.k1 != LLOP_VAL || pairs[ins.v1] == nil
+        else
+          return nil
+      reg = first + pairs.size() * 2
+      return nil if reg + 1 > R_X17
+      pairs[ins.dst] = reg
+    nil
 
   -> compute_layout
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
@@ -349,7 +387,10 @@ use ./par
       # cold FP slots. Any spill at [sp + off] would overwrite its caller.
       # With no PHIs or calls, x0..x8 and x12..x15 are free throughout
       # the body. Keep x9..x11 and x16..x17 available for instruction selection.
-      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@fn_ir.uses_ic && !@has_wide128 && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0
+      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@fn_ir.uses_ic && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0
+      if can_leaf && @has_wide128
+        @wide_pairs = wide_leaf_pairs()
+        can_leaf = @wide_pairs != nil
       if can_leaf && g_slot_n <= 13 && f_slot_n <= 7
         # The allocator pins parameters in declaration order before all
         # other slots. Walking in that order leaves GPR arguments in place.
@@ -532,6 +573,13 @@ use ./par
     if kind == LLOP_VAL
       raw_sl = @fn_ir.val_slot[val]
       pr = @slot_reg_g[raw_sl]
+      # Reading a W register or loading a word also zeroes the high half.
+      if ty == LLTY_I32
+        if pr != nil
+          @a.mov_w(rd, pr)
+        else
+          @a.ldr_w(rd, R_SP, @local_base + raw_sl, R_X17)
+        return nil
       if pr != nil
         @a.mov_r(rd, pr) if rd != pr
       else
@@ -543,8 +591,6 @@ use ./par
         @a.uxtb_x(rd, rd)
       elsif ty == LLTY_I16
         @a.uxth_x(rd, rd)
-      elsif ty == LLTY_I32
-        @a.uxtw(rd, rd)
     elsif kind == LLOP_IMM
       # A negative literal has the same low bits as a value read from a slot.
       @a.mov_imm64(rd, ty > 0 && ty < 64 ? ll_zext_ty(val, ty) : val)
@@ -596,10 +642,15 @@ use ./par
 
   # Return promoted GPR for `val_id`, or `fallback_r` when spilled.
   -> dst_reg64(val_id, fallback_r = R_X9)
+    return R_X0 if val_id == @return_id
     pr = @slot_reg_g[@fn_ir.val_slot[val_id]]
     pr != nil ? pr : fallback_r
 
   -> commit_dst64(val_id, res_r)
+    if val_id == @return_id
+      @a.mov_r(R_X0, res_r)
+      @return_ready = true
+      return nil
     raw_sl = @fn_ir.val_slot[val_id]
     pr = @slot_reg_g[raw_sl]
     if pr != nil
@@ -612,8 +663,11 @@ use ./par
   -> load_op128(rd_lo, rd_hi, kind, val)
     if kind == LLOP_VAL
       off = slot_sp_off(val)
-      @a.ldr_x(rd_lo, R_SP, off, R_X17)
-      @a.ldr_x(rd_hi, R_SP, off + 8, R_X17)
+      if off >= 0 && off <= 504 && (off & 7) == 0
+        @a.ldp_x(rd_lo, rd_hi, R_SP, off)
+      else
+        @a.ldr_x(rd_lo, R_SP, off, R_X17)
+        @a.ldr_x(rd_hi, R_SP, off + 8, R_X17)
     else
       two63 = (1 ## int) << 63
       two64 = (1 ## int) << 64
@@ -627,8 +681,11 @@ use ./par
 
   -> store_val128(val_id, rs_lo, rs_hi)
     off = slot_sp_off(val_id)
-    @a.str_x(rs_lo, R_SP, off, R_X17)
-    @a.str_x(rs_hi, R_SP, off + 8, R_X17)
+    if off >= 0 && off <= 504 && (off & 7) == 0
+      @a.stp_x(rs_lo, rs_hi, R_SP, off)
+    else
+      @a.str_x(rs_lo, R_SP, off, R_X17)
+      @a.str_x(rs_hi, R_SP, off + 8, R_X17)
     nil
 
   # Load double operand `(kind, val)` into `dd`
@@ -732,7 +789,252 @@ use ./par
     @edge_list.push([pred_bid, succ_bid, el])
     el
 
-  # MADD and MSUB have the same modulo-2^64 semantics as the individual
+  # Pairs are disjoint and named by their low register.
+  -> emit_pair_binary(op, rd, x, y)
+    a = @a
+    if op == :add
+      a.adds_r(rd, x, y)
+      a.adc_x(rd + 1, x + 1, y + 1)
+    elsif op == :sub
+      a.subs_r(rd, x, y)
+      a.sbc_x(rd + 1, x + 1, y + 1)
+    elsif op == :and
+      a.and_r(rd, x, y)
+      a.and_r(rd + 1, x + 1, y + 1)
+    elsif op == :or
+      a.orr_r(rd, x, y)
+      a.orr_r(rd + 1, x + 1, y + 1)
+    elsif op == :xor
+      a.eor_r(rd, x, y)
+      a.eor_r(rd + 1, x + 1, y + 1)
+    elsif op == :mul
+      a.mul_x(rd, x, y)
+      a.umulh_x(rd + 1, x, y)
+      a.madd_x(rd + 1, x, y + 1, rd + 1)
+      a.madd_x(rd + 1, x + 1, y, rd + 1)
+
+  # EXTR collects the bits that cross the boundary between halves.
+  -> emit_pair_shift(op, rd, x, sh)
+    left = op == :shl
+    signed = op == :ashr
+    if sh == 0
+      @a.mov_r(rd, x)
+      @a.mov_r(rd + 1, x + 1)
+    elsif sh < 64
+      if left
+        @a.extr_x(rd + 1, x + 1, x, 64 - sh)
+        @a.lsl_xi(rd, x, sh)
+      else
+        @a.extr_x(rd, x + 1, x, sh)
+        signed ? @a.asr_xi(rd + 1, x + 1, sh) : @a.lsr_xi(rd + 1, x + 1, sh)
+    elsif left
+      @a.lsl_xi(rd + 1, x, sh - 64)
+      @a.mov_r(rd, R_XZR)
+    else
+      signed ? @a.asr_xi(rd, x + 1, sh - 64) : @a.lsr_xi(rd, x + 1, sh - 64)
+      signed ? @a.asr_xi(rd + 1, x + 1, 63) : @a.mov_r(rd + 1, R_XZR)
+
+  # EXTR extracts a constant-width window from a pair. With equal
+  # operands the variable case is a rotate, and RORV masks the count.
+  -> try_funnel_shift?(ins)
+    args = ins.extra
+    bits = args[0][0]
+    left = ins.pred == "fshl.i32" || ins.pred == "fshl.i64"
+    rd = dst_reg64(ins.dst)
+    if args[2][1] == LLOP_IMM
+      sh = args[2][2] & (bits - 1)
+      if sh == 0
+        src = args[left ? 0 : 1]
+        rn = reg_op_raw(R_X9, src[1], src[2])
+        bits == 32 ? @a.mov_w(rd, rn) : @a.mov_r(rd, rn)
+      else
+        hi = reg_op_raw(R_X9, args[0][1], args[0][2])
+        lo = reg_op_raw(R_X10, args[1][1], args[1][2])
+        pos = left ? bits - sh : sh
+        bits == 32 ? @a.extr_w(rd, hi, lo, pos) : @a.extr_x(rd, hi, lo, pos)
+    elsif args[0][1] == LLOP_VAL && args[1][1] == LLOP_VAL && args[0][2] == args[1][2]
+      rn = reg_op_raw(R_X9, LLOP_VAL, args[0][2])
+      rc = reg_op_raw(R_X10, args[2][1], args[2][2])
+      if left
+        @a.neg_w(R_X11, rc)
+        rc = R_X11
+      @a.rorv(rd, rn, rc, bits)
+    else
+      return false
+    commit_dst64(ins.dst, rd)
+    true
+
+  # AArch64 can shift the second register before an ALU operation.
+  # Do not move a producer across an instruction or extend its lifetime.
+  -> try_shifted_operand?(shift, insts, ii)
+    consumer = insts[ii]
+    op = consumer.op
+    bits = shift.ty == LLTY_PTR ? 64 : shift.ty
+    return false if (consumer.ty == LLTY_PTR ? 64 : consumer.ty) != bits || shift.k0 != LLOP_VAL
+    return false if shift.v1 <= 0 || shift.v1 >= bits || @fn_ir.val_uses == nil || @fn_ir.val_uses[shift.dst] != 1
+    return false if op != :add && op != :sub && op != :and && op != :or && op != :xor
+    return false if consumer.k0 != LLOP_VAL || consumer.k1 != LLOP_VAL
+    if consumer.v1 == shift.dst
+      base = consumer.v0
+    elsif consumer.v0 == shift.dst && op != :sub
+      base = consumer.v1
+    else
+      return false
+    return false if base == shift.dst
+    # On M3 a shifted ALU instruction adds latency to the unshifted
+    # input. Let the shift run in parallel when its source is an
+    # argument or the other operand is still being computed. Keep
+    # small left shifts folded for scaled address calculations.
+    if @split_early_shifts && base != shift.v0 && (shift.op != :shl || shift.v1 > 3)
+      return false if shift.v0 < @fn_ir.n_params || (ii >= 2 && insts[ii - 2].dst == base)
+    x = reg_op_raw(R_X9, LLOP_VAL, base)
+    y = reg_op_raw(R_X10, LLOP_VAL, shift.v0)
+    rd = dst_reg64(consumer.dst)
+    sh = shift.v1
+    kind = shift.op == :shl ? 0 : (shift.op == :lshr ? 1 : 2)
+    if bits == LLTY_I32
+      @a.add_w(rd, x, y, sh, kind) if op == :add
+      @a.sub_w(rd, x, y, sh, kind) if op == :sub
+      @a.and_w(rd, x, y, sh, kind) if op == :and
+      @a.orr_w(rd, x, y, sh, kind) if op == :or
+      @a.eor_w(rd, x, y, sh, kind) if op == :xor
+    else
+      @a.add_r(rd, x, y, sh, kind) if op == :add
+      @a.sub_r(rd, x, y, sh, kind) if op == :sub
+      @a.and_r(rd, x, y, sh, kind) if op == :and
+      @a.orr_r(rd, x, y, sh, kind) if op == :or
+      @a.eor_r(rd, x, y, sh, kind) if op == :xor
+    commit_dst64(consumer.dst, rd)
+    true
+
+  # ADD/SUB and CMP can use a 12-bit immediate optionally shifted by
+  # twelve. CMN computes the same flags as subtraction of a small
+  # negative literal, including carry (the zero case always uses CMP).
+  -> try_arithmetic_imm?(ins)
+    op = ins.op
+    word = ins.ty == LLTY_I32
+    if ins.k1 == LLOP_IMM && ins.k0 == LLOP_VAL
+      v = ins.v1
+      id = ins.v0
+    elsif op == :add && ins.k0 == LLOP_IMM && ins.k1 == LLOP_VAL
+      v = ins.v0
+      id = ins.v1
+    else
+      return false
+    v = ll_sext_ty(v, LLTY_I32) if word
+    mag = v < 0 ? 0 - v : v
+    sh = 0
+    if mag > 4095
+      return false if (mag & 4095) != 0 || mag > 16773120
+      mag = mag >> 12
+      sh = 1
+    rn = reg_op_raw(R_X9, LLOP_VAL, id)
+    if op == :icmp
+      if word
+        v < 0 ? @a.adds_wi(R_XZR, rn, mag, sh) : @a.subs_wi(R_XZR, rn, mag, sh)
+      else
+        v < 0 ? @a.cmn_i(rn, mag, sh) : @a.cmp_i(rn, mag, sh)
+      return true
+    rd = dst_reg64(ins.dst)
+    add = (op == :add) != (v < 0)
+    if word
+      add ? @a.add_wi(rd, rn, mag, sh) : @a.sub_wi(rd, rn, mag, sh)
+    elsif mag == 0
+      rd = rn
+    else
+      add ? @a.add_i(rd, rn, mag, sh) : @a.sub_i(rd, rn, mag, sh)
+    commit_dst64(ins.dst, rd)
+    true
+
+  -> try_logical_imm?(ins)
+    if ins.k1 == LLOP_IMM && ins.k0 == LLOP_VAL
+      v = ins.v1
+      id = ins.v0
+    elsif ins.k0 == LLOP_IMM && ins.k1 == LLOP_VAL
+      v = ins.v0
+      id = ins.v1
+    else
+      return false
+    bits = ins.ty == LLTY_I32 ? 32 : 64
+    invert = ins.op == :xor && (v == -1 || (bits == 32 && v == 4294967295))
+    enc = invert ? -1 : a64_encode_bitmask_imm(v, bits)
+    return false if enc < 0 && !invert
+    rn = reg_op_raw(R_X9, LLOP_VAL, id)
+    rd = dst_reg64(ins.dst)
+    if invert
+      bits == 32 ? @a.mvn_w(rd, rn) : @a.mvn_x(rd, rn)
+    else
+      @a.logical_imm(ins.op, bits, rd, rn, enc)
+    commit_dst64(ins.dst, rd)
+    true
+
+  # W-register arithmetic reads only the low word and clears the high
+  # half on write. Loading through X9/X10 and zero-extending each input
+  # would only introduce copies for promoted operands.
+  -> emit_word_arithmetic(ins)
+    op = ins.op
+    x = reg_op_raw(R_X9, ins.k0, ins.v0)
+    rd = dst_reg64(ins.dst)
+    if @do_peephole && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 < 32 && (op == :shl || op == :lshr || op == :ashr)
+      @a.lsl_wi(rd, x, ins.v1) if op == :shl
+      @a.lsr_wi(rd, x, ins.v1) if op == :lshr
+      @a.asr_wi(rd, x, ins.v1) if op == :ashr
+    else
+      y = reg_op_raw(R_X10, ins.k1, ins.v1)
+      @a.add_w(rd, x, y) if op == :add
+      @a.sub_w(rd, x, y) if op == :sub
+      @a.and_w(rd, x, y) if op == :and
+      @a.orr_w(rd, x, y) if op == :or
+      @a.eor_w(rd, x, y) if op == :xor
+      @a.mul_w(rd, x, y) if op == :mul
+      @a.sdiv_w(rd, x, y) if op == :sdiv
+      @a.udiv_w(rd, x, y) if op == :udiv
+      if op == :srem || op == :urem
+        op == :srem ? @a.sdiv_w(R_X11, x, y) : @a.udiv_w(R_X11, x, y)
+        @a.msub_w(rd, R_X11, y, x)
+      @a.lsl_w(rd, x, y) if op == :shl
+      @a.asr_w(rd, x, y) if op == :ashr
+      @a.lsr_w(rd, x, y) if op == :lshr
+    commit_dst64(ins.dst, rd)
+
+  # Dividing a signed integer by 2^k rounds toward zero. Add 2^k-1
+  # only to negative inputs before the arithmetic right shift. The
+  # remainder uses the same bias and subtracts it after masking.
+  -> try_pow2_div?(ins)
+    bits = ins.ty
+    divisor = ins.v1
+    signed = ins.op == :sdiv || ins.op == :srem
+    rem = ins.op == :srem || ins.op == :urem
+    return false if divisor <= 1 || !ll_is_pow2_pos?(divisor)
+    sh = BitOps.trailing_zeros_u64(divisor ## u64)
+    return false if sh >= bits || (signed && sh == bits - 1)
+    x = reg_op_raw(R_X9, ins.k0, ins.v0)
+    rd = dst_reg64(ins.dst)
+    if bits == 32
+      if signed
+        @a.asr_wi(R_X11, x, 31)
+        @a.add_w(rd, x, R_X11, 32 - sh, 1)
+        if rem
+          @a.ubfx_w(rd, rd, 0, sh)
+          @a.sub_w(rd, rd, R_X11, 32 - sh, 1)
+        else
+          @a.asr_wi(rd, rd, sh)
+      else
+        rem ? @a.ubfx_w(rd, x, 0, sh) : @a.lsr_wi(rd, x, sh)
+    elsif signed
+      @a.asr_xi(R_X11, x, 63)
+      @a.add_r(rd, x, R_X11, 64 - sh, 1)
+      if rem
+        @a.ubfx_x(rd, rd, 0, sh)
+        @a.sub_r(rd, rd, R_X11, 64 - sh, 1)
+      else
+        @a.asr_xi(rd, rd, sh)
+    else
+      rem ? @a.ubfx_x(rd, x, 0, sh) : @a.lsr_xi(rd, x, sh)
+    commit_dst64(ins.dst, rd)
+    true
+
+  # MADD and MSUB have the same wrapping semantics as the individual
   # operations. A mask on the product can also disappear if the only use
   # of the sum retains a low field wholly preserved by that mask.
   -> emit_mul_accumulate(mul, insts, ii)
@@ -742,10 +1044,10 @@ use ./par
     masked = insts[ii].op == :and
     if masked
       product = insts[ii]
-      return 0 if ii + 2 >= insts.size() || product.ty != LLTY_I64 || uses[product.dst] != 1
+      return 0 if mul.ty != LLTY_I64 || ii + 2 >= insts.size() || product.ty != LLTY_I64 || uses[product.dst] != 1
       return 0 if product.k0 != LLOP_VAL || product.v0 != mul.dst || product.k1 != LLOP_IMM
     add = insts[masked ? ii + 1 : ii]
-    return 0 if add.ty != LLTY_I64 || (add.op != :add && add.op != :sub)
+    return 0 if add.ty != mul.ty || (add.op != :add && add.op != :sub)
     left = add.k0 == LLOP_VAL && add.v0 == product.dst
     return 0 if left && add.op == :sub
     return 0 if !left && (add.k1 != LLOP_VAL || add.v1 != product.dst)
@@ -754,7 +1056,7 @@ use ./par
       return 0 if uses[add.dst] != 1 || keep.op != :and || keep.ty != LLTY_I64
       return 0 if keep.k0 != LLOP_VAL || keep.v0 != add.dst || keep.k1 != LLOP_IMM
       return 0 if lla64_low_ones_width(keep.v1) <= 0 || (product.v1 & keep.v1) != keep.v1
-    if !masked && (lla64_shifted_mul?(mul.k0, mul.v0) || lla64_shifted_mul?(mul.k1, mul.v1))
+    if mul.ty == LLTY_I64 && !masked && (lla64_shifted_mul?(mul.k0, mul.v0) || lla64_shifted_mul?(mul.k1, mul.v1))
       return 0
     k = left ? add.k1 : add.k0
     v = left ? add.v1 : add.v0
@@ -763,7 +1065,9 @@ use ./par
     y = reg_op64(R_X10, mul.k1, mul.v1)
     z = reg_op64(R_X11, k, v)
     rd = dst_reg64(add.dst)
-    if add.op == :add
+    if mul.ty == LLTY_I32
+      add.op == :add ? @a.madd_w(rd, x, y, z) : @a.msub_w(rd, x, y, z)
+    elsif add.op == :add
       @a.madd_x(rd, x, y, z)
     else
       @a.msub_x(rd, x, y, z)
@@ -1741,7 +2045,24 @@ use ./par
     return false if arg[0] != ty || arg[1] != LLOP_VAL || arg[2] != producer.dst
     !@has_fp8 || ll_fp8_converter_kind(@mod_info.sym_list[user.v0]) == 0
 
+  # A fused producer may be consumed while visiting an earlier instruction.
+  # Reserve X0 only for its final write, never for the whole shared slot.
+  -> immediate_return_id(insts)
+    n = insts.size()
+    return -1 if n < 2
+    ret = insts[n - 1]
+    return -1 if ret.op != :ret || ret.k0 != LLOP_VAL || (ret.ty != LLTY_I32 && ret.ty != LLTY_I64)
+    producer = insts[n - 2]
+    return -1 if producer.dst != ret.v0 || @fn_ir.val_uses == nil || @fn_ir.val_uses[ret.v0] != 1
+    op = producer.op
+    return ret.v0 if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
+    return ret.v0 if op == :shl || op == :lshr || op == :ashr || op == :select || op == :fptosi || op == :fptoui
+    return ret.v0 if op == :intrinsic && (producer.pred == "fshl.i32" || producer.pred == "fshr.i32" || producer.pred == "fshl.i64" || producer.pred == "fshr.i64")
+    -1
+
   -> emit_block(bid, blk)
+    @return_id = @do_peephole ? immediate_return_id(blk.insts) : -1
+    @return_ready = false
     forwarded = false
     a = @a
     flag_idx = -1
@@ -1829,6 +2150,9 @@ use ./par
         elsif ty == LLTY_V2I64 && @do_simd && slot_sp_off(ins.dst) <= 65520 && (slot_sp_off(ins.dst) & 15) == 0
           a.ldr_q(3, rbase, 0)
           a.str_q(3, R_SP, slot_sp_off(ins.dst))
+        elsif ty == LLTY_I128 && @wide_pairs != nil
+          rd = @wide_pairs[ins.dst]
+          a.ldp_x(rd, rd + 1, rbase)
         elsif ty == LLTY_I128 || ty == LLTY_V2I64
           a.ldr_x(R_X9, rbase, 0)
           a.ldr_x(R_X11, rbase, 8)
@@ -1872,6 +2196,9 @@ use ./par
         elsif ty == LLTY_V2I64 && @do_simd && ins.k0 == LLOP_VAL && slot_sp_off(ins.v0) <= 65520 && (slot_sp_off(ins.v0) & 15) == 0
           a.ldr_q(3, R_SP, slot_sp_off(ins.v0))
           a.str_q(3, rbase, 0)
+        elsif ty == LLTY_I128 && @wide_pairs != nil
+          rs = @wide_pairs[ins.v0]
+          a.stp_x(rs, rs + 1, rbase)
         elsif ty == LLTY_I128 || ty == LLTY_V2I64
           load_op128(R_X9, R_X11, ins.k0, ins.v0)
           a.str_x(R_X9, rbase, 0)
@@ -1956,6 +2283,20 @@ use ./par
                 if consumed > 0
                   ii += consumed
                   next
+              if mem.op == :store && mem.k1 == LLOP_VAL && mem.v1 == ins.dst && mem.v2 == 0 && !mem.guarded_access?() && mem.k0 != LLOP_SYM
+                wide = mem.ty == LLTY_I64 || mem.ty == LLTY_PTR
+                if (wide && (stride == 8 || stride == 1)) || (mem.ty == LLTY_I32 && stride == 4) || (mem.ty == LLTY_I16 && stride == 2) || (mem.ty == LLTY_I8 && stride == 1)
+                  rv = (mem.k0 == LLOP_IMM && mem.v0 == 0) ? R_XZR : reg_op_raw(R_X11, mem.k0, mem.v0)
+                  if wide
+                    stride == 8 ? a.str_x_idx(rv, rbase, ridx) : a.str_x_reg(rv, rbase, ridx)
+                  elsif stride == 4
+                    a.str_w_idx(rv, rbase, ridx)
+                  elsif stride == 2
+                    a.strh_idx(rv, rbase, ridx)
+                  else
+                    a.strb_idx(rv, rbase, ridx)
+                  ii += 1
+                  next
               if mem.v2 == 0 && ((mem.ty == LLTY_F64 && stride == 8) || (mem.ty == LLTY_F32 && stride == 4)) && !mem.guarded_access?()
                 if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst
                   fd = dst_reg_fp(mem.dst)
@@ -1997,7 +2338,7 @@ use ./par
             store_val64(ins.dst, R_X9)
       elsif op == :add || op == :sub || op == :mul || op == :sdiv || op == :udiv || op == :srem || op == :urem || op == :and || op == :or || op == :xor || op == :shl || op == :ashr || op == :lshr
         ty = ins.ty
-        if @do_peephole && op == :mul && ty == LLTY_I64
+        if @do_peephole && op == :mul && (ty == LLTY_I64 || ty == LLTY_I32)
           consumed = emit_mul_accumulate(ins, insts, ii)
           if consumed > 0
             ii += consumed
@@ -2020,101 +2361,83 @@ use ./par
           a.orr_16b(rd_q, q0, q1) if op == :or
           a.eor_16b(rd_q, q0, q1) if op == :xor
           a.str_q(3, R_SP, slot_sp_off(ins.dst)) if qd == nil
+        elsif ty == LLTY_I128 && @wide_pairs != nil
+          rd = @wide_pairs[ins.dst]
+          x = @wide_pairs[ins.v0]
+          if ins.k1 == LLOP_IMM
+            emit_pair_shift(op, rd, x, ins.v1)
+          else
+            emit_pair_binary(op, rd, x, @wide_pairs[ins.v1])
         elsif ty == LLTY_I128 || ty == LLTY_V2I64
           load_op128(R_X9, R_X10, ins.k0, ins.v0)
+          if ty == LLTY_I128 && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 < 128 && (op == :shl || op == :lshr || op == :ashr)
+            emit_pair_shift(op, R_X13, R_X9, ins.v1)
+            store_val128(ins.dst, R_X13, R_X14)
+            next
           load_op128(R_X11, R_X12, ins.k1, ins.v1)
-          if op == :add
-            a.adds_r(R_X13, R_X9, R_X11)
-            a.adc_x(R_X14, R_X10, R_X12)
-          elsif op == :sub
-            a.subs_r(R_X13, R_X9, R_X11)
-            a.sbc_x(R_X14, R_X10, R_X12)
-          elsif op == :and
-            a.and_r(R_X13, R_X9, R_X11)
-            a.and_r(R_X14, R_X10, R_X12)
-          elsif op == :or
-            a.orr_r(R_X13, R_X9, R_X11)
-            a.orr_r(R_X14, R_X10, R_X12)
-          elsif op == :xor
-            a.eor_r(R_X13, R_X9, R_X11)
-            a.eor_r(R_X14, R_X10, R_X12)
-          elsif op == :mul
-            a.mul_x(R_X13, R_X9, R_X11)
-            a.umulh_x(R_X14, R_X9, R_X11)
-            a.madd_x(R_X14, R_X9, R_X12, R_X14)
-            a.madd_x(R_X14, R_X10, R_X11, R_X14)
+          if op == :add || op == :sub || op == :and || op == :or || op == :xor || op == :mul
+            emit_pair_binary(op, R_X13, R_X9, R_X11)
           elsif op == :shl
-            if ins.k1 == LLOP_IMM && ins.v1 == 64
-              a.movz_x(R_X13, 0); a.mov_r(R_X14, R_X9)
-            elsif ins.k1 == LLOP_IMM && ins.v1 == 1
-              a.adds_r(R_X13, R_X9, R_X9); a.adc_x(R_X14, R_X10, R_X10)
-            else
-              # General 128-bit shl by R_X11 (0..127)
-              l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
-              a.cbz_x(R_X11, l_z)
-              a.cmp_i(R_X11, 64)
-              a.b_cond(CC_HS, l_ge64)
-              a.lsl_x(R_X13, R_X9, R_X11)
-              a.lsl_x(R_X14, R_X10, R_X11)
-              a.mov_imm64(R_X15, 64)
-              a.sub_r(R_X15, R_X15, R_X11)
-              a.lsr_x(R_X15, R_X9, R_X15)
-              a.orr_r(R_X14, R_X14, R_X15)
-              a.b(l_dn)
-              a.bind(l_ge64)
-              a.sub_i(R_X15, R_X11, 64)
-              a.movz_x(R_X13, 0)
-              a.lsl_x(R_X14, R_X9, R_X15)
-              a.b(l_dn)
-              a.bind(l_z)
-              a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
-              a.bind(l_dn)
+            # General 128-bit shl by R_X11 (0..127)
+            l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
+            a.cbz_x(R_X11, l_z)
+            a.cmp_i(R_X11, 64)
+            a.b_cond(CC_HS, l_ge64)
+            a.lsl_x(R_X13, R_X9, R_X11)
+            a.lsl_x(R_X14, R_X10, R_X11)
+            a.mov_imm64(R_X15, 64)
+            a.sub_r(R_X15, R_X15, R_X11)
+            a.lsr_x(R_X15, R_X9, R_X15)
+            a.orr_r(R_X14, R_X14, R_X15)
+            a.b(l_dn)
+            a.bind(l_ge64)
+            a.sub_i(R_X15, R_X11, 64)
+            a.movz_x(R_X13, 0)
+            a.lsl_x(R_X14, R_X9, R_X15)
+            a.b(l_dn)
+            a.bind(l_z)
+            a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
+            a.bind(l_dn)
           elsif op == :lshr
-            if ins.k1 == LLOP_IMM && ins.v1 == 64
-              a.mov_r(R_X13, R_X10); a.movz_x(R_X14, 0)
-            else
-              l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
-              a.cbz_x(R_X11, l_z)
-              a.cmp_i(R_X11, 64)
-              a.b_cond(CC_HS, l_ge64)
-              a.lsr_x(R_X13, R_X9, R_X11)
-              a.lsr_x(R_X14, R_X10, R_X11)
-              a.mov_imm64(R_X15, 64)
-              a.sub_r(R_X15, R_X15, R_X11)
-              a.lsl_x(R_X15, R_X10, R_X15)
-              a.orr_r(R_X13, R_X13, R_X15)
-              a.b(l_dn)
-              a.bind(l_ge64)
-              a.sub_i(R_X15, R_X11, 64)
-              a.lsr_x(R_X13, R_X10, R_X15)
-              a.movz_x(R_X14, 0)
-              a.b(l_dn)
-              a.bind(l_z)
-              a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
-              a.bind(l_dn)
+            l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
+            a.cbz_x(R_X11, l_z)
+            a.cmp_i(R_X11, 64)
+            a.b_cond(CC_HS, l_ge64)
+            a.lsr_x(R_X13, R_X9, R_X11)
+            a.lsr_x(R_X14, R_X10, R_X11)
+            a.mov_imm64(R_X15, 64)
+            a.sub_r(R_X15, R_X15, R_X11)
+            a.lsl_x(R_X15, R_X10, R_X15)
+            a.orr_r(R_X13, R_X13, R_X15)
+            a.b(l_dn)
+            a.bind(l_ge64)
+            a.sub_i(R_X15, R_X11, 64)
+            a.lsr_x(R_X13, R_X10, R_X15)
+            a.movz_x(R_X14, 0)
+            a.b(l_dn)
+            a.bind(l_z)
+            a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
+            a.bind(l_dn)
           elsif op == :ashr
-            if ins.k1 == LLOP_IMM && ins.v1 == 64
-              a.mov_r(R_X13, R_X10); a.asr_xi(R_X14, R_X10, 63)
-            else
-              l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
-              a.cbz_x(R_X11, l_z)
-              a.cmp_i(R_X11, 64)
-              a.b_cond(CC_HS, l_ge64)
-              a.lsr_x(R_X13, R_X9, R_X11)
-              a.asr_x(R_X14, R_X10, R_X11)
-              a.mov_imm64(R_X15, 64)
-              a.sub_r(R_X15, R_X15, R_X11)
-              a.lsl_x(R_X15, R_X10, R_X15)
-              a.orr_r(R_X13, R_X13, R_X15)
-              a.b(l_dn)
-              a.bind(l_ge64)
-              a.sub_i(R_X15, R_X11, 64)
-              a.asr_x(R_X13, R_X10, R_X15)
-              a.asr_xi(R_X14, R_X10, 63)
-              a.b(l_dn)
-              a.bind(l_z)
-              a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
-              a.bind(l_dn)
+            l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
+            a.cbz_x(R_X11, l_z)
+            a.cmp_i(R_X11, 64)
+            a.b_cond(CC_HS, l_ge64)
+            a.lsr_x(R_X13, R_X9, R_X11)
+            a.asr_x(R_X14, R_X10, R_X11)
+            a.mov_imm64(R_X15, 64)
+            a.sub_r(R_X15, R_X15, R_X11)
+            a.lsl_x(R_X15, R_X10, R_X15)
+            a.orr_r(R_X13, R_X13, R_X15)
+            a.b(l_dn)
+            a.bind(l_ge64)
+            a.sub_i(R_X15, R_X11, 64)
+            a.asr_x(R_X13, R_X10, R_X15)
+            a.asr_xi(R_X14, R_X10, 63)
+            a.b(l_dn)
+            a.bind(l_z)
+            a.mov_r(R_X13, R_X9); a.mov_r(R_X14, R_X10)
+            a.bind(l_dn)
           elsif op == :urem
             emit_udivrem_i128()
           elsif op == :udiv
@@ -2125,25 +2448,12 @@ use ./par
           elsif op == :srem
             emit_sdivrem_i128(true)
           store_val128(ins.dst, R_X13, R_X14)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ((op == :add || op == :sub) && ins.v1 >= 0 && ins.v1 <= 4095)
-          if op == :add && ty == LLTY_I64 && ins.v1 == 1 && try_inc_select?(ins, insts, ii, flag_idx == ii)
-            ii += 2
-            next
-          r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
-          if ins.v1 == 0
-            commit_dst64(ins.dst, r0)
-          else
-            rd = dst_reg64(ins.dst, R_X9)
-            op == :add ? a.add_i(rd, r0, ins.v1) : a.sub_i(rd, r0, ins.v1)
-            commit_dst64(ins.dst, rd)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && op == :add && ins.k0 == LLOP_IMM && ins.v0 >= 0 && ins.v0 <= 4095
-          r1 = reg_op64(R_X9, ins.k1, ins.v1, ty)
-          if ins.v0 == 0
-            commit_dst64(ins.dst, r1)
-          else
-            rd = dst_reg64(ins.dst, R_X9)
-            a.add_i(rd, r1, ins.v0)
-            commit_dst64(ins.dst, rd)
+        elsif @do_peephole && ty == LLTY_I64 && op == :add && ins.k1 == LLOP_IMM && ins.v1 == 1 && try_inc_select?(ins, insts, ii, flag_idx == ii)
+          ii += 2
+        elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && (op == :add || op == :sub) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_arithmetic_imm?(ins)
+          next
+        elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)
+          next
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && lla64_low_ones_width(ins.v1) > 0
           w_and = lla64_low_ones_width(ins.v1)
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
@@ -2172,20 +2482,8 @@ use ./par
             rd = dst_reg64(ins.dst, R_X9)
             a.ubfx_x(rd, r0, 0, w_and)
             commit_dst64(ins.dst, rd)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && (op == :and || op == :or || op == :xor) && ins.k1 == LLOP_IMM && a64_encode_bitmask_imm(ins.v1, 64) >= 0
-          r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
-          rd = dst_reg64(ins.dst, R_X9)
-          a.and_xi(rd, r0, ins.v1) if op == :and
-          a.orr_xi(rd, r0, ins.v1) if op == :or
-          a.eor_xi(rd, r0, ins.v1) if op == :xor
-          commit_dst64(ins.dst, rd)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && (op == :and || op == :or || op == :xor) && ins.k0 == LLOP_IMM && a64_encode_bitmask_imm(ins.v0, 64) >= 0
-          r1 = reg_op64(R_X9, ins.k1, ins.v1, ty)
-          rd = dst_reg64(ins.dst, R_X9)
-          a.and_xi(rd, r1, ins.v0) if op == :and
-          a.orr_xi(rd, r1, ins.v0) if op == :or
-          a.eor_xi(rd, r1, ins.v0) if op == :xor
-          commit_dst64(ins.dst, rd)
+        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32) && (op == :and || op == :or || op == :xor) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_logical_imm?(ins)
+          next
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :shl && ins.v1 >= 1 && ins.v1 <= 63 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :ashr && insts[ii].ty == LLTY_I64 && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && insts[ii].v1 == ins.v1
           # 1-instruction signed bitfield extract (`sbfx`: Fixnum 48-bit unbox `shl 16; ashr 16` or i32 sext!)
           as_ins = insts[ii]
@@ -2202,15 +2500,8 @@ use ./par
           rd = dst_reg64(an_ins.dst, R_X9)
           a.ubfx_x(rd, r0, ins.v1, lla64_low_ones_width(an_ins.v1))
           commit_dst64(an_ins.dst, rd)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :shl && (ins.v1 == 1 || ins.v1 == 2 || ins.v1 == 3) && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :add && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR) && ((insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_VAL && insts[ii].v1 != ins.dst) || (insts[ii].k1 == LLOP_VAL && insts[ii].v1 == ins.dst && insts[ii].k0 == LLOP_VAL && insts[ii].v0 != ins.dst))
-          # 1-instruction shifted-index address calculation (`add rd, base, idx, lsl #1/#2/#3`)!
-          add_ins = insts[ii]
+        elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && (op == :shl || op == :lshr || op == :ashr) && ins.k1 == LLOP_IMM && ii < n && try_shifted_operand?(ins, insts, ii)
           ii += 1
-          ridx = reg_op64(R_X9, ins.k0, ins.v0, ty)
-          rbase = (add_ins.k0 == LLOP_VAL && add_ins.v0 == ins.dst) ? reg_op64(R_X10, add_ins.k1, add_ins.v1, ty) : reg_op64(R_X10, add_ins.k0, add_ins.v0, ty)
-          rd = dst_reg64(add_ins.dst, R_X9)
-          a.add_r(rd, rbase, ridx, ins.v1)
-          commit_dst64(add_ins.dst, rd)
         elsif @do_peephole && op == :sub && ty == LLTY_I64 && ins.k0 == LLOP_IMM && ins.v0 == 0
           if flag_idx == ii && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
             cmp = insts[ii]
@@ -2249,16 +2540,8 @@ use ./par
           a.orr_r(rd, r0, r1) if op == :or
           a.eor_r(rd, r0, r1) if op == :xor
           commit_dst64(ins.dst, rd)
-        elsif ty == LLTY_I32 && (op == :add || op == :sub || op == :and || op == :or || op == :xor)
-          r0 = reg_op_raw(R_X9, ins.k0, ins.v0)
-          r1 = reg_op_raw(R_X10, ins.k1, ins.v1)
-          rd = dst_reg64(ins.dst, R_X9)
-          a.add_w(rd, r0, r1) if op == :add
-          a.sub_w(rd, r0, r1) if op == :sub
-          a.and_w(rd, r0, r1) if op == :and
-          a.orr_w(rd, r0, r1) if op == :or
-          a.eor_w(rd, r0, r1) if op == :xor
-          commit_dst64(ins.dst, rd)
+        elsif ty == LLTY_I32
+          emit_word_arithmetic(ins)
         elsif ty == LLTY_I64 || ty == LLTY_PTR
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           r1 = reg_op64(R_X10, ins.k1, ins.v1, ty)
@@ -2285,23 +2568,7 @@ use ./par
         else
           load_op64(R_X9, ins.k0, ins.v0, ty)
           load_op64(R_X10, ins.k1, ins.v1, ty)
-          if ty == LLTY_I32
-            a.add_w(R_X9, R_X9, R_X10)  if op == :add
-            a.sub_w(R_X9, R_X9, R_X10)  if op == :sub
-            a.mul_w(R_X9, R_X9, R_X10)  if op == :mul
-            a.sdiv_w(R_X9, R_X9, R_X10) if op == :sdiv
-            a.udiv_w(R_X9, R_X9, R_X10) if op == :udiv
-            if op == :srem
-              a.sdiv_w(R_X11, R_X9, R_X10); a.msub_w(R_X9, R_X11, R_X10, R_X9)
-            elsif op == :urem
-              a.udiv_w(R_X11, R_X9, R_X10); a.msub_w(R_X9, R_X11, R_X10, R_X9)
-            a.and_w(R_X9, R_X9, R_X10) if op == :and
-            a.orr_w(R_X9, R_X9, R_X10) if op == :or
-            a.eor_w(R_X9, R_X9, R_X10) if op == :xor
-            a.lsl_w(R_X9, R_X9, R_X10) if op == :shl
-            a.asr_w(R_X9, R_X9, R_X10) if op == :ashr
-            a.lsr_w(R_X9, R_X9, R_X10) if op == :lshr
-          elsif ty == LLTY_I8 || ty == LLTY_I16
+          if ty == LLTY_I8 || ty == LLTY_I16
             if op == :sdiv || op == :srem
               ty == LLTY_I8 ? a.sxtb_x(R_X9, R_X9) : a.sxth_x(R_X9, R_X9)
               ty == LLTY_I8 ? a.sxtb_x(R_X10, R_X10) : a.sxth_x(R_X10, R_X10)
@@ -2426,15 +2693,10 @@ use ./par
             next
           if ty == LLTY_I8 || ty == LLTY_I16
             emit_narrow_cmp(ins, ii >= 2 ? insts[ii - 2] : nil)
-          else
+          elsif !(@do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && try_arithmetic_imm?(ins))
             r0 = (ty == LLTY_I32) ? reg_op_raw(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k0, ins.v0, ty)
-            if @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
-              a.cmp_i(r0, ins.v1)
-            elsif @do_peephole && ty == LLTY_I32 && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 <= 4095
-              a.cmp_wi(r0, ins.v1)
-            else
-              r1 = (ty == LLTY_I32) ? reg_op_raw(R_X10, ins.k1, ins.v1) : reg_op64(R_X10, ins.k1, ins.v1, ty)
-              ty == LLTY_I32 ? a.cmp_w(r0, r1) : a.cmp_r(r0, r1)
+            r1 = (ty == LLTY_I32) ? reg_op_raw(R_X10, ins.k1, ins.v1) : reg_op64(R_X10, ins.k1, ins.v1, ty)
+            ty == LLTY_I32 ? a.cmp_w(r0, r1) : a.cmp_r(r0, r1)
           cc = lla64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
           consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
           if consumed > 0
@@ -2662,46 +2924,45 @@ use ./par
           load_op_f16(R_D0, ins.k0, ins.v0)
           a.fcvt_s_h(R_D0, R_D0)
           store_val_f64(ins.dst, R_D0)
-      elsif op == :sitofp
-        load_op64(R_X9, ins.k0, ins.v0, ins.ty2)
-        if ins.ty2 == LLTY_I1
-          a.and_xi(R_X9, R_X9, 1)
-          a.neg_x(R_X9, R_X9)
-        elsif ins.ty2 == LLTY_I8
-          a.sxtb_x(R_X9, R_X9)
-        elsif ins.ty2 == LLTY_I16
-          a.sxth_x(R_X9, R_X9)
+      elsif op == :sitofp || op == :uitofp
+        signed = op == :sitofp
+        if ins.ty2 == LLTY_I32 || ins.ty2 == LLTY_I64
+          rn = reg_op_raw(R_X9, ins.k0, ins.v0)
+        else
+          rn = R_X9
+          load_op64(rn, ins.k0, ins.v0, ins.ty2)
+          if ins.ty2 == LLTY_I1
+            a.and_xi(rn, rn, 1)
+            a.neg_x(rn, rn) if signed
+          elsif ins.ty2 == LLTY_I8
+            signed ? a.sxtb_x(rn, rn) : a.uxtb_x(rn, rn)
+          elsif ins.ty2 == LLTY_I16
+            signed ? a.sxth_x(rn, rn) : a.uxth_x(rn, rn)
+        fd = dst_reg_fp(ins.dst)
         if ins.ty == LLTY_F32
-          ins.ty2 == LLTY_I32 ? a.scvtf_s_w(R_D0, R_X9) : a.scvtf_s_x(R_D0, R_X9)
+          if ins.ty2 == LLTY_I32
+            signed ? a.scvtf_s_w(fd, rn) : a.ucvtf_s_w(fd, rn)
+          else
+            signed ? a.scvtf_s_x(fd, rn) : a.ucvtf_s_x(fd, rn)
+        elsif ins.ty2 == LLTY_I32
+          signed ? a.scvtf_d_w(fd, rn) : a.ucvtf_d_w(fd, rn)
         else
-          ins.ty2 == LLTY_I32 ? a.scvtf_d_w(R_D0, R_X9) : a.scvtf_d_x(R_D0, R_X9)
-        store_val_f64(ins.dst, R_D0)
-      elsif op == :uitofp
-        load_op64(R_X9, ins.k0, ins.v0, ins.ty2)
-        a.and_xi(R_X9, R_X9, 1) if ins.ty2 == LLTY_I1
-        a.uxtb_x(R_X9, R_X9)    if ins.ty2 == LLTY_I8
-        a.uxth_x(R_X9, R_X9)    if ins.ty2 == LLTY_I16
-        if ins.ty == LLTY_F32
-          ins.ty2 == LLTY_I32 ? a.ucvtf_s_w(R_D0, R_X9) : a.ucvtf_s_x(R_D0, R_X9)
-        else
-          ins.ty2 == LLTY_I32 ? a.ucvtf_d_w(R_D0, R_X9) : a.ucvtf_d_x(R_D0, R_X9)
-        store_val_f64(ins.dst, R_D0)
-      elsif op == :fptosi
+          signed ? a.scvtf_d_x(fd, rn) : a.ucvtf_d_x(fd, rn)
+        store_val_f64(ins.dst, fd)
+      elsif op == :fptosi || op == :fptoui
+        signed = op == :fptosi
+        fs = reg_op_fp(R_D0, ins.k0, ins.v0, ins.ty2)
+        rd = dst_reg64(ins.dst)
         if ins.ty2 == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          ins.ty == LLTY_I32 ? a.fcvtzs_w_s(R_X9, R_D0) : a.fcvtzs_x_s(R_X9, R_D0)
+          if ins.ty == LLTY_I32
+            signed ? a.fcvtzs_w_s(rd, fs) : a.fcvtzu_w_s(rd, fs)
+          else
+            signed ? a.fcvtzs_x_s(rd, fs) : a.fcvtzu_x_s(rd, fs)
+        elsif ins.ty == LLTY_I32
+          signed ? a.fcvtzs_w_d(rd, fs) : a.fcvtzu_w_d(rd, fs)
         else
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          ins.ty == LLTY_I32 ? a.fcvtzs_w_d(R_X9, R_D0) : a.fcvtzs_x_d(R_X9, R_D0)
-        store_val64(ins.dst, R_X9)
-      elsif op == :fptoui
-        if ins.ty2 == LLTY_F32
-          load_op_f32(R_D0, ins.k0, ins.v0)
-          ins.ty == LLTY_I32 ? a.fcvtzu_w_s(R_X9, R_D0) : a.fcvtzu_x_s(R_X9, R_D0)
-        else
-          load_op_f64(R_D0, ins.k0, ins.v0)
-          ins.ty == LLTY_I32 ? a.fcvtzu_w_d(R_X9, R_D0) : a.fcvtzu_x_d(R_X9, R_D0)
-        store_val64(ins.dst, R_X9)
+          signed ? a.fcvtzs_x_d(rd, fs) : a.fcvtzu_x_d(rd, fs)
+        commit_dst64(ins.dst, rd)
       elsif op == :pack_ov64
         load_op64(R_X9, ins.k0, ins.v0, LLTY_I64)
         load_op64(R_X10, ins.k1, ins.v1, LLTY_I1)
@@ -2896,6 +3157,8 @@ use ./par
             a.addv_8b(R_D0, R_D0)
             a.fmov_w_s(rd, R_D0)
           commit_dst64(dst, rd)
+        elsif @do_peephole && (intr == "fshl.i32" || intr == "fshr.i32" || intr == "fshl.i64" || intr == "fshr.i64") && try_funnel_shift?(ins)
+          next
         elsif intr == "fshl.i32" || intr == "fshr.i32"
           load_op64(R_X9,  cargs[0][1], cargs[0][2], LLTY_I32)
           load_op64(R_X10, cargs[1][1], cargs[1][2], LLTY_I32)
@@ -2911,17 +3174,6 @@ use ./par
             a.uxtw(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "fshl.i64" || intr == "fshr.i64"
-          if @do_peephole && cargs[2][1] == LLOP_IMM
-            shift = cargs[2][2] & 63
-            hi = reg_op64(R_X9, cargs[0][1], cargs[0][2])
-            lo = reg_op64(R_X10, cargs[1][1], cargs[1][2])
-            rd = dst_reg64(ins.dst)
-            if shift == 0
-              a.mov_r(rd, intr == "fshl.i64" ? hi : lo)
-            else
-              a.extr_x(rd, hi, lo, intr == "fshl.i64" ? 64 - shift : shift)
-            commit_dst64(ins.dst, rd)
-            next
           load_op64(R_X9,  cargs[0][1], cargs[0][2], LLTY_I64)
           load_op64(R_X10, cargs[1][1], cargs[1][2], LLTY_I64)
           load_op64(R_X11, cargs[2][1], cargs[2][2], LLTY_I64)
@@ -3271,10 +3523,14 @@ use ./par
       elsif op == :ret_void
         @omit_frame ? a.ret() : a.b(@l_epi)
       elsif op == :ret
-        if forwarded
+        if forwarded || @return_ready
           @omit_frame ? a.ret() : a.b(@l_epi)
           return nil
-        if ins.ty == LLTY_I128
+        if ins.ty == LLTY_I128 && @wide_pairs != nil
+          rs = @wide_pairs[ins.v0]
+          a.mov_r(R_X0, rs)
+          a.mov_r(R_X1, rs + 1)
+        elsif ins.ty == LLTY_I128
           load_op128(R_X0, R_X1, ins.k0, ins.v0)
         elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || ins.ty == LLTY_F16
           load_op_fp_any(R_D0, ins.k0, ins.v0, ins.ty)

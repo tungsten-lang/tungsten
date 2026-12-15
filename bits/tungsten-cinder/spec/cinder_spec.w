@@ -2103,6 +2103,99 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     off += 1
   false
 
+# Exercise every nonempty, non-full run and rotation independently.
+-> cinder_check_masks(bits)
+  size = 2
+  count = 0
+  while size <= bits
+    n = 1
+    while n < size
+      element = (1 << n) - 1
+      rot = 0
+      while rot < size
+        value = element
+        pos = size
+        while pos < bits
+          value = (value << size) | element
+          pos += size
+        expected = ((size == 64 ? 1 : 0) << 12) | (rot << 6) | ((0 - 2 * size) & 63) | (n - 1)
+        return 0 if a64_encode_bitmask_imm(value, bits) != expected
+        if bits == 64 && value > 9223372036854775807
+          return 0 if a64_encode_bitmask_imm(value - 0x10000000000000000, bits) != expected
+        element = (element >> 1) | ((element & 1) << (size - 1))
+        count += 1
+        rot += 1
+      n += 1
+    size *= 2
+  count
+
+describe "Cinder ARM64 scalar selection" ->
+  it "encodes every distinct logical immediate and rejects fragmented masks" ->
+    expect(cinder_check_masks(32)).to eq(1302)
+    expect(cinder_check_masks(64)).to eq(5334)
+    [32, 64].each ->(bits)
+      expect(a64_encode_bitmask_imm(0, bits)).to eq(-1)
+      expect(a64_encode_bitmask_imm(-1, bits)).to eq(-1)
+      expect(a64_encode_bitmask_imm(0x12345678, bits)).to eq(-1)
+      expect(a64_encode_bitmask_imm(5, bits)).to eq(-1)
+
+  it "uses scaled stores, fused arithmetic, shifted operands and native rotates" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    cfg = CinderOptConfig.new(3)
+    cfg.parse_flag("-mtune=generic")
+    text = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(text, 0xB2009FE0, 0xFFFFFFE0)).to eq(true)  # MOV repeated mask
+    expect(cinder_spec_has_insn?(text, 0xB140081F, 0xFFFFFC1F)).to eq(true)  # CMN #8192
+    expect(cinder_spec_has_insn?(text, 0x12009C00, 0xFFFFFC00)).to eq(true)  # AND W, #0xff00ff
+    expect(cinder_spec_has_insn?(text, 0xCA404C00, 0xFFE0FC00)).to eq(true)  # EOR with LSR #19
+    expect(cinder_spec_has_insn?(text, 0x1B000000, 0xFFE08000)).to eq(true)  # MADD W
+    expect(cinder_spec_has_insn?(text, 0x1B008000, 0xFFE08000)).to eq(true)  # MSUB W
+    expect(cinder_spec_has_insn?(text, 0x1AC00C00, 0xFFE0FC00)).to eq(false) # no SDIV W
+    expect(cinder_spec_has_insn?(text, 0x13805400, 0xFFE0FC00)).to eq(true)  # EXTR W, #21
+    expect(cinder_spec_has_insn?(text, 0x9AC02C00, 0xFFE0FC00)).to eq(true)  # RORV X
+    expect(cinder_spec_has_insn?(text, 0xB8207800, 0xFFE0FC00)).to eq(true)  # STR W scaled
+    expect(cinder_spec_has_insn?(text, 0x93C0C400, 0xFFE0FC00)).to eq(true)  # EXTR X, #49
+    cfg.parse_flag("-mtune=apple-m3")
+    tuned = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(tuned, 0xCA404C00, 0xFFE0FC00)).to eq(false)
+    expect(cinder_spec_has_insn?(tuned, 0xCB004400, 0xFFE0FC00)).to eq(true) # SUB with LSL #17
+
+  it "lets independent shifts run in parallel when the other operand was just produced" ->
+    ir = <<~LLVM
+      define i64 @mix(i64 %a, i64 %b) {
+      entry:
+        %input = add i64 %a, %b
+        %left = shl i64 %input, 13
+        %right = ashr i64 %input, 7
+        %r = xor i64 %left, %right
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.parse_flag("-mtune=apple-m3")
+    text = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(text, 0x9347FC00, 0xFFFFFC00)).to eq(true)  # ASR #7
+    expect(cinder_spec_has_insn?(text, 0xCA801C00, 0xFFE0FC00)).to eq(false) # no dependent EOR ASR
+
+  it "keeps wide arithmetic in pairs only when every instruction can use registers" ->
+    ir = <<~LLVM
+      define void @wide(ptr %a, ptr %b) {
+      entry:
+        %v = load i128, ptr %a, align 16
+        %x = ashr i128 %v, 65
+        store i128 %x, ptr %b, align 16
+        ret void
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.debug = false
+    cfg.frame_pointers = false
+    leaf = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(leaf, 0xA9400000, 0xFFC00000)).to eq(true)
+    expect(cinder_spec_has_insn?(leaf, 0xA9000000, 0xFFC00000)).to eq(true)
+    guarded = cinder_compile_ll_a64(ir.gsub("load i128", "load volatile i128"), true, cfg).text
+    expect(guarded.len > leaf.len).to eq(true)
+
 describe "Cinder target CPU: chip, features, OS version & tuning" ->
   it "names this machine's chip and reads its features from the hardware" ->
     host = cinder_host_cpu()

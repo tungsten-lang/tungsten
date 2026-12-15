@@ -28,6 +28,11 @@ for level in -O0 -O2 -O3; do
   bin/cinder compile "$level" -c "$fixtures/operations.ll" -o "$work/operations.o"
   "$cc" -O2 -pthread "$fixtures/operations.c" "$work/operations.o" -lm -o "$work/operations"
   "$work/operations"
+  if [[ $(uname -m) == arm64 || $(uname -m) == aarch64 ]]; then
+    bin/cinder compile "$level" -c "$fixtures/scalar.ll" -o "$work/scalar.o"
+    "$cc" -O2 "$fixtures/scalar.c" "$work/scalar.o" -o "$work/scalar"
+    "$work/scalar"
+  fi
 done
 
 printf '%s\n' '<< "two plus two is [2 + 2]"' > "$work/interpolate.w"

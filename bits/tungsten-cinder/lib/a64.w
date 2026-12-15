@@ -56,92 +56,28 @@ CREL_A64_GOT_PAGEOFF12  = 5
 CREL_A64_TLVP_PAGE21    = 6
 CREL_A64_TLVP_PAGEOFF12 = 7
 
-# Encode a 64-bit or 32-bit ARM64 logical bitmask immediate -> (N << 12) | (immr << 6) | imms, or -1 if not representable.
-# Every immediate the backends pass is a machine word, which the word-sized version below encodes; the generic
-# version masks with 2^64 - 1, a BigInt, and so ran its whole search in BigInt arithmetic.
+# A logical immediate repeats a rotated run of ones. Halve the element
+# while the two halves agree, then find the unique zero-to-one edge in
+# that circular element. The edge gives the rotation without a search.
 -> a64_encode_bitmask_imm(val, reg_bits)
-  if (reg_bits == 64 || reg_bits == 32) && val >= -9223372036854775808 && val <= 9223372036854775807
-    return a64_encode_bitmask_imm_w(val, reg_bits)
-  a64_encode_bitmask_imm_any(val, reg_bits)
+  return -1 if reg_bits != 64 && reg_bits != 32
+  a64_encode_bitmask_imm_w(val ## i64, reg_bits)
 
-# `a64_encode_bitmask_imm` for a value in i64 range and `reg_bits` 32 or 64, on the value's two's-complement
-# bits. Right shifts are arithmetic, but every shifted field is masked to `size` bits that lie below bit 64.
 fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
-  v = val
-  if reg_bits == 32
-    v = val & 0xFFFFFFFF
-  return -1 if v == 0
-  return -1 if reg_bits == 32 && v == 0xFFFFFFFF
-  return -1 if reg_bits == 64 && v == -1
-  size = 2
-  while size <= reg_bits
-    mask = size == 64 ? -1 : ((1 << size) - 1)
-    elt = v & mask
-    ok_rep = true
-    sh = size
-    while sh < reg_bits
-      if ((v >> sh) & mask) != elt
-        ok_rep = false
-        sh = reg_bits
-      sh += size
-    if ok_rep
-      ones = 0
-      b = 0
-      while b < size
-        ones += 1 if ((elt >> b) & 1) != 0
-        b += 1
-      if ones > 0 && ones < size
-        want = (1 << ones) - 1
-        rot = 0
-        while rot < size
-          cand = rot == 0 ? want : (((want >> rot) | (want << (size - rot))) & mask)
-          if cand == elt
-            n_bit = size == 64 ? 1 : 0
-            imms = (((0x3F ^ (size * 2 - 1)) & 0x3F) | (ones - 1)) & 0x3F
-            return (n_bit << 12) | (rot << 6) | imms
-          rot += 1
-    size = size * 2
-  -1
-
--> a64_encode_bitmask_imm_any(val, reg_bits)
-  v = reg_bits == 32 ? (val & 0xFFFFFFFF) : (val & 0xFFFFFFFFFFFFFFFF)
-  return -1 if v == 0
-  return -1 if reg_bits == 32 && v == 0xFFFFFFFF
-  return -1 if reg_bits == 64 && v == 0xFFFFFFFFFFFFFFFF
-  # Test element sizes 2, 4, 8, 16, 32, 64
-  size = 2
-  while size <= reg_bits
-    mask = size == 64 ? 0xFFFFFFFFFFFFFFFF : ((1 << size) - 1)
-    elt = v & mask
-    # Verify v repeats `elt` across all lanes of `reg_bits`
-    ok_rep = true
-    sh = size
-    while sh < reg_bits
-      if ((v >> sh) & mask) != elt
-        ok_rep = false
-        sh = reg_bits
-      sh += size
-    if ok_rep
-      # `elt` must be a non-zero, non-all-ones rotated contiguous run of 1s within `size` bits.
-      # Try rotations r = 0..size-1 right: ror(elt, r) == (1 << ones) - 1
-      ones = 0
-      b = 0
-      while b < size
-        ones += 1 if ((elt >> b) & 1) != 0
-        b += 1
-      if ones > 0 && ones < size
-        want = (1 << ones) - 1
-        rot = 0
-        while rot < size
-          # Rotate `want` right by `rot` within `size` bits (= left by size - rot)
-          cand = rot == 0 ? want : (((want >> rot) | (want << (size - rot))) & mask)
-          if cand == elt
-            n_bit = size == 64 ? 1 : 0
-            imms = (((0x3F ^ (size * 2 - 1)) & 0x3F) | (ones - 1)) & 0x3F
-            return (n_bit << 12) | (rot << 6) | imms
-          rot += 1
-    size = size * 2
-  -1
+  size = reg_bits
+  while size > 2
+    half = size >> 1
+    break if ((val ^ (val >> half)) & ((1 << half) - 1)) != 0
+    size = half
+  mask = size == 64 ? -1 : ((1 << size) - 1)
+  elt = val & mask
+  prev = (elt << 1) | ((elt >> (size - 1)) & 1)
+  starts = elt & (prev ^ -1)
+  return -1 if starts == 0 || (starts & (starts - 1)) != 0
+  ones = BitOps.count_ones_u64(elt ## u64)
+  rot = (0 - BitOps.trailing_zeros_u64(starts ## u64)) & (size - 1)
+  imms = ((0 - (size << 1)) & 63) | (ones - 1)
+  ((size == 64 ? 1 : 0) << 12) | (rot << 6) | imms
 
 + CinderA64
   rw :buf, :labels, :fix_off, :fix_lbl, :fix_kind, :failed
@@ -319,6 +255,13 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     c3 = (v >> 48) & 0xFFFF
     nf = (c0 == 0xFFFF ? 1 : 0) + (c1 == 0xFFFF ? 1 : 0) + (c2 == 0xFFFF ? 1 : 0) + (c3 == 0xFFFF ? 1 : 0)
     nz = (c0 == 0 ? 1 : 0) + (c1 == 0 ? 1 : 0) + (c2 == 0 ? 1 : 0) + (c3 == 0 ? 1 : 0)
+    # ORR with the zero register can replace a chain of MOVKs. Keep
+    # single-instruction MOVZ/MOVN forms and never use SP as a result.
+    if nf < 3 && nz < 3 && rd != R_SP
+      enc = a64_encode_bitmask_imm(v, 64)
+      if enc >= 0
+        logical_imm(:or, 64, rd, R_XZR, enc)
+        return nil
     if nf > nz
       first = true
       if c0 != 0xFFFF
@@ -485,20 +428,20 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     subs_r(rd, R_XZR, rm)
 
   # 32-bit Integer Arithmetic
-  -> add_wi(rd, rn, imm12)
-    emit(0x11000000 | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
-  -> sub_wi(rd, rn, imm12)
-    emit(0x51000000 | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
-  -> adds_wi(rd, rn, imm12)
-    emit(0x31000000 | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
-  -> subs_wi(rd, rn, imm12)
-    emit(0x71000000 | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
+  -> add_wi(rd, rn, imm12, sh = 0)
+    emit(0x11000000 | (sh << 22) | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
+  -> sub_wi(rd, rn, imm12, sh = 0)
+    emit(0x51000000 | (sh << 22) | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
+  -> adds_wi(rd, rn, imm12, sh = 0)
+    emit(0x31000000 | (sh << 22) | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
+  -> subs_wi(rd, rn, imm12, sh = 0)
+    emit(0x71000000 | (sh << 22) | ((imm12 & 0xFFF) << 10) | (rn << 5) | rd)
   -> cmp_wi(rn, imm12)
     subs_wi(R_XZR, rn, imm12)
-  -> add_w(rd, rn, rm, shift = 0)
-    emit(0x0B000000 | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
-  -> sub_w(rd, rn, rm)
-    emit(0x4B000000 | (rm << 16) | (rn << 5) | rd)
+  -> add_w(rd, rn, rm, shift = 0, stype = 0)
+    emit(0x0B000000 | ((stype & 3) << 22) | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
+  -> sub_w(rd, rn, rm, shift = 0, stype = 0)
+    emit(0x4B000000 | ((stype & 3) << 22) | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
   -> adds_w(rd, rn, rm)
     emit(0x2B000000 | (rm << 16) | (rn << 5) | rd)
   -> subs_w(rd, rn, rm)
@@ -538,21 +481,27 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> tst_r(rn, rm)
     emit(0xEA000000 | (rm << 16) | (rn << 5) | R_XZR)
 
-  -> and_w(rd, rn, rm)
-    emit(0x0A000000 | (rm << 16) | (rn << 5) | rd)
-  -> orr_w(rd, rn, rm)
-    emit(0x2A000000 | (rm << 16) | (rn << 5) | rd)
-  -> eor_w(rd, rn, rm)
-    emit(0x4A000000 | (rm << 16) | (rn << 5) | rd)
+  -> and_w(rd, rn, rm, shift = 0, stype = 0)
+    emit(0x0A000000 | ((stype & 3) << 22) | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
+  -> orr_w(rd, rn, rm, shift = 0, stype = 0)
+    emit(0x2A000000 | ((stype & 3) << 22) | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
+  -> eor_w(rd, rn, rm, shift = 0, stype = 0)
+    emit(0x4A000000 | ((stype & 3) << 22) | (rm << 16) | ((shift & 31) << 10) | (rn << 5) | rd)
   -> mvn_w(rd, rm)
     emit(0x2A2003E0 | (rm << 16) | rd)
   -> tst_w(rn, rm)
     emit(0x6A000000 | (rm << 16) | (rn << 5) | R_XZR)
 
+  # The selector has already proved that this mask is encodable.
+  -> logical_imm(op, bits, rd, rn, enc)
+    base = op == :and ? 0x12000000 : (op == :or ? 0x32000000 : 0x52000000)
+    base = base | 0x80000000 if bits == 64
+    emit(base | (enc << 10) | (rn << 5) | rd)
+
   -> and_xi(rd, rn, imm_val, scratch = 17)
     enc = a64_encode_bitmask_imm(imm_val, 64)
     if enc >= 0
-      emit(0x92000000 | (enc << 10) | (rn << 5) | rd)
+      logical_imm(:and, 64, rd, rn, enc)
     else
       mov_imm64(scratch, imm_val)
       and_r(rd, rn, scratch)
@@ -561,7 +510,7 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> orr_xi(rd, rn, imm_val, scratch = 17)
     enc = a64_encode_bitmask_imm(imm_val, 64)
     if enc >= 0
-      emit(0xB2000000 | (enc << 10) | (rn << 5) | rd)
+      logical_imm(:or, 64, rd, rn, enc)
     else
       mov_imm64(scratch, imm_val)
       orr_r(rd, rn, scratch)
@@ -570,7 +519,7 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> eor_xi(rd, rn, imm_val, scratch = 17)
     enc = a64_encode_bitmask_imm(imm_val, 64)
     if enc >= 0
-      emit(0xD2000000 | (enc << 10) | (rn << 5) | rd)
+      logical_imm(:xor, 64, rd, rn, enc)
     else
       mov_imm64(scratch, imm_val)
       eor_r(rd, rn, scratch)
@@ -663,6 +612,13 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   # EXTR Xd, Xn, Xm, #lsb
   -> extr_x(rd, rn, rm, lsb)
     emit(0x93C00000 | (rm << 16) | ((lsb & 63) << 10) | (rn << 5) | rd)
+
+  -> extr_w(rd, rn, rm, lsb)
+    emit(0x13800000 | (rm << 16) | ((lsb & 31) << 10) | (rn << 5) | rd)
+
+  -> rorv(rd, rn, rm, bits)
+    base = bits == 32 ? 0x1AC02C00 : 0x9AC02C00
+    emit(base | (rm << 16) | (rn << 5) | rd)
 
   -> clz_x(rd, rn)
     emit(0xDAC01000 | (rn << 5) | rd)

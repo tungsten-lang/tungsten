@@ -22,10 +22,18 @@ use sorting_walk
 -> wassat_sorting_abs(x) (i64) i64
   x < 0 ? -x : x
 
+# Optional clause-indexing hints. A bad hint only weakens propagation.
+-> wassat_sorting_label_signals(parent, values, max_flag, owners) (i32[] i32[] i64 i32[]) i64
+  v = max_flag+1
+  while v < parent.size
+    owners[v] = values[wassat_sorting_root(parent,v)]
+    v += 1
+  0
+
 # Improved encodings share ORs of comparator selectors across test circuits.
 # Check each full equivalence before removing it from the signal graph.
 # Its zero-comparator boundary then supplies the omitted idle-wire bits.
--> wassat_sorting_encoded_inputs(formula, controls, max_flag, group, va, vb, m, stop, deadline)
+-> wassat_sorting_encoded_inputs(formula, controls, max_flag, group, va, vb, m, stop, deadline, owners = nil)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   lits = formula["flat_lits"] ## i64[]
   offs = formula["flat_offs"] ## i64[]
@@ -167,8 +175,10 @@ use sorting_walk
       value = values[v]
       while b < m[0]
         value |= 1 << b; b += 1
+      values[v] = value
       vectors[count] = value; count += 1
     v += 1
   return nil if count == 0
+  wassat_sorting_label_signals(parent,values,max_flag,owners) if owners != nil
   m[4] = count; m[31] = count
   vectors

@@ -435,3 +435,65 @@ d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,apex2-local60,60,sat,41.14
 7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,apex2-local60,60,unsat,17.444295,row_split,published UNSAT,0
 d4a6b1a299c7a8ad6ea9769abcc60507,GreenTao_2-3-7_13850,apex1-local60,60,sat,43.750119,monochrome_walk,model replay,0
 7a13ffe9546cc7dfabdedebb64700e8a,w19-20.0,apex2-one120,120,unsat,115.702572,row_split,published UNSAT,1
+5314fd6ccb53b6f6af49a594ea68a273,oski15a01b15s_opt,crest2-local120,120,unsat,72.395220,comparison_split,published UNSAT,0
+5314fd6ccb53b6f6af49a594ea68a273,oski15a01b15s_opt,crest1-local180,180,unsat,91.661421,comparison_split,published UNSAT,0
+a957fdb07df865bb4fd24a00ceb49fdb,T90.2.0,crest2-t3600,3600,unsat,2937.282849,,published UNSAT,1
+59b585a33d30e6b7a476ed52a3f0384d,T92.2.0,crest2-t3600,3600,unsat,1991.417398,,published UNSAT,1
+0cab9100cdd8505069301d658d085899,AProVE07-01,crest2-ser5000,5000,solver-timeout,5000.000000,,,1
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,crest2-ser5000,5000,unsat,14.464669,"raw cdcl race, clause-checked roster counting bound",published UNSAT,1
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,crest2-ser5000,5000,solver-timeout,5000.000000,,,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,crest2-ser5000,5000,solver-timeout,5000.000000,,,1
+40ae60a61929b6bfa2ac99ab4b9a0f7e,grs-96-192,crest2-ser5000,5000,solver-timeout,5000.000000,,,1
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,crest2-local60,60,solver-timeout,60.000000,,,0
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,crest2-ser240,240,solver-timeout,240.000000,,,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,crest2-ser240,240,solver-timeout,240.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,crest2-ser240,240,solver-timeout,240.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,crest2-ser240,240,solver-timeout,240.000000,,,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,crest2-ser240,240,solver-timeout,240.000000,,,1
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,spire1-local60,60,unsat,13.294361,"raw cdcl race, clause-checked roster counting bound",published UNSAT,0
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,spire1-ser60,60,unsat,13.760033,"raw cdcl race, clause-checked roster counting bound",published UNSAT,1
+40ae60a61929b6bfa2ac99ab4b9a0f7e,grs-96-192,spire2-local300,300,unsat,44.996368,guard_closure,published UNSAT,0
+0cab9100cdd8505069301d658d085899,AProVE07-01,spire3-local60,60,unsat,6.599252,functional_circuit,published UNSAT,0
+0cab9100cdd8505069301d658d085899,AProVE07-01,spire3-local10,10,unsat,7.512853,functional_circuit,published UNSAT,0
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,spire2-ser5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire2-ser5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,spire2-ser5000,5000,solver-timeout,5000.000000,,,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire2-ser5000,5000,solver-timeout,5000.000000,,,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire2-ser5000,5000,solver-timeout,5000.000000,,,1
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,spire4-local2,2,unsat-unverified,0.281090,product_circuit,product cancellation replay,0
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,spire5-local1000,1000,unsat,289.354348,assertion_split,published UNSAT,0
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,spire6-local600,600,unsat,225.381786,assertion_split,published UNSAT,0
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,spire6-ser10000,10000,solver-timeout,10000.000000,,,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,spire6-k5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire6-k5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,spire6-k5000,5000,solver-timeout,5000.000000,,,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire6-k5000,5000,solver-timeout,5000.000000,,,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,spire6-pre5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire6-pre5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,spire6-pre5000,5000,solver-timeout,5000.000000,,,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,spire7-chrono10000,10000,unsat,6425.401128,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire7-port10000,10000,solver-timeout,10000.000000,,,0
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,spire7-port10000,10000,solver-timeout,10000.000000,,,0
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire7-port10000,10000,solver-timeout,10000.000000,,,0
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire7-k5000,5000,solver-timeout,5000.000000,,,1
+b9a626da76f235aab854c6ef516b9240,AProVE07-26-sc2007,spire7-replay600,600,unsat-unverified,0.328418,product_circuit,product cancellation replay,1
+0cab9100cdd8505069301d658d085899,AProVE07-01,spire7-replay600,600,unsat,7.308638,functional_circuit,published UNSAT,1
+37c88155822f1934a190dd6f4614f0ce,atco_enc1_opt2_20_12,spire7-replay600,600,unsat,10.479883,"raw cdcl race, clause-checked roster counting bound",published UNSAT,1
+40ae60a61929b6bfa2ac99ab4b9a0f7e,grs-96-192,spire7-replay600,600,unsat,33.965154,guard_closure,published UNSAT,1
+5314fd6ccb53b6f6af49a594ea68a273,oski15a01b15s_opt,spire7-replay600,600,unsat,115.700230,comparison_split,published UNSAT,1
+bd0b055b890a9ace598a0c4aba40de30,sat-bench-trig-bhaskara,spire7-replay600,600,unsat,155.372686,assertion_split,published UNSAT,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,spire7-stable14400,14400,unsat,11712.983851,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire7-stable14400,14400,solver-timeout,14400.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,spire7-stable14400,14400,unsat,8119.847521,"raw cdcl race, heavy-preprocessed arm",published UNSAT,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire7-stable14400,14400,solver-timeout,14400.000000,,,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire7-stable14400,14400,solver-timeout,14400.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire7-stage18000,18000,unsat,13925.191658,,published UNSAT,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire7-stage18000,18000,solver-timeout,18000.000000,,,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire7-stage18000,18000,solver-timeout,18000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,spire7-shrink10000,10000,solver-timeout,10000.000000,,,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire7-shrink10000,10000,solver-timeout,10000.000000,,,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire7-shrink10000,10000,solver-timeout,10000.000000,,,1
+c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire10-table300,300,sat,50.737800,table_circuit,model replay,1
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire11-sorting5000,5000,unsat-unverified,1576.679373,sorting_bound,sorting projection and RUP replay,0
+bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire8-sorting24000,24000,unsat-unverified,4886.209362,sorting_bound,sorting projection and RUP replay,1
+6cfd9ef85d9f6e62dcbb9a4fd9334c90,GreenTao_2-4-5_4231,spire12-novelty3600,3600,sat,550.772136,rnovelty,model replay,1

@@ -52,6 +52,7 @@ use block_csp
 use compact_domains
 use arithmetic_coloring
 use monochrome_walk
+use rnovelty
 use row_split
 use ternary_search
 use threshold_diffusion
@@ -61,7 +62,13 @@ use interval_packing
 use transition_capacity
 use ramsey_lex
 use gate_closure
+use guard_closure
 use gate_miter
+use comparison_split
+use functional_circuit
+use table_circuit
+use product_circuit
+use assertion_split
 use square_residue
 use signed_product
 use word_reach
@@ -118,6 +125,7 @@ use preprocess
 use sls
 use sls_gpu
 use sorting_network
+use sorting_bound
 use trim
 use explain
 use structural_pruning
@@ -260,11 +268,11 @@ use cover_split
 
 # Optional wall budgets for searches that cannot emit a clausal proof
 # or debit the conflict budget of the downstream solver.
--> wassat_fast_search_ms(enabled, name)
+-> wassat_fast_search_ms(enabled, name, maximum = 3600000)
   return 0 unless enabled
   value = env(name)
   return 0 if value == nil || value == "0"
-  wassat_decimal_in_range(name, value, 1, 3600000)
+  wassat_decimal_in_range(name, value, 1, maximum)
 
 # The mode a parsed option set selects: "proof" or "fast". `--drat` implies
 # proof mode -- it produces a certificate, just in the plain dialect.
@@ -1350,6 +1358,127 @@ use cover_split
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
+  rn_ms = wassat_fast_search_ms(extended_search, "WASSAT_RNOVELTY_MS")
+  if rn_ms > 0 && pair_quotient == nil
+    rn_seed = 1
+    rn_offset = 0
+    if env("WASSAT_RNOVELTY_SEED") != nil
+      rn_seed = wassat_decimal_in_range("WASSAT_RNOVELTY_SEED", env("WASSAT_RNOVELTY_SEED"), 0, 4294967295)
+    if env("WASSAT_RNOVELTY_OFFSET") != nil
+      rn_offset = wassat_decimal_in_range("WASSAT_RNOVELTY_OFFSET", env("WASSAT_RNOVELTY_OFFSET"), 0, 65535)
+    rn_order = env("WASSAT_RNOVELTY_ORDER")
+    if rn_order != nil && rn_order != "input" && rn_order != "maxima"
+      raise "WASSAT_RNOVELTY_ORDER must be input or maxima"
+    rn_work = i64[4]
+    rn_model = wassat_rnovelty(formula, clock_ms()+rn_ms, rn_work, rn_seed, rn_order == "maxima", rn_offset)
+    tprof = wassat_prof("cli.rnovelty", tprof)
+    wassat_prof_note("rnovelty steps=[rn_work[0]] best=[rn_work[1]] at=[rn_work[2]] remaining=[rn_work[3]]") if tprof != 0
+    if rn_model != nil && output.emit(rn_model,true)
+      wassat_status(quiet, "c mode: fast (R-Novelty+)")
+      wassat_status(quiet, "c lane: rnovelty")
+      wassat_status(quiet, "c rnovelty steps=[rn_work[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+  table_ms = wassat_fast_search_ms(extended_search, "WASSAT_TABLE_CIRCUIT_MS")
+  if table_ms > 0 && pair_quotient == nil && config.max_clause_size <= 5
+    table_work = i64[6]
+    table_model = wassat_table_circuit(formula,clock_ms()+table_ms,table_work)
+    tprof = wassat_prof("cli.table_circuit", tprof)
+    if table_model != nil && output.emit(table_model,true)
+      wassat_status(quiet, "c mode: fast (Boolean truth tables)")
+      wassat_status(quiet, "c lane: table_circuit")
+      wassat_status(quiet, "c table_circuit inputs=[table_work[0]] gates=[table_work[1]] ops=[table_work[2]] batches=[table_work[3]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+  sorting_ms = wassat_fast_search_ms(extended_search, "WASSAT_SORTING_BOUND_MS", 86400000)
+  if sorting_ms > 0 && pair_quotient == nil
+    sw = i64[9]
+    workers = 1
+    if !wassat_sequential? && env("WASSAT_SORTING_WORKERS") != nil
+      workers = wassat_decimal_in_range("WASSAT_SORTING_WORKERS", env("WASSAT_SORTING_WORKERS"), 1, 4)
+      workers = workers.min(System.cpu_count)
+    closed = wassat_sorting_bound(formula, clock_ms()+sorting_ms, sw, workers)
+    tprof = wassat_prof("cli.sorting_bound", tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (sorting network projection)")
+      wassat_status(quiet, "c lane: sorting_bound")
+      wassat_status(quiet, "c sorting_bound width=[sw[0]] offset=[sw[7]] tests=[sw[1]] probes=[sw[2]] cases=[sw[3]]")
+      wassat_status(quiet, "c conflicts: [sw[4]+budget_used], decisions: [sw[5]], props: [sw[6]]")
+      exit(20)
+  if (
+    extended_search && pair_quotient == nil && config.units == 1 &&
+    config.nvars <= 50000 && config.binary >= config.nvars && config.max_clause_size >= 8 &&
+    env("WASSAT_FUNCTIONAL_CIRCUIT") != "0"
+  )
+    word_work = i64[6]
+    closed = wassat_functional_circuit(formula, clock_ms() + 60000, word_work)
+    tprof = wassat_prof("cli.functional_circuit", tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (functional circuit elimination)")
+      wassat_status(quiet, "c lane: functional_circuit")
+      wassat_status(quiet, "c functional_circuit words=[word_work[4]] bits=[word_work[5]] nodes=[word_work[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if (
+    extended_search && pair_quotient == nil && config.units == 1 &&
+    config.nvars <= 50000 && config.binary >= config.nvars && config.max_clause_size >= 4 &&
+    config.ternary_count >= 4 && env("WASSAT_PRODUCT_CIRCUIT") != "0"
+  )
+    product_work = i64[6]
+    closed = wassat_product_circuit(formula, clock_ms() + 30000, product_work)
+    tprof = wassat_prof("cli.product_circuit", tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (Boolean product cancellation)")
+      wassat_status(quiet, "c lane: product_circuit")
+      wassat_status(quiet, "c product_circuit comparisons=[product_work[4]] strict_cover=[product_work[5]] nodes=[product_work[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && pair_quotient == nil && env("WASSAT_ASSERTION_SPLIT") != "0"
+    force_split = env("WASSAT_ASSERTION_SPLIT") == "1"
+    if (
+      force_split || (config.units >= 100 && config.units*10 <= config.nvars &&
+        config.max_clause_size >= 12 && config.binary >= config.nvars &&
+        config.ternary_count >= 2*config.nvars)
+    )
+      split_work = i64[6]
+      closed = wassat_assertion_split(formula, clock_ms() + 900000, split_work, !force_split)
+      tprof = wassat_prof("cli.assertion_split", tprof)
+      if closed
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c mode: fast (projected assertion cases)")
+        wassat_status(quiet, "c lane: assertion_split")
+        wassat_status(quiet, "c assertion_split cases=[split_work[1]] largest=[split_work[2]]")
+        wassat_status(quiet, "c conflicts: [budget_used+split_work[3]], decisions: [split_work[4]], props: [split_work[5]]")
+        exit(20)
+  if extended_search && pair_quotient == nil && wassat_guard_candidate?(config) && env("WASSAT_GUARD_CLOSURE") != "0"
+    guard_work = i64[6]
+    closed = wassat_guard_closure(formula, clock_ms() + 420000, guard_work)
+    tprof = wassat_prof("cli.guard_closure", tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (guarded congruence closure)")
+      wassat_status(quiet, "c lane: guard_closure")
+      wassat_status(quiet, "c guard_closure merges=[guard_work[0]] branches=[guard_work[2]]")
+      wassat_status(quiet, "c conflicts: [budget_used + guard_work[3]], decisions: [guard_work[4]], props: [guard_work[5]]")
+      exit(20)
+  if (
+    extended_search && pair_quotient == nil && config.units == 1 &&
+    config.binary >= config.nvars && config.max_clause_size >= 128 &&
+    env("WASSAT_COMPARISON_SPLIT") != "0"
+  )
+    cmp_work = i64[6]
+    closed = wassat_comparison_split(formula, clock_ms() + 420000, cmp_work)
+    tprof = wassat_prof("cli.comparison_split", tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (guarded circuit comparison)")
+      wassat_status(quiet, "c lane: comparison_split")
+      wassat_status(quiet, "c comparison_split merges=[cmp_work[0]] checked=[cmp_work[2]] goals=[cmp_work[1]]")
+      wassat_status(quiet, "c conflicts: [budget_used + cmp_work[3]], decisions: [cmp_work[4]], props: [cmp_work[5]]")
+      exit(20)
   # Dense exclusions with many initial assignments can shrink enough for
   # a small list of positive-row cases to cover the residual formula.
   if (

@@ -7,8 +7,24 @@ passed separate checks. Two of the 15 runs used external scheduling
 hints checked against the original CNF. This pass left 19 inputs open.
 [Three later SAT results](sc2026-coverage.md#three-new-sat-models)
 reduced that count to 16. [Two further results](sc2026-coverage.md#coloring-and-row-splitting)
-left 14 open. The
-[coverage table](sc2026-coverage.csv) selects one run per input across
+left 14 open. [A circuit comparison](sc2026-coverage.md#guarded-circuit-comparisons)
+reduced that count to 13. [Roster counting](sc2026-coverage.md#roster-counting)
+left 12 open. A longer run on T92 and
+[guarded congruence closure](sc2026-coverage.md#guarded-congruence-closure)
+left 10 open. A longer run on T90 and
+[functional circuit elimination](sc2026-coverage.md#functional-circuit-elimination)
+reduced that count to 8. [Product cancellation](sc2026-coverage.md#boolean-product-cancellation)
+left 7 open. [Projected assertions](sc2026-coverage.md#projected-assertions)
+left 6 open. The longer `g2-T97.2.1` run matched its published UNSAT
+verdict, leaving 5 open. Stable search with default and staged
+preprocessing matched the final two published UNSAT verdicts.
+A [truth table search](sc2026-coverage.md#truth-table-circuits) then found
+a model for another input. A [sorting network projection](sc2026-coverage.md#sorting-network-projection)
+refuted one of the two remaining inputs. A
+[GreenTao search](sc2026-coverage.md#greentao-progression-search) with
+a published seed found the final model, bringing cumulative coverage
+to 400 of 400. The [coverage table](sc2026-coverage.csv) selects one
+run per input across
 release builds and budgets. The [retry log](sc2026-retries.csv) retains
 the other attempts and timeouts. The public inputs informed development.
 
@@ -281,8 +297,20 @@ build/verify_vdw "$corpus"/vdw_4_8_n147--*.cnf 147 8 4
 The extended searches set each relevant internal budget one second below
 the external limit. The 60- and 120-second progression trials used eight workers.
 `ap1-660` preceded the reflection and worker changes. The `sequential`
-column denotes `WASSAT_SEQUENTIAL=1`. Runs labeled `wide` set
-`WASSAT_FLAT_64=1`. Elapsed times vary with load and worker admission.
+column denotes `WASSAT_SEQUENTIAL=1`. The `spire6-k5000` and
+`spire7-k5000` trials also set `WASSAT_KSEARCH=1`. The `spire6-pre5000` runs add
+`WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1 WASSAT_BVE_MARGIN=0` to those
+two settings. The `spire7-chrono10000` run also set `WASSAT_KCHRONO=1`
+on top of the `spire6-pre5000` settings. The `spire7-port10000` runs
+used `wassat portfolio input.cnf --fast --threads 2` with clause sharing.
+The `spire7-stable14400` runs set `WASSAT_SEQUENTIAL=1 WASSAT_KSEARCH=1`
+and `WASSAT_STABLE_ONLY=1 WASSAT_KCHRONO=1` with the default preprocessing policy.
+The `spire7-stage18000` runs added `WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1`
+to those four settings. The `spire7-shrink10000` runs used the
+`spire7-stable14400` settings with `WASSAT_SHRINK=1` and
+`WASSAT_SEQ_HEAVY_WEIGHT=24`.
+Runs labeled `wide` set `WASSAT_FLAT_64=1`.
+Elapsed times vary with load and worker admission.
 
 For the project runs, use the shell functions above. Set `PSPLIB` to
 the directory containing `j3037_9.mm` and `j3045_4.mm` from the j30

@@ -32,7 +32,7 @@ use roster_bound/refuter
     return nil if breaks < 8
   # Includes all fixed tables, candidate buffers and object/array headers.
   # Existing solvers and their memory reservations are retained unchanged.
-  scratch = 134217728 + 112 * (nv + 1) + 4 * nc
+  scratch = 134217728 + 116 * (nv + 1) + 8 * nc
   # Like the bounded resource and byte workers, use a six-GiB resident
   # envelope. The generic walker gate is smaller because its arenas grow.
   estimate = wassat_cdcl_arena_bytes(formula) * cdcl

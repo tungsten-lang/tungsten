@@ -18,6 +18,7 @@ Subcommands
     fetch     download either a size- and difficulty-bounded subset or the
               complete 400-instance main track into ``--dir``
     verify    verify that a local directory is the complete published track
+    audit     reconcile the cumulative coverage and retry tables with scores.csv
     run       run a solver over that subset and emit the competition's own
               results format: solverid,instanceid,runtime,status,score,vresult
     compare   join a ``run`` output against the published scores.csv
@@ -710,6 +711,111 @@ def compare_rows(field, mine):
             print(f"  {lane:40s} {count}")
 
 
+def audit_coverage(directory: Path, field: dict) -> tuple[Counter, int]:
+    """Check the recorded evidence and run selection. This does not replay proofs."""
+    def read(name):
+        with (directory / f"sc2026-{name}.csv").open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        if any(None in r or None in r.values() for r in rows):
+            raise ValueError(f"malformed row in {name}")
+        return rows
+
+    def unique(name):
+        rows = read(name)
+        index = {r["instanceid"]: r for r in rows}
+        if len(index) != len(rows):
+            raise ValueError(f"duplicate ID in {name}")
+        if not index.keys() <= field.keys():
+            raise ValueError(f"unpublished ID in {name}")
+        return index
+
+    coverage = unique("coverage")
+    if coverage.keys() != field.keys():
+        raise ValueError("coverage is missing published IDs")
+    extended = unique("extended")
+    retired = unique("retired")
+    summaries = {"even4-all": "", "qtr3-all": "qtr3_", "rank2-all": "rank2_"}
+    retries = read("retries")
+    attempts = defaultdict(dict)
+    for r in retries:
+        key, run = r["instanceid"], r["run"]
+        if key not in coverage or r["instance"] != coverage[key]["instance"]:
+            raise ValueError(f"{key} instance mismatch in {run}")
+        if (not run or run in summaries or run == "extended" or run in attempts[key]
+                or r["sequential"] not in ("0", "1")):
+            raise ValueError(f"{key} duplicate or invalid retry {run}")
+        attempts[key][run] = r
+
+    counts = Counter()
+    for key, row in coverage.items():
+        published_verdict = field[key]["verdict"]
+        checked = row["checked_status"]
+        if published_verdict not in ("sat", "unsat", "unknown") or row["published_verdict"] != published_verdict:
+            raise ValueError(f"{key} published verdict mismatch")
+        if key in retired and (checked != "sat" or retired[key]["instance"] != row["instance"]):
+            raise ValueError(f"{key} missing retired model")
+        sources = dict(attempts[key])
+        if key in extended:
+            sources["extended"] = dict(extended[key], verification="model replay")
+        for label, prefix in summaries.items():
+            status = row[prefix + "status_2s"]
+            evidence = {"sat": "model replay", "unsat": "published UNSAT"}.get(status, "")
+            if label == row["run"]:
+                evidence = row["verification"]
+            sources[label] = dict(instance=row["instance"], limit_sec="2", status=status,
+                                  solve_sec=row[prefix + "solve_2s"], lane=row[prefix + "lane_2s"],
+                                  verification=evidence)
+
+        for run, source in sources.items():
+            status, evidence = source["status"], source["verification"]
+            # Completed rows time the whole subprocess call, including launch.
+            # TimeoutExpired is the only path that substitutes the exact limit.
+            limit, elapsed = int(source["limit_sec"]), float(source["solve_sec"])
+            if limit <= 0 or not 0 <= elapsed < float("inf") or (status == "solver-timeout" and elapsed != limit):
+                raise ValueError(f"{key} invalid timing in {run}")
+            if status in ("solver-timeout", "unknown"):
+                if evidence:
+                    raise ValueError(f"{key} evidence for an undecided run {run}")
+                continue
+            if status == "sat":
+                valid = evidence == "model replay" and published_verdict != "unsat"
+            elif status == "unsat":
+                valid = evidence.startswith("published UNSAT") and published_verdict == "unsat"
+            elif status == "unsat-unverified":
+                valid = (published_verdict == "unknown" and evidence != "model replay"
+                         and not evidence.startswith("published UNSAT"))
+            else:
+                valid = False
+            if not valid:
+                raise ValueError(f"{key} invalid evidence or verdict in {run}")
+            if evidence and (status.removesuffix("-unverified") != checked or limit < int(row["limit_sec"])):
+                raise ValueError(f"{key} conflicting or lower-limit result in {run}")
+
+        if checked == "open":
+            if any(row[k] for k in ("run", "limit_sec", "solve_sec", "lane", "verification")):
+                raise ValueError(f"{key} open row has a selected run")
+        else:
+            selected = sources.get(row["run"])
+            if not selected or not row["verification"] or any(
+                selected[k] != row[k] for k in ("instance", "limit_sec", "solve_sec", "lane", "verification")
+            ):
+                raise ValueError(f"{key} selected run does not match its source")
+        counts[checked] += 1
+    return counts, len(retries)
+
+
+def cmd_audit(args) -> None:
+    field = published()
+    if len(field) != 400:
+        raise SystemExit(f"expected 400 published IDs, got {len(field)}")
+    try:
+        counts, retries = audit_coverage(args.docs, field)
+    except (KeyError, OSError, ValueError) as error:
+        raise SystemExit(f"coverage audit failed: {error}") from error
+    print(f"{counts['sat'] + counts['unsat']}/{len(field)} checked, "
+          f"{counts['sat']} SAT, {counts['unsat']} UNSAT, {counts['open']} open, {retries} retries")
+
+
 def cmd_select(args) -> None:
     """Re-run the competition's own benchmark compilation script."""
     root = CACHE / "bcs" / "benchmark-compilation-script"
@@ -749,6 +855,10 @@ def main() -> None:
         help="also check DIMACS counts, literal ranges and GBD instance IDs",
     )
     v.set_defaults(func=cmd_verify)
+
+    a = sub.add_parser("audit", help="check cumulative coverage and retry records")
+    a.add_argument("--docs", type=Path, default=Path(__file__).resolve().parents[1] / "docs")
+    a.set_defaults(func=cmd_audit)
 
     r = sub.add_parser("run", help="run a solver, emit competition-format rows")
     r.add_argument("--dir", type=Path, default=DEFAULT_DIR)

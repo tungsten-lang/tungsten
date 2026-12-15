@@ -1476,7 +1476,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   # slot, which an arm that never learns a clause has no use for); conflicts
   # and decisions are zero by construction and are not written.
   -> lucky_shared(res, base)
-    res[base + @nvars + 6] = ccall("__w_clock_ms")
+    res[base + @nvars + 6] = clock_ms()
     status = self.lucky_probe
     res[base] = status
     if status == 1
@@ -1486,7 +1486,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
         v += 1
     res[base + @nvars + 1] = @pstate[4]
     res[base + @nvars + 4] = 0
-    res[base + @nvars + 5] = ccall("__w_clock_ms")
+    res[base + @nvars + 5] = clock_ms()
     if (status == 1 || status == 0 - 1) && @stop_cell != nil
       won = wassat_stop_publish(@stop_cell, status)
     0
@@ -3577,6 +3577,10 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     if @proof_mode == WASSAT_PROOF_DRAT
       self.ensure_drat_ops
       self.log_drat_deletions
+    # A chronological backjump can leave root literals queued. Propagating
+    # through pre-compaction offsets or shortened clauses would then edit
+    # unrelated clauses. An empty queue can wait for the normal repack.
+    self.rebuild_watch_pools if @need_clean && @qhead < @tsize
     st = @inp_pm
     again = true
     while again && @ok
@@ -3881,7 +3885,14 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       # of a substantial table; retain small and mostly-live databases.
       growing_recycled = false
       cleaned_due = self.root_clean_due? && @dlevel == 0
-      can_flush_watches = !@irred_dirty && @learned_start > 0 && @learned_start <= @ncl && !cleaned_due && @wp_state[0] * 5 < @wp_state[1] * 4 && (!remap || @bl_state[0] * 5 < @bl_state[1] * 4)
+      # Large inputs can spend more time repacking the input watches than
+      # reducing learned clauses. A roomy layout can already use over 80%
+      # of the pool immediately after a repack. In the sparse case keep
+      # using those lists until less than 5% is available for relocation.
+      suffix = @ncl - @learned_start
+      sparse = @nvars >= 16384 && suffix * 4 <= @nvars && !@need_clean
+      room = sparse ? @wp_state[0] * 20 < @wp_state[1] * 19 : @wp_state[0] * 5 < @wp_state[1] * 4
+      can_flush_watches = !@irred_dirty && @learned_start > 0 && suffix >= 0 && !cleaned_due && room && (!remap || @bl_state[0] * 5 < @bl_state[1] * 4)
       if can_flush_watches && !remap && @recycle_growing && @dlevel == 0 && @ncl >= 65536
         # If growing-table index recycling will trigger across 0..@ncl, skip
         # the learned-only watch flush and let the full repack handle both.
@@ -3891,7 +3902,10 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       # on newly dead clauses; `log_drat_deletions` only reads `ar[st..st+n)`.
       if can_flush_watches
         wassat_reduce_stamp_stx_from(@cmeta, @alive, @arena, @ncl, @learned_start, @learned_arena_start)
-        wassat_ws_flush_learned(@arena, @wsdir, @wpool, 2 * @nvars + 4, @learned_arena_start)
+        if sparse
+          wassat_ws_flush_sparse(@arena, @wsdir, @wpool, @cmeta, @mstk, @learned_start, @ncl, @learned_arena_start)
+        else
+          wassat_ws_flush_learned(@arena, @wsdir, @wpool, 2 * @nvars + 4, @learned_arena_start)
       self.log_drat_deletions if @proof_mode == WASSAT_PROOF_DRAT
       if !@irred_dirty && @learned_start > 0
         wassat_reduce_compact_from(@cmeta, @alive, @arena, @clbd, @cused,
@@ -3924,10 +3938,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       self.refresh_irred_prefix if remap || @irred_dirty
 
       # Binary entries carry clause indices. Long entries carry arena offsets.
-      # When root cleaning is about to run at level 0, it repacks both pools
-      # immediately after cleaning, so rebuilding here as well would scan the
-      # entire database twice back-to-back.
-      unless can_flush_watches || cleaned_due
+      # If root cleaning takes ownership of the repack, make it mandatory
+      # even on cancellation and tell it the incoming watches are stale.
+      if cleaned_due
+        @need_clean = true
+      elsif !can_flush_watches
         if remap
           self.rebuild_watch_pools
         else
@@ -6304,7 +6319,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     self.solve_slab(res, base, 0, false)
 
   -> solve_slab(res, base, max_conflicts, publish_unsat)
-    res[base + @nvars + 6] = ccall("__w_clock_ms")
+    res[base + @nvars + 6] = clock_ms()
     if @pending_simplify >= 0
       cong = @pending_simplify
       @pending_simplify = -1
@@ -6331,7 +6346,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     res[base + @nvars + 3] = @share_dropped
     res[base + @nvars + 7] = @share_filtered
     res[base + @nvars + 4] = @conflicts
-    res[base + @nvars + 5] = ccall("__w_clock_ms")
+    res[base + @nvars + 5] = clock_ms()
     # first decisive answer raises the stop flag for every other arm
     if (status == 1 || (status == 0 - 1 && publish_unsat)) && @stop_cell != nil
       won = wassat_stop_publish(@stop_cell, status)
@@ -9226,35 +9241,66 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 # Flush dead learned watches and remap surviving learned arena offsets in place.
 # Irredundant entries (stx < start_wp) never touch @arena or @cmeta, and blocks
 # containing only irredundant watches perform zero writes.
--> wassat_ws_flush_learned(ar, wd, wp, nlits, start_wp) (i32[] i32[] i64[] i64 i64) i64
+-> wassat_ws_flush_block(ar, wd, wp, wdi, start_wp) (i32[] i32[] i64[] i64 i64) i64
   word_mask = 4294967295 ## i64
+  wn = wd[wdi + 1] ## i64
+  if wn > 0
+    lo = wd[wdi] ## i64
+    end_j = lo + wn ## i64
+    j = lo
+    while j < end_j && (wp[j] >> 32) < start_wp
+      j += 1
+    if j < end_j
+      dst = j
+      while j < end_j
+        e = wp[j] ## i64
+        stx = e >> 32 ## i64
+        if stx < start_wp
+          wp[dst] = e if dst != j
+          dst += 1
+        else
+          nstx = ar[stx - 2] ## i64
+          if nstx >= 0
+            wp[dst] = (nstx << 32) | (e & word_mask)
+            dst += 1
+        j += 1
+      wd[wdi + 1] = dst - lo
+  0
+
+-> wassat_ws_flush_learned(ar, wd, wp, nlits, start_wp) (i32[] i32[] i64[] i64 i64) i64
   li = 0 ## i64
   while li < nlits
-    wdi = li << 2 ## i64
-    wn = wd[wdi + 1] ## i64
-    if wn > 0
-      lo = wd[wdi] ## i64
-      end_j = lo + wn ## i64
-      j = lo
-      while j < end_j && (wp[j] >> 32) < start_wp
-        j += 1
-      if j < end_j
-        dst = j
-        while j < end_j
-          e = wp[j] ## i64
-          stx = e >> 32 ## i64
-          if stx < start_wp
-            wp[dst] = e if dst != j
-            dst += 1
-          else
-            nstx = ar[stx - 2] ## i64
-            if nstx >= 0
-              wp[dst] = (nstx << 32) | (e & word_mask)
-              dst += 1
-          j += 1
-        wd[wdi + 1] = dst - lo
+    wassat_ws_flush_block(ar, wd, wp, li << 2, start_wp)
     li += 1
   0
+
+# Every long watch in the suffix belongs to one of the first two literals
+# in its clause. Include newly deleted clauses here, before DRAT logging
+# clears their lengths. Earlier tombstones have length zero and no watches.
+# Negate each positive list size once to deduplicate the directory offsets.
+# The caller lends the idle analysis stack with room for two per clause.
+-> wassat_ws_flush_sparse(ar, wd, wp, cm, touched, start_ci, ncl, start_wp) (i32[] i32[] i64[] i32[] i64[] i64 i64 i64) i64
+  count = 0 ## i64
+  ci = start_ci ## i64
+  while ci < ncl
+    if cm[2*ci + 1] >= 3
+      st = cm[2*ci] ## i64
+      j = st
+      while j < st + 2
+        d = wassat_watch_lit_index(ar[j] ## i64) << 2
+        if wd[d + 1] > 0
+          wd[d + 1] = 0 - wd[d + 1]
+          touched[count] = d
+          count += 1
+        j += 1
+    ci += 1
+  i = 0 ## i64
+  while i < count
+    d = touched[i]
+    wd[d + 1] = 0 - wd[d + 1]
+    wassat_ws_flush_block(ar, wd, wp, d, start_wp)
+    i += 1
+  count
 
 # Remap learned binary clause indices in place after fixed-cap compaction.
 -> wassat_bl_flush_learned(bd, blp, gid, nlits, start_ci) (i32[] i64[] i64[] i64 i64) i64

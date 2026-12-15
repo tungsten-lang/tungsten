@@ -115,6 +115,32 @@ use ../lib/solver
   clauses
 
 describe "Wassat inprocessing" ->
+  it "repairs moved watches before propagating pending root literals" ->
+    # The binary subsumes clause 0. Compaction puts clause 1 at the old
+    # offset of clause 0 while the assignment falsifying 1 is still queued.
+    clauses = [[1, 2, 3], [4, 5, 6], [2, 3]]
+    s = InprocessFixture.new(6, clauses, WASSAT_PROOF_NONE, 0)
+    s.run_subsume(1, 100000)
+    expect(s.clause_alive?(0)).to eq(false)
+    s.enqueue(-1, -1)
+    s.reduce_db
+    expect(s.clause_lits(1)).to eq([4, 5, 6])
+    expect(s.solve_assuming([-4, 5, -6])["status"]).to eq(1)
+
+  it "preserves root implications when compaction also recycles clause indices" ->
+    s = InprocessFixture.new(9, [[1, 2, 3], [4, 5, 6], [7, 8, 9]], WASSAT_PROOF_NONE, 0)
+    s.enable_inprocess(1, 20)
+    s.enable_fixed_caps
+    s.enqueue(1, -1)
+    s.inprocess_round
+    # The last clean dropped the first clause. A root assignment now
+    # triggers another clean without a preceding subsumption rewrite.
+    third = s.clause_lits(2)
+    s.enqueue(0-s.clause_lits(1)[0], -1)
+    s.reduce_db
+    expect(s.clause_lits(1)).to eq(third)
+    expect(s.solve_assuming([0-third[0], third[1], 0-third[2]])["status"]).to eq(1)
+
   it "strips root-false literals and drops root-satisfied clauses" ->
     clauses = [[1], [-1, 2, 3], [1, 4, 5], [6, 7, 8]]
     s = InprocessFixture.new(8, clauses, WASSAT_PROOF_NONE, 0)

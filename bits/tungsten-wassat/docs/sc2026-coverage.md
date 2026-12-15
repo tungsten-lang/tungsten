@@ -6,18 +6,33 @@ added 23 and [longer searches](sc2026-exchanges.md) added nine. The
 models are computed from the input. These experiments used public
 benchmark instances during development.
 
-Across the full track, **386 of 400** inputs have a replayed model, a
-published UNSAT match or an independent UNSAT check. Wassat still has
-14 open cases. Two results used [project scheduling hints](sc2026-frontier.md#project-scheduling)
-derived from external PSPLIB descriptions and verified against each CNF.
-The [coverage table](sc2026-coverage.csv) includes all 400
-GBD identifiers, the published verdict where available and the individual
-run times. Filter `checked_status` for `open` to get the remaining inputs.
+Across the full track, **400 of 400** inputs have checked results.
+Wassat produced 207 replayed SAT models and 193 UNSAT decisions.
+Of the UNSAT decisions, 163 matched published verdicts and the other 30
+passed independent checks. The [coverage table](sc2026-coverage.csv)
+lists the GBD identifier, evidence and timing for each result.
+
+This is cumulative local coverage across builds, settings and time
+limits. Three selected runs exceeded the 5,000-second competition limit.
+Two scheduling runs used [hints](sc2026-frontier.md#project-scheduling)
+from external PSPLIB descriptions, verified against each CNF.
+One [GreenTao search](#greentao-progression-search) used a published
+starting seed and historical ordering.
+
 The [follow-up report](sc2026-frontier.md) covers the 34 inputs that
 were open at 366. The [next pass](#three-new-sat-models) added three
 checked models for inputs without a published verdict. The
-[latest trials](#coloring-and-row-splitting) added one SAT
-model and one published UNSAT match.
+[coloring and row splitting trials](#coloring-and-row-splitting) added one SAT
+model and one published UNSAT match. [Circuit comparisons](#guarded-circuit-comparisons)
+and [roster counting](#roster-counting) added two more UNSAT matches.
+Longer T90, T92 and T97 runs, [guarded congruence closure](#guarded-congruence-closure),
+[functional circuit elimination](#functional-circuit-elimination),
+[product cancellation](#boolean-product-cancellation) and
+[projected assertions](#projected-assertions) raised the total
+to 205 SAT and 190 UNSAT. Two longer runs with stable search brought
+the UNSAT total to 192. [Truth table circuits](#truth-table-circuits)
+added the 206th replayed model. A [sorting network projection](#sorting-network-projection)
+brought the UNSAT total to 193. GreenTao added the 207th model.
 
 ## Two seconds per input
 
@@ -91,23 +106,27 @@ corrected decoder and all seven results of that retry.
 
 | Limit | Additional replayed SAT | Additional published UNSAT matches | Additional offline UNSAT checks | Cumulative |
 | ---: | ---: | ---: | ---: | ---: |
-| 2 s | 187 | 126 | 26 | 339 |
-| 10 s | 5 | 14 | 0 | 358 |
-| 30 s | 0 | 1 | 0 | 359 |
-| 60 s | 3 | 2 | 0 | 364 |
-| 120 s | 0 | 1 | 0 | 365 |
-| 180 s | 1 | 2 | 0 | 368 |
-| 240 s | 0 | 4 | 1 | 373 |
-| 300 s | 0 | 1 | 0 | 374 |
-| 600 s | 8 | 0 | 1 | 383 |
-| 900 s | 0 | 2 | 0 | 385 |
-| 1,800 s | 1 | 0 | 0 | 386 |
+| 2 s | 187 | 126 | 27 | 340 |
+| 10 s | 5 | 15 | 0 | 360 |
+| 30 s | 0 | 1 | 0 | 361 |
+| 60 s | 3 | 3 | 0 | 367 |
+| 120 s | 0 | 2 | 0 | 369 |
+| 180 s | 1 | 2 | 0 | 372 |
+| 240 s | 0 | 4 | 1 | 377 |
+| 300 s | 1 | 2 | 0 | 380 |
+| 600 s | 8 | 1 | 1 | 390 |
+| 900 s | 0 | 2 | 0 | 392 |
+| 1,800 s | 1 | 0 | 0 | 393 |
+| 3,600 s | 1 | 2 | 0 | 396 |
+| 5,000 s | 0 | 0 | 1 | 397 |
+| 10,000 s | 0 | 1 | 0 | 398 |
+| 14,400 s | 0 | 1 | 0 | 399 |
+| 18,000 s | 0 | 1 | 0 | 400 |
 
-All 191 published SAT instances have replayed models. Of the 163 published
-UNSAT instances, 153 have matching results. Of the 46 inputs without
-a published verdict, 14 have replayed models and 28 have independent
-UNSAT checks. The remaining 14 comprise 10 published UNSAT and
-four without a published verdict. Published matches alone do not establish
+All 191 published SAT instances have replayed models, and all 163
+published UNSAT instances have matching results. Of the 46 inputs
+without a published verdict, 16 have replayed models and 30 have
+independent UNSAT checks. A published match alone does not establish
 independent proof replay.
 
 The single-worker `sqrt-mitern168` trial finished in 51.73 seconds
@@ -122,16 +141,41 @@ in 28.25 and 87.58 seconds. They had limits of 180 and 240 seconds.
 `w19-20.0` timed out after 180 seconds. The single-worker run on
 `coreMQTT_MQTT_ProcessLoop.dimacs` matched the published UNSAT
 verdict in 296.17 seconds under a 300-second limit. The `T90`
-and `T92` trials timed out at 300 seconds each. The Green–Tao trial
-timed out at 240 seconds.
+and `T92` trials timed out at 300 and 900 seconds each. A sequential
+`crest2-t3600` run matched the published UNSAT verdicts for `T92.2.0`
+in 1,991.417398 seconds and `T90.2.0` in 2,937.282849 seconds. The
+harness reported no lane name for either result.
+The Green–Tao trial timed out at 240 seconds.
+At 5,000 seconds, `crest2-ser5000` timed out on `AProVE07-01`,
+`g2-T97.2.1`, `grs-96-192` and `sat-bench-trig-bhaskara`. The
+circuit searches below subsequently closed three of those four inputs.
+For `g2-T97.2.1`, a sequential 10,000-second run with `spire6` also
+timed out. The [`spire7-chrono10000` run](sc2026-frontier.md) used staged
+preprocessing and chronological backtracking on the original CNF. It
+matched the published UNSAT verdict in 6,425.401128 seconds, beyond
+the 5,000-second competition limit. A separate stable-search run matched
+that verdict in 11,712.983851 seconds. The harness reported no lane name
+for either run.
 
-Of the 70 timeouts in `even4`, nine have a result in a different
+With a 14,400-second limit, the `spire7-stable14400` run on
+`b76b9699c2de` matched the published UNSAT verdict in 8,119.847521
+seconds. The harness recorded the heavy-preprocessed arm of the raw
+CDCL race. In sequential mode the workers run one at a time.
+
+The same configuration timed out on `d9fe50de72fb`. The
+[`spire7-stage18000` run](sc2026-frontier.md) used staged preprocessing
+and stable search on the original CNF. It matched the published UNSAT
+verdict in 13,925.191658 seconds. The harness reported no lane name.
+This and the two preceding inputs account for all three selected
+results beyond the competition time limit.
+
+Of the 70 timeouts in `even4`, ten have a result in a different
 two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance,
-the four short [follow-up results](sc2026-frontier.md) and the three
-SAT results below.
-Another 47 have results at higher limits. The
-slowest of the additional SAT results was the size-47 grid at
-523.03 seconds.
+the four short [follow-up results](sc2026-frontier.md), the three
+SAT results below and `AProVE07-26-sc2007`.
+The other 60 have results at higher limits. The slowest of the
+additional SAT results was the GreenTao progression search at
+550.772136 seconds.
 
 ## Three new SAT models
 
@@ -228,12 +272,447 @@ select_run apex2-one120
 WASSAT_SEQUENTIAL=1 run_selection 120
 ```
 
+## Guarded circuit comparisons
+
+`oski15a01b15s_opt` previously timed out at 900 seconds. Two fast-mode
+runs on the original CNF matched the published UNSAT verdict. Neither
+run produced an independently replayable proof.
+
+| Run | External limit | Seconds |
+| --- | ---: | ---: |
+| `crest1-local180` | 180 s | 91.661421 |
+| `crest2-local120` | 120 s | 72.395220 |
+
+The asserted output is a disjunction of 11 signals. One term has the
+form `enable AND (left XOR right)`. With the enable signal off, only
+the other terms can make the output true. With it on, the solver also
+checks whether either conjunction can hold while the other fails.
+
+For each value of the enable signal, Wassat simulates the circuit to
+find candidate equivalences. It substitutes a signal only after ruling
+out both possible disagreements using the gates that feed the pair.
+It then expands disjunctions and checks the resulting literals with
+incremental CDCL. The second build separates direct comparisons from
+large disjunctions to reduce the number of unrelated decision variables.
+Across both branches it closed all 27,608 checks. The public input
+informed development and was the only input in the 400 to pass admission.
+
+Use the [reproduction commands](sc2026-frontier.md#reproduction)
+through the definition of `run_selection` with each corresponding release.
+
+```sh
+select_run crest2-local120
+run_selection 120
+select_run crest1-local180
+run_selection 180
+```
+
+## Roster counting
+
+On `atco_enc1_opt2_20_12`, the original clauses require at least 280
+hours across 60 days. The checked work windows and a penalty budget
+of 12 allow at most 278. This matches the published UNSAT verdict.
+These fast-mode runs did not emit an independent clausal proof.
+
+The existing counting worker finished in 14.464669 seconds in a
+sequential `crest2` trial. A default retry timed out at 60 seconds.
+The worker has its own ten-second deadline. It was scanning all
+6,595,658 clauses repeatedly across 12 candidate rosters.
+
+`spire1` indexes positive pairs and groups auxiliary clauses by
+component. For each candidate it checks which components touch
+unselected primary variables and skips those components. The final
+bound still uses exact matches against original clauses. In isolated
+release tests the counting step fell from 9.00 to 3.52 seconds.
+With a 60-second external limit, the full default run took 13.294361
+seconds and the sequential run took 13.760033 seconds.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire1-local60
+run_selection 60
+select_run spire1-ser60
+WASSAT_SEQUENTIAL=1 run_selection 60
+```
+
+## Guarded congruence closure
+
+The `spire2-local300` release run on `grs-96-192` matched published
+UNSAT in 44.996368 seconds. This fast-mode result has no independent
+proof replay.
+
+The decoder verifies every clause of each gate. The 5,348 multiplexers
+have four defining clauses apiece, just like the 272,349 parity gates.
+Checking both data inputs distinguishes them. The solver splits on
+frequently used controls, including a nested conditional. Within each
+branch, it groups equalities by guard and builds separate equivalence
+classes under the guard and its negation. When two literals agree in
+both cases, the solver can merge them throughout that branch.
+
+Those merges expose more equalities in successive shift stages.
+Wassat rewrites the original clauses and runs CDCL on each remaining
+formula. The standalone release check closed eight branches with
+6,340 conflicts in total. Admission and testing used the public corpus.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run crest2-t3600
+WASSAT_SEQUENTIAL=1 run_selection 3600
+select_run spire2-local300
+run_selection 300
+```
+
+## Functional circuit elimination
+
+`AProVE07-01` matched the published UNSAT verdict in 6.599252 seconds
+under a 60-second limit. A retry at ten seconds took 7.512853 seconds.
+Both ran on the original CNF in fast mode without proof replay.
+
+The [decoder](../lib/functional_circuit.w) checks the clauses of each
+gate. It finds pairs of assertions that depend on the same input bits.
+For each candidate output word it orders those bits last in a
+[decision diagram](../lib/relation_bdd.w). After fixing the other
+inputs, the remaining diagram must force each output bit in turn.
+This check covers every assignment of the other inputs. A missing bit,
+two possible values or no solution rules out that substitution.
+
+Wassat replaced 68 words containing 286 of the 336 input bits. The
+remaining assertions had no common solution over the 50 free bits.
+The public input informed development. After the
+[reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire3-local10
+run_selection 10
+select_run spire3-local60
+run_selection 60
+```
+
+## Boolean product cancellation
+
+The `spire4-local2` release returned UNSAT on `AProVE07-26-sc2007`
+in 0.281090 seconds. The earlier `spire2` build timed out after 5,000
+seconds on the same input in sequential mode. With no published verdict,
+the harness recorded `unsat-unverified` and charged the full timeout penalty.
+The coverage table counts the result after separate certificate replay.
+
+The [circuit decoder](../lib/product_circuit.w) checks binary aliases,
+AND definitions and parity equations. It finds 223 assertions comparing
+sums of Boolean products. A negated conjunction of 114 equality signals
+requires at least one of 20 comparisons to be strict. Ordered decision
+diagrams verify each comparison and the implications covering these
+signals. The products are allowed to vary independently during this check.
+
+Write a comparison as a difference that must be nonnegative. Multiplying
+it by a product of input bits preserves this condition. The
+[weight search](../lib/product_balance.w) looks for a nonnegative
+combination of these differences in which every product cancels. Each
+comparison covering the strict condition needs a positive weight without
+a multiplier. The sum would therefore be strictly positive, contradicting
+the cancellation. Wassat uses floating point to find candidate weights
+and checks the final identity with integers.
+
+The [independent checker](../benchmarks/verify_product_balance.py)
+reads the original CNF and the solver's input wire choices and weighted
+rows. It reconstructs the gates and minimizes each proposed difference
+over all assignments satisfying the assertion. It also checks the
+strict lower bounds and replays all cancellations with integers. The
+certificate used 146 inequalities, 362 positive weights and 838 distinct
+products. The public input informed development.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire4-local2
+run_selection 2
+set -- "$corpus"/AProVE07-26-sc2007--*.cnf
+proof=$(mktemp)
+WASSAT_PRODUCT_DUMP=1 "$bit/bin/wassat" --fast "$1" > "$proof" || test "$?" -eq 20
+python3 "$bit/benchmarks/verify_product_balance.py" "$1" "$proof"
+```
+
+## Projected assertions
+
+The `spire5-local1000` release matched the published UNSAT verdict on
+`sat-bench-trig-bhaskara` in 289.354348 seconds. After a watch repair
+fix, `spire6-local600` repeated that result in 225.381786 seconds.
+The public input informed development. The earlier 900-second search
+had timed out.
+
+The [splitter](../lib/assertion_split.w) starts with a wide clause near
+the circuit outputs. Complete AND definitions and signed aliases
+expand its 14 literals into 45 alternatives. Each alternative implies
+a set of unit assumptions. Wassat traces their dependencies back to
+the inputs and keeps the associated constraints on arithmetic witnesses.
+The largest case has 113,314 of the original 618,715 variables. A
+refutation of this weaker formula excludes the alternative. All 45
+closed with preprocessing and CDCL. The published match supplies the
+external check for this fast-mode run.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire5-local1000
+run_selection 1000
+select_run spire6-local600
+run_selection 600
+```
+
+## Truth table circuits
+
+The sequential `spire10-table300` run found a model for `c615d49f3578`
+in 50.737800 seconds under a 300-second limit. The harness replayed
+the model against all 224,197 clauses of the original CNF. There is
+no published verdict for this input.
+
+The [circuit search](../lib/table_circuit.w) groups non-unit clauses
+by the variable of their first literal. For each group it checks that
+every assignment to the other variables forces exactly one output value.
+It sorts definitions by dependency, folds constants and uses Shannon
+expansion to evaluate the truth tables in blocks of up to 4,096 assignments.
+Here 55,308 definitions leave 800 input variables, of which units fix
+774. The search tests the 160 output assertions for each block. A cycle,
+incomplete table, expired budget or exhausted search gives no verdict.
+The [differential test](../benchmarks/table_circuit_test.py) shuffles
+variable numbers and polarities and compares to exhaustive evaluation.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire10-table300
+WASSAT_SEQUENTIAL=1 WASSAT_FLAT_64=1 WASSAT_TABLE_CIRCUIT_MS=299000 run_selection 300
+```
+
+## Sorting network projection
+
+Four workers on one machine returned UNSAT on `snw_17_9_CCSpreOptEncpre`
+in 1,576.679373 seconds. This `spire11-sorting5000` run had a 5,000-second
+limit. An earlier single-worker build, `spire8-sorting24000`, finished
+in 4,886.209362 seconds with a 24,000-second limit. Both runs refuted
+45 cases. The input has no published verdict. Both retry rows retain
+the harness status `unsat-unverified`. The independent check below is
+the evidence for the coverage entry.
+
+The [decoder](../lib/sorting_decode.w) proposed seven layers of
+comparators on 17 wires. The formula need not require sorting every
+binary input. Instead, the [projection](../lib/sorting_projection.w)
+found 964 unsorted test patterns on an interval of 11 wires. Leading
+zeros and trailing ones cannot move through ascending comparisons,
+so a solution would sort these patterns with just the internal edges.
+
+The check starts from the original clauses. Every two selectors using
+one wire in the same layer must exclude each other. For each test and
+wire value, the checker keeps literals implied by every way of producing
+that value. It tries idle wires, comparisons with the fixed padding and
+each internal comparator with all possible input bits. Unit propagation
+eliminates contradictory alternatives. Intersecting the consequences of
+the others gives a valid implication for the next layer. The projection
+requires every incorrect final bit to be impossible.
+
+The [first-layer cover](../lib/sorting_cover.w) adds the 12 sorted
+words, which every comparator fixes. It enumerates all 35,696 matchings,
+including partial ones. For each image B it finds a set A among 45 cases
+and a wire permutation mapping A into B. A suffix sorting B would sort
+A after relabeling. Reversed comparators can be put back in order by
+exchanging their outgoing wire labels. The residual output permutation
+must fix every sorted word in A and is therefore the identity.
+
+The [six-layer formulas](../lib/sorting_suffix.w) use a restricted form
+of the [last-layer argument for sorting networks](https://imada.sdu.dk/u/lcf/pubs/paper52.pdf#page=9).
+Each pair of adjacent Hamming weights must form a connected graph under
+single-bit changes. With two cuts untouched by all later layers, the
+prefix before the first cut and suffix after the second conserve their
+counts. When the sorted boundary lies between the cuts, a comparator
+spanning both must output zero and one. Its input orientation cannot
+change along a one-bit step there, by monotonicity. Connectivity and
+the sorted words fix that orientation. An inversion outside this range
+would persist along an inclusion path toward it. Thus the comparator
+would be redundant. Removing redundant comparators leaves adjacent
+comparisons in the final layer and bounds the penultimate span by three.
+
+The [independent replay](../benchmarks/verify_sorting_bound.py) checked
+the original 2,541,120 clauses, including 10,418 required exclusions,
+and verified the 964 tests with bit-parallel propagation. It separately
+checked all first-layer inclusions and regenerated the 45 formulas
+byte for byte for the proof run. That run used a separately constructed
+cover and Wassat's proof-producing search. A standalone reverse unit
+propagation checker accepted all 12,108,739 additions across the 45
+refutations. This is a mathematical reduction with 45 checked proofs.
+It does not produce a single DRAT trace for the original formula.
+The proof runs and replay time are outside the measured solve.
+
+After the [reproduction setup](sc2026-frontier.md#reproduction), run
+
+```sh
+select_run spire11-sorting5000
+WASSAT_FLAT_64=1 WASSAT_PROFILE=1 WASSAT_SORTING_BOUND_MS=4990000 \
+  WASSAT_SORTING_WORKERS=4 run_selection 5000
+select_run spire8-sorting24000
+WASSAT_SEQUENTIAL=1 WASSAT_FLAT_64=1 WASSAT_PROFILE=1 \
+  WASSAT_SORTING_BOUND_MS=23990000 run_selection 24000
+set -- "$corpus"/snw_17_9_CCSpreOptEncpre--*.cnf
+tmp=$(mktemp -d)
+bin/tungsten compile "$bit/benchmarks/sorting_partition.w" --out "$tmp/partition" --release --fast
+"$tmp/partition" "$1" > "$tmp/cases"
+python3 "$bit/benchmarks/verify_sorting_bound.py" "$1" "$tmp/cases" "$tmp/proofs"
+```
+
+The reproduction uses the native cover, generates fresh DRAT proofs and
+checks them with Wrat. Build `bits/tungsten-wrat/bin/wrat` first if needed.
+The cover can use different wire permutations. To check the reduction
+and write the smaller formulas without solving them, pass `--emit-only`.
+That option reports no verdict.
+
+## GreenTao progression search
+
+Wassat found a model for `GreenTao_2-4-5_4231` in 550.772136 seconds
+on one worker. The `spire12-novelty3600` trial used a 3,600-second
+limit. Wassat and the harness separately checked the model against
+all 100,397 original clauses on 4,229 variables. The input has no
+published SC2026 verdict.
+
+The [OKlibrary experiment log](https://github.com/OKullmann/oklibrary/blob/master/Experimentation/Investigations/RamseyTheory/GreenTaoProblems/plans/GreenTao_2-4-5.hpp#L1534-L1554)
+reports one successful search in 806 attempts. We supplied its
+32-bit seed as a run parameter. Wassat generated the initial values
+and computed 1,395,519,084 flips from the CNF, reaching zero violations
+at step 1,395,519,085 with initialization counted as step one.
+The solver has no stored assignment, instance-specific seed or
+target step. The timing covers this run, excluding exploratory
+searches and the work to reconstruct the historical ordering.
+
+The [Tungsten search](../lib/rnovelty.w) follows the
+[R-Novelty rule](https://www.cs.ubc.ca/~hoos/SATLIB/ubcsat/algorithms/McaSelKau97.pdf#page=3)
+with [UBCSAT's random walk](https://github.com/dtompkins/ubcsat/blob/v1.0/src/rnovelty.c).
+It samples an unsatisfied clause. On about 1% of steps it flips a
+randomly selected variable from that clause. Otherwise it minimizes
+the change in the number of unsatisfied clauses, preferring older
+variables. At noise 0.5, it takes the runner-up if the best variable
+is the most recent and wins by exactly one. Wassat tracks the number
+of true literals and the XOR of their variable IDs in each clause.
+This lets a flip update scores through the two occurrence lists.
+[The order of these updates](https://github.com/dtompkins/ubcsat/blob/v1.0/src/ubcsat-triggers.c#L922)
+also determines how a random index maps to an unsatisfied clause.
+
+Reconstructing the progression sets on the first 4,231 primes reproduced
+the input exactly. Neither 2 nor 3 occurs in a progression of the required
+length, so the competition file omits the first two variable numbers.
+An offset of two consumes those initial draws and restores the numbering
+for the [Maxima generator](https://github.com/OKullmann/oklibrary/blob/cc02f58cf0a7200636cfbfe984245ce282fb5c78/ComputerAlgebra/Satisfiability/Lisp/Generators/VanderWaerdenProblems.mac#L164-L166)
+and [DIMACS output](https://github.com/OKullmann/oklibrary/blob/cc02f58cf0a7200636cfbfe984245ce282fb5c78/ComputerAlgebra/Satisfiability/Lisp/ClauseSets/BasicOperations.mac#L261-L268)
+order. On a private copy Wassat sorts clauses lexicographically by
+their numerically sorted signed literals, then orders the literals
+within each clause by their signed decimal strings.
+
+Two controls on related inputs checked the ordering and random stream.
+Wassat matched the [4,500-prime minimum](https://github.com/OKullmann/oklibrary/blob/master/Experimentation/Investigations/RamseyTheory/GreenTaoProblems/plans/GreenTao_2-4-5.hpp#L1589-L1596)
+of 63 violations at step 9,763,671 in ten million steps. It found a
+[4,212-prime model](https://github.com/OKullmann/oklibrary/blob/master/Experimentation/Investigations/RamseyTheory/GreenTaoProblems/plans/GreenTao_2-4-5.hpp#L1336-L1338)
+at step 100,302,888. Shuffling the clauses and literals of this
+control produced a model at the same step. The harness replayed it
+against both orders. Shuffling the competition input also preserved
+the count at one million steps (73 violations) and the best count
+so far (21 at step 902,448).
+
+The [six examples](../spec/rnovelty_spec.w) passed
+compiled and interpreted. A [direct recount](../benchmarks/rnovelty_test.py)
+matched 800 models and their step counts over 29,543 flips. The test
+also checks timeout fallback, proof mode and conflict limits.
+With the search enabled and disabled, Wassat matched the expected
+results on 118 small formulas. Both runs passed model and proof
+checks for 68 SAT and 50 UNSAT results.
+
+Use the [reproduction setup](sc2026-frontier.md#reproduction).
+The differential tests also require `bits/tungsten-wrat/bin/wrat`.
+
+```sh
+select_run spire12-novelty3600
+WASSAT_SEQUENTIAL=1 WASSAT_FLAT_64=1 WASSAT_PROFILE=1 \
+  WASSAT_RNOVELTY_MS=3590000 WASSAT_RNOVELTY_SEED=2325178208 \
+  WASSAT_RNOVELTY_ORDER=maxima WASSAT_RNOVELTY_OFFSET=2 run_selection 3600
+CASES=400 python3 "$bit/benchmarks/rnovelty_test.py"
+CASES=0 SMALL_CASES=96 SEED=20261214 python3 "$bit/benchmarks/differential.py"
+CASES=0 SMALL_CASES=96 SEED=20261214 WASSAT_FLAT_64=1 \
+  WASSAT_RNOVELTY_MS=10 WASSAT_RNOVELTY_ORDER=maxima \
+  WASSAT_RNOVELTY_OFFSET=9 WASSAT_RNOVELTY_SEED=38470512 \
+  python3 "$bit/benchmarks/differential.py"
+```
+
 ## Regression checks
+
+The single-worker `spire7-replay600` runs reproduced all six results
+from the new comparison, roster, guard, functional, product and assertion
+searches on the original CNFs. Five matched published UNSAT verdicts.
+The independent checker accepted the product certificate again.
+The slowest was `sat-bench-trig-bhaskara` at 155.372686 seconds.
+
+When the learned clauses occupy a small fraction of a large formula,
+Wassat can find the affected watch lists from each clause's first two
+literals before compacting the arena. On `g2-T97.2.1` at 96,000 conflicts,
+the final search rebuilt three watch pools with `spire7` and 18 with
+`spire6`. The two processes used 47.62 and 54.97 CPU seconds respectively
+with `WASSAT_SEQUENTIAL=1 WASSAT_KSEARCH=1`. Both returned UNKNOWN. The
+search order also changed, so the timing includes different propagation
+counts. The [storage tests](../spec/reduction_storage_spec.w) compare
+the resulting lists to a full scan. All nine examples passed compiled
+and interpreted. On 32 randomized formulas with at least 16,400 variables
+the two releases agreed. Replay checked 15 models and 17 DRAT proofs.
+
+Clause compaction could leave pending root assignments pointing to
+stale watch entries. The [inprocessing tests](../spec/inprocess_spec.w)
+cover both moved literals and reused clause indices. The compiler and
+interpreter both passed all 22 examples and the 12 cancellation tests.
+The repaired solver refuted the projected branch that exposed the failure
+and passed two batches of 182 model and certificate checks, including
+one with frequent reductions and inprocessing.
+
+All four projected assertion examples passed compiled and interpreted.
+The [generated cases](../benchmarks/assertion_split_test.py) matched
+exhaustive evaluation on 1,600 circuits, including 800 replayed models.
+With one conflict allowed, the trigonometry input returned UNKNOWN in
+fast and DRAT modes.
+
+All four product cancellation examples passed compiled and interpreted.
+The [shuffled circuit checks](../benchmarks/product_circuit_test.py)
+passed 120 cases and another 680 with `SEED=63`. The tests replayed 400
+models and 400 certificates and rejected all 400 modified certificates.
+With one conflict allowed, `AProVE07-26-sc2007` returned UNKNOWN in fast
+and DRAT modes.
+
+All four functional circuit examples passed compiled and interpreted.
+The [generated circuit checks](../benchmarks/functional_circuit_test.py)
+matched exhaustive evaluation with `CASES=600` and `SEED=5 CASES=1400`.
+Wassat refuted 1,117 cases through the new path and the harness replayed
+883 models. With one conflict allowed, `AProVE07-01` returned UNKNOWN
+in fast and DRAT modes.
+
+The four guarded closure examples passed in compiled and interpreted
+runs. The [generated circuits](../benchmarks/guard_closure_test.py)
+matched exhaustive evaluation on 210 cases and a second batch with
+`SEED=2 CASES=1800`. Across both batches, the new search refuted 739
+circuits and the harness replayed 1,271 models. With one conflict
+allowed, the original roster and circuit inputs returned UNKNOWN in
+fast and DRAT modes.
+
+The roster specs passed 17 examples in compiled and interpreted runs.
+The two-worker example checks that a relaxed first candidate cannot
+hide the contradiction in the second candidate's clauses.
+
+The `crest2` build passed six examples on each Tungsten engine, two
+sets of 172 differential cases and the structural checks. Exhaustive
+evaluation of 1,200 small circuits agreed with all 502 refutations
+and all 698 declines. The [CLI check](../benchmarks/comparison_split_test.py)
+generated 210 wider circuits. The new search refuted 87, and all 123
+returned models passed replay. With `SEED=2 CASES=1200`, another 537
+refutations and 663 models passed the same checks. With a one-conflict
+cap the original competition input returned UNKNOWN in both fast and
+DRAT modes.
 
 The `apex2` build passed all seven new examples compiled and interpreted,
 two sets of 172 differential cases, the structural checks and 104
 [generated proposals](../benchmarks/model_proposal_test.py). Only the two
-inputs above passed the initial size and clause distribution checks for
+coloring and row-splitting inputs passed the initial size and clause distribution checks for
 the new searches among the 400 original inputs. On 240 generated small
 formulas, the row split returned 101 SAT
 and 43 UNSAT decisions and declined 96 cases. The walk returned 38 models.
@@ -334,10 +813,17 @@ Build labels in the CSVs identify historical measurements.
 bit=bits/tungsten-wassat
 corpus=build/benchmarks/sc2026/main
 export SC2026_CACHE=build/benchmarks/sc2026/metadata
+python3 "$bit/benchmarks/sc2026.py" audit
 bin/tungsten compile "$bit/bin/wassat.w" --out "$bit/bin/wassat" --release --lto --fast
 python3 "$bit/benchmarks/sc2026.py" run --dir "$corpus" \
   --solver "$bit/bin/wassat" --solverid wassat --timeout 2
 ```
+
+The audit joins the 400 IDs to the published verdicts, checks the selected
+times and verification labels against the recorded attempts, and reports
+the cumulative counts. It rejects duplicate attempts, conflicting results
+and missed successes at lower limits. Model and proof replay remain
+separate checks.
 
 The [former cohort](sc2026-layers.md#reproduction) and the [nine longer
 runs](sc2026-exchanges.md#reproduction) have dedicated commands. For

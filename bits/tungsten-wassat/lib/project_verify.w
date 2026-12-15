@@ -364,6 +364,19 @@ use project_schedule
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return false if workers < 1 || workers > 12 || work.size < 27 || formula["flat_lits_bits"] == 32 || clock_ms() >= deadline
   return false if nv < 1 || nv > 100000 || nc < 1 || nc > 300000 || text == nil || text.size > 4000000
+  # One untrusted library may serve an entire batch. Each proposal must
+  # independently pass all the checks. Never combine restrictions, even
+  # across two valid projections. The deadline is shared by all attempts.
+  proposals = text.split("\n---\n")
+  return false if proposals.size > 16
+  k = 0
+  while k < proposals.size && clock_ms() < deadline
+    return true if wassat_project_try(formula, proposals[k], work, deadline, workers)
+    k += 1
+  false
+
+-> wassat_project_try(formula, text, work, deadline, workers)
+  nv = formula["nvars"]; nc = formula["flat_ncl"]
   i = 0
   while i < 27
     work[i] = 0

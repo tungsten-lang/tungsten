@@ -1,5 +1,9 @@
 # SC2026 main-track coverage
 
+The later [single-configuration run](sc2026-uniform.md) reached
+400/400 in one fresh sweep, with a maximum of 2,495.752105 seconds.
+The tables below preserve the earlier experiments across builds.
+
 Wassat has replayed a model for **every one of the 84 former assignment
 lookups**. Starting at 52, the [two-second comparison](sc2026-layers.md)
 added 23 and [longer searches](sc2026-exchanges.md) added nine. The

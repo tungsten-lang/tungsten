@@ -606,6 +606,7 @@ use cover_split
   proof_mode = WASSAT_PROOF_NONE
   proof_mode = WASSAT_PROOF_DRAT unless drat_final == nil
   proof_mode = WASSAT_PROOF_WRAT unless wrat_final == nil
+  long_search = proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0 && env("WASSAT_LONG_SEARCH") == "1"
   # Open/read the input before touching any proof destination. Large inputs
   # stay mapped through strict count/fill scans and are closed on every exit.
   tprof = wassat_prof_clock
@@ -632,7 +633,7 @@ use cover_split
     if cnf_mapping == nil
       formula = wassat_parse_cnf_native(cnf_text)
     elsif input_bytes <= 2147483647 && cnf_prefix != nil
-      formula = wassat_parse_cnf_mapped_fast(cnf_mapping, cnf_prefix)
+      formula = wassat_parse_cnf_mapped_fast(cnf_mapping, cnf_prefix, long_search)
     else
       formula = wassat_parse_cnf_mapped(cnf_mapping)
   ensure
@@ -662,6 +663,17 @@ use cover_split
   config_started = wassat_prof_clock()
   config = WassatConfig.from_formula(formula)
   formula["config"] = config
+  # One CLI invocation owns one input. Avoid replicating multi-gigabyte
+  # arenas across concurrent CDCL workers on large sparse formulas.
+  if long_search && config.nvars >= 2000000 && config.nclauses >= 8000000 && config.nclauses >= 3 * config.nvars
+    Env.set("WASSAT_SEQUENTIAL", "1")
+  eliminate = long_search && !flat32_raw && wassat_long_elimination?(config.nvars, config.nclauses, config.nliterals)
+  table_search = long_search && !flat32_raw && config.long_table_search?
+  # Keep the ordinary portfolio when its bounded exhaustive circuit
+  # evaluator can cover the entire primary input space.
+  if table_search && env("WASSAT_SMALL_CIRCUIT") != "0"
+    table_search = false if wassat_small_circuit_plan(formula) != nil
+  long_staged = false
   if config_started != 0
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
@@ -798,11 +810,12 @@ use cover_split
       exit(20)
     gm_plan = wassat_gm_schedule(formula)
     if gm_plan != nil
-      gm = wassat_gm_solve(formula, gm_plan, proof_mode, drat_out)
+      gm = wassat_gm_solve(formula, gm_plan, proof_mode, drat_out, long_search)
       if gm["status"] == -1
         wassat_publish_output(drat_out, drat_final, "DRAT") if drat_out != nil
         << "s UNSATISFIABLE"
         << "c mode: native gate miter sweep"
+        << "c lane: gate_miter" if long_search
         << "c conflicts: [gm["conflicts"]], decisions: [gm["decisions"]]"
         exit(20)
       if gm["status"] == 1 && output.emit(gm["model"], true)
@@ -1360,7 +1373,7 @@ use cover_split
         exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
   rn_ms = wassat_fast_search_ms(extended_search, "WASSAT_RNOVELTY_MS")
-  if rn_ms > 0 && pair_quotient == nil
+  if rn_ms > 0 && pair_quotient == nil && (!long_search || config.long_coloring_walk?)
     rn_seed = 1
     rn_offset = 0
     if env("WASSAT_RNOVELTY_SEED") != nil
@@ -1522,7 +1535,7 @@ use cover_split
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
   project_ms = wassat_fast_search_ms(extended_search, "WASSAT_PROJECT_MS")
-  if project_ms > 0 && env("WASSAT_PROJECT_HINTS") != nil
+  if project_ms > 0 && env("WASSAT_PROJECT_HINTS") != nil && config.nvars <= 100000 && config.nclauses <= 300000
     path = env("WASSAT_PROJECT_HINTS")
     if File.file?(path) && File.size(path) <= 4000000
       workers = 1
@@ -2912,7 +2925,17 @@ use cover_split
           << "c stats restarts=[spr["restarts"]] reduces=[spr["reduces"]] " + wassat_pre_stats_text(art["stats"], pre_msq)
           exit(spr["status"] == 1 ? 10 : 20)
 
-      staged_pre = art["raw"] == true && config.stage_pre_after_scout?
+      # Staging skips the portfolio, including its wide gate evaluator.
+      # Give that bounded refutation the same chance on dense tables.
+      if table_search && art["raw"] == true && env("WASSAT_SMALL_CIRCUIT") != "0"
+        wide = wassat_wide_plan(formula)
+        if wide != nil && wassat_wide_run(formula, wide, i64[4]) == 1
+          wassat_status(quiet, "s UNSATISFIABLE")
+          wassat_status(quiet, "c lane: wide_circuit")
+          wassat_status(quiet, "c conflicts: [budget_used], decisions: 0")
+          exit(20)
+      long_staged = art["raw"] == true && (eliminate || table_search)
+      staged_pre = long_staged || (art["raw"] == true && config.stage_pre_after_scout?)
       # After the scout, the staged pipeline can factor complete parity
       # tables. Only the preprocessor and its CDCL continuation see the
       # fresh suffix. The output object still checks the parsed input.
@@ -3140,6 +3163,7 @@ use cover_split
           race = nil if matrix_arms == 0
       if staged_pre
         pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, cdcl_formula) if pre == nil
+        pre.forbid_elimination_growth if eliminate
         pre.force_full_pipeline
         art = pre.run_light_flat(cdcl_formula)
         art = pre.run_heavy if art["status"] == 0
@@ -3223,6 +3247,7 @@ use cover_split
   s = nil
   result = nil
   cone_joint = nil
+  companion = nil
   if skip_final
     wassat_free_art_flat(pre, art)
     pre = nil
@@ -3248,6 +3273,19 @@ use cover_split
         s = scout_solver
         s.set_stop_cell(nil)
         s.set_shared_conflict_budget(nil, 0, 0)
+      elsif long_staged
+        s = Wassat.from_flat_kissat(formula["nvars"], art)
+        s.enable_chrono
+        if table_search
+          s.enable_stable_only
+          s.enable_recent_learning
+          if !wassat_sequential? && System.cpu_count > 1 && wassat_race_memory_fits?(formula, 2, 0, 1)
+            companion = Wassat.from_flat_kissat(formula["nvars"], art)
+            companion.enable_chrono
+            companion.enable_stable_only
+            companion.enable_shrink
+            companion.enable_target_stable_only
+            companion.enable_fixed_caps
       else
         art["single_consumer"] = true if art["raw"] == true && orig_formula == formula && probe_p == nil
         s = Wassat.from_flat(formula["nvars"], art, 0)
@@ -3306,7 +3344,9 @@ use cover_split
     # final_budget already excludes its completed conflicts.
     if proof_mode == WASSAT_PROOF_DRAT && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
       cone_joint = wassat_cone_parallel_solve(s, formula, solve_cap)
-    if cone_joint == nil
+    if companion != nil
+      result = wassat_staged_pair(s, companion)
+    elsif cone_joint == nil
       drat_par = nil
       if proof_mode == WASSAT_PROOF_DRAT && solve_cap == 0
         drat_par = wassat_drat_parallel_solve(s, art, formula, orig_formula)
@@ -3382,6 +3422,8 @@ use cover_split
     rtext = wassat_result_text(result)
     wassat_status(quiet, rtext.slice(0, rtext.size - 1))
   wassat_status(quiet, "c mode: [wassat_mode_of(options)]")
+  if long_staged
+    wassat_status(quiet, table_search ? "c lane: staged_tables" : "c lane: staged_elimination")
   wassat_status(quiet, "c conflicts: [agg_conflicts], decisions: [result["decisions"]]")
   wassat_status(quiet, "c stats restarts=[result["restarts"]] reduces=[result["reduces"]] " + pstats)
 
@@ -3512,7 +3554,31 @@ use cover_split
   else
     wassat_sls_solve(formula, flips, seed)
 
--> wassat_drat_master_body(s, stop, out)
+# Both workers solve the same preprocessed formula. Keep the growable
+# recent-clause solver on the coordinator and let the fixed-capacity
+# worker retire without cancelling its peer. Both use the same model
+# reconstruction and original-input check after the join.
+-> wassat_staged_pair(s, companion)
+  stop = i64[4]
+  s.set_stop_cell(stop)
+  companion.set_stop_cell(stop)
+  out = []
+  h = Thread.new -> wassat_solve_and_publish(companion, stop, out)
+  result = nil
+  begin
+    result = s.solve_budget(0)
+  ensure
+    z = wassat_stop_cancel(stop)
+    z = h.join
+  other = out[0]
+  if other["status"] != 0
+    raise "inconsistent staged results" if result["status"] != 0 && result["status"] != other["status"]
+    other["conflicts"] += result["conflicts"]
+    return other
+  result["conflicts"] += other["conflicts"]
+  result
+
+-> wassat_solve_and_publish(s, stop, out)
   r = s.solve_budget(0)
   if r["status"] != 0
     won = wassat_stop_publish(stop, r["status"])
@@ -3577,7 +3643,7 @@ use cover_split
   total_slots = n_helpers + sls_count
   slab = i64[total_slots * span]
   master_out = []
-  t_master = Thread.new -> wassat_drat_master_body(s, drat_stop, master_out)
+  t_master = Thread.new -> wassat_solve_and_publish(s, drat_stop, master_out)
   t_h0 = nil
   t_h1 = nil
   t_sls = nil

@@ -1986,6 +1986,17 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   block = Tungsten:AST:Block.new(["__factorial_acc", "__factorial_item"], [product])
   Tungsten:AST:Call.new(bounds, "reduce", [Tungsten:AST:Int.new(1)], block)
 
+# Both operands have already passed their heap tag checks. One mask
+# suffices to rule out a sign overlay on either payload.
+-> emit_bigint_no_sign_overlays(wfn, lhs, rhs)
+  pair = next_temp(wfn)
+  emit_wire_or_i64(wfn, lhs, rhs, pair)
+  sign = next_temp(wfn)
+  emit_wire_and_i64(wfn, pair, "140737488355328", sign)
+  clear = next_temp(wfn)
+  emit_wire_icmp_i64(wfn, sign, "eq", "0", clear)
+  clear
+
 -> lower_binary_op(ctx, node)
   wfn = ctx[:func]
   op = node.op
@@ -2937,14 +2948,9 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     declared_bigint_op = true
   declared_bigint_add = declared_bigint_op && lt == :BigInt && rt == :BigInt
   closed_mul1_square = node.left != nil && node.right != nil && is_ast_node?(node.left) && is_ast_node?(node.right) && ast_kind(node.left) == :var && ast_kind(node.right) == :var && node.left.name == node.right.name
-  # Once Core provenance and both method tables are locked, an exact
-  # `(BigInt BigInt)` multiplication can enter the exact built-in BigInt
-  # boundary directly. That boundary retains the tuned C shape dispatch while
-  # routing committed scalar leaves to Core; it avoids a trip through
-  # polymorphic w_mul without broadening native schoolbook selection. The
-  # exact sqr@1 checkpoint now makes identity safe here as well: one-limb
-  # squares enter the same raw leaf, while every wider square goes to the
-  # unchanged exact C dispatcher.
+  # Protected, locked BigInt pairs may enter Core's exact kernels.
+  # The generic runtime multiply handles all other proven BigInt shapes.
+  # Keep the polymorphic fallback until both heap tags are verified.
   closed_bigint_mul = env("TUNGSTEN_BIGINT_MUL_LOCKED_DIRECT") != "0" && op == :STAR && !bidir_mut && lt == :BigInt && rt == :BigInt && ctx[:mod][:protect_core] == true && (ctx[:mod][:method_tables_locked] == true || ctx[:mod][:auto_closed_world_devirt] == true)
   if op in (:PLUS :MINUS :STAR :AMPERSAND :PIPE :CARET :SLASH :PERCENT)
     bidir_report = :polymorphic
@@ -2958,11 +2964,10 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       ctx[:mod][:tag_report_infix] = []
     ctx[:mod][:tag_report_infix].push({op: op, route: bidir_report, fname: wfn[:source_method], class_name: ctx[:class_name]})
 
-  # Native-only follow-up after the exact sqr@1..5 checkpoints. At a
-  # protected+locked syntactic `a * a` site, identity is a compile-time fact:
+  # At a protected+locked syntactic `a * a` site, identity is a compile-time fact:
   # prove the sole receiver tag once, load its raw header once, and dispatch
-  # the five committed square leaves directly. Every other width enters the
-  # unchanged exact built-in square boundary; a stale type fact still falls
+  # available square leaves directly. Every other width enters the
+  # generic square boundary. A stale type fact still falls
   # to polymorphic w_mul before any header load. Keep an independent switch
   # so this integration can be measured against the exact checkpoint without
   # disabling the already-retained general locked-multiply optimization.
@@ -3027,9 +3032,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     cs_exact_name = "w_bigint_mul_builtin_exact"
     cs_exact_args = [lhs_reg, rhs_reg]
     if closed_sqr5_direct
-      # Preserve the proven 1..3 switch and keep both larger leaves out of
-      # the caller. The outlined default dispatcher extends the retained
-      # sqr@4 shape with the newly committed exact sqr@5 leaf.
+      # Keep larger leaves behind the outlined default path.
       cs_exact_name = "__w_bigint_sqr5_locked_exact"
       cs_exact_args.push(cs_size)
     elsif closed_sqr4_direct
@@ -3099,14 +3102,49 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     emit_wire_icmp_i64(wfn, cm_lsize, "eq", "1", cm_lone)
     emit_wire_cond_br(wfn, cm_lone, cm_exact_right_tag_label, nil, cm_right_tag_label)
 
-    # A left operand wider than one limb needs only the right tag proof
-    # before the exact built-in boundary; do not load its header here.
+    # Only targets with the exact Core kernels can specialize wider
+    # pairs. Keep one-limb products on their original path below.
     start_block(wfn, cm_exact_right_tag_label)
     cm_rmask = next_temp(wfn)
     emit_wire_and_i64(wfn, rhs_reg, cm_entry[:mask], cm_rmask)
     cm_rtag = next_temp(wfn)
     emit_wire_icmp_i64(wfn, cm_rmask, "eq", cm_entry[:tag], cm_rtag)
-    emit_wire_cond_br(wfn, cm_rtag, cm_slow_label, nil, cm_exact_label)
+    if ctx[:mod][:require_bigint_mul2_src] == true
+      cm_range_label = next_label(wfn, "mul.range")
+      cm_pair_label = next_label(wfn, "mul.pair")
+      cm_select_label = next_label(wfn, "mul.select")
+      emit_wire_cond_br(wfn, cm_rtag, cm_slow_label, nil, cm_range_label)
+
+      start_block(wfn, cm_range_label)
+      cm_small = next_temp(wfn)
+      emit_wire_icmp_i64(wfn, cm_lsize, "sle", "8", cm_small)
+      emit_wire_cond_br(wfn, cm_small, cm_exact_label, nil, cm_pair_label)
+
+      # The fixed kernels require distinct positive magnitudes of
+      # equal length. Check sign overlays as well as the signed sizes.
+      start_block(wfn, cm_pair_label)
+      cm_peer = next_temp(wfn)
+      emit_wire_and_i64(wfn, rhs_reg, "140737488355327", cm_peer)
+      cm_peer_size = next_temp(wfn)
+      emit_wire_load_u32_ptr(wfn, "4", cm_peer, cm_peer_size)
+      cm_equal = next_temp(wfn)
+      emit_wire_icmp_i64(wfn, cm_lsize, "eq", cm_peer_size, cm_equal)
+      cm_positive = emit_bigint_no_sign_overlays(wfn, lhs_reg, rhs_reg)
+      cm_distinct = next_temp(wfn)
+      emit_wire_icmp_i64(wfn, lhs_reg, "ne", rhs_reg, cm_distinct)
+      cm_match = next_temp(wfn)
+      emit_wire_and_i1(wfn, cm_positive, cm_equal, cm_match)
+      cm_valid = next_temp(wfn)
+      emit_wire_and_i1(wfn, cm_match, cm_distinct, cm_valid)
+      emit_wire_cond_br(wfn, cm_valid, cm_exact_label, nil, cm_select_label)
+
+      start_block(wfn, cm_select_label)
+      cm_fixed = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg, cm_lsize], nil, nil, "__w_bigint_mul_locked_exact", nil, nil, cm_fixed)
+      emit_wire_store_i64(wfn, cm_slot, cm_fixed)
+      emit_wire_br(wfn, cm_done_label, nil, nil)
+    else
+      emit_wire_cond_br(wfn, cm_rtag, cm_slow_label, nil, cm_exact_label)
 
     start_block(wfn, cm_right_tag_label)
     cm_one_rmask = next_temp(wfn)
@@ -3125,16 +3163,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     emit_wire_cond_br(wfn, cm_rone, cm_exact_label, nil, cm_one_payload_label)
 
     start_block(wfn, cm_one_payload_label)
-    cm_lsign_bits = next_temp(wfn)
-    emit_wire_and_i64(wfn, lhs_reg, "140737488355328", cm_lsign_bits)
-    cm_lpositive = next_temp(wfn)
-    emit_wire_icmp_i64(wfn, cm_lsign_bits, "eq", "0", cm_lpositive)
-    cm_rsign_bits = next_temp(wfn)
-    emit_wire_and_i64(wfn, rhs_reg, "140737488355328", cm_rsign_bits)
-    cm_rpositive = next_temp(wfn)
-    emit_wire_icmp_i64(wfn, cm_rsign_bits, "eq", "0", cm_rpositive)
-    cm_positive_pair = next_temp(wfn)
-    emit_wire_and_i1(wfn, cm_lpositive, cm_rpositive, cm_positive_pair)
+    cm_positive_pair = emit_bigint_no_sign_overlays(wfn, lhs_reg, rhs_reg)
     cm_identity = next_temp(wfn)
     emit_wire_icmp_i64(wfn, lhs_reg, "eq", rhs_reg, cm_identity)
     cm_one_ok = next_temp(wfn)
@@ -3213,16 +3242,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     start_block(wfn, cm_payload_label)
     cm_distinct = next_temp(wfn)
     emit_wire_icmp_i64(wfn, lhs_reg, "ne", rhs_reg, cm_distinct)
-    cm_lsign_bits = next_temp(wfn)
-    emit_wire_and_i64(wfn, lhs_reg, "140737488355328", cm_lsign_bits)
-    cm_lpositive = next_temp(wfn)
-    emit_wire_icmp_i64(wfn, cm_lsign_bits, "eq", "0", cm_lpositive)
-    cm_rsign_bits = next_temp(wfn)
-    emit_wire_and_i64(wfn, rhs_reg, "140737488355328", cm_rsign_bits)
-    cm_rpositive = next_temp(wfn)
-    emit_wire_icmp_i64(wfn, cm_rsign_bits, "eq", "0", cm_rpositive)
-    cm_positive = next_temp(wfn)
-    emit_wire_and_i1(wfn, cm_lpositive, cm_rpositive, cm_positive)
+    cm_positive = emit_bigint_no_sign_overlays(wfn, lhs_reg, rhs_reg)
     cm_payload_ok = next_temp(wfn)
     emit_wire_and_i1(wfn, cm_distinct, cm_positive, cm_payload_ok)
     emit_wire_cond_br(wfn, cm_payload_ok, cm_slow_label, nil, cm_fast_label)

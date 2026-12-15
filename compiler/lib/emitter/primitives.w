@@ -1624,7 +1624,7 @@
 # Boxed * fast path: 48-bit payload multiply via llvm.smul.with.overflow
 # (payload magnitudes < 2^47, so the i64 product can wrap) plus the i48 fit
 # check; overflow promotes through w_mul (BigInt) exactly as before.
--> mul_fast_helper_ir()
+-> mul_fast_helper_ir(reopened_bigint = false)
   out = StringBuffer(760)
   out << "define private i64 @__w_mul_fast(i64 %a, i64 %b) alwaysinline nounwind {\n"
   out << "entry:\n"
@@ -1649,6 +1649,18 @@
   out << "  %v = or i64 %m, -1688849860263936\n"
   out << "  ret i64 %v\n"
   out << "slow:\n"
+  # The generic runtime only sees the native product. A program
+  # which replaced BigInt#* must reach its own worker for two heap
+  # BigInts, even if the caller could not infer the operand types.
+  if reopened_bigint
+    out << "  %ba = icmp eq i64 %ta, 65531\n"
+    out << "  %bb = icmp eq i64 %tb, 65531\n"
+    out << "  %big = and i1 %ba, %bb\n"
+    out << "  br i1 %big, label %override, label %builtin\n"
+    out << "override:\n"
+    out << "  %product = tail call i64 @__w_bigint_times_src(i64 %a, i64 %b)\n"
+    out << "  ret i64 %product\n"
+    out << "builtin:\n"
   out << "  %sv = call i64 @w_mul(i64 %a, i64 %b)\n"
   out << "  ret i64 %sv\n"
   out << "}\n"

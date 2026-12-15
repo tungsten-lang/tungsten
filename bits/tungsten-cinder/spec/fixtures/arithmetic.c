@@ -8,6 +8,7 @@
 typedef uint64_t Word;
 typedef __uint128_t Wide;
 extern Word fft_gold_add(Word, Word), fft_gold_sub(Word, Word), fft_gold_mul(Word, Word);
+extern Word fft_choose_b_ok(Word, Word);
 extern Word bdiv_invert_v4(Word, Word);
 extern Word bdiv_qr_preinv(Word, Word, Word, Word, Word);
 extern Word bdiv_udiv_qr_3by2(Word, Word, Word, Word, Word, Word, Word, Word);
@@ -29,9 +30,32 @@ static Word bits(double x) {
     return u;
 }
 
+// Independent restoring division. The high two words start below
+// the normalized divisor, so the quotient fits in one word.
+static Word divide_word(Wide *r, Word low, Wide divisor) {
+    Word q = 0;
+    for (int bit = 63; bit >= 0; --bit) {
+        Word carry = *r >> 127;
+        *r = (*r << 1) | ((low >> bit) & 1);
+        if (carry || *r >= divisor) {
+            *r -= divisor;
+            q |= UINT64_C(1) << bit;
+        }
+    }
+    return q;
+}
+
 static void limbs(void) {
     const Word prime = UINT64_C(0xffffffff00000001);
     const Word edge[] = {0, 1, 2, prime - 1, prime, UINT64_MAX - 1, UINT64_MAX};
+    for (Word width = 8; width <= 24; ++width) {
+        Word digit = (UINT64_C(1) << width) - 1;
+        Word last = (prime - 1) / (digit * digit);
+        assert(fft_choose_b_ok(last - 1, width));
+        assert(fft_choose_b_ok(last, width));
+        assert(!fft_choose_b_ok(last + 1, width));
+        assert(!fft_choose_b_ok(UINT64_MAX, width));
+    }
     Word hash = 17;
     for (int i = 0; i < 4096; i++) {
         Word a = i < 49 ? edge[i / 7] : random_word();
@@ -48,8 +72,15 @@ static void limbs(void) {
         Word q = bdiv_qr_preinv(h, l, d, inv, (Word)&r);
         assert(q == num / d && r == num % d);
 
-        // Compare both limbs of the corrected remainder with Clang.
-        q = bdiv_udiv_qr_3by2(h, l, random_word(), d, b, inv, (Word)&rh, (Word)&rl);
+        // The reciprocal is floor((2^192 - 1) / divisor) - 2^64.
+        Wide divisor = ((Wide)d << 64) | b;
+        Wide remainder = ~(Wide)0 - divisor;
+        Word reciprocal = divide_word(&remainder, UINT64_MAX, divisor);
+        Word low = random_word();
+        remainder = num;
+        Word expected = divide_word(&remainder, low, divisor);
+        q = bdiv_udiv_qr_3by2(h, l, low, d, b, reciprocal, (Word)&rh, (Word)&rl);
+        assert(q == expected && rh == (Word)(remainder >> 64) && rl == (Word)remainder);
         hash = ((hash * 131 + q) * 131 + rh) * 131 + rl;
         Word p[8], powers[8], power = 1, rem = h;
         for (int j = 0; j < 8; j++) {

@@ -1089,7 +1089,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
-  rw :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
+  rw :inline_inst_count, :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
   rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
 
   -> new(@name, @is_internal, @is_preserve_most, @ret_ty, @param_tys)
@@ -1114,6 +1114,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @frame_slots_bytes = 0
     @phi_stage_off = 0
     @vec_lanes = nil
+    @inline_inst_count = nil
     @inline_base_cost = nil
     @has_ret_memo = nil
     @pristine = false
@@ -3775,8 +3776,14 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     while oi >= 0
       b = order[oi]
       if b != 0
-        nd = -1
         ps = preds[b]
+        if ps.size() == 1
+          # The unique incoming edge is a tree edge for a reachable
+          # non-entry block. Its immediate dominator never changes.
+          idom[b] = ps[0]
+          oi -= 1
+          next
+        nd = -1
         pi = 0
         while pi < ps.size()
           p = ps[pi]
@@ -3797,6 +3804,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           idom[b] = nd
           changed = true
       oi -= 1
+    # On a DAG the first reverse postorder visit sees every predecessor.
+    break if !cyclic
   [idom, order]
 
 # DFS intervals give constant-time dominance tests. For reachable

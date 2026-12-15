@@ -156,3 +156,25 @@ bigint_exact_seams_cache = {rows: nil}
     fn_out << "}\n\n"
     used_runtime_fns["__w_bigint_compare_src"] = false
     known_fns["__w_bigint_compare_src"] = true
+
+# Share one dispatcher across locked call sites. Inlining all of the
+# large fixed workers into a loop spills even the one-limb fast path.
+# The caller proves heap tags, signs and equal sizes before a product,
+# or passes the very same operand twice for a square.
+-> bigint_fixed_dispatch_ir(decl, name, op, widths)
+  out = StringBuffer(1400)
+  out << decl + name + "(i64 %a, i64 %b, i64 %size) nounwind noinline {\nentry:\n"
+  out << "  switch i64 %size, label %exact \[\n"
+  widths.each ->(width)
+    n = width.to_s()
+    out << "    i64 " + n + ", label %width" + n + "\n"
+  out << "  ]\n"
+  widths.each ->(width)
+    n = width.to_s()
+    out << "width" + n + ":\n"
+    out << "  %p" + n + " = tail call i64 @__w_bigint_" + op + n + "_src(i64 %a, i64 %b)\n"
+    out << "  ret i64 %p" + n + "\n"
+  out << "exact:\n"
+  out << "  %r = tail call i64 @w_bigint_mul_builtin_exact(i64 %a, i64 %b)\n"
+  out << "  ret i64 %r\n}\n\n"
+  out.to_s()

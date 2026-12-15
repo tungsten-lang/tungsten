@@ -937,15 +937,17 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     decls_out = decls_out + bigint_addsub_mut_fast_helper_ir() + "\n"
   if used_runtime_fns["__w_guard_class"] == true
     decls_out = decls_out + guard_class_helper_ir() + "\n"
-  if ccall_needed.has_key?("__w_bigint_sqr4_locked_exact") || ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
-    # Keep the large exact sqr@4 worker and its size test behind one outlined
-    # default-path call. Inlining either into the locked caller makes LLVM
-    # rebalance the already-measured 1..3 dispatch and clones hundreds of
-    # bytes into that hot loop.
+  need_fixed_mul = ccall_needed.has_key?("__w_bigint_mul_locked_exact")
+  need_fixed_sqr = ccall_needed.has_key?("__w_bigint_sqr4_locked_exact") || ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
+  if need_fixed_mul || need_fixed_sqr
     if !known_fns.has_key?("w_bigint_mul_builtin_exact") && decls_out.index("@w_bigint_mul_builtin_exact(") == nil
       decls_out = decls_out + "declare i64 @w_bigint_mul_builtin_exact(i64, i64) nounwind\n"
+  if need_fixed_mul
+    decls_out = decls_out + bigint_fixed_dispatch_ir("define private i64 @", "__w_bigint_mul_locked_exact", "mul", [2, 3, 4, 5, 6, 7, 8])
+  if need_fixed_sqr
     sqr_def_kw = is_runtime_slice ? "define internal i64 @" : "define i64 @"
-    decls_out = decls_out + sqr_def_kw + "__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {\nentry:\n  %is4 = icmp eq i64 %size, 4\n  br i1 %is4, label %four, label %exact\nfour:\n  %sr = tail call i64 @__w_bigint_sqr4_src(i64 %a, i64 %b)\n  ret i64 %sr\nexact:\n  %er = tail call i64 @w_bigint_mul_builtin_exact(i64 %a, i64 %b)\n  ret i64 %er\n}\n\n"
+    sqr_widths = (mod[:require_bigint_sqr8_src] == true && ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")) ? [4, 6, 7, 8] : [4]
+    decls_out = decls_out + bigint_fixed_dispatch_ir(sqr_def_kw, "__w_bigint_sqr4_locked_exact", "sqr", sqr_widths)
   if ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
     # Test only the new size before tail-chaining to the retained sqr@4
     # dispatcher, keeping the two outlined levels separate.
@@ -1183,7 +1185,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if !known_fns.has_key?("w_mul") && decls_out.index("@w_mul(") == nil
       decls_out = decls_out + "declare i64 @w_mul(i64, i64) nounwind\n"
     decls_out = decls_out + "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\n"
-    decls_out = decls_out + mul_fast_helper_ir() + "\n"
+    decls_out = decls_out + mul_fast_helper_ir(bigint_times_reopened_fn != nil) + "\n"
   divmod_fast_specs = [
     ["__w_div_fast", "w_div", "sdiv"],
     ["__w_mod_fast", "w_mod", "srem"]

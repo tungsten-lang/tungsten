@@ -1198,6 +1198,18 @@ use ./par
       if ext.op == :zext && ext.ty == LLTY_I64 && ext.ty2 == LLTY_I1 && ext.k0 == LLOP_VAL && ext.v0 == cmp.dst
         if ii + 2 < insts.size() && @fn_ir.val_uses[ext.dst] == 1
           top = insts[ii + 2]
+          if top.op == ins.op && top.ty == LLTY_I64 && top.k0 == LLOP_VAL && top.k1 == LLOP_VAL && ii + 3 < insts.size()
+            last = insts[ii + 3]
+            if last.op == ins.op && last.ty == LLTY_I64 && last.k0 == LLOP_VAL && last.v0 == top.dst && last.k1 == LLOP_VAL && last.v1 == ext.dst && @fn_ir.val_uses[top.dst] == 1
+              left = reg_op64(R_X9, top.k0, top.v0)
+              right = reg_op64(R_X10, top.k1, top.v1)
+              dest = dst_reg64(last.dst)
+              if plus
+                @a.adc_x(dest, left, right)
+              else
+                @a.sbc_x(dest, left, right)
+              commit_dst64(last.dst, dest)
+              return 4
           if top.op == ins.op && top.ty == LLTY_I64 && top.k1 == LLOP_VAL && top.v1 == ext.dst && (top.k0 == LLOP_VAL || top.k0 == LLOP_IMM)
             upper = reg_op64(R_X9, top.k0, top.v0)
             dest = dst_reg64(top.dst)
@@ -1268,23 +1280,40 @@ use ./par
 
   # Compare the low words first, then consume their borrow when
   # comparing the high words. The final C flag compares all 128 bits.
-  -> pair_compare?(eq, low, high, sel)
-    return false if eq.pred != :eq || low.op != :icmp || high.op != :icmp || sel.op != :select || sel.ty != LLTY_I1
-    return false if low.ty != LLTY_I64 || high.ty != LLTY_I64 || low.pred != high.pred || (low.pred != :ult && low.pred != :uge)
-    return false if high.k0 != LLOP_VAL || high.k1 != LLOP_VAL || eq.k0 != LLOP_VAL || eq.k1 != LLOP_VAL || high.v0 != eq.v0 || high.v1 != eq.v1
-    return false if low.k0 != LLOP_VAL || low.k1 != LLOP_VAL || sel.k0 != LLOP_VAL || sel.k1 != LLOP_VAL || sel.k2 != LLOP_VAL
-    return false if sel.v0 != eq.dst || sel.v1 != low.dst || sel.v2 != high.dst
-    return false if @fn_ir.val_uses[eq.dst] != 1 || @fn_ir.val_uses[low.dst] != 1 || @fn_ir.val_uses[high.dst] != 1
+  # With a zero-extended bound, the high comparison folds to a
+  # constant. The same borrow chain still works with XZR as its RHS.
+  -> pair_compare(bid, eq, insts, ii)
+    low = insts[ii]
+    high = insts[ii + 1]
+    return 0 if low.ty != LLTY_I64 || (low.pred != :ult && low.pred != :uge)
+    return 0 if eq.k0 != LLOP_VAL || low.k0 != LLOP_VAL || (low.k1 != LLOP_VAL && low.k1 != LLOP_IMM)
+    uses = @fn_ir.val_uses
+    return 0 if uses[eq.dst] != 1 || uses[low.dst] != 1
+    n = 2
+    if eq.k1 == LLOP_IMM && eq.v1 == 0
+      sel = high
+      return 0 if sel.k2 != LLOP_IMM || sel.v2 != (low.pred == :uge ? 1 : 0)
+    else
+      return 0 if ii + 2 >= insts.size() || high.op != :icmp || high.ty != LLTY_I64 || low.pred != high.pred
+      return 0 if high.k0 != LLOP_VAL || high.k1 != LLOP_VAL || eq.k1 != LLOP_VAL || high.v0 != eq.v0 || high.v1 != eq.v1
+      sel = insts[ii + 2]
+      return 0 if sel.k2 != LLOP_VAL || sel.v2 != high.dst || uses[high.dst] != 1
+      n = 3
+    return 0 if sel.op != :select || sel.ty != LLTY_I1 || sel.k0 != LLOP_VAL || sel.k1 != LLOP_VAL
+    return 0 if sel.v0 != eq.dst || sel.v1 != low.dst
     x = reg_op64(R_X9, low.k0, low.v0)
     y = reg_op64(R_X10, low.k1, low.v1)
     @a.cmp_r(x, y)
-    u = reg_op64(R_X9, high.k0, high.v0)
-    v = reg_op64(R_X10, high.k1, high.v1)
+    u = reg_op64(R_X9, eq.k0, eq.v0)
+    v = n == 2 ? R_XZR : reg_op64(R_X10, eq.k1, eq.v1)
     @a.sbcs_x(R_XZR, u, v)
-    rd = dst_reg64(sel.dst)
-    @a.cset(rd, lla64_icmp_cc(low.pred))
-    commit_dst64(sel.dst, rd)
-    true
+    cc = lla64_icmp_cc(low.pred)
+    used = emit_flag_users(bid, sel.dst, insts, ii + n, cc)
+    if used == 0
+      rd = dst_reg64(sel.dst)
+      @a.cset(rd, cc)
+      commit_dst64(sel.dst, rd)
+    n + used
 
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
@@ -1316,6 +1345,11 @@ use ./par
     while i < ii + count
       user = insts[i]
       return 0 if user.k0 != LLOP_VAL || user.v0 != dst
+      if neg == nil && count == 1 && user.op == :zext && user.ty2 == LLTY_I1 && user.ty == LLTY_I64
+        rd = dst_reg64(user.dst)
+        @a.cset(rd, cc)
+        commit_dst64(user.dst, rd)
+        return 1
       if neg == nil && count == 1 && user.op == :cond_br
         emit_conditional_edge(bid, user, cc)
         return 1
@@ -1331,6 +1365,10 @@ use ./par
       if i == negate_at
         rn = reg_op64(R_X9, neg.k1, neg.v1)
         @a.cneg_x(rd, rn, user.v1 == neg.dst ? cc : (cc ^ 1))
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == -1 && user.v2 == 0
+        @a.cinv_x(rd, R_XZR, cc)
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == -1
+        @a.cinv_x(rd, R_XZR, cc ^ 1)
       else
         r1 = reg_op64(R_X9, user.k1, user.v1)
         r2 = reg_op64(R_X10, user.k2, user.v2)
@@ -2319,6 +2357,7 @@ use ./par
     producer = insts[n - 2]
     return -1 if producer.dst != ret.v0 || @fn_ir.val_uses == nil || @fn_ir.val_uses[ret.v0] != 1
     op = producer.op
+    return ret.v0 if op == :zext && producer.ty2 == LLTY_I1 && producer.ty == LLTY_I64
     return ret.v0 if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
     return ret.v0 if op == :shl || op == :lshr || op == :ashr || op == :select || op == :fptosi || op == :fptoui
     return ret.v0 if op == :intrinsic && (producer.pred == "fshl.i32" || producer.pred == "fshr.i32" || producer.pred == "fshl.i64" || producer.pred == "fshr.i64")
@@ -2921,9 +2960,11 @@ use ./par
           if ins.pred == :uge && reduce_modulus?(ins, insts[ii], insts[ii + 1])
             ii += 2
             next
-          if ins.pred == :eq && ii + 2 < n && insts[ii].op == :icmp && pair_compare?(ins, insts[ii], insts[ii + 1], insts[ii + 2])
-            ii += 3
-            next
+          if ins.pred == :eq && insts[ii].op == :icmp
+            consumed = pair_compare(bid, ins, insts, ii)
+            if consumed > 0
+              ii += consumed
+              next
         if flag_idx == ii - 1
           cc = lla64_icmp_cc(ins.pred)
           consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)

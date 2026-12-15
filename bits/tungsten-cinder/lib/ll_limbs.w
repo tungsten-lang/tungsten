@@ -6,6 +6,7 @@ use ./ll_parser
 + LLLimbSplit
   -> new(@ir)
     @high = {}
+    @zero_high = {}
     @zero = [LLOP_IMM, 0]
 
   # Leave calls, memory, variable shifts and the wide ABI untouched.
@@ -26,6 +27,7 @@ use ./ll_parser
         if ins.ty == LLTY_I128
           if op == :zext
             return false if ins.ty2 != LLTY_I64
+            @zero_high[ins.dst] = true
           elsif op == :shl || op == :lshr
             return false if ins.k1 != LLOP_IMM || ins.v1 != 64
           elsif op == :icmp
@@ -46,6 +48,7 @@ use ./ll_parser
 
   -> half(kind, v, high)
     if kind == LLOP_VAL
+      return @zero if high && @zero_high[v]
       return [kind, high ? @high[v] : v]
     bits = (high ? (v >> 64) : v) & 0xFFFFFFFFFFFFFFFF
     [LLOP_IMM, bits > 0x7FFFFFFFFFFFFFFF ? bits - ((1 ## int) << 64) : bits]
@@ -70,7 +73,6 @@ use ./ll_parser
     hi = @high[dst]
     if op == :zext
       emit(:copy, dst, [ins.k0, ins.v0])
-      emit(:copy, hi, @zero)
       return nil
     x = half(ins.k0, ins.v0, false)
     u = half(ins.k0, ins.v0, true)
@@ -91,16 +93,30 @@ use ./ll_parser
       @out.push(sel)
       return nil
     if op == :add || op == :sub
-      upper = emit(op, nil, u, v)
       lower = emit(op, dst, x, y)
       flag = op == :add ? emit(:icmp, nil, lower, x, :ult) : emit(:icmp, nil, x, y, :ult)
       carry = emit(:zext, nil, flag)
+      # Keep the high operands live across the low-word result, so
+      # ADC/SBC can consume them directly after the carry test.
+      upper = emit(op, nil, u, v)
       emit(op, hi, upper, carry)
     elsif op == :mul
       emit(:mul, dst, x, y)
-      upper = emit(:umulh, nil, x, y)
-      cross = emit(:add, nil, emit(:mul, nil, x, v), emit(:mul, nil, y, u))
-      emit(:add, hi, upper, cross)
+      # Do not create dead multiplies and temporaries for a widened
+      # word. Full-width inputs still need both cross products.
+      uz = u[0] == LLOP_IMM && u[1] == 0
+      vz = v[0] == LLOP_IMM && v[1] == 0
+      if uz && vz
+        emit(:umulh, hi, x, y)
+      else
+        upper = emit(:umulh, nil, x, y)
+        if uz
+          cross = emit(:mul, nil, x, v)
+        elsif vz
+          cross = emit(:mul, nil, y, u)
+        else
+          cross = emit(:add, nil, emit(:mul, nil, x, v), emit(:mul, nil, y, u))
+        emit(:add, hi, upper, cross)
     else
       emit(op, dst, x, y)
       emit(op, hi, u, v)
@@ -112,7 +128,7 @@ use ./ll_parser
     n = @ir.n_vals
     while i < n
       if @ir.val_tys[i] == LLTY_I128
-        @high[i] = @ir.alloc_anon_val(LLTY_I64)
+        @high[i] = @ir.alloc_anon_val(LLTY_I64) if !@zero_high[i]
         @ir.val_tys[i] = LLTY_I64
       i += 1
     @ir.blocks.each ->(blk)

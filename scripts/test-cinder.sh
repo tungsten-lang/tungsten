@@ -27,7 +27,7 @@ done
 # Exercise the embedded kernels even on hosts where BLAS always resolves.
 # Use their real argument names and bodies, exposing just the raw i64 ABI.
 awk '
-  /^fn (__bc_[sd]gemm_row|__fft_gold_(add|sub|mul)|__bdiv_(invert_v4|qr_preinv|udiv_qr_3by2|mod_fold8_step))\(/ {
+  /^fn (__bc_[sd]gemm_row|__fft_gold_(add|sub|mul)|__fft_choose_b_ok|__bdiv_(invert_v4|qr_preinv|udiv_qr_3by2|mod_fold8_step))\(/ {
     sub(/^fn __/, "")
     sub(/\).*/, "")
     gsub(/, /, ", i64 %")
@@ -46,6 +46,28 @@ bin/cinder compile -O3 --no-lto -c "$work/arithmetic.ll" -o "$work/arithmetic.o"
 "$cc" -O3 -Wno-override-module "$fixtures/arithmetic.c" "$work/arithmetic.ll" -lm -o "$work/reference"
 "$work/reference" > "$work/reference.txt"
 diff -u "$work/reference.txt" "$work/arithmetic.txt"
+
+# Check the shortcut thresholds against the exact coefficient test.
+awk '/^fn __fft_choose_b_ok\(/,/^  IR$/ { print }
+     /^-> __fft_ntt_choose_b\(/,/^$/ { print }' \
+  core/runtime/bigint_div_fft_gmp.w > "$work/widths.w"
+cat >> "$work/widths.w" <<'WIDTHS'
+-> check_width(n) (i64) i64
+  b = 24
+  while b > 8 && __fft_choose_b_ok((64 * n + b - 1) / b, b) == 0
+    b -= 1
+  if __fft_ntt_choose_b(n) != b
+    exit(1)
+  0
+
+check_width(1)
+[24576, 94208, 360448, 1376256, 5242889, 19923019, 75498047, 285217023, 1073774592].each ->(cutoff)
+  check_width(cutoff - 1)
+  check_width(cutoff)
+  check_width(cutoff + 1)
+WIDTHS
+bin/tungsten --release --cinder -o "$work/widths" "$work/widths.w"
+"$work/widths"
 
 
 for level in -O0 -O2 -O3; do

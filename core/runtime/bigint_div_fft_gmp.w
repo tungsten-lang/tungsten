@@ -130,15 +130,17 @@ fn __fft_gold_sub(a, b) (i64 i64) i64
       ret i64 %r
   IR
 
+# The NTT packer tests widths 8..24. The squared digit fits in
+# 48 bits, but its product with the coefficient count needs i128.
 fn __fft_choose_b_ok(ncoef, bbits) (i64 i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
     entry:
       %one = shl i64 1, %bbits
       %m = sub i64 %one, 1
-      %m128 = zext i64 %m to i128
+      %sq64 = mul nuw i64 %m, %m
+      %sq = zext i64 %sq64 to i128
       %n128 = zext i64 %ncoef to i128
-      %sq = mul nuw i128 %m128, %m128
       %mx = mul nuw i128 %n128, %sq
       %p128 = zext i64 -4294967295 to i128
       %ok = icmp ult i128 %mx, %p128
@@ -258,8 +260,16 @@ fn __fft_ssa_inv_range_worker_addr(dummy) (i64) i64
   cur_ptr
 
 -> __fft_ntt_choose_b(n) (i64) i64
+  # ceil(64*n/b) * (2^b - 1)^2 < P iff
+  # n <= floor(b * floor((P-1)/(2^b - 1)^2) / 64).
+  # Skip the divisions for the common widths, preserving the exact
+  # strict bound at the Goldilocks prime P = 2^64 - 2^32 + 1.
+  return 24 if n <= 24576
+  return 23 if n <= 94208
+  return 22 if n <= 360448
+  return 21 if n <= 1376256
   bits = n * 64
-  bbits = 24
+  bbits = 20
   while bbits >= 8
     ncoef = (bits + bbits - 1) / bbits
     if __fft_choose_b_ok(ncoef, bbits) != 0

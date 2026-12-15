@@ -38,6 +38,23 @@ while i <= 8
   check("mul1 reverse [i]", multiply(word, wide), expected)
   i += 1
 
+# Same length alone is insufficient. Exercise both possible product
+# lengths, unequal neighbors, opposite signs and identity at each width.
+i = 2
+while i <= 9
+  low = (1 << (64 * (i - 1))) + 1
+  high = (1 << (64 * i)) - 1
+  near = high - 2
+  check("short product [i]", multiply(low, low + 2), builtin(low, low + 2))
+  check("full product [i]", multiply(high, near), builtin(high, near))
+  check("negative pair [i]", multiply(0 - high, near), builtin(0 - high, near))
+  check("negative peer [i]", multiply(high, 0 - near), builtin(high, 0 - near))
+  check("adjacent sizes [i]", multiply(low, high << 1), builtin(low, high << 1))
+  check("same payload [i]", multiply(high, high), builtin(high, high))
+  check("square [i]", square(high), builtin(high, high))
+  check("negative square [i]", square(0 - near), builtin(0 - near, 0 - near))
+  i += 1
+
 # Beyond the source scalar leaves and inside/outside source schoolbook.
 nine = (1 << (64 * 9 - 1)) + 97
 check("mul1 width nine", multiply(nine, word), builtin(nine, word))

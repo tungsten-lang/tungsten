@@ -2196,6 +2196,11 @@ describe "Cinder wide integer arithmetic" ->
     expect(phis[1].extra[0][2]).to eq(-1)
     expect(phis[2].extra[0][2]).to eq(0)
     expect(phis[2].extra[1][2] == phis[1].extra[1][2]).to eq(false)
+    # A widened 64-by-64 product has no cross terms or high copies.
+    ops = []
+    fn_ir.blocks[0].insts.each ->(ins)
+      ops.push(ins.op)
+    expect(ops).to eq([:copy, :copy, :mul, :umulh, :br])
 
   it "leaves wide stores, escaping arguments and variable shifts intact" ->
     ["store i128 %p, ptr %out", "call void @sink(i128 %p)", "%q = lshr i128 %p, %x"].each ->(consumer)

@@ -341,6 +341,7 @@ use ./opt_config
   -> new(@src, @src_ptr, @mod_info, @opt_cfg)
     @callee_cache = {}
     @optional_callees = {}
+    @fp8 = @opt_cfg != nil && @opt_cfg.cpu().has?("fp8")
     @alias_sym_id = {}
     @call_counts = {}
     @const_ret_map = {}
@@ -419,16 +420,17 @@ use ./opt_config
 
   -> get_resolved_callee(sym_id, only_always)
     return nil if only_always && @optional_callees[sym_id]
-    span_idx = @mod_info.fn_span_by_sym_id[sym_id]
-    return nil if span_idx == nil
-    # Keep the runtime's FP8 converters as calls on FP8 CPUs: ll_a64 lowers
-    # those calls to F1CVTL / FCVTN, which inlining their bodies would lose.
-    return nil if ll_fp8_converter_kind(@mod_info.sym_list[sym_id]) != 0 && @opt_cfg.cpu().has?("fp8")
+    # SCCP can populate the cache before the first inlining request.
+    return nil if @fp8 && ll_fp8_converter_kind(@mod_info.sym_list[sym_id]) != 0
     cached = @callee_cache[sym_id]
     if cached != nil
       return nil if cached == :skip
       return nil if only_always && cached.inline_hint != :always
       return cached
+    span_idx = @mod_info.fn_span_by_sym_id[sym_id]
+    if span_idx == nil
+      @callee_cache[sym_id] = :skip
+      return nil
     span = @mod_info.fn_spans[span_idx]
     # A full caller needs only mandatory bodies. Remember negative
     # header checks separately so smaller callers can still inline.
@@ -1204,7 +1206,9 @@ LL_IPA_SC = i64[4]
                       pi2 += 1
                     cont_blk.phis = new_phis
 
-                caller_insts += ll_count_func_insts(callee)
+                # Cached callees are immutable after simplification.
+                callee.inline_inst_count = ll_count_func_insts(callee) if callee.inline_inst_count == nil
+                caller_insts += callee.inline_inst_count
                 changed = true
                 break
         done.push(ins) if done != nil
@@ -3358,10 +3362,15 @@ LL_IPA_SC = i64[4]
   # Collect natural loop sets via reverse BFS from each header's back-edges, sort smallest-first (innermost first!)
   # A latch that `hdr` does not dominate is reachable from the entry around `hdr`, so the walk would reach block 0
   # and drop the loop; the dominator tree rules those out without the walk (inlining makes many such edges).
-  dom_iv = ll_dom_tree_intervals(fn_ir, preds, true)
-  return nil if dom_iv == nil
-  dtin = dom_iv[0]
-  dtout = dom_iv[1]
+  # For a handful of candidate headers the existing reverse walk
+  # is cheaper than building the dominator tree. It stops at hdr and
+  # rejects any path to entry which bypasses hdr. Keep the tree to
+  # bound repeated walks in functions with many backward edges.
+  if back_edges.size() > 3
+    dom_iv = ll_dom_tree_intervals(fn_ir, preds, true)
+    return nil if dom_iv == nil
+    dtin = dom_iv[0]
+    dtout = dom_iv[1]
   loops = []
   in_l = Array.new(nb, false)
   hdrs = back_edges.keys
@@ -3370,13 +3379,14 @@ LL_IPA_SC = i64[4]
     hdr = hdrs[hdi]
     hdi += 1
     latches = back_edges[hdr]
-    dom_ok = true
-    li0 = 0
-    while li0 < latches.size()
-      lt = latches[li0]
-      dom_ok = false if lt != hdr && !(dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
-      li0 += 1
-    next if !dom_ok
+    if back_edges.size() > 3
+      dom_ok = true
+      li0 = 0
+      while li0 < latches.size()
+        lt = latches[li0]
+        dom_ok = false if lt != hdr && !(dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
+        li0 += 1
+      next if !dom_ok
     in_l[hdr] = true
     lcnt = 1
     lwl = []

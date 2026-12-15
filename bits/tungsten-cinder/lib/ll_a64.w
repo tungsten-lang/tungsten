@@ -15,6 +15,7 @@ use ./ll_a64_loops
 use ./ll_a64_count
 use ./ll_a64_gcd
 use ./ll_a64_add
+use ./ll_a64_sort
 use ./ll_a64_short
 use ./ll_a64_pairs
 use ./par
@@ -114,6 +115,14 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  if lla64_runtime_import?(ctx, "w_fast_to_s")
+    calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
+    if lla64_runtime_import?(ctx, "w_fast_size")
+      calls[:digits] = ll_runtime_target(ctx, info.sym_to_id["w_fast_size"], "__cinder_decimal_size")
+  entries.push(["w_fast_idx_set", :index_set])
+  entries.push(["w_div", :float_div])
+  entries.push(["w_num_to_float", :to_float])
+  calls[:type_table] = lla64_runtime_import?(ctx, "__rt_state_slot_addr") && lla64_runtime_import?(ctx, "__rt_class_table_addr") && lla64_runtime_import?(ctx, "w_type_class_register_wv")
   if lla64_runtime_import?(ctx, "w_index_raw_i64")
     calls[info.sym_to_id["w_index_raw_i64"]] = :index_i64
     # The full runtime LTO module supplies both. A standalone declaration
@@ -129,6 +138,13 @@ use ./par
     info.mod_asm_lines.each ->(line)
       conflict = true if line.index("w_bigint_gcd") != nil || line.index(LLA64_GCD_NAME) != nil
     entries.push(["w_bigint_gcd", :gcd]) if !conflict
+  if lla64_runtime_import?(ctx, "w_array_sort") && lla64_runtime_import?(ctx, "__arr_alloc_uninit_sized_slow") && info.sym_to_id[LLA64_SORT_NAME] == nil
+    conflict = false
+    [LLA64_SORT_NAME, "malloc", "free", "memcpy"].each ->(name)
+      conflict = true if info.sym_to_id[name] != nil && !lla64_runtime_import?(ctx, name)
+      info.mod_asm_lines.each ->(line)
+        conflict = true if line.index(name) != nil
+    entries.push(["w_array_sort", :sort_i32]) if !conflict
   entries.each ->(pair)
     sid = info.sym_to_id[pair[0]]
     next if sid == nil || info.sym_kind[sid] != LLSYM_EXT_FN
@@ -1716,6 +1732,20 @@ use ./par
   # present. The cache is last. Keep all arguments intact on misses.
   -> try_native_call?(ins, sym, kind)
     return false if ins.ty != LLTY_I64
+    if kind == :sort_i32
+      return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
+      @a.bl_sym(@is_macho ? ("_" + LLA64_SORT_NAME) : LLA64_SORT_NAME)
+      return true
+    if kind == :index_set
+      return false if ins.pred != :loop_store || ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 4
+      args = ins.extra
+      return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64 || args[3][0] != LLTY_PTR
+      emit_array_store(sym)
+      return true
+    if kind == :float_div
+      return false if !lla64_binary_i64_signature?(ins) || ins.extra[1][1] != LLOP_IMM
+      return try_float_div?(ins.extra[1][2], sym)
+    return false if kind == :to_float
     if kind == :index_i64
       return false if ins.pred != :loop_index || !lla64_binary_i64_signature?(ins)
       emit_hash_index_i64(sym)
@@ -1741,6 +1771,8 @@ use ./par
     done = a.new_label()
     if kind == :index
       emit_boxed_index(fallback, R_X1, fallback, nil)
+    elsif kind == 0 && args[1][1] == LLOP_IMM && (args[1][2] | 1) == (0xFFF9_0006_65F6_F749 ## i64) && @mod_info.native_calls[:type_table]
+      emit_integer_to_f(cache, fallback)
     elsif kind == 1 && args[1][1] == LLOP_IMM && array_reader?(args[1][2])
       # Array [] and get precede type-class lookup in w_method_dispatch.
       # Keep the original probe for instances and respect populated caches.
@@ -1865,6 +1897,141 @@ use ./par
     a.bind(slow)
     a.bl_sym(sym)
     a.bind(done)
+
+  # w_div on two finite doubles with a nonzero divisor cannot
+  # produce NaN. Preserve signed zero and perform the actual division.
+  -> try_float_div?(value, sym)
+    bits = ll_wrap_i64(value - 0x0001_0000_0000_0000)
+    magnitude = bits & 0x7FFF_FFFF_FFFF_FFFF
+    return false if magnitude == 0 || magnitude >= 0x7FF0_0000_0000_0000
+    a = @a
+    slow = a.new_label()
+    done = a.new_label()
+    a.movz_x(R_X9, 1, 3)
+    a.sub_r(R_X10, R_X0, R_X9)
+    # All non-double tags also have an all-ones unboxed exponent.
+    a.ubfx_x(R_X11, R_X10, 52, 11)
+    a.cmp_i(R_X11, 2047)
+    a.b_cond(CC_EQ, slow)
+    a.sub_r(R_X11, R_X1, R_X9)
+    a.fmov_d_x(R_D0, R_X10)
+    a.fmov_d_x(R_D1, R_X11)
+    a.fdiv_d(R_D0, R_D0, R_D1)
+    a.fmov_x_d(R_X10, R_D0)
+    a.add_r(R_X0, R_X10, R_X9)
+    a.b(done)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
+  # Compact lowering of __cinder_loop_idx_set. Unsigned bounds reject
+  # negative indices. On every miss x0..x3 still hold the original call.
+  -> emit_array_store(sym)
+    a = @a
+    slow = a.new_label()
+    boxed = a.new_label()
+    wide = a.new_label()
+    result = a.new_label()
+    done = a.new_label()
+    a.asr_xi(R_X9, R_X0, 48)
+    a.asr_xi(R_X10, R_X1, 48)
+    a.cmn_i(R_X9, 12)
+    a.b_cond(CC_NE, slow)
+    a.cmn_i(R_X10, 6)
+    a.b_cond(CC_NE, slow)
+    a.and_x_ptr47(R_X9, R_X0)
+    a.and_xi(R_X10, R_X1, 0xFFFF_FFFF_FFFF)
+    a.ldrb(R_X11, R_X9)
+    a.ldr_w(R_X12, R_X9, 8)
+    a.tbnz(R_X11, 5, slow)
+    a.cmp_r(R_X10, R_X12)
+    a.b_cond(CC_HS, slow)
+    a.ldrb(R_X11, R_X9, 1)
+    a.ldrsw(R_X12, R_X9, 4)
+    a.ldr_x(R_X13, R_X9, 16)
+    a.add_r(R_X10, R_X10, R_X12)
+    a.cmp_i(R_X11, 65)
+    a.b_cond(CC_EQ, boxed)
+    a.movz_x(R_X12, 1, 3)
+    a.sub_r(R_X12, R_X2, R_X12)
+    a.movz_x(R_X14, 0xFFF0, 3)
+    a.cmp_r(R_X12, R_X14)
+    a.b_cond(CC_HI, slow)
+    a.cmp_i(R_X11, 192)
+    a.b_cond(CC_EQ, wide)
+    a.cmp_i(R_X11, 224)
+    a.b_cond(CC_NE, slow)
+    a.fmov_d_x(R_D0, R_X12)
+    a.fcvt_s_d(R_D0, R_D0)
+    a.str_s_idx(R_D0, R_X13, R_X10)
+    a.b(result)
+    a.bind(wide)
+    a.str_x_idx(R_X12, R_X13, R_X10)
+    a.b(result)
+    a.bind(boxed)
+    a.str_x_idx(R_X2, R_X13, R_X10)
+    a.bind(result)
+    a.mov_r(R_X0, R_X2)
+    a.b(done)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+
+  # Integer#to_f uses type-class lookup, which does not populate an
+  # instance cache. Probe the live registration on an empty cache.
+  # Never assume the method is the default implementation. Replaced
+  # methods, superclass lookup, overloads and collisions must still work.
+  -> emit_integer_to_f(cache, fallback)
+    a = @a
+    a.asr_xi(R_X9, R_X0, 48)
+    a.cmn_i(R_X9, 6)
+    a.b_cond(CC_NE, fallback)
+    a.cbz_x(cache, fallback)
+    a.ldar(R_X9, cache, 64)
+    a.cbnz_x(R_X9, fallback)
+    # Keep all three arguments intact across the runtime accessors.
+    sym = @is_macho ? "_" : ""
+    a.stp_pre(R_X0, R_X1, R_SP, -32)
+    a.str_x(R_X2, R_SP, 16)
+    a.bl_sym(sym + "__rt_state_slot_addr")
+    a.ldr_x(R_X9, R_X0)
+    a.str_x(R_X9, R_SP, 24)
+    a.bl_sym(sym + "__rt_class_table_addr")
+    a.mov_r(R_X10, R_X0)
+    a.ldp_x(R_X2, R_X9, R_SP, 16)
+    a.ldp_post(R_X0, R_X1, R_SP, 32)
+    # WRtCoreState.type_class_ptr holds class ID plus one at key 0xFA.
+    a.cbz_x(R_X9, fallback)
+    a.ldr_x(R_X9, R_X9, 176)
+    a.cbz_x(R_X9, fallback)
+    a.ldrh(R_X9, R_X9, 0xFA * 2)
+    a.cbz_x(R_X9, fallback)
+    a.sub_i(R_X9, R_X9, 1)
+    a.ldr_x_idx(R_X9, R_X10, R_X9)
+    a.cbz_x(R_X9, fallback)
+    # WClassView.methods and method_capacity. The low 31 bits of
+    # __splitmix64(:to_f) = 0x8D69_CB9E_EC07_E921 choose the first
+    # 40-byte WMethodView slot. A collision falls back to full lookup.
+    a.ldr_x(R_X10, R_X9, 24)
+    a.ldr_w(R_X11, R_X9, 36)
+    a.cbz_x(R_X10, fallback)
+    a.cbz_x(R_X11, fallback)
+    a.sub_i(R_X11, R_X11, 1)
+    a.mov_imm64(R_X12, 0x6C07_E921)
+    a.and_r(R_X12, R_X12, R_X11)
+    a.orr_xi(R_X13, R_X1, 1)
+    a.add_r(R_X12, R_X12, R_X12, 2)
+    a.add_r(R_X12, R_X10, R_X12, 3)
+    a.ldr_x(R_X14, R_X12)
+    a.cmp_r(R_X14, R_X13)
+    a.b_cond(CC_NE, fallback)
+    a.ldr_w(R_X14, R_X12, 24)
+    a.cmp_i(R_X14, 1)
+    a.b_cond(CC_NE, fallback)
+    a.ldr_x(R_X16, R_X12, 16)
+    a.cbz_x(R_X16, fallback)
+    a.blr(R_X16)
 
   # Match w_method_call_cached_{0,1,2} in core/runtime/objects.w.
   # Subtracting the instance tag yields an aligned, nonzero pointer
@@ -3564,6 +3731,20 @@ use ./par
     cal_nm = @mod_info.sym_list[call_i.v0]
     if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :gcd && lla64_binary_i64_signature?(call_i)
       cal_nm = LLA64_GCD_NAME
+    if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :to_float && call_i.ty == LLTY_I64 && call_i.ty2 < 0 && call_i.extra.size() == 1 && call_i.extra[0][0] == LLTY_I64
+      # A forwarding wrapper (e.g. Integer#to_f) can convert any
+      # signed 48-bit payload exactly. Tail-call on all other tags.
+      slow = @a.new_label()
+      @a.asr_xi(R_X9, R_X0, 48)
+      @a.cmn_i(R_X9, 6)
+      @a.b_cond(CC_NE, slow)
+      @a.sbfx_x(R_X9, R_X0, 0, 48)
+      @a.scvtf_d_x(R_D0, R_X9)
+      @a.fmov_x_d(R_X0, R_D0)
+      @a.movz_x(R_X9, 1, 3)
+      @a.add_r(R_X0, R_X0, R_X9)
+      @a.ret()
+      @a.bind(slow)
     @a.b_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
     true
 
@@ -4245,6 +4426,10 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   if mod_info.native_calls != nil && add_sid != nil && mod_info.native_calls[add_sid] == :integer_add && ref_syms[LLA64_ADD_NAME] == true
     helper = LLFunc.new(LLA64_ADD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
     lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_add(is_macho), fn_offsets, ref_syms)
+  sort_sid = mod_info.sym_to_id["w_array_sort"]
+  if mod_info.native_calls != nil && sort_sid != nil && mod_info.native_calls[sort_sid] == :sort_i32 && ref_syms[LLA64_SORT_NAME] == true
+    helper = LLFunc.new(LLA64_SORT_NAME, true, false, LLTY_I64, [LLTY_I64])
+    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_sort_i32(is_macho), fn_offsets, ref_syms)
   n_cached = inl_ctx.callee_cache.keys.size()
   if par != nil
     t_par2 = clock

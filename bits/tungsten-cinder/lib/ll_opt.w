@@ -839,6 +839,45 @@ LL_IPA_SC = i64[4]
   target = info.sym_to_id[name]
   target != nil && info.fn_span_by_sym_id[target] != nil ? target : nil
 
+# Recognize a single-use to_s().size() before expanding either call.
+# Only the address of the second cache may intervene. Keep the original
+# receiver, both caches and the dynamic conversion on the slow path.
+-> ll_specialize_to_s(fn_ir, info)
+  native = info.native_calls
+  return nil if native == nil || native[:to_s] == nil
+  convert = info.sym_to_id["w_fast_to_s"]
+  size = info.sym_to_id["w_fast_size"]
+  digits = native[:digits]
+  digits = nil if fn_ir.name == "__cinder_decimal_size"
+  uses = nil
+  bi = 0
+  while bi < fn_ir.blocks.size()
+    insts = fn_ir.blocks[bi].insts
+    bi += 1
+    i = 0
+    while i < insts.size()
+      ins = insts[i]
+      i += 1
+      next if ins.op != :call || ins.k0 != LLOP_SYM || ins.v0 != convert || ins.ty != LLTY_I64 || ins.ty2 >= 0
+      args = ins.extra
+      next if args == nil || args.size() != 2 || args[0][0] != LLTY_I64 || args[1][0] != LLTY_PTR
+      ins.v0 = native[:to_s]
+      next if digits == nil || ins.dst < 0
+      j = i
+      j += 1 if j < insts.size() && insts[j].op == :gep
+      next if j >= insts.size()
+      user = insts[j]
+      next if user.op != :call || user.k0 != LLOP_SYM || user.v0 != size || user.ty != LLTY_I64 || user.ty2 >= 0
+      pair = user.extra
+      next if pair == nil || pair.size() != 2 || pair[0][0] != LLTY_I64 || pair[1][0] != LLTY_PTR
+      next if pair[0][1] != LLOP_VAL || pair[0][2] != ins.dst
+      uses = ll_count_uses(fn_ir) if uses == nil
+      next if uses[ins.dst] != 1
+      user.v0 = digits
+      user.extra = [args[0], args[1], pair[1]]
+      insts[i - 1] = ll_make_copy_inst(ins.dst, LLTY_I64, LLOP_IMM, 0)
+  nil
+
 # Restrict dynamic indexing to the original loop backedges. Inlining
 # introduces backward jumps of its own, including the fallback call.
 -> ll_specialize_loop_indexing(fn_ir, inl_ctx)
@@ -865,7 +904,10 @@ LL_IPA_SC = i64[4]
       if fast != nil && ins.v0 == get && args.size() == 3 && args[2][0] == LLTY_PTR
         ins.v0 = fast
       elsif write != nil && ins.v0 == set_idx && args.size() == 4 && args[2][0] == LLTY_I64 && args[3][0] == LLTY_PTR
-        ins.v0 = write
+        if info.native_calls != nil && info.native_calls[set_idx] == :index_set && ins.pred == nil
+          ins.pred = :loop_store
+        else
+          ins.v0 = write
       elsif ins.v0 == raw && args.size() == 2
         # Keep the original call and its operands for the ARM64 fallback.
         if native_index
@@ -910,6 +952,7 @@ LL_IPA_SC = i64[4]
   if opt_cfg == nil || opt_cfg.opt_level >= 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
   if allow_always && allow_heur && opt_cfg.opt_level >= 3
+    ll_specialize_to_s(fn_ir, inl_ctx.mod_info) if inl_ctx.mod_info != nil
     ll_specialize_loop_indexing(fn_ir, inl_ctx)
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
@@ -1724,6 +1767,20 @@ LL_IPA_SC = i64[4]
   return ll_unsigned_width(defs, val, false) if kind == LLOP_VAL
   64
 
+# The magnitude of a sign-extended m-bit integer is at most 2^(m-1).
+# Multiplying it by any signed n-bit integer fits in m+n signed bits.
+-> ll_signed_operand_width(defs, arg)
+  if arg[1] == LLOP_IMM
+    v = arg[2]
+    return 65 - BitOps.leading_zeros_u64((v < 0 ? -1 - v : v) ## u64)
+  return 64 if arg[1] != LLOP_VAL
+  d = defs[arg[2]]
+  return 64 if d == nil || d.ty != LLTY_I64
+  return d.ty2 if d.op == :sext && d.ty2 > 0 && d.ty2 < 64
+  if d.op == :ashr && d.k1 == LLOP_IMM && d.v1 > 0 && d.v1 < 64
+    return 64 - d.v1
+  64
+
 -> ll_unsigned_width(defs, id, product = true)
   d = defs[id]
   return 64 if d == nil
@@ -1927,6 +1984,22 @@ LL_IPA_SC = i64[4]
   bytes = info.local_storage_bytes[gep.v0]
   bytes != nil && gep.v1 < bytes
 
+# Scalarize either half of a 64 x 64 unsigned product. SSA users can
+# request both halves in any order, even when the extensions were
+# hoisted. Leave the original i128 intact for any other consumers.
+-> ll_product_half(defs, src, dst)
+  high = src.op == :lshr && src.k0 == LLOP_VAL && src.k1 == LLOP_IMM && src.v1 == 64
+  mul = high ? defs[src.v0] : src
+  return nil if mul == nil || mul.op != :mul || mul.ty != LLTY_I128 || mul.k0 != LLOP_VAL || mul.k1 != LLOP_VAL
+  left = defs[mul.v0]
+  right = defs[mul.v1]
+  return nil if left == nil || left.op != :zext || left.ty2 != LLTY_I64
+  return nil if right == nil || right.op != :zext || right.ty2 != LLTY_I64
+  word = LLInst.new(high ? :umulh : :mul, dst, LLTY_I64)
+  word.k0 = left.k0; word.v0 = left.v0
+  word.k1 = right.k0; word.v1 = right.v0
+  word
+
 -> ll_pass_const_fold(fn_ir, opt_cfg, info = nil)
   return nil if fn_ir == nil
   count_id = nil
@@ -2108,7 +2181,7 @@ LL_IPA_SC = i64[4]
         pair = defs[ins.v0]
         if pair != nil && pair.op == :intrinsic && pair.pred == "smul.with.overflow.i64" && pair.extra.size() == 2
           x = pair.extra[0]; y = pair.extra[1]
-          if ll_operand_width(defs, x[1], x[2]) + ll_operand_width(defs, y[1], y[2]) <= 63
+          if ll_operand_width(defs, x[1], x[2]) + ll_operand_width(defs, y[1], y[2]) <= 63 || ll_signed_operand_width(defs, x) + ll_signed_operand_width(defs, y) <= 64
             if ins.v1 == 0 && ty == LLTY_I64
               ins = LLInst.new(:mul, ins.dst, LLTY_I64)
               insts[ii] = ins
@@ -2191,7 +2264,11 @@ LL_IPA_SC = i64[4]
       elsif op == :trunc && ins.ty == LLTY_I64 && ins.ty2 == LLTY_I128 && ins.k0 == LLOP_VAL
         # Scalarize packed `i128` (`or (shl hi128, 64), (zext i64 lo)`) from inlined `alwaysinline` helpers!
         src_d = defs[ins.v0]
-        if src_d != nil && src_d.op == :or && src_d.ty == LLTY_I128 && src_d.k0 == LLOP_VAL && src_d.k1 == LLOP_VAL
+        half = src_d != nil && (src_d.op == :mul || src_d.op == :lshr) ? ll_product_half(defs, src_d, ins.dst) : nil
+        if half != nil
+          ins = half
+          insts[ii] = ins
+        elsif src_d != nil && src_d.op == :or && src_d.ty == LLTY_I128 && src_d.k0 == LLOP_VAL && src_d.k1 == LLOP_VAL
           d0 = defs[src_d.v0]; d1 = defs[src_d.v1]
           if d0 != nil && d0.op == :shl && d0.k1 == LLOP_IMM && d0.v1 == 64 && d1 != nil && d1.op == :zext && d1.ty2 == LLTY_I64
             subst[ins.dst] = [d1.k0, d1.v0]

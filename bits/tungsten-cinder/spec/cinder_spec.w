@@ -3490,6 +3490,107 @@ describe "Cinder ARM64 array loops" ->
       else
         expect(ret.k0).to eq(LLOP_VAL)
 
+  it "lowers both words of a zero-extended multiply without treating a signed input as unsigned" ->
+    ir = <<~LLVM
+      define i64 @halves(i64 %x, i64 %y) {
+      entry:
+        %u = zext i64 %x to i128
+        %v = zext i64 %y to i128
+        %wide = mul i128 %u, %v
+        %lo = trunc i128 %wide to i64
+        %top = lshr i128 %wide, 64
+        %hi = trunc i128 %top to i64
+        %mix = xor i64 %hi, %lo
+        ret i64 %mix
+      }
+    LLVM
+    [ir, ir.gsub("zext i64 %x", "sext i64 %x"), ir.gsub("%wide, 64", "%wide, 63")].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      ll_pass_dce(fn_ir)
+      ops = fn_ir.blocks[0].insts.map ->(ins) ins.op
+      expect(ops.include?(:umulh)).to eq(input == ir)
+      expect(ops.include?(:trunc)).to eq(input != ir)
+
+  it "retains signed multiply overflow when the two narrow signed operands could still overflow" ->
+    ir = <<~LLVM
+      declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
+      define i1 @overflow(i64 %x) {
+      entry:
+        %narrow = ashr i64 %x, 16
+        %pair = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %narrow, i64 -32768)
+        %ov = extractvalue { i64, i1 } %pair, 1
+        ret i1 %ov
+      }
+    LLVM
+    [ir, ir.gsub("-32768", "-65536")].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      ll_pass_dce(fn_ir)
+      term = fn_ir.blocks[0].insts.last()
+      expect(term.k0).to eq(input == ir ? LLOP_IMM : LLOP_VAL)
+
+  it "restricts the ARM64 radix helper to native sort and allocator imports" ->
+    ir = <<~LLVM
+      declare i64 @w_array_sort(i64)
+      declare i64 @__arr_alloc_uninit_sized_slow(i64, i64)
+      define i64 @sort_copy(i64 %a) {
+      entry:
+        %copy = call i64 @w_array_sort(i64 %a)
+        %v = xor i64 %copy, 1
+        ret i64 %v
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    name = "___cinder_sort_i32"
+    obj = cinder_compile_ll_a64(ir, true, cfg, true)
+    expect(obj.text_rel_sym.include?(name)).to eq(true)
+    expect(obj.text_rel_sym.include?("_w_array_sort")).to eq(true)
+    expect(cinder_compile_ll_a64(ir, true, cfg).text_rel_sym.include?(name)).to eq(false)
+    local = ir.gsub("declare i64 @w_array_sort(i64)", "define i64 @w_array_sort(i64 %x) {\nentry:\n  ret i64 %x\n}")
+    conflict = ir + "\ndeclare i64 @__cinder_sort_i32(i64)\n"
+    asm = "module asm \"_malloc:\"\n" + ir
+    missing = ir.gsub("declare i64 @__arr_alloc_uninit_sized_slow(i64, i64)", "")
+    [local, conflict, asm, missing].each ->(input)
+      expect(cinder_compile_ll_a64(input, true, cfg, true).text_rel_sym.include?(name)).to eq(false)
+
+  it "combines only a private conversion with size, keeping both caches and intervening effects" ->
+    ir = <<~LLVM
+      declare i64 @w_fast_to_s(i64, ptr)
+      declare i64 @w_fast_size(i64, ptr)
+      declare void @observe(i64)
+      define i64 @digits(i64 %v, ptr %a, ptr %b) {
+      entry:
+        %s = call i64 @w_fast_to_s(i64 %v, ptr %a)
+        %n = call i64 @w_fast_size(i64 %s, ptr %b)
+        ret i64 %n
+      }
+    LLVM
+    hot = cinder_runtime_hot_lto_ir(true, true)
+    observed = ir.gsub("ret i64 %n", "call void @observe(i64 %s)\n  ret i64 %n")
+    effect = ir.gsub("%n = call", "call void @observe(i64 %v)\n  %n = call")
+    local = ir.gsub("declare i64 @w_fast_size(i64, ptr)", "") + "\ndefine i64 @w_fast_size(i64 %x, ptr %c) {\nentry:\n  ret i64 42\n}\n"
+    [ir, observed, effect, local].each ->(input)
+      cfg = CinderOptConfig.new(3)
+      text = cinder_lto_merge_modules([input, hot], true, cfg)
+      info = ll_scan_module_and_emit_globals(text, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(text) ## i64)
+      ctx = LLInlineContext.new(text, src, info, cfg)
+      info.native_calls = lla64_native_calls(ctx)
+      span = info.fn_spans[info.fn_span_by_sym_id[info.sym_to_id["digits"]]]
+      fn_ir = ll_parse_function(text, src, info, span, false)
+      ll_specialize_to_s(fn_ir, info)
+      call = fn_ir.blocks[0].insts[input == effect ? 2 : 1]
+      expect(info.sym_list[call.v0]).to eq(input == ir ? "__cinder_decimal_size" : "w_fast_size")
+      if input == ir
+        expect(call.extra[1][2]).to eq(fn_ir.val_map["a"])
+        expect(call.extra[2][2]).to eq(fn_ir.val_map["b"])
+
   it "keeps a rewritten product even when no instruction was deleted first" ->
     ir = <<~LLVM
       declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)

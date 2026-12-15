@@ -1110,7 +1110,7 @@ LTO_SC = i64[4]
   return true if cinder_ll_has_code?(ll_text, "_finish_raw(") || cinder_ll_has_code?(ll_text, "@__w_band_fast(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_get(")
   return true if cinder_ll_has_code?(ll_text, "@w_index_raw_i64(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_set(")
   return true if cinder_ll_has_code?(ll_text, "@w_method_call_cached_") || cinder_ll_has_code?(ll_text, "@w_fast_sym_") || cinder_ll_has_code?(ll_text, "@w_hash_get(") || cinder_ll_has_code?(ll_text, "@w_hash_set(") || cinder_ll_has_code?(ll_text, "@w_fast_size(") || cinder_ll_has_code?(ll_text, "@w_fast_to_s(") || cinder_ll_has_code?(ll_text, "@__w_lt_fast(")
-  return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_gcd(")
+  return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_gcd(") || cinder_ll_has_code?(ll_text, "call i64 @w_array_sort(")
   if cinder_host_os() != "macos"
     return cinder_ll_has_code?(ll_text, "@w_bigint_alloc_hot") || cinder_ll_has_code?(ll_text, "@w_bigint_release_dead_raw")
   false
@@ -1484,6 +1484,10 @@ LTO_SC = i64[4]
   LLVM
   sb << indexed
 
+  if compact_calls
+    sb << "declare i64 @__rt_state_slot_addr()\n"
+    sb << "declare i64 @__rt_class_table_addr()\n"
+
   # 8. Monomorphic Inline Cache (`w_method_call_cached_0/1/1_any/2/2_any`) & `w_fast_sym_get/set` hot paths!
   tag_mask_s = (0xFFFF_0000_0000_000F ## i64).to_s()
   sb << "declare i64 @__mcall_0_poly(i64, i64, ptr)\n"
@@ -1782,7 +1786,12 @@ LTO_SC = i64[4]
   fix_tag_s  = (0xFFFA_0000_0000_0000 ## i64).to_s()
   cinder_emit_fast_size(sb, str_mask_s, str_tag_s, fix_tag_s, tag_mask_s) if !compact_calls
 
-  sb << "define i64 @w_fast_to_s(i64 %recv, ptr %cache) alwaysinline {\n"
+  if compact_calls
+    sb << cinder_decimal_size_ir()
+    sb << "\n"
+    sb << "define i64 @__cinder_fast_to_s(i64 %recv, ptr %cache) alwaysinline {\n"
+  else
+    sb << "define i64 @w_fast_to_s(i64 %recv, ptr %cache) alwaysinline {\n"
   sb << "entry:\n"
   sb << "  %hi = lshr i64 %recv, 48\n"
   sb << "  %isfix = icmp eq i64 %hi, 65530\n"
@@ -1851,6 +1860,63 @@ LTO_SC = i64[4]
   sb << "}\n\n"
 
   sb.to_s()
+
+# A positive k-bit integer is in [2^(k-1), 2^k). Enclose log10(2)
+# between 1292913986 / 2^32 and 1292913987 / 2^32. If the floors
+# agree, every value in that interval has exactly the same number of
+# digits. Lengths are capped so both products fit in a signed i64.
+# Keep actual formatting at decimal boundaries and on other tags.
+-> cinder_decimal_size_ir()
+  ir = <<~LLVM
+    declare i64 @w_fast_to_s(i64, ptr)
+    declare i64 @w_fast_size(i64, ptr)
+    declare i64 @llvm.ctlz.i64(i64, i1)
+    define i64 @__cinder_decimal_size(i64 %v, ptr %str_ic, ptr %size_ic) alwaysinline {
+    entry:
+      %tag = lshr i64 %v, 47
+      %positive = icmp eq i64 %tag, 131062
+      %raw = and i64 %v, 140737488355327
+      %low = and i64 %raw, 7
+      %aligned = icmp eq i64 %low, 0
+      %nonzero = icmp ne i64 %raw, 0
+      %ok = and i1 %positive, %aligned
+      %valid = and i1 %ok, %nonzero
+      br i1 %valid, label %limbs, label %slow
+    limbs:
+      %p = inttoptr i64 %raw to ptr
+      %np = getelementptr i8, ptr %p, i64 4
+      %len = load i32, ptr %np, align 4
+      %n = zext i32 %len to i64
+      %last = sub i64 %n, 1
+      %fits = icmp ult i64 %last, 67108864
+      br i1 %fits, label %bits, label %slow
+    bits:
+      %base = getelementptr i8, ptr %p, i64 16
+      %top = getelementptr i64, ptr %base, i64 %last
+      %limb = load i64, ptr %top, align 8
+      %norm = icmp ne i64 %limb, 0
+      %zeros = call i64 @llvm.ctlz.i64(i64 %limb, i1 false)
+      %width = shl i64 %n, 6
+      %k = sub i64 %width, %zeros
+      %km1 = sub i64 %k, 1
+      %lo = mul i64 %km1, 1292913986
+      %hi = mul i64 %k, 1292913987
+      %a = lshr i64 %lo, 32
+      %b = lshr i64 %hi, 32
+      %same = icmp eq i64 %a, %b
+      %exact = and i1 %norm, %same
+      br i1 %exact, label %digits, label %slow
+    digits:
+      %count = add i64 %a, 1
+      %result = or i64 %count, -1688849860263936
+      ret i64 %result
+    slow:
+      %str = call i64 @w_fast_to_s(i64 %v, ptr %str_ic)
+      %size = call i64 @w_fast_size(i64 %str, ptr %size_ic)
+      ret i64 %size
+    }
+  LLVM
+  ir
 
 -> cinder_emit_fast_size(sb, str_mask_s, str_tag_s, fix_tag_s, tag_mask_s)
   str_ptr_mask = (0x0000_FFFF_FFFF_FFF0 ## i64).to_s()

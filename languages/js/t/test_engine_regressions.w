@@ -247,6 +247,36 @@ SUSPENDED_RECEIVER = <<~JS
 JS
 check_script("saved receiver across yield and await", SUSPENDED_RECEIVER, "5,9,9,12,12")
 
+SUSPENDED_STACKS = <<~JS
+  let log=[];
+  function* hold(key) {
+    try {
+      for (let x of [key]) {
+        const obj = {[yield x]: x};
+        yield obj[key];
+      }
+    } finally {log.push(key)}
+  }
+  let a=hold('a'), b=hold('b');
+  log.push(a.next().value,b.next().value,b.next('b').value,a.next('a').value);
+  a.return(); b.return(); log
+JS
+check_script("interleaved suspension keeps separate stacks", SUSPENDED_STACKS, "a,b,b,a,a,b")
+
+HOT_METHOD_REPLACEMENT = <<~JS
+  class Item { value() { return 1; } }
+  const obj=new Item();
+  function call(o){return o.value()}
+  let total=0;
+  for(let i=0;i<600;i++){
+    if(i===300)Item.prototype.value=function(){return 2};
+    if(i%10===0){Item.prototype.extra=i;delete Item.prototype.extra}
+    total+=call(obj);
+  }
+  total
+JS
+check_script("replaced method after call cache invalidation", HOT_METHOD_REPLACEMENT, "900")
+
 TEMPLATE_WRITES = <<~JS
   function f() { let x=1; return x + `${x=2}`; }
   function g() { let x=1; x += `${x=2}`; return x; }

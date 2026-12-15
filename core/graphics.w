@@ -223,6 +223,12 @@ GFX_CURSOR_RESIZE_UD   = 7
 -> gfx_wait(window, seconds)
   ccall("w_gfx_wait", window, seconds)
 
+# AppKit tracks the window border in a nested event loop. The redraw
+# callback runs on the main thread during this wait only. It must not
+# pump events or close the window. The final resize stays in the queue.
+-> gfx_wait_resize(window, seconds, redraw)
+  ccall("w_gfx_wait_resize", window, seconds, redraw)
+
 # The oldest queued event as a hash, or nil when the queue is empty.
 -> gfx_next_event(window)
   k = ccall("w_gfx_next_event", window)

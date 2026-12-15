@@ -1673,6 +1673,11 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
 
 # ---- Stackless Resumable Execution Frame ----
 
+# A simple await does not use any of the six auxiliary stacks. Share
+# the empty representation for size checks. Each first push installs
+# private storage, including pushes from exception unwinding.
+SM_EMPTY_STACK = []
+
 + SmFrame
   rw :code, :act, :pc, :state, :vstack, :tries, :pendings, :env_stack, :iters, :temps, :disps, :disp_awaiting, :closing, :promise, :async_gen, :async_yield_phase, :ystar_rec, :ystar_phase, :result_kind, :result_val
 
@@ -1680,12 +1685,12 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
     @pc = 0
     @state = :start
     @vstack = []
-    @tries = []
-    @pendings = []
-    @env_stack = []
-    @iters = []
-    @temps = []
-    @disps = []
+    @tries = SM_EMPTY_STACK
+    @pendings = SM_EMPTY_STACK
+    @env_stack = SM_EMPTY_STACK
+    @iters = SM_EMPTY_STACK
+    @temps = SM_EMPTY_STACK
+    @disps = SM_EMPTY_STACK
     @disp_awaiting = false
     @closing = nil
     @promise = nil
@@ -1695,6 +1700,30 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
     @ystar_phase = 0         # async yield* phase: 0=call, 1=await next/throw, 2=await return, 3=await return(no-ret), 4=await close(no-throw), 5=yielded, 6=await return-resumption
     @result_kind = nil
     @result_val = nil
+
+  -> push_tries(item)
+    @tries = [] if @tries == SM_EMPTY_STACK
+    @tries.push(item)
+
+  -> push_pendings(item)
+    @pendings = [] if @pendings == SM_EMPTY_STACK
+    @pendings.push(item)
+
+  -> push_env_stack(item)
+    @env_stack = [] if @env_stack == SM_EMPTY_STACK
+    @env_stack.push(item)
+
+  -> push_iters(item)
+    @iters = [] if @iters == SM_EMPTY_STACK
+    @iters.push(item)
+
+  -> push_temps(item)
+    @temps = [] if @temps == SM_EMPTY_STACK
+    @temps.push(item)
+
+  -> push_disps(item)
+    @disps = [] if @disps == SM_EMPTY_STACK
+    @disps.push(item)
 
 # Create an Async-from-Sync Iterator (§27.1.4) wrapping a sync IterRecord.
 -> js_async_from_sync_cont(res, sync_rec, prom, close_on_rej = true)
@@ -2344,13 +2373,13 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
             frame.result_val = v
             return nil
         elsif op == SM_TRY_PUSH
-          frame.tries.push([ca[pc], cb[pc], vs.size, act.env, cc[pc], cd[pc], frame.env_stack.size, frame.iters.size, frame.temps.size, frame.pendings.size])
+          frame.push_tries([ca[pc], cb[pc], vs.size, act.env, cc[pc], cd[pc], frame.env_stack.size, frame.iters.size, frame.temps.size, frame.pendings.size])
         elsif op == SM_TRY_POP
           frame.tries.pop
         elsif op == SM_FINALLY_ENTER
           h = frame.tries.pop
           act.env = h[3]
-          frame.pendings.push([:none, nil, 0, 0, 0])
+          frame.push_pendings([:none, nil, 0, 0, 0])
           frame.pc = h[1]
         elsif op == SM_FINALLY_END
           pend = frame.pendings.pop
@@ -2384,12 +2413,12 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
             JS_CUR_ACT[0] = act.caller
             return nil
         elsif op == SM_SCOPE_ENTER
-          frame.env_stack.push(act.env)
+          frame.push_env_stack(act.env)
           wk_scope_enter(ca[pc], act)
         elsif op == SM_SCOPE_EXIT
           act.env = frame.env_stack.pop
         elsif op == SM_ENV_SAVE
-          frame.env_stack.push(act.env)
+          frame.push_env_stack(act.env)
         elsif op == SM_ENV_RESET
           act.env = frame.env_stack[frame.env_stack.size - 1]
         elsif op == SM_ENV_COPY
@@ -2577,7 +2606,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           vs.push(s_out)
         elsif op == SM_FOR_IN_INIT
           obj = vs.pop
-          frame.iters.push([:in, obj, js_for_in_keys(obj), 0])
+          frame.push_iters([:in, obj, js_for_in_keys(obj), 0])
         elsif op == SM_FOR_IN_NEXT
           it = frame.iters[frame.iters.size - 1]
           obj = it[1]
@@ -2597,7 +2626,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
             frame.pc = ca[pc]
         elsif op == SM_FOR_OF_INIT
           rec = js_loop_iterator(vs.pop)
-          frame.iters.push([:of, rec])
+          frame.push_iters([:of, rec])
         elsif op == SM_FOR_OF_NEXT
           it = frame.iters[frame.iters.size - 1]
           rec = it[1]
@@ -2621,7 +2650,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
             rec = JS:IterRecord.new(it, jget(it, "next"))
           else
             rec = js_create_async_from_sync_iter(js_get_iterator(o, false))
-          frame.iters.push([:await, rec])
+          frame.push_iters([:await, rec])
         elsif op == SM_FOR_AWAIT_NEXT
           it = frame.iters[frame.iters.size - 1]
           rec = it[1]
@@ -2653,7 +2682,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           vs.push(v)
         elsif op == SM_WITH_ENTER
           o = js_to_object(vs.pop)
-          frame.env_stack.push(act.env)
+          frame.push_env_stack(act.env)
           act.env = JS:WithEnv.new(act.env, o)
         elsif op == SM_SCOPE_ENTER_NOSAVE
           wk_scope_enter(ca[pc], act)
@@ -2665,7 +2694,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           else
             vs.pop
         elsif op == SM_TEMP_PUSH
-          frame.temps.push(vs.pop)
+          frame.push_temps(vs.pop)
         elsif op == SM_TEMP_GET
           vs.push(frame.temps[frame.temps.size - 1 - ca[pc]])
         elsif op == SM_TEMP_POP
@@ -2674,7 +2703,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           v = vs[vs.size - 1]
           js_throw_type("Cannot destructure '" + js_to_display(v) + "' as it is " + (v == nil ? "undefined" : "null") + ".") if js_nullish?(v)
         elsif op == SM_OBJ_REST_INIT
-          frame.temps.push([])
+          frame.push_temps([])
         elsif op == SM_OBJ_REST_EXCLUDE
           frame.temps[frame.temps.size - 1].push(vs[vs.size - 1])
         elsif op == SM_OBJ_REST_BUILD
@@ -2752,7 +2781,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           f.define("name", cjf.name.to_s, ATTR_C)
           f.define("prototype", proto, 0)
           proto.define("constructor", f, ATTR_W + ATTR_C)
-          frame.temps.push([f, proto, [], [], []])
+          frame.push_temps([f, proto, [], [], []])
         elsif op == SM_CLASS_METHOD
           m = ca[pc]
           has_comp = cb[pc]
@@ -2859,16 +2888,16 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
           key = cb[pc] ? js_to_property_key(vs.pop) : m.b.str
           vs.push(wk_super_get_key(m, key, act))
         elsif op == SM_DISP_PUSH
-          frame.disps.push(JS:DisposeCap.new)
-          frame.tries.push([-1, ca[pc], vs.size, act.env, :dispose, nil, frame.env_stack.size, frame.iters.size, frame.temps.size, frame.pendings.size, frame.disps.size - 1])
+          frame.push_disps(JS:DisposeCap.new)
+          frame.push_tries([-1, ca[pc], vs.size, act.env, :dispose, nil, frame.env_stack.size, frame.iters.size, frame.temps.size, frame.pendings.size, frame.disps.size - 1])
         elsif op == SM_DISP_ADD
           js_add_disposable_resource(frame.disps[frame.disps.size - 1], vs[vs.size - 1], ca[pc] ? :async : :sync, false, nil)
         elsif op == SM_DISP_ENTER
           h = frame.tries.pop
           cap = frame.disps.pop
           act.env = h[3]
-          frame.pendings.push([:none, nil, 0, 0, 0])
-          frame.temps.push([cap, false, nil])
+          frame.push_pendings([:none, nil, 0, 0, 0])
+          frame.push_temps([cap, false, nil])
           frame.pc = ca[pc]
         elsif op == SM_DISP_STEP
           ds = frame.temps[frame.temps.size - 1]
@@ -3032,12 +3061,12 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
     if catch_pc >= 0
       # If there's also a finally, keep a finally-only handler active during catch!
       if fin_pc >= 0
-        frame.tries.push([-1, fin_pc, h[2], h[3], nil, nil, h[6], h[7], h[8], h[9]])
+        frame.push_tries([-1, fin_pc, h[2], h[3], nil, nil, h[6], h[7], h[8], h[9]])
       while frame.pendings.size > h[9]
         frame.pendings.pop
       cs = h[4]
       if cs != nil
-        frame.env_stack.push(act.env) if cs.has_env?
+        frame.push_env_stack(act.env) if cs.has_env?
         wk_scope_enter(cs, act)
       pat = h[5]
       if pat != nil
@@ -3054,11 +3083,11 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
         cap = nil
         while frame.disps.size > h[10]
           cap = frame.disps.pop
-        frame.pendings.push([:none, nil, 0, 0, 0])
-        frame.temps.push([cap, true, ev])
+        frame.push_pendings([:none, nil, 0, 0, 0])
+        frame.push_temps([cap, true, ev])
         frame.pc = fin_pc
         return true
-      frame.pendings.push([:throw, ev, 0, 0, 0])
+      frame.push_pendings([:throw, ev, 0, 0, 0])
       frame.pc = fin_pc
       return true
   # Close any remaining iterators before exiting with throw
@@ -3092,11 +3121,11 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
         cap = nil
         while frame.disps.size > h[10]
           cap = frame.disps.pop
-        frame.pendings.push([:return, rv, 0, 0, 0])
-        frame.temps.push([cap, false, nil])
+        frame.push_pendings([:return, rv, 0, 0, 0])
+        frame.push_temps([cap, false, nil])
         frame.pc = fin_pc
         return true
-      frame.pendings.push([:return, rv, 0, 0, 0])
+      frame.push_pendings([:return, rv, 0, 0, 0])
       frame.pc = fin_pc
       return true
   while frame.iters.size > 0
@@ -3133,11 +3162,11 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
         cap = nil
         while frame.disps.size > h[10]
           cap = frame.disps.pop
-        frame.pendings.push([:jump, target_pc, target_tdfd, target_ed, target_id])
-        frame.temps.push([cap, false, nil])
+        frame.push_pendings([:jump, target_pc, target_tdfd, target_ed, target_id])
+        frame.push_temps([cap, false, nil])
         frame.pc = h[1]
         return nil
-      frame.pendings.push([:jump, target_pc, target_tdfd, target_ed, target_id])
+      frame.push_pendings([:jump, target_pc, target_tdfd, target_ed, target_id])
       frame.pc = h[1]
       return nil
   while frame.pendings.size > target_fd

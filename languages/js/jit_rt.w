@@ -356,7 +356,6 @@ JS_PROXY_IVAR_OFFS = i64[2]
     if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
       if cd.nparams == 0 || cd.warm_args != nil
         jit_compile_and_install(cd, cd.warm_args)
-    was_in_pic = false
     if cd.jit_fast_fp != 0
       sb = wvalue_bits(o.shape) ## i64
       slot = -1
@@ -364,7 +363,6 @@ JS_PROXY_IVAR_OFFS = i64[2]
       while k < 4
         e_sh = pic[k * 3]
         if e_sh == sb
-          was_in_pic = true
           slot = k * 3
           break
         if e_sh == 0 && slot < 0
@@ -376,17 +374,10 @@ JS_PROXY_IVAR_OFFS = i64[2]
       pic[slot + 2] = cd.jit_fast_fp
       jit_keep(o.shape)
       jit_keep(f)
-    # Tier-2 profile-guided recompile: when a cold/mono call site inside a JITted function discovers a new shape
-    # (or missed its compiled inline arms for a shape already recorded in call_e.x by another caller!), recompile caller!
-    in_ex = false
-    if call_e != nil && call_e.x.is_a?(Array)
-      xi = 0
-      while xi < call_e.x.size
-        if call_e.x[xi] == o.shape
-          in_ex = true
-          break
-        xi += 2
-    if (new_sz > prev_sz || (!was_in_pic && in_ex)) && new_sz <= 8 && caller_jf != nil && caller_jf.is_a?(JaFunc)
+    # Clearing a call cache on epoch change is not new profiling
+    # information. Recompile only when this site learned a new shape.
+    # Existing shapes still refill the cache and use the normal fallback.
+    if new_sz > prev_sz && new_sz <= 8 && caller_jf != nil && caller_jf.is_a?(JaFunc)
       jit_recompile_fn(wk_code(caller_jf))
   elsif pic.size >= 14 && o.is_a?(JS:Base) && !o.shape.dict && js_ivar_cacheable?(o) && ((f.is_a?(JS:Function) && f.code != nil) || (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_NATIVE)
     # (an own-slot method: a function, or a builtin the IC calls straight from the slot)

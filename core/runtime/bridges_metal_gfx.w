@@ -3247,6 +3247,7 @@ fn w_cred_strong_password() () i64
 #   [344] u64 cur_event (ptr to 192 B)
 #   [352] u64 pressed_keys (ptr to 256 B)
 #   [360] u64 tex_table (ptr to 1024 * 160 B per-slot records)
+#   [368] u64 stack slot for redraw during live resize (sendEvent only)
 # Per-texture slot (160 B):
 #   [0] u64 tex, [8] u64 tex_cb, [16] u64 tex_cr, [24] u64 used_seq,
 #   [32] u8 bgra, [33] u8 planar, [34] u8 fmt16, [35] u8 space, [36] i32 pad,
@@ -3344,7 +3345,7 @@ fn __gfx_push(gw, ev) (i64, i64) i64
     lkind = raw_load_i32(last, 0) ## i64
     if lkind == ekind && (raw_load_i32(last, 12) ## i64) == emods
       coal = 0 ## i64
-      if ekind == 6
+      if ekind == 6 || ekind == 10
         coal = 1
       elsif ekind == 7 && (raw_load_i32(last, 4) ## i64) == (raw_load_i32(ev, 4) ## i64)
         coal = 1
@@ -3837,6 +3838,12 @@ fn __gfx_cb_win_did_resize(self_obj, cmd_sel, note) (i64, i64, i64) i64
   if gw != 0
     __gfx_fit_drawable(gw)
     __gfx_push_resize(gw)
+    slot = raw_load_u64(gw, 368) ## i64
+    if slot != 0 && __mg_msg0(raw_load_u64(gw, 48) ## i64, wvalue_bits("inLiveResize")) != 0
+      # No recursive drawing from layout changes inside the callback.
+      raw_store_u64(gw, 368, 0)
+      w_closure_call_0(raw_load_u64(slot, 0) ## i64)
+      raw_store_u64(gw, 368, slot ## u64)
   0
 
 fn __gfx_cb_win_did_key(self_obj, cmd_sel, note) (i64, i64, i64) i64
@@ -4348,7 +4355,11 @@ fn w_gfx_window_open(device_v, title_v, width_v, height_v, flags_v) (i64, i64, i
   Tungsten.export!("w_gfx_window_open")
   __gfx_open_impl(device_v, title_v, __mg_num(width_v) ## i64, __mg_num(height_v) ## i64, __mg_int(flags_v), wvalue_bits("gfx.window_open"))
 
-fn __gfx_pump(wait_seconds) (f64) i64
+fn __gfx_pump(wait_seconds, gw, redraw) (f64, i64, i64) i64
+  # The collector scans our stack, not the native window. Keep the
+  # closure rooted here even while waiting for the first event.
+  slot = stack_alloc(8)
+  raw_store_u64(slot, 0, redraw ## u64)
   pool = __mg_pool_push()
   st = __mg_init_objc()
   msg_fp = raw_load_u64(st, 16) ## i64
@@ -4370,7 +4381,11 @@ fn __gfx_pump(wait_seconds) (f64) i64
     if ev == 0
       __mg_pool_pop(pool)
       return 0
+    if redraw != 0
+      raw_store_u64(gw, 368, slot ## u64)
     __mg_msg1(nsapp, wvalue_bits("sendEvent:"), ev)
+    if redraw != 0
+      raw_store_u64(gw, 368, 0)
     until_d = __mg_msg0(date_cls, wvalue_bits("distantPast"))
   0
 
@@ -4378,17 +4393,24 @@ fn w_gfx_poll(window_v) (i64) i64
   Tungsten.export!("w_gfx_poll")
   __gfx_win_arg(window_v, wvalue_bits("gfx.poll: not a window"))
   __gfx_require_main(wvalue_bits("gfx.poll"))
-  __gfx_pump(~0.0)
+  __gfx_pump(~0.0, 0, 0)
   0
 
 fn w_gfx_wait(window_v, seconds_v) (i64, i64) i64
   Tungsten.export!("w_gfx_wait")
+  __gfx_wait_with_redraw(window_v, seconds_v, 0)
+
+fn w_gfx_wait_resize(window_v, seconds_v, redraw) (i64, i64, i64) i64
+  Tungsten.export!("w_gfx_wait_resize")
+  __gfx_wait_with_redraw(window_v, seconds_v, __wv_is_closure?(redraw) ? redraw : 0)
+
+fn __gfx_wait_with_redraw(window_v, seconds_v, redraw) (i64, i64, i64) i64
   gw = __gfx_win_arg(window_v, wvalue_bits("gfx.wait: not a window"))
   __gfx_require_main(wvalue_bits("gfx.wait"))
   s = __mg_num(seconds_v)
   if raw_load_i32(gw, 128) > 0
     s = ~0.0
-  __gfx_pump(s)
+  __gfx_pump(s, gw, redraw)
   __wv_box_int(raw_load_i32(gw, 128) ## i64)
 
 fn w_gfx_next_event(window_v) (i64) i64
@@ -5249,7 +5271,13 @@ fn w_gfx_prompt(window_v, message_v, info_v, default_v, buttons_v) (i64, i64, i6
   tf = __mg_msg0(ffi_call_2i_4d(msg_fp, tf_alloc, __mg_sel(wvalue_bits("initWithFrame:")), raw_f64_to_bits(~0.0), raw_f64_to_bits(~0.0), raw_f64_to_bits(~320.0), raw_f64_to_bits(~24.0)), wvalue_bits("autorelease"))
   __mg_msg1(tf, wvalue_bits("setStringValue:"), __mg_nsstr_wv(dflt_wv))
   __mg_msg1(a, wvalue_bits("setAccessoryView:"), tf)
-  chosen = __mg_msg0(a, wvalue_bits("runModal")) - 1000
+  __mg_msg1(__mg_msg0(a, wvalue_bits("window")), wvalue_bits("setInitialFirstResponder:"), tf)
+  # The native dialog may stay open indefinitely. Publish the suspended
+  # stack so a renderer collection need not wait for user input.
+  run_sel = __mg_sel(wvalue_bits("runModal"))
+  gc_blk = __rt_gc_blocking_enter()
+  chosen = ffi_call_2(msg_fp, a, run_sel) - 1000
+  __rt_gc_blocking_leave(gc_blk)
   res_txt = __mg_wv_from_nsstr(__mg_msg0(tf, wvalue_bits("stringValue")))
   __mg_msg1(raw_load_u64(gw, 32) ## i64, wvalue_bits("makeKeyAndOrderFront:"), 0)
   __mg_pool_pop(pool)

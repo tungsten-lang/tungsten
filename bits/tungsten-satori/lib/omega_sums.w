@@ -62,11 +62,13 @@
     if @hi == nil || @hi > n
       @hi = n
 
-  -> sample
-    if @lo == nil && @hi != nil
+  -> sample(prefer_upper = false)
+    if (@lo == nil || prefer_upper) && @hi != nil
       n = @hi
       while @excluded.has_key?(n)
         n = zsub(n, 1)
+      if @lo != nil && n < @lo
+        return nil
     else
       n = @lo == nil ? 0 : @lo
       while @excluded.has_key?(n)

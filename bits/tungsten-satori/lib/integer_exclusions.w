@@ -9,9 +9,9 @@
 # A normalized comparison on a primitive polynomial. Positive orientation
 # means that the right side minus the left has positive leading coefficient.
 + ExclusionRow
-  ro :key, :value, :positive, :atom
+  ro :key, :value, :positive, :atom, :row
 
-  -> new(@key, @value, @positive, @atom)
+  -> new(@key, @value, @positive, @atom, @row)
 
 + ExclusionFamily
   ro :bounds
@@ -37,6 +37,7 @@
     @rows = {}
     @natural = []
     @atoms = {}
+    @links = {}
     facts.each -> (th)
       eq = th.concl.b
       entry = facts.size > 1 ? normalize(@k.assume(eq), true) : nil
@@ -96,7 +97,7 @@
     reverse = row.coef[first][0] > 0
     coef = reverse ? row.coef : poly_scale(row.coef, Q_NEG_ONE)
     value = reverse ? zsub(0, row.c0[0]) : row.c0[0]
-    ExclusionRow.new(ty.name + ":" + poly_key(coef), value, reverse, coef.size == 1 ? first : nil)
+    ExclusionRow.new(ty.name + ":" + poly_key(coef), value, reverse, coef.size == 1 ? first : nil, row)
 
   -> split(point)
     eq = point.fact.concl.b
@@ -132,6 +133,7 @@
         break
       i += lower ? 1 : -1
     if proof != bound[1]
+      family.bound(proof, value, lower)
       out.push(proof)
     family.points = points.select(-> (p) lower ? p.value >= value : p.value <= value)
 
@@ -150,6 +152,19 @@
       if entry == nil
         next
       family = @families[entry.key]
+      ty = type_of(th.concl.a.b)
+      domains = @atoms[ty.id]
+      if domains != nil
+        if entry.atom == nil
+          if @links[ty.id] == nil
+            @links[ty.id] = ExclusionLinks.new(@prover, ty, @rows[ty.id], domains)
+          @links[ty.id].add(th, entry.row)
+        elsif family == nil
+          # A variable with no exclusions can still transmit a bound.
+          family = domains[entry.atom]
+          if family == nil
+            family = ExclusionFamily.new
+            domains[entry.atom] = family
       if family != nil
         family.bound(th, entry.value, entry.positive)
         if binop_opcode(th.concl) == OP_EQ
@@ -158,10 +173,11 @@
   # Pick one permitted value per independent variable before exploring
   # combinations of gaps. Other constraints can make these incompatible,
   # so only evaluation of the complete original sequent can reject a goal.
-  -> counterexample?(goal, extra)
-    if @families.size < 2
+  -> counterexample?(goal, extra, propagated = false)
+    if @links.empty?() && (propagated || @families.size < 2)
       return false
     choices = {}
+    upper = {}
     @atoms.each -> (id, families)
       terms = {}
       families.each -> (v, family) terms[v] = nil
@@ -180,14 +196,60 @@
         if value == nil
           return false
         choices[x.vkey] = value
-    !choices.empty?() && @prover.omega_counterexample?(goal, extra, choices)
+        if family.bounds[1] != nil
+          high = sample.sample(true)
+          if high != nil && high.val != value.val
+            upper[x.vkey] = high
+    if choices.empty?()
+      return false
+    # A chain can supply a separate comparison and exclusion per variable.
+    # Both attempts share the evaluator's usual size limit per sequent.
+    if @prover.omega_counterexample?(goal, extra, choices, 128)
+      return true
+    upper.each -> (key, value) choices[key] = value
+    !upper.empty?() && @prover.omega_counterexample?(goal, extra, choices, 128)
 
   -> strengthen
     out = []
     @families.each -> (key, family)
       advance(family, true, out)
       advance(family, false, out)
+    # A tightened difference or sum can itself constrain other variables.
+    if !@links.empty?()
+      out.each -> (th)
+        links = @links[type_of(th.concl.a.b).id]
+        if links != nil
+          entry = normalize(th)
+          if entry == nil
+            next
+          if entry.atom == nil
+            links.add(th, entry.row)
+          else
+            links.wake(entry.atom, entry.positive, true)
+    @links.each -> (id, links) links.propagate(self, out)
     out
+
+  # The endpoints may already contradict a premise or the negated goal.
+  # Check the single offending row before retrying the full elimination.
+  -> finish(c)
+    @links.each -> (id, links)
+      if links.contradiction != nil
+        return @k.false_elim(links.contradiction, c)
+    if binop_opcode(c) != OP_LE && binop_opcode(c) != OP_LT
+      return nil
+    links = @links[type_of(c.a.b).id]
+    if links == nil
+      return nil
+    neg = []
+    @prover.normalize_comparisons(@k.assume(@k.neg_tm(c)), neg)
+    if neg.size != 1
+      return nil
+    entry = normalize(neg[0])
+    if entry != nil
+      bot = links.refute(neg[0], entry.row)
+      if bot != nil
+        return @prover.classical_by_contra(c, bot)
+    nil
 
   # Round the two incompatible comparisons at an endpoint or gap
   # to primitive integer rows and add them. The kernel checks all three
@@ -233,3 +295,176 @@
       previous = point
     last = gap(goal, extra, lower, nil, false)
     join(split, previous.reverse, lower, proof, last)
+
+# One direction of an integer comparison, in the form Σ aᵢxᵢ + c ≥ 0.
++ ExclusionLink
+  ro :proof, :coef, :constant
+  rw :queued
+
+  -> new(@proof, @coef, @constant)
+    @queued = false
+
+# Bounds obtained from exclusions can reach another excluded value via
+# an inequality. Index each row by the endpoints it reads, so tightening
+# one endpoint only wakes the affected rows.
++ ExclusionLinks
+  ro :contradiction
+
+  -> new(@prover, @ty, @rows, @domains)
+    @k = @prover.k
+    @le = @k.mk_const("≤", ty_funs([@ty, @ty], ty_bool))
+    @not_le = @prover.session.lemma_at("not_le", @ty)
+    @terms = {}
+    @watch = {}
+    @produced = {}
+    @links = []
+    @queue = []
+    @priority = []
+    @contradiction = nil
+    @fuel = 4096
+    @updates = 256
+
+  -> add(th, row)
+    register(ExclusionLink.new(th, row.coef, row.c0[0]))
+    if row.rel == :eq
+      register(ExclusionLink.new(@k.sym(th), poly_scale(row.coef, Q_NEG_ONE), zsub(0, row.c0[0])))
+
+  -> register(link)
+    link.coef.each -> (v, q)
+      @terms[v] = nil
+      if @domains[v] == nil
+        @domains[v] = ExclusionFamily.new
+      # A positive coefficient needs an upper bound, a negative one a lower.
+      key = 2*v + (q[0] > 0 ? 1 : 0)
+      @produced[2*v + (q[0] > 0 ? 0 : 1)] = true
+      if @watch[key] == nil
+        @watch[key] = []
+      @watch[key].push(link)
+    @links.push(link)
+
+  -> enqueue(link, priority = false)
+    if priority
+      @priority.push(link)
+    elsif !link.queued
+      @queue.push(link)
+    link.queued = true
+
+  -> wake(v, lower, priority)
+    dependents = @watch[2*v + (lower ? 0 : 1)]
+    if dependents != nil
+      dependents.each -> (other) enqueue(other, priority)
+
+  -> propagate(search, out)
+    if @not_le == nil
+      return
+    @rows.fill_atoms(@terms)
+    if @ty == TY_NAT_SINGLETON
+      zero = @prover.session.lemma_at("zero_le", @ty)
+      if zero != nil
+        @terms.each -> (v, term)
+          if term != nil && @domains[v].bounds[0] == nil
+            @domains[v].bound(@k.spec(term, zero), 0, true)
+    # Start at the sources of a chain. A row can isolate one unknown
+    # if all its other inputs are fixed by the initial bounds. Remaining
+    # rows (including cycles) get a turn after these changes propagate.
+    @links.each -> (link)
+      waiting = 0
+      link.coef.each -> (v, q)
+        side = q[0] > 0 ? 1 : 0
+        if @produced.has_key?(2*v + side) || @domains[v].bounds[side] == nil
+          waiting += 1
+      if waiting <= 1
+        enqueue(link)
+    drain(search, out)
+    @links.each -> (link) enqueue(link)
+    drain(search, out)
+
+  -> drain(search, out)
+    # Follow a newly excluded endpoint before sending intermediate
+    # bounds back through an equality. Promoting a pending row leaves
+    # a stale entry on the ordinary stack, which can be skipped.
+    while (!@queue.empty?() || !@priority.empty?()) && @updates > 0 && @contradiction == nil
+      link = @priority.empty?() ? @queue.pop : @priority.pop
+      if !link.queued
+        next
+      link.queued = false
+      @fuel -= link.coef.size
+      if @fuel < 0
+        break
+      relax(link, search, out)
+
+  -> refute(th, row)
+    total = row.c0[0]
+    row.coef.each -> (v, q)
+      if @domains[v] == nil
+        return nil
+      bound = @domains[v].bounds[q[0] > 0 ? 1 : 0]
+      if bound == nil
+        return nil
+      total = zadd(total, zmul(q[0], bound[0]))
+    total < 0 ? cancel(ExclusionLink.new(th, row.coef, row.c0[0]), nil, nil) : nil
+
+  # To isolate x, maximize all other summands. At most one endpoint
+  # can be unknown, in which case only that coordinate can improve.
+  -> relax(link, search, out)
+    total = link.constant
+    missing = nil
+    link.coef.each -> (v, q)
+      bound = @domains[v].bounds[q[0] > 0 ? 1 : 0]
+      if bound == nil
+        if missing != nil
+          return
+        missing = v
+      else
+        total = zadd(total, zmul(q[0], bound[0]))
+    if missing == nil && total < 0
+      @contradiction = cancel(link, nil, nil)
+      return
+    link.coef.each -> (v, q)
+      if (missing != nil && missing != v) || @terms[v] == nil || @updates <= 0
+        next
+      a = q[0]
+      lower = a > 0
+      family = @domains[v]
+      rest = total
+      if missing == nil
+        rest = zsub(total, zmul(a, family.bounds[lower ? 1 : 0][0]))
+      rounded = int_fdiv(rest, a.abs)
+      value = lower ? zsub(0, rounded) : rounded
+      old = family.bounds[lower ? 0 : 1]
+      if old != nil && (lower ? value <= old[0] : value >= old[0])
+        next
+      if @ty == TY_NAT_SINGLETON && value < 0
+        next
+      proof = certify(link, v, value, lower)
+      family.bound(proof, value, lower)
+      before = out.size
+      search.advance(family, lower, out)
+      @updates -= 1
+      wake(v, lower, out.size > before)
+
+  # Refute the strict opposite of the proposed endpoint. Divide each
+  # original row to recover its primitive integer coefficients, then
+  # cancel each variable with the corresponding bound multiplied by |aᵢ|.
+  -> certify(link, target, value, lower)
+    x = @terms[target]
+    k = mk_lit(value, @ty)
+    lhs = lower ? k : x
+    rhs = lower ? x : k
+    claim = mk_apps(@le, [lhs, rhs])
+    opposite = @k.mp(@k.spec(rhs, @k.spec(lhs, @not_le)), @k.assume(@k.neg_tm(claim)))
+    @prover.classical_by_contra(claim, cancel(link, target, opposite))
+
+  -> cancel(link, target, opposite)
+    facts = [link.proof]
+    n = link.coef.size + 1
+    steps = [[:div, 0]]
+    weights = [[n, Q_ONE]]
+    link.coef.each -> (v, q)
+      i = facts.size
+      bound = v == target ? opposite : @domains[v].bounds[q[0] > 0 ? 1 : 0][1]
+      facts.push(bound)
+      steps.push([:div, i])
+      weights.push([n + i, [q[0].abs, 1]])
+    steps.push([:comb, weights])
+    @k.int_farkas(facts, steps)

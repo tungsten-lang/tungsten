@@ -1,0 +1,39 @@
+-- The comparison order is deliberately different from the dependency order.
++ climb (a b c d e f g h : ℕ)
+    (p : e ≤ f ∧ c ≤ d ∧ g ≤ h ∧ f ≤ g ∧ b ≤ c ∧ d ≤ e ∧ a ≤ b)
+    (q : a ≠ 0 ∧ 1 ≠ b ∧ c ≠ 2 ∧ 3 ≠ d ∧ e ≠ 4 ∧ f ≠ 5 ∧ g ≠ 6 ∧ h ≠ 7) :
+    8 ≤ h := by omega
+
+-- Both first inputs are needed to round the lower bound on c up to 2.
++ weighted (a b c d e : ℕ) (p : a ≠ 0 ∧ b ≠ 0 ∧ c ≠ 2 ∧ 3 ≠ d ∧ 11 ≠ e)
+    (h : 2*a + 3*b ≤ 2*c + 2 ∧ c ≤ d ∧ 2*d + 3*b ≤ e) :
+    12 ≤ e := by linarith
+
+-- The endpoint crosses zero and changes direction at each step.
++ signed (a b c d : ℤ) (lo : -3 ≤ a) (ha : a ≠ -3)
+    (ab : 2*a ≤ 3*b + 1) (hb : -1 ≠ b)
+    (bc : b + c ≤ 0) (hc : c ≠ 0) (cd : 0 ≤ c + d) (hd : d ≠ 1) :
+    2 ≤ d := by omega
+
+-- Bounds pass through a coordinate with no excluded values of its own.
++ bridge (a b c d : ℤ) (p : a ≤ 9 ∧ a ≠ 9)
+    (q : b < a ∧ c ≤ b ∧ c ≠ 7 ∧ d ≤ c ∧ d ≠ 6) :
+    d ≤ 5 := by linarith
+
+-- Equality has two directions. Information must flow back from c to a.
++ backward (a b c : ℕ) (ab : 2*a = b) (bc : b + 2 = c)
+    (h : c ≠ 2 ∧ b ≠ 1 ∧ 1 ≠ a) :
+    2 ≤ a := by omega
+
++ cycle (a b c : ℕ) (h : b ≤ c ∧ c ≤ a ∧ a ≤ b)
+    (q : a ≠ 0 ∧ b ≠ 1 ∧ c ≠ 2) :
+    3 ≤ a := by omega
+
++ impossible (a b c : ℕ) (p : a ≤ b ∧ b ≤ c ∧ c ≤ 2)
+    (q : a ≠ 0 ∧ b ≠ 1 ∧ c ≠ 2) :
+    False := by omega
+
++ wide (a b c : ℤ) (lo : 9223372036854775807 ≤ a)
+    (p : a ≠ 9223372036854775807 ∧ b ≠ 9223372036854775808 ∧ c ≠ 9223372036854775809)
+    (h : 3*a ≤ 3*b ∧ b ≤ c) :
+    9223372036854775810 ≤ c := by omega

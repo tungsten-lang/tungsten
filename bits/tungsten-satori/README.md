@@ -618,6 +618,14 @@ and `calc` retain their existing proof blocks.
   values has at most `n + 1` gaps. Each step across consecutive integers
   uses a checked rounding certificate. Rational and real comparisons
   keep their ordinary strict order splits.
+* [Linked integer bounds](spec/integer_links.sat) can carry these
+  deductions across equations and inequalities. For example, over ℕ,
+  `x ≠ 0`, `x ≤ y` and `y ≠ 1` imply `2 ≤ y`. The solver revisits
+  constraints when an input bound improves, giving priority to steps
+  that cross an excluded value. It checks each deduction and tests
+  candidate counterexamples against the full goal and hypotheses.
+  If propagation reaches its work limit, ordinary case splitting
+  can still use the bounds proved so far.
 * For bounded ℕ and ℤ problems, `omega` can also split an interval and
   prove both cases. For example, if `x`, `y` and `z` are naturals at most
   one, `10 ≤ 6*x+9*y+13*z` implies `13 ≤ 6*x+9*y+13*z`. The search tightens

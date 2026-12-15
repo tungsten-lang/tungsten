@@ -5835,6 +5835,11 @@ SATORI_GOAL_ELAB = {}
           if exclusions.counterexample?(goal, extra)
             raise failure
           stronger = exclusions.strengthen
+          direct = exclusions.finish(goal.concl)
+          if direct != nil
+            return direct
+          if exclusions.counterexample?(goal, extra, true)
+            raise failure
           if !stronger.empty?()
             extra = extra + stronger
             begin
@@ -7873,9 +7878,9 @@ SATORI_GOAL_ELAB = {}
   # Test the origin with all propositions true, then all false. A free
   # numeric function has one interpretation across the entire sequent.
   # Only a verified counterexample can rule out a proof.
-  -> omega_counterexample?(goal, extra, choices = nil)
+  -> omega_counterexample?(goal, extra, choices = nil, fact_limit = 32)
     # Allow a guard and two endpoints per group, plus shared parameters.
-    if (goal.concl.op != OP_FALSE && !comparison?(goal.concl)) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 128
+    if (goal.concl.op != OP_FALSE && !comparison?(goal.concl)) || goal.hyps.size + extra.size > fact_limit || goal.fixes.size > 128
       return false
     assignment = {}
     guards = []

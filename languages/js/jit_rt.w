@@ -471,11 +471,12 @@ fn jit_kpic_hash64(sh_b, kb) (i64 i64) i64
 # 64-entry 2-way linear-probe `(shape, key_bits) -> slot_enc` dynamic string-key GET IC miss handler!
 # Layout of kpic (i64[192]): 64 entries of [shape_bits, key_bits, slot_enc].
 -> jit_get_key_pic_miss(o, key, kpic, keep)
-  v = js_getv(o, key)
-  if o.is_a?(JS:Base) && js_string?(key) && !o.shape.dict && js_ivar_cacheable?(o)
+  if o.is_a?(JS:Base) && js_string?(key) && !o.shape.dict && js_ivar_cacheable?(o) && !JS_TRACE_ON[0]
     sh = o.shape
-    sl = sh.slot_of(key)
-    if sl >= 0 && (sh.attrs_of(key) & ATTR_ACCESSOR) == 0
+    d = sh.definition(key)
+    if d != nil
+      sl = d.count - 1
+      return js_accessor_get(o.slot_get(sl), o) if (d.kattrs & ATTR_ACCESSOR) != 0
       sh_b = wvalue_bits(sh) ## i64
       kb = wvalue_bits(key) ## i64
       enc = sl < sh.inline ? (sh.ibase + sl) : (0 - (sl - sh.inline) - 1)
@@ -490,7 +491,8 @@ fn jit_kpic_hash64(sh_b, kb) (i64 i64) i64
       kpic[h * 3 + 2] = enc ## i64
       keep[h * 2] = sh
       keep[h * 2 + 1] = key
-  v
+      return o.slot_get(sl)
+  js_getv(o, key)
 
 # 64-entry 2-way linear-probe `(shape, key_bits) -> [slot_enc, new_shape]` dynamic string-key SET IC miss handler!
 # Layout of kpic (i64[257]): 64 entries of [shape_bits, key_bits, slot_enc, new_shape (0=existing)] + kpic[256] = JS_EPOCH[0].
@@ -769,38 +771,50 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
 # Layout of pic (i64[32]): 8 entries of [shape, slot_enc, holder, epoch].
 -> jit_get_pic_miss(o, key, pic)
   return js_get_prim(o, key) if !o.is_a?(JS:Base)
+  return js_trace_get(o, key, o.get(key, o)) if JS_TRACE_ON[0]
   s = o.shape
-  if !s.dict && js_ivar_cacheable?(o)
-    sb = wvalue_bits(s) ## i64
-    # Find an empty slot (or overwrite slot 7 if full, keeping first 7 hot shapes)
-    slot_k = -1
-    e = 0
-    while e < 8
-      if pic[e * 4] == 0 || pic[e * 4] == sb
-        slot_k = e * 4
-        break
-      e += 1
-    slot_k = 28 if slot_k < 0
-    i = s.slot_of(key)
-    if i >= 0
-      if (s.attrs_of(key) & ATTR_ACCESSOR) == 0
-        enc = i < s.inline ? (s.ibase + i) : (0 - (i - s.inline) - 1)
-        js_ic_fill_get(pic, slot_k, sb, enc ## i64, 0 ## i64, 0 ## i64)
-        jit_keep(s)
-    else
-      p = s.proto
-      if p != nil && p.is_a?(JS:Base) && js_ivar_cacheable?(p) && p.get_virtual(key) == JS_HOLE && o.get_virtual(key) == JS_HOLE
-        ps = p.shape
-        j = ps.slot_of(key)
-        if j >= 0 && !ps.dict && (ps.attrs_of(key) & ATTR_ACCESSOR) == 0
-          enc = j < ps.inline ? (ps.ibase + j) : (0 - (j - ps.inline) - 1)
-          js_ic_fill_get(pic, slot_k, sb, enc ## i64, wvalue_bits(p) ## i64, JS_EPOCH[0])
-          jit_keep(s)
-        elsif j < 0 && !ps.dict && ps.proto == nil && p == js_realm().object_proto
-          # Negative cache: absent own property with clean Object.prototype -> returns undefined while JS_EPOCH unchanged!
-          js_ic_fill_get(pic, slot_k, sb, 0 ## i64, -1 ## i64, JS_EPOCH[0])
-          jit_keep(s)
-  o.get(key, o)
+  return o.get(key, o) if s.dict || !js_ivar_cacheable?(o)
+  # Resolve once. Only data slots and guarded negative hits need a PIC
+  # entry. An accessor can run arbitrary JS and must see the receiver.
+  holder = o
+  shape = s
+  d = s.definition(key)
+  if d == nil
+    v = o.get_virtual(key)
+    return v if v != JS_HOLE
+    holder = s.proto
+    return nil if holder == nil
+    return js_array_get(holder, key, o) if js_array?(holder)
+    return holder.get(key, o) if !js_ivar_cacheable?(holder)
+    shape = holder.shape
+    return holder.get(key, o) if shape.dict
+    d = shape.definition(key)
+    if d == nil
+      v = holder.get_virtual(key)
+      return v if v != JS_HOLE
+      proto = shape.proto
+      if proto != nil
+        return js_array_get(proto, key, o) if js_array?(proto)
+        return proto.get(key, o)
+      return nil if holder != js_realm().object_proto
+  if d != nil && (d.kattrs & ATTR_ACCESSOR) != 0
+    return js_accessor_get(holder.slot_get(d.count - 1), o)
+
+  sb = wvalue_bits(s) ## i64
+  slot_k = 0
+  while slot_k < 28 && pic[slot_k] != 0 && pic[slot_k] != sb
+    slot_k += 4
+  jit_keep(s) if pic[slot_k] != sb
+  if d == nil
+    js_ic_fill_get(pic, slot_k, sb, 0 ## i64, -1 ## i64, JS_EPOCH[0])
+    return nil
+  i = d.count - 1
+  enc = i < shape.inline ? (shape.ibase + i) : (0 - (i - shape.inline) - 1)
+  if holder == o
+    js_ic_fill_get(pic, slot_k, sb, enc ## i64, 0 ## i64, 0 ## i64)
+  else
+    js_ic_fill_get(pic, slot_k, sb, enc ## i64, wvalue_bits(holder) ## i64, JS_EPOCH[0])
+  holder.slot_get(i)
 
 -> jit_reg(idx, cl)
   JIT_RT_KEEP.push(cl)

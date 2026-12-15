@@ -277,6 +277,39 @@ HOT_METHOD_REPLACEMENT = <<~JS
 JS
 check_script("replaced method after call cache invalidation", HOT_METHOD_REPLACEMENT, "900")
 
+COLD_PROPERTY_READS = <<~JS
+  let count=0, traps=0;
+  let root={get value(){count++;return this.own}}, mid=Object.create(root);
+  let a=Object.create(mid);a.own=7;
+  let b=Object.create(new Proxy({}, {get(o,k,r){traps++;return r.own+1}}));b.own=9;
+  function read(o){return o.value}
+  function dynamic(o,k){return o[k]}
+  let total=0;
+  for(let i=0;i<400;i++){
+    total+=read(a)+dynamic(a,"value")+read(b);
+    if(i===199)Object.defineProperty(mid,"value",{value:2});
+  }
+  let arr=Object.create([7,11]);
+  function F(){}
+  [total,count,traps,arr.length,arr[1],F.name,F.prototype.constructor===F]
+JS
+check_script("cold reads retain the receiver without repeating getters", COLD_PROPERTY_READS, "7600,400,400,2,11,F,true")
+
+AWAIT_FIFO = <<~JS
+  let log=[];
+  async function f(){
+    log.push("start");await 0;log.push("one");
+    Promise.resolve().then(()=>log.push("peer"));
+    await 1;log.push("two");
+    try {
+      let n=await 2;log.push(await (n+3));
+      await {then(ok,fail){log.push("then");fail("caught")}};
+    } catch(e){log.push(e)} finally {log.push("done")}
+  }
+  f();log.push("sync");log
+JS
+check_script("primitive awaits yield to peers and preserve thenables", AWAIT_FIFO, "start,sync,one,peer,two,5,then,caught,done")
+
 TEMPLATE_WRITES = <<~JS
   function f() { let x=1; return x + `${x=2}`; }
   function g() { let x=1; x += `${x=2}`; return x; }

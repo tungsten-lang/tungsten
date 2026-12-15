@@ -2141,6 +2141,12 @@ SM_EMPTY_STACK = []
             vs.pop
         elsif op == SM_AWAIT
           v = vs.pop
+          # Only a resumed async function can consume its own next turn.
+          # A primitive has no thenable hooks. If anyone else is queued,
+          # or the host needs a poll, take the ordinary suspension path.
+          if is_resumed && frame.async_gen == nil && q != nil && q.head == q.tail && !JS_MULTI_REALM[0] && !js_host_polling?() && !js_object?(v) && js_promise_pristine?(js_realm())
+            vs.push(v)
+            next
           JS_CUR_ACT[0] = act.caller
           frame.result_kind = :await
           frame.result_val = v

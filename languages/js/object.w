@@ -1150,10 +1150,16 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
         return o.slot_get(i)
       return js_accessor_get(o.slot_get(i), o)
     else
+      # Continue on the first unexamined prototype. Special objects and
+      # arrays must use their own [[Get]], retaining the initial receiver.
+      v = o.get_virtual(key)
+      return v if v != JS_HOLE
       p = s.proto
-      if p != nil && p.is_a?(JS:Base) && js_ivar_cacheable?(p) && p.get_virtual(key) == JS_HOLE && o.get_virtual(key) == JS_HOLE
+      return nil if p == nil
+      return js_array_get(p, key, o) if js_array?(p)
+      if js_ivar_cacheable?(p) && !p.shape.dict
         ps = p.shape
-        pd = ps.dict ? nil : ps.definition(key)
+        pd = ps.definition(key)
         if pd != nil
           j = pd.count - 1
           return js_accessor_get(p.slot_get(j), o) if (pd.kattrs & ATTR_ACCESSOR) != 0
@@ -1163,6 +1169,12 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
           js_ic_fill_get(ic, k, sb, slot_enc ## i64, pb, ep)
           js_poly_ic_fill(sb, key, slot_enc ## i64, pb, ep)
           return p.slot_get(j)
+        pv = p.get_virtual(key)
+        return pv if pv != JS_HOLE
+        p = ps.proto
+        return nil if p == nil
+        return js_array_get(p, key, o) if js_array?(p)
+      return p.get(key, o)
   o.get(key, o)
 
 # Objects whose properties all live in plain slots (exotic classes override get).

@@ -711,8 +711,11 @@ def compare_rows(field, mine):
             print(f"  {lane:40s} {count}")
 
 
-def audit_coverage(directory: Path, field: dict) -> tuple[Counter, int]:
+def audit_coverage(directory: Path, field: dict, *, within: int | None = None) -> tuple[Counter, int]:
     """Check the recorded evidence and run selection. This does not replay proofs."""
+    if within is not None and within <= 0:
+        raise ValueError("the time limit must be positive")
+
     def read(name):
         with (directory / f"sc2026-{name}.csv").open(newline="") as stream:
             rows = list(csv.DictReader(stream))
@@ -794,12 +797,19 @@ def audit_coverage(directory: Path, field: dict) -> tuple[Counter, int]:
         if checked == "open":
             if any(row[k] for k in ("run", "limit_sec", "solve_sec", "lane", "verification")):
                 raise ValueError(f"{key} open row has a selected run")
+            if within is not None:
+                raise ValueError(f"{key} has no result within {within}s")
         else:
             selected = sources.get(row["run"])
             if not selected or not row["verification"] or any(
                 selected[k] != row[k] for k in ("instance", "limit_sec", "solve_sec", "lane", "verification")
             ):
                 raise ValueError(f"{key} selected run does not match its source")
+            if within is not None:
+                # A fast answer from an over-budget retry doesn't establish
+                # that the harness enforced this cutoff.
+                if int(selected["limit_sec"]) > within or float(selected["solve_sec"]) >= within:
+                    raise ValueError(f"{key} selected run {row['run']} exceeds the {within}s budget")
         counts[checked] += 1
     return counts, len(retries)
 
@@ -809,10 +819,11 @@ def cmd_audit(args) -> None:
     if len(field) != 400:
         raise SystemExit(f"expected 400 published IDs, got {len(field)}")
     try:
-        counts, retries = audit_coverage(args.docs, field)
+        counts, retries = audit_coverage(args.docs, field, within=args.within)
     except (KeyError, OSError, ValueError) as error:
         raise SystemExit(f"coverage audit failed: {error}") from error
-    print(f"{counts['sat'] + counts['unsat']}/{len(field)} checked, "
+    budget = f" under {args.within}s" if args.within is not None else ""
+    print(f"{counts['sat'] + counts['unsat']}/{len(field)} checked{budget}, "
           f"{counts['sat']} SAT, {counts['unsat']} UNSAT, {counts['open']} open, {retries} retries")
 
 
@@ -858,6 +869,8 @@ def main() -> None:
 
     a = sub.add_parser("audit", help="check cumulative coverage and retry records")
     a.add_argument("--docs", type=Path, default=Path(__file__).resolve().parents[1] / "docs")
+    a.add_argument("--within", type=int, metavar="SECONDS",
+                   help="require a checked result for every input, elapsed < SECONDS and timeout <= SECONDS")
     a.set_defaults(func=cmd_audit)
 
     r = sub.add_parser("run", help="run a solver, emit competition-format rows")

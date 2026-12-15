@@ -333,6 +333,66 @@ WASSAT_PROJECT_HINTS="$hints/58" WASSAT_PROJECT_MS=239000 \
   WASSAT_PROJECT_WORKERS=9 run_selection 240
 ```
 
+## Timed retry settings
+
+The [5,000-second retries](sc2026-coverage.md#timed-retries) used
+`--release --lto --fast` builds. The `limit1` trials used the Cinder
+build of `01547adc`. The `limit3` trials used Cinder with the experimental
+search changes. The `limit4`, `limit5` and `limit6` builds added
+`--clang`. Starting with `limit5`, parity factoring checks the deadline
+while counting pairs and clears its counters on entry. The `limit6`
+build added the option to protect larger clauses from expiration.
+
+All runs used `--fast` with `WASSAT_PROFILE=1 WASSAT_SEQUENTIAL=1`
+and `WASSAT_KSEARCH=1 WASSAT_KCHRONO=1`. The middle part of each run
+name gives the additional settings. The table abbreviates variable
+names by omitting the `WASSAT_` prefix. Each row inherits just the
+settings named in its second column.
+
+| Run suffix | Start with | Add |
+| --- | --- | --- |
+| `chrono5000` | Common | `FLAT_64=1 STAGE_PRE=1 BVE_MARGIN=0` |
+| `heavy5000` | Common | `STABLE_ONLY=1 SEQ_HEAVY_WEIGHT=64` |
+| `stage5000` | Common | `STABLE_ONLY=1 FLAT_64=1 STAGE_PRE=1` |
+| `window5000` | `stage5000` | `LEARNED_WINDOW=16000 LEARNED_KEEP_SIZE=3 KVIVIFY_EFFORT=2` |
+| `factor5000` | `window5000` | `PARITY_FACTOR=1` |
+| `reserve5000` | `heavy5000` | `WATCH_EXTRA=200 KVIVIFY_EFFORT=2` |
+| `core5000` | `stage5000` | `KPROMOTE=0 WATCH_EXTRA=100 KVIVIFY_EFFORT=2` |
+| `share5000` | `stage5000` | `PARITY_FACTOR=1 WATCH_EXTRA=100 KVIVIFY_EFFORT=2` |
+| `short5000` | `stage5000` | `LEARNED_WINDOW=16000 LEARNED_KEEP_SIZE=6 KVIVIFY_EFFORT=2` |
+
+For a repeat with a single Clang build, use the shell functions from
+[Reproduction](#reproduction) and the original corpus. This selects the
+Clang comparison on `b76b9699c2de`. The coverage table retains the
+earlier Cinder success at the same limit.
+
+```sh
+bin/tungsten compile "$bit/bin/wassat.w" --out "$bit/bin/wassat" \
+  --clang --release --lto --fast
+(
+  export WASSAT_PROFILE=1 WASSAT_SEQUENTIAL=1 WASSAT_KSEARCH=1 WASSAT_KCHRONO=1
+  select_run limit4-chrono5000
+  WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1 WASSAT_BVE_MARGIN=0 run_selection 5000
+
+  export WASSAT_STABLE_ONLY=1 WASSAT_KVIVIFY_EFFORT=2
+  select_run limit5-reserve5000
+  WASSAT_SEQ_HEAVY_WEIGHT=64 WASSAT_WATCH_EXTRA=200 run_selection 5000
+
+  select_run limit6-short5000
+  WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1 WASSAT_LEARNED_WINDOW=16000 \
+    WASSAT_LEARNED_KEEP_SIZE=6 run_selection 5000
+
+  # Two alternative settings for the last input.
+  select_run limit5-core5000
+  WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1 WASSAT_KPROMOTE=0 \
+    WASSAT_WATCH_EXTRA=100 run_selection 5000
+
+  select_run limit5-share5000
+  WASSAT_FLAT_64=1 WASSAT_STAGE_PRE=1 WASSAT_PARITY_FACTOR=1 \
+    WASSAT_WATCH_EXTRA=100 run_selection 5000
+)
+```
+
 ## Regression checks
 
 The `plan1` and `mask1` releases passed two batches each of 150 and 172

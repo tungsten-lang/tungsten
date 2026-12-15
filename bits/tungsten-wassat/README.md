@@ -51,6 +51,10 @@ bin/tungsten compile bits/tungsten-wassat/bin/wassat.w \
   --out bits/tungsten-wassat/bin/wassat --release --lto --fast
 ```
 
+For the Clang timings in the [SC2026 follow-up](docs/sc2026-coverage.md#coverage-across-runs),
+add `--clang` to the compile command. This selects the LLVM backend even
+where Tungsten defaults to Cinder.
+
 The binary's complete command reference is available through:
 
 ```sh
@@ -140,6 +144,22 @@ entry point runs, uses the Kissat schedule with target phases and
 chronological backtracking. `WASSAT_KSEARCH=0` or `1` forces one schedule
 everywhere; like the other `WASSAT_*` variables it is a measurement hook, not
 a solver mode.
+
+Two opt-in experiments target long searches. `WASSAT_LEARNED_WINDOW=N`
+lets the Kissat schedule drop long learned clauses after `N` conflicts
+without use, including low-glue clauses. The usual protection for clauses
+of at most six literals stays in place, as does protection for current
+reasons above the root. To measure more aggressive deletion, lower
+`WASSAT_LEARNED_KEEP_SIZE` from 6 to 3, 4 or 5. Leaving the window unset
+or setting it to zero keeps the existing reduction schedule.
+
+`WASSAT_PARITY_FACTOR=1` lets an inconclusive raw scout hand complete
+parity tables of width four through eight to staged preprocessing as
+[shared ternary equations](docs/detour-review.md#december-2026-follow-up).
+It runs only in unbudgeted `--fast` mode on wide clauses. Missing or
+partial tables cannot introduce assumptions. The output model is
+projected back to the input variables and checked against the original
+clauses.
 
 Structural detour probes without monotone chains reuse a packed short-clause
 occurrence index and native assignment scratch. They preserve clause order,
@@ -637,7 +657,8 @@ Across the [full runs](docs/sc2026-coverage.md) and
 **400 of 400** inputs have checked results. Wassat replayed 207 SAT
 models, matched 163 published UNSAT verdicts and passed independent
 checks for 30 further UNSAT results. These local runs used multiple
-builds and budgets. Three selected runs exceeded 5,000 seconds.
+builds and budgets. All 400 selected runs [finished under 5,000 seconds](docs/sc2026-coverage.md#timed-retries)
+with that timeout or a shorter one.
 Two scheduling projections used external project data and one
 GreenTao search used a published seed and historical ordering. The
 [per-input table](docs/sc2026-coverage.csv) gives the selected runs,
@@ -1321,9 +1342,11 @@ CASES=60 WASSAT=/path/to/wassat WRAT=/path/to/wrat \
   python3 bits/tungsten-wassat/benchmarks/kissat_search_test.py
 ```
 
-`benchmarks/prop_bench.w` runs one solver on one thread, as written (`raw`)
-or rendered the way the race's preprocessing arms render it (`light`,
-`heavy`), under a conflict, wall-clock or tick limit. A tick is a unit of
+`benchmarks/prop_bench.w` runs one solver on one thread. Choose the input
+as written (`raw`), a race arm (`light`, `heavy`) or the prepared search
+after the raw scout (`staged`). In the [staged comparison](docs/sc2026-coverage.md#measuring-the-search)
+the benchmark skips the scout and applies the budget to CDCL alone.
+Limits can be conflicts, wall time or ticks. A tick is a unit of
 propagation work (one per dequeued literal, one per eight watch or binary
 entries scanned, one per long clause opened), so a tick limit gives the same
 answer on a loaded machine as on an idle one:

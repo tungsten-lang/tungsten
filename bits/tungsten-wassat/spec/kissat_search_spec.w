@@ -211,6 +211,35 @@ describe "Kissat schedule kernels" ->
     expect(wassat_reuse_trail_level(tr, tlim, key, 3, 60)).to eq(0)
 
 describe "Kissat clause-database reduction" ->
+  it "ages out unused long clauses while protecting the current trail and the input" ->
+    t = ks_reduce_tables([10, 3, 4, 12, 5, 4, 4, 6, 8, 2],
+                         [0, 3, 2, 2, 2, 2, 2, 2, 0, 2],
+                         [0, 1, 1, 1, 30, 31, 45, 2, 0, 0])
+    cm = t["cm"] ## i32[]
+    alive = t["alive"] ## i8[]
+    lbd = t["lbd"] ## i32[]
+    used = t["used"] ## i32[]
+    hist = i64[1088]; tr = i32[4]; rsn = i32[4]; lvl = i32[4]
+    tr[0] = -2; rsn[2] = 3; lvl[2] = 1
+    left = wassat_kreduce_select_from(cm,alive,lbd,used,hist,10,40,tr,rsn,lvl,1,50,1,20,3)
+    expect(left).to eq(5)
+    expect(alive[0]).to eq(1)
+    expect(alive[1]).to eq(1)
+    expect(alive[2]).to eq(0)
+    expect(alive[3]).to eq(1)
+    expect(alive[4]).to eq(0)
+    expect(alive[5]).to eq(1)
+    expect(alive[6]).to eq(1)
+    expect(alive[7]).to eq(0)
+    expect(alive[8]).to eq(1)
+    expect(alive[9]).to eq(1)
+    expect(wassat_trail_reasons_alive(tr,rsn,lvl,alive,1)).to eq(1)
+    alive[2] = 1; alive[7] = 1
+    left = wassat_kreduce_select_from(cm,alive,lbd,used,hist,10,40,tr,rsn,lvl,1,50,1,20,6)
+    expect(left).to eq(7)
+    expect(alive[2]).to eq(1)
+    expect(alive[7]).to eq(1)
+
   it "keeps used, low-glue and short clauses and drops the longest of the rest" ->
     t = ks_reduce_tables([20, 5, 10, 10, 30, 20, 20, 10, 10, 8],
                          [0, 9, 2, 5, 9, 9, 4, 7, 3, 3],

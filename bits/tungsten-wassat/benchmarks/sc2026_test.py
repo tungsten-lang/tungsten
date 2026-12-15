@@ -121,13 +121,31 @@ class CoverageTest(unittest.TestCase):
         for name in ("extended", "retired"):
             (self.root / f"sc2026-{name}.csv").write_text("instanceid,instance\n")
 
-    def audit(self, *other):
+    def audit(self, *other, within=None):
         for name, rows in (("coverage", [self.row]), ("retries", [self.retry, *other])):
             with (self.root / f"sc2026-{name}.csv").open("w", newline="") as stream:
                 writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
                 writer.writeheader()
                 writer.writerows(rows)
-        return sc2026.audit_coverage(self.root, self.field)
+        return sc2026.audit_coverage(self.root, self.field, within=within)
+
+    def test_selected_time_and_enforced_cutoff_are_both_checked(self):
+        old = dict(self.retry, run="old", solve_sec=50, limit_sec=60)
+        self.assertEqual(self.audit(old, within=30), ({"unsat": 1}, 2))
+        with self.assertRaisesRegex(ValueError, "20s budget"):
+            self.audit(within=20)
+        self.row["solve_sec"] = self.retry["solve_sec"] = 30
+        with self.assertRaisesRegex(ValueError, "30s budget"):
+            self.audit(within=30)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            self.audit(within=0)
+
+    def test_time_limited_audit_requires_every_input(self):
+        self.row.update(run="", limit_sec="", solve_sec="", lane="", verification="", checked_status="open")
+        self.retry.update(status="solver-timeout", solve_sec=30, verification="")
+        self.assertEqual(self.audit(), ({"open": 1}, 1))
+        with self.assertRaisesRegex(ValueError, "no result within"):
+            self.audit(within=30)
 
     def test_offline_check_keeps_the_raw_unverified_result(self):
         miss = dict(self.retry, run="miss", status="solver-timeout", solve_sec=30, verification="")

@@ -1,8 +1,45 @@
 # Does DETOUR have anything to give wassat?
 
-**Reviewed:** 2026-07-26. **Sources:** `~/math/DETOUR_ALGORITHM.md` (authoritative),
-`~/math/detour/`. **Verdict:** mostly negative, with exactly one open
-transposition worth costing (§4).
+## December 2026 follow-up
+
+The December 13 DETOUR examples in `detour/applications/one-gap-toll.md`
+and `one-gap-grass.md` ask what information two overlapping constraints
+must agree on. The earlier review below considered the literals in the
+implication graph. In a parity constraint we can also introduce a new
+literal for the parity of two variables and share it across constraints.
+The same pair always computes the same bit. This is a preprocessing step
+in Wassat. It requires no route search or precomputed solutions.
+
+[Parity factoring](../lib/parity_factor.w) groups clauses by their variables
+and the parity of the assignment each clause excludes. For a group of
+`k` distinct variables there must be exactly `2^(k-1)` distinct excluded
+words of one parity. Duplicates cannot stand in for a missing word. A
+partial group stays in the formula, even when the opposite parity on
+the same variables is complete.
+
+For example, two equations over `a,b,c,d` and `a,b,e,f` can share
+`t = a XOR b`. The two remaining equations use `t,c,d` and `t,e,f`.
+Together the three ternary equations take 12 clauses, saving four.
+Each definition uses only older variables, so the values of the original
+variables uniquely determine every new bit. The solver drops the extra
+bits and checks any SAT model on the original input.
+
+The [focused tests](../spec/parity_factor_spec.w) count both possible
+extensions of all 64 assignments in this example. On the two
+[SC2026 inputs](sc2026-coverage.md#coverage-across-runs), a separate
+check expanded the ternary definitions back into their forbidden words
+and recovered all 29,727 and 30,490 original clauses. The check also
+passed with the extra units and equivalences from gate closure.
+The [timed retry](sc2026-coverage.md#timed-retries) on `d9fe50de72fb`
+used 1,427 fresh variables, reused a pair 238 times and matched the
+published UNSAT verdict in 3,228.71 seconds. The separate
+[fixed-conflict comparison](sc2026-coverage.md#measuring-the-search)
+measures propagation work with and without sharing.
+
+## July 2026 review
+
+The original review below dates from July 26. The current working
+definition is in `detour/DETOUR_ALGORITHM.md` in the math repository.
 
 A November 2026 follow-up measured a separate DETOUR idea for repeated assumption
 queries. [Small-region implication summaries and benchmarks](assumption-regions.md).

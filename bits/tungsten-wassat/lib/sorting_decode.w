@@ -4,7 +4,7 @@
 # Other encodings, incomplete coordinates and exhausted bounds return nil.
 use sorting_inputs
 
--> wassat_sorting_decode(formula, m, stop, deadline)
+-> wassat_sorting_decode(formula, m, stop, deadline, owners = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   lits = formula["flat_lits"] ## i64[]
@@ -12,13 +12,16 @@ use sorting_inputs
   lens = formula["flat_lens"] ## i64[]
   return nil if nv < 16 || nv > 250000 || nc < 16 || nc > 10000000
   return nil if lens.size < nc || offs.size < nc
+  # The model walk packs up to 16 wires. The separate projection checker
+  # requests signal labels and uses variable-sized arrays for larger inputs.
+  width_limit = owners == nil ? 16 : 20
   scan = nc < 65536 ? nc : 65536
   first_flag = 0
   n = 0
   ci = 0
   # The first wide disjunction defines the participation flag and width.
   while ci < scan
-    if lens[ci] >= 8 && lens[ci] <= 16
+    if lens[ci] >= 8 && lens[ci] <= width_limit
       off = offs[ci]
       neg = 0; negs = 0; largest = 0; j = 0
       while j < lens[ci]
@@ -107,7 +110,7 @@ use sorting_inputs
   m[1] = depth
   allowed = i32[depth*n*n]
   first_flags = i32[4096]
-  fs = i32[16]
+  fs = i32[n]
   layer = 0
   while layer < depth
     nf = 0; flag = first_flag
@@ -243,12 +246,15 @@ use sorting_inputs
       value = values[v]
       while b < n
         value |= 1 << b; b += 1
+      values[v] = value
       vectors[count] = value; count += 1
     v += 1
   if count == 0
     return nil if env("WASSAT_SORTING_ENCODING") == "0"
-    vectors = wassat_sorting_encoded_inputs(formula,controls,max_flag,group,va,vb,m,stop,deadline)
+    vectors = wassat_sorting_encoded_inputs(formula,controls,max_flag,group,va,vb,m,stop,deadline,owners)
     return nil if vectors == nil
     count = m[4]
+  elsif owners != nil
+    wassat_sorting_label_signals(parent,values,max_flag,owners)
   m[4] = count; m[5] = nc; m[22] = 3
   { "allowed": allowed, "vectors": vectors }

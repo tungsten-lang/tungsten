@@ -195,11 +195,29 @@ include commands and the checks required by each search.
 | `WASSAT_DIFFUSION_MS` | Bound how many sites a limited number of seeds can activate in a threshold network. |
 | `WASSAT_DEMAND_MS` | Check a modulo totalizer and bound the unavoidable cost of dropping labels. |
 | `WASSAT_PROJECT_MS` | Verify a multi-mode scheduling projection and exhaust the remaining schedules. Requires `WASSAT_PROJECT_HINTS`. |
+| `WASSAT_RNOVELTY_MS` | Search for a model by flipping a variable in an unsatisfied clause with R-Novelty+. |
 
-The last four are off by default. With a positive budget,
+Only the arithmetic search runs by default. With a positive budget,
 `WASSAT_ARITH_COVER_WORKERS` and `WASSAT_PROJECT_WORKERS` select 1 to 12
 workers for the corresponding searches, up to the available CPU count.
 The default is one. `WASSAT_SEQUENTIAL=1` keeps both searches single-threaded.
+
+For [R-Novelty+](lib/rnovelty.w), `WASSAT_RNOVELTY_SEED` selects an
+unsigned 32-bit MT19937 seed (default 1). `WASSAT_RNOVELTY_ORDER` accepts
+`input` (default) or `maxima` to reproduce historical clause and literal
+ordering. `WASSAT_RNOVELTY_OFFSET` restores 0 to 65,535 unused leading
+variable numbers for the initial draws and decimal ordering (default 0).
+The search accepts up to 65,535 variables, one million clauses and six
+million literals, with 1 to 32 distinct variables per clause. It can
+only propose a SAT model. Wassat checks it against the original clauses.
+
+For depth bounds on sorting networks, set `WASSAT_FLAT_64=1` and
+`WASSAT_SORTING_BOUND_MS` to a budget of 1 to 86,400,000 milliseconds
+in `--fast` mode. This opt-in search projects the input to at most 11
+wires and tries to refute every possible first layer. It can only
+return UNSAT. `WASSAT_SORTING_WORKERS` selects 1 to 4 workers, capped
+at the CPU count. The default is one, as is the limit under
+`WASSAT_SEQUENTIAL=1`. A conflict limit or proof request disables it.
 
 For scheduling, [generate the hints](docs/sc2026-frontier.md#project-scheduling)
 from the DIMACS and the original PSPLIB project. Set `WASSAT_PROJECT_HINTS`
@@ -615,10 +633,60 @@ budgets. All 84 models were checked against the original clauses.
 The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 302 of 400, with 26 further UNSAT answers independently checked.
 Across the [full runs](docs/sc2026-coverage.md) and
-[focused searches](docs/sc2026-coverage.md#coloring-and-row-splitting), 386 of 400 inputs have
-a checked result. Two used independently checked scheduling projections
-with external project data. The [per-input table](docs/sc2026-coverage.csv)
-includes the time limits, verification methods and 14 remaining cases.
+[focused searches](docs/sc2026-coverage.md#greentao-progression-search),
+**400 of 400** inputs have checked results. Wassat replayed 207 SAT
+models, matched 163 published UNSAT verdicts and passed independent
+checks for 30 further UNSAT results. These local runs used multiple
+builds and budgets. Three selected runs exceeded 5,000 seconds.
+Two scheduling projections used external project data and one
+GreenTao search used a published seed and historical ordering. The
+[per-input table](docs/sc2026-coverage.csv) gives the selected runs,
+time limits and verification methods.
+
+For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
+budget in milliseconds to reconstruct gates from clauses with the output
+literal first. It evaluates up to 4,096 assignments at once. Each model
+must satisfy the original CNF. An unsuccessful search leaves the normal
+solver in charge.
+
+For disjunctions of circuit assertions, `assertion_split` checks the
+gate definitions before expanding the alternatives. It tries to refute
+each alternative using a subset of the original clauses. Every case must
+close. A satisfiable subset or an unfinished search sends the original
+formula back to ordinary search. This runs only in fast mode without
+a conflict limit. Set `WASSAT_ASSERTION_SPLIT=0` to disable it.
+
+For comparisons of sums of Boolean products, `product_circuit` checks
+the inequalities against the defining gates, then searches for a
+weighted sum that cancels every product while retaining a strict
+inequality. Wassat checks the cancellation with integers. This fast
+search has a 30-second limit and skips conflict-limited runs.
+Set `WASSAT_PRODUCT_CIRCUIT=0` to disable it or `WASSAT_PRODUCT_DUMP=1`
+to print a certificate for the [independent checker](benchmarks/verify_product_balance.py).
+
+For circuits that define intermediate words through pairs of assertions,
+`functional_circuit` uses ordered decision diagrams to check that each
+input combination determines exactly one output word. It substitutes
+those bits into the remaining assertions and checks their conjunction.
+Only a contradiction decides the input. The search runs in fast mode
+without a conflict limit and falls back after 60 seconds or ten million
+nodes. Set `WASSAT_FUNCTIONAL_CIRCUIT=0` to disable it.
+
+For circuits with repeated conditional equalities, `guard_closure`
+checks the defining clauses for each AND, parity gate and multiplexer.
+When two wires agree under both values of a guard, it merges them
+and propagates the equality through the circuit. Every branch must
+close before the solver reports UNSAT. This search runs only in
+unlimited-conflict fast mode. Set `WASSAT_GUARD_CLOSURE=0` to disable it.
+
+On topologically ordered circuits with a guarded XOR of two wide
+conjunctions, `comparison_split` checks both values of the guard.
+Simulation suggests which signals might be equivalent. A bounded
+search must prove the equivalence before any substitution. Incremental
+CDCL then checks each possible disagreement and every other asserted
+output. The search runs only in fast mode without a conflict limit.
+It has a 420-second budget and falls back on any incomplete check.
+Set `WASSAT_COMPARISON_SPLIT=0` to disable it.
 
 Two searches for dense formulas run in fast mode without a conflict
 limit. Each has a 120-second wall budget. On positive triples with
@@ -832,7 +900,12 @@ export SC2026_CACHE="$PWD/build/benchmarks/sc2026/metadata"
 harness=bits/tungsten-wassat/benchmarks/sc2026.py
 python3 "$harness" fetch --all
 python3 "$harness" verify --deep
+python3 "$harness" audit
 ```
+
+`audit` checks the recorded runs and verdicts in the
+[coverage report](docs/sc2026-coverage.md) against the published IDs.
+It reads the CSV files and does not run solvers or proof checkers.
 
 To recheck the 84 formulas previously targeted by stored assignments,
 pass `--cohort bits/tungsten-wassat/docs/sc2026-retired.csv` to `run`.

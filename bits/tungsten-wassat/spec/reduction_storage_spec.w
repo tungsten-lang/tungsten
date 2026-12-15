@@ -38,7 +38,59 @@ use ../lib/solver
   rsn[4] = -1
   [cm, alive, ar, lbd, used, gid, rsn, state]
 
+# The first clause shares a watch with a newly dead clause. The last
+# survivor must move over two deletions, a binary and an old tombstone.
+-> reduction_watch_fixture(sparse)
+  clauses = [[1, -2, 3], [-2, 4, 5], [], [1, -4, 2], [-3, 4], [6, -4, 3], [1, -4, 6]]
+  cm = i32[14]
+  alive = i8[7]
+  ar = i32[36]
+  pos = 0
+  ci = 0
+  clauses.each -> (c)
+    cm[2 * ci] = -1
+    if c.size > 0
+      alive[ci] = 1
+      wassat_hdr_put(ar, pos, ci, c.size)
+      pos += 2
+      cm[2 * ci] = pos
+      cm[2 * ci + 1] = c.size
+      c.each -> (lit)
+        ar[pos] = lit
+        pos += 1
+    ci += 1
+  wd = i32[64]
+  wp = i64[48]
+  ws = i64[14]
+  ws[1] = wp.size
+  wassat_ws_rebuild(cm, alive, ar, wd, wp, ws, 7, 16)
+  alive[1] = 0
+  alive[5] = 0
+  wassat_reduce_stamp_stx_from(cm, alive, ar, 7, 1, 5)
+  if sparse
+    touched = i64[12]
+    count = wassat_ws_flush_sparse(ar, wd, wp, cm, touched, 1, 7, 5)
+    expect(count).to eq(5)
+  else
+    wassat_ws_flush_learned(ar, wd, wp, 16, 5)
+  entries = []
+  i = 0
+  while i < 16
+    j = 0
+    expect(wd[4 * i + 1] >= 0).to eq(true)
+    while j < wd[4 * i + 1]
+      word = wp[wd[4 * i] + j] ## i64
+      entries.push([i, word >> 32, word & 4294967295])
+      j += 1
+    i += 1
+  entries
+
 describe "Wassat reduction storage" ->
+  it "remaps each touched list once including watches on newly dead clauses" ->
+    entries = reduction_watch_fixture(true)
+    expect(entries).to eq(reduction_watch_fixture(false))
+    expect(entries).to eq([[2, 2, 5], [2, 7, 9], [2, 16, 9], [5, 2, 2], [9, 7, 2], [9, 16, 2]])
+
   it "retains ordered clause bodies and remaps root reasons through dead slots" ->
     f = reduction_storage_fixture(true)
     wassat_reduce_compact(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], 4, 4, 1)

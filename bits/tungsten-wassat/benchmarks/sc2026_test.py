@@ -2,6 +2,7 @@
 """Offline regressions for the main-track harness."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import csv
 import hashlib
 from io import StringIO
 import json
@@ -101,6 +102,67 @@ class CompareTest(unittest.TestCase):
         self.assertIn("solved=1/3 mean_PAR2=3.000000s", text.getvalue())
         self.assertIn("unsat-unverified=1", text.getvalue())
         self.assertIn("solver-timeout=1", text.getvalue())
+
+
+class CoverageTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.field = {"x": {"verdict": "unknown"}}
+        self.run = dict(instanceid="x", instance="sample", run="trial", limit_sec=30,
+                        solve_sec=12, lane="test", verification="independent replay")
+        self.row = dict(self.run, published_verdict="unknown", checked_status="unsat")
+        for prefix in ("", "qtr3_", "rank2_"):
+            self.row[prefix + "status_2s"] = "solver-timeout"
+            self.row[prefix + "solve_2s"] = 2
+            self.row[prefix + "lane_2s"] = ""
+        self.retry = dict(self.run, status="unsat-unverified", sequential=1)
+        for name in ("extended", "retired"):
+            (self.root / f"sc2026-{name}.csv").write_text("instanceid,instance\n")
+
+    def audit(self, *other):
+        for name, rows in (("coverage", [self.row]), ("retries", [self.retry, *other])):
+            with (self.root / f"sc2026-{name}.csv").open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+        return sc2026.audit_coverage(self.root, self.field)
+
+    def test_offline_check_keeps_the_raw_unverified_result(self):
+        miss = dict(self.retry, run="miss", status="solver-timeout", solve_sec=30, verification="")
+        self.assertEqual(self.audit(miss), ({"unsat": 1}, 2))
+
+    def test_no_credit_for_an_unchecked_answer_or_timeout(self):
+        self.retry["verification"] = self.row["verification"] = ""
+        with self.assertRaisesRegex(ValueError, "selected run"):
+            self.audit()
+        self.retry.update(status="solver-timeout", solve_sec=30, verification="independent replay")
+        with self.assertRaisesRegex(ValueError, "undecided"):
+            self.audit()
+
+    def test_rejects_duplicates_and_missing_inputs(self):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.audit(self.retry)
+        self.field["y"] = {"verdict": "sat"}
+        with self.assertRaisesRegex(ValueError, "missing published IDs"):
+            self.audit()
+
+    def test_matches_the_published_verdict_and_the_selected_attempt(self):
+        self.row["solve_sec"] = 11
+        with self.assertRaisesRegex(ValueError, "selected run"):
+            self.audit()
+        self.field["x"]["verdict"] = "sat"
+        with self.assertRaisesRegex(ValueError, "published verdict"):
+            self.audit()
+
+    def test_rejects_a_missed_lower_limit_even_with_launch_overhead(self):
+        self.row.update(status_2s="sat", solve_2s=2.01, checked_status="sat", verification="model replay")
+        self.retry.update(status="sat", verification="model replay")
+        with self.assertRaisesRegex(ValueError, "lower-limit"):
+            self.audit()
+        self.row.update(run="even4-all", lane="", solve_sec=2.01, limit_sec=2)
+        self.assertEqual(self.audit(), ({"sat": 1}, 1))
 
 
 if __name__ == "__main__":

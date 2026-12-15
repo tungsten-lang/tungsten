@@ -23,7 +23,7 @@ use ../lib/wassat
 # encoding is satisfiable at 44 hours / cost 6 and contradictory at 45 hours.
 # Removing any one tested rule admits a SAT model (checked with CaDiCaL).
 -> roster_test_formula(required = 45, budget = 6, drop = "", mode = "")
-  rows = []; domains = []; i = 0
+  rows = []; domains = []; i = 0; nv = 139
   while i < 6
     domains.push([1 + 4 * i, 4]); i += 1
   i = 0
@@ -37,6 +37,7 @@ use ../lib/wassat
     i = 0
     while i + 1 < d[1]
       rows.push([-d[0] - i, d[0] + i + 1]); i += 1
+  prefix = rows.size
   i = 0
   while i < 6
     roster_test_add(rows, [26 + 2 * i, 1 + 4 * i], "off", drop)
@@ -76,6 +77,21 @@ use ../lib/wassat
       rows.push(row + [-starts[i] - total + 1]) if total > 0
       mask += 1
     i += 1
+  if mode == "two"
+    # The first worker has a relaxed budget. Only the second can refute
+    # the roster. Keep both sets of order links together at the front.
+    both = []; nv = 278; start = 0
+    [prefix, rows.size].each -> (limit)
+      i = start
+      while i < limit
+        both.push(rows[i]); i += 1
+      i = start
+      while i < limit
+        copy = rows[i].map -> (x) x > 0 ? x + 139 : x - 139
+        both.push(copy); i += 1
+      start = limit
+    roster_test_lower(both, [257, 264, 271], lengths, 22 - 6, "budget", drop)
+    rows = both
   roster_test_lower(rows, starts, lengths, 22 - budget, "budget", drop)
   rows = rows.reverse if mode == "shuffle"
   if mode == "rename"
@@ -91,7 +107,7 @@ use ../lib/wassat
     row.each -> (x)
       lits[at] = x; at += 1
     ci += 1
-  {"nvars": 139, "flat_ncl": rows.size, "flat_nlits": nl, "flat_lits": lits, "flat_offs": offs, "flat_lens": lens}
+  {"nvars": nv, "flat_ncl": rows.size, "flat_nlits": nl, "flat_lits": lits, "flat_offs": offs, "flat_lens": lens}
 
 describe "Original-clause roster bounds" ->
   it "infers nonuniform hours and checks the counting contradiction" ->
@@ -105,6 +121,11 @@ describe "Original-clause roster bounds" ->
     expect(wassat_roster_refute(roster_test_formula(44), i64[64], i64[2])).to eq(0)
   it "does not refute a relaxed penalty budget" ->
     expect(wassat_roster_refute(roster_test_formula(45, 12), i64[64], i64[2])).to eq(0)
+  it "reuses the component index while changing the selected worker" ->
+    m = i64[64]
+    expect(wassat_roster_refute(roster_test_formula(45, 12, "", "two"), m, i64[2])).to eq(-1)
+    expect(m[19]).to eq(2)
+    expect(m[15]).to eq(6)
   ["off", "maximum", "pair", "gap", "triple", "hour_upper", "pref_upper"].each -> (rule)
     it "requires the original [rule] implications" ->
       expect(wassat_roster_refute(roster_test_formula(45, 6, rule), i64[64], i64[2])).to eq(0)

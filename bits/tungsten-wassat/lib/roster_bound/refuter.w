@@ -9,7 +9,7 @@
     bind_flat(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"])
     @meta = meta == nil ? i64[64] : meta
     @tick = 0; @nd = 0; @nr = 0; @local_count = 0; @stamp = 0; @bool_stamp = 0
-    @values_used = 0; @nleaf = 0; @constant = 0; @small = 0
+    @values_used = 0; @nleaf = 0; @constant = 0; @small = 0; @pairs = 0
 
   # Declare the immutable parser buffers once; every scan uses raw i64 loads.
   -> bind_flat(@lits, @offs, @lens) (i64[] i64[] i64[])
@@ -46,12 +46,13 @@
     @leaves = i32[256]; @leaf_mark = i32[n]; @work = i32[256]; @path = i32[256]
     @degree = i8[n]; @edge1 = i32[n]; @edge2 = i32[n]; @work_flag = i32[n]
     @primary = i8[n]; @selected = i8[n]; @dsu = i32[n]; @bad = i8[n]
+    @bucket = i32[n]; @bucket_next = i32[@nc]
     @local = i32[@local_cap]; @hash_next = i32[@local_cap]; @slots = i32[hash_size]
     @first = i32[n]; @occ_ref = i32[@occ_cap]; @occ_next = i32[@occ_cap]; @clause_seen = i32[@local_cap]
     @weights = i32[n]; @used_flag = i8[n]; @pref_seen = i32[n]
     @bool_vars = i32[12]; @bool_lo = i32[4096]; @bool_hi = i32[4096]; @bool_bad = i8[4096]; @bool_weights = i32[12]
     @bound_counts = i32[2049]; @eq = i32[2 * n]; @canon = i32[2 * n]; @windows = i8[256]
-    @meta[30] = 4 * (23 * n + @nc + @value_cap + @table_cap + 3 * @local_cap + hash_size + 2 * @occ_cap + 33024) + 5 * n + 13568
+    @meta[30] = 4 * (24 * n + 2 * @nc + @value_cap + @table_cap + 3 * @local_cap + hash_size + 2 * @occ_cap + 33024) + 5 * n + 13568
 
   -> root_insert(a, b, c, bound) (i64 i64 i64 i64) i64
     if a > b
@@ -114,6 +115,9 @@
         if x > 0
           positives += 1; pos = d
         j += 1
+      # Positive pairs never enter the single-positive upper lists.
+      if n == 2 && positives == 2
+        @upper_next[ci] = @pairs; @pairs = ci + 1
       if numeric && distinct && n >= 2 && n <= 4
         return false if positives == 0 && n == 3 && root_insert(a, b, c, bound) == 0
         if positives == 1
@@ -215,17 +219,15 @@
     j = 0
     while j < @nleaf
       d = @leaves[j]; @degree[d] = 0; @work_flag[d] = 0; j += 1
-    ci = 0
-    while ci < @nc
+    ref = @pairs
+    while ref != 0
       return false if visit
-      if @lens[ci] == 2
-        o = @offs[ci]; a = @lits[o]; b = @lits[o + 1]
-        if a > 0 && b > 0
-          da = @owner[a]; db = @owner[b]
-          if @leaf_mark[da] == @stamp && @leaf_mark[db] == @stamp && da != db && a == @start[da] + @length[da] - 1 && b == @start[db] + @length[db] - 1
-            return false if add_edge(da, db) == 0 || add_edge(db, da) == 0
-          return false if add_work(a, b) == 0 || add_work(b, a) == 0
-      ci += 1
+      ci = ref - 1; ref = @upper_next[ci]
+      o = @offs[ci]; a = @lits[o]; b = @lits[o + 1]
+      da = @owner[a]; db = @owner[b]
+      if @leaf_mark[da] == @stamp && @leaf_mark[db] == @stamp && da != db && a == @start[da] + @length[da] - 1 && b == @start[db] + @length[db] - 1
+        return false if add_edge(da, db) == 0 || add_edge(db, da) == 0
+      return false if add_work(a, b) == 0 || add_work(b, a) == 0
     ends = 0; at = -1; j = 0
     while j < @nleaf
       d = @leaves[j]; return false if @work_flag[d] <= 0 || @degree[d] < 1 || @degree[d] > 2
@@ -265,14 +267,14 @@
 
   -> prepare_components(small) (i64) i64
     return 1 if @small == small
-    @small = small; v = 1
+    @bucket[0] = 0; v = 1
     while v <= @nv
       n = @length[@owner[v]]; @primary[v] = n >= 2 && n <= small ? 1 : 0
-      @dsu[v] = v; v += 1
+      @dsu[v] = v; @bucket[v] = 0; v += 1
     ci = 0
     while ci < @nc
       return 0 if visit
-      first = 0; j = 0; o = @offs[ci]
+      first = 0; j = 0; o = @offs[ci]; primary = false
       while j < @lens[ci]
         v = abs(@lits[o + j])
         if @primary[v] == 0
@@ -280,8 +282,16 @@
             first = v
           else
             @dsu[root(v)] = root(first)
+        else
+          primary = true
         j += 1
+      # Only clauses touching a primary variable can exclude a component.
+      # Keep those in bucket zero. Every other clause belongs to the final
+      # component of its first variable, even if later unions move the root.
+      key = primary ? 0 : first
+      @bucket_next[ci] = @bucket[key]; @bucket[key] = ci + 1
       ci += 1
+    @small = small
     1
 
   # Select an original-clause subset without assuming a person/block number.
@@ -304,9 +314,10 @@
       while v < @start[d] + @length[d]
         @selected[v] = 1; v += 1
       j += 1
-    ci = 0
-    while ci < @nc
+    ref = @bucket[0]
+    while ref != 0
       return false if visit
+      ci = ref - 1; ref = @bucket_next[ci]
       first = 0; outside = false; j = 0; o = @offs[ci]
       while j < @lens[ci]
         v = abs(@lits[o + j])
@@ -316,21 +327,24 @@
           outside = true
         j += 1
       @bad[root(first)] = 1 if first != 0 && outside
-      ci += 1
-    @local_count = 0; occurrences = 0; ci = 0; j = 0
+    @local_count = 0; occurrences = 0; j = 0
     while j <= @hash_mask
       @slots[j] = 0; j += 1
-    while ci < @nc
+    key = 0; ref = @bucket[0]
+    while ref != 0 || key < @nv
       return false if visit
-      first = 0; outside = false; j = 0; o = @offs[ci]; n = @lens[ci]
-      while j < n
-        v = abs(@lits[o + j])
-        if @primary[v] == 0
-          first = v
-        elsif @selected[v] == 0
-          outside = true
-        j += 1
-      if !outside && (first == 0 || @bad[root(first)] == 0)
+      if ref == 0
+        key += 1
+        ref = @bucket[key] if @bucket[key] != 0 && @bad[root(key)] == 0
+        next
+      ci = ref - 1; ref = @bucket_next[ci]
+      outside = false; j = 0; o = @offs[ci]; n = @lens[ci]
+      if key == 0
+        while j < n && !outside
+          v = abs(@lits[o + j])
+          outside = @primary[v] == 0 ? @bad[root(v)] != 0 : @selected[v] == 0
+          j += 1
+      unless outside
         return false if @local_count >= @local_cap
         id = @local_count; @local_count += 1; @local[id] = ci
         if n <= 4
@@ -345,7 +359,6 @@
             @occ_ref[occurrences] = id; @occ_next[occurrences] = @first[d]
             occurrences += 1; @first[d] = occurrences
           j += 1
-      ci += 1
     @meta[7] = @local_count; @meta[8] = occurrences
     true
 

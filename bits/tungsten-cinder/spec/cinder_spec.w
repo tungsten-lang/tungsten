@@ -2165,6 +2165,151 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
   count
 
 describe "Cinder ARM64 scalar selection" ->
+  it "expands bounded integer updates in order and preserves the exit induction value" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    start = ir.index("define i64 @four_bins")
+    loop_ir = ir.slice(start, ir.size() - start)
+    ordered = loop_ir.gsub("load i32", "load volatile i32")
+    nonzero = loop_ir.gsub("[ 0, %entry ]", "[ 1, %entry ]")
+    long = loop_ir.gsub("%i, 4", "%i, 9")
+    [loop_ir, ordered, nonzero, long].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      expect(ll_unroll_small_nest(fn_ir, CinderOptConfig.new(3))).to eq(input == loop_ir)
+      if input == loop_ir
+        ll_fold_memory(fn_ir)
+        stores = 0
+        scales = 0
+        fn_ir.blocks.each ->(blk)
+          blk.insts.each ->(ins)
+            stores += 1 if ins.op == :store
+            scales += 1 if ins.op == :gep && ins.extra != nil && ins.extra[0][2] == 4
+            expect(ins.op == :trunc || ins.op == :cond_br).to eq(false)
+            expect(ins.v0).to eq(4) if ins.op == :ret
+        expect(stores).to eq(4)
+        expect(scales).to eq(4)
+
+  it "keeps reused indices, wrapping shifts and ordered stores intact" ->
+    ir = <<~LLVM
+      define i64 @narrow(ptr %p, i64 %i) {
+      entry:
+        %shift = shl i64 %i, 2
+        %q = getelementptr i8, ptr %p, i64 %shift
+        %v = trunc i64 %i to i16
+        store i16 %v, ptr %q, align 2
+        ret i64 %shift
+      }
+    LLVM
+    ordered = ir.gsub("store i16", "store volatile i16")
+    small = ir.gsub("i64", "i32").gsub("ret i32 %shift", "ret i32 0")
+    shared = ir.gsub("ret i64 %shift", "%wide = zext i16 %v to i64\n  ret i64 %wide")
+    [ir, ordered, small, shared].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_fold_memory(fn_ir)
+      ops = []
+      fn_ir.blocks[0].insts.each ->(ins)
+        ops.push(ins.op)
+      expect(ops.include?(:shl)).to eq(input != shared)
+      expect(ops.include?(:trunc)).to eq(input == ordered || input == shared)
+
+  it "compacts promoted slots around an escaping allocation" ->
+    ir = <<~LLVM
+      declare void @observe(ptr)
+      define i64 @mix(i64 %a) {
+      entry:
+        %first = alloca [4 x i64], align 16
+        %kept = alloca [2 x i64], align 16
+        %last = alloca i64, align 8
+        store i64 %a, ptr %first
+        call void @observe(ptr %kept)
+        %x = load i64, ptr %first
+        store i64 %x, ptr %last
+        %y = load i64, ptr %last
+        ret i64 %y
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_sroa(fn_ir)
+    expect(fn_ir.alloca_bytes).to eq(16)
+    insts = fn_ir.blocks[0].insts
+    expect(insts.size()).to eq(3)
+    expect(insts[0].op).to eq(:alloca)
+    expect(insts[0].v0).to eq(0)
+    expect(insts[2].v0).to eq(0)
+
+  it "defers optional bodies without losing mandatory hints or later callers" ->
+    ir = "define i64 @required(i64 %x) {\nentry:\n  ; "
+    i = 0
+    while i < 32
+      ir += "padding "
+      i += 1
+    ir += "\n"
+    ir += <<~LLVM
+        ; tungsten:alwaysinline
+        ret i64 %x
+      }
+      define i64 @optional(i64 %x) {
+      entry:
+        ret i64 %x
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    ctx = LLInlineContext.new(ir, src, info, CinderOptConfig.new(3))
+    sid = info.sym_to_id["optional"]
+    expect(ctx.get_callee(sid, true)).to eq(nil)
+    expect(ctx.callee_cache[sid]).to eq(nil)
+    expect(ctx.get_callee(info.sym_to_id["required"], true) != nil).to eq(true)
+    expect(ctx.get_callee(sid, false) != nil).to eq(true)
+    expect(ctx.get_callee(sid, true)).to eq(nil)
+
+  it "drains long chains of mandatory multi-block calls and repairs the successor PHI" ->
+    ir = "define i64 @chain(i64 %v0, i1 %c) {\nentry:\n  br i1 %c, label %many, label %exit\nmany:\n"
+    i = 0
+    while i < 120
+      ir += "  %v[i + 1] = call i64 @step(i64 %v[i], i1 %c)\n"
+      i += 1
+    ir += <<~LLVM
+        br label %exit
+      exit:
+        %v = phi i64 [ %v0, %entry ], [ %v120, %many ]
+        ret i64 %v
+      }
+      define internal i64 @step(i64 %x, i1 %c) alwaysinline {
+      entry:
+        br i1 %c, label %inc, label %dec
+      inc:
+        %a = add i64 %x, 1
+        ret i64 %a
+      dec:
+        %b = sub i64 %x, 1
+        ret i64 %b
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    cfg = CinderOptConfig.new(3)
+    ctx = LLInlineContext.new(ir, src, info, cfg)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_pass_inline(fn_ir, ctx, cfg)
+    adds = 0
+    calls = 0
+    fn_ir.blocks.each ->(blk)
+      blk.insts.each ->(ins)
+        adds += 1 if ins.op == :add
+        calls += 1 if ins.op == :call
+    expect(adds).to eq(120)
+    expect(calls).to eq(0)
+    exit_id = fn_ir.blk_map["exit"]
+    pred = fn_ir.blocks[exit_id].phis[0].extra[1][0]
+    expect(pred != fn_ir.blk_map["many"]).to eq(true)
+    expect(fn_ir.blocks[pred].insts[0].v0).to eq(exit_id)
+
   it "uses frame-relative register pairs beyond the SP offset range" ->
     ir = read_file(__DIR__ + "/fixtures/scalar.ll")
     text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text
@@ -2765,6 +2910,9 @@ describe "Cinder ARM64 array loops" ->
     [good, unknown, narrow, hole, odd, ordered, step].each ->(input)
       obj = cinder_compile_ll_a64(input, true, cfg)
       expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(input == good)
+    cfg.disable_pass("peephole")
+    expect(cinder_spec_has_insn?(cinder_compile_ll_a64(good, true, cfg).text, mul, mask)).to eq(true)
+    cfg.enable_pass("peephole")
     cfg.disable_pass("simd")
     obj = cinder_compile_ll_a64(good, true, cfg)
     expect(cinder_spec_has_insn?(obj.text, mul, mask)).to eq(false)
@@ -3432,6 +3580,14 @@ describe "Cinder ARM64 array loops" ->
     [ir, shifted, feeds, split, unknown, observed, live, odd, call].each ->(input)
       obj = cinder_compile_ll_a64(input, true, cfg)
       expect(cinder_spec_has_insn?(obj.text, root, mask)).to eq(input == ir || input == shifted)
+      if input == ir
+        # Both pairs share a single broadcast of the invariant scale.
+        off = 0
+        broadcasts = 0
+        while off + 4 <= obj.text.len
+          broadcasts += 1 if (obj.text.read_u32_le(off) & mask) == 0x4E080400
+          off += 4
+        expect(broadcasts).to eq(1)
     cfg.strict_math = true
     expect(cinder_spec_has_insn?(cinder_compile_ll_a64(ir, true, cfg).text, root, mask)).to eq(false)
     cfg.strict_math = false
@@ -4895,7 +5051,7 @@ describe "Cinder scalar loop optimizations" ->
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
-      ll_fold_fp_memory(fn_ir)
+      ll_fold_memory(fn_ir)
       insts = fn_ir.blocks[0].insts
       if input == ir || input == single || input == shared
         expect(insts.size()).to eq(input == shared ? 4 : 3)
@@ -4926,7 +5082,7 @@ describe "Cinder scalar loop optimizations" ->
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
       src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
       fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
-      ll_fold_fp_memory(fn_ir)
+      ll_fold_memory(fn_ir)
       insts = fn_ir.blocks[0].insts
       if input == ir
         expect(insts.size()).to eq(3)

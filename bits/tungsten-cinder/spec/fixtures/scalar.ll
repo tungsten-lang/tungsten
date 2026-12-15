@@ -168,3 +168,28 @@ left:
 right:
   br label %join
 }
+
+define i64 @four_bins(ptr %bins, i64 %key) {
+entry:
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %next, %body ]
+  %more = icmp ult i64 %i, 4
+  br i1 %more, label %body, label %exit
+body:
+  %bits = shl i64 %i, 3
+  %digit = lshr i64 %key, %bits
+  %index = and i64 %digit, 255
+  %bytes = shl i64 %index, 2
+  %p = getelementptr i8, ptr %bins, i64 %bytes
+  %old = load i32, ptr %p
+  %wide = zext i32 %old to i64
+  %sum = add i64 %wide, 1
+  %narrow = trunc i64 %sum to i32
+  %out = getelementptr i8, ptr %p, i64 0
+  store i32 %narrow, ptr %out
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  ret i64 %i
+}

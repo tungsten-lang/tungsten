@@ -339,6 +339,7 @@ use ./opt_config
 
   -> new(@src, @src_ptr, @mod_info, @opt_cfg)
     @callee_cache = {}
+    @optional_callees = {}
     @alias_sym_id = {}
     @call_counts = {}
     @const_ret_map = {}
@@ -382,14 +383,15 @@ use ./opt_config
         tag = hdr.slice(hi, hend - hi)
         return true if @mod_info.attr_groups[tag] == :always
       hi = hdr.index("#", hend)
-    # Check first 160 bytes of body for `; tungsten:alwaysinline`
-    b_start = span[1]
-    b_end = span[2]
-    peek_len = b_end - b_start
-    peek_len = 160 if peek_len > 160
-    if peek_len > 0
-      head_s = @src.slice(b_start, peek_len)
-      return true if head_s.index("; tungsten:alwaysinline") != nil
+    # Honor body directives even after a long prologue. Scan for
+    # comment delimiters without making a copy of the function.
+    pos = span[1]
+    stop = span[2]
+    while pos + 23 <= stop
+      pos = ll_find_any3(@src_ptr, pos, stop, 59, 59, 59)
+      break if pos + 23 > stop
+      return true if @src.slice(pos, 23) == "; tungsten:alwaysinline"
+      pos += 1
     false
 
   # `fn_ir` is a freshly parsed function about to be compiled. When the inliner will want it as a callee later
@@ -412,7 +414,10 @@ use ./opt_config
     nil
 
   -> get_callee(raw_sym_id, only_always)
-    sym_id = resolve_sym_id(raw_sym_id)
+    get_resolved_callee(resolve_sym_id(raw_sym_id), only_always)
+
+  -> get_resolved_callee(sym_id, only_always)
+    return nil if only_always && @optional_callees[sym_id]
     span_idx = @mod_info.fn_span_by_sym_id[sym_id]
     return nil if span_idx == nil
     # Keep the runtime's FP8 converters as calls on FP8 CPUs: ll_a64 lowers
@@ -424,8 +429,12 @@ use ./opt_config
       return nil if only_always && cached.inline_hint != :always
       return cached
     span = @mod_info.fn_spans[span_idx]
-    is_alw = span_is_alwaysinline?(span)
-    return nil if only_always && !is_alw
+    # A full caller needs only mandatory bodies. Remember negative
+    # header checks separately so smaller callers can still inline.
+    is_alw = !@optional_callees[sym_id] && span_is_alwaysinline?(span)
+    if only_always && !is_alw
+      @optional_callees[sym_id] = true
+      return nil
     if !is_alw
       hdr = span[0]
       if hdr.index("noinline") != nil
@@ -901,6 +910,11 @@ LL_IPA_SC = i64[4]
     changed = false
     round += 1
     caller_insts = ll_count_func_insts(fn_ir)
+    # All nested calls and split continuations are visited in the
+    # same round. At the size limit only mandatory calls are eligible,
+    # and the only deferred wrapper rewrite runs after round one.
+    break if round > 1 && caller_insts >= 500 && !(round == 2 && deferred)
+    suffixes = nil
 
     bi = 0
     while bi < fn_ir.blocks.size()
@@ -912,12 +926,15 @@ LL_IPA_SC = i64[4]
       n_src = src_insts.size()
       # Only direct calls can change. Leave other blocks alone, including
       # cloned blocks revisited on the next inlining round.
-      first = 0
+      start = suffixes == nil ? nil : suffixes[bi]
+      start = 0 if start == nil
+      first = start
       while first < n_src
         ins = src_insts[first]
         break if ins.op == :call && ins.k0 == LLOP_SYM
         first += 1
       if first == n_src
+        blk.insts = src_insts.copy(start, n_src - start) if start > 0
         bi += 1
         next
       latch = round == 1 && bi < orig_n && box != nil && n_src > 1
@@ -948,18 +965,16 @@ LL_IPA_SC = i64[4]
           res_sid = inl_ctx.resolve_sym_id(ins.v0)
           cret = use_sccp ? inl_ctx.const_ret_map[res_sid] : nil
           if cret != nil && ll_types_inline_compat?(ins.ty, cret[0])
-            done = src_insts.copy(0, cursor - 1) if done == nil
+            done = src_insts.copy(start, cursor - start - 1) if done == nil
             if ins.dst >= 0
               done.push(ll_make_copy_inst(ins.dst, ins.ty, LLOP_IMM, cret[1]))
             else
               done.push(LLInst.new(:copy, -1, LLTY_VOID))
             changed = true
             next
-          callee = inl_ctx.get_callee(res_sid, only_always)
-          # The budget applies only to heuristic calls. Skip the full
-          # signature walk for those when the caller is already full.
-          eligible = caller_insts < 500 || (wrapper != nil && ins == wrapper) || (callee != nil && callee.inline_hint == :always)
-          if eligible && callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
+          full = caller_insts >= 500 && !(wrapper != nil && ins == wrapper)
+          callee = inl_ctx.get_resolved_callee(res_sid, only_always || full)
+          if callee != nil && ll_callee_can_inline?(fn_ir, bi, ins, callee)
             do_inl = false
             if callee.inline_hint == :always && allow_always
               do_inl = true
@@ -988,7 +1003,7 @@ LL_IPA_SC = i64[4]
                 do_inl = (est <= eff_t)
 
             if do_inl
-              done = src_insts.copy(0, cursor - 1) if done == nil
+              done = src_insts.copy(start, cursor - start - 1) if done == nil
               cargs = ins.extra
               param_ops = []
               pi = 0
@@ -1057,7 +1072,16 @@ LL_IPA_SC = i64[4]
                 # A split inside an expansion must drain the rest of that
                 # expansion before resuming the original caller's suffix.
                 if pend == nil || pend.size() == 0
-                  cont_blk.insts = src_insts.copy(cursor, n_src - cursor)
+                  # Repeated splits of a long block otherwise copy the
+                  # entire remaining tail once per inline site. This
+                  # round visits every appended continuation. Until
+                  # then only its terminator is needed for PHI repair.
+                  if n_src - cursor > 32
+                    suffixes = {} if suffixes == nil
+                    suffixes[cont_bid] = cursor
+                    cont_blk.insts = src_insts
+                  else
+                    cont_blk.insts = src_insts.copy(cursor, n_src - cursor)
                 else
                   while pend.size() > 0
                     cont_blk.insts.push(pend.pop())
@@ -1126,7 +1150,11 @@ LL_IPA_SC = i64[4]
                 changed = true
                 break
         done.push(ins) if done != nil
-      blk.insts = done if done != nil && !split_blk
+      if !split_blk
+        if done != nil
+          blk.insts = done
+        elsif start > 0
+          blk.insts = src_insts.copy(start, n_src - start)
       bi += 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info) if deferred && round == 1
   nil
@@ -1287,12 +1315,7 @@ LL_IPA_SC = i64[4]
           if trivial && uk != -1
             subst[ph.dst] = [uk, uv]
             changed = true
-            if kept_p == nil
-              kept_p = []
-              ki = 0
-              while ki < pi
-                kept_p.push(phs[ki])
-                ki += 1
+            kept_p = phs.copy(0, pi) if kept_p == nil
           elsif kept_p != nil
             kept_p.push(ph)
           pi += 1
@@ -1301,10 +1324,37 @@ LL_IPA_SC = i64[4]
   ll_apply_subst_to_func(fn_ir, subst)
   nil
 
+# Static allocas occupy successive ranges in the local area. Inlining
+# can interleave their definitions, so walk them by original offset.
+# Remove only whole 16-byte gaps to preserve every surviving alignment.
+-> ll_compact_allocas(fn_ir, allocas, promotable, loads)
+  by_offset = {}
+  allocas.each ->(ins)
+    by_offset[ins.v0] = ins
+  return nil if by_offset.size() != allocas.size()
+  offsets = by_offset.keys.sort()
+  end_off = fn_ir.alloca_bytes
+  hole = 0
+  removed = 0
+  i = 0
+  while i < offsets.size()
+    off = offsets[i]
+    ins = by_offset[off]
+    if promotable[ins.dst] && (fn_ir.blocks.size() > 1 || loads[ins.dst] == nil)
+      stop = i + 1 < offsets.size() ? offsets[i + 1] : end_off
+      hole += stop - off
+    else
+      removed += hole & -16
+      hole = 0
+      ins.v0 = off - removed
+    i += 1
+  fn_ir.alloca_bytes = end_off - removed - hole
+  nil
+
 -> ll_pass_sroa(fn_ir)
   return nil if fn_ir == nil || fn_ir.alloca_bytes == 0
   # Identify non-escaping scalar `alloca` SSA values (used ONLY as pointer in `:load` / `:store` of one scalar type!)
-  # SSA IDs already form a dense index. Keep only the alloca IDs for
+  # SSA IDs already form a dense index. Keep only the allocas for
   # iteration and use tables for the per-operand membership checks.
   nv = fn_ir.n_vals
   aks = []
@@ -1325,7 +1375,7 @@ LL_IPA_SC = i64[4]
       ins = blk.insts[ii]
       op = ins.op
       if op == :alloca && ins.dst >= 0
-        aks.push(ins.dst)
+        aks.push(ins)
         alloca_ty[ins.dst] = 0 if alloca_ty[ins.dst] == nil
       elsif op == :load || op == :store
         if op == :store
@@ -1349,7 +1399,7 @@ LL_IPA_SC = i64[4]
   pks = []
   ki = 0
   while ki < aks.size()
-    aid = aks[ki]
+    aid = aks[ki].dst
     ty = alloca_ty[aid]
     if escaped[aid] == 0 && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
       promotable[aid] = true
@@ -1404,12 +1454,7 @@ LL_IPA_SC = i64[4]
       elsif ins.op == :alloca && promotable[ins.dst]
         drop = nb > 1
       if drop
-        if kept == nil
-          kept = []
-          ki = 0
-          while ki < ii
-            kept.push(blk.insts[ki])
-            ki += 1
+        kept = blk.insts.copy(0, ii) if kept == nil
       elsif kept != nil
         kept.push(ins)
       ii += 1
@@ -1436,6 +1481,8 @@ LL_IPA_SC = i64[4]
     ki += 1
   if pks.size() == aks.size() && (nb > 1 || rem_allocas.size() == 0)
     fn_ir.alloca_bytes = 0
+  elsif fn_ir.alloca_bytes >= 16 && aks.size() > 1
+    ll_compact_allocas(fn_ir, aks, promotable, ld_lists)
 
   # Promote remaining scalar slots to SSA across blocks (Braun et al., CC 2013).
   if rem_allocas.size() > 0 && nb > 1
@@ -1868,7 +1915,9 @@ LL_IPA_SC = i64[4]
       ty = ins.ty
       folded = false
 
-      if op == :copy || op == :inttoptr || op == :ptrtoint
+      # A constant zero GEP is just its base, including when a
+      # preceding inlined helper has already computed the address.
+      if op == :copy || op == :inttoptr || op == :ptrtoint || (op == :gep && ins.extra == nil && ins.v1 == 0 && ins.k0 == LLOP_VAL)
         # Inlined void calls can leave a copy with no result.
         subst[ins.dst] = [ins.k0, ins.v0] if ins.dst >= 0
         folded = true
@@ -2115,12 +2164,7 @@ LL_IPA_SC = i64[4]
 
       if folded
         changed = true
-        if kept == nil
-          kept = []
-          k = 0
-          while k < ii
-            kept.push(insts[k])
-            k += 1
+        kept = insts.copy(0, ii) if kept == nil
       else
         defs[ins.dst] = ins if ins.dst >= 0
         kept.push(ins) if kept != nil
@@ -2887,12 +2931,7 @@ LL_IPA_SC = i64[4]
             local_more[h].push(ins)
       if drop
         changed = true
-        if kept == nil
-          kept = []
-          ki = 0
-          while ki < ii
-            kept.push(insts[ki])
-            ki += 1
+        kept = insts.copy(0, ii) if kept == nil
       elsif kept != nil
         kept.push(ins)
       ii += 1
@@ -3555,12 +3594,7 @@ LL_IPA_SC = i64[4]
               uses[pr[2]] = uses[pr[2]] - 1 if pr[1] == LLOP_VAL
               j += 1
             changed = true
-            if kept_p == nil
-              kept_p = []
-              ki = 0
-              while ki < pi
-                kept_p.push(phs[ki])
-                ki += 1
+            kept_p = phs.copy(0, pi) if kept_p == nil
           elsif kept_p != nil
             kept_p.push(ph)
           pi += 1
@@ -3619,11 +3653,12 @@ LL_IPA_SC = i64[4]
   uses[gep.v0] = uses[gep.v0] + n - 1
   true
 
+# Fold scales and narrow stores only once memory forwarding is over.
 # A typed array may be read as an integer and immediately reinterpreted
 # as floating point. Keep the memory operation in place and remove only
 # the single-use bitcast. Match stores backwards so intervening address
 # calculations stay in their original order.
--> ll_fold_fp_memory(fn_ir)
+-> ll_fold_memory(fn_ir)
   uses = nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
@@ -3636,6 +3671,31 @@ LL_IPA_SC = i64[4]
       ins = insts[i]
       if ins.op == :gep && ins.extra == nil
         has_offset = true
+      elsif ins.op == :gep && i > 0 && ins.extra.size() == 1
+        # Fold a single-use byte index into the address scale. Restrict
+        # this to full-width shifts, since a smaller index can wrap.
+        step = ins.extra[0]
+        shift = insts[i - 1]
+        if step[0] == LLOP_VAL && step[2] > 0 && step[2] <= 4 && shift.dst == step[1] && shift.op == :shl && shift.ty == LLTY_I64 && shift.k0 == LLOP_VAL && shift.k1 == LLOP_IMM && shift.v1 > 0 && shift.v1 <= 3
+          scale = step[2] << shift.v1
+          if scale == 2 || scale == 4 || scale == 8
+            uses = ll_count_uses(fn_ir) if uses == nil
+            if uses[shift.dst] == 1
+              step[1] = shift.v0
+              step[2] = scale
+              dropped = {} if dropped == nil
+              dropped[i - 1] = true
+      elsif ins.op == :trunc && i + 1 < insts.size() && ins.k0 == LLOP_VAL && (ins.ty2 == LLTY_I64 || ins.ty2 == LLTY_I32)
+        # The width of an ordinary byte, halfword or word store already
+        # truncates its source. Do this after value numbering, so a later
+        # load can never be forwarded the untruncated value.
+        st = insts[i + 1]
+        if st.op == :store && st.k0 == LLOP_VAL && st.v0 == ins.dst && st.ty == ins.ty && (st.ty == LLTY_I8 || st.ty == LLTY_I16 || st.ty == LLTY_I32) && !st.guarded_access?()
+          uses = ll_count_uses(fn_ir) if uses == nil
+          if uses[ins.dst] == 1
+            st.v0 = ins.v0
+            dropped = {} if dropped == nil
+            dropped[i] = true
       elsif ins.op == :store || ins.op == :load
         if ins.ty == LLTY_F64 || ins.ty == LLTY_F32
           has_fp = true
@@ -4853,17 +4913,81 @@ LL_IPA_SC = i64[4]
   ll_pass_dce(fn_ir)
   true
 
-# Bound growth to one small nest per function.
+# Expand short integer loops with a single induction variable. Keeping
+# the memory operations in iteration order permits overlapping accesses.
+# Constant indices then fold into shift amounts and address offsets.
+-> ll_unroll_memory_loop(fn_ir, head, limit, cfg)
+  br = head.insts[1]
+  body = fn_ir.blocks[br.v1]
+  n = body.insts.size()
+  return false if n < 3 || (n - 2) * limit > 112 || body.phis.size() > 0
+  return false if body.id == head.id || br.v2 == body.id || br.v2 == head.id
+  init = ll_counted_init(head, body, limit)
+  return false if init == nil || init[1] != LLOP_IMM || init[2] != 0
+  return false if init[0] == body.id || init[0] == head.id
+  mem = false
+  i = 0
+  while i < n - 2
+    ins = body.insts[i]
+    return false if ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || ins.ty == LLTY_F16 || ins.ty > LLTY_PTR
+    if ins.op == :load || ins.op == :store
+      return false if ins.guarded_access?()
+      mem = true
+    elsif ins.op == :alloca || ins.op == :intrinsic || !ll_is_pure_inst?(ins)
+      return false
+    i += 1
+  return false if !mem
+  incoming = ll_incoming_counts(fn_ir.blocks)
+  return false if incoming[body.id] != 1 || incoming[head.id] != 2
+
+  # The head dominates the exit. Only its induction variable and
+  # comparison can escape, so keep their final definitions in place.
+  iv = head.phis[0]
+  cmp = head.insts[0]
+  vals = Array.new(fn_ir.n_vals, nil)
+  maps = [[], vals, nil]
+  subst = {}
+  subst[cmp.dst] = [LLOP_IMM, 1]
+  expanded = []
+  iter = 0
+  while iter < limit
+    subst[iv.dst] = [LLOP_IMM, iter]
+    i = 0
+    while i < n - 2
+      ins = body.insts[i]
+      if ins.dst >= 0
+        vals[ins.dst] = fn_ir.alloc_anon_val(fn_ir.val_tys[ins.dst])
+      copy = ins.clone().remap_for_inline(maps, 0)
+      copy.apply_subst(subst, [], 0)
+      expanded.push(copy)
+      i += 1
+    iter += 1
+  expanded.push(ll_make_copy_inst(iv.dst, LLTY_I64, LLOP_IMM, limit))
+  expanded.push(ll_make_copy_inst(cmp.dst, LLTY_I1, LLOP_IMM, 0))
+  leave = LLInst.new(:br, -1, LLTY_VOID)
+  leave.v0 = br.v2
+  expanded.push(leave)
+  head.phis = []
+  head.insts = expanded
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_const_fold(fn_ir, cfg)
+  ll_pass_gvn(fn_ir, true)
+  ll_pass_dce(fn_ir)
+  true
+
+# Bound growth to one short loop or nest per function.
 -> ll_unroll_small_nest(fn_ir, cfg)
   blocks = fn_ir.blocks
-  return false if blocks.size() < 7 || blocks.size() > 48 || fn_ir.has_returns_twice || fn_ir.n_vals > 1500
+  return false if blocks.size() < 4 || blocks.size() > 192 || fn_ir.has_returns_twice || fn_ir.n_vals > 2500
   i = 1
   while i < blocks.size()
     head = blocks[i]
     if head.phis.size() == 1 && head.insts.size() == 2 && head.insts[1].op == :cond_br
       cmp = head.insts[0]
-      if cmp.op == :icmp && cmp.k1 == LLOP_IMM && cmp.v1 >= 3 && cmp.v1 <= 6
-        return true if ll_unroll_triangle(fn_ir, head, cmp.v1, cfg)
+      if cmp.op == :icmp && cmp.k1 == LLOP_IMM && cmp.v1 >= 2 && cmp.v1 <= 8
+        if blocks.size() >= 7 && blocks.size() <= 48 && fn_ir.n_vals <= 1500 && cmp.v1 >= 3 && cmp.v1 <= 6
+          return true if ll_unroll_triangle(fn_ir, head, cmp.v1, cfg)
+        return true if ll_unroll_memory_loop(fn_ir, head, cmp.v1, cfg)
     i += 1
   false
 
@@ -4929,6 +5053,6 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
     ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
-    ll_fold_fp_memory(fn_ir)
+    ll_fold_memory(fn_ir)
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
   fn_ir

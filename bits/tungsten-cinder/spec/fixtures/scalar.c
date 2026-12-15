@@ -3,6 +3,7 @@
 
 typedef unsigned __int128 u128;
 
+extern uint64_t four_bins(uint32_t *, uint64_t);
 extern uint64_t repeat_mask(uint64_t, uint64_t);
 extern uint64_t offset_flags(uint64_t, uint64_t);
 extern uint32_t word_masks(uint32_t, uint32_t);
@@ -61,6 +62,13 @@ static void check(uint64_t a, uint64_t b) {
 }
 
 int main(void) {
+  uint32_t bins[256] = {0};
+  bins[255] = UINT32_MAX;
+  assert(four_bins(bins, 0xff00ffff) == 4);
+  assert(bins[255] == 2 && bins[0] == 1);
+  assert(four_bins(bins, 0x04040404) == 4);
+  assert(bins[4] == 4 && bins[0] == 1 && bins[255] == 2);
+
   uint64_t edges[] = {0, 1, 15, 16, 31, 32, 63, 64, 127, 128, 0x7fffffff, 0x80000000,
                       INT64_MAX, UINT64_C(1) << 63, -8193, -8192, -8191, -129, -16, -1};
   unsigned n = sizeof(edges) / sizeof(*edges);

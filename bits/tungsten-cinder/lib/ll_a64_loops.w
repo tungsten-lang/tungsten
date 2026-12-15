@@ -261,7 +261,7 @@ use ./a64
       return false if !array_address?(@peer.v0, @peer_is_dst ? 2 : 1, store, stride)
       @peer_address = [@base, @offset, @header]
     if @shared_gep
-      # ll_fold_fp_memory can leave two byte offsets on one indexed
+      # ll_fold_memory can leave two byte offsets on one indexed
       # address. A forward dependence must span a whole load group.
       distance = @dst_bytes - @src_bytes
       if distance > 0
@@ -282,10 +282,13 @@ use ./a64
     return false if @fc.opt_cfg.opt_level < 3 || !@fc.opt_cfg.pass_enabled?("unroll-loops")
     return false if @cmp.k1 != LLOP_IMM || @cmp.v1 < 64 || (@cmp.v1 & 3) != 0
     return false if store.ty != LLTY_I32 || store.k0 != LLOP_VAL || store.k1 != LLOP_VAL
-    narrow = take(store.v0)
-    return false if narrow == nil || narrow.op != :trunc || narrow.ty2 != LLTY_I64 || narrow.k0 != LLOP_VAL
+    # The late memory fold may already have combined the truncation
+    # with the store. In either form it must write this very update.
     update = take(back_value(@acc), 2)
-    return false if update == nil || update.dst != narrow.v0 || update.op != :and || update.k0 != LLOP_VAL || update.k1 != LLOP_IMM
+    return false if update == nil || update.op != :and || update.k0 != LLOP_VAL || update.k1 != LLOP_IMM
+    if store.v0 != update.dst
+      narrow = take(store.v0)
+      return false if narrow == nil || narrow.op != :trunc || narrow.ty2 != LLTY_I64 || narrow.k0 != LLOP_VAL || narrow.v0 != update.dst
     @mask = update.v1
     return false if @mask < 1 || @mask > 4294967295 || (@mask & (@mask + 1)) != 0
     add = take(update.v0)

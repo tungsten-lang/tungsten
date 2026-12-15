@@ -354,6 +354,7 @@ use ./a64
     reads = {}
     layout = {}
     @final = {}
+    @accumulators = 0
     i = 0
     while i < @rows.size()
       row = @rows[i]
@@ -368,6 +369,7 @@ use ./a64
           return false if i % 2 == 1 && @final[off] == i - 1 && @rows[i - 1][j] != off
           side = @adj_store[j] == nil ? 0 : (@adj_store[j] < 0 ? -1 : 1)
           return false if layout[off] != nil && layout[off] != side
+          @accumulators += 1 if layout[off] == nil && side != -1
           layout[off] = side
           @final[off] = i
         j += 1
@@ -427,6 +429,16 @@ use ./a64
     used = @regs.values()
     pool.each ->(r)
       @free.push(r) if !used.include?(r)
+    # Keep invariant broadcasts across all pairs when there are
+    # registers left after reserving space for every accumulator.
+    @broadcast = {}
+    if @rows.size() > 2 && @inputs.size() > 0
+      j = 0
+      while j < @shape.size() && @free.size() > @accumulators
+        if @shape[j][0] == :splat
+          @regs[j] = @free.pop()
+          @broadcast[j] = true
+        j += 1
     @cache = {}
     true
 
@@ -490,9 +502,10 @@ use ./a64
           a.ldr_d(R_D0, R_X12, hi[j])
           a.zip1_2d(rd, rd, R_D0)
       elsif op == :splat
-        @fc.load_op_f64(rd, LLOP_VAL, @inputs[splat])
+        if i == 0 || @broadcast[j] == nil
+          src = @fc.reg_op_fp(rd, LLOP_VAL, @inputs[splat], LLTY_F64)
+          a.dup_2d_elt0(rd, src)
         splat += 1
-        a.dup_2d_elt0(rd, rd)
       elsif op == :fma
         z = @regs[item[3]]
         a.orr_16b(rd, z, z) if rd != z

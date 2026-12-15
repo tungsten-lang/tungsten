@@ -3966,7 +3966,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     # function before reaching the entry and then discard the result; the dominator tree answers that directly.
     if tail != hdr
       if dom_tin == nil
-        dom_iv = ll_dom_tree_intervals(fn_ir, preds)
+        # An inlined continuation may jump to an earlier block in
+        # an acyclic graph. No reachable loop needs a weight there.
+        dom_iv = ll_dom_tree_intervals(fn_ir, preds, true)
+        break if dom_iv == nil
         dom_tin = dom_iv[0]
         dom_tout = dom_iv[1]
       if dom_tin[tail] >= 0 && !(dom_tin[hdr] >= 0 && dom_tin[hdr] <= dom_tin[tail] && dom_tout[tail] <= dom_tout[hdr])
@@ -4134,6 +4137,11 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # Live-block sets are bitsets, 32 blocks per word.
   coal_g_slots = []   # [slot_off, live_blks_bits]
   coal_f_slots = []   # [slot_off, live_blks_bits]
+  # A slot's live set only grows. Values defined in the same block
+  # can skip every leading slot already live in that block, even
+  # when their other uses differ. Keep the two register banks apart.
+  busy_g = do_coal ? Array.new(nb, 0) : nil
+  busy_f = do_coal ? Array.new(nb, 0) : nil
   n_lw = (nb + 31) >> 5
   word_cost = n_lw > 13 ? n_lw : 13
   remaining_words = 2000 * 13
@@ -4159,7 +4167,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           def_word = db >> 5
           first_word = def_word
           last_word = def_word
-          lbits[def_word] = 1 << (db & 31)
+          def_bit = 1 << (db & 31)
+          lbits[def_word] = def_bit
           ub = use_blks[vi]
           ok_walk = true
           if ub != nil
@@ -4194,10 +4203,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
                 pk += 1
           if ok_walk
             clist = is_fp_v ? coal_f_slots : coal_g_slots
-            ci = 0
+            busy = is_fp_v ? busy_f : busy_g
+            first = busy[db]
+            ci = first
             while ci < clist.size()
               cs_bits = clist[ci][1]
               if (cs_bits[def_word] & lbits[def_word]) != 0
+                first += 1 if ci == first && (cs_bits[def_word] & def_bit) != 0
                 ci += 1
                 next
               conflict = false
@@ -4221,6 +4233,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               slot_is_fp[reused] = is_fp_v
               slot_uses[reused] = 0
               clist.push([reused, lbits])
+            busy[db] = first == ci ? first + 1 : first
         if reused >= 0
           slots[vi] = reused
           slot_uses[reused] = slot_uses[reused] + (uses[vi] > 0 ? (blk_w[db >= 0 ? db : 0] + w_uses[vi]) : 0)

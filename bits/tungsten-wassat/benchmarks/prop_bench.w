@@ -1,22 +1,29 @@
 # One solver, one thread, a conflict budget: the CDCL core on an original
 # DIMACS input, with no portfolio or specialists around it. Build --release.
-# Arguments: input.cnf conflicts [seconds] [raw|light|heavy] [ticks]. With a
+# Arguments: input.cnf conflicts [seconds] [raw|light|heavy|staged] [ticks]. With a
 # seconds limit the budget is spent in slices of 5,000 conflicts until the
 # verdict, the budget (0 = unlimited) or the limit. With a ticks limit
 # (millions; seconds 0) the search stops at the first conflict past it,
 # which makes "solved within the limit" independent of machine load. `raw`
 # (the default) searches the input as written; `light` and `heavy` first
 # render it the way the race's preprocessing arms do and configure the
-# solver as those arms do. `props` counts dequeued trail literals, the same
+# solver as those arms do. `staged` measures the post-scout path with gate
+# closure, optional parity factoring and full preprocessing. Its conflict
+# budget applies to the final search alone. It does not run the scout.
+# `props` counts dequeued trail literals, the same
 # quantity Kissat reports as "propagations"; `ticks` is the work measure of
 # wassat_propagate.
 
 use ../lib/solver
 use ../lib/preprocess
+use ../lib/gate_closure
+use ../lib/parity_factor
 
 # Benchmark-only intervention: compare the scan policy in one release binary
 # without changing the production policy or any other Kissat-profile choices.
 + PropBenchSolver < Wassat
+  ro :nlearned
+
   -> set_saved_positions(value)
     @pstate[13] = value
     0
@@ -26,6 +33,7 @@ use ../lib/preprocess
 
 av = argv()
 formula = wassat_parse_cnf_native(read_file(av[0]))
+original = formula
 nv = formula["nvars"]
 mode = "raw"
 mode = av[3] if av.size > 3
@@ -39,16 +47,28 @@ if mode == "raw"
   s = PropBenchSolver.new(nv, [], WASSAT_PROOF_NONE, 0, true)
   s.load_flat(art)
 else
+  if mode == "staged"
+    closure = wassat_gate_closure_reduce(formula,clock_ms()+WASSAT_GATE_CLOSURE_MS)
+    formula = closure["formula"] if closure != nil
+    if env("WASSAT_PARITY_FACTOR") == "1"
+      work = i64[4]
+      factored = wassat_parity_factor(formula,clock_ms()+3000,work)
+      if factored != nil
+        formula = factored
+        nv = formula["nvars"]
+      << "c parity_factor rows=[work[0]] new=[work[1]] shared=[work[2]] clauses=[work[3]]"
   pre = WassatPreprocess.new(nv, [], WASSAT_PROOF_NONE, formula)
-  pre.set_budget(wassat_pre_light_ticks)
-  pre.set_heavy_budget(wassat_pre_heavy_ticks, 0)
+  if mode != "staged"
+    pre.set_budget(wassat_pre_light_ticks)
+    pre.set_heavy_budget(wassat_pre_heavy_ticks, 0)
   pre.force_full_pipeline
   rendered = pre.run_light_flat(formula, false)
-  rendered = pre.run_heavy if mode == "heavy" && rendered["status"] == 0
+  rendered = pre.run_heavy if (mode == "heavy" || mode == "staged") && rendered["status"] == 0
   pre_status = rendered["status"]
   snv = rendered["nvars"]
   if pre_status == 0
     s = PropBenchSolver.new(snv, [], WASSAT_PROOF_NONE, 0, true)
+    s.want_kissat_search if mode == "staged" && env("WASSAT_KSEARCH") == "1"
     s.load_flat(rendered)
     if mode == "heavy"
       # PB_CHRONO=0 / PB_SHRINK=0 / PB_TARGET=0 drop one of the three for an
@@ -83,12 +103,14 @@ else
     done = true if budget > 0 && spent >= budget
     done = true if prop_bench_us - t1 >= limit_us
 t2 = prop_bench_us
+<< "c learned=[s.nlearned]" if mode == "staged"
 # Replay SAT models outside the timed search. Reconstruct eliminated variables
 # for prepared kernels before checking every original clause.
 if r["status"] == 1
   model = r["model"]
   model = wassat_reconstruct_model(rendered["stack"], model, nv) if mode != "raw"
-  raise "benchmark produced an invalid SAT model" unless wassat_model_satisfies?(formula, model)
+  model = model.slice(0, original["nvars"]) if nv > original["nvars"]
+  raise "benchmark produced an invalid SAT model" unless wassat_model_satisfies?(original, model)
 us = t2 - t1
 us = 1 if us < 1
 props = r["props"]

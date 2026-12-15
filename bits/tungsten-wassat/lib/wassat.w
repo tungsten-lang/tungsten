@@ -75,6 +75,7 @@ use word_reach
 use output_miter
 use bva
 use parity_sum
+use parity_factor
 use threshold_cover
 use relay_count
 use ramsey_bound
@@ -379,7 +380,7 @@ use cover_split
         return nil unless model.size == nv + @quad_shift
         model = wassat_project_quad_model(model, @quad_shift, nv, @quad_rank)
       else
-        # BVA and Ramsey lexicographic constraints append auxiliaries.
+        # BVA, parity factoring and Ramsey lex constraints append auxiliaries.
         return nil unless model.size == @extended_nvars
         model = model.slice(0, nv)
     return model unless @pairs
@@ -2912,6 +2913,21 @@ use cover_split
           exit(spr["status"] == 1 ? 10 : 20)
 
       staged_pre = art["raw"] == true && config.stage_pre_after_scout?
+      # After the scout, the staged pipeline can factor complete parity
+      # tables. Only the preprocessor and its CDCL continuation see the
+      # fresh suffix. The output object still checks the parsed input.
+      if (
+        extended_search && art["raw"] == true && pre == nil && pair_quotient == nil &&
+        quad_shift == 0 && ramsey_lex == nil && env("WASSAT_PARITY_FACTOR") == "1"
+      )
+        factor_work = i64[4]
+        factored = wassat_parity_factor(cdcl_formula, clock_ms()+3000, factor_work)
+        if factored != nil
+          formula = factored
+          cdcl_formula = factored
+          output.extended_nvars = factored["nvars"]
+          staged_pre = true
+          wassat_prof_note("parity_factor rows=[factor_work[0]] new=[factor_work[1]] shared=[factor_work[2]] clauses=[factor_work[3]]") if tprof != 0
       if art["raw"] == true && !staged_pre && (options["conflicts"] == 0 || budget_used < options["conflicts"])
         arms = config.raw_race_arms
         # Preprocessing joins the race as ARMS, each in its own thread, each

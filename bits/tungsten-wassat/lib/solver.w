@@ -693,6 +693,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @kst = i64[16]
     wassat_query_keep(query_owner, @kst, @kst.size * 8) if query_owner != nil
     @krhist = i64[1]
+    @learned_window = 0
+    # Preserve the ordinary short-clause protection even with aging on.
+    @learned_keep_size = 6
     wassat_query_keep(query_owner, @krhist, @krhist.size * 8) if query_owner != nil
     @kreduce_at = 0
     @ktrail = env("WASSAT_KTRAIL") != "0"
@@ -1829,6 +1832,10 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @kst[6] = 0
     # Reductions by conflict interval, 1000 * sqrt(n); see reduce_db.
     @kreduce = env("WASSAT_KREDUCE") != "0"
+    if @kreduce && env("WASSAT_LEARNED_WINDOW") != nil
+      @learned_window = wassat_decimal_in_range("WASSAT_LEARNED_WINDOW", env("WASSAT_LEARNED_WINDOW"), 0, 100000000)
+      if @learned_window > 0 && env("WASSAT_LEARNED_KEEP_SIZE") != nil
+        @learned_keep_size = wassat_decimal_in_range("WASSAT_LEARNED_KEEP_SIZE", env("WASSAT_LEARNED_KEEP_SIZE"), 3, 6)
     @kpromote = env("WASSAT_KPROMOTE") != "0"
     # Rollout lookahead replaces the queue and the heap on every decision;
     # with this schedule the plain heuristics need a tenth of the conflicts
@@ -3859,7 +3866,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       # which is what lets this run without discarding the trail.
       selected = wassat_kreduce_select_from(@cmeta, @alive, @clbd, @cused, @krhist,
                                             @ncl, @last_reduce_at, @trail, @reason,
-                                            @level, @tsize, @conflicts, start_ci)
+                                            @level, @tsize, @conflicts, start_ci, @learned_window,
+                                            @learned_keep_size)
     else
       selected = wassat_reduce_select_from(@cmeta, @alive, @clbd, @cused, @rhist,
                                            @ncl, @last_reduce_at, start_ci)
@@ -4869,6 +4877,10 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           self.reduce_db
           @reductions += 1
           @kreduce_at = @conflicts + wassat_kreduce_interval(@reductions) / @kdiv + 1 if @kreduce
+          # Sample ages several times per window even late in a long search.
+          if @learned_window > 0
+            span = (@learned_window / 4).max(1000)
+            @kreduce_at = @conflicts + span if @kreduce_at > @conflicts + span
           next_limit = @reduce_limit + @reduce_step
           @rhist[70] += 1 if @nlearned >= next_limit
           if @reduce_floor
@@ -8964,9 +8976,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   total
 
 -> wassat_kreduce_select(cm, alive, lbd, used, hist, ncl, last, tr, rsn, lvl, tsize, now) (i32[] i8[] i32[] i32[] i64[] i64 i64 i32[] i32[] i32[] i64 i64) i64
-  wassat_kreduce_select_from(cm, alive, lbd, used, hist, ncl, last, tr, rsn, lvl, tsize, now, 0)
+  wassat_kreduce_select_from(cm, alive, lbd, used, hist, ncl, last, tr, rsn, lvl, tsize, now, 0, 0, 6)
 
--> wassat_kreduce_select_from(cm, alive, lbd, used, hist, ncl, last, tr, rsn, lvl, tsize, now, start_ci) (i32[] i8[] i32[] i32[] i64[] i64 i64 i32[] i32[] i32[] i64 i64 i64) i64
+-> wassat_kreduce_select_from(cm, alive, lbd, used, hist, ncl, last, tr, rsn, lvl, tsize, now, start_ci, window, keep_size) (i32[] i8[] i32[] i32[] i64[] i64 i64 i32[] i32[] i32[] i64 i64 i64 i64 i64) i64
   s0 = start_ci ## i64
   s0 = 0 if s0 < 0
   s0 = ncl if s0 > ncl
@@ -8985,12 +8997,21 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     i += 1
   learned = 0
   mass = 0
+  # Long searches can accumulate more protected clauses than the input.
+  # A window lets even low-glue clauses age out after their last use.
+  # Current reasons are stamped above. Keep short clauses and avoid
+  # comparing ages once the signed 32-bit timestamps have saturated.
+  cutoff = -1
+  cutoff = now-window if window > 0 && now > window && now < 2147483647
   ci = s0
   while ci < ncl
     if alive[ci] == 1 && lbd[ci] > 0
       learned += 1
       n = cm[2 * ci + 1]
-      if n > 6 && lbd[ci] > 3 && used[ci] <= last
+      if cutoff >= 0 && n > keep_size && used[ci] <= cutoff
+        alive[ci] = 0
+        learned -= 1
+      elsif n > 6 && lbd[ci] > 3 && used[ci] <= last
         b = n
         b = 1023 if b > 1023
         hist[b] += n

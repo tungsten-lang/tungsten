@@ -13,7 +13,8 @@ passed independent checks. The [coverage table](sc2026-coverage.csv)
 lists the GBD identifier, evidence and timing for each result.
 
 This is cumulative local coverage across builds, settings and time
-limits. Three selected runs exceeded the 5,000-second competition limit.
+limits. [Every selected run](#timed-retries) finished under the
+5,000-second competition limit with that timeout or a shorter one.
 Two scheduling runs used [hints](sc2026-frontier.md#project-scheduling)
 from external PSPLIB descriptions, verified against each CNF.
 One [GreenTao search](#greentao-progression-search) used a published
@@ -118,10 +119,7 @@ corrected decoder and all seven results of that retry.
 | 900 s | 0 | 2 | 0 | 392 |
 | 1,800 s | 1 | 0 | 0 | 393 |
 | 3,600 s | 1 | 2 | 0 | 396 |
-| 5,000 s | 0 | 0 | 1 | 397 |
-| 10,000 s | 0 | 1 | 0 | 398 |
-| 14,400 s | 0 | 1 | 0 | 399 |
-| 18,000 s | 0 | 1 | 0 | 400 |
+| 5,000 s | 0 | 3 | 1 | 400 |
 
 All 191 published SAT instances have replayed models, and all 163
 published UNSAT instances have matching results. Of the 46 inputs
@@ -166,8 +164,8 @@ The same configuration timed out on `d9fe50de72fb`. The
 [`spire7-stage18000` run](sc2026-frontier.md) used staged preprocessing
 and stable search on the original CNF. It matched the published UNSAT
 verdict in 13,925.191658 seconds. The harness reported no lane name.
-This and the two preceding inputs account for all three selected
-results beyond the competition time limit.
+These were the three inputs whose first successful runs exceeded the
+competition time limit.
 
 Of the 70 timeouts in `even4`, ten have a result in a different
 two-second run. They are `ntil-90d-46`, the 25-vertex Ramsey instance,
@@ -176,6 +174,134 @@ SAT results below and `AProVE07-26-sc2007`.
 The other 60 have results at higher limits. The slowest of the
 additional SAT results was the GreenTao progression search at
 550.772136 seconds.
+
+## Timed retries
+
+The [focused retries](sc2026-retries.csv) used the original files with
+recomputed GBD identifiers, `--fast` and one worker at a time. The
+harness enforced a 5,000-second wall-clock timeout on each process,
+including parsing and preprocessing. Of 16 attempts, eight matched the
+published UNSAT verdicts and eight timed out. The successful attempts
+have no independent proof replay. Times on this shared M3 Max vary
+with load.
+
+| Input | Previous seconds | Selected retry | Selected seconds | Best seconds |
+| --- | ---: | --- | ---: | ---: |
+| `g2-T97.2.1` | 6,425.401128 | `limit4-chrono5000` | 3,236.054794 | 3,236.054794 |
+| `b76b9699c2de` | 8,119.847521 | `limit1-heavy5000` | 3,500.826581 | 3,500.826581 |
+| `d9fe50de72fb` | 13,925.191658 | `limit5-core5000` | 3,769.697281 | 2,899.772870 |
+
+Both builds on `g2-T97.2.1` used the same staged preprocessing and
+chronological backtracking as `spire7-chrono10000`. The Clang run
+finished first. The Cinder run `limit1-chrono5000` took 4,659.106943
+seconds. Both final searches propagated 21,601,257,316 literals in
+1,058,599 conflicts and made 82,498,997 decisions.
+
+The [search settings](sc2026-frontier.md#timed-retry-settings) for
+`limit1-heavy5000` give the solver on the heavily preprocessed formula
+more time per turn. That worker finished after 7,147,529 conflicts.
+The Clang run `limit5-reserve5000` on the same input took 3,772.862048
+seconds. With more space for watched literals and less vivification,
+the worker rebuilt its watch lists 533 times compared with 46,490 in
+the first run, but needed 11,008,688 conflicts.
+
+On `d9fe50de72fb`, the original staged settings timed out with
+Cinder and finished in 3,884.074867 seconds with Clang. The selected
+retry `limit5-core5000` disabled promotion of learned clauses to lower
+glue scores, doubled the initial watch pool capacity and reduced the
+vivification budget. The final search took 11,368,947 conflicts.
+All three selected retries used the existing clause reduction policy
+without an age limit.
+
+`limit5-share5000` took 3,228.708254 seconds on `d9fe50de72fb`.
+It used the same watch reserve and vivification budget as `limit5-core5000`,
+left glue promotion enabled and shared parity definitions as described
+below. It finished after 8,527,560 conflicts and 1,143,292,453
+propagations, compared with 2,428,617,391 propagations for
+`limit5-core5000`. The measured difference includes both search changes
+and variation in machine load.
+
+**The fastest run on `d9fe50de72fb` took 2,899.772870 seconds.**
+`limit6-short5000` kept learned clauses of up to six literals and
+let longer ones expire after 16,000 conflicts without use. It used
+the normal watch pool and no parity factoring. It took 22,288,248
+conflicts but ended with only 25,617 live learned clauses, compared
+with 116,110 for `limit5-core5000`. The coverage table retains the
+first success at the same timeout. The retry table includes the
+later improvements.
+
+To check the cumulative result against the published metadata, run
+the audit from the repository root. It checks both the elapsed time
+and the enforced timeout of each selected run. Older attempts remain
+in the retry records.
+
+```sh
+SC2026_CACHE="$PWD/build/benchmarks/sc2026/metadata" \
+  python3 bits/tungsten-wassat/benchmarks/sc2026.py audit --within 5000
+```
+
+## Measuring the search
+
+The two smaller inputs with long search times contain hundreds of
+complete parity tables. [Sharing pair parities](detour-review.md#december-2026-follow-up)
+reduced the prepared input for `d9fe50de72fb` from 30,109 clauses to
+14,241 and for `b76b9699c2de` from 30,882 to 14,502. The starting counts
+include units and equivalences from gate closure.
+
+The table compares **350,000 conflicts** in each staged search. The
+window is 16,000 conflicts since the last use. The last two rows per
+input use the watch pool size and normal clause retention of
+`limit5-share5000`. Changing only
+parity factoring reduced propagations by 36% and 32% respectively.
+Each run stopped without a decision. Only complete runs on the original
+CNF count towards coverage.
+
+The aggressive window protected only clauses of up to three literals
+from expiration. It timed out on **both** inputs, with and without parity sharing.
+On `d9fe50de72fb`, the Clang run with both options reached 66 million
+conflicts without a verdict. Faster propagation can come at the cost
+of having to rediscover useful clauses. Aging and parity factoring are
+both opt-in. With aging enabled the solver now keeps the usual
+six-literal protection unless explicitly overridden.
+
+| GBD prefix | Search | Live learned clauses | Propagations |
+| --- | --- | ---: | ---: |
+| `d9fe50de72fb` | Baseline | 34,256 | 79,924,518 |
+| `d9fe50de72fb` | Window, keep up to six literals | 12,630 | 82,117,497 |
+| `d9fe50de72fb` | Aggressive window | 9,776 | 81,996,203 |
+| `d9fe50de72fb` | Aggressive window and shared pairs | 9,634 | 53,279,036 |
+| `d9fe50de72fb` | Double watch pool | 34,353 | 82,125,011 |
+| `d9fe50de72fb` | Double pool and shared pairs | 33,791 | 52,517,222 |
+| `b76b9699c2de` | Baseline | 33,428 | 76,931,238 |
+| `b76b9699c2de` | Window, keep up to six literals | 12,127 | 83,538,349 |
+| `b76b9699c2de` | Aggressive window | 9,974 | 73,660,586 |
+| `b76b9699c2de` | Aggressive window and shared pairs | 9,841 | 50,933,883 |
+| `b76b9699c2de` | Double watch pool | 33,480 | 75,731,912 |
+| `b76b9699c2de` | Double pool and shared pairs | 33,586 | 51,534,753 |
+
+To reproduce the comparison on either original CNF, set `cnf` to its path
+and run from the checkout root. The budget applies only to the prepared
+solver. The benchmark omits the CLI's scout.
+
+```sh
+bin/tungsten compile bits/tungsten-wassat/benchmarks/prop_bench.w \
+  --out /tmp/prop-bench --clang --release --lto --fast
+(
+  export WASSAT_KSEARCH=1 WASSAT_KCHRONO=1 WASSAT_STABLE_ONLY=1
+  export WASSAT_SEQUENTIAL=1 WASSAT_KVIVIFY_EFFORT=2
+  unset WASSAT_WATCH_EXTRA
+  export WASSAT_LEARNED_WINDOW=0 WASSAT_PARITY_FACTOR=0
+  /tmp/prop-bench "$cnf" 350000 0 staged
+  export WASSAT_LEARNED_WINDOW=16000 WASSAT_LEARNED_KEEP_SIZE=6
+  /tmp/prop-bench "$cnf" 350000 0 staged
+  export WASSAT_LEARNED_KEEP_SIZE=3
+  /tmp/prop-bench "$cnf" 350000 0 staged
+  WASSAT_PARITY_FACTOR=1 /tmp/prop-bench "$cnf" 350000 0 staged
+  export WASSAT_LEARNED_WINDOW=0 WASSAT_WATCH_EXTRA=100
+  /tmp/prop-bench "$cnf" 350000 0 staged
+  WASSAT_PARITY_FACTOR=1 /tmp/prop-bench "$cnf" 350000 0 staged
+)
+```
 
 ## Three new SAT models
 

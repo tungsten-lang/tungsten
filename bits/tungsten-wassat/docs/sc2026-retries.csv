@@ -497,3 +497,19 @@ c615d49f357813514966186ab834be28,preimage_80r_486m_160h_seed_306,spire10-table30
 bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire11-sorting5000,5000,unsat-unverified,1576.679373,sorting_bound,sorting projection and RUP replay,0
 bfc825d1eb0670fd90805c546fea5c6b,snw_17_9_CCSpreOptEncpre,spire8-sorting24000,24000,unsat-unverified,4886.209362,sorting_bound,sorting projection and RUP replay,1
 6cfd9ef85d9f6e62dcbb9a4fd9334c90,GreenTao_2-4-5_4231,spire12-novelty3600,3600,sat,550.772136,rnovelty,model replay,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,limit1-heavy5000,5000,unsat,3500.826581,"raw cdcl race, heavy-preprocessed arm",published UNSAT,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,limit4-chrono5000,5000,unsat,3236.054794,,published UNSAT,1
+cc42cc7a8022820cbd0e98595126d07e,g2-T97.2.1,limit1-chrono5000,5000,unsat,4659.106943,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit1-stage5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit3-factor5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,limit3-factor5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit4-window5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,limit4-window5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit5-factor5000,5000,solver-timeout,5000.000000,,,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,limit5-reserve5000,5000,unsat,3772.862048,"raw cdcl race, heavy-preprocessed arm",published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit5-core5000,5000,unsat,3769.697281,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit5-share5000,5000,unsat,3228.708254,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit5-stage5000,5000,unsat,3884.074867,,published UNSAT,1
+b76b9699c2deb74dd9b4a99a05179acd,hitag2-8-60-0-0xdcdbc8bf368ee73-37,limit5-factor5000,5000,solver-timeout,5000.000000,,,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit6-short5000,5000,unsat,2899.772870,,published UNSAT,1
+d9fe50de72fb34ea94518c32d8f3077c,hitag2-7-60-0-0xe8fa35372ed37e2-80,limit6-heavy5000,5000,solver-timeout,5000.000000,,,1

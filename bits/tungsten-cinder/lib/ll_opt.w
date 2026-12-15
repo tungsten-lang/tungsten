@@ -2030,6 +2030,9 @@ LL_IPA_SC = i64[4]
             rv = rv & 1 if ty == LLTY_I1
           subst[ins.dst] = [LLOP_IMM, rv]
           folded = true
+        elsif ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL && ins.v0 == ins.v1 && (op == :and || op == :or || op == :xor || op == :sub)
+          subst[ins.dst] = (op == :and || op == :or) ? [LLOP_VAL, ins.v0] : [LLOP_IMM, 0]
+          folded = true
         elsif op == :add
           if ins.k1 == LLOP_IMM && ins.v1 == 0
             subst[ins.dst] = [ins.k0, ins.v0]; folded = true
@@ -2056,6 +2059,16 @@ LL_IPA_SC = i64[4]
             subst[ins.dst] = [LLOP_IMM, 0]; folded = true
           elsif ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && ins.v1 > 0 && (ins.v1 & (ins.v1 + 1)) == 0 && ll_unsigned_width(defs, ins.v0) <= 64 - BitOps.leading_zeros_u64(ins.v1 ## u64)
             subst[ins.dst] = [LLOP_VAL, ins.v0]; folded = true
+          elsif ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && ins.v1 != -1 && defs[ins.v0] != nil && defs[ins.v0].k1 == LLOP_IMM
+            # A tag test often reads only bits just set by OR or
+            # cleared by AND. Fold only when every selected bit is known.
+            inner = defs[ins.v0]
+            if inner.op == :and && (ins.v1 & inner.v1) == 0
+              subst[ins.dst] = [LLOP_IMM, 0]; folded = true
+            elsif inner.op == :or && (ins.v1 & inner.v1) == ins.v1
+              subst[ins.dst] = [LLOP_IMM, ins.v1]; folded = true
+            elsif inner.op == :and && (ins.v1 & inner.v1) == inner.v1
+              subst[ins.dst] = [LLOP_VAL, ins.v0]; folded = true
           elsif ins.k1 == LLOP_IMM && (ins.v1 == -1 || (ty == LLTY_I1 && (ins.v1 & 1) == 1))
             subst[ins.dst] = [ins.k0, ins.v0]; folded = true
           elsif ins.k0 == LLOP_IMM && (ins.v0 == -1 || (ty == LLTY_I1 && (ins.v0 & 1) == 1))
@@ -2125,11 +2138,15 @@ LL_IPA_SC = i64[4]
           same_v = (p == :eq || p == :ule || p == :uge || p == :sle || p == :sge) ? 1 : 0
           subst[ins.dst] = [LLOP_IMM, same_v]
           folded = true
-        elsif ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && defs[ins.v0] != nil && defs[ins.v0].op == :select
+        elsif ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM && defs[ins.v0] != nil
+          # Compare the two possible results of a Boolean extension
+          # directly, just as for a select of two constants.
           sel = defs[ins.v0]
-          if sel.k1 == LLOP_IMM && sel.k2 == LLOP_IMM
-            rt = ll_eval_icmp_imm(ins.pred, sel.v1, ins.v1, ty)
-            rf = ll_eval_icmp_imm(ins.pred, sel.v2, ins.v1, ty)
+          ext = (sel.op == :zext || sel.op == :sext) && sel.ty2 == LLTY_I1
+          if ext || (sel.op == :select && sel.k1 == LLOP_IMM && sel.k2 == LLOP_IMM)
+            one = sel.op == :sext ? -1 : 1
+            rt = ll_eval_icmp_imm(ins.pred, ext ? one : sel.v1, ins.v1, ty)
+            rf = ll_eval_icmp_imm(ins.pred, ext ? 0 : sel.v2, ins.v1, ty)
             if rt == rf
               subst[ins.dst] = [LLOP_IMM, rt]
               folded = true
@@ -2140,9 +2157,16 @@ LL_IPA_SC = i64[4]
               nx = LLInst.new(:xor, ins.dst, LLTY_I1)
               nx.k0 = sel.k0; nx.v0 = sel.v0; nx.k1 = LLOP_IMM; nx.v1 = 1
               ins = nx; insts[ii] = ins
-      elsif op == :select && ins.k0 == LLOP_IMM
-        subst[ins.dst] = (ins.v0 & 1) != 0 ? [ins.k1, ins.v1] : [ins.k2, ins.v2]
-        folded = true
+      elsif op == :select
+        if ins.k0 == LLOP_IMM
+          subst[ins.dst] = (ins.v0 & 1) != 0 ? [ins.k1, ins.v1] : [ins.k2, ins.v2]
+          folded = true
+        elsif ins.k1 == ins.k2 && ins.v1 == ins.v2
+          subst[ins.dst] = [ins.k1, ins.v1]
+          folded = true
+        elsif ty == LLTY_I1 && ins.k1 == LLOP_IMM && ins.k2 == LLOP_IMM && (ins.v1 & 1) == 1 && (ins.v2 & 1) == 0
+          subst[ins.dst] = [ins.k0, ins.v0]
+          folded = true
       elsif op == :zext && ins.k0 == LLOP_IMM && ins.ty != LLTY_I128
         subst[ins.dst] = [LLOP_IMM, ll_wrap_i64(ll_zext_ty(ins.v0, ins.ty2))]
         folded = true
@@ -2410,10 +2434,14 @@ LL_IPA_SC = i64[4]
 -> ll_pass_jump_threading(fn_ir, merge_linear = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
 
+  # No step before compaction creates a PHI. Record the blocks
+  # with PHIs once for both threading and dead-edge pruning.
+  phi_blocks = []
   # 1. Fold constant `cond_br` and `t_true == t_false` `cond_br`
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
+    phi_blocks.push(bi) if blk.phis.size() != 0
     if blk.insts.size() > 0
       term = blk.insts[blk.insts.size() - 1]
       if term.op == :cond_br
@@ -2468,8 +2496,11 @@ LL_IPA_SC = i64[4]
   jt_uses = nil
   jt_def_blk = nil
   jt_defs = nil
-  mid = 1
-  while mid < fn_ir.blocks.size()
+  pb = 0
+  while pb < phi_blocks.size()
+    mid = phi_blocks[pb]
+    pb += 1
+    next if mid == 0
     mblk = fn_ir.blocks[mid]
     if mblk.phis.size() == 1 && mblk.insts.size() == 2
       ph = mblk.phis[0]
@@ -2489,7 +2520,6 @@ LL_IPA_SC = i64[4]
         if jt_uses[ph.dst] == 2 && jt_uses[i0.dst] == 1 && ll_fold_phi_edge?(fn_ir.blocks, mid, ph, i0, i1, jt_defs)
           jt_uses[ph.dst] = 1
         if jt_uses[ph.dst] != 1 || jt_uses[i0.dst] != 1
-          mid += 1
           next
         t_true = i1.v1
         t_false = i1.v2
@@ -2553,16 +2583,17 @@ LL_IPA_SC = i64[4]
           kept_prs.push(pr) if !threaded
           pi += 1
         ph.extra = kept_prs
-    mid += 1
 
   # 3. Prune dead incoming PHI edges from unreachable blocks & fold single-incoming PHIs!
   live = ll_reachable_blocks(fn_ir.blocks)
   reach = live[0]
   subst = {}
-  bi = 0
-  while bi < fn_ir.blocks.size()
+  pb = 0
+  while pb < phi_blocks.size()
+    bi = phi_blocks[pb]
+    pb += 1
     blk = fn_ir.blocks[bi]
-    if reach[bi] && blk.phis.size() > 0
+    if reach[bi]
       kept_phis = nil
       pi = 0
       while pi < blk.phis.size()
@@ -2589,10 +2620,9 @@ LL_IPA_SC = i64[4]
         kept_phis.push(ph) if kept_phis != nil
         pi += 1
       blk.phis = kept_phis if kept_phis != nil
-    bi += 1
 
   ll_compact_blocks(fn_ir, reach, merge_linear) if merge_linear || live[1] != fn_ir.blocks.size()
-  ll_remove_trivial_phis(fn_ir, subst)
+  ll_remove_trivial_phis(fn_ir, subst) if phi_blocks.size() > 0
   nil
 
 # Speculate a bounded number of non-trapping integer operations from
@@ -2882,15 +2912,16 @@ LL_IPA_SC = i64[4]
 
 -> ll_pass_gvn(fn_ir, across_edges = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
-  # A sole predecessor dominates its successor. Reuse its pure expressions
-  # without ever carrying the memory forwarding table across a branch.
+  # A sole predecessor dominates its successor. Its final memory facts
+  # are read-only here: sibling arms must never see each other's stores.
+  # Invalidate the inherited facts on the first possible clobber.
   incoming = nil
   available = nil
   if across_edges && fn_ir.blocks.size() > 2
     incoming = ll_incoming_counts(fn_ir.blocks)
     available = Array.new(fn_ir.blocks.size(), nil)
   adds = across_edges ? Array.new(fn_ir.n_vals, nil) : nil
-  entry_tbl = {}
+  entry_tbl = nil
   entry_more = nil
   subst = Array.new(fn_ir.n_vals, nil)
   changed = false
@@ -2900,6 +2931,7 @@ LL_IPA_SC = i64[4]
     blk = fn_ir.blocks[bi]
     insts = blk.insts
     parent = available != nil ? available[bi] : nil
+    inherited = parent != nil ? parent[2] : nil
     # Tables are created on first use and `kept` on the first removed instruction: most blocks need neither.
     local_tbl = nil
     local_more = nil
@@ -2928,10 +2960,13 @@ LL_IPA_SC = i64[4]
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = nil
         headers = nil
+        inherited = nil
       elsif (op == :load || op == :store) && ins.guarded_access?()
         mem_tbl = nil
         headers = nil
+        inherited = nil
       elsif op == :store
+        inherited = nil
         mem_tbl = geps == nil ? nil : ll_gvn_after_store(mem_tbl, geps, ins)
         # Element writes cannot change an array header. Unknown stores,
         # calls, atomic operations and barriers invalidate both tables.
@@ -2944,6 +2979,7 @@ LL_IPA_SC = i64[4]
       elsif op == :load && ins.dst >= 0 && ins.ty != LLTY_I128 && ins.ty != LLTY_V2I64 && (ins.k0 == LLOP_VAL || ins.k0 == LLOP_SYM)
         mkey = (((ins.v0 << 2) | ins.k0) << 9) | (ins.ty + 256)
         mhit = mem_tbl != nil ? mem_tbl[mkey] : nil
+        mhit = inherited[mkey] if mhit == nil && inherited != nil
         if ins.pred == :array_header
           headers = {} if headers == nil
           mhit = headers[mkey] if mhit == nil
@@ -2966,17 +3002,18 @@ LL_IPA_SC = i64[4]
             if k0 > k1 || (k0 == k1 && v0 > v1)
               tk = k0; tv = v0; k0 = k1; v0 = v1; k1 = tk; v1 = tv
         h = (v0 & 0xFFFFF) ^ ((v1 & 0xFFFFF) << 13) ^ ((ty & 0xFF) << 26) ^ (k0 << 34) ^ (k1 << 36)
-        dom_hit = ll_gvn_find(entry_tbl, entry_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
-        if dom_hit < 0 && parent != nil
+        dom_hit = -1
+        if entry_tbl != nil
+          dom_hit = ll_gvn_find(entry_tbl, entry_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
+        if dom_hit < 0 && parent != nil && parent[0] != nil
           dom_hit = ll_gvn_find(parent[0], parent[1], h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
-        loc_hit = dom_hit < 0 ? ll_gvn_find(local_tbl, local_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2) : -1
+        if dom_hit < 0 && local_tbl != nil
+          dom_hit = ll_gvn_find(local_tbl, local_more, h, op, ty, ty2, pred, k0, v0, k1, v1, k2, v2)
         if dom_hit >= 0
           subst[ins.dst] = [LLOP_VAL, dom_hit]
           drop = true
-        elsif loc_hit >= 0
-          subst[ins.dst] = [LLOP_VAL, loc_hit]
-          drop = true
         elsif bi == 0
+          entry_tbl = {} if entry_tbl == nil
           if entry_tbl[h] == nil
             entry_tbl[h] = ins
           else
@@ -2998,13 +3035,13 @@ LL_IPA_SC = i64[4]
         kept.push(ins)
       ii += 1
     blk.insts = kept if kept != nil
-    if available != nil && local_tbl != nil
+    if available != nil && (local_tbl != nil || mem_tbl != nil)
       term = insts[insts.size() - 1]
       si = 0
       succ = term.succ_at(si)
       while succ >= 0
         if succ > bi && incoming[succ] == 1
-          available[succ] = [local_tbl, local_more]
+          available[succ] = [local_tbl, local_more, mem_tbl]
         si += 1
         succ = term.succ_at(si)
     bi += 1
@@ -3455,7 +3492,9 @@ LL_IPA_SC = i64[4]
   bi = 0
   while bi < fn_ir.blocks.size()
     blk = fn_ir.blocks[bi]
-    rebuilt = []
+    # Shifts, masks and doubling rewrite the original instruction.
+    # Copy a prefix only if a division changes the instruction list.
+    rebuilt = nil
     ii = 0
     while ii < blk.insts.size()
       ins = blk.insts[ii]
@@ -3501,6 +3540,7 @@ LL_IPA_SC = i64[4]
         is_rem = (op == :urem)
         d_raw = ins.v1
         if d_raw == 1
+          rebuilt = blk.insts.copy(0, ii) if rebuilt == nil
           if is_rem
             rebuilt.push(ll_make_copy_inst(ins.dst, LLTY_I64, LLOP_IMM, 0))
           else
@@ -3516,6 +3556,7 @@ LL_IPA_SC = i64[4]
         elsif do_magic_div
           mg = cinder_udiv_magic_u64(d_raw)
           if mg != nil
+            rebuilt = blk.insts.copy(0, ii) if rebuilt == nil
             q_id = is_rem ? fn_ir.alloc_anon_val(LLTY_I64) : ins.dst
             if mg[0] == :shr
               sh_i = LLInst.new(:lshr, q_id, LLTY_I64)
@@ -3582,9 +3623,9 @@ LL_IPA_SC = i64[4]
               rebuilt.push(rm_i)
             replaced = true
 
-      rebuilt.push(ins) if !replaced
+      rebuilt.push(ins) if rebuilt != nil && !replaced
       ii += 1
-    blk.insts = rebuilt
+    blk.insts = rebuilt if rebuilt != nil
     bi += 1
   nil
 

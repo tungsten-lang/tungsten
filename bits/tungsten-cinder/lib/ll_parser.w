@@ -930,14 +930,20 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   -> guarded_access?
     @ordering != nil || @pred == "volatile"
 
+  # Set the fixed fields in one dispatch on the copy. The mutable
+  # operand lists below must remain independent of the original.
+  -> init_operands(ty2, pred, ordering, k0, v0, k1, v1, k2, v2)
+    @ty2 = ty2
+    @pred = pred
+    @ordering = ordering
+    @k0 = k0; @v0 = v0
+    @k1 = k1; @v1 = v1
+    @k2 = k2; @v2 = v2
+    self
+
   -> clone
     cp = LLInst.new(@op, @dst, @ty)
-    cp.ty2 = @ty2
-    cp.pred = @pred
-    cp.ordering = @ordering
-    cp.k0 = @k0; cp.v0 = @v0
-    cp.k1 = @k1; cp.v1 = @v1
-    cp.k2 = @k2; cp.v2 = @v2
+    cp.init_operands(@ty2, @pred, @ordering, @k0, @v0, @k1, @v1, @k2, @v2)
     if @extra != nil
       if @op == :call_asm
         na = []

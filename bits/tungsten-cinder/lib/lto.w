@@ -725,6 +725,8 @@ LTO_SC = i64[4]
   seen_types = {}
   mod_asm_out = []
   decl_lines = []
+  local_count = 0
+  global_bytes = 0
   global_entries = []   # [sym_nm, is_local_bool, rendered_text]
   alias_lines = []
   fn_chunks = []        # [fn_nm, rendered_fn_text]
@@ -881,12 +883,15 @@ LTO_SC = i64[4]
             elsif rhs_hdr.starts_with?("external ")
               if defined_globals[target_sym] == nil
                 defined_globals[target_sym] = :ext
+                global_bytes += cinder_blen(full_glob_txt) + 1
                 global_entries.push([target_sym, false, full_glob_txt, true])
             else
               if defined_globals[target_sym] != :def
                 defined_globals[target_sym] = :def
                 is_loc_g = rhs_hdr.starts_with?("private ") || rhs_hdr.starts_with?("internal ")
                 rw_glob = lto_rewrite_text_syms_and_slab(full_glob_txt, ren, sdelta)
+                local_count += 1 if is_loc_g
+                global_bytes += cinder_blen(rw_glob) + 1
                 global_entries.push([target_sym, is_loc_g, rw_glob, false])
       pos = nl + 1
     mi += 1
@@ -914,7 +919,14 @@ LTO_SC = i64[4]
       fi += 1
 
   # Build combined function text first so `lto-dce` can check which private/internal globals are referenced!
-  fns_sb = StringBuffer(fn_chunks.size() * 256 + 1024)
+  # In large modules, repeatedly growing a buffer sized by function
+  # count copies megabytes of IR. The normalized sizes are exact here.
+  fn_bytes = 0
+  fi = 0
+  while fi < fn_chunks.size()
+    fn_bytes += cinder_blen(fn_chunks[fi][1]) + 1
+    fi += 1
+  fns_sb = StringBuffer(fn_bytes + 1)
   fi = 0
   while fi < fn_chunks.size()
     fns_sb << fn_chunks[fi][1]
@@ -923,7 +935,7 @@ LTO_SC = i64[4]
   all_fns_text = fns_sb.to_s()
 
   # Assemble final merged `.ll` module!
-  out_sb = StringBuffer(cinder_blen(all_fns_text) + merged_slab.len * 2 + 4096)
+  out_sb = StringBuffer(fn_bytes + global_bytes + merged_slab.len * 3 + 4096)
   ti = 0
   while ti < type_lines.size()
     out_sb << type_lines[ti]
@@ -951,7 +963,8 @@ LTO_SC = i64[4]
 
   # Compute root-reachable symbols for `lto-dce` across functions, `@llvm.used`, aliases, and exported globals!
   live_sym_refs = {}
-  if do_gdce
+  # Only a private global can be discarded by this reachability walk.
+  if do_gdce && local_count > 0
     lto_collect_sym_refs(all_fns_text, false, live_sym_refs)
     uk = used_syms_all.keys
     uki = 0

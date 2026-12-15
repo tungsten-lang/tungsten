@@ -2393,6 +2393,66 @@ describe "Cinder ARM64 scalar selection" ->
     expect(slots[ids["g"]]).to eq(slots[ids["a"]])
     expect(slots[ids["h"]]).to eq(slots[ids["b"]])
 
+  it "forwards from a sole predecessor without sharing writes or crossing joins" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    start = ir.index("define i64 @branch_load")
+    input = ir.slice(start, ir.size() - start)
+    info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+    fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+    ll_pass_gvn(fn_ir, true)
+    expect(fn_ir.blocks[fn_ir.blk_map["read"]].insts.size()).to eq(1)
+    expect(fn_ir.blocks[fn_ir.blk_map["write"]].insts[1].op).to eq(:load)
+    join = fn_ir.blocks[fn_ir.blk_map["end"]]
+    expect(join.phis[0].extra[1][2]).to eq(fn_ir.val_map["a"])
+    expect(join.insts[0].op).to eq(:load)
+
+  it "drops predecessor memory facts at calls, fences and ordered accesses" ->
+    ["call void @escape()", "fence seq_cst", "store volatile i64 0, ptr %p", "%t = load volatile i64, ptr %p"].each ->(barrier)
+      ir = <<~LLVM
+        declare void @escape()
+        define i64 @checked(ptr %p, i1 %c) {
+        entry:
+          store i64 42, ptr %p
+          br i1 %c, label %yes, label %no
+        yes:
+          BARRIER
+          %a = load i64, ptr %p
+          ret i64 %a
+        no:
+          %b = load i64, ptr %p
+          ret i64 %b
+        }
+      LLVM
+      ir = ir.gsub("BARRIER", barrier)
+      info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+      fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+      ll_pass_gvn(fn_ir, true)
+      yes = fn_ir.blocks[fn_ir.blk_map["yes"]].insts
+      expect(yes[yes.size() - 2].op).to eq(:load)
+      no = fn_ir.blocks[fn_ir.blk_map["no"]].insts
+      expect(no.size()).to eq(1)
+      expect(no[0].k0).to eq(LLOP_IMM)
+      expect(no[0].v0).to eq(42)
+
+  it "removes redundant bit tests but retains the unknown low bit" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    start = ir.index("define i64 @test_flags")
+    input = ir.slice(start, ir.size() - start)
+    info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+    fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+    ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+    ll_pass_dce(fn_ir)
+    names = {}
+    fn_ir.blocks[0].insts.each ->(ins)
+      names[ins.dst] = ins
+    ["signed", "neg", "truth", "unsigned", "known", "clear"].each ->(nm)
+      expect(names[fn_ir.val_map[nm]]).to eq(nil)
+    expect(names[fn_ir.val_map["both"]].op).to eq(:and)
+    expect(names[fn_ir.val_map["left"]].v1).to eq(16)
+
   it "uses frame-relative register pairs beyond the SP offset range" ->
     ir = read_file(__DIR__ + "/fixtures/scalar.ll")
     text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text

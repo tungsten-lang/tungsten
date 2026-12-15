@@ -244,3 +244,43 @@ exit:
   %result = add i64 %rs, %t
   ret i64 %result
 }
+
+; Equal pointers on the writing arm must invalidate the incoming load.
+; The untouched arm still sees the original value.
+define i64 @branch_load(ptr %p, ptr %q, i64 %x) {
+entry:
+  %a = load i64, ptr %p
+  %cond = icmp ult i64 %x, %a
+  br i1 %cond, label %write, label %read
+write:
+  store i64 %x, ptr %q
+  %b = load i64, ptr %p
+  br label %end
+read:
+  %c = load i64, ptr %p
+  br label %end
+end:
+  %v = phi i64 [ %b, %write ], [ %c, %read ]
+  %d = load i64, ptr %p
+  %sum = add i64 %v, %d
+  ret i64 %sum
+}
+
+define i64 @test_flags(i64 %x, i64 %y) {
+entry:
+  %cmp = icmp ult i64 %x, %y
+  %signed = sext i1 %cmp to i32
+  %neg = icmp slt i32 %signed, 0
+  %truth = select i1 %neg, i1 true, i1 false
+  %unsigned = zext i1 %truth to i64
+  %zero = icmp eq i64 %unsigned, 0
+  %tag = or i64 %x, 48
+  %known = and i64 %tag, 16
+  %both = and i64 %tag, 49
+  %masked = and i64 %y, 12
+  %clear = and i64 %masked, 3
+  %left = add i64 %x, %known
+  %right = add i64 %both, %clear
+  %answer = select i1 %zero, i64 %left, i64 %right
+  ret i64 %answer
+}

@@ -3,6 +3,8 @@
 
 typedef unsigned __int128 u128;
 
+extern uint64_t branch_load(uint64_t *, uint64_t *, uint64_t);
+extern uint64_t test_flags(uint64_t, uint64_t);
 extern uint64_t slot_loop(uint64_t, uint64_t);
 extern uint64_t four_bins(uint32_t *, uint64_t);
 extern uint64_t repeat_mask(uint64_t, uint64_t);
@@ -34,6 +36,11 @@ void touch_frame(uint8_t *buf) {
 }
 
 static void check(uint64_t a, uint64_t b) {
+  uint64_t p = a, q = 0;
+  assert(branch_load(&p, &q, b) == 2 * a);
+  assert(q == (b < a ? b : 0));
+  assert(branch_load(&p, &p, b) == 2 * (b < a ? b : a));
+  assert(test_flags(a, b) == (a < b ? ((a | 48) & 49) : a + 16));
   assert(forward_args(a, b) == combine_args(combine_args(a ^ b, a, 13), b, 27));
   assert(large_frame(a, b, 3.0, 5.0) == ((a * b) ^ (a + b)) + 23 + 29);
   assert(switch_join(a, b) == ((uint8_t)a == 255 ? (a ^ b) : (uint8_t)a == 7 ? a : b));

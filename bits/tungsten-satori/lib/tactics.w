@@ -5832,6 +5832,11 @@ SATORI_GOAL_ELAB = {}
         if !facts.empty?()
           exclusions = ArithmeticExclusions.new(self, rel_facts + other_facts)
           exclusions.collect_bounds(goal, extra)
+          path = exclusions.solve_differences(goal, extra)
+          if path == :counterexample
+            raise failure
+          if path != nil
+            return path
           if exclusions.counterexample?(goal, extra)
             raise failure
           stronger = exclusions.strengthen
@@ -7879,8 +7884,10 @@ SATORI_GOAL_ELAB = {}
   # numeric function has one interpretation across the entire sequent.
   # Only a verified counterexample can rule out a proof.
   -> omega_counterexample?(goal, extra, choices = nil, fact_limit = 32)
-    # Allow a guard and two endpoints per group, plus shared parameters.
-    if (goal.concl.op != OP_FALSE && !comparison?(goal.concl)) || goal.hyps.size + extra.size > fact_limit || goal.fixes.size > 128
+    # A difference path may name one intermediate variable per step.
+    # Larger explicit searches also need space to check their witnesses.
+    capacity = fact_limit > 128 ? fact_limit : 128
+    if (goal.concl.op != OP_FALSE && !comparison?(goal.concl)) || goal.hyps.size + extra.size > fact_limit || goal.fixes.size > capacity
       return false
     assignment = {}
     guards = []
@@ -7903,19 +7910,19 @@ SATORI_GOAL_ELAB = {}
           row = mk_lam_raw("y", result.dom, model_integer(result.cod, 0))
           assignment[v.vkey] = mk_lam_raw("x", ty.dom, row)
     begin
-      if omega_witness?(goal, extra, assignment)
+      if omega_witness?(goal, extra, assignment, capacity)
         return true
       if guards.empty?() || goal.hyps.any?(-> (h) h[1].tag == :var && h[1].ty == TY_BOOL_SINGLETON)
         return false
       guards.each -> (key) assignment[key] = @k.false_tm
-      omega_witness?(goal, extra, assignment)
+      omega_witness?(goal, extra, assignment, capacity)
     rescue unsupported
       false
 
-  -> omega_witness?(goal, extra, assignment)
+  -> omega_witness?(goal, extra, assignment, capacity)
     # A 32-group sum can contain four binary calls per group, each with
     # two conditional arguments. Share one budget across the sequent.
-    budget = [1536, 1, false]
+    budget = [12 * capacity, 1, false]
     evaluator = KEval.new(@k)
     if goal.concl.op != OP_FALSE && !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
       return false

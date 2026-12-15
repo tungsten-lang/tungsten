@@ -38,6 +38,8 @@
     @natural = []
     @atoms = {}
     @links = {}
+    @differences = {}
+    pairs = {}
     facts.each -> (th)
       eq = th.concl.b
       entry = facts.size > 1 ? normalize(@k.assume(eq), true) : nil
@@ -48,18 +50,23 @@
         family.points.push(ExcludedValue.new(th, nil, false))
         @groups.push(family)
         next
+      ty = type_of(eq.a.b)
       family = @families[entry.key]
       if family == nil
         family = ExclusionFamily.new
         @families[entry.key] = family
         @groups.push(family)
         if entry.atom != nil
-          id = type_of(eq.a.b).id
+          id = ty.id
           if @atoms[id] == nil
             @atoms[id] = {}
           @atoms[id][entry.atom] = family
+        elsif entry.row.coef.size == 2
+          edge = integer_difference(th, entry.row)
+          if edge != nil
+            pairs[entry.key] = entry.positive ? [ty, edge.src, edge.dst] : [ty, edge.dst, edge.src]
       family.points.push(ExcludedValue.new(th, entry.value, entry.positive))
-      if type_of(eq.a.b) == TY_NAT_SINGLETON
+      if ty == TY_NAT_SINGLETON
         @natural.push(eq)
     @families.each -> (key, family)
       sorted = family.points.sort_by(-> (point) point.value)
@@ -67,6 +74,17 @@
       sorted.each -> (point)
         if family.points.empty?() || family.points.last.value != point.value
           family.points.push(point)
+    # A single difference is already covered by the ordered gap search.
+    # For linked differences include exclusions against constants too.
+    if @families.size > 1
+      pairs.each -> (key, pair)
+        ty = pair[0]
+        if @differences[ty.id] == nil
+          @differences[ty.id] = IntegerDifferences.new(@k, @rows[ty.id], ty)
+        @differences[ty.id].exclude(pair[1], pair[2], @families[key].points)
+      @differences.each -> (id, graph)
+        if @atoms[id] != nil
+          @atoms[id].each -> (v, family) graph.exclude(0, v, family.points)
 
   # Use the same atom numbering for all rows of a given type. Divide
   # through by the coefficient gcd only if the constant divides too.
@@ -106,6 +124,20 @@
       return nil
     @k.mp(@k.spec(eq.b, @k.spec(eq.a.b, law)), point.fact)
 
+  # Discharge one direction of a disequality with either a single
+  # bound or a path of comparisons that together imply that bound.
+  -> exclude_endpoint(point, lower, facts)
+    disj = split(point)
+    if disj == nil
+      return nil
+    take_first = point.reverse == lower
+    good = take_first ? disj.concl.a.b : disj.concl.b
+    bad = take_first ? disj.concl.b : disj.concl.a.b
+    facts.push(@k.assume(bad))
+    impossible = @k.false_elim(integer_path_conflict(@k, facts), good)
+    take = @k.assume(good)
+    take_first ? @k.disj_cases(disj, take, impossible) : @k.disj_cases(disj, impossible, take)
+
   # If a known endpoint is excluded, advance it until the first allowed
   # value. A single linear proof can then use many independent bounds.
   -> advance(family, lower, out)
@@ -119,15 +151,9 @@
     while i >= 0 && i < points.size
       point = points[i]
       if point.value == value
-        disj = split(point)
-        if disj == nil
+        proof = exclude_endpoint(point, lower, [proof])
+        if proof == nil
           return
-        take_first = point.reverse == lower
-        good = take_first ? disj.concl.a.b : disj.concl.b
-        bad = take_first ? disj.concl.b : disj.concl.a.b
-        impossible = @k.false_elim(conflict(proof, @k.assume(bad)), good)
-        take = @k.assume(good)
-        proof = take_first ? @k.disj_cases(disj, take, impossible) : @k.disj_cases(disj, impossible, take)
         value = lower ? zadd(value, 1) : zsub(value, 1)
       elsif lower ? point.value > value : point.value < value
         break
@@ -153,6 +179,9 @@
         next
       family = @families[entry.key]
       ty = type_of(th.concl.a.b)
+      graph = @differences[ty.id]
+      if graph != nil
+        graph.add(th, entry.row)
       domains = @atoms[ty.id]
       if domains != nil
         if entry.atom == nil
@@ -169,6 +198,32 @@
         family.bound(th, entry.value, entry.positive)
         if binop_opcode(th.concl) == OP_EQ
           family.bound(@k.sym(th), entry.value, !entry.positive)
+
+  # The negated goal can constrain a difference, but deductions that
+  # depend on it must stay inside this proof by contradiction.
+  -> solve_differences(goal, extra)
+    if @differences.empty?()
+      return nil
+    graphs = @differences
+    @differences = {}
+    c = goal.concl
+    if binop_opcode(c) == OP_LE || binop_opcode(c) == OP_LT
+      graph = graphs[type_of(c.a.b).id]
+      if graph != nil
+        neg = []
+        @prover.normalize_comparisons(@k.assume(@k.neg_tm(c)), neg)
+        neg.each -> (th)
+          entry = normalize(th)
+          if entry != nil
+            graph.add(th, entry.row)
+    choices = {}
+    graphs.each -> (id, graph)
+      bot = graph.solve(self, choices)
+      if bot != nil
+        return c.op == OP_FALSE ? bot : @prover.classical_by_contra(c, bot)
+    if !choices.empty?() && @prover.omega_counterexample?(goal, extra, choices, 256)
+      return :counterexample
+    nil
 
   # Pick one permitted value per independent variable before exploring
   # combinations of gaps. Other constraints can make these incompatible,
@@ -251,16 +306,9 @@
         return @prover.classical_by_contra(c, bot)
     nil
 
-  # Round the two incompatible comparisons at an endpoint or gap
-  # to primitive integer rows and add them. The kernel checks all three
-  # steps, including cancellation even for scaled or shifted expressions.
-  -> conflict(a, b)
-    steps = [[:div, 0], [:div, 1], [:comb, [[2, Q_ONE], [3, Q_ONE]]]]
-    @k.int_farkas([a, b], steps)
-
   -> gap(goal, extra, lower, upper, adjacent)
     if adjacent
-      bot = conflict(@k.assume(lower), @k.assume(upper))
+      bot = integer_path_conflict(@k, [@k.assume(lower), @k.assume(upper)])
       return @k.false_elim(bot, goal.concl)
     if lower != nil
       goal = goal.add_hyp("_gt", lower)

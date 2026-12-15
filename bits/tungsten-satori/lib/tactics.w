@@ -5797,7 +5797,7 @@ SATORI_GOAL_ELAB = {}
   -> comparison?(p)
     cmp_rel?(p) && numeric_type?(type_of(p.a.b))
 
-  -> arith_prove(goal, extra)
+  -> arith_prove(goal, extra, exclusions = nil)
     c = goal.concl
     # ¬P: assume P and refute
     np = dest_unop(c, "¬")
@@ -5811,47 +5811,53 @@ SATORI_GOAL_ELAB = {}
     rescue failure
       if @split_ne.size >= 4 || extra.size >= 100
         raise failure
-      facts = []
-      goal.hyps.each -> (h)
-        if numeric_disequality?(h[1]) || dest_binop(h[1], "∧") != nil
-          collect_disequalities(@k.assume(h[1]), facts)
-      extra.each -> (th) collect_disequalities(th, facts)
-      goal_vars = {}
-      tm_frees(goal.concl).each -> (v)
-        goal_vars[var_key(v)] = true
-      rel_facts = []
-      other_facts = []
-      facts.each -> (th)
-        if tm_frees(th.concl).any?(-> (v) goal_vars.has_key?(var_key(v)))
-          rel_facts.push(th)
-        else
-          other_facts.push(th)
-      (rel_facts + other_facts).each -> (th)
-        key = tm_key(th.concl)
-        if !@split_ne.include?(key)
-          sides = @k.dest_eq(th.concl.b)
-          lem = @session.lemma_at("lt_or_gt_of_ne", type_of(sides[0]))
-          if lem != nil
-            disj = @k.mp(@k.spec(sides[1], @k.spec(sides[0], lem)), th)
-            pq = dest_binop(disj.concl, "∨")
-            @split_ne.push(key)
-            ok_ne = false
-            left = nil
-            right = nil
+      # A numeric split adds only strict bounds. All its children can
+      # share the same grouping of the original disequality proofs.
+      if exclusions == nil
+        facts = []
+        goal.hyps.each -> (h)
+          if numeric_disequality?(h[1]) || dest_binop(h[1], "∧") != nil
+            collect_disequalities(@k.assume(h[1]), facts)
+        extra.each -> (th) collect_disequalities(th, facts)
+        goal_vars = {}
+        tm_frees(goal.concl).each -> (v)
+          goal_vars[var_key(v)] = true
+        rel_facts = []
+        other_facts = []
+        facts.each -> (th)
+          if tm_frees(th.concl).any?(-> (v) goal_vars.has_key?(var_key(v)))
+            rel_facts.push(th)
+          else
+            other_facts.push(th)
+        if !facts.empty?()
+          exclusions = ArithmeticExclusions.new(self, rel_facts + other_facts)
+          exclusions.collect_bounds(goal, extra)
+          if exclusions.counterexample?(goal, extra)
+            raise failure
+          stronger = exclusions.strengthen
+          if !stronger.empty?()
+            extra = extra + stronger
             begin
-              left = arith_prove(goal.add_hyp("_lt", pq[0]), extra)
-              right = arith_prove(goal.add_hyp("_gt", pq[1]), extra)
-              ok_ne = true
+              return arith_prove_order(goal, extra)
+            rescue _miss
+              0
+      if exclusions != nil
+        exclusions.groups.each -> (family)
+          points = family.points
+          if points.empty?()
+            next
+          key = tm_key(points[0].fact.concl)
+          if !@split_ne.include?(key)
+            @split_ne.push(key)
+            proof = nil
+            begin
+              proof = exclusions.prove(points, goal, extra)
             rescue _ne_err
-              ok_ne = false
+              0
             ensure
               @split_ne.pop
-            if ok_ne
-              if !hyps_has?(left.hyps, pq[0])
-                return left
-              if !hyps_has?(right.hyps, pq[1])
-                return right
-              return @k.disj_cases(disj, left, right)
+            if proof != nil
+              return proof
       if @omega_mode
         or_facts = []
         goal.hyps.each -> (h)
@@ -7869,7 +7875,7 @@ SATORI_GOAL_ELAB = {}
   # Only a verified counterexample can rule out a proof.
   -> omega_counterexample?(goal, extra, choices = nil)
     # Allow a guard and two endpoints per group, plus shared parameters.
-    if !comparison?(goal.concl) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 128
+    if (goal.concl.op != OP_FALSE && !comparison?(goal.concl)) || goal.hyps.size + extra.size > 32 || goal.fixes.size > 128
       return false
     assignment = {}
     guards = []
@@ -7906,7 +7912,7 @@ SATORI_GOAL_ELAB = {}
     # two conditional arguments. Share one budget across the sequent.
     budget = [1536, 1, false]
     evaluator = KEval.new(@k)
-    if !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
+    if goal.concl.op != OP_FALSE && !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
       return false
     goal.hyps.each -> (h)
       if !omega_value?(h[1], OP_TRUE, assignment, budget, evaluator)

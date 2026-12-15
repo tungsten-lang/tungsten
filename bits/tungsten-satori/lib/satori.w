@@ -21,6 +21,7 @@ use finite_choices
 use omega_guards
 use omega_partitions
 use omega_sums
+use integer_exclusions
 use congruence
 use satbridge
 use transfer

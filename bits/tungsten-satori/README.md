@@ -609,6 +609,15 @@ and `calc` retain their existing proof blocks.
   has at most eight possible values, the solver checks the other coordinate
   at the lower endpoint. Conflicting bounds there yield a rounding cut
   that removes at least that endpoint.
+* For [integer disequalities](spec/integer_exclusions.sat), `linarith`
+  and `omega` group exclusions of the same expression. For example, over
+  ℤ, `x ≠ y`, `y + 1 ≠ x` and `2*x ≠ 2*y + 4` exclude the values 0, 1 and 2
+  of `x - y`. Given `y ≤ x`, the solver can conclude `y + 3 ≤ x`.
+  It first tightens known lower and upper bounds, then checks the gaps
+  between remaining excluded values in order. A group of `n` distinct
+  values has at most `n + 1` gaps. Each step across consecutive integers
+  uses a checked rounding certificate. Rational and real comparisons
+  keep their ordinary strict order splits.
 * For bounded ℕ and ℤ problems, `omega` can also split an interval and
   prove both cases. For example, if `x`, `y` and `z` are naturals at most
   one, `10 ≤ 6*x+9*y+13*z` implies `13 ≤ 6*x+9*y+13*z`. The search tightens

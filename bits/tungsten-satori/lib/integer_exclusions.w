@@ -28,7 +28,7 @@
       @bounds[side] = [value, th]
 
 + ArithmeticExclusions
-  ro :groups
+  ro :groups, :prover
 
   -> new(@prover, facts)
     @k = @prover.k
@@ -221,7 +221,10 @@
       bot = graph.solve(self, choices)
       if bot != nil
         return c.op == OP_FALSE ? bot : @prover.classical_by_contra(c, bot)
-    if !choices.empty?() && @prover.omega_counterexample?(goal, extra, choices, 256)
+    # Dense intervals can contribute a comparison for every pair.
+    # Give the full-sequent evaluator room for these checks only.
+    capacity = @families.size > 256 ? 1024 : 256
+    if !choices.empty?() && @prover.omega_counterexample?(goal, extra, choices, capacity)
       return :counterexample
     nil
 

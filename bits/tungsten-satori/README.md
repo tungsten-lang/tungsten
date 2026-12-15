@@ -634,6 +634,16 @@ and `calc` retain their existing proof blocks.
   `a ≤ b + 1` suffices to conclude `a + 2 ≤ b`. The kernel checks the
   path and the exclusions. When neither direction follows, the solver
   can try separating the two values to find a counterexample.
+* For [unresolved integer differences](spec/difference_cases.sat), the
+  solver can try both orders of a pair. It updates only the bounds
+  affected by each choice, restores them before trying the other order,
+  and combines the two proofs by cases. For example, adjacent values
+  chosen from `0` and `1` cannot all differ around an odd cycle.
+  A separate counting proof handles groups of pairwise distinct values
+  with direct interval bounds. If four distinct naturals are at most
+  three and the first three are below three, the fourth must be three.
+  Both searches have work limits. A candidate assignment must still
+  satisfy every hypothesis and hint and falsify the original goal.
 * For bounded ℕ and ℤ problems, `omega` can also split an interval and
   prove both cases. For example, if `x`, `y` and `z` are naturals at most
   one, `10 ≤ 6*x+9*y+13*z` implies `13 ≤ 6*x+9*y+13*z`. The search tightens

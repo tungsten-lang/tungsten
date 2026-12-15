@@ -41,6 +41,19 @@
     return a
   if nb == 1 && hyps_has?(a, b[0])
     return a
+  # Large case proofs can share hundreds of hypotheses. Use the hash
+  # only to skip impossible matches. On a collision, the original
+  # structural search still decides membership in the entire union.
+  if nb >= 16 && na + nb >= 64
+    seen = {}
+    out = a.dup
+    a.each -> (t) seen[t.h] = t
+    b.each -> (t)
+      old = seen[t.h]
+      if old == nil || (!tm_eq(old, t) && !hyps_has?(out, t))
+        out.push(t)
+        seen[t.h] = t
+    return out
   out = []
   i = 0
   while i < na

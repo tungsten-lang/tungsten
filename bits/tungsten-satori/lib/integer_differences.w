@@ -187,7 +187,7 @@
   # a counterexample only. Raise the destination and its tight successors
   # together. Every outgoing edge to the rest has at least one unit of
   # slack. No proof or new constraint is constructed from this choice.
-  -> propose(choices)
+  -> propose
     @excluded.each -> (run)
       if @fuel < 0
         return
@@ -199,6 +199,8 @@
         reached = []
         if path(dst, src, 0, reached) == nil && @fuel >= 0
           reached.each -> (v) @values[v] = zadd(@values[v], 1)
+
+  -> assignment(choices)
     terms = {}
     @values.each -> (v, _) terms[v] = nil
     @rows.fill_atoms(terms)
@@ -207,6 +209,125 @@
         value = zsub(@values[v], @values[0])
         if @ty != TY_NAT_SINGLETON || value >= 0
           choices[x.vkey] = mk_lit(value, @ty)
+
+  # Keep the decisions in a connected component together. Starting
+  # with a violated exclusion, visit adjacent pairs before unrelated
+  # ones even if the input conjunction was in a different order.
+  -> decision_order(first)
+    incident = {}
+    seen = Array.new(@excluded.size)
+    @excluded.each_with_index -> (run, index)
+      if run == first
+        seen[index] = true
+      [run.src, run.dst].each -> (v)
+        if incident[v] == nil
+          incident[v] = []
+        incident[v].push(index)
+    order = [first]
+    ([first] + @excluded).each -> (start)
+      if incident[start.src] == nil
+        next
+      queue = [start.src, start.dst]
+      i = 0
+      while i < queue.size
+        v = queue[i]
+        i += 1
+        adjacent = incident[v]
+        if adjacent == nil
+          next
+        incident.delete(v)
+        adjacent.each -> (index)
+          if !seen[index]
+            seen[index] = true
+            run = @excluded[index]
+            order.push(run)
+            queue.push(v == run.src ? run.dst : run.src)
+    order
+
+  # The old graph was feasible. A positive cycle must use the new
+  # edge, so start there and stop as soon as we return to its source.
+  # Save only the values changed along this branch.
+  -> extend(edge, trail)
+    value = zadd(@values[edge.src], edge.weight)
+    if value <= @values[edge.dst]
+      return nil
+    parent = {}
+    parent[edge.dst] = edge
+    trail.push([edge.dst, @values[edge.dst]])
+    @values[edge.dst] = value
+    queue = [edge.dst]
+    i = 0
+    while i < queue.size
+      v = queue[i]
+      i += 1
+      edges = @out[v]
+      if edges == nil
+        next
+      @fuel -= edges.size
+      if @fuel <= 0
+        return nil
+      edges.each -> (step)
+        w = step.dst
+        proposed = zadd(@values[v], step.weight)
+        if proposed > @values[w]
+          parent[w] = step
+          if w == edge.src
+            return cycle(w, parent)
+          trail.push([w, @values[w]])
+          @values[w] = proposed
+          queue.push(w)
+    nil
+
+  # Split on the first excluded offset. In the upper case the remaining
+  # consecutive offsets can be crossed without any further decisions.
+  -> branch(search, order, i, choices, trail, above, assumption)
+    run = order[i]
+    proof = @k.assume(assumption)
+    if above
+      j = 1
+      while j < run.points.size
+        proof = search.exclude_endpoint(run.points[j], true, [proof])
+        if proof == nil
+          return nil
+        j += 1
+      edge = IntegerDifference.new(run.src, run.dst, zadd(run.points.last.value, 1), proof)
+    else
+      edge = IntegerDifference.new(run.dst, run.src, zsub(1, run.points[0].value), proof)
+    mark = trail.size
+    insert(edge)
+    bot = extend(edge, trail)
+    if bot == nil && @fuel > 0
+      bot = decide(search, order, i + 1, choices, trail)
+    @out[edge.src].pop
+    while trail.size > mark
+      old = trail.pop
+      @values[old[0]] = old[1]
+    bot
+
+  -> decide(search, order, i, choices, trail)
+    if i == order.size
+      assignment(choices)
+      return nil
+    run = order[i]
+    @fuel -= run.points.size
+    if @fuel <= 0
+      return nil
+    point = run.points[0]
+    disj = search.split(point)
+    if disj == nil
+      return nil
+    # Try the side that already contains the trial assignment first.
+    above = zsub(@values[run.dst], @values[run.src]) >= point.value
+    left = above == point.reverse
+    a = left ? disj.concl.a.b : disj.concl.b
+    b = left ? disj.concl.b : disj.concl.a.b
+    first = branch(search, order, i, choices, trail, above, a)
+    if first == nil || !hyps_has?(first.hyps, a)
+      return first
+    second = branch(search, order, i, choices, trail, !above, b)
+    if second == nil || !hyps_has?(second.hyps, b)
+      return second
+    left ? @k.disj_cases(disj, first, second) : @k.disj_cases(disj, second, first)
 
   -> solve(search, choices)
     while @fuel > 0
@@ -225,7 +346,16 @@
           if edge != nil
             pending.push(edge)
       if pending.empty?()
-        propose(choices)
+        if @excluded.size >= 6 && @excluded.size >= @values.size
+          bot = DistinctInterval.new(search, @ty, @rows).solve(@out, @excluded, @values)
+          if bot != nil
+            return bot
+        propose
+        if @fuel > 0 && @excluded.size <= 128
+          @excluded.each -> (run)
+            if run.contains?(zsub(@values[run.dst], @values[run.src]))
+              return decide(search, decision_order(run), 0, choices, [])
+        assignment(choices)
         return nil
       pending.each -> (edge) insert(edge)
     nil

@@ -1,0 +1,37 @@
+-- Adjacent values must alternate. The inequalities are shuffled.
++ odd_cycle (a b c d e f g h i : ℕ)
+    (cap : a ≤ 1 ∧ b ≤ 1 ∧ c ≤ 1 ∧ d ≤ 1 ∧ e ≤ 1 ∧ f ≤ 1 ∧ g ≤ 1 ∧ h ≤ 1 ∧ i ≤ 1)
+    (edges : f ≠ g ∧ a ≠ b ∧ c ≠ d ∧ h ≠ i ∧ e ≠ f ∧ d ≠ e ∧ i ≠ a ∧ b ≠ c ∧ g ≠ h) :
+    False := by omega
+
++ equal_ends (a b c d e f g h i : ℕ)
+    (cap : a ≤ 1 ∧ b ≤ 1 ∧ c ≤ 1 ∧ d ≤ 1 ∧ e ≤ 1 ∧ f ≤ 1 ∧ g ≤ 1 ∧ h ≤ 1 ∧ i ≤ 1)
+    (edges : a ≠ b ∧ b ≠ c ∧ c ≠ d ∧ d ≠ e ∧ e ≠ f ∧ f ≠ g ∧ g ≠ h ∧ h ≠ i) :
+    a = i := by omega
+
+-- Different origins for the two available values at each vertex.
++ shifted_cycle (a b c d e : ℤ)
+    (cap : -3 ≤ a ∧ a ≤ -2 ∧ 0 ≤ b ∧ b ≤ 1 ∧ 2 ≤ c ∧ c ≤ 3 ∧
+           -1 ≤ d ∧ d ≤ 0 ∧ 4 ≤ e ∧ e ≤ 5)
+    (edges : a + 3 ≠ b ∧ b + 2 ≠ c ∧ c ≠ d + 3 ∧ d + 5 ≠ e ∧ e ≠ a + 7) :
+    False := by linarith
+
+-- Each pair differs by at least two. A branch must cross all three
+-- excluded offsets, with both orientations of the input comparisons.
++ separated (a b c : ℕ) (cap : a ≤ 2 ∧ b ≤ 2 ∧ c ≤ 2)
+    (ab : a ≠ b ∧ a + 1 ≠ b ∧ a ≠ b + 1)
+    (bc : c ≠ b ∧ b + 1 ≠ c ∧ b ≠ c + 1)
+    (ac : a ≠ c ∧ a + 1 ≠ c ∧ c + 1 ≠ a) :
+    False := by omega
+
+-- The final upper bound comes from the negated goal.
++ remaining_slot (a b c d : ℕ) (cap : a < 3 ∧ b < 3 ∧ c < 3)
+    (pairs : a ≠ b ∧ c ≠ a ∧ b ≠ c ∧ a ≠ d ∧ d ≠ b ∧ c ≠ d) :
+    3 ≤ d := by omega
+
++ crowded (a b c d e : ℤ)
+    (cap : -1 ≤ a ∧ 2*a ≤ 5 ∧ -1 ≤ b ∧ b < 3 ∧ -1 ≤ c ∧ c ≤ 2 ∧
+           -1 ≤ d ∧ d ≤ 2 ∧ -1 ≤ e ∧ e ≤ 2)
+    (pairs : a ≠ b ∧ 2*c ≠ 2*a ∧ a ≠ d ∧ e ≠ a ∧ b ≠ c ∧ b ≠ d ∧ b ≠ e ∧
+             d ≠ c ∧ c + 3 ≠ e + 3 ∧ d ≠ e) :
+    False := by omega

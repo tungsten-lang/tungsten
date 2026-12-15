@@ -1,0 +1,61 @@
+-- Fresh session. Later blocks can reuse the first bound after renaming.
++ nested (p q r s t u : Prop) :
+    (if p then (if q then 2 else 1) else 0) +
+    (if r then (if s then 2 else 1) else 0) +
+    (if t then (if u then 2 else 1) else 0) ≤ (6 : ℕ)
+  omega
+
+-- Two outer conditions share an inner one with opposite polarity.
++ exclusive (p q r s t u v w x : Prop) :
+    (if p then (if q then 1 else 0) else 0) +
+    (if s then (if t then 1 else 0) else 0) +
+    (if v then (if w then 1 else 0) else 0) +
+    (if r then (if ¬ q then 1 else 0) else 0) +
+    (if u then (if ¬ t then 1 else 0) else 0) +
+    (if x then (if ¬ w then 1 else 0) else 0) ≤ (3 : ℕ)
+  omega
+
+-- Both groups already exist before the last three terms link them.
++ reconnect (p q r s t u : Prop) :
+    (if p then 1 else 0) + (if q then 1 else 0) +
+    (if r then 1 else 0) + (if s then 1 else 0) +
+    (if t then 1 else 0) + (if u then 1 else 0) +
+    (if p then (if q then 0 else 1) else (if q then 1 else 2)) +
+    (if r then (if s then 0 else 1) else (if s then 1 else 2)) +
+    (if t then (if u then 0 else 1) else (if u then 1 else 2)) = (6 : ℕ)
+  omega
+
++ products (p q r s t u : Prop) :
+    (if p then 2 else 1)*(if q then 1 else 3) +
+    (if r then 2 else 1)*(if s then 1 else 3) +
+    (if t then 2 else 1)*(if u then 1 else 3) ≤ (18 : ℕ)
+  omega
+
++ both_sides (p q r s t u : Prop) (a b c : ℤ) :
+    (if p then (if q then a else b) else c) +
+    (if r then (if s then a else b) else c) +
+    (if t then (if u then a else b) else c) +
+    (if p then (if ¬ q then a else b) else c) +
+    (if r then (if ¬ s then a else b) else c) +
+    (if t then (if ¬ u then a else b) else c) =
+    (if p then a+b else c+c) + (if r then a+b else c+c) + (if t then a+b else c+c)
+  omega
+
++ minimum (x a b c d e f : ℕ) :
+    (if x ≤ a then (if x ≤ b then x else b) else a) +
+    (if x ≤ c then (if x ≤ d then x else d) else c) +
+    (if x ≤ e then (if x ≤ f then x else f) else e) ≤ 3*x
+  omega
+
+-- Replaying the unconstrained bound for the last block would lose two.
++ partially_known (p q r s t u v w : Prop) (h : ¬ v) :
+    (if p then (if q then 2 else 1) else 0) +
+    (if r then (if s then 2 else 1) else 0) +
+    (if t then (if u then 2 else 1) else 0) +
+    (if v then (if w then 2 else 1) else 0) ≤ (6 : ℕ)
+  omega
+
+-- Four connected choices use the ordinary case search.
++ fallback (p q r s : Prop) :
+    (if p then (if q then (if r then (if s then 4 else 3) else 2) else 1) else 0) ≤ (4 : ℕ)
+  omega

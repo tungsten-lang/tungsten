@@ -7879,8 +7879,15 @@ SATORI_GOAL_ELAB = {}
         assignment[v.vkey] = choices != nil && choices.has_key?(v.vkey) ? choices[v.vkey] : @k.truth_tm
       elsif numeric_type?(ty)
         assignment[v.vkey] = model_integer(ty, 0)
-      elsif ty.fun? && numeric_type?(ty.dom) && numeric_type?(ty.cod)
-        assignment[v.vkey] = mk_lam_raw("x", ty.dom, model_integer(ty.cod, 0))
+      elsif ty.fun? && numeric_type?(ty.dom)
+        # Match both arities accepted by small_model_term?. The nested
+        # lambdas denote the same zero function at every pair of inputs.
+        result = ty.cod
+        if numeric_type?(result)
+          assignment[v.vkey] = mk_lam_raw("x", ty.dom, model_integer(result, 0))
+        elsif result.fun? && numeric_type?(result.dom) && numeric_type?(result.cod)
+          row = mk_lam_raw("y", result.dom, model_integer(result.cod, 0))
+          assignment[v.vkey] = mk_lam_raw("x", ty.dom, row)
     begin
       if omega_witness?(goal, extra, assignment)
         return true
@@ -7892,7 +7899,9 @@ SATORI_GOAL_ELAB = {}
       false
 
   -> omega_witness?(goal, extra, assignment)
-    budget = [768, 1, false]
+    # A 32-group sum can contain four binary calls per group, each with
+    # two conditional arguments. Share one budget across the sequent.
+    budget = [1536, 1, false]
     evaluator = KEval.new(@k)
     if !omega_value?(goal.concl, OP_FALSE, assignment, budget, evaluator)
       return false

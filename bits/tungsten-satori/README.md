@@ -738,12 +738,21 @@ and `calc` retain their existing proof blocks.
   `if p then 1 else 0` is at most 32. Each condition needs its own
   two-case proof, and linear arithmetic combines the bounds. A known
   condition supplies an equality directly. The same reasoning applies to
-  sums in hypotheses and hints. This step considers up to 32 groups within
-  a 512-node budget before falling back to the ordinary case search.
+  sums in hypotheses and hints.
+
+  When [conditions interact](spec/omega_linked.sat) in a nested choice,
+  product or function call, `omega` considers their combinations together.
+  For example, `(if p then (if q then 1 else 0) else 0) + (if q then 0 else 1)`
+  is at most one because the two terms cannot both contribute one.
+  A repeated group can reuse a closed proof after the kernel renames its
+  conditions. The solver inspects up to 512 nodes and 32 groups per
+  comparison pass. It links up to three conditions per group and examines
+  up to 128 combinations across linked groups before falling back to the
+  ordinary case search.
 
   Before splitting, a bounded counterexample check tries zero for numeric
-  variables, constant zero for unary numeric functions and two assignments
-  for propositions (all true and all false). For a conditional sum,
+  variables, constant zero for unary and binary numeric functions and two
+  assignments for propositions (all true and all false). For a conditional sum,
   the solver also tries a mixed assignment suggested by the worst branch
   of each subtotal. It rejects a goal only if the evaluator verifies every
   hypothesis and hint and refutes the conclusion under the same assignment.

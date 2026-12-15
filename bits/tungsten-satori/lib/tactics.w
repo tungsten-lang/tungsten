@@ -5557,6 +5557,8 @@ SATORI_GOAL_ELAB = {}
       direct = square_certificate(goal, extra)
       if direct != nil
         return direct
+      if power_counterexample?(goal, extra)
+        fail("linarith failed")
     # If a cast law alone transports a known fact, keep that proof instead
     # of asking the arithmetic checker to rediscover it by normalization.
     if goal.concl.has_widening_cast? && !@nl_mode && !@omega_mode
@@ -7747,7 +7749,8 @@ SATORI_GOAL_ELAB = {}
       return false
     case t.a.a.op
     when OP_POW
-      t.b.tag == :lit && t.b.val == 2 && (t.a.b.search_ops & TERM_POWER) == 0 && small_model_term?(t.a.b, fuel)
+      limit = fuel.size > 3 ? fuel[3] : 2
+      t.b.tag == :lit && t.b.val >= 2 && t.b.val <= limit && (t.a.b.search_ops & TERM_POWER) == 0 && small_model_term?(t.a.b, fuel)
     when OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_LT, OP_LE, OP_EQ, OP_AND, OP_OR, OP_IMP
       small_model_term?(t.a.b, fuel) && small_model_term?(t.b, fuel)
     else
@@ -7810,6 +7813,47 @@ SATORI_GOAL_ELAB = {}
     if shift != nil
       rhs = mk_apps(@k.mk_const("-", ops), [rhs, shift])
     [cmp[0] == "=" ? :fixed : (lower ? :lower : :upper), rhs]
+
+  # Sparse higher powers can make both product saturation and a full
+  # sampling grid expensive. Try the all-ones point, the origin and unit
+  # vectors. A hit must evaluate every premise and hint to true at the
+  # very same assignment that makes the original conclusion false.
+  -> power_counterexample?(goal, hints)
+    c = goal.concl
+    if (c.search_ops & TERM_POWER) == 0 || goal.hyps.size + hints.size > 8
+      return false
+    op = binop_opcode(c)
+    if op != OP_LT && op != OP_LE
+      return false
+    fuel = [96, 1, false, 8]
+    tests = [c] + (goal.hyps.map -> (h) h[1]) + (hints.map -> (th) th.concl)
+    vars = []
+    seen = {}
+    tests.each -> (t)
+      if !small_model_term?(t, fuel) || fuel[2]
+        return false
+      tm_frees_into(t, vars, seen)
+    if vars.size < 2 || vars.size > 5
+      return false
+    begin
+      terms = tests.map -> (t) bind_model_term(t, vars, vars.size)
+      zeros = vars.map -> (v) model_integer(v.ty, 0)
+      ones = vars.map -> (v) model_integer(v.ty, 1)
+      evaluator = KEval.new(@k)
+      point = -2
+      while point < vars.size
+        env = nil
+        vars.each_with_index -> (_v, i)
+          env = KEnv.new(point == -2 || point == i ? ones[i] : zeros[i], env)
+        i = 0
+        while i < terms.size && evaluator.ev(terms[i], env).op == (i == 0 ? OP_FALSE : OP_TRUE)
+          i += 1
+        if i == terms.size
+          return true
+        point += 1
+    rescue unsupported
+      return false
+    false
 
   # Limit the grid to 216 assignments. A miss leaves the search budget intact.
   # A hit requires every hypothesis and hint to hold at the same point
@@ -12532,6 +12576,8 @@ SATORI_GOAL_ELAB = {}
           # Ordinary equalities keep the cheaper proof-first order.
           if diagnostic && sides != nil
             refuted = auto_numeric_counterexample(g.goal, hints)
+          elsif seen.empty?() && power_counterexample?(g.goal, hints)
+            refuted = true
           if !refuted
             return tac_linarith(g, [], false)
         when :contradiction

@@ -1,0 +1,12 @@
+-- At (1,2,0) this would say 4 ≤ 2. The other cyclic orientation matters.
++ wrong_order (x y z : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) :
+    x^2*y^2 + y^2*z^2 + z^2*x^2 ≤ x^3*y + y^3*z + z^3*x := by auto
++ missing_sign (x y z : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 3*x*y*z ≤ x^3+y^3+z^3 := by nlinarith
++ equality (x y : ℤ) (hx : 0 ≤ x) (h : x ≤ y) : 7*x^3*y^4 < 3*x^7 + 4*y^7 := by auto
++ missing_signs (a b c d : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    256*a*b*c*d ≤ (a+b+c+d)^4 := by nlinarith
++ near (x y z : ℚ) : 3*x^2*y^2*z^2 + x^6/1000000000 ≤ x^4*y^2 + y^4*z^2 + z^4*x^2 := by auto
+
+-- One negative variable refutes the first, and all ones refute the second.
++ sign_flip (x y z t : ℤ) : 0 ≤ x^2*y^2 + y^2*z^2 + z^2*x^2 + t^4 + 5*x*y*z*t := by auto
++ zero_margin (x y z t : ℝ) : 4*x*y*z*t < x^2*y^2 + y^2*z^2 + z^2*x^2 + t^4 := by nlinarith

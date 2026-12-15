@@ -693,6 +693,31 @@ and `calc` retain their existing proof blocks.
   search limits above. Sign symmetry lets the solver set Gram entries
   between distinct exponent parities to zero. For both Motzkin forms
   this determines the remaining entries exactly by linear elimination.
+* For [Schur's inequality, Robinson's polynomial and cyclic AM–GM](examples/polynomial_inequalities.sat),
+  `auto` and `nlinarith` can order nonnegative quantities. In the case
+  `0 ≤ a ≤ b ≤ c`, they expand in `a`, `b-a` and `c-b` and prove each
+  product nonnegative. Variables occurring only to even powers can
+  enter the order as squares. Other signs come from hypotheses or hints.
+  The solver checks all required orders of two or three quantities.
+  For symmetric polynomials in up to five variables, it can reuse one
+  ordered proof by permuting the variables. The kernel checks each
+  permuted conclusion. The search accepts up to 36 input terms and
+  degree eight in the chosen quantities, with at most 128 terms after
+  each substitution. [Examples](spec/ordered_polynomial.sat) include
+  `256*a*b*c*d ≤ (a+b+c+d)^4` for nonnegative inputs.
+* For five to eight terms with just one monomial having an odd exponent,
+  the prover can split on the sign of a common factor. For example,
+  to prove `4*x*y*z*t ≤ x^2*y^2 + y^2*z^2 + z^2*x^2 + t^4` it can
+  separate out `2*x*z*(y-t)^2` when `x*z ≥ 0` and
+  `-2*x*z*(y+t)^2` when `x*z ≤ 0`. Both remainders must pass exact
+  square checks. The [Choi–Lam example](examples/polynomial_inequalities.sat)
+  gives the two identities.
+* Before further nonlinear search on a small power inequality, the
+  tactics can test the origin, the all-ones point and the unit vectors.
+  A point stops search only when the evaluator finds the goal false
+  and every hypothesis and hint true there. Passing the samples never
+  proves a goal. This check covers two to five scalar variables and
+  non-nested literal powers through eight.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
 * `omega` is `linarith` with case splits on truncated ℕ subtraction `a - b` (`b ≤ a` with `a - b + b = a`, or `a ≤ b`
   with `a - b = 0`), at most 3 deep.

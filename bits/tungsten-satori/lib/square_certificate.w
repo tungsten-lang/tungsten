@@ -1,5 +1,10 @@
 # Exact sums of squares for ordered rings. Search is untrusted. A successful
 # factorization supplies instances of sq_nonneg and multipliers to farkas.
++ SplitSquare
+  ro :positive_rows, :negative_rows, :factor, :p, :q, :add, :weight
+  -> new(@positive_rows, @negative_rows, @factor, @p, @q, @add, @weight)
+    nil
+
 + SquareCertificate
   -> new(@prover, @ty)
     @k = @prover.k
@@ -31,10 +36,15 @@
       if n > 8
         return 129
       a = cost(t.a.b, degree * n)
+      # Repeated factors commute. There are at most C(a+n-1,n)
+      # monomials in an n-th power of a sum of a terms.
+      if a > 128
+        return 129
       size = 1
-      while n > 0 && size <= 128
-        size *= a
-        n -= 1
+      i = 1
+      while i <= n && size <= 128
+        size = size * (a+i-1) / i
+        i += 1
       return size
     if op == OP_DIV
       return t.b.tag == :lit ? cost(t.a.b, degree) : 129
@@ -448,6 +458,95 @@
       bot = @k.farkas(facts, weights)
     signed_product(opposite, @prover.classical_by_contra(target, bot))
 
+  # A single mixed term c*m can sit outside a sum of squares. Look for
+  # two products u = s*p^2 and v = s*q^2 of the proposed Gram coordinates
+  # with u*v = m^2. For s >= 0 remove |c|/2 * s*(p +/- q)^2.
+  # For s <= 0 remove |c|/2 * (-s)*(p -/+ q)^2. Both remainders
+  # must factor exactly, and both branches share the elimination budget.
+  -> split_square(poly, strict)
+    if poly.size < 5 || poly.size > 8 || (strict && poly[0] == nil)
+      return nil
+    axes = u32[0]
+    mixed = nil
+    at_one = Q_ZERO
+    poly.each -> (id, coeff)
+      root = root_of(id)
+      if root == nil
+        if mixed != nil
+          return nil
+        mixed = id
+      elsif coeff[0] > 0
+        axes.push(root)
+      else
+        return nil
+      at_one = q_add(at_one, coeff)
+    if mixed == nil
+      return nil
+    # Flipping one odd variable can always make the mixed term negative.
+    c = poly[mixed]
+    if c[0] > 0
+      at_one = q_sub(at_one, q_add(c, c))
+    if at_one[0] < 0 || (strict && at_one[0] == 0)
+      return nil
+    weight = q_mul(c, [c[0] > 0 ? 1 : -1, 2])
+    products = {}
+    i = 1
+    while i < axes.size
+      j = 0
+      while j < i
+        products[@ctx.mono_mul(axes[i], axes[j])] = true
+        j += 1
+      i += 1
+    rest = {}
+    poly_add_scaled!(rest, poly, Q_ONE)
+    rest.delete(mixed)
+    square = @ctx.monos[@ctx.mono_mul(mixed, mixed)]
+    products.each -> (u, _)
+      other = @order.quotient(square, @ctx.monos[u])
+      if other == nil
+        next
+      v = @ctx.intern_mono(other)
+      if u >= v || !products[v]
+        next
+      # u and v have identical exponent parity. Pull out just the
+      # variables with odd exponents to obtain the sign test.
+      mono = @ctx.monos[u]
+      common = []
+      i = 0
+      while i < mono.size
+        if mono[i+1] % 2 != 0
+          common.push(mono[i])
+          common.push(1)
+        i += 2
+      if common.empty?()
+        next
+      cross = {}
+      cross[u] = weight
+      cross[v] = weight
+      left = gram_rows(poly_add(rest, poly_scale(cross, Q_NEG_ONE)), strict)
+      if left == nil
+        next
+      right = gram_rows(poly_add(rest, cross), strict)
+      if right != nil
+        p = root_of(@ctx.intern_mono(@order.quotient(mono, common)))
+        q = root_of(@ctx.intern_mono(@order.quotient(other, common)))
+        return SplitSquare.new(left, right, @ctx.intern_mono(common), p, q, c[0] > 0, weight)
+    nil
+
+  -> split_replay(split, opposite)
+    total = @prover.auto_loaded_rule("le_total." + @ty.name)
+    cases = @k.spec(monomial(split.factor), @k.spec(@zero, total))
+    p = split.p == 0 ? @prover.model_integer(@ty, 1) : monomial(split.p)
+    q = split.q == 0 ? @prover.model_integer(@ty, 1) : monomial(split.q)
+    minus = @k.mk_const("-", ty_funs([@ty, @ty], @ty))
+    sum = @k.spec(mk_apps(@plus, [p, q]), @rule)
+    diff = @k.spec(mk_apps(minus, [p, q]), @rule)
+    pos = signed_product(@k.assume(cases.concl.a.b), split.add ? sum : diff)
+    neg = signed_product(@k.assume(cases.concl.b), split.add ? diff : sum)
+    left = replay_rows(split.positive_rows, [opposite, pos], [Q_ONE, split.weight])
+    right = replay_rows(split.negative_rows, [opposite, neg], [Q_ONE, split.weight])
+    @k.disj_cases(cases, left, right)
+
   -> prove(goal, hints)
     c = goal.concl
     if cost(c.a.b, 1) + cost(c.b, 1) > 128 || !@nonlinear
@@ -461,21 +560,25 @@
     result = decompose(poly, strict)
     facts = []
     weights = []
+    premises = []
     count = goal.hyps.size + hints.size
     if result == nil && count > 0 && count <= 8 && poly.size >= 3
       premises = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
       result = reduce(poly, strict, premises, facts, weights)
     plan = nil
+    split = nil
     if result == nil
-      plan = lifted(poly, strict)
-      if plan == nil
-        return nil
-      # The lift is of the original polynomial. Discard any partial
-      # cancellation of hypotheses from the unsuccessful reduction.
-      result = plan[0]
+      # The remaining searches use the original polynomial. Discard
+      # partial cancellations from the unsuccessful reduction.
       facts.clear
       weights.clear
-    integer = @ty == TY_INT_SINGLETON
+      plan = lifted(poly, strict)
+      if plan != nil
+        result = plan[0]
+      else
+        split = split_square(poly, strict)
+        if split == nil
+          return PolynomialSign.new(@prover).prove_ordered(c, poly, @ctx, premises)
     @zero = @prover.model_integer(@ty, 0)
     @rule = @prover.nl_square_lemma(@ty, @zero)
     @prover.normalize_comparisons(@k.assume(@k.neg_tm(c)), facts)
@@ -491,6 +594,12 @@
     @terms = {}
     if plan != nil
       facts[0] = lifted_fact(poly, plan, facts[0])
+    if split != nil
+      return @prover.classical_by_contra(c, split_replay(split, facts[0]))
+    @prover.classical_by_contra(c, replay_rows(result, facts, weights))
+
+  -> replay_rows(result, facts, weights)
+    integer = @ty == TY_INT_SINGLETON
     result.each -> (entry)
       row = entry[1]
       # Integer square bases require integral coefficients. Account for
@@ -508,4 +617,4 @@
         base = base == nil ? term : mk_apps(@plus, [base, term])
       facts.push(@k.spec(base, @rule))
       weights.push(q_div(entry[0], [zmul(den, den), 1]))
-    @prover.classical_by_contra(c, @k.farkas(facts, weights))
+    @k.farkas(facts, weights)

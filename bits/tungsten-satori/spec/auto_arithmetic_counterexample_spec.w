@@ -21,6 +21,20 @@ if prover.auto_arithmetic_counterexample(goal, [fact.call("∀ x : ℤ, x * (x -
 # evaluator must use one assignment for the premises, hint and conclusion.
 ctx = goal.add_fix("k", mk_var("k", ty_int)).add_fix("q", mk_var("q", ty_int))
 term = -> (source) prover.elab_term(ctx, lex_source(source)[0].toks, ty_bool)
+power = ctx.with_concl(term.call("d^8 ≤ k^2"))
+if !prover.power_counterexample?(power, [])
+  raise "missed the unit vector d = 1, k = 0"
+if prover.power_counterexample?(power, [session.k.assume(term.call("d = k"))])
+  raise "evaluated a power hint and the goal at different points"
+if !prover.power_counterexample?(ctx.with_concl(term.call("4*d^2*k^2*q^2 ≤ d^6+k^6+q^6")), [])
+  raise "missed the all-ones assignment"
+if !prover.power_counterexample?(ctx.with_concl(term.call("0 < d^4+k^4")), [])
+  raise "missed equality at the origin"
+if prover.power_counterexample?(ctx.with_concl(term.call("d^9 ≤ k^2")), [])
+  raise "sampled beyond the exponent budget"
+if prover.power_counterexample?(ctx.with_concl(term.call("(d^3)^3 ≤ k^2")), [])
+  raise "sampled a nested power"
+
 quotient = ctx.add_hyp("den", term.call("k = 2")).add_hyp("num", term.call("d = -1"))
 quotient = quotient.with_concl(term.call("d/k = q"))
 if !prover.auto_numeric_counterexample(quotient, [session.k.assume(term.call("q = 0"))])

@@ -1,5 +1,6 @@
-# Univariate sign certificates. The power basis uses a displacement from
-# one endpoint. On a finite interval the Bernstein basis uses both. All
+# Polynomial sign certificates. Univariate search uses a displacement
+# from one endpoint or a Bernstein basis on a finite interval. Ordered
+# multivariate search uses differences of adjacent quantities. All
 # suggested weights and polynomial identities are checked by KKernel.farkas.
 + PolynomialViolation
   ro :conversion, :fact, :weight, :coefficients, :strict
@@ -640,3 +641,262 @@
     @mul_pos = @prover.auto_loaded_rule("mul_pos." + @ty.name)
     direct = prove_axis(c, axis, ends)
     direct == nil ? guarded(c, axis, facts) : direct
+
+  # On a <= b <= c use the nonnegative coordinates a, b-a and c-b.
+  # Substitute c = (c-b)+b first, then b = (b-a)+a, keeping the old
+  # slot for each new gap. A monomial uses four bits per exponent,
+  # sufficient because total degree is bounded by eight throughout.
+  -> gap_shift(poly, hi, lo)
+    out = {}
+    stride = (1 << (4*lo)) - (1 << (4*hi))
+    poly.each -> (key, q)
+      n = (key >> (4*hi)) & 15
+      i = 0
+      while i <= n
+        term = i == 0 || i == n ? q : q_mul(q, [choose(n, i), 1])
+        if out[key] != nil
+          term = q_add(out[key], term)
+        if term[0] == 0
+          out.delete(key)
+        else
+          out[key] = term
+        key += stride
+        i += 1
+    out
+
+  # Plan insertion sort on at most three axes. A supplied comparison
+  # selects one side. Otherwise both orders must admit certificates
+  # before we construct any product proofs.
+  -> gap_plan(order, sorted, pos)
+    if sorted == order.size
+      if @bounds[order[0]] == nil
+        return nil
+      poly = @gap_poly
+      i = order.size - 1
+      while i > 0
+        poly = gap_shift(poly, order[i], order[i-1])
+        if poly.size > 128
+          return nil
+        i -= 1
+      poly.each -> (_key, q)
+        if q[0] < 0
+          return nil
+      return [:leaf, order, poly]
+    if pos == 0
+      return gap_plan(order, sorted+1, sorted+1)
+    a = order[pos-1]
+    b = order[pos]
+    if @bounds[@width*a+b] != nil
+      return gap_plan(order, sorted+1, sorted+1)
+    swapped = order + []
+    swapped[pos-1] = b
+    swapped[pos] = a
+    if @bounds[@width*b+a] != nil
+      return gap_plan(swapped, sorted, pos-1)
+    left = gap_plan(order, sorted+1, sorted+1)
+    if left == nil
+      return nil
+    right = gap_plan(swapped, sorted, pos-1)
+    right == nil ? nil : [:split, a, b, left, right]
+
+  -> gap_product(key, terms)
+    if terms[key] != nil
+      return terms[key]
+    # Peel one factor from the first nonzero exponent. Memoize
+    # intermediate products shared by other terms of this ordering.
+    unit = 16
+    while unit < key && (key & (15*unit)) == 0
+      unit *= 16
+    result = product(terms[unit], gap_product(key-unit, terms))
+    terms[key] = result
+    result
+
+  -> gap_replay(plan, opposite)
+    if plan[0] == :split
+      a = plan[1]
+      b = plan[2]
+      total = @k.spec(@axes[b], @k.spec(@axes[a], @total))
+      @bounds[@width*a+b] = @k.assume(total.concl.a.b)
+      left = gap_replay(plan[3], opposite)
+      @bounds[@width*a+b] = nil
+      @bounds[@width*b+a] = @k.assume(total.concl.b)
+      right = gap_replay(plan[4], opposite)
+      @bounds[@width*b+a] = nil
+      return @k.disj_cases(total, left, right)
+    order = plan[1]
+    terms = {}
+    prev = 0
+    order.each -> (axis)
+      slot = @width*prev+axis
+      sign = @bounds[slot]
+      if prev != 0
+        if @gaps[slot] == nil
+          diff = mk_apps(@minus, [@axes[axis], @axes[prev]])
+          @gaps[slot] = @prover.prove_diff_sign(sign, diff, @zero, @le, @lt, @not_le, @not_lt, sign.concl.a.a.op == OP_LT)
+        sign = @gaps[slot]
+      terms[1 << (4*axis)] = sign
+      prev = axis
+    facts = [opposite]
+    weights = [Q_ONE]
+    plan[2].each -> (key, q)
+      if key != 0
+        facts.push(gap_product(key, terms))
+        weights.push(q)
+    @k.farkas(facts, weights)
+
+  # Adjacent transpositions generate every permutation. Only use this
+  # shortcut for distinct plain variables with interchangeable signs.
+  # Each permutation will also be checked against the original goal.
+  -> symmetric_gaps?(order)
+    i = 1
+    while i <= order.size
+      if @variables[i].tag != :var || @bounds[i] == nil
+        return false
+      if i > 1
+        a = 4*(i-1)
+        b = 4*i
+        @gap_poly.each -> (key, q)
+          delta = ((key >> a) & 15) - ((key >> b) & 15)
+          other = key + delta*((1 << b) - (1 << a))
+          if @gap_poly[other] != q
+            return false
+      i += 1
+    true
+
+  # Start with one proof under x1 <= ... <= xn. Remove the order
+  # requirement on xk by trying each insertion point in the sorted
+  # prefix. Instantiation reuses all product proofs. Farkas checks that
+  # the permuted conclusion really implies the goal. This needs just
+  # n*(n-1)/2 comparisons, with no enumeration of n! orders.
+  -> symmetric_replay(plan, opposite, c)
+    order = plan[1]
+    signs = []
+    strict = c.a.a.op == OP_LT && order.all?(-> (i) @bounds[i].concl.a.a.op == OP_LT)
+    order.each -> (i)
+      sign = strict ? @bounds[i] : weaken(@bounds[i])
+      signs.push(sign)
+      # Keep actual hypotheses and their dependencies out of inst.
+      @bounds[i] = @k.assume(sign.concl)
+      if i > 1
+        @bounds[@width*(i-1)+i] = @k.assume(mk_apps(@le, [@axes[i-1], @axes[i]]))
+    th = @prover.classical_by_contra(c, gap_replay(plan, opposite))
+    k = order.size
+    while k > 1
+      combined = nil
+      pos = 1
+      while pos <= k
+        branch = th
+        if pos < k
+          pairs = [[@variables[pos], @variables[k]]]
+          j = pos+1
+          while j <= k
+            pairs.push([@variables[j], @variables[j-1]])
+            j += 1
+          rotated = @k.inst(th, pairs)
+          branch = @prover.classical_by_contra(c, @k.farkas([opposite, rotated], [Q_ONE, Q_ONE]))
+        if combined == nil
+          combined = branch
+        else
+          total = @k.spec(@axes[pos-1], @k.spec(@axes[k], @total))
+          combined = @k.disj_cases(total, combined, branch)
+        pos += 1
+      th = combined
+      k -= 1
+    signs.each -> (sign) th = @d.prove_hyp(sign, th)
+    th
+
+  # A variable that occurs only to even powers can be ordered by its
+  # square. Other variables need signs from the actual context.
+  -> prove_ordered(c, poly, ctx, premises)
+    if poly.size < 3 || poly.size > 36
+      return nil
+    ids = {}
+    odd = {}
+    at_one = Q_ZERO
+    poly.each -> (id, q)
+      at_one = q_add(at_one, q)
+      mono = ctx.monos[id]
+      i = 0
+      while i < mono.size
+        atom = mono[i]
+        if ids[atom] == nil
+          if ids.size == 5
+            return nil
+          ids[atom] = ids.size + 1
+        if mono[i+1] % 2 != 0
+          if premises.empty?()
+            return nil
+          odd[atom] = true
+        i += 2
+    strict = c.a.a.op == OP_LT
+    if ids.size < 2 || (premises.empty?() && (at_one[0] < 0 || (strict && at_one[0] == 0)))
+      return nil
+    @gap_poly = {}
+    poly.each -> (id, q)
+      mono = ctx.monos[id]
+      key = 0
+      degree = 0
+      i = 0
+      while i < mono.size
+        atom = mono[i]
+        n = odd[atom] ? mono[i+1] : mono[i+1] / 2
+        degree += n
+        if degree > 8
+          return nil
+        key += n << (4*ids[atom])
+        i += 2
+      @gap_poly[key] = q
+
+    @ty = type_of(c.b)
+    @zero = @prover.model_integer(@ty, 0)
+    # Slot (i,j) holds the proof that axis i is below axis j.
+    # Row zero holds the individual signs.
+    @width = ids.size + 1
+    @axes = Array.new(@width, nil)
+    @axes[0] = @zero
+    @variables = Array.new(@width, nil)
+    @bounds = Array.new(@width*@width, nil)
+    rule = nil
+    ctx.atoms.each -> (_hash, bucket)
+      bucket.each -> (pair)
+        axis = ids[pair[1]]
+        if axis != nil
+          @variables[axis] = pair[0]
+          if odd[pair[1]]
+            @axes[axis] = pair[0]
+          else
+            if rule == nil
+              rule = @prover.nl_square_lemma(@ty, @zero)
+            sign = @k.spec(pair[0], rule)
+            @axes[axis] = sign.concl.b
+            @bounds[axis] = sign
+    premises.each -> (th)
+      cmp = th.concl
+      op = binop_opcode(cmp)
+      if op != OP_LE && op != OP_LT
+        next
+      @axes.each_with_index -> (a, i)
+        if tm_eq(a, cmp.a.b)
+          @axes.each_with_index -> (b, j)
+            if j != 0 && tm_eq(b, cmp.b) && (op == OP_LT || @bounds[@width*i+j] == nil)
+              @bounds[@width*i+j] = th
+    order = ids.values.sort
+    symmetric = (odd.empty?() || odd.size == ids.size) && symmetric_gaps?(order)
+    if !symmetric && ids.size > 3
+      return nil
+    plan = gap_plan(order, symmetric ? order.size : 1, 1)
+    if plan == nil
+      return nil
+    @gaps = Array.new(@width*@width, nil)
+    @total = @prover.auto_loaded_rule("le_total." + @ty.name)
+    @minus = @k.mk_const("-", ty_funs([@ty, @ty], @ty))
+    @le = @k.mk_const("≤", ty_funs([@ty, @ty], ty_bool))
+    @lt = @k.mk_const("<", ty_funs([@ty, @ty], ty_bool))
+    @not_le = @prover.auto_loaded_rule("not_le." + @ty.name)
+    @not_lt = @prover.auto_loaded_rule("not_lt." + @ty.name)
+    @mul_nonneg = @prover.auto_loaded_rule("mul_nonneg." + @ty.name)
+    @mul_pos = @prover.auto_loaded_rule("mul_pos." + @ty.name)
+    opposite = @k.mp(@k.spec(c.b, @k.spec(c.a.b, strict ? @not_lt : @not_le)), @k.assume(@k.neg_tm(c)))
+    if symmetric
+      return symmetric_replay(plan, opposite, c)
+    @prover.classical_by_contra(c, gap_replay(plan, opposite))

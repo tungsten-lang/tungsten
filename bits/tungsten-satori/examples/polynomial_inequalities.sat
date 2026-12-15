@@ -1,0 +1,16 @@
+-- Schur's inequality. Replacing x, y, z by their squares gives Robinson's polynomial.
++ schur (x y z : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) :
+    x^2*(y+z) + y^2*(z+x) + z^2*(x+y) ≤ x^3 + y^3 + z^3 + 3*x*y*z := by auto
+
++ robinson (x y z : ℝ) :
+    x^4*(y^2+z^2) + y^4*(z^2+x^2) + z^4*(x^2+y^2) ≤
+    x^6 + y^6 + z^6 + 3*x^2*y^2*z^2 := by nlinarith
+
+-- Cyclic AM–GM. Interchanging x and y changes the polynomial.
++ cyclic (x y z : ℝ) : 3*x^2*y^2*z^2 ≤ x^4*y^2 + y^4*z^2 + z^4*x^2 := by auto
+
+-- Choi–Lam. For x*z ≥ 0 the difference is
+-- (x*y-y*z)^2 + (x*z-t^2)^2 + 2*x*z*(y-t)^2.
+-- For x*z ≤ 0 it is (x*y+y*z)^2 + (x*z+t^2)^2 - 2*x*z*(y+t)^2.
++ choi_lam (x y z t : ℝ) :
+    4*x*y*z*t ≤ x^2*y^2 + y^2*z^2 + z^2*x^2 + t^4 := by auto

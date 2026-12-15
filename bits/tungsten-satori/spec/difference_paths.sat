@@ -1,0 +1,40 @@
+-- No absolute endpoints and no direct comparison for any excluded pair.
++ indirect_steps (a b c d e f u v w x y : ℕ)
+    (h : a ≤ u ∧ u ≤ b ∧ b ≤ v ∧ v ≤ c ∧ c ≤ w ∧ w ≤ d ∧
+         d ≤ x ∧ x ≤ e ∧ e ≤ y ∧ y ≤ f)
+    (p : a ≠ b ∧ c ≠ b ∧ c ≠ d ∧ e ≠ d ∧ e ≠ f) :
+    a + 5 ≤ f := by omega
+
+-- An equality runs backwards, a scaled row rounds, and the final
+-- exclusion is written in the opposite direction.
++ rounded_path (a b c d e : ℤ) (h : b = a + 2 ∧ 2*b ≤ 2*c + 1)
+    (p : 3*c ≠ 3*a + 6 ∧ a + 3 ≠ c ∧ c ≠ a + 3)
+    (q : c ≤ d ∧ d ≤ e + 5 ∧ e + 5 ≠ c) :
+    a ≤ e := by linarith
+
+-- The next exclusion only becomes tight after the preceding one.
++ growing_path (a b c d e : ℕ) (h : a ≤ b ∧ b ≤ c ∧ c ≤ d ∧ d ≤ e)
+    (p : a + 3 ≠ e ∧ c ≠ a + 1 ∧ a ≠ b ∧ d ≠ a + 2) :
+    a + 4 ≤ e := by omega
+
++ constant_path (a b c d e : ℕ) (h : a ≤ b ∧ b ≤ c ∧ c ≤ d ∧ d ≤ e)
+    (p : a ≠ 0 ∧ a ≠ c ∧ c ≠ e ∧ e ≠ 3) :
+    4 ≤ e := by omega
+
+-- The zero assignment hits the middle of each forbidden interval.
+-- Each two-edge path only gives a lower bound of -1 on the difference.
++ interior_offsets (a b c d e f u v w x y : ℤ)
+    (h : a ≤ u ∧ u ≤ b + 1 ∧ b ≤ v ∧ v ≤ c + 1 ∧ c ≤ w ∧ w ≤ d + 1 ∧
+         d ≤ x ∧ x ≤ e + 1 ∧ e ≤ y ∧ y ≤ f + 1)
+    (p : a ≠ b + 1 ∧ b ≠ a ∧ a + 1 ≠ b ∧ b ≠ c + 1 ∧ b ≠ c ∧ b + 1 ≠ c ∧
+         c ≠ d + 1 ∧ c ≠ d ∧ c + 1 ≠ d ∧ d ≠ e + 1 ∧ d ≠ e ∧ d + 1 ≠ e ∧
+         e ≠ f + 1 ∧ e ≠ f ∧ e + 1 ≠ f) :
+    a + 10 ≤ f := by omega
+
++ closed_path (a b c d e : ℤ) (h : a ≤ b ∧ b ≤ c ∧ c ≤ d ∧ d ≤ e)
+    (p : a ≠ c ∧ c ≠ e ∧ e ≤ a + 1) :
+    False := by linarith
+
++ wide_path (a b c d e : ℤ) (h : a + 9223372036854775807 ≤ b ∧ b ≤ c)
+    (p : c ≠ a + 9223372036854775807 ∧ c ≤ d ∧ d ≤ e ∧ c ≠ e) :
+    a + 9223372036854775809 ≤ e := by omega

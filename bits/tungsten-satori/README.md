@@ -626,6 +626,14 @@ and `calc` retain their existing proof blocks.
   candidate counterexamples against the full goal and hypotheses.
   If propagation reaches its work limit, ordinary case splitting
   can still use the bounds proved so far.
+* [Integer differences](spec/difference_paths.sat) can also be bounded
+  when the variables have no absolute bounds. For example, `a ≤ u`,
+  `u ≤ b` and `a ≠ b` imply `a + 1 ≤ b`. The solver follows paths of
+  comparisons, adding their offsets to justify each strict step. If a
+  difference cannot equal any integer from `-1` to `1`, a path proving
+  `a ≤ b + 1` suffices to conclude `a + 2 ≤ b`. The kernel checks the
+  path and the exclusions. When neither direction follows, the solver
+  can try separating the two values to find a counterexample.
 * For bounded ℕ and ℤ problems, `omega` can also split an interval and
   prove both cases. For example, if `x`, `y` and `z` are naturals at most
   one, `10 ≤ 6*x+9*y+13*z` implies `13 ≤ 6*x+9*y+13*z`. The search tightens

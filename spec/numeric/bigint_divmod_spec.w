@@ -106,6 +106,23 @@ check("prefix_equal_mod", equal % den, 18)
 check("prefix_above_div", above / den, radix + 1)
 check("prefix_above_mod", above % den, 35)
 
+# Warm each normalized divisor, then check the two interleaved
+# eight-word folds and every possible low-word tail. Cycling three
+# divisors also evicts entries from the two-slot power cache.
+limbs = 15
+while limbs <= 32
+  shift = (limbs - 1) * 64
+  factor = (1 << shift) - 1
+  delta = 1
+  while delta <= 3
+    divisor = base - delta
+    dividend = factor * divisor + divisor - 1
+    check("fold_first", dividend % divisor, divisor - 1)
+    check("fold_warm", dividend % divisor, divisor - 1)
+    check("fold_signed", (0 - dividend) % divisor, 1 - divisor)
+    delta += 1
+  limbs += 1
+
 # Explicit operator sends
 check("explicit_div", a./(b), q_want)
 check("explicit_mod", a.%(b), r_want)

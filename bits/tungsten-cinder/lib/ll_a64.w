@@ -1267,6 +1267,30 @@ use ./par
     @a.csel_x(rd, R_X10, x, cc)
     commit_dst64(sel.dst, rd)
 
+  # A quotient decrement and remainder select can share one unsigned
+  # comparison. SBC (without S) preserves the borrow for CSEL.
+  -> borrow_select?(cmp, ext, sub, sel)
+    return false if cmp.pred != :ugt && cmp.pred != :ult
+    return false if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_VAL || @fn_ir.val_uses[cmp.dst] != 2
+    return false if ext.op != :zext || ext.ty2 != LLTY_I1 || ext.ty != LLTY_I64 || ext.k0 != LLOP_VAL || ext.v0 != cmp.dst
+    return false if sub.op != :sub || sub.ty != LLTY_I64 || sub.k0 != LLOP_VAL || sub.k1 != LLOP_VAL
+    return false if sub.v1 != ext.dst || @fn_ir.val_uses[ext.dst] != 1
+    return false if sel.op != :select || sel.ty != LLTY_I64 || sel.k0 != LLOP_VAL || sel.v0 != cmp.dst
+    return false if sel.k1 != LLOP_VAL || sel.k2 != LLOP_VAL
+    x = reg_op64(R_X9, cmp.k0, cmp.v0)
+    y = reg_op64(R_X10, cmp.k1, cmp.v1)
+    cmp.pred == :ugt ? @a.cmp_r(y, x) : @a.cmp_r(x, y)
+    q = reg_op64(R_X9, sub.k0, sub.v0)
+    rd = dst_reg64(sub.dst)
+    @a.sbc_x(rd, q, R_XZR)
+    commit_dst64(sub.dst, rd)
+    t = reg_op64(R_X9, sel.k1, sel.v1)
+    f = reg_op64(R_X10, sel.k2, sel.v2)
+    rd = dst_reg64(sel.dst)
+    @a.csel_x(rd, t, f, CC_LO)
+    commit_dst64(sel.dst, rd)
+    true
+
   -> reduce_modulus?(cmp, adj, sel)
     return false if cmp.pred != :uge || cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_IMM && cmp.k1 != LLOP_VAL) || @fn_ir.val_uses[cmp.dst] != 1
     return false if adj.op != :sub || adj.k1 != cmp.k1 || adj.v1 != cmp.v1 || !correction?(cmp, adj, sel, cmp.v0)
@@ -2957,6 +2981,9 @@ use ./par
       elsif op == :icmp
         ty = ins.ty
         if @do_peephole && ty == LLTY_I64 && @fn_ir.val_uses != nil && ii + 1 < n
+          if insts[ii].op == :zext && flag_idx != ii - 1 && ii + 2 < n && borrow_select?(ins, insts[ii], insts[ii + 1], insts[ii + 2])
+            ii += 3
+            next
           if ins.pred == :uge && reduce_modulus?(ins, insts[ii], insts[ii + 1])
             ii += 2
             next

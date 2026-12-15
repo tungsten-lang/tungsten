@@ -1941,6 +1941,24 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       i -= 1
     return r
   cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
+  if d < 0 && alen >= 16
+    # For short inputs the eight reciprocal steps to set up the
+    # powers only pay off if the divisor recurs.
+    if alen < 64 && (cache == 0 || (raw_load_u64(cache, 0) != d && raw_load_u64(cache, 8) != d))
+      return __bdiv_wide_preinv_cached(0, a, alen, d, cache)
+    # A normalized divisor allows the same eight-limb fold used for
+    # split division. Fold complete groups from the high end, then
+    # reduce the remaining low words with the ordinary reciprocal.
+    rslot = __bi_tls(0) + 15360
+    dinv = __bdiv_preinv_cached(d, cache)
+    bpow = __bdiv_preinv_bpow_cached(d, dinv, cache, rslot + 16, rslot)
+    tail = alen & 7
+    rem = __bdiv_mod_fold_slice(a + tail * 8, alen - tail, bpow, d, dinv, rslot)
+    while tail > 0
+      tail -= 1
+      __bdiv_qr_preinv(rem, raw_load_u64(a, tail * 8), d, dinv, rslot)
+      rem = raw_load_u64(rslot, 0)
+    return rem
   __bdiv_wide_preinv_cached(0, a, alen, d, cache)
 
 # ---- Fixed 4/2, 6/3, 8/4, and Certified Triangular Quotient Kernels ----

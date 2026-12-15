@@ -1332,7 +1332,12 @@ JA_EMPTY_ARR = []
     else
       body = n.b
       if body == nil
-        jf.fail0("lazy body")
+        if n.c.is_a?(JsLazyBody)
+          # Only local var/return statements remain. No nested scopes,
+          # captures or early errors can be introduced at first call.
+          jf.body_scope = fs
+        else
+          jf.fail0("missing function body")
         return nil
       # a non-simple parameter list gives the body's declarations their own scope, where a
       # var named like a parameter starts with its value (FunctionDeclarationInstantiation)
@@ -1685,6 +1690,27 @@ JA_EMPTY_ARR = []
       note_read(g.fo_binding, sc, 0, false) if f != g
     nil
 
+  # Parameter locations are fixed. Only this leaf can refer to the new
+  # vars, so extend its own activation (or its dynamic environment).
+  -> resume_leaf(f, body)
+    sc = f.scope
+    start = sc.order.size
+    hoist_body(f, sc, body, true)
+    walk_stmts(body, sc)
+    i = start
+    while i < sc.order.size
+      if f.dynamic
+        sc.order[i].slot = sc.env_count
+        sc.env_count += 1
+      else
+        sc.order[i].lidx = f.nlocals
+        f.nlocals += 1
+      i += 1
+    sc.names = nil if !f.dynamic && !sc.has_dyn
+    f.node.b = body
+    f.node.c = nil
+    nil
+
   # ---- layout ----
 
   -> finish
@@ -1781,7 +1807,7 @@ JA_EMPTY_ARR = []
           q += 1
         sc.tdz_bindings = tb
         sc.node = nil
-        if !f.dynamic && !sc.has_dyn && sc.kind != :catch && sc.kind != :class && sc.kind != :module
+        if !f.dynamic && !sc.has_dyn && !(sc == f.scope && f.node != nil && f.node.b == nil && f.node.c.is_a?(JsLazyBody)) && sc.kind != :catch && sc.kind != :class && sc.kind != :module
           sc.names = nil
         j += 1
       f.nlocals = n

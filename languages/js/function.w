@@ -23,6 +23,7 @@ CODE_CLASS = 16        # class constructor (throws when called without new)
 CODE_DERIVED = 32      # derived class constructor (`this` comes from super())
 CODE_GEN = 64          # generator function
 CODE_ASYNC = 128       # async function
+CODE_LAZY = 512       # verified local body, pending first call
 CODE_NONT = 256        # compiled code that never reads new.target (js_new leaves it unset)
 
 + Code

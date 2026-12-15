@@ -210,13 +210,13 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
 
 # A function body the parser skipped (lazy parsing): its '{' offset, the offset past its
 # '}', and the parser context to resume in. Kept in the function node's c slot until
-# js_lazy_parse_body fills in b on the first call.
+# the first call parses and resolves its local statements.
 + JsLazyBody
   rw :pos, :fin, :ctx, :module
   -> new(@pos, @fin, @ctx, @module)
 
 + JsParser < JsLexer
-  rw :count, :lazy, :lazy_flags, :ctx
+  rw :count, :lazy_count, :lazy, :lazy_flags, :ctx
 
   -> new(src, mod)
     super(src)
@@ -230,22 +230,108 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @loop_depth = 0
     @switch_depth = 0
     @labels = []
+    @lazy_count = 0
     @lazy = false
     @lazy_flags = 0
     @skip_args = false
     @declaring = false
 
-  # Lazy parsing: at a body's '{', skip to its '}' and leave the token after it current.
-  # Returns the JsLazyBody, or nil when the skipper is unsure (parse the body normally).
-  -> try_skip_body
-    e = skip_body(@tstart)
-    return nil if e < 0
+  # Validate a restricted leaf grammar against the existing token stream.
+  # Every read must be local. A brace-only skip would hide early errors and
+  # lose captures before the enclosing function assigns environment slots.
+  # On uncertainty leave both token cursors untouched for the full parser.
+  -> try_local_body(params)
+    return nil if @simd_pos != @pos || @simd_toks == nil || @simd_ti >= @simd_nt
+    i = @simd_ti
+    first = jt_payload(@simd_toks, i) >> 38
+    return nil if first != T_VAR && first != T_RETURN
+    return nil if params.size > 8 || !params_simple?(params)
+    names = []
+    j = 0
+    while j < params.size
+      nm = params[j].str
+      j += 1
+      return nil if nm == "arguments" || nm == "eval" || nm == "await" || nm == "yield" || nm == "let"
+      names.push(nm)
+    # A sequence of initialized var declarations followed by a return.
+    # Do not accept directives, calls, nested functions, or assignment.
+    stop = i + 96
+    while i < @simd_nt && i < stop
+      kind = jt_payload(@simd_toks, i) >> 38
+      i += 1
+      if kind == T_VAR
+        return nil if i + 1 >= @simd_nt
+        t = jt_payload(@simd_toks, i)
+        return nil if t >> 38 != T_NAME || (t & 2) != 0 || jt_payload(@simd_toks, i + 1) >> 38 != T_ASSIGN
+        len = (t >> 26) & 0xFFF
+        return nil if len == 0 || len >= 4095
+        nm = @src.slice((t >> 2) & 0xFFFFFF, len)
+        return nil if !js_ident_prop_str?(nm) || JS_KEYWORDS.has_key?(nm) || nm == "eval" || nm == "arguments" || nm == "await" || STRICT_RESERVED.has_key?(nm)
+        names.push(nm)
+        i += 2
+      elsif kind == T_RETURN
+        return nil if i >= @simd_nt || (jt_payload(@simd_toks, i) & 1) != 0
+      else
+        return nil
+      operand = true
+      member = false
+      ternary = 0
+      while i < @simd_nt && i < stop
+        t = jt_payload(@simd_toks, i)
+        k = t >> 38
+        off = (t >> 2) & 0xFFFFFF
+        len = (t >> 26) & 0xFFF
+        if operand
+          if k == T_NAME && (t & 2) == 0 && len > 0 && len < 4095
+            name = @src.slice(off, len)
+            return nil if (member ? !js_ident_prop_str?(name) : !names.include?(name))
+          elsif member
+            return nil
+          elsif k == T_NUM
+            return nil if len == 0 || len > 15 || (len > 1 && @src.byte_at(off) == 48)
+            j = 0
+            while j < len
+              ch = @src.byte_at(off + j)
+              return nil if ch < 48 || ch > 57
+              j += 1
+          elsif k != T_TRUE && k != T_FALSE && k != T_NULL
+            return nil
+          member = false
+          operand = false
+        elsif k == T_SEMI || k == T_RBRACE
+          break
+        else
+          if k == T_QUESTION
+            return nil if ternary != 0
+            ternary = 1
+          elsif k == T_COLON
+            return nil if ternary != 1
+            ternary = 2
+          elsif k == T_DOT
+            member = true
+          elsif k < T_OROR || k > T_PERCENT || k == T_SLASH
+            return nil
+          operand = true
+        i += 1
+      return nil if i >= @simd_nt || i >= stop || operand || ternary == 1
+      if jt_payload(@simd_toks, i) >> 38 == T_SEMI
+        i += 1
+      elsif kind == T_VAR
+        return nil
+      break if kind == T_RETURN
+    return nil if i >= @simd_nt || i >= stop
+    closer = jt_payload(@simd_toks, i)
+    return nil if closer >> 38 != T_RBRACE
+    e = ((closer >> 2) & 0xFFFFFF) + 1
+    @lazy_count += 1
     lz = JsLazyBody.new(@tstart, e, @ctx, @module)
     @sp -= 1 if @sp > 0
     @tt = T_RBRACE
     @tstart = e - 1
     @tend = e
     @pos = e
+    @simd_ti = i + 1
+    @simd_pos = e
     next_token()
     lz
 
@@ -265,6 +351,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @ctx = lz.ctx
     @fn_depth = 1
     @fn_acc = 0
+    @n = lz.fin
     @pos = lz.pos
     @tt = -1
     next_token()
@@ -1303,22 +1390,11 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @labels = []
     params = parse_params()
     @ctx = c
-    if @lazy && @tt == T_LBRACE && !pife?(s)
-      lz = try_skip_body()
-      if lz != nil
-        # `arguments` in a parameter default counts now; the body's uses come with it
-        flags = flags | (@fn_acc & F_USES_ARGS)
-        @fn_depth -= 1
-        @loop_depth = save_ld
-        @switch_depth = save_sd
-        @labels = save_lbl
-        @fn_acc = save_acc
-        @ctx = save_ctx
-        node = mk(kind, s, name, nil, nil, nil, params, flags)
-        node.c = lz
-        return node
-    body = parse_function_body()
-    had_strict_dir = @body_had_strict
+    lz = nil
+    if @lazy && flags == 0 && @tt == T_LBRACE && !pife?(s)
+      lz = try_local_body(params)
+    body = lz == nil ? parse_function_body() : nil
+    had_strict_dir = lz == nil && @body_had_strict
     simple = params_simple?(params)
     fail("'use strict' directive not allowed inside a function with a non-simple parameter list.", s) if had_strict_dir && !simple
     if strict?()
@@ -1334,7 +1410,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @labels = save_lbl
     @fn_acc = save_acc | (@fn_acc & F_HAS_EVAL)
     @ctx = save_ctx
-    mk(kind, s, name, nil, body, nil, params, flags)
+    mk(kind, s, name, nil, body, lz, params, flags)
 
   -> parse_params
     expect(T_LPAREN)
@@ -1360,11 +1436,12 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     save_ic = @in_case
     @in_case = false
     body = []
-    @body_had_strict = parse_directives(body)
+    had_strict = parse_directives(body)
     while @tt != T_RBRACE
       unexpected() if @tt == T_EOF
       body.push(parse_item())
     @in_case = save_ic
+    @body_had_strict = had_strict
     next_token()
     body
 
@@ -1393,10 +1470,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     had_strict_dir = false
     if @tt == T_LBRACE
       @ctx = @ctx & C_NOIN_MASK
-      lz = try_skip_body() if @lazy && !pife?(s)
-      if lz != nil
-        @fn_acc = @fn_acc | F_USES_ARGS if @skip_args
-      else
+      lz = try_local_body(params) if @lazy && flags == 0 && !pife?(s)
+      if lz == nil
         body = parse_function_body()
         had_strict_dir = @body_had_strict
     else
@@ -1406,7 +1481,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     check_dup_params(params, true)
     if strict?()
       params.each ->(p) check_pattern_idents(p, true, true)
-    flags = flags | F_STRICT if strict?() && lz == nil
+    flags = flags | F_STRICT if strict?()
     @fn_depth -= 1
     @loop_depth = save_ld
     @switch_depth = save_sd

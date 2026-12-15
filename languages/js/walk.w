@@ -112,6 +112,7 @@ WK_POOL = []
     asy = jf.node.has?(F_ASYNC)
     ctor = !jf.arrow && !jf.script && (jf.method_kind == nil || jf.class_ctor) && !jf.field_init && !gen && !asy
     flags = (jf.strict ? CODE_STRICT : 0) + (jf.arrow ? CODE_ARROW : 0) + (jf.method_kind != nil || jf.node.has?(F_METHOD) ? CODE_METHOD : 0) + (ctor ? CODE_CTOR : 0) + (jf.class_ctor ? CODE_CLASS : 0) + (jf.class_ctor && jf.derived ? CODE_DERIVED : 0) + (gen ? CODE_GEN : 0) + (asy ? CODE_ASYNC : 0)
+    flags = flags | CODE_LAZY if jf.node.b == nil && jf.node.c.is_a?(JsLazyBody)
     c = JS:Code.new(jf.name, jf.nparams, -1, flags)
     c.node = jf
     c.realm = js_realm()
@@ -127,6 +128,26 @@ WK_PRE_RUN = [nil]
 #   WK_PARSE_CACHE_HOOK[0] = ->(src, url) returns [prog, an] or nil
 #   WK_PARSE_CACHE_HOOK[1] = ->(src, url, pair, parse_ms) stores [prog, an]
 WK_PARSE_CACHE_HOOK = [nil, nil]
+
+# Only the runtime parser may leave validated leaf bodies pending.
+# AOT units and host parse caches require a fully materialized tree.
+# Opt in for experiments. Pre-parsing and first-call materialization
+# can cost more than eager analysis on frequently invoked functions.
+WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNITS", "0") != "1"]
+
+-> wk_resume_leaf(jf)
+  lz = jf.node.c
+  a = jf.analysis
+  # Keep absolute positions, but do not tokenize the entire source again.
+  p = JsParser.new("", lz.module)
+  p.src = a.src
+  body = p.parse_lazy_body(lz)
+  a.resume_leaf(jf, body)
+  jf.code.flags = jf.code.flags - CODE_LAZY
+  r = JS_REALM[0]
+  r.lazy_body_hook.call(0) if r != nil && r.lazy_body_hook != nil
+  nil
+
 # Run a script (mode nil), indirect eval code (:eval) or the source new Function builds.
 # Returns the completion value of the last expression statement.
 -> wk_run(src, url, mode = nil)
@@ -152,6 +173,7 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
     GC.disable if pause_gc
     begin
       p = JsParser.new(src, false)
+      p.lazy = WK_LAZY_BODIES[0] && mode == nil && src.size >= 4096 && WK_PARSE_CACHE_HOOK[0] == nil && WK_PARSE_CACHE_HOOK[1] == nil
       begin
         prog = p.parse_program()
       rescue e
@@ -166,6 +188,9 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
       an.eval_mode = mode != nil
       an.run
       timing.call(t_an0 - t_parse0, clock() - t_an0) if timing != nil
+      if p.lazy_count > 0
+        r = JS_REALM[0]
+        r.lazy_body_hook.call(p.lazy_count) if r != nil && r.lazy_body_hook != nil
       if prof
         t_an1 = clock()
         w_a1 = js_prof_w_live()
@@ -187,9 +212,10 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
   p_nfns = an.funcs != nil ? an.funcs.size : 0
   f = an.funcs[0]
   an.funcs.each ->(g)
+    next if g.unsupported0 == nil
     u0 = g.unsupported0.to_s
     u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
-    js_throw(js_make_error("SyntaxError", u0)) if g.unsupported0 != nil
+    js_throw(js_make_error("SyntaxError", u0))
   c = f.code
   if c != nil && c.entry != 0
     # a loaded unit compiled the script itself
@@ -567,6 +593,14 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       JS_REALM[0] = saved_realm
       js_throw_type("Cannot call a class constructor " + jf.name + " without |new|")
     n = jf.node ## JsNode
+    # Tier 0 can be entered directly by a callback or a tail call.
+    if (f.code.flags & CODE_LAZY) != 0
+      begin
+        wk_resume_leaf(jf)
+      rescue ex
+        JS_CALL_DEPTH[0] = d - 1
+        JS_REALM[0] = saved_realm
+        raise ex
     if n.has?(F_GENERATOR) || n.has?(F_ASYNC)
       JS_CALL_DEPTH[0] = d - 1
       r = nil
@@ -3110,9 +3144,10 @@ WK_POLY_JIT_CNTS = {}
   p.release_simd_lex
   an = JaAnalysis.new(prog, false).run
   an.funcs.each ->(g)
+    next if g.unsupported0 == nil
     u0 = g.unsupported0.to_s
     u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
-    js_throw(js_make_error("SyntaxError", u0)) if g.unsupported0 != nil
+    js_throw(js_make_error("SyntaxError", u0))
   nil
 
 

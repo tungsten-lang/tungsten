@@ -41,6 +41,9 @@ use t/compiler
   c = c ## JS:Code
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
     js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
+  # Materialize before a compiler examines the body or enters its VM.
+  if (c.flags & CODE_LAZY) != 0
+    wk_resume_leaf(c.node)
   tail_ok = !c.node.is_a?(JaFunc) || !c.node.has_tail || JS_CALL_DEPTH[0] < 64
   if JS_PROF_ON[0]
     is_j = JS_DEADLINE_SEC[0] <= ~0.0 && (c.entry != 0 || (c.jit_fp != 0 && tail_ok))

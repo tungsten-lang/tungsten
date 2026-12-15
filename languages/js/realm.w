@@ -12,7 +12,7 @@ in JS
   ro :static_proto_keys
   rw :eval_result
   # Optional host timing sink for parsing and scope analysis in this realm.
-  rw :script_timing_hook
+  rw :script_timing_hook, :lazy_body_hook
 
   -> new
     @kind_shapes = {}

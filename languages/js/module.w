@@ -255,6 +255,7 @@ JS_MOD_NS_SHAPE = [nil]
 
 -> js_mod_parse(src, url, realm)
   p = JsParser.new(src, true)
+  p.lazy = WK_LAZY_BODIES[0] && src.size >= 4096
   prog = nil
   begin
     prog = p.parse_program()
@@ -262,6 +263,7 @@ JS_MOD_NS_SHAPE = [nil]
     p.release_simd_lex
     js_throw(wk_syntax_error(p, e))
   p.release_simd_lex
+  realm.lazy_body_hook.call(p.lazy_count) if p.lazy_count > 0 && realm != nil && realm.lazy_body_hook != nil
   mod = JS:ModuleRecord.new(url, :source, realm)
   mod.src = src
   mod.ast = prog

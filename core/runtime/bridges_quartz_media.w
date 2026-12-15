@@ -987,6 +987,9 @@ fn __cg_selector_for_cs(cs) (i64) i64
 #   [192] f64 line_width
 #   [200] f64 alpha
 #   [208] u64 alpha_stack (256 * 16B: alpha, line_width)
+#   [216..223] PDF flags
+#   [224] u64 bounded CTLine table, [232] u64 drawing thread
+#   [240] u64 line requests, [248] u64 font registration generation
 
 fn __cg_canvas_get(hv, fn_wv) (i64, i64) i64
   __cg_require_macos()
@@ -1508,6 +1511,7 @@ fn w_cg_canvas_close(hv) (i64) i64
   __qm_cfrelease(raw_load_u64(c, 24) ## i64)
   if raw_load_u64(c, 32) != 0
     munmap(raw_load_u64(c, 32) ## i64, raw_load_u64(c, 40) ## i64)
+  __cg_drop_lines(c)
   raw_free(raw_load_u64(c, 208) ## i64)
   raw_free(c)
   0
@@ -3098,6 +3102,23 @@ fn w_cg_text_style(hv, famv, sizev, weightv, stylev, spacingv) (i64, i64, i64, i
   raw_store_f64(c, 184, __qm_num_or(spacingv, ~0.0, wvalue_bits("spacing")))
   0
 
+# Quartz uses the fill/stroke from the current context. Reuse short
+# shaped runs within one canvas, on one thread, across tile repaints.
+# A cache entry owns the line and font. Callers release their own reference.
+# No references to WValue text or its temporary string storage survive.
+fn __cg_drop_lines(c) (i64) i64
+  tab = raw_load_u64(c, 224) ## i64
+  if tab != 0
+    i = 0
+    while i < 64
+      e = tab + i * 112
+      __qm_cfrelease(raw_load_u64(e, 0) ## i64)
+      __qm_cfrelease(raw_load_u64(e, 8) ## i64)
+      i += 1
+    raw_free(tab)
+    raw_store_u64(c, 224, 0)
+  0
+
 fn __cg_make_ctline(c, text_wv) (i64, i64) i64
   v = __rt_is_rope?(text_wv) != 0 ? w_rope_flatten(text_wv) : text_wv
   sc = stack_alloc(24)
@@ -3108,6 +3129,35 @@ fn __cg_make_ctline(c, text_wv) (i64, i64) i64
     __rt_str_data_into(sv, sc, sc + 8, sc + 16)
   ptr = raw_load_u64(sc, 8) ## i64
   len = raw_load_u64(sc, 16) ## i64
+  font = raw_load_u64(c, 168) ## i64
+  sp_bits = raw_load_u64(c, 184)
+  slot = 0 ## i64
+  if len > 0 && len <= 80 && font != 0
+    # Avoid allocating a table on short-lived canvases. A font
+    # registration can change fallback shaping even for the same font.
+    uses = raw_load_u64(c, 240)
+    raw_store_u64(c, 240, uses + 1)
+    if uses >= 8
+      tid = pthread_self_raw(0)
+      gen = __qm_atomic_load_i64(__qm_state() + 248)
+      tab = raw_load_u64(c, 224) ## i64
+      if tab != 0 && ((raw_load_u64(c, 232) ## i64) != tid || (raw_load_u64(c, 248) ## i64) != gen)
+        __cg_drop_lines(c)
+        tab = 0
+      if tab == 0
+        tab = raw_calloc(64, 112)
+        raw_store_u64(c, 224, tab ## u64)
+        raw_store_u64(c, 232, tid ## u64)
+        raw_store_u64(c, 248, gen ## u64)
+      if tab != 0
+        h = (font >> 5) ^ len
+        i = 0
+        while i < len
+          h = (h * 33) ^ (raw_load_u8(ptr, i) ## i64)
+          i += 1
+        slot = tab + (h & 63) * 112
+        if (raw_load_u64(slot, 8) ## i64) == font && raw_load_u64(slot, 16) == sp_bits && (raw_load_u64(slot, 24) ## i64) == len && __cg_bytes_eq(slot + 32, ptr, len) != 0
+          return __qm_cfretain(raw_load_u64(slot, 0) ## i64)
   cf = __qm_cf()
   ct = __qm_ct()
   cfs = __qm_cfstr_bytes(ptr, len)
@@ -3124,7 +3174,11 @@ fn __cg_make_ctline(c, text_wv) (i64, i64) i64
     kb = stack_alloc(8)
     raw_store_f64(kb, 0, sp)
     kern_num = ffi_call_3(__qm_sym(cf, wvalue_bits("CFNumberCreate")), 0, 13, kb)
-    raw_store_u64(keys, 16, __qm_const_ptr(ct, wvalue_bits("kCTKernAttributeName")) ## u64)
+    # Tracking is applied after shaping, per character cluster.
+    tracking = __qm_text_const(ct, wvalue_bits("kCTTrackingAttributeName"), 112)
+    if tracking == 0
+      tracking = __qm_text_const(ct, wvalue_bits("kCTKernAttributeName"), 120)
+    raw_store_u64(keys, 16, tracking ## u64)
     raw_store_u64(vals, 16, kern_num ## u64)
     nk = 3
   attrs = ffi_call_6(__qm_text_sym(cf, wvalue_bits("CFDictionaryCreate"), 24), 0, keys, vals, nk, __qm_text_sym(cf, wvalue_bits("kCFTypeDictionaryKeyCallBacks"), 32), __qm_text_sym(cf, wvalue_bits("kCFTypeDictionaryValueCallBacks"), 40))
@@ -3134,9 +3188,21 @@ fn __cg_make_ctline(c, text_wv) (i64, i64) i64
   __qm_cfrelease(attrs)
   __qm_cfrelease(kern_num)
   __qm_cfrelease(cfs)
+  if slot != 0 && line != 0
+    __qm_cfrelease(raw_load_u64(slot, 0) ## i64)
+    __qm_cfrelease(raw_load_u64(slot, 8) ## i64)
+    raw_store_u64(slot, 0, __qm_cfretain(line) ## u64)
+    raw_store_u64(slot, 8, __qm_cfretain(font) ## u64)
+    raw_store_u64(slot, 16, sp_bits)
+    raw_store_u64(slot, 24, len ## u64)
+    raw_memcpy(slot + 32, ptr, len)
   line
 
 fn __cg_text_pos(line, x, y, anchorv, basev, out_xy) (i64, f64, f64, i64, i64, i64) i64
+  if anchorv == 0 && basev == 0
+    raw_store_f64(out_xy, 0, x)
+    raw_store_f64(out_xy, 8, y)
+    return 0
   ct = __qm_ct()
   asc_b = stack_alloc(8)
   desc_b = stack_alloc(8)
@@ -3265,9 +3331,9 @@ fn w_cg_text(hv, xv, yv, strv, anchorv, basev, fillv, fopv, strokev, sopv, opv) 
     if has_s != 0
       raw_store_f64(sc, 24, raw_load_f64(sc, 24) * op)
   # Text matrix scale(1, -1) flips glyphs right-side up in y-down user space!
-  __qm_cg_mat_pass(__qm_sym(cg, wvalue_bits("CGContextSetTextMatrix")), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
-  fp_mode = __qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"))
-  fp_pos = __qm_sym(cg, wvalue_bits("CGContextSetTextPosition"))
+  __qm_cg_mat_pass(__qm_text_sym(cg, wvalue_bits("CGContextSetTextMatrix"), 128), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
+  fp_mode = __qm_text_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"), 136)
+  fp_pos = __qm_text_sym(cg, wvalue_bits("CGContextSetTextPosition"), 144)
   fp_draw = __qm_text_sym(ct, wvalue_bits("CTLineDraw"), 80)
   # Paint-order: stroke under fill!
   if has_s != 0
@@ -3294,11 +3360,11 @@ fn w_cg_text_clip(hv, xv, yv, strv, anchorv, basev) (i64, i64, i64, i64, i64, i6
   cg = __qm_cg()
   ct = __qm_ct()
   ctx = raw_load_u64(c, 8) ## i64
-  __qm_cg_mat_pass(__qm_sym(cg, wvalue_bits("CGContextSetTextMatrix")), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
-  ffi_call_2(__qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode")), ctx, 7) # kCGTextClip = 7
-  __qm_cg_2d(__qm_sym(cg, wvalue_bits("CGContextSetTextPosition")), ctx, raw_load_f64(xy, 0), raw_load_f64(xy, 8))
+  __qm_cg_mat_pass(__qm_text_sym(cg, wvalue_bits("CGContextSetTextMatrix"), 128), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
+  ffi_call_2(__qm_text_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"), 136), ctx, 7) # kCGTextClip = 7
+  __qm_cg_2d(__qm_text_sym(cg, wvalue_bits("CGContextSetTextPosition"), 144), ctx, raw_load_f64(xy, 0), raw_load_f64(xy, 8))
   ffi_call_2(__qm_text_sym(ct, wvalue_bits("CTLineDraw"), 80), line, ctx)
-  ffi_call_2(__qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode")), ctx, 0)
+  ffi_call_2(__qm_text_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"), 136), ctx, 0)
   __qm_cfrelease(line)
   0
 
@@ -3514,8 +3580,8 @@ fn w_cg_glyphs(hv, cpsv, xyv, countv, famv, sizev, fillv) (i64, i64, i64, i64, i
   if out_n > 0
     ctx = raw_load_u64(c, 8) ## i64
     __cg_set_fill(c, fc)
-    ffi_call_2(__qm_sym(cg, wvalue_bits("CGContextSetTextDrawingMode")), ctx, 0)
-    __qm_cg_mat_pass(__qm_sym(cg, wvalue_bits("CGContextSetTextMatrix")), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
+    ffi_call_2(__qm_text_sym(cg, wvalue_bits("CGContextSetTextDrawingMode"), 136), ctx, 0)
+    __qm_cg_mat_pass(__qm_text_sym(cg, wvalue_bits("CGContextSetTextMatrix"), 128), ctx, ~1.0, ~0.0, ~0.0, -~1.0, ~0.0, ~0.0)
     ffi_call_5(__qm_sym(ct, wvalue_bits("CTFontDrawGlyphs")), font, glyphs, pts, out_n, ctx)
   raw_free(glyphs)
   raw_free(pts)

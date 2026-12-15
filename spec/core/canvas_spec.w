@@ -391,6 +391,20 @@ w3 = tx.text_width("abc", size: 40)
 check("measured width grows with the string", w3 > w2 && w2 > 0)
 check("spacing widens the advance", tx.text_width("abc", size: 40, spacing: 5) > w3 + 10)
 check("bold is wider than regular", tx.text_width("Hamburg", size: 40, weight: "bold", family: "Helvetica Neue") > tx.text_width("Hamburg", size: 40, family: "Helvetica Neue"))
+# Exercise both the first shape and reuse, with the same font, then
+# switch tracking, size, colour and content on the same backing canvas.
+["éééé", "éééé", "😀😀😀😀"].each ->(text)
+  plain = tx.text_width(text, size: 24, family: "Arial")
+  spaced = tx.text_width(text, size: 24, family: "Arial", spacing: 3)
+  check("tracking per cluster " + text, near(spaced - plain, 12, ~0.1))
+  i = 0
+  while i < 16
+    tx.text_width(text, size: 24, family: "Arial", spacing: 3)
+    i += 1
+  check("cached spacing reset " + text, tx.text_width(text, size: 24, family: "Arial") == plain)
+  check("cached size change " + text, tx.text_width(text, size: 36, family: "Arial") > plain)
+tx.text(20, 60, "Hamburg", size: 40, family: "Helvetica Neue", fill: "#f00")
+tx.clear
 # The fast width path must agree with the fully shaped line, even when
 # its advance differs from the ink bounds or it spans fallback fonts.
 ["", " ", "AV fi", "é", "مرحبا", "日本語", "👩‍💻", "A中 B"].each ->(text)

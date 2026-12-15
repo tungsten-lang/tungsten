@@ -11,7 +11,7 @@ JS_PROF_ERRS = {}      # msg_prefix => count
 
 -> js_prof_reset
   JS_PROF_SCRIPTS.clear
-  JS_PROF_FUNCS.clear
+  JS_PROF_FUNCS.keys.each ->(key) JS_PROF_FUNCS.delete(key)
   JS_PROF_STACK.clear
   JS_PROF_JIT[0] = 0
   JS_PROF_JIT[1] = 0
@@ -22,7 +22,7 @@ JS_PROF_ERRS = {}      # msg_prefix => count
   JS_PROF_GC[2] = ~0.0
   JS_PROF_GC[3] = 0
   JS_PROF_GC[4] = 0
-  JS_PROF_ERRS.clear
+  JS_PROF_ERRS.keys.each ->(key) JS_PROF_ERRS.delete(key)
   nil
 
 -> js_prof_w_live

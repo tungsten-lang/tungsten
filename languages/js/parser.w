@@ -463,6 +463,19 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
 
   # arrow: JSC words duplicates in an arrow function's parameters differently
   -> check_dup_params(params, arrow = false)
+    # A short list of identifiers needs neither a pattern walk nor a
+    # temporary table of name and position pairs. Keep source error order.
+    if params.size <= 6
+      i = 0
+      while i < params.size && params[i].kind == :ident
+        name = params[i].str
+        j = 0
+        while j < i
+          if params[j].str == name
+            fail(arrow ? "Duplicate parameter '" + name + "' not allowed in an arrow function." : "Invalid parameters or function name in strict mode.", params[i].pos)
+          j += 1
+        i += 1
+      return nil if i == params.size
     seen = {}
     names = []
     params.each ->(p) collect_pat_names(p, names)
@@ -1881,6 +1894,14 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     if @tt == T_NAME && (@ctx & C_GEN) != 0 && @value == "yield" && !@escaped
       return parse_yield()
     s = @tstart
+    # A single primary followed by a delimiter cannot acquire a
+    # subscript, binary operator or assignment. Let parse_primary check
+    # strict names, escapes and literal syntax. A contextual await/yield
+    # must still enter the regular grammar.
+    if @simd_toks != nil && @simd_pos == @pos && @simd_ti < @simd_nt && ((@tt == T_NAME && @value.size < 5) || @tt == T_NUM || @tt == T_STRING || @tt == T_THIS || @tt == T_NULL || @tt == T_TRUE || @tt == T_FALSE)
+      ahead = jt_payload(@simd_toks, @simd_ti) >> 38
+      if ahead == T_COMMA || ahead == T_SEMI || ahead == T_RPAREN || ahead == T_RBRACK || ahead == T_COLON
+        return parse_primary()
     left = parse_conditional()
     tt = @tt
     if tt >= T_ASSIGN && tt <= T_NULLISH_ASSIGN

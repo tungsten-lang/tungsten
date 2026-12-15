@@ -15745,7 +15745,8 @@ OSR_RETURN = 2
   # Uses `node_ic` (pre-warmed by tier 0 if OSR, or fresh `i64[4]`).
   # If `bli >= 0` and `@known_shapes[bli]` already verified the exact shape of `obj_reg`
   # in this basic block, skips BOTH the instance check AND the shape check!
-  # Emit 8-way dynamic own-slot property read PIC probe (handles inline `sl > 0`, `@ext` `sl < 0`, & negative lookups on up to 8 shapes!).
+  # Each entry describes an own slot, an inherited slot, or a guarded
+  # miss. Keep the receiver intact for slow dispatch until all guards pass.
   -> emit_ic_get_4way_probe(obj_reg, key, pic, l_done, check_wobj = true)
     pic_ptr = jit_i64_ptr(pic)
     l_rt = @a.new_label
@@ -15758,32 +15759,39 @@ OSR_RETURN = 2
     @a.mov_imm64(R_X11, pic_ptr)
     l_load_sl = @a.new_label
     l_ext_sl = @a.new_label
-    l_neg_chk = @a.new_label
+    l_hit = @a.new_label
     ei = 0
     while ei < 8
-      l_nxt = ei < 7 ? @a.new_label : l_rt
-      l_own = @a.new_label
-      @a.ldr_x(R_X12, R_X11, ei * 32)          # shape
+      @a.ldr_x(R_X12, R_X11, 0)
       @a.cmp_r(R_X10, R_X12)
-      @a.b_cond(CC_NE, l_nxt)
-      @a.ldr_x(R_X14, R_X11, ei * 32 + 16)     # holder (0 => own slot, -1 => cached missing!)
-      @a.cbz_x(R_X14, l_own)
-      @a.add_i(R_X15, R_X14, 1)
-      @a.cbnz_x(R_X15, l_rt)
-      @a.ldr_x(R_X12, R_X11, ei * 32 + 24)     # cached JS_EPOCH
-      @a.b(l_neg_chk)
-      @a.bind(l_own)
-      @a.ldr_x(R_X12, R_X11, ei * 32 + 8)      # slot_enc
-      @a.b(l_load_sl)
-      @a.bind(l_nxt) if ei < 7
+      @a.b_cond(CC_EQ, l_hit)
+      @a.add_i(R_X11, R_X11, 32) if ei < 7
       ei += 1
-    @a.bind(l_neg_chk)
-    @a.ldr_x(R_X14, R_X19, RT_K_EPOCH_PTR * 8)
-    @a.ldr_x(R_X14, R_X14, 0)
-    @a.cmp_r(R_X12, R_X14)
+    @a.b(l_rt)
+    @a.bind(l_hit)
+    @a.ldr_x(R_X12, R_X11, 8)
+    @a.ldr_x(R_X14, R_X11, 16)
+    @a.cbz_x(R_X14, l_load_sl)
+    # Host exotics and functions may have virtual properties even on a
+    # shared layout. Do not skip their internal [[Get]].
+    @a.ldrb(R_X15, R_X9, 4)
+    @a.and_w_lowmask(R_X15, R_X15, 4)
+    @a.cmp_wi(R_X15, KIND_OBJECT)
     @a.b_cond(CC_NE, l_rt)
+    @a.ldr_x(R_X15, R_X19, RT_K_EPOCH_PTR * 8)
+    @a.ldr_x(R_X15, R_X15, 0)
+    @a.ldr_x(R_X10, R_X11, 24)
+    @a.cmp_r(R_X10, R_X15)
+    @a.b_cond(CC_NE, l_rt)
+    l_present = @a.new_label
+    @a.add_i(R_X15, R_X14, 1)
+    @a.cbnz_x(R_X15, l_present)
     @a.movz_x(R_X0, 0)
     @a.b(l_done)
+    @a.bind(l_present)
+    # The interpreter may reuse the same table for a tagged second shape.
+    @a.tbnz(R_X14, 0, l_rt)
+    @a.sub_i(R_X9, R_X14, 4)
     @a.bind(l_load_sl)
     @a.cbz_x(R_X12, l_rt)
     @a.cmp_i(R_X12, 0)
@@ -22134,6 +22142,26 @@ OSR_RETURN = 2
         call_rt(RT_NEW_OBJ)
       return nil
     ks = jit_plain_obj_keys(e)
+    if ks == nil
+      # Retain the destination across each computed value and each
+      # CopyDataProperties call, including any reentrant JavaScript.
+      sh = js_root_shape(js_realm().object_proto, OBJ_INLINE, OBJ_IBASE)
+      jit_keep(sh)
+      @a.mov_imm64(R_X1, wvalue_bits(sh) ## i64)
+      call_rt(RT_NEW_OBJ)
+      off = push_x(R_X0)
+      i = 0
+      while i < n
+        p = e.list[i]
+        jit_keep(p)
+        gen_expr_any(p.kind == :spread ? p.a : p.b)
+        @a.mov_r(R_X3, R_X0)
+        @a.mov_imm64(R_X2, wvalue_bits(p) ## i64)
+        @a.ldr_x(R_X1, R_SP, off)
+        call_rt(RT_OBJECT_INIT)
+        i += 1
+      @tmp_depth -= 1
+      return nil
     sh = js_lit_shape(ks)
     jit_keep(sh)
     if n <= 8 && !JS_GC_ON[0]

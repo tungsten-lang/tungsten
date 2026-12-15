@@ -504,6 +504,14 @@ JA_EMPTY_ARR = []
     seen_lex != nil ? "var" : "let"
 
   -> hoist_body(f, sc, stmts, top)
+    # Expression and return statements cannot introduce a declaration
+    # into this scope. Any nested function is hoisted in its own walk.
+    i = 0
+    while i < stmts.size
+      k = stmts[i].kind
+      break if k != :return && k != :expr_stmt && k != :throw && k != :empty
+      i += 1
+    return nil if i == stmts.size
     vn = var_names(stmts, [], f.strict, true)
     # Check top-level var/function vs lexical clashes & param vs lexical clashes
     lex = lexical_names(stmts)
@@ -972,8 +980,13 @@ JA_EMPTY_ARR = []
     return nil if e == nil
     f = sc.func
     k = e.kind
+    # A plain member chain contributes just its base reference. Leave
+    # private names, super and arguments.length for their normal checks.
+    while k == :member && !e.has?(F_COMPUTED) && e.b.kind != :private_name && e.a.kind != :super && !f.args_len_only
+      e = e.a
+      k = e.kind
     if k == :ident
-      check_no_arguments(e.str, sc)
+      check_no_arguments(e.str, sc) if e.str == "arguments"
       note_read(ref(e, sc), sc, e.pos, false)
     elsif k == :num || k == :string || k == :null || k == :true || k == :false || k == :bigint
       nil
@@ -1321,11 +1334,12 @@ JA_EMPTY_ARR = []
         jf.fail("mapped arguments") if jf.mapped_args
     if n.has?(F_HAS_EVAL) || has_dyn_ancestor?(sc)
       jf.dynamic = true
-    # defaults and patterns are evaluated in the parameter scope
-    i = 0
-    while i < n.list.size
-      walk_pattern(n.list[i], fs, true) if n.list[i].kind != :ident
-      i += 1
+    # Defaults and patterns are evaluated in the parameter scope.
+    if !jf.simple
+      i = 0
+      while i < n.list.size
+        walk_pattern(n.list[i], fs, true) if n.list[i].kind != :ident
+        i += 1
     if jf.arrow && n.has?(F_EXPR_BODY)
       jf.body_scope = fs
       walk_expr(n.b, fs)

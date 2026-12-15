@@ -192,6 +192,7 @@ RT_TRY_CATCH        = 192 # (ex, mark, mode) -> the caught exception ex (mode 0:
 RT_RERAISE          = 193 # (ex) -> raises ex again (the end of a `finally` entered by an exception)
 RT_STRING_FN        = 194 # (v) -> String(v) (a Symbol gives its description string; ToString would throw)
 RT_STR_FLAT         = 195 # (s) -> s as one flat string (a rope's bytes copied once)
+RT_OBJECT_INIT      = 199 # (target, property, value) -> define a field or spread an object
 
 JIT_RT_TBL = i64[200]
 JIT_RT_KEEP = []
@@ -780,23 +781,16 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
   shape = s
   d = s.definition(key)
   if d == nil
-    v = o.get_virtual(key)
-    return v if v != JS_HOLE
-    holder = s.proto
-    return nil if holder == nil
-    return js_array_get(holder, key, o) if js_array?(holder)
-    return holder.get(key, o) if !js_ivar_cacheable?(holder)
-    shape = holder.shape
-    return holder.get(key, o) if shape.dict
-    d = shape.definition(key)
-    if d == nil
-      v = holder.get_virtual(key)
-      return v if v != JS_HOLE
-      proto = shape.proto
-      if proto != nil
-        return js_array_get(proto, key, o) if js_array?(proto)
-        return proto.get(key, o)
-      return nil if holder != js_realm().object_proto
+    # Only plain receivers can reuse a prototype result by shape alone.
+    return o.get(key, o) if (jsr_kind(wvalue_bits(o) ## i64) & 15) != KIND_OBJECT
+    while d == nil
+      holder = shape.proto
+      break if holder == nil
+      return js_array_get(holder, key, o) if js_array?(holder)
+      return holder.get(key, o) if (jsr_kind(wvalue_bits(holder) ## i64) & 15) != KIND_OBJECT || !js_is_proto?(holder)
+      shape = holder.shape
+      return holder.get(key, o) if shape.dict
+      d = shape.definition(key)
   if d != nil && (d.kattrs & ATTR_ACCESSOR) != 0
     return js_accessor_get(holder.slot_get(d.count - 1), o)
 
@@ -815,6 +809,13 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
   else
     js_ic_fill_get(pic, slot_k, sb, enc ## i64, wvalue_bits(holder) ## i64, JS_EPOCH[0])
   holder.slot_get(i)
+
+-> jit_init_property(o, p, v)
+  if p.kind == :spread
+    js_copy_data_properties(o, v, [])
+  else
+    wk_define_object_data(o, p, p.a.str, v)
+  o
 
 -> jit_reg(idx, cl)
   JIT_RT_KEEP.push(cl)
@@ -2346,6 +2347,7 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_DESTR_NULLISH,  ->(msg) js_throw_type(js_to_string(msg)))
   jit_reg(RT_DESTR_REST,     ->(a, rec, i) jit_destr_rest(a, rec, i))
   jit_reg(RT_OBJ_REST,       ->(v, used) jit_obj_rest(v, used))
+  jit_reg(RT_OBJECT_INIT,    ->(o, p, v) jit_init_property(o, p, v))
   jit_reg(RT_TO_PROPKEY,     ->(v) js_to_property_key(v))
   jit_reg(RT_SPREAD_PUSH,    ->(arr, v) jit_spread_push(arr, v))
   jit_reg(RT_REST_ARGS,      ->(i, argc, more, a0, a1, a2, a3) jit_rest_args(i, argc, more, a0, a1, a2, a3))

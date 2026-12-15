@@ -595,6 +595,51 @@ check_script("script view subarray length", "let x=new Uint8Array(1000).subarray
 check_script("script changed length prototype", "let a=new Uint8Array(100),n=0;Object.defineProperty(Object.getPrototypeOf(Uint8Array.prototype),'length',{get(){n++;return 73}});for(let i=0;i<a.length;i++)a\[i]=i;n", "74")
 check_script("script writes counter", "let s=0;for(let i=0;i<500;i++){s+=i;i+=1}s", "62250")
 check_script("script deadline", "let s=0;for(let i=0;i<200000;i++)s+=i;s", "TimeoutError", true)
+DEEP_GET = <<~JS
+  function read(x){return x.value}
+  let root={a:1,b:1,c:1,d:1,e:1,f:1,g:1,h:1,value:12};
+  let mid=Object.create(root), a=Object.create(mid), b=Object.create({value:3});
+  let values=[a,b,{value:2},Object.create(null)], log=[], sum=0;
+  for(let i=0;i<4000;i++)sum+=read(values[i%4])||0;
+  log.push(sum);root.value=13;log.push(read(a));mid.value=7;log.push(read(a));
+  delete mid.value;log.push(read(a));delete root.value;log.push(read(a)===undefined);
+  let count=0;Object.defineProperty(root,'value',{get(){count++;return this===a?22:1},configurable:true});
+  log.push(read(a),read(a),count);
+  Object.setPrototypeOf(a,new Proxy({},{get(o,k,r){return r===a?41:0}}));
+  log.push(read(a));Object.setPrototypeOf(a,{value:42});log.push(read(a));
+  values[3].value=4;log.push(read(values[3]));log.join('/')
+JS
+check_script("polymorphic inherited reads and invalidation", DEEP_GET, "17000/13/7/13/true/22/22/2/41/42/4")
+check_script("inherited virtual function property", "function f(o){return o.length}let a=function(){},b=function(x,y){};let n=0;for(let i=0;i<2000;i++)n+=f(i%2?a:b);n", "2000")
+check_script("missing then inherited", "function f(x){return x.later}let p={},o=Object.create(Object.create(p)),ok=true;for(let i=0;i<2000;i++)ok=ok&&f(o)===undefined;p.later=31;ok&&f(o)===31", "true")
+
+check_script("nested member resolution", "let a={x:{y:{z:17}}}; function f(){return ()=>a.x.y.z}f()()", "17")
+check_script("member arguments and super", "class A{get item(){return {x:7}}}class B extends A{v(){return super.item.x+arguments.length}}new B().v(1,2)", "9")
+check_script("delimiter primaries", "const x=4;let p=(a,b)=>a?b:null; p(true,x)+p(1,2)", "6")
+check_script("strict duplicate parameters", "let ok=false;try{eval('function f(a,b,c,a){\"use strict\";return 1}')}catch(e){ok=e instanceof SyntaxError}ok", "true")
+check_script("default and destructuring", "function pick({v},x=v){return x}pick({v:9})", "9")
+
+JS_PROF_ERRS["reset probe"] = 1
+JS_PROF_FUNCS["reset probe"] = []
+js_prof_reset()
+check_result("reset both profiler tables", (JS_PROF_FUNCS.size + JS_PROF_ERRS.size).to_s, "0")
+
+SPREAD_COPY = <<~JS
+  let log=[], key=Symbol(), src={get x(){log.push(1);return 20},[key]:4};
+  Object.defineProperty(src,'hidden',{value:3});
+  Object.defineProperty(src,'__proto__',{value:5,enumerable:true});
+  let mark=n=>(log.push(n),n);
+  function merge(v,t){return {a:mark(0),...v,x:mark(2),...t,b:mark(3)}}
+  for(let i=0;i<500;i++)merge({x:14},{z:i});
+  log=[]; let a=merge(src,null), result=[log.join(''),a.x,a[key],a.hidden===undefined,a.__proto__,Object.getPrototypeOf(a)===Object.prototype];
+  log=[];try{merge({get x(){throw 7}},null)}catch(e){result.push(log.join(''),e)}
+  result.push(merge('xy',{x:9})[1],merge(undefined,{x:9}).x);
+  result.join('/')
+JS
+check_script("object spread evaluation and definitions", SPREAD_COPY, "0123/2/4/true/5/true/0/7/y/9")
+check_script("large spread with optional fields", "function model(v){return {a:1,b:2,c:3,d:4,e:5,f:6,g:7,h:8,i:9,...v,y:v?.x??12}}let n=0;for(let i=0;i<500;i++){let v=model(i%2?{x:3,h:2}:null);n+=v.h+v.y}n", "6250")
+check_script("spread captured source", "function make(v){return ()=>({...v,y:v.x+1})}let f=make({x:1}),n=0;for(let i=0;i<500;i++)n+=f().y;n", "1000")
+
 owner = js_new_realm(nil)
 js_gc_collect()
 roots = JS_GC_REALMS.size

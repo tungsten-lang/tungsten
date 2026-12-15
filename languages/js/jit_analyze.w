@@ -1304,7 +1304,20 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       i += 1
     return true
   if k == :object
-    return false if jit_plain_obj_keys(n) == nil
+    if jit_plain_obj_keys(n) == nil
+      # Object spread has observable reads. Never give it a static
+      # shape or let a later value run before a getter on the source.
+      return false if n.list.size > 32
+      spread = false
+      n.list.each ->(p)
+        if p.kind == :spread
+          return false if !jit_node_supported?(p.a)
+          spread = true
+        else
+          return false if p.kind != :prop || p.str != "init" || p.has?(F_COMPUTED) || p.has?(F_METHOD)
+          return false if (p.a.kind != :ident && p.a.kind != :string) || p.a.str == "__proto__"
+          return false if !jit_node_supported?(p.b)
+      return spread
     i = 0
     while i < n.list.size
       return false if !jit_node_supported?(n.list[i].b)
@@ -2333,7 +2346,8 @@ JIT_NO_PARAM_SPEC = {}
     elsif k == :object
       i = 0
       while i < e.list.size
-        scan_expr(e.list[i].b, false, false)
+        p = e.list[i]
+        scan_expr(p.kind == :spread ? p : p.b, false, false)
         i += 1
     elsif k == :seq
       i = 0

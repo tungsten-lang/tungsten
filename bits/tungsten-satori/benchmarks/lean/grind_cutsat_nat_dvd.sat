@@ -1,0 +1,32 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_nat_dvd.lean (Apache-2.0). Suffixes are source lines.
+
+-- ex₁
++ grind_cutsat_nat_dvd_2 (a : ℕ) (h1 : 2 ∣ a) (h2 : 2 ∣ a + 1) : False
+  omega
+-- ex₂
++ grind_cutsat_nat_dvd_5 (a b : ℕ) (h0 : 2 ∣ a + 1) (h1 : 2 ∣ b + a) (h2 : 2 ∣ b + 2*a) : False
+  omega
+-- ex₃
++ grind_cutsat_nat_dvd_8 (a b : ℕ) (hyp2 : 2 ∣ a + 1) (h1 : 3 ∣ a + 3*b + a) (h2 : 2 ∣ 2*b + a + 3) (h3 : 3 ∣ 3 * b + 2 * a + 1) : False
+  omega
+-- ex₄
++ grind_cutsat_nat_dvd_11 (a b : ℕ) (h0 : 1 - 1 + 1*2 ∣ a + 1) (h1 : 2 ∣ b + a) (h2 : 2 ∣ b + 2*a) : False
+  omega
+-- ex₅
++ grind_cutsat_nat_dvd_14 (x y : ℕ) : 1 ≤ x + y → 100 ∣ x + y → 100 ≤ x + y := by intro h d; omega
++ grind_cutsat_nat_dvd_23 (x y : ℕ) : 5 ∣ x → ¬ 10 ∣ x → y = 7 → x - y ≤ 2 → x ≥ 6 → False := by intro d nd e lo hi; omega
++ grind_cutsat_nat_dvd_30 (i : ℕ) : i < 330 → 7 ∣ (660 + i) * (1319 - i) → 1319 - i < 1979 := by intros; omega
++ grind_cutsat_nat_dvd_33 (x y : ℕ) (hyp2 : 2 ≤ x) (hyp3 : x ≤ 3) (hyp4 : 2 ≤ y) (hyp5 : y ≤ 3) : 4 ≤ (x + y) % 8 ∧ (x + y) % 8 ≤ 6
+  have h : (x + y) / 8 = 0 := by omega
+  omega
++ grind_cutsat_nat_dvd_37 (x y : ℕ) (hyp2 : 2 ≤ x) (hyp3 : x ≤ 3) (hyp4 : 2 ≤ y) (hyp5 : y ≤ 3) : 4 ≤ (y + x) % 8 ∧ (x + y) % 8 ≤ 6
+  have h : (x + y) / 8 = 0 := by omega
+  have k : (y + x) / 8 = 0 := by omega
+  omega
++ grind_cutsat_nat_dvd_41 (x y : ℕ) (hyp2 : 2 ≤ x) (hyp3 : x ≤ 3) (hyp4 : 2 ≤ y) (hyp5 : y ≤ 3) : 4 ≤ (y + x) % 8 ∧ (y + x) % 8 ≤ 6
+  have h : (x + y) / 8 = 0 := by omega
+  have k : (y + x) / 8 = 0 := by omega
+  omega
++ grind_cutsat_nat_dvd_45 (i j k l : ℕ) : i / j + k + l - k = i / j + l := by omega
++ grind_cutsat_nat_dvd_48 (i j k l : ℕ) : i % j + k + l - k = i % j + l := by omega
++ grind_cutsat_nat_dvd_51 (i j k l : ℕ) : i * j + k + l - k = i * j + l := by omega

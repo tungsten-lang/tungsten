@@ -1,0 +1,27 @@
+-- Port of Lean v4.34.1 tests/elab/simp_arith_nonlinear_parent.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_integer
+
++ simp_arith_nonlinear_parent_16 (x y : ℤ) : (x + 0) * y = x * y := by simp
++ simp_arith_nonlinear_parent_19 (x y : ℕ) : (x + 0) * y = x * y := by simp
++ simp_arith_nonlinear_parent_22 (x y : ℤ) : (x + 0) * (y + 0) = x * y := by simp
++ simp_arith_nonlinear_parent_26 (x y : ℤ) : 2 * ((x + 0) * y) = 2 * (x * y) := by simp
++ simp_arith_nonlinear_parent_30 (x y : ℤ) : (x + 1 - 1) * y = x * y := by ring
++ simp_arith_nonlinear_parent_35 (x y : ℤ) : (x - 0) * y = x * y := by ring
++ simp_arith_nonlinear_parent_38 (x y z : ℤ) : (x - (y + 0)) * z = (x - y) * z := by simp
++ simp_arith_nonlinear_parent_42 (x y z : ℕ) : (x - (y + 0)) * z = (x - y) * z := by simp
++ simp_arith_nonlinear_parent_47 (x y : ℤ) : (-(x + 0)) * y = (-x) * y := by simp
++ simp_arith_nonlinear_parent_50 (x y : ℤ) : -((x + 0) * y) = -(x * y) := by simp
++ simp_arith_nonlinear_parent_56 (x y : ℤ) : lean_ediv (x + 0) y = lean_ediv x y := by simp
++ simp_arith_nonlinear_parent_59 (x y : ℤ) : lean_emod (x + 0) y = lean_emod x y := by simp
++ simp_arith_nonlinear_parent_62 (x : ℤ) : (x + 0) / 2 = x / 2 := by simp
++ simp_arith_nonlinear_parent_65 (x : ℤ) : (x + 0) % 2 = x % 2 := by simp
++ simp_arith_nonlinear_parent_68 (x y z : ℤ) : lean_ediv (x + 0) (y + 0) * z = lean_ediv x y * z := by simp
++ simp_arith_nonlinear_parent_71 (x y : ℕ) : (x + 0) / y = x / y := by simp
++ simp_arith_nonlinear_parent_74 (x y : ℕ) : (x + 0) % y = x % y := by simp
++ simp_arith_nonlinear_parent_78 (x : ℤ) : (x / 2 + 0) + 1 = x / 2 + 1 := by simp
++ simp_arith_nonlinear_parent_81 (x : ℤ) : (x % 2 + 0) + 1 = x % 2 + 1 := by simp
++ simp_arith_nonlinear_parent_86 (x : ℤ) : (x + 0) + 1 = x + 1 := by simp
++ simp_arith_nonlinear_parent_89 (x : ℤ) : 2 * (x + 0) = 2 * x := by simp
++ simp_arith_nonlinear_parent_92 (x : ℤ) : (x + 0) * 2 = 2 * x := by ring
++ simp_arith_nonlinear_parent_96 (x : ℤ) : (-2) * (x + 0) = -2 * x := by simp

@@ -719,8 +719,13 @@ and `calc` retain their existing proof blocks.
   proves a goal. This check covers two to five scalar variables and
   non-nested literal powers through eight.
 * `positivity` collects sign facts of the goal's subterms (`|x|`, `exp x`, `√x`, even powers) and runs `nlinarith`.
-* `omega` is `linarith` with case splits on truncated ℕ subtraction `a - b` (`b ≤ a` with `a - b + b = a`, or `a ≤ b`
-  with `a - b = 0`), at most 3 deep.
+* `omega` extends `linarith` with integer case splits, including truncated
+  natural subtraction, absolute values and min/max. It unfolds divisibility
+  to a remainder equation. For finite alternatives such as
+  `(x = 1 ∧ y = 2) ∨ (x = 2 ∧ y = 1)`, it keeps each pair together and
+  propagates affine equalities before trying another split. A bounded search
+  builds kernel proofs by cases and falls back to ordinary arithmetic.
+  See the [Lean regression and stress suite](benchmarks/lean/README.md).
 * `t1 <;> t2` runs `t2` on every goal `t1` leaves (a line ending in `<;>` continues on the next indented line);
   `all_goals t` runs `t`, which may contain `<;>`, on every open goal; `(t)` groups a tactic sequence. `at h1 h2 ⊢` lists may
   include the goal.

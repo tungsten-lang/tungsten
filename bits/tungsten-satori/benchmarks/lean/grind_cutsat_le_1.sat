@@ -1,0 +1,12 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_le_1.lean (Apache-2.0). Suffixes are source lines.
+
+-- Counterexample to the source goal.
++ grind_cutsat_le_1_10 : ¬ (∀ a b : ℤ, a ≤ 3 → a > 2 → a + b < 3 → False)
+  intro h
+  specialize h 3 (-1)
+  contradiction
++ grind_cutsat_le_1_14 (a : ℤ) (h1 : a ≤ 3) (h2 : a > 5) : False := by omega
++ grind_cutsat_le_1_17 (a b : ℤ) (h1 : a ≤ 3) (h2 : a + b > 5) (h3 : a - b > 1) : False := by omega
++ grind_cutsat_le_1_20 (a b c : ℤ) (h1 : a ≤ 3) (h2 : a + b > 5) (h3 : a - c > 1) : b ≤ c → c ≤ b → False := by intros; omega
+-- ex₁
++ grind_cutsat_le_1_23 (a b c : ℤ) (h1 : a ≤ 3) (h2 : a + b > 5) (h3 : a - c > 1) : b ≤ c → c ≤ b → False := by intros; omega

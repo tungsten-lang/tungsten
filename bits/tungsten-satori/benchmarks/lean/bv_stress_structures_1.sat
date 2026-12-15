@@ -1,0 +1,9 @@
+-- Port of Lean v4.34.1 tests/elab_bench/bv_stress_structures_1.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_payload
+
+-- mwne
++ bv_stress_structures_1_2075 (n : lean_node) (h : lean_rel n) :
+    ∀ i < 8, (n.payload 0).x 0 i ↔ (((n.payload 0).a i ∧ (n.payload 0).b i) ∨ 0 / 2^i % 2 = 1)
+  unfold lean_rel at h
+  exact h 0 (by decide) 0 (by decide)

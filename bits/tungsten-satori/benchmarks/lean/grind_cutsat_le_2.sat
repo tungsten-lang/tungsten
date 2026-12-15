@@ -1,0 +1,14 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_le_2.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_le_2_5 (a b c d e : ℤ) : 2*a + b ≥ 1 → b ≥ 0 → c ≥ 0 → d ≥ 0 → e ≥ 0 → a ≥ 3*c → c ≥ 6*e → d - e*5 ≥ 0 → a + b + 3*c + d + 2*e ≥ 0
+  intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_le_2_21 : ¬ (∀ a b c d e : ℤ, a + b ≥ 0 → a = 2*c + 1 → c*2 = 3*d → c + d ≤ 0)
+  intro h
+  specialize h 7 0 3 2 4
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_le_2_34 : ¬ (∀ a b c : ℤ, 2*a + 3*b = 7 → 4*a + 7*c = 5 → a ≥ 10 → False)
+  intro h
+  specialize h 17 (-9) (-9)
+  contradiction

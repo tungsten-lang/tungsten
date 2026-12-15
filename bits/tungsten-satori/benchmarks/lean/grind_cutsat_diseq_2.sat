@@ -1,0 +1,20 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_diseq_2.lean (Apache-2.0). Suffixes are source lines.
+
+-- ex₁
++ grind_cutsat_diseq_2_5 (a b c : ℤ) : a + 2*b = 0 → c + b = -b → a = c := by intros; omega
+-- ex₂
++ grind_cutsat_diseq_2_8 (a b c : ℤ) : a + 2*b = 0 → a = c → c + b = -b := by intros; omega
+-- ex₃
++ grind_cutsat_diseq_2_11 (a b c : ℤ) : a + b + c = 0 → a = c → b = 4 → c = -2 := by intros; omega
+-- ex₄
++ grind_cutsat_diseq_2_25 (a b c d : ℤ) : a = 2*b + 2*c → a - 2*b - 2*d ≠ 0 → c ≠ d := by intros; omega
+-- ex₅
++ grind_cutsat_diseq_2_28 (a b c : ℤ) : c = a → a + b ≤ 3 → 2 < b + c → a + b = 3 := by intros; omega
+-- ex₆
++ grind_cutsat_diseq_2_31 (a b : ℤ) : 3 ≤ a + b → b + a ≠ 3 → a ≠ 4 - b → a ≠ 5 - b → a ≠ -b + 6 → b + a ≠ 7 → a + b ≠ 8 → b + a < 9 → False
+  intros; omega
++ grind_cutsat_diseq_2_34 (a b : ℤ) : b + a < 8 → 3 ≤ a + b → b + a ≠ 3 → a ≠ 4 - b → a ≠ 5 - b → a ≠ -b + 6 → b + a ≠ 7 → False := by intros; omega
++ grind_cutsat_diseq_2_51 (a : ℤ) : 1 ≤ a → a ≠ 1 → a ≤ 2 → a ≠ 2 → False := by intros; omega
++ grind_cutsat_diseq_2_54 (a : ℤ) : 1 ≤ a → a ≤ 2 → a ≠ 1 → a ≠ 2 → False := by intros; omega
++ grind_cutsat_diseq_2_57 (a : ℤ) : a ≠ 2 → 1 ≤ a → a ≤ 2 → a ≠ 1 → False := by intros; omega
++ grind_cutsat_diseq_2_60 (a : ℤ) : a ≠ 1 → a ≠ 2 → 1 ≤ a → a ≤ 2 → False := by intros; omega

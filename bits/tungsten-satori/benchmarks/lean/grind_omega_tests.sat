@@ -1,0 +1,32 @@
+-- Port of Lean v4.34.1 tests/elab/grind_omega_tests.lean (Apache-2.0). Suffixes are source lines.
+
+-- Int.abs_sub_lt_of_lt_lt.extracted_1_1
++ grind_omega_tests_6 (m a b : ℕ) (ha : a < m) (hb : b < m) :
+    (-(m : ℤ)) < ((b : ℤ) - (a : ℤ)) ∧ ((b : ℤ) - (a : ℤ) < (m : ℤ)) := by omega
+
+-- Six correlated pairs. Splitting on the first two determines all the others.
++ grind_omega_tests_13 (a b c d e f a' b' c' d' e' f' : ℤ)
+    (h1 : c = a + 3 * b) (h2 : c' = a' + b')
+    (h3 : d = 2 * a + 3 * b) (h4 : d' = 2 * a' + b')
+    (h5 : e = a + b) (h6 : e' = 3 * a' + b')
+    (h7 : f = a + 2 * b) (h8 : f' = 3 * a' + 2 * b')
+    (ha : a = 0 ∧ a' = 0 ∨ a = 1 ∧ a' = 1 ∨ a = -1 ∧ a' = -1 ∨ a = 1 ∧ a' = 2 ∨
+      a = 2 ∧ a' = 1 ∨ a = -1 ∧ a' = -2 ∨ a = -2 ∧ a' = -1 ∨ a = 1 ∧ a' = 3 ∨
+      a = 3 ∧ a' = 1 ∨ a = -1 ∧ a' = -3 ∨ a = -3 ∧ a' = -1)
+    (hb : b = 0 ∧ b' = 0 ∨ b = 1 ∧ b' = 1 ∨ b = -1 ∧ b' = -1 ∨ b = 1 ∧ b' = 2 ∨
+      b = 2 ∧ b' = 1 ∨ b = -1 ∧ b' = -2 ∨ b = -2 ∧ b' = -1 ∨ b = 1 ∧ b' = 3 ∨
+      b = 3 ∧ b' = 1 ∨ b = -1 ∧ b' = -3 ∨ b = -3 ∧ b' = -1)
+    (hc : c = 0 ∧ c' = 0 ∨ c = 1 ∧ c' = 1 ∨ c = -1 ∧ c' = -1 ∨ c = 1 ∧ c' = 2 ∨
+      c = 2 ∧ c' = 1 ∨ c = -1 ∧ c' = -2 ∨ c = -2 ∧ c' = -1 ∨ c = 1 ∧ c' = 3 ∨
+      c = 3 ∧ c' = 1 ∨ c = -1 ∧ c' = -3 ∨ c = -3 ∧ c' = -1)
+    (hd : d = 0 ∧ d' = 0 ∨ d = 1 ∧ d' = 1 ∨ d = -1 ∧ d' = -1 ∨ d = 1 ∧ d' = 2 ∨
+      d = 2 ∧ d' = 1 ∨ d = -1 ∧ d' = -2 ∨ d = -2 ∧ d' = -1 ∨ d = 1 ∧ d' = 3 ∨
+      d = 3 ∧ d' = 1 ∨ d = -1 ∧ d' = -3 ∨ d = -3 ∧ d' = -1)
+    (he : e = 0 ∧ e' = 0 ∨ e = 1 ∧ e' = 1 ∨ e = -1 ∧ e' = -1 ∨ e = 1 ∧ e' = 2 ∨
+      e = 2 ∧ e' = 1 ∨ e = -1 ∧ e' = -2 ∨ e = -2 ∧ e' = -1 ∨ e = 1 ∧ e' = 3 ∨
+      e = 3 ∧ e' = 1 ∨ e = -1 ∧ e' = -3 ∨ e = -3 ∧ e' = -1)
+    (hf : f = 0 ∧ f' = 0 ∨ f = 1 ∧ f' = 1 ∨ f = -1 ∧ f' = -1 ∨ f = 1 ∧ f' = 2 ∨
+      f = 2 ∧ f' = 1 ∨ f = -1 ∧ f' = -2 ∨ f = -2 ∧ f' = -1 ∨ f = 1 ∧ f' = 3 ∨
+      f = 3 ∧ f' = 1 ∨ f = -1 ∧ f' = -3 ∨ f = -3 ∧ f' = -1) :
+    a = 0 ∧ b = 0
+  omega

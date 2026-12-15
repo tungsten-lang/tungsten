@@ -1,0 +1,3 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_zero.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_zero_2 (y z : ℕ) (hy : y = 0) (hz : z = 0) : 0 = y + z := by omega

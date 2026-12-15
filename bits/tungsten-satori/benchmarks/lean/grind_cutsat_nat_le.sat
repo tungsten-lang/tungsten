@@ -1,0 +1,13 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_nat_le.lean (Apache-2.0). Suffixes are source lines.
+
+-- ex1
++ grind_cutsat_nat_le_6 (x y z : ℕ) : x < y + z → y + 1 < z → z + x < 3*z := by intros; omega
+-- ex2
++ grind_cutsat_nat_le_9 (p : Prop) (x y z : ℕ) : x < y + z → y + 1 < z → (p ↔ z + x < 3*z) → p := by intro h1 h2 h; apply h.mpr; omega
+-- ex3
++ grind_cutsat_nat_le_12 (x y : ℕ) : 27 ≤ 13*x + 11*y → 13*x + 11*y ≤ 30 → 7*y ≤ 9*x + 10 → 9*x ≤ 4 + 7*y → False := by intros; omega
++ grind_cutsat_nat_le_22 (a b c : ℕ) : ((a + b) : ℤ) = 0 → a + b + b ≤ c → b ≤ c := by intros; omega
++ grind_cutsat_nat_le_25 (a b c : ℕ) : ((a + b) : ℤ) = 0 → a + b + b ≤ c → (b : ℤ) ≤ (c : ℤ) := by intros; omega
++ grind_cutsat_nat_le_28 (a b c : ℕ) : a + b < c → c ≥ 0 := by intros; omega
++ grind_cutsat_nat_le_31 (a b : ℤ) : a + b = (2 : ℤ) → a - 2 = -b := by intros; omega
++ grind_cutsat_nat_le_50 (a b c : ℕ) : c > a * b → c ≥ 1 := by intros; omega

@@ -1,0 +1,5 @@
+-- Port of Lean v4.34.1 tests/elab/simp_nat_arith.lean (Apache-2.0). Suffixes are source lines.
+
++ simp_nat_arith_1 (x y : ℕ) : (2*x + y = 4) ↔ (y + x + x = 4) := by constructor <;> intro h <;> omega
++ simp_nat_arith_4 (x y : ℕ) : (2*x + y ≤ 3) ↔ (y + x + x ≤ 3) := by constructor <;> intro h <;> omega
++ simp_nat_arith_7 (f : ℕ → ℕ) (x y : ℕ) : f (2*x + y) = f (y + x + x) := by congr; omega

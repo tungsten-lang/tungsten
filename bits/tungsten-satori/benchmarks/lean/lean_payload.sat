@@ -1,0 +1,8 @@
+-- Shared by the two reflective structure tests. Index the five nested
+-- payloads by depth, their 200 fields by number, and each byte by bit.
+structure lean_payload := (a : ℕ → Prop) (b : ℕ → Prop) (x : ℕ → ℕ → Prop)
+structure lean_node := (payload : ℕ → lean_payload)
+
+-> lean_rel (n : lean_node) : Prop :=
+  ∀ d < 5, ∀ j < 200, ∀ i < 8,
+    (n.payload d).x j i ↔ (((n.payload d).a i ∧ (n.payload d).b i) ∨ j / 2^i % 2 = 1)

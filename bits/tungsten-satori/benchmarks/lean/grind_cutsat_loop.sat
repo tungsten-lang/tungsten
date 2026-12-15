@@ -1,0 +1,6 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_loop.lean (Apache-2.0). Suffixes are source lines.
+
+-- mwe
++ grind_cutsat_loop_11 (b : ℕ) (p : ℕ) (x1 x2 : ℕ) (hb0 : b ≠ 0) (hab : 0 ∣ b) : 0 / p ^ x1 ∣ b / p ^ x2 := by omega
++ grind_cutsat_loop_18 (b : ℕ) (h1 : b ≠ 0) (h2 : 0 ∣ b) : False := by omega
++ grind_cutsat_loop_21 (a b : ℕ) (h : 0 ∣ a + b) (h1 : a + b ≠ 0) : False := by omega

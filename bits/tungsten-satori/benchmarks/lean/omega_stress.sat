@@ -1,0 +1,37 @@
+-- Port of Lean v4.34.1 tests/elab_bench/omega_stress.lean (Apache-2.0). Suffixes are source lines.
+-- Original example by Bhavik Mehta. The four clauses represent twice,
+-- within, next_min and next_add on triples of natural numbers.
+-> hollom_le (x y n u v m : ℕ) : Prop :=
+  m + 2 ≤ n ∨ (n = m ∧ x ≤ u ∧ y ≤ v) ∨
+    (n = m + 1 ∧ min x y + 1 ≤ min u v) ∨ (n = m + 1 ∧ x + y ≤ 2 * (u + v))
+
+-- The fields of the PartialOrder instance. Strict order is defined by
+-- the forward comparison and the negation of its converse.
++ omega_stress_34 (x y n u v m a b k : ℕ) :
+    hollom_le x y n x y n ∧
+    (hollom_le x y n u v m → hollom_le u v m a b k → hollom_le x y n a b k) ∧
+    (hollom_le x y n u v m → hollom_le u v m x y n → x = u ∧ y = v ∧ n = m)
+  unfold hollom_le
+  constructor
+  · right; left; linarith
+  constructor
+  · intro h g
+    obtain h1 | h2 | h3 | h4 := h
+    · obtain g1 | g2 | g3 | g4 := g <;> left <;> linarith
+    · obtain g1 | g2 | g3 | g4 := g
+      · left; linarith
+      · right; left; linarith
+      · right; right; left; omega
+      · right; right; right; linarith
+    · obtain g1 | g2 | g3 | g4 := g
+      · left; linarith
+      · right; right; left; omega
+      · left; linarith
+      · left; linarith
+    · obtain g1 | g2 | g3 | g4 := g
+      · left; linarith
+      · right; right; right; linarith
+      · left; linarith
+      · left; linarith
+  · intro h g
+    obtain h1 | h2 | h3 | h4 := h <;> obtain g1 | g2 | g3 | g4 := g <;> linarith

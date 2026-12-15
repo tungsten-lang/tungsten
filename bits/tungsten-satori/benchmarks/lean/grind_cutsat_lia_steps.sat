@@ -1,0 +1,9 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_lia_steps.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_lia_steps_13 (x : ℤ) (y : ℤ) (h0 : ((0 ≤ ((27300 * x) - (24501 * y))) ∧ (((27300 * x) - (24501 * y)) ≤ 99) ∧ (1 ≤ ((27301 * x) - (24500 * y))) ∧ (((27301 * x) - (24500 * y)) ≤ 100))) :
+    False
+  omega
++ grind_cutsat_lia_steps_24 (x y : ℤ) : 27 ≤ 11*x + 13*y → 11*x + 13*y ≤ 45 → -10 ≤ 7*x - 9*y → 7*x - 9*y ≤ 4 → False := by intros; omega
++ grind_cutsat_lia_steps_56 (x : ℤ) (y : ℤ) (h0 : ((0 ≤ ((27300 * x) - (24501 * y))) ∧ (((27300 * x) - (24501 * y)) ≤ 99) ∧ (1 ≤ ((27301 * x) - (24500 * y))) ∧ (((27301 * x) - (24500 * y)) ≤ 100))) :
+    False
+  omega

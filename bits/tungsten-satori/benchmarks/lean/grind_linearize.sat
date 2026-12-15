@@ -1,0 +1,118 @@
+-- Port of Lean v4.34.1 tests/elab/grind_linearize.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_integer
+
++ grind_linearize_2 (x y z w : ℤ) : z * x * y = 4 → x = z + w → z = 1 → w = 2 → False
+  intro h ex ez ew; rw [ex, ez, ew] at h; omega
++ grind_linearize_5 (x y z w : ℤ) : y * z * x = 4 → x = z + w → z = 1 → w = 2 → False
+  intro h ex ez ew; rw [ex, ez, ew] at h; omega
++ grind_linearize_8 (x y z w : ℤ) : y * z * x * w = 4 → x = 0 → False := by intro h ex; rw [ex] at h; omega
++ grind_linearize_11 (x y z w : ℤ) : x = z + w → z = 1 → w = 2 → z * x * y = 4 → False
+  intro ex ez ew h; rw [ex, ez, ew] at h; omega
++ grind_linearize_14 (x y z : ℤ) : x = 3 → z = 1 → z * x * y = 4 → False := by intro ex ez h; rw [ex, ez] at h; omega
++ grind_linearize_17 (x y z w : ℤ) : x = 1 → y = 2 → z = 3 → w = 4 → x * y * z * w = 24 := by auto
++ grind_linearize_20 (x y z w : ℤ) : 1 ≤ x → x < 2 → y = 2 → z = 3 → w = 4 → x * y * z * w = 24 := by auto
++ grind_linearize_23 (x y z w : ℤ) : x = 1 → y = 2 → z = 3 → w = 4 → x * (y * z) * w = 24 := by auto
++ grind_linearize_26 (x y : ℤ) : 1 ≤ x → x ≤ 1 → 2 ≤ y → y ≤ 2 → x * y = 2 := by auto
++ grind_linearize_29 (a : ℕ) (ha : a < 8) (b : ℕ) (hb : b = 2) : a * b < 8 * b := by auto
++ grind_linearize_32 (a : ℕ) (ha : a < 8) (b c : ℕ) : 2 ≤ b → c = 1 → b ≤ c + 1 → a * b < 8 * b := by auto
++ grind_linearize_35 (s : ℕ) (h : s = 4) : 4 < s - 1 + (s - 1) * (s - 1 - 1) / 2 := by auto
++ grind_linearize_38 (a b : ℤ) : lean_ediv a b = 0 → b = 2 → a = 0 ∨ a = 1
+  intro h e
+  rw [e] at h
+  unfold lean_ediv at h
+  omega
++ grind_linearize_41 (a b : ℤ) : b = 2 → lean_ediv a b = 0 → a = 0 ∨ a = 1
+  intro e h
+  rw [e] at h
+  unfold lean_ediv at h
+  omega
++ grind_linearize_44 (a b : ℤ) : b > 0 → b = 2 → lean_ediv a b = 0 → a = 0 ∨ a = 1
+  intro h0 e h
+  rw [e] at h
+  unfold lean_ediv at h
+  omega
++ grind_linearize_47 (a b : ℕ) : b > 0 → b = 2 → a / b = 0 → a = 0 ∨ a = 1
+  intro h0 e h
+  rw [e] at h
+  omega
++ grind_linearize_50 (a b c : ℤ) : lean_emod a b = 1 → b = 2 → a = 2 * c → False
+  intro h e h2
+  rw [e] at h
+  unfold lean_emod at h
+  omega
++ grind_linearize_53 (a b c : ℤ) : b = 2 → lean_emod a b = 1 → a = 2 * c → False
+  intro e h h2
+  rw [e] at h
+  unfold lean_emod at h
+  omega
++ grind_linearize_56 (a b c : ℤ) : b > 0 → b = 2 → lean_emod a b = 1 → a = 2 * c → False
+  intro h0 e h h3
+  rw [e] at h
+  unfold lean_emod at h
+  omega
++ grind_linearize_59 (a b c : ℕ) : b > 0 → b = 2 → a % b = 1 → a = 2 * c → False
+  intro h0 e h h3
+  rw [e] at h
+  omega
++ grind_linearize_62 (a b c d : ℕ) : b > 0 → d = 1 → b = d + 1 → a % b = 1 → a = 2 * c → False
+  intro h0 h1 h2 h h4
+  have e : b = 2 := by omega
+  rw [e] at h
+  omega
++ grind_linearize_65 (a b c d : ℕ) : b > 1 → d = 1 → b ≤ d + 1 → a % b = 1 → a = 2 * c → False
+  intro h0 h1 h2 h h4
+  have e : b = 2 := by omega
+  rw [e] at h
+  omega
++ grind_linearize_68 (b : ℤ) : lean_emod 4 b = 1 → b = 2 → False
+  intro h e
+  rw [e] at h
+  unfold lean_emod at h
+  exact h
++ grind_linearize_71 (b : ℤ) : b = 2 → lean_emod 4 b = 1 → False
+  intro e h
+  rw [e] at h
+  unfold lean_emod at h
+  exact h
++ grind_linearize_74 (b : ℕ) : 4 % b = 1 → b = 2 → False
+  intro h e
+  rw [e] at h
+  omega
++ grind_linearize_77 (b : ℤ) : lean_ediv 4 b = 1 → b = 2 → False
+  intro h e
+  rw [e] at h
+  unfold lean_ediv at h
+  exact h
++ grind_linearize_80 (b : ℕ) : 4 / b = 1 → b = 2 → False
+  intro h e
+  rw [e] at h
+  omega
++ grind_linearize_83 (b : ℤ) : lean_emod 4 b = 1 → b ≤ 2 → 2 ≤ b → False
+  intro h h1 h2
+  have e : b = 2 := by omega
+  rw [e] at h
+  unfold lean_emod at h
+  exact h
++ grind_linearize_86 (b : ℤ) : b ≤ 2 → 2 ≤ b → lean_emod 4 b = 1 → False
+  intro h0 h1 h
+  have e : b = 2 := by omega
+  rw [e] at h
+  unfold lean_emod at h
+  exact h
++ grind_linearize_89 (b : ℕ) : 4 % b = 1 → b ≤ 2 → 2 ≤ b → False
+  intro h h1 h2
+  have e : b = 2 := by omega
+  rw [e] at h
+  omega
++ grind_linearize_92 (b : ℤ) : lean_ediv 4 b = 1 → b ≤ 2 → 2 ≤ b → False
+  intro h h1 h2
+  have e : b = 2 := by omega
+  rw [e] at h
+  unfold lean_ediv at h
+  exact h
++ grind_linearize_95 (b : ℕ) : 4 / b = 1 → b ≤ 2 → 2 ≤ b → False
+  intro h h1 h2
+  have e : b = 2 := by omega
+  rw [e] at h
+  omega

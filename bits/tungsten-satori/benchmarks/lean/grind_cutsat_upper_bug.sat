@@ -1,0 +1,7 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_upper_bug.lean (Apache-2.0). Suffixes are source lines.
+
+-- Counterexample to the source goal.
++ grind_cutsat_upper_bug_8 : ¬ (∀ a b : ℤ, a ≤ 5 → a ≠ 4 → 2 ∣ a → False)
+  intro h
+  specialize h 2 0
+  contradiction

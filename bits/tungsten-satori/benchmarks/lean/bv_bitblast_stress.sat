@@ -1,0 +1,22 @@
+-- Port of Lean v4.34.1 tests/elab/bv_bitblast_stress.lean (Apache-2.0). Suffixes are source lines.
+
+-- t1
++ bv_bitblast_stress_7 (x y : ℕ → Prop) (h : ∀ i < 64, x i ↔ y i) :
+    ∀ i < 64, (¬ x i ∧ y i) ↔ (¬ y i ∧ x i)
+  intro i hi; rw [h i hi]
+-- t2
++ bv_bitblast_stress_10 (x y : ℕ → Prop) (h : ∀ i < 512, x i ↔ y i) :
+    ∀ i < 512, (¬ x i ∧ y i) ↔ (¬ y i ∧ x i)
+  intro i hi; rw [h i hi]
+-- t3
++ bv_bitblast_stress_13 (x y : ℕ → Prop) (h : ∀ i < 1024, x i ↔ y i) :
+    ∀ i < 1024, (¬ x i ∧ y i) ↔ (¬ y i ∧ x i)
+  intro i hi; rw [h i hi]
+-- t4
++ bv_bitblast_stress_16 (x y : ℕ → Prop) (h : ∀ i < 2048, x i ↔ y i) :
+    ∀ i < 2048, (¬ x i ∧ y i) ↔ (¬ y i ∧ x i)
+  intro i hi; rw [h i hi]
+-- t5
++ bv_bitblast_stress_19 (x y : ℕ → Prop) (h : ∀ i < 4096, x i ↔ y i) :
+    ∀ i < 4096, (¬ x i ∧ y i) ↔ (¬ y i ∧ x i)
+  intro i hi; rw [h i hi]

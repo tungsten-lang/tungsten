@@ -5549,10 +5549,61 @@ SATORI_GOAL_ELAB = {}
       split_top(inner, ",").each -> (p)
         if p.size > 0
           extra.push(proof_expr(goal, p))
+    # Names are needed to elaborate hints, but arithmetic uses propositions.
+    # A single assumption proves every identical copy, even after splitting.
+    if goal.hyps.size >= 8
+      seen = {}
+      unique = []
+      goal.hyps.each -> (h)
+        if tm_set_add?(seen, h[1])
+          unique.push(h)
+      if unique.size < goal.hyps.size
+        goal = Goal.new(goal.fixes, unique, goal.concl)
+    original = nil
+    if @omega_mode
+      if goal.hyps.any?(-> (h) binop_opcode(h[1]) == OP_OR) || extra.any?(-> (t) binop_opcode(t.concl) == OP_OR)
+        proof = FiniteChoices.new(@d, goal.concl).prove(goal.hyps, extra)
+        if proof != nil
+          return close(g, proof)
+      # Expose divisibility before collecting quotient/remainder constraints.
+      # Use the actual definition, preserving dependencies of every hint.
+      if @k.defs.has_key?("dvd")
+        facts = []
+        goal.hyps.each -> (h)
+          if omega_dvd?(h[1])
+            facts.push(@k.assume(h[1]))
+        extra.each -> (th)
+          if omega_dvd?(th.concl)
+            facts.push(th)
+        if facts.size > 0 || omega_dvd?(goal.concl)
+          unfold = Simp.new(@d, [make_rule(@d, @k.defs["dvd"], "dvd")])
+          facts.each -> (th)
+            conv = unfold.simp_conv_opt(th.concl, 0)
+            if conv != nil
+              extra.push(@k.eq_mp(conv, th))
+          if omega_dvd?(goal.concl)
+            original = unfold.simp_conv_opt(goal.concl, 0)
+            if original != nil
+              goal = goal.with_concl(original.concl.b)
     solve = -> (c) linarith_leaf(goal.with_concl(c), extra, with_casts)
-    close(g, prove_conjuncts(goal.concl, solve))
+    proof = prove_conjuncts(goal.concl, solve)
+    close(g, original == nil ? proof : @k.eq_mp(@k.sym(original), proof))
+
+  -> omega_dvd?(p)
+    if p.tag != :app
+      return false
+    if p.a.op == OP_NOT
+      return omega_dvd?(p.b)
+    if p.a.tag != :app
+      return false
+    op = p.a.a.op
+    if op == OP_AND || op == OP_OR
+      return omega_dvd?(p.a.b) || omega_dvd?(p.b)
+    is_const?(p.a.a, "dvd")
 
   -> linarith_leaf(goal, extra, with_casts)
+    if goal.concl.op == OP_TRUE
+      return @k.truth
     if @nl_mode
       direct = square_certificate(goal, extra)
       if direct != nil
@@ -6358,6 +6409,27 @@ SATORI_GOAL_ELAB = {}
             out.push(canon)
     0
 
+  # A Prover lives for a single declaration. Reuse these immutable rules
+  # over both directions of equalities, conjuncts and case splits. The
+  # simplifier and its rewrite budget remain local to an arithmetic attempt.
+  -> arithmetic_rules
+    if @omega_mode && @omega_rules != nil
+      return @omega_rules
+    # Normalize the induction constructor even inside opaque function atoms;
+    # the resulting equality conversions carry the successor lemma's proof.
+    rules = []
+    successor = @session.lemma_at("succ_eq_add_one", ty_nat)
+    if successor != nil
+      rules.push(make_rule(@d, successor, "succ_eq_add_one.nat"))
+    if @omega_mode
+      [ty_nat, ty_int, ty_rat, ty_real].each -> (nty)
+        ["mul_one", "one_mul", "mul_zero", "zero_mul", "add_zero", "zero_add"].each -> ( stem )
+          lem_u = @session.lemma_at(stem, nty)
+          if lem_u != nil && lem_u.tags.size == 0
+            rules.push(make_rule(@d, lem_u, stem + "." + nty.name))
+      @omega_rules = rules
+    rules
+
   -> arith_prove_core(goal, extra, with_squares = true)
     c = goal.concl
     # negate goal into a comparison hypothesis
@@ -6381,18 +6453,7 @@ SATORI_GOAL_ELAB = {}
       key = cache.row_key(hyps, mode)
       if cache.missed?(key, c, hyps, mode)
         fail("linarith failed")
-    # Normalize the induction constructor even inside opaque function atoms;
-    # the resulting equality conversions carry the successor lemma's proof.
-    rules = []
-    successor = @session.lemma_at("succ_eq_add_one", ty_nat)
-    if successor != nil
-      rules.push(make_rule(@d, successor, "succ_eq_add_one.nat"))
-    if @omega_mode
-      [ty_nat, ty_int, ty_rat, ty_real].each -> (nty)
-        ["mul_one", "one_mul", "mul_zero", "zero_mul", "add_zero", "zero_add"].each -> ( stem )
-          lem_u = @session.lemma_at(stem, nty)
-          if lem_u != nil && lem_u.tags.size == 0
-            rules.push(make_rule(@d, lem_u, stem + "." + nty.name))
+    rules = arithmetic_rules
     # Fold closed numeric subterms (1 / 2 ^ 4 ↦ 1/16) on the same traversal.
     folder = Simp.new(@d, rules)
     # Reuse only terms already in normal form for the fixed successor
@@ -6401,6 +6462,8 @@ SATORI_GOAL_ELAB = {}
     folded = []
     bottom = nil
     hyps.each -> (h)
+      if h.concl.op == OP_FALSE
+        return @k.false_elim(h, c)
       begin
         if (h.concl.search_ops & TERM_LAMBDA) != 0
           h = @k.eq_mp(@d.beta_eta_conv(h.concl), h)

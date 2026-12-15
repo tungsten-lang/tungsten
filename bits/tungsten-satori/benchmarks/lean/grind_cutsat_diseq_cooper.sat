@@ -1,0 +1,6 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_diseq_cooper.lean (Apache-2.0). Suffixes are source lines.
+
+-- ex1
++ grind_cutsat_diseq_cooper_2 (x : ℤ) : 10 ≤ x → x ≤ 20 → x ≠ 11 → 11 ∣ x → False := by intros; omega
+-- ex2
++ grind_cutsat_diseq_cooper_5 (x y : ℤ) : 20 ≤ 2*x + y → 3*x + 2*y ≤ 38 → x ≠ 10 → 5 ∣ x → 4 ∣ y → y ≥ 4 → False := by intros; omega

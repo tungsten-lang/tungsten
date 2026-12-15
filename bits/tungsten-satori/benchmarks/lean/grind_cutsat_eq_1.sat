@@ -1,0 +1,38 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_eq_1.lean (Apache-2.0). Suffixes are source lines.
+
+def first_value : list ℤ → ℤ
+  | [] => 0
+  | x :: xs => x
+
+-- Counterexample to the source goal.
++ grind_cutsat_eq_1_12 : ¬ (∀ a b : ℤ, ∀ f : ℤ → ℤ, f a + b + 3 = 2 → False)
+  intro h
+  specialize h 0 (-1) (fun x => 0)
+  contradiction
++ grind_cutsat_eq_1_16 (a b : ℤ) (hyp2 : 2*a + 3*b = 0) (hyp3 : 2 ∣ 3*b + 1) : False := by omega
++ grind_cutsat_eq_1_19 (a b : ℤ) (hyp2 : 2 ∣ 3*a + 1) (hyp3 : 2*b + 3*a = 0) : False := by omega
++ grind_cutsat_eq_1_22 (a b c : ℤ) (hyp3 : c + 3*a = 0) (hyp4 : 2 ∣ 3*a + 1) (hyp5 : 2*b + c = 0) : False := by omega
++ grind_cutsat_eq_1_25 (a b c : ℤ) (hyp3 : 2*c + 3*a = 0) (hyp4 : 2*b + c = 0) (hyp5 : 2 ∣ 3*a + 1) : False := by omega
++ grind_cutsat_eq_1_28 (a c : ℤ) (hyp2 : 2*c + 3*a = 0) (hyp3 : c + 1 = 0) : False := by omega
++ grind_cutsat_eq_1_31 (a c : ℤ) (hyp2 : c + 3*a = 0) (hyp3 : c + 3*a = 1) : False := by omega
++ grind_cutsat_eq_1_34 (a c : ℤ) (hyp2 : c + 3*a = 0) (hyp3 : c - 3*a = 6) (hyp4 : 2*c + a = 0) : False := by omega
++ grind_cutsat_eq_1_37 (a b : ℤ) (hyp2 : 2 ∣ a + 1) (hyp3 : a = 2*b) : False := by omega
++ grind_cutsat_eq_1_40 (a b : ℤ) (hyp2 : a = 2*b) (hyp3 : 2 ∣ a + 1) : False := by omega
+-- ex₉
++ grind_cutsat_eq_1_43 (a b c : ℤ) (hyp3 : a + 2*b = 0) (hyp4 : -c + 2*b = 0) (hyp5 : a + c > 1) : False := by omega
++ grind_cutsat_eq_1_46 (a b c : ℤ) (hyp3 : a + c > 1) (hyp4 : a + 2*b = 0) (hyp5 : -c + 2*b = 0) : False := by omega
++ grind_cutsat_eq_1_49 (a b c : ℤ) (hyp3 : -a + -c > 1) (hyp4 : a + 2*b = 0) (hyp5 : -c + 2*b = 0) : False := by omega
++ grind_cutsat_eq_1_52 (a b c : ℤ) : -a + -c > 1 → a + 2*b = 0 → -c + 2*b = 0 → False := by intros; omega
++ grind_cutsat_eq_1_58 (p : Prop) (a c : ℤ) : a + 2*c > 10 → p ∨ (a + c) :: [] = (5 - c) :: [] → ¬p → False
+  intro h cases hn
+  obtain hp | e := cases
+  · exact hn hp
+  · have he : first_value ((a + c) :: []) = first_value ((5 - c) :: []) := by rw [e]
+    simp [first_value] at he
+    omega
++ grind_cutsat_eq_1_65 (a : ℤ) : a > 2 → a = 0 → False := by intros; omega
++ grind_cutsat_eq_1_68 (a b : ℤ) : a = 0 → b = 1 → a + b > 2 → False := by intros; omega
++ grind_cutsat_eq_1_71 (a b c : ℤ) : a = 0 → a + b > 2 → b = c → 1 = c → False := by intros; omega
++ grind_cutsat_eq_1_74 (p : ℤ) (n : ℕ) (hmp : (-((n + 1) :
+    ℤ) - 1) + 1 = p) (hnm : (-((n + 1 + 1) : ℤ) - 1) + 1 = (-((n + 1) : ℤ) - 1)) : p = (-(n : ℤ) - 1)
+  omega

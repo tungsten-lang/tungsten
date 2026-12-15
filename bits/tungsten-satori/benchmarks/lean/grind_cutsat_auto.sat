@@ -1,0 +1,26 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_auto.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_auto_2 (x : ℤ) : x > 7 → 2 * x > 14 := by intros; omega
++ grind_cutsat_auto_5 (x : ℤ) : 4 * x = 6 → 2 * x = 3 → False := by intros; omega
++ grind_cutsat_auto_8 (x y z : ℤ) (h : 2 * x + 3 * y - 4 * z = 11) : 2 * x ≥ 11 - 3 * y + 4 * z := by omega
+-- ex
++ grind_cutsat_auto_12 (x y z : ℤ) :
+    (15*x + 7*y - 11*z = 10) ∧ (8*x + 2*y - 6*z = 4) ∧ (6*x + 6*y - 11*z = 9) ∧ (9*x + 3*y = 15) ∧ (9*x + 3*y = 16) → False
+  intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_auto_40 : ¬ (∀ x y z w v : ℤ, (x + 2*y + 3*z - w + v = 0 ∧ 2*x - y + 7*z + 2*w = 14 ∧ v - 4*w ≥ 1 ∧ w ≥ 0 ∧ z ≤ 4 ∧ x ≥ -10 ∧ y ≤ 10 ∧ y ≥ -10) → False)
+  intro h
+  specialize h 121 (-10) (-34) 0 1
+  contradiction
++ grind_cutsat_auto_48 (x y : ℤ) : 4*x + 6*y = 9 → 5*x - 2*y = 1 → False := by intros; omega
++ grind_cutsat_auto_51 (x y z : ℤ) : 7*x + 2*y + 3*z = 25 → 2*x - 8*y + 11*z = 14 → 9*x + 4*y - 10*z = -1 → False := by intros; omega
++ grind_cutsat_auto_56 (x y z : ℤ) : x + y + z = 6 → 2*x + 4*y - z = 7 → x ≥ 3 → x ≤ 4 → 10*y ≥ 6 → 10*y ≤ 10 → z ≥ 2 → z ≤ 3 → False
+  intros; omega
++ grind_cutsat_auto_62 (p r : ℤ) : 2*(p - r) = 1 → False := by intros; omega
++ grind_cutsat_auto_66 (p q : ℤ) : 6*p + 9*q = 15 → 4*p - 3*q ≤ 1 → 5*p + 2*q ≥ 8 → p ≥ 0 → q ≤ 6 → False := by intros; omega
++ grind_cutsat_auto_71 (x y : ℤ) : 6*x + 9*y = 12 → 4*x - 2*y ≥ 1 → 5*x + 10*y ≤ 7 → x ≥ 0 → x ≤ 4 → 8*x - 5*y ≥ -3 → False := by intros; omega
++ grind_cutsat_auto_77 (x y z : ℤ) :
+    2 ≤ 12*x + 5*y + 7*z → 12*x + 5*y + 7*z ≤ 5 → -5 ≤ 3*x - 11*y + 2*z → 3*x - 11*y + 2*z ≤ -1 → 10 ≤ 8*x + 9*y - 4*z → 8*x + 9*y - 4*z ≤ 12 → False
+  intros; omega
++ grind_cutsat_auto_83 (x y : ℤ) (h : x < y) (z : ℤ) (hz : y ≤ z ∧ z ≤ x) : False := by omega
++ grind_cutsat_auto_86 (x y : ℤ) (h : x < y) (z : ℤ) (hz : y ≤ z ∧ z ≤ x) : ∃ n : ℕ, True := by exfalso; omega

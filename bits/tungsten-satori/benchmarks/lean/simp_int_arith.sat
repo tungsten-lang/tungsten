@@ -1,0 +1,70 @@
+-- Port of Lean v4.34.1 tests/elab/simp_int_arith.lean (Apache-2.0). Suffixes are source lines.
+
++ simp_int_arith_1 (x y : ℤ) : x + y + 2 + y = y + 1 + 1 + x + y := by omega
++ simp_int_arith_4 (x y : ℤ) (h : x + y + 2 + y < y + 1 + 1 + x + y) : False := by omega
++ simp_int_arith_7 (x y : ℤ) (h : x + y + 2 + y > y + 1 + 1 + x + y) : False := by omega
++ simp_int_arith_10 (x y : ℤ) (_h : x + y + 3 + y > y + 1 + 1 + x + y) : True := by trivial
++ simp_int_arith_15 (x y : ℤ) (h : x + y + 2 + y > 1 + 1 + x + x + y + 2*x) : 3*x + -1*y+1 ≤ 0 := by omega
++ simp_int_arith_20 (x y : ℤ) (h : 6*x + y + 3 + y + 1 < y + 1 + 1 + x + 5*y) : 5*x + -4*y + 3 ≤ 0 := by omega
++ simp_int_arith_25 (x y : ℤ) : x + y + 2 + y ≤ y + 1 + 1 + x + y := by omega
++ simp_int_arith_28 (x y : ℤ) : x + y + 2 + y ≤ y + 1 + 1 + 5 + x + y := by omega
++ simp_int_arith_31 (x y z : ℤ) : x + y + 2 + y + z + z ≤ y + 3*z + 1 + 1 + x + y - z := by omega
++ simp_int_arith_34 (x y : ℤ) (h : False) : x + y + 20 + y ≤ y + 1 + 1 + 5 + x + y := by contradiction
++ simp_int_arith_39 (x y : ℤ) (h : False) : x = y := by contradiction
++ simp_int_arith_44 (x : ℤ) (h : False) : x = 3 := by contradiction
++ simp_int_arith_49 (x : ℤ) (h : False) : 3 = x := by contradiction
++ simp_int_arith_54 (x : ℤ) (h : False) : 2*x = x + 3 := by contradiction
++ simp_int_arith_59 (x y : ℤ) (h : False) : 2*x = x + y := by contradiction
++ simp_int_arith_64 (x : ℤ) (h : False) : 2*x + 1 = x := by contradiction
++ simp_int_arith_69 (x : ℤ) (h : False) (f : ℤ → ℤ) : f (0 + x + x) = 3 := by contradiction
++ simp_int_arith_74 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x) = 3 := by contradiction
++ simp_int_arith_79 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x + 2 - y + 1) = 3 := by contradiction
++ simp_int_arith_84 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x + (2 - y)*2 + 1) = 3 := by contradiction
++ simp_int_arith_89 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x + (2 - y)*(1+1) + 1) = 3 := by contradiction
++ simp_int_arith_94 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x + (1-1+2)*(2 - y) + 1) = 3 := by contradiction
++ simp_int_arith_99 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f ((x + y) - x + (2 - y)*2 + 1) = 3 := by contradiction
++ simp_int_arith_104 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f (x + y - x + (1-1+2) * (2 - y) + 1) = 3 := by contradiction
++ simp_int_arith_109 (x y : ℤ) (h : False) (f : ℤ → ℤ) : f ((x + y) - x + (2 - y)*(-2) + 1) = 3 := by contradiction
++ simp_int_arith_114 (x : ℤ) : x > x - 1 := by omega
++ simp_int_arith_117 (x : ℤ) : x - 1 < x := by omega
++ simp_int_arith_120 (x : ℤ) : x < x + 1 := by omega
++ simp_int_arith_123 (x : ℤ) : x ≥ x - 1 := by omega
++ simp_int_arith_126 (x : ℤ) : x ≤ x := by omega
++ simp_int_arith_129 (x : ℤ) : x ≤ x + 1 := by omega
++ simp_int_arith_132 (x : ℤ) (h : False) : x > x := by contradiction
+-- ex₁
++ simp_int_arith_137 (x y z : ℤ) : x + y + 2 + y + z + z ≤ y + 3*z + 1 + 1 + x + y - z := by omega
+-- ex₂
++ simp_int_arith_157 (x y z : ℤ) (f : ℤ → ℤ) : x + f y + 2 + f y + z + z ≤ f y + 3*z + 1 + 1 + x + f y - z := by omega
++ simp_int_arith_177 (x y : ℤ) (h : False) : 2*x = x + y := by contradiction
++ simp_int_arith_182 (x y : ℤ) (h : 2*x + 2*y = 4) : x + y = 2 := by omega
++ simp_int_arith_188 (x y : ℤ) (h : 6*x + 3*y = 9) : 2*x + y = 3 := by omega
++ simp_int_arith_194 (x y : ℤ) (h : 2*x - 2*y ≤ 4) : x - y ≤ 2 := by omega
++ simp_int_arith_200 (x y : ℤ) (h : -6*x + 3*y = -9) : - 2*x = -3 - y := by omega
++ simp_int_arith_206 (x y : ℤ) (h : 3*x + 6*y = 2) : False := by omega
++ simp_int_arith_209 (x : ℤ) (h : 3*x = 1) : False := by omega
++ simp_int_arith_212 (x : ℤ) (h : 2*x = 1) : False := by omega
++ simp_int_arith_215 (x : ℤ) (h : x + x = 1) : False := by omega
++ simp_int_arith_218 (x y : ℤ) (h : x + x + x = 1 + 2*y + x) : False := by omega
++ simp_int_arith_221 (x : ℤ) (h : -x - x = 1) : False := by omega
++ simp_int_arith_224 (x : ℤ) (h : 2*x ≤ 1) : x ≤ 0 := by omega
++ simp_int_arith_229 (x y : ℤ) (h : 6*x + y + y + y ≤ 7) : 2*x + y + -2 ≤ 0 := by omega
++ simp_int_arith_234 (x y : ℤ) (h : 5*x + y + y + y ≤ 7 - x) : 2*x + y + -2 ≤ 0 := by omega
++ simp_int_arith_239 (x : ℤ) : (11*x ≤ 10) ↔ (x ≤ 0) := by constructor <;> intro h <;> omega
++ simp_int_arith_242 (x : ℤ) : (11*x > 10) ↔ (x ≥ 1) := by constructor <;> intro h <;> omega
++ simp_int_arith_245 (x y : ℤ) : (2*x + y + y = 4) ↔ (y + x = 2) := by constructor <;> intro h <;> omega
++ simp_int_arith_248 (x y : ℤ) : (2*x + y + y ≤ 3) ↔ (y + x ≤ 1) := by constructor <;> intro h <;> omega
++ simp_int_arith_251 (f : ℤ → ℤ) (x y : ℤ) : f (2*x + y) = f (y + x + x) := by congr; omega
++ simp_int_arith_254 (a b : ℤ) : ¬ 2 ∣ 2*a + 4*b + 1 := by omega
++ simp_int_arith_257 (a b : ℤ) : ¬ 2 ∣ a + 3*b + 1 + b + a := by omega
++ simp_int_arith_260 (a b : ℤ) : ¬ 2 ∣ a + 3*b + 1 + b + 5*a := by omega
++ simp_int_arith_263 (a b : ℤ) : 2 ∣ 4*a + 6*b + 8 := by omega
++ simp_int_arith_266 (a b : ℤ) : 2 ∣ 2*(a + a) + (3+3)*(b + b) + 8 := by omega
++ simp_int_arith_269 (a : ℤ) : 16 ∣ 4*a + 32 ↔ 4 ∣ a + 8 := by constructor <;> intro h <;> omega
++ simp_int_arith_272 (a : ℤ) : 3 ∣ a + a + 1 + a + 1 + a ↔ 3 ∣ 4*a + 2 := by constructor <;> intro h <;> omega
++ simp_int_arith_275 (a : ℤ) : 2+1 ∣ a + a + 1 - a + 1 + a ↔ 3 ∣ 2*a + 2 := by constructor <;> intro h <;> omega
++ simp_int_arith_278 (a b : ℤ) : 6 ∣ a + 21 - a + 3*a + 6*b + 12 ↔ 2 ∣ a + 2*b + 11 := by constructor <;> intro h <;> omega
+-- ex3
++ simp_int_arith_281 (a b : ℤ) : 6 ∣ a + (21 - a) + 3*(a + 2*b) + 12 ↔ 2 ∣ a + 2*b + 11 := by constructor <;> intro h <;> omega
+-- ex4
++ simp_int_arith_304 (a b : ℤ) : 6 ∣ a + (11 - a) + 3*(a + 2*b) - 11 ↔ 2 ∣ a + 2*b := by constructor <;> intro h <;> omega

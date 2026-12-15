@@ -1,0 +1,4 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_proof_term_issue.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_proof_term_issue_1 (x y : ℕ) (hx : x < 256) (hy : y < 256) : (3*x) % 256 = 1 → (3*y) % 256 = 2 → (x + y) % 256 = 1 := by intros; omega
++ grind_cutsat_proof_term_issue_4 (x y : ℕ) (hx : x < 11) (hy : y < 11) : (3*x) % 11 = 1 → (3*y) % 11 = 2 → (x + y) % 11 = 1 := by intros; omega

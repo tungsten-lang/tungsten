@@ -1,0 +1,4 @@
+-- Lean uses Euclidean division. Satori uses floor division, so first
+-- make the divisor positive, then restore the sign of the quotient.
+-> lean_ediv (x y : ℤ) : ℤ := if y < 0 then -(x / (-y)) else x / y
+-> lean_emod (x y : ℤ) : ℤ := if y < 0 then x % (-y) else x % y

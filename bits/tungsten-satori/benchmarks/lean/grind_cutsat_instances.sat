@@ -1,0 +1,6 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_instances.lean (Apache-2.0). Suffixes are source lines.
+
+-- odd_iff.extracted_1_4
++ grind_cutsat_instances_11 (n : ℕ) (m : ℕ) (hm : n = 2 * m + 1) : n % 2 = 1 := by omega
+-- four_dvd_add_or_sub_of_odd.extracted_1_1
++ grind_cutsat_instances_27 (m n : ℤ) : 4 ∣ ((2 * m) + 1) + ((2 * n) + 1) ∨ 4 ∣ ((2 * m) + 1) - ((2 * n) + 1) := by omega

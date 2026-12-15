@@ -1,0 +1,15 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_div_mod.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_integer
+
++ grind_cutsat_div_mod_2 (x y : ℤ) : x / 2 + y = 3 → x = 5 → y = 1 := by intros; omega
++ grind_cutsat_div_mod_5 (x y : ℤ) : lean_ediv x (-2) + y = 3 → x = 5 → y = 5 := by unfold lean_ediv; intros; omega
++ grind_cutsat_div_mod_8 (x y : ℤ) : lean_emod x (-2) + y = 3 → x = 5 → y = 2 := by unfold lean_emod; intros; omega
++ grind_cutsat_div_mod_11 (x y : ℤ) : x % 2 + y = 3 → x = 5 → y = 2 := by intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_div_mod_20 : ¬ (∀ x y : ℤ, x % 2 + y = 3 → x ≤ 5 → x > 4 → y = 1)
+  intro h
+  specialize h 5 2
+  contradiction
++ grind_cutsat_div_mod_24 (x y : ℤ) : x = y / 2 → y % 2 = 0 → y - 2*x = 0 := by intros; omega
++ grind_cutsat_div_mod_27 (x : ℤ) : x ≥ 0 → (x + 4) / 2 ≤ x + 2 := by intros; omega

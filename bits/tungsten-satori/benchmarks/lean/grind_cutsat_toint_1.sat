@@ -1,0 +1,71 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_toint_1.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_toint_1_2 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : a ≤ b → b ≤ c → a ≤ c := by intros; omega
++ grind_cutsat_toint_1_5 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : c ≤ 9 → a ≤ b → b ≤ c → a ≤ (c + 1) % 11
+  intros
+  have q : (c + 1) / 11 = 0 := by omega
+  omega
++ grind_cutsat_toint_1_8 (a b c : ℕ) (ha : a < 256) (hb : b < 256) (hc : c < 256) : a ≤ b → b ≤ c → a ≤ c := by intros; omega
++ grind_cutsat_toint_1_11 (a b c d : ℕ) (ha : a < 4294967296) (hb : b < 4294967296) (hc : c < 4294967296) (hd : d < 4294967296) :
+    a ≤ b → b ≤ c → c ≤ d → a ≤ d
+  intros; omega
++ grind_cutsat_toint_1_14 (a b c : ℕ) (ha : a < 4294967296) (hb : b < 4294967296) (hc : c < 4294967296) : a < b → b < c → a < c := by intros; omega
++ grind_cutsat_toint_1_17 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : c ≤ 9 → a ≤ b → b < c → a < (c + 1) % 11
+  intros
+  have q : (c + 1) / 11 = 0 := by omega
+  omega
++ grind_cutsat_toint_1_20 (a : ℕ) (ha : a < 11) : a ≤ 10 := by omega
++ grind_cutsat_toint_1_23 (a : ℕ) (ha : a < 11) : a ≥ 0 := by omega
++ grind_cutsat_toint_1_26 (a : ℕ) (ha : a < 1) : a ≥ 0 := by omega
++ grind_cutsat_toint_1_29 (a : ℕ) (ha : a < 1) : a ≤ 0 := by omega
++ grind_cutsat_toint_1_32 (a b : ℕ) (ha : a < 11) (hb : b < 11) : (a + b) % 11 ≤ 10 := by omega
++ grind_cutsat_toint_1_35 (a b : ℕ) (ha : a < 11) (hb : b < 11) : (a + b) % 11 ≥ 0 := by omega
++ grind_cutsat_toint_1_38 (a : ℕ) (ha : a < 256) : a ≥ 0 := by omega
++ grind_cutsat_toint_1_41 (a : ℕ) (ha : a < 256) : a ≤ 255 := by omega
++ grind_cutsat_toint_1_44 (a : ℤ) (lo : -128 ≤ a) (hi : a < 128) : a ≥ -128 := by omega
++ grind_cutsat_toint_1_47 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : c ≤ 9 → a ≤ b → b = c → a < (c + 1) % 11
+  intros
+  have q : (c + 1) / 11 = 0 := by omega
+  omega
++ grind_cutsat_toint_1_50 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : a = 2 → b = 3 → c = (a + b) % 11 → c ≤ 5 := by intros; omega
++ grind_cutsat_toint_1_53 (a b c : ℕ) (ha : a < 11) (hb : b < 11) (hc : c < 11) : a ≤ 2 → b ≤ 3 → c = (a + b) % 11 → c ≤ 5 := by intros; omega
++ grind_cutsat_toint_1_56 (a b c : ℕ) (ha : a < 4294967296) (hb : b < 4294967296) (hc : c < 4294967296) :
+    a ≤ 2 → b ≤ 3 → c = (a + b) % 4294967296 → c ≤ 5
+  intros; omega
++ grind_cutsat_toint_1_59 (a b c : ℕ) (ha : a < 18446744073709551616) (hb : b < 18446744073709551616) (hc : c < 18446744073709551616) :
+    a ≤ 2 → b ≤ 3 → (c + 2*18446744073709551616 - a - b) % 18446744073709551616 = 0 → c ≤ 5
+  intro ha2 hb3 h
+  have lo : 2 ≤ (c + 2*18446744073709551616 - a - b) / 18446744073709551616 := by omega
+  have hi : (c + 2*18446744073709551616 - a - b) / 18446744073709551616 ≤ 2 := by omega
+  omega
++ grind_cutsat_toint_1_62 (a b : ℕ) (ha : a < 15) (hb : b < 15) : a = 0 → b = 1 → (a + b) % 15 > 2 → False := by intros; omega
++ grind_cutsat_toint_1_65 (a b c : ℕ) (ha : a < 4294967296) (hb : b < 4294967296) (hc : c < 4294967296) :
+    (2*4294967296 - a - c) % 4294967296 > 1 → (a + 2*b) % 4294967296 = 0 → (4294967296 - c + 2*b) % 4294967296 = 0 → False
+  intros; omega
++ grind_cutsat_toint_1_71 (a b : ℕ) (ha : a < 15) (hb : b < 15) : a = 0 → b = 1 → (a + b) % 15 = 1 := by intros; omega
++ grind_cutsat_toint_1_74 (a b : ℕ) (ha : a < 2) (hb : b < 2) : (a + b) % 2 ≠ 0 → (a + b) % 2 ≠ 1 → False := by intros; omega
++ grind_cutsat_toint_1_77 (a : ℕ) (ha : a < 4) : 1 < a → a ≠ 2 → a ≠ 3 → False := by intros; omega
++ grind_cutsat_toint_1_80 (a : ℕ) (ha : a < 2) : a ≠ 0 → a ≠ 1 → False := by intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_toint_1_89 : ¬ (∀ a b : ℕ, a < 3 → b < 3 → a > 0 → a ≠ b → (a + b) % 3 ≠ 0 → (a + b) % 3 ≠ 1 → False)
+  intro h
+  specialize h 2 0
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_toint_1_96 : ¬ (∀ a b : ℕ, a < 3 → b < 3 → a > 0 → a ≠ b → (a + b) % 3 ≠ 0 → (a + b) % 3 ≠ 1 → False)
+  intro h
+  specialize h 2 0
+  contradiction
++ grind_cutsat_toint_1_99 (p : ℕ) (heq : p = 0) (n : ℕ) (hn : n < (p + 1)) : n = 0 := by omega
++ grind_cutsat_toint_1_102 (p : ℕ) (heq : p = 1) (n : ℕ) (hn : n < (p + 1)) : n = 0 ∨ n = 1 := by omega
++ grind_cutsat_toint_1_105 (p d : ℕ) (n : ℕ) (hn : n < (p + 1)) : 2 ≤ p → p ≤ d + 1 → d = 1 → n = 0 ∨ n = 1 ∨ n = 2 := by intros; omega
++ grind_cutsat_toint_1_108 (s : ℕ) (i j : ℕ) (hi : i < (s + 1)) (hj : j < (s + 1)) (hn : i ≠ j) (hl : ¬i < j) : j < i := by omega
++ grind_cutsat_toint_1_112 (n : ℕ) (j : ℕ) (hj : j < (n + 1)) : j ≤ j := by omega
++ grind_cutsat_toint_1_115 (n : ℕ) (x y : ℕ) (hx : x < ((n + 1) + 1)) (hy : y < ((n + 1) + 1)) (h2 : ¬x = y) (h : ¬x < y) : y < x := by omega
++ grind_cutsat_toint_1_118 (n m : ℕ) (x : ℕ) (hx : x < 2 ^ n) : 2 ≤ n → n ≤ m → m = 2 → x = 0 ∨ x = 1 ∨ x = 2 ∨ x = 3
+  intro h1 h2 h3
+  have hn : n = 2 := by omega
+  rw [hn] at hx
+  omega
++ grind_cutsat_toint_1_121 (x : ℕ) (hx : x < 256) : x > 2 → x > 1 := by intros; omega
++ grind_cutsat_toint_1_124 (x y : ℕ) (hx : x < 256) (hy : y < 256) : y < 254 → x > (2 + y) % 256 → x > (1 + y) % 256 := by intros; omega

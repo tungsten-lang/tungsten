@@ -1,0 +1,41 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_div_1.lean (Apache-2.0). Suffixes are source lines.
+
+-- ex₁
++ grind_cutsat_div_1_6 (a : ℤ) (h1 : 2 ∣ a) (h2 : 2 ∣ 2*a + 1 - a) : False := by omega
+-- ex₂
++ grind_cutsat_div_1_9 (a b : ℤ) (h0 : 2 ∣ a + 1) (h1 : 2 ∣ b + a) (h2 : 2 ∣ b + 2*a) : False := by omega
+-- ex₃
++ grind_cutsat_div_1_12 (a b : ℤ) (hyp2 : 2 ∣ a + 1) (h1 : 3 ∣ a + 3*b + a) (h2 : 2 ∣ 3*b + a + 3 - b) (h3 : 3 ∣ 3 * b + 2 * a + 1) : False
+  omega
+-- ex₄
++ grind_cutsat_div_1_15 (f : ℤ → ℤ) (a b : ℤ) (hyp3 : 2 ∣ f (f a) + 1) (h1 : 3 ∣ f (f a) + 3*b + f (f a)) (h2 : 2 ∣ 3*b + f (f a) + 3 - b) (h3 : 3 ∣ 3 * b + 2 * f (f a) + 1) :
+    False
+  omega
+-- Counterexample to the source goal.
++ grind_cutsat_div_1_29 : ¬ (∀ a b : ℤ, 2 ∣ a + 3 → 3 ∣ a + b - 4 → False)
+  intro h
+  specialize h 1 3
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_div_1_42 : ¬ (∀ a b : ℤ, 2 ∣ a + 3 → 3 ∣ a + 3*b - 4 → False)
+  intro h
+  specialize h 1 0
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_div_1_52 : ¬ (∀ a b : ℤ, 2 ∣ a + 3 → 3 ∣ a + b - 4 → b < 18 → False)
+  intro h
+  specialize h 1 3
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_div_1_62 : ¬ (∀ a b : ℤ, 2 ∣ a + 3 → 3 ∣ a + b - 4 → b ≥ 11 → False)
+  intro h
+  specialize h 1 12
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_div_1_74 : ¬ (∀ f : ℤ → ℤ, 2 ∣ f 0 + 3 → 3 ∣ f 0 + f 1 - 4 → f 0 ≥ 11 → False)
+  intro h
+  specialize h (fun i => if i = 0 then 13 else 0)
+  contradiction
++ grind_cutsat_div_1_78 (x : ℤ) (hyp1 : 10 ∣ x) (hyp2 : ¬ 5 ∣ x) : False := by omega
++ grind_cutsat_div_1_81 (x : ℕ) (hyp1 : 10 ∣ x) (hyp2 : ¬ 5 ∣ x) : False := by omega
++ grind_cutsat_div_1_84 (a b : ℤ) (h0 : 2 ∣ a + 1) (h1 : 2 ∣ b + a) (h2 : 2 ∣ b + 2*a) : False := by omega

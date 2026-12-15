@@ -1,0 +1,210 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_omega.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_integer
+
++ grind_cutsat_omega_2 (hyp0 : (1 : ℤ) < (0 : ℤ)) : False := by omega
++ grind_cutsat_omega_3 (hyp0 : (0 : ℤ) < (0 : ℤ)) : False := by omega
++ grind_cutsat_omega_4 (hyp0 : (0 : ℤ) < (1 : ℤ)) : True := by trivial
++ grind_cutsat_omega_5 (x : ℤ) (hyp1 : 0 ≤ x) (hyp2 : x ≤ 1) : True := by trivial
++ grind_cutsat_omega_6 (x : ℤ) (hyp1 : 0 ≤ x) (hyp2 : x ≤ -1) : False := by omega
++ grind_cutsat_omega_7 (x : ℤ) (hyp1 : x % 2 < x - 2 * (x / 2)) : False := by omega
++ grind_cutsat_omega_8 (x : ℤ) (hyp1 : x % 2 > 5) : False := by omega
++ grind_cutsat_omega_9 (x : ℤ) (hyp1 : 2 * (x / 2) > x) : False := by omega
++ grind_cutsat_omega_10 (x : ℤ) (hyp1 : 2 * (x / 2) ≤ x - 2) : False := by omega
++ grind_cutsat_omega_11 (x : ℕ) : x / 0 = 0 := by simp
++ grind_cutsat_omega_12 (x : ℤ) : x / 0 = 0 := by simp
+
++ grind_cutsat_omega_13 (x : ℤ) : lean_ediv x 2 + lean_ediv x (-2) = 0 := by unfold lean_ediv; norm_num
++ grind_cutsat_omega_14 (x : ℕ) (hyp1 : x ≠ 0) : 0 < x := by omega
++ grind_cutsat_omega_15 (a c b : ℕ) (hyp3 : a ≤ c) (hyp4 : b ≤ c) : a < (c + 1) := by omega
++ grind_cutsat_omega_16 (hyp0 : 7 < 3) : False := by omega
++ grind_cutsat_omega_17 (hyp0 : 0 < 0) : False := by omega
++ grind_cutsat_omega_18 (x : ℕ) (hyp1 : x > 7) (hyp2 : x < 3) : False := by omega
++ grind_cutsat_omega_19 (x : ℕ) (hyp1 : x ≥ 7) (hyp2 : x ≤ 3) : False := by omega
++ grind_cutsat_omega_20 (x y : ℕ) (hyp2 : x + y > 10) (hyp3 : x < 5) (hyp4 : y < 5) : False := by omega
++ grind_cutsat_omega_21 (x y : ℤ) (hyp2 : x + y > 10) (hyp3 : 2 * x < 11) (hyp4 : y < 5) : False := by omega
++ grind_cutsat_omega_22 (x y : ℕ) (hyp2 : x + y > 10) (hyp3 : 2 * x < 11) (hyp4 : y < 5) : False := by omega
++ grind_cutsat_omega_23 (x y : ℤ) (hyp2 : 2 * x + 4 * y = 5) : False := by omega
++ grind_cutsat_omega_24 (x y : ℕ) (hyp2 : 2 * x + 4 * y = 5) : False := by omega
++ grind_cutsat_omega_25 (x y : ℤ) (hyp2 : 6 * x + 7 * y = 5) : True := by trivial
++ grind_cutsat_omega_26 (x y : ℕ) (hyp2 : 6 * x + 7 * y = 5) : False := by omega
++ grind_cutsat_omega_27 (x y : ℕ) (hyp2 : x * 6 + y * 7 = 5) : False := by omega
++ grind_cutsat_omega_28 (x y : ℕ) (hyp2 : 2 * (3 * x) + y * 7 = 5) : False := by omega
++ grind_cutsat_omega_29 (x y : ℕ) (hyp2 : 2 * x * 3 + y * 7 = 5) : False := by omega
++ grind_cutsat_omega_30 (x y : ℕ) (hyp2 : 2 * 3 * x + y * 7 = 5) : False := by omega
++ grind_cutsat_omega_31 (x : ℕ) (hyp1 : x < 0) : False := by omega
++ grind_cutsat_omega_32 (x y z : ℤ) (hyp3 : x + y > z) (hyp4 : x < 0) (hyp5 : y < 0) (hyp6 : z > 0) : False := by omega
++ grind_cutsat_omega_33 (x y : ℕ) (hyp2 : x - y = 0) (hyp3 : x > y) : False := by omega
++ grind_cutsat_omega_34 (x y z : ℤ) (hyp3 : x - y - z = 0) (hyp4 : x > y + z) : False := by omega
++ grind_cutsat_omega_35 (x y z : ℕ) (hyp3 : x - y - z = 0) (hyp4 : x > y + z) : False := by omega
++ grind_cutsat_omega_36 (a b c d e f : ℕ) (hyp6 : a - b - c - d - e - f = 0) (hyp7 : a > b + c + d + e + f) : False := by omega
++ grind_cutsat_omega_39 (x y : ℕ) (h1 : x - y ≤ 0) (h2 : y < x) : False := by omega
++ grind_cutsat_omega_40 (x y : ℤ) (hyp2 : x / 2 - y / 3 < 1) (hyp3 : 3 * x ≥ 2 * y + 6) : False := by omega
++ grind_cutsat_omega_41 (x y : ℕ) (hyp2 : x / 2 - y / 3 < 1) (hyp3 : 3 * x ≥ 2 * y + 6) : False := by omega
++ grind_cutsat_omega_42 (x y : ℕ) (hyp2 : x / 2 - y / 3 < 1) (hyp3 : 3 * x ≥ 2 * y + 4) : False := by omega
++ grind_cutsat_omega_43 (x y : ℕ) (hyp2 : x / 2 - y / 3 < x % 2) (hyp3 : 3 * x ≥ 2 * y + 4) : False := by omega
++ grind_cutsat_omega_44 (x : ℤ) (h1 : 5 ≤ x) (h2 : x ≤ 4) : False := by omega
++ grind_cutsat_omega_45 (x : ℕ) (h1 : 5 ≤ x) (h2 : x ≤ 4) : False := by omega
++ grind_cutsat_omega_46 (x : ℕ) (h1 : x / 3 ≥ 2) (h2 : x < 6) : False := by omega
++ grind_cutsat_omega_47 (x : ℤ) (y : ℕ) (hyp2 : 0 < x) (hyp3 : x + (y : ℤ) ≤ 0) : False := by omega
++ grind_cutsat_omega_48 (a b c : ℕ) (hyp3 : a - (b - c) ≤ 5) (hyp4 : b ≥ c + 3) (hyp5 : a + c ≥ b + 6) : False := by omega
++ grind_cutsat_omega_49 (x : ℕ) : 1 < (1 + ((x + 1 : ℕ) : ℤ) + 2) / 2 := by omega
++ grind_cutsat_omega_50 (x : ℕ) : (x + 4) / 2 ≤ x + 2 := by omega
++ grind_cutsat_omega_51 (x : ℤ) (m : ℕ) (hyp2 : 0 < m) (hyp3 : ¬x % (m : ℤ) < ((m : ℤ) + 1) / 2) : -(m : ℤ) / 2 ≤ x % (m : ℤ) - (m : ℤ) := by omega
++ grind_cutsat_omega_53 (h : (7 : ℤ) = 0) : False := by omega
++ grind_cutsat_omega_54 (h : (7 : ℤ) ≤ 0) : False := by omega
++ grind_cutsat_omega_55 (h : (-7 : ℤ) + 14 = 0) : False := by omega
++ grind_cutsat_omega_56 (h : (-7 : ℤ) + 14 ≤ 0) : False := by omega
++ grind_cutsat_omega_57 (h : (1 : ℤ) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 = 0) : False := by omega
++ grind_cutsat_omega_59 (h : (7 : ℤ) - 14 = 0) : False := by omega
++ grind_cutsat_omega_60 (h : (14 : ℤ) - 7 ≤ 0) : False := by omega
++ grind_cutsat_omega_61 (h : (1 : ℤ) - 1 + 1 - 1 + 1 - 1 + 1 - 1 + 1 - 1 + 1 - 1 + 1 - 1 + 1 = 0) : False := by omega
++ grind_cutsat_omega_63 (h : -(7 : ℤ) = 0) : False := by omega
++ grind_cutsat_omega_64 (h : -(-7 : ℤ) ≤ 0) : False := by omega
++ grind_cutsat_omega_65 (h : 2 * (7 : ℤ) = 0) : False := by omega
++ grind_cutsat_omega_66 (h : (7 : ℤ) < 0) : False := by omega
++ grind_cutsat_omega_67 (x : ℤ) (h : x + x + 1 = 0) : False := by omega
++ grind_cutsat_omega_68 (x : ℤ) (h : 2 * x + 1 = 0) : False := by omega
++ grind_cutsat_omega_69 (x y : ℤ) (h : x + x + y + y + 1 = 0) : False := by omega
++ grind_cutsat_omega_70 (x y : ℤ) (h : 2 * x + 2 * y + 1 = 0) : False := by omega
++ grind_cutsat_omega_71 (x : ℤ) (h1 : 0 ≤ -7 + x) (h2 : 0 ≤ 3 - x) : False := by omega
++ grind_cutsat_omega_72 (x : ℤ) (h1 : 0 ≤ -7 + x) (h2 : 0 < 4 - x) : False := by omega
++ grind_cutsat_omega_73 (x : ℤ) (h1 : 0 ≤ 2 * x + 1) (h2 : 2 * x + 1 ≤ 0) : False := by omega
++ grind_cutsat_omega_74 (x : ℤ) (h1 : 0 < 2 * x + 2) (h2 : 2 * x + 1 ≤ 0) : False := by omega
++ grind_cutsat_omega_75 (x y : ℤ) (h1 : 0 ≤ 2 * x + 1) (h2 : x = y) (h3 : 2 * y + 1 ≤ 0) : False := by omega
++ grind_cutsat_omega_76 (x y z : ℤ) (h1 : 0 ≤ 2 * x + 1) (h2 : x = y) (h3 : y = z) (h4 : 2 * z + 1 ≤ 0) : False := by omega
++ grind_cutsat_omega_78 (x1 x2 x3 x4 x5 x6 : ℤ) (h : 0 ≤ 2 * x1 + 1) (hyp7 : x1 = x2) (hyp8 : x2 = x3) (hyp9 : x3 = x4) (hyp10 : x4 = x5) (hyp11 : x5 = x6) (hyp12 : 2 * x6 + 1 ≤ 0) : False := by omega
++ grind_cutsat_omega_80 (x : ℤ) (hyp1 : 1 ≤ -3 * x) (hyp2 : 1 ≤ 2 * x) : False := by omega
++ grind_cutsat_omega_81 (x y : ℤ) (hyp2 : 2 * x + 3 * y = 0) (hyp3 : 1 ≤ x) (hyp4 : 1 ≤ y) : False := by omega
++ grind_cutsat_omega_82 (x y z : ℤ) (hyp3 : 2 * x + 3 * y = 0) (hyp4 : 3 * y + 4 * z = 0) (hyp5 : 1 ≤ x) (hyp6 : 1 ≤ -z) : False := by omega
++ grind_cutsat_omega_84 (x y z : ℤ) (hyp3 : 2 * x + 3 * y + 4 * z = 0) (hyp4 : 1 ≤ x + y) (hyp5 : 1 ≤ y + z) (hyp6 : 1 ≤ x + z) : False := by omega
++ grind_cutsat_omega_86 (x y : ℤ) (hyp2 : 1 ≤ 3 * x) (hyp3 : y ≤ 2) (hyp4 : 6 * x - 2 ≤ y) : False := by omega
++ grind_cutsat_omega_87 (x y : ℤ) (hyp2 : y = x) (hyp3 : 0 ≤ x - 2 * y) (hyp4 : x - 2 * y ≤ 1) (hyp5 : 1 ≤ x) : False := by omega
++ grind_cutsat_omega_89 (x y : ℤ) (hyp2 : y = x) (hyp3 : 0 ≤ x - 2 * y) (hyp4 : x - 2 * y ≤ 1) (hyp5 : x ≥ 1) : False := by omega
++ grind_cutsat_omega_91 (x y : ℤ) (hyp2 : y = x) (hyp3 : 0 ≤ x - 2 * y) (hyp4 : x - 2 * y ≤ 1) (hyp5 : 0 < x) : False := by omega
++ grind_cutsat_omega_93 (x y : ℤ) (hyp2 : y = x) (hyp3 : 0 ≤ x - 2 * y) (hyp4 : x - 2 * y ≤ 1) (hyp5 : x > 0) : False := by omega
++ grind_cutsat_omega_95 (x : ℕ) (hyp1 : 10 ∣ x) (hyp2 : ¬ 5 ∣ x) : False := by omega
++ grind_cutsat_omega_96 (x y : ℕ) (hyp2 : 5 ∣ x) (hyp3 : ¬ 10 ∣ x) (hyp4 : y = 7) (hyp5 : x - y ≤ 2) (hyp6 : x ≥ 6) : False := by omega
++ grind_cutsat_omega_98 (x : ℕ) : x % 4 - x % 8 = 0 := by omega
++ grind_cutsat_omega_99 (n : ℕ) (hyp1 : n > 0) : (2*n - 1) % 2 = 1 := by omega
++ grind_cutsat_omega_100 (x : ℤ) (hyp1 : x > 0 ∧ x < -1) : False := by omega
++ grind_cutsat_omega_101 (x : ℤ) (hyp1 : x > 7) : x < 0 ∨ x > 3 := by omega
++ grind_cutsat_omega_102 (hyp0 : ∃ n : ℕ, n < 0) : False := by obtain ⟨n, hn⟩ := hyp0; omega
++ grind_cutsat_omega_103 (x : ℤ) (hx : x < 0 ∧ x > 0) : False := by omega
++ grind_cutsat_omega_104 (x y : ℤ) (hyp2 : x < y) (z : ℤ) (hz : y ≤ z ∧ z ≤ x) : False := by omega
++ grind_cutsat_omega_105 (a b c d e : ℤ) (ha : 2 * a + b + c + d + e = 4) (hb : a + 2 * b + c + d + e = 5) (hc : a + b + 2 * c + d + e = 6) (hd : a + b + c + 2 * d + e = 7) (he : a + b + c + d + 2 * e = 8) : e = 3 := by omega
++ grind_cutsat_omega_111 (a b c d e : ℤ) (ha : 2 * a + b + c + d + e = 4) (hb : a + 2 * b + c + d + e = 5) (hc : a + b + 2 * c + d + e = 6) (hd : a + b + c + 2 * d + e = 7) (he : a + b + c + d + 2 * e = 8 ∨ e = 3) : e = 3 := by omega
++ grind_cutsat_omega_118 (x : ℤ) (h : x = 7) : |x| = 7 := by omega
++ grind_cutsat_omega_120 (x y : ℤ) (hyp2 : |x - y| < 3) (hyp3 : x < 5) (hyp4 : y > 15) : False := by omega
++ grind_cutsat_omega_122 (a b : ℤ) (h : a < b) (w : b < a) : False := by omega
++ grind_cutsat_omega_123 (_e b c a v0 v1 : ℤ) (_h1 : v0 = 5 * a) (_h2 : v1 = 3 * b) (h3 : v0 + v1 + c = 10) : v0 + 5 + (v1 - 3) + (c - 2) = 10 := by omega
++ grind_cutsat_omega_125 (h : (1 : ℤ) < 0) (hyp1 : ¬ (37 : ℤ) < 42) (hyp2 : True) (hyp3 : (-7 : ℤ) < 5) : (3 : ℤ) < 7 := by omega
++ grind_cutsat_omega_127 (A B : ℤ) (h : 0 < A * B) : 0 < 8 * (A * B) := by omega
++ grind_cutsat_omega_128 (A B : ℕ) (h : 7 < A * B) : 0 < A*B/8 := by omega
++ grind_cutsat_omega_129 (A B : ℤ) (h : 7 < A * B) : 0 < A*B/8 := by omega
++ grind_cutsat_omega_130 (ε : ℤ) (h1 : ε > 0) : ε / 2 + ε / 3 + ε / 7 < ε := by omega
++ grind_cutsat_omega_131 (x y z : ℤ) (h1 : 2*x < 3*y) (h2 : -4*x + z/2 < 0) (h3 : 12*y - z < 0) : False := by omega
++ grind_cutsat_omega_132 (ε : ℤ) (h1 : ε > 0) : ε / 2 < ε := by omega
++ grind_cutsat_omega_133 (ε : ℤ) (hyp1 : ε > 0) : ε - 2 ≤ ε / 3 + ε / 3 + ε / 3 := by omega
++ grind_cutsat_omega_134 (ε : ℤ) (hyp1 : ε > 0) : ε / 3 + ε / 3 + ε / 3 ≤ ε := by omega
++ grind_cutsat_omega_135 (ε : ℤ) (hyp1 : ε > 0) : ε - 2 ≤ ε / 3 + ε / 3 + ε / 3 ∧ ε / 3 + ε / 3 + ε / 3 ≤ ε := by omega
++ grind_cutsat_omega_137 (x : ℤ) (h : 0 < x) : 0 < x / 1 := by omega
++ grind_cutsat_omega_138 (x : ℤ) (h : 5 < x) : 0 < x/2/3 := by omega
++ grind_cutsat_omega_139 (_a b _c : ℕ) (h2 : b + 2 > 3 + b) : False := by omega
++ grind_cutsat_omega_140 (_a b _c : ℤ) (h2 : b + 2 > 3 + b) : False := by omega
++ grind_cutsat_omega_141 (g v V c h : ℤ) (hyp5 : h = 0) (hyp6 : v = V) (hyp7 : V > 0) (hyp8 : g > 0) (hyp9 : 0 ≤ c) (hyp10 : c < 1) : v ≤ V := by omega
++ grind_cutsat_omega_143 (x y z : ℤ) (h1 : 2 * x < 3 * y) (h2 : -4 * x + 2 * z < 0) (h3 : 12 * y - 4 * z < 0) : False := by omega
++ grind_cutsat_omega_146 (x y z : ℤ) (h1 : 2 * x < 3 * y) (h2 : -4 * x + 2 * z < 0) (_h3 : x * y < 5) (h3 : 12 * y - 4 * z < 0) : False := by omega
++ grind_cutsat_omega_148 (a b c : ℤ) (h1 : a > 0) (h2 : b > 5) (h3 : c < -10) (h4 : a + b - c < 3) : False := by omega
++ grind_cutsat_omega_150 (hyp0 b hyp2 : ℤ) (h2 : b > 0) (h3 : ¬ b ≥ 0) : False := by omega
++ grind_cutsat_omega_152 (x y z : ℤ) (hx : x ≤ 3 * y) (h2 : y ≤ 2 * z) (h3 : x ≥ 6 * z) : x = 3 * y := by omega
++ grind_cutsat_omega_154 (x y z : ℤ) (h1 : 2 * x < 3 * y) (h2 : -4 * x + 2 * z < 0) (_h3 : x * y < 5) : ¬ 12 * y - 4 * z < 0 := by omega
++ grind_cutsat_omega_157 (x y z : ℤ) (hx : ¬ x > 3 * y) (h2 : ¬ y > 2 * z) (h3 : x ≥ 6 * z) : x = 3 * y := by omega
++ grind_cutsat_omega_159 (x y : ℤ) (h : 6 + ((x + 4) * x + (6 + 3 * y) * y) = 3) (h' : (x + 4) * x ≥ 0) (h'' : (6 + 3 * y) * y ≥ 0) : False := by omega
++ grind_cutsat_omega_161 (a : ℤ) (ha : 0 ≤ a) : 0 * 0 ≤ 2 * a := by omega
++ grind_cutsat_omega_162 (x y : ℤ) (h : x < y) : x ≠ y := by omega
++ grind_cutsat_omega_163 (x y : ℤ) (h : x < y) : ¬ x = y := by omega
++ grind_cutsat_omega_164 (prime : ℕ → Prop) (x y z : ℤ) (h1 : 2 * x + ((-3) * y) < 0) (h2 : (-4) * x + 2* z < 0) (h3 : 12 * y + (-4) * z < 0) (hyp7 : prime 7) : False := by omega
++ grind_cutsat_omega_166 (i n : ℕ) (h : (2 : ℤ) ^ i ≤ 2 ^ n) : (0 : ℤ) ≤ 2 ^ n - 2 ^ i := by omega
++ grind_cutsat_omega_167 (prime : ℕ → Prop) (hyp1 b hyp3 : ℕ) (h2 : b > 0) (h3 : b < 0) : prime 10 := by omega
++ grind_cutsat_omega_169 (a b c : ℕ) (h2 : (2 : ℕ) > 3) : a + b - c ≥ 3 := by omega
++ grind_cutsat_omega_170 (x y : ℤ) (h : 6 + ((x + 4) * x + (6 + 3 * y) * y) = 3 ∧ (x + 4) * x ≥ 0 ∧ (6 + 3 * y) * y ≥ 0) : False := by omega
++ grind_cutsat_omega_173 (mess : ℕ → ℕ) (S n : ℕ) : mess S + (n * mess S + n * 2 + 1) < n * mess S + mess S + (n * 2 + 2) := by omega
++ grind_cutsat_omega_175 (p n p' n' : ℕ) (h : p + n' = p' + n) : n + p' = n' + p := by omega
++ grind_cutsat_omega_177 (a b c : ℤ) (h1 : lean_ediv 32 a < b) (h2 : b < c) : lean_ediv 32 a < c := by omega
++ grind_cutsat_omega_178 (i n : ℕ) (hi : i ≤ n) : i < n + 1 := by omega
++ grind_cutsat_omega_180 : 0 = 0
+  have h : 0 = 0 := by rfl
+  omega
++ grind_cutsat_omega_183 (a b : ℤ) (h : a < 0 ↔ b < 0) (w : b > 3) : a ≥ 0
+  by_contra hn
+  have ha : a < 0 := by omega
+  have hb := h.mp ha
+  omega
++ grind_cutsat_omega_184 (a b : ℤ) (h : a > 7) (w : b > 2) : a > 0 ↔ b > 0 := by constructor <;> intro h <;> omega
++ grind_cutsat_omega_185 (a : ℤ) : a > 0 → a > -1 := by intro h; omega
++ grind_cutsat_omega_186 (x y : ℤ) : x + 1 ≤ y → ¬ y + 1 ≤ x := by intro h; omega
++ grind_cutsat_omega_187 (x y : ℤ) (hyp2 : x < y) (hyp3 : ¬ ¬ y < x) : False := by simp at hyp3; omega
+-- The source returns a function from an impossible context. Prove inhabitation by the same contradiction.
++ grind_cutsat_omega_188 (a : ℕ) (h : a < 0) : ∃ f : ℕ → ℕ, True := by exfalso; omega
++ grind_cutsat_omega_189 (a1 a2 p1 p2 : ℕ) (h1 : a1 = a2 → ¬p1 = p2) : (a1 < a2 ∨ a1 = a2 ∧ p1 < p2) ∨ a2 < a1 ∨ a2 = a1 ∧ p2 < p1
+  by_cases e : a1 = a2
+  · have hn := h1 e
+    by_cases hp : p1 < p2
+    · left; right; exact ⟨e, hp⟩
+    · right; right; constructor <;> omega
+  · by_cases ha : a1 < a2
+    · left; left; exact ha
+    · right; left; omega
++ grind_cutsat_omega_192 (i : ℕ) (h1 : i < 330) (_h2 : 7 ∣ (660 + i) * (1319 - i)) : 1319 - i < 1979 := by omega
++ grind_cutsat_omega_195 (a b : ℤ) (hyp2 : a < min a b) : False := by omega
++ grind_cutsat_omega_196 (a b : ℤ) (hyp2 : max a b < b) : False := by omega
++ grind_cutsat_omega_197 (a b : ℕ) (hyp2 : a < min a b) : False := by omega
++ grind_cutsat_omega_198 (a b : ℕ) (hyp2 : max a b < b) : False := by omega
++ grind_cutsat_omega_200 (a b : ℕ) (hyp2 : a = 7) (hyp3 : b = 3) : min a b = 3 := by omega
++ grind_cutsat_omega_201 (a b : ℕ) (hyp2 : a + b = 9) : (min a b) % 2 + (max a b) % 2 = 1 := by omega
++ grind_cutsat_omega_204 (a b : ℤ) (hyp1 : a < if a ≤ b then a else b) : False := by omega
++ grind_cutsat_omega_205 (a b : ℤ) : (if a < b then a else b - 1) ≤ b := by omega
++ grind_cutsat_omega_207 (i j : ℕ) (p : i ≥ j) : True
+  let l := j - 1
+  have hi : i ≥ l := by omega
+  trivial
++ grind_cutsat_omega_212 (i j : ℕ) (p : i ≥ j) : True
+  let l := j - 1
+  let k := l
+  have hi : i ≥ k := by omega
+  trivial
++ grind_cutsat_omega_218 (a b : ℕ) (h : a % b + 1 = 0) : False := by omega
++ grind_cutsat_omega_219 (x : ℕ) : x < 2 → (0 = 0 → 0 = 0 → 0 = 0 → 0 = 0 → x < 2) ∧ (0 = 0 → 0 = 0 → 0 = 0 → 0 = 0 → x < 2 → x < 3) := by auto
++ grind_cutsat_omega_222 (s : ℤ) (s0 : s < (0 : ℤ)) : 63 + (s - 2 ^ 63) ≤ 62 - 2 ^ 63 := by omega
++ grind_cutsat_omega_224 (n : ℕ) : n * n ≥ 0 := by omega
++ grind_cutsat_omega_225 (n : ℕ) : n * n + n ≥ 0 := by omega
++ grind_cutsat_omega_226 (i j k l : ℕ) : i * j + k + l - k = i * j + l := by omega
++ grind_cutsat_omega_228 (n : ℕ) : n * 2 = n + n := by omega
++ grind_cutsat_omega_229 (n : ℕ) : n * n * 2 = n * n + n * n := by omega
++ grind_cutsat_omega_230 (n : ℕ) : 2 * (n * n) = n * n + n * n := by omega
++ grind_cutsat_omega_231 (a : ℕ) : a * 1 = a := by omega
++ grind_cutsat_omega_233 (x y : ℕ) (hyp2 : 2 ≤ x) (hyp3 : x ≤ 3) (hyp4 : 2 ≤ y) (hyp5 : y ≤ 3) : 4 ≤ (x + y) % 8 ∧ (x + y) % 8 ≤ 6
+  have h : (x + y) / 8 = 0 := by omega
+  omega
++ grind_cutsat_omega_237 : 2^7 < 165 := by omega
++ grind_cutsat_omega_238 (x : ℕ) (hyp1 : x % 2^7 < 3) : x % 128 < 5 := by omega
++ grind_cutsat_omega_240 (a : ℕ) : (((a + (2 ^ 64 - 1)) % 2 ^ 64 + 1) * 8 - 1 - (a + (2 ^ 64 - 1)) % 2 ^ 64 * 8 + 1) = 8 := by omega
++ grind_cutsat_omega_244 (z : ℤ) : nat_of_int z = 0 ↔ z ≤ 0
+  constructor
+  · intro h
+    by_contra hn
+    have pos : 0 ≤ z := by omega
+    have e := int_of_nat_of_int z pos
+    rw [h] at e
+    omega
+  · exact nat_of_int_nonpos z
++ grind_cutsat_omega_245 (x : ℤ) (h : (-1) < x ∧ x < 1) : x = 0 := by omega
+-- RelSeries.inductionOn.extracted_3
++ grind_cutsat_omega_248 (p : ℕ) (heq : p = 0) (n : ℕ) (hn : n < (p + 1)) : n = 0 := by omega
+-- LTSeries.length_lt_card.extracted_1
++ grind_cutsat_omega_251 (s : ℕ) (i j : ℕ) (hi : i < (s + 1)) (hj : j < (s + 1)) (hn : i ≠ j) (hl : ¬i < j) : j < i := by omega
+-- SimplexCategory.mkOfLe_refl.extracted_1
++ grind_cutsat_omega_255 (n : ℕ) (j : ℕ) (hj : j < (n + 1)) : j ≤ j := by omega
+-- SimplexCategory.eq_σ_comp_of_not_injective.extracted_1
++ grind_cutsat_omega_258 (n : ℕ) (x y : ℕ) (hx : x < ((n + 1) + 1)) (hy : y < ((n + 1) + 1)) (h2 : ¬x = y) (h : ¬x < y) : y < x := by omega

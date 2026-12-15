@@ -1,0 +1,15 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_cooper.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_cooper_3 (x y : ℤ) : 27 ≤ 11*x + 13*y → 11*x + 13*y ≤ 45 → -10 ≤ 7*x - 9*y → 7*x - 9*y ≤ 4 → False := by intros; omega
++ grind_cutsat_cooper_11 (x : ℤ) : 100 ≤ x → x ≤ 10000 → 20000 ∣ 3*x → False := by intros; omega
++ grind_cutsat_cooper_26 (x y : ℤ) : (27 ≤ 11*x + 13*y ∧ 11*x + 13*y ≤ 45 ∧ -10 ≤ 7*x - 9*y ∧ 7*x - 9*y ≤ 4) → False := by intros; omega
+-- ex₁
++ grind_cutsat_cooper_35 (x y : ℤ) : 27 ≤ 13*x + 11*y → 13*x + 11*y ≤ 30 → -10 ≤ 9*x - 7*y → 9*x - 7*y ≤ 4 → False := by intros; omega
+-- ex₂
++ grind_cutsat_cooper_40 (x y : ℤ) : 27 ≤ 11*x + 13*y → 11*x + 13*y ≤ 45 → -10 ≤ 7*x - 9*y → 7*x - 9*y ≤ 4 → False := by intros; omega
+-- ex₃
++ grind_cutsat_cooper_45 (x y : ℤ) : 5 ≤ x + y → x + 2*y ≤ 14 → 7 ∣ x → 4 ∣ y → y ≥ 4 → False := by intros; omega
+-- ex₄
++ grind_cutsat_cooper_49 (x y : ℤ) : 5 ≤ 2*x + y → 3*x + 2*y ≤ 14 → 7 ∣ x → 4 ∣ y → y ≥ 4 → False := by intros; omega
+-- ex₅
++ grind_cutsat_cooper_53 (x y : ℤ) : 1 ≤ x + y → 100 ∣ x + y → 100 ≤ x + y := by intros; omega

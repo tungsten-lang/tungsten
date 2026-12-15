@@ -1,0 +1,10 @@
+-- Port of Lean v4.34.1 tests/elab/bv_decide_bool.lean (Apache-2.0). Suffixes are source lines.
+
++ bv_decide_bool_3 (x y z : Prop) (hyp3 : (x ∧ y) ↔ z) (hyp4 : x ↔ ¬y) (hyp5 : z) : False
+  have both := hyp3.mpr hyp5
+  exact (hyp4.mp both.1) both.2
++ bv_decide_bool_4 (a b c d e f : Prop) (hyp6 : (a ∧ b) ↔ c) (hyp7 : (b ∧ c) ↔ d) (hyp8 : (c ∧ d) ↔ e) (hyp9 : (d ∧ e) ↔ f) (hyp10 : a ↔ False) (hyp11 : f) : False
+  have e := (hyp9.mpr hyp11).2
+  have c := (hyp8.mpr e).1
+  exact hyp10.mp (hyp6.mpr c).1
++ bv_decide_bool_7 (x : Prop) (h : x ↔ False) : False ↔ x := by tauto

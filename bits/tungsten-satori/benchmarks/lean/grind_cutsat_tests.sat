@@ -1,0 +1,38 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_tests.lean (Apache-2.0). Suffixes are source lines.
+
+import lean_integer
+
++ grind_cutsat_tests_5 (w x y z : ℤ) : 2*w + 3*x - 4*y + z = 10 → w - x + 2*y - 3*z = 5 → 3*w - 2*x + y + z = 7 → 4*w + x - y - z = 3 → w = 2
+  intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_tests_28 : ¬ (∀ a b c d e : ℤ, 1337*a + 424242*b - 23*c + 17*d - 101*e ≤ 12345 → 42*a - 18*b + 23*c - 107*d + 53*e ≥ -10000 → a ≥ 0 → b ≥ 0 → c ≥ 0 → d ≥ 0 → e ≥ 0 → a ≤ 100)
+  intro h
+  specialize h 101 0 5335 0 0
+  contradiction
++ grind_cutsat_tests_35 (x y z : ℤ) : 2*x + 3*y ≤ 100 → 3*y + 4*z ≤ 200 → 4*z + 2*x ≤ 300 → x ≥ 0 → y ≥ 0 → z ≥ 0 → x + y + z ≤ 150
+  intros; omega
++ grind_cutsat_tests_43 (x y : ℤ) : x > 0 → y > 0 → x ≤ 100 → 2 ∣ x → y ≤ 100 → 2*x + 3*y = 47 → x = 22 ∨ x = 16 ∨ x = 10 ∨ x = 4 := by intros; omega
++ grind_cutsat_tests_53 (x y : ℤ) : x + y ≤ 10 → 2*x + y ≥ 19 → 3*x - y ≤ 30 → x - 2*y ≥ -15 → x = 9 ∨ x = 10 := by intros; omega
++ grind_cutsat_tests_61 (x y z : ℤ) : ¬(2*x + 3*y + 4*z ≤ 100 ∧ 3*x + 4*y + 5*z ≥ 101 ∧ x + y + z = 50 ∧ x ≠ 50 ∧ x ≥ 0 ∧ y ≥ 0 ∧ z ≥ 0) := by omega
++ grind_cutsat_tests_68 (x y : ℤ) : 2*x + 3*y = 100 → x + y = 40 → x = y := by intros; omega
++ grind_cutsat_tests_73 (x y z : ℤ) : 3 * x + 5 * y + 7 * z = 100 → 2 * x + 3 * y + 4 * z ≥ 50 → x + y + z ≤ 30 → x ≥ 0 ∧ y ≥ 0 ∧ z ≥ 0 → z ≤ 15
+  intros; omega
++ grind_cutsat_tests_81 (x y z : ℤ) : 2 * x + 3 * y + 4 * z = 100 → 3 * x + 4 * y + 5 * z ≥ 150 → x + y + z ≤ 40 → x ≥ 0 ∧ y ≥ 0 ∧ z ≥ 0 → z ≥ 10
+  intros; omega
++ grind_cutsat_tests_89 (x y z : ℤ) : x / 4 + y / 3 = 50 → x % 4 = 1 → y % 3 = 2 → x + y + z = 200 → x ≥ 0 ∧ y ≥ 0 ∧ z ≥ 0 → z ≤ 50
+  intros; omega
++ grind_cutsat_tests_98 (x : ℤ) : x ≥ 0 → x % 2 = 1 → x % 3 = 2 → x % 5 = 3 → x ≥ 23 := by intros; omega
++ grind_cutsat_tests_106 (x : ℤ) : x / 5 ≥ 20 → x % 5 = 3 → x ≥ 103 := by intros; omega
++ grind_cutsat_tests_112 (x y z : ℤ) : z > 0 → x + y + z = 100 → y = 2 * x → x ≤ 33 := by intros; omega
++ grind_cutsat_tests_119 (x y : ℤ) : 2 * x + 3 * y ≤ 10 → x + y ≤ 5 → x ≥ 0 → y ≥ 0 → x + y ≤ 5 := by intros; omega
++ grind_cutsat_tests_126 (x : ℤ) : x / 1 = x := by omega
++ grind_cutsat_tests_127 (x : ℤ) : x % 1 = 0 := by omega
++ grind_cutsat_tests_128 (x : ℕ) : x / 1 = x := by omega
++ grind_cutsat_tests_129 (x : ℕ) : x % 1 = 0 := by omega
++ grind_cutsat_tests_130 (x : ℤ) : lean_ediv x (-1) = -x := by unfold lean_ediv; omega
++ grind_cutsat_tests_131 (x : ℤ) : lean_emod x (-1) = 0 := by unfold lean_emod; omega
++ grind_cutsat_tests_134 (x : ℤ) (h : x^2 = 0) : x^3 = 0 := by linear_combination x * h
++ grind_cutsat_tests_139 (xs ys zs : list α) : (xs ++ ys) ++ zs = xs ++ (ys ++ zs)
+  induction xs with x xs ih
+  · simp [append]
+  · simp [append, ih]

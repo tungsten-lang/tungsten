@@ -1,0 +1,23 @@
+-- Port of Lean v4.34.1 tests/elab_bench/bv_stress_replicate.lean (Apache-2.0). Suffixes are source lines.
+
+-- select_fold_eq. Evaluate an arbitrary output bit of the 116-bit word.
+-- The 51 selectors occur in permutation order. Index the independent mask
+-- bits by the selector they accompany. An OR-fold is bounded existence.
++ bv_stress_replicate_18 (a b d0 d1 mask : ℕ → Prop)
+    (disjoint : ∀ j < 51, ¬ (a j ∧ b j)) :
+    ∀ i < 116, ((∃ j < 51, a j) ∧ d0 i) ↔
+      (∃ j < 51, a j ∧ ((a j ∧ d0 i) ∨ (b j ∧ d1 i) ∨ (mask j ∧ False)))
+  intro i hi
+  constructor
+  · intro h
+    obtain ⟨j,hj,ha⟩ := h.1
+    refine ⟨j,hj,ha,?_⟩
+    left; exact ⟨ha,h.2⟩
+  · intro h
+    obtain ⟨j,hj,ha,t⟩ := h
+    constructor
+    · exact ⟨j,hj,ha⟩
+    · obtain keep | other | zero := t
+      · exact keep.2
+      · exfalso; exact disjoint j hj ⟨ha,other.1⟩
+      · exfalso; exact zero.2

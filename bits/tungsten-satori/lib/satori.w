@@ -17,6 +17,7 @@ use shape
 use simp
 use arith
 use integer_intervals
+use finite_choices
 use congruence
 use satbridge
 use transfer

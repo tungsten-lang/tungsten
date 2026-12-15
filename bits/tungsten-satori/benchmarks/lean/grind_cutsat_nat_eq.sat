@@ -1,0 +1,62 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_nat_eq.lean (Apache-2.0). Suffixes are source lines.
+
++ sub_chain (a b c : ℕ) : a - b - c = a - (b + c) := by omega
+
++ grind_cutsat_nat_eq_2 (a b c : ℕ) : a = 0 → b = 0 → c ≥ a + b := by intros; omega
++ grind_cutsat_nat_eq_5 (a b c : ℕ) : a + b = 0 → a ≤ b + c + a → a ≤ c := by intros; omega
++ grind_cutsat_nat_eq_8 (a b : ℕ) (hyp2 : 2*a + 3*b = 0) (hyp3 : 2 ∣ 3*b + 1) : False := by omega
++ grind_cutsat_nat_eq_11 (a b c : ℕ) : a + 2*b = 0 → b + c + b = 0 → a = c := by intros; omega
++ grind_cutsat_nat_eq_14 (a : ℕ) : a ≤ 2 → a ≠ 0 → a ≠ 1 → a ≠ 2 → False := by intros; omega
++ grind_cutsat_nat_eq_17 (x y : ℕ) : x / 2 + y = 3 → x = 5 → y = 1 := by intros; omega
++ grind_cutsat_nat_eq_20 (x y : ℕ) : x % 2 + y = 3 → x = 5 → y = 2 := by intros; omega
++ grind_cutsat_nat_eq_23 (x y : ℕ) : x = y / 2 → y % 2 = 0 → y = 2*x := by intros; omega
++ grind_cutsat_nat_eq_26 (x : ℕ) : x - 0 = x := by omega
++ grind_cutsat_nat_eq_29 (x : ℕ) : x - x = 0 := by omega
++ grind_cutsat_nat_eq_32 (x y : ℕ) : x ≤ y → x - y = 0 := by intros; omega
++ grind_cutsat_nat_eq_35 (x y z : ℕ) : x ≤ y → x - z ≤ y - z := by intros; omega
++ grind_cutsat_nat_eq_38 (x y : ℕ) : (x + y) - y = x := by omega
++ grind_cutsat_nat_eq_41 (x y z : ℕ) : (x + y) - (y + z) = x - z := by omega
++ grind_cutsat_nat_eq_44 (x y : ℕ) : x + y - x = y := by omega
++ grind_cutsat_nat_eq_47 (x y : ℕ) : (x - y) - y = x - 2*y := by omega
++ grind_cutsat_nat_eq_50 (x : ℕ) : x / 0 = 0 := by simp
++ grind_cutsat_nat_eq_53 (x : ℕ) : x % 0 = x := by omega
++ grind_cutsat_nat_eq_56 (x : ℕ) : x % 4 - x % 8 = 0 := by omega
++ grind_cutsat_nat_eq_59 (x : ℤ) : |x| ≥ 0 := by omega
++ grind_cutsat_nat_eq_62 (x : ℤ) : x > 0 → |x| = x := by intros; omega
++ grind_cutsat_nat_eq_65 (x : ℤ) (h : x = 7) : |x| = 7 := by omega
++ grind_cutsat_nat_eq_68 (x y : ℤ) (hyp2 : |x - y| < 3) (hyp3 : x < 5) (hyp4 : y > 15) : False := by omega
++ grind_cutsat_nat_eq_71 (z : ℤ) : max z 0 = 0 ↔ z ≤ 0 := by constructor <;> intro h <;> omega
++ grind_cutsat_nat_eq_74 (a b : ℤ) : max (a - b) 0 = 0 ↔ a ≤ b := by constructor <;> intro h <;> omega
+-- Counterexample to the source goal.
++ grind_cutsat_nat_eq_84 : ¬ (∀ x y z : ℕ, x ≥ 3 → x ≠ z → x > y → z ≤ 6 → x + y = z → False)
+  intro h
+  specialize h 3 1 4
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_nat_eq_94 : ¬ (∀ x y : ℕ, x > 8 → y > 8 → x ≠ y → (x - y) % 4 = 1)
+  intro h
+  specialize h 13 9
+  contradiction
++ grind_cutsat_nat_eq_100 (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 : ℕ) :
+    x1 - x2 - x3 - x4 - x5 - x6 - x7 - x8 - x9 - x10 = 0 → x1 ≤ x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
+  intro h; simp only [sub_chain] at h; omega
++ grind_cutsat_nat_eq_105 (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 : ℕ) :
+    x1 - x2 - x3 - x4 - x5 - x6 - x7 - x8 - x9 - x10 = 0 → x1 ≤ x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
+  intro h; simp only [sub_chain] at h; omega
++ grind_cutsat_nat_eq_110 (x y : ℤ) : x ^ 1 - y = 0 → y = x := by intros; omega
++ grind_cutsat_nat_eq_113 (x y : ℕ) : x ^ 1 - y = 0 → y ≤ x → y = x := by intros; omega
++ grind_cutsat_nat_eq_116 (x y : ℤ) : x ^ 0 - y = 0 → y = 1 := by intros; omega
++ grind_cutsat_nat_eq_119 (x y : ℕ) : x ^ 0 + y = 0 → False := by intros; omega
+-- Counterexample to the source goal.
++ grind_cutsat_nat_eq_128 : ¬ (∀ x y : ℕ, x = y + 3 → y > 0 → False)
+  intro h
+  specialize h 4 1
+  contradiction
++ grind_cutsat_nat_eq_132 (a b : ℕ) : a = a + b - b := by omega
++ grind_cutsat_nat_eq_135 (a b : ℕ) : a = a + b - b := by omega
++ grind_cutsat_nat_eq_138 (a b : ℤ) : a = a + b - b := by omega
++ grind_cutsat_nat_eq_141 (a b : ℕ) : a = a + 2^b - 2^b := by omega
++ grind_cutsat_nat_eq_144 (a b : ℕ) : 2^a = 2^a + b - b := by omega
++ grind_cutsat_nat_eq_147 (a b c : ℕ) : c^a = c^a + b - b := by omega
++ grind_cutsat_nat_eq_150 (n : ℕ) : 0 ≤ 2 ^ n := by omega
++ grind_cutsat_nat_eq_153 (f : ℕ → α) (a b : ℕ) : a ≤ b + 1 → a > b → f a = f (b + 1) := by intro lo hi; congr; omega

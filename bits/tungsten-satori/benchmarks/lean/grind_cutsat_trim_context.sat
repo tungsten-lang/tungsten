@@ -1,0 +1,4 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_trim_context.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_trim_context_14 (f : ℕ → ℤ) : f 1 ≤ 0 → f 2 ≤ 0 → f 3 ≤ 0 → f 4 ≤ 0 → f 5 ≤ 0 → f 6 ≤ 0 → f 7 ≤ 0 → f 8 ≤ 0 → -1 * f 2 + 1 ≤ 0 → False
+  intros; omega

@@ -1,0 +1,38 @@
+-- Port of Lean v4.34.1 tests/elab_bench/big_omega_MT.lean (Apache-2.0). Suffixes are source lines.
+
+-- memcpy_extracted_2. The nonzero and ordering hypotheses make both
+-- subtractions exact. Reduce additions and products at the word boundary.
++ big_omega_MT_8 (six0 s0x0 s0x1 s0x2 six1 six2 addr n : ℕ)
+    (b0 : six0 < 2^64) (b1 : six1 < 2^64) (b2 : six2 < 2^64)
+    (s0 : s0x0 < 2^64) (s1 : s0x1 < 2^64) (s2 : s0x2 < 2^64) (ba : addr < 2^64)
+    (nonzero : six0 ≠ 0)
+    (step1 : (s0x1 + 16*(s0x0 - six0) + 16) % 2^64 = (s0x1 + 16*(s0x0 - (six0 - 1))) % 2^64)
+    (step2 : (s0x2 + 16*(s0x0 - six0) + 16) % 2^64 = (s0x2 + 16*(s0x0 - (six0 - 1))) % 2^64)
+    (ordered : six0 ≤ s0x0)
+    (start1 : six1 = (s0x1 + 16*(s0x0 - six0)) % 2^64)
+    (start2 : six2 = (s0x2 + 16*(s0x0 - six0)) % 2^64)
+    (le : s0x0 - (six0 - 1) ≤ s0x0)
+    (bound : addr + n ≤ 2^64) (bound2 : s0x2 + s0x0 * 16 ≤ 2^64)
+    (bound3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64)
+    (width : 16*(s0x0 - (six0 - 1)) < 2^64)
+    (sep : s0x1 + s0x0 * 16 ≤ 2^64 ∧ s0x2 + s0x0 * 16 ≤ 2^64 ∧
+      (s0x1 + s0x0 * 16 ≤ s0x2 ∨ s0x1 ≥ s0x2 + s0x0 * 16))
+    (legal1 : s0x1 + s0x0 * 16 ≤ 2^64) (legal2 : s0x2 + s0x0 * 16 ≤ 2^64)
+    (sep2 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64 ∧ addr + n ≤ 2^64 ∧
+      (s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ addr ∨ s0x2 ≥ addr + n))
+    (legal3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64)
+    (legal4 : addr + n ≤ 2^64) :
+    s0x2 + 16*(s0x0 - six0) % 2^64 ≤ 2^64 ∧ addr + n ≤ 2^64 ∧
+      (s0x2 + 16*(s0x0 - six0) % 2^64 ≤ addr ∨ s0x2 ≥ addr + n)
+  have smaller : s0x0 - six0 ≤ s0x0 - (six0 - 1) := by omega
+  have no_wrap := (div_mod_of_lt.nat (16*(s0x0 - (six0 - 1))) (2^64) width).2
+  have before := (div_mod_of_lt.nat (16*(s0x0 - six0)) (2^64) (by linarith)).2
+  rw [before]
+  rw [no_wrap] at sep2
+  constructor
+  · linarith
+  constructor
+  · exact bound
+  obtain left_side | right_side := sep2.2.2
+  · left; linarith
+  · right; exact right_side

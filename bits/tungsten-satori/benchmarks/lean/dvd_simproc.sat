@@ -1,0 +1,16 @@
+-- Port of Lean v4.34.1 tests/elab/dvd_simproc.lean (Apache-2.0). Suffixes are source lines.
+
++ dvd_simproc_1 : 2 ∣ 6 := by decide
++ dvd_simproc_2 : 2 ∣ 0 := by decide
++ dvd_simproc_3 : 3 ∣ 6 := by decide
++ dvd_simproc_4 : ¬ 5 ∣ 6 := by decide
++ dvd_simproc_5 : ¬ 6 ∣ 11 := by decide
++ dvd_simproc_6 : ¬ 0 ∣ 6 := by decide
++ dvd_simproc_7 : 1 ∣ 6 := by decide
++ dvd_simproc_9 : (2:ℤ) ∣ 0 := by decide
++ dvd_simproc_10 : (2:ℤ) ∣ 6 := by decide
++ dvd_simproc_11 : (3:ℤ) ∣ 6 := by decide
++ dvd_simproc_12 : ¬ (5:ℤ) ∣ 6 := by decide
++ dvd_simproc_13 : ¬ (6:ℤ) ∣ 11 := by decide
++ dvd_simproc_14 : ¬ (0:ℤ) ∣ 6 := by decide
++ dvd_simproc_15 : (1:ℤ) ∣ 6 := by decide

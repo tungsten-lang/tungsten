@@ -1,0 +1,6 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_natCast_propagation.lean (Apache-2.0). Suffixes are source lines.
+
++ grind_cutsat_natCast_propagation_2 (a b : ℕ) : a = a + b - b := by omega
++ grind_cutsat_natCast_propagation_5 (a b : ℤ) : a = a + b - b := by omega
++ grind_cutsat_natCast_propagation_8 (a b : ℕ) : a = a + 2^b - 2^b := by omega
++ grind_cutsat_natCast_propagation_11 (a b : ℕ) : 2^a = 2^a + b - b := by omega

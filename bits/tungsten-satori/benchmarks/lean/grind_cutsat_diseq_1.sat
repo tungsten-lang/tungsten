@@ -1,0 +1,49 @@
+-- Port of Lean v4.34.1 tests/elab/grind_cutsat_diseq_1.lean (Apache-2.0). Suffixes are source lines.
+
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_12 : ¬ (∀ a b : ℤ, a + b < 0 → a ≠ b → False)
+  intro h
+  specialize h (-1) 0
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_16 : ¬ (∀ a b : ℤ, a ≠ b → False)
+  intro h
+  specialize h 0 1
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_24 : ¬ (∀ a b : ℤ, a ≠ b → a + b < 0 → False)
+  intro h
+  specialize h (-1) 0
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_32 : ¬ (∀ a b c : ℤ, a ≠ c → c = b → a + b < 0 → False)
+  intro h
+  specialize h (-1) 0 0
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_40 : ¬ (∀ a b c d : ℤ, d ≠ c → c = b → a = d → a + b < 0 → False)
+  intro h
+  specialize h (-1) 0 0 (-1)
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_48 : ¬ (∀ a b c d : ℤ, d ≠ c → a = d → a + b < 0 → c = b → False)
+  intro h
+  specialize h (-1) 0 0 (-1)
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_58 : ¬ (∀ a b c d e : ℤ, d ≠ c → a = d → a + b < 0 → c = b → c = e → e > 0 → False)
+  intro h
+  specialize h (-2) 1 1 (-2) 1
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_68 : ¬ (∀ a b c d e : ℤ, d ≠ c → a = d → c = b → c = e → e > 0 → a + b < 0 → False)
+  intro h
+  specialize h (-2) 1 1 (-2) 1
+  contradiction
+-- Counterexample to the source goal.
++ grind_cutsat_diseq_1_78 : ¬ (∀ a b c d e : ℤ, a = d → c = b → c = e → e > 0 → a + b < 0 → d ≠ c → False)
+  intro h
+  specialize h (-2) 1 1 (-2) 1
+  contradiction
++ grind_cutsat_diseq_1_81 (a b c : ℤ) : a + 2*b = 0 → c + b = -b → a = c := by intros; omega
++ grind_cutsat_diseq_1_84 (a b c : ℤ) : a + 2*b = 0 → a = c → c + b = -b := by intros; omega

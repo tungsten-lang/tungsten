@@ -479,21 +479,32 @@ LTO_SC = i64[4]
     i += 1
   nil
 
-# Encode raw bytes from `ByteBuf` `[off .. off + len)` as LLVM `c"..."` escaped ASCII string
--> lto_encode_llvm_cbytes(bb, off, len)
-  hex = "0123456789ABCDEF"
-  sb = StringBuffer(len * 2 + 16)
-  i = 0
-  while i < len
-    b = bb.read_u8(off + i)
+# An escaped byte needs at most three ASCII bytes. Write into the
+# result array without creating a string for each digit.
+-> lto_escape_bytes(src, off, len, out) (u8[] i64 i64 u8[]) i64
+  i = off
+  stop = off + len
+  j = 0
+  while i < stop
+    b = src[i] ## i64
     if b >= 32 && b <= 126 && b != 34 && b != 92
-      sb << b.chr()
+      out[j] = b ## u8
+      j += 1
     else
-      sb << "\\"
-      sb << hex.slice((b >> 4) & 15, 1)
-      sb << hex.slice(b & 15, 1)
+      hi = b >> 4
+      lo = b & 15
+      out[j] = 92 ## u8
+      out[j + 1] = (hi < 10 ? hi + 48 : hi + 55) ## u8
+      out[j + 2] = (lo < 10 ? lo + 48 : lo + 55) ## u8
+      j += 3
     i += 1
-  sb.to_s()
+  j
+
+-> lto_encode_llvm_cbytes(bb, off, len)
+  return "" if len <= 0
+  out = u8[len * 3 + 1]
+  n = lto_escape_bytes(bb.data, off, len, out)
+  ccall("w_string_take_byte_array", out, n)
 
 # Replace `#N` attribute group tags after `)` on a `define` header with explicit `alwaysinline` / `noinline`
 -> lto_normalize_define_hdr(hdr_line, mod_attrs, force_internal)
@@ -587,6 +598,7 @@ LTO_SC = i64[4]
   merged_slab_slots = 0
   mod_slab_delta = Array.new(n_mods, 0)
   mod_attrs_list = []
+  mod_body_ends = []
   mod_renames = []
   used_syms_all = {}
   defined_globals = {}
@@ -601,6 +613,7 @@ LTO_SC = i64[4]
     src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
     limit = cinder_blen(src)
     attrs = {}
+    ends = {}
     ren = {}
     pos = 0
     while pos < limit
@@ -623,14 +636,17 @@ LTO_SC = i64[4]
         pos = nl + 1
         next
       if line.starts_with?("define ")
-        at = ll_index_outside_quotes(line, 64, 0)
-        lp = at >= 0 ? ll_index_outside_quotes(line, 40, at) : -1
-        fn_nm = ll_clean_sym(line.slice(at, lp - at))
-        pre = line.slice(0, at)
-        is_loc = pre.index(" internal ") != nil || pre.index(" private ") != nil
-        if mi > 0 && is_loc
-          ren[fn_nm] = "__clto.m" + mi.to_s() + "." + fn_nm
+        # Only secondary modules rename local definitions. Remember
+        # the extent of each body for the output pass over this text.
+        if mi > 0
+          at = ll_index_outside_quotes(line, 64, 0)
+          pre = line.slice(0, at)
+          if pre.index(" internal ") != nil || pre.index(" private ") != nil
+            lp = ll_index_outside_quotes(line, 40, at)
+            fn_nm = ll_clean_sym(line.slice(at, lp - at))
+            ren[fn_nm] = "__clto.m" + mi.to_s() + "." + fn_nm
         body_end = ll_find_fn_end(src_ptr, pos, limit)
+        ends[pos] = body_end
         pos = body_end
         next
       if line.starts_with?("@")
@@ -699,6 +715,7 @@ LTO_SC = i64[4]
               end_br = nl2
       pos = nl + 1
     mod_attrs_list.push(attrs)
+    mod_body_ends.push(ends)
     mod_renames.push(ren)
     mi += 1
 
@@ -720,6 +737,7 @@ LTO_SC = i64[4]
     src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
     limit = cinder_blen(src)
     attrs = mod_attrs_list[mi]
+    ends = mod_body_ends[mi]
     ren = mod_renames[mi]
     sdelta = mod_slab_delta[mi]
 
@@ -769,7 +787,8 @@ LTO_SC = i64[4]
         lp = at >= 0 ? ll_index_outside_quotes(line, 40, at) : -1
         orig_fn = ll_clean_sym(line.slice(at, lp - at))
         body_start = nl + 1
-        body_end = ll_find_fn_end(src_ptr, pos, limit)
+        body_end = ends[pos]
+        body_end = ll_find_fn_end(src_ptr, pos, limit) if body_end == nil
         raw_body = src.slice(body_start, body_end - body_start)
 
         # Deduplicate secondary `@main` or duplicate Core seams (`@__w_bigint_*_src`)
@@ -795,15 +814,17 @@ LTO_SC = i64[4]
           force_int = do_internalize && !lto_is_runtime_callback_seam?(target_fn_nm) && used_syms_all[target_fn_nm] == nil
           norm_hdr = lto_normalize_define_hdr(rw_hdr, attrs, force_int)
 
-          body_sb = StringBuffer((body_end - body_start) + 64)
           bpos = body_start
           # Only slab data, the slab initializer and CRLF normalization
           # need the line-by-line path.
           shifts = sdelta > 0 && (raw_body.index("fff9") != nil || raw_body.index("FFF9") != nil)
           if !shifts && body_end - body_start > 16 && raw_body.index("\r") == nil && raw_body.index("@w_slab_init_static(ptr @__static_slab") == nil
-            body_sb << lto_rename_body(raw_body, cur_ren)
-            body_sb << "\n" if body_end > body_start && src.byte_at(body_end - 1) != 10
-            bpos = body_end
+            body = lto_rename_body(raw_body, cur_ren)
+            body += "\n" if src.byte_at(body_end - 1) != 10
+            fn_chunks.push([target_fn_nm, norm_hdr + "\n" + body])
+            pos = body_end
+            next
+          body_sb = StringBuffer((body_end - body_start) + 64)
           while bpos < body_end
             bnl = ll_find_nl(src_ptr, bpos, body_end)
             bllen = bnl - bpos

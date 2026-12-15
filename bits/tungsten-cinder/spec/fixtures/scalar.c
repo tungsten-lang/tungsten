@@ -3,6 +3,7 @@
 
 typedef unsigned __int128 u128;
 
+extern uint64_t slot_loop(uint64_t, uint64_t);
 extern uint64_t four_bins(uint32_t *, uint64_t);
 extern uint64_t repeat_mask(uint64_t, uint64_t);
 extern uint64_t offset_flags(uint64_t, uint64_t);
@@ -61,6 +62,20 @@ static void check(uint64_t a, uint64_t b) {
   assert(out == v * other + (v >> 64) - other);
 }
 
+static void check_slots(uint64_t x) {
+  uint64_t a = x, b = 5;
+  for (uint64_t i = 0; i < 32; ++i) {
+    assert(slot_loop(x, i) == (a ^ b) + 11);
+    if (a & 1) {
+      b = a;
+      a += i;
+    } else {
+      a -= b;
+    }
+    a += 7;
+  }
+}
+
 int main(void) {
   uint32_t bins[256] = {0};
   bins[255] = UINT32_MAX;
@@ -72,6 +87,7 @@ int main(void) {
   uint64_t edges[] = {0, 1, 15, 16, 31, 32, 63, 64, 127, 128, 0x7fffffff, 0x80000000,
                       INT64_MAX, UINT64_C(1) << 63, -8193, -8192, -8191, -129, -16, -1};
   unsigned n = sizeof(edges) / sizeof(*edges);
+  for (unsigned i = 0; i < n; ++i) check_slots(edges[i]);
   for (unsigned i = 0; i < n; i++)
     for (unsigned j = 0; j < n; j++) check(edges[i], edges[j]);
   uint64_t a = 17;

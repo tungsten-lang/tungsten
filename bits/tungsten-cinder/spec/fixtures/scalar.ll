@@ -193,3 +193,54 @@ body:
 exit:
   ret i64 %i
 }
+
+define i64 @slot_loop(i64 %x, i64 %n) {
+entry:
+  %a = alloca i64
+  %b = alloca i64
+  %c = alloca i64
+  %d = alloca i64
+  store i64 %x, ptr %a
+  store i64 5, ptr %b
+  store i64 7, ptr %c
+  store i64 11, ptr %d
+  br label %head
+head:
+  %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %exit
+body:
+  %old = load i64, ptr %a
+  %bit = and i64 %old, 1
+  %test = icmp eq i64 %bit, 1
+  br i1 %test, label %odd, label %even
+odd:
+  %sum = add i64 %old, %i
+  store i64 %sum, ptr %a
+  store i64 %old, ptr %b
+  br label %join
+even:
+  %prev = load i64, ptr %b
+  %diff = sub i64 %old, %prev
+  store i64 %diff, ptr %a
+  br label %join
+dead:
+  store i64 1234, ptr %c
+  br label %join
+join:
+  %cv = load i64, ptr %c
+  %u = load i64, ptr %a
+  %v = add i64 %cv, %u
+  store i64 %v, ptr %a
+  br label %latch
+latch:
+  %next = add i64 %i, 1
+  br label %head
+exit:
+  %r = load i64, ptr %a
+  %s = load i64, ptr %b
+  %t = load i64, ptr %d
+  %rs = xor i64 %r, %s
+  %result = add i64 %rs, %t
+  ret i64 %result
+}

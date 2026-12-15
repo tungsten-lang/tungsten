@@ -507,6 +507,21 @@ use ./opt_config
   cost -= 10 if callee.is_internal
   cost
 
++ LLFunc
+  # Reserve the contiguous caller ids in one pass over the type table.
+  # Parameters come from the call and retain nil entries in this map.
+  -> reserve_inline_values(callee)
+    n = callee.n_vals
+    i = callee.n_params
+    types = callee.val_tys
+    ids = Array.new(n, nil)
+    while i < n
+      ids[i] = @n_vals
+      @val_tys.push(types[i])
+      @n_vals += 1
+      i += 1
+    ids
+
 # `val_remap` is indexed by callee value id (nil for parameters, which `param_ops` maps).
 -> ll_remap_inline_op(k, v, param_ops, val_remap)
   return [k, v] if k != LLOP_VAL
@@ -515,6 +530,18 @@ use ./opt_config
   [LLOP_VAL, nv != nil ? nv : v]
 
 + LLInst
+  # The argument belongs to a deep clone. Update its kind/value
+  # fields in place to avoid an intermediate operand.
+  -> remap_argument(arg, k, params, ids)
+    id = arg[k + 1]
+    if id < params.size()
+      src = params[id]
+      arg[k] = src[0]
+      arg[k + 1] = src[1]
+    elsif id < ids.size() && ids[id] != nil
+      arg[k + 1] = ids[id]
+    nil
+
   # Rewrite this fresh copy of a callee's instruction for the caller it is inlined into. `maps` is
   # `[param_ops, val_remap, blk_remap]`: the call's argument per callee parameter, the caller's value per callee
   # value and the caller's block per callee block (nil for a single-block callee). Returns the instruction.
@@ -532,15 +559,17 @@ use ./opt_config
     if op == :br
       @v0 = blk_remap[@v0]
       return self
+    if @k0 == LLOP_VAL
+      if @v0 < param_ops.size()
+        r0 = param_ops[@v0]
+        @k0 = r0[0]; @v0 = r0[1]
+      elsif @v0 < val_remap.size() && val_remap[@v0] != nil
+        @v0 = val_remap[@v0]
     if op == :cond_br
-      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
-      @k0 = r0[0]; @v0 = r0[1]
       @v1 = blk_remap[@v1]
       @v2 = blk_remap[@v2]
       return self
     if op == :switch
-      r0 = ll_remap_inline_op(@k0, @v0, param_ops, val_remap)
-      @k0 = r0[0]; @v0 = r0[1]
       @v1 = blk_remap[@v1]
       ex = @extra
       ci = 0
@@ -554,17 +583,10 @@ use ./opt_config
       while pi < ex.size()
         pr = ex[pi]
         pr[0] = blk_remap[pr[0]]
-        rv = ll_remap_inline_op(pr[1], pr[2], param_ops, val_remap)
-        pr[1] = rv[0]; pr[2] = rv[1]
+        remap_argument(pr, 1, param_ops, val_remap) if pr[1] == LLOP_VAL
         pi += 1
       return self
 
-    if @k0 == LLOP_VAL
-      if @v0 < param_ops.size()
-        r0 = param_ops[@v0]
-        @k0 = r0[0]; @v0 = r0[1]
-      elsif @v0 < val_remap.size() && val_remap[@v0] != nil
-        @v0 = val_remap[@v0]
     if @k1 == LLOP_VAL
       if @v1 < param_ops.size()
         r1 = param_ops[@v1]
@@ -584,17 +606,13 @@ use ./opt_config
         ai = 0
         while ai < cas.size()
           ca = cas[ai]
-          if ca[1] == LLOP_VAL
-            ra = ll_remap_inline_op(ca[1], ca[2], param_ops, val_remap)
-            ca[1] = ra[0]; ca[2] = ra[1]
+          remap_argument(ca, 1, param_ops, val_remap) if ca[1] == LLOP_VAL
           ai += 1
       elsif op == :gep
         ai = 0
         while ai < ex.size()
           st = ex[ai]
-          if st[0] == LLOP_VAL
-            rg = ll_remap_inline_op(st[0], st[1], param_ops, val_remap)
-            st[0] = rg[0]; st[1] = rg[1]
+          remap_argument(st, 0, param_ops, val_remap) if st[0] == LLOP_VAL
           ai += 1
     self
 
@@ -1010,11 +1028,7 @@ LL_IPA_SC = i64[4]
               while pi < callee.n_params
                 param_ops.push([cargs[pi][1], cargs[pi][2]])
                 pi += 1
-              val_remap = Array.new(callee.n_vals, nil)
-              vi = callee.n_params
-              while vi < callee.n_vals
-                val_remap[vi] = fn_ir.alloc_anon_val(callee.val_tys[vi])
-                vi += 1
+              val_remap = fn_ir.reserve_inline_values(callee)
 
               alloca_base = 0
               if callee.alloca_bytes > 0
@@ -1190,6 +1204,7 @@ LL_IPA_SC = i64[4]
           ci += 1
   [reach, wl.size()]
 
+# A nil reachability mask means every block is live.
 # Scan sources in block order. A repeated switch edge can only repeat
 # the last predecessor, so deduplication takes constant time per edge.
 # LICM also records latch candidates whose header has an earlier
@@ -1205,7 +1220,7 @@ LL_IPA_SC = i64[4]
   bi = 0
   while bi < nb
     insts = blocks[bi].insts
-    if reach[bi] && insts.size() > 0
+    if (reach == nil || reach[bi]) && insts.size() > 0
       t = insts[insts.size() - 1]
       if t.op == :br
         preds[t.v0].push(bi)
@@ -1237,8 +1252,61 @@ LL_IPA_SC = i64[4]
 
 # ---- Pass 2: Scalar `alloca` Store->Load Forwarding & Dead `alloca` SROA ----
 
-# Top-level iterative Braun et al. (CC 2013) entry resolver for `ll_pass_sroa` (avoids non-local `return` inside lambda!)
--> ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, start_b)
+# A slot can need a PHI only on the iterated dominance frontier
+# of its stores. Share the frontiers across slots. Bound construction
+# on highly connected graphs and use ordinary predecessor walks there.
+-> ll_sroa_frontiers(fn_ir, preds)
+  n = preds.size()
+  idom = ll_immediate_dominators(fn_ir, preds)[0]
+  frontier = Array.new(n, nil)
+  budget = n * 8
+  b = 1
+  while b < n
+    ps = preds[b]
+    if ps.size() > 1 && idom[b] >= 0
+      i = 0
+      while i < ps.size()
+        runner = ps[i]
+        while runner != idom[b]
+          edges = frontier[runner]
+          if edges == nil
+            edges = []
+            frontier[runner] = edges
+          # A prior path through this node has already visited
+          # the rest of the same dominator chain.
+          break if edges.size() > 0 && edges[edges.size() - 1] == b
+          edges.push(b)
+          budget -= 1
+          return nil if budget == 0
+          runner = idom[runner]
+        i += 1
+    b += 1
+  [idom, frontier]
+
+# Mark potential merge points for one allocation. Use its SSA id as
+# a generation number so a fresh set is unnecessary for each slot.
+-> ll_sroa_mark_joins(frontier, stores, joins, slot)
+  return nil if stores == nil
+  work = []
+  i = 0
+  while i < stores.size()
+    b = stores[i]
+    work.push(b) if frontier[b] != nil
+    i += 2
+  while work.size() > 0
+    edges = frontier[work.pop()]
+    j = 0
+    while j < edges.size()
+      join = edges[j]
+      if joins[join] != slot
+        joins[join] = slot
+        work.push(join) if frontier[join] != nil
+      j += 1
+  nil
+
+# Resolve only live reads. Outside the frontier the value entering
+# a block is exactly the one leaving its immediate dominator.
+-> ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, start_b, tree, joins, slot)
   return entry_memo[start_b] if entry_memo[start_b] != nil
   first = touched.size()
   cur = start_b
@@ -1249,8 +1317,8 @@ LL_IPA_SC = i64[4]
     elsif cur == 0 || preds[cur].size() == 0
       touched.push(cur)
       res = [LLOP_IMM, 0]
-    elsif preds[cur].size() == 1
-      p0 = preds[cur][0]
+    elsif tree != nil ? joins[cur] != slot : preds[cur].size() == 1
+      p0 = tree != nil ? tree[0][cur] : preds[cur][0]
       touched.push(cur)
       if last_store[p0] != nil
         res = last_store[p0]
@@ -1490,7 +1558,9 @@ LL_IPA_SC = i64[4]
     preds = ll_live_predecessors(fn_ir.blocks, reach)
 
     n_rem = rem_allocas.size()
-    dom = nil
+    # Amortize the dominator walk across several promoted slots.
+    tree = n_rem >= 4 && nb >= 8 ? ll_sroa_frontiers(fn_ir, preds) : nil
+    joins = tree != nil ? Array.new(nb, -1) : nil
     last_store = Array.new(nb, nil)
     entry_memo = Array.new(nb, nil)
     touched = []
@@ -1499,30 +1569,17 @@ LL_IPA_SC = i64[4]
       aid = rem_allocas[ri]
       aty = alloca_ty[aid]
       lst = st_lists[aid]
-      # One writing block suffices when it strictly dominates every
-      # incoming read. A read in that block itself precedes the store,
-      # so it must use the normal predecessor/PHI resolver.
-      if lst != nil && lst.size() == 2
-        writer = lst[0]
+      # A single entry store reaches all later blocks. An earlier
+      # load in the entry itself still needs the normal resolver.
+      if lst != nil && lst.size() == 2 && lst[0] == 0 && ld_lists[aid][0] != 0
         loads = ld_lists[aid]
-        direct = reach[writer]
         li = 0
-        while direct && li < loads.size()
-          reader = loads[li]
+        while li < loads.size()
+          subst[loads[li + 1]] = lst[1] if reach[loads[li]]
           li += 2
-          next if !reach[reader]
-          if reader == writer
-            direct = false
-          elsif writer != 0
-            dom = ll_dom_tree_intervals(fn_ir, preds) if dom == nil
-            direct = dom[0][writer] < dom[0][reader] && dom[1][reader] < dom[1][writer]
-        if direct
-          li = 0
-          while li < loads.size()
-            subst[loads[li + 1]] = lst[1] if reach[loads[li]]
-            li += 2
-          ri += 1
-          next
+        ri += 1
+        next
+      ll_sroa_mark_joins(tree[1], lst, joins, aid) if tree != nil
       if lst != nil
         li = 0
         while li < lst.size()
@@ -1537,7 +1594,7 @@ LL_IPA_SC = i64[4]
         while li < lst.size()
           ld_dst = lst[li + 1]
           if ld_dst >= 0 && reach[lst[li]]
-            subst[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, lst[li])
+            subst[ld_dst] = ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, lst[li], tree, joins, aid)
           li += 2
 
       qi = 0
@@ -1550,7 +1607,7 @@ LL_IPA_SC = i64[4]
         pi2 = 0
         while pi2 < ps.size()
           pr_b = ps[pi2]
-          pv = last_store[pr_b] != nil ? last_store[pr_b] : ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, pr_b)
+          pv = last_store[pr_b] != nil ? last_store[pr_b] : ll_sroa_resolve_entry(fn_ir, aty, preds, last_store, entry_memo, touched, created_phis, pr_b, tree, joins, aid)
           ph.extra.push([pr_b, pv[0], pv[1]])
           pi2 += 1
 
@@ -1920,6 +1977,11 @@ LL_IPA_SC = i64[4]
       if op == :copy || op == :inttoptr || op == :ptrtoint || (op == :gep && ins.extra == nil && ins.v1 == 0 && ins.k0 == LLOP_VAL)
         # Inlined void calls can leave a copy with no result.
         subst[ins.dst] = [ins.k0, ins.v0] if ins.dst >= 0
+        folded = true
+      elsif op == :bitcast && ins.dst >= 0 && ins.k0 == LLOP_IMM && ty == LLTY_I64 && ins.ty2 == LLTY_F64
+        # Double literals already carry their raw IEEE bits. Forward
+        # these unchanged, including negative zero and NaN payloads.
+        subst[ins.dst] = [LLOP_IMM, ins.v0]
         folded = true
       elsif op == :call && info != nil && ins.k0 == LLOP_SYM
         if ins.v0 == seal_id
@@ -3167,11 +3229,13 @@ LL_IPA_SC = i64[4]
     return false if !ll_disjoint_bytes?(base, off, size, root, delta, ll_simple_ty_size(st.ty))
   true
 
--> ll_pass_licm(fn_ir, mod_info = nil)
+-> ll_pass_licm(fn_ir, mod_info = nil, all_reachable = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   nb = fn_ir.blocks.size()
 
-  reach = ll_reachable_blocks(fn_ir.blocks)[0]
+  # Jump threading has already pruned unreachable blocks in the
+  # normal pipeline. Standalone LICM still checks reachability.
+  reach = all_reachable ? nil : ll_reachable_blocks(fn_ir.blocks)[0]
   back_edges = {}
   preds = ll_live_predecessors(fn_ir.blocks, reach, back_edges)
   return nil if back_edges.size() == 0
@@ -3257,7 +3321,7 @@ LL_IPA_SC = i64[4]
   geps = {}
   bi = 0
   while bi < nb
-    if reach[bi]
+    if reach == nil || reach[bi]
       b = fn_ir.blocks[bi]
       pi = 0
       while pi < b.phis.size()
@@ -5023,7 +5087,7 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level < 3 && cfg.pass_enabled?("gvn")
     ll_run_pass_timed(fn_ir, cfg, "gvn", ->() ll_pass_gvn(fn_ir))
   if cfg.pass_enabled?("licm")
-    ll_run_pass_timed(fn_ir, cfg, "licm", ->() ll_pass_licm(fn_ir, minfo))
+    ll_run_pass_timed(fn_ir, cfg, "licm", ->() ll_pass_licm(fn_ir, minfo, cfg.pass_enabled?("jump-threading")))
   if cfg.pass_enabled?("strength-reduce")
     ll_run_pass_timed(fn_ir, cfg, "strength-reduce", ->() ll_pass_strength_reduce(fn_ir, cfg))
   if cfg.pass_enabled?("const-fold")

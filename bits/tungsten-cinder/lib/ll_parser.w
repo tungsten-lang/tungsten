@@ -1046,19 +1046,13 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @phis = []    # Array of LLInst (:phi)
     @insts = []   # Array of LLInst
 
-  # Bit 0: the block has an `unreachable`; bit 1: it has a `call` or an `frem`.
-  -> cold_call_flags
-    f = 0
-    n = @insts.size()
+  -> has_call?
     i = 0
-    while i < n
+    while i < @insts.size()
       op = @insts[i].op
-      if op == :unreachable
-        f = f | 1
-      elsif op == :call || op == :frem
-        f = f | 2
+      return true if op == :call || op == :frem
       i += 1
-    f
+    false
 
   # A copy of this block with every PHI and instruction copied (`LLInst#clone`).
   -> clone_deep
@@ -2942,8 +2936,11 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fn_ir.blk_map[param_names.size().to_s()] = 0
   cur_blk = fn_ir.blocks[cur_blk_id]
   has_explicit_first_label = false
-  body_preview = b_end > b_start ? src.slice(b_start, b_end - b_start) : ""
-  scalarize_vecs = ll_needs_vec_scalarize?(body_preview)
+  # Most definitions contain no vector type. Check the source span
+  # before making a separate string for the vector classifier.
+  scalarize_vecs = false
+  if ll_find_any3(src_ptr, b_start, b_end, 60, 60, 60) < b_end
+    scalarize_vecs = ll_needs_vec_scalarize?(src.slice(b_start, b_end - b_start))
   fn_ir.vec_lanes = {} if scalarize_vecs
 
   pos = b_start
@@ -3725,10 +3722,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   term.succ_at(i)
 
 # Dominator tree of the CFG rooted at block 0 (Cooper, Harvey & Kennedy, "A Simple, Fast Dominance
-# Algorithm"), returned as DFS entry/exit numbers of the tree: `a` dominates `b` iff
-# `tin[a] <= tin[b] && tout[b] <= tout[a]`. Blocks unreachable from 0 get `tin == -1`. `preds` must
-# list every reachable predecessor of each reachable block; successors come from the terminators.
--> ll_dom_tree_intervals(fn_ir, preds, loops_only = false)
+# Algorithm"). Return the immediate dominator of each block and the
+# reachable blocks in postorder. Unreachable blocks have idom -1.
+-> ll_immediate_dominators(fn_ir, preds, loops_only = false)
   blocks = fn_ir.blocks
   nb = blocks.size()
   terms = Array.new(nb, nil)
@@ -3795,6 +3791,16 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           idom[b] = nd
           changed = true
       oi -= 1
+  [idom, order]
+
+# DFS intervals give constant-time dominance tests. For reachable
+# blocks, a dominates b iff tin[a] <= tin[b] and tout[b] <= tout[a].
+-> ll_dom_tree_intervals(fn_ir, preds, loops_only = false)
+  tree = ll_immediate_dominators(fn_ir, preds, loops_only)
+  return nil if tree == nil
+  idom = tree[0]
+  order = tree[1]
+  nb = idom.size()
   first_kid = Array.new(nb, -1)
   next_sib = Array.new(nb, -1)
   oi = 0
@@ -4005,13 +4011,14 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     bei += 1
 
   # Identify cold/slow blocks so overflow/raise arms inside loops never steal registers from hot paths!
-  blk_has_call = Array.new(nb, false)
   blk_is_cold = Array.new(nb, false)
   bi = 0
   while bi < nb
-    ccf = blocks[bi].cold_call_flags()
-    blk_is_cold[bi] = true if (ccf & 1) != 0
-    blk_has_call[bi] = true if (ccf & 2) != 0
+    # Only loop arms consult the call flags of either successor.
+    # Outside a cycle only the terminal unreachable affects weight.
+    insts = blocks[bi].insts
+    if insts.size() > 0 && insts[insts.size() - 1].op == :unreachable
+      blk_is_cold[bi] = true
     bi += 1
 
   blk_w = Array.new(nb, 1)
@@ -4021,14 +4028,15 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       blk_w[bi] = 0
     elsif loop_depth[bi] > 0
       is_cold_arm = false
-      if blk_has_call[bi] && preds[bi].size() == 1
+      if preds[bi].size() == 1
         p = preds[bi][0]
         pblk = blocks[p]
         if pblk.insts.size() > 0
           pt = pblk.insts[pblk.insts.size() - 1]
           if pt.op == :cond_br
             other = pt.v1 == bi ? pt.v2 : pt.v1
-            is_cold_arm = true if other != bi && !blk_has_call[other]
+            if other != bi && blocks[bi].has_call?()
+              is_cold_arm = !blocks[other].has_call?()
       blk_w[bi] = is_cold_arm ? 1 : (loop_depth[bi] == 1 ? 32 : 1024)
     else
       blk_w[bi] = 1
@@ -4255,17 +4263,35 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   across_calls = []
   fp_pref = nil
   fast_fp = nil
+  # One release per instruction is common. Reuse the schedule across
+  # blocks, allocating an overflow list only for coincident last uses.
+  release_pool = []
+  release_slot = []
+  overflow = []
   c_pref = [0]   # reused across blocks; entries past this block's `n_in` are never read
   bi = 0
   while bi < nb
     blk = blocks[bi]
     insts = blk.insts
     n_in = insts.size()
+    # Pure control blocks and blocks defining only pinned values
+    # have no local live intervals to allocate.
+    first = 0
+    while first < n_in
+      dst = insts[first].dst
+      break if dst >= 0 && !pinned[dst]
+      first += 1
+    if first == n_in
+      bi += 1
+      next
     # Prefix count of instructions in `blk` that clobber caller-saved `R_X13..R_X15`
     while c_pref.size() < n_in + 1
       c_pref.push(0)
-    c_pref[0] = 0
-    ii = 0
+      release_pool.push(nil)
+      release_slot.push(0)
+      overflow.push(nil)
+    c_pref[first] = 0
+    ii = first
     while ii < n_in
       c_pref[ii + 1] = c_pref[ii] + (insts[ii].clobbers_scratch_regs?() ? 1 : 0)
       ii += 1
@@ -4288,10 +4314,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slow_base = 0
     slow_lim = across_calls.size()
     fp_ready = false
-    release_fg = nil
-    release_g = nil
-    release_f = nil
-    ii = 0
+    ii = first
     while ii < n_in
       d = insts[ii].dst
       if d >= 0 && !pinned[d]
@@ -4338,16 +4361,6 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               fast_fp[sl] = true
             slot_is_fp[sl] = true
             slot_uses[sl] = 0
-          slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
-          slots[d] = sl
-          if lu < 0 || lu <= ii
-            free_pool.push(sl)
-          else
-            release_f = {} if release_f == nil
-            arr = release_f[lu]
-            if arr == nil
-              arr = []; release_f[lu] = arr
-            arr.push(sl)
         else
           # Can `d` live in a zero-cost caller-saved `fast_pool_g` register (`R_X13..R_X15, R_X8`)?
           # A call writes its result after it has clobbered scratch registers.
@@ -4368,16 +4381,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               fast_slots[sl] = fidx
               slot_is_fp[sl] = false
               slot_uses[sl] = 0
-            slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
-            slots[d] = sl
-            if lu < 0 || lu <= ii
-              free_fg.push(sl)
-            else
-              release_fg = {} if release_fg == nil
-              arr = release_fg[lu]
-              if arr == nil
-                arr = []; release_fg[lu] = arr
-              arr.push(sl)
+            free_pool = free_fg
           else
             sl = 0
             if free_g.size() > 0
@@ -4391,38 +4395,34 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               pool_slots_g.push(sl)
               slot_is_fp[sl] = false
               slot_uses[sl] = 0
-            slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
-            slots[d] = sl
-            if lu < 0 || lu <= ii
-              free_g.push(sl)
-            else
-              release_g = {} if release_g == nil
-              arr = release_g[lu]
-              if arr == nil
-                arr = []; release_g[lu] = arr
-              arr.push(sl)
-      rel_fg = release_fg != nil ? release_fg[ii] : nil
-      if rel_fg != nil
-        ri = 0
-        while ri < rel_fg.size()
-          free_fg.push(rel_fg[ri])
-          ri += 1
-      rel_g = release_g != nil ? release_g[ii] : nil
-      if rel_g != nil
-        ri = 0
-        while ri < rel_g.size()
-          free_g.push(rel_g[ri])
-          ri += 1
-      rel_f = release_f != nil ? release_f[ii] : nil
-      if rel_f != nil
-        ri = 0
-        while ri < rel_f.size()
-          released = rel_f[ri]
-          if slow_f != nil && (fast_fp == nil || fast_fp[released] == nil)
-            slow_f.push(released)
-          else
-            free_f.push(released)
-          ri += 1
+            free_pool = free_g
+        slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
+        slots[d] = sl
+        if lu <= ii
+          free_pool.push(sl)
+        elsif release_pool[lu] == nil
+          release_pool[lu] = free_pool
+          release_slot[lu] = sl
+        else
+          extra = overflow[lu]
+          if extra == nil
+            extra = []
+            overflow[lu] = extra
+          extra.push(free_pool)
+          extra.push(sl)
+      # Release in definition order, after allocating the result.
+      # Each entry names its own integer or floating-point pool.
+      pool = release_pool[ii]
+      if pool != nil
+        pool.push(release_slot[ii])
+        release_pool[ii] = nil
+        extra = overflow[ii]
+        if extra != nil
+          ri = 0
+          while ri < extra.size()
+            extra[ri].push(extra[ri + 1])
+            ri += 2
+          overflow[ii] = nil
       ii += 1
     bi += 1
 

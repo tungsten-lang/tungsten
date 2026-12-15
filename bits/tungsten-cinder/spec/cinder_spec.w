@@ -2310,6 +2310,89 @@ describe "Cinder ARM64 scalar selection" ->
     expect(pred != fn_ir.blk_map["many"]).to eq(true)
     expect(fn_ir.blocks[pred].insts[0].v0).to eq(exit_id)
 
+  it "places PHIs only where live stores can meet across loop iterations" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    start = ir.index("define i64 @slot_loop")
+    input = ir.slice(start, ir.size() - start)
+    info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+    fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+    before = fn_ir.n_vals
+    ll_pass_sroa(fn_ir)
+    expect(fn_ir.alloca_bytes).to eq(0)
+    # a and b each need a header and a join PHI. The unreachable
+    # write to c must not introduce a merge or a live incoming edge.
+    expect(fn_ir.n_vals - before).to eq(4)
+    expect(fn_ir.blocks[fn_ir.blk_map["head"]].phis.size()).to eq(3)
+    join = fn_ir.blocks[fn_ir.blk_map["join"]]
+    expect(join.phis.size()).to eq(2)
+    join.phis.each ->(ph)
+      expect(ph.extra.size()).to eq(2)
+
+  it "preserves double literal bits through integer casts in precise mode" ->
+    ["0x8000000000000000", "0x7ff8000000001234", "0x4031000000000000"].each ->(bits)
+      ir = "define i64 @bits() {\nentry:\n  %v = bitcast double [bits] to i64\n  ret i64 %v\n}\n"
+      info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+      fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+      cfg = CinderOptConfig.new(3)
+      cfg.strict_math = true
+      ll_pass_const_fold(fn_ir, cfg)
+      insts = fn_ir.blocks[0].insts
+      expect(insts.size()).to eq(1)
+      expect(insts[0].k0).to eq(LLOP_IMM)
+      expect(insts[0].v0).to eq(ll_parse_i64(bits))
+
+  it "escapes all slab bytes and respects a nonzero source offset" ->
+    buf = ByteBuf.new(260)
+    buf.put_u8(99)
+    want = StringBuffer(1024)
+    hex = "0123456789ABCDEF"
+    i = 0
+    while i < 256
+      buf.put_u8(i)
+      if i >= 32 && i <= 126 && i != 34 && i != 92
+        want << i.chr()
+      else
+        want << "\\"
+        want << hex.slice(i >> 4, 1)
+        want << hex.slice(i & 15, 1)
+      i += 1
+    buf.put_u8(99)
+    expect(lto_encode_llvm_cbytes(buf, 1, 256)).to eq(want.to_s())
+    expect(lto_encode_llvm_cbytes(buf, 0, 0)).to eq("")
+
+  it "reuses simultaneous last uses in order without crossing register banks" ->
+    ir = <<~LLVM
+      declare void @consume(i64, double, i64, double)
+      define void @reuse(i64 %x, double %y) {
+      entry:
+        %a = add i64 %x, 1
+        %b = fadd double %y, 1.0
+        %c = add i64 %x, 2
+        %d = fadd double %y, 2.0
+        call void @consume(i64 %a, double %b, i64 %c, double %d)
+        %e = add i64 %x, 3
+        %f = fadd double %y, 3.0
+        %g = add i64 %x, 4
+        %h = fadd double %y, 4.0
+        call void @consume(i64 %e, double %f, i64 %g, double %h)
+        ret void
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir, true)
+    slots = fn_ir.val_slot
+    ids = fn_ir.val_map
+    expect(slots[ids["a"]] != slots[ids["c"]]).to eq(true)
+    expect(slots[ids["b"]] != slots[ids["d"]]).to eq(true)
+    expect(slots[ids["e"]]).to eq(slots[ids["c"]])
+    expect(slots[ids["f"]]).to eq(slots[ids["d"]])
+    expect(slots[ids["g"]]).to eq(slots[ids["a"]])
+    expect(slots[ids["h"]]).to eq(slots[ids["b"]])
+
   it "uses frame-relative register pairs beyond the SP offset range" ->
     ir = read_file(__DIR__ + "/fixtures/scalar.ll")
     text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text

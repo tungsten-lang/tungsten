@@ -239,7 +239,7 @@
   return nil unless cross
   { "pairs": pairs, "assertion": assertion }
 
--> wassat_gm_solve(f, plan, mode, path)
+-> wassat_gm_solve(f, plan, mode, path, long_search = false)
   started = clock_ms()
   nv = f["nvars"]
   nc = f["flat_ncl"]
@@ -270,8 +270,12 @@
   z = ccall("w_value_free_w", art["gone"])
   solver.stream_proofs(nil, path) if path != nil
   pairs = plan["pairs"]
-  fast_coop = mode == WASSAT_PROOF_NONE && !wassat_sequential?
+  # A short parallel scout can discard most of a productive sweep before
+  # the comparator is restored. For a long solve, give the equivalence
+  # queries time to finish even when the portfolio has other workers.
+  fast_coop = mode == WASSAT_PROOF_NONE && !wassat_sequential? && !long_search
   deadline = started + (fast_coop ? 1500 : 45000)
+  deadline = started + 180000 if long_search
   final_cap = fast_coop ? 10000 : 200000
   i = 0
   proved = 0

@@ -54,6 +54,16 @@ describe "Checked project schedule projection" ->
     expect(project_decide(project_fixture(false), project_text(2, 1), i64[27])).to eq(false)
     expect(project_decide(project_fixture(false, false, true), project_text(2, 1), i64[27])).to eq(true)
 
+  it "checks each proposed projection independently under one deadline" ->
+    f = project_fixture(true)
+    proposals = project_text(2) + "\n---\n" + project_text(1)
+    w = i64[27]
+    expect(project_decide(f, proposals, w)).to eq(true)
+    expect(w[2]).to eq(1)
+    expect(project_decide(project_fixture(false), proposals, w)).to eq(false)
+    expect(wassat_project_refute(f, proposals, w, clock_ms() - 1, 1)).to eq(false)
+    expect(project_decide(f, ("bad\n---\n" * 16) + project_text(1), w)).to eq(false)
+
   it "rejects invalid prices, dimensions and expired work" ->
     f = project_fixture(true)
     expect(project_decide(f, project_text(1) + " 1", i64[27])).to eq(false)

@@ -1,0 +1,408 @@
+# binary_sha256=9b49893c28f21a3363437736f103b71cf1f8cc227ae0895dce442012dcce2652
+# settings_sha256=a2c20de779da70e17b106c6a36e1cec8936ef9fe2d52fd828c46817de777faa2
+# hints_sha256=f7f7062fd502a28c3dd39d2557c49fc8d76ebc0cbaa66a2b36eb1fa4d5df81d5
+# arguments=INPUT --fast
+# timeout=5000
+# jobs=3
+solverid,instanceid,runtime,status,score,vresult,lane
+wassat-7a786bad9a43c68e,b76b9699c2deb74dd9b4a99a05179acd,1827.990968,unsat,1827.990968,unsat,staged_tables
+wassat-7a786bad9a43c68e,a957fdb07df865bb4fd24a00ceb49fdb,489.760024,unsat,489.760024,unsat,
+wassat-7a786bad9a43c68e,cc42cc7a8022820cbd0e98595126d07e,2489.980473,unsat,2489.980473,unsat,staged_elimination
+wassat-7a786bad9a43c68e,d9fe50de72fb34ea94518c32d8f3077c,2495.752105,unsat,2495.752105,unsat,staged_tables
+wassat-7a786bad9a43c68e,59b585a33d30e6b7a476ed52a3f0384d,398.470854,unsat,398.470854,unsat,
+wassat-7a786bad9a43c68e,6cfd9ef85d9f6e62dcbb9a4fd9334c90,303.734848,sat,303.734848,sat,rnovelty
+wassat-7a786bad9a43c68e,bfc825d1eb0670fd90805c546fea5c6b,411.690593,unsat-unverified,10000.000000,unsat,sorting_bound
+wassat-7a786bad9a43c68e,f5bb000a2fb23f3a5c19df2b6613cf77,186.314687,sat,186.314687,sat,grouped_cover
+wassat-7a786bad9a43c68e,7cd6b940be001c46c6294d7cac9aa610,159.308629,unsat-unverified,10000.000000,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,bd0b055b890a9ace598a0c4aba40de30,54.050097,unsat,54.050097,unsat,assertion_split
+wassat-7a786bad9a43c68e,5220b0e01fb49440531004bebbafbc44,133.133949,unsat,133.133949,unsat,
+wassat-7a786bad9a43c68e,3005623c4df6f5056a41a26d0f173e70,137.952996,unsat,137.952996,unsat,threshold_diffusion
+wassat-7a786bad9a43c68e,a2fdd0935df1379c67cf1bb93ef2cfad,76.006644,sat,76.006644,sat,channel_cover
+wassat-7a786bad9a43c68e,e55a49d8065d65650f24c0f3ecef30b6,58.742794,unsat,58.742794,unsat,weighted_demands
+wassat-7a786bad9a43c68e,ae48df6541d190c096b1e5ba22d1b534,165.922676,unsat,165.922676,unsat,"raw cdcl race, arm 5"
+wassat-7a786bad9a43c68e,f8443057c188f6c9cfb711ff3d4aa6ff,128.588623,unsat,128.588623,unsat,"raw cdcl race, arm 5"
+wassat-7a786bad9a43c68e,6add7e416c1126607afeb2666af330ac,133.051089,unsat,133.051089,unsat,"raw cdcl race, arm 5"
+wassat-7a786bad9a43c68e,0359596347daa117da50950748bc06d1,29.269305,unsat-unverified,10000.000000,unsat,project_schedule
+wassat-7a786bad9a43c68e,e2b819680a045a8af67f82fa2f3d945a,18.839635,sat,18.839635,sat,channel_cover
+wassat-7a786bad9a43c68e,6e8dba16e06c793a2daca1fa440eeb4f,41.178178,unsat,41.178178,unsat,
+wassat-7a786bad9a43c68e,b023ea0eb9adbd9182c01d7e2d443289,36.015338,unsat,36.015338,unsat,"raw cdcl race, arm 3"
+wassat-7a786bad9a43c68e,5314fd6ccb53b6f6af49a594ea68a273,53.986257,unsat,53.986257,unsat,comparison_split
+wassat-7a786bad9a43c68e,dc691557cfebca28aefe7360768389e5,37.134171,sat,37.134171,sat,grouped_cover
+wassat-7a786bad9a43c68e,c615d49f357813514966186ab834be28,4.078114,sat,4.078114,sat,table_circuit
+wassat-7a786bad9a43c68e,fbf3b9f8a03a1efedae3da04622fe96e,12.213648,unsat,12.213648,unsat,gate_miter
+wassat-7a786bad9a43c68e,46dc5e955b1fb541678d0634389353ac,25.154978,sat,25.154978,sat,grouped_cover
+wassat-7a786bad9a43c68e,40ae60a61929b6bfa2ac99ab4b9a0f7e,12.826431,unsat,12.826431,unsat,guard_closure
+wassat-7a786bad9a43c68e,b2047f327e213b5f14adb8c75ee514fb,8.548505,sat,8.548505,sat,channel_cover
+wassat-7a786bad9a43c68e,3e44926d72e94f5ceccbb69de24033b2,20.419539,unsat,20.419539,unsat,"raw cdcl race, arm 4"
+wassat-7a786bad9a43c68e,6793abe982f9d5f9646f6657e13ecc39,6.654204,sat,6.654204,sat,channel_cover
+wassat-7a786bad9a43c68e,d4a6b1a299c7a8ad6ea9769abcc60507,24.582058,sat,24.582058,sat,monochrome_walk
+wassat-7a786bad9a43c68e,878bcc11e1e243680f7946bcf428f465,9.605824,unsat,9.605824,unsat,"raw cdcl race, arm 7"
+wassat-7a786bad9a43c68e,416e33a8463911546e4cd87d282a7e1e,13.958139,sat,13.958139,sat,"raw cdcl race, sls arm"
+wassat-7a786bad9a43c68e,37c88155822f1934a190dd6f4614f0ce,5.112698,unsat,5.112698,unsat,"raw cdcl race, clause-checked roster counting bound"
+wassat-7a786bad9a43c68e,7a13ffe9546cc7dfabdedebb64700e8a,16.930387,unsat,16.930387,unsat,row_split
+wassat-7a786bad9a43c68e,fed1f1b55b33c7e0f8356832d571b0bf,4.525430,sat,4.525430,sat,grouped_cover
+wassat-7a786bad9a43c68e,77bfac6b280653e63013f77d0991484e,2.681750,sat,2.681750,sat,"raw cdcl race, arm 3"
+wassat-7a786bad9a43c68e,7fe153ced2c966dcdeb42b6714b4d6b7,3.722766,unsat,3.722766,unsat,"raw cdcl race, clause-checked naked-single progress"
+wassat-7a786bad9a43c68e,0cab9100cdd8505069301d658d085899,3.514278,unsat,3.514278,unsat,functional_circuit
+wassat-7a786bad9a43c68e,a20f076f7fce54172e823c63ea7948f7,3.440296,unsat,3.440296,unsat,"raw cdcl race, exact arithmetic-count arm"
+wassat-7a786bad9a43c68e,2c458ef30d7b670f143d6c6e175e3ee9,6.363622,sat,6.363622,sat,"raw cdcl race, arm 4"
+wassat-7a786bad9a43c68e,30e8b47741a4104c01eeea1d00bbce9e,3.008494,unsat,3.008494,unsat,"raw cdcl race, proved byte-relation congruence"
+wassat-7a786bad9a43c68e,2b7e863462991fd008f9898eca63ebf4,2.627219,sat,2.627219,sat,"raw cdcl race, arm 6"
+wassat-7a786bad9a43c68e,62eae28dcf3170b1547fb5db73e6a295,2.479803,sat,2.479803,sat,covering case split
+wassat-7a786bad9a43c68e,920bbe559da4ea37fd636605316a791c,3.426377,unsat,3.426377,unsat,covering case split
+wassat-7a786bad9a43c68e,7d311f620f4ebc4adf8f4079899750eb,31.709194,sat,31.709194,sat,"raw cdcl race, arm 2"
+wassat-7a786bad9a43c68e,08cf53ca00dce11f5bfc02121c9bcd33,2.200999,unsat,2.200999,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,75b23436a531bbc4004f43009cb4546e,2.267050,sat,2.267050,sat,grouped_cover
+wassat-7a786bad9a43c68e,3e912cd2a499b8f956246b866e2f9f64,0.757035,unsat,0.757035,unsat,wide_circuit
+wassat-7a786bad9a43c68e,12cd0c3196589ac8105653cbfe613fc6,1.308604,unsat,1.308604,unsat,"raw cdcl race, heavy-preprocessed arm"
+wassat-7a786bad9a43c68e,66204949278cdd9d81e102eace6d4669,0.728839,unsat,0.728839,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,dc3ac89f98e9c3fc43450e256dce1154,0.750191,unsat,0.750191,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,09637d3bd641b4d733666a862e8918ea,1.387295,sat,1.387295,sat,"raw cdcl race, arm 6"
+wassat-7a786bad9a43c68e,6e297bdb1c3f957f6333c37804805ecb,2.311735,unsat,2.311735,unsat,original-clause local-core refutation
+wassat-7a786bad9a43c68e,372021735d9e46002b862aa2a038a818,1.304985,unsat,1.304985,unsat,project_schedule
+wassat-7a786bad9a43c68e,c14f0c610d59a9d5e8cec328485b916f,1.767703,unsat,1.767703,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,5ee05ef0bcb42cb12bd698978c05178c,2.643120,unsat,2.643120,unsat,ternary_search
+wassat-7a786bad9a43c68e,5553fec254b32349e0e48c7ee1e2d6c7,1.260071,unsat,1.260071,unsat,"raw cdcl race, proved byte-relation congruence"
+wassat-7a786bad9a43c68e,996bd6326ca560055b6fe916708dfdaa,1.927637,unsat,1.927637,unsat,arithmetic_coloring
+wassat-7a786bad9a43c68e,a789d0722f1aa0d44c5a38b374719c69,1.148708,sat,1.148708,sat,lucky phases
+wassat-7a786bad9a43c68e,e85fb114c33f450dc2622c78bc6fa019,4.090978,sat,4.090978,sat,lucky phases
+wassat-7a786bad9a43c68e,b6de3c794e223fe515682f52e5d81272,0.280490,unsat,0.280490,unsat,exact conflict-constrained covering
+wassat-7a786bad9a43c68e,db099269d468029b70419bf4a49e99a1,0.851213,sat,0.851213,sat,"raw cdcl race, sls arm"
+wassat-7a786bad9a43c68e,3367ba4c01fe07b385980a14211f250e,0.507661,sat,0.507661,sat,"raw cdcl race, checked binary-counter cover model"
+wassat-7a786bad9a43c68e,9a4671d8bb658361162976c0f06cc47e,1.134947,sat,1.134947,sat,periodic_dive
+wassat-7a786bad9a43c68e,3598c10125496ad7218852effc5c711f,0.426953,unsat,0.426953,unsat,sgi_mcsplit
+wassat-7a786bad9a43c68e,ca7f7824a958b98512a0c96d73251f8b,0.171358,sat,0.171358,sat,"xorshift circuit model, 2712 gates"
+wassat-7a786bad9a43c68e,4e0de894799790b06e8d6c3efd109ade,1.010321,sat,1.010321,sat,periodic_dive
+wassat-7a786bad9a43c68e,5babccd4bf9b270acf0568bba32313bd,0.935258,sat,0.935258,sat,periodic_dive
+wassat-7a786bad9a43c68e,553b056f2651fdc182ca74174aa8ea10,0.666169,sat,0.666169,sat,grouped_cover
+wassat-7a786bad9a43c68e,4d6bd7b2c674fb67b271127586914b74,9.064329,sat,9.064329,sat,arithmetic_coloring
+wassat-7a786bad9a43c68e,510df610f94d5d57073a2c3b694dac4c,0.160530,sat,0.160530,sat,channel_cover
+wassat-7a786bad9a43c68e,c557ad9cb79983b9d429c219e3cecbb8,0.625391,unsat,0.625391,unsat,exact directed-kernel SCC prefix
+wassat-7a786bad9a43c68e,5ce7d137442bd97a321a883c425e4634,0.712676,sat,0.712676,sat,channel_cover
+wassat-7a786bad9a43c68e,bb8db7af8ede49391a66d4442d91c10b,0.863452,sat,0.863452,sat,periodic_dive
+wassat-7a786bad9a43c68e,5f65b4cceeb01c56e037df144309b29e,0.289335,unsat-unverified,10000.000000,unsat,sgi_mcsplit
+wassat-7a786bad9a43c68e,e685a5d96e1ee9e051f191eca84b0d88,0.300726,unsat,0.300726,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,b697738cefe9cb2dd62f24653a13b341,0.669384,sat,0.669384,sat,discrepancy
+wassat-7a786bad9a43c68e,f2c6d035d0aa58cc06927af6be7a821f,0.559585,unsat,0.559585,unsat,exact directed-kernel SCC prefix
+wassat-7a786bad9a43c68e,ee8c86d39745aea1c1731d4f34bcaed7,0.768650,sat,0.768650,sat,periodic_dive
+wassat-7a786bad9a43c68e,bbcfd33f07cbf6fefa950d8254aa34ce,0.894853,sat,0.894853,sat,periodic_dive
+wassat-7a786bad9a43c68e,f554b55356a5e0ed39dbf8c1030ebce0,0.624460,sat,0.624460,sat,periodic_dive
+wassat-7a786bad9a43c68e,5ab5ac8d66c7e375037f12a536baf721,0.298644,unsat,0.298644,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,2a38c5d48846ee1c35c4c40938082a16,0.277156,unsat,0.277156,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,6cd46641ebd4c840b8f116d14ca17dfd,0.535990,sat,0.535990,sat,dense_cover
+wassat-7a786bad9a43c68e,82cad197a0b7919f1f51ec51f7267e6f,0.290807,unsat,0.290807,unsat,treewidth
+wassat-7a786bad9a43c68e,bf8c8761003704e761ce36db6665f741,0.532877,unsat,0.532877,unsat,exact directed-kernel SCC prefix
+wassat-7a786bad9a43c68e,91860f79f079fede859034c7d76a98a2,0.107327,sat,0.107327,sat,channel_cover
+wassat-7a786bad9a43c68e,3b560b9eafce79a4ac3c1062a9e72028,0.530639,sat,0.530639,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,57f6bbfc8be5a981322fe9991209aa33,0.536688,sat,0.536688,sat,periodic_dive
+wassat-7a786bad9a43c68e,147ae051ca727d5b2af87223b2299fbe,0.445494,sat,0.445494,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,d699355595398f0765c5f51c9d0ad852,0.740262,sat,0.740262,sat,unit_phases
+wassat-7a786bad9a43c68e,f15a3ce898e0c66f309bf07d73744adf,0.778561,sat,0.778561,sat,unit_phases
+wassat-7a786bad9a43c68e,9376a4be372c14aa68235831712ff3f9,0.491269,sat,0.491269,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,44196693d2cfdb787ba578eef4272f74,0.741891,sat,0.741891,sat,unit_phases
+wassat-7a786bad9a43c68e,49644428681a87666a68fc9380dce072,0.478380,sat,0.478380,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,04d0ae28e10d4a35ebab62f42f0200e8,0.554671,unsat-unverified,10000.000000,unsat,word_closure
+wassat-7a786bad9a43c68e,8456155de4cd22425ec479f75af089c2,0.480458,sat,0.480458,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,1b9c308123cb2b48d1894fc6d1848f1e,0.375846,sat,0.375846,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,a110c13186ef5785df8da4bfa2ce9a6d,0.096829,sat,0.096829,sat,"xorshift circuit model, 2840 gates"
+wassat-7a786bad9a43c68e,e67d733d9938c565d6359002333611ff,0.321981,sat,0.321981,sat,"raw cdcl race, sls arm"
+wassat-7a786bad9a43c68e,9d20bb1bd01838d70177ffd3aa284aeb,0.310603,sat,0.310603,sat,lucky phases
+wassat-7a786bad9a43c68e,12535b3264a9c88bac14522171b497ef,0.322880,unsat,0.322880,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,776ff89b72b0f6290d69af6f95e13182,0.288324,sat,0.288324,sat,windmill_order
+wassat-7a786bad9a43c68e,c62a1855a4db8ae0b4bd625455332a4c,0.403045,sat,0.403045,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,3a9dfcbcb56689f1118fd7a2150c3c0c,0.347386,sat,0.347386,sat,grouped_cover
+wassat-7a786bad9a43c68e,8db998d5fd64f85a1847115208f73873,0.381771,sat,0.381771,sat,dense_cover
+wassat-7a786bad9a43c68e,0d0fabe0fbca67a8740ebe8b8621d465,0.470721,sat,0.470721,sat,windmill_order
+wassat-7a786bad9a43c68e,e5066e18b03451d92863160ed8166bdf,0.367519,sat,0.367519,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,d0b5d1dc96a5bf33d2c65106c3b179a8,0.239117,unsat,0.239117,unsat,exact 4-value Latin ternary CSP
+wassat-7a786bad9a43c68e,1707c4c24e66b2cfe6c03955b638bebf,0.101600,sat,0.101600,sat,"xorshift circuit model, 2241 gates"
+wassat-7a786bad9a43c68e,4ae685a11b5cecca76dc3d463481ce92,0.239331,sat,0.239331,sat,"raw cdcl race, arm 3"
+wassat-7a786bad9a43c68e,67133027ab55906e3b757148ca7011dd,0.302907,sat,0.302907,sat,sorting_merge
+wassat-7a786bad9a43c68e,3b0eeddcabf36da8642c5774ac67680c,0.469276,sat,0.469276,sat,windmill_order
+wassat-7a786bad9a43c68e,da6fae94ae1b1cedcced7169df02a762,0.267297,sat,0.267297,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,af9c2fb7046eb845f185c64cd9dd1006,0.315693,unsat-unverified,10000.000000,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,4de5b7b3c8bf44b2e8c549128bc936a3,0.340118,sat,0.340118,sat,windmill_order
+wassat-7a786bad9a43c68e,8caa9b4b72b5f1782fe4554980978cbc,0.258322,sat,0.258322,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,2c4491c50d4df86e7c1838083cedc703,0.294763,sat,0.294763,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,d8225a58e2ca7c2fb93c533f406c02d5,0.331981,sat,0.331981,sat,"raw cdcl race, arm 11"
+wassat-7a786bad9a43c68e,ebc40cf47836100655aea44ef1ed46da,0.315771,sat,0.315771,sat,brent
+wassat-7a786bad9a43c68e,808d66b11c602eb1d5728f3f8e90aaef,0.236108,sat,0.236108,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,02a46668243d6dabab4cf74d3811f6b6,0.228526,sat,0.228526,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,0aea4286a11d91ee8fa356d5db046373,0.299206,unsat,0.299206,unsat,clause-checked dependency circuit scout
+wassat-7a786bad9a43c68e,83ced7d9ee8058c52c9a68ded7fad0a5,0.145302,sat,0.145302,sat,paired_walk
+wassat-7a786bad9a43c68e,c3bc9b01e5f804723b74715508941bf2,0.463353,sat,0.463353,sat,periodic_dive
+wassat-7a786bad9a43c68e,5f729f069a233fa88dfb470bbee7c924,0.238083,sat,0.238083,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,44b7d2c8d08574002ac959e6d1ef30ae,0.261760,sat,0.261760,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,a4eec7a5fef59547129822f6b513d54c,0.234112,sat,0.234112,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,aa0eadb6c4935468fd6954e23a550504,0.212210,sat,0.212210,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,c15b09b9a7ceff4d4c8fe705958f92ba,0.248563,sat,0.248563,sat,sorting_merge
+wassat-7a786bad9a43c68e,a4f816482e853dfad9a685ac1459e66d,0.321970,unsat,0.321970,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,231f3a169120d3cda9f8feea88a20d85,0.069583,sat,0.069583,sat,"xorshift circuit model, 1741 gates"
+wassat-7a786bad9a43c68e,9a4837429c656a71283b8d5bb41c05a7,0.228253,sat,0.228253,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,f604f43d1f5525f3dab4090190adbc66,0.201921,sat,0.201921,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,c8cde50f32ca3f78a4c74a173c63449b,0.345757,sat,0.345757,sat,layered_triples
+wassat-7a786bad9a43c68e,a80a252b748882980d9a80ddea8c5cff,0.336931,unsat,0.336931,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,93983a1211a506a87907c7e2ffa4e818,0.286200,sat,0.286200,sat,checked binary-counter cover scout
+wassat-7a786bad9a43c68e,7ac164a9d153f0a2d9bf54a98d429636,0.472040,unsat,0.472040,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,53e8a231196dfdf1baebfa2f29646f14,0.248678,sat,0.248678,sat,checked binary-counter cover scout
+wassat-7a786bad9a43c68e,e305def35c314eec8266087e89a9ab46,0.189622,sat,0.189622,sat,grouped_cover
+wassat-7a786bad9a43c68e,2563ea83d8508d635cc034d80014cd72,0.254028,sat,0.254028,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,07df5e6f674201e2bf31bcaa8866ba75,0.280772,unsat-unverified,10000.000000,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,20ae1404784ed226a1e3e4c9b2d61a41,0.345649,unsat,0.345649,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,aa2e02360b19c83da68e39e39c530923,0.263564,unsat-unverified,10000.000000,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,991aec61a2751602d6d7b3e838035610,0.339611,unsat,0.339611,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,43c298c756cac6d547a0457c2da7e468,0.079502,sat,0.079502,sat,"xorshift circuit model, 1741 gates"
+wassat-7a786bad9a43c68e,8e5da99e8323af36e983a99b4df03b92,0.286958,unsat,0.286958,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,9c5dd2eb0a40a150c686459a118c720a,0.492196,sat,0.492196,sat,periodic_dive
+wassat-7a786bad9a43c68e,44452f4bac1e77157bbc900c5cc0756d,0.183065,sat,0.183065,sat,"raw cdcl race, verified common-net model"
+wassat-7a786bad9a43c68e,8390dca257561c53bf4eb6e158a2285f,0.203912,sat,0.203912,sat,verified multiplier circuit model
+wassat-7a786bad9a43c68e,4e64ffc14db014d5591f40865376c32a,0.217180,unsat,0.217180,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,c7449e5bc5ef75a69f8a454c13d371de,0.280505,unsat,0.280505,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,d10b8bcd1bb5977c5ffe2d1859e4335f,0.065259,sat,0.065259,sat,"xorshift circuit model, 2933 gates"
+wassat-7a786bad9a43c68e,958fd8bd1936e5bad8cbccae492edd81,0.259300,unsat,0.259300,unsat,exact directed-kernel SCC prefix
+wassat-7a786bad9a43c68e,626c368587dd880086afc7b3fa1e6f27,0.220473,sat,0.220473,sat,sorting_merge
+wassat-7a786bad9a43c68e,2ae678a4f0b8097615160a440efbe08e,0.270944,sat,0.270944,sat,windmill_order
+wassat-7a786bad9a43c68e,fac2035ba83ac2d0c2d67509d3f82b94,0.279716,unsat,0.279716,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,a08d0fcc98fe0ce9c53b2fd0c69ccc4b,0.221890,unsat,0.221890,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,d418605014fdeb1236bfa720ac460c62,0.071307,sat,0.071307,sat,"xorshift circuit model, 2055 gates"
+wassat-7a786bad9a43c68e,e8ccbfaa2762cd0fc22b0ab05bacf529,0.263994,sat,0.263994,sat,grouped_cover
+wassat-7a786bad9a43c68e,74931e82fd208ed949fa44bccd80df6b,0.158556,sat,0.158556,sat,sls arm
+wassat-7a786bad9a43c68e,5f81a94799858590a2bc96db917bf894,0.256391,unsat,0.256391,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,932e2329dd1efeafe7151a0ebf3a343f,0.242979,unsat,0.242979,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,a60a138325ac9c88ab293ec0c801a95c,0.068345,sat,0.068345,sat,"xorshift circuit model, 2619 gates"
+wassat-7a786bad9a43c68e,3732b6ac50b1c3f28d72247de89b00e8,0.262381,sat,0.262381,sat,windmill_order
+wassat-7a786bad9a43c68e,5d02aa18eac7304c705577f1cce07784,0.157507,sat,0.157507,sat,windmill_order
+wassat-7a786bad9a43c68e,4430d3502b0b5e6f4ed473437519e609,0.269501,sat,0.269501,sat,windmill_order
+wassat-7a786bad9a43c68e,80bb5209e88def5643bf5593320b104f,0.432324,sat,0.432324,sat,unit_phases
+wassat-7a786bad9a43c68e,f8a3fae231fe11905d91db3fb6c42449,0.126495,unsat-unverified,10000.000000,unsat,"raw cdcl race, clause-checked rectangle-coloring bound"
+wassat-7a786bad9a43c68e,fd1e0ce3662b9b25d23eb01c6e53a425,0.173063,sat,0.173063,sat,grouped_cover
+wassat-7a786bad9a43c68e,6db4b3f59a1e530ca5309d8a7544f5c3,0.159428,unsat-unverified,10000.000000,unsat,"raw cdcl race, clause-checked rectangle-coloring bound"
+wassat-7a786bad9a43c68e,0e06895600b5cd0b6fadb87e17bf8145,0.169066,sat,0.169066,sat,grouped_cover
+wassat-7a786bad9a43c68e,ef063cf2e17dd6472f514ab549a5eed5,0.240596,sat,0.240596,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,b69132879ed9ea0c8af1bc1e478d6ec3,0.278437,unsat-unverified,10000.000000,unsat,word_closure
+wassat-7a786bad9a43c68e,31fa00368fc99b15c33c04eb6b257deb,0.238016,sat,0.238016,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,5e1f1759de9bf931a8e26dbe7dd5b212,0.244909,sat,0.244909,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,22c8d6aa86d51e15ef5ab37479eda22b,0.172545,unsat,0.172545,unsat,"raw cdcl race, arm 1"
+wassat-7a786bad9a43c68e,9541d12f3e3d9201085c13f25145d2f7,0.296192,sat,0.296192,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,da34db9ea6b524f13708357f38432bb6,0.236567,sat,0.236567,sat,cyclic_proposal
+wassat-7a786bad9a43c68e,fa3e27fb7209620b792d5c75a75d669b,0.139457,unsat-unverified,10000.000000,unsat,verified capacity-clique scout
+wassat-7a786bad9a43c68e,cc436db9fe0278663ce376e068069815,0.268274,unsat,0.268274,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,284dec9d0d0404c8b80d8bd8064e4c68,0.194704,unsat,0.194704,unsat,"raw cdcl race, clause-checked selector Latin arm"
+wassat-7a786bad9a43c68e,3e7d8073c795d263ed862db64cf9f0fb,0.211848,unsat,0.211848,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,b54b26f38d40a687b6277c49cf85de69,0.265033,sat,0.265033,sat,quota_cover
+wassat-7a786bad9a43c68e,180e6d8b61fe6bab26126b78591e324e,0.266958,sat,0.266958,sat,quota_cover
+wassat-7a786bad9a43c68e,4551c996fc6f5fbe62b43076abb25077,0.135875,sat,0.135875,sat,verified distance-pruned knight tour
+wassat-7a786bad9a43c68e,dbbcaa7797145dfddfa4fe73ce91fdec,0.185632,unsat,0.185632,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,ac6256657058fe65dc7ddaf773ab83bf,0.172065,sat,0.172065,sat,course_blocks
+wassat-7a786bad9a43c68e,ac3e3bb744e258282990aa4307c08cb8,0.152952,unsat,0.152952,unsat,interval_packing
+wassat-7a786bad9a43c68e,c300445f0f756c8f5d6571ebf0bb6edc,0.187582,unsat,0.187582,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,5f9d0127b390a4686171311d38f3fbf8,0.183011,unsat,0.183011,unsat,cyclic_bound
+wassat-7a786bad9a43c68e,337ee3de87f824f99508e65faa6e1a0b,0.156785,unsat-unverified,10000.000000,unsat,"raw cdcl race, clause-checked affine design obstruction"
+wassat-7a786bad9a43c68e,de8c42d50f1dbf43a731f1916dc6bf01,0.202739,unsat,0.202739,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,5faba478cb08194407b5ec957ab08599,0.137883,sat,0.137883,sat,guarded_schedule
+wassat-7a786bad9a43c68e,b1c44904cf06682f973b60c8282f45e8,0.114880,sat,0.114880,sat,"raw cdcl race, sls arm"
+wassat-7a786bad9a43c68e,9ba8145e0d02318dea5507fc3ba03472,0.137085,unsat,0.137085,unsat,verified 16-clique / 15-color obstruction
+wassat-7a786bad9a43c68e,2d261a19d2754d92da3ddff04fda23c8,0.159459,sat,0.159459,sat,grouped_cover
+wassat-7a786bad9a43c68e,b9a626da76f235aab854c6ef516b9240,0.165515,unsat-unverified,10000.000000,unsat,product_circuit
+wassat-7a786bad9a43c68e,ad5b80bb4d1b60bee12163df25846801,0.063205,sat,0.063205,sat,"xorshift circuit model, 1834 gates"
+wassat-7a786bad9a43c68e,0c9da400944b002f90fd385d4fdab385,0.117671,sat,0.117671,sat,sls arm
+wassat-7a786bad9a43c68e,7b40e39148de4d5f8d9384d6937c287e,0.111592,sat,0.111592,sat,cover_walk
+wassat-7a786bad9a43c68e,1680176921bab3f01c4f7c33791c8c23,0.094610,unsat-unverified,10000.000000,unsat,verified capacity-clique scout
+wassat-7a786bad9a43c68e,a78606fdfd6cf6ee8358bd35fa833be6,0.127519,sat,0.127519,sat,windmill_order
+wassat-7a786bad9a43c68e,a8dcaf436bda091dad9ca1ff58de7287,0.107528,unsat,0.107528,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,8d2dfc50c1759dc11a6564d5c368c6df,0.085659,unsat,0.085659,unsat,"raw cdcl race, clause-checked monotone formula chain"
+wassat-7a786bad9a43c68e,166e1e5a9f63fcf94ddae8533fa2a090,0.147793,unsat,0.147793,unsat,even_cover
+wassat-7a786bad9a43c68e,81c36c1f55a6ee8e180f53f140ce05a3,0.180816,sat,0.180816,sat,affine_circuit
+wassat-7a786bad9a43c68e,ba14be209c2fc064726025f017cef17a,0.101630,sat,0.101630,sat,guarded_schedule
+wassat-7a786bad9a43c68e,324b2441c6f1fa9d5f3cf3a4c8447fc7,0.192049,unsat-unverified,10000.000000,unsat,clause-checked resource capacity
+wassat-7a786bad9a43c68e,3c51a565526faa922fb298a2658440e9,0.163204,unsat-unverified,10000.000000,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,ee44c3f464238366729bf2cb16eb412a,0.039071,sat,0.039071,sat,exact conflict-constrained covering
+wassat-7a786bad9a43c68e,276c46723eeb15ec37be224fbbd67574,0.408838,sat,0.408838,sat,verified multiplier circuit model
+wassat-7a786bad9a43c68e,03e49a528251af9a7b7e1ca03c33b162,0.077338,unsat-unverified,10000.000000,unsat,verified capacity-clique scout
+wassat-7a786bad9a43c68e,ad6bc2d583c43ff9ef00faad7e29a9c2,0.135764,sat,0.135764,sat,windmill_order
+wassat-7a786bad9a43c68e,34360a677fc854189c982294853e6891,0.174541,sat,0.174541,sat,unit_phases
+wassat-7a786bad9a43c68e,306a29e966fa6293d407bc7ebbc3ecb1,0.104875,unsat,0.104875,unsat,verified 25-clique / 24-color obstruction
+wassat-7a786bad9a43c68e,f52a349677a5b5b5315b5954b3181fe3,0.083210,sat,0.083210,sat,guarded_schedule
+wassat-7a786bad9a43c68e,042cdc726a92bf0a2195b3b426f35bce,0.072534,unsat-unverified,10000.000000,unsat,
+wassat-7a786bad9a43c68e,8d2b018a5f8855b6ba1868a3ffff9d2f,0.044368,sat,0.044368,sat,"xorshift circuit model, 2933 gates"
+wassat-7a786bad9a43c68e,de3440b67769e7af00e58ec9cce9847b,0.059877,sat,0.059877,sat,sdp
+wassat-7a786bad9a43c68e,515511be3905018ae7e6eb7ba7064d72,0.048280,sat,0.048280,sat,sdp
+wassat-7a786bad9a43c68e,218f0eccbff400e06c9736bd759c1d3a,0.095369,sat,0.095369,sat,unit_phases
+wassat-7a786bad9a43c68e,4989239fbeb6eb40fc0b664d9ba92636,0.072836,unsat,0.072836,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,043c91001968a1fbd1ef419540fcb396,0.068567,unsat,0.068567,unsat,verified 73-clique / 72-color obstruction
+wassat-7a786bad9a43c68e,d737aeb8e2eb9baed7f007056b3874af,0.121301,sat,0.121301,sat,unit_phases
+wassat-7a786bad9a43c68e,6f1b15ebd0ac13c05fb052e5b0453f64,0.108365,sat,0.108365,sat,windmill_order
+wassat-7a786bad9a43c68e,97af3e49faef7cf67794928b6690b67c,0.075604,sat,0.075604,sat,dense_cover
+wassat-7a786bad9a43c68e,fe776dd02d74e0d68a3e3fc3f9d934de,0.118772,sat,0.118772,sat,vdwb
+wassat-7a786bad9a43c68e,09e0775d2b51c49ec1ec4d214ee7c8c8,0.074464,sat,0.074464,sat,grouped_cover
+wassat-7a786bad9a43c68e,123c397f55eeae78c45e8d973b8e9dce,0.054994,unsat,0.054994,unsat,verified 11-clique / 10-color obstruction
+wassat-7a786bad9a43c68e,654241eda3e1283f4b139192d1db055a,0.051227,sat,0.051227,sat,sdp
+wassat-7a786bad9a43c68e,27495ba0093076d2e39a9b218e521ee2,2.284038,unsat,2.284038,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,0922feab75c35d04d9b8df69013a6df0,0.078449,sat,0.078449,sat,split_product
+wassat-7a786bad9a43c68e,7b9620b5d7da55bda43595fe37867acd,0.069217,unsat,0.069217,unsat,verified 81-clique / 80-color obstruction
+wassat-7a786bad9a43c68e,aa62e8cb5d38ac1b2d9eeeb8394eadeb,0.097291,sat,0.097291,sat,windmill_order
+wassat-7a786bad9a43c68e,f1d1a4fee20e2907c33465a88d1e24f2,0.083130,unsat-unverified,10000.000000,unsat,transition_capacity
+wassat-7a786bad9a43c68e,1a3bef9e03bab1ed4e9e34506d72a451,0.076551,unsat,0.076551,unsat,verified 25-clique / 24-color obstruction
+wassat-7a786bad9a43c68e,22465e251284b8f3e48bf9a06a94855c,0.108468,sat,0.108468,sat,windmill_order
+wassat-7a786bad9a43c68e,e1292f8d651e022362630d34fef69312,0.080454,sat,0.080454,sat,dense_cover
+wassat-7a786bad9a43c68e,d27f76623aed2fce608c092b2aafafc5,0.059064,unsat,0.059064,unsat,verified 71-clique / 70-color obstruction
+wassat-7a786bad9a43c68e,6ddda96839bb24cd7389d5556d3ab16d,0.121772,unsat,0.121772,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,543e67dd5abc272c37775b1b742a1d9a,0.058908,sat,0.058908,sat,triple_cover
+wassat-7a786bad9a43c68e,1f81f7e009f501014cb23a8c2d41836f,0.072581,sat,0.072581,sat,fault_schedule
+wassat-7a786bad9a43c68e,92b22042a950db2a9841f08d169d1bb5,0.053903,unsat,0.053903,unsat,verified 71-clique / 70-color obstruction
+wassat-7a786bad9a43c68e,ca18feb7d2bb6bee7a8ab28673fe1d62,0.075694,sat,0.075694,sat,windmill_order
+wassat-7a786bad9a43c68e,28dcc4119e1bbb5fbd3fdd8f4140f28d,0.067095,sat,0.067095,sat,"xor model, 2702 parity rows"
+wassat-7a786bad9a43c68e,3ed56242f55e3653dbceeb4a70221787,0.034183,sat,0.034183,sat,signed_domains
+wassat-7a786bad9a43c68e,2b8cac8e1f5cad04696004e7fbf5cf2e,0.057290,sat,0.057290,sat,grouped_cover
+wassat-7a786bad9a43c68e,7efc1b160fb755fb1e8b6bcc70bbeb90,0.040743,sat,0.040743,sat,sdp
+wassat-7a786bad9a43c68e,211b0708454f7901054f5f92f525972e,0.067598,unsat,0.067598,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,d5949f26c5c5128ef2d4ac4d3b432cc2,0.060953,sat,0.060953,sat,windmill_order
+wassat-7a786bad9a43c68e,1c0fe2ac410f3942e374ea72ec005d76,0.033593,sat,0.033593,sat,sdp
+wassat-7a786bad9a43c68e,1236c1406a2749b8022b5196e93de589,0.059254,sat,0.059254,sat,grouped_cover
+wassat-7a786bad9a43c68e,71849248b47db583f56e77f55f31e525,0.050366,unsat,0.050366,unsat,verified 71-clique / 70-color obstruction
+wassat-7a786bad9a43c68e,5de866bc7ff4dfde3cd682b5aca75894,0.025681,sat,0.025681,sat,exact conflict-constrained covering
+wassat-7a786bad9a43c68e,5fb5e437292532efe687ac6f74a9cb76,0.039245,sat,0.039245,sat,sdp
+wassat-7a786bad9a43c68e,365a02a7d781d655bb2a64d2273a2d0c,0.093736,sat,0.093736,sat,unit_phases
+wassat-7a786bad9a43c68e,32e344a5ab3af245f982678d2b751c6d,0.056321,unsat,0.056321,unsat,"xor refutation, 2473 parity rows"
+wassat-7a786bad9a43c68e,bcdc894819cf050e57849fe84a1e8cc4,0.059090,unsat,0.059090,unsat,verified 21-clique / 20-color obstruction
+wassat-7a786bad9a43c68e,6ad453d6174581d982c4e75e37a38d79,0.070897,unsat,0.070897,unsat,exhaustive circuit evaluation
+wassat-7a786bad9a43c68e,a5dc08b83ff806ac2c2c8cc23053fb07,0.035366,sat,0.035366,sat,sdp
+wassat-7a786bad9a43c68e,aa4e80476e6a6ea1034e303e6b2e46dc,0.045156,unsat,0.045156,unsat,verified 71-clique / 70-color obstruction
+wassat-7a786bad9a43c68e,62060247cd0ad566a828c30571c2c774,0.061422,unsat,0.061422,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,a08c17f9a3888841cf7bbc75a807ff7e,0.034463,sat,0.034463,sat,"xorshift circuit model, 2369 gates"
+wassat-7a786bad9a43c68e,12ac1c71ff0405cc150c2a2db6c4a255,0.038730,unsat,0.038730,unsat,verified 66-clique / 65-color obstruction
+wassat-7a786bad9a43c68e,667341ee8c1dea3db613db317e2b2c33,0.049182,unsat,0.049182,unsat,"xor refutation, 2267 parity rows"
+wassat-7a786bad9a43c68e,87dbc3302b82c09e19c55059fb943191,0.047183,sat,0.047183,sat,grouped_cover
+wassat-7a786bad9a43c68e,fca71c20202ef404349136c3a00465eb,0.045294,sat,0.045294,sat,verified compact edge-matching model
+wassat-7a786bad9a43c68e,af8248aa34c4803bfc0add954cf2e620,0.067608,sat,0.067608,sat,unit_phases
+wassat-7a786bad9a43c68e,0ec6bf97a96b9840ae84f1d1da4c4dcd,0.042057,unsat,0.042057,unsat,verified 19-clique / 18-color obstruction
+wassat-7a786bad9a43c68e,a45aefde8bb26edb9634004146d0de89,0.045544,sat,0.045544,sat,split_product
+wassat-7a786bad9a43c68e,8990b3506e948e87b005d103d1ce6eb8,0.053054,unsat,0.053054,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,f83424f869b61931d720f93e5a12df3c,0.042580,unsat,0.042580,unsat,verified 20-clique / 19-color obstruction
+wassat-7a786bad9a43c68e,757d64688ac60cba697a980dfbbf5075,0.097288,unsat,0.097288,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,e91253303b915493090c1f4b59d9e969,0.054842,unsat,0.054842,unsat,verified 20-clique / 19-color obstruction
+wassat-7a786bad9a43c68e,1bb9fe12b4fb50e98903ee87a51d6472,0.045297,unsat,0.045297,unsat,
+wassat-7a786bad9a43c68e,37fa67bd34cc613f3fc6954cdee943c1,0.032314,sat,0.032314,sat,sdp
+wassat-7a786bad9a43c68e,a9856534b6ca67123d58dd5fd9c9a1b2,0.027336,sat,0.027336,sat,sdp
+wassat-7a786bad9a43c68e,3b608084b3caae2e9517a2d58cdcd275,0.070139,sat,0.070139,sat,unit_phases
+wassat-7a786bad9a43c68e,dd062c307e10ebbb0d5641709ff26a7e,0.025122,sat,0.025122,sat,sdp
+wassat-7a786bad9a43c68e,e5787bb4c8c29aa39b14a5e11387999d,0.060490,unsat,0.060490,unsat,verified 30-clique / 29-color obstruction
+wassat-7a786bad9a43c68e,43d40ced32b5be08814ef24f97379654,0.035159,unsat,0.035159,unsat,verified 15-clique / 14-color obstruction
+wassat-7a786bad9a43c68e,ad2247443454da1fbd4543dd1fa5b57c,0.035300,unsat,0.035300,unsat,schooltt
+wassat-7a786bad9a43c68e,65bf849f3e86ab275e339934f4d140a0,0.058383,unsat,0.058383,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,dc7817dfa2817916b266c1cfacd2ee66,0.053849,unsat,0.053849,unsat,ramsey_regular
+wassat-7a786bad9a43c68e,7fa502dfce37c37c1cafd50b3fba263f,0.023166,sat,0.023166,sat,sdp
+wassat-7a786bad9a43c68e,47173e8ab499159d3aa301b0101fe170,0.029156,unsat,0.029156,unsat,schooltt
+wassat-7a786bad9a43c68e,faf4561dc9f61c71b926d7d0aec7fb4a,0.042094,unsat-unverified,10000.000000,unsat,signed_product
+wassat-7a786bad9a43c68e,9ef9243ff051b32795890fccd6c3f6b2,0.028257,sat,0.028257,sat,verified sum-of-three-cubes circuit model
+wassat-7a786bad9a43c68e,8f5bca645bd8738eb74c2e1dc284774a,0.029201,sat,0.029201,sat,social_golfer
+wassat-7a786bad9a43c68e,a42230be4432b010789b6f97b090343c,0.040809,sat,0.040809,sat,unit_orbits
+wassat-7a786bad9a43c68e,824cd6f379c23cc863e501e397092cb9,0.024778,unsat,0.024778,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,b3c587501567db72e6e66c6930cf15ed,0.025213,unsat,0.025213,unsat,verified 7-clique / 6-color obstruction
+wassat-7a786bad9a43c68e,546a73eef02dda3719018050b09e9392,0.026778,unsat,0.026778,unsat,schooltt
+wassat-7a786bad9a43c68e,2bb63853a9b8b9b9327a142210a9f437,0.056634,sat,0.056634,sat,unit_phases
+wassat-7a786bad9a43c68e,ddf6fff9ebbbe9ec2a02f70b3316db6d,0.032183,sat,0.032183,sat,quasigroup
+wassat-7a786bad9a43c68e,b0abaa97c4663edc2048d86de3e2b226,0.025696,unsat,0.025696,unsat,schooltt
+wassat-7a786bad9a43c68e,2ca47af4ab7a817725138b8b66e9af7f,0.031047,sat,0.031047,sat,cover_walk
+wassat-7a786bad9a43c68e,7372171e2e794a98cda6540676608f32,0.051905,unsat,0.051905,unsat,verified 26-clique / 25-color obstruction
+wassat-7a786bad9a43c68e,2bbc3327d89b59591b89b5d5a486f037,0.029826,sat,0.029826,sat,word_columns
+wassat-7a786bad9a43c68e,d1335d8a6a98a1988b54e1f481a64fcf,0.025991,unsat,0.025991,unsat,verified 49-clique / 48-color obstruction
+wassat-7a786bad9a43c68e,7db30d12cb06f0dc2f30abff80d96d6a,0.031033,sat,0.031033,sat,"xor model, 1022 parity rows"
+wassat-7a786bad9a43c68e,33c8aca6a52d10e040da959439834d6a,0.018603,sat,0.018603,sat,sdp
+wassat-7a786bad9a43c68e,c44762c4b177ac64fd0919f37de8382e,9.362634,unsat,9.362634,unsat,verified 14-clique / 13-color obstruction
+wassat-7a786bad9a43c68e,48432767076e402d2accbf2da7260885,0.024103,unsat,0.024103,unsat,schooltt
+wassat-7a786bad9a43c68e,997491c0cbc3e558a3e3266e2a142215,0.036243,unsat,0.036243,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,b358bf7111086fd6d60b11c2f01465b8,0.039458,sat,0.039458,sat,verified synchronizing-automaton model
+wassat-7a786bad9a43c68e,9aa85c5c114245c182ed6afbe3d8daed,0.019023,unsat,0.019023,unsat,schooltt
+wassat-7a786bad9a43c68e,8fcde459f828e0df9672933e68fa1af2,0.027258,unsat,0.027258,unsat,verified 21-clique / 20-color obstruction
+wassat-7a786bad9a43c68e,266e890b706cf336378bf148bbda1aff,12.469344,unsat,12.469344,unsat,verified 15-clique / 14-color obstruction
+wassat-7a786bad9a43c68e,4f09ef861ee74e50dc101765e1ce27fb,0.018302,unsat,0.018302,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,1eea3d913d346b900252d77fc0cb25c8,0.023547,sat,0.023547,sat,verified multiplier circuit model
+wassat-7a786bad9a43c68e,a95f0373ebf724f474fcc9ccd7197bd9,0.033653,unsat,0.033653,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,2027301e88cb029e4b47b747da8a180a,0.019357,unsat,0.019357,unsat,verified 51-clique / 50-color obstruction
+wassat-7a786bad9a43c68e,0f1070ba60b55aa62d3a98798a14700e,0.036167,unsat,0.036167,unsat,verified 31-clique / 30-color obstruction
+wassat-7a786bad9a43c68e,91e0db01b254eb78f6643328045bfeb9,0.017886,sat,0.017886,sat,verified Stedman triples model
+wassat-7a786bad9a43c68e,2fcd8533eba981967292f1b6e41f7433,0.018758,sat,0.018758,sat,lucky phases
+wassat-7a786bad9a43c68e,01d6fa8efd18ebfecd06af408958477b,0.019257,sat,0.019257,sat,"xor model, 625 parity rows"
+wassat-7a786bad9a43c68e,dd5d530ac8bf0019412d023488b075eb,0.016211,unsat,0.016211,unsat,lucky phases
+wassat-7a786bad9a43c68e,80b163b706e0a16702173ec27f3d1331,0.018814,unsat,0.018814,unsat,"xor refutation, 574 parity rows"
+wassat-7a786bad9a43c68e,53d23b2b464a5c041114eb1f00cc4b81,0.019244,sat,0.019244,sat,verified 5x5 sliding-puzzle model
+wassat-7a786bad9a43c68e,c261941bfec8b89d75fee1a66a839169,0.014275,unsat,0.014275,unsat,clause-checked cyclic Gray-code counting refutation
+wassat-7a786bad9a43c68e,16f8b291c8cdedb5ca7210fa0eeb34d9,0.030244,unsat,0.030244,unsat,verified 30-clique / 29-color obstruction
+wassat-7a786bad9a43c68e,5cae5c0629ce1c724746af890410cfc1,0.015331,sat,0.015331,sat,union_circuit
+wassat-7a786bad9a43c68e,45a09efb026036ff4b8d19024a7563a9,0.017308,sat,0.017308,sat,verified Fermat circuit model
+wassat-7a786bad9a43c68e,5d8b47745dba3fe50f9c8712be389cd5,0.016055,unsat,0.016055,unsat,verified 25-clique / 24-color obstruction
+wassat-7a786bad9a43c68e,61fee64c8fc7f05b97a2bc14c0c2bf41,0.016623,sat,0.016623,sat,verified multiplier circuit model
+wassat-7a786bad9a43c68e,011984fd82d62d609e776fbf5de75440,0.012211,unsat,0.012211,unsat,lucky phases
+wassat-7a786bad9a43c68e,0efcbd10294eb001b16b4d126923372f,0.018049,unsat,0.018049,unsat,"xor refutation, 519 parity rows"
+wassat-7a786bad9a43c68e,65ee6b49612eccb7d213e4d950f23677,0.016729,sat,0.016729,sat,"xor model, 484 parity rows"
+wassat-7a786bad9a43c68e,0d082b8fa36f662217bee5524cd24d3a,0.015914,unsat,0.015914,unsat,verified 23-clique / 22-color obstruction
+wassat-7a786bad9a43c68e,8da88a43b4ac226f614dd82d4519d8c6,0.014340,sat,0.014340,sat,verified Fermat circuit model
+wassat-7a786bad9a43c68e,2b35377a7b95f24449a3b607b61fff05,0.014975,sat,0.014975,sat,word_sum
+wassat-7a786bad9a43c68e,8d0d8518a438d93428257d9a38863c3c,0.014855,sat,0.014855,sat,windmill_order
+wassat-7a786bad9a43c68e,7cbc3ce2052ba7c5b501f75af58ab3c4,0.014028,sat,0.014028,sat,lucky phases
+wassat-7a786bad9a43c68e,826a01aaab9f98e8fb6d3fbbf349078b,0.014929,unsat,0.014929,unsat,verified 14-clique / 13-color obstruction
+wassat-7a786bad9a43c68e,0be1e12a8e7282d1a4e389bb90f6dbc7,0.015123,unsat,0.015123,unsat,"xor refutation, 553 parity rows"
+wassat-7a786bad9a43c68e,1fb646d2657b6dd5f0106dbec9fd6c27,0.013352,unsat,0.013352,unsat,verified 41-clique / 40-color obstruction
+wassat-7a786bad9a43c68e,fbd9968f5067604694f11f14c07c5527,0.014496,unsat,0.014496,unsat,verified 45-clique / 44-color obstruction
+wassat-7a786bad9a43c68e,cb2e8b7fada420c5046f587ea754d052,4.921652,unsat,4.921652,unsat,verified 10-clique / 9-color obstruction
+wassat-7a786bad9a43c68e,aca9f4faabeb57a57c678d55f5bbd2f4,0.007786,sat,0.007786,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,3a8409393cc1ebae1444a079d216f221,0.017509,unsat-unverified,10000.000000,unsat,exact sequential-counter clique-cover certificate
+wassat-7a786bad9a43c68e,8aa9ffb211d1cba850be2ee9d173b7e1,0.013923,unsat,0.013923,unsat,verified 13-clique / 12-color obstruction
+wassat-7a786bad9a43c68e,a7e5d03892a17e51e22b688f51cf0aab,0.011499,unsat,0.011499,unsat,verified 20-clique / 19-color obstruction
+wassat-7a786bad9a43c68e,e3a132ecb8108f7d8a46b6686e686b60,0.006923,sat,0.006923,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,fed3f8d39738c2e935e8ed13ddeb6967,0.007434,sat,0.007434,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,511f1794698a8620c18a7cc32cfc7776,0.007039,sat,0.007039,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,58eaf62034046ed4fc52562869569b44,0.013520,unsat,0.013520,unsat,verified 41-clique / 40-color obstruction
+wassat-7a786bad9a43c68e,ff706804d01ac07e8b8502de6331f2de,0.013649,unsat,0.013649,unsat,verified 16-clique / 15-color obstruction
+wassat-7a786bad9a43c68e,c6487f6dfcc1438eccca1876a33d9a9c,0.017488,unsat-unverified,10000.000000,unsat,exact sequential-counter clique-cover certificate
+wassat-7a786bad9a43c68e,4d84e818a5ab324dde37429dd2455551,0.007257,sat,0.007257,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,4aab4f954196d3277d9ca7b17c52acca,0.011719,unsat,0.011719,unsat,verified 8-clique / 7-color obstruction
+wassat-7a786bad9a43c68e,129162378e8ad29b5485a9c53feee4b7,0.009202,sat,0.009202,sat,verified Hantzsche-Wendt group-ring unit
+wassat-7a786bad9a43c68e,e430acf720b63044e5c825a00a76b0eb,0.010441,unsat,0.010441,unsat,verified 25-clique / 24-color obstruction
+wassat-7a786bad9a43c68e,15e666a42158e3304fc3979de28a5e44,0.011397,unsat,0.011397,unsat,verified 13-clique / 12-color obstruction
+wassat-7a786bad9a43c68e,5d06225b27017e9a703f10cb577cf3bf,0.009879,unsat,0.009879,unsat,verified 7-clique / 6-color obstruction
+wassat-7a786bad9a43c68e,e4d1892db27b721b88e5ee7e5987649f,0.010202,unsat-unverified,10000.000000,unsat,square_residue
+wassat-7a786bad9a43c68e,1397d1d4d8d831069a2cdf911321da07,0.012335,unsat,0.012335,unsat,verified 11-clique / 10-color obstruction
+wassat-7a786bad9a43c68e,7e21850936d6127540157afaaf912c02,0.016821,unsat-unverified,10000.000000,unsat,exact sequential-counter clique-cover certificate
+wassat-7a786bad9a43c68e,8e1cdc28bad48753110be5bd578cb934,0.007823,sat,0.007823,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,95f346a183b890307596310fd33b4836,0.009956,unsat-unverified,10000.000000,unsat,square_residue
+wassat-7a786bad9a43c68e,15456f0d13b26f0b4b21525ef7d0d711,0.010364,unsat,0.010364,unsat,verified 10-clique / 9-color obstruction
+wassat-7a786bad9a43c68e,247e42e46495f1c4b8707e497af8c93e,0.008089,sat,0.008089,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,b438fa464c20a19fdb7788a3f0016f32,0.010252,sat,0.010252,sat,tensor_rank
+wassat-7a786bad9a43c68e,ab2ab3a0651f0f35ba319ad976b1b6fd,0.008065,sat,0.008065,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,30c6fa5c4f5910029b782b712844c93a,0.006701,sat,0.006701,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,35e0b5a19c88961d98dd806e805759f4,0.010718,unsat,0.010718,unsat,verified 33-clique / 32-color obstruction
+wassat-7a786bad9a43c68e,9078ea73ff67edf2b6dcd007c9696ca0,0.008018,sat,0.008018,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,860788f93fb766e83e00a29de84180e7,11.169686,unsat,11.169686,unsat,verified 17-clique / 16-color obstruction
+wassat-7a786bad9a43c68e,2d89fda1bd6a761ca5e2f4bb89202681,0.007646,sat,0.007646,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,0757e47d262b75171c0040987e6d20ce,0.007896,sat,0.007896,sat,vdwb
+wassat-7a786bad9a43c68e,b13ba48e09e575d6a628c02200ac23f7,0.010664,unsat,0.010664,unsat,verified 15-clique / 14-color obstruction
+wassat-7a786bad9a43c68e,9fbe200523c648000d71b2c739093aa2,0.010012,unsat,0.010012,unsat,verified 14-clique / 13-color obstruction
+wassat-7a786bad9a43c68e,1fac905143027e3bf0932c09f427aa15,0.010150,unsat,0.010150,unsat,verified 11-clique / 10-color obstruction
+wassat-7a786bad9a43c68e,68ef4b1ed6a28c75defea64bb7d53e06,0.007406,sat,0.007406,sat,vdwb
+wassat-7a786bad9a43c68e,727ebce936c010888c7f71f00885e643,0.008884,unsat,0.008884,unsat,verified 25-clique / 24-color obstruction
+wassat-7a786bad9a43c68e,262a226a47330987f038128579967405,0.009180,unsat,0.009180,unsat,exact sequential-counter clique-cover certificate
+wassat-7a786bad9a43c68e,29a27e97790bda6c34808f631dd0418e,0.008854,unsat,0.008854,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,117b99ffa16d21cb4ccb1c66829b0c7e,0.010053,unsat,0.010053,unsat,verified 15-clique / 14-color obstruction
+wassat-7a786bad9a43c68e,8117a2ac08e1acf52f660663efe2a5ca,60.107077,sat,60.107077,sat,"raw cdcl race, sls arm"
+wassat-7a786bad9a43c68e,782b29d2d691fdc94e0ec5b899390e10,0.007603,sat,0.007603,sat,vdwb
+wassat-7a786bad9a43c68e,ab17eed90e4da47767f72f518e3b4a26,0.005431,sat,0.005431,sat,vdwb
+wassat-7a786bad9a43c68e,ba7732774961fdf7508a998a41bd5366,0.008637,unsat,0.008637,unsat,verified multiplier circuit factorization refutation
+wassat-7a786bad9a43c68e,f497bda3018958d7ba2d1cd99da3982e,0.009557,unsat,0.009557,unsat,verified 13-clique / 12-color obstruction
+wassat-7a786bad9a43c68e,981b0e855eed536df112bf2e4ff98807,0.008866,unsat,0.008866,unsat,verified 13-clique / 12-color obstruction
+wassat-7a786bad9a43c68e,90937ed75ba0560158d8fe45f303868a,0.006437,unsat-unverified,10000.000000,unsat,tensor_bound
+wassat-7a786bad9a43c68e,b0142b06940fb02e2b4ddb7a2101a3d6,0.007950,unsat,0.007950,unsat,verified 21-clique / 20-color obstruction
+wassat-7a786bad9a43c68e,744238c5aadea40f8e05db49429da576,0.006828,sat,0.006828,sat,exact ternary affine GF(3) model
+wassat-7a786bad9a43c68e,965ca988015c9aee5a1a7b2136c1fe5d,0.009686,unsat,0.009686,unsat,verified 13-clique / 12-color obstruction
+wassat-7a786bad9a43c68e,fbbfbee9e6cba8bca18fbcfc23dcfcb6,0.008961,unsat,0.008961,unsat,verified 12-clique / 11-color obstruction
+wassat-7a786bad9a43c68e,6d815089fb4095208754622b4c44a8f7,0.008614,sat,0.008614,sat,verified multiplier circuit model
+wassat-7a786bad9a43c68e,db15a85651e0d941a11bf8640625edd8,0.005798,sat,0.005798,sat,mdp
+wassat-7a786bad9a43c68e,16ca57f2cdffd5b0260fc771017e1f04,0.005931,unsat-unverified,10000.000000,unsat,mdp
+wassat-7a786bad9a43c68e,23daec2c71ce3c1e346e6042f3dc42eb,0.005321,unsat-unverified,10000.000000,unsat,mdp
+wassat-7a786bad9a43c68e,425c81fc3af7f5124b6282583d80df11,0.005895,unsat-unverified,10000.000000,unsat,mdp
+wassat-7a786bad9a43c68e,805a742eb8b4e0df3561ca8e0670670b,0.005154,unsat,0.005154,unsat,signed_capacity
+wassat-7a786bad9a43c68e,3c4ac805726d78a869ff8116ee3533db,0.005330,unsat,0.005330,unsat,signed_capacity
+wassat-7a786bad9a43c68e,1890f49a43a94b97828528b68c32b78e,0.005532,unsat,0.005532,unsat,signed_capacity
+wassat-7a786bad9a43c68e,75429ff7acb5acb597abe01aa745c2a6,60.010986,sat,60.010986,sat,"xor model, 250 parity rows"
+# completed=400

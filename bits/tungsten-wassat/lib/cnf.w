@@ -311,7 +311,15 @@ use cnf_parallel
   raise "implausible variable count [hdr[0]] in header" if hdr[0] > 200000000
   0
 
--> wassat_parse_cnf_mapped_planned(mapping)
+# The compact parser normally takes over at 32M literals. For sparse
+# circuit-like formulas at that scale, allow one full elimination pass
+# before a long search. It needs the wide arrays. Bound those arrays
+# by 1 GiB and leave space for the preprocessor and the scout.
+-> wassat_long_elimination?(nv, nc, nl)
+  return false if nl < 32000000 || nl > 3 * nc || nc < 3 * nv || nc > 4 * nv
+  nl + 2 * nc < 134217728 && System.physical_memory_bytes >= 34359738368
+
+-> wassat_parse_cnf_mapped_planned(mapping, long_search = false)
   started = wassat_prof_clock
   hdr = i64[16]
   plan = i64[64]
@@ -334,6 +342,7 @@ use cnf_parallel
   cap_l = nlits + 1
   cap_c = ncl + 2
   use_32 = (ncl >= 8000000 || nlits >= 32000000) && (nvars > 200000 || ncl >= 20000000) && nlits <= 2147483600 && ncl <= 2147483600 && env("WASSAT_FLAT_64") != "1"
+  use_32 = false if long_search && wassat_long_elimination?(nvars, ncl, nlits)
   fill_started = wassat_prof_clock
   if use_32
     lits32 = i32[cap_l]
@@ -386,8 +395,8 @@ use cnf_parallel
   cap_c = hdr[2] + 2
   wassat_parse_cnf_native_buffers(mapping, cap_l, cap_c, cap_l)
 
--> wassat_parse_cnf_mapped_fast(mapping, prefix)
-  return wassat_parse_cnf_mapped_planned(mapping) if mapping.size >= 16777216 && env("TUNGSTEN_WASSAT_PARSE_STUB") != "1"
+-> wassat_parse_cnf_mapped_fast(mapping, prefix, long_search = false)
+  return wassat_parse_cnf_mapped_planned(mapping, long_search) if mapping.size >= 16777216 && env("TUNGSTEN_WASSAT_PARSE_STUB") != "1"
   return wassat_parse_cnf_mapped(mapping) if mapping.size > 2147483647 || prefix == nil
   caps = i64[3]
   wassat_estimate_cnf_caps(mapping.size, prefix, caps)

@@ -1774,6 +1774,13 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @reuse_trail = true if @reuse_force == 0
     0
 
+  # Keep recent learned clauses and give vivification a smaller share of
+  # propagation work. The other worker uses the ordinary reduction policy.
+  -> enable_recent_learning
+    @learned_window = 16000
+    @kviv_effort = 2
+    0
+
   # Race axis: never alternate out of stable mode (kissat --stable=2). Global
   # policy keeps it off because it is two-sided by a factor of 60 between its
   # best and worst rows; the race is what turns that into an advantage.

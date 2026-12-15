@@ -23,6 +23,8 @@ describe "native gate-miter sweep" ->
     expect(plan["pairs"]).to eq([5, 4])
     r = wassat_gm_solve(f, plan, WASSAT_PROOF_NONE, nil)
     expect(r["status"]).to eq(-1)
+    r = wassat_gm_solve(f, plan, WASSAT_PROOF_NONE, nil, true)
+    expect(r["status"]).to eq(-1)
 
   it "declines an agreement query, incomplete gate and shared-only cone" ->
     expect(wassat_gm_schedule(gm_fixture(-1))).to eq(nil)

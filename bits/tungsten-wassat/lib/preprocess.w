@@ -545,6 +545,10 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     @force_full = true
     0
 
+  -> forbid_elimination_growth
+    @bve_margin_override = 0 if @bve_margin_override < 0
+    0
+
   -> set_budget(ticks)
     @tick_budget = ticks
     0

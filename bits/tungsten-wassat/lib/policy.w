@@ -869,6 +869,19 @@ WASSAT_SLS_REPAIR_MAX_CONFLICTS = 256 * ((1 << WASSAT_SLS_REPAIR_ROUNDS) - 1)
     return false if @nvars <= 64 && @nclauses >= 100 && @binary * 2 >= @nclauses && @max_clause >= 4
     @nclauses > 0
 
+  # Wide truth tables interleaved with short implications. Keep two
+  # independent learned databases small enough to run side by side.
+  -> long_table_search?
+    return false if @nvars == 0 || @nvars > 65536 || @nclauses > 500000
+    return false if @binary < @nvars || @units == 0 || @max_clause > 10
+    @nliterals >= 5 * @nclauses && self.large * 2 >= @nclauses
+
+  # A long R-Novelty walk is useful on mixed-width coloring constraints.
+  # Exclude encodings with a short implication backbone.
+  -> long_coloring_walk?
+    return false if @units + @binary + @ternary > 0
+    @max_clause > 4 && @max_clause <= 8 && @nliterals < @max_clause * @nclauses
+
   -> stage_pre_after_scout?
     # Training/ablation hook for the formula router. Keep this override out of
     # the public CLI: it exists so one binary can collect exact counterfactual

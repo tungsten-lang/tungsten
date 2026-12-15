@@ -241,9 +241,19 @@ at the CPU count. The default is one, as is the limit under
 
 For scheduling, [generate the hints](docs/sc2026-frontier.md#project-scheduling)
 from the DIMACS and the original PSPLIB project. Set `WASSAT_PROJECT_HINTS`
-to the resulting file. Wassat checks the proposed constraints and price
-bounds before using them. A failed check or a feasible schedule passes
-the original formula on to the portfolio.
+to the resulting file. A single file can contain up to 16 proposals
+separated by a line containing `---`, with a 4 MB limit on the whole
+file. Wassat checks each projection and its prices independently against
+the CNF, in file order, under one deadline. If no projection proves
+infeasibility the original formula continues to the portfolio.
+
+`WASSAT_LONG_SEARCH=1` enables an adaptive policy for unbudgeted
+`--fast` solves. It stages elimination on large sparse circuits, races
+two learned-clause policies over one rendering of dense truth tables,
+and restricts long R-Novelty walks to mixed-width formulas without
+short clauses. The [full settings](benchmarks/sc2026-long.env) also
+enable the optional searches and set their wall budgets. The outer
+timeout still belongs to the harness.
 
 For circular-label encodings, a bounded model constructor orders a bipartite
 graph's two color classes by degree-ordered breadth-first traversal and places
@@ -652,17 +662,16 @@ covers](docs/sc2026-exchanges.md) solved the other nine with longer
 budgets. All 84 models were checked against the original clauses.
 The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 302 of 400, with 26 further UNSAT answers independently checked.
-Across the [full runs](docs/sc2026-coverage.md) and
-[focused searches](docs/sc2026-coverage.md#greentao-progression-search),
-**400 of 400** inputs have checked results. Wassat replayed 207 SAT
-models, matched 163 published UNSAT verdicts and passed independent
-checks for 30 further UNSAT results. These local runs used multiple
-builds and budgets. All 400 selected runs [finished under 5,000 seconds](docs/sc2026-coverage.md#timed-retries)
-with that timeout or a shorter one.
-Two scheduling projections used external project data and one
-GreenTao search used a published seed and historical ordering. The
-[per-input table](docs/sc2026-coverage.csv) gives the selected runs,
-time limits and verification methods.
+The [single-configuration run](docs/sc2026-uniform.md) reached
+**400 of 400** under the 5,000-second wall limit. Its slowest result
+took 2,495.752 seconds. The harness replayed 207 SAT models and matched
+163 published UNSAT verdicts. The other 30 UNSAT results agree with
+earlier independent checks. The [raw results](docs/sc2026-uniform.csv)
+retain their unverified harness status. This local run used multiple
+threads, a shared scheduling file derived from two PSPLIB projects,
+and a published R-Novelty seed and ordering. The
+[earlier coverage table](docs/sc2026-coverage.csv) gives the selected
+runs and verification methods across builds.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output
@@ -927,6 +936,11 @@ python3 "$harness" audit
 `audit` checks the recorded runs and verdicts in the
 [coverage report](docs/sc2026-coverage.md) against the published IDs.
 It reads the CSV files and does not run solvers or proof checkers.
+
+For one binary, one configuration and one timed attempt per input, see
+the [single-configuration run](docs/sc2026-uniform.md). Its harness
+records executable, configuration and scheduling hint digests separately
+from the earlier cumulative results.
 
 To recheck the 84 formulas previously targeted by stored assignments,
 pass `--cohort bits/tungsten-wassat/docs/sc2026-retired.csv` to `run`.

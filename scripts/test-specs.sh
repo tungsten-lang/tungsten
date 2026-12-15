@@ -385,6 +385,11 @@ run_wassat_spec() {
   # native-parser-shaped test double in cnf.w; their end-to-end CLI examples
   # still invoke the separately compiled Wassat binary.
   case "$name" in
+    # The interpreter runs Thread.new inline. The CLI's spinning worker
+    # must yield to a concurrent coordinator, and staged search races two
+    # CDCL workers against the same stop cell.
+    cli_spec|long_search_spec)
+      compile_wassat_spec=1 ;;
     solver_spec|portfolio_spec|ternary_affine_spec|covering_spec|directed_kernel_spec|latin_csp_spec|hantzsche_wendt_spec|knight_tour_spec|schooltt_spec|block_csp_spec|arithmetic_coloring_spec|circuit_spec|naked_sudoku_spec)
       compile_wassat_spec=1 ;;
     *)

@@ -20,8 +20,9 @@ including 16 inputs with no published verdict. Of **193 UNSAT decisions**,
 status `unsat-unverified` and its full PAR-2 penalty. The audit matched
 these by full GBD ID to [earlier independent checks](sc2026-coverage.csv).
 That gives 370 decisions accepted directly by the harness and 400
-with the additional evidence. The fast run produced no fresh UNSAT
-proofs.
+with the additional evidence. A [separate proof run](sc2026-proofs.md)
+subsequently generated and checked fresh refutations for all 30. Its
+generation and verification costs are outside the fast run's timings.
 
 This was a local wall-clock measurement on a shared 16-core Apple
 M3 Max with 64 GiB of memory. The batch took 63 minutes 40 seconds

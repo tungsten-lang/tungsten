@@ -21,14 +21,35 @@ def grid(n, k):
     return n * n * k, rows
 
 
+def transitions():
+    rows = [[-1], [-2], [-3], [22], [23]]
+    for t in (0, 10):
+        for i in range(1, 4):
+            rows.append([-(t + 10 + i), t + 2 * i + 3, t + 2 * i + 4, t + i])
+        rows.extend([-(t + x), t + 1] for x in (7, 8))
+        rows.extend([-(t + a), -(t + b)] for a, b in combinations(range(5, 11), 2))
+    return 23, rows
+
+
+def timetable():
+    rows = []
+    events = {}
+    for g in range(3):
+        a = g * 12
+        rows.extend([[-a-3, a+1], [-a-4], [-a-6, a+3],
+                     [-a-5, a+3, a+2], [-a-6, a+4, a+2], [a+6], [a+7, a+8]])
+        for slot, col in product(range(2), repeat=2):
+            v = a + 9 + 2 * slot + col
+            rows.append([-a-1-slot, -a-7-col, v])
+            for h in range(g):
+                rows.append([-events[h, slot, col], -v])
+            events[g, slot, col] = v
+    return 36, rows
+
+
 class BoundTest(unittest.TestCase):
     def test_each_transition_needs_its_own_exclusions_and_preconditions(self):
-        rows = [[-1], [-2], [-3], [22], [23]]
-        for t in (0, 10):
-            for i in range(1, 4):
-                rows.append([-(t + 10 + i), t + 2 * i + 3, t + 2 * i + 4, t + i])
-            rows.extend([-(t + x), t + 1] for x in (7, 8))
-            rows.extend([-(t + a), -(t + b)] for a, b in combinations(range(5, 11), 2))
+        _, rows = transitions()
         self.assertIn("3 required events in 2", check_transitions(23, rows))
         for clause in ([-17, -19], [-17, 11], [-12, 7, 8, 2], [-1], [23]):
             with self.subTest(clause=clause), self.assertRaises(ValueError):
@@ -48,7 +69,12 @@ class BoundTest(unittest.TestCase):
             return rows[::-1]
 
         rows = circuit(4)
-        self.assertIn("rank 4 exceeds 3", check_tensor(72, rows))
+        proof = {}
+        self.assertIn("rank 4 exceeds 3", check_tensor(72, rows, proof))
+        check_tensor(72, rows, proof, replay=True)
+        proof["dual"][0] = 0
+        with self.assertRaisesRegex(ValueError, "left inverse"):
+            check_tensor(72, rows, proof, replay=True)
         with self.assertRaises(ValueError):
             check_tensor(72, circuit(3))
         for i in range(16):
@@ -72,7 +98,12 @@ class BoundTest(unittest.TestCase):
             return rows + [[-8], [-9]]
 
         rows = trial(2)
-        self.assertIn("modulo 3", check_square(9, rows))
+        proof = {}
+        self.assertIn("modulo 3", check_square(9, rows, proof))
+        check_square(9, rows, proof, replay=True)
+        proof["residue"] = 1
+        with self.assertRaisesRegex(ValueError, "wrong residue"):
+            check_square(9, rows, proof, replay=True)
         with self.assertRaisesRegex(ValueError, "residue not excluded"):
             check_square(9, trial(1))
         for i in range(len(rows)):
@@ -80,18 +111,7 @@ class BoundTest(unittest.TestCase):
                 check_square(9, rows[:i] + rows[i+1:])
 
     def test_capacity_needs_minimums_choices_and_pairwise_exclusions(self):
-        rows = []
-        events = {}
-        for g in range(3):
-            a = g * 12
-            rows.extend([[-a-3, a+1], [-a-4], [-a-6, a+3],
-                         [-a-5, a+3, a+2], [-a-6, a+4, a+2], [a+6], [a+7, a+8]])
-            for slot, col in product(range(2), repeat=2):
-                v = a + 9 + 2 * slot + col
-                rows.append([-a-1-slot, -a-7-col, v])
-                for h in range(g):
-                    rows.append([-events[h, slot, col], -v])
-                events[g, slot, col] = v
+        _, rows = timetable()
         self.assertIn("6 events", check_timetable(36, rows))
         for i in range(len(rows)):
             with self.subTest(i=i), self.assertRaises(ValueError):
@@ -131,7 +151,12 @@ class BoundTest(unittest.TestCase):
                 rows.extend([-e] for e in events)
             else:
                 rows.extend([-x, -y] for x, y in combinations(events, 2))
-        check_plane(flag, rows)
+        proof = {}
+        check_plane(flag, rows, proof)
+        check_plane(flag, rows, proof, replay=True)
+        proof["rounds"][1]["agreements"][0] *= -1
+        with self.assertRaisesRegex(ValueError, "missing agreement"):
+            check_plane(flag, rows, proof, replay=True)
         for length in (1, 2, 7):
             i = next(i for i, row in enumerate(rows) if len(row) == length)
             with self.subTest(length=length), self.assertRaises(ValueError):
@@ -173,7 +198,12 @@ class BoundTest(unittest.TestCase):
                 rows.extend([[x, e], [-x, -e]])
             with self.subTest(bits=bits):
                 if bits[0] != bits[1] and bits[2] != bits[3]:
-                    check_parity(11, rows)
+                    proof = {}
+                    check_parity(11, rows, proof)
+                    check_parity(11, rows, proof, replay=True)
+                    proof["xor"][0][1].pop()
+                    with self.assertRaisesRegex(ValueError, "XOR derivation"):
+                        check_parity(11, rows, proof, replay=True)
                     for i in range(len(rows)):
                         with self.assertRaises(ValueError):
                             check_parity(11, rows[:i] + rows[i + 1:])

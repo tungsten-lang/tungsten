@@ -1,7 +1,7 @@
 import unittest
 from itertools import product
 
-from check_word_reach import check_reach, identify, permitted
+from check_word_reach import check_reach, identify, permitted, replay_reach
 
 
 def conjunction(literals):
@@ -41,8 +41,14 @@ class WordReachTest(unittest.TestCase):
         # Reaching one needs the free word and slot zero, both even.
         empty = ([], set())
         programs = [conjunction([-12, 13]), conjunction([-12, 14]), empty, empty]
-        self.assertIn("at most 1 of 2", check_reach([0, 1], programs))
+        proof = {}
+        self.assertIn("at most 1 of 2", check_reach([0, 1], programs, proof))
+        replay_reach([0, 1], programs, proof)
+        with self.assertRaisesRegex(ValueError, "missing or extra"):
+            replay_reach([0, 1], programs, dict(proof, closed=proof["closed"][1:]))
         programs[3] = conjunction([12, -32, -44])
+        with self.assertRaisesRegex(ValueError, "unclosed"):
+            replay_reach([0, 1], programs, proof)
         with self.assertRaisesRegex(ValueError, "reaches all"):
             check_reach([0, 1], programs)
 

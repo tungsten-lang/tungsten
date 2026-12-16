@@ -671,8 +671,9 @@ The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 The [single-configuration run without scheduling hints](docs/sc2026-no-hints.md)
 reached **400 of 400** under the 5,000-second wall limit. Its slowest
 result took 2,527.280 seconds. The harness replayed 207 SAT models and
-matched 163 published UNSAT verdicts. The other 30 UNSAT results agree
-with earlier independent checks. The [raw results](docs/sc2026-no-hints.csv)
+matched 163 published UNSAT verdicts. A [separate proof run](docs/sc2026-proofs.md)
+generated and checked fresh refutations for the other 30 UNSAT results.
+The [raw results](docs/sc2026-no-hints.csv)
 retain their unverified harness status. This local run used multiple
 threads and a published R-Novelty seed and ordering. Both projects from
 the [previous run](docs/sc2026-uniform.md) were inferred directly from

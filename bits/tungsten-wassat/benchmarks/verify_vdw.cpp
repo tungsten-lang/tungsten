@@ -1,6 +1,6 @@
 // Independent exhaustive check for a pair-encoded interval coloring.
 // c++ -O3 -std=c++17 -pthread verify_vdw.cpp -o verify_vdw
-// ./verify_vdw input.cnf n blue_width threads
+// ./verify_vdw input.cnf n blue_width threads [new_trace_directory]
 //
 // Check that every site must have a color, all red 4-APs are forbidden,
 // and all blue k-APs are forbidden. Additional clauses may only strengthen
@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -123,6 +124,15 @@ Node read_problem(Problem& p, std::istream& input, int n, int k) {
 struct Search {
     const Problem& p;
     std::uint64_t visits=0;
+    std::ofstream trace;
+    explicit Search(const Problem& problem) : p(problem) {}
+
+    void record(int index) {
+        if (trace.is_open()) {
+            trace.put(static_cast<char>(index & 255));
+            trace.put(static_cast<char>(index >> 8));
+        }
+    }
     // Returns true only for a coloring of the required subproblem.
     // Optionally collect all unfinished prefixes at a given depth.
     bool visit(const Open& open, Set free, unsigned char* red,
@@ -130,6 +140,7 @@ struct Search {
         ++visits;
         Set branch;
         int best=capacity+1;
+        int split=-1;
         for (int i=0; i<p.blocks; ++i) {
             Word bits=open[i];
             while (bits) {
@@ -137,12 +148,13 @@ struct Search {
                 bits &= bits-1;
                 Set choices=free.intersect(p.blue[j]);
                 int count=choices.size();
-                if (!count) return false;
-                if (count<best) { branch=choices; best=count; }
+                if (!count) { record(j); return false; }
+                if (count<best) { branch=choices; best=count; split=j; }
             }
         }
         if (best>capacity) return true;
         if (frontier && depth==3) {
+            record(65535);
             frontier->emplace_back();
             auto& node=frontier->back();
             node.open=open;
@@ -150,6 +162,7 @@ struct Search {
             std::copy_n(red,capacity,node.selected.begin());
             return false;
         }
+        record(split);
         // Every coloring selects at least one red site of this threat.
         // Split by the rightmost such site, excluding it from later cases.
         for (int v=branch.last(); v>=0; v=branch.last()) {
@@ -174,7 +187,7 @@ struct Search {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=5) throw std::runtime_error("expected CNF n blue_width threads");
+    if (argc!=5 && argc!=6) throw std::runtime_error("expected CNF n blue_width threads [trace-directory]");
     int n=std::stoi(argv[2]), k=std::stoi(argv[3]), threads=std::stoi(argv[4]);
     if (n<4 || n>capacity || k<3 || k>n || threads<1 || threads>64)
         throw std::runtime_error("unsupported dimensions");
@@ -182,23 +195,37 @@ int main(int argc,char** argv) try {
     Problem p;
     Node root=read_problem(p,input,n,k);
     Search setup{p};
+    if (argc==6) {
+        if (!std::filesystem::create_directory(argv[5])) throw std::runtime_error("trace directory exists");
+        setup.trace.exceptions(std::ios::failbit | std::ios::badbit);
+        setup.trace.open(std::filesystem::path(argv[5])/"root", std::ios::binary);
+    }
     std::vector<Node> frontier;
     if (setup.visit(root.open,root.free,root.selected.data(),0,&frontier))
         throw std::runtime_error("coloring exists");
+    if (argc==6) setup.trace.close();
     std::cerr << "checking " << frontier.size() << " prefixes\n";
     std::atomic<unsigned> ticket{0}, completed{0};
     std::atomic<std::uint64_t> count{setup.visits-frontier.size()};
-    std::atomic<bool> found{false};
+    std::atomic<bool> found{false}, io_error{false};
     std::vector<std::thread> pool;
     for (int i=0; i<threads; ++i) pool.emplace_back([&] {
-        while (!found) {
+        while (!found && !io_error) {
             unsigned id=ticket++;
             if (id>=frontier.size()) break;
             Node& node=frontier[id];
             Search search{p};
+            if (argc==6) {
+                search.trace.open(std::filesystem::path(argv[5])/std::to_string(id), std::ios::binary);
+                if (!search.trace) { io_error=true; break; }
+            }
             if (search.visit(node.open,node.free,node.selected.data(),3,nullptr)) {
                 found=true;
                 break;
+            }
+            if (argc==6) {
+                search.trace.close();
+                if (!search.trace) { io_error=true; break; }
             }
             count+=search.visits;
             unsigned done=++completed;
@@ -206,6 +233,7 @@ int main(int argc,char** argv) try {
         }
     });
     for (auto& worker:pool) worker.join();
+    if (io_error) throw std::runtime_error("failed to write trace");
     if (found) throw std::runtime_error("coloring exists");
     if (completed!=frontier.size()) throw std::runtime_error("incomplete search");
     std::cout << "UNSAT verified, " << completed << " prefixes, " << count << " nodes\n";

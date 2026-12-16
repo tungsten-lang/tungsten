@@ -165,7 +165,7 @@ def read_rows(path):
     return nv, positive, arrows, negative
 
 
-def check_circular(path, gap):
+def check_circular(path, gap, certificate=None, *, replay=False):
     nv, columns, arrows, negative = read_rows(path)
     n = len(columns)
     require(2 <= gap <= n // 2 and all(len(row) == n for row in columns), "invalid matrix or gap")
@@ -192,12 +192,25 @@ def check_circular(path, gap):
             owner[b] = -2
             reaches[b] = 0
     graph = [set() for _ in range(n)]
-    for i in range(0, len(negative), 2):
-        u, v = owner[negative[i]], owner[negative[i + 1]]
-        if u >= 0 and v >= 0 and u != v:
+    if replay:
+        # Only the submitted subgraph may be used. Check its complete
+        # separation below, even if a smaller obstruction suffices.
+        edges = certificate["edges"]
+        for u, v in edges:
+            require(0 <= u < n and 0 <= v < n and u != v, "invalid edge")
+            require(v not in graph[u], "duplicate edge")
             graph[u].add(v)
             graph[v].add(u)
-    edges, reason = proposal(graph, gap)
+        _, reason = proposal(graph, gap)
+    else:
+        for i in range(0, len(negative), 2):
+            u, v = owner[negative[i]], owner[negative[i + 1]]
+            if u >= 0 and v >= 0 and u != v:
+                graph[u].add(v)
+                graph[v].add(u)
+        edges, reason = proposal(graph, gap)
+        if certificate is not None:
+            certificate.update(gap=gap, edges=edges)
 
     # Each block of n bits represents a different row. Use the first
     # for the row itself. Propagate forbidden labels backwards through

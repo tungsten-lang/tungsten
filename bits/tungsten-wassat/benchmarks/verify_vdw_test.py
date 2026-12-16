@@ -31,13 +31,47 @@ def check(binary, path, n, k, rows, message):
     raise AssertionError((n, k, message, proc.returncode, proc.stdout, proc.stderr))
 
 
-def main(binary):
+def trace_checks(binary, replay, path):
+    directory = path.parent / "proof"
+    args = [path, "35", "4", "3", directory]
+    run = subprocess.run([binary, *args], timeout=10, check=True, capture_output=True, text=True)
+    count = run.stdout.split()[-2]
+
+    def verify(accept):
+        result = subprocess.run([replay, *args], timeout=10, capture_output=True, text=True)
+        if accept:
+            if result.returncode == 0 and f"s VERIFIED UNSAT ({count} nodes," in result.stdout:
+                return
+        elif result.returncode == 1 and not result.stdout:
+            return
+        raise AssertionError((accept, result))
+
+    verify(True)
+    part = directory / "0"
+    original = part.read_bytes()
+    for damaged in (original[:-1], original + b"\0", b"\xff\xff" + original[2:]):
+        part.write_bytes(damaged)
+        verify(False)
+    part.write_bytes(original)
+    part.unlink()
+    verify(False)
+    part.write_bytes(original)
+    rows = clauses(35, 4)
+    rows[-1] = rows[0]
+    check(binary, path, 35, 4, rows, "missing required clause")
+    verify(False)
+    print("6 interval trace checks passed")
+
+
+def main(binary, replay=None):
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "interval.cnf"
         for n, k in ((18, 3), (35, 4)):
             check(binary, path, n-1, k, clauses(n-1, k), "coloring exists")
             check(binary, path, n, k, clauses(n, k), "UNSAT verified")
         rows = clauses(35, 4)
+        if replay:
+            trace_checks(binary, replay, path)
         # Replace one pair, a red progression or a blue progression with
         # a duplicate. Row counts and the header still look complete.
         for index in (0, 35, -1):
@@ -49,4 +83,4 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

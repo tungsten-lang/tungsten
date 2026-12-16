@@ -24,6 +24,8 @@
 #   +600:       w_mod1_plan_next (u64)
 #   +608..+8895: w_mod1_plans[0..1] (2 * 4144B)
 #   +8896..+8927: exact division buffer, capacity, width, reuse count
+#   +8928..+8943: wide divisor count and replacement cursor
+#   +8944..+8975: reuse counts for up to 32 wide divisors
 
 fn __bi_tls_slot(dummy) (i64) i64
   ll <<~IR
@@ -4087,6 +4089,37 @@ fn __bdiv_exact_product_ws(work, a, b, n) (i64 i64 i64 i64) i64
     return 0
   __bdiv_exact_product(work, a, b, n)
 
+# Keep a bounded set of normalized divisors for larger solves. Each
+# entry owns n words of D mod B^n and n words of its inverse. Grow
+# only on misses, up to 8192 divisor words plus their inverses. Use
+# the first word to reject misses, then compare every remaining byte.
+# The first three n-word spans are shared scratch. Reallocation
+# preserves a shifted divisor in that scratch, but moves its address.
+fn __bdiv_exact_index(slot, divisor, n) (i64 i64 i64) i64
+  used = raw_load_i64(slot, 32)
+  if raw_load_i64(slot, 16) != n
+    raw_store_u64(slot, 16, n)
+    raw_store_u64(slot, 40, 0)
+    used = 0
+  entry = raw_load_u64(slot, 0) + 24 * n
+  first = raw_load_u64(divisor, 0)
+  i = 0
+  while i < used
+    if raw_load_u64(entry, 0) == first && raw_memcmp(entry + 8, divisor + 8, 8 * (n - 1)) == 0
+      return i
+    entry += 16 * n
+    i += 1
+  need = (5 + 2 * used) * n
+  if used < 32 && (used + 1) * n <= 8192 && __bdiv_recip_reserve(slot, slot + 8, need) != 0
+    raw_store_u64(slot, 32, used + 1)
+  else
+    # The first entry already fits in the five-span allocation.
+    # On a growth failure reuse an existing entry just as at capacity.
+    i = raw_load_i64(slot, 40)
+    raw_store_u64(slot, 40, i + 1 < used ? i + 1 : 0)
+  raw_store_u8(slot, 48 + i, 0)
+  i
+
 # A repeated odd divisor needs just one multiply modulo B^n. Retain
 # a copy of all n significant words of D modulo B^n, never the caller's
 # pointer. A changed numerator can reuse the inverse. A different
@@ -4094,8 +4127,8 @@ fn __bdiv_exact_product_ws(work, a, b, n) (i64 i64 i64 i64) i64
 fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) i64
   slot = __bi_tls(0) + 8896
   on arm64
-    if shift == 0 && n >= 8 && n <= 128 && dn >= n && raw_load_i64(slot, 16) == n && raw_load_i64(slot, 24) == 3
-      ready = raw_load_u64(slot, 0)
+    if shift == 0 && n >= 8 && n <= 128 && dn >= n && raw_load_i64(slot, 16) == n && raw_load_u8(slot, 24) == 3
+      ready = raw_load_u64(slot, 0) + 24 * n
       if raw_memcmp(dp, ready, n * 8) == 0
         return __bdiv_exact_product(q, np, ready + n * 8, n)
   buf = 0
@@ -4113,34 +4146,49 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
     raw_free(mem)
     return 0
 
-  inverse = buf + n * 8
-  r = inverse + n * 8
+  # Keep scratch first so growing the table preserves the normalized
+  # divisor at the same offset. Short and very large widths keep a
+  # single inverse. The wider table can grow to at least eight keys.
+  cache_many = n >= 192 && n <= 1024 ? 1 : 0
+  r = buf
   work = r + n * 8
   divisor = dp
-  if shift != 0 || dn < n
+  normalize = shift != 0 || dn < n ? 1 : 0
+  if normalize != 0
     __bdiv_exact_copy(work, dp, dn, n, shift)
     divisor = work
-  width = raw_load_i64(slot, 16)
-  hits = raw_load_i64(slot, 24)
-  if width != n || raw_memcmp(divisor, buf, n * 8) != 0
-    raw_memcpy(buf, divisor, n * 8)
+  hits_ptr = slot + 24
+  cached = r + n * 24
+  if cache_many != 0
+    index = __bdiv_exact_index(slot, divisor, n)
+    r = raw_load_u64(slot, 0)
+    work = r + n * 8
+    cached = r + (3 + index * 2) * n * 8
+    hits_ptr = slot + 48 + index
+    if raw_load_u8(hits_ptr, 0) == 0
+      raw_memcpy(cached, normalize != 0 ? work : dp, n * 8)
+  elsif raw_load_i64(slot, 16) != n || raw_memcmp(divisor, cached, n * 8) != 0
+    raw_memcpy(cached, divisor, n * 8)
     raw_store_u64(slot, 16, n)
-    hits = 0
-  # Two calls still cost less as direct solves. Only lift an inverse
-  # after the divisor recurs a third time.
-  if hits < 2
-    raw_store_u64(slot, 24, hits + 1)
+    raw_store_u8(hits_ptr, 0, 0)
+  inverse = cached + n * 8
+  hits = raw_load_u8(hits_ptr, 0)
+  # At 512 words, lifting the inverse costs about four times the
+  # saving per use. Keep short runs on the direct solver.
+  threshold = cache_many != 0 ? 4 : 2
+  if hits < threshold
+    raw_store_u8(hits_ptr, 0, hits + 1)
     # Odd widths peel one word before the paired loads and stores.
     # The nonrecursive solve can borrow one word from unused work.
     if n <= 128
       r += (n & 1) * 8
     __bdiv_exact_copy(r, np, nn, n, shift)
-    return __bdiv_exact_odd(q, r, buf, n, w_rt_bn_modinv_odd(raw_load_u64(buf, 0)), work)
-  if hits == 2
+    return __bdiv_exact_odd(q, r, cached, n, w_rt_bn_modinv_odd(raw_load_u64(cached, 0)), work)
+  if hits == threshold
     raw_memset(r, 0, n * 8)
     raw_store_u64(r, 0, 1)
-    __bdiv_exact_odd(inverse, r, buf, n, w_rt_bn_modinv_odd(raw_load_u64(buf, 0)), work)
-    raw_store_u64(slot, 24, 3)
+    __bdiv_exact_odd(inverse, r, cached, n, w_rt_bn_modinv_odd(raw_load_u64(cached, 0)), work)
+    raw_store_u8(hits_ptr, 0, threshold + 1)
   numerator = np
   if shift != 0
     __bdiv_exact_copy(r, np, nn, n, shift)
@@ -4481,7 +4529,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
     i += 1
   raw_store_u64(tls, 368, 0)
   raw_free(raw_load_u64(tls, 8896))
-  raw_memset(tls + 8896, 0, 32)
+  raw_memset(tls + 8896, 0, 80)
   0
 
 -> __bdiv_release_thread(dummy) (i64) i64
@@ -9123,19 +9171,7 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
         tz = ctz(d)
         # Split the shift of hi so an odd divisor never shifts by 64.
         r = __rt_lshr64(lo, tz) | ((hi << 1) << (63 - tz))
-        # Lift the quotient alongside the inverse error. The initial
-        # multiply by r runs independently of the first error term.
-        odd = __rt_lshr64(d, tz)
-        seed = (3 * odd) ^ 2
-        err = 1 - odd * seed
-        q0 = r * seed
-        q0 += q0 * err
-        err *= err
-        q0 += q0 * err
-        err *= err
-        q0 += q0 * err
-        err *= err
-        q0 += q0 * err
+        q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
         if __rt_lshr64(q0, 47) == 0
           return __rt_box_int(q0)
         out = w_rt_bigint_alloc_raw_hot_exact(1)

@@ -5,7 +5,7 @@
 # ==============================================================================
 # 1. Thread-Local BigInt Pool, Preinv Cache, & Scratch Workspaces
 #    Lives in @__w_rt_bigint_tls + 16384..+24575 (allocated in bigint_div_fft_gmp.w):
-#      +0:           hot_word: u64 (ptr | (cap << 48))
+#      +0:           hot_word: u64 (ptr | (cap << 48)), live and unshared
 #      +8..+1031:    slot[16][8]: u64 (16 buckets * 8 slots)
 #      +1032..+1047: count[16]: u8
 #      +1056..+1239: div_preinv (184B BnDivPreinvCache)
@@ -106,6 +106,9 @@ fn w_rt_bigint_release(b) (i64) i64
   if (hw & 0x0000_FFFF_FFFF_FFFF) == b
     return 0
   if hw == 0
+    # Unconditional release can also return an unfinished allocation.
+    # Keep the hot slot live and unshared, just like release_if_live.
+    raw_store_u16(b, 0, 1)
     raw_store_u64(pool, 0, b | (cap << 48))
     return 0
   __bi_release_cold(pool, b)
@@ -150,7 +153,6 @@ fn __bi_pool_take(pool, capacity) (i64 i64) i64
   if hw != 0 && __rt_lshr64(hw, 48) == capacity
     raw_store_u64(pool, 0, 0)
     b = hw & 0x0000_FFFF_FFFF_FFFF
-    raw_store_u16(b, 0, 1)
     raw_store_u32(b, 4, 0)
     return b
   # From 64 limbs up a bucket can contain several rounded capacities.
@@ -216,9 +218,7 @@ fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
     hc = __rt_lshr64(hw, 48)
     if __rt_ult64(hc - req, req) != 0
       raw_store_u64(pool, 0, 0)
-      hp = hw & 0x0000_FFFF_FFFF_FFFF
-      raw_store_u16(hp, 0, 1)
-      return hp
+      return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(req)
 
 fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
@@ -230,9 +230,7 @@ fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
     hw = raw_load_u64(pool, 0)
     if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
       raw_store_u64(pool, 0, 0)
-      hp = hw & 0x0000_FFFF_FFFF_FFFF
-      raw_store_u16(hp, 0, 1)
-      return hp
+      return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
@@ -498,12 +496,10 @@ fn w_rt_bigint_finish_div1(b) (i64) i64
 fn w_rt_bigint_from_u64(v) (i64) i64
   Tungsten.export!("w_rt_bigint_from_u64")
   Tungsten.alwaysinline!
-  if v == 0
-    return __rt_box_int(0)
-  if __rt_ule64(v, 0x7FFF_FFFF_FFFF) != 0
+  if __rt_lshr64(v, 47) == 0
     return __rt_box_int(v)
   b = w_rt_bigint_alloc_raw_hot_exact(1)
-  raw_store_u64(b + 16, 0, v)
+  raw_store_u64(b, 16, v)
   raw_store_u32(b, 4, 1)
   __bi_box(b)
 
@@ -2861,18 +2857,20 @@ fn w_bigint_release_unfinished_raw(v) (i64) i64
 fn w_bigint_release_dead_raw(v) (i64) i64
   Tungsten.export!("w_bigint_release_dead_raw")
   Tungsten.alwaysinline!
-  if __rt_is_bigint?(v) != 0
+  if ((v ## u64) >> 48) == 0xFFFB
     b = __bi_ptr(v)
-    if b == 0
+    # Low payloads in the BigInt tag range are reserved.
+    if b < 8
       return 0
     head16 = raw_load_u16(b, 0)
     if head16 != 1
       return __bi_drop_alias(b, head16)
-    cap = raw_load_u32(b, 8)
     tls = raw_load_u64(__bi_tls_slot(0), 0)
-    if tls != 0 && cap <= 32768 && raw_load_u64(tls, 16384) == 0
-      raw_store_u64(tls, 16384, b | (cap << 48))
-      return 0
+    if tls != 0 && raw_load_u64(tls, 16384) == 0
+      cap = raw_load_u32(b, 8)
+      if cap <= 32768
+        raw_store_u64(tls, 16384, b | (cap << 48))
+        return 0
     return w_rt_bigint_release_if_live(b)
   0
 

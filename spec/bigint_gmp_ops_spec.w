@@ -136,6 +136,19 @@ four = 1 << 256
       q = dense + right
       check("known low product [limbs]", (q * d).divexact(d), q)
 
+# Alternate divisors with the same normalized low word. Promote both
+# inverses, change precision, then return to the original width.
+[512, 192, 512].each ->(limbs)
+  base = 1 << (64 * limbs - 1)
+  odd = base + (base >> 1) + 3
+  even = base + 6
+  i = 0
+  while i < 7
+    q = base + (base >> 2) + i
+    check("odd inverse [limbs] [i]", (q * odd).divexact(odd), q)
+    check("even inverse [limbs] [i]", (q * even).divexact(even), q)
+    i += 1
+
 # 3. Roots & Perfect Powers
 s_val = (1 << 100) + 777
 sq = s_val * s_val

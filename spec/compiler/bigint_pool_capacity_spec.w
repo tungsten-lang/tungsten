@@ -14,6 +14,41 @@ fn check_reuse(large, small) (i64 i64) i64
     return 0
   1
 
+# Unconditional release can return a partially initialized buffer.
+# Every hot allocation must receive a live header with no aliases.
+fn check_word_reuse() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  first = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  raw_store_u16(first, 0, 0)
+  ccall_nobox("w_rt_bigint_release", first)
+  exact = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+  if exact != first || raw_load_u16(exact, 0) != 1
+    return 0
+  ccall_nobox("w_rt_bigint_release_if_live", exact)
+  hot = ccall_nobox("w_rt_bigint_alloc_raw_hot", 1) ## i64
+  if hot != first || raw_load_u16(hot, 0) != 1
+    return 0
+  raw_store_u64(hot, 16, 0)
+  ccall_nobox("w_rt_bigint_release", hot)
+  # Only the first unsigned value above the immediate range needs the slot.
+  zero = ccall_nobox("w_rt_bigint_from_u64", 0) ## i64
+  last = ccall_nobox("w_rt_bigint_from_u64", 0x7FFF_FFFF_FFFF) ## i64
+  if zero != wvalue_bits(0) || last != wvalue_bits(0x7FFF_FFFF_FFFF)
+    return 0
+  word = ccall_nobox("w_rt_bigint_from_u64", 0x8000_0000_0000) ## i64
+  if raw_load_u32(first, 4) != 1 || raw_load_u64(first, 16) != 0x8000_0000_0000
+    return 0
+  ccall_nobox("w_value_free", word)
+  again = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+  if again != first
+    return 0
+  ccall_nobox("w_rt_bigint_release", again)
+  1
+
+if check_word_reuse() != 1
+  << "FAIL BigInt one-word reuse"
+  exit 1
+
 # Cross buckets, share a bucket, then return to a previously used size.
 if check_reuse(4096, 128) != 1 || check_reuse(96, 64) != 1 || check_reuse(128, 2) != 1
   << "FAIL BigInt allocation class reuse"

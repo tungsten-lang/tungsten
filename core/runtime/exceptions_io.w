@@ -414,18 +414,18 @@ fn w_int_alias_seal(v, r) (i64, i64) i64
 fn __w_value_free_slow(v) (i64) i64
   Tungsten.export!("__w_value_free_slow", "void")
   Tungsten.noinline!
-  if __wv_is_bigint?(v)
+  if ((v ## u64) >> 48) == 0xFFFB
     w_bigint_release_extern(v)
     return 0
+  __w_value_free_other(v)
+
+fn __w_value_free_other(v) (i64) i64
+  Tungsten.noinline!
   if ((v ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
     __str_release_temp(v)
     return 0
   if __wv_is_array?(v)
-    ap = __wv_arr_ptr(v)
-    if (WArrayMetaView.at(ap)$gc_flags & 1) != 0
-      return 0
-    ccall_nobox("w_rt_array_park_free", v)
-    return 0
+    return __w_value_free_array(v, 0)
   if !__wv_is_obj?(v)
     return 0
   p = v & -16
@@ -459,12 +459,22 @@ fn __w_value_free_slow(v) (i64) i64
 fn w_value_free(v) (i64) i64
   Tungsten.export!("w_value_free", "void")
   Tungsten.alwaysinline!
-  if ((v ## u64) & 0xFFFF_0000_0000_0000) == 0xFFF4_0000_0000_0000
-    ap = v & 0x0000_FFFF_FFFF_FFF0
-    if (raw_load_u8(ap, 3) & 1) != 0
-      ccall_nobox("w_gc_try_pop_nursery_array", ap)
-      return 0
+  if __wv_is_array?(v)
+    return __w_value_free_array(v, 1)
   __w_value_free_slow(v)
+
+# Keep nursery bookkeeping out of every inlined value release.
+# Only a direct release can pop a nursery array. The LTO slow
+# entry point already skipped GC-managed arrays.
+fn __w_value_free_array(v, pop) (i64 i64) i64
+  Tungsten.noinline!
+  ap = __wv_arr_ptr(v)
+  if (WArrayMetaView.at(ap)$gc_flags & 1) != 0
+    if pop != 0
+      ccall_nobox("w_gc_try_pop_nursery_array", ap)
+    return 0
+  ccall_nobox("w_rt_array_park_free", v)
+  0
 
 fn w_value_free_w(v) (i64) i64
   Tungsten.export!("w_value_free_w")

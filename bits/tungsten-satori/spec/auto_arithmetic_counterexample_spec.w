@@ -17,6 +17,37 @@ if prover.auto_arithmetic_counterexample(goal, [identity, fact.call("d < 0")])
 if prover.auto_arithmetic_counterexample(goal, [fact.call("∀ x : ℤ, x * (x - 1) = 0")])
   raise "finite probes established a universal premise"
 
+# The function may change value outside the guard, never at the same argument
+# in two different facts. Every point in a bounded quantifier must be checked.
+f = mk_var("f", ty_fun(ty_nat, ty_nat))
+n = mk_var("n", ty_nat)
+ctx = Goal.new([["f", f], ["n", n]], [], session.k.eq_tm(n, n))
+bounded = -> (source) prover.elab_term(ctx, lex_source(source)[0].toks, ty_bool)
+edge = ctx.with_concl(bounded.call("f n ≤ 8")).add_hyp("pos", bounded.call("0 < n"))
+inside = bounded.call("∀ i < n, f i ≤ 7")
+inclusive = bounded.call("∀ i : ℕ, i ≤ n → f i ≤ 7")
+if !prover.auto_numeric_counterexample(edge.add_hyp("inside", inside), [])
+  raise "missed a function differing at the excluded endpoint"
+if prover.auto_numeric_counterexample(edge.add_hyp("inside", inside), [session.k.assume(inclusive)])
+  raise "ignored an inclusive bound supplied by a hint"
+fixed = ctx.with_concl(bounded.call("f 0 ≤ 8"))
+if !prover.auto_numeric_counterexample(fixed.add_hyp("empty", bounded.call("∀ i < 0, f i ≤ 7")), [])
+  raise "nonvacuous empty universal"
+if prover.auto_numeric_counterexample(fixed.add_hyp("empty", bounded.call("∃ i < 0, f i ≤ 7")), [])
+  raise "witness in an empty range"
+if prover.auto_numeric_counterexample(fixed.add_hyp("last", bounded.call("∀ i < 3, i ≤ 1")), [])
+  raise "failed to check the last index"
+if prover.auto_numeric_counterexample(fixed.add_hyp("infinite", bounded.call("∀ i : ℕ, i ≤ 1")), [])
+  raise "sampled an unbounded universal"
+if prover.auto_numeric_counterexample(fixed.add_hyp("large", bounded.call("∀ i < 1000000, i = i")), [])
+  raise "expanded a range outside the counterexample budget"
+signed = goal.add_fix("g", mk_var("g", ty_fun(ty_nat, ty_int)))
+balance = -> (source) prover.elab_term(signed, lex_source(source)[0].toks, ty_bool)
+sum = signed.add_hyp("sum", balance.call("d + g 0 = 0")).add_hyp("pos", balance.call("0 ≤ d"))
+zero_at = sum.with_concl(balance.call("g 0 = 0"))
+if !prover.auto_numeric_counterexample(zero_at, []) || prover.auto_numeric_counterexample(zero_at, [session.k.assume(balance.call("0 ≤ g 0"))])
+  raise "missed a negative function value or dropped its lower bound"
+
 # The three variables enter the environment in different premises. The
 # evaluator must use one assignment for the premises, hint and conclusion.
 ctx = goal.add_fix("k", mk_var("k", ty_int)).add_fix("q", mk_var("q", ty_int))
@@ -56,8 +87,10 @@ if !prover.auto_numeric_counterexample(goal.with_concl(parse.call("d ≤ 999")),
 negative = goal.add_hyp("hi", parse.call("d < -42")).with_concl(parse.call("-42 ≤ d"))
 if !prover.auto_numeric_counterexample(negative, [])
   raise "missed a strict negative upper endpoint"
-if prover.auto_numeric_counterexample(goal.add_hyp("large", parse.call("3 ≤ d")).with_concl(parse.call("d ≤ 10")), [])
-  raise "pruned a goal without a concrete assignment"
+# The first endpoint (3) fits the conclusion. The negated goal suggests 11.
+loose = goal.add_hyp("large", parse.call("3 ≤ d")).with_concl(parse.call("d ≤ 10"))
+if !prover.auto_numeric_counterexample(loose, []) || prover.auto_numeric_counterexample(loose, [fact.call("d < 11")])
+  raise "missed a tighter endpoint or pruned without a concrete assignment"
 
 # The boundary itself satisfies the equality. Look on the strict side
 # allowed by the premise, without crossing a second bound or a hint.

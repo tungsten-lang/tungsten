@@ -1,0 +1,27 @@
++ trichotomy (x y : ℤ) : x < y ∨ x = y ∨ y < x := by auto
++ trichotomy_l (x y : ℚ) : x < y ∨ x = y ∨ y < x := by linarith
++ trichotomy_o (x y : ℤ) : (x < y ∨ x = y) ∨ y < x := by omega
++ sandwich (x y : ℚ) : x + y < 2 ∨ 1 ≤ x ∨ 1 ≤ y := by auto
++ cycle (x y z : ℝ) : x ≤ y ∨ y ≤ z ∨ z ≤ x := by auto
++ middle (x y : ℕ) : (x < y ∨ x = y) ∨ y < x := by auto
++ four (a b c d : ℝ) : (a ≤ b ∨ b ≤ c) ∨ (c ≤ d ∨ d ≤ a) := by auto
++ gap (i : ℤ) : (i ≤ 0 ∨ i = 1) ∨ 2 ≤ i := by auto
++ one (i : ℤ) (h : i < 3) : i ≤ 0 ∨ i = 1 ∨ i = 2 := by omega
++ tie (a b : ℤ) : a < b ∨ b < a ∨ a = b := by auto
++ neq (x y z : ℚ) : x ≠ y ∨ y ≠ z ∨ z = x := by auto
++ guarded (a x y : ℚ) (p : Prop) (h : p → a*x < 1) (hx : 0 < x) (hy : y ≤ x) (hy0 : 0 ≤ y) : a*y < 1 ∨ a ≤ 0 ∨ ¬p := by auto
+
+opaque u : ℚ
+opaque v : ℚ
+axiom below : u + v < 2
++ use_hint : (u < 1 ∨ v < 1) ∨ u = v := by linarith [below]
++ use_hint_auto : (u < 1 ∨ v < 1) ∨ u = v := by auto [below]
+opaque ready : ℚ → ℚ → Prop
+axiom gated (a x : ℚ) : ready a x → a*x < 1
++ gated_hint (a x y : ℚ) (hx : 0 < x) (hy : y ≤ x) (hy0 : 0 ≤ y) :
+    a*y < 1 ∨ a ≤ 0 ∨ ¬ready a x
+  auto [gated a x]
++ square (x : ℝ) : (x = 0 ∨ x < 0) ∨ 0 < x*x := by nlinarith
++ band (i : ℤ) : (i ≤ 250 ∨ i = 251) ∨ (i = 252 ∨ 253 ≤ i) := by omega
++ collision (x y : ℕ) (arithmetic_case1 : 0 < x) (h : x*y = 0) : (x < 0 ∨ y = 0) ∨ x = 0 := by auto
++ many (x y z w : ℤ) : x < y ∨ y < z ∨ z < w ∨ w ≤ x := by linarith

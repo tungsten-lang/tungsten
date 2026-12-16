@@ -1,6 +1,6 @@
 """Exercise Wassat's standalone proof modes and their independent checkers."""
 
-from itertools import combinations
+from itertools import combinations, product
 import json
 import os
 from pathlib import Path
@@ -26,6 +26,71 @@ DRAT = shutil.which("drat-trim")
 def dimacs(rows):
     n = max(abs(x) for row in rows for x in row)
     return f"p cnf {n} {len(rows)}\n" + "".join(" ".join(map(str, r))+" 0\n" for r in rows)
+
+
+def byte_mismatch(changed):
+    rows = []
+
+    def conjunction(z, xs):
+        rows.extend((-z, x) for x in xs)
+        rows.append([-x for x in xs]+[z])
+
+    def bits(start, value):
+        return [(start+i)*(1 if value >> i & 1 else -1) for i in range(3)]
+
+    z = 10
+    for start in (4, 7):
+        for x in range(8):
+            y = (3*x+1) % 8
+            if changed and start == 7 and x == 5:
+                y ^= 1
+            conjunction(z, bits(1, x))
+            conjunction(z+1, bits(start, y))
+            conjunction(z+2, [z, -z-1])
+            rows.append((-z-2,))
+            z += 3
+    for i in range(3):
+        a, b, c = 4+i, 7+i, z+i
+        rows.extend([(a, b, -c), (-a, -b, -c), (a, -b, c), (-a, b, c)])
+    return dimacs(rows+[(z, z+1, z+2)])
+
+
+def six_days(required):
+    # Interleave penalties across three preference sums so the proof
+    # has to change their order. Each score uses a complete truth table.
+    domains = ([(1+4*i, 4) for i in range(6)] + [(25+2*i, 2) for i in range(6)]
+               + [(37+24*i, 24) for i in range(3)] + [(118, 7), (125, 7), (132, 8)])
+    rows = [(-x, x+1) for start, size in domains for x in range(start, start+size-1)]
+    for i in range(6):
+        w = 26+2*i
+        rows.append((w, 1+4*i))
+        if i < 5:
+            rows.extend([(4+4*i, 8+4*i), (-109-i, -w, -w-2)])
+        if i < 4:
+            rows.extend([(-114-i, -w, w+2, -w-4), (-w, -w-2, -w-4)])
+    hours = [0, 8, 9, 10, 12]
+    for i in range(3):
+        for a, b in product(range(5), repeat=2):
+            total = hours[a]+hours[b]
+            x, y, z = 1+8*i, 5+8*i, 37+24*i
+            if total < 24:
+                rows.append([-t-r for t, r in [(x, a), (y, b)] if r < 4]+[z+total])
+            if total:
+                rows.append([t+r-1 for t, r in [(x, a), (y, b)] if r]+[-z-total+1])
+    for group, minimum in [(domains[12:15], required), (domains[15:], 16)]:
+        for ranks in product(*(range(n+1) for _, n in group)):
+            if sum(ranks) == minimum-1:
+                rows.append([-s-r for (s, n), r in zip(group, ranks) if r < n])
+    for i, (start, size) in enumerate(domains[15:]):
+        for values in product((0, 1), repeat=3):
+            flags = [109+i+3*j for j in range(3)]
+            total = sum(v*(2 if x < 114 else 3) for v, x in zip(values, flags))
+            row = [-x if v else x for v, x in zip(values, flags)]
+            if total < size:
+                rows.append(row+[start+total])
+            if total:
+                rows.append(row+[-start-total+1])
+    return dimacs(rows)
 
 
 class NativeProofTest(unittest.TestCase):
@@ -58,6 +123,15 @@ class NativeProofTest(unittest.TestCase):
         else:
             self.assertGreater(result.returncode, 0, result.stdout+result.stderr)
             self.assertNotIn("s VERIFIED", result.stdout)
+
+    @unittest.skipUnless(SOLVER and DRAT, "requires WASSAT_BIN and drat-trim")
+    def test_structural_drat_on_original_clauses(self):
+        for kind, unsat, sat in [("byte-drat", byte_mismatch(False), byte_mismatch(True)),
+                                 ("roster-drat", six_days(45), six_days(44))]:
+            with self.subTest(kind=kind):
+                self.certify(kind, unsat, True)
+                timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
+                self.certify(kind, sat, False)
 
     @unittest.skipUnless(SOLVER and DRAT, "requires WASSAT_BIN and drat-trim")
     def test_lifted_proofs_on_exhaustively_evaluated_circuits(self):

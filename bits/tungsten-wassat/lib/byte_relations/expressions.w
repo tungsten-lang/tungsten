@@ -20,8 +20,9 @@
 + WassatByteExpressions
   ro :failed, :cycles, :nodes, :supports, :scheduled_gates, :scheduled_tables, :primary
 
-  -> new(program, inputs, parent, groups, tables, nv, ng, m, stop, deadline, trace = nil)
+  -> new(program, inputs, parent, groups, tables, nv, ng, m, stop, deadline, trace = nil, drat = nil)
     @trace = trace
+    @drat = drat
     @program = program; @inputs = inputs; @parent = parent
     @groups = groups; @tables = tables; @nv = nv; @ng = ng
     @m = m; @stop = stop; @deadline = deadline
@@ -170,6 +171,7 @@
         cuts = {}; es.each -> (e) cuts[e & -2] = true if e > 1
         cut_es = cuts.keys.sort
         cut = self.support("byte:[cut_es.join(',')]", cut_es.size)
+        @drat.cut(cut, @groups, p) if @drat != nil
       width = @support_widths[cut]; words = []; j = 0
       while j < no
         words.push(i64[4]); j += 1
@@ -276,5 +278,13 @@
             j += 1
           @trace << "\n"
         @scheduled_gates += 1
+      if @drat != nil && !@failed
+        deps = []
+        if producer > 0
+          j = 0
+          while j < @program[8*producer+2]
+            deps.push(wassat_byte_find(@parent, @inputs[@program[8*producer+3]+j]))
+            j += 1
+        @failed = true unless @drat.signal(v, e, @nodes[e/2], deps)
       @busy[v] = 0; @known[v] = 1; @memo[v] = e
     rep > 0 ? e : e ^ 1

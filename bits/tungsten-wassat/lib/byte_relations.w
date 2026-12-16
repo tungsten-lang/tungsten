@@ -7,6 +7,16 @@
 # The optional trace lists the equalities and the gates and truth tables
 # needed to falsify the residual clause, in dependency order.
 use byte_relations/decoder
+use byte_relations/drat
+
+-> wassat_byte_drat(formula, path, deadline)
+  nv = formula["nvars"]
+  return false if nv < 1 || nv > 1000000 || formula["flat_lits_bits"] == 32
+  drat = WassatByteDRAT.new(formula, path)
+  begin
+    wassat_byte_refute(formula, i64[64+3*nv], i64[2], deadline, nil, drat) == -1 && drat.finish
+  ensure
+    drat.close
 
 # Metric cells 0..10: decode/gate/congruence work; 11 stop reason, 12 polls;
 # 16..22: table/region/template/query/proof counts; 23 original conflict clause;
@@ -31,7 +41,7 @@ use byte_relations/decoder
 
 # Only UNSAT or UNKNOWN. Every published contradiction is an original clause
 # evaluated under consequences checked from this input. No model is produced.
--> wassat_byte_refute(formula, m, stop, deadline = 0, trace = nil)
+-> wassat_byte_refute(formula, m, stop, deadline = 0, trace = nil, drat = nil)
   started = clock_ms()
   return 0 if m.size < 64 || stop.size < 2
   i = 0
@@ -40,9 +50,9 @@ use byte_relations/decoder
   return 0 if wassat_byte_poll(m, stop, deadline) != 0
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return 0 if nv < 1 || nv > 1000000 || nc < 1 || nc > 5000000
-  if trace != nil
+  if trace != nil || drat != nil
     return 0 if m.size < 64+3*nv
-    trace << "relations 1\n"
+    trace << "relations 1\n" if trace != nil
     m[43] = 1
   lits = formula["flat_lits"]; offs = formula["flat_offs"]; lens = formula["flat_lens"]
   nl = formula["flat_nlits"]
@@ -70,13 +80,15 @@ use byte_relations/decoder
     while i < 64+3*m[8]
       trace << "eq [m[i]] [m[i+1]] [m[i+2]]\n"
       i += 3
+  return 0 if drat != nil && !drat.congruence(m)
   m[26] = clock_ms() - started
   groups = i64[80 * 512]; tables = i64[256 * 512]
   table_slots = i64[2048]; table_scratch = i64[72]
   return 0 if wassat_byte_tables(program, inputs, units, m[1], values, groups, tables, table_slots, table_scratch, m, stop, deadline) != 1
-  return 0 if wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace) != 1
+  return 0 if wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace, drat) != 1
+  drat.replay_units if drat != nil
   m[27] = clock_ms() - started
-  e = WassatByteExpressions.new(program, inputs, parent, groups, tables, nv, m[16], m, stop, deadline, trace)
+  e = WassatByteExpressions.new(program, inputs, parent, groups, tables, nv, m[16], m, stop, deadline, trace, drat)
   ri = 0; refuted = false
   while ri < m[2] && !e.failed
     ci = residual[ri]; j = 0; all_false = true

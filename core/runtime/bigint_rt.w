@@ -766,6 +766,111 @@ on arm64
     Tungsten.alwaysinline!
     __asm_bn_mul_medium(rp, ap, bp, n)
 
+  # Multiply the dense prefix of b in blocks of eight limbs. Return
+  # the number of limbs consumed, leaving a sparse or short suffix
+  # to the row kernels. Check the entire block before writing to rp.
+  # x23 advances through b, x24 counts remaining words, x25 counts
+  # consumed words and x26 holds the length of a across blocks.
+  # On the first block cmp clears C. Later blocks add the overlapping
+  # result word before committing it and fold its carry into the high
+  # halves. The sum is at most (B^8-1)*B + B-1 = B^9-1.
+  fn __asm_bn_mul_blocks8(rp, ap, bp, na, nb) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      stp x19, x20, [sp, #-64]!
+      stp x21, x22, [sp, #16]
+      stp x23, x24, [sp, #32]
+      stp x25, x26, [sp, #48]
+      mov x23, x2
+      mov x24, x4
+      mov x25, xzr
+      mov x26, x3
+    1:
+      ldp x12, x13, [x23]
+      ldp x14, x15, [x23, #16]
+      ldp x16, x17, [x23, #32]
+      ldp x19, x20, [x23, #48]
+      cmp x12, #1
+      ccmp x13, #1, #0, hi
+      ccmp x14, #1, #0, hi
+      ccmp x15, #1, #0, hi
+      ccmp x16, #1, #0, hi
+      ccmp x17, #1, #0, hi
+      ccmp x19, #1, #0, hi
+      ccmp x20, #1, #0, hi
+      b.ls 4f
+      mov x4, xzr
+      mov x5, xzr
+      mov x6, xzr
+      mov x7, xzr
+      mov x8, xzr
+      mov x9, xzr
+      mov x10, xzr
+      mov x11, xzr
+    2:
+      ldr x21, [x1], #8
+      mul x2, x12, x21
+      adds x4, x4, x2
+      mul x2, x13, x21
+      adcs x5, x5, x2
+      mul x2, x14, x21
+      adcs x6, x6, x2
+      mul x2, x15, x21
+      adcs x7, x7, x2
+      mul x2, x16, x21
+      adcs x8, x8, x2
+      mul x2, x17, x21
+      adcs x9, x9, x2
+      mul x2, x19, x21
+      adcs x10, x10, x2
+      mul x2, x20, x21
+      adcs x11, x11, x2
+      adc x22, xzr, xzr
+      cmp x25, #1
+      b.lo 3f
+      ldr x2, [x0]
+      adds x4, x4, x2
+    3:
+      str x4, [x0], #8
+      umulh x2, x12, x21
+      adcs x4, x5, x2
+      umulh x2, x13, x21
+      adcs x5, x6, x2
+      umulh x2, x14, x21
+      adcs x6, x7, x2
+      umulh x2, x15, x21
+      adcs x7, x8, x2
+      umulh x2, x16, x21
+      adcs x8, x9, x2
+      umulh x2, x17, x21
+      adcs x9, x10, x2
+      umulh x2, x19, x21
+      adcs x10, x11, x2
+      umulh x2, x20, x21
+      adc x11, x22, x2
+      subs x3, x3, #1
+      b.ne 2b
+      stp x4, x5, [x0, #0]
+      stp x6, x7, [x0, #16]
+      stp x8, x9, [x0, #32]
+      stp x10, x11, [x0, #48]
+      add x25, x25, #8
+      sub x24, x24, #8
+      add x23, x23, #64
+      sub x1, x1, x26, lsl #3
+      sub x0, x0, x26, lsl #3
+      add x0, x0, #64
+      mov x3, x26
+      cmp x24, #8
+      b.hs 1b
+    4:
+      mov x0, x25
+      ldp x25, x26, [sp, #48]
+      ldp x23, x24, [sp, #32]
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #64
+      ret
+    ASM
+
   # Add up[0..n) * (v0 + v1*B) + seed to rp[0..n). Write the
   # first carry limb to rp[n] and return the next one. Each block
   # loads both the source and the accumulator once for two rows.
@@ -1581,15 +1686,20 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
     tmp = na ## i64
     na = nb
     nb = tmp
-  b0 = raw_load_u64(b, 0) ## i64
-  if b0 == 0
-    raw_memset(out, 0, (na + 1) * 8)
-  elsif b0 == 1
-    raw_memcpy(out, a, na * 8)
-    raw_store_u64(out, na * 8, 0)
-  else
-    raw_store_u64(out, na * 8, w_rt_bn_mul_1(out, a, na, b0))
-  j = 1 ## i64
+  j = 0 ## i64
+  on arm64
+    if nb >= 8
+      j = __asm_bn_mul_blocks8(out, a, b, na, nb)
+  if j == 0
+    b0 = raw_load_u64(b, 0) ## i64
+    if b0 == 0
+      raw_memset(out, 0, (na + 1) * 8)
+    elsif b0 == 1
+      raw_memcpy(out, a, na * 8)
+      raw_store_u64(out, na * 8, 0)
+    else
+      raw_store_u64(out, na * 8, w_rt_bn_mul_1(out, a, na, b0))
+    j = 1
   while j < nb
     bj = raw_load_u64(b, j * 8) ## i64
     on arm64

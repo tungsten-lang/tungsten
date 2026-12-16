@@ -25,6 +25,19 @@ sizes.each ->(n)
   check("borrow [n]", peer - sparse, (power >> 1) - word - 4)
   check("reverse [n]", sparse - peer, word + 4 - (power >> 1))
 
+  check("and [n]", dense & sparse, sparse)
+  check("or [n]", peer | sparse, peer)
+  check("xor trim [n]", dense ^ peer, 2)
+  check("xor wide [n]", dense ^ sparse, dense - sparse)
+  check("low mismatch [n]", peer.cmpabs(dense), -1)
+  check("negative mismatch [n]", (0 - dense).cmpabs(peer), 1)
+  check("high mismatch [n]", sparse.cmpabs(dense), -1)
+  shifts = [1, 7, 13, 32, 63, 64, 65, 127]
+  shifts.each ->(k)
+    check("shift left [n]/[k]", dense << k, (1 << (bits + k)) - (1 << k))
+    check("shift right [n]/[k]", peer >> k, (1 << (bits - k)) - (k == 1 ? 2 : 1))
+    check("round down [n]/[k]", (0 - dense) >> k, 0 - (1 << (bits - k)))
+
   # A full-width heap word ensures the one-limb BigInt paths are used.
   # Propagate through the entire suffix and through a shorter run.
   amount = word - 3

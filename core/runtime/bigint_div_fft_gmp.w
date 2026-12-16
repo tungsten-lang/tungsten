@@ -9222,13 +9222,16 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     n = raw_load_i32(ba, 4)
     if n >= 1
       r = (ccall_nobox("w_rt_bigint_alloc_raw_hot", (n + 1) ## i64) ## i64) + 0
+      # ~a = -(a + 1). Only a prefix of all-ones words can carry.
       cy = 1
       i = 0
-      while i < n
-        s = raw_load_u64(ba + 16, i * 8) + cy
+      while cy != 0 && i < n
+        s = raw_load_u64(ba + 16, i * 8) + 1
         raw_store_u64(r + 16, i * 8, s)
-        cy = (cy != 0 && s == 0) ? 1 : 0
+        cy = s == 0 ? 1 : 0
         i += 1
+      if i < n
+        raw_memcpy(r + 16 + i * 8, ba + 16 + i * 8, (n - i) * 8)
       osz = n
       if cy != 0
         raw_store_u64(r + 16, n * 8, 1)
@@ -9243,6 +9246,66 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_not")
   __bgmp_not_any(a)
 
+on arm64
+  # Eight limbs per group. A null second input selects popcount, otherwise
+  # count bits in the XOR. Each group contributes at most 4 * 16 to each
+  # halfword after the four streams merge. Limit each reduction to 1023
+  # groups so even an all-ones input fits (65472). UADDLV widens to u32.
+  fn __bgmp_count_groups(ap, bp, groups) (i64 i64 i64) i64
+    asm <<~ASM
+      eor.16b v4, v4, v4
+      eor.16b v5, v5, v5
+      eor.16b v6, v6, v6
+      eor.16b v7, v7, v7
+    1:
+      ldp q0, q1, [x0], #64
+      ldp q2, q3, [x0, #-32]
+      cbz x1, 2f
+      ldp q16, q17, [x1], #64
+      ldp q18, q19, [x1, #-32]
+      eor.16b v0, v0, v16
+      eor.16b v1, v1, v17
+      eor.16b v2, v2, v18
+      eor.16b v3, v3, v19
+    2:
+      cnt.16b v0, v0
+      cnt.16b v1, v1
+      cnt.16b v2, v2
+      cnt.16b v3, v3
+      uadalp.8h v4, v0
+      uadalp.8h v5, v1
+      uadalp.8h v6, v2
+      uadalp.8h v7, v3
+      subs x2, x2, #1
+      b.ne 1b
+      add.8h v4, v4, v5
+      add.8h v6, v6, v7
+      add.8h v4, v4, v6
+      uaddlv.8h s0, v4
+      fmov w0, s0
+      ret
+    ASM
+
+-> __bgmp_count_limbs(ap, bp, n) (i64 i64 i64) i64
+  total = 0 ## i64
+  i = 0 ## i64
+  on arm64
+    while n - i >= 8
+      groups = (n - i) >> 3 ## i64
+      if groups > 1023
+        groups = 1023
+      offset = i * 8 ## i64
+      chunk = __bgmp_count_groups(ap + offset, (bp == 0 ? 0 : bp + offset) ## i64, groups) ## i64
+      total += chunk
+      i += groups * 8
+  while i < n
+    v = raw_load_u64(ap, i * 8)
+    if bp != 0
+      v = v ^ raw_load_u64(bp, i * 8)
+    total += popcount(v)
+    i += 1
+  total
+
 -> __bgmp_popcount_c(a) (i64) i64
   if __rt_is_bigint?(a) != 0
     ba = __bdiv_as_bigint(a)
@@ -9253,12 +9316,7 @@ fn __bgmp_shr(a, b) (i64 i64) i64
       return popcount(raw_load_u64(ap, 0))
     if an == 4
       return popcount(raw_load_u64(ap, 0)) + popcount(raw_load_u64(ap, 8)) + popcount(raw_load_u64(ap, 16)) + popcount(raw_load_u64(ap, 24))
-    total = 0
-    i = 0
-    while i < an
-      total += popcount(raw_load_u64(ap, i * 8))
-      i += 1
-    return total
+    return __bgmp_count_limbs(ap, 0, an)
   if __rt_is_int?(a) != 0
     v = __rt_unbox_int(a)
     return popcount(v < 0 ? (0 - v) : v)
@@ -9268,12 +9326,21 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_popcount")
   __rt_box_int(__bgmp_popcount_c(a))
 
+-> __bgmp_distance(ap, bp, alen, blen) (i64 i64 i64 i64) i64
+  min_n = alen < blen ? alen : blen ## i64
+  dist = __bgmp_count_limbs(ap, bp, min_n) ## i64
+  if alen > min_n
+    dist += __bgmp_count_limbs(ap + min_n * 8, 0, alen - min_n)
+  if blen > min_n
+    dist += __bgmp_count_limbs(bp + min_n * 8, 0, blen - min_n)
+  dist
+
 -> __bgmp_hamdist_c(a, b) (i64 i64) i64
   if __bgmp_both_pos_bigints?(a, b) != 0
     ba = __bdiv_as_bigint(a)
     bb = __bdiv_as_bigint(b)
-    alen = raw_load_i32(ba, 4)
-    blen = raw_load_i32(bb, 4)
+    alen = raw_load_i32(ba, 4) ## i64
+    blen = raw_load_i32(bb, 4) ## i64
     if alen > 0 && blen > 0
       ap = ba + 16
       bp = bb + 16
@@ -9282,49 +9349,27 @@ fn __bgmp_shr(a, b) (i64 i64) i64
           return popcount(raw_load_u64(ap, 0) ^ raw_load_u64(bp, 0))
         if alen == 4
           return popcount(raw_load_u64(ap, 0) ^ raw_load_u64(bp, 0)) + popcount(raw_load_u64(ap, 8) ^ raw_load_u64(bp, 8)) + popcount(raw_load_u64(ap, 16) ^ raw_load_u64(bp, 16)) + popcount(raw_load_u64(ap, 24) ^ raw_load_u64(bp, 24))
-      min_n = alen < blen ? alen : blen
-      dist = 0
-      i = 0
-      while i < min_n
-        dist += popcount(raw_load_u64(ap, i * 8) ^ raw_load_u64(bp, i * 8))
-        i += 1
-      while i < alen
-        dist += popcount(raw_load_u64(ap, i * 8))
-        i += 1
-      i = min_n
-      while i < blen
-        dist += popcount(raw_load_u64(bp, i * 8))
-        i += 1
-      return dist
-  sc = raw_malloc(32)
+        if alen == 2
+          return popcount(raw_load_u64(ap, 0) ^ raw_load_u64(bp, 0)) + popcount(raw_load_u64(ap, 8) ^ raw_load_u64(bp, 8))
+        return __bgmp_count_limbs(ap, bp, alen)
+      return __bgmp_distance(ap, bp, alen, blen)
+  __bgmp_hamdist_general(a, b)
+
+-> __bgmp_hamdist_general(a, b) (i64 i64) i64
+  Tungsten.noinline!
+  sc = stack_alloc(32)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   bp = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
-  alen = raw_load_i32(sc, 16)
-  blen = raw_load_i32(sc, 20)
+  alen = raw_load_i32(sc, 16) ## i64
+  blen = raw_load_i32(sc, 20) ## i64
   if (alen < 0) != (blen < 0)
-    raw_free(sc)
     return -1
   if alen < 0 && blen < 0
-    raw_free(sc)
     xr = (ccall_nobox("w_bigint_xor_c", a ## i64, b ## i64) ## i64) + 0
-    res = __bgmp_popcount_c(xr)
+    res = __bgmp_popcount_c(xr) ## i64
     __bgmp_temp_release(xr, a, b)
     return res
-  min_n = alen < blen ? alen : blen
-  dist = 0
-  i = 0
-  while i < min_n
-    dist += popcount(raw_load_u64(ap, i * 8) ^ raw_load_u64(bp, i * 8))
-    i += 1
-  while i < alen
-    dist += popcount(raw_load_u64(ap, i * 8))
-    i += 1
-  i = min_n
-  while i < blen
-    dist += popcount(raw_load_u64(bp, i * 8))
-    i += 1
-  raw_free(sc)
-  dist
+  __bgmp_distance(ap, bp, alen, blen)
 
 -> __bgmp_hamdist(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_hamdist")
@@ -9683,32 +9728,29 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   if __bgmp_both_any_bigints?(a, b) != 0
     aa = __bdiv_as_bigint(a)
     bb = __bdiv_as_bigint(b)
-    as_s = raw_load_i32(aa, 4)
-    bs_s = raw_load_i32(bb, 4)
-    an = as_s < 0 ? (0 - as_s) : as_s
-    bn = bs_s < 0 ? (0 - bs_s) : bs_s
+    as_s = raw_load_i32(aa, 4) ## i64
+    bs_s = raw_load_i32(bb, 4) ## i64
+    an = as_s < 0 ? (0 - as_s) : as_s ## i64
+    bn = bs_s < 0 ? (0 - bs_s) : bs_s ## i64
     if an != bn
       return an > bn ? 1 : -1
     if an == 0 || aa == bb
       return 0
     if an == 1
-      av = raw_load_u64(aa, 16)
-      bv = raw_load_u64(bb, 16)
+      av = raw_load_u64(aa, 16) ## i64
+      bv = raw_load_u64(bb, 16) ## i64
       return av == bv ? 0 : (__rt_ult64(bv, av) != 0 ? 1 : -1)
     return __rt_sext32(ccall_nobox("w_rt_bigint_compare_mag", (aa + 16) ## i64, (bb + 16) ## i64, an ## i64) ## i64)
-  sc = raw_malloc(32)
+  sc = stack_alloc(32)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   bp = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
-  alen = raw_load_i32(sc, 16)
-  blen = raw_load_i32(sc, 20)
-  an = alen < 0 ? (0 - alen) : alen
-  bn = blen < 0 ? (0 - blen) : blen
+  alen = raw_load_i32(sc, 16) ## i64
+  blen = raw_load_i32(sc, 20) ## i64
+  an = alen < 0 ? (0 - alen) : alen ## i64
+  bn = blen < 0 ? (0 - blen) : blen ## i64
   if an != bn
-    raw_free(sc)
     return an > bn ? 1 : -1
-  res = an == 0 ? 0 : __rt_sext32(ccall_nobox("w_rt_bigint_compare_mag", ap ## i64, bp ## i64, an ## i64) ## i64)
-  raw_free(sc)
-  res
+  an == 0 ? 0 : __rt_sext32(ccall_nobox("w_rt_bigint_compare_mag", ap ## i64, bp ## i64, an ## i64) ## i64)
 
 -> __bgmp_cmpabs(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_cmpabs")

@@ -986,6 +986,99 @@ on arm64
       ret
     ASM
 
+  # Compare long equal prefixes eight words at a time. A widening sum
+  # of the OR of XORs is zero iff every pair is equal. Revisit the first
+  # mismatching group from the high end to recover the unsigned order.
+  fn __asm_bn_cmp_n(a, b, n) (i64 i64 i64) i64
+    asm <<~ASM
+      add x0, x0, x2, lsl #3
+      add x1, x1, x2, lsl #3
+      ldr x3, [x0, #-8]
+      ldr x4, [x1, #-8]
+      cmp x3, x4
+      b.ne 4f
+    1:
+      ldp q0, q1, [x0, #-32]
+      ldp q2, q3, [x0, #-64]
+      ldp q4, q5, [x1, #-32]
+      ldp q6, q7, [x1, #-64]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      orr.16b v0, v0, v1
+      orr.16b v2, v2, v3
+      orr.16b v0, v0, v2
+      uaddlv.8h s0, v0
+      fmov w5, s0
+      cbnz x5, 2f
+      sub x2, x2, #8
+      sub x0, x0, #64
+      sub x1, x1, #64
+      cmp x2, #8
+      b.hs 1b
+      cbz x2, 3f
+    2:
+      sub x0, x0, #8
+      sub x1, x1, #8
+      ldr x3, [x0]
+      ldr x4, [x1]
+      cmp x3, x4
+      b.ne 4f
+      subs x2, x2, #1
+      b.ne 2b
+    3:
+      mov x0, xzr
+      ret
+    4:
+      cset x3, hi
+      cset x4, lo
+      sub x0, x3, x4
+      ret
+    ASM
+
+  # Produce n adjacent-word funnels from n+1 input limbs, n >= 8.
+  # The left count is 1..63. USHL interprets a negative count as a
+  # logical right shift. Both shifts use the same pair of input streams.
+  fn __asm_bn_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      sub x4, x3, #64
+      dup.2d v16, x3
+      dup.2d v17, x4
+      add x5, x1, #8
+      and x6, x2, #7
+      mov x7, #8
+      cmp x6, #0
+      csel x6, x7, x6, eq
+    1:
+      ldp q0, q1, [x1]
+      ldp q2, q3, [x1, #32]
+      ldp q4, q5, [x5]
+      ldp q6, q7, [x5, #32]
+      ushl.2d v0, v0, v17
+      ushl.2d v1, v1, v17
+      ushl.2d v2, v2, v17
+      ushl.2d v3, v3, v17
+      ushl.2d v4, v4, v16
+      ushl.2d v5, v5, v16
+      ushl.2d v6, v6, v16
+      ushl.2d v7, v7, v16
+      orr.16b v0, v0, v4
+      orr.16b v1, v1, v5
+      orr.16b v2, v2, v6
+      orr.16b v3, v3, v7
+      stp q0, q1, [x0]
+      stp q2, q3, [x0, #32]
+      subs x2, x2, x6
+      add x0, x0, x6, lsl #3
+      add x1, x1, x6, lsl #3
+      add x5, x5, x6, lsl #3
+      mov x6, #8
+      b.ne 1b
+      mov x0, xzr
+      ret
+    ASM
+
 on !arm64
   fn __asm_bn_addmul_1(rp, up, n_in, v) (i64 i64 i64 i64) i64
     n = __rt_sext32(n_in)
@@ -1149,10 +1242,13 @@ fn w_rt_bn_addto(out, room_in, b, n_in) (i64 i64 i64 i64) i64
 fn w_rt_bn_cmp_n(a, b, m_in) (i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_cmp_n")
   Tungsten.inline!
-  i = __rt_sext32(m_in) - 1
+  i = __rt_sext32(m_in) - 1 ## i64
+  on arm64
+    if i >= 7
+      return __asm_bn_cmp_n(a, b, (i + 1) ## i64)
   while i >= 0
-    ai = raw_load_u64(a, i * 8)
-    bi = raw_load_u64(b, i * 8)
+    ai = raw_load_u64(a, i * 8) ## i64
+    bi = raw_load_u64(b, i * 8) ## i64
     if ai != bi
       return __rt_ult64(ai, bi) != 0 ? -1 : 1
     i -= 1
@@ -2687,6 +2783,10 @@ fn bigint_mul_any(a, b) (i64 i64) i64
   bl = w_rt_integer_limbs(b, sc + 8, sc + 20)
   alen = raw_load_i32(sc, 16)
   blen = raw_load_i32(sc, 20)
+  __bi_mul_limbs(a, b, al, bl, alen, blen)
+
+fn __bi_mul_limbs(a, b, al, bl, alen, blen) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
   rneg = ((alen < 0 ? 1 : 0) != (blen < 0 ? 1 : 0)) ? 1 : 0
   aabs = alen < 0 ? (0 - alen) : alen
   babs = blen < 0 ? (0 - blen) : blen
@@ -2755,7 +2855,10 @@ fn bigint_mul_any(a, b) (i64 i64) i64
 fn w_bigint_mul_builtin_exact(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_mul_builtin_exact")
   Tungsten.alwaysinline!
-  bigint_mul_any(a, b)
+  # Both operands have passed a BigInt tag check at this boundary.
+  # Keep the signed lengths and addresses in registers. Only the generic
+  # entry needs stack backing for possible immediate integers.
+  __bi_mul_limbs(a, b, __bi_ptr(a) + 16, __bi_ptr(b) + 16, __bi_signed_size(a), __bi_signed_size(b))
 
 fn w_bigint_div(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_div")
@@ -2825,6 +2928,19 @@ fn w_bigint_lcm(r, arg) (i64 i64) i64
 
 # ---- Shifts & Two's-Complement Bitwise ----
 
+fn __bi_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  on arm64
+    if n >= 8
+      return __asm_bn_funnel(rp, ap, n, left)
+  i = 0 ## i64
+  while i < n
+    lo = raw_load_u64(ap, i * 8) ## i64
+    hi = raw_load_u64(ap, i * 8 + 8) ## i64
+    raw_store_u64(rp, i * 8, __rt_lshr64(lo, 64 - left) | (hi << left))
+    i += 1
+  0
+
 fn __bi_shl_nonneg(a, k) (i64 i64) i64
   if k == 0
     return w_bigint_mark_shared_value(a)
@@ -2859,12 +2975,7 @@ fn __bi_shl_nonneg(a, k) (i64 i64) i64
     raw_store_u64(r + 16, (limb_sh + nmag) * 8, 0)
   else
     raw_store_u64(r + 16, limb_sh * 8, raw_load_u64(ma, 0) << bit_sh)
-    j = 1
-    while j < nmag
-      cur = raw_load_u64(ma, j * 8)
-      prv = raw_load_u64(ma, (j - 1) * 8)
-      raw_store_u64(r + 16, (limb_sh + j) * 8, (cur << bit_sh) | __rt_lshr64(prv, 64 - bit_sh))
-      j += 1
+    __bi_funnel(r + 24 + limb_sh * 8, ma, nmag - 1, bit_sh)
     raw_store_u64(r + 16, (limb_sh + nmag) * 8, __rt_lshr64(raw_load_u64(ma, (nmag - 1) * 8), 64 - bit_sh))
   res_n = (bit_sh != 0 && raw_load_u64(r + 16, (outn - 1) * 8) != 0) ? outn : (outn - 1)
   raw_store_u32(r, 4, neg != 0 ? (0 - res_n) : res_n)
@@ -2904,10 +3015,7 @@ fn __bi_shr_nonneg(a, k) (i64 i64) i64
     raw_memcpy(r + 16, ma + limb_sh * 8, outn * 8)
   else
     src = ma + limb_sh * 8
-    j = 0
-    while j + 1 < outn
-      raw_store_u64(r + 16, j * 8, __rt_lshr64(raw_load_u64(src, j * 8), bit_sh) | (raw_load_u64(src, (j + 1) * 8) << (64 - bit_sh)))
-      j += 1
+    __bi_funnel(r + 16, src, outn - 1, 64 - bit_sh)
     raw_store_u64(r + 16, (outn - 1) * 8, __rt_lshr64(raw_load_u64(src, (outn - 1) * 8), bit_sh))
   if neg != 0
     raw_store_u64(r + 16, outn * 8, 0)

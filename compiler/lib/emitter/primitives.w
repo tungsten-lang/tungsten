@@ -933,6 +933,7 @@
   out << "declare i32 @sigaction(i32, ptr, ptr) nounwind\n"
   out << "declare i32 @posix_spawn(ptr, ptr, ptr, ptr, ptr, ptr) nounwind\n"
   out << "declare i32 @posix_spawnp(ptr, ptr, ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare void @dispatch_apply_f(i64, ptr, ptr, ptr) nounwind\n"
   out << "declare i32 @pthread_create(ptr, ptr, ptr, ptr) nounwind\n"
   out << "declare i32 @pthread_join(ptr, ptr) nounwind\n"
   out << "declare i32 @pthread_detach(ptr) nounwind\n"

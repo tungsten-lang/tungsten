@@ -649,73 +649,44 @@ on x86_64
     return 0
   q = __rt_lshr64(s, 6)
   rb = s & 63
-  bw = 0
+  # In Z/(2^K + 1), subtract the part shifted across bit K.
+  # The source and destination are separate transform buffers. Split
+  # at the wrap so both streams can use the ordinary limb funnel.
+  part = m - q
+  high = 0 ## i64
+  wrapped = x + part * 8
   if rb == 0
-    j = 0
-    while j < q && raw_load_u64(x, (m + j - q) * 8) == 0
-      raw_store_u64(r, j * 8, 0)
-      j += 1
-    if j < q
-      raw_store_u64(r, j * 8, 0 - raw_load_u64(x, (m + j - q) * 8))
-      j += 1
-      while j < q
-        raw_store_u64(r, j * 8, raw_load_u64(x, (m + j - q) * 8) ^ -1)
-        j += 1
-      bw = 1
-    alen = m - q
-    j = 0
-    if bw != 0
-      while j < alen && raw_load_u64(x, j * 8) == 0
-        raw_store_u64(r, (q + j) * 8, -1)
-        j += 1
-      if j < alen
-        raw_store_u64(r, (q + j) * 8, raw_load_u64(x, j * 8) - 1)
-        j += 1
-        bw = 0
-    if j < alen
-      raw_memcpy(r + (q + j) * 8, x + j * 8, (alen - j) * 8)
+    raw_memcpy(r + q * 8, x, part * 8)
   else
-    raw_memset(r, 0, q * 8)
-    i = m - 1
-    while i >= q
-      hi2 = raw_load_u64(x, (i - q) * 8) << rb
-      lo2 = (i - q - 1 >= 0) ? __rt_lshr64(raw_load_u64(x, (i - q - 1) * 8), 64 - rb) : 0
-      raw_store_u64(r, i * 8, hi2 | lo2)
-      i -= 1
-    j = 0
-    while j <= q
-      idx = m + j - q
-      hi_src = idx < m ? raw_load_u64(x, idx * 8) : 0
-      lo_src = (idx - 1 >= 0 && idx - 1 < m) ? raw_load_u64(x, (idx - 1) * 8) : 0
-      bj = (hi_src << rb) | __rt_lshr64(lo_src, 64 - rb)
-      old = raw_load_u64(r, j * 8)
-      t = old - bj
-      b1 = __rt_ult64(old, bj)
-      d = t - bw
-      b2 = __rt_ult64(t, bw)
-      raw_store_u64(r, j * 8, d)
-      bw = b1 | b2
+    __bi_funnel(r, wrapped - 8, q, rb)
+    wrapped = r
+    high = __rt_lshr64(raw_load_u64(x, (m - 1) * 8), 64 - rb)
+    raw_store_u64(r, q * 8, raw_load_u64(x, 0) << rb)
+    __bi_funnel(r + (q + 1) * 8, x, part - 1, rb)
+
+  # The bottom q limbs of the positive term are zero. Negate the
+  # wrapped low limbs and take the borrow into the boundary word.
+  j = 0
+  while j < q && raw_load_u64(wrapped, j * 8) == 0
+    raw_store_u64(r, j * 8, 0)
+    j += 1
+  if j < q
+    raw_store_u64(r, j * 8, 0 - raw_load_u64(wrapped, j * 8))
+    high += 1
+    j += 1
+    while j < q
+      raw_store_u64(r, j * 8, raw_load_u64(wrapped, j * 8) ^ -1)
       j += 1
-    j = q + 1
-    while j < m && bw != 0
-      old = raw_load_u64(r, j * 8)
-      raw_store_u64(r, j * 8, old - 1)
-      bw = old == 0 ? 1 : 0
-      j += 1
-  c = 0 - bw
+  # The canonical extra bit represents -1. The high bits plus
+  # borrow are at most 2^rb and rb is strictly less than 64.
   if raw_load_u64(x, m * 8) != 0
-    bit = (1 ## i64) << rb
-    old = raw_load_u64(r, q * 8)
-    raw_store_u64(r, q * 8, old - bit)
-    bw2 = __rt_ult64(old, bit)
-    j = q + 1
-    while j < m && bw2 != 0
-      o2 = raw_load_u64(r, j * 8)
-      raw_store_u64(r, j * 8, o2 - 1)
-      bw2 = o2 == 0 ? 1 : 0
-      j += 1
-    c -= bw2
-  __fft_ssa_fix(r, m, c)
+    high += (1 ## i64) << rb
+  while j < m && high != 0
+    old = raw_load_u64(r, j * 8)
+    raw_store_u64(r, j * 8, old - high)
+    high = __rt_ult64(old, high)
+    j += 1
+  __fft_ssa_fix(r, m, 0 - high)
   if neg != 0
     __fft_ssa_neg(r, m)
   0
@@ -791,12 +762,23 @@ on x86_64
     if need >= 8
       k = __fft_ssa_ceil_log2(need)
       len_l = (1 ## i64) << k
+      # The transform needs a power-of-two length, but the pieces
+      # need only be whole limbs. Minimize the width for this length.
+      # Separate rounding of both operands matters for unequal sizes.
+      low = (na + nb + len_l - 1) / len_l
+      fit = w
+      while low < fit
+        mid = (low + fit) >> 1
+        if (na + mid - 1) / mid + (nb + mid - 1) / mid <= len_l
+          fit = mid
+        else
+          low = mid + 1
       fam = 0
       while fam < 2
         granv = fam != 0 ? (len_l >> 2) : (len_l >> 1)
         if granv < 64
           granv = 64
-        kb = ((128 * w + k + 2 + granv - 1) / granv) * granv
+        kb = ((128 * fit + k + 2 + granv - 1) / granv) * granv
         md = __fft_i64_to_f64_u(kb >> 6)
         fl = __fft_i64_to_f64_u(len_l)
         fk = __fft_i64_to_f64_u(k)
@@ -807,7 +789,7 @@ on x86_64
           cost = cost * (1.10 ## f64)
         cost = cost * (1.6 ## f64)
         if best_w == 0 || cost < best_cost
-          best_w = w
+          best_w = fit
           best_l = len_l
           best_k = kb
           best_cost = cost
@@ -835,12 +817,16 @@ on x86_64
   sq = __rt_sext32(square) != 0
   n = na32 > nb32 ? na32 : nb32
   if n < 16384
+    # The pooled transform crosses over earlier on Apple Silicon.
+    # Keep short or asymmetric inputs on the recursive path.
+    on macos && arm64
+      if na32 >= 4096 && nb32 >= 4096 && __fft_ssa_pool_enabled(0) != 0
+        return 1
     return 0
   toom = (sq ? (5.0 ## f64) : (6.7 ## f64)) * __fft_f64_pow(__fft_i64_to_f64_u(n), (1.403677461 ## f64))
-  params = raw_malloc(24)
+  params = stack_alloc(24)
   ssa = __fft_ssa_choose(na32, nb32, params)
   sw = raw_load_u64(params, 0)
-  raw_free(params)
   if sw == 0
     ssa = (1.0e30 ## f64)
   elsif sq
@@ -1072,12 +1058,11 @@ on linux
   na = __rt_sext32(na_in)
   nb = b != 0 ? __rt_sext32(nb_in) : na
   outlen = na + nb
-  params = raw_malloc(24)
+  params = stack_alloc(24)
   __fft_ssa_choose(na, nb, params)
   w = raw_load_u64(params, 0)
   len_l = raw_load_u64(params, 8)
   kbits = raw_load_u64(params, 16)
-  raw_free(params)
   if w == 0
     ccall_nobox("w_rt_bigint_mul_schoolbook_into", out ## i64, a ## i64, na ## i64, (b != 0 ? b : a) ## i64, nb ## i64)
     return 0
@@ -1085,6 +1070,9 @@ on linux
   m = __rt_lshr64(kbits, 6)
   stride = m + 1
   par_flag = (na >= 8192 && nb >= 8192) ? 1 : 0
+  on macos && arm64
+    if na >= 4096 && nb >= 4096 && __fft_ssa_pool_enabled(0) != 0
+      par_flag = 1
   point_threads = par_flag != 0 ? __fft_ssa_par_threads(0) : 1
   point_stride = 3 * m + 2
   nbufs = b != 0 ? 2 : 1

@@ -2008,10 +2008,10 @@ fn w_rt_bigint_sqr_dispatch(out, a, na_in) (i64 i64 i64) i64
     return __bi_sqr_school(out, a, na)
   if na >= 2048
     top = __rt_sext32(ccall_nobox("w_rt_bn_top_choice", na, na, 1) ## i64)
-    if top == 2
+    if top == 1  # BN_TOP_SSA
       ccall_nobox("w_rt_bn_ssa_mul", out, a, na, 0, 0)
       return 0
-    if top == 1
+    if top == 2  # BN_TOP_NTT
       need_ntt = 2 * na + 4
       ws = w_rt_bn_ws_get(need_ntt)
       owned = 0
@@ -2106,10 +2106,10 @@ fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
 
   if hi >= 2048
     top = __rt_sext32(ccall_nobox("w_rt_bn_top_choice", na, nb, 0) ## i64)
-    if top == 2
+    if top == 1  # BN_TOP_SSA
       ccall_nobox("w_rt_bn_ssa_mul", out, a, na, b, nb)
       return 0
-    if top == 1
+    if top == 2  # BN_TOP_NTT
       tot_ntt = 2 * hi + 2 * hi + 4
       ws = w_rt_bn_ws_get(tot_ntt)
       owned = 0
@@ -2182,14 +2182,41 @@ fn __bi_call_void_task(fn_ptr, arg) (i64 i64) i64
       ret i64 0
   IR
 
+# Each range owns its scratch and writes a disjoint part of the
+# transform. dispatch_apply_f joins before the next stage reuses it.
+on macos
+  fn __bi_apply_task(ctx, index) (i64 i64) i64
+    Tungsten.export!("__w_bi_apply_task", "void(ptr,i64)")
+    args = raw_load_u64(ctx, 8)
+    __bi_call_void_task(raw_load_u64(ctx, 0), raw_load_u64(args, index * 8))
+
+  fn __bi_apply_tasks(fn_ptr, args_ptr, count) (i64 i64 i64) i64
+    ll <<~IR
+      entry:
+        %tasks = alloca [2 x i64], align 8
+        %args = getelementptr i64, ptr %tasks, i64 1
+        store i64 %fn_ptr, ptr %tasks, align 8
+        store i64 %args_ptr, ptr %args, align 8
+        call void @dispatch_apply_f(i64 %count, ptr null, ptr %tasks, ptr @__w_bi_apply_task)
+        ret i64 0
+    IR
+
+on !macos
+  fn __bi_apply_tasks(fn_ptr, args_ptr, count) (i64 i64 i64) i64
+    i = 0
+    while i < count
+      __bi_call_void_task(fn_ptr, raw_load_u64(args_ptr, i * 8))
+      i += 1
+    0
+
 fn w_rt_bn_pool_run_tasks(fn_ptr, args_ptr, count_in, spin_budget) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_pool_run_tasks")
   cnt = __rt_sext32(count_in)
-  i = 0
-  while i < cnt
-    __bi_call_void_task(fn_ptr, raw_load_u64(args_ptr, i * 8))
-    i += 1
-  0
+  if cnt <= 0
+    return 0
+  if cnt == 1
+    return __bi_call_void_task(fn_ptr, raw_load_u64(args_ptr, 0))
+  __bi_apply_tasks(fn_ptr, args_ptr, cnt)
 
 fn w_rt_bn_toom_product_set_init(set, capacity_in, thread_limit_in) (i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_toom_product_set_init")

@@ -607,6 +607,7 @@ use cover_split
   proof_mode = WASSAT_PROOF_DRAT unless drat_final == nil
   proof_mode = WASSAT_PROOF_WRAT unless wrat_final == nil
   long_search = proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0 && env("WASSAT_LONG_SEARCH") == "1"
+  long_drat = proof_mode == WASSAT_PROOF_DRAT && options["conflicts"] == 0 && env("WASSAT_LONG_SEARCH") == "1"
   # Open/read the input before touching any proof destination. Large inputs
   # stay mapped through strict count/fill scans and are closed on every exit.
   tprof = wassat_prof_clock
@@ -633,7 +634,7 @@ use cover_split
     if cnf_mapping == nil
       formula = wassat_parse_cnf_native(cnf_text)
     elsif input_bytes <= 2147483647 && cnf_prefix != nil
-      formula = wassat_parse_cnf_mapped_fast(cnf_mapping, cnf_prefix, long_search)
+      formula = wassat_parse_cnf_mapped_fast(cnf_mapping, cnf_prefix, long_search || long_drat)
     else
       formula = wassat_parse_cnf_mapped(cnf_mapping)
   ensure
@@ -667,8 +668,8 @@ use cover_split
   # arenas across concurrent CDCL workers on large sparse formulas.
   if long_search && config.nvars >= 2000000 && config.nclauses >= 8000000 && config.nclauses >= 3 * config.nvars
     Env.set("WASSAT_SEQUENTIAL", "1")
-  eliminate = long_search && !flat32_raw && wassat_long_elimination?(config.nvars, config.nclauses, config.nliterals)
-  table_search = long_search && !flat32_raw && config.long_table_search?
+  eliminate = (long_search || long_drat) && !flat32_raw && wassat_long_elimination?(config.nvars, config.nclauses, config.nliterals)
+  table_search = (long_search || long_drat) && !flat32_raw && config.long_table_search?
   # Keep the ordinary portfolio when its bounded exhaustive circuit
   # evaluator can cover the entire primary input space.
   if table_search && env("WASSAT_SMALL_CIRCUIT") != "0"
@@ -3183,6 +3184,17 @@ use cover_split
           if r2 == 0
             exit(prc == 20 ? 20 : 10)
           probe_p = nil
+  elsif long_drat && (eliminate || table_search) && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
+    # The staged long search has to emit its entire preprocessing prefix.
+    # Use the original CNF and keep one coordinator in charge of the proof.
+    long_staged = true
+    pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
+    pre.enable_flat_proof_output
+    pre.forbid_elimination_growth if eliminate
+    pre.force_full_pipeline
+    art = pre.run_light_flat(formula)
+    art = pre.run_heavy if art["status"] == 0
+    tprof = wassat_prof("cli.staged_pre", tprof)
   elsif proof_mode == WASSAT_PROOF_DRAT && formula["flat_ncl"] > drat_pre_limit
     art = wassat_raw_artifact(formula, formula["nvars"])
   else
@@ -3301,6 +3313,16 @@ use cover_split
       s.enable_chrono if art["raw"] == true
       s.simplify_raw if config.force_simplify? && s != scout_solver
       tprof = wassat_prof("cli.from_flat", tprof)
+    elsif long_staged
+      s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
+      s.want_kissat_search
+      s.load_flat(art)
+      s.enable_chrono
+      if table_search
+        s.enable_stable_only
+        s.enable_recent_learning
+      wassat_free_art_flat(pre, art)
+      pre = nil
     elsif proof_mode == WASSAT_PROOF_DRAT
       want_drat_simplify = art["raw"] == true && (config.force_simplify? || (options["conflicts"] == 0 && formula["flat_ncl"] <= 2000000))
       can_consume_drat = art["raw"] == true && !want_drat_simplify && orig_formula == formula && probe_p == nil && (flat32_raw || wassat_sequential? || !wassat_cone_enabled? || !wassat_cone_candidate(formula))
@@ -3346,13 +3368,13 @@ use cover_split
       s.simplify_raw_mode(1)
     # solve_budget takes additional work, including when resuming the scout.
     # final_budget already excludes its completed conflicts.
-    if proof_mode == WASSAT_PROOF_DRAT && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
+    if proof_mode == WASSAT_PROOF_DRAT && !long_staged && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
       cone_joint = wassat_cone_parallel_solve(s, formula, solve_cap)
     if companion != nil
       result = wassat_staged_pair(s, companion)
     elsif cone_joint == nil
       drat_par = nil
-      if proof_mode == WASSAT_PROOF_DRAT && solve_cap == 0
+      if proof_mode == WASSAT_PROOF_DRAT && solve_cap == 0 && !long_staged
         drat_par = wassat_drat_parallel_solve(s, art, formula, orig_formula)
       result = drat_par != nil ? drat_par : s.solve_budget(solve_cap)
     else

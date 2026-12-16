@@ -33,7 +33,7 @@ struct State {
 struct Rules {
     vector<Triple> forbid[bound];
     vector<Row> splits;
-    Rules(const string& path, int n, int k) {
+    Rules(const string& path, int n, int k, int width) {
         ifstream input(path);
         string p, cnf;
         int vars, count;
@@ -57,12 +57,13 @@ struct Rules {
             if (!clauses.count(row)) throw runtime_error("missing premise");
         };
         for (int i=0; i<n; ++i) need({2*i+1, 2*i+2});
-        for (int i=0; i<n; ++i) for (int d=1; i+3*d<n; ++d) {
+        for (int i=0; i<n; ++i) for (int d=1; i+(width-1)*d<n; ++d) {
             Row row;
-            for (int j=0; j<4; ++j) row.push_back(-1-2*(i+d*j));
+            for (int j=0; j<width; ++j) row.push_back(-1-2*(i+d*j));
             need(row);
-            for (int j=0; j<4; ++j) {
-                auto point = [&](int r) { return i+d*((j+r)%4); };
+            for (int j=0; j<width; ++j) {
+                // With width three, point(3) is the red site just marked.
+                auto point = [&](int r) { return i+d*((j+r)%width); };
                 forbid[point(0)].push_back({point(1), point(2), point(3)});
             }
         }
@@ -109,10 +110,10 @@ struct Replay {
             State next=s;
             mark(next.red,x);
             for (auto [a,b,c] : rules.forbid[x]) {
-                if (has(s.red,a)) {
-                    if (has(s.red,b)) mark(next.blocked,c);
-                    if (has(s.red,c)) mark(next.blocked,b);
-                } else if (has(s.red,b) && has(s.red,c)) mark(next.blocked,a);
+                if (has(next.red,a)) {
+                    if (has(next.red,b)) mark(next.blocked,c);
+                    if (has(next.red,c)) mark(next.blocked,b);
+                } else if (has(next.red,b) && has(next.red,c)) mark(next.blocked,a);
             }
             visit(next);
         }
@@ -127,12 +128,14 @@ struct Replay {
 }
 
 int main(int argc, char** argv) try {
-    if (argc!=6) throw runtime_error("expected CNF n blue_width threads trace-directory");
+    if (argc!=6 && argc!=7) throw runtime_error("expected CNF n blue_width threads trace-directory [red_width]");
+    int width=argc==7 ? stoi(argv[6]) : 4;
+    if (width!=3 && width!=4) throw runtime_error("unsupported red width");
     int n=stoi(argv[2]), k=stoi(argv[3]), threads=stoi(argv[4]);
     if (n<4 || n>bound || k<3 || k>n || threads<1 || threads>64)
         throw runtime_error("unsupported dimensions");
     filesystem::path dir=argv[5];
-    Rules rules(argv[1],n,k);
+    Rules rules(argv[1],n,k,width);
     vector<State> pending;
     Replay root{rules, ifstream(dir/"root",ios::binary), &pending};
     atomic<uint64_t> nodes{root.check(State{})};

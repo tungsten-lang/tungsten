@@ -3,7 +3,8 @@
 
 import argparse
 from collections import Counter, defaultdict
-from itertools import combinations
+from functools import lru_cache
+from itertools import combinations, product
 from math import comb
 from pathlib import Path
 import sys
@@ -339,7 +340,329 @@ def pigeonhole(proof, nv, clauses, drat):
     proof.add(demands + bounds)
 
 
-FAMILIES = {"cover": cover, "rectangle": rectangle, "timetable": timetable, "transitions": transitions}
+def odd_sum(clauses):
+    # Track the original equations used by each pivot. Only the final
+    # cancelling subset needs to be exported, regardless of pivot order.
+    groups = defaultdict(set)
+    for row in clauses:
+        if 1 <= len(row) <= 6 and len(set(map(abs, row))) == len(row):
+            key = tuple(sorted(map(abs, row)))
+            charge = 1 ^ (sum(x < 0 for x in row) % 2)
+            groups[key, charge].add(tuple(sorted(row)))
+    rows, pivots = [], {}
+    for (xs, parity), patterns in groups.items():
+        if len(patterns) != 1 << (len(xs) - 1):
+            continue
+        mask = sum(1 << x for x in xs) | parity
+        source = 1 << len(rows)
+        rows.append((xs, parity, patterns))
+        while mask > 1:
+            pivot = mask.bit_length()
+            if pivot not in pivots:
+                pivots[pivot] = mask, source
+                break
+            m, s = pivots[pivot]
+            mask ^= m
+            source ^= s
+        if mask == 1:
+            return [row for i, row in enumerate(rows) if source >> i & 1]
+    raise ValueError("no contradictory XOR subsystem")
+
+
+def gaussian(proof, nv, clauses, paired=False):
+    # Optional OR substitution. Re-prove the projected clauses by
+    # resolving one pair at a time against its definition.
+    if paired:
+        def project(row):
+            return {(nv + (abs(x)+1)//2) * (1 if x > 0 else -1) for x in row}
+
+        clauses = [project(row) for row in clauses]
+        for x in range(1, nv, 2):
+            proof.disjunction([x, x+1])
+
+    def project_clause(row):
+        neg = [-x for x in row if x < 0]
+        pos = [x for x in row if x > 0]
+        for i in range(max(1, len(neg)), 0, -1):
+            for bits in product((0, 1), repeat=i-1):
+                expanded = [bit - 2*(x-nv) for x, bit in zip(neg, bits)]
+                proof.rup(*pos, *expanded, *[-x for x in neg[i-1:]])
+
+    # As in parity_certificate.w, prove both bounds on the row weight
+    # modulo two. Small RUP trees discharge the local case splits.
+    out = proof.out
+    equations = odd_sum(clauses)
+    for i, (xs, parity, patterns) in enumerate(equations):
+        if paired:
+            for row in sorted(patterns):
+                project_clause(row)
+        k = len(xs)
+        pos = " ".join(f"1 x{x}" for x in xs)
+        neg = " ".join(f"1 ~x{x}" for x in xs)
+        lo, hi = pos, neg
+        for t in range(parity+2, k+1, 2):
+            z, u = f"z{i}t{t}", k-t+1
+            proof.step(f"red {pos} {t} ~{z} >= {t} : {z} -> 0")
+            proof.step(f"red {neg} {u} {z} >= {u} : {z} -> 1")
+            lo += f" 2 ~{z}"
+            hi += f" 2 {z}"
+        for label, terms, rhs in (("lo", lo, k - (k-parity)%2), ("hi", hi, k-parity)):
+            print(f"@{label}{i} pbc {terms} >= {rhs} : subproof", file=out)
+            for depth in reversed(range(k)):
+                for signs in product((1, -1), repeat=depth):
+                    proof.rup(*(s*x for s, x in zip(signs, xs)))
+            print("qed : -1 ;", file=out)
+    for label in ("lo", "hi"):
+        terms = "".join(f" @{label}{i} +" for i in range(1, len(equations)))
+        proof.step(f"@{label} pol @{label}0{terms} 2 d")
+    proof.step("pol @lo @hi +")
+
+
+def rotations(proof, nv, clauses):
+    # In a cyclic single-track Gray code all columns are rotations
+    # of the first. Each transition contributes exactly one flip, so
+    # the number of words must be divisible by the number of bits.
+    width = max(map(len, clauses))
+    bits, = [k for k in range(2, width) if width*k*(width+k+4) == 2*nv]
+    ids = {frozenset(c) for c in clauses}
+    table = defaultdict(set)
+    for c in clauses:
+        if len(c) == 3:
+            a, b, z = sorted(map(abs, c))
+            if b <= width*bits and z > 2*width*bits and sum(x < 0 for x in c) % 2:
+                table[a, b, z].add(tuple(sorted(c)))
+    flips = {}
+    for (a, b, z), patterns in table.items():
+        if len(patterns) == 4:
+            flips[z] = (a, b)
+    edges = {}
+    for c in clauses:
+        if len(c) == bits and all(x in flips for x in c) and all(
+                frozenset((-x, -y)) in ids for x, y in combinations(c, 2)):
+            edges[tuple(sorted(flips[x] for x in c))] = sorted(c, key=flips.get)
+
+    matrix = []
+    for i in range(width):
+        pairs = tuple(tuple(sorted((1+i*bits+j, 1+(i+1)%width*bits+j))) for j in range(bits))
+        matrix.append(edges[pairs])
+    lower = [proof.rup(*row) for row in matrix]
+    upper = [proof.clique([-x for x in row], proof.rup) for row in matrix]
+    # Under a selected rotation, corresponding XORs are equal.
+    # Splitting on one source bit lets unit propagation verify this.
+    guards = defaultdict(list)
+    for col in range(1, bits):
+        for shift in range(width):
+            selector = width*(bits+col) + shift + 1
+            steps = [[], []]
+            for i in range(width):
+                x, y = matrix[i][0], matrix[(i+shift)%width][col]
+                for d, (a, b) in enumerate(((x, y), (y, x))):
+                    for sign in (1, -1):
+                        proof.rup(-selector, a, -b, sign*(1+i*bits))
+                    steps[d].append(proof.rup(-selector, a, -b))
+            for d in (0, 1):
+                guards[col, d].append(proof.add(steps[d]))
+    for col in range(1, bits):
+        for d, target in enumerate((lower, upper)):
+            # The negation of the desired inequality rules out each
+            # selector. Their positive clause discharges the subproof.
+            terms = " ".join(f"1 {literal(row[0])} 1 {literal(-row[col])}" if not d else
+                             f"1 {literal(-row[0])} 1 {literal(row[col])}" for row in matrix)
+            label = f"@rotation{col}d{d}"
+            print(f"{label} pbc {terms} >= {width} : subproof", file=proof.out)
+            for i, bound in enumerate(guards[col, d], 1):
+                proof.step(f"pol -{i} {bound} + {width} d")
+            proof.rup()
+            print("qed : -1 ;", file=proof.out)
+            target.append(label)
+    for name, rows in (("lower", lower), ("upper", upper)):
+        terms = "".join(f" {r} +" for r in rows[1:])
+        proof.step(f"@{name} pol {rows[0]}{terms} {bits} d")
+    proof.step("pol @lower @upper +")
+
+
+def formula_chain(proof, nv, clauses):
+    # Define every internal node of the alternating AND/OR tree over
+    # each leaf layer. Derive conditional implications for subtrees,
+    # then discharge a selector row before moving up to the root.
+    choices = next(c for c in clauses if len(c) > 1)
+    f, last = len(choices), min(choices)-1
+    pairs = f*(f+1)//2
+    for depth in range(1, 9):
+        width = f**depth
+        gates = (width-1)//(f-1)
+        layers, rem = divmod(last, width)
+        if not rem and layers > 1 and (layers-1) % depth == 0 and \
+                last + (layers-1)//depth*gates*pairs == nv:
+            break
+    else:
+        raise ValueError("unknown chain layout")
+
+    def tree(t):
+        levels = [None]*depth + [list(range(1+t*width, 1+(t+1)*width))]
+        for level in reversed(range(depth)):
+            sign = (-1)**level
+            lower = levels[level+1]
+            levels[level] = [sign*proof.disjunction([sign*x for x in lower[i:i+f]])[0]
+                             for i in range(0, len(lower), f)]
+        return levels
+
+    old = tree(0)
+    proof.rup(old[0][0])
+    for step in range(layers-1):
+        new = tree(step+1)
+        t, offset = divmod(step, depth)
+        level = depth-1-offset
+        for i in range(f**level):
+            base = last + 1 + (t*gates + (f**level-1)//(f-1) + i)*pairs
+            for a in range(f):
+                for b in range(f):
+                    lo, hi = sorted((a, b))
+                    guard = base + hi*(hi+1)//2 + lo
+                    src, dst = (b, a) if level % 2 else (a, b)
+                    for h in range(depth-1, level, -1):
+                        span = f**(h-level-1)
+                        for j in range(span):
+                            proof.rup(-guard, -old[h][(f*i+src)*span+j], new[h][(f*i+dst)*span+j])
+                # OR nodes transport true children forwards. At AND
+                # nodes use the same selector row in the opposite
+                # direction to transport false children backwards.
+                if level % 2:
+                    proof.rup(-old[level][i], new[level+1][f*i+a])
+                else:
+                    proof.rup(-old[level+1][f*i+a], new[level][i])
+        for h in range(level, -1, -1):
+            for x, y in zip(old[h], new[h]):
+                proof.rup(-x, y)
+        proof.rup(new[0][0])
+        old = new
+    proof.rup()
+
+
+def buckets(proof, nv, clauses):
+    # Collapse mutually exclusive choices within a row into the resource
+    # shared by all rows. Find components using only cross-row edges.
+    rows = [c for c in clauses if min(c) > 0]
+    owner = {x: i for i, c in enumerate(rows) for x in c}
+    if not rows or len(owner) != sum(map(len, rows)):
+        raise ValueError("expected disjoint choice rows")
+    graph = defaultdict(set)
+    for c in clauses:
+        if len(c) == 2 and max(c) < 0:
+            x, y = -c[0], -c[1]
+            if x in owner and y in owner and owner[x] != owner[y]:
+                graph[x].add(y)
+                graph[y].add(x)
+    bounds = [proof.rup(*row) for row in rows]
+    left = set(owner)
+    while left:
+        group = [left.pop()]
+        for x in group:
+            group.extend(sorted(graph[x] & left))
+            left.difference_update(graph[x])
+        bounds.append(proof.clique([-x for x in group], proof.rup))
+    proof.add(bounds)
+
+
+def exact_partition(proof, nv, clauses):
+    # Every row chooses exactly one item and every item occurs r times.
+    # Rounding the two bounds separately exposes non-divisibility.
+    rows = [c for c in clauses if min(c) > 0]
+    r, = set(Counter(x for row in rows for x in row).values())
+    if len(rows) % r == 0:
+        raise ValueError("no divisibility obstruction")
+    lower = proof.add([proof.rup(*c) for c in rows], r)
+    upper = proof.add([proof.clique([-x for x in c], proof.rup) for c in rows], r)
+    proof.add([lower, upper])
+
+
+def colored_clique(proof, nv, clauses):
+    # A clique position selects a vertex. Its color must be one of
+    # that vertex's colors. Two selected vertices cannot share a color.
+    rows = [c for c in clauses if min(c) > 0]
+    width = max(map(len, rows))
+    picks = [c for c in rows if len(c) == width]
+    colors = [c for c in rows if len(c) != width]
+    if len(colors) != width or any(len(c) >= len(picks) for c in colors):
+        raise ValueError("invalid vertex or color count")
+    columns = defaultdict(list)
+    bounds = []
+    for row in picks:
+        choices = []
+        for vertex, x in enumerate(row):
+            terms = []
+            for color, y in enumerate(colors[vertex]):
+                z, _ = proof.conjunction(x, y)
+                columns[color].append(-z)
+                terms.append(z)
+            proof.rup(-x, *terms)
+            choices.extend(terms)
+        bounds.append(proof.rup(*choices))
+    proof.add(bounds + [proof.clique(column, proof.rup) for column in columns.values()])
+
+
+def restricted(proof, nv, clauses):
+    # At most one pigeon per selected post. A selected post in turn
+    # needs a hole, and distinct selected posts cannot share a hole.
+    picks = [c for c in clauses if min(c) > 0]
+    resources = [c for c in clauses if len(c) > 2 and c[0] < 0 and min(c[1:]) > 0]
+    if not resources or any(len(c) != len(resources) for c in picks):
+        raise ValueError("invalid number of posts")
+    rows = [proof.rup(*c) for c in picks]
+    holes = defaultdict(list)
+    for selected, slots in zip(resources, zip(*picks)):
+        v = -selected[0]
+        # If the post is unused, all incident choices are false.
+        rows.append(proof.clique([v] + [-x for x in slots], proof.rup))
+        terms = []
+        for index, x in enumerate(selected[1:]):
+            z, _ = proof.conjunction(v, x)
+            holes[index].append(-z)
+            terms.append(z)
+        rows.append(proof.rup(-v, *terms))
+    proof.add(rows + [proof.clique(column, proof.rup) for column in holes.values()])
+
+
+def rooms(proof, nv, clauses):
+    # Two lessons clash either directly or through every pair of
+    # rooms. First resolve the room choices to binary exclusions.
+    binaries = {frozenset((-x, -y)) for x, y in (c for c in clauses if len(c) == 2) if max(x, y) < 0}
+    options = {-c[0]: c[1:] for c in clauses if len(c) == 3 and c[0] < 0 < min(c[1:])}
+    rows = [c for c in clauses if len(c) > 2 and min(c) > 0]
+
+    def exclude(x, y):
+        return frozenset((x, y)) in binaries
+
+    @lru_cache(maxsize=None)
+    def incompatible(i, j):
+        return all(exclude(x, y) or
+                   (x in options and y in options and
+                    all(exclude(a, b) for a in options[x] for b in options[y]))
+                   for x, y in zip(rows[i], rows[j]))
+
+    def pair(a, b):
+        if not exclude(-a, -b):
+            for room in options[-a]:
+                proof.rup(-room, b)
+        return proof.rup(a, b)
+
+    for start, row in enumerate(rows):
+        clique = [start]
+        for j in range(start + 1, len(rows)):
+            if len(rows[j]) == len(row) and all(incompatible(i, j) for i in clique):
+                clique.append(j)
+                if len(clique) > len(row):
+                    matrix = [rows[i] for i in clique]
+                    bounds = [proof.rup(*r) for r in matrix]
+                    proof.add(bounds + [proof.clique([-x for x in col], pair) for col in zip(*matrix)])
+                    return
+    raise ValueError("no overfull lesson clique")
+
+
+FAMILIES = {"cover": cover, "rectangle": rectangle, "timetable": timetable, "transitions": transitions,
+            "buckets": buckets, "partition": exact_partition, "colored": colored_clique,
+            "restricted": restricted, "rooms": rooms, "gaussian": gaussian, "chain": formula_chain,
+            "paired": lambda *args: gaussian(*args, paired=True), "rotations": rotations}
 
 
 def main():

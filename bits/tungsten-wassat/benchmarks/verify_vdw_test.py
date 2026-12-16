@@ -7,9 +7,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def clauses(n, k):
+def clauses(n, k, red=4):
     rows = [[2*i+1, 2*i+2] for i in range(n)]
-    for width, offset in ((4, 1), (k, 2)):
+    for width, offset in ((red, 1), (k, 2)):
         for start in range(n):
             for step in range(1, (n-1-start)//(width-1)+1):
                 rows.append([-(2*(start+j*step)+offset) for j in range(width)])
@@ -63,6 +63,24 @@ def trace_checks(binary, replay, path):
     print("6 interval trace checks passed")
 
 
+def triples(binary, replay, path):
+    rows = clauses(9, 3, red=3)
+    directory = path.parent / "triples"
+    args = [path, "9", "3", "1", directory, "3"]
+    with path.open("w") as stream:
+        print("p cnf", 18, len(rows), file=stream)
+        for clause in rows:
+            print(*clause, 0, file=stream)
+    subprocess.run([binary, *args], check=True, timeout=10, capture_output=True)
+    subprocess.run([replay, *args], check=True, timeout=10, capture_output=True)
+    if subprocess.run([replay, *args[:-1]], timeout=10, capture_output=True).returncode != 1:
+        raise AssertionError("accepted a proof under the wrong red width")
+    root = directory / "root"
+    root.write_bytes(root.read_bytes()[:-1])
+    if subprocess.run([replay, *args], timeout=10, capture_output=True).returncode != 1:
+        raise AssertionError("accepted an incomplete split tree")
+
+
 def main(binary, replay=None):
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "interval.cnf"
@@ -72,6 +90,7 @@ def main(binary, replay=None):
         rows = clauses(35, 4)
         if replay:
             trace_checks(binary, replay, path)
+            triples(binary, replay, path)
         # Replace one pair, a red progression or a blue progression with
         # a duplicate. Row counts and the header still look complete.
         for index in (0, 35, -1):

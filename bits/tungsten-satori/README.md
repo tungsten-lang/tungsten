@@ -479,7 +479,11 @@ and `calc` retain their existing proof blocks.
   up to 64 choices of assignment in parallel and drops any that require
   the same variable to be both true and false. When neither table fits,
   it can start from the denied goal, hypotheses and hints directly.
-  This search visits up to 1,536 formula nodes. It can miss a witness.
+  Before choosing a branch, the solver looks up to six connective
+  levels ahead for values already forced by the current assignment.
+  For example, if `P` is false, satisfying `(P ∧ Q) ∨ R` requires `R`.
+  This search visits up to 1,536 formula nodes, with a separate budget
+  of 1,536 connective visits for lookahead. It can miss a witness.
   The other solvers still see the full problem if it finds none.
   Beyond the table limits, Satori can prove a Boolean equivalence by
   checking each implication separately. For a negated equivalence it
@@ -2064,9 +2068,10 @@ formulas with a shared intermediate result, 256 reordered equivalences
 with and without missing terms, and 256 instances of currying and
 distributivity with correct and altered connectives. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
-and reported counterexample. A further 32 formulas each have a unique
+and reported counterexample. A further 48 formulas each have a unique
 falsifying assignment, so the audit can check all 128 reported values
-without enumerating the entire truth table.
+without enumerating the entire truth table. In 16 of these cases the
+first 112 values determine the remaining 16 through Boolean expressions.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

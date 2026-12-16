@@ -236,6 +236,30 @@ over_limit = Goal.new(vars + [["extra", x]], [], choice)
 if table.prove(over_limit, []) != nil || table.assignment != nil
   raise "exceeded the witness variable limit"
 
+# Denying the goal fixes the first twelve variables to false. Each
+# premise then forces the other arm, even when the false variable is
+# inside a compound expression. Check both branch orders.
+target = vars[0][1]
+choices = []
+i = 0
+while i < 12
+  x_i = vars[i][1]
+  if i > 0
+    target = k.bin("∨", target, x_i)
+  blocked = k.bin("∧", vars[i + 12][1], x_i)
+  required = vars[i + 24][1]
+  clause = i % 2 == 0 ? k.bin("∨", blocked, required) : k.bin("∨", required, blocked)
+  choices.push(["choice" + i.to_s, clause])
+  i += 1
+forced = Goal.new(vars, choices, target)
+table = PropositionTable.new(s.d)
+if table.prove(forced, []) != nil || table.assignment == nil || prover.checked_assignment(forced, [], table.assignment, 128) == nil
+  raise "lost the forced alternatives in a compound choice"
+different = k.neg_tm(k.eq_tm(vars[0][1], vars[1][1]))
+table = PropositionTable.new(s.d)
+if table.prove(forced, [k.assume(different)]) != nil || !table.overflow || table.assignment != nil
+  raise "a denied equivalence contradicted two fixed variables"
+
 graph = PropositionImplications.new(prover)
 if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
   raise "colliding vertices in implication graph"

@@ -249,6 +249,7 @@ PROP_WITNESS_VARS = 128
     @branch = 0
     @choices = PROP_FALSE_COLUMNS.dup
     @nodes = 12 * PROP_WITNESS_VARS
+    @lookahead = @nodes
     @ids = {}
     @yes = i64[count]
     @no = i64[count]
@@ -276,6 +277,52 @@ PROP_WITNESS_VARS = 128
         @live = low
       result[entry[1].vkey] = low == 0 ? @k.truth_tm : @k.false_tm
     result
+
+  # On each live row a term is either forced true, forced false or
+  # still open. Return both masks through scratch fields so recursion
+  # allocates no pairs. Only committed variables and constants can
+  # force a value. When the lookahead runs out both masks are empty.
+  -> fixed(t, depth = 6)
+    if t.tag == :var
+      id = @ids[t.vkey]
+      if id != nil
+        @forced_true = @yes[id]
+        @forced_false = @no[id]
+        return
+    if t.op == OP_TRUE || t.op == OP_FALSE
+      @forced_true = t.op == OP_TRUE ? -1 : 0
+      @forced_false = -1 - @forced_true
+      return
+    if depth == 0 || @lookahead <= 0 || !prop_connective?(t)
+      @forced_true = 0
+      @forced_false = 0
+      return
+    @lookahead -= 1
+    if t.a.op == OP_NOT
+      fixed(t.b, depth - 1)
+      tmp = @forced_true
+      @forced_true = @forced_false
+      @forced_false = tmp
+      return
+    fixed(t.a.b, depth - 1)
+    lt = @forced_true
+    lf = @forced_false
+    fixed(t.b, depth - 1)
+    rt = @forced_true
+    rf = @forced_false
+    case binop_opcode(t)
+    when OP_AND
+      @forced_true = lt & rt
+      @forced_false = lf | rf
+    when OP_OR
+      @forced_true = lt | rt
+      @forced_false = lf & rf
+    when OP_IMP
+      @forced_true = lf | rt
+      @forced_false = lt & rf
+    when OP_EQ
+      @forced_true = (lt & rt) | (lf & rf)
+      @forced_false = (lt & rf) | (lf & rt)
 
   # yes and no are disjoint sets of rows. A false conjunction needs
   # one false child. A true disjunction needs one true child. For an
@@ -305,28 +352,52 @@ PROP_WITNESS_VARS = 128
       demand(t.b, no, yes)
       return
     op = binop_opcode(t)
-    case op
-    when OP_AND
-      left = choose(no)
-      demand(t.a.b, yes, left)
-      demand(t.b, yes, no ^ left)
-    when OP_OR, OP_IMP
-      left = choose(yes)
-      if op == OP_OR
-        demand(t.a.b, left, no)
-      else
-        demand(t.a.b, no, left)
-      demand(t.b, yes ^ left, no)
-    when OP_EQ
-      if !prop_iff?(t)
-        @live = 0
-        return
-      # On rows denying equivalence, flip the chosen left value.
-      left = choose(yes | no)
-      demand(t.a.b, left, (yes | no) ^ left)
-      demand(t.b, left ^ no, left ^ yes)
-    else
+    if prop_iff?(t)
+      demand_equivalence(t, yes, no)
+      return
+    if op != OP_AND && op != OP_OR && op != OP_IMP
       @live = 0
+      return
+
+    # Some rows require both children. The others need just one arm.
+    # Skip satisfied choices and split only where either arm can work.
+    both = op == OP_AND ? yes : no
+    rows = op == OP_AND ? no : yes
+    left = 0
+    if rows != 0
+      fixed(t.a.b)
+      satisfied = op == OP_OR ? @forced_true : @forced_false
+      blocked = op == OP_OR ? @forced_false : @forced_true
+      fixed(t.b)
+      satisfied = satisfied | (op == OP_AND ? @forced_false : @forced_true)
+      required = op == OP_AND ? @forced_true : @forced_false
+      rows = rows & (-1 - satisfied)
+      left = (rows & required) | choose(rows & (-1 - (blocked | required)))
+    if op == OP_OR
+      demand(t.a.b, left, both)
+    else
+      demand(t.a.b, both, left)
+    if op == OP_AND
+      demand(t.b, both, rows ^ left)
+    else
+      demand(t.b, rows ^ left, both)
+
+  # A known right side determines the left, flipped on rows denying
+  # equivalence. Only the still-open sides need new demands.
+  -> demand_equivalence(t, yes, no)
+    fixed(t.a.b)
+    positive = @forced_true
+    negative = @forced_false
+    need_left = -1 - (positive | negative)
+    fixed(t.b)
+    need_right = -1 - (@forced_true | @forced_false)
+    positive = positive | (yes & @forced_true) | (no & @forced_false)
+    negative = negative | (yes & @forced_false) | (no & @forced_true)
+    @live = @live & (-1 - (positive & negative))
+    rows = yes | no
+    left = (positive & rows) | choose(rows & need_left & need_right)
+    demand(t.a.b, left & need_left, (rows ^ left) & need_left)
+    demand(t.b, (left ^ no) & need_right, (left ^ yes) & need_right)
 
   # The first six splits cover every combination. Mix each mask with
   # its successor so deeper splits do not repeat those same decisions.

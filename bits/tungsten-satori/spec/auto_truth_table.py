@@ -201,6 +201,27 @@ def main():
         cases.append((" → ".join(true_at_row[:-1] + false_at_row[-1:]), values))
     audit(binary, names, rows, cases)
 
+    # Falsifying the first 112 literals fixes the inputs. Each remaining
+    # variable must equal an expression of seven of those inputs. Evaluate
+    # these dependencies independently, reversing some equivalences.
+    inputs = [row[:112] for row in rows]
+    columns = list(zip(names, zip(*inputs)))
+    constraints = []
+    outputs = []
+    for i, name in enumerate(names[112:]):
+        a, b, c, d, e, f, g = columns[7 * i:7 * i + 7]
+        left = combine(combine(a, operators[i % 4], b), iff, combine(c, implies, d))
+        right = combine(e, operators[i // 4], combine(f, disj, g))
+        expr, values = combine(left, iff, right)
+        outputs.append(values)
+        constraints.append(f"¬({expr} ↔ {name})" if i % 2 else f"¬({name} ↔ {expr})")
+    rows = [xs + ys for xs, ys in zip(inputs, zip(*outputs))]
+    cases = []
+    for row in rows:
+        literals = [f"¬{p}" if v else p for p, v in zip(names, row[:112])]
+        cases.append((" ∨ ".join(literals + constraints), tuple(candidate != row for candidate in rows)))
+    audit(binary, names, rows, cases)
+
 
 def audit(binary, names, valuations, cases):
     with tempfile.TemporaryDirectory(prefix="satori-truth-table-") as tmp:

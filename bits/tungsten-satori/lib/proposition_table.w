@@ -264,6 +264,28 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
       @rules[key] = rule
     @k.mp(@k.inst(rule, [[@p, t.a.b], [@q, t.b]]), th)
 
+# Reduce one fact to a unit or a disjunction. Push any forced facts
+# onto the caller's stack. The tableau and implication graph use the
+# same kernel rules, including for a denied equivalence.
+-> prop_reduce(prover, th, pending)
+  c = th.concl
+  denied = c.tag == :app && c.a.op == OP_NOT
+  t = denied ? c.b : c
+  if !prop_connective?(t)
+    return th
+  k = prover.k
+  if t.a.op == OP_NOT
+    pending.push(prover.classical_by_contra(t.b, k.not_elim(th, k.assume(t))))
+    return nil
+  op = binop_opcode(t)
+  if denied || (op != OP_AND && op != OP_OR)
+    th = prover.d.proposition_rules.expand(th, t, op, denied)
+  if binop_opcode(th.concl) == OP_AND
+    pending.push(k.conj2(th))
+    pending.push(k.conj1(th))
+    return nil
+  th
+
 # Beyond one truth table, refute the facts together with the denied goal.
 # Work and case limits are shared across both sides of every split.
 + PropositionTableau
@@ -327,21 +349,9 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
         # Branches share buckets. Never append to a sibling's array.
         bucket = known[c.h]
         known[c.h] = bucket == nil ? [th] : bucket + [th]
-        denied = c.tag == :app && c.a.op == OP_NOT
-        t = denied ? c.b : c
-        if !prop_connective?(t)
-          next
-        if t.a.op == OP_NOT
-          pending.push(@prover.classical_by_contra(t.b, @k.not_elim(th, @k.assume(t))))
-          next
-        op = binop_opcode(t)
-        if denied || (op != OP_AND && op != OP_OR)
-          th = @d.proposition_rules.expand(th, t, op, denied)
-        if binop_opcode(th.concl) == OP_AND
-          pending.push(@k.conj2(th))
-          pending.push(@k.conj1(th))
-        else
-          choices.push(th)
+        clause = prop_reduce(@prover, th, pending)
+        if clause != nil && binop_opcode(clause.concl) == OP_OR
+          choices.push(clause)
 
       # If one arm is impossible, derive the other without opening a
       # search branch. Revisit unresolved choices when new facts arrive.

@@ -17,3 +17,9 @@
     (a ↔ (b ↔ (c ↔ (d ↔ (e ↔ (f ↔ g)))))) ↔ (b ↔ (c ↔ (d ↔ (e ↔ (f ↔ g))))) := by auto
 + parity_opaque (P Q : ℕ → Prop) (x : ℕ) (p : Prop) :
     (P x ↔ (p ↔ Q x)) ↔ p := by auto
++ even_cycle (a b c d e f g h : Prop) (start : a) (u : ¬(a ↔ b)) (v : ¬(b ↔ c))
+    (w : ¬(c ↔ d)) (x : ¬(d ↔ e)) (y : ¬(e ↔ f)) (z : ¬(f ↔ g))
+    (last : ¬(g ↔ h)) (close : ¬(h ↔ a)) : h := by auto
++ binary_distinct (P : ℕ → Prop) (x y : ℕ) (a b c d e f : Prop)
+    (u : P x → a) (v : a → b) (w : b → c) (r : c → d) (s : d → e)
+    (t : e → f) : P y → f := by auto

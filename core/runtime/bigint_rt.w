@@ -1040,11 +1040,14 @@ on arm64
 
   # Compare long equal prefixes eight words at a time. A widening sum
   # of the OR of XORs is zero iff every pair is equal. Revisit the first
-  # mismatching group from the high end to recover the unsigned order.
+  # mismatching group in pairs, highest word first. With only eight
+  # words, go straight to the pairs and allow equality at the end.
   fn __asm_bn_cmp_n(a, b, n) (i64 i64 i64) i64
     asm <<~ASM
       add x0, x0, x2, lsl #3
       add x1, x1, x2, lsl #3
+      cmp x2, #8
+      b.eq 5f
       ldr x3, [x0, #-8]
       ldr x4, [x1, #-8]
       cmp x3, x4
@@ -1063,7 +1066,7 @@ on arm64
       orr.16b v0, v0, v2
       uaddlv.8h s0, v0
       fmov w5, s0
-      cbnz x5, 2f
+      cbnz x5, 5f
       sub x2, x2, #8
       sub x0, x0, #64
       sub x1, x1, #64
@@ -1082,6 +1085,30 @@ on arm64
     3:
       mov x0, xzr
       ret
+    5:
+      ldp x3, x4, [x0, #-16]
+      ldp x5, x6, [x1, #-16]
+      cmp x4, x6
+      b.ne 4f
+      cmp x3, x5
+      b.ne 4f
+      ldp x3, x4, [x0, #-32]
+      ldp x5, x6, [x1, #-32]
+      cmp x4, x6
+      b.ne 4f
+      cmp x3, x5
+      b.ne 4f
+      ldp x3, x4, [x0, #-48]
+      ldp x5, x6, [x1, #-48]
+      cmp x4, x6
+      b.ne 4f
+      cmp x3, x5
+      b.ne 4f
+      ldp x3, x4, [x0, #-64]
+      ldp x5, x6, [x1, #-64]
+      cmp x4, x6
+      b.ne 4f
+      cmp x3, x5
     4:
       cset x3, hi
       cset x4, lo
@@ -1298,6 +1325,19 @@ fn w_rt_bn_cmp_n(a, b, m_in) (i64 i64 i64) i64
   on arm64
     if i >= 7
       return __asm_bn_cmp_n(a, b, (i + 1) ## i64)
+  on !arm64
+    if i >= 7
+      # Keep the paired scan on targets without the eight-word kernel.
+      while i >= 1
+        ah = raw_load_u64(a, i * 8) ## i64
+        bh = raw_load_u64(b, i * 8) ## i64
+        al = raw_load_u64(a, (i - 1) * 8) ## i64
+        bl = raw_load_u64(b, (i - 1) * 8) ## i64
+        if ((ah ^ bh) | (al ^ bl)) != 0
+          if ah != bh
+            return __rt_ult64(ah, bh) != 0 ? -1 : 1
+          return __rt_ult64(al, bl) != 0 ? -1 : 1
+        i -= 2
   while i >= 0
     ai = raw_load_u64(a, i * 8) ## i64
     bi = raw_load_u64(b, i * 8) ## i64

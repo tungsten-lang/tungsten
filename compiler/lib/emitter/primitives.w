@@ -999,6 +999,7 @@
   out << "declare i64 @w_bigint_from_i128_parts(i64, i64) nounwind\n"
   out << "declare double @w_bigint_to_double_extern(i64) nounwind\n"
   out << "declare i32 @w_bigint_cmp_extern(i64, i64) nounwind\n"
+  out << "declare i64 @w_rt_bigint_compare_mag(i64, i64, i64) nounwind\n"
   out << "declare i32 @w_bigint_eq_i64_extern(i64, i64) nounwind\n"
   out << "declare i64 @w_bigint_hash_extern(i64) nounwind\n"
   out << "declare i64 @w_bigint_to_s_extern(i64) nounwind\n"

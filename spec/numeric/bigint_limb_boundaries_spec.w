@@ -6,6 +6,9 @@
     << "FAIL [label] got [got] expected [expected]"
     exit 1
 
+-> signed_compare(a, b)(BigInt BigInt)
+  a <=> b
+
 word = 1 << 64
 sizes = [5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 21, 23, 24, 25, 31, 32, 33, 39, 40, 41, 63, 64, 65, 95, 96, 97, 127, 128, 129]
 sizes.each ->(n)
@@ -32,6 +35,19 @@ sizes.each ->(n)
   check("low mismatch [n]", peer.cmpabs(dense), -1)
   check("negative mismatch [n]", (0 - dense).cmpabs(peer), 1)
   check("high mismatch [n]", sparse.cmpabs(dense), -1)
+  check("signed equal [n]", signed_compare(dense, peer + 2), 0)
+  check("signed mismatch [n]", signed_compare(peer, dense), -1)
+  check("signed negative [n]", signed_compare(-peer, -dense), 1)
+  # Every lane in the first and last groups, including the boundary
+  # between the highest differing word and an opposite lower word.
+  if n == 8 || n == 17
+    k = 0
+    while k < n
+      larger = dense - (1 << (k * 64)) + 1
+      smaller = larger - 1
+      check("signed carry [n]/[k]", signed_compare(larger, smaller), 1)
+      check("unsigned carry [n]/[k]", smaller.cmpabs(larger), -1)
+      k += 1
   shifts = [1, 7, 13, 32, 63, 64, 65, 127]
   shifts.each ->(k)
     check("shift left [n]/[k]", dense << k, (1 << (bits + k)) - (1 << k))

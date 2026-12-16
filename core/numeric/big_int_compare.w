@@ -1,8 +1,8 @@
 # Complete raw integer comparison for every pair containing at least one
 # BigInt. The caller establishes that both WValues are integers. Inline i48
 # operands become zero/one-limb magnitudes; BigInt sign composes the signed
-# header with the tag overlay. Equal-width magnitudes use a paired backward
-# scan, halving loop branches across long shared prefixes.
+# header with the tag overlay. Wide magnitudes share the runtime's backward
+# scan with cmpabs. Short magnitudes keep the fixed and paired paths.
 fn __bigint_compare_raw(a, b) (i64 i64) i64
   ll <<~IR
     entry:
@@ -251,6 +251,18 @@ fn __bigint_compare_raw(a, b) (i64 i64) i64
       %alen = phi i64 [ %falen, %fast.wide.scan ], [ %salen, %scan.setup ]
       %al = phi ptr [ %fal, %fast.wide.scan ], [ %sal, %scan.setup ]
       %bl = phi ptr [ %fbl, %fast.wide.scan ], [ %sbl, %scan.setup ]
+      ; Equal signs and equal nonzero widths. Both payloads exist
+      ; for wide operands, so reuse the runtime's SIMD prefix scan.
+      %wide = icmp uge i64 %alen, 8
+      br i1 %wide, label %scan.wide, label %scan.short
+    scan.wide:
+      %aw = ptrtoint ptr %al to i64
+      %bw = ptrtoint ptr %bl to i64
+      %cw = call i64 @w_rt_bigint_compare_mag(i64 %aw, i64 %bw, i64 %alen)
+      %cn = sub i64 0, %cw
+      %cr = select i1 %aneg, i64 %cn, i64 %cw
+      ret i64 %cr
+    scan.short:
       %oddmask = and i64 %alen, 1
       %isodd = icmp ne i64 %oddmask, 0
       br i1 %isodd, label %scan.odd, label %scan.loop.pre

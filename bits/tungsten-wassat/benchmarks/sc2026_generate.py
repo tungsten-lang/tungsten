@@ -24,7 +24,11 @@ import verify_sorting_bound as sorting
 def generate(args):
     generator, cnf, out = args.generator, args.cnf, args.output
     allowed = checkers(generator)
-    checker = args.clausal_checker if len(allowed) > 1 else next(iter(allowed))
+    if len(allowed) == 1:
+        checker = next(iter(allowed))
+    else:
+        checker = args.clausal_checker or ("check_aig" if generator == "aig" else "drat-trim")
+        require(checker in allowed, f"{checker} cannot check {generator}")
     proof = out / "proof"
     solver = args.solver
     python = [sys.executable, "-B"]
@@ -49,7 +53,7 @@ def generate(args):
         run(solver, cnf, "--fast", dest=out / "output", code=10)
     elif generator == "drat":
         run(solver, cnf, "--drat", proof, code=20)
-    elif generator in ("native-circuit", "veripb"):
+    elif generator in SINGLE:
         run(solver, "certify", cnf, "--"+generator.removeprefix("native-"), proof, code=20)
     else:
         run(solver, cnf, "--fast", code=20)
@@ -133,7 +137,7 @@ if __name__ == "__main__":
     parser.add_argument("--project", type=Path, help="PSPLIB project for the schedule projection")
     parser.add_argument("--nodes", type=int, default=25000000)
     parser.add_argument("--jobs", type=int, choices=range(1, 65), default=3, metavar="N")
-    parser.add_argument("--clausal-checker", choices=("drat-trim", "dsr-trim"), default="drat-trim")
+    parser.add_argument("--clausal-checker", choices=("drat-trim", "dsr-trim", "check_aig"))
     parser.add_argument("--drat-trim", default="drat-trim")
     parser.add_argument("--dsr-trim", default="dsr-trim")
     parser.add_argument("--veripb", default="veripb")

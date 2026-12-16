@@ -8,6 +8,11 @@ DIMACS parser and proof checker, so it does not share Wassat's trust boundary.
 Wassat selects its search policy automatically from the parsed formula.
 The environment variables below support controlled experiments.
 
+Wassat now [generates the last ten SC2026 proofs](docs/sc2026-wassat-proofs.md)
+without CaDiCaL. Independent checkers verified the three DRAT proofs and
+seven structural certificates. The report covers the explicit `certify`
+modes, checkers and measured times.
+
 The native gate-miter sweep runs automatically in unrestricted `--fast` and
 standalone `--drat FILE` solves. It recognizes grouped gate definitions feeding
 an asserted XOR or XNOR, simulates the two cones, and uses incremental Wassat
@@ -687,6 +692,8 @@ seconds including proof generation. Two inputs needed retries. Wassat
 produced the evidence directly for 306 inputs, repository tools helped
 with 84, and CaDiCaL generated 10 proofs. The
 [trial manifest](docs/sc2026-certified.csv) records replay time separately.
+The [follow-up trials](docs/sc2026-wassat-proofs.md) replace those ten
+proofs with Wassat output and retain the other 390 results.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output

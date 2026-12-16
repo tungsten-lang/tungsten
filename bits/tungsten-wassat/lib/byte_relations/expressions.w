@@ -20,7 +20,8 @@
 + WassatByteExpressions
   ro :failed, :cycles, :nodes, :supports, :scheduled_gates, :scheduled_tables, :primary
 
-  -> new(program, inputs, parent, groups, tables, nv, ng, m, stop, deadline)
+  -> new(program, inputs, parent, groups, tables, nv, ng, m, stop, deadline, trace = nil)
+    @trace = trace
     @program = program; @inputs = inputs; @parent = parent
     @groups = groups; @tables = tables; @nv = nv; @ng = ng
     @m = m; @stop = stop; @deadline = deadline
@@ -199,6 +200,21 @@
       while j < no
         parts = {}; parts[cut] = words[j]
         result.push(self.normalize(0, parts)); j += 1
+    if @trace != nil
+      @trace << "table [g] [es.size] [no]"
+      j = 0
+      while j < es.size
+        @trace << " [@groups[p+70+j]]"
+        j += 1
+      j = 0
+      while j < no
+        @trace << " [@groups[p+38+j]]"
+        j += 1
+      j = 0
+      while j < 1 << es.size
+        @trace << " [@tables[256*g+j]]"
+        j += 1
+      @trace << "\n"
     @scheduled_tables += 1; @table_cache[g] = result
     result
 
@@ -224,6 +240,7 @@
       @busy[v] = 1; producer = @producer[v]
       if producer == 0
         e = self.atom("input:[v]"); @primary += 1
+        @trace << "input [v]\n" if @trace != nil
       elsif producer < 0
         g = -producer - 1; bit = @producer_bit[v]
         out = self.table_values(g)
@@ -231,6 +248,7 @@
           @failed = true; return 0
         e = out[bit]
         e ^= 1 if wassat_byte_find(@parent, @groups[80 * g + 38 + bit]) < 0
+        @trace << "bit [g] [bit]\n" if @trace != nil
       else
         b = 8 * producer; es = []; j = 0
         while j < @program[b + 2]
@@ -250,6 +268,13 @@
             a += 1
           e = self.and_values(terms) ^ 1
         e ^= 1 if wassat_byte_find(@parent, @program[b + 1]) < 0
+        if @trace != nil
+          @trace << "gate [@program[b+1]] [@program[b]] [@program[b+4]] [es.size]"
+          j = 0
+          while j < es.size
+            @trace << " [@inputs[@program[b+3]+j]]"
+            j += 1
+          @trace << "\n"
         @scheduled_gates += 1
       @busy[v] = 0; @known[v] = 1; @memo[v] = e
     rep > 0 ? e : e ^ 1

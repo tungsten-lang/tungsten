@@ -6,6 +6,7 @@
 use circuit_sweep
 use solver
 use preprocess
+use projected_drat
 
 # Returns the enable, the position of the guarded comparison and both
 # operands. Only the split heuristic depends on the widths.
@@ -57,7 +58,7 @@ use preprocess
 # Clauses of merged outputs may be dropped: this is a weakening and only
 # an UNSAT result is used. Project each retained clause through the proved
 # substitution and remove constants, tautologies and repeated literals.
--> wassat_cmp_copy(ls, cs, cl, nc, nv, rep, active, stamp, data, pos, width, meta, deadline) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64) bool
+-> wassat_cmp_copy(ls, cs, cl, nc, nv, rep, active, stamp, data, pos, width, meta, collapsed, deadline) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i8[] i64) bool
   top = nv+1
   c = nc
   while c > 0
@@ -87,6 +88,7 @@ use preprocess
     next if active[ls[end_at-1].abs] == 0
     start = w
     sat = false
+    duplicate = false
     while p < end_at
       l = wassat_cs_lit(rep, ls[p])
       p += 1
@@ -95,7 +97,9 @@ use preprocess
         sat = true
         break
       id = l > 0 ? c : -c
-      next if stamp[l.abs] == id
+      if stamp[l.abs] == id
+        duplicate = true
+        next
       stamp[l.abs] = id
       return false if active[l.abs] < 1 || active[l.abs] > size
       data[w] = wassat_cs_lit(active, l)
@@ -105,6 +109,7 @@ use preprocess
     else
       pos[m] = start
       width[m] = w-start
+      collapsed[m] = 1 if duplicate && collapsed.size > 0
       m += 1
   pos[m] = w
   meta[0] = size
@@ -133,7 +138,7 @@ use preprocess
     i += 1
   solver.promote_control_vars(q)
 
--> wassat_cmp_check(f, node, args, rep, roots, assume, work, deadline)
+-> wassat_cmp_check(f, node, args, rep, roots, assume, work, deadline, proof = nil, control = 0)
   nv = f["nvars"]
   top = nv+1
   return true if assume == -top
@@ -163,7 +168,8 @@ use preprocess
   pos = i64[nc+2]
   width = i64[nc+1]
   meta = i64[3]
-  return false unless wassat_cmp_copy(f["flat_lits"], f["flat_offs"], f["flat_lens"], nc, nv, rep, active, stamp, data, pos, width, meta, deadline)
+  collapsed = i8[proof == nil ? 0 : nc+1]
+  return false unless wassat_cmp_copy(f["flat_lits"], f["flat_offs"], f["flat_lens"], nc, nv, rep, active, stamp, data, pos, width, meta, collapsed, deadline)
   n = meta[0]; m = meta[1]
   head = i64[n+1]
   link = i64[m+1]
@@ -183,7 +189,26 @@ use preprocess
     m += 1
   reduced = { "nvars": n, "flat_lits": data, "flat_offs": pos, "flat_lens": width,
               "flat_ncl": m, "flat_nlits": pos[m], "clauses": [], "boxed": false }
-  solver = Wassat.from_flat_kissat(n, wassat_raw_artifact(reduced, n))
+  raw = wassat_raw_artifact(reduced, n)
+  if proof == nil
+    solver = Wassat.from_flat_kissat(n, raw)
+  else
+    proof.start_case(control, assume == top ? 0 : assume)
+    solver = Wassat.new(n, [], WASSAT_PROOF_DRAT, 0, true)
+    solver.want_kissat_search
+    solver.load_flat(raw)
+    solver.stream_proofs(nil, proof.segment)
+  begin
+    closed = wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline)
+    solver.flush_proof_sinks if proof != nil
+  ensure
+    if proof != nil
+      solver.close_proof_sinks
+      solver.release_arenas
+  proof.lift(active, n, data, pos, collapsed, m) if proof != nil && closed
+  closed
+
+-> wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline)
   solver.disable_walk
   solver.disable_inprocess
   solver.enable_focused_only if count > 32
@@ -221,8 +246,46 @@ use preprocess
     limit *= 4
   count == 0
 
+# Independently reconstruct each selected merge on the prefix of the
+# circuit that precedes it. Failed guesses from simulation never enter
+# the proof. Constant XOR folds need one split on an input when both
+# operands have the same representative up to sign.
+-> wassat_cmp_prove_sweep(f, rep, control, proof, deadline)
+  nv = f["nvars"]; top = nv+1
+  node = i64[3*nv+6]; args = i64[f["flat_nlits"]]
+  return false unless wassat_cs_decode(f["flat_lits"], f["flat_offs"], f["flat_lens"], f["flat_ncl"]-1, nv, node, args, deadline)
+  live = i8[nv+2]; head = i64[2*nv+4]; edges = i64[16385]; order = i64[900]
+  val = i64[nv+2]; val[top] = 1; trail = i64[nv+2]
+  state = i64[37+2*425*33]
+  v = 0
+  while v < nv
+    v += 1
+    next if v == control.abs || node[3*v] == 0
+    first = args[node[3*v+1]]
+    folded = wassat_cs_fold(node, args, rep, top, v)
+    y = rep[v]
+    next if v == y
+    if folded != v
+      return false unless folded == y
+      if y.abs == top
+        unit = y > 0 ? v : 0-v
+        proof.clause(0-control, unit, first) if node[3*v] == 2
+        proof.clause(0-control, unit)
+      else
+        proof.clause(0-control, 0-v, y)
+        proof.clause(0-control, v, 0-y)
+      next
+    unless (wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 4, 64, 4) ||
+            wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 8, 240, 20) ||
+            wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 9, 240, 30) ||
+            wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 20, 900, 425))
+      return false
+    proof.implication(control, v, y == 0-top ? 0 : y, state, 37, state[4]) unless y == top
+    proof.implication(control, 0-v, y == top ? 0 : 0-y, state, state[4], state[3]) unless y == 0-top
+  true
+
 # Work records merges, obligations, completed checks and CDCL counters.
--> wassat_comparison_split(f, deadline, work, min_width = 128)
+-> wassat_comparison_split(f, deadline, work, min_width = 128, proof = nil)
   return false unless f.has_key?("flat_ncl") && work.size >= 6
   nv = f["nvars"]
   nc = f["flat_ncl"]
@@ -238,6 +301,7 @@ use preprocess
   return false unless wassat_cs_decode(ls, cs, cl, nc-1, nv, node, args, deadline)
   plan = wassat_cmp_plan(node, args, nv, min_width)
   return false if plan == nil
+  term = args[plan["position"]]
   # Keep direct comparisons apart from the large OR trees so their
   # solvers need only make decisions on the relevant parts of the circuit.
   direct = []
@@ -259,19 +323,26 @@ use preprocess
     if sign < 0
       return false unless wassat_cs_decode(ls, cs, cl, nc-1, nv, node, args, deadline)
     rep = i64[nv+2]
-    merged = wassat_cs_sweep(node, args, nv, plan["enable"]*sign, rep, deadline)
+    control = plan["enable"]*sign
+    merged = wassat_cs_sweep(node, args, nv, control, rep, deadline)
     return false if merged < 0
+    return false if proof != nil && !wassat_cmp_prove_sweep(f, rep, control, proof, deadline)
     work[0] += merged
     wassat_prof_note("comparison_split control=[sign] merged=[merged]")
-    return false unless wassat_cmp_check(f, node, args, rep, direct, 0, work, deadline)
-    return false unless wassat_cmp_check(f, node, args, rep, trees, 0, work, deadline)
+    return false unless wassat_cmp_check(f, node, args, rep, direct, 0, work, deadline, proof, control)
+    return false unless wassat_cmp_check(f, node, args, rep, trees, 0, work, deadline, proof, control)
     wassat_prof_note("comparison_split outputs=[work[2]] conflicts=[work[3]]")
     if sign > 0
       left = plan["left"]
       right = plan["right"]
-      return false unless wassat_cmp_check(f, node, args, rep, [0-left], rep[right], work, deadline)
+      return false unless wassat_cmp_check(f, node, args, rep, [0-left], rep[right], work, deadline, proof, control)
       wassat_prof_note("comparison_split right_implies_left total=[work[2]] conflicts=[work[3]]")
-      return false unless wassat_cmp_check(f, node, args, rep, [0-right], rep[left], work, deadline)
+      return false unless wassat_cmp_check(f, node, args, rep, [0-right], rep[left], work, deadline, proof, control)
       wassat_prof_note("comparison_split left_implies_right total=[work[2]] conflicts=[work[3]]")
+      if proof != nil
+        proof.clause(0-control, 0-term, 0-left)
+        proof.clause(0-control, 0-term)
+        proof.clause(0-control)
     sign -= 2
+  proof.clause if proof != nil
   true

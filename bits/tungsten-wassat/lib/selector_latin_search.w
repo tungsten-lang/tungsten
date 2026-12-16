@@ -240,6 +240,10 @@ fn wassat_qg_pop(x) (i64) i64
       count = n
     ci += 1
   return 1 if best < 0
+  # Zero denotes propagation failure. On a split record the actual
+  # row or column, independent of the search's preferred orientation.
+  if m.size > 64 && m[51] != 0
+    m[63 + m[0]] = best + 1 + 7*m[36]
   if depth >= 7
     m[8] = 4
     return 0

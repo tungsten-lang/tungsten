@@ -6,6 +6,7 @@ use circuit_sweep
 use gate_closure
 use solver
 use preprocess
+use projected_drat
 
 + WassatAssertionSplit
   -> new(f, @deadline, @work)
@@ -238,7 +239,48 @@ use preprocess
     @work[3] += r["conflicts"]; @work[4] += r["decisions"]; @work[5] += r["props"]
     r["status"] == -1
 
-  -> solve(ls, cs, cl, automatic)
+  # Retain the original rows. Each extra unit follows by propagation
+  # from the branch literal. Keep the entire elimination derivation
+  # so the checker can replay the lifted clauses on the original CNF.
+  -> prove_case(g, x, proof)
+    proof.start_case(x)
+    pre = WassatPreprocess.new(g["nvars"], [], WASSAT_PROOF_DRAT, g)
+    pre.enable_flat_proof_output
+    art = pre.run_light_flat(g, false)
+    art = pre.run_heavy if art != nil && art["status"] == 0
+    if art == nil
+      pre.release_arenas
+      return false
+    if art["drat_bpos"] > 0
+      raise "cannot write projection prefix" unless wassat_append_bytes_n(proof.segment, art["drat_bytes"], art["drat_bpos"])
+      z = ccall("w_value_free_w", art["drat_bytes"])
+      art["drat_bytes"] = nil
+      art["drat_bpos"] = 0
+    status = art["status"]
+    if status == 0
+      s = Wassat.new(art["nvars"], [], WASSAT_PROOF_DRAT, 0, true)
+      s.want_kissat_search if (art["config"].kissat_search_pre_mask & 2) != 0
+      s.load_flat(art)
+      s.enable_chrono
+      s.enable_shrink
+      s.enable_target_stable_only
+      s.stream_proofs(nil, proof.segment)
+      pre.release_arenas
+      begin
+        r = s.solve_budget(2000000)
+        status = r["status"]
+        @work[3] += r["conflicts"]; @work[4] += r["decisions"]; @work[5] += r["props"]
+        s.flush_proof_sinks
+      ensure
+        s.close_proof_sinks
+        s.release_arenas
+    else
+      pre.release_arenas
+    return false unless status == -1
+    proof.lift(@seen, @size)
+    true
+
+  -> solve(ls, cs, cl, automatic, proof = nil)
     cases = cover(ls, cs, cl)
     return false if cases == nil || cases.size == 0
     @work[0] = cases.size
@@ -249,17 +291,18 @@ use preprocess
       g = project(cases[i], ls, cs, cl)
       return false if g == nil || (automatic && 2*g["nvars"] > @nv)
       @work[2] = g["nvars"] if @work[2] < g["nvars"]
-      closed = refute(g)
+      closed = proof == nil ? refute(g) : prove_case(g, cases[i], proof)
       wassat_prof_note("assertion_split case=[i] vars=[g["nvars"]] closed=[closed] total_conflicts=[@work[3]]")
       return false unless closed
       i += 1; @work[1] = i
+    proof.clause if proof != nil
     true
 
 # Work records cases, refutations, peak variables and the CDCL counters.
--> wassat_assertion_split(f, deadline, work, automatic = false)
+-> wassat_assertion_split(f, deadline, work, automatic = false, proof = nil)
   return false unless f.has_key?("flat_ncl") && work.size >= 6 && f["flat_lits_bits"] != 32
   nv = f["nvars"]; nc = f["flat_ncl"]; nl = f["flat_nlits"]
   return false if nv < 4 || nv > 1000000 || nc < 4 || nc > 4500000
   return false if nl < nc || nl > 15000000 || clock_ms() >= deadline
   worker = WassatAssertionSplit.new(f, deadline, work)
-  worker.solve(f["flat_lits"], f["flat_offs"], f["flat_lens"], automatic)
+  worker.solve(f["flat_lits"], f["flat_offs"], f["flat_lens"], automatic, proof)

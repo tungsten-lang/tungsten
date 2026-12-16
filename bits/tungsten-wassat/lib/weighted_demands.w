@@ -11,7 +11,13 @@ use modulo_totalizer
 # Choose a label to keep or drop. Only keeping a label removes options,
 # so siblings that drop a label can reuse the same live lists. At most
 # 63 labels and 63 options per row fit in positive machine words.
--> wassat_demand_search(weight, order, sets, allow, active, live, m, depth, count, last, undecided, cost) (i64[] i64[] i64[] i64[] i32[] i64[] i64[] i64 i64 i64 i64 i64) i64
+-> wassat_demand_search(weight, order, sets, allow, active, live, m, depth, count, last, undecided, cost, tree) (i64[] i64[] i64[] i64[] i32[] i64[] i64[] i64 i64 i64 i64 i64 u8[]) i64
+  # One preorder byte per node. Zero claims a conflict, otherwise
+  # record the label and visit both children (keep, then drop).
+  node = m[13] ## i64
+  if tree.size > 0
+    return 0 if node >= tree.size
+    m[13] += 1
   return -1 if cost > m[4]
   if (m[9] & 255) == 0 && clock_ms() >= m[0]
     m[11] = 1
@@ -54,8 +60,9 @@ use modulo_totalizer
   return 0 if i == m[7]
   x = order[i] ## i64
   rest = undecided ^ (1 << x) ## i64
-  return 0 unless wassat_demand_search(weight, order, sets, allow, active, live, m, depth + 1, count, x, rest, cost) == -1
-  wassat_demand_search(weight, order, sets, allow, active, live, m, depth, count, -1, rest, cost + weight[x])
+  tree[node] = x + 1 if tree.size > 0
+  return 0 unless wassat_demand_search(weight, order, sets, allow, active, live, m, depth + 1, count, x, rest, cost, tree) == -1
+  wassat_demand_search(weight, order, sets, allow, active, live, m, depth, count, -1, rest, cost + weight[x], tree)
 
 -> wassat_demand_rows(lits, offs, lens, nc, base, labels, sets, m) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[]) bool
   blockers = i64[base + 1]
@@ -120,7 +127,7 @@ use modulo_totalizer
     m[8] += 1
   m[8] > 0
 
--> wassat_demand_solve(lits, offs, lens, nv, nc, nl, m) (i64[] i64[] i64[] i64 i64 i64 i64[]) i64
+-> wassat_demand_solve(lits, offs, lens, nv, nc, nl, m, links, tree) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] u8[]) i64
   return 0 if nv < 4 || nv > 32767 || nc < 4 || nc > 600000
   return 0 if lits.size < nl || offs.size < nc || lens.size < nc
   m[12] = nv
@@ -144,7 +151,7 @@ use modulo_totalizer
       j += 1
     ci += 1
   return 0 if base < 1 || base >= nv - 2
-  links = i64[nv + 1]
+  m[14] = base
   return 0 unless wassat_mod_counter(lits, offs, lens, nc, base, links, m)
   # Count each physical leaf at most once, even if a clause is repeated.
   labels = i64[base + 1]
@@ -192,14 +199,28 @@ use modulo_totalizer
         choices &= choices - 1
       j += 1
     i += 1
-  wassat_demand_search(weight, order, sets, allow, active, live, m, 0, rows, -1, all, 0)
+  wassat_demand_search(weight, order, sets, allow, active, live, m, 0, rows, -1, all, 0, tree)
 
--> wassat_demand_refute(formula, deadline, m)
+-> wassat_demand_refute(formula, deadline, m, path = nil)
   return 0 if m.size < 16 || formula["flat_lits_bits"] == 32 || deadline <= clock_ms()
+  nv = formula["nvars"]
+  return 0 if nv < 4 || nv > 32767
   i = 0
   while i < 16
     m[i] = 0
     i += 1
   m[0] = deadline
-  wassat_demand_solve(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
-    formula["nvars"], formula["flat_ncl"], formula["flat_nlits"], m)
+  links = i64[nv+1]
+  tree = u8[path == nil ? 0 : 268435456]
+  result = wassat_demand_solve(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
+    nv, formula["flat_ncl"], formula["flat_nlits"], m, links, tree)
+  if path != nil && result == -1
+    out = StringBuffer()
+    out << "demands 1 [m[14]] [m[5]] [m[2]] [m[3]] [m[4]]\n"
+    i = 1
+    while i <= m[5]
+      out << "[links[m[14]+i]] "
+      i += 1
+    out << "\n"
+    raise "cannot write demand tree" unless write_file(path, out.to_s) && wassat_append_bytes_n(path, tree, m[13])
+  result

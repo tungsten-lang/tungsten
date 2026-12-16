@@ -277,6 +277,12 @@ WASSAT_PROJECT_INF = 1000000000000000
     work[22] = 1 + ccall("__w_arr_fetch_add", tickets, 0, 1)
     work[23] += 1
   work[11] += 1
+  # A recording worker owns the entire tree. Its extra cells contain
+  # preorder reasons (expand, window, price, previously closed state).
+  node = 26 + work[11] ## i64
+  if work.size > 27
+    return 0 if node >= work.size
+    work[node] = 0
   if (work[11] & 1023) == 1 && clock_ms() >= work[10]
     work[18] = 1
     return 0
@@ -315,6 +321,7 @@ WASSAT_PROJECT_INF = 1000000000000000
     prev = cache[slot + 2] ## i64
     if (prev >> 22) <= t && ((prev >> 11) & 2047) <= x && (prev & 2047) <= y
       work[12] += 1
+      work[node] = 3 if work.size > 27
       return -1
   ready = 0 ## i64
   todo = waiting ## i64
@@ -330,7 +337,9 @@ WASSAT_PROJECT_INF = 1000000000000000
       end_at = state[4 * j] ## i64
       end_at = state[4 * j + 2] + jobs[24 * j + 8] if end_at == 0
       lo = end_at if end_at > lo
-    return -1 if lo + jobs[24 * i + 8] > work[1]
+    if lo + jobs[24 * i + 8] > work[1]
+      work[node] = 1 if work.size > 27
+      return -1
     state[4 * i + 2] = lo
   i = n
   while i > 0
@@ -343,10 +352,13 @@ WASSAT_PROJECT_INF = 1000000000000000
       succ &= succ - 1
       start = state[4 * j + 3] - jobs[24 * j + 8] ## i64
       hi = start if start < hi
-    return -1 if state[4 * i + 2] + jobs[24 * i + 8] > hi
+    if state[4 * i + 2] + jobs[24 * i + 8] > hi
+      work[node] = 1 if work.size > 27
+      return -1
     state[4 * i + 3] = hi
   if wassat_project_cut(jobs, prices, table, state, work, t, x, y)
     work[13] += 1
+    work[node] = 2 if work.size > 27
     return -1
   work[24] += 1
   result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, arcs, previous, ended, t, waiting, ready, next_t, a, b, x, y)
@@ -376,7 +388,7 @@ WASSAT_PROJECT_INF = 1000000000000000
   out[base + 6] = work[18]
   result
 
--> wassat_project_search(jobs, prices, work, workers, arcs = nil)
+-> wassat_project_search(jobs, prices, work, workers, arcs = nil, record = false)
   arcs = i32[0] if arcs == nil
   i = 0
   while i < prices.size
@@ -385,6 +397,12 @@ WASSAT_PROJECT_INF = 1000000000000000
   table = i64[4225 * work[0] * (work[26] + 3 * work[9])]
   return false unless wassat_project_tables(jobs, prices, work, table)
   tickets = i64[1]
+  if record
+    tickets[0] = 1; work[22] = 1
+    state = i64[4*work[0] + work[26] + work[9]]
+    cache = i64[3*1048576]
+    result = wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, 0, 0, (1 << work[0])-1, 0, 0)
+    return result == -1 && work[18] == 0 && work[21] == work[23] && clock_ms() < work[10]
   out = i64[7 * workers]
   if workers == 1
     z = wassat_project_worker(jobs, prices, table, work, tickets, out, 0, arcs)

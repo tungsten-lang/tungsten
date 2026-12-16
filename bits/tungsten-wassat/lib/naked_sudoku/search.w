@@ -91,6 +91,9 @@
     elsif best < 0
       m[3] += 1
     else
+      # Preorder split on a clue, with one child per available digit.
+      # All closing nodes retain the zero already in the trace.
+      m[15 + m[0]] = best + 1 if m.size > 16
       while choices != 0 && m[6] == 0
         bit = choices & (0 - choices); choices = choices ^ bit; m[1] += 1
         next_top = wassat_naked_put(best, bit, values, rows, cols, boxes, trail, top, n, rank)
@@ -100,11 +103,13 @@
   0
 
 + WassatNakedSudoku
-  -> search(node_cap = 1000000) (i64) i64
+  -> search(node_cap = 1000000, record = false) (i64 bool) i64
     return 0 if @meta[16] != 5 || node_cap < 1 || poll
     n = @n; rank = @rank
     clues = i8[@cells]; values = i64[@cells]; trail = i32[@cells]
-    rows = i64[n]; cols = i64[n]; boxes = i64[n]; m = i64[16]
+    rows = i64[n]; cols = i64[n]; boxes = i64[n]
+    m = i64[record ? 16 + node_cap : 16]
+    @trace = m if record
     @meta[30] += 13 * @cells + 24 * n + 128
     i = 0
     while i < @cells
@@ -150,3 +155,23 @@
     # cannot reach the last stage or complete the board.
     return -1 if m[10] < @steps && m[10] < @cells - @nclues
     0
+
+  -> certificate
+    return nil unless check && search(1000000, true) == -1
+    out = StringBuffer()
+    out << "naked 1 [@rank] [@steps] [@nclues]\n"
+    # Proposals for the original clause checks. Clues, candidate rules
+    # and strategy wires use the encoding's column-major order. Branch
+    # instructions use the search's row-major cell numbering.
+    [@clues, @rules, @ns, @wide].each ->(table)
+      i = 0
+      while i < table.size
+        out << "[table[i]] "
+        i += 1
+      out << "\n"
+    i = 0
+    while i < @trace[0]
+      out << "[@trace[16+i]] "
+      i += 1
+    out << "\n"
+    out.to_s

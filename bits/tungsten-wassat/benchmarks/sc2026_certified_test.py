@@ -28,6 +28,26 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(sum(r["generator"] in timed.SINGLE for r in rows), 306)
         self.assertEqual(sum(r["generator"] == "cadical" for r in rows), 10)
 
+    def test_wassat_replaces_the_exact_auxiliary_set(self):
+        manifest = timed.DOCS / "sc2026-certified.csv"
+        replacements = timed.DOCS / "sc2026-wassat-proofs.csv"
+        rows, scores = timed.measurements(manifest, replacements)
+        self.assertEqual(scores, {"sat": 207, "unsat": 193})
+        self.assertEqual(sum(r["generator"] in timed.SINGLE for r in rows), 316)
+        self.assertFalse(any(r["generator"] == "cadical" for r in rows))
+        old = timed.read_trials(manifest)
+        new = timed.read_trials(replacements)
+        self.assertEqual(len(new), 10)
+        self.assertEqual([a for a, b in zip(old, rows) if a != b],
+                         [r for r in old if r["generator"] == "cadical"])
+        one, *rest = new
+        prior = next(r for r in old if r["instanceid"] == one["instanceid"])
+        for bad in (rest, new+[one], [rest[0]]+rest, [prior]+rest,
+                    [dict(one, cnf_sha256="0"*64)]+rest, [dict(one, verdict="sat")]+rest,
+                    [dict(one, evidence_sha256=prior["evidence_sha256"])]+rest):
+            with self.assertRaises(ValueError):
+                timed.replace_auxiliary(old, bad)
+
     def test_limit_and_uniqueness(self):
         key = "e"*32
         reference = {key: "unsat"}

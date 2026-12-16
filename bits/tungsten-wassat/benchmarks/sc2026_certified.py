@@ -16,18 +16,25 @@ import counting_proof
 
 FIELDS = ("instanceid verdict generator checker solve_s proof_s total_s check_s "
           "cnf_sha256 files bytes evidence_sha256").split()
-DRAT = {"drat", "cadical", "pair-drat", "split-0", "split-1", "split-2", "split-3"}
+PROJECTED = {"assertions", "comparisons", "aig"}
+NATIVE_CPP = {"naked", "demands", "latin", "relations", "project"}
+NATIVE_PY = {"regular", "roster"}
+DRAT = {"drat", "cadical", "pair-drat", "split-0", "split-1", "split-2", "split-3"} | PROJECTED
 TREE = {"hitting", "domain", "threshold"}
-SINGLE = {"model", "veripb", "native-circuit", "drat"}
+SINGLE = {"model", "veripb", "native-circuit", "drat"} | PROJECTED | NATIVE_CPP | NATIVE_PY
 
 
 def checkers(kind):
+    if kind == "aig":
+        return {"check_aig", "drat-trim"}
     if kind in DRAT:
         return {"drat-trim", "dsr-trim"}
     if kind == "model":
         return {"model"}
     if kind == "native-circuit":
         return {"check_circuit"}
+    if kind in NATIVE_CPP or kind in NATIVE_PY:
+        return {"check_" + kind}
     if kind in {"veripb", "veripb-pigeonhole"} or (
             kind.startswith("veripb-") and kind[7:] in counting_proof.FAMILIES):
         return {"veripb"}
@@ -81,6 +88,8 @@ def verify(row, cnf, directory, args):
         verdict, assignment, error = sc2026.competition_output((directory / "output").read_text())
         require(error is None and verdict == "sat" and sc2026.model_satisfies(cnf, assignment),
                 "invalid SAT model")
+    elif kind == "aig" and checker == "check_aig":
+        checked([args.tools / "check_aig", cnf, artifact], "s VERIFIED UNSAT")
     elif kind in DRAT:
         if checker == "dsr-trim":
             checked([args.dsr_trim, cnf, artifact], "s VERIFIED UNSAT", exact=True)
@@ -91,6 +100,11 @@ def verify(row, cnf, directory, args):
         checked([args.veripb, "--cnf", cnf, artifact], "s VERIFIED UNSATISFIABLE", exact=True)
     elif kind == "native-circuit":
         checked([sys.executable, "-B", HERE.parent / "competition/check_circuit.py", "--native", cnf, artifact],
+                "s VERIFIED UNSAT")
+    elif kind in NATIVE_CPP:
+        checked([args.tools / ("check_" + kind), cnf, artifact], "s VERIFIED UNSAT")
+    elif kind in NATIVE_PY:
+        checked([sys.executable, "-B", HERE.parent / f"competition/check_{kind}.py", cnf, artifact],
                 "s VERIFIED UNSAT")
     elif kind == "guard":
         from guard_proof import process
@@ -109,21 +123,42 @@ def verify(row, cnf, directory, args):
         replay(kind, cnf, directory, args)
 
 
-def measurements(manifest):
+def read_trials(manifest):
+    with manifest.open() as stream:
+        reader = csv.DictReader(line for line in stream if not line.startswith("#"))
+        require(reader.fieldnames == FIELDS, "unexpected manifest columns")
+        return list(reader)
+
+
+def replace_auxiliary(rows, replacements):
+    """Replace exactly the historical auxiliary solver rows, preserving input bindings."""
+    expected = {r["instanceid"]: r for r in rows if r["generator"] == "cadical"}
+    new = {r["instanceid"]: r for r in replacements}
+    require(expected.keys() == new.keys() and len(new) == len(replacements), "wrong replacement IDs")
+    for key, r in new.items():
+        old = expected[key]
+        require(r["cnf_sha256"] == old["cnf_sha256"] and r["verdict"] == old["verdict"] == "unsat",
+                f"changed replacement input {key}")
+        require(r["generator"] in SINGLE and r["checker"] != "missing" and
+                r["evidence_sha256"] != old["evidence_sha256"], f"missing fresh Wassat proof {key}")
+    return [new.get(r["instanceid"], r) for r in rows]
+
+
+def measurements(manifest, replacements=None):
     """Check the complete trial table even when replaying a subset."""
     with (DOCS / "sc2026-no-hints.csv").open() as stream:
         inputs = list(csv.DictReader(line for line in stream if not line.startswith("#")))
         reference = {r["instanceid"]: r["vresult"] for r in inputs}
     require(len(inputs) == len(reference) == 400, "expected 400 distinct reference IDs")
-    with manifest.open() as stream:
-        reader = csv.DictReader(line for line in stream if not line.startswith("#"))
-        require(reader.fieldnames == FIELDS, "unexpected manifest columns")
-        rows = list(reader)
+    rows = read_trials(manifest)
+    if replacements is not None:
+        audit(rows, reference)
+        rows = replace_auxiliary(rows, read_trials(replacements))
     return rows, audit(rows, reference)
 
 
 def run(args):
-    rows, scores = measurements(args.manifest)
+    rows, scores = measurements(args.manifest, args.replacements)
     if args.only:
         rows = [r for r in rows if r["instanceid"] in args.only]
         require(len(args.only) == len(rows), "unknown or repeated filter")
@@ -156,6 +191,7 @@ if __name__ == "__main__":
     parser.add_argument("corpus", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--manifest", type=Path, default=DOCS / "sc2026-certified.csv")
+    parser.add_argument("--replacements", type=Path, help="replace the auxiliary solver rows with Wassat trials")
     parser.add_argument("--only", action="append", help="full GBD identifier (repeatable)")
     parser.add_argument("--hashes-only", action="store_true", help="skip DIMACS and certificate replay")
     parser.add_argument("--tools", type=Path, default=Path("."), help="directory of compiled tree and interval checkers")

@@ -309,7 +309,7 @@ use project_pricing
 
 # Build an ordinary uniform price profile, with its ceiling calculated
 # over every surviving pattern, including patterns never reached in DFS.
--> wassat_project_auto(formula, work, deadline, workers)
+-> wassat_project_auto(formula, work, deadline, workers, trace = nil)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return false if workers < 1 || workers > 12 || work.size < 27 || formula["flat_lits_bits"] == 32 || clock_ms() >= deadline
   return false if nv < 1 || nv > 100000 || nc < 1 || nc > 300000
@@ -348,4 +348,34 @@ use project_pricing
     t += 1
   work[14] = 5
   wassat_prof_note("project inferred jobs=[work[0]] horizon=[work[1]] patterns=[work[17]] ceiling=[ceiling] multipliers=[raw[3]]/[raw[4]]")
-  wassat_project_search(jobs, prices, work, workers, arcs)
+  return false unless wassat_project_search(jobs, prices, work, workers, arcs, trace != nil)
+  if trace != nil
+    trace << "project 1 [work[0]] [work[1]] [work[6]] [work[4]] [work[5]] [work[7]] [work[8]]\n"
+    i = 0
+    while i < work[0]
+      p = 24*i
+      trace << "[inferred[p]] [inferred[p+1]] [inferred[p+2]] [inferred[p+3]] [inferred[p+4]] [inferred[p+5]]"
+      k = 0
+      while k < 3
+        j = p+9+5*k
+        trace << " [inferred[j]] [inferred[j+3]] [inferred[j+4]]"
+        k += 1
+      trace << "\n"
+      i += 1
+    # Both the simultaneous sets and the price vector use reverse job order.
+    i = 0
+    while i < charges.size
+      trace << "[charges[i]] "
+      i += 1
+    trace << "\n[work[17]]\n"
+    i = 0
+    while i < work[17]
+      trace << "[patterns[i]] "
+      i += 1
+    trace << "\n[work[11]]\n"
+    i = 0
+    while i < work[11]
+      trace << "[work[27+i]] "
+      i += 1
+    trace << "\n"
+  true

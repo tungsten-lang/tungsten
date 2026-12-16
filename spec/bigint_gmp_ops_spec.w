@@ -98,6 +98,15 @@ mod_p = (1 << 127) - 1
 inv = big_a.invmod(mod_p)
 check("big invmod", (big_a * inv) % mod_p, 1)
 
+# Cross the former 64-limb limit. Exercise a long quotient, signed
+# input reduction and an even modulus.
+wide_mod = (1 << 4096) + 1
+check("wide invmod", (3).invmod(wide_mod), (wide_mod + 1).tdiv(3))
+check("wide negative invmod", (-2 * wide_mod - 2).invmod(-wide_mod), wide_mod >> 1)
+wide_unit = (1 << 4032) + 1
+wide_even = 1 << 4160
+check("wide even invmod", wide_unit.invmod(wide_even), wide_even - (1 << 4032) + 1)
+
 check("small jacobi", (1001).jacobi(9907), -1)
 check("big jacobi", big_a.jacobi(mod_p), 1)
 check("small kronecker even", (5).kronecker(8), -1)

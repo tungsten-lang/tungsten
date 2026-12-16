@@ -7303,70 +7303,78 @@ fn __bgmp_square_residue(low) (i64) i64
   steps
 
 -> __bgmp_invmod_linear_comb_uv(nu, nv, u, ulen, v, vlen, m00, m01, m10, m11, odd_steps, nul_slot, nvl_slot) (i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
-  cu = 0 ## i128
-  cv = 0 ## i128
-  m00_i = (m00 ## u64) ## i128
-  m01_i = (m01 ## u64) ## i128
-  m10_i = (m10 ## u64) ## i128
-  m11_i = (m11 ## u64) ## i128
-  ui = 0 ## i128
-  vi = 0 ## i128
-  pu = 0 ## i128
-  pv = 0 ## i128
-  if odd_steps == 0
-    i = 0
-    while i < vlen
-      ui = (raw_load_u64(u, i * 8) ## u64) ## i128
-      vi = (raw_load_u64(v, i * 8) ## u64) ## i128
-      pu = ui * m00_i - vi * m01_i + cu
-      pv = vi * m11_i - ui * m10_i + cv
-      raw_store_u64(nu, i * 8, (pu ## u64) ## i64)
-      cu = pu >> 64
-      raw_store_u64(nv, i * 8, (pv ## u64) ## i64)
-      cv = pv >> 64
-      i += 1
-    while i < ulen
-      ui = (raw_load_u64(u, i * 8) ## u64) ## i128
-      pu = ui * m00_i + cu
-      pv = (0 ## i128) - ui * m10_i + cv
-      raw_store_u64(nu, i * 8, (pu ## u64) ## i64)
-      cu = pu >> 64
-      raw_store_u64(nv, i * 8, (pv ## u64) ## i64)
-      cv = pv >> 64
-      i += 1
-  else
-    i = 0
-    while i < vlen
-      ui = (raw_load_u64(u, i * 8) ## u64) ## i128
-      vi = (raw_load_u64(v, i * 8) ## u64) ## i128
-      pu = vi * m01_i - ui * m00_i + cu
-      pv = ui * m10_i - vi * m11_i + cv
-      raw_store_u64(nu, i * 8, (pu ## u64) ## i64)
-      cu = pu >> 64
-      raw_store_u64(nv, i * 8, (pv ## u64) ## i64)
-      cv = pv >> 64
-      i += 1
-    while i < ulen
-      ui = (raw_load_u64(u, i * 8) ## u64) ## i128
-      pu = (0 ## i128) - ui * m00_i + cu
-      pv = ui * m10_i + cv
-      raw_store_u64(nu, i * 8, (pu ## u64) ## i64)
-      cu = pu >> 64
-      raw_store_u64(nv, i * 8, (pv ## u64) ## i64)
-      cv = pv >> 64
-      i += 1
-  if cu != (0 ## i128) || cv != (0 ## i128)
-    return 0
-  nul = ulen
-  while nul > 0 && raw_load_u64(nu, (nul - 1) * 8) == 0
-    nul -= 1
-  nvl = ulen
-  while nvl > 0 && raw_load_u64(nv, (nvl - 1) * 8) == 0
-    nvl -= 1
-  raw_store_u64(nul_slot, 0, nul)
-  raw_store_u64(nvl_slot, 0, nvl)
-  1
+  # A successful simulation spans at most one limb of length difference.
+  # v is private workspace, so pad its high word for the GCD pair kernel.
+  if vlen < ulen
+    raw_store_u64(v, vlen * 8, 0)
+  if odd_steps != 0
+    return __bgcd_linear_comb_pair(nu, nv, ulen, v, u, m01, m00, m10, m11, nul_slot, nvl_slot)
+  __bgcd_linear_comb_pair(nu, nv, ulen, u, v, m00, m01, m11, m10, nul_slot, nvl_slot)
 
+on arm64
+  # Return the first carry and store the second just past the common
+  # prefix. The caller continues both sums over any remaining limbs.
+  fn __bgmp_invmod_add_pair(ns0, ns1, n, s0, s1, coeff) (i64 i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      mov x17, x5
+      ldp x5, x6, [x17]
+      ldp x7, x8, [x17, #16]
+      mov x9, xzr
+      mov x10, xzr
+      cbz x2, 2f
+    1:
+      ldr x11, [x3], #8
+      ldr x12, [x4], #8
+      mul x13, x11, x5
+      umulh x14, x11, x5
+      mul x15, x12, x6
+      umulh x16, x12, x6
+      adds x13, x13, x15
+      adc x14, x14, x16
+      adds x13, x13, x9
+      adc x9, x14, xzr
+      str x13, [x0], #8
+      mul x13, x11, x7
+      umulh x14, x11, x7
+      mul x15, x12, x8
+      umulh x16, x12, x8
+      adds x13, x13, x15
+      adc x14, x14, x16
+      adds x13, x13, x10
+      adc x10, x14, xzr
+      str x13, [x1], #8
+      subs x2, x2, #1
+      b.ne 1b
+    2:
+      str x10, [x1]
+      mov x0, x9
+      ret
+    ASM
+
+on !arm64
+  fn __bgmp_invmod_add_pair(ns0, ns1, min_len, s0, s1, coeff) (i64 i64 i64 i64 i64 i64) i64
+    m00_u = (raw_load_u64(coeff, 0) ## u64) ## u128
+    m01_u = (raw_load_u64(coeff, 8) ## u64) ## u128
+    m10_u = (raw_load_u64(coeff, 16) ## u64) ## u128
+    m11_u = (raw_load_u64(coeff, 24) ## u64) ## u128
+    c0 = 0 ## u128
+    c1 = 0 ## u128
+    i = 0
+    while i < min_len
+      av = (raw_load_u64(s0, i * 8) ## u64) ## u128
+      bv = (raw_load_u64(s1, i * 8) ## u64) ## u128
+      p0 = av * m00_u + bv * m01_u + c0
+      p1 = av * m10_u + bv * m11_u + c1
+      raw_store_u64(ns0, i * 8, (p0 ## u64) ## i64)
+      c0 = p0 >> 64
+      raw_store_u64(ns1, i * 8, (p1 ## u64) ## i64)
+      c1 = p1 >> 64
+      i += 1
+    raw_store_u64(ns1, min_len * 8, (c1 ## u64) ## i64)
+    (c0 ## u64) ## i64
+
+# Each output sums two limb products and an incoming carry in u128.
+# Only fuse two Lehmer batches when each combined row sum fits in u64.
 -> __bgmp_invmod_pos_comb_pair(ns0, ns1, s0, s0len, s1, s1len, m00, m01, m10, m11, need_s1, ns0_slot, ns1_slot) (i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
   if s0len == 0 && s1len == 1 && raw_load_u64(s1, 0) == 1
     raw_store_u64(ns0, 0, m01)
@@ -7389,17 +7397,15 @@ fn __bgmp_square_residue(low) (i64) i64
     m10_u = (m10 ## u64) ## u128
     m11_u = (m11 ## u64) ## u128
     c1 = 0 ## u128
-    i = 0
-    while i < min_len
-      av = (raw_load_u64(s0, i * 8) ## u64) ## u128
-      bv = (raw_load_u64(s1, i * 8) ## u64) ## u128
-      p0 = av * m00_u + bv * m01_u + c0
-      p1 = av * m10_u + bv * m11_u + c1
-      raw_store_u64(ns0, i * 8, (p0 ## u64) ## i64)
-      c0 = p0 >> 64
-      raw_store_u64(ns1, i * 8, (p1 ## u64) ## i64)
-      c1 = p1 >> 64
-      i += 1
+    i = min_len
+    coeff = stack_alloc(32)
+    raw_store_u64(coeff, 0, m00)
+    raw_store_u64(coeff, 8, m01)
+    raw_store_u64(coeff, 16, m10)
+    raw_store_u64(coeff, 24, m11)
+    carry = __bgmp_invmod_add_pair(ns0, ns1, min_len, s0, s1, coeff) ## i64
+    c0 = (carry ## u64) ## u128
+    c1 = (raw_load_u64(ns1, min_len * 8) ## u64) ## u128
     while i < s1len
       bv = (raw_load_u64(s1, i * 8) ## u64) ## u128
       p0 = bv * m01_u + c0
@@ -7556,7 +7562,7 @@ fn __bgmp_square_residue(low) (i64) i64
           c01 = ((a00 ## u64) ## u128) * ((m01 ## u64) ## u128) + ((a01 ## u64) ## u128) * ((m11 ## u64) ## u128)
           c10 = ((a10 ## u64) ## u128) * ((m00 ## u64) ## u128) + ((a11 ## u64) ## u128) * ((m10 ## u64) ## u128)
           c11 = ((a10 ## u64) ## u128) * ((m01 ## u64) ## u128) + ((a11 ## u64) ## u128) * ((m11 ## u64) ## u128)
-          if ((c00 | c01 | c10 | c11) >> 64) == (0 ## u128)
+          if (((c00 + c01) | (c10 + c11)) >> 64) == (0 ## u128)
             m00 = (c00 ## u64) ## i64
             m01 = (c01 ## u64) ## i64
             m10 = (c10 ## u64) ## i64
@@ -7664,7 +7670,7 @@ fn __bgmp_square_residue(low) (i64) i64
               c01 = ((a00 ## u64) ## u128) * ((m01 ## u64) ## u128) + ((a01 ## u64) ## u128) * ((m11 ## u64) ## u128)
               c10 = ((a10 ## u64) ## u128) * ((m00 ## u64) ## u128) + ((a11 ## u64) ## u128) * ((m10 ## u64) ## u128)
               c11 = ((a10 ## u64) ## u128) * ((m01 ## u64) ## u128) + ((a11 ## u64) ## u128) * ((m11 ## u64) ## u128)
-              if ((c00 | c01 | c10 | c11) >> 64) == (0 ## u128)
+              if (((c00 + c01) | (c10 + c11)) >> 64) == (0 ## u128)
                 m00 = (c00 ## u64) ## i64
                 m01 = (c01 ## u64) ## i64
                 m10 = (c10 ## u64) ## i64
@@ -8282,7 +8288,7 @@ fn __bgmp_square_residue(low) (i64) i64
 
 -> __bgmp_invmod(a, m_val) (i64 i64) i64
   Tungsten.export!("w_bigint_invmod")
-  sc = raw_malloc(160)
+  sc = stack_alloc(160)
   ap0 = 0
   mp0 = 0
   alen0 = 0
@@ -8301,19 +8307,15 @@ fn __bgmp_square_residue(low) (i64) i64
     mlen0 = raw_load_i32(sc, 148)
   mn0 = mlen0 < 0 ? (0 - mlen0) : mlen0
   if mn0 == 0
-    raw_free(sc)
     __alg_die("Integer#invmod: modulus must be nonzero")
   if mn0 == 1 && raw_load_u64(mp0, 0) == 1
-    raw_free(sc)
     return __rt_box_int(0)
   an0 = alen0 < 0 ? (0 - alen0) : alen0
   if an0 == 0
-    raw_free(sc)
     __alg_die("Integer#invmod: not invertible")
   if mn0 == 1
     m0 = raw_load_u64(mp0, 0)
     r1 = an0 == 1 ? __rt_urem64(raw_load_u64(ap0, 0), m0) : __bdiv_mag_mod_single(ap0, an0, m0)
-    raw_free(sc)
     if alen0 < 0 && r1 != 0
       r1 = m0 - r1
     if r1 == 0
@@ -8335,57 +8337,17 @@ fn __bgmp_square_residue(low) (i64) i64
       __alg_die("Integer#invmod: not invertible")
     ans = odd != 0 ? t0 : (m0 - t0)
     return (ccall_nobox("w_u64", ans ## i64) ## i64) + 0
-  if mn0 <= 64
-    stride = mn0 <= 4 ? 6 : 68
-    ws = raw_malloc(stride * 8 * 8)
-    s_b = stride * 8
-    res_wv = __bgmp_invmod_lehmer_ws(ap0, alen0, an0, mp0, mn0, ws, ws + s_b, ws + 2 * s_b, ws + 3 * s_b, ws + 4 * s_b, ws + 5 * s_b, ws + 6 * s_b, ws + 7 * s_b, sc)
-    raw_free(ws)
-    raw_free(sc)
-    if res_wv == 0
-      __alg_die("Integer#invmod: not invertible")
-    return res_wv
-  m_wv = mlen0 < 0 ? __bgmp_neg(m_val) : m_val
-  a_mod = __bgmp_fmod(a, m_wv)
-  if __bgmp_val_sign(a_mod) == 0
-    raw_free(sc)
-    __bgmp_temp_release(a_mod, a, m_val)
-    __bgmp_temp_release(m_wv, a, m_val)
+  # Lehmer keeps the two remainders below the modulus. Each absolute
+  # Bezout coefficient is at most |m| / gcd(a, m), including the final
+  # zero-remainder step. The schoolbook product of a quotient and a
+  # coefficient can reserve one extra limb, then clears a carry limb.
+  s_b = (mn0 + 2) * 8
+  ws = raw_malloc(s_b * 8)
+  res_wv = __bgmp_invmod_lehmer_ws(ap0, alen0, an0, mp0, mn0, ws, ws + s_b, ws + 2 * s_b, ws + 3 * s_b, ws + 4 * s_b, ws + 5 * s_b, ws + 6 * s_b, ws + 7 * s_b, sc)
+  raw_free(ws)
+  if res_wv == 0
     __alg_die("Integer#invmod: not invertible")
-  old_r = a_mod
-  r = m_wv
-  old_s = __rt_box_int(1)
-  s = __rt_box_int(0)
-  while __bgmp_val_sign(r) != 0
-    __bgmp_tdivmod_pair(old_r, r, sc, sc + 8)
-    q_wv = raw_load_u64(sc, 0)
-    rem_wv = raw_load_u64(sc, 8)
-    qs = __bgmp_mul_any(q_wv, s)
-    next_s = __bgmp_sub_any(old_s, qs)
-    __bgmp_temp_release(qs, a, m_val)
-    __bgmp_temp_release(q_wv, a, m_val)
-    if old_r != m_wv
-      __bgmp_temp_release(old_r, a, m_val)
-    __bgmp_temp_release(old_s, a, m_val)
-    old_r = r
-    r = rem_wv
-    old_s = s
-    s = next_s
-  raw_free(sc)
-  __bgmp_temp_release(r, a, m_val)
-  __bgmp_temp_release(s, a, m_val)
-  if old_r != __rt_box_int(1)
-    if old_r != m_wv
-      __bgmp_temp_release(old_r, a, m_val)
-    __bgmp_temp_release(old_s, a, m_val)
-    __bgmp_temp_release(m_wv, a, m_val)
-    __alg_die("Integer#invmod: not invertible")
-  if __bgmp_val_sign(old_s) < 0
-    fixed_s = __bgmp_add_any(old_s, m_wv)
-    __bgmp_temp_release(old_s, a, m_val)
-    old_s = fixed_s
-  __bgmp_temp_release(m_wv, a, m_val)
-  old_s
+  res_wv
 
 # ---- Jacobi & Kronecker Symbols ----
 

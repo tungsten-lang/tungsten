@@ -2461,6 +2461,35 @@ fn w_int_to_str_base_boxed(r, base_v) (i64, i64) i64
   raw_store_u8(out, pos, 0)
   w_rt_string_n_known_ascii(out, pos, 1)
 
+# String#to_i stops at the first non-digit, including an underscore.
+# Unlike the literal reader it can pass a contiguous span to the parser.
+fn __str_decimal_integer(start, limit, neg) (i64 i64 i64) i64
+  cur = start
+  if limit - cur <= 18
+    v = 0 ## i64
+    while cur < limit
+      d = raw_load_u8(cur) - 48
+      if d < 0 || d > 9
+        break
+      v = v * 10 + d
+      cur += 1
+    return w_int(neg != 0 ? (0 - v) : v)
+  # The first invalid byte sees no carry or borrow from preceding
+  # digits. Its high bit is set by one of the two range checks.
+  while limit - cur >= 8
+    x = raw_load_u64(cur, 0) ## u64
+    if (((x - 0x3030_3030_3030_3030) | (x + 0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080) != 0
+      break
+    cur += 8
+  while cur < limit
+    c = raw_load_u8(cur)
+    if c < 48 || c > 57
+      break
+    cur += 1
+  if cur == start
+    return __wv_box_int(0)
+  ccall_nobox("w_rt_bigint_from_dec_digits", start, cur - start, neg) ## i64
+
 fn w_string_to_i_base(r_in, base) (i64, i64) i64
   r = __wv_is_rope?(r_in) ? w_rope_flatten(r_in) : r_in
   if !__wv_is_stringy?(r)
@@ -2489,6 +2518,8 @@ fn w_string_to_i_base(r_in, base) (i64, i64) i64
       cur += 1
     elsif c == 43
       cur += 1
+  if base == 10
+    return __str_decimal_integer(cur, end_p, neg ? 1 : 0)
   if base == 16 && cur + 1 < end_p && raw_load_u8(cur) == 48
     nx = raw_load_u8(cur, 1)
     if nx == 120 || nx == 88
@@ -2521,18 +2552,6 @@ fn w_string_to_i_base(r_in, base) (i64, i64) i64
   if nd == 0
     return __wv_box_int(0)
   if overflow || (neg && acc > (0x8000_0000_0000_0000 ## u64))
-    if base == 10
-      nlen = (cur - start_digits) + (neg ? 1 : 0)
-      tbuf = malloc(nlen + 1) ## i64
-      tp = tbuf
-      if neg
-        raw_store_u8(tp, 0, 45)
-        tp += 1
-      memcpy(tp, start_digits, cur - start_digits)
-      raw_store_u8(tbuf, nlen, 0)
-      s_wv = w_rt_string_n_known_ascii(tbuf, nlen, 1)
-      free(tbuf)
-      return ccall_nobox("w_bigint_from_dec_str", s_wv)
     res_bi = __wv_box_int(0)
     base_wv = __wv_box_int(base)
     p2 = start_digits

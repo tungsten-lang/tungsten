@@ -30,7 +30,7 @@ check("dnc_len", big.to_s().size(), 501)
 
 # Check each direction independently at the 64-chunk parser cutoff,
 # the 64-limb writer cutoff, and the next two powers in base 10^19.
-[1215, 1216, 1233, 1234, 2432, 4864].each ->(places)
+[1215, 1216, 1233, 1234, 2432, 4864, 9728, 1217].each ->(places)
   power = 10 ** places
   decimal = "1" + ("0" * places)
   padded = "1" + ("0" * (places - 1)) + "7"

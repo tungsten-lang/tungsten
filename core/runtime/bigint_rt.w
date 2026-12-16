@@ -17,6 +17,7 @@
 #      +1296:        toom_mem (u64), +1304: toom_mem_cap (u64)
 #      +1312..+1567: rect_ws[32] (u64), +1568..+1823: rect_ws_cap[32] (u64)
 #      +1824:        rect_depth (i64)
+#      +1832..+1935: decimal power pointers [0..12]
 # ==============================================================================
 
 fn __bi_pool() i64
@@ -379,6 +380,14 @@ fn w_rt_bigint_release_thread_tls() i64
       i += 1
     raw_store_u8(pool, 1032 + b, 0)
     b += 1
+  i = 0
+  while i <= 12
+    power = raw_load_u64(pool, 1832 + 8 * i)
+    if power == 0
+      break
+    raw_free(power)
+    raw_store_u64(pool, 1832 + 8 * i, 0)
+    i += 1
   w_rt_bn_ws_release_thread()
   ccall_nobox("w_rt_bigint_fft_release_thread")
   ccall_nobox("w_rt_bigint_div_release_thread")
@@ -1162,13 +1171,16 @@ on arm64
       ret
     ASM
 
-  fn __asm_bn_mul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+  # rp = up * v + seed. The high word and carry flag together hold
+  # the carry to the next limb, including across the odd prefix.
+  fn __asm_bn_mul_1(rp, up, n, v, seed) (i64 i64 i64 i64 i64) i64
     asm <<~ASM
-      mov x17, xzr
+      mov x17, x4
       cmn xzr, xzr
       tbz w2, #0, 1f
       ldr x4, [x1], #8
       mul x8, x4, x3
+      adds x8, x8, x17
       umulh x17, x4, x3
       str x8, [x0], #8
     1:
@@ -1483,9 +1495,9 @@ on !arm64
       i += 1
     borrow ## i64
 
-  fn __asm_bn_mul_1(rp, up, n_in, v) (i64 i64 i64 i64) i64
+  fn __asm_bn_mul_1(rp, up, n_in, v, seed) (i64 i64 i64 i64 i64) i64
     n = __rt_sext32(n_in)
-    carry = 0 ## u64
+    carry = seed ## u64
     vu = v ## u64
     i = 0
     while i < n
@@ -1540,7 +1552,7 @@ fn w_rt_bn_submul_from_1(rp, mp, up, n, v) (i64 i64 i64 i64 i64) i64
 fn w_rt_bn_mul_1(rp, up, n, v) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_mul_1")
   Tungsten.alwaysinline!
-  __asm_bn_mul_1(rp, up, n, v)
+  __asm_bn_mul_1(rp, up, n, v, 0)
 
 fn w_rt_bn_add_n(r, a, b, m) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_add_n")
@@ -3773,29 +3785,43 @@ fn w_bigint_to_f(r) (i64) i64
 fn __bi_dec_level(n) (i64) i64
   63 - clz((n * 2) / 3)
 
-# One table per conversion. Entry k is (10^19)^(2^k), shared by
-# every node at that level. A signed i32 limb count needs <=32 slots.
+# Entry i is 10^(19 * 2^i). Since 10^19 < 2^64, the square fits
+# in 2^i limbs. Borrow immutable magnitudes across reads and writes
+# on this thread, up to 8191 limbs in total. Powers past level 12
+# belong to this conversion alone. No input digits or results persist.
 fn __bi_dec_powers(table, level) (i64 i64) i64
-  power = w_rt_bigint_alloc_raw_hot(1)
-  raw_store_u64(power, 16, 0x8AC7_2304_89E8_0000 ## i64)
-  raw_store_u32(power, 4, 1)
-  raw_store_u64(table, 0, power)
-  i = 1
+  cache = __bi_pool() + 1832
+  power = 0
+  i = 0
   while i <= level
-    n = raw_load_i32(power, 4)
-    sq = w_rt_bigint_alloc_raw_hot(2 * n)
-    w_rt_bigint_mul_dispatch(sq + 16, power + 16, n, power + 16, n)
-    top = raw_load_u64(sq + 16, (2 * n - 1) * 8)
-    raw_store_u32(sq, 4, 2 * n - (top == 0 ? 1 : 0))
+    sq = i <= 12 ? raw_load_u64(cache, i * 8) : 0
+    if sq == 0
+      sq = raw_malloc(16 + (8 << i))
+      if sq == 0
+        w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating decimal power")))
+      if i == 0
+        raw_store_u64(sq, 16, 0x8AC7_2304_89E8_0000 ## i64)
+        raw_store_u32(sq, 4, 1)
+      else
+        n = raw_load_i32(power, 4)
+        # Each factor of ten contributes one trailing zero bit.
+        skip = (19 << (i - 1)) >> 6
+        raw_memset(sq + 16, 0, 16 * skip)
+        src = power + 16 + 8 * skip
+        w_rt_bigint_mul_dispatch(sq + 16 + 16 * skip, src, n - skip, src, n - skip)
+        top = raw_load_u64(sq + 16, (2 * n - 1) * 8)
+        raw_store_u32(sq, 4, 2 * n - (top == 0 ? 1 : 0))
+      if i <= 12
+        raw_store_u64(cache, i * 8, sq)
     raw_store_u64(table, i * 8, sq)
     power = sq
     i += 1
   0
 
 fn __bi_dec_release_powers(table, level) (i64 i64) i64
-  i = 0
+  i = 13
   while i <= level
-    w_rt_bigint_release(raw_load_u64(table, i * 8))
+    raw_free(raw_load_u64(table, i * 8))
     i += 1
   0
 
@@ -3829,6 +3855,30 @@ fn __bi_dec_chunks_small(bi, n, chunks) (i64 i64 i64) i64
 
   nchunks
 
+# Eight validated ASCII digits in little-endian byte order. Fold
+# pairs into bytes, four digits into halfwords and eight into a word.
+# The largest partial results are 99, 9999 and 99999999 respectively.
+fn __bi_dec_eight(p) (i64) u64
+  Tungsten.alwaysinline!
+  x = (raw_load_u64(p, 0) ## u64) & 0x0F0F_0F0F_0F0F_0F0F
+  x = (x * 10 + (x >> 8)) & 0x00FF_00FF_00FF_00FF
+  x = (x * 100 + (x >> 16)) & 0x0000_FFFF_0000_FFFF
+  (x * 10000 + (x >> 32)) & 0xFFFF_FFFF
+
+# The leading group has 1..19 digits. Never load past its last byte.
+fn __bi_dec_head(digits, count) (i64 i64) u64
+  Tungsten.alwaysinline!
+  v = 0 ## u64
+  i = 0
+  while i < (count & 7)
+    v = v * 10 + ((raw_load_u8(digits, i) - 48) ## u64)
+    i += 1
+  if count >= 16
+    return v * 10000000000000000 + __bi_dec_eight(digits + i) * 100000000 + __bi_dec_eight(digits + i + 8)
+  if count >= 8
+    return v * 100000000 + __bi_dec_eight(digits + i)
+  v
+
 fn __bi_dec_parse_small(digits, count) (i64 i64) i64
   cap = (count * 3322) / 64000 + 3
   r = w_rt_bigint_alloc_raw_hot(cap)
@@ -3836,29 +3886,16 @@ fn __bi_dec_parse_small(digits, count) (i64 i64) i64
   first = count % 19
   if first == 0
     first = 19
-  chunk = 0 ## u64
-  p = 0
-  while p < first
-    chunk = chunk * 10 + ((raw_load_u8(digits, p) - 48) ## u64)
-    p += 1
+  chunk = __bi_dec_head(digits, first) ## u64
+  p = first
   n = 0
   if chunk != 0
     raw_store_u64(out, 0, chunk ## i64)
     n = 1
   while p < count
-    chunk = 0 ## u64
-    q = 0
-    while q < 19
-      chunk = chunk * 10 + ((raw_load_u8(digits, p + q) - 48) ## u64)
-      q += 1
+    chunk = __bi_dec_head(digits + p, 19) ## u64
     p += 19
-    carry = chunk
-    idx = 0
-    while idx < n
-      t = ((raw_load_u64(out, idx * 8) ## u64) ## u128) * ((0x8AC7_2304_89E8_0000 ## u64) ## u128) + (carry ## u128)
-      raw_store_u64(out, idx * 8, (t ## u64) ## i64)
-      carry = (t >> 64) ## u64
-      idx += 1
+    carry = __asm_bn_mul_1(out, out, n, 0x8AC7_2304_89E8_0000 ## i64, chunk ## i64)
     if carry != 0
       raw_store_u64(out, n * 8, carry ## i64)
       n += 1
@@ -3882,8 +3919,18 @@ fn __bi_dec_parse_part(digits, count, table) (i64 i64 i64) i64
   # No carry can escape the hn + pn words of the product.
   n = hn + pn
   r = w_rt_bigint_alloc_raw_hot(n)
-  w_rt_bigint_mul_dispatch(r + 16, hi + 16, hn, power + 16, pn)
-  w_rt_bn_addto(r + 16, n, lo + 16, raw_load_i32(lo, 4))
+  # The low whole words of 10^(count - split) are zero. Copy that
+  # part of lo directly, and multiply and add only above it.
+  skip = (count - split) >> 6
+  dst = r + 16 + 8 * skip
+  w_rt_bigint_mul_dispatch(dst, hi + 16, hn, power + 16 + 8 * skip, pn - skip)
+  ln = raw_load_i32(lo, 4)
+  if ln < skip
+    raw_memcpy(r + 16, lo + 16, ln * 8)
+    raw_memset(r + 16 + ln * 8, 0, (skip - ln) * 8)
+  else
+    raw_memcpy(r + 16, lo + 16, skip * 8)
+    w_rt_bn_addto(dst, n - skip, lo + 16 + 8 * skip, ln - skip)
   if raw_load_u64(r + 16, (n - 1) * 8) == 0
     n -= 1
   raw_store_u32(r, 4, n)
@@ -4000,6 +4047,33 @@ fn w_bigint_to_s(r, base_wv) (i64 i64) i64
     return ccall_nobox("w_int_to_str_base_boxed", r, base_wv) ## i64
   __bi_to_s_base_any(__bi_ptr(r), __bi_signed_size(r), b)
 
+# Callers have validated count contiguous digits. The span is borrowed
+# only for this call, including when it points into a source string.
+fn w_rt_bigint_from_dec_digits(digits, count, neg) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_from_dec_digits")
+  while count > 0 && raw_load_u8(digits, 0) == 48
+    count -= 1
+    digits += 1
+  if count <= 19
+    return w_rt_bigint_finish_one_limb(__bi_dec_head(digits, count) ## i64, neg)
+  # At least 20 significant digits always need a heap value. Two
+  # groups fit in u128, including all 20-digit single-limb results.
+  if count <= 38
+    prefix = __bi_dec_head(digits, count - 19) ## u128
+    suffix = __bi_dec_head(digits + count - 19, 19) ## u128
+    value = prefix * ((0x8AC7_2304_89E8_0000 ## u64) ## u128) + suffix
+    high = (value >> 64) ## u64
+    pair = w_rt_bigint_alloc_raw_hot(2)
+    raw_store_u64(pair, 16, (value ## u64) ## i64)
+    raw_store_u64(pair, 24, high ## i64)
+    n = high == 0 ? 1 : 2
+    raw_store_u32(pair, 4, neg != 0 ? (0 - n) : n)
+    return __bi_box(pair)
+  r = count <= 1216 ? __bi_dec_parse_small(digits, count) : __bi_dec_parse_large(digits, count)
+  if neg != 0
+    raw_store_u32(r, 4, 0 - raw_load_i32(r, 4))
+  __bi_box(r)
+
 fn __bi_from_dec_cstr_n(s, len) (i64 i64) i64
   if s == 0 || len <= 0
     return __rt_box_int(0)
@@ -4026,6 +4100,8 @@ fn __bi_from_dec_cstr_n(s, len) (i64 i64) i64
     k += 1
   if count == 0
     return __rt_box_int(0)
+  if has_sep == 0
+    return w_rt_bigint_from_dec_digits(s + start, count, neg)
   if count <= 18
     v = 0 ## u64
     k = start
@@ -4036,36 +4112,20 @@ fn __bi_from_dec_cstr_n(s, len) (i64 i64) i64
           break
         v = v * 10 + ((c - 48) ## u64)
       k += 1
-    if v <= 0x7FFF_FFFF_FFFF || (neg != 0 && v == 0x8000_0000_0000)
-      return __rt_box_int(neg != 0 ? (0 - (v ## i64)) : (v ## i64))
-    r = w_rt_bigint_alloc_raw_hot_exact(1)
-    raw_store_u64(r + 16, 0, v ## i64)
-    raw_store_u32(r, 4, neg != 0 ? -1 : 1)
-    return __bi_box(r)
+    return w_rt_bigint_finish_one_limb(v ## i64, neg)
 
-  # Clean digits buffer
-  digits = s + start
-  scratch = 0
-  if has_sep != 0
-    scratch = raw_malloc(count)
-    d = 0
-    k = start
-    while k < len && d < count
-      c = raw_load_u8(s, k)
-      if c >= 48 && c <= 57
-        raw_store_u8(scratch, d, c)
-        d += 1
-      elsif c != 95
-        break
-      k += 1
-    digits = scratch
-
-  r = count <= 1216 ? __bi_dec_parse_small(digits, count) : __bi_dec_parse_large(digits, count)
-  if scratch != 0
-    raw_free(scratch)
-  if neg != 0
-    raw_store_u32(r, 4, 0 - raw_load_i32(r, 4))
-  w_rt_bigint_normalize(r)
+  scratch = raw_malloc(count)
+  d = 0
+  k = start
+  while d < count
+    c = raw_load_u8(s, k)
+    if c != 95
+      raw_store_u8(scratch, d, c)
+      d += 1
+    k += 1
+  result = w_rt_bigint_from_dec_digits(scratch, count, neg)
+  raw_free(scratch)
+  result
 
 fn w_bigint_from_dec_str(str_wv) (i64) i64
   Tungsten.export!("w_bigint_from_dec_str")

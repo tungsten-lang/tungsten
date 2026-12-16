@@ -1116,9 +1116,8 @@ use ./par
     c2 = insts[ii + 2]
     both = insts[ii + 3]
     br = insts[ii + 4]
-    return false if second.op != :lshr || second.ty != LLTY_I64 || c2.op != :icmp || c2.ty != LLTY_I64 || c2.pred != c1.pred
-    return false if first.k0 != LLOP_VAL || first.k1 != LLOP_IMM || first.v1 < 1 || first.v1 > 63
-    return false if second.k0 != LLOP_VAL || second.k1 != LLOP_IMM || second.v1 < 1 || second.v1 > 63
+    return false if second.op != first.op || second.ty != LLTY_I64 || c2.op != :icmp || c2.ty != LLTY_I64 || c2.pred != c1.pred
+    return false if first.k0 != LLOP_VAL || first.k1 != LLOP_IMM || second.k0 != LLOP_VAL || second.k1 != LLOP_IMM
     return false if c1.k0 != LLOP_VAL || c1.v0 != first.dst || c1.k1 != LLOP_IMM
     return false if c2.k0 != LLOP_VAL || c2.v0 != second.dst || c2.k1 != LLOP_IMM || c2.v1 != c1.v1
     return false if both.ty != LLTY_I1 || (both.op != :and && both.op != :or) || both.k0 != LLOP_VAL || both.k1 != LLOP_VAL
@@ -1126,11 +1125,24 @@ use ./par
     return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != both.dst
     return false if uses[first.dst] != 1 || uses[second.dst] != 1 || uses[c1.dst] != 1 || uses[c2.dst] != 1 || uses[both.dst] != 1
 
+    shift0 = first.v1
+    shift1 = second.v1
+    field = c1.v1
+    if first.op == :and
+      # (x & mask) == tag is equivalent to comparing the shifted
+      # high field only when no bits of the tag are discarded.
+      return false if first.v1 != second.v1 || (field & first.v1) != field
+      shift0 = lla64_low_ones_width(first.v1 ^ -1)
+      return false if shift0 == 0
+      shift1 = shift0
+      field = (field & 0xFFFFFFFFFFFFFFFF) >> shift0
+    elsif shift0 < 1 || shift0 > 63 || shift1 < 1 || shift1 > 63
+      return false
     r0 = reg_op64(R_X9, first.k0, first.v0)
     r1 = reg_op64(R_X10, second.k0, second.v0)
-    @a.mov_imm64(R_X11, c1.v1)
-    @a.lsr_xi(R_X10, r1, second.v1)
-    @a.cmp_r(R_X11, r0, first.v1, 1)
+    @a.mov_imm64(R_X11, field)
+    @a.lsr_xi(R_X10, r1, shift1)
+    @a.cmp_r(R_X11, r0, shift0, 1)
     cc = lla64_icmp_cc(c1.pred)
     # Evaluate the RHS when AND's first test succeeds or OR's fails.
     # Otherwise choose Z so the first result is preserved.
@@ -2941,7 +2953,7 @@ use ./par
           if consumed > 0
             ii += consumed
             next
-        if @do_peephole && op == :lshr && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
+        if @do_peephole && (op == :lshr || op == :and) && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5
           next
         if ty == LLTY_V2I64 && @do_simd && (op == :and || op == :or || op == :xor) && ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL && (@vec_reg_q[ins.v0] != nil || (slot_sp_off(ins.v0) <= 65520 && (slot_sp_off(ins.v0) & 15) == 0)) && (@vec_reg_q[ins.v1] != nil || (slot_sp_off(ins.v1) <= 65520 && (slot_sp_off(ins.v1) & 15) == 0)) && (@vec_reg_q[ins.dst] != nil || (slot_sp_off(ins.dst) <= 65520 && (slot_sp_off(ins.dst) & 15) == 0))

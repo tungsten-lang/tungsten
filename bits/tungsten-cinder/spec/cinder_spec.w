@@ -5661,6 +5661,31 @@ describe "Cinder scalar loop optimizations" ->
     expect(cinder_spec_has_insn?(obj.text, 0xFA400000, 0xFFE00C10)).to eq(true)
     expect(cinder_spec_has_insn?(live.text, 0xFA400000, 0xFFE00C10)).to eq(false)
 
+  it "combines masked high fields only for complete single-use comparisons" ->
+    ir = <<~LLVM
+      define i64 @pair(i64 %x, i64 %y) {
+      entry:
+        %a = and i64 %x, -281474976710656
+        %p = icmp eq i64 %a, -1407374883553280
+        %b = and i64 %y, -281474976710656
+        %q = icmp eq i64 %b, -1407374883553280
+        %both = and i1 %p, %q
+        br i1 %both, label %yes, label %no
+      yes:
+        ret i64 %x
+      no:
+        ret i64 %y
+      }
+    LLVM
+    either = ir.gsub("icmp eq", "icmp ne").gsub("and i1 ", "or i1 ")
+    live = ir.gsub("ret i64 %x", "ret i64 %a")
+    different = ir.gsub("%y, -281474976710656", "%y, -140737488355328")
+    hole = ir.gsub("-281474976710656", "-281474976710655")
+    outside = ir.gsub("-1407374883553280", "-1407374883553279")
+    [ir, either, live, different, hole, outside].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, CinderOptConfig.new(3))
+      expect(cinder_spec_has_insn?(obj.text, 0xFA400000, 0xFFE00C10)).to eq(input == ir || input == either)
+
   it "preserves the sign bit at the boundary of a zero-extended field" ->
     ir = <<~LLVM
       define i64 @field(i32 %n) {

@@ -225,9 +225,11 @@ JS_SCRIPT_AT = [0, 0]
   JS_CURRENT_URL[0] = oc
   v
 
--> js_run_builtin(src, name)
+# As with js_run_script, only pristine syntax can cross realm boundaries.
+# The host keeps ownership of the template. Each call gets fresh bindings.
+-> js_run_builtin(src, name, template = nil)
   JS_BUILTIN_SCRIPTS[name] = true
-  wk_run(src, name)
+  wk_run(src, name, nil, template)
 
 # Slow-script deadline per task (the old engine's watchdog; nothing checks it yet).
 JS_DEADLINE = JsTlsCell.new(1, 0)

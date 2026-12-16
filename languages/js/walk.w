@@ -2148,7 +2148,7 @@ WK_REF_FE = 0 - (1 << 45)
     return e.str
   if k == :member
     return wk_member(e, act)
-  if k == :call
+  if k == :call || k == :tagged_template
     act.pos = e
     return wk_call_expr(e, act)
   if k == :binary
@@ -2275,9 +2275,7 @@ WK_REF_FE = 0 - (1 << 45)
       i += 1
     r = sb.to_s
     ccall("w_value_free_w", sb)
-    return r
-  if k == :tagged_template
-    return wk_tagged(e, act)
+    return js_wtf8_rejoin(r)
   if k == :chain
     v = wk_chain(e.a, act)
     return v == WK_SHORT ? nil : v
@@ -2293,8 +2291,7 @@ WK_REF_FE = 0 - (1 << 45)
   js_throw(js_make_error("SyntaxError", "tier 0: expression " + k.to_s))
 
 
--> wk_tagged(e, act)
-  t = e.b
+-> wk_template_object(t)
   tc = js_realm().template_cache
   tobj = tc[t]
   if tobj == nil
@@ -2305,21 +2302,7 @@ WK_REF_FE = 0 - (1 << 45)
       raw.push(q.a)
     tobj = js_template_object(cooked, raw)
     tc[t] = tobj
-  c = e.a
-  this = nil
-  f = nil
-  if c.kind == :member && c.a.kind == :super
-    # super.tag`…`: the home object's prototype has the tag, this is the method's this
-    f = wk_super_get(c, act)
-    this = wk_this_for(c.a, act)
-  elsif c.kind == :member
-    this = wk_ev(c.a, act)
-    f = c.has?(F_COMPUTED) ? js_getv(this, wk_ev(c.b, act)) : js_getp_ic(this, c.b.str, wk_ic(c))
-  else
-    f = wk_ev(c, act)
-  args = [tobj]
-  t.a.each ->(x) args.push(wk_ev(x, act))
-  e.has?(F_TAIL) ? wk_tail_arr(f, this, args) : js_call_arr(f, this, args)
+  tobj
 
 # Optional chains: WK_SHORT travels out of the chain when a ?. link meets null/undefined.
 + WkShort
@@ -2346,6 +2329,9 @@ WK_SHORT = WkShort.new
   if k == :call
     c = e.a
     return wk_super_call(e, act) if c.kind == :super
+    # In (o?.m)(arg)?.x the inner chain ends before the call. Likewise
+    # eval(src)?.x still performs a direct eval before the optional read.
+    return wk_call_expr(e, act) if !e.has?(F_OPTIONAL) && (c.kind == :chain || e.d.is_a?(JaScope))
     c = c.a if c.kind == :chain
     this = nil
     f = nil
@@ -2365,6 +2351,10 @@ WK_SHORT = WkShort.new
           f = js_priv_get(this, wk_read_ref(c.b.x, act))
         else
           f = c.has?(F_COMPUTED) ? js_getv(this, wk_ev(c.b, act)) : js_getp_ic(this, c.b.str, wk_ic(c))
+    elsif c.kind == :ident && (act.f.dynamic || c.x.binding.kind == :dyn_eval)
+      ref = wk_dynamic_callee(c, act)
+      this = ref[0]
+      f = ref[1]
     else
       f = wk_chain(c, act)
       return WK_SHORT if f == WK_SHORT
@@ -2963,6 +2953,14 @@ WK_POLY_JIT_CNTS = {}
     i += 1
   out
 
+# A name found through with carries its binding object as the receiver.
+# Resolve the reference once, before any argument can change the scope.
+-> wk_dynamic_callee(c, act)
+  dyn = wk_dyn_find(c.str, c.x, act)
+  return [nil, wk_read_ref_static(c.x, act)] if dyn == nil
+  return [dyn[1], wk_with_get(dyn[1], c.str, act.f.strict)] if dyn[0] == :with
+  [nil, dyn[1][c.str]]
+
 -> wk_call_expr(e, act)
   e = e ## JsNode
   act = act ## WkAct
@@ -3001,31 +2999,18 @@ WK_POLY_JIT_CNTS = {}
       if !c.has?(F_COMPUTED) && o.is_a?(JS:Base) && f.is_a?(JS:Function)
         wk_record_poly_site(e, o.shape, f)
     return wk_call_args(f, o, e, act, tail)
+  this = nil
   if c.kind == :ident && (act.f.dynamic || c.x.binding.kind == :dyn_eval)
-    dyn = wk_dyn_find(c.str, c.x, act)
-    if dyn != nil
-      if dyn[0] == :with
-        f = wk_with_get(dyn[1], c.str, act.f.strict)
-        if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
-          args = wk_args(e.list, act)
-          return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-        return wk_call_args(f, dyn[1], e, act, tail)
-      f = dyn[1][c.str]
-      if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
-        args = wk_args(e.list, act)
-        return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-      return wk_call_args(f, nil, e, act, tail)
-    f = wk_read_ref_static(c.x, act)
-    if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
-      args = wk_args(e.list, act)
-      return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-    return wk_call_args(f, nil, e, act, tail)
-  f = wk_ev(c, act)
+    ref = wk_dynamic_callee(c, act)
+    this = ref[0]
+    f = ref[1]
+  else
+    f = wk_ev(c, act)
   if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
     # a direct eval (§19.2.1.1 PerformEval with direct = true)
     args = wk_args(e.list, act)
     return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-  wk_call_args(f, nil, e, act, tail)
+  wk_call_args(f, this, e, act, tail)
 
 # Direct eval: the code is analysed below the call's scope and runs as an arrow there,
 # on the caller's environment and this; its completion value is the result.
@@ -3112,6 +3097,14 @@ WK_POLY_JIT_CNTS = {}
 # Call node e's arguments, then the call (a non-callable f throws once they are evaluated).
 -> wk_call_args(f, this, e, act, tail = false)
   act = act ## WkAct
+  e = e ## JsNode
+  if e.kind == :tagged_template
+    args = [wk_template_object(e.b)]
+    i = 0
+    while i < e.b.a.size
+      args.push(wk_ev(e.b.a[i], act))
+      i += 1
+    return tail ? wk_tail_arr(f, this, args) : js_call_arr(f, this, args)
   list = e.list
   n = list.size
   if wk_has_spread?(list)
@@ -3182,31 +3175,41 @@ WK_POLY_JIT_CNTS = {}
       js_copy_data_properties(o, wk_ev(p.a, act), [])
     else
       key = p.has?(F_COMPUTED) ? js_to_property_key(wk_ev(p.a, act)) : wk_prop_key(p.a)
-      kind = p.str
-      if kind == "get" || kind == "set"
-        jf = p.b.x
-        f = js_method_closure(wk_code(jf), wk_env_for(jf, act), o)
-        js_gc_reg(f) if JS_GC_ON[0]
-        js_set_fn_name(f, key, kind)
-        cur = o.get_own_property(key)
-        g = kind == "get" ? f : (cur != nil && cur.accessor? ? cur.getter : nil)
-        st = kind == "set" ? f : (cur != nil && cur.accessor? ? cur.setter : nil)
-        o.define_accessor(key, g, st, ATTR_E + ATTR_C)
-      elsif key == "__proto__" && !p.has?(F_COMPUTED) && !p.has?(F_SHORTHAND) && !p.has?(F_METHOD)
-        v = wk_ev(p.b, act)
-        o.set_prototype_of(v) if js_object?(v) || v == JS_NULL
+      if wk_object_method?(p)
+        wk_define_object_method(o, p, key, act)
       else
-        if p.has?(F_METHOD) && p.b.kind == :function && p.b.x.is_a?(JaFunc)
-          jf = p.b.x
-          v = js_method_closure(wk_code(jf), wk_env_for(jf, act), o)
-          js_gc_reg(v) if JS_GC_ON[0]
-          js_set_fn_name(v, key, nil)
-        else
-          v = wk_ev(p.b, act)
-          js_set_fn_name(v, key, nil) if wk_anonymous_fn?(p.b) && !(p.b.kind == :class && wk_class_has_static_name?(p.b))
-        o.define(key, v, ATTR_DEFAULT)
+        wk_define_object_data(o, p, key, wk_ev(p.b, act))
     i += 1
   o
+
+# The walker and suspended literals create methods with the literal as
+# their home object, including accessors that form a getter/setter pair.
+-> wk_object_method?(p)
+  p.str == "get" || p.str == "set" || (p.has?(F_METHOD) && p.b.kind == :function && p.b.x.is_a?(JaFunc))
+
+-> wk_define_object_method(o, p, key, act)
+  jf = p.b.x
+  f = js_method_closure(wk_code(jf), wk_env_for(jf, act), o)
+  js_gc_reg(f) if JS_GC_ON[0]
+  kind = p.str
+  if kind == "get" || kind == "set"
+    js_set_fn_name(f, key, kind)
+    cur = o.get_own_property(key)
+    g = kind == "get" ? f : (cur != nil && cur.accessor? ? cur.getter : nil)
+    st = kind == "set" ? f : (cur != nil && cur.accessor? ? cur.setter : nil)
+    o.define_accessor(key, g, st, ATTR_E + ATTR_C)
+  else
+    js_set_fn_name(f, key, nil)
+    o.define(key, f, ATTR_DEFAULT)
+  nil
+
+-> wk_define_object_data(o, p, key, v)
+  if key == "__proto__" && !p.has?(F_COMPUTED) && !p.has?(F_SHORTHAND) && !p.has?(F_METHOD)
+    o.set_prototype_of(v) if js_object?(v) || v == JS_NULL
+  else
+    js_set_fn_name(v, key, nil) if wk_anonymous_fn?(p.b) && !(p.b.kind == :class && wk_class_has_static_name?(p.b))
+    o.define(key, v, ATTR_DEFAULT)
+  nil
 
 -> wk_class_has_static_name?(n)
   i = 0

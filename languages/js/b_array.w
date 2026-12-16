@@ -20,17 +20,13 @@ in JS
 # Do Array.prototype and Object.prototype hold no index-like keys? Then a write past a
 # plain array's end cannot meet a setter or a read-only property on its chain. Cached per
 # prototype epoch (both are marked as prototypes, so any change to their keys bumps it).
-JS_PROTO_CLEAN = [-1, false, nil]
-
 -> js_array_protos_clean?
   e = JS_EPOCH[0]
-  c = JS_PROTO_CLEAN
-  r = js_realm()
-  return c[1] if c[0] == e && c[2] == r
-  ok = !js_has_index_key?(r.array_proto) && !js_has_index_key?(r.object_proto)
-  c[0] = e
-  c[1] = ok
-  c[2] = r
+  r = js_realm() ## Realm
+  return r.array_protos_clean if r.array_index_epoch == e
+  ok = r.array_proto.proto == r.object_proto && r.object_proto.proto == nil && !js_has_index_key?(r.array_proto) && !js_has_index_key?(r.object_proto)
+  r.array_index_epoch = e
+  r.array_protos_clean = ok
   ok
 
 -> js_has_index_key?(o)
@@ -43,7 +39,7 @@ JS_PROTO_CLEAN = [-1, false, nil]
 
 # A plain array that can grow without the generic algorithm.
 -> js_growable_array?(o)
-  js_plain_array?(o) && js_array_protos_clean?
+  js_plain_array?(o) && !JS_MULTI_REALM[0] && js_array_protos_clean?
 
 -> js_len_of(o)
   return js_arr_len(o) if js_array?(o)
@@ -100,13 +96,29 @@ JS_PROTO_CLEAN = [-1, false, nil]
 
 # ArraySpeciesCreate (§10.4.2.3)
 -> js_species_create(o, n)
-  c = js_array_species_ctor(o)
+  js_species_construct(js_array_species_ctor(o), n)
+
+-> js_species_construct(c, n)
   return js_construct(c, [n + ~0.0], nil) if c != nil
   js_species_new_array(n, false)
 
+# Both Array and Array.prototype participate in prototype invalidation.
+# Cache only the original constructor and species getter, never the
+# result of running a user getter.
+-> js_default_array_species?(r)
+  epoch = JS_EPOCH[0]
+  return true if r.array_species_epoch == epoch
+  ac = r.intrinsic("Array")
+  return false if r.array_proto.get_own("constructor") != ac
+  getter = r.intrinsics["%ArraySpeciesGetter%"]
+  return false if getter == nil || ac.getter_of(SYM_SPECIES) != getter
+  r.array_species_epoch = epoch
+  true
+
 # The constructor ArraySpeciesCreate calls for o, or nil when it makes a plain Array.
 -> js_array_species_ctor(o)
-  r = js_realm()
+  r = js_realm() ## Realm
+  return nil if js_plain_array?(o) && !JS_MULTI_REALM[0] && js_default_array_species?(r)
   if js_is_array(o)
     c = jget(o, "constructor")
     if js_is_constructor?(c)
@@ -148,22 +160,40 @@ JS_PROTO_CLEAN = [-1, false, nil]
   js_array_set_proto(a, proto) if proto != r.array_proto
   a
 
+# With an ordinary source, no inherited indexes and no user callbacks,
+# visit only the present data properties. Missing indices become actual
+# undefined elements. An accessor requires the ordered Get loop below.
+-> js_from_data_properties(o, n)
+  keys = o.own_keys
+  values = Array.new(n, nil)
+  i = 0
+  while i < keys.size
+    key = keys[i]
+    if js_string?(key) && js_array_index?(key)
+      k = key.to_i
+      if k < n
+        return nil if (o.attr(key) & ATTR_ACCESSOR) != 0
+        values[k] = o.get_own(key)
+    i += 1
+  js_mark_array(values)
+
 -> js_array_from(this, items, mapfn, this_arg)
   r = js_realm()
   js_throw_type("Array.from requires that the second argument, when provided, be a function") if mapfn != nil && !js_callable?(mapfn)
   js_throw_type("Array.from requires an array-like object - not null or undefined") if js_nullish?(items)
   ctor = this != r.intrinsic("Array") && js_is_constructor?(this)
-  usable = js_nullish?(items) ? nil : js_get_method(items, SYM_ITERATOR)
-  if usable != nil
+  # A built-in iterator can use the same indexed record as for-of.
+  # Check before GetMethod so an iterator getter cannot be read twice.
+  builtin = !ctor && js_builtin_iterable?(items)
+  if builtin && mapfn == nil
+    if js_array?(items) && js_dense_prefix?(items, items.size)
+      return js_dense_copy(items, 0, items.size)
+    return js_mark_array(js_append_iterable([], items))
+  usable = builtin ? nil : js_get_method(items, SYM_ITERATOR)
+  if builtin || usable != nil
     a = ctor ? js_construct(this, [], nil) : js_mark_array([])
-    # the mapper runs as each value is read (it may change the source)
     k = 0
-    if !ctor && mapfn == nil && js_array?(items) && js_array_iter_pristine?(items)
-      while k < js_arr_len(items)
-        a.push(js_arr_elem(items, k))
-        k += 1
-      return a
-    rec = js_get_iterator_with(items, usable)
+    rec = builtin ? JS:IterRecord.new(items, nil, 0) : js_get_iterator_with(items, usable)
     fp = mapfn != nil ? js_cb_fp(mapfn) : 0
     begin
       while true
@@ -174,29 +204,49 @@ JS_PROTO_CLEAN = [-1, false, nil]
         elsif mapfn != nil
           x = js_call(mapfn, this_arg, 2, x, k + ~0.0, nil, nil, nil)
           fp = js_cb_fp(mapfn)
-        js_create_data(a, k.to_s, x)
+        if ctor
+          js_create_data(a, k.to_s, x)
+        else
+          a.push(x)
         k += 1
     rescue e
       js_iter_close_quiet(rec) if !rec.done
       raise e
-    js_set_len(a, k)
+    js_set_len(a, k) if ctor
     return a
   o = js_to_obj(items)
   n = js_len_of(o)
   js_throw_range("Invalid array length") if !ctor && n > 4294967295
-  a = ctor ? js_construct(this, [n + ~0.0], nil) : js_mark_array([])
+  a = ctor ? js_construct(this, [n + ~0.0], nil) : nil
   fp = mapfn != nil ? js_cb_fp(mapfn) : 0
+  # Without index keys each read yields undefined. A mapper or custom
+  # result can add properties between reads, so guard both the source
+  # shape and the prototype epoch on every iteration.
+  empty_shape = nil
+  if n >= 8 && n <= 4294967295 && o.is_a?(JS:Object) && !o.exotic?
+    sh = o.shape
+    if !sh.dict && sh.count < n && sh.proto == r.object_proto && js_array_protos_clean?
+      if !ctor && mapfn == nil && n <= SPARSE_GAP
+        result = js_from_data_properties(o, n)
+        return result if result != nil
+      elsif !js_has_index_key?(o)
+        empty_shape = sh
+  a = js_mark_array([]) if !ctor
+  epoch = JS_EPOCH[0]
   k = 0
   while k < n
-    x = js_el(o, k)
+    x = empty_shape != nil && o.shape == empty_shape && epoch == JS_EPOCH[0] ? nil : js_el(o, k)
     if fp != 0
       x = js_cb_call(fp, mapfn, this_arg, 2, x, k + ~0.0, nil, nil)
     elsif mapfn != nil
       x = js_call(mapfn, this_arg, 2, x, k + ~0.0, nil, nil, nil)
       fp = js_cb_fp(mapfn)
-    js_create_data(a, k.to_s, x)
+    if ctor
+      js_create_data(a, k.to_s, x)
+    else
+      a.push(x)
     k += 1
-  js_set_len(a, n)
+  js_set_len(a, n) if ctor
   a
 
 # Array.fromAsync (ES2026 §23.1.2.2)
@@ -441,7 +491,11 @@ fn jsr_filter_f64_mod(src, dst, n, eq_mode, k_i, c_i) (i64 i64 i64 i64 i64 i64) 
   chk_ord:
     %dx = bitcast i64 %u to double
     %ord = fcmp ord double %dx, %dx
-    br i1 %ord, label %chk_int, label %fail
+    br i1 %ord, label %check_range, label %fail
+  check_range:
+    %abs = and i64 %u, 9223372036854775807
+    %fits = icmp ult i64 %abs, u0x43E0000000000000
+    br i1 %fits, label %chk_int, label %fp_mod
   chk_int:
     %xi = fptosi double %dx to i64
     %xf = sitofp i64 %xi to double
@@ -478,30 +532,8 @@ fn jsr_filter_f64_mod(src, dst, n, eq_mode, k_i, c_i) (i64 i64 i64 i64 i64 i64) 
     ret i64 -1
   IR
 
-fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
-  ll <<~IR
-    %dp = inttoptr i64 %dst to ptr
-    %sp = inttoptr i64 %src to ptr
-    br label %init
-  init:
-    br label %loop
-  loop:
-    %i = phi i64 [ 0, %init ], [ %ni, %body ]
-    %done = icmp sge i64 %i, %n
-    br i1 %done, label %ok, label %body
-  body:
-    %ps = getelementptr i64, ptr %sp, i64 %i
-    %pd = getelementptr i64, ptr %dp, i64 %i
-    %v = load i64, ptr %ps, align 8
-    store i64 %v, ptr %pd, align 8
-    %ni = add i64 %i, 1
-    br label %loop
-  ok:
-    ret i64 0
-  IR
-
 -> js_hof_single_ret(f, nparams)
-  return nil if !f.is_a?(JS:Function) || f.code == nil || (f.code.flags & CODE_CLASS) != 0
+  return nil if !f.is_a?(JS:Function) || f.code == nil || (f.code.flags & (CODE_CLASS | CODE_ASYNC | CODE_GEN)) != 0
   jf = f.code.node
   return nil if !jf.is_a?(JaFunc) || !jf.simple || jf.dynamic || jf.free.size > 0 || jf.params.size != nparams
   n = jf.node
@@ -510,17 +542,13 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
     re = n.b
   elsif n.b.is_a?(Array) && n.b.size == 1 && n.b[0].kind == :return
     re = n.b[0].a
-  return nil if re == nil
-  [jf, re]
+  re
 
 -> js_arr_map_fast(o, f)
-  return nil if !js_default_species?(o)
   ob = wvalue_bits(o) ## i64
-  return nil if (jsr_aflags(ob) & 15) != JS_AF_ARRAY || jsr_arr_start(ob) != 0
-  info = js_hof_single_ret(f, 1)
-  return nil if info == nil
-  jf = info[0]
-  re = info[1]
+  re = js_hof_single_ret(f, 1)
+  return nil if re == nil
+  jf = f.code.node
   return nil if re.kind != :binary
   op_s = re.str
   op = op_s == "*" ? 1 : (op_s == "+" ? 2 : (op_s == "-" ? 3 : (op_s == "/" ? 4 : 0)))
@@ -535,18 +563,15 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
   n = o.size
   out = Array.new(n, nil)
   if n > 0
-    ok = jsr_map_f64_k(jsr_arr_slots_ptr(ob), jsr_arr_slots_ptr(wvalue_bits(out) ## i64), n, op, wvalue_bits(kv) ## i64, wvalue_bits(js_nan()) ## i64)
+    ok = jsr_map_f64_k(jsr_dense_slots(ob), jsr_arr_slots_ptr(wvalue_bits(out) ## i64), n, op, wvalue_bits(kv) ## i64, wvalue_bits(js_nan()) ## i64)
     return nil if ok == 0
   js_mark_array(out)
 
 -> js_arr_filter_fast(o, f)
-  return nil if !js_default_species?(o)
   ob = wvalue_bits(o) ## i64
-  return nil if (jsr_aflags(ob) & 15) != JS_AF_ARRAY || jsr_arr_start(ob) != 0
-  info = js_hof_single_ret(f, 1)
-  return nil if info == nil
-  jf = info[0]
-  re = info[1]
+  re = js_hof_single_ret(f, 1)
+  return nil if re == nil
+  jf = f.code.node
   return nil if re.kind != :binary || (re.str != "===" && re.str != "!==" && re.str != "==" && re.str != "!=")
   eq_mode = (re.str == "===" || re.str == "==") ? 1 : 0
   p0 = jf.params[0]
@@ -559,21 +584,80 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
   kf = lhs.b.a
   cf = rhs.a
   return nil if kf != kf || cf != cf || kf == ~0.0
+  return nil if kf < ~-2147483648.0 || kf > ~2147483647.0 || cf < ~-2147483648.0 || cf > ~2147483647.0
   ki = kf.to_i
   ci = cf.to_i
-  return nil if ki == 0 || ki.to_f != kf || ci.to_f != cf || kf < ~-2147483648.0 || kf > ~2147483647.0 || cf < ~-2147483648.0 || cf > ~2147483647.0
+  return nil if ki == 0 || ki.to_f != kf || ci.to_f != cf
   n = o.size
   return js_mark_array([]) if n == 0
+  dst_p = js_filter_buffer(n)
+  cnt = jsr_filter_f64_mod(jsr_dense_slots(ob), dst_p, n, eq_mode, ki, ci)
+  return nil if cnt < 0
+  js_filter_result(dst_p, cnt)
+
+-> js_filter_buffer(n)
   buf = JS_SORT_SCRATCH[0]
   if buf.size < n
     buf = i64[n]
     JS_SORT_SCRATCH[0] = buf
-  dst_p = jsr_arr_slots_ptr(wvalue_bits(buf) ## i64)
-  cnt = jsr_filter_f64_mod(jsr_arr_slots_ptr(ob), dst_p, n, eq_mode, ki, ci)
-  return nil if cnt < 0
-  out = Array.new(cnt, nil)
-  jsr_copy_u64s(jsr_arr_slots_ptr(wvalue_bits(out) ## i64), dst_p, cnt) if cnt > 0
-  js_mark_array(out)
+  jsr_arr_slots_ptr(wvalue_bits(buf) ## i64)
+
+-> js_filter_result(p, count)
+  return js_arr0_fast() if count == 0
+  js_mark_array(wvalue_from_bits(jsr_arr_from_buf_raw(p ## i64, 0, count ## i64)))
+
+# A single comparison of the parameter and a numeric literal has no
+# effects while its inputs are numbers. On the first other value, restart
+# with normal callbacks so coercions, throws and mutations occur in order.
+# -2 means fallback, -1 means no match. With a destination return a count.
+fn jsr_predicate_scan(src, i, stop, step, op, key, wanted, dst) (i64 i64 i64 i64 i64 i64 i64 i64) i64
+  count = 0 ## i64
+  while i != stop
+    v = jsr_slot_u64(src, i)
+    return -2 if jsr_num(v) == 0
+    if op == 1
+      b = jsr_flt(v, key)
+    elsif op == 2
+      b = jsr_fle(v, key)
+    elsif op == 3
+      b = jsr_flt(key, v)
+    elsif op == 4
+      b = jsr_fle(key, v)
+    else
+      b = jsr_feq(v, key)
+    if b == wanted
+      return i if dst == 0
+      jsr_slot_set_u64(dst, count, v)
+      count += 1
+    i += step
+  dst == 0 ? -1 : count
+
+-> js_arr_predicate(o, f, n, mode, back)
+  return nil if n < 16 || JS_DEADLINE_SEC[0] > ~0.0 || JS_UI_PUMP_HOOK[0] != nil || JS_PROF_ON[0] || !js_dense_prefix?(o, n)
+  e = js_hof_single_ret(f, 1)
+  return nil if e == nil
+  return nil if e.kind != :binary || e.a.kind != :ident || e.a.x == nil || e.a.x.binding != f.code.node.params[0] || e.b.kind != :num
+  s = e.str
+  wanted = mode == :every ? 1 : 2
+  if s == "<"
+    op = 1
+  elsif s == "<="
+    op = 2
+  elsif s == ">"
+    op = 3
+  elsif s == ">="
+    op = 4
+  elsif s == "==" || s == "===" || s == "!=" || s == "!=="
+    op = 5
+    wanted = 3 - wanted if s == "!=" || s == "!=="
+  else
+    return nil
+  dst = mode == :filter ? js_filter_buffer(n) : 0
+  p = jsr_dense_slots(wvalue_bits(o) ## i64)
+  result = jsr_predicate_scan(p, back ? n - 1 : 0, back ? -1 : n, back ? -1 : 1, op, wvalue_bits(e.b.a) ## i64, wanted, dst)
+  return nil if result == -2
+  return js_filter_result(dst, result) if mode == :filter
+  result
 
 # ---- iteration-style methods: f.call(thisArg, value, index, obj) ----
 #
@@ -709,21 +793,23 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
   js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
   true
 
--> js_arr_each(this, args, mode)
+-> js_arr_each(this, f, t, mode)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, "Array.prototype." + (mode == :each ? "forEach" : mode.to_s))
-  t = js_arg(args, 1)
-  if mode == :map
-    fast = js_arr_map_fast(o, f)
-    return fast if fast != nil
-  elsif mode == :filter
-    fast = js_arr_filter_fast(o, f)
-    return fast if fast != nil
+  js_throw_type("Array.prototype." + (mode == :each ? "forEach" : mode.to_s) + " callback must be a function") if !js_callable?(f)
   out = nil
   own = false
+  if mode == :some || mode == :every
+    idx = js_arr_predicate(o, f, n, mode, false)
+    return mode == :every ? idx == -1 : idx >= 0 if idx != nil
   if mode == :map || mode == :filter
     sc = js_array_species_ctor(o)
+    if sc == nil && mode == :filter
+      filtered = js_arr_predicate(o, f, n, mode, false)
+      return filtered if filtered != nil
+    if sc == nil && (js_array_flags(o) & 15) == JS_AF_ARRAY && o.size == n
+      fast = mode == :map ? js_arr_map_fast(o, f) : js_arr_filter_fast(o, f)
+      return fast if fast != nil
     if sc != nil
       out = js_construct(sc, [(mode == :map ? n : 0) + ~0.0], nil)
     elsif mode == :map
@@ -809,11 +895,14 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
     i += 1
   true
 
--> js_arr_find(this, args, from_end, want_index)
+-> js_arr_find(this, f, t, from_end, want_index)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, "Array.prototype.find" + (from_end ? "Last" : "") + (want_index ? "Index" : ""))
-  t = js_arg(args, 1)
+  js_throw_type("Array.prototype.find" + (from_end ? "Last" : "") + (want_index ? "Index" : "") + " callback must be a function") if !js_callable?(f)
+  idx = js_arr_predicate(o, f, n, :find, from_end)
+  if idx != nil
+    return idx + ~0.0 if want_index
+    return idx < 0 ? nil : o[idx]
   ob = wvalue_bits(o) ## i64
   arr = js_array?(o)
   hb = wvalue_bits(JS_HOLE) ## i64
@@ -892,6 +981,135 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
     i += step
   acc
 
+# A read of [0, n) needs no property lookup when every index has an own
+# data slot. Recheck the captured length after argument coercions, which
+# can shorten the array, install accessors or replace its prototype.
+-> js_dense_prefix?(o, n)
+  (js_array_flags(o) & (JS_AF_ARRAY | JS_AF_HOLES | JS_AF_SPARSE)) == JS_AF_ARRAY && n <= o.size
+
+# WArray.shift can leave a nonzero start. Use the logical slot zero in
+# these kernels, and never hold the pointer across a resize or JS call.
+fn jsr_dense_slots(ab) (i64) i64
+  jsr_arr_slots_ptr(ab) + (jsr_arr_start(ab) << 3)
+
+# All ranges are bounded by the dense prefix checked by the caller.
+-> js_dense_copy(a, start, n)
+  return js_mark_array([]) if n == 0
+  p = jsr_dense_slots(wvalue_bits(a) ## i64)
+  js_mark_array(wvalue_from_bits(jsr_arr_from_buf_raw(p, start ## i64, n ## i64)))
+
+fn jsr_dense_move(ab, to, from, count) (i64 i64 i64 i64) i64
+  p = jsr_dense_slots(ab)
+  raw_memmove(p + (to << 3), p + (from << 3), count << 3)
+  0
+
+fn jsr_dense_reverse(p, n) (i64 i64) i64
+  i = 0
+  j = n - 1
+  while i + 2 < j
+    a = jsr_slot_u64(p, i)
+    b = jsr_slot_u64(p, j)
+    c = jsr_slot_u64(p, i + 1)
+    d = jsr_slot_u64(p, j - 1)
+    jsr_slot_set_u64(p, i, b)
+    jsr_slot_set_u64(p, j, a)
+    jsr_slot_set_u64(p, i + 1, d)
+    jsr_slot_set_u64(p, j - 1, c)
+    i += 2
+    j -= 2
+  while i < j
+    a = jsr_slot_u64(p, i)
+    b = jsr_slot_u64(p, j)
+    jsr_slot_set_u64(p, i, b)
+    jsr_slot_set_u64(p, j, a)
+    i += 1
+    j -= 1
+  0
+
+fn jsr_dense_fill(p, v, i, stop) (i64 i64 i64 i64) i64
+  # Seed a short run, then double it with non-overlapping bulk copies.
+  start = i
+  while i < stop && i - start < 32
+    jsr_slot_set_u64(p, i, v)
+    i += 1
+  while i < stop
+    count = i - start
+    count = stop - i if count > stop - i
+    raw_memcpy(p + (i << 3), p + (start << 3), count << 3)
+    i += count
+  0
+
+# Except for signed zero, non-NaN numbers have a unique representation.
+# A search for NaN only matches in includes (SameValueZero).
+fn jsr_scan_slots(p, key, i, stop, step, zero) (i64 i64 i64 i64 i64 i64) i64
+  if (key << 1) == (zero << 1)
+    while i != stop
+      v = jsr_slot_u64(p, i)
+      return i if (v << 1) == (zero << 1)
+      i += step
+  else
+    while i != stop
+      return i if jsr_slot_u64(p, i) == key
+      i += step
+  -1
+
+fn jsr_scan_nan(p, i, stop) (i64 i64 i64) i64
+  while i < stop
+    v = jsr_slot_u64(p, i)
+    return i if jsr_num(v) != 0 && jsr_is_nonnan_num(v) == 0
+    i += 1
+  -1
+
+# Strings and BigInts can be equal without sharing storage. String
+# equality also handles ropes and slices with distinct backing stores.
+fn jsr_scan_strings(p, key, i, stop, step, sb) (i64 i64 i64 i64 i64 i64) i64
+  # Inline strings (up to five bytes) include length and content in the
+  # word. A rope or slice of the same length still needs content equality.
+  if (key & 14) <= 10 && jb_is_flat_str(key) != 0
+    while i != stop
+      v = jsr_slot_u64(p, i)
+      return i if v == key
+      if ((v & 14) > 10 || jb_is_flat_str(v) == 0) && jsr_str(v) != 0
+        return i if (ccall_nobox("w_string_content_equal", v, key) ## i64) == 2
+      i += step
+    return -1
+  key_len = jit_flat_str_len(key, sb)
+  # For flat strings of at least eight bytes, reject a different prefix
+  # in one load. Only borrow the bytes while no JS code can run.
+  prefix = 0 ## i64
+  prefix = jb_ld_i64_u(jit_flat_ascii_ptr(key, sb)) if key_len >= 8
+  while i != stop
+    v = jsr_slot_u64(p, i)
+    return i if v == key
+    len = jit_flat_str_len(v, sb)
+    if len < 0 || key_len < 0
+      return i if jsr_str(v) != 0 && (ccall_nobox("w_string_content_equal", v, key) ## i64) == 2
+    elsif key_len == len
+      if len < 8 || jb_ld_i64_u(jit_flat_ascii_ptr(v, sb)) == prefix
+        return i if (ccall_nobox("w_string_content_equal", v, key) ## i64) == 2
+    i += step
+  -1
+
+# A missing slot cannot match a JS value in indexOf. For includes it
+# reads as undefined, so leave that particular search to Get.
+-> js_searchable_prefix?(o, n, read_holes)
+  return true if js_dense_prefix?(o, n)
+  !read_holes && js_growable_array?(o) && n <= o.size
+
+-> js_dense_search(o, x, k, stop, step, includes)
+  if x.is_a?(JS:BigIntValue)
+    a = o ## Array
+    while k != stop
+      return k if js_strict_eq(a[k], x)
+      k += step
+    return -1
+  p = jsr_dense_slots(wvalue_bits(o) ## i64)
+  key = wvalue_bits(x) ## i64
+  return jsr_scan_strings(p, key, k, stop, step, JIT_RT_TBL[RT_K_SLAB_BASE]) if jsr_str(key) != 0
+  if jsr_num(key) != 0 && jsr_is_nonnan_num(key) == 0
+    return includes ? jsr_scan_nan(p, k, stop) : -1
+  jsr_scan_slots(p, key, k, stop, step, wvalue_bits(~0.0) ## i64)
+
 -> js_arr_index_of(this, args, last)
   o = js_to_obj(this)
   n = js_len_of(o)
@@ -900,8 +1118,9 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
   if last
     i = args.size > 1 ? js_to_integer(args[1]) : n - ~1.0
     i = i < ~0.0 ? i + n : (i > n - ~1.0 ? n - ~1.0 : i)
+    return ~-1.0 if i < ~0.0
     k = i.to_i
-    return ~-1.0 if k < 0
+    return js_dense_search(o, x, k, -1, -1, false) + ~0.0 if js_searchable_prefix?(o, k + 1, false)
     if js_array?(o) && (js_array_flags(o) & JS_AF_SPARSE) != 0 && !JS_PROTO_INDEX[0]
       idxs = js_array_sparse_indices(o)
       j = idxs.size - 1
@@ -917,14 +1136,10 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
     return ~-1.0
   k = js_rel_index(js_arg(args, 1), n, 0)
   return ~-1.0 if k >= n
+  if js_searchable_prefix?(o, n, false)
+    return js_dense_search(o, x, k, n, 1, false) + ~0.0
   if js_array?(o)
     f = js_array_flags(o)
-    if (f & (JS_AF_HOLES | JS_AF_EXT | JS_AF_SPARSE)) == 0
-      lim = o.size < n ? o.size : n
-      while k < lim
-        return k + ~0.0 if js_strict_eq(o[k], x)
-        k += 1
-      return ~-1.0
     if (f & JS_AF_SPARSE) != 0 && !JS_PROTO_INDEX[0]
       idxs = js_array_sparse_indices(o)
       j = 0
@@ -945,6 +1160,8 @@ fn jsr_cb_reduce(fp, fb, ob, i, stop, step, acc, hb, st) (i64 i64 i64 i64 i64 i6
   return false if n == 0
   x = js_arg(args, 0)
   k = js_rel_index(js_arg(args, 1), n, 0)
+  return false if k >= n
+  return js_dense_search(o, x, k, n, 1, true) >= 0 if js_searchable_prefix?(o, n, x == nil)
   while k < n
     return true if js_same_value_zero(js_el(o, k), x)
     k += 1
@@ -1106,21 +1323,15 @@ JS_JOIN_GUARD = []
   js_set_len(o, n + c)
   (n + c) + ~0.0
 
-# Is this array's species the intrinsic Array (so a plain copy is the right result)?
--> js_default_species?(o)
-  return false if !js_plain_array?(o)
-  r = js_realm()
-  c = r.array_proto.get_own("constructor")
-  c == r.intrinsic("Array") && jget(c, SYM_SPECIES) == c
-
 -> js_arr_slice(this, args)
   o = js_to_obj(this)
   n = js_len_of(o)
   a = js_rel_index(js_arg(args, 0), n, 0)
   b = js_rel_index(js_arg(args, 1), n, n)
-  if js_default_species?(o) && b <= o.size && (js_array_flags(o) & JS_AF_HOLES) == 0
-    return js_mark_array(b > a ? js_arr_copy(o, a, b - a) : [])
-  res = js_species_create(o, b > a ? b - a : 0)
+  count = b > a ? b - a : 0
+  ctor = js_array_species_ctor(o)
+  return js_dense_copy(o, a, count) if ctor == nil && js_dense_prefix?(o, b)
+  res = js_species_construct(ctor, count)
   k = a
   j = 0
   while k < b
@@ -1145,29 +1356,36 @@ JS_JOIN_GUARD = []
     dc = d > (n - start) + ~0.0 ? n - start : d.to_i
   items = args.size > 2 ? js_arr_copy(args, 2, args.size - 2) : JS_NO_ARGS
   js_throw_type("Splice result length exceeds 2^53-1") if n + items.size - dc > 9007199254740991
-  if js_default_species?(o) && (js_array_flags(o) & JS_AF_HOLES) == 0 && js_array_protos_clean?
-    el = o
-    # copies: avoid Array#slice views and keep storage independent of pushes below
-    removed = js_arr_copy(el, start, dc)
-    tail = js_arr_copy(el, start + dc, el.size - start - dc)
-    while el.size > start
-      el.pop
+  # Resolve species just once. Its getter, and the index conversions above,
+  # can change the receiver, so validate storage and length afterwards.
+  ctor = js_array_species_ctor(o)
+  ic = items.size
+  if ctor == nil && (js_array_flags(o) & 15) == JS_AF_ARRAY && o.size == n && (ic <= dc || js_growable_array?(o))
+    removed = js_dense_copy(o, start, dc)
+    new_len = n + ic - dc
+    if new_len > n
+      arena = jsr_arr_is_arena(wvalue_bits(o) ## i64) != 0
+      while o.size < new_len
+        if arena
+          js_arena_push_one(o, nil)
+        else
+          o.push(nil)
+    tail = n - start - dc
+    if ic != dc && tail > 0
+      jsr_dense_move(wvalue_bits(o) ## i64, start + ic, start + dc, tail)
+    while o.size > new_len
+      o.pop
     i = 0
-    while i < items.size
-      el.push(items[i])
+    while i < ic
+      o[start + i] = items[i]
       i += 1
-    i = 0
-    while i < tail.size
-      el.push(tail[i])
-      i += 1
-    return js_mark_array(removed)
-  removed = js_species_create(o, dc)
+    return removed
+  removed = js_species_construct(ctor, dc)
   k = 0
   while k < dc
     js_create_data(removed, k.to_s, js_el(o, start + k)) if js_has_el?(o, start + k)
     k += 1
   js_set_len(removed, dc)
-  ic = items.size
   if ic < dc
     k = start
     while k < n - dc
@@ -1197,8 +1415,11 @@ JS_JOIN_GUARD = []
 
 -> js_arr_concat(this, args)
   o = js_to_obj(this)
-  a = js_species_create(o, 0)
-  plain = js_plain_array?(a) && a.size == 0
+  ctor = js_array_species_ctor(o)
+  # A custom species can publish its result to getters on the inputs.
+  # Only the intrinsic result is private and can be appended to directly.
+  plain = ctor == nil
+  a = plain ? [] : js_construct(ctor, [~0.0], nil)
   n = 0
   holes = false
   j = -1
@@ -1207,48 +1428,31 @@ JS_JOIN_GUARD = []
     if js_spreadable?(x)
       len = js_len_of(x)
       js_throw_type("Concatenated length exceeds 2^53-1") if n + len > 9007199254740991
-      if plain && js_array?(x) && (js_array_flags(x) & JS_AF_SPARSE) == 0
-        k = 0
-        while k < x.size
-          e = x[k]
-          if e == JS_HOLE
-            if js_has_el?(x, k)
-              e = js_el(x, k)
-            else
-              holes = true
-          a.push(e)
-          k += 1
-        n += x.size
+      if plain && js_dense_prefix?(x, len)
+        js_append_dense(a, x)
       else
         k = 0
         while k < len
           if js_has_el?(x, k)
             if plain
-              while a.size < n + k
-                a.push(JS_HOLE)
-                holes = true
               a.push(js_el(x, k))
             else
               js_create_data(a, (n + k).to_s, js_el(x, k))
+          elsif plain
+            holes = true
+            a.push(JS_HOLE)
           k += 1
-        n += len
+      n += len
     else
       js_throw_type("Concatenated length exceeds 2^53-1") if n >= 9007199254740991
       if plain
-        while a.size < n
-          a.push(JS_HOLE)
-          holes = true
         a.push(x)
       else
         js_create_data(a, n.to_s, x)
       n += 1
     j += 1
   if plain
-    while a.size < n
-      a.push(JS_HOLE)
-      holes = true
-    js_mark_holey(a) if holes
-    return a
+    return holes ? js_mark_holey(a) : js_mark_array(a)
   js_set_len(a, n)
   a
 
@@ -1260,16 +1464,9 @@ JS_JOIN_GUARD = []
 
 -> js_arr_reverse(this)
   o = js_to_obj(this)
-  if js_plain_array?(o) && (js_array_flags(o) & JS_AF_HOLES) == 0
-    el = o
-    i = 0
-    j = el.size - 1
-    while i < j
-      t = el[i]
-      el[i] = el[j]
-      el[j] = t
-      i += 1
-      j -= 1
+  if (js_array_flags(o) & 15) == JS_AF_ARRAY
+    p = jsr_dense_slots(wvalue_bits(o) ## i64)
+    jsr_dense_reverse(p, o.size)
     return o
   n = js_len_of(o)
   lo = 0
@@ -1299,11 +1496,15 @@ JS_JOIN_GUARD = []
   v = js_arg(args, 0)
   a = js_rel_index(js_arg(args, 1), n, 0)
   b = js_rel_index(js_arg(args, 2), n, n)
+  return o if a >= b
+  if js_plain_array?(o) && b <= o.size
+    ab = wvalue_bits(o) ## i64
+    holes = (jsr_aflags(ab) & JS_AF_HOLES) != 0
+    if !holes || js_growable_array?(o)
+      jsr_dense_fill(jsr_dense_slots(ab), wvalue_bits(v) ## i64, a, b)
+      jsr_set_aflags(ab, jsr_aflags(ab) - JS_AF_HOLES) if holes && a == 0 && b == o.size
+      return o
   k = a
-  if js_plain_array?(o)
-    while k < b && k < o.size
-      o[k] = v
-      k += 1
   while k < b
     js_put_el_set(o, k, v)
     k += 1
@@ -1318,6 +1519,9 @@ JS_JOIN_GUARD = []
   count = fin - from
   count = n - to if n - to < count
   return o if count <= 0
+  if (js_array_flags(o) & 15) == JS_AF_ARRAY && n <= o.size
+    jsr_dense_move(wvalue_bits(o) ## i64, to, from, count)
+    return o
   if from < to && to < from + count
     # overlapping, moving right: copy from the end (§23.1.3.4 step 16)
     k = count - 1
@@ -1484,21 +1688,16 @@ fn jsr_sort_f64_raw(slots, tmp, n, dir) (i64 i64 i64 i64) i64
 
 # Detect pure 2-arg numeric subtraction comparator: `(a, b) => a - b` (1) or `(a, b) => b - a` (-1), else 0.
 -> js_sort_cmp_dir(cmp)
-  return 0 if !cmp.is_a?(JS:Function) || cmp.code == nil || (cmp.code.flags & CODE_CLASS) != 0
+  re = js_hof_single_ret(cmp, 2)
+  return 0 if re == nil
   jf = cmp.code.node
-  return 0 if !jf.is_a?(JaFunc) || !jf.simple || jf.free.size > 0 || jf.params.size != 2
-  n = jf.node
-  re = nil
-  if jf.arrow && n.has?(F_EXPR_BODY)
-    re = n.b
-  elsif n.b.is_a?(Array) && n.b.size == 1 && n.b[0].kind == :return
-    re = n.b[0].a
-  return 0 if re == nil || re.kind != :binary || re.str != "-"
+  return 0 if re.kind != :binary || re.str != "-"
   return 0 if re.a.kind != :ident || re.b.kind != :ident || re.a.x == nil || re.b.x == nil
   ba = re.a.x.binding
   bb = re.b.x.binding
   p0 = jf.params[0]
   p1 = jf.params[1]
+  return 0 if p0 == p1
   return 1 if ba == p0 && bb == p1
   return -1 if ba == p1 && bb == p0
   0
@@ -1514,10 +1713,7 @@ JS_SORT_SCRATCH = [i64[4096]]
   return true if n < 2
   dir = js_sort_cmp_dir(cmp)
   return false if dir == 0
-  # Require WArray start == 0 so slots[0..n-1] are contiguous at slots_ptr
-  st = jsr_arr_start(ab)
-  return false if st != 0
-  slots = jsr_arr_slots_ptr(ab)
+  slots = jsr_dense_slots(ab)
   return false if jsr_all_nonnan_nums(slots, n) == 0
   buf = JS_SORT_SCRATCH[0]
   if buf.size < n
@@ -1985,19 +2181,25 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
 
 # FlattenIntoArray (§23.1.3.13.1): appends o's elements (flattened depth levels) to out
 # from index start; returns the next index.
--> js_arr_flat_into(out, o, depth, n, start)
+-> js_arr_flat_into(out, o, depth, n, start, own)
   js_native_stack_check()
   n = js_len_of(o) if n < 0
+  if own && depth == 0 && js_dense_prefix?(o, n) && n == o.size
+    js_append_dense(out, o)
+    return start + n
   t = start
   k = 0
   while k < n
     if js_has_el?(o, k)
       v = js_el(o, k)
       if depth > 0 && js_is_array(v)
-        t = js_arr_flat_into(out, v, depth - 1, -1, t)
+        t = js_arr_flat_into(out, v, depth - 1, -1, t, own)
       else
         js_throw_type("Flattened array exceeds 2^53-1 elements") if t >= 9007199254740991
-        js_create_data(out, t.to_s, v)
+        if own
+          out.push(v)
+        else
+          js_create_data(out, t.to_s, v)
         t += 1
     k += 1
   t
@@ -2008,8 +2210,9 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
   depth = d == nil ? ~1.0 : js_to_integer(d)
   depth = ~0.0 if depth < ~0.0
   dd = depth > ~1000000.0 ? 1000000 : depth.to_i
-  out = js_species_create(o, 0)
-  js_arr_flat_into(out, o, dd, n, 0)
+  ctor = js_array_species_ctor(o)
+  out = js_species_construct(ctor, 0)
+  js_arr_flat_into(out, o, dd, n, 0, ctor == nil)
   out
 
 -> js_arr_flat_map(this, args)
@@ -2017,7 +2220,8 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
   n = js_len_of(o)
   f = js_fn_arg(args, 0, "Array.prototype.flatMap")
   t = js_arg(args, 1)
-  out = js_species_create(o, 0)
+  ctor = js_array_species_ctor(o)
+  out = js_species_construct(ctor, 0)
   fp = js_cb_fp(f)
   ti = 0
   k = 0
@@ -2030,9 +2234,12 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
         v = js_call(f, t, 3, js_el(o, k), k + ~0.0, o, nil, nil)
         fp = js_cb_fp(f)
       if js_is_array(v)
-        ti = js_arr_flat_into(out, v, 0, -1, ti)
+        ti = js_arr_flat_into(out, v, 0, -1, ti, ctor == nil)
       else
-        js_create_data(out, ti.to_s, v)
+        if ctor == nil
+          out.push(v)
+        else
+          js_create_data(out, ti.to_s, v)
         ti += 1
     k += 1
   out
@@ -2050,14 +2257,19 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
 -> js_arr_with(this, idx, v)
   o = js_to_obj(this)
   n = js_len_of(o)
-  i = js_to_integer(idx)
-  i = i + n if i < ~0.0
-  js_throw_range("Invalid index : " + js_number_to_s(js_to_integer(idx))) if i < ~0.0 || i >= n + ~0.0
+  relative = js_to_integer(idx)
+  i = relative < ~0.0 ? relative + n : relative
+  js_throw_range("Invalid index : " + js_number_to_s(relative)) if i < ~0.0 || i >= n + ~0.0
   js_throw_range("Invalid array length") if n > 4294967295
+  at = i.to_i
+  if js_dense_prefix?(o, n)
+    vals = js_dense_copy(o, 0, n)
+    vals[at] = v
+    return vals
   vals = Array.new(n, nil)
   k = 0
   while k < n
-    vals[k] = k == i.to_i ? v : js_el(o, k)
+    vals[k] = k == at ? v : js_el(o, k)
     k += 1
   js_mark_array(vals)
 
@@ -2078,6 +2290,18 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
   nl = n + ins - skip
   js_throw_type("Invalid array length") if nl > 9007199254740991
   js_throw_range("Invalid array length") if nl > 4294967295
+  if js_dense_prefix?(o, n)
+    out = Array.new(nl, nil)
+    src = jsr_dense_slots(wvalue_bits(o) ## i64)
+    dst = jsr_dense_slots(wvalue_bits(out) ## i64)
+    tail = n - start - skip
+    raw_memcpy(dst, src, start << 3) if start > 0
+    raw_memcpy(dst + ((start + ins) << 3), src + ((start + skip) << 3), tail << 3) if tail > 0
+    j = 0
+    while j < ins
+      out[start + j] = args[j + 2]
+      j += 1
+    return js_mark_array(out)
   out = []
   k = 0
   while k < start
@@ -2096,13 +2320,22 @@ fn jsr_sort_store(ob, sb, m, hb) (i64 i64 i64 i64) i64
 -> js_arr_to_sorted(this, cmp)
   js_check_cmp(cmp, "Array.prototype.toSorted")
   o = js_to_obj(this)
-  vals = js_arr_values_list(o)
+  if js_array?(o) && js_dense_prefix?(o, o.size)
+    vals = js_dense_copy(o, 0, o.size)
+    return vals if js_sort_dense_fast?(vals, cmp)
+  else
+    vals = js_arr_values_list(o)
   js_mark_array(js_sort_values(vals, cmp))
 
 -> js_arr_to_reversed(this)
   o = js_to_obj(this)
   n = js_len_of(o)
   js_throw_range("Invalid array length") if n > 4294967295
+  if js_dense_prefix?(o, n)
+    copy = js_dense_copy(o, 0, n)
+    p = jsr_dense_slots(wvalue_bits(copy) ## i64)
+    jsr_dense_reverse(p, n)
+    return copy
   out = Array.new(n, nil)
   k = 0
   while k < n
@@ -2215,26 +2448,27 @@ js_install(->(r) js_install_array(r))
   r.method(ac, "of", 0, ->(this, args, nt) js_array_of(this, args))
   r.method(ac, "from", 1, ->(this, args, nt) js_array_from(this, js_arg(args, 0), js_arg(args, 1), js_arg(args, 2)))
   r.method(ac, "fromAsync", 1, ->(this, args, nt) js_array_from_async(this, js_arg(args, 0), js_arg(args, 1), js_arg(args, 2)))
-  r.getter(ac, SYM_SPECIES, ->(this, args, nt) this)
+  species = r.getter(ac, SYM_SPECIES, ->(this, args, nt) this)
+  r.set_intrinsic("%ArraySpeciesGetter%", species)
+  js_mark_proto(ac)
   r.method_fx(ap, "at", 1, ->(this, a0, a1) js_arr_at(this, a0))
   r.method(ap, "concat", 1, ->(this, args, nt) js_arr_concat(this, args))
   r.method(ap, "copyWithin", 2, ->(this, args, nt) js_arr_copy_within(this, args))
-  r.method(ap, "every", 1, ->(this, args, nt) js_arr_each(this, args, :every))
-  r.method(ap, "some", 1, ->(this, args, nt) js_arr_each(this, args, :some))
-  r.method(ap, "forEach", 1, ->(this, args, nt) js_arr_each(this, args, :each))
-  r.method(ap, "map", 1, ->(this, args, nt) js_arr_each(this, args, :map))
-  r.method(ap, "filter", 1, ->(this, args, nt) js_arr_each(this, args, :filter))
+  r.method_fx(ap, "every", 1, ->(this, f, t) js_arr_each(this, f, t, :every))
+  r.method_fx(ap, "some", 1, ->(this, f, t) js_arr_each(this, f, t, :some))
+  r.method_fx(ap, "forEach", 1, ->(this, f, t) js_arr_each(this, f, t, :each))
+  r.method_fx(ap, "map", 1, ->(this, f, t) js_arr_each(this, f, t, :map))
+  r.method_fx(ap, "filter", 1, ->(this, f, t) js_arr_each(this, f, t, :filter))
   r.method(ap, "fill", 1, ->(this, args, nt) js_arr_fill(this, args))
-  r.method(ap, "find", 1, ->(this, args, nt) js_arr_find(this, args, false, false))
-  r.method(ap, "findIndex", 1, ->(this, args, nt) js_arr_find(this, args, false, true))
-  r.method(ap, "findLast", 1, ->(this, args, nt) js_arr_find(this, args, true, false))
-  r.method(ap, "findLastIndex", 1, ->(this, args, nt) js_arr_find(this, args, true, true))
+  r.method_fx(ap, "find", 1, ->(this, f, t) js_arr_find(this, f, t, false, false))
+  r.method_fx(ap, "findIndex", 1, ->(this, f, t) js_arr_find(this, f, t, false, true))
+  r.method_fx(ap, "findLast", 1, ->(this, f, t) js_arr_find(this, f, t, true, false))
+  r.method_fx(ap, "findLastIndex", 1, ->(this, f, t) js_arr_find(this, f, t, true, true))
   r.method_fx(ap, "flat", 0, ->(this, a0, a1) js_arr_flat(this, a0))
   r.method(ap, "flatMap", 1, ->(this, args, nt) js_arr_flat_map(this, args))
-  inc_fn = r.method(ap, "includes", 1, ->(this, args, nt) js_arr_includes(this, args))
-  r.set_intrinsic("%ArrayProto_includes%", inc_fn)
-  r.method(ap, "indexOf", 1, ->(this, args, nt) js_arr_index_of(this, args, false))
-  r.method(ap, "lastIndexOf", 1, ->(this, args, nt) js_arr_index_of(this, args, true))
+  r.set_intrinsic("%ArrayProto_includes%", r.method(ap, "includes", 1, ->(this, args, nt) js_arr_includes(this, args)))
+  r.set_intrinsic("%ArrayProto_indexOf%", r.method(ap, "indexOf", 1, ->(this, args, nt) js_arr_index_of(this, args, false)))
+  r.set_intrinsic("%ArrayProto_lastIndexOf%", r.method(ap, "lastIndexOf", 1, ->(this, args, nt) js_arr_index_of(this, args, true)))
   r.method_fx(ap, "join", 1, ->(this, a0, a1) js_arr_join(this, a0))
   r.method_fx(ap, "pop", 0, ->(this, a0, a1) js_arr_pop(this))
   push_fn = r.method(ap, "push", 1, ->(this, args, nt) js_arr_push(this, args))
@@ -2244,9 +2478,9 @@ js_install(->(r) js_install_array(r))
   r.method_fx(ap, "reverse", 0, ->(this, a0, a1) js_arr_reverse(this))
   r.method_fx(ap, "shift", 0, ->(this, a0, a1) js_arr_shift(this))
   r.method(ap, "unshift", 1, ->(this, args, nt) js_arr_unshift(this, args))
-  r.method(ap, "slice", 2, ->(this, args, nt) js_arr_slice(this, args))
+  r.set_intrinsic("%ArrayProto_slice%", r.method(ap, "slice", 2, ->(this, args, nt) js_arr_slice(this, args)))
   r.method_fx(ap, "sort", 1, ->(this, a0, a1) js_arr_sort(this, a0))
-  r.method(ap, "splice", 2, ->(this, args, nt) js_arr_splice(this, args))
+  r.set_intrinsic("%ArrayProto_splice%", r.method(ap, "splice", 2, ->(this, args, nt) js_arr_splice(this, args)))
   r.method_fx(ap, "toLocaleString", 0, ->(this, a0, a1) js_arr_to_locale_string(this))
   ts = r.method_fx(ap, "toString", 0, ->(this, a0, a1) js_arr_to_string(this))
   r.set_intrinsic("%ArrayProto_toString%", ts)

@@ -296,6 +296,93 @@ SUSPENDED_RECEIVER = <<~JS
 JS
 check_script("saved receiver across yield and await", SUSPENDED_RECEIVER, "5,9,9,12,12")
 
+SUSPENDED_SPREAD = <<~JS
+  let q=[], a=[1,2];
+  function* g(){return [0,...a,,yield 3,...a]}
+  function C(...args){this.x=args.join('/')}
+  function* make(){return new C(...a,yield 1,...a)}
+  let it=g(), ctor=make();
+  it.next(); ctor.next(); a[0]=7;
+  let b=it.next(4).value;
+  q.push(b.join('/'),3 in b,ctor.next(5).value.x);
+  Array.prototype[3]=11;
+  q.push(b[3],[...b].join('/'));
+  delete Array.prototype[3];
+  q
+JS
+check_script("array holes and constructor spreads across yield", SUSPENDED_SPREAD, "0/1/2//4/7/2,false,1/2/5/7/2,11,0/1/2/11/4/7/2")
+
+SUSPENDED_CALL = <<~JS
+  let q=[], a=[1];
+  class A { m(...xs){return this.label+xs.join('/')} }
+  class B extends A {
+    *go(){return super.m(...a,yield 1,...a)}
+    *opt(){return super[yield 'key']?.(...a,yield 2)}
+  }
+  const b=new B(); b.label='x';
+  let it=b.go(), opt=b.opt();
+  it.next(); opt.next(); opt.next('m'); a.push(2);
+  q.push(it.next(3).value,opt.next(4).value);
+  const xs={*[Symbol.iterator](){q.push('read');yield 5}};
+  function* call(o){return o?.m?.(...xs,yield 6,...xs)}
+  q.push(call(null).next().done,call({}).next().done);
+  it=call(b); q.push(it.next().value); it.return();
+  function* fail(){try{return b.m(...null,yield 9)}catch(e){return e.name}}
+  let r=fail().next(); q.push(r.done,r.value);
+  q
+JS
+check_script("spread order and receivers in suspended calls", SUSPENDED_CALL, "x1/3/1/2,x1/4,true,true,read,6,true,TypeError")
+
+GROUPED_CALLS = <<~JS
+  const q=[],o={n:3,m(x){return this.n+x},tag(t,x){return this.n+t[0]+x}};
+  function* g(o){return (o?.m)(yield 1)}
+  function* h(o){return (o?.m)?.(yield 2)}
+  function* tag(o){return (o?.tag)`v${yield 3}`}
+  for(const f of [g,h,tag]){
+    let it=f(o); it.next(); q.push(it.next(4).value);
+    it=f(null); let r=it.next(); q.push(r.done);
+    if(!r.done){try{it.next(4)}catch(e){q.push(e.name)}}
+  }
+  q.push((o?.tag)`k${5}`);
+  const none=null;
+  try{(none?.m)(q.push('arg'))?.k}catch(e){q.push(e.name)}
+  q
+JS
+check_script("grouped optional methods preserve this and end the chain", GROUPED_CALLS, "7,false,TypeError,7,true,3v4,false,TypeError,3k5,arg,TypeError")
+
+SUSPENDED_SCOPE = <<~JS
+  let q=[],o={n:4,m(x){return this.n+x}};
+  function* call(v){with(v){return m(yield 1)}}
+  let it=call(o); it.next(); o.m=()=>0; q.push(it.next(3).value);
+  function* direct(){let local=42;return eval(yield 2)}
+  function* indirect(){let local=42;return eval?.(yield 2)}
+  function* fake(eval){let local=42;return eval(yield 2)}
+  for(const g of [direct(),indirect(),fake(x=>x)]){
+    g.next(); q.push(g.next('typeof local').value);
+  }
+  async function a(){let local=42;return eval(await 'local+2')}
+  a().then(v=>q.push(v)); q
+JS
+check_script("dynamic receivers and direct eval across suspension", SUSPENDED_SCOPE, "7,number,undefined,typeof local,44")
+
+SUSPENDED_OBJECT = <<~JS
+  let q=[], x=2;
+  const obj={get a(){q.push('read'+x);return x}};
+  const key={toString(){q.push('key'+x);return 'b'}};
+  const proto={p:4};
+  function* g(){
+    return {__proto__:proto,...obj,[key]:yield 3,c:x,
+            get v(){return this.b},set v(k){this.b=k},
+            [yield 4](){return super.p+this.b},fn:()=>0}
+  }
+  let it=g(); q.push(it.next().value); x=6;
+  q.push(it.next(5).value);
+  let o=it.next('read').value;
+  q.push(o.a,o.v,o.c,o.read.name,o.fn.name,Object.hasOwn(o,'__proto__'));
+  o.v=7; q.push(o.read()); q
+JS
+check_script("suspended object keys, spread and methods", SUSPENDED_OBJECT, "read2,key2,3,4,2,5,6,read,fn,false,11")
+
 SUSPENDED_STACKS = <<~JS
   let log=[];
   function* hold(key) {
@@ -325,6 +412,282 @@ HOT_METHOD_REPLACEMENT = <<~JS
   total
 JS
 check_script("replaced method after call cache invalidation", HOT_METHOD_REPLACEMENT, "900")
+
+AWAIT_SPREAD = <<~JS
+  let q=[], a=[1,2];
+  const o={get x(){q.push('get');return a[0]}};
+  function f(...args){return args.join('/')}
+  async function g(){
+    const arr=[...a,await (a[0]=5),...a]; q.push(arr.join('/'));
+    const p={...o,z:await (a[0]=9)}; q.push(p.x,p.z);
+    q.push(f(...a,await (a[0]=7),...a));
+  }
+  g(); q
+JS
+check_script("arrays, objects and arguments spread before await", AWAIT_SPREAD, "1/2/5/5/2,get,5,9,9/2/7/7/2")
+
+SUSPENDED_TEMPLATE = <<~JS
+  let q=[], first;
+  const v={toString(){q.push('convert');return 'ok'}};
+  function* g(){return `${v}:${yield 2}:${v}`}
+  let it=g(); q.push(it.next().value); q.push(it.next(3).value);
+  function* fail(){try{return `${Symbol()}:${yield 4}`}catch(e){return e.name}}
+  let r=fail().next(); q.push(r.done,r.value);
+  const o={tag(t,x,y){if(!first)first=t; q.push(this===o,t===first,t.raw.join('/'),x===v,y)}};
+  function* tag(){return o.tag`a${v}b${yield 7}c`}
+  for(let i=0;i<2;i++){it=tag();it.next();it.next(i)}
+  q
+JS
+check_script("template coercion and tagged site identity", SUSPENDED_TEMPLATE, "convert,2,convert,ok:3:ok,true,TypeError,true,true,a/b/c,true,0,true,true,a/b/c,true,1")
+
+TEMPLATE_PAIRS = <<~JS
+  const h=String.fromCharCode(0xd83d), l=String.fromCharCode(0xde00);
+  function f(x,y){return `${x}${y}`}
+  function* g(a){return `${a}${yield 0}`}
+  function stat(s){return [s==='😀',s.length,[...s].length].join('/')}
+  const it=g(h); it.next();
+  const q=[stat(f(h,l)),stat(it.next(l).value)];
+  for(let i=0;i<65;i++)f('a','b');
+  q.push(stat(f(h,l))); q
+JS
+check_script("surrogate pairs spanning template substitutions", TEMPLATE_PAIRS, "true/2/1,true/2/1,true/2/1")
+
+SPREAD_GUARDS = <<~JS
+  function copy(a){return [...a].join('/')}
+  const q=[], a=[1,2], p=Object.getPrototypeOf(a[Symbol.iterator]()), next=p.next;
+  for(let i=0;i<75;i++)copy(a);
+  p.next=function(){return {done:true}}; q.push(copy(a));
+  p.next=next; q.push(copy(a));
+  Object.defineProperty(a,0,{get(){a.push(7);return 3}});
+  q.push(copy(a));
+  const b=[0,1]; b[Symbol.iterator]=function*(){yield 8}; q.push(copy(b));
+  const c=[3,4]; Object.setPrototypeOf(c,{*[Symbol.iterator](){yield 6}});
+  q.push(copy(c),copy('x😀Ω'));
+  String.prototype[Symbol.iterator]=function*(){yield 5}; q.push(copy('😀'));
+  Array.prototype[Symbol.iterator]=function*(){yield 9}; q.push(copy([1]));
+  q
+JS
+check_script("spread guards after warmup and length-changing reads", SPREAD_GUARDS, ",1/2,3/2/7,8,6,x/😀/Ω,5,9")
+
+SHIFTED_SEARCH = <<~JS
+  let a=[9,-0,NaN,0,'ok',false,null,1n,undefined,{},'long string'];a.shift();
+  function search(v){return [a.indexOf(v),a.lastIndexOf(v),a.includes(v)].join('/')}
+  let q=[search(NaN),search(0),search(undefined)];
+  for(let i=0;i<64;i++)search(i);
+  q.push(search(NaN),search(-0),search(a[8]),search(['long','string'].join(' ')),search(1n));
+  q.push(a.lastIndexOf(-0,-Infinity),a.indexOf(0,1),a.includes(0,3));
+  q.join(',')
+JS
+check_script("dense searches use JS equality and respect shifted storage", SHIFTED_SEARCH, "-1/-1/true,0/2/true,7/7/true,-1/-1/true,0/2/true,8/8/true,9/9/true,6/6/true,-1,2,false")
+
+SHIFTED_COPY = <<~JS
+  let q=[],a=[99,1,2,3,4,5];a.shift();
+  const b=a.slice(1,-1),c=a.with(-1,7),d=a.toReversed(),e=a.toSpliced(2,1,0,6);
+  a.copyWithin(1,0,4);q.push(a.join('/'));
+  a.copyWithin(0,2);q.push(a.join('/'));
+  q.push(a.splice(1,2,9).join('/'),a.join('/'));
+  a.splice(1,1,8,7,6);q.push(a.join('/'));
+  q.push(b.join('/'),c.join('/'),d.join('/'),e.join('/'));q.join(',')
+JS
+check_script("overlapping moves and independent array copies", SHIFTED_COPY, "1/1/2/3/4,2/3/4/3/4,3/4,2/9/3/4,2/8/7/6/3/4,2/3/4,1/2/3/4/7,5/4/3/2/1,1/2/0/6/4/5")
+
+ARRAY_COERCION = <<~JS
+  let a=[1,2,3],q=[],n=0;
+  Array.prototype[2]=7;
+  q.push(a.indexOf(7,{valueOf(){a.length=1;return 1}}));
+  delete Array.prototype[2];
+  try{a.with({valueOf(){n++;return 3}},4)}catch(e){q.push(n,e.name)}
+  let b=Array(3),log='';
+  Object.defineProperty(Array.prototype,1,{configurable:true,set(v){log+=v}});
+  b.fill(2);delete Array.prototype[1];
+  q.push(log,1 in b,b.join('/'));
+  q.join(',')
+JS
+check_script("index coercion and inherited setters", ARRAY_COERCION, "2,1,RangeError,2,false,2//2")
+
+ARRAY_SPECIES = <<~JS
+  let q=[];
+  for(let op of ['slice','splice','map','filter']){
+   let a=[1,2,3,4],reads=0;
+   let saved=Object.getOwnPropertyDescriptor(Array,Symbol.species);
+   Object.defineProperty(Array,Symbol.species,{configurable:true,get(){reads++;a.length=2;return null}});
+   let b=op==='slice'||op==='splice'?a[op](1,3):a[op](x=>x+1);
+   Object.defineProperty(Array,Symbol.species,saved);
+   q.push(reads,b.length,b.join('/'));
+  }
+  q.join(',')
+JS
+check_script("species is read once and may change the array", ARRAY_SPECIES, "1,2,2/,1,3,2//,1,4,2/3//,1,2,1/2")
+
+ARRAY_FROM = <<~JS
+  let q=[],a=[1,2],b=[7,8];
+  Object.defineProperty(b,Symbol.iterator,{configurable:true,get(){q.push('read');delete this[Symbol.iterator];return function*(){yield 44}}});
+  q.push(Array.from(b).join('/'));
+  q.push(Array.from(a,(x,i)=>{if(!i)a.push(3);return x+i}).join('/'));
+  const ip=Object.getPrototypeOf([][Symbol.iterator]());
+  try{Array.from([3,4],x=>{ip.return=function(){q.push(this.next().value);return {}};throw 7})}catch(e){q.push(e)}
+  delete ip.return;
+  q.push(Array.from('x😀y').join('/'));q.join(',')
+JS
+check_script("Array.from honors iterator selection, growth and close", ARRAY_FROM, "read,44,1/3/5,4,7,x/😀/y")
+
+ARRAY_FLATTEN = <<~JS
+  let q=[],a=[1,2,3];
+  Object.defineProperty(a,1,{get(){a.length=2;return 9}});
+  let b=a.concat([4,5]);q.push(b.join('/'),2 in b);
+  let x=[0,1,2,3,4,5,6,7,8];x.shift();q.push([x,[,9]].flat().join('/'),[0,1].flatMap(i=>i?x:[,9]).join('/'));
+  let c=[3,1,2];c.constructor={[Symbol.species]:function(n){this.size=n}};
+  let m=c.flatMap(x=>[x,x+1]);q.push(m.size,m[0],m[5],m.length);
+  q.join(',')
+JS
+check_script("concat and flat respect lengths, holes and species", ARRAY_FLATTEN, "1/9//4/5,false,1/2/3/4/5/6/7/8/9,9/1/2/3/4/5/6/7/8,0,3,3,")
+
+ARRAY_CALLBACKS = <<~JS
+  const cmp=async (x,y)=>x-y;
+  const a=[3,2,1],q=[a.toSorted(cmp).join('/'),a.sort(cmp).join('/')];
+  q.push(a.map(async x=>x+1)[0] instanceof Promise,typeof a.map(function*(x){return x+1})[0].next);
+  q.push(a.filter(async x=>x%2===0).length);
+  const b=a.toSorted((x,y)=>x-y);q.push(a.join('/'),b.join('/'));q.join(',')
+JS
+check_script("async and generator callbacks have observable return values", ARRAY_CALLBACKS, "3/2/1,3/2/1,true,function,3,3/2/1,1/2/3")
+
+UNARY_JIT = <<~JS
+  function pred(n){return n>=0}
+  function below(n){return n<0}
+  function id(n){return n}
+  function add(n){return n<4?n+2147483647:n+1}
+  const a=[0,2,3];let q=[];
+  for(let i=0;i<70;i++){a.every(pred);a.some(below);id(i);add(i)}
+  q.push(a.every(pred),a.some(below),a.some(pred),[-1,0].every(pred),typeof pred(1),Object.is(id(-0),-0),add(1));q.join(',')
+JS
+check_script("unary functions preserve booleans, negative zero and overflow", UNARY_JIT, "true,false,true,false,boolean,true,2147483648")
+
+RECURSIVE_JIT = <<~JS
+  function fib(n){return n<2?n:fib(n-1)+fib(n-2)}
+  function sum(n){return n<=0?0:n+sum(n-1)}
+  function right(n){return n<=0?0:n+(right(n-1)+3)}
+  function bool(n){return n<2?n>0:bool(n-1)}
+  function over(n){return n<2?2147483647+n:over(n-1)}
+  function mix(n){return n<2?n:mix(n-1)+(mix(n-2)+1)}
+  for(let i=0;i<80;i++){fib(6);sum(6);right(6);bool(2);over(2);mix(5)}
+  [fib(12),Object.is(fib(-0),-0),sum(10),right(6),bool(2),typeof bool(2),over(3),mix(7)].join('/')
+JS
+check_script("recursive arithmetic, boolean returns and checked base cases", RECURSIVE_JIT, "144/true/55/39/true/boolean/2147483648/33")
+
+SEARCH_STRINGS = <<~JS
+  function f(s){return [a.indexOf(s),a.lastIndexOf(s),a.includes(s)].join('/')}
+  const a=['ab','匹','😀','abcde','abcdefghx','abcdefghy','abcdefghx'];let q=[];
+  for(let i=0;i<90;i++)f('ab');
+  for(let s of a)q.push(f(('>'+s+'!').slice(1,-1)));
+  q.push(f("abcdefghz"));q.join()
+JS
+check_script("search compares full strings across lengths and backing stores", SEARCH_STRINGS, "0/0/true,1/1/true,2/2/true,3/3/true,4/6/true,5/5/true,4/6/true,-1/-1/false")
+
+SEARCH_JIT = <<~JS
+  function s(a,x){return [a.indexOf(x),a.lastIndexOf(x),a.includes(x)].join('/')}
+  const a=[1,0,NaN,2n,undefined,-0,1];a.shift();let q=[];
+  for(let i=0;i<90;i++)s(a,i);
+  q.push(s(a,-0),s(a,NaN),s(a,BigInt('2')),s([,],undefined),s([],1));
+  a.includes=()=>5;Array.prototype.lastIndexOf=()=>8;q.push(s(a,1));q.join()
+JS
+check_script("warm search respects NaN, zero, holes, BigInts and overrides", SEARCH_JIT, "0/4/true,-1/-1/true,2/2/true,-1/-1/true,-1/-1/false,5/8/5")
+
+EMPTY_INDICES = <<~JS
+  function fill(o,mutate){
+    return Array.from(o,(x,i)=>{if(i===1)mutate(o);return x})[3]
+  }
+  let o={length:10}, q=[];
+  q.push(fill(o,a=>a[3]=4),fill({length:10},a=>Object.setPrototypeOf(a,{3:5})));
+  q.push(fill({length:10},a=>Object.prototype[3]=6));delete Object.prototype[3];
+  q.push(fill({length:10},a=>Object.defineProperty(a,3,{get(){return 7}})));q.join()
+JS
+check_script("Array.from observes changes to missing own and inherited indices", EMPTY_INDICES, "4,5,6,7")
+
+DENSE_PREDICATES = <<~JS
+  let a=Array.from({length:32},(x,i)=>i);
+  a.shift();a[2]=NaN;let q=[],calls=0;
+  q.push(a.some(x=>x>30),a.every(x=>x>=0),a.findLastIndex(x=>x<5),a.filter(x=>x>=30).join('/'));
+  a[4]={valueOf(){calls++;a[6]=101;return 1}};
+  q.push(a.findIndex(x=>x>100),calls);
+  a[6]=6;q.push(a.filter(x=>x>100).join('/'),calls);
+  q.push(a.filter(async x=>x<0).length);q.join()
+JS
+check_script("numeric predicates preserve order, coercion and early return", DENSE_PREDICATES, "true,false,3,30/31,6,1,101,2,31")
+
+FILTER_LIMITS = <<~JS
+  let a=[Infinity,-Infinity,0,-0,1.5,2.5,2**64,-(2**63),1e30,-1e307,1e308,7,4,2,-9,Number.MAX_SAFE_INTEGER],b=[3,1,2,4];
+  let q=[a.filter(x=>x%2===0).length,a.filter(x=>x%1e400===1).length];
+  b.sort(function(a,a){return a-a});q.push(b.join());q.join('/')
+JS
+check_script("large numbers in filter and duplicate comparator parameters", FILTER_LIMITS, "9/0/3,1,2,4")
+
+SPLICE_JIT = <<~JS
+  function cut(a,i){a.splice(i,1);return a.join()}
+  function take(a,i){return a.splice(i,1).join()}
+  function copy(a){return a.slice().join()}
+  let log=[];
+  for(let i=0;i<90;i++){cut([0,2],0);take([0,2],0);copy([0,2])}
+  let a=[1,2,3],i={valueOf(){a.length=1;return 0}};
+  log.push(take(a,i),a.length,cut([1,2],4294967296));
+  Object.defineProperty(Array,Symbol.species,{get(){log.push("s");return Array}});
+  log.push(copy([1,2]),cut([1,2],0),take([1,2],0));log.join("/")
+JS
+check_script("warm slice and splice honor species and index coercion", SPLICE_JIT, "1/2/1,2/s/s/s/1,2/2/1")
+
+METHOD_LOOKUP = <<~JS
+  let log=[];function get(a){return a.includes((a.includes=()=>9,2))}
+  for(let i=0;i<100;i++)get([1,2]);
+  log.push(get([1,2]));function lookup(a,k){return a[k]}
+  const key={toString(){log.push("k");return "named"}};
+  let a=[];Array.prototype.named=42;
+  log.push(lookup(a,key));Object.defineProperty(Array.prototype,"named",{get(){return this===a?4:3}});
+  log.push(lookup(a,key),lookup([],key));log.join()
+JS
+check_script("resolve methods before evaluating arguments and preserve this", METHOD_LOOKUP, "true,k,42,k,k,4,3")
+
+PRIMITIVE_OPS = <<~JS
+  let o={valueOf(){log+="x";return 4}},log="";
+  function mix(x,y){return [x+y,x-y,x*y,x/y,x%y,x<y,x>=y].join('/')}
+  for(let i=0;i<90;i++)mix(i,2);
+  let a=[mix(true,null),mix(undefined,1),mix("2",true),mix(o,false),Object.is(false*-1,-0),log];
+  try{a.push(1n+true)}catch(e){a.push(e.name)}a.join()
+JS
+check_script("numeric primitives preserve string addition and object conversion", PRIMITIVE_OPS, "1/1/0/Infinity/NaN/false/true,NaN/NaN/NaN/NaN/NaN/false/false,2true/1/2/2/0/false/true,4/4/0/Infinity/NaN/false/true,true,xxxxxxx,TypeError")
+
+ARRAY_LIKE_DATA = <<~JS
+  let o={length:17,13:'z','01':5,7:7},q=[];
+  Object.defineProperty(o,2,{value:9});
+  let a=Array.from(o);
+  q.push(Object.keys(a).length,4 in a,a[1],a[2],a[7],a[13]);
+  Object.defineProperty(o,4,{get(){o[7]=3;return 4}});
+  q.push(Array.from(o)[7]);
+  Object.prototype[3]=6;
+  q.push(Array.from({length:16})[3]);delete Object.prototype[3];q.join('/')
+JS
+check_script("Array.from materializes missing elements and observes accessors", ARRAY_LIKE_DATA, "17/true//9/7/z/3/6")
+
+ARRAY_BULK = <<~JS
+  let q=[];
+  for(let n of [32,128,131,1025]){
+    let a=Array.from({length:n},(_,i)=>i),o={};a.shift();
+    a.fill(o,2,-1);let b=a.toReversed();a.reverse();
+    q.push(a[0],b[0],a.indexOf(o),b.lastIndexOf(o),a[a.length-1]);
+  }
+  q.join('/')
+JS
+check_script("bulk fill and reverse preserve object identity and endpoints", ARRAY_BULK, "31/31/1/28/1/127/127/1/124/1/130/130/1/127/1/1024/1024/1/1021/1")
+
+CALLBACK_THIS = <<~JS
+  let receiver={max:2},a=[1,3,4];
+  function test(x,i,o){return this===receiver && arguments.length===3 && o===a && x>this.max}
+  function run(a,f,t){
+    return [a.some(f,t),a.every(f,t),a.find(f,t),a.findIndex(f,t),
+            a.findLast(f,t,8),a.findLastIndex(f,t),a.filter(f,t).join('/'),a.map(f,t).join('/')].join()
+  }
+  for(let i=0;i<70;i++)run(a,test,receiver);
+  run(a,test,receiver)
+JS
+check_script("array callbacks keep their receiver, arguments and index", CALLBACK_THIS, "true,false,3,1,4,2,3/4,false/true/true")
 
 COLD_PROPERTY_READS = <<~JS
   let count=0, traps=0;

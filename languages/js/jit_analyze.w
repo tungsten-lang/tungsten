@@ -4125,27 +4125,36 @@ JIT_NO_PARAM_SPEC = {}
     b = @jf.binding
     return nil if b == nil || b.writes > 1
     ret_e = jit_inline_return_expr(@jf)
-    return nil if ret_e == nil
-    # Verify body only uses param, num literals, < <= > >= == === + -, cond, and self-calls
-    return nil if !fast_rec_expr?(ret_e, b)
+    # The recursive entry returns an unboxed integer and keeps one pending
+    # operand in x20. Admit only a guarded, descending self-call, optionally
+    # combined with one other call or leaf. A comparison in value position
+    # returns a JS boolean and belongs to the ordinary function compiler.
+    return nil if ret_e == nil || ret_e.kind != :cond
+    test = ret_e.a
+    return nil if test.kind != :binary || (test.str != "<" && test.str != "<=")
+    return nil if test.a.kind != :ident || local_idx(test.a) != 0 || !jit_int32_lit?(test.b) || test.b.a < ~0.0
+    return nil if !fast_rec_leaf?(ret_e.b)
+    step = ret_e.c
+    if step.kind == :binary && (step.str == "+" || step.str == "-")
+      left = fast_rec_call?(step.a, b)
+      right = fast_rec_call?(step.b, b)
+      return nil if !left && !right
+      return nil if (!left && !fast_rec_leaf?(step.a)) || (!right && !fast_rec_leaf?(step.b))
+    elsif !fast_rec_call?(step, b)
+      return nil
     @info.fast_rec = true
-    @info.fast_rec_kind = 1   # i32 fast entry (with overflow fallback to generic/f64!)
+    @info.fast_rec_kind = 1
     @info.fast_rec_cell = wk_cell(b) if b.global?
     nil
 
-  -> fast_rec_expr?(e, self_b)
-    return false if e == nil
-    k = e.kind
-    return jit_int32_lit?(e) if k == :num
-    return local_idx(e) == 0 if k == :ident
-    if k == :binary
-      op = e.str
-      return (op == "+" || op == "-" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "===" || op == "==") && fast_rec_expr?(e.a, self_b) && fast_rec_expr?(e.b, self_b)
-    if k == :cond
-      return fast_rec_expr?(e.a, self_b) && fast_rec_expr?(e.b, self_b) && fast_rec_expr?(e.c, self_b)
-    if k == :call
-      return e.a.kind == :ident && e.a.x != nil && e.a.x.binding == self_b && e.list.size == 1 && fast_rec_expr?(e.list[0], self_b)
-    false
+  -> fast_rec_leaf?(e)
+    jit_int32_lit?(e) || (e.kind == :ident && local_idx(e) == 0)
+
+  -> fast_rec_call?(e, self_b)
+    return false if e.kind != :call || e.a.kind != :ident || e.a.x == nil || e.a.x.binding != self_b || e.list.size != 1
+    arg = e.list[0]
+    return false if arg.kind != :binary || arg.str != "-" || arg.a.kind != :ident || local_idx(arg.a) != 0
+    jit_int32_lit?(arg.b) && arg.b.a > ~0.0 && arg.b.a <= ~4095.0
 
   # ---- 5. Linear-Scan / Priority Register Allocation (with Disjoint-Loop Coalescing!) ----
   # Assign top 7 hot GPR slots (JT_I32 / JT_ANY) -> R_X22..R_X28

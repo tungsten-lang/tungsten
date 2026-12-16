@@ -8,20 +8,21 @@ DIMACS parser and proof checker, so it does not share Wassat's trust boundary.
 Wassat selects its search policy automatically from the parsed formula.
 The environment variables below support controlled experiments.
 
-Wassat now [generates the last ten SC2026 proofs](docs/sc2026-wassat-proofs.md)
-without CaDiCaL. Independent checkers verified the three DRAT proofs and
-seven structural certificates. The report covers the explicit `certify`
-modes, checkers and measured times.
-
-Two additional opt-in modes emit ASCII DRAT for the original DIMACS input.
-Both return `UNKNOWN` when they cannot complete the derivation. The table
-in the report above still records the earlier structural certificates.
+Wassat generated [verified DRAT proofs](docs/sc2026-wassat-drat.md)
+for all ten SC2026 inputs that previously used CaDiCaL. The last five
+took 21 to 386 seconds each on one release build. These opt-in modes
+emit ASCII DRAT for the original DIMACS input and return `UNKNOWN` if
+recognition or search fails.
 
 ```sh
 wassat certify circuit.cnf --byte-drat circuit.drat
-drat-trim circuit.cnf circuit.drat
+drat-trim circuit.cnf circuit.drat -U -f -u
 wassat certify shifts.cnf --roster-drat shifts.drat
-drat-trim shifts.cnf shifts.drat
+wassat certify puzzle.cnf --naked-drat puzzle.drat
+wassat certify square.cnf --latin-drat square.drat
+wassat certify graph.cnf --regular-drat graph.drat
+c++ -O3 -std=c++17 competition/check_extensions.cpp -o check_extensions
+./check_extensions shifts.cnf shifts.drat
 ```
 
 The byte mode proves candidate bit equalities by propagation and bounded
@@ -29,7 +30,13 @@ case splits. It reuses local parity proofs only across identical clause
 templates, translating each literal back to the original wire. The roster
 mode introduces fresh weighted counters, proves adjacent exchanges of
 terms, and bounds each prefix by its remaining budget and last two days.
-The proof files can be much larger than the structural certificates.
+The Sudoku mode proves progress constraints for naked singles, the Latin
+mode derives permutation constraints from selector trees, and the graph
+mode counts common neighbors using the input's degree counters.
+`check_extensions` replays addition-only DRAT with reverse unit
+propagation and RAT on the newest fresh variable. It has no rules
+specific to any of these problems. Proof files can be much larger than
+the structural certificates.
 
 The native gate-miter sweep runs automatically in unrestricted `--fast` and
 standalone `--drat FILE` solves. It recognizes grouped gate definitions feeding
@@ -712,6 +719,8 @@ with 84, and CaDiCaL generated 10 proofs. The
 [trial manifest](docs/sc2026-certified.csv) records replay time separately.
 The [follow-up trials](docs/sc2026-wassat-proofs.md) replace those ten
 proofs with Wassat output and retain the other 390 results.
+The [DRAT measurements](docs/sc2026-wassat-drat.md) cover all ten
+replacements in clausal form across three Wassat builds.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output

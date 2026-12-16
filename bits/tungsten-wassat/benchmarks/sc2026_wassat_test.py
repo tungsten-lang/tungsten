@@ -28,6 +28,34 @@ def dimacs(rows):
     return f"p cnf {n} {len(rows)}\n" + "".join(" ".join(map(str, r))+" 0\n" for r in rows)
 
 
+def latin_cycles():
+    # Both shifts of 4*(row+column) modulo seven are Latin squares
+    # whose row and column permutations cube to the identity.
+    def wire(i, j, d):
+        return 49*i+7*j+d+1
+
+    def value(i, j, shift):
+        return wire(i, j, (4*(i+j)+shift) % 7)
+
+    rows = []
+    for i, j in product(range(7), repeat=2):
+        cell = [wire(i, j, d) for d in range(7) if i != j or j != d]
+        rows.append(cell)
+        rows.extend((-a, -b) for a, b in combinations(cell, 2))
+        rows.append((value(i, j, 1), value(i, j, 2)))
+    for line in range(14):
+        cells = [(line, j) if line < 7 else (j, line-7) for j in range(7)]
+        for d in range(7):
+            rows.append([wire(i, j, d) for i, j in cells if i != j or j != d])
+        for i, j in cells:
+            rows.extend([(344+line, value(i, j, 1)), (-344-line, value(i, j, 2))])
+    # Exclude both choices in the first column. Removing the last
+    # clause leaves the second shift as an explicit solution.
+    for shift in (1, 2):
+        rows.append((-value(0, 0, shift), -value(1, 0, shift)))
+    return rows
+
+
 def byte_mismatch(changed):
     rows = []
 
@@ -133,6 +161,38 @@ class NativeProofTest(unittest.TestCase):
                 timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
                 self.certify(kind, sat, False)
 
+    @unittest.skipUnless(TOOLS, "requires WASSAT_TOOLS")
+    def test_extension_checker(self):
+        self.cnf.write_text(dimacs([(1, 2), (1, -2), (-1, 2), (-1, -2)]))
+        proof = "3 -1 -2 0\n-3 1 0\n-3 2 0\n1 0\n0\n"
+        self.proof.write_text(proof)
+        self.replay("extensions")
+        for broken in (proof.removesuffix("0\n"), proof+"1 0\n", proof[:-2]+"1\n",
+                       "d 1 0\n"+proof, "0\n", "1 0 0\n"):
+            with self.subTest(proof=broken):
+                self.proof.write_text(broken)
+                self.replay("extensions", False)
+        # This formula is satisfiable. Missing the complementary occurrence
+        # of an extension would let a checker accept a false refutation.
+        self.cnf.write_text(dimacs([(1,)]))
+        for broken in ("2 -1 0\n-2 0\n0\n", "-2 -1 0\n2 0\n0\n",
+                       "2 0\n3 0\n-2 0\n0\n", "-1 0\n0\n",
+                       "-1 2 0\n-2 0\n0\n", "2 2 0\n-2 0\n0\n",
+                       "2 -2 0\n0\n", "1 0\n", "0\n"):
+            with self.subTest(proof=broken):
+                self.proof.write_text(broken)
+                self.replay("extensions", False)
+        # Under 1 the database has a conflict. A block of RUP clauses
+        # guarded by -1 cannot make that conflict unconditional.
+        self.cnf.write_text(dimacs([(-1, 2), (-1, -2)]))
+        self.proof.write_text("-1 2 0\n"*2050+"1 0\n0\n")
+        self.replay("extensions", False)
+        # Keep a three-literal clause after removing the guard and run
+        # several watch-list sweeps. The guard alone is still unproved.
+        self.cnf.write_text(dimacs([(1, 2, 3, 4)]))
+        self.proof.write_text("1 2 3 4 0\n"*20000+"1 0\n0\n")
+        self.replay("extensions", False)
+
     @unittest.skipUnless(SOLVER and DRAT, "requires WASSAT_BIN and drat-trim")
     def test_lifted_proofs_on_exhaustively_evaluated_circuits(self):
         # In particular a comparison can identify two distinct operands
@@ -171,6 +231,15 @@ class NativeProofTest(unittest.TestCase):
         self.certify("aig", dimacs(gates+[(-3,)]), False)
 
     @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_latin_cycles_drat(self):
+        rows = latin_cycles()
+        self.certify("latin-drat", dimacs(rows), True)
+        self.replay("extensions")
+        self.cnf.write_text(dimacs(rows[:-1]))
+        self.replay("extensions", False)
+        self.certify("latin-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
     def test_latin_cover_needs_both_permutations(self):
         rows = []
         for i in range(49):
@@ -205,19 +274,33 @@ class NativeProofTest(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 20)
                 self.assertEqual(self.cnf.read_text(), data)
 
-    @unittest.skipUnless(SOLVER and CORPUS, "requires WASSAT_BIN and original CNFs")
-    def test_renumbered_regular_graph(self):
+    def original(self, generator):
         manifest = timed.read_trials(timed.DOCS / "sc2026-wassat-proofs.csv")
-        key = next(r["instanceid"] for r in manifest if r["generator"] == "regular")
+        key = next(r["instanceid"] for r in manifest if r["generator"] == generator)
         index = json.loads((Path(CORPUS) / "index.json").read_text())
         stem = next(name for name, item in index.items() if item["hash"] == key)
-        n, rows = parse_cnf(Path(CORPUS) / (stem+".cnf"))
+        return Path(CORPUS) / (stem+".cnf")
+
+    @unittest.skipUnless(SOLVER and CORPUS and TOOLS, "requires solver, original CNFs and checkers")
+    def test_naked_progress_drat(self):
+        data = self.original("naked").read_text()
+        self.certify("naked-drat", data, True)
+        self.replay("extensions")
+        # Break the first order domain while keeping valid DIMACS.
+        damaged = data.replace("\n-1 2 0\n", "\n1 2 0\n", 1)
+        self.assertNotEqual(data, damaged)
+        self.certify("naked-drat", damaged, False)
+
+    @unittest.skipUnless(SOLVER and CORPUS, "requires WASSAT_BIN and original CNFs")
+    def test_renumbered_regular_graph(self):
+        n, rows = parse_cnf(self.original("regular"))
         changed = [[(n+1-abs(x)) * (1 if x > 0 else -1) for x in reversed(row)] for row in rows]
         self.certify("regular", dimacs(changed), True)
         self.replay("regular")
         changed[0] = changed[1]
         self.cnf.write_text(dimacs(changed))
         self.replay("regular", False)
+        self.certify("regular-drat", dimacs(changed), False)
 
     @unittest.skipUnless(CORPUS and EVIDENCE and TOOLS, "requires original CNFs, proof bundles and checkers")
     def test_incomplete_structural_proofs(self):

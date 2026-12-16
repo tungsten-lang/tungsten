@@ -31,6 +31,40 @@ use solver
     @clause[0] = a; @clause[1] = b; @clause[2] = c
     emit(a == 0 ? 0 : (b == 0 ? 1 : (c == 0 ? 2 : 3)))
 
+  # Cook's pigeonhole reduction under one or two assumptions. Gates
+  # are unconditional, the row clauses carry the failed assumptions.
+  -> pigeonhole(matrix, guard, last)
+    q = matrix
+    while q.size > 2
+      next_rows = []; m = q.size-1; i = 0
+      while i < m
+        row = []; j = 0
+        while j < m-1
+          a = q[i][j]; b = q[i][m-1]; c = q[m][j]; last += 1; z = last
+          self.clause(z,-a); self.clause(z,-b,-c)
+          self.clause(-z,a,b); self.clause(-z,a,c)
+          row.push(z); j += 1
+        self.row(guard + row)
+        next_rows.each -> (prior)
+          j = 0
+          while j < m-1
+            a = row[j]; b = prior[j]
+            self.clause(-a,-b,q[m][j]); self.clause(-a,-b)
+            j += 1
+        next_rows.push(row); i += 1
+      q = next_rows
+    self.row(guard)
+    last
+
+  -> row(xs, guard = 0)
+    n = 0
+    if guard != 0
+      @clause[0] = guard; n += 1
+    i = 0
+    while i < xs.size
+      @clause[n] = xs[i]; i += 1; n += 1
+    emit(n)
+
   # A sweep has two implication trees per equivalence. Each tree
   # records the prefix of every refuted left child in postorder.
   -> implication(control, a, b, state, pos, last)
@@ -57,7 +91,8 @@ use solver
   -> lift(forward, count, data = nil, pos = nil, collapsed = nil, rows = 0)
     reverse = i64[count+1]
     v = 1
-    while v <= @limit
+    upper = @guard == 0 ? forward.size-1 : @limit
+    while v <= upper
       if forward[v] != 0
         k = forward[v]
         raise "bad projection" if k < 1 || k > count || reverse[k] != 0
@@ -78,7 +113,7 @@ use solver
           n += 1; p += 1
         emit(n)
       c += 1
-    base = 1
+    base = @guard == 0 ? 0 : 1
     if @second != 0 && @second != @guard
       @clause[1] = 0-@second
       base += 1

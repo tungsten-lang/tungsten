@@ -48,6 +48,17 @@ class AuditTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 timed.replace_auxiliary(old, bad)
 
+    def test_all_ten_replacements_are_wassat_drat(self):
+        delta = timed.DOCS / "sc2026-wassat-drat.csv"
+        rows, scores = timed.measurements(timed.DOCS / "sc2026-certified.csv", delta)
+        self.assertEqual(scores, {"sat": 207, "unsat": 193})
+        self.assertFalse(any(r["generator"] == "cadical" for r in rows))
+        modes = [r["generator"] for r in timed.read_trials(delta)]
+        self.assertCountEqual(modes, ["drat", "drat", "aig", "assertions", "comparisons",
+                                      "byte-drat", "roster-drat", "naked-drat", "latin-drat",
+                                      "regular-drat"])
+        self.assertTrue(set(modes) <= timed.DRAT & timed.SINGLE)
+
     def test_limit_and_uniqueness(self):
         key = "e"*32
         reference = {key: "unsat"}

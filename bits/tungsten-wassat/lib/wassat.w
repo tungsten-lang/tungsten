@@ -132,6 +132,9 @@ use explain
 use structural_pruning
 use byte_relations
 use roster_bound/drat
+use naked_sudoku/drat
+use selector_latin_drat
+use ramsey_regular_drat
 use resource_capacity
 use portfolio
 use channel_cover
@@ -166,6 +169,7 @@ use cover_split
   << "    wassat certify <problem.cnf> --comparisons <path>  prove guarded comparisons in DRAT"
   << "    wassat certify <problem.cnf> --regular <path>  certify a regular graph obstruction"
   << "    wassat certify <problem.cnf> --naked <path>   certify a naked-single search"
+  << "    wassat certify <problem.cnf> --naked-drat <path>  prove a naked-single search in DRAT"
   << "    wassat certify <problem.cnf> --roster <path>  prove a roster capacity bound"
   << "    wassat certify <problem.cnf> --roster-drat <path>  prove a roster bound in DRAT"
   << "    wassat certify <problem.cnf> --demands <path>  prove weighted conditional demands"
@@ -173,6 +177,8 @@ use cover_split
   << "    wassat certify <problem.cnf> --relations <path>  certify byte relations"
   << "    wassat certify <problem.cnf> --byte-drat <path>  reprove byte equivalences in DRAT"
   << "    wassat certify <problem.cnf> --latin <path>  prove a selector Latin obstruction"
+  << "    wassat certify <problem.cnf> --latin-drat <path>  prove a Latin square obstruction in DRAT"
+  << "    wassat certify <problem.cnf> --regular-drat <path>  prove a regular Ramsey obstruction in DRAT"
   << "    wassat certify <problem.cnf> --project <path>  certify an inferred project schedule bound"
   << "    wassat portfolio <problem.cnf> --proof <path>"
   << "    wassat portfolio <problem.cnf> --fast --threads <n>"
@@ -473,7 +479,9 @@ use cover_split
               "--comparisons": "projected DRAT", "--regular": "regular graph", "--naked": "naked single",
               "--roster": "roster", "--demands": "demand tree", "--aig": "projected DRAT",
               "--relations": "byte relation", "--latin": "selector Latin", "--project": "project",
-              "--byte-drat": "projected DRAT", "--roster-drat": "projected DRAT" }
+              "--byte-drat": "projected DRAT", "--roster-drat": "projected DRAT",
+              "--naked-drat": "projected DRAT", "--latin-drat": "projected DRAT",
+              "--regular-drat": "projected DRAT" }
   unless args.size == 4 && formats.has_key?(args[2])
     raise "usage: wassat certify <problem.cnf> [formats.keys.join("|")] <path>"
   input = args[1]; dest = args[3]; quiet = dest == "-"
@@ -497,7 +505,13 @@ use cover_split
       elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])
-        if args[2] == "--roster-drat"
+        if args[2] == "--regular-drat"
+          closed = WassatRegularDRAT.new(formula,writer,clock_ms()+4900000).prove
+        elsif args[2] == "--latin-drat"
+          closed = WassatLatinDRAT.new(formula, writer, clock_ms()+4900000).prove
+        elsif args[2] == "--naked-drat"
+          closed = WassatNakedSudoku.new(formula, i64[2], clock_ms()+4900000, i64[64]).drat(writer)
+        elsif args[2] == "--roster-drat"
           closed = WassatRoster.new(formula, i64[2], clock_ms()+4900000).drat(writer)
         elsif args[2] == "--aig"
           closed = wassat_aig_miter_unsat?(formula, writer)

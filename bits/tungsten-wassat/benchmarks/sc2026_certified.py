@@ -16,7 +16,8 @@ import counting_proof
 
 FIELDS = ("instanceid verdict generator checker solve_s proof_s total_s check_s "
           "cnf_sha256 files bytes evidence_sha256").split()
-PROJECTED = {"assertions", "comparisons", "aig", "byte-drat", "roster-drat"}
+EXTENSIONS = {"roster-drat", "naked-drat", "latin-drat", "regular-drat"}
+PROJECTED = {"assertions", "comparisons", "aig", "byte-drat"} | EXTENSIONS
 NATIVE_CPP = {"naked", "demands", "latin", "relations", "project"}
 NATIVE_PY = {"regular", "roster"}
 DRAT = {"drat", "cadical", "pair-drat", "split-0", "split-1", "split-2", "split-3"} | PROJECTED
@@ -27,6 +28,8 @@ SINGLE = {"model", "veripb", "native-circuit", "drat"} | PROJECTED | NATIVE_CPP 
 def checkers(kind):
     if kind == "aig":
         return {"check_aig", "drat-trim"}
+    if kind in EXTENSIONS:
+        return {"check_extensions", "drat-trim", "dsr-trim"}
     if kind in DRAT:
         return {"drat-trim", "dsr-trim"}
     if kind == "model":
@@ -90,12 +93,17 @@ def verify(row, cnf, directory, args):
                 "invalid SAT model")
     elif kind == "aig" and checker == "check_aig":
         checked([args.tools / "check_aig", cnf, artifact], "s VERIFIED UNSAT")
+    elif kind in EXTENSIONS and checker == "check_extensions":
+        checked([args.tools / checker, cnf, artifact], "s VERIFIED UNSAT")
     elif kind in DRAT:
         if checker == "dsr-trim":
             checked([args.dsr_trim, cnf, artifact], "s VERIFIED UNSAT", exact=True)
         else:
             require(checker == "drat-trim", "incorrect DRAT checker")
-            checked([args.drat_trim, cnf, artifact], "s VERIFIED", exact=True)
+            # The byte proof is pure RUP. Check every addition in order
+            # without the much larger backward core search.
+            options = ["-U", "-f", "-u"] if kind == "byte-drat" else []
+            checked([args.drat_trim, cnf, artifact, *options], "s VERIFIED", exact=True)
     elif kind == "veripb":
         checked([args.veripb, "--cnf", cnf, artifact], "s VERIFIED UNSATISFIABLE", exact=True)
     elif kind == "native-circuit":

@@ -1564,12 +1564,24 @@
   out << "}\n"
   out.to_s()
 
+# Only two heap BigInts match the typed operator. Inline overflow and
+# mixed pairs continue to the usual runtime entry.
+-> emit_bigint_override_ir(out, seam)
+  out << "  %ba = icmp eq i64 %ta, 65531\n"
+  out << "  %bb = icmp eq i64 %tb, 65531\n"
+  out << "  %big = and i1 %ba, %bb\n"
+  out << "  br i1 %big, label %override, label %builtin\n"
+  out << "override:\n"
+  out << "  %overridden = tail call i64 @" + seam + "(i64 %a, i64 %b)\n"
+  out << "  ret i64 %overridden\n"
+  out << "builtin:\n"
+
 # Boxed + / - fast path (lowering's op map routes :PLUS/:MINUS here). Both
 # operands inline Ints (tag 0xFFFA) -> sign-extended 48-bit payload add/sub
 # with an i48 fit check on the result; a fitting result re-boxes inline.
 # Overflow (needs BigInt promotion) and every non-int operand — floats,
 # BigInts, strings, user-defined + — tail-call the runtime op unchanged.
--> arith_fast_helper_ir(fast_name, slow_name, llvm_op)
+-> arith_fast_helper_ir(fast_name, slow_name, llvm_op, seam = nil)
   out = StringBuffer(760)
   out << "define private i64 @" + fast_name + "(i64 %a, i64 %b) alwaysinline nounwind {\n"
   out << "entry:\n"
@@ -1590,6 +1602,8 @@
   out << "  %v = or i64 %m, -1688849860263936\n"
   out << "  ret i64 %v\n"
   out << "slow:\n"
+  if seam != nil
+    emit_bigint_override_ir(out, seam)
   out << "  %sv = call i64 @" + slow_name + "(i64 %a, i64 %b)\n"
   out << "  ret i64 %sv\n"
   out << "}\n"
@@ -1649,18 +1663,8 @@
   out << "  %v = or i64 %m, -1688849860263936\n"
   out << "  ret i64 %v\n"
   out << "slow:\n"
-  # The generic runtime only sees the native product. A program
-  # which replaced BigInt#* must reach its own worker for two heap
-  # BigInts, even if the caller could not infer the operand types.
   if reopened_bigint
-    out << "  %ba = icmp eq i64 %ta, 65531\n"
-    out << "  %bb = icmp eq i64 %tb, 65531\n"
-    out << "  %big = and i1 %ba, %bb\n"
-    out << "  br i1 %big, label %override, label %builtin\n"
-    out << "override:\n"
-    out << "  %product = tail call i64 @__w_bigint_times_src(i64 %a, i64 %b)\n"
-    out << "  ret i64 %product\n"
-    out << "builtin:\n"
+    emit_bigint_override_ir(out, "__w_bigint_times_src")
   out << "  %sv = call i64 @w_mul(i64 %a, i64 %b)\n"
   out << "  ret i64 %sv\n"
   out << "}\n"

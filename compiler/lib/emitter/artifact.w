@@ -801,6 +801,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # Preserve the plain-reopen choice before the worker fallback below fills
   # the same table. Exact arithmetic seams use these values so a user reopen
   # retains ordinary method-table precedence.
+  bigint_plus_reopened_fn = big_op_fns["+"]
   bigint_minus_reopened_fn = big_op_fns["-"]
   bigint_times_reopened_fn = big_op_fns["*"]
   # T3 build assertion: a module that synthesized a BigInt operator
@@ -1153,9 +1154,14 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     decls_out = decls_out + string_size_fast_helper_ir() + "\n"
 
   # Boxed +/- fast paths (op map routes :PLUS/:MINUS to these helpers).
+  # Both plain replacements and typed replacement workers must also
+  # win when the operand types were unknown during lowering.
+  plus_override = bigint_plus_reopened_fn != nil || (big_op_fns["+"] != nil && big_op_fns["+"][:bigint_worker_reopened] == true)
+  minus_override = bigint_minus_reopened_fn != nil || (big_op_fns["-"] != nil && big_op_fns["-"][:bigint_worker_reopened] == true)
+  times_override = bigint_times_reopened_fn != nil || (big_op_fns["*"] != nil && big_op_fns["*"][:bigint_worker_reopened] == true)
   arith_fast_specs = [
-    ["__w_add_fast", "w_add", "add"],
-    ["__w_sub_fast", "w_sub", "sub"]
+    ["__w_add_fast", "w_add", "add", plus_override ? big_op_wrappers["+"] : nil],
+    ["__w_sub_fast", "w_sub", "sub", minus_override ? big_op_wrappers["-"] : nil]
   ]
   afi = 0
   while afi < arith_fast_specs.size()
@@ -1163,7 +1169,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if ccall_needed.has_key?(af[0])
       if !known_fns.has_key?(af[1]) && decls_out.index("@" + af[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + af[1] + "(i64, i64) nounwind\n"
-      decls_out = decls_out + arith_fast_helper_ir(af[0], af[1], af[2]) + "\n"
+      decls_out = decls_out + arith_fast_helper_ir(af[0], af[1], af[2], af[3]) + "\n"
     afi += 1
 
   # Boxed & | ^ / * / << >> fast paths + inline box/unbox wrappers, same
@@ -1185,7 +1191,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if !known_fns.has_key?("w_mul") && decls_out.index("@w_mul(") == nil
       decls_out = decls_out + "declare i64 @w_mul(i64, i64) nounwind\n"
     decls_out = decls_out + "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\n"
-    decls_out = decls_out + mul_fast_helper_ir(bigint_times_reopened_fn != nil) + "\n"
+    decls_out = decls_out + mul_fast_helper_ir(times_override) + "\n"
   divmod_fast_specs = [
     ["__w_div_fast", "w_div", "sdiv"],
     ["__w_mod_fast", "w_mod", "srem"]

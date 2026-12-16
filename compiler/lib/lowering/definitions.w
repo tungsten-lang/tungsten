@@ -2684,6 +2684,10 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   new_fn[:source_line] = node.line
   if ast_get(node, :overload_dispatcher) == true
     new_fn[:overload_dispatcher] = true
+  # The public method name stays on the synthesized dispatcher for
+  # typed reopens. Record who supplied the worker selected by the seam.
+  if class_name == "BigInt" && name in ("+__ovl_BigInt" "-__ovl_BigInt" "*__ovl_BigInt") && !core_source_path?(definition_path)
+    new_fn[:bigint_worker_reopened] = true
   replace_or_append_function(mod, new_fn)
   if node.return_type != nil
     raw_return_type = normalize_type_symbol(node.return_type)

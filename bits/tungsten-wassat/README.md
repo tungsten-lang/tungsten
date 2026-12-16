@@ -214,7 +214,7 @@ include commands and the checks required by each search.
 | `WASSAT_TERNARY_MS` | Branch on both signs of a variable in pure 3-CNF, favoring short residual clauses. |
 | `WASSAT_DIFFUSION_MS` | Bound how many sites a limited number of seeds can activate in a threshold network. |
 | `WASSAT_DEMAND_MS` | Check a modulo totalizer and bound the unavoidable cost of dropping labels. |
-| `WASSAT_PROJECT_MS` | Verify a multi-mode scheduling projection and exhaust the remaining schedules. Requires `WASSAT_PROJECT_HINTS`. |
+| `WASSAT_PROJECT_MS` | Recover and check a multi-mode schedule from DIMACS, then search for a refutation. |
 | `WASSAT_RNOVELTY_MS` | Search for a model by flipping a variable in an unsatisfied clause with R-Novelty+. |
 
 Only the arithmetic search runs by default. With a positive budget,
@@ -239,9 +239,15 @@ return UNSAT. `WASSAT_SORTING_WORKERS` selects 1 to 4 workers, capped
 at the CPU count. The default is one, as is the limit under
 `WASSAT_SEQUENTIAL=1`. A conflict limit or proof request disables it.
 
-For scheduling, [generate the hints](docs/sc2026-frontier.md#project-scheduling)
-from the DIMACS and the original PSPLIB project. Set `WASSAT_PROJECT_HINTS`
-to the resulting file. A single file can contain up to 16 proposals
+With a positive scheduling budget and `WASSAT_PROJECT_HINTS` unset,
+Wassat looks for order-encoded start times, three modes per job and
+resource constraints in the input. It checks the inferred restrictions,
+computes prices and searches backward from the deadline. This path
+reports `project_inferred` when it proves infeasibility.
+
+To supply [external proposals](docs/sc2026-frontier.md#project-scheduling)
+instead, set `WASSAT_PROJECT_HINTS` to the generated file.
+A single file can contain up to 16 proposals
 separated by a line containing `---`, with a 4 MB limit on the whole
 file. Wassat checks each projection and its prices independently against
 the CNF, in file order, under one deadline. If no projection proves
@@ -662,14 +668,15 @@ covers](docs/sc2026-exchanges.md) solved the other nine with longer
 budgets. All 84 models were checked against the original clauses.
 The [latest two-second sweep](docs/sc2026-frontier-main.csv) scored
 302 of 400, with 26 further UNSAT answers independently checked.
-The [single-configuration run](docs/sc2026-uniform.md) reached
-**400 of 400** under the 5,000-second wall limit. Its slowest result
-took 2,495.752 seconds. The harness replayed 207 SAT models and matched
-163 published UNSAT verdicts. The other 30 UNSAT results agree with
-earlier independent checks. The [raw results](docs/sc2026-uniform.csv)
+The [single-configuration run without scheduling hints](docs/sc2026-no-hints.md)
+reached **400 of 400** under the 5,000-second wall limit. Its slowest
+result took 2,527.280 seconds. The harness replayed 207 SAT models and
+matched 163 published UNSAT verdicts. The other 30 UNSAT results agree
+with earlier independent checks. The [raw results](docs/sc2026-no-hints.csv)
 retain their unverified harness status. This local run used multiple
-threads, a shared scheduling file derived from two PSPLIB projects,
-and a published R-Novelty seed and ordering. The
+threads and a published R-Novelty seed and ordering. Both projects from
+the [previous run](docs/sc2026-uniform.md) were inferred directly from
+DIMACS and solved in 88.712 and 2.382 seconds. The
 [earlier coverage table](docs/sc2026-coverage.csv) gives the selected
 runs and verification methods across builds.
 
@@ -938,9 +945,9 @@ python3 "$harness" audit
 It reads the CSV files and does not run solvers or proof checkers.
 
 For one binary, one configuration and one timed attempt per input, see
-the [single-configuration run](docs/sc2026-uniform.md). Its harness
-records executable, configuration and scheduling hint digests separately
-from the earlier cumulative results.
+the [DIMACS-only run](docs/sc2026-no-hints.md). Its harness records
+the executable and settings digests and the absence of scheduling hints
+separately from the earlier cumulative results.
 
 To recheck the 84 formulas previously targeted by stored assignments,
 pass `--cohort bits/tungsten-wassat/docs/sc2026-retired.csv` to `run`.

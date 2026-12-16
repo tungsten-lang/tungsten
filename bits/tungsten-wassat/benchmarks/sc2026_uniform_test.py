@@ -47,12 +47,14 @@ class UniformTest(unittest.TestCase):
             self.check(self.rows)
 
     def test_full_harness_and_fingerprint(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, WASSAT_SEQUENTIAL="1"):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, WASSAT_SEQUENTIAL="1", WASSAT_PROJECT_HINTS="inherited.txt"):
             root = Path(tmp)
             solver = root / "demo"
             solver.write_text(
                 '#!/bin/sh\n'
                 'test "$WASSAT_LONG_SEARCH" = 1 && test -z "$WASSAT_SEQUENTIAL" || exit 1\n'
+                'test -z "$WASSAT_PROJECT_HINTS" || exit 1\n'
                 'test "$2" = --fast && test "$#" = 2 || exit 1\n'
                 'echo "s SATISFIABLE"\necho "v 1 0"\nexit 10\n')
             solver.chmod(0o700)
@@ -64,6 +66,7 @@ class UniformTest(unittest.TestCase):
             with patch.object(uniform.sc2026, "published", return_value={"a": self.field["a"]}), \
                     patch.object(uniform.sc2026, "audit_coverage"), redirect_stdout(io.StringIO()):
                 uniform.run(args)
+                self.assertIn("# hints_sha256=none\n", output.read_text())
                 uniform.audit(args)
                 solver.write_text("changed")
                 with self.assertRaisesRegex(ValueError, "binary changed"):

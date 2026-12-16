@@ -53,7 +53,7 @@ check("two full limbs", ((1 << 128) - 1).to_s(), "340282366920938463463374607431
 
 # Grow a cached reciprocal, reuse it on a smaller value, and exercise
 # both rounding directions at the boundary between the two halves.
-[16, 22, 16, 64, 128, 256, 512, 128].each ->(groups)
+[16, 22, 16, 64, 128, 256, 512, 1024, 128].each ->(groups)
   half = 19 * (groups >> 1)
   prefix = half + groups
   top = 10 ** (prefix + half)

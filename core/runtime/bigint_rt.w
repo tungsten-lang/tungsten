@@ -770,22 +770,27 @@ on arm64
     Tungsten.alwaysinline!
     __asm_bn_mul_medium(rp, ap, bp, n)
 
-  # Multiply the dense prefix of b in blocks of eight limbs. Return
-  # the number of limbs consumed, leaving a sparse or short suffix
-  # to the row kernels. Check the entire block before writing to rp.
+  # Multiply b in blocks of eight limbs. Return the number of limbs
+  # consumed, leaving a short suffix for the row kernels. Full products
+  # also stop before a sparse block to take advantage of cheap rows.
   # x23 advances through b, x24 counts remaining words, x25 counts
   # consumed words and x26 holds the length of a across blocks.
+  # The upper 32 bits of x24 hold the per-block length decrement:
+  # zero for full products, eight for low products of equal lengths.
+  # For low products, stop the wide loop four rows early. Only
+  # four output words remain, so finish with the low four columns
+  # and discard the carry beyond the requested precision.
   # On the first block cmp clears C. Later blocks add the overlapping
   # result word before committing it and fold its carry into the high
   # halves. The sum is at most (B^8-1)*B + B-1 = B^9-1.
-  fn __asm_bn_mul_blocks8(rp, ap, bp, na, nb) (i64 i64 i64 i64 i64) i64
+  fn __asm_bn_mul_blocks8(rp, ap, bp, na, nb, step) (i64 i64 i64 i64 i64 i64) i64
     asm <<~ASM
       stp x19, x20, [sp, #-64]!
       stp x21, x22, [sp, #16]
       stp x23, x24, [sp, #32]
       stp x25, x26, [sp, #48]
       mov x23, x2
-      mov x24, x4
+      add x24, x4, x5, lsl #32
       mov x25, xzr
       mov x26, x3
     1:
@@ -793,6 +798,7 @@ on arm64
       ldp x14, x15, [x23, #16]
       ldp x16, x17, [x23, #32]
       ldp x19, x20, [x23, #48]
+      tbnz x24, #35, 6f
       cmp x12, #1
       ccmp x13, #1, #0, hi
       ccmp x14, #1, #0, hi
@@ -802,6 +808,8 @@ on arm64
       ccmp x19, #1, #0, hi
       ccmp x20, #1, #0, hi
       b.ls 4f
+    6:
+      sub x3, x3, x24, lsr #33
       mov x4, xzr
       mov x5, xzr
       mov x6, xzr
@@ -853,18 +861,48 @@ on arm64
       adc x11, x22, x2
       subs x3, x3, #1
       b.ne 2b
+      tbnz x24, #35, 7f
       stp x4, x5, [x0, #0]
       stp x6, x7, [x0, #16]
       stp x8, x9, [x0, #32]
       stp x10, x11, [x0, #48]
+      b 5f
+    7:
+      mov x3, #4
+    8:
+      ldr x21, [x1], #8
+      mul x2, x12, x21
+      adds x4, x4, x2
+      mul x2, x13, x21
+      adcs x5, x5, x2
+      mul x2, x14, x21
+      adcs x6, x6, x2
+      mul x2, x15, x21
+      adc x7, x7, x2
+      cmp x25, #1
+      b.lo 9f
+      ldr x2, [x0]
+      adds x4, x4, x2
+    9:
+      str x4, [x0], #8
+      umulh x2, x12, x21
+      adcs x4, x5, x2
+      umulh x2, x13, x21
+      adcs x5, x6, x2
+      umulh x2, x14, x21
+      adc x6, x7, x2
+      subs x3, x3, #1
+      b.ne 8b
+    5:
       add x25, x25, #8
       sub x24, x24, #8
       add x23, x23, #64
       sub x1, x1, x26, lsl #3
       sub x0, x0, x26, lsl #3
       add x0, x0, #64
+      sub x26, x26, x24, lsr #32
       mov x3, x26
-      cmp x24, #8
+      cmp w24, #8
       b.hs 1b
     4:
       mov x0, x25
@@ -1667,11 +1705,17 @@ fn w_rt_bigint_compare(a, b) (i64 i64) i64
 fn w_rt_bn_modinv_odd(c) (i64) i64
   Tungsten.export!("w_rt_bn_modinv_odd")
   Tungsten.alwaysinline!
+  # Each update squares the residual e = 1 - c*inv. Compute
+  # e^2 independently while the corresponding inverse advances.
   inv = (3 * c) ^ 2
-  inv = inv * (2 - c * inv)
-  inv = inv * (2 - c * inv)
-  inv = inv * (2 - c * inv)
-  inv * (2 - c * inv)
+  e = 1 - c * inv
+  inv += inv * e
+  e *= e
+  inv += inv * e
+  e *= e
+  inv += inv * e
+  e *= e
+  inv + inv * e
 
 # ==============================================================================
 # 4. Schoolbook (with Sparse-Zero Skip!), Karatsuba, Toom-3, & Transform Ladder
@@ -1696,7 +1740,7 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
   j = 0 ## i64
   on arm64
     if nb >= 8
-      j = __asm_bn_mul_blocks8(out, a, b, na, nb)
+      j = __asm_bn_mul_blocks8(out, a, b, na, nb, 0)
   if j == 0
     b0 = raw_load_u64(b, 0) ## i64
     if b0 == 0

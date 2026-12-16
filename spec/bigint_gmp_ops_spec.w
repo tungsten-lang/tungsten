@@ -62,6 +62,26 @@ check("big divisible? false", (prod + 1).divisible?(big_b), false)
 check("big congruent? true", (prod + 42).congruent?(42, big_b), true)
 check("big congruent? false", (prod + 43).congruent?(42, big_b), false)
 
+# Cross the fixed-width, block and recursive division boundaries.
+# Keep the divisor steady as the quotient changes, then replace only
+# its middle words to catch stale inverse reuse.
+[2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 63, 64, 127, 128, 129, 255, 256, 257].each ->(limbs)
+  top = 1 << (64 * limbs - 1)
+  middle = 1 << (32 * limbs)
+  divisor = top + middle + 3
+  j = 0
+  while j < 4
+    quotient = top + (middle << j) + j
+    dividend = quotient * divisor
+    check("repeated divexact [limbs] [j]", dividend.divexact(divisor), quotient)
+    j += 1
+  quotient = (top << 1) - 1
+  other = divisor + middle
+  check("changed divexact [limbs]", (other * quotient).divexact(other), quotient)
+  even = other << 65
+  check("shifted divexact [limbs]", (even * quotient).divexact(-even), -quotient)
+  check("short quotient [limbs]", (-quotient * 3).divexact(quotient), -3)
+
 # 3. Roots & Perfect Powers
 s_val = (1 << 100) + 777
 sq = s_val * s_val

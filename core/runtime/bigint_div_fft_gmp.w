@@ -22,7 +22,8 @@
 #   +536:       bn_mod84_preinv_next (i64)
 #   +544..+592: bn_mod84_preinv[0..1] (2 * 24B)
 #   +600:       w_mod1_plan_next (u64)
-#   +608..+8896: w_mod1_plans[0..1] (2 * 4144B)
+#   +608..+8895: w_mod1_plans[0..1] (2 * 4144B)
+#   +8896..+8927: exact division buffer, capacity, width, reuse count
 
 fn __bi_tls_slot(dummy) (i64) i64
   ll <<~IR
@@ -3418,6 +3419,30 @@ fn __bdiv_dec_inc(x, carry) (i64 i64) i64
     x += 8
   0
 
+# Only the low n words of x * p matter in a fractional split. For
+# powers of 10^19 with their zero words removed, n = 2*m + t with
+# 0 < t < m. Multiply two full m-word blocks, then only the low
+# t words of p against the tail. Scratch after the result shares
+# the node's 2*k words and is free before descending either child.
+fn __bdiv_dec_product(out, x, n, p, m, k) (i64 i64 i64 i64 i64 i64) i64
+  tail = n - 2 * m
+  if tail <= 0 || tail >= m || n + 2 * m > 2 * k
+    return w_rt_bigint_mul_dispatch(out, x, n, p, m)
+  tmp = out + n * 8
+  mid = out + m * 8
+  top = mid + m * 8
+  w_rt_bigint_mul_dispatch(out, x, m, p, m)
+  w_rt_bigint_mul_dispatch(tmp, x + m * 8, m, p, m)
+  carry = w_rt_bn_add_n(mid, mid, tmp, m)
+  # An m-by-m product's high half is at most B^m - 2. Its
+  # increment fits, even when all the retained tail words wrap.
+  high = tmp + m * 8
+  __bdiv_dec_inc(high, carry)
+  # This overwrites only the low half of tmp, already added above.
+  w_rt_bigint_mul_dispatch(top, x + 2 * m * 8, tail, p, tail)
+  w_rt_bn_add_n(top, top, high, tail)
+  0
+
 fn __bdiv_dec_fraction(x, level, up, chunks, table, work) (i64 i64 i64 i64 i64 i64) i64
   k = 1 << level
   if k <= 128
@@ -3440,7 +3465,7 @@ fn __bdiv_dec_fraction(x, level, up, chunks, table, work) (i64 i64 i64 i64 i64 i
   # integer part. Keep the h+1 most significant fractional words.
   skip = (19 * h) >> 6
   used = k + 1 - skip
-  w_rt_bigint_mul_dispatch(work, x, used, power + 16 + skip * 8, raw_load_i32(power, 4) - skip)
+  __bdiv_dec_product(work, x, used, power + 16 + skip * 8, raw_load_i32(power, 4) - skip, k)
   # The leading fractional bit determines how to round the high
   # half. The low half inherits the parent's rounding direction.
   hi_up = raw_load_i64(work, (used - 1) * 8) >= 0 ? 1 : 0
@@ -3568,6 +3593,120 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
 
 # ---- Hensel / Jebelean Exact Division ----
 
+# Solve D*Q = R modulo B^n, B = 2^64, for odd D. The low h
+# quotient limbs are independent of the high input. Subtract their
+# contribution to the high l limbs, then solve that half with the
+# same low divisor. The two products share n+1 scratch words.
+fn __bdiv_exact_odd(q, r, d, n, inv, work) (i64 i64 i64 i64 i64 i64) i64
+  if n <= 128
+    i = 0
+    while i < n - 1
+      digit = raw_load_u64(r, i * 8) * inv
+      raw_store_u64(q, i * 8, digit)
+      bn_submul_1(r + i * 8, d, n - i, digit)
+      i += 1
+    raw_store_u64(q, i * 8, raw_load_u64(r, i * 8) * inv)
+    return 0
+  l = n >> 1
+  h = n - l
+  __bdiv_exact_odd(q, r, d, h, inv, work)
+  high = r + h * 8
+  w_rt_bigint_mul_dispatch(work, q, h, d, h)
+  w_rt_bn_sub_n(high, high, work + h * 8, l)
+  # The high divisor starts at B^h, so only l words can contribute.
+  __bdiv_exact_product(work, q, d + h * 8, l)
+  w_rt_bn_sub_n(high, high, work, l)
+  __bdiv_exact_odd(q + h * 8, high, d, l, inv, work)
+
+# Copy the low n words of src >> shift, zero extending a short input.
+fn __bdiv_exact_copy(out, src, size, n, shift) (i64 i64 i64 i64 i64) i64
+  used = size < n ? size : n
+  if shift == 0
+    raw_memcpy(out, src, used * 8)
+  else
+    i = 0
+    while i < used
+      hi = i + 1 < size ? raw_load_u64(src, (i + 1) * 8) : 0
+      raw_store_u64(out, i * 8, __rt_lshr64(raw_load_u64(src, i * 8), shift) | (hi << (64 - shift)))
+      i += 1
+  if used < n
+    raw_memset(out + used * 8, 0, (n - used) * 8)
+  0
+
+# Only the low n limbs contribute to the Hensel quotient. Trim
+# eight rows at a time in the dense base case. Each remaining row
+# contributes one fewer word to the low product.
+fn __bdiv_exact_product(work, a, b, n) (i64 i64 i64 i64) i64
+  on arm64
+    if n >= 8 && n <= 128
+      i = __asm_bn_mul_blocks8(work, a, b, n, n, 8)
+      while i < n
+        w_rt_bn_addmul_1(work + i * 8, a, n - i, raw_load_u64(b, i * 8))
+        i += 1
+      return 0
+  w_rt_bigint_mul_dispatch(work, a, n, b, n)
+
+# A repeated odd divisor needs just one multiply modulo B^n. Retain
+# a copy of all n significant words of D modulo B^n, never the caller's
+# pointer. A changed numerator can reuse the inverse. A different
+# divisor or precision must first solve its own congruence.
+fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) i64
+  slot = __bi_tls(0) + 8896
+  on arm64
+    if shift == 0 && n >= 8 && n <= 128 && dn >= n && raw_load_i64(slot, 16) == n && raw_load_i64(slot, 24) == 3
+      ready = raw_load_u64(slot, 0)
+      if raw_memcmp(dp, ready, n * 8) == 0
+        return __bdiv_exact_product(q, np, ready + n * 8, n)
+  buf = 0
+  if n <= 16384 && __bdiv_recip_reserve(slot, slot + 8, 5 * n) != 0
+    buf = raw_load_u64(slot, 0)
+  if buf == 0
+    # Keep very large allocations out of thread-local storage.
+    mem = raw_malloc((3 * n + 1) * 8)
+    if mem == 0
+      __alg_die("divexact: out of memory")
+    num = mem + n * 8
+    __bdiv_exact_copy(mem, dp, dn, n, shift)
+    __bdiv_exact_copy(num, np, nn, n, shift)
+    __bdiv_exact_odd(q, num, mem, n, w_rt_bn_modinv_odd(raw_load_u64(mem, 0)), num + n * 8)
+    raw_free(mem)
+    return 0
+
+  inverse = buf + n * 8
+  r = inverse + n * 8
+  work = r + n * 8
+  divisor = dp
+  if shift != 0 || dn < n
+    __bdiv_exact_copy(work, dp, dn, n, shift)
+    divisor = work
+  width = raw_load_i64(slot, 16)
+  hits = raw_load_i64(slot, 24)
+  if width != n || raw_memcmp(divisor, buf, n * 8) != 0
+    raw_memcpy(buf, divisor, n * 8)
+    raw_store_u64(slot, 16, n)
+    hits = 0
+  # Two calls still cost less as direct solves. Only lift an inverse
+  # after the divisor recurs a third time.
+  if hits < 2
+    raw_store_u64(slot, 24, hits + 1)
+    __bdiv_exact_copy(r, np, nn, n, shift)
+    return __bdiv_exact_odd(q, r, buf, n, w_rt_bn_modinv_odd(raw_load_u64(buf, 0)), work)
+  if hits == 2
+    raw_memset(r, 0, n * 8)
+    raw_store_u64(r, 0, 1)
+    __bdiv_exact_odd(inverse, r, buf, n, w_rt_bn_modinv_odd(raw_load_u64(buf, 0)), work)
+    raw_store_u64(slot, 24, 3)
+  numerator = np
+  if shift != 0
+    __bdiv_exact_copy(r, np, nn, n, shift)
+    numerator = r
+  on arm64
+    if n >= 8 && n <= 128
+      return __bdiv_exact_product(q, numerator, inverse, n)
+  w_rt_bigint_mul_dispatch(work, numerator, n, inverse, n)
+  raw_memcpy(q, work, n * 8)
+  0
+
 -> __bdiv_mag_divexact(np_in, nn_in, dp_in, dn_in) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_mag_divexact", "ptr(ptr,i32,ptr,i32)")
   nn = __rt_sext32(nn_in)
@@ -3594,6 +3733,10 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
     raw_store_u32(q, 4, q0 != 0 ? 1 : 0)
     return q
   q = (ccall_nobox("w_rt_bigint_alloc_raw_hot", qn ## i64) ## i64) + 0
+  if qn >= 16 && qn <= 2 * dn
+    __bdiv_exact_wide(q + 16, np, nn, dp, dn, qn, tz)
+    raw_store_u32(q, 4, __bdiv_bz_trim(q + 16, qn))
+    return q
   dw = dn < qn ? dn : qn
   tls = __bi_tls(0)
   rstack = tls + 9216      # 128*8 = 1024B
@@ -3886,6 +4029,8 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
     raw_memset(c, 0, 80)
     i += 1
   raw_store_u64(tls, 368, 0)
+  raw_free(raw_load_u64(tls, 8896))
+  raw_memset(tls + 8896, 0, 32)
   0
 
 -> __bdiv_release_thread(dummy) (i64) i64
@@ -8498,6 +8643,18 @@ on !arm64
       r = r2
   __bgmp_pair_array(q, r)
 
+# A 2n-word dividend divided exactly by an n-word divisor yields
+# at least n words. The leading word comparisons below rule out
+# an additional word. Keep the result canonical even if a caller
+# violates the exact divisibility precondition.
+fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  if top == 0
+    raw_store_u32(q, 4, __bdiv_bz_trim(q + 16, n - 1))
+    return w_rt_bigint_finish_mag_sub(q)
+  raw_store_u32(q, 4, n)
+  __bi_box(q)
+
 -> __bgmp_divexact(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_divexact")
   if __bgmp_both_pos_bigints?(a, b) != 0
@@ -8511,8 +8668,10 @@ on !arm64
       if bn == 1
         d = raw_load_u64(bb, 16)
         if an == 1 || (an == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0)
+          if (d & 1) != 0
+            return w_rt_bigint_finish_one_limb(raw_load_u64(aa, 16) * w_rt_bn_modinv_odd(d), 0)
           tz = ctz(d)
-          r0 = tz == 0 ? raw_load_u64(aa, 16) : (__rt_lshr64(raw_load_u64(aa, 16), tz) | (an > 1 ? (raw_load_u64(aa, 24) << (64 - tz)) : 0))
+          r0 = (__rt_lshr64(raw_load_u64(aa, 16), tz) | (an > 1 ? (raw_load_u64(aa, 24) << (64 - tz)) : 0))
           inv = (ccall_nobox("w_rt_bn_modinv_odd", __rt_lshr64(d, tz) ## i64) ## i64) + 0
           q0 = r0 * inv
           return (ccall_nobox("w_rt_bigint_finish_one_limb", q0 ## i64, 0 ## i64) ## i64) + 0
@@ -8527,8 +8686,8 @@ on !arm64
         r1 = raw_load_u64(np, 8)
         r2 = raw_load_u64(np, 16)
         r3 = raw_load_u64(np, 24)
-        inv = (ccall_nobox("w_rt_bn_modinv_odd", d0v ## i64) ## i64) + 0
-        q = (ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 4 ## i64) ## i64) + 0
+        inv = w_rt_bn_modinv_odd(d0v)
+        q = w_rt_bigint_alloc_raw_hot_exact(4)
         q0 = r0 * inv
         raw_store_u64(q + 16, 0, q0)
         bw = __bdiv_mulhi_u64(q0, d0v)
@@ -8555,9 +8714,42 @@ on !arm64
         r3 -= q2 * d1 + bw
         q3 = r3 * inv
         raw_store_u64(q + 16, 24, q3)
-        qsz = q3 != 0 ? 4 : (q2 != 0 ? 3 : (q1 != 0 ? 2 : (q0 != 0 ? 1 : 0)))
-        raw_store_u32(q, 4, qsz)
-        return (ccall_nobox("w_rt_bigint_finish_mag_sub", q ## i64) ## i64) + 0
+        return __bdiv_exact_finish(q, 4, q3)
+      elsif bn <= 3 && an == 2 * bn && (raw_load_u64(bb, 16) & 1) != 0 && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
+        # A smaller leading word proves the quotient fits in bn words.
+        # Stop the triangular solve at its last live diagonal.
+        np = aa + 16
+        dp = bb + 16
+        d0v = raw_load_u64(dp, 0)
+        d1 = raw_load_u64(dp, 8)
+        r0 = raw_load_u64(np, 0)
+        r1 = raw_load_u64(np, 8)
+        inv = w_rt_bn_modinv_odd(d0v)
+        q0 = r0 * inv
+        if bn == 2
+          qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * d1) * inv
+          pair = w_rt_bigint_alloc_raw_hot_exact(2)
+          raw_store_u64(pair, 16, q0)
+          raw_store_u64(pair, 24, qhi)
+          return __bdiv_exact_finish(pair, 2, qhi)
+        d2 = raw_load_u64(dp, 16)
+        r2 = raw_load_u64(np, 16)
+        q = w_rt_bigint_alloc_raw_hot_exact(4)
+        raw_store_u64(q + 16, 0, q0)
+        bw = __bdiv_mulhi_u64(q0, d0v)
+        p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+        lo1 = (p1 ## u64) ## i64
+        bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
+        r1 -= lo1
+        qm = r1 * inv
+        qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
+        raw_store_u64(q, 24, qm)
+        raw_store_u64(q, 32, qh)
+        return __bdiv_exact_finish(q, 3, qh)
+      elsif (bn == 8 || bn >= 16) && an == 2 * bn && (raw_load_u64(bb, 16) & 1) != 0 && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
+        out = w_rt_bigint_alloc_raw_hot(bn)
+        __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
+        return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))
       q_he = __bdiv_mag_divexact(aa + 16, an, bb + 16, bn)
       return (ccall_nobox("w_rt_bigint_finish_mag_sub", q_he ## i64) ## i64) + 0
   if __bgmp_both_ints?(a, b) != 0

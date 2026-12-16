@@ -13,3 +13,7 @@
 + wide_gap (a b c d e f g h : Prop) (u1 : a → b) (u2 : b → c) (u3 : c → d)
     (u4 : e → f) (u5 : f → g) (u6 : g → h) : a → h := by auto
 + wide_opaque (P : ℕ → Prop) (a b c d e f : Prop) : a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ (∀ i : ℕ, P i) := by auto
++ parity_gap (a b c d e f g : Prop) :
+    (a ↔ (b ↔ (c ↔ (d ↔ (e ↔ (f ↔ g)))))) ↔ (b ↔ (c ↔ (d ↔ (e ↔ (f ↔ g))))) := by auto
++ parity_opaque (P Q : ℕ → Prop) (x : ℕ) (p : Prop) :
+    (P x ↔ (p ↔ Q x)) ↔ p := by auto

@@ -453,7 +453,15 @@ and `calc` retain their existing proof blocks.
   existential hypothesis. A witness can also refute a negated existential when
   its guards hold. The search works backwards through implications to construct their premises,
   introducing variables and assumptions where needed.
-  For small propositional goals, `auto`, `tauto` and `aesop` test up to six
+  For nested equivalences, `auto`, `tauto` and `aesop` first try Gaussian
+  elimination modulo two. With `True` represented by zero, `↔` adds two
+  rows and `¬` flips the constant bit. For example, from `a ↔ (b ↔ c)`
+  and `c ↔ (d ↔ e)`, the solver cancels `c` to prove `a ↔ (b ↔ (d ↔ e))`.
+  It tracks which facts contributed and reconstructs the proof with
+  kernel-checked equivalence rules. This step handles up to 32 distinct
+  atoms, 32 premises and 256 formula nodes. If it cannot settle the goal,
+  search continues with the general propositional solver.
+  For small propositional goals, the tactics test up to six
   distinct propositions together in a 64-bit truth table. This proves, for
   example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
   The table guides a proof by ordinary kernel rules and excluded middle.
@@ -467,8 +475,8 @@ and `calc` retain their existing proof blocks.
   the ordinary tactics available.
   Repeated predicates and quantified statements can serve as single atoms.
   A failing row for abstract atoms leaves the rest of proof search available.
-  For free `Prop` variables the kernel evaluator rechecks the goal, hypotheses
-  and supplied hints before reporting a counterexample.
+  For up to 32 free `Prop` variables the kernel evaluator rechecks the goal,
+  hypotheses and supplied hints before reporting a counterexample.
   See [proposition_table.sat](spec/proposition_table.sat).
   Given `P (a+b) (a*b)`, it also proves `P (b+a) (b*a)` by checking a
   polynomial identity for each changed argument.
@@ -1996,8 +2004,9 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 
 `spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
 formulas with conjunction, disjunction, implication, equivalence and negation.
-It also tests 256 formulas over eight propositions, trying all 256 valuations
-of each formula. It checks every proof outcome and each reported counterexample.
+It also tests 256 mixed formulas and 256 systems of overlapping equivalences
+over eight propositions, trying all 256 valuations of each formula. It checks
+every proof outcome and each reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

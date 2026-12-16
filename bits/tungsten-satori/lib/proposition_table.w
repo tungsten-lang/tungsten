@@ -190,7 +190,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     negative = replay(node, rows & (-1 - atom.bits))
     @k.disj_cases(@k.excluded_middle(atom.term), positive, negative)
 
-# A two-variable table proves each connective rule once per session.
+# A small truth table proves each connective rule once per session.
 # Only the generic theorem is shared. Instantiation and modus ponens
 # bring in the actual subformulas and dependencies of each application.
 + PropositionRules
@@ -198,7 +198,41 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     @k = @d.k
     @p = mk_var("p", ty_bool)
     @q = mk_var("q", ty_bool)
+    @r = mk_var("r", ty_bool)
     @rules = {}
+
+  # Equivalence is addition modulo two when True represents zero.
+  # These equations rearrange and cancel terms in a parity proof.
+  -> parity(key, tail, x = nil, y = nil)
+    rule = @rules[key]
+    if rule == nil
+      p = @p
+      q = @q
+      r = @r
+      case key
+      when :assoc
+        lhs = @k.eq_tm(@k.eq_tm(p, q), r)
+        rhs = @k.eq_tm(p, @k.eq_tm(q, r))
+      when :exchange
+        lhs = @k.eq_tm(p, @k.eq_tm(q, r))
+        rhs = @k.eq_tm(q, @k.eq_tm(p, r))
+      when :cancel
+        lhs = @k.eq_tm(p, @k.eq_tm(p, r))
+        rhs = r
+      when :negate
+        lhs = @k.eq_tm(@k.neg_tm(p), r)
+        rhs = @k.eq_tm(@k.false_tm, @k.eq_tm(p, r))
+      when :unit
+        lhs = @k.eq_tm(@k.truth_tm, r)
+        rhs = r
+      rule = PropositionTable.new(@d).prove(Goal.new([], [], @k.eq_tm(lhs, rhs)), [])
+      @rules[key] = rule
+    pairs = [[@r, tail]]
+    if x != nil
+      pairs.push([@p, x])
+    if y != nil
+      pairs.push([@q, y])
+    @k.inst(rule, pairs)
 
   # A single connective step avoids distributing disjunctions over
   # conjunctions. Each result is a pair of facts or a choice of two facts.

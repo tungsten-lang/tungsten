@@ -940,7 +940,8 @@ and `calc` retain their existing proof blocks.
   For example, a counterexample to `x < y ∨ y < x` needs a tie. The search
   also handles squares, casts, floors and division by zero.
   With up to three variables, it tries small integers and values suggested
-  by the bounds. For `k = 257` and `a = (b+1)*k`, it can test `b = 0` and
+  by the bounds, including the negated goal. Given `7 ≤ x`, the claim
+  `x ≤ 7` fails at `x = 8`. For `k = 257` and `a = (b+1)*k`, it can test `b = 0` and
   `a = 257`. When testing whether equality is forced, it also tries the
   strict side of a bound. For example, `257 ≤ x` permits both `x = 257`
   and `x = 258`. The latter rules out a forced tie. For `7 < x` and
@@ -951,7 +952,15 @@ and `calc` retain their existing proof blocks.
   proves a goal. A miss leaves the full proof search budget available.
   For unary and binary numeric function variables, `auto` can sample total
   functions that distinguish index values. The evaluator uses the same
-  function for every application in the goal, hypotheses and hints.
+  function for every application in the goal, hypotheses and hints. When
+  the sample budget allows, signed functions also try the constant −1.
+  For a small bounded natural quantifier, the evaluator checks the full
+  range under the candidate assignment. The upper endpoint can be a literal
+  through 16 or a variable sampled at 0 or 1. Both `<` and `≤` are supported.
+  For example, given `∀ i < n, f i ≤ 7`, a failed attempt to show `f m ≤ 8`
+  can report a function that violates the conclusion and suggest `m < n`.
+  Satori proves the conditional and checks that the new premise is
+  compatible with the existing hypotheses before printing it.
   In a separate check for quantified arithmetic premises, a candidate
   assignment must establish the entire premise symbolically. When testing
   a proposed quotient condition, `auto` also tries nonzero denominators

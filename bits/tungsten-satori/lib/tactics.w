@@ -131,6 +131,7 @@ SATORI_GOAL_ELAB = {}
     @nl_mode = false
     @omega_mode = false
     @omega_candidate = nil
+    @numeric_candidate = nil
     @omega_splits = []
 
   -> application_conversions
@@ -601,11 +602,13 @@ SATORI_GOAL_ELAB = {}
           split_top(inner, ",").each -> (hint)
             hints = hints + auto_hint_rules(g.goal, proof_expr(g.goal, hint, nil))
       @open_interval_case = nil
+      @numeric_candidate = nil
       begin
         tac_auto(g, 3, hints, [24, 4], [])
       rescue e
         if e.to_s == "auto failed" && @goals.size > 0
           goal = first_goal.goal
+          refutation = @numeric_candidate == nil ? nil : arithmetic_feedback(g.goal, hints, @numeric_candidate)
           note = strict_bound_feedback(goal, hints)
           if note == nil
             begin
@@ -618,13 +621,14 @@ SATORI_GOAL_ELAB = {}
               if note == nil
                 note = witness_feedback(goal, hints)
               if note == nil
-                note = hint_feedback(goal, hints)
+                note = hint_feedback(goal, hints, refutation != nil && goal == g.goal)
             rescue diagnostic_error
               note = nil
           if note == nil && @open_interval_case != nil && @open_interval_case[0] == goal
             note = @open_interval_case[1]
           if note != false
-            refutation = arithmetic_feedback(g.goal, hints, nil)
+            if refutation == nil
+              refutation = arithmetic_feedback(g.goal, hints, nil)
             if refutation == nil
               refutation = polynomial_counterexample(g.goal, hints)
             if refutation != nil
@@ -8023,6 +8027,52 @@ SATORI_GOAL_ELAB = {}
     else
       false
 
+  # The bounded fragment of KEval: ∀ i, i < n → P i or ∃ i, i < n ∧ P i,
+  # with either a strict or an inclusive upper bound.
+  -> model_range_guard(t)
+    if t.tag != :app || (t.a.op != OP_ALL && t.a.op != OP_EX)
+      return nil
+    lam = t.b
+    if lam.tag != :lam || lam.ty != ty_nat || binop_opcode(lam.b) != (t.a.op == OP_ALL ? OP_IMP : OP_AND)
+      return nil
+    guard = lam.b.a.b
+    op = binop_opcode(guard)
+    if (op != OP_LT && op != OP_LE) || guard.a.b.tag != :bnd || guard.a.b.idx != 0
+      return nil
+    guard
+
+  # KEval can check a bounded natural quantifier exhaustively. Limit the
+  # domain before evaluation, including when replaying an assignment from
+  # a different branch. The grid assigns scalar variables only 0 or 1.
+  -> small_model_formula?(t, fuel, assignment = nil)
+    if (t.search_ops & TERM_LAMBDA) == 0
+      return small_model_term?(t, fuel, assignment != nil)
+    fuel[0] -= 1
+    if fuel[0] < 0 || t.tag != :app
+      return false
+    case binop_opcode(t)
+    when OP_AND, OP_OR, OP_IMP
+      return small_model_formula?(t.a.b, fuel, assignment) && small_model_formula?(t.b, fuel, assignment)
+    guard = model_range_guard(t)
+    if guard == nil
+      return false
+    limit = guard.b
+    if limit.tag == :var && assignment != nil
+      limit = assignment[limit.vkey]
+    if limit == nil
+      return false
+    if limit.tag == :lit
+      if limit.val > 16
+        return false
+    elsif limit.tag != :var || assignment != nil
+      return false
+    # Inspect the open body with the ordinary first-order term checker.
+    # The evaluator receives the original binder, never a sampled instance.
+    if !auto_small_term?(t.b.b, [fuel[0]])
+      return false
+    fuel[2] = true
+    small_model_term?(dest_lam_fresh(t.b, [])[1], fuel)
+
   # Test the origin with all propositions true, then all false. A free
   # numeric function has one interpretation across the entire sequent.
   # Only a verified counterexample can rule out a proof.
@@ -8105,7 +8155,7 @@ SATORI_GOAL_ELAB = {}
     nil
 
   -> omega_value?(term, expected, assignment, budget, evaluator)
-    if !small_model_term?(term, budget, true)
+    if !small_model_formula?(term, budget, assignment)
       return false
     ground = tm_subst(term, assignment)
     ground.cl && tm_closed_bound?(ground) && evaluator.ev(ground, nil).op == expected
@@ -8213,7 +8263,7 @@ SATORI_GOAL_ELAB = {}
   # A hit requires every hypothesis and hint to hold at the same point
   # where the kernel evaluator reduces the conclusion to false.
   -> auto_numeric_counterexample(goal, hints)
-    # Remaining nodes, largest small literal, and presence of a function.
+    # Remaining nodes, largest small literal, and need for a finite grid.
     fuel = [48, 1, false]
     if goal.hyps.size + hints.size > 8
       return false
@@ -8226,7 +8276,7 @@ SATORI_GOAL_ELAB = {}
       if ty.tag == :v
         types = {ty.name => TY_NAT_SINGLETON}
         target_term = tm_inst_types(target_term, types)
-    if !small_model_term?(target_term, fuel)
+    if !small_model_formula?(target_term, fuel)
       return false
     vars = []
     seen = {}
@@ -8241,7 +8291,7 @@ SATORI_GOAL_ELAB = {}
         p.tag == :app && p.a.tag == :app && (p.a.b.cl || p.b.cl) ? 0 : 1
     (premises + [target_term]).each -> (t)
       target = tests.size == premises.size
-      if !target && !small_model_term?(t, fuel)
+      if !target && !small_model_formula?(t, fuel)
         return false
       negated = t.tag == :app && t.a.op == OP_NOT
       cmp = dest_cmp_rel(negated ? t.b : t)
@@ -8273,7 +8323,13 @@ SATORI_GOAL_ELAB = {}
   # Every candidate is a total lambda, evaluated by KEval in the same
   # environment as the scalars. In particular equal arguments stay equal.
   -> model_grid(vars, edge)
-    size = 1 << vars.size
+    # Reserve the original separating functions before spending spare slots
+    # on a negative constant. Count the product before allocating lambdas.
+    size = 1
+    vars.each -> (v)
+      size *= v.ty.fun? ? (v.ty.cod.fun? ? 6 : 4) : 2
+      if size > 216
+        return nil
     grid = []
     vars.each -> (v)
       ty = v.ty
@@ -8294,9 +8350,9 @@ SATORI_GOAL_ELAB = {}
         samples.push(mk_lams(args, mk_apps(ite, [test, zero, high])))
         samples.push(mk_lams(args, mk_apps(ite, [test, high, zero])))
       samples.push(mk_lams(args, model_integer(ty, edge)))
-      size = (size / 2) * samples.size
-      if size > 216
-        return nil
+      if ty != TY_NAT_SINGLETON && size + size / samples.size <= 216
+        size += size / samples.size
+        samples.push(mk_lams(args, model_integer(ty, -1)))
       grid.push(samples)
     grid
 
@@ -8322,20 +8378,16 @@ SATORI_GOAL_ELAB = {}
       return
     v = vars[i]
     if v.ty == TY_NAT_SINGLETON || v.ty == TY_INT_SINGLETON
-      anchor = anchors[i]
-      if anchor == nil && !unequal
-        endpoint = integer_endpoint(cmp, v)
+      # The first bound need not be the tight one. Keep the endpoints of
+      # later constraints, especially the negated conclusion. For a
+      # disequality either strict side may be feasible.
+      sides = unequal ? [["<", cmp[1], cmp[2]], ["<", cmp[2], cmp[1]]] : [cmp]
+      sides.each -> (side)
+        endpoint = integer_endpoint(side, v)
         if endpoint != nil
-          anchors[i] = [endpoint[0], bind_model_term(endpoint[1], vars, i)]
-      elsif unequal && anchor != nil && anchor[0] != :fixed && anchor.size == 2
-        # A boundary sample can land exactly on a tie. Also try the
-        # strict side pointing into the interval, e.g. x = 258 for
-        # 257 ≤ x and x ≠ 257, or x = 7*(b+1) for b*7 < x and b ≠ x/7.
-        same_direction = tm_free_in?(v, cmp[2]) == (anchor[0] == :lower)
-        strict = same_direction ? ["<", cmp[1], cmp[2]] : ["<", cmp[2], cmp[1]]
-        endpoint = integer_endpoint(strict, v)
-        if endpoint != nil
-          anchor.push(bind_model_term(endpoint[1], vars, i))
+          if anchors[i] == nil
+            anchors[i] = []
+          anchors[i].push(bind_model_term(endpoint[1], vars, i))
       return
     if unequal
       return
@@ -8383,6 +8435,14 @@ SATORI_GOAL_ELAB = {}
         return false
       at += 1
     if at == tests.size
+      # Keep the successful environment only. The tactic boundary rechecks
+      # it against the original sequent before displaying a counterexample.
+      candidate = {}
+      while i > 0
+        i -= 1
+        candidate[vars[i].vkey] = env.v
+        env = env.up
+      @numeric_candidate = candidate
       return true
     v = vars[i]
     field = v.ty == TY_RAT_SINGLETON || v.ty == TY_REAL_SINGLETON
@@ -8398,17 +8458,15 @@ SATORI_GOAL_ELAB = {}
         samples = vars.size == 3 ? [Q_ZERO, Q_ONE, Q_NEG_ONE] : [Q_ZERO, Q_ONE, Q_NEG_ONE, [1, 2], [-1, 2]]
     else
       samples = v.ty == TY_NAT_SINGLETON ? [0, 1, 2] : [0, 1, -1, 2, -2]
-      anchor = anchors[i]
-      if anchor != nil
-        point = evaluator.ev(anchor[1], env)
-        if point.tag == :lit && !samples.include?(point.val)
-          samples = [point.val] + samples
-        if anchor.size == 3
-          inner = evaluator.ev(anchor[2], env)
-          if inner.tag == :lit && !samples.include?(inner.val)
+      if anchors[i] != nil
+        # Later endpoints take priority. Preserve the six-sample ceiling
+        # per variable, hence at most 6^3 complete scalar assignments.
+        anchors[i].each -> (anchor)
+          point = evaluator.ev(anchor, env)
+          if point.tag == :lit && !samples.include?(point.val)
             if samples.size == 6
               samples.pop
-            samples = [inner.val] + samples
+            samples.unshift(point.val)
     samples.each -> (n)
       child = KEnv.new(grid == nil ? mk_lit(n, v.ty) : n, env)
       if numeric_model?(tests, vars, anchors, child, i + 1, at, evaluator, grid)
@@ -12072,12 +12130,42 @@ SATORI_GOAL_ELAB = {}
     rescue e
       nil
 
+  # Specialize a local range bound at the index in the failed comparison.
+  # First prove the whole conditional. A second model must satisfy the guard
+  # together with the original hypotheses, so we never suggest e.g. n < n.
+  -> index_repair(goal)
+    if !comparison?(goal.concl) || goal.hyps.size > 8
+      return nil
+    budget = [4]
+    [goal.concl.a.b, goal.concl.b].each -> (call)
+      if call.tag != :app || call.a.tag != :var || type_of(call.b) != ty_nat
+        next
+      goal.hyps.each -> (h)
+        if dest_unop_op(h[1], OP_ALL) == nil || model_range_guard(h[1]) == nil
+          next
+        rule = @k.spec(call.b, @k.assume(h[1]))
+        missing = rule.concl.a.b
+        bound = @k.mp(rule, @k.assume(missing))
+        if !comparison?(bound.concl) || !(tm_eq(bound.concl.a.b, call) || tm_eq(bound.concl.b, call))
+          next
+        proof = auto_arithmetic_proof(goal, [bound], budget)
+        if proof != nil && hyps_has?(proof.hyps, missing)
+          return @k.disch(missing, proof)
+    nil
+
   # A rule offers a repair only after matching the actual goal and discharging
   # every other premise. Explicit hints take priority over library suggestions.
-  -> hint_feedback(goal, hints)
+  -> hint_feedback(goal, hints, refuted = false)
     nodes = [128]
     if hints.size > 8 || goal.hyps.size > 12 || !auto_small_term?(goal.concl, nodes)
       return nil
+    if refuted && hints.empty?()
+      repair = index_repair(goal)
+      if repair != nil
+        missing = repair.concl.a.b
+        if auto_numeric_counterexample(goal.with_concl(@k.neg_tm(missing)), [])
+          return checked_progress_note(repair, missing)
+        return nil
     fuel = [6]
     note = rule_feedback(goal, hints, hints, fuel)
     if note == nil && fuel[0] > 0 && @session.auto_rules.size > 0

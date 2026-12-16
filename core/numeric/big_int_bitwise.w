@@ -598,52 +598,6 @@ fn __bigint_bw_publish_size(result, size) (i64 i64) i64
       ret i64 %result
   IR
 
-on arm64
-  # Positive binary operations on at least eight common limbs. Advance
-  # by the remainder first, then by eight. The first two stores may
-  # overlap, which is safe because the destination is freshly allocated.
-  fn __bigint_bw_wide(rp, ap, bp, n, op) (i64 i64 i64 i64 i64) i64
-    asm <<~ASM
-      and x5, x3, #7
-      mov x6, #8
-      cmp x5, #0
-      csel x5, x6, x5, eq
-    1:
-      ldp q0, q1, [x1]
-      ldp q2, q3, [x1, #32]
-      ldp q4, q5, [x2]
-      ldp q6, q7, [x2, #32]
-      cbnz x4, 2f
-      and.16b v0, v0, v4
-      and.16b v1, v1, v5
-      and.16b v2, v2, v6
-      and.16b v3, v3, v7
-      b 4f
-    2:
-      tbz x4, #0, 3f
-      orr.16b v0, v0, v4
-      orr.16b v1, v1, v5
-      orr.16b v2, v2, v6
-      orr.16b v3, v3, v7
-      b 4f
-    3:
-      eor.16b v0, v0, v4
-      eor.16b v1, v1, v5
-      eor.16b v2, v2, v6
-      eor.16b v3, v3, v7
-    4:
-      stp q0, q1, [x0]
-      stp q2, q3, [x0, #32]
-      subs x3, x3, x5
-      add x1, x1, x5, lsl #3
-      add x2, x2, x5, lsl #3
-      add x0, x0, x5, lsl #3
-      mov x5, #8
-      b.ne 1b
-      ldr x0, [x0, #-8]
-      ret
-    ASM
-
 fn __bigint_bw_and_eq(rp, ap, bp, n) (i64 i64 i64 i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -1084,7 +1038,7 @@ fn __bigint_and_raw(a, b) (i64 i64) i64
       rp_eq = (result_eq & 140737488355327) + 16 ## i64
       on arm64
         if as_pos > 8
-          high = __bigint_bw_wide(rp_eq, ap, bp, as_pos, 0) ## i64
+          high = ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 0) ## i64
           if high == 0
             return ccall_nobox("w_bigint_seal_raw", result_eq, as_pos)
           return __bigint_bw_publish_size(result_eq, as_pos)
@@ -1146,7 +1100,7 @@ fn __bigint_or_raw(a, b) (i64 i64) i64
       bp = bptr + 16 ## i64
       on arm64
         if as_pos > 8
-          __bigint_bw_wide(rp_eq, ap, bp, as_pos, 1)
+          ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 1)
           return __bigint_bw_publish_size(result_eq, as_pos)
       __bigint_bw_or_eq(rp_eq, ap, bp, as_pos)
       return __bigint_bw_publish_size(result_eq, as_pos)
@@ -1207,7 +1161,7 @@ fn __bigint_xor_raw(a, b) (i64 i64) i64
       rp_eq = (result_eq & 140737488355327) + 16 ## i64
       on arm64
         if as_pos > 8
-          high = __bigint_bw_wide(rp_eq, ap, bp, as_pos, 2) ## i64
+          high = ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 2) ## i64
           if high == 0
             return ccall_nobox("w_bigint_seal_raw", result_eq, as_pos)
           return __bigint_bw_publish_size(result_eq, as_pos)

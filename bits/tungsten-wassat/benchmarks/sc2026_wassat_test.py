@@ -1,6 +1,6 @@
 """Exercise Wassat's standalone proof modes and their independent checkers."""
 
-from itertools import combinations, product
+from itertools import combinations, permutations, product
 import json
 import os
 from pathlib import Path
@@ -13,6 +13,7 @@ import unittest
 
 import assertion_split_test
 import comparison_split_test
+import guard_closure_test
 import sc2026_certified as timed
 from check_output import parse_cnf
 
@@ -26,6 +27,119 @@ DRAT = shutil.which("drat-trim")
 def dimacs(rows):
     n = max(abs(x) for row in rows for x in row)
     return f"p cnf {n} {len(rows)}\n" + "".join(" ".join(map(str, r))+" 0\n" for r in rows)
+
+
+def parity(xs, bit):
+    return [[-x if v else x for x, v in zip(xs, bits)]
+            for bits in product(range(2), repeat=len(xs)) if sum(bits) % 2 != bit]
+
+
+def tensor_minor(rank):
+    rows = []
+    for i, j, k in product(range(2), range(2), range(4)):
+        z = 25 + 3*(8*i+4*j+k)
+        for t in range(3):
+            a, b, c = 1+3*i+t, 7+3*j+t, 13+3*k+t
+            rows.extend([[-z-t, a], [-z-t, b], [-z-t, c], [z+t, -a, -b, -c]])
+        rows.extend(parity([z, z+1, z+2], k < rank and k == 2*i+j))
+    return rows
+
+
+def inverse_miter():
+    # AB = I and at least one entry of BA differs from I.
+    a, b = list(range(1, 10)), list(range(10, 19))
+    rows, errors, gates = [], [], {}
+    wire = 18
+    for left, right in ((a, b), (b, a)):
+        for i, j in product(range(3), repeat=2):
+            terms = []
+            for k in range(3):
+                x, y = sorted([left[3*i+k], right[3*k+j]])
+                if (x, y) not in gates:
+                    wire += 1
+                    gates[x, y] = wire
+                    rows.extend([[-wire, x], [-wire, y], [wire, -x, -y]])
+                terms.append(gates[x, y])
+            wire += 1
+            rows.extend(parity([*terms[:2], wire], 0))
+            if left is a:
+                rows.extend(parity([wire, terms[2]], i == j))
+            else:
+                wire += 1
+                rows.extend(parity([wire-1, terms[2], wire], 0))
+                errors.append(-wire if i == j else wire)
+    rows.append(errors)
+    random.Random(23).shuffle(rows)
+    return rows
+
+
+def circle(n, gap, edges, *, columns=True, cover=True, windows=False):
+    # Row domains are split across two disjunctions. Column exclusions
+    # use a separate address bit for each bit of the row number.
+    cells = [[u*n+j+1 for j in range(n)] for u in range(n)]
+    rows = list(zip(*cells))
+    wire = n*n
+    for xs in cells:
+        rows.extend((-x, -y) for x, y in combinations(xs, 2))
+        if cover:
+            rows.extend([(-wire-1, *xs[:n//2]), (-wire-2, *xs[n//2:]), (wire+1, wire+2)])
+            wire += 2
+    if columns:
+        for col in zip(*cells):
+            for bit in range((n-1).bit_length()):
+                wire += 2
+                rows.extend((-x, wire-((i >> bit) & 1)) for i, x in enumerate(col))
+                rows.append((-wire, 1-wire))
+    if windows:
+        flags = [[wire+u*n+j+1 for j in range(n)] for u in range(n)]
+        for u, j, h in product(range(n), range(n), range(gap)):
+            rows.append((-cells[u][(j+h) % n], flags[u][j]))
+        for u, v in edges:
+            rows.extend((-x, -y) for x, y in zip(flags[u], flags[v]))
+        return rows
+    for u, v in edges:
+        for i, j in product(range(n), repeat=2):
+            if min((i-j) % n, (j-i) % n) < gap:
+                rows.append((-cells[u][i], -cells[v][j]))
+    return rows
+
+
+def treewidth(n, edges, bound):
+    vertices = range(n)
+    pairs = list(combinations(vertices, 2))
+    order = {pair: 2+i for i, pair in enumerate(pairs)}
+
+    def before(i, j):
+        return order[i, j] if i < j else -order[j, i]
+
+    def arc(i, j):
+        return 2+len(pairs)+i*n+j
+
+    rows = [(-before(i, j), -before(j, k), before(i, k))
+            for i, j, k in permutations(vertices, 3)]
+    rows.extend((arc(i, j), arc(j, i)) for i, j in edges)
+    rows.extend((-arc(k, i), -arc(k, j), arc(i, j), arc(j, i))
+                for i, j, k in permutations(vertices, 3))
+    rows.extend((-before(i, j), -arc(j, i)) for i, j in permutations(vertices, 2))
+    rows.extend((-arc(i, i),) if i == j else (-arc(j, i), -arc(i, j))
+                for i, j in product(vertices, repeat=2))
+    stride = bound+1
+    base = arc(n-1, n-1)+1
+    for v in vertices:
+        xs = [arc(v, j) for j in vertices]
+        random.Random(v).shuffle(xs)
+        rows.extend((-xs[i], base+i*stride) for i in range(n-1))
+        rows.extend((-base-j,) for j in range(1, stride))
+        for i in range(1, n-1):
+            p = base+(i-1)*stride
+            rows.extend((-p-j, p+stride+j) for j in range(stride))
+        for i in range(1, n-1):
+            p = base+(i-1)*stride
+            rows.extend((-xs[i], 1-p-j, p+stride+j) for j in range(1, stride))
+        for limit in (stride, bound):
+            rows.extend((-xs[i], 1-base-(i-1)*stride-limit) for i in range(1, n))
+        base += (n-1)*stride
+    return rows
 
 
 def latin_cycles():
@@ -152,6 +266,7 @@ class NativeProofTest(unittest.TestCase):
         else:
             self.assertGreater(result.returncode, 0, result.stdout+result.stderr)
             self.assertNotIn("s VERIFIED", result.stdout)
+        return result
 
     @unittest.skipUnless(SOLVER and DRAT, "requires WASSAT_BIN and drat-trim")
     def test_structural_drat_on_original_clauses(self):
@@ -187,6 +302,98 @@ class NativeProofTest(unittest.TestCase):
         self.replay("extensions")
         self.proof.write_text(bridge+"c wassat prefix\n"+mixed)
         self.replay("extensions", False)
+
+    def check_drat(self, kind, rows):
+        self.certify(kind, dimacs(rows), True)
+        for line in self.proof.read_text().splitlines():
+            if line.startswith("c"):
+                continue
+            *clause, end = map(int, line.split())
+            self.assertEqual(end, 0)
+            self.assertEqual(len(clause), len(set(map(abs, clause))), line)
+        self.replay("extensions")
+        if DRAT:
+            timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_rank_proofs(self):
+        for rows in (tensor_minor(4), inverse_miter()):
+            self.check_drat("rank-drat", rows)
+        self.certify("rank-drat", dimacs([row for row in inverse_miter() if len(row) != 9]), False)
+        self.certify("rank-drat", dimacs(tensor_minor(4)[:-1]), False)
+        self.certify("rank-drat", dimacs(tensor_minor(3)), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_circular_proofs_need_their_own_domains(self):
+        for n, gap, edges in [(10, 3, list(combinations(range(4), 2))),
+                              (12, 5, [(i, 6) for i in range(6)])]:
+            self.check_drat("cyclic-drat", circle(n, gap, edges))
+            self.certify("cyclic-drat", dimacs(circle(n, gap, edges, cover=False)), False)
+        self.certify("cyclic-drat", dimacs(circle(n, gap, edges, columns=False)), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_circular_windows(self):
+        edges = list(combinations(range(3), 2)) + list(product(range(3), range(3, 16)))
+        rows = circle(16, 4, edges, windows=True)
+        self.check_drat("cyclic-drat", rows)
+        self.certify("cyclic-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_bin_collisions(self):
+        # Five items need two bins, neither of which can hold a triple.
+        rows = [(i, i+5) for i in range(1, 6)]
+        for group in list(zip(*rows)):
+            rows.extend((-x, -y, -z) for x, y, z in combinations(group, 3))
+        self.check_drat("bin-drat", rows)
+        self.certify("bin-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_even_cut(self):
+        # A chain of truncated comparators permits just one selection.
+        rows = []
+        x = 1
+        for y in range(2, 8):
+            z = y+7
+            rows.extend([(-x, -y), (-z, x, y), (z, -x), (z, -y)])
+            x = z
+        rows.extend([(-x, -8), (1, 2, 3, 4), (5, 6, 7, 8)])
+        self.check_drat("even-drat", rows)
+        self.certify("even-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_treewidth_paths_and_counters(self):
+        # Subdivide each edge of K4. Breaking just one of those paths
+        # reduces treewidth to two. The counters have different orders.
+        edges = []
+        for v, (x, y) in enumerate(combinations(range(4), 2), 4):
+            edges.extend([(x, v), (v, y)])
+        rows = treewidth(10, edges, 2)
+        self.check_drat("treewidth-drat", rows)
+        self.certify("treewidth-drat", dimacs(treewidth(10, edges[:-1], 2)), False)
+        self.certify("treewidth-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_guard_proofs_match_exhaustive_evaluation(self):
+        rng = random.Random(1)
+        cases = set()
+        for i in range(24):
+            data, status = guard_closure_test.circuit(rng, i)
+            self.certify("guard-drat", data, status == "unsat")
+            if status == "unsat":
+                self.replay("extensions")
+                if DRAT:
+                    timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
+            cases.add(status)
+        self.assertEqual(cases, {"sat", "unsat"})
+
+    @unittest.skipUnless(TOOLS, "requires WASSAT_TOOLS")
+    def test_checker_drops_assumptions_when_a_prefix_changes(self):
+        self.cnf.write_text(dimacs([(1, 2, 3), (1, 2, -3)]))
+        # Under -1,-2, any addition succeeds. The next clause and
+        # the empty clause must fail once the second guard changes.
+        self.proof.write_text("1 2 3 0\n"*1100 + "1 -2 0\n0\n")
+        result = self.replay("extensions", False)
+        self.assertIn("step 1101:", result.stderr)
 
     @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
     def test_direct_proofs_and_missing_premises(self):
@@ -233,6 +440,19 @@ class NativeProofTest(unittest.TestCase):
         self.certify("rectangle-drat", dimacs(rows), True)
         self.replay("extensions")
         self.certify("rectangle-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER, "requires WASSAT_BIN")
+    def test_grid_count_requires_every_rectangle(self):
+        # Preserve the full header and the cell constraints. Duplicating
+        # a forbidden rectangle leaves one column pair unaccounted for.
+        n = 19
+        cells = [tuple(range(i, i+4)) for i in range(1, 4*n*n+1, 4)]
+        rows = cells + [(-a, -b) for cell in cells for a, b in combinations(cell, 2)]
+        pairs = list(combinations(range(n), 2))
+        rows.extend(tuple(-cells[n*i+j][k] for i, j in product(r, c))
+                    for r, c, k in product(pairs, pairs, range(4)))
+        rows[-1] = rows[-2]
+        self.certify("rectangle-drat", dimacs(rows), False)
 
     @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
     def test_counter_transfers(self):

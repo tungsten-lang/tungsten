@@ -1,6 +1,6 @@
 # Complete grid coloring clauses (no rectangle with four corners of one
 # color), invariant under signed variable, cell, color, clause and literal
-# permutations. Fast-only counting certificate.
+# permutations. Optionally export the checked grid for a DRAT derivation.
 #
 # The grid may be square or R x C with R < C. The count: in a line of L cells
 # colored with k colors, at least rem*C(q+1,2) + (k-rem)*C(q,2) pairs of cells
@@ -62,7 +62,7 @@ use atomic_stop
     v = parent[v]
   v
 
--> wassat_rectangle_check(lits, offs, lens, nv, nc, shape, m, stop, deadline) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64) i64
+-> wassat_rectangle_check(lits, offs, lens, nv, nc, shape, m, stop, deadline, layout) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64 i32[]) i64
   return 0 if shape == 0 || wassat_rectangle_stop(m,stop,deadline) != 0
   dims = shape/16; k = shape%16; n = dims/128; ncols = dims%128; cells = n*ncols
   npairs = n*(n-1)/2; cpairs = ncols*(ncols-1)/2
@@ -317,6 +317,12 @@ use atomic_stop
   # Cardinality plus injectivity above establishes complete coverage.
   return 0 if m[14] != nrect || wassat_rectangle_stop(m,stop,deadline) != 0
   m[25] = 1; m[26] = 8
+  if layout.size == nv
+    v = 1
+    while v <= nv
+      g = owner[v]-1
+      layout[(row[g]*ncols+col[g])*k+colors[v]-1] = pol[v]*v
+      v += 1
   if n != ncols
     # Rows as lines of `ncols` cells, then columns as lines of `n` cells.
     q = ncols / k; rem = ncols % k
@@ -357,7 +363,7 @@ use atomic_stop
     m[i] = 0; i += 1
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   shape = wassat_rectangle_shape(nv,nc)
-  result = wassat_rectangle_check(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nv,nc,shape,m,stop,deadline)
+  result = wassat_rectangle_check(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nv,nc,shape,m,stop,deadline,i32[0])
   result = 0 if wassat_rectangle_stop(m,stop,deadline) != 0
   m[0] = result; m[24] = clock_ms()-started
   result

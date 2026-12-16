@@ -305,7 +305,28 @@ use cyclic_quarters
   proof[0] = -1
   -1
 
--> wassat_cycle_proposal(formula, n, deadline, project = true, allow_bound = false)
+# A DRAT count of occupied labels needs explicit column exclusions.
+# Reuse the row verifier with the primary matrix transposed, tracing
+# only flags reached from a single column.
+-> wassat_cycle_column_amos(n,nv,cells,pairs,front,back,stop,deadline) (i64 i64 i32[] i32[] i64 i64 i64[] i64) bool
+  transposed = i32[n*n]; owner = i32[nv+1]
+  i = 0 ## i64
+  while i < n*n
+    v = cells[i] ## i64
+    transposed[(i%n)*n+i / n] = v
+    owner[v] = i%n+1
+    i += 1
+  i = 0
+  while i < front
+    a = pairs[i] ## i64
+    b = pairs[i+1] ## i64
+    if owner[a] > 0
+      owner[b] = owner[a] if owner[b] == 0
+      owner[b] = -1 if owner[b] != owner[a]
+    i += 2
+  wassat_cycle_gathered_bound(n,1,owner,transposed,pairs,front,back,i8[n*n],i64[24],stop,deadline) == -1
+
+-> wassat_cycle_proposal(formula, n, deadline, project = true, allow_bound = false, bound_only = false)
   return nil if n < 4 || n > WASSAT_CYCLE_MAX_N
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -337,7 +358,10 @@ use cyclic_quarters
     if env("WASSAT_CYCLIC_CLIQUE") != "0"
       candidate = wassat_cycle_bound_clique(n,m[3],matrix,heads,needed,proof,stop,deadline)
     if candidate == 0 && 2*(n-2*m[3])+1 < n
-      candidate = wassat_cycle_bound_ball(n,m[3],left,right,heads,occ,needed,proof,stop,deadline)
+      if bound_only
+        candidate = wassat_cycle_ball_excess(n,m[3],left,right,heads,occ,needed,proof,stop,deadline,20)
+      if candidate == 0
+        candidate = wassat_cycle_bound_ball(n,m[3],left,right,heads,occ,needed,proof,stop,deadline)
     if candidate == 0 && env("WASSAT_CYCLIC_QUARTERS") != "0"
       candidate = wassat_cycle_bound_quarters(n,m[3],left,right,heads,occ,needed,proof,stop,deadline)
     if candidate == 1
@@ -347,7 +371,17 @@ use cyclic_quarters
         status = wassat_cycle_gathered_bound(n,m[3],owner,cells,pairs,m[4],m[5],needed,proof,stop,deadline)
         if env("WASSAT_PROFILE") == "1"
           wassat_prof_note("early.cyclic_bound status=[status] vertices=[proof[3]] capacity=[proof[4]] row_amos=[proof[18]] edges=[proof[19]] work=[proof[14]] stop=[proof[22]]")
-        return {"lane": "cyclic_bound", "meta": proof} if status == -1
+        if status == -1
+          if bound_only
+            if proof[2] != -1
+              return nil unless wassat_cycle_column_amos(n,nv,cells,pairs,m[4],m[5],stop,deadline)
+            if proof[2] == -2
+              return {"cells": cells, "edges": needed, "gap": m[3], "meta": proof, "pairs": pairs,
+                      "owner": owner, "front": m[4], "back": m[5], "left": left, "right": right,
+                      "heads": heads, "occ": occ}
+            return {"cells": cells, "edges": needed, "gap": m[3], "meta": proof}
+          return {"lane": "cyclic_bound", "meta": proof}
+  return nil if bound_only
   perm = i32[n]
   if wassat_cycle_order(n,ne,m[3],left,right,heads,matrix,perm,m,i64[8],i64[2],deadline) != 1
     return nil unless wassat_cycle_trajectories(n,m[3],left,right,heads,occ,perm,m,deadline,project)

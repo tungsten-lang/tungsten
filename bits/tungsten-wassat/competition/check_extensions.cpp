@@ -167,6 +167,7 @@ struct Checker {
     int learned = 0;
     int guard = 0;
     size_t run = 0;
+    Row common;
     int original = 0, largest = 0;
     size_t steps = 0, rat = 0;
     vector<Row> recent[2];
@@ -211,25 +212,34 @@ struct Checker {
         }
     }
 
-    // A long block on original variables usually represents a search
-    // under one assumption. Try RUP first on just the original-variable
-    // premises and search lemmas, under the same first literal.
+    // A long block on original variables often shares a short prefix
+    // of assumptions. Cache them only while every tested clause has
+    // that prefix, so its RUP check already assumes all of them.
     // This cache can only prove RUP. Every miss and every RAT check
     // goes to the complete, unconditional database.
     bool check(const Row& row) {
         int first = row.empty() ? 0 : row.front();
         bool plain = all_of(row.begin(),row.end(),[&](int x) { return abs(x) <= original; });
-        if (first != guard || !plain) {
+        if (first != guard || !plain || (branch &&
+                (row.size() < common.size() || !equal(common.begin(), common.end(), row.begin())))) {
             branch.reset();
             guard = first;
             run = 0;
         }
         if (!plain) return extension(row) || db.rup(row);
+        if (!run) common.assign(row.begin(), row.begin()+min<size_t>(4,row.size()));
+        else if (run < 1024) {
+            size_t i = 0;
+            while (i < row.size() && i < common.size() && row[i] == common[i]) ++i;
+            common.resize(i);
+        }
         if (first && ++run == 1024 && !db.get(first) && !db.conflict) {
             branch = make_unique<Database>();
             branch->reserve(original);
-            Row assumption{-first};
-            branch->add(assumption);
+            for (int x : common) {
+                Row assumption{-x};
+                branch->add(assumption);
+            }
             Row premise;
             for (int x : base) {
                 if (x) premise.push_back(x);

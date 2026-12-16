@@ -5,12 +5,41 @@
 # deletions. This is valid for RUP, not for arbitrary RAT additions.
 use solver
 
+# A guard can also occur inside the lifted lemma, and counter
+# endpoints can name the same constant. Keep first occurrences in
+# order (the first literal can be a RAT pivot). Leave the source
+# intact because the next lemma can reuse its prefix.
+-> wassat_projected_unique(src,n,dst,seen) (i64[] i64 i64[] i8[]) i64
+  count = 0 ## i64
+  i = 0 ## i64
+  result = 0 ## i64
+  while i < n
+    x = src[i] ## i64
+    v = x.abs ## i64
+    if v >= seen.size
+      result = 0-v
+      break
+    sign = x < 0 ? -1 : 1
+    if seen[v] == 0
+      seen[v] = sign
+      dst[count] = x; count += 1
+    elsif seen[v] != sign
+      break
+    i += 1
+  result = count if i == n
+  while count > 0
+    count -= 1
+    seen[dst[count].abs] = 0
+  result
+
 + WassatProjectedDRAT
   ro :segment
 
   -> new(@path, @segment, nv)
     @limit = nv
     @clause = i64[nv+4]
+    @unique = i64[nv+4]
+    @seen = i8[nv+1]
     @bytes = u8[1048576 + 12*(nv+4)]
     @used = 0
     @guard = 0
@@ -22,8 +51,13 @@ use solver
     0
 
   -> emit(n)
+    width = wassat_projected_unique(@clause,n,@unique,@seen)
+    while width < 0
+      @seen = i8[2*(1-width)]
+      width = wassat_projected_unique(@clause,n,@unique,@seen)
+    return 0 if width == 0 && n != 0
     flush if @used >= 1048576
-    @used = wassat_drat_put(@bytes, @used, @bytes.size, @clause, 0, n, 0)
+    @used = wassat_drat_put(@bytes, @used, @bytes.size, @unique, 0, width, 0)
     raise "projected DRAT clause overflow" if @used < 0
     0
 
@@ -92,7 +126,7 @@ use solver
 
   # The solver streams its native ASCII format, including preprocessing
   # and failed-assumption cores. Never use a partial line as a lemma.
-  -> lift(forward, count, data = nil, pos = nil, collapsed = nil, rows = 0)
+  -> lift(forward, count, data = nil, pos = nil, collapsed = nil, rows = 0, prefix = nil)
     reverse = i64[count+1]
     v = 1
     upper = @guard == 0 ? forward.size-1 : @limit
@@ -121,6 +155,9 @@ use solver
     if @second != 0 && @second != @guard
       @clause[1] = 0-@second
       base += 1
+    if prefix != nil
+      prefix.each -> (x)
+        @clause[base] = x; base += 1
     text = read_file(@segment)
     raise "cannot read projected DRAT" if text == nil
     i = 0 ## i64

@@ -24,6 +24,7 @@ use preprocess
     @primary = 0; @parity = 0; @nested = 0; @when = 0
     @aborted = false; @nf = 0; @ng = 0; @refs = 0; @jobs = 0; @tick = 0
     @trail = i64[4]
+    @record = 0
 
   # Literal indices have the same parity encoding as Wassat's gate closure.
   # Accept only complete binary ANDs, XNORs and multiplexers. Some muxes have
@@ -164,7 +165,21 @@ use preprocess
     0
 
   -> join(x, y) (i64 i64) i64
+    return link(x,y,0) if @record != 0
     wassat_gc_merge(@rep, @queue, @st, @top, x, y)
+
+  # Keep the two pre-merge representatives, in order. Parity and mux
+  # congruence need a case split on one shared input. The constant
+  # representative is never a DIMACS variable.
+  -> link(x,y,pivot) (i64 i64 i64) i64
+    if @record != 0 && @st[1] == 0
+      a = wassat_gc_find(@rep,x); b = wassat_gc_find(@rep,y)
+      if a != b
+        @history[@used] = a
+        @history[@used+1] = b
+        @history[@used+2] = pivot
+        @used += 3
+    wassat_gc_merge(@rep,@queue,@st,@top,x,y)
 
   # An entry denotes out = f(x,y,z). Old entries remain valid after unions.
   # Compare all arguments after hashing. z=0 tags AND, z=1 tags XNOR, and
@@ -176,7 +191,7 @@ use preprocess
     n = 0
     while @hv[h] != 0
       if @hx[h] == x && @hy[h] == y && @hz[h] == z
-        return join(out, @hv[h])
+        return link(out,@hv[h],z == 0 ? 0 : x)
       n += 1
       if n >= 256
         @aborted = true
@@ -193,7 +208,7 @@ use preprocess
   -> mux(g, x, y, v) (i64 i64 i64 i64) i64
     if (g & 1) != 0
       g = g ^ 1; t = x; x = y; y = t
-    return join(v, x) if x == y || g == @one
+    return link(v,x,g) if x == y || g == @one
     if (x & 1) != 0
       x = x ^ 1; y = y ^ 1; v = v ^ 1
     remember(g, x, y, v)
@@ -217,9 +232,9 @@ use preprocess
     # shared sums and carries can imply equality of their unknown inputs.
     sign = (v ^ x ^ y) & 1
     x = x & -2; y = y & -2; v = v & -2
-    return join(v, @one ^ sign) if x == y
-    return join(x, @one ^ sign) if v == y
-    return join(y, @one ^ sign) if v == x
+    return link(v,@one ^ sign,x) if x == y
+    return link(x,@one ^ sign,v) if v == y
+    return link(y,@one ^ sign,v) if v == x
     return join(v, y ^ sign) if x == @one
     return join(v, x ^ sign) if y == @one
     return join(x, y ^ sign) if v == @one
@@ -287,9 +302,9 @@ use preprocess
     return 0 if @head[g] == 0 || @head[g+1] == 0
     @nt = 0; touch(g); touch(@one)
     if !side(@pos, g)
-      join(g, @one+1)
+      link(g,@one+1,@temp[2])
     elsif !side(@neg, g+1)
-      join(g, @one)
+      link(g,@one,@temp[2])
     else
       i = 0
       while i < @nt
@@ -324,6 +339,7 @@ use preprocess
     0
 
   -> reset_branch(depth)
+    @used = 0; @st[22] = 0
     wassat_gc_init_rep(@rep, @top)
     @st[0] = 0; @st[1] = 0; @st[4] = 0
     @jobs = 0; @refs = 0
@@ -387,6 +403,7 @@ use preprocess
   -> refute(f, depth)
     @work[1] += 1
     return false unless close_branch(depth)
+    return certify_branch(f,depth) if @record != 0
     wassat_prof_note("guard_closure branch=[@work[1]] merges=[@st[0]] clash=[@st[1]]")
     if @st[1] == 0
       return false if clock_ms() >= @deadline || @st[0] * 8 < @nv
@@ -421,7 +438,9 @@ use preprocess
     @trail[depth] = g
     return false unless descend(f, @b[@a[v] >> 1] ^ 1, depth+1)
     @trail[depth] = g ^ 1
-    descend(f, @b[@b[v] >> 1] ^ 1, depth+1)
+    return false unless descend(f, @b[@b[v] >> 1] ^ 1, depth+1)
+    @writer.row(assumptions(depth)) if @record != 0
+    true
 
   -> solve(f)
     return false unless decode(f["flat_lits"], f["flat_offs"], f["flat_lens"])
@@ -440,6 +459,8 @@ use preprocess
       node = @trail[0] == @when ? @nested : 0
       return false unless descend(f, node, 2)
       i += 1
+      @writer.clause(0-literal(@trail[1])) if @record != 0 && i%2 == 0
+    @writer.clause if @record != 0
     @work[2] == @work[1]
 
 # Work records merges, attempted and closed branches and CDCL counters.

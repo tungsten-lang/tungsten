@@ -6,7 +6,7 @@ use atomic_stop
 # meta: 0 stop reason, 1 polls, 2 checked clauses, 3 ignored units,
 # 4 vertices, 5 edges, 6 counter stride, 7 width bound, 8 contractions,
 # 9 minor vertices, 10 scratch bytes, 11 phase, 12 decode ms,
-# 13 contraction ms, 14 search ms, 15 total ms, 16 final result,
+# 13 contraction ms, 14 search ms, 15 total ms, 16 final result, 17 order base,
 # 20 search nodes, 21 branches, 22 degree prunes, 23 memo hits.
 -> wassat_treewidth_poll(m, stop, deadline) (i64[] i64[] i64) bool
   m[1] += 1
@@ -81,6 +81,7 @@ use atomic_stop
     base = x - 1 if x > 0
     j += 1
   ab = base + n * (n - 1) / 2
+  m[17] = base
   return false if ab + n * n - 1 > nv
   m[11] = 1
   i = 0
@@ -239,12 +240,17 @@ use atomic_stop
 # Greedy edge contractions preserve the lower-bound direction of treewidth.
 # Deterministic ties use a small LCG, independent of names and stored answers.
 -> wassat_treewidth_contract(graph, active, degrees, rows, m, stop, deadline) (u8[] u8[] i64[] i64[] i64[] i64[] i64) bool
-  n = m[4]; left = n; rng = 1 ## i64
+  wassat_treewidth_minor(graph,active,degrees,rows,m,stop,deadline,24,1,i32[0])
+
+# A clausal proof needs the original vertices in each connected set.
+# Record the contractions only when the caller requests them.
+-> wassat_treewidth_minor(graph,active,degrees,rows,m,stop,deadline,target,rng,trace) (u8[] u8[] i64[] i64[] i64[] i64[] i64 i64 i64 i32[]) bool
+  n = m[4]; left = n
   v = 0
   while v < n
     active[v] = 1; v += 1
   m[11] = 2
-  while left > 24
+  while left > target
     return false if wassat_treewidth_poll(m, stop, deadline)
     md = n + 1; count = 0; v = 0
     while v < n
@@ -284,6 +290,9 @@ use atomic_stop
           break if pick == 0
           pick -= 1
         u += 1
+      if trace.size > 0
+        trace[2*m[8]] = v+1
+        trace[2*m[8]+1] = u+1
       w = 0
       while w < n
         if w != u && graph[v * n + w] == 1

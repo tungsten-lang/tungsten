@@ -137,6 +137,13 @@ use selector_latin_drat
 use ramsey_regular_drat
 use resource_drat
 use transition_drat
+use treewidth_drat
+use even_drat
+use guard_drat
+use bin_drat
+use grid_drat
+use quarter_drat
+use inverse_drat
 use rotation_drat
 use timetable_drat
 use occupancy_drat
@@ -172,17 +179,22 @@ use cover_split
   [
     ["--aig", "prove AND gate rewrites in DRAT"],
     ["--assertions", "lift disjunctive cases into DRAT"],
+    ["--bin-drat", "prove a partition bound in DRAT"],
     ["--branch-drat", "write a propagation tree in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
     ["--chain-drat", "prove a monotone formula chain in DRAT"],
     ["--comparisons", "prove guarded comparisons in DRAT"],
     ["--cover-drat", "prove a vertex cover bound in DRAT"],
     ["--crossing-drat", "prove an alternating grid crossing in DRAT"],
+    ["--cyclic-drat", "prove circular label capacity in DRAT"],
+    ["--even-drat", "prove a comparator-bounded even cut in DRAT"],
+    ["--guard-drat", "prove guarded circuit equalities in DRAT"],
     ["--latin-drat", "prove a Latin square obstruction in DRAT"],
     ["--naked-drat", "prove a naked-single search in DRAT"],
     ["--order-drat", "prove a word sorting miter in DRAT"],
     ["--paired-drat", "prove parity on disjunctions of pairs in DRAT"],
     ["--quotient-drat", "lift a proof over XOR pairs to DRAT"],
+    ["--rank-drat", "prove binary matrix rank in DRAT"],
     ["--rectangle-drat", "prove a rectangle coloring bound in DRAT"],
     ["--regular-drat", "prove a regular Ramsey obstruction in DRAT"],
     ["--residue-drat", "prove a modular contradiction in DRAT"],
@@ -192,6 +204,7 @@ use cover_split
     ["--syndrome-drat", "prove a bounded parity distance in DRAT"],
     ["--timetable-drat", "prove a timetable capacity bound in DRAT"],
     ["--transition-drat", "prove a transition capacity bound in DRAT"],
+    ["--treewidth-drat", "prove a treewidth lower bound in DRAT"],
     ["--tuple-drat", "prove a table of forbidden tuples in DRAT"]
   ]
 
@@ -509,6 +522,10 @@ use cover_split
   0
 
 -> wassat_projected_proof(mode, formula, writer, deadline)
+  return WassatOccupancyDRAT.new(formula,writer,deadline).even if mode == "--even-drat"
+  return WassatGuardClosure.new(formula,deadline,i64[6]).drat(formula,writer) if mode == "--guard-drat"
+  return WassatOccupancyDRAT.new(formula,writer,deadline).bins if mode == "--bin-drat"
+  return WassatRankDRAT.new(formula,writer,deadline).prove if mode == "--rank-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
@@ -561,6 +578,14 @@ use cover_split
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
       elsif args[2] == "--byte-drat"
         closed = wassat_byte_drat(formula, tmp, clock_ms()+4900000)
+      elsif args[2] == "--treewidth-drat"
+        writer = WassatProjectedDRAT.new(tmp, nil, 1024)
+        closed = WassatTreewidthDRAT.new(formula, writer, clock_ms()+4900000).prove
+        writer.flush if closed
+      elsif args[2] == "--cyclic-drat"
+        writer = WassatProjectedDRAT.new(tmp, nil, WASSAT_CYCLE_MAX_N)
+        closed = WassatCyclicDRAT.new(formula, writer, clock_ms()+4900000).prove
+        writer.flush if closed
       elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])

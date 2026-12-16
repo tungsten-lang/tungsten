@@ -76,6 +76,9 @@
       slack = diff if diff > slack
     mask += 1
   state[1] += slack
+  if state.size >= 8
+    state[6] = inputs
+    state[7] = outputs
   j = 0
   while j < size
     bal[wires[j]] += (j < inputs ? 1 : -1)

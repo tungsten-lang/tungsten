@@ -17,10 +17,11 @@ import counting_proof
 FIELDS = ("instanceid verdict generator checker solve_s proof_s total_s check_s "
           "cnf_sha256 files bytes evidence_sha256").split()
 EXTENSIONS = {
+    "bin-drat", "cyclic-drat", "even-drat", "guard-drat", "rank-drat",
     "roster-drat", "naked-drat", "latin-drat", "regular-drat",
     "branch-drat", "chain-drat", "cover-drat", "crossing-drat", "order-drat",
     "paired-drat", "quotient-drat", "rectangle-drat", "residue-drat", "resource-drat",
-    "rotation-drat", "syndrome-drat", "timetable-drat", "transition-drat", "tuple-drat",
+    "rotation-drat", "syndrome-drat", "timetable-drat", "transition-drat", "treewidth-drat", "tuple-drat",
 }
 PROJECTED = {"assertions", "comparisons", "aig", "byte-drat"} | EXTENSIONS
 NATIVE_CPP = {"naked", "demands", "latin", "relations", "project"}

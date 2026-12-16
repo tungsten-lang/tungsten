@@ -114,6 +114,11 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
   0
 
 -> wassat_cycle_bound_ball(n, k, left, right, heads, occ, needed, m, stop, deadline) (i64 i64 i32[] i32[] i32[] i32[] i8[] i64[] i64[] i64) i64
+  wassat_cycle_ball_excess(n,k,left,right,heads,occ,needed,m,stop,deadline,1)
+
+# Keeping more than one extra vertex lets the DRAT proof handle a
+# whole interval of possible starting labels in one case.
+-> wassat_cycle_ball_excess(n,k,left,right,heads,occ,needed,m,stop,deadline,extra) (i64 i64 i32[] i32[] i32[] i32[] i8[] i64[] i64[] i64 i64) i64
   return 0 if wassat_cycle_bound_poll(m, stop, deadline) != 0
   slack = n - 2 * k
   return 0 if slack < 0 || 2 * slack + 1 >= n
@@ -127,7 +132,7 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
   counts = i32[n + 1]
   root = 0
   found = 0
-  while root < n
+  while root < n && (extra == 1 || found == 0)
     return 0 if wassat_cycle_bound_poll(m, stop, deadline) != 0
     i = 0
     while i < 2 * n
@@ -167,13 +172,13 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
     while 2 * r < best
       total += counts[r]
       cap = 2 * r * slack + 1
-      if total > cap
+      if total >= cap+extra
         found = 1
         best = 2 * r
         m[0] = 1
         m[1] = root
         m[2] = best
-        m[3] = cap + 1
+        m[3] = cap + extra
         m[4] = cap
         i = 0
         while i < 2 * n
@@ -181,13 +186,13 @@ fn wassat_cycle_bound_ctz(x) (i64) i64
           i += 1
         i = 0
         count = 0
-        while i < tail && count <= cap
+        while i < tail && count < m[3]
           z = queue[i] ## i64
           if (z & 1) == 0 && dist[z] <= best
             picked[count] = z / 2
             count += 1
           i += 1
-        return 0 if count != cap + 1
+        return 0 if count != m[3]
       r += 1
     root += 1
   return 0 if found == 0

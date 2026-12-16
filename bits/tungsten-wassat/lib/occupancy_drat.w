@@ -25,17 +25,20 @@ use projected_drat
 
   # Entry (i,j) means at least j ones among the first i bits.
   -> count(bits,cap)
-    table = [[]]; i = 0
+    table = [[]]
     bits.each -> (x)
-      prev = table[i]; row = []; i += 1; j = 1
-      while j <= i && j <= cap
-        a = at(prev,j); b = at(prev,j-1)
-        @last += 1; z = @last
-        @out.clause(z,-a); @out.clause(z,-b,-x)
-        @out.clause(-z,a,b); @out.clause(-z,a,x)
-        row.push(z); j += 1
-      table.push(row)
+      table.push(increment(table[table.size-1],x,cap))
     table
+
+  -> increment(prev,x,cap)
+    row = []; j = 1
+    while j <= prev.size+1 && j <= cap
+      a = at(prev,j); b = at(prev,j-1)
+      @last += 1; z = @last
+      @out.clause(z,-a); @out.clause(z,-b,-x)
+      @out.clause(-z,a,b); @out.clause(-z,a,x)
+      row.push(z); j += 1
+    row
 
   # The caller proved every pair of exclusions and the lower bound
   # on this row. For a prefix, old >= a and added >= b imply union
@@ -94,6 +97,9 @@ use projected_drat
   # pair of parallel lines must supply all the actual forbidden corners.
   -> rectangle
     return false if @nc < 2 || @nc > 500000 || @nv < 4
+    shape = wassat_rectangle_shape(@nv,@nc)
+    side = shape/2048
+    return dense_grid(shape) if side >= 19 && side <= 21 && shape%16 == 4 && (shape/16)%128 == side
     k = @lens[0]
     return false if k < 2 || k > 4
     lines = k*(k+2)*(k+1)/4 + 1

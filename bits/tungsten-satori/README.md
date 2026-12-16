@@ -465,7 +465,18 @@ and `calc` retain their existing proof blocks.
   distinct propositions together in a 64-bit truth table. This proves, for
   example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
   The table guides a proof by ordinary kernel rules and excluded middle.
-  Beyond the table limits, larger problems that reduce to one or two
+  Beyond the table limits, Satori can prove a Boolean equivalence by
+  checking each implication separately. For a negated equivalence it
+  negates one side first. Both directions can use local hypotheses
+  and supplied lemmas. A counterexample to either direction must pass
+  the kernel evaluator on the original goal and premises.
+  When conjunctions and disjunctions differ only in order, grouping
+  or repeated terms, Satori can construct a proof directly. For example,
+  it can derive `(c ∧ b) ∨ a` from `a ∨ (b ∧ c) ∨ a`. It matches
+  the distinct parts of each connective, projects conjuncts and handles
+  disjuncts by cases. This uses the same input bounds as the graph
+  solver and needs no clause search.
+  Larger problems that reduce to one or two
   literals per clause can use an implication graph (2-SAT). Each clause
   `p ∨ q` gives the edges `¬p → q` and `¬q → p`. If a proposition and
   its negation are mutually reachable after assuming the goal false,
@@ -2032,8 +2043,9 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 formulas with conjunction, disjunction, implication, equivalence and negation.
 It also tests 256 mixed formulas, 256 systems of overlapping equivalences,
 all 256 sign patterns of an eight-variable cycle, 256 pairs of
-three-way choices with signed inputs and varying rules, and 256 nested
-formulas with a shared intermediate result. It tries all 256
+three-way choices with signed inputs and varying rules, 256 nested
+formulas with a shared intermediate result, and 256 reordered
+equivalences with and without missing terms. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
 and reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the

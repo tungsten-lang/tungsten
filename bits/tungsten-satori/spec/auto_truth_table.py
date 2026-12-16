@@ -4,7 +4,8 @@
 Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
-Exercise overlapping equivalences, signed cycles, three-way choices and nested clauses.
+Exercise overlapping equivalences, signed cycles, three-way choices, nested
+clauses and reordered equivalences.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -109,7 +110,7 @@ def main():
     # Two three-way choices give nine combinations. Vary all input
     # signs, the intermediate conclusion and whether one rule is absent.
     # Evaluate the actual implications independently of clause search.
-    conj, disj, implies, _ = operators
+    conj, disj, implies, iff = operators
     cases = []
     for signs in itertools.product((False, True), repeat=8):
         x, y, z, u, v, w, result = [
@@ -142,6 +143,28 @@ def main():
         for premise in (combine(mid, implies, goal), via_right,
                         combine(left, implies, mid), combine(left, disj, right)):
             formula = combine(premise, implies, formula)
+        cases.append(formula)
+    audit(binary, names, valuations, cases)
+
+    # Reorder four independent pairs and optionally drop the last one.
+    # Check both directions under a premise and under negation, using
+    # the original truth functions to validate all reported witnesses.
+    operands = [(a, b), (c, d), (e, f), (g, h)]
+    cases = []
+    for flags in itertools.product((False, True), repeat=8):
+        *flips, swap, drop, negate, assume = flags
+        inner, outer = (conj, disj) if swap else (disj, conj)
+        pairs = [(signed(x, flip), y) for (x, y), flip in zip(operands, flips)]
+        original = [combine(x, inner, y) for x, y in pairs]
+        reverse = [combine(y, inner, x) for x, y in pairs]
+        left = combine(combine(original[0], outer, original[1]), outer,
+                       combine(original[2], outer, original[3]))
+        right = combine(reverse[1], outer, combine(reverse[2], outer, reverse[0]))
+        if not drop:
+            right = combine(right, outer, reverse[3])
+        formula = signed(combine(left, iff, signed(right, negate)), negate)
+        if assume:
+            formula = combine(a, implies, formula)
         cases.append(formula)
     audit(binary, names, valuations, cases)
 

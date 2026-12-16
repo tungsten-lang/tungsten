@@ -6,6 +6,8 @@
   if n >= 6
     return true
   t = goal.concl
+  if prop_iff?(prop_parity_operand(t))
+    return true
   if t.tag == :app && t.a.op == OP_NOT && binop_opcode(t.b) == OP_AND
     return true
   # Against even one premise, denying a disjunction can rule out
@@ -30,6 +32,68 @@
     pending = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
     if !premises_fit?(pending, nodes[0])
       return nil
+    t = goal.concl
+    while binop_opcode(t) == OP_IMP
+      t = t.b
+    op = binop_opcode(t)
+    iff = prop_iff?(prop_parity_operand(t))
+    if !iff && op != OP_AND && op != OP_OR
+      return solve(goal, pending)
+
+    # Keep introduced facts local to these attempts. The general
+    # solver needs the original goal and premises if matching fails.
+    introduced = []
+    prefix = goal.concl
+    while binop_opcode(prefix) == OP_IMP
+      introduced.push(@k.assume(prefix.a.b))
+      prefix = prefix.b
+    facts = introduced + pending
+    if iff
+      proof = equivalence(goal, facts, t)
+      if proof == nil
+        return nil
+    else
+      proof = PropositionReorder.new(@k).from_fact(facts, t)
+      if proof == nil
+        return solve(goal, pending)
+    while !introduced.empty?()
+      proof = @k.disch(introduced.pop.concl, proof)
+    proof
+
+  # Refuting a whole equivalence leaves two mutually exclusive cases
+  # mixed together. In each direction the assumed side and the denied
+  # side expose their own units before any clause search.
+  -> equivalence(goal, facts, t)
+    negations = 0
+    while t.tag == :app && t.a.op == OP_NOT
+      negations += 1
+      t = t.b
+    opposite = (negations & 1) != 0
+    a = opposite ? @k.neg_tm(t.a.b) : t.a.b
+    b = t.b
+    proof = nil
+    op = binop_opcode(a)
+    if (op == OP_AND || op == OP_OR) && op == binop_opcode(b)
+      proof = PropositionReorder.new(@k).prove(a, b)
+    if proof == nil
+      forward = solve(goal.with_concl(b), [@k.assume(a)] + facts)
+      if forward == nil
+        return nil
+      backward = solve(goal.with_concl(a), [@k.assume(b)] + facts)
+      if backward == nil
+        return nil
+      proof = @k.deduct_antisym(backward, forward)
+    if opposite
+      # (¬p ↔ q) is equivalent to (False ↔ (p ↔ q)).
+      rule = @prover.d.proposition_rules.parity(:negate, b, t.a.b)
+      proof = @prover.d.eqf_elim(@k.sym(@k.eq_mp(rule, proof)))
+    while negations >= 2
+      neg = @k.neg_tm(proof.concl)
+      proof = @k.not_intro(neg, @k.not_elim(@k.assume(neg), proof))
+      negations -= 2
+    proof
+
+  -> solve(goal, pending)
     pending.push(@k.assume(@k.neg_tm(goal.concl)))
     pending.push(@k.truth)
     pending.push(@k.not_intro(@k.false_tm, @k.assume(@k.false_tm)))
@@ -307,3 +371,104 @@
       i += 1
     fact = replay(fact, 0, length)
     (start & 1) == 0 ? @k.not_elim(fact, assumption) : @k.not_elim(assumption, fact)
+
+# For a rearrangement, match the children of each conjunction or
+# disjunction as a set. Labels guide proof construction only. Both
+# directions use introduction and elimination on the original trees.
++ PropositionReorder
+  -> new(@k)
+    @terms = {}
+    @paths = {}
+    @next = 2
+
+  -> prove(a, b)
+    if label(a) != label(b)
+      return nil
+    @k.deduct_antisym(convert(@k.assume(b), a), convert(@k.assume(a), b))
+
+  -> from_fact(facts, target)
+    op = binop_opcode(target)
+    facts.each -> (th)
+      if binop_opcode(th.concl) == op && label(th.concl) == label(target)
+        return convert(th, target)
+    nil
+
+  -> label(t)
+    bucket = @terms[t.h]
+    if bucket == nil
+      bucket = []
+      @terms[t.h] = bucket
+    bucket.each -> (entry)
+      if tm_eq(entry[0], t)
+        return entry[1]
+    op = binop_opcode(t)
+    if op == OP_AND || op == OP_OR
+      children = {}
+      collect(t, op, children)
+      # Intern the sorted distinct labels as a path. The roots 0 and 1
+      # distinguish the two operators. Even before sharing, input bounds
+      # leave room for each prefix and child label in 16 bits.
+      id = op == OP_AND ? 0 : 1
+      children.keys.sort.each -> (child)
+        edge = (id << 16) | child
+        id = @paths[edge]
+        if id == nil
+          id = @next
+          @next += 1
+          @paths[edge] = id
+    else
+      id = @next
+      @next += 1
+    bucket.push([t, id])
+    id
+
+  -> collect(t, op, children)
+    if binop_opcode(t) == op
+      collect(t.a.b, op, children)
+      collect(t.b, op, children)
+    else
+      children[label(t)] = true
+
+  -> convert(th, target)
+    if tm_eq(th.concl, target)
+      return th
+    index = {}
+    if binop_opcode(target) == OP_AND
+      project(th, index)
+      return assemble(target, index)
+    inject(target, @k.assume(target), index)
+    cases(th, index)
+
+  # Project each available conjunct once, then rebuild the target.
+  -> project(th, index)
+    if binop_opcode(th.concl) == OP_AND
+      project(@k.conj1(th), index)
+      project(@k.conj2(th), index)
+    else
+      index[label(th.concl)] = th
+
+  -> assemble(t, index)
+    if binop_opcode(t) == OP_AND
+      return @k.conj(assemble(t.a.b, index), assemble(t.b, index))
+    convert(index[label(t)], t)
+
+  # Share the proof of each path to the root. Each leaf gets one
+  # implication from that alternative to the entire target disjunction.
+  -> inject(t, th, index)
+    rule = @k.disch(t, th)
+    if binop_opcode(t) != OP_OR
+      index[label(t)] = rule
+      return
+    a = t.a.b
+    b = t.b
+    inject(a, @k.mp(rule, @k.disj1(@k.assume(a), b)), index)
+    inject(b, @k.mp(rule, @k.disj2(a, @k.assume(b))), index)
+
+  -> cases(th, index)
+    t = th.concl
+    if binop_opcode(t) != OP_OR
+      rule = index[label(t)]
+      return @k.mp(rule, convert(th, rule.concl.a.b))
+    a = cases(@k.assume(t.a.b), index)
+    b = cases(@k.assume(t.b), index)
+    @k.disj_cases(th, a, b)

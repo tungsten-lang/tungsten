@@ -32,3 +32,10 @@
 + nested_escape (a b c d e f g : Prop) (u : a ∨ (b ∧ c)) (v : a → g)
     (w : b → ¬(¬d ∨ e)) (x : d → ¬(f → e)) (y : b → (c ↔ f))
     (z : a → ¬(c ↔ f)) : g := by auto
++ reverse_gap (a b c d e f g : Prop) :
+    (a → b) → ((a ∨ c ∨ d ∨ e ∨ f ∨ g) ↔ (b ∨ c ∨ d ∨ e ∨ f ∨ g)) := by auto
++ opposite_gap (a b c d e f g : Prop) :
+    ¬((a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ g) ↔ ¬(a ∨ b ∨ c ∨ d ∨ e ∨ f)) := by auto
++ reorder_opaque (P : ℕ → Prop) (x y : ℕ) (a b c d e f : Prop) :
+    ((P x ∧ a) ∨ (b ∧ c) ∨ (d ∧ e) ∨ f) ↔
+    (f ∨ (e ∧ d) ∨ (c ∧ b) ∨ (a ∧ P y)) := by auto

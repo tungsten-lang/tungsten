@@ -19,7 +19,7 @@ proof_source_blocks(path).each -> (block)
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
   if name == "parity_hint"
     expected = ["axiom:shade"]
-  if ["binary_hint", "clause_hint", "nested_hint"].include?(name)
+  if ["binary_hint", "clause_hint", "nested_hint", "equiv_hint"].include?(name)
     expected = ["axiom:color_link"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
@@ -38,9 +38,11 @@ expected = {
   "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True",
   "even_cycle" => "a = True, b = False, c = True, d = False, e = True, f = False, g = True, h = False",
   "clause_escape" => "a = False, b = False, c = True, d = False, e = False, f = False, g = False",
-  "nested_escape" => "a = False, b = True, c = True, d = True, e = False, f = True, g = False"}
+  "nested_escape" => "a = False, b = True, c = True, d = True, e = False, f = True, g = False",
+  "reverse_gap" => "a = False, b = True, c = False, d = False, e = False, f = False, g = False",
+  "opposite_gap" => "a = False, b = False, c = False, d = False, e = False, f = False, g = True"}
 bad = parse_program(File.read("bits/tungsten-satori/spec/proposition_table_failure.sat"))
-if bad.size != expected.size + 7
+if bad.size != expected.size + 8
   raise "missing propositional controls"
 bad.each -> (cmd)
   s.elab.reset_counter
@@ -76,6 +78,20 @@ x = mk_var("Aa", ty_bool)
 y = mk_var("BB", ty_bool)
 if x.h != y.h || tm_eq(x, y)
   raise "expected colliding proposition hashes"
+left = k.bin("∧", x, atoms[0])
+right = k.bin("∧", y, atoms[0])
+if PropositionReorder.new(k).prove(left, right) != nil
+  raise "a hash collision merged distinct conjuncts"
+if PropositionReorder.new(k).prove(left, k.bin("∨", x, atoms[0])) != nil
+  raise "conjunction and disjunction must have distinct labels"
+lhs = k.bin("∨", left, right)
+rhs = k.bin("∨", right, k.bin("∨", left, right))
+proof = PropositionReorder.new(k).prove(lhs, rhs)
+if proof == nil || !proof.hyps.empty?() || !proof.tags.empty?() || !tm_eq(proof.concl, k.eq_tm(lhs, rhs))
+  raise "reordered proof lost an arm or left a premise"
+proof = PropositionReorder.new(k).from_fact([k.assume(left), k.assume(lhs)], rhs)
+if proof == nil || proof.hyps.size != 1 || !hyps_has?(proof.hyps, lhs) || !tm_eq(proof.concl, rhs)
+  raise "reordered fact must keep exactly the premise it used"
 branch = PropositionTableau.new(prover)
 g = Goal.new([["x", x], ["y", y]], [["h", k.bin("∨", x, y)]], x)
 if branch.prove(g, []) != nil || branch.assignment == nil || branch.assignment[x.vkey].op != OP_FALSE || branch.assignment[y.vkey].op != OP_TRUE

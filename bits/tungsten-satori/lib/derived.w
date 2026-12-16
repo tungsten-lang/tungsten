@@ -5,11 +5,17 @@
   ro :k
   -> new(@k)
     @bool_lemmas = nil
+    @proposition_rules = nil
 
   -> bool_lemmas
     if @bool_lemmas == nil
       @bool_lemmas = BoolLemmas.new(self)
     @bool_lemmas
+
+  -> proposition_rules
+    if @proposition_rules == nil
+      @proposition_rules = PropositionRules.new(self)
+    @proposition_rules
 
   # ---- small logical rules --------------------------------------------------------
 

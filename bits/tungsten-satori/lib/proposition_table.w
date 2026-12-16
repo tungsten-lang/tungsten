@@ -34,17 +34,19 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     @left.mixed?(rows) ? @left.split_atom(rows) : @right.split_atom(rows)
 
 + PropositionTable
-  ro :assignment
+  ro :assignment, :overflow
 
   -> new(@d)
     @k = @d.k
     @atoms = []
     @assignment = nil
+    @overflow = false
     @nodes = 96
 
   -> build(t)
     @nodes -= 1
     if @nodes < 0
+      @overflow = true
       return nil
     if t.op == OP_TRUE || t.op == OP_FALSE
       return PropFormula.new(t, t.op == OP_TRUE ? -1 : 0, t.op)
@@ -73,6 +75,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
       if tm_eq(a.term, t)
         return a
     if @atoms.size >= PROP_FALSE_COLUMNS.size
+      @overflow = true
       return nil
     atom = PropFormula.new(t, -1 - PROP_FALSE_COLUMNS[@atoms.size], OP_NONE)
     @atoms.push(atom)
@@ -80,6 +83,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
 
   -> prove(goal, hints)
     if goal.hyps.size + hints.size > 16
+      @overflow = true
       return nil
     root = build(goal.concl)
     if root == nil
@@ -185,3 +189,168 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     positive = replay(node, rows & atom.bits)
     negative = replay(node, rows & (-1 - atom.bits))
     @k.disj_cases(@k.excluded_middle(atom.term), positive, negative)
+
+# A two-variable table proves each connective rule once per session.
+# Only the generic theorem is shared. Instantiation and modus ponens
+# bring in the actual subformulas and dependencies of each application.
++ PropositionRules
+  -> new(@d)
+    @k = @d.k
+    @p = mk_var("p", ty_bool)
+    @q = mk_var("q", ty_bool)
+    @rules = {}
+
+  # A single connective step avoids distributing disjunctions over
+  # conjunctions. Each result is a pair of facts or a choice of two facts.
+  -> expand(th, t, op, denied)
+    key = denied ? -op : op
+    rule = @rules[key]
+    if rule == nil
+      p = @p
+      q = @q
+      np = @k.neg_tm(p)
+      nq = @k.neg_tm(q)
+      case op
+      when OP_AND
+        src = @k.bin("∧", p, q)
+        dst = @k.bin("∨", np, nq)
+      when OP_OR
+        src = @k.bin("∨", p, q)
+        dst = @k.bin("∧", np, nq)
+      when OP_IMP
+        src = @k.bin("⇒", p, q)
+        dst = denied ? @k.bin("∧", p, nq) : @k.bin("∨", np, q)
+      when OP_EQ
+        src = @k.eq_tm(p, q)
+        left = @k.bin("∨", np, denied ? nq : q)
+        right = @k.bin("∨", p, denied ? q : nq)
+        dst = @k.bin("∧", left, right)
+      statement = @k.bin("⇒", denied ? @k.neg_tm(src) : src, dst)
+      rule = PropositionTable.new(@d).prove(Goal.new([], [], statement), [])
+      @rules[key] = rule
+    @k.mp(@k.inst(rule, [[@p, t.a.b], [@q, t.b]]), th)
+
+# Beyond one truth table, refute the facts together with the denied goal.
+# Work and case limits are shared across both sides of every split.
++ PropositionTableau
+  ro :assignment
+
+  -> new(@prover)
+    @k = @prover.k
+    @d = @prover.d
+    @assignment = nil
+    @steps = 4096
+    @splits = 64
+
+  -> prove(goal, hints)
+    if goal.hyps.size + hints.size > 64
+      return nil
+    nodes = [1024]
+    if !@prover.auto_small_term?(goal.concl, nodes)
+      return nil
+    # A stack processes the denial and local facts before supplied hints.
+    pending = hints + (goal.hyps.map -> (h) @k.assume(h[1]))
+    if !pending.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+      return nil
+    pending.push(@k.assume(@k.neg_tm(goal.concl)))
+    pending.push(@k.truth)
+    pending.push(@k.not_intro(@k.false_tm, @k.assume(@k.false_tm)))
+    @fixes = goal.fixes
+    absurd = refute({}, pending, [])
+    absurd == nil ? nil : @prover.classical_by_contra(goal.concl, absurd)
+
+  -> lookup(known, t)
+    bucket = known[t.h]
+    if bucket != nil
+      bucket.each -> (th)
+        if tm_eq(th.concl, t)
+          return th
+    nil
+
+  # Refute a literal from its opposite, including when the literal itself
+  # is negative. The result has the literal as a local hypothesis.
+  -> conflict(known, t)
+    if t.tag == :app && t.a.op == OP_NOT
+      pos = lookup(known, t.b)
+      if pos != nil
+        return @k.not_elim(@k.assume(t), pos)
+    neg = lookup(known, @k.neg_tm(t))
+    neg == nil ? nil : @k.not_elim(neg, @k.assume(t))
+
+  -> refute(known, pending, choices)
+    while true
+      while !pending.empty?()
+        @steps -= 1
+        if @steps < 0
+          return nil
+        th = pending.pop
+        c = th.concl
+        if lookup(known, c) != nil
+          next
+        absurd = conflict(known, c)
+        if absurd != nil
+          return @d.prove_hyp(th, absurd)
+        # Branches share buckets. Never append to a sibling's array.
+        bucket = known[c.h]
+        known[c.h] = bucket == nil ? [th] : bucket + [th]
+        denied = c.tag == :app && c.a.op == OP_NOT
+        t = denied ? c.b : c
+        if !prop_connective?(t)
+          next
+        if t.a.op == OP_NOT
+          pending.push(@prover.classical_by_contra(t.b, @k.not_elim(th, @k.assume(t))))
+          next
+        op = binop_opcode(t)
+        if denied || (op != OP_AND && op != OP_OR)
+          th = @d.proposition_rules.expand(th, t, op, denied)
+        if binop_opcode(th.concl) == OP_AND
+          pending.push(@k.conj2(th))
+          pending.push(@k.conj1(th))
+        else
+          choices.push(th)
+
+      # If one arm is impossible, derive the other without opening a
+      # search branch. Revisit unresolved choices when new facts arrive.
+      open = []
+      choices.each -> (th)
+        @steps -= 1
+        if @steps < 0
+          return nil
+        a = th.concl.a.b
+        b = th.concl.b
+        if lookup(known, a) != nil || lookup(known, b) != nil
+          next
+        left = conflict(known, a)
+        if left != nil
+          pending.push(@k.disj_cases(th, @k.false_elim(left, b), @k.assume(b)))
+          next
+        right = conflict(known, b)
+        if right != nil
+          pending.push(@k.disj_cases(th, @k.assume(a), @k.false_elim(right, a)))
+        else
+          open.push(th)
+      choices = open
+      if pending.empty?()
+        break
+    if choices.empty?()
+      # Only propose a valuation. The tactic must still check the original
+      # goal, hypotheses and all hints with the kernel evaluator.
+      if @fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
+        @assignment = {}
+        @fixes.each -> (entry)
+          v = entry[1]
+          @assignment[v.vkey] = lookup(known, v) == nil ? @k.false_tm : @k.truth_tm
+      return nil
+    if @splits <= 0
+      return nil
+    @splits -= 1
+    choice = choices.pop
+    a = choice.concl.a.b
+    b = choice.concl.b
+    left = refute(known.dup, [@k.assume(a)], choices + [])
+    if left == nil || !hyps_has?(left.hyps, a)
+      return left
+    right = refute(known, [@k.assume(b)], choices)
+    if right == nil || !hyps_has?(right.hyps, b)
+      return right
+    @k.disj_cases(choice, left, right)

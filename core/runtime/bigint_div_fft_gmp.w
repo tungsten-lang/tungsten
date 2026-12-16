@@ -6243,6 +6243,25 @@ fn __bgmp_shr(a, b) (i64 i64) i64
 
 # ---- Divisibility & Congruence ----
 
+# For a certified floor quotient q, u mod v is nonzero if its low word
+# u[0] - q[0]*v[0] is nonzero modulo 2^64. Equality proves nothing:
+# the remainder could be a positive multiple of 2^64. In that case
+# discard the tentative output and let the caller compute the remainder.
+-> __bdiv_inexact_quotient(u, un, v, vn, slot) (i64 i64 i64 i64 i64) i64
+  q = 0 ## i64
+  if vn < 16
+    q = __bdiv_mag_div_q_tri_cert(u, un, v, vn)
+    if q == 0
+      return 0
+  else
+    if __bdiv_mag_divmod_recip_cert(u, un, v, vn, slot, 0) == 0
+      return 0
+    q = raw_load_u64(slot, 0)
+  if raw_load_u64(u, 0) != raw_load_u64(q, 16) * raw_load_u64(v, 0)
+    return q
+  ccall_nobox("w_rt_bigint_release", q ## i64)
+  0
+
 -> __bgmp_divisible_p_c(a, d) (i64 i64) i64
   if __bgmp_both_pos_bigints?(a, d) != 0
     aa = __bdiv_as_bigint(a)
@@ -6254,11 +6273,13 @@ fn __bgmp_shr(a, b) (i64 i64) i64
         return 0
       ap = aa + 16
       dp = dd + 16
+      # For d[0] == 0 the mask covers the whole first word.
+      low = raw_load_u64(dp, 0) ## i64
+      if (raw_load_u64(ap, 0) & ((low & (0 - low)) - 1)) != 0
+        return 0
       if dn == 1
-        d0 = raw_load_u64(dp, 0)
+        d0 = low
         tz = ctz(d0)
-        if tz > 0 && (raw_load_u64(ap, 0) & (((1 ## i64) << tz) - 1)) != 0
-          return 0
         d_odd = __rt_lshr64(d0, tz)
         inv = (ccall_nobox("w_rt_bn_modinv_odd", d_odd ## i64) ## i64) + 0
         if an == 2
@@ -6302,13 +6323,18 @@ fn __bgmp_shr(a, b) (i64 i64) i64
           return (raw_load_u64(r8, 32) | raw_load_u64(r8, 40) | raw_load_u64(r8, 48) | r7) == 0 ? 1 : 0
         bw4 = (ccall_nobox("bn_submul_1", (r8 + 32) ## i64, dp ## i64, 4 ## i64, q4 ## i64) ## i64) + 0
         return (bw4 == 0 && (raw_load_u64(r8, 32) | raw_load_u64(r8, 40) | raw_load_u64(r8, 48) | raw_load_u64(r8, 56)) == 0) ? 1 : 0
+      elsif dn >= 16 && an == 2 * dn
+        qt = __bdiv_inexact_quotient(ap, an, dp, dn, __bi_tls(0) + 15696)
+        if qt != 0
+          ccall_nobox("w_rt_bigint_release", qt ## i64)
+          return 0
   if __bgmp_both_ints?(a, d) != 0
     av = __rt_unbox_int(a)
     dv = __rt_unbox_int(d)
     if dv == 0
       return av == 0 ? 1 : 0
     return (av % dv) == 0 ? 1 : 0
-  sc = raw_malloc(48)
+  sc = stack_alloc(48)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   dp = (ccall_nobox("w_rt_integer_limbs", d ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
@@ -6316,15 +6342,12 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   an = alen < 0 ? (0 - alen) : alen
   dn = dlen < 0 ? (0 - dlen) : dlen
   if an == 0
-    raw_free(sc)
     return 1
   if dn == 0 || an < dn
-    raw_free(sc)
     return 0
   zl = 0
   while zl < dn && raw_load_u64(dp, zl * 8) == 0
     if raw_load_u64(ap, zl * 8) != 0
-      raw_free(sc)
       return 0
     zl += 1
   ap += zl * 8
@@ -6334,19 +6357,16 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   tz = ctz(raw_load_u64(dp, 0))
   a0_init = raw_load_u64(ap, 0)
   if tz > 0 && a0_init != 0 && ctz(a0_init) < tz
-    raw_free(sc)
     return 0
   if dn == 1
     rem1 = __bdiv_mag_mod_single(ap, an, raw_load_u64(dp, 0))
-    raw_free(sc)
     return rem1 == 0 ? 1 : 0
   if an == dn
     cmp = __rt_sext32(ccall_nobox("w_rt_mag_cmp", ap ## i64, an ## i64, dp ## i64, dn ## i64) ## i64)
     if cmp <= 0
-      raw_free(sc)
       return cmp == 0 ? 1 : 0
   if an <= 64
-    ws = raw_malloc(1024)
+    ws = stack_alloc(1024)
     rw = ws
     dstack = ws + 512
     dsh = dp
@@ -6370,8 +6390,6 @@ fn __bgmp_shr(a, b) (i64 i64) i64
         an -= 1
     if dn == 1
       rem_s = __bdiv_mag_mod_single(rw, an, raw_load_u64(dsh, 0))
-      raw_free(ws)
-      raw_free(sc)
       return rem_s == 0 ? 1 : 0
     inv = (ccall_nobox("w_rt_bn_modinv_odd", raw_load_u64(dsh, 0) ## i64) ## i64) + 0
     m = an - dn
@@ -6387,39 +6405,26 @@ fn __bgmp_shr(a, b) (i64 i64) i64
           bw = __rt_ult64(old, bw)
           k += 1
         if bw != 0
-          raw_free(ws)
-          raw_free(sc)
           return 0
       i += 1
     qm = raw_load_u64(rw, m * 8) * inv
     dtop = raw_load_u64(dsh, (dn - 1) * 8)
     rtop = raw_load_u64(rw, (an - 1) * 8)
     if __bdiv_mulhi_u64(qm, dtop) != 0 || __rt_ult64(rtop, qm * dtop) != 0
-      raw_free(ws)
-      raw_free(sc)
       return 0
     if qm != 0
       if (ccall_nobox("bn_submul_1", (rw + m * 8) ## i64, dsh ## i64, dn ## i64, qm ## i64) ## i64) != 0
-        raw_free(ws)
-        raw_free(sc)
         return 0
     j = m
     while j < an
       if raw_load_u64(rw, j * 8) != 0
-        raw_free(ws)
-        raw_free(sc)
         return 0
       j += 1
-    raw_free(ws)
-    raw_free(sc)
     return 1
-  __bdiv_mag_divmod(ap, an, dp, dn, sc + 24, sc + 32)
-  q_bi = raw_load_u64(sc, 24)
+  __bdiv_mag_divmod(ap, an, dp, dn, 0, sc + 32)
   r_bi = raw_load_u64(sc, 32)
   res = raw_load_i32(r_bi, 4) == 0 ? 1 : 0
-  ccall_nobox("w_rt_bigint_release", q_bi ## i64)
   ccall_nobox("w_rt_bigint_release", r_bi ## i64)
-  raw_free(sc)
   res
 
 -> __bgmp_divisible_p(a, d) (i64 i64) i64
@@ -8022,6 +8027,14 @@ fn __bgmp_shr(a, b) (i64 i64) i64
         if rem != 0
           __bgmp_mag_inc_inplace(tls + 15696)
         return (ccall_nobox("w_rt_bigint_finish_div1", raw_load_u64(tls, 15696) ## i64) ## i64) + 0
+      if as_n < bs_n
+        return __rt_box_int(1)
+      if as_n == 2 * bs_n && (bs_n == 3 || bs_n >= 5)
+        qt = __bdiv_inexact_quotient(aa + 16, as_n, bb + 16, bs_n, tls + 15696)
+        if qt != 0
+          raw_store_u64(tls, 15696, qt)
+          __bgmp_mag_inc_inplace(tls + 15696)
+          return (ccall_nobox("w_rt_bigint_finish_mag_sub", raw_load_u64(tls, 15696) ## i64) ## i64) + 0
       q = 0
       r = 0
       if as_n == 8 && bs_n == 4
@@ -9377,18 +9390,16 @@ on arm64
 
 -> __bgmp_scan1_cold(a, start_in) (i64 i64) i64
   start = start_in < 0 ? 0 : start_in
-  sc = raw_malloc(24)
+  sc = stack_alloc(24)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   if alen == 0
-    raw_free(sc)
     return -1
   idx = start >> 6
   bit = start & 63
   if alen < 0
     an = 0 - alen
     if idx >= an
-      raw_free(sc)
       return start
     zl = 0
     while zl < an && raw_load_u64(ap, zl * 8) == 0
@@ -9400,75 +9411,60 @@ on arm64
       w = idx == zl ? (0 - raw_load_u64(ap, zl * 8)) : (raw_load_u64(ap, idx * 8) ^ -1)
       masked = w & (-1 << bit)
       if masked != 0
-        raw_free(sc)
         return (idx << 6) + ctz(masked)
       idx += 1
       bit = 0
-    raw_free(sc)
     return an << 6
   if idx >= alen
-    raw_free(sc)
     return -1
   masked = raw_load_u64(ap, idx * 8) & (-1 << bit)
   if masked != 0
-    raw_free(sc)
     return (idx << 6) + ctz(masked)
   idx += 1
   while idx < alen
     wi = raw_load_u64(ap, idx * 8)
     if wi != 0
-      raw_free(sc)
       return (idx << 6) + ctz(wi)
     idx += 1
-  raw_free(sc)
   -1
 
 -> __bgmp_scan0_cold(a, start_in) (i64 i64) i64
   start = start_in < 0 ? 0 : start_in
-  sc = raw_malloc(24)
+  sc = stack_alloc(24)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   if alen == 0
-    raw_free(sc)
     return start
   idx = start >> 6
   bit = start & 63
   if alen < 0
     an = 0 - alen
     if idx >= an
-      raw_free(sc)
       return -1
     zl = 0
     while zl < an && raw_load_u64(ap, zl * 8) == 0
       zl += 1
     if idx < zl
-      raw_free(sc)
       return start
     while idx < an
       w = idx == zl ? (raw_load_u64(ap, zl * 8) - 1) : raw_load_u64(ap, idx * 8)
       masked = w & (-1 << bit)
       if masked != 0
-        raw_free(sc)
         return (idx << 6) + ctz(masked)
       idx += 1
       bit = 0
-    raw_free(sc)
     return -1
   if idx >= alen
-    raw_free(sc)
     return start
   inv = (raw_load_u64(ap, idx * 8) ^ -1) & (-1 << bit)
   if inv != 0
-    raw_free(sc)
     return (idx << 6) + ctz(inv)
   idx += 1
   while idx < alen
     inv_i = raw_load_u64(ap, idx * 8) ^ -1
     if inv_i != 0
-      raw_free(sc)
       return (idx << 6) + ctz(inv_i)
     idx += 1
-  raw_free(sc)
   alen << 6
 
 -> __bgmp_scan1(a, start_val) (i64 i64) i64
@@ -9567,14 +9563,13 @@ on arm64
     return __rt_box_int(__rt_unbox_int(a) & (((1 ## i64) << idx) ^ -1))
   if __bgmp_test_bit_c(a, idx) == 0
     return __bgmp_share_val(a)
-  sc = raw_malloc(24)
+  sc = stack_alloc(24)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   w = idx >> 6
   bit = idx & 63
   res = (ccall_nobox("w_rt_bigint_alloc_raw_hot", alen ## i64) ## i64) + 0
   raw_memcpy(res + 16, ap, alen * 8)
-  raw_free(sc)
   raw_store_u64(res + 16, w * 8, raw_load_u64(res + 16, w * 8) & (((1 ## i64) << bit) ^ -1))
   sz = alen
   while sz > 0 && raw_load_u64(res + 16, (sz - 1) * 8) == 0
@@ -9587,7 +9582,7 @@ on arm64
     return __rt_box_int(__rt_unbox_int(a) | ((1 ## i64) << idx))
   if __bgmp_test_bit_c(a, idx) != 0
     return __bgmp_share_val(a)
-  sc = raw_malloc(24)
+  sc = stack_alloc(24)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   w = idx >> 6
@@ -9596,7 +9591,6 @@ on arm64
   res = (ccall_nobox("w_rt_bigint_alloc_raw_hot", out_n ## i64) ## i64) + 0
   if alen > 0
     raw_memcpy(res + 16, ap, alen * 8)
-  raw_free(sc)
   if out_n > alen
     raw_memset(res + 16 + alen * 8, 0, (out_n - alen) * 8)
   raw_store_u64(res + 16, w * 8, raw_load_u64(res + 16, w * 8) | ((1 ## i64) << bit))
@@ -9627,9 +9621,12 @@ on arm64
     mask = (1 ## i64) << (idx & 63)
     if alen > 0
       if w < alen
+        old = raw_load_u64(ba + 16, w * 8) ## i64
+        if (old & mask) != 0
+          return __bgmp_share_val(a)
         res = (ccall_nobox("w_rt_bigint_alloc_raw_hot", alen ## i64) ## i64) + 0
         raw_memcpy(res + 16, ba + 16, alen * 8)
-        raw_store_u64(res + 16, w * 8, raw_load_u64(res + 16, w * 8) | mask)
+        raw_store_u64(res + 16, w * 8, old | mask)
         raw_store_u32(res, 4, alen)
         return __bdiv_box_bigint(res)
       out_n = w + 1
@@ -9652,7 +9649,10 @@ on arm64
     mask = (1 ## i64) << (idx & 63)
     if alen > 0
       if w < alen
-        new_w = raw_load_u64(ba + 16, w * 8) & (mask ^ -1)
+        old = raw_load_u64(ba + 16, w * 8) ## i64
+        if (old & mask) == 0
+          return __bgmp_share_val(a)
+        new_w = old & (mask ^ -1)
         if w < alen - 1 || (new_w != 0 && (alen > 1 || __rt_ult64(140737488355327, new_w) != 0))
           res = (ccall_nobox("w_rt_bigint_alloc_raw_hot", alen ## i64) ## i64) + 0
           raw_memcpy(res + 16, ba + 16, alen * 8)
@@ -9672,10 +9672,7 @@ on arm64
         raw_memcpy(res + 16, ba + 16, sz * 8)
         raw_store_u32(res, 4, sz)
         return __bdiv_box_bigint(res)
-      res = (ccall_nobox("w_rt_bigint_alloc_raw_hot", alen ## i64) ## i64) + 0
-      raw_memcpy(res + 16, ba + 16, alen * 8)
-      raw_store_u32(res, 4, alen)
-      return __bdiv_box_bigint(res)
+      return __bgmp_share_val(a)
   __bgmp_clrbit_cold(a, idx)
 
 -> __bgmp_combit(a, idx_val) (i64 i64) i64

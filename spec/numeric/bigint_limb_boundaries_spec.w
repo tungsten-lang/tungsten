@@ -62,4 +62,36 @@ while n <= 35
     check("signed remainder [n]", (0 - dividend) % d, 1 - d)
   n += 1
 
+# Warm both quotient paths. The exact case and a nonzero remainder
+# divisible by 2^64 have the same low-word product as the dividend.
+[3, 4, 5, 15, 16, 17, 32, 33, 64, 65].each ->(n)
+  top = 1 << (n * 64)
+  divisor = top - 59
+  q = top - 1
+  product = divisor * q
+  i = 0
+  while i < 5
+    check("ceiling carry [n]", (product + 3).cdiv(divisor), top)
+    check("exact ceiling [n]", product.cdiv(divisor), q)
+    check("hidden remainder [n]", (product + word).cdiv(divisor), top)
+    check("exact divisibility [n]", product.divisible?(divisor), true)
+    check("low-word match [n]", (product + word).divisible?(divisor), false)
+    check("inexact divisibility [n]", (product + 3).divisible?(divisor), false)
+    i += 1
+  check("trailing zeros [n]", (product + 1).divisible?(divisor * word), false)
+  check("whole limb factor [n]", (product * word).divisible?(divisor * word), true)
+
+# A no-op edit may share the original. Editing its result must not
+# modify the other live values, including after shrinking a magnitude.
+original = (1 << 260) + 7
+set_again = original.setbit(2)
+clear_again = original.clrbit(63)
+outside = original.clrbit(512)
+check("shrink after set", set_again.clrbit(260), 7)
+check("grow after clear", clear_again.setbit(64), (1 << 260) + word + 7)
+check("flip after clear", outside.combit(2), (1 << 260) + 3)
+check("retained input", original, (1 << 260) + 7)
+check("retained set", set_again, original)
+check("retained clear", clear_again, original)
+
 << "bigint_limb_boundaries_spec: all checks passed"

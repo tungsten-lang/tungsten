@@ -611,7 +611,7 @@ SATORI_GOAL_ELAB = {}
           if proof != nil
             return close(g, fit(g, proof))
         table = PropositionTable.new(@d)
-        proof = try_propositions(g.goal, hints, table)
+        proof = try_propositions(g.goal, hints, table, PROP_WITNESS_VARS)
         if table.overflow && prop_implication_candidate?(g.goal, hints)
           proof = try_propositions(g.goal, hints, PropositionImplications.new(self), 128)
         if table.overflow && proof == nil

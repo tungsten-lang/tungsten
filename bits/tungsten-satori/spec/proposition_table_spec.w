@@ -198,6 +198,44 @@ graph = PropositionImplications.new(prover)
 if graph.prove(gap, []) != nil || graph.assignment == nil || prover.checked_assignment(gap, [], graph.assignment, 128) == nil
   raise "missing counterexample to broken implication path"
 
+# Six compound columns all required true leave only the sign bit.
+# Repeat the facts as hints so the outer table sees the shared columns.
+requirements = []
+hints = []
+i = 0
+while i < 12
+  pair = k.bin("∧", vars[i][1], vars[i + 1][1])
+  requirements.push(["pair" + i.to_s, pair])
+  hints.push(k.assume(pair))
+  i += 2
+last_row = Goal.new(vars, requirements, k.false_tm)
+table = PropositionTable.new(s.d)
+if table.prove(last_row, hints) != nil || !table.overflow || table.assignment == nil
+  raise "lost the last row of the outer table"
+if prover.checked_assignment(last_row, hints, table.assignment, 128) == nil
+  raise "the lifted assignment did not satisfy the original facts"
+if table.assignment[vars.last[1].vkey].op != OP_FALSE
+  raise "an unconstrained proposition should default to false"
+
+# Conflicting demands must leave proof search available, including
+# when a supplied hint is the only reason the goal holds.
+choice = vars[0][1]
+i = 1
+while i < vars.size
+  choice = k.bin("∨", choice, vars[i][1])
+  i += 1
+open_choice = Goal.new(vars, [], choice)
+table = PropositionTable.new(s.d)
+if table.prove(open_choice, []) != nil || prover.checked_assignment(open_choice, [], table.assignment, 128) == nil
+  raise "missing 128-variable counterexample"
+table = PropositionTable.new(s.d)
+if table.prove(open_choice, [k.assume(vars[0][1])]) != nil || table.assignment != nil || !table.overflow
+  raise "a hint contradicted the proposed assignment"
+table = PropositionTable.new(s.d)
+over_limit = Goal.new(vars + [["extra", x]], [], choice)
+if table.prove(over_limit, []) != nil || table.assignment != nil
+  raise "exceeded the witness variable limit"
+
 graph = PropositionImplications.new(prover)
 if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
   raise "colliding vertices in implication graph"

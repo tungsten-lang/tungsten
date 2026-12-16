@@ -6,6 +6,7 @@ two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
 Exercise overlapping equivalences, signed cycles, three-way choices, nested
 clauses, reordered equivalences and repeated compound propositions.
+Also test wide formulas with a unique falsifying assignment.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -185,6 +186,21 @@ def main():
             cases.append(combine(left, iff, right))
     audit(binary, names, valuations, cases)
 
+    # Each disjunction is false only when every literal is false.
+    # The implication chain requires the opposite signs on all but
+    # the final literal. Both have the same unique failing row, so
+    # we can verify all 128 values without enumerating 2**128 rows.
+    names = [f"p{i}" for i in range(128)]
+    rows = [pattern * 32 for pattern in itertools.product((False, True), repeat=4)]
+    cases = []
+    for row in rows:
+        false_at_row = [f"¬{p}" if v else p for p, v in zip(names, row)]
+        true_at_row = [p if v else f"¬{p}" for p, v in zip(names, row)]
+        values = tuple(candidate != row for candidate in rows)
+        cases.append((" ∨ ".join(false_at_row), values))
+        cases.append((" → ".join(true_at_row[:-1] + false_at_row[-1:]), values))
+    audit(binary, names, rows, cases)
+
 
 def audit(binary, names, valuations, cases):
     with tempfile.TemporaryDirectory(prefix="satori-truth-table-") as tmp:
@@ -215,7 +231,7 @@ def audit(binary, names, valuations, cases):
         match = witness.fullmatch(line)
         if match:
             valuation = tuple(value == "True" for value in match.groups())
-            if current is None or cases[current][1][valuations.index(valuation)]:
+            if current is None or valuation not in valuations or cases[current][1][valuations.index(valuation)]:
                 raise SystemExit(f"incorrect witness for prop_{current}: {valuation}")
             witnesses.add(current)
     expected = {i for i, (_, values) in enumerate(cases) if all(values)}

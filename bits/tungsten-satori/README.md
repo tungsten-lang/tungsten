@@ -472,9 +472,15 @@ and `calc` retain their existing proof blocks.
   two columns even when `P` and `Q` each involve hundreds of variables.
   A session can reuse up to 64 proofs of these general patterns. The
   kernel substitutes the current expressions and applies the premises
-  used in this proof. An unsuccessful attempt leaves the full formula
-  available to the other solvers. Only the original problem can supply
-  a counterexample.
+  used in this proof.
+  If a row remains open, Satori tries to assign values to the original
+  variables. For example, making `P ∨ Q` false requires both expressions
+  to be false, while making `P ∧ Q` false gives a choice. Satori tracks
+  up to 64 choices of assignment in parallel and drops any that require
+  the same variable to be both true and false. When neither table fits,
+  it can start from the denied goal, hypotheses and hints directly.
+  This search visits up to 1,536 formula nodes. It can miss a witness.
+  The other solvers still see the full problem if it finds none.
   Beyond the table limits, Satori can prove a Boolean equivalence by
   checking each implication separately. For a negated equivalence it
   negates one side first. Both directions can use local hypotheses
@@ -521,9 +527,9 @@ and `calc` retain their existing proof blocks.
   Repeated predicates and quantified statements can serve as single atoms.
   A failing row for abstract atoms leaves the rest of proof search available.
   The kernel evaluator rechecks the goal, hypotheses and supplied hints
-  before reporting a counterexample. Both the implication graph and the
+  before reporting a counterexample. The table, implication graph and
   DPLL solver can propose values for up to 128 free `Prop` variables.
-  The other propositional searches support up to 32.
+  Parity and tableau search support up to 32.
   See [proposition_table.sat](spec/proposition_table.sat).
   Given `P (a+b) (a*b)`, it also proves `P (b+a) (b*a)` by checking a
   polynomial identity for each changed argument.
@@ -2058,7 +2064,9 @@ formulas with a shared intermediate result, 256 reordered equivalences
 with and without missing terms, and 256 instances of currying and
 distributivity with correct and altered connectives. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
-and reported counterexample.
+and reported counterexample. A further 32 formulas each have a unique
+falsifying assignment, so the audit can check all 128 reported values
+without enumerating the entire truth table.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

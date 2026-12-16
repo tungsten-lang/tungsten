@@ -3,6 +3,7 @@
 # as atoms in a proof. Only free Prop variables can supply a countermodel.
 PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f,
                       0x00ff00ff00ff00ff, 0x0000ffff0000ffff, 0x00000000ffffffff]
+PROP_WITNESS_VARS = 128
 
 -> prop_connective?(t)
   if t.tag != :app
@@ -92,8 +93,9 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
 
     # Try a second table over the outer connectives. In ¬(P ∨ Q) ↔
     # (¬Q ∧ ¬P), even very large P and Q now take just two columns.
-    # An open row here says nothing about the original problem. Leave
-    # overflow set so the other solvers can still inspect the full terms.
+    # An open row needs concrete values for the original variables.
+    # Keep full search available unless a proof or checked witness wins.
+    @open_rows = 0
     @expand = {}
     @nodes = 96
     mark(goal.concl, 3)
@@ -104,6 +106,8 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     proof = check(goal, hints)
     if proof != nil
       @overflow = false
+    else
+      @assignment = PropositionWitness.new(@k).find(goal, hints, @open_rows, @atoms)
     proof
 
   # Look through negations and up to three binary levels. Expand only
@@ -144,7 +148,9 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
           if remaining == 0
             break
     if remaining != 0
-      if @expand == nil && @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
+      if @expand != nil
+        @open_rows = remaining
+      elsif @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
         @assignment = {}
         goal.fixes.each -> (entry) @assignment[entry[1].vkey] = @k.false_tm
         @atoms.each -> (a)
@@ -228,6 +234,111 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     positive = replay(node, rows & atom.bits)
     negative = replay(node, rows & (-1 - atom.bits))
     @k.disj_cases(@k.excluded_middle(atom.term), positive, negative)
+
+# Each bit is one attempted counterexample. Propagate required truth
+# values down the original syntax, sharing each variable across the
+# goal, premises and hints. Conflicting requirements remove a row.
++ PropositionWitness
+  -> new(@k)
+
+  -> find(goal, hints, rows, atoms)
+    count = goal.fixes.size
+    if count == 0 || count > PROP_WITNESS_VARS
+      return nil
+    @live = -1
+    @branch = 0
+    @choices = PROP_FALSE_COLUMNS.dup
+    @nodes = 12 * PROP_WITNESS_VARS
+    @ids = {}
+    @yes = i64[count]
+    @no = i64[count]
+    goal.fixes.each_with_index -> (entry, i)
+      if entry[1].ty != TY_BOOL_SINGLETON
+        return nil
+      @ids[entry[1].vkey] = i
+    # An open table row fixes the required polarity of every column.
+    # If even the outer formula overflowed, start from the full sequent.
+    if rows != 0
+      @live = rows
+      atoms.each -> (a) demand(a.term, a.bits, -1 - a.bits)
+    else
+      demand(goal.concl, 0, -1)
+      goal.hyps.each -> (h) demand(h[1], -1, 0)
+      hints.each -> (th) demand(th.concl, -1, 0)
+    if @live == 0
+      return nil
+    # Prefer False when any surviving row permits it. Restrict later
+    # choices to those same rows so the result is a single assignment.
+    result = {}
+    goal.fixes.each_with_index -> (entry, i)
+      low = @live & (-1 - @yes[i])
+      if low != 0
+        @live = low
+      result[entry[1].vkey] = low == 0 ? @k.truth_tm : @k.false_tm
+    result
+
+  # yes and no are disjoint sets of rows. A false conjunction needs
+  # one false child. A true disjunction needs one true child. For an
+  # implication the left child has the opposite polarity.
+  -> demand(t, yes, no)
+    yes = yes & @live
+    no = no & @live
+    if (yes | no) == 0
+      return
+    @nodes -= 1
+    if @nodes < 0
+      @live = 0
+      return
+    if t.op == OP_TRUE || t.op == OP_FALSE
+      @live = @live & (-1 - (t.op == OP_TRUE ? no : yes))
+      return
+    if t.tag == :var
+      id = @ids[t.vkey]
+      if id == nil
+        @live = 0
+        return
+      @yes[id] = @yes[id] | yes
+      @no[id] = @no[id] | no
+      @live = @live & (-1 - (@yes[id] & @no[id]))
+      return
+    if t.tag == :app && t.a.op == OP_NOT
+      demand(t.b, no, yes)
+      return
+    op = binop_opcode(t)
+    case op
+    when OP_AND
+      left = choose(no)
+      demand(t.a.b, yes, left)
+      demand(t.b, yes, no ^ left)
+    when OP_OR, OP_IMP
+      left = choose(yes)
+      if op == OP_OR
+        demand(t.a.b, left, no)
+      else
+        demand(t.a.b, no, left)
+      demand(t.b, yes ^ left, no)
+    when OP_EQ
+      if !prop_iff?(t)
+        @live = 0
+        return
+      # On rows denying equivalence, flip the chosen left value.
+      left = choose(yes | no)
+      demand(t.a.b, left, (yes | no) ^ left)
+      demand(t.b, left ^ no, left ^ yes)
+    else
+      @live = 0
+
+  # The first six splits cover every combination. Mix each mask with
+  # its successor so deeper splits do not repeat those same decisions.
+  # Losing every row only means this bounded attempt was inconclusive.
+  -> choose(rows)
+    if rows == 0
+      return 0
+    mask = @choices[@branch]
+    next_index = (@branch + 1) % @choices.size
+    @choices[@branch] = mask ^ @choices[next_index]
+    @branch = next_index
+    rows & mask
 
 # A small truth table proves each connective rule once per session.
 # Only the generic theorem is shared. Instantiation and modus ponens

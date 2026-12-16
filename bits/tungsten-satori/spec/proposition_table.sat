@@ -103,3 +103,17 @@ axiom color_link : red → blue
     (v : ¬(b ∧ e) ∧ ¬(b ∧ h) ∧ ¬(b ∧ k) ∧ ¬(e ∧ h) ∧ ¬(e ∧ k) ∧ ¬(h ∧ k))
     (w : ¬(c ∧ f) ∧ ¬(c ∧ i) ∧ ¬(c ∧ l) ∧ ¬(f ∧ i) ∧ ¬(f ∧ l) ∧ ¬(i ∧ l)) :
     False := by aesop
+
+-- Each choice forces the next fact regardless of which branch holds.
++ nested_forks (a b c d e f g h i p q r s t u v w : Prop) (start : a)
+    (h1 : a → (p ∧ b) ∨ (¬p ∧ b)) (h2 : b → (q ∧ c) ∨ (¬q ∧ c))
+    (h3 : c → (r ∧ d) ∨ (¬r ∧ d)) (h4 : d → (s ∧ e) ∨ (¬s ∧ e))
+    (h5 : e → (t ∧ f) ∨ (¬t ∧ f)) (h6 : f → (u ∧ g) ∨ (¬u ∧ g))
+    (h7 : g → (v ∧ h) ∨ (¬v ∧ h)) (h8 : h → (w ∧ i) ∨ (¬w ∧ i)) :
+    i := by auto
++ nested_hint (a b c d e f : Prop) (u : a ∨ (red ∧ b)) (v : ¬a)
+    (w : blue → ¬(¬c ∨ d)) (x : c → ¬(e → d)) (y : e → (b ↔ f)) :
+    f := by auto [redundant, color_link]
++ nested_signs (a b c d e f g : Prop) (u : a ∨ ¬(b ↔ c)) (v : ¬a)
+    (w : b ∨ (d ∧ e)) (x : b → (c ↔ b)) (y : d → ¬(f ∨ ¬g)) (z : ¬f → g) :
+    g := by tauto

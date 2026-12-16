@@ -2,12 +2,16 @@
 # In a large sequent, finding two paths between opposite literals avoids
 # splitting on unrelated choices or repeatedly scanning the whole sequent.
 -> prop_implication_candidate?(goal, hints)
-  if goal.hyps.size + hints.size >= 6
+  n = goal.hyps.size + hints.size
+  if n >= 6
     return true
   t = goal.concl
   if t.tag == :app && t.a.op == OP_NOT && binop_opcode(t.b) == OP_AND
     return true
-  binop_opcode(t) == OP_IMP || goal.hyps.any?(-> (h) binop_opcode(h[1]) == OP_AND) ||
+  # Against even one premise, denying a disjunction can rule out
+  # many alternatives. Keep the tableau for standalone disjunctions.
+  op = binop_opcode(t)
+  op == OP_IMP || (op == OP_OR && n > 0) || goal.hyps.any?(-> (h) binop_opcode(h[1]) == OP_AND) ||
     hints.any?(-> (th) binop_opcode(th.concl) == OP_AND)
 
 + PropositionImplications
@@ -24,7 +28,7 @@
     if !@prover.auto_small_term?(goal.concl, nodes)
       return nil
     pending = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    if !pending.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+    if !premises_fit?(pending, nodes[0])
       return nil
     pending.push(@k.assume(@k.neg_tm(goal.concl)))
     pending.push(@k.truth)
@@ -82,6 +86,37 @@
     propose_assignment(goal)
     nil
 
+  # Repeated subformulas now share a single expansion. Keep the cheap
+  # tree count for small sequents. Only retry larger premise lists, and
+  # cap the total input before comparing structurally equal subterms.
+  -> premises_fit?(pending, remaining)
+    nodes = [remaining]
+    if pending.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+      return true
+    raw = 16384
+    pending.each -> (th)
+      size = [4096]
+      if !@prover.auto_small_term?(th.concl, size)
+        return false
+      raw -= 4096 - size[0]
+      if raw < 0
+        return false
+    seen = {}
+    nodes[0] = remaining
+    pending.all?(-> (th) shared_term_fits?(th.concl, nodes, seen))
+
+  -> shared_term_fits?(t, nodes, seen)
+    if t.tag != :app
+      return @prover.auto_small_term?(t, nodes)
+    nodes[0] -= 1
+    if nodes[0] < 0
+      return false
+    old = seen[t.h]
+    if old != nil && tm_eq(old, t)
+      return true
+    seen[t.h] = t
+    shared_term_fits?(t.a, nodes, seen) && shared_term_fits?(t.b, nodes, seen)
+
   -> propose_assignment(goal)
     if !goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
       return
@@ -120,6 +155,11 @@
       t = t.b
     if prop_connective?(t)
       return nil
+    intern(t, sign)
+
+  # Longer clauses can also name a compound subformula. Reuse its
+  # kernel term so no fresh proposition can escape into a proof.
+  -> intern(t, sign)
     bucket = @ids[t.h]
     if bucket == nil
       bucket = []

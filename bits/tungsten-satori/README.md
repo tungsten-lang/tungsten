@@ -473,7 +473,9 @@ and `calc` retain their existing proof blocks.
   This handles chains of implications, equivalences and exclusions, even
   when no starting value is known. The graph accepts up to 256 premises
   and 4,096 term nodes, with room for 256 atoms and 512 clauses including
-  the truth constants and the denied goal.
+  the truth constants and the denied goal. Larger premise lists can share
+  repeated subterms within the node budget. Before sharing, the cap is
+  4,096 nodes per premise and 16,384 across all premises.
   For longer clauses, Satori uses bounded DPLL search. For example,
   both `a ∧ b → c` and `a → b → c` give the clause `¬a ∨ ¬b ∨ c`.
   The solver watches two literals per non-unit clause and propagates
@@ -482,6 +484,12 @@ and `calc` retain their existing proof blocks.
   premises and ordinary kernel rules. The graph limits still apply, with
   additional bounds of 2,048 literal occurrences, 256 case splits and
   a work budget of 131,072 for clause scans.
+  An alternative can itself be a compound proposition. For example,
+  in `(p ∧ q) ∨ r` the solver gives `p ∧ q` one ID and records that
+  choosing it requires both `p` and `q`. If `q` is false, the solver
+  can rule out that alternative and conclude `r`. Repeated occurrences
+  share the expansion for each polarity. The proof uses the original
+  proposition and discharges the temporary assumption in the kernel.
   A bounded tableau search handles other cases. It splits
   conjunctions into facts and rules out impossible alternatives before
   branching. For example, given `a ∨ b ∨ c` and `¬a`, it can use `b ∨ c`
@@ -2023,8 +2031,9 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 `spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
 formulas with conjunction, disjunction, implication, equivalence and negation.
 It also tests 256 mixed formulas, 256 systems of overlapping equivalences,
-all 256 sign patterns of an eight-variable cycle and 256 pairs of
-three-way choices with signed inputs and varying rules. It tries all 256
+all 256 sign patterns of an eight-variable cycle, 256 pairs of
+three-way choices with signed inputs and varying rules, and 256 nested
+formulas with a shared intermediate result. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
 and reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the

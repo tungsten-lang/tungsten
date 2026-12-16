@@ -1,0 +1,30 @@
++ excluded (p : Prop) : p ∨ ¬p := by auto
++ peirce (p q : Prop) : ((p → q) → p) → p := by auto
++ contrapositive (p q : Prop) (h : ¬q → ¬p) : p → q := by auto
++ material (p q : Prop) : (p → q) ↔ (¬p ∨ q) := by tauto
++ curry (p q r : Prop) : (p → q → r) ↔ (p ∧ q → r) := by auto
++ de_morgan (p q : Prop) : ¬(p ∧ q) ↔ (¬p ∨ ¬q) := by auto
++ xor (p q : Prop) : ¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q) := by auto
++ by_cases (p q : Prop) (h : p → q) (k : ¬p → q) : q := by auto
++ linear (p q : Prop) : (p → q) ∨ (q → p) := by auto
++ chain (p q r : Prop) : ((p ↔ q) ∧ (q ↔ r)) → (p ↔ r) := by auto
++ distribute (p q r : Prop) : p ∨ (q ∧ r) ↔ (p ∨ q) ∧ (p ∨ r) := by auto
++ dilemma (p q r s : Prop) (a : p → r) (b : q → s) (h : p ∨ q) : r ∨ s := by auto
++ predicate (P Q : ℕ → Prop) (x : ℕ) : (P x → Q x) ∨ (Q x → P x) := by auto
++ eq_atom (a b : α) : (a = b) ∨ a ≠ b := by auto
++ partition (p q r : Prop) (h : p ∨ q) (i : ¬p ∨ r) (j : ¬q ∨ r) : r := by auto
++ parity (p q r : Prop) : ((p ↔ q) ↔ r) ↔ (p ↔ (q ↔ r)) := by tauto
++ resolve4 (a b c d : Prop) (h : a ∨ b) (i : ¬a ∨ c) (j : ¬b ∨ c) (k : ¬c ∨ d) : d := by auto
++ quant (P : ℕ → Prop) (q : Prop) : ((∀ i : ℕ, P i) → q) ∨ (q → (∀ i : ℕ, P i)) := by auto
++ six (a b c d e f : Prop) : ¬(a ∧ b ∧ c ∧ d ∧ e ∧ f) ↔ (¬a ∨ ¬b ∨ ¬c ∨ ¬d ∨ ¬e ∨ ¬f) := by aesop
++ constants (p : Prop) : (False ∨ p) ↔ (True → p) := by auto
++ repeated (a b c : Prop) (h : a ∧ (b ∨ c)) : (a ∧ b) ∨ (a ∧ c) := by auto
+
+opaque red : Prop
+opaque blue : Prop
+opaque green : Prop
+axiom colors : red ∨ blue
+axiom redundant : green
++ with_hint (h : red → blue) : blue := by auto [redundant, colors]
++ local_fact (h : red ∨ blue) (k : red → blue) : blue := by auto [colors]
++ ignore_hint : red ∨ ¬red := by auto [colors]

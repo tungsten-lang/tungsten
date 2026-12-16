@@ -2183,6 +2183,27 @@ fn __elem_binop_impl(slot_ptr, lhs, rhs, op) (i64, i64, i64, i64) i64
         raw_store_f64(osl, i << 3, res_d)
       i += 1
     return out
+  # A polymorphic slot holds a tagged WValue. Keep both operands
+  # boxed for the full-width integer operations, including mixed arrays.
+  if out_eb == 65 && op >= 4
+    i = 0 ## i64
+    while i < n
+      boxed_l = __slots_load_decoded(lsl, lst + i, leb) ## i64
+      boxed_r = __slots_load_decoded(rsl, rst + i, reb) ## i64
+      value = 0 ## i64
+      if op == 4
+        value = ccall_nobox("w_bit_or", boxed_l, boxed_r) ## i64
+      elsif op == 5
+        value = ccall_nobox("w_bit_and", boxed_l, boxed_r) ## i64
+      elsif op == 6
+        value = ccall_nobox("w_bit_xor", boxed_l, boxed_r) ## i64
+      elsif op == 7
+        value = ccall_nobox("w_bit_shl", boxed_l, boxed_r) ## i64
+      else
+        value = ccall_nobox("w_bit_shr", boxed_l, boxed_r) ## i64
+      ptr_store_u64(osl, i << 3, value ## u64)
+      i += 1
+    return out
   i = 0 ## i64
   while i < n
     li = __slots_load_raw_i64(lsl, lst + i, leb)

@@ -1615,7 +1615,7 @@
 # sign-extended 48-bit values always fits i48 (sign bits combine the same
 # way), so no overflow guard is needed — mirrors bit_binop's both-int arm
 # (w_box_int_checked never fires there).
--> bitop_fast_helper_ir(fast_name, slow_name, llvm_op)
+-> bitop_fast_helper_ir(fast_name, slow_name, llvm_op, seam = nil)
   out = StringBuffer(600)
   out << "define private i64 @" + fast_name + "(i64 %a, i64 %b) alwaysinline nounwind {\n"
   out << "entry:\n"
@@ -1630,6 +1630,18 @@
     out << "  %v = " + llvm_op + " i64 %a, %b\n"
   out << "  ret i64 %v\n"
   out << "slow:\n"
+  if seam != nil
+    # The integer tags are adjacent (0xfffa, 0xfffb). Both must
+    # match before the raw helper can safely decode either operand.
+    out << "  %ma = xor i64 %ta, 65530\n"
+    out << "  %mb = xor i64 %tb, 65530\n"
+    out << "  %tags = or i64 %ma, %mb\n"
+    out << "  %integer_pair = icmp ult i64 %tags, 2\n"
+    out << "  br i1 %integer_pair, label %integer, label %generic\n"
+    out << "integer:\n"
+    out << "  %r = tail call i64 @" + seam + "(i64 %a, i64 %b)\n"
+    out << "  ret i64 %r\n"
+    out << "generic:\n"
   out << "  %sv = call i64 @" + slow_name + "(i64 %a, i64 %b)\n"
   out << "  ret i64 %sv\n"
   out << "}\n"

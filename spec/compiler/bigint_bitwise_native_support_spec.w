@@ -65,4 +65,12 @@ check_value("array or negative", array_or[1], "-11579208923731619542357098500868
 check_value("array xor positive", array_xor[0], "14")
 check_value("array xor negative", array_xor[1], "-115792089237316195423570985008687907853269984665640564039448360635876274851785")
 
+# Mixed boxed and packed arrays need the same decoding on either side.
+masks = [255, 255]
+forward = array_left .& masks
+reverse = masks .& array_left
+check_value("array mixed and", forward[0], "57")
+check_value("array mixed reverse", reverse[0], "57")
+check_value("array mixed negative", reverse[1], "0")
+
 << "PASS native BigInt bitwise support"

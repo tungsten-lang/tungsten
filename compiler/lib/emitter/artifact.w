@@ -1175,9 +1175,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # Boxed & | ^ / * / << >> fast paths + inline box/unbox wrappers, same
   # injection scheme as the arith helpers above.
   bitop_fast_specs = [
-    ["__w_bxor_fast", "w_bit_xor", "xor"],
-    ["__w_band_fast", "w_bit_and", "and"],
-    ["__w_bor_fast", "w_bit_or", "or"]
+    ["__w_bxor_fast", "w_bit_xor", "xor", "^"],
+    ["__w_band_fast", "w_bit_and", "and", "&"],
+    ["__w_bor_fast", "w_bit_or", "or", "|"]
   ]
   bfi = 0
   while bfi < bitop_fast_specs.size()
@@ -1185,7 +1185,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if ccall_needed.has_key?(bf[0])
       if !known_fns.has_key?(bf[1]) && decls_out.index("@" + bf[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + bf[1] + "(i64, i64) nounwind\n"
-      decls_out = decls_out + bitop_fast_helper_ir(bf[0], bf[1], bf[2]) + "\n"
+      # The raw integer helper handles both orders of a mixed pair.
+      # Its wrapper also dispatches a plain BigInt-left override.
+      bit_seam = bitwise_raw_fns[bf[3]] != nil ? big_op_wrappers[bf[3]] : nil
+      decls_out = decls_out + bitop_fast_helper_ir(bf[0], bf[1], bf[2], bit_seam) + "\n"
     bfi += 1
   if ccall_needed.has_key?("__w_mul_fast")
     if !known_fns.has_key?("w_mul") && decls_out.index("@w_mul(") == nil

@@ -42,6 +42,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     @assignment = nil
     @overflow = false
     @nodes = 96
+    @expand = nil
 
   -> build(t)
     @nodes -= 1
@@ -53,7 +54,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     if t.tag == :app && t.a.op == OP_NOT
       a = build(t.b)
       return a == nil ? nil : PropFormula.new(t, -1 - a.bits, OP_NOT, a)
-    if prop_connective?(t)
+    if (@expand == nil || @expand[t.h]) && prop_connective?(t)
       op = binop_opcode(t)
       a = build(t.a.b)
       if a == nil
@@ -85,6 +86,44 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     if goal.hyps.size + hints.size > 16
       @overflow = true
       return nil
+    proof = check(goal, hints)
+    if !@overflow
+      return proof
+
+    # Try a second table over the outer connectives. In ¬(P ∨ Q) ↔
+    # (¬Q ∧ ¬P), even very large P and Q now take just two columns.
+    # An open row here says nothing about the original problem. Leave
+    # overflow set so the other solvers can still inspect the full terms.
+    @expand = {}
+    @nodes = 96
+    mark(goal.concl, 3)
+    goal.hyps.each -> (h) mark(h[1], 3)
+    hints.each -> (th) mark(th.concl, 3)
+    @atoms = []
+    @nodes = 96
+    proof = check(goal, hints)
+    if proof != nil
+      @overflow = false
+    proof
+
+  # Look through negations and up to three binary levels. Expand only
+  # unique compounds above that boundary. A hash collision can hide a
+  # connective, but build still compares column terms with tm_eq.
+  -> mark(t, depth)
+    if @nodes <= 0 || t.tag != :app
+      return
+    @nodes -= 1
+    if t.a.op == OP_NOT
+      mark(t.b, depth)
+    elsif prop_connective?(t)
+      if depth == 0 || @expand.has_key?(t.h)
+        @expand[t.h] = false
+        return
+      @expand[t.h] = true
+      mark(t.a.b, depth - 1)
+      mark(t.b, depth - 1)
+
+  -> check(goal, hints)
     root = build(goal.concl)
     if root == nil
       return nil
@@ -105,7 +144,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
           if remaining == 0
             break
     if remaining != 0
-      if @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
+      if @expand == nil && @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
         @assignment = {}
         goal.fixes.each -> (entry) @assignment[entry[1].vkey] = @k.false_tm
         @atoms.each -> (a)
@@ -126,7 +165,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
         a = pair[0]
         root = PropFormula.new(@k.bin("⇒", a.term, root.term), (-1 - a.bits) | root.bits, OP_IMP, a, root)
         selected.push(pair[1])
-    proof = replay(root, -1)
+    proof = @expand == nil ? replay(root, -1) : @d.proposition_rules.table_proof(self, root, @atoms)
     while !selected.empty?()
       proof = @k.mp(proof, selected.pop)
     proof
@@ -200,6 +239,39 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
     @q = mk_var("q", ty_bool)
     @r = mk_var("r", ty_bool)
     @rules = {}
+    @templates = {}
+    @columns = {}
+
+  # Cache assumption-free proofs over the six column variables. Replacing
+  # the columns and applying the selected premises are separate steps,
+  # so the cache never holds a user's terms, assumptions or hint tags.
+  -> table_proof(table, root, atoms)
+    pairs = []
+    atoms.each_with_index -> (a, i)
+      column = @columns[a.bits]
+      if column == nil
+        column = PropFormula.new(mk_var("p" + i.to_s, ty_bool), a.bits, OP_NONE)
+        @columns[a.bits] = column
+      pairs.push([column.term, a.term])
+    form = template(root)
+    rule = @templates[form.term.h]
+    if rule == nil || !tm_eq(rule.concl, form.term)
+      rule = table.replay(form, -1)
+      if @templates.size < 64
+        @templates[form.term.h] = rule
+    @k.inst(rule, pairs)
+
+  -> template(node)
+    if node.op == OP_NONE
+      return @columns[node.bits]
+    if node.left == nil
+      return node
+    a = template(node.left)
+    if node.op == OP_NOT
+      return PropFormula.new(@k.neg_tm(a.term), node.bits, OP_NOT, a)
+    b = template(node.right)
+    t = mk_app_raw(mk_app_raw(node.term.a.a, a.term), b.term)
+    PropFormula.new(t, node.bits, node.op, a, b)
 
   # Equivalence is addition modulo two when True represents zero.
   # These equations rearrange and cancel terms in a parity proof.

@@ -5,7 +5,7 @@ Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
 Exercise overlapping equivalences, signed cycles, three-way choices, nested
-clauses and reordered equivalences.
+clauses, reordered equivalences and repeated compound propositions.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -166,6 +166,23 @@ def main():
         if assume:
             formula = combine(a, implies, formula)
         cases.append(formula)
+    audit(binary, names, valuations, cases)
+
+    # Keep the outer law fixed while its repeated operands change.
+    # Flipping a connective breaks the law. A failing abstract row must
+    # still yield a genuine witness for the original eight variables.
+    cases = []
+    for x, y, z in itertools.product(operators, repeat=3):
+        p = combine(a, x, b)
+        q = combine(combine(c, y, d), z, combine(e, x, f))
+        r = combine(g, y, h)
+        for inner in (conj, disj):
+            left = combine(combine(q, inner, p), implies, r)
+            right = combine(p, implies, combine(q, implies, r))
+            cases.append(combine(left, iff, right))
+            left = combine(p, conj, combine(q, disj, r))
+            right = combine(combine(p, inner, q), disj, combine(r, conj, p))
+            cases.append(combine(left, iff, right))
     audit(binary, names, valuations, cases)
 
 

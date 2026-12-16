@@ -140,3 +140,17 @@ axiom color_link : red → blue
 + opposite_choices (a b c d e f g h : Prop) :
     ¬¬¬(((a ∧ b) ∨ (c ∧ d) ∨ (e ∧ f) ∨ (g ∧ h)) ↔
     ((¬h ∨ ¬g) ∧ (¬f ∨ ¬e) ∧ (¬d ∨ ¬c) ∧ (¬b ∨ ¬a))) := by aesop
+
+-- Reuse the outer Boolean proof across unrelated inner formulas.
++ outer_dual (a b c d e f g h : Prop) :
+    ¬(((a → b) ∧ (c ↔ d)) ∨ ((e ↔ f) → (g ∧ h))) ↔
+    (¬((e ↔ f) → (g ∧ h)) ∧ ¬((a → b) ∧ (c ↔ d))) := by tauto
++ outer_curry (a b c d e f g h : Prop) :
+    (((a ↔ b) ∧ (c ∨ d)) → ((e → f) ∧ (g ↔ h))) ↔
+    ((c ∨ d) → (a ↔ b) → ((e → f) ∧ (g ↔ h))) := by auto
++ outer_hint (a b c d e f g : Prop)
+    (u : a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ g) (v : (a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ g) → red) :
+    blue := by auto [redundant, color_link]
++ outer_local (a b c d e f g : Prop)
+    (u : a ∧ b ∧ c ∧ d ∧ e ∧ f ∧ g) (v : (a ∧ b ∧ c ∧ d ∧ e ∧ f ∧ g) → red)
+    (w : red → blue) : blue := by aesop

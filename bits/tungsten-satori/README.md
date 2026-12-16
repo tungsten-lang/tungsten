@@ -465,6 +465,16 @@ and `calc` retain their existing proof blocks.
   distinct propositions together in a 64-bit truth table. This proves, for
   example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
   The table guides a proof by ordinary kernel rules and excluded middle.
+  If the formula overflows the table, the solver tries another table
+  for its outer structure. It looks through negations and up to three
+  levels of binary connectives, treating repeated or deeper expressions
+  as single propositions. For example, `¬(P ∨ Q) ↔ (¬Q ∧ ¬P)` only needs
+  two columns even when `P` and `Q` each involve hundreds of variables.
+  A session can reuse up to 64 proofs of these general patterns. The
+  kernel substitutes the current expressions and applies the premises
+  used in this proof. An unsuccessful attempt leaves the full formula
+  available to the other solvers. Only the original problem can supply
+  a counterexample.
   Beyond the table limits, Satori can prove a Boolean equivalence by
   checking each implication separately. For a negated equivalence it
   negates one side first. Both directions can use local hypotheses
@@ -2044,8 +2054,9 @@ formulas with conjunction, disjunction, implication, equivalence and negation.
 It also tests 256 mixed formulas, 256 systems of overlapping equivalences,
 all 256 sign patterns of an eight-variable cycle, 256 pairs of
 three-way choices with signed inputs and varying rules, 256 nested
-formulas with a shared intermediate result, and 256 reordered
-equivalences with and without missing terms. It tries all 256
+formulas with a shared intermediate result, 256 reordered equivalences
+with and without missing terms, and 256 instances of currying and
+distributivity with correct and altered connectives. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
 and reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the

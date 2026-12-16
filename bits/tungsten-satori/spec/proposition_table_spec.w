@@ -19,7 +19,7 @@ proof_source_blocks(path).each -> (block)
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
   if name == "parity_hint"
     expected = ["axiom:shade"]
-  if ["binary_hint", "clause_hint", "nested_hint", "equiv_hint"].include?(name)
+  if ["binary_hint", "clause_hint", "nested_hint", "equiv_hint", "outer_hint"].include?(name)
     expected = ["axiom:color_link"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
@@ -78,6 +78,34 @@ x = mk_var("Aa", ty_bool)
 y = mk_var("BB", ty_bool)
 if x.h != y.h || tm_eq(x, y)
   raise "expected colliding proposition hashes"
+
+# Seven variables force the first table to overflow. Repeated formulas
+# then occupy one column, even across the goal and a supplied premise.
+compound = k.bin("∧", t, x)
+other = k.bin("∧", t, y)
+if compound.h != other.h || tm_eq(compound, other)
+  raise "expected colliding compound hashes"
+table = PropositionTable.new(s.d)
+wrong = k.bin("⇒", compound, other)
+if table.prove(Goal.new([], [], wrong), []) != nil || !table.overflow || table.assignment != nil
+  raise "abstract columns merged or produced a counterexample"
+valid = k.bin("⇒", atoms[0], t)
+table = PropositionTable.new(s.d)
+if table.prove(Goal.new([], [], valid), []) != nil || !table.overflow || table.assignment != nil
+  raise "an abstract row refuted a true implication"
+
+# Reuse a single schema with different compound arguments, including
+# a variable named like a column. Only the current premises may escape.
+column = mk_var("p0", ty_bool)
+[compound, other].each -> (p)
+  rule = k.bin("⇒", p, column)
+  table = PropositionTable.new(s.d)
+  proof = table.prove(Goal.new([], [["h", p]], column), [k.assume(rule)])
+  if proof == nil || table.overflow || !tm_eq(proof.concl, column) || proof.hyps.size != 2
+    raise "shared compound rule failed"
+  if !hyps_has?(proof.hyps, p) || !hyps_has?(proof.hyps, rule) || !proof.tags.empty?()
+    raise "cached rule lost or retained a premise"
+
 left = k.bin("∧", x, atoms[0])
 right = k.bin("∧", y, atoms[0])
 if PropositionReorder.new(k).prove(left, right) != nil

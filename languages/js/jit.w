@@ -1611,15 +1611,12 @@ OSR_RETURN = 2
     @a.finalize
 
   # ---- Compile Fast Self-Recursive Numeric Function (e.g. fib(n)) ----
-  # Standard entry checks: argc >= 1, a0 is exact int32, global cell == f.
-  # Calls `l_fast(w0) -> x0 (sign-extended i32, or 0x8000000000000000 on overflow)`.
-  # If guard fails or int32 overflows, falls back seamlessly to `l_f64(d0) -> d0`!
+  # The integer kernel handles only the shape checked by detect_fast_rec.
+  # An entry guard failure or overflow returns JSR_SLOW for tier 0.
   -> compile_fast_rec_fn
     l_fast = @a.new_label
-    l_f64 = @a.new_label
     l_slow_entry = @a.new_label
     ret_e = jit_inline_return_expr(@jf)
-    self_b = @jf.binding
 
     # === Standard JS entry: (x0=f, x1=this, x2=argc, x3=a0, ...) ===
     @a.stp_pre(R_FP, R_LR, R_SP, -48)
@@ -1645,18 +1642,21 @@ OSR_RETURN = 2
     @a.cmp_r(R_X9, R_X10)
     @a.b_cond(CC_HS, l_slow_entry)
     # Check if exact int32 (and not -0.0)
+    @a.mov_imm64(R_X10, -9223372036854775807 - 1)
+    @a.cmp_r(R_X9, R_X10)
+    @a.b_cond(CC_EQ, l_slow_entry)
     @a.fmov_d_x(R_D0, R_X9)
     @a.fcvtzs_w_d(R_X11, R_D0)
     @a.scvtf_d_w(R_D1, R_X11)
     @a.fcmp_d(R_D0, R_D1)
-    @a.b_cond(CC_NE, l_f64)
+    @a.b_cond(CC_NE, l_slow_entry)
     # Call fast i32 recursive kernel!
     @a.mov_w(R_X0, R_X11)
     @a.bl(l_fast)
     # Check overflow sentinel (bit 62 != bit 63, or compare against 0x4000000000000000)
     @a.mov_imm64(R_X10, 0x4000000000000000)
     @a.cmp_r(R_X0, R_X10)
-    @a.b_cond(CC_EQ, l_f64)
+    @a.b_cond(CC_EQ, l_slow_entry)
     # Box i32 result in w0 -> x0
     @a.scvtf_d_w(R_D0, R_X0)
     @a.fmov_x_d(R_X0, R_D0)
@@ -1666,8 +1666,6 @@ OSR_RETURN = 2
     @a.ldp_post(R_FP, R_LR, R_SP, 48)
     @a.ret
 
-    # === Fallback: f64 / slow via wk_call ===
-    @a.bind(l_f64)
     @a.bind(l_slow_entry)
     # Note: for non-int32 or overflow or rebound global, delegate cleanly to tier 0 wk_call!
     # We reconstruct a call to a helper that runs wk_call directly.
@@ -1687,73 +1685,30 @@ OSR_RETURN = 2
     @a.mov_imm64(R_X0, 0x4000000000000000)
     @a.ret
     @a.bind(l_frec_sp_ok)
-    emit_fast_rec_body(ret_e, self_b, l_fast)
-    @a.finalize
-
-  # Emit ultra-tight ARM64 for `n < 2 ? n : fib(n-1) + fib(n-2)` and general 1-arg recursive i32 exprs!
-  -> emit_fast_rec_body(e, self_b, l_fast)
-    # Fast-path recognition for `cond ? base_expr : rec_expr` (zero stack frame on base case!)
-    if e.kind == :cond && !fast_rec_has_call?(e.a, self_b) && !fast_rec_has_call?(e.b, self_b)
-      l_rec = @a.new_label
-      emit_fast_rec_branch_false(e.a, l_rec)
-      emit_fast_rec_leaf(e.b, R_X0)
-      @a.ret
-      @a.bind(l_rec)
-      @a.stp_pre(R_FP, R_LR, R_SP, -32)
-      @a.stp_x(R_X19, R_X20, R_SP, 16)
-      @a.mov_w(R_X19, R_X0)    # save param n in w19
-      emit_fast_rec_eval(e.c, self_b, l_fast)
-      @a.ldp_x(R_X19, R_X20, R_SP, 16)
-      @a.ldp_post(R_FP, R_LR, R_SP, 32)
-      @a.ret
-      return nil
+    # Base case uses no stack frame. The argument is nonnegative on the
+    # recursive branch, so a positive 12-bit decrement cannot overflow.
+    l_rec = @a.new_label
+    bound = ret_e.a.b.a.to_i
+    if bound <= 4095
+      @a.cmp_wi(R_X0, bound)
+    else
+      @a.mov_imm32(R_X9, bound)
+      @a.cmp_w(R_X0, R_X9)
+    @a.b_cond(ret_e.a.str == "<" ? CC_GE : CC_GT, l_rec)
+    @a.mov_imm32(R_X0, ret_e.b.a.to_i) if ret_e.b.kind == :num
+    @a.sxtw(R_X0, R_X0)
+    @a.ret
+    @a.bind(l_rec)
     @a.stp_pre(R_FP, R_LR, R_SP, -32)
     @a.stp_x(R_X19, R_X20, R_SP, 16)
     @a.mov_w(R_X19, R_X0)
-    emit_fast_rec_eval(e, self_b, l_fast)
+    emit_fast_rec_eval(ret_e.c, l_fast)
     @a.ldp_x(R_X19, R_X20, R_SP, 16)
     @a.ldp_post(R_FP, R_LR, R_SP, 32)
     @a.ret
-    nil
+    @a.finalize
 
-  -> fast_rec_has_call?(e, self_b)
-    return false if e == nil
-    return true if e.kind == :call
-    return fast_rec_has_call?(e.a, self_b) || fast_rec_has_call?(e.b, self_b) if e.kind == :binary
-    return fast_rec_has_call?(e.a, self_b) || fast_rec_has_call?(e.b, self_b) || fast_rec_has_call?(e.c, self_b) if e.kind == :cond
-    false
-
-  -> emit_fast_rec_leaf(e, dst)
-    if e.kind == :num
-      @a.mov_imm32(dst, e.a.to_i)
-    elsif e.kind == :ident
-      @a.mov_w(dst, R_X0) if dst != R_X0
-    elsif e.kind == :binary
-      emit_fast_rec_leaf(e.a, R_X9)
-      emit_fast_rec_leaf(e.b, R_X10)
-      if e.str == "+"
-        @a.add_w(dst, R_X9, R_X10)
-      elsif e.str == "-"
-        @a.sub_w(dst, R_X9, R_X10)
-    nil
-
-  -> emit_fast_rec_branch_false(cond, l_false)
-    if cond.kind == :binary
-      op = cond.str
-      if cond.a.kind == :ident && cond.b.kind == :num && cond.b.a.to_i >= 0 && cond.b.a.to_i <= 4095
-        @a.cmp_wi(R_X0, cond.b.a.to_i)
-      else
-        emit_fast_rec_leaf(cond.a, R_X9)
-        emit_fast_rec_leaf(cond.b, R_X10)
-        @a.cmp_w(R_X9, R_X10)
-      cc = op == "<" ? CC_GE : (op == "<=" ? CC_GT : (op == ">" ? CC_LE : (op == ">=" ? CC_LT : (op == "===" || op == "==" ? CC_NE : CC_EQ))))
-      @a.b_cond(cc, l_false)
-      return nil
-    @a.cbz_w(R_X0, l_false)
-    nil
-
-  # Evaluate recursive expression with param n saved in w19; result in x0 (or overflow sentinel).
-  -> emit_fast_rec_eval(e, self_b, l_fast)
+  -> emit_fast_rec_eval(e, l_fast)
     if e.kind == :num
       @a.mov_imm32(R_X0, e.a.to_i)
       @a.sxtw(R_X0, R_X0)
@@ -1762,29 +1717,19 @@ OSR_RETURN = 2
       @a.sxtw(R_X0, R_X19)
       return nil
     if e.kind == :call
-      # Evaluate argument into w0, call l_fast
-      arg = e.list[0]
-      if arg.kind == :binary && arg.a.kind == :ident && arg.b.kind == :num && arg.b.a.to_i >= 0 && arg.b.a.to_i <= 4095
-        if arg.str == "-"
-          @a.sub_wi(R_X0, R_X19, arg.b.a.to_i)
-        elsif arg.str == "+"
-          @a.add_wi(R_X0, R_X19, arg.b.a.to_i)
-        else
-          emit_fast_rec_eval(arg, self_b, l_fast)
-      else
-        emit_fast_rec_eval(arg, self_b, l_fast)
+      @a.sub_wi(R_X0, R_X19, e.list[0].b.a.to_i)
       @a.bl(l_fast)
       return nil
     if e.kind == :binary && (e.str == "+" || e.str == "-")
       l_ovf = @a.new_label
       l_done = @a.new_label
-      emit_fast_rec_eval(e.a, self_b, l_fast)
+      emit_fast_rec_eval(e.a, l_fast)
       # Propagate overflow sentinel from left
       @a.mov_imm64(R_X10, 0x4000000000000000)
       @a.cmp_r(R_X0, R_X10)
       @a.b_cond(CC_EQ, l_done)
       @a.mov_r(R_X20, R_X0)   # save left result in x20
-      emit_fast_rec_eval(e.b, self_b, l_fast)
+      emit_fast_rec_eval(e.b, l_fast)
       @a.mov_imm64(R_X10, 0x4000000000000000)
       @a.cmp_r(R_X0, R_X10)
       @a.b_cond(CC_EQ, l_done)
@@ -1798,17 +1743,6 @@ OSR_RETURN = 2
       @a.bind(l_ovf)
       @a.mov_imm64(R_X0, 0x4000000000000000)
       @a.bind(l_done)
-      return nil
-    if e.kind == :cond
-      l_else = @a.new_label
-      l_end = @a.new_label
-      @a.mov_w(R_X0, R_X19)
-      emit_fast_rec_branch_false(e.a, l_else)
-      emit_fast_rec_eval(e.b, self_b, l_fast)
-      @a.b(l_end)
-      @a.bind(l_else)
-      emit_fast_rec_eval(e.c, self_b, l_fast)
-      @a.bind(l_end)
       return nil
     @a.mov_imm64(R_X0, 0x4000000000000000)
     nil
@@ -10786,10 +10720,11 @@ OSR_RETURN = 2
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "push" && e.list.size == 1 && !(e.x.is_a?(Array) && e.x.size >= 2)
       gen_array_push_inline(e.a.a, e.list[0], false)
       return nil
-    # Void `arr.splice(idx, 1)` (pure inline ARM64 shift — ZERO RT call, ZERO removed-array allocation!)
+    # Skip only the unobservable allocation of the deleted elements.
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "splice" && e.list.size == 2 && e.list[1].kind == :num && e.list[1].a == ~1.0 && !(e.x.is_a?(Array) && e.x.size >= 2)
-      gen_array_splice1_void_inline(e.a.a, e.list[0], e.list[1])
-      return nil
+      if simple_call_leaf?(e.list[0]) && array_builtin?("splice")
+        gen_arr_fast_rt_intrinsic(e.a.a, "splice", [e.list[0]], RT_ARR_SPLICE_VOID, e.list)
+        return nil
     # Void `ta.fill(val)` on hoisted integer TypedArray!
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "fill" && e.list.size == 1
       bli_f = local_idx(e.a.a)
@@ -17415,15 +17350,18 @@ OSR_RETURN = 2
         if mname == "pop" && e.list.size == 0
           gen_array_pop_inline(c.a)
           return nil
-        if mname == "slice" && e.list.size == 0
+        if mname == "slice" && e.list.size == 0 && array_builtin?(mname)
           gen_arr_fast_rt_intrinsic(c.a, "slice", e.list, RT_ARR_SLICE0)
           return nil
-        if mname == "indexOf" && e.list.size == 1
-          gen_indexof1_intrinsic(c.a, e.list[0])
-          return nil
-        if mname == "includes" && e.list.size == 1 && c.a.kind == :array && gen_const_arr_includes_inline(c.a, e.list[0])
-          return nil
-        if mname == "splice" && e.list.size == 2 && e.list[1].kind == :num && e.list[1].a == ~1.0
+        if e.list.size == 1 && simple_call_leaf?(e.list[0])
+          if mname == "indexOf" && array_builtin?(mname)
+            gen_indexof1_intrinsic(c.a, e.list[0])
+            return nil
+          if (mname == "includes" || mname == "lastIndexOf") && array_builtin?(mname)
+            return nil if mname == "includes" && c.a.kind == :array && gen_const_arr_includes_inline(c.a, e.list[0])
+            gen_arr_fast_rt_intrinsic(c.a, mname, e.list, mname == "includes" ? RT_ARR_INCLUDES : RT_ARR_LASTINDEXOF)
+            return nil
+        if mname == "splice" && e.list.size == 2 && e.list[1].kind == :num && e.list[1].a == ~1.0 && simple_call_leaf?(e.list[0]) && array_builtin?(mname)
           gen_arr_fast_rt_intrinsic(c.a, "splice", [e.list[0]], RT_ARR_SPLICE1, e.list)
           return nil
         if mname == "call" && e.list.size >= 1 && e.list.size <= 5 && gen_fn_call_inline(c.a, e.list)
@@ -17535,10 +17473,16 @@ OSR_RETURN = 2
           if gen_global_own_method_call(e, c, mname, gc_o.value, gc_o)
             return nil
       # 2e. Dynamic self-updating 4-way polymorphic direct `jit_fast_fp` method call IC (nargs <= 4)!
-      if e.list.size <= 4
+      # A PIC miss looks up the method after materializing the arguments.
+      # Resolve it first when an argument could mutate the receiver or
+      # have an observable effect relative to a getter.
+      leafs = 0
+      while leafs < e.list.size && simple_call_leaf?(e.list[leafs])
+        leafs += 1
+      if e.list.size <= 4 && leafs == e.list.size
         gen_dynamic_poly_call_ic(e, c, mname)
         return nil
-      # 2e-fallback. Standard method call with IC + direct JIT entry dispatch (nargs > 4)!
+      # Standard method call with IC and direct JIT entry dispatch.
       gen_expr_any(c.a)
       push_x(R_X0)    # save receiver `this`
       node_ic = wk_ic(c)
@@ -20231,6 +20175,71 @@ OSR_RETURN = 2
     @tmp_depth -= 1 if arr_off >= 0
     nil
 
+  # R_X9 holds the guarded dense array, R_X2 the key. Identity is
+  # enough for nonzero, non-NaN numbers, booleans, undefined and
+  # ordinary objects. The shared runtime handles every other key.
+  -> emit_array_search(rt_id, arg, done)
+    slow = @a.new_label
+    scan = @a.new_label
+    scan_loop = @a.new_label
+    hit = @a.new_label
+    miss = @a.new_label
+    if arg.kind != :num || arg.a == ~0.0 || arg.a != arg.a
+      other = @a.new_label
+      @a.sub_r(R_X10, R_X2, R_X20)
+      @a.cmp_r(R_X10, R_X21)
+      @a.b_cond(CC_HS, other)
+      @a.fmov_d_x(R_D0, R_X10)
+      @a.fcmp_d0(R_D0)
+      @a.b_cond(CC_EQ, slow)
+      @a.b_cond(CC_VS, slow)
+      @a.b(scan)
+      @a.bind(other)
+      @a.cmp_i(R_X2, 2)
+      @a.b_cond(CC_LS, scan)
+      @a.sub_i(R_X10, R_X2, 4)
+      @a.tst_wobj_bad(R_X10)
+      @a.b_cond(CC_NE, slow)
+      @a.cbz_x(R_X10, slow)
+      @a.ldrb(R_X11, R_X10, 4)
+      @a.cbz_x(R_X11, slow)
+    @a.bind(scan)
+    @a.ldrsw(R_X10, R_X9, 4)
+    @a.ldrsw(R_X11, R_X9, 8)
+    @a.ldr_x(R_X12, R_X9, 16)
+    @a.add_r(R_X12, R_X12, R_X10, 3)
+    backwards = rt_id == RT_ARR_LASTINDEXOF
+    if backwards
+      @a.mov_r(R_X13, R_X11)
+    else
+      @a.movz_x(R_X13, 0)
+    @a.bind(scan_loop)
+    if backwards
+      @a.cbz_x(R_X13, miss)
+      @a.sub_i(R_X13, R_X13, 1)
+    else
+      @a.cmp_w(R_X13, R_X11)
+      @a.b_cond(CC_GE, miss)
+    @a.ldr_x_idx(R_X14, R_X12, R_X13)
+    @a.cmp_r(R_X14, R_X2)
+    @a.b_cond(CC_EQ, hit)
+    @a.add_wi(R_X13, R_X13, 1) if !backwards
+    @a.b(scan_loop)
+    @a.bind(hit)
+    if rt_id == RT_ARR_INCLUDES
+      @a.movz_x(R_X0, 2)
+    else
+      emit_box_i32(R_X0, R_X13)
+    @a.b(done)
+    @a.bind(miss)
+    if rt_id == RT_ARR_INCLUDES
+      @a.movz_x(R_X0, 1)
+    else
+      @a.mov_imm64(R_X0, wvalue_bits(~-1.0) ## i64)
+    @a.b(done)
+    @a.bind(slow)
+    nil
+
   # Unified 1-arg `x.indexOf(arg)` fast intrinsic: dispatches inline to String (0xFFF9) OR dense JS Array (0xFFF4)!
   -> gen_indexof1_intrinsic(recv_e, arg_e)
     jit_keep("indexOf")
@@ -20241,13 +20250,12 @@ OSR_RETURN = 2
     l_chk_arr = @a.new_label
     l_slow = @a.new_label
     l_done = @a.new_label
-    if !@hoisted_epoch
-      ep_now = JS_EPOCH[0]
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep_now)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_slow)
+    ep_now = JS_EPOCH[0]
+    @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+    @a.ldr_x(R_X10, R_X9, 0)
+    @a.mov_imm64(R_X11, ep_now)
+    @a.cmp_r(R_X10, R_X11)
+    @a.b_cond(CC_NE, l_slow)
     @a.ldr_x(R_X1, R_SP, rec_off)
     @a.lsr_xi(R_X9, R_X1, 48)
     @a.movz_x(R_X10, 0xFFF9)            # String tag
@@ -20278,41 +20286,7 @@ OSR_RETURN = 2
     @a.cmp_wi(R_X10, 1)                 # dense plain JS_AF_ARRAY
     @a.b_cond(CC_NE, l_slow)
     @a.ldr_x(R_X2, R_SP, arg_off)
-    # Fast pure-ARM64 linear identity scan for WObject / null / bool / undef keys (ZERO RT_ARR_INDEXOF call!)
-    l_aio_rt = @a.new_label
-    l_aio_scan = @a.new_label
-    l_aio_lp = @a.new_label
-    l_aio_hit = @a.new_label
-    l_aio_miss = @a.new_label
-    @a.cmp_i(R_X2, 2)
-    @a.b_cond(CC_LS, l_aio_scan)
-    @a.sub_i(R_X10, R_X2, 4)
-    @a.tst_wobj_bad(R_X10)
-    @a.b_cond(CC_NE, l_aio_rt)
-    @a.cbz_x(R_X10, l_aio_rt)
-    @a.ldrb(R_X11, R_X10, 4)
-    @a.cbz_x(R_X11, l_aio_rt)
-    @a.bind(l_aio_scan)
-    @a.ldrsw(R_X10, R_X9, 4)            # start
-    @a.ldrsw(R_X11, R_X9, 8)            # size
-    @a.ldr_x(R_X12, R_X9, 16)           # slots
-    @a.add_r(R_X12, R_X12, R_X10, 3)    # slots + start * 8
-    @a.movz_x(R_X13, 0)
-    @a.bind(l_aio_lp)
-    @a.cmp_w(R_X13, R_X11)
-    @a.b_cond(CC_GE, l_aio_miss)
-    @a.ldr_x_idx(R_X14, R_X12, R_X13)
-    @a.cmp_r(R_X14, R_X2)
-    @a.b_cond(CC_EQ, l_aio_hit)
-    @a.add_wi(R_X13, R_X13, 1)
-    @a.b(l_aio_lp)
-    @a.bind(l_aio_hit)
-    emit_box_i32(R_X0, R_X13)
-    @a.b(l_done)
-    @a.bind(l_aio_miss)
-    @a.mov_imm64(R_X0, wvalue_bits(~0.0 - ~1.0) ## i64)
-    @a.b(l_done)
-    @a.bind(l_aio_rt)
+    emit_array_search(RT_ARR_INDEXOF, arg_e, l_done)
     call_rt(RT_ARR_INDEXOF)
     @a.bind(l_done)
     cb = ->()
@@ -20331,9 +20305,6 @@ OSR_RETURN = 2
 
   # Inline `[c0, c1, ...].includes(x)` for small constant primitive array literals (ZERO array alloc, ZERO RT call!)
   -> gen_const_arr_includes_inline(arr_e, arg_e)
-    r_i = js_realm()
-    orig_i = r_i != nil ? r_i.intrinsics["%ArrayProto_includes%"] : nil
-    return false if r_i == nil || orig_i == nil || r_i.array_proto == nil || r_i.array_proto.get_own("includes") != orig_i
     els = arr_e.list
     return false if els == nil || els.size == 0 || els.size > 8
     elem_bits = []
@@ -20426,51 +20397,37 @@ OSR_RETURN = 2
       add_cold_stub(cb)
     true
 
-  # Inline ARM64 void `arr.splice(idx, 1)` on dense plain JS Array (ZERO RT call, ZERO removed-array allocation!)
-  -> gen_array_splice1_void_inline(arr_e, idx_e, cnt_e)
-    jit_keep("splice")
-    gen_expr_any(arr_e)
-    arr_off = push_x(R_X0)
-    idx_is_i32 = can_i32?(idx_e)
-    if idx_is_i32
-      gen_expr_i32(idx_e)
-      emit_box_i32(R_X0, R_X0)
-    else
-      gen_expr_any(idx_e)
-    idx_off = push_x(R_X0)
-    l_slow = @a.new_label
-    l_done = @a.new_label
-    if !@hoisted_epoch
-      ep_now = JS_EPOCH[0]
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep_now)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_slow)
-    @a.ldr_x(R_X1, R_SP, arr_off)
-    @a.lsr_xi(R_X9, R_X1, 48)
-    @a.movz_x(R_X10, 0xFFF4)
-    @a.cmp_r(R_X9, R_X10)
-    @a.b_cond(CC_NE, l_slow)
-    @a.and_x_ptr47(R_X9, R_X1)
-    @a.ldrb(R_X10, R_X9, 2)
-    @a.and_w_lowmask(R_X10, R_X10, 4)
-    @a.cmp_wi(R_X10, 1)                 # dense plain JS_AF_ARRAY
-    @a.b_cond(CC_NE, l_slow)
+  # The shape check below excludes own methods and nonstandard prototypes.
+  # The epoch guard protects the builtin identities checked at compile time.
+  -> array_builtin?(name)
+    return false if JS_MULTI_REALM[0]
+    r = js_realm()
+    f = r.intrinsics["%ArrayProto_" + name + "%"]
+    return false if f == nil || r.array_proto.get_own(name) != f
+    return js_default_array_species?(r) if name == "slice" || name == "splice"
+    return r.string_proto.get_own(name) == r.intrinsics["%StringProto_indexOf%"] if name == "indexOf"
+    true
+
+  # The inline loop avoids a runtime call for short tails. Above
+  # about 128 slots memmove wins even with that call on ARM64.
+  -> emit_short_splice(done)
+    bulk = @a.new_label
     # Unbox exact non-negative int32 `idx` < size
-    @a.ldr_x(R_X2, R_SP, idx_off)
     @a.sub_r(R_X10, R_X2, R_X20)
     @a.cmp_r(R_X10, R_X21)
-    @a.b_cond(CC_HS, l_slow)
+    @a.b_cond(CC_HS, bulk)
     @a.fmov_d_x(R_D0, R_X10)
     @a.fcvtzs_w_d(R_X11, R_D0)
     @a.scvtf_d_w(R_D1, R_X11)
     @a.fcmp_d(R_D0, R_D1)
-    @a.b_cond(CC_NE, l_slow)
+    @a.b_cond(CC_NE, bulk)
     @a.sxtw(R_X11, R_X11)               # x11 = idx (signed)
     @a.ldrsw(R_X12, R_X9, 8)            # x12 = size
     @a.cmp_r(R_X11, R_X12)
-    @a.b_cond(CC_HS, l_slow)            # < 0 or >= size -> slow (handles negative/OOB)
+    @a.b_cond(CC_HS, bulk)            # < 0 or >= size -> slow (handles negative/OOB)
+    @a.sub_w(R_X10, R_X12, R_X11)
+    @a.cmp_wi(R_X10, 128)
+    @a.b_cond(CC_HI, bulk)
     @a.ldrsw(R_X10, R_X9, 4)            # start
     @a.ldr_x(R_X13, R_X9, 16)           # slots
     @a.add_r(R_X13, R_X13, R_X10, 3)    # slots + start * 8
@@ -20488,23 +20445,10 @@ OSR_RETURN = 2
     @a.bind(l_sp_end)
     @a.str_x_idx(R_XZR, R_X13, R_X12)   # clear tail slot
     @a.str_w(R_X12, R_X9, 8)            # size = last
-    @a.bind(l_done)
-    cb = ->()
-      @a.bind(l_slow)
-      @a.ldr_x(R_X1, R_SP, arr_off)
-      @a.mov_imm64(R_X2, wvalue_bits("splice") ## i64)
-      call_rt(RT_GETV)
-      @a.mov_r(R_X1, R_X0)
-      @a.ldr_x(R_X2, R_SP, arr_off)
-      @a.ldr_x(R_X3, R_SP, idx_off)
-      @a.mov_imm64(R_X4, wvalue_bits(~1.0) ## i64)
-      call_rt(RT_CALL_2)
-      @a.b(l_done)
-    add_cold_stub(cb)
-    @tmp_depth -= 2
+    @a.b(done)
+    @a.bind(bulk)
     nil
 
-  # Guarded dense JS Array fast runtime intrinsic (`slice()`, `indexOf(x)`, `splice(i, 1)`)!
   -> gen_arr_fast_rt_intrinsic(arr_e, mname, rt_args, rt_id, full_args = nil)
     jit_keep(mname)
     full_args = rt_args if full_args == nil
@@ -20518,13 +20462,12 @@ OSR_RETURN = 2
       i += 1
     l_slow = @a.new_label
     l_done = @a.new_label
-    if !@hoisted_epoch
-      ep_now = JS_EPOCH[0]
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep_now)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_slow)
+    ep_now = JS_EPOCH[0]
+    @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+    @a.ldr_x(R_X10, R_X9, 0)
+    @a.mov_imm64(R_X11, ep_now)
+    @a.cmp_r(R_X10, R_X11)
+    @a.b_cond(CC_NE, l_slow)
     @a.ldr_x(R_X1, R_SP, arr_off)
     @a.lsr_xi(R_X9, R_X1, 48)
     @a.movz_x(R_X10, 0xFFF4)
@@ -20536,6 +20479,8 @@ OSR_RETURN = 2
     @a.cmp_wi(R_X10, 1)                 # dense plain JS_AF_ARRAY
     @a.b_cond(CC_NE, l_slow)
     @a.ldr_x(R_X2, R_SP, a_offs[0]) if rt_args.size >= 1
+    emit_array_search(rt_id, rt_args[0], l_done) if rt_id == RT_ARR_INCLUDES || rt_id == RT_ARR_LASTINDEXOF
+    emit_short_splice(l_done) if rt_id == RT_ARR_SPLICE_VOID
     call_rt(rt_id)
     @a.bind(l_done)
     cb = ->()

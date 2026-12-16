@@ -13,6 +13,7 @@ in JS
   rw :eval_result
   # Optional host timing sink for parsing and scope analysis in this realm.
   rw :script_timing_hook, :lazy_body_hook
+  rw :array_iter_epoch, :array_index_epoch, :array_protos_clean, :array_species_epoch
 
   -> new
     @kind_shapes = {}
@@ -51,6 +52,10 @@ in JS
     @jit_keep = []
     @static_proto_keys = []
     @eval_result = nil
+    @array_iter_epoch = -1
+    @array_species_epoch = -1
+    @array_index_epoch = -1
+    @array_protos_clean = false
 
   -> intrinsic(name)
     v = @intrinsics[name]
@@ -853,7 +858,7 @@ fn jsr_gcell_fast(cb) (i64) i64
   js_throw_type(js_to_display(o) + " is not an object") if js_nullish?(o)
   if js_array?(o)
     return js_array_get_index(o, key) if js_number?(key)
-    return js_array_get(o, js_to_property_key(key))
+    return js_get_prim(o, js_to_property_key(key))
   if o.is_a?(JS:TypedArray) && js_number?(key)
     ix = jsr_index(wvalue_bits(key) ## i64)
     return js_ta_get(o, ix) if ix >= 0

@@ -192,6 +192,10 @@ RT_TRY_CATCH        = 192 # (ex, mark, mode) -> the caught exception ex (mode 0:
 RT_RERAISE          = 193 # (ex) -> raises ex again (the end of a `finally` entered by an exception)
 RT_STRING_FN        = 194 # (v) -> String(v) (a Symbol gives its description string; ToString would throw)
 RT_STR_FLAT         = 195 # (s) -> s as one flat string (a rope's bytes copied once)
+
+RT_ARR_INCLUDES     = 196
+RT_ARR_LASTINDEXOF  = 197
+RT_ARR_SPLICE_VOID  = 198
 RT_OBJECT_INIT      = 199 # (target, property, value) -> define a field or spread an object
 
 JIT_RT_TBL = i64[200]
@@ -626,109 +630,6 @@ fn jit_kpic_hash64(sh_b, kb) (i64 i64) i64
       keep[slot * 2 + 1] = ks
   ks
 
-# Pure-LLVM identity-key `Array#indexOf` scan for JS:Base objects (kind != 0), inline strings, and nil/bools.
-# Returns index >= 0 on hit, -1 on miss, -2 if key requires full `js_seq` (number, long string, BigInt).
-fn jit_arr_indexof_bits(ab, xb) (i64 i64) i64
-  ll <<~IR
-    %small = icmp ule i64 %xb, 2
-    br i1 %small, label %scan, label %chk_obj
-  chk_obj:
-    %lo = and i64 %xb, u0xFFFF00000000000F
-    %is_inst = icmp eq i64 %lo, 4
-    %ge16 = icmp uge i64 %xb, 16
-    %ok_inst = and i1 %is_inst, %ge16
-    br i1 %ok_inst, label %chk_kind, label %chk_str
-  chk_kind:
-    %op = and i64 %xb, 140737488355312
-    %oq = inttoptr i64 %op to ptr
-    %kp = getelementptr i8, ptr %oq, i64 4
-    %kd = load i8, ptr %kp, align 1
-    %nz = icmp ne i8 %kd, 0
-    br i1 %nz, label %scan, label %slow
-  chk_str:
-    %st = and i64 %xb, u0xFFFF000000000001
-    %is_s = icmp eq i64 %st, u0xFFF9000000000000
-    br i1 %is_s, label %chk_inl, label %slow
-  chk_inl:
-    %m0 = lshr i64 %xb, 1
-    %mode = and i64 %m0, 7
-    %isinl = icmp ule i64 %mode, 5
-    br i1 %isinl, label %scan, label %slow
-  scan:
-    %ap = and i64 %ab, 140737488355312
-    %aq = inttoptr i64 %ap to ptr
-    %stp = getelementptr i8, ptr %aq, i64 4
-    %st32 = load i32, ptr %stp, align 4
-    %st64 = sext i32 %st32 to i64
-    %szp = getelementptr i8, ptr %aq, i64 8
-    %sz32 = load i32, ptr %szp, align 4
-    %sz = sext i32 %sz32 to i64
-    %slp = getelementptr i8, ptr %aq, i64 16
-    %sl0 = load ptr, ptr %slp, align 8
-    %sl = getelementptr i64, ptr %sl0, i64 %st64
-    br label %lp
-  lp:
-    %i = phi i64 [ 0, %scan ], [ %ni, %nxt ]
-    %more = icmp slt i64 %i, %sz
-    br i1 %more, label %bd, label %miss
-  bd:
-    %ep = getelementptr i64, ptr %sl, i64 %i
-    %ev = load i64, ptr %ep, align 8
-    %eq = icmp eq i64 %ev, %xb
-    br i1 %eq, label %hit, label %nxt
-  nxt:
-    %ni = add i64 %i, 1
-    br label %lp
-  hit:
-    ret i64 %i
-  miss:
-    ret i64 -1
-  slow:
-    ret i64 -2
-  IR
-
-# Pure-LLVM in-place single-element removal at valid `0 <= idx < size`. Returns removed bits or 0xFFF8000000000000 if OOB.
-fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
-  ll <<~IR
-    %ap = and i64 %ab, 140737488355312
-    %aq = inttoptr i64 %ap to ptr
-    %szp = getelementptr i8, ptr %aq, i64 8
-    %sz32 = load i32, ptr %szp, align 4
-    %sz = sext i32 %sz32 to i64
-    %oob = icmp uge i64 %idx, %sz
-    br i1 %oob, label %ret_oob, label %go
-  go:
-    %stp = getelementptr i8, ptr %aq, i64 4
-    %st32 = load i32, ptr %stp, align 4
-    %st64 = sext i32 %st32 to i64
-    %slp = getelementptr i8, ptr %aq, i64 16
-    %sl0 = load ptr, ptr %slp, align 8
-    %sl = getelementptr i64, ptr %sl0, i64 %st64
-    %rp = getelementptr i64, ptr %sl, i64 %idx
-    %rem = load i64, ptr %rp, align 8
-    %last = sub i64 %sz, 1
-    br label %lp
-  lp:
-    %i = phi i64 [ %idx, %go ], [ %ni, %bd ]
-    %more = icmp slt i64 %i, %last
-    br i1 %more, label %bd, label %fin
-  bd:
-    %ni = add i64 %i, 1
-    %sp = getelementptr i64, ptr %sl, i64 %ni
-    %dp = getelementptr i64, ptr %sl, i64 %i
-    %v = load i64, ptr %sp, align 8
-    store i64 %v, ptr %dp, align 8
-    br label %lp
-  fin:
-    %lp_end = getelementptr i64, ptr %sl, i64 %last
-    store i64 0, ptr %lp_end, align 8
-    %last32 = trunc i64 %last to i32
-    store i32 %last32, ptr %szp, align 4
-    ret i64 %rem
-  ret_oob:
-    ret i64 u0xFFF8000000000000
-  IR
-
 # Fast 0-arg shallow copy of dense plain JS Array (`sources.slice()` in deltablue!)
 -> jit_arr_slice0_fast(a)
   if !JS_MULTI_REALM[0] && !JS_GC_ON[0]
@@ -738,36 +639,23 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
         ab = jsr_arena_dup_arr_raw(JS_ARENA_STATE[7], wvalue_bits(a) ## i64)
       return wvalue_from_bits(ab) if ab != 0
     return wvalue_from_bits(jsr_arr_dup_raw(wvalue_bits(a) ## i64))
-  n = a.size
-  out = Array.new(n, nil)
-  if n > 0
-    src_p = jit_arr_slots_ptr(wvalue_bits(a) ## i64)
-    dst_p = jit_arr_slots_ptr(wvalue_bits(out) ## i64)
-    jb_memcpy_raw(dst_p, 0, src_p, (n ## i64) * 8)
-  js_mark_array(out)
+  js_dense_copy(a, 0, a.size)
 
-# Fast dense JS Array `indexOf(x)` (pure-LLVM fast scan for object/imm keys + strict equality fallback!)
+# The caller already checked the dense array guard.
 -> jit_arr_indexof_fast(a, x)
-  r = jit_arr_indexof_bits(wvalue_bits(a) ## i64, wvalue_bits(x) ## i64)
-  return wvalue_from_bits(jit_box_i64_num(r)) if r != (-2 ## i64)
-  n = a.size
-  i = 0
-  while i < n
-    return (i + ~0.0) if js_seq(a[i], x)
-    i += 1
-  ~-1.0
+  js_dense_search(a, x, 0, a.size, 1, false) + ~0.0
 
-# Fast dense JS Array `splice(idx, 1)` (pure-LLVM in-place shift, returns removed 1-elem array or []!)
--> jit_arr_splice1_fast(a, idx_v)
-  idx = jsr_i32(wvalue_bits(idx_v) ## i64)
-  if idx == (1099511627776 ## i64)
-    idx = js_to_integer(js_to_number(idx_v)) ## i64
-  if idx < (0 ## i64)
-    idx = (a.size ## i64) + idx
-    idx = 0 ## i64 if idx < (0 ## i64)
-  rem_b = jit_arr_splice1_raw(wvalue_bits(a) ## i64, idx ## i64)
-  return js_arr0_fast() if jmap_is_slow_sentinel(rem_b) != (0 ## i64)
-  js_arr1_fast(wvalue_from_bits(rem_b))
+# The guards in the caller prove a dense receiver and default species.
+# Conversion of a non-index can execute JS or exceed the int32 range.
+-> jit_arr_splice1_fast(a, idx_v, discard)
+  idx = jsr_index(wvalue_bits(idx_v) ## i64)
+  return js_arr_splice(a, [idx_v, ~1.0]) if idx < 0
+  return discard ? nil : js_arr0_fast() if idx >= a.size
+  removed = discard ? nil : js_arr1_fast(a[idx])
+  tail = a.size - idx - 1
+  jsr_dense_move(wvalue_bits(a) ## i64, idx, idx + 1, tail) if tail > 0
+  a.pop
+  removed
 
 # 8-way polymorphic inline cache miss handler for property reads.
 # Layout of pic (i64[32]): 8 entries of [shape, slot_enc, holder, epoch].
@@ -908,17 +796,6 @@ JIT_PRISTINE_AT = [-1, nil]
       o.define(kk, jget(src, kk, v), ATTR_DEFAULT)
     j += 1
   o
-
-# `...v` in an argument list or array literal: append v's values to arr.
--> jit_spread_push(arr, v)
-  if js_array?(v) && jit_forof_pristine?(v)
-    i = 0
-    while i < js_arr_len(v)
-      arr.push(js_arr_elem(v, i))
-      i += 1
-    return arr
-  js_for_of(v, ->(x) arr.push(x))
-  arr
 
 # The rest parameter: arguments i... of a call (a0..a3 in registers, all of them in `more`
 # when there are more than four).
@@ -1870,6 +1747,8 @@ fn jit_inl_indexof_inl(hb, hlen, nb, nlen) (i64 i64 i64 i64) i64
     return -1 if slab_base == 0
     slot = slab_base + ((v_bits >> 4) & 16777215) * 32
     return -1 if (jb_ld_u8(slot) & 1) == 0
+    cached = (v_bits >> 28) & 63
+    return cached if cached != 0
     return jb_ld_u8(slot + 1)
   ws = jb_mask_ptr48(v_bits)
   jb_ld_u32(ws + 8) & 2147483647
@@ -2294,8 +2173,11 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_OBJ_KEYS,        ->(o) jit_obj_keys_fast(o))
   jit_reg(RT_POLY_CALL_MISS,  ->(o, k, pic, ce, cjf) jit_poly_call_miss(o, k, pic, ce, cjf))
   jit_reg(RT_ARR_SLICE0,      ->(a) jit_arr_slice0_fast(a))
+  jit_reg(RT_ARR_INCLUDES,    ->(a, x) js_dense_search(a, x, 0, a.size, 1, true) >= 0)
+  jit_reg(RT_ARR_LASTINDEXOF, ->(a, x) js_dense_search(a, x, a.size - 1, -1, -1, false) + ~0.0)
   jit_reg(RT_ARR_INDEXOF,     ->(a, x) jit_arr_indexof_fast(a, x))
-  jit_reg(RT_ARR_SPLICE1,     ->(a, idx) jit_arr_splice1_fast(a, idx))
+  jit_reg(RT_ARR_SPLICE1,     ->(a, x) jit_arr_splice1_fast(a, x, false))
+  jit_reg(RT_ARR_SPLICE_VOID, ->(a, x) jit_arr_splice1_fast(a, x, true))
   jit_reg(RT_SET_PIC_MISS,    ->(o, k, v, pic, st) jit_set_pic_miss(o, k, v, pic, st))
   jit_reg(RT_ARR_1,           ->(a0) js_arr1_fast(a0))
   jit_reg(RT_ARR_2,           ->(a0, a1) js_arr2_fast(a0, a1))
@@ -2350,7 +2232,7 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_OBJ_REST,       ->(v, used) jit_obj_rest(v, used))
   jit_reg(RT_OBJECT_INIT,    ->(o, p, v) jit_init_property(o, p, v))
   jit_reg(RT_TO_PROPKEY,     ->(v) js_to_property_key(v))
-  jit_reg(RT_SPREAD_PUSH,    ->(arr, v) jit_spread_push(arr, v))
+  jit_reg(RT_SPREAD_PUSH,    ->(arr, v) js_append_iterable(arr, v))
   jit_reg(RT_REST_ARGS,      ->(i, argc, more, a0, a1, a2, a3) jit_rest_args(i, argc, more, a0, a1, a2, a3))
   jit_reg(RT_TRY_CATCH,      ->(ex, mark, mode) jit_try_catch(ex, mark, mode))
   jit_reg(RT_RERAISE,        ->(ex) jit_reraise(ex))

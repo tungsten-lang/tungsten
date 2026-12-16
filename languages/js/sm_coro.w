@@ -192,11 +192,11 @@ SM_SET_PROP              = 35  # a=key str, b=strict: pop v, o -> set & push v
 SM_SET_COMP              = 36  # a=strict: pop v, k, o -> set & push v
 SM_READ_MEMBER           = 37  # a=target: read the saved member reference without consuming it
 SM_SUPER_BASE            = 38  # a=super node: push the prototype of the home object
-SM_CALL                  = 39  # a=argc: stack [..., fn, this, a0..aN-1] -> push call result
-SM_NEW                   = 40  # a=argc: stack [..., fn, a0..aN-1] -> push construct result
-SM_ARRAY                 = 41  # a=count, b=spread_flags (Array of bools)
-SM_OBJECT                = 42  # a=prop_specs
-SM_TEMPLATE              = 43  # a=quasis (Array of strings)
+SM_CALL                  = 39  # a=direct eval scope or nil: [..., this, fn, args] -> result
+SM_NEW                   = 40  # [..., fn, args] -> construct result
+SM_ARRAY                 = 41  # a=has holes: publish the packed list as a JS array
+SM_OBJECT                = 42  # push a fresh object
+SM_TEMPLATE              = 43  # a=template: join already converted substitutions
 SM_FOR_IN_INIT           = 44  # pop obj -> push [obj, keys, 0] on iters
 SM_FOR_IN_NEXT           = 45  # a=end_pc: next live key -> push key or pop & jmp end_pc
 SM_FOR_OF_INIT           = 46  # pop iterable -> push [rec, false] on iters
@@ -261,6 +261,14 @@ SM_DISP_STEP             = 101 # step disposing cap in temps.last (may suspend :
 SM_IMPORT_CALL           = 102 # a=phase_str_or_nil, b=has_opts_bool: pop opts(if b), spec -> push Promise
 SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the computed key
+SM_PACK                  = 105 # a=count: collect leading values into a list
+SM_APPEND                = 106 # a=spread: append to the list under the value
+SM_OBJ_SPREAD            = 107 # copy the source into the object beneath it
+SM_OBJ_METHOD            = 108 # a=property: pop key and define a method or accessor
+SM_OBJ_DATA              = 109 # a=property: pop value and key and define a property
+SM_TSTR                  = 110 # ToString a substitution before evaluating the next one
+SM_TAG_OBJECT            = 111 # a=template: push the realm's cached template object
+SM_DYN_CALLEE            = 112 # a=identifier: push the receiver and function
 
 + SmCode
   rw :ops, :a, :b, :c, :d, :len, :is_async, :is_gen, :has_try, :fast_kind, :fast_a, :fast_b, :fast_jf, :fast_pure, :fast_cache
@@ -1185,21 +1193,7 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
       compile_bind(t, false)
       return nil
     if k == :member
-      if e.a.kind == :super
-        if e.has?(F_COMPUTED)
-          compile_expr(e.b)
-          @code.emit(SM_SUPER_GET, e, true)
-        else
-          @code.emit(SM_SUPER_GET, e, false)
-        return nil
-      compile_expr(e.a)
-      if e.has?(F_COMPUTED)
-        compile_expr(e.b)
-        @code.emit(SM_GET_COMP)
-      elsif e.b.kind == :private_name
-        @code.emit(SM_PRIV_GET, e.b.x)
-      else
-        @code.emit(SM_GET_PROP, e.b.str)
+      compile_member(e, nil, false)
       return nil
     if k == :chain
       sp = []
@@ -1215,155 +1209,140 @@ SM_SUPER_THIS            = 104 # a=super node: capture the receiver before the c
       compile_expr(e.b) if e.b != nil
       @code.emit(SM_IMPORT_CALL, e.str, e.b != nil)
       return nil
-    if k == :call
-      c = e.a
-      if c.kind == :member
-        compile_expr(c.a)
-        @code.emit(SM_DUP)
-        if c.has?(F_COMPUTED)
-          compile_expr(c.b)
-          @code.emit(SM_GET_COMP)
-        elsif c.b.kind == :private_name
-          @code.emit(SM_PRIV_GET, c.b.x)
-        else
-          @code.emit(SM_GET_PROP, c.b.str)
-        # Convention: SM_CALL expects [..., this, fn, a0..aN-1]!
-        sp = compile_call_args(e.list)
-        @code.emit(SM_CALL, e.list.size, sp)
-        return nil
-      @code.emit(SM_PUSH_CONST, nil)   # this = undefined
-      compile_expr(c)                  # fn
-      sp = compile_call_args(e.list)
-      @code.emit(SM_CALL, e.list.size, sp)
+    if k == :call || k == :tagged_template
+      compile_call(e, nil)
       return nil
     if k == :new
       compile_expr(e.a)
-      sp = compile_call_args(e.list)
-      @code.emit(SM_NEW, e.list.size, sp)
+      compile_list(e.list)
+      @code.emit(SM_NEW)
       return nil
     if k == :array
-      spreads = []
-      i = 0
-      while i < e.list.size
-        el = e.list[i]
-        if el == nil
-          @code.emit(SM_PUSH_CONST, JS_HOLE)
-          spreads.push(false)
-        elsif el.kind == :spread
-          compile_expr(el.a)
-          spreads.push(true)
-        else
-          compile_expr(el)
-          spreads.push(false)
-        i += 1
-      @code.emit(SM_ARRAY, e.list.size, spreads)
+      holes = compile_list(e.list)
+      @code.emit(SM_ARRAY, holes)
       return nil
     if k == :object
-      specs = []
+      @code.emit(SM_OBJECT)
       i = 0
       while i < e.list.size
         p = e.list[i]
         if p.kind == :spread
           compile_expr(p.a)
-          specs.push([:spread, nil])
-        elsif p.has?(F_COMPUTED)
-          compile_expr(p.a)
-          compile_expr(p.b)
-          specs.push([:comp, p.str])
+          @code.emit(SM_OBJ_SPREAD)
         else
-          compile_expr(p.b)
-          specs.push([:prop, p.str, wk_prop_key(p.a)])
+          if p.has?(F_COMPUTED)
+            compile_expr(p.a)
+            @code.emit(SM_TO_PROP_KEY)
+          else
+            @code.emit(SM_PUSH_CONST, wk_prop_key(p.a))
+          if wk_object_method?(p)
+            @code.emit(SM_OBJ_METHOD, p)
+          else
+            compile_expr(p.b)
+            @code.emit(SM_OBJ_DATA, p)
         i += 1
-      @code.emit(SM_OBJECT, specs)
       return nil
     if k == :template
-      quasis = []
       i = 0
-      while i < e.list.size
-        quasis.push(e.list[i].str)
-        compile_expr(e.a[i]) if i < e.a.size
+      while i < e.a.size
+        compile_expr(e.a[i])
+        @code.emit(SM_TSTR)
         i += 1
-      @code.emit(SM_TEMPLATE, quasis)
+      @code.emit(SM_TEMPLATE, e)
       return nil
     @code.emit(SM_EXPR, e)
     nil
 
   # ---- Suspending optional chains, classes, and destructuring patterns ----
 
-  -> compile_chain(e, sp)
-    k = e.kind
-    if k == :member
-      if e.a.kind == :super
-        if e.has?(F_COMPUTED)
-          compile_expr(e.b)
-          @code.emit(SM_SUPER_GET, e, true)
-        else
-          @code.emit(SM_SUPER_GET, e, false)
-        return nil
+  # A call needs the receiver as well as the property value. Keep both
+  # across suspension, including when super supplies the lookup base.
+  -> compile_member(e, sp, keep_receiver)
+    if e.a.kind == :super
+      @code.emit(SM_SUPER_THIS, e.a) if keep_receiver
+      compile_expr(e.b) if e.has?(F_COMPUTED)
+      @code.emit(SM_SUPER_GET, e, e.has?(F_COMPUTED))
+      return nil
+    if sp == nil
+      compile_expr(e.a)
+    else
       compile_chain(e.a, sp)
       sp.push(@code.emit(SM_JMP_NULLISH_SHORT, 0)) if e.has?(F_OPTIONAL)
-      if e.has?(F_COMPUTED)
-        compile_expr(e.b)
-        @code.emit(SM_GET_COMP)
-      elsif e.b.kind == :private_name
-        @code.emit(SM_PRIV_GET, e.b.x)
-      else
-        @code.emit(SM_GET_PROP, e.b.str)
-      return nil
-    if k == :call
-      c = e.a
-      c = c.a if c.kind == :chain
-      if c.kind == :member && c.a.kind != :super
-        compile_chain(c.a, sp)
-        sp.push(@code.emit(SM_JMP_NULLISH_SHORT, 0)) if c.has?(F_OPTIONAL)
-        @code.emit(SM_DUP)
-        if c.has?(F_COMPUTED)
-          compile_expr(c.b)
-          @code.emit(SM_GET_COMP)
-        elsif c.b.kind == :private_name
-          @code.emit(SM_PRIV_GET, c.b.x)
-        else
-          @code.emit(SM_GET_PROP, c.b.str)
-        sp.push(@code.emit(SM_JMP_NULLISH_CALL_SHORT, 0)) if e.has?(F_OPTIONAL)
-        cs = compile_call_args(e.list)
-        @code.emit(SM_CALL, e.list.size, cs)
-        return nil
+    @code.emit(SM_DUP) if keep_receiver
+    if e.has?(F_COMPUTED)
+      compile_expr(e.b)
+      @code.emit(SM_GET_COMP)
+    elsif e.b.kind == :private_name
+      @code.emit(SM_PRIV_GET, e.b.x)
+    else
+      @code.emit(SM_GET_PROP, e.b.str)
+    nil
+
+  -> compile_call(e, sp)
+    c = e.a
+    if c.kind == :member
+      compile_member(c, sp, true)
+    elsif c.kind == :chain && c.a.kind == :member
+      # Parentheses end the chain in (o?.m)(args), but preserve this.
+      # On a short circuit supply an undefined receiver and function.
+      short = []
+      compile_member(c.a, short, true)
+      done = @code.emit(SM_JMP, 0)
+      short.each ->(pi) @code.patch_a(pi, @code.len)
+      @code.emit(SM_DUP)
+      @code.patch_a(done, @code.len)
+    elsif c.kind == :ident && (@jf.dynamic || c.x.binding.kind == :dyn_eval)
+      @code.emit(SM_DYN_CALLEE, c)
+    elsif sp == nil
+      @code.emit(SM_PUSH_CONST, nil)
+      compile_expr(c)
+    else
       compile_chain(c, sp)
-      sp.push(@code.emit(SM_JMP_NULLISH_SHORT, 0)) if e.has?(F_OPTIONAL)
       @code.emit(SM_PUSH_CONST, nil)
       @code.emit(SM_SWAP)
-      cs = compile_call_args(e.list)
-      @code.emit(SM_CALL, e.list.size, cs)
+    optional = sp != nil && e.has?(F_OPTIONAL)
+    sp.push(@code.emit(SM_JMP_NULLISH_CALL_SHORT, 0)) if optional
+    if e.kind == :tagged_template
+      @code.emit(SM_TAG_OBJECT, e.b)
+      e.b.a.each ->(x) compile_expr(x)
+      @code.emit(SM_PACK, e.b.a.size + 1)
+    else
+      compile_list(e.list)
+    @code.emit(SM_CALL, !optional && e.d.is_a?(JaScope) ? e.d : nil)
+    nil
+
+  -> compile_chain(e, sp)
+    if e.kind == :member
+      compile_member(e, sp, false)
+      return nil
+    if e.kind == :call
+      compile_call(e, sp)
       return nil
     compile_expr(e)
     nil
 
-  -> compile_call_args(list)
-    has_sp = false
-    i = 0
-    while i < list.size
-      if list[i].kind == :spread
-        has_sp = true
-        break
-      i += 1
-    if !has_sp
-      i = 0
-      while i < list.size
-        compile_expr(list[i])
-        i += 1
-      return nil
-    spreads = []
+  # Consume each iterator before evaluating the next operand. Keep the
+  # list on the frame across yield/await. Without spread we can pack once
+  # at the end, with no intermediate array or per-element append opcodes.
+  -> compile_list(list)
+    packed = false
+    holes = false
     i = 0
     while i < list.size
       el = list[i]
-      if el.kind == :spread
-        compile_expr(el.a)
-        spreads.push(true)
+      spread = el != nil && el.kind == :spread
+      if spread && !packed
+        @code.emit(SM_PACK, i)
+        packed = true
+      if el == nil
+        @code.emit(SM_PUSH_CONST, JS_HOLE)
+        holes = true
       else
-        compile_expr(el)
-        spreads.push(false)
+        compile_expr(spread ? el.a : el)
+      @code.emit(SM_APPEND, spread) if packed
       i += 1
-    spreads
+    @code.emit(SM_PACK, list.size) if !packed
+    holes
 
   -> compile_class(n, is_decl)
     cs = n.x
@@ -2506,109 +2485,61 @@ SM_EMPTY_STACK = []
           k = vs.pop
           o = vs.pop
           vs.push(js_delete(o, k, ca[pc]))
+        elsif op == SM_PACK
+          n = ca[pc]
+          items = n == 0 ? [] : Array.new(n, nil)
+          while n > 0
+            n -= 1
+            items[n] = vs.pop
+          vs.push(items)
+        elsif op == SM_APPEND
+          v = vs.pop
+          items = vs[vs.size - 1]
+          if ca[pc]
+            js_append_iterable(items, v)
+          else
+            items.push(v)
+        elsif op == SM_DYN_CALLEE
+          ref = wk_dynamic_callee(ca[pc], act)
+          vs.push(ref[0])
+          vs.push(ref[1])
         elsif op == SM_CALL
-          argc = ca[pc]
-          sp = cb[pc]
-          raw = Array.new(argc, nil)
-          j = argc - 1
-          while j >= 0
-            raw[j] = vs.pop
-            j -= 1
+          args = vs.pop
           fn = vs.pop
           this_v = vs.pop
-          if sp != nil
-            args = []
-            j = 0
-            while j < argc
-              if sp[j]
-                js_append_iterable(args, raw[j])
-              else
-                args.push(raw[j])
-              j += 1
+          if ca[pc] != nil && fn == js_realm().intrinsics["eval"]
+            vs.push(args.size == 0 ? nil : wk_direct_eval(args[0], act, ca[pc]))
           else
-            args = raw
-          vs.push(js_call_arr(fn, this_v, args))
+            vs.push(js_call_arr(fn, this_v, args))
         elsif op == SM_NEW
-          argc = ca[pc]
-          sp = cb[pc]
-          raw = Array.new(argc, nil)
-          j = argc - 1
-          while j >= 0
-            raw[j] = vs.pop
-            j -= 1
+          args = vs.pop
           fn = vs.pop
-          if sp != nil
-            args = []
-            j = 0
-            while j < argc
-              if sp[j]
-                js_append_iterable(args, raw[j])
-              else
-                args.push(raw[j])
-              j += 1
-          else
-            args = raw
           vs.push(js_construct(fn, args, nil))
         elsif op == SM_ARRAY
-          cnt = ca[pc]
-          sp = cb[pc]
-          raw = Array.new(cnt, nil)
-          j = cnt - 1
-          while j >= 0
-            raw[j] = vs.pop
-            j -= 1
-          out = []
-          j = 0
-          while j < cnt
-            if sp[j]
-              js_append_iterable(out, raw[j])
-            else
-              out.push(raw[j])
-            j += 1
-          vs.push(js_mark_array(out))
+          items = vs.pop
+          vs.push(ca[pc] ? js_mark_holey(items) : js_mark_array(items))
         elsif op == SM_OBJECT
-          specs = ca[pc]
-          n = specs.size
-          vals = Array.new(n, nil)
-          keys = Array.new(n, nil)
-          j = n - 1
-          while j >= 0
-            sp = specs[j]
-            vals[j] = vs.pop
-            keys[j] = vs.pop if sp[0] == :comp
-            j -= 1
-          obj = js_realm().new_object
-          j = 0
-          while j < n
-            sp = specs[j]
-            if sp[0] == :spread
-              js_copy_data_properties(obj, vals[j], [])
-            else
-              pk = sp[0] == :comp ? js_to_property_key(keys[j]) : sp[2]
-              if sp[1] == "get"
-                obj.define_accessor(pk, vals[j], obj.setter_of(pk), ATTR_E + ATTR_C)
-              elsif sp[1] == "set"
-                obj.define_accessor(pk, obj.getter_of(pk), vals[j], ATTR_E + ATTR_C)
-              else
-                obj.define(pk, vals[j], ATTR_ALL)
-            j += 1
-          vs.push(obj)
+          vs.push(js_new_object(js_realm().object_proto))
+        elsif op == SM_OBJ_SPREAD
+          src = vs.pop
+          js_copy_data_properties(vs[vs.size - 1], src, [])
+        elsif op == SM_OBJ_METHOD
+          key = vs.pop
+          wk_define_object_method(vs[vs.size - 1], ca[pc], key, act)
+        elsif op == SM_OBJ_DATA
+          v = vs.pop
+          key = vs.pop
+          wk_define_object_data(vs[vs.size - 1], ca[pc], key, v)
+        elsif op == SM_TAG_OBJECT
+          vs.push(wk_template_object(ca[pc]))
+        elsif op == SM_TSTR
+          vs.push(js_template_string(vs.pop))
         elsif op == SM_TEMPLATE
-          qs = ca[pc]
-          ne = qs.size - 1
-          evs = Array.new(ne, nil)
-          j = ne - 1
-          while j >= 0
-            evs[j] = vs.pop
-            j -= 1
-          sb = StringBuffer()
-          j = 0
-          while j < qs.size
-            sb.append(qs[j])
-            sb.append(js_template_string(evs[j])) if j < ne
-            j += 1
-          s_out = sb.to_s
-          ccall("w_value_free_w", sb)
+          tmpl = ca[pc]
+          t0 = vs.size - tmpl.a.size
+          s_out = wk_vm_template(tmpl, vs, t0)
+          while vs.size > t0
+            vs.pop
           vs.push(s_out)
         elsif op == SM_FOR_IN_INIT
           obj = vs.pop

@@ -71,8 +71,11 @@ JS_ITER_DONE = JS:IterDone.new
 # A built-in array or string iterator cannot be observed until IteratorClose.
 # Store just its input and position, then materialize it if an early exit needs
 # to look up "return". Both that method and the elements can change mid-loop.
+-> js_builtin_iterable?(v)
+  (js_array?(v) && js_array_iter_pristine?(v)) || (js_string?(v) && js_string_iter_pristine?())
+
 -> js_loop_iterator(v)
-  if (js_array?(v) && js_array_iter_pristine?(v)) || (js_string?(v) && js_string_iter_pristine?())
+  if js_builtin_iterable?(v)
     return JS:IterRecord.new(v, nil, 0)
   js_get_iterator(v)
 
@@ -139,15 +142,24 @@ JS_ITER_DONE = JS:IterDone.new
 # Is iteration of this array still the built-in one (no user override)? Before the
 # iterator builtins are installed every array counts as pristine.
 -> js_array_iter_pristine?(a)
-  r = js_realm()
-  return false if js_array_proto(a) != r.array_proto
-  if (js_array_flags(a) & JS_AF_EXT) != 0
-    return false if js_array_ext(a, false).has_own?(SYM_ITERATOR)
+  js_array_iter_pristine_flags?(a, js_array_flags(a))
+
+-> js_array_iter_pristine_flags?(a, flags)
+  r = js_realm() ## Realm
+  # Only the prototype methods are shared. Check the individual array
+  # for a foreign or custom prototype and an own iterator on every call.
+  ext = (flags & JS_AF_EXT) != 0
+  return false if (ext || JS_MULTI_REALM[0]) && js_array_proto(a) != r.array_proto
+  return false if ext && js_array_ext(a, false).has_own?(SYM_ITERATOR)
+  return true if r.array_iter_epoch == JS_EPOCH[0]
   v = r.intrinsics["%ArrayProto_values%"]
   return true if v == nil
   return false if r.array_proto.get_own(SYM_ITERATOR) != v
   aip = r.intrinsics["%ArrayIteratorPrototype%"]
-  aip == nil || aip.get_own("next") == r.intrinsics["%ArrayIteratorProto_next%"]
+  return true if aip == nil
+  return false if aip.get_own("next") != r.intrinsics["%ArrayIteratorProto_next%"]
+  r.array_iter_epoch = JS_EPOCH[0]
+  true
 
 -> js_string_iter_pristine?
   r = js_realm()
@@ -192,21 +204,58 @@ JS_ITER_DONE = JS:IterDone.new
   js_append_iterable(out, v)
   out
 
-# ...v appended to the Tungsten Array out (spread, rest, Array.from): arrays and ASCII
+# ...v appended to the Tungsten Array out (spread, rest, Array.from): arrays and
 # strings with the built-in iterators take a loop, anything else the protocol.
 -> js_append_iterable(out, v)
-  if js_array?(v) && js_array_iter_pristine?(v)
+  flags = js_array_flags(v)
+  if (flags & JS_AF_ARRAY) != 0 && js_array_iter_pristine_flags?(v, flags)
+    # Only a dense array can be copied without observable property reads.
+    # Accessors and inherited values can even change the length mid-spread.
+    if (flags & 15) == JS_AF_ARRAY
+      return js_append_dense(out, v)
     i = 0
     while i < js_arr_len(v)
       out.push(js_arr_elem(v, i))
       i += 1
     return out
-  if js_string?(v) && v.ascii? && js_string_iter_pristine?()
+  if js_string?(v) && js_string_iter_pristine?()
+    ascii = v.ascii?
+    n = v.size
     i = 0
-    while i < v.size
-      out.push(v.slice(i, 1))
-      i += 1
+    while i < n
+      w = ascii ? 1 : js_string_iter_width(v, i)
+      out.push(v.slice(i, w))
+      i += w
     return out
+  js_append_iterator(out, v)
+
+# Append a dense source to a private list. One indexed write grows the
+# polymorphic Array before we take slot addresses. Arena arrays handle
+# growth separately because their original backing store belongs to a slab.
+-> js_append_dense(out, v)
+  src = v ## Array
+  dest = out ## Array
+  n = src.size
+  if jsr_arr_is_arena(wvalue_bits(dest) ## i64) != 0
+    i = 0
+    while i < n
+      js_arena_push_one(dest, src[i])
+      i += 1
+  elsif n < 8
+    i = 0
+    while i < n
+      dest.push(src[i])
+      i += 1
+  else
+    start = dest.size
+    dest[start + n - 1] = nil
+    dst = jsr_dense_slots(wvalue_bits(dest) ## i64)
+    p = jsr_dense_slots(wvalue_bits(src) ## i64)
+    raw_memcpy(dst + (start << 3), p, n << 3)
+  out
+
+# Keep the exception handler off the built-in array and string paths.
+-> js_append_iterator(out, v)
   # spread (`...v` in calls and array literals), in JSC's words
   js_throw_type("Spread syntax requires ...iterable not be null or undefined") if js_nullish?(v)
   m = js_get_value(v, SYM_ITERATOR)

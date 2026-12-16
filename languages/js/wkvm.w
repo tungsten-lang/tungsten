@@ -798,7 +798,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
     i += 1
   r = sb.to_s
   ccall("w_value_free_w", sb)
-  r
+  js_wtf8_rejoin(r)
 
 # The value of a plain global (ident node e): wk_read_ident's global case; a binding in its
 # dead zone or missing takes wk_read_ident itself (which throws).

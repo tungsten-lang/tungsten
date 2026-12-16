@@ -10,8 +10,22 @@ in JS
   return wvalue_from_bits(jsr_fadd(ab, bb)) if jsr_nn(ab, bb) != 0
   js_add_slow(a, b)
 
+# Numbers, undefined, booleans and null have no user-visible conversion.
+# Any string, BigInt, symbol or object still needs the full + algorithm.
+# Return the boxed Number or the non-value 6 for a generic conversion.
+fn jsr_primitive_number_bits(v, null_bits) (i64 i64) i64
+  return v if jsr_num(v) != 0
+  return jsr_box_int(1) if v == 2
+  return jsr_box_int(0) if v == 1 || v == null_bits
+  return jsr_fdiv(jsr_box_int(0), jsr_box_int(0)) if v == 0
+  6
+
 -> js_add_slow(a, b)
   return js_str_cat(a, b) if js_string?(a) && js_string?(b)
+  nb = wvalue_bits(JS_NULL) ## i64
+  x = jsr_primitive_number_bits(wvalue_bits(a) ## i64, nb)
+  y = jsr_primitive_number_bits(wvalue_bits(b) ## i64, nb)
+  return wvalue_from_bits(jsr_fadd(x, y)) if x != 6 && y != 6
   pa = js_to_primitive(a)
   pb = js_to_primitive(b)
   return js_str_cat(js_to_string(pa), js_to_string(pb)) if js_string?(pa) || js_string?(pb)
@@ -71,11 +85,15 @@ in JS
 
 # -, *, /, % past the Number fast path: ToNumeric, then Number or BigInt arithmetic.
 -> js_arith_slow(op, a, b)
-  x = js_numeric_value(a)
-  y = js_numeric_value(b)
-  return js_big_op(op, x, y) if x.is_a?(JS:BigIntValue) || y.is_a?(JS:BigIntValue)
-  xb = wvalue_bits(x) ## i64
-  yb = wvalue_bits(y) ## i64
+  nb = wvalue_bits(JS_NULL) ## i64
+  xb = jsr_primitive_number_bits(wvalue_bits(a) ## i64, nb)
+  yb = jsr_primitive_number_bits(wvalue_bits(b) ## i64, nb)
+  if xb == 6 || yb == 6
+    x = js_numeric_value(a)
+    y = js_numeric_value(b)
+    return js_big_op(op, x, y) if x.is_a?(JS:BigIntValue) || y.is_a?(JS:BigIntValue)
+    xb = wvalue_bits(x) ## i64
+    yb = wvalue_bits(y) ## i64
   return wvalue_from_bits(jsr_fsub(xb, yb)) if op == 2
   return wvalue_from_bits(jsr_fmul(xb, yb)) if op == 3
   return wvalue_from_bits(jsr_fdiv(xb, yb)) if op == 4
@@ -152,6 +170,12 @@ JS_BIG_OP_NAMES = {1 => "addition", 2 => "subtraction", 3 => "multiplication", 4
 
 # IsLessThan (§7.2.13): true, false, or nil (undefined: a NaN was involved).
 -> js_compare(x, y, right_first)
+  nb = wvalue_bits(JS_NULL) ## i64
+  xb = jsr_primitive_number_bits(wvalue_bits(x) ## i64, nb)
+  yb = jsr_primitive_number_bits(wvalue_bits(y) ## i64, nb)
+  if xb != 6 && yb != 6
+    return nil if jsr_is_nonnan_num(xb) == 0 || jsr_is_nonnan_num(yb) == 0
+    return wvalue_from_bits(jsr_flt(xb, yb))
   px = nil
   py = nil
   if right_first

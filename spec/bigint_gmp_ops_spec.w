@@ -89,6 +89,30 @@ check("big perfect_power? cube", cube.perfect_power?, true)
 check("big perfect_power? neg cube", (-cube).perfect_power?, true)
 check("big perfect_power? non-power", (cube + 1).perfect_power?, false)
 
+# Exercise every packed exponent, both tail entries and the first
+# exponent handled by primality testing. Use an odd prime base so
+# that neither a smaller degree nor a trailing-zero filter can help.
+check("one-limb square power", (1_000_000_007 ** 2).perfect_power?, true)
+check("negative square only", (0 - 1_000_000_007 ** 2).perfect_power?, false)
+[3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67].each ->(degree)
+  power = 3 ** degree
+  check("odd power [degree]", power.perfect_power?, true)
+  check("negative odd power [degree]", (-power).perfect_power?, true)
+check("wide non-power", ((1 << 256) + 1).perfect_power?, false)
+
+# Neighbours of exact cubes round to the same floating-point value.
+# At the high end the next cube no longer fits in two limbs.
+[2_642_245, 2_642_246, 6_981_463_658_331, 6_981_463_658_332, (1 << 64) - 1, 1 << 64, (1 << 85) + 7].each ->(base)
+  exact = base ** 3
+  check("before cube [base]", (exact - 1).iroot(3), base - 1)
+  check("cube [base]", exact.iroot_rem(3), [base, 0])
+  check("after cube [base]", (exact + 1).iroot_rem(3), [base, 1])
+  check("negative cube [base]", (-exact - 1).iroot_rem(3), [-base, -1])
+limit = (1 << 128) - 1
+last = 6_981_463_658_331
+check("largest two-limb cube root", limit.iroot_rem(3), [last, limit - last ** 3])
+check("largest one-limb degree 63", ((1 << 64) - 1).iroot_rem(63), [2, (1 << 63) - 1])
+
 # 4. Number theory (gcdext, invmod, jacobi, kronecker, nextprime, prevprime, remove_factor)
 g, x, y = big_a.gcdext(big_b)
 check("big gcdext identity", big_a * x + big_b * y, g)

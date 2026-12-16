@@ -6496,17 +6496,18 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   if __rt_ule64(base, 1) != 0
     raw_store_u64(pow_slot, 0, base)
     return 1
-  acc = 1 ## u128
-  bu = (base ## u64) ## u128
-  tu = (target ## u64) ## u128
+  # A product is representable and at most target exactly when
+  # its preceding power is at most floor(target / base).
+  limit = __rt_udiv64(target, base)
+  acc = 1 ## i64
   i = 0
   while i < expv
-    if acc > (tu / bu)
+    if __rt_ult64(limit, acc) != 0
       raw_store_u64(pow_slot, 0, 0)
       return 0
-    acc = acc * bu
+    acc = acc * base
     i += 1
-  raw_store_u64(pow_slot, 0, (acc ## u64) ## i64)
+  raw_store_u64(pow_slot, 0, acc)
   1
 
 -> __bgmp_pow_nm1(x, nm1) (i64 i64) i64
@@ -6516,28 +6517,42 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     return __bgmp_mul_any(x, x)
   (ccall_nobox("w_pow", x ## i64, __bgmp_from_i64(nm1) ## i64) ## i64) + 0
 
--> __bgmp_u128_cube_5limbs(x_lo, x_hi, out) (i64 i64 i64) i64
-  xlo = (x_lo ## u64) ## u128
-  xhi = (x_hi ## u64) ## u128
-  p00 = xlo * xlo ## u128
-  mid = (p00 >> 64) + ((xlo * xhi) << 1) ## u128
-  sq0 = p00 & 18446744073709551615 ## u128
-  sq1 = mid & 18446744073709551615 ## u128
-  sq2 = ((mid >> 64) + xhi * xhi) & 18446744073709551615 ## u128
-  c0 = sq0 * xlo ## u128
-  raw_store_u64(out, 0, (c0 ## u64) ## i64)
-  a1 = (c0 >> 64) + sq1 * xlo ## u128
-  b1 = sq0 * xhi ## u128
-  a1_lo = (a1 ## u64) ## i64
-  b1_lo = (b1 ## u64) ## i64
-  lo1 = a1_lo + b1_lo
-  raw_store_u64(out, 8, lo1)
-  cy1 = (((a1 >> 64) ## u64) ## i64) + (((b1 >> 64) ## u64) ## i64) + __rt_ult64(lo1, a1_lo)
-  a2 = ((cy1 ## u64) ## u128) + sq2 * xlo + sq1 * xhi ## u128
-  raw_store_u64(out, 16, (a2 ## u64) ## i64)
-  c3 = (a2 >> 64) + sq2 * xhi ## u128
-  raw_store_u64(out, 24, (c3 ## u64) ## i64)
-  raw_store_u64(out, 32, ((c3 >> 64) ## u64) ## i64)
+# Three- and four-limb inputs need at most 86 root bits. Keep
+# the common single-word root entirely in 64-bit multiply pairs.
+fn __bgmp_u128_cube_5limbs(lo, hi, out) (i64 i64 i64) i64
+  s0 = lo * lo
+  hh = __bdiv_mulhi_u64(lo, lo)
+  c0 = s0 * lo
+  c0h = __bdiv_mulhi_u64(s0, lo)
+  raw_store_u64(out, 0, c0)
+  if hi == 0
+    c1 = hh * lo + c0h
+    c2 = __bdiv_mulhi_u64(hh, lo) + __rt_ult64(c1, c0h)
+    raw_store_u64(out, 8, c1)
+    raw_store_u64(out, 16, c2)
+    raw_store_u64(out, 24, 0)
+    raw_store_u64(out, 32, 0)
+    return 0
+  # Square the two words, then accumulate one row per root word.
+  twice = hi + hi
+  s1 = lo * twice + hh
+  s2 = hi * hi + __bdiv_mulhi_u64(lo, twice) + __rt_ult64(s1, hh)
+  a1 = s1 * lo + c0h
+  carry = __bdiv_mulhi_u64(s1, lo) + __rt_ult64(a1, c0h)
+  a2 = s2 * lo + carry
+  a3 = __bdiv_mulhi_u64(s2, lo) + __rt_ult64(a2, carry)
+  c1 = s0 * hi + a1
+  carry = __bdiv_mulhi_u64(s0, hi) + __rt_ult64(c1, a1)
+  b2 = s1 * hi + carry
+  c2 = b2 + a2
+  carry = __bdiv_mulhi_u64(s1, hi) + __rt_ult64(b2, carry) + __rt_ult64(c2, a2)
+  b3 = s2 * hi + carry
+  c3 = b3 + a3
+  c4 = __bdiv_mulhi_u64(s2, hi) + __rt_ult64(b3, carry) + __rt_ult64(c3, a3)
+  raw_store_u64(out, 8, c1)
+  raw_store_u64(out, 16, c2)
+  raw_store_u64(out, 24, c3)
+  raw_store_u64(out, 32, c4)
   0
 
 -> __bgmp_cube5_le_mag(cube, ap, an) (i64 i64 i64) i64
@@ -6572,23 +6587,53 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     if rem_slot != 0
       raw_store_u64(rem_slot, 0, __rt_box_int(0))
     return 0
-  sc = raw_malloc(144)
+  sc = stack_alloc(104)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   an = alen < 0 ? (0 - alen) : alen
   if an == 1 && raw_load_u64(ap, 0) == 1
-    raw_free(sc)
     raw_store_u64(root_slot, 0, __rt_box_int(sign_a < 0 ? -1 : 1))
     if rem_slot != 0
       raw_store_u64(rem_slot, 0, __rt_box_int(0))
     return 0
-  if an == 1 && n >= 3
+  if n == 3 && an <= 2
+    lo = raw_load_u64(ap, 0)
+    hi = an == 2 ? raw_load_u64(ap, 8) : 0
+    mag = (((hi ## u64) ## u128) << 64) | ((lo ## u64) ## u128) ## u128
+    dv = an == 2 ? __bgmp_top_dval(ap, an) : __fft_i64_to_f64_u(lo)
+    r = __bgcd_f64_to_u64(__bgmp_f64_cbrt(dv))
+    # The largest root whose cube fits in 128 bits. The next cube
+    # may wrap, even though the remainder always fits in 87 bits.
+    max_root = 6_981_463_658_331
+    if r > max_root
+      r = max_root
+    x = (r ## u64) ## u128
+    cubed = x * x * x ## u128
+    while cubed > mag
+      x = x - (1 ## u128)
+      cubed = x * x * x
+    while x < (max_root ## u128)
+      y = x + (1 ## u128) ## u128
+      next_cubed = y * y * y ## u128
+      if next_cubed > mag
+        break
+      x = y
+      cubed = next_cubed
+    r = (x ## u64) ## i64
+    raw_store_u64(root_slot, 0, __rt_box_int(sign_a < 0 ? (0 - r) : r))
+    if rem_slot != 0
+      rem = mag - cubed ## u128
+      if sign_a < 0
+        rem = (0 ## u128) - rem
+      raw_store_u64(rem_slot, 0, __bgmp_from_i128_lh((rem ## u64) ## i64, ((rem >> 64) ## u64) ## i64))
+    return 0
+  if an == 1 && n >= 4
     v = raw_load_u64(ap, 0)
     r = 1
     p = 1
     if n < 64
       dv = __fft_i64_to_f64_u(v)
-      r = __bgcd_f64_to_u64(n == 3 ? __bgmp_f64_cbrt(dv) : __bgmp_f64_pow(dv, (1.0 ## f64) / __bgmp_i64_to_f64_s(n)))
+      r = __bgcd_f64_to_u64(__bgmp_f64_pow(dv, (1.0 ## f64) / __bgmp_i64_to_f64_s(n)))
       if r == 0
         r = 1
       while __bgmp_u64_pow_le(r, n, v, sc + 24) == 0
@@ -6597,56 +6642,45 @@ fn __bgmp_shr(a, b) (i64 i64) i64
       while __bgmp_u64_pow_le(r + 1, n, v, sc + 32) != 0
         r += 1
         p = raw_load_u64(sc, 32)
-    raw_free(sc)
     raw_store_u64(root_slot, 0, __bgmp_from_i64(sign_a < 0 ? (0 - r) : r))
     if rem_slot != 0
       rem_u = v - p
       raw_store_u64(rem_slot, 0, (ccall_nobox("w_rt_bigint_finish_one_limb", rem_u ## i64, (sign_a < 0 ? 1 : 0) ## i64) ## i64) + 0)
     return 0
   if n == 3 && an <= 4
-    dval = __bgmp_top_dval(ap, an)
-    fexp = __bgmp_frexp_exp(dval)
-    m = __bgmp_frexp_frac(dval)
-    total_exp = (an - 2) * 64 + fexp
-    q_exp = total_exp / 3
-    r_exp = total_exp - q_exp * 3
-    if r_exp < 0
-      r_exp += 3
-      q_exp -= 1
-    root_m = __bgmp_f64_cbrt(m * __fft_i64_to_f64_u((1 ## i64) << r_exp))
-    rm_exp = __bgmp_frexp_exp(root_m)
-    mant53 = __bgmp_mant53(root_m)
-    shift = q_exp + rm_exp - 53
+    # Restore the exponent of the leading words before taking cbrt.
+    top = __bgmp_top_dval(ap, an)
+    scale = raw_bits_to_f64(((1023 + (an - 2) * 64) << 52) ## u64)
+    approx = __bgmp_f64_cbrt(top * scale)
+    shift = __bgmp_frexp_exp(approx) - 53
+    mant = (__bgmp_mant53(approx) ## u64) ## u128
     x = 0 ## u128
     if shift >= 0
-      x = ((mant53 ## u64) ## u128) << shift
+      x = mant << shift
     else
-      x = ((mant53 ## u64) ## u128) >> (0 - shift)
-    if x == (0 ## u128)
-      x = 1
+      x = mant >> (0 - shift)
+    cube = sc + 24
+    next_cube = sc + 64
     if shift > 0
-      xlo = x & 18446744073709551615 ## u128
-      xhi = x >> 64 ## u128
-      p00 = xlo * xlo ## u128
-      mid = (p00 >> 64) + ((xlo * xhi) << 1) ## u128
-      sq = sc + 24
-      raw_store_u64(sq, 0, (p00 ## u64) ## i64)
-      raw_store_u64(sq, 8, (mid ## u64) ## i64)
-      sq2_v = (((mid >> 64) + xhi * xhi) ## u64) ## i64
-      raw_store_u64(sq, 16, sq2_v)
-      sqlen = sq2_v != 0 ? 3 : (raw_load_u64(sq, 8) != 0 ? 2 : 1)
-      __bdiv_mag_divmod(ap, an, sq, sqlen, sc + 48, 0)
-      q_bi = raw_load_u64(sc, 48)
-      qsz = raw_load_i32(q_bi, 4)
-      q128 = 0 ## u128
-      if qsz >= 2
-        q128 = (((raw_load_u64(q_bi, 24) ## u64) ## u128) << 64) | ((raw_load_u64(q_bi, 16) ## u64) ## u128)
-      elsif qsz == 1
-        q128 = (raw_load_u64(q_bi, 16) ## u64) ## u128
-      ccall_nobox("w_rt_bigint_release", q_bi ## i64)
-      x = ((2 ## u128) * x + q128) / (3 ## u128)
-    cube = sc + 56
-    next_cube = sc + 96
+      # Approximate the Newton step by (a - x^3) * x / (3a). Subtract in
+      # integers before converting the residual to double. Ignoring
+      # the low limbs changes the scaled residual by less than one.
+      # The two exact cube comparisons below certify the result.
+      __bgmp_u128_cube_5limbs((x ## u64) ## i64, ((x >> 64) ## u64) ## i64, cube)
+      off = (an - 2) * 8
+      al = raw_load_u64(ap, off)
+      cl = raw_load_u64(cube, off)
+      dl = al - cl
+      dh = raw_load_u64(ap, off + 8) - raw_load_u64(cube, off + 8) - __rt_ult64(al, cl)
+      # Center the low limb to preserve small negative differences.
+      if dl < 0
+        dh += 1
+      diff = __bgmp_i64_to_f64_s(dh) * raw_bits_to_f64(4895412794951729152 ## u64) + __bgmp_i64_to_f64_s(dl)
+      delta = __bgmp_f64_to_i64(__bgmp_f64_floor((diff * approx) / ((3.0 ## f64) * top)))
+      if delta < 0
+        x = x - (((0 - delta) ## u64) ## u128)
+      else
+        x = x + ((delta ## u64) ## u128)
     __bgmp_u128_cube_5limbs((x ## u64) ## i64, ((x >> 64) ## u64) ## i64, cube)
     while __bgmp_cube5_le_mag(cube, ap, an) == 0
       x = x - (1 ## u128)
@@ -6668,11 +6702,9 @@ fn __bgmp_shr(a, b) (i64 i64) i64
         rsz -= 1
       raw_store_u32(rem_bi, 4, (sign_a < 0 && rsz > 0) ? (0 - rsz) : rsz)
       raw_store_u64(rem_slot, 0, (ccall_nobox("w_rt_bigint_finish_mag_sub", rem_bi ## i64) ## i64) + 0)
-    raw_free(sc)
     return 0
   abs_a = sign_a < 0 ? __bgmp_neg(a) : a
   if n == 2
-    raw_free(sc)
     s = __bgcd_isqrt_any(abs_a)
     if rem_slot != 0
       s2 = __bgmp_mul_any(s, s)
@@ -6683,7 +6715,6 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     return 0
   bits = (an - 1) * 64 + (64 - clz(raw_load_u64(ap, (an - 1) * 8)))
   if n >= bits
-    raw_free(sc)
     raw_store_u64(root_slot, 0, __rt_box_int(sign_a < 0 ? -1 : 1))
     if rem_slot != 0
       r1 = __bgmp_sub_any(abs_a, __rt_box_int(1))
@@ -6691,7 +6722,6 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     __bgmp_temp_release(abs_a, a, 0)
     return 0
   dval = __bgmp_top_dval(ap, an)
-  raw_free(sc)
   fexp = __bgmp_frexp_exp(dval)
   m = __bgmp_frexp_frac(dval)
   total_exp = (an - 2) * 64 + fexp
@@ -6757,17 +6787,16 @@ fn __bgmp_shr(a, b) (i64 i64) i64
 
 -> __bgmp_iroot(a, n) (i64 i64) i64
   Tungsten.export!("w_bigint_iroot")
-  rslot = __bi_tls(0) + 15680
+  rslot = stack_alloc(8)
   __bgmp_iroot_rem_pair(a, n, rslot, 0)
   raw_load_u64(rslot, 0)
 
 -> __bgmp_iroot_rem(a, n) (i64 i64) i64
   Tungsten.export!("w_bigint_iroot_rem")
-  sc = raw_malloc(16)
+  sc = stack_alloc(16)
   __bgmp_iroot_rem_pair(a, n, sc, sc + 8)
   rt = raw_load_u64(sc, 0)
   rm = raw_load_u64(sc, 8)
-  raw_free(sc)
   __bgmp_pair_array(rt, rm)
 
 # Bit i is set iff i is a square modulo 64. In particular, squares
@@ -6862,11 +6891,11 @@ fn __bgmp_square_residue(low) (i64) i64
   __bgmp_perfect_square_p_c(a) != 0 ? 2 : 1
 
 -> __bgmp_small_prime_at(idx) (i64) i64
-  # Pack 18 small primes (2..61) in 3 u64 words (6 bytes each)
+  # Primes 2..53, eight per word, least significant byte first.
   if idx < 8
-    return (__rt_lshr64(1667028351621635, idx * 8)) & 255
+    return (__rt_lshr64(0x1311_0D0B_0705_0302, idx * 8)) & 255
   if idx < 16
-    return (__rt_lshr64(3839109352406807, (idx - 8) * 8)) & 255
+    return (__rt_lshr64(0x352F_2B29_251F_1D17, (idx - 8) * 8)) & 255
   idx == 16 ? 59 : 61
 
 # ---- Bit Inspection & Bit Manipulation ----
@@ -6946,29 +6975,25 @@ fn __bgmp_square_residue(low) (i64) i64
 
 -> __bgmp_perfect_power_p(a) (i64) i64
   Tungsten.export!("w_bigint_perfect_power_p")
-  sc = raw_malloc(40)
+  sc = stack_alloc(40)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen_signed = raw_load_i32(sc, 16)
   if alen_signed == 0
-    raw_free(sc)
     return 2
   sign_a = alen_signed < 0 ? -1 : 1
   an = alen_signed < 0 ? (0 - alen_signed) : alen_signed
   if an == 1
     v = raw_load_u64(ap, 0)
     if __rt_ule64(v, 1) != 0
-      raw_free(sc)
       return 2
     tz = ctz(v)
     if tz == 1
-      raw_free(sc)
       return 1
     bits = 64 - clz(v)
     i = 0
     while i < 18
       p = __bgmp_small_prime_at(i)
       if p > bits
-        raw_free(sc)
         return 1
       if !(sign_a < 0 && p == 2) && !(tz > 0 && (tz % p) != 0)
         if p == 2
@@ -6979,7 +7004,6 @@ fn __bgmp_square_residue(low) (i64) i64
             elsif __rt_ult64(v, s * s) != 0
               s -= 1
             if s * s == v
-              raw_free(sc)
               return 2
         else
           dv = __fft_i64_to_f64_u(v)
@@ -6993,29 +7017,24 @@ fn __bgmp_square_residue(low) (i64) i64
             r += 1
             pw = raw_load_u64(sc, 32)
           if pw == v
-            raw_free(sc)
             return 2
       i += 1
-    raw_free(sc)
     return 1
   abs_a = sign_a < 0 ? __bgmp_neg(a) : a
   bits = __bgmp_bit_length_c(abs_a)
   tz = __bgmp_trailing_zeros_c(abs_a)
   if tz == 1
-    raw_free(sc)
     __bgmp_temp_release(abs_a, a, 0)
     return 1
   i = 0
   while i < 18
     p = __bgmp_small_prime_at(i)
     if p > bits
-      raw_free(sc)
       __bgmp_temp_release(abs_a, a, 0)
       return 1
     if !(sign_a < 0 && p == 2) && !(tz > 0 && (tz % p) != 0)
       if p == 2
         if __bgmp_perfect_square_p_c(abs_a) != 0
-          raw_free(sc)
           __bgmp_temp_release(abs_a, a, 0)
           return 2
       else
@@ -7026,7 +7045,6 @@ fn __bgmp_square_residue(low) (i64) i64
         __bgmp_temp_release(rt, a, abs_a)
         __bgmp_temp_release(rm, a, abs_a)
         if is_zero != 0
-          raw_free(sc)
           __bgmp_temp_release(abs_a, a, 0)
           return 2
     i += 1
@@ -7040,11 +7058,9 @@ fn __bgmp_square_residue(low) (i64) i64
       __bgmp_temp_release(rt, a, abs_a)
       __bgmp_temp_release(rm, a, abs_a)
       if is_zero != 0
-        raw_free(sc)
         __bgmp_temp_release(abs_a, a, 0)
         return 2
     pr += 2
-  raw_free(sc)
   __bgmp_temp_release(abs_a, a, 0)
   1
 

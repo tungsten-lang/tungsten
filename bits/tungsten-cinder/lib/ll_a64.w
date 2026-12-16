@@ -116,7 +116,7 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
-  ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p", "popcount", "hamdist"].each ->(query)
+  ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p", "popcount", "hamdist", "cmpabs"].each ->(query)
     name = "w_bigint_" + query
     calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
   if lla64_runtime_import?(ctx, "w_fast_to_s")
@@ -1948,13 +1948,103 @@ use ./par
       single ? a.ldr_d(R_D2, R_X11, offset) : a.ldr_q(R_D2, R_X11, offset)
       a.eor_16b(dest, dest, R_D2)
 
-  # x9 points to the first BigInt and x10 holds its limb count.
-  # Compare the widths before loading a second operand's payload.
-  -> emit_short_bit_count(distance, slow)
+  # Short equal-width magnitudes only. x9 and x11 point to the two
+  # BigInt headers. Advancing by 8*n positions the pointers exactly
+  # two words before the end of each payload.
+  -> emit_short_cmpabs(slow)
     a = @a
     a.sub_i(R_X12, R_X10, 1)
-    a.cmp_i(R_X12, 3)
+    a.cmp_i(R_X12, 15)
     a.b_cond(CC_HI, slow)
+    emit_bit_query_header(R_X1, R_X11, R_X12, slow)
+    a.cmp_r(R_X10, R_X12)
+    a.b_cond(CC_NE, slow)
+    pair = a.new_label()
+    result = a.new_label()
+    a.add_r(R_X9, R_X9, R_X10, 3)
+    a.add_r(R_X11, R_X11, R_X10, 3)
+    a.tbz(R_X10, 0, pair)
+    a.ldr_x(R_X0, R_X9, 8)
+    a.ldr_x(R_X1, R_X11, 8)
+    a.cmp_r(R_X0, R_X1)
+    a.b_cond(CC_NE, result)
+    a.subs_i(R_X10, R_X10, 1)
+    a.b_cond(CC_EQ, result)
+    a.sub_i(R_X9, R_X9, 8)
+    a.sub_i(R_X11, R_X11, 8)
+    a.bind(pair)
+    a.ldp_x(R_X0, R_X12, R_X9)
+    a.ldp_x(R_X1, R_X16, R_X11)
+    a.cmp_r(R_X12, R_X16)
+    a.b_cond(CC_NE, result)
+    a.cmp_r(R_X0, R_X1)
+    a.b_cond(CC_NE, result)
+    a.sub_i(R_X9, R_X9, 16)
+    a.sub_i(R_X11, R_X11, 16)
+    a.subs_i(R_X10, R_X10, 2)
+    a.b_cond(CC_NE, pair)
+    # A mismatch leaves unsigned compare flags. Exact exhaustion
+    # leaves Z and C set, so both conditional results are zero.
+    a.bind(result)
+    a.cset(R_X10, CC_HI)
+    a.cset(R_X12, CC_LO)
+    a.sub_r(R_X10, R_X10, R_X12)
+
+  # A complete eight-limb group contributes at most 64 to each
+  # halfword after merging the streams. Limit the loop to 1023 groups
+  # (65472 per halfword). The runtime also handles partial groups.
+  -> emit_group_bit_count(distance, slow)
+    a = @a
+    a.tst_low_x(R_X10, 3)
+    a.b_cond(CC_NE, slow)
+    # Unsigned (groups - 1) also rejects zero and signed headers.
+    a.lsr_xi(R_X12, R_X10, 3)
+    a.sub_i(R_X12, R_X12, 1)
+    a.cmp_i(R_X12, 1022)
+    a.b_cond(CC_HI, slow)
+    if distance
+      emit_bit_query_header(R_X1, R_X11, R_X12, slow)
+      a.cmp_r(R_X10, R_X12)
+      a.b_cond(CC_NE, slow)
+      a.add_i(R_X11, R_X11, 16)
+    a.add_i(R_X9, R_X9, 16)
+    a.movi_zero_16b(R_D4)
+    a.movi_zero_16b(R_D5)
+    group = a.new_label()
+    a.bind(group)
+    a.ldp_q_post(R_D0, R_D1, R_X9, 64)
+    a.ldp_q(R_D2, R_D3, R_X9, -32)
+    if distance
+      a.ldp_q_post(R_D16, R_D17, R_X11, 64)
+      a.ldp_q(R_D18, R_D19, R_X11, -32)
+      a.eor_16b(R_D0, R_D0, R_D16)
+      a.eor_16b(R_D1, R_D1, R_D17)
+      a.eor_16b(R_D2, R_D2, R_D18)
+      a.eor_16b(R_D3, R_D3, R_D19)
+    a.cnt_16b(R_D0, R_D0)
+    a.cnt_16b(R_D1, R_D1)
+    a.cnt_16b(R_D2, R_D2)
+    a.cnt_16b(R_D3, R_D3)
+    # Adjacent byte counts sum to at most 16. No byte can
+    # carry into its neighbor before the widening accumulation.
+    a.add_8h(R_D0, R_D0, R_D2)
+    a.add_8h(R_D1, R_D1, R_D3)
+    a.uadalp_8h(R_D4, R_D0)
+    a.uadalp_8h(R_D5, R_D1)
+    a.subs_i(R_X10, R_X10, 8)
+    a.b_cond(CC_NE, group)
+    a.add_8h(R_D4, R_D4, R_D5)
+    a.uaddlv_8h(R_D0, R_D4)
+    a.fmov_w_s(R_X10, R_D0)
+
+  # x9 points to the first BigInt and x10 holds its limb count.
+  # Compare the widths before loading a second operand's payload.
+  -> emit_bit_count(distance, slow)
+    a = @a
+    wide = a.new_label()
+    a.sub_i(R_X12, R_X10, 1)
+    a.cmp_i(R_X12, 3)
+    a.b_cond(CC_HI, wide)
     if distance
       emit_bit_query_header(R_X1, R_X11, R_X12, slow)
       a.cmp_r(R_X10, R_X12)
@@ -1986,6 +2076,9 @@ use ./par
     a.uaddlv_16b(R_D0, R_D0)
     a.fmov_w_s(R_X10, R_D0)
     a.b(counted)
+    a.bind(wide)
+    emit_group_bit_count(distance, slow)
+    a.b(counted)
     a.bind(one)
     a.ldr_x(R_X10, R_X9, 16)
     if distance
@@ -2004,7 +2097,8 @@ use ./par
     start = 0
     count = name == "w_bigint_popcount"
     distance = name == "w_bigint_hamdist"
-    if distance
+    magnitude = name == "w_bigint_cmpabs"
+    if distance || magnitude
       return false if !lla64_binary_i64_signature?(ins)
     elsif length || square || count
       return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
@@ -2020,8 +2114,10 @@ use ./par
     slow = a.new_label()
     done = a.new_label()
     emit_bit_query_header(R_X0, R_X9, R_X10, slow)
-    if count || distance
-      emit_short_bit_count(distance, slow)
+    if magnitude
+      emit_short_cmpabs(slow)
+    elsif count || distance
+      emit_bit_count(distance, slow)
     else
       a.cmp_wi(R_X10, 0)
       a.b_cond(CC_LE, slow)

@@ -3495,6 +3495,61 @@ describe "Cinder ARM64 array loops" ->
         expect(insts[1].extra[1][2]).to eq(insts[2].extra[1][2])
       expect(info.sym_list[insts[insts.size() - 2].v0]).to eq("w_int_temp_release")
 
+  it "widens grouped BigInt counts only for native ARM64 runtime imports" ->
+    unary = <<~LLVM
+      declare i64 @w_bigint_popcount(i64)
+      define i64 @probe(i64 %a, i64 %b) {
+      entry:
+        %v = call i64 @w_bigint_popcount(i64 %a)
+        %r = and i64 %v, 255
+        ret i64 %r
+      }
+    LLVM
+    binary = unary.gsub("w_bigint_popcount(i64)", "w_bigint_hamdist(i64, i64)").gsub("w_bigint_popcount(i64 %a)", "w_bigint_hamdist(i64 %a, i64 %b)")
+    shadow = unary.gsub("declare i64 @w_bigint_popcount(i64)", "define i64 @w_bigint_popcount(i64 %a) {\nentry:\n  ret i64 %a\n}")
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    [unary, binary, shadow].each ->(input)
+      [true, false].each ->(native)
+        obj = cinder_compile_ll_a64(input, true, cfg, native)
+        widened = false
+        off = 0
+        while off + 4 <= obj.text.len
+          # UADALP v4.8h, v0.16b
+          widened = true if obj.text.read_u32_le(off) == 0x6E206804
+          off += 4
+        expect(widened).to eq(native && input != shadow)
+        if widened
+          sym = input == unary ? "_w_bigint_popcount" : "_w_bigint_hamdist"
+          expect(obj.text_rel_sym.include?(sym)).to eq(true)
+
+  it "compares short BigInt magnitudes only on a two-operand native import" ->
+    ir = <<~LLVM
+      declare i64 @w_bigint_cmpabs(i64, i64)
+      define i64 @probe(i64 %a, i64 %b) {
+      entry:
+        %v = call i64 @w_bigint_cmpabs(i64 %a, i64 %b)
+        %r = and i64 %v, 255
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    shadow = ir.gsub("declare i64 @w_bigint_cmpabs(i64, i64)", "define i64 @w_bigint_cmpabs(i64 %a, i64 %b) {\nentry:\n  ret i64 %a\n}")
+    unary = ir.gsub("w_bigint_cmpabs(i64, i64)", "w_bigint_cmpabs(i64)").gsub("w_bigint_cmpabs(i64 %a, i64 %b)", "w_bigint_cmpabs(i64 %a)")
+    [ir, unary, shadow].each ->(input)
+      [true, false].each ->(native)
+        obj = cinder_compile_ll_a64(input, true, cfg, native)
+        loads_pair = false
+        off = 0
+        while off + 4 <= obj.text.len
+          # LDP x0, x12, [x9]
+          loads_pair = true if obj.text.read_u32_le(off) == 0xA9403120
+          off += 4
+        expect(loads_pair).to eq(native && input == ir)
+        if loads_pair
+          expect(obj.text_rel_sym.include?("_w_bigint_cmpabs")).to eq(true)
+
   it "inlines a first-limb BigInt scan only for a native import and a supported start" ->
     ir = <<~LLVM
       declare i64 @w_bigint_scan1(i64, i64)

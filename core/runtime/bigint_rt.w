@@ -108,6 +108,15 @@ fn w_rt_bigint_release(b) (i64) i64
     return 0
   __bi_release_cold(pool, b)
 
+# A live header other than 1 has an outstanding alias. Consume just
+# that reference, keeping the saturated shared count sticky and
+# leaving parked buffers untouched. The caller already read both bytes.
+fn __bi_drop_alias(b, head16) (i64 i64) i64
+  Tungsten.alwaysinline!
+  if (head16 & 255) == 1 && head16 != 0xFF01
+    raw_store_u8(b, 1, (head16 >> 8) - 1)
+  0
+
 fn w_rt_bigint_release_if_live(b) (i64) i64
   Tungsten.export!("w_rt_bigint_release_if_live")
   Tungsten.inline!
@@ -115,12 +124,7 @@ fn w_rt_bigint_release_if_live(b) (i64) i64
     return 0
   head16 = raw_load_u16(b, 0)
   if head16 != 1
-    if (head16 & 255) != 1
-      return 0
-    sh = raw_load_u8(b, 1)
-    if sh != 255
-      raw_store_u8(b, 1, sh - 1)
-    return 0
+    return __bi_drop_alias(b, head16)
   cap = raw_load_u32(b, 8)
   if cap <= 32768
     pool = __bi_pool()
@@ -2442,12 +2446,16 @@ fn w_bigint_release_dead_raw(v) (i64) i64
   Tungsten.alwaysinline!
   if __rt_is_bigint?(v) != 0
     b = __bi_ptr(v)
-    if b != 0 && raw_load_u16(b, 0) == 1
-      cap = raw_load_u32(b, 8)
-      tls = raw_load_u64(__bi_tls_slot(0), 0)
-      if tls != 0 && cap <= 32768 && raw_load_u64(tls, 16384) == 0
-        raw_store_u64(tls, 16384, b | (cap << 48))
-        return 0
+    if b == 0
+      return 0
+    head16 = raw_load_u16(b, 0)
+    if head16 != 1
+      return __bi_drop_alias(b, head16)
+    cap = raw_load_u32(b, 8)
+    tls = raw_load_u64(__bi_tls_slot(0), 0)
+    if tls != 0 && cap <= 32768 && raw_load_u64(tls, 16384) == 0
+      raw_store_u64(tls, 16384, b | (cap << 48))
+      return 0
     return w_rt_bigint_release_if_live(b)
   0
 

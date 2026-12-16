@@ -1,0 +1,11 @@
+tactic close_refl := rfl
+tactic finish_with proof := exact proof
+tactic both := constructor <;> close_refl
+tactic reduce_using rule := simp [rule]
+namespace Demo
+  tactic prove_pair first second := constructor; exact first; exact second
++ self (n : ℕ) : n = n := by close_refl
++ pair (P Q : Prop) (h : P) (k : Q) : P ∧ Q := by Demo.prove_pair h k
++ reflexive_pair (n : ℕ) : n = n ∧ n = n := by both
++ arg (a b : ℕ) : a + b = b + a := by finish_with (add_comm.nat a b)
++ reduce (n : ℕ) : n + 0 = n := by reduce_using add_zero.nat

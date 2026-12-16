@@ -496,6 +496,15 @@ SATC_LIB_FILES = [
     @op_sb.append(satc_esc(name))
     @op_sb.append("\n")
 
+  -> add_tactic(name, params, body)
+    @op_sb.append("O_TACTIC\t" + satc_esc(name) + "\t" + params.size.to_s)
+    params.each -> (p) @op_sb.append("\t" + satc_esc(p))
+    body.each -> (t)
+      @op_sb.append("\t" + t.kind.to_s + "\t" + satc_esc(t.text) + "\t" + t.col.to_s)
+      @op_sb.append(t.sp_before ? "\t1" : "\t0")
+      @op_sb.append(t.sp_after ? "\t1" : "\t0")
+    @op_sb.append("\n")
+
   -> add_hyp_names(name, names)
     @op_sb.append("O_HNAMES\t")
     @op_sb.append(satc_esc(name))
@@ -649,10 +658,15 @@ SATC_LIB_FILES = [
   ro :k, :d, :elab, :theorems, :simp_rules, :simp_by_head, :simp_general, :messages, :stats, :root, :failures, :auto_rules, :auto_rule_version
   ro :premise_retry, :split_premises
   ro :certificates
+  ro :tactic_aliases, :tactic_stack
+  rw :tactic_fuel
   ro :auto_default_names, :hyp_names
   rw :prelude_mode, :quiet, :only, :no_cache, :keep_messages, :auto_rule_index, :auto_default_index, :suppress_stdout, :current_dir, :in_subbuild
 
   -> new(@root)
+    @tactic_aliases = {}
+    @tactic_stack = []
+    @tactic_fuel = 0
     @certificates = nil
     @k = KKernel.new
     kernel_bootstrap(@k)
@@ -1058,7 +1072,7 @@ SATC_LIB_FILES = [
       @prelude_mode = true
       @quiet = true
     src = File.read(found)
-    can_cache = !@no_cache && (@only == nil || @prelude_mode)
+    can_cache = !@k.audit && !@no_cache && (@only == nil || @prelude_mode)
     if can_cache
       src_sig = Digest.sha256(src)
       mode_tag = (@prelude_mode ? "P" : "U") + (@quiet ? "Q" : "V")
@@ -1233,6 +1247,18 @@ SATC_LIB_FILES = [
               cursor = cursor + 2 + ntg
               j += 1
             @eqns[nm] = eqs
+          elsif tag == "O_TACTIC"
+            np = flds[2].to_i
+            kinds = [:id, :num, :dec, :rat, :str, :sym, :kw]
+            j = 3 + np
+            body = []
+            while j < flds.size
+              kind = kinds.find(-> (k) k.to_s == flds[j])
+              if kind == nil
+                raise "invalid cached tactic token"
+              body.push(Tok.new(kind, flds[j + 1], 0, flds[j + 2].to_i, flds[j + 3] == "1", flds[j + 4] == "1"))
+              j += 5
+            register_tactic(flds[1], arr_sub(flds, 3, np), body)
           elsif tag == "O_AUTO"
             nm = flds[1]
             register_auto_rule(nm, @theorems[nm])
@@ -1432,6 +1458,13 @@ SATC_LIB_FILES = [
 
   # ---- commands ------------------------------------------------------------------------
 
+  -> register_tactic(name, params, body)
+    if @tactic_aliases.has_key?(name)
+      raise "duplicate tactic " + name
+    @tactic_aliases[name] = [params, body]
+    if @rec != nil
+      @rec.add_tactic(name, params, body)
+
   -> exec(c)
     if c.text == "auto" && c.kind != :theorem
       raise "auto registration requires a proved theorem declaration"
@@ -1452,6 +1485,8 @@ SATC_LIB_FILES = [
       else
         @elab.register_mod_dep(@current_mod, c.name)
         @elab.mark_bare_import(c.name)
+    when :tactic
+      register_tactic(resolve_decl_name(c.name, c.is_private), c.params, c.body)
     when :mutual
       names = MutualDef.new(self, c).compile
       if names != nil
@@ -2089,6 +2124,15 @@ SATC_LIB_FILES = [
       return
     names = r[1]
     hn = arr_sub(names, names.size - nh, nh)
+    # Encode generated range premises in the cached telescope. A user
+    # hypothesis with a similar name must remain an explicit argument.
+    if @elab.shape_type?("Fin")
+      c.binders.each -> (b)
+        sh = @elab.shape_of_type(b.ty)
+        if sh != nil && sh[0] == "Fin"
+          index = hn.index(b.name + "_bound")
+          if index != nil && index >= 0
+            hn[index] = ":fin:" + hn[index]
     @hyp_names[c.name] = hn
     if @rec != nil
       @rec.add_hyp_names(c.name, hn)
@@ -2293,6 +2337,8 @@ SATC_LIB_FILES = [
       if @only == 0 && !@prelude_mode
         # Preserve the tags visible at this point, including split declaration IDs.
         say("⋯ axioms " + nm + "   \[" + th.tags.join(", ") + "\]")
+      elsif @k.audit
+        say(nm + " depends on: " + (th.dependencies.empty?() ? "no named axioms or checkers" : th.dependencies.join(", ")))
       elsif th.tags.size == 0
         say(nm + " depends only on the foundational kernel")
       else

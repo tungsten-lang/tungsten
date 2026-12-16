@@ -1,0 +1,8 @@
+import indexed
+
++ index_evidence (n : ℕ) (i : Fin n) : i < n := by exact fin.lt n i
++ read_index (n : ℕ) (xs : NatVec n) (i : Fin n) : vec.get xs i = xs i := by exact vec.get_eq xs i
++ read_literal (xs : NatVec 8) : vec.get xs 7 = xs 7 := by exact vec.get_eq xs 7
++ no_empty_index (i : Fin 0) : False := by omega
++ no_empty_witness : ¬ (∃ i : Fin 0, True) := by decide
++ every_index : ∀ i : Fin 4, i < 4 := by decide

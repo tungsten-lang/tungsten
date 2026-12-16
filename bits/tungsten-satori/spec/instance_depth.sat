@@ -1,0 +1,10 @@
+import algebra
+-> double [A : Add α] (x : α) : α := Add.add A x x
++ test (x : (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × ℕ))))))))))))) : double x = double x := by rfl
+
+class Pick α := (pick : α → α)
+instance pick_nat : Pick ℕ := Pick.mk (fun x => x)
+instance pick_cycle [p : Pick α] : Pick α := p
+-> choose_it [p : Pick α] (x : α) : α := Pick.pick p x
++ cycle_with_fallback (x : ℕ) : choose_it x = x := by rfl
++ prefer_local [p : Pick ℕ] (x : ℕ) : choose_it x = Pick.pick p x := by rfl

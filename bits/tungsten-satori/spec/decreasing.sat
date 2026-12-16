@@ -1,0 +1,13 @@
+-> bits : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => 1 + bits ((n + 1) / 2)
++ bits_zero : bits 0 = 0 := by decide
++ bits_37 : bits 37 = 6 := by decide
++ bits_step (n : ℕ) : bits (n + 1) = 1 + bits ((n + 1) / 2) := by exact bits.eq_2 n
+
+-> branches : ℕ → ℕ
+  | 0 => 1
+  | succ n => branches (n / 2) + branches (n / 3)
++ two_calls : branches 6 = 4 := by decide
++ unfold_calls (n : ℕ) : branches (succ n) = branches (n / 2) + branches (n / 3) :=
+  branches.eq_2 n

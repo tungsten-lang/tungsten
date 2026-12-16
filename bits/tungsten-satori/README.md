@@ -171,6 +171,13 @@ using `sorry` adds `sorry`, and each checker adds its oracle tag. `#axioms name`
 prints them. A file that states imported deep results as axioms is therefore honest
 by construction.
 
+Run `satori check --audit file.sat` to include the individual foundational
+axioms in each `#axioms` report. Audit mode rechecks imported source serially,
+bypassing the module cache. For example, a proof using `exp_add` reports
+`foundation:exp_add`. Natural-number commutativity, associativity and both
+distributivity laws now use `oracle:ring`. The ordinary trust tags used for
+automation stay the same in audit mode.
+
 ## Declarations
 
 | form | meaning |
@@ -194,6 +201,30 @@ by construction.
 quantified, so `+ comm : a + b = b + a` is fine. Binders before the colon may be
 variables `(x : ℝ)` or hypotheses `(h : x > 0)`. The proof starts with all of them
 introduced.
+
+### Decreasing natural recursion
+
+A unary natural-number definition with a zero case and a successor case
+can call itself on an earlier index. Satori proves each index is at most
+the predecessor using integer arithmetic. The [history table](prelude/well_founded.sat)
+is defined by structural recursion and supplies a proved equation for
+each lookup. Direct predecessor recursion still uses the usual recursor.
+
+```satori
+-> bits : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => 1 + bits ((n + 1) / 2)
+#eval bits 37
+```
+
+This evaluates to 6. [The examples](spec/decreasing.sat) also use two
+recursive calls in one equation. Nested recursive indices and arbitrary
+user-specified measures are outside this form.
+
+Instance synthesis shares successful subgoals within one request, searches
+local dictionaries first and skips cyclic candidates. Each request can
+expand up to 256 uncached goals. See [nested product dictionaries
+and shadowing](spec/instance_depth.sat).
 
 ## Terms
 
@@ -277,6 +308,36 @@ with `A : Mat m n` and `B : Mat k l` is rejected with `dimension mismatch`, whil
 [Examples](spec/shape_types.sat) · [rejected input](spec/shape_types_failure.sat) ·
 [across modules](spec/shape_types_import.sat)
 
+### Bounded indices and words
+
+`import indexed` adds `Fin n` binders and `NatVec n`. A theorem parameter
+`(i : Fin n)` elaborates to a natural and a checked premise `i_bound : i < n`.
+Applications can reuse a bound or prove it by arithmetic. Quantifiers use
+implication for universals and conjunction for existentials, so `Fin 0`
+has no witnesses. The kernel still uses ordinary HOL types.
+
+```satori
+import indexed
++ lookup (n : ℕ) (xs : NatVec n) (i : Fin n) : vec.get xs i = xs i
+  exact vec.get_eq xs i
+```
+
+`vec.get` accepts a matching index or an in-range literal at a concrete
+length. [Index examples](spec/indexed.sat) show how the premises appear.
+
+`import bitvec` adds little-endian `BitVec w` words, addition modulo `2^w`,
+bitwise operations and logical shifts. Use `bv.eq` to compare just the low
+`w` bits. For a concrete width, `sat` expands the Boolean expressions and
+checks the SAT solver's LRAT refutation.
+
+```satori
+import bitvec
++ carry32 (x y : BitVec 32) :
+    bv.eq (x + y) (bv.xor x y + bv.shl (bv.and x y) 1) := by sat
+```
+
+See the [word operations](prelude/bitvec.sat) and [boundary cases](spec/bitvec.sat).
+
 ## Tactics
 
 `intro x h` · `intros` · `exact e` · `apply thm args` · `assumption` · `rfl` ·
@@ -288,6 +349,28 @@ with `A : Mat m n` and `B : Mat k l` is rejected with `dimension mismatch`, whil
 `nlinarith [extra]` · `linear_combination 2 * h₁ - x * h₂` · `positivity` · `omega` · `t1 <;> t2` · `all_goals t` ·
 `sat` · `auto` · `specialize h a` · `symm` · `calc` · `funext x` · `subst h` ·
 `revert h` · `sorry` · `·` focuses a goal.
+
+A `tactic` declaration names a sequence of existing proof steps. Each
+parameter accepts a single token or a parenthesized expression. Expansion
+substitutes those tokens at the call site, so use explicit parameters for
+local names. Aliases follow ordinary namespaces, imports and `private`.
+Recursive expansion is rejected. See [tactic aliases](spec/tactic_aliases.sat).
+
+```satori
+tactic close_refl := rfl
+tactic use_both first second := constructor; exact first; exact second
++ both_facts (P Q : Prop) (h : P) (k : Q) : P ∧ Q := by use_both h k
+```
+
+`auto` tries guards on existing applications before speculative equalities.
+It also turns opposing bounds into a checked equality for quantified rules.
+For five through 32 disjunctions, `omega` first tests whether linear constraints
+force an arm. A forced arm costs no case split. The ordinary four-split limit
+still bounds ambiguous choices. See [examples of these searches](spec/search_bridges.sat).
+
+When an arithmetic tactic prints a checked counterexample, Satori has
+evaluated the original hypotheses, hints and negated conclusion under
+that assignment. A plain failure leaves the goal unresolved.
 
 For an equality of structures or pairs, `ext` gives one equality per field
 in declaration order. Use `ext <;> ring` for coordinate identities or bare

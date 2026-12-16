@@ -1,0 +1,25 @@
+-- Little-endian words. The observable bits have indices below the width.
+-- All operations clear the unused high bits. Equality compares only the
+-- represented prefix, including when one of the arguments is a variable.
+shape BitVec (w : ℕ) := ℕ → Prop
+
+-> bv.eq (w : ℕ) (x y : BitVec w) : Prop := ∀ i < w, (x i ↔ y i)
+-> bv.zero (w : ℕ) : BitVec w := fun i => False
+-> bv.of_nat (w n : ℕ) : BitVec w := fun i => i < w ∧ (n / (2 ^ i)) % 2 = 1
+-> bv.and (w : ℕ) (x y : BitVec w) : BitVec w := fun i => i < w ∧ x i ∧ y i
+-> bv.or (w : ℕ) (x y : BitVec w) : BitVec w := fun i => i < w ∧ (x i ∨ y i)
+-> bv.xor (w : ℕ) (x y : BitVec w) : BitVec w := fun i => i < w ∧ ¬ (x i ↔ y i)
+-> bv.not (w : ℕ) (x : BitVec w) : BitVec w := fun i => i < w ∧ ¬ x i
+-> bv.shl (w : ℕ) (x : BitVec w) (k : ℕ) : BitVec w := fun i => i < w ∧ k ≤ i ∧ x (i - k)
+-> bv.shr (w : ℕ) (x : BitVec w) (k : ℕ) : BitVec w := fun i => i + k < w ∧ x (i + k)
+
+-- Only one recursive occurrence, so each output bit expands to a linear
+-- formula. Checked SAT can share common subexpressions across bit positions.
+-> bv.carry (x y : ℕ → Prop) : ℕ → Prop
+  | 0 => False
+  | succ i => (x i ∧ y i) ∨ ((x i ∨ y i) ∧ bv.carry x y i)
+
+-> bv.add (w : ℕ) (x y : BitVec w) : BitVec w :=
+  fun i => i < w ∧ (¬ (x i ↔ y i) ↔ ¬ bv.carry x y i)
+
+shape bv.add (w : ℕ) (x y : BitVec w) : BitVec w := x + y

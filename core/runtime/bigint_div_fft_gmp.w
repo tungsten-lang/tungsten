@@ -3712,6 +3712,155 @@ on arm64
       ret
     ASM
 
+  # Low eight words of A * B. Keep columns 0..7 in x3..x10.
+  # Each row finalizes its lowest column, then folds the high halves
+  # into the remaining columns. Carries above column seven drop out.
+  fn __bdiv_exact_low8(out, a, b) (i64 i64 i64) i64
+    asm <<~ASM
+      ldp x12, x13, [x2]
+      ldp x14, x15, [x2, #16]
+      ldp x16, x17, [x2, #32]
+      ldp x2, x10, [x2, #48]
+      ldr x11, [x1, #0]
+      mul x3, x11, x12
+      mul x4, x11, x13
+      mul x5, x11, x14
+      mul x6, x11, x15
+      mul x7, x11, x16
+      mul x8, x11, x17
+      mul x9, x11, x2
+      mul x10, x11, x10
+      str x3, [x0, #0]
+      umulh x3, x11, x12
+      adds x4, x4, x3
+      umulh x3, x11, x13
+      adcs x5, x5, x3
+      umulh x3, x11, x14
+      adcs x6, x6, x3
+      umulh x3, x11, x15
+      adcs x7, x7, x3
+      umulh x3, x11, x16
+      adcs x8, x8, x3
+      umulh x3, x11, x17
+      adcs x9, x9, x3
+      umulh x3, x11, x2
+      adc x10, x10, x3
+      ldr x11, [x1, #8]
+      mul x3, x11, x12
+      adds x4, x4, x3
+      mul x3, x11, x13
+      adcs x5, x5, x3
+      mul x3, x11, x14
+      adcs x6, x6, x3
+      mul x3, x11, x15
+      adcs x7, x7, x3
+      mul x3, x11, x16
+      adcs x8, x8, x3
+      mul x3, x11, x17
+      adcs x9, x9, x3
+      mul x3, x11, x2
+      adc x10, x10, x3
+      str x4, [x0, #8]
+      umulh x3, x11, x12
+      adds x5, x5, x3
+      umulh x3, x11, x13
+      adcs x6, x6, x3
+      umulh x3, x11, x14
+      adcs x7, x7, x3
+      umulh x3, x11, x15
+      adcs x8, x8, x3
+      umulh x3, x11, x16
+      adcs x9, x9, x3
+      umulh x3, x11, x17
+      adc x10, x10, x3
+      ldr x11, [x1, #16]
+      mul x3, x11, x12
+      adds x5, x5, x3
+      mul x3, x11, x13
+      adcs x6, x6, x3
+      mul x3, x11, x14
+      adcs x7, x7, x3
+      mul x3, x11, x15
+      adcs x8, x8, x3
+      mul x3, x11, x16
+      adcs x9, x9, x3
+      mul x3, x11, x17
+      adc x10, x10, x3
+      str x5, [x0, #16]
+      umulh x3, x11, x12
+      adds x6, x6, x3
+      umulh x3, x11, x13
+      adcs x7, x7, x3
+      umulh x3, x11, x14
+      adcs x8, x8, x3
+      umulh x3, x11, x15
+      adcs x9, x9, x3
+      umulh x3, x11, x16
+      adc x10, x10, x3
+      ldr x11, [x1, #24]
+      mul x3, x11, x12
+      adds x6, x6, x3
+      mul x3, x11, x13
+      adcs x7, x7, x3
+      mul x3, x11, x14
+      adcs x8, x8, x3
+      mul x3, x11, x15
+      adcs x9, x9, x3
+      mul x3, x11, x16
+      adc x10, x10, x3
+      str x6, [x0, #24]
+      umulh x3, x11, x12
+      adds x7, x7, x3
+      umulh x3, x11, x13
+      adcs x8, x8, x3
+      umulh x3, x11, x14
+      adcs x9, x9, x3
+      umulh x3, x11, x15
+      adc x10, x10, x3
+      ldr x11, [x1, #32]
+      mul x3, x11, x12
+      adds x7, x7, x3
+      mul x3, x11, x13
+      adcs x8, x8, x3
+      mul x3, x11, x14
+      adcs x9, x9, x3
+      mul x3, x11, x15
+      adc x10, x10, x3
+      str x7, [x0, #32]
+      umulh x3, x11, x12
+      adds x8, x8, x3
+      umulh x3, x11, x13
+      adcs x9, x9, x3
+      umulh x3, x11, x14
+      adc x10, x10, x3
+      ldr x11, [x1, #40]
+      mul x3, x11, x12
+      adds x8, x8, x3
+      mul x3, x11, x13
+      adcs x9, x9, x3
+      mul x3, x11, x14
+      adc x10, x10, x3
+      str x8, [x0, #40]
+      umulh x3, x11, x12
+      adds x9, x9, x3
+      umulh x3, x11, x13
+      adc x10, x10, x3
+      ldr x11, [x1, #48]
+      mul x3, x11, x12
+      adds x9, x9, x3
+      mul x3, x11, x13
+      adc x10, x10, x3
+      str x9, [x0, #48]
+      umulh x3, x11, x12
+      add x10, x10, x3
+      ldr x11, [x1, #56]
+      mul x3, x11, x12
+      add x10, x10, x3
+      str x10, [x0, #56]
+      mov x0, xzr
+      ret
+    ASM
+
 # Each input contains at least n words, with n >= 2. Use the
 # same base case for short direct quotients and recursive leaves.
 fn __bdiv_exact_rows(q, r, d, n, inv) (i64 i64 i64 i64 i64) i64
@@ -3775,7 +3924,9 @@ fn __bdiv_exact_copy(out, src, size, n, shift) (i64 i64 i64 i64 i64) i64
 # contributes one fewer word to the low product.
 fn __bdiv_exact_product(work, a, b, n) (i64 i64 i64 i64) i64
   on arm64
-    if n >= 8 && n <= 128
+    if n == 8
+      return __bdiv_exact_low8(work, a, b)
+    if n > 8 && n <= 128
       i = __asm_bn_mul_blocks8(work, a, b, n, n, 8)
       while i < n
         w_rt_bn_addmul_1(work + i * 8, a, n - i, raw_load_u64(b, i * 8))
@@ -3826,6 +3977,10 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
   # after the divisor recurs a third time.
   if hits < 2
     raw_store_u64(slot, 24, hits + 1)
+    # Odd widths peel one word before the paired loads and stores.
+    # The nonrecursive solve can borrow one word from unused work.
+    if n <= 128
+      r += (n & 1) * 8
     __bdiv_exact_copy(r, np, nn, n, shift)
     return __bdiv_exact_odd(q, r, buf, n, w_rt_bn_modinv_odd(raw_load_u64(buf, 0)), work)
   if hits == 2
@@ -8809,98 +8964,143 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
       if an < bn
         return __rt_box_int(0)
       if bn == 1
-        d = raw_load_u64(bb, 16)
-        if an == 1 || (an == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0)
-          if (d & 1) != 0
-            return w_rt_bigint_finish_one_limb(raw_load_u64(aa, 16) * w_rt_bn_modinv_odd(d), 0)
-          tz = ctz(d)
-          r0 = (__rt_lshr64(raw_load_u64(aa, 16), tz) | (an > 1 ? (raw_load_u64(aa, 24) << (64 - tz)) : 0))
-          inv = (ccall_nobox("w_rt_bn_modinv_odd", __rt_lshr64(d, tz) ## i64) ## i64) + 0
-          q0 = r0 * inv
-          return (ccall_nobox("w_rt_bigint_finish_one_limb", q0 ## i64, 0 ## i64) ## i64) + 0
-      elsif an == 8 && bn == 4 && (raw_load_u64(bb, 16) & 1) != 0 && __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
-        np = aa + 16
-        dp = bb + 16
-        d0v = raw_load_u64(dp, 0)
-        d1 = raw_load_u64(dp, 8)
-        d2 = raw_load_u64(dp, 16)
-        d3 = raw_load_u64(dp, 24)
-        r0 = raw_load_u64(np, 0)
-        r1 = raw_load_u64(np, 8)
-        r2 = raw_load_u64(np, 16)
-        r3 = raw_load_u64(np, 24)
-        inv = w_rt_bn_modinv_odd(d0v)
-        q = w_rt_bigint_alloc_raw_hot_exact(4)
-        q0 = r0 * inv
-        raw_store_u64(q + 16, 0, q0)
-        bw = __bdiv_mulhi_u64(q0, d0v)
-        p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-        lo1 = (p1 ## u64) ## i64
-        bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
-        r1 -= lo1
-        p2 = ((q0 ## u64) ## u128) * ((d2 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-        lo2 = (p2 ## u64) ## i64
-        bw = (((p2 >> 64) ## u64) ## i64) + __rt_ult64(r2, lo2)
-        r2 -= lo2
-        r3 -= q0 * d3 + bw
-        q1 = r1 * inv
-        raw_store_u64(q + 16, 8, q1)
-        bw = __bdiv_mulhi_u64(q1, d0v)
-        p1b = ((q1 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-        lo1b = (p1b ## u64) ## i64
-        bw = (((p1b >> 64) ## u64) ## i64) + __rt_ult64(r2, lo1b)
-        r2 -= lo1b
-        r3 -= q1 * d2 + bw
-        q2 = r2 * inv
-        raw_store_u64(q + 16, 16, q2)
-        bw = __bdiv_mulhi_u64(q2, d0v)
-        r3 -= q2 * d1 + bw
-        q3 = r3 * inv
-        raw_store_u64(q + 16, 24, q3)
-        return __bdiv_exact_finish(q, 4, q3)
-      elsif bn <= 3 && an == 2 * bn && (raw_load_u64(bb, 16) & 1) != 0 && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
+        if an <= 2
+          d = raw_load_u64(bb, 16)
+          hi = an == 2 ? raw_load_u64(aa, 24) : 0
+          if __rt_ult64(hi, d) != 0
+            lo = raw_load_u64(aa, 16)
+            tz = ctz(d)
+            # Split the shift of hi so an odd divisor never shifts by 64.
+            r = __rt_lshr64(lo, tz) | ((hi << 1) << (63 - tz))
+            q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
+            # A positive quotient below 2^47 fits the signed immediate.
+            if __rt_lshr64(q0, 47) == 0
+              return __rt_box_int(q0)
+            out = w_rt_bigint_alloc_raw_hot_exact(1)
+            raw_store_u64(out, 16, q0)
+            raw_store_u32(out, 4, 1)
+            return __bi_box(out)
+      elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
         # A smaller leading word proves the quotient fits in bn words.
-        # Stop the triangular solve at its last live diagonal.
-        np = aa + 16
-        dp = bb + 16
-        d0v = raw_load_u64(dp, 0)
-        d1 = raw_load_u64(dp, 8)
-        r0 = raw_load_u64(np, 0)
-        r1 = raw_load_u64(np, 8)
-        inv = w_rt_bn_modinv_odd(d0v)
-        q0 = r0 * inv
-        if bn == 2
-          qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * d1) * inv
-          pair = w_rt_bigint_alloc_raw_hot_exact(2)
-          raw_store_u64(pair, 16, q0)
-          raw_store_u64(pair, 24, qhi)
-          return __bdiv_exact_finish(pair, 2, qhi)
-        d2 = raw_load_u64(dp, 16)
-        r2 = raw_load_u64(np, 16)
-        q = w_rt_bigint_alloc_raw_hot_exact(4)
-        raw_store_u64(q + 16, 0, q0)
-        bw = __bdiv_mulhi_u64(q0, d0v)
-        p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-        lo1 = (p1 ## u64) ## i64
-        bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
-        r1 -= lo1
-        qm = r1 * inv
-        qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
-        raw_store_u64(q, 24, qm)
-        raw_store_u64(q, 32, qh)
-        return __bdiv_exact_finish(q, 3, qh)
-      elsif (bn == 8 || bn >= 16) && an == 2 * bn && (raw_load_u64(bb, 16) & 1) != 0 && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
-        out = w_rt_bigint_alloc_raw_hot(bn)
-        __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
-        return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))
+        low = raw_load_u64(bb, 16)
+        if bn <= 3 && (low & 1) != 0
+          # Stop the triangular solve at its last live diagonal.
+          np = aa + 16
+          dp = bb + 16
+          d0v = raw_load_u64(dp, 0)
+          d1 = raw_load_u64(dp, 8)
+          r0 = raw_load_u64(np, 0)
+          r1 = raw_load_u64(np, 8)
+          inv = w_rt_bn_modinv_odd(d0v)
+          q0 = r0 * inv
+          if bn == 2
+            qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * d1) * inv
+            pair = w_rt_bigint_alloc_raw_hot_exact(2)
+            raw_store_u64(pair, 16, q0)
+            raw_store_u64(pair, 24, qhi)
+            return __bdiv_exact_finish(pair, 2, qhi)
+          d2 = raw_load_u64(dp, 16)
+          r2 = raw_load_u64(np, 16)
+          q = w_rt_bigint_alloc_raw_hot_exact(4)
+          raw_store_u64(q + 16, 0, q0)
+          bw = __bdiv_mulhi_u64(q0, d0v)
+          p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+          lo1 = (p1 ## u64) ## i64
+          bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
+          r1 -= lo1
+          qm = r1 * inv
+          qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
+          raw_store_u64(q, 24, qm)
+          raw_store_u64(q, 32, qh)
+          return __bdiv_exact_finish(q, 3, qh)
+        elsif bn == 4 && (low & 1) != 0
+          np = aa + 16
+          dp = bb + 16
+          d0v = raw_load_u64(dp, 0)
+          d1 = raw_load_u64(dp, 8)
+          d2 = raw_load_u64(dp, 16)
+          d3 = raw_load_u64(dp, 24)
+          r0 = raw_load_u64(np, 0)
+          r1 = raw_load_u64(np, 8)
+          r2 = raw_load_u64(np, 16)
+          r3 = raw_load_u64(np, 24)
+          inv = w_rt_bn_modinv_odd(d0v)
+          q = w_rt_bigint_alloc_raw_hot_exact(4)
+          q0 = r0 * inv
+          raw_store_u64(q + 16, 0, q0)
+          bw = __bdiv_mulhi_u64(q0, d0v)
+          p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+          lo1 = (p1 ## u64) ## i64
+          bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
+          r1 -= lo1
+          p2 = ((q0 ## u64) ## u128) * ((d2 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+          lo2 = (p2 ## u64) ## i64
+          bw = (((p2 >> 64) ## u64) ## i64) + __rt_ult64(r2, lo2)
+          r2 -= lo2
+          r3 -= q0 * d3 + bw
+          q1 = r1 * inv
+          raw_store_u64(q + 16, 8, q1)
+          bw = __bdiv_mulhi_u64(q1, d0v)
+          p1b = ((q1 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+          lo1b = (p1b ## u64) ## i64
+          bw = (((p1b >> 64) ## u64) ## i64) + __rt_ult64(r2, lo1b)
+          r2 -= lo1b
+          r3 -= q1 * d2 + bw
+          q2 = r2 * inv
+          raw_store_u64(q + 16, 16, q2)
+          bw = __bdiv_mulhi_u64(q2, d0v)
+          r3 -= q2 * d1 + bw
+          q3 = r3 * inv
+          raw_store_u64(q + 16, 24, q3)
+          return __bdiv_exact_finish(q, 4, q3)
+        elsif (bn == 8 || bn >= 16) && (low & 1) != 0
+          out = w_rt_bigint_alloc_raw_hot(bn)
+          __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
+          return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))
+        elsif bn < 16 && low != 0
+          return __bdiv_exact_short(aa + 16, bb + 16, bn, ctz(low))
       q_he = __bdiv_mag_divexact(aa + 16, an, bb + 16, bn)
       return (ccall_nobox("w_rt_bigint_finish_mag_sub", q_he ## i64) ## i64) + 0
+  __bdiv_exact_signed(a, b)
+
+# The leading-word comparison proves the quotient fits in n words,
+# 2 <= n <= 15. A nonzero low divisor word limits the shift to 63.
+# Only the numerator needs an extra input word for normalization.
+fn __bdiv_exact_short(np, dp, n, shift) (i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  if n == 2
+    # Odd pairs were solved inline, so 1 <= shift <= 63.
+    dh = raw_load_u64(dp, 8)
+    d0 = __rt_lshr64(raw_load_u64(dp, 0), shift) | (dh << (64 - shift))
+    d1 = __rt_lshr64(dh, shift)
+    mid = raw_load_u64(np, 8)
+    r0 = __rt_lshr64(raw_load_u64(np, 0), shift) | (mid << (64 - shift))
+    r1 = __rt_lshr64(mid, shift) | (raw_load_u64(np, 16) << (64 - shift))
+    inv = w_rt_bn_modinv_odd(d0)
+    lo = r0 * inv
+    hi = (r1 - __bdiv_mulhi_u64(lo, d0) - lo * d1) * inv
+    pair = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(pair, 16, lo)
+    raw_store_u64(pair, 24, hi)
+    return __bdiv_exact_finish(pair, 2, hi)
+  r = stack_alloc(256)
+  d = dp
+  if shift != 0
+    d = r + 128
+    __bdiv_exact_copy(d, dp, n, n, shift)
+  __bdiv_exact_copy(r, np, 2 * n, n, shift)
+  q = w_rt_bigint_alloc_raw_hot(n)
+  __bdiv_exact_rows(q + 16, r, d, n, w_rt_bn_modinv_odd(raw_load_u64(d, 0)))
+  __bdiv_exact_finish(q, n, raw_load_u64(q, 8 + n * 8))
+
+-> __bdiv_exact_signed(a, b) (i64 i64) i64
+  Tungsten.noinline!
   if __bgmp_both_ints?(a, b) != 0
     bv = __rt_unbox_int(b)
     if bv == 0
       __alg_die_as("ZeroDivisionError", "division by zero")
     return __bgmp_from_i64(__rt_unbox_int(a) / bv)
-  sc = raw_malloc(32)
+  sc = stack_alloc(32)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   bp = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
@@ -8908,20 +9108,16 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
   an = alen < 0 ? (0 - alen) : alen
   bn = blen < 0 ? (0 - blen) : blen
   if bn == 0
-    raw_free(sc)
     __alg_die_as("ZeroDivisionError", "division by zero")
   if an == 0 || an < bn
-    raw_free(sc)
     return __rt_box_int(0)
   q_neg = ((alen < 0) != (blen < 0)) ? 1 : 0
   if an == 1 && bn == 1
     q0 = __rt_udiv64(raw_load_u64(ap, 0), raw_load_u64(bp, 0))
-    raw_free(sc)
     if q0 == 0
       return __rt_box_int(0)
     return (ccall_nobox("w_rt_bigint_finish_one_limb", q0 ## i64, q_neg ## i64) ## i64) + 0
   q_he = __bdiv_mag_divexact(ap, an, bp, bn)
-  raw_free(sc)
   qsz = raw_load_i32(q_he, 4)
   if q_neg != 0 && qsz > 0
     raw_store_u32(q_he, 4, 0 - qsz)

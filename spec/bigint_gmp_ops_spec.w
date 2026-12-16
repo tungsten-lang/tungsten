@@ -92,6 +92,25 @@ check("big congruent? false", (prod + 43).congruent?(42, big_b), false)
   check("divexact dense [limbs]", (high * ones).divexact(high), ones)
   check("divexact zero low words [limbs]", ((ones - 1) * (high - 1)).divexact(ones - 1), high - 1)
 
+# Dividing by an even word needs the next numerator limb. Exercise
+# the last shift before a whole zero limb and both sides of the
+# boundary between a short solve and the general division path.
+[1, 2, 3, 4, 5, 7, 8, 9, 15, 16].each ->(limbs)
+  limit = 1 << (64 * limbs)
+  q = limit - 3
+  [1, 31, 63].each ->(shift)
+    d = limit - (1 << shift)
+    check("shifted low word [limbs] [shift]", (q * d).divexact(d), q)
+  if limbs > 1
+    d = limit - (1 << 64)
+    check("whole zero word [limbs]", (q * d).divexact(d), q)
+
+word = (1 << 64) - 6
+[1, (1 << 47) - 1, 1 << 47, (1 << 64) - 1, 1 << 64].each ->(q)
+  product = word * q
+  check("word quotient [q]", product.divexact(word), q)
+  check("negative quotient [q]", product.divexact(-word), -q)
+
 # 3. Roots & Perfect Powers
 s_val = (1 << 100) + 777
 sq = s_val * s_val

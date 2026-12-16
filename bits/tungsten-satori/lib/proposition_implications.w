@@ -11,7 +11,7 @@
     hints.any?(-> (th) binop_opcode(th.concl) == OP_AND)
 
 + PropositionImplications
-  ro :assignment
+  ro :assignment, :atoms
 
   -> new(@prover)
     @k = @prover.k
@@ -54,7 +54,12 @@
         a = literal(t)
         b = a
       if a == nil || b == nil
-        return nil
+        # The graph needs exactly two arms per edge pair. A longer
+        # clause can still use the same atom IDs and premise proofs.
+        search = PropositionClauses.new(@prover, self)
+        absurd = search.refute(@clauses, goal.fixes)
+        @assignment = search.assignment
+        return absurd == nil ? nil : @prover.classical_by_contra(goal.concl, absurd)
       # Consecutive edge IDs encode the clause and which arm survives.
       edge = i * 2
       link(edge, b ^ 1, a)
@@ -107,7 +112,7 @@
       @assignment[atom.vkey] = values[v] == 0 ? @k.false_tm : @k.truth_tm
 
   # Literal 2i denotes atom i and 2i+1 its negation. Keep colliding terms
-  # separate and leave non-binary disjunctions to the tableau.
+  # separate and let the caller handle compound arms.
   -> literal(t)
     sign = 0
     while t.tag == :app && t.a.op == OP_NOT

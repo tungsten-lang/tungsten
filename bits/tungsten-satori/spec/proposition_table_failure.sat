@@ -23,3 +23,9 @@
 + binary_distinct (P : ℕ → Prop) (x y : ℕ) (a b c d e f : Prop)
     (u : P x → a) (v : a → b) (w : b → c) (r : c → d) (s : d → e)
     (t : e → f) : P y → f := by auto
++ clause_escape (a b c d e f g : Prop) (h : a ∨ b ∨ c) (u : a → g)
+    (v : b → g) (w : c ∧ d → e) (x : e → f) (y : f → g)
+    (z : ¬c ∨ c ∨ g) : g := by auto
++ clause_opaque (P : ℕ → Prop) (x y : ℕ) (a b c d e f : Prop)
+    (u : P x ∧ a → b) (v : b ∧ a → c) (w : c ∧ b → d) (r : d ∧ c → e)
+    (s : e ∧ d → f) (t : a) : P y → f := by auto

@@ -103,6 +103,18 @@ check("big jacobi", big_a.jacobi(mod_p), 1)
 check("small kronecker even", (5).kronecker(8), -1)
 check("big kronecker", big_a.kronecker(mod_p), big_a.jacobi(mod_p))
 
+# A nonzero square modulo the Mersenne prime 2^521-1. Negating the
+# square changes the sign since the denominator is 3 mod 4.
+jac_p = (1 << 521) - 1
+jac_x = (1 << 260) + (1 << 255) + (1 << 139) + (1 << 59) + 37
+jac_sq = jac_x * jac_x
+check("many-limb Jacobi square", jac_sq.jacobi(jac_p), 1)
+check("many-limb Jacobi negative", (-jac_sq).jacobi(jac_p), -1)
+check("many-limb Jacobi common factor", (3 * jac_sq).jacobi(3 * jac_p), 0)
+check("Jacobi nearly equal prefixes", (jac_p - 2).jacobi(jac_p), -1)
+check("Jacobi equal low words", (jac_p - (1 << 499)).jacobi(jac_p), -1)
+check("many-limb Kronecker even", (-jac_sq).kronecker(2 * jac_p), -1)
+
 check("small nextprime", (14).nextprime, 17)
 check("small prevprime", (17).prevprime, 13)
 big_base = (1 << 80)

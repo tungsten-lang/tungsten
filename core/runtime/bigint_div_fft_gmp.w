@@ -8632,6 +8632,104 @@ fn __bgmp_square_residue(low) (i64) i64
         sign_bit = sign_bit ^ (tz & (__rt_lshr64(v0, 1) ^ __rt_lshr64(v0, 2)))
   __bgmp_jacobi_u128_odd((u_lo ## u64) ## i64, ((u_lo >> 64) ## u64) ## i64, (v_lo ## u64) ## i64, ((v_lo >> 64) ## u64) ## i64, sign_bit)
 
+# Apply both rows from low to high. Each row's absolute coefficient
+# sum is at most 2^shift, so a signed 128-bit accumulator holds a word
+# product and its carry. Delay each store until the next word supplies
+# the high bits of the exact right shift. The two inputs may be reused
+# because both products consume both original words before either store.
+-> __bgmp_jacobi_apply(u, v, n, a, b, c, d, shift) (i64 i64 i64 i64 i64 i64 i64 i64) i64
+  aa = a ## i128
+  ab = b ## i128
+  ac = c ## i128
+  ad = d ## i128
+  cu = 0 ## i128
+  cv = 0 ## i128
+  prev_u = 0 ## i64
+  prev_v = 0 ## i64
+  left = 64 - shift
+  i = 0
+  while i < n
+    x = (raw_load_u64(u, i * 8) ## u64) ## i128
+    y = (raw_load_u64(v, i * 8) ## u64) ## i128
+    pu = aa * x + ab * y + cu ## i128
+    pv = ac * x + ad * y + cv ## i128
+    wu = (pu ## u64) ## i64
+    wv = (pv ## u64) ## i64
+    if i != 0
+      raw_store_u64(u, (i - 1) * 8, prev_u | (wu << left))
+      raw_store_u64(v, (i - 1) * 8, prev_v | (wv << left))
+    prev_u = __rt_lshr64(wu, shift)
+    prev_v = __rt_lshr64(wv, shift)
+    cu = pu >> 64
+    cv = pv >> 64
+    i += 1
+  raw_store_u64(u, (n - 1) * 8, prev_u | ((cu ## i64) << left))
+  raw_store_u64(v, (n - 1) * 8, prev_v | ((cv ## i64) << left))
+  0
+
+# Both magnitudes are odd and occupy n words after zero extension.
+# Use their leading bits for order, and the low words for reciprocity
+# and trailing zeros. Return 0 on an inconclusive prefix, +1 or -1
+# after an exact block of binary Jacobi steps.
+-> __bgmp_jacobi_batch(u, v, n) (i64 i64 i64) i64
+  top = (n - 1) * 8
+  x = raw_load_u64(u, top) ## i64
+  y = raw_load_u64(v, top) ## i64
+  align = clz(x | y) - 1
+  if align < 0
+    x = __rt_lshr64(x, 1)
+    y = __rt_lshr64(y, 1)
+  elsif align > 0
+    x = (x << align) | __rt_lshr64(raw_load_u64(u, top - 8), 64 - align)
+    y = (y << align) | __rt_lshr64(raw_load_u64(v, top - 8), 64 - align)
+  lo = raw_load_u64(u, 0) ## i64
+  other = raw_load_u64(v, 0) ## i64
+  a = 1 ## i64
+  b = 0 ## i64
+  c = 0 ## i64
+  d = 1 ## i64
+  shift = 0 ## i64
+  parity = 0 ## i64
+  while shift < 60
+    # Each leading approximation starts with error <1. Subtracting
+    # and halving at least once preserves that bound plus one unit
+    # for rounding per step. At most 60 steps means the two errors
+    # together stay below 128. Fall back when order is ambiguous.
+    delta = x - y
+    if delta >= -128 && delta <= 128
+      break
+    diff = lo - other
+    if diff == 0
+      break
+    tz = ctz(diff)
+    # Four exact low bits remain, enough for all mod-8 signs.
+    if shift + tz > 60
+      break
+    if delta < 0
+      parity = parity ^ ((lo & other) >> 1)
+      other = lo
+      y = x
+      diff = 0 - diff
+      delta = 0 - delta
+      temp = a
+      a = c
+      c = temp
+      temp = b
+      b = d
+      d = temp
+    parity = parity ^ (tz & ((other >> 1) ^ (other >> 2)))
+    x = delta >> tz
+    lo = __rt_lshr64(diff, tz)
+    a -= c
+    b -= d
+    c = c << tz
+    d = d << tz
+    shift += tz
+  if shift == 0
+    return 0
+  __bgmp_jacobi_apply(u, v, n, a, b, c, d, shift)
+  1 - ((parity & 1) << 1)
+
 -> __bgmp_jacobi_odd_large(ap, alen, np, nlen) (i64 i64 i64 i64) i64
   an = alen < 0 ? (0 - alen) : alen
   if an == 0
@@ -8737,6 +8835,25 @@ fn __bgmp_square_residue(low) (i64) i64
       tail = __bgmp_jacobi_u64_odd_sign(rem, v0, 0)
       raw_free(u_alloc)
       return result * tail
+    # The two buffers each have nlen limbs. Retain the existing
+    # one- through four-limb kernels and unbalanced reduction paths.
+    if (ulen >= 5 || vlen >= 5) && ulen <= vlen + 1 && vlen <= ulen + 1
+      n = ulen > vlen ? ulen : vlen
+      if ulen < n
+        raw_store_u64(u, ulen * 8, 0)
+      if vlen < n
+        raw_store_u64(v, vlen * 8, 0)
+      block_sign = __bgmp_jacobi_batch(u, v, n)
+      if block_sign != 0
+        if block_sign < 0
+          sign_bit = sign_bit ^ 1
+        ulen = n
+        vlen = n
+        while ulen > 0 && raw_load_u64(u, (ulen - 1) * 8) == 0
+          ulen -= 1
+        while vlen > 0 && raw_load_u64(v, (vlen - 1) * 8) == 0
+          vlen -= 1
+        next
     cmp = ulen != vlen ? (ulen > vlen ? 1 : -1) : __rt_sext32(ccall_nobox("w_rt_mag_cmp", u ## i64, ulen ## i64, v ## i64, vlen ## i64) ## i64)
     if cmp == 0
       raw_free(u_alloc)

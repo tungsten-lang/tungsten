@@ -15,9 +15,8 @@
 #                 language's own rules (int ⊕ int, float ⊕ float, `.size`
 #                 of an array is a machine int, string ⊕ string is text).
 # Name-based guesses about an UNKNOWN receiver are not evidence. A receiver
-# known to be a String is the exception for `to_i`: the runtime returns a
-# heap BigInt past i64, so the result is the boxed promotable type :int.
-# Typing that :i64 unboxes the pointer (`s.to_i * 3`). `to_i` on any other
+# known to be a String or a boxed integer can return a heap BigInt
+# from `to_i`. Preserve that magnitude and identity. `to_i` on any other
 # receiver, and `to_s`, still answer by name (see their comment) because
 # the compiler's own sources depend on them.
 #
@@ -312,11 +311,11 @@
       if node.name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && is_integer_like_type(recv_t)
         return :bool
     if node.name == "to_i" && node.args != nil && node.args.size() == 0
-      # String#to_i is an arbitrary-precision Int. A known String receiver
-      # (literal, string local, or to_s) stays :int so the next arithmetic
-      # promotes instead of unboxing a heap BigInt. Any other receiver keeps
-      # the name-based :i64 guess.
-      if recv_t == :string
+      # String#to_i may produce a BigInt. Integer#to_i returns self,
+      # so a local holding the result must also keep the boxed value.
+      if recv_t == :bigint
+        return :bigint
+      if recv_t == :string || recv_t == :int
         return :int
       return :i64
     # bool_array is its own legacy type and not in is_array_type?, so name it

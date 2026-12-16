@@ -17,8 +17,7 @@
 # DEFINED (w_to_i64 family, low 64 bits) — never nanunbox, which reads
 # pointer bits from a promoted BigInt (nondeterministic allocator garbage).
 #
-# Compiled-only: (a)'s wrap answers are the i64-default machine semantics;
-# the walker's exact answers differ by design on unhinted overflow shapes.
+# Compiled-only because the explicit machine casts check raw slot lowering.
 # Run: bin/tungsten -o /tmp/pd spec/compiler/promotion_determinism_spec.w && /tmp/pd
 
 -> check(name, got, want)
@@ -30,20 +29,25 @@
 
 # (a) Alpha-renaming invariance: identical shape under five names, spanning
 # the ones core methods use heavily (x, q) and ones they don't (ab, foo).
-# Each var gets a beyond-i64 integer from to_i, then reduces mod 97 — the
-# promoted raw slot holds the defined low-64 truncation, so every name must
-# give the same answer.
+# String#to_i produces the exact Int. By Fermat's little theorem,
+# (10^97 - 1) % 97 == 9. An explicit i64 cast keeps only the low
+# word, which is all ones here. Both results must be name independent.
 nines = "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
 x = nines.to_i
-check("alpha.x", x % 97, -1)
+check("alpha.x", x % 97, 9)
+check("alpha.i64.x", (x ## i64) % 97, -1)
 q = nines.to_i
-check("alpha.q", q % 97, -1)
+check("alpha.q", q % 97, 9)
+check("alpha.i64.q", (q ## i64) % 97, -1)
 z = nines.to_i
-check("alpha.z", z % 97, -1)
+check("alpha.z", z % 97, 9)
+check("alpha.i64.z", (z ## i64) % 97, -1)
 ab = nines.to_i
-check("alpha.ab", ab % 97, -1)
+check("alpha.ab", ab % 97, 9)
+check("alpha.i64.ab", (ab ## i64) % 97, -1)
 foo = nines.to_i
-check("alpha.foo", foo % 97, -1)
+check("alpha.foo", foo % 97, 9)
+check("alpha.i64.foo", (foo ## i64) % 97, -1)
 
 # (b) Free reads from nested definitions still pin the var boxed — the
 # global slot stays live and exact.

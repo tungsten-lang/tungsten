@@ -1113,6 +1113,10 @@
       raw_int_candidate = false
       machine_type = nil
       inferred = :bigint
+    elsif value_is_int_literal && val[:type] == :raw_i64 && !raw_int_candidate
+      # The checked box of a wide literal may be a heap integer. A
+      # later to_i must preserve that box even when stored in a local.
+      inferred = :int
     # The raw-typed arm honors the candidate gate exactly like the
     # :raw_int arm below: a var analysis pinned (notably a plain-ccall
     # argument, which the ccall ABI forwards RAW with no box at the call

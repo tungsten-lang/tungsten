@@ -1113,9 +1113,10 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     is_raw_load = name in ("stack_alloc" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_bits_to_f64" "raw_bits_to_f32" "raw_f64_to_bits" "raw_f32_to_bits" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch") && node.receiver == nil
     args_are_values = is_index_call || is_raw_ccall || is_raw_load || ((name == "mulhi" || name == "addcarry" || name == "subborrow") && node.receiver == nil && node.args != nil && node.args.size() == 2)
     # Receiver of any method call needs WValue at the dispatch boundary,
-    # except for 0-arg integer predicates/conversions that lower directly on
-    # raw machine ints in lower_method_call.
-    is_raw_recv_method = node.receiver != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?" "to_i" "sqrt")
+    # except for methods lowered directly on raw integers. BigInt#to_i
+    # returns the receiver itself. Reboxing a promoted receiver on each
+    # read would allocate a different object at every use.
+    is_raw_recv_method = node.receiver != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?" "sqrt")
     if node.receiver != nil
       if is_raw_recv_method
         visit_promote_node(node.receiver, records, declared_types, mod)

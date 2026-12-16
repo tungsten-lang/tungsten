@@ -18,4 +18,15 @@ check_bits("negative identity", negative.to_i, negative)
 check_bits("multilimb identity", multilimb.to_i, multilimb)
 check_bits("surplus arguments", multilimb.to_i(1, 2, 3), multilimb)
 
+# Exercise local promotion independently of top-level global storage.
+# Assigning the result must preserve both the high limbs and the box.
+-> check_locals()
+  a = 140_737_488_355_328
+  b = 18_446_744_073_709_551_617
+  x = a.to_i()
+  y = b.to_i()
+  check_bits("assigned wide literal", x, a)
+  check_bits("assigned multilimb literal", y, b)
+
+check_locals()
 << "PASS BigInt#to_i source autoload and receiver identity"

@@ -11,22 +11,29 @@
     @work = 131072
 
   -> refute(clauses, fixes)
-    @clauses = clauses
+    # Keep the caller's premises intact. The worklist grows as we find
+    # compound arms, including inside previously generated clauses.
+    @clauses = clauses.dup
     @fixes = fixes
-    n = clauses.size
-    @start = i64[n + 1]
+    @original = clauses.size
+    @start = i64[514]
+    @guard = i64[513]
+    @expanded = i64[512]
     @lits = i64[2048]
     @seen = i64[512]
     @used = 0
     i = 1
-    while i < n
+    while i < @clauses.size
       @start[i] = @used
       @tautology = false
-      if !flatten(clauses[i].concl, false, i)
+      if i >= @original && !append_literal(@guard[i] ^ 1, i)
+        return nil
+      if !flatten(@clauses[i].concl, false, i)
         return nil
       if @tautology
         @used = @start[i]
       i += 1
+    n = @clauses.size
     @start[n] = @used
 
     # Positive reasons name a clause, -1 marks a decision and zero
@@ -71,10 +78,32 @@
     op = binop_opcode(t)
     if (denied && op == OP_AND) || (!denied && (op == OP_OR || op == OP_IMP))
       return flatten(t.a.b, op != OP_OR, id) && flatten(t.b, denied, id)
-    v = @graph.literal(t)
-    if v == nil
+    u = @graph.intern(t, denied ? 1 : 0)
+    if u == nil
       return false
-    u = denied ? v ^ 1 : v
+    if prop_connective?(t) && @expanded[u] == 0
+      if !expand_guard(t, op, denied, u)
+        return false
+    append_literal(u, id)
+
+  # A remaining compound arm implies two facts. For example, a choice
+  # containing C = (p ∧ q) needs just ¬C ∨ p and ¬C ∨ q. Generate only
+  # the direction in use, once per signed term. The two theorems keep
+  # C as an assumption, ready for replay if a conflict uses either one.
+  -> expand_guard(t, op, denied, u)
+    if @clauses.size + 2 > 513
+      return false
+    @expanded[u] = 1
+    th = @k.assume(denied ? @k.neg_tm(t) : t)
+    if op != OP_AND
+      th = @prover.d.proposition_rules.expand(th, t, op, denied)
+    @guard[@clauses.size] = u
+    @clauses.push(@k.conj1(th))
+    @guard[@clauses.size] = u
+    @clauses.push(@k.conj2(th))
+    true
+
+  -> append_literal(u, id)
     if @seen[u ^ 1] == id
       @tautology = true
     elsif @seen[u] != id
@@ -225,10 +254,34 @@
       if id > 0
         atom = @graph.atoms[u >> 1]
         lit = (u & 1) == 0 ? atom : @k.neg_tm(atom)
+        if id < @original && @clauses[id].hyps.size == 1 && tm_eq(@clauses[id].hyps[0], lit)
+          next
         if hyps_has?(proof.hyps, lit)
-          reason = replay(@clauses[id], lit)
+          reason = derive(id, u, lit)
           proof = @k.mp(@k.disch(lit, proof), reason)
     proof
+
+  # A guarded fact normally leaves its guard for an earlier trail entry.
+  # When the guard itself is forced false, refute the fact under that
+  # assumption and discharge it here.
+  -> derive(id, u, lit)
+    if id >= @original && (@guard[id] ^ 1) == u
+      absurd = replay(@clauses[id], nil)
+      return (u & 1) == 0 ? @prover.classical_by_contra(lit, absurd) : @k.not_intro(lit.b, absurd)
+    replay(@clauses[id], lit)
+
+  # Close an impossible arm with its unit proof or a refuted guard
+  # directly. A refuted guard recurses only into its own subterms.
+  # Other reasons stay on the trail to avoid duplicating shared proofs.
+  -> fact(atom, sign)
+    u = @graph.intern(atom, sign)
+    lit = sign == 0 ? atom : @k.neg_tm(atom)
+    id = @reason[u]
+    if id >= @original && (@guard[id] ^ 1) == u
+      return derive(id, u, lit)
+    if id > 0 && id < @original && tm_eq(@clauses[id].concl, lit)
+      return @clauses[id]
+    @k.assume(lit)
 
   # Prove the one forced literal (or False in a conflict). Each other
   # arm contradicts an earlier assignment. Keep the growing contradiction
@@ -244,7 +297,7 @@
     elsif binop_opcode(t) != OP_OR
       if pivot != nil && tm_eq(t, pivot)
         return th
-      absurd = neg ? @k.not_elim(th, @k.assume(t.b)) : @k.not_elim(@k.assume(@k.neg_tm(t)), th)
+      absurd = neg ? @k.not_elim(th, fact(t.b, 0)) : @k.not_elim(fact(t, 1), th)
       return pivot == nil ? absurd : @k.false_elim(absurd, pivot)
     a = replay(@k.assume(th.concl.a.b), pivot)
     b = replay(@k.assume(th.concl.b), pivot)

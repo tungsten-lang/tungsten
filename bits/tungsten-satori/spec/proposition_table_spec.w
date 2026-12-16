@@ -19,7 +19,7 @@ proof_source_blocks(path).each -> (block)
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
   if name == "parity_hint"
     expected = ["axiom:shade"]
-  if name == "binary_hint" || name == "clause_hint"
+  if ["binary_hint", "clause_hint", "nested_hint"].include?(name)
     expected = ["axiom:color_link"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
@@ -37,7 +37,8 @@ expected = {
   "wide_gap" => "a = True, b = True, c = True, d = True, e = False, f = False, g = False, h = False",
   "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True",
   "even_cycle" => "a = True, b = False, c = True, d = False, e = True, f = False, g = True, h = False",
-  "clause_escape" => "a = False, b = False, c = True, d = False, e = False, f = False, g = False"}
+  "clause_escape" => "a = False, b = False, c = True, d = False, e = False, f = False, g = False",
+  "nested_escape" => "a = False, b = True, c = True, d = True, e = False, f = True, g = False"}
 bad = parse_program(File.read("bits/tungsten-satori/spec/proposition_table_failure.sat"))
 if bad.size != expected.size + 7
   raise "missing propositional controls"
@@ -162,7 +163,43 @@ graph = PropositionImplications.new(prover)
 if graph.prove(wide, []) != nil || graph.assignment == nil || prover.checked_assignment(wide, [], graph.assignment) == nil
   raise "missing three-way counterexample"
 compound = k.bin("∨", x, k.bin("∧", y, atoms[0]))
+nested = Goal.new(wide.fixes, [["h", compound]], x)
 graph = PropositionImplications.new(prover)
-if graph.prove(g.add_hyp("compound", compound), []) != nil || graph.assignment != nil
-  raise "a disjunction containing a conjunction should fall back to the tableau"
+if graph.prove(nested, []) != nil || graph.assignment == nil || prover.checked_assignment(nested, [], graph.assignment) == nil
+  raise "missing nested counterexample"
+closed = nested.add_hyp("no", k.neg_tm(atoms[0]))
+proof = PropositionImplications.new(prover).prove(closed, [])
+if proof == nil || !tm_eq(proof.concl, x) || proof.hyps.size != 2 || !proof.tags.empty?()
+  raise "the proof did not discharge the compound arm"
+
+# The number of premises alone does not measure the width of a choice.
+choice = k.bin("∧", vars[0][1], vars[1][1])
+target = vars[1][1]
+i = 2
+while i < 40
+  choice = k.bin("∨", choice, k.bin("∧", vars[i][1], vars[i + 1][1]))
+  target = k.bin("∨", target, vars[i + 1][1])
+  i += 2
+single = Goal.new(arr_sub(vars, 0, 40), [["choices", choice]], target)
+if !prop_implication_candidate?(single, []) || PropositionImplications.new(prover).prove(single, []) == nil
+  raise "missed a single premise with many alternatives"
+
+# Charge the repeated subtree once. A huge input or a generated pair
+# crossing the clause limit must still leave the other tactics available.
+group = k.bin("∨", x, big)
+facts = [["no", k.neg_tm(x)]]
+while facts.size < 4
+  facts.push(["h" + facts.size.to_s, group])
+if PropositionImplications.new(prover).prove(Goal.new([], facts, x), []) == nil
+  raise "missed a shared compound arm"
+while facts.size < 10
+  facts.push(["h" + facts.size.to_s, group])
+pair = k.bin("∧", compound, compound)
+many = []
+while many.size < 254
+  many.push(["h" + many.size.to_s, pair])
+[facts, many].each -> (premises)
+  graph = PropositionImplications.new(prover)
+  if graph.prove(Goal.new([], premises, x), []) != nil || graph.assignment != nil
+    raise "clause expansion ignored a search bound"
 << "Propositional proof and counterexample checks passed"

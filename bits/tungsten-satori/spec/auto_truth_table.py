@@ -4,7 +4,7 @@
 Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
-Exercise overlapping equivalences, signed cycles and pairs of three-way choices.
+Exercise overlapping equivalences, signed cycles, three-way choices and nested clauses.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -126,6 +126,21 @@ def main():
         premises.append(combine(result, implies, h))
         formula = h
         for premise in reversed(premises):
+            formula = combine(premise, implies, formula)
+        cases.append(formula)
+    audit(binary, names, valuations, cases)
+
+    # A choice between two compound formulas should imply the target
+    # through either arm. Reverse one rule in half the cases. Evaluate
+    # both polarities of shared subformulas without introducing variables.
+    cases = []
+    for x, y, z, w in itertools.product(operators, repeat=4):
+        left, right = combine(a, x, b), combine(c, y, d)
+        mid, goal = combine(e, z, f), combine(g, w, h)
+        via_right = combine(right, implies, mid) if w in (conj, disj) else combine(mid, implies, right)
+        formula = goal
+        for premise in (combine(mid, implies, goal), via_right,
+                        combine(left, implies, mid), combine(left, disj, right)):
             formula = combine(premise, implies, formula)
         cases.append(formula)
     audit(binary, names, valuations, cases)

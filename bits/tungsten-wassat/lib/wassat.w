@@ -131,6 +131,7 @@ use trim
 use explain
 use structural_pruning
 use byte_relations
+use roster_bound/drat
 use resource_capacity
 use portfolio
 use channel_cover
@@ -166,9 +167,11 @@ use cover_split
   << "    wassat certify <problem.cnf> --regular <path>  certify a regular graph obstruction"
   << "    wassat certify <problem.cnf> --naked <path>   certify a naked-single search"
   << "    wassat certify <problem.cnf> --roster <path>  prove a roster capacity bound"
+  << "    wassat certify <problem.cnf> --roster-drat <path>  prove a roster bound in DRAT"
   << "    wassat certify <problem.cnf> --demands <path>  prove weighted conditional demands"
   << "    wassat certify <problem.cnf> --aig <path>  prove AND gate rewrites in DRAT"
   << "    wassat certify <problem.cnf> --relations <path>  certify byte relations"
+  << "    wassat certify <problem.cnf> --byte-drat <path>  reprove byte equivalences in DRAT"
   << "    wassat certify <problem.cnf> --latin <path>  prove a selector Latin obstruction"
   << "    wassat certify <problem.cnf> --project <path>  certify an inferred project schedule bound"
   << "    wassat portfolio <problem.cnf> --proof <path>"
@@ -469,7 +472,8 @@ use cover_split
   formats = { "--veripb": "VeriPB", "--circuit": "exhaustive circuit", "--assertions": "projected DRAT",
               "--comparisons": "projected DRAT", "--regular": "regular graph", "--naked": "naked single",
               "--roster": "roster", "--demands": "demand tree", "--aig": "projected DRAT",
-              "--relations": "byte relation", "--latin": "selector Latin", "--project": "project" }
+              "--relations": "byte relation", "--latin": "selector Latin", "--project": "project",
+              "--byte-drat": "projected DRAT", "--roster-drat": "projected DRAT" }
   unless args.size == 4 && formats.has_key?(args[2])
     raise "usage: wassat certify <problem.cnf> [formats.keys.join("|")] <path>"
   input = args[1]; dest = args[3]; quiet = dest == "-"
@@ -488,10 +492,14 @@ use cover_split
       closed = false
       if kind == "demand tree"
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
+      elsif args[2] == "--byte-drat"
+        closed = wassat_byte_drat(formula, tmp, clock_ms()+4900000)
       elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
-        part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig"
+        part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])
-        if args[2] == "--aig"
+        if args[2] == "--roster-drat"
+          closed = WassatRoster.new(formula, i64[2], clock_ms()+4900000).drat(writer)
+        elsif args[2] == "--aig"
           closed = wassat_aig_miter_unsat?(formula, writer)
         elsif args[2] == "--assertions"
           closed = wassat_assertion_split(formula, clock_ms()+4900000, i64[6], false, writer)

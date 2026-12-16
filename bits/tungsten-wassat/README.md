@@ -13,6 +13,24 @@ without CaDiCaL. Independent checkers verified the three DRAT proofs and
 seven structural certificates. The report covers the explicit `certify`
 modes, checkers and measured times.
 
+Two additional opt-in modes emit ASCII DRAT for the original DIMACS input.
+Both return `UNKNOWN` when they cannot complete the derivation. The table
+in the report above still records the earlier structural certificates.
+
+```sh
+wassat certify circuit.cnf --byte-drat circuit.drat
+drat-trim circuit.cnf circuit.drat
+wassat certify shifts.cnf --roster-drat shifts.drat
+drat-trim shifts.cnf shifts.drat
+```
+
+The byte mode proves candidate bit equalities by propagation and bounded
+case splits. It reuses local parity proofs only across identical clause
+templates, translating each literal back to the original wire. The roster
+mode introduces fresh weighted counters, proves adjacent exchanges of
+terms, and bounds each prefix by its remaining budget and last two days.
+The proof files can be much larger than the structural certificates.
+
 The native gate-miter sweep runs automatically in unrestricted `--fast` and
 standalone `--drat FILE` solves. It recognizes grouped gate definitions feeding
 an asserted XOR or XNOR, simulates the two cones, and uses incremental Wassat

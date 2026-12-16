@@ -12,6 +12,7 @@
     @values_used = 0; @nleaf = 0; @constant = 0; @small = 0; @pairs = 0
     @record = false
     @preference_proof = nil
+    @drat_leaves = nil
 
   # Declare the immutable parser buffers once; every scan uses raw i64 loads.
   -> bind_flat(@lits, @offs, @lens) (i64[] i64[] i64[])
@@ -511,6 +512,12 @@
     i = 0
     while i < n
       @weights[@bool_vars[i]] += @bool_weights[i]; i += 1
+    if @drat_leaves != nil
+      return 0 if value != @length[d]
+      flags = []; i = 0
+      while i < n
+        flags.push(@bool_vars[i]); i += 1
+      @drat_leaves[d] = flags
     if @record
       @preference_proof << "bool [@start[d]] [constant]"
       i = 0
@@ -542,6 +549,9 @@
       while j < 2049
         best = j if @bound_counts[j] > 0 && (best < 0 || @bound_counts[j] > @bound_counts[best]); j += 1
       if best >= 0 && inequality(0 - a - 1, 0 - b - 1, d + 1, best - 1024) == 1
+        if @drat_leaves != nil
+          return 0 if @length[a]+@length[b]+best-1024 != @length[d]
+          @drat_leaves[d] = nil
         @preference_proof << "sum [@start[d]] [best-1024] [@start[a]] [@start[b]]\n" if @record
         @constant += best - 1024
         return 0 if preference(a, depth + 1) == 0
@@ -619,6 +629,7 @@
           v += 1
         return 0 if found == 0 || @used_flag[found] != 0
         @used_flag[found] = 1; ew = @weights[found] if ew == -1
+        @pair_flag[i] = found if @drat_leaves != nil
         return 0 if @weights[found] != ew
       if i + 2 < @nleaf
         found = 0; v = 1
@@ -630,6 +641,7 @@
           v += 1
         return 0 if found == 0 || @used_flag[found] != 0
         @used_flag[found] = 1; gw = @weights[found] if gw == -1
+        @gap_flag[i] = found if @drat_leaves != nil
         return 0 if @weights[found] != gw
       i += 1
     return 0 if ew <= 0 || gw <= 0 || !verify_windows
@@ -684,7 +696,7 @@
                 while v <= @nv
                   budget += @weights[v]; v += 1
                 result = count_bound(required, budget)
-                if @record && result == -1
+                if (@record || @drat_leaves != nil) && result == -1
                   @hour_root = best
                   @preference_root = r
                 return -1 if result == -1 && !poll

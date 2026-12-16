@@ -85,8 +85,7 @@
     i += 1
   1
 
--> wassat_byte_linear_oracle(flat, local, stop, deadline, m, trace = nil)
-  return nil if wassat_byte_poll(m, stop, deadline) != 0
+-> wassat_byte_region_clauses(flat, local)
   clauses = []; c = []; i = 0
   while i < local[2]
     if flat[i] == 0
@@ -94,6 +93,11 @@
     else
       c.push(flat[i])
     i += 1
+  clauses
+
+-> wassat_byte_linear_oracle(flat, local, stop, deadline, m, trace = nil)
+  return nil if wassat_byte_poll(m, stop, deadline) != 0
+  clauses = wassat_byte_region_clauses(flat, local)
   s = Wassat.new(local[0], clauses, 0, 0)
   s.set_stop_cell(stop); s.disable_walk; s.disable_inprocess; s.enable_fixed_caps
   assumptions = [-1, -2, -3, -4, -5, -6, -7, -8]
@@ -149,10 +153,10 @@
   m[22] += 1
   images
 
--> wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace = nil)
+-> wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace = nil, drat = nil)
   nv = formula["nvars"]; mapping = nil; mapped = nil; flat = nil
   local = i64[11]; region = i64[18]
-  cache_flat = []; cache_meta = []; cache_images = []
+  cache_flat = []; cache_meta = []; cache_images = []; proofs = []
   ng = m[16]; g = 0
   while g < ng
     return 0 if wassat_byte_poll(m, stop, deadline) != 0
@@ -173,6 +177,10 @@
         return 0 if cache_flat.size >= 4
         images = wassat_byte_linear_oracle(flat, local, stop, deadline, m, trace)
         return 0 if images == nil
+        if drat != nil
+          proof = drat.parity_proof(flat, local, images, stop, deadline, m)
+          return 0 if proof == nil
+          proofs.push(proof)
         fc = i64[local[2]]; mc = i64[11]; j = 0
         while j < local[2]
           fc[j] = flat[j]; j += 1
@@ -183,6 +191,7 @@
         cache_flat.push(fc); cache_meta.push(mc); cache_images.push(images)
         m[20] += 1
       images = cache_images[hit]
+      drat.region(proofs[hit], mapped) if drat != nil
       trace << "region [m[16]] [hit] [region[0]] [region[1]]\n" if trace != nil
       p = 80 * m[16]
       return 0 if p + 80 > groups.size || 256 * (m[16] + 1) > tables.size

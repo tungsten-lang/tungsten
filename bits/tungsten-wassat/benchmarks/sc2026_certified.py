@@ -16,7 +16,7 @@ import counting_proof
 
 FIELDS = ("instanceid verdict generator checker solve_s proof_s total_s check_s "
           "cnf_sha256 files bytes evidence_sha256").split()
-PROJECTED = {"assertions", "comparisons", "aig"}
+PROJECTED = {"assertions", "comparisons", "aig", "byte-drat", "roster-drat"}
 NATIVE_CPP = {"naked", "demands", "latin", "relations", "project"}
 NATIVE_PY = {"regular", "roster"}
 DRAT = {"drat", "cadical", "pair-drat", "split-0", "split-1", "split-2", "split-3"} | PROJECTED

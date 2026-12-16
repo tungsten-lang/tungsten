@@ -1,6 +1,6 @@
 # Input-derived order-domain roster bounds. This worker proves original-clause
-# sufficiency and a run-counting contradiction, but does not produce DRAT.
-# It is admitted only as a spare parallel fast-mode lane; proof mode falls back.
+# sufficiency and a run-counting contradiction in a spare fast-mode lane.
+# The explicit --roster-drat mode uses the separate prefix counter proof.
 use roster_bound/refuter
 
 # Metrics: 0 stop (1 cancellation, 2 deadline, 3 work cap), 1 polls,

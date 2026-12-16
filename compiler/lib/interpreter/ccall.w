@@ -310,13 +310,11 @@
       if args.size() != 2 || !(type(args[1]) in ("Int" "BigInt"))
         raise "w_int expects one Integer argument"
       return args[1]
-    when "w_u64"
-      # Unsigned machine-word boxing has the same tree-walker representation:
-      # Integer values are arbitrary precision already. Keep the explicit
-      # boundary so source methods can share their native boxing decision with
-      # eval mode, including values above signed i64 max.
+    when "w_u64", "w_u128"
+      # The machine ascription already wrapped the unsigned value to its
+      # declared width. Boxing preserves the entire Integer in the tree walker.
       if args.size() != 2 || !(type(args[1]) in ("Int" "BigInt"))
-        raise "w_u64 expects one Integer argument"
+        raise "[cname] expects one Integer argument"
       return args[1]
     when "w_freeze"
       if args.size() != 2

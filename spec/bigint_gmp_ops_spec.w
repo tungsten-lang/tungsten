@@ -128,6 +128,26 @@ check("largest one-limb degree 63", ((1 << 64) - 1).iroot_rem(63), [2, (1 << 63)
   check("wide cube remainder [width]", (exact + offset).iroot_rem(3), [mixed, offset])
 
 # 4. Number theory (gcdext, invmod, jacobi, kronecker, nextprime, prevprime, remove_factor)
+# One-limb inputs whose product needs both halves of a u128. On
+# ARM64 the public method passes this product to the boxing helper.
+lcm_a = 0xb0a19ea2b19a21fc
+lcm_b = 0xa5170e48e2c37f2b
+check("one-word lcm high half", lcm_a.lcm(lcm_b), 0x71e8139f3dad611e2a690cb7a6b3b954)
+
+# For p a power of two, gcd(p + 1, p + 3) divides 2 and is odd.
+# Also exercise the exact remainder, a shared power of two too large
+# to box inline, and the first pair beyond the ARM64 scratch limit.
+[127, 128, 129, 255, 256, 257].each ->(n)
+  p = 1 << (64 * n - 2)
+  left = p + 1
+  right = p + 3
+  check("close gcd", left.gcd(right), 1)
+  check("signed close lcm", (-left).lcm(right), left * right)
+  check("exact close gcd", (p + 6).gcd(p + 4), 2)
+  check("large common factor", (p * 3).lcm(p * 2), p * 6)
+  check("aliased lcm", left.lcm(left), left)
+  check("unequal lengths", (p - 1).gcd((p >> 64) - 1), 3)
+
 g, x, y = big_a.gcdext(big_b)
 check("big gcdext identity", big_a * x + big_b * y, g)
 check("big gcdext matches gcd", g, big_a.gcd(big_b))

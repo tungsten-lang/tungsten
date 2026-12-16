@@ -93,7 +93,12 @@ class ProofTest(unittest.TestCase):
             counting_proof.pigeonhole(proof, nv, rows, prefix)
 
         triangle = [[1, 2], [1, 3], [2, 3], [-1, 4], [-2, 5], [-4, 5], [-2, -4], [-3, -5]]
+        odd_cycle = [[1, 2], [1, 3], [2, 3], [-1, -2], [-1, -3], [-2, -3]]
+        parity = [[1, 2], [-1, -2], [1, -2], [-1, 2]]
         for method, (nv, rows) in [(counting_proof.cover, (5, triangle)),
+                                   (counting_proof.exact_partition, (3, odd_cycle)),
+                                   (counting_proof.buckets, (6, matrix + pairs)),
+                                   (counting_proof.gaussian, (2, parity)),
                                    (pigeonhole, (6, matrix + pairs)),
                                    (counting_proof.timetable, timetable()),
                                    (counting_proof.transitions, transitions()),

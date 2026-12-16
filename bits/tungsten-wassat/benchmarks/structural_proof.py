@@ -8,16 +8,45 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "competition"))
+import check_backdoor
+import check_bin_order
 import check_bounds
 import check_circular
+import check_crossing
+import check_functional
+import check_hypergraph
+import check_inverse
+import check_packing
 import check_signed_product
+import check_sort_miter
+import check_treewidth
 import check_word_reach
 from check_output import parse_cnf
 
-FAMILIES = ("words", "circular", "signed", "plane", "parity", "tensor", "square")
+FAMILIES = ("words", "circular", "signed", "plane", "parity", "tensor", "square",
+            "inverse", "treewidth", "ordering", "functional", "backdoor", "packing", "crossing",
+            "hypergraph", "bin-order")
 
 
 def evaluate(path, family, proof, replay):
+    if family == "bin-order":
+        return check_bin_order.check(*parse_cnf(path), proof, replay)
+    if family == "hypergraph":
+        return check_hypergraph.check(parse_cnf(path)[1], proof, replay)
+    if family == "crossing":
+        return check_crossing.check(*parse_cnf(path), proof, replay)
+    if family == "packing":
+        return check_packing.check(path, proof, replay)
+    if family == "backdoor":
+        return check_backdoor.check(*parse_cnf(path), proof, replay)
+    if family == "functional":
+        return check_functional.check(*parse_cnf(path), proof, replay)
+    if family == "ordering":
+        return check_sort_miter.check(*parse_cnf(path), proof, replay)
+    if family == "treewidth":
+        return check_treewidth.check(path, proof, replay)
+    if family == "inverse":
+        return check_inverse.check(*parse_cnf(path), proof, replay)
     if family == "words":
         values, programs = check_word_reach.extract(*check_word_reach.unpack(path))
         check = check_word_reach.replay_reach if replay else check_word_reach.check_reach

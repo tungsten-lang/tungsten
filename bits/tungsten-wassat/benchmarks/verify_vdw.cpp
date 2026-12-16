@@ -1,8 +1,8 @@
 // Independent exhaustive check for a pair-encoded interval coloring.
 // c++ -O3 -std=c++17 -pthread verify_vdw.cpp -o verify_vdw
-// ./verify_vdw input.cnf n blue_width threads [new_trace_directory]
+// ./verify_vdw input.cnf n blue_width threads [new_trace_directory [red_width]]
 //
-// Check that every site must have a color, all red 4-APs are forbidden,
+// Check that every site must have a color, all red 3- or 4-APs are forbidden,
 // and all blue k-APs are forbidden. Additional clauses may only strengthen
 // these requirements. Dropping duplicate colors preserves each prohibition.
 // Search this necessary subproblem with no reflection or symmetry cut.
@@ -56,7 +56,7 @@ struct Node {
     std::array<unsigned char, capacity> selected{};
 };
 
-Node read_problem(Problem& p, std::istream& input, int n, int k) {
+Node read_problem(Problem& p, std::istream& input, int n, int k, int r) {
     std::string header, format;
     int nv, nc;
     if (!(input >> header >> format >> nv >> nc) || header!="p" || format!="cnf" ||
@@ -83,16 +83,17 @@ Node read_problem(Problem& p, std::istream& input, int n, int k) {
         require({2*i+1,2*i+2});
         root.free.add(i);
     }
-    // A red triple forbids the fourth point, whichever of the four is
-    // missing. Index the other three points by the latest choice.
-    for (int a=0; a<n; ++a) for (int d=1; a+3*d<n; ++d) {
+    // Index what remains of a red progression by its latest choice.
+    // For triples, pad with the newly selected (hence red) point.
+    for (int a=0; a<n; ++a) for (int d=1; a+(r-1)*d<n; ++d) {
         Row row;
-        for (int j=0; j<4; ++j) row.push_back(-2*(a+j*d)-1);
+        for (int j=0; j<r; ++j) row.push_back(-2*(a+j*d)-1);
         require(row);
-        for (int j=0; j<4; ++j) {
+        for (int j=0; j<r; ++j) {
             Triple t;
             int u=0;
-            for (int h=0; h<4; ++h) if (h!=j) t[u++]=a+h*d;
+            for (int h=0; h<r; ++h) if (h!=j) t[u++]=a+h*d;
+            if (r==3) t[2]=a+j*d;
             p.red[a+j*d].push_back(t);
         }
     }
@@ -187,15 +188,17 @@ struct Search {
 }
 
 int main(int argc,char** argv) try {
-    if (argc!=5 && argc!=6) throw std::runtime_error("expected CNF n blue_width threads [trace-directory]");
+    if (argc<5 || argc>7) throw std::runtime_error("expected CNF n blue_width threads [trace-directory [red_width]]");
+    int r=argc==7 ? std::stoi(argv[6]) : 4;
+    if (r!=3 && r!=4) throw std::runtime_error("unsupported red width");
     int n=std::stoi(argv[2]), k=std::stoi(argv[3]), threads=std::stoi(argv[4]);
     if (n<4 || n>capacity || k<3 || k>n || threads<1 || threads>64)
         throw std::runtime_error("unsupported dimensions");
     std::ifstream input(argv[1]);
     Problem p;
-    Node root=read_problem(p,input,n,k);
+    Node root=read_problem(p,input,n,k,r);
     Search setup{p};
-    if (argc==6) {
+    if (argc>=6) {
         if (!std::filesystem::create_directory(argv[5])) throw std::runtime_error("trace directory exists");
         setup.trace.exceptions(std::ios::failbit | std::ios::badbit);
         setup.trace.open(std::filesystem::path(argv[5])/"root", std::ios::binary);
@@ -203,7 +206,7 @@ int main(int argc,char** argv) try {
     std::vector<Node> frontier;
     if (setup.visit(root.open,root.free,root.selected.data(),0,&frontier))
         throw std::runtime_error("coloring exists");
-    if (argc==6) setup.trace.close();
+    if (argc>=6) setup.trace.close();
     std::cerr << "checking " << frontier.size() << " prefixes\n";
     std::atomic<unsigned> ticket{0}, completed{0};
     std::atomic<std::uint64_t> count{setup.visits-frontier.size()};
@@ -215,7 +218,7 @@ int main(int argc,char** argv) try {
             if (id>=frontier.size()) break;
             Node& node=frontier[id];
             Search search{p};
-            if (argc==6) {
+            if (argc>=6) {
                 search.trace.open(std::filesystem::path(argv[5])/std::to_string(id), std::ios::binary);
                 if (!search.trace) { io_error=true; break; }
             }
@@ -223,7 +226,7 @@ int main(int argc,char** argv) try {
                 found=true;
                 break;
             }
-            if (argc==6) {
+            if (argc>=6) {
                 search.trace.close();
                 if (!search.trace) { io_error=true; break; }
             }

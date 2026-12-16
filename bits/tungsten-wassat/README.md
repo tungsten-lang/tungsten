@@ -681,6 +681,13 @@ DIMACS and solved in 88.712 and 2.382 seconds. The
 [earlier coverage table](docs/sc2026-coverage.csv) gives the selected
 runs and verification methods across builds.
 
+The [proof-inclusive trials](docs/sc2026-certified.md) verified all 207
+models and 193 fresh refutations. Each selected trial took under 5,000
+seconds including proof generation. Two inputs needed retries. Wassat
+produced the evidence directly for 306 inputs, repository tools helped
+with 84, and CaDiCaL generated 10 proofs. The
+[trial manifest](docs/sc2026-certified.csv) records replay time separately.
+
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output
 literal first. It evaluates up to 4,096 assignments at once. Each model

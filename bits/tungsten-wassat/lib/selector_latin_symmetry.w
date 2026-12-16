@@ -170,11 +170,8 @@ use selector_latin_decode
     p += 1
   result + 1
 
--> wassat_qg_symmetry(state, tables, tuples, offs, lens, lits, leaves, groups, m, stop) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
-  started_ms = clock_ms()
-  m[44] = 1
-  return 0 if wassat_qg_poll(m, stop) != 0
-  cols = i64[7]; symbols = i64[7]; seen = i64[21]
+-> wassat_qg_align(state, cols, symbols) (i64[] i64[] i64[]) i64
+  seen = i64[21]
   r = 0 ## i64
   while r < 7
     c = 0 ## i64
@@ -189,6 +186,14 @@ use selector_latin_decode
       c += 1
     return 0 if seen[r] == 0
     r += 1
+  1
+
+-> wassat_qg_symmetry(state, tables, tuples, offs, lens, lits, leaves, groups, m, stop) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
+  started_ms = clock_ms()
+  m[44] = 1
+  return 0 if wassat_qg_poll(m, stop) != 0
+  cols = i64[7]; symbols = i64[7]
+  return 0 if wassat_qg_align(state, cols, symbols) == 0
   # All original domain restrictions become Q(x,x) != x, hence invariant.
   keys = i64[65536]; data = i64[262144]; starts = i64[32768]; sizes = i64[32768]; meta = i64[2]
   buf = i64[128]; ids = i64[128]; primary = i64[8192]

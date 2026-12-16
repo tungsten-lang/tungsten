@@ -137,7 +137,7 @@ if __name__ == "__main__":
     parser.add_argument("--project", type=Path, help="PSPLIB project for the schedule projection")
     parser.add_argument("--nodes", type=int, default=25000000)
     parser.add_argument("--jobs", type=int, choices=range(1, 65), default=3, metavar="N")
-    parser.add_argument("--clausal-checker", choices=("drat-trim", "dsr-trim", "check_aig"))
+    parser.add_argument("--clausal-checker", choices=("drat-trim", "dsr-trim", "check_aig", "check_extensions"))
     parser.add_argument("--drat-trim", default="drat-trim")
     parser.add_argument("--dsr-trim", default="dsr-trim")
     parser.add_argument("--veripb", default="veripb")

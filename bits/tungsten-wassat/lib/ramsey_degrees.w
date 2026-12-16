@@ -91,6 +91,9 @@ use ramsey_lex
   false
 
 -> wassat_regular_decode(lits,offs,lens,nv,nc,d,work) (i64[] i64[] i64[] i64 i64 i64 i64[]) bool
+  wassat_regular_decode_edges(lits,offs,lens,nv,nc,d,work,i64[0])
+
+-> wassat_regular_decode_edges(lits,offs,lens,nv,nc,d,work,inverse) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[]) bool
   return false if d < 2 || d > 15 || nv > 100000 || nc > 400000
   n = 2*d+1 ## i64
   stride = 2*(d+1)+(2*d-2)*(3+4*d)+3+4*(d-2)+4 ## i64
@@ -111,6 +114,7 @@ use ramsey_lex
     if edge[i] != 0
       return false if seen[edge[i]] != 0
       seen[edge[i]] = 1
+      inverse[n*d+1-edge[i]] = i if inverse.size > n*d
     i += 1
   # The clique clauses precede optional symmetry predicates. Only
   # discard the latter after checking complete coverage of both signs.

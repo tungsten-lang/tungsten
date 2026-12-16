@@ -1,5 +1,9 @@
 # SC2026 proofs without CaDiCaL
 
+The [subsequent DRAT trials](sc2026-wassat-drat.md) cover all ten
+inputs with clausal proofs. This report preserves the first measurements
+with three DRAT proofs and seven structural certificates.
+
 Wassat generated **all ten proofs** that used CaDiCaL in the
 [original proof-inclusive trials](sc2026-certified.md). Independent
 checkers replayed each proof against the original formula.
@@ -80,8 +84,8 @@ experiments. The competition wrapper continues to use DRAT.
 
 ## Two additional DRAT proofs
 
-Five of the ten inputs also have a clausal proof path. The three DRAT
-modes above account for three of them. In separate trials the **previous**
+The first experiments yielded clausal proofs for five inputs. The three
+DRAT modes above account for three. In separate trials the **previous**
 Wassat binary identified in the original manifest generated ordinary
 `--drat` proofs for two more inputs with the same long-search settings.
 Both passed replay on the original formulas. The ten-row table uses the

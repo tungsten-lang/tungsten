@@ -83,7 +83,7 @@ LLA64_GCD_NAME = "__cinder_lehmer_gcd"
   a.b_cond(CC_NE, reduce)
   a.b(word)
 
--> lla64_bigint_gcd(is_macho)
+-> lla64_bigint_gcd(is_macho, fallback = "w_bigint_gcd")
   a = CinderA64.new(800)
   slow = a.new_label()
   restore = a.new_label()
@@ -226,6 +226,6 @@ LLA64_GCD_NAME = "__cinder_lehmer_gcd"
   a.bind(restore)
   a.add_i(R_SP, R_SP, 2048)
   a.bind(slow)
-  a.b_sym(is_macho ? "_w_bigint_gcd" : "w_bigint_gcd")
+  a.b_sym(is_macho ? ("_" + fallback) : fallback)
   raise "Cinder: GCD branch overflow" if !a.patch_fixups()
   a

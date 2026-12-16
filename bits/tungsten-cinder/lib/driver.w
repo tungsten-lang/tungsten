@@ -332,7 +332,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
   rt_cfg.debug = false
   rt_cfg.lto_mode = :none
-  obj_bb = is_x64 ? cinder_compile_ll_x64(ir_src, rt_cfg).build_bytes() : cinder_compile_ll_a64(ir_src, is_mac, rt_cfg).build_bytes()
+  obj_bb = is_x64 ? cinder_compile_ll_x64(ir_src, rt_cfg).build_bytes() : cinder_compile_ll_a64(ir_src, is_mac, rt_cfg, false, true).build_bytes()
   if obj_bb == nil || obj_bb.len == 0
     ccall("w_eputs", "cinder: failed to compile pure-Tungsten runtime slice object")
     return ""

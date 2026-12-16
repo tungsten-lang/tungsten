@@ -162,11 +162,45 @@ use ./par
     next if sid == nil || info.sym_kind[sid] != LLSYM_EXT_FN
     next if info.fn_span_by_sym_id[sid] != nil || ctx.alias_sym_id[sid] != nil
     calls[sid] = pair[1]
+    calls[:gcd_fallback] = pair[0] if pair[1] == :gcd
   calls
 
 -> lla64_binary_i64_signature?(ins)
   args = ins.extra
   ins.ty == LLTY_I64 && ins.ty2 < 0 && args != nil && args.size() == 2 && args[0][0] == LLTY_I64 && args[1][0] == LLTY_I64
+
+# Only the driver building core/runtime/program_slice.w knows the ABI of
+# this export. Find its private implementation through the forwarding body,
+# since runtime calls (e.g. LCM) bypass the public symbol entirely.
+-> lla64_runtime_gcd_calls(ctx)
+  info = ctx.mod_info
+  sid = info.sym_to_id["bigint_gcd_any"]
+  return nil if sid == nil || info.sym_kind[sid] != LLSYM_DEF_FN || ctx.alias_sym_id[sid] != nil
+  return nil if info.sym_to_id[LLA64_GCD_NAME] != nil
+  info.mod_asm_lines.each ->(line)
+    return nil if line.index(LLA64_GCD_NAME) != nil || line.index("bigint_gcd_any") != nil
+  fn_ir = ctx.get_callee(sid, false)
+  return nil if fn_ir == nil || fn_ir.blocks.size() != 1 || fn_ir.n_params != 2 || fn_ir.is_preserve_most
+  return nil if fn_ir.param_tys[0] != LLTY_I64 || fn_ir.param_tys[1] != LLTY_I64 || fn_ir.ret_ty != LLTY_I64
+  insts = fn_ir.blocks[0].insts
+  return nil if insts.size() != 2
+  call = insts[0]
+  ret = insts[1]
+  return nil if call.op != :call || call.k0 != LLOP_SYM || !lla64_binary_i64_signature?(call)
+  return nil if ret.op != :ret || ret.k0 != LLOP_VAL || ret.v0 != call.dst
+  args = call.extra
+  return nil if args[0][1] != LLOP_VAL || args[0][2] != 0 || args[1][1] != LLOP_VAL || args[1][2] != 1
+  target = call.v0
+  span = info.fn_span_by_sym_id[target]
+  return nil if span == nil || ctx.alias_sym_id[target] != nil
+  hdr = info.fn_spans[span][0]
+  return nil if hdr.index(" internal ") == nil || hdr.index("preserve_most") != nil
+  # Leave tail wrappers alone. A program's native helper already uses the
+  # exported GCD as its fallback. Our own miss goes straight to the body.
+  calls = {}
+  calls[target] = :runtime_gcd
+  calls[:gcd_fallback] = info.sym_list[target]
+  calls
 
 + LLA64FuncCompiler
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
@@ -2239,7 +2273,7 @@ use ./par
       return false if ins.pred != :integer_add || !lla64_binary_i64_signature?(ins)
       @a.bl_sym(@is_macho ? ("_" + LLA64_ADD_NAME) : LLA64_ADD_NAME)
       return true
-    if kind == :gcd
+    if kind == :gcd || kind == :runtime_gcd
       return false if !lla64_binary_i64_signature?(ins)
       @a.bl_sym(@is_macho ? ("_" + LLA64_GCD_NAME) : LLA64_GCD_NAME)
       return true
@@ -4848,7 +4882,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   nil
 
 # Compile an entire `.ll` text string into `MachO64Writer` (`is_macho = true`) or `Elf64Writer` (`is_macho = false`)!
--> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil, compact_calls = false)
+-> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil, compact_calls = false, runtime_slice = false)
   prof = env("CINDER_PROFILE") == "1"
   t_p = [clock, ~0.0, ~0.0, ~0.0]
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
@@ -4862,7 +4896,10 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     ll_build_ipa_summaries(src, src_ptr, mod_info, inl_ctx, cfg)
   # IPA seeds the callee cache for tiny wrappers. Classify native
   # calls afterwards so those summaries cannot undo a skip decision.
-  mod_info.native_calls = lla64_native_calls(inl_ctx) if compact_calls
+  if runtime_slice
+    mod_info.native_calls = lla64_runtime_gcd_calls(inl_ctx)
+  elsif compact_calls
+    mod_info.native_calls = lla64_native_calls(inl_ctx)
   t_p[2] = clock
 
   fn_offsets = {}
@@ -4938,10 +4975,10 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       lla64_compile_span_into(src, src_ptr, mod_info, dspan, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
       n_compiled += 1
   # Share one local helper across workers and skip it for dead calls.
-  gcd_sid = mod_info.sym_to_id["w_bigint_gcd"]
-  if mod_info.native_calls != nil && gcd_sid != nil && mod_info.native_calls[gcd_sid] == :gcd && ref_syms[LLA64_GCD_NAME] == true
+  fallback = mod_info.native_calls != nil ? mod_info.native_calls[:gcd_fallback] : nil
+  if fallback != nil && ref_syms[LLA64_GCD_NAME] == true
     helper = LLFunc.new(LLA64_GCD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
-    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_gcd(is_macho), fn_offsets, ref_syms)
+    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_gcd(is_macho, fallback), fn_offsets, ref_syms)
   add_sid = mod_info.sym_to_id["w_add"]
   if mod_info.native_calls != nil && add_sid != nil && mod_info.native_calls[add_sid] == :integer_add && ref_syms[LLA64_ADD_NAME] == true
     helper = LLFunc.new(LLA64_ADD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])

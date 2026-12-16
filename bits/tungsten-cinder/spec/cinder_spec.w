@@ -4804,6 +4804,46 @@ describe "Cinder scalar loop optimizations" ->
       obj = cinder_compile_ll_a64(input, true, cfg, true)
       expect(obj.text_rel_sym.include?(name)).to eq(false)
 
+  it "uses the private GCD only inside the runtime and preserves its fallback" ->
+    ir = <<~LLVM
+      define internal i64 @impl(i64 %a, i64 %b) noinline {
+      entry:
+        %d = sub i64 %a, %b
+        ret i64 %d
+      }
+      define i64 @bigint_gcd_any(i64 %x, i64 %y) {
+      entry:
+        %g = tail call i64 @impl(i64 %x, i64 %y)
+        ret i64 %g
+      }
+      define i64 @use_gcd(i64 %x, i64 %y) {
+      entry:
+        %g = call i64 @impl(i64 %x, i64 %y)
+        %r = add i64 %g, 1
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    name = "_" + LLA64_GCD_NAME
+    native = cinder_compile_ll_a64(ir, true, cfg, false, true)
+    fast = 0
+    slow = 0
+    native.text_rel_sym.each ->(sym)
+      fast += 1 if sym == name
+      slow += 1 if sym == "_impl"
+    expect(fast).to eq(1)
+    expect(slow).to eq(2)
+    expect(native.text_rel_sym.include?("_w_bigint_gcd")).to eq(false)
+    plain = cinder_compile_ll_a64(ir, true, cfg, true)
+    expect(plain.text_rel_sym.include?(name)).to eq(false)
+    public_body = ir.gsub("define internal", "define")
+    reversed = ir.gsub("tail call i64 @impl(i64 %x, i64 %y)", "tail call i64 @impl(i64 %y, i64 %x)")
+    collision = ir + "declare i64 @" + LLA64_GCD_NAME + "(i64, i64)\n"
+    missing = ir.gsub("bigint_gcd_any", "something_else")
+    [public_body, reversed, collision, missing].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg, false, true)
+      expect(obj.text_rel_sym.include?(name)).to eq(false)
+
   it "keeps integer hash probes on native ARM64 loop calls with an ordinary two-word ABI" ->
     ir = <<~LLVM
       declare i64 @w_index_raw_i64(i64, i64)

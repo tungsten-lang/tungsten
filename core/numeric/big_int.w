@@ -291,27 +291,16 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           rp_wide = (result$value & mask_wide) + 16 ## i64
           ap_wide = ($value & mask_wide) + 16 ## i64
           word = other$limbs[0] ## u64
-          state = __bigint_add1_wide_prefix(
-            rp_wide, ap_wide, wide_n, word ## i64
-          ) ## i64
-          if state > wide_n
+          size = __bigint_word_wide(rp_wide, ap_wide, wide_n, word ## i64, 0) ## i64
+          if size > wide_n
             return wvalue_from_bits(
               ccall_nobox(
                 "w_bigint_add1_wide_finish_raw",
                 result$value, wide_n, 1 ## i64
               ) ## i64
             )
-          if state < wide_n
-            ccall_nobox(
-              "w_bigint_copy_tail_raw",
-              rp_wide, ap_wide, state, wide_n
-            )
-          return wvalue_from_bits(
-            ccall_nobox(
-              "w_bigint_add1_wide_finish_raw",
-              result$value, wide_n, 0 ## i64
-            ) ## i64
-          )
+          result$size = size
+          return result
         return ccall("w_bigint_add", self, other)
 
       # Equal positive widths have a known carry position. Keep the
@@ -421,10 +410,8 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
             return wvalue_from_bits(
               __bigint_sub1_8_raw($value ## i64, other$value ## i64)
             )
-        # Exact port of bigint_sub_word_into's wide arm.  Limbs 0 and 1 are
-        # always processed, deeper borrow propagation is rare, and the untouched
-        # suffix retains C's tuned overlap-copy helper through an inlinable raw
-        # boundary.  Allocation and shrink normalization remain in C order.
+        # A one-word subtraction can shrink by at most one limb.
+        # Here even the shorter result must remain a heap BigInt.
         if an > 8 && an <= 4096
           wide_n = an ## i64
           result = ccall_rawargs("w_bigint_alloc_hot", wide_n) ## BigInt
@@ -432,23 +419,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           rp_wide = (result$value & mask_wide) + 16 ## i64
           ap_wide = ($value & mask_wide) + 16 ## i64
           word = other$limbs[0] ## u64
-          i = __bigint_sub1_wide_prefix(
-            rp_wide, ap_wide, wide_n, word ## i64
-          ) ## i64
-
-          if i < wide_n
-            ccall_nobox(
-              "w_bigint_copy_tail_raw", rp_wide, ap_wide, i, wide_n
-            )
-
-          rlen = wide_n ## i64
-          top_offset = (wide_n - 1) * 8 ## i64
-          if raw_load_u64(rp_wide, top_offset) == 0
-            rlen -= 1
-          if rlen < wide_n
-            return wvalue_from_bits(
-              ccall_nobox("w_bigint_finish_sub_raw", result$value, rlen) ## i64
-            )
+          rlen = __bigint_word_wide(rp_wide, ap_wide, wide_n, word ## i64, 1) ## i64
           result$size = rlen
           return result
 

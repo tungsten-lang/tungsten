@@ -769,90 +769,73 @@ on macos && arm64
         ret i64 %effective
     IR
 
-  # Exact wide prefix/ripple from bigint_add_word_into.  A return <= n is the
-  # first untouched limb; n+1 means carry ran off the top.
-  fn __bigint_add1_wide_prefix(rp, ap, n, word) (i64 i64 i64 i64) i64
-    ll <<~IR
-      ; tungsten:alwaysinline
-      entry:
-        %rptr = inttoptr i64 %rp to ptr
-        %aptr = inttoptr i64 %ap to ptr
-        %a0 = load i64, ptr %aptr, align 8
-        %s0 = add i64 %a0, %word
-        store i64 %s0, ptr %rptr, align 8
-        %carry0 = icmp ult i64 %s0, %word
-        %a1ptr = getelementptr i64, ptr %aptr, i64 1
-        %r1ptr = getelementptr i64, ptr %rptr, i64 1
-        %a1 = load i64, ptr %a1ptr, align 8
-        %c0 = zext i1 %carry0 to i64
-        %s1 = add i64 %a1, %c0
-        store i64 %s1, ptr %r1ptr, align 8
-        %carry1 = icmp ult i64 %s1, %c0
-        %has2 = icmp ult i64 2, %n
-        %continue1 = and i1 %carry1, %has2
-        br i1 %continue1, label %ripple, label %done
-
-      ripple:
-        %i = phi i64 [ 2, %entry ], [ %next, %ripple ]
-        %src = getelementptr i64, ptr %aptr, i64 %i
-        %dst = getelementptr i64, ptr %rptr, i64 %i
-        %v = load i64, ptr %src, align 8
-        %s = add i64 %v, 1
-        store i64 %s, ptr %dst, align 8
-        %carry = icmp eq i64 %s, 0
-        %next = add i64 %i, 1
-        %more = icmp ult i64 %next, %n
-        %continue = and i1 %carry, %more
-        br i1 %continue, label %ripple, label %done
-
-      done:
-        %first_untouched = phi i64 [ 2, %entry ], [ %next, %ripple ]
-        %carry_out = phi i1 [ %carry1, %entry ], [ %carry, %ripple ]
-        %grown = add i64 %n, 1
-        %encoded = select i1 %carry_out, i64 %grown, i64 %first_untouched
-        ret i64 %encoded
-    IR
-
-  # Exact wide prefix/ripple from bigint_sub_word_into.  Return the first
-  # untouched limb so the caller can invoke the retained overlap-copy tail.
-  fn __bigint_sub1_wide_prefix(rp, ap, n, word) (i64 i64 i64 i64) i64
-    ll <<~IR
-      ; tungsten:alwaysinline
-      entry:
-        %rptr = inttoptr i64 %rp to ptr
-        %aptr = inttoptr i64 %ap to ptr
-        %a0 = load i64, ptr %aptr, align 8
-        %d0 = sub i64 %a0, %word
-        store i64 %d0, ptr %rptr, align 8
-        %borrow0 = icmp ult i64 %a0, %word
-        %a1ptr = getelementptr i64, ptr %aptr, i64 1
-        %r1ptr = getelementptr i64, ptr %rptr, i64 1
-        %a1 = load i64, ptr %a1ptr, align 8
-        %b0 = zext i1 %borrow0 to i64
-        %d1 = sub i64 %a1, %b0
-        store i64 %d1, ptr %r1ptr, align 8
-        %borrow1 = icmp ult i64 %a1, %b0
-        %has2 = icmp ult i64 2, %n
-        %continue1 = and i1 %borrow1, %has2
-        br i1 %continue1, label %ripple, label %done
-
-      ripple:
-        %i = phi i64 [ 2, %entry ], [ %next, %ripple ]
-        %src = getelementptr i64, ptr %aptr, i64 %i
-        %dst = getelementptr i64, ptr %rptr, i64 %i
-        %v = load i64, ptr %src, align 8
-        %d = sub i64 %v, 1
-        store i64 %d, ptr %dst, align 8
-        %borrow = icmp eq i64 %v, 0
-        %next = add i64 %i, 1
-        %more = icmp ult i64 %next, %n
-        %continue = and i1 %borrow, %more
-        br i1 %continue, label %ripple, label %done
-
-      done:
-        %first_untouched = phi i64 [ 2, %entry ], [ %next, %ripple ]
-        ret i64 %first_untouched
-    IR
+  # Positive n >= 9, fresh destination. The untouched suffix always
+  # contains at least seven words. A final 32-byte copy can overlap a
+  # previous copy, but never the two result words. Only revisit the
+  # suffix when the carry or borrow ran through both low words.
+  # Return the normalized size, including a possible extra carry limb.
+  fn __bigint_word_wide(rp, ap, n, word, subtract) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      ldp x5, x6, [x1]
+      add x8, x0, #16
+      add x9, x1, #16
+      add x10, x1, x2, lsl #3
+      sub x11, x10, #32
+      cbnz x4, 1f
+      adds x5, x5, x3
+      adcs x6, x6, xzr
+      cset x7, hs
+      b 2f
+    1:
+      subs x5, x5, x3
+      sbcs x6, x6, xzr
+      cset x7, lo
+    2:
+      stp x5, x6, [x0]
+      add x12, x0, x2, lsl #3
+      sub x13, x10, #64
+      cmp x9, x13
+      b.hi 4f
+    3:
+      ldp q0, q1, [x9], #64
+      ldp q2, q3, [x9, #-32]
+      stp q0, q1, [x8], #64
+      stp q2, q3, [x8, #-32]
+      cmp x9, x13
+      b.ls 3b
+    4:
+      cmp x9, x11
+      b.hs 5f
+      ldp q0, q1, [x9]
+      stp q0, q1, [x8]
+    5:
+      ldp q0, q1, [x11]
+      stp q0, q1, [x12, #-32]
+      cbz x7, 9f
+      add x8, x0, #16
+      cbnz x4, 7f
+    6:
+      ldr x5, [x8]
+      add x5, x5, #1
+      str x5, [x8], #8
+      cbnz x5, 9f
+      cmp x8, x12
+      b.lo 6b
+      add x2, x2, #1
+      b 9f
+    7:
+      ldr x5, [x8]
+      sub x6, x5, #1
+      str x6, [x8], #8
+      cbz x5, 7b
+      cmp x8, x12
+      b.ne 9f
+      cbnz x6, 9f
+      sub x2, x2, #1
+    9:
+      mov x0, x2
+      ret
+    ASM
 
 # Exact raw wrappers for the positive 4-by-2-limb C leaf.  Keep WValue and
 # limb addresses as i64 throughout: routing them through typed source fields

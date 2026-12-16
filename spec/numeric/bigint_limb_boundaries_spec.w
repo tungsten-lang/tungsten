@@ -25,6 +25,16 @@ sizes.each ->(n)
   check("borrow [n]", peer - sparse, (power >> 1) - word - 4)
   check("reverse [n]", sparse - peer, word + 4 - (power >> 1))
 
+  # A full-width heap word ensures the one-limb BigInt paths are used.
+  # Propagate through the entire suffix and through a shorter run.
+  amount = word - 3
+  check("word overflow [n]", dense + amount, power + (word - 4))
+  top = 1 << (bits - 64)
+  check("word shrink [n]", top - amount, (top - word) + 3)
+  middle = 1 << (bits - 128)
+  check("partial carry [n]", (top + middle - 1) + amount, top + middle + (word - 4))
+  check("partial borrow [n]", (top + middle) - amount, top + (middle - word) + 3)
+
 # Choose a quotient and a remainder independently. None of the expected
 # answers use division or reduction. Exercise cold, warm and evicted powers.
 divisors = [word - 1, (word >> 1) + 1, word - 57, (word >> 1) - 1]

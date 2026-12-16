@@ -126,7 +126,7 @@
     return nil
   when KIND_CASE_VALUE
     materialize_bindings(ctx)
-    lower_case_value(ctx, node)
+    lower_case_value(ctx, node, true)
     return nil
   when KIND_BEGIN
     materialize_bindings(ctx)

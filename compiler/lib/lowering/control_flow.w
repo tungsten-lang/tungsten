@@ -368,7 +368,7 @@
   last_t = ast_kind(last)
   # If last is a statement (return, puts, while, etc.), lower as statement — no result to store
   # (:begin left OFF this list 2026-07-22: begin/rescue is a value expression)
-  if last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go :with :parallel_with)
+  if result_ptr == nil || last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go :with :parallel_with)
     lower_statement(ctx, last)
   elsif result_machine_type in (:f64 :float :f32)
     last_tv = lower_expression(ctx, last)
@@ -1914,13 +1914,13 @@
     i += 1
   body_contains_recase?(node.else_body)
 
--> lower_case_value(ctx, node)
+-> lower_case_value(ctx, node, discard_result = false)
   has_recase = case_value_has_recase?(node)
 
   # The switch_i64 fast path can't host the re-dispatch back-edge, so
   # recase-cases fall through to the if/elsif desugar below.
   if !has_recase
-    switch_result = lower_case_value_switch(ctx, node)
+    switch_result = lower_case_value_switch(ctx, node, discard_result)
     if switch_result != nil
       return switch_result
 
@@ -2126,7 +2126,7 @@
     i += 1
   true
 
--> lower_case_value_switch(ctx, node)
+-> lower_case_value_switch(ctx, node, discard_result)
   arms = node.arms
   if arms.size() < 3
     return nil
@@ -2230,9 +2230,14 @@
       return nil
 
   wfn = ctx[:func]
-  result_var = "__case_switch." + next_label(wfn, "cs")
-  result_ptr = ensure_var_slot(wfn, result_var)
-  emit_wire_store_i64(wfn, result_ptr, w_nil.to_s())
+  # A switch in statement position still evaluates each selected
+  # arm, but never needs a merged WValue. Boxing an ignored raw u64
+  # here can allocate a BigInt even if no consumer reads the slot.
+  result_ptr = nil
+  if !discard_result
+    result_var = "__case_switch." + next_label(wfn, "cs")
+    result_ptr = ensure_var_slot(wfn, result_var)
+    emit_wire_store_i64(wfn, result_ptr, w_nil.to_s())
 
   subj_tv = lower_expression(ctx, node.subject)
   # Interned (symbol/string) subject: the WValue's raw i64 bits ARE
@@ -2298,6 +2303,8 @@
   if !end_reachable
     return typed_value(:i64, w_nil.to_s())
   start_block(wfn, end_label)
+  if discard_result
+    return typed_value(:i64, w_nil.to_s())
   result = next_temp(wfn)
   emit_wire_load_i64(wfn, result_ptr, result)
   typed_value(:i64, result)

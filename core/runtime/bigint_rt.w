@@ -597,6 +597,175 @@ on arm64
     Tungsten.alwaysinline!
     __asm_bn_bitwise(rp, ap, bp, n, op)
 
+  # Equal 5..8-limb products into a 16-limb hot slot. Keep the tail
+  # in x4 onward. Zero-extend a seven-limb multiplier to eight,
+  # writing one extra zero word within that slot.
+  # Add the low halves, commit one word, then add the high halves
+  # one word lower. The saved carry joins the final adc. With radix B
+  # and width w, tail + a[i] * b < B^(w+1), so it cannot overflow.
+  fn __asm_bn_mul_medium(rp, ap, bp, n) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      cmp x3, #6
+      b.hi 3f
+      ldp x10, x11, [x2, #0]
+      ldp x12, x13, [x2, #16]
+      ldr x14, [x2, #32]
+      tbz x3, #0, 1f
+      ldr x16, [x1], #8
+      mul x4, x10, x16
+      mul x5, x11, x16
+      mul x6, x12, x16
+      mul x7, x13, x16
+      mul x8, x14, x16
+      mov x17, xzr
+      b 4f
+    2:
+      ldr x16, [x1], #8
+      mul x2, x10, x16
+      adds x4, x4, x2
+      mul x2, x11, x16
+      adcs x5, x5, x2
+      mul x2, x12, x16
+      adcs x6, x6, x2
+      mul x2, x13, x16
+      adcs x7, x7, x2
+      mul x2, x14, x16
+      adcs x8, x8, x2
+      adc x17, xzr, xzr
+    4:
+      str x4, [x0], #8
+      umulh x2, x10, x16
+      adds x4, x5, x2
+      umulh x2, x11, x16
+      adcs x5, x6, x2
+      umulh x2, x12, x16
+      adcs x6, x7, x2
+      umulh x2, x13, x16
+      adcs x7, x8, x2
+      umulh x2, x14, x16
+      adc x8, x17, x2
+      subs x3, x3, #1
+      b.ne 2b
+      stp x4, x5, [x0, #0]
+      stp x6, x7, [x0, #16]
+      str x8, [x0, #32]
+      mov x0, xzr
+      ret
+    1:
+      ldr x15, [x2, #40]
+      mov x4, xzr
+      mov x5, xzr
+      mov x6, xzr
+      mov x7, xzr
+      mov x8, xzr
+      mov x9, xzr
+    2:
+      ldr x16, [x1], #8
+      mul x2, x10, x16
+      adds x4, x4, x2
+      mul x2, x11, x16
+      adcs x5, x5, x2
+      mul x2, x12, x16
+      adcs x6, x6, x2
+      mul x2, x13, x16
+      adcs x7, x7, x2
+      mul x2, x14, x16
+      adcs x8, x8, x2
+      mul x2, x15, x16
+      adcs x9, x9, x2
+      adc x17, xzr, xzr
+      str x4, [x0], #8
+      umulh x2, x10, x16
+      adds x4, x5, x2
+      umulh x2, x11, x16
+      adcs x5, x6, x2
+      umulh x2, x12, x16
+      adcs x6, x7, x2
+      umulh x2, x13, x16
+      adcs x7, x8, x2
+      umulh x2, x14, x16
+      adcs x8, x9, x2
+      umulh x2, x15, x16
+      adc x9, x17, x2
+      subs x3, x3, #1
+      b.ne 2b
+      stp x4, x5, [x0, #0]
+      stp x6, x7, [x0, #16]
+      stp x8, x9, [x0, #32]
+      mov x0, xzr
+      ret
+    3:
+      stp x19, x20, [sp, #-32]!
+      stp x21, x22, [sp, #16]
+      ldp x12, x13, [x2, #0]
+      ldp x14, x15, [x2, #16]
+      ldp x16, x17, [x2, #32]
+      ldr x19, [x2, #48]
+      mov x20, xzr
+      tbnz x3, #0, 1f
+      ldr x20, [x2, #56]
+    1:
+      mov x4, xzr
+      mov x5, xzr
+      mov x6, xzr
+      mov x7, xzr
+      mov x8, xzr
+      mov x9, xzr
+      mov x10, xzr
+      mov x11, xzr
+    2:
+      ldr x21, [x1], #8
+      mul x2, x12, x21
+      adds x4, x4, x2
+      mul x2, x13, x21
+      adcs x5, x5, x2
+      mul x2, x14, x21
+      adcs x6, x6, x2
+      mul x2, x15, x21
+      adcs x7, x7, x2
+      mul x2, x16, x21
+      adcs x8, x8, x2
+      mul x2, x17, x21
+      adcs x9, x9, x2
+      mul x2, x19, x21
+      adcs x10, x10, x2
+      mul x2, x20, x21
+      adcs x11, x11, x2
+      adc x22, xzr, xzr
+      str x4, [x0], #8
+      umulh x2, x12, x21
+      adds x4, x5, x2
+      umulh x2, x13, x21
+      adcs x5, x6, x2
+      umulh x2, x14, x21
+      adcs x6, x7, x2
+      umulh x2, x15, x21
+      adcs x7, x8, x2
+      umulh x2, x16, x21
+      adcs x8, x9, x2
+      umulh x2, x17, x21
+      adcs x9, x10, x2
+      umulh x2, x19, x21
+      adcs x10, x11, x2
+      umulh x2, x20, x21
+      adc x11, x22, x2
+      subs x3, x3, #1
+      b.ne 2b
+      stp x4, x5, [x0, #0]
+      stp x6, x7, [x0, #16]
+      stp x8, x9, [x0, #32]
+      stp x10, x11, [x0, #48]
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #32
+      mov x0, xzr
+      ret
+    ASM
+
+  fn w_bigint_mul_medium_raw(rp, ap, bp, n) (i64 i64 i64 i64) i64
+    Tungsten.export!("w_bigint_mul_medium_raw")
+    Tungsten.alwaysinline!
+    __asm_bn_mul_medium(rp, ap, bp, n)
+
   # Add up[0..n) * (v0 + v1*B) + seed to rp[0..n). Write the
   # first carry limb to rp[n] and return the next one. Each block
   # loads both the source and the accumulator once for two rows.

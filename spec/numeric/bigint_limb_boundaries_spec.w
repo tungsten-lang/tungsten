@@ -9,6 +9,9 @@
 -> signed_compare(a, b)(BigInt BigInt)
   a <=> b
 
+-> equal_product(a, b)(BigInt BigInt)
+  a * b
+
 word = 1 << 64
 sizes = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 21, 23, 24, 25, 31, 32, 33, 39, 40, 41, 63, 64, 65, 95, 96, 97, 127, 128, 129]
 sizes.each ->(n)
@@ -59,6 +62,12 @@ sizes.each ->(n)
   amount = word - 3
   check("word overflow [n]", dense + amount, power + (word - 4))
   top = 1 << (bits - 64)
+  # Exercise the fixed-width dispatcher with distinct positive inputs.
+  # Check both possible sizes, including a zero low word on either side.
+  if n >= 5 && n <= 8
+    check("full product [n]", equal_product(dense, peer), (peer << bits) - peer)
+    check("short product [n]", equal_product(top, top + 1), (top << (bits - 64)) + top)
+    check("zero suffix [n]", equal_product(peer, top), peer << (bits - 64))
   check("word shrink [n]", top - amount, (top - word) + 3)
   # Exercise both sides of the same-width finish. The sum below
   # uses the last bit of the top word without growing a new limb.

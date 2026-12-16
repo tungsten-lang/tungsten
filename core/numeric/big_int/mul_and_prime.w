@@ -278,77 +278,77 @@ on macos && arm64
     ) ## i64
     ccall_nobox("w_bigint_mul4_finish_raw", result, size)
 
-# Exact distinct positive five-by-five-limb multiplication. C has no fixed
-# five-limb arithmetic leaf: preserve its generic schoolbook decomposition
-# literally—one mul_1(n=5) row followed by four addmul_1(n=5) rows—while
-# moving allocation, row sequencing, and publication into native Tungsten.
+# Equal positive 5..8-limb products use a 16-limb result. The ARM64
+# kernel keeps the tail in registers across all rows. Other targets
+# retain the fixed mul_1 and addmul_1 sequence at each width.
 fn __bigint_mul5_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
   mask = 140737488355327 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
-  ccall_nobox("w_bigint_mul5_first_row_raw", rp, bp, ap)
-  ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 1)
-  ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 2)
-  ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 3)
-  ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 4)
+  on arm64
+    ccall_nobox("w_bigint_mul_medium_raw", rp, ap, bp, 5)
+  on !arm64
+    ccall_nobox("w_bigint_mul5_first_row_raw", rp, bp, ap)
+    ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 1)
+    ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 2)
+    ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 3)
+    ccall_nobox("w_bigint_mul5_add_row_raw", rp, bp, ap, 4)
   ccall_nobox("w_bigint_mul5_finish_raw", result)
 
-# Exact distinct positive six-by-six-limb multiplication. Preserve C's
-# generic schoolbook decomposition literally—one mul_1(n=6) row followed by
-# five addmul_1(n=6) rows—while moving allocation, row sequencing, and
-# publication into native Tungsten.
 fn __bigint_mul6_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
   mask = 140737488355327 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
-  ccall_nobox("w_bigint_mul6_first_row_raw", rp, bp, ap)
-  ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 1)
-  ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 2)
-  ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 3)
-  ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 4)
-  ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 5)
+  on arm64
+    ccall_nobox("w_bigint_mul_medium_raw", rp, ap, bp, 6)
+  on !arm64
+    ccall_nobox("w_bigint_mul6_first_row_raw", rp, bp, ap)
+    ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 1)
+    ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 2)
+    ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 3)
+    ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 4)
+    ccall_nobox("w_bigint_mul6_add_row_raw", rp, bp, ap, 5)
   ccall_nobox("w_bigint_mul6_finish_raw", result)
 
-# Exact distinct positive seven-by-seven-limb multiplication. Preserve C's
-# generic schoolbook decomposition literally—one mul_1(n=7) row followed by
-# six addmul_1(n=7) rows—while moving allocation, row sequencing, and
-# publication into native Tungsten.
 fn __bigint_mul7_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
   mask = 140737488355327 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
-  ccall_nobox("w_bigint_mul7_first_row_raw", rp, bp, ap)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 1)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 2)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 3)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 4)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 5)
-  ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 6)
+  on arm64
+    ccall_nobox("w_bigint_mul_medium_raw", rp, ap, bp, 7)
+  on !arm64
+    ccall_nobox("w_bigint_mul7_first_row_raw", rp, bp, ap)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 1)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 2)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 3)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 4)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 5)
+    ccall_nobox("w_bigint_mul7_add_row_raw", rp, bp, ap, 6)
   ccall_nobox("w_bigint_mul7_finish_raw", result)
 
-# Exact distinct positive eight-by-eight-limb multiplication. Preserve C's
-# fixed bn_mul_eq8_inline split literally: one mul_1(n=8) row followed by
-# seven fully unrolled addmul_8 rows.
 fn __bigint_mul8_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
   mask = 140737488355327 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
-  ccall_nobox("w_bigint_mul8_first_row_raw", rp, bp, ap)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 1)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 2)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 3)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 4)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 5)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 6)
-  ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 7)
+  on arm64
+    ccall_nobox("w_bigint_mul_medium_raw", rp, ap, bp, 8)
+  on !arm64
+    ccall_nobox("w_bigint_mul8_first_row_raw", rp, bp, ap)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 1)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 2)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 3)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 4)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 5)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 6)
+    ccall_nobox("w_bigint_mul8_add_row_raw", rp, bp, ap, 7)
   ccall_nobox("w_bigint_mul8_finish_raw", result)
 
 # Exact distinct positive twelve-by-twelve-limb multiplication. Preserve C's

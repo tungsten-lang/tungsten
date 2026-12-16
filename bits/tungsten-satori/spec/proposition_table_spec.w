@@ -17,6 +17,8 @@ proof_source_blocks(path).each -> (block)
   if th == nil || !th.hyps.empty?() || !th.concl.cl
     raise "missing or open proof for " + name
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
+  if name == "parity_hint"
+    expected = ["axiom:shade"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
 
@@ -30,9 +32,10 @@ expected = {
   "unused" => "x = False, p = True, q = False",
   "invalid_branch" => "p = False, q = False",
   "wide_leak" => "a = False, b = True, c = False, d = True, e = True, f = True, g = False",
-  "wide_gap" => "a = True, b = True, c = True, d = True, e = False, f = False, g = False, h = False"}
+  "wide_gap" => "a = True, b = True, c = True, d = True, e = False, f = False, g = False, h = False",
+  "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True"}
 bad = parse_program(File.read("bits/tungsten-satori/spec/proposition_table_failure.sat"))
-if bad.size != expected.size + 4
+if bad.size != expected.size + 5
   raise "missing propositional controls"
 bad.each -> (cmd)
   s.elab.reset_counter
@@ -91,4 +94,39 @@ while i < 9
 branch = PropositionTableau.new(prover)
 if branch.prove(Goal.new([], [], big), []) != nil || branch.assignment != nil
   raise "tableau formula budget was ignored"
+
+# Exercise the last atom, pivot and source bit. With one premise missing,
+# the last variable must be false to refute the goal.
+vars = []
+facts = []
+chain = k.truth_tm
+while vars.size < 32
+  name = "p" + vars.size.to_s
+  v = mk_var(name, ty_bool)
+  vars.push([name, v])
+  facts.push(["h" + facts.size.to_s, v])
+  chain = k.eq_tm(chain, v)
+proof = PropositionParity.new(s.d).prove(Goal.new(vars, facts, chain), [])
+if proof == nil || !tm_eq(proof.concl, chain) || proof.hyps.size != 32 || !proof.tags.empty?()
+  raise "lost a parity premise"
+open = Goal.new(vars, arr_sub(facts, 0, 31), chain)
+solver = PropositionParity.new(s.d)
+if solver.prove(open, []) != nil || solver.assignment == nil || solver.assignment[vars[31][1].vkey].op != OP_FALSE
+  raise "bad last parity pivot"
+if prover.checked_assignment(open, [], solver.assignment, 32) == nil
+  raise "last parity pivot did not refute the original goal"
+
+too_many = k.eq_tm(chain, x)
+large = x
+i = 0
+while i < 8
+  large = k.eq_tm(large, large)
+  i += 1
+collision = k.eq_tm(k.eq_tm(x, y), k.truth_tm)
+controls = [Goal.new([], [], collision), Goal.new([], [], too_many),
+            Goal.new([], [], large), Goal.new(vars, facts + [["extra", x]], chain)]
+controls.each -> (control)
+  solver = PropositionParity.new(s.d)
+  if solver.prove(control, []) != nil || solver.assignment != nil
+    raise "a parity collision or limit produced a result"
 << "Propositional proof and counterexample checks passed"

@@ -606,17 +606,16 @@ SATORI_GOAL_ELAB = {}
       # Check the complete sequent once, before auto introduces hypotheses
       # or chooses a disjunct. Abstract atoms are useful for proofs only.
       if use_prop_table?(g.goal, hints)
+        if prop_parity_candidate?(g.goal, hints)
+          proof = try_propositions(g.goal, hints, PropositionParity.new(@d))
+          if proof != nil
+            return close(g, fit(g, proof))
         table = PropositionTable.new(@d)
-        proof = table.prove(g.goal, hints)
+        proof = try_propositions(g.goal, hints, table)
         if table.overflow
-          table = PropositionTableau.new(self)
-          proof = table.prove(g.goal, hints)
+          proof = try_propositions(g.goal, hints, PropositionTableau.new(self))
         if proof != nil
           return close(g, fit(g, proof))
-        if table.assignment != nil
-          note = checked_assignment(g.goal, hints, table.assignment)
-          if note != nil
-            fail("auto failed\n" + note)
       begin
         tac_auto(g, 3, hints, [24, 4], [])
       rescue e
@@ -8206,8 +8205,18 @@ SATORI_GOAL_ELAB = {}
           candidate[entry[1].vkey] = edge
     checked_assignment(goal, hints, candidate)
 
-  -> checked_assignment(goal, hints, candidate)
-    if goal.fixes.empty?() || goal.fixes.size > 16
+  # Each propositional solver can suggest a valuation. Only a checked
+  # counterexample for the original goal can stop the other tactics.
+  -> try_propositions(goal, hints, solver)
+    proof = solver.prove(goal, hints)
+    if proof == nil && solver.assignment != nil
+      note = checked_assignment(goal, hints, solver.assignment, 32)
+      if note != nil
+        fail("auto failed\n" + note)
+    proof
+
+  -> checked_assignment(goal, hints, candidate, limit = 16)
+    if goal.fixes.empty?() || goal.fixes.size > limit
       return nil
     begin
       values = []

@@ -4,6 +4,7 @@
 Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
+Exercise overlapping equivalences with both signs of each premise and target.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -61,6 +62,35 @@ def main():
         reverse = combine(right, outer, left)
         cases.append((f"({forward[0]} ↔ {reverse[0]})",
                       tuple(x == y for x, y in zip(forward[1], reverse[1]))))
+    audit(binary, names, valuations, cases)
+
+    # Test elimination against ordinary Boolean evaluation. Each row
+    # shares variables with its neighbours. Try all premise signs and
+    # both conclusions, including a consequence requiring all four rows.
+    def equivalence(terms):
+        left = terms[0]
+        for term in terms[1:]:
+            left = combine(left, operators[3], term)
+        return left
+
+    def signed(term, negate):
+        text, values = term
+        return (f"¬{text}", tuple(not x for x in values)) if negate else term
+
+    rows = list(map(equivalence, [(a, b, c), (c, d, e), (e, f, g), (a, g, h)]))
+    targets = list(map(equivalence, [
+        (c, b, a), (e, d, c), (g, f, e), (h, a, g),
+        (a, b, d, e), (c, d, f, g), (h, a, f, e), (h, f, d, b),
+    ]))
+    cases = []
+    for signs in itertools.product((False, True), repeat=len(rows)):
+        premises = [signed(row, sign) for row, sign in zip(rows, signs)]
+        for target in targets:
+            for sign in (False, True):
+                formula = signed(target, sign)
+                for premise in reversed(premises):
+                    formula = combine(premise, operators[2], formula)
+                cases.append(formula)
     audit(binary, names, valuations, cases)
 
 

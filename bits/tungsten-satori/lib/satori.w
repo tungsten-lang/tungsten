@@ -26,6 +26,7 @@ use integer_exclusions
 use distinct_interval
 use congruence
 use proposition_table
+use proposition_parity
 use satbridge
 use transfer
 use polynomial

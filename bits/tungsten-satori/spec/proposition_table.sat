@@ -47,3 +47,24 @@ axiom redundant : green
 + wide_abstract (P : ℕ → Prop) (a b c d e f : Prop) :
     ((∀ i : ℕ, P i) → a ∨ b ∨ c ∨ d ∨ e ∨ f) ∨ ((a ∨ b ∨ c ∨ d ∨ e ∨ f) → ∀ j : ℕ, P j)
   auto
+
+-- Equivalence is addition modulo two with True as the identity.
++ parity_reverse (a b c d e f g h : Prop) :
+    (a ↔ (b ↔ (c ↔ (d ↔ (e ↔ (f ↔ (g ↔ h))))))) ↔
+    (h ↔ (g ↔ (f ↔ (e ↔ (d ↔ (c ↔ (b ↔ a)))))))
+  tauto
++ parity_rows (a b c d e f g h : Prop) (u : a ↔ (b ↔ c)) (v : c ↔ (d ↔ e))
+    (w : e ↔ (f ↔ g)) (x : ¬(a ↔ (g ↔ h))) : ¬(h ↔ (f ↔ (d ↔ b))) := by auto
++ parity_absurd (a b c d : Prop) : (a ↔ (b ↔ c)) → ¬(c ↔ (b ↔ a)) → d := by aesop
++ parity_terms (a b : ℕ) (p : Prop) :
+    ((a = b) ↔ (p ↔ (a = b))) ↔ (True ↔ p) := by auto
++ parity_signs (p q : Prop) : ((¬p ↔ q) ↔ False) ↔ (p ↔ q) := by auto
++ parity_xor (a b c d e f g h : Prop) :
+    ¬(a ↔ ¬(b ↔ ¬(c ↔ ¬(d ↔ ¬(e ↔ ¬(f ↔ ¬(g ↔ h))))))) ↔
+    ¬(h ↔ ¬(g ↔ ¬(f ↔ ¬(e ↔ ¬(d ↔ ¬(c ↔ ¬(b ↔ a)))))))
+  auto
+
+axiom shade : red ↔ (blue ↔ green)
++ parity_hint : (blue ↔ red) ↔ green := by auto [redundant, shade]
++ parity_local (h : ¬green) (k : red ↔ (blue ↔ green)) :
+    (blue ↔ red) ↔ green := by auto [redundant]

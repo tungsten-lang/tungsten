@@ -353,6 +353,13 @@ use ./par
               aty = ins.extra[ai][0]
               if aty == LLTY_SRET
                 nil
+              elsif aty == LLTY_I128
+                gi = pair_arg_start(gi) if ai < va_fixed
+                if ai < va_fixed && gi < 8
+                  gi += 2
+                else
+                  # Stack sizes here are upper bounds in eight-byte slots.
+                  st_n = ((st_n + 1) & -2) + 2
               elsif ai >= va_fixed
                 st_n += 1
               elsif aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
@@ -379,7 +386,7 @@ use ./par
         pf += 1
         has_in_stack_params = true if pf > 8
       else
-        pg += 1
+        pg = pty == LLTY_I128 ? (pair_arg_start(pg) + 2) : (pg + 1)
         has_in_stack_params = true if pg > 8
       pi += 1
 
@@ -765,6 +772,12 @@ use ./par
       @a.fmov_d_x(R_D16, R_X16)
       @a.fcvt_h_d(hd, R_D16)
     nil
+
+  # AAPCS64 starts an i128 on an even register. Darwin also allows
+  # an odd pair. Neither ABI splits a pair across x7 and the stack.
+  -> pair_arg_start(gi)
+    return 8 if gi >= 7
+    @is_macho ? gi : ((gi + 1) & -2)
 
   # The bytes a fixed (non-variadic) argument of type `ty` takes when it is passed on the stack. Apple's arm64 ABI
   # packs them at their natural size and alignment (a BOOL then a uint16 sit at [sp+0] and [sp+2]); AAPCS64
@@ -1721,6 +1734,17 @@ use ./par
             a.ldr_d(R_D16, R_FP, 16 + st_off, R_X17)
           store_val_f64(pi, R_D16)
           st_off += sz
+      elsif pty == LLTY_I128
+        gi = pair_arg_start(gi)
+        if gi < 8
+          store_val128(pi, gi, gi + 1)
+          gi += 2
+        else
+          st_off = (st_off + 15) & -16
+          a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
+          a.ldr_x(R_X10, R_FP, 24 + st_off, R_X17)
+          store_val128(pi, R_X9, R_X10)
+          st_off += 16
       else
         if gi < 8
           a.and_xi(gi, gi, 1) if pty == LLTY_I1
@@ -4006,8 +4030,8 @@ use ./par
           # Stage stack arguments FIRST, then FP regs (`d0..d7`),
           # then indirect callee (`x16`), GPR regs (`x0..x7`), and `sret` (`x8`)!
           # On Apple ARM64 (Darwin AAPCS64), ALL variadic (`...`) arguments after `va_fixed` go on the stack, each in
-          # its own 8-byte slot; a fixed argument on the stack takes only its own size and alignment there
-          # (stack_arg_size), and each takes an 8-byte slot on other targets.
+          # at least one 8-byte slot. Fixed stack arguments use their own size and alignment there.
+          # A stacked i128 always has 16-byte size and alignment.
           va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
           direct = direct_gpr_args?(ins)
           reg_g_ops = direct ? cargs : []
@@ -4023,6 +4047,19 @@ use ./par
             aty = ca[0]
             if aty == LLTY_SRET
               sret_op = ca
+            elsif aty == LLTY_I128
+              if ai < va_fixed
+                pair = pair_arg_start(reg_g_ops.size())
+                reg_g_ops.push(nil) if pair > reg_g_ops.size()
+              if ai < va_fixed && reg_g_ops.size() < 8
+                reg_g_ops.push(ca)
+                reg_g_ops.push(nil)
+              else
+                st_off = (st_off + 15) & -16
+                load_op128(R_X9, R_X10, ca[1], ca[2])
+                a.str_x(R_X9, R_SP, st_off, R_X17)
+                a.str_x(R_X10, R_SP, st_off + 8, R_X17)
+                st_off += 16
             elsif ai >= va_fixed
               st_off = (st_off + 7) & -8
               if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
@@ -4074,7 +4111,12 @@ use ./par
           gi = reg_g_ops.size() - 1
           while gi >= first_arg
             ca = reg_g_ops[gi]
-            load_op64(gi, ca[1], ca[2], ca[0])
+            # Empty entries reserve alignment padding or the high register.
+            if ca != nil
+              if ca[0] == LLTY_I128
+                load_op128(gi, gi + 1, ca[1], ca[2])
+              else
+                load_op64(gi, ca[1], ca[2], ca[0])
             gi -= 1
           if sret_op != nil
             load_op64(R_X8, sret_op[1], sret_op[2], LLTY_PTR)

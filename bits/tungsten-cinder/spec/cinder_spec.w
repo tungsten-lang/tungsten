@@ -1566,6 +1566,45 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(system("'" + sw_o0 + "'")).to eq(true)
     expect(system("'" + sw_o2 + "'")).to eq(true)
 
+  it "passes both halves of ARM64 i128 arguments in registers and on the stack" ->
+    if cinder_host_arch() == "arm64"
+      ir = <<~LLVM
+        define internal i64 @high(i64 %a, i128 %pair, i64 %b) #0 {
+        entry:
+          %upper = lshr i128 %pair, 64
+          %word = trunc i128 %upper to i64
+          %x = add i64 %word, %a
+          %y = add i64 %x, %b
+          ret i64 %y
+        }
+        define internal i64 @stack(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i128 %x, i64 %h, i128 %y) #0 {
+        entry:
+          %upper = lshr i128 %x, 64
+          %hi = trunc i128 %upper to i64
+          %lo = trunc i128 %y to i64
+          %words = add i64 %hi, %lo
+          %result = add i64 %words, %h
+          ret i64 %result
+        }
+        define i32 @main() {
+        entry:
+          %a = call i64 @high(i64 5, i128 55340232221128654849, i64 7)
+          %b = call i64 @stack(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i128 55340232221128654849, i64 8, i128 18446744073709551625)
+          %one = icmp eq i64 %a, 15
+          %two = icmp eq i64 %b, 20
+          %ok = and i1 %one, %two
+          %rc = select i1 %ok, i32 0, i32 78
+          ret i32 %rc
+        }
+        attributes #0 = { noinline nounwind }
+      LLVM
+      input = CINDER_SPEC_TMP + "/i128_args.ll"
+      write_file(input, ir)
+      [0, 3].each ->(level)
+        output = CINDER_SPEC_TMP + "/i128_args_" + level.to_s()
+        expect(cinder_compile_inputs([input], output, false, "", false, CinderOptConfig.new(level))).to eq(true)
+        expect(system("'" + output + "'")).to eq(true)
+
   # (2026-12-01) Apple's arm64 ABI packs small stack arguments at their natural size and alignment. Cinder gave each
   # an 8-byte slot, so NSEvent keyEventWithType:…isARepeat:(BOOL)keyCode:(uint16) read keyCode 0 ("a") for every
   # posted key. @raw_view is called with (8 x i64, i8 1, i16 0x1234) but reads those stack bytes as one i64:

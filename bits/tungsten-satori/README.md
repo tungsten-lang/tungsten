@@ -452,8 +452,16 @@ and `calc` retain their existing proof blocks.
   It can choose a witness already in scope or extract one from an
   existential hypothesis. A witness can also refute a negated existential when
   its guards hold. The search works backwards through implications to construct their premises,
-  introducing variables and assumptions where needed. A bounded classical case search
-  handles patterns such as excluded middle and double negation.
+  introducing variables and assumptions where needed.
+  For small propositional goals, `auto`, `tauto` and `aesop` test up to six
+  distinct propositions together in a 64-bit truth table. This proves, for
+  example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
+  The table guides a proof by ordinary kernel rules and excluded middle.
+  Repeated predicates and quantified statements can serve as single atoms.
+  A failing row for abstract atoms leaves the rest of proof search available.
+  For free `Prop` variables the kernel evaluator rechecks the goal, hypotheses
+  and supplied hints before reporting a counterexample.
+  See [proposition_table.sat](spec/proposition_table.sat).
   Given `P (a+b) (a*b)`, it also proves `P (b+a) (b*a)` by checking a
   polynomial identity for each changed argument.
   On ℕ and ℤ, `auto` reduces a known remainder to any positive literal divisor
@@ -965,6 +973,9 @@ and `calc` retain their existing proof blocks.
   functions that distinguish index values. The evaluator uses the same
   function for every application in the goal, hypotheses and hints. When
   the sample budget allows, signed functions also try the constant −1.
+  When a function bound is quantified, `auto` tries these assignments before
+  instantiating the rule at individual indices. A miss leaves the normal
+  search available without repeating the same samples.
   For a small bounded natural quantifier, the evaluator checks the full
   range under the candidate assignment. The upper endpoint can be a literal
   through 16 or a variable sampled at 0 or 1. Both `<` and `≤` are supported.
@@ -1975,9 +1986,10 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 (`destruct_rest` in `lib/tactics.w`), the kernel refused both false theorems: "proof leaves assumptions: 1 < 0 ∧ 1 < 0" and
 "x is free in hypothesis". The tactic layer is untrusted, and the kernel's assumption tracking caught the bug.
 
-`spec/auto_truth_table.py` independently evaluates 2,704 two-variable propositional
-formulas and checks both that `auto` proves each valid case and rejects each invalid
-one. Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
+`spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
+formulas with conjunction, disjunction, implication, equivalence and negation.
+It checks every proof outcome and the valuation reported for each false formula.
+Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.
 

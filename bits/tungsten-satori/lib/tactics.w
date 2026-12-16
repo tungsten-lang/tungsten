@@ -603,6 +603,17 @@ SATORI_GOAL_ELAB = {}
             hints = hints + auto_hint_rules(g.goal, proof_expr(g.goal, hint, nil))
       @open_interval_case = nil
       @numeric_candidate = nil
+      # Check the complete sequent once, before auto introduces hypotheses
+      # or chooses a disjunct. Abstract atoms are useful for proofs only.
+      if use_prop_table?(g.goal, hints)
+        table = PropositionTable.new(@d)
+        proof = table.prove(g.goal, hints)
+        if proof != nil
+          return close(g, fit(g, proof))
+        if table.assignment != nil
+          note = checked_assignment(g.goal, hints, table.assignment)
+          if note != nil
+            fail("auto failed\n" + note)
       begin
         tac_auto(g, 3, hints, [24, 4], [])
       rescue e
@@ -8042,6 +8053,8 @@ SATORI_GOAL_ELAB = {}
     fuel[0] -= 1
     if fuel[0] < 0
       return false
+    if guarded && (t.op == OP_TRUE || t.op == OP_FALSE)
+      return true
     if t.tag == :lit
       n = t.val.is_a?(Integer) ? t.val : t.val[0]
       if n > fuel[1] && n < 256
@@ -8178,17 +8191,22 @@ SATORI_GOAL_ELAB = {}
   # A search branch can have a different goal and extra assumptions.
   # Only report assignments checked again against the original sequent.
   -> arithmetic_feedback(goal, hints, candidate)
-    if goal.fixes.empty?() || goal.fixes.size > 16 || (!comparison?(goal.concl) && binop_opcode(goal.concl) != OP_OR)
+    if !comparison?(goal.concl) && binop_opcode(goal.concl) != OP_OR
+      return nil
+    if candidate == nil
+      edge = goal.concl.b
+      if edge.tag != :lit
+        return nil
+      candidate = {}
+      goal.fixes.each -> (entry)
+        if ty_eq(entry[1].ty, edge.ty)
+          candidate[entry[1].vkey] = edge
+    checked_assignment(goal, hints, candidate)
+
+  -> checked_assignment(goal, hints, candidate)
+    if goal.fixes.empty?() || goal.fixes.size > 16
       return nil
     begin
-      if candidate == nil
-        edge = goal.concl.b
-        if edge.tag != :lit
-          return nil
-        candidate = {}
-        goal.fixes.each -> (entry)
-          if ty_eq(entry[1].ty, edge.ty)
-            candidate[entry[1].vkey] = edge
       values = []
       goal.fixes.each -> (entry)
         v = candidate[entry[1].vkey]
@@ -13048,9 +13066,14 @@ SATORI_GOAL_ELAB = {}
           return close(g, th)
     # Test the complete context before trying to instantiate a quantified
     # rule. Selecting a subset here could drop the premise excluding a tie.
+    refuted = nil
     if seen.empty?() && comparison?(g.goal.concl) && model_has_quantifier?(g.goal, hints)
+      # For a bounded function rule, one interpretation can refute the
+      # goal before saturation. Remember a miss to avoid a second grid.
+      if g.goal.fixes.any?(-> (entry) entry[1].ty.fun?)
+        refuted = auto_numeric_counterexample(g.goal, hints)
       context = (g.goal.hyps.map -> (h) @k.assume(h[1])) + hints
-      if auto_arithmetic_counterexample(g.goal, context, diagnostic)
+      if refuted || auto_arithmetic_counterexample(g.goal, context, diagnostic)
         proof = auto_interval_cases(g.goal, hints)
         if proof != nil
           return close(g, fit(g, proof))
@@ -13128,7 +13151,6 @@ SATORI_GOAL_ELAB = {}
         # search depth for choices; an equivalence still costs a level.
         tac_auto(r, pq != nil ? depth : depth - 1, hints, budget, seen)
       return 0
-    refuted = nil
     attempts = [:rfl, :decide, :simp, :linarith, :contradiction]
     attempts.each -> (a)
       begin
@@ -13152,7 +13174,7 @@ SATORI_GOAL_ELAB = {}
           # A diagnostic often tests a tie that does not hold. Sample it
           # after user simp rules, before paying for both linear proofs.
           # Ordinary equalities keep the cheaper proof-first order.
-          if (diagnostic && sides != nil) || (seen.empty?() && binop_opcode(c) == OP_OR)
+          if refuted == nil && ((diagnostic && sides != nil) || (seen.empty?() && binop_opcode(c) == OP_OR))
             refuted = auto_numeric_counterexample(g.goal, hints)
           elsif seen.empty?() && power_counterexample?(g.goal, hints)
             refuted = true

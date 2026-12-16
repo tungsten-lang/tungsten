@@ -1,0 +1,11 @@
++ invalid (p q : Prop) (h : p → q) : q := by auto
++ invalid_iff (p q : Prop) : (p → q) ↔ (q → p) := by tauto
++ invalid_imp (p q r : Prop) (h : (p → q) → r) : r := by auto
++ invalid_cases (p q r : Prop) (h : p ∨ q) (k : p → r) : r := by auto
++ invalid_six (a b c d e f : Prop) : ¬(a ∧ b ∧ c ∧ d ∧ e ∧ f) := by auto
++ low_bit (a b c d e f : Prop) : a ∨ b ∨ c ∨ d ∨ e ∨ f := by auto
++ unused (x p q : Prop) (h : p) : q ∧ p := by auto
++ invalid_branch (p q : Prop) (h : ¬p) : p ∨ q := by aesop
++ opaque_case (P : ℕ → Prop) (x : ℕ) (q : Prop) : P x ∨ q := by auto
++ distinct (P : ℕ → Prop) (x y : ℕ) : P x ↔ P y := by auto
++ different_binders (P Q : ℕ → Prop) : (∀ x : ℕ, P x) ↔ (∀ x : ℕ, Q x) := by auto

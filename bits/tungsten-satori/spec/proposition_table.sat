@@ -117,3 +117,26 @@ axiom color_link : red → blue
 + nested_signs (a b c d e f g : Prop) (u : a ∨ ¬(b ↔ c)) (v : ¬a)
     (w : b ∨ (d ∧ e)) (x : b → (c ↔ b)) (y : d → ¬(f ∨ ¬g)) (z : ¬f → g) :
     g := by tauto
+
+-- The same alternative can occur more than once and in different orders.
++ reorder_choices (a b c d e f g h : Prop) :
+    ((a ∧ b) ∨ (c ∧ d) ∨ (e ∧ f) ∨ (g ∧ h)) ↔
+    (((f ∧ e) ∨ (b ∧ a)) ∨ (h ∧ g) ∨ (d ∧ c) ∨ (a ∧ b)) := by auto
++ reorder_facts (a b c d e f g h : Prop) :
+    ((a ∨ b) ∧ (c ∨ d) ∧ (e ∨ f) ∧ (g ∨ h)) ↔
+    ((f ∨ e) ∧ ((d ∨ c) ∧ (b ∨ a)) ∧ (g ∨ h)) := by tauto
++ reorder_arrow (a b c d e f g h : Prop) :
+    a → ((a ∧ b) ∨ (c ∧ d) ∨ (e ∧ f) ∨ (g ∧ h)) →
+    ((d ∧ c) ∨ (f ∧ e) ∨ (b ∧ a) ∨ (h ∧ g)) := by auto
++ reorder_assumption (a b c d e f g h : Prop)
+    (u : (a ∨ b) ∧ (c ∨ d) ∧ (e ∨ f) ∧ (g ∨ h)) :
+    (h ∨ g) ∧ ((d ∨ c) ∧ (b ∨ a)) ∧ (f ∨ e) := by auto [redundant]
++ equiv_hint (a b c d e f : Prop) :
+    (blue → red) → (((red ∧ a) ∨ (b ∧ c) ∨ (d ∧ e) ∨ f) ↔
+    (f ∨ (a ∧ blue) ∨ (c ∧ b) ∨ (e ∧ d))) := by auto [redundant, color_link]
++ equiv_local (a b c d e f : Prop) :
+    (blue → red) → (red → blue) → ¬¬((red ∨ a ∨ b ∨ c ∨ d ∨ e ∨ f) ↔
+    (a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ blue)) := by auto [color_link]
++ opposite_choices (a b c d e f g h : Prop) :
+    ¬¬¬(((a ∧ b) ∨ (c ∧ d) ∨ (e ∧ f) ∨ (g ∧ h)) ↔
+    ((¬h ∨ ¬g) ∧ (¬f ∨ ¬e) ∧ (¬d ∨ ¬c) ∧ (¬b ∨ ¬a))) := by aesop

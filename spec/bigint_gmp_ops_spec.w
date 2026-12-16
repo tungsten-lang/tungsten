@@ -70,6 +70,16 @@ check("big isqrt_rem +5", (sq + 5).isqrt_rem, [s_val, 5])
 check("big perfect_square? true", sq.perfect_square?, true)
 check("big perfect_square? false", (sq + 1).perfect_square?, false)
 
+# Exercise every possible low six bits of the root and its square.
+r = 0
+while r < 64
+  wide_root = (1 << 160) + r
+  wide_square = wide_root * wide_root
+  check("square residue [r]", wide_square.perfect_square?, true)
+  check("adjacent nonsquare [r]", (wide_square + 1).perfect_square?, false)
+  r += 1
+check("one-limb square residue 16", (1_000_000_004 ** 2).perfect_square?, true)
+
 cube_root = (1 << 70) + 33
 cube = cube_root ** 3
 check("big iroot 3", (cube + 19).iroot(3), cube_root)

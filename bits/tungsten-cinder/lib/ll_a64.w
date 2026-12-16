@@ -116,7 +116,7 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
-  ["bit_length", "scan0", "scan1", "tstbit"].each ->(query)
+  ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p"].each ->(query)
     name = "w_bigint_" + query
     calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
   if lla64_runtime_import?(ctx, "w_fast_to_s")
@@ -1923,8 +1923,9 @@ use ./par
   -> try_bit_query?(ins, sym)
     name = @mod_info.sym_list[ins.v0]
     length = name == "w_bigint_bit_length"
+    square = name == "w_bigint_perfect_square_p"
     start = 0
-    if length
+    if length || square
       return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
     else
       return false if !lla64_binary_i64_signature?(ins) || ins.extra[1][1] != LLOP_IMM
@@ -1948,7 +1949,15 @@ use ./par
     a.ldr_w(R_X10, R_X9, 4)
     a.cmp_wi(R_X10, 0)
     a.b_cond(CC_LE, slow)
-    if length
+    if square
+      # Only reject nonsquares. AArch64 variable shifts use the
+      # bottom six bits, matching __bgmp_square_residue.
+      a.ldr_x(R_X10, R_X9, 16)
+      a.mov_imm64(R_X11, 0x0202_0212_0203_0213)
+      a.lsr_x(R_X10, R_X11, R_X10)
+      a.tbnz(R_X10, 0, slow)
+      a.movz_x(R_X0, 1)
+    elsif length
       # top = *(base + 16 + 8*(n-1))
       a.add_i(R_X9, R_X9, 8)
       a.ldr_x_idx(R_X11, R_X9, R_X10)
@@ -1965,8 +1974,9 @@ use ./par
         a.cbz_x(R_X10, slow)
         a.rbit_x(R_X10, R_X10)
         a.clz_x(R_X10, R_X10)
-    a.movk_x(R_X10, 0xFFFA, 3)
-    a.mov_r(R_X0, R_X10)
+    if !square
+      a.movk_x(R_X10, 0xFFFA, 3)
+      a.mov_r(R_X0, R_X10)
     a.b(done)
     a.bind(slow)
     a.bl_sym(sym)

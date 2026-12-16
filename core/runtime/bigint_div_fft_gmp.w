@@ -6782,22 +6782,24 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   raw_free(sc)
   __bgmp_pair_array(rt, rm)
 
+# Bit i is set iff i is a square modulo 64. In particular, squares
+# of numbers congruent to 4 modulo 8 have residue 16.
+fn __bgmp_square_residue(low) (i64) i64
+  Tungsten.alwaysinline!
+  __rt_lshr64(0x0202_0212_0203_0213, low & 63) & 1
+
 -> __bgmp_perfect_square_p_slow(a) (i64) i64
-  sc = raw_malloc(24)
+  sc = stack_alloc(24)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   if alen < 0
-    raw_free(sc)
     return 0
   if alen == 0
-    raw_free(sc)
     return 1
-  if (__rt_lshr64(144680416642466323, raw_load_u64(ap, 0) & 63) & 1) == 0
-    raw_free(sc)
+  if __bgmp_square_residue(raw_load_u64(ap, 0)) == 0
     return 0
   if alen == 1
     v = raw_load_u64(ap, 0)
-    raw_free(sc)
     s = __bgcd_f64_to_u64(__bgcd_f64_sqrt(__fft_i64_to_f64_u(v)))
     if __rt_ult64(s * s, v) != 0 && __rt_ule64((s + 1) * (s + 1), v) != 0
       s += 1
@@ -6807,7 +6809,6 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   if alen == 2
     lo = raw_load_u64(ap, 0)
     hi = raw_load_u64(ap, 8)
-    raw_free(sc)
     s = __bgcd_isqrt_u128(lo, hi)
     su = (s ## u64) ## u128
     vu = (((hi ## u64) ## u128) << 64) | ((lo ## u64) ## u128) ## u128
@@ -6817,18 +6818,15 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     zl += 1
   tz = ctz(raw_load_u64(ap, zl * 8))
   if (tz & 1) != 0
-    raw_free(sc)
     return 0
   odd_low = __rt_lshr64(raw_load_u64(ap, zl * 8), tz) | ((tz != 0 && zl + 1 < alen) ? (raw_load_u64(ap, (zl + 1) * 8) << (64 - tz)) : 0)
   if (odd_low & 7) != 1
-    raw_free(sc)
     return 0
   rem = 0
   i = alen - 1
   while i >= 0
     rem = __rt_urem64((rem << 4) + __rt_urem64(raw_load_u64(ap, i * 8), 45045), 45045)
     i -= 1
-  raw_free(sc)
   if (__rt_lshr64(147, rem % 9) & 1) == 0
     return 0
   if (__rt_lshr64(19, rem % 5) & 1) == 0
@@ -6851,7 +6849,7 @@ fn __bgmp_shr(a, b) (i64 i64) i64
   if __bgmp_is_pos_bigint?(a) != 0
     ba = __bdiv_as_bigint(a)
     w0 = raw_load_u64(ba, 16)
-    if (__rt_lshr64(144680416642466323, w0 & 63) & 1) == 0
+    if __bgmp_square_residue(w0) == 0
       return 0
     alen = raw_load_i32(ba, 4)
     if alen == 1
@@ -6865,7 +6863,7 @@ fn __bgmp_shr(a, b) (i64 i64) i64
     n = __rt_unbox_int(a)
     if n < 0
       return 0
-    if (__rt_lshr64(144680416642466323, n & 63) & 1) == 0
+    if __bgmp_square_residue(n) == 0
       return 0
     s = __bgcd_f64_to_u64(__bgcd_f64_sqrt(__fft_i64_to_f64_u(n)))
     return (s * s == n) ? 1 : 0
@@ -6986,7 +6984,7 @@ fn __bgmp_shr(a, b) (i64 i64) i64
         return 1
       if !(sign_a < 0 && p == 2) && !(tz > 0 && (tz % p) != 0)
         if p == 2
-          if (__rt_lshr64(144680416642466323, v & 63) & 1) != 0
+          if __bgmp_square_residue(v) != 0
             s = __bgcd_f64_to_u64(__bgcd_f64_sqrt(__fft_i64_to_f64_u(v)))
             if __rt_ult64(s * s, v) != 0 && __rt_ule64((s + 1) * (s + 1), v) != 0
               s += 1

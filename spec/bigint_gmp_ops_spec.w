@@ -111,6 +111,31 @@ word = (1 << 64) - 6
   check("word quotient [q]", product.divexact(word), q)
   check("negative quotient [q]", product.divexact(-word), -q)
 
+# A dividend in one word can still yield a boxed quotient when
+# the divisor is small. The next word changes the path at 2^64.
+[1, 2, 3, 1 << 47, (1 << 63) - 1, 1 << 63].each ->(divisor)
+  [1, (1 << 47) - 1, 1 << 47, (1 << 64) - 1].each ->(quotient)
+    check("word boundary [divisor] [quotient]", (divisor * quotient).divexact(divisor), quotient)
+
+# Check the carry from each column of the odd four-word solve.
+four = 1 << 256
+[1, 63, 64, 127, 128, 191, 192, 255].each ->(bit)
+  d = four - (1 << bit) + 1
+  q = four - (1 << (bit - 1)) - 1
+  check("four-word exact [bit]", (d * q).divexact(d), q)
+
+# At a recursive split, choose both signs of each half difference.
+# The quotient and divisor have dense upper halves so every product
+# reaches its full width. The low halves control the middle carry.
+[256, 512].each ->(limbs)
+  radix = 1 << (16 * limbs)
+  dense = (1 << (64 * limbs)) - radix * radix
+  [radix - 1, radix * (radix - 1) + 1, radix * radix - 1].each ->(left)
+    d = dense + left
+    [radix - 2, radix * (radix - 1), radix * radix - 1].each ->(right)
+      q = dense + right
+      check("known low product [limbs]", (q * d).divexact(d), q)
+
 # 3. Roots & Perfect Powers
 s_val = (1 << 100) + 777
 sq = s_val * s_val

@@ -18,6 +18,11 @@
   if wassat_byte_abs(a) > wassat_byte_abs(b)
     tmp = a; a = b; b = tmp
   parent[wassat_byte_abs(b)] = b > 0 ? a : -a
+  # The optional tail records signed equalities in deduction order.
+  # One gate input suffices as a case split for a parity congruence.
+  if m[43] != 0
+    p = 64 + 3*m[8]
+    m[p] = a; m[p+1] = b; m[p+2] = m[42]
   m[8] += 1
   1
 
@@ -40,6 +45,7 @@
       return 0 if (v & 1023) == 0 && wassat_byte_poll(m, stop, deadline) != 0
       b = 8 * v; kind = program[b]; out = program[b + 1]
       nf = program[b + 2]; off = program[b + 3]; n = 0
+      m[42] = kind == 2 ? inputs[off] : 0 if m[43] != 0
       ct = wassat_byte_find(parent, nv + 1)
       if kind == 1
         fixed = 0; j = 0

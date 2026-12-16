@@ -85,7 +85,7 @@
     i += 1
   1
 
--> wassat_byte_linear_oracle(flat, local, stop, deadline, m)
+-> wassat_byte_linear_oracle(flat, local, stop, deadline, m, trace = nil)
   return nil if wassat_byte_poll(m, stop, deadline) != 0
   clauses = []; c = []; i = 0
   while i < local[2]
@@ -131,7 +131,8 @@
     clauses.push([expected, b, -nv]); clauses.push([-expected, -b, -nv])
     clauses.push([expected, -b, nv]); clauses.push([-expected, b, nv]); diffs.push(nv); bit += 1
   clauses.push(diffs)
-  p = Wassat.new(nv, clauses, 0, 0); p.set_stop_cell(stop)
+  p = Wassat.new(nv, clauses, trace == nil ? WASSAT_PROOF_NONE : WASSAT_PROOF_DRAT, 0)
+  p.set_stop_cell(stop)
   p.disable_walk; p.disable_inprocess; p.enable_fixed_caps
   r = p.solve_budget(256); m[41] += r["conflicts"]
   while r["status"] == 0 && r["conflicts"] < 20000
@@ -141,10 +142,14 @@
     r = p.solve_budget(left); m[41] += r["conflicts"] - previous
     return nil if r["status"] == 0 && r["conflicts"] <= previous
   return nil if r["status"] != -1 || wassat_byte_poll(m, stop, deadline) != 0
+  if trace != nil
+    proof = wassat_drat_text(r)
+    return nil if proof.empty?
+    trace << "lemma [m[22]]\n" << proof << "end\n"
   m[22] += 1
   images
 
--> wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline)
+-> wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace = nil)
   nv = formula["nvars"]; mapping = nil; mapped = nil; flat = nil
   local = i64[11]; region = i64[18]
   cache_flat = []; cache_meta = []; cache_images = []
@@ -166,7 +171,7 @@
         k += 1
       if hit < 0
         return 0 if cache_flat.size >= 4
-        images = wassat_byte_linear_oracle(flat, local, stop, deadline, m)
+        images = wassat_byte_linear_oracle(flat, local, stop, deadline, m, trace)
         return 0 if images == nil
         fc = i64[local[2]]; mc = i64[11]; j = 0
         while j < local[2]
@@ -178,6 +183,7 @@
         cache_flat.push(fc); cache_meta.push(mc); cache_images.push(images)
         m[20] += 1
       images = cache_images[hit]
+      trace << "region [m[16]] [hit] [region[0]] [region[1]]\n" if trace != nil
       p = 80 * m[16]
       return 0 if p + 80 > groups.size || 256 * (m[16] + 1) > tables.size
       groups[p] = 8; groups[p + 1] = 8; groups[p + 2] = 8; groups[p + 3] = 256

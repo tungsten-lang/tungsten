@@ -4,7 +4,8 @@
 # candidates need a local CDCL proof before substitution. Symbolic Boolean
 # equality then falsifies an original residual clause. Unsupported inputs,
 # incomplete relations, resource limits and cancellation return UNKNOWN.
-# Proof-producing CLI modes use ordinary certificate-backed solving instead.
+# The optional trace lists the equalities and the gates and truth tables
+# needed to falsify the residual clause, in dependency order.
 use byte_relations/decoder
 
 # Metric cells 0..10: decode/gate/congruence work; 11 stop reason, 12 polls;
@@ -30,7 +31,7 @@ use byte_relations/decoder
 
 # Only UNSAT or UNKNOWN. Every published contradiction is an original clause
 # evaluated under consequences checked from this input. No model is produced.
--> wassat_byte_refute(formula, m, stop, deadline = 0)
+-> wassat_byte_refute(formula, m, stop, deadline = 0, trace = nil)
   started = clock_ms()
   return 0 if m.size < 64 || stop.size < 2
   i = 0
@@ -39,6 +40,10 @@ use byte_relations/decoder
   return 0 if wassat_byte_poll(m, stop, deadline) != 0
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return 0 if nv < 1 || nv > 1000000 || nc < 1 || nc > 5000000
+  if trace != nil
+    return 0 if m.size < 64+3*nv
+    trace << "relations 1\n"
+    m[43] = 1
   lits = formula["flat_lits"]; offs = formula["flat_offs"]; lens = formula["flat_lens"]
   nl = formula["flat_nlits"]
   return 0 if nl > 20000000
@@ -53,19 +58,25 @@ use byte_relations/decoder
   m[11] = rm[8] if rm[8] != 0
   return 0 if wassat_byte_poll(m, stop, deadline) != 0
   if r == -1
+    trace << "conflict 0\n" if trace != nil
     m[23] = rm[9]; return -1
   parent = i64[nv + 2]; cap = 1
   while cap < 2 * nv
     cap *= 2
   keys = i64[m[4] + 4 * nv]; slots = i64[cap]; scratch = i64[64]
   return 0 if wassat_byte_congruence(program, inputs, values, parent, nv, keys, slots, scratch, m, stop, deadline) != 1
+  if trace != nil
+    i = 64
+    while i < 64+3*m[8]
+      trace << "eq [m[i]] [m[i+1]] [m[i+2]]\n"
+      i += 3
   m[26] = clock_ms() - started
   groups = i64[80 * 512]; tables = i64[256 * 512]
   table_slots = i64[2048]; table_scratch = i64[72]
   return 0 if wassat_byte_tables(program, inputs, units, m[1], values, groups, tables, table_slots, table_scratch, m, stop, deadline) != 1
-  return 0 if wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline) != 1
+  return 0 if wassat_byte_linear_groups(formula, program, inputs, groups, tables, m, stop, deadline, trace) != 1
   m[27] = clock_ms() - started
-  e = WassatByteExpressions.new(program, inputs, parent, groups, tables, nv, m[16], m, stop, deadline)
+  e = WassatByteExpressions.new(program, inputs, parent, groups, tables, nv, m[16], m, stop, deadline, trace)
   ri = 0; refuted = false
   while ri < m[2] && !e.failed
     ci = residual[ri]; j = 0; all_false = true
@@ -79,6 +90,7 @@ use byte_relations/decoder
   m[28] = clock_ms() - started; m[31] = e.nodes.size; m[32] = e.supports
   m[33] = e.scheduled_gates; m[34] = e.scheduled_tables; m[35] = e.primary; m[36] = e.cycles
   return 0 if e.failed || wassat_byte_poll(m, stop, deadline) != 0
+  trace << "conflict [m[23]]\n" if trace != nil && refuted
   refuted ? -1 : 0
 
 # A bounded additive worker over original clauses. It is admitted last,

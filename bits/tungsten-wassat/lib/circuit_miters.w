@@ -829,6 +829,28 @@ use word_sort_certificate
 # Exhausting the optional rewrite arena must never manufacture FALSE.
 WASSAT_AIG_NO_NODE = 400001
 
+# In proof mode the arena after the four sweep counters holds a cursor,
+# a cofactor literal and triples of DRAT literals. Zero is false/padding.
+-> wassat_aig_clause(state, a, b, c) (i64[] i64 i64 i64) i64
+  return 0 if state.size <= 4 || a == 400000 || b == 400000 || c == 400000
+  p = state[4] ## i64
+  if p + 3 > state.size
+    state[4] = state.size + 1
+    return 0
+  state[p] = a; state[p+1] = b; state[p+2] = c
+  state[4] += 3
+  1
+
+-> wassat_aig_definition(state, x, a, b) (i64[] i64 i64 i64) i64
+  wassat_aig_clause(state, -x, a, 0)
+  wassat_aig_clause(state, -x, b, 0)
+  wassat_aig_clause(state, x, wassat_aig_neg(a), wassat_aig_neg(b))
+
+-> wassat_aig_equivalence(state, x, y, guard) (i64[] i64 i64 i64) i64
+  return 0 if state.size <= 4 || x == y
+  wassat_aig_clause(state, wassat_aig_neg(x), y, -guard)
+  wassat_aig_clause(state, x, wassat_aig_neg(y), -guard)
+
 -> wassat_aig_intern_and(a, b, has_node, left, right, ht_key, ht_val, state) (i64 i64 i8[] i64[] i64[] i64[] i64[] i64[]) i64
   return 0 if a == 0 || b == 0
   return b if a == 400000
@@ -845,6 +867,8 @@ WASSAT_AIG_NO_NODE = 400001
   nid = state[1]
   return WASSAT_AIG_NO_NODE if nid >= 399999
   state[1] = nid + 1
+  # Fresh extension. Keep the pivot first on all three RAT additions.
+  wassat_aig_definition(state, nid, a, b) if state.size > 4
   has_node[nid] = 1
   left[nid] = a
   right[nid] = b
@@ -860,6 +884,7 @@ WASSAT_AIG_NO_NODE = 400001
   return memo_val[u] if memo_stamp[u] == st_deep
   r2 = wassat_aig_restrict(u, st, 2, has_node, left, right, mark_pos, conf_stamp, conf_val)
   if r2 != u
+    wassat_aig_equivalence(state, u, r2, state[5]) if state.size > 4
     state[3] += 1
     memo_stamp[u] = st_deep
     memo_val[u] = r2
@@ -878,6 +903,7 @@ WASSAT_AIG_NO_NODE = 400001
     # Keeping the original expression is valid under the current assumption
     # even when its simplified replacement cannot be allocated.
     res = u if res == WASSAT_AIG_NO_NODE
+    wassat_aig_equivalence(state, u, res, state[5]) if state.size > 4
   memo_stamp[u] = st_deep
   memo_val[u] = res
   res
@@ -886,7 +912,7 @@ WASSAT_AIG_NO_NODE = 400001
 # miters (such as minandmaxor128.cnf). Every gate g in [first_g..max_g] is
 # defined by 3 consecutive clauses [-g, a], [-g, b], [g, -a, -b] with |a|,|b| < g,
 # followed only by unit output assertions.
--> wassat_aig_miter_run(fla, fcs, fcl, nv, ncl) (i64[] i64[] i64[] i64 i64) i64
+-> wassat_aig_miter_run(fla, fcs, fcl, nv, ncl, state) (i64[] i64[] i64[] i64 i64 i64[]) i64
   return 0 if fcl[0] != 2 || fcl[1] != 2 || fcl[2] != 3 || fcl[ncl - 1] != 1
 
   # Verify topological Tseitin AND-gate triples + trailing unit clauses
@@ -958,11 +984,12 @@ WASSAT_AIG_NO_NODE = 400001
   stack = i64[400000]
   ht_key = i64[1048576]
   ht_val = i64[1048576]
-  state = i64[4]
   state[0] = 0
   state[1] = 300000
   state[2] = 0
   state[3] = 0
+  record = state.size > 4
+  state[4] = 6 if record
 
   i = 1
   while i < first_g
@@ -992,6 +1019,7 @@ WASSAT_AIG_NO_NODE = 400001
 
     a = wassat_aig_map_lit(ra, rep)
     b = wassat_aig_map_lit(rb, rep)
+    orig_a = a; orig_b = b
     done = false
     if a == 0 || b == 0 || a == -b
       rep[g] = 0
@@ -1015,6 +1043,7 @@ WASSAT_AIG_NO_NODE = 400001
         done = true
       elsif b > 0 && has_node[b] == 1 && left[b] < 0 && right[b] < 0
         b = wassat_aig_restrict(b, st_a, 2, has_node, left, right, mark_pos, conf_stamp, conf_val)
+        wassat_aig_equivalence(state, orig_b, b, a) if record
         if b == 0 || a == -b
           rep[g] = 0
           done = true
@@ -1036,9 +1065,11 @@ WASSAT_AIG_NO_NODE = 400001
         a2 = wassat_aig_restrict(a, st_b, 2, has_node, left, right, mark_pos, conf_stamp, conf_val)
         if a2 != a
           a = a2
+          wassat_aig_equivalence(state, orig_a, a, b) if record
         elsif b > 0 && has_node[b] == 1 && left[b] < 0 && right[b] < 0 && a == g - 1
           state[2] += 1
           state[3] = 0
+          state[5] = b if record
           a = wassat_aig_restrict_deep(a, st_b, has_node, left, right, mark_pos, conf_stamp, conf_val, ht_key, ht_val, memo_stamp, memo_val, state)
         if a == 0 || a == -b
           rep[g] = 0
@@ -1089,6 +1120,13 @@ WASSAT_AIG_NO_NODE = 400001
         right[g] = b
         wassat_aig_ht_put(ht_key, ht_val, key, g)
         rep[g] = g
+    if record
+      # Replace B under A first, then A under the new B. The two
+      # conditional equivalences imply the new AND definition by RUP.
+      if (orig_a != a || orig_b != b) && (orig_a != b || orig_b != a)
+        wassat_aig_definition(state, g, a, b)
+      wassat_aig_equivalence(state, g, rep[g], 0)
+      return 0 if state[4] > state.size
 
   # Check whether any unit assertion simplifies to FALSE_LIT (0) or conflicts
   state[0] += 1
@@ -1109,14 +1147,27 @@ WASSAT_AIG_NO_NODE = 400001
     ci += 1
   0
 
--> wassat_aig_miter_unsat?(formula)
+-> wassat_aig_miter_unsat?(formula, proof = nil)
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
   return false if nv < 100 || nv > 299999 || ncl < 300 || ncl > 1000000
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
-  wassat_aig_miter_run(fla, fcs, fcl, nv, ncl) == 1
+  state = i64[proof == nil ? 4 : 12000006]
+  return false unless wassat_aig_miter_run(fla, fcs, fcl, nv, ncl, state) == 1
+  if proof != nil
+    i = 6
+    while i < state[4]
+      a = state[i]; b = state[i+1]; c = state[i+2]
+      if a == 0
+        a = b; b = c; c = 0
+      if b == 0
+        b = c; c = 0
+      proof.clause(a, b, c)
+      i += 3
+    proof.clause()
+  true
 
 -> wassat_word_sort_dfs(idx, used, mx, n, cur_d, batches_w0, batches_w1, batches_w2, batch_valid, state) (i64 i64 i64 i64 i64[] i64[] i64[] i64[] i64[] i64[]) i64
   if idx == n

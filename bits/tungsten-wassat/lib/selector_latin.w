@@ -4,6 +4,9 @@ use selector_latin_symmetry
 WASSAT_SELECTOR_LATIN_BYTES = 67108864
 
 -> wassat_selector_latin_run(lits, offs, lens, nv, nc, m, stop, deadline, node_cap) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64 i64) i64
+  wassat_selector_latin_search(lits, offs, lens, nv, nc, m, stop, deadline, node_cap, i64[0])
+
+-> wassat_selector_latin_search(lits, offs, lens, nv, nc, m, stop, deadline, node_cap, wires) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64 i64 i64[]) i64
   i = 0 ## i64
   while i < 64
     m[i] = 0
@@ -22,10 +25,15 @@ WASSAT_SELECTOR_LATIN_BYTES = 67108864
   elits = i64[131072]
   leaves = i64[768]
   groups = i64[12]
-  canonical = i64[nv + 1]
+  if wires.size > 0
+    return 0 if wires.size <= nv || node_cap <= 0 || node_cap > m.size-64
+    m[51] = 1
+  canonical = wires.size == 0 ? i64[nv + 1] : wires
   ok = wassat_qg_decode_native(lits, offs, lens, nv, nc, state, tables, tuples, supports, eoffs, elens, elits, leaves, groups, canonical, m, stop) ## i64
   return 0 if ok == 0 || wassat_qg_poll(m, stop) != 0
-  m[48] = wassat_qg_symmetry(state, tables, tuples, eoffs, elens, elits, leaves, groups, m, stop)
+  # Enumerate every root tuple when recording a tree. No symmetry
+  # assumptions then enter the proof or its replay.
+  m[48] = wassat_qg_symmetry(state, tables, tuples, eoffs, elens, elits, leaves, groups, m, stop) if m[51] == 0
   return 0 if wassat_qg_poll(m, stop) != 0
   started = clock_ms() ## i64
   result = wassat_qg_dfs(0, state, tables, tuples, supports, eoffs, elens, elits, leaves, groups, i64[98], m, stop) ## i64
@@ -33,6 +41,29 @@ WASSAT_SELECTOR_LATIN_BYTES = 67108864
   m[41] = result
   return 0 if wassat_qg_poll(m, stop) != 0
   result == -1 ? 1 : 0
+
+-> wassat_selector_latin_proof(formula)
+  nv = formula["nvars"]
+  return nil if nv < 49 || nv > 10000
+  wires = i64[nv+1]
+  limit = 2000000
+  m = i64[64+limit]
+  result = wassat_selector_latin_search(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
+    nv, formula["flat_ncl"], m, i64[2], clock_ms()+600000, limit, wires)
+  return nil unless result == 1
+  text = StringBuffer()
+  text << "latin 1 [m[0]]\n"
+  i = 1
+  while i <= nv
+    text << "[wires[i]] "
+    i += 1
+  text << "\n"
+  i = 0
+  while i < m[0]
+    text << "[m[64+i]] "
+    i += 1
+  text << "\n"
+  text.to_s
 
 # Last admission: preserve all established workers and memory reservations.
 # Only a bounded prefix is inspected here; recognition stays in the worker.

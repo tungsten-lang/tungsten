@@ -10,6 +10,8 @@
     @meta = meta == nil ? i64[64] : meta
     @tick = 0; @nd = 0; @nr = 0; @local_count = 0; @stamp = 0; @bool_stamp = 0
     @values_used = 0; @nleaf = 0; @constant = 0; @small = 0; @pairs = 0
+    @record = false
+    @preference_proof = nil
 
   # Declare the immutable parser buffers once; every scan uses raw i64 loads.
   -> bind_flat(@lits, @offs, @lens) (i64[] i64[] i64[])
@@ -509,6 +511,13 @@
     i = 0
     while i < n
       @weights[@bool_vars[i]] += @bool_weights[i]; i += 1
+    if @record
+      @preference_proof << "bool [@start[d]] [constant]"
+      i = 0
+      while i < n
+        @preference_proof << " [@bool_vars[i]] [@bool_weights[i]]"
+        i += 1
+      @preference_proof << "\n"
     @constant += constant; @meta[12] += 1
     1
 
@@ -533,6 +542,7 @@
       while j < 2049
         best = j if @bound_counts[j] > 0 && (best < 0 || @bound_counts[j] > @bound_counts[best]); j += 1
       if best >= 0 && inequality(0 - a - 1, 0 - b - 1, d + 1, best - 1024) == 1
+        @preference_proof << "sum [@start[d]] [best-1024] [@start[a]] [@start[b]]\n" if @record
         @constant += best - 1024
         return 0 if preference(a, depth + 1) == 0
         return preference(b, depth + 1)
@@ -666,6 +676,7 @@
             o = 5 * r; a = @roots[o]; b = @roots[o + 1]; c = @roots[o + 2]; bound = @roots[o + 3]
             if bound <= 128 && @roots[o + 4] >= 8 && @first[a] != 0 && @first[b] != 0 && @first[c] != 0 && inequality(0 - a - 1, 0 - b - 1, 0 - c - 1, 0 - bound) == 1
               @meta[20] += 1; @constant = 0; v = 0
+              @preference_proof = StringBuffer() if @record
               while v <= @nv
                 @weights[v] = 0; @pref_seen[v] = 0; v += 1
               if preference(a, 0) == 1 && preference(b, 0) == 1 && preference(c, 0) == 1
@@ -673,6 +684,45 @@
                 while v <= @nv
                   budget += @weights[v]; v += 1
                 result = count_bound(required, budget)
+                if @record && result == -1
+                  @hour_root = best
+                  @preference_root = r
                 return -1 if result == -1 && !poll
             r += 1
     0
+
+  # Preserve both additive derivations. Wires name the first order
+  # threshold of each domain. The checker must establish the tables
+  # from input clauses before bounding any work sequence.
+  -> certificate
+    @record = true
+    return nil unless solve == -1
+    out = StringBuffer()
+    out << "roster 1\n"
+    [@hour_root, @preference_root].each ->(r)
+      out << "root [@roots[5*r+3]]"
+      j = 0
+      while j < 3
+        out << " [@start[@roots[5*r+j]]]"
+        j += 1
+      out << "\n"
+    d = 0
+    while d < @nd
+      if @seen[d] == @stamp
+        out << "hour [@start[d]] [@arity[d]]"
+        j = 0
+        while j < @arity[d]
+          out << " [@start[@parents[3*d+j]]]"
+          j += 1
+        j = 0
+        while j <= @length[d]
+          out << " [@values[@value_offset[d]+j]]"
+          j += 1
+        out << "\n"
+      d += 1
+    out << @preference_proof.to_s
+    i = 0
+    while i < @nleaf
+      out << "day [@start[@path[i]]] [@work[i]]\n"
+      i += 1
+    out.to_s

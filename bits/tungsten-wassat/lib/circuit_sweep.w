@@ -182,8 +182,22 @@ use xorshift
       break if best >= 4
   return false if pick == 0
   saved = trail[0] ## i64
+  # Optional proof scratch. Slots 5..36 hold the negated decisions.
+  # After refuting the first child, block just that prefix. Unit
+  # propagation then takes the second child under the parent prefix.
+  state[5+depth] = 0-pick if state.size > 3
   z = wassat_cs_assign(val, trail, pick)
   return false unless wassat_cs_refute(node, args, live, head, edges, order, val, trail, state, saved, depth+1)
+  if state.size > 3
+    w = state[3] ## i64
+    return false if w+depth+2 > state.size
+    state[w] = depth+1
+    j = 0 ## i64
+    while j <= depth
+      state[w+1+j] = state[5+j]
+      j += 1
+    state[3] = w+depth+2
+    state[5+depth] = pick
   wassat_cs_undo(val, trail, saved)
   z = wassat_cs_assign(val, trail, 0-pick)
   wassat_cs_refute(node, args, live, head, edges, order, val, trail, state, saved, depth+1)
@@ -215,6 +229,7 @@ use xorshift
 -> wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, a, b, depth, cap, limit) (i64[] i64[] i8[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64 i64) bool
   state[0] = 0
   state[1] = 1
+  state[3] = 37 if state.size > 3
   wassat_cs_gather(node, args, live, head, edges, order, state, wassat_cs_abs(a), depth, cap)
   wassat_cs_gather(node, args, live, head, edges, order, state, wassat_cs_abs(b), depth, cap)
   sign = 1 ## i64
@@ -225,6 +240,7 @@ use xorshift
       bad = wassat_cs_refute(node, args, live, head, edges, order, val, trail, state, 0, 0)
     wassat_cs_undo(val, trail, 0)
     break unless bad
+    state[4] = state[3] if state.size > 3 && sign == 1
     sign -= 2
   i = 0 ## i64
   while i < state[0]

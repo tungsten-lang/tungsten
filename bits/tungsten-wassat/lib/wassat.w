@@ -161,6 +161,16 @@ use cover_split
   << "    wassat <problem.cnf> --fast             trusted answers, no certificate"
   << "    wassat certify <problem.cnf> --circuit <path>  produce an exhaustive circuit certificate"
   << "    wassat certify <problem.cnf> --veripb <path>   produce a structural counting proof"
+  << "    wassat certify <problem.cnf> --assertions <path>  lift disjunctive cases into DRAT"
+  << "    wassat certify <problem.cnf> --comparisons <path>  prove guarded comparisons in DRAT"
+  << "    wassat certify <problem.cnf> --regular <path>  certify a regular graph obstruction"
+  << "    wassat certify <problem.cnf> --naked <path>   certify a naked-single search"
+  << "    wassat certify <problem.cnf> --roster <path>  prove a roster capacity bound"
+  << "    wassat certify <problem.cnf> --demands <path>  prove weighted conditional demands"
+  << "    wassat certify <problem.cnf> --aig <path>  prove AND gate rewrites in DRAT"
+  << "    wassat certify <problem.cnf> --relations <path>  certify byte relations"
+  << "    wassat certify <problem.cnf> --latin <path>  prove a selector Latin obstruction"
+  << "    wassat certify <problem.cnf> --project <path>  certify an inferred project schedule bound"
   << "    wassat portfolio <problem.cnf> --proof <path>"
   << "    wassat portfolio <problem.cnf> --fast --threads <n>"
   << "    wassat sls <problem.cnf> --flips <n> --seed <n>"
@@ -453,35 +463,85 @@ use cover_split
     art["fsig"] = nil if art.has_key?("fsig")
   0
 
-# Structural certificates cite one-based clause IDs from the original CNF.
-# A bounded recognition miss leaves the certificate destination empty.
+# Structural recipes all consume the original CNF. A recognition miss
+# leaves no certificate. Streamed proofs stay private until complete.
 -> wassat_run_certify(args)
-  unless args.size == 4 && (args[2] == "--veripb" || args[2] == "--circuit")
-    raise "usage: wassat certify <problem.cnf> --veripb|--circuit <path>"
+  formats = { "--veripb": "VeriPB", "--circuit": "exhaustive circuit", "--assertions": "projected DRAT",
+              "--comparisons": "projected DRAT", "--regular": "regular graph", "--naked": "naked single",
+              "--roster": "roster", "--demands": "demand tree", "--aig": "projected DRAT",
+              "--relations": "byte relation", "--latin": "selector Latin", "--project": "project" }
+  unless args.size == 4 && formats.has_key?(args[2])
+    raise "usage: wassat certify <problem.cnf> [formats.keys.join("|")] <path>"
   input = args[1]; dest = args[3]; quiet = dest == "-"
-  kind = args[2] == "--circuit" ? "circuit" : "VeriPB"
+  kind = formats[args[2]]
+  raise "[kind] requires an output file" if quiet && (kind == "projected DRAT" || kind == "demand tree")
   mapping = File.mmap(input)
   begin
     wassat_clear_output(dest, input, kind)
     formula = wassat_parse_cnf_mapped(mapping)
   ensure
     mapping.close
-  if args[2] == "--circuit"
-    certificate = StringBuffer()
-    unless wassat_miter28_gray_unsat?(formula, certificate)
+  if kind == "projected DRAT" || kind == "demand tree"
+    tmp = wassat_reserve_output(dest, input, kind)
+    part = nil
+    begin
+      closed = false
+      if kind == "demand tree"
+        closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
+      elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
+        part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig"
+        writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])
+        if args[2] == "--aig"
+          closed = wassat_aig_miter_unsat?(formula, writer)
+        elsif args[2] == "--assertions"
+          closed = wassat_assertion_split(formula, clock_ms()+4900000, i64[6], false, writer)
+        else
+          closed = wassat_comparison_split(formula, clock_ms()+4900000, i64[6], 2, writer)
+        writer.flush if closed
+      unless closed
+        wassat_status(false, "s UNKNOWN")
+        return 0
+      wassat_publish_output(tmp, dest, kind)
+    ensure
+      wassat_discard_output(part, dest)
+      wassat_discard_output(tmp, dest)
+    wassat_status(false, "s UNSATISFIABLE")
+    wassat_status(false, "c mode: [kind]")
+    exit(20)
+  if kind != "VeriPB"
+    certificate = nil
+    if args[2] == "--circuit"
+      text = StringBuffer()
+      certificate = text.to_s if wassat_miter28_gray_unsat?(formula, text)
+    elsif args[2] == "--regular"
+      certificate = wassat_regular_proof(formula)
+    elsif args[2] == "--latin"
+      certificate = wassat_selector_latin_proof(formula)
+    elsif args[2] == "--project"
+      text = StringBuffer()
+      certificate = text.to_s if wassat_project_auto(formula, i64[2000027], clock_ms()+600000, 1, text)
+    elsif args[2] == "--naked"
+      certificate = WassatNakedSudoku.new(formula, i64[2], clock_ms()+300000, i64[64]).certificate
+    elsif args[2] == "--roster"
+      certificate = WassatRoster.new(formula, i64[2], clock_ms()+300000).certificate
+    elsif args[2] == "--relations" && formula["nvars"] <= 1000000
+      text = StringBuffer()
+      stats = i64[64 + 3*formula["nvars"]]
+      certificate = text.to_s if wassat_byte_refute(formula, stats, i64[2], clock_ms()+300000, text) == -1
+    if certificate == nil
       wassat_status(quiet, "s UNKNOWN")
       return 0
     tmp = wassat_reserve_output(dest, input, kind)
     begin
       if quiet
-        print(certificate.to_s)
+        print(certificate)
       else
-        raise "cannot write circuit certificate" unless write_file(tmp, certificate.to_s)
+        raise "cannot write [kind] certificate" unless write_file(tmp, certificate)
         wassat_publish_output(tmp, dest, kind)
     ensure
       wassat_discard_output(tmp, dest)
     wassat_status(quiet, "s UNSATISFIABLE")
-    wassat_status(quiet, "c mode: exhaustive circuit certificate")
+    wassat_status(quiet, "c mode: [kind] certificate")
     exit(20)
   proof = wassat_clique_capacity_proof(formula)
   parity = {}

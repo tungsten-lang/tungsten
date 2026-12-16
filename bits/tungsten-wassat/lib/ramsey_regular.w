@@ -5,6 +5,21 @@
 # timeout. Only exhaustion of all cases can rule out the graph.
 use ramsey_degrees
 
+# A certificate lists each neighborhood in canonical order, followed
+# by all its exact residual-degree matches. The ordinary fast path has
+# six counters only. A full trace buffer makes this run inconclusive.
+-> wassat_regular_record(work, tag, masks) (i64[] i64 i64[]) bool
+  return true if work.size == 6
+  pos = 7 + work[6] ## i64
+  return false if pos+13 > work.size
+  work[pos] = tag
+  i = 0 ## i64
+  while i < 12
+    work[pos+i+1] = masks[i]
+    i += 1
+  work[6] += 13
+  true
+
 -> wassat_regular_independent(g,mask,k) (i64[] i64 i64) bool
   return mask != 0 if k == 1
   while popcount(mask) >= k
@@ -60,6 +75,7 @@ use ramsey_degrees
   n = g.size ## i64
   if depth == n
     work[3] += 1
+    return true unless wassat_regular_record(work, 2, chosen)
     v = 0 ## i64
     while v < n
       others = g[v] & ((1 << v)-1) ## i64
@@ -102,6 +118,7 @@ use ramsey_degrees
 -> wassat_regular_attach(g,work) (i64[] i64[]) bool
   n = g.size ## i64
   work[1] += 1
+  return true unless wassat_regular_record(work, 1, g)
   remain = i64[n]
   total = 0 ## i64
   v = 0 ## i64
@@ -191,3 +208,21 @@ use ramsey_degrees
     return false if clock_ms() >= work[0] || wassat_regular_local(i64[12],low,0,work)
     low += 2
   work[1] > 0 && clock_ms() < work[0]
+
+-> wassat_regular_proof(f)
+  work = i64[65536]
+  work[0] = clock_ms()+60000
+  return nil unless wassat_regular_decode(f["flat_lits"], f["flat_offs"], f["flat_lens"], f["nvars"], f["flat_ncl"], 12, work)
+  return nil unless wassat_regular_obstruction(work)
+  result = StringBuffer()
+  result << "regular 1\n"
+  i = 7
+  while i < work[6]+7
+    result << (work[i] == 1 ? "neighbors" : "incidence")
+    j = 1
+    while j <= 12
+      result << " [work[i+j]]"
+      j += 1
+    result << "\n"
+    i += 13
+  result.to_s

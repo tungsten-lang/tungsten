@@ -11,6 +11,10 @@ inputs. Another **84** used Wassat with separate proof tools in this
 repository. The remaining **10** used CaDiCaL to generate the proof
 in addition to the Wassat search.
 
+In a [follow-up run](sc2026-wassat-proofs.md), Wassat generated all ten
+of those proofs directly. The original manifest below preserves the
+measurements from this first experiment.
+
 The [manifest](sc2026-certified.csv) records one completed measurement per
 input. These local trials ran December 15–16, 2026 on a shared 16-core
 Apple M3 Max with 64 GiB. We used one Clang release build of Wassat and

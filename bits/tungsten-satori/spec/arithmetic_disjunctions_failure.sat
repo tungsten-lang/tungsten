@@ -1,0 +1,9 @@
++ left_gap (x : ℤ) : (x < 0 ∨ x = 0) ∨ 2 ≤ x := by omega
++ right_gap (x : ℤ) : x ≤ 0 ∨ x = 2 ∨ 3 ≤ x := by auto
++ missing_tie (x y : ℚ) : x < y ∨ y < x ∨ x+1 = y := by linarith
++ cycle_gap (a b c d : ℝ) : (a < b ∨ b < c) ∨ (c < d ∨ d < a) := by auto
++ neq_gap (x y z : ℚ) : x ≠ y ∨ y ≠ z ∨ x < z := by auto
++ guarded_gap (a x y : ℚ) (p q : Prop) (h : p → a*x < 1) (hx : 0 < x) (hy : y ≤ x) (hy0 : 0 ≤ y) : a*y < 1 ∨ a ≤ 0 ∨ ¬q := by auto
++ false_square (x : ℝ) : 0 < x*x ∨ x < 0 ∨ 0 < x := by nlinarith
++ false_band (x : ℚ) : x ≤ 0 ∨ x = 1 ∨ 1 < x := by auto
++ offcenter (x : ℤ) : x ≤ 1000 ∨ x = 1002 ∨ 1003 ≤ x := by auto

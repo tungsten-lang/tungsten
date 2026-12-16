@@ -934,10 +934,21 @@ and `calc` retain their existing proof blocks.
   gives `x = 0 ∨ y = 0`, or just `x = 0` when `y ≠ 0` is known.
   Nonzero facts can be local hypotheses or explicitly supplied proofs.
   See [compact_arithmetic_cases.sat](examples/compact_arithmetic_cases.sat).
+* For a disjunctive arithmetic goal, `linarith`, `omega`, `nlinarith` and
+  `auto` can prove that all the alternatives cannot be false together.
+  For example, `(x < y ∨ x = y) ∨ y < x` and `x < y ∨ (x = y ∨ y < x)`
+  both work. This check handles up to 32 alternatives. For up to 12,
+  `auto` can also try two arithmetic branches with the other alternatives
+  ruled out. A guard such as `¬p` then supplies `p` for that branch.
+  See [arithmetic_disjunctions.sat](spec/arithmetic_disjunctions.sat).
 * For small arithmetic goals, `auto` tries to find a counterexample before
   applying lemmas backwards. One assignment must satisfy every hypothesis
   and explicit hint and falsify the entire goal in the kernel evaluator.
-  For example, a counterexample to `x < y ∨ y < x` needs a tie. The search
+  For example, a counterexample to `x < y ∨ y < x` needs a tie. For
+  `x ≤ 1000 ∨ x = 1002 ∨ 1003 ≤ x` over integers, the bounds suggest
+  `x = 1001`. The evaluator checks every alternative at that point.
+  See [examples of rejected claims](spec/arithmetic_disjunctions_failure.sat).
+  The search
   also handles squares, casts, floors and division by zero.
   With up to three variables, it tries small integers and values suggested
   by the bounds, including the negated goal. Given `7 ≤ x`, the claim

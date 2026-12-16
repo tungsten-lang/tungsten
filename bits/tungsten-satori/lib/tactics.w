@@ -5627,7 +5627,11 @@ SATORI_GOAL_ELAB = {}
     begin
       proof = prove_conjuncts(goal.concl, solve)
     rescue failure
-      if @omega_mode
+      if with_casts && binop_opcode(g.goal.concl) == OP_OR && auto_numeric_counterexample(g.goal, extra)
+        note = arithmetic_feedback(g.goal, extra, @numeric_candidate)
+        if note != nil
+          fail(failure.to_s + "\n" + note)
+      elsif @omega_mode
         note = arithmetic_feedback(g.goal, extra, @omega_candidate)
         if note != nil
           fail(failure.to_s + "\n" + note)
@@ -5777,11 +5781,50 @@ SATORI_GOAL_ELAB = {}
     eq = @k.sym(@k.spec(cmp[2], @k.spec(cmp[1], lem)))
     @k.trans(eq, folder.simp_conv(eq.concl.b))
 
+  # Derive each leaf's negation from a single assumption ¬(P ∨ Q).
+  # A disequality contributes an equality by double-negation elimination.
+  # Traversal order and parenthesization do not select a privileged arm.
+  -> arithmetic_denials(denial, out)
+    if out.size >= 32
+      return false
+    p = denial.concl.b
+    if binop_opcode(p) == OP_OR
+      a = p.a.b
+      b = p.b
+      left = @k.not_intro(a, @k.not_elim(denial, @k.disj1(@k.assume(a), b)))
+      if !arithmetic_denials(left, out)
+        return false
+      right = @k.not_intro(b, @k.not_elim(denial, @k.disj2(a, @k.assume(b))))
+      return arithmetic_denials(right, out)
+    if p.tag == :app && p.a.op == OP_NOT
+      denial = classical_by_contra(p.b, @k.not_elim(denial, @k.assume(p)))
+    out.push(denial)
+    true
+
+  -> arithmetic_refutation(goal, extra)
+    c = goal.concl
+    if auto_small_term?(c, [512]) && auto_has_arithmetic(c)
+      denials = []
+      if arithmetic_denials(@k.assume(@k.neg_tm(c)), denials)
+        begin
+          absurd = arith_prove(goal.with_concl(@k.false_tm), extra + denials)
+          return classical_by_contra(c, absurd)
+        rescue _open
+          0
+    nil
+
   -> linarith_proof(goal, extra)
     c = goal.concl
-    if @omega_mode
-      pq = dest_binop(c, "∨")
-      if pq != nil
+    if binop_opcode(c) == OP_OR
+      # Keep a residue equation as the target for omega. Negating both
+      # arms first can force unnecessary splits on the remainders.
+      residue = @omega_mode && (c.search_ops & TERM_DIVMOD) != 0
+      if !residue
+        proof = arithmetic_refutation(goal, extra)
+        if proof != nil
+          return proof
+      if @omega_mode
+        pq = dest_binop(c, "∨")
         begin
           neg_l = @k.neg_tm(pq[0])
           rhs_th = linarith_proof(Goal.new(goal.fixes, goal.hyps + [["_not_or_l", neg_l]], pq[1]), extra)
@@ -5789,6 +5832,10 @@ SATORI_GOAL_ELAB = {}
           return @k.disj_cases(em, @k.disj1(@k.assume(pq[0]), pq[1]), @k.disj2(pq[0], rhs_th))
         rescue _e
           0
+        if residue
+          proof = arithmetic_refutation(goal, extra)
+          if proof != nil
+            return proof
     e = dest_binop(c, "=")
     if e != nil && numeric_type?(type_of(e[0]))
       # prove ≤ both ways then antisymmetry
@@ -8046,7 +8093,7 @@ SATORI_GOAL_ELAB = {}
   # a different branch. The grid assigns scalar variables only 0 or 1.
   -> small_model_formula?(t, fuel, assignment = nil)
     if (t.search_ops & TERM_LAMBDA) == 0
-      return small_model_term?(t, fuel, assignment != nil)
+      return small_model_term?(t, fuel, true)
     fuel[0] -= 1
     if fuel[0] < 0 || t.tag != :app
       return false
@@ -8131,7 +8178,7 @@ SATORI_GOAL_ELAB = {}
   # A search branch can have a different goal and extra assumptions.
   # Only report assignments checked again against the original sequent.
   -> arithmetic_feedback(goal, hints, candidate)
-    if goal.fixes.empty?() || goal.fixes.size > 16 || !comparison?(goal.concl)
+    if goal.fixes.empty?() || goal.fixes.size > 16 || (!comparison?(goal.concl) && binop_opcode(goal.concl) != OP_OR)
       return nil
     begin
       if candidate == nil
@@ -8302,8 +8349,11 @@ SATORI_GOAL_ELAB = {}
       tm_frees_into(t, vars, seen)
       if vars.size > 7
         return false
-      if !fuel[2] && cmp != nil && vars.size > 0 && vars.size <= 3
-        model_bound(anchors, vars, cmp, target != negated)
+      if !fuel[2] && vars.size > 0 && vars.size <= 3
+        if cmp != nil
+          model_bound(anchors, vars, cmp, target != negated)
+        elsif (target && binop_opcode(t) == OP_OR) || (!target && binop_opcode(t) == OP_AND)
+          model_endpoints(anchors, vars, t, target)
       # Bind once. The most recently assigned variable is at index zero
       # in the evaluator's environment when we test this comparison.
       body = bind_model_term(t, vars, vars.size)
@@ -8311,7 +8361,7 @@ SATORI_GOAL_ELAB = {}
       tests.push([body, vars.size, expected])
     begin
       grid = nil
-      if fuel[2]
+      if fuel[2] || vars.any?(-> (v) v.ty == TY_BOOL_SINGLETON)
         grid = model_grid(vars, fuel[1])
         if grid == nil
           return false
@@ -8333,6 +8383,9 @@ SATORI_GOAL_ELAB = {}
     grid = []
     vars.each -> (v)
       ty = v.ty
+      if ty == TY_BOOL_SINGLETON
+        grid.push([@k.false_tm, @k.truth_tm])
+        next
       if !ty.fun?
         grid.push([model_integer(ty, 0), model_integer(ty, 1)])
         next
@@ -8362,6 +8415,18 @@ SATORI_GOAL_ELAB = {}
       t = tm_abstract(t, vars[i], n - 1 - i)
       i -= 1
     t
+
+  # All arms of a refuted disjunction must be false simultaneously.
+  # Their endpoints are only candidate values. The original formula
+  # remains one test, evaluated under a single assignment.
+  -> model_endpoints(anchors, vars, t, reverse)
+    if binop_opcode(t) == (reverse ? OP_OR : OP_AND)
+      model_endpoints(anchors, vars, t.a.b, reverse)
+      model_endpoints(anchors, vars, t.b, reverse)
+    elsif t.tag == :app && t.a.op == OP_NOT
+      model_endpoints(anchors, vars, t.b, !reverse)
+    elsif comparison?(t)
+      model_bound(anchors, vars, dest_cmp_rel(t), reverse)
 
   # A negated comparison (or the conclusion we want to falsify) gives
   # the opposite bound.
@@ -11017,7 +11082,35 @@ SATORI_GOAL_ELAB = {}
     rescue e
       nil
 
+  # This worker can only consume arithmetic facts. A point satisfying those
+  # comparisons rules out a quadratic certificate for this attempt alone.
+  # It says nothing about predicates, rules or other branches, so it must
+  # never escape into the user-facing counterexample or prune general search.
+  -> quadratic_unit_witness?(goal, facts)
+    if goal.fixes.empty?() || goal.fixes.size > 6 || (facts == nil ? goal.hyps.size : facts.size) > 10
+      return false
+    point = {}
+    goal.fixes.each -> (entry)
+      v = entry[1]
+      if numeric_type?(v.ty)
+        point[v.vkey] = model_integer(v.ty, 1)
+    begin
+      fuel = [96, 1, false]
+      evaluator = KEval.new(@k)
+      if !omega_value?(goal.concl, OP_FALSE, point, fuel, evaluator)
+        return false
+      comparisons = []
+      if facts == nil
+        goal.hyps.each -> (h) normalize_comparisons(@k.assume(h[1]), comparisons, true)
+      else
+        facts.each -> (th) normalize_comparisons(th, comparisons, true)
+      comparisons.all?(-> (th) omega_value?(th.concl, OP_TRUE, point, fuel, evaluator))
+    rescue _unsupported
+      false
+
   -> auto_nonlinear_premise(goal, budget, facts = nil)
+    if budget.size < 2 || budget[1] <= 0 || !comparison?(goal.concl) || quadratic_unit_witness?(goal, facts)
+      return nil
     proof = auto_nonlinear_direct(goal, budget, facts)
     if proof == nil
       proof = auto_compound_arithmetic(goal, budget, facts)
@@ -12003,33 +12096,42 @@ SATORI_GOAL_ELAB = {}
     rescue e
       nil
 
-  # For P or Q, the Q case is immediate; prove P under not Q. Reconstruct
-  # both cases with excluded middle, retaining all arithmetic dependencies.
+  # A guard such as ¬p in the disjunction supplies p while proving another
+  # arm. Restore the proof of each local assumption before closing the goal.
   -> auto_arithmetic_disjunction(goal, depth, hints, budget, seen)
-    parts = dest_binop(goal.concl, "∨")
-    if parts == nil || depth <= 1 || budget[0] <= 0 || goal.hyps.size > 12 || hints.size > 8 || !auto_small_term?(goal.concl, [256]) || !parts.all?(-> (part) comparison?(part))
+    if binop_opcode(goal.concl) != OP_OR || depth <= 1 || budget[0] <= 0 || goal.hyps.size > 12 || hints.size > 8 || !auto_small_term?(goal.concl, [256]) || !auto_has_arithmetic(goal.concl)
       return nil
-    [1, 0].each -> (side)
-      if budget[0] > 0
-        budget[0] -= 1
-        begin
-          condition = parts[side]
-          name = "arithmetic_case"
-          while goal.hyps.any?(-> (hyp) hyp[0] == name)
+    denials = []
+    if !arithmetic_denials(@k.assume(@k.neg_tm(goal.concl)), denials) || denials.size > 12
+      return nil
+    attempts = 2
+    denials.each_with_index -> (denial, i)
+      arm = dest_unop_op(denial.concl, OP_NOT)
+      if arm == nil || !comparison?(arm)
+        next
+      if attempts <= 0 || budget[0] <= 0
+        break
+      attempts -= 1
+      budget[0] -= 1
+      branch = goal.with_concl(arm)
+      denials.each_with_index -> (other, j)
+        if i != j
+          name = "arithmetic_case" + j.to_s
+          while branch.hyps.any?(-> (hyp) hyp[0] == name)
             name += "_"
-          branch = goal.with_concl(parts[1-side]).add_hyp(name, @k.neg_tm(condition))
-          worker = Prover.new(@session)
-          worker.registered_search = @registered_search
-          ref = GoalRef.new(branch, nil, 0)
-          worker.goals = [ref]
-          worker.tac_auto(ref, depth-1, hints, budget, seen + [goal.concl])
-          if ref.thm != nil && worker.goals.size == 0
-            proof = worker.fit(ref, ref.thm)
-            yes = side == 1 ? @k.disj2(parts[0], @k.assume(condition)) : @k.disj1(@k.assume(condition), parts[1])
-            no = side == 1 ? @k.disj1(proof, parts[1]) : @k.disj2(parts[0], proof)
-            return @k.disj_cases(@k.excluded_middle(condition), yes, no)
-        rescue e
-          0
+          branch = branch.add_hyp(name, other.concl)
+      begin
+        worker = Prover.new(@session, application_conversions)
+        worker.registered_search = @registered_search
+        ref = GoalRef.new(branch, nil, 0)
+        worker.goals = [ref]
+        worker.tac_auto(ref, depth - 1, hints, budget, seen + [goal.concl])
+        if ref.thm != nil && worker.goals.empty?()
+          proof = worker.fit(ref, ref.thm)
+          denials.each -> (other) proof = @d.prove_hyp(other, proof)
+          return classical_by_contra(goal.concl, @k.not_elim(denial, proof))
+      rescue _open
+        0
     nil
 
   # Only shorten a diagnostic with an unconditional, dependency-free equivalence.
@@ -13050,7 +13152,7 @@ SATORI_GOAL_ELAB = {}
           # A diagnostic often tests a tie that does not hold. Sample it
           # after user simp rules, before paying for both linear proofs.
           # Ordinary equalities keep the cheaper proof-first order.
-          if diagnostic && sides != nil
+          if (diagnostic && sides != nil) || (seen.empty?() && binop_opcode(c) == OP_OR)
             refuted = auto_numeric_counterexample(g.goal, hints)
           elsif seen.empty?() && power_counterexample?(g.goal, hints)
             refuted = true

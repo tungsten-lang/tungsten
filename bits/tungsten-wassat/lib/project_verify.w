@@ -4,6 +4,7 @@
 # the induced starts, durations, precedences and resource constraints
 # before calling the event search. Ignore clauses only to relax the CNF.
 use project_schedule
+use project_budget
 
 # The small input clauses are copied into four-literal rows, zero padded.
 # Each occurrence has its own link. Trail entry 0 is the current length,
@@ -61,7 +62,7 @@ use project_schedule
     trail[0] -= 1
   conflict
 
--> wassat_project_starts(jobs, work, rows, head, link, val, trail) (i64[] i64[] i64[] i64[] i64[] i8[] i64[]) bool
+-> wassat_project_starts(jobs, work, rows, head, link, val, trail, infer) (i64[] i64[] i64[] i64[] i64[] i8[] i64[] bool) bool
   assume = i64[4]
   i = 0 ## i64
   while i < work[0]
@@ -110,7 +111,11 @@ use project_schedule
             early = jobs[q] + jobs[p + 2] + end_at - 1 - jobs[q + 2] ## i64
             next if early < jobs[q]
             assume[size] = early
-            return false unless wassat_project_rup(rows, head, link, val, trail, assume, early > jobs[q + 1] ? size : size + 1, work)
+            unless wassat_project_rup(rows, head, link, val, trail, assume, early > jobs[q + 1] ? size : size + 1, work)
+              return false if !infer || work[18] != 0
+              # In discovery mode all forward edges start as candidates.
+              # A single unproved start/mode removes the entire edge.
+              jobs[p + 5] ^= 1 << (q / 24)
         k += 1
       v += 1
     i += 1
@@ -170,7 +175,7 @@ use project_schedule
 # Each Horn antecedent implies its head. Disjoin the antecedents that
 # use only earlier wires to obtain a sufficient condition for the head.
 # Check that exceeding either budget entails its forced-false root.
--> wassat_project_budgets(jobs, work, rows, head, link, val) (i64[] i64[] i64[] i64[] i64[] i8[]) bool
+-> wassat_project_budgets(jobs, work, rows, head, link, val, infer) (i64[] i64[] i64[] i64[] i64[] i8[] bool) bool
   n = work[0] ## i64
   first = work[6] ## i64
   nodes = i64[1048576]
@@ -207,6 +212,8 @@ use project_schedule
   while axis < 2
     root = work[7 + axis] ## i64
     return false if val[root] != -1
+    if infer
+      return false unless wassat_project_budget_fit(nodes, forced[root], jobs, work, axis)
     cap = work[4 + axis] ## i64
     bad = i64[cap + 1]
     i = n ## i64
@@ -282,13 +289,8 @@ use project_schedule
     i += 1
   true
 
--> wassat_project_verify(lits, offs, lens, nv, nc, jobs, prices, work) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[]) bool
+-> wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i8[] i64[]) bool
   return false if offs.size < nc || lens.size < nc
-  rows = i64[nc * 4]
-  head = i64[4 * (nv + 1)]
-  link = i64[8 * nc]
-  val = i8[nv + 1]
-  trail = i64[nv + 2]
   ci = 0 ## i64
   while ci < nc
     off = offs[ci] ## i64
@@ -322,10 +324,19 @@ use project_schedule
     ci += 1
   return false unless wassat_project_propagate(rows, head, link, val, trail, 0)
   trail[1] = trail[0]
+  true
+
+-> wassat_project_verify(lits, offs, lens, nv, nc, jobs, prices, work) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[]) bool
+  rows = i64[nc * 4]
+  head = i64[4 * (nv + 1)]
+  link = i64[8 * nc]
+  val = i8[nv + 1]
+  trail = i64[nv + 2]
+  return false unless wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail)
   work[14] = 2
-  return false unless wassat_project_starts(jobs, work, rows, head, link, val, trail)
+  return false unless wassat_project_starts(jobs, work, rows, head, link, val, trail, false)
   work[14] = 3
-  return false unless wassat_project_budgets(jobs, work, rows, head, link, val)
+  return false unless wassat_project_budgets(jobs, work, rows, head, link, val, false)
   work[14] = 4
   selected = i64[work[0]]
   assume = i64[work[0]]

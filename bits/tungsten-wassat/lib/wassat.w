@@ -57,7 +57,7 @@ use row_split
 use ternary_search
 use threshold_diffusion
 use weighted_demands
-use project_verify
+use project_recover
 use interval_packing
 use transition_capacity
 use ramsey_lex
@@ -1535,22 +1535,26 @@ use cover_split
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
   project_ms = wassat_fast_search_ms(extended_search, "WASSAT_PROJECT_MS")
-  if project_ms > 0 && env("WASSAT_PROJECT_HINTS") != nil && config.nvars <= 100000 && config.nclauses <= 300000
+  if project_ms > 0 && config.nvars <= 100000 && config.nclauses <= 300000
     path = env("WASSAT_PROJECT_HINTS")
-    if File.file?(path) && File.size(path) <= 4000000
+    infer = path == nil && config.max_clause_size <= 4 && config.units >= 4
+    if infer || (path != nil && File.file?(path) && File.size(path) <= 4000000)
       workers = 1
       if !wassat_sequential? && env("WASSAT_PROJECT_WORKERS") != nil
         workers = wassat_decimal_in_range("WASSAT_PROJECT_WORKERS", env("WASSAT_PROJECT_WORKERS"), 1, 12)
         workers = System.cpu_count if workers > System.cpu_count
       pw = i64[27]
       limit = clock_ms() + project_ms
-      exhausted = wassat_project_refute(formula, read_file(path), pw, limit, workers)
+      if infer
+        exhausted = wassat_project_auto(formula, pw, limit, workers)
+      else
+        exhausted = wassat_project_refute(formula, read_file(path), pw, limit, workers)
       tprof = wassat_prof("cli.project_schedule", tprof)
       wassat_prof_note("project phase=[pw[14]] checks=[pw[15]] patterns=[pw[17]] nodes=[pw[11]] hits=[pw[12]] cuts=[pw[13]] prefixes=[pw[23]]/[pw[25]] expired=[pw[18]]")
       if exhausted
         wassat_status(quiet, "s UNSATISFIABLE")
         wassat_status(quiet, "c mode: fast (project scheduling)")
-        wassat_status(quiet, "c lane: project_schedule")
+        wassat_status(quiet, infer ? "c lane: project_inferred" : "c lane: project_schedule")
         wassat_status(quiet, "c project jobs=[pw[0]] horizon=[pw[1]] nodes=[pw[11]] workers=[workers]")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)

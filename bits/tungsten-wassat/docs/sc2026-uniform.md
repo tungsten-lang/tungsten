@@ -24,8 +24,8 @@ The timed fast run did not produce fresh clausal proofs.
 
 This run used a fixed auxiliary file. It supplied proposals for the
 two projects that finished in 29.269 and 1.305 seconds. All inputs
-received the same file. To run with DIMACS alone, omit `--hints`.
-That changes the experiment and the solver ID.
+received the same file. The [DIMACS-only run](sc2026-no-hints.md)
+omits `--hints` and includes discovery and pricing in the timer.
 
 ## What the run measures
 

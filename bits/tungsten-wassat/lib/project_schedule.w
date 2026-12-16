@@ -1,6 +1,6 @@
 # Exact event search for multi-mode, non-preemptive project scheduling.
-# The jobs and prices are untrusted hints. Only project_verify.w can
-# establish that *every* DIMACS model must give such a schedule.
+# Jobs and prices can be recovered from the CNF or supplied externally.
+# The projection must hold for every DIMACS model in either case.
 #
 # work[0..9] = jobs, horizon, two per-slot capacities, two project
 # budgets, first mode literal, two overflow literals, profile count.
@@ -230,7 +230,7 @@ WASSAT_PROJECT_INF = 1000000000000000
 # modes that fit. An earliest schedule always starts each job at zero
 # or a completion: otherwise it could move one slot earlier. Starting
 # nothing is allowed only when another completion is pending.
--> wassat_project_pick(jobs, prices, table, state, work, cache, tickets, t, waiting, ready, next_t, a, b, x, y) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64 i64 i64 i64 i64) i64
+-> wassat_project_pick(jobs, prices, table, state, work, cache, tickets, arcs, previous, ended, t, waiting, ready, next_t, a, b, x, y) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i32[] i64 i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
   while ready != 0
     i = ctz(ready) ## i64
     ready &= ready - 1
@@ -238,25 +238,40 @@ WASSAT_PROJECT_INF = 1000000000000000
     while k < 3
       p = 24 * i + 9 + 5 * k ## i64
       done = t + jobs[p] ## i64
-      if done <= work[1] && a + jobs[p + 1] <= work[2] && b + jobs[p + 2] <= work[3] && x + jobs[p + 3] <= work[4] && y + jobs[p + 4] <= work[5]
+      child = a + jobs[p+1] ## i64
+      fits = child <= work[2] && b + jobs[p+2] <= work[3]
+      if arcs.size > 0
+        z = 3*i+k ## i64
+        child = arcs[3*work[0]*a+z]
+        fits = child != 0
+        # If this mode could also have started at the previous event,
+        # shifting it back adds work only in that constant interval.
+        # The earlier start branch precedes the omission in DFS order.
+        # As with cache dominance, the first feasible branch in that
+        # order therefore cannot be lost, even across split prefixes.
+        if fits && previous > 0 && (jobs[24*i+6] & ended) == 0
+          fits = arcs[3*work[0]*previous+z] == 0
+      if fits && done <= work[1] && x + jobs[p + 3] <= work[4] && y + jobs[p + 4] <= work[5]
         state[4 * i] = done
         state[4 * i + 1] = k
-        result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, t, waiting ^ (1 << i), ready, done < next_t ? done : next_t,
-                                      a + jobs[p + 1], b + jobs[p + 2], x + jobs[p + 3], y + jobs[p + 4])
+        result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, arcs, previous, ended, t, waiting ^ (1 << i), ready, done < next_t ? done : next_t,
+                                      child, b + jobs[p + 2], x + jobs[p + 3], y + jobs[p + 4])
         state[4 * i] = 0
         return result if result != -1
       k += 1
   return -1 if next_t > work[1]
-  wassat_project_event(jobs, prices, table, state, work, cache, tickets, next_t, waiting, x, y)
+  wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, a, next_t, waiting, x, y)
 
 # A completed failed subtree dominates later states with the same
 # waiting jobs, identical running modes and remaining times, and no
 # more of either project budget left. Compare the whole key on a hit.
 # Eviction or more than four simultaneous jobs merely forfeits reuse.
--> wassat_project_event(jobs, prices, table, state, work, cache, tickets, t, waiting, x, y) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64) i64
-  # Split at the second completion. Every worker enumerates exactly
-  # the same shallow prefixes. Only owners may reuse cached subtrees.
-  if work[24] == 2
+-> wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, previous, t, waiting, x, y) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i32[] i64 i64 i64 i64 i64) i64
+  # Uniform prices can leave very uneven subtrees. Split those searches
+  # a few events deeper. Every worker must enumerate exactly the same
+  # shallow prefixes, so only owners may reuse cached subtrees.
+  split = arcs.size > 0 ? 5 : 2 ## i64
+  if work[24] == split
     work[21] += 1
     return -1 if work[21] != work[22]
     work[22] = 1 + ccall("__w_arr_fetch_add", tickets, 0, 1)
@@ -273,6 +288,7 @@ WASSAT_PROJECT_INF = 1000000000000000
   b = 0 ## i64
   next_t = work[1] + 1 ## i64
   busy = waiting ## i64
+  ended = 0 ## i64
   i = 0 ## i64
   while i < n
     done = state[4 * i] ## i64
@@ -280,16 +296,22 @@ WASSAT_PROJECT_INF = 1000000000000000
       busy |= 1 << i
       k = state[4 * i + 1] ## i64
       p = 24 * i + 9 + 5 * k ## i64
-      a += jobs[p + 1]
+      if arcs.size > 0
+        a = arcs[3*n*a+3*i+k]
+        return 0 if a == 0
+      else
+        a += jobs[p + 1]
       b += jobs[p + 2]
       next_t = done if done < next_t
       running += 1
       key = (key << 13) | ((3 * i + k) * 64 + done - t) if running <= 4
+    elsif done == t
+      ended |= 1 << i
     i += 1
   # Each running job needs 13 bits (90 modes times 64 durations).
   # The time and two <=1024 budgets fit in another 29 bits.
   slot = 3 * ((((key ^ (key >> 21) ^ (key >> 42)) & 1048575) * 982451653 + (waiting ^ (waiting >> 17)) * 15485863) & 1048575) ## i64
-  if work[24] >= 2 && running <= 4 && cache[slot] == waiting && cache[slot + 1] == key
+  if work[24] >= split && running <= 4 && cache[slot] == waiting && cache[slot + 1] == key
     prev = cache[slot + 2] ## i64
     if (prev >> 22) <= t && ((prev >> 11) & 2047) <= x && (prev & 2047) <= y
       work[12] += 1
@@ -327,15 +349,15 @@ WASSAT_PROJECT_INF = 1000000000000000
     work[13] += 1
     return -1
   work[24] += 1
-  result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, t, waiting, ready, next_t, a, b, x, y)
+  result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, arcs, previous, ended, t, waiting, ready, next_t, a, b, x, y)
   work[24] -= 1
-  if work[24] >= 2 && result == -1 && running <= 4
+  if work[24] >= split && result == -1 && running <= 4
     cache[slot] = waiting
     cache[slot + 1] = key
     cache[slot + 2] = (t << 22) | (x << 11) | y
   result
 
--> wassat_project_worker(jobs, prices, table, plan, tickets, out, base) (i64[] i64[] i64[] i64[] i64[] i64[] i64) i64
+-> wassat_project_worker(jobs, prices, table, plan, tickets, out, base, arcs) (i64[] i64[] i64[] i64[] i64[] i64[] i64 i32[]) i64
   work = i64[27]
   i = 0 ## i64
   while i < 27
@@ -344,7 +366,7 @@ WASSAT_PROJECT_INF = 1000000000000000
   work[22] = 1 + ccall("__w_arr_fetch_add", tickets, 0, 1)
   state = i64[4 * work[0] + work[26] + work[9]]
   cache = i64[3 * 1048576]
-  result = wassat_project_event(jobs, prices, table, state, work, cache, tickets, 0, (1 << work[0]) - 1, 0, 0)
+  result = wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, 0, 0, (1 << work[0]) - 1, 0, 0)
   out[base] = result
   out[base + 1] = work[21]
   out[base + 2] = work[23]
@@ -354,7 +376,8 @@ WASSAT_PROJECT_INF = 1000000000000000
   out[base + 6] = work[18]
   result
 
--> wassat_project_search(jobs, prices, work, workers)
+-> wassat_project_search(jobs, prices, work, workers, arcs = nil)
+  arcs = i32[0] if arcs == nil
   i = 0
   while i < prices.size
     work[26] += prices[i]
@@ -364,13 +387,13 @@ WASSAT_PROJECT_INF = 1000000000000000
   tickets = i64[1]
   out = i64[7 * workers]
   if workers == 1
-    z = wassat_project_worker(jobs, prices, table, work, tickets, out, 0)
+    z = wassat_project_worker(jobs, prices, table, work, tickets, out, 0, arcs)
   else
     handles = []
     i = 0
     while i < workers
       base = 7 * i
-      handles.push(Thread.new -> wassat_project_worker(jobs, prices, table, work, tickets, out, base))
+      handles.push(Thread.new -> wassat_project_worker(jobs, prices, table, work, tickets, out, base, arcs))
       i += 1
     handles.each -> (handle)
       joined = handle.join

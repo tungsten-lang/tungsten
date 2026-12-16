@@ -893,15 +893,18 @@ on macos && arm64
       return ccall_nobox("w_bigint_div_84_after_cert_fail", a, b)
     ccall_nobox("w_bigint_finish_sub_raw", result, outn)
 
+  # The four-word pool slot has space for the carry.
   fn __bigint_add1_3_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 3) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_3_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_3_finish_raw", result, carry)
+    raw_store_u64(rp, 24, carry)
+    raw_store_u32(rp - 16, 4, 3 + carry)
+    result
 
   fn __bigint_add3_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64

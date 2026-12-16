@@ -41,55 +41,70 @@ on macos && arm64
     carry = __bigint_add1_2_exact(rp, ap, word) ## i64
     ccall_nobox("w_bigint_add1_2_finish_raw", result, carry)
 
+  # Match the pool classes for these fixed widths. Five through
+  # seven have room for a carry in the same eight-word allocation.
+  # Four and eight still need the growing finisher on overflow.
   fn __bigint_add1_4_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 4) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_4_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_4_finish_raw", result, carry)
+    if carry != 0
+      return ccall_nobox("w_bigint_add1_4_finish_raw", result, carry)
+    raw_store_u32(rp - 16, 4, 4)
+    result
 
   fn __bigint_add1_5_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 5) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_5_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_5_finish_raw", result, carry)
+    raw_store_u64(rp, 40, carry)
+    raw_store_u32(rp - 16, 4, 5 + carry)
+    result
 
   fn __bigint_add1_6_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 6) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_6_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_6_finish_raw", result, carry)
+    raw_store_u64(rp, 48, carry)
+    raw_store_u32(rp - 16, 4, 6 + carry)
+    result
 
   fn __bigint_add1_7_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 7) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_7_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_7_finish_raw", result, carry)
+    raw_store_u64(rp, 56, carry)
+    raw_store_u32(rp - 16, 4, 7 + carry)
+    result
 
   fn __bigint_add1_8_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 8) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     carry = __bigint_add1_8_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_add1_8_finish_raw", result, carry)
+    if carry != 0
+      return ccall_nobox("w_bigint_add1_8_finish_raw", result, carry)
+    raw_store_u32(rp - 16, 4, 8)
+    result
 
 # Exact positive one-limb subtract-word leaf.  Arithmetic stays in native
 # source; the raw finisher retains C's i48 demotion and bit-48 exact-cap-one
@@ -676,74 +691,85 @@ on macos && arm64
     borrow = __bigint_sub1_2_exact(rp, ap, word) ## i64
     ccall_nobox("w_bigint_sub1_2_finish_raw", result)
 
-  # Exact positive three-limb minus positive one-limb C arm.  The fixed leaf
-  # publishes every limb before the retained shrink-by-one result policy runs.
+  # At three limbs and above, subtracting one word leaves at least
+  # two limbs. Only the top word can disappear, so publish the size
+  # directly without the two-limb arm's demotion check.
   fn __bigint_sub1_3_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 3) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_3_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_3_finish_raw", result)
+    top = raw_load_u64(rp, 16)
+    raw_store_u32(rp - 16, 4, top == 0 ? 2 : 3)
+    result
 
-  # Exact positive four-limb minus positive one-limb C arm.  The generic cap-four
-  # hot allocation and shrink-by-one finisher deliberately remain separate, in
-  # the same order as bigint_sub_ui_any.
+  # Exact positive four-limb minus positive one-limb C arm.
   fn __bigint_sub1_4_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 4) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_4_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_4_finish_raw", result)
+    top = raw_load_u64(rp, 24)
+    raw_store_u32(rp - 16, 4, top == 0 ? 3 : 4)
+    result
 
   # Exact positive five-limb minus positive one-limb C arm.
   fn __bigint_sub1_5_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 5) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_5_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_5_finish_raw", result)
+    top = raw_load_u64(rp, 32)
+    raw_store_u32(rp - 16, 4, top == 0 ? 4 : 5)
+    result
 
   # Exact positive six-limb minus positive one-limb C arm.
   fn __bigint_sub1_6_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 6) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_6_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_6_finish_raw", result)
+    top = raw_load_u64(rp, 40)
+    raw_store_u32(rp - 16, 4, top == 0 ? 5 : 6)
+    result
 
   # Exact positive seven-limb minus positive one-limb C arm.
   fn __bigint_sub1_7_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 7) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_7_exact(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_7_finish_raw", result)
+    top = raw_load_u64(rp, 48)
+    raw_store_u32(rp - 16, 4, top == 0 ? 6 : 7)
+    result
 
   # Exact positive eight-limb minus positive one-limb C arm.
   fn __bigint_sub1_8_raw(a, b) (i64 i64) i64
-    result = ccall_nobox("w_bigint_alloc_hot", 8) ## i64
+    result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
     mask = 140737488355327 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     word = raw_load_u64(bp, 0) ## i64
     borrow = __bigint_sub1_8_borrow_death(rp, ap, word) ## i64
-    ccall_nobox("w_bigint_sub1_8_finish_raw", result)
+    top = raw_load_u64(rp, 56)
+    raw_store_u32(rp - 16, 4, top == 0 ? 7 : 8)
+    result
 
 # Exact floor square root for one machine-word magnitude. A hardware f64
 # square root supplies a 32-bit seed; integer correction makes the result

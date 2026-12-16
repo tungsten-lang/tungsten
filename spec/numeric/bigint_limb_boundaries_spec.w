@@ -10,7 +10,7 @@
   a <=> b
 
 word = 1 << 64
-sizes = [5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 21, 23, 24, 25, 31, 32, 33, 39, 40, 41, 63, 64, 65, 95, 96, 97, 127, 128, 129]
+sizes = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 21, 23, 24, 25, 31, 32, 33, 39, 40, 41, 63, 64, 65, 95, 96, 97, 127, 128, 129]
 sizes.each ->(n)
   bits = n * 64
   power = 1 << bits
@@ -60,6 +60,10 @@ sizes.each ->(n)
   check("word overflow [n]", dense + amount, power + (word - 4))
   top = 1 << (bits - 64)
   check("word shrink [n]", top - amount, (top - word) + 3)
+  # Exercise both sides of the same-width finish. The sum below
+  # uses the last bit of the top word without growing a new limb.
+  check("word exact fit [n]", (dense - amount) + amount, dense)
+  check("word same width [n]", (top + amount) - amount, top)
   middle = 1 << (bits - 128)
   check("partial carry [n]", (top + middle - 1) + amount, top + middle + (word - 4))
   check("partial borrow [n]", (top + middle) - amount, top + (middle - word) + 3)

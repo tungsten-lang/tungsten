@@ -6570,6 +6570,197 @@ fn __bgmp_u128_cube_5limbs(lo, hi, out) (i64 i64 i64) i64
     i -= 1
   1
 
+fn __bgmp_cbrt_short(ap, an, rp, cube) (i64 i64 i64 i64) i64
+  # Restore the exponent of the leading words before taking cbrt.
+  top = __bgmp_top_dval(ap, an)
+  scale = raw_bits_to_f64(((1023 + (an - 2) * 64) << 52) ## u64)
+  approx = __bgmp_f64_cbrt(top * scale)
+  shift = __bgmp_frexp_exp(approx) - 53
+  mant = __bgmp_mant53(approx)
+  lo = mant
+  hi = 0
+  if shift > 0
+    lo = mant << shift
+    hi = __rt_lshr64(mant, 64 - shift)
+  elsif shift < 0
+    lo = __rt_lshr64(mant, 0 - shift)
+  next_cube = cube + 40
+  if shift > 0
+    # Approximate the Newton step by (a - x^3) * x / (3a). Subtract in
+    # integers before converting the residual to double. Ignoring
+    # the low limbs changes the scaled residual by less than one.
+    # The two exact cube comparisons below certify the result.
+    __bgmp_u128_cube_5limbs(lo, hi, cube)
+    off = (an - 2) * 8
+    al = raw_load_u64(ap, off)
+    cl = raw_load_u64(cube, off)
+    dl = al - cl
+    dh = raw_load_u64(ap, off + 8) - raw_load_u64(cube, off + 8) - __rt_ult64(al, cl)
+    # Center the low limb to preserve small negative differences.
+    if dl < 0
+      dh += 1
+    diff = __bgmp_i64_to_f64_s(dh) * raw_bits_to_f64(4895412794951729152 ## u64) + __bgmp_i64_to_f64_s(dl)
+    delta = __bgmp_f64_to_i64(__bgmp_f64_floor((diff * approx) / ((3.0 ## f64) * top)))
+    new_lo = lo + delta
+    hi = hi + __rt_ult64(new_lo, lo) - (delta < 0 ? 1 : 0)
+    lo = new_lo
+  __bgmp_u128_cube_5limbs(lo, hi, cube)
+  if __bgmp_cube5_le_mag(cube, ap, an) == 0
+    while true
+      if lo == 0
+        hi -= 1
+      lo -= 1
+      __bgmp_u128_cube_5limbs(lo, hi, cube)
+      if __bgmp_cube5_le_mag(cube, ap, an) != 0
+        break
+  else
+    while true
+      next_lo = lo + 1
+      next_hi = hi + (next_lo == 0 ? 1 : 0)
+      __bgmp_u128_cube_5limbs(next_lo, next_hi, next_cube)
+      if __bgmp_cube5_le_mag(next_cube, ap, an) == 0
+        break
+      lo = next_lo
+      hi = next_hi
+      raw_memcpy(cube, next_cube, 40)
+  raw_store_u64(rp, 0, lo)
+  raw_store_u64(rp, 8, hi)
+  0
+
+fn __bgmp_cube_mag(rp, rn, ws) (i64 i64 i64) i64
+  prod = ws + rn * 16
+  ccall_nobox("w_rt_bigint_sqr_dispatch", ws ## i64, rp ## i64, rn ## i64)
+  ccall_nobox("w_rt_bigint_mul_dispatch", prod ## i64, ws ## i64, (2 * rn) ## i64, rp ## i64, rn ## i64)
+  prod
+
+# Divide just the residual at large widths. If D = 3*u^2,
+# the correction (a-x^3)/(D*2^(2k)) is less than 2^k+1.
+# Keep at least k+64 divisor bits, round its denominator down
+# and numerator up. This adds under four units in the guard limb.
+fn __bgmp_cbrt_correction(ap, an, rp, rn, un, halves, ws, sn) (i64 i64 i64 i64 i64 i64 i64 i64) i64
+  prod = ws + (2 * un + 1) * 8
+  # When k is a half-limb, the shifted product can need an
+  # additional four zero bytes above the last word of u^3.
+  residual = prod + (3 * un + 1) * 8
+  raw_store_u64(prod, 3 * un * 8, 0)
+  raw_store_u64(prod, (3 * un - 1) * 8, 0)
+  if un <= 256
+    ccall_nobox("w_rt_bigint_mul_schoolbook_into", prod ## i64, ws ## i64, sn ## i64, rp ## i64, un ## i64)
+  else
+    ccall_nobox("w_rt_bigint_mul_dispatch", prod ## i64, ws ## i64, sn ## i64, rp ## i64, un ## i64)
+  raw_memset(residual, 0, halves * 12)
+  raw_memcpy(residual + halves * 12, prod, an * 8 - halves * 12)
+  ccall_nobox("w_rt_bn_sub_n", residual ## i64, ap ## i64, residual ## i64, an ## i64)
+  cy = (ccall_nobox("w_rt_bn_mul_1", ws ## i64, ws ## i64, sn ## i64, 3 ## i64) ## i64) + 0
+  dn = sn
+  if cy != 0
+    raw_store_u64(ws, dn * 8, cy)
+    dn += 1
+  keep = ((halves + 1) >> 1) + 2
+  cut = dn > keep ? dn - keep : 0
+  skip = halves - 1 + cut
+  num = residual + skip * 8
+  size = an - skip
+  raw_store_u64(num, size * 8, 0)
+  i = 0
+  while true
+    v = raw_load_u64(num, i * 8) + 1
+    raw_store_u64(num, i * 8, v)
+    if v != 0
+      break
+    i += 1
+  q = prod
+  nn = __bdiv_bz_trim(num, size + 1)
+  if dn - cut > 256 && nn - (dn - cut) >= 24
+    slot = stack_alloc(8)
+    __bdiv_mag_divmod_bz(num, nn, ws + cut * 8, dn - cut, slot, 0)
+    quo = raw_load_u64(slot, 0)
+    raw_memset(q, 0, (rn + 1) * 8)
+    raw_memcpy(q, quo + 16, raw_load_i32(quo, 4) * 8)
+    ccall_nobox("w_rt_bigint_release", quo ## i64)
+  else
+    __bdiv_bz_base_div_into(num, nn, ws + cut * 8, dn - cut, q, rn + 1, 0, 0, 0)
+  raw_memset(ws, 0, rn * 8)
+  raw_memcpy(ws + halves * 4, rp, un * 8)
+  cy = (ccall_nobox("w_rt_bn_add_n", rp ## i64, ws ## i64, (q + 8) ## i64, rn ## i64) ## i64) + 0
+  if cy != 0
+    raw_memset(rp, 255, rn * 8)
+    return 0
+  __rt_ult64(raw_load_u64(q, 0), 1 << 56)
+
+# Let c be the real cube root and x its leading bits, truncated at k.
+# The prefix is itself the integer cube root of floor(a / 2^(3k)).
+# One Newton step t = (2x + a/x^2) / 3 is an upper bound. Its error
+# (c-x)^2 (2x+c) / (3x^2) is below 2^-10 because c-x < 2^k,
+# x >= 2^(rb-1), and 2k <= rb-12. Check the full cube only when
+# that interval may straddle an integer or the caller wants a remainder.
+fn __bgmp_cbrt_prefix(ap, an, bits, rp, ws, want_cube) (i64 i64 i64 i64 i64 i64) i64
+  if an <= 4
+    __bgmp_cbrt_short(ap, an, rp, ws)
+    return ws
+  rb = (bits + 2) / 3
+  rn = (rb + 63) >> 6
+  # A finer split lets short inputs finish in one step. Above
+  # twelve result limbs, divide only the residual and align 2k.
+  large = rn > 12
+  k = large ? ((rb - 12) >> 6) * 32 : ((rb - 12) >> 5) * 16
+  hb = bits - 3 * k
+  hn = (hb + 63) >> 6
+  hp = ap + ((3 * k) >> 3)
+  child = ws
+  if (k & 63) != 0
+    # Align the prefix and clear the high padding in its last limb.
+    raw_store_u64(ws, (hn - 1) * 8, 0)
+    raw_memcpy(ws, hp, (hb + 7) >> 3)
+    hp = ws
+    child = ws + hn * 8
+  __bgmp_cbrt_prefix(hp, hn, hb, rp, child, 0)
+  un = (rb - k + 63) >> 6
+  ccall_nobox("w_rt_bigint_sqr_dispatch", ws ## i64, rp ## i64, un ## i64)
+  sn = __bdiv_bz_trim(ws, un * 2)
+  uncertain = false
+  if large
+    uncertain = __bgmp_cbrt_correction(ap, an, rp, rn, un, k >> 5, ws, sn) != 0
+  else
+    # Retain either 32 or 64 guard bits of a/x^2. Align the
+    # integer part at q+8 before adding twice the root prefix.
+    q = ws + un * 16
+    skip = (2 * k - 1) >> 6
+    __bdiv_bz_base_div_into(ap + skip * 8, an - skip, ws, sn, q, rn + 2, 0, 0, 0)
+    if (k & 31) != 0
+      raw_memmove(q + 4, q, (rn + 2) * 8 - 4)
+      raw_store_u32(q, 0, 0)
+    raw_memset(ws, 0, rn * 8)
+    raw_memcpy(ws + (k >> 3), rp, (rb - k + 7) >> 3)
+    cy = (ccall_nobox("w_rt_bn_addmul_1", (q + 8) ## i64, ws ## i64, rn ## i64, 2 ## i64) ## i64) + 0
+    carry = raw_load_u64(q, (rn + 1) * 8) + cy
+    if carry >= 3
+      # Rounding to B^rn is possible just below its cube.
+      raw_memset(rp, 255, rn * 8)
+      return want_cube != 0 ? __bgmp_cube_mag(rp, rn, ws) : 0
+    # B = 3 * 0x5555... + 1. Divide each limb with the incoming
+    # remainder without invoking a double-width quotient helper.
+    i = rn
+    while i > 0
+      word = raw_load_u64(q, i * 8)
+      div3 = __rt_lshr64(__bdiv_mulhi_u64(word, 0xAAAA_AAAA_AAAA_AAAB), 1)
+      rem3 = word - 3 * div3 + carry
+      inc = rem3 >= 3 ? 1 : 0
+      i -= 1
+      raw_store_u64(rp, i * 8, div3 + carry * 0x5555_5555_5555_5555 + inc)
+      carry = rem3 - inc * 3
+    uncertain = carry == 0 && __rt_ult64(raw_load_u64(q, 0), 1 << 56) != 0
+  if !uncertain && want_cube == 0
+    return 0
+  prod = __bgmp_cube_mag(rp, rn, ws)
+  if uncertain
+    pn = __bdiv_bz_trim(prod, 3 * rn)
+    if __rt_sext32(ccall_nobox("w_rt_mag_cmp", prod ## i64, pn ## i64, ap ## i64, an ## i64) ## i64) > 0
+      __bdiv_bz_dec1(rp, rn)
+      if want_cube != 0
+        return __bgmp_cube_mag(rp, rn, ws)
+  prod
+
 -> __bgmp_iroot_rem_pair(a, n_val, root_slot, rem_slot) (i64 i64 i64 i64) i64
   n = __bgmp_arg_i64(n_val)
   if n <= 0
@@ -6587,7 +6778,7 @@ fn __bgmp_u128_cube_5limbs(lo, hi, out) (i64 i64 i64) i64
     if rem_slot != 0
       raw_store_u64(rem_slot, 0, __rt_box_int(0))
     return 0
-  sc = stack_alloc(104)
+  sc = stack_alloc(120)
   ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
   an = alen < 0 ? (0 - alen) : alen
@@ -6647,53 +6838,29 @@ fn __bgmp_u128_cube_5limbs(lo, hi, out) (i64 i64 i64) i64
       rem_u = v - p
       raw_store_u64(rem_slot, 0, (ccall_nobox("w_rt_bigint_finish_one_limb", rem_u ## i64, (sign_a < 0 ? 1 : 0) ## i64) ## i64) + 0)
     return 0
-  if n == 3 && an <= 4
-    # Restore the exponent of the leading words before taking cbrt.
-    top = __bgmp_top_dval(ap, an)
-    scale = raw_bits_to_f64(((1023 + (an - 2) * 64) << 52) ## u64)
-    approx = __bgmp_f64_cbrt(top * scale)
-    shift = __bgmp_frexp_exp(approx) - 53
-    mant = (__bgmp_mant53(approx) ## u64) ## u128
-    x = 0 ## u128
-    if shift >= 0
-      x = mant << shift
+  if n == 3
+    cube = 0
+    heap = 0
+    if an <= 4
+      cube = sc + 40
+      __bgmp_cbrt_short(ap, an, sc + 24, cube)
+      rx = __bgmp_from_u128_lh(raw_load_u64(sc, 24), raw_load_u64(sc, 32))
+      raw_store_u64(root_slot, 0, sign_a < 0 ? __bgmp_neg(rx) : rx)
     else
-      x = mant >> (0 - shift)
-    cube = sc + 24
-    next_cube = sc + 64
-    if shift > 0
-      # Approximate the Newton step by (a - x^3) * x / (3a). Subtract in
-      # integers before converting the residual to double. Ignoring
-      # the low limbs changes the scaled residual by less than one.
-      # The two exact cube comparisons below certify the result.
-      __bgmp_u128_cube_5limbs((x ## u64) ## i64, ((x >> 64) ## u64) ## i64, cube)
-      off = (an - 2) * 8
-      al = raw_load_u64(ap, off)
-      cl = raw_load_u64(cube, off)
-      dl = al - cl
-      dh = raw_load_u64(ap, off + 8) - raw_load_u64(cube, off + 8) - __rt_ult64(al, cl)
-      # Center the low limb to preserve small negative differences.
-      if dl < 0
-        dh += 1
-      diff = __bgmp_i64_to_f64_s(dh) * raw_bits_to_f64(4895412794951729152 ## u64) + __bgmp_i64_to_f64_s(dl)
-      delta = __bgmp_f64_to_i64(__bgmp_f64_floor((diff * approx) / ((3.0 ## f64) * top)))
-      if delta < 0
-        x = x - (((0 - delta) ## u64) ## u128)
+      bits = an * 64 - clz(raw_load_u64(ap, (an - 1) * 8))
+      rn = (bits + 191) / 192
+      root = (ccall_nobox("w_rt_bigint_alloc_raw_hot", rn ## i64) ## i64) + 0
+      # Each level can reuse the prefix buffer once recursion has
+      # returned. Leave room for the base case and complete product.
+      ws = 0
+      if an <= 32
+        ws = stack_alloc(1792)
       else
-        x = x + ((delta ## u64) ## u128)
-    __bgmp_u128_cube_5limbs((x ## u64) ## i64, ((x >> 64) ## u64) ## i64, cube)
-    while __bgmp_cube5_le_mag(cube, ap, an) == 0
-      x = x - (1 ## u128)
-      __bgmp_u128_cube_5limbs((x ## u64) ## i64, ((x >> 64) ## u64) ## i64, cube)
-    xp1 = x + (1 ## u128) ## u128
-    __bgmp_u128_cube_5limbs((xp1 ## u64) ## i64, ((xp1 >> 64) ## u64) ## i64, next_cube)
-    while __bgmp_cube5_le_mag(next_cube, ap, an) != 0
-      x = x + (1 ## u128)
-      raw_memcpy(cube, next_cube, 40)
-      xp1 = x + (1 ## u128)
-      __bgmp_u128_cube_5limbs((xp1 ## u64) ## i64, ((xp1 >> 64) ## u64) ## i64, next_cube)
-    rx = __bgmp_from_u128_lh((x ## u64) ## i64, ((x >> 64) ## u64) ## i64)
-    raw_store_u64(root_slot, 0, sign_a < 0 ? __bgmp_neg(rx) : rx)
+        heap = raw_malloc((6 * an + 32) * 8)
+        ws = heap
+      cube = __bgmp_cbrt_prefix(ap, an, bits, root + 16, ws, rem_slot != 0 ? 1 : 0)
+      raw_store_u32(root, 4, sign_a < 0 ? (0 - rn) : rn)
+      raw_store_u64(root_slot, 0, __bdiv_box_bigint(root))
     if rem_slot != 0
       rem_bi = (ccall_nobox("w_rt_bigint_alloc_raw_hot", an ## i64) ## i64) + 0
       ccall_nobox("w_rt_bn_sub_n", (rem_bi + 16) ## i64, ap ## i64, cube ## i64, an ## i64)
@@ -6702,6 +6869,8 @@ fn __bgmp_u128_cube_5limbs(lo, hi, out) (i64 i64 i64) i64
         rsz -= 1
       raw_store_u32(rem_bi, 4, (sign_a < 0 && rsz > 0) ? (0 - rsz) : rsz)
       raw_store_u64(rem_slot, 0, (ccall_nobox("w_rt_bigint_finish_mag_sub", rem_bi ## i64) ## i64) + 0)
+    if heap != 0
+      raw_free(heap)
     return 0
   abs_a = sign_a < 0 ? __bgmp_neg(a) : a
   if n == 2

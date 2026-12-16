@@ -113,6 +113,20 @@ last = 6_981_463_658_331
 check("largest two-limb cube root", limit.iroot_rem(3), [last, limit - last ** 3])
 check("largest one-limb degree 63", ((1 << 64) - 1).iroot_rem(63), [2, (1 << 63) - 1])
 
+# Cross the stack workspace, the residual division cutoff, half-limb
+# prefixes and the large divide-and-conquer correction. An input just
+# below a cube can round up in the last Newton step.
+[86, 107, 128, 171, 682, 683, 768, 769, 864, 1_024, 32_896].each ->(width)
+  high = 1 << width
+  near = high ** 3 - 1
+  check("root before carry [width]", near.iroot(3), high - 1)
+  check("negative root before carry [width]", (-near).iroot_rem(3), [1 - high, 3 * high - 3 * high ** 2])
+  mixed = high - (high >> 3) + 37
+  exact = mixed ** 3
+  check("wide exact cube [width]", exact.iroot_rem(3), [mixed, 0])
+  offset = (mixed ** 2) >> 1
+  check("wide cube remainder [width]", (exact + offset).iroot_rem(3), [mixed, offset])
+
 # 4. Number theory (gcdext, invmod, jacobi, kronecker, nextprime, prevprime, remove_factor)
 g, x, y = big_a.gcdext(big_b)
 check("big gcdext identity", big_a * x + big_b * y, g)

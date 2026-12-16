@@ -62,7 +62,8 @@ describe "Cinder host & assemblers" ->
     a = CinderA64.new(64)
     st = A64AsmState.new(a)
     st.assemble_text("cnt.16b v0, v0\nuadalp.8h v4, v0\nadd.8h v4, v4, v6\nuaddlv.8h s0, v4\nfmov w0, s0\neor.16b v4, v4, v4\nand.16b v0, v0, v4")
-    expected = [0x4E205800, 0x6E206804, 0x4E668484, 0x6E703880, 0x1E260000, 0x6E241C84, 0x4E241C00]
+    a.uaddlv_16b(R_D0, R_D0)
+    expected = [0x4E205800, 0x6E206804, 0x4E668484, 0x6E703880, 0x1E260000, 0x6E241C84, 0x4E241C00, 0x6E303800]
     expect(a.byte_len()).to eq(expected.size() * 4)
     i = 0
     while i < expected.size()

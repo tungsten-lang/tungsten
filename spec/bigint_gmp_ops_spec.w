@@ -135,16 +135,17 @@ check("big sizeinbase 2", bit_val.sizeinbase(2), 201)
 check("big sizeinbase 16", bit_val.sizeinbase(16), 51)
 check("big popcount", bit_val.popcount, 3)
 check("big hamdist", bit_val.hamdist((1 << 200) + (1 << 12) + 1), 2)
-# Widen the four partial popcounts before the 16-bit lanes can wrap.
+# Four dense limbs must yield 256, and the three-limb tail must not
+# read past the last limb. Also exercise the long count accumulator.
 # Include the last safe group, a scalar tail, and a second full chunk.
-count_sizes = [7, 8, 9, 15, 16, 17, 8184, 8191, 8192, 16369]
+count_sizes = [1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 8184, 8191, 8192, 16369]
 count_sizes.each ->(n)
   bits = n * 64
   dense = (1 << bits) - 1
   edge = (1 << (bits - 1)) + 1
   check("popcount [n]", dense.popcount, bits)
   check("hamdist [n]", dense.hamdist(edge), bits - 2)
-  check("unequal hamdist [n]", dense.hamdist(1 << 80), bits - 1)
+  check("unequal hamdist [n]", dense.hamdist(1 << 80), n == 1 ? (bits + 1) : (bits - 1))
 
 check("big scan1 from 0", bit_val.scan1(0), 12)
 check("big scan1 from 13", bit_val.scan1(13), 75)

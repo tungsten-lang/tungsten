@@ -116,7 +116,7 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
-  ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p"].each ->(query)
+  ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p", "popcount", "hamdist"].each ->(query)
     name = "w_bigint_" + query
     calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
   if lla64_runtime_import?(ctx, "w_fast_to_s")
@@ -1917,6 +1917,83 @@ use ./par
       @a.cmp_r(lhs, R_X10)
     nil
 
+  -> emit_word_popcount(rd, rn, narrow)
+    a = @a
+    if @has_cssc
+      narrow ? a.cnt_w(rd, rn) : a.cnt_x(rd, rn)
+    else
+      # FMOV to S clears the upper bits. The lane sum is at most 64.
+      narrow ? a.fmov_s_w(R_D0, rn) : a.fmov_d_x(R_D0, rn)
+      a.cnt_8b(R_D0, R_D0)
+      a.addv_8b(R_D0, R_D0)
+      a.fmov_w_s(rd, R_D0)
+
+  -> emit_bit_query_header(value, base, size, slow)
+    a = @a
+    # Tag 0xFFFB, low-half pointer, natural alignment.
+    a.asr_xi(base, value, 47)
+    a.cmn_i(base, 10)
+    a.b_cond(CC_NE, slow)
+    a.and_xi(base, value, 0x0000_7FFF_FFFF_FFFF)
+    a.cbz_x(base, slow)
+    a.tst_low_x(base, 3)
+    a.b_cond(CC_NE, slow)
+    a.ldr_w(size, base, 4)
+
+  # Read one or two limbs, zeroing the unused half on an odd tail.
+  -> emit_count_pair(distance, dest, offset, single)
+    a = @a
+    single ? a.ldr_d(dest, R_X9, offset) : a.ldr_q(dest, R_X9, offset)
+    if distance
+      single ? a.ldr_d(R_D2, R_X11, offset) : a.ldr_q(R_D2, R_X11, offset)
+      a.eor_16b(dest, dest, R_D2)
+
+  # x9 points to the first BigInt and x10 holds its limb count.
+  # Compare the widths before loading a second operand's payload.
+  -> emit_short_bit_count(distance, slow)
+    a = @a
+    a.sub_i(R_X12, R_X10, 1)
+    a.cmp_i(R_X12, 3)
+    a.b_cond(CC_HI, slow)
+    if distance
+      emit_bit_query_header(R_X1, R_X11, R_X12, slow)
+      a.cmp_r(R_X10, R_X12)
+      a.b_cond(CC_NE, slow)
+
+    one = a.new_label()
+    three = a.new_label()
+    merge = a.new_label()
+    reduce = a.new_label()
+    counted = a.new_label()
+    a.cmp_i(R_X10, 1)
+    a.b_cond(CC_EQ, one)
+    emit_count_pair(distance, R_D0, 16, false)
+    a.cnt_16b(R_D0, R_D0)
+    a.cmp_i(R_X10, 2)
+    a.b_cond(CC_EQ, reduce)
+    a.cmp_i(R_X10, 3)
+    a.b_cond(CC_EQ, three)
+    emit_count_pair(distance, R_D1, 32, false)
+    a.b(merge)
+    a.bind(three)
+    emit_count_pair(distance, R_D1, 32, true)
+    a.bind(merge)
+    a.cnt_16b(R_D1, R_D1)
+    # Each byte holds at most 8 + 8, so adding pairs of bytes as
+    # halfwords is exact. Widen the final sum: four limbs can total 256.
+    a.add_8h(R_D0, R_D0, R_D1)
+    a.bind(reduce)
+    a.uaddlv_16b(R_D0, R_D0)
+    a.fmov_w_s(R_X10, R_D0)
+    a.b(counted)
+    a.bind(one)
+    a.ldr_x(R_X10, R_X9, 16)
+    if distance
+      a.ldr_x(R_X12, R_X11, 16)
+      a.eor_r(R_X10, R_X10, R_X12)
+    emit_word_popcount(R_X10, R_X10, false)
+    a.bind(counted)
+
   # A nonempty positive BigInt exposes the top and bottom limbs at
   # fixed offsets relative to the end and start of the payload. Keep
   # x0/x1 intact for negative inputs and scans that cross a limb.
@@ -1925,7 +2002,11 @@ use ./par
     length = name == "w_bigint_bit_length"
     square = name == "w_bigint_perfect_square_p"
     start = 0
-    if length || square
+    count = name == "w_bigint_popcount"
+    distance = name == "w_bigint_hamdist"
+    if distance
+      return false if !lla64_binary_i64_signature?(ins)
+    elsif length || square || count
       return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
     else
       return false if !lla64_binary_i64_signature?(ins) || ins.extra[1][1] != LLOP_IMM
@@ -1938,42 +2019,37 @@ use ./par
     a = @a
     slow = a.new_label()
     done = a.new_label()
-    # Tag 0xFFFB, low-half pointer, natural alignment.
-    a.asr_xi(R_X9, R_X0, 47)
-    a.cmn_i(R_X9, 10)
-    a.b_cond(CC_NE, slow)
-    a.and_xi(R_X9, R_X0, 0x0000_7FFF_FFFF_FFFF)
-    a.cbz_x(R_X9, slow)
-    a.tst_low_x(R_X9, 3)
-    a.b_cond(CC_NE, slow)
-    a.ldr_w(R_X10, R_X9, 4)
-    a.cmp_wi(R_X10, 0)
-    a.b_cond(CC_LE, slow)
-    if square
-      # Only reject nonsquares. AArch64 variable shifts use the
-      # bottom six bits, matching __bgmp_square_residue.
-      a.ldr_x(R_X10, R_X9, 16)
-      a.mov_imm64(R_X11, 0x0202_0212_0203_0213)
-      a.lsr_x(R_X10, R_X11, R_X10)
-      a.tbnz(R_X10, 0, slow)
-      a.movz_x(R_X0, 1)
-    elsif length
-      # top = *(base + 16 + 8*(n-1))
-      a.add_i(R_X9, R_X9, 8)
-      a.ldr_x_idx(R_X11, R_X9, R_X10)
-      a.lsl_xi(R_X10, R_X10, 6)
-      a.clz_x(R_X11, R_X11)
-      a.sub_r(R_X10, R_X10, R_X11)
+    emit_bit_query_header(R_X0, R_X9, R_X10, slow)
+    if count || distance
+      emit_short_bit_count(distance, slow)
     else
-      a.ldr_x(R_X10, R_X9, 16)
-      if name == "w_bigint_tstbit"
-        a.ubfx_x(R_X10, R_X10, start, 1)
+      a.cmp_wi(R_X10, 0)
+      a.b_cond(CC_LE, slow)
+      if square
+        # Only reject nonsquares. AArch64 variable shifts use the
+        # bottom six bits, matching __bgmp_square_residue.
+        a.ldr_x(R_X10, R_X9, 16)
+        a.mov_imm64(R_X11, 0x0202_0212_0203_0213)
+        a.lsr_x(R_X10, R_X11, R_X10)
+        a.tbnz(R_X10, 0, slow)
+        a.movz_x(R_X0, 1)
+      elsif length
+        # top = *(base + 16 + 8*(n-1))
+        a.add_i(R_X9, R_X9, 8)
+        a.ldr_x_idx(R_X11, R_X9, R_X10)
+        a.lsl_xi(R_X10, R_X10, 6)
+        a.clz_x(R_X11, R_X11)
+        a.sub_r(R_X10, R_X10, R_X11)
       else
-        a.mvn_x(R_X10, R_X10) if name == "w_bigint_scan0"
-        a.and_xi(R_X10, R_X10, -1 << start) if start > 0
-        a.cbz_x(R_X10, slow)
-        a.rbit_x(R_X10, R_X10)
-        a.clz_x(R_X10, R_X10)
+        a.ldr_x(R_X10, R_X9, 16)
+        if name == "w_bigint_tstbit"
+          a.ubfx_x(R_X10, R_X10, start, 1)
+        else
+          a.mvn_x(R_X10, R_X10) if name == "w_bigint_scan0"
+          a.and_xi(R_X10, R_X10, -1 << start) if start > 0
+          a.cbz_x(R_X10, slow)
+          a.rbit_x(R_X10, R_X10)
+          a.clz_x(R_X10, R_X10)
     if !square
       a.movk_x(R_X10, 0xFFFA, 3)
       a.mov_r(R_X0, R_X10)
@@ -3565,14 +3641,7 @@ use ./par
               ii += 1
           rn = reg_op_raw(R_X9, cargs[0][1], cargs[0][2])
           rd = dst_reg64(dst)
-          if @has_cssc
-            narrow ? a.cnt_w(rd, rn) : a.cnt_x(rd, rn)
-          else
-            # FMOV to S clears the upper bits. The lane sum is at most 64.
-            narrow ? a.fmov_s_w(R_D0, rn) : a.fmov_d_x(R_D0, rn)
-            a.cnt_8b(R_D0, R_D0)
-            a.addv_8b(R_D0, R_D0)
-            a.fmov_w_s(rd, R_D0)
+          emit_word_popcount(rd, rn, narrow)
           commit_dst64(dst, rd)
         elsif @do_peephole && (intr == "fshl.i32" || intr == "fshr.i32" || intr == "fshl.i64" || intr == "fshr.i64") && try_funnel_shift?(ins)
           next

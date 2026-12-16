@@ -86,6 +86,10 @@ use solver
     @second = second
     raise "cannot initialize projected DRAT" unless write_file(@segment, "")
 
+  -> start_prefix
+    flush
+    raise "cannot start prefix proof" unless wassat_append_text(@path,"c wassat prefix\n")
+
   # The solver streams its native ASCII format, including preprocessing
   # and failed-assumption cores. Never use a partial line as a lemma.
   -> lift(forward, count, data = nil, pos = nil, collapsed = nil, rows = 0)

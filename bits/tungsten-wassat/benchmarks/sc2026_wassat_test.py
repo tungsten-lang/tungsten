@@ -139,12 +139,13 @@ class NativeProofTest(unittest.TestCase):
         if unsat:
             self.assertNotEqual(self.proof.read_bytes(), b"stale")
 
-    def replay(self, kind, good=True):
+    def replay(self, kind, good=True, *, prefix=False):
         if kind in timed.NATIVE_PY:
             cmd = [sys.executable, "-B", timed.HERE.parent / f"competition/check_{kind}.py"]
         else:
             cmd = [Path(TOOLS) / ("check_"+kind)]
-        result = subprocess.run([*cmd, self.cnf, self.proof], capture_output=True, text=True, timeout=300)
+        opts = ["--prefix"] if prefix else []
+        result = subprocess.run([*cmd, self.cnf, self.proof, *opts], capture_output=True, text=True, timeout=300)
         if good:
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("s VERIFIED UNSAT", result.stdout)
@@ -160,6 +161,175 @@ class NativeProofTest(unittest.TestCase):
                 self.certify(kind, unsat, True)
                 timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
                 self.certify(kind, sat, False)
+
+    @unittest.skipUnless(TOOLS, "requires WASSAT_TOOLS")
+    def test_prefix_checker_unwinds_sibling_implications(self):
+        rows = list(product((1, -1), (2, -2), (3, -3)))
+        self.cnf.write_text(dimacs(rows))
+        proof = "1 2 0\n1 0\n2 0\n0\n"
+        self.proof.write_text(proof)
+        self.replay("extensions", prefix=True)
+        for bad in (proof.replace("1 0\n", ""), "1 2 0\n0\n", "4 0\n"+proof, "0\n"):
+            self.proof.write_text(bad)
+            self.replay("extensions", False, prefix=True)
+        self.cnf.write_text(dimacs(rows[:-1]))
+        self.proof.write_text(proof)
+        self.replay("extensions", False, prefix=True)
+        self.proof.write_text("4 -1 0\n-4 1 0\nc wassat prefix\n"+proof)
+        self.replay("extensions", False)
+        self.cnf.write_text(dimacs(rows))
+        self.replay("extensions")
+        # A refutation depending on the bridge 4 <=> 1 is valid in
+        # the full database, but cannot use it after the projection.
+        bridge = "4 -1 0\n-4 1 0\n"
+        mixed = "4 2 0\n4 0\n2 0\n0\n"
+        self.proof.write_text(bridge+mixed)
+        self.replay("extensions")
+        self.proof.write_text(bridge+"c wassat prefix\n"+mixed)
+        self.replay("extensions", False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_direct_proofs_and_missing_premises(self):
+        # Each row must consume one of two resources. Two physical
+        # choices can name the same resource in each row.
+        resources = [[4*i+j for j in range(1, 5)] for i in range(3)]
+        resources += [[-x, -y] for a, b in combinations(resources, 2)
+                      for x, y in product(a, b) if (x-1)%4//2 == (y-1)%4//2]
+        # Each variable occurs three times in four exact-one triples.
+        triples = list(combinations(range(1, 5), 3))
+        triples += list(combinations(range(-4, 0), 2))
+        cover = [[1, 2], [2, 3], [1, 3], [-1, 4], [-2, 5], [-4, 5], [-2, -4], [-3, -5]]
+        triangle = [[1, 2], [-1, -2], [2, 3], [-2, -3], [1, 3], [-1, -3]]
+        pairs = []
+        for x, y in triangle:
+            if x > 0:
+                pairs.append([2*x-1, 2*x, 2*y-1, 2*y])
+            else:
+                pairs += list(product((2*x, 2*x+1), (2*y, 2*y+1)))
+        branch = list(product((1, -1), (2, -2), (3, -3)))
+        quotient = [[a, a*s*2, b*3, b*t*4] for s, t in product((1, -1), repeat=2)
+                    for a, b in product((1, -1), repeat=2)]
+        # Each word can be 01, 10 or 11. Forbid all pairs of values.
+        values = [(1, -2), (-1, 2), (-1, -2)]
+        tuples = [(1, 2), (3, 4)] + [(a, b, c*3, d*2) for (a, b), (c, d) in product(values, repeat=2)]
+        for kind, rows in (("resource", resources), ("residue", triples), ("residue", triangle),
+                           ("cover", cover), ("paired", pairs), ("branch", branch),
+                           ("quotient", quotient), ("tuple", tuples)):
+            with self.subTest(kind=kind):
+                self.certify(kind+"-drat", dimacs(rows), True)
+                self.replay("extensions", prefix=kind == "branch")
+                if DRAT:
+                    timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
+                self.certify(kind+"-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_rectangle_capacity(self):
+        # Two colors on seven parallel lines of length four require
+        # fourteen matches but only twelve distinct pairs exist.
+        cells = [[2*i+1, 2*i+2] for i in range(28)]
+        rows = cells + [[-cells[7*i+j][k] for i, j in product(pair, lines)]
+                        for pair in combinations(range(4), 2) for lines in combinations(range(7), 2)
+                        for k in range(2)]
+        self.certify("rectangle-drat", dimacs(rows), True)
+        self.replay("extensions")
+        self.certify("rectangle-drat", dimacs(rows[:-1]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_counter_transfers(self):
+        # Three courses require two events each. The first two fit,
+        # but a third cannot fit in the two slots and two columns.
+        courses = []
+        for i in range(3):
+            a, b, x, y, z = (12*i+j for j in (1, 2, 3, 4, 5))
+            courses += [[a, b], [-z, x], [-z-1], [-z-3, z], [-z-2, z, y],
+                        [-z-3, z+1, y], [z+3]]
+            for j, (q, slot) in enumerate(product((a, b), (x, y))):
+                courses.append([-q, -slot, z+4+j])
+                courses.extend([[-z-4-j, -9-12*h-j] for h in range(i)])
+        # Four one-hot rows cannot be rotations of a common column
+        # when the number of columns is three.
+        rotations = []
+        for i in range(4):
+            row = [3*i+j+1 for j in range(3)]
+            rotations.append(row)
+            rotations.extend([[-a, -b] for a, b in combinations(row, 2)])
+        for col in (1, 2):
+            selectors = [4*(3+col)+i+1 for i in range(4)]
+            for d, q in enumerate(selectors):
+                for i in range(4):
+                    a, b = 1+3*i, 1+3*((i+d)%4)+col
+                    rotations += [[-q, a, -b], [-q, -a, b]]
+            rotations.append(selectors)
+        for kind, rows, missing in (("timetable", courses, [32]), ("rotation", rotations, selectors)):
+            with self.subTest(kind=kind):
+                self.certify(kind+"-drat", dimacs(rows), True)
+                self.replay("extensions")
+                self.certify(kind+"-drat", dimacs([r for r in rows if r != missing]), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_rank_deficient_syndrome(self):
+        # Ten observations of the same bit pair. At most one of their
+        # error flags may be set. Two flipped observations are too many.
+        counter = []
+        previous = -6
+        for x in range(7, 15):
+            z = x+9
+            counter += [[-x, -z], [previous, -z], [x, -previous, z]]
+            previous = z
+        counter += [[-7, -6, -24], [7, 24], [6, 24]]
+        for x in range(8, 16):
+            z, lower = x+17, x+8
+            counter += [[z-1, -z], [-x, lower, -z], [-lower, 1-z, z], [x, 1-z, z]]
+        counter.append([32])
+        for flips in (2, 1):
+            rows = [[a, 2*b, x*c] for x in range(6, 16) for a, b, c in product((1, -1), repeat=3)
+                    if (a*b*c < 0) != (x < 6+flips)]
+            self.certify("syndrome-drat", dimacs(rows+counter), flips == 2)
+            if flips == 2:
+                self.replay("extensions")
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_alternating_grid_paths(self):
+        # Connect opposite corners of a 3x3 grid, one color per path.
+        incident = [[[], []] for _ in range(9)]
+        terminals = ({0, 8}, {2, 6})
+        wire = 0
+        for u, v in combinations(range(9), 2):
+            if abs(u//3-v//3)+abs(u%3-v%3) != 1:
+                continue
+            for color in (0, 1):
+                if not {u, v} & terminals[1-color]:
+                    wire += 1
+                    incident[u][color].append(wire)
+                    incident[v][color].append(wire)
+        rows, exclusions = [], []
+        for v, pair in enumerate(incident):
+            for color, scope in enumerate(pair):
+                for signs in product((1, -1), repeat=len(scope)):
+                    if signs.count(-1)%2 != (v in terminals[color]):
+                        rows.append([s*x for s, x in zip(signs, scope)])
+            exclusions.extend([[-x, -y] for x, y in product(*pair)])
+        self.certify("crossing-drat", dimacs(rows+exclusions), True)
+        self.replay("extensions")
+        self.certify("crossing-drat", dimacs(rows), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_threshold_miter(self):
+        # Two independent copies of three words must agree at every bit.
+        rows = []
+        for x in range(1, 10):
+            for y in (x+9, x+18):
+                rows += [[x, -y], [-x, y]]
+        for x in range(10, 19):
+            y, z = x+9, x+18
+            rows += [[x, y, -z], [-x, -y, -z], [x, -y, z], [-x, y, z]]
+        for i, z in enumerate(range(37, 41)):
+            bits = [28+3*i+j for j in range(3)]
+            rows.append(bits+[-z])
+            rows.extend([[-x, z] for x in bits])
+        self.certify("order-drat", dimacs(rows+[[40]]), True)
+        self.replay("extensions")
+        self.certify("order-drat", dimacs(rows+[[-40]]), False)
 
     @unittest.skipUnless(TOOLS, "requires WASSAT_TOOLS")
     def test_extension_checker(self):

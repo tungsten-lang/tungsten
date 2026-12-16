@@ -1275,6 +1275,12 @@ WASSAT_AIG_NO_NODE = 400001
 # all canonical weak orderings (Ordered Bell Number equivalence classes) in
 # 64-way bit-parallel batches.
 -> wassat_word_sort_miter_run(fla, fcs, fcl, nv, ncl) (i64[] i64[] i64[] i64 i64) i64
+  wassat_word_sort_decode(fla, fcs, fcl, nv, ncl, i64[0])
+
+# The proof producer needs the very same checked circuit as the evaluator.
+# An empty plan requests evaluation. Otherwise return the dimensions, output
+# pairs, DIMACS word bases and operation records in topological order.
+-> wassat_word_sort_decode(fla, fcs, fcl, nv, ncl, plan) (i64[] i64[] i64[] i64 i64 i64[]) i64
   m_cnt = i64[nv + 2]
   max_ref = i64[nv + 1]
   ci = 0
@@ -1711,6 +1717,26 @@ WASSAT_AIG_NO_NODE = 400001
     i += 1
   return 0 if m_cnt[nv] != n + 1
   return 0 unless wassat_word_sort_or_group?(fla, fcs, fcl, m_cls, m_off[nv], m_cnt[nv], or_start, n, nv)
+
+  if plan.size > 0
+    return 0 if plan.size < 4 + 2*n + n_words + 5*n_ops
+    plan[0] = n; plan[1] = k; plan[2] = n_words; plan[3] = n_ops
+    i = 0
+    while i < n
+      plan[4+2*i] = out_wa[i]; plan[5+2*i] = out_wb[i]
+      i += 1
+    p = 4 + 2*n
+    v = 1
+    while v <= nv
+      plan[p+word_id[v]-1] = v if word_id[v] != 0
+      v += 1
+    p += n_words
+    i = 0
+    while i < n_ops
+      plan[p] = op_type[i]; plan[p+1] = op_dst[i]
+      plan[p+2] = op_a[i]; plan[p+3] = op_b[i]; plan[p+4] = op_c[i]
+      p += 5; i += 1
+    return 1
 
   # Generate all canonical weak orderings (Ordered Bell Number F(n) <= 545,835)
   max_batches = 8600

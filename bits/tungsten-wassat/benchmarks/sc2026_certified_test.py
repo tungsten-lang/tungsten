@@ -59,6 +59,29 @@ class AuditTest(unittest.TestCase):
                                       "regular-drat"])
         self.assertTrue(set(modes) <= timed.DRAT & timed.SINGLE)
 
+    def test_direct_drat_only_replaces_separate_proofs(self):
+        manifest = timed.DOCS / "sc2026-certified.csv"
+        former = timed.DOCS / "sc2026-wassat-drat.csv"
+        direct = timed.DOCS / "sc2026-direct-drat.csv"
+        before, _ = timed.measurements(manifest, former)
+        after, scores = timed.measurements(manifest, former, direct)
+        self.assertEqual(scores, {"sat": 207, "unsat": 193})
+        replacements = timed.read_trials(direct)
+        self.assertEqual([y for x, y in zip(before, after) if x != y], replacements)
+        self.assertEqual(sum(r["generator"] in timed.SINGLE for r in after), 316+len(replacements))
+        self.assertEqual(sum(r["generator"] in timed.SINGLE & timed.DRAT for r in after),
+                         45+len(replacements))
+        one = replacements[0]
+        prior = next(r for r in before if r["instanceid"] == one["instanceid"])
+        for bad in ([one, one], [timed.read_trials(former)[0]], [dict(one, instanceid="f"*32)],
+                    [dict(one, files="2")], [dict(one, cnf_sha256="0"*64)], [dict(one, verdict="sat")],
+                    [dict(one, generator="veripb", checker="veripb")], [dict(one, generator="pair-drat")],
+                    [dict(one, checker="missing")], [dict(one, evidence_sha256=prior["evidence_sha256"])]):
+            with self.assertRaises(ValueError):
+                timed.replace_helpers(before, bad)
+        with self.assertRaises(ValueError):
+            timed.replace_helpers(timed.read_trials(manifest), timed.read_trials(former))
+
     def test_limit_and_uniqueness(self):
         key = "e"*32
         reference = {key: "unsat"}

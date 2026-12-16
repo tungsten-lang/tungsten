@@ -51,6 +51,9 @@ proof tools in this repository. The full set includes several proof
 formats and selected trials across builds. The five new runs cover only
 the formulas in the table.
 
+The [next round of direct DRAT trials](sc2026-direct-drat.md) revisits
+the 84 inputs that used additional proof tools.
+
 ## How the proofs work
 
 * **Byte equivalence.** Split candidate bit equalities into propagation

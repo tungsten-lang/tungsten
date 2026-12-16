@@ -8,6 +8,7 @@
 #
 # work: deadline, state width, stride, steps, template size, needed facts,
 # selected actions, examined implications, completed closures, expired.
+# An optional tail records the selected frame indices in discovery order.
 
 # Blocks need not be contiguous. Match every non-unit clause to its
 # translated counterpart in the first step. This lets us prove all the
@@ -156,6 +157,7 @@
       needed[fact] = 2
       work[5] += 1
       ci = frames[fact] - 1
+      work[9+work[5]] = ci if work.size >= 10+n
       p = offs[ci]
       size = lens[ci] - 2
       j = 1 ## i64

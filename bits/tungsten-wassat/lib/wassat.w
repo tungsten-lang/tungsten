@@ -135,6 +135,20 @@ use roster_bound/drat
 use naked_sudoku/drat
 use selector_latin_drat
 use ramsey_regular_drat
+use resource_drat
+use transition_drat
+use rotation_drat
+use timetable_drat
+use occupancy_drat
+use tuple_drat
+use order_drat
+use crossing_drat
+use syndrome_drat
+use chain_drat
+use quotient_drat
+use branch_drat
+use cover_drat
+use residue_drat
 use resource_capacity
 use portfolio
 use channel_cover
@@ -153,6 +167,34 @@ use cover_split
   remaining = total - used
   remaining < ceiling ? remaining : ceiling
 
+# Single-invocation DRAT recipes shared by help and argument validation.
+-> wassat_drat_modes
+  [
+    ["--aig", "prove AND gate rewrites in DRAT"],
+    ["--assertions", "lift disjunctive cases into DRAT"],
+    ["--branch-drat", "write a propagation tree in DRAT"],
+    ["--byte-drat", "reprove byte equivalences in DRAT"],
+    ["--chain-drat", "prove a monotone formula chain in DRAT"],
+    ["--comparisons", "prove guarded comparisons in DRAT"],
+    ["--cover-drat", "prove a vertex cover bound in DRAT"],
+    ["--crossing-drat", "prove an alternating grid crossing in DRAT"],
+    ["--latin-drat", "prove a Latin square obstruction in DRAT"],
+    ["--naked-drat", "prove a naked-single search in DRAT"],
+    ["--order-drat", "prove a word sorting miter in DRAT"],
+    ["--paired-drat", "prove parity on disjunctions of pairs in DRAT"],
+    ["--quotient-drat", "lift a proof over XOR pairs to DRAT"],
+    ["--rectangle-drat", "prove a rectangle coloring bound in DRAT"],
+    ["--regular-drat", "prove a regular Ramsey obstruction in DRAT"],
+    ["--residue-drat", "prove a modular contradiction in DRAT"],
+    ["--resource-drat", "prove a resource shortage in DRAT"],
+    ["--roster-drat", "prove a roster bound in DRAT"],
+    ["--rotation-drat", "prove a cyclic flip count in DRAT"],
+    ["--syndrome-drat", "prove a bounded parity distance in DRAT"],
+    ["--timetable-drat", "prove a timetable capacity bound in DRAT"],
+    ["--transition-drat", "prove a transition capacity bound in DRAT"],
+    ["--tuple-drat", "prove a table of forbidden tuples in DRAT"]
+  ]
+
 -> wassat_print_usage
   << "Tungsten Wassat [WASSAT_VERSION] -- SAT solver with checkable proofs"
   << ""
@@ -165,21 +207,15 @@ use cover_split
   << "    wassat <problem.cnf> --fast             trusted answers, no certificate"
   << "    wassat certify <problem.cnf> --circuit <path>  produce an exhaustive circuit certificate"
   << "    wassat certify <problem.cnf> --veripb <path>   produce a structural counting proof"
-  << "    wassat certify <problem.cnf> --assertions <path>  lift disjunctive cases into DRAT"
-  << "    wassat certify <problem.cnf> --comparisons <path>  prove guarded comparisons in DRAT"
   << "    wassat certify <problem.cnf> --regular <path>  certify a regular graph obstruction"
   << "    wassat certify <problem.cnf> --naked <path>   certify a naked-single search"
-  << "    wassat certify <problem.cnf> --naked-drat <path>  prove a naked-single search in DRAT"
   << "    wassat certify <problem.cnf> --roster <path>  prove a roster capacity bound"
-  << "    wassat certify <problem.cnf> --roster-drat <path>  prove a roster bound in DRAT"
   << "    wassat certify <problem.cnf> --demands <path>  prove weighted conditional demands"
-  << "    wassat certify <problem.cnf> --aig <path>  prove AND gate rewrites in DRAT"
   << "    wassat certify <problem.cnf> --relations <path>  certify byte relations"
-  << "    wassat certify <problem.cnf> --byte-drat <path>  reprove byte equivalences in DRAT"
   << "    wassat certify <problem.cnf> --latin <path>  prove a selector Latin obstruction"
-  << "    wassat certify <problem.cnf> --latin-drat <path>  prove a Latin square obstruction in DRAT"
-  << "    wassat certify <problem.cnf> --regular-drat <path>  prove a regular Ramsey obstruction in DRAT"
   << "    wassat certify <problem.cnf> --project <path>  certify an inferred project schedule bound"
+  wassat_drat_modes.each -> (m)
+    << "    wassat certify <problem.cnf> [m[0]] <path>  [m[1]]"
   << "    wassat portfolio <problem.cnf> --proof <path>"
   << "    wassat portfolio <problem.cnf> --fast --threads <n>"
   << "    wassat sls <problem.cnf> --flips <n> --seed <n>"
@@ -472,16 +508,39 @@ use cover_split
     art["fsig"] = nil if art.has_key?("fsig")
   0
 
+-> wassat_projected_proof(mode, formula, writer, deadline)
+  return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
+  return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
+  return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
+  return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
+  return WassatChainDRAT.new(formula, writer, deadline).prove if mode == "--chain-drat"
+  return wassat_comparison_split(formula, deadline, i64[6], 2, writer) if mode == "--comparisons"
+  return WassatCoverDRAT.new(formula, writer, deadline).prove if mode == "--cover-drat"
+  return WassatCrossingDRAT.new(formula, writer, deadline).prove if mode == "--crossing-drat"
+  return WassatLatinDRAT.new(formula, writer, deadline).prove if mode == "--latin-drat"
+  return WassatNakedSudoku.new(formula, i64[2], deadline, i64[64]).drat(writer) if mode == "--naked-drat"
+  return WassatOrderDRAT.new(formula, writer, deadline).prove if mode == "--order-drat"
+  return WassatResidueDRAT.new(formula, writer, deadline).prove(true) if mode == "--paired-drat"
+  return WassatQuotientDRAT.new(formula, writer, deadline).prove if mode == "--quotient-drat"
+  return WassatOccupancyDRAT.new(formula, writer, deadline).rectangle if mode == "--rectangle-drat"
+  return WassatRegularDRAT.new(formula, writer, deadline).prove if mode == "--regular-drat"
+  return WassatResidueDRAT.new(formula, writer, deadline).prove(false) if mode == "--residue-drat"
+  return WassatResourceDRAT.new(formula, writer, deadline).prove if mode == "--resource-drat"
+  return WassatRoster.new(formula, i64[2], deadline).drat(writer) if mode == "--roster-drat"
+  return WassatOccupancyDRAT.new(formula, writer, deadline).rotations if mode == "--rotation-drat"
+  return WassatResidueDRAT.new(formula, writer, deadline).syndrome if mode == "--syndrome-drat"
+  return WassatOccupancyDRAT.new(formula, writer, deadline).timetable if mode == "--timetable-drat"
+  return WassatTupleDRAT.new(formula, writer, deadline).prove if mode == "--tuple-drat"
+  false
+
 # Structural recipes all consume the original CNF. A recognition miss
 # leaves no certificate. Streamed proofs stay private until complete.
 -> wassat_run_certify(args)
-  formats = { "--veripb": "VeriPB", "--circuit": "exhaustive circuit", "--assertions": "projected DRAT",
-              "--comparisons": "projected DRAT", "--regular": "regular graph", "--naked": "naked single",
-              "--roster": "roster", "--demands": "demand tree", "--aig": "projected DRAT",
-              "--relations": "byte relation", "--latin": "selector Latin", "--project": "project",
-              "--byte-drat": "projected DRAT", "--roster-drat": "projected DRAT",
-              "--naked-drat": "projected DRAT", "--latin-drat": "projected DRAT",
-              "--regular-drat": "projected DRAT" }
+  formats = { "--veripb": "VeriPB", "--circuit": "exhaustive circuit",
+              "--regular": "regular graph", "--naked": "naked single", "--roster": "roster",
+              "--demands": "demand tree", "--relations": "byte relation",
+              "--latin": "selector Latin", "--project": "project" }
+  wassat_drat_modes.each -> (m) formats[m[0]] = "projected DRAT"
   unless args.size == 4 && formats.has_key?(args[2])
     raise "usage: wassat certify <problem.cnf> [formats.keys.join("|")] <path>"
   input = args[1]; dest = args[3]; quiet = dest == "-"
@@ -505,20 +564,7 @@ use cover_split
       elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])
-        if args[2] == "--regular-drat"
-          closed = WassatRegularDRAT.new(formula,writer,clock_ms()+4900000).prove
-        elsif args[2] == "--latin-drat"
-          closed = WassatLatinDRAT.new(formula, writer, clock_ms()+4900000).prove
-        elsif args[2] == "--naked-drat"
-          closed = WassatNakedSudoku.new(formula, i64[2], clock_ms()+4900000, i64[64]).drat(writer)
-        elsif args[2] == "--roster-drat"
-          closed = WassatRoster.new(formula, i64[2], clock_ms()+4900000).drat(writer)
-        elsif args[2] == "--aig"
-          closed = wassat_aig_miter_unsat?(formula, writer)
-        elsif args[2] == "--assertions"
-          closed = wassat_assertion_split(formula, clock_ms()+4900000, i64[6], false, writer)
-        else
-          closed = wassat_comparison_split(formula, clock_ms()+4900000, i64[6], 2, writer)
+        closed = wassat_projected_proof(args[2], formula, writer, clock_ms()+4900000)
         writer.flush if closed
       unless closed
         wassat_status(false, "s UNKNOWN")

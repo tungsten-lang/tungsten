@@ -1,26 +1,26 @@
 use spec
 use ../lib/wassat
+use circuit_cone_fixtures
 
 # Two goals and a shared prerequisite. Each needs one of two actions.
 # Either step has room for at most one action.
 -> transition_fixture(with_precondition = true, share = false)
-  lines = ["-1 0", "-2 0", "-3 0", "-4 0"]
+  rows = [[-1], [-2], [-3], [-4]]
   [0, 10].each -> (t)
-    lines.push("-[t + 11] [t + 5] [t + 6] [t + 1] 0")
-    lines.push("-[t + 12] [t + 7] [t + 8] [t + 2] 0")
+    rows.push([-11-t, t+5, t+6, t+1])
+    rows.push([-12-t, t+7, t+8, t+2])
     a = share ? 7 : 9
-    lines.push("-[t + 13] [t + a] [t + 10] [t + 3] 0")
+    rows.push([-13-t, t+a, t+10, t+3])
     i = 5
     while i <= 10
-      lines.push("-[t + i] [t + 1] 0") if with_precondition && i >= 7
+      rows.push([0-t-i, t+1]) if with_precondition && i >= 7
       j = i + 1
       while j <= 10
-        lines.push("-[t + i] -[t + j] 0")
+        rows.push([0-t-i, 0-t-j])
         j += 1
       i += 1
-  lines.push("22 0")
-  lines.push("23 0")
-  wassat_parse_cnf_native("p cnf 24 [lines.size]\n" + lines.join("\n") + "\n")
+  rows.push([22]); rows.push([23])
+  cone_fixture_flat(rows, 24)
 
 describe "Exclusive transition capacity" ->
   it "counts shared preconditions once and checks action exclusions" ->
@@ -30,6 +30,11 @@ describe "Exclusive transition capacity" ->
     expect(work[5]).to eq(3)
     expect(work[6]).to eq(6)
     expect(work[8]).to eq(6)
+
+  it "records both goal frames before the shared prerequisite for DRAT" ->
+    work = i64[14]
+    expect(wassat_transition_refute(transition_fixture(), work, clock_ms() + 10000)).to eq(true)
+    expect([work[10], work[11], work[12]]).to eq([5, 6, 4])
 
   it "declines if the goals fit or a single action can achieve both" ->
     f = transition_fixture(false)

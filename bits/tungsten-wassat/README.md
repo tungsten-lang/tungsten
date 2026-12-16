@@ -721,6 +721,9 @@ The [follow-up trials](docs/sc2026-wassat-proofs.md) replace those ten
 proofs with Wassat output and retain the other 390 results.
 The [DRAT measurements](docs/sc2026-wassat-drat.md) cover all ten
 replacements in clausal form across three Wassat builds.
+Wassat generated [direct DRAT proofs](docs/sc2026-direct-drat.md) for
+58 of the 84 inputs that used separate proof generators. Across these
+trials, 103 UNSAT proofs are now Wassat DRAT and 26 still need helpers.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output

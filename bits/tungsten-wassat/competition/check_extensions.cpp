@@ -92,6 +92,24 @@ struct Database {
         }
         return !ok;
     }
+
+    // Once the projection is proved, its search needs only the
+    // consequences over projected variables. Stop propagating between
+    // that vocabulary and the original bits. Removing mixed premises
+    // can only make a subsequent RUP check more restrictive.
+    void separate(int original) {
+        for (size_t i = 0; i < lists.size(); ++i) {
+            bool input = int(i/2) <= original;
+            auto mixed = [&](Watch w) {
+                if (w.offset < 0) return (abs(w.other) <= original) != input;
+                for (int j = w.offset; data[j]; ++j)
+                    if ((abs(data[j]) <= original) != input) return true;
+                return false;
+            };
+            auto& ws = lists[i];
+            ws.erase(remove_if(ws.begin(), ws.end(), mixed), ws.end());
+        }
+    }
     // Discard root-false literals permanently. The RAT test below uses
     // the original, unsimplified clauses, including satisfied ones.
     void add(Row& row) {
@@ -154,6 +172,44 @@ struct Checker {
     vector<Row> recent[2];
     vector<int> seen;
     int stamp = 0;
+
+    // Optional streaming RUP check for depth-first refutations. At depth d
+    // the first d literals of path are false. After checking P or x by
+    // propagation under -P and -x, pop -x and propagate x under -P using
+    // that newly proved clause. Forget it when leaving P. This can reject
+    // proofs needing older lemmas but never assumes an unchecked clause.
+    bool prefix = false;
+    struct Level { int literal; size_t mark; bool conflict; };
+    vector<Level> path;
+
+    void assume(int x) {
+        size_t mark = db.trail.size();
+        db.conflict = db.conflict || !db.push(x) || !db.propagate(mark);
+    }
+    void pop() {
+        auto level = path.back();
+        path.pop_back();
+        while (db.trail.size() > level.mark) {
+            db.value[abs(db.trail.back())] = 0;
+            db.trail.pop_back();
+        }
+        db.conflict = level.conflict;
+    }
+    void check_prefix(const Row& row) {
+        for (int x : row) require(abs(x) <= largest, "unexpected extension in prefix proof");
+        size_t i = 0;
+        while (i < row.size() && i < path.size() && row[i] == path[i].literal) ++i;
+        while (path.size() > i) pop();
+        for (; i < row.size(); ++i) {
+            path.push_back({row[i], db.trail.size(), db.conflict});
+            assume(-row[i]);
+        }
+        require(db.conflict, "failed prefix RUP");
+        if (!row.empty()) {
+            pop();
+            assume(row.back());
+        }
+    }
 
     // A long block on original variables usually represents a search
     // under one assumption. Try RUP first on just the original-variable
@@ -218,6 +274,7 @@ struct Checker {
 
     void consume(Row& row, bool proof) {
         if (proof) ++steps;
+        if (proof && prefix) return check_prefix(row);
         int hi = largest;
         for (int x : row) hi = max(hi, abs(x));
         if (hi > largest) {
@@ -242,7 +299,7 @@ struct Checker {
             if (abs(x) == largest) side = x;
         }
         row.resize(n);
-        if (!proof) remember(row);
+        if (!proof && !prefix) remember(row);
         if (proof && !check(row)) {
             cerr << "unproved clause";
             for (int x : row) cerr << " " << x;
@@ -275,6 +332,12 @@ struct Checker {
                 return x;
             };
             space();
+            // An optional DRAT comment lets a producer switch to the
+            // restricted check after the initial extension definitions.
+            if (proof && !prefix && line == "c wassat prefix") {
+                db.separate(original);
+                prefix = true;
+            }
             if (p == end || *p == 'c') continue;
             require(!done, "trailing data");
             if (!proof && count < 0) {
@@ -317,7 +380,8 @@ struct Checker {
 int main(int argc, char** argv) {
     Checker checker;
     try {
-        require(argc == 3, "usage: check_extensions CNF PROOF");
+        checker.prefix = argc == 4 && string(argv[3]) == "--prefix";
+        require(argc == 3 || checker.prefix, "usage: check_extensions CNF PROOF [--prefix]");
         checker.read(argv[1], false);
         checker.read(argv[2], true);
         cout << "s VERIFIED UNSAT (" << checker.steps << " additions, "

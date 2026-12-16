@@ -16,7 +16,12 @@ import counting_proof
 
 FIELDS = ("instanceid verdict generator checker solve_s proof_s total_s check_s "
           "cnf_sha256 files bytes evidence_sha256").split()
-EXTENSIONS = {"roster-drat", "naked-drat", "latin-drat", "regular-drat"}
+EXTENSIONS = {
+    "roster-drat", "naked-drat", "latin-drat", "regular-drat",
+    "branch-drat", "chain-drat", "cover-drat", "crossing-drat", "order-drat",
+    "paired-drat", "quotient-drat", "rectangle-drat", "residue-drat", "resource-drat",
+    "rotation-drat", "syndrome-drat", "timetable-drat", "transition-drat", "tuple-drat",
+}
 PROJECTED = {"assertions", "comparisons", "aig", "byte-drat"} | EXTENSIONS
 NATIVE_CPP = {"naked", "demands", "latin", "relations", "project"}
 NATIVE_PY = {"regular", "roster"}
@@ -28,7 +33,9 @@ SINGLE = {"model", "veripb", "native-circuit", "drat"} | PROJECTED | NATIVE_CPP 
 def checkers(kind):
     if kind == "aig":
         return {"check_aig", "drat-trim"}
-    if kind in EXTENSIONS:
+    if kind == "branch-drat":
+        return {"check_prefix", "check_extensions", "drat-trim", "dsr-trim"}
+    if kind in EXTENSIONS or kind == "drat":
         return {"check_extensions", "drat-trim", "dsr-trim"}
     if kind in DRAT:
         return {"drat-trim", "dsr-trim"}
@@ -93,7 +100,9 @@ def verify(row, cnf, directory, args):
                 "invalid SAT model")
     elif kind == "aig" and checker == "check_aig":
         checked([args.tools / "check_aig", cnf, artifact], "s VERIFIED UNSAT")
-    elif kind in EXTENSIONS and checker == "check_extensions":
+    elif kind == "branch-drat" and checker == "check_prefix":
+        checked([args.tools / "check_extensions", cnf, artifact, "--prefix"], "s VERIFIED UNSAT")
+    elif (kind in EXTENSIONS or kind == "drat") and checker == "check_extensions":
         checked([args.tools / checker, cnf, artifact], "s VERIFIED UNSAT")
     elif kind in DRAT:
         if checker == "dsr-trim":
@@ -152,7 +161,25 @@ def replace_auxiliary(rows, replacements):
     return [new.get(r["instanceid"], r) for r in rows]
 
 
-def measurements(manifest, replacements=None):
+def replace_helpers(rows, replacements):
+    """Replace a subset of the separate proof runs with direct Wassat DRAT."""
+    eligible = {r["instanceid"]: r for r in rows
+                if r["generator"] not in SINGLE and r["generator"] != "cadical"}
+    new = {}
+    for r in replacements:
+        key = r["instanceid"]
+        require(key in eligible and key not in new, f"wrong direct proof ID {key}")
+        old = eligible[key]
+        require(r["cnf_sha256"] == old["cnf_sha256"] and r["verdict"] == old["verdict"] == "unsat",
+                f"changed direct proof input {key}")
+        require(r["generator"] in DRAT & SINGLE and r["checker"] in checkers(r["generator"]) and
+                r["files"] == "1" and r["evidence_sha256"] != old["evidence_sha256"],
+                f"missing fresh direct DRAT proof {key}")
+        new[key] = r
+    return [new.get(r["instanceid"], r) for r in rows]
+
+
+def measurements(manifest, replacements=None, direct_drat=None):
     """Check the complete trial table even when replaying a subset."""
     with (DOCS / "sc2026-no-hints.csv").open() as stream:
         inputs = list(csv.DictReader(line for line in stream if not line.startswith("#")))
@@ -162,11 +189,14 @@ def measurements(manifest, replacements=None):
     if replacements is not None:
         audit(rows, reference)
         rows = replace_auxiliary(rows, read_trials(replacements))
+    if direct_drat is not None:
+        audit(rows, reference)
+        rows = replace_helpers(rows, read_trials(direct_drat))
     return rows, audit(rows, reference)
 
 
 def run(args):
-    rows, scores = measurements(args.manifest, args.replacements)
+    rows, scores = measurements(args.manifest, args.replacements, args.direct_drat)
     if args.only:
         rows = [r for r in rows if r["instanceid"] in args.only]
         require(len(args.only) == len(rows), "unknown or repeated filter")
@@ -200,6 +230,7 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--manifest", type=Path, default=DOCS / "sc2026-certified.csv")
     parser.add_argument("--replacements", type=Path, help="replace the auxiliary solver rows with Wassat trials")
+    parser.add_argument("--direct-drat", type=Path, help="replace separate proof runs with direct Wassat DRAT")
     parser.add_argument("--only", action="append", help="full GBD identifier (repeatable)")
     parser.add_argument("--hashes-only", action="store_true", help="skip DIMACS and certificate replay")
     parser.add_argument("--tools", type=Path, default=Path("."), help="directory of compiled tree and interval checkers")

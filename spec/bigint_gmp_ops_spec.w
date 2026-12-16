@@ -82,6 +82,16 @@ check("big congruent? false", (prod + 43).congruent?(42, big_b), false)
   check("shifted divexact [limbs]", (even * quotient).divexact(-even), -quotient)
   check("short quotient [limbs]", (-quotient * 3).divexact(quotient), -3)
 
+# Exercise both carry chains of the paired solve, including an odd
+# leading row and a final two-word block. Change D between calls.
+[5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 40, 48, 127, 128, 129, 257].each ->(limbs)
+  base = 1 << (64 * limbs)
+  ones = base - 1
+  high = base - (1 << 64) + 1
+  check("divexact all ones [limbs]", (ones * ones).divexact(ones), ones)
+  check("divexact dense [limbs]", (high * ones).divexact(high), ones)
+  check("divexact zero low words [limbs]", ((ones - 1) * (high - 1)).divexact(ones - 1), high - 1)
+
 # 3. Roots & Perfect Powers
 s_val = (1 << 100) + 777
 sq = s_val * s_val

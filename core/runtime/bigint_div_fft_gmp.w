@@ -3593,20 +3593,157 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
 
 # ---- Hensel / Jebelean Exact Division ----
 
+on arm64
+  # Solve D*Q = R modulo B^n for odd D, even n >= 2 and inv = 1/D mod B.
+  # The first two residual words give q0 and q1 (x2, x3). Subtracting
+  # q0*d0 cancels r0 exactly. Its high word plus q0*d1 is the only
+  # correction needed before multiplying r1 by inv. Then q1*d0 cancels
+  # that corrected word exactly, so its low half causes no borrow.
+  #
+  # At 2, x16 and x17 carry the two independent multiply-subtracts.
+  # For a residual block starting at j, the first uses d[j..j+3] and
+  # the second uses d[j-1..j+2]. Keep d[j-1] in x26 across blocks.
+  # At 3 only two words remain. Drop both high halves above precision.
+  fn __bdiv_exact_pairs(q, r, d, n, inv) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      stp x19, x20, [sp, #-64]!
+      stp x21, x22, [sp, #16]
+      stp x23, x24, [sp, #32]
+      stp x25, x26, [sp, #48]
+      mov x19, x0
+      mov x20, x1
+      mov x21, x2
+      mov x22, x3
+      mov x23, x4
+      ldp x24, x25, [x21]
+    1:
+      ldp x4, x5, [x20], #16
+      mul x2, x4, x23
+      mov x0, x20
+      add x1, x21, #16
+      umulh x6, x2, x24
+      mul x7, x2, x25
+      umulh x16, x2, x25
+      adds x6, x6, x7
+      adc x16, x16, xzr
+      subs x5, x5, x6
+      mul x3, x5, x23
+      cinc x16, x16, lo
+      sub x22, x22, #2
+      stp x2, x3, [x19], #16
+      cbz x22, 4f
+      mov x26, x25
+      umulh x17, x3, x24
+      lsr x7, x22, #2
+      cbz x7, 3f
+    2:
+      ldp x4, x5, [x1], #32
+      mul x8, x4, x2
+      umulh x12, x4, x2
+      mul x9, x5, x2
+      umulh x13, x5, x2
+      adds x8, x8, x16
+      ldp x6, x16, [x1, #-16]
+      mul x10, x6, x2
+      umulh x14, x6, x2
+      adcs x9, x9, x12
+      mul x11, x16, x2
+      umulh x15, x16, x2
+      adcs x10, x10, x13
+      adcs x11, x11, x14
+      adc x15, x15, xzr
+      mul x12, x26, x3
+      umulh x13, x26, x3
+      mov x26, x16
+      mul x14, x4, x3
+      umulh x4, x4, x3
+      adds x12, x12, x17
+      mul x16, x5, x3
+      umulh x17, x5, x3
+      adcs x14, x14, x13
+      mul x5, x6, x3
+      umulh x13, x6, x3
+      adcs x16, x16, x4
+      adcs x5, x5, x17
+      adc x17, x13, xzr
+      ldp x4, x6, [x0]
+      subs x8, x4, x8
+      sbcs x9, x6, x9
+      ldp x4, x6, [x0, #16]
+      sbcs x10, x4, x10
+      sbcs x11, x6, x11
+      cinc x15, x15, lo
+      subs x8, x8, x12
+      sbcs x9, x9, x14
+      sbcs x10, x10, x16
+      sbcs x11, x11, x5
+      cinc x17, x17, lo
+      mov x16, x15
+      stp x8, x9, [x0], #32
+      stp x10, x11, [x0, #-16]
+      sub x7, x7, #1
+      cbnz x7, 2b
+      tbz w22, #1, 1b
+    3:
+      ldp x4, x5, [x1]
+      mul x8, x4, x2
+      umulh x9, x4, x2
+      mul x10, x26, x3
+      umulh x11, x26, x3
+      madd x9, x5, x2, x9
+      madd x11, x4, x3, x11
+      adds x8, x8, x16
+      adc x9, x9, xzr
+      ldp x4, x5, [x0]
+      adds x10, x10, x17
+      adc x11, x11, xzr
+      subs x4, x4, x8
+      sbc x5, x5, x9
+      subs x4, x4, x10
+      sbc x5, x5, x11
+      stp x4, x5, [x0]
+      b 1b
+    4:
+      mov x0, xzr
+      ldp x25, x26, [sp, #48]
+      ldp x23, x24, [sp, #32]
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #64
+      ret
+    ASM
+
+# Each input contains at least n words, with n >= 2. Use the
+# same base case for short direct quotients and recursive leaves.
+fn __bdiv_exact_rows(q, r, d, n, inv) (i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  on arm64
+    # Peel one odd row. The paired loop and its two-word tail then
+    # need no padding beyond the requested precision.
+    if (n & 1) != 0
+      digit = raw_load_u64(r, 0) * inv
+      raw_store_u64(q, 0, digit)
+      bn_submul_1(r, d, n, digit)
+      return __bdiv_exact_pairs(q + 8, r + 8, d, n - 1, inv)
+    return __bdiv_exact_pairs(q, r, d, n, inv)
+  i = 0
+  while i < n - 2
+    digit = raw_load_u64(r, i * 8) * inv
+    raw_store_u64(q, i * 8, digit)
+    bn_submul_1(r + i * 8, d, n - i, digit)
+    i += 1
+  lo = raw_load_u64(r, i * 8) * inv
+  hi = raw_load_u64(r, (i + 1) * 8) - __bdiv_mulhi_u64(lo, raw_load_u64(d, 0)) - lo * raw_load_u64(d, 8)
+  raw_store_u64(q, i * 8, lo)
+  raw_store_u64(q, (i + 1) * 8, hi * inv)
+  0
+
 # Solve D*Q = R modulo B^n, B = 2^64, for odd D. The low h
 # quotient limbs are independent of the high input. Subtract their
 # contribution to the high l limbs, then solve that half with the
 # same low divisor. The two products share n+1 scratch words.
 fn __bdiv_exact_odd(q, r, d, n, inv, work) (i64 i64 i64 i64 i64 i64) i64
   if n <= 128
-    i = 0
-    while i < n - 1
-      digit = raw_load_u64(r, i * 8) * inv
-      raw_store_u64(q, i * 8, digit)
-      bn_submul_1(r + i * 8, d, n - i, digit)
-      i += 1
-    raw_store_u64(q, i * 8, raw_load_u64(r, i * 8) * inv)
-    return 0
+    return __bdiv_exact_rows(q, r, d, n, inv)
   l = n >> 1
   h = n - l
   __bdiv_exact_odd(q, r, d, h, inv, work)
@@ -3768,6 +3905,12 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
       raw_store_u64(r, i * 8, __rt_lshr64(raw_load_u64(np, i * 8), tz) | (hi << rsh))
       i += 1
   inv = (ccall_nobox("w_rt_bn_modinv_odd", d0v ## i64) ## i64) + 0
+  # These short operands fit the TLS buffers. Each row needs at
+  # most qn divisor words, including when the divisor was shifted.
+  if qn >= 5 && qn < 16 && dw == qn
+    __bdiv_exact_rows(q + 16, r, dsh, qn, inv)
+    raw_store_u32(q, 4, __bdiv_bz_trim(q + 16, qn))
+    return q
   i = 0
   while i < qn
     qi = raw_load_u64(r, i * 8) * inv

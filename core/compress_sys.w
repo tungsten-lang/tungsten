@@ -341,17 +341,21 @@ CSYS_STATE = [nil, ""]
   max_out > 2147483647 ? 2147483647 : max_out
 
 # Decode a bounded prefix of a still-arriving entity using the same providers
-# as Gzip and Brotli. A prefix is for inspection only. The complete decoder
+# as Gzip, Brotli and Zstd. A prefix is for inspection only. The complete decoder
 # still owns framing, checksum verification and error reporting.
 -> csys_decode_prefix(data, encoding, limit)
-  return "" if data.size == 0 || limit <= 0 || limit > 65536
+  return "" if data.size == 0 || limit <= 0 || limit > 1048576
   br = encoding == "br"
   gz = encoding == "gzip" || encoding == "x-gzip"
-  return "" if !(br || gz || encoding == "deflate")
-  return "" if br ? !compress_brotli?() : !compress_zlib?()
+  zstd = encoding == "zstd"
+  return "" if !(br || gz || zstd || encoding == "deflate")
+  if zstd
+    return "" if !compress_zstd?()
+  else
+    return "" if br ? !compress_brotli?() : !compress_zlib?()
   src = ccall("w_string_bytes_view", data) ## u8[]
   out = u8[limit]
-  used = csys_read_prefix(src, out, br ? 0 : (gz ? 31 : 15))
+  used = zstd ? csys_zstd_prefix(src, out) : csys_read_prefix(src, out, br ? 0 : (gz ? 31 : 15))
   csys_release(src)
   if used <= 0
     csys_release(out)
@@ -388,3 +392,41 @@ CSYS_STATE = [nil, ""]
       csys_c1(tab[4], p)
   csys_release(st)
   n
+
+# ZSTD_decompressStream can emit complete blocks while the response is
+# still arriving. Cap the window at 8 MiB as in the HTTP body decoder,
+# even if the frame advertises a much larger size. Never wait for input.
+-> csys_zstd_prefix(src, out) (u8[] u8[]) i64
+  tab = csys_tab() ## i64[]
+  if tab[17] == 0
+    return 0
+  ds = csys_c0(tab[15]) ## i64
+  if ds == 0
+    return 0
+  ib = i64[3]
+  ob = i64[3]
+  ibp = ccall_nobox("w_array_data_ptr", ib) ## i64
+  obp = ccall_nobox("w_array_data_ptr", ob) ## i64
+  ib[0] = ccall_nobox("w_u8_live_data_ptr", src)
+  ib[1] = src.size
+  ib[2] = 0
+  ret = csys_c3(tab[17], ds, 100, 23) ## i64
+  used = 0 ## i64
+  if (csys_c1(tab[19], ret) & 0xFFFFFFFF) == 0
+    while used < out.size
+      ob[0] = ccall_nobox("w_u8_live_data_ptr", out) + used
+      ob[1] = out.size - used
+      ob[2] = 0
+      before = ib[2] ## i64
+      ret = csys_c3(tab[18], ds, obp, ibp)
+      if (csys_c1(tab[19], ret) & 0xFFFFFFFF) != 0
+        used = 0
+        break
+      made = ob[2] ## i64
+      used += made
+      if ib[2] >= src.size || (before == ib[2] && made == 0)
+        break
+  csys_c1(tab[16], ds)
+  csys_release(ib)
+  csys_release(ob)
+  used

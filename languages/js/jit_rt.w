@@ -375,10 +375,11 @@ JS_PROXY_IVAR_OFFS = i64[2]
       pic[slot + 2] = cd.jit_fast_fp
       jit_keep(o.shape)
       jit_keep(f)
-    # Clearing a call cache on epoch change is not new profiling
-    # information. Recompile only when this site learned a new shape.
-    # Existing shapes still refill the cache and use the normal fallback.
-    if new_sz > prev_sz && new_sz <= 8 && caller_jf != nil && caller_jf.is_a?(JaFunc)
+    # Each entry is a shape/function pair. Specialize the first two
+    # shapes and let the dispatch cache handle later arrivals. Keep all
+    # feedback for future compilations without rebuilding the caller
+    # synchronously for each additional shape.
+    if new_sz > prev_sz && new_sz <= 4 && caller_jf != nil && caller_jf.is_a?(JaFunc)
       jit_recompile_fn(wk_code(caller_jf))
   elsif pic.size >= 14 && o.is_a?(JS:Base) && !o.shape.dict && js_ivar_cacheable?(o) && ((f.is_a?(JS:Function) && f.code != nil) || (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_NATIVE)
     # (an own-slot method: a function, or a builtin the IC calls straight from the slot)

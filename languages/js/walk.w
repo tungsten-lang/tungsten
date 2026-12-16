@@ -192,6 +192,38 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
   ensure
     p.release_simd_lex
 
+# An analysed program belongs to one invocation. Only its renderer can
+# claim it, validate literals, install bindings and create executable code.
++ JsPreparedScript
+  -> new(@src, @analysis, @features)
+    nil
+
+  -> take_analysis(text)
+    an = @analysis
+    @analysis = nil
+    return nil if an == nil || @features != JS_NON_SAFARI_FEATURES[0] || WK_LAZY_BODIES[0] || text != @src
+    return nil if WK_PARSE_CACHE_HOOK[0] != nil || WK_PARSE_CACHE_HOOK[1] != nil
+    an.validate_classic()
+
+# Initialise the lexer's two lazy Unicode tables on the owning thread.
+-> wk_can_prepare_classic?
+  return false if WK_LAZY_BODIES[0] || WK_PARSE_CACHE_HOOK[0] != nil || WK_PARSE_CACHE_HOOK[1] != nil
+  rx_rtab_get(JS_RX_ID_START_IDX)
+  rx_rtab_get(JS_RX_ID_CONT_IDX)
+  true
+
+-> wk_prepare_classic(src)
+  features = JS_NON_SAFARI_FEATURES[0]
+  p = JsParser.new(src, false, true)
+  begin
+    an = JaAnalysis.new(p.parse_program(), false)
+    return nil if !an.prepare_classic()
+    JsPreparedScript.new(src, an, features)
+  rescue e
+    nil
+  ensure
+    p.release_simd_lex
+
 # Run a script (mode nil), indirect eval code (:eval) or the source new Function builds.
 # Returns the completion value of the last expression statement.
 -> wk_run(src, url, mode = nil, template = nil)
@@ -219,9 +251,15 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
       p = nil
       if template != nil && mode == nil
         begin
-          prog = template.instantiate(src)
+          if template.is_a?(JsPreparedScript)
+            an = template.take_analysis(src)
+            prog = an.program if an != nil
+          else
+            prog = template.instantiate(src)
         rescue e
+          # Reproduce the first error in normal parser/analysis order.
           prog = nil
+          an = nil
       if prog == nil
         p = JsParser.new(src, false)
         p.lazy = WK_LAZY_BODIES[0] && mode == nil && src.size >= 4096 && WK_PARSE_CACHE_HOOK[0] == nil && WK_PARSE_CACHE_HOOK[1] == nil
@@ -233,11 +271,12 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
         p.release_simd_lex
       t_an0 = (prof || timing != nil) ? clock() : ~0.0
       w_a0 = prof ? js_prof_w_live() : 0
-      an = JaAnalysis.new(prog, false)
+      fresh = an == nil
+      an = JaAnalysis.new(prog, false) if fresh
       an.src = src
       an.url = url
       an.eval_mode = mode != nil
-      an.run
+      an.run if fresh
       timing.call(t_an0 - t_parse0, clock() - t_an0) if timing != nil
       if p != nil && p.lazy_count > 0
         r = JS_REALM[0]

@@ -218,7 +218,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
 + JsParser < JsLexer
   rw :count, :lazy_count, :lazy, :lazy_flags, :ctx
 
-  -> new(src, mod)
+  -> new(src, mod, isolated = false)
+    @isolated = isolated
     super(src)
     @module = mod
     @ctx = mod ? C_STRICT : 0
@@ -722,7 +723,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     parse_statement()
 
   -> parse_statement
-    js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
+    js_ui_pump_maybe() if !@isolated && JS_UI_PUMP_HOOK[0] != nil
     tt = @tt
     s = @tstart
     case tt

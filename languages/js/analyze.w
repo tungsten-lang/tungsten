@@ -189,6 +189,27 @@ JA_EMPTY_ARR = []
     @scopemap = {}
     @loop_depth = 0
 
+  # A background analysis has neither a realm nor access to the shared
+  # RegExp cache. Record literals in traversal order and leave validation
+  # to the owner. A script needing Annex B global lookups, or already
+  # carrying an early error, must take the ordinary path for error order.
+  -> prepare_classic
+    @pending_regex = []
+    run()
+    @funcs.each ->(f)
+      return false if f.unsupported0 != nil
+    true
+
+  -> validate_classic
+    pending = @pending_regex
+    @pending_regex = nil
+    pending.each ->(e) js_rx_compile(e.str, e.a)
+    self
+
+  -> global_lexical?(name)
+    raise "Needs global scope" if @pending_regex != nil
+    js_lexical_map().has_key?(name)
+
   # Direct eval code (tier 0): the program as an arrow-like function defined at the
   # caller's scope outer (another analysis, already finished), so the code reads and
   # writes the caller's bindings and its this. Its own var and function declarations stay
@@ -535,7 +556,7 @@ JA_EMPTY_ARR = []
       i = 0
       while i < an.size
         b = sc.names[an[i]]
-        if b == nil && !(gvars && js_lexical_map().has_key?(an[i]))
+        if b == nil && !(gvars && global_lexical?(an[i]))
           sc.declare(self, an[i], gvars ? :global : :var)
         i += 1
     hoist_block(sc, stmts, top)
@@ -925,7 +946,7 @@ JA_EMPTY_ARR = []
       return nil if pb != nil && (pb.kind == :param || pb.kind == :arguments)
     v = fs.names[name]
     if v != nil && (v.kind == :var || v.kind == :global || v.kind == :dyn_eval || v.kind == :function)
-      return nil if v.kind == :global && js_lexical_map().has_key?(name)
+      return nil if v.kind == :global && global_lexical?(name)
       # a lexical declaration between the block and the function shadows: no copy (simple catch does not block!)
       s = bs.parent
       while s != nil && s != fs
@@ -1138,7 +1159,11 @@ JA_EMPTY_ARR = []
         if p.kind == :prop && (p.has?(F_METHOD) || p.str == "get" || p.str == "set") && p.b.x.is_a?(JaFunc)
           p.b.x.method_kind = p.has?(F_METHOD) ? "method" : p.str
           if !p.has?(F_COMPUTED) && (p.str == "get" || p.str == "set")
-            kn = p.a.kind == :num ? js_number_to_s(p.a.a) : p.a.str
+            # Avoid the small-integer string cache on a worker.
+            if @pending_regex != nil && p.a.kind == :num
+              kn = ccall("w_float_to_js_s", p.a.a)
+            else
+              kn = p.a.kind == :num ? js_number_to_s(p.a.a) : p.a.str
             p.b.x.name = p.str + " " + kn.to_s if kn != nil
         if p.kind == :prop && !p.has?(F_COMPUTED) && p.str == "init"
           kn = p.a.kind == :num ? nil : p.a.str
@@ -1161,12 +1186,15 @@ JA_EMPTY_ARR = []
     elsif k == :yield || k == :await
       walk_expr(e.a, sc) if e.a != nil
     elsif k == :regex
-      begin
-        js_rx_compile(e.str, e.a)
-      rescue ex
-        m = js_to_string(jget(js_error_value(ex), "message"))
-        m = "Invalid regular expression: invalid flags" if m == "Invalid flags supplied to RegExp constructor."
-        f.fail0("SyntaxError: " + m)
+      if @pending_regex != nil
+        @pending_regex.push(e)
+      else
+        begin
+          js_rx_compile(e.str, e.a)
+        rescue ex
+          m = js_to_string(jget(js_error_value(ex), "message"))
+          m = "Invalid regular expression: invalid flags" if m == "Invalid flags supplied to RegExp constructor."
+          f.fail0("SyntaxError: " + m)
     elsif k == :meta_property
       if e.str == "new.target"
         g = enclosing_non_arrow(f)

@@ -283,6 +283,7 @@ JS_SHORT_NAMES = js_short_names()
   rw :src, :n, :pos, :tt, :tstart, :tend, :value, :raw, :num, :tail, :nl, :escaped, :prev_end, :module, :error, :skip_args, :sp, :legacy_octal, :simd_toks, :simd_nt, :simd_ti, :simd_pos
 
   -> new(@src)
+    @peeking = false
     @n = @src.size
     @pos = 0
     @tt = -1
@@ -317,13 +318,16 @@ JS_SHORT_NAMES = js_short_names()
   # with zero upfront full-buffer scans, falling back cleanly to the pull scanner only if hit.
   -> init_simd_lex
     return false if @n < 64 || @n > 16000000
-    lc = js_pack_lex16_utf8(@src)
+    lc = js_pack_lex16_utf8(@src, @isolated)
     return false if lc == nil
-    toks = js_simd_acquire_toks(@n + 4)
+    toks = @isolated ? i64[@n + 4] : js_simd_acquire_toks(@n + 4)
     nt = js_tokenize_lex16(lc, @n, toks)
-    js_simd_trim_lc()
+    if @isolated
+      ccall("w_value_free_w", lc)
+    else
+      js_simd_trim_lc()
     if nt < 0
-      js_simd_release_toks(toks)
+      release_tokens(toks)
       return false
     @simd_nt = nt
     @simd_toks = toks
@@ -331,9 +335,15 @@ JS_SHORT_NAMES = js_short_names()
     @simd_pos = @pos
     true
 
+  -> release_tokens(buf)
+    if @isolated
+      ccall("w_value_free_w", buf)
+    else
+      js_simd_release_toks(buf)
+
   -> release_simd_lex
     if @simd_toks != nil
-      js_simd_release_toks(@simd_toks)
+      release_tokens(@simd_toks)
       @simd_toks = nil
       @simd_pos = -1
     nil
@@ -494,7 +504,7 @@ JS_SHORT_NAMES = js_short_names()
         @tt = T_EOF
         @tend = off
         @pos = off
-        release_simd_lex()
+        release_simd_lex() if !@peeking
         return T_EOF
       if tt >= 10
         # Keyword (10..45) or Punctuator/Operator (60..125): zero scanning, zero allocation!
@@ -1286,10 +1296,12 @@ JS_SHORT_NAMES = js_short_names()
     s_oct = @legacy_octal
     s_prev = @prev_end
     s_sp = @sp
-    s_simd_toks = @simd_toks
     s_simd_ti = @simd_ti
     s_simd_pos = @simd_pos
+    # A peek at EOF must not release the buffer we are about to rewind.
+    @peeking = true
     t = next_token()
+    @peeking = false
     @peek_value = @value
     @peek_nl = @nl
     @peek_start = @tstart
@@ -1306,11 +1318,6 @@ JS_SHORT_NAMES = js_short_names()
     @legacy_octal = s_oct
     @prev_end = s_prev
     @sp = s_sp
-    if @simd_toks == nil && s_simd_toks != nil
-      # Re-acquire if peeking hit T_EOF and released our scratch lease
-      if s_simd_toks == JS_SIMD_TOKS_SCRATCH[0]
-        JS_SIMD_TOKS_LEASED[0] = true
-      @simd_toks = s_simd_toks
     @simd_ti = s_simd_ti
     @simd_pos = s_simd_pos
     t

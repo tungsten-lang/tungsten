@@ -552,13 +552,13 @@ JS_SIMD_TOKS_LEASED = [false]
 #     to `next_token_pull` for full ECMAScript Unicode validation and re-sync immediately!).
 ## i64: n, pos, b, b1, b2, src_ptr, dst_ptr, tbl_ptr, i
 ## u16[]: lc
--> js_pack_lex16_utf8(src)
+-> js_pack_lex16_utf8(src, isolated = false)
   n = src.size
   return nil if n < 16
-  lc = JS_SIMD_LC_SCRATCH[0]
+  lc = isolated ? nil : JS_SIMD_LC_SCRATCH[0]
   if lc == nil || lc.size < n + 16
     lc = u16[n + 16]
-    JS_SIMD_LC_SCRATCH[0] = lc
+    JS_SIMD_LC_SCRATCH[0] = lc if !isolated
   src_ptr = ccall_nobox("w_string_data_ptr", src)
   dst_ptr = ccall_nobox("w_array_data_ptr", lc)
   tbl_ptr = ccall_nobox("w_array_data_ptr", JS_ASCII_FLAGS)

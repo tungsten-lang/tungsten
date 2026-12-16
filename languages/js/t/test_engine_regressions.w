@@ -97,6 +97,36 @@ if !WK_LAZY_BODIES[0]
     check_result("changed response", js_to_string(js_run_script("2+3", "external", tpl)), "5")
     js_gc_remove_realm(realm_tpl)
   check_result("template syntax failure", wk_prepare_script("if(") == nil, true)
+  check_result("can prepare classic", wk_can_prepare_classic?(), true)
+  # Hold a live scratch lease while another parser builds a program.
+  fg = JsParser.new(src_tpl, false)
+  lease = JS_SIMD_TOKS_LEASED[0]
+  plans = Channel.new(1)
+  worker = Thread.new -> plans.try_send(wk_prepare_classic(src_tpl))
+  worker.join
+  prepared = plans.try_receive.value
+  check_result("worker returned analysis", prepared != nil, true)
+  check_result("private lexer", JS_SIMD_TOKS_LEASED[0] == lease && fg.parse_program() != nil, true)
+  fg.release_simd_lex()
+  realm_tpl = js_new_realm(nil)
+  js_run_script("var seed=12")
+  check_result("single consumer", js_to_string(js_run_script(src_tpl, "external", prepared)), "4573")
+  check_result("no second handoff", prepared.take_analysis(src_tpl) == nil, true)
+  check_result("changed source rejected", wk_prepare_classic(src_tpl).take_analysis(src_tpl + " ") == nil, true)
+  check_result("global lookups stay on owner", wk_prepare_classic("if(true){function shadow(){}}") == nil, true)
+  check_result("early errors stay on owner", wk_prepare_classic("let conflict;var conflict;") == nil, true)
+  invalid_rx = "globalThis.beforeRx=1; /\[z-a]/"
+  invalid_plan = wk_prepare_classic(invalid_rx)
+  check_result("regexp validation deferred", invalid_plan != nil, true)
+  caught = false
+  begin
+    js_run_script(invalid_rx, "invalid", invalid_plan)
+  rescue ex
+    caught = js_to_string(js_error_value(ex)).starts_with?("SyntaxError")
+  check_result("invalid regexp rejected before execution", caught && js_run_script("typeof beforeRx") == "undefined", true)
+  check_result("worker syntax failure", wk_prepare_classic("if(") == nil, true)
+  check_result("private lookahead", wk_prepare_classic(src_tpl + ";let π=0; async") != nil, true)
+  js_gc_remove_realm(realm_tpl)
 
 check_script("expired while", "function f(){let i=0; while(i<8192) i++; return i} f()", "TimeoutError", true)
 check_script("expired for", "function f(){let i=0; for(;i<8192;i++){} return i} f()", "TimeoutError", true)
@@ -639,6 +669,28 @@ JS
 check_script("object spread evaluation and definitions", SPREAD_COPY, "0123/2/4/true/5/true/0/7/y/9")
 check_script("large spread with optional fields", "function model(v){return {a:1,b:2,c:3,d:4,e:5,f:6,g:7,h:8,i:9,...v,y:v?.x??12}}let n=0;for(let i=0;i<500;i++){let v=model(i%2?{x:3,h:2}:null);n+=v.h+v.y}n", "6250")
 check_script("spread captured source", "function make(v){return ()=>({...v,y:v.x+1})}let f=make({x:1}),n=0;for(let i=0;i<500;i++)n+=f().y;n", "1000")
+
+POLY_JOBS = <<~JS
+  let p={read(){return this.v}}, q={read(){return this.v+1}};
+  function send(o){return o.read()}
+  let a=Object.create(p);a.v=1;
+  for(let i=0;i<150;i++)send(a);
+  let total=0, chain=Promise.resolve();
+  for(let i=0;i<6;i++){
+    let o=Object.create(i%2?p:q);o.v=i;o["key"+i]=i;
+    chain=chain.then(()=>{for(let j=0;j<50;j++)total+=send(o)});
+  }
+  chain.then(()=>{
+    p.read=function(){return 15};
+    let old=send(a); a.read=function(){return 16};
+    globalThis.answer=[total,old,send(a)].join("/");
+  })
+JS
+jobs_realm = js_new_realm(nil)
+js_run_script(POLY_JOBS, "polymorphic calls in jobs")
+jobs_realm.run_jobs
+check_result("polymorphic calls in jobs", js_to_string(js_run_script("answer", "result")), "900/15/16")
+js_gc_remove_realm(jobs_realm)
 
 owner = js_new_realm(nil)
 js_gc_collect()

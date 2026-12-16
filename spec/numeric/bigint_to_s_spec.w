@@ -28,6 +28,19 @@ big = 10 ** 500 + 987654321
 check("dnc_roundtrip", big.to_s().to_i, big)
 check("dnc_len", big.to_s().size(), 501)
 
+# Check each direction independently at the 64-chunk parser cutoff,
+# the 64-limb writer cutoff, and the next two powers in base 10^19.
+[1215, 1216, 1233, 1234, 2432, 4864].each ->(places)
+  power = 10 ** places
+  decimal = "1" + ("0" * places)
+  padded = "1" + ("0" * (places - 1)) + "7"
+  check("power [places]", power.to_s(), decimal)
+  check("parse power [places]", decimal.to_i(), power)
+  check("nines [places]", (power - 1).to_s(), "9" * places)
+  check("internal zeros [places]", (power + 7).to_s(), padded)
+  check("negative [places]", ("-" + padded).to_i(), 0 - power - 7)
+  check("leading zeros [places]", (("0" * places) + "47").to_i(), 47)
+
 # One-limb heap values
 p1 = (1 << 60) + 7
 check("one_limb", p1.to_s(), "1152921504606846983")

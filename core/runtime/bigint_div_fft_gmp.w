@@ -3414,6 +3414,37 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
     return __bdiv_mag_divmod_bz(u, ulen, v, vlen, q_out, r_out)
   __bdiv_knuth(u, ulen, v, vlen, q_out, r_out)
 
+# Store base-10^19 chunks least significant first. The remainder
+# occupies a fixed number of chunks even if all its digits are zero.
+fn __bdiv_dec_chunks(bi, n, chunks, table) (i64 i64 i64 i64) i64
+  if n == 0
+    return 0
+  if n <= 64
+    return __bi_dec_chunks_small(bi, n, chunks)
+  level = __bi_dec_level(n)
+  width = (1 ## i64) << level
+  power = raw_load_u64(table, level * 8)
+  slots = stack_alloc(16)
+  __bdiv_mag_divmod(bi + 16, n, power + 16, raw_load_i32(power, 4), slots, slots + 8)
+  hi = raw_load_u64(slots, 0)
+  lo = raw_load_u64(slots, 8)
+  used = __bdiv_dec_chunks(lo, raw_load_i32(lo, 4), chunks, table)
+  if used < width
+    raw_memset(chunks + used * 8, 0, (width - used) * 8)
+  w_rt_bigint_release(lo)
+  high = __bdiv_dec_chunks(hi, raw_load_i32(hi, 4), chunks + width * 8, table)
+  w_rt_bigint_release(hi)
+  width + high
+
+fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_decimal_chunks")
+  table = stack_alloc(256)
+  level = __bi_dec_level(n)
+  __bi_dec_powers(table, level)
+  used = __bdiv_dec_chunks(bi, n, chunks, table)
+  __bi_dec_release_powers(table, level)
+  used
+
 # ---- Hensel / Jebelean Exact Division ----
 
 -> __bdiv_mag_divexact(np_in, nn_in, dp_in, dn_in) (i64 i64 i64 i64) i64

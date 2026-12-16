@@ -138,53 +138,38 @@ fn w_rt_bigint_release_if_live(b) (i64) i64
     return 0
   w_rt_bigint_release(b)
 
-fn __bi_pool_take(pool, min_cap) (i64 i64) i64
-  if min_cap > 32768
+# The fast path already accepts compatible spare capacity. On a miss,
+# reuse the requested allocation class. Taking a larger buffer here
+# can put it back in the hot slot after every operation, forcing the
+# next request of the same width through the cold path again.
+fn __bi_pool_take(pool, capacity) (i64 i64) i64
+  if capacity > 32768
     return 0
   hw = raw_load_u64(pool, 0)
-  hot_p = hw & 0x0000_FFFF_FFFF_FFFF
-  hot_c = __rt_lshr64(hw, 48)
-  if hw != 0 && hot_c == min_cap
+  if hw != 0 && __rt_lshr64(hw, 48) == capacity
     raw_store_u64(pool, 0, 0)
-    raw_store_u8(hot_p, 0, 1)
-    raw_store_u8(hot_p, 1, 0)
-    raw_store_u32(hot_p, 4, 0)
-    return hot_p
-  hot_bucket = (hw != 0 && hot_c >= min_cap) ? raw_load_u8(hot_p, 3) : 16
-  first = __bi_bucket(min_cap)
-  bucket = first
-  while bucket < 16
-    if bucket == hot_bucket
-      raw_store_u64(pool, 0, 0)
-      raw_store_u8(hot_p, 0, 1)
-      raw_store_u8(hot_p, 1, 0)
-      raw_store_u32(hot_p, 4, 0)
-      return hot_p
-    cnt = raw_load_u8(pool, 1032 + bucket)
-    if cnt != 0
-      pick = cnt - 1
-      if bucket == first
-        pick = -1
-        i = 0
-        best_c = 0x7FFF_FFFF
-        while i < cnt
-          cand = raw_load_u64(pool, 8 + (bucket * 8 + i) * 8)
-          cc = raw_load_u32(cand, 8)
-          if cc >= min_cap && cc < best_c
-            pick = i
-            best_c = cc
-          i += 1
-      if pick >= 0
-        res = raw_load_u64(pool, 8 + (bucket * 8 + pick) * 8)
-        last = cnt - 1
-        raw_store_u8(pool, 1032 + bucket, last)
-        raw_store_u64(pool, 8 + (bucket * 8 + pick) * 8, raw_load_u64(pool, 8 + (bucket * 8 + last) * 8))
-        raw_store_u64(pool, 8 + (bucket * 8 + last) * 8, 0)
-        raw_store_u8(res, 0, 1)
-        raw_store_u8(res, 1, 0)
-        raw_store_u32(res, 4, 0)
-        return res
-    bucket += 1
+    b = hw & 0x0000_FFFF_FFFF_FFFF
+    raw_store_u16(b, 0, 1)
+    raw_store_u32(b, 4, 0)
+    return b
+  # From 64 limbs up a bucket can contain several rounded capacities.
+  bucket = __bi_bucket(capacity)
+  cnt = raw_load_u8(pool, 1032 + bucket)
+  if cnt == 0
+    return 0
+  base = pool + 8 + 64 * bucket
+  last = cnt - 1
+  i = last
+  while i >= 0
+    cand = raw_load_u64(base, i * 8)
+    if raw_load_u32(cand, 8) == capacity
+      raw_store_u8(pool, 1032 + bucket, last)
+      raw_store_u64(base, i * 8, raw_load_u64(base, last * 8))
+      raw_store_u64(base, last * 8, 0)
+      raw_store_u16(cand, 0, 1)
+      raw_store_u32(cand, 4, 0)
+      return cand
+    i -= 1
   0
 
 fn w_rt_bigint_alloc_raw(cap_in) (i64) i64

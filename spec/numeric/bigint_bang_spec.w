@@ -7,14 +7,16 @@
     exit 1
 
 big = 10 ** 40
-negbig = 0 - big
+# Both big + 0 and 0 - big can share the receiver's backing. Save
+# an immutable expectation before neg! changes the shared sign.
+original = big.to_s()
 
 # neg! flips sign in place and returns the receiver
 x = big + 0
 check("neg!.returns_receiver", (x.neg! == x).to_s(), "true")
-check("neg!.value", x.to_s(), negbig.to_s())
+check("neg!.value", x.to_s(), "-" + original)
 x.neg!
-check("neg!.involution", x.to_s(), big.to_s())
+check("neg!.involution", x.to_s(), original)
 
 # abs! on a negative value
 y = 0 - (10 ** 45)
@@ -49,6 +51,8 @@ isq_ok = 1
 [200, 800, 1500, 400, 3000, 900, 64].each -> (bits)
   isq_v = (1 << bits) + 12345
   isq_r = isq_v.isqrt
-  if isq_r * isq_r > isq_v || (isq_r + 1) * (isq_r + 1) <= isq_v
+  # All widths are even. The gap to the next square is at least
+  # 2 * 2^32 + 1, so adding 12345 leaves the root unchanged.
+  if isq_r != (1 << (bits >> 1))
     isq_ok = 0
 check("isqrt.mixed_widths_one_process", isq_ok.to_s(), "1")

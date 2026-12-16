@@ -170,7 +170,7 @@ def permitted(program, queries):
                 yield query
 
 
-def check_reach(values, programs):
+def check_reach(values, programs, certificate=None):
     start, const, unary, binary = programs
     seeds = {x for x, in permitted(const, [(v,) for v in values])}
     available = {x: seeds.copy() for x, in permitted(start, [(v,) for v in range(4096)])}
@@ -206,7 +206,37 @@ def check_reach(values, programs):
                 available[r].add(triple[0])
     most = max(map(len, available.values()), default=0)
     require(most < len(values), "a start reaches all the required words")
+    if certificate is not None:
+        certificate.update(words=values, closed=[[x, sorted(r)] for x, r in sorted(available.items())])
     return f"{len(available)} admitted starts, at most {most} of {len(values)} required words"
+
+
+def replay_reach(values, programs, certificate):
+    """Check an inductive invariant, without computing the least fixed point."""
+    start, const, unary, binary = programs
+    require(certificate["words"] == values, "wrong required words")
+    starts = [x for x, in permitted(start, [(v,) for v in range(4096)])]
+    closed = certificate["closed"]
+    require([r for r, _ in closed] == starts, "missing or extra start")
+    seeds = {x for x, in permitted(const, [(v,) for v in values])}
+    # Reachable values outside the initial slot have to be distinct,
+    # since n-1 slots must hold n-1 distinct required words. Only
+    # distinct slots can supply a binary operation.
+    edges = set(permitted(unary, list(product(values, repeat=2))))
+    pairs = set(permitted(binary, list(product(values, repeat=3))))
+    singles, mixed = [], []
+    for r, reach in closed:
+        seen = set(reach)
+        require(seeds <= seen < set(values), "not a proper invariant containing the constants")
+        for x in set(values) - seen:
+            singles.append((x, r))
+            for a in seen:
+                require((x, a) not in edges, "unclosed unary step")
+                require(all((x, a, b) not in pairs for b in seen if b != a), "unclosed binary step")
+                mixed.extend(((x, r, a), (x, a, r)))
+    require(not any(permitted(unary, singles)), "unclosed initial step")
+    require(not any(permitted(binary, mixed)), "unclosed mixed step")
+    return f"{len(starts)} checked invariants for {len(values)} required words"
 
 
 if __name__ == "__main__":

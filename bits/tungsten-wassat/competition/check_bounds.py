@@ -20,7 +20,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_words(nvars, clauses):
+def word_domains(nvars, clauses):
     """Search the actual forbidden tuples, without inferring a common graph."""
     width = min(map(len, clauses), default=0)
     require(1 <= width <= 6, "unsupported word width")
@@ -45,6 +45,11 @@ def check_words(nvars, clauses):
             (a, x), (b, y) = values.items()
             allowed[a][x][b] &= ~(1 << y)
             allowed[b][y][a] &= ~(1 << x)
+    return width, domains, allowed
+
+
+def check_words(nvars, clauses, trace=None):
+    width, domains, allowed = word_domains(nvars, clauses)
 
     def bits(mask):
         while mask:
@@ -61,6 +66,8 @@ def check_words(nvars, clauses):
         if not remaining:
             return True
         a, domain = min(remaining, key=lambda item: item[1].bit_count())
+        if trace is not None:
+            trace.write(bytes([a]))
         rest = [(b, mask) for b, mask in remaining if b != a]
         for x in bits(domain):
             table = allowed[a][x]
@@ -77,7 +84,7 @@ def check_words(nvars, clauses):
 
     order = sorted(enumerate(domains), key=lambda item: sizes[item[0]])
     require(not possible(order), "word assignment exists")
-    return f"exhausted {count} words of {width} bits"
+    return f"exhausted {len(domains)} words of {width} bits"
 
 
 def check_cover(nvars, clauses):
@@ -139,28 +146,12 @@ def components(vertices, neighbors):
         yield group
 
 
-def check_plane(nvars, clauses):
-    """Prove a necessary affine plane of order six directly from equality clauses."""
+def plane_rounds(clauses):
+    """Recover label tables and the literal witnessing each agreement."""
     by_support = defaultdict(list)
-    implications = defaultdict(set)
-    units = set()
     for row in clauses:
         if len(row) == 7 and len(set(map(abs, row))) == 7:
             by_support[frozenset(map(abs, row))].append(frozenset(row))
-        elif len(row) == 2:
-            a, b = row
-            implications[-a].add(b)
-            implications[-b].add(a)
-        elif len(row) == 1:
-            units.add(row[0])
-
-    def closure(literals):
-        seen = set(literals)
-        queue = list(seen)
-        for x in queue:
-            queue.extend(implications[x] - seen)
-            seen.update(implications[x])
-        return seen
 
     # Three bits always compared together propose a word. For each
     # comparator one literal stays fixed as the two words vary.
@@ -197,8 +188,6 @@ def check_plane(nvars, clauses):
     require(len(rounds) == 6 and len(players) == 36, "invalid plane dimensions")
     bits_of = list(words.values())
     code_bits = [bits | {-v for v in bits} for bits in bits_of]
-    local = set(frozenset(row) for row in clauses if 1 <= len(row) <= 3)
-    flags = defaultdict(list)
     for group in rounds:
         require(all(len(group & p) == 1 for p in players), "missing player")
         line = [next(iter(group & p)) for p in players]
@@ -213,16 +202,54 @@ def check_plane(nvars, clauses):
             images = {row & code_bits[anchor]: row - {flag} - code_bits[anchor] for row in rows}
             require(len(images) == len(set(images.values())) == 8, "invalid code bijection")
             codes[v] = [images[c] for c in codes[anchor]]
-        possible = {i for v in line for i, code in enumerate(codes[v])
+        pairs = [frozenset(pair) for pair in combinations(line, 2)]
+        require(all(pair in matches for pair in pairs), "missing pair comparison")
+        yield {"labels": [[sorted(c) for c in codes[v]] for v in line],
+               "agreements": [matches[pair][0] for pair in pairs]}
+
+
+def check_plane(nvars, clauses, certificate=None, *, replay=False):
+    """Prove a necessary affine plane of order six directly from equality clauses."""
+    rounds = certificate["rounds"] if replay else list(plane_rounds(clauses))
+    if not replay and certificate is not None:
+        certificate["rounds"] = rounds
+    require(len(rounds) == 6, "missing round")
+    implications = defaultdict(set)
+    units = set()
+    for row in clauses:
+        if len(row) == 2:
+            a, b = row
+            implications[-a].add(b)
+            implications[-b].add(a)
+        elif len(row) == 1:
+            units.add(row[0])
+
+    def closure(literals):
+        seen = set(literals)
+        queue = list(seen)
+        for x in queue:
+            queue.extend(implications[x] - seen)
+            seen.update(implications[x])
+        return seen
+
+    rows = {frozenset(row) for row in clauses if len(row) == 7}
+    local = {frozenset(row) for row in clauses if 1 <= len(row) <= 3}
+    flags = defaultdict(list)
+    for group in rounds:
+        labels, events = group["labels"], group["agreements"]
+        require(len(labels) == 36 and len(events) == comb(36, 2), "bad round size")
+        codes = [[frozenset(code) for code in row] for row in labels]
+        for table in codes:
+            require(len(table) == len(set(table)) == 8, "wrong label count")
+            bits = set(map(abs, table[0]))
+            require(len(bits) == 3 and min(bits) > 0 and max(bits) <= nvars and
+                    all(len(c) == 3 and set(map(abs, c)) == bits for c in table), "incomplete labels")
+        possible = {i for table in codes for i, code in enumerate(table)
                     if not any(frozenset(part) in local for k in (1, 2, 3) for part in combinations(code, k))}
         require(len(possible) <= 6, "too many group labels")
-        for a, b in combinations(range(36), 2):
-            u, v = line[a], line[b]
-            pair = frozenset((u, v))
-            require(pair in matches, "missing pair comparison")
-            flag, rows = matches[pair]
+        for (a, b), flag in zip(combinations(range(36), 2), events):
             for i in possible:
-                require(codes[u][i] | codes[v][i] | {flag} in rows, "missing agreement clause")
+                require(codes[a][i] | codes[b][i] | {flag} in rows, "missing agreement clause")
             flags[a, b].append(flag)
 
     forced = closure(units)
@@ -247,7 +274,7 @@ def check_plane(nvars, clauses):
     return "seven partitions imply an impossible plane of order six"
 
 
-def check_rectangle(nvars, clauses):
+def rectangle_grid(nvars, clauses):
     """Recover the grid, then check each choice and each forbidden rectangle."""
     # Binary exclusions reveal the polarity of each choice. Reconstruct
     # cells from positive rows and colors from the rectangle components.
@@ -296,6 +323,13 @@ def check_rectangle(nvars, clauses):
         corners = [grid[points[x]] for x in product(ij, ab)]
         for color in range(k):
             require(frozenset(c[color] for c in corners) in rects, "missing forbidden rectangle")
+    return [[grid[points[i, j]] for j in cols] for i in rows]
+
+
+def check_rectangle(nvars, clauses):
+    grid = rectangle_grid(nvars, clauses)
+    rows, cols = grid, grid[0]
+    k = len(grid[0][0])
 
     # In a line of length m, equal color classes minimize equal-color
     # pairs. A parallel line cannot reuse the same pair in that color.
@@ -361,9 +395,7 @@ def syndromes(columns, bound):
             yield value
 
 
-def check_parity(nvars, clauses):
-    """Eliminate every variable except the errors and split by error weight."""
-    n, limit = disagreement_counter(nvars, clauses)
+def parity_premises(n, clauses):
     groups = defaultdict(set)
     for row in clauses:
         if 2 <= len(row) <= 4:
@@ -373,7 +405,6 @@ def check_parity(nvars, clauses):
 
     # A complete parity class of falsifying patterns proves one XOR.
     # Put the error coordinates below all other variables in the basis.
-    basis = {}
     for support, patterns in groups.items():
         if len(patterns) != 1 << (len(support) - 1):
             continue
@@ -384,16 +415,47 @@ def check_parity(nvars, clauses):
         for v in support:
             bit = v - n if n < v <= 3 * n else v + 2 * n
             equation |= 1 << bit
+        yield equation
+
+
+def eliminate(premises, width):
+    """Return error checks with the XOR of premise indices proving each one."""
+    basis = {}
+    for i, equation in enumerate(premises):
+        used = 1 << i
         while equation > 1:
             pivot = equation.bit_length() - 1
             if pivot not in basis:
-                basis[pivot] = equation
+                basis[pivot] = equation, used
                 break
-            equation ^= basis[pivot]
+            equation ^= basis[pivot][0]
+            used ^= basis[pivot][1]
         if equation == 1:
-            return "contradictory parity equations"
+            return [(equation, used)]
+    return [pair for bit, pair in basis.items() if bit <= width]
 
-    checks = [row for bit, row in basis.items() if bit <= 2 * n]
+
+def check_parity(nvars, clauses, certificate=None, *, replay=False):
+    """Eliminate every variable except the errors and split by error weight."""
+    n, limit = disagreement_counter(nvars, clauses)
+    premises = list(parity_premises(n, clauses))
+    if replay:
+        checks = []
+        for target, indices in certificate["xor"]:
+            total = 0
+            for index in indices:
+                require(0 <= index < len(premises), "unknown XOR premise")
+                total ^= premises[index]
+            require(total == target and 0 < total < 2**(2*n+1), "invalid XOR derivation")
+            checks.append(total)
+    else:
+        derived = eliminate(premises, 2*n)
+        checks = [row for row, _ in derived]
+        if certificate is not None:
+            certificate["xor"] = [[row, [i for i in range(len(premises)) if (used >> i) & 1]]
+                                  for row, used in derived]
+    if 1 in checks:
+        return "contradictory parity equations"
     require(checks, "missing error equations")
     columns = [sum(((row >> bit) & 1) << i for i, row in enumerate(checks))
                for bit in range(2 * n + 1)]
@@ -402,7 +464,7 @@ def check_parity(nvars, clauses):
     small = set(syndromes(columns[1:], limit // 2))
     for other in syndromes(columns[1:], limit - limit // 2):
         require(columns[0] ^ other not in small, "low-weight syndrome is possible")
-    return f"{len(checks)} independent parity checks exclude up to {limit} errors"
+    return f"{len(checks)} parity checks exclude up to {limit} errors"
 
 
 def timetable_minimum(clauses, end):
@@ -434,9 +496,10 @@ def timetable_minimum(clauses, end):
     return k, tuple(reversed(slots))
 
 
-def check_timetable(nvars, clauses):
+def timetable_group(nvars, clauses):
     """Pack mandatory events into columns of mutually incompatible choices."""
     courses = []
+    ends = []
     owner = {}
     for i, row in enumerate(clauses):
         if len(row) != 1 or row[0] <= 0 or not i or len(clauses[i - 1]) != 3 or -row[0] not in clauses[i - 1]:
@@ -445,6 +508,7 @@ def check_timetable(nvars, clauses):
         require(all(x not in owner for x in slots), "shared slot variable")
         owner.update(dict.fromkeys(slots, len(courses)))
         courses.append((need, slots))
+        ends.append(row[0])
     require(courses, "no lower bounds")
     rows = [r for r in clauses if 2 <= len(r) <= 16 and min(r) > 0 and not owner.keys() & set(r)]
     choices = set().union(*rows)
@@ -498,7 +562,7 @@ def check_timetable(nvars, clauses):
         root = min(domains)
         columns = [[q] for q in domains.pop(root)]
         demand, slots = courses[root]
-        count = 1
+        selected = [root]
         for g, row in list(domains.items()):
             if len(row) != len(columns) or len(courses[g][1]) != len(slots):
                 continue
@@ -506,12 +570,18 @@ def check_timetable(nvars, clauses):
                 for a, col in zip(row, columns):
                     col.append(a)
                 demand += courses[g][0]
-                count += 1
+                selected.append(g)
                 del domains[g]
         capacity = len(slots) * len(columns)
         if demand > capacity:
-            return f"{count} courses require {demand} events in {len(columns)} x {len(slots)} cells"
+            return [(*courses[g], ends[g]) for g in selected], columns
     raise ValueError("no overfull timetable")
+
+
+def check_timetable(nvars, clauses):
+    courses, columns = timetable_group(nvars, clauses)
+    demand = sum(k for k, _, _ in courses)
+    return f"{len(courses)} courses require {demand} events in {len(columns)} x {len(courses[0][1])} cells"
 
 
 def square_gate(output, rows):
@@ -530,7 +600,7 @@ def square_gate(output, rows):
     return "".join(table), inputs
 
 
-def check_square(nvars, clauses):
+def check_square(nvars, clauses, certificate=None, *, replay=False):
     """Expand the output difference over the integers and take a gcd."""
     zero = {-row[0] for row in clauses if len(row) == 1 and row[0] < 0}
     rows = [row for row in clauses if len(row) > 1]
@@ -555,11 +625,22 @@ def check_square(nvars, clauses):
         weights[a] += 1 << i
         weights[b] -= 1 << i
     carries = {"0110": "0001", "1001": "0111", "01101001": "00010111"}
-    for v in range(nvars, width, -1):
+    # A proof supplies an elimination order. Each operation is checked
+    # against the truth table, and no nonmultiple may remain at the end.
+    order = certificate["eliminate"] if replay else range(nvars, width, -1)
+    steps = []
+    for v in order:
+        require(width < v <= nvars, "invalid elimination wire")
+        if replay:
+            require(weights[v] and (v in zero or v in gates), "spurious elimination")
         if v in zero:
+            if weights[v]:
+                steps.append(v)
             weights.pop(v, None)
+            continue
         if v not in gates or not weights[v]:
             continue
+        steps.append(v)
         z = weights.pop(v)
         table, inputs = gates[v]
         if table == "01":
@@ -586,11 +667,15 @@ def check_square(nvars, clauses):
     p = gcd(*weights.values())
     require(3 <= p < 2**40 and all(p % d for d in range(2, isqrt(p)+1)), "expected a prime gcd")
     target = -constant % p
+    if replay:
+        require((certificate["prime"], certificate["residue"]) == (p, target), "wrong residue")
+    elif certificate is not None:
+        certificate.update(eliminate=steps, prime=p, residue=target)
     require(pow(target, (p-1)//2, p) == p-1, "square residue not excluded")
     return f"{target} is not a square modulo {p} ({width} input bits)"
 
 
-def check_tensor(nvars, clauses):
+def check_tensor(nvars, clauses, certificate=None, *, replay=False):
     """Reconstruct product equations by support, then eliminate columns over GF(2)."""
     pairs = {frozenset(row) for row in clauses if len(row) == 2}
     gates, xors = {}, defaultdict(set)
@@ -640,20 +725,45 @@ def check_tensor(nvars, clauses):
     terms = widths.pop()
     a, b, c = map(sorted, axes)
     require(len(tensor) == len(a)*len(b)*len(c), "incomplete tensor")
+    columns = [sum(tensor[x, y, z] << i for i, (x, y) in enumerate(product(a, b))) for z in c]
+    if replay:
+        # A left inverse on more than 'terms' columns proves the
+        # rank obstruction by dot products alone.
+        indices, dual = certificate["columns"], certificate["dual"]
+        require(len(indices) == len(dual) > terms, "insufficient minor")
+        for i, index in enumerate(indices):
+            require(0 <= index < len(columns), "invalid column")
+            for j, row in enumerate(dual):
+                require((columns[index] & row).bit_count() % 2 == (i == j), "invalid left inverse")
+        return f"rank at least {len(indices)} exceeds {terms} terms"
     basis = {}
-    for z in c:
-        column = sum(tensor[x, y, z] << i for i, (x, y) in enumerate(product(a, b)))
+    indices = []
+    for i, column in enumerate(columns):
         while column:
             top = column.bit_length()
             if top not in basis:
                 basis[top] = column
+                indices.append(i)
                 break
             column ^= basis[top]
     require(len(basis) > terms, "insufficient matrix rank")
+    if certificate is not None:
+        # Reduce the independent columns to unit vectors by row
+        # operations on the augmented matrix [columns | I].
+        m = len(indices)
+        rows = [sum(((columns[j] >> r) & 1) << i for i, j in enumerate(indices)) | (1 << (m+r))
+                for r in range(len(a)*len(b))]
+        for i in range(m):
+            k = next(j for j in range(i, len(rows)) if rows[j] & (1 << i))
+            rows[i], rows[k] = rows[k], rows[i]
+            for j, row in enumerate(rows):
+                if i != j and row & (1 << i):
+                    rows[j] ^= rows[i]
+        certificate.update(columns=indices, dual=[row >> m for row in rows[:m]])
     return f"{len(a)} by {len(b)} by {len(c)} tensor, matrix rank {len(basis)} exceeds {terms} terms"
 
 
-def check_transitions(nvars, clauses):
+def transition_groups(nvars, clauses):
     """Trace necessary events over the actual layers and prove their capacity."""
     units = {row[0] for row in clauses if len(row) == 1}
     state = 0
@@ -684,7 +794,7 @@ def check_transitions(nvars, clauses):
                 sources[i][t] = set(row[1:-1])
     facts = {i for i, times in sources.items() if set(times) == set(range(steps))}
     needed = {i for i in facts if i + steps * stride in units}
-    pending = list(needed)
+    pending = sorted(needed)
     for i in pending:
         # A first achievement needs some producer. Each common
         # precondition must have been achieved at an earlier time.
@@ -693,8 +803,13 @@ def check_transitions(nvars, clauses):
             for a in actions:
                 common.intersection_update(x - t * stride for x in graph[a])
         needed.update(common)
-        pending.extend(common)
+        pending.extend(sorted(common))
     require(len(needed) > steps, "insufficient demand")
+    return pending, sources, steps, stride, state, units, graph
+
+
+def check_transitions(nvars, clauses):
+    needed, sources, steps, stride, state, units, graph = transition_groups(nvars, clauses)
 
     for t in range(steps):
         groups = [sources[i][t] for i in needed]

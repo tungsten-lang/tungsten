@@ -195,11 +195,22 @@ def check_coefficients(n, gates, high, x, y):
     return not (constant % mod or any(t % mod for t in weights.values()) or any(t % mod for t in terms.values()))
 
 
-def check_signed(clauses):
+def check_signed(clauses, certificate=None, *, replay=False):
     n, gates = unpack(clauses)
     high, guard = high_bits(n, gates)
-    require(any(check_coefficients(n, gates, high, x, y) for x, y in guard_words(n, gates, guard)),
-            "product identity failed")
+    operands = guard_words(n, gates, guard)
+    if replay:
+        x, y = certificate["x"], certificate["y"]
+        require(certificate["high"] == high and (x, y) in operands, "invalid product wiring")
+        require(check_coefficients(n, gates, high, x, y), "product identity failed")
+    else:
+        for x, y in operands:
+            if check_coefficients(n, gates, high, x, y):
+                if certificate is not None:
+                    certificate.update(x=x, y=y, high=high)
+                break
+        else:
+            raise ValueError("product identity failed")
     return f"{n}-bit signed overflow, {n*n} product coefficients"
 
 

@@ -33,7 +33,12 @@ class CircularTest(unittest.TestCase):
                 print("p cnf", 2*n*n, len(rows), file=stream)
                 for row in rows:
                     print(*row, 0, file=stream)
-            return check_circular(path, gap)
+            proof = {}
+            reason = check_circular(path, gap, proof)
+            check_circular(path, gap, proof, replay=True)
+            with self.assertRaises(ValueError):
+                check_circular(path, gap, {"edges": []}, replay=True)
+            return reason
 
     def test_clique(self):
         rows = packing(8, 3, [(0, 1), (1, 2), (2, 0)])

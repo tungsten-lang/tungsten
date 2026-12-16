@@ -116,6 +116,9 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  ["bit_length", "scan0", "scan1", "tstbit"].each ->(query)
+    name = "w_bigint_" + query
+    calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
   if lla64_runtime_import?(ctx, "w_fast_to_s")
     calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
     if lla64_runtime_import?(ctx, "w_fast_size")
@@ -1914,10 +1917,67 @@ use ./par
       @a.cmp_r(lhs, R_X10)
     nil
 
+  # A nonempty positive BigInt exposes the top and bottom limbs at
+  # fixed offsets relative to the end and start of the payload. Keep
+  # x0/x1 intact for negative inputs and scans that cross a limb.
+  -> try_bit_query?(ins, sym)
+    name = @mod_info.sym_list[ins.v0]
+    length = name == "w_bigint_bit_length"
+    start = 0
+    if length
+      return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
+    else
+      return false if !lla64_binary_i64_signature?(ins) || ins.extra[1][1] != LLOP_IMM
+      start = ins.extra[1][2]
+      # __bgmp_arg_i64 accepts both raw and boxed integer arguments.
+      if (start >> 48) == -6
+        start = start & 0xFFFF_FFFF_FFFF
+      return false if start < 0 || start >= 64
+
+    a = @a
+    slow = a.new_label()
+    done = a.new_label()
+    # Tag 0xFFFB, low-half pointer, natural alignment.
+    a.asr_xi(R_X9, R_X0, 47)
+    a.cmn_i(R_X9, 10)
+    a.b_cond(CC_NE, slow)
+    a.and_xi(R_X9, R_X0, 0x0000_7FFF_FFFF_FFFF)
+    a.cbz_x(R_X9, slow)
+    a.tst_low_x(R_X9, 3)
+    a.b_cond(CC_NE, slow)
+    a.ldr_w(R_X10, R_X9, 4)
+    a.cmp_wi(R_X10, 0)
+    a.b_cond(CC_LE, slow)
+    if length
+      # top = *(base + 16 + 8*(n-1))
+      a.add_i(R_X9, R_X9, 8)
+      a.ldr_x_idx(R_X11, R_X9, R_X10)
+      a.lsl_xi(R_X10, R_X10, 6)
+      a.clz_x(R_X11, R_X11)
+      a.sub_r(R_X10, R_X10, R_X11)
+    else
+      a.ldr_x(R_X10, R_X9, 16)
+      if name == "w_bigint_tstbit"
+        a.ubfx_x(R_X10, R_X10, start, 1)
+      else
+        a.mvn_x(R_X10, R_X10) if name == "w_bigint_scan0"
+        a.and_xi(R_X10, R_X10, -1 << start) if start > 0
+        a.cbz_x(R_X10, slow)
+        a.rbit_x(R_X10, R_X10)
+        a.clz_x(R_X10, R_X10)
+    a.movk_x(R_X10, 0xFFFA, 3)
+    a.mov_r(R_X0, R_X10)
+    a.b(done)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
   # x0 holds the receiver, followed by the method name or index if
   # present. The cache is last. Keep all arguments intact on misses.
   -> try_native_call?(ins, sym, kind)
     return false if ins.ty != LLTY_I64
+    return try_bit_query?(ins, sym) if kind == :bit_query
     if kind == :sort_i32
       return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
       @a.bl_sym(@is_macho ? ("_" + LLA64_SORT_NAME) : LLA64_SORT_NAME)

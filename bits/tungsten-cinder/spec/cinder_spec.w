@@ -3494,6 +3494,34 @@ describe "Cinder ARM64 array loops" ->
         expect(insts[1].extra[1][2]).to eq(insts[2].extra[1][2])
       expect(info.sym_list[insts[insts.size() - 2].v0]).to eq("w_int_temp_release")
 
+  it "inlines a first-limb BigInt scan only for a native import and a supported start" ->
+    ir = <<~LLVM
+      declare i64 @w_bigint_scan1(i64, i64)
+      define i64 @probe(i64 %a, i64 %from) {
+      entry:
+        %v = call i64 @w_bigint_scan1(i64 %a, i64 63)
+        %r = and i64 %v, 255
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    shadow = ir.gsub("declare i64 @w_bigint_scan1(i64, i64)", "define i64 @w_bigint_scan1(i64 %a, i64 %b) {\nentry:\n  ret i64 %a\n}")
+    outside = ir.gsub("i64 63", "i64 64")
+    dynamic = ir.gsub("i64 63", "i64 %from")
+    tagged = ir.gsub("i64 63", "i64 u0xfffa00000000003f")
+    [ir, tagged, shadow, outside, dynamic].each ->(input)
+      [true, false].each ->(native)
+        obj = cinder_compile_ll_a64(input, true, cfg, native)
+        scan = false
+        off = 0
+        while off + 4 <= obj.text.len
+          scan = true if (obj.text.read_u32_le(off) & 0xFFFFFC00) == 0xDAC00000
+          off += 4
+        expect(scan).to eq(native && (input == ir || input == tagged))
+        if scan
+          expect(obj.text_rel_sym.include?("_w_bigint_scan1")).to eq(true)
+
   it "limits ARM64 limb addition to proven integer updates with an external allocator" ->
     ir = <<~LLVM
       @__static_slab = private constant [4 x i8] c"\00\00\00\00"

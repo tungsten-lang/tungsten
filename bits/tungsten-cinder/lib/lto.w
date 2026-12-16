@@ -1111,6 +1111,8 @@ LTO_SC = i64[4]
   return true if cinder_ll_has_code?(ll_text, "@w_index_raw_i64(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_set(")
   return true if cinder_ll_has_code?(ll_text, "@w_method_call_cached_") || cinder_ll_has_code?(ll_text, "@w_fast_sym_") || cinder_ll_has_code?(ll_text, "@w_hash_get(") || cinder_ll_has_code?(ll_text, "@w_hash_set(") || cinder_ll_has_code?(ll_text, "@w_fast_size(") || cinder_ll_has_code?(ll_text, "@w_fast_to_s(") || cinder_ll_has_code?(ll_text, "@__w_lt_fast(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_gcd(") || cinder_ll_has_code?(ll_text, "call i64 @w_array_sort(")
+  return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_bit_length(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_tstbit(")
+  return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan0(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan1(")
   if cinder_host_os() != "macos"
     return cinder_ll_has_code?(ll_text, "@w_bigint_alloc_hot") || cinder_ll_has_code?(ll_text, "@w_bigint_release_dead_raw")
   false

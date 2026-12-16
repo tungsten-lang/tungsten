@@ -5718,6 +5718,59 @@ describe "Cinder scalar loop optimizations" ->
     obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
     expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE00C00)).to eq(true)
 
+  it "branches directly on constant selections and preserves shared Boolean results" ->
+    ir = <<~LLVM
+      define i64 @tag(i64 %x, i64 %y) {
+      entry:
+        %lt = icmp ult i64 %x, %y
+        %flag = select i1 %lt, i64 1, i64 0
+        %test = icmp eq i64 %flag, 0
+        br i1 %test, label %yes, label %no
+      yes:
+        ret i64 %x
+      no:
+        ret i64 %y
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.disable_pass("const-fold")
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A800000, 0xFFE00C00)).to eq(false)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A9F07E0, 0xFFFF0FE0)).to eq(false)
+    expect(cinder_spec_has_insn?(obj.text, 0x54000000, 0xFF000010)).to eq(true)
+    shared = ir.gsub("ret i64 %x", "ret i64 %flag")
+    obj = cinder_compile_ll_a64(shared, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A9F07E0, 0xFFFF0FE0)).to eq(true)
+    inverted = shared.gsub("i64 1, i64 0", "i64 0, i64 1")
+    obj = cinder_compile_ll_a64(inverted, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A9F07E0, 0xFFFF0FE0)).to eq(true)
+
+  it "tests high, repeated, and variable masks with TST and preserves a shared mask" ->
+    ir = <<~LLVM
+      define i64 @masked(i64 %x, i64 %y) {
+      entry:
+        %bits = and i64 %x, -140737488355328
+        %clear = icmp eq i64 %bits, 0
+        br i1 %clear, label %yes, label %no
+      yes:
+        ret i64 %x
+      no:
+        ret i64 %y
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF200001F, 0xFF80001F)).to eq(true)
+    repeated = ir.gsub("-140737488355328", "71777214294589695")
+    obj = cinder_compile_ll_a64(repeated, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF200001F, 0xFF80001F)).to eq(true)
+    variable = ir.gsub("-140737488355328", "%y")
+    obj = cinder_compile_ll_a64(variable, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xEA00001F, 0xFFE0FC1F)).to eq(true)
+    shared = ir.gsub("ret i64 %y", "ret i64 %bits")
+    obj = cinder_compile_ll_a64(shared, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF200001F, 0xFF80001F)).to eq(false)
+
   it "combines two single-use field checks but keeps a field that is also returned" ->
     ir = <<~LLVM
       define i64 @same_tag(i64 %x, i64 %y) {

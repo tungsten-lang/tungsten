@@ -1220,6 +1220,21 @@ use ./par
     commit_dst64(sel.dst, rd)
     true
 
+  # A zero test needs the flags of AND, including for high tag bits
+  # and variable masks. A non-encodable constant takes a register.
+  -> emit_mask_test(ins)
+    if ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM
+      right = ins.k1 == LLOP_IMM
+      enc = a64_encode_bitmask_imm(right ? ins.v1 : ins.v0, 64)
+      if enc >= 0
+        rn = right ? reg_op64(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k1, ins.v1)
+        @a.tst_imm_x(rn, enc)
+        return nil
+    rn = reg_op64(R_X9, ins.k0, ins.v0)
+    rm = reg_op64(R_X10, ins.k1, ins.v1)
+    @a.tst_r(rn, rm)
+    nil
+
   # A single-use mask followed by a zero test needs only TST.
   # Look across at most three flag-preserving integer operations
   # moved here by if-conversion. A symbol operand could call TLS.
@@ -1428,6 +1443,22 @@ use ./par
       i += 1
     -1
 
+  # A late if-conversion can produce a constant select followed by
+  # a test of the selected value. If only the branch observes the
+  # result, the original flags already determine the outgoing edge.
+  -> try_select_branch?(bid, sel, insts, i, cc)
+    return false if sel.k1 != LLOP_IMM || sel.k2 != LLOP_IMM || i + 2 >= insts.size()
+    test = insts[i + 1]
+    return false if test.op != :icmp || test.ty != LLTY_I64 || (test.pred != :eq && test.pred != :ne)
+    return false if test.k0 != LLOP_VAL || test.v0 != sel.dst || test.k1 != LLOP_IMM
+    br = insts[i + 2]
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != test.dst
+    return false if @fn_ir.val_uses[sel.dst] != 1 || @fn_ir.val_uses[test.dst] != 1
+    match_true = sel.v1 == test.v1
+    return false if match_true == (sel.v2 == test.v1)
+    emit_conditional_edge(bid, br, match_true == (test.pred == :eq) ? cc : (cc ^ 1))
+    true
+
   # Consume the comparison flags directly when every use is a branch or
   # adjacent scalar selects. A symbol load can call a TLS resolver and lose NZCV.
   -> emit_flag_users(bid, dst, insts, ii, cc, neg = nil)
@@ -1450,6 +1481,8 @@ use ./par
         emit_conditional_edge(bid, user, cc)
         return 1
       return 0 if user.op != :select || user.ty != LLTY_I64 || user.k1 == LLOP_SYM || user.k2 == LLOP_SYM
+      if neg == nil && count == 1 && user.k1 == LLOP_IMM && try_select_branch?(bid, user, insts, i, cc)
+        return 3
       if neg != nil && user.k1 == LLOP_VAL && user.k2 == LLOP_VAL
         negate_at = i if (user.v1 == neg.dst && user.v2 == neg.v1) || (user.v2 == neg.dst && user.v1 == neg.v1)
       i += 1
@@ -1461,6 +1494,10 @@ use ./par
       if i == negate_at
         rn = reg_op64(R_X9, neg.k1, neg.v1)
         @a.cneg_x(rd, rn, user.v1 == neg.dst ? cc : (cc ^ 1))
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 1 && user.v2 == 0
+        @a.cset(rd, cc)
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == 1
+        @a.cset(rd, cc ^ 1)
       elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == -1 && user.v2 == 0
         @a.cinv_x(rd, R_XZR, cc)
       elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == -1
@@ -3014,6 +3051,12 @@ use ./par
         if @do_peephole && (op == :lshr || op == :and) && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5
           next
+        if @do_peephole && op == :and && ty == LLTY_I64 && ins.k0 != LLOP_SYM && ins.k1 != LLOP_SYM
+          target = mask_flag_target(insts, ii, ins)
+          if target >= 0
+            emit_mask_test(ins)
+            flag_idx = target
+            next
         if ty == LLTY_V2I64 && @do_simd && (op == :and || op == :or || op == :xor) && ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL && (@vec_reg_q[ins.v0] != nil || (slot_sp_off(ins.v0) <= 65520 && (slot_sp_off(ins.v0) & 15) == 0)) && (@vec_reg_q[ins.v1] != nil || (slot_sp_off(ins.v1) <= 65520 && (slot_sp_off(ins.v1) & 15) == 0)) && (@vec_reg_q[ins.dst] != nil || (slot_sp_off(ins.dst) <= 65520 && (slot_sp_off(ins.dst) & 15) == 0))
           q0 = @vec_reg_q[ins.v0]
           if q0 == nil
@@ -3125,12 +3168,6 @@ use ./par
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && lla64_low_ones_width(ins.v1) > 0
           w_and = lla64_low_ones_width(ins.v1)
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
-          if ty == LLTY_I64
-            target = mask_flag_target(insts, ii, ins)
-            if target >= 0
-              a.tst_low_x(r0, w_and)
-              flag_idx = target
-              next
           or_imm_ok = false
           or_imm_v = 0
           if w_and == 48 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :or && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR)

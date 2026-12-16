@@ -27,6 +27,7 @@ use distinct_interval
 use congruence
 use proposition_table
 use proposition_parity
+use proposition_clauses
 use proposition_implications
 use satbridge
 use transfer

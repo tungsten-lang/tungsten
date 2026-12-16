@@ -19,7 +19,7 @@ proof_source_blocks(path).each -> (block)
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
   if name == "parity_hint"
     expected = ["axiom:shade"]
-  if name == "binary_hint"
+  if name == "binary_hint" || name == "clause_hint"
     expected = ["axiom:color_link"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
@@ -36,9 +36,10 @@ expected = {
   "wide_leak" => "a = False, b = True, c = False, d = True, e = True, f = True, g = False",
   "wide_gap" => "a = True, b = True, c = True, d = True, e = False, f = False, g = False, h = False",
   "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True",
-  "even_cycle" => "a = True, b = False, c = True, d = False, e = True, f = False, g = True, h = False"}
+  "even_cycle" => "a = True, b = False, c = True, d = False, e = True, f = False, g = True, h = False",
+  "clause_escape" => "a = False, b = False, c = True, d = False, e = False, f = False, g = False"}
 bad = parse_program(File.read("bits/tungsten-satori/spec/proposition_table_failure.sat"))
-if bad.size != expected.size + 6
+if bad.size != expected.size + 7
   raise "missing propositional controls"
 bad.each -> (cmd)
   s.elab.reset_counter
@@ -156,7 +157,12 @@ graph = PropositionImplications.new(prover)
 if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
   raise "colliding vertices in implication graph"
 ternary = k.bin("∨", x, k.bin("∨", y, atoms[0]))
+wide = Goal.new([["x", x], ["y", y], ["a", atoms[0]]], [["h", ternary]], x)
 graph = PropositionImplications.new(prover)
-if graph.prove(g.add_hyp("ternary", ternary), []) != nil || graph.assignment != nil
-  raise "non-binary clause should fall back to the tableau"
+if graph.prove(wide, []) != nil || graph.assignment == nil || prover.checked_assignment(wide, [], graph.assignment) == nil
+  raise "missing three-way counterexample"
+compound = k.bin("∨", x, k.bin("∧", y, atoms[0]))
+graph = PropositionImplications.new(prover)
+if graph.prove(g.add_hyp("compound", compound), []) != nil || graph.assignment != nil
+  raise "a disjunction containing a conjunction should fall back to the tableau"
 << "Propositional proof and counterexample checks passed"

@@ -84,3 +84,22 @@ axiom color_link : red → blue
 + binary_hint (a b c d e f : Prop) (u : a → red) (v : blue → b)
     (w : b → c) (x : c → d) (y : d → e) (z : e → f) :
     a → f := by auto [redundant, color_link]
+
+-- Three or more alternatives need unit propagation and case splits.
++ clause_hint (a b c d e f : Prop) (u : a) (v : b) (w : a ∧ b → red)
+    (x : blue → a → c) (y : ¬b ∨ ¬c ∨ d) (z : c ∧ d → e) (last : d ∧ e → f) :
+    f := by auto [redundant, color_link]
++ clause_local (a b c d e f g : Prop) (u : green) (v : a)
+    (x : green → a → b) (y : a ∧ b → c) (z : b ∧ c → d) (q : c ∧ d → e)
+    (r : d ∧ e → f) (last : e ∧ f → g) : g := by auto [redundant]
++ clause_repeated (a b c d e f g : Prop) (h : a ∨ b ∨ b ∨ c)
+    (u : ¬a) (v : ¬b) (w : c → d) (x : c → d → e) (y : d ∧ e → f)
+    (z : e ∧ f → g) (extra : ¬c ∨ c ∨ ¬g) : g := by tauto
++ clause_absurd (a b c d e f g : Prop) (u : ¬(a ∧ b ∧ c ∧ d ∧ e ∧ f ∧ g))
+    (v : a ∧ b ∧ c) (w : d ∧ e) (x : f) (y : g) : False := by auto
++ four_into_three (a b c d e f g h i j k l : Prop)
+    (a1 : a ∨ b ∨ c) (a2 : d ∨ e ∨ f) (a3 : g ∨ h ∨ i) (a4 : j ∨ k ∨ l)
+    (u : ¬(a ∧ d) ∧ ¬(a ∧ g) ∧ ¬(a ∧ j) ∧ ¬(d ∧ g) ∧ ¬(d ∧ j) ∧ ¬(g ∧ j))
+    (v : ¬(b ∧ e) ∧ ¬(b ∧ h) ∧ ¬(b ∧ k) ∧ ¬(e ∧ h) ∧ ¬(e ∧ k) ∧ ¬(h ∧ k))
+    (w : ¬(c ∧ f) ∧ ¬(c ∧ i) ∧ ¬(c ∧ l) ∧ ¬(f ∧ i) ∧ ¬(f ∧ l) ∧ ¬(i ∧ l)) :
+    False := by aesop

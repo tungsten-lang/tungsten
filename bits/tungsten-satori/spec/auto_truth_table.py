@@ -4,7 +4,7 @@
 Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
-Exercise overlapping equivalences and cycles with all edge signs.
+Exercise overlapping equivalences, signed cycles and pairs of three-way choices.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -103,6 +103,30 @@ def main():
         formula = ("False", (False,) * len(valuations))
         for edge, sign in zip(edges, signs):
             formula = combine(signed(edge, sign), operators[2], formula)
+        cases.append(formula)
+    audit(binary, names, valuations, cases)
+
+    # Two three-way choices give nine combinations. Vary all input
+    # signs, the intermediate conclusion and whether one rule is absent.
+    # Evaluate the actual implications independently of clause search.
+    conj, disj, implies, _ = operators
+    cases = []
+    for signs in itertools.product((False, True), repeat=8):
+        x, y, z, u, v, w, result = [
+            signed(term, sign) for term, sign in zip((a, b, c, d, e, f, g), signs)
+        ]
+        premises = [combine(x, disj, combine(y, disj, z)), combine(combine(u, disj, v), disj, w)]
+        for index, (left, right) in enumerate(itertools.product((x, y, z), (u, v, w))):
+            if signs[7] and index == 4:
+                continue
+            if index % 2:
+                premises.append(combine(left, implies, combine(right, implies, result)))
+            else:
+                premises.append(combine(combine(left, conj, right), implies, result))
+        premises.append(combine(result, implies, h))
+        formula = h
+        for premise in reversed(premises):
+            formula = combine(premise, implies, formula)
         cases.append(formula)
     audit(binary, names, valuations, cases)
 

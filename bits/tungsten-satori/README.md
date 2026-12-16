@@ -474,6 +474,14 @@ and `calc` retain their existing proof blocks.
   when no starting value is known. The graph accepts up to 256 premises
   and 4,096 term nodes, with room for 256 atoms and 512 clauses including
   the truth constants and the denied goal.
+  For longer clauses, Satori uses bounded DPLL search. For example,
+  both `a ∧ b → c` and `a → b → c` give the clause `¬a ∨ ¬b ∨ c`.
+  The solver watches two literals per non-unit clause and propagates
+  forced values before splitting on an atom. When it finds a contradiction,
+  it reconstructs only the steps needed for the proof using the original
+  premises and ordinary kernel rules. The graph limits still apply, with
+  additional bounds of 2,048 literal occurrences, 256 case splits and
+  a work budget of 131,072 for clause scans.
   A bounded tableau search handles other cases. It splits
   conjunctions into facts and rules out impossible alternatives before
   branching. For example, given `a ∨ b ∨ c` and `¬a`, it can use `b ∨ c`
@@ -484,9 +492,9 @@ and `calc` retain their existing proof blocks.
   Repeated predicates and quantified statements can serve as single atoms.
   A failing row for abstract atoms leaves the rest of proof search available.
   The kernel evaluator rechecks the goal, hypotheses and supplied hints
-  before reporting a counterexample. The implication graph can propose
-  values for up to 128 free `Prop` variables. The other propositional
-  searches support up to 32.
+  before reporting a counterexample. Both the implication graph and the
+  DPLL solver can propose values for up to 128 free `Prop` variables.
+  The other propositional searches support up to 32.
   See [proposition_table.sat](spec/proposition_table.sat).
   Given `P (a+b) (a*b)`, it also proves `P (b+a) (b*a)` by checking a
   polynomial identity for each changed argument.
@@ -2014,8 +2022,9 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 
 `spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
 formulas with conjunction, disjunction, implication, equivalence and negation.
-It also tests 256 mixed formulas, 256 systems of overlapping equivalences
-and all 256 sign patterns of an eight-variable cycle. It tries all 256
+It also tests 256 mixed formulas, 256 systems of overlapping equivalences,
+all 256 sign patterns of an eight-variable cycle and 256 pairs of
+three-way choices with signed inputs and varying rules. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
 and reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the

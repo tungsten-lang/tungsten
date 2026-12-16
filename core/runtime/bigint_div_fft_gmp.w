@@ -3544,8 +3544,18 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_decimal_chunks")
   if n == 0
     return 0
+  if n < 16
+    return __bi_dec_chunks_small(bi + 16, n, chunks)
   table = stack_alloc(256)
   level = n < 16384 ? 63 - clz(n) : __bi_dec_level(n)
+  if n < 32
+    # A first, short conversion costs less than building a power
+    # table and a reciprocal. Mark this class as seen with -1.
+    # Larger values amortize the reciprocal over more groups.
+    slot = __bi_pool() + 1936 + level * 16
+    if raw_load_i64(slot, 8) == 0
+      raw_store_u64(slot, 8, -1)
+      return __bi_dec_chunks_small(bi + 16, n, chunks)
   # Level 13 is the first power beyond the persistent power table.
   # Once its reciprocal has sufficient precision, only the half-size
   # powers are needed to split the fraction.

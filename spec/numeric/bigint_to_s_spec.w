@@ -23,6 +23,11 @@ check("hex", (255 + (1 << 64)).to_s(16), "100000000000000ff")
 check("bin", (5 + (1 << 65)).to_s(2), "100000000000000000000000000000000000000000000000000000000000000101")
 check("b36", ((1 << 80) + 1).to_s(36), "5gv2rma270x9hhj5")
 
+# First use, repeat, precision growth and reuse within a size class.
+# The last pair straddles the 31/32-limb boundary.
+[380, 380, 505, 380, 597, 598].each ->(places)
+  check("first and repeated [places]", ((10 ** places) - 1).to_s(), "9" * places)
+
 # Multi-limb D&C path (round-trip through the string parser)
 big = 10 ** 500 + 987654321
 check("dnc_roundtrip", big.to_s().to_i, big)

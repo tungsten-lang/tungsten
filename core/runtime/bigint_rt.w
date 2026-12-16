@@ -381,7 +381,7 @@ fn w_rt_bigint_release_thread_tls() i64
     if inv != 0
       raw_free(inv)
       raw_store_u64(entry, 0, 0)
-      raw_store_u64(entry, 8, 0)
+    raw_store_u64(entry, 8, 0)
     i += 1
   w_rt_bn_ws_release_thread()
   ccall_nobox("w_rt_bigint_fft_release_thread")
@@ -3820,7 +3820,7 @@ fn __bi_dec_release_powers(table, level) (i64 i64) i64
     i += 1
   0
 
-# Below 16 limbs, divide by the fixed group radix in place. Its
+# Below 32 limbs, divide by the fixed group radix in place. Its
 # normalized reciprocal is floor((2^128 - 1) / 10^19) - 2^64.
 fn __bi_dec_chunks_small(limbs, n, chunks) (i64 i64 i64) i64
   d = 0x8AC7_2304_89E8_0000 ## i64
@@ -3838,7 +3838,7 @@ fn __bi_dec_chunks_small(limbs, n, chunks) (i64 i64 i64) i64
     raw_store_u64(chunks, 8, raw_load_u64(rem, 0))
     raw_store_u64(chunks, 16, last)
     return 3
-  work = stack_alloc(128)
+  work = stack_alloc(256)
   src = limbs
   size = n
   count = 0

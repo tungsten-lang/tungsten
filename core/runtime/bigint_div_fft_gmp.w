@@ -3402,13 +3402,129 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
     return __bdiv_mag_divmod_bz(u, ulen, v, vlen, q_out, r_out)
   __bdiv_knuth(u, ulen, v, vlen, q_out, r_out)
 
+# Scaled remainder tree for decimal output. B = 2^64, D = 10^19.
+# A fractional node emits floor(x * D^k / B^(k+1)) in k groups.
+# One guard word makes each precision cut cost at most D^k/B^(k+1)
+# < 1/B of the final group. Round away from its nearer integer
+# boundary. Even k cuts cannot reach the other boundary, at least
+# half a unit away. Thus rounding up cannot carry out of the fraction.
+fn __bdiv_dec_inc(x, carry) (i64 i64) i64
+  Tungsten.alwaysinline!
+  while carry != 0
+    old = raw_load_u64(x, 0)
+    sum = old + carry
+    raw_store_u64(x, 0, sum)
+    carry = __rt_ult64(sum, old)
+    x += 8
+  0
+
+fn __bdiv_dec_fraction(x, level, up, chunks, table, work) (i64 i64 i64 i64 i64 i64) i64
+  k = 1 << level
+  if k <= 128
+    d = 0x8AC7_2304_89E8_0000 ## i64
+    i = k
+    p = x
+    # Multiplication by D emits the next digit as carry. Fold the
+    # discarded low limb and the rounding direction into the seed.
+    while i > 0
+      seed = __bdiv_mulhi_u64(raw_load_u64(p, 0), d) + up
+      p += 8
+      digit = __asm_bn_mul_1(p, p, i, d, seed)
+      i -= 1
+      raw_store_u64(chunks, i * 8, digit)
+    return 0
+  h = k >> 1
+  power = raw_load_u64(table, (level - 1) * 8)
+  # Only the fractional part of x * D^h is needed. Skip whole zero
+  # words of D^h and the high words of x that contribute only to its
+  # integer part. Keep the h+1 most significant fractional words.
+  skip = (19 * h) >> 6
+  used = k + 1 - skip
+  w_rt_bigint_mul_dispatch(work, x, used, power + 16 + skip * 8, raw_load_i32(power, 4) - skip)
+  # The leading fractional bit determines how to round the high
+  # half. The low half inherits the parent's rounding direction.
+  hi_up = raw_load_i64(work, (used - 1) * 8) >= 0 ? 1 : 0
+  hi = x + h * 8
+  lo = work + (h - skip) * 8
+  __bdiv_dec_inc(hi, hi_up)
+  __bdiv_dec_inc(lo, up)
+  next_work = work + used * 8
+  __bdiv_dec_fraction(hi, level - 1, hi_up, chunks + h * 8, table, next_work)
+  __bdiv_dec_fraction(lo, level - 1, up, chunks, table, next_work)
+
+# floor(B^(limit+k+1)/D^k) serves every n <= limit by discarding
+# limit-n low words. Build only the precision needed on first use.
+# One larger input expands the entry to cover its entire size class.
+fn __bdiv_dec_recip(slot, level, table, n) (i64 i64 i64 i64) i64
+  saved = raw_load_u64(slot, 0)
+  k = 1 << level
+  limit = n
+  if saved != 0
+    if raw_load_i64(slot, 8) >= n
+      return saved
+    limit = k * 2
+  power = raw_load_u64(table, level * 8)
+  # Keep enough of the low zero words for Burnikel-Ziegler to
+  # halve the divisor down to at most 23 words. Removing all of them
+  # can leave an odd divisor thousands of words long.
+  skip = (19 * k) >> 6
+  if k >= 128
+    skip = raw_load_i32(power, 4) - 23 * (k >> 5)
+  top = limit + k + 1 - skip
+  num = raw_calloc(top + 1, 8)
+  if num == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating decimal reciprocal")))
+  raw_store_u64(num, top * 8, 1)
+  qslot = stack_alloc(8)
+  __bdiv_mag_divmod(num, top + 1, power + 16 + skip * 8, raw_load_i32(power, 4) - skip, qslot, 0)
+  raw_free(num)
+  inv = raw_load_u64(qslot, 0)
+  if saved != 0
+    raw_free(saved)
+  raw_store_u64(slot, 0, inv)
+  raw_store_u64(slot, 8, limit)
+  inv
+
+fn __bdiv_dec_scaled(a, n, chunks, table) (i64 i64 i64 i64) i64
+  if n < 16
+    return __bi_dec_chunks_small(a, n, chunks)
+  level = 63 - clz(n)
+  k = 1 << level
+  slot = __bi_pool() + 1936 + level * 16
+  inv = __bdiv_dec_recip(slot, level, table, n)
+  skip = raw_load_i64(slot, 8) - n
+  rn = raw_load_i32(inv, 4) - skip
+  # Peak scratch beyond the product is bounded by k+1 words for the
+  # fractional part plus the workspace for a half-size child.
+  buf = raw_malloc((n + rn + 2 * k + 16) * 8)
+  if buf == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory scaling decimal digits")))
+  w_rt_bigint_mul_dispatch(buf, a, n, inv + 16 + 8 * skip, rn)
+  # Reciprocal truncation and discarding the low n words each cost
+  # less than one ulp. Adding two leaves the quotient exact and the
+  # fractional part less than 2/B above the desired last group.
+  x = buf + n * 8
+  __bdiv_dec_inc(x, 2)
+  __bdiv_dec_fraction(x, level, 1, chunks, table, x + rn * 8)
+  q = x + (k + 1) * 8
+  qn = rn - k - 1
+  while qn > 0 && raw_load_u64(q, (qn - 1) * 8) == 0
+    qn -= 1
+  count = k
+  if qn != 0
+    count += __bdiv_dec_scaled(q, qn, chunks + k * 8, table)
+  raw_free(buf)
+  count
+
 # Store base-10^19 chunks least significant first. The remainder
 # occupies a fixed number of chunks even if all its digits are zero.
 fn __bdiv_dec_chunks(bi, n, chunks, table) (i64 i64 i64 i64) i64
   if n == 0
     return 0
-  if n <= 64
-    return __bi_dec_chunks_small(bi, n, chunks)
+  # Bound the per-thread reciprocal table to levels 4 through 13.
+  # Larger inputs use ordinary division until both halves fit.
+  if n < 16384
+    return __bdiv_dec_scaled(bi + 16, n, chunks, table)
   level = __bi_dec_level(n)
   width = (1 ## i64) << level
   power = raw_load_u64(table, level * 8)
@@ -3426,8 +3542,15 @@ fn __bdiv_dec_chunks(bi, n, chunks, table) (i64 i64 i64 i64) i64
 
 fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_decimal_chunks")
+  if n == 0
+    return 0
   table = stack_alloc(256)
-  level = __bi_dec_level(n)
+  level = n < 16384 ? 63 - clz(n) : __bi_dec_level(n)
+  # Level 13 is the first power beyond the persistent power table.
+  # Once its reciprocal has sufficient precision, only the half-size
+  # powers are needed to split the fraction.
+  if n < 16384 && level == 13 && raw_load_i64(__bi_pool(), 1936 + 13 * 16 + 8) >= n
+    level -= 1
   __bi_dec_powers(table, level)
   used = __bdiv_dec_chunks(bi, n, chunks, table)
   __bi_dec_release_powers(table, level)

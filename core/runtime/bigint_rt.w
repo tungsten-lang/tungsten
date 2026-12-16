@@ -18,6 +18,7 @@
 #      +1312..+1567: rect_ws[32] (u64), +1568..+1823: rect_ws_cap[32] (u64)
 #      +1824:        rect_depth (i64)
 #      +1832..+1935: decimal power pointers [0..12]
+#      +1936..+2159: decimal reciprocals [0..13] (ptr, precision in limbs)
 # ==============================================================================
 
 fn __bi_pool() i64
@@ -372,6 +373,15 @@ fn w_rt_bigint_release_thread_tls() i64
       break
     raw_free(power)
     raw_store_u64(pool, 1832 + 8 * i, 0)
+    i += 1
+  i = 4
+  while i <= 13
+    entry = pool + 1936 + 16 * i
+    inv = raw_load_u64(entry, 0)
+    if inv != 0
+      raw_free(inv)
+      raw_store_u64(entry, 0, 0)
+      raw_store_u64(entry, 8, 0)
     i += 1
   w_rt_bn_ws_release_thread()
   ccall_nobox("w_rt_bigint_fft_release_thread")
@@ -3810,35 +3820,50 @@ fn __bi_dec_release_powers(table, level) (i64 i64) i64
     i += 1
   0
 
-fn __bi_dec_chunks_small(bi, n, chunks) (i64 i64 i64) i64
-  # 10^19 = 10000000000000000000 (0x8AC7_2304_89E8_0000)
-  p19 = (0x8AC7_2304_89E8_0000 ## u64) ## i64
-  work = raw_malloc(n * 8)
-  raw_memcpy(work, bi + 16, n * 8)
-  nchunks = 0
-  cur_n = n
-  rem_box = stack_alloc(8)
-  preinv = w_rt_bn_div_preinv_thread_cache()
-  while cur_n > 0
-    if cur_n == 1
-      v = raw_load_u64(work, 0) ## u64
-      if v < (0x8AC7_2304_89E8_0000 ## u64)
-        raw_store_u64(chunks, nchunks * 8, v ## i64)
-        nchunks += 1
-        cur_n = 0
-      else
-        q = v / (0x8AC7_2304_89E8_0000 ## u64)
-        rem = v - q * (0x8AC7_2304_89E8_0000 ## u64)
-        raw_store_u64(chunks, nchunks * 8, rem ## i64)
-        nchunks += 1
-        raw_store_u64(work, 0, q ## i64)
-    else
-      cur_n = __rt_sext32(ccall_nobox("w_rt_mag_div_single_to", work, work, cur_n, p19, rem_box, preinv) ## i64)
-      raw_store_u64(chunks, nchunks * 8, raw_load_u64(rem_box, 0))
-      nchunks += 1
-  raw_free(work)
-
-  nchunks
+# Below 16 limbs, divide by the fixed group radix in place. Its
+# normalized reciprocal is floor((2^128 - 1) / 10^19) - 2^64.
+fn __bi_dec_chunks_small(limbs, n, chunks) (i64 i64 i64) i64
+  d = 0x8AC7_2304_89E8_0000 ## i64
+  inv = 0xD83C_94FB_6D2A_C34A ## i64
+  rem = stack_alloc(8)
+  if n == 2
+    top = raw_load_u64(limbs, 8)
+    hi = 1 - __rt_ult64(top, d)
+    q = __bdiv_qr_preinv(top - (d & (0 - hi)), raw_load_u64(limbs, 0), d, inv, rem)
+    raw_store_u64(chunks, 0, raw_load_u64(rem, 0))
+    if hi == 0 && __rt_ult64(q, d) != 0
+      raw_store_u64(chunks, 8, q)
+      return 2
+    last = __bdiv_qr_preinv(hi, q, d, inv, rem)
+    raw_store_u64(chunks, 8, raw_load_u64(rem, 0))
+    raw_store_u64(chunks, 16, last)
+    return 3
+  work = stack_alloc(128)
+  src = limbs
+  size = n
+  count = 0
+  while size > 1
+    top = raw_load_u64(src, (size - 1) * 8)
+    hi = 1 - __rt_ult64(top, d)
+    r = top - (d & (0 - hi))
+    raw_store_u64(work, (size - 1) * 8, hi)
+    i = size - 2
+    while i >= 0
+      q = __bdiv_qr_preinv(r, raw_load_u64(src, i * 8), d, inv, rem)
+      r = raw_load_u64(rem, 0)
+      raw_store_u64(work, i * 8, q)
+      i -= 1
+    raw_store_u64(chunks, count * 8, r)
+    count += 1
+    size = size - 1 + hi
+    src = work
+  last = raw_load_u64(src, 0)
+  if __rt_ult64(last, d) == 0
+    raw_store_u64(chunks, count * 8, last - d)
+    count += 1
+    last = 1
+  raw_store_u64(chunks, count * 8, last)
+  count + 1
 
 # Eight validated ASCII digits in little-endian byte order. Fold
 # pairs into bytes, four digits into halfwords and eight into a word.
@@ -3931,58 +3956,90 @@ fn __bi_dec_parse_large(digits, count) (i64 i64) i64
   __bi_dec_release_powers(table, level)
   r
 
+# Pack two four-digit groups in 32-bit lanes, then four pairs in
+# 16-bit lanes. The reciprocal multipliers divide exactly for inputs
+# in 0..9999 and 0..99. No product can overflow its own lane.
+fn __bi_dec_ascii_eight(v) (u64) u64
+  Tungsten.alwaysinline!
+  hi = v / 10000
+  x = hi | ((v - hi * 10000) << 32)
+  q = ((x * 5243) >> 19) & 0x0000_007F_0000_007F
+  pairs = q | ((x - q * 100) << 16)
+  tens = ((pairs * 205) >> 11) & 0x000F_000F_000F_000F
+  0x3030_3030_3030_3030 | tens | ((pairs - tens * 10) << 8)
+
+# Write exactly 19 decimal digits. The two unaligned stores cover
+# digits 3..10 and 11..18 without touching either adjacent chunk.
+fn __bi_dec_write_group(out, v) (i64 u64) i64
+  Tungsten.alwaysinline!
+  high = v / 100000000
+  top = high / 100000000
+  a = (top * 5243) >> 19
+  tail = top - a * 100
+  b = (tail * 205) >> 11
+  raw_store_u8(out, 0, (a + 48) ## i64)
+  raw_store_u8(out, 1, (b + 48) ## i64)
+  raw_store_u8(out, 2, (tail - b * 10 + 48) ## i64)
+  raw_store_u64(out, 3, __bi_dec_ascii_eight(high - top * 100000000) ## i64)
+  raw_store_u64(out, 11, __bi_dec_ascii_eight(v - high * 100000000) ## i64)
+  0
+
+fn __bi_dec_write_head(buf, top, neg) (i64 u64 i64) i64
+  Tungsten.alwaysinline!
+  start = 2
+  if top >= (0x8AC7_2304_89E8_0000 ## u64)
+    raw_store_u8(buf, 1, 49)
+    __bi_dec_write_group(buf + 2, top - (0x8AC7_2304_89E8_0000 ## u64))
+    start = 1
+  else
+    __bi_dec_write_group(buf + 2, top)
+    while start < 20 && raw_load_u8(buf, start) == 48
+      start += 1
+  if neg != 0
+    start -= 1
+    raw_store_u8(buf, start, 45)
+  start
+
 fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
   neg = signed_sz < 0 ? 1 : 0
   n = neg != 0 ? (0 - signed_sz) : signed_sz
   if n == 0
     return w_string_from_byte(48)
-  max_chunks = (n * 20) / 19 + 2
-  chunks = raw_malloc(max_chunks * 8)
-  nchunks = 0 ## i64
-  if n <= 64
-    nchunks = __bi_dec_chunks_small(bi, n, chunks)
+  head = stack_alloc(24)
+  if n == 1
+    first = __bi_dec_write_head(head, raw_load_u64(bi, 16) ## u64, neg)
+    return w_rt_string_n_known_ascii(head + first, 21 - first, 1)
+  # Up to 64 limbs need at most 65 chunks, 1234 digits and a sign.
+  chunks = stack_alloc(528)
+  nchunks = 0
+  if n < 16
+    nchunks = __bi_dec_chunks_small(bi + 16, n, chunks)
   else
+    if n > 64
+      chunks = raw_malloc(((n * 20) / 19 + 2) * 8)
+      if chunks == 0
+        w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating decimal groups")))
     nchunks = ccall_nobox("w_rt_bn_decimal_chunks", bi, n, chunks) ## i64
-
-  # Format top chunk without leading zeros, then (nchunks-1) * 19 digits
   top = raw_load_u64(chunks, (nchunks - 1) * 8) ## u64
-  top_buf = stack_alloc(24)
-  top_len = 0
-  if top == 0
-    raw_store_u8(top_buf, 0, 48)
-    top_len = 1
-  else
-    tv = top
-    while tv != 0
-      q10 = tv / 10
-      raw_store_u8(top_buf, top_len, ((tv - q10 * 10) ## i64) + 48)
-      top_len += 1
-      tv = q10
-  total_len = neg + top_len + (nchunks - 1) * 19
-  out = raw_malloc(total_len + 1)
-  pos = 0
-  if neg != 0
-    raw_store_u8(out, 0, 45)
-    pos = 1
-  k = top_len - 1
-  while k >= 0
-    raw_store_u8(out, pos, raw_load_u8(top_buf, k))
-    pos += 1
-    k -= 1
+  start = __bi_dec_write_head(head, top, neg)
+  pos = 21 - start
+  total_len = pos + (nchunks - 1) * 19
+  out = stack_alloc(1248)
+  if n > 64
+    out = raw_malloc(total_len)
+    if out == 0
+      w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory formatting decimal digits")))
+  raw_memcpy(out, head + start, pos)
   ci = nchunks - 2
   while ci >= 0
-    cv = raw_load_u64(chunks, ci * 8) ## u64
-    d = 18
-    while d >= 0
-      q10 = cv / 10
-      raw_store_u8(out, pos + d, ((cv - q10 * 10) ## i64) + 48)
-      cv = q10
-      d -= 1
+    __bi_dec_write_group(out + pos, raw_load_u64(chunks, ci * 8) ## u64)
     pos += 19
     ci -= 1
-  raw_store_u8(out, total_len, 0)
-  raw_free(chunks)
-  ccall_nobox("w_rt_string_take", out, total_len) ## i64
+  result = w_rt_string_n_known_ascii(out, total_len, 1)
+  if n > 64
+    raw_free(chunks)
+    raw_free(out)
+  result
 
 fn __bi_to_s_base_any(bi, signed_sz, base) (i64 i64 i64) i64
   if base == 10

@@ -41,6 +41,23 @@ check("dnc_len", big.to_s().size(), 501)
   check("negative [places]", ("-" + padded).to_i(), 0 - power - 7)
   check("leading zeros [places]", (("0" * places) + "47").to_i(), 47)
 
+# The two-limb writer can need either two or three decimal groups.
+check("two limbs below third group", ((10 ** 38) - 1).to_s(), "9" * 38)
+check("two limbs with third group", (10 ** 38).to_s(), "1" + ("0" * 38))
+check("two full limbs", ((1 << 128) - 1).to_s(), "340282366920938463463374607431768211455")
+
+# Grow a cached reciprocal, reuse it on a smaller value, and exercise
+# both rounding directions at the boundary between the two halves.
+[16, 22, 16, 64, 128, 256, 512, 128].each ->(groups)
+  half = 19 * (groups >> 1)
+  prefix = half + groups
+  top = 10 ** (prefix + half)
+  middle = 5 * (10 ** (half - 1))
+  head = "1" + ("0" * prefix)
+  check("below half [groups]", (top + middle - 1).to_s(), head + "4" + ("9" * (half - 1)))
+  check("at half [groups]", (top + middle).to_s(), head + "5" + ("0" * (half - 1)))
+  check("above half [groups]", (top + middle + 1).to_s(), head + "5" + ("0" * (half - 2)) + "1")
+
 # One-limb heap values
 p1 = (1 << 60) + 7
 check("one_limb", p1.to_s(), "1152921504606846983")

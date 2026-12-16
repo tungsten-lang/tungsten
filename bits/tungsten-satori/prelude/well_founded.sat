@@ -1,0 +1,28 @@
+-- Values computed through n agree with the diagonal at every j ≤ n.
+-- The compiler must prove this bound separately for each recursive call.
+import logic
+
+-> wf.table (base : α) (step : ℕ → (ℕ → α) → α) : ℕ → ℕ → α
+  | 0 => fun i => base
+  | succ n => fun i => if i = succ n then step n (wf.table base step n) else wf.table base step n i
+
+-> wf.fold (base : α) (step : ℕ → (ℕ → α) → α) (n : ℕ) : α := wf.table base step n n
+
++ wf.next (base : α) (step : ℕ → (ℕ → α) → α) (n : ℕ) :
+    wf.fold base step (succ n) = step n (wf.table base step n)
+  unfold wf.fold; simp only [wf.table.eq_2, if_pos]; rfl
+
++ wf.previous (base : α) (step : ℕ → (ℕ → α) → α) (j n : ℕ) :
+    j ≤ n → wf.table base step n j = wf.fold base step j
+  induction n with h k ih h
+  ·
+    have hz : j = 0 := by omega
+    rw [hz]
+    rfl
+  ·
+    by_cases he : j = succ k
+    · rw [he]
+      rfl
+    · have hle : j ≤ k := by omega
+      rw [wf.table.eq_2]; simp only [he]
+      exact ih hle

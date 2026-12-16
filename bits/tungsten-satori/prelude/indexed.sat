@@ -1,0 +1,10 @@
+-- Fin in theorems and quantifiers carries a checked range premise.
+-- A vector is a total function, observed at indices below its length.
+shape Fin (n : ℕ) := ℕ
+shape NatVec (n : ℕ) := ℕ → ℕ
+
+-> vec.get (n : ℕ) (xs : NatVec n) (i : Fin n) : ℕ := xs i
+
++ fin.lt (n : ℕ) (i : Fin n) : i < n := by exact i_bound
+
++ vec.get_eq (n : ℕ) (xs : NatVec n) (i : Fin n) : vec.get xs i = xs i := by rfl

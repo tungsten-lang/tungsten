@@ -372,7 +372,7 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
 
 SAT_ARG_CONT_KW = build_str_set(["fun", "λ", "at", "using", "with", "from"])
 SAT_NO_ARG_CONT_HEAD = build_str_set(["structure", "prop_structure", "class", "inductive", "namespace", "open", "end",
-   "import", "section", "variable", "notation", "calc", "shape"])
+   "import", "section", "variable", "notation", "calc", "shape", "tactic"])
 
 # A line indented at least four more than the line above it, and starting
 # with an argument, continues that line:

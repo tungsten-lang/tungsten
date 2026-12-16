@@ -737,6 +737,17 @@
   elsif head.kind == :kw && head.text == "instance"
     c = parse_def_cmd(toks, block, true)
     c.kind = :instance
+  elsif head.kind == :id && head.text == "tactic"
+    k = find_top(toks, ":=", 1)
+    if k < 2 || k + 1 >= toks.size || !block.empty?() || toks[1].kind != :id || tac_line_start?(toks[1])
+      raise "expected tactic name parameters := tactic sequence"
+    c = Cmd.new(:tactic)
+    c.name = toks[1].text
+    arr_sub(toks, 2, k - 2).each -> (param)
+      if param.kind != :id || c.params.include?(param.text) || tac_line_start?(param)
+        raise "invalid tactic parameter " + param.text
+      c.params.push(param.text)
+    c.body = arr_sub(toks, k + 1, toks.size - k - 1)
   elsif head.kind == :id && head.text == "shape" && toks.size > 1 && toks[1].kind == :id
     c = parse_shape_cmd(toks)
   elsif head.kind == :sym && head.text == "#"

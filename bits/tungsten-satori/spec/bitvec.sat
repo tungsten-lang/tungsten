@@ -1,0 +1,5 @@
+import bitvec
++ carry32 (x y : BitVec 32) : bv.eq (x + y) (bv.xor x y + bv.shl (bv.and x y) 1) := by sat
++ wrap_byte : bv.eq (bv.of_nat 8 255 + bv.of_nat 8 1) (bv.zero 8) := by decide
++ empty (x : BitVec 0) : bv.eq x (bv.zero 0) := by decide
++ shifted (x : BitVec 8) : bv.eq (bv.shr x 8) (bv.zero 8) := by sat

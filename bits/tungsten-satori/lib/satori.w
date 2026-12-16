@@ -55,6 +55,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   << ""
   << "OPTIONS"
   << "    --no-cache                    bypass .satc verified module cache"
+  << "    --audit                       include foundational dependencies in #axioms (serial, uncached)"
   << ""
   << "ENVIRONMENT"
   << "    SATORI_ROOT       Tungsten checkout (prelude + SAT solver); default: cwd"
@@ -112,6 +113,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   only = nil
   jobs = 0
   no_cache = false
+  audit = false
   files = []
   i = 0
   while i < args.size
@@ -120,6 +122,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
       stats = a == "stats"
     elsif a == "--no-cache"
       no_cache = true
+    elsif a == "--audit"
+      audit = true
     elsif a == "--only" && i + 1 < args.size
       if !satori_digits?(args[i + 1])
         << "error: --only requires a nonnegative theorem index"
@@ -141,6 +145,9 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   if files.size == 0
     << "error: no input files"
     return 1
+  if audit && (jobs > 0 || only != nil)
+    << "error: --audit requires serial proof replay without -j or --only"
+    return 1
   if only == 0
     << SATORI_SPLIT_PROTOCOL
   root = satori_root
@@ -153,6 +160,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
     return 0
   files.each -> (f)
     s = Session.new(root)
+    s.k.audit = audit
     if no_cache
       s.no_cache = true
     s.only = only

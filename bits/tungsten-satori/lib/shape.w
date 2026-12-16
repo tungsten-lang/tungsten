@@ -420,10 +420,22 @@
   # The dimensions are omitted when, read as the full argument list, some
   # operand that carries a shape would stand where a dimension, a scalar or a
   # hypothesis belongs: a matrix is never one of those, so `cmat.mul A B` and
-  # `cmat.mul n A B` cannot be confused. Written dimensions are taken as given
-  # and never checked.
+  # `cmat.mul n A B` cannot be confused. Written matrix dimensions are taken as
+  # given. Finite indices, vectors and words also check explicit widths.
   -> shape_apply(cname, args, force_omitted)
     shape_apply_sig(cname, @shape_sigs[cname], args, force_omitted, false)
+
+  # Only a declared index or an in-range literal may occupy a Fin slot.
+  # Proof applications are checked separately by their kernel premise.
+  -> check_index(cname, arg, expected, actual)
+    operand = shape_unparen(arg)
+    limit = shape_unparen(expected[1][0])
+    if operand.kind == :num && limit.kind == :num
+      if operand.s.to_i >= limit.s.to_i
+        raise cname + ": index " + operand.s + " is outside " + shape_show(expected)
+      return
+    if operand.kind != :id || actual == nil
+      raise cname + ": expected a bounded index of type " + shape_show(expected)
 
   # With `lenient`, a dimension the operands do not determine is left as `_`
   # for unification to solve; this is how a theorem is applied.
@@ -447,7 +459,11 @@
         if psh != nil
           ash = shape_of(args[i])
           if ash != nil
-            shape_match(cname, sig.params[i][0], psh, ash, sig.vars, bind)
+            err = shape_match(cname, sig.params[i][0], psh, ash, sig.vars, bind)
+            if err != nil && !lenient && (psh[0] == "Fin" || psh[0] == "NatVec" || psh[0] == "BitVec")
+              raise err
+          if !lenient && psh[0] == "Fin"
+            check_index(cname, args[i], shape_subst(psh, sig.vars, bind), ash)
         i += 1
       out = args
       if has_holes
@@ -487,6 +503,8 @@
           err = shape_match(cname, sig.params[i][0], psh, ash, sig.vars, bind)
           if err != nil && !lenient
             raise err
+        if !lenient && psh[0] == "Fin"
+          check_index(cname, slots[i], shape_subst(psh, sig.vars, bind), ash)
       i += 1
     out = []
     i = 0

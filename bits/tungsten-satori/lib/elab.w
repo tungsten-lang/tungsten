@@ -231,17 +231,39 @@
       @instances[class_name] = []
     @instances[class_name].push([inst_name, target_ty, dep_tys])
 
-  -> synth_instance(goal_ty, depth = 0)
-    if depth > 8
-      return nil
-    gt = resolve(goal_ty)
+  # One table per request. A later binder can shadow a global dictionary.
+  # Only successes survive backtracking, since a cycle can close through
+  # an alternative instance after the current candidate has been abandoned.
+  -> synth_instance(goal_ty, fixes = nil)
+    fuel = [256]
+    result = solve_instance(goal_ty, {}, {}, fuel, fixes)
+    if result == nil && fuel[0] <= 0
+      raise "instance search exhausted for " + ty_show(goal_ty)
+    result
+
+  -> solve_instance(goal_ty, active, solved, fuel, fixes)
+    gt = fixes == nil ? resolve(goal_ty) : goal_ty
     if gt.tag != :c || !@classes.has_key?(gt.name)
       return nil
+    if solved[gt.id] != nil
+      return solved[gt.id]
+    if active[gt.id] || fuel[0] <= 0
+      return nil
+    fuel[0] -= 1
+    active[gt.id] = true
+    result = find_instance(gt, active, solved, fuel, fixes)
+    active[gt.id] = false
+    if result != nil
+      solved[gt.id] = result
+    result
+
+  -> find_instance(gt, active, solved, fuel, fixes)
     # 1. Local instance hypotheses in scope (innermost first)
-    i = @locals.size - 1
+    locals = fixes == nil ? @locals : fixes
+    i = locals.size - 1
     while i >= 0
-      lv = @locals[i][1]
-      if ty_eq(resolve(lv.ty), gt)
+      lv = locals[i][1]
+      if ty_eq(fixes == nil ? resolve(lv.ty) : lv.ty, gt)
         return lv
       i -= 1
     # 2. Registered global instances (most recently declared first)
@@ -259,12 +281,16 @@
         ok = true
         dep_terms = []
         dep_tys.each -> (dt)
-          d_inst = synth_instance(ty_subst(dt, m), depth + 1)
+          if !ok
+            next
+          d_inst = solve_instance(ty_subst(dt, m), active, solved, fuel, fixes)
           if d_inst == nil
             ok = false
           else
             dep_terms.push(d_inst)
         if ok
+          if fixes != nil
+            return mk_apps(mk_const_raw(inst_name, ty_subst(@k.const_type(inst_name), m)), dep_terms)
           res = const_inst(inst_name)
           dep_terms.each -> (dt_tm)
             res = app(res, dt_tm)
@@ -904,7 +930,7 @@
           ok = true
           dep_terms = []
           dep_tys.each -> (dt)
-            d_inst = synth_instance(ty_subst(dt, m), 1)
+            d_inst = synth_instance(ty_subst(dt, m))
             if d_inst == nil
               ok = false
             else
@@ -1006,6 +1032,14 @@
   -> binder_type(b)
     b.ty == nil ? fresh_meta : elab_type(b.ty)
 
+  # Fin is a bounded binder. As with an explicit ∀ i < n, its range is a
+  # proposition in the kernel, including at n = 0 where it is uninhabited.
+  -> index_guard(b, v)
+    sh = shape_of_type(b.ty)
+    if sh == nil || sh[0] != "Fin" || sh[1].size != 1 || v.ty != ty_nat
+      return nil
+    elab_guard(b.name, v, "<", sh[1][0])
+
   # Term lets can carry free variables under later binders. Abstract a fresh
   # internal variable, retaining the source spelling only as a printing hint.
   -> bound_var(ty)
@@ -1036,8 +1070,10 @@
       return p
     b = bs[i]
     v = bound_var(binder_type(b))
-    guard = nil
+    guard = index_guard(b, v)
     if b.rel != nil
+      if guard != nil
+        raise "Fin already supplies an index bound"
       guard = elab_guard(b.name, v, b.rel, b.bound)
       # ∀ a < 5, …  with a literal bound: the binder defaults to ℕ (as decide expects), so a
       # later ascription (a : ℤ) inserts a coercion instead of retyping the binder
@@ -1183,11 +1219,15 @@
     @allow_auto = auto
     vars = []
     hyps = []
+    index_bounds = []
     binders.each -> (b)
       if b.ty != nil && b.ty.kind == :either && !shape_head?(b.ty.kids[0]) && !type_expr?(b.ty.kids[0])
         hyps.push(b)
       else
         v = mk_var(b.name, binder_type(b))
+        bound = index_guard(b, v)
+        if bound != nil
+          index_bounds.push([b.name + "_bound", bound])
         push_binder(b, v, true)
         vars.push([b.name, v, :var])
     hyp_terms = []
@@ -1203,7 +1243,7 @@
       vt = resolve(p[1].ty)
       if vt.tag == :c && has_laws?(vt.name)
         valid_terms.push([p[0] + "_valid", app(const_inst(vt.name + ".Valid"), p[1])])
-    hyp_terms = valid_terms + hyp_terms
+    hyp_terms = valid_terms + index_bounds + hyp_terms
     # statement = ∀ autobound, ∀ vars, hyps → body
     stmt = body
     i = hyp_terms.size - 1

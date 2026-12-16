@@ -17,9 +17,14 @@
 #     `ring` (commutative-ring normal form), `arith` (Farkas certificates).
 
 + KThm
-  ro :hyps, :concl, :tags
+  ro :hyps, :concl, :tags, :dependencies
 
-  -> new(@hyps, @concl, @tags)
+  -> new(@hyps, @concl, @dependencies, audit = false)
+    # Keep search eligibility and ordinary trust tags independent of audit
+    # mode. Only an audited proof carries the names of foundational axioms.
+    @tags = @dependencies
+    if audit && !@dependencies.empty?()
+      @tags = @dependencies.select(-> (t) !t.starts_with?("foundation:"))
 
   -> to_s
     s = ""
@@ -133,6 +138,7 @@
   -> new(@name, @params, @ctors, @rec_name, @rec_pos, @is_enum)
 
 + KKernel
+  rw :audit
   ro :consts, :types, :axioms, :defs, :inductives, :foundational, :ctor_of, :rec_of, :defcache
 
   -> new
@@ -140,6 +146,7 @@
     @consts = {}
     @axioms = {}
     @foundational = {}
+    @audit = false
     @defs = {}
     @inductives = {}
     @ctor_of = {}
@@ -249,7 +256,7 @@
       raise who + ": not a proposition: " + tm_show(t)
 
   -> thm(hyps, concl, tags)
-    KThm.new(hyps, concl, tags)
+    KThm.new(hyps, concl, tags, @audit)
 
   # ---- primitive rules ------------------------------------------------------
 
@@ -269,13 +276,13 @@
       raise "trans: not equations"
     if !tm_eq(e1.b, e2.a.b)
       raise "trans: middle terms differ: " + tm_show(e1.b) + " vs " + tm_show(e2.a.b)
-    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(e1.a.b, e2.b), tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(e1.a.b, e2.b), tags_union(th1.dependencies, th2.dependencies))
 
   -> sym(th)
     e = th.concl
     if binop_opcode(e) != OP_EQ
       raise "sym: not an equation"
-    thm(th.hyps, eq_tm(e.b, e.a.b), th.tags)
+    thm(th.hyps, eq_tm(e.b, e.a.b), th.dependencies)
 
   -> mk_comb(th1, th2)
     e1 = th1.concl
@@ -284,7 +291,7 @@
       raise "mk_comb: not equations"
     l = mk_app(e1.a.b, e2.a.b)
     r = mk_app(e1.b, e2.b)
-    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(l, r), tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), eq_tm(l, r), tags_union(th1.dependencies, th2.dependencies))
 
   -> abs_rule(v, th)
     if v.tag != :var
@@ -295,7 +302,7 @@
     th.hyps.each -> (h)
       if tm_free_in?(v, h)
         raise "abs: variable " + v.name + " is free in a hypothesis"
-    thm(th.hyps, eq_tm(mk_lam(v, e.a.b), mk_lam(v, e.b)), th.tags)
+    thm(th.hyps, eq_tm(mk_lam(v, e.a.b), mk_lam(v, e.b)), th.dependencies)
 
   -> beta(t)
     if t.tag != :app || t.a.tag != :lam
@@ -318,11 +325,11 @@
       raise "eq_mp: not a propositional equation"
     if !tm_eq(e.a.b, th2.concl)
       raise "eq_mp: mismatch: " + tm_show(e.a.b) + " vs " + tm_show(th2.concl)
-    thm(hyps_union(th1.hyps, th2.hyps), e.b, tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), e.b, tags_union(th1.dependencies, th2.dependencies))
 
   -> deduct_antisym(th1, th2)
     h = hyps_union(hyps_remove(th1.hyps, th2.concl), hyps_remove(th2.hyps, th1.concl))
-    thm(h, eq_tm(th1.concl, th2.concl), tags_union(th1.tags, th2.tags))
+    thm(h, eq_tm(th1.concl, th2.concl), tags_union(th1.dependencies, th2.dependencies))
 
   # m: array of [var, term]
   -> inst(th, pairs)
@@ -340,18 +347,18 @@
     hs = []
     th.hyps.each -> (h)
       hs.push(tm_subst(h, m))
-    thm(hs, tm_subst(th.concl, m), th.tags)
+    thm(hs, tm_subst(th.concl, m), th.dependencies)
 
   # m: Hash tyvar name -> KTy
   -> inst_type(th, m)
     hs = []
     th.hyps.each -> (h)
       hs.push(tm_inst_types(h, m))
-    thm(hs, tm_inst_types(th.concl, m), th.tags)
+    thm(hs, tm_inst_types(th.concl, m), th.dependencies)
 
   -> disch(p, th)
     need_bool(p, "disch")
-    thm(hyps_remove(th.hyps, p), bin("⇒", p, th.concl), th.tags)
+    thm(hyps_remove(th.hyps, p), bin("⇒", p, th.concl), th.dependencies)
 
   -> mp(th1, th2)
     pq = th1.concl
@@ -359,7 +366,7 @@
       raise "mp: not an implication: " + tm_show(th1.concl)
     if !tm_eq(pq.a.b, th2.concl)
       raise "mp: antecedent mismatch: " + tm_show(pq.a.b) + " vs " + tm_show(th2.concl)
-    thm(hyps_union(th1.hyps, th2.hyps), pq.b, tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), pq.b, tags_union(th1.dependencies, th2.dependencies))
 
   -> gen(v, th)
     if v.tag != :var
@@ -367,7 +374,7 @@
     th.hyps.each -> (h)
       if tm_free_in?(v, h)
         raise "gen: " + v.name + " is free in hypothesis " + tm_show(h)
-    thm(th.hyps, quant("∀", v, th.concl), th.tags)
+    thm(th.hyps, quant("∀", v, th.concl), th.dependencies)
 
   -> spec(t, th)
     q = dest_unop_op(th.concl, OP_ALL)
@@ -375,7 +382,7 @@
       raise "spec: not a universal: " + tm_show(th.concl)
     if !ty_eq(q.ty, type_of(t))
       raise "spec: type mismatch instantiating " + tm_show(th.concl) + " with " + tm_show(t)
-    thm(th.hyps, tm_instantiate(q.b, t, 0), th.tags)
+    thm(th.hyps, tm_instantiate(q.b, t, 0), th.dependencies)
 
   # goal: ∃-term `ex` (∃ applied to λ); witness t; th ⊢ body[t]
   -> exists_intro(ex, t, th)
@@ -386,7 +393,7 @@
       raise "exists_intro: witness has wrong type"
     if !tm_eq(tm_instantiate(q.b, t, 0), th.concl)
       raise "exists_intro: theorem does not match instantiated body"
-    thm(th.hyps, ex, th.tags)
+    thm(th.hyps, ex, th.dependencies)
 
   # th_ex ⊢ ∃x. P x ; th has hypothesis P v ; v fresh.
   -> choose(v, th_ex, th)
@@ -405,30 +412,30 @@
     th_ex.hyps.each -> (h)
       if tm_free_in?(v, h)
         raise "choose: witness variable free in existential's hypotheses"
-    thm(hyps_union(th_ex.hyps, rest), th.concl, tags_union(th_ex.tags, th.tags))
+    thm(hyps_union(th_ex.hyps, rest), th.concl, tags_union(th_ex.dependencies, th.dependencies))
 
   -> conj(th1, th2)
-    thm(hyps_union(th1.hyps, th2.hyps), bin("∧", th1.concl, th2.concl), tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), bin("∧", th1.concl, th2.concl), tags_union(th1.dependencies, th2.dependencies))
 
   -> conj1(th)
     pq = th.concl
     if binop_opcode(pq) != OP_AND
       raise "conj1: not a conjunction"
-    thm(th.hyps, pq.a.b, th.tags)
+    thm(th.hyps, pq.a.b, th.dependencies)
 
   -> conj2(th)
     pq = th.concl
     if binop_opcode(pq) != OP_AND
       raise "conj2: not a conjunction"
-    thm(th.hyps, pq.b, th.tags)
+    thm(th.hyps, pq.b, th.dependencies)
 
   -> disj1(th, q)
     need_bool(q, "disj1")
-    thm(th.hyps, bin("∨", th.concl, q), th.tags)
+    thm(th.hyps, bin("∨", th.concl, q), th.dependencies)
 
   -> disj2(p, th)
     need_bool(p, "disj2")
-    thm(th.hyps, bin("∨", p, th.concl), th.tags)
+    thm(th.hyps, bin("∨", p, th.concl), th.dependencies)
 
   -> disj_cases(th, th1, th2)
     pq = th.concl
@@ -437,13 +444,13 @@
     if !tm_eq(th1.concl, th2.concl)
       raise "disj_cases: branch conclusions differ"
     h = hyps_union(th.hyps, hyps_union(hyps_remove(th1.hyps, pq.a.b), hyps_remove(th2.hyps, pq.b)))
-    thm(h, th1.concl, tags_union(th.tags, tags_union(th1.tags, th2.tags)))
+    thm(h, th1.concl, tags_union(th.dependencies, tags_union(th1.dependencies, th2.dependencies)))
 
   # th: Γ ⊢ ⊥  ->  Γ - {p} ⊢ ¬p
   -> not_intro(p, th)
     if !is_const?(th.concl, "⊥")
       raise "not_intro: conclusion is not ⊥"
-    thm(hyps_remove(th.hyps, p), neg_tm(p), th.tags)
+    thm(hyps_remove(th.hyps, p), neg_tm(p), th.dependencies)
 
   -> not_elim(th1, th2)
     p = dest_unop_op(th1.concl, OP_NOT)
@@ -451,13 +458,13 @@
       raise "not_elim: not a negation"
     if !tm_eq(p, th2.concl)
       raise "not_elim: mismatch"
-    thm(hyps_union(th1.hyps, th2.hyps), false_tm, tags_union(th1.tags, th2.tags))
+    thm(hyps_union(th1.hyps, th2.hyps), false_tm, tags_union(th1.dependencies, th2.dependencies))
 
   -> false_elim(th, p)
     if !is_const?(th.concl, "⊥")
       raise "false_elim: conclusion is not ⊥"
     need_bool(p, "false_elim")
-    thm(th.hyps, p, th.tags)
+    thm(th.hyps, p, th.dependencies)
 
   -> truth
     thm([], truth_tm, [])
@@ -475,7 +482,7 @@
     if !tm_eq(tm_instantiate(pl.b, x0, 0), th.concl)
       raise "select: theorem does not match predicate"
     e = mk_app_raw(mk_const_raw("ε", ty_fun(ty_fun(pl.ty, ty_bool), pl.ty)), pl)
-    thm(th.hyps, tm_instantiate(pl.b, e, 0), th.tags)
+    thm(th.hyps, tm_instantiate(pl.b, e, 0), th.dependencies)
 
   # ---- definitions and axioms ---------------------------------------------
 
@@ -504,6 +511,8 @@
     tags = []
     if foundational
       @foundational[name] = true
+      if @audit
+        tags = ["foundation:" + name]
     else
       tags = ["axiom:" + name]
     th = thm([], p, tags)
@@ -617,7 +626,7 @@
     thm([], eq_tm(t, v), [])
 
   -> tagged(th, tag)
-    thm(th.hyps, th.concl, tags_union(th.tags, [tag]))
+    thm(th.hyps, th.concl, tags_union(th.dependencies, [tag]))
 
   # A statement checked by another `satori --only` process (split mode). The
   # tag `split:INDEX` identifies the declaration even when names are reused.
@@ -708,7 +717,7 @@
         poly_add_scaled!(total, pb, q)
         poly_add_scaled!(total, pa, q_neg(q))
         hs = hyps_union(hs, th.hyps)
-        tags = tags_union(tags, th.tags)
+        tags = tags_union(tags, th.dependencies)
       i += 1
     c = Q_ZERO
     total.each -> (m, qv)
@@ -752,7 +761,7 @@
       pb = ring_norm(cmp[2], kind, ctx)
       diff = poly_add(pb, poly_scale(pa, Q_NEG_ONE))
       r_rel = cmp[0] == "<" ? :gt : (cmp[0] == "=" ? :eq : :ge)
-      rows[i] = [diff, r_rel, th.hyps, th.tags]
+      rows[i] = [diff, r_rel, th.hyps, th.dependencies]
       i += 1
     si = 0
     ns = steps.size

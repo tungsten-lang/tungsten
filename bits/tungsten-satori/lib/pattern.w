@@ -17,6 +17,7 @@
     @k = @s.k
     @e = @s.elab
     @parameter_patterns = []
+    @decreasing_step = nil
 
   -> fail(msg)
     raise "def " + @c.name + ": " + msg
@@ -97,6 +98,8 @@
     cases = []
     ctors.each -> (ct)
       cases.push(build_case(ct, r, others, other_tys, motive, fvar, params, arg_tys, rty))
+    if @decreasing_step != nil
+      return compile_decreasing(fvar, cases[0], res_ty)
     rec_c = recursor(rty, motive, cases.size)
     # name := λ params, λ args, rec cases a_r a_others
     avs = []
@@ -295,11 +298,76 @@
     split = bool[cols.size]
     body = match_tree(eqs, rows, envs, cols, ctys, split, fvar, params, motive, other_tys, 0)
     # replace recursive calls  F params.. args..  with  ih_j others..
+    original = body
     body = replace_rec(body, fvar, params, r, others, ys, rec_idx, ihs)
     if tm_free_in?(fvar, body)
+      if rty == ty_nat && cname == "succ" && others.empty?() && params.empty?() && @c.eqns.size == 2
+        @decreasing_step = [ys[0], original]
+        return nil
       fail("recursive call is not structural: recurse on a direct constructor argument (a call on a nested sub-pattern such as rest in x :: y :: rest needs a helper function)")
     inner = mk_lams(ovs, body)
     mk_lams(ys + ihs, inner)
+
+  # A unary natural equation can read several earlier values. Compile it
+  # through the proved history table, retaining the normal structural path
+  # for direct predecessor calls. Validate all decreases before publication.
+  -> compile_decreasing(fvar, base, result)
+    n = @decreasing_step[0]
+    body = @s.d.beta_norm_term(@decreasing_step[1])
+    step = mk_lams([n, fvar], body)
+    ty = ty_funs([result, type_of(step)], fvar.ty)
+    fold = mk_apps(@k.mk_const("wf.fold", ty), [base, step])
+    @e.check(fold)
+    rules = ["wf.next", "wf.previous"].map -> (name)
+      th = @s.theorems[name]
+      subst = {}
+      subst[tm_tyvars(th.concl)[0]] = result
+      @k.spec(step, @k.spec(base, @k.inst_type(th, subst)))
+    next_value = @s.d.beta_norm_thm(@k.spec(n, rules[0]))
+    calls = {}
+    check_decreases(body, fvar, n, rules[1], calls)
+    definition = @s.define_const(@c.name, fold)
+    replace = earlier_values(body, fvar, calls, definition)
+    successor = @k.spec(n, @s.lemma_at("succ_eq_add_one", ty_nat))
+    name = definition.concl.a.b
+    start = @s.d.ap_thm(definition, successor.concl.a.b)
+    equation = @k.trans(@k.trans(start, next_value), replace)
+    pat = @c.eqns[1][0][0]
+    if pat.kind == :binop
+      equation = @k.trans(@k.sym(@s.d.ap_term(name, successor)), equation)
+    zero = @s.eq_by_compute(mk_app(name, mk_nat(0)), base)
+    eqns = [zero, @k.gen(n, equation)]
+    eqns.each_with_index -> (th, i)
+      @s.add_theorem(@c.name + ".eq_" + (i + 1).to_s, th)
+      @s.add_simp_thm(@c.name, th)
+    @s.set_eqns(@c.name, eqns)
+
+  -> check_decreases(t, fvar, n, previous, calls)
+    if !tm_free_in?(fvar, t)
+      return
+    if t.tag != :app
+      fail("recursive call must supply a decreasing natural argument")
+    if tm_eq(t.a, fvar)
+      j = t.b
+      if tm_free_in?(fvar, j)
+        fail("recursive call in a decrease obligation")
+      rule = @k.spec(n, @k.spec(j, previous))
+      bound = rule.concl.a.b
+      begin
+        proof = Prover.new(@s).omega_proof(Goal.new([[n.name, n]], [], bound), [])
+      rescue _miss
+        fail("recursive call is not structural and cannot prove " + tm_show(bound))
+      calls[tm_key(t)] = @k.mp(rule, proof)
+      return
+    check_decreases(t.a, fvar, n, previous, calls)
+    check_decreases(t.b, fvar, n, previous, calls)
+
+  -> earlier_values(t, fvar, calls, definition)
+    if !tm_free_in?(fvar, t)
+      return @k.refl(t)
+    if tm_eq(t.a, fvar)
+      return @k.trans(calls[tm_key(t)], @s.d.ap_thm(@k.sym(definition), t.b))
+    @k.mk_comb(earlier_values(t.a, fvar, calls, definition), earlier_values(t.b, fvar, calls, definition))
 
   # Compile the pattern matrix: rows[k][c] is equation k's pattern for column c (term
   # cols[c] of type ctys[c]); split[c] marks columns already decomposed.

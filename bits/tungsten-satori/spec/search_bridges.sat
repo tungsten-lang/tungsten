@@ -1,0 +1,11 @@
++ mix (f : ℕ → ℕ) (h : ∀ x, f (f x) ≤ x) (a b : ℕ) (hab : f a ≤ b) (hba : b ≤ f a) : f b ≤ a := by auto
++ mix2 (f : ℕ → ℕ) (h : ∀ x, f (f x) = x) (a b : ℕ) (hab : f a ≤ b) (hba : b ≤ f a) : f b = a := by auto
++ mix3 (f : ℕ → ℕ) (P : ℕ → Prop) (h : ∀ x, P x → P (f x)) (a b c : ℕ) (ha : P a) (hab : f a ≤ b) (hba : b ≤ f a) (hc : f b = c) : P c := by auto
++ chain8 (f : ℕ → ℕ) (a0 a1 a2 a3 a4 a5 a6 a7 a8 : ℕ) (P0 P1 P2 P3 P4 P5 P6 P7 P8 : ℕ → Prop) (start : P0 a0) (h0 : ∀ x, P0 x → P1 (f x)) (h1 : ∀ x, P1 x → P2 (f x)) (h2 : ∀ x, P2 x → P3 (f x)) (h3 : ∀ x, P3 x → P4 (f x)) (h4 : ∀ x, P4 x → P5 (f x)) (h5 : ∀ x, P5 x → P6 (f x)) (h6 : ∀ x, P6 x → P7 (f x)) (h7 : ∀ x, P7 x → P8 (f x)) (e0 : a1 = f a0) (e1 : a2 = f a1) (e2 : a3 = f a2) (e3 : a4 = f a3) (e4 : a5 = f a4) (e5 : a6 = f a5) (e6 : a7 = f a6) (e7 : a8 = f a7) : P8 a8 := by auto
++ guard3 (f : ℕ → ℕ) (h : ∀ x, x < 10 → f x ≤ x + 1) (a : ℕ) (ha : a < 8) : (f (f (f a))) ≤ a + 3 := by auto
++ with_guards (f : ℕ → ℕ) (h : ∀ x, x < 10 → f x ≤ x + 1) (a : ℕ) (ha : a < 8) : (f (f (f a))) ≤ a + 3
+  have first : f a ≤ a + 1 := by auto
+  have second : f (f a) ≤ a + 2 := by auto
+  auto
++ split5 (a b c d e : ℕ) (ha : a ≤ 0 ∨ 10 ≤ a) (hb : b ≤ 0 ∨ 10 ≤ b) (hc : c ≤ 0 ∨ 10 ≤ c) (hd : d ≤ 0 ∨ 10 ≤ d) (he : e ≤ 0 ∨ 10 ≤ e) (small : a + b + c + d + e < 10) : a + b + c + d + e = 0 := by omega
++ split8 (a b c d e f g h : ℕ) (ha : a ≤ 0 ∨ 10 ≤ a) (hb : b ≤ 0 ∨ 10 ≤ b) (hc : c ≤ 0 ∨ 10 ≤ c) (hd : d ≤ 0 ∨ 10 ≤ d) (he : e ≤ 0 ∨ 10 ≤ e) (hf : f ≤ 0 ∨ 10 ≤ f) (hg : g ≤ 0 ∨ 10 ≤ g) (hh : h ≤ 0 ∨ 10 ≤ h) (small : a + b + c + d + e + f + g + h < 10) : a + b + c + d + e + f + g + h = 0 := by omega

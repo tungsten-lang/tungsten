@@ -130,6 +130,7 @@ SATORI_GOAL_ELAB = {}
     @split_ne = []
     @nl_mode = false
     @omega_mode = false
+    @omega_candidate = nil
     @omega_splits = []
 
   -> application_conversions
@@ -444,6 +445,44 @@ SATORI_GOAL_ELAB = {}
     out.push(last + arr_sub(toks, k, toks.size - k))
     out
 
+  # Tactic parameters stand for one token or a parenthesized expression.
+  # Keep expansion state across subprovers created by focus and <;>.
+  -> expand_tactic(name, args, line)
+    entry = @session.tactic_aliases[name]
+    stack = @session.tactic_stack
+    if stack.empty?()
+      @session.tactic_fuel = 4096
+    if stack.include?(name) || stack.size >= 32
+      fail("recursive tactic expansion: " + (stack + [name]).join(" → "))
+    substitutions = {}
+    i = 0
+    entry[0].each -> (param)
+      if i >= args.size
+        fail(name + ": missing parameter " + param)
+      j = i
+      if args[i].text == "("
+        j = find_top(args, ")", i)
+        if j < 0
+          fail(name + ": unclosed argument")
+      substitutions[param] = arr_sub(args, i, j - i + 1)
+      i = j + 1
+    if i != args.size
+      fail(name + ": extra arguments")
+    expanded = []
+    entry[1].each -> (token)
+      if token.kind == :id && substitutions.has_key?(token.text)
+        substitutions[token.text].each -> (arg) expanded.push(arg)
+      else
+        expanded.push(Tok.new(token.kind, token.text, line, token.col, token.sp_before, token.sp_after))
+      if expanded.size > @session.tactic_fuel
+        fail("tactic expansion limit in " + name)
+    @session.tactic_fuel -= expanded.size
+    stack.push(name)
+    begin
+      run_node(TacNode.new(expanded, [], line))
+    ensure
+      stack.pop
+
   -> run_tactic(toks, block, line)
     name = toks[0].text
     args = arr_sub(toks, 1, toks.size - 1)
@@ -527,6 +566,7 @@ SATORI_GOAL_ELAB = {}
       tac_linarith(g, args)
     when "omega"
       @omega_mode = true
+      @omega_candidate = nil
       begin
         tac_linarith(g, args)
       rescue e
@@ -584,7 +624,9 @@ SATORI_GOAL_ELAB = {}
           if note == nil && @open_interval_case != nil && @open_interval_case[0] == goal
             note = @open_interval_case[1]
           if note != false
-            refutation = polynomial_counterexample(g.goal, hints)
+            refutation = arithmetic_feedback(g.goal, hints, nil)
+            if refutation == nil
+              refutation = polynomial_counterexample(g.goal, hints)
             if refutation != nil
               note = note == nil ? refutation : note + "\n" + refutation
           if note
@@ -628,6 +670,10 @@ SATORI_GOAL_ELAB = {}
     when "gcongr"
       tac_gcongr(g, args)
     else
+      if !@session.tactic_aliases.empty?()
+        @session.elab.resolve_candidates(name).each -> (candidate)
+          if @session.tactic_aliases.has_key?(candidate)
+            return expand_tactic(candidate, args, line)
       expression = parse_expr_toks(toks)
       if proof_line?(g.goal, expression)
         return close(g, fit(g, proof_ast(g.goal, expression, g.goal.concl)))
@@ -763,39 +809,23 @@ SATORI_GOAL_ELAB = {}
     th_i = m.size > 0 ? @k.inst_type(law_th, m) : law_th
     @d.beta_norm_thm(@k.mp(@k.spec(base_tm, th_i), val_th))
 
-  -> synth_goal_instance(goal, cty, depth = 0)
-    if depth > 8 || cty.tag != :c || !@session.elab.is_class_ty?(cty)
+  # Elaborator and proof applications use the same cycle detection,
+  # local shadowing and request-local table. Proof variables are rigid.
+  -> synth_goal_instance(goal, cty)
+    @session.elab.synth_instance(cty, goal.fixes)
+
+  -> implicit_guard(goal, premise, index_bound)
+    if premise.tag == :app && premise.a.tag == :const && premise.a.name.ends_with?(".Valid")
+      return synth_valid(goal, premise.b, 0)
+    if !index_bound || binop_opcode(premise) != OP_LT || type_of(premise.a.b) != ty_nat
       return nil
-    i = goal.fixes.size - 1
-    while i >= 0
-      fv = goal.fixes[i][1]
-      if ty_eq(fv.ty, cty)
-        return fv
-      i -= 1
-    list = @session.elab.instances[cty.name]
-    if list == nil
-      return nil
-    j = list.size - 1
-    while j >= 0
-      entry = list[j]
-      m = {}
-      if ty_match(entry[1], cty, m)
-        ok = true
-        dep_tms = []
-        entry[2].each -> (dt)
-          sub = synth_goal_instance(goal, ty_subst(dt, m), depth + 1)
-          if sub == nil
-            ok = false
-          else
-            dep_tms.push(sub)
-        if ok
-          g_ty = @k.const_type(entry[0])
-          res = mk_const_raw(entry[0], ty_subst(g_ty, m))
-          dep_tms.each -> (dtm)
-            res = mk_app(res, dtm)
-          return res
-      j -= 1
-    nil
+    goal.hyps.each -> (h)
+      if tm_eq(h[1], premise)
+        return @k.assume(premise)
+    begin
+      Prover.new(@session).linarith_proof(goal.with_concl(premise), [])
+    rescue _open
+      nil
 
   -> synth_valid(goal, tm, depth = 0)
     if depth > 6
@@ -1389,8 +1419,10 @@ SATORI_GOAL_ELAB = {}
         pq = dest_binop(cur, "⇒")
         nq = dest_unop(cur, "¬")
         if pq != nil
-          steps.push([:imp, pq[0]])
-          snames.push(hyp_names != nil && nimp < hyp_names.size ? hyp_names[nimp] : nil)
+          hn = hyp_names != nil && nimp < hyp_names.size ? hyp_names[nimp] : nil
+          bounded = hn != nil && hn.starts_with?(":fin:")
+          steps.push([:imp, pq[0], bounded])
+          snames.push(bounded ? hn.slice(5, hn.size - 5) : hn)
           nimp += 1
           cur = pq[1]
           curs.push(cur)
@@ -1472,7 +1504,7 @@ SATORI_GOAL_ELAB = {}
           if st[0] == :all && !mt.tm.has_key?(var_key(st[1]))
             cty = ty_subst(st[1].ty, mt.ty)
             if @session.elab.is_class_ty?(cty) && !ty_vars(cty).any?(-> (tv) tvs.has_key?(tv))
-              dict = synth_goal_instance(goal, cty, 0)
+              dict = synth_goal_instance(goal, cty)
               if dict != nil
                 mt.m(st[1], dict, 0)
       while si < steps.size
@@ -1482,8 +1514,8 @@ SATORI_GOAL_ELAB = {}
           prem_auto = closed_or_nil(tm_subst(steps[si][1], mt.tm), pvars)
           if prem_auto != nil
             prem_auto = tm_inst_types(prem_auto, mt.ty)
-          if prem_auto != nil && prem_auto.tag == :app && prem_auto.a.tag == :const && prem_auto.a.name.ends_with?(".Valid")
-            vth_auto = synth_valid(goal, prem_auto.b, 0)
+          if prem_auto != nil
+            vth_auto = implicit_guard(goal, prem_auto, steps[si][2])
             if vth_auto != nil
               proofs[si] = vth_auto
               if si > maxused
@@ -1697,7 +1729,7 @@ SATORI_GOAL_ELAB = {}
       if st[0] == :all && !mt.tm.has_key?(var_key(st[1]))
         cty = ty_subst(st[1].ty, mt.ty)
         if @session.elab.is_class_ty?(cty) && !ty_vars(cty).any?(-> (tv) tvs.has_key?(tv))
-          dict = synth_goal_instance(goal, cty, 0)
+          dict = synth_goal_instance(goal, cty)
           if dict != nil
             mt.m(st[1], dict, 0)
     vsi = 0
@@ -1706,12 +1738,11 @@ SATORI_GOAL_ELAB = {}
         prem_v = closed_or_nil(tm_subst(steps[vsi][1], mt.tm), pvars)
         if prem_v != nil
           prem_v = tm_inst_types(prem_v, mt.ty)
-          if prem_v.tag == :app && prem_v.a.tag == :const && prem_v.a.name.ends_with?(".Valid")
-            vth = synth_valid(goal, prem_v.b, 0)
-            if vth != nil
-              proofs[vsi] = vth
-              if vsi > maxused
-                maxused = vsi
+          vth = implicit_guard(goal, prem_v, steps[vsi][2])
+          if vth != nil
+            proofs[vsi] = vth
+            if vsi > maxused
+              maxused = vsi
       vsi += 1
     if deferred_by.size > 0 && (target != nil || deferred_rw_by == nil)
       dsi = 0
@@ -1830,7 +1861,10 @@ SATORI_GOAL_ELAB = {}
   -> hyp_names_for(goal, name)
     if goal.hyp(name) != nil
       return nil
-    @session.hyp_names[name]
+    @session.elab.resolve_candidates(name).each -> (candidate)
+      if @session.hyp_names.has_key?(candidate)
+        return @session.hyp_names[candidate]
+    nil
 
   # Compress repeated numeric factors without expanding their contents.
   # Prove v*v = v^2 once per type, then instantiate at the actual operand.
@@ -5586,7 +5620,14 @@ SATORI_GOAL_ELAB = {}
             if original != nil
               goal = goal.with_concl(original.concl.b)
     solve = -> (c) linarith_leaf(goal.with_concl(c), extra, with_casts)
-    proof = prove_conjuncts(goal.concl, solve)
+    begin
+      proof = prove_conjuncts(goal.concl, solve)
+    rescue failure
+      if @omega_mode
+        note = arithmetic_feedback(g.goal, extra, @omega_candidate)
+        if note != nil
+          fail(failure.to_s + "\n" + note)
+      raise failure
     close(g, original == nil ? proof : @k.eq_mp(@k.sym(original), proof))
 
   -> omega_dvd?(p)
@@ -5874,6 +5915,21 @@ SATORI_GOAL_ELAB = {}
           collect_disjunctions(@k.assume(h[1]), or_facts)
         extra.each -> (th)
           collect_disjunctions(th, or_facts)
+        # Eliminate forced arms before charging the generic split budget.
+        # Prove each exclusion with the linear checker alone. The surviving
+        # theorem retains the disjunction and the constraints actually used.
+        if @split_ne.empty?() && or_facts.size > 4 && or_facts.size <= 32
+          forced = []
+          remaining = []
+          if !propagate_alternatives(goal, extra, or_facts, forced, remaining)
+            raise failure
+          if !forced.empty?()
+            extra = extra + forced
+            or_facts = remaining
+            begin
+              return arith_prove_order(goal, extra)
+            rescue _open
+              0
         or_facts.each -> (dth)
           key = "or:" + tm_key(dth.concl)
           if !@split_ne.include?(key)
@@ -5893,6 +5949,40 @@ SATORI_GOAL_ELAB = {}
             if ok_or
               return @k.disj_cases(dth, left, right)
       raise failure
+
+  # Probe only original endpoints. A feasible arm can refute a tight goal
+  # right away, but only after evaluating the entire sequent. Each arm costs
+  # at most one linear refutation, without recursive splitting.
+  -> propagate_alternatives(goal, extra, disjunctions, forced, remaining)
+    refute = goal.with_concl(@k.false_tm)
+    disjunctions.each -> (dth)
+      pq = dest_binop(dth.concl, "∨")
+      result = nil
+      i = 0
+      while i < 2 && result == nil
+        arm = pq[i]
+        if comparison?(arm)
+          begin
+            absurd = arith_prove_core(refute, extra + forced + [@k.assume(arm)])
+            other = @k.assume(pq[1 - i])
+            impossible = @k.false_elim(absurd, other.concl)
+            result = i == 0 ? @k.disj_cases(dth, impossible, other) : @k.disj_cases(dth, other, impossible)
+          rescue _open
+            a = arm.a.b
+            b = arm.b
+            v = a.tag == :var ? a : b
+            value = a.tag == :lit ? a : b
+            if v.tag == :var && value.tag == :lit
+              choices = {}
+              choices[v.vkey] = value
+              if omega_counterexample?(goal, extra, choices, 128)
+                return false
+        i += 1
+      if result == nil
+        remaining.push(dth)
+      else
+        forced.push(result)
+    true
 
   -> collect_disjunctions(th, out)
     if dest_binop(th.concl, "∨") != nil
@@ -7345,6 +7435,48 @@ SATORI_GOAL_ELAB = {}
         avoid.push(hyp)
     mk_var(fresh_name("w", avoid), ty)
 
+  # Trigger unary rules on established predicates before the Cartesian
+  # expansion of rules and witnesses can fill the fact table.
+  -> auto_predicate_chain(target, facts)
+    if target.tag != :app || target.a.tag != :var
+      return nil
+    rules = {}
+    queue = []
+    facts.each -> (th)
+      p = th.concl
+      if p.tag == :app && p.a.tag == :var
+        queue.push(th)
+      quant = dest_unop(p, "∀")
+      if quant == nil || quant.tag != :lam
+        next
+      imp = dest_binop(quant.b, "⇒")
+      if imp == nil || imp[0].tag != :app || imp[0].a.tag != :var || imp[0].b.tag != :bnd || imp[0].b.idx != 0
+        next
+      key = imp[0].a.vkey
+      if rules[key] == nil
+        rules[key] = []
+      rules[key].push(th)
+    if rules.empty?() || queue.empty?()
+      return nil
+    graph = auto_equality_graph(facts)
+    i = 0
+    while i < queue.size && i < 32
+      th = queue[i]
+      i += 1
+      p = th.concl
+      if p.tag != :app || p.a.tag != :var
+        next
+      if tm_eq(p.a, target.a)
+        eq = auto_equal(p, target, facts, 16, graph)
+        if eq != nil
+          return @k.eq_mp(eq, th)
+      candidates = rules[p.a.vkey]
+      if candidates != nil
+        candidates.each -> (rule)
+          if queue.size < 32
+            auto_add_fact(queue, @k.mp(@k.spec(p.b, rule), th))
+    nil
+
   -> auto_forward(goal, hints = [])
     facts = []
     terms = []
@@ -7355,6 +7487,9 @@ SATORI_GOAL_ELAB = {}
       auto_add_fact(facts, @k.assume(h[1]))
       auto_collect_terms(h[1], terms)
     hints.each -> (hint) auto_add_fact(facts, hint)
+    proof = auto_predicate_chain(goal.concl, facts)
+    if proof != nil
+      return proof
     proof = auto_search_root(goal, facts + [], terms)
     if proof != nil
       return proof
@@ -7402,6 +7537,14 @@ SATORI_GOAL_ELAB = {}
       rescue e
         0
     nil
+
+  -> omega_proof(goal, hints)
+    saved = @omega_mode
+    @omega_mode = true
+    begin
+      linarith_proof(goal, hints)
+    ensure
+      @omega_mode = saved
 
   -> auto_arithmetic_proof(goal, facts, budget)
     if budget[0] <= 0 || (!comparison?(goal.concl) && !numeric_disequality?(goal.concl) && !is_const?(goal.concl, "⊥"))
@@ -7929,7 +8072,37 @@ SATORI_GOAL_ELAB = {}
     goal.hyps.each -> (h)
       if !omega_value?(h[1], OP_TRUE, assignment, budget, evaluator)
         return false
-    extra.all?(-> (th) omega_value?(th.concl, OP_TRUE, assignment, budget, evaluator))
+    if !extra.all?(-> (th) omega_value?(th.concl, OP_TRUE, assignment, budget, evaluator))
+      return false
+    if @omega_mode
+      @omega_candidate = assignment
+    true
+
+  # A search branch can have a different goal and extra assumptions.
+  # Only report assignments checked again against the original sequent.
+  -> arithmetic_feedback(goal, hints, candidate)
+    if goal.fixes.empty?() || goal.fixes.size > 16 || !comparison?(goal.concl)
+      return nil
+    begin
+      if candidate == nil
+        edge = goal.concl.b
+        if edge.tag != :lit
+          return nil
+        candidate = {}
+        goal.fixes.each -> (entry)
+          if ty_eq(entry[1].ty, edge.ty)
+            candidate[entry[1].vkey] = edge
+      values = []
+      goal.fixes.each -> (entry)
+        v = candidate[entry[1].vkey]
+        if v == nil || !ty_eq(type_of(v), entry[1].ty)
+          return nil
+        values.push(entry[0] + " = " + tm_show(v))
+      if omega_witness?(goal, hints, candidate, 128)
+        return "  checked counterexample: " + values.join(", ")
+    rescue _unsupported
+      0
+    nil
 
   -> omega_value?(term, expected, assignment, budget, evaluator)
     if !small_model_term?(term, budget, true)
@@ -8453,6 +8626,23 @@ SATORI_GOAL_ELAB = {}
           return @k.choose(witness, th, @k.exists_intro(goal.concl, witness, body))
     auto_interval_witness(goal, target, facts)
 
+  # Publish a checked equality to the current branch when the last
+  # bound arrives. No search through unrelated pairs of logical facts.
+  -> auto_opposite_bounds(th, facts, stop)
+    a = th.concl.a.b
+    b = th.concl.b
+    if tm_eq(a, b) || !numeric_type?(type_of(a))
+      return
+    j = 0
+    while j < stop
+      other = facts[j]
+      if binop_opcode(other.concl) == OP_LE && tm_eq(a, other.concl.b) && tm_eq(b, other.concl.a.b)
+        anti = @session.lemma_at("le_antisymm", type_of(a))
+        if anti != nil
+          auto_add_fact(facts, @k.mp(@k.mp(@k.spec(b, @k.spec(a, anti)), th), other))
+        return
+      j += 1
+
   -> auto_search(goal, facts, terms, used, depth, budget, arithmetic = nil)
     if auto_arithmetic_counterexample(goal, facts)
       return nil
@@ -8463,6 +8653,8 @@ SATORI_GOAL_ELAB = {}
       if proof != nil
         return proof
     residue = literal_residue(goal.concl)
+    focused = u32[0]
+    rest = u32[0]
     implications = []
     negations = []
     exclusions = []
@@ -8495,6 +8687,14 @@ SATORI_GOAL_ELAB = {}
           auto_specialize_fact(th, quant, terms, facts)
         imp = dest_binop(th.concl, "⇒")
         neg = dest_unop(th.concl, "¬")
+        if binop_opcode(th.concl) == OP_LE
+          auto_opposite_bounds(th, facts, i)
+        if arithmetic != nil && imp != nil
+          c = imp[1]
+          if comparison?(c) && c.a.b.tag == :app && terms.any?(-> (t) tm_eq(t, c.a.b))
+            focused.push(i)
+          else
+            rest.push(i)
         implications.push(imp)
         negations.push(neg)
         if neg != nil && dest_unop(neg, "∃") != nil
@@ -8517,17 +8717,22 @@ SATORI_GOAL_ELAB = {}
         i += 1
       changed = auto_equal_mp(facts)
       if arithmetic != nil
-        if auto_arithmetic_congruence(terms, facts, arithmetic)
-          changed = true
         proof = auto_arithmetic_proof(goal, facts, arithmetic)
         if proof != nil
           return proof
-        # Discharge instantiated guards using only already checked facts.
-        # Retry after new consequences arrive, within the shared solver budget.
+        # Inner calls supply bounds for outer calls. Prefer guards on
+        # applications already present, before trying speculative equalities
+        # or instances created solely by specialization.
         attempted = []
-        facts.each -> (rule)
-          implication = dest_binop(rule.concl, "⇒")
-          if implication != nil && !facts.any?(->(th) tm_eq(th.concl, implication[1]))
+        pos = 0
+        while pos < focused.size + rest.size
+          if changed && !focused.empty?() && pos == focused.size
+            break
+          idx = pos < focused.size ? focused[focused.size - 1 - pos] : rest[pos - focused.size]
+          pos += 1
+          rule = facts[idx]
+          implication = implications[idx]
+          if !facts.any?(->(th) tm_eq(th.concl, implication[1]))
             guard = nil
             facts.each -> (known)
               if tm_eq(known.concl, implication[0])
@@ -8545,6 +8750,8 @@ SATORI_GOAL_ELAB = {}
               auto_add_fact(facts, guard)
               if auto_add_fact(facts, @k.mp(rule, guard))
                 changed = true
+        if !changed && auto_arithmetic_congruence(terms, facts, arithmetic)
+          changed = true
       if !changed
         break
     proof = auto_residue_facts(goal.concl, residue, facts)
@@ -12771,6 +12978,11 @@ SATORI_GOAL_ELAB = {}
       if proof != nil
         return close(g, fit(g, proof))
       fail("auto failed")
+    if seen.empty?() && comparison?(g.goal.concl) && g.goal.hyps.any?(-> (h) binop_opcode(h[1]) == OP_OR)
+      begin
+        return close(g, Prover.new(@session).omega_proof(g.goal, hints))
+      rescue _open
+        0
     alternatives = dest_binop(g.goal.concl, "∨")
     if alternatives != nil
       cases = auto_polynomial_cases(g.goal, alternatives, hints)
@@ -12837,19 +13049,19 @@ SATORI_GOAL_ELAB = {}
         return close(g, fit(g, cases))
       if trial[0] < budget[0]
         budget[0] -= 1
+      alternatives_goals = @goals
       begin
-        saved = @goals
         refs = tac_left_right(g, true)
         tac_auto(refs[0], depth - 1, hints, budget, seen)
         return 0
       rescue e
-        @goals = saved
+        @goals = alternatives_goals
       begin
         refs = tac_left_right(g, false)
         tac_auto(refs[0], depth - 1, hints, budget, seen)
         return 0
       rescue e
-        @goals = saved
+        @goals = alternatives_goals
     if seen.size == 0
       arithmetic = cast_arithmetic_proof(g.goal, hints)
       if arithmetic == nil

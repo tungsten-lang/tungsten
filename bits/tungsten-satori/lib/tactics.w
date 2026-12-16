@@ -612,7 +612,9 @@ SATORI_GOAL_ELAB = {}
             return close(g, fit(g, proof))
         table = PropositionTable.new(@d)
         proof = try_propositions(g.goal, hints, table)
-        if table.overflow
+        if table.overflow && prop_implication_candidate?(g.goal, hints)
+          proof = try_propositions(g.goal, hints, PropositionImplications.new(self), 128)
+        if table.overflow && proof == nil
           proof = try_propositions(g.goal, hints, PropositionTableau.new(self))
         if proof != nil
           return close(g, fit(g, proof))
@@ -8207,10 +8209,10 @@ SATORI_GOAL_ELAB = {}
 
   # Each propositional solver can suggest a valuation. Only a checked
   # counterexample for the original goal can stop the other tactics.
-  -> try_propositions(goal, hints, solver)
+  -> try_propositions(goal, hints, solver, limit = 32)
     proof = solver.prove(goal, hints)
     if proof == nil && solver.assignment != nil
-      note = checked_assignment(goal, hints, solver.assignment, 32)
+      note = checked_assignment(goal, hints, solver.assignment, limit)
       if note != nil
         fail("auto failed\n" + note)
     proof

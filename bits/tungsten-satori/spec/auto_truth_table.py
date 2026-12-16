@@ -4,7 +4,7 @@
 Run from the Tungsten root. This independently checks every implication between
 two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
-Exercise overlapping equivalences with both signs of each premise and target.
+Exercise overlapping equivalences and cycles with all edge signs.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -91,6 +91,19 @@ def main():
                 for premise in reversed(premises):
                     formula = combine(premise, operators[2], formula)
                 cases.append(formula)
+    audit(binary, names, valuations, cases)
+
+    # Every edge of a cycle can enforce agreement or disagreement.
+    # No individual variable is fixed. Refuting a cycle requires paths
+    # in both directions between a literal and its negation.
+    cycle = [a, b, c, d, e, f, g, h, a]
+    edges = [combine(x, operators[3], y) for x, y in zip(cycle, cycle[1:])]
+    cases = []
+    for signs in itertools.product((False, True), repeat=len(edges)):
+        formula = ("False", (False,) * len(valuations))
+        for edge, sign in zip(edges, signs):
+            formula = combine(signed(edge, sign), operators[2], formula)
+        cases.append(formula)
     audit(binary, names, valuations, cases)
 
 

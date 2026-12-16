@@ -19,6 +19,8 @@ proof_source_blocks(path).each -> (block)
   expected = ["with_hint", "wide_hint"].include?(name) ? ["axiom:colors"] : []
   if name == "parity_hint"
     expected = ["axiom:shade"]
+  if name == "binary_hint"
+    expected = ["axiom:color_link"]
   if th.tags != expected
     raise "unexpected proof dependencies for " + name + ": " + th.tags.join(", ")
 
@@ -33,9 +35,10 @@ expected = {
   "invalid_branch" => "p = False, q = False",
   "wide_leak" => "a = False, b = True, c = False, d = True, e = True, f = True, g = False",
   "wide_gap" => "a = True, b = True, c = True, d = True, e = False, f = False, g = False, h = False",
-  "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True"}
+  "parity_gap" => "a = False, b = True, c = True, d = True, e = True, f = True, g = True",
+  "even_cycle" => "a = True, b = False, c = True, d = False, e = True, f = False, g = True, h = False"}
 bad = parse_program(File.read("bits/tungsten-satori/spec/proposition_table_failure.sat"))
-if bad.size != expected.size + 5
+if bad.size != expected.size + 6
   raise "missing propositional controls"
 bad.each -> (cmd)
   s.elab.reset_counter
@@ -129,4 +132,31 @@ controls.each -> (control)
   solver = PropositionParity.new(s.d)
   if solver.prove(control, []) != nil || solver.assignment != nil
     raise "a parity collision or limit produced a result"
+
+# A long path needs every link. Breaking the middle edge must give
+# two independent components and a recheckable assignment.
+vars = []
+links = []
+while vars.size < 128
+  name = "q" + vars.size.to_s
+  v = mk_var(name, ty_bool)
+  if !vars.empty?()
+    links.push(["u" + vars.size.to_s, k.bin("⇒", vars.last[1], v)])
+  vars.push([name, v])
+claim = k.bin("⇒", vars[0][1], vars.last[1])
+proof = PropositionImplications.new(prover).prove(Goal.new(vars, links, claim), [])
+if proof == nil || !tm_eq(proof.concl, claim) || proof.hyps.size != links.size || !proof.tags.empty?()
+  raise "incomplete implication path"
+gap = Goal.new(vars, arr_sub(links, 0, 63) + arr_sub(links, 64, 63), claim)
+graph = PropositionImplications.new(prover)
+if graph.prove(gap, []) != nil || graph.assignment == nil || prover.checked_assignment(gap, [], graph.assignment, 128) == nil
+  raise "missing counterexample to broken implication path"
+
+graph = PropositionImplications.new(prover)
+if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
+  raise "colliding vertices in implication graph"
+ternary = k.bin("∨", x, k.bin("∨", y, atoms[0]))
+graph = PropositionImplications.new(prover)
+if graph.prove(g.add_hyp("ternary", ternary), []) != nil || graph.assignment != nil
+  raise "non-binary clause should fall back to the tableau"
 << "Propositional proof and counterexample checks passed"

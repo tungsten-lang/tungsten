@@ -465,8 +465,16 @@ and `calc` retain their existing proof blocks.
   distinct propositions together in a 64-bit truth table. This proves, for
   example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
   The table guides a proof by ordinary kernel rules and excluded middle.
-  When the goal and facts exceed the table limits, a bounded tableau search
-  assumes the goal is false and looks for a contradiction. It splits
+  Beyond the table limits, larger problems that reduce to one or two
+  literals per clause can use an implication graph (2-SAT). Each clause
+  `p ∨ q` gives the edges `¬p → q` and `¬q → p`. If a proposition and
+  its negation are mutually reachable after assuming the goal false,
+  Satori replays a shortest path each way with ordinary kernel rules.
+  This handles chains of implications, equivalences and exclusions, even
+  when no starting value is known. The graph accepts up to 256 premises
+  and 4,096 term nodes, with room for 256 atoms and 512 clauses including
+  the truth constants and the denied goal.
+  A bounded tableau search handles other cases. It splits
   conjunctions into facts and rules out impossible alternatives before
   branching. For example, given `a ∨ b ∨ c` and `¬a`, it can use `b ∨ c`
   directly. Each session reuses the proofs of the logical rules.
@@ -475,8 +483,10 @@ and `calc` retain their existing proof blocks.
   the ordinary tactics available.
   Repeated predicates and quantified statements can serve as single atoms.
   A failing row for abstract atoms leaves the rest of proof search available.
-  For up to 32 free `Prop` variables the kernel evaluator rechecks the goal,
-  hypotheses and supplied hints before reporting a counterexample.
+  The kernel evaluator rechecks the goal, hypotheses and supplied hints
+  before reporting a counterexample. The implication graph can propose
+  values for up to 128 free `Prop` variables. The other propositional
+  searches support up to 32.
   See [proposition_table.sat](spec/proposition_table.sat).
   Given `P (a+b) (a*b)`, it also proves `P (b+a) (b*a)` by checking a
   polynomial identity for each changed argument.
@@ -2004,9 +2014,10 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 
 `spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
 formulas with conjunction, disjunction, implication, equivalence and negation.
-It also tests 256 mixed formulas and 256 systems of overlapping equivalences
-over eight propositions, trying all 256 valuations of each formula. It checks
-every proof outcome and each reported counterexample.
+It also tests 256 mixed formulas, 256 systems of overlapping equivalences
+and all 256 sign patterns of an eight-variable cycle. It tries all 256
+valuations of each eight-variable formula and checks every proof outcome
+and reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

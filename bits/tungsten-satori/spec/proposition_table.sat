@@ -68,3 +68,19 @@ axiom shade : red ↔ (blue ↔ green)
 + parity_hint : (blue ↔ red) ↔ green := by auto [redundant, shade]
 + parity_local (h : ¬green) (k : red ↔ (blue ↔ green)) :
     (blue ↔ red) ↔ green := by auto [redundant]
+
+-- Each pair of opposing implications forces the two values to differ.
++ odd_cycle (a b c d e f g : Prop) (u : ¬(a ↔ b)) (v : ¬(b ↔ c))
+    (w : ¬(c ↔ d)) (x : ¬(d ↔ e)) (y : ¬(e ↔ f)) (z : ¬(f ↔ g))
+    (last : ¬(g ↔ a)) : False := by tauto
++ binary_links (a b c d e f g h : Prop) (u : a ∨ a) (v : a → ¬¬b)
+    (w : ¬b ∨ c) (x : ¬(c ∧ ¬d)) (y : d ↔ e) (z : ¬¬¬e ∨ f)
+    (last : (f → g) ∧ (g → h)) : h := by aesop
++ binary_predicate (P : ℕ → Prop) (x y : ℕ) (a b c d e : Prop)
+    (u : P x → a) (v : a → b) (w : b → c) (r : c → d) (s : d → e)
+    (t : e → P y) : P x → P y := by auto
+
+axiom color_link : red → blue
++ binary_hint (a b c d e f : Prop) (u : a → red) (v : blue → b)
+    (w : b → c) (x : c → d) (y : d → e) (z : e → f) :
+    a → f := by auto [redundant, color_link]

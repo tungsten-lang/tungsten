@@ -9,3 +9,7 @@
 + opaque_case (P : ℕ → Prop) (x : ℕ) (q : Prop) : P x ∨ q := by auto
 + distinct (P : ℕ → Prop) (x y : ℕ) : P x ↔ P y := by auto
 + different_binders (P Q : ℕ → Prop) : (∀ x : ℕ, P x) ↔ (∀ x : ℕ, Q x) := by auto
++ wide_leak (a b c d e f g : Prop) (h : a ∨ b) (i : a → c) (j : a → ¬c) (k : d ∧ e ∧ f) : g := by auto
++ wide_gap (a b c d e f g h : Prop) (u1 : a → b) (u2 : b → c) (u3 : c → d)
+    (u4 : e → f) (u5 : f → g) (u6 : g → h) : a → h := by auto
++ wide_opaque (P : ℕ → Prop) (a b c d e f : Prop) : a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ (∀ i : ℕ, P i) := by auto

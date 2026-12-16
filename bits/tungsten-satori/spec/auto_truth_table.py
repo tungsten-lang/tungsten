@@ -2,7 +2,8 @@
 """Check auto against truth tables: python3 auto_truth_table.py SATORI_BINARY.
 
 Run from the Tungsten root. This independently checks every implication between
-two formulas built from p, q, their negations, and one binary connective.
+two formulas built from p, q, their negations, and one binary connective,
+plus eight-variable formulas that require more than one machine word.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -24,25 +25,50 @@ def main():
         ("q", tuple(q for _, q in valuations)),
     ]
     base = atoms + [(f"¬{s}", tuple(not v for v in values)) for s, values in atoms]
-    formulas = base[:]
     operators = (
         ("∧", lambda p, q: p and q),
         ("∨", lambda p, q: p or q),
         ("→", lambda p, q: not p or q),
         ("↔", lambda p, q: p == q),
     )
-    for (left, a), (right, b) in itertools.product(base, repeat=2):
-        for symbol, op in operators:
-            formulas.append((f"({left} {symbol} {right})", tuple(op(x, y) for x, y in zip(a, b))))
+
+    def combine(left, operator, right):
+        a, xs = left
+        b, ys = right
+        symbol, op = operator
+        return f"({a} {symbol} {b})", tuple(op(x, y) for x, y in zip(xs, ys))
+
+    formulas = base[:]
+    for left, right in itertools.product(base, repeat=2):
+        for operator in operators:
+            formulas.append(combine(left, operator, right))
 
     cases = []
     for (left, a), (right, b) in itertools.product(formulas, repeat=2):
         cases.append((f"({left} → {right})", tuple(not x or y for x, y in zip(a, b))))
+    audit(binary, "pq", valuations, cases)
 
+    # Vary four connective positions. Compare the two operand orders
+    # on all 256 valuations, including noncommutative implications.
+    names = "abcdefgh"
+    valuations = list(itertools.product((False, True), repeat=len(names)))
+    a, b, c, d, e, f, g, h = zip(names, zip(*valuations))
+    cases = []
+    for x, y, z, outer in itertools.product(operators, repeat=4):
+        left = combine(combine(a, x, b), y, combine(c, z, d))
+        right = combine(combine(e, z, f), y, combine(g, x, h))
+        forward = combine(left, outer, right)
+        reverse = combine(right, outer, left)
+        cases.append((f"({forward[0]} ↔ {reverse[0]})",
+                      tuple(x == y for x, y in zip(forward[1], reverse[1]))))
+    audit(binary, names, valuations, cases)
+
+
+def audit(binary, names, valuations, cases):
     with tempfile.TemporaryDirectory(prefix="satori-truth-table-") as tmp:
         source = Path(tmp) / "propositions.sat"
         source.write_text("".join(
-            f"+ prop_{i} (p q : Prop) : {formula} := by auto\n"
+            f"+ prop_{i} ({' '.join(names)} : Prop) : {formula} := by auto\n"
             for i, (formula, _) in enumerate(cases)
         ), encoding="utf-8")
         result = subprocess.run(
@@ -54,6 +80,7 @@ def main():
     failed = set()
     witnesses = set()
     current = None
+    witness = re.compile("  checked counterexample: " + ", ".join(f"{name} = (True|False)" for name in names))
     for line in result.stdout.splitlines():
         match = re.match(r"^✓ prop_(\d+) : ", line)
         if match:
@@ -63,7 +90,7 @@ def main():
         if match:
             current = int(match.group(1))
             failed.add(current)
-        match = re.fullmatch(r"  checked counterexample: p = (True|False), q = (True|False)", line)
+        match = witness.fullmatch(line)
         if match:
             valuation = tuple(value == "True" for value in match.groups())
             if current is None or cases[current][1][valuations.index(valuation)]:

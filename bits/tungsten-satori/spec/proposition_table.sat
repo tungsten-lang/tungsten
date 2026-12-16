@@ -28,3 +28,22 @@ axiom redundant : green
 + with_hint (h : red → blue) : blue := by auto [redundant, colors]
 + local_fact (h : red ∨ blue) (k : red → blue) : blue := by auto [colors]
 + ignore_hint : red ∨ ¬red := by auto [colors]
+
+-- More atoms than a single truth table can hold.
++ wide_morgan (a b c d e f g h : Prop) :
+    ¬(a ∧ b ∧ c ∧ d ∧ e ∧ f ∧ g ∧ h) ↔ (¬a ∨ ¬b ∨ ¬c ∨ ¬d ∨ ¬e ∨ ¬f ∨ ¬g ∨ ¬h) := by tauto
++ wide_rotate (a b c d e f g h i j k l m n o p : Prop) :
+    (a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ g ∨ h ∨ i ∨ j ∨ k ∨ l ∨ m ∨ n ∨ o ∨ p) ↔
+    (p ∨ o ∨ n ∨ m ∨ l ∨ k ∨ j ∨ i ∨ h ∨ g ∨ f ∨ e ∨ d ∨ c ∨ b ∨ a)
+  aesop
++ wide_join (a b c d e f g h : Prop) (u : a ∨ b ∨ c ∨ d ∨ e ∨ f ∨ g)
+    (u1 : a → h) (u2 : b → h) (u3 : c → h) (u4 : d → h)
+    (u5 : e → h) (u6 : f → h) (u7 : g → h) : h := by auto
++ wide_chain (a b c d e f g h : Prop)
+    (u1 : a ↔ b) (u2 : b ↔ c) (u3 : c ↔ d) (u4 : d ↔ e)
+    (u5 : e ↔ f) (u6 : f ↔ g) (u7 : g ↔ h) : a ↔ h := by auto
++ wide_hint (a b c d e : Prop) (u : red → a) (v : blue → a)
+    (u1 : a → b) (u2 : b → c) (u3 : c → d) (u4 : d → e) : e := by auto [redundant, colors]
++ wide_abstract (P : ℕ → Prop) (a b c d e f : Prop) :
+    ((∀ i : ℕ, P i) → a ∨ b ∨ c ∨ d ∨ e ∨ f) ∨ ((a ∨ b ∨ c ∨ d ∨ e ∨ f) → ∀ j : ℕ, P j)
+  auto

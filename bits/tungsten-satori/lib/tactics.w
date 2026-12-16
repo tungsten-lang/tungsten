@@ -608,6 +608,9 @@ SATORI_GOAL_ELAB = {}
       if use_prop_table?(g.goal, hints)
         table = PropositionTable.new(@d)
         proof = table.prove(g.goal, hints)
+        if table.overflow
+          table = PropositionTableau.new(self)
+          proof = table.prove(g.goal, hints)
         if proof != nil
           return close(g, fit(g, proof))
         if table.assignment != nil

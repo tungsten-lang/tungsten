@@ -457,6 +457,14 @@ and `calc` retain their existing proof blocks.
   distinct propositions together in a 64-bit truth table. This proves, for
   example, `(p → q) ∨ (q → p)` and `¬(p ↔ q) ↔ (p ∨ q) ∧ ¬(p ∧ q)`.
   The table guides a proof by ordinary kernel rules and excluded middle.
+  When the goal and facts exceed the table limits, a bounded tableau search
+  assumes the goal is false and looks for a contradiction. It splits
+  conjunctions into facts and rules out impossible alternatives before
+  branching. For example, given `a ∨ b ∨ c` and `¬a`, it can use `b ∨ c`
+  directly. Each session reuses the proofs of the logical rules.
+  This search accepts up to 64 premises and 1,024 term nodes, with a shared
+  limit of 64 case splits and 4,096 processing steps. Reaching a limit leaves
+  the ordinary tactics available.
   Repeated predicates and quantified statements can serve as single atoms.
   A failing row for abstract atoms leaves the rest of proof search available.
   For free `Prop` variables the kernel evaluator rechecks the goal, hypotheses
@@ -1988,7 +1996,8 @@ alternative's tuple on the globally first open goal, so `d` appeared in the firs
 
 `spec/auto_truth_table.py` independently evaluates 4,624 two-variable propositional
 formulas with conjunction, disjunction, implication, equivalence and negation.
-It checks every proof outcome and the valuation reported for each false formula.
+It also tests 256 formulas over eight propositions, trying all 256 valuations
+of each formula. It checks every proof outcome and each reported counterexample.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

@@ -435,8 +435,10 @@ use ./par
       lla64_sort_slot_candidates(g_cands)
       lla64_sort_slot_candidates(f_cands)
 
-      # Map call-free intra-block GPR temporaries directly to zero-save caller-saved `R_X13..R_X15, R_X8`!
-      if fast_map != nil && !@has_inline_asm
+      # The linear scan excludes values defined by, consumed by or live
+      # across inline assembly. An unrelated asm block need not force
+      # all of the function's short-lived GPR values onto the stack.
+      if fast_map != nil
         fast_regs = [R_X13, R_X14, R_X15, R_X8]
         fkeys = fast_map.keys()
         fki = 0

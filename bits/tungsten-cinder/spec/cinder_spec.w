@@ -58,6 +58,42 @@ describe "Cinder host & assemblers" ->
     expect(a.byte_len() > 20).to eq(true)
     expect(a.rel_off.size()).to eq(2)
 
+  it "encodes NEON bit counts, widening sums and logical operations" ->
+    a = CinderA64.new(64)
+    st = A64AsmState.new(a)
+    st.assemble_text("cnt.16b v0, v0\nuadalp.8h v4, v0\nadd.8h v4, v4, v6\nuaddlv.8h s0, v4\nfmov w0, s0\neor.16b v4, v4, v4\nand.16b v0, v0, v4")
+    expected = [0x4E205800, 0x6E206804, 0x4E668484, 0x6E703880, 0x1E260000, 0x6E241C84, 0x4E241C00]
+    expect(a.byte_len()).to eq(expected.size() * 4)
+    i = 0
+    while i < expected.size()
+      expect(a.buf.read_u32_le(i * 4)).to eq(expected[i])
+      i += 1
+
+  it "keeps only call-free temporaries in scratch GPRs around assembly" ->
+    ir = <<~LLVM
+      define i64 @around(i64 %n) {
+      entry:
+        %before = add i64 %n, 1
+        %across = xor i64 %before, 5
+        %arg = add i64 %n, 2
+        %out = call i64 asm sideeffect "mov $0, $1", "=r,r,~{x13}"(i64 %arg)
+        %after = add i64 %out, 3
+        %sum = add i64 %after, %across
+        ret i64 %sum
+      }
+    LLVM
+    info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+    fn_ir = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+    ll_assign_stack_slots(fn_ir)
+    fc = LLA64FuncCompiler.new(fn_ir, info, true, CinderOptConfig.new(3))
+    fc.compute_layout()
+    expect(fc.has_inline_asm).to eq(true)
+    ["before", "across", "arg", "out", "after"].each ->(name)
+      reg = fc.slot_reg_g[fn_ir.val_slot[fn_ir.val_map[name]]]
+      expect([R_X8, R_X13, R_X14, R_X15].include?(reg)).to eq(name == "before" || name == "after")
+
+
   it "encodes x86_64 REX/ModRM/SIB instructions, branches, SSE2, and ELF relocations" ->
     x = CinderX64.new(64)
     l_done = x.new_label()

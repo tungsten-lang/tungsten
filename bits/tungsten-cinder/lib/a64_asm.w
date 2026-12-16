@@ -51,6 +51,7 @@ use ./a64
   return [rn, :w] if c0 == 119   # 'w'
   return [rn, :q] if c0 == 113   # 'q'
   return [rn, :v] if c0 == 118   # 'v'
+  return [rn, :s] if c0 == 115
   return [rn, :d] if c0 == 100   # 'd'
   nil
 
@@ -546,9 +547,22 @@ use ./a64
       elsif ml == "neg.2d"
         vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1])
         a.neg_2d(vd[0], vn[0])
-      elsif ml == "orr.16b"
+      elsif ml == "orr.16b" || ml == "and.16b" || ml == "eor.16b" || ml == "add.8h"
         vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1]); vm = a64_asm_parse_reg(ops[2])
-        a.orr_16b(vd[0], vn[0], vm[0])
+        a.orr_16b(vd[0], vn[0], vm[0]) if ml == "orr.16b"
+        a.and_16b(vd[0], vn[0], vm[0]) if ml == "and.16b"
+        a.eor_16b(vd[0], vn[0], vm[0]) if ml == "eor.16b"
+        a.add_8h(vd[0], vn[0], vm[0]) if ml == "add.8h"
+      elsif ml == "cnt.16b" || ml == "uadalp.8h" || ml == "uaddlv.8h"
+        vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1])
+        a.cnt_16b(vd[0], vn[0]) if ml == "cnt.16b"
+        a.uadalp_8h(vd[0], vn[0]) if ml == "uadalp.8h"
+        a.uaddlv_8h(vd[0], vn[0]) if ml == "uaddlv.8h"
+      elsif ml == "fmov"
+        rd = a64_asm_parse_reg(ops[0]); sn = a64_asm_parse_reg(ops[1])
+        if rd == nil || sn == nil || rd[1] != :w || sn[1] != :s
+          raise "Cinder arm64: expected fmov wD, sN"
+        a.fmov_w_s(rd[0], sn[0])
       elsif ml == "ushl.2d"
         vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1]); vm = a64_asm_parse_reg(ops[2])
         a.ushl_2d(vd[0], vn[0], vm[0])

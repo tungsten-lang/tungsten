@@ -1622,9 +1622,14 @@ fn __bdiv_invert_pi1(d1, d0) (i64 i64) i64
     r = raw_load_u64(rslot, 0)
     raw_store_u64(bpow, k * 8, r)
     k += 1
-  sq_lo = r * r
-  sq_hi = __bdiv_mulhi_u64(r, r)
-  __bdiv_qr_preinv(sq_hi, sq_lo, d, dinv, rslot)
+  # The two-word fold advances its high word by nine powers.
+  # The portable interleaved streams instead advance by sixteen.
+  on arm64
+    __bdiv_qr_preinv(r ## i64, 0, d, dinv, rslot)
+  on !arm64
+    sq_lo = r * r ## i64
+    sq_hi = __bdiv_mulhi_u64(r ## i64, r ## i64) ## i64
+    __bdiv_qr_preinv(sq_hi, sq_lo, d, dinv, rslot)
   raw_store_u64(bpow, 64, raw_load_u64(rslot, 0))
   0
 
@@ -1639,6 +1644,120 @@ fn __bdiv_invert_pi1(d1, d0) (i64 i64) i64
       return bptr
   __bdiv_preinv_bpow_fill(bpow_stack, d, dinv, rslot)
   bpow_stack
+
+on arm64
+  # For normalized d and a positive number of limbs, keep a
+  # two-word residue until the very end. For each block accumulate
+  # p[0] + sum(p[i] * (B^i mod d)) + lo*bp8 + hi*bp9 in three
+  # words, where B = 2^64. The top word is at most 9. Fold it with
+  # bp2. If that overflows, the new high word is tiny, so adding
+  # bp1 = B-d fits. One subtraction then suffices to normalize the
+  # high word for the final reciprocal reduction.
+  fn __bdiv_fold_words(a, n, bp, d, inv) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      and x8, x1, #7
+      sub x1, x1, x8
+      add x1, x0, x1, lsl #3
+      mov x5, xzr
+      mov x6, xzr
+      cbz x8, 1f
+      ldr x5, [x1]
+      mov x7, xzr
+      mov x9, x2
+      add x11, x1, #8
+      sub x8, x8, #1
+      cbz x8, 3f
+    2:
+      ldr x12, [x11], #8
+      ldr x13, [x9], #8
+      mul x14, x12, x13
+      umulh x15, x12, x13
+      adds x5, x5, x14
+      adcs x6, x6, x15
+      adc x7, x7, xzr
+      sub x8, x8, #1
+      cbnz x8, 2b
+      b 3f
+    1:
+      sub x1, x1, #64
+      ldp x11, x12, [x2, #56]
+      ldp x8, x9, [x1]
+      mul x13, x5, x11
+      umulh x14, x5, x11
+      mul x15, x6, x12
+      umulh x16, x6, x12
+      adds x5, x13, x8
+      adc x6, x14, xzr
+      adds x5, x5, x15
+      adcs x6, x6, x16
+      adc x7, xzr, xzr
+      ldr x10, [x2]
+      mul x13, x9, x10
+      umulh x14, x9, x10
+      adds x5, x5, x13
+      adcs x6, x6, x14
+      adc x7, x7, xzr
+      ldp x8, x9, [x1, #16]
+      ldp x11, x12, [x2, #8]
+      mul x13, x8, x11
+      umulh x14, x8, x11
+      mul x15, x9, x12
+      umulh x16, x9, x12
+      adds x5, x5, x13
+      adcs x6, x6, x14
+      adc x7, x7, xzr
+      adds x5, x5, x15
+      adcs x6, x6, x16
+      adc x7, x7, xzr
+      ldp x8, x9, [x1, #32]
+      ldp x11, x12, [x2, #24]
+      mul x13, x8, x11
+      umulh x14, x8, x11
+      mul x15, x9, x12
+      umulh x16, x9, x12
+      adds x5, x5, x13
+      adcs x6, x6, x14
+      adc x7, x7, xzr
+      adds x5, x5, x15
+      adcs x6, x6, x16
+      adc x7, x7, xzr
+      ldp x8, x9, [x1, #48]
+      ldp x11, x12, [x2, #40]
+      mul x13, x8, x11
+      umulh x14, x8, x11
+      mul x15, x9, x12
+      umulh x16, x9, x12
+      adds x5, x5, x13
+      adcs x6, x6, x14
+      adc x7, x7, xzr
+      adds x5, x5, x15
+      adcs x6, x6, x16
+      adc x7, x7, xzr
+    3:
+      ldp x10, x11, [x2]
+      mul x13, x7, x11
+      umulh x14, x7, x11
+      adds x5, x5, x13
+      adcs x6, x6, x14
+      csel x10, x10, xzr, hs
+      add x6, x6, x10
+      cmp x1, x0
+      b.hi 1b
+      subs x7, x6, x3
+      csel x6, x7, x6, hs
+      mul x8, x6, x4
+      umulh x9, x6, x4
+      add x6, x6, #1
+      adds x8, x8, x5
+      adc x9, x9, x6
+      msub x5, x9, x3, x5
+      add x10, x5, x3
+      cmp x8, x5
+      csel x5, x10, x5, lo
+      subs x10, x5, x3
+      csel x0, x10, x5, hs
+      ret
+    ASM
 
 -> __bdiv_mod_fold_slice(p, len, bpow, d, dinv, rslot) (i64 i64 i64 i64 i64 i64) i64
   cur = p + len * 8
@@ -1667,9 +1786,110 @@ fn __bdiv_invert_pi1(d1, d0) (i64 i64) i64
     r = __bdiv_mod_fold8_step(r, raw_load_u64(bpow, 56), cur, bpow, d, dinv)
   r
 
+on arm64
+  # Process the remaining quotient words from high to low. If split
+  # is nonzero, the prefix reduction already supplies the remainder
+  # entering the low half. Interleave the two independent recurrences,
+  # keeping both remainders in registers. Each stream uses the same
+  # reciprocal and two corrections as __bdiv_qr_preinv.
+  fn __bdiv_normalized_words(q, a, count, d, inv, r, split, low_r) (i64 i64 i64 i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      cbz x6, 2f
+      sub x16, x2, x6
+    1:
+      sub x2, x2, #1
+      sub x6, x6, #1
+      ldr x8, [x1, x2, lsl #3]
+      ldr x9, [x1, x6, lsl #3]
+      mul x10, x5, x4
+      umulh x12, x5, x4
+      mul x11, x7, x4
+      umulh x13, x7, x4
+      add x14, x5, #1
+      add x15, x7, #1
+      adds x10, x10, x8
+      adc x12, x12, x14
+      adds x11, x11, x9
+      adc x13, x13, x15
+      msub x5, x12, x3, x8
+      msub x7, x13, x3, x9
+      add x14, x5, x3
+      add x15, x7, x3
+      cmp x10, x5
+      sbc x12, x12, xzr
+      csel x5, x14, x5, lo
+      cmp x11, x7
+      sbc x13, x13, xzr
+      csel x7, x15, x7, lo
+      subs x14, x5, x3
+      cinc x12, x12, hs
+      csel x5, x14, x5, hs
+      subs x15, x7, x3
+      cinc x13, x13, hs
+      csel x7, x15, x7, hs
+      str x12, [x0, x2, lsl #3]
+      str x13, [x0, x6, lsl #3]
+      sub x16, x16, #1
+      cbnz x16, 1b
+      mov x2, x6
+      mov x5, x7
+    2:
+      cbz x2, 5f
+    3:
+      sub x2, x2, #1
+      ldr x8, [x1, x2, lsl #3]
+      mul x10, x5, x4
+      umulh x12, x5, x4
+      add x14, x5, #1
+      adds x10, x10, x8
+      adc x12, x12, x14
+      msub x5, x12, x3, x8
+      add x14, x5, x3
+      cmp x10, x5
+      sbc x12, x12, xzr
+      csel x5, x14, x5, lo
+      subs x14, x5, x3
+      csel x5, x14, x5, hs
+      cbz x0, 4f
+      cinc x12, x12, hs
+      str x12, [x0, x2, lsl #3]
+    4:
+      cbnz x2, 3b
+    5:
+      mov x0, x5
+      ret
+    ASM
+
+  # A full-width divisor needs no bit normalization. For recurring
+  # divisors, fold the high half once to start a second quotient stream.
+  # The high stream excludes the leading word, so it can never be longer
+  # than the low one. A cold divisor keeps the linear path for short inputs.
+  -> __bdiv_norm_arm(q, a, n, d, cache, sc) (i64 i64 i64 i64 i64 i64) i64
+    use_fold = n >= (q == 0 ? 8 : 16) && (n >= 64 || (cache != 0 && (raw_load_u64(cache, 0) == d || raw_load_u64(cache, 8) == d)))
+    inv = __bdiv_preinv_cached(d, cache) ## i64
+    h = raw_load_u64(a, (n - 1) * 8) ## i64
+    lead = 1 - __rt_ult64(h, d) ## i64
+    r = h - (d & (0 - lead)) ## i64
+    if use_fold
+      powers = __bdiv_preinv_bpow_cached(d, inv, cache, sc + 16, sc) ## i64
+      if q == 0
+        return __bdiv_fold_words(a, n, powers, d, inv)
+      m = n >> 1 ## i64
+      low_r = __bdiv_fold_words(a + m * 8, n - m, powers, d, inv) ## i64
+      raw_store_u64(q, (n - 1) * 8, lead)
+      return __bdiv_normalized_words(q, a, n - 1, d, inv, r, m, low_r)
+    if q != 0
+      raw_store_u64(q, (n - 1) * 8, lead)
+    __bdiv_normalized_words(q, a, n - 1, d, inv, r, 0, 0)
+
 -> __bdiv_wide_preinv_cached(quotient, a, alen, d, cache) (i64 i64 i64 i64 i64) i64
+  if alen <= 0
+    return 0
   tls = __bi_tls(0)
-  sc = tls + 15360 # 128B local scratch at end of TLS (non-reentrant leaf)
+  sc = tls + 15360 ## i64
+  on arm64
+    if d < 0
+      return __bdiv_norm_arm(quotient, a, alen, d, cache, sc)
   rslot = sc
   rslot2 = sc + 8
   bpow_stack = sc + 16
@@ -1940,6 +2160,10 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       r = __bdiv_reduce_u64_recip((r << 32) | (ai & 4294967295), d, recip)
       i -= 1
     return r
+  on arm64
+    if d < 0 && alen > 0
+      tls = __bi_tls(0) ## i64
+      return __bdiv_norm_arm(0, a, alen ## i64, d, __bi_div_cache(tls), tls + 15360)
   cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
   if d < 0 && alen >= 16
     # For short inputs the eight reciprocal steps to set up the
@@ -3288,7 +3512,7 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
   sc = raw_malloc(32)
   al = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   bl = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
-  alen = raw_load_i32(sc, 16)
+  alen = raw_load_i32(sc, 16) ## i64
   blen = raw_load_i32(sc, 20)
   res_neg = ((alen < 0) != (blen < 0)) ? 1 : 0
   a_abs = alen < 0 ? (0 - alen) : alen
@@ -3316,14 +3540,14 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
 -> __bdiv_div_any(a, b) (i64 i64) i64
   Tungsten.export!("bigint_div_any")
   if __rt_is_bigint?(a) != 0 && __rt_is_bigint?(b) != 0
-    aa = __bdiv_as_bigint(a)
+    aa = __bdiv_as_bigint(a) ## i64
     bb = __bdiv_as_bigint(b)
     as_sz = __bdiv_view_size(a)
     bs_sz = __bdiv_view_size(b)
     if bs_sz == 1 || bs_sz == -1
-      neg = ((as_sz < 0) != (bs_sz < 0)) ? 1 : 0
-      alen = as_sz < 0 ? (0 - as_sz) : as_sz
-      d = raw_load_u64(bb, 16)
+      neg = ((as_sz < 0) != (bs_sz < 0)) ? 1 : 0 ## i64
+      alen = as_sz < 0 ? (0 - as_sz) : as_sz ## i64
+      d = raw_load_u64(bb, 16) ## i64
       if alen == 0
         return __rt_box_int(0)
       if alen == 1
@@ -3334,6 +3558,14 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
           __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_udiv64(av, d) ## i64, neg ## i64) ## i64) + 0
       q = 0
+      on arm64
+        if alen > 4 && d < 0 && d + d != 0
+          tls = __bi_tls(0) ## i64
+          dest = __bi_alloc_hot_from_tls(tls, alen) ## i64
+          __bdiv_norm_arm(dest + 16, aa + 16, alen, d, __bi_div_cache(tls), tls + 15360)
+          size = alen - (raw_load_u64(dest, 8 + alen * 8) == 0 ? 1 : 0) ## i64
+          raw_store_u32(dest, 4, neg != 0 ? (0 - size) : size)
+          return __bdiv_box_bigint(dest)
       if alen <= 4 && d < 0
         q = __bdiv_mag_div_single_small_norm(aa + 16, alen, d)
       else

@@ -993,6 +993,7 @@ on macos && arm64
 # entry orders it: the top limbs decide when they differ, otherwise the full
 # descending limb scan (mag_cmp).
 fn __bigint_equal_compare_raw(ap, bp, n) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
   top_offset = (n - 1) * 8 ## i64
   atop = raw_load_u64(ap, top_offset) ## u64
   btop = raw_load_u64(bp, top_offset) ## u64
@@ -1175,16 +1176,16 @@ on macos && arm64
 # above n (bigint_alloc_capacity rounds n+1 up; the subtract path's
 # smallest-fit take lands in the same class for every width here).
 fn __bigint_equal_class_alloc_raw(n) (i64) i64
+  Tungsten.alwaysinline!
   if n <= 7
     return ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
   if n <= 15
     return ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-  ccall_nobox("w_bigint_alloc_hot32_exact_raw") ## i64
+  if n <= 31
+    return ccall_nobox("w_bigint_alloc_hot32_exact_raw") ## i64
+  ccall_nobox("w_bigint_alloc_hot", n + 1 ## i64) ## i64
 
-# Positive equal-width add at the widths without a fixed C kernel (5..7,
-# 9..15, 17..23). C runs its blocked bn_add_n loop from
-# bigint_add_equal_fast; source takes the same hot class, runs the quad
-# adcs loop, and publishes the carry limb unconditionally as C does.
+# Reserve a spare carry limb, even if no carry is produced.
 fn __bigint_add_equal_generic_raw(a, b, n) (i64 i64 i64) i64
   result = __bigint_equal_class_alloc_raw(n) ## i64
   mask = 140737488355327 ## i64
@@ -1192,7 +1193,9 @@ fn __bigint_add_equal_generic_raw(a, b, n) (i64 i64 i64) i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
   carry = asm_add_no(rp, 0, ap, 0, bp, 0, n) ## i64
-  ccall_nobox("w_bigint_add_equal_finish_raw", result, n, carry)
+  raw_store_u64(rp, n * 8, carry)
+  raw_store_u32(rp - 16, 4, n + carry)
+  result
 
 # Positive equal-width subtract at the same widths: C's boxed equal route
 # (top-limb compare with the full scan on a tie, bn_sub_n over larger minus
@@ -1214,10 +1217,8 @@ on macos && arm64
       negative = 1
     result = __bigint_equal_class_alloc_raw(n) ## i64
     rp = (result & mask) + 16 ## i64
-    # The quad loop holds parity through 15 limbs; from 17 its per-iteration
-    # overhead measured 5-8% behind C's blocked loop, so those widths take
-    # straight-line chains.
-    if n >= 17
+    # Preserve the straight-line chains at widths 17 through 23.
+    if n >= 17 && n <= 23
       top = 0 ## i64
       case n
         17 =>
@@ -1236,6 +1237,9 @@ on macos && arm64
           top = __bigint_sub23_equal_exact(rp, lp, sp) ## i64
       return ccall_nobox("w_bigint_sub_equal_top_finish_raw", result, n, negative, top)
     asm_sub_no(rp, 0, lp, 0, sp, 0, n)
+    if raw_load_u64(rp, (n - 1) * 8) != 0
+      raw_store_u32(rp - 16, 4, negative == 0 ? n : (0 - n))
+      return result
     ccall_nobox("w_bigint_sub_equal_finish_raw", result, n, negative)
 
 # Out-of-line generic body shared by BigInt#+ and BigInt#-: unequal

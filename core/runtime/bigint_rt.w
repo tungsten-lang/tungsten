@@ -213,47 +213,50 @@ fn w_rt_bigint_alloc_raw_hot(cap_in) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot")
   Tungsten.alwaysinline!
   req = (cap_in < 1 ? 1 : cap_in) & 0x7FFF_FFFF
-  pool = __bi_pool()
-  hw = raw_load_u64(pool, 0)
-  hc = __rt_lshr64(hw, 48)
-  if __rt_ult64(hc - req, req) != 0
-    raw_store_u64(pool, 0, 0)
-    hp = hw & 0x0000_FFFF_FFFF_FFFF
-    raw_store_u8(hp, 0, 1)
-    raw_store_u8(hp, 1, 0)
-    return hp
+  # Cold allocation already initializes the per-thread pool. Don't
+  # carry its calloc and slot address through every successful hit.
+  __bi_alloc_hot_from_tls(raw_load_u64(__bi_tls_slot(0), 0), req)
+
+fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
+  Tungsten.alwaysinline!
+  if tls != 0
+    pool = tls + 16384
+    hw = raw_load_u64(pool, 0)
+    hc = __rt_lshr64(hw, 48)
+    if __rt_ult64(hc - req, req) != 0
+      raw_store_u64(pool, 0, 0)
+      hp = hw & 0x0000_FFFF_FFFF_FFFF
+      raw_store_u16(hp, 0, 1)
+      return hp
   w_rt_bigint_alloc_raw(req)
 
 fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_exact")
   Tungsten.alwaysinline!
-  pool = __bi_pool()
-  hw = raw_load_u64(pool, 0)
-  dec = hw ^ ((exact_cap & 0xFFFF) << 48)
-  if __rt_lshr64(dec, 48) == 0
-    raw_store_u64(pool, 0, 0)
-    raw_store_u8(dec, 0, 1)
-    raw_store_u8(dec, 1, 0)
-    return dec
+  tls = raw_load_u64(__bi_tls_slot(0), 0)
+  if tls != 0
+    pool = tls + 16384
+    hw = raw_load_u64(pool, 0)
+    if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
+      raw_store_u64(pool, 0, 0)
+      hp = hw & 0x0000_FFFF_FFFF_FFFF
+      raw_store_u16(hp, 0, 1)
+      return hp
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_sub1_exact_one")
   Tungsten.alwaysinline!
-  pool = __bi_pool()
-  hw = raw_load_u64(pool, 0)
-  if (hw & (1 << 48)) != 0
-    raw_store_u64(pool, 0, 0)
-    hp = hw & 0x0000_FFFF_FFFF_FFFF
-    raw_store_u8(hp, 0, 1)
-    raw_store_u8(hp, 1, 0)
-    return hp
-  w_rt_bigint_alloc_raw(1)
+  w_rt_bigint_alloc_raw_hot_exact(1)
 
 fn w_rt_bn_div_preinv_thread_cache() i64
   Tungsten.export!("w_rt_bn_div_preinv_thread_cache")
   Tungsten.alwaysinline!
-  __bi_pool() + 1056
+  __bi_div_cache(__bi_tls(0))
+
+fn __bi_div_cache(tls) (i64) i64
+  Tungsten.alwaysinline!
+  tls + 16384 + 1056
 
 fn w_rt_bn_toom_no_spin_ptr() i64
   Tungsten.export!("w_rt_bn_toom_no_spin_ptr")
@@ -538,6 +541,88 @@ fn w_rt_integer_low_i64(v) (i64) i64
 # ==============================================================================
 
 on arm64
+  # Add up[0..n) * (v0 + v1*B) + seed to rp[0..n). Write the
+  # first carry limb to rp[n] and return the next one. Each block
+  # loads both the source and the accumulator once for two rows.
+  fn __asm_bn_addmul_2s(rp, up, n, v0, v1, seed) (i64 i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      mov x7, x2
+      mov x2, x3
+      mov x3, x4
+      mov x16, x5
+      mov x17, xzr
+      and x6, x7, #3
+      cbz x6, 2f
+    1:
+      ldr x4, [x1], #8
+      mul x8, x4, x2
+      umulh x9, x4, x2
+      mul x10, x4, x3
+      umulh x11, x4, x3
+      ldr x5, [x0]
+      adds x8, x8, x16
+      adcs x9, x9, x17
+      adc x11, x11, xzr
+      adds x8, x8, x5
+      adcs x16, x9, x10
+      adc x17, x11, xzr
+      str x8, [x0], #8
+      sub x6, x6, #1
+      cbnz x6, 1b
+    2:
+      lsr x7, x7, #2
+      cbz x7, 4f
+    3:
+      ldp x4, x5, [x1], #32
+      mul x8, x4, x2
+      umulh x12, x4, x2
+      mul x9, x5, x2
+      umulh x13, x5, x2
+      adds x8, x8, x16
+      ldp x6, x16, [x1, #-16]
+      mul x10, x6, x2
+      umulh x14, x6, x2
+      adcs x9, x9, x12
+      mul x11, x16, x2
+      umulh x15, x16, x2
+      adcs x10, x10, x13
+      adcs x11, x11, x14
+      adc x15, x15, xzr
+      mul x12, x4, x3
+      umulh x13, x4, x3
+      mul x14, x5, x3
+      umulh x4, x5, x3
+      adds x12, x12, x17
+      mul x5, x6, x3
+      umulh x17, x6, x3
+      adcs x14, x14, x13
+      mul x6, x16, x3
+      umulh x13, x16, x3
+      adcs x5, x5, x4
+      adcs x6, x6, x17
+      adc x13, x13, xzr
+      ldp x4, x16, [x0]
+      adds x8, x8, x4
+      adcs x9, x9, x16
+      ldp x4, x16, [x0, #16]
+      adcs x10, x10, x4
+      adcs x11, x11, x16
+      adc x15, x15, xzr
+      adds x9, x9, x12
+      adcs x10, x10, x14
+      adcs x11, x11, x5
+      adcs x16, x6, x15
+      adc x17, x13, xzr
+      stp x8, x9, [x0], #32
+      stp x10, x11, [x0, #-16]
+      sub x7, x7, #1
+      cbnz x7, 3b
+    4:
+      str x16, [x0]
+      mov x0, x17
+      ret
+    ASM
+
   fn __asm_bn_addmul_1(rp, up, n, v) (i64 i64 i64 i64) i64
     asm <<~ASM
       mov x15, xzr
@@ -1030,6 +1115,9 @@ fn w_rt_bn_sub16_fixed(r, a, b) (i64 i64 i64) i64
 fn w_rt_bn_addmul_2(rp, up, n_in, v0, v1) (i64 i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_addmul_2")
   n = __rt_sext32(n_in)
+  on arm64
+    if n > 0
+      return __asm_bn_addmul_2s(rp, up, n ## i64, v0, v1, 0)
   c0 = w_rt_bn_addmul_1(rp, up, n, v0)
   raw_store_u64(rp, n * 8, c0)
   w_rt_bn_addmul_1(rp + 8, up, n, v1)
@@ -1118,21 +1206,21 @@ fn w_rt_bn_modinv_odd(c) (i64) i64
 
 fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bigint_mul_schoolbook_into")
-  na = __rt_sext32(na_in)
-  nb = __rt_sext32(nb_in)
+  na = __rt_sext32(na_in) ## i64
+  nb = __rt_sext32(nb_in) ## i64
   if na <= 0 || nb <= 0
     if na + nb > 0
       raw_memset(out, 0, (na + nb) * 8)
     return 0
-  a = a_in
-  b = b_in
+  a = a_in ## i64
+  b = b_in ## i64
   if na < nb
     a = b_in
     b = a_in
-    tmp = na
+    tmp = na ## i64
     na = nb
     nb = tmp
-  b0 = raw_load_u64(b, 0)
+  b0 = raw_load_u64(b, 0) ## i64
   if b0 == 0
     raw_memset(out, 0, (na + 1) * 8)
   elsif b0 == 1
@@ -1140,9 +1228,17 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
     raw_store_u64(out, na * 8, 0)
   else
     raw_store_u64(out, na * 8, w_rt_bn_mul_1(out, a, na, b0))
-  j = 1
+  j = 1 ## i64
   while j < nb
-    bj = raw_load_u64(b, j * 8)
+    bj = raw_load_u64(b, j * 8) ## i64
+    on arm64
+      if bj != 0 && bj != 1 && j + 1 < nb
+        next_b = raw_load_u64(b, (j + 1) * 8) ## i64
+        if next_b != 0 && next_b != 1
+          c = __asm_bn_addmul_2s(out + j * 8, a, na, bj, next_b, 0)
+          raw_store_u64(out, (j + na + 1) * 8, c)
+          j += 2
+          next
     if bj == 0
       raw_store_u64(out, (j + na) * 8, 0)
     elsif bj == 1
@@ -1151,6 +1247,53 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
       raw_store_u64(out, (j + na) * 8, w_rt_bn_addmul_1(out + j * 8, a, na, bj))
     j += 1
   0
+
+on arm64
+  # Double the off-diagonal product and add the squares. Keep the
+  # shifted-out bit in the previous word and the independent addition
+  # carry in NZCV. Both can be set at the same time.
+  fn __asm_bn_sqr_diagonal(out, a, n) (i64 i64 i64) i64
+    asm <<~ASM
+      adds x3, xzr, xzr
+      tbz x2, #0, 1f
+      ldr x4, [x1], #8
+      ldp x5, x6, [x0]
+      mul x7, x4, x4
+      umulh x8, x4, x4
+      lsl x9, x5, #1
+      extr x10, x6, x5, #63
+      mov x3, x6
+      adds x9, x9, x7
+      adcs x10, x10, x8
+      stp x9, x10, [x0], #16
+    1:
+      lsr x2, x2, #1
+      cbz x2, 3f
+    2:
+      ldp x4, x5, [x1], #16
+      ldp x6, x7, [x0]
+      mul x8, x4, x4
+      umulh x9, x4, x4
+      ldp x10, x11, [x0, #16]
+      mul x12, x5, x5
+      umulh x13, x5, x5
+      extr x14, x6, x3, #63
+      extr x15, x7, x6, #63
+      extr x16, x10, x7, #63
+      extr x17, x11, x10, #63
+      mov x3, x11
+      adcs x14, x14, x8
+      adcs x15, x15, x9
+      adcs x16, x16, x12
+      adcs x17, x17, x13
+      stp x14, x15, [x0], #32
+      stp x16, x17, [x0, #-16]
+      sub x2, x2, #1
+      cbnz x2, 2b
+    3:
+      mov x0, xzr
+      ret
+    ASM
 
 fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
   if n <= 0
@@ -1168,9 +1311,26 @@ fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
     raw_memset(out + 8, 0, n * 8)
   else
     raw_store_u64(out, n * 8, w_rt_bn_mul_1(out + 8, a + 8, n - 1, a0))
-  i = 1
+  i = 1 ## i64
   while i < n - 1
-    ai = raw_load_u64(a, i * 8)
+    ai = raw_load_u64(a, i * 8) ## i64
+    on arm64
+      # Adjacent rows share the tail starting at i+2. Accumulate the
+      # missing corner separately and seed the first carry with its high word.
+      if ai != 0 && i + 2 < n
+        aj = raw_load_u64(a, (i + 1) * 8) ## i64
+        if aj != 0
+          pos = (2 * i + 1) * 8 ## i64
+          old = raw_load_u64(out, pos) ## i64
+          low = old + ai * aj ## i64
+          raw_store_u64(out, pos, low)
+          corner = ((ai ## u64) ## u128) * ((aj ## u64) ## u128) ## u128
+          high = ((corner >> 64) ## u64) ## i64
+          seed = high + __rt_ult64(low, old) ## i64
+          c = __asm_bn_addmul_2s(out + pos + 8, a + (i + 2) * 8, n - i - 2, ai, aj, seed)
+          raw_store_u64(out, (n + i + 1) * 8, c)
+          i += 2
+          next
     rem = n - 1 - i
     if ai == 0
       raw_store_u64(out, (2 * i + 1 + rem) * 8, 0)
@@ -1178,6 +1338,8 @@ fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
       raw_store_u64(out, (2 * i + 1 + rem) * 8, w_rt_bn_addmul_1(out + (2 * i + 1) * 8, a + (i + 1) * 8, rem, ai))
     i += 1
   raw_store_u64(out, (2 * n - 1) * 8, 0)
+  on arm64
+    return __asm_bn_sqr_diagonal(out, a, n)
   # Double off-diagonals + add diagonal squares a[i]^2 (carry can be 0, 1, or 2 — must ADD, never OR!)
   carry = 0 ## u64
   i = 0
@@ -2090,8 +2252,15 @@ fn w_bigint_release_unfinished_raw(v) (i64) i64
 fn w_bigint_release_dead_raw(v) (i64) i64
   Tungsten.export!("w_bigint_release_dead_raw")
   Tungsten.alwaysinline!
-  if v != 0 && __rt_is_bigint?(v) != 0
-    w_rt_bigint_release_if_live(__bi_ptr(v))
+  if __rt_is_bigint?(v) != 0
+    b = __bi_ptr(v)
+    if b != 0 && raw_load_u16(b, 0) == 1
+      cap = raw_load_u32(b, 8)
+      tls = raw_load_u64(__bi_tls_slot(0), 0)
+      if tls != 0 && cap <= 32768 && raw_load_u64(tls, 16384) == 0
+        raw_store_u64(tls, 16384, b | (cap << 48))
+        return 0
+    return w_rt_bigint_release_if_live(b)
   0
 
 fn w_bigint_release_dead_distinct(old, now) (i64 i64) i64

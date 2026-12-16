@@ -314,11 +314,8 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           )
         return ccall("w_bigint_add", self, other)
 
-      # Equal-width same-sign operands otherwise fall through a long generic
-      # setup only to return to C's tuned equal-fast tree. Complete the
-      # positive native leaves here (exact fixed kernels at 2, 3, 4, 8, 16,
-      # 24 and the generic quad loop at every other width through 23) and
-      # send every negative or wider width straight to that same C boundary.
+      # Equal positive widths have a known carry position. Keep the
+      # fixed kernels and use the quad loop for all remaining widths.
       if an == bn
         # Widths three and two first, as direct compares: they are the most
         # common equal-width shapes, and add@3's original single-compare
@@ -351,9 +348,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
               return wvalue_from_bits(
                 __bigint_add24_equal_raw($value ## i64, other$value ## i64)
               )
-        # Every other width through 23 has no fixed C kernel; the generic
-        # quad-loop leaf replaces C's blocked bn_add_n at the same class.
-        if an >= 5 && an <= 23
+        if an >= 5
           return wvalue_from_bits(
             __bigint_add_equal_generic_raw(
               $value ## i64, other$value ## i64, an ## i64
@@ -457,11 +452,8 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           result$size = rlen
           return result
 
-      # Equal-width same-raw-sign operands are bigint_sub_equal_fast's
-      # domain. Complete the positive native leaves here (exact fixed kernels
-      # at 2, 3, 4, 8, 16, 24 and the generic quad loop at every other width
-      # through 23) and send every negative or wider width straight to the
-      # direct C entry instead of the generic setup below.
+      # The equal-width subtraction kernel compares magnitudes and
+      # handles cancellation. Keep negative inputs on the signed path.
       if an == bn0
         # One width switch, unlike the + worker's direct compares for widths
         # three and two: every sub leaf is new (its predecessor was C), and
@@ -492,7 +484,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
             return wvalue_from_bits(
               __bigint_sub24_equal_raw($value ## i64, other$value ## i64)
             )
-        if an >= 5 && an <= 23
+        if an >= 5
           return wvalue_from_bits(
             __bigint_sub_equal_generic_raw(
               $value ## i64, other$value ## i64, an ## i64

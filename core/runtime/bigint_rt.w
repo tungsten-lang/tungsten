@@ -1866,14 +1866,12 @@ fn w_rt_bn_sqr16_split(out, a) (i64 i64) i64
 #   z0 = a0*b0, z2 = a1*b1
 #   da = |a1 - a0|, db = |b1 - b0|, z1 = da*db
 #   middle = z0 + z2 +/- z1 (plus when (a1-a0)*(b1-b0) < 0, minus otherwise)
-fn __bi_mul_eq(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
+fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
   if n <= 24
     return w_rt_bigint_mul_schoolbook_into(out, a, n, b, n)
   h = n >> 1
   hin = n - h
   # z0 in out[0..2h), z2 in out[2h..2n)
-  __bi_mul_eq(out, a, b, h, sc)
-  __bi_mul_eq(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, sc)
   da = sc
   db = da + hin * 8
   z1 = db + hin * 8
@@ -1915,7 +1913,12 @@ fn __bi_mul_eq(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
       bw = w_rt_bn_sub_n(db, b + h * 8, b, h)
       raw_store_u64(db, h * 8, top_b - bw)
 
-  __bi_mul_eq(z1, da, db, hin, child_sc)
+  if stride == 0
+    __bi_mul_eq(out, a, b, h, child_sc, 0)
+    __bi_mul_eq(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, child_sc, 0)
+    __bi_mul_eq(z1, da, db, hin, child_sc, 0)
+  else
+    __bi_kara_products(out, a, b, h, hin, da, db, z1, child_sc, stride)
 
   # mid = z0 + z2 (z0 has 2*h limbs, z2 has 2*hin limbs, 2*h <= 2*hin)
   c_sum = w_rt_bn_add_n(mid, out, out + (2 * h) * 8, 2 * h)
@@ -1946,13 +1949,11 @@ fn __bi_mul_eq(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
   w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 2)
   0
 
-fn __bi_sqr_eq(out, a, n, sc) (i64 i64 i64 i64) i64
+fn __bi_sqr_eq(out, a, n, sc, stride) (i64 i64 i64 i64 i64) i64
   if n < 48
     return __bi_sqr_school(out, a, n)
   h = n >> 1
   hin = n - h
-  __bi_sqr_eq(out, a, h, sc)
-  __bi_sqr_eq(out + (2 * h) * 8, a + h * 8, hin, sc)
   da = sc
   z1 = da + hin * 8
   mid = z1 + (2 * hin) * 8
@@ -1972,7 +1973,12 @@ fn __bi_sqr_eq(out, a, n, sc) (i64 i64 i64 i64) i64
       bw = w_rt_bn_sub_n(da, a + h * 8, a, h)
       raw_store_u64(da, h * 8, top_a - bw)
 
-  __bi_sqr_eq(z1, da, hin, child_sc)
+  if stride == 0
+    __bi_sqr_eq(out, a, h, child_sc, 0)
+    __bi_sqr_eq(out + (2 * h) * 8, a + h * 8, hin, child_sc, 0)
+    __bi_sqr_eq(z1, da, hin, child_sc, 0)
+  else
+    __bi_kara_products(out, a, 0, h, hin, da, 0, z1, child_sc, stride)
   c_sum = w_rt_bn_add_n(mid, out, out + (2 * h) * 8, 2 * h)
   mlen = 2 * hin
   if hin > h
@@ -1998,6 +2004,57 @@ fn __bi_kara_scratch_need(n_in) (i64) i64
     total = total + 6 * hin + 4
     n = hin
   total + 64
+
+# A nonzero stride reserves three independent child workspaces.
+# Only the outermost split can submit jobs. All recursive calls use
+# the serial ladder, including the stack-backed small products.
+fn __bi_kara_stride(n, threshold) (i64 i64) i64
+  Tungsten.alwaysinline!
+  on macos && arm64
+    if n >= threshold
+      return __bi_kara_scratch_need(n - (n >> 1))
+  0
+
+fn __bi_kara_job(arg) (i64) i64
+  Tungsten.export!("__w_bi_kara_job", "void(ptr)")
+  out = raw_load_u64(arg, 0)
+  a = raw_load_u64(arg, 8)
+  b = raw_load_u64(arg, 16)
+  n = raw_load_u64(arg, 24)
+  sc = raw_load_u64(arg, 32)
+  if b == 0
+    return __bi_sqr_eq(out, a, n, sc, 0)
+  __bi_mul_eq(out, a, b, n, sc, 0)
+
+fn __bi_kara_job_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %job = ptrtoint ptr @__w_bi_kara_job to i64
+      ret i64 %job
+  IR
+
+fn __bi_kara_set_job(job, out, a, b, n, sc) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  raw_store_u64(job, 0, out)
+  raw_store_u64(job, 8, a)
+  raw_store_u64(job, 16, b)
+  raw_store_u64(job, 24, n)
+  raw_store_u64(job, 32, sc)
+  job
+
+fn __bi_kara_products(out, a, b, h, hin, da, db, z1, sc, stride) (i64 i64 i64 i64 i64 i64 i64 i64 i64 i64) i64
+  # Three pointers followed by three 40-byte jobs. The pool joins
+  # before recombination reads either half of out or the middle term.
+  args = stack_alloc(144)
+  upper_b = b == 0 ? 0 : b + h * 8
+  low = __bi_kara_set_job(args + 24, out, a, b, h, sc)
+  high = __bi_kara_set_job(args + 64, out + h * 16, a + h * 8, upper_b, hin, sc + stride * 8)
+  middle = __bi_kara_set_job(args + 104, z1, da, db, hin, sc + stride * 16)
+  raw_store_u64(args, 0, low)
+  raw_store_u64(args, 8, high)
+  raw_store_u64(args, 16, middle)
+  w_rt_bn_pool_run_tasks(__bi_kara_job_addr(0), args, 3, 0)
 
 fn w_rt_bigint_sqr_dispatch(out, a, na_in) (i64 i64 i64) i64
   Tungsten.export!("w_rt_bigint_sqr_dispatch")
@@ -2025,13 +2082,15 @@ fn w_rt_bigint_sqr_dispatch(out, a, na_in) (i64 i64 i64) i64
       if owned != 0
         raw_free(ws)
       return 0
-  need = __bi_kara_scratch_need(na)
+  # Squares are cheaper and need more work to amortize the join.
+  stride = __bi_kara_stride(na, 640)
+  need = __bi_kara_scratch_need(na) + 2 * stride
   sc = w_rt_bn_ws_get(need)
   owned = 0
   if sc == 0
     sc = raw_malloc(need * 8)
     owned = 1
-  __bi_sqr_eq(out, a, na, sc)
+  __bi_sqr_eq(out, a, na, sc, stride)
   if owned != 0
     raw_free(sc)
   0
@@ -2065,7 +2124,7 @@ fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
 
   if na == nb && na <= 64
     sc_stk = stack_alloc(3200)
-    return __bi_mul_eq(out, a, b, na, sc_stk)
+    return __bi_mul_eq(out, a, b, na, sc_stk, 0)
 
   if hi > 2 * lo
     big = na >= nb ? a : b
@@ -2129,14 +2188,15 @@ fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
         raw_free(ws)
       return 0
 
-  need = __bi_kara_scratch_need(hi)
+  stride = __bi_kara_stride(hi, 512)
+  need = __bi_kara_scratch_need(hi) + 2 * stride
   if na == hi && nb == hi
     sc = w_rt_bn_ws_get(need)
     owned = 0
     if sc == 0
       sc = raw_malloc(need * 8)
       owned = 1
-    __bi_mul_eq(out, a, b, hi, sc)
+    __bi_mul_eq(out, a, b, hi, sc, stride)
     if owned != 0
       raw_free(sc)
     return 0
@@ -2157,7 +2217,7 @@ fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
   raw_memcpy(pb, b, nb * 8)
   if nb < hi
     raw_memset(pb + nb * 8, 0, (hi - nb) * 8)
-  __bi_mul_eq(prod, pa, pb, hi, sc)
+  __bi_mul_eq(prod, pa, pb, hi, sc, stride)
   raw_memcpy(out, prod, (na + nb) * 8)
   if owned != 0
     raw_free(arena)

@@ -817,10 +817,10 @@ on x86_64
   sq = __rt_sext32(square) != 0
   n = na32 > nb32 ? na32 : nb32
   if n < 16384
-    # The pooled transform crosses over earlier on Apple Silicon.
-    # Keep short or asymmetric inputs on the recursive path.
+    # The parallel Karatsuba split carries balanced inputs up to
+    # the transform crossover. Keep short operands on that ladder.
     on macos && arm64
-      if na32 >= 4096 && nb32 >= 4096 && __fft_ssa_pool_enabled(0) != 0
+      if n > 7168 && na32 >= 4096 && nb32 >= 4096 && __fft_ssa_pool_enabled(0) != 0
         return 1
     return 0
   toom = (sq ? (5.0 ## f64) : (6.7 ## f64)) * __fft_f64_pow(__fft_i64_to_f64_u(n), (1.403677461 ## f64))

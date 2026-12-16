@@ -29,7 +29,45 @@ fn check_transform(n, m, square) (i64 i64 i64) i64
   raw_free(a)
   bad
 
-[2047, 2048, 2049, 4095, 4096, 4097, 8192, 8193, 16383, 16384, 16385].each ->(width)
+# Make the upper half of a smaller and the upper half of b larger
+# on an even split. This exercises the additive middle product, while
+# squaring subtracts its middle product. Odd splits have a longer top.
+fn check_split(n, square) (i64 i64) i64
+  a = raw_malloc(n * 8)
+  b = raw_malloc(n * 8)
+  out = raw_malloc(n * 16)
+  ref = raw_malloc(n * 16)
+  i = 0 ## i64
+  while i < n
+    raw_store_u64(a, i * 8, -1 - i)
+    raw_store_u64(b, i * 8, 7 + i)
+    i += 1
+  if square != 0
+    ccall_nobox("w_rt_bigint_sqr_dispatch", out, a, n)
+    ccall_nobox("w_rt_bigint_mul_schoolbook_into", ref, a, n, a, n)
+  else
+    ccall_nobox("w_rt_bigint_mul_dispatch", out, a, n, b, n)
+    ccall_nobox("w_rt_bigint_mul_schoolbook_into", ref, a, n, b, n)
+  bad = 0 ## i64
+  i = 0
+  while i < 2 * n
+    if raw_load_u64(out, i * 8) != raw_load_u64(ref, i * 8)
+      bad = 1
+    i += 1
+  raw_free(ref)
+  raw_free(out)
+  raw_free(b)
+  raw_free(a)
+  bad
+
+[511, 512, 513, 639, 640, 641, 1024].each ->(width)
+  n = width ## i64
+  if check_split(n, 0) != 0 || check_split(n, 1) != 0
+    raise "Karatsuba product differs from schoolbook"
+  if check_transform(n, n - 1, 0) != 0
+    raise "padded Karatsuba product or buffer mismatch"
+
+[2047, 2048, 2049, 4095, 4096, 4097, 7167, 7168, 7169, 7679, 7680, 7681, 8192, 8193, 16383, 16384, 16385].each ->(width)
   n = width ## i64
   if check_transform(n, n, 1) != 0 || check_transform(n, n, 0) != 0
     raise "transform square or equal-size product mismatch"

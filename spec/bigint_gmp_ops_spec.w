@@ -124,6 +124,15 @@ check("Jacobi nearly equal prefixes", (jac_p - 2).jacobi(jac_p), -1)
 check("Jacobi equal low words", (jac_p - (1 << 499)).jacobi(jac_p), -1)
 check("many-limb Kronecker even", (-jac_sq).kronecker(2 * jac_p), -1)
 
+# Cross a full eight-word vector group with each possible tail.
+# The squares are coprime to these odd moduli, all 3 modulo 4.
+(8..16).each -> (limbs)
+  modulus = (1 << (64 * limbs - 1)) - 1
+  root = (1 << (32 * limbs - 1)) + (1 << (32 * limbs - 4)) + 1
+  square = root * root
+  check("Jacobi vector tail", square.jacobi(modulus), 1)
+  check("Kronecker vector tail", (-square).kronecker(modulus), -1)
+
 check("small nextprime", (14).nextprime, 17)
 check("small prevprime", (17).prevprime, 13)
 big_base = (1 << 80)

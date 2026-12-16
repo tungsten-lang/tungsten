@@ -8594,40 +8594,38 @@ on !arm64
         sign_bit = sign_bit ^ (tz & (__rt_lshr64(v0, 1) ^ __rt_lshr64(v0, 2)))
   __bgmp_jacobi_u128_odd((u_lo ## u64) ## i64, ((u_lo >> 64) ## u64) ## i64, (v_lo ## u64) ## i64, ((v_lo >> 64) ## u64) ## i64, sign_bit)
 
-# Apply both rows from low to high. Each row's absolute coefficient
-# sum is at most 2^shift, so a signed 128-bit accumulator holds a word
-# product and its carry. Delay each store until the next word supplies
-# the high bits of the exact right shift. The two inputs may be reused
-# because both products consume both original words before either store.
+# The vector funnel normally overlaps its first two blocks for a
+# partial group. An in-place shift must consume each input word once.
+fn __bgmp_jacobi_shift(p, n, left) (i64 i64 i64) i64
+  groups = n & -8
+  if groups != 0
+    __bi_funnel(p, p, groups, left)
+  tail = p + groups * 8
+  __bi_funnel(tail, tail, n - groups, left)
+
+# The rows have opposite sign patterns. Swapping the input columns
+# after an odd number of exchanges restores the GCD kernel's order
+# (+,-) and (-,+). It loads both source words before storing either
+# result. A zero high limb takes the carry, since each row's absolute
+# coefficient sum is at most 2^shift and shift is at most 60.
 -> __bgmp_jacobi_apply(u, v, n, a, b, c, d, shift) (i64 i64 i64 i64 i64 i64 i64 i64) i64
-  aa = a ## i128
-  ab = b ## i128
-  ac = c ## i128
-  ad = d ## i128
-  cu = 0 ## i128
-  cv = 0 ## i128
-  prev_u = 0 ## i64
-  prev_v = 0 ## i64
-  left = 64 - shift
-  i = 0
-  while i < n
-    x = (raw_load_u64(u, i * 8) ## u64) ## i128
-    y = (raw_load_u64(v, i * 8) ## u64) ## i128
-    pu = aa * x + ab * y + cu ## i128
-    pv = ac * x + ad * y + cv ## i128
-    wu = (pu ## u64) ## i64
-    wv = (pv ## u64) ## i64
-    if i != 0
-      raw_store_u64(u, (i - 1) * 8, prev_u | (wu << left))
-      raw_store_u64(v, (i - 1) * 8, prev_v | (wv << left))
-    prev_u = __rt_lshr64(wu, shift)
-    prev_v = __rt_lshr64(wv, shift)
-    cu = pu >> 64
-    cv = pv >> 64
-    i += 1
-  raw_store_u64(u, (n - 1) * 8, prev_u | ((cu ## i64) << left))
-  raw_store_u64(v, (n - 1) * 8, prev_v | ((cv ## i64) << left))
-  0
+  raw_store_u64(u, n * 8, 0)
+  raw_store_u64(v, n * 8, 0)
+  coeff = stack_alloc(32)
+  if a < 0
+    raw_store_u64(coeff, 0, b)
+    raw_store_u64(coeff, 8, 0 - a)
+    raw_store_u64(coeff, 16, c)
+    raw_store_u64(coeff, 24, 0 - d)
+    __bgcd_linear_comb_pair_core(u, v, n + 1, v, u, coeff)
+  else
+    raw_store_u64(coeff, 0, a)
+    raw_store_u64(coeff, 8, 0 - b)
+    raw_store_u64(coeff, 16, d)
+    raw_store_u64(coeff, 24, 0 - c)
+    __bgcd_linear_comb_pair_core(u, v, n + 1, u, v, coeff)
+  __bgmp_jacobi_shift(u, n, 64 - shift)
+  __bgmp_jacobi_shift(v, n, 64 - shift)
 
 # Both magnitudes are odd and occupy n words after zero extension.
 # Use their leading bits for order, and the low words for reciprocity
@@ -8696,10 +8694,12 @@ on !arm64
   an = alen < 0 ? (0 - alen) : alen
   if an == 0
     return 0
-  u_alloc = raw_malloc((nlen * 2 + 2) * 8)
+  # Both work buffers need a high carry limb for the batched products.
+  stride = (nlen + 1) * 8
+  u_alloc = raw_malloc(stride * 2 + 16)
   u = u_alloc
-  v = u_alloc + nlen * 8
-  rslot = u_alloc + nlen * 16
+  v = u_alloc + stride
+  rslot = v + stride
   raw_memcpy(v, np, nlen * 8)
   vlen = nlen
   ulen = 0
@@ -8797,8 +8797,7 @@ on !arm64
       tail = __bgmp_jacobi_u64_odd_sign(rem, v0, 0)
       raw_free(u_alloc)
       return result * tail
-    # The two buffers each have nlen limbs. Retain the existing
-    # one- through four-limb kernels and unbalanced reduction paths.
+    # Batch only balanced operands above the four-limb kernels.
     if (ulen >= 5 || vlen >= 5) && ulen <= vlen + 1 && vlen <= ulen + 1
       n = ulen > vlen ? ulen : vlen
       if ulen < n

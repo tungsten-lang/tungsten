@@ -413,7 +413,7 @@ fn w_int_alias_seal(v, r) (i64, i64) i64
 
 fn __w_value_free_slow(v) (i64) i64
   Tungsten.export!("__w_value_free_slow", "void")
-  Tungsten.noinline!
+  Tungsten.alwaysinline!
   if ((v ## u64) >> 48) == 0xFFFB
     w_bigint_release_extern(v)
     return 0

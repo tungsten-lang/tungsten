@@ -226,10 +226,9 @@ fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.alwaysinline!
   tls = raw_load_u64(__bi_tls_slot(0), 0)
   if tls != 0
-    pool = tls + 16384
-    hw = raw_load_u64(pool, 0)
+    hw = raw_load_u64(tls, 16384)
     if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
-      raw_store_u64(pool, 0, 0)
+      raw_store_u64(tls, 16384, 0)
       return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(exact_cap)
 
@@ -1908,6 +1907,14 @@ fn w_rt_bn_sqr16_split(out, a) (i64 i64) i64
   Tungsten.export!("w_rt_bn_sqr16_split")
   __bi_sqr_school(out, a, 16)
 
+# The parent split already knows the child width. Call the base
+# case directly so a leaf needs no recursive Karatsuba frame.
+fn __bi_mul_child(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  if n <= 24
+    return w_rt_bigint_mul_schoolbook_into(out, a, n, b, n)
+  __bi_mul_eq(out, a, b, n, sc, 0)
+
 # Difference-form Karatsuba on equal-length n-limb operands:
 #   a = a0 + a1*B^h, b = b0 + b1*B^h
 #   z0 = a0*b0, z2 = a1*b1
@@ -1961,9 +1968,9 @@ fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
       raw_store_u64(db, h * 8, top_b - bw)
 
   if stride == 0
-    __bi_mul_eq(out, a, b, h, child_sc, 0)
-    __bi_mul_eq(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, child_sc, 0)
-    __bi_mul_eq(z1, da, db, hin, child_sc, 0)
+    __bi_mul_child(out, a, b, h, child_sc)
+    __bi_mul_child(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, child_sc)
+    __bi_mul_child(z1, da, db, hin, child_sc)
   else
     __bi_kara_products(out, a, b, h, hin, da, db, z1, child_sc, stride)
 
@@ -1977,23 +1984,14 @@ fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
       raw_store_u64(mid, k * 8, v)
       c_sum = __rt_ult64(v, c_sum)
       k += 1
-  raw_store_u64(mid, mlen * 8, c_sum)
-  raw_store_u64(mid, (mlen + 1) * 8, 0)
-
-  # (a1 - a0)*(b1 - b0) = sa*sb*z1 => a0*b1 + a1*b0 = z0 + z2 - sa*sb*z1
+  # The cross term a0*b1 + a1*b0 is nonnegative and less than
+  # 2*B^(2*hin). Its extra word is exactly the adjusted carry.
   if sa != sb
-    c_z1 = w_rt_bn_add_n(mid, mid, z1, mlen)
-    if c_z1 != 0
-      v = raw_load_u64(mid, mlen * 8) + c_z1
-      raw_store_u64(mid, mlen * 8, v)
-      if v == 0
-        raw_store_u64(mid, (mlen + 1) * 8, 1)
+    c_sum += w_rt_bn_add_n(mid, mid, z1, mlen)
   else
-    bw_z1 = w_rt_bn_sub_n(mid, mid, z1, mlen)
-    if bw_z1 != 0
-      raw_store_u64(mid, mlen * 8, raw_load_u64(mid, mlen * 8) - bw_z1)
-
-  w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 2)
+    c_sum -= w_rt_bn_sub_n(mid, mid, z1, mlen)
+  raw_store_u64(mid, mlen * 8, c_sum)
+  w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 1)
   0
 
 fn __bi_sqr_eq(out, a, n, sc, stride) (i64 i64 i64 i64 i64) i64

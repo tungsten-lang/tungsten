@@ -3982,8 +3982,17 @@ use ./par
           a.mov_r(R_X9, R_FP)
           store_val64(ins.dst, R_X9)
         elsif intr == "threadlocal.address.p0"
-          load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_PTR)
-          store_val64(ins.dst, R_X9)
+          # This intrinsic makes the function non-leaf. Arguments already
+          # have homes, so the TLV thunk can leave its result in x0.
+          load_op64(R_X0, cargs[0][1], cargs[0][2], LLTY_PTR)
+          if @do_peephole && ii < n && @fn_ir.val_uses[ins.dst] == 1
+            mem = insts[ii]
+            if mem.op == :load && mem.k0 == LLOP_VAL && mem.v0 == ins.dst && mem.ty > 0 && mem.ty <= LLTY_PTR && !mem.guarded_access?()
+              consumed = emit_integer_load(mem, insts, ii + 1, R_X0, mem.v2, -1, 0)
+              if consumed > 0
+                ii += consumed
+                next
+          store_val64(ins.dst, R_X0)
         elsif intr == "sin.f64" || intr == "cos.f64" || intr == "tan.f64" || intr == "exp.f64" || intr == "log.f64"
           load_op_f64(R_D0, cargs[0][1], cargs[0][2])
           fn_m = intr.slice(0, intr.size() - 4)

@@ -60,6 +60,13 @@ fn check_split(n, square) (i64 i64) i64
   raw_free(a)
   bad
 
+# Cover both sides of the 24-word base case, including odd splits
+# where only one child fits. All-ones operands force the middle carry.
+[24, 25, 31, 32, 33, 47, 48, 49, 96, 192, 384].each ->(width)
+  n = width ## i64
+  if check_split(n, 0) != 0 || check_transform(n, n, 0) != 0
+    raise "Karatsuba base case or middle carry mismatch"
+
 [511, 512, 513, 639, 640, 641, 1024].each ->(width)
   n = width ## i64
   if check_split(n, 0) != 0 || check_split(n, 1) != 0

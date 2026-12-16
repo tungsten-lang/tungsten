@@ -48,6 +48,13 @@ high = (1 << 64) - 257
 check("one_high_div", high / p2, 32767)
 check("one_high_mod", high % p2, 562949949390714)
 check("one_lt_div", p2 / p1, 0)
+check("one_lt_np_div", (0 - p2) / p1, 0)
+check("one_lt_pn_div", p2 / (0 - p1), 0)
+check("one_lt_nn_div", (0 - p2) / (0 - p1), 0)
+max_word = (1 << 64) - 1
+min_heap = (1 << 47) + 1
+check("one_max_div", max_word / min_heap, 131071)
+check("one_min_div", max_word / (0 - min_heap), -131071)
 check("one_lt_mod", p2 % p1, p2)
 
 # Exact multiple (Jebelean exact-division path)

@@ -150,7 +150,9 @@ bigint_exact_seams_cache = {rows: nil}
     bcmp_cc = ""
     if big_compare_fn[:call_conv] != nil && big_compare_fn[:call_conv] != ""
       bcmp_cc = big_compare_fn[:call_conv] + " "
-    fn_out << "define i64 @__w_bigint_compare_src(i64 %a, i64 %b) nounwind {\n"
+    # Mark the validated raw comparator. A matching symbol name alone
+    # does not establish signed, unboxed comparison semantics.
+    fn_out << "define i64 @__w_bigint_compare_src(i64 %a, i64 %b) nounwind \"tungsten-bigint-compare\" {\n"
     fn_out << "  %r = tail call " + bcmp_cc + "i64 @" + big_compare_fn[:name] + "(i64 %a, i64 %b)\n"
     fn_out << "  ret i64 %r\n"
     fn_out << "}\n\n"

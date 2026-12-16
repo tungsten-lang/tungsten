@@ -119,6 +119,14 @@ use ./par
   ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p", "popcount", "hamdist", "cmpabs"].each ->(query)
     name = "w_bigint_" + query
     calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
+  # Only the compiler's annotated definition promises an unboxed
+  # signed comparison. Keep the original call available on a miss.
+  cmp_id = info.sym_to_id["__w_bigint_compare_src"]
+  if cmp_id != nil && info.sym_kind[cmp_id] == LLSYM_DEF_FN && ctx.alias_sym_id[cmp_id] == nil
+    span = info.fn_span_by_sym_id[cmp_id]
+    if span != nil && info.fn_spans[span][0].index("\"tungsten-bigint-compare\"") != nil
+      calls[cmp_id] = :bit_query
+      ctx.callee_cache[cmp_id] = :skip
   if lla64_runtime_import?(ctx, "w_fast_to_s")
     calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
     if lla64_runtime_import?(ctx, "w_fast_size")
@@ -1948,17 +1956,28 @@ use ./par
       single ? a.ldr_d(R_D2, R_X11, offset) : a.ldr_q(R_D2, R_X11, offset)
       a.eor_16b(dest, dest, R_D2)
 
-  # Short equal-width magnitudes only. x9 and x11 point to the two
-  # BigInt headers. Advancing by 8*n positions the pointers exactly
-  # two words before the end of each payload.
+  # Both sign tags must be clear and the headers positive. XOR off
+  # the expected heap tag, then check both tags and alignments at once
+  # before either load. Preserve x0 and x1 until the last fallback.
   -> emit_short_cmpabs(slow)
     a = @a
-    a.sub_i(R_X12, R_X10, 1)
-    a.cmp_i(R_X12, 15)
-    a.b_cond(CC_HI, slow)
-    emit_bit_query_header(R_X1, R_X11, R_X12, slow)
+    a.mov_imm64(R_X12, -1407374883553280)
+    a.eor_r(R_X9, R_X0, R_X12)
+    a.eor_r(R_X11, R_X1, R_X12)
+    a.orr_r(R_X10, R_X9, R_X11)
+    a.and_xi(R_X10, R_X10, 0xFFFF_8000_0000_0007 ## i64)
+    a.cbnz_x(R_X10, slow)
+    a.cbz_x(R_X9, slow)
+    a.cbz_x(R_X11, slow)
+    a.ldr_w(R_X10, R_X9, 4)
+    a.ldr_w(R_X12, R_X11, 4)
     a.cmp_r(R_X10, R_X12)
     a.b_cond(CC_NE, slow)
+    a.sub_i(R_X12, R_X10, 1)
+    a.cmp_i(R_X12, 31)
+    a.b_cond(CC_HI, slow)
+    # Advancing by 8*n positions the pointers two words before
+    # the end of each payload.
     pair = a.new_label()
     result = a.new_label()
     a.add_r(R_X9, R_X9, R_X10, 3)
@@ -1984,11 +2003,10 @@ use ./par
     a.subs_i(R_X10, R_X10, 2)
     a.b_cond(CC_NE, pair)
     # A mismatch leaves unsigned compare flags. Exact exhaustion
-    # leaves Z and C set, so both conditional results are zero.
+    # leaves Z and C set. Return -1 on borrow, otherwise 0 or 1.
     a.bind(result)
     a.cset(R_X10, CC_HI)
-    a.cset(R_X12, CC_LO)
-    a.sub_r(R_X10, R_X10, R_X12)
+    a.csinv_x(R_X10, R_X10, R_XZR, CC_HS)
 
   # A complete eight-limb group contributes at most 64 to each
   # halfword after merging the streams. Limit the loop to 1023 groups
@@ -2097,7 +2115,10 @@ use ./par
     start = 0
     count = name == "w_bigint_popcount"
     distance = name == "w_bigint_hamdist"
-    magnitude = name == "w_bigint_cmpabs"
+    # Both headers must be positive with clear sign tags before
+    # magnitude order is also signed order.
+    raw_compare = name == "__w_bigint_compare_src"
+    magnitude = raw_compare || name == "w_bigint_cmpabs"
     if distance || magnitude
       return false if !lla64_binary_i64_signature?(ins)
     elsif length || square || count
@@ -2113,7 +2134,7 @@ use ./par
     a = @a
     slow = a.new_label()
     done = a.new_label()
-    emit_bit_query_header(R_X0, R_X9, R_X10, slow)
+    emit_bit_query_header(R_X0, R_X9, R_X10, slow) if !magnitude
     if magnitude
       emit_short_cmpabs(slow)
     elsif count || distance
@@ -2147,7 +2168,7 @@ use ./par
           a.rbit_x(R_X10, R_X10)
           a.clz_x(R_X10, R_X10)
     if !square
-      a.movk_x(R_X10, 0xFFFA, 3)
+      a.movk_x(R_X10, 0xFFFA, 3) if !raw_compare
       a.mov_r(R_X0, R_X10)
     a.b(done)
     a.bind(slow)
@@ -4783,9 +4804,11 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   t_p[1] = clock
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
   inl_ctx = LLInlineContext.new(src, src_ptr, mod_info, cfg)
-  mod_info.native_calls = lla64_native_calls(inl_ctx) if compact_calls
   if cfg.opt_level >= 1 && (cfg.pass_enabled?("ipa-sccp") || cfg.lto_enabled?())
     ll_build_ipa_summaries(src, src_ptr, mod_info, inl_ctx, cfg)
+  # IPA seeds the callee cache for tiny wrappers. Classify native
+  # calls afterwards so those summaries cannot undo a skip decision.
+  mod_info.native_calls = lla64_native_calls(inl_ctx) if compact_calls
   t_p[2] = clock
 
   fn_offsets = {}

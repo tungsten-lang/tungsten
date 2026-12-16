@@ -3550,6 +3550,37 @@ describe "Cinder ARM64 array loops" ->
         if loads_pair
           expect(obj.text_rel_sym.include?("_w_bigint_cmpabs")).to eq(true)
 
+  it "uses the unboxed short comparison only for the marked native comparator" ->
+    ir = <<~LLVM
+      define i64 @__w_bigint_compare_src(i64 %a, i64 %b) nounwind "tungsten-bigint-compare" {
+      entry:
+        %z = sub i64 %a, %b
+        ret i64 %z
+      }
+      define i64 @probe(i64 %a, i64 %b) {
+      entry:
+        %v = call i64 @__w_bigint_compare_src(i64 %a, i64 %b)
+        %r = and i64 %v, 255
+        ret i64 %r
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    cfg.lto_mode = :full
+    plain = ir.gsub(" \"tungsten-bigint-compare\"", "")
+    [ir, plain].each ->(input)
+      [true, false].each ->(native)
+        obj = cinder_compile_ll_a64(input, true, cfg, native)
+        pair = false
+        boxed = false
+        off = 0
+        while off + 4 <= obj.text.len
+          word = obj.text.read_u32_le(off)
+          pair = true if word == 0xA9403120  # LDP x0, x12, [x9]
+          boxed = true if word == 0xF2FFFF4A # MOVK x10, #0xfffa, LSL #48
+          off += 4
+        expect(pair).to eq(native && input == ir)
+        expect(boxed).to eq(false)
+
   it "inlines a first-limb BigInt scan only for a native import and a supported start" ->
     ir = <<~LLVM
       declare i64 @w_bigint_scan1(i64, i64)

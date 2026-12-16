@@ -1087,14 +1087,13 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       divisor = other$limbs[0] ## u64
       quotient = dividend / divisor ## u64
       int_tag = -1688849860263936 ## i64
-      if quotient == 0
-        return wvalue_from_bits(int_tag)
       asign = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
       bsign = ((bn >> 63) & 1) ^ ((other$value >> 47) & 1) ## i64
-      if (asign ^ bsign) == 1
-        payload = (281474976710656 - quotient) ## u64
-        return wvalue_from_bits((int_tag | payload) ## i64)
-      return wvalue_from_bits((int_tag | quotient) ## i64)
+      # A signed zero has the same payload as zero. Apply both
+      # sign sources before masking back to the inline payload.
+      mask = 0 - (asign ^ bsign) ## i64
+      signed_q = ((quotient ## i64) ^ mask) - mask ## i64
+      return wvalue_from_bits(int_tag | (signed_q & 281474976710655))
     on macos && arm64
       asign42 = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
       bsign42 = ((bn >> 63) & 1) ^ ((other$value >> 47) & 1) ## i64

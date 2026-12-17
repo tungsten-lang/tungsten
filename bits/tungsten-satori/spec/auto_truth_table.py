@@ -251,6 +251,41 @@ def main():
     circuit_names, values = zip(*columns)
     audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
 
+    # Compare the same functions with different intermediate gates.
+    # Name every wire, so a proof must connect the definitions and a
+    # counterexample must give every intermediate value correctly.
+    columns = list(zip(names, zip(*valuations)))
+    equations = []
+
+    def gate(left, op, right):
+        formula, values = combine(left, op, right)
+        name = f"w{len(equations)}"
+        equations.append(f"{name} ↔ {formula}")
+        columns.append((name, values))
+        return name, values
+
+    x = y = columns[0]
+    cases = []
+    for i in range(20):
+        p, q, r = (columns[(i + j) % 8] for j in (1, 2, 3))
+        if i % 4 == 0:
+            x = gate(gate(x, iff, p), iff, q)
+            y = gate(y, iff, gate(q, iff, p))
+        elif i % 4 == 1:
+            x = gate(x, conj, gate(p, disj, q))
+            y = gate(gate(y, conj, p), disj, gate(q, conj, y))
+        elif i % 4 == 2:
+            neg = signed(p, True)
+            x = gate(gate(p, conj, x), disj, gate(neg, conj, q))
+            y = gate(gate(p, implies, y), conj, gate(neg, implies, q))
+        else:
+            x = gate(gate(x, iff, p), iff, gate(q, iff, r))
+            y = gate(gate(y, iff, r), iff, gate(p, iff, q))
+        claim = combine(x, iff, y)
+        cases.extend([claim, signed(claim, True)])
+    circuit_names, values = zip(*columns)
+    audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
+
     # Each disjunction is false only when every literal is false.
     # The implication chain requires the opposite signs on all but
     # the final literal. Both have the same unique failing row, so

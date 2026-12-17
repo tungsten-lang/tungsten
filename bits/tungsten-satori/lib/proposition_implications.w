@@ -511,14 +511,35 @@ PROP_GRAPH_FACTS = 256
       i += 1
       if @has_equation && (i == facts.size - hint_count || i == facts.size)
         # A hint may define an input left symbolic in the local attempt.
-        start_values(nil)
-        proof = value(target)
-        if proof != nil && proof.concl.b.op == OP_TRUE
-          return @d.eqt_elim(proof)
-        proof = by_outputs(target)
+        proof = compare(target)
         if proof != nil
           return proof
     nil
+
+  # Keep the fast one-gate comparison first. The direct and conditional
+  # attempts use different representatives, so either may merit a retry.
+  # A match needs at least two distinct parents and one child gate.
+  -> compare(target)
+    @regroup = false
+    proof = direct(target)
+    if proof != nil || !@has_gate
+      return proof
+    retry_direct = @table != nil && @forms.size >= 3
+    proof = by_outputs(target)
+    if proof != nil || @budget <= 0
+      return proof
+    retry_outputs = @visible != nil && @table != nil && @forms.size >= 3
+    @regroup = true
+    if retry_direct
+      proof = direct(target)
+      if proof != nil
+        return proof
+    retry_outputs ? by_outputs(target) : nil
+
+  -> direct(target)
+    start_values(nil)
+    proof = value(target)
+    proof != nil && proof.concl.b.op == OP_TRUE ? @d.eqt_elim(proof) : nil
 
   -> start_values(visible)
     @visible = visible
@@ -574,7 +595,7 @@ PROP_GRAPH_FACTS = 256
   # another output. Keep the input values, but use facts about defined
   # outputs as premises over their representatives.
   -> by_outputs(target)
-    if !@has_gate || @conditions.empty?() || @budget <= 0
+    if @conditions.empty?() || @budget <= 0
       return nil
     start_values({})
     pending = []
@@ -785,7 +806,7 @@ PROP_GRAPH_FACTS = 256
     if @table == nil
       @table = PropositionTable.new(@d)
       @forms = {}
-    @table.share_gate(step, @forms)
+    @table.share_gate(step, @forms, @regroup)
 
   -> decisive(op, v, left)
     (op == OP_AND && v == OP_FALSE) || (op == OP_OR && v == OP_TRUE) ||

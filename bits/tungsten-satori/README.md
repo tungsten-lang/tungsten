@@ -518,6 +518,13 @@ and `calc` retain their existing proof blocks.
   earlier expression when the two gates agree or have opposite values.
   Keeping a single representative avoids expanding shared definitions
   into a tree.
+  When the two circuits group their operations differently, Satori can
+  look through one more layer of gates. For example, one circuit might
+  compute `B ∨ C` and then combine it with `A` using AND. Another
+  might compute `A ∧ B` and `A ∧ C` and then take their disjunction.
+  Satori compares the two expressions on the same inputs, up to four
+  per comparison. A matching truth table suggests a rewrite. The kernel
+  checks the equation and the definitions of the intermediate gates.
   A condition on one output can also establish a result about another.
   For example, with the equations above, `P ∨ R` implies `Q ∨ R`.
   Satori keeps known input values and replaces the outputs in the goal
@@ -2108,6 +2115,8 @@ and reported counterexample. Another 88 formulas compare two circuits
 of 56 gates each, including implication chains and reordered conjunctions
 and disjunctions of up to 40 outputs. The audit evaluates both circuits
 for every input and checks the intermediate values in each counterexample.
+Another 40 formulas compare circuits that regroup equivalences, factor
+common inputs and implement a Boolean selector in two different ways.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

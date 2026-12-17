@@ -115,6 +115,33 @@ if !hyps_has?(proof.hyps, gate) || !hyps_has?(proof.hyps, dual)
 if graph.circuit(link, [k.assume(gate), k.assume(swapped)], 0) != nil
   raise "a hash collision reversed a symbolic implication"
 
+# Match (x ∧ c) ∨ (x ∧ d) against x ∧ (c ∨ d) across named gates.
+# Both sides need the definitions of their intermediate outputs.
+ac = atoms[4]
+ad = atoms[5]
+either = atoms[6]
+parts = [k.eq_tm(ac, k.bin("∧", x, atoms[2])), k.eq_tm(ad, k.bin("∧", x, atoms[3])),
+         k.eq_tm(either, k.bin("∨", atoms[2], atoms[3])), k.eq_tm(output, k.bin("∨", ac, ad))]
+factored = k.eq_tm(peer, k.bin("∧", x, either))
+changed = k.eq_tm(peer, k.bin("∧", y, either))
+defs = parts.map -> (p) k.assume(p)
+proof = graph.circuit(link, defs + [k.assume(factored), hint], 1)
+if proof == nil || !tm_eq(proof.concl, link) || !proof.tags.empty?() || proof.hyps.size != 5
+  raise "regrouped gates lost a definition or retained an unused hint"
+(parts + [factored]).each -> (p)
+  if !hyps_has?(proof.hyps, p)
+    raise "missing assumption from a regrouped circuit"
+unrelated = k.assume(mk_var("extra", ty_bool))
+proof = graph.circuit(link, defs + [k.assume(factored), unrelated, hint], 1)
+if proof == nil || proof.hyps.size != 5 || hyps_has?(proof.hyps, unrelated.concl) || !proof.tags.empty?()
+  raise "an unrelated input suppressed regrouping or leaked into the proof"
+if graph.circuit(link, defs + [k.assume(changed)], 0) != nil || graph.assignment != nil
+  raise "a colliding input made distinct factorizations equal"
+opposite = k.eq_tm(peer, k.bin("⇒", x, k.neg_tm(either)))
+proof = graph.circuit(k.neg_tm(link), defs + [k.assume(opposite)], 0)
+if proof == nil || !tm_eq(proof.concl, k.neg_tm(link)) || !hyps_has?(proof.hyps, opposite)
+  raise "failed to recognize complementary regrouped gates"
+
 # Assuming one output must not hide the definition relating it to
 # another one. The reconstructed implication discharges that assumption.
 target = k.bin("⇒", output, peer)
@@ -135,6 +162,17 @@ if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:colors"]
   raise "output comparison lost a disjunctive hint or retained an unused one"
 if !hyps_has?(proof.hyps, red_gate) || !hyps_has?(proof.hyps, dual)
   raise "output comparison discharged a defining equation"
+
+# The direct comparison sees just the factored side. Only the output
+# comparison has enough gates to regroup the disjunctive hint.
+red_sum = k.eq_tm(colors.concl.a.b, parts[3].b)
+facts = [k.assume(red_sum), k.assume(factored), defs[0], defs[1], defs[2]]
+proof = graph.circuit(target, facts + [hint, colors], 2)
+if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:colors"] || proof.hyps.size != 5
+  raise "regrouping under a condition lost the hint or its equations"
+facts.each -> (fact)
+  if !hyps_has?(proof.hyps, fact.concl)
+    raise "regrouping under a condition discharged an input"
 
 # More than six output columns and sixteen premises. User variables
 # deliberately share names with the graph's temporary columns.

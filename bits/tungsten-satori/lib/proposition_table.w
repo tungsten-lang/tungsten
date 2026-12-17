@@ -131,7 +131,7 @@ PROP_TABLE_FACTS = 16
   # Use a consistent column order even for swapped inputs, and identify
   # a truth table with its complement for lookup. The key only proposes
   # a rewrite. The ordinary table proof must establish the equation.
-  -> share_gate(step, forms)
+  -> share_gate(step, forms, regroup)
     @atoms.clear
     @nodes = 96
     @overflow = false
@@ -158,6 +158,12 @@ PROP_TABLE_FACTS = 16
       if entry == nil
         # Keep the original subterm as representative. Substituting its
         # inputs recursively here could expand a shared circuit exponentially.
+        if regroup
+          proof = regroup_gate(step)
+          if proof != nil
+            forms[key] = [@k.trans(@k.sym(proof), step), gate.bits]
+            return proof
+          @bodies[step.concl.a.b.h] = step
         forms[key] = [step, gate.bits]
         return @k.refl(step.concl.a.b)
       previous = entry[0]
@@ -168,6 +174,10 @@ PROP_TABLE_FACTS = 16
       if entry[1] != gate.bits
         rhs = @k.neg_tm(rhs)
         previous = @d.ap_term(rhs.a, previous)
+    gate_proof(step, rhs, previous)
+
+  -> gate_proof(step, rhs, previous)
+    t = step.concl.b
     equation = @k.eq_tm(t, rhs)
     @expand[equation.h] = true
     rule = check(Goal.new([], [], equation), [])
@@ -175,6 +185,88 @@ PROP_TABLE_FACTS = 16
       return nil
     proof = @k.trans(step, rule)
     previous == nil ? proof : @k.trans(proof, @k.sym(previous))
+
+  # A cut stops at the inputs of either child, or both. For example,
+  # (a ∧ b) ∨ (a ∧ c) and a ∧ (b ∨ c) meet at the same three inputs.
+  # Only open the saved gate bodies one level, never the entire circuit.
+  -> regroup_gate(step)
+    if @bodies == nil
+      @bodies = {}
+      @cuts = {}
+    t = step.concl.b
+    left = gate_body(t.a.b)
+    right = gate_body(t.b)
+    if left != nil
+      proof = cut(step, left, nil)
+      if proof != nil
+        return proof
+    if right != nil
+      proof = cut(step, nil, right)
+      if proof != nil
+        return proof
+    left != nil && right != nil ? cut(step, left, right) : nil
+
+  -> gate_body(t)
+    core = prop_parity_operand(t)
+    th = @bodies[core.h]
+    if th == nil || !tm_eq(core, th.concl.a.b)
+      return nil
+    while t.tag == :app && t.a.op == OP_NOT
+      th = @d.ap_term(t.a, th)
+      t = t.b
+    th
+
+  # Collect the leaves before assigning columns so their order does
+  # not depend on how the gates are grouped. Keep negations in the term.
+  -> cut_side(t, body, inputs)
+    if body == nil
+      inputs.push(prop_parity_operand(t))
+      return t
+    gate = prop_parity_operand(body.concl.b)
+    @expand[gate.h] = true
+    inputs.push(prop_parity_operand(gate.a.b))
+    inputs.push(prop_parity_operand(gate.b))
+    body.concl.b
+
+  -> cut(step, left, right)
+    t = step.concl.b
+    inputs = []
+    @expand = {}
+    a = cut_side(t.a.b, left, inputs)
+    b = cut_side(t.b, right, inputs)
+    term = mk_app_raw(mk_app_raw(t.a.a, a), b)
+    @expand[term.h] = true
+    @atoms.clear
+    @nodes = 96
+    @overflow = false
+    inputs.sort_by(-> (x) x.h).each -> (x) build(x)
+    gate = build(term)
+    if gate == nil || @atoms.size > 4
+      return nil
+    key = 0
+    @atoms.each -> (atom) key = (key * 31 + atom.term.h) % HASH_MOD
+    key = key ^ (gate.bits < 0 ? -1 - gate.bits : gate.bits)
+    entry = @cuts[key]
+    if entry == nil
+      @cuts[key] = [step, left, right, gate.bits, @expand]
+      return nil
+    if tm_eq(entry[0].concl.a.b, step.concl.a.b)
+      return nil
+    # Only construct congruence proofs on a hit. The shared table must
+    # still prove the entire equation, including in a hash collision.
+    entry[4].keys.each -> (h) @expand[h] = true
+    previous = open_cut(entry[0], entry[1], entry[2])
+    rhs = previous.concl.b
+    if entry[3] != gate.bits
+      rhs = @k.neg_tm(rhs)
+      previous = @d.ap_term(rhs.a, previous)
+    gate_proof(open_cut(step, left, right), rhs, previous)
+
+  -> open_cut(step, left, right)
+    t = step.concl.b
+    a = left == nil ? @k.refl(t.a.b) : left
+    b = right == nil ? @k.refl(t.b) : right
+    @k.trans(step, @k.mk_comb(@d.ap_term(t.a.a, a), b))
 
   # Look through negations and up to three binary levels. Expand only
   # unique compounds above that boundary. A hash collision can hide a

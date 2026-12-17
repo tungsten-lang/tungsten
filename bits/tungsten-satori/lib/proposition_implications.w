@@ -497,6 +497,8 @@ PROP_GRAPH_ATOMS = 256
     @closed = {}
     @budget = 4096
     @has_equation = false
+    @has_gate = false
+    @conditions = []
 
   -> prove(target, facts, hint_count)
     # Try local facts before introducing any tagged hints.
@@ -506,13 +508,20 @@ PROP_GRAPH_ATOMS = 256
       i += 1
       if @has_equation && (i == facts.size - hint_count || i == facts.size)
         # A hint may define an input left symbolic in the local attempt.
-        @known = i == facts.size ? @inputs : @inputs.dup
-        @gates = {}
-        @table = nil
+        start_values(nil)
         proof = value(target)
         if proof != nil && proof.concl.b.op == OP_TRUE
           return @d.eqt_elim(proof)
+        proof = by_outputs(target)
+        if proof != nil
+          return proof
     nil
+
+  -> start_values(visible)
+    @visible = visible
+    @known = @inputs.dup
+    @gates = {}
+    @table = nil
 
   -> record(th)
     @budget -= 1
@@ -532,15 +541,24 @@ PROP_GRAPH_ATOMS = 256
         # ¬(p ↔ q) gives ¬p ↔ q by the existing parity rule.
         rule = @d.proposition_rules.parity(:negate, t.b, t.a.b)
         th = @k.eq_mp(@k.sym(rule), @k.sym(@d.eqf_intro(th)))
-      index_side(th.concl.a.b, th, false)
-      index_side(th.concl.b, th, true)
-    elsif !prop_connective?(t)
+      left = @graph.literal(th.concl.a.b)
+      right = @graph.literal(th.concl.b)
+      index_side(left, th, false)
+      index_side(right, th, true)
+      # A gate has exactly one literal side. Other equations express
+      # conditions, including aliases between two named outputs.
+      if (left == nil) == (right == nil)
+        @conditions.push(th)
+      else
+        @has_gate = true
+      return
+    @conditions.push(th)
+    if !prop_connective?(t)
       id = @graph.intern(t, 0)
       if id != nil && @inputs[id >> 1] == nil
         @inputs[id >> 1] = denied ? @d.eqf_intro(th) : @d.eqt_intro(th)
 
-  -> index_side(side, th, reverse)
-    id = @graph.literal(side)
+  -> index_side(id, th, reverse)
     if id == nil
       return
     @has_equation = true
@@ -548,6 +566,59 @@ PROP_GRAPH_ATOMS = 256
     if @definitions[i] == nil
       @definitions[i] = []
     @definitions[i].push(reverse ? @k.sym(th) : th)
+
+  # A fact about an output can hide the definition that connects it to
+  # another output. Keep the input values, but use facts about defined
+  # outputs as premises of a small table over their representatives.
+  -> by_outputs(target)
+    if !@has_gate || @conditions.empty?() || @budget <= 0
+      return nil
+    start_values({})
+    pending = []
+    @conditions.each -> (th)
+      atom = prop_parity_operand(th.concl)
+      if !prop_connective?(atom)
+        id = @graph.intern(atom, 0)
+        if id == nil || @definitions[id >> 1] == nil
+          next
+        @known[id >> 1] = nil
+      if pending.size >= PROP_TABLE_FACTS
+        return nil
+      pending.push(th)
+    if pending.empty?()
+      return nil
+    goal = outputs(target)
+    if goal == nil
+      return nil
+    facts = []
+    pending.each -> (th)
+      eq = outputs(th.concl)
+      if eq != nil
+        facts.push(@k.eq_mp(eq, th))
+    proof = PropositionTable.new(@d).check_outputs(goal.concl.b, facts, @visible)
+    proof == nil ? nil : @k.eq_mp(@k.sym(goal), proof)
+
+  # Preserve the outer logical connectives. Only replace their leaves,
+  # so shared gate bodies can each occupy one table column.
+  -> outputs(t)
+    op = prop_opcode(t)
+    if op == OP_NONE
+      return value(t)
+    @budget -= 1
+    if @budget < 0
+      return nil
+    if op == OP_NOT
+      child = outputs(t.b)
+      return child == nil ? nil : @d.ap_term(t.a, child)
+    a = outputs(t.a.b)
+    if a == nil
+      return nil
+    b = outputs(t.b)
+    if b == nil
+      return nil
+    step = @k.mk_comb(@d.ap_term(t.a.a, a), b)
+    @visible[step.concl.b.h] = true
+    step
 
   -> value(t)
     @budget -= 1
@@ -579,6 +650,9 @@ PROP_GRAPH_ATOMS = 256
     @definitions[i].each -> (th)
       if @budget <= 0
         break
+      # In the output table an alias is a condition on the two wires.
+      if @visible != nil && !prop_connective?(prop_parity_operand(th.concl.b))
+        next
       rhs = value(th.concl.b)
       if rhs == nil
         next
@@ -599,6 +673,8 @@ PROP_GRAPH_ATOMS = 256
       if candidate == nil
         candidate = proof
     @active[i] = 0
+    if candidate == nil && @visible != nil && @budget > 0
+      candidate = @k.refl(@graph.atoms[i])
     @known[i] = candidate
     candidate
 

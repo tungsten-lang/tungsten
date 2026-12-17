@@ -194,15 +194,17 @@ def main():
     wires = [(term, term) for term in columns]
     equations = []
     comparisons = []
-    for i in range(40):
+    for i in range(56):
         x, u = wires[-1]
-        y, v = wires[-5] if i % 3 == 0 else wires[i % 8]
-        left = combine(x, operators[i % 4], y)
-        if i % 4 == 0:
+        # The final parity chain keeps many input choices live.
+        y, v = wires[-5] if i < 40 and i % 3 == 0 else wires[i % 8]
+        op = operators[i % 4] if i < 40 else iff
+        left = combine(x, op, y)
+        if op == conj:
             right = signed(combine(signed(v, True), disj, signed(u, True)), True)
-        elif i % 4 == 1:
+        elif op == disj:
             right = combine(signed(v, True), implies, u)
-        elif i % 4 == 2:
+        elif op == implies:
             right = combine(v, disj, signed(u, True))
         else:
             right = combine(signed(v, True), iff, signed(u, True))
@@ -217,6 +219,16 @@ def main():
         for pair in comparisons[i + 8::8]:
             claim = combine(claim, conj, pair)
         cases.extend([claim, signed(claim, True)])
+
+    # Transfer conditions on one circuit's outputs to the other one.
+    # Pick distinct truth columns so replacing OR by AND is always wrong.
+    for x, u in wires[-8:]:
+        y, v = next(pair for pair in reversed(wires[8:-8]) if pair[0][1] != x[1])
+        cases.append(combine(x, implies, u))
+        cases.append(combine(signed(u, True), implies, signed(x, True)))
+        for op in operators:
+            cases.append(combine(combine(x, op, y), implies, combine(u, op, v)))
+        cases.append(combine(combine(x, disj, y), implies, combine(v, conj, u)))
     circuit_names, values = zip(*columns)
     audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
 

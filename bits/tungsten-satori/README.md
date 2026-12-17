@@ -517,9 +517,17 @@ and `calc` retain their existing proof blocks.
   `P ↔ Q`. It checks each gate with a small truth table, reusing an
   earlier expression when the two gates agree or have opposite values.
   Keeping a single representative avoids expanding shared definitions
-  into a tree. This uses the graph's input limits and up to 4,096 visits
-  to facts and expressions. If the comparison is inconclusive, the
-  other solvers can still try the original problem.
+  into a tree.
+  A condition on one output can also establish a result about another.
+  For example, with the equations above, `P ∨ R` implies `Q ∨ R`.
+  Satori replaces the outputs in the goal and premises with their
+  proven equivalents, then checks the remaining logic in a table with
+  up to six columns and 16 premises. It keeps known input values and
+  treats assumptions about outputs as premises in this table. Only a
+  proof can come from the reduced table. The two circuit checks share
+  the graph's input limits and a budget of 4,096 visits to facts and
+  expressions. If neither succeeds, the other solvers can still try
+  the original problem.
   Larger problems that reduce to one or two
   literals per clause can use an implication graph (2-SAT). Each clause
   `p ∨ q` gives the edges `¬p → q` and `¬q → p`. If a proposition and
@@ -2092,9 +2100,10 @@ formulas with a shared intermediate result, 256 reordered equivalences
 with and without missing terms, and 256 instances of currying and
 distributivity with correct and altered connectives. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
-and reported counterexample. Another 16 formulas compare two circuits
-of 40 gates each. The audit evaluates both circuits for every input
-and checks the intermediate values in each counterexample.
+and reported counterexample. Another 72 formulas compare two circuits
+of 56 gates each, including implications between conditions on their
+outputs. The audit evaluates both circuits for every input and checks
+the intermediate values in each counterexample.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

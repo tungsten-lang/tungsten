@@ -114,6 +114,28 @@ if !hyps_has?(proof.hyps, gate) || !hyps_has?(proof.hyps, dual)
   raise "symbolic gate proof lost its equations"
 if graph.circuit(link, [k.assume(gate), k.assume(swapped)], 0) != nil
   raise "a hash collision reversed a symbolic implication"
+
+# Assuming one output must not hide the definition relating it to
+# another one. The reconstructed implication discharges that assumption.
+target = k.bin("⇒", output, peer)
+proof = graph.prove(Goal.new([], [["h", gate], ["d", dual]], target), [hint])
+if proof == nil || !tm_eq(proof.concl, target) || !proof.tags.empty?() || proof.hyps.size != 2
+  raise "output condition leaked an assumption or an unused hint"
+if !hyps_has?(proof.hyps, gate) || !hyps_has?(proof.hyps, dual)
+  raise "output condition dropped a defining equation"
+if graph.circuit(peer, [k.assume(gate), k.assume(swapped), k.assume(output)], 0) != nil || graph.assignment != nil
+  raise "output comparison confused colliding inputs or exposed an abstract row"
+
+# A disjunctive hint relates the output to an independent proposition.
+colors = s.theorems["colors"]
+red_gate = k.eq_tm(colors.concl.a.b, gate.b)
+target = k.bin("∨", colors.concl.b, peer)
+proof = graph.circuit(target, [k.assume(red_gate), k.assume(dual), hint, colors], 2)
+if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:colors"] || proof.hyps.size != 2
+  raise "output comparison lost a disjunctive hint or retained an unused one"
+if !hyps_has?(proof.hyps, red_gate) || !hyps_has?(proof.hyps, dual)
+  raise "output comparison discharged a defining equation"
+
 enabled = k.eq_tm(output, k.bin("∧", x, hint.concl))
 target = k.eq_tm(output, x)
 proof = graph.circuit(target, [k.assume(enabled), hint], 1)

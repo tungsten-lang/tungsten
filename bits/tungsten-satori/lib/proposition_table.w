@@ -193,6 +193,12 @@ PROP_TABLE_FACTS = 16
       mark(t.a.b, depth - 1)
       mark(t.b, depth - 1)
 
+  # Gate equations have already been proved. Only the surrounding
+  # connectives are visible here. Abstract rows cannot be witnesses.
+  -> check_outputs(target, facts, visible)
+    @expand = visible
+    check(Goal.new([], [], target), facts)
+
   -> check(goal, hints)
     root = build(goal.concl)
     if root == nil

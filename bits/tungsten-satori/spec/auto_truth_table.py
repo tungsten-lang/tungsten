@@ -336,6 +336,15 @@ def main():
         for rule in rules:
             cases.append(combine(rule, implies, opposite))
     assert all(values.count(False) == 1 for _, values in cases)
+    # In the other direction, a known output forces each original input.
+    # A flipped conclusion must fail on exactly the row that enables it.
+    for signal, output in zip(columns[:8], columns[-8:]):
+        enabled = signed(output, not output[1][target])
+        required = signed(signal, not signal[1][target])
+        valid = combine(enabled, implies, required)
+        altered = combine(enabled, implies, signed(required, True))
+        assert all(valid[1]) and altered[1].count(False) == 1
+        cases.extend([valid, altered])
     for premises in (equations, reversed(equations)):
         audit(binary, circuit_names, rows, cases, premises)
 

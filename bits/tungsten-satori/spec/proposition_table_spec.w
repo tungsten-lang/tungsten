@@ -214,6 +214,29 @@ proof = graph.circuit(target, [k.assume(enabled), hint], 1)
 if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:redundant"] || proof.hyps.size != 1 || !hyps_has?(proof.hyps, enabled)
   raise "a new hint failed to resolve a previously symbolic input"
 
+# The hint makes the implication false, forcing output and denying c.
+# Follow a signed alias back through a false disjunction, then use x and
+# ¬c to prove a different output. The colliding y must stay false.
+source = k.eq_tm(k.neg_tm(hint.concl), k.bin("⇒", output, atoms[2]))
+alias_eq = k.eq_tm(output, k.neg_tm(peer))
+leaf = k.eq_tm(k.bin("∨", k.neg_tm(x), y), peer)
+result_gate = k.eq_tm(atoms[3], k.bin("∧", x, k.neg_tm(atoms[2])))
+inverse = [source, alias_eq, leaf, result_gate].map -> (t) k.assume(t)
+if graph.circuit(atoms[3], inverse, 0) != nil || graph.circuit(y, inverse + [hint], 1) != nil
+  raise "backward propagation invented an input"
+proof = graph.circuit(atoms[3], inverse + [unrelated, hint], 1)
+if proof == nil || !tm_eq(proof.concl, atoms[3]) || proof.tags != ["axiom:redundant"] || proof.hyps.size != inverse.size
+  raise "backward propagation lost its hint or used an unrelated fact"
+inverse.each -> (th)
+  if !hyps_has?(proof.hyps, th.concl)
+    raise "backward propagation discharged a defining equation"
+[y, k.neg_tm(x)].each -> (wrong)
+  proof = graph.circuit(k.false_tm, inverse + [k.assume(wrong), hint], 1)
+  if proof == nil || proof.concl.op != OP_FALSE || !hyps_has?(proof.hyps, wrong) || proof.tags != ["axiom:redundant"]
+    raise "a conflicting input escaped backward propagation"
+  if hyps_has?(proof.hyps, result_gate)
+    raise "an unrelated output entered the contradiction"
+
 # Seven variables force the first table to overflow. Repeated formulas
 # then occupy one column, even across the goal and a supplied premise.
 compound = k.bin("∧", t, x)

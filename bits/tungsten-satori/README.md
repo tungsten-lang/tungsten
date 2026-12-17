@@ -526,6 +526,11 @@ and `calc` retain their existing proof blocks.
   `P ↔ (Q ∧ R)` and `S ↔ (P ∨ T)`, it can prove `S` without knowing
   `T`. It reuses proofs within one attempt, tries alternate definitions
   when it encounters a cycle, and checks each step with the kernel.
+  A known output can also determine the inputs. For example, given
+  `R ↔ (P ∧ Q)`, `S ↔ (R → T)` and `¬S`, Satori can prove `P`, `Q` and `¬T`.
+  It follows true conjunctions, false disjunctions and false implications
+  through the defining equations, including negated outputs. It can reuse
+  the resulting proofs to establish other outputs or a contradiction.
   Satori can also compare circuits for every value of their inputs.
   For example, from `P ↔ (X → Y)` and `Q ↔ (Y ∨ ¬X)` it can derive
   `P ↔ Q`. It checks each gate with a small truth table, reusing an
@@ -2138,7 +2143,8 @@ common inputs and implement a Boolean selector in two different ways.
 The audit also checks all 256 input assignments to 96 connected gates.
 In each equation order it checks eight direct output claims, 16 claims
 with a single trigger and 16 claims with a compound condition. Each
-has a unique counterexample.
+has a unique counterexample. It also checks eight proofs that a known
+output forces an input and eight counterexamples after flipping the input.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

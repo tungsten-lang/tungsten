@@ -496,6 +496,8 @@ PROP_GRAPH_FACTS = 256
     @d = @prover.d
     @definitions = Array.new(PROP_GRAPH_ATOMS)
     @inputs = Array.new(PROP_GRAPH_ATOMS)
+    @pinned = nil
+    @pin_count = 0
     @active = u8[PROP_GRAPH_ATOMS]
     @closed = {}
     @budget = 4096
@@ -525,6 +527,10 @@ PROP_GRAPH_FACTS = 256
     if proof != nil || @first_gate == nil
       return proof
     retry_direct = @table != nil && @forms.size >= 3
+    if @pin_count > 0
+      proof = propagate_inputs(target)
+      if proof != nil
+        return proof
     proof = by_outputs(target)
     if proof != nil || @budget <= 0
       return proof
@@ -580,7 +586,15 @@ PROP_GRAPH_FACTS = 256
     if !prop_connective?(t)
       id = @graph.intern(t, 0)
       if id != nil && @inputs[id >> 1] == nil
-        @inputs[id >> 1] = denied ? @d.eqf_intro(th) : @d.eqt_intro(th)
+        pin(id >> 1, th, denied)
+
+  # Queue each newly proven value once, including in an alias cycle.
+  -> pin(i, th, denied)
+    if @pinned == nil
+      @pinned = i64[PROP_GRAPH_ATOMS]
+    @inputs[i] = denied ? @d.eqf_intro(th) : @d.eqt_intro(th)
+    @pinned[@pin_count] = i
+    @pin_count += 1
 
   -> index_side(id, th, reverse)
     if id == nil
@@ -607,6 +621,74 @@ PROP_GRAPH_FACTS = 256
       @first_gate[i] = :shared
     @conditions.push(th)
 
+  # A true conjunction or a false disjunction or implication forces both
+  # inputs. Follow these consequences through the named gates before
+  # treating their bodies as opaque columns. Only proven constants go into
+  # @inputs, so subsequent comparisons can reuse them with their proofs.
+  -> propagate_inputs(target)
+    pending = []
+    count = @pin_count
+    # Hints can add definitions for a wire known in the local attempt.
+    cursor = 0
+    while @budget > 0 && (cursor < @pin_count || !pending.empty?())
+      if pending.empty?()
+        push_inputs(@pinned[cursor], pending)
+        cursor += 1
+        next
+      @budget -= 1
+      th = @graph.normalize(pending.pop)
+      t = th.concl
+      if tm_eq(t, target)
+        return th
+      if t.op == OP_FALSE
+        return @k.false_elim(th, target)
+      denied = t.tag == :app && t.a.op == OP_NOT
+      atom = denied ? t.b : t
+      if atom.op == OP_TRUE
+        if denied
+          return @k.false_elim(@k.not_elim(th, @k.truth), target)
+        next
+      if atom.op == OP_FALSE
+        next
+      op = prop_opcode(atom)
+      if op != OP_NONE
+        if denied ? (op == OP_OR || op == OP_IMP) : op == OP_AND
+          prop_reduce(@prover, th, pending)
+        next
+      id = @graph.intern(atom, 0)
+      if id == nil
+        next
+      i = id >> 1
+      known = @inputs[i]
+      if known != nil
+        if denied && known.concl.b.op == OP_TRUE
+          return @k.false_elim(@k.not_elim(th, @d.eqt_elim(known)), target)
+        if !denied && known.concl.b.op == OP_FALSE
+          return @k.false_elim(@k.eq_mp(known, th), target)
+        next
+      pin(i, th, denied)
+    @pin_count > count && @budget > 0 ? direct(target) : nil
+
+  # From output = constant and output = body obtain body = constant.
+  # Match the sign of the defining side before composing the equations.
+  -> push_inputs(i, pending)
+    if @definitions[i] == nil
+      return
+    @definitions[i].each -> (th)
+      @budget -= 1
+      if @budget < 0
+        break
+      side = th.concl.a.b
+      eq = @inputs[i]
+      while side.tag == :app && side.a.op == OP_NOT
+        @budget -= 1
+        if @budget < 0
+          return
+        eq = finish(@d.ap_term(side.a, eq))
+        side = side.b
+      body = @k.trans(@k.sym(th), eq)
+      pending.push(body.concl.b.op == OP_TRUE ? @d.eqt_elim(body) : @d.eqf_elim(body))
+
   # A fact about an output can hide the definition that connects it to
   # another output. Keep the input values, but use facts about defined
   # outputs as premises over their representatives.
@@ -614,6 +696,14 @@ PROP_GRAPH_FACTS = 256
     if @conditions.empty?() || @budget <= 0
       return nil
     start_values({})
+    # An inferred intermediate value would hide its gate on just one
+    # side of a symbolic comparison. Keep constants only at the leaves.
+    i = 0
+    while i < @pin_count
+      wire = @pinned[i]
+      if @definitions[wire] != nil
+        @known[wire] = nil
+      i += 1
     pending = []
     @conditions.each -> (th)
       atom = prop_parity_operand(th.concl)
@@ -621,7 +711,6 @@ PROP_GRAPH_FACTS = 256
         id = @graph.intern(atom, 0)
         if id == nil || @definitions[id >> 1] == nil
           next
-        @known[id >> 1] = nil
       if pending.size >= PROP_GRAPH_FACTS
         return nil
       pending.push(th)

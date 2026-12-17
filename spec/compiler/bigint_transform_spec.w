@@ -95,6 +95,48 @@ fn check_mixed_rows(n) (i64) i64
   raw_free(a)
   bad
 
+# A multiplier with one nonzero word moves the product by its
+# offset. Multiplication by three forces a carry into the next word.
+# Also pass an entirely zero multiplier, as a recursive leaf can do.
+fn check_shifted_rows(n, offset, scale, reverse) (i64 i64 i64 i64) i64
+  a = raw_malloc(n * 8)
+  b = raw_malloc(n * 8)
+  buf = raw_malloc(n * 16 + 16)
+  raw_memset(a, 255, n * 8)
+  raw_memset(b, 0, n * 8)
+  raw_store_u64(b, offset * 8, scale)
+  raw_memset(buf, 90, n * 16 + 16)
+  out = buf + 8
+  if reverse == 0
+    ccall_nobox("w_rt_bigint_mul_dispatch", out, a, n, b, n)
+  else
+    ccall_nobox("w_rt_bigint_mul_dispatch", out, b, n, a, n)
+  guard = 0x5a5a5a5a5a5a5a5a ## i64
+  bad = 0 ## i64
+  if raw_load_u64(buf, 0) != guard || raw_load_u64(out, n * 16) != guard
+    bad = 1
+  i = 0 ## i64
+  while i < 2 * n
+    expected = 0 ## i64
+    if scale != 0 && i >= offset && i < offset + n
+      expected = i == offset ? (0 - scale) : -1
+    elsif scale != 0 && i == offset + n
+      expected = scale - 1
+    if raw_load_u64(out, i * 8) != expected
+      bad = 1
+    i += 1
+  raw_free(buf)
+  raw_free(b)
+  raw_free(a)
+  bad
+
+[7, 8, 17, 24, 25, 48, 128, 512].each ->(width)
+  n = width ## i64
+  if check_shifted_rows(n, 0, 0, 0) != 0 || check_shifted_rows(n, n - 1, 1, 0) != 0
+    raise "zero or high unit multiplier mismatch"
+  if check_shifted_rows(n, n - 2, 3, 0) != 0 || check_shifted_rows(n, n - 2, 3, 1) != 0
+    raise "shifted row or carry mismatch"
+
 if check_mixed_rows(16) != 0 || check_mixed_rows(19) != 0 || check_mixed_rows(27) != 0
   raise "mixed schoolbook block or tail mismatch"
 

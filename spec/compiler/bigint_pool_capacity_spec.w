@@ -55,6 +55,36 @@ fn check_word_reuse() i64
   ccall_nobox("w_rt_bigint_release", second)
   1
 
+# Alternating widths should leave both buffers hot. A displaced
+# one-word result can still be recovered from the cold bucket.
+fn check_alternating_reuse() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  wide = ccall_nobox("w_rt_bigint_alloc_raw", 4) ## i64
+  first = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  second = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  ccall_nobox("w_rt_bigint_release_if_live", first)
+  ccall_nobox("w_rt_bigint_release_if_live", wide)
+  if raw_load_u16(first, 0) != 1 || raw_load_u16(wide, 0) != 1
+    return 0
+  ccall_nobox("w_rt_bigint_release_if_live", second)
+  if raw_load_u16(first, 0) != 0 || raw_load_u16(wide, 0) != 1
+    return 0
+  word = ccall_nobox("w_rt_bigint_from_u64", -1) ## i64
+  other = ccall_nobox("w_rt_bigint_alloc_raw_hot", 1) ## i64
+  again = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 4) ## i64
+  if again != wide || other != first || raw_load_u64(second, 16) != -1
+    return 0
+  ccall_nobox("w_value_free", word)
+  ccall_nobox("w_rt_bigint_release", other)
+  ccall_nobox("w_rt_bigint_release", again)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
+if check_alternating_reuse() != 1
+  << "FAIL alternating BigInt hot slots"
+  exit 1
+
 if check_word_reuse() != 1
   << "FAIL BigInt one-word reuse"
   exit 1

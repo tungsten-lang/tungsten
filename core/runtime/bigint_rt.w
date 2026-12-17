@@ -8,6 +8,7 @@
 #      +0:           hot_word: u64 (ptr | (cap << 48)), live and unshared
 #      +8..+1031:    slot[16][8]: u64 (16 buckets * 8 slots)
 #      +1032..+1047: count[16]: u8
+#      +1048:        one-limb hot_word, packed as at +0
 #      +1056..+1239: div_preinv (184B BnDivPreinvCache)
 #      +1240:        toom_no_spin (i64)
 #      +1248:        toom_par_depth (i64)
@@ -93,6 +94,12 @@ fn __bi_release_cold(pool, b) (i64 i64) i64
   raw_store_u8(pool, 1032 + bucket, cnt + 1)
   0
 
+# One-word results and wider temporaries frequently alternate. Both
+# have a hot slot in the same pool. A one-word hit needs no capacity check.
+fn __bi_hot_slot(pool, cap) (i64 i64) i64
+  Tungsten.alwaysinline!
+  cap == 1 ? pool + 1048 : pool
+
 fn w_rt_bigint_release(b) (i64) i64
   Tungsten.export!("w_rt_bigint_release")
   if b == 0
@@ -102,14 +109,15 @@ fn w_rt_bigint_release(b) (i64) i64
     raw_free(b)
     return 0
   pool = __bi_pool()
-  hw = raw_load_u64(pool, 0)
+  slot = __bi_hot_slot(pool, cap)
+  hw = raw_load_u64(slot, 0)
   if (hw & 0x0000_FFFF_FFFF_FFFF) == b
     return 0
   if hw == 0
     # Unconditional release can also return an unfinished allocation.
     # Keep the hot slot live and unshared, just like release_if_live.
     raw_store_u16(b, 0, 1)
-    raw_store_u64(pool, 0, b | (cap << 48))
+    raw_store_u64(slot, 0, b | (cap << 48))
     return 0
   __bi_release_cold(pool, b)
 
@@ -132,15 +140,19 @@ fn w_rt_bigint_release_if_live(b) (i64) i64
     return __bi_drop_alias(b, head16)
   cap = raw_load_u32(b, 8)
   if cap <= 32768
-    pool = __bi_pool()
-    displaced = raw_load_u64(pool, 0)
-    raw_store_u64(pool, 0, b | (cap << 48))
-    if displaced != 0
-      prev = displaced & 0x0000_FFFF_FFFF_FFFF
-      if prev != b
-        __bi_release_cold(pool, prev)
-    return 0
+    return __bi_park_live(__bi_pool(), b, cap)
   w_rt_bigint_release(b)
+
+fn __bi_park_live(pool, b, cap) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  slot = __bi_hot_slot(pool, cap)
+  displaced = raw_load_u64(slot, 0)
+  raw_store_u64(slot, 0, b | (cap << 48))
+  if displaced != 0
+    prev = displaced & 0x0000_FFFF_FFFF_FFFF
+    if prev != b
+      __bi_release_cold(pool, prev)
+  0
 
 # The fast path already accepts compatible spare capacity. On a miss,
 # reuse the requested allocation class. Taking a larger buffer here
@@ -149,9 +161,10 @@ fn w_rt_bigint_release_if_live(b) (i64) i64
 fn __bi_pool_take(pool, capacity) (i64 i64) i64
   if capacity > 32768
     return 0
-  hw = raw_load_u64(pool, 0)
+  slot = __bi_hot_slot(pool, capacity)
+  hw = raw_load_u64(slot, 0)
   if hw != 0 && __rt_lshr64(hw, 48) == capacity
-    raw_store_u64(pool, 0, 0)
+    raw_store_u64(slot, 0, 0)
     b = hw & 0x0000_FFFF_FFFF_FFFF
     raw_store_u32(b, 4, 0)
     return b
@@ -213,11 +226,11 @@ fn w_rt_bigint_alloc_raw_hot(cap_in) (i64) i64
 fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
   Tungsten.alwaysinline!
   if tls != 0
-    pool = tls + 16384
-    hw = raw_load_u64(pool, 0)
+    slot = __bi_hot_slot(tls + 16384, req)
+    hw = raw_load_u64(slot, 0)
     hc = __rt_lshr64(hw, 48)
     if __rt_ult64(hc - req, req) != 0
-      raw_store_u64(pool, 0, 0)
+      raw_store_u64(slot, 0, 0)
       return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(req)
 
@@ -226,10 +239,16 @@ fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.alwaysinline!
   tls = raw_load_u64(__bi_tls_slot(0), 0)
   if tls != 0
-    hw = raw_load_u64(tls, 16384)
-    if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
-      raw_store_u64(tls, 16384, 0)
-      return hw & 0x0000_FFFF_FFFF_FFFF
+    if exact_cap == 1
+      word = raw_load_u64(tls, 16384 + 1048)
+      if word != 0
+        raw_store_u64(tls, 16384 + 1048, 0)
+        return word & 0x0000_FFFF_FFFF_FFFF
+    else
+      hw = raw_load_u64(tls, 16384)
+      if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
+        raw_store_u64(tls, 16384, 0)
+        return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
@@ -351,6 +370,10 @@ fn w_rt_bigint_release_thread_tls() i64
   if hw != 0
     raw_free(hw & 0x0000_FFFF_FFFF_FFFF)
     raw_store_u64(pool, 0, 0)
+  word = raw_load_u64(pool, 1048)
+  if word != 0
+    raw_free(word & 0x0000_FFFF_FFFF_FFFF)
+    raw_store_u64(pool, 1048, 0)
   b = 0
   while b < 16
     cnt = raw_load_u8(pool, 1032 + b)
@@ -1356,6 +1379,45 @@ on arm64
       ret
     ASM
 
+  # Difference for an even Karatsuba split with a positive multiple
+  # of four words per half. Keep the ordering in flags through the
+  # pointer swap, then use a single forward borrow chain.
+  fn __asm_bn_diff4(r, a, b, n) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      lsr x16, x3, #2
+    1:
+      sub x3, x3, #1
+      ldr x4, [x1, x3, lsl #3]
+      ldr x5, [x2, x3, lsl #3]
+      cmp x4, x5
+      b.ne 2f
+      cbnz x3, 1b
+      mov x0, xzr
+      ret
+    2:
+      mov x4, x1
+      csel x1, x1, x2, hi
+      csel x2, x2, x4, hi
+      mov x3, #1
+      cneg x3, x3, lo
+      cmp xzr, xzr
+    3:
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      ldp x8, x9, [x2], #32
+      ldp x10, x11, [x2, #-16]
+      sbcs x4, x4, x8
+      sbcs x5, x5, x9
+      sbcs x6, x6, x10
+      sbcs x7, x7, x11
+      stp x4, x5, [x0], #32
+      stp x6, x7, [x0, #-16]
+      sub x16, x16, #1
+      cbnz x16, 3b
+      mov x0, x3
+      ret
+    ASM
+
   # Compare long equal prefixes eight words at a time. A widening sum
   # of the OR of XORs is zero iff every pair is equal. Revisit the first
   # mismatching group in pairs, highest word first. With only eight
@@ -1749,31 +1811,43 @@ fn __bi_mul_ordered(out, a, na, b, nb) (i64 i64 i64 i64 i64) i64
 fn __bi_mul_tail(out, a, na, b, nb, start) (i64 i64 i64 i64 i64 i64) i64
   j = start ## i64
   if j == 0
-    b0 = raw_load_u64(b, 0) ## i64
-    if b0 == 0
-      raw_memset(out, 0, (na + 1) * 8)
-    elsif b0 == 1
-      raw_memcpy(out, a, na * 8)
-      raw_store_u64(out, na * 8, 0)
+    # A zero prefix only fixes the low j words. Initialize the first
+    # contributing row directly instead of adding it to a cleared row.
+    while j < nb && raw_load_u64(b, j * 8) == 0
+      raw_store_u64(out, j * 8, 0)
+      j += 1
+    row = out + j * 8
+    if j == nb
+      raw_memset(row, 0, na * 8)
+      return 0
+    b0 = raw_load_u64(b, j * 8) ## i64
+    if b0 == 1
+      raw_memcpy(row, a, na * 8)
+      raw_store_u64(row, na * 8, 0)
     else
-      raw_store_u64(out, na * 8, w_rt_bn_mul_1(out, a, na, b0))
-    j = 1
+      raw_store_u64(row, na * 8, w_rt_bn_mul_1(row, a, na, b0))
+    j += 1
+  high = (out + na * 8) ## i64
   while j < nb
     bj = raw_load_u64(b, j * 8) ## i64
-    on arm64
-      if bj != 0 && bj != 1 && j + 1 < nb
-        next_b = raw_load_u64(b, (j + 1) * 8) ## i64
-        if next_b != 0 && next_b != 1
-          c = __asm_bn_addmul_2s(out + j * 8, a, na, bj, next_b, 0)
-          raw_store_u64(out, (j + na + 1) * 8, c)
-          j += 2
-          next
     if bj == 0
-      raw_store_u64(out, (j + na) * 8, 0)
-    elsif bj == 1
-      raw_store_u64(out, (j + na) * 8, w_rt_bn_add_n(out + j * 8, out + j * 8, a, na))
+      raw_store_u64(high, j * 8, 0)
+      j += 1
+      next
+    dst = (out + j * 8) ## i64
+    if bj == 1
+      carry = w_rt_bn_add_n(dst, dst, a, na)
     else
-      raw_store_u64(out, (j + na) * 8, w_rt_bn_addmul_1(out + j * 8, a, na, bj))
+      on arm64
+        if j + 1 < nb
+          next_b = raw_load_u64(b, (j + 1) * 8) ## i64
+          if __rt_ult64(1, next_b) != 0
+            c = __asm_bn_addmul_2s(dst, a, na, bj, next_b, 0)
+            raw_store_u64(high, (j + 1) * 8, c)
+            j += 2
+            next
+      carry = w_rt_bn_addmul_1(dst, a, na, bj)
+    raw_store_u64(high, j * 8, carry)
     j += 1
   0
 
@@ -1927,6 +2001,23 @@ fn __bi_mul_child(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
     return __bi_mul_ordered(out, a, n, b, n)
   __bi_mul_eq(out, a, b, n, sc, 0)
 
+# Write the magnitude of high - low and return its sign. A zero
+# difference cancels the entire middle product and needs no output.
+fn __bi_mul_difference(out, x, h, hin) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  upper = (x + h * 8) ## i64
+  on arm64
+    if hin == h && (h & 3) == 0
+      return __asm_bn_diff4(out, upper, x, h)
+  top = hin > h ? raw_load_u64(upper, h * 8) : 0
+  sign = top != 0 ? 1 : w_rt_bn_cmp_n(upper, x, h)
+  if sign == 0
+    return 0
+  borrow = w_rt_bn_sub_n(out, sign < 0 ? x : upper, sign < 0 ? upper : x, h)
+  if hin > h
+    raw_store_u64(out, h * 8, top - borrow)
+  sign
+
 # Difference-form Karatsuba on equal-length n-limb operands:
 #   a = a0 + a1*B^h, b = b0 + b1*B^h
 #   z0 = a0*b0, z2 = a1*b1
@@ -1944,45 +2035,14 @@ fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
   mid = z1 + (2 * hin) * 8
   child_sc = mid + (2 * hin + 2) * 8
 
-  # da = |a1 - a0| over hin limbs (a0 has h <= hin limbs)
-  sa = 1
-  if hin == h
-    if w_rt_bn_cmp_n(a + h * 8, a, h) < 0
-      sa = -1
-      w_rt_bn_sub_n(da, a, a + h * 8, h)
-    else
-      w_rt_bn_sub_n(da, a + h * 8, a, h)
-  else
-    top_a = raw_load_u64(a + h * 8, h * 8)
-    if top_a == 0 && w_rt_bn_cmp_n(a + h * 8, a, h) < 0
-      sa = -1
-      w_rt_bn_sub_n(da, a, a + h * 8, h)
-      raw_store_u64(da, h * 8, 0)
-    else
-      bw = w_rt_bn_sub_n(da, a + h * 8, a, h)
-      raw_store_u64(da, h * 8, top_a - bw)
-
-  sb = 1
-  if hin == h
-    if w_rt_bn_cmp_n(b + h * 8, b, h) < 0
-      sb = -1
-      w_rt_bn_sub_n(db, b, b + h * 8, h)
-    else
-      w_rt_bn_sub_n(db, b + h * 8, b, h)
-  else
-    top_b = raw_load_u64(b + h * 8, h * 8)
-    if top_b == 0 && w_rt_bn_cmp_n(b + h * 8, b, h) < 0
-      sb = -1
-      w_rt_bn_sub_n(db, b, b + h * 8, h)
-      raw_store_u64(db, h * 8, 0)
-    else
-      bw = w_rt_bn_sub_n(db, b + h * 8, b, h)
-      raw_store_u64(db, h * 8, top_b - bw)
-
-  if stride == 0
+  sign = __bi_mul_difference(da, a, h, hin)
+  if sign != 0
+    sign *= __bi_mul_difference(db, b, h, hin)
+  if stride == 0 || sign == 0
     __bi_mul_child(out, a, b, h, child_sc)
     __bi_mul_child(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, child_sc)
-    __bi_mul_child(z1, da, db, hin, child_sc)
+    if sign != 0
+      __bi_mul_child(z1, da, db, hin, child_sc)
   else
     __bi_kara_products(out, a, b, h, hin, da, db, z1, child_sc, stride)
 
@@ -1998,9 +2058,9 @@ fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
       k += 1
   # The cross term a0*b1 + a1*b0 is nonnegative and less than
   # 2*B^(2*hin). Its extra word is exactly the adjusted carry.
-  if sa != sb
+  if sign < 0
     c_sum += w_rt_bn_add_n(mid, mid, z1, mlen)
-  else
+  elsif sign > 0
     c_sum -= w_rt_bn_sub_n(mid, mid, z1, mlen)
   raw_store_u64(mid, mlen * 8, c_sum)
   w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 1)
@@ -2170,6 +2230,23 @@ fn __bi_rect_ws_get(limbs, owned_out) (i64 i64) i64
     raw_store_u64(pool, 1568 + depth * 8, ws != 0 ? ncap : 0)
   ws
 
+# The caller found a zero low word and both inputs exceed 24 words.
+# Peel the shift only if the remaining multiplier fits in one leaf.
+fn __bi_mul_shifted(out, a, na, b, nb) (i64 i64 i64 i64 i64) i64
+  if raw_load_u64(b, (nb - 25) * 8) != 0
+    return 0
+  zeros = 1 ## i64
+  while zeros < nb && raw_load_u64(b, zeros * 8) == 0
+    zeros += 1
+  if nb - zeros > 24
+    return 0
+  if zeros == nb
+    raw_memset(out, 0, (na + nb) * 8)
+  else
+    raw_memset(out, 0, zeros * 8)
+    __bi_mul_ordered(out + zeros * 8, a, na, b + zeros * 8, nb - zeros)
+  1
+
 fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bigint_mul_dispatch")
   na = __rt_sext32(na_in)
@@ -2178,6 +2255,11 @@ fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
   hi = na < nb ? nb : na
   if lo <= 24
     return w_rt_bigint_mul_schoolbook_into(out, a, na, b, nb)
+
+  if raw_load_u64(b, 0) == 0 && __bi_mul_shifted(out, a, na, b, nb) != 0
+    return 0
+  if raw_load_u64(a, 0) == 0 && __bi_mul_shifted(out, b, nb, a, na) != 0
+    return 0
 
   if na == nb && na <= 64
     sc_stk = stack_alloc(3200)
@@ -2880,12 +2962,10 @@ fn __bi_release_tagged(v) (i64) i64
   head16 = raw_load_u16(b, 0)
   if head16 != 1
     return __bi_drop_alias(b, head16)
+  cap = raw_load_u32(b, 8)
   tls = raw_load_u64(__bi_tls_slot(0), 0)
-  if tls != 0 && raw_load_u64(tls, 16384) == 0
-    cap = raw_load_u32(b, 8)
-    if cap <= 32768
-      raw_store_u64(tls, 16384, b | (cap << 48))
-      return 0
+  if tls != 0 && cap <= 32768
+    return __bi_park_live(tls + 16384, b, cap)
   w_rt_bigint_release_if_live(b)
 
 fn w_bigint_release_dead_distinct(old, now) (i64 i64) i64

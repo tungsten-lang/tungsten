@@ -4038,12 +4038,15 @@ fn __bdiv_exact_copy(out, src, size, n, shift) (i64 i64 i64 i64 i64) i64
   used = size < n ? size : n
   if shift == 0
     raw_memcpy(out, src, used * 8)
-  else
-    i = 0
-    while i < used
-      hi = i + 1 < size ? raw_load_u64(src, (i + 1) * 8) : 0
-      raw_store_u64(out, i * 8, __rt_lshr64(raw_load_u64(src, i * 8), shift) | (hi << (64 - shift)))
-      i += 1
+  elsif used > 0
+    # The funnel consumes one word beyond its output. Only the
+    # truncated case has a real word above the last output word.
+    if used < size
+      __bi_funnel(out, src, used, 64 - shift)
+    else
+      __bi_funnel(out, src, used - 1, 64 - shift)
+      last = (used - 1) * 8
+      raw_store_u64(out, last, __rt_lshr64(raw_load_u64(src, last), shift))
   if used < n
     raw_memset(out + used * 8, 0, (n - used) * 8)
   0
@@ -4075,16 +4078,17 @@ fn __bdiv_exact_product_tail(work, a, b, n, start) (i64 i64 i64 i64 i64) i64
 fn __bdiv_exact_product_ws(work, a, b, n) (i64 i64 i64 i64) i64
   on !arm64
     return __bdiv_exact_product(work, a, b, n)
-  if n >= 192 && n <= 512
-    # Round a quarter down to a whole eight-row block.
+  if n >= 128 && n <= 512
+    # Round a quarter down to a whole eight-row block. The discarded
+    # high half can hold each recursive product since 2*m <= n.
     m = (n >> 2) & -8
     k = n - m
     cross = work + n * 8
     high = work + k * 8
     w_rt_bigint_mul_dispatch(work, a, k, b, k)
-    __bdiv_exact_product(cross, a + k * 8, b, m)
+    __bdiv_exact_product_ws(cross, a + k * 8, b, m)
     w_rt_bn_add_n(high, high, cross, m)
-    __bdiv_exact_product(cross, a, b + k * 8, m)
+    __bdiv_exact_product_ws(cross, a, b + k * 8, m)
     w_rt_bn_add_n(high, high, cross, m)
     return 0
   __bdiv_exact_product(work, a, b, n)
@@ -9154,6 +9158,12 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
   raw_store_u32(q, 4, n)
   __bi_box(q)
 
+# The count is in 0..63. Split the high shift so the odd-divisor
+# case discards the high word without ever shifting by 64.
+fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  __rt_lshr64(lo, count) | ((hi << 1) << (63 - count))
+
 -> __bgmp_divexact(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_divexact")
   if __bgmp_both_pos_bigints?(a, b) != 0
@@ -9169,15 +9179,9 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
       if __rt_ult64(hi, d) != 0
         lo = raw_load_u64(aa, 16)
         tz = ctz(d)
-        # Split the shift of hi so an odd divisor never shifts by 64.
-        r = __rt_lshr64(lo, tz) | ((hi << 1) << (63 - tz))
+        r = __bdiv_exact_shift(lo, hi, tz)
         q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
-        if __rt_lshr64(q0, 47) == 0
-          return __rt_box_int(q0)
-        out = w_rt_bigint_alloc_raw_hot_exact(1)
-        raw_store_u64(out, 16, q0)
-        raw_store_u32(out, 4, 1)
-        return __bi_box(out)
+        return w_rt_bigint_from_u64(q0)
     if an > 0 && bn > 0
       if an < bn
         return __rt_box_int(0)
@@ -9187,14 +9191,22 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
       elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
         # A smaller leading word proves the quotient fits in bn words.
         low = raw_load_u64(bb, 16)
-        if bn <= 3 && (low & 1) != 0
+        if bn <= 3 && (bn == 2 ? low != 0 : (low & 1) != 0)
           # Stop the triangular solve at its last live diagonal.
           np = aa + 16
           dp = bb + 16
-          d0v = raw_load_u64(dp, 0)
+          d0v = low
           d1 = raw_load_u64(dp, 8)
           r0 = raw_load_u64(np, 0)
           r1 = raw_load_u64(np, 8)
+          if bn == 2
+            # One solve for odd and even pairs. Only the numerator
+            # needs a third word, available in the four-word dividend.
+            shift = ctz(d0v)
+            d0v = __bdiv_exact_shift(d0v, d1, shift)
+            d1 = __rt_lshr64(d1, shift)
+            r0 = __bdiv_exact_shift(r0, r1, shift)
+            r1 = __bdiv_exact_shift(r1, raw_load_u64(np, 16), shift)
           inv = w_rt_bn_modinv_odd(d0v)
           q0 = r0 * inv
           if bn == 2
@@ -9233,25 +9245,10 @@ fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
   __bdiv_exact_signed(a, b)
 
 # The leading-word comparison proves the quotient fits in n words,
-# 2 <= n <= 15. A nonzero low divisor word limits the shift to 63.
+# 3 <= n <= 15. A nonzero low divisor word limits the shift to 63.
 # Only the numerator needs an extra input word for normalization.
 fn __bdiv_exact_short(np, dp, n, shift) (i64 i64 i64 i64) i64
   Tungsten.noinline!
-  if n == 2
-    # Odd pairs were solved inline, so 1 <= shift <= 63.
-    dh = raw_load_u64(dp, 8)
-    d0 = __rt_lshr64(raw_load_u64(dp, 0), shift) | (dh << (64 - shift))
-    d1 = __rt_lshr64(dh, shift)
-    mid = raw_load_u64(np, 8)
-    r0 = __rt_lshr64(raw_load_u64(np, 0), shift) | (mid << (64 - shift))
-    r1 = __rt_lshr64(mid, shift) | (raw_load_u64(np, 16) << (64 - shift))
-    inv = w_rt_bn_modinv_odd(d0)
-    lo = r0 * inv
-    hi = (r1 - __bdiv_mulhi_u64(lo, d0) - lo * d1) * inv
-    pair = w_rt_bigint_alloc_raw_hot_exact(2)
-    raw_store_u64(pair, 16, lo)
-    raw_store_u64(pair, 24, hi)
-    return __bdiv_exact_finish(pair, 2, hi)
   r = stack_alloc(256)
   d = dp
   if shift != 0

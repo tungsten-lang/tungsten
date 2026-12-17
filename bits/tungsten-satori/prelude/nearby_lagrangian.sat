@@ -1,0 +1,178 @@
+-- nearby_lagrangian.sat · Zero-custom-axiom rational/integer algebraic prelude for Family 340
+-- (Counterexample to the nearby Lagrangian conjecture, Sep 2026). All identities are
+-- division-free, with zero opaque symbols and zero custom axioms.
+
+-- =============================================================================
+-- Module A · Homogeneous scaling, Euler identity, critical locus & conformal shift
+-- =============================================================================
++ nearby_quadratic_scale (t a b c x y : ℚ) : a * (t * x) * (t * x) + b * (t * x) * (t * y) + c * (t * y) * (t * y) = t * t * (a * x * x + b * x * y + c * y * y) := by ring
++ nearby_euler_quadratic (a b c x y : ℚ) : (2 * a * x + b * y) * x + (b * x + 2 * c * y) * y = 2 * (a * x * x + b * x * y + c * y * y) := by ring
++ nearby_primitive_on_locus (g gx gy w1 w2 r v1 v2 : ℚ) (h1 : r * v1 = gx) (h2 : r * v2 = gy) (he : gx * w1 + gy * w2 = 2 * g) : g - r * (v1 * w1 + v2 * w2) = 0 - g
+  have e : r * (v1 * w1 + v2 * w2) = (r * v1) * w1 + (r * v2) * w2 := by ring
+  rw [e, h1, h2]
+  linarith
++ nearby_critical_gradient_homogeneity (d s R G v : ℚ) (h1 : d * s = R) (h2 : G = d * v) : s * G = R * v
+  rw [h2, ← h1]
+  ring
++ nearby_radial_separation (g gp e ep R t : ℚ) (h : 2 * g = R * e) (hp : 2 * gp = R * ep) (ht : e - ep = t) : 2 * (g - gp) = R * t
+  have q : R * t = R * e - R * ep := by rw [← ht]; ring
+  linarith
++ nearby_normalized_separation (g gp e ep : ℚ) (h1 : 2 * g = e) (h2 : 2 * gp = ep) : 2 * (g - gp) = e - ep := by linarith
++ nearby_hessian_euler_collision (bxv bvx vv : ℚ) (hsym : bxv = bvx) (hhv : bxv = 0) (heuler : bvx = vv) (hunit : vv = 1) : False
+  linarith
++ nearby_conformal_shift (g gp t M a : ℚ) (h : 2 * (g - gp) = t) : 2 * M * (g - gp) + a = M * t + a
+  rw [← h]
+  ring
++ nearby_conformal_forbidden_shift (A M D K : ℚ) (h : A + M * D = K * D) : A = (K - M) * D
+  have e : (K - M) * D = K * D - M * D := by ring
+  linarith
+
+-- =============================================================================
+-- Module B · Skew-symmetry & O(N) gauge invariance (Maurer-Cartan cancellation)
+-- =============================================================================
++ nearby_skew_scalar (a : ℚ) (h : a = 0 - a) : a = 0 := by linarith
++ nearby_skew_pair_cancel (xi xj aij aji : ℚ) (hs : aij + aji = 0) : xi * (aij * xj) + xj * (aji * xi) = 0
+  have e : xi * (aij * xj) + xj * (aji * xi) = (aij + aji) * (xi * xj) := by ring
+  rw [e, hs]
+  ring
++ nearby_skew2 (x y a : ℚ) : x * (a * y) + y * ((0 - a) * x) = 0 := by ring
++ nearby_skew3 (x y z a b c : ℚ) : x * (a * y + b * z) + y * ((0 - a) * x + c * z) + z * ((0 - b) * x + (0 - c) * y) = 0 := by ring
++ nearby_skew4 (w x y z a b c d e f : ℚ) : w * (a * x + b * y + c * z) + x * ((0 - a) * w + d * y + e * z) + y * ((0 - b) * w + (0 - d) * x + f * z) + z * ((0 - c) * w + (0 - e) * x + (0 - f) * y) = 0 := by ring
++ nearby_maurer_cartan_cancel (r1 r2 g1 g2 sk1 sk2 : ℚ) (h1 : r1 = g1 + sk1) (h2 : r2 = g2 + sk2) (hs1 : sk1 = 0) (hs2 : sk2 = 0) : r1 - r2 = g1 - g2 := by linarith
+
+-- =============================================================================
+-- Module C · Quantitative & directional momentum separation (Theorem 5.2')
+-- =============================================================================
++ nearby_separation (x s m k th d0 : ℚ) (hs : 0 < s) (hm : 0 ≤ m) (hx : x ≤ m * s) (hth : d0 ≤ th) (hd : 0 < d0) (hk : m < k * d0) : x - k * s * th < 0
+  have k0 : 0 ≤ k
+    by_contra hneg
+    have q : k * d0 < 0 := by
+      have r := mul_pos.rat (0 - k) d0 (by linarith) hd
+      have e2 : (0 - k) * d0 = 0 - k * d0 := by ring
+      linarith
+    linarith
+  have p1 := mul_nonneg.rat (k * s) (th - d0) (by have z := mul_nonneg.rat k s k0 (by linarith); linarith) (by linarith)
+  have p2 := mul_pos.rat s (k * d0 - m) hs (by linarith)
+  have e1 : k * s * (th - d0) = k * s * th - k * s * d0 := by ring
+  have e3 : s * (k * d0 - m) = k * s * d0 - m * s := by ring
+  linarith
++ nearby_positive_scaled_margin (r m : ℚ) (hr : 0 < r) (hm : 0 < m) : 0 < r * m
+  exact mul_pos.rat r m hr hm
++ nearby_directional_separation_upper (x c1 c2 s : ℚ) (h1 : x ≤ c1 * s) (h2 : c1 ≤ c2) (hs : 0 ≤ s) : x ≤ c2 * s
+  have p := mul_nonneg.rat (c2 - c1) s (by linarith) hs
+  have e : (c2 - c1) * s = c2 * s - c1 * s := by ring
+  linarith
++ nearby_directional_separation_lower (x c1 c2 s : ℚ) (h1 : 0 - c1 * s ≤ x) (h2 : c1 ≤ c2) (hs : 0 ≤ s) : 0 - c2 * s ≤ x
+  have p := mul_nonneg.rat (c2 - c1) s (by linarith) hs
+  have e : (c2 - c1) * s = c2 * s - c1 * s := by ring
+  linarith
++ nearby_projected_norm_bound (a b m : ℚ) (ha : a ≤ m) (hb : 0 - m ≤ a) (heq : b = a) : 0 - m ≤ b ∧ b ≤ m
+  constructor
+  · linarith
+  · linarith
++ nearby_gauge_separation_nonzero (A K D : ℚ) (hK : A < K * D) : A - K * D < 0 := by linarith
++ nearby_bad_scale_unique_pos (D K1 K2 A : ℚ) (hD : 0 < D) (h1 : K1 * D = A) (h2 : K2 * D = A) : K1 = K2
+  have le1 : K1 ≤ K2
+    by_contra hlt
+    have p := mul_pos.rat (K1 - K2) D (by linarith) hD
+    have e : (K1 - K2) * D = K1 * D - K2 * D := by ring
+    linarith
+  have le2 : K2 ≤ K1
+    by_contra hlt
+    have p := mul_pos.rat (K2 - K1) D (by linarith) hD
+    have e : (K2 - K1) * D = K2 * D - K1 * D := by ring
+    linarith
+  linarith
++ nearby_bad_scale_unique_neg (D K1 K2 A : ℚ) (hD : D < 0) (h1 : K1 * D = A) (h2 : K2 * D = A) : K1 = K2
+  have hDp : 0 < 0 - D := by linarith
+  have h1p : K1 * (0 - D) = 0 - A := by
+    have e : K1 * (0 - D) = 0 - K1 * D := by ring
+    linarith
+  have h2p : K2 * (0 - D) = 0 - A := by
+    have e : K2 * (0 - D) = 0 - K2 * D := by ring
+    linarith
+  exact nearby_bad_scale_unique_pos (0 - D) K1 K2 (0 - A) hDp h1p h2p
+
+-- =============================================================================
+-- Module D · Planar Hessian, caustic (1/17), self-crossing & diagonal onset
+-- =============================================================================
++ nearby_hessian_det (h hs hss : ℚ) : 2 * h * (hss + 2 * h) - hs * hs = (4 * h * h + hs * hs) + 2 * (h * hss - hs * hs) := by ring
++ nearby_quadratic_index : 2 * (0 - 1 : ℤ) * (4 + 2 * (0 - 1)) - 0 * 0 = 0 - 4 := by decide
++ nearby_hessian_cubic (a b u : ℚ) : 4 * u * (b * u - a) * (b * u - a) + 2 * u * (b * u - a) * (4 * a + 24 * b - 36 * b * u) - 4 * (1 - u) * (a - 3 * b * u) * (a - 3 * b * u) = 4 * (0 - a * a - 6 * a * b * u + (12 * a * b + 3 * b * b) * u * u - 8 * b * b * u * u * u) := by ring
++ nearby_caustic_endpoint (k : ℚ) : 0 - (1 + 3 * k) * (1 + 3 * k) + 6 * (1 + 3 * k) * (4 * k) - 5 * (4 * k) * (4 * k) = (1 - k) * (17 * k - 1) := by ring
++ nearby_caustic_axis_factor (k : ℚ) : (1 - k) * (17 * k - 1) = 0 - 17 * k * k + 18 * k - 1 := by ring
++ nearby_caustic_onset (k : ℚ) (h : 17 * k = 1) : (1 - k) * (17 * k - 1) = 0
+  rw [h]
+  ring
++ nearby_PQ (L q : ℚ) : (L + 2 * q * q * q) * (L - 2 * q * q * q) = L * L - 4 * (q * q) * (q * q) * (q * q) := by ring
++ nearby_crossing_square (L u : ℚ) : (L + 2 * u * u) * (L + 2 * u * u) + 4 * u * u * u * (1 - u) = L * L + 4 * L * u * u + 4 * u * u * u := by ring
++ nearby_H_cubic (c D z : ℚ) : (c - 3 * z) * (c - 3 * z) - 4 * z * z * z - D * (c - 3 * z) = 0 - (4 * z * z * z - 9 * z * z + 3 * (2 * c - D) * z - c * (c - D)) := by ring
++ nearby_angle_denominator (L u D : ℚ) (h : D * L = L * L - 4 * u * u * u) : L * (2 * L + 4 * u * u - D) = L * L + 4 * L * u * u + 4 * u * u * u
+  have e : L * (2 * L + 4 * u * u - D) = 2 * L * L + 4 * L * u * u - D * L := by ring
+  rw [e, h]
+  ring
++ nearby_angle_substitution (x : ℚ) : 0 - 6 * (1 - x * x) + 4 * (1 - x * x) * (1 - x * x) = 0 - 2 - 2 * x * x + 4 * x * x * x * x := by ring
++ nearby_opposite_branch (x y E : ℚ) : x * (E - 2 * y * y + 4 * y * y * y * y) + y * (E - 2 * x * x + 4 * x * x * x * x) = (x + y) * (E - 2 * x * y + 4 * x * y * (x * x - x * y + y * y)) := by ring
++ nearby_crossing_factor (S P : ℚ) : 4 * S * S - (12 * P + 3) * S + 8 * P * P + 6 * P = (S - 2 * P) * (4 * S - 4 * P - 3) := by ring
++ nearby_vieta_pairwise (S P : ℚ) : 3 * S - 4 * S * S + 12 * P * S - 8 * P * P - 6 * P = 0 - (S - 2 * P) * (4 * S - 4 * P - 3) := by ring
++ nearby_vieta_product (c P : ℚ) : (1 - 2 * P) * (1 - 2 * P) * (1 + P) - c * (2 - c - P) = 4 * P * P * P + (c - 3) * P + (c - 1) * (c - 1) := by ring
++ nearby_double_root (c P : ℚ) (h1 : 12 * P * P = 3 - c) (h0 : 4 * P * P * P + (c - 3) * P + (c - 1) * (c - 1) = 0) : (c - 1) * (c - 1) = 8 * P * P * P
+  have e : (c - 3) * P = 0 - (3 - c) * P := by ring
+  have f : (3 - c) * P = 12 * P * P * P
+    rw [← h1]
+  linarith
++ nearby_self_onset (c P : ℚ) (h1 : 3 - c = 12 * P * P) (h2 : (c - 1) * (c - 1) = 8 * P * P * P) : 27 * ((c - 1) * (c - 1)) * ((c - 1) * (c - 1)) = (3 - c) * (3 - c) * (3 - c)
+  rw [h1, h2]
+  ring
++ nearby_kself_factor (k : ℚ) : 4 * k * (9 * k - 1) * (9 * k - 1) * (9 * k - 1) - 27 * (1 - k) * (1 - k) * (1 - k) * (1 - k) = (3 * k + 1) * (963 * k * k * k - 609 * k * k + 185 * k - 27) := by ring
++ nearby_kself_c_factor (c : ℚ) : 27 * (c - 1) * (c - 1) * (c - 1) * (c - 1) - (3 - c) * (3 - c) * (3 - c) = c * (27 * c * c * c - 107 * c * c + 153 * c - 81) := by ring
++ nearby_kself_P_factor (P : ℚ) : (3 - 12 * P * P - 1) * (3 - 12 * P * P - 1) - 8 * P * P * P = 4 * (36 * P * P * P * P - 2 * P * P * P - 12 * P * P + 1) := by ring
++ nearby_kself_monotone (k : ℚ) : 4 * 2889 * (2889 * k * k - 1218 * k + 185) = (5778 * k - 1218) * (5778 * k - 1218) + 654336 := by ring
++ nearby_kself_at_3_10 : (963 * 27 - 609 * 9 * 10 + 185 * 3 * 100 - 27 * 1000 : ℤ) = 0 - 309 ∧ (4 * 3 * 17 * 17 * 17 - 27 * 7 * 7 * 7 * 7 : ℤ) = 0 - 5871 := by norm_num
++ nearby_kself_brackets_small : (963 * 24 * 24 * 24 - 609 * 24 * 24 * 79 + 185 * 24 * 79 * 79 - 27 * 79 * 79 * 79 : ℤ) = 0 - 1437 ∧ (963 * 31 * 31 * 31 - 609 * 31 * 31 * 102 + 185 * 31 * 102 * 102 - 27 * 102 * 102 * 102 : ℤ) = 7659 := by norm_num
++ nearby_kself_brackets_decimal : (963 * 1519 * 1519 * 1519 - 609 * 1519 * 1519 * 5000 + 185 * 1519 * 5000 * 5000 - 27 * 5000 * 5000 * 5000 : ℤ) = 0 - 338496283 ∧ (963 * 3039 * 3039 * 3039 - 609 * 3039 * 3039 * 10000 + 185 * 3039 * 10000 * 10000 - 27 * 10000 * 10000 * 10000 : ℤ) = 5455741197 ∧ (963 * 61 * 61 * 61 - 609 * 61 * 61 * 200 + 185 * 61 * 200 * 200 - 27 * 200 * 200 * 200 : ℤ) = 764903 := by norm_num
++ nearby_diag_onset (L q : ℚ) : (L - 2 * q * q * q) * (L - 2 * q * q * q) * (1 - q) - (L + 2 * q * q * q) * (L + 2 * q * q * q) * (1 + q) = 0 - 2 * q * (L * L + 4 * L * q * q + 4 * (q * q) * (q * q) * (q * q)) := by ring
++ nearby_diag_elim_x (x : ℚ) : 9 * (1 - x * x) * (1 + 2 * x) - (13 * x + 8) = 0 - (6 * x + 1) * (3 * x * x + x - 1) := by ring
++ nearby_diag_elim_c (c : ℚ) : 3 * (9 * c - 8) * (9 * c - 8) + 13 * (9 * c - 8) - 169 = 9 * (27 * c * c - 35 * c - 9) := by ring
++ nearby_diag_minpoly (k : ℚ) : 27 * (1 + 3 * k) * (1 + 3 * k) - 35 * (1 + 3 * k) * (4 * k) - 9 * (4 * k) * (4 * k) = 0 - (321 * k * k - 22 * k - 27) := by ring
++ nearby_kdiag_brackets : (321 * 163 * 163 - 22 * 163 * 500 - 27 * 500 * 500 : ℤ) = 0 - 14351 ∧ (321 * 31 * 31 - 22 * 31 * 95 - 27 * 95 * 95 : ℤ) = 16 := by norm_num
+
+-- =============================================================================
+-- Module E · Morse count, rigid-class algebra, group orders & dimension budgets
+-- =============================================================================
++ nearby_morse_sum_saddle (n p q : ℤ) (h : n = p + q) (hp : p = q) : n = 2 * p := by linarith
++ nearby_rigid_class (g Q Qm : ℤ) (h1 : g + Qm = 0) (h2 : Q + Qm = 0) : g = Q := by linarith
++ nearby_kernel_orders : (32 : ℕ) = 4 * 8 ∧ (32 : ℕ) = 2 * 16 := by norm_num
++ nearby_exact_sequence_order_bound (n a d b : ℚ) (hn : n = a * b) (ha : a ≤ d) (hb : 0 ≤ b) : n ≤ d * b
+  have p := mul_nonneg.rat (d - a) b (by linarith) hb
+  have e : (d - a) * b = d * b - a * b := by ring
+  linarith
++ nearby_kernel_order_eight (o : ℤ) (h : 8 ≤ o) : 1 < o := by linarith
++ nearby_order4_reduction (y k m : ℤ) (h2 : 2 * y = 8 * k) (hy : y = 2 + 8 * m) : 2 * (k - 2 * m) = 1 := by linarith
++ nearby_order4_halves (n : ℤ) : (n ≤ 0 → 2 * n ≠ 1) ∧ (1 ≤ n → 2 * n ≠ 1)
+  constructor
+  · intro h1 h2
+    linarith
+  · intro h1 h2
+    linarith
++ nearby_order4_mod8 : (2 : ℤ) * 2 = 4 ∧ (0 : ℤ) < 4 ∧ (4 : ℤ) < 8 := by norm_num
++ nearby_order4_mod8_product : (2 * 2 - 8 * 0 : ℤ) * (2 * 2 - 8 * 1) = 0 - 16 := by norm_num
++ nearby_igusa_r9_budget : (12 : ℤ) + 25 - 2 = 35 ∧ 2 * 9 + 10 ≤ 35 ∧ 3 * 9 + 8 ≤ 35 ∧ 9 + 1 + 2 * (12 - 1) < 12 + 25 - 1 ∧ 9 + 3 ≤ 12 := by norm_num
++ nearby_igusa_r11_budget : (14 : ℤ) + 29 - 2 = 41 ∧ 2 * 11 + 10 ≤ 41 ∧ 3 * 11 + 8 ≤ 41 ∧ 11 + 1 + 2 * (14 - 1) < 14 + 29 - 1 ∧ 11 + 3 ≤ 14 := by norm_num
++ nearby_multijet_general (r k l : ℤ) (h : k + r + 1 ≤ l) : (r + 1) + 2 * (k - 1) < k + l - 1 := by linarith
++ nearby_extension_general (r k l : ℤ) (hk : r + 3 ≤ k) (hl : k ≤ l) : r + 1 ≤ k - 2 ∧ r + 1 ≤ l - 2
+  constructor
+  · linarith
+  · linarith
++ nearby_igusa_general_witness (r k l : ℤ) (hr : 2 ≤ r) (hk : k = r + 3) (hl : l = 2 * r + 7) : 2 * r + 10 ≤ k + l - 2 ∧ 3 * r + 8 ≤ k + l - 2 ∧ (r + 1) + 2 * (k - 1) < k + l - 1
+  constructor
+  · linarith
+  constructor
+  · linarith
+  · linarith
+
+-- =============================================================================
+-- Module F · Generating-family transport bookkeeping
+-- =============================================================================
++ nearby_transport_gradient_margin (g e c : ℚ) (hg : c ≤ g) (he : e < c) : 0 < g - e := by linarith
++ nearby_transport_split (f0 fk fp : ℚ) : (f0 + (fk - f0)) + (fp - fk) = fp := by ring

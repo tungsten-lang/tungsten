@@ -127,3 +127,7 @@
       i += 1
     raise "duality gap: total [total] != dual [dual_objective]" if total != dual_objective
     true
+
+  # Snapshot this dual for reuse as the allowed cells change.
+  -> certificate(allowed = nil)
+    AssignmentCertificate.new(@cost_matrix, allowed, @row_potential, @column_potential)

@@ -1,0 +1,276 @@
+-- Exact integer assignment bounds. Rows and columns use zero-based
+-- finite ranges. A missing column has owner outside the row range.
+-- Signed column prices are unrestricted on a bijection. Unused
+-- columns in a rectangular assignment need nonpositive prices.
+import arith
+
++ assignment.column_bound (n m : ℕ) (p owner : ℕ → ℕ) (y : ℕ → ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0) :
+    (∑ j < m, y j) ≤ (∑ i < n, y (p i))
+  have rows : (∑ i < n, y (p i)) =
+      (∑ i < n, (∑ j < m, y j * (if j = p i then 1 else 0)))
+    apply sum_below.congr
+    intro i hi
+    exact (sum_below.single.int y m (p i) (inside i hi)).symm
+  rw [rows, sum_below.swap.int]
+  apply sum_le.int
+  intro j hj
+  have col : (∑ i < n, y j * (if j = p i then 1 else 0)) =
+      (∑ i < n, y j * (if i = owner j then 1 else 0))
+    apply sum_below.congr
+    intro i hi
+    by_cases e : j = p i
+    · have eq := (inverse i hi j hj).mp e
+      rw [if_pos e, if_pos eq]
+    · have ne : ¬ (i = owner j) := by intro h; exact e ((inverse i hi j hj).mpr h)
+      rw [if_neg e, if_neg ne]
+  rw [col]
+  by_cases h : owner j < n
+  · rw [sum_below.single.int (fun i => y j) n (owner j) h]
+    linarith
+  · have absent : n ≤ owner j := by omega
+    rw [sum_below.single_out.int (fun i => y j) n (owner j) absent]
+    exact unused j hj absent
+
+-- In the square case an inverse on used columns already forces
+-- every column to be used. Otherwise charge -1 everywhere except
+-- on the missing column, contradicting the counting inequality.
++ assignment.square_unused (n : ℕ) (p owner : ℕ → ℕ) (y : ℕ → ℤ)
+    (inside : ∀ i < n, p i < n)
+    (inverse : ∀ i < n, ∀ j < n, j = p i ↔ i = owner j) :
+    ∀ j < n, n ≤ owner j → y j ≤ 0
+  intro k hk missing
+  have nonpos : ∀ j < n, n ≤ owner j →
+      (-1 : ℤ) + 1 * (if j = k then 1 else 0) ≤ 0
+    intro j hj unused
+    by_cases e : j = k
+    · rw [if_pos e]
+      linarith
+    · rw [if_neg e]
+      linarith
+  have h := assignment.column_bound n n p owner
+    (fun j => (-1 : ℤ) + 1 * (if j = k then 1 else 0)) inside inverse nonpos
+  have rows : (∑ i < n, (-1 : ℤ) + 1 * (if p i = k then 1 else 0)) = (∑ i < n, (-1 : ℤ))
+    apply sum_below.congr
+    intro i hi
+    have ne : ¬ (p i = k)
+      intro eq
+      have e := (inverse i hi k hk).mp eq.symm
+      omega
+    rw [if_neg ne]
+    ring
+  rw [rows, sum_add.int, sum_below.single.int (fun j => (1 : ℤ)) n k hk] at h
+  linarith
+
++ assignment.lower_bound (n m : ℕ) (p owner : ℕ → ℕ)
+    (x y : ℕ → ℤ) (c : ℕ → ℕ → ℤ) (allowed : ℕ → ℕ → Prop)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (live : ∀ i < n, allowed i (p i))
+    (feasible : ∀ i < n, ∀ j < m, allowed i j → x i + y j ≤ c i j) :
+    (∑ i < n, x i) + (∑ j < m, y j) ≤ (∑ i < n, c i (p i))
+  have columns := assignment.column_bound n m p owner y inside inverse unused
+  have edges := sum_le.int (fun i => x i + y (p i)) (fun i => c i (p i)) n
+    (by intro i hi; exact feasible i hi (p i) (inside i hi) (live i hi))
+  rw [sum_add.int] at edges
+  linarith
+
+-- A row needs invalidation exactly when a newly permitted cell
+-- violates the saved inequality. The old mask may be conservative.
++ assignment.invalidated (m : ℕ) (x : ℤ) (y c : ℕ → ℤ)
+    (old fresh : ℕ → Prop)
+    (saved : ∀ j < m, old j → x + y j ≤ c j) :
+    (∃ j < m, fresh j ∧ c j < x + y j) ↔
+    (∃ j < m, (fresh j ∧ ¬ old j) ∧ c j < x + y j)
+  constructor
+  · intro bad
+    obtain ⟨j, hj, live, fail⟩ := bad
+    have extra : ¬ old j
+      intro seen
+      have ok := saved j hj seen
+      linarith
+    exact ⟨j, hj, ⟨live, extra⟩, fail⟩
+  · intro bad
+    obtain ⟨j, hj, pair, fail⟩ := bad
+    exact ⟨j, hj, pair.left, fail⟩
+
++ assignment.transfer (n m : ℕ) (x y : ℕ → ℤ) (c : ℕ → ℕ → ℤ)
+    (old fresh : ℕ → ℕ → Prop)
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j) :
+    (∀ i < n, ∀ j < m, fresh i j → x i + y j ≤ c i j) ↔
+    (∀ i < n, ∀ j < m, fresh i j → ¬ old i j → x i + y j ≤ c i j)
+  constructor
+  · intro all i hi j hj live extra
+    exact all i hi j hj live
+  · intro check i hi j hj live
+    by_cases seen : old i j
+    · exact saved i hi j hj seen
+    · exact check i hi j hj live seen
+
+-- Direct transfer does not need a reference matching, only the
+-- matching whose cost is being bounded.
++ assignment.transfer_bound (n m : ℕ) (p owner : ℕ → ℕ) (x y : ℕ → ℤ)
+    (c : ℕ → ℕ → ℤ) (old fresh : ℕ → ℕ → Prop) (B L : ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (live : ∀ i < n, fresh i (p i))
+    (initial : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (checks : ∀ i < n, ∀ j < m, fresh i j → ¬ old i j → x i + y j ≤ c i j)
+    (saved : B ≤ (∑ i < n, x i) + (∑ j < m, y j))
+    (accepted : L ≤ B) :
+    L ≤ (∑ i < n, c i (p i))
+  have feasible := (assignment.transfer n m x y c old fresh initial).mpr checks
+  have bound := assignment.lower_bound n m p owner x y c fresh inside inverse unused live feasible
+  linarith
+
+-- The fixed-column row minimum is feasible and is the largest
+-- feasible replacement. A minimizer is required on a recomputed row.
++ assignment.row_max (m : ℕ) (y c : ℕ → ℤ) (live : ℕ → Prop) (z : ℤ)
+    (minimum : ∀ j < m, live j → z ≤ c j - y j)
+    (attained : ∃ j < m, live j ∧ z = c j - y j) :
+    (∀ j < m, live j → z + y j ≤ c j) ∧
+    (∀ t : ℤ, (∀ j < m, live j → t + y j ≤ c j) → t ≤ z)
+  constructor
+  · intro j hj ok
+    have h := minimum j hj ok
+    linarith
+  · intro t feasible
+    obtain ⟨j, hj, ok, eq⟩ := attained
+    have h := feasible j hj ok
+    linarith
+
+-- A retained row needs checks only on reopened edges. A replaced
+-- row is checked against its new domain, including surviving edges.
++ assignment.reprice (n m : ℕ) (x y z : ℕ → ℤ) (c : ℕ → ℕ → ℤ)
+    (old fresh : ℕ → ℕ → Prop)
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (rows : ∀ i < n,
+      (z i = x i ∧ (∀ j < m, fresh i j → ¬ old i j → x i + y j ≤ c i j)) ∨
+      (∀ j < m, fresh i j → z i ≤ c i j - y j)) :
+    ∀ i < n, ∀ j < m, fresh i j → z i + y j ≤ c i j
+  intro i hi j hj live
+  have split := rows i hi
+  cases split with keep change
+  · rw [keep.left]
+    by_cases seen : old i j
+    · exact saved i hi j hj seen
+    · exact keep.right j hj live seen
+  · have h := change j hj live
+    linarith
+
+-- Applies to any injection into live columns, independent of the
+-- matching (possibly containing a now forbidden departure) used to
+-- compute the ceiling. B can underestimate the old objective.
++ assignment.accept (n m : ℕ) (p owner : ℕ → ℕ) (x y z : ℕ → ℤ)
+    (c : ℕ → ℕ → ℤ) (fresh : ℕ → ℕ → Prop) (B L : ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (live : ∀ i < n, fresh i (p i))
+    (feasible : ∀ i < n, ∀ j < m, fresh i j → z i + y j ≤ c i j)
+    (saved : B ≤ (∑ i < n, x i) + (∑ j < m, y j))
+    (accepted : L ≤ B + (∑ i < n, z i - x i)) :
+    L ≤ (∑ i < n, c i (p i))
+  have bound := assignment.lower_bound n m p owner z y c fresh inside inverse unused live feasible
+  rw [sum_sub.int] at accepted
+  linarith
+
+-- cap i initially equals c i (p i), then z i + y (p i) once
+-- processed. The first row k can lose its matched edge. On later
+-- steps its replacement is already included in the running sum.
++ assignment.update (n k : ℕ) (cap next : ℕ → ℤ)
+    (hk : k < n) (same : ∀ i < n, ¬ (i = k) → next i = cap i) :
+    (∑ i < n, next i) = (∑ i < n, cap i) + next k - cap k
+  have h : (∑ i < n, next i) =
+      (∑ i < n, cap i + (next k - cap k) * (if i = k then 1 else 0))
+    apply sum_below.congr
+    intro i hi
+    by_cases e : i = k
+    · rw [if_pos e, e]
+      ring
+    · rw [if_neg e, same i hi e]
+      ring
+  rw [h, sum_add.int, sum_below.single.int (fun i => next k - cap k) n k hk]
+  ring
+
+-- Unvisited rows still have the matched edge. Processed rows
+-- contribute their exact new price paired with the same column.
++ assignment.ceiling (n m : ℕ) (p owner : ℕ → ℕ)
+    (z y cap : ℕ → ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (covers : ∀ i < n, z i + y (p i) ≤ cap i) :
+    (∑ i < n, z i) + (∑ j < m, y j) ≤ (∑ i < n, cap i)
+  have columns := assignment.column_bound n m p owner y inside inverse unused
+  have rows := sum_le.int (fun i => z i + y (p i)) cap n covers
+  rw [sum_add.int] at rows
+  linarith
+
+-- At any intermediate scan the final minimum z k is no larger
+-- than the value t just seen. A strict miss rules out this repair.
++ assignment.cutoff (n m k : ℕ) (p owner : ℕ → ℕ)
+    (x y z cap : ℕ → ℤ) (B L t : ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (saved : B ≤ (∑ i < n, x i) + (∑ j < m, y j))
+    (hk : k < n)
+    (others : ∀ i < n, ¬ (i = k) → z i + y (p i) ≤ cap i)
+    (tested : z k ≤ t)
+    (miss : t < L - (∑ i < n, cap i) + cap k - y (p k)) :
+    B + (∑ i < n, z i - x i) < L
+  have same : ∀ i < n, ¬ (i = k) → (if i = k then t + y (p k) else cap i) = cap i
+    intro i hi ne
+    exact if_neg ne
+  have hit : (if k = k then t + y (p k) else cap k) = t + y (p k) := by simp
+  have covers : ∀ i < n, z i + y (p i) ≤ (if i = k then t + y (p k) else cap i)
+    intro i hi
+    by_cases e : i = k
+    · rw [e, hit]
+      linarith
+    · rw [same i hi e]
+      exact others i hi e
+  have bound := assignment.ceiling n m p owner z y
+    (fun i => if i = k then t + y (p k) else cap i) inside inverse unused covers
+  rw [assignment.update n k cap (fun i => if i = k then t + y (p k) else cap i) hk same, hit] at bound
+  rw [sum_sub.int]
+  linarith
+
+-- Obtain the other-row invariant used by cutoff directly from the
+-- reference costs. Only k may still be unprocessed and lose its edge.
++ assignment.remaining (n m k : ℕ) (p : ℕ → ℕ)
+    (z y cap : ℕ → ℤ) (c : ℕ → ℕ → ℤ) (fresh : ℕ → ℕ → Prop)
+    (inside : ∀ i < n, p i < m)
+    (feasible : ∀ i < n, ∀ j < m, fresh i j → z i + y j ≤ c i j)
+    (state : ∀ i < n, ¬ (i = k) →
+      cap i = z i + y (p i) ∨ (cap i = c i (p i) ∧ fresh i (p i))) :
+    ∀ i < n, ¬ (i = k) → z i + y (p i) ≤ cap i
+  intro i hi ne
+  have split := state i hi ne
+  cases split with done pending
+  · linarith
+  · rw [pending.left]
+    exact feasible i hi (p i) (inside i hi) pending.right
+
+-- End-to-end acceptance for a mixture of untouched rows and rows
+-- recomputed on the fresh domain, against any live assignment.
++ assignment.repair_bound (n m : ℕ) (p owner : ℕ → ℕ) (x y z : ℕ → ℤ)
+    (c : ℕ → ℕ → ℤ) (old fresh : ℕ → ℕ → Prop) (B L : ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → y j ≤ 0)
+    (live : ∀ i < n, fresh i (p i))
+    (initial : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (rows : ∀ i < n,
+      (z i = x i ∧ (∀ j < m, fresh i j → ¬ old i j → x i + y j ≤ c i j)) ∨
+      (∀ j < m, fresh i j → z i ≤ c i j - y j))
+    (saved : B ≤ (∑ i < n, x i) + (∑ j < m, y j))
+    (accepted : L ≤ B + (∑ i < n, z i - x i)) :
+    L ≤ (∑ i < n, c i (p i))
+  have feasible := assignment.reprice n m x y z c old fresh initial rows
+  exact assignment.accept n m p owner x y z c fresh B L inside inverse unused live feasible saved accepted

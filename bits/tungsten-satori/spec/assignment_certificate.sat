@@ -1,0 +1,35 @@
+import combinatorics.assignment
+
+-- Pure tightening is the empty-difference case of the transfer lemma.
++ check_assignment_tightening (n m : ℕ) (x y : ℕ → ℤ)
+    (c : ℕ → ℕ → ℤ) (old fresh : ℕ → ℕ → Prop)
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (narrow : ∀ i < n, ∀ j < m, fresh i j → old i j) :
+    ∀ i < n, ∀ j < m, fresh i j → x i + y j ≤ c i j
+  apply (assignment.transfer n m x y c old fresh saved).mpr
+  intro i hi j hj live extra
+  exfalso
+  exact extra (narrow i hi j hj live)
+
+-- A row equal to the floor leaves zero room. Equality can succeed.
++ check_assignment_equality (prior cost price limit best : ℤ)
+    (tie : best = limit - prior + cost - price) :
+    prior + best + price - cost = limit
+  linarith
+
+#axioms check_assignment_tightening
+#axioms check_assignment_equality
+#axioms assignment.column_bound
+#axioms assignment.square_unused
+#axioms assignment.lower_bound
+#axioms assignment.invalidated
+#axioms assignment.transfer
+#axioms assignment.transfer_bound
+#axioms assignment.row_max
+#axioms assignment.reprice
+#axioms assignment.accept
+#axioms assignment.update
+#axioms assignment.ceiling
+#axioms assignment.cutoff
+#axioms assignment.remaining
+#axioms assignment.repair_bound

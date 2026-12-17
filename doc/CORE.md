@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(852 total), grouped by area, with its declaration, a one-line
+(853 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -205,6 +205,7 @@ summary from the source header, and a link to the source.
 | `Lattice` | `+ Lattice` | Lattice animals: finite edge-connected sets of cells in any lattice. | [`core/combinatorics/lattice_animal.w`](../core/combinatorics/lattice_animal.w) |
 | `ExactCover` | `+ ExactCover` | Exact cover by dancing links (Knuth's Algorithm X, DLX). | [`core/combinatorics/exact_cover.w`](../core/combinatorics/exact_cover.w) |
 | `Assignment` | `+ Assignment` | Exact minimum-cost assignment (the Hungarian method, shortest augmenting paths). | [`core/combinatorics/assignment.w`](../core/combinatorics/assignment.w) |
+| `AssignmentCertificate` | `+ AssignmentCertificate` | Reusable assignment lower bounds under changing edge restrictions. | [`core/combinatorics/assignment_certificate.w`](../core/combinatorics/assignment_certificate.w) |
 | `FiniteSimpleGraph` | — | — | [`core/combinatorics.w`](../core/combinatorics.w) |
 | `GraphDegeneracyCertificate` | — | — | [`core/combinatorics.w`](../core/combinatorics.w) |
 | `CompleteGraphEdgeColoring` | — | — | [`core/combinatorics.w`](../core/combinatorics.w) |

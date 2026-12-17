@@ -193,6 +193,7 @@
   auto :Lattice, "combinatorics/lattice_animal"
   auto :ExactCover, "combinatorics/exact_cover"
   auto :Assignment, "combinatorics/assignment"
+  auto :AssignmentCertificate, "combinatorics/assignment_certificate"
   auto :FiniteSimpleGraph, "combinatorics"
   auto :GraphDegeneracyCertificate, "combinatorics"
   auto :CompleteGraphEdgeColoring, "combinatorics"

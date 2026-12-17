@@ -5,6 +5,55 @@ The module is intended for replayable finite objects and certificates. It does
 not import asymptotic bounds merely because their finite definitions are
 available.
 
+## Reusing assignment bounds
+
+`Assignment.minimize(costs).certificate` snapshots the complete integer
+cost matrix and its dual prices. For a restricted problem use
+`AssignmentCertificate.new(costs, allowed, rows, columns, bound = nil)`.
+Bit `j` of `allowed[i]` permits assigning row `i` to column `j`. Both indices
+start at zero. A nil initial mask permits every cell. Changing costs
+requires a new snapshot.
+
+```tungsten
+costs = [[0, 5], [-2, 0]]
+saved = AssignmentCertificate.new(costs, [3, 2], [0, 0], [0, 0])
+fresh = [2, 3]
+<< saved.invalidated_rows(fresh)          # [1]
+<< saved.transfer(fresh, 0)               # nil
+<< saved.reprice(fresh, [0, 1], 0, 3)     # [5, -2]
+```
+
+Reopening the edge of cost −2 invalidates row 1. Restricting row 0
+raises its price by 5, enough to certify 3. Both lookup methods return a
+fresh row vector on success. Pair it with `saved.column_potential`. A nil
+result leaves the assignment unresolved. The lookup can decline even
+when another choice of prices would work.
+
+* The constructor checks dimensions, integer inputs, and `x[i] + y[j] ≤ c[i][j]`
+  on every allowed cell. Rectangular problems with more columns than rows
+  require nonpositive column prices. In a square matching every column is
+  used. The saved bound defaults to the dual objective and may be lower.
+* `transfer(allowed, limit)` checks the saved bound and only the newly
+  permitted inequalities. `invalidated_rows(allowed)` lists every failing row.
+* `reprice(allowed, assigned, departure, limit)` takes an injective reference
+  matching. Only the departure may have lost its matched edge. Columns
+  stay fixed. Each changed row gets the minimum live cost minus its column
+  price. Unchanged rows keep their original prices.
+* The ceiling starts at the reference cost. Process the departure first.
+  Replace each matched cost by the new row price plus its paired column
+  price. Every pending matched edge still bounds that row's contribution.
+  A strict miss during a scan ends this attempt. Final acceptance uses the
+  saved bound plus the sum of row changes, preserving any initial discount.
+
+The [Satori module](../bits/tungsten-satori/prelude/combinatorics/assignment.sat)
+proves the integer inequalities for arbitrary finite dimensions. It models
+allowed cells as predicates and matchings by a map with an inverse on used
+columns. It uses the arithmetic and ring oracles and introduces no new
+axioms. The [Tungsten spec](../spec/core/combinatorics_assignment_certificate_spec.w)
+checks the implementation separately, including mask decoding, cutoff
+decisions and indexing. Run the [proof audit](../bits/tungsten-satori/spec/assignment_certificate.sat)
+with `bits/tungsten-satori/bin/satori check --audit bits/tungsten-satori/spec/assignment_certificate.sat`.
+
 ## Simple graphs
 
 `FiniteSimpleGraph` owns an undirected loop-free adjacency matrix and exposes

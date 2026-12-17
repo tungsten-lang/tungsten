@@ -8,6 +8,55 @@ use solver
 use preprocess
 use projected_drat
 
+# Some output disjunctions contain the negated XOR of (g AND a AND b)
+# and (!g OR a OR b). It is false when g is false. When g is true it is
+# a disagreement between a and !b. Require both gate definitions and
+# match all three operands before omitting this term from the other goals.
+-> wassat_cmp_equality(node, args, pos, min_width)
+  x = args[pos]
+  return nil unless x < 0 && node[-3*x] == 2
+  u = args[node[-3*x+1]]
+  v = args[node[-3*x+1]+1]
+  if node[3*u] == -1
+    tmp = u; u = v; v = tmp
+  return nil unless node[3*u] == 1 && node[3*v] == -1 && node[3*u+2] == 3 && node[3*v+2] == 3
+  enable = 0
+  common = []
+  i = 0
+  while i < 3
+    a = args[node[3*u+1]+i]
+    b = args[node[3*v+1]+i]
+    if a == b
+      common.push(a)
+    elsif a == 0-b && enable == 0
+      enable = a
+    else
+      return nil
+    i += 1
+  return nil unless enable != 0 && common.size == 2
+  return nil if node[3*common[0].abs+2] < min_width && node[3*common[1].abs+2] < min_width
+  {"enable": enable, "position": pos, "left": common[0], "right": 0-common[1]}
+
+# Look one level below the asserted OR, retaining all siblings of a
+# selected comparison in the obligations for both values of the guard.
+-> wassat_cmp_nested_plan(node, args, nv, min_width)
+  return nil unless node[3*nv] == -1
+  p = node[3*nv+1]
+  last = p + node[3*nv+2]
+  while p < last
+    x = args[p]
+    if x > 0 && node[3*x] == -1
+      j = node[3*x+1]
+      end_at = j + node[3*x+2]
+      while j < end_at
+        plan = wassat_cmp_equality(node,args,j,min_width)
+        if plan != nil
+          plan["parent"] = p
+          return plan
+        j += 1
+    p += 1
+  nil
+
 # Returns the enable, the position of the guarded comparison and both
 # operands. Only the split heuristic depends on the widths.
 -> wassat_cmp_plan(node, args, nv, min_width)
@@ -300,6 +349,7 @@ use projected_drat
   args = i64[f["flat_nlits"]]
   return false unless wassat_cs_decode(ls, cs, cl, nc-1, nv, node, args, deadline)
   plan = wassat_cmp_plan(node, args, nv, min_width)
+  plan = wassat_cmp_nested_plan(node,args,nv,min_width) if plan == nil
   return false if plan == nil
   term = args[plan["position"]]
   # Keep direct comparisons apart from the large OR trees so their
@@ -308,8 +358,15 @@ use projected_drat
   trees = []
   p = node[3*nv+1]
   last = p + node[3*nv+2]
+  parent = plan.has_key?("parent") ? plan["parent"] : -1
   while p < last
-    if p != plan["position"]
+    if p == parent
+      child = args[p]
+      j = node[3*child+1]
+      while j < node[3*child+1]+node[3*child+2]
+        trees.push(args[j]) if j != plan["position"]
+        j += 1
+    elsif p != plan["position"]
       x = args[p]
       if node[3*x.abs] == (x > 0 ? -1 : 1)
         trees.push(x)
@@ -335,9 +392,9 @@ use projected_drat
     if sign > 0
       left = plan["left"]
       right = plan["right"]
-      return false unless wassat_cmp_check(f, node, args, rep, [0-left], rep[right], work, deadline, proof, control)
+      return false unless wassat_cmp_check(f, node, args, rep, [0-left], wassat_cs_lit(rep,right), work, deadline, proof, control)
       wassat_prof_note("comparison_split right_implies_left total=[work[2]] conflicts=[work[3]]")
-      return false unless wassat_cmp_check(f, node, args, rep, [0-right], rep[left], work, deadline, proof, control)
+      return false unless wassat_cmp_check(f, node, args, rep, [0-right], wassat_cs_lit(rep,left), work, deadline, proof, control)
       wassat_prof_note("comparison_split left_implies_right total=[work[2]] conflicts=[work[3]]")
       if proof != nil
         proof.clause(0-control, 0-term, 0-left)

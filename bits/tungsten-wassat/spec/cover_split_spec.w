@@ -133,7 +133,8 @@ describe "Wassat covering case split" ->
     expect(plan["lits"]).to eq(2880 + 15120)
     expect(wassat_cover_split_admit(split_formula(sparse_rows, edges, 360), false, 4)).to eq(nil)
     expect(wassat_cover_split_admit(split_formula(dense_rows, split_ring_edges(360, 19), 360), false, 4)).to eq(nil)
-    expect(wassat_cover_split_admit(dense, false, 1)).to eq(nil)
+    expect(wassat_cover_split_admit(dense, false, 0)).to eq(nil)
+    expect(wassat_cover_split_admit(dense, false, 1)["rows"]).to eq(720)
 
   it "declines small and sparse formulas unless forced" ->
     f = split_formula([[1, 2, 3], [2, 3, 4]], [[1, 2], [2, 3]], 4)
@@ -142,7 +143,7 @@ describe "Wassat covering case split" ->
     expect(plan["rows"]).to eq(2)
     expect(plan["edges"]).to eq(2)
     expect(plan["lits"]).to eq(10)
-    expect(wassat_cover_split_admit(f, true, 1)).to eq(nil)
+    expect(wassat_cover_split_admit(f, true, 0)).to eq(nil)
     mixed = wassat_parse_cnf_native("p cnf 4 3\n1 2 3 0\n-1 2 0\n-3 -4 0\n")
     expect(wassat_cover_split_admit(mixed, true, 4)).to eq(nil)
 
@@ -212,11 +213,17 @@ describe "Wassat covering case split" ->
       limit = seed % 3 == 0 ? 3 : 64
       result = wassat_cover_split_run(f, true, limit, 2 + seed % 3, seed % 2)
       expect(result["status"]).to eq(exact["status"])
+      serial = wassat_cover_split_run(f, true, limit, 1, 1)
+      expect(serial["workers"]).to eq(1)
+      expect(serial["sls"]).to eq(0)
+      expect(serial["status"]).to eq(exact["status"])
       if result["status"] == 1
         expect(wassat_model_satisfies?(f, result["model"])).to eq(true)
+        expect(wassat_model_satisfies?(f, serial["model"])).to eq(true)
         sat += 1
       else
         expect(result["refuted"]).to eq(result["cases"])
+        expect(serial["refuted"]).to eq(serial["cases"])
         unsat += 1
       seed += 1
     expect(sat > 5).to eq(true)

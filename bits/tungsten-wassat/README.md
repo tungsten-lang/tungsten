@@ -527,6 +527,8 @@ while the local-search arm walks the whole input. A model of any case is
 replayed against the input. UNSAT is published only when every case of the
 list completed its own refutation; a stopped, unclaimed or retired case
 leaves the verdict to the ordinary pipeline. Cases share no learned clauses.
+With `--sequential` or a single worker, Wassat solves one case at a time,
+releases its solver before the next case and omits the local-search arm.
 The lane is fast-only and skipped under a finite `--conflicts` budget.
 `WASSAT_COVER_SPLIT=0` disables it; profiling reports cases, workers, refuted
 and retired cases, total and largest-case conflicts, and build/search times.
@@ -728,6 +730,10 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
+On SC2025, the [initial measurements](docs/sc2025-coverage.md) and
+[longer follow-up](docs/sc2025-long.md) distinguish checked models and
+proofs from decisions supported by published results.
+
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output
 literal first. It evaluates up to 4,096 assignments at once. Each model
@@ -766,11 +772,14 @@ unlimited-conflict fast mode. Set `WASSAT_GUARD_CLOSURE=0` to disable it.
 
 On topologically ordered circuits with a guarded XOR of two wide
 conjunctions, `comparison_split` checks both values of the guard.
+It also recognizes a nested equality between an AND gate and an OR
+gate with two shared inputs and complementary guards.
 Simulation suggests which signals might be equivalent. A bounded
 search must prove the equivalence before any substitution. Incremental
 CDCL then checks each possible disagreement and every other asserted
 output. The search runs only in fast mode without a conflict limit.
-It has a 420-second budget and falls back on any incomplete check.
+It has a 420-second budget, extended to 1,200 seconds with
+`WASSAT_LONG_SEARCH=1`, and falls back on any incomplete check.
 Set `WASSAT_COMPARISON_SPLIT=0` to disable it.
 
 Two searches for dense formulas run in fast mode without a conflict
@@ -963,7 +972,12 @@ match two fixed rounds. Disable individual searches with
 `WASSAT_TENSOR_RANK=0`, `WASSAT_QUASIGROUP=0` or `WASSAT_SOCIAL_GOLFER=0`.
 
 Course scheduling recovers days, consecutive periods and shared resources
-from the timetable clauses. Union circuit synthesis builds all the sets
+from the timetable clauses. For schedules without room choices it fits
+courses into one or two blocks, rescheduling any that get displaced.
+In fast mode, Wassat can also prove that a set of courses requires more
+periods than its teachers can cover. It checks the teaching requirements
+and exclusions by unit propagation on the original clauses.
+Union circuit synthesis builds all the sets
 with one missing input by recursively pairing smaller sets. For exact
 covers where each choice meets three requirements, a local search replaces
 conflicting triples until each row is covered once. Their switches are
@@ -1102,7 +1116,8 @@ against the input. [SC2025 random-CSP measurements](docs/compact-domains-2026-11
 `wassat certify input.cnf --veripb proof.pbp` can export a cutting-planes
 refutation when the choice clauses require more mutually exclusive allocations
 than there are colors, including when each row names its colors in a different
-order. It can also certify an odd-charge component of XOR equations with even
+order. It can also certify a [teacher capacity shortage](docs/sc2025-long.md#two-newly-certified-unsat-inputs),
+an odd-charge component of XOR equations with even
 incidence for every variable, or a contradiction propagated through locally
 proved implications. The command returns 20 with a certificate or 0 with
 `s UNKNOWN` when recognition misses. Use `veripb --cnf input.cnf proof.pbp`

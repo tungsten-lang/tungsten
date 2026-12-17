@@ -677,6 +677,7 @@ class NativeProofTest(unittest.TestCase):
         # In particular a comparison can identify two distinct operands
         # of an opaque gate. Its shortened clauses need explicit RUP steps.
         for kind, build in (("comparisons", comparison_split_test.circuit),
+                            ("comparisons", comparison_split_test.nested_circuit),
                             ("assertions", assertion_split_test.circuit)):
             rng = random.Random(1)
             seen = set()

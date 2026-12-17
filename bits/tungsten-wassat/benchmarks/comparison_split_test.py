@@ -14,7 +14,7 @@ import tempfile
 from sc2026 import competition_output, lane_of, model_satisfies
 
 
-def circuit(rng, index):
+def circuit(rng, index, *, nested=False):
     # One bit per assignment to the primary inputs. Each gate defines its
     # output uniquely, so evaluating these columns covers every model.
     inputs = rng.randrange(4, 9)
@@ -61,11 +61,28 @@ def circuit(rng, index):
         common.append(gate(-1, x, -x))
     left = gate(1, ab, c, *common)
     right = gate(1, a if index % 4 == 0 else literal(), bc, *reversed(common))
-    compare = gate(0, left, right)
-    guarded = gate(1, rng.choice([-1, 1]), compare)
+    if nested:
+        # The two gates can agree only when enabled and left != right.
+        # Shuffle both sets of operands together, including the guard.
+        terms = [left, -right]
+        rng.shuffle(terms)
+        guard = rng.choice([-1, 1])
+        pos = rng.randrange(3)
+        terms.insert(pos, guard)
+        both = gate(1, *terms)
+        terms[pos] = -guard
+        either = gate(-1, *terms)
+        guarded = -gate(0, *rng.sample([both, either], 2))
+    else:
+        compare = gate(0, left, right)
+        guarded = gate(1, rng.choice([-1, 1]), compare)
     other = gate(1, literal() if index % 4 == 1 else -a, a)
     extra = gate(0, gate(1, a, b), -gate(-1, -a, -b))
-    out = gate(-1, guarded, other, extra)
+    if nested:
+        guarded = gate(-1, guarded, other)
+        out = gate(-1, guarded, extra)
+    else:
+        out = gate(-1, guarded, other, extra)
     for row in rows:
         bits = 0
         for x in row:
@@ -74,6 +91,10 @@ def circuit(rng, index):
     rows.append([out])
     text = f"p cnf {out} {len(rows)}\n" + "".join(" ".join(map(str, row)) + " 0\n" for row in rows)
     return text, "sat" if values[out] else "unsat"
+
+
+def nested_circuit(rng, index):
+    return circuit(rng, index, nested=True)
 
 
 def check_circuits(generate, lane):
@@ -99,3 +120,4 @@ def check_circuits(generate, lane):
 
 if __name__ == "__main__":
     check_circuits(circuit, "comparison_split")
+    check_circuits(nested_circuit, "comparison_split")

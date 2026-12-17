@@ -1,5 +1,8 @@
 # Wassat on the SC2025 Main Track
 
+The [longer follow-up](sc2025-long.md) covers all 164 inputs left open
+by the runs below.
+
 On December 16, 2026, one release build running `INPUT --fast --sequential`
 for up to 15 seconds per input returned **218 decisions out of 400**.
 All 87 SAT models satisfied the original clauses. Of 131 UNSAT reports,

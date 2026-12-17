@@ -60,6 +60,44 @@ fn check_split(n, square) (i64 i64) i64
   raw_free(a)
   bad
 
+# (B^n - 1) * b has low half -b and high half b - 1. Set b[0] to
+# two so the low borrow and high decrement are known at every word.
+# Exercise two dense eight-word blocks, then a sparse block and tail.
+fn check_mixed_rows(n) (i64) i64
+  a = raw_malloc(n * 8)
+  b = raw_malloc(n * 8)
+  buf = raw_malloc(n * 16 + 16)
+  raw_memset(a, 255, n * 8)
+  raw_memset(buf, 90, n * 16 + 16)
+  out = buf + 8
+  i = 0 ## i64
+  while i < n
+    word = i < 16 ? i + 2 : ((i + 1) & 1)
+    if i == 3 || i == 12 || i == 25
+      word = -1
+    raw_store_u64(b, i * 8, word)
+    i += 1
+  ccall_nobox("w_rt_bigint_mul_schoolbook_into", out, a, n, b, n)
+  guard = 0x5a5a5a5a5a5a5a5a ## i64
+  bad = 0 ## i64
+  if raw_load_u64(buf, 0) != guard || raw_load_u64(out, n * 16) != guard
+    bad = 1
+  i = 0
+  while i < n
+    word = raw_load_u64(b, i * 8)
+    lo = i == 0 ? -2 : (-1 - word)
+    hi = i == 0 ? 1 : word
+    if raw_load_u64(out, i * 8) != lo || raw_load_u64(out, (i + n) * 8) != hi
+      bad = 1
+    i += 1
+  raw_free(buf)
+  raw_free(b)
+  raw_free(a)
+  bad
+
+if check_mixed_rows(16) != 0 || check_mixed_rows(19) != 0 || check_mixed_rows(27) != 0
+  raise "mixed schoolbook block or tail mismatch"
+
 # Cover both sides of the 24-word base case, including odd splits
 # where only one child fits. All-ones operands force the middle carry.
 [24, 25, 31, 32, 33, 47, 48, 49, 96, 192, 384].each ->(width)

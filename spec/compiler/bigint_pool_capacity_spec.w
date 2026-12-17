@@ -43,6 +43,16 @@ fn check_word_reuse() i64
   if again != first
     return 0
   ccall_nobox("w_rt_bigint_release", again)
+  # The LTO slow entry should park the same buffer. A second live
+  # allocation must never hand it out twice.
+  owner = ccall_nobox("w_rt_bigint_from_u64", -1) ## i64
+  ccall_nobox("__w_value_free_slow", owner)
+  recycled = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+  second = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+  if recycled != first || second == recycled || raw_load_u16(recycled, 0) != 1
+    return 0
+  ccall_nobox("w_rt_bigint_release", recycled)
+  ccall_nobox("w_rt_bigint_release", second)
   1
 
 if check_word_reuse() != 1

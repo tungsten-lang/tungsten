@@ -775,7 +775,8 @@ on arm64
   # For low products, stop the wide loop four rows early. Only
   # four output words remain, so finish with the low four columns
   # and discard the carry beyond the requested precision.
-  # On the first block cmp clears C. Later blocks add the overlapping
+  # ADCS saves the carry as 0 or 1 and clears C, so the first block
+  # can go straight to the store. Later blocks add the overlapping
   # result word before committing it and fold its carry into the high
   # halves. The sum is at most (B^8-1)*B + B-1 = B^9-1.
   fn __asm_bn_mul_blocks8(rp, ap, bp, na, nb, step) (i64 i64 i64 i64 i64 i64) i64
@@ -831,9 +832,8 @@ on arm64
       adcs x10, x10, x2
       mul x2, x20, x21
       adcs x11, x11, x2
-      adc x22, xzr, xzr
-      cmp x25, #1
-      b.lo 3f
+      adcs x22, xzr, xzr
+      cbz x25, 3f
       ldr x2, [x0]
       adds x4, x4, x2
     3:
@@ -1732,10 +1732,22 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
     tmp = na ## i64
     na = nb
     nb = tmp
+  __bi_mul_ordered(out, a, na, b, nb)
+
+# The caller has established na >= nb > 0. In particular, the
+# equal-width Karatsuba leaves can enter the row kernel directly.
+fn __bi_mul_ordered(out, a, na, b, nb) (i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
   j = 0 ## i64
   on arm64
     if nb >= 8
       j = __asm_bn_mul_blocks8(out, a, b, na, nb, 0)
+      if j == nb
+        return 0
+  __bi_mul_tail(out, a, na, b, nb, j)
+
+fn __bi_mul_tail(out, a, na, b, nb, start) (i64 i64 i64 i64 i64 i64) i64
+  j = start ## i64
   if j == 0
     b0 = raw_load_u64(b, 0) ## i64
     if b0 == 0
@@ -1912,7 +1924,7 @@ fn w_rt_bn_sqr16_split(out, a) (i64 i64) i64
 fn __bi_mul_child(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   if n <= 24
-    return w_rt_bigint_mul_schoolbook_into(out, a, n, b, n)
+    return __bi_mul_ordered(out, a, n, b, n)
   __bi_mul_eq(out, a, b, n, sc, 0)
 
 # Difference-form Karatsuba on equal-length n-limb operands:
@@ -2855,22 +2867,26 @@ fn w_bigint_release_unfinished_raw(v) (i64) i64
 fn w_bigint_release_dead_raw(v) (i64) i64
   Tungsten.export!("w_bigint_release_dead_raw")
   Tungsten.alwaysinline!
-  if ((v ## u64) >> 48) == 0xFFFB
-    b = __bi_ptr(v)
-    # Low payloads in the BigInt tag range are reserved.
-    if b < 8
+  if ((v ## u64) >> 48) != 0xFFFB
+    return 0
+  __bi_release_tagged(v)
+
+# Only call once the BigInt tag is known. Low payloads are still reserved.
+fn __bi_release_tagged(v) (i64) i64
+  Tungsten.alwaysinline!
+  b = __bi_ptr(v)
+  if b < 8
+    return 0
+  head16 = raw_load_u16(b, 0)
+  if head16 != 1
+    return __bi_drop_alias(b, head16)
+  tls = raw_load_u64(__bi_tls_slot(0), 0)
+  if tls != 0 && raw_load_u64(tls, 16384) == 0
+    cap = raw_load_u32(b, 8)
+    if cap <= 32768
+      raw_store_u64(tls, 16384, b | (cap << 48))
       return 0
-    head16 = raw_load_u16(b, 0)
-    if head16 != 1
-      return __bi_drop_alias(b, head16)
-    tls = raw_load_u64(__bi_tls_slot(0), 0)
-    if tls != 0 && raw_load_u64(tls, 16384) == 0
-      cap = raw_load_u32(b, 8)
-      if cap <= 32768
-        raw_store_u64(tls, 16384, b | (cap << 48))
-        return 0
-    return w_rt_bigint_release_if_live(b)
-  0
+  w_rt_bigint_release_if_live(b)
 
 fn w_bigint_release_dead_distinct(old, now) (i64 i64) i64
   Tungsten.export!("w_bigint_release_dead_distinct")

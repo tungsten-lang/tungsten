@@ -415,17 +415,16 @@ fn __w_value_free_slow(v) (i64) i64
   Tungsten.export!("__w_value_free_slow", "void")
   Tungsten.alwaysinline!
   if ((v ## u64) >> 48) == 0xFFFB
-    w_bigint_release_extern(v)
-    return 0
-  __w_value_free_other(v)
+    return __bi_release_tagged(v)
+  __w_value_free_other(v, 0)
 
-fn __w_value_free_other(v) (i64) i64
+fn __w_value_free_other(v, pop) (i64 i64) i64
   Tungsten.noinline!
   if ((v ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
     __str_release_temp(v)
     return 0
   if __wv_is_array?(v)
-    return __w_value_free_array(v, 0)
+    return __w_value_free_array(v, pop)
   if !__wv_is_obj?(v)
     return 0
   p = v & -16
@@ -458,16 +457,16 @@ fn __w_value_free_other(v) (i64) i64
 
 fn w_value_free(v) (i64) i64
   Tungsten.export!("w_value_free", "void")
-  Tungsten.alwaysinline!
-  if __wv_is_array?(v)
-    return __w_value_free_array(v, 1)
-  __w_value_free_slow(v)
+  Tungsten.inline!
+  if ((v ## u64) >> 48) == 0xFFFB
+    return __bi_release_tagged(v)
+  __w_value_free_other(v, 1)
 
 # Keep nursery bookkeeping out of every inlined value release.
 # Only a direct release can pop a nursery array. The LTO slow
 # entry point already skipped GC-managed arrays.
 fn __w_value_free_array(v, pop) (i64 i64) i64
-  Tungsten.noinline!
+  Tungsten.alwaysinline!
   ap = __wv_arr_ptr(v)
   if (WArrayMetaView.at(ap)$gc_flags & 1) != 0
     if pop != 0

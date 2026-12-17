@@ -138,6 +138,8 @@ use ramsey_regular_drat
 use resource_drat
 use transition_drat
 use treewidth_drat
+use reach_drat
+use affine_design/drat
 use even_drat
 use guard_drat
 use bin_drat
@@ -187,6 +189,7 @@ use cover_split
     ["--cover-drat", "prove a vertex cover bound in DRAT"],
     ["--crossing-drat", "prove an alternating grid crossing in DRAT"],
     ["--cyclic-drat", "prove circular label capacity in DRAT"],
+    ["--design-drat", "prove an orthogonal Latin square obstruction in DRAT"],
     ["--even-drat", "prove a comparator-bounded even cut in DRAT"],
     ["--guard-drat", "prove guarded circuit equalities in DRAT"],
     ["--latin-drat", "prove a Latin square obstruction in DRAT"],
@@ -195,6 +198,7 @@ use cover_split
     ["--paired-drat", "prove parity on disjunctions of pairs in DRAT"],
     ["--quotient-drat", "lift a proof over XOR pairs to DRAT"],
     ["--rank-drat", "prove binary matrix rank in DRAT"],
+    ["--reach-drat", "prove word reachability bounds in DRAT"],
     ["--rectangle-drat", "prove a rectangle coloring bound in DRAT"],
     ["--regular-drat", "prove a regular Ramsey obstruction in DRAT"],
     ["--residue-drat", "prove a modular contradiction in DRAT"],
@@ -522,10 +526,12 @@ use cover_split
   0
 
 -> wassat_projected_proof(mode, formula, writer, deadline)
+  return WassatDesignDRAT.new(formula,writer,deadline).prove if mode == "--design-drat"
   return WassatOccupancyDRAT.new(formula,writer,deadline).even if mode == "--even-drat"
   return WassatGuardClosure.new(formula,deadline,i64[6]).drat(formula,writer) if mode == "--guard-drat"
   return WassatOccupancyDRAT.new(formula,writer,deadline).bins if mode == "--bin-drat"
   return WassatRankDRAT.new(formula,writer,deadline).prove if mode == "--rank-drat"
+  return WassatReachDRAT.new(formula,writer,deadline).prove if mode == "--reach-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
@@ -566,7 +572,9 @@ use cover_split
   mapping = File.mmap(input)
   begin
     wassat_clear_output(dest, input, kind)
-    formula = wassat_parse_cnf_mapped(mapping)
+    # Structural certificates read i64 literals, offsets and explicit
+    # lengths. The compact search layout omits the length array.
+    formula = wassat_parse_cnf_mapped(mapping, false)
   ensure
     mapping.close
   if kind == "projected DRAT" || kind == "demand tree"
@@ -586,9 +594,12 @@ use cover_split
         writer = WassatProjectedDRAT.new(tmp, nil, WASSAT_CYCLE_MAX_N)
         closed = WassatCyclicDRAT.new(formula, writer, clock_ms()+4900000).prove
         writer.flush if closed
-      elsif formula["nvars"] <= 1000000 && formula["flat_lits_bits"] != 32
+      elsif formula["nvars"] <= 1000000
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
-        writer = WassatProjectedDRAT.new(tmp, part, formula["nvars"])
+        width = formula["nvars"]
+        # Even a small word circuit can introduce the full start table.
+        width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA
+        writer = WassatProjectedDRAT.new(tmp, part, width)
         closed = wassat_projected_proof(args[2], formula, writer, clock_ms()+4900000)
         writer.flush if closed
       unless closed

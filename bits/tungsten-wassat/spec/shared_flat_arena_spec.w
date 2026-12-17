@@ -18,6 +18,21 @@ use ../lib/preprocess
   [s, formula, art]
 
 describe "Compact shared raw arena" ->
+  it "requires exclusive ownership even for forty million clauses" ->
+    formula = wassat_parse_cnf_native("p cnf 2 1\n1 -2 0\n")
+    art = wassat_raw_artifact(formula, 2)
+    s = Wassat.new(2, [], WASSAT_PROOF_NONE, 0, true)
+    # Only query the load policy with a synthetic clause count.
+    art["fncl"] = 40000000
+    expect(s.consume_flat_input?(art, false)).to eq(false)
+    art["single_consumer"] = true
+    expect(s.consume_flat_input?(art, false)).to eq(true)
+    expect(s.consume_flat_input?(art, true)).to eq(false)
+    art["fncl"] = 4000000
+    expect(s.consume_flat_input?(art, false)).to eq(true)
+    art["fncl"] = 3999999
+    expect(s.consume_flat_input?(art, false)).to eq(false)
+
   it "shares typed literals and interleaved metadata with model verification" ->
     text = "p cnf 4 4\n-1 0\n1 2 0\n-2 3 4 0\n-3 0\n"
     f = shared_flat_fixture(text)

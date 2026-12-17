@@ -197,6 +197,80 @@ def byte_mismatch(changed):
     return dimacs(rows+[(z, z+1, z+2)])
 
 
+def reach_words(final, *, shared=False):
+    # Three permutation slots followed by four control bytes and a free word.
+    rows, last = [[1]], 81
+    slots = (2, 14, 26)
+    free = 70
+
+    def both(x, y):
+        nonlocal last
+        last += 1
+        rows.extend([[-last, x], [-last, y], [last, -x, -y]])
+        return last
+
+    def equals(start, value):
+        xs = [(start+i) * (1 if value & (2048 >> i) else -1) for i in range(12)]
+        z = xs[0]
+        for x in xs[1:]:
+            z = both(z, x)
+        return z
+
+    for value in range(3):
+        a, b, c = (equals(s, value) for s in slots)
+        rows.append([-both(-a, both(-b, -c))])
+    for high in range(38, 70, 4):
+        rows.append([-both(high, high+1)])
+    start = both(-free, -free-1)
+    a, b = (equals(slots[0], j) for j in range(2))
+    c, d = (equals(slots[1], j) for j in range(2))
+    end = equals(slots[2], final)
+    first, second = 46, 54
+    if shared:
+        # Reuse an XOR in different stages, with a different parent.
+        last += 1
+        shared_bit = last
+        rows.extend(parity([46, 48, shared_bit], 0))
+        first = both(shared_bit, 50)
+        second = both(shared_bit, 49)
+    for control, left, right in ((38, start, start), (first, a, both(b, start)),
+                                 (second, both(c, b), both(both(d, start), a)), (62, end, end)):
+        disabled = both(-both(left, control), -both(right, -control))
+        if control == second:
+            # Leave an alternative that doesn't test the shared signal.
+            disabled = both(disabled, -both(c, 51 if shared else 55))
+        rows.append([-disabled])
+    return rows
+
+
+def design(rounds):
+    # Only equal words imply a meeting. No converse is assumed.
+    n = rounds**2
+    rows, flags, last = [], {}, 3*n*rounds
+
+    def mismatch(r, p, code):
+        return [(1+3*(r*n+p)+b) * (-1 if (code >> b) & 1 else 1) for b in range(3)]
+
+    for r, p in product(range(rounds), range(n)):
+        for c in range(rounds, 8):
+            rows.append(mismatch(r, p, c))
+        for t in range(p+1, n+1):
+            s, u = (r, t) if t < n else (r+1, p)
+            if s == rounds:
+                continue
+            last += 1
+            flags[r, p, t] = last
+            for c in range(8):
+                rows.append(mismatch(r, p, c)+mismatch(s, u, c)+[last])
+    for p, t in combinations(range(n), 2):
+        es = [flags[r, p, t] for r in range(rounds)]
+        rows.extend([[-a, -b] for a, b in combinations(es, 2)])
+        if p//rounds == t//rounds:
+            rows.extend([[-x] for x in es])
+    return [[(last+1-abs(x)) * (-1 if (x < 0) ^ (x % 3 == 0) else 1)
+             for x in reversed(row)] for row in rows]
+
+
 def six_days(required):
     # Interleave penalties across three preference sums so the proof
     # has to change their order. Each score uses a complete truth table.
@@ -314,6 +388,21 @@ class NativeProofTest(unittest.TestCase):
         self.replay("extensions")
         if DRAT:
             timed.checked([DRAT, self.cnf, self.proof], "s VERIFIED", exact=True)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_word_closure(self):
+        for shared in (False, True):
+            self.check_drat("reach-drat", reach_words(0, shared=shared))
+            self.certify("reach-drat", dimacs(reach_words(2, shared=shared)), False)
+
+    @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
+    def test_design_projection(self):
+        rows = design(6)
+        self.certify("design-drat", dimacs(rows), True)
+        self.replay("extensions")
+        rows.pop(next(i for i, row in enumerate(rows) if len(row) == 7))
+        self.certify("design-drat", dimacs(rows), False)
+        self.certify("design-drat", dimacs(design(3)), False)
 
     @unittest.skipUnless(SOLVER and TOOLS, "requires WASSAT_BIN and WASSAT_TOOLS")
     def test_rank_proofs(self):

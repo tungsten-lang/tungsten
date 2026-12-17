@@ -5510,15 +5510,14 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       @vq_state[4] = 0
     0
 
-  # A huge single-arm raw load consumes its parser mirrors to bound peak RSS.
-  # Other loaders retain the mirrors, which are shared by portfolio arms.
+  # Only the final single-arm load can take the parser mirrors. Even a
+  # huge raw scout may hand its input to a multi-arm race after a miss.
   -> consume_flat_input?(art, lean)
     return false if lean || @proof_mode == WASSAT_PROOF_WRAT || art["raw"] != true || art["arena_consumed"] == true
+    return false unless art["single_consumer"] == true && art["fncl"] >= 4000000
     return false unless art.has_key?("formula_ref")
     fref = art["formula_ref"]
-    return false unless art["fcl"].size > 0 || (fref.has_key?("offs_sentinel") && fref["offs_sentinel"] == true)
-    min_ncl = art["single_consumer"] == true ? 4000000 : 40000000
-    art["fncl"] >= min_ncl
+    art["fcl"].size > 0 || (fref.has_key?("offs_sentinel") && fref["offs_sentinel"] == true)
 
   -> load_flat(art, lean = false)
     raise "flat artifact was consumed by a solver; reuse that solver" if art["arena_consumed"] == true

@@ -3714,15 +3714,17 @@ on arm64
       ret
     ASM
 
-  # Four quotient words for odd D. Each solved word cancels the
-  # low residual exactly. Subtract the upper and lower halves of
-  # the remaining products in separate borrow chains.
+  # Four quotient words from an eight-word dividend. For an even
+  # divisor shift both operands in registers before the triangular
+  # solve. Only the dividend has a fifth word to shift in.
   fn __bdiv_exact_four(out, np, dp, inv) (i64 i64 i64 i64) i64
     asm <<~ASM
       ldp x4, x5, [x1]
       ldp x6, x7, [x1, #16]
       ldp x8, x9, [x2]
       ldp x10, x11, [x2, #16]
+      tbz x8, #0, 2f
+    1:
       mul x4, x4, x3
       umulh x12, x4, x8
       mul x13, x4, x9
@@ -3754,6 +3756,34 @@ on arm64
       stp x6, x7, [x0, #16]
       mov x0, x7
       ret
+    2:
+      rbit x12, x8
+      clz x12, x12
+      ldr x14, [x1, #32]
+      neg x13, x12
+      lsr x4, x4, x12
+      lsl x15, x5, x13
+      orr x4, x4, x15
+      lsr x5, x5, x12
+      lsl x15, x6, x13
+      orr x5, x5, x15
+      lsr x6, x6, x12
+      lsl x15, x7, x13
+      orr x6, x6, x15
+      lsr x7, x7, x12
+      lsl x15, x14, x13
+      orr x7, x7, x15
+      lsr x8, x8, x12
+      lsl x15, x9, x13
+      orr x8, x8, x15
+      lsr x9, x9, x12
+      lsl x15, x10, x13
+      orr x9, x9, x15
+      lsr x10, x10, x12
+      lsl x15, x11, x13
+      orr x10, x10, x15
+      lsr x11, x11, x12
+      b 1b
     ASM
 
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
@@ -3917,6 +3947,16 @@ fn __bdiv_exact_quad(out, np, dp, inv) (i64 i64 i64 i64) i64
   r1 = raw_load_u64(np, 8)
   r2 = raw_load_u64(np, 16)
   r3 = raw_load_u64(np, 24)
+  shift = ctz(d0v)
+  if shift != 0
+    d0v = __bdiv_exact_shift(d0v, d1, shift)
+    d1 = __bdiv_exact_shift(d1, d2, shift)
+    d2 = __bdiv_exact_shift(d2, d3, shift)
+    d3 = __rt_lshr64(d3, shift)
+    r0 = __bdiv_exact_shift(r0, r1, shift)
+    r1 = __bdiv_exact_shift(r1, r2, shift)
+    r2 = __bdiv_exact_shift(r2, r3, shift)
+    r3 = __bdiv_exact_shift(r3, raw_load_u64(np, 32), shift)
   q0 = r0 * inv
   raw_store_u64(out, 0, q0)
   bw = __bdiv_mulhi_u64(q0, d0v)
@@ -9229,8 +9269,11 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
           raw_store_u64(q, 24, qm)
           raw_store_u64(q, 32, qh)
           return __bdiv_exact_finish(q, 3, qh)
-        elsif bn == 4 && (low & 1) != 0
-          inv4 = w_rt_bn_modinv_odd(low)
+        elsif bn == 4 && low != 0
+          d4 = low
+          if (low & 1) == 0
+            d4 = __bdiv_exact_shift(low, raw_load_u64(bb, 24), ctz(low))
+          inv4 = w_rt_bn_modinv_odd(d4)
           out4 = w_rt_bigint_alloc_raw_hot_exact(4)
           top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
           return __bdiv_exact_finish(out4, 4, top4)

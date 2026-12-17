@@ -234,6 +234,24 @@ fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
       return hw & 0x0000_FFFF_FFFF_FFFF
   w_rt_bigint_alloc_raw(req)
 
+# Several one-word results can be live together. Once the hot slot
+# has been taken, try the top of bucket zero without looking up TLS
+# and computing the allocation class again.
+fn __bi_take_spare_word(tls) (i64) i64
+  Tungsten.noinline!
+  if tls != 0
+    pool = tls + 16384
+    count = raw_load_u8(pool, 1032)
+    if count != 0
+      slot = pool + count * 8
+      b = raw_load_u64(slot, 0)
+      if raw_load_u32(b, 8) == 1
+        raw_store_u8(pool, 1032, count - 1)
+        raw_store_u64(slot, 0, 0)
+        raw_store_u16(b, 0, 1)
+        return b
+  w_rt_bigint_alloc_raw(1)
+
 fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_exact")
   Tungsten.alwaysinline!
@@ -249,6 +267,8 @@ fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
       if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
         raw_store_u64(tls, 16384, 0)
         return hw & 0x0000_FFFF_FFFF_FFFF
+  if exact_cap == 1
+    return __bi_take_spare_word(tls)
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64

@@ -81,6 +81,43 @@ fn check_alternating_reuse() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# Fill the hot slot and all eight spare entries. Leave the first
+# result live while draining the spares, then check the next miss.
+fn check_word_batch() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  saved = stack_alloc(72)
+  i = 0
+  while i < 9
+    b = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+    raw_store_u64(saved, 8 * i, b)
+    i += 1
+  i = 0
+  while i < 9
+    ccall_nobox("w_rt_bigint_release_if_live", raw_load_u64(saved, 8 * i))
+    i += 1
+  i = 8
+  while i >= 0
+    b = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+    if b != raw_load_u64(saved, i * 8) || raw_load_u16(b, 0) != 1 || raw_load_u32(b, 8) != 1
+      return 0
+    raw_store_u64(b, 16, i + 1)
+    i -= 1
+  extra = ccall_nobox("w_rt_bigint_from_u64", -1) ## i64
+  i = 0
+  while i < 9
+    b = raw_load_u64(saved, i * 8)
+    if raw_load_u64(b, 16) != i + 1
+      return 0
+    ccall_nobox("w_rt_bigint_release", b)
+    i += 1
+  ccall_nobox("w_value_free", extra)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
+if check_word_batch() != 1
+  << "FAIL BigInt one-word spare reuse"
+  exit 1
+
 if check_alternating_reuse() != 1
   << "FAIL alternating BigInt hot slots"
   exit 1

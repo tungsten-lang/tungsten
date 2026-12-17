@@ -124,6 +124,18 @@ four = 1 << 256
   q = four - (1 << (bit - 1)) - 1
   check("four-word exact [bit]", (d * q).divexact(d), q)
 
+# Rotate odd and even divisors through the same four-word kernel.
+# A quotient just below 3/4 of the radix to the fourth power keeps
+# the top product word strictly below the top divisor word.
+shift = 0
+while shift < 64
+  d = (1 << 255) + (37 << 192) + (13 << 128) + (5 << 64) + (1 << shift)
+  q = (3 << 254) - (19 << 128) - 3
+  check("four-word rotation [shift]", (d * q).divexact(d), q)
+  other = d + 1
+  check("four-word toggle [shift]", (other * q).divexact(other), q)
+  shift += 1
+
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product
 # reaches its full width. The low halves control the middle carry.

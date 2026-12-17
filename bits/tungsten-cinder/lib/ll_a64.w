@@ -1856,6 +1856,17 @@ use ./par
         disp = off <= 504 ? off : off - @body_frame_bytes
         if fp
           restore ? @a.ldp_d(r, r2, base, disp) : @a.stp_d(r, r2, base, disp)
+        # A paired store can make either reload wait for both values on
+        # Apple silicon. In a caller loop a late accumulator can then
+        # delay the next index. Split ordinary GPR saves at -O3 when
+        # both offsets fit the unsigned scaled immediate (0..4095).
+        elsif @is_macho && @opt_cfg.opt_level >= 3 && regs != nil && off + 8 <= 4095 * 8
+          if restore
+            @a.ldr_x(r, R_SP, off)
+            @a.ldr_x(r2, R_SP, off + 8)
+          else
+            @a.str_x(r, R_SP, off)
+            @a.str_x(r2, R_SP, off + 8)
         else
           restore ? @a.ldp_x(r, r2, base, disp) : @a.stp_x(r, r2, base, disp)
         i += 2

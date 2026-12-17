@@ -30,6 +30,7 @@ use split_product
 use word_sum
 use word_columns
 use layered_triples
+use cycle_frontier
 use circuit_miters
 use crypto_circuits
 use circuit
@@ -56,6 +57,7 @@ use rnovelty
 use row_split
 use ternary_search
 use threshold_diffusion
+use keychart_bound
 use weighted_demands
 use project_recover
 use interval_packing
@@ -160,6 +162,7 @@ use cover_drat
 use residue_drat
 use resource_capacity
 use portfolio
+use keychart_words
 use channel_cover
 use reconfiguration_cut
 use capacity_drat
@@ -1546,6 +1549,41 @@ use cover_split
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
+  if extended_search && long_search && config.max_clause_size >= 4 && config.max_clause_size <= 15 && env("WASSAT_CYCLE_FRONTIER") != "0"
+    tour_work = i64[3]
+    tour = wassat_tour_model(formula,clock_ms()+30000,tour_work)
+    if tour_work[0] > 0
+      tprof = wassat_prof("cli.cycle_frontier",tprof)
+      wassat_prof_note("cycle_frontier vertices=[tour_work[0]] width=[tour_work[1]] states=[tour_work[2]]")
+    if tour != nil
+      output.emit(tour)
+      wassat_status(quiet, "c lane: cycle_frontier")
+      wassat_status(quiet, "c cycle_frontier vertices=[tour_work[0]] width=[tour_work[1]] states=[tour_work[2]]")
+      exit(10)
+  if extended_search && long_search && config.max_clause_size >= 8 && env("WASSAT_KEYCHART") != "0"
+    chart_meta = i64[3]
+    key_model = wassat_key_word_model(formula,clock_ms()+300000,chart_meta)
+    if chart_meta[0] > 0
+      tprof = wassat_prof("cli.keychart_words",tprof)
+      wassat_prof_note("keychart_words words=[chart_meta[0]] steps=[chart_meta[1]] best=[chart_meta[2]]")
+    if key_model != nil
+      output.emit(key_model)
+      wassat_status(quiet, "c lane: keychart_words")
+      wassat_status(quiet, "c keychart_words words=[chart_meta[0]] steps=[chart_meta[1]]")
+      exit(10)
+  if extended_search && config.max_clause_size >= 6 && config.max_clause_size <= 48 && env("WASSAT_KEYCHART_BOUND") != "0"
+    chart = i64[7]
+    chart_ms = long_search ? 600000 : 1000
+    bound = wassat_chart_refute(formula,clock_ms()+chart_ms,chart)
+    tprof = wassat_prof("cli.keychart_bound", tprof)
+    if chart[0] != 0
+      wassat_prof_note("keychart_bound columns=[chart[0]] locks=[chart[1]] words=[chart[3]] nodes=[chart[4]] expired=[chart[6]]")
+    if bound == -1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: keychart_bound")
+      wassat_status(quiet, "c keychart_bound columns=[chart[0]] locks=[chart[1]] words=[chart[3]] nodes=[chart[4]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
   rn_ms = wassat_fast_search_ms(extended_search, "WASSAT_RNOVELTY_MS")
   if rn_ms > 0 && pair_quotient == nil && (!long_search || config.long_coloring_walk?)
     rn_seed = 1
@@ -1751,12 +1789,17 @@ use cover_split
   diffusion_ms = wassat_fast_search_ms(extended_search, "WASSAT_DIFFUSION_MS")
   if diffusion_ms > 0
     diffusion_work = i64[16]
-    diffusion = wassat_diff_refute(formula, clock_ms() + diffusion_ms, diffusion_work)
+    diffusion = wassat_diff_solve(formula, clock_ms() + diffusion_ms, diffusion_work)
     tprof = wassat_prof("cli.threshold_diffusion", tprof)
     wassat_prof_note("diffusion clauses=[diffusion_work[0]] vertices=[diffusion_work[11]] cap=[diffusion_work[3]] target=[diffusion_work[4]] nodes=[diffusion_work[8]] expired=[diffusion_work[7]]")
-    if diffusion == -1
+    if diffusion != nil
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
+      if diffusion["status"] == 1
+        output.emit(diffusion["model"])
+        wassat_status(quiet, "c lane: threshold_diffusion")
+        wassat_status(quiet, "c diffusion seeds=[diffusion_work[3]] rounds=[diffusion_work[5]] target=[diffusion_work[4]]")
+        exit(10)
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c mode: [wassat_mode_of(options)] (threshold diffusion closure)")
       wassat_status(quiet, "c lane: threshold_diffusion")
@@ -1989,6 +2032,14 @@ use cover_split
       << "c latin groups=[latin["groups"]], constraints=[latin["constraints"]], seeds=[latin["seeds"]], nodes=[latin["nodes"]], checks=[latin["checks"]]"
       << "c conflicts: [budget_used], decisions: 0, props: 0"
       exit(20)
+    if extended_search && long_search && config.max_clause_size >= 4 && config.max_clause_size <= 6
+      planned = wassat_latin_signed_model(formula,clock_ms()+600000)
+      tprof = wassat_prof("cli.latin_plan",tprof)
+      if planned != nil && wassat_model_satisfies?(formula,planned["model"])
+        output.emit(planned["model"])
+        wassat_status(quiet, "c lane: latin_plan")
+        wassat_status(quiet, "c latin_plan seeds=[planned["seeds"]] nodes=[planned["nodes"]]")
+        exit(10)
   # Compact edge-matching instances expose two exact placement partitions and
   # direct one-hot edge colors. Decode their conditioned orientation relations
   # and search the verified square-grid CSP before generic Boolean search.

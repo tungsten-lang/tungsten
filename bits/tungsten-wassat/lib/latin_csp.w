@@ -18,6 +18,8 @@
 # endpoints determine the third" covers the whole hypergraph.  The exact DFS
 # branches only on those seeds and propagates every other value natively.
 
+use latin_plan
+
 WASSAT_LATIN_MIN_VARS = 64
 WASSAT_LATIN_MAX_VARS = 4096
 WASSAT_LATIN_MIN_CLAUSES = 1000
@@ -270,7 +272,7 @@ WASSAT_LATIN_BAD_WORDS = 7
     value += 1
   -1
 
--> wassat_latin_csp_solve_limits(formula, node_cap, min_vars, min_clauses)
+-> wassat_latin_csp_solve_limits(formula, node_cap, min_vars, min_clauses, plan_deadline = 0)
   miss = wassat_latin_miss
   return miss unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
@@ -460,6 +462,19 @@ WASSAT_LATIN_BAD_WORDS = 7
     cursor[g] += 1
     k += 1
 
+  if plan_deadline > 0
+    plan = i64[6]
+    plan[2] = node_cap
+    plan[3] = plan_deadline
+    chosen = i32[ngroups]
+    return miss unless wassat_latin_plan(scope0,scope1,scope2,inc_off,inc,funcs,width,chosen,plan)
+    model = i64[nv]
+    v = 1
+    while v <= nv
+      model[v-1] = var_value[v] == chosen[var_group[v]-1] ? v : -v
+      v += 1
+    return {"status": 1, "model": model, "seeds": plan[5], "nodes": plan[1]}
+
   seeds = i64[WASSAT_LATIN_MAX_SEEDS]
   known = i8[ngroups]
   trial = i8[ngroups]
@@ -508,3 +523,43 @@ WASSAT_LATIN_BAD_WORDS = 7
   wassat_latin_csp_solve_limits(
     formula, node_cap, WASSAT_LATIN_MIN_VARS, WASSAT_LATIN_MIN_CLAUSES
   )
+
+# For width greater than three the domain clauses are unambiguous.
+# Recover each bit's polarity there and undo the changes on the model.
+# The bounded plan never makes a negative claim, even on exhaustion.
+-> wassat_latin_signed_model(formula, deadline)
+  nv = formula["nvars"]
+  nc = formula["flat_ncl"]
+  return nil if nv < 4 || nv > WASSAT_LATIN_MAX_VARS || nc < 1 || nc > WASSAT_LATIN_MAX_CLAUSES
+  return nil if formula["flat_lits_bits"] == 32 || formula["flat_nlits"] > 6*nc
+  lits = formula["flat_lits"]
+  lens = formula["flat_lens"]
+  offs = formula["flat_offs"]
+  sign = i8[nv+1]
+  ci = 0
+  while ci < nc
+    if lens[ci] != 3
+      return nil if lens[ci] < 4 || lens[ci] > WASSAT_LATIN_MAX_WIDTH
+      j = 0
+      while j < lens[ci]
+        lit = lits[offs[ci]+j]
+        return nil if sign[lit.abs] != 0
+        sign[lit.abs] = lit > 0 ? 1 : -1
+        j += 1
+    ci += 1
+  normalized = i64[formula["flat_nlits"]]
+  i = 0
+  while i < normalized.size
+    lit = lits[i]
+    return nil if sign[lit.abs] == 0
+    normalized[i] = lit*sign[lit.abs]
+    i += 1
+  view = {"nvars": nv, "flat_ncl": nc, "flat_lits": normalized, "flat_offs": offs, "flat_lens": lens}
+  r = wassat_latin_csp_solve_limits(view,1073741824,4,1,deadline)
+  return nil unless r["status"] == 1
+  model = r["model"]
+  i = 0
+  while i < nv
+    model[i] *= sign[i+1]
+    i += 1
+  r

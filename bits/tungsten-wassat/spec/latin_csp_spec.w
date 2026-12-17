@@ -180,6 +180,22 @@ use ../../tungsten-wrat/lib/wrat
   "p cnf [ngroups * width] [lines.size]\n" + lines.join("\n") + "\n"
 
 describe "Wassat exact Latin CSP shortcut" ->
+  it "recovers signed domains and checks redundant relations in the plan" ->
+    [false, true].each -> (unsat)
+      f = wassat_parse_cnf_native(latin_csp_text(unsat, true))
+      i = 0
+      while i < f["flat_nlits"]
+        x = f["flat_lits"][i]
+        f["flat_lits"][i] = -x if x.abs%3 == 1
+        i += 1
+      expect(wassat_latin_signed_model(f,clock_ms()-1)).to eq(nil)
+      result = wassat_latin_signed_model(f,clock_ms()+5000)
+      if unsat
+        expect(result).to eq(nil)
+      else
+        expect(result["status"]).to eq(1)
+        expect(wassat_model_satisfies?(f,result["model"])).to eq(true)
+
   it "solves compact generated SAT and UNSAT cycles exactly" ->
     sat_text = latin_csp_text(false)
     sat = latin_csp_solve_text(sat_text)

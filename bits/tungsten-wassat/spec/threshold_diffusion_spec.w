@@ -39,20 +39,39 @@ describe "Seeded threshold diffusion" ->
   it "refutes a target above every one-seed closure" ->
     f = diffusion_fixture
     cur = i64[16]
-    expect(wassat_diff_refute(f, clock_ms() + 10000, cur)).to eq(-1)
+    expect(wassat_diff_solve(f, clock_ms() + 10000, cur)["status"]).to eq(-1)
     expect(cur[0]).to eq(61)
     expect(cur[3]).to eq(1)
     expect(cur[4]).to eq(3)
     expect(cur[5]).to eq(1)
     expect(cur[11]).to eq(3)
 
-  it "declines when an extra seed makes activation possible" ->
+  it "replays the model when an extra seed makes activation possible" ->
     f = diffusion_fixture
     f["flat_lits"][f["flat_offs"][43]] = -18
     cur = i64[16]
-    expect(wassat_diff_refute(f, clock_ms() + 10000, cur)).to eq(0)
+    answer = wassat_diff_solve(f, clock_ms() + 10000, cur)
+    expect(answer["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, answer["model"])).to eq(true)
     expect(cur[3]).to eq(2)
-    expect(cur[8] > 0).to eq(true)
+    expect(popcount(cur[12])+popcount(cur[13])).to eq(2)
+
+  it "counts only completed rounds, including across a mask boundary" ->
+    adj = i64[130]
+    threshold = i64[65]
+    cur = i64[16]
+    cur[11] = 65
+    cur[4] = 3
+    i = 0
+    while i < 65
+      threshold[i] = 1
+      i += 1
+    adj[126] = 1 << 62
+    adj[129] = 1
+    cur[5] = 1
+    expect(wassat_diff_reach(adj, threshold, cur, 1 << 62, 0)).to eq(2)
+    cur[5] = 2
+    expect(wassat_diff_reach(adj, threshold, cur, 1 << 62, 0)).to eq(3)
 
   it "rejects broken gates and bounds before search" ->
     [0, 8, 14, 16, 17, 24, 28, 38, 43, 51, 55, 60].each -> (ci)
@@ -60,7 +79,7 @@ describe "Seeded threshold diffusion" ->
       p = f["flat_offs"][ci]
       f["flat_lits"][p] = 0 - f["flat_lits"][p]
       cur = i64[16]
-      expect(wassat_diff_refute(f, clock_ms() + 10000, cur)).to eq(0)
+      expect(wassat_diff_solve(f, clock_ms() + 10000, cur)).to eq(nil)
       expect(cur[8]).to eq(0)
 
   it "retains a representative of a cycle of interchangeable seeds" ->
@@ -82,12 +101,12 @@ describe "Seeded threshold diffusion" ->
 
   it "declines truncated, unsupported and interrupted inputs" ->
     f = diffusion_fixture
-    expect(wassat_diff_refute(f, clock_ms() - 1, i64[16])).to eq(0)
-    expect(wassat_diff_refute(f, clock_ms() + 10000, i64[4])).to eq(0)
+    expect(wassat_diff_solve(f, clock_ms() - 1, i64[16])).to eq(nil)
+    expect(wassat_diff_solve(f, clock_ms() + 10000, i64[4])).to eq(nil)
     f["flat_ncl"] -= 1
-    expect(wassat_diff_refute(f, clock_ms() + 10000, i64[16])).to eq(0)
+    expect(wassat_diff_solve(f, clock_ms() + 10000, i64[16])).to eq(nil)
     f = diffusion_fixture
     f["flat_lits_bits"] = 32
-    expect(wassat_diff_refute(f, clock_ms() + 10000, i64[16])).to eq(0)
+    expect(wassat_diff_solve(f, clock_ms() + 10000, i64[16])).to eq(nil)
 
 spec_summary

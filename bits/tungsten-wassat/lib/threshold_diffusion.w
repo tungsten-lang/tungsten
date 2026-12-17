@@ -1,7 +1,8 @@
 # Seeded threshold diffusion. Validate a layered network of monotone
-# gates, its initial upper bound and final lower bound. The only decision
-# this lane can make is a refutation, even with unlimited propagation.
-# No timing assumption, graph, threshold or population is supplied.
+# gates, its initial upper bound and final lower bound. Use synchronous
+# rounds to propose models and the unbounded closure to refute targets.
+use residual_model
+use xorshift
 #
 # Cursor: next clause, next fresh wire, first output of last totalizer,
 # seed cap, target, rounds, deadline, timeout, search nodes, dominated
@@ -281,8 +282,112 @@
   return 0 unless wassat_diff_search(adj, threshold, cur, a | u, b | v, x, y, left - 1) == -1
   wassat_diff_search(adj, threshold, cur, a, b, x, y, left)
 
--> wassat_diff_refute(formula, deadline, cur)
-  return 0 if cur.size < 16 || formula["flat_lits_bits"] == 32 || deadline <= clock_ms()
+# In contrast to closure, every activation in one round must read the
+# previous round. Counts can only grow because seeds persist and every
+# gate is monotone. Stop early at a fixed point or at the target.
+-> wassat_diff_reach(adj, threshold, cur, a, b) (i64[] i64[] i64[] i64 i64) i64
+  count = popcount(a)+popcount(b) ## i64
+  step = 0 ## i64
+  while step < cur[5] && count < cur[4]
+    lo = a ## i64
+    hi = b ## i64
+    i = 0 ## i64
+    while i < cur[11]
+      if popcount(adj[2*i] & a)+popcount(adj[2*i+1] & b) >= threshold[i]
+        if i < 63
+          lo |= 1 << i
+        else
+          hi |= 1 << (i-63)
+      i += 1
+    break if a == lo && b == hi
+    a = lo
+    b = hi
+    count = popcount(a)+popcount(b)
+    step += 1
+  count
+
+# Swapping a seed and an inactive choice preserves the cardinality
+# bound. Temporarily exclude recently removed seeds to escape plateaus.
+# The trial count is independent of the subsequent refutation search.
+-> wassat_diff_swap(adj, threshold, cur) (i64[] i64[] i64[]) bool
+  n = cur[11] ## i64
+  k = cur[3] ## i64
+  return false if k <= 0 || k >= n
+  order = i64[n]
+  tabu = i64[n]
+  rng = i64[1]
+  rng[0] = 1
+  i = 0 ## i64
+  while i < n
+    order[i] = i
+    i += 1
+  i = 0
+  while i < k
+    j = i+((wassat_xorshift32(rng)*(n-i))>>32) ## i64
+    tmp = order[i] ## i64
+    order[i] = order[j]
+    order[j] = tmp
+    i += 1
+  step = 1 ## i64
+  while step <= 128
+    a = 0 ## i64
+    b = 0 ## i64
+    i = 0
+    while i < k
+      v = order[i] ## i64
+      if v < 63
+        a |= 1 << v
+      else
+        b |= 1 << (v-63)
+      i += 1
+    best = -1 ## i64
+    drop = 0 ## i64
+    add = 0 ## i64
+    ties = 0 ## i64
+    i = 0
+    while i < k
+      return false if clock_ms() >= cur[6]
+      v = order[i]
+      j = k
+      while j < n
+        w = order[j] ## i64
+        lo = a ## i64
+        hi = b ## i64
+        if v < 63
+          lo ^= 1 << v
+        else
+          hi ^= 1 << (v-63)
+        if w < 63
+          lo |= 1 << w
+        else
+          hi |= 1 << (w-63)
+        score = wassat_diff_reach(adj,threshold,cur,lo,hi) ## i64
+        if score >= cur[4]
+          cur[12] = lo
+          cur[13] = hi
+          return true
+        if tabu[w] < step && tabu[v] <= step+2
+          if score > best
+            ties = 0
+            best = score
+          if score == best
+            ties += 1
+            if ((wassat_xorshift32(rng)*ties)>>32) == 0
+              drop = i
+              add = j
+        j += 1
+      i += 1
+    return false if best < 0
+    tmp = order[drop]
+    tabu[tmp] = step+3+(wassat_xorshift32(rng)>>29)
+    tabu[order[add]] = step+3
+    order[drop] = order[add]
+    order[add] = tmp
+    step += 1
+  false
+
+-> wassat_diff_solve(formula, deadline, cur)
+  return nil if cur.size < 16 || formula["flat_lits_bits"] == 32 || deadline <= clock_ms()
   i = 0
   while i < 16
     cur[i] = 0
@@ -290,10 +395,20 @@
   cur[6] = deadline
   adj = i64[252]
   threshold = i64[126]
-  return 0 unless wassat_diff_decode(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
+  return nil unless wassat_diff_decode(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
     formula["nvars"], formula["flat_ncl"], formula["flat_nlits"], cur, adj, threshold)
+  if wassat_diff_swap(adj,threshold,cur)
+    values = i8[formula["nvars"]+1]
+    i = 0
+    while i < cur[11]
+      values[i+1] = (cur[12+i / 63] & (1 << (i%63))) != 0 ? 1 : -1
+      i += 1
+    model = wassat_residual_model(formula,values,deadline)
+    return nil if model == nil
+    return {"status": 1, "model": model}
   i = 0
   while i < cur[11]
     cur[14 + i / 63] |= 1 << (i % 63)
     i += 1
-  wassat_diff_search(adj, threshold, cur, 0, 0, cur[14], cur[15], cur[3])
+  return nil unless wassat_diff_search(adj, threshold, cur, 0, 0, cur[14], cur[15], cur[3]) == -1
+  {"status": -1}

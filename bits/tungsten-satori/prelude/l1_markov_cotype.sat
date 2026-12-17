@@ -1861,3 +1861,482 @@ import realx
   · intro h1
     have h_id : 8 * h ^ 2 + 11 * h - 16 = 3 + 27 * (h - 1) + 8 * (h - 1) ^ 2 := by ring
     nlinarith [sq_nonneg.real (h - 1)]
+
+-- ============================================================================
+-- §7. Round 2 Zero-Custom-Axiom Theorems (29 Carbon-signed-off blocks:
+--     Theorem G, Lemma R & eq. (3.3), Theorem G+_{1/500}, C1_REV_RC constants,
+--     Division-free Theorem H & Bochner slot aggregation, Theorem I & P4
+--     minorant, Theorem F (> 67/20 & > 3353/1000 & finite-t), and Theorem V3)
+-- ============================================================================
+
+-- (1) Exact sum of squares: 6 * Σ_{k<t} (k+1)^2 = t*(t+1)*(2*t+1)
++ l1mc_sum_sq (t : ℕ) :
+    6 * (∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) = (t : ℝ) * ((t : ℝ) + 1) * (2 * (t : ℝ) + 1)
+  induction t with t ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, cast_succ.real]
+    have hmul : 6 * ((∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + ((t + 1 : ℕ) : ℝ) ^ 2) =
+        6 * (∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + 6 * ((t + 1 : ℕ) : ℝ) ^ 2 := by ring
+    rw [hmul, ih, cast_succ.real]
+    ring
+
+-- Helper: reverse finite sum Σ_{k<t} f(t - 1 - k) = Σ_{k<t} f(k)
++ l1mc_sum_rev (t : ℕ) (f : ℕ → ℝ) :
+    (∑ k < t, f (t - 1 - k)) = ∑ k < t, f k
+  induction t with t ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ]
+    have hlast : t + 1 - 1 - t = 0 := by omega
+    rw [hlast]
+    have hshift : (∑ k < t, f (t + 1 - 1 - k)) = ∑ k < t, f (t - 1 - k + 1) := by
+      apply sum_below.congr
+      intro k hk
+      have heq : t + 1 - 1 - k = t - 1 - k + 1 := by omega
+      rw [heq]
+    rw [hshift, ih (fun k => f (k + 1))]
+    have hstep : ∀ n : ℕ, (∑ k < n, f (k + 1)) + f 0 = ∑ k < n + 1, f k := by
+      intro n
+      induction n with n ihn
+      · simp
+        rw [sum_below_succ]
+        simp
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+        linarith
+    exact hstep t
+
+-- (2) Exact triangular weight squared sum: 3 * Σ_{k<t} (2*(t-k))^2 = 2*t*(t+1)*(2*t+1)
++ l1mc_alpha_sq_sum (t : ℕ) :
+    3 * (∑ k < t, (2 * ((t - k : ℕ) : ℝ)) ^ 2) = 2 * (t : ℝ) * ((t : ℝ) + 1) * (2 * (t : ℝ) + 1)
+  have hrew : (∑ k < t, (2 * ((t - k : ℕ) : ℝ)) ^ 2) = ∑ k < t, 4 * ((t - 1 - k + 1 : ℕ) : ℝ) ^ 2 := by
+    apply sum_below.congr
+    intro k hk
+    have heq : t - k = t - 1 - k + 1 := by omega
+    rw [heq]
+    ring
+  rw [hrew, l1mc_sum_rev t (fun k => 4 * ((k + 1 : ℕ) : ℝ) ^ 2), l1mc_sum_mul_left]
+  have hsq := l1mc_sum_sq t
+  linarith
+
+-- (3) Theorem G stationary cancellation at B/K <= 3/8 (8*B <= 3*K => t*L <= 2*K*SD)
++ l1mc_cancel_V_38 (t K B U P Q L SD SV : ℝ) (ht : 0 < t) (hK : 0 ≤ K) (hSV : 0 ≤ SV)
+    (hBK : 8 * B ≤ 3 * K)
+    (hu : 3 * t * (t + 1) * U ≤ 2 * B * (2 * t + 1) * SV)
+    (hp : (t + 1) * P ≤ 2 * K * (SD - SV))
+    (hq : (t + 1) ^ 2 * Q ≤ 4 * B * SV)
+    (hl : t * L ≤ t * U + (t + 1) * P + t * (t + 1) * Q) :
+    t * L ≤ 2 * K * SD
+  have ht1 : 0 < t + 1 := by linarith
+  have h1 : 3 * (t + 1) * (t * L) ≤ 3 * t * (t + 1) * U + 3 * (t + 1) * ((t + 1) * P) + 3 * t * ((t + 1) ^ 2 * Q) := by nlinarith
+  have h2 : 3 * (t + 1) * ((t + 1) * P) ≤ 3 * (t + 1) * (2 * K * (SD - SV)) :=
+    mul_le_mul_of_nonneg_left.real ((t + 1) * P) (2 * K * (SD - SV)) (3 * (t + 1)) hp (by linarith)
+  have h3 : 3 * t * ((t + 1) ^ 2 * Q) ≤ 3 * t * (4 * B * SV) :=
+    mul_le_mul_of_nonneg_left.real ((t + 1) ^ 2 * Q) (4 * B * SV) (3 * t) hq (by linarith)
+  have hcoef : 6 * K * (t + 1) - (16 * t + 2) * B = 2 * t * (3 * K - 8 * B) + (6 * K - 2 * B) := by ring
+  have h62 : 0 ≤ 6 * K - 2 * B := by linarith
+  have hpos : 0 ≤ 6 * K * (t + 1) - (16 * t + 2) * B := by nlinarith
+  have hsv : 0 ≤ (6 * K * (t + 1) - (16 * t + 2) * B) * SV :=
+    mul_nonneg.real (6 * K * (t + 1) - (16 * t + 2) * B) SV hpos hSV
+  have hcomb : 3 * (t + 1) * (t * L) ≤ 3 * (t + 1) * (2 * K * SD) := by linarith
+  nlinarith
+
+-- (4) Lemma R: Matrix-free rank-two core bound (PATCHED with ht : 0 <= t per Neon/Carbon audit!)
++ l1mc_rank2_core (X Y A g t k N Lam : ℝ)
+    (hX : 0 ≤ X) (hY : 0 ≤ Y) (hg : 0 ≤ g) (ht : 0 ≤ t) (hk : 0 < k) (hN : 0 ≤ N)
+    (hcs : (X ^ 2 + g * Y ^ 2) ^ 2 ≤ (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2) * N)
+    (h1 : A + g * k ≤ Lam)
+    (h2 : k * (g * t) + 1 ≤ Lam * k) :
+    X ^ 2 + g * Y ^ 2 ≤ Lam * N
+  have hS0 : 0 ≤ X ^ 2 + g * Y ^ 2 := by nlinarith [sq_nonneg.real X, sq_nonneg.real Y]
+  by_cases hz : X ^ 2 + g * Y ^ 2 = 0
+  · have hlamk : 0 < Lam * k := by nlinarith
+    have hlam : 0 < Lam := by nlinarith
+    have hLN : 0 ≤ Lam * N := mul_nonneg.real Lam N (by linarith) hN
+    linarith
+  · have hSpos : 0 < X ^ 2 + g * Y ^ 2 := by linarith
+    have ham : 2 * k * X * Y ≤ k ^ 2 * X ^ 2 + Y ^ 2 := by nlinarith [sq_nonneg.real (k * X - Y)]
+    have hamg : 2 * k * g * X * Y ≤ g * (k ^ 2 * X ^ 2 + Y ^ 2) := by
+      have hm := mul_le_mul_of_nonneg_left.real (2 * k * X * Y) (k ^ 2 * X ^ 2 + Y ^ 2) g ham hg
+      linarith
+    have hlin : k * (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2) ≤
+        k * (A + g * k) * X ^ 2 + g * (k * (g * t) + 1) * Y ^ 2 := by linarith
+    have hbx : k * (A + g * k) * X ^ 2 ≤ k * Lam * X ^ 2 := by
+      have hm := mul_le_mul_of_nonneg_right.real (A + g * k) Lam (k * X ^ 2) h1 (by nlinarith [sq_nonneg.real X])
+      linarith
+    have hby : g * (k * (g * t) + 1) * Y ^ 2 ≤ g * (Lam * k) * Y ^ 2 := by
+      have hm := mul_le_mul_of_nonneg_right.real (k * (g * t) + 1) (Lam * k) (g * Y ^ 2) h2 (by nlinarith [sq_nonneg.real Y])
+      linarith
+    have hquad : k * (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2) ≤ k * Lam * (X ^ 2 + g * Y ^ 2) := by linarith
+    have hcs_k : k * (X ^ 2 + g * Y ^ 2) ^ 2 ≤ (k * (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2)) * N := by
+      have hm := mul_le_mul_of_nonneg_left.real ((X ^ 2 + g * Y ^ 2) ^ 2) ((A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2) * N) k hcs (by linarith)
+      linarith
+    have hmulN : (k * (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2)) * N ≤ (k * Lam * (X ^ 2 + g * Y ^ 2)) * N :=
+      mul_le_mul_of_nonneg_right.real (k * (A * X ^ 2 + 2 * g * X * Y + g ^ 2 * t * Y ^ 2)) (k * Lam * (X ^ 2 + g * Y ^ 2)) N hquad hN
+    have hfinal : (k * (X ^ 2 + g * Y ^ 2)) * (X ^ 2 + g * Y ^ 2) ≤ (k * (X ^ 2 + g * Y ^ 2)) * (Lam * N) := by linarith
+    have hkS : 0 < k * (X ^ 2 + g * Y ^ 2) := mul_pos.real k (X ^ 2 + g * Y ^ 2) hk hSpos
+    nlinarith
+
+-- (5) Eq. (3.3) rational stationary threshold B/K <= 197/500 < 4 - sqrt(13)
++ l1mc_stat_197_500 :
+    (761 : ℝ) * 197 ≤ 150000 ∧ (948 : ℝ) * 150 ≤ 761 * 187
+  constructor
+  · norm_num
+  · norm_num
+
+-- (6)-(7) Theorem G+_{1/500}: phi_t = 501*t/((t+1)*(t+501)) <= 11/12 for ALL real t
++ l1mc_phi_500 (t : ℝ) :
+    44 * (11 * t ^ 2 - 490 * t + 5511) = (22 * t - 490) ^ 2 + 2384
+  ring
+
++ l1mc_phi_500_bound (t : ℝ) :
+    12 * (501 * t) ≤ 11 * (t + 1) * (t + 501)
+  have h1 := l1mc_phi_500 t
+  have h2 : 11 * (t + 1) * (t + 501) - 12 * (501 * t) = 11 * t ^ 2 - 490 * t + 5511 := by ring
+  nlinarith [sq_nonneg.real (22 * t - 490)]
+
+-- (8) Theorem G+_{1/500} constants (Fable §2.5 items (iii)-(v))
++ l1mc_gplus_consts :
+    (4 : ℝ) / 3 + 4 * (93 / 100) * (11 / 12) = 1423 / 300 ∧
+    (396900 : ℝ) ≤ 397017 ∧
+    (300253 : ℝ) ≤ 300600
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (9) Corollary G+_{1/500}: 500*B <= 211*K => C_stat^2 <= (501/500)*2*K
++ l1mc_cancel_V_gplus_500 (t K B UQ P L SD SV : ℝ) (ht : 0 < t) (hK : 0 ≤ K) (hSV : 0 ≤ SV)
+    (hBK : 500 * B ≤ 211 * K)
+    (huq : 300 * t * UQ ≤ 1423 * B * SV)
+    (hp : (t + 1) * P ≤ 2 * K * (SD - SV))
+    (hl : 500 * t * L ≤ 500 * t * UQ + 501 * (t + 1) * P) :
+    500 * t * L ≤ 1002 * K * SD
+  have h1 : 3 * (500 * t * UQ) ≤ 7115 * B * SV := by linarith
+  have h2 : 3 * (501 * (t + 1) * P) ≤ 3006 * K * (SD - SV) := by linarith
+  have h3 : 7115 * B ≤ 3006 * K := by linarith
+  have h4 : 0 ≤ (3006 * K - 7115 * B) * SV := mul_nonneg.real (3006 * K - 7115 * B) SV (by linarith) hSV
+  linarith
+
+-- (10)-(11) C1_REV_RC headline constants: C_rev^2 <= 10.495 < 10.50 (N2 < 3.24),
+--           C_stat^2 <= 10.51599 < 10.52 (N2 < 3.243)
++ l1mc_C1_stat_const :
+    (2099 : ℝ) * 501 = 1051599 ∧ (1051599 : ℝ) < 1052000
+  constructor
+  · norm_num
+  · norm_num
+
++ l1mc_C1_rev_and_N2_consts :
+    (2099 : ℝ) < 2100 ∧
+    (2099 : ℝ) * 50 < 324 ^ 2 ∧
+    (1051599 : ℝ) * 10 < 3243 ^ 2
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (12) Division-free Theorem H cone additivity (zero sqrt!)
++ l1mc_cone_add (D1 D2 R1 R2 G1 G2 : ℝ)
+    (hD1 : 0 ≤ D1) (hD2 : 0 ≤ D2) (hR1 : 0 ≤ R1) (hR2 : 0 ≤ R2) (hG1 : 0 ≤ G1) (hG2 : 0 ≤ G2)
+    (h1 : D1 ^ 2 ≤ R1 * G1) (h2 : D2 ^ 2 ≤ R2 * G2) :
+    (D1 + D2) ^ 2 ≤ (R1 + R2) * (G1 + G2)
+  have hprod : (2 * D1 * D2) ^ 2 ≤ 4 * (R1 * G1) * (R2 * G2) := by
+    have hD12 : 0 ≤ D1 ^ 2 := sq_nonneg.real D1
+    have hD22 : 0 ≤ D2 ^ 2 := sq_nonneg.real D2
+    have hRG1 : 0 ≤ R1 * G1 := mul_nonneg.real R1 G1 hR1 hG1
+    have hm := mul_le_mul.real (D1 ^ 2) (R1 * G1) (D2 ^ 2) (R2 * G2) h1 h2 hD22 hRG1
+    linarith
+  have hgap : 4 * (R1 * G1) * (R2 * G2) ≤ (R1 * G2 + R2 * G1) ^ 2 := by
+    have hsq : 0 ≤ (R1 * G2 - R2 * G1) ^ 2 := sq_nonneg.real (R1 * G2 - R2 * G1)
+    linarith
+  have hsq_le : (2 * D1 * D2) ^ 2 ≤ (R1 * G2 + R2 * G1) ^ 2 := by linarith
+  have hnonneg : 0 ≤ R1 * G2 + R2 * G1 := by
+    have a1 := mul_nonneg.real R1 G2 hR1 hG2
+    have a2 := mul_nonneg.real R2 G1 hR2 hG1
+    linarith
+  have hcross : 2 * D1 * D2 ≤ R1 * G2 + R2 * G1 := by
+    by_contra hgt
+    have hdiff : 0 < 2 * D1 * D2 - (R1 * G2 + R2 * G1) := by linarith
+    have hsum : 0 < 2 * D1 * D2 + (R1 * G2 + R2 * G1) := by nlinarith
+    have hmul := mul_pos.real (2 * D1 * D2 - (R1 * G2 + R2 * G1)) (2 * D1 * D2 + (R1 * G2 + R2 * G1)) hdiff hsum
+    linarith
+  linarith
+
+-- (13)-(14) Theorem H remainder-kernel SOS & slot-square identities
++ l1mc_remainder_kernel_sos (M eta R b : ℝ) :
+    eta ^ 2 + M * R - ((M + b * eta) * R - b ^ 2 * R ^ 2 / 4) = (eta - b * R / 2) ^ 2
+  ring
+
++ l1mc_slot_square (b l w r : ℝ) :
+    w ^ 2 - (w - b * r / 2) ^ 2 - b * l ^ 2 = b * (w * r - b * r ^ 2 / 4 - l ^ 2)
+  ring
+
+-- (15) Division-free Theorem H finite-slot block aggregation (PATCHED with hp, hb0, hb1!)
++ l1mc_block_divfree (ns : ℕ) (p a a' e r l : ℕ → ℝ) (A A' b : ℝ)
+    (hp : ∀ th, 0 ≤ p th) (hb0 : 0 ≤ b) (hb1 : b ≤ 1)
+    (hA0 : 0 ≤ A) (hA'0 : 0 ≤ A')
+    (hA : A ^ 2 = ∑ th < ns, p th * (a th * a th))
+    (hA' : A' ^ 2 = ∑ th < ns, p th * (a' th * a' th))
+    (he1 : (∑ th < ns, p th * (e th * e th)) ≤ 1)
+    (hea : (∑ th < ns, p th * (e th * a th)) = A)
+    (hslot : ∀ th, th < ns →
+      b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2 ≤
+      ((1 - b) * a th + b * a' th) ^ 2) :
+    b * (∑ th < ns, p th * l th ^ 2) +
+      ((1 - b) * A + b * A' - b * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) / 2) ^ 2 ≤
+    ((1 - b) * A + b * A') ^ 2
+  have hsum_slot : (∑ th < ns, p th * (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)) ≤
+      ∑ th < ns, p th * ((1 - b) * a th + b * a' th) ^ 2 := by
+    apply sum_le.real
+    intro th hth
+    exact mul_le_mul_of_nonneg_left.real
+      (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)
+      (((1 - b) * a th + b * a' th) ^ 2) (p th) (hslot th hth) (hp th)
+  have hsplit_lhs : (∑ th < ns, p th * (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)) =
+      b * (∑ th < ns, p th * l th ^ 2) +
+      ∑ th < ns, p th * (((1 - b) * a th + b * a' th - b * r th / 2) * ((1 - b) * a th + b * a' th - b * r th / 2)) := by
+    have hcon : (∑ th < ns, p th * (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)) =
+        ∑ th < ns, (b * (p th * l th ^ 2) + p th * (((1 - b) * a th + b * a' th - b * r th / 2) * ((1 - b) * a th + b * a' th - b * r th / 2))) := by
+      apply sum_below.congr
+      intro th hth
+      ring
+    rw [hcon, l1mc_sum_add, l1mc_sum_mul_left]
+  -- CS #1: (Σ p * e * v)^2 <= (Σ p * e^2) * (Σ p * v^2) <= Σ p * v^2
+  have hcs1 := l1mc_cs_sq ns p e (fun th => (1 - b) * a th + b * a' th - b * r th / 2) hp
+  have hv_nonneg := l1mc_ip_self_nonneg ns p (fun th => (1 - b) * a th + b * a' th - b * r th / 2) hp
+  have hcs1_le : l1mc_ip ns p e (fun th => (1 - b) * a th + b * a' th - b * r th / 2) ^ 2 ≤
+      l1mc_ip ns p (fun th => (1 - b) * a th + b * a' th - b * r th / 2) (fun th => (1 - b) * a th + b * a' th - b * r th / 2) := by
+    have he1_ip : l1mc_ip ns p e e ≤ 1 := by
+      unfold l1mc_ip
+      exact he1
+    have hm := mul_le_mul_of_nonneg_right.real (l1mc_ip ns p e e) 1
+      (l1mc_ip ns p (fun th => (1 - b) * a th + b * a' th - b * r th / 2) (fun th => (1 - b) * a th + b * a' th - b * r th / 2)) he1_ip hv_nonneg
+    linarith
+  have hip_ev : l1mc_ip ns p e (fun th => (1 - b) * a th + b * a' th - b * r th / 2) =
+      (1 - b) * A + b * A' - b * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) / 2 := by
+    unfold l1mc_ip
+    have hcon : (∑ th < ns, p th * (e th * ((1 - b) * a th + b * a' th - b * r th / 2))) =
+        ∑ th < ns, (((1 - b) * (p th * (e th * a th)) + b * (p th * (e th * a' th))) - (b / 2) * (p th * (e th * r th))) := by
+      apply sum_below.congr
+      intro th hth
+      ring
+    rw [hcon, l1mc_sum_sub, l1mc_sum_add, l1mc_sum_mul_left, l1mc_sum_mul_left, l1mc_sum_mul_left, hea]
+    ring
+  -- CS #2: Σ p * ((1-b)*a + b*a')^2 <= ((1-b)*A + b*A')^2 (uses 2*b*(1-b) >= 0!)
+  have hcs2 := l1mc_cs_sq ns p a a' hp
+  have haa'_le : l1mc_ip ns p a a' ≤ A * A' := by
+    have hAA' : l1mc_ip ns p a a * l1mc_ip ns p a' a' = (A * A') ^ 2 := by
+      unfold l1mc_ip
+      rw [← hA, ← hA']
+      ring
+    have hsq2 : l1mc_ip ns p a a' ^ 2 ≤ (A * A') ^ 2 := by linarith
+    have hAA0 : 0 ≤ A * A' := mul_nonneg.real A A' hA0 hA'0
+    by_contra hgt
+    have hmul := mul_pos.real (l1mc_ip ns p a a' - A * A') (l1mc_ip ns p a a' + A * A') (by linarith) (by linarith)
+    linarith
+  have hrhs_expand : (∑ th < ns, p th * ((1 - b) * a th + b * a' th) ^ 2) =
+      (1 - b) ^ 2 * l1mc_ip ns p a a + 2 * b * (1 - b) * l1mc_ip ns p a a' + b ^ 2 * l1mc_ip ns p a' a' := by
+    unfold l1mc_ip
+    have hcon : (∑ th < ns, p th * ((1 - b) * a th + b * a' th) ^ 2) =
+        ∑ th < ns, (((1 - b) ^ 2 * (p th * (a th * a th)) + 2 * b * (1 - b) * (p th * (a th * a' th))) + b ^ 2 * (p th * (a' th * a' th))) := by
+      apply sum_below.congr
+      intro th hth
+      ring
+    rw [hcon, l1mc_sum_add, l1mc_sum_add, l1mc_sum_mul_left, l1mc_sum_mul_left, l1mc_sum_mul_left]
+  have hrhs_le : (∑ th < ns, p th * ((1 - b) * a th + b * a' th) ^ 2) ≤ ((1 - b) * A + b * A') ^ 2 := by
+    rw [hrhs_expand]
+    have hAip : l1mc_ip ns p a a = A ^ 2 := by unfold l1mc_ip; exact hA.symm
+    have hA'ip : l1mc_ip ns p a' a' = A' ^ 2 := by unfold l1mc_ip; exact hA'.symm
+    rw [hAip, hA'ip]
+    have h2b : 0 ≤ 2 * b * (1 - b) := by nlinarith
+    have hmid := mul_le_mul_of_nonneg_left.real (l1mc_ip ns p a a') (A * A') (2 * b * (1 - b)) haa'_le h2b
+    linarith
+  unfold l1mc_ip at hcs1_le
+  rw [hip_ev] at hcs1_le
+  linarith
+
+-- (16) Theorem H block-kernel corollary emitting 0 <= r_* and d^2 <= W*r_* - b*r_*^2/4
++ l1mc_block_divfree_kernel (ns : ℕ) (p a a' e r l : ℕ → ℝ) (A A' b : ℝ)
+    (hp : ∀ th, 0 ≤ p th) (hb_pos : 0 < b) (hb1 : b ≤ 1)
+    (hA0 : 0 ≤ A) (hA'0 : 0 ≤ A')
+    (he0 : ∀ th, 0 ≤ e th) (hr0 : ∀ th, 0 ≤ r th)
+    (hA : A ^ 2 = ∑ th < ns, p th * (a th * a th))
+    (hA' : A' ^ 2 = ∑ th < ns, p th * (a' th * a' th))
+    (he1 : (∑ th < ns, p th * (e th * e th)) ≤ 1)
+    (hea : (∑ th < ns, p th * (e th * a th)) = A)
+    (hslot : ∀ th, th < ns →
+      b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2 ≤
+      ((1 - b) * a th + b * a' th) ^ 2) :
+    0 ≤ (∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th))) ∧
+    (∑ th < ns, p th * l th ^ 2) ≤
+      ((1 - b) * A + b * A') * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) -
+      b * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) ^ 2 / 4
+  have hblk := l1mc_block_divfree ns p a a' e r l A A' b hp (by linarith) hb1 hA0 hA'0 hA hA' he1 hea hslot
+  have her0 : 0 ≤ ∑ th < ns, p th * (e th * r th) := by
+    apply sum_nonneg.real
+    intro th hth
+    exact mul_nonneg.real (p th) (e th * r th) (hp th) (mul_nonneg.real (e th) (r th) (he0 th) (hr0 th))
+  have hcs_ea' := l1mc_cs_sq ns p e a' hp
+  have hea'_le : (∑ th < ns, p th * (e th * a' th)) ≤ A' := by
+    have he1_ip : l1mc_ip ns p e e ≤ 1 := by unfold l1mc_ip; exact he1
+    have hA'ip : l1mc_ip ns p a' a' = A' ^ 2 := by unfold l1mc_ip; exact hA'.symm
+    have hsq : l1mc_ip ns p e a' ^ 2 ≤ A' ^ 2 := by
+      have hm := mul_le_mul_of_nonneg_right.real (l1mc_ip ns p e e) 1 (l1mc_ip ns p a' a') he1_ip (by rw [hA'ip]; exact sq_nonneg.real A')
+      rw [hA'ip] at hm
+      linarith
+    unfold l1mc_ip at hsq
+    by_contra hgt
+    have hmul := mul_pos.real ((∑ th < ns, p th * (e th * a' th)) - A') ((∑ th < ns, p th * (e th * a' th)) + A') (by linarith) (by linarith)
+    linarith
+  constructor
+  · linarith
+  · have h_id : ((1 - b) * A + b * A') ^ 2 -
+        ((1 - b) * A + b * A' - b * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) / 2) ^ 2 -
+        b * (∑ th < ns, p th * l th ^ 2) =
+        b * (((1 - b) * A + b * A') * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) -
+          b * ((∑ th < ns, p th * (e th * r th)) + 2 * (A' - (∑ th < ns, p th * (e th * a' th)))) ^ 2 / 4 -
+          (∑ th < ns, p th * l th ^ 2)) := by ring
+    nlinarith
+
+-- (17) Theorem H common-kernel surplus identity
++ l1mc_common_surplus (M h R b : ℝ) :
+    h ^ 2 + M * R - ((M + b * h) * R - b * R ^ 2 / 4) = (h - b * R / 2) ^ 2 + b * (1 - b) * R ^ 2 / 4
+  ring
+
+-- (18)-(20) Theorem I: Exact quadratic left-half (p = 1) identities
++ l1mc_quadratic_bregman (a c x y : ℝ) :
+    2 * ((a * y + c * y ^ 2) - (a * x + c * x ^ 2) - (a + 2 * c * x) * (y - x)) = 2 * c * (y - x) ^ 2
+  ring
+
++ l1mc_quadratic_midpoint (a c x y : ℝ) :
+    a * ((x + y) / 2) + c * ((x + y) / 2) ^ 2 = ((a * x + c * x ^ 2) + (a * y + c * y ^ 2)) / 2 - c * (y - x) ^ 2 / 4
+  ring
+
++ l1mc_quadratic_sqrt_tangent_sq (a c x y : ℝ) :
+    (2 * (a * x + c * x ^ 2) + (a + 2 * c * x) * (y - x)) ^ 2 - 4 * (a * x + c * x ^ 2) * (a * y + c * y ^ 2) =
+    a ^ 2 * (y - x) ^ 2
+  ring
+
+-- (21)-(22) Cleared polynomial minorant factorization & C1_REV_RC exact quintic P4 certificate
++ l1mc_minorant_factor (ell z : ℝ) :
+    2 * ell * (ell + 1) ^ 2 * z - (ell ^ 2 * (1 + 2 * ell) + (3 * ell ^ 2 + 2 * ell + 1) * z ^ 2 - z ^ 4) =
+    (z - 1) * (z - ell) ^ 2 * (z + 1 + 2 * ell)
+  ring
+
++ l1mc_P4_minorant_C1 (z : ℝ) :
+    28579716 * ((z + 4) - (75 / 4) * (z + 1) * (z + 3 / 2) ^ 2 * (416 / 24057 - 154900 / 21434787 * (z ^ 2 - 36 / 25))) =
+    (5 * z - 6) ^ 2 * (2247849 + 2375721 * z + 991360 * z ^ 2 + 154900 * z ^ 3)
+  ring
+
++ l1mc_P4_minorant_C1_nonneg (z : ℝ) (hz : 0 ≤ z) :
+    0 ≤ (z + 4) - (75 / 4) * (z + 1) * (z + 3 / 2) ^ 2 * (416 / 24057 - 154900 / 21434787 * (z ^ 2 - 36 / 25))
+  have hid := l1mc_P4_minorant_C1 z
+  have hsq : 0 ≤ (5 * z - 6) ^ 2 := sq_nonneg.real (5 * z - 6)
+  have hcub : 0 ≤ 2247849 + 2375721 * z + 991360 * z ^ 2 + 154900 * z ^ 3 := by nlinarith [sq_nonneg.real z]
+  have hprod := mul_nonneg.real ((5 * z - 6) ^ 2) (2247849 + 2375721 * z + 991360 * z ^ 2 + 154900 * z ^ 3) hsq hcub
+  linarith
+
+-- (23)-(25) Theorem F dual Cauchy-Schwarz, exact t = 1 identity, and finite-t lower bounds (t = 2, 3, 4)
++ l1mc_dual_cs (t r u e : ℝ) :
+    (1 + 4 * t * r ^ 2) * (u ^ 2 + t * e ^ 2) - t * (e + 2 * r * u) ^ 2 = (u - 2 * t * r * e) ^ 2
+  ring
+
++ l1mc_t1_exact (dlt u d : ℝ) :
+    (1 + 4 * dlt) * (u ^ 2 + dlt * (d - 2 * u) ^ 2) - dlt * d ^ 2 = ((1 + 4 * dlt) * u - 2 * dlt * d) ^ 2
+  ring
+
++ l1mc_fin_t234 :
+    (103 : ℝ) / 50 * (1 + 8 / 256) * (1 + 225 / 256) < 4 ∧
+    (217 : ℝ) / 100 * (1 + 12 / 256) * (1 + 225 / 256 + 737 ^ 2 / 512 ^ 2) < 9 ∧
+    (257 : ℝ) / 100 * (1 + 16 / 256) * (1 + 225 / 256 + (737 ^ 2 + 705 ^ 2) / 512 ^ 2) < 16
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (26) Exact central-binomial telescoping sums from division-free recurrence (2*n+2)*a(n+1) = (2*n+1)*a(n)
++ l1mc_cbinom_sum (a : ℕ → ℝ) (hrec : ∀ n : ℕ, (2 * (n : ℝ) + 2) * a (n + 1) = (2 * (n : ℝ) + 1) * a n) (n : ℕ) :
+    (∑ k < n, a k) = 2 * (n : ℝ) * a n
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, cast_succ.real]
+    have hr := hrec n
+    linarith
+
++ l1mc_cbinom_ksum (a : ℕ → ℝ) (hrec : ∀ n : ℕ, (2 * (n : ℝ) + 2) * a (n + 1) = (2 * (n : ℝ) + 1) * a n) (n : ℕ) :
+    3 * (∑ k < n, (k : ℝ) * a k) = 2 * (n : ℝ) * ((n : ℝ) - 1) * a n
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, cast_succ.real]
+    have hmul : 3 * ((∑ k < n, (k : ℝ) * a k) + (n : ℝ) * a n) =
+        3 * (∑ k < n, (k : ℝ) * a k) + 3 * (n : ℝ) * a n := by ring
+    rw [hmul, ih]
+    have hr := hrec n
+    nlinarith
+
+-- (27) Theorem F monotonicity in A = sqrt(2/pi) & exact rational certificates > 67/20 and > 3353/1000
++ l1mc_F_A_mono (A Ahi q2 q1 q0 : ℝ) (hA0 : 0 ≤ A) (hAA : A ≤ Ahi) (hq2 : 0 ≤ q2) (hmono : q1 ≤ q2 * Ahi) :
+    q2 * A ^ 2 - q1 * A + q0 ≤ q2 * Ahi ^ 2 - q1 * Ahi + q0
+  have h_id : (q2 * Ahi ^ 2 - q1 * Ahi + q0) - (q2 * A ^ 2 - q1 * A + q0) =
+      (Ahi - A) * (q2 * (Ahi + A) - q1) := by ring
+  have hfac : 0 ≤ q2 * (Ahi + A) - q1 := by nlinarith
+  have hprod := mul_nonneg.real (Ahi - A) (q2 * (Ahi + A) - q1) (by linarith) hfac
+  linarith
+
++ l1mc_F_rational_67_20 (A : ℝ) (hA0 : 0 ≤ A) (hAhi : A ≤ 399 / 500) :
+    (1 + 4 * (1 / 8 : ℝ) ^ 2) *
+      (A ^ 2 * (1 / 2 + (1 / 8) ^ 2 / 9 + (1 / 8) ^ 4 / 144) - A * (1 / 8) * (2 / 5 + (1 / 8) ^ 2 / 21) + (1 / 8) ^ 2 / 12) <
+    20 / 67
+  have hm := l1mc_F_A_mono A (399 / 500) (1 / 2 + (1 / 8 : ℝ) ^ 2 / 9 + (1 / 8) ^ 4 / 144)
+    ((1 / 8 : ℝ) * (2 / 5 + (1 / 8) ^ 2 / 21)) ((1 / 8 : ℝ) ^ 2 / 12) hA0 hAhi (by norm_num) (by norm_num)
+  have hval : (1 + 4 * (1 / 8 : ℝ) ^ 2) *
+      ((399 / 500 : ℝ) ^ 2 * (1 / 2 + (1 / 8) ^ 2 / 9 + (1 / 8) ^ 4 / 144) -
+       (399 / 500) * (1 / 8) * (2 / 5 + (1 / 8) ^ 2 / 21) + (1 / 8) ^ 2 / 12) < 20 / 67 := by norm_num
+  nlinarith
+
++ l1mc_F_rational_3353_1000 (A pi_val : ℝ) (hA0 : 0 ≤ A) (hpi : 314159 / 100000 < pi_val) (hAsq : A ^ 2 * pi_val = 2) :
+    (1 + 4 * (27 / 200 : ℝ) ^ 2) *
+      (A ^ 2 * (1 / 2 + (27 / 200) ^ 2 / 9 + (27 / 200) ^ 4 / 144) -
+       A * (27 / 200) * (2 / 5 + (27 / 200) ^ 2 / 21) + (27 / 200) ^ 2 / 12) <
+    1000 / 3353
+  have hAhi : A ≤ 7979 / 10000 := by
+    by_contra hgt
+    have hsq : (7979 / 10000 : ℝ) ^ 2 < A ^ 2 := by nlinarith
+    have hpi_pos : 0 < pi_val := by linarith
+    have hprod : (7979 / 10000 : ℝ) ^ 2 * (314159 / 100000) < A ^ 2 * pi_val := by nlinarith
+    have hnum : (2 : ℝ) < (7979 / 10000 : ℝ) ^ 2 * (314159 / 100000) := by norm_num
+    linarith
+  have hm := l1mc_F_A_mono A (7979 / 10000) (1 / 2 + (27 / 200 : ℝ) ^ 2 / 9 + (27 / 200) ^ 4 / 144)
+    ((27 / 200 : ℝ) * (2 / 5 + (27 / 200) ^ 2 / 21)) ((27 / 200 : ℝ) ^ 2 / 12) hA0 hAhi (by norm_num) (by norm_num)
+  have hval : (1 + 4 * (27 / 200 : ℝ) ^ 2) *
+      ((7979 / 10000 : ℝ) ^ 2 * (1 / 2 + (27 / 200) ^ 2 / 9 + (27 / 200) ^ 4 / 144) -
+       (7979 / 10000) * (27 / 200) * (2 / 5 + (27 / 200) ^ 2 / 21) + (27 / 200) ^ 2 / 12) < 1000 / 3353 := by norm_num
+  nlinarith
+
+-- (28)-(29) Theorem V3 dual curvature-price scalar pieces: AM-GM, join sign, Q price, and linear cell product
++ l1mc_price_amgm (x y : ℝ) : 4 * x * y ≤ (x + y) ^ 2
+  nlinarith [sq_nonneg.real (x - y)]
+
++ l1mc_join_cancel (p1 L1 Lp1 Rp1 pp1 qp1 : ℝ) (hp1 : 0 ≤ p1) (hLR : Lp1 + Rp1 ≤ 0) (hpq : pp1 + qp1 = 0) :
+    p1 * (Lp1 + Rp1) - L1 * (pp1 + qp1) ≤ 0
+  have hprod := mul_nonneg.real p1 (0 - (Lp1 + Rp1)) hp1 (by linarith)
+  nlinarith
+
++ l1mc_Q_price_id (z : ℝ) :
+    120000000 * ((1 - z / 24 - 11 * z ^ 2 / 20000) * (5 / 4 + 121 * z / 2000) - 5 / 4) =
+    z * (621007 + 385000 * (1 - z) + 3993 * (1 - z ^ 2))
+  ring
+
++ l1mc_Q_price (z : ℝ) (hz0 : 0 ≤ z) (hz1 : z ≤ 1) :
+    (5 : ℝ) / 4 ≤ (1 - z / 24 - 11 * z ^ 2 / 20000) * (5 / 4 + 121 * z / 2000)
+  have hid := l1mc_Q_price_id z
+  have h1 : 0 ≤ 1 - z ^ 2 := by nlinarith
+  have h2 : 0 ≤ 621007 + 385000 * (1 - z) + 3993 * (1 - z ^ 2) := by linarith
+  have hprod := mul_nonneg.real z (621007 + 385000 * (1 - z) + 3993 * (1 - z ^ 2)) hz0 h2
+  linarith
+
++ l1mc_cell_product (k0 k1 P0 P1 tau : ℝ) :
+    ((1 - tau) * k0 + tau * k1) * ((1 - tau) * P0 + tau * P1) =
+    (1 - tau) * (k0 * P0) + tau * (k1 * P1) - tau * (1 - tau) * ((k1 - k0) * (P1 - P0))
+  ring

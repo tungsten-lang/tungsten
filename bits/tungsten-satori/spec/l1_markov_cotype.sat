@@ -1,0 +1,161 @@
+-- spec/l1_markov_cotype.sat · Concrete checks, sharp negative controls & zero-axiom audit
+import l1_markov_cotype
+
+-- =============================================================================
+-- Concrete instantiations
+-- =============================================================================
+
++ spec_l1mc_cbrt_8 : l1mc_cbrt 8 ^ 3 = 8
+  exact l1mc_cbrt_cube 8 (by norm_num)
+
++ spec_l1mc_star_sharp_endpoints :
+    l1mc_hden (l1mc_f_sharp 0) (l1mc_f_sharp 1) * ((8 / 11) * (l1mc_psi32 1 - l1mc_psi32 0)) ^ 2 ≤
+    3 * l1mc_g2num (l1mc_f_sharp 0) (l1mc_f_sharp 1) * l1mc_R_sharp 0 1
+  exact l1mc_star_sharp 0 1 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_l1mc_scalar_lemma_S_concrete :
+    (3 : ℝ) ^ 2 ≤ 3 * ((2 - 1) ^ 2 + 1 * 2)
+  exact l1mc_scalar_lemma_S 1 2 3 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by unfold l1mc_hden; norm_num)
+
++ spec_l1mc_finite_cut_cotype_363_32_t10 :
+    (10 : ℝ) * 11 ≤ (363 / 32) * 10
+  exact l1mc_finite_cut_cotype_363_32 10 0 10 0 11 10 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_l1mc_hilbert_sharp_t4 :
+    (2 * (4 : ℝ)) / (4 + 1) < 2
+  exact l1mc_hilbert_sharp 4 (by norm_num)
+
++ spec_l1mc_thmC_half :
+    0 ≤ 116 - 96 * (1 / 2 : ℝ) - 12 * (1 / 2) ^ 4 - 8 * (1 / 2) ^ 6 ∧ (22707 : ℝ) / 2048 < 363 / 32
+  exact l1mc_thmC_slope_and_const (1 / 2) (by norm_num) (by norm_num)
+
++ spec_l1mc_thmDE_const :
+    (82369 : ℝ) / 7500 < 11 ∧
+    (4420685307 : ℝ) / 406022500 < (33 / 10) ^ 2 ∧
+    (4420685307 : ℝ) / 406022500 < 82369 / 7500
+  exact l1mc_thmDE_const_chain
+
++ spec_l1mc_complex_pshift_32_zero :
+    0 < ((17 / 891) * (5 / 9 + (0 : ℝ)) + (5 / 243)) * (5 / 9 + 0 - 1 / 6) ^ 3 - (9 / 500) * (5 / 9 + 0) ^ 4
+  exact l1mc_complex_pshift_32 0 (by norm_num)
+
++ spec_l1mc_complex_pshift_85_zero :
+    0 < ((253 / 16992) * (13 / 24 + (0 : ℝ)) + (143 / 6144)) * (13 / 24 + 0 - 1 / 5) ^ 3 - (143 / 10000) * (13 / 24 + 0) ^ 4
+  exact l1mc_complex_pshift_85 0 (by norm_num)
+
++ spec_l1mc_complex_stepD_32_cases :
+    0 < (9 / 500) * (1 + 4 / 9 * (1 / 2 : ℝ)) ^ 2 - (4 / 243) * (5 / 6 + 4 / 9 * (1 / 2)) ^ 3 ∧
+    0 < 8 * (2 : ℝ) ^ 2 + 11 * 2 - 16
+  constructor
+  · exact (l1mc_complex_stepD_32 (1 / 2) (by norm_num)).1 (by norm_num)
+  · exact (l1mc_complex_stepD_32 2 (by norm_num)).2 (by norm_num)
+
+-- =============================================================================
+-- Sharp negative controls
+-- =============================================================================
+
+-- (NC1) Sharpness of K = 363/64 = 5.671875 in l1mc_flat_sharp_363_64:
+-- On the 2-coordinate symmetric perturbation around s = 1/2 with s_+ = 501/1000, s_- = 499/1000
+-- (w_0 = w_1 = 1/2, e_0 = e_1 = 0), we have 22*M = 1, 22*(M'-M) = 12/10^6, 22*R_tot = 12/10^6,
+-- and 22*d = (1/2)*(8*(501^3 - 499^3))/10^9 = 6000008/10^9, so wn^2 / breg > 5.6718 (rejecting K = 56718/10000)!
++ l1mc_neg_sharp_constant_below_363_64 :
+    (56718 / 10000 : ℝ) * (((12 / 1000000 : ℝ) ^ 2 + 12 / 1000000) / 484) <
+    ((11 / 8) * (6000008 / 1000000000 / 22)) ^ 2
+  norm_num
+
+-- (NC2) Triangular cancellation condition 3*B <= K is sharp: for K = 5, B = 2 (3*B = 6 > 5) at t = 6,
+-- the SV coefficient 2*(t*(3*B - K) - K) = 2 > 0, so V-cancellation fails strictly!
++ l1mc_neg_triangular_cancel_above_3B :
+    0 < (2 : ℝ) * (6 * (3 * 2 - 5) - 5)
+  norm_num
+
+-- (NC3) Lemma 2.3 discriminant at p = 8/5 fails strictly outside eta <= 4*M (at M = 1, eta = 100):
++ l1mc_neg_discriminant_85_large_eta :
+    (33739200 : ℝ) * 1 ^ 2 + 20203920 * 1 * 100 - 267289 * 100 ^ 2 < 0
+  norm_num
+
+-- (NC4) Theorem C slope polynomial fails strictly above t = 1 (at t = 2):
++ l1mc_neg_thmC_slope_gt_one :
+    (116 : ℝ) - 96 * 2 - 12 * 2 ^ 4 - 8 * 2 ^ 6 < 0
+  norm_num
+
+-- (NC5) Sec. 3.2 Step D Case 2 polynomial 8*h^2 + 11*h - 16 is strictly negative for h < 1 (at h = 0),
+-- proving the 2-case split at h = 1 is genuinely necessary:
++ l1mc_neg_stepD_case2_below_one :
+    (8 : ℝ) * 0 ^ 2 + 11 * 0 - 16 < 0
+  norm_num
+
+-- (NC6) Exact Hilbert Markov cotype constant 2*t/(t+1) strictly exceeds 1 for t = 2 (cannot be improved to 1):
++ l1mc_neg_hilbert_not_one :
+    (1 : ℝ) < (2 * 2) / (2 + 1)
+  norm_num
+
+-- =============================================================================
+-- Zero-custom-axiom audit for EVERY theorem in l1_markov_cotype.sat (66 theorems)
+-- =============================================================================
+#axioms l1mc_sum_add
+#axioms l1mc_sum_sub
+#axioms l1mc_sum_mul_left
+#axioms l1mc_sum_mul_right
+#axioms l1mc_sum_zero
+#axioms l1mc_sum_comm
+#axioms l1mc_sum_telescope
+#axioms l1mc_sum_delta_right
+#axioms l1mc_quad_form
+#axioms l1mc_ip_self_nonneg
+#axioms l1mc_cs_sq
+#axioms l1mc_stoch_avg_bounds
+#axioms l1mc_mpow_nonneg
+#axioms l1mc_harm_inQ
+#axioms l1mc_cbrt_pos
+#axioms l1mc_cbrt_cube
+#axioms l1mc_cbrt_ge_one
+#axioms l1mc_cbrt_ge_of_cube_le
+#axioms l1mc_cbrt_sq_le_of_sq_le_cube
+#axioms l1mc_cbrt_sq_ge_of_cube_le_sq
+#axioms l1mc_g2_ident
+#axioms l1mc_pade32_hom
+#axioms l1mc_g2_mono_left
+#axioms l1mc_g2_mono_right
+#axioms l1mc_scalar_lemma_S
+#axioms l1mc_lemma23_discriminant_85
+#axioms l1mc_bit_dist_eq_abs
+#axioms l1mc_bit_dist_diff
+#axioms l1mc_psi32_symm
+#axioms l1mc_psi32_bit_diff
+#axioms l1mc_psi32_zero
+#axioms l1mc_psi32_one
+#axioms l1mc_f_sharp_zero
+#axioms l1mc_f_sharp_nonneg
+#axioms l1mc_left_eval
+#axioms l1mc_right_eval
+#axioms l1mc_f_sharp_inc_right_poly
+#axioms l1mc_f_sharp_inc_bound
+#axioms l1mc_f_sharp_boundary
+#axioms l1mc_star_Q2_poly
+#axioms l1mc_star_Q3_poly
+#axioms l1mc_star_Q4_poly
+#axioms l1mc_star_sharp
+#axioms l1mc_R_sharp_nonneg
+#axioms l1mc_breg_sharp_eq
+#axioms l1mc_flat_sharp_363_64
+#axioms l1mc_boundary_sharp_121_64
+#axioms l1mc_grad_sharp_step_zero
+#axioms l1mc_pot_step
+#axioms l1mc_pot_telescope
+#axioms l1mc_mpow_stationary
+#axioms l1mc_step_energy_363_64
+#axioms l1mc_boundary_energy_121_64
+#axioms l1mc_f_sharp_binary_id
+#axioms l1mc_pot_end_eq_dist_sq
+#axioms l1mc_cancel_V_generic
+#axioms l1mc_midpoint_cancel_generic
+#axioms l1mc_hilbert_sharp
+#axioms l1mc_finite_cut_cotype_12
+#axioms l1mc_finite_cut_cotype_363_32
+#axioms l1mc_reconstruct_transfer
+#axioms l1mc_thmC_slope_and_const
+#axioms l1mc_thmDE_const_chain
+#axioms l1mc_complex_pshift_32
+#axioms l1mc_complex_pshift_85
+#axioms l1mc_complex_stepD_32

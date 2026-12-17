@@ -172,6 +172,16 @@ CONGRUENCE_NODE_LIMIT = 1024
       b = @previous[b] - 1
     proof
 
+  # Finish all pending merges before a caller indexes by class id.
+  -> prepare(depth)
+    @initialized = true
+    n = @terms.size
+    i = 0
+    while i < n
+      track(i, depth)
+      i += 1
+    saturate
+
   -> prove(left, right, depth)
     a = node(left)
     b = node(right)
@@ -179,14 +189,9 @@ CONGRUENCE_NODE_LIMIT = 1024
       return nil
     if root(a) != root(b)
       if !@initialized
-        @initialized = true
-        n = @terms.size
-        i = 0
-        while i < n
-          track(i, depth)
-          i += 1
+        prepare(depth)
       else
         track(a, depth)
         track(b, depth)
-      saturate
+        saturate
     root(a) == root(b) ? path(a, b) : nil

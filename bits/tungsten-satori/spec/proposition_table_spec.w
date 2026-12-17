@@ -237,6 +237,32 @@ inverse.each -> (th)
   if hyps_has?(proof.hyps, result_gate)
     raise "an unrelated output entered the contradiction"
 
+# The disjunction can arrive before or after ¬x. Once it forces y,
+# both waiting rules must fire. The input hashes collide deliberately.
+choice = k.bin("∨", x, y)
+rules = [k.assume(k.bin("⇒", y, atoms[2])), k.assume(k.bin("∨", atoms[3], k.neg_tm(y)))]
+target = k.bin("∧", atoms[2], atoms[3])
+[k.bin("∧", choice, k.neg_tm(x)), k.bin("∧", k.neg_tm(x), choice)].each -> (body)
+  facts = rules + [k.assume(k.eq_tm(hint.concl, body))]
+  if graph.circuit(target, facts, 0) != nil
+    raise "a choice was resolved without its output"
+  proof = graph.circuit(target, facts + [unrelated, hint], 1)
+  if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:redundant"] || proof.hyps.size != facts.size
+    raise "a delayed choice failed to wake both rules with the required hint"
+  facts.each -> (th)
+    if !hyps_has?(proof.hyps, th.concl)
+      raise "resolving a choice lost a premise"
+allow_x = k.eq_tm(hint.concl, k.bin("∧", choice, x))
+if graph.circuit(target, rules + [k.assume(allow_x), hint], 1) != nil
+  raise "a satisfied disjunction forced its other arm"
+
+# There is no initial literal. A denied disjunction supplies the first
+# two values, and the gate still needs both of them to force y.
+start = k.neg_tm(k.bin("∨", k.neg_tm(output), x))
+proof = graph.circuit(y, [k.assume(k.eq_tm(output, choice)), k.assume(start)], 0)
+if proof == nil || !tm_eq(proof.concl, y) || proof.hyps.size != 2 || !proof.tags.empty?()
+  raise "a compound premise failed to start propagation"
+
 # Seven variables force the first table to overflow. Repeated formulas
 # then occupy one column, even across the goal and a supplied premise.
 compound = k.bin("∧", t, x)

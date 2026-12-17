@@ -1,0 +1,18 @@
+import reachability
++ reverse (R : α → α → Prop) (a b : α) (e : R a b) : reachable R b a := by auto
++ no_relation (R : α → α → Prop) (x y : α) : reachable R x y := by auto
++ wrong_relation (R S : α → α → Prop) (a b c : α) (e : R a b) (f : S b c) : reachable R a c := by auto
++ no_trans (R : α → α → Prop) (a b c : α) (e : R a b) (f : R b c) : R a c := by auto
++ wrong_trans (R S : α → α → Prop) (a b c : α) (e : R a b) (f : R b c)
+    (t : ∀ x y z, S x y → S y z → S x z) : R a c := by auto
++ not_reflexive (R : α → α → Prop) (a : α)
+    (t : ∀ x y z, R x y → R y z → R x z) : R a a := by auto
++ loop (R : α → α → Prop) (a b c : α) (e : R a b ∧ R b a) : reachable R a c := by auto
++ not_closed (R : α → α → Prop) (x y : α) (S : set α) (hx : S x) (hy : ¬S y) : ¬reachable R x y := by auto
++ possibility (R : α → α → Prop) (a b c : α) (h : R a b ∨ R b c) : reachable R a c := by auto
++ collision_gap (R : α → α → Prop) (Aa BB x y : α)
+    (near : R x Aa) (finish : R BB y) : reachable R x y := by auto
++ noninjective (R : α → α → Prop) (f : α → α) (a b c d : α)
+    (same : f b = f c) (l : R a b) (r : R c d) : reachable R a d := by auto
++ no_positive_cycle (R : α → α → Prop) (x y : α) (e : x = y)
+    (t : ∀ a b c, R a b → R b c → R a c) : R x y := by auto

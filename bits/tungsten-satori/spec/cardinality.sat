@@ -1,0 +1,58 @@
+import cardinality
++ cantor (f : α → set α) : ¬function.surjective f := by auto
++ diagonal (f : α → set α) : ∃ S, S ∉ set.range f := by auto
++ lawvere (f : α → α → β) (h : function.surjective f) (g : β → β) : ∃ x, g x = x := by auto
++ knaster (F : set α → set α) (h : ∀ A B, A ⊆ B → F A ⊆ F B) : ∃ S, F S = S := by auto
++ bernstein (f : α → β) (g : β → α) (hf : function.injective f) (hg : function.injective g) : ∃ h : α → β, function.bijective h := by auto
+
++ least (F : set α → set α) (m : set.monotone F) : F (set.lfp F) = set.lfp F := by auto
++ greatest (F : set α → set α) (m : set.monotone F) : F (set.gfp F) = set.gfp F := by auto
++ lower_bound (F : set α → set α) (S : set α) (h : F S ⊆ S) : set.lfp F ⊆ S := by auto
++ upper_bound (F : set α → set α) (S : set α) (h : S ⊆ F S) : S ⊆ set.gfp F := by auto
+
+-> mono (F : set α → set α) : Prop := ∀ A B, A ⊆ B → F A ⊆ F B
+-> ordered (F : set α → set α) : Prop := mono F
++ fold_mono (F : set α → set α) (h : ∀ A B, A ⊆ B → F A ⊆ F B) : set.monotone F := by assumption
++ unfold_mono (F : set α → set α) (h : set.monotone F) : ∀ A B, A ⊆ B → F A ⊆ F B := by assumption
++ aliases (F : set α → set α) (h : ordered F) : set.monotone F := by assumption
+
+-- Polymorphic arguments can be determined by later proofs or by the target.
++ compl_arg (A B : set α) (h : A = B) : set.compl A = set.compl B := by exact congrArg set.compl h
++ compl_named (A B : set α) (h : A = B) : set.compl A = set.compl B := by exact congrArg (f := set.compl) h
++ elem_arg (x y : α) (h : x = y) : set.singleton x = set.singleton y := by exact congrArg set.singleton h
++ id_arg (x y : α) (h : x = y) : function.id x = function.id y := by exact congrArg function.id h
++ lambda_arg (x y : α) (h : x = y) : x = y := by exact congrArg (fun z => z) h
++ eq_refl (u : α) : u = u := by rfl
++ id_target : (function.id : ℕ → ℕ) = function.id := by exact eq_refl function.id
++ apply_equal (f g : α → β) (h : f = g) (x : α) : f x = g x := by exact congrFun h x
+
+-- Inverses have two distinct cancellation directions.
++ inverse_inj (f : α → β) (hf : function.injective f) : ∃ g, function.left_inverse g f := by auto
++ inverse_surj (f : α → β) (hf : function.surjective f) : ∃ g, function.left_inverse f g := by auto
++ inverse_bij (f : α → β) (hf : function.bijective f) : ∃ g, function.left_inverse g f ∧ function.left_inverse f g := by auto
++ bij_self (f : α → β) (hf : function.bijective f) : ∃ g : β → α, function.bijective g := by auto
++ cantor_inj (f : set α → α) : ¬function.injective f := by auto
++ cantor_bij (f : α → set α) : ¬function.bijective f := by auto
++ cantor_bij_reverse (f : set α → α) : ¬function.bijective f := by auto
++ cantor_exists : ¬∃ f : set α → α, function.injective f := by auto
++ cantorpair (f : α → set α) (g : set α → α) : ¬function.left_inverse f g := by auto
++ no_onto : ¬∃ f : α → set α, function.surjective f := by auto
++ no_left : ¬∃ f : α → set α, ∃ g : set α → α, function.left_inverse f g := by auto
++ no_bij : ¬∃ f : α → set α, function.bijective f := by auto
++ inv_inv (f : α → β) (h : function.bijective f) : function.inv (function.inv f) = f := by auto
++ inj_possible : ∃ f : α → set α, function.injective f := by auto
++ onto_possible : ∃ f : set α → α, function.surjective f := by auto
+
++ singleton_tac (x : α) : x ∈ set.singleton x := by rfl
++ singleton_proof (x : α) : x ∈ set.singleton x := by exact rfl
+-> same (f : α → β) (x y : α) : Prop := f x = f y
+-> agrees (f : α → β) (x y : α) : Prop := same f x y
++ aliases_tac (f : α → β) (x : α) : agrees f x x := by rfl
++ aliases_term (f : α → β) (x : α) : agrees f x x := by exact rfl
++ aliases_compute (n : ℕ) : agrees function.id (n+0) n := by rfl
++ unfold_id (n : ℕ) : agrees function.id (function.id n) n := by rfl
+#axioms function.schroeder_bernstein
+#axioms set.cantor
+#axioms set.cantor_injective
+#axioms function.lawvere
+#axioms set.lfp_fixed

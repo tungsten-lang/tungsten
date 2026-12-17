@@ -1,0 +1,42 @@
+import ranking
++ stream (R : α → α → Prop) (a : α) (h : ∀ x, ∃ y, R x y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ invariant_stream (R : α → α → Prop) (A : set α) (a : α) (h : ∀ x ∈ A, ∃ y ∈ A, R x y) (ha : a ∈ A) :
+    ∃ f : ℕ → α, f 0 = a ∧ (∀ n, f n ∈ A) ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+#axioms choice.dependent_on
+#axioms relation.infinite_path
+#axioms relation.termination_iff
+#axioms relation.terminates_of_rank
++ by_rank (R : α → α → Prop) (rank : α → ℕ) (a : α) (h : ∀ x y, R x y → rank y < rank x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  auto
++ acyclic (a : ℕ) : ¬∃ f : ℕ → ℕ, f 0 = a ∧ ∀ n, f (n+1) < f n := by auto
++ finite_chain (a : ℕ) (R : ℕ → ℕ → Prop) (h : ∀ x y, R x y → y < x) :
+    ¬∃ f : ℕ → ℕ, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+#axioms relation.no_universal_rank
+#axioms relation.with_top_terminates
++ large (R : α → α → Prop) (h : relation.terminating R) :
+    relation.terminating (relation.with_top R) := by auto
++ cannot_rank (R : α → α → Prop) (h : relation.terminating R) :
+    ¬∃ rank : (α × Prop) → α, ∀ x y, relation.with_top R x y → R (rank x) (rank y) := by auto
++ lex_pair : relation.terminating (relation.lex relation.descending relation.descending) := by auto
++ lex_nested : relation.terminating (relation.lex relation.descending (relation.lex relation.descending relation.descending)) := by auto
++ delayed : relation.terminating (relation.with_top relation.descending) := by auto
++ needs_more : ¬∃ rank : (ℕ × Prop) → ℕ, ∀ x y, relation.with_top relation.descending x y → rank y < rank x := by auto
+#axioms relation.lex_terminates
+#axioms relation.pair_rank
+#axioms relation.no_natural_rank
+
++ increase (x : ℕ) : ∃ f : ℕ → ℕ, f 0 = x ∧ ∀ n, f n < f (n + 1)
+  apply choice.dependent (fun a b : ℕ => a < b)
+  intro n
+  use n + 1
+  omega
++ project (R : α → α → Prop) (S : β → β → Prop) (f : α → β) (wf : relation.terminating S)
+    (h : ∀ x y, R x y → S (f x) (f y)) : relation.terminating R
+  exact relation.of_ranking R S f wf h
++ dual (F : set α → set α) : set.lfp (set.dual F) = set.compl (set.gfp F)
+  exact set.lfp_dual F
++ path_iff (R : α → α → Prop) (a : α) :
+    a ∈ set.gfp (relation.pre R) ↔ ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  exact relation.infinite_path R a

@@ -1,0 +1,92 @@
+-- Knaster–Tarski on predicates. A least fixed point is the intersection
+-- of the pre-fixed sets. Dually, take the union of the post-fixed sets.
+import set_algebra
+
+-> set.monotone (F : set α → set α) : Prop := ∀ A B, A ⊆ B → F A ⊆ F B
+-> set.lfp (F : set α → set α) : set α := fun x => ∀ S, F S ⊆ S → x ∈ S
+-> set.gfp (F : set α → set α) : set α := fun x => ∃ S, S ⊆ F S ∧ x ∈ S
+
+@[auto] + set.lfp_subset (F : set α → set α) (S : set α) (h : F S ⊆ S) : set.lfp F ⊆ S
+  unfold subset
+  intro x hx
+  unfold set.lfp at hx
+  exact hx S h
+
+@[auto] + set.subset_gfp (F : set α → set α) (S : set α) (h : S ⊆ F S) : S ⊆ set.gfp F
+  unfold subset set.gfp
+  intro x hx
+  exact ⟨S, h, hx⟩
+
++ set.lfp_closed (F : set α → set α) (m : set.monotone F) : F (set.lfp F) ⊆ set.lfp F
+  unfold set.monotone at m
+  unfold subset
+  intro x hx
+  unfold set.lfp
+  intro S hs
+  have step := m (set.lfp F) S (set.lfp_subset F S hs)
+  exact set.mem_of_subset (F S) S hs x (set.mem_of_subset (F (set.lfp F)) (F S) step x hx)
+
++ set.gfp_closed (F : set α → set α) (m : set.monotone F) : set.gfp F ⊆ F (set.gfp F)
+  unfold set.monotone at m
+  unfold subset
+  intro x hx
+  unfold set.gfp at hx
+  obtain ⟨S, hs, h⟩ := hx
+  have step := m S (set.gfp F) (set.subset_gfp F S hs)
+  exact set.mem_of_subset (F S) (F (set.gfp F)) step x (set.mem_of_subset S (F S) hs x h)
+
+@[auto] + set.lfp_fixed (F : set α → set α) (m : set.monotone F) : F (set.lfp F) = set.lfp F
+  have closed := set.lfp_closed F m
+  unfold set.monotone at m
+  have step := m (F (set.lfp F)) (set.lfp F) closed
+  exact set.subset_antisymm (F (set.lfp F)) (set.lfp F) closed (set.lfp_subset F (F (set.lfp F)) step)
+
+@[auto] + set.gfp_fixed (F : set α → set α) (m : set.monotone F) : F (set.gfp F) = set.gfp F
+  have closed := set.gfp_closed F m
+  unfold set.monotone at m
+  have step := m (set.gfp F) (F (set.gfp F)) closed
+  exact set.subset_antisymm (F (set.gfp F)) (set.gfp F) (set.subset_gfp F (F (set.gfp F)) step) closed
+
+@[auto] + set.exists_fixed (F : set α → set α) (m : set.monotone F) : ∃ S, F S = S
+  exact ⟨set.lfp F, set.lfp_fixed F m⟩
+
++ set.lfp_subset_gfp (F : set α → set α) (m : set.monotone F) : set.lfp F ⊆ set.gfp F
+  apply set.lfp_subset
+  rw [set.gfp_fixed F m]
+  exact set.subset_refl (set.gfp F)
+
+-- Complement exchanges pre-fixed and post-fixed sets. This duality
+-- uses no monotonicity assumption on F.
+-> set.dual (F : set α → set α) : set α → set α := fun S => set.compl (F (set.compl S))
+
++ set.dual_dual (F : set α → set α) : set.dual (set.dual F) = F
+  apply function.ext
+  intro S
+  unfold set.dual
+  rw [set.compl_compl, set.compl_compl]
+
++ set.lfp_dual (F : set α → set α) : set.lfp (set.dual F) = set.compl (set.gfp F)
+  apply set.subset_antisymm
+  · unfold subset
+    intro x hx
+    unfold set.compl
+    intro hg
+    unfold set.gfp at hg
+    obtain ⟨S, hs, h⟩ := hg
+    unfold set.lfp at hx
+    apply hx (set.compl S)
+    · unfold set.dual
+      rw [set.compl_compl]
+      auto
+    · exact h
+  · unfold subset
+    intro x hx
+    unfold set.lfp
+    intro S hs
+    by_contra h
+    unfold set.compl at hx
+    apply hx
+    unfold set.gfp
+    refine ⟨set.compl S, ?_, h⟩
+    unfold set.dual at hs
+    auto

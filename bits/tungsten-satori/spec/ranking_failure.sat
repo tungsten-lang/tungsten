@@ -1,0 +1,19 @@
+import ranking
++ partial (R : α → α → Prop) (a : α) (h : ∃ x y, R x y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ outside (R : α → α → Prop) (S : set α) (a : α) (h : ∀ x ∈ S, ∃ y ∈ S, R x y) :
+    ∃ f : ℕ → α, f 0 = a ∧ (∀ n, f n ∈ S) ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ wrong_relation (R T : α → α → Prop) (a : α) (h : ∀ x, ∃ y, T x y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ weak (R : α → α → Prop) (rank : α → ℕ) (a : α) (h : ∀ x y, R x y → rank y ≤ rank x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ increasing (R : α → α → Prop) (rank : α → ℕ) (a : α) (h : ∀ x y, R x y → rank x < rank y) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ missing_wf (R : α → α → Prop) : relation.terminating (relation.with_top R) := by auto
++ missing_second (R : α → α → Prop) (S : β → β → Prop) (wf : relation.terminating R) :
+    relation.terminating (relation.lex R S) := by auto
++ missing_first (R : α → α → Prop) (S : β → β → Prop) (wf : relation.terminating S) :
+    relation.terminating (relation.lex R S) := by auto
++ wrong_rank (R : α → α → Prop) :
+    ¬∃ rank : (α × Prop) → α, ∀ x y, relation.with_top R x y → R (rank x) (rank y) := by auto
++ universal : ∃ rank : (ℕ × Prop) → ℕ, ∀ x y, relation.with_top relation.descending x y → rank y < rank x := by auto

@@ -1,0 +1,106 @@
+-- Algebra of predicates. The default prelude provides the definitions
+-- and membership rules. Import this module for named rewrite lemmas.
+import set
+import function
+
++ set.subset_def (A B : set α) : A ⊆ B ↔ ∀ x, x ∈ A → x ∈ B := by auto
++ set.ext_iff (A B : set α) : A = B ↔ ∀ x, x ∈ A ↔ x ∈ B := by auto
++ set.subset_antisymm_iff (A B : set α) : A = B ↔ A ⊆ B ∧ B ⊆ A := by auto
++ set.empty_subset (A : set α) : set.empty ⊆ A := by auto
++ set.subset_univ (A : set α) : A ⊆ set.univ := by auto
++ set.eq_empty_iff (A : set α) : A = set.empty ↔ ∀ x, x ∉ A := by auto
++ set.singleton_subset_iff (a : α) (A : set α) : set.singleton a ⊆ A ↔ a ∈ A := by auto
+
++ set.union_comm (A B : set α) : A ∪ B = B ∪ A := by auto
++ set.inter_comm (A B : set α) : A ∩ B = B ∩ A := by auto
++ set.union_assoc (A B C : set α) : (A ∪ B) ∪ C = A ∪ (B ∪ C) := by auto
++ set.inter_assoc (A B C : set α) : (A ∩ B) ∩ C = A ∩ (B ∩ C) := by auto
+@[simp] + set.union_self (A : set α) : A ∪ A = A := by auto
+@[simp] + set.inter_self (A : set α) : A ∩ A = A := by auto
+@[simp] + set.union_empty (A : set α) : A ∪ set.empty = A := by auto
+@[simp] + set.empty_union (A : set α) : set.empty ∪ A = A := by auto
+@[simp] + set.inter_empty (A : set α) : A ∩ set.empty = set.empty := by auto
+@[simp] + set.empty_inter (A : set α) : set.empty ∩ A = set.empty := by auto
+@[simp] + set.union_univ (A : set α) : A ∪ set.univ = set.univ := by auto
+@[simp] + set.univ_union (A : set α) : set.univ ∪ A = set.univ := by auto
+@[simp] + set.inter_univ (A : set α) : A ∩ set.univ = A := by auto
+@[simp] + set.univ_inter (A : set α) : set.univ ∩ A = A := by auto
++ set.union_inter_self (A B : set α) : A ∪ (A ∩ B) = A := by auto
++ set.inter_union_self (A B : set α) : A ∩ (A ∪ B) = A := by auto
++ set.inter_union_distrib (A B C : set α) : A ∩ (B ∪ C) = A ∩ B ∪ A ∩ C := by auto
++ set.union_inter_distrib (A B C : set α) : A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C) := by auto
++ set.union_subset_iff (A B C : set α) : A ∪ B ⊆ C ↔ A ⊆ C ∧ B ⊆ C := by auto
++ set.subset_inter_iff (A B C : set α) : A ⊆ B ∩ C ↔ A ⊆ B ∧ A ⊆ C := by auto
++ set.union_mono (A B C D : set α) (h : A ⊆ C) (k : B ⊆ D) : A ∪ B ⊆ C ∪ D := by auto
++ set.inter_mono (A B C D : set α) (h : A ⊆ C) (k : B ⊆ D) : A ∩ B ⊆ C ∩ D := by auto
+
+@[simp] + set.compl_compl (A : set α) : set.compl (set.compl A) = A := by auto
+@[simp] + set.inter_compl (A : set α) : A ∩ set.compl A = set.empty := by auto
+@[simp] + set.union_compl (A : set α) : A ∪ set.compl A = set.univ := by auto
++ set.compl_union (A B : set α) : set.compl (A ∪ B) = set.compl A ∩ set.compl B := by auto
++ set.compl_inter (A B : set α) : set.compl (A ∩ B) = set.compl A ∪ set.compl B := by auto
++ set.compl_subset_compl (A B : set α) : set.compl A ⊆ set.compl B ↔ B ⊆ A := by auto
++ set.diff_eq (A B : set α) : set.diff A B = A ∩ set.compl B := by auto
++ set.diff_eq_empty (A B : set α) : set.diff A B = set.empty ↔ A ⊆ B := by auto
++ set.diff_subset_iff (A B C : set α) : set.diff A B ⊆ C ↔ A ⊆ B ∪ C := by auto
++ set.diff_mono (A B C D : set α) (h : A ⊆ C) (k : D ⊆ B) : set.diff A B ⊆ set.diff C D := by auto
+
++ set.preimage_mono (f : α → β) (A B : set β) (h : A ⊆ B) : set.preimage f A ⊆ set.preimage f B := by auto
++ set.preimage_union (f : α → β) (A B : set β) : set.preimage f (A ∪ B) = set.preimage f A ∪ set.preimage f B := by auto
++ set.preimage_inter (f : α → β) (A B : set β) : set.preimage f (A ∩ B) = set.preimage f A ∩ set.preimage f B := by auto
++ set.preimage_compl (f : α → β) (B : set β) : set.preimage f (set.compl B) = set.compl (set.preimage f B) := by auto
++ set.preimage_diff (f : α → β) (A B : set β) : set.preimage f (set.diff A B) = set.diff (set.preimage f A) (set.preimage f B) := by auto
++ set.image_mono (f : α → β) (A B : set α) (h : A ⊆ B) : set.image f A ⊆ set.image f B := by auto
++ set.image_union (f : α → β) (A B : set α) : set.image f (A ∪ B) = set.image f A ∪ set.image f B := by auto
++ set.image_inter_subset (f : α → β) (A B : set α) : set.image f (A ∩ B) ⊆ set.image f A ∩ set.image f B := by auto
++ set.image_diff_subset (f : α → β) (A B : set α) : set.diff (set.image f A) (set.image f B) ⊆ set.image f (set.diff A B) := by auto
++ set.image_subset_iff (f : α → β) (A : set α) (B : set β) : set.image f A ⊆ B ↔ A ⊆ set.preimage f B := by auto
++ set.subset_preimage_image (f : α → β) (A : set α) : A ⊆ set.preimage f (set.image f A) := by auto
++ set.image_preimage (f : α → β) (B : set β) : set.image f (set.preimage f B) = B ∩ set.range f := by auto
++ set.image_subset_range (f : α → β) (A : set α) : set.image f A ⊆ set.range f := by auto
+@[simp] + set.image_univ (f : α → β) : set.image f set.univ = set.range f := by auto
+@[simp] + set.image_empty (f : α → β) : set.image f set.empty = set.empty := by auto
+@[simp] + set.image_singleton (f : α → β) (a : α) : set.image f (set.singleton a) = set.singleton (f a) := by auto
+
++ set.preimage_comp (f : α → β) (g : β → γ) (C : set γ) : set.preimage (g ∘ f) C = set.preimage f (set.preimage g C) := by auto
++ set.image_comp (f : α → β) (g : β → γ) (A : set α) : set.image (g ∘ f) A = set.image g (set.image f A) := by auto
+@[simp] + set.image_id (A : set α) : set.image function.id A = A := by auto
+@[simp] + set.preimage_id (B : set β) : set.preimage function.id B = B := by auto
+
+-- The reverse inclusions require cancellation or a covering map.
+@[auto] + set.preimage_image_of_injective (f : α → β) (A : set α) (hf : function.injective f) :
+    set.preimage f (set.image f A) = A
+  apply set.subset_antisymm
+  · unfold function.injective at hf
+    unfold subset set.preimage set.image
+    intro x hx
+    obtain ⟨y, hy, e⟩ := hx
+    rw [← hf y x e]
+    exact hy
+  · exact set.subset_preimage_image f A
+
+@[auto] + set.image_inter_of_injective (f : α → β) (A B : set α) (hf : function.injective f) :
+    set.image f (A ∩ B) = set.image f A ∩ set.image f B
+  apply set.subset_antisymm
+  · exact set.image_inter_subset f A B
+  · unfold function.injective at hf
+    unfold subset set.inter set.image
+    intro y h
+    obtain ⟨a, ha, ea⟩ := h.1
+    obtain ⟨b, hb, eb⟩ := h.2
+    rw [← ea] at eb
+    rw [hf b a eb] at hb
+    exact ⟨a, ⟨ha, hb⟩, ea⟩
+
+@[auto] + set.range_of_surjective (f : α → β) (hf : function.surjective f) : set.range f = set.univ
+  unfold function.surjective at hf
+  apply set.subset_antisymm
+  · exact set.subset_univ (set.range f)
+  · unfold subset set.range
+    intro y _
+    obtain ⟨x, hx⟩ := hf y
+    exact ⟨x, hx.symm⟩
+
+@[auto] + set.image_preimage_of_surjective (f : α → β) (B : set β) (hf : function.surjective f) :
+    set.image f (set.preimage f B) = B
+  rw [set.image_preimage, set.range_of_surjective f hf, set.inter_univ]

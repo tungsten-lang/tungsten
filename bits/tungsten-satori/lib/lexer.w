@@ -77,8 +77,8 @@ SAT_SYMBOLS_LIST = ["<;>", "⊢", "?_", ":=", "=>", "->", "<->", "<=", ">=", "!=
 SAT_KW_SET = build_kw_set()
 SAT_SYM_BY_B0 = build_sym_by_b0()
 
-SAT_CONT_AFTER = build_str_set(["→", "↔", "∧", "∨", ":=", ":", ",", "+", "-", "*", "/", "=", "<", ">", "≤", "≥", "≠", "∈", "=>", "::", "++", "^", "(", "\[", "{", "⟨", "×", "∣", "⊆"])
-SAT_CONT_BEFORE = build_str_set(["=", "→", "↔", "∧", "∨", "≤", "≥", "<", ">", "≠", "∈", "*", "/", "++", "::", "∣", "⊆", "×", ":="])
+SAT_CONT_AFTER = build_str_set(["→", "↔", "∧", "∨", ":=", ":", ",", "+", "-", "*", "/", "=", "<", ">", "≤", "≥", "≠", "∈", "∉", "∪", "∩", "∘", "=>", "::", "++", "^", "(", "\[", "{", "⟨", "×", "∣", "⊆"])
+SAT_CONT_BEFORE = build_str_set(["=", "→", "↔", "∧", "∨", "≤", "≥", "<", ">", "≠", "∈", "∉", "∪", "∩", "∘", "*", "/", "++", "::", "∣", "⊆", "×", ":="])
 SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque", "private", "instance"])
 SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refine", "assumption", "rfl", "trivial",
    "constructor", "split", "left", "right", "use", "exists", "exfalso", "by_contra", "by_contradiction",

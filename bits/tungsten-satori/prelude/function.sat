@@ -1,3 +1,64 @@
+-- Composition and cancellation for maps between arbitrary types.
+-> function.id (x : α) : α := x
+-> function.comp (f : β → γ) (g : α → β) : α → γ := fun x => f (g x)
+-> function.injective (f : α → β) : Prop := ∀ x y, f x = f y → x = y
+-> function.surjective (f : α → β) : Prop := ∀ y, ∃ x, f x = y
+-> function.bijective (f : α → β) : Prop := function.injective f ∧ function.surjective f
+-> function.left_inverse (g : β → α) (f : α → β) : Prop := ∀ x, g (f x) = x
+
+@[simp] + function.id_apply (x : α) : function.id x = x := by rfl
+@[simp] + function.comp_apply (f : β → γ) (g : α → β) (x : α) : (f ∘ g) x = f (g x) := by rfl
+@[simp] + function.id_comp (f : α → β) : function.id ∘ f = f := by auto
+@[simp] + function.comp_id (f : α → β) : f ∘ function.id = f := by auto
++ function.comp_assoc (f : γ → δ) (g : β → γ) (h : α → β) : (f ∘ g) ∘ h = f ∘ (g ∘ h) := by auto
++ function.ext (f g : α → β) (h : ∀ x, f x = g x) : f = g := by auto
+
+@[auto] + function.injective_id : function.injective (function.id : α → α)
+  unfold function.injective function.id
+  intro x y h
+  exact h
+
+@[auto] + function.surjective_id : function.surjective (function.id : α → α)
+  unfold function.surjective function.id
+  intro x
+  exact ⟨x, rfl⟩
+
+@[auto] + function.injective_comp (f : β → γ) (g : α → β)
+    (hf : function.injective f) (hg : function.injective g) : function.injective (f ∘ g)
+  unfold function.injective at hf hg ⊢
+  unfold function.comp
+  intro x y h
+  exact hg x y (hf (g x) (g y) h)
+
+@[auto] + function.surjective_comp (f : β → γ) (g : α → β)
+    (hf : function.surjective f) (hg : function.surjective g) : function.surjective (f ∘ g)
+  unfold function.surjective at hf hg ⊢
+  unfold function.comp
+  intro z
+  obtain ⟨y, hy⟩ := hf z
+  obtain ⟨x, hx⟩ := hg y
+  use x
+  rw [hx, hy]
+
+@[auto] + function.bijective_comp (f : β → γ) (g : α → β)
+    (hf : function.bijective f) (hg : function.bijective g) : function.bijective (f ∘ g)
+  unfold function.bijective at hf hg ⊢
+  exact ⟨function.injective_comp f g hf.1 hg.1, function.surjective_comp f g hf.2 hg.2⟩
+
++ function.left_inverse_injective (g : β → α) (f : α → β) (h : function.left_inverse g f) : function.injective f
+  unfold function.left_inverse at h
+  unfold function.injective
+  intro x y e
+  have hx := h x
+  rw [e, h y] at hx
+  exact hx.symm
+
++ function.left_inverse_surjective (g : β → α) (f : α → β) (h : function.left_inverse g f) : function.surjective g
+  unfold function.left_inverse at h
+  unfold function.surjective
+  intro x
+  exact ⟨f x, h x⟩
+
 -- Repeated application of an endomorphism, in a namespace so local `iter`
 -- definitions remain available to developments with different conventions.
 -> function.iterate (f : α → α) : ℕ → α → α

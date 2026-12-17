@@ -6,6 +6,8 @@ INFIX_TABLE = {
   "+" => ["+", 65, :left], "-" => ["-", 65, :left], "*" => ["*", 70, :left],
   "/" => ["/", 70, :left], "%" => ["%", 70, :left], "^" => ["^", 75, :right],
   "cons" => ["::", 67, :right], "append" => ["++", 66, :right],
+  "set.union" => ["∪", 65, :left], "set.inter" => ["∩", 70, :left],
+  "subset" => ["⊆", 50, :none], "function.comp" => ["∘", 70, :left],
   "mem" => ["∈", 50, :none], "dvd" => ["∣", 50, :none]
 }
 
@@ -144,11 +146,16 @@ PP_BOUNDED_RELS = [["<", " < "], ["≤", " ≤ "], ["mem", " ∈ "]]
       s = "if " + tm_pp(args[0], names, 0) + " then " + tm_pp(args[1], names, 0) + " else " + tm_pp(args[2], names, 0)
       return paren_if(s, prec > 0)
     info = INFIX_TABLE[nm]
+    if (nm == "set.union" || nm == "set.inter") && args.size == 3
+      return paren_if(tm_pp(args[2], names, 51) + " ∈ " + tm_pp(t.a, names, 51), prec > 50)
     if args.size == 2 && info != nil
       op = info[0]
-      if nm == "=" && type_of(args[0]).name == "bool"
-        op = "↔"
       p = info[1]
+      if nm == "=" && type_of(args[0]).name == "bool"
+        # parse_iff binds more loosely than implication. Keep explicit
+        # parentheses on either side of a nested equivalence.
+        op = "↔"
+        p = 20
       lp = p + 1
       rp = p + 1
       if info[2] == :left

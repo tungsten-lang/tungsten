@@ -1,0 +1,109 @@
+-- There is no single terminating target into which all terminating
+-- relations admit strictly decreasing ranking functions.
+import dependent_choice
+
+-- A point with the flag set can step to any ordinary point. An
+-- ordinary point can only follow R and can never return to the top.
+-> relation.with_top (R : α → α → Prop) (x y : α × Prop) : Prop :=
+  ¬snd y ∧ (snd x ∨ R (fst x) (fst y))
+
+@[auto] + relation.with_top_terminates (R : α → α → Prop) (wf : relation.terminating R) :
+    relation.terminating (relation.with_top R)
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a h
+  obtain ⟨f, start, steps⟩ := h
+  unfold relation.with_top at steps
+  apply wf (fst (f (0 + 1)))
+  refine ⟨fun n => fst (f (n + 1)), ?_, ?_⟩
+  · rfl
+  · intro n
+    have down := (steps n).1
+    obtain above | edge := (steps (n + 1)).2
+    · exact False.elim (down above)
+    · exact edge
+
+-- If a ranking existed, g x = rank (x, False) would preserve R.
+-- Starting at the rank of a top point, iterating g would descend forever.
+@[auto] + relation.no_universal_rank (R : α → α → Prop) (wf : relation.terminating R) :
+    ¬∃ rank : (α × Prop) → α, ∀ x y, relation.with_top R x y → R (rank x) (rank y)
+  intro h
+  obtain ⟨rank, dec⟩ := h
+  unfold relation.terminating at wf
+  have never : ∀ x, ¬R x (rank (x, False))
+    intro x
+    apply relation.induction R x (wf x) (fun z => ¬R z (rank (z, False)))
+    intro z ih e
+    apply ih (rank (z, False)) e
+    apply dec (z, False) (rank (z, False), False)
+    unfold relation.with_top
+    simp [e]
+  set a := (ε (fun z : α => True), True)
+  apply never (rank a)
+  apply dec a (rank a, False)
+  rw [a_def]
+  unfold relation.with_top
+  simp
+
+-- Lexicographic products let a decrease in one component reset another
+-- component to an arbitrarily large value.
+-> relation.lex (R : α → α → Prop) (S : β → β → Prop) (x y : α × β) : Prop :=
+  R (fst x) (fst y) ∨ (fst x = fst y ∧ S (snd x) (snd y))
+
+@[auto] + relation.lex_terminates (R : α → α → Prop) (S : β → β → Prop)
+    (r : relation.terminating R) (s : relation.terminating S) :
+    relation.terminating (relation.lex R S)
+  unfold relation.terminating at r s
+  unfold relation.terminating
+  intro a
+  apply (relation.termination_iff (relation.lex R S) a).mp
+  unfold set.lfp
+  intro P closed
+  unfold subset relation.all_next at closed
+  have all : ∀ x, ∀ p, fst p = x → P p
+    intro x
+    apply relation.induction R x (r x) (fun i => ∀ p, fst p = i → P p)
+    intro i outer
+    have row : ∀ y, ∀ p, fst p = i → snd p = y → P p
+      intro y
+      apply relation.induction S y (s y) (fun j => ∀ p, fst p = i → snd p = j → P p)
+      intro j inner p hi hj
+      apply closed p
+      intro q step
+      unfold relation.lex at step
+      rw [hi, hj] at step
+      obtain left | right := step
+      · exact outer (fst q) left q (by rfl)
+      · exact inner (snd q) right.2 q right.1.symm (by rfl)
+    intro p e
+    exact row (snd p) p e (by rfl)
+  exact all (fst a) a (by rfl)
+
+-> relation.descending (m n : ℕ) : Prop := n < m
+
+@[auto] + relation.descending_terminates : relation.terminating relation.descending
+  unfold relation.terminating relation.descending
+  intro a
+  exact relation.no_descent a
+
+-- One extra point above ℕ cannot be ranked by ℕ. Two lexicographic
+-- coordinates suffice, with the upper coordinate recording the flag.
+@[auto] + relation.no_natural_rank :
+    ¬∃ rank : (ℕ × Prop) → ℕ, ∀ x y, relation.with_top relation.descending x y → rank y < rank x
+  have impossible := relation.no_universal_rank relation.descending relation.descending_terminates
+  unfold relation.descending at impossible
+  exact impossible
+
++ relation.pair_rank :
+    ∃ rank : (ℕ × Prop) → (ℕ × ℕ), ∀ x y, relation.with_top relation.descending x y →
+      relation.lex relation.descending relation.descending (rank x) (rank y)
+  use fun x => ((if snd x then 1 else 0), fst x)
+  intro x y h
+  unfold relation.with_top at h
+  obtain ⟨down, step⟩ := h
+  unfold relation.lex relation.descending
+  by_cases hx : snd x
+  · simp [hx, down]
+  · have edge : relation.descending (fst x) (fst y) := by auto
+    unfold relation.descending at edge
+    simp [hx, down, edge]

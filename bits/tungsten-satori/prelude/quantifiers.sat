@@ -1,0 +1,36 @@
+-- Pointwise reasoning, exchange of like binders and distribution over
+-- a proposition independent of the bound variable.
+import logic
+import set
+
++ forall_mono (P Q : α → Prop) (h : ∀ x, P x → Q x) : (∀ x, P x) → ∀ x, Q x := by auto
++ exists_mono (P Q : α → Prop) (h : ∀ x, P x → Q x) : (∃ x, P x) → ∃ x, Q x := by auto
++ forall_congr (P Q : α → Prop) (h : ∀ x, P x ↔ Q x) : (∀ x, P x) ↔ (∀ x, Q x) := by auto
++ exists_congr (P Q : α → Prop) (h : ∀ x, P x ↔ Q x) : (∃ x, P x) ↔ (∃ x, Q x) := by auto
++ forall_comm (P : α → β → Prop) : (∀ x y, P x y) ↔ ∀ y x, P x y := by auto
++ exists_comm (P : α → β → Prop) : (∃ x y, P x y) ↔ ∃ y x, P x y := by auto
+
++ forall_or_left (P : α → Prop) (q : Prop) : (∀ x, P x ∨ q) ↔ (∀ x, P x) ∨ q := by auto
++ forall_or_right (p : Prop) (Q : α → Prop) : (∀ x, p ∨ Q x) ↔ p ∨ (∀ x, Q x) := by auto
++ exists_and_left (P : α → Prop) (q : Prop) : (∃ x, P x ∧ q) ↔ (∃ x, P x) ∧ q := by auto
++ exists_and_right (p : Prop) (Q : α → Prop) : (∃ x, p ∧ Q x) ↔ p ∧ (∃ x, Q x) := by auto
++ exists_imp (P : α → Prop) (q : Prop) : ((∃ x, P x) → q) ↔ ∀ x, P x → q := by auto
++ imp_forall (p : Prop) (Q : α → Prop) : (p → ∀ x, Q x) ↔ ∀ x, p → Q x := by auto
+
+-- These converses use classical logic and the inhabitance of HOL types.
++ forall_imp (P : α → Prop) (q : Prop) : ((∀ x, P x) → q) ↔ ∃ x, P x → q := by auto
++ imp_exists (p : Prop) (Q : α → Prop) : (p → ∃ x, Q x) ↔ ∃ x, p → Q x := by auto
++ exists_const (p : Prop) : (∃ x : α, p) ↔ p := by auto
++ forall_const (p : Prop) : (∀ x : α, p) ↔ p := by auto
++ forall_imp_exists (P : α → Prop) (h : ∀ x, P x) : ∃ x, P x := by auto
+
++ bounded_forall_and (A : set α) (P Q : α → Prop) : (∀ x ∈ A, P x ∧ Q x) ↔ (∀ x ∈ A, P x) ∧ (∀ x ∈ A, Q x) := by auto
++ bounded_exists_or (A : set α) (P Q : α → Prop) : (∃ x ∈ A, P x ∨ Q x) ↔ (∃ x ∈ A, P x) ∨ (∃ x ∈ A, Q x) := by auto
++ not_bounded_forall (A : set α) (P : α → Prop) : (¬∀ x ∈ A, P x) ↔ ∃ x ∈ A, ¬P x := by auto
++ not_bounded_exists (A : set α) (P : α → Prop) : (¬∃ x ∈ A, P x) ↔ ∀ x ∈ A, ¬P x := by auto
+
+-- P and Q have separate arguments. The analogous exchange for an
+-- arbitrary binary relation would be invalid.
++ uniform_or (P : α → Prop) (Q : β → Prop) : (∀ x, ∃ y, P x ∨ Q y) ↔ ∃ y, ∀ x, P x ∨ Q y := by auto
++ uniform_imp (P : α → Prop) (Q : β → Prop) : (∀ x, ∃ y, P x → Q y) ↔ ∃ y, ∀ x, P x → Q y := by auto
++ uniform_and (P : α → Prop) (Q : β → Prop) : (∀ x, ∃ y, P x ∧ Q y) ↔ ∃ y, ∀ x, P x ∧ Q y := by auto

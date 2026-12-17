@@ -1,5 +1,9 @@
 -- Propositional and quantifier lemmas, proved from the kernel rules.
 
+theorem False.elim (h : False) : p
+  exfalso
+  exact h
+
 @[simp] theorem not_not (p : Prop) : ¬¬p ↔ p
   constructor
   · intro h
@@ -145,6 +149,10 @@ theorem exists_or (P Q : α → Prop) : (∃ x, P x ∨ Q x) ↔ (∃ x, P x) �
     · use y
       right
       exact b
+
+-- Apply equality on either side of a function application.
+theorem congrArg (f : α → β) (x y : α) (h : x = y) : f x = f y := by rw [h]
+theorem congrFun (f g : α → β) (h : f = g) (x : α) : f x = g x := by rw [h]
 
 theorem eq_comm (a b : α) : a = b ↔ b = a
   constructor

@@ -320,10 +320,10 @@ PROP_GRAPH_FACTS = 256
       th = @prover.classical_by_contra(t.b, @k.not_elim(th, @k.assume(t)))
     th
 
-  -> advance(e, fact)
-    clause = @clauses[e >> 1]
+  # The graph and the circuit prover can both eliminate one side of a
+  # disjunction using a proof of its opposite, including signed literals.
+  -> eliminate_arm(clause, keep_left, fact)
     t = clause.concl
-    keep_left = (e & 1) == 0
     deny = normalize(@k.assume(keep_left ? t.b : t.a.b))
     keep = @k.assume(keep_left ? t.a.b : t.b)
     if deny.concl.tag == :app && deny.concl.a.op == OP_NOT
@@ -340,7 +340,8 @@ PROP_GRAPH_FACTS = 256
     if hi - lo <= 4
       while hi > lo
         hi -= 1
-        fact = advance(@stack[hi], fact)
+        e = @stack[hi]
+        fact = eliminate_arm(@clauses[e >> 1], (e & 1) == 0, fact)
       return fact
     mid = (hi + lo) >> 1
     left = replay(fact, mid, hi)
@@ -527,7 +528,7 @@ PROP_GRAPH_FACTS = 256
     if proof != nil || @first_gate == nil
       return proof
     retry_direct = @table != nil && @forms.size >= 3
-    if @pin_count > 0
+    if !@conditions.empty?()
       proof = propagate_inputs(target)
       if proof != nil
         return proof
@@ -627,13 +628,26 @@ PROP_GRAPH_FACTS = 256
   # @inputs, so subsequent comparisons can reuse them with their proofs.
   -> propagate_inputs(target)
     pending = []
+    waiting = {}
+    # A premise can constrain a gate in just one direction. Give it the
+    # same treatment as a proven gate body. Equations are already indexed.
+    @conditions.each -> (th)
+      atom = prop_parity_operand(th.concl)
+      if prop_connective?(atom) && !prop_iff?(atom)
+        pending.push(th)
     count = @pin_count
     # Hints can add definitions for a wire known in the local attempt.
     cursor = 0
     while @budget > 0 && (cursor < @pin_count || !pending.empty?())
       if pending.empty?()
-        push_inputs(@pinned[cursor], pending)
+        i = @pinned[cursor]
         cursor += 1
+        push_inputs(i, pending)
+        # Only the literal made false can force its other alternative.
+        blocked = 2 * i + (@inputs[i].concl.b.op == OP_TRUE ? 1 : 0)
+        clauses = waiting[blocked]
+        if clauses != nil
+          clauses.each -> (clause) pending.push(clause)
         next
       @budget -= 1
       th = @graph.normalize(pending.pop)
@@ -650,10 +664,10 @@ PROP_GRAPH_FACTS = 256
         next
       if atom.op == OP_FALSE
         next
-      op = prop_opcode(atom)
-      if op != OP_NONE
-        if denied ? (op == OP_OR || op == OP_IMP) : op == OP_AND
-          prop_reduce(@prover, th, pending)
+      if prop_connective?(atom)
+        clause = prop_reduce(@prover, th, pending)
+        if clause != nil
+          resolve_choice(clause, pending, waiting)
         next
       id = @graph.intern(atom, 0)
       if id == nil
@@ -668,6 +682,48 @@ PROP_GRAPH_FACTS = 256
         next
       pin(i, th, denied)
     @pin_count > count && @budget > 0 ? direct(target) : nil
+
+  # A gate can require a choice, e.g. a true P ∨ Q. Revisit the clause
+  # only when a literal becomes false. Each wire enters the queue once,
+  # and any awakened clause has at least one known side.
+  -> resolve_choice(clause, pending, waiting)
+    a = @graph.literal(clause.concl.a.b)
+    if try_arm(a, clause, false, pending)
+      return
+    b = @graph.literal(clause.concl.b)
+    if try_arm(b, clause, true, pending)
+      return
+    watch(a, clause, waiting)
+    if a != b
+      watch(b, clause, waiting)
+
+  -> watch(id, clause, waiting)
+    if id == nil
+      return
+    clauses = waiting[id]
+    if clauses == nil
+      waiting[id] = [clause]
+    else
+      clauses.push(clause)
+
+  # A known true arm satisfies the clause. Only a false arm needs a
+  # proof step, and only that step adds dependencies to the other arm.
+  -> try_arm(id, clause, keep_left, pending)
+    if id == nil
+      return false
+    i = id >> 1
+    eq = @inputs[i]
+    if eq == nil
+      t = @graph.atoms[i]
+      if t.op != OP_TRUE && t.op != OP_FALSE
+        return false
+      eq = @k.refl(t)
+    value = eq.concl.b.op == OP_TRUE
+    negated = (id & 1) != 0
+    if value == negated
+      fact = value ? @d.eqt_elim(eq) : @d.eqf_elim(eq)
+      pending.push(@graph.eliminate_arm(clause, keep_left, fact))
+    true
 
   # From output = constant and output = body obtain body = constant.
   # Match the sign of the defining side before composing the equations.

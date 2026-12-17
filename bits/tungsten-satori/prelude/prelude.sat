@@ -1,6 +1,7 @@
 -- Satori prelude: loaded before every file.
 import core
 import logic
+import set
 import nat
 import function
 import list

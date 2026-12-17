@@ -149,3 +149,74 @@ axiom progress : ∀ x y, fast x y → y + 1 ≤ x
     (h : ∀ x y, R x y → (p y < p x ∧ q y = q x) ∨
       (p y + 1 = p x ∧ q y = q x + 1 ∧ r y < r x) ∨ (p y = p x + 1 ∧ q y + 1 = q x ∧ r y < r x)) :
     relation.terminating R := by auto
+
+-- State-dependent transfers, inclusive guards and signed measures.
++ rank_variable_transfer (R : α → α → Prop) (p q t : α → ℕ)
+    (step : ∀ x y, R x y → (0 < t x ∧ p y + t x = p x ∧ q y = q x + 37 * t x) ∨
+      (p y = p x ∧ q y < q x)) :
+    ∃ f : α → ℕ, ∀ x y, R x y → f y < f x := by auto
++ rank_variable_exchange (R : α → α → Prop) (p q t : α → ℕ)
+    (step : ∀ x y, R x y → (0 < t x ∧ p y + 3 * t x ≤ p x ∧ q y ≤ q x + 4 * t x) ∨
+      (1 ≤ t x ∧ p y ≤ p x + 2 * t x ∧ q y + 3 * t x ≤ q x)) :
+    relation.terminating R := by auto
++ rank_cross_bound (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 17 * p y ≤ q x + 17 * p x) ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_dynamic_reset (R : α → α → Prop) (p q r t : α → ℕ)
+    (step : ∀ x y, R x y → (0 < t x ∧ p x = p y + t x ∧ q y = q x + 9 * t x) ∨
+      (p y = p x ∧ q y < q x) ∨ (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ f : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (f x) (f y) := by auto
+
++ rank_moving_target (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p x ≤ q x ∧ p x + 2 ≤ p y ∧ q y ≤ q x + 1) :
+    ∃ f : α → ℕ, ∀ x y, R x y → f y < f x := by auto
++ rank_stride (R : α → α → Prop) (p : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → p x ≤ N ∧ p x < p y) :
+    relation.terminating R := by auto
++ rank_coupled (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p x ≤ q x ∧ p x + 2 ≤ p y ∧ 2 * q y ≤ q x + p x + 2) :
+    relation.terminating R := by auto
+
++ rank_spend_room (R : α → α → Prop) (p q t : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → p x ≤ N ∧
+      ((0 < t x ∧ p y = p x + t x ∧ q y ≤ q x + 13 * t x) ∨
+       (p y = p x ∧ q y < q x))) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_moving_room (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p x ≤ q x ∧
+      ((p x + 2 ≤ p y ∧ q y ≤ q x + 1 ∧ r y ≤ r x + 21) ∨
+       (p y = p x ∧ q y = q x ∧ r y < r x))) :
+    relation.terminating R := by auto
++ rank_reset_room (R : α → α → Prop) (p q r : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p x ≤ N ∧ ((p x + 1 = p y ∧ q y ≤ q x + 12) ∨
+      (p y = p x ∧ q y < q x))) ∨ (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
+
++ rank_fixed_batch (R : α → α → Prop) (p q : α → ℕ) (k : ℕ) (hk : 0 < k)
+    (step : ∀ x y, R x y → (p y + k = p x ∧ q y = q x + 17 * k) ∨
+      (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_successor_batch (R : α → α → Prop) (p q t : α → ℕ)
+    (step : ∀ x y, R x y → (p y + (t x + 1) = p x ∧ q y ≤ q x + 19 * (t x + 1)) ∨
+      (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_nested_transfer (R : α → α → Prop) (p q r t : α → ℕ)
+    (step : ∀ x y, R x y → (0 < t x ∧ p y + t x = p x ∧ q y = q x + 12 * t x ∧ r y = r x) ∨
+      (0 < t x ∧ p y = p x ∧ q y + t x = q x ∧ r y = r x + 23 * t x) ∨
+      (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+opaque batch_amount : ℕ
+axiom positive_batch : 0 < batch_amount
+opaque other_amount : ℕ
+axiom other_positive : 0 < other_amount
+
++ rank_batch_hint (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y + batch_amount = p x ∧ q y = q x + 17 * batch_amount) ∨
+      (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto [other_positive, positive_batch]
++ rank_via_gap (R : α → α → Prop) (a b : α → ℕ)
+    (step : ∀ x y, R x y → a x ≤ b x ∧ b y + a x < b x + a y) :
+    relation.terminating R := by
+  exact relation.terminating_of_gap R b a step

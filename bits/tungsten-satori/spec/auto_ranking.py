@@ -104,10 +104,52 @@ def resets():
         yield from reset_goals(["r y < r x"] + ["r y = r x ∧ " + step for step in trade], valid, 2)
 
 
+def exchange_rates():
+    yield from product((1, 3, 7), repeat=4)
+    # Consecutive Fibonacci numbers make a*d - b*c alternate between
+    # +1 and -1 even when the individual coefficients exceed 64 bits.
+    a, b = 1, 0
+    for n in range(2, 103):
+        a, b = a + b, a
+        if n in (7, 8, 35, 36, 99, 100, 101, 102):
+            yield a, b, b, a - b
+
+
+def variable_exchanges():
+    # A transfer can spend arbitrarily many units. The two directions
+    # admit a common decreasing weight ratio iff b/a < d/c. Otherwise
+    # choose unit batches, repeat the first step d times and the second
+    # b times. Starting with enough p makes that sequence repeatable.
+    for a, b, c, d in exchange_rates():
+        for exact in (True, False):
+            op = "=" if exact else "≤"
+            transfer = (f"(0 < t x ∧ p y + {a} * t x {op} p x ∧ q y {op} q x + {b} * t x) ∨ "
+                        f"(1 ≤ t x ∧ q y + {d} * t x {op} q x ∧ p y {op} p x + {c} * t x)")
+            goal = (f"(R : α → α → Prop) (p q t : α → ℕ) (h : ∀ x y, R x y → {transfer}) : "
+                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+            yield goal, a * d > b * c
+
+
+def bounded_exchanges():
+    # Trade remaining room N - p for q. At equality the first step may
+    # overshoot N, but then no further step is possible. Otherwise c
+    # forward and a backward unit batches restore p and gain b*c-a*d
+    # units of q. Choose N large enough to accommodate every prefix.
+    for a, b, c, d in exchange_rates():
+        transfer = (f"(p x + {a} * t x ≤ p y ∧ q y ≤ q x + {b} * t x) ∨ "
+                    f"(p x ≤ p y + {c} * t x ∧ q y + {d} * t x ≤ q x)")
+        goal = ("(R : α → α → Prop) (p q t : α → ℕ) (N : ℕ) "
+                f"(h : ∀ x y, R x y → p x ≤ N ∧ 0 < t x ∧ ({transfer})) : "
+                "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        yield goal, a * d > b * c
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
     examples = list(cases()) + list(resets())
+    examples.extend(variable_exchanges())
+    examples.extend(bounded_exchanges())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:

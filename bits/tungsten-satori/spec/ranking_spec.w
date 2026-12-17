@@ -17,6 +17,7 @@ if s.failures != 0
 arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descending_terminates",
          "relation.terminating_of_rank", "relation.terminating_of_lex_rank",
          "relation.rank_into_lex", "relation.terminating_of_lex_step",
+         "relation.gap_decreases", "relation.gap_nonincreasing", "relation.terminating_of_gap",
          "relation.no_natural_rank", "by_rank", "acyclic", "finite_chain", "lex_pair",
          "lex_nested", "delayed", "needs_more", "increase",
          "rank_simple", "rank_decrement", "rank_direct", "rank_by_name", "rank_named_witness",
@@ -25,7 +26,11 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_guarded", "rank_partial_columns", "rank_tighter",
          "rank_nested", "rank_permuted", "rank_weighted_outer", "rank_weighted_inner", "rank_bounded_reset",
          "rank_pair_witness", "rank_triple_witness", "rank_one_witness", "rank_combined_witness",
-         "rank_linked", "rank_weak_trade"]
+         "rank_linked", "rank_weak_trade",
+         "rank_variable_transfer", "rank_variable_exchange", "rank_cross_bound", "rank_dynamic_reset",
+         "rank_moving_target", "rank_stride", "rank_coupled", "rank_spend_room",
+         "rank_moving_room", "rank_reset_room", "rank_fixed_batch", "rank_successor_batch",
+         "rank_nested_transfer", "rank_batch_hint", "rank_via_gap"]
 ["prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     line = block[1][0]
@@ -38,6 +43,8 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
     tags = arith.include?(name) ? ["oracle:arith"] : []
     if name == "rank_from_hint"
       tags.push("axiom:progress")
+    if name == "rank_batch_hint"
+      tags.push("axiom:positive_batch")
     if th.tags.size != tags.size || !tags.all?(-> (tag) th.tags.include?(tag))
       raise "unexpected dependencies for " + name + " " + th.tags.join(", ")
     th.dependencies.each -> (tag)
@@ -45,10 +52,13 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
         raise "unexpected assumption in " + name + " " + tag
 
 bad = parse_program(File.read(root + "spec/ranking_failure.sat"))
-count = 0
+controls = {}
 bad.each -> (cmd)
   if cmd.kind == :import
     next
+  if controls.has_key?(cmd.name)
+    raise "duplicate ranking control " + cmd.name
+  controls[cmd.name] = true
   s.elab.reset_counter
   msg = ""
   begin
@@ -57,7 +67,6 @@ bad.each -> (cmd)
     msg = e.to_s
   if s.theorems[cmd.name] != nil || !msg.include?("auto failed")
     raise "wrong result for " + cmd.name + " " + msg
-  count += 1
-if count != 23
+if controls.size != 29
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

@@ -110,6 +110,18 @@
     @tree = split(facts, [])
     if @tree == nil || @single.empty?()
       return nil
+    # A batch size may be a parameter with its own bound. Only
+    # consider comparisons connected to the updates in this branch.
+    bounds = context.select -> (th)
+      cmp_rel?(th.concl) && type_of(th.concl.b) == TY_NAT_SINGLETON && @prover.auto_small_term?(th.concl, [64])
+    if !bounds.empty?()
+      @leaves.each -> (leaf)
+        if !leaf.empty?() && leaf.size < 12
+          more = arr_sub(leaf, 1, leaf.size - 1).map(-> (th) th.concl)
+          relevant = @prover.auto_relevant_comparisons(leaf[0], bounds, more, 12 - leaf.size)
+          relevant.each -> (th)
+            if leaf.size < 12
+              @prover.auto_add_fact(leaf, th)
     @budget = 32
     search
 
@@ -301,19 +313,11 @@
         return nil
     certify(weights, branches, partial)
 
-  # For each active branch let d bound the change of the counters.
-  # A scalar rank needs -d·w >= 1 everywhere. A lexicographic coordinate
-  # only needs nonnegative decreases with at least one strict decrease.
-  # Maximize the sum of decreases capped at 1. Feasible weights can
-  # be added and rescaled, so every branch that can drop at this level
-  # drops together. This matters when the requested tuple has few slots.
   -> weighted(branches, active, partial)
     n = @single.size
     m = branches.size
     nv = partial ? n + 3 * m : n + m
-    rows = []
-    cost = Array.new(nv, Q_ZERO)
-    rhs = []
+    drops = []
     i = 0
     while i < m
       row = Array.new(nv, Q_ZERO)
@@ -328,6 +332,25 @@
         j += 1
       if !negative && !partial
         return nil
+      drops.push(row)
+      i += 1
+    solution = solve_weights(n, drops, [], partial)
+    solution == nil ? nil : solution[0]
+
+  # For each active branch let d bound the change of the counters.
+  # A scalar rank needs -d·w >= 1 everywhere. A lexicographic coordinate
+  # only needs nonnegative decreases with at least one strict decrease.
+  # Maximize the sum of decreases capped at 1. Feasible weights can
+  # be added and rescaled, so every branch that can drop at this level
+  # drops together. This matters when the requested tuple has few slots.
+  -> solve_weights(n, drops, rows, partial)
+    m = drops.size
+    nv = drops[0].size
+    cost = Array.new(nv, Q_ZERO)
+    rhs = Array.new(rows.size, Q_ZERO)
+    i = 0
+    while i < m
+      row = drops[i]
       row[n + i] = Q_NEG_ONE
       if partial
         # -d·w = surplus + gain, gain + unused = 1.
@@ -363,18 +386,203 @@
       w = weights[i]
       integers.push(zmul(w[0], den / w[1]))
       i += 1
-    integers
+    [integers, weights, q_pair(den, 1)]
+
+  # With variable transfers there need not be a constant bound on
+  # any one counter's change. Solve for the measure and the branch
+  # certificates together. For each branch, match coefficients in
+  #   rank(x) - rank(y) - Σ multiplier[k] * fact[k] = drop.
+  # An inequality needs a nonnegative multiplier. An equation gets
+  # two columns whose difference can have either sign.
+  -> affine_stage(branches, partial)
+    n = @single.size + @gaps.size
+    if n < 2
+      return nil
+    m = branches.size
+    first = n + (partial ? 3 : 1) * m
+    nv = first
+    inputs = []
+    branches.each -> (b)
+      facts = @prover.integer_strengthen(@leaves[b], ty_nat)
+      facts = facts + @prover.nat_nonneg(facts)
+      facts.each -> (th)
+        nv += binop_opcode(th.concl) == OP_EQ ? 2 : 1
+      inputs.push(facts)
+    if nv > 96
+      return nil
+    ctx = RingCtx.new("nat")
+    changes = []
+    @single.each -> (term)
+      after = tm_subst(term, {@x.vkey => @y})
+      poly = difference(term, after, ctx)
+      if poly == nil
+        return nil
+      changes.push(poly)
+    # A guard lo ≤ hi contributes hi - lo to the formal linear
+    # combination. No truncated subtraction is expanded in the kernel.
+    @gaps.each -> (gap)
+      before = difference(gap.a.b, gap.b, ctx)
+      if before == nil
+        return nil
+      post = tm_subst(gap, {@x.vkey => @y})
+      after = difference(post.a.b, post.b, ctx)
+      changes.push(poly_add_scaled!(before, after, Q_NEG_ONE))
+    rows = []
+    drops = []
+    scalable = @gaps.empty?()
+    col = first
+    inputs.each -> (facts)
+      matrix = {0 => Array.new(nv, Q_ZERO)}
+      j = 0
+      changes.each -> (poly)
+        put_column(matrix, nv, j, poly, false)
+        j += 1
+      facts.each -> (th)
+        t = th.concl
+        poly = difference(t.b, t.a.b, ctx)
+        if poly == nil
+          return nil
+        c = (poly[0] || Q_ZERO)[0]
+        if c > 0 || (binop_opcode(t) == OP_EQ && c != 0) || binop_opcode(t) == OP_LT
+          scalable = false
+        put_column(matrix, nv, col, poly, true)
+        col += 1
+        if binop_opcode(t) == OP_EQ
+          put_column(matrix, nv, col, poly, false)
+          col += 1
+      drops.push(matrix[0])
+      matrix.each -> (atom, row)
+        if atom != 0
+          rows.push(row)
+      if rows.size > 64
+        return nil
+    solution = solve_weights(n, drops, rows, partial)
+    if solution == nil
+      # For homogeneous updates and nonnegative lower bounds a
+      # rational counterexample scales to a natural one. The bounded
+      # scalar guesses offer no extra integer rounding in this case.
+      # This prunes retries only. A simplex miss never proves a goal.
+      if scalable && independent_atoms?(ctx)
+        @retry_arithmetic = false
+      return nil
+    replay_affine(branches, partial, inputs, solution, first)
+
+  -> independent_atoms?(ctx)
+    ctx.atoms.each -> (hash, bucket)
+      bucket.each -> (entry)
+        t = entry[0]
+        if t.tag == :var && !tm_eq(t, @x) && !tm_eq(t, @y)
+          next
+        if t.tag != :app || t.a.tag != :var || (!tm_eq(t.b, @x) && !tm_eq(t.b, @y))
+          return false
+    true
+
+  -> replay_affine(branches, partial, inputs, solution, first)
+    n = @single.size + @gaps.size
+    m = branches.size
+    weights = solution[0]
+    hi = weighted_term(weights)
+    lo = nil
+    j = 0
+    while j < @gaps.size
+      w = weights[@single.size + j]
+      if w > 0
+        hi = add_piece(hi, @gaps[j].a.b, w)
+        lo = add_piece(lo, @gaps[j].b, w)
+      j += 1
+    if hi == nil
+      return nil
+    term = lo == nil ? hi : binary("-", binary("+", hi, mk_nat(1)), lo)
+    values = solution[1]
+    proofs = Array.new(@leaves.size)
+    col = first
+    i = 0
+    while i < m
+      strict = !partial || values[n + m + i][0] > 0
+      coeffs = []
+      used = []
+      inputs[i].each -> (th)
+        q = values[col]
+        col += 1
+        if binop_opcode(th.concl) == OP_EQ
+          q = q_sub(q, values[col])
+          col += 1
+        if q[0] != 0
+          used.push(th)
+          coeffs.push(q_mul(q, solution[2]))
+      if lo == nil
+        proof = replay(comparison(strict ? "<" : "≤", term), used, coeffs)
+      else
+        proof = replay_gap(hi, lo, strict, used, coeffs, @leaves[branches[i]])
+      if proof == nil
+        return nil
+      proofs[branches[i]] = proof
+      i += 1
+    [term, proofs]
+
+  # Check the signed change before converting it to a natural rank.
+  # On a strictly decreasing branch the source must be in range. A
+  # weak step needs no such guard, even if the rank is already zero.
+  -> replay_gap(hi, lo, strict, used, coeffs, facts)
+    next_hi = tm_subst(hi, {@x.vkey => @y})
+    next_lo = tm_subst(lo, {@x.vkey => @y})
+    lhs = binary("+", next_hi, lo)
+    rhs = binary("+", hi, next_lo)
+    target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, lhs, rhs)
+    change = replay(target, used, coeffs)
+    if change == nil
+      return nil
+    name = strict ? "relation.gap_decreases" : "relation.gap_nonincreasing"
+    th = rule(name, [hi, lo, next_hi, next_lo])
+    if strict
+      inside = prove_bound(@prover.mk_cmp_tm("≤", ty_nat, lo, hi), facts)
+      if inside == nil
+        return nil
+      th = apply_step(th, inside)
+    apply_step(th, change)
+
+  # Do not expand nonlinear products or powers while building a
+  # bounded linear system. Uninterpreted counter applications are atoms.
+  -> affine_input?(term)
+    op = binop_opcode(term)
+    if op == OP_POW
+      return false
+    if op == OP_MUL && term.a.b.tag != :lit && term.b.tag != :lit
+      return false
+    if op == OP_ADD || op == OP_MUL
+      return affine_input?(term.a.b) && affine_input?(term.b)
+    if term.tag == :app && term.a.op == OP_SUCC
+      return affine_input?(term.b)
+    true
+
+  -> difference(a, b, ctx)
+    if !affine_input?(a) || !affine_input?(b)
+      return nil
+    poly_add_scaled!(ring_norm(a, "nat", ctx), ring_norm(b, "nat", ctx), Q_NEG_ONE)
+
+  -> put_column(matrix, nv, col, poly, negate)
+    poly.each -> (atom, q)
+      if matrix[atom] == nil
+        matrix[atom] = Array.new(nv, Q_ZERO)
+      matrix[atom][col] = negate ? q_neg(q) : q
+
+  -> add_piece(term, counter, weight)
+    piece = scale(counter, weight)
+    term == nil ? piece : binary("+", term, piece)
+
+  -> weighted_term(weights)
+    term = nil
+    i = 0
+    while i < @single.size
+      if weights[i] > 0
+        term = add_piece(term, @single[i], weights[i])
+      i += 1
+    term
 
   # Replay the chosen weights as Farkas multipliers. Neither the
   # simplex result nor the strict/weak classification is trusted.
   -> certify(weights, branches, partial)
-    term = nil
-    i = 0
-    while i < weights.size
-      if weights[i] > 0
-        piece = scale(@single[i], weights[i])
-        term = term == nil ? piece : binary("+", term, piece)
-      i += 1
+    term = weighted_term(weights)
     if term == nil
       return nil
     strict = comparison("<", term)
@@ -467,7 +675,12 @@
       if stage == nil
         if @plain_updates
           return nil
-        stage = arithmetic_stage(branches, partial)
+        @retry_arithmetic = true
+        stage = affine_stage(branches, partial)
+        if !@retry_arithmetic
+          return nil
+        if stage == nil
+          stage = arithmetic_stage(branches, partial)
       if stage == nil
         break
       remaining = branches.select(-> (b) binop_opcode(stage[1][b].concl) == OP_LE)

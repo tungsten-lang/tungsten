@@ -356,10 +356,28 @@ import ranking
     ∃ rank : α → ℕ, ∀ x y, R x y → rank y < rank x := by auto
 ```
 
-For updates bounded by constant offsets, `auto` uses exact rational
-arithmetic to find nonnegative weights, clears the denominators, then
-proves each branch in the kernel. It considers up to six measures and
-eight branches. It can also try the distance to an upper bound.
+For constant offsets, `auto` solves directly for nonnegative weights.
+For variable transfers it can also solve for the combination of facts
+that proves each decrease. Both searches use exact rational arithmetic,
+clear denominators and replay the proof in the kernel. They consider
+up to six counters, six distances to bounds and eight branches.
+
+For example, the first branch below spends `t x` units of remaining room
+and adds at most `13 * t x` to the queue. The second drains the queue.
+
+```satori
+import ranking
++ rank_spend_room (R : α → α → Prop) (p q t : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → p x ≤ N ∧
+      ((0 < t x ∧ p y = p x + t x ∧ q y ≤ q x + 13 * t x) ∨
+       (p y = p x ∧ q y < q x))) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+One rank is `(14 * N + q x + 1) - 14 * p x`. The extra unit pays for
+the last step allowed at `p x = N`, even if the next value overshoots
+the bound. `relation.terminating_of_gap` gives this argument directly
+when both endpoints of a decreasing gap can move.
 
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes

@@ -167,3 +167,21 @@ import dependent_choice
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
   unfold relation.terminating at h
   exact h a
+
+-- A non-strict loop guard permits a final step at equality. Count
+-- that step as well. After an overshoot, subtraction truncates to zero.
++ relation.gap_decreases (hi lo next_hi next_lo : ℕ)
+    (inside : lo ≤ hi) (progress : next_hi + lo < hi + next_lo) :
+    next_hi + 1 - next_lo < hi + 1 - lo := by omega
+
++ relation.gap_nonincreasing (hi lo next_hi next_lo : ℕ)
+    (progress : next_hi + lo ≤ hi + next_lo) :
+    next_hi + 1 - next_lo ≤ hi + 1 - lo := by omega
+
++ relation.terminating_of_gap (R : α → α → Prop) (hi lo : α → ℕ)
+    (step : ∀ x y, R x y → lo x ≤ hi x ∧ hi y + lo x < hi x + lo y) :
+    relation.terminating R
+  apply relation.terminating_of_rank R (fun x => hi x + 1 - lo x)
+  intro x y h
+  obtain ⟨inside, progress⟩ := step x y h
+  exact relation.gap_decreases (hi x) (lo x) (hi y) (lo y) inside progress

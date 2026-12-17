@@ -83,14 +83,26 @@ use ../lib/cinder
   last.insts = [ret]
   func.blocks = [LLBlock.new(0, "entry"), mid, last]
   cc = LLA64FuncCompiler.new(func, nil, true, CinderOptConfig.new(3))
-  cc.blk_labels = [0, 1, 2]
-  cc.l_epi = 3
+  cc.blk_labels = [cc.a.new_label(), cc.a.new_label(), cc.a.new_label()]
+  cc.l_epi = cc.a.new_label()
   cc.omit_frame = false
   if cc.branch_target_label(0, 1) != cc.l_epi
     raise "missed empty void return chain"
   last.insts = [LLInst.new(:store), ret]
   if cc.branch_target_label(0, 1) != 1
     raise "skipped a store on a return edge"
+  if cc.branch_target_label(3, 1) != 1
+    raise "threaded an unbound branch"
+  cc.a.bind(cc.blk_labels[2])
+  cc.a.nop()
+  if cc.branch_target_label(3, 1) != 2
+    raise "missed a nearby backedge to the store"
+  i = 0
+  while i < 32
+    cc.a.nop()
+    i += 1
+  if cc.branch_target_label(3, 1) != 1
+    raise "threaded a distant backedge"
   last.insts = [jump]
   if cc.branch_target_label(0, 1) != 1
     raise "redirected a cycle to the epilogue"

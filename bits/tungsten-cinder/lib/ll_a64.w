@@ -878,17 +878,25 @@ use ./par
   -> branch_target_label(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
     if succ.phis.size() == 0
-      # Inlined void wrappers often end in a chain of empty exit blocks.
-      # Jump straight to the shared epilogue when no edge has work left.
+      # Inlined void wrappers often leave a chain of empty exit blocks.
+      # Branch to the first real work or directly to the epilogue.
       if @do_peephole && !@omit_frame && @l_epi >= 0
         depth = 0
         while succ.insts.size() == 1
           term = succ.insts[0]
           return @l_epi if term.op == :ret_void
-          break if term.op != :br || depth >= 4
+          break if term.op != :br
+          return @blk_labels[succ_bid] if depth >= 4
           succ = @fn_ir.blocks[term.v0]
-          break if succ.phis.size() != 0
+          return @blk_labels[succ_bid] if succ.phis.size() != 0
           depth += 1
+        # A short backward hop can rejoin a nearby latch. Keep the
+        # original edge for distant or unbound targets. Threading long
+        # branches through large inlined bodies can hurt prediction.
+        if depth > 0 && succ.id < pred_bid
+          target = @blk_labels[succ.id]
+          start = @a.labels[target]
+          return target if start >= 0 && @a.buf.len - start <= 32 * 4
       return @blk_labels[succ_bid]
     key = pred_bid.to_s() + ":" + succ_bid.to_s()
     existing = @edge_labels[key]

@@ -254,3 +254,220 @@ import spectral_width
 #axioms spectral_width.hji_rationalize_denom
 #axioms spectral_width.case2_all_combinations
 #axioms spectral_width.rate_sharpness_ratio
+
+
+-- 12. Graph threshold & negative controls (5 specs)
+
++ spec_graph_truncated_square :
+    (3 : ℚ) * 3 - 2 * 3 * 2 + (5 / 4) * 2 * 2 = (3 - 2) * (3 - 2) + ((5 / 4) - 1) * 2 * 2
+  exact spectral_width.graph_truncated_square 3 2 (5 / 4)
+
++ spec_graph_truncated_psd : (0 : ℚ) ≤ 3 * 3 - 2 * 3 * 2 + (5 / 4) * 2 * 2
+  exact spectral_width.graph_truncated_psd 3 2 (5 / 4) (by norm_num)
+
++ spec_ctrl_graph_truncated_indefinite : (1 : ℚ) - 2 + (3 / 4) < 0
+  exact spectral_width.ctrl_graph_truncated_indefinite (3 / 4) (by norm_num)
+
++ spec_graph_trace_retained_square :
+    ((3 : ℚ) + 1) * (3 * 3 + 3 * (3 * 3 - 2 * 3 * 4 + (3 / 4) * 4 * 4))
+      = ((3 + 1) * 3 - 3 * 4) * ((3 + 1) * 3 - 3 * 4) + 3 * ((3 + 1) * (3 / 4) - 3) * 4 * 4
+  exact spectral_width.graph_trace_retained_square 3 3 4 (3 / 4)
+
++ spec_ctrl_graph_trace_dim4 :
+    ((1 : ℚ) - 2 + 3 / 4 < 0) ∧
+    ((4 : ℚ) * (1 * 1 + 3 * (1 * 1 - 2 * 1 * 1 + (3 / 4) * 1 * 1)) = 1) ∧
+    ((4 : ℚ) * (3 * 3 + 3 * (3 * 3 - 2 * 3 * 4 + (3 / 4) * 4 * 4)) = 0) ∧
+    ((4 : ℚ) * (3 * 3 + 3 * (3 * 3 - 2 * 3 * 4 + (7 / 10) * 4 * 4)) < 0)
+  exact spectral_width.ctrl_graph_trace_dim4
+
+-- 13. Preprocessing & stretching squares (6 specs)
+
++ spec_pre_reserve_H_square :
+    (5 : ℚ) * 5 - 2 * 3 * 2 * 5 + 3 * 3 * 2 * 2 = (5 - 3 * 2) * (5 - 3 * 2)
+  exact spectral_width.pre_reserve_H_square 3 2 5
+
++ spec_pre_reserve_K_square :
+    (3 : ℚ) * 3 + 2 * (2 * (1 / 2) - (3 / 4)) * 3 + (2 * (1 / 2) - (3 / 4)) * (2 * (1 / 2) - (3 / 4))
+      = (3 + 2 * (1 / 2) - (3 / 4)) * (3 + 2 * (1 / 2) - (3 / 4))
+  exact spectral_width.pre_reserve_K_square 2 (1 / 2) (3 / 4) 3
+
++ spec_pre_reserve_pressure_square :
+    2 * ((3 : ℚ) * 3 + 2 * (2 - (1 / 2)) * 3) - 3 * 3 + 4 * (2 - (1 / 2)) * (2 - (1 / 2))
+      = (3 + 2 * (2 - (1 / 2))) * (3 + 2 * (2 - (1 / 2)))
+  exact spectral_width.pre_reserve_pressure_square 3 2 (1 / 2)
+
++ spec_pre_drift_square :
+    2 * (3 : ℚ) * 3 + 2 * 2 * 2 * 1 * 1 - (3 + 2 * 1) * (3 + 2 * 1) = (3 - 2 * 1) * (3 - 2 * 1)
+  exact spectral_width.pre_drift_square 3 2 1
+
++ spec_stretch_discarded_square :
+    (3 : ℚ) * (5 + 2 * 2 * 3 * 3 + 1 * 1 - 2 * (1 / 2) * 1 * 2 * (1 / 2) * 3
+            + 2 * 2 * 1 * (2 - 2 * 3 - (1 / 2) * 1))
+      - 3 * 2 * 2 * ((1 - (1 / 2) * (1 / 2) * (1 / 2) * (1 / 2)) * 3 * 3
+            - 2 * (1 + (1 / 2) * (1 / 2) * (1 / 2)) * 3 * 1 - (3 + 1) * 1 * 1)
+      = (3 * 5 - 2 * 2) + (2 + 3 * 2 * 1) * (2 + 3 * 2 * 1)
+        + 3 * (1 - (1 / 2) * 2 * ((1 / 2) * 3 + 1)) * (1 - (1 / 2) * 2 * ((1 / 2) * 3 + 1))
+        + 3 * (1 - (1 / 2) * (1 / 2)) * 2 * 2 * 1 * 1
+  exact spectral_width.stretch_discarded_square 3 5 2 3 1 (1 / 2) (1 / 2) 1 2
+
++ spec_stretch_trace_payment :
+    4 * (1 : ℚ) * 1 - (18 / 100) * (4 * 1 - (18 / 100)) = (2 * 1 - (18 / 100)) * (2 * 1 - (18 / 100))
+  exact spectral_width.stretch_trace_payment 1 (18 / 100)
+
+-- 14. Conformal-graph correction & (50') (8 specs)
+
++ spec_graph_alpha_normal_change :
+    (1 - (1 / 3 : ℚ)) * ((1 - (1 / 3)) * (2 - 1) * (2 - 1) - 2 * 2)
+      = (1 / 3) * (2 * 2 - (1 - (1 / 3)) * (5 - 1) * (5 - 1))
+  exact spectral_width.graph_alpha_normal_change (1 / 3) 1 2 2 5 1 (by norm_num) (by norm_num)
+
++ spec_conformal_graph_cancel :
+    (1 / 5 : ℚ) * (3 - 2) * (3 - 2) + 2 * (2 / 5) * (1 / 2) * (3 - 2) * 2
+      - 3 * (2 / 5) * (1 / 2) * (1 / 2) * 2 * 2
+      = (1 / 5) * 3 * 3 - (1 / 2) * 2 * 2
+  exact spectral_width.conformal_graph_cancel 3 (1 / 5) (2 / 5) (1 / 2) 3 2 (by norm_num) (by norm_num)
+
++ spec_conformal_graph_trace_square :
+    (1 - (3 : ℚ) * (1 / 5)) * (2 * 2 - 3 * (1 / 5) * (2 - 1) * (2 - 1)) + 3 * (1 / 5) * 1 * 1
+      = ((1 - 3 * (1 / 5)) * 2 + 3 * (1 / 5) * 1) * ((1 - 3 * (1 / 5)) * 2 + 3 * (1 / 5) * 1)
+  exact spectral_width.conformal_graph_trace_square 3 (1 / 5) 2 1
+
++ spec_conformal_drift_coeffs :
+    ((0 - ((3 : ℚ) - 1) * 3) + 2 * (3 - 1) * 3 - (3 / 4) * 3 * 3 = 0 - 3 * (3 * (3 / 4) - (3 - 1))) ∧
+    (2 * ((3 : ℚ) - 1) - 2 * (3 / 4) * 3 = 0 - 2 * (3 * (3 / 4) - (3 - 1)))
+  exact spectral_width.conformal_drift_coeffs 3 (3 / 4)
+
++ spec_conformal_joint_trace_square :
+    (1 - (3 : ℚ) * (1 / 5)) * (2 * 2 - 3 * (1 / 5) * (2 - 1) * (2 - 1) + 2 * 3 * 1 * 2)
+      + 3 * (1 / 5) * 1 * 1 + 2 * 3 * 3 * (1 / 5) * 1 * 1 + 3 * 3 * 1 * 1
+      = ((1 - 3 * (1 / 5)) * 2 + 3 * (1 / 5) * 1 + 3 * 1)
+        * ((1 - 3 * (1 / 5)) * 2 + 3 * (1 / 5) * 1 + 3 * 1)
+  exact spectral_width.conformal_joint_trace_square 3 (1 / 5) 2 1 1
+
++ spec_conformal_normal_50_prime :
+    (1 - (1 / 2 : ℚ)) * ((1 - (1 / 2)) * (2 * 2 + 1 * 1) - 2 * (1 / 2) * (1 / 2) * 2 * 1
+      - 2 * (1 + 3 * (1 / 2)) * 1 * (2 + (1 / 2) * 1) - 3 * (1 + 3 * (1 / 2)) * 1 * 1)
+      = ((1 - (1 / 2)) * 1 - (1 / 2) * ((1 / 2) * 2 + (1 + 3 * (1 / 2)) * 1))
+        * ((1 - (1 / 2)) * 1 - (1 / 2) * ((1 / 2) * 2 + (1 + 3 * (1 / 2)) * 1))
+        + ((1 - (1 / 2)) * (1 - (1 / 2)) - (1 / 2) * (1 / 2) * (1 / 2) * (1 / 2)) * 2 * 2
+        - 2 * (1 + 3 * (1 / 2)) * ((1 - (1 / 2)) + (1 / 2) * (1 / 2) * (1 / 2)) * 2 * 1
+        - (1 + 3 * (1 / 2)) * (3 * (1 - (1 / 2)) + (1 / 2) * (1 / 2) * (1 + 3 * (1 / 2))) * 1 * 1
+  exact spectral_width.conformal_normal_50_prime (1 / 2) 3 2 1 (1 / 2) (1 / 2) 1
+
++ spec_zero_slope_form_square :
+    (1 - (1 / 2 : ℚ)) * ((1 - (1 / 2)) * (1 * 1 + (0 - 1) * (0 - 1)) + 2 * (1 / 2) * 1 * (0 - 1))
+      = ((1 - (1 / 2)) * 1 + (1 / 2) * (0 - 1)) * ((1 - (1 / 2)) * 1 + (1 / 2) * (0 - 1))
+        + (1 - 2 * (1 / 2)) * (0 - 1) * (0 - 1)
+  exact spectral_width.zero_slope_form_square (1 / 2) 1 (0 - 1)
+
++ spec_ctrl_zero_slope_half :
+    ((1 - (1 / 2 : ℚ)) * (1 * 1 + (0 - 1) * (0 - 1)) + 2 * (1 / 2) * 1 * (0 - 1) = 0) ∧
+    ((1 - (3 / 5 : ℚ)) * (1 * 1 + (0 - 1) * (0 - 1)) + 2 * (3 / 5) * 1 * (0 - 1) < 0) ∧
+    ((1 - (3 : ℚ) * (1 / 5)) * (1 / 2) = 1 / 5)
+  exact spectral_width.ctrl_zero_slope_half
+
+-- 15. Direct signed pressure law: Thm 4 & 4' (7 specs)
+
++ spec_press_three_G :
+    3 * ((10 : ℚ) + 2 * 4 * 5 - 4 * 3 * (1 / 2))
+      - ((10 + 2 * 4 * 5 - 4 * 3 * (1 / 2)) + (4 * 4 * 5 - 2 * 4 * 3 * (1 / 2) * (1 - (1 / 2))))
+      = 2 * (10 - 4 * 3 * (1 / 2) * (1 / 2))
+  exact spectral_width.press_three_G 10 4 5 3 (1 / 2)
+
++ spec_press_h_sq_quarter :
+    (1 + (1 / 3 : ℚ)) * (1 + (1 / 3)) * (1 / 3) - 4 * ((1 / 4) * (1 + (1 / 3))) * ((1 / 4) * (1 + (1 / 3)))
+      = (1 / 3) * (1 - (1 / 3)) * (1 - (1 / 3))
+  exact spectral_width.press_h_sq_quarter (1 / 3) (1 / 4) (by norm_num)
+
++ spec_press_Gt_floor : (1 : ℚ) - (1 / 4) * (1 - (1 / 2)) - (1 / 2) = (1 - (1 / 4)) * (1 - (1 / 2))
+  exact spectral_width.press_Gt_floor (1 / 4) (1 / 2)
+
++ spec_press_low_factor : (1 : ℚ) - (1 / 3) * (3 - 2 * (1 / 3)) = (1 - (1 / 3)) * (1 - 2 * (1 / 3))
+  exact spectral_width.press_low_factor (1 / 3)
+
++ spec_press_gates_astra :
+    ((2 : ℚ) * 20 * (1 + 9 * 4096) * 33 ≤ (34 / 100) * 160000000) ∧
+    ((249 : ℚ) * 8 * 1024 < 20 * 1023 * 100) ∧
+    ((1 : ℚ) < (25 / 16) * (65 / 100)) ∧
+    ((1 : ℚ) + (3 / 4) * (3 / 4) = (5 / 4) * (5 / 4))
+  exact spectral_width.press_gates_astra
+
++ spec_press_gates_tuned :
+    ((2 : ℚ) * 5 * (1 + 7 * 2880) * 33 ≤ (34 / 100) * 20000000) ∧
+    ((2 : ℚ) * 256 * 7 < 5 * 719) ∧
+    ((4 : ℚ) * 20000000 * 256 * 7 < (40000000 - 1) * 5 * 719) ∧
+    ((348 / 100 : ℚ) + (6 / 10) < 5) ∧
+    ((16 : ℚ) * (14143 / 10000) * 20000000 < 452600000)
+  exact spectral_width.press_gates_tuned
+
++ spec_stretch_margin_chi :
+    (0 - 81 / 1000 : ℚ) * (6 / 5) * (6 / 5) + (42 / 100) * (6 / 5) - 3 / 10
+      = (81 / 1000) * ((6 / 5) - 1) * (29 / 20 - (6 / 5)) + (22155 / 100000) * ((6 / 5) - 1) + 39 / 1000
+  exact spectral_width.stretch_margin_chi (6 / 5)
+
+-- 16. HJI residual, g=0 branch negative control & Theorem 3' algebra (5 specs)
+
++ spec_hji_remaining_residual :
+    ((2 : ℚ) * (1 + 1) - 1) * (2 * (1 + 1) - 1) - 2 * 2 * 1 * 1 - ((1 / 2) + 2 * (1 / 4)) * ((1 / 2) + 2 * (1 / 4))
+      = (2 * 1 - 1) * (2 * 1 - 1 + 2 * 2 * 1) - ((1 / 2) + 2 * (1 / 4)) * ((1 / 2) + 2 * (1 / 4))
+  exact spectral_width.hji_remaining_residual 2 1 1 (1 / 2) (1 / 4)
+
+-- Negative control: g = 0, A = 1, B = 0, p = 0, D = 0 passes the squared inequality (1 >= 0) yet FAILS g*A - 1 >= 0!
++ spec_ctrl_hji_branch_needed :
+    ((0 : ℚ) + 0 * 0) * (0 + 0 * 0) ≤ (0 * 1 - 1) * (0 * 1 - 1 + 2 * 0 * 0) ∧
+    ((0 : ℚ) * 1 - 1 < 0) := by norm_num
+
++ spec_thm3_prime_excess_balance :
+    2 * ((1 / 10 : ℚ) + (1 / 20) * (2 - 2 * (3 / 5)))
+      = 2 * (1 - 2 * (1 / 20)) * (1 / 10) + (1 / 20) * (4 - 2)
+  exact spectral_width.thm3_prime_excess_balance (1 / 10) (1 / 20) 2 (3 / 5) (by norm_num)
+
++ spec_thm3_prime_L2_pointwise :
+    ((1 + (1 / 10 : ℚ)) * (1 + (1 / 10)) * (1 - (2 * (1 / 10) - 3 * (1 / 10) * (1 / 10))) - 1
+      = (1 / 10) * (1 / 10) * (1 / 10) * (4 + 3 * (1 / 10))) ∧
+    (1 - (1 - 2 * (1 / 10 : ℚ)) * (1 + (1 / 10)) * (1 + (1 / 10))
+      = (1 / 10) * (1 / 10) * (3 + 2 * (1 / 10))) ∧
+    ((2 * (1 / 10 : ℚ) - 3 * (1 / 10) * (1 / 10)) * (1 - 2 * (1 / 10))
+      = 2 * (1 / 10) - 7 * (1 / 10) * (1 / 10) + 6 * (1 / 10) * (1 / 10) * (1 / 10))
+  exact spectral_width.thm3_prime_L2_pointwise (1 / 10)
+
++ spec_r2_certified_constants_gate :
+    ((44715 / 10000 : ℚ) * 2 * (31416 / 10000) < 2810 / 100) ∧
+    (((44715 / 10000 : ℚ) * (31416 / 10000)) * ((44715 / 10000) * (31416 / 10000)) * (8 / 3)
+      < (2295 / 100) * (2295 / 100)) ∧
+    ((25143 / 1000 : ℚ) < (2 * (150085 / 100000) + 1) * 2 * (314159 / 100000)) ∧
+    ((20529 / 1000 : ℚ) * (20529 / 1000)
+      < ((2 * (150085 / 100000) + 1) * (314159 / 100000)) * ((2 * (150085 / 100000) + 1) * (314159 / 100000)) * (8 / 3))
+  exact spectral_width.r2_certified_constants_gate
+
+-- Zero-custom-axiom audit of all 30 Round 2 prelude theorems (#48-#77):
+#axioms spectral_width.graph_truncated_square
+#axioms spectral_width.graph_truncated_psd
+#axioms spectral_width.ctrl_graph_truncated_indefinite
+#axioms spectral_width.graph_trace_retained_square
+#axioms spectral_width.ctrl_graph_trace_dim4
+#axioms spectral_width.pre_reserve_H_square
+#axioms spectral_width.pre_reserve_K_square
+#axioms spectral_width.pre_reserve_pressure_square
+#axioms spectral_width.pre_drift_square
+#axioms spectral_width.stretch_discarded_square
+#axioms spectral_width.stretch_trace_payment
+#axioms spectral_width.graph_alpha_normal_change
+#axioms spectral_width.conformal_graph_cancel
+#axioms spectral_width.conformal_graph_trace_square
+#axioms spectral_width.conformal_drift_coeffs
+#axioms spectral_width.conformal_joint_trace_square
+#axioms spectral_width.conformal_normal_50_prime
+#axioms spectral_width.zero_slope_form_square
+#axioms spectral_width.ctrl_zero_slope_half
+#axioms spectral_width.press_three_G
+#axioms spectral_width.press_h_sq_quarter
+#axioms spectral_width.press_Gt_floor
+#axioms spectral_width.press_low_factor
+#axioms spectral_width.press_gates_astra
+#axioms spectral_width.press_gates_tuned
+#axioms spectral_width.stretch_margin_chi
+#axioms spectral_width.hji_remaining_residual
+#axioms spectral_width.thm3_prime_excess_balance
+#axioms spectral_width.thm3_prime_L2_pointwise
+#axioms spectral_width.r2_certified_constants_gate

@@ -423,6 +423,21 @@ if assignment == nil || prover.checked_assignment(backward, [required], assignme
 if PropositionWitness.new(k).find(backward, [required, k.assume(vars[49][1])]) != nil
   raise "a forced input contradicted a hint"
 
+# A late premise should reach the chain through every form of the
+# trigger, without a second solver recovering a missed assignment.
+trigger = vars[100][1]
+end_gate = vars[47][1]
+off = k.neg_tm(trigger)
+denied = k.neg_tm(end_gate)
+rules = [k.bin("⇒", trigger, end_gate), k.bin("⇒", denied, off),
+         k.bin("∨", off, end_gate), k.neg_tm(k.bin("∧", denied, trigger))]
+rules.each -> (rule)
+  active = backward.add_hyp("rule", rule)
+  start = [k.assume(trigger)]
+  assignment = PropositionWitness.new(k).find(active, start)
+  if assignment == nil || prover.checked_assignment(active, start, assignment, 128) == nil
+    raise "a late trigger failed to reach the gate chain"
+
 # Only rows 1 and 2 allow y. The same equation is true on row 1 and
 # false on row 2. Forcing x as well leaves just row 2.
 relation = k.eq_tm(k.neg_tm(x), y)
@@ -434,6 +449,44 @@ if assignment == nil || assignment[x.vkey].op != OP_TRUE || assignment[y.vkey].o
   raise "a signed equation mixed the demands of different rows"
 if PropositionWitness.new(k).find(sample, [], 3, columns) != nil
   raise "a contradictory pair of rows survived backward propagation"
+
+# A single input can activate several pending constraints, including
+# distinct definitions of the same variable. Each arm is required.
+fan = [k.eq_tm(x, atoms[0]), k.eq_tm(atoms[1], x), k.bin("⇒", x, atoms[2]),
+       k.bin("⇒", atoms[3], k.neg_tm(x)), k.bin("∨", k.neg_tm(x), atoms[4]),
+       k.neg_tm(k.bin("∧", atoms[5], x))]
+pins = [["x", x]] + (atoms.map -> (a) [a.name, a])
+expected_bits = [OP_TRUE, OP_TRUE, OP_TRUE, OP_FALSE, OP_TRUE, OP_FALSE]
+branches = Goal.new(pins, [], k.false_tm)
+fan.each_with_index -> (term, j) branches = branches.add_hyp("branch" + j.to_s, term)
+start = [k.assume(x)]
+assignment = PropositionWitness.new(k).find(branches, start)
+if assignment == nil || prover.checked_assignment(branches, start, assignment) == nil
+  raise "a shared input lost a pending constraint"
+expected_bits.each_with_index -> (op, j)
+  if assignment[atoms[j].vkey].op != op
+    raise "a shared input propagated the wrong polarity"
+
+# The low four rows enumerate x and y. The high four repeat them
+# with the result required true. Check each operand order, including
+# impossible rows and a result with no unassigned arm.
+ops = [[k.bin("∧", x, y), 0x88], [k.bin("∨", x, y), 0xee],
+       [k.bin("⇒", x, y), 0xdd], [k.eq_tm(x, y), 0x99]]
+left = PropFormula.new(x, 0xaa, OP_NONE)
+right = PropFormula.new(y, 0xcc, OP_NONE)
+ops.each -> (pair)
+  result = PropFormula.new(pair[0], 0xf0, OP_NONE)
+  impossible = pair[1] ^ 0xf0
+  [[result, left, right], [result, right, left]].each -> (order)
+    if PropositionWitness.new(k).find(sample, [], impossible, order) != nil
+      raise "an impossible connective row survived"
+    8.times -> (j)
+      bit = 1 << j
+      if (impossible & bit) == 0
+        assignment = PropositionWitness.new(k).find(sample, [], bit, order)
+        if assignment == nil || (assignment[x.vkey].op == OP_TRUE) != ((j & 1) != 0) ||
+            (assignment[y.vkey].op == OP_TRUE) != ((j & 2) != 0)
+          raise "propagation lost a valid connective row"
 
 # Denying q0 makes this chain alternate. Each alias appears before
 # the expression that determines it, in reverse dependency order.

@@ -313,6 +313,16 @@ def main():
     circuit_names, values = zip(*columns)
     rows = list(zip(*values))
     cases = [signed(t, t[1][target]) for t in columns[-8:]]
+    # Force the same outputs indirectly. Each rule must transmit the
+    # value of its trigger before the circuit inputs can be inferred.
+    for trigger, output in zip(columns[:4], columns[-4:]):
+        a = signed(trigger, not trigger[1][target])
+        b = signed(output, not output[1][target])
+        na, nb = signed(a, True), signed(b, True)
+        rules = (combine(a, implies, b), combine(nb, implies, na),
+                 combine(na, disj, b), signed(combine(nb, conj, a), True))
+        for rule in rules:
+            cases.append(combine(rule, implies, na))
     assert all(values.count(False) == 1 for _, values in cases)
     for premises in (equations, reversed(equations)):
         audit(binary, circuit_names, rows, cases, premises)

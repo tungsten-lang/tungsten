@@ -424,6 +424,7 @@ PROP_TABLE_FACTS = 16
     @pending = []
     @collecting = true
     @equations = nil
+    @waiting = nil
     # An open table row fixes the required polarity of every column.
     # If even the outer formula overflowed, start from the full sequent.
     if rows != 0
@@ -433,10 +434,9 @@ PROP_TABLE_FACTS = 16
       demand(goal.concl, 0, -1)
       goal.hyps.each -> (h) demand(h[1], -1, 0)
       hints.each -> (th) demand(th.concl, -1, 0)
-    # First pass fixed output values back through defining equations.
-    # Stay in collection mode so any newly exposed choices wait until
-    # all deterministic requirements have reached the inputs.
-    if @equations != nil
+    # Propagate fixed literals before guessing. Stay in collection mode
+    # so a newly exposed choice can also wait for its inputs.
+    if @waiting != nil
       while !@ready.empty?() && @live != 0
         propagate(@ready.pop)
     # A deferred choice can request another equation before its turn.
@@ -467,46 +467,82 @@ PROP_TABLE_FACTS = 16
     @pending[i] = nil
     demand_binary(t, binop_opcode(t), @pending[i + 1] & @live, @pending[i + 2] & @live)
 
-  # Store one queue offset per variable, plus one to reserve zero.
-  # Prefer a defining expression over an alias such as x ↔ y.
-  -> index_equation(t, other)
+  # Lookahead prefers one definition, but a fixed value can constrain
+  # every occurrence. Store the first waiting position directly and
+  # link additional uses only for shared variables. Zero is unused and
+  # a negative position denotes the right side of the constraint.
+  -> watch(t, other, op, right)
     t = prop_parity_operand(t)
     if t.tag != :var
       return
     id = @ids[t.vkey]
     if id == nil
       return
-    if @equations == nil
-      @equations = i64[@yes.size]
+    pos = @pending.size + 1
+    if op == OP_EQ
+      if @equations == nil
+        @equations = i64[@yes.size]
+      if @equations[id] == 0 || prop_parity_operand(other).tag != :var
+        @equations[id] = pos
+    if @waiting == nil
+      @waiting = i64[@yes.size]
+      @links = nil
       @ready = []
-    if @equations[id] == 0 || prop_parity_operand(other).tag != :var
-      @equations[id] = @pending.size + 1
-      if (@yes[id] | @no[id]) != 0
-        @ready.push(id)
+    if right
+      pos = -pos
+    if (@yes[id] | @no[id]) != 0
+      @ready.push(pos)
+    else
+      if @waiting[id] != 0
+        if @links == nil
+          @links = {}
+        @links[pos] = @waiting[id]
+      @waiting[id] = pos
 
-  # A known literal determines the other side of an equivalence. Consume
-  # the constraint only when every required row has a value. Other rows,
-  # aliases and duplicate definitions still go through the normal queue.
-  -> propagate(id)
-    i = @equations[id] - 1
-    if i < 0 || @pending[i] == nil
+  -> wake(id)
+    pos = @waiting[id]
+    @waiting[id] = 0
+    while pos != nil
+      @ready.push(pos)
+      pos = @links == nil ? nil : @links[pos]
+
+  # Both sides can be ready. Consume the constraint at most once, and
+  # only when the selected literal has a value on every required row.
+  -> propagate(pos)
+    right = pos < 0
+    i = (right ? -pos : pos) - 1
+    t = @pending[i]
+    if t == nil
       return
+    side = right ? t.b : t.a.b
+    other = right ? t.a.b : t.b
+    op = binop_opcode(t)
+    # Treat p ⇒ q as ¬p ∨ q, including when q is the known side.
+    flip = op == OP_IMP && !right
+    while side.tag == :app && side.a.op == OP_NOT
+      flip = !flip
+      side = side.b
+    id = @ids[side.vkey]
+    positive = flip ? @no[id] : @yes[id]
+    negative = flip ? @yes[id] : @no[id]
     yes = @pending[i + 1] & @live
     no = @pending[i + 2] & @live
-    if ((yes | no) & (-1 - (@yes[id] | @no[id]))) != 0
+    if ((yes | no) & (-1 - (positive | negative))) != 0
       return
-    t = @pending[i]
     @pending[i] = nil
-    @equations[id] = 0
-    side = t.a.b
-    other = t.b
-    atom = prop_parity_operand(side)
-    if atom.tag != :var || @ids[atom.vkey] != id
-      side, other = other, side
-    while side.tag == :app && side.a.op == OP_NOT
-      yes, no = no, yes
-      side = side.b
-    demand(other, (yes & @yes[id]) | (no & @no[id]), (no & @yes[id]) | (yes & @no[id]))
+    if op == OP_EQ
+      demand(other, (yes & positive) | (no & negative), (no & positive) | (yes & negative))
+      return
+    # Reject impossible rows. A decisive literal needs no second arm.
+    if op == OP_AND
+      @live = @live & (-1 - (yes & negative))
+      no = no & positive
+    else
+      @live = @live & (-1 - (no & positive))
+      yes = yes & negative
+      if op == OP_IMP && right
+        yes, no = no, yes
+    demand(other, yes, no)
 
   # On each live row a term is either forced true, forced false or
   # still open. Return both masks through scratch fields so recursion
@@ -582,8 +618,8 @@ PROP_TABLE_FACTS = 16
       @yes[id] = @yes[id] | yes
       @no[id] = @no[id] | no
       @live = @live & (-1 - (@yes[id] & @no[id]))
-      if @collecting && @equations != nil && @equations[id] != 0
-        @ready.push(id)
+      if @collecting && @waiting != nil && @waiting[id] != 0
+        wake(id)
       return
     op = prop_opcode(t)
     if op == OP_NONE
@@ -595,9 +631,8 @@ PROP_TABLE_FACTS = 16
     # A true conjunction and a false disjunction or implication force
     # both children. Save choices as flat triples to avoid a list per node.
     if @collecting && (op == OP_EQ || (op == OP_AND ? no : yes) != 0)
-      if op == OP_EQ
-        index_equation(t.a.b, t.b)
-        index_equation(t.b, t.a.b)
+      watch(t.a.b, t.b, op, false)
+      watch(t.b, t.a.b, op, true)
       @pending.push(t)
       @pending.push(yes)
       @pending.push(no)

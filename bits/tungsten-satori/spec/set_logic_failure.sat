@@ -1,0 +1,33 @@
+import set_indexed
++ bad_union (A B : set α) : A ∪ B ⊆ A := by auto
++ reverse (A B : set α) (h : A ⊆ B) : B ⊆ A := by auto
++ at_one_point (w : α) (A B : set α) (h : A w ↔ B w) : A = B := by auto
++ captured (w : α) (A B : set α) (h : A w → B w) : A ⊆ B := by auto
++ permuted (R S : α → α → Prop) (h : ∀ x y, R x y ↔ S y x) : R = S := by auto
++ constant (f : α → α) (A : set α) (x : α) (h : A x) : set.preimage f A = set.univ := by auto
++ independent (P Q : α → Prop) : (∃ x, P x) ∧ (∃ x, Q x) → ∃ x, P x ∧ Q x := by auto
++ varying (P Q : α → Prop) : (∀ x, P x ∨ Q x) → (∀ x, P x) ∨ (∀ x, Q x) := by auto
++ exchange (R : α → β → Prop) : (∀ x, ∃ y, R x y) → ∃ y, ∀ x, R x y := by auto
++ some_not_all (P : α → Prop) (h : ¬∀ x, P x) : ∀ x, ¬P x := by auto
++ image_inter (f : α → β) (A B : set α) : set.image f (A ∩ B) = set.image f A ∩ set.image f B := by auto
++ image_preimage (f : α → β) (B : set β) : set.image f (set.preimage f B) = B := by auto
++ preimage_image (f : α → β) (A : set α) : set.preimage f (set.image f A) = A := by auto
++ image_diff (f : α → β) (A B : set α) : set.image f (set.diff A B) ⊆ set.diff (set.image f A) (set.image f B) := by auto
++ missing_inj (f : β → γ) (g : α → β) (hf : function.injective f) : function.injective (f ∘ g) := by auto
++ missing_surj (f : β → γ) (g : α → β) (hg : function.surjective g) : function.surjective (f ∘ g) := by auto
++ nonconstant (A : set α) (h : ∃ x, A x) (k : ∃ x, ¬A x) : A = set.univ := by auto
++ nonconstant_hint (A B : set α) (h : ∃ x, A x) (k : ∃ x, ¬A x) : A ∪ B ⊆ B := by auto [k]
++ bad_guard (P : α → β → Prop) (A : set α) (h : ∀ x ∈ A, ∃ y, P x y) : ∃ f : α → β, ∀ x, P x (f x) := by auto
++ bad_two (P Q : α → β → Prop) (h : ∀ x, ∃ y, P x y ∨ Q x y) : ∃ f : α → β, ∀ x, P x (f x) := by auto
++ bad_pair (R : α → β → β → Prop) (h : ∀ x, ∃ y z, R x y z) : ∃ f : α → β, ∀ x, R x (f x) (f x) := by auto
++ bad_dual (P : α → β → Prop) (h : ∀ f : α → β, ∃ i, P i (f i)) : ∀ i j, P i j := by auto
++ bad_dual2 (P : α → β → Prop) (h : ∃ f : α → β, ∀ i, P i (f i)) : ∃ i, ∀ j, P i j := by auto
++ bad_image_iinter (f : α → β) (F : ι → set α) : set.image f (set.iinter F) = set.iinter (fun i => set.image f (F i)) := by auto
++ bad_uniform (F : ι → κ → set α) : set.iinter (fun i => set.iunion (F i)) = set.iunion (fun j => set.iinter (fun i => F i j)) := by auto
++ bad_iunion (F : ι → set α) (i : ι) : set.iunion F ⊆ F i := by auto
++ bad_iinter (F : ι → set α) (i : ι) : F i ⊆ set.iinter F := by auto
++ wrong_input (R : α → β → Prop) (a : α) : ∃ f : α → β, ∀ x, R x (f a) ↔ ∃ y, R x y := by auto
++ wrong_counterexample (R : α → β → Prop) (a : α) : ∃ f : α → β, ∀ x, R x (f a) ↔ ∀ y, R x y := by auto
++ empty_guard (A P : set α) : ∃ x ∈ A, P x ↔ ∀ y ∈ A, P y := by auto
++ merged_choices (P Q : α → Prop) : ∃ x, (P x ↔ ∀ y, P y) ∧ (Q x ↔ ∃ y, Q y) := by auto
++ constant_truth (P : α → Prop) : ∃ x, ∀ y, P x ↔ P y := by auto

@@ -348,6 +348,35 @@ def main():
     for premises in (equations, reversed(equations)):
         audit(binary, circuit_names, rows, cases, premises)
 
+    # Each output supplies a choice and the fact that resolves it.
+    # Only the first gate reads the initial input, so recovering its
+    # value requires following the entire chain in reverse.
+    columns = list(zip(names, zip(*valuations)))
+    equations = []
+    initial = previous = signed(columns[0], not columns[0][1][target])
+    cases = []
+    for i in range(96):
+        side = columns[1 + i % 7]
+        signal = signed(side, not side[1][target])
+        if i % 4 == 0:
+            choice = combine(signal, implies, previous)
+        elif i % 4 == 1:
+            choice = combine(previous, disj, signed(signal, True))
+        elif i % 4 == 2:
+            choice = signed(combine(signal, conj, signed(previous, True)), True)
+        else:
+            choice = combine(previous, iff, signal)
+        previous = gate(choice, conj, signal) if i % 3 else gate(signal, conj, choice)
+        if i >= 88:
+            valid = combine(previous, implies, initial)
+            altered = combine(previous, implies, signed(initial, True))
+            assert all(valid[1]) and altered[1].count(False) == 1
+            cases.extend([valid, altered])
+    circuit_names, values = zip(*columns)
+    rows = list(zip(*values))
+    for premises in (equations, reversed(equations)):
+        audit(binary, circuit_names, rows, cases, premises)
+
     # Each disjunction is false only when every literal is false.
     # The implication chain requires the opposite signs on all but
     # the final literal. Both have the same unique failing row, so

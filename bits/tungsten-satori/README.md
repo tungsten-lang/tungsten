@@ -229,7 +229,7 @@ and shadowing](spec/instance_depth.sat).
 ## Terms
 
 `fun x => e`, `∀ x y : τ, P`, `∃ x, P`, `∃! x, P`, bounded forms `∀ x ∈ S, P`,
-`∀ i < n, P`, `∃ i ≤ n, P`; `¬ ∧ ∨ → ↔ = ≠ < ≤ > ≥ ∈ ∉ ⊆ ∣`, `+ - * / % ^`, chains
+`∀ i < n, P`, `∃ i ≤ n, P`; `¬ ∧ ∨ → ↔ = ≠ < ≤ > ≥ ∈ ∉ ⊆ ∪ ∩ ∘ ∣`, `+ - * / % ^`, chains
 `a < b < c`; `if c then a else b`; `let x := v; e`; lists `[a, b]`, `x :: xs`,
 `xs ++ ys`; tuples `(a, b)`; sets `{x | P x}`, `{a, b}`; `|x|`; `(e : τ)`, which
 inserts the coercions ℕ→ℤ→ℚ→ℝ; `∑ i < n, f i`, `∑ x ∈ l, f x`, `∏`; projections
@@ -256,6 +256,101 @@ named, in order, and variables are inferred from the proofs as usual. In `have h
 the hypotheses that were skipped stay hypotheses of `h`; `apply thm (hbc := h2)` opens them as
 goals. A local hypothesis has names for its quantified variables only.
 [Examples](spec/named_arguments.sat)
+
+### Sets, functions and quantifiers
+
+A `set α` is a predicate. The default prelude supplies `∪`, `∩`, `⊆`, `set.empty`,
+`set.univ`, `set.singleton`, `set.compl`, `set.diff`, `set.image`, `set.preimage` and
+`set.range`. Function composition uses `∘`, so `(g ∘ f) x` simplifies to `g (f x)`.
+
+```satori
++ distribute (A B C : set α) : A ∩ (B ∪ C) = A ∩ B ∪ A ∩ C := by auto
++ adjoint (f : α → β) (A : set α) (B : set β) :
+    set.image f A ⊆ B ↔ A ⊆ set.preimage f B := by auto
++ choose_values (P : α → β → Prop) (h : ∀ x, ∃ y, P x y) :
+    ∃ f : α → β, ∀ x, P x (f x) := by auto
+```
+
+`auto` introduces fresh arguments for function equalities, specializes local
+facts at relevant points and checks the remaining logic with the kernel.
+An existential premise supplies a witness local to its branch. A family of
+existence proofs can supply a function, preserving the guards on each input.
+When a proof needs a specific witness, use `choose f hf using h` or `use`.
+Search is bounded. Failure alone says nothing about validity.
+
+For a false inclusion such as `A ∪ B ⊆ A`, Satori can report
+`A = set.empty, B = set.univ`. It checks every original premise and hint
+and proves the negation of the instantiated goal before reporting the model.
+
+| Import | Additional lemmas |
+| --- | --- |
+| [`set_algebra`](prelude/set_algebra.sat) | Rewrites for unions, complements, differences, images and preimages. Injectivity suffices for images to preserve intersections. |
+| [`set_indexed`](prelude/set_indexed.sat) | Indexed unions and intersections, their bounds, De Morgan's laws and complete distributivity. |
+| [`quantifiers`](prelude/quantifiers.sat) | Monotonicity, congruence, binder exchange and bounded quantifier laws. |
+| [`choice`](prelude/choice.sat) | Guarded choices, paired witnesses and functions selecting examples or counterexamples. |
+| [`function_inverse`](prelude/function_inverse.sat) | A chosen inverse and separate cancellation laws under injectivity and surjectivity. |
+| [`set_fixed_point`](prelude/set_fixed_point.sat) | Knaster–Tarski for monotone operators on sets, bounds and duality by complementation. |
+| [`cardinality`](prelude/cardinality.sat) | Cantor's diagonal argument, Lawvere's fixed-point theorem and Cantor–Schröder–Bernstein. |
+| [`reachability`](prelude/reachability.sat) | Directed paths, closed sets separating vertices and a least fixed point for reachability. |
+| [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
+| [`ranking`](prelude/ranking.sat) | Lexicographic termination proofs and a limit on ranking into any fixed terminating relation. |
+
+For example, the two injections below determine a bijection. The proof
+uses a least fixed point to split the domain and chooses one partner for
+each element. The kernel checks that the partners are unique and that
+every element of the codomain occurs.
+
+```satori
+import cardinality
++ compare (f : α → β) (g : β → α) (hf : function.injective f)
+    (hg : function.injective g) : ∃ h : α → β, function.bijective h := by auto
+#axioms compare
+```
+
+Given `e : A = B`, `congrArg set.compl e` proves `set.compl A = set.compl B`.
+Satori can infer the element type from `e`. Given `h : f = g`, `congrFun h x`
+proves `f x = g x`. Both `rfl` and `exact rfl` can expose an equation behind
+a named predicate such as `x ∈ set.singleton x`. The `assumption` tactic also recognizes a named
+property and its defining formula, such as `set.monotone F` and
+`∀ A B, A ⊆ B → F A ⊆ F B`.
+
+See the [cardinality proofs](spec/cardinality.sat), [set proofs](spec/set_logic.sat),
+[negative controls](spec/set_logic_failure.sat) and
+[independent checks of sets and quantifiers](spec/auto_set_algebra.py).
+
+### Directed paths and termination
+
+After `import graph`, `auto` can join edges and previously proved paths.
+It searches breadth first and replays a shortest path through the local
+facts. Equalities can identify two endpoints, including under a function.
+
+```satori
+import graph
++ join (R : α → α → Prop) (a b c d : α)
+    (first : R a b) (same : b = c) (rest : reachable R c d) :
+    reachable R a d := by auto
+```
+
+For a general relation `R`, supply `∀ x y z, R x y → R y z → R x z` to
+chain positive-length paths. A cycle can prove `R x x`. A missing edge
+does not prove non-reachability. To rule out a path, use
+`reachable.not_of_closed` with a set that contains the start, excludes the
+destination and is preserved by each step. See the [examples](spec/reachability.sat)
+and [independent graph checks](spec/auto_relation_paths.py).
+
+```satori
+import ranking
++ finite (R : α → α → Prop) (a : α) (rank : α → ℕ)
+    (smaller : ∀ x y, R x y → rank y < rank x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+```
+
+A state above all natural numbers can first jump to any natural number
+and then descend. Every path ends, yet no single natural number bounds
+all path lengths from that state. `relation.no_natural_rank` proves the
+obstruction and `relation.pair_rank` supplies a lexicographic pair.
+More generally, `relation.no_universal_rank` constructs a counterexample
+to each fixed terminating target relation. See the [ranking proofs](spec/ranking.sat).
 
 ### Dimension-carrying types
 
@@ -531,6 +626,11 @@ and `calc` retain their existing proof blocks.
   It follows true conjunctions, false disjunctions and false implications
   through the defining equations, including negated outputs. It can reuse
   the resulting proofs to establish other outputs or a contradiction.
+  When a gate leaves a choice, a later fact can resolve it. For example,
+  given `R ↔ ((P ∨ Q) ∧ ¬P)` and `R`, Satori can use `¬P` to prove `Q`.
+  It also follows one-way rules such as `Q → S`. A pending disjunction
+  is revisited when one of its literals becomes false. If a literal
+  becomes true, the other alternative remains unconstrained.
   Satori can also compare circuits for every value of their inputs.
   For example, from `P ↔ (X → Y)` and `Q ↔ (Y ∨ ¬X)` it can derive
   `P ↔ Q`. It checks each gate with a small truth table, reusing an
@@ -2145,6 +2245,9 @@ In each equation order it checks eight direct output claims, 16 claims
 with a single trigger and 16 claims with a compound condition. Each
 has a unique counterexample. It also checks eight proofs that a known
 output forces an input and eight counterexamples after flipping the input.
+Another 96 gates each combine a choice with the fact needed to resolve
+it. For both equation orders the audit checks eight proofs that a late
+output forces the first input and eight counterexamples to the opposite claim.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

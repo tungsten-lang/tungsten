@@ -44,13 +44,14 @@ PROP_TABLE_FACTS = 16
     @left.mixed?(rows) ? @left.split_atom(rows) : @right.split_atom(rows)
 
 + PropositionTable
-  ro :assignment, :overflow
+  ro :assignment, :overflow, :open_rows, :atoms
 
   -> new(@d)
     @k = @d.k
     @atoms = []
     @assignment = nil
     @overflow = false
+    @open_rows = nil
     @nodes = 96
     @expand = nil
 
@@ -312,9 +313,8 @@ PROP_TABLE_FACTS = 16
           if remaining == 0
             break
     if remaining != 0
-      if @expand != nil
-        @open_rows = remaining
-      elsif @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
+      @open_rows = remaining
+      if @expand == nil && @atoms.all?(-> (a) a.term.tag == :var) && goal.fixes.all?(-> (entry) entry[1].ty == TY_BOOL_SINGLETON)
         @assignment = {}
         goal.fixes.each -> (entry) @assignment[entry[1].vkey] = @k.false_tm
         @atoms.each -> (a)

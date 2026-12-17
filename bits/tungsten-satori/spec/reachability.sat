@@ -1,0 +1,54 @@
+import reachability
++ self_path (R : α → α → Prop) (x : α) : reachable R x x := by auto
++ mixed (R : α → α → Prop) (a b c d e f : α)
+    (tail : R e f) (middle : reachable R b c ∧ R c d)
+    (first : R a b) (more : reachable R d e) : reachable R a f := by auto
++ cycle (R : α → α → Prop) (a b c d : α)
+    (ba : R b a) (ab : R a b) (bc : R b c) (cd : R c d) : reachable R a d := by auto
++ chain (R : α → α → Prop) (a b c d e f g : α)
+    (t : ∀ x y z, R x y → R y z → R x z)
+    (h : R a b ∧ R b c ∧ R c d ∧ R d e ∧ R e f ∧ R f g) : R a g := by auto
++ return_path (R : α → α → Prop) (a b c : α)
+    (t : ∀ x y z, R x y → R y z → R x z)
+    (h : R a b ∧ R b c ∧ R c a) : R a a := by auto
++ sets (A B C D E F G : set α) (h : A ⊆ B ∧ B ⊆ C ∧ C ⊆ D ∧ D ⊆ E ∧ E ⊆ F ∧ F ⊆ G) : A ⊆ G := by auto
++ collapse (R : α → α → Prop) (x y : α) (h : reachable (reachable R) x y) : reachable R x y
+  rw [reachable.idem R] at h
+  exact h
++ reverse_path (R : α → α → Prop) (x y : α) (h : reachable R x y) : reachable (fun a b => R b a) y x
+  exact reachable.reverse R x y h
++ invariant (R : α → α → Prop) (S : set α) (x y : α) (hx : S x) (hy : ¬S y)
+    (h : ∀ a b, S a → R a b → S b) : ¬reachable R x y
+  exact reachable.not_of_closed R x y S hx hy h
++ cut (R : α → α → Prop) (x y : α) (h : ¬reachable R x y) :
+    ∃ S : set α, x ∈ S ∧ y ∉ S ∧ ∀ a b, a ∈ S → R a b → b ∈ S
+  exact (reachable.cut R x y).mp h
++ reach_eq (R : α → α → Prop) (x : α) : reachable R x = set.lfp (reachable.expand R x)
+  exact reachable.lfp R x
+
++ diagonal (R : α → α → Prop) (a b : α) (h : b = a) : reachable R a b := by auto
++ middle (R : α → α → Prop) (a b c d : α) (h : b = c) (e : R a b) (f : R c d) : reachable R a d := by auto
++ nested (R : α → α → Prop) (a b c d : α) (f : α → α) (h : b = c)
+    (e : R a (f b)) (k : R (f c) d) : reachable R a d := by auto
++ cross (R : α → α → Prop) (a b c d e f : α) (h : b = c) (left : R a b) (right : R c d)
+    (first : a = e) (last : f = d) : reachable R e f := by auto
++ tr (R : α → α → Prop) (a b c d : α) (h : b = c) (e : R a b) (f : R c d)
+    (t : ∀ x y z, R x y → R y z → R x z) : R a d := by auto
++ collision (R : α → α → Prop) (Aa BB x y : α)
+    (near : R x Aa) (right : R x BB) (finish : R BB y) : reachable R x y := by auto
+
+opaque link : ℕ → ℕ → Prop
+axiom shortcut : link 0 3
+axiom bridge : link 0 1
+axiom second : link 1 2
+axiom last : link 2 3
+axiom detour : link 1 0
+axiom transit : ∀ x y z, link x y → link y z → link x z
++ prefer_direct : reachable link 0 3 := by auto [bridge, second, last, shortcut, detour]
++ use_only_path : reachable link 0 3 := by auto [bridge, second, last, detour]
++ trans_hint : link 0 3 := by auto [bridge, second, last, detour, transit]
+#axioms prefer_direct
+#axioms use_only_path
+#axioms trans_hint
+#axioms reachable.lfp
+#axioms reachable.cut

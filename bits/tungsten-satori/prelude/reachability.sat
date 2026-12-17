@@ -1,0 +1,112 @@
+-- Directed reachability as the least closed set containing its source.
+import graph
+import set_fixed_point
+
++ reachable.induct (R : α → α → Prop) (x y : α) (h : reachable R x y)
+    (P : α → Prop) (base : P x) (step : ∀ a b, P a → R a b → P b) : P y
+  unfold reachable at h
+  exact h P base step
+
++ reachable.map (R : α → α → Prop) (S : β → β → Prop) (f : α → β)
+    (step : ∀ a b, R a b → reachable S (f a) (f b)) (x y : α)
+    (h : reachable R x y) : reachable S (f x) (f y)
+  apply reachable.induct R x y h (fun v => reachable S (f x) (f v))
+  · exact reachable.refl S (f x)
+  · intro a b ha e
+    exact reachable.trans S (f x) (f a) (f b) ha (step a b e)
+
++ reachable.mono (R S : α → α → Prop) (sub : ∀ a b, R a b → S a b)
+    (x y : α) (h : reachable R x y) : reachable S x y
+  apply reachable.induct R x y h (reachable S x)
+  · exact reachable.refl S x
+  · intro a b ha e
+    exact reachable.step S x a b ha (sub a b e)
+
++ reachable.reverse (R : α → α → Prop) (x y : α)
+    (h : reachable R x y) : reachable (fun a b => R b a) y x
+  apply reachable.induct R x y h (fun v => reachable (fun a b => R b a) v x)
+  · exact reachable.refl (fun a b => R b a) x
+  · intro a b ha e
+    have r : reachable (fun a b => R b a) b a := by
+      apply reachable.of_edge
+      exact e
+    exact reachable.trans (fun a b => R b a) b a x r ha
+
++ reachable.symm (R : α → α → Prop) (s : ∀ a b, R a b → R b a)
+    (x y : α) (h : reachable R x y) : reachable R y x
+  apply reachable.induct R x y h (fun v => reachable R v x)
+  · exact reachable.refl R x
+  · intro a b ha e
+    have r := s a b e
+    auto
+
+@[simp] + reachable.idem (R : α → α → Prop) : reachable (reachable R) = reachable R
+  apply function.ext
+  intro x
+  apply function.ext
+  intro y
+  constructor
+  · intro h
+    apply reachable.induct (reachable R) x y h (reachable R x)
+    · exact reachable.refl R x
+    · intro a b ha e
+      exact reachable.trans R x a b ha e
+  · intro h
+    exact reachable.of_edge (reachable R) x y h
+
+-- Non-reachability needs a separating invariant. The absence of an
+-- explicit path among the local hypotheses is insufficient.
++ reachable.not_of_closed (R : α → α → Prop) (x y : α) (S : set α)
+    (hx : x ∈ S) (hy : y ∉ S) (closed : ∀ a b, a ∈ S → R a b → b ∈ S) : ¬reachable R x y
+  intro h
+  exact hy (reachable.induct R x y h S hx closed)
+
++ reachable.cut (R : α → α → Prop) (x y : α) :
+    ¬reachable R x y ↔ ∃ S : set α, x ∈ S ∧ y ∉ S ∧ ∀ a b, a ∈ S → R a b → b ∈ S
+  constructor
+  · intro hn
+    refine ⟨reachable R x, reachable.refl R x, hn, ?_⟩
+    intro a b ha e
+    exact reachable.step R x a b ha e
+  · intro h
+    obtain ⟨S, hx, hy, closed⟩ := h
+    exact reachable.not_of_closed R x y S hx hy closed
+
+-> reachable.expand (R : α → α → Prop) (x : α) (S : set α) : set α :=
+  fun y => y = x ∨ ∃ z ∈ S, R z y
+
++ reachable.monotone (R : α → α → Prop) (x : α) : set.monotone (reachable.expand R x)
+  unfold set.monotone
+  intro A B h
+  unfold subset reachable.expand
+  auto
+
++ reachable.lfp (R : α → α → Prop) (x : α) : reachable R x = set.lfp (reachable.expand R x)
+  apply set.subset_antisymm
+  · unfold subset
+    intro y h
+    have eq := set.lfp_fixed (reachable.expand R x) (reachable.monotone R x)
+    apply reachable.induct R x y h (set.lfp (reachable.expand R x))
+    · rw [← eq]
+      simp [reachable.expand]
+    · intro a b ha e
+      rw [← eq]
+      unfold reachable.expand
+      right
+      exact ⟨a, ha, e⟩
+  · apply set.lfp_subset
+    unfold subset reachable.expand
+    intro y h
+    obtain r | p := h
+    · rw [r]
+      exact reachable.refl R x
+    · obtain ⟨z, hz, e⟩ := p
+      exact reachable.step R x z y hz e
+
++ reachable.cases (R : α → α → Prop) (x y : α) :
+    reachable R x y ↔ y = x ∨ ∃ z, reachable R x z ∧ R z y
+  have eq := set.lfp_fixed (reachable.expand R x) (reachable.monotone R x)
+  rw [← reachable.lfp R x] at eq
+  have at_y := congrFun eq y
+  unfold reachable.expand at at_y
+  exact at_y.symm

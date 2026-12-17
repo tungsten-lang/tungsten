@@ -12,3 +12,36 @@
   use fun x => choice (P x)
   intro x
   exact choice.spec (P x) (total x)
+
+-- Guards restrict the specification, even though the function is total.
++ choice.guarded (P : α → β → Prop) (A : set α) :
+    (∀ x ∈ A, ∃ y, P x y) ↔ ∃ f : α → β, ∀ x ∈ A, P x (f x) := by auto
+
++ choice.function_iff (P : α → β → Prop) :
+    (∀ x, ∃ y, P x y) ↔ ∃ f : α → β, ∀ x, P x (f x) := by auto
+
++ choice.function_pair (R : α → β → γ → Prop) (h : ∀ x, ∃ y z, R x y z) :
+    ∃ f : α → β, ∃ g : α → γ, ∀ x, R x (f x) (g x) := by auto
+
++ choice.dual (P : α → β → Prop) :
+    (∀ f : α → β, ∃ i, P i (f i)) ↔ ∃ i, ∀ j, P i j := by auto
+
+-- Witnesses for predicates on an inhabited type. The first law is
+-- the drinker's paradox. A false predicate at the chosen point is a
+-- counterexample to universality whenever such a point exists.
++ choice.forall_witness (P : α → Prop) : ∃ x, P x ↔ ∀ y, P y := by auto
++ choice.exists_witness (P : α → Prop) : ∃ x, P x ↔ ∃ y, P y := by auto
++ choice.drinker (P : α → Prop) : ∃ x, P x → ∀ y, P y := by auto
+
++ choice.bounded_forall (A : set α) (P : α → Prop) (h : ∃ x, x ∈ A) :
+    ∃ x ∈ A, P x ↔ ∀ y ∈ A, P y := by auto
++ choice.bounded_exists (A : set α) (P : α → Prop) (h : ∃ x, x ∈ A) :
+    ∃ x ∈ A, P x ↔ ∃ y ∈ A, P y := by auto
+
+-- Choose a witness or a counterexample independently in every fiber.
++ choice.skolem (R : α → β → Prop) :
+    ∃ f : α → β, ∀ x, R x (f x) ↔ ∃ y, R x y := by auto
++ choice.counterexample (R : α → β → Prop) :
+    ∃ f : α → β, ∀ x, R x (f x) ↔ ∀ y, R x y := by auto
++ choice.paired_witnesses (P : α → Prop) (Q : β → Prop) :
+    ∃ x y, (P x ↔ ∀ a, P a) ∧ (Q y ↔ ∃ b, Q b) := by auto

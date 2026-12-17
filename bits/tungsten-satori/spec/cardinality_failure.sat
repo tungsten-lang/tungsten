@@ -1,0 +1,21 @@
+import cardinality
++ missing_left (f : α → β) (g : β → α) (hg : function.injective g) : ∃ h : α → β, function.bijective h := by auto
++ missing_right (f : α → β) (g : β → α) (hf : function.injective f) : ∃ h : α → β, function.bijective h := by auto
++ missing_onto (f : α → α → β) (g : β → β) : ∃ x, g x = x := by auto
++ missing_order (F : set α → set α) : ∃ S, F S = S := by auto
++ wrong_order (F : set α → set α) (h : ∀ A B, A ⊆ B → F B ⊆ F A) : set.monotone F := by assumption
++ wrong_function (F G : set α → set α) (h : ∀ A B, A ⊆ B → F A ⊆ F B) : set.monotone G := by assumption
++ test_refl (u : α) : u = u := by rfl
++ disagree (A B : set α) (h : A = B) : set.compl A = B := by exact congrArg set.compl h
++ wrong_arg (x y : ℕ) (h : x = y) : x = y := by exact congrArg set.compl h
++ blocked : (function.id : set ℕ → set ℕ) = function.id := by exact test_refl set.compl
++ ambiguous (a : ℕ) : a = a
+  have mystery := test_refl set.compl
+  rfl
++ bad_inv (f : α → β) (h : function.injective f) : function.left_inverse f (function.inv f) := by auto
++ bad_rev (f : α → β) (h : function.surjective f) : function.left_inverse (function.inv f) f := by auto
++ bad_no_inj : ¬∃ f : α → set α, function.injective f := by auto
++ bad_no_reverse : ¬∃ f : set α → α, function.surjective f := by auto
++ bad_rfl (x y : α) : x ∈ set.singleton y := by rfl
++ bad_proof (x y : α) : x ∈ set.singleton y := by exact rfl
++ bad_prop (x : α) (P : set α) : P x := by rfl

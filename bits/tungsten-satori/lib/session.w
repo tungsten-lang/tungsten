@@ -5,7 +5,11 @@ SATC_TOOLCHAIN_CACHE = {}
 
 SATC_LIB_FILES = [
   "term.w", "printer.w", "checkers.w", "eval.w", "kernel.w", "derived.w",
-  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "integer_intervals.w", "congruence.w", "satbridge.w",
+  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "integer_intervals.w",
+  "finite_choices.w", "omega_guards.w", "omega_partitions.w", "omega_sums.w",
+  "integer_differences.w", "integer_exclusions.w", "distinct_interval.w", "congruence.w",
+  "proposition_table.w", "proposition_parity.w", "proposition_clauses.w", "proposition_implications.w",
+  "predicate_logic.w", "relation_paths.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "tactics.w", "pattern.w",
   "session.w", "satori.w", "find.w"
 ]

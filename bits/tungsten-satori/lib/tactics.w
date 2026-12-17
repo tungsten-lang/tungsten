@@ -57,6 +57,7 @@ NL_NAT_FACTOR_LIMIT = 24
 # A variable the declaration bound with a dimension-carrying type is shown
 # with it: `A : Mat m n` rather than the erased `A : ℕ → ℕ → complex`.
 SATORI_GOAL_ELAB = {}
+ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 
 -> goal_fix_type_show(f)
   el = SATORI_GOAL_ELAB["elab"]
@@ -109,6 +110,17 @@ SATORI_GOAL_ELAB = {}
     @definitions = Array.new(64)
     @aliases = Array.new(64)
     @rules = {}
+
+# A hypothetical function and the kernel proof of its specification
+# after substitution of the actual choice term.
++ FunctionChoice
+  ro :symbol, :specification
+
+  -> new(@symbol, @specification, @term, @proof)
+    nil
+
+  -> eliminate(d, proof)
+    d.prove_hyp(@proof, d.k.inst(proof, [[@symbol, @term]]))
 
 + Prover
   ro :k, :d, :session
@@ -619,7 +631,7 @@ SATORI_GOAL_ELAB = {}
         if proof != nil
           return close(g, fit(g, proof))
       begin
-        tac_auto(g, 3, hints, [24, 4], [])
+        tac_auto(g, 3, hints, [24, 4], [], false, true)
       rescue e
         if e.to_s == "auto failed" && @goals.size > 0
           goal = first_goal.goal
@@ -950,10 +962,10 @@ SATORI_GOAL_ELAB = {}
           if remaining <= 0 || !auto_small_term?(cur, [256])
             return nil
           remaining -= 1
-        definition = @k.defs[head.name]
-        if definition == nil
+        rule = @d.definition_rule(head.name)
+        if rule == nil
           return nil
-        step = Simp.new(@d, [make_rule(@d, definition, head.name)]).rewrite_top(head, 0)
+        step = Simp.new(@d, [rule]).rewrite_top(head, 0)
         if step == nil
           return nil
       spine[1].each -> (arg)
@@ -1206,13 +1218,7 @@ SATORI_GOAL_ELAB = {}
         return instantiate_to(goal, proj_sp[0], proj_sp[1], expected, false)[0]
       return project_proof(proof_ast(goal, e.kids[0], nil), e.s)
     if e.kind == :id && e.s == "rfl" && expected != nil
-      eq = dest_binop(expected, "=")
-      if eq != nil
-        if tm_eq(eq[0], eq[1])
-          return @k.refl(eq[0])
-        a = @k.compute(eq[0])
-        b = @k.compute(eq[1])
-        return @k.trans(a, @k.sym(b))
+      return reflexivity(expected)
     if e.kind == :id && e.s == "trivial" && expected != nil && is_const?(expected, "⊤")
       return @k.truth
     if e.kind == :id
@@ -1380,7 +1386,21 @@ SATORI_GOAL_ELAB = {}
       agreed = trial
     [agreed, false]
 
-  # Instantiate theorem th with explicit args; match its conclusion against
+  # An earlier polymorphic argument can need the type of a later
+  # proof. Reserve its slot, then check the original expression against
+  # the inferred type before replaying any theorem application.
+  -> match_term_argument(goal, mt, tvs, v, expr, defer)
+    vt = ty_subst(v.ty, mt.ty)
+    types = {}
+    ty_vars(vt).each -> (name)
+      if tvs.has_key?(name)
+        types[name] = @session.elab.fresh_meta
+    term = @session.elab.elab_in(expr, goal.fixes, ty_subst(vt, types), defer && !types.empty?())
+    if term == nil
+      return nil
+    mt.m(v, term, 0)
+
+  # Instantiate theorem th with explicit args and match its conclusion against
   # `target` (if given). Returns [thm, remaining premise props].
   # With allow_open, unproved premises are returned instead of failing.
   # `hyp_names` names the theorem's hypothesis binders in order, so that a
@@ -1455,6 +1475,7 @@ SATORI_GOAL_ELAB = {}
     mt = Matcher.new(pvars, tvs)
     proofs = {}
     deferred_by = {}
+    pending_terms = nil
     ai = 0
     si = 0
     # ∀-steps filled out of order: Satori hoists every ∀ binder to the front of a statement, so in
@@ -1502,13 +1523,12 @@ SATORI_GOAL_ELAB = {}
         idx = where[ni]
         if steps[idx][0] == :all
           v = steps[idx][1]
-          vt = ty_subst(v.ty, mt.ty)
-          inferred_named = {}
-          ty_vars(vt).each -> (tvn)
-            if tvs.has_key?(tvn)
-              inferred_named[tvn] = @session.elab.fresh_meta
-          term = elab_term_ast(goal, named[ni].kids[0], ty_subst(vt, inferred_named))
-          if !mt.m(v, term, 0)
+          matched = match_term_argument(goal, mt, tvs, v, named[ni].kids[0], true)
+          if matched == nil
+            if pending_terms == nil
+              pending_terms = []
+            pending_terms.push([v, named[ni].kids[0]])
+          elsif !matched
             fail("argument " + named[ni].s + " has the wrong type")
           if idx > maxused
             maxused = idx
@@ -1598,16 +1618,13 @@ SATORI_GOAL_ELAB = {}
           claimed[tstep] = true
         else
           v = steps[tstep][1]
-          vt = ty_subst(v.ty, mt.ty)
-          term = nil
-          inferred_types = {}
-          ty_vars(vt).each -> (name)
-            if tvs.has_key?(name)
-              inferred_types[name] = @session.elab.fresh_meta
-          # Keep known parts of the expected type (e.g. a projection's domain)
-          # while allowing its remaining type parameters to be inferred.
-          term = elab_term_ast(goal, a, ty_subst(vt, inferred_types))
-          if !mt.m(v, term, 0)
+          matched = match_term_argument(goal, mt, tvs, v, a, true)
+          if matched == nil
+            if pending_terms == nil
+              pending_terms = []
+            pending_terms.push([v, a])
+            claimed[tstep] = true
+          elsif !matched
             fail("argument has the wrong type")
           if tstep > maxused
             maxused = tstep
@@ -1692,6 +1709,12 @@ SATORI_GOAL_ELAB = {}
           if idx > maxused
             maxused = idx
         ni += 1
+    if pending_terms != nil
+      pending_terms = pending_terms.select -> (item)
+        matched = match_term_argument(goal, mt, tvs, item[0], item[1], target != nil)
+        if matched != nil && !matched
+          fail("argument has the wrong type")
+        matched == nil
     if target != nil
       # Match the visible conclusions before expanding aliases in the target.
       # A large defined argument can occur under a rigid relation even when a
@@ -1743,6 +1766,10 @@ SATORI_GOAL_ELAB = {}
         mt = infer_from_premises(goal, steps, mt, hints)
     elsif (has_hole || deferred_by.size > 0) && mt.tm.size < pvars.size && (goal.hyps.size > 0 || hints.size > 0)
       mt = infer_from_premises(goal, steps, mt, hints)
+    if pending_terms != nil
+      pending_terms.each -> (item)
+        if !match_term_argument(goal, mt, tvs, item[0], item[1], false)
+          fail("argument has the wrong type")
     # Auto-synthesize leading typeclass dictionaries and bundled .Valid guards
     steps.each -> (st)
       if st[0] == :all && !mt.tm.has_key?(var_key(st[1]))
@@ -2252,20 +2279,66 @@ SATORI_GOAL_ELAB = {}
       fitted = try_square_fit(@k.assume(h[1]), c)
       if fitted != nil
         return fitted
+    if !goal.hyps.empty?()
+      return assumption_under_definition(goal)
     nil
 
+  # A rule may ask for a named property when the caller supplied its
+  # defining formula. Unfold just the predicate heads, never their arguments.
+  -> assumption_under_definition(goal)
+    c = goal.concl
+    head = spine_head(c)
+    if head.tag != :const
+      return nil
+    conversion = nil
+    if !ASSUMPTION_CONNECTIVES.include?(head.name)
+      if @k.defs[head.name] == nil
+        return nil
+      conversion = proof_head_conv(c, ASSUMPTION_CONNECTIVES, 4)
+      if conversion == nil
+        return nil
+      c = conversion.concl.b
+    attempts = 8
+    goal.hyps.each -> (h)
+      t = h[1]
+      step = nil
+      if !tm_eq(t, c)
+        source = spine_head(t)
+        if attempts <= 0 || source.tag != :const || @k.defs[source.name] == nil
+          next
+        attempts -= 1
+        step = proof_head_conv(t, ASSUMPTION_CONNECTIVES, 4)
+        if step == nil || !tm_eq(step.concl.b, c)
+          next
+      proof = @k.assume(t)
+      if step != nil
+        proof = @k.eq_mp(step, proof)
+      return conversion == nil ? proof : @k.eq_mp(@k.sym(conversion), proof)
+    nil
+
+  # Tactic and term forms must agree. A named predicate such as
+  # singleton membership may expose its equation only after application.
+  -> reflexivity(c)
+    conversion = nil
+    sides = dest_binop(c, "=")
+    if sides == nil
+      conversion = proof_head_conv(c, ["="], 4)
+      if conversion != nil
+        sides = dest_binop(conversion.concl.b, "=")
+      if sides == nil
+        fail("rfl: goal is not an equation")
+    if tm_eq(sides[0], sides[1])
+      proof = @k.refl(sides[0])
+    else
+      a = @k.compute(sides[0])
+      b = @k.compute(sides[1])
+      if !tm_eq(a.concl.b, b.concl.b)
+        fail("rfl: sides are not definitionally equal")
+      proof = @k.trans(a, @k.sym(b))
+    conversion == nil ? proof : @k.eq_mp(@k.sym(conversion), proof)
+
   -> tac_rfl(g)
-    c = g.goal.concl
-    e = dest_binop(c, "=")
-    if e == nil
-      fail("rfl: goal is not an equation")
-    if tm_eq(e[0], e[1])
-      return close(g, @k.refl(e[0]))
-    a = @k.compute(e[0])
-    b = @k.compute(e[1])
-    if tm_eq(dest_binop(a.concl, "=")[1], dest_binop(b.concl, "=")[1])
-      return close(g, @k.trans(a, @k.sym(b)))
-    fail("rfl: sides are not definitionally equal")
+    close(g, reflexivity(g.goal.concl))
 
   -> tac_trivial(g)
     th = find_assumption(g.goal)
@@ -9158,6 +9231,11 @@ SATORI_GOAL_ELAB = {}
   -> auto_relation_operand_key(term)
     if term.tag != :app
       return nil
+    # The outer negation alone does not distinguish a negative lemma
+    # about injectivity from one about surjectivity, for example.
+    if term.a.op == OP_NOT
+      head = spine_head(term.b)
+      return head.tag == :const ? "negative|" + head.name : nil
     # Existential rules with different witness predicates share the ∃ head.
     # Prefer a rule with the same binder count and visible predicate.
     binder = dest_unop(term, "∃")
@@ -13037,12 +13115,45 @@ SATORI_GOAL_ELAB = {}
       dest_binop(body, "=") != nil
     auto_hint_proof(goal, rules, [], [12, 0], [])
 
-  -> tac_auto(g, depth, hints, budget, seen, diagnostic = false)
+  # Before introduction hides a predicate behind False, try registered
+  # negative lemmas. A proof of ¬P w at a fresh w also rules out ∃ x, P x.
+  -> auto_negative_rule(goal, hints, budget, remaining)
+    target = goal.concl.b
+    q = dest_unop_op(target, OP_EX)
+    candidates = hints + auto_registered_hints(goal)
+    negative = candidates.select -> (rule)
+      p = dest_unop_op(auto_rule_conclusion(rule.concl), OP_NOT)
+      p != nil && (q == nil || dest_unop_op(p, OP_EX) != nil || spine_head(p).tag == :var)
+    proof = auto_hint_proof(goal, negative, hints, budget, [])
+    if proof != nil || q == nil || q.tag != :lam || remaining <= 0 || budget[0] <= 0
+      return proof
+    w = auto_fresh(goal, hints, [], q.ty)
+    body = tm_instantiate(q.b, w, 0)
+    sub = Goal.new(goal.fixes + [[w.name, w]], goal.hyps, @k.neg_tm(body))
+    denial = auto_negative_rule(sub, hints, budget, remaining - 1)
+    if denial == nil
+      return nil
+    absurd = @k.not_elim(denial, @k.assume(body))
+    @k.not_intro(target, @k.choose(w, @k.assume(target), absurd))
+
+  -> tac_auto(g, depth, hints, budget, seen, diagnostic = false, root = false)
     if depth <= 0
       fail("auto: depth exhausted")
     th = find_assumption(g.goal)
     if th != nil
       return close(g, th)
+    target = g.goal.concl
+    if seen.empty?() && target.tag == :app && target.a.tag == :app && (target.a.a.tag != :const || target.a.a.op == OP_NONE)
+      th = RelationPaths.new(self).prove(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
+    if seen.empty?() && predicate_goal?(g.goal, hints)
+      predicates = PredicateLogic.new(self)
+      th = predicates.prove(g.goal, hints, root)
+      if th != nil
+        return close(g, fit(g, th))
+      if predicates.refutation != nil
+        fail("auto failed\n" + predicates.refutation)
     if dest_binop(g.goal.concl, "all") != nil
       th = auto_list_evidence(g.goal, hints)
       if th != nil
@@ -13133,9 +13244,7 @@ SATORI_GOAL_ELAB = {}
     # Introducing a negation loses the predicate head that selects negative
     # lemmas. Try matching those conclusions before changing the goal to False.
     if c.tag == :app && c.a.op == OP_NOT && seen.empty?() && (!hints.empty?() || !@session.auto_rules.empty?())
-      candidates = hints + auto_registered_hints(g.goal)
-      negative = candidates.select -> (rule) dest_unop(auto_rule_conclusion(rule.concl), "¬") != nil
-      proof = auto_hint_proof(g.goal, negative, hints, [8, 1], seen)
+      proof = auto_negative_rule(g.goal, hints, [8, 1], 4)
       if proof != nil
         return close(g, fit(g, proof))
     if intro_able?(c)
@@ -13720,11 +13829,20 @@ SATORI_GOAL_ELAB = {}
 
   -> choose_one_step(g, hth, fname, spec_nm)
     goal = g.goal
+    data = choice_data(hth, goal.all_terms, fname, true)
+    subgoal = Goal.new(goal.fixes + [[fname, data.symbol]], goal.hyps + [[spec_nm, data.specification]], goal.concl)
+    refs = refine(g, [subgoal], ->(ts) data.eliminate(@d, ts[0]))
+    refs[0]
+
+  # Both explicit choose and automatic witness search introduce a fresh
+  # function symbol. Substitute its choice term only in a successful proof.
+  -> choice_data(hth, avoid, fname, explicit)
     t = @d.beta_norm_thm(hth)
     used = {}
-    goal.all_terms.each -> (gt)
+    avoid.each -> (gt)
       tm_free_names_into(gt, used)
     tm_free_names_into(t.concl, used)
+    t.hyps.each -> (hyp) tm_free_names_into(hyp, used)
     vars = []
     conds = []
     cur_th = t
@@ -13743,6 +13861,8 @@ SATORI_GOAL_ELAB = {}
         break
     ex = dest_unop(cur_th.concl, "∃")
     if ex == nil || ex.tag != :lam
+      if !explicit
+        return nil
       conv = proof_head_conv(cur_th.concl, ["∃"])
       if conv != nil
         cur_th = @k.eq_mp(conv, cur_th)
@@ -13750,16 +13870,11 @@ SATORI_GOAL_ELAB = {}
     if ex == nil || ex.tag != :lam
       fail("choose: expected ∀ ... → ∃ y, P, got " + tm_show(cur_th.concl))
     wty = ex.ty
-    eps_c = mk_const_raw("ε", ty_fun(ty_fun(wty, ty_bool), wty))
-    eps_val = mk_app_raw(eps_c, ex)
-    fn_tm = mk_lams(vars, eps_val)
-    etvs = tm_tyvars(@d.epsilon_spec.concl)
-    eps_spec = etvs.size > 0 ? @k.inst_type(@d.epsilon_spec, {etvs[0] => wty}) : @d.epsilon_spec
-    eps_inst = @d.beta_norm_thm(@k.spec(ex, eps_spec))
-    ant = dest_binop(eps_inst.concl, "⇒")[0]
-    spec_inner = @k.mp(eps_inst, fit_concl(cur_th, ant))
-    spec_inner = @d.beta_norm_thm(spec_inner)
-    fvar = mk_var(fresh_name(fname, goal.all_terms + [fn_tm]), type_of(fn_tm))
+    fn_tm = mk_lams(vars, @d.choice_term(ex))
+    w = mk_var(fresh_name_from_set("witness", used), wty)
+    given = @k.assume(tm_instantiate(ex.b, w, 0))
+    spec_inner = @k.choose(w, cur_th, @k.select_rule(ex, w, given))
+    fvar = mk_var(fresh_name_from_set(fname, used), type_of(fn_tm))
     f_app_v = mk_apps(fvar, vars)
     body_prop = tm_instantiate(ex.b, f_app_v, 0)
     body_prop_sub = tm_instantiate(ex.b, mk_apps(fn_tm, vars), 0)
@@ -13776,9 +13891,7 @@ SATORI_GOAL_ELAB = {}
       spec_body = @k.gen(vars[vi], spec_body)
       spec_p = @k.quant("∀", vars[vi], spec_p)
       vi -= 1
-    subgoal = Goal.new(goal.fixes + [[fname, fvar]], goal.hyps + [[spec_nm, spec_p]], goal.concl)
-    refs = refine(g, [subgoal], ->(ts) @d.prove_hyp(spec_body, @k.inst(ts[0], [[fvar, fn_tm]])))
-    refs[0]
+    FunctionChoice.new(fvar, spec_p, fn_tm, spec_body)
 
   # congr [depth] : peel matching outer heads/sums/products/lambdas of an equality goal.
   -> tac_congr(g, args)

@@ -6,6 +6,19 @@
   -> new(@k)
     @bool_lemmas = nil
     @proposition_rules = nil
+    @definition_rules = {}
+
+  # Type-renaming and specializing a definition is independent of the
+  # goal. Reuse that rule only while the same theorem is in scope.
+  -> definition_rule(name)
+    th = @k.defs[name]
+    if th == nil
+      return nil
+    pair = @definition_rules[name]
+    if pair == nil || pair[0] != th
+      pair = [th, make_rule(self, th, name)]
+      @definition_rules[name] = pair
+    pair[1]
 
   -> bool_lemmas
     if @bool_lemmas == nil
@@ -88,6 +101,10 @@
   # ⊢ (p → q) from p ⊢ q
   -> imp_intro(p, th)
     @k.disch(p, th)
+
+  -> choice_term(predicate)
+    ty = type_of(predicate)
+    mk_app(mk_const_raw("ε", ty_fun(ty, ty.dom)), predicate)
 
   # ∀ P, (∃ x, P x) → P (ε P), from the kernel's choice rule.
   -> epsilon_spec

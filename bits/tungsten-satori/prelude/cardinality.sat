@@ -1,0 +1,186 @@
+-- Diagonalization and comparison of cardinalities.
+import set_fixed_point
+import function_inverse
+
+-- A surjective list of all functions would contain its own diagonal
+-- after applying g. Evaluating at that index gives a fixed point of g.
+@[auto] + function.lawvere (f : α → α → β) (h : function.surjective f) (g : β → β) : ∃ x, g x = x
+  unfold function.surjective at h
+  obtain ⟨a, ha⟩ := h (fun i => g (f i i))
+  use f a a
+  have e := congrFun ha a
+  exact e.symm
+
+-> set.diagonal (f : α → set α) : set α := fun x => x ∉ f x
+
+@[auto] + set.diagonal_ne (f : α → set α) (x : α) : set.diagonal f ≠ f x
+  intro h
+  have hx := congrFun h x
+  unfold set.diagonal at hx
+  auto
+
+@[auto] + set.diagonal_not_mem_range (f : α → set α) : set.diagonal f ∉ set.range f
+  intro h
+  unfold set.range at h
+  obtain ⟨x, hx⟩ := h
+  exact set.diagonal_ne f x hx
+
+@[auto] + set.exists_not_mem_range (f : α → set α) : ∃ S, S ∉ set.range f
+  exact ⟨set.diagonal f, set.diagonal_not_mem_range f⟩
+
+@[auto] + set.cantor (f : α → set α) : ¬function.surjective f
+  intro h
+  unfold function.surjective at h
+  obtain ⟨x, hx⟩ := h (set.diagonal f)
+  exact set.diagonal_ne f x hx.symm
+
+-- The other two directions are possible. A singleton embeds each
+-- element, and choosing an element maps singletons back to it.
+@[auto] + set.singleton_injective : function.injective (set.singleton : α → set α)
+  unfold function.injective
+  intro x y h
+  have e := congrFun h x
+  unfold set.singleton at e
+  exact e.mp (by trivial)
+
+@[auto] + set.choice_surjective : function.surjective (choice : set α → α)
+  unfold function.surjective
+  intro x
+  use set.singleton x
+  apply choice.unique
+  · rfl
+  · intro y h
+    exact h
+
+@[auto] + set.exists_injection : ∃ f : α → set α, function.injective f
+  exact ⟨set.singleton, set.singleton_injective⟩
+
+@[auto] + set.exists_surjection : ∃ f : set α → α, function.surjective f
+  exact ⟨choice, set.choice_surjective⟩
+
+-- An injection in the reverse direction would have a surjective left
+-- inverse, contradicting the diagonal argument.
+@[auto] + set.cantor_injective (f : set α → α) : ¬function.injective f
+  intro h
+  have left := function.inv_left f h
+  have onto := function.left_inverse_surjective (function.inv f) f left
+  exact set.cantor (function.inv f) onto
+
+@[auto] + set.cantor_bijective (f : α → set α) : ¬function.bijective f
+  intro h
+  exact set.cantor f h.2
+
+@[auto] + set.cantor_bijective_reverse (f : set α → α) : ¬function.bijective f
+  intro h
+  exact set.cantor_injective f h.1
+
+@[auto] + set.cantor_left_inverse (f : α → set α) (g : set α → α) : ¬function.left_inverse f g
+  intro h
+  exact set.cantor f (function.left_inverse_surjective f g h)
+
+-- Match x in S to f x, and x outside S to its unique inverse under g
+-- outside f(S). The fixed point ensures that the two parts cover both sides.
+-> cardinal.step (f : α → β) (g : β → α) (S : set α) : set α :=
+  set.compl (set.image g (set.compl (set.image f S)))
+
++ cardinal.step_mono (f : α → β) (g : β → α) : set.monotone (cardinal.step f g)
+  unfold set.monotone
+  intro A B h
+  unfold cardinal.step
+  rw [set.compl_subset_compl]
+  apply set.image_mono
+  rw [set.compl_subset_compl]
+  exact set.image_mono f A B h
+
+-> cardinal.matches (f : α → β) (g : β → α) (S : set α) (x : α) (y : β) : Prop :=
+  (x ∈ S ∧ f x = y) ∨ (x ∉ S ∧ y ∉ set.image f S ∧ g y = x)
+
++ cardinal.outside (f : α → β) (g : β → α) (S : set α) (e : cardinal.step f g S = S) :
+    set.compl S = set.image g (set.compl (set.image f S))
+  have k := congrArg set.compl e
+  unfold cardinal.step at k
+  rw [set.compl_compl] at k
+  exact k.symm
+
++ cardinal.total (f : α → β) (g : β → α) (S : set α) (e : cardinal.step f g S = S) :
+    ∀ x, ∃ y, cardinal.matches f g S x y
+  intro x
+  unfold cardinal.matches
+  by_cases h : x ∈ S
+  · use f x
+    left
+    exact ⟨h, rfl⟩
+  · have hx : x ∈ set.compl S := by exact h
+    rw [cardinal.outside f g S e] at hx
+    unfold set.image set.compl at hx
+    obtain ⟨y, hy, eq⟩ := hx
+    use y
+    right
+    exact ⟨h, hy, eq⟩
+
++ cardinal.covers (f : α → β) (g : β → α) (S : set α) (e : cardinal.step f g S = S) :
+    ∀ y, ∃ x, cardinal.matches f g S x y
+  intro y
+  unfold cardinal.matches
+  by_cases h : y ∈ set.image f S
+  · unfold set.image at h
+    obtain ⟨x, hx, eq⟩ := h
+    use x
+    left
+    exact ⟨hx, eq⟩
+  · have hx : g y ∈ set.compl S
+      rw [cardinal.outside f g S e]
+      exact set.mem_image_of_mem g (set.compl (set.image f S)) y h
+    use g y
+    right
+    exact ⟨hx, h, rfl⟩
+
++ cardinal.single_valued (f : α → β) (g : β → α) (S : set α) (hg : function.injective g)
+    (x : α) (y z : β) (p : cardinal.matches f g S x y) (q : cardinal.matches f g S x z) : y = z
+  unfold cardinal.matches at p q
+  unfold function.injective at hg
+  obtain a | b := p
+  · obtain c | d := q
+    · rw [← a.2, ← c.2]
+    · exact False.elim (d.1 a.1)
+  · obtain c | d := q
+    · exact False.elim (b.1 c.1)
+    · apply hg
+      rw [b.2.2, d.2.2]
+
++ cardinal.one_to_one (f : α → β) (g : β → α) (S : set α) (hf : function.injective f)
+    (x z : α) (y : β) (p : cardinal.matches f g S x y) (q : cardinal.matches f g S z y) : x = z
+  unfold cardinal.matches at p q
+  unfold function.injective at hf
+  obtain a | b := p
+  · obtain c | d := q
+    · apply hf
+      rw [a.2, c.2]
+    · have hy := set.mem_image_of_mem f S x a.1
+      rw [a.2] at hy
+      exact False.elim (d.2.1 hy)
+  · obtain c | d := q
+    · have hy := set.mem_image_of_mem f S z c.1
+      rw [c.2] at hy
+      exact False.elim (b.2.1 hy)
+    · rw [← b.2.2, ← d.2.2]
+
++ cardinal.bijection (f : α → β) (g : β → α) (S : set α) (e : cardinal.step f g S = S)
+    (hf : function.injective f) (hg : function.injective g) : ∃ h : α → β, function.bijective h
+  choose h hh using cardinal.total f g S e
+  use h
+  unfold function.bijective function.injective function.surjective
+  constructor
+  · intro x z eq
+    have hx := hh x
+    rw [eq] at hx
+    exact cardinal.one_to_one f g S hf x z (h z) hx (hh z)
+  · intro y
+    obtain ⟨x, hx⟩ := cardinal.covers f g S e y
+    exact ⟨x, cardinal.single_valued f g S hg x (h x) y (hh x) hx⟩
+
+-- Cantor–Schröder–Bernstein.
+@[auto] + function.schroeder_bernstein (f : α → β) (g : β → α)
+    (hf : function.injective f) (hg : function.injective g) : ∃ h : α → β, function.bijective h
+  have eq := set.lfp_fixed (cardinal.step f g) (cardinal.step_mono f g)
+  exact cardinal.bijection f g (set.lfp (cardinal.step f g)) eq hf hg

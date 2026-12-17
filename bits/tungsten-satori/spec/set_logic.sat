@@ -1,0 +1,90 @@
+-- Default notation, including continuation on either side of an operator.
++ union_mem (x : α) (A B : set α) : x ∈ A ∪
+    B ↔ x ∈ A ∨ x ∈ B := by simp
++ inter_mem (x : α) (A B : set α) : x ∈ A
+    ∩ B ↔ x ∈ A ∧ x ∈ B := by simp
++ not_mem (x : α) (A B : set α) (h : x ∉
+    A ∪ B) : x ∉ A := by auto
++ compose (f : β → γ) (g : α → β) (x : α) : (f
+    ∘ g) x = f (g x) := by simp
++ trans (A B C : set α) (h : A ⊆ B ∧ B ⊆ C) : A ⊆ C := by auto
++ member (A B C : set α) (w : α) (h : A ⊆ B ∪ C) (k : w ∈ A) (hn : w ∉ C) : w ∈ B := by auto
++ point (x : α) (A B : set α) (h : x ∈ A ∩ B) : x ∈ B := by auto
++ pred_ext (P Q : α → Prop) (h : ∀ x, P x ↔ Q x) : P = Q := by auto
++ rel_ext (R S : α → β → Prop) (h : ∀ x y, R x y ↔ S x y) : R = S := by auto
++ fn_ext (f g : α → β) (h : ∀ w, f w = g w) : f = g := by auto
++ distract (w : α) (A B : set α) (h : A w ↔ B w) : A ∩ B = B ∩ A := by auto
++ casewise (A B C : set α) (h : A ⊆ B ∪ C) (k : B ⊆ C) : A ⊆ C := by auto
++ nested (A B C : set α) : set.diff (A ∪ B) C = set.diff A C ∪ set.diff B C := by auto
++ pullback (f : α → α) (A B : set α) (h : A ⊆ B) : set.preimage f A ⊆ set.preimage f B := by auto
++ adjunction (f : α → β) (A : set α) (B : set β) : set.image f A ⊆ B ↔ A ⊆ set.preimage f B := by auto
++ push (f : α → β) (A B : set α) (h : A ⊆ B) : set.image f A ⊆ set.image f B := by auto
++ union_image (f : α → β) (A B : set α) : set.image f (A ∪ B) = set.image f A ∪ set.image f B := by auto
++ image_comp (f : α → β) (g : β → γ) (A : set α) : set.image (g ∘ f) A = set.image g (set.image f A) := by auto
++ image_mem (f : α → β) (A : set α) (y : β) (h : y ∈ set.image f A) : y ∈ set.range f := by auto
++ composed_inj (f : β → γ) (g : α → β) (hf : function.injective f) (hg : function.injective g) : function.injective (f ∘ g) := by auto
++ composed_surj (f : β → γ) (g : α → β) (hf : function.surjective f) (hg : function.surjective g) : function.surjective (f ∘ g) := by auto
++ composed_bij (f : β → γ) (g : α → β) (hf : function.bijective f) (hg : function.bijective g) : function.bijective (f ∘ g) := by auto
+
++ swap_exists (R : α → β → Prop) : (∃ x y, R x y) ↔ ∃ y x, R x y := by auto
++ swap_forall (R : α → β → Prop) : (∀ x y, R x y) ↔ ∀ y x, R x y := by auto
++ demorgan (P : α → Prop) : (¬∀ x, P x) ↔ ∃ x, ¬P x := by auto
++ forall_or (P : α → Prop) (q : Prop) : (∀ x, P x ∨ q) ↔ (∀ x, P x) ∨ q := by auto
++ ex_or (P Q : α → Prop) : (∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ (∃ x, Q x) := by auto
++ bounded_ex (A P Q : set α) : (∃ x ∈ A, P x ∨ Q x) ↔ (∃ x ∈ A, P x) ∨ (∃ x ∈ A, Q x) := by auto
++ bounded_all (A P Q : set α) : (∀ x ∈ A, P x ∧ Q x) ↔ (∀ x ∈ A, P x) ∧ (∀ x ∈ A, Q x) := by auto
+
+-- Choose functions before importing the library's named choice laws.
++ select_two (R : α → β → γ → Prop) (h : ∀ x y, ∃ z, R x y z) : ∃ f : α → β → γ, ∀ x y, R x y (f x y) := by auto
++ select_project (P Q : α → β → Prop) (h : ∀ x, ∃ y, P x y ∧ Q x y) : ∃ f : α → β, ∀ x, P x (f x) := by auto
++ inverse (f : α → β) (h : function.surjective f) : ∃ g : β → α, function.left_inverse f g := by auto
++ explicit_pair (R : α → β → γ → Prop) (h : ∀ w, ∃ y z, R w y z) : ∃ f : α → β, ∃ g : α → γ, ∀ x, R x (f x) (g x)
+  choose f g hfg using h
+  exact ⟨f, g, hfg⟩
+opaque related : ℕ → ℕ → Prop
+axiom total_relation : ∀ w, ∃ y, related w y
++ choose_hint : ∃ f : ℕ → ℕ, ∀ x, related x (f x) := by auto [total_relation]
+
+import quantifiers
+import choice
+import set_algebra
++ by_cancel (f : α → β) (A B : set α) (hf : function.injective f) : set.image f (A ∩ B) = set.image f A ∩ set.image f B := by auto
++ by_cover (f : α → β) (B : set β) (hf : function.surjective f) : set.image f (set.preimage f B) = B := by auto
++ by_rewrite (A B : set α) : (A ∩ set.univ) ∪ (B ∩ set.empty) = A := by simp
+
+opaque red : set ℕ
+opaque warm : set ℕ
+axiom includes : red ⊆ warm
++ with_hint (C : set ℕ) : red ∩ C ⊆ warm := by auto [includes]
++ ignore_hint (C : set ℕ) : red ∩ C ⊆ red := by auto [includes]
+
+import set_indexed
++ fibers (f : α → β) (F : ι → set α) (hf : function.injective f) :
+    set.image f (set.iinter F) = set.iinter (fun i => set.image f (F i)) := by auto
++ covers (A : set α) (F : ι → set α) (h : ∀ i, F i ⊆ A) : set.iunion F ⊆ A := by auto
++ intersection (A : set α) (F : ι → set α) (h : ∀ i, A ⊆ F i) : A ⊆ set.iinter F := by auto
+
+-- Opening a hint speculatively must not import its axiom into a proof.
+opaque shade : ℕ → Prop
+opaque tint : ℕ → Prop
+axiom some_shade : ∃ x, shade x
+axiom some_tint : ∃ x, tint x
+axiom either_color : (∃ x, shade x) ∨ (∃ x, tint x)
+axiom not_all_shade : ¬∀ x, shade x
++ ignore_ex (A B : set ℕ) : A ∪ B = B ∪ A := by auto [some_shade]
++ ignore_or (A B : set ℕ) : A ∪ B = B ∪ A := by auto [either_color]
++ ignore_neg (A B : set ℕ) : A ∪ B = B ∪ A := by auto [not_all_shade]
++ only_one : ∃ x, shade x := by auto [some_shade, some_tint]
++ need_both_branches : ∃ x, shade x ∨ tint x := by auto [either_color]
+
++ pick_bounded_counterexample (R : α → β → Prop) (A : α → set β) (inh : ∀ x, ∃ y, y ∈ A x) :
+    ∃ f : α → β, ∀ x, f x ∈ A x ∧ (R x (f x) ↔ ∀ y ∈ A x, R x y) := by auto
++ pick_bounded_witness (R : α → β → Prop) (A : α → set β) (inh : ∀ x, ∃ y, y ∈ A x) :
+    ∃ f : α → β, ∀ x, f x ∈ A x ∧ (R x (f x) ↔ ∃ y ∈ A x, R x y) := by auto
++ choose_disjunction (R : α → β → Prop) : ∃ f : α → β, ∀ x, ¬R x (f x) ∨ ∀ y, R x y := by auto
++ choose_universal (R : α → β → Prop) : ∃ f : α → β, ∀ x y, R x (f x) → R x y := by auto
++ bounded_drinker (A : set α) (P : α → Prop) (h : ∃ x, x ∈ A) : ∃ x ∈ A, ∀ y ∈ A, P x → P y := by auto
++ paired (P Q : α → Prop) : ∃ x y, (P x → ∀ a, P a) ∧ ((∃ b, Q b) → Q y) := by auto
++ conditional (R : α → β → Prop) : ∃ f : α → β, ∀ x, (∃ y, R x y) → R x (f x) := by auto
++ choose_min (P Q : α → Prop) : ∃ x, ∀ y, P x ∧ Q x → P y ∧ Q y := by auto
++ nested_iff (p q r : Prop) : p ∧ (q ↔ r) → ((p → q) ↔ r) := by auto

@@ -1,0 +1,48 @@
+-- Indexed unions and intersections, with arbitrary index and element types.
+import set_algebra
+-> set.iunion (F : ι → set α) : set α := fun x => ∃ i, x ∈ F i
+-> set.iinter (F : ι → set α) : set α := fun x => ∀ i, x ∈ F i
+@[simp] + set.mem_iunion (F : ι → set α) (x : α) : x ∈ set.iunion F ↔ ∃ i, x ∈ F i := by rfl
+@[simp] + set.mem_iinter (F : ι → set α) (x : α) : x ∈ set.iinter F ↔ ∀ i, x ∈ F i := by rfl
+
++ set.subset_iunion (F : ι → set α) (i : ι) : F i ⊆ set.iunion F := by auto
++ set.iinter_subset (F : ι → set α) (i : ι) : set.iinter F ⊆ F i := by auto
++ set.iunion_subset (F : ι → set α) (S : set α) : set.iunion F ⊆ S ↔ ∀ i, F i ⊆ S := by auto
++ set.subset_iinter (F : ι → set α) (S : set α) : S ⊆ set.iinter F ↔ ∀ i, S ⊆ F i := by auto
++ set.iunion_mono (F G : ι → set α) (h : ∀ i, F i ⊆ G i) : set.iunion F ⊆ set.iunion G := by auto
++ set.iinter_mono (F G : ι → set α) (h : ∀ i, F i ⊆ G i) : set.iinter F ⊆ set.iinter G := by auto
++ set.compl_iunion (F : ι → set α) : set.compl (set.iunion F) = set.iinter (fun i => set.compl (F i)) := by auto
++ set.compl_iinter (F : ι → set α) : set.compl (set.iinter F) = set.iunion (fun i => set.compl (F i)) := by auto
++ set.inter_iunion (A : set α) (F : ι → set α) : A ∩ set.iunion F = set.iunion (fun i => A ∩ F i) := by auto
++ set.union_iinter (A : set α) (F : ι → set α) : A ∪ set.iinter F = set.iinter (fun i => A ∪ F i) := by auto
++ set.preimage_iunion (f : α → β) (F : ι → set β) : set.preimage f (set.iunion F) = set.iunion (fun i => set.preimage f (F i)) := by auto
++ set.preimage_iinter (f : α → β) (F : ι → set β) : set.preimage f (set.iinter F) = set.iinter (fun i => set.preimage f (F i)) := by auto
++ set.image_iunion (f : α → β) (F : ι → set α) : set.image f (set.iunion F) = set.iunion (fun i => set.image f (F i)) := by auto
++ set.image_iinter_subset (f : α → β) (F : ι → set α) : set.image f (set.iinter F) ⊆ set.iinter (fun i => set.image f (F i)) := by auto
+
+-- Complete distributivity. The choice of index may depend on i.
++ set.iinter_iunion (F : ι → κ → set α) :
+    set.iinter (fun i => set.iunion (F i)) = set.iunion (fun f : ι → κ => set.iinter (fun i => F i (f i))) := by auto
++ set.iunion_iinter (F : ι → κ → set α) :
+    set.iunion (fun i => set.iinter (F i)) = set.iinter (fun f : ι → κ => set.iunion (fun i => F i (f i))) := by auto
++ set.iinter_const (A : set α) : set.iinter (fun i : ι => A) = A := by auto
++ set.iunion_const (A : set α) : set.iunion (fun i : ι => A) = A := by auto
++ set.iunion_swap (F : ι → κ → set α) : set.iunion (fun i => set.iunion (F i)) = set.iunion (fun j => set.iunion (fun i => F i j)) := by auto
++ set.iinter_swap (F : ι → κ → set α) : set.iinter (fun i => set.iinter (F i)) = set.iinter (fun j => set.iinter (fun i => F i j)) := by auto
+
+-- All HOL types are inhabited. Fix an arbitrary index, then use
+-- injectivity to identify its witness with the witness for every i.
+@[auto] + set.image_iinter_of_injective (f : α → β) (F : ι → set α) (hf : function.injective f) :
+    set.image f (set.iinter F) = set.iinter (fun i => set.image f (F i))
+  apply set.subset_antisymm
+  · exact set.image_iinter_subset f F
+  · unfold function.injective at hf
+    unfold subset set.iinter set.image
+    intro y h
+    obtain ⟨x, hx, e⟩ := h (ε (fun i : ι => True))
+    refine ⟨x, ?_, e⟩
+    intro i
+    obtain ⟨z, hz, g⟩ := h i
+    rw [← e] at g
+    rw [← hf z x g]
+    exact hz

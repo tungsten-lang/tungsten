@@ -1,0 +1,90 @@
+-- Pick one preimage at each point. The value outside the range is
+-- unspecified. Injectivity and surjectivity justify different inverse laws.
+import function
+import choice
+
+-> function.inv (f : α → β) : β → α := fun y => choice (fun x => f x = y)
+
+@[auto] + function.inv_left (f : α → β) (hf : function.injective f) :
+    function.left_inverse (function.inv f) f
+  unfold function.left_inverse function.inv
+  unfold function.injective at hf
+  intro x
+  apply choice.unique
+  · rfl
+  · intro y e
+    exact hf y x e
+
+@[auto] + function.inv_right (f : α → β) (hf : function.surjective f) :
+    function.left_inverse f (function.inv f)
+  unfold function.left_inverse function.inv
+  unfold function.surjective at hf
+  intro y
+  exact choice.spec (fun x => f x = y) (hf y)
+
+@[auto] + function.exists_left_inverse (f : α → β) (hf : function.injective f) :
+    ∃ g, function.left_inverse g f
+  exact ⟨function.inv f, function.inv_left f hf⟩
+
++ function.exists_right_inverse (f : α → β) (hf : function.surjective f) :
+    ∃ g, function.left_inverse f g := by auto
+
++ function.injective_iff_left_inverse (f : α → β) :
+    function.injective f ↔ ∃ g, function.left_inverse g f
+  constructor
+  · intro h
+    exact function.exists_left_inverse f h
+  · intro h
+    obtain ⟨g, hg⟩ := h
+    exact function.left_inverse_injective g f hg
+
++ function.surjective_iff_right_inverse (f : α → β) :
+    function.surjective f ↔ ∃ g, function.left_inverse f g
+  constructor
+  · intro h
+    exact function.exists_right_inverse f h
+  · intro h
+    obtain ⟨g, hg⟩ := h
+    exact function.left_inverse_surjective f g hg
+
+@[auto] + function.exists_inverse (f : α → β) (hf : function.bijective f) :
+    ∃ g, function.left_inverse g f ∧ function.left_inverse f g
+  unfold function.bijective at hf
+  exact ⟨function.inv f, function.inv_left f hf.1, function.inv_right f hf.2⟩
+
+@[auto] + function.bijective_inv (f : α → β) (hf : function.bijective f) :
+    function.bijective (function.inv f)
+  obtain ⟨hi, hs⟩ := hf
+  have left := function.inv_left f hi
+  have right := function.inv_right f hs
+  unfold function.bijective
+  exact ⟨function.left_inverse_injective f (function.inv f) right, function.left_inverse_surjective (function.inv f) f left⟩
+
+@[auto] + function.bijection_symm (f : α → β) (hf : function.bijective f) :
+    ∃ g : β → α, function.bijective g
+  exact ⟨function.inv f, function.bijective_inv f hf⟩
+
++ function.inverse_unique (f : α → β) (g h : β → α)
+    (left : function.left_inverse g f) (right : function.left_inverse f h) : g = h
+  unfold function.left_inverse at left right
+  apply function.ext
+  intro y
+  have e := left (h y)
+  rw [right y] at e
+  exact e
+
++ function.bijective_iff_inverse (f : α → β) :
+    function.bijective f ↔ ∃ g, function.left_inverse g f ∧ function.left_inverse f g
+  constructor
+  · intro hf
+    exact function.exists_inverse f hf
+  · intro h
+    obtain ⟨g, left, right⟩ := h
+    unfold function.bijective
+    exact ⟨function.left_inverse_injective g f left, function.left_inverse_surjective f g right⟩
+
+@[auto] + function.inv_inv (f : α → β) (hf : function.bijective f) : function.inv (function.inv f) = f
+  have bij := function.bijective_inv f hf
+  have left := function.inv_left (function.inv f) bij.1
+  have right := function.inv_left f hf.1
+  exact function.inverse_unique (function.inv f) (function.inv (function.inv f)) f left right

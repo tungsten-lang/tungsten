@@ -1,13 +1,8 @@
 -- order-completeness (least upper bounds)
+import set
 -> upper_bound (S : set ℝ) (b : ℝ) : Prop := ∀ x ∈ S, x ≤ b
 -> is_sup (S : set ℝ) (s : ℝ) : Prop := upper_bound S s ∧ ∀ b, upper_bound S b → s ≤ b
 axiom sup_exists (S : set ℝ) : (∃ x, S x) → (∃ b, upper_bound S b) → ∃ s, is_sup S s
-
--> set.range (f : α → β) : set β := fun y => ∃ i, y = f i
-
-@[auto] + set.mem_range_self (f : α → β) (i : α) : f i ∈ set.range f
-  unfold set.range
-  exact ⟨i, rfl⟩
 
 @[auto] + upper_bound.range_iff (f : α → ℝ) (b : ℝ) : upper_bound (set.range f) b ↔ ∀ i, f i ≤ b
   unfold upper_bound

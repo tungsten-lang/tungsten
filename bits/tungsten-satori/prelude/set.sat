@@ -1,4 +1,37 @@
--- Sets are predicates. The parser spells subset as ⊆.
+-- Sets are predicates. Membership is application.
 -> subset (A B : set α) : Prop := ∀ x ∈ A, x ∈ B
 -> set.inter (A B : set α) : set α := fun x => A x ∧ B x
 -> set.union (A B : set α) : set α := fun x => A x ∨ B x
+-> set.empty : set α := fun x => False
+-> set.univ : set α := fun x => True
+-> set.singleton (a : α) : set α := fun x => x = a
+-> set.compl (A : set α) : set α := fun x => x ∉ A
+-> set.diff (A B : set α) : set α := fun x => x ∈ A ∧ x ∉ B
+-> set.preimage (f : α → β) (B : set β) : set α := fun x => f x ∈ B
+-> set.image (f : α → β) (A : set α) : set β := fun y => ∃ x ∈ A, f x = y
+-> set.range (f : α → β) : set β := fun y => ∃ i, y = f i
+
+@[simp] + set.mem_union (x : α) (A B : set α) : x ∈ A ∪ B ↔ x ∈ A ∨ x ∈ B := by rfl
+@[simp] + set.mem_inter (x : α) (A B : set α) : x ∈ A ∩ B ↔ x ∈ A ∧ x ∈ B := by rfl
+@[simp] + set.mem_empty (x : α) : x ∈ set.empty ↔ False := by rfl
+@[simp] + set.mem_univ (x : α) : x ∈ set.univ ↔ True := by rfl
+@[simp] + set.mem_singleton (x a : α) : x ∈ set.singleton a ↔ x = a := by rfl
+@[simp] + set.mem_compl (x : α) (A : set α) : x ∈ set.compl A ↔ x ∉ A := by rfl
+@[simp] + set.mem_diff (x : α) (A B : set α) : x ∈ set.diff A B ↔ x ∈ A ∧ x ∉ B := by rfl
+@[simp] + set.mem_preimage (f : α → β) (B : set β) (x : α) : x ∈ set.preimage f B ↔ f x ∈ B := by rfl
++ set.mem_image (f : α → β) (A : set α) (y : β) : y ∈ set.image f A ↔ ∃ x ∈ A, f x = y := by rfl
++ set.mem_range (f : α → β) (y : β) : y ∈ set.range f ↔ ∃ x, y = f x := by rfl
+
+@[auto] + set.mem_range_self (f : α → β) (i : α) : f i ∈ set.range f
+  unfold set.range
+  exact ⟨i, rfl⟩
+
+@[auto] + set.mem_image_of_mem (f : α → β) (A : set α) (x : α) (hx : x ∈ A) : f x ∈ set.image f A
+  unfold set.image
+  exact ⟨x, hx, rfl⟩
+
++ set.ext (A B : set α) (h : ∀ x, x ∈ A ↔ x ∈ B) : A = B := by auto
++ set.subset_refl (A : set α) : A ⊆ A := by auto
++ set.subset_trans (A B C : set α) (h : A ⊆ B) (k : B ⊆ C) : A ⊆ C := by auto
++ set.subset_antisymm (A B : set α) (h : A ⊆ B) (k : B ⊆ A) : A = B := by auto
++ set.mem_of_subset (A B : set α) (h : A ⊆ B) (x : α) (hx : x ∈ A) : x ∈ B := by auto

@@ -29,6 +29,8 @@ use proposition_table
 use proposition_parity
 use proposition_clauses
 use proposition_implications
+use predicate_logic
+use relation_paths
 use satbridge
 use transfer
 use polynomial

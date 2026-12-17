@@ -1,0 +1,130 @@
+-- Dependent choice as iteration of a selected successor.
+import choice
+import function
+import set_fixed_point
+
+@[auto] + choice.dependent (R : α → α → Prop) (total : ∀ x, ∃ y, R x y) (a : α) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  obtain ⟨g, step⟩ := choice.function R total
+  use fun n => function.iterate g n a
+  constructor
+  · rfl
+  · intro n
+    rw [function.iterate_succ]
+    exact step (function.iterate g n a)
+
+@[auto] + choice.dependent_on (R : α → α → Prop) (S : set α)
+    (total : ∀ x ∈ S, ∃ y ∈ S, R x y) (a : α) (ha : a ∈ S) :
+    ∃ f : ℕ → α, f 0 = a ∧ (∀ n, f n ∈ S) ∧ ∀ n, R (f n) (f (n + 1))
+  choose g spec using total
+  have closed : ∀ x, S x → S (g x)
+    intro x hx
+    exact (spec x hx).1
+  use fun n => function.iterate g n a
+  constructor
+  · rfl
+  · constructor
+    · intro n
+      exact function.iterate_invariant g S closed n a ha
+    · intro n
+      rw [function.iterate_succ]
+      exact (spec (function.iterate g n a) (function.iterate_invariant g S closed n a ha)).2
+
+-- The greatest fixed point of the existential predecessor operator is
+-- exactly the set of starting points of infinite paths.
+-> relation.pre (R : α → α → Prop) (S : set α) : set α := fun x => ∃ y ∈ S, R x y
+
++ relation.pre_mono (R : α → α → Prop) : set.monotone (relation.pre R)
+  unfold set.monotone
+  intro A B h
+  unfold subset relation.pre
+  auto
+
++ relation.infinite_path (R : α → α → Prop) (a : α) :
+    a ∈ set.gfp (relation.pre R) ↔ ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  constructor
+  · intro h
+    unfold set.gfp at h
+    obtain ⟨S, total, ha⟩ := h
+    unfold subset relation.pre at total
+    obtain ⟨f, e, inside, steps⟩ := choice.dependent_on R S total a ha
+    exact ⟨f, e, steps⟩
+  · intro h
+    obtain ⟨f, e, steps⟩ := h
+    unfold set.gfp
+    refine ⟨set.range f, ?_, ?_⟩
+    · unfold subset relation.pre set.range
+      intro x hx
+      obtain ⟨n, en⟩ := hx
+      rw [en]
+      exact ⟨f (n + 1), ⟨n + 1, by rfl⟩, steps n⟩
+    · unfold set.range
+      exact ⟨0, e.symm⟩
+
+-- A state terminates when all its successors terminate. The least
+-- fixed point rules out infinite descent, including non-periodic paths.
+-> relation.all_next (R : α → α → Prop) (S : set α) : set α := fun x => ∀ y, R x y → S y
+
++ relation.all_next_dual (R : α → α → Prop) : relation.all_next R = set.dual (relation.pre R)
+  apply function.ext
+  intro S
+  apply function.ext
+  intro x
+  unfold relation.all_next set.dual set.compl relation.pre
+  auto
+
++ relation.termination_iff (R : α → α → Prop) (a : α) :
+    a ∈ set.lfp (relation.all_next R) ↔ ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  rw [relation.all_next_dual, set.lfp_dual]
+  unfold set.compl
+  rw [relation.infinite_path]
+
++ relation.induction (R : α → α → Prop) (a : α)
+    (terminates : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)))
+    (P : α → Prop) (step : ∀ x, (∀ y, R x y → P y) → P x) : P a
+  have acc := (relation.termination_iff R a).mpr terminates
+  unfold set.lfp at acc
+  apply acc P
+  unfold subset relation.all_next
+  exact step
+
+-- A natural-valued descending rank is sufficient, even for an
+-- infinitely branching relation.
+@[auto] + relation.terminates_of_rank (R : α → α → Prop) (rank : α → ℕ)
+    (decrease : ∀ x y, R x y → rank y < rank x) (a : α) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  apply (relation.termination_iff R a).mp
+  unfold set.lfp
+  intro S step
+  unfold subset relation.all_next at step
+  have all : ∀ n : ℕ, ∀ x, rank x = n → S x
+    apply nat.strong_induct (fun n => ∀ x, rank x = n → S x)
+    intro n ih x h
+    apply step x
+    intro y e
+    have lt := decrease x y e
+    rw [h] at lt
+    exact ih (rank y) lt y (by rfl)
+  exact all (rank a) a (by rfl)
+
+@[auto] + relation.no_descent (a : ℕ) :
+    ¬∃ f : ℕ → ℕ, f 0 = a ∧ ∀ n, f (n + 1) < f n
+  apply relation.terminates_of_rank (fun x y : ℕ => y < x) (fun n => n)
+  intro x y h
+  exact h
+
+-> relation.terminating (R : α → α → Prop) : Prop :=
+  ∀ a, ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+
++ relation.of_ranking (R : α → α → Prop) (S : β → β → Prop) (rank : α → β)
+    (wf : relation.terminating S) (decrease : ∀ x y, R x y → S (rank x) (rank y)) :
+    relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a h
+  obtain ⟨f, start, steps⟩ := h
+  apply wf (rank a)
+  refine ⟨fun n => rank (f n), ?_, ?_⟩
+  · rw [start]
+  · intro n
+    exact decrease (f n) (f (n + 1)) (steps n)

@@ -1006,11 +1006,11 @@
     when "∣"
       app2("dvd", elab(l), elab(r))
     when "∪"
-      app2("union", elab(l), elab(r))
+      app2(@k.has_const?("union") ? "union" : "set.union", elab(l), elab(r))
     when "∩"
-      app2("inter", elab(l), elab(r))
+      app2(@k.has_const?("inter") ? "inter" : "set.inter", elab(l), elab(r))
     when "∘"
-      app2("comp", elab(l), elab(r))
+      app2(@k.has_const?("comp") ? "comp" : "function.comp", elab(l), elab(r))
     else
       raise "unknown operator " + op
 
@@ -1135,7 +1135,7 @@
 
   # Applies the substitution, defaults numeric metas, and generalizes (or rejects)
   # remaining metas. Returns the closed-type term.
-  -> finalize(t, generalize = true)
+  -> finalize(t, generalize = true, defer_ambiguous = false)
     @numeric.keys.each -> (m)
       r = resolve(ty_var(m))
       if meta?(r)
@@ -1151,6 +1151,8 @@
     gi = 0
     tm_tyvars(t2).each -> (x)
       if x.starts_with?("?")
+        if defer_ambiguous
+          return nil
         if !generalize
           raise "could not infer a type (ambiguous)"
         nm = "t" + gi.to_s
@@ -1279,7 +1281,7 @@
     f
 
   # Elaborates an expression inside a proof, with fixed local variables in scope.
-  -> elab_in(e, locals, expected = nil)
+  -> elab_in(e, locals, expected = nil, defer_ambiguous = false)
     reset
     locals.each -> (p)
       push_local(p[0], p[1], decl_shape(p[0]))
@@ -1295,8 +1297,9 @@
       t = (expected != nil && expected.fun? && e.kind == :lam) ? elab_lam_expected(e.binders, e.kids[0], 0, expected) : elab(e)
     if expected != nil
       unify(tyof(t), expected)
-    f = finalize(t, false)
-    check(f)
+    f = finalize(t, false, defer_ambiguous)
+    if f != nil
+      check(f)
     f
 
 + Elab

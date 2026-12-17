@@ -3846,6 +3846,9 @@ LL_IPA_SC = i64[4]
   uses[gep.v0] = uses[gep.v0] + n - 1
   true
 
+-> ll_plain_load_from?(ins, addr)
+  ins.op == :load && ins.k0 == LLOP_VAL && ins.v0 == addr && ins.v2 == 0 && !ins.guarded_access?()
+
 # Fold scales and narrow stores only once memory forwarding is over.
 # A typed array may be read as an integer and immediately reinterpreted
 # as floating point. Keep the memory operation in place and remove only
@@ -3865,6 +3868,18 @@ LL_IPA_SC = i64[4]
       if ins.op == :gep && ins.extra == nil
         has_offset = true
       elsif ins.op == :gep && i > 0 && ins.extra.size() == 1
+        # GEP A, GEP B, load A, load B. Move only the second address
+        # calculation so both loads can fold their indices. Doing this
+        # before slot assignment keeps B's inputs live past the first load.
+        if i + 2 < insts.size() && insts[i - 1].op == :gep && ins.k0 == LLOP_VAL && ins.v1 == 0 && ins.extra[0][0] == LLOP_VAL
+          prev = insts[i - 1]
+          first = insts[i + 1]
+          second = insts[i + 2]
+          if ll_plain_load_from?(first, prev.dst) && ll_plain_load_from?(second, ins.dst)
+            uses = ll_count_uses(fn_ir) if uses == nil
+            if uses[prev.dst] == 1 && uses[ins.dst] == 1
+              insts[i] = first
+              insts[i + 1] = ins
         # Fold a single-use byte index into the address scale. Restrict
         # this to full-width shifts, since a smaller index can wrap.
         step = ins.extra[0]

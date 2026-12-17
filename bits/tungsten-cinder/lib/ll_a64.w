@@ -314,7 +314,7 @@ use ./par
       pairs[ins.dst] = reg
     nil
 
-  # The Darwin TLV resolver preserves x2 and x3. Find slots whose
+  # The Darwin TLV resolver preserves x2..x7. Find slots whose
   # values never survive an ordinary call in small functions. Limit
   # both incoming and outgoing arguments to x0/x1 so parallel argument
   # moves cannot overwrite a promoted value.
@@ -577,6 +577,9 @@ use ./par
       # The linear scan excludes values defined by, consumed by or live
       # across inline assembly. An unrelated asm block need not force
       # all of the function's short-lived GPR values onto the stack.
+      # Local temporaries use the argument registers from x7 down.
+      # Keep TLS promotions below the lowest one used by any block.
+      arg_limit = R_X7
       if fast_map != nil
         fast_regs = [R_X13, R_X14, R_X15, R_X8, R_X7, R_X6, R_X5, R_X4]
         fkeys = fast_map.keys()
@@ -584,7 +587,10 @@ use ./par
         while fki < fkeys.size()
           foff = fkeys[fki]
           fidx = fast_map[foff]
-          @slot_reg_g[foff] = fast_regs[fidx] if fidx >= 0 && fidx < fast_regs.size()
+          if fidx >= 0 && fidx < fast_regs.size()
+            r = fast_regs[fidx]
+            @slot_reg_g[foff] = r
+            arg_limit = r - 1 if r <= arg_limit
           fki += 1
 
       cs_g_pool = @fn_ir.uses_ic ? [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27] : [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27, R_X28]
@@ -595,7 +601,7 @@ use ./par
       gi = 0
       while gi < g_cands.size() && @used_cs_g.size() < cs_g_pool.size()
         off = g_cands[gi][0]
-        if available != 0 && next_arg <= R_X3 && (available & (1 << (off >> 3))) != 0
+        if available != 0 && next_arg <= arg_limit && (available & (1 << (off >> 3))) != 0
           @slot_reg_g[off] = next_arg
           next_arg += 1
         else

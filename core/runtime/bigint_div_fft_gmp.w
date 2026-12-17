@@ -3719,7 +3719,14 @@ on arm64
   # Four quotient words from an eight-word dividend. For an even
   # divisor shift both operands in registers before the triangular
   # solve. Only the dividend has a fifth word to shift in.
-  fn __bdiv_exact_four(out, np, dp, inv) (i64 i64 i64 i64) i64
+  #
+  # In both kernels x3 starts as the TLS base. Probe the inverse only
+  # after normalization, when the odd key is already in x8 (four) or
+  # x12 (eight). Offsets 18544 and 18552 are the shared key and inverse
+  # in __bdiv_exact_inverse (pool base 16384 plus 2160 and 2168).
+  # Label 3 implements w_rt_bn_modinv_odd on a miss, including when
+  # there is no TLS yet. Label 4 starts the solve with the inverse in x3.
+  fn __bdiv_exact_four(out, np, dp, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
       ldp x4, x5, [x1]
       ldp x6, x7, [x1, #16]
@@ -3727,6 +3734,12 @@ on arm64
       ldp x10, x11, [x2, #16]
       tbz x8, #0, 2f
     1:
+      cbz x3, 3f
+      ldr x12, [x3, #18544]
+      cmp x12, x8
+      b.ne 3f
+      ldr x3, [x3, #18552]
+    4:
       mul x4, x4, x3
       umulh x12, x4, x8
       mul x13, x4, x9
@@ -3786,6 +3799,24 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x12
       b 1b
+    3:
+      add x12, x8, x8, lsl #1
+      eor x12, x12, #2
+      mov x14, #1
+      msub x13, x8, x12, x14
+      madd x12, x12, x13, x12
+      mul x13, x13, x13
+      madd x12, x12, x13, x12
+      mul x13, x13, x13
+      madd x12, x12, x13, x12
+      mul x13, x13, x13
+      madd x12, x12, x13, x12
+      cbz x3, 5f
+      str x8, [x3, #18544]
+      str x12, [x3, #18552]
+    5:
+      mov x3, x12
+      b 4b
     ASM
 
   # Eight-word quotient of a sixteen-word dividend. Keep the residual
@@ -3793,7 +3824,7 @@ on arm64
   # word cancels the current low word exactly. Subtract the high and
   # low products in separate borrow chains, dropping carries past
   # word seven. For even divisors only the dividend needs a ninth word.
-  fn __bdiv_exact_eight(out, np, dp, inv) (i64 i64 i64 i64) i64
+  fn __bdiv_exact_eight(out, np, dp, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
       stp x19, x20, [sp, #-32]!
       stp x21, x22, [sp, #16]
@@ -3807,6 +3838,12 @@ on arm64
       ldp x19, x20, [x2, #48]
       tbz x12, #0, 2f
     1:
+      cbz x3, 3f
+      ldr x1, [x3, #18544]
+      cmp x1, x12
+      b.ne 3f
+      ldr x3, [x3, #18552]
+    4:
       mul x4, x4, x3
       umulh x1, x4, x12
       umulh x2, x4, x13
@@ -3986,6 +4023,24 @@ on arm64
       orr x19, x19, x22
       lsr x20, x20, x2
       b 1b
+    3:
+      add x1, x12, x12, lsl #1
+      eor x1, x1, #2
+      mov x21, #1
+      msub x2, x12, x1, x21
+      madd x1, x1, x2, x1
+      mul x2, x2, x2
+      madd x1, x1, x2, x1
+      mul x2, x2, x2
+      madd x1, x1, x2, x1
+      mul x2, x2, x2
+      madd x1, x1, x2, x1
+      cbz x3, 5f
+      str x12, [x3, #18544]
+      str x1, [x3, #18552]
+    5:
+      mov x3, x1
+      b 4b
     ASM
 
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
@@ -4137,10 +4192,10 @@ on arm64
       ret
     ASM
 
-fn __bdiv_exact_quad(out, np, dp, inv) (i64 i64 i64 i64) i64
+fn __bdiv_exact_quad(out, np, dp, tls) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   on arm64
-    return __bdiv_exact_four(out, np, dp, inv)
+    return __bdiv_exact_four(out, np, dp, tls)
   d0v = raw_load_u64(dp, 0)
   d1 = raw_load_u64(dp, 8)
   d2 = raw_load_u64(dp, 16)
@@ -4159,6 +4214,7 @@ fn __bdiv_exact_quad(out, np, dp, inv) (i64 i64 i64 i64) i64
     r1 = __bdiv_exact_shift(r1, r2, shift)
     r2 = __bdiv_exact_shift(r2, r3, shift)
     r3 = __bdiv_exact_shift(r3, raw_load_u64(np, 32), shift)
+  inv = __bdiv_exact_inverse(tls, d0v)
   q0 = r0 * inv
   raw_store_u64(out, 0, q0)
   bw = __bdiv_mulhi_u64(q0, d0v)
@@ -9409,16 +9465,10 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
 # Cache odd inverses modulo 2^64 for small exact solves. The low
 # word alone determines the inverse, including after normalization.
 # No odd key can match an empty, zero-filled thread-local entry.
-fn __bdiv_exact_inverse(tls, dp, low) (i64 i64 i64) i64
+fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   Tungsten.alwaysinline!
-  # Every cached key is odd. A direct hit needs no normalization.
-  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == low
+  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
     return raw_load_u64(tls, 16384 + 2168)
-  d = low
-  if (low & 1) == 0
-    d = __bdiv_exact_shift(low, raw_load_u64(dp, 8), ctz(low))
-    if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
-      return raw_load_u64(tls, 16384 + 2168)
   inv = w_rt_bn_modinv_odd(d)
   if tls != 0
     raw_store_u64(tls, 16384 + 2160, d)
@@ -9429,9 +9479,8 @@ on arm64
   fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = raw_load_u64(__bi_tls_slot(0), 0)
-    inv = __bdiv_exact_inverse(tls, dp, low)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    top = __bdiv_exact_eight((out + 16) ## i64, np, dp, inv ## i64)
+    top = __bdiv_exact_eight((out + 16) ## i64, np, dp, tls ## i64)
     return __bdiv_exact_finish(out, 8, top)
 
 on !arm64
@@ -9465,9 +9514,8 @@ on !arm64
         low = raw_load_u64(bb, 16)
         if low != 0
           tls = raw_load_u64(__bi_tls_slot(0), 0)
-          inv4 = __bdiv_exact_inverse(tls, bb + 16, low)
           out4 = __bi_alloc_exact_from_tls(tls, 4)
-          top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
+          top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, tls)
           return __bdiv_exact_finish(out4, 4, top4)
     if an > 0 && bn > 0
       if an < bn
@@ -9493,7 +9541,9 @@ on !arm64
           raw_store_u64(pair, 24, qhi)
           return __bdiv_exact_finish(pair, 2, qhi)
         elsif bn == 3 && (low & 1) != 0
-          # Stop the triangular solve at its last live diagonal.
+          # Allocate before loading operands so the individual limbs
+          # do not need to survive the slow allocation path.
+          q = w_rt_bigint_alloc_raw_hot_exact(4)
           np = aa + 16
           dp = bb + 16
           d0v = low
@@ -9504,8 +9554,7 @@ on !arm64
           q0 = r0 * inv
           d2 = raw_load_u64(dp, 16)
           r2 = raw_load_u64(np, 16)
-          q = w_rt_bigint_alloc_raw_hot_exact(4)
-          raw_store_u64(q + 16, 0, q0)
+          raw_store_u64(q, 16, q0)
           bw = __bdiv_mulhi_u64(q0, d0v)
           p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
           lo1 = (p1 ## u64) ## i64

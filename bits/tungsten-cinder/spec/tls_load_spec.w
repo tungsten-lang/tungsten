@@ -50,7 +50,7 @@ if (after_tls_lookup(TLS_LOAD_IR, off) & 0xFFFFFFE0) == 0xF9400000
   ll_assign_stack_slots(func, true)
   fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
   fc.compute_layout()
-  regs = [R_X2, R_X3]
+  regs = [R_X2, R_X3, R_X4, R_X5, R_X6, R_X7]
   if regs.include?(fc.slot_reg_g[func.val_slot[func.val_map["a"]]])
     raise "caller-saved value live across a call"
   if regs.include?(fc.slot_reg_g[func.val_slot[func.val_map["v"]]]) != promote
@@ -79,3 +79,42 @@ check_tls_slots(slot_ir.gsub("%a, 2", "%a, %v"), false)
 check_tls_slots(slot_ir.gsub("br label %done", "br label %use"), false)
 check_tls_slots(slot_ir.gsub("@sink(i64)", "@sink(i64, i64, i64)").gsub("@sink(i64 %v)", "@sink(i64 %v, i64 0, i64 1)"), false)
 << "Cinder ARM64 TLS register checks passed"
+
+# The local allocator also uses x4..x7, descending from x7.
+# Force its lowest slot to exercise the boundary for TLS promotions.
+-> check_tls_local_limit(ir, reserve)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  if reserve
+    func.fast_slots[func.val_slot[func.val_map["test"]]] = 7  # x4
+  fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  fc.compute_layout()
+  extended = false
+  ["a", "b", "v"].each ->(name)
+    reg = fc.slot_reg_g[func.val_slot[func.val_map[name]]]
+    extended = true if reg != nil && reg >= R_X4 && reg <= R_X7
+  raise "wrong TLS register limit" if extended == reserve
+
+live = <<~LLVM
+  @slot = internal thread_local global i64 91, align 8
+  declare ptr @llvm.threadlocal.address.p0(ptr)
+  define i64 @visit(i64 %a, i64 %b) {
+  entry:
+    %p = call ptr @llvm.threadlocal.address.p0(ptr @slot)
+    %v = load i64, ptr %p
+    %test = icmp eq i64 %v, 0
+    br i1 %test, label %left, label %right
+  left:
+    %s = add i64 %a, %b
+    ret i64 %s
+  right:
+    %d = sub i64 %a, %b
+    %out = add i64 %d, %v
+    ret i64 %out
+  }
+LLVM
+check_tls_local_limit(live, false)
+check_tls_local_limit(live, true)
+<< "Cinder TLS and local register checks passed"

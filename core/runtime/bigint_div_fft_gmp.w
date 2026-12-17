@@ -9222,6 +9222,17 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
         r = __bdiv_exact_shift(lo, hi, tz)
         q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
         return w_rt_bigint_from_u64(q0)
+    if an == 8 && bn == 4
+      if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
+        low = raw_load_u64(bb, 16)
+        if low != 0
+          d4 = low
+          if (low & 1) == 0
+            d4 = __bdiv_exact_shift(low, raw_load_u64(bb, 24), ctz(low))
+          inv4 = w_rt_bn_modinv_odd(d4)
+          out4 = w_rt_bigint_alloc_raw_hot_exact(4)
+          top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
+          return __bdiv_exact_finish(out4, 4, top4)
     if an > 0 && bn > 0
       if an < bn
         return __rt_box_int(0)
@@ -9269,14 +9280,6 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
           raw_store_u64(q, 24, qm)
           raw_store_u64(q, 32, qh)
           return __bdiv_exact_finish(q, 3, qh)
-        elsif bn == 4 && low != 0
-          d4 = low
-          if (low & 1) == 0
-            d4 = __bdiv_exact_shift(low, raw_load_u64(bb, 24), ctz(low))
-          inv4 = w_rt_bn_modinv_odd(d4)
-          out4 = w_rt_bigint_alloc_raw_hot_exact(4)
-          top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
-          return __bdiv_exact_finish(out4, 4, top4)
         elsif (bn == 8 || bn >= 16) && (low & 1) != 0
           out = w_rt_bigint_alloc_raw_hot(bn)
           __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)

@@ -1658,6 +1658,24 @@ use ./par
             pending = nil
     nil
 
+  # A shared scalar return needs no copy through the PHI's home.
+  # Forward its incoming value to the ABI register on a jumping edge.
+  -> try_phi_return?(pred, succ)
+    return false if succ.phis.size() != 1 || succ.insts.size() != 1
+    ret = succ.insts[0]
+    ph = succ.phis[0]
+    return false if ret.op != :ret || ret.k0 != LLOP_VAL || ret.v0 != ph.dst
+    return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+    j = 0
+    while j < ph.extra.size()
+      arg = ph.extra[j]
+      if arg[0] == pred
+        load_op64(R_X0, arg[1], arg[2], ph.ty)
+        emit_return()
+        return true
+      j += 1
+    false
+
   # Emit parallel PHI copy moves for edge `pred_bid -> succ_bid` (used both inline on `:br` and in edge thunks!)
   -> emit_phi_moves_for_edge(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
@@ -4244,6 +4262,7 @@ use ./par
               store_val64(ins.dst, R_X0)
       elsif op == :br
         succ_bid = ins.v0
+        next if @do_peephole && succ_bid != @fallthrough_bid && try_phi_return?(bid, @fn_ir.blocks[succ_bid])
         emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0
         next if @do_peephole && succ_bid < bid && try_rotate_latch?(bid, succ_bid)
         a.b(@blk_labels[succ_bid]) if succ_bid != @fallthrough_bid

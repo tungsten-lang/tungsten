@@ -107,3 +107,32 @@ import dependent_choice
   · have edge : relation.descending (fst x) (fst y) := by auto
     unfold relation.descending at edge
     simp [hx, down, edge]
+
+-- The descent tests for an inferred ranking are ordinary theorems.
+-- Each branch can either decrease the first coordinate or keep it
+-- nonincreasing while decreasing the second.
++ relation.terminating_of_rank (R : α → α → Prop) (rank : α → ℕ)
+    (step : ∀ x y, R x y → rank y < rank x) : relation.terminating R
+  unfold relation.terminating
+  exact relation.terminates_of_rank R rank step
+
++ relation.terminating_of_lex_rank (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) : relation.terminating R
+  apply relation.of_ranking R (relation.lex relation.descending relation.descending) (fun x => (p x, q x))
+  · exact relation.lex_terminates relation.descending relation.descending relation.descending_terminates relation.descending_terminates
+  · intro x y h
+    unfold relation.lex relation.descending
+    obtain strict | weak := step x y h
+    · left
+      exact strict
+    · by_cases lt : p y < p x
+      · left
+        exact lt
+      · right
+        have same : p x = p y := by omega [weak.1]
+        exact ⟨same, weak.2⟩
+
++ relation.no_path (R : α → α → Prop) (h : relation.terminating R) (a : α) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  unfold relation.terminating at h
+  exact h a

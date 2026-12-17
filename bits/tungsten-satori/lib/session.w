@@ -9,7 +9,7 @@ SATC_LIB_FILES = [
   "finite_choices.w", "omega_guards.w", "omega_partitions.w", "omega_sums.w",
   "integer_differences.w", "integer_exclusions.w", "distinct_interval.w", "congruence.w",
   "proposition_table.w", "proposition_parity.w", "proposition_clauses.w", "proposition_implications.w",
-  "predicate_logic.w", "relation_paths.w", "satbridge.w",
+  "predicate_logic.w", "relation_paths.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "tactics.w", "pattern.w",
   "session.w", "satori.w", "find.w"
 ]

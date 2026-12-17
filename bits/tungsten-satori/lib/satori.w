@@ -31,6 +31,7 @@ use proposition_clauses
 use proposition_implications
 use predicate_logic
 use relation_paths
+use ranking_search
 use satbridge
 use transfer
 use polynomial

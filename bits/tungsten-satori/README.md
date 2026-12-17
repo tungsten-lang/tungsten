@@ -293,7 +293,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`cardinality`](prelude/cardinality.sat) | Cantor's diagonal argument, Lawvere's fixed-point theorem and Cantor–Schröder–Bernstein. |
 | [`reachability`](prelude/reachability.sat) | Directed paths, closed sets separating vertices and a least fixed point for reachability. |
 | [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
-| [`ranking`](prelude/ranking.sat) | Lexicographic termination proofs and a limit on ranking into any fixed terminating relation. |
+| [`ranking`](prelude/ranking.sat) | Automatic ranking functions, lexicographic termination proofs and a limit on ranking into any fixed terminating relation. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -344,6 +344,26 @@ import ranking
     (smaller : ∀ x y, R x y → rank y < rank x) :
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
 ```
+
+With `import ranking`, `auto` can also find the measure. In this example
+the first step trades one unit of `p` for one of `q`, and the second
+drains `q`. The rank `2 * p x + q x` drops by at least one either way.
+
+```satori
+import ranking
++ rank_transfer (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 1 = p x ∧ q y = q x + 1) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ rank : α → ℕ, ∀ x y, R x y → rank y < rank x := by auto
+```
+
+For updates bounded by constant offsets, `auto` uses exact rational
+arithmetic to find nonnegative weights, clears the denominators, then
+proves each branch in the kernel. It considers up to six measures and
+eight branches. It can also try the distance to an upper bound. For
+`relation.terminating R` and the absence of infinite paths, a lexicographic
+pair can handle an arbitrary reset of the second counter when the first
+decreases. An unsuccessful search leaves termination undecided. See the
+[independent counter checks](spec/auto_ranking.py).
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

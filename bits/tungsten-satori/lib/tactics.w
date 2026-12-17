@@ -13143,6 +13143,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && ranking_goal?(target) && @session.theorems["relation.terminating_of_rank"] != nil
+      th = RankingSearch.new(self).prove(g.goal, hints)
+      if th != nil
+        return close(g, th)
     if seen.empty?() && target.tag == :app && target.a.tag == :app && (target.a.a.tag != :const || target.a.a.op == OP_NONE)
       th = RelationPaths.new(self).prove(g.goal, hints)
       if th != nil

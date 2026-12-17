@@ -40,3 +40,68 @@ import ranking
 + path_iff (R : α → α → Prop) (a : α) :
     a ∈ set.gfp (relation.pre R) ↔ ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
   exact relation.infinite_path R a
+
+-- Inferred measures, including a bounded increase and counter exchanges.
++ rank_simple (R : α → α → Prop) (r : α → ℕ) (step : ∀ x y, R x y → r y < r x) : relation.terminating R := by auto
++ rank_decrement (R : α → α → Prop) (r : α → ℕ) (step : ∀ x y, R x y → r y + 1 ≤ r x) : relation.terminating R := by auto
++ rank_direct : relation.terminating (fun x y : ℕ => y + 2 ≤ x) := by auto
+-> consume (x y : ℕ) : Prop := x = y + 2
++ rank_by_name : relation.terminating consume := by auto
++ rank_named_witness : ∃ rank : ℕ → ℕ, ∀ x y, consume x y → rank y < rank x := by auto
++ rank_forward (N : ℕ) : relation.terminating (fun x y : ℕ => x < y ∧ y ≤ N) := by auto
++ rank_fuel (R : α → α → Prop) (r s : α → ℕ)
+    (step : ∀ x y, R x y → (r y < r x ∧ s y ≤ s x) ∨ (r y ≤ r x ∧ s y < s x)) :
+    ∃ rank : α → ℕ, ∀ x y, R x y → rank y < rank x := by auto
++ rank_transfer (R : α → α → Prop) (r s : α → ℕ)
+    (step : ∀ x y, R x y → (r y + 1 = r x ∧ s y = s x + 1) ∨ (r y = r x ∧ s y < s x)) :
+    ∃ rank : α → ℕ, ∀ x y, R x y → rank y < rank x := by auto
++ rank_lex (R : α → α → Prop) (r s : α → ℕ)
+    (step : ∀ x y, R x y → r y < r x ∨ (r y = r x ∧ s y < s x)) :
+    relation.terminating R := by auto
++ rank_loop (R : α → α → Prop) (r s : α → ℕ) (a : α)
+    (step : ∀ x y, R x y → r y < r x ∨ (r y = r x ∧ s y < s x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n+1)) := by auto
++ rank_two_counters : relation.terminating (fun x y : ℕ × ℕ => fst y < fst x ∨ (fst y = fst x ∧ snd y < snd x)) := by auto
+
++ rank_three (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+        (p y + 1 = p x ∧ q y = q x + 9 ∧ r y = r x) ∨
+        (p y = p x ∧ q y + 1 = q x ∧ r y = r x + 8) ∨
+        (p y = p x ∧ q y = q x ∧ r y + 1 = r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_two_ratio (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+        (p y + 3 = p x ∧ q y = q x + 4) ∨
+        (p y = p x + 2 ∧ q y + 3 = q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mixed_bounds (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+        (p y < p x ∧ q y ≤ q x + 20 ∧ r y ≤ r x) ∨
+        (p y ≤ p x ∧ q y + 1 ≤ q x ∧ r y < r x + 13) ∨
+        (p y ≤ p x ∧ q y ≤ q x ∧ r y + 2 ≤ r x)) :
+    relation.terminating R := by auto
++ rank_direct_witness (R : α → α → Prop) (r : α → ℕ) (step : ∀ x y, R x y → r y < r x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+opaque fast : ℕ → ℕ → Prop
+axiom progress : ∀ x y, fast x y → y + 1 ≤ x
++ rank_from_hint : relation.terminating fast := by auto [progress]
++ rank_ignore : relation.terminating consume := by auto [progress]
+
+-- Guards, an unconstrained counter and duplicate bounds.
++ rank_guarded (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+        (0 < p x ∧ p y + 1 = p x ∧ q y = q x + 9 ∧ r y = r x) ∨
+        (p y = p x ∧ 0 < q x ∧ q y + 1 = q x ∧ r y = r x + 8) ∨
+        (p y = p x ∧ q y = q x ∧ r y + 1 = r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_partial_columns (R : α → α → Prop) (p q scratch : α → ℕ)
+    (h : ∀ x y, R x y →
+        (scratch y ≤ scratch x ∧ p y + 1 = p x ∧ q y = q x + 23) ∨
+        (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_tighter (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+        (p y ≤ p x ∧ p y + 1 ≤ p x ∧ q y ≤ q x + 17) ∨
+        (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

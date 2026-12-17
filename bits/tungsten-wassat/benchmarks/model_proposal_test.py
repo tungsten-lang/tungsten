@@ -351,7 +351,7 @@ def word_sum(rng):
     return f
 
 
-def layered_triples(n):
+def layered_triples(n, fixed_ring=False):
     """Require every unordered label triple on concentric square layers."""
     f = Formula()
     labels = []
@@ -361,17 +361,27 @@ def layered_triples(n):
         labels.append(label)
         return label
 
-    grid = [[new_label() for _ in range(n)] for _ in range(n)]
+    grid = [[j if fixed_ring and (i in (0, n-1) or j in (0, n-1)) else new_label()
+             for j in range(n)] for i in range(n)]
     cells = []
     for d in range((n+1)//2):
         side = range(d, n-d)
         rows = {i: new_label() for i in side}
         cols = {i: new_label() for i in side}
-        cells.extend((rows[i], cols[j], grid[i][j]) for i in side for j in side)
+        cells.extend(((i, j, d), (rows[i], cols[j], grid[i][j])) for i in side for j in side)
+    if fixed_ring:
+        cells.sort()
     cover = {}
     for values in product(range(n), repeat=3):
         choices = cover.setdefault(tuple(sorted(values)), [])
-        for cell in cells:
+        for _, cell in cells:
+            if isinstance(cell[2], int):
+                if cell[2] != values[2]:
+                    hit = f.var()
+                    choices.append(hit)
+                    f.rows.append((-hit,))
+                    continue
+                cell = cell[:2]
             mismatch = [v if i >= x else -v for x, label in zip(values, cell)
                         for i, v in enumerate(label)]
             gate, hit, error = f.var(), f.var(), f.var()
@@ -383,6 +393,34 @@ def layered_triples(n):
     for label in labels:
         f.rows.extend((x, -y) for x, y in zip(label, label[1:]))
     f.rows.extend(cover.values())
+    return f
+
+
+def directed_tour(n):
+    """A ring with two chords, paired directions and a counter per vertex."""
+    f = Formula()
+    arcs = {}
+    for u, v in [(i, (i+1) % n) for i in range(n)] + [(0, 2), (0, 4)]:
+        arcs[u, v] = f.var()
+        arcs[v, u] = f.var()
+    counters = []
+    for _ in range(n):
+        a, b, c, d, e, x, y, z = [f.var() for _ in range(8)]
+        f.rows.extend([(a, b), (-c, -e), (-d, -e), (x, y, z)])
+        counters.append((a, b, c, d, e, x, y, z))
+    for direction in (0, 1):
+        for i in range(n):
+            group = [v for edge, v in arcs.items() if edge[direction] == i]
+            f.rows.append(group)
+            f.rows.extend((-x, -y) for x, y in combinations(group, 2))
+    # Require the reverse orientation. Each chosen edge must flip
+    # the first bit of the vertex label. All cycles here are even.
+    f.rows.extend([(-arcs[0, 1],), (counters[0][0],)])
+    for a, b, c, d, e, x, y, z in counters:
+        f.rows.extend([(b,), (-c,), (-d,), (-e,), (x,), (-y,), (-z,)])
+    for (u, v), arc in arcs.items():
+        a, b = counters[u][0], counters[v][0]
+        f.rows.extend([(-arc, a, b), (-arc, -a, -b)])
     return f
 
 
@@ -517,6 +555,8 @@ def main():
     cases.extend(("fault_schedule", fault_schedule(rng, n, radius))
                  for n, radius in [(3, 0), (4, 1), (6, 3)])
     cases.extend(("layered_triples", layered_triples(n)) for n in (3, 5))
+    cases.append(("layered_triples", layered_triples(3, fixed_ring=True)))
+    cases.extend(("cycle_frontier", directed_tour(n)) for n in (6, 16))
     cases.extend(("channel_cover", channels(rng, width, blocks))
                  for width, blocks in [(3, 4), (5, 16), (8, 10)])
     cases.append(("brent", brent(23)))
@@ -533,12 +573,14 @@ def main():
                     formula.rows.extend(product((x, -x), (y, -y)))
                 # Preserve gate or time-slice numbers while permuting
                 # every clause and its literals independently.
-                ordered = lane in ("split_product", "word_sum", "fault_schedule")
-                keep_rows = lane == "layered_triples"
+                ordered = lane in ("split_product", "word_sum", "fault_schedule", "cycle_frontier")
+                keep_rows = lane in ("layered_triples", "cycle_frontier")
                 unsigned = lane in ("course_blocks", "channel_cover", "monochrome_walk", "row_split")
                 formula.write(path, rng, signed=not (unsigned or ordered or keep_rows),
                               ordered=ordered, keep_rows=keep_rows)
                 env = dict(os.environ, WASSAT_CHANNEL_MS="2000") if lane == "channel_cover" else None
+                if lane == "cycle_frontier":
+                    env = dict(os.environ, WASSAT_LONG_SEARCH="1")
                 run = subprocess.run([solver, path, "--fast"], env=env, capture_output=True, text=True, timeout=10)
                 status, model, error = competition_output(run.stdout)
                 actual = lane_of(run.stdout)

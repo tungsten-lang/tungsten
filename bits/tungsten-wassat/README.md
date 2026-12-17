@@ -209,7 +209,11 @@ Strict, bounded structural recognizers run before generic search when the
 formula shape warrants them. One recognizes domains of 3--6 values
 constrained by complete ternary Latin relations, finds a small generating
 set, and searches only those seed domains while propagation determines the
-rest. A generic exact-one block-CSP engine covers coloring, permutation,
+rest. With `WASSAT_LONG_SEARCH=1`, fast mode can also recover signed
+domains of width 4–6. It plans the order of table lookups and consistency
+checks once, then reuses that order across seed assignments for up to
+600 seconds. Only a model verified on the original clauses can end this
+extra search successfully. A generic exact-one block-CSP engine covers coloring, permutation,
 and Hamiltonian-shaped encodings whose blocks carry complete at-most-one
 sets. An arithmetic two-coloring lane extracts Van der Waerden, Schur,
 Pythagorean, Ramsey, and Green--Tao scopes from the literal clauses,
@@ -242,7 +246,7 @@ include commands and the checks required by each search.
 | --- | --- |
 | `WASSAT_ARITH_COVER_MS` | Find a hitting set avoiding monochromatic triples or quadruples. Normally shares the 50 ms arithmetic budget. Zero disables this search. |
 | `WASSAT_TERNARY_MS` | Branch on both signs of a variable in pure 3-CNF, favoring short residual clauses. |
-| `WASSAT_DIFFUSION_MS` | Bound how many sites a limited number of seeds can activate in a threshold network. |
+| `WASSAT_DIFFUSION_MS` | Swap seeds to reach a threshold network's target within its encoded number of rounds, then try the closure bound if needed. |
 | `WASSAT_DEMAND_MS` | Check a modulo totalizer and bound the unavoidable cost of dropping labels. |
 | `WASSAT_PROJECT_MS` | Recover and check a multi-mode schedule from DIMACS, then search for a refutation. |
 | `WASSAT_RNOVELTY_MS` | Search for a model by flipping a variable in an unsatisfied clause with R-Novelty+. |
@@ -486,8 +490,24 @@ moves, candidate evaluations, violated pairs, weight updates, snapshots,
 refinement attempts, repair queries, conflicts, cumulative key relaxations,
 elapsed times, and cancellation. Recognition currently
 accepts the ordered four-depth encoding with at most 64 keys, 64 locks,
-16 positions, 50,000 variables and 100,000 clauses; other shapes use the
-existing arms.
+16 positions, 50,000 variables and 100,000 clauses.
+
+With `WASSAT_LONG_SEARCH=1`, unbudgeted fast mode first tries a
+whole-key search on four-depth charts of up to eight positions. Each
+move replaces one key with a legal depth sequence. The score includes
+the violations added or removed at every affected lock. On charts with
+a common master key it also favors smaller sets of accepted depths.
+This search can handle up to 384 keys and 384 locks, subject to incidence
+and memory limits. It stops after five million moves or 300 seconds.
+`WASSAT_KEYCHART=0` also disables this search.
+
+For three-depth charts with two to four positions, `keychart_bound`
+checks the one-hot, authorization, denial and adjacent-depth clauses
+needed for an exhaustive refutation. The search operates on distinct
+permission sets and prunes words that would allow a denied key. A
+feasible placement or timeout leaves the ordinary solver in charge.
+This fast-only bound has a one-second budget, raised to 600 seconds
+for long search. Set `WASSAT_KEYCHART_BOUND=0` to disable it.
 
 The raw race can also construct a common unfolding net for two surfaces.
 It recovers their transitions, mapping variables, relative rotations and two
@@ -730,8 +750,9 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
-On SC2025, the [initial measurements](docs/sc2025-coverage.md) and
-[longer follow-up](docs/sc2025-long.md) distinguish checked models and
+On SC2025, the [initial measurements](docs/sc2025-coverage.md),
+[longer follow-up](docs/sc2025-long.md) and
+[third pass](docs/sc2025-third.md) distinguish checked models and
 proofs from decisions supported by published results.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
@@ -961,8 +982,18 @@ original clauses.
 For layered squares, `layered_triples` reads unary labels from the
 indicator gates. It tries permutations of labels on each axis and
 solves an exact cover for the cell labels shared across layers. The
-cover uses each unordered triple exactly once. Set
+cover uses each unordered triple exactly once. For fixed outer rings
+it enumerates interior axis placements and chooses the apex labels as
+part of the exact cover. Set
 `WASSAT_LAYERED_TRIPLES=0` to disable this search.
+
+For tours with paired direction variables, `cycle_frontier` uses a
+breadth-first vertex ordering and tracks the endpoints of partial
+paths on up to 15 crossing edges. It rejects premature cycles, tries
+both tour orientations and checks the counter constraints against the
+original CNF. This model search runs in unbudgeted fast mode with
+`WASSAT_LONG_SEARCH=1` for up to 30 seconds. Set
+`WASSAT_CYCLE_FRONTIER=0` to disable it.
 
 Several searches reconstruct variables from the clauses. Binary tensor
 decomposition shares rank-one corrections across matrix slices. Quasigroup

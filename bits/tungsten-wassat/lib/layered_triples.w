@@ -5,6 +5,7 @@
 # square areas is exactly the number of such triples on n labels.
 use residual_model
 use xorshift
+use layered_ring
 
 # Read the first family of indicator gates, those testing for three
 # zero labels. Each gate has three strings of n-1 unary thresholds.
@@ -152,7 +153,12 @@ use xorshift
       wassat_layer_hide(l,r,up,down,col,sizes,col[j])
       j = r[j]
     if wassat_layer_search(l,r,up,down,col,sizes,rows,grid,n,m)
-      grid[rows[i] / n] = rows[i]%n
+      # A free apex adds a pair of axis labels to the center row.
+      choice = rows[i] ## i64
+      if choice >= n*n*n
+        m[5] = choice / (n*n*n)-1
+        choice %= n*n*n
+      grid[choice / n] = choice%n
       return true
     return false if m[3] != 0
     j = l[i]
@@ -189,9 +195,9 @@ use xorshift
 # Shuffle the axes independently. Fix the first one by color symmetry.
 # A repeated unordered pair in a cell would repeat a triple regardless
 # of its label, so reject that placement before building the cover.
--> wassat_layer_axes(n, axes, pairs, rng) (i64 i32[] i32[] i64[]) bool
+-> wassat_layer_axes(n, axes, pairs, rng, ring) (i64 i32[] i32[] i64[] bool) bool
   width = (n+1) / 2*n ## i64
-  start = 0 ## i64
+  start = ring ? 2*width : 0 ## i64
   while start < 2*width
     j = 0 ## i64
     while j < n
@@ -216,6 +222,7 @@ use xorshift
     j = cell%n ## i64
     d = 0 ## i64
     while d <= i && d <= j && i+d < n && j+d < n
+      break if ring && 2*d == n-1
       a = axes[d*n+i] ## i64
       b = axes[width+d*n+j] ## i64
       p = a < b ? a*n+b : b*n+a ## i64
@@ -225,7 +232,7 @@ use xorshift
     cell += 1
   true
 
--> wassat_layer_build(n, axes, codes, l, r, up, down, col, sizes, rows) (i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[]) bool
+-> wassat_layer_build(n, axes, codes, l, r, up, down, col, sizes, rows, ring) (i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] bool) bool
   width = (n+1) / 2*n ## i64
   headers = sizes.size-1 ## i64
   j = 0 ## i64
@@ -239,12 +246,36 @@ use xorshift
   l[0] = headers
   r[headers] = 0
   next_node = headers+1 ## i64
-  row = 0 ## i64
-  while row < n*n*n
+  # Replace each ordinary center row with one per possible apex pair.
+  count = n*n*n ## i64
+  cursor = 0 ## i64
+  while cursor < (ring ? 2*count : count)
+    row = cursor ## i64
+    cursor += 1
+    apex = row >= count
+    top = 0 ## i64
+    if apex
+      top = (row-count) / n
+      row = ((n*n) / 2)*n+row%n
     cell = row / n ## i64
     i = cell / n ## i64
     j = cell%n
     value = row%n ## i64
+    next if ring && !apex && cell == (n*n) / 2
+    next if ring && (i == 0 || j == 0 || i+1 == n || j+1 == n) && value != j
+    if apex
+      # All unordered pairs are possible on the one-cell layer.
+      # A pair already used lower down repeats the same triple.
+      a = top / n ## i64
+      b = top%n ## i64
+      d = 0 ## i64
+      while 2*d < n-1
+        x = axes[d*n+i] ## i64
+        y = axes[width+d*n+j] ## i64
+        break if (a == x && b == y) || (a == y && b == x)
+        d += 1
+      next if a > b || 2*d < n-1
+    tag = apex ? row+(top+1)*count : row ## i64
     first = next_node ## i64
     d = -1 ## i64
     while d <= i && d <= j && i+d < n && j+d < n
@@ -252,10 +283,13 @@ use xorshift
       if d >= 0
         a = axes[d*n+i] ## i64
         b = axes[width+d*n+j] ## i64
+        if apex && 2*d == n-1
+          a = top / n
+          b = top%n
         k = codes[(n*a+b)*n+value]
       sizes[k] += 1
       col[next_node] = k
-      rows[next_node] = row
+      rows[next_node] = tag
       up[next_node] = up[k]
       down[next_node] = k
       down[up[k]] = next_node
@@ -266,7 +300,6 @@ use xorshift
       d += 1
     l[first] = next_node-1
     r[next_node-1] = first
-    row += 1
   j = 1
   while j <= headers
     return false if sizes[j] == 0
@@ -303,12 +336,13 @@ use xorshift
     side += 1
 
 # m holds the deadline, visited nodes, current node limit, stop flag
-# for this placement and number of attempted placements.
--> wassat_layer_design(n, axes, grid, m) (i64 i32[] i32[] i64[]) bool
+# for this placement, number of attempts and the selected apex pair.
+-> wassat_layer_design(n, axes, grid, m, ring) (i64 i32[] i32[] i64[] bool) bool
   headers = n*n+n*(n+1)*(n+2) / 6 ## i64
   # One node per header, plus n incident options for every cell and
   # n options for every cell occurrence over all layers.
   cap = 1+(n+1)*headers ## i64
+  cap += n*n*n*((n+1) / 2+1) if ring
   l = i32[cap]
   r = i32[cap]
   up = i32[cap]
@@ -322,10 +356,14 @@ use xorshift
   rng[0] = 1
   while m[4] < 20000 && clock_ms() < m[0]
     m[4] += 1
-    if wassat_layer_axes(n,axes,pairs,rng) && wassat_layer_build(n,axes,codes,l,r,up,down,col,sizes,rows)
+    return false if ring && !wassat_ring_axes(n,axes,m[4]-1)
+    if wassat_layer_axes(n,axes,pairs,rng,ring) && wassat_layer_build(n,axes,codes,l,r,up,down,col,sizes,rows,ring)
       m[2] = m[1]+8192
       m[3] = 0
       if wassat_layer_search(l,r,up,down,col,sizes,rows,grid,n,m)
+        if ring
+          axes[(n*n) / 2] = m[5] / n
+          axes[axes.size / 2+(n*n) / 2] = m[5]%n
         wassat_layer_orient(n,axes,grid)
         return true
   false
@@ -338,6 +376,12 @@ use xorshift
   span = 0
   while span <= 24 && lens[span] == 2
     span += 1
+  if span >= 4 && span <= 12 && span%4 == 0 && lens[span] == span+1 && lens[span+6] == 1
+    n = span / 2+1
+    layout = i32[n*(n+1)+n*n]
+    pins = i32[(layout.size+1)*(n-1)]
+    if wassat_ring_gates(formula["flat_lits"],formula["flat_offs"],lens,nc,n,layout,pins)
+      return wassat_layer_complete(formula,deadline,n,layout,pins,true)
   return nil if span < 6 || span > 24 || span%6 != 0 || lens[span] != span+1
   n = span / 3+1
   h = (n+1) / 2
@@ -349,11 +393,15 @@ use xorshift
     triples,pins,degree,i32[nv+1])
   layout = i32[2*n*h+n*n]
   return nil unless wassat_layer_layout(n,triples,degree,layout)
-  axes = i32[2*n*h]
+  wassat_layer_complete(formula,deadline,n,layout,pins,false)
+
+-> wassat_layer_complete(formula, deadline, n, layout, pins, ring)
+  nv = formula["nvars"]
+  axes = i32[n*(n+1)]
   grid = i32[n*n]
-  m = i64[5]
+  m = i64[6]
   m[0] = deadline
-  return nil unless wassat_layer_design(n,axes,grid,m)
+  return nil unless wassat_layer_design(n,axes,grid,m,ring)
   values = i8[nv+1]
   i = 0
   while i < layout.size

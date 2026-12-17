@@ -9,7 +9,7 @@ use atomic_stop
 
 # Bounds cap both recognition memory and one complete move scan. No filename,
 # digest, expected verdict, or stored assignment participates in recognition.
--> wassat_keychart_detect(lits, offs, lens, nv, nc, meta, allowed, defs, wkey, wlock) (i64[] i64[] i64[] i64 i64 i64[] i8[] i64[] i32[] i32[]) i64
+-> wassat_keychart_detect(lits, offs, lens, nv, nc, meta, allowed, defs, wkey, wlock, limit) (i64[] i64[] i64[] i64 i64 i64[] i8[] i64[] i32[] i32[] i64) i64
   primary = 0
   ci = 0
   while ci < nc && lens[ci] == 4
@@ -21,7 +21,7 @@ use atomic_stop
     break if good == 0
     primary += 4
     ci += 1
-  return 0 if primary < 8 || primary > 4096 || primary > nv
+  return 0 if primary < 8 || primary > 64*limit || primary > nv
   stride = 0
   ndefs = 0
   ci = 0
@@ -56,7 +56,7 @@ use atomic_stop
   return 0 if primary % stride != 0 || ndefs == 0 || ndefs % stride != 0
   nk = primary / stride
   nl = ndefs / stride
-  return 0 if nk < 2 || nk > 64 || nl > 64 || primary + ndefs > nv
+  return 0 if nk < 2 || nk > limit || nl > limit || primary + ndefs > nv
   base = primary + ndefs
   l = 0
   while l < nl
@@ -120,22 +120,29 @@ use atomic_stop
   meta[4] = base
   1
 
--> wassat_keychart_plan(formula)
+-> wassat_keychart_plan(formula, whole_keys = false)
   return nil if formula == nil || formula["flat_lits"] == nil
   nv = formula["nvars"]
   lits = formula["flat_lits"]
   offs = formula["flat_offs"]
   lens = formula["flat_lens"]
-  nc = lens.size
-  return nil if nv < 16 || nv > 50000 || nc < 2 || nc > 100000
+  nc = formula["flat_ncl"]
+  return nil if nv < 16 || nc < 2 || nc > lens.size
+  # The stand-alone word walk can use larger charts. Keep the original
+  # bounds on the portfolio worker, which also allocates a CDCL arena.
+  if whole_keys
+    return nil if nv > 3000000 || nc > 6000000
+  else
+    return nil if nv > 50000 || nc > 100000
   return nil if lens[0] != 4
   return nil if lits[offs[0]] != 1 || lits[offs[0] + 1] != 2 || lits[offs[0] + 2] != 3 || lits[offs[0] + 3] != 4
   meta = i64[5]
-  allowed = i8[4096]
+  limit = whole_keys ? 384 : 64
+  allowed = i8[limit*limit]
   defs = i64[nv + 1]
   wkey = i32[nv + 1]
   wlock = i32[nv + 1]
-  return nil if wassat_keychart_detect(lits, offs, lens, nv, nc, meta, allowed, defs, wkey, wlock) == 0
+  return nil if wassat_keychart_detect(lits, offs, lens, nv, nc, meta, allowed, defs, wkey, wlock, limit) == 0
   nk = meta[0]
   nl = meta[1]
   np = meta[2]

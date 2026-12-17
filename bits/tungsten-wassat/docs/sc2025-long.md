@@ -1,5 +1,7 @@
 # SC2025 Main Track follow-up
 
+The [third pass](sc2025-third.md) continues from the 112 open rows below.
+
 Wassat reached decisions on **52 of the 164 inputs** left open in the
 [first runs](sc2025-coverage.md). Combining the two sets gives **288 of
 400**. The [per-input ledger](sc2025-long.csv) records every follow-up

@@ -1,0 +1,113 @@
+instanceid,name,family,published,archived,verdict,selected,wall_s,lane,evidence,evidence_sha256,max_budget_s,third-more,third-logic,third-flips,third-grs,third-ring1,third-circuits,third-diff1,third-chart1,third-words1,third-charts2,third-sls2,third-small,third-master,third-tour,third-sls3,third-latin,third-verify,third-bells,third-large,third-screen
+00d5a43a481477fa4d56a2ce152a6cfb,st_890_86_9_572.normalised,argumentation,unknown,unknown,open,,,,open,,560,,,,,,,,,,,,timeout,,,,,,,,
+0205e2dffaef93a90c239df31755f2e1,bp4_CSO_AM_IXA_LP.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+04f43bb4a4f2c193a18e7195a4fd8e41,goldcrest-and-11,risc-instruction-removal-golcrest,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+053e06424279f5cfec8bb14dfa9af23c,oisc-subrv-and-nested-15,risc-instruction-removal-subrv,unknown,unknown,open,,,,open,,2,,,,,,,,,,,,,,,,,,,timeout,
+0a4880c0e882e6a4a31943522573c394,b19_1,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+0ae917c2e0c1d39cbe411c29b2f5ff08,dislog_a14_x14_n24,discrete-logarithm,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+0d8779c22e2caa8d676723701e5a0347,pj2016_k100,hardware-model-checking,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+0dd928240a9559ab7e50d088e3f168ac,pj2002_k500,hardware-model-checking,unknown,unknown,open,,,,open,,2,,,,,,,,,,,,,,,,,,,timeout,
+0ed8c06438673f179985a79b9d6a9fe4,cfi-rigid-s2-0064-04-or_2_shuffle_all,graph-isomorphism,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+0f269188707a1b2f309dd1c70bfe22b0,bp4_BC012_CSO_AM_IXA.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+113e692e379518bc3277855277dcc1b8,oisc-subrv-sll-nested-8,risc-instruction-removal-subrv,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+115fa7f61704bc12b2373aa471bc434f,Circuit_multiplier24,circuit-multiplier,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+16c999d046885c8e51f196e60c34d966,aaai10-planning-ipc5-pathways-17-step20,planning,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+18d4124324b56e434118f9ef72198d84,spg_300_300,cellular-automata,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+1b9f94befb5bc867c0e882f49973f793,bp4_BC012_AM_FPBEQ_ZR.normalised,belpyramid-puzzle,sat,sat,open,,,,open,,7,,,,,timeout,,,,,,,,,,,,,,,
+1e0d58c7e52319b3b17e343ec7ca6de5,QG7-gensys-icl006.sat05-3132.reshuffled-07,quasigroup-completion,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+207ebdf62e5ce54c8b4ddeeb17843a56,hhyp_cec_multi_2,circuit-equialence-checking,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+21b173943af57eefaac5e88bfa2662ad,shuffling-1-s1769330284-of-bench-sat04-422.used-as.sat04-561,planning,unsat,unsat,open,,,,open,,900,,,,,,timeout,,,,,,,,,,,,,,
+24075575c3dbd9e9eae948dd2241b029,UR-15-10p0,diagnosis,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+25390e9d1fa1926485db7eb2d5a20ea8,ITC2021_Late_10.xml,scheduling,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+27cb3a6ca772613c5998d7f78a55ba45,bp4_AM_IXA_FPBLE.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+2925ee90763e08b2f7e79c7c713c86b9,at-least-two-ibm-2004-23-k100,at-least-two-sol,sat,sat,sat,third-more,420.969232,"raw cdcl race, arm 0",model,bfedb5a6a515e41a58051aa85c1e56dd8b66937bed946e5f8758502cdaeb3f57,480,420.969232,,,,,,,,,,,,,,,,,,,
+29b573e0f7b922c4bd0a675db005265f,b18,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+2e058841373f34cc47d8dec927fd1796,blocks-blocks-36-0.150-NOTKNOWN,planning,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+334aa882de28856fc8c75885285d2a3c,HCP-446-105,hamiltonian-cycle,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,timeout,,,,,,
+35b9091b90bd28a492c9556d6fc4348d,bp4_TCO_CSO_ZR.normalised,belpyramid-puzzle,sat,sat,sat,third-verify,0.111343,layered_triples,model,2c1b93945f8668aaf4facb785d32d8bf26f89ff4b43e1888488794f2f5d8c90f,480,,,,,0.111839,,,,,0.123585,,,0.107849,,,,0.111343,,,
+36ba44cf208034e2c8e84a1971b9bfd4,connm-ue-csp-sat-n1200-d-0.02-s405595518.shuffled-as.sat05-531,generic-csp,sat,sat,sat,third-latin,13.568558,latin_plan,model,4807541e464e2f42343650b3bc3ac117ad97618ab3cac3c7d5bc769e21dc0d7d,660,,,,,,,,,,,,,,,,13.568558,,,,
+395829127ec213c2e69a6a13dda3623b,lockchart-group2-rnd0.3-L19-K38-P8D4J1_1.normalised,mechanical-master-key,unknown,unknown,sat,third-verify,33.389098,keychart_words,model,a2d924f045550a134c596705f1ec96f5eb97e043200b634f6ff36a5c8e120350,480,,,,,,,,,247.451875,35.755740,,,33.124530,,,,33.389098,,,
+3bfa92996634d2ddc6c0568bba9a0f99,case6.normalised,unknown-cases,sat,sat,sat,third-flips,364.089626,"raw cdcl race, sls arm",model,a8f5cf45b4aa71135d8117bdc352fc98cc455b3f7b593f5af99b2764bdd6f9d1,420,,,364.089626,,,,,,,,,,,,,,,,,
+3cda1cbfbcabfc71ece7961d4d6ad1bb,lockchart-group2-rnd0.3-L19-K38-P8D4J1_3,mechanical-master-key,sat,sat,sat,third-verify,2.058074,keychart_words,model,dca5dfb5f0da705d35c71b445c093baf8001b343f5df72b94773e29e640c4599,480,,,,,,,,,2.163870,2.180611,,,2.066907,,,,2.058074,,,
+3ef7fa06c6380f12cfe2970873da6fb1,grs-64-48,grs-fp-comm,unsat,unsat,unsat,third-logic,427.991102,"raw cdcl race, heavy-preprocessed arm",published,,550,,427.991102,,,,,,,,,,,,,,,,,,
+465795fa2641c616ce76de8501672a19,VanDerWaerden_pd_2-3-27_663,waerden,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+46a8727e27d848faafd83a990c2e01a7,case8.normalised,unknown-cases,unknown,unknown,open,,,,open,,620,,,,,,,,,,,timeout,,,,,,,,,
+4ba2c1aa580b6497df6baf5e7e2c87be,at-least-two-vmpc_28,at-least-two-sol,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+4c037368864330bff3940837ac28ac14,lockchart-group2-rnd0.3-L18-K36-P8D4J1,mechanical-master-key,sat,sat,sat,third-verify,0.716604,keychart_words,model,607cc99f9cde55a4babcb7f24f8949087f0fdc55f0b7eedbbac773a0899752e9,480,,,,,,,,,0.746717,0.769646,,,0.716975,,,,0.716604,,,
+4e3195a382f5af213444736fcc8b364f,case1.normalised,unknown-cases,sat,sat,open,,,,open,,620,,,timeout,,,,,,,,unknown,,,,unknown,,,,,
+51482a5b06b055edfdca576d654ce191,bob12s09-opt,hardware-model-checking,unsat,unsat,unsat,third-circuits,88.715316,"raw cdcl race, heavy-preprocessed arm",published,,900,,,,,,88.715316,,,,,,,,,,,,,,
+533017e0f42d8246c7ae140313a84161,baseballcover12with25_and5positions,baseball-lineup,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+56913ff910c49dd5010653720970d944,grs-32-64,grs-fp-comm,unsat,unsat,unsat,third-grs,397.658959,"raw cdcl race, heavy-preprocessed arm",published,,2600,,,,397.658959,,,,,,,,,,,,,,,,
+5aed29ce52192a55ffbd2a6f340017e7,oisc-subrv-and-nested-12,risc-instruction-removal-subrv,unknown,unknown,open,,,,open,,2,,,,,,,,,,,,,,,,,,,timeout,
+5c8f4e54e195d46053b04e232a5661c4,case7.normalised,unknown-cases,sat,sat,sat,third-sls2,176.091666,sls,model,02841e7e106821b0b3722f587aee938205333acd11758591c889f22aa856d557,620,,,timeout,,,,,,,,176.091666,,,,,,,,,
+5ceb95f5960efe1f23c3014847dea118,pj2009_k80,hardware-model-checking,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+5d62e4d7ab116c477c8d4f5bd36907de,lockchart-group2-rnd0.3-L19-K38-P8D4J1_2,mechanical-master-key,unknown,unknown,sat,third-verify,21.865476,keychart_words,model,c17f6dc708d49dc630de64575463bd75aef2e08bc431ecdfed304078221a202f,480,,,,,,,,,23.881766,23.430248,,,22.248551,,,,21.865476,,,
+5dbe7b31f9b8d8e56045493439adb949,bp4_CSO_IXA_ZR.normalised,belpyramid-puzzle,sat,sat,sat,third-verify,0.122356,layered_triples,model,4af9d17d9af6660befd44654c429a139d9376cdbaae0fc9afbd93a78d26b0195,480,,,,,0.112056,,,,,0.123945,,,0.108175,,,,0.122356,,,
+65f7145996bbec02b90bd0fa64a20502,test_v7_r12_vr10_c1_s18160.smt2-stp212,bitvector,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+69ad7473757d30d55fabab7882268483,BubbleVsPancakeSort_9_4,algorithm-equivalence-checking,unsat,unsat,open,,,,open,,900,,,,,,timeout,,,,,,,,,,,,,,
+6cd9571bc71cc0c3fb08aeafb9ca37e4,sted1_0x24204-330,stedman-triples,sat,sat,sat,third-bells,270.68177,"raw cdcl race, heavy-preprocessed arm",model,4775d44ade8b4e1023b8463e714ec256f57170e1d5ef795d3db4f614896dfd83,360,,,,,,,,,,,,,,,,,,270.681770,,
+6d35bab4302bc221fa2c9234547b848b,contest04-lksat-n1100-m7545-k4-l4-s310659001.sat05-524.reshuffled-07,clustered-random,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+6f354fbea13b25a49f3edc1cd10c48d5,bp4_CSO_LP_FPBLE_ZR_YS.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+6fab31665147f538da92dc16c3a239ad,stb_664_50.apx_2_DC-ST,argumentation,unsat,unsat,open,,,,open,,560,,,,,,,,,,,,timeout,,,,,,,,
+6ff70a3aaf261b35b0b072f454a756be,crafted_n10_d6_c4_num9,graph-isomorphism,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+72cec28d6e34efe366150066b71edc33,bp4_LPI_FPBEQ_ZR.normalised,belpyramid-puzzle,sat,sat,open,,,,open,,7,,,,,timeout,,,,,,,,,,,,,,,
+76bef98aafe7e718e98761f058c7dc1d,bp4_CB_CSO_LP_FPBEQ_FPBLE.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+818c585e5986431917605fca8d775034,g2-hwmcc15deep-oski15a10b10s-k20,miter,unsat,unsat,open,,,,open,,900,,,,,,timeout,,,,,,,,,,,,,,
+847df6bb7bd0a8fcedb57e012cfe0014,valves-gates-1-k617-unsat.shuffled-as.sat03-412,hardware-bmc,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+849950561ddce887c78fef773dccfa80,circuit_48in64out_with_800gates_4in4out_dist128_seed3,random-circuits,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,,,,,,,
+88849daabda2e712f659c6edbc142229,ncc_none_2_18_8_3_1_0_435991723,core-based-generator,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+89002102bdb86946869a06dc1f604315,lockchart-group1-L210-K303-p8d4j1.normalised,mechanical-master-key,unknown,sat,sat,third-verify,1.459059,keychart_words,model,45bddf3f51c0bb6a2bc608d166d145113289b8b0adc0a24e6b78107d5644290d,480,,,,,,,,,,,,,1.416978,,,,1.459059,,,
+8b267f95678c90b2179944de7233b090,ER_500_20_4.apx_1_DC-AD,argumentation,unsat,unsat,open,,,,open,,560,,,,,,,,,,,,timeout,,,,,,,,
+9277f5d1bc65276294617e672c4f2443,bp4_BC012_CSO_FPBEQ_FPBLE_ZR.normalised,belpyramid-puzzle,sat,sat,open,,,,open,,7,,,,,timeout,,,,,,,,,,,,,,,
+931621d9964e9d0cd1c4001822015c92,DLTM_twitter845_79_19,influence-maximization,sat,sat,sat,third-verify,0.020385,threshold_diffusion,model,bff28e5c9547fa06861fac979718cb1a12b3061be18e19f66383de59be217892,480,,,,,,,0.021408,,,0.023899,,,0.022219,,,,0.020385,,,
+96977e8e00a3728097861502a449e343,lockchart-group3-L13-K26-p4d3j1.normalised,mechanical-master-key,unsat,unsat,unsat,third-verify,19.505705,keychart_bound,published,,640,,,,,,,,17.868679,,19.897122,,,18.196279,,,,19.505705,,,
+989ca6ab309ca52a6ff957b6896aa03e,16_16_booth_dadda_mapped_and_booth_wallace_mapped,multiplier-equivalence-checking,unsat,unsat,open,,,,open,,900,,,,,,timeout,,,,,,,,,,,,,,
+98a9352230efc411c092f1dcdcdedcfc,bp4_BC012_IXA_LPI_FPBLE.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+98e8aa2ace21d3362ef51524ad546764,bp4_TCO_CSO_IXA_LP_ZR.normalised,belpyramid-puzzle,sat,sat,open,,,,open,,7,,,,,timeout,,,,,,,,,,,,,,,
+99718c1729a8de3347a9946f1836421d,bivium-39-200-0s0-0xdcfb6ab71951500b8e460045bd45afee15c87e08b0072eb174-43,cryptography,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+9a839badecb20dcf505ec79eedd3753a,anbul-dated-5-15-u,diagnosis,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+9af7646fc4a32c6f2744ddc0c4b654b7,brocard_problem_large,sat-x,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+9d7caee59e9d362d132f1cd785de8a0b,ncc_none_21015_5_3_3_0_0_11,core-based-generator,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+9da32436de386f3b4f8e6ec1db552349,HCP-529-420,hamiltonian-cycle,sat,sat,sat,third-verify,0.505302,cycle_frontier,model,e9065e512175f64e3f21635878357fea297a28675da6286a3f0ece7c0f98e8f5,480,,,timeout,,,,,,,,,,,0.501963,,,0.505302,,,
+9ea8deb8313d93e60743638909f37d6c,Circuit_multiplier29,circuit-multiplier,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+a28f59752c160af22b6d04cb89ddf802,pj2008_k200,hardware-model-checking,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+a49ec44c8d9972cda278d48b6dbef09e,grs-32-128,grs-fp-comm,unsat,unsat,open,,,,open,,2600,,,,timeout,,,,,,,,,,,,,,,,
+aa5585572cc045a3c2209b083635d598,st_815_74_9_2860.normalised,argumentation,unknown,unknown,open,,,,open,,560,,,,,,,,,,,,timeout,,,,,,,,
+ac3887576c2ce781202b9fe0fdc31420,pj2008_k80,hardware-model-checking,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+ad69e0a0880cd377e26260f7e4bc6d51,g2-T49.2.0,cril-misc,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+b18b24418dd863c1d631698d7d45041f,div_miter_lec__2,circuit-equialence-checking,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+b27017cae233481c679e3c3be6f00af8,SAT_dat.k100-24_1_rule_2,hardware-verification,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+b99ba7e9113280393c64863dfbfa2c3b,lockchart-group3-L15-K29-p4d3j1.normalised,mechanical-master-key,unsat,unsat,unsat,third-verify,17.805815,keychart_bound,published,,640,,,,,,,,16.499038,,18.287610,,,16.665842,,,,17.805815,,,
+bc5a06872fa6dfc9acbc7f782f0a4439,ITC2021_Early_12.xml,scheduling,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+c0074020a48535e6062421cea2850dd0,st_659_37_25_686.normalised,argumentation,sat,sat,open,,,,open,,480,timeout,,,,,,,,,,,,,,,,,,,
+c0bd86bd7ca2c65e44311de374168150,goldcrest-and-14,risc-instruction-removal-golcrest,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+c6470503d1ff16cbafa18764b13d80ed,bp4_IXA_FPBEQ_ZR.normalised,belpyramid-puzzle,sat,sat,sat,third-verify,0.080487,layered_triples,model,924fa105997e39ab9612e364debebb7215afb1340a85c85ff9eeabb7d687ef6b,480,,,,,0.079011,,,,,0.087285,,,0.078185,,,,0.080487,,,
+cdd131110acc861a5a01fae6c4936c91,6g_6color_366_050_04,coloring,sat,sat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+cdd89d1b9259dcf26d4a53ba94041e93,sted2_0x0_n219-342,stedman-triples,sat,sat,open,,,,open,,360,,,,,,,,,,,,,,,,,,timeout,,
+cdf559a186b55457ce49516ec323e907,at-least-two-traffic_kkb_unknown,at-least-two-sol,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+d0298807e51730261ef65db827dcd70f,Break_triple_16_70.xml,scheduling,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,,,,,,,
+d35dfc38e1681b48ebceb4113d205a23,16_2,cryptography-simon,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+d3e4e0f01836bb359725c6aa5072afce,bp4_BC012_AM_IXA_LPI.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+d5b11b0b73eb4ecebdbf6ee8143da689,oisc-subrv-and-nested-11,risc-instruction-removal-subrv,unknown,unknown,open,,,,open,,2,,,,,,,,,,,,,,,,,,,timeout,
+d6afa5689d75e37111656db8980dd54b,grs-160-48,grs-fp-comm,unsat,unsat,unsat,third-grs,554.645687,"raw cdcl race, heavy-preprocessed arm",published,,2600,,,,554.645687,,,,,,,,,,,,,,,,
+d88a8a62342be0ef04bd3b429f311352,bp4_BC012_CSO_IXA_LP.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+d9320e4dbba0f8bd699085f61a98ff5c,mod4block_3vars_7gates,modcircuits,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+dbb42e010bed2259e4e27bc43e4d86c6,lockchart-group3-L11-K23-p4d3j1.normalised,mechanical-master-key,unsat,unsat,unsat,third-verify,11.150522,keychart_bound,published,,640,,,,,,,,10.134850,,11.082392,,,10.562677,,,,11.150522,,,
+dbe12d6d2e341d7b4e4216142f29e170,bp4_BC012_CSO_AM_FPBEQ_FPBLE_ZR.normalised,belpyramid-puzzle,sat,sat,open,,,,open,,7,,,,,timeout,,,,,,,,,,,,,,,
+dff4ea0af62900ab4d404f3bf7649a4d,nla-digbench-scaling_dijkstra-u_valuebound1_step,hardware-model-checking,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+e318e2ac78b473091c3c2197afd7fc98,544707209399nw.shuffled-as.sat03-1671,purdom-instances,sat,sat,sat,third-more,210.692009,"raw cdcl race, heavy-preprocessed arm",model,d4803c629fb6f58682e34af6be8d9b74702a31700a8c2a58ffc50f409de8f2cb,480,210.692009,,,,,,,,,,,,,,,,,,,
+e707c7e87816dd02ae433d268bd327c6,Break_triple_14_48.xml,scheduling,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,,,,,,,
+e7ee736cb1d140b3f70c6f519097aa32,circuit_32in32out_with_64gates_7in7out_dist128_seed2,random-circuits,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,,,,,,,
+ebbda8d90dfd9b6500bf932f952907a6,2018D_VexRiscv-regch0-20-p1_step,hardware-model-checking,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+f0753a43fd48018b408d64ea68a4a924,Nb54T6,polynomial-multiplication,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+f0bafebdcce23ccfbaf6c27a7522069b,div-mitern172,circuit-equivalence-checking,unsat,unsat,unsat,third-circuits,100.983205,"raw cdcl race, heavy-preprocessed arm",published,,900,,,,,,100.983205,,,,,,,,,,,,,,
+f25a1df88f89c6bcbe2602fa7f6e816b,1-TC-256-K-63,independent-set,sat,sat,sat,third-flips,177.700426,"raw cdcl race, arm 0",model,0b2883d4a1075d1124591175402389f72152b1a747f101e8efeac51ab1cc2b1e,420,,,177.700426,,,,,,,,,,,,,,,,,
+f32bb347996c351bc3e9a91c58e8601d,DLTM_twitter774_83_17,influence-maximization,sat,sat,sat,third-verify,0.020228,threshold_diffusion,model,31ca0752121ea32630ffdd5825850bcb97ec3c6d319347bd7f57424c69ad76e2,480,,,,,,,0.021533,,,0.022455,,,0.020264,,,,0.020228,,,
+f37757b26c83935780be4f814f8ea401,bp4_TCO_IXA_FPBLE_ZR.normalised,belpyramid-puzzle,sat,sat,sat,third-verify,0.07791,layered_triples,model,15d9a5a392a395215e6c12af7bffe6143462a0c4a08cacfc0d7c035a43266d41,480,,,,,0.079699,,,,,0.087586,,,0.078187,,,,0.077910,,,
+f4ca5fca83e870d2ed56f2b00b074ed4,TT7F-33-24B,tournament,sat,sat,open,,,,open,,420,,,timeout,,,,,,,,,,,,,,,,,
+f5c12b1eb9c49e994abb238576a9372b,bp4_BC012_CSO_IXA_LP_FPBLE.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+f6a085f3c728e53f57542e62df20e56b,crafted_n10_d6_c4_num8,graph-isomorphism,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+fcc4c4522c54db2f1cee86fe0fff5f4a,x-epic_a19-p16_step,hardware-model-checking,unknown,unknown,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+fdc4dd704e4d93a50fafb1debd8a6789,bp4_CB_LP_FPBLE.normalised,belpyramid-puzzle,unsat,unsat,open,,,,open,,8,,,,,,,,,,,,,,,,,,,,timeout
+fe851239cedd4197c5390cee55fee723,grs-256-64,grs-fp-comm,unsat,unsat,open,,,,open,,2600,,,,timeout,,,,,,,,,,,,,,,,
+fe9b9a35531e13dab41307e569386dab,lockchart-group1-L220-K317-p8d4j1.normalised,mechanical-master-key,unknown,unknown,sat,third-verify,2.798983,keychart_words,model,bebe2544172dea9028e4eafedd46e8a9e6fd650de6c1ff86275602e793aaa282,480,,,,,,,,,,,,,2.740498,,,,2.798983,,,

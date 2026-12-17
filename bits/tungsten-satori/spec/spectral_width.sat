@@ -1,0 +1,256 @@
+-- Concrete non-vacuous witness specs & #axioms audit for `prelude/spectral_width.sat`.
+-- Staged for `bits/tungsten-satori/spec/spectral_width.sat` (Family 336 Round 1, 2026-12-16).
+-- Every single one of the 47 theorems in `spectral_width` is exercised and audited with `#axioms`.
+
+import spectral_width
+
+-- 1. Ground state & stabilization (3 specs)
+
++ spec_weighted_log_cancel : (5 : ℚ) - 4 * (3 - 2) - 4 * 2 = 5 - 4 * 3
+  exact spectral_width.weighted_log_cancel 5 4 3 2
+
++ spec_stabilization_general_gamma :
+    4 * ((5 : ℚ) - 2 * 2 * (1 * 3 + 1 * (1 - 1) * 2) - 2 * (2 - 1) * (1 * 1) * 2)
+      = 4 * 5 - 4 * 4 * 3 + (4 * 4 - 4 * 4 - 2 * 4 * 1) * 2
+  exact spectral_width.stabilization_general_gamma 5 4 3 2 2 1 (by norm_num)
+
++ spec_stabilization_supercritical_loss : 4 * (5 : ℚ) - 5 * 5 - 2 * 5 * 1 < 0
+  exact spectral_width.stabilization_supercritical_loss 5 1 (by norm_num) (by norm_num)
+
+-- 2. Tangential & normal square completions (6 specs)
+
++ spec_tangent_square :
+    16 * ((2 : ℚ) + 3) * (2 + 3) - 8 * 5 * 2 * 3
+      = (4 * 3 + (4 - 5) * 2) * (4 * 3 + (4 - 5) * 2) + 5 * (8 - 5) * 2 * 2
+  exact spectral_width.tangent_square 5 2 3
+
++ spec_normal_square_dim3 :
+    (8 - (5 : ℚ)) * (3 * 5 * 2 * 2 + 2 * 5 * 2 * 3 + (8 - 5) * 3 * 3)
+      = ((8 - 5) * 3 + 5 * 2) * ((8 - 5) * 3 + 5 * 2) + 4 * 5 * (6 - 5) * 2 * 2
+  exact spectral_width.normal_square_dim3 5 2 3
+
++ spec_normal_square_dimn :
+    (2 : ℚ) * (4 * 5 * 2 * 2 + 2 * 5 * 2 * 3 + 2 * 3 * 3)
+      = (2 * 3 + 5 * 2) * (2 * 3 + 5 * 2) + 3 * 5 * 1 * 2 * 2
+  exact spectral_width.normal_square_dimn 4 3 5 1 2 2 3 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_normal_det_dimn : (4 : ℚ) * 2 - 5 = 3 * 1
+  exact spectral_width.normal_det_dimn 4 3 5 1 2 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_subcritical_den_positive : (0 : ℚ) < 2
+  exact spectral_width.subcritical_den_positive 4 3 5 1 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_normal_null_direction :
+    (2 : ℚ) * (3 * 6 * 1 * 1 + 2 * 6 * 1 * (0 - 3) + 2 * (0 - 3) * (0 - 3)) = 0
+  exact spectral_width.normal_null_direction 3 2 6 0 2 1 (0 - 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 3. Conformal index algebra (3 specs)
+
++ spec_index_square :
+    8 * (2 : ℚ) * 3 * 3 - 8 * 2 * 3 * 5 - 2 * 2 * 5 * 5
+      = 8 * (8 - 4) * 3 * 3 - (2 * 5 + 4 * 3) * (2 * 5 + 4 * 3)
+  exact spectral_width.index_square 4 2 3 5 (by norm_num)
+
++ spec_index_extremizer_cancel :
+    4 * (2 : ℚ) * 4 - 2 * 2 * (0 - 2) * (0 - 2) = 16 * 1 * 1
+  exact spectral_width.index_extremizer_cancel 2 (0 - 2) 4 1 1 (by norm_num) (by norm_num)
+
++ spec_length_band_scale : (6 - (4 : ℚ)) * 2 * 2 = 2 * (8 - 4) * 1 * 1
+  exact spectral_width.length_band_scale 4 1 2 1 (by norm_num) (by norm_num)
+
+-- 4. Seam convexity (3 specs)
+
++ spec_seam_normal_expand :
+    (0 - 2) * (4 : ℚ) * 3 - 4 * 2 * 2 - 2 * 4 * 2 * 2 + 4 * 4 * 2 * (2 - 1) - 8 * (2 - 1) * (2 - 1)
+      = (0 - 2) * 4 * 3 - (8 - 4) * 2 * 2 + 4 * (4 - 4) * 2 * 1 - 8 * 1 * 1
+  exact spectral_width.seam_normal_expand 4 2 3 1
+
++ spec_seam_convex_defect :
+    (1 - (1 / 3 : ℚ)) * 2 * 2 + (1 / 3) * 5 * 5 - ((1 - 1 / 3) * 2 + (1 / 3) * 5) * ((1 - 1 / 3) * 2 + (1 / 3) * 5)
+      = (1 / 3) * (1 - 1 / 3) * (2 - 5) * (2 - 5)
+  exact spectral_width.seam_convex_defect (1 / 3) 2 5
+
++ spec_seam_even :
+    2 * (4 : ℚ) * (0 - 3) * (0 - 3) + (8 - 4) * (0 - 5) * (0 - 5) = 2 * 4 * 3 * 3 + (8 - 4) * 5 * 5
+  exact spectral_width.seam_even 4 3 5
+
+-- 5. Mobius descent (5 specs)
+
++ spec_descent_tangent_fixed_point : ((16 / 3 : ℚ) - 5) * (8 - 5) = (5 - 4) * (5 - 4)
+  exact spectral_width.descent_tangent_fixed_point 5 (16 / 3) (by norm_num)
+
++ spec_descent_shift : ((4 : ℚ) - 1) * (16 / 3 - 4) = 4
+  exact spectral_width.descent_shift 4 5 (16 / 3) (by norm_num) (by norm_num)
+
++ spec_critical_wall_descent : ((4 : ℚ) - 2) * 6 = 4 * (4 - 1)
+  exact spectral_width.critical_wall_descent 4 (16 / 3) 6 (by norm_num) (by norm_num)
+
++ spec_pointwise_iterate_step : ((1 : ℚ) + 2) * (8 / 3) = 4 * (1 + 1)
+  exact spectral_width.pointwise_iterate_step 1 2 (8 / 3) (by norm_num) (by norm_num)
+
++ spec_strict_subcritical_preserved : (8 - (5 : ℚ)) * (4 * (4 - 1) - (4 - 2) * (16 / 3)) = 4 * 1
+  exact spectral_width.strict_subcritical_preserved 4 5 (16 / 3) 1 (by norm_num) (by norm_num)
+
+-- 6. Riccati & variable-reserve (4 specs)
+
++ spec_cot_riccati_cancel : (4 : ℚ) + 1 * (2 * 3) * (2 * 3) - 2 * 1 * 1 * 2 * (1 + 3 * 3) = 0
+  exact spectral_width.cot_riccati_cancel 4 1 2 1 1 3 (by norm_num) (by norm_num)
+
++ spec_riccati_width_constraint : 4 * (1 : ℚ) * 1 * 1 * 1 = 1 * 4
+  exact spectral_width.riccati_width_constraint 4 1 2 1 1 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_reserve_phase_half_speed : (1 : ℚ) ≤ 2 * (1 / 3) + (2 / 3)
+  exact spectral_width.reserve_phase_half_speed (1 / 3) (2 / 3) (by norm_num) (by norm_num)
+
++ spec_reserve_phase_derivative_root : 3 * (2 * (3 - 2 * (3 / 4 : ℚ)) - 3) = 3 * (3 - 4 * (3 / 4))
+  exact spectral_width.reserve_phase_derivative_root (3 / 4)
+
+-- 7. Endpoint & warped-band cancellations (4 specs)
+
++ spec_gaussian_counterexample_cancel :
+    (0 - 4) * (2 : ℚ) * 1 - 4 * 3 * 2 * 1 * 1 * 5 * 5 - 6 * ((0 - 2) * 1 - 2 * 2 * 1 * 1 * 5 * 5) = 4 * 1
+  exact spectral_width.gaussian_counterexample_cancel 3 2 6 1 5 (by norm_num) (by norm_num)
+
++ spec_gaussian_general_gamma :
+    (0 - 4) * (2 : ℚ) * 1 - 4 * 3 * 2 * 1 * 1 * 5 * 5 - 5 * ((0 - 2) * 1 - 2 * 2 * 1 * 1 * 5 * 5)
+      = 2 * (5 - 4) * 1 + 2 * (2 * 5 - 4 * 3) * 1 * 1 * 5 * 5
+  exact spectral_width.gaussian_general_gamma 3 2 5 1 5
+
++ spec_band_cosine_tan_cancel : 2 * (2 : ℚ) * (5 - 4) * 1 - 2 * 2 * 1 * 1 = 0
+  exact spectral_width.band_cosine_tan_cancel 3 2 5 2 1 (by norm_num) (by norm_num)
+
++ spec_band_optimal_scale : (5 : ℚ) * 1 + 3 * (5 - 4) * (5 - 4) = 4 * 2
+  exact spectral_width.band_optimal_scale 4 3 5 1 2 (by norm_num) (by norm_num) (by norm_num)
+
+-- 8. Critical interpolation (2 specs)
+
++ spec_critical_interpolation_form : 6 * ((6 - (2 : ℚ)) * 5 + 3) = (6 - 2) * (6 * 5 + 3) + 2 * 3
+  exact spectral_width.critical_interpolation_form 5 3 2
+
++ spec_critical_lower_bound : (6 * (2 : ℚ) - 1 * (2 + 3)) * 1 ≤ 6 * ((6 - 1) * 1 + (0 - 3))
+  exact spectral_width.critical_lower_bound 1 (0 - 3) 1 2 3 1 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 9. Sharp negative controls (7 specs)
+
++ spec_ctrl_tangent_tight :
+    16 * ((1 : ℚ) + 0) * (1 + 0) - 8 * 4 * 1 * 0 = 16 ∧
+    (4 * (0 : ℚ) + (4 - 4) * 1) * (4 * 0 + (4 - 4) * 1) + 4 * (8 - 4) * 1 * 1 = 16
+  exact spectral_width.ctrl_tangent_tight
+
++ spec_ctrl_normal_endpoint_zero :
+    3 * (6 : ℚ) * 1 * 1 + 2 * 6 * 1 * (0 - 3) + (8 - 6) * (0 - 3) * (0 - 3) = 0
+  exact spectral_width.ctrl_normal_endpoint_zero
+
++ spec_ctrl_normal_supercritical_neg :
+    3 * (7 : ℚ) * 1 * 1 + 2 * 7 * 1 * (0 - 7) + (8 - 7) * (0 - 7) * (0 - 7) = 0 - 28 ∧ (0 - 28 : ℚ) < 0
+  exact spectral_width.ctrl_normal_supercritical_neg
+
++ spec_ctrl_seam_beyond_eight : (8 : ℚ) - 9 = 0 - 1 ∧ (8 : ℚ) - 9 < 0
+  exact spectral_width.ctrl_seam_beyond_eight
+
++ spec_ctrl_descent_nonfixed : (16 / 3 : ℚ) * (8 - 5) = 16 ∧ ¬ ((16 / 3 : ℚ) = 5)
+  exact spectral_width.ctrl_descent_nonfixed
+
++ spec_ctrl_gaussian_subcritical_nonconst :
+    (0 - 4) * (2 : ℚ) * 1 - 4 * 3 * 2 * 1 * 1 * 3 * 3 - 5 * ((0 - 2) * 1 - 2 * 2 * 1 * 1 * 3 * 3) = 2 - 4 * 3 * 3
+  exact spectral_width.ctrl_gaussian_subcritical_nonconst 3
+
++ spec_ctrl_axiom_sign_regression :
+    (0 - (500 : ℚ)) * (0 - 500) * 1 = 500 * 500 ∧ (0 - (500 : ℚ)) < 0
+  exact spectral_width.ctrl_axiom_sign_regression
+
+-- 10. Fable Lever 1 identities (2 specs)
+
++ spec_pole_reserve : (3 : ℚ) * 2 * 2 * ((14 / 12) - 1) = 1 * (3 * 1 - 1)
+  exact spectral_width.pole_reserve 3 2 (14 / 12) 1 (by norm_num)
+
++ spec_euler_indicial :
+    4 * ((2 : ℚ) * (2 - 1) + 1 * 1 * (17 / 4)) = (2 * 2 - 1) * (2 * 2 - 1) + 4 * 2 * 2
+  exact spectral_width.euler_indicial 1 (17 / 4) 2 2 (by norm_num)
+
+-- 11. Neon Pythagorean, HJI, Case-2 & rate lemmas (8 specs)
+
++ spec_euler_alpha_below_isocline : (1 / 2 : ℚ) * 1 * 1 < 1
+  exact spectral_width.euler_alpha_below_isocline 2 (1 / 2) 1 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_euler_excess_initial_drop : (3 + 2 * (3 : ℚ) * (1 / 2) * 1) * (6 * (1 / 12) - 1 * 1 * 1) = 0 - 3 * 1 * 1 * 1
+  exact spectral_width.euler_excess_initial_drop 3 (1 / 2) 1 (1 / 12) (by norm_num)
+
++ spec_pythagorean_concave_tangent :
+    (1 - (3 / 5 : ℚ) * (4 / 5)) * (1 - (3 / 5) * (4 / 5)) - (1 - (3 / 5) * (3 / 5)) * (1 - (4 / 5) * (4 / 5))
+      = ((3 / 5) - (4 / 5)) * ((3 / 5) - (4 / 5))
+  exact spectral_width.pythagorean_concave_tangent (3 / 5) (4 / 5)
+
++ spec_pythagorean_effective_reserve :
+    (1 + (2 : ℚ) * 2 - 3 * (1 / 2) = 2 + (1 + 2 * 2 - 2) * (1 - 1 / 2)) ∧
+    ((2 : ℚ) ≤ 1 + 2 * 2 - 3 * (1 / 2) ∧ 1 + 2 * 2 - 3 * (1 / 2) ≤ 1 + 2 * 2)
+  exact spectral_width.pythagorean_effective_reserve 2 2 3 (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_hji_optimal_value_identity :
+    (4 / 5 : ℚ) * (1 + 2 - (7 / 5) * (3 / 5) - 2 * (4 / 5))
+      = (1 + (1 / 5) * (3 / 5)) * ((1 + 2) * (4 / 5) - 2)
+  exact spectral_width.hji_optimal_value_identity 2 (7 / 5) (1 / 5) 1 2 (3 / 5) (4 / 5) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_hji_rationalize_denom :
+    ((5 : ℚ) + 3 * (3 / 5)) * (5 - 3 * (3 / 5)) = (3 * 3 + 5 * 5) * (1 - (3 / 5) * (3 / 5))
+  exact spectral_width.hji_rationalize_denom 5 3 5 (3 / 5) (by norm_num)
+
++ spec_case2_all_combinations :
+    ((2 * (2 : ℚ) + 1 - 2 * 1 + 2 * 1) + (2 * 2 + 1 - 2 * (3 / 2) + 2 * (3 / 2)) ≤ 4 * (2 + 0) + 2) ∧
+    ((2 * 2 + 1 - 2 * 1 + 2 * 1) + (2 - 2 * 2 + 2 * (3 / 2) + 2 * (3 / 2)) ≤ 4 * (2 + 0) + 2) ∧
+    ((2 - 2 * 2 + 2 * 1 + 2 * 1) + (2 - 2 * 2 + 2 * (3 / 2) + 2 * (3 / 2)) ≤ 4 * (2 + 0) + 2)
+  exact spectral_width.case2_all_combinations 2 0 1 (3 / 2) 1 (3 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_rate_sharpness_ratio :
+    3 * (4 * (1 : ℚ) * 2) * (4 * 1 * 2) = 8 * (6 * 1 * 1 * 2 * 2) ∧
+    (6 * (1 : ℚ) * 2) * (6 * 1 * 2) < 6 * (8 * 1 + 6 * 1 * 1 * 2 * 2)
+  exact spectral_width.rate_sharpness_ratio 1 2 (by norm_num)
+
+-- Zero-custom-axiom audit of all 47 prelude theorems:
+#axioms spectral_width.weighted_log_cancel
+#axioms spectral_width.stabilization_general_gamma
+#axioms spectral_width.stabilization_supercritical_loss
+#axioms spectral_width.tangent_square
+#axioms spectral_width.normal_square_dim3
+#axioms spectral_width.normal_square_dimn
+#axioms spectral_width.normal_det_dimn
+#axioms spectral_width.subcritical_den_positive
+#axioms spectral_width.normal_null_direction
+#axioms spectral_width.index_square
+#axioms spectral_width.index_extremizer_cancel
+#axioms spectral_width.length_band_scale
+#axioms spectral_width.seam_normal_expand
+#axioms spectral_width.seam_convex_defect
+#axioms spectral_width.seam_even
+#axioms spectral_width.descent_tangent_fixed_point
+#axioms spectral_width.descent_shift
+#axioms spectral_width.critical_wall_descent
+#axioms spectral_width.pointwise_iterate_step
+#axioms spectral_width.strict_subcritical_preserved
+#axioms spectral_width.cot_riccati_cancel
+#axioms spectral_width.riccati_width_constraint
+#axioms spectral_width.reserve_phase_half_speed
+#axioms spectral_width.reserve_phase_derivative_root
+#axioms spectral_width.gaussian_counterexample_cancel
+#axioms spectral_width.gaussian_general_gamma
+#axioms spectral_width.band_cosine_tan_cancel
+#axioms spectral_width.band_optimal_scale
+#axioms spectral_width.critical_interpolation_form
+#axioms spectral_width.critical_lower_bound
+#axioms spectral_width.ctrl_tangent_tight
+#axioms spectral_width.ctrl_normal_endpoint_zero
+#axioms spectral_width.ctrl_normal_supercritical_neg
+#axioms spectral_width.ctrl_seam_beyond_eight
+#axioms spectral_width.ctrl_descent_nonfixed
+#axioms spectral_width.ctrl_gaussian_subcritical_nonconst
+#axioms spectral_width.ctrl_axiom_sign_regression
+#axioms spectral_width.pole_reserve
+#axioms spectral_width.euler_indicial
+#axioms spectral_width.euler_alpha_below_isocline
+#axioms spectral_width.euler_excess_initial_drop
+#axioms spectral_width.pythagorean_concave_tangent
+#axioms spectral_width.pythagorean_effective_reserve
+#axioms spectral_width.hji_optimal_value_identity
+#axioms spectral_width.hji_rationalize_denom
+#axioms spectral_width.case2_all_combinations
+#axioms spectral_width.rate_sharpness_ratio

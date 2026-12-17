@@ -1,0 +1,118 @@
+-- spec/arnold_conjecture.sat · Concrete profile checks, parametric families, sharp negative controls & zero-axiom audit (Family 347, Round 1)
+import arnold_conjecture
+
+-- =============================================================================
+-- Concrete multi-prime profile instantiations (Blocks A & B)
+-- =============================================================================
+
+-- Paper 4 baseline (B=186, b=6, k=4, l=0): Fix=2032, Cyc=2000, SM=2048 (gap 16)
++ spec_paper4_baseline :
+    let ps := [[2, 2, 2, 2, 2, 2], [1, 3, 4, 4, 3, 1]] in
+    ac_Fix 186 6 4 0 ps = 2032 ∧ ac_Cyc 186 6 ps = 2000 ∧ ac_SM 186 6 ps = 2048 ∧
+    ac_Fix 186 6 4 0 ps < ac_SM 186 6 ps := by decide
+
+-- CP^9 cyclic-sharp (B=506, b=6, k=4, l=0): Fix=Cyc=5392 < SM=5424 (gap 32)
++ spec_cp9_dim18 :
+    let ps := [[4, 8, 8, 8, 8, 4], [5, 7, 9, 9, 7, 5]] in
+    ac_Fix 506 6 4 0 ps = 5392 ∧ ac_Cyc 506 6 ps = 5392 ∧ ac_SM 506 6 ps = 5424 ∧
+    ac_Fix 506 6 4 0 ps < ac_SM 506 6 ps := by decide
+
+-- CP^7 (B=152, b=6, k=4, l=0): Fix=1632, Cyc=1600, SM=1648 (gap 16)
++ spec_cp7_dim14 :
+    let ps := [[2, 4, 4, 2], [3, 3, 3, 3]] in
+    ac_Fix 152 6 4 0 ps = 1632 ∧ ac_Cyc 152 6 ps = 1600 ∧ ac_SM 152 6 ps = 1648 ∧
+    ac_Fix 152 6 4 0 ps < ac_SM 152 6 ps := by decide
+
+-- Dim-16 Thm 11.1 (B=116) & Cor 14.2 (B=68): cyclic-sharp 1216 < 1232 and 832 < 848
++ spec_cor14_2_dim16_832 :
+    let ps := [[2, 4, 2], [3, 3, 3]] in
+    ac_Smax ps = 10 ∧ ac_Pmax ps = 9 ∧ ac_Cadj ps = 18 ∧ ac_Dsurf 6 ps = 76 ∧
+    ac_Fix 116 6 4 0 ps = 1216 ∧ ac_Cyc 116 6 ps = 1216 ∧ ac_SM 116 6 ps = 1232 ∧
+    ac_Fix 68 6 4 0 ps = 832 ∧ ac_Cyc 68 6 ps = 832 ∧ ac_SM 68 6 ps = 848 ∧
+    ac_Fix 68 6 4 0 ps < ac_SM 68 6 ps := by decide
+
+-- Two-slot (880, 864, 888), Three-slot (896, 896, 912), & NP1 zero-gap control (896, 896, 896)
++ spec_two_and_three_slot_controls :
+    ac_Fix 100 6 4 0 [[1, 1], [2, 0]] = 880 ∧ ac_Cyc 100 6 [[1, 1], [2, 0]] = 864 ∧ ac_SM 100 6 [[1, 1], [2, 0]] = 888 ∧
+    ac_Fix 100 6 4 0 [[0, 2, 0], [1, 1, 1]] = 896 ∧ ac_Cyc 100 6 [[0, 2, 0], [1, 1, 1]] = 896 ∧ ac_SM 100 6 [[0, 2, 0], [1, 1, 1]] = 912 ∧
+    ac_Fix 100 6 4 0 [[2, 1], [1, 1]] = 896 ∧ ac_SM 100 6 [[2, 1], [1, 1]] = 896 := by decide
+
+-- Cor 14.2 t=100 (29344 < 30944) & Thm 23.1 k=t=100 (733600 < 812000)
++ spec_cor14_2_and_thm23_1_t100 :
+    let ps := [[200, 400, 200], [300, 300, 300]] in
+    ac_Fix 68 6 4 0 ps = 29344 ∧ ac_Cyc 68 6 ps = 29344 ∧ ac_SM 68 6 ps = 30944 ∧
+    19 * (ac_SM 68 6 ps - ac_Fix 68 6 4 0 ps) < ac_SM 68 6 ps ∧
+    ac_Fix 68 198 100 0 ps = 733600 ∧ ac_Cyc 68 198 ps = 733600 ∧ ac_SM 68 198 ps = 812000 ∧
+    10 * (ac_SM 68 198 ps - ac_Fix 68 198 100 0 ps) < ac_SM 68 198 ps := by decide
+
+-- =============================================================================
+-- Concrete algebraic & number-theoretic checks (Blocks C, D, E)
+-- =============================================================================
+
++ spec_thm2_4_5_concrete_bU :
+    (let r := 0 + 2 in let B := 70 * 0 + 141 in let F := 8 * B + 48 * 2 * r * 6 in let SM := 8 * B + 8 * 2 * r * 40 in SM < 19 * (SM - F)) ∧
+    (let r := 10 + 2 in let B := 70 * 10 + 141 in let F := 8 * B + 48 * 2 * r * 6 in let SM := 8 * B + 8 * 2 * r * 40 in SM < 19 * (SM - F)) ∧
+    (let r := 100 + 2 in let B := 70 * 100 + 141 in let F := 8 * B + 48 * 2 * r * 6 in let SM := 8 * B + 8 * 2 * r * 40 in SM < 19 * (SM - F))
+  exact ⟨ac_thm2_4_5_universal_exceeds_19 0, ac_thm2_4_5_universal_exceeds_19 10, ac_thm2_4_5_universal_exceeds_19 100⟩
+
++ spec_thm13_1_pp_concrete :
+    (19 : ℝ) * (4 * (2 * 2 - 0)) < 8 * 1 + 4 * (8 * 10 - 2 * 2 - 0)
+  exact ac_thm13_1_pp_y_strict 1 10 2 0 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_peaked_pinching_concrete :
+    (2 * (3 : ℝ) + 1) * ((1 + 1) + 2 * 3 - (4 + 4)) ≤ (3 - 1) * (1 + 3 + 1)
+  exact ac_peaked_pinching 3 1 3 1 4 4 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_hall_and_thresholds :
+    ac_hallPos 2 = ac_hallNeg 2 + 120 * 19 ∧
+    ac_hallPos 3 = ac_hallNeg 3 + 120 * 1668 ∧
+    (128 < 4 * 33 ∧ ¬ (128 < 4 * 32)) ∧
+    (24 < 4 * 7 ∧ ¬ (24 < 4 * 6))
+  exact ⟨ac_hall_2, ac_hall_3, ⟨(ac_paper2_threshold 33).mpr (by decide), by decide⟩,
+         ⟨(ac_cp2_threshold 7).mpr (by decide), by decide⟩⟩
+
++ spec_paper1_sqrt3_and_z3 :
+    (∃ w : ℝ, 0 < w ∧ w * w = 3) ∧
+    (∀ a b : ℤ, b ≠ 0 → a * a ≠ 3 * (b * b)) ∧
+    ac_z3_add (ac_Z3.mk 2 0) (ac_Z3.mk 1 0) = ac_z3_mul (ac_Z3.mk 0 1) (ac_Z3.mk 0 1)
+  exact ⟨ac_exists_real_sqrt3, ac_no_int_sqrt3, (ac_lagrange_doubled_z3 1 (by decide)).1⟩
+
++ spec_quadric_and_gab :
+    ac_lsum (ac_iter_conv [1, 1, 1, 1] 3) = 4 ^ 3 ∧
+    ac_sum_row 6 6 = 4 ^ 3 ∧
+    ac_g_ab_morse 1 3 ∧ ac_g_ab_self_indexed 1 3 ∧
+    ac_g_ab_morse 2 6 ∧ ac_g_ab_self_indexed 2 6
+  exact ⟨ac_quadric_iter_sum 3, ac_lefschetz_levels 3,
+         ac_g13_self_indexed.1, ac_g13_self_indexed.2,
+         ac_g26_self_indexed.1, ac_g26_self_indexed.2⟩
+
++ spec_negative_controls_smoke :
+    ¬ (∃ a b : ℤ, b ≠ 0 ∧ a * a = 3 * (b * b)) ∧
+    ¬ (∃ w a b c : ℝ, 0 < w ∧ w * w = 3 ∧ 2 * c ≤ a + b ∧ 0 < a + b ∧ 0 ≤ 2 * c - w * (a + b)) ∧
+    ¬ (120 * 20 + ac_hallNeg 2 ≤ ac_hallPos 2) ∧
+    ¬ ac_g_ab_self_indexed 1 2 ∧
+    ¬ (3 ^ 2 < 3 * 2 + 1)
+  exact ⟨ac_nc_na8, ac_nc_na10, ac_nc_nh2, ac_nc_nq2, ac_nc_nq4⟩
+
+-- =============================================================================
+-- Zero-custom-axiom audit (every prelude headline theorem must show 0 custom axioms)
+-- =============================================================================
+#axioms ac_kernel_split
+#axioms ac_surface_mix_bound
+#axioms ac_single_prime_no_gap
+#axioms ac_relative_ceiling_strict
+#axioms ac_thm13_1_pp_ceiling
+#axioms ac_thm13_1_pp_y_strict
+#axioms ac_peaked_pinching
+#axioms ac_peaked_ceiling_infty
+#axioms ac_original_surface_ceiling
+#axioms ac_hall_32
+#axioms ac_hall_step
+#axioms ac_no_int_sqrt3
+#axioms ac_lagrange_vec3_unique
+#axioms ac_lagrange_doubled_z3
+#axioms ac_hess_neg_definite
+#axioms ac_hess_q0_kernel_gen
+#axioms ac_lefschetz_levels
+#axioms ac_quadric_iter_sum
+#axioms ac_thm2_4_5_universal_exceeds_19

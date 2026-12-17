@@ -662,6 +662,9 @@ use cover_split
       proof = wassat_signed_hall(formula, true, clock_ms() + WASSAT_HALL_MS)
       reason = "signed Hall deficit" if proof != nil
   if proof == nil
+    proof = wassat_course_teacher_model(formula,clock_ms()+30000,true,true)
+    reason = "teacher capacity" if proof != nil
+  if proof == nil
     res = wassat_parity_sum_unsat(formula, 0, parity)
     if res["status"] == -1
       reason = "parity"
@@ -1153,11 +1156,17 @@ use cover_split
           wassat_status(quiet, "c cyclic_bound orders=[bound[6]]>[bound[9]] [bound[7]]>[bound[10]] [bound[8]]>[bound[11]]")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
-    early = wassat_specialist_model(formula, config.max_clause_size, options["conflicts"] == 0) if early == nil && !flat32_raw
+    early = wassat_specialist_model(formula, config.max_clause_size, options["conflicts"] == 0, proof_mode == WASSAT_PROOF_NONE) if early == nil && !flat32_raw
     tprof = wassat_prof("cli.specialist_model", tprof)
     if early != nil
       wassat_discard_output(wrat_out, wrat_final)
       wassat_discard_output(drat_out, drat_final)
+      if early["lane"] == "course_capacity"
+        bound = early["meta"]
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c lane: course_capacity")
+        wassat_status(quiet, "c course_capacity courses=[bound[0]] teachers=[bound[1]] periods=[bound[2]] demand=[bound[5]]")
+        exit(20)
       output.emit(early["model"])
       wassat_status(quiet, "c lane: [early["lane"]]")
       meta = early["meta"]
@@ -1649,7 +1658,8 @@ use cover_split
     env("WASSAT_COMPARISON_SPLIT") != "0"
   )
     cmp_work = i64[6]
-    closed = wassat_comparison_split(formula, clock_ms() + 420000, cmp_work)
+    comparison_ms = long_search ? 1200000 : 420000
+    closed = wassat_comparison_split(formula, clock_ms() + comparison_ms, cmp_work)
     tprof = wassat_prof("cli.comparison_split", tprof)
     if closed
       wassat_status(quiet, "s UNSATISFIABLE")
@@ -2182,7 +2192,7 @@ use cover_split
   # Dense covering formulas are refuted by cases, one CDCL per case, instead
   # of by a portfolio of whole-formula searches (cover_split.w). An unbounded
   # lane: a finite --conflicts budget keeps the ordinary accounted pipeline.
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && quad_shift == 0 && options["conflicts"] == 0 && env("WASSAT_COVER_SPLIT") != "0" && !wassat_sequential?
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && quad_shift == 0 && options["conflicts"] == 0 && env("WASSAT_COVER_SPLIT") != "0"
     split = wassat_cover_split_solve(formula)
     tprof = wassat_prof("cli.cover_split", tprof)
     if tprof != 0 && split["admitted"]

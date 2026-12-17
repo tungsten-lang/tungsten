@@ -30,7 +30,45 @@ use ../lib/wassat
 -> cmp_closed(f)
   wassat_comparison_split(f, clock_ms()+20000, i64[6], 2)
 
+# Gate 4 is p & q. Gate 5 normally negates it. Under the enable
+# condition, the nested output claims these two gates agree.
+-> cmp_nested(guard, opposite, right_input, sibling)
+  lines = []
+  cmp_and(lines, 4, 1, 2)
+  lines.push("[0-right_input] 5 0")
+  lines.push("2 5 0")
+  lines.push("[right_input] -2 -5 0")
+  lines.push("[guard] -6 0")
+  lines.push("4 -6 0")
+  lines.push("5 -6 0")
+  lines.push("[0-guard] -4 -5 6 0")
+  lines.push("[0-opposite] 7 0")
+  lines.push("-4 7 0")
+  lines.push("-5 7 0")
+  lines.push("[opposite] 4 5 -7 0")
+  lines.push("-6 -7 -8 0")
+  lines.push("6 7 -8 0")
+  lines.push("6 -7 8 0")
+  lines.push("-6 7 8 0")
+  cmp_and(lines, 9, 1, sibling)
+  lines.push("8 10 0")
+  lines.push("-9 10 0")
+  lines.push("-8 9 -10 0")
+  cmp_and(lines, 11, 2, -2)
+  lines.push("-10 12 0")
+  lines.push("-11 12 0")
+  lines.push("10 11 -12 0")
+  lines.push("12 0")
+  wassat_parse_cnf_native("p cnf 12 [lines.size]\n" + lines.join("\n") + "\n")
+
 describe "Guarded circuit comparisons" ->
+  it "checks a nested equality with complementary guards and keeps its siblings" ->
+    expect(cmp_closed(cmp_nested(3,-3,-1,-1))).to eq(true)
+    expect(cmp_closed(cmp_nested(-3,3,-1,-1))).to eq(true)
+    expect(cmp_closed(cmp_nested(3,3,-1,-1))).to eq(false)
+    expect(cmp_closed(cmp_nested(3,-3,1,-1))).to eq(false)
+    expect(cmp_closed(cmp_nested(3,-3,-1,-3))).to eq(false)
+
   it "checks both implications without changing the input" ->
     f = cmp_fixture(4, 2, -2)
     work = i64[6]

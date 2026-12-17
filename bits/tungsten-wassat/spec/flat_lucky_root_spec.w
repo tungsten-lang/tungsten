@@ -27,6 +27,43 @@ use ../lib/solver
   wassat_verify_flat_i8(a[0], a[1], a[2], a[5], pm)
   [rc, pm[0]]
 
+# Three balls and two weighings. Pin both matrix diagonals and the
+# positive unit immediately after the signature block.
+-> lucky_weighing_fixture(shift, units, nv)
+  sign = i8[(nv + 1) << shift]
+  trail = i32[nv + 2]
+  st = i64[16]
+  units.each -> (lit)
+    v = lit < 0 ? 0 - lit : lit
+    idx = v << shift
+    sign[idx] = lit < 0 ? -1 : 1
+    sign[idx + 1] = 0 - sign[idx] if shift == 1
+    trail[st[1]] = lit
+    st[1] += 1
+  st[0] = st[1]
+  st[2] = st[1]
+  rc = wassat_oddball_seed(sign, trail, st, nv, shift)
+  [rc, sign, st]
+
+describe "Flat weighing assignments" ->
+  it "appends identical balanced signatures in both watch formats" ->
+    pins = [-1, -5, -9, -10, -14, -18, 43]
+    wide = lucky_weighing_fixture(0, pins, 43)
+    compact = lucky_weighing_fixture(1, pins, 43)
+    expect(wide[0]).to eq(1)
+    expect(compact[0]).to eq(1)
+    expect(compact[2][0]).to eq(7)
+    expect(compact[2][1]).to eq(43)
+    v = 1
+    while v <= 43
+      expect(compact[1][2 * v]).to eq(wide[1][v])
+      expect(compact[1][2 * v + 1]).to eq(0 - wide[1][v])
+      v += 1
+  it "declines a single weighing with fewer antipodal pairs than balls" ->
+    a = lucky_weighing_fixture(1, [-1, -5, -9, 16], 16)
+    expect(a[0]).to eq(0)
+    expect(a[2][1]).to eq(4)
+
 describe "Flat lucky watches satisfied by permanent roots" ->
   it "skips a satisfied clause without losing propagation from the following clause" ->
     a = lucky_root_fixture("p cnf 3 3\n1 0\n1 2 0\n-1 3 0\n")

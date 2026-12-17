@@ -14,10 +14,10 @@
 # Order is the historical mdp.w miss order and is load-bearing where lanes
 # overlap. A failed SAT proposal must leave the result available to later lanes.
 
-# Early SAT-only lanes run before the MDP recognizer in both proof and fast
-# modes. Each gets its own deadline and returns a candidate for the common
-# projection and replay step. A miss or a timeout carries no UNSAT claim.
--> wassat_specialist_model(formula, max_width, allow_schedule = true)
+# Early proposals run before the MDP recognizer and share the output
+# replay step. Fast mode may also request a checked teacher capacity
+# bound. A missed proposal or an expired deadline carries no UNSAT claim.
+-> wassat_specialist_model(formula, max_width, allow_schedule = true, allow_bound = false)
   tprof = wassat_prof_clock
   if allow_schedule && max_width >= 7 && env("WASSAT_LAYERED_TRIPLES") != "0"
     layers = wassat_layer_model(formula,clock_ms()+1550)
@@ -80,7 +80,8 @@
     unions = wassat_union_model(formula,max_width,clock_ms()+100)
     return unions if unions != nil
   if allow_schedule && max_width >= 9 && max_width <= 63 && env("WASSAT_COURSE_BLOCKS") != "0"
-    courses = wassat_course_model(formula,clock_ms()+1450)
+    course_ms = env("WASSAT_LONG_SEARCH") == "1" ? 30000 : 1450
+    courses = wassat_course_model(formula,clock_ms()+course_ms,allow_bound)
     return courses if courses != nil
   if max_width >= 3 && max_width <= 64 && env("WASSAT_TRIPLE_COVER") != "0"
     triples = wassat_triple_model(formula,clock_ms()+250)

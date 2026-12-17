@@ -13456,20 +13456,26 @@ WASSAT_VALUE_LINE_MAX = 4096
   pm[0] = ok
   0
 
--> wassat_oddball_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64) i64
-  return 0 if ncl < 5000000 || nv < 10000 || nv > 200000 || sign[1] != -1
+-> wassat_oddball_dimensions?(ncl, nv)
+  ncl >= 5000000 && nv >= 10000 && nv <= 200000
+
+# Both watch formats put the input units first on the root trail. Infer
+# the matrix stride there and append a balanced weighing assignment.
+# The compact format stores both signs at adjacent indices (shift = 1).
+# The caller propagates the new entries in its own watch format.
+-> wassat_oddball_seed(sign, trail, st, nv, shift) (i8[] i32[] i64[] i64 i64) i64
+  return 0 if sign[1 << shift] != -1
   u0 = 0
   u1 = 0
   c = 0
-  while c < ncl
-    if slens[c] == 1
-      l = slits[soffs[c]]
-      if l < 0
-        if u0 == 0
-          u0 = 0 - l
-        else
-          u1 = 0 - l
-          break
+  while c < st[2]
+    l = trail[c] ## i64
+    if l < 0
+      if u0 == 0
+        u0 = 0 - l
+      else
+        u1 = 0 - l
+        break
     c += 1
   return 0 if u0 != 1 || u1 == 0
   n = u1 - u0 - 1
@@ -13485,14 +13491,14 @@ WASSAT_VALUE_LINE_MAX = 4096
     p = (pw - 1) >> 1
     b_cnt = w * n * n
     bnd = b_cnt + 2 * n * p
-    if bnd > 0 && bnd < nv && sign[bnd + 1] == 1
+    if n <= p && bnd < nv && sign[(bnd + 1) << shift] == 1
       diag = true
       wi = 0
       while wi < w && diag
         bi = 0
         while bi < n
           dv = 1 + wi * n * n + bi * n + bi
-          if dv > nv || sign[dv] != -1
+          if dv > nv || sign[dv << shift] != -1
             diag = false
             break
           bi += 1
@@ -13711,18 +13717,17 @@ WASSAT_VALUE_LINE_MAX = 4096
   v = 1
   while v <= boundary
     want = target[v]
-    sv = sign[v]
+    idx = v << shift
+    sv = sign[idx]
     if sv == 0
-      sign[v] = want
+      sign[idx] = want
+      sign[idx + 1] = 0 - want if shift == 1
       trail[tsize] = want > 0 ? v : 0 - v
       tsize += 1
     elsif sv != want
       return 0 - 1
     v += 1
   st[1] = tsize
-  rc = wassat_flat_lucky_prop(slits, soffs, slens, whead, wnext, sign, trail, st)
-  return 0 - 1 if rc < 0
-  st[2] = st[1]
   1
 
 # Dense implication systems can have a model at a uniform polarity once
@@ -14281,12 +14286,13 @@ WASSAT_VALUE_LINE_MAX = 4096
   slens = formula["flat_lens"] ## i32[]
   has_sentinel = formula.has_key?("offs_sentinel") && formula["offs_sentinel"] == true && soffs.size > ncl
   return i8[0] if slens.size < ncl && !has_sentinel
-  return i8[0] unless wassat_flat_lucky_dive_eligible?(ncl, nv)
   cfg = formula.has_key?("config") ? formula["config"] : nil
   skip_units = (cfg != nil && cfg.empty_clause_count == 0 && cfg.units == 0) ? 1 : 0
-  wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model)
+  try_dive = wassat_flat_lucky_dive_eligible?(ncl, nv)
+  return i8[0] unless try_dive || (skip_units == 0 && wassat_oddball_dimensions?(ncl, nv))
+  wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model, try_dive)
 
--> wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model)
+-> wassat_flat_lucky32_search(slits, soffs, slens, ncl, nv, skip_units, verify_model, try_dive = true)
   lasg = i8[2 * nv + 4]
   trail = i32[nv + 2]
   bhead = i32[2 * nv + 5]
@@ -14322,10 +14328,17 @@ WASSAT_VALUE_LINE_MAX = 4096
     z = wassat_prof("flat_lucky.init", init_started)
     z = wassat_prof_note("flat_lucky.init clauses=[ncl] binaries=[nbins] long=[nlong] skipped_root_clauses=[st[3]] root_assignments=[st[2]] status=[rc]")
   r = 0
-  if rc == 0
-    st[14] = wassat_flat_lucky_watch_budget(ncl)
+  seeded = 0
+  if rc == 0 && has_units == 1 && wassat_oddball_dimensions?(ncl, nv)
+    seeded = wassat_oddball_seed(lasg, trail, st, nv, 1)
+    if seeded == 1
+      rc = wassat_flat_lucky32_prop(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl)
+      st[2] = st[1] if rc == 0
+  if rc == 0 && (seeded == 1 || (seeded == 0 && try_dive))
+    st[14] = wassat_flat_lucky_watch_budget(ncl) if seeded == 0
     r = wassat_flat_lucky32_dive(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl, nv, 0 - 1, 0)
-    r = wassat_flat_lucky32_dive(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl, nv, 1, 0) if r == 0
+  if r == 0 && rc == 0 && seeded == 0 && try_dive
+    r = wassat_flat_lucky32_dive(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl, nv, 1, 0)
     r = wassat_flat_lucky32_dive(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl, nv, 0 - 1, 1) if r == 0
     r = wassat_flat_lucky32_dive(slits, soffs, slens, bhead, bto, whead, wpack, lclause, lasg, trail, st, ncl, nv, 1, 1) if r == 0
   if env("WASSAT_PROFILE") == "1"
@@ -14368,7 +14381,7 @@ WASSAT_VALUE_LINE_MAX = 4096
   soffs = formula["flat_offs"] ## i64[]
   slens = formula["flat_lens"] ## i64[]
   return [] if slens.size < ncl
-  is_oddball = ncl >= 5000000 && nv >= 10000 && nv <= 200000
+  is_oddball = wassat_oddball_dimensions?(ncl, nv)
   # Huge circuit encodings can finish with propagation and polarity dives.
   # The former 2M-variable ceiling sent those same dives through a full CDCL
   # arena first, exhausting 8 GiB before search. Admit sparse expansions up
@@ -14393,7 +14406,11 @@ WASSAT_VALUE_LINE_MAX = 4096
   if rc == 0
     seeded = 0
     if is_oddball
-      seeded = wassat_oddball_seed(slits, soffs, slens, whead, wnext, sign, trail, st, ncl, nv)
+      seeded = wassat_oddball_seed(sign, trail, st, nv, 0)
+      if seeded == 1
+        rc = wassat_flat_lucky_prop(slits, soffs, slens, whead, wnext, sign, trail, st)
+        seeded = -1 if rc < 0
+        st[2] = st[1] if rc == 0
     if seeded >= 0 && (seeded == 1 || is_lucky)
       st[14] = wassat_flat_lucky_watch_budget(ncl) if seeded == 0
       r = wassat_flat_lucky_dive(slits, soffs, slens, whead, wnext, sign, trail, st, nv, 0 - 1, 0)

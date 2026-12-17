@@ -1,4 +1,4 @@
-# Parallel case split for dense conflict-constrained covering formulas.
+# Case split for dense conflict-constrained covering formulas.
 #
 # The shape is covering.w's: positive rows of width three and up, each needing
 # one selected variable, and negative binary clauses forbidding pairs. When
@@ -99,8 +99,9 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
   out[0] = best_nfree
   best
 
-# Worker threads this lane may start beside the coordinator.
+# With one worker, the coordinator solves cases inline.
 -> wassat_cover_split_workers
+  return 1 if wassat_sequential?
   if env("WASSAT_COVER_SPLIT_WORKERS") != nil
     return wassat_decimal_in_range("WASSAT_COVER_SPLIT_WORKERS", env("WASSAT_COVER_SPLIT_WORKERS"), 1, 64)
   workers = System.cpu_count - 2
@@ -123,7 +124,7 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
   return nil if nv < 1 || nv > WASSAT_COVER_SPLIT_MAX_VARS
   return nil if ncl < 2 || ncl > WASSAT_COVER_SPLIT_MAX_CLAUSES
   return nil if nv < WASSAT_COVER_SPLIT_MIN_VARS && !forced
-  return nil if workers < 2
+  return nil if workers < 1
   counts = i64[4]
   shape = wassat_cover_split_census(
     formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], ncl, nv, counts
@@ -299,6 +300,7 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
            "build_ms": 0, "search_ms": 0, "sls": 0, "retired": 0 }
   plan = wassat_cover_split_admit(formula, forced, workers)
   return miss if plan == nil
+  walk = 0 if workers == 1
   # One resident CDCL arena per case, inside the race's own memory envelope
   # (policy.w wassat_race_memory_fits?).
   while cap > 1 && !wassat_race_memory_fits?(formula, cap, walk)
@@ -322,6 +324,7 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
   solvers = []
   lo = 0
   k = 0
+  inline_ms = 0
   while k < ncases
     hi = ends[k]
     art = wassat_raw_artifact(wassat_cover_split_formula(formula, plan["lits"], lits, lo, hi), nv)
@@ -331,7 +334,16 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
     s.set_stop_cell(stop)
     s.enable_chrono
     s.simplify_raw if art["config"].force_simplify?
-    solvers.push(s)
+    if workers == 1
+      # A model ends the search. A stopped or retired case leaves the
+      # refutation incomplete, just as it would in the parallel search.
+      start_case = clock_ms()
+      s.solve_case(res, k * stride)
+      inline_ms += clock_ms() - start_case
+      s.release_arenas
+      break if res[k * stride] != -1
+    else
+      solvers.push(s)
     lo = hi
     k += 1
 
@@ -341,10 +353,10 @@ WASSAT_COVER_SPLIT_MAX_WORKERS = 12
   sls_flips = 0 unless wassat_sls_arm_memory_allowed?(formula)
   sls_base = ncases * stride
   sls_handle = nil
-  built = clock_ms()
+  built = clock_ms() - inline_ms
   handles = []
   w = 0
-  while w < workers
+  while workers > 1 && w < workers
     handles.push(Thread.new -> wassat_cover_split_worker(solvers, claims, res, stride, stop))
     w += 1
   if sls_flips > 0

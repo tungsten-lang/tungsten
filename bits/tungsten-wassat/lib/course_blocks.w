@@ -123,13 +123,17 @@ use xorshift
     if lens[ci] == 2
       x = lits[offs[ci]]
       y = lits[offs[ci]+1]
-      if x > 0
+      if x > 0 || (y < 0 && times[-y] != 0)
         tmp = x ## i64
         x = y
         y = tmp
-      if x < 0 && y > 0 && times[-x] != 0 && days[y] == 0
-        a = wassat_proposal_root(parent,y)
+      # A small class can use direct pair conflicts, or a mix of
+      # individual times and group flags in one at-most-one constraint.
+      v = y < 0 ? -y : y ## i64
+      if x < 0 && times[-x] != 0 && days[v] == 0 && selector[v] == 0
+        a = wassat_proposal_root(parent,v)
         b = times[-x]
+        first[a] = times[v] if times[v] != 0
         if first[a] == 0
           first[a] = b
         else
@@ -277,6 +281,8 @@ use xorshift
       slots[v] = ids[root]-1
     v += 1
   days = shape[3] ## i64
+  week = shape.size > 6 ? shape[6] : days ## i64
+  return false if week < days
   return false if n > 62 || n < 3*days
   shape[2] = n
   masks = i64[shape[0]+1]
@@ -298,8 +304,8 @@ use xorshift
     daily[c] = 1 + daily[c] / inside
     # Subtract the unconditional transitions of the within-day counters.
     count = weekly[c]-daily[c]*inside ## i64
-    return false if count < 0 || count%(days-2) != 0
-    weekly[c] = 1 + count / (days-2)
+    return false if count < 0 || count%(week-2) != 0
+    weekly[c] = 1 + count / (week-2)
     weekly[c] = days if count == 0 && lower[c] > daily[c]
     return false if lower[c] > n || weekly[c] > days || lower[c] > daily[c]*weekly[c]
     c += 1
@@ -465,7 +471,10 @@ use xorshift
     i += 1
   true
 
--> wassat_course_model(formula, deadline)
+use course_capacity
+use course_days
+
+-> wassat_course_model(formula, deadline, allow_bound = false)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return nil if nv < 1 || nv > 750000 || nc < 1 || nc > 4000000
@@ -478,7 +487,8 @@ use xorshift
   times = i32[nv+1]
   days = i32[nv+1]
   rooms = i32[2049]
-  return nil unless wassat_course_domains(lits,offs,lens,nc,shape,selector,times,days,rooms)
+  unless wassat_course_domains(lits,offs,lens,nc,shape,selector,times,days,rooms)
+    return wassat_course_teacher_model(formula,deadline,allow_bound,false)
   return nil if clock_ms() >= deadline
   size = shape[0]+1
   classes = i64[size]

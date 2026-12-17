@@ -239,6 +239,14 @@ use ./a64
       return [:lbl, get_named_label(t)]
     [:ext, t]
 
+  # LDUR/STUR and writeback use a signed byte offset. Bits 11..10
+  # select no writeback (0), post-index (1) or pre-index (3).
+  -> emit_word_offset(load, rt, rn, off, mode)
+    if off < -256 || off > 255
+      raise "Cinder ARM64 asm: word offset out of range"
+    base = load ? 0xB8400000 : 0xB8000000
+    @a.emit(base | ((off & 511) << 12) | (mode << 10) | (rn << 5) | rt)
+
   -> assemble_text(text)
     a = @a
     lines = text.split("\n")
@@ -592,12 +600,17 @@ use ./a64
             ml == "ldp" ? a.ldp_x(r1[0], r2[0], rn[0], off) : a.stp_x(r1[0], r2[0], rn[0], off)
       elsif ml == "ldr" || ml == "str" || ml == "ldrb" || ml == "strb" || ml == "ldrh" || ml == "strh" || ml == "ldur" || ml == "stur"
         rt = a64_asm_parse_reg(ops[0])
+        word = rt[1] == :w && (ml == "ldr" || ml == "str" || ml == "ldur" || ml == "stur")
+        load = ml == "ldr" || ml == "ldur"
         mem = ops[1]
         if ops.size() == 3
           # Post-index: `ldr xN, [xBase], #imm`
           rn = a64_asm_parse_reg(mem.slice(1, mem.size() - 2))
           off = a64_asm_parse_int(ops[2])
-          ml == "ldr" ? a.ldr_x_post(rt[0], rn[0], off) : a.str_x_post(rt[0], rn[0], off)
+          if word
+            emit_word_offset(load, rt[0], rn[0], off, 1)
+          else
+            ml == "ldr" ? a.ldr_x_post(rt[0], rn[0], off) : a.str_x_post(rt[0], rn[0], off)
         else
           pre = mem.ends_with?("!")
           inner = pre ? mem.slice(1, mem.size() - 3) : mem.slice(1, mem.size() - 2)
@@ -605,27 +618,21 @@ use ./a64
           rn = a64_asm_parse_reg(mops[0])
           if pre
             off = a64_asm_parse_int(mops[1])
-            ml == "ldr" ? a.ldr_x_pre(rt[0], rn[0], off) : a.str_x_pre(rt[0], rn[0], off)
-          elsif mops.size() == 1
-            if ml == "ldrb"
-              a.ldrb(rt[0], rn[0], 0)
-            elsif ml == "strb"
-              a.strb(rt[0], rn[0], 0)
-            elsif ml == "ldrh"
-              a.ldrh(rt[0], rn[0], 0)
-            elsif ml == "strh"
-              a.strh(rt[0], rn[0], 0)
-            elsif rt[1] == :q
-              ml == "ldr" || ml == "ldur" ? a.ldr_q(rt[0], rn[0], 0) : a.str_q(rt[0], rn[0], 0)
+            if word
+              emit_word_offset(load, rt[0], rn[0], off, 3)
             else
-              ml == "ldr" ? a.ldr_x(rt[0], rn[0], 0) : a.str_x(rt[0], rn[0], 0)
-          elsif mops[1].ends_with?("@TLVPPAGEOFF")
+              ml == "ldr" ? a.ldr_x_pre(rt[0], rn[0], off) : a.str_x_pre(rt[0], rn[0], off)
+          elsif mops.size() > 1 && mops[1].ends_with?("@TLVPPAGEOFF")
             sym_nm = mops[1].slice(0, mops[1].size() - 12)
             a.add_reloc(sym_nm, CREL_A64_TLVP_PAGEOFF12, 0)
             a.emit(0xF9400000 | (rn[0] << 5) | rt[0])
-          elsif mops[1].starts_with?("#") || (mops[1].byte_at(0) >= 48 && mops[1].byte_at(0) <= 57) || mops[1].starts_with?("-")
-            off = a64_asm_parse_int(mops[1])
-            if ml == "ldur" && rt[1] == :q
+          elsif mops.size() == 1 || mops[1].starts_with?("#") || (mops[1].byte_at(0) >= 48 && mops[1].byte_at(0) <= 57) || mops[1].starts_with?("-")
+            off = mops.size() == 1 ? 0 : a64_asm_parse_int(mops[1])
+            if word && (ml == "ldur" || ml == "stur")
+              emit_word_offset(load, rt[0], rn[0], off, 0)
+            elsif word
+              load ? a.ldr_w(rt[0], rn[0], off) : a.str_w(rt[0], rn[0], off)
+            elsif ml == "ldur" && rt[1] == :q
               a.ldur_q(rt[0], rn[0], off)
             elsif ml == "stur" && rt[1] == :q
               a.stur_q(rt[0], rn[0], off)
@@ -645,7 +652,15 @@ use ./a64
             # Register-indexed `[xBase, xIdx (, lsl #3)]`
             rm = a64_asm_parse_reg(mops[1])
             sh = mops.size() >= 3 ? a64_asm_parse_shift(mops[2])[1] : 0
-            if sh == 3
+            if word
+              if sh == 2
+                load ? a.ldr_w_idx(rt[0], rn[0], rm[0]) : a.str_w_idx(rt[0], rn[0], rm[0])
+              elsif sh == 0
+                base = load ? 0xB8606800 : 0xB8206800
+                a.emit(base | (rm[0] << 16) | (rn[0] << 5) | rt[0])
+              else
+                raise "Cinder ARM64 asm: invalid word index shift"
+            elsif sh == 3
               ml == "ldr" ? a.ldr_x_idx(rt[0], rn[0], rm[0]) : a.str_x_idx(rt[0], rn[0], rm[0])
             else
               ml == "ldr" ? a.ldr_x_reg(rt[0], rn[0], rm[0]) : a.str_x_reg(rt[0], rn[0], rm[0])

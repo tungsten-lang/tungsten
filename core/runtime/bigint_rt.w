@@ -21,6 +21,7 @@
 #      +1832..+1935: decimal power pointers [0..12]
 #      +1936..+2159: decimal reciprocals [0..13] (ptr, precision in limbs)
 #      +2160..+2175: normalized odd word and its inverse for exact division
+#      +2176..+2191: previous key and inverse for ARM64 four- and eight-limb solves
 # ==============================================================================
 
 fn __bi_pool() i64
@@ -223,6 +224,11 @@ fn w_rt_bigint_alloc_raw(cap_in) (i64) i64
   b = __bi_pool_take(pool, alloc_cap)
   if b != 0
     return b
+  __bi_alloc_fresh(alloc_cap)
+
+# Allocate a block only after the requested size and pool miss are known.
+fn __bi_alloc_fresh(alloc_cap) (i64) i64
+  Tungsten.alwaysinline!
   sz = (16 + alloc_cap * 8 + 15) & -16
   b = raw_malloc(sz)
   if b == 0
@@ -277,7 +283,13 @@ fn __bi_take_spare_word(tls) (i64) i64
         raw_store_u64(slot, 0, 0)
         raw_store_u16(b, 0, 1)
         return b
-  w_rt_bigint_alloc_raw(1)
+      return w_rt_bigint_alloc_raw(1)
+  else
+    # Initialize the pool for release. A new pool is necessarily empty.
+    __bi_tls(0)
+  # Both callers have already checked the hot word. With no bucket
+  # entries there is nothing left for a general pool search to find.
+  __bi_alloc_fresh(1)
 
 fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_exact")

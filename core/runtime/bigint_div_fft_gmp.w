@@ -3724,20 +3724,26 @@ on arm64
   # after normalization, when the odd key is already in x8 (four) or
   # x12 (eight). Offsets 18544 and 18552 are the shared key and inverse
   # in __bdiv_exact_inverse (pool base 16384 plus 2160 and 2168).
+  # On a primary miss, label 6 checks the previous key at 18560.
+  # Reuse its inverse at 18568 without swapping the entries. Only a
+  # miss in both slots displaces the primary key and inverse.
   # Label 3 implements w_rt_bn_modinv_odd on a miss, including when
   # there is no TLS yet. Label 4 starts the solve with the inverse in x3.
-  fn __bdiv_exact_four(out, np, dp, tls) (i64 i64 i64 i64) i64
+  #
+  # The four-word kernel takes raw BigInt addresses. Fold the 16-byte
+  # header into the loads and stores instead of adding it in the caller.
+  fn __bdiv_exact_four(q, a, b, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
-      ldp x4, x5, [x1]
-      ldp x6, x7, [x1, #16]
-      ldp x8, x9, [x2]
-      ldp x10, x11, [x2, #16]
+      ldp x4, x5, [x1, #16]
+      ldp x6, x7, [x1, #32]
+      ldp x8, x9, [x2, #16]
+      ldp x10, x11, [x2, #32]
       tbz x8, #0, 2f
     1:
       cbz x3, 3f
       ldr x12, [x3, #18544]
       cmp x12, x8
-      b.ne 3f
+      b.ne 6f
       ldr x3, [x3, #18552]
     4:
       mul x4, x4, x3
@@ -3758,7 +3764,7 @@ on arm64
       mul x13, x5, x9
       umulh x14, x5, x9
       mul x15, x5, x10
-      stp x4, x5, [x0]
+      stp x4, x5, [x0, #16]
       subs x6, x6, x12
       sbc x7, x7, x14
       subs x6, x6, x13
@@ -3768,13 +3774,13 @@ on arm64
       msub x7, x6, x9, x7
       sub x7, x7, x12
       mul x7, x7, x3
-      stp x6, x7, [x0, #16]
+      stp x6, x7, [x0, #32]
       mov x0, x7
       ret
     2:
       rbit x12, x8
       clz x12, x12
-      ldr x14, [x1, #32]
+      ldr x14, [x1, #48]
       neg x13, x12
       lsr x4, x4, x12
       lsl x15, x5, x13
@@ -3799,6 +3805,12 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x12
       b 1b
+    6:
+      ldr x13, [x3, #18560]
+      cmp x13, x8
+      b.eq 7f
+      ldr x15, [x3, #18552]
+      mov x16, x12
     3:
       add x12, x8, x8, lsl #1
       eor x12, x12, #2
@@ -3812,10 +3824,15 @@ on arm64
       mul x13, x13, x13
       madd x12, x12, x13, x12
       cbz x3, 5f
+      str x16, [x3, #18560]
+      str x15, [x3, #18568]
       str x8, [x3, #18544]
       str x12, [x3, #18552]
     5:
       mov x3, x12
+      b 4b
+    7:
+      ldr x3, [x3, #18568]
       b 4b
     ASM
 
@@ -3841,7 +3858,7 @@ on arm64
       cbz x3, 3f
       ldr x1, [x3, #18544]
       cmp x1, x12
-      b.ne 3f
+      b.ne 6f
       ldr x3, [x3, #18552]
     4:
       mul x4, x4, x3
@@ -4023,6 +4040,16 @@ on arm64
       orr x19, x19, x22
       lsr x20, x20, x2
       b 1b
+    6:
+      ldr x2, [x3, #18560]
+      cmp x2, x12
+      b.ne 7f
+      ldr x3, [x3, #18568]
+      b 4b
+    7:
+      ldr x21, [x3, #18552]
+      str x1, [x3, #18560]
+      str x21, [x3, #18568]
     3:
       add x1, x12, x12, lsl #1
       eor x1, x1, #2
@@ -4192,10 +4219,13 @@ on arm64
       ret
     ASM
 
-fn __bdiv_exact_quad(out, np, dp, tls) (i64 i64 i64 i64) i64
+fn __bdiv_exact_quad(q, a, b, tls) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   on arm64
-    return __bdiv_exact_four(out, np, dp, tls)
+    return __bdiv_exact_four(q, a, b, tls)
+  out = q + 16
+  np = a + 16
+  dp = b + 16
   d0v = raw_load_u64(dp, 0)
   d1 = raw_load_u64(dp, 8)
   d2 = raw_load_u64(dp, 16)
@@ -9515,7 +9545,7 @@ on !arm64
         if low != 0
           tls = raw_load_u64(__bi_tls_slot(0), 0)
           out4 = __bi_alloc_exact_from_tls(tls, 4)
-          top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, tls)
+          top4 = __bdiv_exact_quad(out4, aa, bb, tls)
           return __bdiv_exact_finish(out4, 4, top4)
     if an > 0 && bn > 0
       if an < bn

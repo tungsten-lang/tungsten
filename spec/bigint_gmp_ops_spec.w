@@ -150,12 +150,13 @@ while shift < 64
 
 # The inverse is keyed by the normalized low word. An even divisor
 # can keep the same first limb while the next limb changes that key.
-# Reuse it across widths, then change the key and revisit the first.
+# Alternate two keys, insert a third, then revisit both earlier keys.
+# For shift 1 only the bottom bit of the second limb enters the key.
 [1, 31, 63].each ->(shift)
-  [4, 8, 4].each ->(limbs)
+  [4, 8, 4, 8].each ->(limbs)
     top = 1 << (64 * limbs - 1)
     q = top + (1 << 128) + 7
-    [5, 5, 6, 5].each ->(second)
+    [5, 5, 6, 5, 6, 7, 5, 6].each ->(second)
       d = top + (second << 64) + (1 << shift)
       check("normalized inverse [limbs] [shift] [second]", (q * d).divexact(d), q)
 

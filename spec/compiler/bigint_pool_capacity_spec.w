@@ -137,6 +137,43 @@ fn check_word_batch() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# Start with the small pool alone. Exercise both the first and the
+# repeated normalized division, then release the workspace twice.
+# (2^1024 - 1) / (2^64 - 1) has sixteen limbs, all equal to one.
+fn check_workspace_reuse() i64
+  num = stack_alloc(128)
+  out = stack_alloc(128)
+  rem = stack_alloc(8)
+  raw_memset(num, 255, 128)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  round = 0
+  while round < 3
+    word = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+    ccall_nobox("w_rt_bigint_release_if_live", word)
+    cache = ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64
+    if raw_load_u64(cache, 0) != 0 || raw_load_u64(cache, 8) != 0
+      return 0
+    pass = 0
+    while pass < 2
+      raw_memset(out, 0, 128)
+      size = ccall_nobox("w_rt_mag_div_single_to", out, num, 16, -1, rem, cache) ## i64
+      if size != 16 || raw_load_u64(rem, 0) != 0
+        return 0
+      i = 0
+      while i < 16
+        if raw_load_u64(out, i * 8) != 1
+          return 0
+        i += 1
+      pass += 1
+    ccall_nobox("w_rt_bigint_release_thread_tls")
+    ccall_nobox("w_rt_bigint_release_thread_tls")
+    round += 1
+  1
+
+if check_workspace_reuse() != 1
+  << "FAIL BigInt workspace reuse"
+  exit 1
+
 if check_word_pair() != 1
   << "FAIL BigInt two live words"
   exit 1

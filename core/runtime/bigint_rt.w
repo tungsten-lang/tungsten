@@ -4,12 +4,14 @@
 
 # ==============================================================================
 # 1. Thread-Local BigInt Pool, Preinv Cache, & Scratch Workspaces
-#    Lives in @__w_rt_bigint_tls + 16384..+24575 (allocated in bigint_div_fft_gmp.w):
+#    @__w_rt_bigint_tls points to a 2160-byte zero-initialized pool:
 #      +0:           hot_word: u64 (ptr | (cap << 48)), live and unshared
-#      +8..+1031:    slot[16][8]: u64 (16 buckets * 8 slots)
-#      +1032..+1047: count[16]: u8
-#      +1048:        one-limb hot pointer, capacity implicit
-#      +1056..+1239: div_preinv (184B BnDivPreinvCache)
+#      +8:           one-limb hot pointer, capacity implicit
+#      +16..+31:     count[16]: u8
+#      +32:          optional division and transform workspace pointer
+#      +128..+143:   normalized odd word and inverse for exact division
+#      +144..+159:   previous key and inverse for ARM64 four- and eight-limb solves
+#      +160..+1183:  slot[16][8]: u64 (16 buckets * 8 slots)
 #      +1240:        toom_no_spin (i64)
 #      +1248:        toom_par_depth (i64)
 #      +1256:        div_recip_diff28_depth (i64)
@@ -20,13 +22,24 @@
 #      +1824:        rect_depth (i64)
 #      +1832..+1935: decimal power pointers [0..12]
 #      +1936..+2159: decimal reciprocals [0..13] (ptr, precision in limbs)
-#      +2160..+2175: normalized odd word and its inverse for exact division
-#      +2176..+2191: previous key and inverse for ARM64 four- and eight-limb solves
 # ==============================================================================
 
 fn __bi_pool() i64
   Tungsten.alwaysinline!
-  __bi_tls(0) + 16384
+  slot = __bi_tls_slot(0)
+  pool = raw_load_u64(slot, 0)
+  if pool != 0
+    return pool
+  __bi_init_storage(slot, 2160)
+
+# Keep initialization and the allocation failure path off pool and workspace hits.
+fn __bi_init_storage(slot, bytes) (i64 i64) i64
+  Tungsten.noinline!
+  mem = raw_calloc(1, bytes)
+  if mem == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating bigint storage")))
+  raw_store_u64(slot, 0, mem)
+  mem
 
 fn __bi_box(b) (i64) i64
   Tungsten.alwaysinline!
@@ -86,21 +99,21 @@ fn __bi_release_cold(pool, b) (i64 i64) i64
   if bucket >= 16
     raw_free(b)
     return 0
-  cnt = raw_load_u8(pool, 1032 + bucket)
+  cnt = raw_load_u8(pool, 16 + bucket)
   if cnt >= 8
     raw_free(b)
     return 0
   raw_store_u8(b, 0, 0)
   raw_store_u32(b, 4, 0)
-  raw_store_u64(pool, 8 + (bucket * 8 + cnt) * 8, b)
-  raw_store_u8(pool, 1032 + bucket, cnt + 1)
+  raw_store_u64(pool, 160 + (bucket * 8 + cnt) * 8, b)
+  raw_store_u8(pool, 16 + bucket, cnt + 1)
   0
 
 # One-word results and wider temporaries frequently alternate. Both
 # have a hot slot in the same pool. A one-word hit needs no capacity check.
 fn __bi_hot_slot(pool, cap) (i64 i64) i64
   Tungsten.alwaysinline!
-  cap == 1 ? pool + 1048 : pool
+  cap == 1 ? pool + 8 : pool
 
 fn __bi_hot_value(b, cap) (i64 i64) i64
   Tungsten.alwaysinline!
@@ -146,31 +159,31 @@ fn w_rt_bigint_release_if_live(b) (i64) i64
     return __bi_drop_alias(b, head16)
   cap = raw_load_u32(b, 8)
   if cap <= 32768
-    return __bi_park_live(__bi_tls(0), b, cap)
+    return __bi_park_live(__bi_pool(), b, cap)
   w_rt_bigint_release(b)
 
 # The hot word is always one limb. Push its predecessor directly
 # to bucket zero without decoding the bucket or rechecking ownership.
 fn __bi_park_word(tls, b) (i64 i64) i64
   Tungsten.alwaysinline!
-  old = raw_load_u64(tls, 16384 + 1048)
-  raw_store_u64(tls, 16384 + 1048, b)
+  old = raw_load_u64(tls, 8)
+  raw_store_u64(tls, 8, b)
   if old == 0 || old == b
     return 0
-  count = raw_load_u8(tls, 16384 + 1032)
+  count = raw_load_u8(tls, 16)
   if count >= 8
-    return __bi_release_cold(tls + 16384, old)
+    return __bi_release_cold(tls, old)
   raw_store_u8(old, 0, 0)
   raw_store_u32(old, 4, 0)
-  raw_store_u64(tls + 16384, 8 + count * 8, old)
-  raw_store_u8(tls, 16384 + 1032, count + 1)
+  raw_store_u64(tls, 160 + count * 8, old)
+  raw_store_u8(tls, 16, count + 1)
   0
 
 fn __bi_park_live(tls, b, cap) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   if cap == 1
     return __bi_park_word(tls, b)
-  __bi_park_wide(tls + 16384, b, cap)
+  __bi_park_wide(tls, b, cap)
 
 fn __bi_park_wide(pool, b, cap) (i64 i64 i64) i64
   Tungsten.alwaysinline!
@@ -198,16 +211,16 @@ fn __bi_pool_take(pool, capacity) (i64 i64) i64
     return b
   # From 64 limbs up a bucket can contain several rounded capacities.
   bucket = __bi_bucket(capacity)
-  cnt = raw_load_u8(pool, 1032 + bucket)
+  cnt = raw_load_u8(pool, 16 + bucket)
   if cnt == 0
     return 0
-  base = pool + 8 + 64 * bucket
+  base = pool + 160 + 64 * bucket
   last = cnt - 1
   i = last
   while i >= 0
     cand = raw_load_u64(base, i * 8)
     if raw_load_u32(cand, 8) == capacity
-      raw_store_u8(pool, 1032 + bucket, last)
+      raw_store_u8(pool, 16 + bucket, last)
       raw_store_u64(base, i * 8, raw_load_u64(base, last * 8))
       raw_store_u64(base, last * 8, 0)
       raw_store_u16(cand, 0, 1)
@@ -259,7 +272,7 @@ fn w_rt_bigint_alloc_raw_hot(cap_in) (i64) i64
 fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
   Tungsten.alwaysinline!
   if tls != 0
-    slot = __bi_hot_slot(tls + 16384, req)
+    slot = __bi_hot_slot(tls, req)
     hw = raw_load_u64(slot, 0)
     hc = __rt_lshr64(hw, 48)
     if (req == 1 && hw != 0) || __rt_ult64(hc - req, req) != 0
@@ -270,23 +283,22 @@ fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
 # Several one-word results can be live together. Once the hot slot
 # has been taken, try the top of bucket zero without looking up TLS
 # and computing the allocation class again.
-fn __bi_take_spare_word(tls) (i64) i64
+fn __bi_take_spare_word(pool) (i64) i64
   Tungsten.noinline!
-  if tls != 0
-    pool = tls + 16384
-    count = raw_load_u8(pool, 1032)
+  if pool != 0
+    count = raw_load_u8(pool, 16)
     if count != 0
-      slot = pool + count * 8
+      slot = pool + 160 + (count - 1) * 8
       b = raw_load_u64(slot, 0)
       if raw_load_u32(b, 8) == 1
-        raw_store_u8(pool, 1032, count - 1)
+        raw_store_u8(pool, 16, count - 1)
         raw_store_u64(slot, 0, 0)
         raw_store_u16(b, 0, 1)
         return b
       return w_rt_bigint_alloc_raw(1)
   else
     # Initialize the pool for release. A new pool is necessarily empty.
-    __bi_tls(0)
+    __bi_pool()
   # Both callers have already checked the hot word. With no bucket
   # entries there is nothing left for a general pool search to find.
   __bi_alloc_fresh(1)
@@ -300,14 +312,14 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
   Tungsten.alwaysinline!
   if tls != 0
     if exact_cap == 1
-      word = raw_load_u64(tls, 16384 + 1048)
+      word = raw_load_u64(tls, 8)
       if word != 0
-        raw_store_u64(tls, 16384 + 1048, 0)
+        raw_store_u64(tls, 8, 0)
         return word
     else
-      hw = raw_load_u64(tls, 16384)
+      hw = raw_load_u64(tls, 0)
       if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
-        raw_store_u64(tls, 16384, 0)
+        raw_store_u64(tls, 0, 0)
         return hw & 0x0000_FFFF_FFFF_FFFF
   if exact_cap == 1
     return __bi_take_spare_word(tls)
@@ -325,7 +337,7 @@ fn w_rt_bn_div_preinv_thread_cache() i64
 
 fn __bi_div_cache(tls) (i64) i64
   Tungsten.alwaysinline!
-  tls + 16384 + 1056
+  tls + 8976
 
 fn w_rt_bn_toom_no_spin_ptr() i64
   Tungsten.export!("w_rt_bn_toom_no_spin_ptr")
@@ -390,7 +402,9 @@ fn __bi_toom_mem_get(limbs) (i64) i64
 
 fn w_rt_bn_ws_release_thread() i64
   Tungsten.export!("w_rt_bn_ws_release_thread", "void")
-  pool = __bi_pool()
+  pool = raw_load_u64(__bi_tls_slot(0), 0)
+  if pool == 0
+    return 0
   ws = raw_load_u64(pool, 1264)
   if ws != 0
     raw_free(ws)
@@ -427,26 +441,30 @@ fn w_bigint_from_bits(bits_v) (i64) i64
 
 fn w_rt_bigint_release_thread_tls() i64
   Tungsten.export!("w_rt_bigint_release_thread_tls", "void", keep: true)
-  pool = __bi_pool()
+  ccall_nobox("w_rt_mersenne_ws_release_thread")
+  slot = __bi_tls_slot(0)
+  pool = raw_load_u64(slot, 0)
+  if pool == 0
+    return 0
   hw = raw_load_u64(pool, 0)
   if hw != 0
     raw_free(hw & 0x0000_FFFF_FFFF_FFFF)
     raw_store_u64(pool, 0, 0)
-  word = raw_load_u64(pool, 1048)
+  word = raw_load_u64(pool, 8)
   if word != 0
     raw_free(word)
-    raw_store_u64(pool, 1048, 0)
+    raw_store_u64(pool, 8, 0)
   b = 0
   while b < 16
-    cnt = raw_load_u8(pool, 1032 + b)
+    cnt = raw_load_u8(pool, 16 + b)
     i = 0
     while i < cnt
-      p = raw_load_u64(pool, 8 + (b * 8 + i) * 8)
+      p = raw_load_u64(pool, 160 + (b * 8 + i) * 8)
       if p != 0
         raw_free(p)
-        raw_store_u64(pool, 8 + (b * 8 + i) * 8, 0)
+        raw_store_u64(pool, 160 + (b * 8 + i) * 8, 0)
       i += 1
-    raw_store_u8(pool, 1032 + b, 0)
+    raw_store_u8(pool, 16 + b, 0)
     b += 1
   i = 0
   while i <= 12
@@ -468,7 +486,11 @@ fn w_rt_bigint_release_thread_tls() i64
   w_rt_bn_ws_release_thread()
   ccall_nobox("w_rt_bigint_fft_release_thread")
   ccall_nobox("w_rt_bigint_div_release_thread")
-  ccall_nobox("w_rt_mersenne_ws_release_thread")
+  workspace = raw_load_u64(pool, 32)
+  if workspace != 0
+    raw_free(workspace)
+  raw_store_u64(slot, 0, 0)
+  raw_free(pool)
   0
 
 fn w_bigint_arena_stats(res_p, bmp_p, out_p) (i64 i64 i64) i64
@@ -586,9 +608,9 @@ fn w_rt_bigint_from_u64(v) (i64) i64
   # pointer live across the call in inlined construction and division.
   tls = raw_load_u64(__bi_tls_slot(0), 0)
   if tls != 0
-    word = raw_load_u64(tls, 16384 + 1048)
+    word = raw_load_u64(tls, 8)
     if word != 0
-      raw_store_u64(tls, 16384 + 1048, 0)
+      raw_store_u64(tls, 8, 0)
       return __bi_init_word(word, v)
   __bi_init_word(__bi_take_spare_word(tls), v)
 
@@ -3041,7 +3063,7 @@ fn __bi_release_tagged(v) (i64) i64
     if cap == 1
       return __bi_park_word(tls, b)
     if cap <= 32768
-      return __bi_park_wide(tls + 16384, b, cap)
+      return __bi_park_wide(tls, b, cap)
   __bi_release_live_slow(b, cap)
 
 # The tag and ownership checks have already succeeded.
@@ -3050,7 +3072,7 @@ fn __bi_release_live_slow(b, cap) (i64 i64) i64
   if cap > 32768
     raw_free(b)
     return 0
-  __bi_park_live(__bi_tls(0), b, cap)
+  __bi_park_live(__bi_pool(), b, cap)
 
 fn w_bigint_release_dead_distinct(old, now) (i64 i64) i64
   Tungsten.export!("w_bigint_release_dead_distinct")

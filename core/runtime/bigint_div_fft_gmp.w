@@ -5,7 +5,7 @@
 # Native Tungsten BigInt FFT/NTT & Schönhage–Strassen Multiplication Runtime
 # Replaces runtime/runtime_bigint_fft.c with zero C wrapper overhead.
 #
-# Shared @__w_rt_bigint_tls layout (24576 bytes, zero-initialized on first thread touch):
+# Optional workspace layout (16384 bytes, zero-initialized on first use):
 #   +0:         w_ssa_ws (u64 ptr)
 #   +8:         w_ssa_ws_cap (u64 limbs)
 #   +16..+24:   w_ntt_workspace[0..1] (2 * u64 ptr)
@@ -26,8 +26,8 @@
 #   +8896..+8927: exact division buffer, capacity, width, reuse count
 #   +8928..+8943: wide divisor count and replacement cursor
 #   +8944..+8975: reuse counts for up to 32 wide divisors
+#   +8976..+9159: div_preinv (184B BnDivPreinvCache)
 #   +9216..+16383: temporary division scratch
-#   +16384..+24575: pool and caches described in bigint_rt.w
 
 fn __bi_tls_slot(dummy) (i64) i64
   ll <<~IR
@@ -48,13 +48,21 @@ fn __bi_state_slot(dummy) (i64) i64
 
 fn __bi_tls(dummy) (i64) i64
   Tungsten.alwaysinline!
-  slot = __bi_tls_slot(dummy)
-  p = raw_load_u64(slot, 0)
+  __bi_workspace(__bi_pool())
+
+fn __bi_workspace(pool) (i64) i64
+  Tungsten.alwaysinline!
+  p = raw_load_u64(pool, 32)
   if p != 0
     return p
-  mem = raw_calloc(1, 24576)
-  raw_store_u64(slot, 0, mem)
-  mem
+  __bi_init_storage(pool + 32, 16384)
+
+fn __bi_existing_workspace() i64
+  Tungsten.alwaysinline!
+  pool = raw_load_u64(__bi_tls_slot(0), 0)
+  if pool == 0
+    return 0
+  raw_load_u64(pool, 32)
 
 fn __bi_state(dummy) (i64) i64
   Tungsten.alwaysinline!
@@ -1231,8 +1239,7 @@ on linux
 
 -> __fft_release_thread(dummy) (i64) i64
   Tungsten.export!("w_rt_bigint_fft_release_thread", "void")
-  slot = __bi_tls_slot(0)
-  tls = raw_load_u64(slot, 0)
+  tls = __bi_existing_workspace()
   if tls == 0
     return 0
   ssa_ws = raw_load_u64(tls, 0)
@@ -3722,13 +3729,13 @@ on arm64
   #
   # In both kernels x3 starts as the TLS base. Probe the inverse only
   # after normalization, when the odd key is already in x8 (four) or
-  # x12 (eight). Offsets 18544 and 18552 are the shared key and inverse
-  # in __bdiv_exact_inverse (pool base 16384 plus 2160 and 2168).
-  # On a primary miss, label 6 checks the previous key at 18560.
-  # Reuse its inverse at 18568 without swapping the entries. Only a
+  # x12 (eight). Offsets 128 and 136 are the shared key and inverse
+  # in __bdiv_exact_inverse (see the pool layout in bigint_rt.w).
+  # On a primary miss, check the previous key at 144.
+  # Reuse its inverse at 152 without swapping the entries. Only a
   # miss in both slots displaces the primary key and inverse.
   # Label 3 implements w_rt_bn_modinv_odd on a miss, including when
-  # there is no TLS yet. Label 4 starts the solve with the inverse in x3.
+  # there is no TLS yet. Label 4 uses x1 (four) or x3 (eight) for the inverse.
   #
   # The four-word kernel takes raw BigInt addresses. Fold the 16-byte
   # header into the loads and stores instead of adding it in the caller.
@@ -3741,12 +3748,30 @@ on arm64
       tbz x8, #0, 2f
     1:
       cbz x3, 3f
-      ldr x12, [x3, #18544]
+      ldp x12, x1, [x3, #128]
       cmp x12, x8
-      b.ne 6f
-      ldr x3, [x3, #18552]
+      b.eq 4f
+      mov x2, x1
+      ldp x13, x1, [x3, #144]
+      cmp x13, x8
+      b.eq 4f
+      stp x12, x2, [x3, #144]
+    3:
+      add x1, x8, x8, lsl #1
+      eor x1, x1, #2
+      mov x14, #1
+      msub x13, x8, x1, x14
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      cbz x3, 4f
+      stp x8, x1, [x3, #128]
     4:
-      mul x4, x4, x3
+      mul x4, x4, x1
       umulh x12, x4, x8
       mul x13, x4, x9
       umulh x14, x4, x9
@@ -3759,7 +3784,7 @@ on arm64
       subs x5, x5, x13
       sbcs x6, x6, x15
       sbc x7, x7, x17
-      mul x5, x5, x3
+      mul x5, x5, x1
       umulh x12, x5, x8
       mul x13, x5, x9
       umulh x14, x5, x9
@@ -3769,11 +3794,11 @@ on arm64
       sbc x7, x7, x14
       subs x6, x6, x13
       sbc x7, x7, x15
-      mul x6, x6, x3
+      mul x6, x6, x1
       umulh x12, x6, x8
       msub x7, x6, x9, x7
       sub x7, x7, x12
-      mul x7, x7, x3
+      mul x7, x7, x1
       stp x6, x7, [x0, #32]
       mov x0, x7
       ret
@@ -3805,35 +3830,6 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x12
       b 1b
-    6:
-      ldr x13, [x3, #18560]
-      cmp x13, x8
-      b.eq 7f
-      ldr x15, [x3, #18552]
-      mov x16, x12
-    3:
-      add x12, x8, x8, lsl #1
-      eor x12, x12, #2
-      mov x14, #1
-      msub x13, x8, x12, x14
-      madd x12, x12, x13, x12
-      mul x13, x13, x13
-      madd x12, x12, x13, x12
-      mul x13, x13, x13
-      madd x12, x12, x13, x12
-      mul x13, x13, x13
-      madd x12, x12, x13, x12
-      cbz x3, 5f
-      str x16, [x3, #18560]
-      str x15, [x3, #18568]
-      str x8, [x3, #18544]
-      str x12, [x3, #18552]
-    5:
-      mov x3, x12
-      b 4b
-    7:
-      ldr x3, [x3, #18568]
-      b 4b
     ASM
 
   # Eight-word quotient of a sixteen-word dividend. Keep the residual
@@ -3856,10 +3852,10 @@ on arm64
       tbz x12, #0, 2f
     1:
       cbz x3, 3f
-      ldr x1, [x3, #18544]
+      ldr x1, [x3, #128]
       cmp x1, x12
       b.ne 6f
-      ldr x3, [x3, #18552]
+      ldr x3, [x3, #136]
     4:
       mul x4, x4, x3
       umulh x1, x4, x12
@@ -4041,15 +4037,15 @@ on arm64
       lsr x20, x20, x2
       b 1b
     6:
-      ldr x2, [x3, #18560]
+      ldr x2, [x3, #144]
       cmp x2, x12
       b.ne 7f
-      ldr x3, [x3, #18568]
+      ldr x3, [x3, #152]
       b 4b
     7:
-      ldr x21, [x3, #18552]
-      str x1, [x3, #18560]
-      str x21, [x3, #18568]
+      ldr x21, [x3, #136]
+      str x1, [x3, #144]
+      str x21, [x3, #152]
     3:
       add x1, x12, x12, lsl #1
       eor x1, x1, #2
@@ -4063,8 +4059,8 @@ on arm64
       mul x2, x2, x2
       madd x1, x1, x2, x1
       cbz x3, 5f
-      str x12, [x3, #18544]
-      str x1, [x3, #18552]
+      str x12, [x3, #128]
+      str x1, [x3, #136]
     5:
       mov x3, x1
       b 4b
@@ -4686,8 +4682,9 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
       q = 0
       on arm64
         if alen > 4 && d < 0 && d + d != 0
-          tls = __bi_tls(0) ## i64
-          dest = __bi_alloc_hot_from_tls(tls, alen) ## i64
+          pool = __bi_pool() ## i64
+          tls = __bi_workspace(pool) ## i64
+          dest = __bi_alloc_hot_from_tls(pool, alen) ## i64
           __bdiv_norm_arm(dest + 16, aa + 16, alen, d, __bi_div_cache(tls), tls + 15360)
           size = alen - (raw_load_u64(dest, 8 + alen * 8) == 0 ? 1 : 0) ## i64
           raw_store_u32(dest, 4, neg != 0 ? (0 - size) : size)
@@ -4846,8 +4843,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
 
 -> __bdiv_release_recip_thread(dummy) (i64) i64
   Tungsten.export!("w_rt_bigint_div_release_recip_thread", "void")
-  slot = __bi_tls_slot(0)
-  tls = raw_load_u64(slot, 0)
+  tls = __bi_existing_workspace()
   if tls == 0
     return 0
   i = 0
@@ -4866,8 +4862,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
 
 -> __bdiv_release_thread(dummy) (i64) i64
   Tungsten.export!("w_rt_bigint_div_release_thread", "void")
-  slot = __bi_tls_slot(0)
-  tls = raw_load_u64(slot, 0)
+  tls = __bi_existing_workspace()
   if tls == 0
     return 0
   bz = raw_load_u64(tls, 320)
@@ -9497,12 +9492,12 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
 # No odd key can match an empty, zero-filled thread-local entry.
 fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   Tungsten.alwaysinline!
-  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
-    return raw_load_u64(tls, 16384 + 2168)
+  if tls != 0 && raw_load_u64(tls, 128) == d
+    return raw_load_u64(tls, 136)
   inv = w_rt_bn_modinv_odd(d)
   if tls != 0
-    raw_store_u64(tls, 16384 + 2160, d)
-    raw_store_u64(tls, 16384 + 2168, inv)
+    raw_store_u64(tls, 128, d)
+    raw_store_u64(tls, 136, inv)
   inv
 
 on arm64

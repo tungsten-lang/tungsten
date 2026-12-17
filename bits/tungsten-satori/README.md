@@ -494,6 +494,11 @@ and `calc` retain their existing proof blocks.
   For example, given `P → Q`, `¬P ∨ R` and `¬(P ∧ S)`, setting `P`
   to true forces `Q` and `R` to be true and `S` to be false. Satori
   follows these consequences before choosing any remaining values.
+  A condition can depend on several inputs. Given `P ∧ Q → R`, Satori
+  can wait for `P` and `Q` to become true before setting `R` to true.
+  It checks compound conditions with the same bounded lookahead, using
+  only values already established. If an input is missing, it can try
+  the condition again when that input becomes known.
   If an input has a defining equation, the solver can visit that
   equation first. For example, it can use `Q ↔ (P ∧ R)` to determine
   `Q` before choosing a side of `Q ∨ S`. Each queued equation runs
@@ -534,6 +539,10 @@ and `calc` retain their existing proof blocks.
   Satori compares the two expressions on the same inputs, up to four
   per comparison. A matching truth table suggests a rewrite. The kernel
   checks the equation and the definitions of the intermediate gates.
+  If two gates define the same output, their results have to agree.
+  For example, given `T ↔ (P ∨ Q)`, `¬T ↔ (R ∧ S)`, `P` and `R`,
+  Satori can prove `¬S`. It retains the defining equations when it
+  checks conditions on shared outputs.
   A condition on one output can also establish a result about another.
   For example, with the equations above, `P ∨ R` implies `Q ∨ R`.
   Satori keeps known input values and replaces the outputs in the goal
@@ -2127,9 +2136,9 @@ for every input and checks the intermediate values in each counterexample.
 Another 40 formulas compare circuits that regroup equivalences, factor
 common inputs and implement a Boolean selector in two different ways.
 The audit also checks all 256 input assignments to 96 connected gates.
-In each equation order it checks eight direct output claims and 16
-claims that constrain an output through an implication, disjunction
-or negated conjunction. Each has a unique counterexample.
+In each equation order it checks eight direct output claims, 16 claims
+with a single trigger and 16 claims with a compound condition. Each
+has a unique counterexample.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

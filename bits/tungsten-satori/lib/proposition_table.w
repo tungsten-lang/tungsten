@@ -425,6 +425,9 @@ PROP_TABLE_FACTS = 16
     @collecting = true
     @equations = nil
     @waiting = nil
+    @ready = []
+    @guards = []
+    @has_value = false
     # An open table row fixes the required polarity of every column.
     # If even the outer formula overflowed, start from the full sequent.
     if rows != 0
@@ -434,11 +437,16 @@ PROP_TABLE_FACTS = 16
       demand(goal.concl, 0, -1)
       goal.hyps.each -> (h) demand(h[1], -1, 0)
       hints.each -> (th) demand(th.concl, -1, 0)
-    # Propagate fixed literals before guessing. Stay in collection mode
-    # so a newly exposed choice can also wait for its inputs.
-    if @waiting != nil
-      while !@ready.empty?() && @live != 0
+    # Drain literal consequences before inspecting compound conditions.
+    # Stay in collection mode so lookahead cannot make a choice while
+    # another input could still determine it.
+    while @live != 0
+      if !@ready.empty?()
         propagate(@ready.pop)
+      elsif @has_value && !@guards.empty?() && @lookahead > 0
+        propagate(@guards.pop)
+      else
+        break
     # A deferred choice can request another equation before its turn.
     # Still visit every queued constraint, including duplicate definitions.
     @collecting = false
@@ -473,31 +481,39 @@ PROP_TABLE_FACTS = 16
   # a negative position denotes the right side of the constraint.
   -> watch(t, other, op, right)
     t = prop_parity_operand(t)
+    pos = @pending.size + 1
     if t.tag != :var
+      if prop_connective?(t)
+        @guards.push(right ? -pos : pos)
       return
     id = @ids[t.vkey]
     if id == nil
       return
-    pos = @pending.size + 1
     if op == OP_EQ
       if @equations == nil
         @equations = i64[@yes.size]
       if @equations[id] == 0 || prop_parity_operand(other).tag != :var
         @equations[id] = pos
-    if @waiting == nil
-      @waiting = i64[@yes.size]
-      @links = nil
-      @ready = []
     if right
       pos = -pos
     if (@yes[id] | @no[id]) != 0
       @ready.push(pos)
     else
-      if @waiting[id] != 0
-        if @links == nil
-          @links = {}
-        @links[pos] = @waiting[id]
-      @waiting[id] = pos
+      wait_for(id, pos)
+
+  # A compound side can change which input it is waiting for. Replace
+  # its old link even when it becomes the only use of the new input.
+  -> wait_for(id, pos)
+    if @waiting == nil
+      @waiting = i64[@yes.size]
+      @links = nil
+    if @waiting[id] != 0
+      if @links == nil
+        @links = {}
+      @links[pos] = @waiting[id]
+    elsif @links != nil
+      @links[pos] = nil
+    @waiting[id] = pos
 
   -> wake(id)
     pos = @waiting[id]
@@ -507,7 +523,7 @@ PROP_TABLE_FACTS = 16
       pos = @links == nil ? nil : @links[pos]
 
   # Both sides can be ready. Consume the constraint at most once, and
-  # only when the selected literal has a value on every required row.
+  # only when the selected side has a value on every required row.
   -> propagate(pos)
     right = pos < 0
     i = (right ? -pos : pos) - 1
@@ -522,13 +538,25 @@ PROP_TABLE_FACTS = 16
     while side.tag == :app && side.a.op == OP_NOT
       flip = !flip
       side = side.b
-    id = @ids[side.vkey]
-    positive = flip ? @no[id] : @yes[id]
-    negative = flip ? @yes[id] : @no[id]
     yes = @pending[i + 1] & @live
     no = @pending[i + 2] & @live
+    if side.tag == :var
+      id = @ids[side.vkey]
+      positive = @yes[id]
+      negative = @no[id]
+    else
+      # Read only committed values. If a guard such as P ∧ Q is
+      # undecided, retry when another of its inputs becomes known.
+      @missing = nil
+      fixed(side)
+      positive = @forced_true
+      negative = @forced_false
     if ((yes | no) & (-1 - (positive | negative))) != 0
+      if side.tag != :var && @missing != nil && @lookahead > 0
+        wait_for(@missing, pos)
       return
+    if flip
+      positive, negative = negative, positive
     @pending[i] = nil
     if op == OP_EQ
       demand(other, (yes & positive) | (no & negative), (no & positive) | (yes & negative))
@@ -552,7 +580,10 @@ PROP_TABLE_FACTS = 16
     if t.tag == :var
       id = @ids[t.vkey]
       if id != nil
-        if @equations != nil && @equations[id] != 0
+        if @collecting
+          if @missing == nil && (@yes[id] | @no[id]) == 0
+            @missing = id
+        elsif @equations != nil && @equations[id] != 0
           index = @equations[id] - 1
           @equations[id] = 0
           resume(index)
@@ -615,6 +646,7 @@ PROP_TABLE_FACTS = 16
       if id == nil
         @live = 0
         return
+      @has_value = true
       @yes[id] = @yes[id] | yes
       @no[id] = @no[id] | no
       @live = @live & (-1 - (@yes[id] & @no[id]))

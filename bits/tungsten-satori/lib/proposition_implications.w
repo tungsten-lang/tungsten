@@ -500,7 +500,7 @@ PROP_GRAPH_FACTS = 256
     @closed = {}
     @budget = 4096
     @has_equation = false
-    @has_gate = false
+    @first_gate = nil
     @conditions = []
 
   -> prove(target, facts, hint_count)
@@ -522,7 +522,7 @@ PROP_GRAPH_FACTS = 256
   -> compare(target)
     @regroup = false
     proof = direct(target)
-    if proof != nil || !@has_gate
+    if proof != nil || @first_gate == nil
       return proof
     retry_direct = @table != nil && @forms.size >= 3
     proof = by_outputs(target)
@@ -574,7 +574,7 @@ PROP_GRAPH_FACTS = 256
       if (left == nil) == (right == nil)
         @conditions.push(th)
       else
-        @has_gate = true
+        record_gate(left == nil ? right : left, th)
       return
     @conditions.push(th)
     if !prop_connective?(t)
@@ -590,6 +590,22 @@ PROP_GRAPH_FACTS = 256
     if @definitions[i] == nil
       @definitions[i] = []
     @definitions[i].push(reverse ? @k.sym(th) : th)
+
+  # Choosing one representative for a wire must not lose the constraint
+  # that all its definitions agree. Keep the first gate only when another
+  # appears. The atom ID ignores the sign, but each theorem retains it.
+  -> record_gate(id, th)
+    if @first_gate == nil
+      @first_gate = Array.new(PROP_GRAPH_ATOMS)
+    i = id >> 1
+    first = @first_gate[i]
+    if first == nil
+      @first_gate[i] = th
+      return
+    if first != :shared
+      @conditions.push(first)
+      @first_gate[i] = :shared
+    @conditions.push(th)
 
   # A fact about an output can hide the definition that connects it to
   # another output. Keep the input values, but use facts about defined

@@ -142,6 +142,22 @@ proof = graph.circuit(k.neg_tm(link), defs + [k.assume(opposite)], 0)
 if proof == nil || !tm_eq(proof.concl, k.neg_tm(link)) || !hyps_has?(proof.hyps, opposite)
   raise "failed to recognize complementary regrouped gates"
 
+# The first gate makes the output true only with the tagged hint.
+# The other definition then rules out the conjunction, in either order.
+first_gate = k.eq_tm(output, k.bin("∨", hint.concl, x))
+other_gate = k.eq_tm(k.bin("∧", y, atoms[2]), k.neg_tm(output))
+target = k.neg_tm(atoms[2])
+[[first_gate, other_gate], [other_gate, first_gate]].each -> (pair)
+  premises = [k.assume(pair[0]), k.assume(pair[1]), k.assume(y)]
+  if graph.circuit(target, premises, 0) != nil
+    raise "two gate definitions proved a claim without their input"
+  proof = graph.circuit(target, premises + [hint], 1)
+  if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:redundant"] || proof.hyps.size != 3
+    raise "lost a shared output condition or its hint"
+  premises.each -> (th)
+    if !hyps_has?(proof.hyps, th.concl)
+      raise "a shared output proof discharged a defining premise"
+
 # Assuming one output must not hide the definition relating it to
 # another one. The reconstructed implication discharges that assumption.
 target = k.bin("⇒", output, peer)
@@ -437,6 +453,24 @@ rules.each -> (rule)
   assignment = PropositionWitness.new(k).find(active, start)
   if assignment == nil || prover.checked_assignment(active, start, assignment, 128) == nil
     raise "a late trigger failed to reach the gate chain"
+
+# The last two conditions initially wait on the same input. When it
+# arrives, one must wait again for a second input. Their conclusions
+# force the gate chain without any speculative choice of wire values.
+pin = vars[101][1]
+mid = vars[102][1]
+last_pin = vars[103][1]
+seed = k.bin("⇒", k.bin("∧", trigger, pin), mid)
+step = k.bin("⇒", k.eq_tm(mid, pin), last_pin)
+enable = k.bin("∧", mid, last_pin)
+finish = k.bin("⇒", enable, end_gate)
+guarded = backward.add_hyp("seed", seed).add_hyp("step", step).add_hyp("finish", finish)
+start = [k.assume(pin), k.assume(trigger)]
+assignment = PropositionWitness.new(k).find(guarded, start)
+if assignment == nil || prover.checked_assignment(guarded, start, assignment, 128) == nil
+  raise "a compound condition failed to wake the gate chain"
+if PropositionWitness.new(k).find(guarded, start + [k.assume(vars[49][1])]) != nil
+  raise "an inconsistent gate input survived a compound condition"
 
 # Only rows 1 and 2 allow y. The same equation is true on row 1 and
 # false on row 2. Forcing x as well leaves just row 2.

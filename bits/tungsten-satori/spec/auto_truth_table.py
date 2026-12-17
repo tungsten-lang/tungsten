@@ -323,6 +323,18 @@ def main():
                  combine(na, disj, b), signed(combine(nb, conj, a), True))
         for rule in rules:
             cases.append(combine(rule, implies, na))
+    # Neither side of the rule need be a literal. Denying the outer
+    # implication fixes the inputs of its guard, including negated ones.
+    for p, q, output in zip(columns[:4], columns[4:8], columns[-4:]):
+        a = signed(p, not p[1][target])
+        b = signed(q, not q[1][target])
+        y = signed(output, not output[1][target])
+        guard = combine(a, conj, b)
+        opposite = signed(guard, True)
+        rules = (combine(guard, implies, y), combine(signed(y, True), implies, opposite),
+                 combine(opposite, disj, y), signed(combine(y, iff, opposite), True))
+        for rule in rules:
+            cases.append(combine(rule, implies, opposite))
     assert all(values.count(False) == 1 for _, values in cases)
     for premises in (equations, reversed(equations)):
         audit(binary, circuit_names, rows, cases, premises)

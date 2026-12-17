@@ -4,12 +4,20 @@
 PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f,
                       0x00ff00ff00ff00ff, 0x0000ffff0000ffff, 0x00000000ffffffff]
 PROP_WITNESS_VARS = 128
+PROP_WITNESS_FACTS = 128
+
+-> prop_opcode(t)
+  if t.tag != :app
+    return OP_NONE
+  if t.a.op == OP_NOT
+    return OP_NOT
+  op = binop_opcode(t)
+  if op == OP_AND || op == OP_OR || op == OP_IMP || (op == OP_EQ && type_of(t.a.b) == TY_BOOL_SINGLETON)
+    return op
+  OP_NONE
 
 -> prop_connective?(t)
-  if t.tag != :app
-    return false
-  op = binop_opcode(t)
-  t.a.op == OP_NOT || op == OP_AND || op == OP_OR || op == OP_IMP || (op == OP_EQ && type_of(t.a.b) == TY_BOOL_SINGLETON)
+  prop_opcode(t) != OP_NONE
 
 -> use_prop_table?(goal, hints)
   t = goal.concl
@@ -52,11 +60,11 @@ PROP_WITNESS_VARS = 128
       return nil
     if t.op == OP_TRUE || t.op == OP_FALSE
       return PropFormula.new(t, t.op == OP_TRUE ? -1 : 0, t.op)
-    if t.tag == :app && t.a.op == OP_NOT
+    op = prop_opcode(t)
+    if op == OP_NOT
       a = build(t.b)
       return a == nil ? nil : PropFormula.new(t, -1 - a.bits, OP_NOT, a)
-    if (@expand == nil || @expand[t.h]) && prop_connective?(t)
-      op = binop_opcode(t)
+    if op != OP_NONE && (@expand == nil || @expand[t.h])
       a = build(t.a.b)
       if a == nil
         return nil
@@ -73,9 +81,12 @@ PROP_WITNESS_VARS = 128
       else
         bits = (a.bits & b.bits) | (-1 - (a.bits | b.bits))
       return PropFormula.new(t, bits, op, a, b)
-    @atoms.each -> (a)
-      if tm_eq(a.term, t)
+    i = 0
+    while i < @atoms.size
+      a = @atoms[i]
+      if a.term == t || (a.term.h == t.h && tm_eq(a.term, t))
         return a
+      i += 1
     if @atoms.size >= PROP_FALSE_COLUMNS.size
       @overflow = true
       return nil
@@ -84,8 +95,13 @@ PROP_WITNESS_VARS = 128
     atom
 
   -> prove(goal, hints)
-    if goal.hyps.size + hints.size > 16
+    facts = goal.hyps.size + hints.size
+    if facts > 16
+      # Only proof replay needs the small premise limit. The witness
+      # search can work directly on the sequent within its own budget.
       @overflow = true
+      if facts <= PROP_WITNESS_FACTS
+        @assignment = PropositionWitness.new(@k).find(goal, hints)
       return nil
     proof = check(goal, hints)
     if !@overflow
@@ -241,7 +257,7 @@ PROP_WITNESS_VARS = 128
 + PropositionWitness
   -> new(@k)
 
-  -> find(goal, hints, rows, atoms)
+  -> find(goal, hints, rows = 0, atoms = nil)
     count = goal.fixes.size
     if count == 0 || count > PROP_WITNESS_VARS
       return nil
@@ -257,6 +273,7 @@ PROP_WITNESS_VARS = 128
       if entry[1].ty != TY_BOOL_SINGLETON
         return nil
       @ids[entry[1].vkey] = i
+    @pending = []
     # An open table row fixes the required polarity of every column.
     # If even the outer formula overflowed, start from the full sequent.
     if rows != 0
@@ -266,6 +283,16 @@ PROP_WITNESS_VARS = 128
       demand(goal.concl, 0, -1)
       goal.hyps.each -> (h) demand(h[1], -1, 0)
       hints.each -> (th) demand(th.concl, -1, 0)
+    # Replay the deferred choices in order, using the values forced by
+    # later facts and hints. Resume below demand's node charge. Descendant
+    # choices are handled immediately, so no second queue is needed.
+    pending = @pending
+    @pending = nil
+    i = 0
+    while i < pending.size && @live != 0
+      t = pending[i]
+      demand_binary(t, binop_opcode(t), pending[i + 1] & @live, pending[i + 2] & @live)
+      i += 3
     if @live == 0
       return nil
     # Prefer False when any surviving row permits it. Restrict later
@@ -293,12 +320,13 @@ PROP_WITNESS_VARS = 128
       @forced_true = t.op == OP_TRUE ? -1 : 0
       @forced_false = -1 - @forced_true
       return
-    if depth == 0 || @lookahead <= 0 || !prop_connective?(t)
+    op = depth == 0 || @lookahead <= 0 ? OP_NONE : prop_opcode(t)
+    if op == OP_NONE
       @forced_true = 0
       @forced_false = 0
       return
     @lookahead -= 1
-    if t.a.op == OP_NOT
+    if op == OP_NOT
       fixed(t.b, depth - 1)
       tmp = @forced_true
       @forced_true = @forced_false
@@ -310,7 +338,7 @@ PROP_WITNESS_VARS = 128
     fixed(t.b, depth - 1)
     rt = @forced_true
     rf = @forced_false
-    case binop_opcode(t)
+    case op
     when OP_AND
       @forced_true = lt & rt
       @forced_false = lf | rf
@@ -348,15 +376,25 @@ PROP_WITNESS_VARS = 128
       @no[id] = @no[id] | no
       @live = @live & (-1 - (@yes[id] & @no[id]))
       return
-    if t.tag == :app && t.a.op == OP_NOT
+    op = prop_opcode(t)
+    if op == OP_NONE
+      @live = 0
+      return
+    if op == OP_NOT
       demand(t.b, no, yes)
       return
-    op = binop_opcode(t)
-    if prop_iff?(t)
-      demand_equivalence(t, yes, no)
+    # A true conjunction and a false disjunction or implication force
+    # both children. Save choices as flat triples to avoid a list per node.
+    if @pending != nil && (op == OP_EQ || (op == OP_AND ? no : yes) != 0)
+      @pending.push(t)
+      @pending.push(yes)
+      @pending.push(no)
       return
-    if op != OP_AND && op != OP_OR && op != OP_IMP
-      @live = 0
+    demand_binary(t, op, yes, no)
+
+  -> demand_binary(t, op, yes, no)
+    if op == OP_EQ
+      demand_equivalence(t, yes, no)
       return
 
     # Some rows require both children. The others need just one arm.

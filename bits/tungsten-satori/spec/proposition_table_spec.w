@@ -260,6 +260,30 @@ table = PropositionTable.new(s.d)
 if table.prove(forced, [k.assume(different)]) != nil || !table.overflow || table.assignment != nil
   raise "a denied equivalence contradicted two fixed variables"
 
+# The only fact that blocks the twelve alternatives now comes last.
+# It must still reach every deferred choice, even as a supplied hint.
+late = Goal.new(vars, choices, k.false_tm)
+blockers = [k.assume(k.neg_tm(target))]
+table = PropositionTable.new(s.d)
+if table.prove(late, blockers) != nil || table.assignment == nil || prover.checked_assignment(late, blockers, table.assignment, 128) == nil
+  raise "missed choices forced by a later hint"
+
+# Add 115 distinct facts, leaving exactly one place for the hint. The
+# proof table has overflowed, but a concrete witness is still possible.
+i = 12
+while i < 127
+  late = late.add_hyp("extra" + i.to_s, vars[i][1])
+  i += 1
+table = PropositionTable.new(s.d)
+if table.prove(late, blockers) != nil || !table.overflow || table.assignment == nil || prover.checked_assignment(late, blockers, table.assignment, 128) == nil
+  raise "lost the witness at the premise limit"
+table = PropositionTable.new(s.d)
+if table.prove(late, blockers + [k.assume(vars[127][1])]) != nil || !table.overflow || table.assignment != nil
+  raise "hints must count toward the witness premise limit"
+table = PropositionTable.new(s.d)
+if table.prove(late, [k.assume(k.neg_tm(vars[126][1]))]) != nil || !table.overflow || table.assignment != nil
+  raise "conflicting final hint must leave proof search available"
+
 graph = PropositionImplications.new(prover)
 if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
   raise "colliding vertices in implication graph"

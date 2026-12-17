@@ -219,7 +219,11 @@ def main():
     cases = []
     for row in rows:
         literals = [f"¬{p}" if v else p for p, v in zip(names, row[:112])]
-        cases.append((" ∨ ".join(literals + constraints), tuple(candidate != row for candidate in rows)))
+        # The inputs determine the same outputs even when their literals
+        # come after every expression that depends on them.
+        values = tuple(candidate != row for candidate in rows)
+        cases.append((" ∨ ".join(literals + constraints), values))
+        cases.append((" ∨ ".join(constraints + literals), values))
     audit(binary, names, rows, cases)
 
 

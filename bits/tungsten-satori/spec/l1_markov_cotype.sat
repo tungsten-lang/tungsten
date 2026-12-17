@@ -14,8 +14,8 @@ import l1_markov_cotype
   exact l1mc_star_sharp 0 1 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_l1mc_scalar_lemma_S_concrete :
-    (3 : ℝ) ^ 2 ≤ 3 * ((2 - 1) ^ 2 + 1 * 2)
-  exact l1mc_scalar_lemma_S 1 2 3 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by unfold l1mc_hden; norm_num)
+    (3 : ℝ) ^ 2 ≤ 3 * ((2 - 1) ^ 2 + 1 * 3)
+  exact l1mc_scalar_lemma_S 1 2 3 3 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by unfold l1mc_hden; norm_num)
 
 + spec_l1mc_finite_cut_cotype_363_32_t10 :
     (10 : ℝ) * 11 ≤ (363 / 32) * 10
@@ -132,12 +132,16 @@ import l1_markov_cotype
 #axioms l1mc_f_sharp_inc_right_poly
 #axioms l1mc_f_sharp_inc_bound
 #axioms l1mc_f_sharp_boundary
+#axioms l1mc_star_Q2_low
+#axioms l1mc_star_Q2_core
 #axioms l1mc_star_Q2_poly
 #axioms l1mc_star_Q3_poly
 #axioms l1mc_star_Q4_poly
 #axioms l1mc_star_sharp
 #axioms l1mc_R_sharp_nonneg
 #axioms l1mc_breg_sharp_eq
+#axioms l1mc_if_pos_r
+#axioms l1mc_if_neg_r
 #axioms l1mc_flat_sharp_363_64
 #axioms l1mc_boundary_sharp_121_64
 #axioms l1mc_grad_sharp_step_zero
@@ -173,12 +177,12 @@ import l1_markov_cotype
   exact l1mc_alpha_sq_sum 4
 
 + spec_l1mc_cancel_V_38_concrete :
-    (10 : ℝ) * 10 ≤ 2 * 8 * 10
-  exact l1mc_cancel_V_38 10 8 3 1 1 1 10 10 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (10 : ℝ) * 11 ≤ 2 * 8 * 10
+  exact l1mc_cancel_V_38 10 8 3 (1 / 2) 10 (1 / 10) 11 10 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_l1mc_cancel_V_gplus_500_concrete :
-    500 * (10 : ℝ) * 10 ≤ 1002 * (2099 / 400) * 10
-  exact l1mc_cancel_V_gplus_500 10 (2099 / 400) (211 / 500 * (2099 / 400)) 0 0 10 10 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    500 * (10 : ℝ) * 9 ≤ 1002 * (2099 / 400) * 10
+  exact l1mc_cancel_V_gplus_500 10 (2099 / 400) (211 / 500 * (2099 / 400)) 1 8 9 10 1 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_l1mc_P4_minorant_C1_at_1 :
     0 ≤ ((1 : ℝ) + 4) - (75 / 4) * (1 + 1) * (1 + 3 / 2) ^ 2 * (416 / 24057 - 154900 / 21434787 * (1 ^ 2 - 36 / 25))

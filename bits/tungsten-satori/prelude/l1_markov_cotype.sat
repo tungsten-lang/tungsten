@@ -88,6 +88,7 @@ import realx
     (∑ k < n, (f (k + 1) - f k)) = f n - f 0
   induction n with n ih
   · simp
+    ring
   · rw [succ_eq_add_one.nat, sum_below_succ, ih]
     ring
 
@@ -163,14 +164,12 @@ import realx
 
 + l1mc_mpow_nonneg (n : ℕ) (A : ℕ → ℕ → ℝ) (hA : l1mc_stochastic n A) (m : ℕ) :
     ∀ i j, i < n → j < n → 0 ≤ l1mc_mpow n A m i j
-  induction m with m ih
-  · intro i j hi hj
-    unfold l1mc_mpow l1mc_delta
+  induction m with i j hi hj m ih i j hi hj
+  · unfold l1mc_mpow l1mc_delta
     by_cases h : i = j
     · simp [h]
     · simp [h]
-  · intro i j hi hj
-    rw [succ_eq_add_one.nat]
+  · rw [succ_eq_add_one.nat]
     unfold l1mc_mpow l1mc_mmul
     apply sum_nonneg.real
     intro k hk
@@ -179,9 +178,10 @@ import realx
 + l1mc_harm_inQ (n : ℕ) (A : ℕ → ℕ → ℝ) (z : ℕ → ℕ → ℝ) (hA : l1mc_stochastic n A)
     (hz : ∀ i, i < n → l1mc_inQ (z i)) (m : ℕ) :
     ∀ i, i < n → l1mc_inQ (l1mc_harm n A z m i)
-  induction m with m ih
-  · exact hz
-  · intro i hi k
+  induction m with i hi m ih i hi
+  · unfold l1mc_harm
+    exact hz i hi
+  · intro k
     rw [succ_eq_add_one.nat]
     unfold l1mc_harm
     exact l1mc_stoch_avg_bounds n (A i) (fun j => l1mc_harm n A z m j k) (fun j hj => hA.1 i j hi hj) (hA.2 i hi) (fun j hj => ih j hj k)
@@ -419,13 +419,16 @@ import realx
   by_cases hle : 2 * r ≤ 1
   · by_cases heq : 2 * r = 1
     · have hr : r = 1 / 2 := by linarith
-      have h1r : 1 - r = 1 / 2 := by linarith
-      rw [hr, h1r]
-      simp
+      rw [hr]
+      have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
+      rw [h12]
+      have hle1 : 2 * (1 / 2 : ℝ) ≤ 1 := by norm_num
+      simp [hle1]
       have hs : sqrt 2 * (1 / 2 * sqrt (1 / 2)) = 1 / 2 := by
-        have hmul := sqrt_mul 2 (1 / 2) (by linarith) (by linarith)
+        have hmul := sqrt_mul 2 (1 / 2) (by norm_num) (by norm_num)
         have h2 : (2 : ℝ) * (1 / 2) = 1 := by norm_num
         rw [h2, sqrt_one] at hmul
+        have e : sqrt 2 * (1 / 2 * sqrt (1 / 2)) = (1 / 2) * (sqrt 2 * sqrt (1 / 2)) := by ring
         linarith
       linarith
     · have hgt : ¬ (2 * (1 - r) ≤ 1) := by linarith
@@ -487,12 +490,12 @@ import realx
   · have e : 22 * (8 * sqrt 2 / 11 * (r * sqrt r)) = 16 * r * (sqrt 2 * sqrt r) := by ring
     rw [e, hsq, hr_eq]
     ring
-  constructor
-  · have e : 22 * (8 / 11 * (sqrt 2 * (r * sqrt r))) = 16 * r * (sqrt 2 * sqrt r) := by ring
-    rw [e, hsq, hr_eq]
-    ring
-  · have e : 22 * (12 * sqrt 2 / 11 * sqrt r) = 24 * (sqrt 2 * sqrt r) := by ring
-    rw [e, hsq]
+  · constructor
+    · have e : sqrt 2 * (r * sqrt r) = r * (sqrt 2 * sqrt r) := by ring
+      rw [e, hsq, hr_eq]
+      ring
+    · have e : 22 * (12 * sqrt 2 / 11 * sqrt r) = 24 * (sqrt 2 * sqrt r) := by ring
+      rw [e, hsq]
 
 + l1mc_right_eval (r t : ℝ) (hr1 : r ≤ 1) (ht : 0 ≤ t) (h2r : 2 * (1 - r) = t ^ 2) (hgt : ¬ (2 * r ≤ 1)) :
     22 * l1mc_f_sharp r = 22 - 15 * t ^ 2 + t ^ 6 ∧
@@ -507,12 +510,12 @@ import realx
   constructor
   · rw [h1r_eq]
     ring
-  constructor
-  · have e : 22 * (8 / 11 * (1 - sqrt 2 * ((1 - r) * sqrt (1 - r)))) = 16 - 16 * (1 - r) * (sqrt 2 * sqrt (1 - r)) := by ring
-    rw [e, hsq, h1r_eq]
-    ring
-  · rw [h1r_eq]
-    ring
+  · constructor
+    · have e : sqrt 2 * ((1 - r) * sqrt (1 - r)) = (1 - r) * (sqrt 2 * sqrt (1 - r)) := by ring
+      rw [e, hsq, h1r_eq]
+      ring
+    · rw [h1r_eq]
+      ring
 
 -- Carbon's exact ring-only increment identity on [1/2, 1] (zero FTC needed!)
 + l1mc_f_sharp_inc_right_poly (s t : ℝ) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
@@ -522,10 +525,20 @@ import realx
       (s - t) ^ 2 * (4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3)) := by ring
   have hpos_br : 0 ≤ 3 * s * (1 - s) * (5 + s + s ^ 2 + s ^ 3) + 3 * t * (1 - t) * (5 + t + t ^ 2 + t ^ 3) +
       (s - t) ^ 2 * (4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3) := by
-    have a1 : 0 ≤ 3 * s * (1 - s) * (5 + s + s ^ 2 + s ^ 3) := by nlinarith
-    have a2 : 0 ≤ 3 * t * (1 - t) * (5 + t + t ^ 2 + t ^ 3) := by nlinarith
+    have hs3 : 0 ≤ s ^ 3 := by
+      have e : s ^ 3 = s * s ^ 2 := by ring
+      rw [e]; exact mul_nonneg.real s (s ^ 2) hs0 (sq_nonneg.real s)
+    have ht3 : 0 ≤ t ^ 3 := by
+      have e : t ^ 3 = t * t ^ 2 := by ring
+      rw [e]; exact mul_nonneg.real t (t ^ 2) ht0 (sq_nonneg.real t)
+    have a1 : 0 ≤ 3 * s * (1 - s) * (5 + s + s ^ 2 + s ^ 3) :=
+      mul_nonneg.real (3 * s * (1 - s)) (5 + s + s ^ 2 + s ^ 3) (by nlinarith) (by nlinarith [sq_nonneg.real s])
+    have a2 : 0 ≤ 3 * t * (1 - t) * (5 + t + t ^ 2 + t ^ 3) :=
+      mul_nonneg.real (3 * t * (1 - t)) (5 + t + t ^ 2 + t ^ 3) (by nlinarith) (by nlinarith [sq_nonneg.real t])
     have a3 : 0 ≤ (s - t) ^ 2 * (4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3) := by
-      have p1 : 0 ≤ 4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3 := by nlinarith
+      have hst1 : 0 ≤ s ^ 2 * t := mul_nonneg.real (s ^ 2) t (sq_nonneg.real s) ht0
+      have hst2 : 0 ≤ s * t ^ 2 := mul_nonneg.real s (t ^ 2) hs0 (sq_nonneg.real t)
+      have p1 : 0 ≤ 4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3 := by linarith
       exact mul_nonneg.real ((s - t) ^ 2) (4 + 2 * s ^ 3 + 3 * s ^ 2 * t + 3 * s * t ^ 2 + 2 * t ^ 3) (sq_nonneg.real (s - t)) p1
     linarith
   by_cases hst : t ≤ s
@@ -558,26 +571,31 @@ import realx
     rw [e, abs_mul.real, abs_of_nonneg.real (8 / 11) (by norm_num)]
   rw [hsc]
   by_cases hx : 2 * x ≤ 1
-  · have sx := sqrt (2 * x)
-    have hsx0 : 0 ≤ sx := sqrt_nonneg (2 * x)
-    have hsx2 : 2 * x = sx ^ 2 := (sq_sqrt (2 * x) (by linarith)).symm
+  · have hex_sx : ∃ sx : ℝ, sx = sqrt (2 * x) := ⟨sqrt (2 * x), rfl⟩
+    obtain ⟨sx, hsx_def⟩ := hex_sx
+    have hsx0 : 0 ≤ sx := by rw [hsx_def]; exact sqrt_nonneg (2 * x)
+    have hsx2 : 2 * x = sx ^ 2 := by rw [hsx_def]; exact (sq_sqrt (2 * x) (by linarith)).symm
     have hsx1 : sx ≤ 1 := by
+      rw [hsx_def]
       have h := sqrt_le_sqrt (2 * x) 1 (by linarith) hx
       rw [sqrt_one] at h
       exact h
     have ex := l1mc_left_eval x sx hx0 hsx0 hsx2 hx
     by_cases hy : 2 * y ≤ 1
-    · have sy := sqrt (2 * y)
-      have hsy0 : 0 ≤ sy := sqrt_nonneg (2 * y)
-      have hsy2 : 2 * y = sy ^ 2 := (sq_sqrt (2 * y) (by linarith)).symm
+    · have hex_sy : ∃ sy : ℝ, sy = sqrt (2 * y) := ⟨sqrt (2 * y), rfl⟩
+      obtain ⟨sy, hsy_def⟩ := hex_sy
+      have hsy0 : 0 ≤ sy := by rw [hsy_def]; exact sqrt_nonneg (2 * y)
+      have hsy2 : 2 * y = sy ^ 2 := by rw [hsy_def]; exact (sq_sqrt (2 * y) (by linarith)).symm
       have ey := l1mc_left_eval y sy hy0 hsy0 hsy2 hy
       have eq1 : 8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x = l1mc_f_sharp y - l1mc_f_sharp x := by linarith [ex.1, ex.2.1, ey.1, ey.2.1]
       rw [eq1]
       linarith
-    · have ty := sqrt (2 * (1 - y))
-      have hty0 : 0 ≤ ty := sqrt_nonneg (2 * (1 - y))
-      have hty2 : 2 * (1 - y) = ty ^ 2 := (sq_sqrt (2 * (1 - y)) (by linarith)).symm
+    · have hex_ty : ∃ ty : ℝ, ty = sqrt (2 * (1 - y)) := ⟨sqrt (2 * (1 - y)), rfl⟩
+      obtain ⟨ty, hty_def⟩ := hex_ty
+      have hty0 : 0 ≤ ty := by rw [hty_def]; exact sqrt_nonneg (2 * (1 - y))
+      have hty2 : 2 * (1 - y) = ty ^ 2 := by rw [hty_def]; exact (sq_sqrt (2 * (1 - y)) (by linarith)).symm
       have hty1 : ty ≤ 1 := by
+        rw [hty_def]
         have h := sqrt_le_sqrt (2 * (1 - y)) 1 (by linarith) (by linarith)
         rw [sqrt_one] at h
         exact h
@@ -585,26 +603,36 @@ import realx
       have hdiff1 : 0 ≤ (16 - 8 * ty ^ 3) - 8 * sx ^ 3 := by nlinarith
       have hdiff2 : (16 - 8 * ty ^ 3) - 8 * sx ^ 3 ≤ (22 - 15 * ty ^ 2 + ty ^ 6) - 8 * sx ^ 3 := by
         have h_id : (22 - 15 * ty ^ 2 + ty ^ 6) - (16 - 8 * ty ^ 3) = (1 - ty) ^ 2 * (6 + 12 * ty + 3 * ty ^ 2 + 2 * ty ^ 3 + ty ^ 4) := by ring
-        have h1 : 0 ≤ 6 + 12 * ty + 3 * ty ^ 2 + 2 * ty ^ 3 + ty ^ 4 := by nlinarith
+        have hty3 : 0 ≤ ty ^ 3 := by
+          have e : ty ^ 3 = ty * ty ^ 2 := by ring
+          rw [e]; exact mul_nonneg.real ty (ty ^ 2) hty0 (sq_nonneg.real ty)
+        have hty4 : 0 ≤ ty ^ 4 := by
+          have e : ty ^ 4 = (ty ^ 2) ^ 2 := by ring
+          rw [e]; exact sq_nonneg.real (ty ^ 2)
+        have h1 : 0 ≤ 6 + 12 * ty + 3 * ty ^ 2 + 2 * ty ^ 3 + ty ^ 4 := by nlinarith [sq_nonneg.real ty]
         have h2 := mul_nonneg.real ((1 - ty) ^ 2) (6 + 12 * ty + 3 * ty ^ 2 + 2 * ty ^ 3 + ty ^ 4) (sq_nonneg.real (1 - ty)) h1
         linarith
       have ha1 : 0 ≤ 8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x := by linarith [ex.2.1, ey.2.1]
       have ha2 : 8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x ≤ l1mc_f_sharp y - l1mc_f_sharp x := by linarith [ex.1, ex.2.1, ey.1, ey.2.1]
       rw [abs_of_nonneg.real (8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x) ha1, abs_of_nonneg.real (l1mc_f_sharp y - l1mc_f_sharp x) (by linarith)]
       exact ha2
-  · have tx := sqrt (2 * (1 - x))
-    have htx0 : 0 ≤ tx := sqrt_nonneg (2 * (1 - x))
-    have htx2 : 2 * (1 - x) = tx ^ 2 := (sq_sqrt (2 * (1 - x)) (by linarith)).symm
+  · have hex_tx : ∃ tx : ℝ, tx = sqrt (2 * (1 - x)) := ⟨sqrt (2 * (1 - x)), rfl⟩
+    obtain ⟨tx, htx_def⟩ := hex_tx
+    have htx0 : 0 ≤ tx := by rw [htx_def]; exact sqrt_nonneg (2 * (1 - x))
+    have htx2 : 2 * (1 - x) = tx ^ 2 := by rw [htx_def]; exact (sq_sqrt (2 * (1 - x)) (by linarith)).symm
     have htx1 : tx ≤ 1 := by
+      rw [htx_def]
       have h := sqrt_le_sqrt (2 * (1 - x)) 1 (by linarith) (by linarith)
       rw [sqrt_one] at h
       exact h
     have ex := l1mc_right_eval x tx hx1 htx0 htx2 hx
     by_cases hy : 2 * y ≤ 1
-    · have sy := sqrt (2 * y)
-      have hsy0 : 0 ≤ sy := sqrt_nonneg (2 * y)
-      have hsy2 : 2 * y = sy ^ 2 := (sq_sqrt (2 * y) (by linarith)).symm
+    · have hex_sy : ∃ sy : ℝ, sy = sqrt (2 * y) := ⟨sqrt (2 * y), rfl⟩
+      obtain ⟨sy, hsy_def⟩ := hex_sy
+      have hsy0 : 0 ≤ sy := by rw [hsy_def]; exact sqrt_nonneg (2 * y)
+      have hsy2 : 2 * y = sy ^ 2 := by rw [hsy_def]; exact (sq_sqrt (2 * y) (by linarith)).symm
       have hsy1 : sy ≤ 1 := by
+        rw [hsy_def]
         have h := sqrt_le_sqrt (2 * y) 1 (by linarith) hy
         rw [sqrt_one] at h
         exact h
@@ -612,17 +640,25 @@ import realx
       have hdiff1 : 0 ≤ (16 - 8 * tx ^ 3) - 8 * sy ^ 3 := by nlinarith
       have hdiff2 : (16 - 8 * tx ^ 3) - 8 * sy ^ 3 ≤ (22 - 15 * tx ^ 2 + tx ^ 6) - 8 * sy ^ 3 := by
         have h_id : (22 - 15 * tx ^ 2 + tx ^ 6) - (16 - 8 * tx ^ 3) = (1 - tx) ^ 2 * (6 + 12 * tx + 3 * tx ^ 2 + 2 * tx ^ 3 + tx ^ 4) := by ring
-        have h1 : 0 ≤ 6 + 12 * tx + 3 * tx ^ 2 + 2 * tx ^ 3 + tx ^ 4 := by nlinarith
+        have htx3 : 0 ≤ tx ^ 3 := by
+          have e : tx ^ 3 = tx * tx ^ 2 := by ring
+          rw [e]; exact mul_nonneg.real tx (tx ^ 2) htx0 (sq_nonneg.real tx)
+        have htx4 : 0 ≤ tx ^ 4 := by
+          have e : tx ^ 4 = (tx ^ 2) ^ 2 := by ring
+          rw [e]; exact sq_nonneg.real (tx ^ 2)
+        have h1 : 0 ≤ 6 + 12 * tx + 3 * tx ^ 2 + 2 * tx ^ 3 + tx ^ 4 := by nlinarith [sq_nonneg.real tx]
         have h2 := mul_nonneg.real ((1 - tx) ^ 2) (6 + 12 * tx + 3 * tx ^ 2 + 2 * tx ^ 3 + tx ^ 4) (sq_nonneg.real (1 - tx)) h1
         linarith
       have ha1 : 8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x ≤ 0 := by linarith [ex.2.1, ey.2.1]
       have ha2 : l1mc_f_sharp y - l1mc_f_sharp x ≤ 8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x := by linarith [ex.1, ex.2.1, ey.1, ey.2.1]
       rw [abs_of_nonpos.real (8 / 11 * l1mc_psi32 y - 8 / 11 * l1mc_psi32 x) ha1, abs_of_nonpos.real (l1mc_f_sharp y - l1mc_f_sharp x) (by linarith)]
       linarith
-    · have ty := sqrt (2 * (1 - y))
-      have hty0 : 0 ≤ ty := sqrt_nonneg (2 * (1 - y))
-      have hty2 : 2 * (1 - y) = ty ^ 2 := (sq_sqrt (2 * (1 - y)) (by linarith)).symm
+    · have hex_ty : ∃ ty : ℝ, ty = sqrt (2 * (1 - y)) := ⟨sqrt (2 * (1 - y)), rfl⟩
+      obtain ⟨ty, hty_def⟩ := hex_ty
+      have hty0 : 0 ≤ ty := by rw [hty_def]; exact sqrt_nonneg (2 * (1 - y))
+      have hty2 : 2 * (1 - y) = ty ^ 2 := by rw [hty_def]; exact (sq_sqrt (2 * (1 - y)) (by linarith)).symm
       have hty1 : ty ≤ 1 := by
+        rw [hty_def]
         have h := sqrt_le_sqrt (2 * (1 - y)) 1 (by linarith) (by linarith)
         rw [sqrt_one] at h
         exact h
@@ -641,13 +677,13 @@ import realx
   have hd0 : 0 ≤ l1mc_bit_dist u e := by
     unfold l1mc_bit_dist
     obtain h0 | h1 := he
-    · simp [h0]; exact hu0
+    · rw [h0]; simp
     · have hne : e ≠ 0 := by linarith
       simp [hne]; linarith
   have hd1 : l1mc_bit_dist u e ≤ 1 := by
     unfold l1mc_bit_dist
     obtain h0 | h1 := he
-    · simp [h0]; exact hu1
+    · rw [h0]; simp
     · have hne : e ≠ 0 := by linarith
       simp [hne]; linarith
   have hb := l1mc_f_sharp_inc_bound 0 (l1mc_bit_dist u e) (by linarith) (by linarith) hd0 hd1
@@ -672,6 +708,63 @@ import realx
 
 -- ---- 4-Quadrant Elementary Proof of Conjecture B Scalar Inequality (*_2) ----
 
++ l1mc_star_Q2_low (s t : ℝ) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    4 * (3 - s ^ 2) * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) ≤ l1mc_g2num (20 - 12 * s ^ 2) (20 - 12 * t ^ 2)
+  have hgi := l1mc_g2_ident (20 - 12 * s ^ 2) (20 - 12 * t ^ 2)
+  have hH1 : 360 ≤ l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) := by unfold l1mc_hden; nlinarith
+  have hdiff : (s ^ 2 - t ^ 2) ^ 2 ≤ (1 - s ^ 2) + (1 - t ^ 2) := by
+    have e : (1 - s ^ 2) + (1 - t ^ 2) - (s ^ 2 - t ^ 2) ^ 2 =
+        (1 - s ^ 2) * s ^ 2 + (1 - t ^ 2) * t ^ 2 + 2 * (1 - s ^ 2) * (1 - t ^ 2) := by ring
+    have p1 : 0 ≤ (1 - s ^ 2) * s ^ 2 := mul_nonneg.real (1 - s ^ 2) (s ^ 2) (by nlinarith) (sq_nonneg.real s)
+    have p2 : 0 ≤ (1 - t ^ 2) * t ^ 2 := mul_nonneg.real (1 - t ^ 2) (t ^ 2) (by nlinarith) (sq_nonneg.real t)
+    have p3 : 0 ≤ 2 * (1 - s ^ 2) * (1 - t ^ 2) := mul_nonneg.real (2 * (1 - s ^ 2)) (1 - t ^ 2) (by nlinarith) (by nlinarith)
+    linarith
+  have hs2 : s ^ 2 ≤ 1 := by nlinarith
+  have ht2 : t ^ 2 ≤ 1 := by nlinarith
+  have hterm1 : 36 * (3 - s ^ 2) + 10 * (s ^ 2 - t ^ 2) ^ 2 ≤ 5 * (20 - 12 * s ^ 2) + 4 * (20 - 12 * t ^ 2) := by linarith
+  have hterm2 : 25 * ((20 - 12 * t ^ 2) - (20 - 12 * s ^ 2)) ^ 2 ≤ 10 * (s ^ 2 - t ^ 2) ^ 2 * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) := by
+    have e : 25 * ((20 - 12 * t ^ 2) - (20 - 12 * s ^ 2)) ^ 2 = 3600 * (s ^ 2 - t ^ 2) ^ 2 := by ring
+    have hm := mul_le_mul_of_nonneg_left.real 360 (l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2)) (10 * (s ^ 2 - t ^ 2) ^ 2) hH1 (by nlinarith [sq_nonneg.real (s ^ 2 - t ^ 2)])
+    linarith
+  have hm1 := mul_le_mul_of_nonneg_right.real (36 * (3 - s ^ 2) + 10 * (s ^ 2 - t ^ 2) ^ 2) (5 * (20 - 12 * s ^ 2) + 4 * (20 - 12 * t ^ 2)) (l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2)) hterm1 (by linarith)
+  linarith
+
++ l1mc_star_Q2_core (s t : ℝ) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    8 * (s ^ 2 + s * t + t ^ 2) ^ 2 ≤ 3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)
+  have hsplit : 3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) - 8 * (s ^ 2 + s * t + t ^ 2) ^ 2 =
+      2 * (s - t) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) +
+      3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) := by ring
+  have hs3 : 0 ≤ s ^ 3 := by have e : s ^ 3 = s * s ^ 2 := by ring; rw [e]; exact mul_nonneg.real s (s ^ 2) hs0 (sq_nonneg.real s)
+  have ht3 : 0 ≤ t ^ 3 := by have e : t ^ 3 = t * t ^ 2 := by ring; rw [e]; exact mul_nonneg.real t (t ^ 2) ht0 (sq_nonneg.real t)
+  have hpos_c : 0 ≤ 2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3 := by
+    have a1 := mul_nonneg.real (s ^ 2) t (sq_nonneg.real s) ht0
+    have a2 := mul_nonneg.real s (t ^ 2) hs0 (sq_nonneg.real t)
+    linarith
+  have h1ms2 : 0 ≤ 1 - s ^ 2 := by nlinarith
+  by_cases hge : t ≤ s
+  · have p1 := mul_nonneg.real (2 * (s - t)) (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) (by linarith) hpos_c
+    have q1 := mul_nonneg.real (1 - s ^ 2) ((s + t) ^ 2) h1ms2 (sq_nonneg.real (s + t))
+    have q2 : 0 ≤ 2 * s ^ 2 + t ^ 2 := by nlinarith [sq_nonneg.real s, sq_nonneg.real t]
+    have p2 := mul_nonneg.real (3 * ((1 - s ^ 2) * (s + t) ^ 2)) (2 * s ^ 2 + t ^ 2) (by linarith) q2
+    have e : 3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) = 3 * ((1 - s ^ 2) * (s + t) ^ 2) * (2 * s ^ 2 + t ^ 2) := by ring
+    linarith
+  · have hts : t - s ≤ t * (1 - s ^ 2) := by
+      have e : t * (1 - s ^ 2) - (t - s) = s * (1 - s * t) := by ring
+      have p := mul_nonneg.real s (1 - s * t) hs0 (by nlinarith)
+      linarith
+    have hstep := mul_le_mul_of_nonneg_right.real (2 * (t - s)) (2 * t * (1 - s ^ 2)) (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) (by linarith) hpos_c
+    have h_id2 : 3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) -
+        2 * t * (1 - s ^ 2) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) =
+        (1 - s ^ 2) * ((t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t) := by ring
+    have hs4 : 0 ≤ s ^ 4 := by have e : s ^ 4 = (s ^ 2) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (s ^ 2)
+    have hst2 := mul_nonneg.real (s ^ 2) (t ^ 2) (sq_nonneg.real s) (sq_nonneg.real t)
+    have hs3t := mul_nonneg.real (s ^ 3) t hs3 ht0
+    have hp2 : 0 ≤ (t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t := by linarith [sq_nonneg.real (t ^ 2 - 2 * s ^ 2)]
+    have hp3 := mul_nonneg.real (1 - s ^ 2) ((t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t) h1ms2 hp2
+    have e2 : 2 * (s - t) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) =
+        -(2 * (t - s) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3)) := by ring
+    linarith
+
 + l1mc_star_Q2_poly (s t : ℝ) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
     l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) * (8 * (s ^ 3 - t ^ 3)) ^ 2 ≤
     3 * l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2))
@@ -690,87 +783,70 @@ import realx
   have hH1 : 360 ≤ l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) := by unfold l1mc_hden; linarith
   have hH2 : 0 < l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) := by unfold l1mc_hden; linarith
   have hH3 : 0 < l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) := by unfold l1mc_hden; linarith
-  -- Lower bound 4*(3 - s^2) * H(A0, B0) <= g2num(A0, B0):
-  have hlow0 : 4 * (3 - s ^ 2) * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) ≤ l1mc_g2num (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) := by
-    have hgi := l1mc_g2_ident (20 - 12 * s ^ 2) (20 - 12 * t ^ 2)
-    have hdiff : (s ^ 2 - t ^ 2) ^ 2 ≤ (1 - s ^ 2) + (1 - t ^ 2) := by
-      have e : (1 - s ^ 2) + (1 - t ^ 2) - (s ^ 2 - t ^ 2) ^ 2 =
-          (1 - s ^ 2) * s ^ 2 + (1 - t ^ 2) * t ^ 2 + 2 * (1 - s ^ 2) * (1 - t ^ 2) := by ring
-      have p1 : 0 ≤ (1 - s ^ 2) * s ^ 2 := by nlinarith
-      have p2 : 0 ≤ (1 - t ^ 2) * t ^ 2 := by nlinarith
-      have p3 : 0 ≤ 2 * (1 - s ^ 2) * (1 - t ^ 2) := by nlinarith
-      linarith
-    have h1 : 36 * (3 - s ^ 2) * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) ≤
-        (5 * (20 - 12 * s ^ 2) + 4 * (20 - 12 * t ^ 2)) * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) -
-        25 * ((20 - 12 * t ^ 2) - (20 - 12 * s ^ 2)) ^ 2 := by
-      have hterm1 : 36 * (3 - s ^ 2) + 10 * (s ^ 2 - t ^ 2) ^ 2 ≤ 5 * (20 - 12 * s ^ 2) + 4 * (20 - 12 * t ^ 2) := by nlinarith
-      have hterm2 : 25 * ((20 - 12 * t ^ 2) - (20 - 12 * s ^ 2)) ^ 2 ≤ 10 * (s ^ 2 - t ^ 2) ^ 2 * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) := by
-        have e : 25 * ((20 - 12 * t ^ 2) - (20 - 12 * s ^ 2)) ^ 2 = 3600 * (s ^ 2 - t ^ 2) ^ 2 := by ring
-        nlinarith [sq_nonneg.real (s ^ 2 - t ^ 2)]
-      nlinarith
-    linarith
-  -- Transfer 4*(3 - s^2) <= G2(A, B) via monotonicity:
+  have hlow0 := l1mc_star_Q2_low s t hs0 hs1 ht0 ht1
   have hlow1 : 4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) ≤
-      l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) := by nlinarith
+      l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) := by
+    have hm1 := mul_le_mul_of_nonneg_right.real
+        (4 * (3 - s ^ 2) * l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2))
+        (l1mc_g2num (20 - 12 * s ^ 2) (20 - 12 * t ^ 2))
+        (l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2)) hlow0 (by linarith)
+    have hcomb : l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) *
+        (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2)) ≤
+        l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2) *
+        l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) := by linarith
+    by_contra hgt
+    have hp := mul_pos.real (l1mc_hden (20 - 12 * s ^ 2) (20 - 12 * t ^ 2))
+        (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) -
+         l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2)) (by linarith) (by linarith)
+    linarith
   have hlow2 : 4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) ≤
-      l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) := by nlinarith
-  -- Core polynomial inequality: 8*(s^2+st+t^2)^2 <= 3*(3-s^2)*(s+t)^2*(2s^2+t^2)
-  have hcore : 8 * (s ^ 2 + s * t + t ^ 2) ^ 2 ≤ 3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) := by
-    have hsplit : 3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) - 8 * (s ^ 2 + s * t + t ^ 2) ^ 2 =
-        2 * (s - t) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) +
-        3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) := by ring
-    by_cases hge : t ≤ s
-    · have p1 : 0 ≤ 2 * (s - t) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) := by
-        have q : 0 ≤ 2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3 := by nlinarith
-        exact mul_nonneg.real (2 * (s - t)) (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) (by linarith) q
-      have p2 : 0 ≤ 3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) := by
-        have q1 : 0 ≤ (1 - s ^ 2) * (s + t) ^ 2 := mul_nonneg.real (1 - s ^ 2) ((s + t) ^ 2) (by nlinarith) (sq_nonneg.real (s + t))
-        have q2 : 0 ≤ 2 * s ^ 2 + t ^ 2 := by nlinarith
-        nlinarith [mul_nonneg.real ((1 - s ^ 2) * (s + t) ^ 2) (2 * s ^ 2 + t ^ 2) q1 q2]
-      linarith
-    · have hts : t - s ≤ t * (1 - s ^ 2) := by
-        have e : t * (1 - s ^ 2) - (t - s) = s * (1 - s * t) := by ring
-        have p : 0 ≤ s * (1 - s * t) := by nlinarith
-        linarith
-      have hpos_c : 0 ≤ 2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3 := by nlinarith
-      have hstep : 2 * (t - s) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) ≤
-          2 * t * (1 - s ^ 2) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) := by
-        have hm := mul_le_mul_of_nonneg_right.real (t - s) (t * (1 - s ^ 2)) (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) hts hpos_c
-        linarith
-      have h_id2 : 3 * (1 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) -
-          2 * t * (1 - s ^ 2) * (2 * s ^ 3 + 6 * s ^ 2 * t + 3 * s * t ^ 2 + t ^ 3) =
-          (1 - s ^ 2) * ((t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t) := by ring
-      have hp2 : 0 ≤ (t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t := by
-        have q1 : 0 ≤ (t ^ 2 - 2 * s ^ 2) ^ 2 := sq_nonneg.real (t ^ 2 - 2 * s ^ 2)
-        have q2 : 0 ≤ 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t := by nlinarith
-        linarith
-      have hp3 := mul_nonneg.real (1 - s ^ 2) ((t ^ 2 - 2 * s ^ 2) ^ 2 + 2 * s ^ 4 + s ^ 2 * t ^ 2 + 8 * s ^ 3 * t) (by nlinarith) hp2
-      linarith
-  -- Assemble:
+      l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) := by
+    have hm2 := mul_le_mul_of_nonneg_right.real
+        (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2))
+        (l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2))
+        (l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) hlow1 (by linarith)
+    have hcomb : l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) *
+        (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) ≤
+        l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2) *
+        l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) := by linarith
+    by_contra hgt
+    have hp := mul_pos.real (l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (20 - 12 * t ^ 2))
+        (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) -
+         l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) (by linarith) (by linarith)
+    linarith
+  have hcore := l1mc_star_Q2_core s t hs0 hs1 ht0 ht1
   have hfac : (8 * (s ^ 3 - t ^ 3)) ^ 2 = 8 * (s - t) ^ 2 * (8 * (s ^ 2 + s * t + t ^ 2) ^ 2) := by ring
   have hfac2 : 3 * (4 * (3 - s ^ 2)) * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)) =
       8 * (s - t) ^ 2 * (3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)) := by ring
   have hstep1 : (8 * (s ^ 3 - t ^ 3)) ^ 2 ≤ 3 * (4 * (3 - s ^ 2)) * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)) := by
     rw [hfac, hfac2]
-    exact mul_le_mul_of_nonneg_left.real (8 * (s ^ 2 + s * t + t ^ 2) ^ 2) (3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)) (8 * (s - t) ^ 2) hcore (by nlinarith [sq_nonneg.real (s - t)])
+    exact mul_le_mul_of_nonneg_left.real (8 * (s ^ 2 + s * t + t ^ 2) ^ 2) (3 * (3 - s ^ 2) * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2)) (8 * (s - t) ^ 2) hcore (by linarith [sq_nonneg.real (s - t)])
   have hRnn : 0 ≤ 2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) := by
-    have q1 : 0 ≤ (s - t) ^ 2 * (s + t) ^ 2 := mul_nonneg.real ((s - t) ^ 2) ((s + t) ^ 2) (sq_nonneg.real (s - t)) (sq_nonneg.real (s + t))
-    nlinarith [mul_nonneg.real ((s - t) ^ 2 * (s + t) ^ 2) (2 * s ^ 2 + t ^ 2) q1 (by nlinarith)]
+    have q1 := mul_nonneg.real ((s - t) ^ 2) ((s + t) ^ 2) (sq_nonneg.real (s - t)) (sq_nonneg.real (s + t))
+    have q2 : 0 ≤ 2 * s ^ 2 + t ^ 2 := by linarith [sq_nonneg.real s, sq_nonneg.real t]
+    have q3 := mul_nonneg.real ((s - t) ^ 2 * (s + t) ^ 2) (2 * s ^ 2 + t ^ 2) q1 q2
+    have e : 2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2) = 2 * (((s - t) ^ 2 * (s + t) ^ 2) * (2 * s ^ 2 + t ^ 2)) := by ring
+    linarith
   have hmul1 := mul_le_mul_of_nonneg_left.real ((8 * (s ^ 3 - t ^ 3)) ^ 2) (3 * (4 * (3 - s ^ 2)) * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2))) (l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) hstep1 (by linarith)
   have hmul2 := mul_le_mul_of_nonneg_right.real (4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) (l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6)) (3 * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2))) hlow2 (by linarith)
+  have e_m : l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) * (3 * (4 * (3 - s ^ 2)) * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2))) =
+      4 * (3 - s ^ 2) * l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (22 - 15 * t ^ 2 + t ^ 6) * (3 * (2 * (s - t) ^ 2 * (s + t) ^ 2 * (2 * s ^ 2 + t ^ 2))) := by ring
   linarith
 
 + l1mc_star_Q3_poly (s t : ℝ) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
     l1mc_hden (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) * (16 - 8 * t ^ 3 - 8 * s ^ 3) ^ 2 ≤
     3 * l1mc_g2num (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) * (44 - 30 * t ^ 2 + 2 * t ^ 6 + 8 * s ^ 3 - 24 * s * (2 - t ^ 2))
   have ha_pos : 0 < 2 - t ^ 3 := by nlinarith
-  have hw := l1mc_cbrt (2 - t ^ 3)
-  have hw_pos : 0 < hw := l1mc_cbrt_pos (2 - t ^ 3)
-  have hw_cube : hw ^ 3 = 2 - t ^ 3 := l1mc_cbrt_cube (2 - t ^ 3) ha_pos
+  have hex_hw : ∃ hw : ℝ, hw = l1mc_cbrt (2 - t ^ 3) := ⟨l1mc_cbrt (2 - t ^ 3), rfl⟩
+  obtain ⟨hw, hhw_def⟩ := hex_hw
+  have hw_pos : 0 < hw := by rw [hhw_def]; exact l1mc_cbrt_pos (2 - t ^ 3)
+  have hw_cube : hw ^ 3 = 2 - t ^ 3 := by rw [hhw_def]; exact l1mc_cbrt_cube (2 - t ^ 3) ha_pos
   have hBge : 8 * hw ^ 3 ≤ 22 - 15 * t ^ 2 + t ^ 6 := by
     rw [hw_cube]
     have h_id : (22 - 15 * t ^ 2 + t ^ 6) - 8 * (2 - t ^ 3) = (1 - t) ^ 2 * (6 + 12 * t + 3 * t ^ 2 + 2 * t ^ 3 + t ^ 4) := by ring
-    have h1 : 0 ≤ 6 + 12 * t + 3 * t ^ 2 + 2 * t ^ 3 + t ^ 4 := by nlinarith
+    have ht3 : 0 ≤ t ^ 3 := by have e : t ^ 3 = t * t ^ 2 := by ring; rw [e]; exact mul_nonneg.real t (t ^ 2) ht0 (sq_nonneg.real t)
+    have ht4 : 0 ≤ t ^ 4 := by have e : t ^ 4 = (t ^ 2) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (t ^ 2)
+    have h1 : 0 ≤ 6 + 12 * t + 3 * t ^ 2 + 2 * t ^ 3 + t ^ 4 := by nlinarith [sq_nonneg.real t]
     have h2 := mul_nonneg.real ((1 - t) ^ 2) (6 + 12 * t + 3 * t ^ 2 + 2 * t ^ 3 + t ^ 4) (sq_nonneg.real (1 - t)) h1
     linarith
   -- Bregman domination: 8 * (hw - s)^2 * (2*hw + s) <= R22
@@ -781,20 +857,30 @@ import realx
       rw [e, hw_cube]
       ring
     have hw2_le : hw ^ 2 ≤ 2 - t ^ 2 := by
+      rw [hhw_def]
       apply l1mc_cbrt_sq_le_of_sq_le_cube (2 - t ^ 3) (2 - t ^ 2) ha_pos (by nlinarith)
       have h_id2 : (2 - t ^ 2) ^ 3 - (2 - t ^ 3) ^ 2 = 2 * (1 - t) ^ 2 * (2 * (1 - t ^ 3) + t * (4 - t ^ 3)) := by ring
       have h1 : 0 ≤ 2 * (1 - t ^ 3) + t * (4 - t ^ 3) := by nlinarith
       have h2 := mul_nonneg.real (2 * (1 - t) ^ 2) (2 * (1 - t ^ 3) + t * (4 - t ^ 3)) (by nlinarith [sq_nonneg.real (1 - t)]) h1
       linarith
     have hw2_ge : 1 + 2 / 3 * (1 - t ^ 3) - 1 / 9 * (1 - t ^ 3) ^ 2 ≤ hw ^ 2 := by
-      apply l1mc_cbrt_sq_ge_of_cube_le_sq (2 - t ^ 3) (1 + 2 / 3 * (1 - t ^ 3) - 1 / 9 * (1 - t ^ 3) ^ 2) ha_pos (by nlinarith)
+      have hu0 : 0 ≤ 1 - t ^ 3 := by nlinarith [sq_nonneg.real t]
+      have hu1 : 1 - t ^ 3 ≤ 1 := by
+        have ht3 : 0 ≤ t ^ 3 := by have e : t ^ 3 = t * t ^ 2 := by ring; rw [e]; exact mul_nonneg.real t (t ^ 2) ht0 (sq_nonneg.real t)
+        linarith
+      have hquad_nn : 0 ≤ 1 + 2 / 3 * (1 - t ^ 3) - 1 / 9 * (1 - t ^ 3) ^ 2 := by
+        have hsq : (1 - t ^ 3) ^ 2 ≤ 1 := by nlinarith
+        linarith
+      rw [hhw_def]
+      apply l1mc_cbrt_sq_ge_of_cube_le_sq (2 - t ^ 3) (1 + 2 / 3 * (1 - t ^ 3) - 1 / 9 * (1 - t ^ 3) ^ 2) ha_pos hquad_nn
       have h_id3 : 729 * (2 - t ^ 3) ^ 2 - (9 + 6 * (1 - t ^ 3) - (1 - t ^ 3) ^ 2) ^ 3 =
           (1 - t ^ 3) ^ 3 * (108 + (1 - t ^ 3) * (9 - (1 - t ^ 3)) ^ 2) := by ring
-      have hu0 : 0 ≤ 1 - t ^ 3 := by nlinarith
       have h1 : 0 ≤ 108 + (1 - t ^ 3) * (9 - (1 - t ^ 3)) ^ 2 := by
         have p := mul_nonneg.real (1 - t ^ 3) ((9 - (1 - t ^ 3)) ^ 2) hu0 (sq_nonneg.real (9 - (1 - t ^ 3)))
         linarith
-      have h2 : 0 ≤ (1 - t ^ 3) ^ 3 := by nlinarith
+      have h2 : 0 ≤ (1 - t ^ 3) ^ 3 := by
+        have e : (1 - t ^ 3) ^ 3 = (1 - t ^ 3) * (1 - t ^ 3) ^ 2 := by ring
+        rw [e]; exact mul_nonneg.real (1 - t ^ 3) ((1 - t ^ 3) ^ 2) hu0 (sq_nonneg.real (1 - t ^ 3))
       have h3 := mul_nonneg.real ((1 - t ^ 3) ^ 3) (108 + (1 - t ^ 3) * (9 - (1 - t ^ 3)) ^ 2) h2 h1
       have hdiv : (1 + 2 / 3 * (1 - t ^ 3) - 1 / 9 * (1 - t ^ 3) ^ 2) ^ 3 = (9 + 6 * (1 - t ^ 3) - (1 - t ^ 3) ^ 2) ^ 3 / 729 := by ring
       rw [hdiv]
@@ -820,8 +906,17 @@ import realx
     linarith
   have hmono := l1mc_g2_mono_right (8 * s ^ 3) (8 * hw ^ 3) (22 - 15 * t ^ 2 + t ^ 6) (by nlinarith) (by nlinarith) hBge
   have hH_sm : 0 < l1mc_hden (8 * s ^ 3) (8 * hw ^ 3) := by unfold l1mc_hden; rw [hw_cube]; nlinarith
-  have hH_lg : 0 < l1mc_hden (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) := by unfold l1mc_hden; linarith [hBge, hH_sm]
-  have hG2_nn : 0 ≤ l1mc_g2num (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) := by unfold l1mc_g2num; nlinarith [hBge, hw_cube]
+  have hH_lg : 0 < l1mc_hden (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) := by unfold l1mc_hden at *; linarith [hBge, hH_sm]
+  have hG2_nn : 0 ≤ l1mc_g2num (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) := by
+    unfold l1mc_g2num
+    have hs3 : 0 ≤ 8 * s ^ 3 := by
+      have e : s ^ 3 = s * s ^ 2 := by ring
+      have p := mul_nonneg.real s (s ^ 2) hs0 (sq_nonneg.real s)
+      linarith
+    have hhw3 : 0 < 8 * hw ^ 3 := by rw [hw_cube]; linarith
+    have hBnn : 0 ≤ 22 - 15 * t ^ 2 + t ^ 6 := by linarith
+    have hmid := mul_nonneg.real (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) hs3 hBnn
+    linarith [sq_nonneg.real (8 * s ^ 3), sq_nonneg.real (22 - 15 * t ^ 2 + t ^ 6)]
   have h1 : l1mc_hden (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) * (8 * (hw ^ 3 - s ^ 3)) ^ 2 ≤
       3 * l1mc_g2num (8 * s ^ 3) (22 - 15 * t ^ 2 + t ^ 6) * (8 * ((hw - s) ^ 2 * (2 * hw + s))) := by
     have hRnn : 0 ≤ 8 * ((hw - s) ^ 2 * (2 * hw + s)) := by
@@ -839,13 +934,16 @@ import realx
     l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) * (8 * t ^ 3 - (16 - 8 * s ^ 3)) ^ 2 ≤
     3 * l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) * (16 * t ^ 3 + (16 - 12 * s ^ 4 + 4 * s ^ 6) - (30 - 6 * s ^ 4) * t ^ 2)
   have ha_pos : 0 < 2 - s ^ 3 := by nlinarith
-  have hw := l1mc_cbrt (2 - s ^ 3)
-  have hw_pos : 0 < hw := l1mc_cbrt_pos (2 - s ^ 3)
-  have hw_cube : hw ^ 3 = 2 - s ^ 3 := l1mc_cbrt_cube (2 - s ^ 3) ha_pos
+  have hex_hw : ∃ hw : ℝ, hw = l1mc_cbrt (2 - s ^ 3) := ⟨l1mc_cbrt (2 - s ^ 3), rfl⟩
+  obtain ⟨hw, hhw_def⟩ := hex_hw
+  have hw_pos : 0 < hw := by rw [hhw_def]; exact l1mc_cbrt_pos (2 - s ^ 3)
+  have hw_cube : hw ^ 3 = 2 - s ^ 3 := by rw [hhw_def]; exact l1mc_cbrt_cube (2 - s ^ 3) ha_pos
   have hAge : 8 * hw ^ 3 ≤ 22 - 15 * s ^ 2 + s ^ 6 := by
     rw [hw_cube]
     have h_id : (22 - 15 * s ^ 2 + s ^ 6) - 8 * (2 - s ^ 3) = (1 - s) ^ 2 * (6 + 12 * s + 3 * s ^ 2 + 2 * s ^ 3 + s ^ 4) := by ring
-    have h1 : 0 ≤ 6 + 12 * s + 3 * s ^ 2 + 2 * s ^ 3 + s ^ 4 := by nlinarith
+    have hs3 : 0 ≤ s ^ 3 := by have e : s ^ 3 = s * s ^ 2 := by ring; rw [e]; exact mul_nonneg.real s (s ^ 2) hs0 (sq_nonneg.real s)
+    have hs4 : 0 ≤ s ^ 4 := by have e : s ^ 4 = (s ^ 2) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (s ^ 2)
+    have h1 : 0 ≤ 6 + 12 * s + 3 * s ^ 2 + 2 * s ^ 3 + s ^ 4 := by nlinarith [sq_nonneg.real s]
     have h2 := mul_nonneg.real ((1 - s) ^ 2) (6 + 12 * s + 3 * s ^ 2 + 2 * s ^ 3 + s ^ 4) (sq_nonneg.real (1 - s)) h1
     linarith
   -- Bregman domination: 8 * (t - hw)^2 * (2*t + hw) <= R22
@@ -863,15 +961,20 @@ import realx
     · have p := mul_nonneg.real (6 * t ^ 2) (0 - (5 - s ^ 4 - 4 * hw)) (by nlinarith) (by linarith)
       linarith
     · have hw_ge : (5 - 2 * s ^ 3) / (4 - s ^ 3) ≤ hw := by
+        rw [hhw_def]
         have hden_pos : 0 < 4 - s ^ 3 := by nlinarith
         have hnum_nn : 0 ≤ 5 - 2 * s ^ 3 := by nlinarith
         apply l1mc_cbrt_ge_of_cube_le (2 - s ^ 3) ((5 - 2 * s ^ 3) / (4 - s ^ 3)) ha_pos (div_nonneg.real (5 - 2 * s ^ 3) (4 - s ^ 3) hnum_nn (by linarith))
         have h_id2 : (2 - s ^ 3) * (4 - s ^ 3) ^ 3 - (5 - 2 * s ^ 3) ^ 3 = (1 - s ^ 3) ^ 3 * (2 + (1 - s ^ 3)) := by ring
-        have hp : 0 ≤ (1 - s ^ 3) ^ 3 * (2 + (1 - s ^ 3)) := by nlinarith
+        have hu0 : 0 ≤ 1 - s ^ 3 := by nlinarith [sq_nonneg.real s]
+        have hu3 : 0 ≤ (1 - s ^ 3) ^ 3 := by
+          have e : (1 - s ^ 3) ^ 3 = (1 - s ^ 3) * (1 - s ^ 3) ^ 2 := by ring
+          rw [e]; exact mul_nonneg.real (1 - s ^ 3) ((1 - s ^ 3) ^ 2) hu0 (sq_nonneg.real (1 - s ^ 3))
+        have hp : 0 ≤ (1 - s ^ 3) ^ 3 * (2 + (1 - s ^ 3)) := mul_nonneg.real ((1 - s ^ 3) ^ 3) (2 + (1 - s ^ 3)) hu3 (by linarith)
         have h3 : (5 - 2 * s ^ 3) ^ 3 ≤ (2 - s ^ 3) * (4 - s ^ 3) ^ 3 := by linarith
         have hpow : ((5 - 2 * s ^ 3) / (4 - s ^ 3)) ^ 3 * (4 - s ^ 3) ^ 3 = (5 - 2 * s ^ 3) ^ 3 := by
           have hdne : 4 - s ^ 3 ≠ 0 := by linarith
-          have hmul : (5 - 2 * s ^ 3) / (4 - s ^ 3) * (4 - s ^ 3) = 5 - 2 * s ^ 3 := div_mul_cancel.real (5 - 2 * s ^ 3) (4 - s ^ 3) hdne
+          have hmul : (5 - 2 * s ^ 3) / (4 - s ^ 3) * (4 - s ^ 3) = 5 - 2 * s ^ 3 := mul_div_cancel.real (5 - 2 * s ^ 3) (4 - s ^ 3) hdne
           have e : ((5 - 2 * s ^ 3) / (4 - s ^ 3)) ^ 3 * (4 - s ^ 3) ^ 3 = ((5 - 2 * s ^ 3) / (4 - s ^ 3) * (4 - s ^ 3)) ^ 3 := by ring
           rw [e, hmul]
         have hden3 : 0 < (4 - s ^ 3) ^ 3 := by nlinarith
@@ -879,7 +982,7 @@ import realx
       have hden_pos : 0 < 4 - s ^ 3 := by nlinarith
       have hhd_mul : 5 - 2 * s ^ 3 ≤ hw * (4 - s ^ 3) := by
         have hm := mul_le_mul_of_nonneg_right.real ((5 - 2 * s ^ 3) / (4 - s ^ 3)) hw (4 - s ^ 3) hw_ge (by linarith)
-        have hcan := div_mul_cancel.real (5 - 2 * s ^ 3) (4 - s ^ 3) (by linarith)
+        have hcan := mul_div_cancel.real (5 - 2 * s ^ 3) (4 - s ^ 3) (by linarith)
         rw [hcan] at hm
         exact hm
       have h_id3 : 12 * (5 - 2 * s ^ 3) - (4 - s ^ 3) * (15 - 4 * s ^ 3 + 3 * s ^ 4 - 2 * s ^ 6) =
@@ -906,8 +1009,17 @@ import realx
     linarith
   have hmono := l1mc_g2_mono_left (8 * hw ^ 3) (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) (by nlinarith) hAge (by nlinarith)
   have hH_sm : 0 < l1mc_hden (8 * hw ^ 3) (8 * t ^ 3) := by unfold l1mc_hden; rw [hw_cube]; nlinarith
-  have hH_lg : 0 < l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) := by unfold l1mc_hden; linarith [hAge, hH_sm]
-  have hG2_nn : 0 ≤ l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) := by unfold l1mc_g2num; nlinarith [hAge, hw_cube]
+  have hH_lg : 0 < l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) := by unfold l1mc_hden at *; linarith [hAge, hH_sm]
+  have hG2_nn : 0 ≤ l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) := by
+    unfold l1mc_g2num
+    have ht3 : 0 ≤ 8 * t ^ 3 := by
+      have e : t ^ 3 = t * t ^ 2 := by ring
+      have p := mul_nonneg.real t (t ^ 2) ht0 (sq_nonneg.real t)
+      linarith
+    have hhw3 : 0 < 8 * hw ^ 3 := by rw [hw_cube]; linarith
+    have hAnn : 0 ≤ 22 - 15 * s ^ 2 + s ^ 6 := by linarith
+    have hmid := mul_nonneg.real (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) hAnn ht3
+    linarith [sq_nonneg.real (22 - 15 * s ^ 2 + s ^ 6), sq_nonneg.real (8 * t ^ 3)]
   have h1 : l1mc_hden (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) * (8 * (t ^ 3 - hw ^ 3)) ^ 2 ≤
       3 * l1mc_g2num (22 - 15 * s ^ 2 + s ^ 6) (8 * t ^ 3) * (8 * ((t - hw) ^ 2 * (2 * t + hw))) := by
     have hRnn : 0 ≤ 8 * ((t - hw) ^ 2 * (2 * t + hw)) := by
@@ -926,44 +1038,60 @@ import realx
     l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2 ≤
     3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y
   by_cases hx : 2 * x ≤ 1
-  · have sx := sqrt (2 * x)
-    have hsx0 : 0 ≤ sx := sqrt_nonneg (2 * x)
-    have hsx2 : 2 * x = sx ^ 2 := (sq_sqrt (2 * x) (by linarith)).symm
+  · have hex_sx : ∃ sx : ℝ, sx = sqrt (2 * x) := ⟨sqrt (2 * x), rfl⟩
+    obtain ⟨sx, hsx_def⟩ := hex_sx
+    have hsx0 : 0 ≤ sx := by rw [hsx_def]; exact sqrt_nonneg (2 * x)
+    have hsx2 : 2 * x = sx ^ 2 := by rw [hsx_def]; exact (sq_sqrt (2 * x) (by linarith)).symm
     have hsx1 : sx ≤ 1 := by
+      rw [hsx_def]
       have h := sqrt_le_sqrt (2 * x) 1 (by linarith) hx
       rw [sqrt_one] at h
       exact h
     have ex := l1mc_left_eval x sx hx0 hsx0 hsx2 hx
     by_cases hy : 2 * y ≤ 1
-    · have sy := sqrt (2 * y)
-      have hsy0 : 0 ≤ sy := sqrt_nonneg (2 * y)
-      have hsy2 : 2 * y = sy ^ 2 := (sq_sqrt (2 * y) (by linarith)).symm
+    · have hex_sy : ∃ sy : ℝ, sy = sqrt (2 * y) := ⟨sqrt (2 * y), rfl⟩
+      obtain ⟨sy, hsy_def⟩ := hex_sy
+      have hsy0 : 0 ≤ sy := by rw [hsy_def]; exact sqrt_nonneg (2 * y)
+      have hsy2 : 2 * y = sy ^ 2 := by rw [hsy_def]; exact (sq_sqrt (2 * y) (by linarith)).symm
       have ey := l1mc_left_eval y sy hy0 hsy0 hsy2 hy
       have hp := l1mc_pade32_hom sx sy hsx0 hsy0
       have hR : 22 * l1mc_R_sharp x y = 8 * ((sy - sx) ^ 2 * (2 * sy + sx)) := by
         unfold l1mc_R_sharp
         have hxy : y - x = (sy ^ 2 - sx ^ 2) / 2 := by linarith
         rw [hxy]
-        nlinarith [ex.1, ex.2.2, ey.1]
+        have e : 22 * (2 * (l1mc_f_sharp y - l1mc_f_sharp x - l1mc_fp_sharp x * ((sy ^ 2 - sx ^ 2) / 2))) =
+            2 * (22 * l1mc_f_sharp y) - 2 * (22 * l1mc_f_sharp x) - (22 * l1mc_fp_sharp x) * (sy ^ 2 - sx ^ 2) := by ring
+        rw [e, ex.1, ex.2.2, ey.1]
+        ring
       have hD : 22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) = 8 * (sy ^ 3 - sx ^ 3) := by linarith [ex.2.1, ey.2.1]
       have hA : 22 * l1mc_f_sharp x = 8 * sx ^ 3 := ex.1
       have hB : 22 * l1mc_f_sharp y = 8 * sy ^ 3 := ey.1
       have eL : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
           512 * (l1mc_hden (sx ^ 3) (sy ^ 3) * (sy ^ 3 - sx ^ 3) ^ 2) := by
-        unfold l1mc_hden
-        have h1 : 22 * (23 * l1mc_f_sharp x + 22 * l1mc_f_sharp y) = 8 * (23 * sx ^ 3 + 22 * sy ^ 3) := by linarith
-        nlinarith
+        have ef : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
+            (22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x))) ^ 2 := by ring
+        have h1 : 22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) = 8 * l1mc_hden (sx ^ 3) (sy ^ 3) := by unfold l1mc_hden; linarith
+        rw [ef, h1, hD]
+        ring
       have eR : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
           512 * (3 * l1mc_g2num (sx ^ 3) (sy ^ 3) * ((sy - sx) ^ 2 * (2 * sy + sx))) := by
-        unfold l1mc_g2num
-        have h1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
-            64 * (10 * (sx ^ 3) ^ 2 + 28 * sx ^ 3 * sy ^ 3 + 7 * (sy ^ 3) ^ 2) := by nlinarith
-        nlinarith
+        have ef : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
+            3 * (484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * l1mc_R_sharp x y) := by ring
+        have h1 : 484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) = 64 * l1mc_g2num (sx ^ 3) (sy ^ 3) := by
+          unfold l1mc_g2num
+          have eq1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
+              10 * (22 * l1mc_f_sharp x) ^ 2 + 28 * (22 * l1mc_f_sharp x) * (22 * l1mc_f_sharp y) + 7 * (22 * l1mc_f_sharp y) ^ 2 := by ring
+          rw [eq1, hA, hB]
+          ring
+        rw [ef, h1, hR]
+        ring
       linarith
-    · have ty := sqrt (2 * (1 - y))
-      have hty0 : 0 ≤ ty := sqrt_nonneg (2 * (1 - y))
-      have hty2 : 2 * (1 - y) = ty ^ 2 := (sq_sqrt (2 * (1 - y)) (by linarith)).symm
+    · have hex_ty : ∃ ty : ℝ, ty = sqrt (2 * (1 - y)) := ⟨sqrt (2 * (1 - y)), rfl⟩
+      obtain ⟨ty, hty_def⟩ := hex_ty
+      have hty0 : 0 ≤ ty := by rw [hty_def]; exact sqrt_nonneg (2 * (1 - y))
+      have hty2 : 2 * (1 - y) = ty ^ 2 := by rw [hty_def]; exact (sq_sqrt (2 * (1 - y)) (by linarith)).symm
       have hty1 : ty ≤ 1 := by
+        rw [hty_def]
         have h := sqrt_le_sqrt (2 * (1 - y)) 1 (by linarith) (by linarith)
         rw [sqrt_one] at h
         exact h
@@ -973,33 +1101,47 @@ import realx
         unfold l1mc_R_sharp
         have hxy : y - x = (2 - sx ^ 2 - ty ^ 2) / 2 := by linarith
         rw [hxy]
-        nlinarith [ex.1, ex.2.2, ey.1]
+        have e : 22 * (2 * (l1mc_f_sharp y - l1mc_f_sharp x - l1mc_fp_sharp x * ((2 - sx ^ 2 - ty ^ 2) / 2))) =
+            2 * (22 * l1mc_f_sharp y) - 2 * (22 * l1mc_f_sharp x) - (22 * l1mc_fp_sharp x) * (2 - sx ^ 2 - ty ^ 2) := by ring
+        rw [e, ex.1, ex.2.2, ey.1]
+        ring
       have hD : 22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) = 16 - 8 * ty ^ 3 - 8 * sx ^ 3 := by linarith [ex.2.1, ey.2.1]
       have hA : 22 * l1mc_f_sharp x = 8 * sx ^ 3 := ex.1
       have hB : 22 * l1mc_f_sharp y = 22 - 15 * ty ^ 2 + ty ^ 6 := ey.1
       have eL : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
           l1mc_hden (8 * sx ^ 3) (22 - 15 * ty ^ 2 + ty ^ 6) * (16 - 8 * ty ^ 3 - 8 * sx ^ 3) ^ 2 := by
-        unfold l1mc_hden; nlinarith
+        have ef : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
+            (22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x))) ^ 2 := by ring
+        have h1 : 22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_hden (8 * sx ^ 3) (22 - 15 * ty ^ 2 + ty ^ 6) := by unfold l1mc_hden; linarith
+        rw [ef, h1, hD]
       have eR : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
           3 * l1mc_g2num (8 * sx ^ 3) (22 - 15 * ty ^ 2 + ty ^ 6) * (44 - 30 * ty ^ 2 + 2 * ty ^ 6 + 8 * sx ^ 3 - 24 * sx * (2 - ty ^ 2)) := by
-        unfold l1mc_g2num
-        have h1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
-            10 * (8 * sx ^ 3) ^ 2 + 28 * (8 * sx ^ 3) * (22 - 15 * ty ^ 2 + ty ^ 6) + 7 * (22 - 15 * ty ^ 2 + ty ^ 6) ^ 2 := by nlinarith
-        nlinarith
+        have ef : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
+            3 * (484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * l1mc_R_sharp x y) := by ring
+        have h1 : 484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_g2num (8 * sx ^ 3) (22 - 15 * ty ^ 2 + ty ^ 6) := by
+          unfold l1mc_g2num
+          have eq1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
+              10 * (22 * l1mc_f_sharp x) ^ 2 + 28 * (22 * l1mc_f_sharp x) * (22 * l1mc_f_sharp y) + 7 * (22 * l1mc_f_sharp y) ^ 2 := by ring
+          rw [eq1, hA, hB]
+        rw [ef, h1, hR]
       linarith
-  · have tx := sqrt (2 * (1 - x))
-    have htx0 : 0 ≤ tx := sqrt_nonneg (2 * (1 - x))
-    have htx2 : 2 * (1 - x) = tx ^ 2 := (sq_sqrt (2 * (1 - x)) (by linarith)).symm
+  · have hex_tx : ∃ tx : ℝ, tx = sqrt (2 * (1 - x)) := ⟨sqrt (2 * (1 - x)), rfl⟩
+    obtain ⟨tx, htx_def⟩ := hex_tx
+    have htx0 : 0 ≤ tx := by rw [htx_def]; exact sqrt_nonneg (2 * (1 - x))
+    have htx2 : 2 * (1 - x) = tx ^ 2 := by rw [htx_def]; exact (sq_sqrt (2 * (1 - x)) (by linarith)).symm
     have htx1 : tx ≤ 1 := by
+      rw [htx_def]
       have h := sqrt_le_sqrt (2 * (1 - x)) 1 (by linarith) (by linarith)
       rw [sqrt_one] at h
       exact h
     have ex := l1mc_right_eval x tx hx1 htx0 htx2 hx
     by_cases hy : 2 * y ≤ 1
-    · have sy := sqrt (2 * y)
-      have hsy0 : 0 ≤ sy := sqrt_nonneg (2 * y)
-      have hsy2 : 2 * y = sy ^ 2 := (sq_sqrt (2 * y) (by linarith)).symm
+    · have hex_sy : ∃ sy : ℝ, sy = sqrt (2 * y) := ⟨sqrt (2 * y), rfl⟩
+      obtain ⟨sy, hsy_def⟩ := hex_sy
+      have hsy0 : 0 ≤ sy := by rw [hsy_def]; exact sqrt_nonneg (2 * y)
+      have hsy2 : 2 * y = sy ^ 2 := by rw [hsy_def]; exact (sq_sqrt (2 * y) (by linarith)).symm
       have hsy1 : sy ≤ 1 := by
+        rw [hsy_def]
         have h := sqrt_le_sqrt (2 * y) 1 (by linarith) hy
         rw [sqrt_one] at h
         exact h
@@ -1009,24 +1151,36 @@ import realx
         unfold l1mc_R_sharp
         have hxy : y - x = (sy ^ 2 + tx ^ 2 - 2) / 2 := by linarith
         rw [hxy]
-        nlinarith [ex.1, ex.2.2, ey.1]
+        have e : 22 * (2 * (l1mc_f_sharp y - l1mc_f_sharp x - l1mc_fp_sharp x * ((sy ^ 2 + tx ^ 2 - 2) / 2))) =
+            2 * (22 * l1mc_f_sharp y) - 2 * (22 * l1mc_f_sharp x) - (22 * l1mc_fp_sharp x) * (sy ^ 2 + tx ^ 2 - 2) := by ring
+        rw [e, ex.1, ex.2.2, ey.1]
+        ring
       have hD : 22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) = 8 * sy ^ 3 - (16 - 8 * tx ^ 3) := by linarith [ex.2.1, ey.2.1]
       have hA : 22 * l1mc_f_sharp x = 22 - 15 * tx ^ 2 + tx ^ 6 := ex.1
       have hB : 22 * l1mc_f_sharp y = 8 * sy ^ 3 := ey.1
       have eL : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
           l1mc_hden (22 - 15 * tx ^ 2 + tx ^ 6) (8 * sy ^ 3) * (8 * sy ^ 3 - (16 - 8 * tx ^ 3)) ^ 2 := by
-        unfold l1mc_hden; nlinarith
+        have ef : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
+            (22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x))) ^ 2 := by ring
+        have h1 : 22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_hden (22 - 15 * tx ^ 2 + tx ^ 6) (8 * sy ^ 3) := by unfold l1mc_hden; linarith
+        rw [ef, h1, hD]
       have eR : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
           3 * l1mc_g2num (22 - 15 * tx ^ 2 + tx ^ 6) (8 * sy ^ 3) * (16 * sy ^ 3 + (16 - 12 * tx ^ 4 + 4 * tx ^ 6) - (30 - 6 * tx ^ 4) * sy ^ 2) := by
-        unfold l1mc_g2num
-        have h1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
-            10 * (22 - 15 * tx ^ 2 + tx ^ 6) ^ 2 + 28 * (22 - 15 * tx ^ 2 + tx ^ 6) * (8 * sy ^ 3) + 7 * (8 * sy ^ 3) ^ 2 := by nlinarith
-        nlinarith
+        have ef : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
+            3 * (484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * l1mc_R_sharp x y) := by ring
+        have h1 : 484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_g2num (22 - 15 * tx ^ 2 + tx ^ 6) (8 * sy ^ 3) := by
+          unfold l1mc_g2num
+          have eq1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
+              10 * (22 * l1mc_f_sharp x) ^ 2 + 28 * (22 * l1mc_f_sharp x) * (22 * l1mc_f_sharp y) + 7 * (22 * l1mc_f_sharp y) ^ 2 := by ring
+          rw [eq1, hA, hB]
+        rw [ef, h1, hR]
       linarith
-    · have ty := sqrt (2 * (1 - y))
-      have hty0 : 0 ≤ ty := sqrt_nonneg (2 * (1 - y))
-      have hty2 : 2 * (1 - y) = ty ^ 2 := (sq_sqrt (2 * (1 - y)) (by linarith)).symm
+    · have hex_ty : ∃ ty : ℝ, ty = sqrt (2 * (1 - y)) := ⟨sqrt (2 * (1 - y)), rfl⟩
+      obtain ⟨ty, hty_def⟩ := hex_ty
+      have hty0 : 0 ≤ ty := by rw [hty_def]; exact sqrt_nonneg (2 * (1 - y))
+      have hty2 : 2 * (1 - y) = ty ^ 2 := by rw [hty_def]; exact (sq_sqrt (2 * (1 - y)) (by linarith)).symm
       have hty1 : ty ≤ 1 := by
+        rw [hty_def]
         have h := sqrt_le_sqrt (2 * (1 - y)) 1 (by linarith) (by linarith)
         rw [sqrt_one] at h
         exact h
@@ -1036,19 +1190,29 @@ import realx
         unfold l1mc_R_sharp
         have hxy : y - x = (tx ^ 2 - ty ^ 2) / 2 := by linarith
         rw [hxy]
-        nlinarith [ex.1, ex.2.2, ey.1]
+        have e : 22 * (2 * (l1mc_f_sharp y - l1mc_f_sharp x - l1mc_fp_sharp x * ((tx ^ 2 - ty ^ 2) / 2))) =
+            2 * (22 * l1mc_f_sharp y) - 2 * (22 * l1mc_f_sharp x) - (22 * l1mc_fp_sharp x) * (tx ^ 2 - ty ^ 2) := by ring
+        rw [e, ex.1, ex.2.2, ey.1]
+        ring
       have hD : 22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) = 8 * (tx ^ 3 - ty ^ 3) := by linarith [ex.2.1, ey.2.1]
       have hA : 22 * l1mc_f_sharp x = 22 - 15 * tx ^ 2 + tx ^ 6 := ex.1
       have hB : 22 * l1mc_f_sharp y = 22 - 15 * ty ^ 2 + ty ^ 6 := ey.1
       have eL : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
           l1mc_hden (22 - 15 * tx ^ 2 + tx ^ 6) (22 - 15 * ty ^ 2 + ty ^ 6) * (8 * (tx ^ 3 - ty ^ 3)) ^ 2 := by
-        unfold l1mc_hden; nlinarith
+        have ef : 10648 * (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) =
+            (22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x))) ^ 2 := by ring
+        have h1 : 22 * l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_hden (22 - 15 * tx ^ 2 + tx ^ 6) (22 - 15 * ty ^ 2 + ty ^ 6) := by unfold l1mc_hden; linarith
+        rw [ef, h1, hD]
       have eR : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
           3 * l1mc_g2num (22 - 15 * tx ^ 2 + tx ^ 6) (22 - 15 * ty ^ 2 + ty ^ 6) * (2 * (tx - ty) ^ 2 * (tx + ty) ^ 2 * (2 * tx ^ 2 + ty ^ 2)) := by
-        unfold l1mc_g2num
-        have h1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
-            10 * (22 - 15 * tx ^ 2 + tx ^ 6) ^ 2 + 28 * (22 - 15 * tx ^ 2 + tx ^ 6) * (22 - 15 * ty ^ 2 + ty ^ 6) + 7 * (22 - 15 * ty ^ 2 + ty ^ 6) ^ 2 := by nlinarith
-        nlinarith
+        have ef : 10648 * (3 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) * l1mc_R_sharp x y) =
+            3 * (484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y)) * (22 * l1mc_R_sharp x y) := by ring
+        have h1 : 484 * l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) = l1mc_g2num (22 - 15 * tx ^ 2 + tx ^ 6) (22 - 15 * ty ^ 2 + ty ^ 6) := by
+          unfold l1mc_g2num
+          have eq1 : 484 * (10 * l1mc_f_sharp x ^ 2 + 28 * l1mc_f_sharp x * l1mc_f_sharp y + 7 * l1mc_f_sharp y ^ 2) =
+              10 * (22 * l1mc_f_sharp x) ^ 2 + 28 * (22 * l1mc_f_sharp x) * (22 * l1mc_f_sharp y) + 7 * (22 * l1mc_f_sharp y) ^ 2 := by ring
+          rw [eq1, hA, hB]
+        rw [ef, h1, hR]
       linarith
 
 + l1mc_R_sharp_nonneg (x y : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) (hy0 : 0 ≤ y) (hy1 : y ≤ 1) :
@@ -1056,7 +1220,7 @@ import realx
   by_cases hxy : x = y
   · rw [hxy]
     unfold l1mc_R_sharp
-    ring
+    linarith
   · have hstar := l1mc_star_sharp x y hx0 hx1 hy0 hy1
     have hfa := l1mc_f_sharp_nonneg x hx0 hx1
     have hfb := l1mc_f_sharp_nonneg y hy0 hy1
@@ -1068,30 +1232,51 @@ import realx
       have hfy0 : l1mc_f_sharp y = 0 := by unfold l1mc_g2num at hG0; nlinarith
       have hx_z : x = 0 := by
         by_cases hle : 2 * x ≤ 1
-        · have sx := sqrt (2 * x)
-          have ex := l1mc_left_eval x sx hx0 (sqrt_nonneg (2 * x)) ((sq_sqrt (2 * x) (by linarith)).symm) hle
-          have hs0 : sx = 0 := by nlinarith [ex.1, sqrt_nonneg (2 * x)]
-          nlinarith [sq_sqrt (2 * x) (by linarith)]
-        · have tx := sqrt (2 * (1 - x))
-          have ex := l1mc_right_eval x tx hx1 (sqrt_nonneg (2 * (1 - x))) ((sq_sqrt (2 * (1 - x)) (by linarith)).symm) hle
-          have ht1 : tx ≤ 1 := by
+        · have ex := l1mc_left_eval x (sqrt (2 * x)) hx0 (sqrt_nonneg (2 * x)) ((sq_sqrt (2 * x) (by linarith)).symm) hle
+          have hs0 : sqrt (2 * x) = 0 := by
+            have h3z : sqrt (2 * x) ^ 3 = 0 := by linarith [ex.1, hfx0]
+            have hnn := sqrt_nonneg (2 * x)
+            by_contra hne
+            have hp : 0 < sqrt (2 * x) := by linarith
+            have hp2 := mul_pos.real (sqrt (2 * x)) (sqrt (2 * x)) hp hp
+            have hp3 := mul_pos.real (sqrt (2 * x)) (sqrt (2 * x) * sqrt (2 * x)) hp hp2
+            have e : sqrt (2 * x) ^ 3 = sqrt (2 * x) * (sqrt (2 * x) * sqrt (2 * x)) := by ring
+            linarith
+          have hsq := sq_sqrt (2 * x) (by linarith)
+          rw [hs0] at hsq
+          linarith
+        · have ex := l1mc_right_eval x (sqrt (2 * (1 - x))) hx1 (sqrt_nonneg (2 * (1 - x))) ((sq_sqrt (2 * (1 - x)) (by linarith)).symm) hle
+          have ht1 : sqrt (2 * (1 - x)) ≤ 1 := by
             have h := sqrt_le_sqrt (2 * (1 - x)) 1 (by linarith) (by linarith)
             rw [sqrt_one] at h; exact h
-          nlinarith [ex.1, sqrt_nonneg (2 * (1 - x))]
+          have ht6 : 0 ≤ sqrt (2 * (1 - x)) ^ 6 := by have e : sqrt (2 * (1 - x)) ^ 6 = (sqrt (2 * (1 - x)) ^ 3) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (sqrt (2 * (1 - x)) ^ 3)
+          have ht2 : sqrt (2 * (1 - x)) ^ 2 ≤ 1 := by nlinarith [sqrt_nonneg (2 * (1 - x))]
+          linarith [ex.1, hfx0]
       have hy_z : y = 0 := by
         by_cases hle : 2 * y ≤ 1
-        · have sy := sqrt (2 * y)
-          have ey := l1mc_left_eval y sy hy0 (sqrt_nonneg (2 * y)) ((sq_sqrt (2 * y) (by linarith)).symm) hle
-          have hs0 : sy = 0 := by nlinarith [ey.1, sqrt_nonneg (2 * y)]
-          nlinarith [sq_sqrt (2 * y) (by linarith)]
-        · have ty := sqrt (2 * (1 - y))
-          have ey := l1mc_right_eval y ty hy1 (sqrt_nonneg (2 * (1 - y))) ((sq_sqrt (2 * (1 - y)) (by linarith)).symm) hle
-          have ht1 : ty ≤ 1 := by
+        · have ey := l1mc_left_eval y (sqrt (2 * y)) hy0 (sqrt_nonneg (2 * y)) ((sq_sqrt (2 * y) (by linarith)).symm) hle
+          have hs0 : sqrt (2 * y) = 0 := by
+            have h3z : sqrt (2 * y) ^ 3 = 0 := by linarith [ey.1, hfy0]
+            have hnn := sqrt_nonneg (2 * y)
+            by_contra hne
+            have hp : 0 < sqrt (2 * y) := by linarith
+            have hp2 := mul_pos.real (sqrt (2 * y)) (sqrt (2 * y)) hp hp
+            have hp3 := mul_pos.real (sqrt (2 * y)) (sqrt (2 * y) * sqrt (2 * y)) hp hp2
+            have e : sqrt (2 * y) ^ 3 = sqrt (2 * y) * (sqrt (2 * y) * sqrt (2 * y)) := by ring
+            linarith
+          have hsq := sq_sqrt (2 * y) (by linarith)
+          rw [hs0] at hsq
+          linarith
+        · have ey := l1mc_right_eval y (sqrt (2 * (1 - y))) hy1 (sqrt_nonneg (2 * (1 - y))) ((sq_sqrt (2 * (1 - y)) (by linarith)).symm) hle
+          have ht1 : sqrt (2 * (1 - y)) ≤ 1 := by
             have h := sqrt_le_sqrt (2 * (1 - y)) 1 (by linarith) (by linarith)
             rw [sqrt_one] at h; exact h
-          nlinarith [ey.1, sqrt_nonneg (2 * (1 - y))]
+          have ht6 : 0 ≤ sqrt (2 * (1 - y)) ^ 6 := by have e : sqrt (2 * (1 - y)) ^ 6 = (sqrt (2 * (1 - y)) ^ 3) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (sqrt (2 * (1 - y)) ^ 3)
+          have ht2 : sqrt (2 * (1 - y)) ^ 2 ≤ 1 := by nlinarith [sqrt_nonneg (2 * (1 - y))]
+          linarith [ey.1, hfy0]
       have heq : x = y := by linarith
-      exact False.elim (hxy heq)
+      exfalso
+      exact hxy heq
     · have hGpos : 0 < l1mc_g2num (l1mc_f_sharp x) (l1mc_f_sharp y) := by linarith
       have hL : 0 ≤ l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y) * ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2 :=
         mul_nonneg.real (l1mc_hden (l1mc_f_sharp x) (l1mc_f_sharp y)) (((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)) ^ 2) hH (sq_nonneg.real ((8 / 11) * (l1mc_psi32 y - l1mc_psi32 x)))
@@ -1131,292 +1316,445 @@ import realx
   rw [hsum]
   ring
 
+-- Helper coordinate maps for Conjecture B Flat Inequality (K = 363/64)
+-> l1mc_fs_D (u u' e : ℕ → ℝ) (k : ℕ) : ℝ :=
+  (8 / 11) * |l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k))|
+
+-> l1mc_fs_G (u u' e : ℕ → ℝ) (k : ℕ) : ℝ :=
+  if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+    ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9) -
+    25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+
+-> l1mc_fs_Q (u u' e : ℕ → ℝ) (k : ℕ) : ℝ :=
+  if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+    l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))
+
++ l1mc_if_pos_r (P : Prop) (a b : ℝ) (h : P) : (if P then a else b) = a
+  simp [h]
+
++ l1mc_if_neg_r (P : Prop) (a b : ℝ) (h : ¬ P) : (if P then a else b) = b
+  simp [h]
+
 -- Conjecture B Flat Inequality (K = 363/64) — ZERO CUSTOM AXIOMS!
 + l1mc_flat_sharp_363_64 (nb : ℕ) (w u u' e : ℕ → ℝ) (hw : ∀ k, 0 ≤ w k)
     (hu : l1mc_inQ u) (hu' : l1mc_inQ u') (he : l1mc_binary e) :
     l1mc_wn nb w (l1mc_vsub (l1mc_Psi32 u') (l1mc_Psi32 u)) ^ 2 ≤ (363 / 64) * l1mc_breg_sharp nb w e u u'
-  -- Set per-coordinate quantities
-  have xk : ℕ → ℝ := fun k => l1mc_bit_dist (u k) (e k)
-  have yk : ℕ → ℝ := fun k => l1mc_bit_dist (u' k) (e k)
-  have Ak : ℕ → ℝ := fun k => l1mc_f_sharp (xk k)
-  have Bk : ℕ → ℝ := fun k => l1mc_f_sharp (yk k)
-  have Dk : ℕ → ℝ := fun k => (8 / 11) * |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)|
-  have Rk : ℕ → ℝ := fun k => l1mc_R_sharp (xk k) (yk k)
-  have Gk : ℕ → ℝ := fun k => if l1mc_hden (Ak k) (Bk k) = 0 then 0 else
-      ((5 * Ak k + 4 * Bk k) / 9) - 25 * Dk k ^ 2 / (9 * l1mc_hden (Ak k) (Bk k))
-  have hx01 : ∀ k, 0 ≤ xk k ∧ xk k ≤ 1 := by
+  have hx01 : ∀ k, 0 ≤ l1mc_bit_dist (u k) (e k) ∧ l1mc_bit_dist (u k) (e k) ≤ 1 := by
     intro k
     unfold l1mc_bit_dist
     obtain h0 | h1 := he k
-    · simp [h0]; exact hu k
+    · rw [h0]; simp; exact hu k
     · have hne : e k ≠ 0 := by linarith
       simp [hne]; constructor <;> linarith [(hu k).1, (hu k).2]
-  have hy01 : ∀ k, 0 ≤ yk k ∧ yk k ≤ 1 := by
+  have hy01 : ∀ k, 0 ≤ l1mc_bit_dist (u' k) (e k) ∧ l1mc_bit_dist (u' k) (e k) ≤ 1 := by
     intro k
     unfold l1mc_bit_dist
     obtain h0 | h1 := he k
-    · simp [h0]; exact hu' k
+    · rw [h0]; simp; exact hu' k
     · have hne : e k ≠ 0 := by linarith
       simp [hne]; constructor <;> linarith [(hu' k).1, (hu' k).2]
-  have hAnn : ∀ k, 0 ≤ Ak k := fun k => l1mc_f_sharp_nonneg (xk k) (hx01 k).1 (hx01 k).2
-  have hBnn : ∀ k, 0 ≤ Bk k := fun k => l1mc_f_sharp_nonneg (yk k) (hy01 k).1 (hy01 k).2
-  have hRnn : ∀ k, 0 ≤ Rk k := fun k => l1mc_R_sharp_nonneg (xk k) (yk k) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
-  have hDle : ∀ k, Dk k ≤ |Bk k - Ak k| := fun k => l1mc_f_sharp_inc_bound (xk k) (yk k) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
-  have hGnn : ∀ k, 0 ≤ Gk k := by
+  have hAnn : ∀ k, 0 ≤ l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) :=
+    fun k => l1mc_f_sharp_nonneg (l1mc_bit_dist (u k) (e k)) (hx01 k).1 (hx01 k).2
+  have hBnn : ∀ k, 0 ≤ l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) :=
+    fun k => l1mc_f_sharp_nonneg (l1mc_bit_dist (u' k) (e k)) (hy01 k).1 (hy01 k).2
+  have hRnn : ∀ k, 0 ≤ l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) :=
+    fun k => l1mc_R_sharp_nonneg (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
+  have hDnn : ∀ k, 0 ≤ l1mc_fs_D u u' e k := by
     intro k
-    by_cases hz : l1mc_hden (Ak k) (Bk k) = 0
-    · simp [hz]
-    · simp [hz]
-      have hHp : 0 < l1mc_hden (Ak k) (Bk k) := by unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
-      have hD2 : Dk k ^ 2 ≤ (Bk k - Ak k) ^ 2 := by
+    unfold l1mc_fs_D
+    have ha := abs_nonneg.real (l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k)))
+    linarith
+  have hDle : ∀ k, l1mc_fs_D u u' e k ≤ |l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))| := by
+    intro k
+    unfold l1mc_fs_D
+    exact l1mc_f_sharp_inc_bound (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
+  have hGnn : ∀ k, 0 ≤ l1mc_fs_G u u' e k := by
+    intro k
+    unfold l1mc_fs_G
+    by_cases hz : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0
+    · rw [l1mc_if_pos_r _ _ _ hz]; linarith
+    · rw [l1mc_if_neg_r _ _ _ hz]
+      have hHp : 0 < l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+        unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
+      have hD2 : l1mc_fs_D u u' e k ^ 2 ≤ (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) ^ 2 := by
         have h1 := hDle k
-        have h2 : 0 ≤ Dk k := by
-          have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-          linarith
-        have h3 : |Bk k - Ak k| ^ 2 = (Bk k - Ak k) ^ 2 := abs_sq.real (Bk k - Ak k)
+        have h2 := hDnn k
+        have h3 := abs_sq.real (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k)))
         nlinarith
-      have hgi := l1mc_g2_ident (Ak k) (Bk k)
-      have hgnn : 0 ≤ l1mc_g2num (Ak k) (Bk k) := by unfold l1mc_g2num; nlinarith [hAnn k, hBnn k]
-      have hnum : 0 ≤ (5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2 := by linarith
-      have hdiv := div_nonneg.real ((5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2) (9 * l1mc_hden (Ak k) (Bk k)) hnum (by linarith)
-      have hrew : (5 * Ak k + 4 * Bk k) / 9 - 25 * Dk k ^ 2 / (9 * l1mc_hden (Ak k) (Bk k)) =
-          ((5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2) / (9 * l1mc_hden (Ak k) (Bk k)) := by
-        have hne1 : (9 : ℝ) ≠ 0 := by norm_num
-        have hne2 : 9 * l1mc_hden (Ak k) (Bk k) ≠ 0 := by linarith
-        have hcan := div_mul_cancel.real ((5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2) (9 * l1mc_hden (Ak k) (Bk k)) hne2
-        have hcan1 := div_mul_cancel.real (5 * Ak k + 4 * Bk k) 9 hne1
-        have hcan2 := div_mul_cancel.real (25 * Dk k ^ 2) (9 * l1mc_hden (Ak k) (Bk k)) hne2
-        nlinarith
-      rw [hrew]
-      exact hdiv
+      have hgi := l1mc_g2_ident (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))
+      have hgnn : 0 ≤ l1mc_g2num (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+        unfold l1mc_g2num; nlinarith [hAnn k, hBnn k]
+      have hnum : 0 ≤ (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+          25 * l1mc_fs_D u u' e k ^ 2 := by linarith
+      have hcan1 := mul_div_cancel.real (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) 9 (by norm_num)
+      have hcan2 := mul_div_cancel.real (25 * l1mc_fs_D u u' e k ^ 2) (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by linarith)
+      have hlin : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+           25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+          (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+          25 * l1mc_fs_D u u' e k ^ 2 := by
+        have e1 : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+            ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+             25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+            ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 * 9) *
+            l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+            (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+             (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) := by ring
+        rw [e1, hcan1, hcan2]
+      by_contra hlt
+      have hp := mul_pos.real (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+          (0 - ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+            25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))) (by linarith) (by linarith)
+      linarith
   -- Pointwise (*_1): Dk^2 <= 3 * Gk * Rk
-  have hpt : ∀ k, Dk k ^ 2 ≤ 3 * Gk k * Rk k := by
+  have hpt : ∀ k, l1mc_fs_D u u' e k ^ 2 ≤ 3 * l1mc_fs_G u u' e k * l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) := by
     intro k
-    by_cases hz : l1mc_hden (Ak k) (Bk k) = 0
-    · have hA0 : Ak k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-      have hB0 : Bk k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-      have hD0 : Dk k = 0 := by
+    unfold l1mc_fs_G
+    by_cases hz : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0
+    · have hA0 : l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+      have hB0 : l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+      have hD0 : l1mc_fs_D u u' e k = 0 := by
         have h1 := hDle k
         rw [hA0, hB0] at h1
         have h2 : |(0 : ℝ) - 0| = 0 := by norm_num
         rw [h2] at h1
-        have h3 : 0 ≤ Dk k := by
-          have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-          linarith
-        linarith
-      simp [hz, hD0]
-    · simp [hz]
-      have hHp : 0 < l1mc_hden (Ak k) (Bk k) := by unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
-      have hst := l1mc_star_sharp (xk k) (yk k) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
-      have hD2_eq : Dk k ^ 2 = ((8 / 11) * (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))) ^ 2 := by
-        have e : Dk k ^ 2 = (8 / 11) ^ 2 * |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| ^ 2 := by ring
-        rw [e, abs_sq.real]
-        ring
-      have hD2_le : Dk k ^ 2 ≤ (Bk k - Ak k) ^ 2 := by
+        linarith [hDnn k]
+      rw [l1mc_if_pos_r _ _ _ hz, hD0]; norm_num
+    · rw [l1mc_if_neg_r _ _ _ hz]
+      have hHp : 0 < l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+        unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
+      have hst := l1mc_star_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) (hx01 k).1 (hx01 k).2 (hy01 k).1 (hy01 k).2
+      have hD2_eq : l1mc_fs_D u u' e k ^ 2 = ((8 / 11) * (l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k)))) ^ 2 := by
+        unfold l1mc_fs_D
+        have hsq := abs_sq.real (l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k)))
+        have hmul_sq : ∀ c a b : ℝ, a ^ 2 = b ^ 2 → (c * a) ^ 2 = (c * b) ^ 2 := by
+          intro c a b h
+          have ea : (c * a) ^ 2 = c ^ 2 * a ^ 2 := by ring
+          have eb : (c * b) ^ 2 = c ^ 2 * b ^ 2 := by ring
+          rw [ea, eb, h]
+        exact hmul_sq (8 / 11) (|l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k))|) (l1mc_psi32 (l1mc_bit_dist (u' k) (e k)) - l1mc_psi32 (l1mc_bit_dist (u k) (e k))) hsq
+      have hD2_le : l1mc_fs_D u u' e k ^ 2 ≤ (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) ^ 2 := by
         have h1 := hDle k
-        have h2 : 0 ≤ Dk k := by
-          have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-          linarith
-        have h3 : |Bk k - Ak k| ^ 2 = (Bk k - Ak k) ^ 2 := abs_sq.real (Bk k - Ak k)
+        have h2 := hDnn k
+        have h3 := abs_sq.real (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k)))
         nlinarith
-      have hgi := l1mc_g2_ident (Ak k) (Bk k)
-      have hcomp : 9 * l1mc_hden (Ak k) (Bk k) * Dk k ^ 2 ≤
-          3 * ((5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2) * Rk k := by
-        have h1 : 9 * l1mc_g2num (Ak k) (Bk k) ≤ (5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2 := by linarith
-        have h2 := mul_le_mul_of_nonneg_right.real (9 * l1mc_g2num (Ak k) (Bk k)) ((5 * Ak k + 4 * Bk k) * l1mc_hden (Ak k) (Bk k) - 25 * Dk k ^ 2) (3 * Rk k) h1 (by linarith [hRnn k])
+      have hgi := l1mc_g2_ident (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))
+      have hcomp : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) * l1mc_fs_D u u' e k ^ 2 ≤
+          3 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+               l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+               25 * l1mc_fs_D u u' e k ^ 2) *
+          l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) := by
+        have h1 : 9 * l1mc_g2num (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) ≤
+            (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+            l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+            25 * l1mc_fs_D u u' e k ^ 2 := by linarith
+        have h2 := mul_le_mul_of_nonneg_right.real
+            (9 * l1mc_g2num (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+            ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+             l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+             25 * l1mc_fs_D u u' e k ^ 2)
+            (3 * l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) h1 (by linarith [hRnn k])
         rw [← hD2_eq] at hst
         linarith
-      have hcan1 := div_mul_cancel.real (5 * Ak k + 4 * Bk k) 9 (by norm_num)
-      have hcan2 := div_mul_cancel.real (25 * Dk k ^ 2) (9 * l1mc_hden (Ak k) (Bk k)) (by linarith)
-      nlinarith
-  -- Cauchy-Schwarz #1: d^2 <= 3 * (sum w_k Gk) * (sum w_k Rk)
-  have d := ∑ k < nb, w k * Dk k
-  have M := l1mc_M_sharp nb w u e
-  have M' := l1mc_M_sharp nb w u' e
-  have Rtot := ∑ k < nb, w k * Rk k
-  have Gtot := ∑ k < nb, w k * Gk k
+      have hcan1 := mul_div_cancel.real (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) 9 (by norm_num)
+      have hcan2 := mul_div_cancel.real (25 * l1mc_fs_D u u' e k ^ 2) (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by linarith)
+      have hlin : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+           25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+          (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+          25 * l1mc_fs_D u u' e k ^ 2 := by
+        have e1 : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+            ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+             25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+            ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 * 9) *
+            l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+            (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+             (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) := by ring
+        rw [e1, hcan1, hcan2]
+      have hmul : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) * l1mc_fs_D u u' e k ^ 2 ≤
+          9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          (3 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+                25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) *
+           l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) := by
+        have e2 : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+            (3 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+                  25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) *
+             l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) =
+            3 * (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+                 ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+                  25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))) *
+            l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) := by ring
+        rw [e2, hlin]
+        exact hcomp
+      by_contra hgt
+      have hp := mul_pos.real (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+          (l1mc_fs_D u u' e k ^ 2 - 3 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+            25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) *
+           l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) (by linarith) (by linarith)
+      linarith
+  -- Cauchy-Schwarz #1: d^2 <= 3 * Gtot * Rtot
+  have hd_ex : ∃ d : ℝ, d = ∑ k < nb, w k * l1mc_fs_D u u' e k := ⟨∑ k < nb, w k * l1mc_fs_D u u' e k, rfl⟩
+  obtain ⟨d, hd_def⟩ := hd_ex
+  have hM_ex : ∃ M : ℝ, M = l1mc_M_sharp nb w u e := ⟨l1mc_M_sharp nb w u e, rfl⟩
+  obtain ⟨M, hM_def⟩ := hM_ex
+  have hM'_ex : ∃ M' : ℝ, M' = l1mc_M_sharp nb w u' e := ⟨l1mc_M_sharp nb w u' e, rfl⟩
+  obtain ⟨M', hM'_def⟩ := hM'_ex
+  have hR_ex : ∃ Rtot : ℝ, Rtot = ∑ k < nb, w k * l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)) :=
+    ⟨∑ k < nb, w k * l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)), rfl⟩
+  obtain ⟨Rtot, hR_def⟩ := hR_ex
+  have hG_ex : ∃ Gtot : ℝ, Gtot = ∑ k < nb, w k * l1mc_fs_G u u' e k := ⟨∑ k < nb, w k * l1mc_fs_G u u' e k, rfl⟩
+  obtain ⟨Gtot, hG_def⟩ := hG_ex
   have hcs1 : d ^ 2 ≤ 3 * Gtot * Rtot := by
-    have a1 : ℕ → ℝ := fun k => sqrt (3 * Gk k)
-    have b1 : ℕ → ℝ := fun k => sqrt (Rk k)
-    have hle : d ≤ l1mc_ip nb w a1 b1 := by
+    have hle : d ≤ l1mc_ip nb w (fun k => sqrt (3 * l1mc_fs_G u u' e k)) (fun k => sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)))) := by
+      rw [hd_def]
       unfold l1mc_ip
       apply sum_le.real
       intro k hk
-      have hprod : Dk k ≤ a1 k * b1 k := by
-        have h0 : 0 ≤ Dk k := by
-          have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-          linarith
-        have hsq := sqrt_le_sqrt (Dk k ^ 2) (3 * Gk k * Rk k) (sq_nonneg.real (Dk k)) (hpt k)
-        rw [sqrt_sq (Dk k) h0, sqrt_mul (3 * Gk k) (Rk k) (by linarith [hGnn k]) (hRnn k)] at hsq
+      have hprod : l1mc_fs_D u u' e k ≤ sqrt (3 * l1mc_fs_G u u' e k) * sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) := by
+        have hsq := sqrt_le_sqrt (l1mc_fs_D u u' e k ^ 2) (3 * l1mc_fs_G u u' e k * l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)))
+            (sq_nonneg.real (l1mc_fs_D u u' e k)) (hpt k)
+        rw [sqrt_sq (l1mc_fs_D u u' e k) (hDnn k), sqrt_mul (3 * l1mc_fs_G u u' e k) (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) (by linarith [hGnn k]) (hRnn k)] at hsq
         exact hsq
-      exact mul_le_mul_of_nonneg_left.real (Dk k) (a1 k * b1 k) (w k) hprod (hw k)
+      exact mul_le_mul_of_nonneg_left.real (l1mc_fs_D u u' e k) (sqrt (3 * l1mc_fs_G u u' e k) * sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)))) (w k) hprod (hw k)
     have hd_nn : 0 ≤ d := by
+      rw [hd_def]
       apply sum_nonneg.real
       intro k hk
-      have h0 : 0 ≤ Dk k := by
-        have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-        linarith
-      exact mul_nonneg.real (w k) (Dk k) (hw k) h0
-    have hsq_cs := l1mc_cs_sq nb w a1 b1 hw
-    have haa : l1mc_ip nb w a1 a1 = 3 * Gtot := by
+      exact mul_nonneg.real (w k) (l1mc_fs_D u u' e k) (hw k) (hDnn k)
+    have hsq_cs := l1mc_cs_sq nb w (fun k => sqrt (3 * l1mc_fs_G u u' e k)) (fun k => sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)))) hw
+    have haa : l1mc_ip nb w (fun k => sqrt (3 * l1mc_fs_G u u' e k)) (fun k => sqrt (3 * l1mc_fs_G u u' e k)) = 3 * Gtot := by
+      rw [hG_def]
       unfold l1mc_ip
       rw [← l1mc_sum_mul_left]
       apply sum_below.congr
       intro k hk
-      have hs := (sqrt_spec (3 * Gk k) (by linarith [hGnn k])).2
+      have hs := (sqrt_spec (3 * l1mc_fs_G u u' e k) (by linarith [hGnn k])).2
       rw [hs]
       ring
-    have hbb : l1mc_ip nb w b1 b1 = Rtot := by
+    have hbb : l1mc_ip nb w (fun k => sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))))
+        (fun k => sqrt (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k)))) = Rtot := by
+      rw [hR_def]
       unfold l1mc_ip
       apply sum_below.congr
       intro k hk
-      have hs := (sqrt_spec (Rk k) (hRnn k)).2
+      have hs := (sqrt_spec (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) (hRnn k)).2
       rw [hs]
     rw [haa, hbb] at hsq_cs
     nlinarith
   -- Cauchy-Schwarz #2 (unfiltered, Carbon Rung 4 trick!):
-  -- sum w_k * (if H_k = 0 then 0 else Dk^2 / H_k) * H(M, M') >= d^2
-  have Qk : ℕ → ℝ := fun k => if l1mc_hden (Ak k) (Bk k) = 0 then 0 else Dk k ^ 2 / l1mc_hden (Ak k) (Bk k)
-  have hcs2 : d ^ 2 ≤ (∑ k < nb, w k * Qk k) * l1mc_hden M M' := by
-    have a2 : ℕ → ℝ := fun k => if l1mc_hden (Ak k) (Bk k) = 0 then 0 else Dk k * sqrt (1 / l1mc_hden (Ak k) (Bk k))
-    have b2 : ℕ → ℝ := fun k => sqrt (l1mc_hden (Ak k) (Bk k))
-    have hab : l1mc_ip nb w a2 b2 = d := by
+  have hcs2 : d ^ 2 ≤ (∑ k < nb, w k * l1mc_fs_Q u u' e k) * l1mc_hden M M' := by
+    have hab : l1mc_ip nb w
+        (fun k => if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+            l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+        (fun k => sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) = d := by
+      rw [hd_def]
       unfold l1mc_ip
       apply sum_below.congr
       intro k hk
-      by_cases hz : l1mc_hden (Ak k) (Bk k) = 0
-      · have hA0 : Ak k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-        have hB0 : Bk k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-        have hD0 : Dk k = 0 := by
+      by_cases hz : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0
+      · have hA0 : l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+        have hB0 : l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+        have hD0 : l1mc_fs_D u u' e k = 0 := by
           have h1 := hDle k
           rw [hA0, hB0] at h1
           have h2 : |(0 : ℝ) - 0| = 0 := by norm_num
           rw [h2] at h1
-          have h3 : 0 ≤ Dk k := by
-            have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-            linarith
-          linarith
-        simp [hz, hD0]
-      · simp [hz]
-        have hHp : 0 < l1mc_hden (Ak k) (Bk k) := by unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
-        have hm := sqrt_mul (1 / l1mc_hden (Ak k) (Bk k)) (l1mc_hden (Ak k) (Bk k)) (div_nonneg.real 1 (l1mc_hden (Ak k) (Bk k)) (by norm_num) (by linarith)) (by linarith)
-        have hcan : 1 / l1mc_hden (Ak k) (Bk k) * l1mc_hden (Ak k) (Bk k) = 1 := div_mul_cancel.real 1 (l1mc_hden (Ak k) (Bk k)) hz
+          linarith [hDnn k]
+        rw [l1mc_if_pos_r _ _ _ hz, hD0]; ring
+      · rw [l1mc_if_neg_r _ _ _ hz]
+        have hHp : 0 < l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+          unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
+        have hm := sqrt_mul (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+            (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+            (div_nonneg.real 1 (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by norm_num) (by linarith)) (by linarith)
+        have hcan := mul_div_cancel.real 1 (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) hz
         rw [hcan, sqrt_one] at hm
-        have e : Dk k * sqrt (1 / l1mc_hden (Ak k) (Bk k)) * sqrt (l1mc_hden (Ak k) (Bk k)) =
-            Dk k * (sqrt (1 / l1mc_hden (Ak k) (Bk k)) * sqrt (l1mc_hden (Ak k) (Bk k))) := by ring
-        rw [e, ← hm]
+        have e1 : l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+            sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) =
+            l1mc_fs_D u u' e k * (sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+            sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) := by ring
+        rw [e1, ← hm]
         ring
-    have haa : l1mc_ip nb w a2 a2 = ∑ k < nb, w k * Qk k := by
-      unfold l1mc_ip
+    have haa : l1mc_ip nb w
+        (fun k => if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+            l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+        (fun k => if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+            l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+        ∑ k < nb, w k * l1mc_fs_Q u u' e k := by
+      unfold l1mc_ip l1mc_fs_Q
       apply sum_below.congr
       intro k hk
-      by_cases hz : l1mc_hden (Ak k) (Bk k) = 0
-      · simp [hz]
-      · simp [hz]
-        have hHp : 0 < l1mc_hden (Ak k) (Bk k) := by unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
-        have hs := (sqrt_spec (1 / l1mc_hden (Ak k) (Bk k)) (div_nonneg.real 1 (l1mc_hden (Ak k) (Bk k)) (by norm_num) (by linarith))).2
-        have e : Dk k * sqrt (1 / l1mc_hden (Ak k) (Bk k)) * (Dk k * sqrt (1 / l1mc_hden (Ak k) (Bk k))) =
-            Dk k ^ 2 * (sqrt (1 / l1mc_hden (Ak k) (Bk k)) * sqrt (1 / l1mc_hden (Ak k) (Bk k))) := by ring
-        rw [e, hs, ← div_def.real (Dk k ^ 2) (l1mc_hden (Ak k) (Bk k))]
-    have hbb : l1mc_ip nb w b2 b2 = l1mc_hden M M' := by
+      by_cases hz : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0
+      · rw [l1mc_if_pos_r _ _ _ hz, l1mc_if_pos_r _ _ _ hz]; ring
+      · rw [l1mc_if_neg_r _ _ _ hz, l1mc_if_neg_r _ _ _ hz]
+        have hHp : 0 < l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+          unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
+        have hs := (sqrt_spec (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))
+            (div_nonneg.real 1 (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by norm_num) (by linarith))).2
+        have e1 : l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+            (l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+            l1mc_fs_D u u' e k ^ 2 * (sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+            sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) := by ring
+        rw [e1, hs, ← div_def.real (l1mc_fs_D u u' e k ^ 2) (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))]
+    have hbb : l1mc_ip nb w
+        (fun k => sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+        (fun k => sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) = l1mc_hden M M' := by
+      rw [hM_def, hM'_def]
       unfold l1mc_ip l1mc_hden l1mc_M_sharp
-      have h1 : (∑ k < nb, w k * (sqrt (23 * Ak k + 22 * Bk k) * sqrt (23 * Ak k + 22 * Bk k))) =
-          ∑ k < nb, (23 * (w k * Ak k) + 22 * (w k * Bk k)) := by
+      have h1 : (∑ k < nb, w k * (sqrt (23 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 22 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+          sqrt (23 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 22 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+          ∑ k < nb, (23 * (w k * l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) + 22 * (w k * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) := by
         apply sum_below.congr
         intro k hk
-        have hs := (sqrt_spec (23 * Ak k + 22 * Bk k) (by linarith [hAnn k, hBnn k])).2
+        have hs := (sqrt_spec (23 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 22 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) (by linarith [hAnn k, hBnn k])).2
         rw [hs]
         ring
       rw [h1, l1mc_sum_add, l1mc_sum_mul_left, l1mc_sum_mul_left]
-    have hsq := l1mc_cs_sq nb w a2 b2 hw
+    have hsq := l1mc_cs_sq nb w
+        (fun k => if l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 then 0 else
+            l1mc_fs_D u u' e k * sqrt (1 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+        (fun k => sqrt (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) hw
     rw [hab, haa, hbb] at hsq
     exact hsq
   -- Relate Gtot to M, M', and Qk:
-  have hGtot_eq : 9 * Gtot = 5 * M + 4 * M' - 25 * (∑ k < nb, w k * Qk k) := by
-    have h1 : 9 * Gtot = ∑ k < nb, (5 * (w k * Ak k) + 4 * (w k * Bk k) - 25 * (w k * Qk k)) := by
+  have hGtot_eq : 9 * Gtot = 5 * M + 4 * M' - 25 * (∑ k < nb, w k * l1mc_fs_Q u u' e k) := by
+    rw [hG_def, hM_def, hM'_def]
+    have h1 : 9 * (∑ k < nb, w k * l1mc_fs_G u u' e k) =
+        ∑ k < nb, (5 * (w k * l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) +
+                   4 * (w k * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) -
+                   25 * (w k * l1mc_fs_Q u u' e k)) := by
       rw [← l1mc_sum_mul_left]
       apply sum_below.congr
       intro k hk
-      by_cases hz : l1mc_hden (Ak k) (Bk k) = 0
-      · have hA0 : Ak k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-        have hB0 : Bk k = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
-        simp [hz, hA0, hB0]
-      · simp [hz]
-        have hcan1 : 9 * ((5 * Ak k + 4 * Bk k) / 9) = 5 * Ak k + 4 * Bk k := by
-          have c := div_mul_cancel.real (5 * Ak k + 4 * Bk k) 9 (by norm_num)
+      unfold l1mc_fs_G l1mc_fs_Q
+      by_cases hz : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0
+      · have hA0 : l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+        have hB0 : l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) = 0 := by unfold l1mc_hden at hz; linarith [hAnn k, hBnn k]
+        rw [l1mc_if_pos_r _ _ _ hz, l1mc_if_pos_r _ _ _ hz, hA0, hB0]; ring
+      · rw [l1mc_if_neg_r _ _ _ hz, l1mc_if_neg_r _ _ _ hz]
+        have hcan1 : 9 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9) =
+            5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) := by
+          have c := mul_div_cancel.real (5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) 9 (by norm_num)
           linarith
-        have hcan2 : 9 * (25 * Dk k ^ 2 / (9 * l1mc_hden (Ak k) (Bk k))) = 25 * (Dk k ^ 2 / l1mc_hden (Ak k) (Bk k)) := by
-          have hne : 9 * l1mc_hden (Ak k) (Bk k) ≠ 0 := by
+        have hcan2 : 9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) =
+            25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) := by
+          have hne : 9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) ≠ 0 := by
             intro h0
-            have : l1mc_hden (Ak k) (Bk k) = 0 := by linarith
+            have : l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 := by linarith
             exact hz this
-          have c1 := div_mul_cancel.real (25 * Dk k ^ 2) (9 * l1mc_hden (Ak k) (Bk k)) hne
-          have c2 := div_mul_cancel.real (Dk k ^ 2) (l1mc_hden (Ak k) (Bk k)) hz
-          nlinarith
-        nlinarith
+          have c1 := mul_div_cancel.real (25 * l1mc_fs_D u u' e k ^ 2) (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) hne
+          have c2 := mul_div_cancel.real (l1mc_fs_D u u' e k ^ 2) (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) hz
+          have hzero : (9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) -
+              25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) *
+              l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) = 0 := by
+            have e0 : (9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) -
+                25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) *
+                l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) =
+                (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) *
+                 (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) -
+                25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) *
+                 l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) := by ring
+            rw [e0, c1, c2]
+            ring
+          have hHp : 0 < l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
+            unfold l1mc_hden at *; linarith [hAnn k, hBnn k]
+          by_contra hneq
+          by_cases hgt : 25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) <
+              9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+          · have hp := mul_pos.real (9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))) -
+                25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))
+                (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by linarith) hHp
+            linarith
+          · have hp := mul_pos.real (25 * (l1mc_fs_D u u' e k ^ 2 / l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) -
+                9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))))))
+                (l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) (by linarith) hHp
+            linarith
+        have ew : 9 * (w k * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9 -
+            25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))) =
+            w k * (9 * ((5 * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + 4 * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) / 9) -
+            9 * (25 * l1mc_fs_D u u' e k ^ 2 / (9 * l1mc_hden (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))))) := by ring
+        rw [ew, hcan1, hcan2]
+        ring
     rw [h1, l1mc_sum_sub, l1mc_sum_add, l1mc_sum_mul_left, l1mc_sum_mul_left, l1mc_sum_mul_left]
     unfold l1mc_M_sharp
-    ring
+    trivial
   -- Check hypotheses of Scalar Lemma S:
   have hM_nn : 0 ≤ M := by
+    rw [hM_def]
     unfold l1mc_M_sharp
     apply sum_nonneg.real
     intro k hk
-    exact mul_nonneg.real (w k) (Ak k) (hw k) (hAnn k)
+    exact mul_nonneg.real (w k) (l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (hw k) (hAnn k)
   have hM'_nn : 0 ≤ M' := by
+    rw [hM'_def]
     unfold l1mc_M_sharp
     apply sum_nonneg.real
     intro k hk
-    exact mul_nonneg.real (w k) (Bk k) (hw k) (hBnn k)
+    exact mul_nonneg.real (w k) (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) (hw k) (hBnn k)
   have hd_nn : 0 ≤ d := by
+    rw [hd_def]
     apply sum_nonneg.real
     intro k hk
-    have h0 : 0 ≤ Dk k := by
-      have ha : 0 ≤ |l1mc_psi32 (yk k) - l1mc_psi32 (xk k)| := abs_nonneg.real (l1mc_psi32 (yk k) - l1mc_psi32 (xk k))
-      linarith
-    exact mul_nonneg.real (w k) (Dk k) (hw k) h0
+    exact mul_nonneg.real (w k) (l1mc_fs_D u u' e k) (hw k) (hDnn k)
   have hR_nn : 0 ≤ Rtot := by
+    rw [hR_def]
     apply sum_nonneg.real
     intro k hk
-    exact mul_nonneg.real (w k) (Rk k) (hw k) (hRnn k)
+    exact mul_nonneg.real (w k) (l1mc_R_sharp (l1mc_bit_dist (u k) (e k)) (l1mc_bit_dist (u' k) (e k))) (hw k) (hRnn k)
   have hdm : d ≤ M + M' := by
-    have h1 : M + M' = ∑ k < nb, w k * (Ak k + Bk k) := by
+    rw [hd_def, hM_def, hM'_def]
+    have h1 : l1mc_M_sharp nb w u e + l1mc_M_sharp nb w u' e =
+        ∑ k < nb, w k * (l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
       unfold l1mc_M_sharp
-      have h2 : (∑ k < nb, w k * (Ak k + Bk k)) = ∑ k < nb, (w k * Ak k + w k * Bk k) := by
+      have h2 : (∑ k < nb, w k * (l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)))) =
+          ∑ k < nb, (w k * l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + w k * l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) := by
         apply sum_below.congr; intro k hk; ring
       rw [h2, l1mc_sum_add]
     rw [h1]
     apply sum_le.real
     intro k hk
-    have h2 : Dk k ≤ Ak k + Bk k := by
+    have h2 : l1mc_fs_D u u' e k ≤ l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) := by
       have h3 := hDle k
-      have h4 : |Bk k - Ak k| ≤ Ak k + Bk k := by
+      have h4 : |l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))| ≤
+          l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) := by
         have a1 := hAnn k
         have a2 := hBnn k
-        by_cases hba : 0 ≤ Bk k - Ak k
-        · rw [abs_of_nonneg.real (Bk k - Ak k) hba]; linarith
-        · rw [abs_of_nonpos.real (Bk k - Ak k) (by linarith)]; linarith
+        by_cases hba : 0 ≤ l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))
+        · rw [abs_of_nonneg.real (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) hba]; linarith
+        · rw [abs_of_nonpos.real (l1mc_f_sharp (l1mc_bit_dist (u' k) (e k)) - l1mc_f_sharp (l1mc_bit_dist (u k) (e k))) (by linarith)]; linarith
       linarith
-    exact mul_le_mul_of_nonneg_left.real (Dk k) (Ak k + Bk k) (w k) h2 (hw k)
+    exact mul_le_mul_of_nonneg_left.real (l1mc_fs_D u u' e k) (l1mc_f_sharp (l1mc_bit_dist (u k) (e k)) + l1mc_f_sharp (l1mc_bit_dist (u' k) (e k))) (w k) h2 (hw k)
   have hcs_comb : 9 * l1mc_hden M M' * d ^ 2 ≤ 3 * ((5 * M + 4 * M') * l1mc_hden M M' - 25 * d ^ 2) * Rtot := by
     have hH_nn : 0 ≤ l1mc_hden M M' := by unfold l1mc_hden; linarith
-    have hstep1 : 9 * l1mc_hden M M' * Gtot ≤ (5 * M + 4 * M') * l1mc_hden M M' - 25 * d ^ 2 := by nlinarith
+    have hstep1 : 9 * l1mc_hden M M' * Gtot ≤ (5 * M + 4 * M') * l1mc_hden M M' - 25 * d ^ 2 := by
+      have hm : 9 * l1mc_hden M M' * Gtot = (5 * M + 4 * M') * l1mc_hden M M' - 25 * ((∑ k < nb, w k * l1mc_fs_Q u u' e k) * l1mc_hden M M') := by
+        have e0 : 9 * l1mc_hden M M' * Gtot = l1mc_hden M M' * (9 * Gtot) := by ring
+        rw [e0, hGtot_eq]
+        ring
+      linarith
     have hstep2 := mul_le_mul_of_nonneg_right.real (9 * l1mc_hden M M' * Gtot) ((5 * M + 4 * M') * l1mc_hden M M' - 25 * d ^ 2) (3 * Rtot) hstep1 (by linarith)
     have hstep3 := mul_le_mul_of_nonneg_left.real (d ^ 2) (3 * Gtot * Rtot) (9 * l1mc_hden M M') hcs1 (by linarith)
     linarith
   have hfinal := l1mc_scalar_lemma_S M M' d Rtot hM_nn hM'_nn hd_nn hR_nn hdm hcs_comb
   -- Relate d to (8/11) * wn(Psi32 u' - Psi32 u):
   have hwn_eq : d = (8 / 11) * l1mc_wn nb w (l1mc_vsub (l1mc_Psi32 u') (l1mc_Psi32 u)) := by
-    unfold l1mc_wn l1mc_vsub l1mc_Psi32
+    rw [hd_def]
+    unfold l1mc_wn l1mc_vsub l1mc_Psi32 l1mc_fs_D
     rw [← l1mc_sum_mul_left]
     apply sum_below.congr
     intro k hk
     have hbd := l1mc_psi32_bit_diff (u k) (u' k) (e k) (hu k).1 (hu k).2 (hu' k).1 (hu' k).2 (he k)
     rw [hbd]
     ring
-  rw [l1mc_breg_sharp_eq nb w e u u' he]
+  rw [l1mc_breg_sharp_eq nb w e u u' he, ← hM_def, ← hM'_def, ← hR_def]
   rw [hwn_eq] at hfinal
-  nlinarith
+  have esq : ((8 / 11) * l1mc_wn nb w (l1mc_vsub (l1mc_Psi32 u') (l1mc_Psi32 u))) ^ 2 =
+      (64 / 121) * l1mc_wn nb w (l1mc_vsub (l1mc_Psi32 u') (l1mc_Psi32 u)) ^ 2 := by ring
+  rw [esq] at hfinal
+  linarith
 
 -- Boundary inequality on cut space: wn(Psi32 u - e)^2 <= (121/64) * F_sharp(e, u)
 + l1mc_boundary_sharp_121_64 (nb : ℕ) (w u e : ℕ → ℝ) (hw : ∀ k, 0 ≤ w k)
@@ -1456,7 +1794,6 @@ import realx
     rw [← l1mc_sum_mul_left]
     apply sum_below.congr
     intro j hj
-    rw [← l1mc_sum_mul_left]
     have e : A i j * (2 * l1mc_M_sharp nb w (l1mc_harm n A z (m + 1) i) z_l *
         ∑ k < nb, w k * (l1mc_fp_sharp (l1mc_bit_dist (l1mc_harm n A z (m + 1) i k) (z_l k)) * l1mc_bit_sign (z_l k) *
         (l1mc_harm n A z m j k - l1mc_harm n A z (m + 1) i k))) =
@@ -1482,7 +1819,7 @@ import realx
       rw [hpull, l1mc_sum_sub, l1mc_sum_mul_right, hA.2 i hi]
       have hh : (∑ j < n, A i j * l1mc_harm n A z m j k) = l1mc_harm n A z (m + 1) i k := by
         unfold l1mc_harm
-        rfl
+        trivial
       rw [hh]
       ring
     rw [hz, l1mc_sum_zero]
@@ -1550,7 +1887,7 @@ import realx
       intro j hj
       rw [l1mc_sum_mul_right]
       unfold l1mc_mpow l1mc_mmul
-      rfl
+      trivial
     rw [hswap]
   rw [hinner]
 
@@ -1571,9 +1908,8 @@ import realx
 -- Stationarity identity: sum_l pi_l * (A^m)_{l, i} = pi_i (by induction on m)
 + l1mc_mpow_stationary (n : ℕ) (pi : ℕ → ℝ) (A : ℕ → ℕ → ℝ) (hpi : l1mc_stationary n pi A) (m : ℕ) :
     ∀ i, i < n → (∑ l < n, pi l * l1mc_mpow n A m l i) = pi i
-  induction m with m ih
-  · intro i hi
-    unfold l1mc_mpow
+  induction m with i hi m ih i hi
+  · unfold l1mc_mpow
     have h1 : (∑ l < n, pi l * l1mc_delta l i) = ∑ l < n, l1mc_delta i l * pi l := by
       apply sum_below.congr
       intro l hl
@@ -1583,8 +1919,7 @@ import realx
       · have hne : i ≠ l := by omega
         simp [he, hne]
     rw [h1, l1mc_sum_delta_right n i hi pi]
-  · intro i hi
-    rw [succ_eq_add_one.nat]
+  · rw [succ_eq_add_one.nat]
     unfold l1mc_mpow l1mc_mmul
     have h1 : (∑ l < n, pi l * ∑ k < n, l1mc_mpow n A m l k * A k i) =
         ∑ l < n, ∑ k < n, (pi l * l1mc_mpow n A m l k) * A k i := by
@@ -1623,7 +1958,7 @@ import realx
         l1mc_wn nb w (l1mc_vsub (l1mc_Psi32 (l1mc_harm n A z (r - (m + 1)) j)) (l1mc_Psi32 (l1mc_harm n A z (r - m) i))) ^ 2 := by
       apply sum_below.congr
       intro i hi
-      rw [← l1mc_sum_mul_right, l1mc_mpow_stationary n pi A hpi m i hi]
+      rw [← l1mc_mpow_stationary n pi A hpi m i hi, ← l1mc_sum_mul_right]
     rw [h1, l1mc_sum_comm]
     apply sum_below.congr
     intro l hl
@@ -1706,14 +2041,12 @@ import realx
     unfold l1mc_f_sharp
     have hn : ¬ (2 * (1 : ℝ) ≤ 1) := by linarith
     simp [hn]
-    norm_num
   · rw [h1, h2]
     have e : |(1 : ℝ) - 0| = 1 := by norm_num
     rw [e]
     unfold l1mc_f_sharp
     have hn : ¬ (2 * (1 : ℝ) ≤ 1) := by linarith
     simp [hn]
-    norm_num
   · rw [h1, h2]
     have e : |(1 : ℝ) - 1| = 0 := by norm_num
     rw [e, l1mc_f_sharp_zero]
@@ -1770,7 +2103,7 @@ import realx
 + l1mc_hilbert_sharp (t : ℝ) (ht : 0 < t) :
     (2 * t) / (t + 1) < 2
   have ht1 : 0 < t + 1 := by linarith
-  have hcan := div_mul_cancel.real (2 * t) (t + 1) (by linarith)
+  have hcan := mul_div_cancel.real (2 * t) (t + 1) (by linarith)
   nlinarith
 
 -- Instantiated Tier 1 (C^2 = 12) & Tier 2 (Conjecture B: C^2 = 363/32 = 11.34375) stationary bounds
@@ -1808,7 +2141,11 @@ import realx
     0 ≤ 116 - 96 * t - 12 * t ^ 4 - 8 * t ^ 6 ∧ (22707 : ℝ) / 2048 < 363 / 32
   constructor
   · have h_id : 116 - 96 * t - 12 * t ^ 4 - 8 * t ^ 6 = 4 * (1 - t) * (29 + 5 * t + 5 * t ^ 2 + 5 * t ^ 3 + 2 * t ^ 4 + 2 * t ^ 5) := by ring
-    have h1 : 0 ≤ 29 + 5 * t + 5 * t ^ 2 + 5 * t ^ 3 + 2 * t ^ 4 + 2 * t ^ 5 := by nlinarith
+    have ht2 : 0 ≤ t ^ 2 := sq_nonneg.real t
+    have ht3 : 0 ≤ t ^ 3 := by have e : t ^ 3 = t * t ^ 2 := by ring; rw [e]; exact mul_nonneg.real t (t ^ 2) ht0 ht2
+    have ht4 : 0 ≤ t ^ 4 := by have e : t ^ 4 = (t ^ 2) ^ 2 := by ring; rw [e]; exact sq_nonneg.real (t ^ 2)
+    have ht5 : 0 ≤ t ^ 5 := by have e : t ^ 5 = t * t ^ 4 := by ring; rw [e]; exact mul_nonneg.real t (t ^ 4) ht0 ht4
+    have h1 : 0 ≤ 29 + 5 * t + 5 * t ^ 2 + 5 * t ^ 3 + 2 * t ^ 4 + 2 * t ^ 5 := by linarith
     have h2 := mul_nonneg.real (4 * (1 - t)) (29 + 5 * t + 5 * t ^ 2 + 5 * t ^ 3 + 2 * t ^ 4 + 2 * t ^ 5) (by linarith) h1
     linarith
   · norm_num
@@ -1875,34 +2212,38 @@ import realx
   induction t with t ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, cast_succ.real]
-    have hmul : 6 * ((∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + ((t + 1 : ℕ) : ℝ) ^ 2) =
-        6 * (∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + 6 * ((t + 1 : ℕ) : ℝ) ^ 2 := by ring
-    rw [hmul, ih, cast_succ.real]
+    have hmul : 6 * ((∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + ((t : ℝ) + 1) ^ 2) =
+        6 * (∑ k < t, ((k + 1 : ℕ) : ℝ) ^ 2) + 6 * ((t : ℝ) + 1) ^ 2 := by ring
+    rw [hmul, ih]
     ring
 
 -- Helper: reverse finite sum Σ_{k<t} f(t - 1 - k) = Σ_{k<t} f(k)
 + l1mc_sum_rev (t : ℕ) (f : ℕ → ℝ) :
     (∑ k < t, f (t - 1 - k)) = ∑ k < t, f k
-  induction t with t ih
-  · simp
-  · rw [succ_eq_add_one.nat, sum_below_succ]
-    have hlast : t + 1 - 1 - t = 0 := by omega
-    rw [hlast]
-    have hshift : (∑ k < t, f (t + 1 - 1 - k)) = ∑ k < t, f (t - 1 - k + 1) := by
-      apply sum_below.congr
-      intro k hk
-      have heq : t + 1 - 1 - k = t - 1 - k + 1 := by omega
-      rw [heq]
-    rw [hshift, ih (fun k => f (k + 1))]
-    have hstep : ∀ n : ℕ, (∑ k < n, f (k + 1)) + f 0 = ∑ k < n + 1, f k := by
-      intro n
-      induction n with n ihn
-      · simp
-        rw [sum_below_succ]
-        simp
-      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
-        linarith
-    exact hstep t
+  have hgen : ∀ n : ℕ, ∀ g : ℕ → ℝ, (∑ k < n, g (n - 1 - k)) = ∑ k < n, g k := by
+    intro n
+    induction n with g n ih g
+    · simp
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      have hlast : n + 1 - 1 - n = 0 := by omega
+      rw [hlast]
+      have hshift : (∑ k < n, g (n + 1 - 1 - k)) = ∑ k < n, g (n - 1 - k + 1) := by
+        apply sum_below.congr
+        intro k hk
+        have heq : n + 1 - 1 - k = n - 1 - k + 1 := by omega
+        rw [heq]
+      rw [hshift, ih (fun k => g (k + 1))]
+      have hstep : ∀ m : ℕ, (∑ k < m, g (k + 1)) + g 0 = ∑ k < m + 1, g k := by
+        intro m
+        induction m with m ihm
+        · simp
+          have e1 : (1 : ℕ) = 0 + 1 := rfl
+          rw [e1, sum_below_succ]
+          simp
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+          linarith
+      exact hstep n
+  exact hgen t f
 
 -- (2) Exact triangular weight squared sum: 3 * Σ_{k<t} (2*(t-k))^2 = 2*t*(t+1)*(2*t+1)
 + l1mc_alpha_sq_sum (t : ℕ) :
@@ -2089,9 +2430,7 @@ import realx
       ∑ th < ns, p th * ((1 - b) * a th + b * a' th) ^ 2 := by
     apply sum_le.real
     intro th hth
-    exact mul_le_mul_of_nonneg_left.real
-      (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)
-      (((1 - b) * a th + b * a' th) ^ 2) (p th) (hslot th hth) (hp th)
+    exact mul_le_mul_of_nonneg_left.real (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2) (((1 - b) * a th + b * a' th) ^ 2) (p th) (hslot th hth) (hp th)
   have hsplit_lhs : (∑ th < ns, p th * (b * l th ^ 2 + ((1 - b) * a th + b * a' th - b * r th / 2) ^ 2)) =
       b * (∑ th < ns, p th * l th ^ 2) +
       ∑ th < ns, p th * (((1 - b) * a th + b * a' th - b * r th / 2) * ((1 - b) * a th + b * a' th - b * r th / 2)) := by
@@ -2151,8 +2490,8 @@ import realx
     have h2b : 0 ≤ 2 * b * (1 - b) := by nlinarith
     have hmid := mul_le_mul_of_nonneg_left.real (l1mc_ip ns p a a') (A * A') (2 * b * (1 - b)) haa'_le h2b
     linarith
-  unfold l1mc_ip at hcs1_le
   rw [hip_ev] at hcs1_le
+  unfold l1mc_ip at hcs1_le
   linarith
 
 -- (16) Theorem H block-kernel corollary emitting 0 <= r_* and d^2 <= W*r_* - b*r_*^2/4
@@ -2182,7 +2521,7 @@ import realx
     have hA'ip : l1mc_ip ns p a' a' = A' ^ 2 := by unfold l1mc_ip; exact hA'.symm
     have hsq : l1mc_ip ns p e a' ^ 2 ≤ A' ^ 2 := by
       have hm := mul_le_mul_of_nonneg_right.real (l1mc_ip ns p e e) 1 (l1mc_ip ns p a' a') he1_ip (by rw [hA'ip]; exact sq_nonneg.real A')
-      rw [hA'ip] at hm
+      rw [hA'ip] at hcs_ea' hm
       linarith
     unfold l1mc_ip at hsq
     by_contra hgt
@@ -2273,7 +2612,10 @@ import realx
         3 * (∑ k < n, (k : ℝ) * a k) + 3 * (n : ℝ) * a n := by ring
     rw [hmul, ih]
     have hr := hrec n
-    nlinarith
+    have hid : 2 * ((n : ℝ) + 1) * ((n : ℝ) + 1 - 1) * a (n + 1) - (2 * (n : ℝ) * ((n : ℝ) - 1) * a n + 3 * (n : ℝ) * a n) =
+        (n : ℝ) * ((2 * (n : ℝ) + 2) * a (n + 1) - (2 * (n : ℝ) + 1) * a n) := by ring
+    rw [hr] at hid
+    linarith
 
 -- (27) Theorem F monotonicity in A = sqrt(2/pi) & exact rational certificates > 67/20 and > 3353/1000
 + l1mc_F_A_mono (A Ahi q2 q1 q0 : ℝ) (hA0 : 0 ≤ A) (hAA : A ≤ Ahi) (hq2 : 0 ≤ q2) (hmono : q1 ≤ q2 * Ahi) :
@@ -2320,8 +2662,10 @@ import realx
 
 + l1mc_join_cancel (p1 L1 Lp1 Rp1 pp1 qp1 : ℝ) (hp1 : 0 ≤ p1) (hLR : Lp1 + Rp1 ≤ 0) (hpq : pp1 + qp1 = 0) :
     p1 * (Lp1 + Rp1) - L1 * (pp1 + qp1) ≤ 0
+  rw [hpq]
   have hprod := mul_nonneg.real p1 (0 - (Lp1 + Rp1)) hp1 (by linarith)
-  nlinarith
+  have e : p1 * (Lp1 + Rp1) - L1 * 0 = -(p1 * (0 - (Lp1 + Rp1))) := by ring
+  linarith
 
 + l1mc_Q_price_id (z : ℝ) :
     120000000 * ((1 - z / 24 - 11 * z ^ 2 / 20000) * (5 / 4 + 121 * z / 2000) - 5 / 4) =

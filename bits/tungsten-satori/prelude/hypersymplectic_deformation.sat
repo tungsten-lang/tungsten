@@ -109,7 +109,7 @@
 -- Quaternion algebra: norm multiplicativity (Euler four-square identity) & anti-commutativity of pure quaternions
 + hs_quat_relations (a1 b1 c1 d1 a2 b2 c2 d2 : ℚ) : (a1 * a2 - b1 * b2 - c1 * c2 - d1 * d2) * (a1 * a2 - b1 * b2 - c1 * c2 - d1 * d2) + (a1 * b2 + b1 * a2 + c1 * d2 - d1 * c2) * (a1 * b2 + b1 * a2 + c1 * d2 - d1 * c2) + (a1 * c2 - b1 * d2 + c1 * a2 + d1 * b2) * (a1 * c2 - b1 * d2 + c1 * a2 + d1 * b2) + (a1 * d2 + b1 * c2 - c1 * b2 + d1 * a2) * (a1 * d2 + b1 * c2 - c1 * b2 + d1 * a2) = (a1 * a1 + b1 * b1 + c1 * c1 + d1 * d1) * (a2 * a2 + b2 * b2 + c2 * c2 + d2 * d2) := by ring
 
-+ hs_quat_sphere_square (a b c x1 x2 x3 x4 : ℚ) : (0 - a * (a * x1 - b * x4 + c * x3) - b * (a * x4 + b * x1 - c * x2) - c * (0 - a * x3 + b * x2 + c * x1) = (0 - (a * a + b * b + c * c)) * x1) ∧ (a * (0 - a * x2 - b * x3 - c * x4) + b * (0 - a * x3 + b * x2 + c * x1) - c * (a * x4 + b * x1 - c * x2) = (0 - (a * a + b * b + c * c)) * x2) ∧ (0 - a * (0 - a * x3 + b * x2 + c * x1) + b * (0 - a * x2 - b * x3 - c * x4) + c * (a * x1 - b * x4 + c * x3) = (0 - (a * a + b * b + c * c)) * x3) ∧ (a * (a * x4 + b * x1 - c * x2) - b * (a * x1 - b * x4 + c * x3) + c * (0 - a * x2 - b * x3 - c * x4) = (0 - (a * a + b * b + c * c)) * x4)
++ hs_quat_sphere_square (a b c x1 x2 x3 x4 : ℚ) : (0 - a * (a * x1 - b * x4 + c * x3) - b * (a * x4 + b * x1 - c * x2) - c * (0 - a * x3 + b * x2 + c * x1) = (0 - (a * a + b * b + c * c)) * x1) ∧ (a * (0 - a * x2 - b * x3 - c * x4) - b * (0 - a * x3 + b * x2 + c * x1) + c * (a * x4 + b * x1 - c * x2) = (0 - (a * a + b * b + c * c)) * x2) ∧ (a * (0 - a * x3 + b * x2 + c * x1) + b * (0 - a * x2 - b * x3 - c * x4) - c * (a * x1 - b * x4 + c * x3) = (0 - (a * a + b * b + c * c)) * x3) ∧ (0 - a * (a * x4 + b * x1 - c * x2) + b * (a * x1 - b * x4 + c * x3) + c * (0 - a * x2 - b * x3 - c * x4) = (0 - (a * a + b * b + c * c)) * x4)
   constructor
   · ring
   · constructor
@@ -178,13 +178,13 @@
   linarith
 
 + hs_taubes_energy_step0 (r w b2 p pm abs1p C : ℚ) (hwb : w + b2 = (1 - p) + 2 * b2) (hsplit : 1 - p = abs1p - 2 * pm) (hpm : r * pm ≤ C) (hb2 : 0 ≤ r * b2) : r * abs1p - 2 * C ≤ r * (w + b2)
-  have h_id : r * (w + b2) - (r * abs1p - 2 * C) = 2 * (C - r * pm) + 2 * (r * b2) + r * ((w + b2) - ((1 - p) + 2 * b2)) + r * ((1 - p) - (abs1p - 2 * pm)) := by ring
-  rw [hwb, hsplit] at h_id
+  rw [hwb, hsplit]
+  have h_id : r * (abs1p - 2 * pm + 2 * b2) - (r * abs1p - 2 * C) = 2 * (C - r * pm) + 2 * (r * b2) := by ring
   linarith
 
 + hs_taubes_line_cancel (r w wp wm b2 kr C : ℚ) (hdecomp : w = wp - wm) (hrwm : r * wm ≤ C) (hb2 : 0 ≤ r * b2) : 0 - 2 * C - r * kr * wp ≤ r * (w + b2) - r * (1 + kr) * wp - C
-  have h_id : (r * (w + b2) - r * (1 + kr) * wp - C) - (0 - 2 * C - r * kr * wp) = (C - r * wm) + r * b2 + r * (w - (wp - wm)) := by ring
-  rw [hdecomp] at h_id
+  rw [hdecomp]
+  have h_id : (r * (wp - wm + b2) - r * (1 + kr) * wp - C) - (0 - 2 * C - r * kr * wp) = (C - r * wm) + r * b2 := by ring
   linarith
 
 -- Exact skew-product / antisymmetric wedge pairing on Λ^2(Q^4) for u^2/2 and E∧(u^2/2)
@@ -345,16 +345,15 @@
   ring
 
 + hs_t4_linear_gram_rest (t p q d : ℚ) : hs_wedge 1 0 (t * q) (1 + t * p * q) 0 (0 - t * (p + d)) 0 1 0 0 1 0 = 0 ∧ hs_wedge 1 0 (t * q) (1 + t * p * q) 0 (0 - t * (p + d)) 0 0 1 (t * (p - q)) 0 1 = 0 - t * d ∧ hs_wedge 0 1 0 0 1 0 0 0 1 (t * (p - q)) 0 1 = 0 ∧ hs_wedge 0 1 0 0 1 0 0 1 0 0 1 0 = 2 ∧ hs_wedge 0 0 1 (t * (p - q)) 0 1 0 0 1 (t * (p - q)) 0 1 = 2
-  unfold hs_wedge
   constructor
-  · ring
+  · unfold hs_wedge; ring
   · constructor
-    · ring
+    · unfold hs_wedge; ring
     · constructor
-      · ring
+      · unfold hs_wedge; ring
       · constructor
-        · ring
-        · ring
+        · unfold hs_wedge; norm_num
+        · unfold hs_wedge; ring
 
 + hs_t4_nonlinear_gram (s p q d : ℚ) : hs_wedge 1 0 (s * q) (1 + s * s * p * q) 0 (0 - s * (p + d)) 1 0 (s * q) (1 + s * s * p * q) 0 (0 - s * (p + d)) = 2 * (1 - s * s * q * d) ∧ hs_wedge 1 0 (s * q) (1 + s * s * p * q) 0 (0 - s * (p + d)) 0 0 1 (s * (p - q)) 0 1 = 0 - s * d ∧ hs_wedge 1 0 (s * q) (1 + s * s * p * q) 0 (0 - s * (p + d)) 0 1 0 0 1 0 = 0 ∧ hs_wedge 0 0 1 (s * (p - q)) 0 1 0 0 1 (s * (p - q)) 0 1 = 2
   unfold hs_wedge
@@ -405,7 +404,7 @@
 
 + hs_hopf_pole_inverse (c r h : ℚ) : (1 + c * r * h) * (c * r) - c * r = c * c * r * r * h := by ring
 
-+ hs_ov_series_inversion (b d e : ℚ) : ((0 - b) + b = 0) ∧ ((0 - (d - 3 * b * b / 2) + b * b / 2 - 2 * b * b + d) = 0) ∧ ((0 - (5 * b * d - 25 * b * b * b / 6 - e) + b * (d - 3 * b * b / 2) - b * b * b / 3 + 2 * b * (d - 3 * b * b / 2) - 3 * b * b * b + 4 * b * d - e) = 0)
++ hs_ov_series_inversion (b d e : ℚ) : ((0 - b) + b = 0) ∧ ((0 - (d - 3 * b * b / 2) + b * b / 2 - 2 * b * b + d) = 0) ∧ ((0 - (5 * b * d - 25 * b * b * b / 6 - e) - b * (d - 3 * b * b / 2) + b * b * b / 3 + 2 * b * (d - 3 * b * b / 2) - 3 * b * b * b + 4 * b * d - e) = 0)
   constructor
   · ring
   · constructor

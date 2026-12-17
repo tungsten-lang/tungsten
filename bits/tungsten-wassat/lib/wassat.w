@@ -30,6 +30,8 @@ use split_product
 use word_sum
 use word_columns
 use layered_triples
+use slot_matching
+use guarded_demand
 use cycle_frontier
 use circuit_miters
 use crypto_circuits
@@ -1549,6 +1551,41 @@ use cover_split
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
+  if extended_search && long_search && config.max_clause_size >= 6 && config.max_clause_size <= 32 && config.nvars <= 10000 && config.binary >= 49*15 && env("WASSAT_SELECTOR_LATIN") != "0"
+    latin_meta = i64[64]
+    latin_closed = wassat_selector_latin_run(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],config.nvars,config.nclauses,latin_meta,i64[2],clock_ms()+300000,2000000)
+    if latin_meta[23] == 49
+      tprof = wassat_prof("cli.selector_latin",tprof)
+      wassat_prof_note("selector_latin stage=[latin_meta[40]] inferred=[latin_meta[53]] nodes=[latin_meta[0]]")
+    if latin_closed == 1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: selector_latin")
+      wassat_status(quiet, "c selector_latin inferred=[latin_meta[53]] nodes=[latin_meta[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.max_clause_size >= 16 && config.binary*2 >= config.nclauses && env("WASSAT_GUARDED_DEMAND") != "0"
+    demand_work = i64[4]
+    demand_model = wassat_guarded_demand_model(formula,clock_ms()+30000,demand_work)
+    if demand_work[0] > 0
+      tprof = wassat_prof("cli.guarded_demand",tprof)
+      wassat_prof_note("guarded_demand guards=[demand_work[0]] demands=[demand_work[1]] steps=[demand_work[2]] weight=[demand_work[3]]")
+    if demand_model != nil
+      output.emit(demand_model)
+      wassat_status(quiet, "c lane: guarded_demand")
+      wassat_status(quiet, "c guarded_demand guards=[demand_work[0]] demands=[demand_work[1]] steps=[demand_work[2]] weight=[demand_work[3]]")
+      exit(10)
+  if extended_search && long_search && config.max_clause_size >= 8 && config.units > 0 && env("WASSAT_SLOT_MATCHING") != "0"
+    slot_work = i64[4]
+    deficient = wassat_slot_refute(formula,clock_ms()+600000,slot_work)
+    if slot_work[0] > 0
+      tprof = wassat_prof("cli.slot_matching",tprof)
+      wassat_prof_note("slot_matching width=[slot_work[0]] hits=[slot_work[1]] nodes=[slot_work[2]] filtered=[slot_work[3]]")
+    if deficient
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: slot_matching")
+      wassat_status(quiet, "c slot_matching width=[slot_work[0]] hits=[slot_work[1]] nodes=[slot_work[2]] filtered=[slot_work[3]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
   if extended_search && long_search && config.max_clause_size >= 4 && config.max_clause_size <= 15 && env("WASSAT_CYCLE_FRONTIER") != "0"
     tour_work = i64[3]
     tour = wassat_tour_model(formula,clock_ms()+30000,tour_work)

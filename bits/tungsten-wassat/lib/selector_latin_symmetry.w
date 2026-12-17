@@ -197,7 +197,7 @@ use selector_latin_decode
   # All original domain restrictions become Q(x,x) != x, hence invariant.
   keys = i64[65536]; data = i64[262144]; starts = i64[32768]; sizes = i64[32768]; meta = i64[2]
   buf = i64[128]; ids = i64[128]; primary = i64[8192]
-  gl = i64[6 * 256]; gn = i64[6]
+  gl = i64[7 * 256]; gn = i64[7]
   terms = i64[2048]; pending = i64[2048]; counts = i64[1]; tmp = i64[128]
   ci = 0
   while ci < m[13]

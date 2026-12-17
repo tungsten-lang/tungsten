@@ -23,11 +23,15 @@ WASSAT_SELECTOR_LATIN_BYTES = 67108864
   eoffs = i64[16384]
   elens = i64[16384]
   elits = i64[131072]
-  leaves = i64[768]
-  groups = i64[12]
+  leaves = i64[7 * 64 * 2]
+  groups = i64[7 * 2]
   if wires.size > 0
     return 0 if wires.size <= nv || node_cap <= 0 || node_cap > m.size-64
     m[51] = 1
+  else
+    # Only fast search can derive missing lines. The proof formats
+    # require explicit line clauses for independent replay.
+    m[52] = 1
   canonical = wires.size == 0 ? i64[nv + 1] : wires
   ok = wassat_qg_decode_native(lits, offs, lens, nv, nc, state, tables, tuples, supports, eoffs, elens, elits, leaves, groups, canonical, m, stop) ## i64
   return 0 if ok == 0 || wassat_qg_poll(m, stop) != 0

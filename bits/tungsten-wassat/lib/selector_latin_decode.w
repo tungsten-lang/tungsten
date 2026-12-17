@@ -138,6 +138,101 @@ use selector_latin_search
   m[23] = ng
   ng == 49 ? 1 : 0
 
+# Some encodings give the cell disjunctions but omit the line
+# disjunctions. Propose lines from common neighbors in the cell graph.
+# The neighbor threshold is only a heuristic. For each proposed line
+# partition ALL its choices into seven cliques verified against binary
+# clauses. Seven cells need seven choices, so every clique must be hit.
+-> wassat_qg_cliques(scope, members, widths, keys, nv, lits, offs, lens, ci, pos) (i64 i64[] i64[] i64[] i64 i64[] i64[] i64[] i64 i64) i64
+  cells = i64[7]
+  used = i64[7]
+  count = 0 ## i64
+  while scope != 0
+    g = wassat_qg_ctz(scope) ## i64
+    scope &= scope-1
+    if widths[g] == 7
+      cells[count] = g
+      count += 1
+    else
+      cells[6] = g
+  return -1 if count != 6
+  label = 0 ## i64
+  while label < 7
+    from = pos ## i64
+    lits[pos] = members[7*cells[0]+label]
+    pos += 1
+    i = 1 ## i64
+    while i < 7
+      g = cells[i]
+      pick = -1 ## i64
+      j = 0 ## i64
+      while j < widths[g]
+        candidate = members[7*g+j] ## i64
+        k = from ## i64
+        while k < pos && wassat_qg_pair_has(keys,wassat_qg_pair(-candidate,-lits[k],nv)) != 0
+          k += 1
+        if k == pos
+          return -1 if pick >= 0
+          pick = j
+        j += 1
+      if pick < 0
+        return -1 if widths[g] == 7
+      else
+        used[i] |= 1 << pick
+        lits[pos] = members[7*g+pick]
+        pos += 1
+      i += 1
+    offs[ci+label] = from
+    lens[ci+label] = pos-from
+    label += 1
+  i = 1
+  while i < 7
+    return -1 if wassat_qg_pop(used[i]) != widths[cells[i]]
+    i += 1
+  pos
+
+-> wassat_qg_infer_lines(members, widths, keys, nv, lits, offs, lens, nc, pos) (i64[] i64[] i64[] i64 i64[] i64[] i64[] i64 i64) bool
+  near = i64[49]
+  a = 0 ## i64
+  while a < 49
+    near[a] |= 1 << a
+    b = a+1 ## i64
+    while b < 49
+      pairs = 0 ## i64
+      i = 0 ## i64
+      while i < widths[a]
+        j = 0 ## i64
+        while j < widths[b]
+          pairs += wassat_qg_pair_has(keys,wassat_qg_pair(-members[7*a+i],-members[7*b+j],nv))
+          j += 1
+        i += 1
+      if pairs >= 6
+        near[a] |= 1 << b
+        near[b] |= 1 << a
+      b += 1
+    a += 1
+  found = i64[14]
+  count = 0 ## i64
+  a = 0
+  while a < 49
+    b = a+1
+    while b < 49
+      if (near[a] & (1 << b)) != 0
+        scope = near[a] & near[b] ## i64
+        if wassat_qg_pop(scope) == 7
+          i = 0
+          while i < count && found[i] != scope
+            i += 1
+          if i == count
+            return false if count == 14
+            pos = wassat_qg_cliques(scope,members,widths,keys,nv,lits,offs,lens,nc+7*count,pos)
+            return false if pos < 0
+            found[count] = scope
+            count += 1
+      b += 1
+    a += 1
+  count == 14
+
 # Recover two partitions into seven lines and seven shared symbols. A line
 # must have exactly the positive literals for its symbol and its cell scope.
 -> wassat_qg_grid(lits, offs, lens, nc, nv, cell, sign, widths, canonical, initial, m, stop) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
@@ -472,7 +567,7 @@ use selector_latin_search
     j -= 1
   1
 
--> wassat_qg_tables(initial, kinds, compfirst, compcount, pleaves, poffs, plens, plits, tables, tuples, supports, state, m, stop) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
+-> wassat_qg_tables(initial, kinds, compfirst, compcount, pleaves, poffs, plens, plits, tables, tuples, supports, state, m, stop, inverse, keys, nv) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64) i64
   perm = i64[7]
   nt = 0 ## i64
   ci = 0 ## i64
@@ -497,6 +592,18 @@ use selector_latin_search
       while pos < 7
         ok = 0 if (initial[tables[tb + pos]] & (one << perm[pos])) == 0
         pos += 1
+      # Pair-only lines can have more permutations than the table
+      # budget. Check all their actual binary exclusions before storage.
+      if ok != 0 && m[53] != 0
+        pos = 1
+        while pos < 7 && ok != 0
+          x = inverse[7*tables[tb+pos]+perm[pos]] ## i64
+          prev = 0 ## i64
+          while prev < pos
+            y = inverse[7*tables[tb+prev]+perm[prev]] ## i64
+            ok = 0 if wassat_qg_pair_has(keys,wassat_qg_pair(-x,-y,nv)) != 0
+            prev += 1
+          pos += 1
       c = 0 ## i64
       while c < m[30] && ok != 0
         if kinds[c] == line
@@ -537,9 +644,10 @@ use selector_latin_search
   return 0 if source_lits.size > 1048576
   started_ms = clock_ms()
   units = i64[nv + 1]
-  lits = i64[source_lits.size]
-  offs = i64[nc]
-  lens = i64[nc]
+  extra = m[52] == 1 ? 98 : 0 ## i64
+  lits = i64[source_lits.size+7*extra]
+  offs = i64[nc+extra]
+  lens = i64[nc+extra]
   m[40] = 1
   return 0 if wassat_qg_reduce(source_lits, source_offs, source_lens, nc, units, lits, offs, lens, m, stop) == 0
   nc = m[21]
@@ -555,7 +663,23 @@ use selector_latin_search
   return 0 if wassat_qg_cells(lits, offs, lens, nc, nv, keys, cell, sign, members, widths, m, stop) == 0
   initial = i64[49]
   m[40] = 3
-  return 0 if wassat_qg_grid(lits, offs, lens, nc, nv, cell, sign, widths, canonical, initial, m, stop) == 0
+  inverse = i64[343]
+  if wassat_qg_grid(lits, offs, lens, nc, nv, cell, sign, widths, canonical, initial, m, stop) == 0
+    return 0 if extra == 0
+    return 0 unless wassat_qg_infer_lines(members,widths,keys,nv,lits,offs,lens,nc,m[22])
+    nc += extra
+    v = 0 ## i64
+    while v <= nv
+      canonical[v] = 0
+      v += 1
+    initial = i64[49]
+    return 0 if wassat_qg_grid(lits,offs,lens,nc,nv,cell,sign,widths,canonical,initial,m,stop) == 0
+    v = 1
+    while v <= nv
+      if canonical[v] != 0
+        inverse[wassat_qg_abs(canonical[v])-1] = sign[v]
+      v += 1
+    m[53] = 1
   heads = i64[128]
   links = i64[nc]
   scopes = i64[128]
@@ -603,7 +727,7 @@ use selector_latin_search
     c += 1
   m[36] = b > a ? 1 : 0
   m[40] = 6
-  return 0 if wassat_qg_tables(initial, kinds, compfirst, compcount, pleaves, poffs, plens, plits, tables, tuples, supports, state, m, stop) == 0
+  return 0 if wassat_qg_tables(initial, kinds, compfirst, compcount, pleaves, poffs, plens, plits, tables, tuples, supports, state, m, stop, inverse, keys, nv) == 0
   positive = i64[49]
   negative = i64[49]
   ec = 0
@@ -632,6 +756,16 @@ use selector_latin_search
       j += 1
     if pure != 0
       tautology = 0
+      # Binary exclusions within a line were compiled into its table.
+      if m[53] != 0 && lens[ci] == 2
+        left_lit = lits[offs[ci]] ## i64
+        right_lit = lits[offs[ci]+1] ## i64
+        left_var = wassat_qg_abs(left_lit) ## i64
+        right_var = wassat_qg_abs(right_lit) ## i64
+        if sign[left_var] == -left_lit && sign[right_var] == -right_lit
+          left_cell = (wassat_qg_abs(canonical[left_var])-1) / 7 ## i64
+          right_cell = (wassat_qg_abs(canonical[right_var])-1) / 7 ## i64
+          tautology = 1 if left_cell / 7 == right_cell / 7 || left_cell%7 == right_cell%7
       j = 0
       while j < 49
         tautology = 1 if wassat_qg_pop(negative[j]) >= 2 || (positive[j] & negative[j]) != 0 || (positive[j] & initial[j]) == initial[j]
@@ -655,7 +789,7 @@ use selector_latin_search
   c = 0
   while c < m[30]
     if kinds[c] < 0
-      return 0 if ng >= 6
+      return 0 if ng >= 7 || 2*ng+1 >= groups.size || 2*(leaf+compcount[c]) > leaves.size
       groups[2 * ng] = leaf
       groups[2 * ng + 1] = compcount[c]
       li = 0

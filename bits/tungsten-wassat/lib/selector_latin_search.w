@@ -16,7 +16,7 @@ fn wassat_qg_pop(x) (i64) i64
   m[8]
 
 # State stride 2176: 49 domains, 924 active table words, 98 scope caches,
-# 128 live-clause words, six live-leaf words, 924 sparse word indices,
+# 128 live-clause words, seven live-leaf words, 924 sparse word indices,
 # and 14 live-word counts. Eight levels suffice for row DFS.
 -> wassat_qg_status(lit, state, base) (i64 i64[] i64) i64
   x = lit < 0 ? 0 - lit - 1 : lit - 1 ## i64

@@ -750,10 +750,10 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
-On SC2025, the [initial measurements](docs/sc2025-coverage.md),
-[longer follow-up](docs/sc2025-long.md) and
-[third pass](docs/sc2025-third.md) distinguish checked models and
-proofs from decisions supported by published results.
+The SC2025 reports distinguish checked models and proofs from decisions
+supported by published results. See the [initial measurements](docs/sc2025-coverage.md),
+[longer follow-up](docs/sc2025-long.md), [third pass](docs/sc2025-third.md)
+and [fourth pass](docs/sc2025-fourth.md).
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output

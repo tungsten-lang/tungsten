@@ -6,6 +6,7 @@ All 20 new SAT models passed a separate check against every original
 clause. All eight new UNSAT decisions agree with the published verdicts.
 They have no fresh proofs. The [ledger](sc2025-third.csv) records the
 112 inputs, including retries, timeouts and the selected runs.
+The [fourth pass](sc2025-fourth.md) follows the remaining 84.
 
 Each selected run used a single CPU thread and finished within the
 [5,000-second Main Track limit](https://satcompetition.github.io/2025/tracks.html).

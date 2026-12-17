@@ -2,7 +2,7 @@
 use spec
 use ../lib/wassat
 
--> selector_fixture(mode)
+-> selector_fixture(mode, implicit = false)
   clauses = []
   cell = 0
   while cell < 49
@@ -16,6 +16,10 @@ use ../lib/wassat
         w += 1
       v += 1
     clauses.push(alo)
+    # Remove one different value along the diagonal, preserving both
+    # cyclic Latin tables admitted by the selectors below.
+    if implicit && cell / 7 == cell%7
+      clauses.push([-(cell*7+(2*(cell%7)+2)%7+1)])
     cell += 1
   axis = 0
   nv = 343
@@ -30,7 +34,17 @@ use ../lib/wassat
           cell = axis == 0 ? line * 7 + pos : pos * 7 + line
           alo.push(cell * 7 + v + 1)
           pos += 1
-        clauses.push(alo)
+        if implicit
+          a = 0
+          while a < 7
+            b = a+1
+            while b < 7
+              unless mode == 4 && axis == 0 && line == 0 && v == 0 && a == 1 && b == 2
+                clauses.push([-alo[a],-alo[b]])
+              b += 1
+            a += 1
+        else
+          clauses.push(alo)
         v += 1
       nv += 1
       pos = 0
@@ -79,4 +93,16 @@ describe "selector Latin recognition from clauses" ->
     r = selector_fixture(3)
     expect(r[0]).to eq(0)
     expect(r[1][40] < 8).to eq(true)
+  it "derives lines from exclusions and keeps both possible outcomes" ->
+    open = selector_fixture(0,true)
+    expect(open[0]).to eq(0)
+    expect(open[1][53]).to eq(1)
+    expect(open[1][41]).to eq(1)
+    closed = selector_fixture(2,true)
+    expect(closed[0]).to eq(1)
+    expect(closed[1][53]).to eq(1)
+  it "requires all pairs inside each inferred line clique" ->
+    r = selector_fixture(4,true)
+    expect(r[0]).to eq(0)
+    expect(r[1][53]).to eq(0)
 spec_summary

@@ -1,3 +1,5 @@
+PROP_GRAPH_ATOMS = 256
+
 # A binary clause a ∨ b gives two implications, ¬a → b and ¬b → a.
 # In a large sequent, finding two paths between opposite literals avoids
 # splitting on unrelated choices or repeatedly scanning the whole sequent.
@@ -32,33 +34,42 @@
     pending = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
     if !premises_fit?(pending, nodes[0])
       return nil
+    # Keep introduced facts local to these attempts. The general solver
+    # needs the original goal and premises if matching fails.
+    introduced = []
     t = goal.concl
     while binop_opcode(t) == OP_IMP
+      introduced.push(@k.assume(t.a.b))
       t = t.b
-    op = binop_opcode(t)
-    iff = prop_iff?(prop_parity_operand(t))
-    if !iff && op != OP_AND && op != OP_OR
-      return solve(goal, pending)
-
-    # Keep introduced facts local to these attempts. The general
-    # solver needs the original goal and premises if matching fails.
-    introduced = []
-    prefix = goal.concl
-    while binop_opcode(prefix) == OP_IMP
-      introduced.push(@k.assume(prefix.a.b))
-      prefix = prefix.b
-    facts = introduced + pending
-    if iff
+    facts = introduced.empty?() ? pending : introduced + pending
+    proof = circuit(t, facts, hints.size)
+    if proof == nil && prop_iff?(prop_parity_operand(t))
       proof = equivalence(goal, facts, t)
       if proof == nil
         return nil
-    else
-      proof = PropositionReorder.new(@k).from_fact(facts, t)
+    elsif proof == nil
+      op = binop_opcode(t)
+      if op == OP_AND || op == OP_OR
+        proof = PropositionReorder.new(@k).from_fact(facts, t)
       if proof == nil
         return solve(goal, pending)
     while !introduced.empty?()
       proof = @k.disch(introduced.pop.concl, proof)
     proof
+
+  # Try equations before projecting them into clauses. The circuit uses
+  # the graph's collision-checked atom IDs. Solve starts with a fresh index.
+  -> circuit(target, facts, hint_count)
+    if !facts.any?(-> (th) circuit_fact?(th.concl))
+      return nil
+    @atoms = []
+    @ids = {}
+    PropositionCircuit.new(@prover, self).prove(target, facts, hint_count)
+
+  -> circuit_fact?(t)
+    if binop_opcode(t) == OP_AND
+      return circuit_fact?(t.a.b) || circuit_fact?(t.b)
+    prop_iff?(prop_parity_operand(t))
 
   # Refuting a whole equivalence leaves two mutually exclusive cases
   # mixed together. In each direction the assumed side and the denied
@@ -108,7 +119,7 @@
         return nil
       @clauses.push(th)
     # Two entries per clause. IDs 0 and 1 are reserved for the sentinel.
-    @first = i64[512]
+    @first = i64[2 * PROP_GRAPH_ATOMS]
     @next = i64[2 * @clauses.size]
     @dest = i64[2 * @clauses.size]
     i = 1
@@ -232,7 +243,7 @@
       if tm_eq(@atoms[i], t)
         return 2 * i + sign
     i = @atoms.size
-    if i >= 256
+    if i >= PROP_GRAPH_ATOMS
       return nil
     bucket.push(i)
     @atoms.push(t)
@@ -472,3 +483,178 @@
     a = cases(@k.assume(t.a.b), index)
     b = cases(@k.assume(t.b), index)
     @k.disj_cases(th, a, b)
+
+# Evaluate Boolean equations without turning each one into clauses.
+# A value proves t equal to a truth constant or a shared subterm.
+# Keep the proofs local to this attempt, including any hint dependencies.
++ PropositionCircuit
+  -> new(@prover, @graph)
+    @k = @prover.k
+    @d = @prover.d
+    @definitions = Array.new(PROP_GRAPH_ATOMS)
+    @inputs = Array.new(PROP_GRAPH_ATOMS)
+    @active = u8[PROP_GRAPH_ATOMS]
+    @closed = {}
+    @budget = 4096
+    @has_equation = false
+
+  -> prove(target, facts, hint_count)
+    # Try local facts before introducing any tagged hints.
+    i = 0
+    while i < facts.size && @budget > 0
+      record(facts[i])
+      i += 1
+      if @has_equation && (i == facts.size - hint_count || i == facts.size)
+        # A hint may define an input left symbolic in the local attempt.
+        @known = i == facts.size ? @inputs : @inputs.dup
+        @gates = {}
+        @table = nil
+        proof = value(target)
+        if proof != nil && proof.concl.b.op == OP_TRUE
+          return @d.eqt_elim(proof)
+    nil
+
+  -> record(th)
+    @budget -= 1
+    if @budget < 0
+      return
+    th = @graph.normalize(th)
+    t = th.concl
+    if binop_opcode(t) == OP_AND
+      record(@k.conj1(th))
+      record(@k.conj2(th))
+      return
+    denied = t.tag == :app && t.a.op == OP_NOT
+    if denied
+      t = t.b
+    if prop_iff?(t)
+      if denied
+        # ¬(p ↔ q) gives ¬p ↔ q by the existing parity rule.
+        rule = @d.proposition_rules.parity(:negate, t.b, t.a.b)
+        th = @k.eq_mp(@k.sym(rule), @k.sym(@d.eqf_intro(th)))
+      index_side(th.concl.a.b, th, false)
+      index_side(th.concl.b, th, true)
+    elsif !prop_connective?(t)
+      id = @graph.intern(t, 0)
+      if id != nil && @inputs[id >> 1] == nil
+        @inputs[id >> 1] = denied ? @d.eqf_intro(th) : @d.eqt_intro(th)
+
+  -> index_side(side, th, reverse)
+    id = @graph.literal(side)
+    if id == nil
+      return
+    @has_equation = true
+    i = id >> 1
+    if @definitions[i] == nil
+      @definitions[i] = []
+    @definitions[i].push(reverse ? @k.sym(th) : th)
+
+  -> value(t)
+    @budget -= 1
+    if @budget < 0
+      return nil
+    if t.op == OP_FALSE || t.op == OP_TRUE
+      return @k.refl(t)
+    op = prop_opcode(t)
+    if op == OP_NONE
+      id = @graph.intern(t, 0)
+      return id == nil ? nil : resolve(id >> 1)
+    known = @gates[t.h]
+    if known != nil && tm_eq(known.concl.a.b, t)
+      return known
+    proof = reduce(t, op)
+    if proof != nil
+      @gates[t.h] = proof
+    proof
+
+  # Skip a cyclic path, but keep trying other definitions of the atom.
+  -> resolve(i)
+    if @known[i] != nil || @active[i] != 0
+      return @known[i]
+    if @definitions[i] == nil
+      @known[i] = @k.refl(@graph.atoms[i])
+      return @known[i]
+    @active[i] = 1
+    candidate = nil
+    @definitions[i].each -> (th)
+      if @budget <= 0
+        break
+      rhs = value(th.concl.b)
+      if rhs == nil
+        next
+      proof = @k.trans(th, rhs)
+      side = th.concl.a.b
+      while side.tag == :app && side.a.op == OP_NOT
+        if proof.concl.b.op == OP_TRUE
+          proof = @d.eqf_intro(@d.eqt_elim(proof))
+        elsif proof.concl.b.op == OP_FALSE
+          absurd = @k.eq_mp(proof, @k.assume(side))
+          proof = @d.eqt_intro(@prover.classical_by_contra(side.b, absurd))
+        else
+          proof = @k.trans(@k.sym(double_neg(side)), negate(@d.ap_term(side.a, proof)))
+        side = side.b
+      if @definitions[i].size == 1 || proof.concl.b.op == OP_TRUE || proof.concl.b.op == OP_FALSE
+        candidate = proof
+        break
+      if candidate == nil
+        candidate = proof
+    @active[i] = 0
+    @known[i] = candidate
+    candidate
+
+  -> double_neg(neg)
+    p = neg.b
+    nn = @k.neg_tm(neg)
+    back = @k.not_intro(neg, @k.not_elim(@k.assume(neg), @k.assume(p)))
+    @k.deduct_antisym(back, @graph.normalize(@k.assume(nn)))
+
+  -> negate(step)
+    t = step.concl.b.b
+    if t.op == OP_TRUE || t.op == OP_FALSE
+      return finish(step)
+    if t.tag == :app && t.a.op == OP_NOT
+      return @k.trans(step, double_neg(t))
+    step
+
+  # A decisive input suffices even if the other side is unknown.
+  -> reduce(t, op)
+    if op == OP_NOT
+      child = value(t.b)
+      return child == nil ? nil : negate(@d.ap_term(t.a, child))
+    a = t.a.b
+    b = t.b
+    left = value(a)
+    if left != nil && decisive(op, left.concl.b.op, true)
+      step = @d.ap_thm(@d.ap_term(t.a.a, left), b)
+      return @k.trans(step, @d.bool_lemmas.simp(t.a.a.name, left.concl.b, b))
+    right = value(b)
+    if right != nil && decisive(op, right.concl.b.op, false)
+      step = @d.ap_term(t.a, right)
+      return @k.trans(step, @d.bool_lemmas.simp(t.a.a.name, a, right.concl.b))
+    if left == nil || right == nil
+      return nil
+    step = @k.mk_comb(@d.ap_term(t.a.a, left), right)
+    x = left.concl.b
+    y = right.concl.b
+    if (x.op == OP_TRUE || x.op == OP_FALSE) && (y.op == OP_TRUE || y.op == OP_FALSE)
+      return finish(step)
+    if op == OP_EQ && tm_eq(x, y)
+      return @k.trans(step, @d.eqt_intro(@k.refl(x)))
+    if @table == nil
+      @table = PropositionTable.new(@d)
+      @forms = {}
+    @table.share_gate(step, @forms)
+
+  -> decisive(op, v, left)
+    (op == OP_AND && v == OP_FALSE) || (op == OP_OR && v == OP_TRUE) ||
+      (op == OP_IMP && v == (left ? OP_FALSE : OP_TRUE))
+
+  # Congruence has reduced the gate to a connective on truth constants.
+  # Only these closed computations can share a rule without assumptions.
+  -> finish(step)
+    term = step.concl.b
+    rule = @closed[term.h]
+    if rule == nil || !tm_eq(rule.concl.a.b, term)
+      rule = @k.compute(term)
+      @closed[term.h] = rule
+    @k.trans(step, rule)

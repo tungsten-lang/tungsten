@@ -79,6 +79,47 @@ y = mk_var("BB", ty_bool)
 if x.h != y.h || tm_eq(x, y)
   raise "expected colliding proposition hashes"
 
+# The first definition leads back to the output. The second resolves
+# both colliding inputs and needs neither the cycle nor the extra hint.
+output = atoms[0]
+peer = atoms[1]
+link = k.eq_tm(output, peer)
+gate = k.eq_tm(output, k.bin("∧", x, k.neg_tm(y)))
+hint = s.theorems["redundant"]
+graph = PropositionImplications.new(prover)
+inputs = [k.assume(link), k.assume(gate), k.assume(x), k.assume(k.neg_tm(y)), hint]
+proof = graph.circuit(output, inputs, 1)
+if proof == nil || !tm_eq(proof.concl, output) || !proof.tags.empty?() || proof.hyps.size != 3 || hyps_has?(proof.hyps, link)
+  raise "circuit proof retained a cyclic definition or unused hint"
+if graph.circuit(output, [k.assume(link)], 0) != nil || graph.circuit(output, [k.assume(gate), k.assume(x)], 0) != nil
+  raise "a cycle or missing input reused an earlier proof"
+needed = k.eq_tm(peer, k.bin("∨", x, hint.concl))
+proof = graph.circuit(peer, [k.assume(needed), hint], 1)
+if proof == nil || !tm_eq(proof.concl, peer) || proof.tags != ["axiom:redundant"] || proof.hyps.size != 1 || !hyps_has?(proof.hyps, needed)
+  raise "a decisive right input lost its hint or equation"
+target = k.bin("⇒", x, k.bin("⇒", k.neg_tm(y), output))
+proof = graph.prove(Goal.new([], [["gate", gate]], target), [])
+if proof == nil || !tm_eq(proof.concl, target) || proof.hyps.size != 1 || !hyps_has?(proof.hyps, gate)
+  raise "circuit proof failed to discharge its input assumptions"
+
+# No input has a fixed truth value. The two outputs agree because
+# x ∧ ¬y is the negation of x ⇒ y. Reversing the implication changes
+# the function even though both inputs have the same hash.
+dual = k.eq_tm(k.neg_tm(peer), k.bin("⇒", x, y))
+swapped = k.eq_tm(k.neg_tm(peer), k.bin("⇒", y, x))
+proof = graph.circuit(link, [k.assume(gate), k.assume(dual), hint], 1)
+if proof == nil || !tm_eq(proof.concl, link) || !proof.tags.empty?() || proof.hyps.size != 2
+  raise "failed to prove equivalent outputs with symbolic inputs"
+if !hyps_has?(proof.hyps, gate) || !hyps_has?(proof.hyps, dual)
+  raise "symbolic gate proof lost its equations"
+if graph.circuit(link, [k.assume(gate), k.assume(swapped)], 0) != nil
+  raise "a hash collision reversed a symbolic implication"
+enabled = k.eq_tm(output, k.bin("∧", x, hint.concl))
+target = k.eq_tm(output, x)
+proof = graph.circuit(target, [k.assume(enabled), hint], 1)
+if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:redundant"] || proof.hyps.size != 1 || !hyps_has?(proof.hyps, enabled)
+  raise "a new hint failed to resolve a previously symbolic input"
+
 # Seven variables force the first table to overflow. Repeated formulas
 # then occupy one column, even across the goal and a supplied premise.
 compound = k.bin("∧", t, x)

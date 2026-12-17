@@ -127,6 +127,55 @@ PROP_TABLE_FACTS = 16
       @assignment = PropositionWitness.new(@k).find(goal, hints, @open_rows, @atoms)
     proof
 
+  # Compare one gate at a time. Its two inputs may be arbitrary formulas.
+  # Use a consistent column order even for swapped inputs, and identify
+  # a truth table with its complement for lookup. The key only proposes
+  # a rewrite. The ordinary table proof must establish the equation.
+  -> share_gate(step, forms)
+    @atoms.clear
+    @nodes = 96
+    @overflow = false
+    t = step.concl.b
+    a = prop_parity_operand(t.a.b)
+    b = prop_parity_operand(t.b)
+    @expand = {}
+    if a.h > b.h
+      build(b)
+    @expand[t.h] = true
+    gate = build(t)
+    if gate == nil || @atoms.size > 2
+      return nil
+    previous = nil
+    if gate.bits == 0 || gate.bits == -1
+      rhs = gate.bits == 0 ? @k.false_tm : @k.truth_tm
+    elsif @atoms.size == 1
+      x = @atoms[0]
+      rhs = gate.bits == x.bits ? x.term : @k.neg_tm(x.term)
+    else
+      mask = gate.bits < 0 ? -1 - gate.bits : gate.bits
+      key = (@atoms[0].term.h * HASH_MOD + @atoms[1].term.h) ^ mask
+      entry = forms[key]
+      if entry == nil
+        # Keep the original subterm as representative. Substituting its
+        # inputs recursively here could expand a shared circuit exponentially.
+        forms[key] = [step, gate.bits]
+        return @k.refl(step.concl.a.b)
+      previous = entry[0]
+      rhs = previous.concl.b
+      if tm_eq(t, rhs)
+        return @k.trans(step, @k.sym(previous))
+      @expand[rhs.h] = true
+      if entry[1] != gate.bits
+        rhs = @k.neg_tm(rhs)
+        previous = @d.ap_term(rhs.a, previous)
+    equation = @k.eq_tm(t, rhs)
+    @expand[equation.h] = true
+    rule = check(Goal.new([], [], equation), [])
+    if rule == nil
+      return nil
+    proof = @k.trans(step, rule)
+    previous == nil ? proof : @k.trans(proof, @k.sym(previous))
+
   # Look through negations and up to three binary levels. Expand only
   # unique compounds above that boundary. A hash collision can hide a
   # connective, but build still compares column terms with tm_eq.

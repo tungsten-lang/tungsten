@@ -6,7 +6,8 @@ two formulas built from p, q, their negations, and one binary connective,
 plus eight-variable formulas that require more than one machine word.
 Exercise overlapping equivalences, signed cycles, three-way choices, nested
 clauses, reordered equivalences and repeated compound propositions.
-Also test wide formulas with a unique falsifying assignment.
+Also test equivalent circuits with free inputs and wide formulas with
+a unique falsifying assignment.
 For every false implication also verify the reported falsifying valuation.
 """
 
@@ -186,6 +187,39 @@ def main():
             cases.append(combine(left, iff, right))
     audit(binary, names, valuations, cases)
 
+    # Compare two circuits without fixing any input. Each gate has a
+    # different implementation on the right. Evaluate both circuits on
+    # all 256 input rows, including the intermediate values in witnesses.
+    columns = list(zip(names, zip(*valuations)))
+    wires = [(term, term) for term in columns]
+    equations = []
+    comparisons = []
+    for i in range(40):
+        x, u = wires[-1]
+        y, v = wires[-5] if i % 3 == 0 else wires[i % 8]
+        left = combine(x, operators[i % 4], y)
+        if i % 4 == 0:
+            right = signed(combine(signed(v, True), disj, signed(u, True)), True)
+        elif i % 4 == 1:
+            right = combine(signed(v, True), implies, u)
+        elif i % 4 == 2:
+            right = combine(v, disj, signed(u, True))
+        else:
+            right = combine(signed(v, True), iff, signed(u, True))
+        out = (f"u{i}", left[1]), (f"v{i}", right[1])
+        columns.extend(out)
+        wires.append(out)
+        equations.extend([f"u{i} ↔ {left[0]}", f"{right[0]} ↔ v{i}"])
+        comparisons.append(combine(out[0], iff, out[1]))
+    cases = []
+    for i in range(8):
+        claim = comparisons[i]
+        for pair in comparisons[i + 8::8]:
+            claim = combine(claim, conj, pair)
+        cases.extend([claim, signed(claim, True)])
+    circuit_names, values = zip(*columns)
+    audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
+
     # Each disjunction is false only when every literal is false.
     # The implication chain requires the opposite signs on all but
     # the final literal. Both have the same unique failing row, so
@@ -242,7 +276,17 @@ def main():
     cases = []
     for row in rows:
         literals = [f"¬{p}" if v else p for p, v in zip(names, row[:24])]
-        cases.append((" ∨ ".join(literals), tuple(candidate != row for candidate in rows)))
+        different = tuple(candidate != row for candidate in rows)
+        cases.append((" ∨ ".join(literals), different))
+
+        # Under those inputs all 104 outputs must match the independently
+        # computed row. Negating the last output must give that row back.
+        inputs = [p if v else f"¬{p}" for p, v in zip(names, row[:24])]
+        outputs = [p if v else f"¬{p}" for p, v in zip(names[24:], row[24:])]
+        given = " ∧ ".join(inputs)
+        result = " ∧ ".join(outputs)
+        cases.append((f"({given}) → ({result})", (True,) * len(rows)))
+        cases.append((f"({given}) → ¬({outputs[-1]})", different))
     audit(binary, names, rows, cases, reversed(equations))
 
 

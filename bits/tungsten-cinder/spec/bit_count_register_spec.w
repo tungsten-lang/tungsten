@@ -126,6 +126,64 @@ use ../lib/cinder
     if fp == 0 || cinder_raw_call2(fp, 0, -1) != 65786 || cinder_raw_call2(fp, 1, -1) != 18
       raise "wrong extracted fields"
 
+  test = ir.gsub("%sum = add i64 %lo, %hi", "%hit = icmp eq i64 %hi, 65531\n  %sum = select i1 %hit, i64 %lo, i64 42")
+  info = ll_scan_module_and_emit_globals(test, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(test) ## i64)
+  func = ll_parse_function(test, src, info, info.fn_spans[0], false)
+  ll_split_field_phis(func)
+  flag = func.blocks[3].phis[1]
+  if flag.ty != LLTY_I1 || flag.dst != func.val_map["hit"] || flag.extra[0][2] != 1 || flag.extra[1][2] != 0
+    raise "expected a constant comparison on each incoming edge"
+  check_field_join(test.gsub("i64 42", "i64 %hi"), true)
+  if cinder_host_arch() == "arm64"
+    obj = cinder_compile_ll_a64(test, true, CinderOptConfig.new(3))
+    fp = cinder_jit_emit_buf(obj.text)
+    if fp == 0 || cinder_raw_call2(fp, 0, -1) != 255 || cinder_raw_call2(fp, 1, -1) != 42
+      raise "wrong field comparison"
+
+# Both parameters are used once in the loop, but only the bound is
+# needed on every path to the back edge.
+-> check_loop_weights()
+  ir = <<~LLVM
+    define i64 @count(i64 %bound, i64 %fallback) {
+    entry:
+      br label %loop
+    loop:
+      %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+      %odd = trunc i64 %i to i1
+      br i1 %odd, label %arm, label %latch
+    arm:
+      %x = add i64 %i, %fallback
+      br label %a
+    a:
+      br label %b
+    b:
+      br label %c
+    c:
+      br label %d
+    d:
+      br label %e
+    e:
+      br label %f
+    f:
+      br label %latch
+    latch:
+      %n = phi i64 [ %i, %loop ], [ %x, %f ]
+      %next = add i64 %n, 1
+      %more = icmp ult i64 %next, %bound
+      br i1 %more, label %loop, label %done
+    done:
+      ret i64 %next
+    }
+  LLVM
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  if func.slot_uses[func.val_slot[func.val_map["bound"]]] <= func.slot_uses[func.val_slot[func.val_map["fallback"]]]
+    raise "latch use should outrank conditional use"
+
+check_loop_weights()
 check_field_selection()
 check_masked_tag()
 check_bit_count_registers()

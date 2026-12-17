@@ -148,6 +148,17 @@ while shift < 64
   check("eight-word toggle [shift]", (other * q).divexact(other), q)
   shift += 1
 
+# The inverse is keyed by the normalized low word. An even divisor
+# can keep the same first limb while the next limb changes that key.
+# Reuse it across widths, then change the key and revisit the first.
+[1, 31, 63].each ->(shift)
+  [4, 8, 4].each ->(limbs)
+    top = 1 << (64 * limbs - 1)
+    q = top + (1 << 128) + 7
+    [5, 5, 6, 5].each ->(second)
+      d = top + (second << 64) + (1 << shift)
+      check("normalized inverse [limbs] [shift] [second]", (q * d).divexact(d), q)
+
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product
 # reaches its full width. The low halves control the middle carry.

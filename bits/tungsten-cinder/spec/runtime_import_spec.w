@@ -94,10 +94,15 @@ LLVM
     code = example.text
     i = 0
     cached = false
+    direct = false
     while i + 8 <= code.len
       if code.read_u32_le(i) == 0xD63F0200 && code.read_u32_le(i + 4) == 0xAA0003FC
         cached = true
+      # LDR Xt, [x28] reads through the pinned address.
+      direct = true if (code.read_u32_le(i) & 0xFFFF_FFE0) == 0xF940_0380
       i += 4
+    if direct != cached
+      raise "expected a direct load through the cached TLS base"
     if cached != (example == obj)
       raise "unexpected loop TLS address caching"
   missing = IMPORT_RUNTIME.gsub("define internal i64 @slow(", "define internal i64 @unrelated(")

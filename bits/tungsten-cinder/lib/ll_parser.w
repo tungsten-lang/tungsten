@@ -3977,6 +3977,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     bi += 1
 
   loop_depth = Array.new(nb, 0)
+  loop_core = nil
   dom_tin = nil
   dom_tout = nil
   seen_at = Array.new(nb, -1)   # seen_at[b] == bei: `b` visited by the walk for back edge `bei`
@@ -4022,9 +4023,19 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         pi += 1
     if !hit_entry
       loop_depth[hdr] = loop_depth[hdr] + 1
+      # In larger loops, mutually exclusive inlined arms can share a
+      # spill slot whose summed uses outweigh an induction variable.
+      # Dominators of this latch run on every trip through it.
+      rank_core = coalesce_latches && wl.size() >= 8 && dom_tin != nil && dom_tin[tail] >= 0
+      if rank_core
+        loop_core = Array.new(nb, false) if loop_core == nil
+        loop_core[hdr] = true
       wi = 0
       while wi < wl.size()
-        loop_depth[wl[wi]] = loop_depth[wl[wi]] + 1
+        member = wl[wi]
+        if rank_core && dom_tin[member] <= dom_tin[tail] && dom_tout[tail] <= dom_tout[member]
+          loop_core[member] = true
+        loop_depth[member] = loop_depth[member] + 1
         wi += 1
     bei += 1
 
@@ -4056,6 +4067,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             if other != bi && blocks[bi].has_call?()
               is_cold_arm = !blocks[other].has_call?()
       blk_w[bi] = is_cold_arm ? 1 : (loop_depth[bi] == 1 ? 32 : 1024)
+      if loop_core != nil && loop_core[bi] && !is_cold_arm
+        # Keep the bonus below the 32x step for a nested loop.
+        blk_w[bi] *= 16
     else
       blk_w[bi] = 1
     bi += 1

@@ -5238,8 +5238,19 @@ LL_IPA_SC = i64[4]
       mask = pred[pred.size() - 1]
       mask.v1 = mask.v1 & low.v1
       pred.push(jump)
+    # If the only use tests the field against a constant, each
+    # predecessor already knows the result. Carry the i1 directly.
+    after = j + 1
+    if uses[high.dst] == 1 && after < blk.insts.size()
+      cmp = blk.insts[after]
+      if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.v0 == high.dst && cmp.k1 == LLOP_IMM
+        field.dst = cmp.dst
+        field.ty = LLTY_I1
+        field.extra.each ->(arg)
+          arg[2] = ll_eval_icmp_imm(cmp.pred, arg[2], cmp.v1, LLTY_I64)
+        after += 1
     blk.phis = [payload, field]
-    blk.insts = blk.insts.slice(1, j - 1) + blk.insts.slice(j + 1, blk.insts.size() - j - 1)
+    blk.insts = blk.insts.slice(1, j - 1) + blk.insts.slice(after, blk.insts.size() - after)
   nil
 
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg)

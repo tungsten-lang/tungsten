@@ -5,7 +5,7 @@
 # Native Tungsten BigInt FFT/NTT & Schönhage–Strassen Multiplication Runtime
 # Replaces runtime/runtime_bigint_fft.c with zero C wrapper overhead.
 #
-# Shared @__w_rt_bigint_tls layout (9216 bytes, zero-initialized on first thread touch):
+# Shared @__w_rt_bigint_tls layout (24576 bytes, zero-initialized on first thread touch):
 #   +0:         w_ssa_ws (u64 ptr)
 #   +8:         w_ssa_ws_cap (u64 limbs)
 #   +16..+24:   w_ntt_workspace[0..1] (2 * u64 ptr)
@@ -26,6 +26,8 @@
 #   +8896..+8927: exact division buffer, capacity, width, reuse count
 #   +8928..+8943: wide divisor count and replacement cursor
 #   +8944..+8975: reuse counts for up to 32 wide divisors
+#   +9216..+16383: temporary division scratch
+#   +16384..+24575: pool and caches described in bigint_rt.w
 
 fn __bi_tls_slot(dummy) (i64) i64
   ll <<~IR
@@ -9404,14 +9406,28 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   __rt_lshr64(lo, count) | ((hi << 1) << (63 - count))
 
+# Cache odd inverses modulo 2^64 for small exact solves. The low
+# word alone determines the inverse, including after normalization.
+# No odd key can match an empty, zero-filled thread-local entry.
+fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
+  Tungsten.alwaysinline!
+  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
+    return raw_load_u64(tls, 16384 + 2168)
+  inv = w_rt_bn_modinv_odd(d)
+  if tls != 0
+    raw_store_u64(tls, 16384 + 2160, d)
+    raw_store_u64(tls, 16384 + 2168, inv)
+  inv
+
 on arm64
   fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
-    Tungsten.noinline!
+    Tungsten.alwaysinline!
     d = low
     if (low & 1) == 0
       d = __bdiv_exact_shift(low, raw_load_u64(dp, 8), ctz(low))
-    inv = w_rt_bn_modinv_odd(d)
-    out = w_rt_bigint_alloc_raw_hot_exact(8)
+    tls = raw_load_u64(__bi_tls_slot(0), 0)
+    inv = __bdiv_exact_inverse(tls, d)
+    out = __bi_alloc_exact_from_tls(tls, 8)
     top = __bdiv_exact_eight((out + 16) ## i64, np, dp, inv ## i64)
     return __bdiv_exact_finish(out, 8, top)
 
@@ -9448,8 +9464,9 @@ on !arm64
           d4 = low
           if (low & 1) == 0
             d4 = __bdiv_exact_shift(low, raw_load_u64(bb, 24), ctz(low))
-          inv4 = w_rt_bn_modinv_odd(d4)
-          out4 = w_rt_bigint_alloc_raw_hot_exact(4)
+          tls = raw_load_u64(__bi_tls_slot(0), 0)
+          inv4 = __bdiv_exact_inverse(tls, d4)
+          out4 = __bi_alloc_exact_from_tls(tls, 4)
           top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
           return __bdiv_exact_finish(out4, 4, top4)
     if an > 0 && bn > 0

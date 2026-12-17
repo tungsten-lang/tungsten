@@ -20,6 +20,7 @@
 #      +1824:        rect_depth (i64)
 #      +1832..+1935: decimal power pointers [0..12]
 #      +1936..+2159: decimal reciprocals [0..13] (ptr, precision in limbs)
+#      +2160..+2175: normalized odd word and its inverse for exact division
 # ==============================================================================
 
 fn __bi_pool() i64
@@ -281,7 +282,10 @@ fn __bi_take_spare_word(tls) (i64) i64
 fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_exact")
   Tungsten.alwaysinline!
-  tls = raw_load_u64(__bi_tls_slot(0), 0)
+  __bi_alloc_exact_from_tls(raw_load_u64(__bi_tls_slot(0), 0), exact_cap)
+
+fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
+  Tungsten.alwaysinline!
   if tls != 0
     if exact_cap == 1
       word = raw_load_u64(tls, 16384 + 1048)

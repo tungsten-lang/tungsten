@@ -403,6 +403,38 @@ table = PropositionTable.new(s.d)
 if table.prove(late, [k.assume(k.neg_tm(vars[126][1]))]) != nil || !table.overflow || table.assignment != nil
   raise "conflicting final hint must leave proof search available"
 
+# A final hint fixes the output. Its defining equation forces both
+# children, even when the equation itself or the named wire is negated.
+gates = []
+i = 1
+while i < 48
+  prev = vars[i - 1][1]
+  wire = vars[i][1]
+  arg = vars[i + 48][1]
+  rhs = k.bin("∨", k.neg_tm(prev), arg)
+  eq = i % 2 == 0 ? k.eq_tm(rhs, k.neg_tm(wire)) : k.neg_tm(k.eq_tm(wire, rhs))
+  gates.push(["gate" + i.to_s, eq])
+  i += 1
+required = k.assume(vars[47][1])
+backward = Goal.new(vars, gates, k.false_tm)
+assignment = PropositionWitness.new(k).find(backward, [required])
+if assignment == nil || prover.checked_assignment(backward, [required], assignment, 128) == nil
+  raise "a forced output lost its inputs"
+if PropositionWitness.new(k).find(backward, [required, k.assume(vars[49][1])]) != nil
+  raise "a forced input contradicted a hint"
+
+# Only rows 1 and 2 allow y. The same equation is true on row 1 and
+# false on row 2. Forcing x as well leaves just row 2.
+relation = k.eq_tm(k.neg_tm(x), y)
+columns = [PropFormula.new(x, 5, OP_NONE), PropFormula.new(relation, 3, OP_NONE),
+           PropFormula.new(y, 7, OP_NONE), PropFormula.new(k.neg_tm(k.neg_tm(x)), 7, OP_NONE)]
+sample = Goal.new([["x", x], ["y", y]], [], k.false_tm)
+assignment = PropositionWitness.new(k).find(sample, [], 7, columns)
+if assignment == nil || assignment[x.vkey].op != OP_TRUE || assignment[y.vkey].op != OP_TRUE
+  raise "a signed equation mixed the demands of different rows"
+if PropositionWitness.new(k).find(sample, [], 3, columns) != nil
+  raise "a contradictory pair of rows survived backward propagation"
+
 # Denying q0 makes this chain alternate. Each alias appears before
 # the expression that determines it, in reverse dependency order.
 equations = []

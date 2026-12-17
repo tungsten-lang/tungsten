@@ -286,6 +286,37 @@ def main():
     circuit_names, values = zip(*columns)
     audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
 
+    # Denying a late output forces the previous output and every
+    # side input. Evaluate all 256 rows independently, including each
+    # shared intermediate signal. Reverse both equations and their order.
+    columns = list(zip(names, zip(*valuations)))
+    equations = []
+    target = 0b01011011
+    for i in range(96):
+        op = conj if i % 2 else disj
+        inputs = (columns[-1], columns[i % 8], columns[(i + 3) % 8],
+                  columns[i // 2], columns[i // 3])
+        # The target row forces both arms of each binary operation.
+        terms = [signed(t, t[1][target] != (op == conj)) for t in inputs]
+        body = terms[0]
+        for term in terms[1:]:
+            body = combine(body, op, term)
+        flip = i % 3 == 0
+        deny = i % 4 == 0
+        wire = f"g{i}", signed(body, flip != deny)[1]
+        columns.append(wire)
+        a, b = signed(wire, flip), body
+        eq = combine(a, iff, b) if i % 2 else combine(b, iff, a)
+        formula, satisfied = signed(eq, deny)
+        assert all(satisfied)
+        equations.append(formula)
+    circuit_names, values = zip(*columns)
+    rows = list(zip(*values))
+    cases = [signed(t, t[1][target]) for t in columns[-8:]]
+    assert all(values.count(False) == 1 for _, values in cases)
+    for premises in (equations, reversed(equations)):
+        audit(binary, circuit_names, rows, cases, premises)
+
     # Each disjunction is false only when every literal is false.
     # The implication chain requires the opposite signs on all but
     # the final literal. Both have the same unique failing row, so

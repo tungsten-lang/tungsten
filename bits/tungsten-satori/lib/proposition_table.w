@@ -433,6 +433,12 @@ PROP_TABLE_FACTS = 16
       demand(goal.concl, 0, -1)
       goal.hyps.each -> (h) demand(h[1], -1, 0)
       hints.each -> (th) demand(th.concl, -1, 0)
+    # First pass fixed output values back through defining equations.
+    # Stay in collection mode so any newly exposed choices wait until
+    # all deterministic requirements have reached the inputs.
+    if @equations != nil
+      while !@ready.empty?() && @live != 0
+        propagate(@ready.pop)
     # A deferred choice can request another equation before its turn.
     # Still visit every queued constraint, including duplicate definitions.
     @collecting = false
@@ -464,6 +470,7 @@ PROP_TABLE_FACTS = 16
   # Store one queue offset per variable, plus one to reserve zero.
   # Prefer a defining expression over an alias such as x ↔ y.
   -> index_equation(t, other)
+    t = prop_parity_operand(t)
     if t.tag != :var
       return
     id = @ids[t.vkey]
@@ -471,8 +478,35 @@ PROP_TABLE_FACTS = 16
       return
     if @equations == nil
       @equations = i64[@yes.size]
-    if @equations[id] == 0 || other.tag != :var
+      @ready = []
+    if @equations[id] == 0 || prop_parity_operand(other).tag != :var
       @equations[id] = @pending.size + 1
+      if (@yes[id] | @no[id]) != 0
+        @ready.push(id)
+
+  # A known literal determines the other side of an equivalence. Consume
+  # the constraint only when every required row has a value. Other rows,
+  # aliases and duplicate definitions still go through the normal queue.
+  -> propagate(id)
+    i = @equations[id] - 1
+    if i < 0 || @pending[i] == nil
+      return
+    yes = @pending[i + 1] & @live
+    no = @pending[i + 2] & @live
+    if ((yes | no) & (-1 - (@yes[id] | @no[id]))) != 0
+      return
+    t = @pending[i]
+    @pending[i] = nil
+    @equations[id] = 0
+    side = t.a.b
+    other = t.b
+    atom = prop_parity_operand(side)
+    if atom.tag != :var || @ids[atom.vkey] != id
+      side, other = other, side
+    while side.tag == :app && side.a.op == OP_NOT
+      yes, no = no, yes
+      side = side.b
+    demand(other, (yes & @yes[id]) | (no & @no[id]), (no & @yes[id]) | (yes & @no[id]))
 
   # On each live row a term is either forced true, forced false or
   # still open. Return both masks through scratch fields so recursion
@@ -548,6 +582,8 @@ PROP_TABLE_FACTS = 16
       @yes[id] = @yes[id] | yes
       @no[id] = @no[id] | no
       @live = @live & (-1 - (@yes[id] & @no[id]))
+      if @collecting && @equations != nil && @equations[id] != 0
+        @ready.push(id)
       return
     op = prop_opcode(t)
     if op == OP_NONE

@@ -485,6 +485,11 @@ and `calc` retain their existing proof blocks.
   choosing branches, then looks up to six connective levels ahead
   at each choice. For example, a final hint `¬P` forces `R` in the
   earlier premise `(P ∧ Q) ∨ R`.
+  A required output can determine the inputs of several gates. Given
+  `R ↔ (P ∨ Q)` and `P ↔ (X ∨ Y)`, a counterexample to `R` must make
+  `P`, `Q`, `X` and `Y` false. Satori follows these requirements back
+  through the equations before choosing values. Either side can name
+  the output, and the output or equation can be negated.
   If an input has a defining equation, the solver can visit that
   equation first. For example, it can use `Q ↔ (P ∧ R)` to determine
   `Q` before choosing a side of `Q ∨ S`. Each queued equation runs
@@ -2117,6 +2122,9 @@ and disjunctions of up to 40 outputs. The audit evaluates both circuits
 for every input and checks the intermediate values in each counterexample.
 Another 40 formulas compare circuits that regroup equivalences, factor
 common inputs and implement a Boolean selector in two different ways.
+The audit also checks all 256 input assignments to 96 connected gates.
+It tests eight output claims with the defining equations in each order,
+checking the unique counterexample to each claim.
 A further 112 formulas use 128 variables.
 Of these, 96 have a unique falsifying assignment, so the audit can
 check every reported value without enumerating the entire truth table.

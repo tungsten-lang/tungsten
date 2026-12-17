@@ -1,4 +1,5 @@
 PROP_GRAPH_ATOMS = 256
+PROP_GRAPH_FACTS = 256
 
 # A binary clause a ∨ b gives two implications, ¬a → b and ¬b → a.
 # In a large sequent, finding two paths between opposite literals avoids
@@ -25,8 +26,12 @@ PROP_GRAPH_ATOMS = 256
     @k = @prover.k
     @assignment = nil
 
+  -> reset_atoms
+    @atoms = []
+    @ids = {}
+
   -> prove(goal, hints)
-    if goal.hyps.size + hints.size > 256
+    if goal.hyps.size + hints.size > PROP_GRAPH_FACTS
       return nil
     nodes = [4096]
     if !@prover.auto_small_term?(goal.concl, nodes)
@@ -62,8 +67,7 @@ PROP_GRAPH_ATOMS = 256
   -> circuit(target, facts, hint_count)
     if !facts.any?(-> (th) circuit_fact?(th.concl))
       return nil
-    @atoms = []
-    @ids = {}
+    reset_atoms
     PropositionCircuit.new(@prover, self).prove(target, facts, hint_count)
 
   -> circuit_fact?(t)
@@ -108,8 +112,7 @@ PROP_GRAPH_ATOMS = 256
     pending.push(@k.assume(@k.neg_tm(goal.concl)))
     pending.push(@k.truth)
     pending.push(@k.not_intro(@k.false_tm, @k.assume(@k.false_tm)))
-    @atoms = []
-    @ids = {}
+    reset_atoms
     @clauses = [nil]
     while !pending.empty?()
       th = prop_reduce(@prover, pending.pop, pending)
@@ -569,7 +572,7 @@ PROP_GRAPH_ATOMS = 256
 
   # A fact about an output can hide the definition that connects it to
   # another output. Keep the input values, but use facts about defined
-  # outputs as premises of a small table over their representatives.
+  # outputs as premises over their representatives.
   -> by_outputs(target)
     if !@has_gate || @conditions.empty?() || @budget <= 0
       return nil
@@ -582,7 +585,7 @@ PROP_GRAPH_ATOMS = 256
         if id == nil || @definitions[id >> 1] == nil
           next
         @known[id >> 1] = nil
-      if pending.size >= PROP_TABLE_FACTS
+      if pending.size >= PROP_GRAPH_FACTS
         return nil
       pending.push(th)
     if pending.empty?()
@@ -595,8 +598,71 @@ PROP_GRAPH_ATOMS = 256
       eq = outputs(th.concl)
       if eq != nil
         facts.push(@k.eq_mp(eq, th))
-    proof = PropositionTable.new(@d).check_outputs(goal.concl.b, facts, @visible)
+    proof = check_conditions(goal.concl.b, facts)
     proof == nil ? nil : @k.eq_mp(@k.sym(goal), proof)
+
+  # For a larger condition, keep the same abstraction as the table.
+  # A solver on the original terms would expand the gates again. This
+  # private graph works on columns and cannot report a counterexample.
+  -> check_conditions(target, facts)
+    if facts.size <= PROP_TABLE_FACTS
+      table = PropositionTable.new(@d)
+      proof = table.check_outputs(target, facts, @visible)
+      if !table.overflow
+        return proof
+    graph = PropositionImplications.new(@prover)
+    graph.reset_atoms
+    pairs = []
+    conclusion = project(target, graph, pairs)
+    if conclusion == nil
+      return nil
+    premises = []
+    facts.each -> (th)
+      term = project(th.concl, graph, pairs)
+      if term == nil
+        return nil
+      premises.push(term)
+    goal = Goal.new([], [], conclusion)
+    proof = graph.solve(goal, premises.map -> (t) @k.assume(t))
+    if proof == nil
+      return nil
+    # Discharge the selected abstract assumptions before substitution.
+    # Only their concrete proofs should contribute dependencies.
+    used = []
+    premises.each_with_index -> (term, i)
+      if hyps_has?(proof.hyps, term)
+        proof = @k.disch(term, proof)
+        used.push(facts[i])
+    if !proof.hyps.empty?()
+      return nil
+    proof = @k.inst(proof, pairs)
+    while !used.empty?()
+      proof = @k.mp(proof, used.pop)
+    proof
+
+  -> project(t, graph, pairs)
+    @budget -= 1
+    if @budget < 0
+      return nil
+    if t.op == OP_TRUE || t.op == OP_FALSE
+      return t
+    op = prop_opcode(t)
+    if op == OP_NOT
+      child = project(t.b, graph, pairs)
+      return child == nil ? nil : @k.neg_tm(child)
+    if op != OP_NONE && @visible[t.h]
+      a = project(t.a.b, graph, pairs)
+      if a == nil
+        return nil
+      b = project(t.b, graph, pairs)
+      return b == nil ? nil : mk_app_raw(mk_app_raw(t.a.a, a), b)
+    id = graph.intern(t, 0)
+    if id == nil
+      return nil
+    i = id >> 1
+    if i == pairs.size
+      pairs.push([mk_var("p" + i.to_s, ty_bool), t])
+    pairs[i][0]
 
   # Preserve the outer logical connectives. Only replace their leaves,
   # so shared gate bodies can each occupy one table column.

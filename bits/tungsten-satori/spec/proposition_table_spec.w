@@ -136,6 +136,24 @@ if proof == nil || !tm_eq(proof.concl, target) || proof.tags != ["axiom:colors"]
 if !hyps_has?(proof.hyps, red_gate) || !hyps_has?(proof.hyps, dual)
   raise "output comparison discharged a defining equation"
 
+# More than six output columns and sixteen premises. User variables
+# deliberately share names with the graph's temporary columns.
+chain_facts = [k.assume(red_gate), k.assume(dual), k.assume(k.bin("⇒", colors.concl.b, peer))]
+last = peer
+18.times -> (index)
+  wire = mk_var("p" + index.to_s, ty_bool)
+  chain_facts.push(k.assume(k.bin("⇒", last, wire)))
+  last = wire
+proof = graph.circuit(last, chain_facts + [hint, colors], 2)
+if proof == nil || !tm_eq(proof.concl, last) || proof.tags != ["axiom:colors"] || proof.hyps.size != chain_facts.size
+  raise "wide output proof lost a condition or retained an unused hint"
+chain_facts.each -> (th)
+  if !hyps_has?(proof.hyps, th.concl)
+    raise "an abstract column escaped into a circuit proof"
+chain_facts[1] = k.assume(swapped)
+if graph.circuit(last, chain_facts + [colors], 1) != nil || graph.assignment != nil
+  raise "wide output proof merged colliding inputs or returned an abstract witness"
+
 enabled = k.eq_tm(output, k.bin("∧", x, hint.concl))
 target = k.eq_tm(output, x)
 proof = graph.circuit(target, [k.assume(enabled), hint], 1)

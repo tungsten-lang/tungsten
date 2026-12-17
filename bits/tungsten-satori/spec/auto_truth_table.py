@@ -229,6 +229,25 @@ def main():
         for op in operators:
             cases.append(combine(combine(x, op, y), implies, combine(u, op, v)))
         cases.append(combine(combine(x, disj, y), implies, combine(v, conj, u)))
+
+    # Cross the table's column and premise limits. Alternate circuits
+    # at each implication, then require the result on the opposite side.
+    for width in (8, 16, 24, 40):
+        xs, ys = zip(*wires[-width:])
+        some, every = xs[0], xs[0]
+        other_some, other_every = ys[0], ys[0]
+        chain = ys[-1]
+        for i in range(1, width):
+            some = combine(some, disj, xs[i])
+            every = combine(every, conj, xs[i])
+            other_some = combine(ys[i], disj, other_some)
+            other_every = combine(ys[i], conj, other_every)
+            step = combine(ys[i - 1], implies, xs[i])
+            chain = combine(step, implies, chain)
+        cases.append(combine(xs[0], implies, chain))
+        cases.append(combine(every, implies, other_every))
+        cases.append(combine(some, implies, other_some))
+        cases.append(combine(some, implies, other_every))
     circuit_names, values = zip(*columns)
     audit(binary, circuit_names, list(zip(*values)), cases, reversed(equations))
 

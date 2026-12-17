@@ -31,6 +31,20 @@ bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
 "$(bin/commands/toolchain.sh cc)" -O3 -fmerge-all-constants -c collatz.ll -o clang.o
 ```
 
+### Native runtime imports
+
+On ARM64 macOS, optimized executable links with `-O3 --no-debug` and
+`--lto` or `--full-lto` can inline unsigned BigInt construction, release
+and exact division. Cinder records the runtime's own IR in the cached
+native archive. Imported code shares the archive's thread-local pool
+and calls its out-of-line helpers. The program object cache key covers
+the imported IR. Native object files supplied by the caller remain opaque.
+
+The optimization requires internalization and inlining. Debug builds,
+dynamic exports, legacy or explicitly supplied runtime archives and
+modules with more than eight direct division calls use the normal link
+path. The call limit bounds code growth from the division dispatcher.
+
 ## Comparing release performance
 
 Run the paired benchmark from a checkout with a built compiler. The default

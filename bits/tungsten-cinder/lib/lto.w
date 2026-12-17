@@ -54,6 +54,8 @@ use ./lto_strings
     e += 1
   bb.slice_ascii(off, e)
 
+CINDER_RT_IMPORTS = "; cinder runtime imports v1\n"
+
 # Extract embedded LTO IR string from `bb[base_off .. base_off + obj_len)` (`Mach-O 64`, `ELF64`, or raw `CNDRLTO1`).
 # Returns `ir_str` or `nil` if the object is a plain native non-LTO object.
 -> cinder_extract_lto_from_slice(bb, base_off, obj_len)
@@ -124,11 +126,14 @@ use ./lto_strings
 -> cinder_extract_lto_from_file(path)
   bb = cinder_read_raw_file_buf(path)
   return nil if bb == nil
-  cinder_extract_lto_from_slice(bb, 0, bb.len)
+  ir = cinder_extract_lto_from_slice(bb, 0, bb.len)
+  ir != nil && ir.starts_with?(CINDER_RT_IMPORTS) ? nil : ir
 
 # Inspect a Unix static archive `.a` (`!<arch>\n`):
-# Returns `[lto_ir_list, has_native_non_lto_members_bool]`, or `nil` if not a valid `ar` archive.
--> cinder_extract_lto_from_archive(ar_path)
+# Returns `[lto_ir_list, has_native_members_bool]`, or nil for an invalid archive.
+# A runtime import payload only describes part of its member. Ordinary
+# archive inputs must still link the complete native member.
+-> cinder_extract_lto_from_archive(ar_path, imports_only = false)
   bb = cinder_read_raw_file_buf(ar_path)
   return nil if bb == nil || bb.len < 8
   return nil if bb.slice_ascii(0, 8) != "!<arch>\n"
@@ -162,7 +167,7 @@ use ./lto_strings
                 real_name.starts_with?("__.SYMDEF")
     if !is_symdef && data_len >= 16
       ir = cinder_extract_lto_from_slice(bb, data_start, data_len)
-      if ir != nil
+      if ir != nil && ir.starts_with?(CINDER_RT_IMPORTS) == imports_only
         irs.push(ir)
       else
         has_native = true
@@ -740,6 +745,7 @@ LTO_SC = i64[4]
     limit = cinder_blen(src)
     attrs = mod_attrs_list[mi]
     ends = mod_body_ends[mi]
+    importing = src.starts_with?(CINDER_RT_IMPORTS)
     ren = mod_renames[mi]
     sdelta = mod_slab_delta[mi]
 
@@ -806,6 +812,9 @@ LTO_SC = i64[4]
             sec_inits.push(init_nm)
           else
             emit_this_fn = false
+        elsif importing && used_syms_all[target_fn_nm] != nil
+          # The archive owns externally retained definitions.
+          emit_this_fn = false
         elsif defined_fns[target_fn_nm] == true
           # Strong definition already emitted in an earlier LTO module (e.g. shared Core seam or weak stub)
           emit_this_fn = false
@@ -1065,6 +1074,92 @@ LTO_SC = i64[4]
         out_sb << cinder_ascii_distance_ir()
   out_sb.to_s()
 
+# The native member remains the definition of every runtime export. Its
+# payload is a small set of optional inlining bodies, never a replacement
+# for the member. Resolve the helper names from this build's module index.
+CINDER_RT_ALIAS = "__cinder_rt."
+CINDER_RT_POOL = "__w_rt_bigint_tls"
+CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_divexact"]
+
+# Each public root is a forwarding wrapper around a generated function.
+# Follow that first edge and then only alwaysinline helpers. A private
+# symbol outside this closure needs a native definition in the same object.
+-> cinder_embed_runtime_imports(src, mod, writer)
+  todo = []
+  seen = {}
+  entries = {}
+  i = 0
+  while i < CINDER_RT_ROOTS.size()
+    todo.push(CINDER_RT_ROOTS[i])
+    i += 1
+  out = StringBuffer(16384)
+  out << CINDER_RT_IMPORTS
+  ren = {}
+  i = 0
+  while i < todo.size()
+    name = todo[i]
+    i += 1
+    return nil if todo.size() > 512
+    next if seen[name] != nil || name.starts_with?("llvm.")
+    seen[name] = true
+    sid = mod.sym_to_id[name]
+    return nil if sid == nil
+    root = CINDER_RT_ROOTS.include?(name)
+    idx = mod.fn_span_by_sym_id[sid]
+    if idx == nil
+      return nil if root
+      if mod.sym_kind[sid] == LLSYM_EXT_FN
+        # Module assembly kernels have a declaration and a local definition.
+        ren[name] = CINDER_RT_ALIAS + name
+        next
+      # Use the archive's TLS descriptor. A second definition would give
+      # allocation and release different per-thread pools.
+      return nil if name != CINDER_RT_POOL || mod.sym_kind[sid] != LLSYM_TLS
+      out << "@" + name + " = external thread_local global i64, align 8\n"
+      ren[name] = CINDER_RT_ALIAS + name
+      next
+    span = mod.fn_spans[idx]
+    hdr = lto_normalize_define_hdr(span[0], mod.attr_groups, false)
+    if !root && entries[name] == nil && hdr.index("alwaysinline") == nil
+      # Retain out-of-line calls through hidden aliases. Do not duplicate
+      # the slow allocation paths, or expose private compiler names.
+      ren[name] = CINDER_RT_ALIAS + name
+      next
+    return nil if hdr.index("noinline") != nil || span[2] - span[1] > 16384
+    body = src.slice(span[1], span[2] - span[1])
+    if hdr.index("alwaysinline") == nil
+      hdr = hdr.gsub("inlinehint ", "")
+      hdr = hdr.slice(0, hdr.size() - 1) + "alwaysinline {"
+    out << hdr
+    out << "\n"
+    out << body
+    out << "\n"
+    refs = {}
+    lto_collect_sym_refs(body, false, refs)
+    names = refs.keys
+    j = 0
+    while j < names.size()
+      entries[names[j]] = true if root
+      todo.push(names[j])
+      j += 1
+  # Bail out if code generation discarded a required helper.
+  names = ren.keys
+  i = 0
+  while i < names.size()
+    name = names[i]
+    sym = writer.sym_map[macho_mangle(name)]
+    return nil if sym == nil || writer.sym_bind[sym] != MSYM_LOCAL
+    section = name == CINDER_RT_POOL ? MSEC_TVARS : MSEC_TEXT
+    return nil if writer.sym_sec[sym] != section
+    i += 1
+  i = 0
+  while i < names.size()
+    name = names[i]
+    sym = writer.sym_map[macho_mangle(name)]
+    writer.define_sym(ren[name], writer.sym_sec[sym], writer.sym_off[sym], MSYM_HIDDEN)
+    i += 1
+  writer.set_lto_ir(lto_rename_body(out.to_s(), ren))
+
 # ---- 3. Runtime Hot-Boundary Fat-LTO Module (`cinder-rt-lto-v1`) ----
 #
 # Provides exact `alwaysinline` LLVM IR definitions for the hot BigInt recycler & size-finisher
@@ -1091,6 +1186,21 @@ LTO_SC = i64[4]
     return true if start == found
     found = text.index(needle, start)
   false
+
+# Declarations, comments and strings do not justify opening the archive.
+# Bound expansion of the multi-block divider. A module with many such
+# calls stays on the ordinary shared implementation.
+-> cinder_needs_runtime_imports?(src)
+  divide = "call i64 @w_bigint_divexact("
+  if cinder_ll_has_code?(src, divide)
+    pos = src.index(divide)
+    count = 0
+    while pos != nil
+      count += 1
+      return false if count > 8
+      pos = src.index(divide, pos + divide.size())
+    return true
+  cinder_ll_has_code?(src, "call i64 @w_rt_bigint_from_u64(") || cinder_ll_has_code?(src, "call void @w_bigint_release_extern(")
 
 # The compiler itself embeds this header in @__static_slab. Only a
 # definition at the start of a line identifies the runtime module.

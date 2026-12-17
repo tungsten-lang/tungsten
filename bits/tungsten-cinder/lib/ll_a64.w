@@ -11,6 +11,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./lto
 use ./ll_a64_loops
 use ./ll_a64_dot
 use ./ll_a64_count
@@ -315,6 +316,12 @@ use ./par
 
   -> compute_layout
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
+    pool_sid = nil
+    if @is_macho && @mod_info != nil && !@fn_ir.uses_ic && @opt_cfg.pass_enabled?("licm")
+      pool_sid = @mod_info.sym_to_id[CINDER_RT_ALIAS + CINDER_RT_POOL]
+      pool_sid = nil if pool_sid != nil && @mod_info.sym_kind[pool_sid] != LLSYM_TLS
+    pool_used = false
+    back_edge = false
     max_stack_args = 0
     max_phis = 0
     wide_phi = false
@@ -335,6 +342,7 @@ use ./par
         prs_t = blk.phis[pi_t].extra
         pk_t = 0
         while pk_t < prs_t.size()
+          back_edge = true if pool_sid != nil && prs_t[pk_t][0] >= bi
           check_sym_tls_call(prs_t[pk_t][1], prs_t[pk_t][2])
           pk_t += 1
         pi_t += 1
@@ -346,6 +354,7 @@ use ./par
         check_sym_tls_call(ins.k1, ins.v1)
         check_sym_tls_call(ins.k2, ins.v2)
         if op == :call_asm
+          pool_sid = nil
           # Even an empty template may stage arguments in x0..x7.
           needs_frame = true
           @has_inline_asm = true if ins.extra[0] != ""
@@ -362,6 +371,9 @@ use ./par
         elsif op == :frem
           @has_any_call = true
         elsif op == :intrinsic
+          if pool_sid != nil && ins.pred == "threadlocal.address.p0" && ins.extra != nil && ins.extra.size() == 1
+            arg = ins.extra[0]
+            pool_used = true if arg[1] == LLOP_SYM && arg[2] == pool_sid
           if ins.extra != nil
             ai_t = 0
             while ai_t < ins.extra.size()
@@ -375,6 +387,8 @@ use ./par
           needs_frame = true
         elsif op == :call
           @has_any_call = true
+          if pool_sid != nil && (ins.k0 != LLOP_SYM || !@mod_info.sym_list[ins.v0].starts_with?(CINDER_RT_ALIAS))
+            pool_sid = nil
           if ins.k0 == LLOP_SYM
             cnm = @mod_info.sym_list[ins.v0]
             if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
@@ -410,6 +424,12 @@ use ./par
             max_stack_args = st_n if st_n > max_stack_args
         ii += 1
       bi += 1
+
+    # In loops calling only the imported runtime helpers, reuse the inline
+    # cache register for the TLS address. The pointed-to pool can change.
+    if pool_sid != nil && pool_used && back_edge && !@has_returns_twice && !@fn_ir.is_preserve_most
+      @fn_ir.uses_ic = true
+      @fn_ir.ic_sym_id = pool_sid
 
     # Check incoming stack parameters (`> 8` GPR or `> 8` FP params require FP-relative stack access)
     has_in_stack_params = false
@@ -615,7 +635,7 @@ use ./par
   # Materialize symbol address into `rd`
   -> load_sym_addr(rd, sym_id, addend = 0)
     if sym_id == @fn_ir.ic_sym_id && @fn_ir.uses_ic
-      # Cached thread-local `@.ic` pointer in x28!
+      # Cached thread-local address in x28.
       if addend == 0
         @a.mov_r(rd, R_X28)
       else
@@ -5100,5 +5120,6 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     ccall("w_eputs", "\[cinder-profile\] phases (ms): scan_globals=" + ms_scan.to_s() + " ipa_summaries=" + ms_ipa.to_s() + " mod_asm=" + ms_asm.to_s() + " ir_parse=" + ms_prs.to_s() + " ir_opt=" + ms_opt.to_s() + " a64_codegen=" + ms_cg.to_s())
     if is_macho
       ccall("w_eputs", "\[cinder-profile\] sections (bytes): __text=" + writer.text.len.to_s() + " __const=" + writer.rodata.len.to_s() + " __data_const=" + writer.const_data.len.to_s() + " __data=" + writer.data.len.to_s() + " __bss=" + writer.bss_size.to_s() + " syms=" + writer.sym_names.size().to_s() + " text_relocs=" + writer.text_rel_off.size().to_s())
+  cinder_embed_runtime_imports(src, mod_info, writer) if runtime_slice && is_macho
   cfg.print_report("aot-a64") if cfg.print_passes
   writer

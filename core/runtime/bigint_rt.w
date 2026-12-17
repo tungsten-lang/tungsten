@@ -2985,6 +2985,11 @@ fn __bi_release_tagged(v) (i64) i64
   cap = raw_load_u32(b, 8)
   tls = raw_load_u64(__bi_tls_slot(0), 0)
   if tls != 0 && cap <= 32768
+    # The common construct/release pair just emptied the word slot.
+    # Use its fixed offset and known capacity when nothing is displaced.
+    if cap == 1 && raw_load_u64(tls, 16384 + 1048) == 0
+      raw_store_u64(tls, 16384 + 1048, b | (1 << 48))
+      return 0
     return __bi_park_live(tls + 16384, b, cap)
   w_rt_bigint_release_if_live(b)
 

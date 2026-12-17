@@ -285,7 +285,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   tc_sig = file?(tc) ? cinder_hash_file_content(tc) : "no-tc"
   cn_sig = cinder_backend_digest(root)
   tune_sig = cinder_native_rt_tuning_sig()
-  key = "runtime-w-v3|" + tgt + "|" + rt_cfg.cpu().identity() + "|" + rt_cfg.mtune + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
+  key = "runtime-w-v4|" + tgt + "|" + rt_cfg.cpu().identity() + "|" + rt_cfg.mtune + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
   ar_name = "runtime-w-v1-" + cinder_fnv64_hex(key) + ".a"
   comp_dir = cinder_comp_cache_dir(root)
   ar_path = comp_dir + "/" + ar_name
@@ -1137,6 +1137,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   prof = env("CINDER_PROFILE") == "1"
   t_lto0 = clock
   compact_calls = false
+  if cfg.lto_enabled?() && pt[0] == "arm64" && pt[1] == "macos"
+    imports = cinder_native_runtime_imports(src, root, target_triple, cfg)
+    lto_mods.push(imports) if imports != nil
   if cfg.lto_enabled?() && cinder_ll_needs_rt_hot_lto?(src)
     rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
     use_native_ic = (rt_env_ov != nil && rt_env_ov != "") || file?(root + "/core/runtime/program_slice.w")
@@ -1235,6 +1238,18 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     ld_lbl = used_direct ? "direct-link" : "system-ld"
     << "  cinder codegen: " + cg_ms.to_s() + " ms | " + ld_lbl + ": " + ld_ms.to_s() + " ms (" + cfg.summary() + ")"
   ok_ld
+
+# Only borrow bodies from the archive this link will use. The payload
+# participates in the module object key along with the application IR.
+-> cinder_native_runtime_imports(src, root, target_triple, cfg)
+  return nil if cfg.opt_level < 3 || cfg.debug || !cfg.pass_enabled?("lto-internalize") || !cfg.pass_enabled?("always-inline")
+  override = env("TUNGSTEN_RUNTIME_ARCHIVE")
+  return nil if (override != nil && override != "") || env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" || env("CINDER_LEGACY_C_RT") == "1"
+  return nil if !cinder_needs_runtime_imports?(src)
+  archive = cinder_ensure_native_w_runtime_archive(root, target_triple, cfg)
+  return nil if archive == ""
+  imports = cinder_extract_lto_from_archive(archive, true)
+  imports != nil && imports[0].size() == 1 ? imports[0][0] : nil
 
 # Build (once, content-addressed) and return a cached Fat-LTO `.o` (`cinder-rt-lto-v1-<hash>.o` in `<store>/compile/`)
 # containing the hot BigInt allocator/release/finisher inlineable boundaries!

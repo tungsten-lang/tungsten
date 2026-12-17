@@ -70,6 +70,23 @@ use ../lib/cnf
     File.unlink(path)
 
 describe "Parallel plain DIMACS input" ->
+  it "keeps explicit clause lengths for certificate readers on large mappings" ->
+    # Cross both thresholds for compact search storage with empty clauses.
+    path = "/tmp/wassat-mmap-certificate.cnf"
+    text = "p cnf 200001 8400000\n200001 0\n" + "0\n" * 8399998 + "-1 2 0\n"
+    raise "write failed" unless write_file(path, text)
+    mapping = File.mmap(path)
+    begin
+      f = wassat_parse_cnf_mapped(mapping, false)
+      lengths = f["flat_lens"]
+      expect(lengths.size >= 8400000).to eq(true)
+      expect([lengths[0], lengths[1], lengths[8399999]]).to eq([1, 0, 2])
+      expect(f["flat_offs"][8399999]).to eq(1)
+      expect(f["flat_lits"][1]).to eq(-1)
+    ensure
+      mapping.close
+      File.unlink(path)
+
   it "matches the scanner's shape, signed literals and offsets for both layouts" ->
     text = "p cnf 123456 9\n1 -2 0\n-123456 0\n1 -2 3 0\n1 2 3 4 0\n1 2 3 4 5 0\n0\n0\n1 2 3 4 5 -6 0\n7 0\n"
     expect(mmap_check_chunks(text, 2)).to eq(true)

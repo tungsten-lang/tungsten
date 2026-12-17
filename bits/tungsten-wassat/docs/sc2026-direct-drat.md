@@ -2,24 +2,37 @@
 
 After [replacing all ten CaDiCaL proofs](sc2026-wassat-drat.md), 84
 UNSAT results still relied on a separate proof generator. Wassat now
-produces independently replayed DRAT for **71 of those 84**. Each run
+produces independently replayed DRAT for **74 of those 84**. Each run
 starts with the original DIMACS formula and writes a single ASCII DRAT
 file. The operator selects the mode. No external solver, proof
 converter, stored solution or instance list is consulted during a run.
 
-| Evidence for the 193 UNSAT results | Before | First pass | Second pass |
-| --- | ---: | ---: | ---: |
-| Wassat DRAT | 45 | 103 | 116 |
-| Wassat VeriPB | 43 | 43 | 43 |
-| Wassat circuit certificate | 21 | 21 | 21 |
-| Separate proof tools | 84 | 26 | 13 |
+| Evidence for the 193 UNSAT results | Before | First pass | Second pass | Third pass |
+| --- | ---: | ---: | ---: | ---: |
+| Wassat DRAT | 45 | 103 | 116 | 119 |
+| Wassat VeriPB | 43 | 43 | 43 | 43 |
+| Wassat circuit certificate | 21 | 21 | 21 | 21 |
+| Separate proof tools | 84 | 26 | 13 | 10 |
 
 Together with 207 SAT models, Wassat directly generated evidence for
-**387 of 400** inputs. The aggregate retains verified evidence for
-the other 13. All 400 generation times are within 5,000 seconds per
-input. Replay is timed separately. This is a collection of selected
-local trials across builds and modes. It does not measure an automatic
-single-configuration competition run.
+**390 of 400** inputs. The aggregate retains verified evidence for
+the other ten. All 400 generation times are within 5,000 seconds per
+input. Replay is timed separately. These are selected local trials
+across builds and explicitly chosen modes.
+
+## Third pass on the remaining 13
+
+One release binary generated **three more proofs** totaling 288,055,609
+bytes in 209.781 seconds. All three files matched the proofs replayed
+against the original inputs during development, byte for byte. The
+table pairs the final build's generation times with the independent
+replay times for those same files.
+
+| Input | Mode | Generation (s) | Replay (s) | Additions |
+| --- | --- | ---: | ---: | ---: |
+| `128.smt2` | `reach-drat` | 45.667 | 363.910 | 1,317,124 |
+| `168.smt2` | `reach-drat` | 158.248 | 949.698 | 3,485,899 |
+| `SocialGolfers-6-6-7-cp_c18` | `design-drat` | 5.866 | 29.039 | 431,617 |
 
 ## Second pass on the remaining 26
 
@@ -98,6 +111,23 @@ unchanged UNSAT input previously using a separate generator.
 
 ## How Wassat derives the clauses
 
+* In a [word circuit](../lib/reach_drat.w), each step picks a result
+  from a required set of 12-bit words. A pigeonhole proof establishes
+  that every slot holds one of those words. Wassat proposes a reachable
+  set for each of the 4,096 possible initial words. Each set omits a
+  required word, so a model must have a first step outside its set.
+  Wassat maps the inputs, controls and gates of that step to a shared
+  circuit. Its CDCL solver refutes the combination of a legal start and
+  an escaping step. Replay checks the mapping and the refutation without
+  needing to trust the simulation.
+* For [Social Golfers](../lib/affine_design/drat.w), Wassat takes a fixed
+  partition of the players and three free rounds. It names the groups
+  in each round by their member in the first fixed class. The first
+  free round gives the columns of two Latin squares. The other rounds
+  give their entries. A repeated pair of entries would require two
+  players to meet twice. Wassat proves the row and symbol permutations
+  used to normalize the squares, then refutes the existence of this
+  orthogonal pair of order six with CDCL.
 * For a resource shortage Wassat groups alternatives into slots and
   checks competing uses by propagation. It also handles a choice that
   requires a second selection, such as a room. The planning proof
@@ -178,7 +208,7 @@ unchanged UNSAT input previously using a separate generator.
 The [measurement table](sc2026-direct-drat.csv) names each checker.
 `drat-trim` checked three ordinary search proofs and five propagation
 trees. The standalone [extension checker](../competition/check_extensions.cpp)
-verified the other 63. It checks reverse unit propagation (RUP) and a
+verified the other 66. It checks reverse unit propagation (RUP) and a
 restricted form of resolution asymmetric tautology (RAT). For RAT it
 verifies all resolvents on the newest extension variable. It requires
 the empty clause and has no knowledge of the problem families.
@@ -230,7 +260,7 @@ hashes and the timing arithmetic as follows.
 
 ```sh
 python3 -B "$bit/benchmarks/sc2026_certified.py" "$sc/main" \
-  "$sc/no-cadical/tail26/verified" --hashes-only \
+  "$sc/no-cadical/tail13/verified" --hashes-only \
   --replacements "$bit/docs/sc2026-wassat-drat.csv" \
   --direct-drat "$bit/docs/sc2026-direct-drat.csv"
 ```
@@ -242,12 +272,11 @@ needed for the other evidence formats.
 
 ## Remaining cases
 
-The 13 remaining cases include two word reachability problems and two
-modular squares. The other nine use functional circuit elimination,
-product cancellation, threshold diffusion, packing, a projective plane,
-project scheduling, signed multiplication, sorting and
-4/8 interval coloring on 147 sites. To list their input hashes and
-generators from the manifests alone, run the following command.
+Two of the ten remaining cases are modular squares. The other eight use
+functional circuit elimination, product cancellation, threshold diffusion,
+packing, project scheduling, signed multiplication, sorting and 4/8
+interval coloring on 147 sites. To list their input hashes and generators
+from the manifests alone, run the following command.
 
 ```sh
 (

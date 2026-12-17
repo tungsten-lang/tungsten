@@ -18,7 +18,7 @@ use decoder
         marks[y] = stamp; queue[tail] = y; tail += 1
   1
 
--> wassat_affine_design_verify(formula, d, m, stop)
+-> wassat_affine_design_verify(formula, d, m, stop, layout = nil)
   nv = formula["nvars"]; nc = formula["flat_ncl"]; lits = formula["flat_lits"]; offs = formula["flat_offs"]; lens = formula["flat_lens"]
   nw = d["nwords"]; q = d["rounds"]; n = d["players"]; which = d["which"]; coord = d["coordinates"]; phase = d["phases"]
   grid = d["grid"]; eq = d["equalities"]; domains = i64[nw]; w = 0
@@ -154,6 +154,9 @@ use decoder
   # (q+1)*q*C(q,2) = C(q^2,2) forces every group to have q players and every
   # pair to occur exactly once. These parallel classes form an affine plane.
   m[23] = 1
+  if layout != nil
+    layout["domains"] = domains
+    layout["parent"] = parent
   # Pair counting forces an affine plane of order q; its projective completion
   # must satisfy the Bruck-Ryser necessary condition (1949, Theorem 1).
   # https://doi.org/10.4153/CJM-1949-009-2

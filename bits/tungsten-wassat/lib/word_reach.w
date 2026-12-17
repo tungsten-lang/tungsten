@@ -195,7 +195,7 @@
 # A stage introduces exactly one new word. Each alternatives list is
 # widened to include every term of its arity at ANY stage, ignoring
 # order restrictions. This can lose refutations but cannot add one.
--> wassat_reach_program(n,g,units,primary,support,defs,uses,roots,m) (i64 i32[] i32[] i32[] i64[] i32[] i8[] i8[] i64[]) bool
+-> wassat_reach_program(n,g,units,primary,support,defs,uses,roots,m,ids) (i64 i32[] i32[] i32[] i64[] i32[] i8[] i8[] i64[] i32[]) bool
   stack = i32[4096]; terms = i32[4096]
   stamp = i32[support.size]; cache = i32[support.size]; table = i32[131072]
   words = (1 << n)-1
@@ -236,6 +236,9 @@
       id = wassat_reach_intern(term,0,g,stamp,cache,table,defs,uses,m)
       return false if id < 45
       roots[id] |= m[12]
+      if ids.size > 0
+        return false if ids[term] != 0 && ids[term] != id
+        ids[term] = id
       j += 1
     seen |= fresh
     i += 1
@@ -301,7 +304,7 @@
 # Kinds 0..3 stand for the initial constraint and then transitions
 # with zero, one or two earlier words. List gates in topological order,
 # followed by the disjuncts to test for each kind.
--> wassat_reach_closure(values,defs,uses,roots,m) (i32[] i32[] i8[] i8[] i64[]) bool
+-> wassat_reach_closure(values,defs,uses,roots,m,closed) (i32[] i32[] i8[] i8[] i64[] i32[]) bool
   order = i32[8*m[2]]; head = i32[9]
   state = i64[m[2]]; controls = i64[24]
   top = 0 ## i64
@@ -353,11 +356,11 @@
   # Split the 4096 possible starts into disjoint residue classes. The
   # program and the fixed-slot tables are read-only after this point.
   workers = 1
-  if m[2] >= 1024 && env("WASSAT_SEQUENTIAL") != "1"
+  if closed.size == 0 && m[2] >= 1024 && env("WASSAT_SEQUENTIAL") != "1"
     workers = System.cpu_count
     workers = 4 if workers > 4
   if workers <= 1
-    return wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,0,1) && m[0] == 4096
+    return wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,0,1,closed) && m[0] == 4096
   totals = i64[16*workers]
   handles = []
   i = 0
@@ -381,7 +384,7 @@
     m = i64[14]
     m[11] = deadline
     state = i64[nodes]
-    ok = wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,offset,stride)
+    ok = wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,offset,stride,i32[0])
     slot = 16*offset
     totals[slot+6] = m[6]; totals[slot+7] = m[7]
     totals[slot+8] = m[8]; totals[slot+9] = m[9]
@@ -390,7 +393,7 @@
     totals[slot] = m[0] if ok
     0
 
--> wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,offset,stride) (i32[] i32[] i32[] i32[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64) bool
+-> wassat_reach_part(values,defs,order,head,controls,state,m,link,pair,initial,offset,stride,closed) (i32[] i32[] i32[] i32[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i32[]) bool
   size = values.size ## i64
   all = (1 << size)-1 ## i64
   start = offset ## i64
@@ -424,6 +427,9 @@
               avail |= 1 << j
           j += 1
       count = popcount(avail)
+      # A zero entry denotes an inadmissible initial word. The proof
+      # mode checks the proposed sets independently in a projected CNF.
+      closed[start] = 1+avail if closed.size > 0
       m[7] = count if count > m[7]
     return false if m[13] != 0
     m[0] += 1
@@ -440,5 +446,5 @@
   return false unless wassat_reach_decode(lits,offs,lens,nv,nc,n,g,primary,units,support,deadline)
   return false unless wassat_reach_values(n,g,primary,units,values)
   defs = i32[4*65536]; uses = i8[65536]; roots = i8[65536]
-  return false unless wassat_reach_program(n,g,units,primary,support,defs,uses,roots,m)
-  wassat_reach_closure(values,defs,uses,roots,m)
+  return false unless wassat_reach_program(n,g,units,primary,support,defs,uses,roots,m,i32[0])
+  wassat_reach_closure(values,defs,uses,roots,m,i32[0])
